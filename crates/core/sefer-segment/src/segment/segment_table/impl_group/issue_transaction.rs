@@ -197,21 +197,82 @@ impl<'a> IssueRun<'a> {
         }
     }
 
-    /// NOTE P2.1 boundary: widened doc-hidden `pub` for the root allocator
-    /// caller; tautology/leaf-change contract unchanged. .rush/p21-widening-final.csv.
-    /// Fallible per-block half. Unrouted: always `true` (today's unrouted
-    /// prepare is an unconditional tautology — no bounds checks, preserved
-    /// exactly). Routed: leaf-change promotion; `false` is the spill OOM.
+    /// Prepare every distinct start leaf before any commit-side mutation.
     #[cfg_attr(not(debug_assertions), inline(always))]
     #[doc(hidden)]
-    pub fn prepare_for(&mut self, offset: u32) -> bool {
+    pub fn prepare_range(&mut self, start: u32, stride: u32, count: usize) -> bool {
         #[cfg(feature = "alloc-global")]
         if let Some(inner) = &mut self.routed {
-            return inner.prepare_for(offset);
+            return inner.prepare_range(start, stride, count);
+        }
+        let _ = (start, stride, count);
+        true
+    }
+
+    /// Select an already-prepared leaf at a grouped-issue boundary.
+    #[cfg_attr(not(debug_assertions), inline(always))]
+    #[doc(hidden)]
+    pub fn select_leaf(&mut self, offset: u32) {
+        #[cfg(feature = "alloc-global")]
+        if let Some(inner) = &mut self.routed {
+            inner.select_leaf(offset);
         }
         #[cfg(not(feature = "alloc-global"))]
         let _ = offset;
-        true
+    }
+
+    /// # Safety
+    /// `granule_in_leaf` is in the leaf selected for the current group.
+    #[allow(unsafe_code)]
+    #[cfg_attr(not(debug_assertions), inline(always))]
+    #[doc(hidden)]
+    pub unsafe fn commit_leaf_local(&mut self, granule_in_leaf: usize) {
+        #[cfg(feature = "alloc-global")]
+        if let Some(inner) = &mut self.routed {
+            // SAFETY: forwarded from this method's caller.
+            unsafe { inner.commit_leaf_local(granule_in_leaf) };
+        }
+        #[cfg(not(feature = "alloc-global"))]
+        let _ = granule_in_leaf;
+    }
+
+    /// Issue one selected leaf group and write its block pointers to `slots`.
+    ///
+    /// # Safety
+    /// `base` must be the live segment base owned by this run; `start_offset`
+    /// and `stride` must describe aligned block starts wholly within that
+    /// segment and within the currently selected, prepared leaf. `slots` must
+    /// contain one writable pointer slot per block. The caller must retain
+    /// exclusive ownership of those blocks and the selected leaf for the call.
+    #[allow(unsafe_code)]
+    #[cfg_attr(not(debug_assertions), inline(always))]
+    #[doc(hidden)]
+    pub unsafe fn issue_leaf_group(
+        &mut self,
+        base: *mut u8,
+        start_offset: u32,
+        stride: u32,
+        slots: &mut [*mut u8],
+        reverse_slots: bool,
+    ) {
+        #[cfg(feature = "alloc-global")]
+        if let Some(inner) = &mut self.routed {
+            // SAFETY: forwarded from this method's caller.
+            unsafe { inner.issue_leaf_group(base, start_offset, stride, slots, reverse_slots) };
+            return;
+        }
+        let mut offset = start_offset as usize;
+        if reverse_slots {
+            for slot in slots.iter_mut().rev() {
+                *slot = crate::support::node::Node::deref(base, offset);
+                offset += stride as usize;
+            }
+        } else {
+            for slot in slots.iter_mut() {
+                *slot = crate::support::node::Node::deref(base, offset);
+                offset += stride as usize;
+            }
+        }
     }
 
     /// NOTE P2.1 boundary: widened doc-hidden `pub` for the root allocator
