@@ -1,5 +1,5 @@
 metric,value
-ordering_sites,787
+ordering_sites,788
 files,104
 scopes,61
 protocols,29
@@ -12,7 +12,7 @@ shadow_protocols,14
 protocols_without_model,3
 class_S,13
 class_cache,6
-class_counter,291
+class_counter,292
 class_ghost,10
 class_id,9
 class_kani,1
