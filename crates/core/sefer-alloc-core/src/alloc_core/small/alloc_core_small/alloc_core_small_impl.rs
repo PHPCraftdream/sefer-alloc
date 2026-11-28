@@ -846,7 +846,18 @@ impl AllocCore {
         // allocator (batch carve operates on its own owner table base).
         #[allow(unsafe_code)]
         let mut run = unsafe { self.table.prepare_small_issue_run(segment, class_idx) };
-        if !run.prepare_range(aligned_start as u32, block_size as u32, n) {
+        // A block that fills a whole leaf gains nothing from leaf grouping:
+        // keep the per-block prepare/commit for those classes.
+        let per_block = block_size >= 256 * MIN_BLOCK;
+        if per_block {
+            let mut off = aligned_start;
+            for _ in 0..n {
+                if !run.prepare_for(off as u32) {
+                    return Err(());
+                }
+                off += block_size;
+            }
+        } else if !run.prepare_range(aligned_start as u32, block_size as u32, n) {
             return Err(());
         }
         // Recommit ONCE at run start if the segment's payload was decommitted
@@ -922,6 +933,37 @@ impl AllocCore {
         // AO-1: a magazine refill (MAG) fills its slots top-down (block `i` to
         // slot `n - 1 - i`; `commit` order stays ascending), so the top-first
         // pops issue the run in ascending addresses; LIVE batches stay ascending.
+        if per_block {
+            let mut off = aligned_start;
+            let mut carve_one = |slot: &mut *mut u8| {
+                #[cfg(feature = "page-map-diag")]
+                {
+                    let page = off / crate::alloc_core::os::PAGE;
+                    if page != prev_page {
+                        if pm.class_of(page).is_none() {
+                            pm.set_class(page, class_idx);
+                        }
+                        prev_page = page;
+                    }
+                }
+                *slot = Node::deref(segment, off);
+                run.commit(off as u32);
+                // SAFETY: The owner’s room check bounds each class start in SEGMENT.
+                unsafe { meta.state_byte().write(off as u32, class_idx, issue_state) };
+                off += block_size;
+            };
+            if issue_state == StateByte::MAG {
+                out[..n].iter_mut().rev().for_each(&mut carve_one);
+            } else {
+                out[..n].iter_mut().for_each(&mut carve_one);
+            }
+            #[cfg(feature = "bench-internals")]
+            if issue_state == StateByte::MAG {
+                crate::alloc_core::alloc_core::S1_MAG_BYTE_WRITES
+                    .fetch_add(n as u64, core::sync::atomic::Ordering::Relaxed);
+            }
+            return Ok(n);
+        }
         let reverse_slots = issue_state == StateByte::MAG;
         let slots = &mut out[..n];
         let mut off = aligned_start;
@@ -930,12 +972,7 @@ impl AllocCore {
         let mut issued = 0;
         while issued < n {
             let leaf_start = granule % 256;
-            // A block spanning a whole leaf is alone in it: no division.
-            let leaf_count = if granule_stride >= 256 {
-                1
-            } else {
-                (n - issued).min((255 - leaf_start) / granule_stride + 1)
-            };
+            let leaf_count = (n - issued).min((255 - leaf_start) / granule_stride + 1);
             run.select_leaf(off as u32);
             let group_slots = if reverse_slots {
                 &mut slots[n - issued - leaf_count..n - issued]

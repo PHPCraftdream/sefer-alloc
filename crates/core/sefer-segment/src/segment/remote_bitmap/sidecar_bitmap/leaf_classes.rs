@@ -318,12 +318,7 @@ impl ClassLeaves {
         let mut remaining = count;
         while remaining != 0 {
             let in_leaf = granule % LEAF_GRANULES;
-            // A block spanning a whole leaf is alone in it: no division.
-            let group = if stride_granules >= LEAF_GRANULES {
-                1
-            } else {
-                remaining.min((LEAF_GRANULES - 1 - in_leaf) / stride_granules + 1)
-            };
+            let group = remaining.min((LEAF_GRANULES - 1 - in_leaf) / stride_granules + 1);
             if !self.prepare(granule, class) {
                 return false;
             }
@@ -477,10 +472,6 @@ impl ClassLeaves {
 
     #[cfg(all(feature = "internals", feature = "bench-internals"))]
     fn fail_prepare_range(count: usize) -> bool {
-        // Zero blocks consume nothing: skip the TLS access.
-        if count == 0 {
-            return false;
-        }
         FAIL_PREPARE_AFTER
             .try_with(|n| {
                 let left = n.get();

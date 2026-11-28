@@ -197,6 +197,19 @@ impl<'a> IssueRun<'a> {
         }
     }
 
+    /// Per-block prepare for runs whose blocks each fill a whole leaf: the
+    /// leaf-change promotion; `false` is the spill OOM. Unrouted: `true`.
+    #[cfg_attr(not(debug_assertions), inline(always))]
+    #[doc(hidden)]
+    pub fn prepare_for(&mut self, offset: u32) -> bool {
+        #[cfg(feature = "alloc-global")]
+        if let Some(inner) = &mut self.routed {
+            return inner.prepare_for(offset);
+        }
+        let _ = offset;
+        true
+    }
+
     /// Prepare every distinct start leaf before any commit-side mutation.
     #[cfg_attr(not(debug_assertions), inline(always))]
     #[doc(hidden)]

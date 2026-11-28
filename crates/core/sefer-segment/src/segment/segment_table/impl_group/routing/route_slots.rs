@@ -336,7 +336,6 @@ impl RoutedIssueRun<'_> {
     /// Fallible per-block half: promote the block's leaf if the run has not
     /// seen it yet (OOM-shaped `false`, same as the per-block prepare).
     #[inline]
-    #[allow(dead_code)]
     pub(super) fn prepare_for(&mut self, offset: u32) -> bool {
         let off = offset as usize;
         let granule = off / MIN_BLOCK;
