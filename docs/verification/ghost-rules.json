@@ -4348,6 +4348,32 @@
       "fixtures": "tests/ghost_lint_fixtures/p8_issue_inventory"
     },
     {
+      "id": "class-leaves/issue-local-release",
+      "kind": "R1",
+      "protocol": "P8",
+      "file": "crates/core/sefer-segment/src/segment/remote_bitmap/sidecar_bitmap/leaf_classes.rs",
+      "fn": "ClassLeaves::issue_local",
+      "site": {
+        "name": "store",
+        "receiver": ".*cursor\\.leaf.*"
+      },
+      "orderings": [
+        "Release"
+      ],
+      "count": 1,
+      "terms": [
+        "issue",
+        "Release",
+        "leaf",
+        "store"
+      ],
+      "reason": "The issue_local batch path publishes the leaf class with a Release store so readers that observe the publication also observe the initialized leaf contents.",
+      "tests": [
+        "tests/r11_ph3a_issue_transaction_batch.rs"
+      ],
+      "fixtures": "tests/ghost_lint_fixtures/p8_issue_local_release"
+    },
+    {
       "id": "class-leaves/encoded-inventory",
       "kind": "R2",
       "protocol": "P8",
