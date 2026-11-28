@@ -846,29 +846,14 @@ impl AllocCore {
         // allocator (batch carve operates on its own owner table base).
         #[allow(unsafe_code)]
         let mut run = unsafe { self.table.prepare_small_issue_run(segment, class_idx) };
-        // A block that fills a whole leaf gains nothing from leaf grouping:
-        // keep the per-block prepare/commit for those classes.
-        let per_block = block_size >= 256 * MIN_BLOCK;
-        if per_block {
-            let mut off = aligned_start;
-            for _ in 0..n {
-                if !run.prepare_for(off as u32) {
-                    return Err(());
-                }
-                off += block_size;
-            }
-        } else if !run.prepare_range(aligned_start as u32, block_size as u32, n) {
+        if !run.prepare_range(aligned_start as u32, block_size as u32, n) {
             return Err(());
         }
-        // Recommit ONCE at run start if the segment's payload was decommitted
-        // (identical to `carve_block`'s per-block check — the flag cannot change
-        // mid-run, so one check covers the whole run).
+        // Recommit once at run start if the payload was decommitted (as `carve_block`).
         #[cfg(feature = "alloc-decommit")]
         if meta.is_decommitted() {
-            // B3: lazy-commit-aware recommit on reuse (see `carve_block`'s
-            // identical block for the full rationale). R12-9 (task #260):
-            // `small-segment-lazy-commit` specifically — decommit only ever
-            // happens to `Small` segments, never `Primordial`.
+            // B3: lazy-commit-aware recommit (see `carve_block`); R12-9 (task #260):
+            // decommit only ever happens to `Small` segments, never `Primordial`.
             #[cfg(feature = "small-segment-lazy-commit")]
             {
                 meta.set_decommitted(false);
@@ -876,23 +861,16 @@ impl AllocCore {
             #[cfg(not(feature = "small-segment-lazy-commit"))]
             {
                 if !os::recommit_pages(segment, SegLayout::small_decommit_start(), SEGMENT) {
-                    // Honest OOM (see `carve_block`): leave the segment marked
-                    // decommitted, do not advance the bump, and carve nothing
-                    // so the caller falls back (fresh segment / null) instead
-                    // of writing into a still-reserved page.
+                    // Honest OOM (see `carve_block`): stay decommitted, carve nothing,
+                    // so the caller falls back instead of writing a reserved page.
                     return Ok(0);
                 }
                 meta.set_decommitted(false);
             }
         }
-        // B2: commit once up to the rounded chunk boundary covering the batch.
-        // On failure everything stays unchanged and we return 0. No-op on the
-        // eager path; shared by the lazy-commit sub-features (R12-9, task #260).
-        // How many blocks fit from `aligned_start` to the segment end,
-        // capped by the caller's slice. Computed ONCE (#1994: previously
-        // recomputed a second time, identically, inside the lazy-commit
-        // growth check below) — shared by that check's `batch_end` and the
-        // final carve's bump advance.
+        // B2: commit once up to the rounded chunk boundary covering the batch
+        // (`n` computed once above, #1994); on failure nothing changes and we
+        // return 0. No-op on the eager path (R12-9, task #260).
         #[cfg(any(
             feature = "primordial-lazy-commit",
             feature = "small-segment-lazy-commit"
@@ -901,31 +879,23 @@ impl AllocCore {
             let frontier = meta.committed_payload_end_of();
             let batch_end = aligned_start + n * block_size;
             if batch_end > frontier {
-                // Round the batch end UP to the next GROW_CHUNK boundary,
-                // clamped to SEGMENT (never commit past the segment end).
+                // Round up to GROW_CHUNK, clamped to SEGMENT.
                 let new_frontier = align_up(batch_end, GROW_CHUNK).min(SEGMENT);
                 if !os::commit_pages(segment, frontier, new_frontier) {
-                    // Commit-charge exhaustion: cannot grow the frontier;
-                    // everything unchanged (bump, live_count, page map).
+                    // Commit-charge exhaustion: everything unchanged.
                     return Ok(0);
                 }
                 GROW_COMMIT_COUNT.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
                 meta.set_committed_payload_end(new_frontier);
             }
         }
-        // Advance the bump cursor ONCE to just past the last carved block —
-        // byte-identical to the final `set_bump` of the n-th sequential carve.
+        // Bump once to just past the last block (= the n-th sequential carve).
         meta.set_bump(aligned_start + n * block_size);
         // Batched live increment (D1): exactly `n` blocks handed out.
         meta.add_live(n as u32);
-        // Page-map "first class wins", applied once per DISTINCT page entered by
-        // this run. `carve_block` marks a page iff it was not already owned; the
-        // first block to land on a page is the one that dedicates it, so calling
-        // `set_class` on each page-index CHANGE reproduces that exactly.
-        //
-        // R12-11 (task #262): diagnostic-only bookkeeping (`PageMap` is NOT
-        // load-bearing for class routing — see its struct doc); gated behind
-        // `page-map-diag` and elided from the default/production carve path.
+        // Page-map "first class wins" once per distinct entered page, as `carve_block`.
+        // R12-11 (task #262): diagnostic only (`PageMap` is not load-bearing for
+        // routing, see its struct doc); `page-map-diag`-gated, absent in production.
         #[cfg(feature = "page-map-diag")]
         let mut pm = meta.page_map();
         #[cfg(feature = "page-map-diag")]
@@ -933,54 +903,27 @@ impl AllocCore {
         // AO-1: a magazine refill (MAG) fills its slots top-down (block `i` to
         // slot `n - 1 - i`; `commit` order stays ascending), so the top-first
         // pops issue the run in ascending addresses; LIVE batches stay ascending.
-        if per_block {
-            let mut off = aligned_start;
-            let mut carve_one = |slot: &mut *mut u8| {
-                #[cfg(feature = "page-map-diag")]
-                {
-                    let page = off / crate::alloc_core::os::PAGE;
-                    if page != prev_page {
-                        if pm.class_of(page).is_none() {
-                            pm.set_class(page, class_idx);
-                        }
-                        prev_page = page;
-                    }
-                }
-                *slot = Node::deref(segment, off);
-                run.commit(off as u32);
-                // SAFETY: The owner’s room check bounds each class start in SEGMENT.
-                unsafe { meta.state_byte().write(off as u32, class_idx, issue_state) };
-                off += block_size;
-            };
-            if issue_state == StateByte::MAG {
-                out[..n].iter_mut().rev().for_each(&mut carve_one);
-            } else {
-                out[..n].iter_mut().for_each(&mut carve_one);
-            }
-            #[cfg(feature = "bench-internals")]
-            if issue_state == StateByte::MAG {
-                crate::alloc_core::alloc_core::S1_MAG_BYTE_WRITES
-                    .fetch_add(n as u64, core::sync::atomic::Ordering::Relaxed);
-            }
-            return Ok(n);
-        }
         let reverse_slots = issue_state == StateByte::MAG;
         let slots = &mut out[..n];
         let mut off = aligned_start;
         let mut granule = aligned_start / MIN_BLOCK;
         let granule_stride = block_size / MIN_BLOCK;
+        // Leaf-filling classes: one group of all n, issued per block.
+        let per_block = granule_stride >= 256;
         let mut issued = 0;
         while issued < n {
             let leaf_start = granule % 256;
-            let leaf_count = (n - issued).min((255 - leaf_start) / granule_stride + 1);
-            run.select_leaf(off as u32);
+            let leaf_count = if per_block {
+                n - issued
+            } else {
+                (n - issued).min((255 - leaf_start) / granule_stride + 1)
+            };
             let group_slots = if reverse_slots {
                 &mut slots[n - issued - leaf_count..n - issued]
             } else {
                 &mut slots[issued..issued + leaf_count]
             };
-            // Diagnostic page ownership follows ascending block order, independent
-            // of the output-slot order used by MAG refills.
+            // Page ownership follows ascending block order, not MAG slot order.
             #[cfg(feature = "page-map-diag")]
             {
                 let mut block_off = off;
@@ -995,21 +938,33 @@ impl AllocCore {
                     block_off += block_size;
                 }
             }
-            // SAFETY: aligned_start/room bound the ascending block range; leaf_count
-            // and leaf_start bound it to the selected prepared leaf. The output
-            // slice has one writable slot per block, and MAG's corresponding
-            // sub-slice is reversed so issue order remains ascending.
-            unsafe {
-                run.issue_leaf_group(
-                    segment,
-                    off as u32,
-                    block_size as u32,
-                    group_slots,
-                    reverse_slots,
-                )
-            };
-            // StateByte owns its feature-gated bookkeeping; preserve its existing
-            // per-block order after the pointer/class group operation.
+            // SAFETY: aligned_start/room bound the ascending block range inside the
+            // owned live segment; prepare_range prepared every start leaf; for the
+            // grouped path leaf_count/leaf_start bound it to the selected leaf. The
+            // output slice has one writable slot per block (MAG sub-slice reversed).
+            if per_block {
+                unsafe {
+                    run.issue_per_block(
+                        segment,
+                        off as u32,
+                        block_size as u32,
+                        group_slots,
+                        reverse_slots,
+                    )
+                };
+            } else {
+                run.select_leaf(off as u32);
+                unsafe {
+                    run.issue_leaf_group(
+                        segment,
+                        off as u32,
+                        block_size as u32,
+                        group_slots,
+                        reverse_slots,
+                    )
+                };
+            }
+            // StateByte's feature-gated bookkeeping, per block after the issue.
             let mut block_off = off;
             for _ in 0..leaf_count {
                 // SAFETY: The owner’s room check bounds each class start in SEGMENT.

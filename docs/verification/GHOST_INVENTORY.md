@@ -7,26 +7,26 @@ blanked, braces give the item path); G1's `crates/verify/ghost-lint` on `syn` re
 
 ## 1. Ordering sites
 
-788 calls that carry a memory ordering (atomic methods, fences, and wrappers such as
+787 calls that carry a memory ordering (atomic methods, fences, and wrappers such as
 `HeapSlot::cas_state` whose arguments name an ordering) in 104 files of `src/**` and
 `crates/**/src/**`; each is claimed by exactly one of 61 scopes.
 
 | class | sites | of all sites |
 |---|---:|---:|
-| S | 13 | 13/788 |
-| cache | 6 | 6/788 |
-| counter | 292 | 292/788 |
-| ghost | 10 | 10/788 |
-| id | 9 | 9/788 |
-| kani | 1 | 1/788 |
-| lock-local | 40 | 40/788 |
-| non-atomic | 3 | 3/788 |
-| protocol | 214 | 214/788 |
-| test-hook | 193 | 193/788 |
-| twin | 7 | 7/788 |
-| **claimed** | **788** | 788/788 |
-| unclaimed | 0 | 0/788 |
-| claimed twice | 0 | 0/788 |
+| S | 13 | 13/787 |
+| cache | 6 | 6/787 |
+| counter | 291 | 291/787 |
+| ghost | 10 | 10/787 |
+| id | 9 | 9/787 |
+| kani | 1 | 1/787 |
+| lock-local | 40 | 40/787 |
+| non-atomic | 3 | 3/787 |
+| protocol | 214 | 214/787 |
+| test-hook | 193 | 193/787 |
+| twin | 7 | 7/787 |
+| **claimed** | **787** | 787/787 |
+| unclaimed | 0 | 0/787 |
+| claimed twice | 0 | 0/787 |
 
 Classes: `protocol` — the ordering is part of a cross-thread protocol (P-id in §2); `lock-local` —
 Relaxed under a lock, an owned pin or `&mut`; `counter` — statistics nobody synchronises on;
@@ -441,7 +441,7 @@ Decision: **rules + pure selector tests** — P26 rules pin the single Relaxed o
 | `cache/page-size` | cache | — | 4 | idempotent cache of a process constant; Relaxed: every writer stores the same value |
 | `cache/process-exit` | cache | — | 2 | resolved function pointer cache (windows); Relaxed: idempotent |
 | `id/generators` | id | — | 7 | unique-id / incarnation generators: Relaxed RMW gives uniqueness, no ordering needed |
-| `counter/statics` | counter | — | 225 | statistics / diagnostic counters: Relaxed, no protocol reads them |
+| `counter/statics` | counter | — | 224 | statistics / diagnostic counters: Relaxed, no protocol reads them |
 | `counter/directory-stats` | counter | — | 18 | directory statistics counters accessed via root_compat::directory_stats const-fn accessors: Relaxed, no protocol reads them (P2.1 moved the statics behind accessors; same semantics as counter/statics) |
 | `counter/per-heap` | counter | — | 13 | per-heap hit counters published Relaxed (owner-written, read by stats) |
 | `counter/pin-cache-macro` | counter | — | 1 | macro_rules! count bumps a static counter |

@@ -214,6 +214,17 @@ impl<'a> IssueRun<'a> {
     #[cfg_attr(not(debug_assertions), inline(always))]
     #[doc(hidden)]
     pub fn prepare_range(&mut self, start: u32, stride: u32, count: usize) -> bool {
+        // A block that fills a whole leaf gains nothing from grouping.
+        if stride as usize >= 256 * crate::alloc_core::size_classes::MIN_BLOCK {
+            let mut off = start;
+            for _ in 0..count {
+                if !self.prepare_for(off) {
+                    return false;
+                }
+                off += stride;
+            }
+            return true;
+        }
         #[cfg(feature = "alloc-global")]
         if let Some(inner) = &mut self.routed {
             return inner.prepare_range(start, stride, count);
@@ -247,6 +258,39 @@ impl<'a> IssueRun<'a> {
         }
         #[cfg(not(feature = "alloc-global"))]
         let _ = granule_in_leaf;
+    }
+
+    /// Per-block issue for runs whose blocks each fill a whole leaf: one
+    /// [`commit`](Self::commit) per block in ascending order; MAG slots fill
+    /// in reverse.
+    ///
+    /// # Safety
+    /// `base` must be the live segment base owned by this run; `start` and
+    /// `stride` must describe aligned block starts wholly within that segment,
+    /// each in a leaf this run prepared. `slots` must contain one writable
+    /// pointer slot per block, and the caller must own those blocks.
+    #[allow(unsafe_code)]
+    #[cfg_attr(not(debug_assertions), inline(always))]
+    #[doc(hidden)]
+    pub unsafe fn issue_per_block(
+        &mut self,
+        base: *mut u8,
+        start: u32,
+        stride: u32,
+        slots: &mut [*mut u8],
+        reverse_slots: bool,
+    ) {
+        let mut off = start as usize;
+        let mut one = |slot: &mut *mut u8| {
+            *slot = crate::support::node::Node::deref(base, off);
+            self.commit(off as u32);
+            off += stride as usize;
+        };
+        if reverse_slots {
+            slots.iter_mut().rev().for_each(&mut one);
+        } else {
+            slots.iter_mut().for_each(&mut one);
+        }
     }
 
     /// Issue one selected leaf group and write its block pointers to `slots`.
