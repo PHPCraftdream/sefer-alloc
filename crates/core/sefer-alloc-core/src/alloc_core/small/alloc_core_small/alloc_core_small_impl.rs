@@ -930,7 +930,12 @@ impl AllocCore {
         let mut issued = 0;
         while issued < n {
             let leaf_start = granule % 256;
-            let leaf_count = (n - issued).min((255 - leaf_start) / granule_stride + 1);
+            // A block spanning a whole leaf is alone in it: no division.
+            let leaf_count = if granule_stride >= 256 {
+                1
+            } else {
+                (n - issued).min((255 - leaf_start) / granule_stride + 1)
+            };
             run.select_leaf(off as u32);
             let group_slots = if reverse_slots {
                 &mut slots[n - issued - leaf_count..n - issued]
