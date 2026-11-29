@@ -400,7 +400,11 @@ function selftest() {
   eq(needsDocsMutationCheck(['docs/CI_TIERS.md', 'scripts/verify-sprint-close.mjs']), false, 'unrelated paths do not select meta suite');
   eq(P(['docs/CI_TIERS.md', 'scripts/verify-sprint-close.mjs']).docs_mutations, false, 'unrelated paths leave docs_mutations output false');
   // Exercise the command's real unavailable-base fallback (not merely plan()'s trailer option).
-  const fallback = spawnSync(process.execPath, [fileURLToPath(import.meta.url), '--event', 'pull_request', '--base', '0000000000000000000000000000000000000000'], { encoding: 'utf8' });
+  const fallback = spawnSync(process.execPath, [fileURLToPath(import.meta.url), '--event', 'pull_request', '--base', '0000000000000000000000000000000000000000'], {
+    encoding: 'utf8',
+    // Inside CI the CLI would write to GITHUB_OUTPUT/STEP_SUMMARY instead of printing JSON.
+    env: Object.fromEntries(Object.entries(process.env).filter(([k]) => k !== 'GITHUB_OUTPUT' && k !== 'GITHUB_STEP_SUMMARY')),
+  });
   eq(fallback.status, 0, 'unavailable-base CLI fallback exits successfully');
   const fallbackOutput = JSON.parse(fallback.stdout.trim().split(/\r?\n/).at(-1));
   eq(fallbackOutput.full, true, 'unavailable-base CLI path selects full');
