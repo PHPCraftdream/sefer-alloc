@@ -112,12 +112,14 @@ pub struct SmallSegmentPoolConfig {
     /// effective segment cap is `min(pool_segments, pool_byte_cap / SEGMENT)`.
     pub pool_byte_cap: Option<usize>,
 
-    /// Optional adaptive retention ceiling, in segments. Used only when
-    /// `small-pool-adaptive` is enabled; otherwise the baseline pool cap above
-    /// remains operative. Unset resolves to the baseline cap.
+    /// Optional adaptive retention ceiling, in segments. Present only with the
+    /// `small-pool-adaptive` feature. Unset resolves to the baseline cap.
+    #[cfg(feature = "small-pool-adaptive")]
     pub adaptive_pool_segments: Option<usize>,
 
-    /// Optional adaptive retention byte ceiling. Unset resolves to the baseline byte cap.
+    /// Optional adaptive retention byte ceiling. Present only with the
+    /// `small-pool-adaptive` feature. Unset resolves to the baseline byte cap.
+    #[cfg(feature = "small-pool-adaptive")]
     pub adaptive_pool_byte_cap: Option<usize>,
 }
 
@@ -153,7 +155,9 @@ impl SmallSegmentPoolConfig {
         Self {
             pool_segments: None,
             pool_byte_cap: None,
+            #[cfg(feature = "small-pool-adaptive")]
             adaptive_pool_segments: None,
+            #[cfg(feature = "small-pool-adaptive")]
             adaptive_pool_byte_cap: None,
         }
     }
@@ -194,8 +198,9 @@ impl SmallSegmentPoolConfig {
 
     /// Set an optional hard ceiling for adaptive retention, in whole segments.
     /// The adaptive feature uses `min(this, u32::MAX)`; when unset it resolves
-    /// to the baseline `pool_segments`/`pool_byte_cap` cap. Ignored when the
-    /// adaptive feature is disabled.
+    /// to the baseline `pool_segments`/`pool_byte_cap` cap. Available only with the
+    /// `small-pool-adaptive` feature.
+    #[cfg(feature = "small-pool-adaptive")]
     #[must_use]
     #[inline]
     pub const fn adaptive_pool_segments(mut self, n: usize) -> Self {
@@ -204,6 +209,7 @@ impl SmallSegmentPoolConfig {
     }
 
     /// Set an optional adaptive byte ceiling, independent from the baseline pool byte cap.
+    #[cfg(feature = "small-pool-adaptive")]
     #[must_use]
     #[inline]
     pub const fn adaptive_pool_byte_cap(mut self, bytes: usize) -> Self {
@@ -212,6 +218,7 @@ impl SmallSegmentPoolConfig {
     }
 
     /// Resolve adaptive byte ceiling, defaulting to the baseline pool byte cap.
+    #[cfg(feature = "small-pool-adaptive")]
     #[must_use]
     #[inline]
     pub const fn resolved_adaptive_pool_byte_cap(&self) -> usize {
@@ -221,6 +228,7 @@ impl SmallSegmentPoolConfig {
         }
     }
 
+    #[cfg(feature = "small-pool-adaptive")]
     #[must_use]
     #[inline]
     pub const fn resolved_adaptive_pool_segments(&self) -> usize {
