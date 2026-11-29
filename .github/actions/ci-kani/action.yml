@@ -59,9 +59,11 @@ runs:
       shell: bash -e {0}
       run: cargo kani -p sefer-segment --all-features
     - name: cargo kani (sefer-registry harnesses)
+      # Card 289: --all-features peaked kani-compiler at ~14.5 GiB of a 15.3 GiB
+      # runner. Prove the shipped composition plus the proofs' own gates.
       # ci-default-shell: preserve original implicit runner shell
       shell: bash -e {0}
-      run: cargo kani -p sefer-registry --all-features
+      run: cargo kani -p sefer-registry --features alloc-global,fastbin,alloc-decommit,internals,alloc-segment-directory,primordial-lazy-commit
     - name: Runner telemetry tail
       if: always()
       shell: bash

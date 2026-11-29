@@ -36,7 +36,7 @@ recorded in the reviewed baseline digests for the affected jobs, `changes` and
 `deny`.
 
 The `kani` job stays in the `seam` tier. P2.4 runs 12 `sefer-segment` and 8
-`sefer-registry` harnesses with `-p <package> --all-features`, retains the
+`sefer-registry` harnesses with `-p <package>` (`sefer-segment` with `--all-features`; `sefer-registry` with `--features alloc-global,fastbin,alloc-decommit,internals,alloc-segment-directory,primordial-lazy-commit`, the shipped `production` composition plus the proofs' `internals` gate, since card 289 measured `--all-features` at the runner's memory ceiling), retains the
 `sefer-concurrent` row, and removes the former root proof and temporary
 `sefer-alloc-core` package-check rows. Historical timings in
 [CI_LONG_JOBS.md](perf/CI_LONG_JOBS.md) are not timings for this split.
@@ -44,7 +44,7 @@ The `kani` job stays in the `seam` tier. P2.4 runs 12 `sefer-segment` and 8
 The job declares `timeout-minutes: 35`, and its composite action writes 30-second
 runner telemetry (memory, load, heaviest processes) that a final `if: always()`
 step prints — the response to repeated hosted-runner losses recorded as
-`docs/CORRECTNESS_OPEN_ITEMS.md` item 289. No proof command or harness changed.
+`docs/CORRECTNESS_OPEN_ITEMS.md` item 289. No harness changed; the `sefer-registry` proof command's feature set changed as stated above.
 
 `scripts/ci/effective-workflow.mjs` is a restricted static reader, not a YAML execution
 engine. Local action calls must be unconditional single-key calls after checkout.
