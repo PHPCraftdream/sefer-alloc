@@ -611,7 +611,7 @@ const _: () = {
 ///
 /// `reservation` is either null (no-op) or the raw base of a live reservation
 /// obtained from [`Segment::reserve`] (or a sibling constructor such as the
-/// token of [`Segment::reserve_biased`]) of this crate, requested with
+/// token of `Segment::reserve_biased`) of this crate, requested with
 /// `SEGMENT` alignment, passed with its original `reservation_len`. The raw
 /// base itself has whatever alignment the backend returns (on Windows the
 /// VirtualAlloc granularity). The
