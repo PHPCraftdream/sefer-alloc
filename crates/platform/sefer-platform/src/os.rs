@@ -176,8 +176,12 @@ impl Drop for Segment {
 }
 
 impl Segment {
-    /// Reserve a checked biased Large window. The original release token keeps
-    /// SEGMENT alignment; metadata root is page-aligned before aligned payload.
+    /// Reserve a checked biased Large window. `reservation_ptr` is the OS
+    /// reservation base and is returned as the raw release token paired with
+    /// the full reservation length; its alignment is whatever the backend/OS
+    /// guarantees (for example, VirtualAlloc allocation granularity on Windows).
+    /// The computed root is page-aligned, and `root + metadata` is aligned to
+    /// `align` for the payload.
     #[cfg(not(feature = "numa-aware"))]
     pub fn reserve_biased(
         useful: usize,
@@ -185,8 +189,17 @@ impl Segment {
         align: usize,
         metadata: usize,
     ) -> Option<(*mut u8, NonNull<u8>, usize)> {
+        let page = vmem::page_size();
+        if !align.is_power_of_two()
+            || align < page
+            || !metadata.is_multiple_of(page)
+            || !committed.is_multiple_of(page)
+            || committed > useful
+        {
+            return None;
+        }
         let raw_len = useful.checked_add(align)?;
-        let lazy = match vmem::try_reserve_aligned_lazy(raw_len, SEGMENT, vmem::page_size()) {
+        let lazy = match vmem::try_reserve_aligned_lazy(raw_len, SEGMENT, page) {
             Ok(lazy) => lazy,
             Err(error) => {
                 // Preserve the OS-reserve refusal diagnostic, excluding argument/
@@ -197,7 +210,7 @@ impl Segment {
                 return None;
             }
         };
-        let raw = lazy.into_reservation();
+        let mut raw = lazy.into_reservation();
         let origin = raw.as_ptr();
         let payload = origin
             .addr()
@@ -205,13 +218,25 @@ impl Segment {
             .checked_add(align - 1)?
             & !(align - 1);
         let root_offset = payload.checked_sub(metadata)?.checked_sub(origin.addr())?;
-        if root_offset.checked_add(useful)? > raw.len() || committed > useful {
+        let root_end = root_offset.checked_add(useful)?;
+        if root_end > raw.len() {
             return None;
         }
-        // SAFETY: checked offsets lie in this exclusively owned reservation.
+        // SAFETY: `root_offset` is computed from an address within the owned
+        // reservation: payload is origin + metadata + alignment padding, so
+        // subtracting metadata yields a root at/after origin. `root_end` is
+        // checked and bounded by `raw.len()`, so the root's useful range
+        // (root_offset..root_offset + useful) lies in this span. This bound is
+        // on the root window, not on the payload address.
         let root = unsafe { origin.add(root_offset) };
-        // SAFETY: the window is page-aligned and within the original reservation.
-        if !unsafe { vmem::commit_range(root, 0, committed) } {
+        // SAFETY: `origin` is page-aligned because the reservation is
+        // SEGMENT-aligned and SEGMENT is a multiple of the runtime page size.
+        // Metadata is a runtime-page multiple, and payload is aligned to
+        // `align >= page` (both powers of two), so the root window is
+        // page-aligned; `committed` is also a runtime-page multiple. The
+        // checked relative commit range is bounded by the earlier checked
+        // `root_end <= raw.len()` bound.
+        if !raw.commit_range(root_offset, root_offset.checked_add(committed)?) {
             return None;
         }
         let token = NonNull::new(raw.reservation_ptr())?;
@@ -223,7 +248,8 @@ impl Segment {
     /// Reserve a SEGMENT-aligned span of `len` bytes from the OS.
     ///
     /// `len` is rounded UP to a multiple of `SEGMENT` (a span is always whole
-    /// segments). Returns `None` only on OOM or if `len == 0`.
+    /// segments). Returns `None` on OOM, if `len == 0`, or if rounding `len` up to
+    /// a whole number of segments overflows.
     #[must_use]
     #[inline]
     pub fn reserve(len: usize) -> Option<Self> {
@@ -231,10 +257,15 @@ impl Segment {
             return None;
         }
         let n_segments = len.div_ceil(SEGMENT);
-        let usable = n_segments * SEGMENT;
-        let Some(reservation) = vmem::reserve_aligned(usable, SEGMENT) else {
-            SEGMENTS_RESERVE_FAILED_TOTAL.fetch_add(1, Ordering::Relaxed);
-            return None;
+        let usable = n_segments.checked_mul(SEGMENT)?;
+        let reservation = match vmem::try_reserve_aligned(usable, SEGMENT) {
+            Ok(reservation) => reservation,
+            Err(error) => {
+                if !error.is_invalid_argument() {
+                    SEGMENTS_RESERVE_FAILED_TOTAL.fetch_add(1, Ordering::Relaxed);
+                }
+                return None;
+            }
         };
         SEGMENTS_RESERVED_TOTAL.fetch_add(1, Ordering::Relaxed);
         Some(Segment(reservation))
@@ -578,9 +609,12 @@ const _: () = {
 ///
 /// # Safety
 ///
-/// `reservation` is either null (no-op) or the start of a live reservation
-/// obtained from [`Segment::reserve`] (or a sibling constructor) of this
-/// crate, with its original `reservation_len` and `SEGMENT` alignment. The
+/// `reservation` is either null (no-op) or the raw base of a live reservation
+/// obtained from [`Segment::reserve`] (or a sibling constructor such as the
+/// token of `Segment::reserve_biased`) of this crate, requested with
+/// `SEGMENT` alignment, passed with its original `reservation_len`. The raw
+/// base itself has whatever alignment the backend returns (on Windows the
+/// VirtualAlloc granularity). The
 /// caller transfers ownership exactly once: no `Segment` handle, alias or
 /// later call may use or release the range afterwards.
 //
