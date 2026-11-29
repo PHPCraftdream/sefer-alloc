@@ -280,6 +280,9 @@ jobs:
   production-iai-callgrind:
     name: production allocator comparison (thin-LTO)
     runs-on: ubuntu-latest
+    env:
+      # #235: line tables only (no codegen change) so Callgrind attributes Ir to source lines.
+      CARGO_PROFILE_BENCH_DEBUG: 'line-tables-only'
     steps:
       - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@stable
@@ -322,6 +325,8 @@ jobs:
     env:
       CARGO_PROFILE_BENCH_LTO: 'false'
       CARGO_PROFILE_BENCH_CODEGEN_UNITS: '16'
+      # #235: line tables only (no codegen change) so Callgrind attributes Ir to source lines.
+      CARGO_PROFILE_BENCH_DEBUG: 'line-tables-only'
     steps:
       - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@stable
