@@ -62,7 +62,42 @@ function selftest() {
   assert.throws(() => checkedMessage('Cargo.toml', 'a'.repeat(40), '2026-11-29'));
   assert.throws(() => checkedMessage('Cargo.lock', 'unknown', '2026-11-29'));
   assert.throws(() => checkedMessage('Cargo.lock', 'a'.repeat(40), 'unknown'));
-  console.log('deny-check-workspaces selftest: 4 checks passed');
+  const check = { manifest: 'fuzz/Cargo.toml', sub: 'check' };
+  assert.deepEqual(denyArgs('0.22.1', check), ['deny', '--manifest-path', 'fuzz/Cargo.toml', '--locked', '--offline', '--config', 'deny.toml', 'check', 'advisories']);
+  assert.deepEqual(denyArgs('0.19.9', check), ['deny', '--manifest-path', 'fuzz/Cargo.toml', '--locked', 'check', '--config', 'deny.toml', '--disable-fetch', 'advisories']);
+  assert.deepEqual(denyArgs('0.22.1', { sub: 'fetch' }), ['deny', '--config', 'deny.toml', 'fetch', 'db']);
+  assert.deepEqual(denyArgs('0.19.9', { sub: 'fetch' }), ['deny', 'fetch', 'db']);
+  assert.deepEqual(denyArgs('1.0.0', { sub: 'fetch' }), ['deny', '--config', 'deny.toml', 'fetch', 'db']);
+  assert.throws(() => denyArgs('unknown', check));
+  console.log('deny-check-workspaces selftest: 10 checks passed');
+}
+
+/** True for cargo-deny >= 0.20, which moved `--config` and friends to the root options. */
+export function rootOptions(version) {
+  const m = /^(\d+)\.(\d+)\./.exec(version);
+  assert.ok(m, `unparsable cargo-deny version: ${version}`);
+  return Number(m[1]) > 0 || Number(m[2]) >= 20;
+}
+
+/** cargo-deny argv for one DB fetch, or one offline advisories check of `manifest`. */
+export function denyArgs(version, { manifest = null, sub }) {
+  if (sub === 'fetch') {
+    // 0.19 `fetch` reads <cwd>/deny.toml (the repo root here).
+    return rootOptions(version) ? ['deny', '--config', 'deny.toml', 'fetch', 'db'] : ['deny', 'fetch', 'db'];
+  }
+  assert.equal(sub, 'check');
+  assert.ok(manifest, 'check needs a manifest');
+  const root = ['--manifest-path', manifest, '--locked'];
+  // >= 0.20: no `check --disable-fetch`; root `--offline` loads the fetched DB without fetching.
+  if (rootOptions(version)) return ['deny', ...root, '--offline', '--config', 'deny.toml', 'check', 'advisories'];
+  return ['deny', ...root, 'check', '--config', 'deny.toml', '--disable-fetch', 'advisories'];
+}
+
+function denyVersion() {
+  const out = execFileSync('cargo', ['deny', '--version'], { encoding: 'utf8' }).trim();
+  const m = /(\d+\.\d+\.\d+)/.exec(out);
+  assert.ok(m, `cannot read cargo-deny version from: ${out}`);
+  return m[1];
 }
 
 function runCargo(args) {
@@ -77,8 +112,9 @@ function main() {
   const files = lockFiles(trackedFiles());
   assert.ok(files.length > 0, 'no tracked Cargo.lock files found');
   const dbRoot = advisoryDatabaseRoot();
-  // fetch reads <cwd>/deny.toml (repo root); newer cargo-deny has no fetch --config.
-  const fetchStatus = runCargo(['deny', 'fetch', 'db']);
+  const version = denyVersion();
+  console.log(`cargo-deny ${version}`);
+  const fetchStatus = runCargo(denyArgs(version, { sub: 'fetch' }));
   if (fetchStatus !== 0) {
     console.error(`[deny-check-workspaces] database fetch failed (exit ${fetchStatus}); 0/${files.length} lockfiles checked`);
     process.exitCode = fetchStatus;
@@ -90,7 +126,9 @@ function main() {
   const results = [];
   for (const lockFile of files) {
     const manifest = lockFile === 'Cargo.lock' ? 'Cargo.toml' : `${dirname(lockFile)}/Cargo.toml`;
-    const status = runCargo(['deny', '--manifest-path', manifest, '--locked', 'check', '--config', 'deny.toml', '--disable-fetch', 'advisories']);
+    // Offline metadata needs the locked sources present: download them (no build).
+    const fetched = rootOptions(version) ? runCargo(['fetch', '--locked', '--manifest-path', manifest]) : 0;
+    const status = fetched !== 0 ? fetched : runCargo(denyArgs(version, { manifest, sub: 'check' }));
     results.push({ lockFile, status });
     console.log(`${status === 0 ? 'PASS' : `FAIL (exit ${status})`}: ${checkedMessage(lockFile, before.revision, before.date)}`);
   }
