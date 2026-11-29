@@ -5,25 +5,32 @@ runs:
   steps:
     # Card 289: `kani proofs` runs lose their runner (45:00-46:01, and once at
     # the 35-min timeout with the cancel itself unanswered) against an 18-24 min
-    # green norm. Sample runner state every 30s; every 5s, below a 768 MiB
-    # MemAvailable floor, SIGKILL the heaviest cbmc/kani process so the step
-    # fails with a kept log instead of the runner starving.
+    # green norm; kani-compiler on sefer_registry has been seen at ~14.3 GiB RSS.
+    # Sample runner state every 30s; every 5s log each new cbmc/kani RSS peak
+    # and, below a 768 MiB MemAvailable+SwapFree floor, SIGKILL the heaviest
+    # cbmc/kani process so the step fails with a kept log instead of the
+    # runner starving.
     - name: Start runner telemetry
       shell: bash
       run: |
         set -euo pipefail
         log="$RUNNER_TEMP/kani-telemetry.log"
         : > "$log"
-        nohup bash -c 'i=0; while :; do
+        nohup bash -c 'i=0; peak=0; while :; do
             if [ $((i % 6)) -eq 0 ]; then
-              { date -u "+%Y-%m-%dT%H:%M:%SZ"; free -m | grep "^Mem:"; uptime;
+              { date -u "+%Y-%m-%dT%H:%M:%SZ"; free -m | grep -E "^(Mem|Swap):"; uptime;
                 ps -eo pid,rss,etimes,args --sort=-rss | head -4 | cut -c1-220; } >> "$1" 2>&1
             fi
-            avail=$(awk "/^MemAvailable:/ {print int(\$2 / 1024)}" /proc/meminfo)
+            top=$(ps -eo rss,comm --sort=-rss | awk "NR > 1 && \$2 ~ /^(cbmc|kani)/ {print \$1; exit}")
+            if [ "${top:-0}" -gt "$peak" ]; then
+              peak=$top
+              { echo "PEAK $(date -u +%H:%M:%SZ): ${peak} KiB"; ps -eo pid,rss,etimes,args --sort=-rss | awk "NR == 1 || \$4 ~ /(cbmc|kani)/" | head -2 | cut -c1-220; } >> "$1" 2>&1
+            fi
+            avail=$(awk "/^(MemAvailable|SwapFree):/ {s += \$2} END {print int(s / 1024)}" /proc/meminfo)
             if [ "${avail:-0}" -lt 768 ]; then
               victim=$(ps -eo pid,comm --sort=-rss | awk "NR > 1 && \$2 ~ /^(cbmc|kani)/ {print \$1; exit}")
               if [ -n "$victim" ]; then
-                { echo "WATCHDOG $(date -u +%H:%M:%SZ): MemAvailable ${avail} MiB < 768; SIGKILL pid ${victim}";
+                { echo "WATCHDOG $(date -u +%H:%M:%SZ): MemAvailable+SwapFree ${avail} MiB < 768; SIGKILL pid ${victim}";
                   ps -o pid,rss,etimes,args -p "$victim" | cut -c1-220; } >> "$1" 2>&1
                 kill -9 "$victim" 2>/dev/null || true
               fi
@@ -64,6 +71,9 @@ runs:
         if [ -f "$log" ]; then
           echo "--- last 150 lines of $log ---"
           tail -n 150 "$log"
+          if grep -q '^PEAK' "$log"; then
+            echo "::notice title=kani peak RSS::$(grep '^PEAK' "$log" | tail -1)"
+          fi
           if grep -q '^WATCHDOG' "$log"; then
             echo "::error title=kani memory watchdog::$(grep '^WATCHDOG' "$log" | head -1)"
           fi
