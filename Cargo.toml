@@ -2479,6 +2479,10 @@ required-features = ["alloc-global", "alloc-xthread", "alloc-decommit", "fastbin
 name = "r32_8_large_cache_decay_clock_read_ab_gate"
 required-features = ["alloc-global", "alloc-decommit", "bench-internals", "internals"]
 
+[[test]]
+name = "regression_large_cache_fifo_pressure"
+required-features = ["production", "internals", "alloc-stats"]
+
 # R32-8 (task #499, F9): validates the stride-throttle FIX's benefit in the
 # regime it targets -- a workload where large_cache_used_bytes stays
 # genuinely above headroom throughout (the LowHeadroom/Trimmed64MiB regime),
