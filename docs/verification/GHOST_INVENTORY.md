@@ -7,26 +7,26 @@ blanked, braces give the item path); G1's `crates/verify/ghost-lint` on `syn` re
 
 ## 1. Ordering sites
 
-787 calls that carry a memory ordering (atomic methods, fences, and wrappers such as
+802 calls that carry a memory ordering (atomic methods, fences, and wrappers such as
 `HeapSlot::cas_state` whose arguments name an ordering) in 104 files of `src/**` and
 `crates/**/src/**`; each is claimed by exactly one of 61 scopes.
 
 | class | sites | of all sites |
 |---|---:|---:|
-| S | 13 | 13/787 |
-| cache | 6 | 6/787 |
-| counter | 291 | 291/787 |
-| ghost | 10 | 10/787 |
-| id | 9 | 9/787 |
-| kani | 1 | 1/787 |
-| lock-local | 40 | 40/787 |
-| non-atomic | 3 | 3/787 |
-| protocol | 214 | 214/787 |
-| test-hook | 193 | 193/787 |
-| twin | 7 | 7/787 |
-| **claimed** | **787** | 787/787 |
-| unclaimed | 0 | 0/787 |
-| claimed twice | 0 | 0/787 |
+| S | 13 | 13/802 |
+| cache | 6 | 6/802 |
+| counter | 291 | 291/802 |
+| ghost | 24 | 24/802 |
+| id | 9 | 9/802 |
+| kani | 1 | 1/802 |
+| lock-local | 40 | 40/802 |
+| non-atomic | 3 | 3/802 |
+| protocol | 215 | 215/802 |
+| test-hook | 193 | 193/802 |
+| twin | 7 | 7/802 |
+| **claimed** | **802** | 802/802 |
+| unclaimed | 0 | 0/802 |
+| claimed twice | 0 | 0/802 |
 
 Classes: `protocol` — the ordering is part of a cross-thread protocol (P-id in §2); `lock-local` —
 Relaxed under a lock, an owned pin or `&mut`; `counter` — statistics nobody synchronises on;
@@ -65,7 +65,7 @@ harness; `non-atomic` — named scanner false positives.
 | P22 | route ShardLock (spin lock over the directory shard) | S | 5 | 1 | 0 | — | yes: one AtomicBool | translate (with P5) | G2 |
 | P23 | remote-free ingress: producer notify \|\| owner take/arm/full drain (SC-6 A-exact) | A | 11 | 1 | 0 | — | yes: tests/loom_g1_ingress_exact.rs includes ingress.rs and sidecar_bitmap.rs | ghost | SC-6 |
 | P24 | large-THP tuple cell (write-once publication) | none | 13 | 1 | 0 | — | yes: tests/loom_thp_tuple_cell.rs compiles the production thp_tuple_cell.rs (#[path]) onto the concurrency atomics; oracles: a reader never sees a torn tuple (result is exactly one candidate or the default), exactly one distinct-tuple publisher wins, a same-tuple race follows the over-count contract, and the model terminates under every interleaving (no spin) | rules + actual-source model + integration tests | J13b |
-| P25 | large-THP budget ledger (advised bytes, bounded CAS reserve) | none | 4 | 1 | 0 | — | yes: tests/loom_thp_ledger.rs compiles the production thp_budget_ledger.rs (#[path]) onto the concurrency atomics; oracles: racing 6 MiB reserves against an 8 MiB budget never hand out more than the budget (an unconditional fetch_add reserve fails this), grants are exact granule multiples, and the ledger is empty after every thread returns exactly its own grant | rules + actual-source model + integration tests | J13b |
+| P25 | large-THP budget ledger (advised bytes, bounded CAS reserve) | none | 5 | 1 | 0 | — | yes: tests/loom_thp_ledger.rs compiles the production thp_budget_ledger.rs (#[path]) onto the concurrency atomics; oracles: racing 6 MiB reserves against an 8 MiB budget never hand out more than the budget (an unconditional fetch_add reserve fails this), grants are exact granule multiples, and the ledger is empty after every thread returns exactly its own grant | rules + actual-source model + integration tests | J13b |
 | P26 | large-THP deterministic control ordinal and diagnostic telemetry | none | 18 | 0 | 0 | — | no: this runtime uses process-wide core atomics; the deterministic selector is separately pure-tested, and no runtime model is claimed | rules + pure selector tests | J13b |
 
 Shadow-model protocols (class contains S): 14 of 29, each with a decision.
@@ -373,12 +373,12 @@ Prod: `crates/core/sefer-policy/src/policy/large_thp_runtime/thp_budget_ledger.r
 
 - I1 used never exceeds the budget of a successful reservation: a reservation is one compare_exchange_weak from the observed value
 - I2 try_reserve loops at most MAX_ATTEMPTS times and returns 0 (no advice) when it keeps losing
-- I3 give_back is a single fetch_sub of the reserved bytes
+- I3 give_back rejects bytes > the observed used value before mutation, then retries checked CAS subtraction until it succeeds; all operations remain Relaxed
 - I4 Relaxed is sufficient: the only shared location is used and nothing else is published through it
 - I5 a Large mapping is released only by release_large_mapping, which gives the charge back after the unmap
 - loom: `tests/loom_thp_ledger.rs`
 
-Decision: **rules + actual-source model + integration tests** — J13b #47: R1 pins the Relaxed load, CAS and fetch_sub, R4 bounds the reserve loop, R3 ties the CAS to the observed value and the unmap to give_back, R5 keeps os::release_segment in the Large files inside the terminal funnel; behaviour is covered by the j13b_thp_budget_* integration tests and by tests/loom_thp_ledger.rs, the actual-source loom model of the ledger
+Decision: **rules + actual-source model + integration tests** — J13b #47: R1 pins the Relaxed load, CAS and checked CAS subtraction, R4 bounds the reserve loop, R3 ties the CAS to the observed value and the unmap to give_back, R5 keeps os::release_segment in the Large files inside the terminal funnel; behaviour is covered by the j13b_thp_budget_* integration tests and by tests/loom_thp_ledger.rs, the actual-source loom model of the ledger
 
 ### P26 — large-THP deterministic control ordinal and diagnostic telemetry
 
@@ -451,9 +451,9 @@ Decision: **rules + pure selector tests** — P26 rules pin the single Relaxed o
 | `nonatomic/mock-record` | non-atomic | — | 3 | false positive: mock::record(Op::Release ...) — Release is an enum variant, not an ordering |
 | `id/region-id` | id | — | 1 | region id minting: Relaxed fetch_update gives uniqueness |
 | `counter/registry-high-water` | counter | — | 1 | stats read of the registry count: Relaxed is enough for a high-water report |
-| `ghost/shadow` | ghost | — | 10 | ghost side table (checking builds only): core Relaxed atomics, invisible to loom by design (plan §3.1) |
+| `ghost/shadow` | ghost | — | 24 | ghost side table (checking builds only): core atomics, Release/Acquire slot publication, invisible to loom by design (plan §3.1) |
 | `P24/thp-tuple-cell` | protocol | P24 | 13 | write-once tuple cell: claiming CAS, Relaxed words, Release PUBLISHED, Acquire reader |
-| `P25/thp-ledger` | protocol | P25 | 4 | budget ledger: Relaxed load, bounded CAS reserve, fetch_sub give-back on one counter |
+| `P25/thp-ledger` | protocol | P25 | 5 | budget ledger: Relaxed load, bounded CAS reserve, checked Relaxed CAS subtraction on give-back; no publication |
 | `P26/control-ordinal` | protocol | P26 | 2 | one wrapping ordinal ticket per control decision; Relaxed because the value is only a selector input and publishes nothing; the bench-internals probe adds one Relaxed diagnostic load that mutates nothing |
 | `P26/control-diagnostics` | counter | P26 | 9 | diagnostic-only wrapping counter RMWs and independent telemetry loads; no publication or coherent snapshot |
 | `P26/control-ticket-log` | counter | P26 | 7 | bench-internals diagnostic ticket log and its parallel candidate-level log: exactly one bounded cursor/store/load inventory per helper so tests can observe actual consumed tickets and levels; publishes nothing |
