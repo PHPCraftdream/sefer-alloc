@@ -8,7 +8,7 @@ use super::{AtomicU64, Ordering};
 /// Outstanding charged bytes; invariant `used <= budget` of every successful
 /// reservation (a stale read can only make the CAS fail).
 pub struct ThpBudgetLedger {
-    pub used: AtomicU64,
+    pub(super) used: AtomicU64,
 }
 
 // Sole production consumers are the mechanism-gated fresh-path advice
@@ -79,13 +79,28 @@ impl ThpBudgetLedger {
         0
     }
 
-    /// Return `bytes` previously reserved; 0 is a no-op.
+    /// Return `bytes` previously reserved; 0 is a no-op. An over-return is
+    /// rejected without changing the ledger. Relaxed ordering is sufficient:
+    /// the ledger accounts only for advised bytes, not publication.
     pub fn give_back(&self, bytes: usize) {
         if bytes == 0 {
             return;
         }
-        let prev = self.used.fetch_sub(bytes as u64, Ordering::Relaxed);
-        debug_assert!(prev >= bytes as u64);
+        let bytes = bytes as u64;
+        let mut cur = self.used.load(Ordering::Relaxed);
+        loop {
+            if bytes > cur {
+                return;
+            }
+            let next = cur - bytes;
+            match self
+                .used
+                .compare_exchange_weak(cur, next, Ordering::Relaxed, Ordering::Relaxed)
+            {
+                Ok(_) => return,
+                Err(actual) => cur = actual,
+            }
+        }
     }
 }
 
