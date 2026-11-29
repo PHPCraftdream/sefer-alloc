@@ -17,8 +17,14 @@ const jobs = ['LTO', 'no-LTO'];
 const fmt = n => n.toLocaleString('en-US');
 const percent = (n, d) => { assert(Number.isFinite(n) && Number.isFinite(d) && d !== 0, 'invalid percentage operands'); return `${(100*n/d).toFixed(2)}%`; };
 function getLog(name) { return gunzipSync(readFileSync(new URL(files[name], perf))).toString('utf8'); }
-function parseJob(log, job, label) {
-  const lines = log.split(/\r?\n/); let bench = null; const result = new Map();
+function parseJob(log, job, label, expectedOccurrences = 106) {
+  const expectedJobName = job === 'no-LTO'
+    ? 'instruction-count regression gate (no-LTO, user-default codegen)'
+    : 'instruction-count regression gate';
+  const seenJobs = new Set(log.split(/\r?\n/).map(line => line.replace(/\x1b\[[0-9;]*[A-Za-z]/g, '').split('\t')[0])
+    .filter(name => name === 'instruction-count regression gate' || name === 'instruction-count regression gate (no-LTO, user-default codegen)'));
+  if (seenJobs.size > 0) assert(seenJobs.has(expectedJobName), `${label}/${job}: requested exact job absent from combined log`);
+  const lines = log.split(/\r?\n/).filter(line => seenJobs.size === 0 || line.replace(/\x1b\[[0-9;]*[A-Za-z]/g, '').split('\t')[0] === expectedJobName); let bench = null; const result = new Map();
   for (const original of lines) {
     const clean = original.replace(/\x1b\[[0-9;]*[A-Za-z]/g, '');
     const fields = clean.split('\t');
@@ -41,7 +47,7 @@ function parseJob(log, job, label) {
     }
   }
   const occurrences = [...result.values()].reduce((n, values) => n + values.length, 0);
-  assert(occurrences === 106, `${label}/${job}: expected 106 Ir row occurrences, got ${occurrences}`);
+  assert(occurrences === expectedOccurrences, `${label}/${job}: expected ${expectedOccurrences} Ir row occurrences, got ${occurrences}`);
   for (const [name, values] of result) assert(values.every(value => value === values[0]), `${label}/${job}: repeated ${name} has unequal Ir values ${values.join(',')}`);
   return new Map([...result].map(([name, values]) => [name, values[0]]));
 }
@@ -56,6 +62,20 @@ function assertDuplicateParserBehavior() {
  const parsed=parseJob(lines.join('\n'),'LTO','duplicate-fixture');
  assert(parsed.size===105 && parsed.get('parser_fixture_0')===123,'parser must preserve equal repeated-name occurrence without discarding or throwing');
 }
+function assertMixedProfileRowsAreIsolated() {
+ const name='profile_collision_fixture';
+ const line=(job,value)=>`${job}\tRun perf-gate benchmarks (instruction counts)\tperf_gate_iai::perf_gate::${name}\n${job}\tRun perf-gate benchmarks (instruction counts)\tInstructions: ${value}`;
+ const mixed=[line('instruction-count regression gate',111),line('instruction-count regression gate (no-LTO, user-default codegen)',222)].join('\n');
+ const thin=parseJob(mixed,'LTO','synthetic mixed profile',1);
+ const noLto=parseJob(mixed,'no-LTO','synthetic mixed profile',1);
+ assert(thin.get(name)===111,'thin-LTO selection must contain only its row');
+ assert(noLto.get(name)===222,'no-LTO selection must contain only its row');
+ let mergedRejected=false;
+ try { parseJob(mixed,'LTO','counterfactual merged parser',2); }
+ catch { mergedRejected=true; }
+ assert(mergedRejected,'counterfactual expected merged row count must reject cross-profile mixing');
+}
+assertMixedProfileRowsAreIsolated();
 assertDuplicateParserBehavior();
 const logs = Object.fromEntries(Object.keys(files).map(k => [k, getLog(k)]));
 const excerptFiles = { base: 'P223_perfgate_base_excerpt.log', d9a18b44a: 'P223_perfgate_main1_excerpt.log', d9a18b44b: 'P223_perfgate_main2_excerpt.log', pr305: 'P223_perfgate_pr305_excerpt.log', p225: 'P225_perfgate_dispatch_excerpt.log' };
