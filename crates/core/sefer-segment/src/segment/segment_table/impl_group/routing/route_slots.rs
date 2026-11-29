@@ -12,6 +12,7 @@ use std::alloc::{GlobalAlloc, Layout, System};
 static SYSTEM_TOTALS: [AtomicUsize; 4] = [const { AtomicUsize::new(0) }; 4];
 
 use crate::alloc_core::fatal::fatal;
+use crate::alloc_core::node::Node;
 use crate::alloc_core::os::SEGMENT;
 use crate::alloc_core::remote_bitmap::{ClassLeaves, LeafCursor};
 use crate::alloc_core::segment_header::SegmentHeader;
@@ -359,6 +360,92 @@ impl RoutedIssueRun<'_> {
                 true
             }
             None => false,
+        }
+    }
+
+    /// Prepare all start leaves in ascending order before any issue mutation.
+    #[inline]
+    pub(super) fn prepare_range(&mut self, start: u32, stride: u32, count: usize) -> bool {
+        if count == 0 {
+            return true;
+        }
+        if start as usize >= SEGMENT
+            || !(start as usize).is_multiple_of(MIN_BLOCK)
+            || (stride as usize) < MIN_BLOCK
+            || !(stride as usize).is_multiple_of(MIN_BLOCK)
+            || count - 1 > (SEGMENT - 1 - start as usize) / stride as usize
+        {
+            return false;
+        }
+        let granule = start as usize / MIN_BLOCK;
+        let stride = stride as usize / MIN_BLOCK;
+        self.classes
+            .prepare_range(granule, stride, count, self.class)
+    }
+
+    /// Resolve once at the start of each contiguous leaf group.
+    #[inline]
+    pub(super) fn select_leaf(&mut self, offset: u32) {
+        let granule = offset as usize / MIN_BLOCK;
+        self.cursor = Some(
+            self.classes
+                .prepared_cursor(granule)
+                .unwrap_or_else(|| fatal(b"route_slots: batch issue commit on unprepared leaf\n")),
+        );
+    }
+
+    /// # Safety
+    /// `granule_in_leaf` is a valid start in the selected cursor's leaf.
+    #[inline]
+    pub(super) unsafe fn commit_leaf_local(&mut self, granule_in_leaf: usize) {
+        let cursor = self
+            .cursor
+            .as_ref()
+            .unwrap_or_else(|| fatal(b"route_slots: batch issue commit without selected leaf\n"));
+        // SAFETY: the caller's checked ascending group bounds this local index.
+        unsafe {
+            self.classes
+                .issue_local(cursor, granule_in_leaf, self.class)
+        };
+    }
+
+    /// # Safety
+    /// Every block start described by `start_offset` and `stride` is within
+    /// the selected, prepared leaf and the live segment; `slots` contains one
+    /// exclusively writable pointer slot per block. The caller owns the blocks
+    /// and route for this entire call.
+    #[inline]
+    pub(super) unsafe fn issue_leaf_group(
+        &mut self,
+        base: *mut u8,
+        start_offset: u32,
+        stride: u32,
+        slots: &mut [*mut u8],
+        reverse_slots: bool,
+    ) {
+        let cursor = self
+            .cursor
+            .as_ref()
+            .unwrap_or_else(|| fatal(b"route_slots: batch issue without selected leaf\n"));
+        let mut block_off = start_offset as usize;
+        let mut local_granule = (start_offset as usize / MIN_BLOCK) % 256;
+        let local_stride = stride as usize / MIN_BLOCK;
+        if reverse_slots {
+            for slot in slots.iter_mut().rev() {
+                *slot = Node::deref(base, block_off);
+                // SAFETY: group geometry ensures every local granule is in the selected leaf.
+                unsafe { self.classes.issue_local(cursor, local_granule, self.class) };
+                block_off += stride as usize;
+                local_granule += local_stride;
+            }
+        } else {
+            for slot in slots.iter_mut() {
+                *slot = Node::deref(base, block_off);
+                // SAFETY: group geometry ensures every local granule is in the selected leaf.
+                unsafe { self.classes.issue_local(cursor, local_granule, self.class) };
+                block_off += stride as usize;
+                local_granule += local_stride;
+            }
         }
     }
 

@@ -129,6 +129,14 @@ impl ClassLeaves {
         unsafe { ptr::addr_of_mut!((*raw).promoted).write(AtomicUsize::new(0)) };
     }
 
+    #[cfg(feature = "internals")]
+    pub(crate) fn leaf_prepared_for_test(&self, granule: usize) -> bool {
+        granule < LEAVES * LEAF_GRANULES
+            && !self.mixed[granule / LEAF_GRANULES]
+                .load(Ordering::Acquire)
+                .is_null()
+    }
+
     pub(crate) fn prepared(&self, granule: usize, class: u8) -> bool {
         if granule >= LEAVES * LEAF_GRANULES || usize::from(class) >= SMALL_CLASS_COUNT {
             return false;
@@ -240,6 +248,7 @@ impl ClassLeaves {
     /// refill run can issue into it without re-resolving per block. `None` is
     /// the identical spill OOM (`prepare` returning false).
     #[inline]
+    #[allow(dead_code)]
     pub(crate) fn prepare_leaf(&self, granule: usize, class: u8) -> Option<LeafCursor> {
         if granule >= LEAVES * LEAF_GRANULES || usize::from(class) >= SMALL_CLASS_COUNT {
             return None;
@@ -282,6 +291,67 @@ impl ClassLeaves {
         let leaf_idx = granule / LEAF_GRANULES;
         NonNull::new(self.mixed[leaf_idx].load(Ordering::Acquire))
             .map(|leaf| LeafCursor { leaf_idx, leaf })
+    }
+
+    /// Prepare every distinct leaf containing one of `count` ascending block
+    /// starts. The caller's range geometry is validated before division.
+    #[inline]
+    pub(crate) fn prepare_range(
+        &self,
+        start_granule: usize,
+        stride_granules: usize,
+        count: usize,
+        class: u8,
+    ) -> bool {
+        if count == 0 {
+            return true;
+        }
+        let limit = LEAVES * LEAF_GRANULES;
+        if start_granule >= limit
+            || stride_granules == 0
+            || count - 1 > (limit - 1 - start_granule) / stride_granules
+            || usize::from(class) >= SMALL_CLASS_COUNT
+        {
+            return false;
+        }
+        let mut granule = start_granule;
+        let mut remaining = count;
+        while remaining != 0 {
+            let in_leaf = granule % LEAF_GRANULES;
+            let group = remaining.min((LEAF_GRANULES - 1 - in_leaf) / stride_granules + 1);
+            if !self.prepare(granule, class) {
+                return false;
+            }
+            #[cfg(all(feature = "internals", feature = "bench-internals"))]
+            if Self::fail_prepare_range(group - 1) {
+                return false;
+            }
+            granule += group * stride_granules;
+            remaining -= group;
+        }
+        true
+    }
+
+    /// Resolve a cursor once at a prepared leaf boundary for grouped issue.
+    #[inline]
+    pub(crate) fn prepared_cursor(&self, granule: usize) -> Option<LeafCursor> {
+        self.resolve_leaf(granule)
+    }
+
+    /// # Safety
+    /// `granule_in_leaf` is in bounds for the selected leaf's 256 atomics.
+    #[inline]
+    pub(crate) unsafe fn issue_local(
+        &self,
+        cursor: &LeafCursor,
+        granule_in_leaf: usize,
+        class: u8,
+    ) {
+        debug_assert!(granule_in_leaf < LEAF_GRANULES);
+        debug_assert!(usize::from(class) < SMALL_CLASS_COUNT);
+        // SAFETY: cursor owns a published leaf and granule_in_leaf is supplied
+        // by the caller's ascending leaf group.
+        unsafe { &*cursor.leaf.as_ptr().add(granule_in_leaf) }.store(class + 1, Ordering::Release);
     }
 
     /// Per-block batch issue: one Release store, no promotion and no prepared
@@ -391,8 +461,31 @@ impl ClassLeaves {
     }
 
     #[cfg(all(feature = "internals", feature = "bench-internals"))]
+    pub(crate) fn fail_prepare_remaining() -> usize {
+        FAIL_PREPARE_AFTER.try_with(Cell::get).unwrap_or(0)
+    }
+
+    #[cfg(all(feature = "internals", feature = "bench-internals"))]
     pub(crate) fn fail_prepare_after(count: usize) {
         let _ = FAIL_PREPARE_AFTER.try_with(|n| n.set(count));
+    }
+
+    #[cfg(all(feature = "internals", feature = "bench-internals"))]
+    fn fail_prepare_range(count: usize) -> bool {
+        FAIL_PREPARE_AFTER
+            .try_with(|n| {
+                let left = n.get();
+                if left == 0 {
+                    false
+                } else if left <= count {
+                    n.set(0);
+                    true
+                } else {
+                    n.set(left - count);
+                    false
+                }
+            })
+            .unwrap_or(false)
     }
 
     #[cfg(all(feature = "internals", feature = "bench-internals"))]

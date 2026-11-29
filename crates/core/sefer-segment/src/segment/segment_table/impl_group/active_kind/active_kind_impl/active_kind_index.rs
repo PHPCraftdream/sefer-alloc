@@ -125,6 +125,7 @@ impl ActiveKindIndex {
     }
 
     /// Returns the least set slot at or above `from`; no borrow escapes.
+    #[inline]
     pub(super) fn next(ptr: *mut Self, kind: SegmentKind, from: usize) -> Option<usize> {
         if from >= MAX_SEGMENTS {
             return None;
