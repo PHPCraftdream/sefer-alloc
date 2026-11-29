@@ -59,7 +59,13 @@ live_tags! {
 const _: () = assert!(LiveTag::COUNT == SMALL_CLASS_COUNT);
 
 /// `SIZE2CLASS` as tags: one entry per `MIN_BLOCK` bucket, same index.
-static SIZE2TAG: [LiveTag; S2C_LEN] = {
+///
+/// A const REFERENCE, not a const array: indexing a large `const` array copies
+/// it into the stack frame of every caller in builds without optimization
+/// (`clippy::large_const_arrays`). The reference points at one promoted
+/// constant allocation, and its initializer stays visible to the crate that
+/// inlines [`LiveTag::of_seed`], which a `static` read from another crate is not.
+const SIZE2TAG: &[LiveTag; S2C_LEN] = &{
     let mut t = [LiveTag::T1; S2C_LEN];
     let mut i = 0;
     while i < S2C_LEN {
