@@ -85,6 +85,43 @@ const META = {
   note: 'synthetic note, with comma and "quotes"',
 };
 
+test('parse: single Actions job requires explicit selector', () => {
+  const job = 'instruction-count regression gate';
+  const block = `${job}\tRun perf-gate benchmarks\tperf_gate_iai::perf_gate::single_job_fixture\n${job}\tRun perf-gate benchmarks\t  Instructions: 111|N/A`;
+  assert.throws(() => parseIaiLog(block), /Actions job found.*explicit job/);
+  assert.deepEqual(parseIaiLog(block, { job }).map(({ name, ir }) => ({ name, ir })), [
+    { name: 'single_job_fixture', ir: 111 },
+  ]);
+});
+
+test('parse: combined legacy Actions jobs require explicit job; profile metadata is not a selector', () => {
+  const name = 'profile_collision_fixture';
+  const block = (job, ir) => `${job}\tRun perf-gate benchmarks\tperf_gate_iai::perf_gate::${name}\n${job}\tRun perf-gate benchmarks\t  Instructions: ${ir}|N/A`;
+  const ltoJob = 'instruction-count regression gate';
+  const noLtoJob = 'instruction-count regression gate (no-LTO, user-default codegen)';
+  const mixed = [block(ltoJob, 111), block(noLtoJob, 222)].join('\n');
+  assert.throws(() => parseIaiLog(mixed), /multiple Actions jobs.*explicit job/);
+  assert.deepEqual(parseIaiLog(mixed, { job: ltoJob }).map(({ name: n, ir }) => ({ name: n, ir })), [{ name, ir: 111 }]);
+  assert.deepEqual(parseIaiLog(mixed, { job: noLtoJob }).map(({ name: n, ir }) => ({ name: n, ir })), [{ name, ir: 222 }]);
+  assert.throws(() => parseIaiLog(mixed, { job: 'production allocator comparison (no-LTO)' }), /requested job.*absent/);
+  assert.throws(() => parseIaiLog(block(ltoJob, 111), { job: noLtoJob }), /requested job.*absent/);
+  assert.throws(() => parseIaiLog(mixed, { profile: 'no-LTO' }), /multiple Actions jobs.*explicit job/);
+});
+
+test('parse: production Actions jobs select independent values in either log order', () => {
+  const thinJob = 'production allocator comparison (thin-LTO)';
+  const noLtoJob = 'production allocator comparison (no-LTO)';
+  const block = (job, bench, ir) => `${job}\tRun production comparison\tperf_gate_production_iai::production_allocator_comparison::${bench}\n${job}\tRun production comparison\t  Instructions: ${ir}|N/A`;
+  const thin = block(thinJob, 'sefer_cold_alloc_free_256x16b', 314);
+  const noLto = block(noLtoJob, 'sefer_cold_alloc_free_256x16b', 159);
+  for (const combined of [`${thin}\n${noLto}`, `${noLto}\n${thin}`]) {
+    assert.throws(() => parseIaiLog(combined), /multiple Actions jobs/);
+    assert.equal(parseIaiLog(combined, { job: thinJob })[0].ir, 314);
+    assert.equal(parseIaiLog(combined, { job: noLtoJob })[0].ir, 159);
+  }
+  assert.throws(() => parseIaiLog(`${thin}\n${noLto}`, { job: 'missing job' }), /unknown job selector/);
+});
+
 // Case 1: cargo noise is ignored; Ir + all four cache rows parse, deep-equal
 // to expectations derived from the fixture constants.
 test('parse: strips cargo noise and reads Ir + all four cache rows', () => {
@@ -223,6 +260,118 @@ test('totals: CSV per-bench delta sum equals the markdown totals line', () => {
   assert.equal(totBase, perBench.reduce((s, r) => s + Number(r[1]), 0));
   assert.equal(totHead, perBench.reduce((s, r) => s + Number(r[2]), 0));
   assert.equal(totDelta, perBench.reduce((s, r) => s + Number(r[3]), 0));
+});
+
+test('cli: production Actions jobs use their identity titles with combined four-job logs', () => {
+  const jobs = [
+    'production allocator comparison (thin-LTO)',
+    'production allocator comparison (no-LTO)',
+    'instruction-count regression gate',
+    'instruction-count regression gate (no-LTO, user-default codegen)',
+  ];
+  const selected = [
+    { job: jobs[0], bench: { name: 'production_thin_fixture', ir: 24680 }, features: 'production', profile: /thin-LTO.*codegen-units=1/, title: 'Production allocator comparison (thin-LTO)' },
+    { job: jobs[1], bench: { name: 'production_nolto_fixture', ir: 13579 }, features: 'production', profile: /CARGO_PROFILE_BENCH_LTO=false/, title: 'Production allocator comparison (no-LTO)' },
+  ];
+  const block = (job, name, ir) => `${job}\tRun production comparison\tperf_gate_production_iai::production_allocator_comparison::${name}\n${job}\tRun production comparison\t  Instructions: ${ir}|N/A`;
+  const fixture = jobs.map((job, i) => block(job, `four_job_fixture_${i}`, 1000 + i))
+    .concat(selected.map(({ job, bench }) => block(job, bench.name, bench.ir))).join('\n') + '\n';
+  const tmpPath = join(tmpdir(), 'iai-nolto-summary-production-four-' + process.pid + '-' + Date.now() + '.log');
+  try {
+    writeFileSync(tmpPath, fixture);
+    for (const { job, bench, features, profile, title } of selected) {
+      const captured = [];
+      const errors = [];
+      const originalWrite = process.stdout.write;
+      const originalError = console.error;
+      let code;
+      try {
+        process.stdout.write = (chunk) => { captured.push(String(chunk)); return true; };
+        console.error = (...args) => errors.push(args.join(' '));
+        code = main(['--log', tmpPath, '--job', job]);
+      } finally {
+        process.stdout.write = originalWrite;
+        console.error = originalError;
+      }
+      assert.equal(code, 0, errors.join('\n'));
+      const output = captured.join('');
+      const parsed = parseCsv(output);
+      const row = parsed.find((r) => r[0] === bench.name);
+      assert.ok(row, `CSV row for ${bench.name}`);
+      assert.equal(Number(row[1]), bench.ir);
+      assert.equal(row[7], features);
+      assert.match(row[8], profile);
+      assert.ok(output.includes(`### ${title}`), `Markdown title ${title}`);
+      assert.ok(!output.includes('### No-LTO iai baseline'), 'must not use legacy default title');
+    }
+  } finally {
+    rmSync(tmpPath, { force: true });
+  }
+});
+
+test('compare CLI: explicit production job selects from combined logs and rejects missing label', () => {
+  const jobs = [
+    'production allocator comparison (thin-LTO)',
+    'production allocator comparison (no-LTO)',
+    'instruction-count regression gate',
+    'instruction-count regression gate (no-LTO, user-default codegen)',
+  ];
+  const selectedJob = jobs[1];
+  const block = (job, name, ir) => `${job}\tRun comparison\tperf_gate_production_iai::production_allocator_comparison::${name}\n${job}\tRun comparison\t  Instructions: ${ir}|N/A`;
+  const combined = (suffix, selectedIr, includeSelected = true) => jobs
+    .filter((job) => includeSelected || job !== selectedJob)
+    .map((job, i) => block(job, `combined_noise_${i}`, 10 + i))
+    .concat(includeSelected ? [block(selectedJob, 'compare_selected_fixture', selectedIr)] : [])
+    .join('\n') + '\n';
+  const basePath = join(tmpdir(), 'iai-nolto-compare-base-' + process.pid + '-' + Date.now() + '.log');
+  const headPath = join(tmpdir(), 'iai-nolto-compare-head-' + process.pid + '-' + Date.now() + '.log');
+  const errors = [];
+  const captured = [];
+  const originalWrite = process.stdout.write;
+  const originalError = console.error;
+  try {
+    writeFileSync(basePath, combined('base', 100));
+    writeFileSync(headPath, combined('head', 120));
+    process.stdout.write = (chunk) => { captured.push(String(chunk)); return true; };
+    console.error = (...args) => errors.push(args.join(' '));
+    const accepted = main(['--base', basePath, '--head', headPath, '--job', selectedJob]);
+    assert.equal(accepted, 0, errors.join('\n'));
+    const output = captured.join('');
+    assert.ok(output.includes('compare_selected_fixture'));
+    assert.ok(output.includes('### Production allocator comparison (no-LTO)'));
+    assert.ok(output.includes('| compare_selected_fixture | 100 | 120 | 20 |'));
+
+    captured.length = 0;
+    errors.length = 0;
+    writeFileSync(headPath, combined('head_missing', 0, false));
+    const rejected = main(['--base', basePath, '--head', headPath, '--job', selectedJob]);
+    assert.equal(rejected, 1);
+    assert.match(errors.join('\n'), /requested job .* absent from head input/);
+  } finally {
+    process.stdout.write = originalWrite;
+    console.error = originalError;
+    rmSync(basePath, { force: true });
+    rmSync(headPath, { force: true });
+  }
+});
+
+
+test('cli: selected Actions job rejects contradictory identity flags', () => {
+  const job = 'production allocator comparison (thin-LTO)';
+  const tmpPath = join(tmpdir(), 'iai-nolto-summary-production-identity-' + process.pid + '-' + Date.now() + '.log');
+  const originalError = console.error;
+  const captured = [];
+  let code;
+  try {
+    writeFileSync(tmpPath, `${job}\tRun\tperf_gate_production_iai::production_allocator_comparison::identity_fixture\n${job}\tRun\t  Instructions: 10|N/A\n`);
+    console.error = (...args) => captured.push(args.join(' '));
+    code = main(['--log', tmpPath, '--features', 'production bench-internals internals']);
+  } finally {
+    console.error = originalError;
+    rmSync(tmpPath, { force: true });
+  }
+  assert.equal(code, 1);
+  assert.match(captured.join('\n'), /requires features="production"/);
 });
 
 // --- colored (real Actions) fixtures -----------------------------------------
