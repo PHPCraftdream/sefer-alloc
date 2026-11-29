@@ -59,7 +59,8 @@ live_tags! {
 const _: () = assert!(LiveTag::COUNT == SMALL_CLASS_COUNT);
 
 /// `SIZE2CLASS` as tags: one entry per `MIN_BLOCK` bucket, same index.
-static SIZE2TAG: [LiveTag; S2C_LEN] = {
+#[allow(clippy::large_const_arrays)]
+const SIZE2TAG: [LiveTag; S2C_LEN] = {
     let mut t = [LiveTag::T1; S2C_LEN];
     let mut i = 0;
     while i < S2C_LEN {
