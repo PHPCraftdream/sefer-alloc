@@ -3,6 +3,12 @@
 Deterministic instruction-count (`Ir`) baseline for `benches/perf_gate_iai.rs`,
 the reference future perf work (e.g. W4 `carve_batch`) diffs against.
 
+For the fixed cross-allocator comparison and acceptance criteria, see
+[Allocator-lever decision protocol](ALLOCATOR_LEVER_DECISION_PROTOCOL.md).
+The dedicated `perf_gate_production_iai` workflow rows compare SeferAlloc and
+mimalloc using only `production`; this legacy instrumented baseline remains a
+separate measurement surface.
+
 - **Commit (this section, historical provenance):** post-W3 (`alloc-stats`
   gating; the W2 tombstone-rebuild is Ir-neutral). Original baseline was
   `4e139b0`; W3 gated the per-hit stats bump out of `production`, moving every
