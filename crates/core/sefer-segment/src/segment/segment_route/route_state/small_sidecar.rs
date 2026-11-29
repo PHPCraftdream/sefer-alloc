@@ -344,6 +344,29 @@ impl SmallSidecar {
     }
 
     #[cfg(feature = "internals")]
+    pub(crate) fn leaf_prepared_at_offset_for_test(&self, offset: u32) -> bool {
+        let granule = crate::alloc_core::size_classes::MIN_BLOCK;
+        let offset = offset as usize;
+        offset < crate::alloc_core::os::SEGMENT
+            && offset.is_multiple_of(granule)
+            && self.classes.leaf_prepared_for_test(offset / granule)
+    }
+
+    #[cfg(feature = "internals")]
+    #[doc(hidden)]
+    pub fn leaf_prepared_for_test(address: usize) -> bool {
+        let key = core::ptr::without_provenance_mut::<u8>(address);
+        let Some(pin) = super::RouteDirectory::global().lookup(key) else {
+            return false;
+        };
+        let Some(sidecar) = pin.entry.small_sidecar() else {
+            return false;
+        };
+        let offset = (address & (crate::alloc_core::os::SEGMENT - 1)) as u32;
+        sidecar.leaf_prepared_at_offset_for_test(offset)
+    }
+
+    #[cfg(feature = "internals")]
     #[doc(hidden)]
     pub fn class_at_for_test(&self, offset: u32) -> Option<u8> {
         let offset = offset as usize;
@@ -395,6 +418,11 @@ impl SmallSidecar {
             meta.live_count_of(),
             meta.bin_table().head(class),
         ))
+    }
+    #[cfg(all(feature = "internals", feature = "bench-internals"))]
+    #[doc(hidden)]
+    pub fn prepare_failures_remaining_for_test() -> usize {
+        ClassLeaves::fail_prepare_remaining()
     }
     /// Transaction fault injection; distinct from a required System spill.
     #[cfg(all(feature = "internals", feature = "bench-internals"))]

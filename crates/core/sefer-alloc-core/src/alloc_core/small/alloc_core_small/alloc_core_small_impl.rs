@@ -11,7 +11,7 @@ use crate::alloc_core::os::SEGMENT;
 #[cfg(all(feature = "alloc-decommit", not(feature = "small-segment-lazy-commit")))]
 use crate::alloc_core::segment_header::Layout as SegLayout;
 use crate::alloc_core::segment_header::{align_up, FREE_LIST_NULL};
-use crate::alloc_core::size_classes::SizeClasses;
+use crate::alloc_core::size_classes::{SizeClasses, MIN_BLOCK};
 #[cfg(all(
     feature = "alloc-stats",
     feature = "alloc-segment-directory",
@@ -286,15 +286,13 @@ impl AllocCore {
 
     #[allow(unsafe_code)] // P2.1 pass 11: facade removal — direct crate unsafe accessors under documented owner-root contracts.
     fn prepare_current_carve(&self, class_idx: usize, block_size: usize) -> bool {
-        // `small_cur` is the live exclusively-owned current small segment;
-        // metadata read only (owner discipline, no `Send`).
+        // `small_cur` is the live exclusively-owned current small segment; metadata read only (owner discipline, no `Send`).
         // SAFETY: `base` is the canonical registered segment root resolved under the allocator's table/route ownership protocol; the header stays mapped and live for this read (`SegmentHeader::kind_at` # Safety).
         let bump = unsafe { crate::alloc_core::segment_header::SegmentMeta::new(self.small_cur) }
             .bump_of();
         let aligned = align_up(bump, block_size);
         aligned + block_size > SEGMENT || {
-            // SAFETY: live owned segment base and initialized table;
-            // prepare only probes routes (owner-exclusive).
+            // SAFETY: live owned segment base and initialized table; prepare only probes routes (owner-exclusive).
             #[allow(unsafe_code)]
             unsafe {
                 self.table
@@ -337,8 +335,7 @@ impl AllocCore {
     #[cold]
     #[inline(never)]
     fn free_list_corrupted() -> ! {
-        // Corrupt allocator-owned state cannot be recovered as an OOM. Abort
-        // deliberately skips unwinding, destructors, and the panic hook.
+        // Corrupt allocator-owned state cannot be recovered as an OOM; abort deliberately skips unwinding, destructors, and the panic hook.
         crate::alloc_core::fatal::fatal(
             b"sefer-alloc: hardened: Small free-list corruption detected; aborting\n",
         )
@@ -633,12 +630,9 @@ impl AllocCore {
     /// Carve a fresh `block_size`-aligned block from the current small
     /// segment's bump cursor. Returns None if the segment is full.
     ///
-    /// On a page boundary crossing, marks the freshly entered page as owned by
-    /// `class_idx` in the page map (the page-dedication rule).
-    ///
-    /// R12-11 (task #262): `class_idx` is used ONLY for that diagnostic-only
-    /// page-map marking (see `PageMap`'s struct doc) — it is genuinely unused
-    /// without `page-map-diag`.
+    /// R12-11 (task #262): `class_idx` is used ONLY for the diagnostic-only
+    /// page-map marking below (see `PageMap`'s struct doc) — it is genuinely
+    /// unused without `page-map-diag`.
     #[cfg_attr(not(feature = "page-map-diag"), allow(unused_variables))]
     #[allow(unsafe_code)] // P2.1 pass 11: facade removal — direct crate unsafe accessors under documented owner-root contracts.
     pub(in crate::alloc_core::small) fn carve_block(
@@ -794,46 +788,22 @@ impl AllocCore {
     ///
     /// ## Byte-identical to `n` sequential `carve_block`s — what is HOISTED
     ///
-    /// A run of `carve_block(class_idx, block_size)` calls, after the FIRST,
-    /// always finds `bump` already `block_size`-aligned (the previous carve left
-    /// `bump = aligned_prev + block_size`, and every class `block_size` is a
-    /// multiple of `MIN_BLOCK`), so `align_up(bump, block_size)` is a TAUTOLOGY
-    /// from the second block on. We therefore align ONCE (`aligned_start`), then
-    /// stride by `block_size`. The following are hoisted across the run because
-    /// none of them can change mid-run (a carve run touches only owner-only
-    /// bump/live/page-map state, and no free/decommit runs between carves):
-    ///   - `SegmentMeta::new` + `bump_of()` LOAD — once (bump only advances by
-    ///     our own writes; we track it locally).
-    ///   - `align_up` div — once (tautological after block 0).
-    ///   - `set_bump` STORE — once, to `aligned_start + n*block_size` (identical
-    ///     to the last sequential carve's final bump).
-    ///   - `live += n` — one batched saturating add (D1: exactly `n` handed out,
-    ///     byte-identical to `n` `inc_live`s; owner-only counter, intermediate
-    ///     states unobservable — same argument as `drain_freelist_batch`).
-    ///   - `is_decommitted()` check + recommit — once at run start (the flag is
-    ///     set only in the decommit path, which cannot run mid-carve).
+    /// Align once, then stride by `block_size`; batch the bump/live updates and
+    /// recommit once. These values cannot change during the owner-only run.
     ///
     /// ## What STAYS per-block (NOT tautologies)
-    ///   - The page-map `class_of`/`set_class` "first class wins" marking is
-    ///     applied per DISTINCT payload page: we compute the page of each block
-    ///     and call `set_class` only when the page index CHANGES from the prior
-    ///     block (byte-identical to `carve_block`'s per-block "mark only if
-    ///     `class_of(page).is_none()`", since within a run the first block to
-    ///     enter a page is the one that dedicates it, and later same-page blocks
-    ///     find it already `Some` → no-op). For `block_size > PAGE` every block
-    ///     lands on a fresh page, so this degrades to per-block correctly.
+    /// R12-11 + PageMap: first class wins, applied once per distinct entered
+    /// page. `carve_block` marks only an unowned page; its first block dedicates
+    /// it. Batch `set_class` on page-index changes reproduces this rule.
+    ///
+    /// R12-11 (task #262): `class_idx` is used ONLY for the diagnostic-only
+    /// page-map marking below (see `PageMap`'s struct doc) — it is genuinely
+    /// unused without `page-map-diag`.
     ///
     /// ## M2 / D1 / boundary — preserved EXACTLY
-    ///   - M2: carve NEVER touches the alloc bitmap (a bump-carved block is
-    ///     already bit0=allocated, the M2 convention) — identical to `carve_block`.
+    ///   - M2: bump-carve leaves bitmap state unchanged.
     ///   - D1: `+n` for the `n` blocks handed out.
-    ///   - Boundary: `n = min(out.len(), room)` where
-    ///     `room = (SEGMENT - aligned_start) / block_size`, so
-    ///     `aligned_start + n*block_size <= SEGMENT` — the same
-    ///     `aligned + block_size > SEGMENT` per-block check, batched.
-    // R12-11 (task #262): `class_idx` is used ONLY for the diagnostic-only
-    // page-map marking below (see `PageMap`'s struct doc) — it is genuinely
-    // unused without `page-map-diag`.
+    ///   - Boundary: `n = min(out.len(), (SEGMENT - aligned_start) / block_size)`.
     #[cfg_attr(not(feature = "page-map-diag"), allow(unused_variables))]
     #[cfg(feature = "internals")]
     pub(in crate::alloc_core) fn carve_batch(
@@ -870,30 +840,20 @@ impl AllocCore {
         }
         let room = (SEGMENT - aligned_start) / block_size;
         let n = out.len().min(room);
-        // Run-level protocol (B4-R3): guards once per run, per-block
-        // `prepare_for` promotes only on a leaf CHANGE, `run.commit` is one
-        // Release store (see `IssueRun`). A successful promotion is retained
-        // even if later OS commit fails; no class code or issue credit
-        // changes until the carve commits.
+        // Prepare every distinct start leaf before recommit/lazy commit or any
+        // class store, credit, output, or bump mutation.
         // SAFETY: `segment` is a live table-registered segment owned by this
         // allocator (batch carve operates on its own owner table base).
         #[allow(unsafe_code)]
         let mut run = unsafe { self.table.prepare_small_issue_run(segment, class_idx) };
-        for i in 0..n {
-            let off = aligned_start + i * block_size;
-            if !run.prepare_for(off as u32) {
-                return Err(());
-            }
+        if !run.prepare_range(aligned_start as u32, block_size as u32, n) {
+            return Err(());
         }
-        // Recommit ONCE at run start if the segment's payload was decommitted
-        // (identical to `carve_block`'s per-block check — the flag cannot change
-        // mid-run, so one check covers the whole run).
+        // Recommit once at run start if the payload was decommitted (as `carve_block`).
         #[cfg(feature = "alloc-decommit")]
         if meta.is_decommitted() {
-            // B3: lazy-commit-aware recommit on reuse (see `carve_block`'s
-            // identical block for the full rationale). R12-9 (task #260):
-            // `small-segment-lazy-commit` specifically — decommit only ever
-            // happens to `Small` segments, never `Primordial`.
+            // B3: lazy-commit-aware recommit (see `carve_block`); R12-9 (task #260):
+            // decommit only ever happens to `Small` segments, never `Primordial`.
             #[cfg(feature = "small-segment-lazy-commit")]
             {
                 meta.set_decommitted(false);
@@ -901,30 +861,16 @@ impl AllocCore {
             #[cfg(not(feature = "small-segment-lazy-commit"))]
             {
                 if !os::recommit_pages(segment, SegLayout::small_decommit_start(), SEGMENT) {
-                    // Honest OOM (see `carve_block`): leave the segment marked
-                    // decommitted, do not advance the bump, and carve nothing
-                    // so the caller falls back (fresh segment / null) instead
-                    // of writing into a still-reserved page.
+                    // Honest OOM (see `carve_block`): stay decommitted, carve nothing,
+                    // so the caller falls back instead of writing a reserved page.
                     return Ok(0);
                 }
                 meta.set_decommitted(false);
             }
         }
-        // B2 (R7 Workstream B): incremental grow-on-carve for the batched
-        // path. ONE commit covers the WHOLE batch — not a syscall per block.
-        // Compute the batch's final end, commit once up to the rounded chunk
-        // boundary that covers it, then carve the batch. On commit failure
-        // everything stays unchanged and we return 0.
-        //
-        // No-op on the eager path (committed_payload_end == SEGMENT — the
-        // condition is always false). Fires only on the Windows lazy path.
-        // R12-9 (task #260): shared between the split sub-features, same as
-        // `carve_block`'s identical block.
-        // How many blocks fit from `aligned_start` to the segment end,
-        // capped by the caller's slice. Computed ONCE (#1994: previously
-        // recomputed a second time, identically, inside the lazy-commit
-        // growth check below) — shared by that check's `batch_end` and the
-        // final carve's bump advance.
+        // B2: commit once up to the rounded chunk boundary covering the batch
+        // (`n` computed once above, #1994); on failure nothing changes and we
+        // return 0. No-op on the eager path (R12-9, task #260).
         #[cfg(any(
             feature = "primordial-lazy-commit",
             feature = "small-segment-lazy-commit"
@@ -933,31 +879,23 @@ impl AllocCore {
             let frontier = meta.committed_payload_end_of();
             let batch_end = aligned_start + n * block_size;
             if batch_end > frontier {
-                // Round the batch end UP to the next GROW_CHUNK boundary,
-                // clamped to SEGMENT (never commit past the segment end).
+                // Round up to GROW_CHUNK, clamped to SEGMENT.
                 let new_frontier = align_up(batch_end, GROW_CHUNK).min(SEGMENT);
                 if !os::commit_pages(segment, frontier, new_frontier) {
-                    // Commit-charge exhaustion: cannot grow the frontier;
-                    // everything unchanged (bump, live_count, page map).
+                    // Commit-charge exhaustion: everything unchanged.
                     return Ok(0);
                 }
                 GROW_COMMIT_COUNT.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
                 meta.set_committed_payload_end(new_frontier);
             }
         }
-        // Advance the bump cursor ONCE to just past the last carved block —
-        // byte-identical to the final `set_bump` of the n-th sequential carve.
+        // Bump once to just past the last block (= the n-th sequential carve).
         meta.set_bump(aligned_start + n * block_size);
         // Batched live increment (D1): exactly `n` blocks handed out.
         meta.add_live(n as u32);
-        // Page-map "first class wins", applied once per DISTINCT page entered by
-        // this run. `carve_block` marks a page iff it was not already owned; the
-        // first block to land on a page is the one that dedicates it, so calling
-        // `set_class` on each page-index CHANGE reproduces that exactly.
-        //
-        // R12-11 (task #262): diagnostic-only bookkeeping (`PageMap` is NOT
-        // load-bearing for class routing — see its struct doc); gated behind
-        // `page-map-diag` and elided from the default/production carve path.
+        // Page-map "first class wins" once per distinct entered page, as `carve_block`.
+        // R12-11 (task #262): diagnostic only (`PageMap` is not load-bearing for
+        // routing, see its struct doc); `page-map-diag`-gated, absent in production.
         #[cfg(feature = "page-map-diag")]
         let mut pm = meta.page_map();
         #[cfg(feature = "page-map-diag")]
@@ -965,29 +903,80 @@ impl AllocCore {
         // AO-1: a magazine refill (MAG) fills its slots top-down (block `i` to
         // slot `n - 1 - i`; `commit` order stays ascending), so the top-first
         // pops issue the run in ascending addresses; LIVE batches stay ascending.
-        let mut carve_one = |i: usize, slot: &mut *mut u8| {
-            let off = aligned_start + i * block_size;
+        let reverse_slots = issue_state == StateByte::MAG;
+        let slots = &mut out[..n];
+        let mut off = aligned_start;
+        let mut granule = aligned_start / MIN_BLOCK;
+        let granule_stride = block_size / MIN_BLOCK;
+        // Leaf-filling classes: one group of all n, issued per block.
+        let per_block = granule_stride >= 256;
+        let mut issued = 0;
+        while issued < n {
+            let leaf_start = granule % 256;
+            let leaf_count = if per_block {
+                n - issued
+            } else {
+                (n - issued).min((255 - leaf_start) / granule_stride + 1)
+            };
+            let group_slots = if reverse_slots {
+                &mut slots[n - issued - leaf_count..n - issued]
+            } else {
+                &mut slots[issued..issued + leaf_count]
+            };
+            // Page ownership follows ascending block order, not MAG slot order.
             #[cfg(feature = "page-map-diag")]
             {
-                let page = off / crate::alloc_core::os::PAGE;
-                if page != prev_page {
-                    if pm.class_of(page).is_none() {
-                        pm.set_class(page, class_idx);
+                let mut block_off = off;
+                for _ in 0..leaf_count {
+                    let page = block_off / crate::alloc_core::os::PAGE;
+                    if page != prev_page {
+                        if pm.class_of(page).is_none() {
+                            pm.set_class(page, class_idx);
+                        }
+                        prev_page = page;
                     }
-                    prev_page = page;
+                    block_off += block_size;
                 }
             }
-            *slot = Node::deref(segment, off);
-            run.commit(off as u32);
-            // B4 (в)/S1: freshly carved blocks commit `issue_state` (see doc).
-            // SAFETY: The owner’s room check bounds each class start in SEGMENT.
-            unsafe { meta.state_byte().write(off as u32, class_idx, issue_state) };
-        };
-        let slots = out[..n].iter_mut();
-        if issue_state == StateByte::MAG {
-            slots.rev().enumerate().for_each(|(i, s)| carve_one(i, s));
-        } else {
-            slots.enumerate().for_each(|(i, s)| carve_one(i, s));
+            // SAFETY: aligned_start/room bound the ascending block range inside the
+            // owned live segment; prepare_range prepared every start leaf; for the
+            // grouped path leaf_count/leaf_start bound it to the selected leaf. The
+            // output slice has one writable slot per block (MAG sub-slice reversed).
+            if per_block {
+                unsafe {
+                    run.issue_per_block(
+                        segment,
+                        off as u32,
+                        block_size as u32,
+                        group_slots,
+                        reverse_slots,
+                    )
+                };
+            } else {
+                run.select_leaf(off as u32);
+                unsafe {
+                    run.issue_leaf_group(
+                        segment,
+                        off as u32,
+                        block_size as u32,
+                        group_slots,
+                        reverse_slots,
+                    )
+                };
+            }
+            // StateByte's feature-gated bookkeeping, per block after the issue.
+            let mut block_off = off;
+            for _ in 0..leaf_count {
+                // SAFETY: The owner’s room check bounds each class start in SEGMENT.
+                unsafe {
+                    meta.state_byte()
+                        .write(block_off as u32, class_idx, issue_state)
+                };
+                block_off += block_size;
+            }
+            off += leaf_count * block_size;
+            granule += leaf_count * granule_stride;
+            issued += leaf_count;
         }
         // B4-M (P1-2): MAG state-byte writes of this carve, one add per batch.
         #[cfg(feature = "bench-internals")]

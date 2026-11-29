@@ -7,26 +7,26 @@ blanked, braces give the item path); G1's `crates/verify/ghost-lint` on `syn` re
 
 ## 1. Ordering sites
 
-785 calls that carry a memory ordering (atomic methods, fences, and wrappers such as
+787 calls that carry a memory ordering (atomic methods, fences, and wrappers such as
 `HeapSlot::cas_state` whose arguments name an ordering) in 104 files of `src/**` and
 `crates/**/src/**`; each is claimed by exactly one of 61 scopes.
 
 | class | sites | of all sites |
 |---|---:|---:|
-| S | 13 | 13/785 |
-| cache | 6 | 6/785 |
-| counter | 291 | 291/785 |
-| ghost | 10 | 10/785 |
-| id | 9 | 9/785 |
-| kani | 1 | 1/785 |
-| lock-local | 40 | 40/785 |
-| non-atomic | 3 | 3/785 |
-| protocol | 213 | 213/785 |
-| test-hook | 192 | 192/785 |
-| twin | 7 | 7/785 |
-| **claimed** | **785** | 785/785 |
-| unclaimed | 0 | 0/785 |
-| claimed twice | 0 | 0/785 |
+| S | 13 | 13/787 |
+| cache | 6 | 6/787 |
+| counter | 291 | 291/787 |
+| ghost | 10 | 10/787 |
+| id | 9 | 9/787 |
+| kani | 1 | 1/787 |
+| lock-local | 40 | 40/787 |
+| non-atomic | 3 | 3/787 |
+| protocol | 214 | 214/787 |
+| test-hook | 193 | 193/787 |
+| twin | 7 | 7/787 |
+| **claimed** | **787** | 787/787 |
+| unclaimed | 0 | 0/787 |
+| claimed twice | 0 | 0/787 |
 
 Classes: `protocol` — the ordering is part of a cross-thread protocol (P-id in §2); `lock-local` —
 Relaxed under a lock, an owned pin or `&mut`; `counter` — statistics nobody synchronises on;
@@ -48,7 +48,7 @@ harness; `non-atomic` — named scanner false positives.
 | P5 | route pin: lookup \|\| unlink \|\| last-pin release | A+S | 39 | 2 | 0 | — | yes: tests/loom_b4_r1_pin_cache.rs includes directory/ and src/ghost/ | translate (done in G2: real directory under loom via loom_b4_r1_pin_cache with ghost checks compiled in; last-reference free under miri) | G2 |
 | P6 | route pin cache fast path | A | 0 | 1 | 0 | — | yes (already #[path]) | ghost | G6 |
 | P7 | sidecar bitmap: publish / guarded cut / scan | A | 8 | 2 | 0 | R0-21 | yes (loom_sidecar_bitmap_actual.rs) | ghost | G6 |
-| P8 | small sidecar: leaf pointer publication, pin lifetime | A | 19 | 2 | 0 | R0-22 | yes: loom_sidecar_bitmap_actual compiles leaf_classes.rs (its cfg(loom) leaf construction is P18) and loom_b4_r1_pin_cache the small sidecar behind real route pins | translate | G6 |
+| P8 | small sidecar: leaf pointer publication, pin lifetime | A | 20 | 2 | 0 | R0-22 | yes: loom_sidecar_bitmap_actual compiles leaf_classes.rs (its cfg(loom) leaf construction is P18) and loom_b4_r1_pin_cache the small sidecar behind real route pins | translate | G6 |
 | P9 | terminal Large: phase word | S | 15 | 1 | 0 | R0-21 | yes: tests/loom_terminal_large.rs compiles reservation_state.rs and terminal_words.rs onto loom atomics | translate | G6 |
 | P10 | terminal owner drain: owner credits \|\| cut | S | 0 | 1 | 0 | R0-21 R5b-10 | no: credits live in AllocCore | keep+R5 | G6 |
 | P11 | active-kind index membership \|\| terminal publication | S | 0 | 1 | 0 | — | no: index is part of SegmentTable | keep+R5+R3 | G6 |
@@ -419,7 +419,7 @@ Decision: **rules + pure selector tests** — P26 rules pin the single Relaxed o
 | `P5/pin-linked` | protocol | P5 | 1 | RoutePin::linked Acquire |
 | `P22/shard-lock` | protocol | P22 | 5 | spin lock |
 | `P7/sidecar-bitmap` | protocol | P7 | 8 | publish fetch_or / class store / cut swap |
-| `P8/leaf-classes` | protocol | P8 | 15 | leaf publication |
+| `P8/leaf-classes` | protocol | P8 | 16 | leaf publication |
 | `P8/leaf-classes-drop` | lock-local | P8 | 4 | Drop has &mut self: exclusive, Relaxed reads are sufficient |
 | `P9/large-state` | protocol | P9 | 13 | phase word |
 | `P9/segment-magic` | protocol | P9 | 2 | segment magic is retired with a Release store before the segment is released/reclaimed |
@@ -436,7 +436,7 @@ Decision: **rules + pure selector tests** — P26 rules pin the single Relaxed o
 | `P20/maintenance-service` | protocol | P20 | 6 | service state + pass counter used as a wait condition |
 | `P21/exact-shard` | protocol | P21 | 7 | shard lock + live hint |
 | `hook/maintenance-service` | test-hook | — | 7 | fault/pause injection and test observers (FAIL_START swap is armed only by fail_next_start_for_test) |
-| `hook/test-fns` | test-hook | — | 165 | dbg_*/for_test/internals-only hooks |
+| `hook/test-fns` | test-hook | — | 166 | dbg_*/for_test/internals-only hooks |
 | `hook/inject-flags` | test-hook | — | 16 | fault-injection / test-control flags |
 | `cache/page-size` | cache | — | 4 | idempotent cache of a process constant; Relaxed: every writer stores the same value |
 | `cache/process-exit` | cache | — | 2 | resolved function pointer cache (windows); Relaxed: idempotent |

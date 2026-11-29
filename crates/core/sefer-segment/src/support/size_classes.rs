@@ -353,6 +353,7 @@ impl SizeClasses {
     /// forwards `size` unclamped -- clamping there is its OWN caller's
     /// documented contract, not this function's.
     #[must_use]
+    #[inline]
     pub const fn class_for(size: usize, align: usize) -> Option<usize> {
         debug_assert!(
             align.is_power_of_two(),
