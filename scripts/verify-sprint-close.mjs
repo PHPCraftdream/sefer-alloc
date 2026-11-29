@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // Sprint-close gate (docs/CI_TIERS.md): a sprint closes on a commit that carries the explicit `CI: full`
 // trailer AND has a green FULL CI run on exactly that SHA. A run counts as full when every job gated by
-// the tiered groups (always, fast, seam, os, crate_*) ran and succeeded; only the weekly-only and
-// dispatch-only jobs may be skipped.
+// the tiered groups (always, fast, seam, os, crate_*) ran and succeeded; only jobs of the optional
+// planner groups (ci-plan.mjs OPTIONAL_GROUPS: weekly, dispatch, docs_mutations) may be skipped or absent.
 //
 // Usage:
 //   node scripts/verify-sprint-close.mjs <sha>      read the runs of <sha> from GitHub (needs `gh`)
@@ -10,9 +10,7 @@
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
-import { hasFullTrailer, parseJobs } from './ci-plan.mjs';
-
-const OPTIONAL_GROUPS = new Set(['weekly', 'dispatch']);
+import { hasFullTrailer, parseJobs, OPTIONAL_GROUPS } from './ci-plan.mjs';
 
 /** Regex-escape every regex metacharacter in a literal job-name fragment. */
 const escapeLit = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -81,6 +79,7 @@ function selftest() {
     '    name: check-matrix (shard ${{ matrix.shard }}/${{ strategy.job-total }})',
     '  arch:', '    needs: changes', "    if: needs.changes.outputs.os == 'true'", '    name: cross (${{ matrix.target }})',
     '  fuzz-run:', "    if: ${{ github.event.schedule == '0 6 * * 1' }}", '    name: fuzz run',
+    '  docs-consistency-meta-mutations:', "    if: needs.changes.outputs.docs_mutations == 'true'", '    name: docs-consistency-meta-mutations',
   ].join('\n');
   const declared = parseJobs(ci);
   let n = 0;
@@ -101,7 +100,20 @@ function selftest() {
   eq(fullRunVerdict(declared, shardSkip).ok, false, 'a skipped required shard is not full');
   eq(fullRunVerdict(declared, shardSkip).problems.includes('job "check-matrix (shard 1/3)" was skipped, so the run was not full'), true, 'skipped shard diagnosed as not optional');
   eq(fullRunVerdict(declared, green.concat(J('extra', 'failure'))).ok, false, 'a failed job fails the run');
-  eq(fullRunVerdict(declared, [J('plan'), J('fmt'), J('test (core tiers)'), J('check-matrix (shard 1/3)'), J('check-matrix (shard 2/3)'), J('check-matrix (shard 3/3)')]).ok, false, 'a docs-sized run is not full');
+  const docsOnlyDeclared = [
+    { id: 'always', name: 'plan', group: 'always' },
+    { id: 'test', name: 'test', group: 'fast' },
+    { id: 'docs-consistency-meta-mutations', name: 'docs-consistency-meta-mutations', group: 'docs_mutations' },
+  ];
+  const docsOnlyRun = [J('plan'), J('test')];
+  eq(fullRunVerdict(docsOnlyDeclared, docsOnlyRun).ok, true,
+    'CI: full docs-only run may omit the optional docs-consistency meta-mutation job');
+  eq(fullRunVerdict(docsOnlyDeclared, docsOnlyRun.concat(J('docs-consistency-meta-mutations', 'skipped'))).ok, true,
+    'CI: full docs-only run may report the optional docs-consistency meta-mutation job as skipped');
+  eq(fullRunVerdict(docsOnlyDeclared, docsOnlyRun.concat(J('docs-consistency-meta-mutations', 'failure'))).ok, false,
+    'failed optional docs mutation job rejects the full run');
+  eq(fullRunVerdict(docsOnlyDeclared, docsOnlyRun.concat(J('docs-consistency-meta-mutations', 'cancelled'))).ok, false,
+    'cancelled optional docs mutation job rejects the full run');
   eq(fullRunVerdict(declared, green.concat(J('fmt (extra)')).map(j => (j.name === 'fmt' ? null : j)).filter(Boolean))
     .problems, ['no job ran for "fmt" (group always)'], 'near-prefix "fmt (extra)" is not "fmt": exactly one missing diagnostic');
   // The matcher must not let one leg satisfy another declaration.

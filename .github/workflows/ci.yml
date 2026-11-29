@@ -34,6 +34,7 @@ jobs:
       seam: ${{ steps.plan.outputs.seam }}
       os: ${{ steps.plan.outputs.os }}
       full: ${{ steps.plan.outputs.full }}
+      docs_mutations: ${{ steps.plan.outputs.docs_mutations }}
       crate_aligned_vmem: ${{ steps.plan.outputs.crate_aligned_vmem }}
       crate_globalalloc_model: ${{ steps.plan.outputs.crate_globalalloc_model }}
       crate_numa_shim: ${{ steps.plan.outputs.crate_numa_shim }}
@@ -190,6 +191,18 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - uses: ./.github/actions/ci-docs-consistency
+  docs-consistency-meta-mutations:
+    name: docs consistency meta mutation suite
+    needs: changes
+    if: github.event_name == 'workflow_dispatch' || github.event.schedule != '' || needs.changes.outputs.docs_mutations == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+      - run: node scripts/docs-consistency-negative-selftest.mjs --selftest
+      - run: node scripts/docs-consistency-negative-selftest.mjs
   ghost-guard:
     name: ghost-guard (semantic lint + ghost self-test)
     runs-on: ubuntu-latest

@@ -93,10 +93,14 @@ runs:
     - run: node scripts/r20_r6_ab_iai_run.mjs --selftest
       # ci-default-shell: preserve original implicit runner shell
       shell: bash -e {0}
-    - run: cargo test --locked --test no_stale_doc_references --test r1_03_pool_docs_contract --test unsafe_allow_placement
-
-# Ghost checks (docs/GHOST_CHECKS_PLAN.md §7): the per-site semantic lint over the
-# tree, its fixture self-test (every rule rejects its mutants), and the ghost
-# macros' own self-test in a ghost build. Cheap, every change.
-      # ci-default-shell: preserve original implicit runner shell
+    - name: Run docs and unsafe-placement source checks without Cargo
+      run: |
+        set -euo pipefail
+        test_dir="$(mktemp -d)"
+        trap 'rm -rf "$test_dir"' EXIT
+        for test_source in tests/no_stale_doc_references.rs tests/r1_03_pool_docs_contract.rs tests/unsafe_allow_placement.rs; do
+          test_name="$(basename "$test_source" .rs)"
+          CARGO_MANIFEST_DIR="$GITHUB_WORKSPACE" rustc --test --edition=2021 "$test_source" -o "$test_dir/$test_name"
+          "$test_dir/$test_name"
+        done
       shell: bash -e {0}
