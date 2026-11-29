@@ -46,12 +46,11 @@ impl AllocCore {
     #[cfg(feature = "alloc-decommit")]
     pub(in crate::alloc_core) fn evict_oldest_noting_gone(&mut self) -> bool {
         #[cfg(feature = "large-cache-adaptive")]
-        if let Some(u) = self
-            .oldest_occupied_slot()
-            .and_then(|i| self.large_cache_slot_get(i))
-            .map(|c| c.usable_size)
-        {
-            self.large_cache_note_gone(u);
+        if let Some(victim_idx) = self.oldest_occupied_slot() {
+            if let Some(victim) = self.large_cache_slot_get(victim_idx) {
+                self.large_cache_note_gone(victim.usable_size);
+                return self.evict_one_at(victim_idx);
+            }
         }
         self.evict_one_oldest()
     }
@@ -306,6 +305,12 @@ impl AllocCore {
         let Some(victim_idx) = self.oldest_occupied_slot() else {
             return false;
         };
+        self.evict_one_at(victim_idx)
+    }
+
+    #[cfg(feature = "alloc-decommit")]
+    #[allow(unsafe_code)] // P2.1 pass 11: facade removal — direct crate unsafe accessors under documented owner-root contracts.
+    fn evict_one_at(&mut self, victim_idx: CombinedSlot) -> bool {
         let victim = self.large_cache_slot_take(victim_idx);
         self.large_cache_used_bytes = self
             .large_cache_used_bytes
