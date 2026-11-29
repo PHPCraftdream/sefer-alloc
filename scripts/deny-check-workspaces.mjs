@@ -77,7 +77,8 @@ function main() {
   const files = lockFiles(trackedFiles());
   assert.ok(files.length > 0, 'no tracked Cargo.lock files found');
   const dbRoot = advisoryDatabaseRoot();
-  const fetchStatus = runCargo(['deny', 'fetch', '--config', 'deny.toml', 'db']);
+  // fetch reads <cwd>/deny.toml (repo root); newer cargo-deny has no fetch --config.
+  const fetchStatus = runCargo(['deny', 'fetch', 'db']);
   if (fetchStatus !== 0) {
     console.error(`[deny-check-workspaces] database fetch failed (exit ${fetchStatus}); 0/${files.length} lockfiles checked`);
     process.exitCode = fetchStatus;
