@@ -182,7 +182,7 @@ pub(crate) const FLUSH_N: usize = TCACHE_CAP / 2; // 8
 /// division to the hottest allocator path. This table pays that division
 /// exactly once per class, at compile time; the free path reads one `u8`
 /// out of a small array instead.
-pub(crate) static FREE_PARK_CAP: [u8; SMALL_CLASS_COUNT] = {
+pub(crate) const FREE_PARK_CAP: [u8; SMALL_CLASS_COUNT] = {
     let mut table = [0u8; SMALL_CLASS_COUNT];
     let mut c = 0;
     while c < SMALL_CLASS_COUNT {
