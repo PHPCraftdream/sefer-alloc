@@ -182,7 +182,9 @@ fn repeated_reserve_release_cycles_stay_healthy() {
         assert!(ac.dbg_decomp_full_cycle(), "reserve failed during pre-fill");
     }
     #[cfg(feature = "small-pool-adaptive")]
-    let admission_cap = ac.dbg_adaptive_pool_target().min(ac.dbg_adaptive_pool_ceiling());
+    let admission_cap = ac
+        .dbg_adaptive_pool_target()
+        .min(ac.dbg_adaptive_pool_ceiling());
     #[cfg(not(feature = "small-pool-adaptive"))]
     let admission_cap = pool_cap;
     assert_eq!(
