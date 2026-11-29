@@ -24,7 +24,7 @@ const cases = [
   ['no_stale_doc_references', 'correctness_item_87_sentinel_counts_agree', 'docs/correctness-open-items/TRACKED_ci_gate_coverage.md', 'the guard itself reports **', 'the guard itself reports **999'],
   ['no_stale_doc_references', 'correctness_item_59a_hugetlb_real_sentinel_count_agrees', '.github/workflows/ci.yml', 'grep -F "test ci_hugetlb_real_pool_oracle_refuses_ordinary_page_fallback ... ok"', 'grep -F "changed ci_hugetlb_real_pool_oracle_refuses_ordinary_page_fallback ... ok"'],
   ['no_stale_doc_references', 'decommit_calls_doc_distinguishes_logical_entries_from_syscalls', 'src/global/alloc_stats.rs', 'Number of logical entries into the small-segment decommit helper', 'Number of OS invocations since process start'],
-  ['no_stale_doc_references', 'epoch_hand_doc_matches_conditional_confinement_and_bounded_impls', 'crates/containers/sefer-concurrent/src/epoch/hand.rs', 'AtomicSlot<T>` is `Send`/`Sync` only where `T: Send + Sync`', '`AtomicSlot<T>` is `Send`/`Sync` only where `T: Sync`'],
+  ['no_stale_doc_references', 'epoch_hand_doc_matches_conditional_confinement_and_bounded_impls', 'crates/containers/sefer-concurrent/src/epoch/hand.rs', 'only where `T: Send + Sync`', 'only where `T: Sync`'],
   ['no_stale_doc_references', 'remote_evict_doc_names_the_blocking_bookkeeping', 'crates/containers/sefer-concurrent/src/epoch/epoch_region.rs', 'brief blocking section on the REMOTE thread', 'brief nonblocking section on the OWNER thread'],
   ['no_stale_doc_references', 'lock_free_generation_max_doc_matches_the_final_reuse_policy', 'crates/containers/sefer-concurrent/src/lock_free/lock_free_region.rs', 'exactly ONE live handle at generation `u32::MAX`', 'one live handle below MAX'],
   ['no_stale_doc_references', 'crate_root_stats_blurb_matches_method_level_contract', 'src/lib.rs', 'O(minted-slot-count) walk', 'handful of relaxed loads'],
@@ -170,16 +170,19 @@ try {
     if (compile.status !== 0) throw new Error(`compile ${name} failed:\n${compile.stdout}\n${compile.stderr}`);
     binaries.set(name, out);
   }
+  const failures = [];
+  const compileTime = (harness, test) => harness === 'r1_03_pool_docs_contract'
+    || (harness === 'no_stale_doc_references'
+        && (test === 'r9_current_stats_and_unsafe_inventory_docs_use_live_routes'
+            || test === 'production_bundle_guard_rejects_non_manifest_suffix'));
+  const rebuild = (harness, label) => {
+    const compile = run('rustc', ['--test', '--edition=2021', path.join(fixture, 'tests', `${harness}.rs`), '-o', binaries.get(harness)], { CARGO_MANIFEST_DIR: fixture }, fixture);
+    if (compile.status !== 0) throw new Error(`compile ${label} ${harness} failed:\n${compile.stdout}\n${compile.stderr}`);
+  };
   for (const [harness, test, relative, before, after] of cases) {
+   try {
     const file = path.join(fixture, relative);
     const pristine = fs.readFileSync(file, 'utf8');
-    if (harness === 'r1_03_pool_docs_contract'
-        || (harness === 'no_stale_doc_references'
-            && (test === 'r9_current_stats_and_unsafe_inventory_docs_use_live_routes'
-                || test === 'production_bundle_guard_rejects_non_manifest_suffix'))) {
-      const compile = run('rustc', ['--test', '--edition=2021', path.join(fixture, 'tests', `${harness}.rs`), '-o', binaries.get(harness)], { CARGO_MANIFEST_DIR: fixture }, fixture);
-      if (compile.status !== 0) throw new Error(`compile pristine ${harness} failed:\n${compile.stdout}\n${compile.stderr}`);
-    }
     const pristineResult = run(binaries.get(harness), ['--exact', test], { CARGO_MANIFEST_DIR: fixture }, fixture);
     const pristineOutput = `${pristineResult.stdout}\n${pristineResult.stderr}`;
     if (pristineResult.status !== 0 || !pristineOutput.includes(test) || !pristineOutput.includes('ok')) {
@@ -191,13 +194,7 @@ try {
     try {
       // include_str! snapshots are compile-time inputs: rebuild only the
       // affected harness after the mutation, before running its named test.
-      if (harness === 'r1_03_pool_docs_contract'
-          || (harness === 'no_stale_doc_references'
-              && (test === 'r9_current_stats_and_unsafe_inventory_docs_use_live_routes'
-                  || test === 'production_bundle_guard_rejects_non_manifest_suffix'))) {
-        const compile = run('rustc', ['--test', '--edition=2021', path.join(fixture, 'tests', `${harness}.rs`), '-o', binaries.get(harness)], { CARGO_MANIFEST_DIR: fixture }, fixture);
-        if (compile.status !== 0) throw new Error(`compile mutated ${harness} failed:\n${compile.stdout}\n${compile.stderr}`);
-      }
+      if (compileTime(harness, test)) rebuild(harness, 'mutated');
       const result = run(binaries.get(harness), ['--exact', test], { CARGO_MANIFEST_DIR: fixture }, fixture);
       const output = `${result.stdout}\n${result.stderr}`;
       if (result.status === 0 || !output.includes(test) || !output.includes('FAILED')) {
@@ -206,9 +203,19 @@ try {
       process.stdout.write(`mutation rejected: ${test}\n`);
     } finally {
       fs.writeFileSync(file, pristine);
+      if (compileTime(harness, test)) rebuild(harness, 'restored');
     }
+   } catch (error) {
+    failures.push(error.message);
+    process.stdout.write(`NOT REJECTED: ${test}\n`);
+   }
   }
-  process.stdout.write(`PASS: ${cases.length} real mutations across 32 named tests\n`);
+  if (failures.length) {
+    process.stderr.write(`${failures.length}/${cases.length} mutation checks failed:\n\n${failures.join('\n\n')}\n`);
+    process.exitCode = 1;
+  } else {
+    process.stdout.write(`PASS: ${cases.length} real mutations across 32 named tests\n`);
+  }
 } finally {
   fs.rmSync(tmp, { recursive: true, force: true });
 }
