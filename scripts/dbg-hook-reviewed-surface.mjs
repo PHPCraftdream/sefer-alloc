@@ -420,7 +420,7 @@ export const REVIEWED_SURFACE = [
     ['crates/core/sefer-segment/src/segment/segment_route/directory/route_directory.rs', ['fail_next_registration_for_test'], 'mutator', 'TLS registration failure countdown; handled fallible path'],
     ['crates/core/sefer-segment/src/segment/segment_route/directory/route_directory.rs', ['with_initial_incarnation_for_test'], 'mutator', 'constructs isolated directory with chosen initial incarnation'],
     ['crates/core/sefer-segment/src/segment/segment_route/directory/route_directory.rs', ['retained_pointer_capacity_for_test', 'moved_pointer_cells_for_test', 'shard_index_for_test', 'live_route_census_for_test'], 'observer', 'directory capacity/census under its locks'],
-    ['crates/core/sefer-segment/src/segment/segment_route/route_state/small_sidecar.rs', ['class_at_for_test', 'mixed_leaves_for_test', 'system_totals_for_test', 'chunk_totals_for_test'], 'observer', 'sidecar class/counter observations'],
+    ['crates/core/sefer-segment/src/segment/segment_route/route_state/small_sidecar.rs', ['class_at_for_test', 'mixed_leaves_for_test', 'system_totals_for_test', 'chunk_totals_for_test', 'leaf_prepared_for_test'], 'observer', 'sidecar class/counter and leaf-prepared-state observations'],
     // Task #223: exhaustive-zero-state observers over an owner-exclusive
     // live sidecar; each hook only LOADS counters/atomics or reads a raw
     // slot address AS AN INTEGER (never dereferences).
@@ -441,7 +441,7 @@ export const REVIEWED_SURFACE = [
     // Task #223: TLS countdown diverting the next sidecar allocations onto
     // the handled System fallback; plain Cell mutation, no raw pointers.
     ['crates/core/sefer-segment/src/segment/segment_route/route_state/small_sidecar.rs', ['fail_vmem_reserve_for_test'], 'mutator', 'TLS countdown diverting sidecar allocations to the handled System fallback'],
-    ['crates/core/sefer-segment/src/segment/segment_route/route_state/small_sidecar.rs', ['spill_failures_remaining_for_test'], 'observer', 'atomic injection countdown'],
+    ['crates/core/sefer-segment/src/segment/segment_route/route_state/small_sidecar.rs', ['prepare_failures_remaining_for_test', 'spill_failures_remaining_for_test'], 'observer', 'atomic injection countdown snapshots'],
     ['crates/core/sefer-segment/src/segment/segment_route/route_state/small_sidecar.rs', ['owner_state_for_test'], 'unsafe', 'caller owns mapped reservation; raw metadata snapshot'],
     ['crates/core/sefer-alloc-core/src/alloc_core/large/alloc_core_large_cache_eviction.rs', ['terminal_cached_large_state_for_test'], 'observer', 'owner cache terminal snapshot'],
     ['crates/core/sefer-alloc-core/src/alloc_core/alloc_core/alloc_core_core_diag/header_diag.rs', ['terminal_header_layout_for_test', 'terminal_header_snapshot_for_test', 'terminal_primordial_snapshot_for_test', 'terminal_next_generation_for_test'], 'observer', 'checked header layout/state and generation geometry'],
