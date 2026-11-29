@@ -7,7 +7,11 @@ runs:
       uses: taiki-e/install-action@v2
       with:
         tool: cargo-deny
-    - run: cargo deny check advisories
-
+    - name: Self-test workspace advisory coverage
       # ci-default-shell: preserve original implicit runner shell
       shell: bash -e {0}
+      run: node scripts/deny-check-workspaces.mjs --selftest
+    - name: Check advisories in every tracked Cargo.lock workspace
+      # ci-default-shell: preserve original implicit runner shell
+      shell: bash -e {0}
+      run: node scripts/deny-check-workspaces.mjs

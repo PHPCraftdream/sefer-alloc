@@ -19,6 +19,9 @@ all-features = true
 
 [advisories]
 version = 2
+# Keep this checker's database separate from cargo-deny's default cache; the
+# workflow fetches it once, records that checkout's HEAD, then checks offline.
+db-path = "$CARGO_HOME/advisory-dbs-sefer"
 # The ignore list is intentionally narrow: each entry names a specific RustSec
 # advisory ID with a documented rationale. Do NOT add an ID here without a
 # comment explaining why suppressing it is correct and what would un-suppress
