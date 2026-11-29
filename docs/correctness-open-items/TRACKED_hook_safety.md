@@ -12,7 +12,7 @@ the tier.
 
 **Criterion for this file:** A card belongs here if it is about the safety/soundness of a `dbg_*`/`bench-internals` measurement hook that touches live allocator state, its `unsafe`/feature-gating correctness, or scanner coverage of that hazard class -- the R25-1 lineage (R29-7/8/17, R30-1/2, R31-4/14b, R31-15). The former `tests/dbg_hook_safety_tripwire.rs` was removed at the terminal sidecar/owner-maintenance cutover (commit `a4245965`), but its reviewed policy tables and scanner migrated to `scripts/verify-dbg-hook-safety.mjs`. That live scanner holds the authoritative `PURE_OBSERVERS`/`SAFE_MUTATORS`/`UNSAFE_HOOKS` inventory and is wired into `scripts/check-all.mjs` and `.github/workflows/ci.yml`. Old Rust scanner line references and run receipts below are dated history, not current execution evidence. Scanner presence does not close the hook-safety residual class or prove individual hook invariants; no card's status/trigger changes because of the migration.
 
-**Card count:** 7 numbered records (re-derived 2026-10-16): items 5, 7, 8 and 9 (historical records) and 223, 226, 227 (open). Items 224 and 225 are CLOSED; their records are in `RESOLVED.md`.
+**Card count:** 8 numbered records (re-derived 2026-11-29): items 5, 7, 8 and 9 (historical records) and 223, 226, 227, 290 (open). Items 224 and 225 are CLOSED; their records are in `RESOLVED.md`.
 
 **Why split by theme, not by item-number range (task #1222, 2026-08-20):**
 task #1221 (same day) split the former single `TRACKED.md` into four
@@ -855,3 +855,10 @@ split the same day.)
     > - **Current:** module allow removed and SAFETY-comment work landed in PR #57 + PR #60; the membrane examples are not yet listed.
     > - **Next trigger:** update the membrane list for `dealloc_routing` and `reclaim_sidecar_record`; do not broaden into excluded tasks.
     > - **Evidence:** `docs/agent_reviews_round6/memory_safety_review.md` R6-MS-6; tasks R6-T37, R6-T17.
+
+290. **[T, filed 2026-11-29, Task #222] Checker-wide laxness in debug-hook safety analysis.** The checker records Task #222's adaptive-pool and diagnostic hooks as structured `REVIEWED_SURFACE` rows with explicit intended feature gates, but that surface scoping does not establish that the checker detects malformed cfg predicates or every hook effect. The source/predicate analysis remains generally lax; this is a checker-coverage limitation, not a claim that Task #222's hooks are themselves unsound.
+
+    > **Current state**
+    > - **Status:** OPEN — checker-wide laxness remains unresolved.
+    > - **Next trigger:** harden the checker parser/analysis and demonstrate rejection of representative bad gate predicates and effect-classification mutants without false acceptance.
+    > - **Evidence:** Task #222 review acceptance; `scripts/verify-dbg-hook-safety.mjs` and `scripts/dbg-hook-reviewed-surface.mjs`.

@@ -16,6 +16,8 @@ use crate::alloc_core::os;
 #[cfg(feature = "alloc-decommit")]
 use crate::alloc_core::segment_header::large_generation;
 use crate::alloc_core::segment_header::SegmentKind;
+#[cfg(feature = "small-pool-adaptive")]
+use crate::alloc_core::segment_table::MAX_SEGMENTS;
 
 use super::bootstrap;
 #[cfg(feature = "alloc-decommit")]
@@ -252,6 +254,18 @@ impl AllocCore {
         let by_segments = pool_cfg.resolved_pool_segments();
         let by_bytes = pool_cfg.resolved_pool_byte_cap() / SEGMENT;
         core.pool_cap = resolve_pool_cap_u32(by_segments, by_bytes);
+        #[cfg(feature = "small-pool-adaptive")]
+        {
+            let adaptive_by_segments = pool_cfg.resolved_adaptive_pool_segments();
+            let adaptive_by_bytes = pool_cfg.resolved_adaptive_pool_byte_cap() / SEGMENT;
+            core.adaptive_pool_ceiling = if core.pool_cap == 0 {
+                0
+            } else {
+                resolve_pool_cap_u32(adaptive_by_segments, adaptive_by_bytes)
+                    .min((MAX_SEGMENTS - 1) as u32) as u16
+            };
+            core.adaptive_pool_target = core.adaptive_pool_ceiling.min(1);
+        }
         Some(core)
     }
 
@@ -300,7 +314,22 @@ impl AllocCore {
         let pool_cfg = requested.resolved_pool();
         let by_segments = pool_cfg.resolved_pool_segments();
         let by_bytes = pool_cfg.resolved_pool_byte_cap() / SEGMENT;
-        self.pool_cap == resolve_pool_cap_u32(by_segments, by_bytes)
+        let baseline_cap = resolve_pool_cap_u32(by_segments, by_bytes);
+        #[cfg(feature = "small-pool-adaptive")]
+        let adaptive_ceiling = if baseline_cap == 0 {
+            0
+        } else {
+            resolve_pool_cap_u32(
+                pool_cfg.resolved_adaptive_pool_segments(),
+                pool_cfg.resolved_adaptive_pool_byte_cap() / SEGMENT,
+            )
+            .min((MAX_SEGMENTS - 1) as u32) as u16
+        };
+        #[cfg(feature = "small-pool-adaptive")]
+        if self.adaptive_pool_ceiling != adaptive_ceiling {
+            return false;
+        }
+        self.pool_cap == baseline_cap
     }
 
     /// Inner bootstrap: reserve the primordial segment and hand-carve its
@@ -423,7 +452,13 @@ impl AllocCore {
                 crate::alloc_core::small_segment_pool_config::SmallSegmentPoolConfig::DEFAULT_POOL_BYTE_CAP
                     / SEGMENT,
             ),
-            #[cfg(feature = "alloc-decommit")]
+            #[cfg(all(feature = "alloc-decommit", feature = "small-pool-adaptive"))]
+            adaptive_pool_ceiling: 4,
+            #[cfg(all(feature = "alloc-decommit", feature = "small-pool-adaptive"))]
+            adaptive_pool_target: 1,
+            #[cfg(all(feature = "alloc-decommit", feature = "small-pool-adaptive"))]
+            last_pool_decay_tick: 0,
+            #[cfg(all(feature = "alloc-decommit", not(feature = "small-pool-adaptive")))]
             last_pool_decay_tick: None,
             #[cfg(feature = "alloc-segment-directory")]
             directory_sidecar: core::ptr::null_mut(),

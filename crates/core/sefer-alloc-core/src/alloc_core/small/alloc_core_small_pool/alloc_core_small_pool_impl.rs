@@ -1,32 +1,31 @@
 //! Mechanism-2 empty-small-segment pool + M6 decommit cluster's `impl
 //! AllocCore` block (mechanical split of the former flat
 //! `alloc_core_small_pool.rs`; pure code movement, no behavior changed).
+//! Adaptive admission and decay hooks are feature-gated here.
+//! The fixed-pool path remains the default when the feature is disabled.
+//! Diagnostic reconciliation remains in `decomp_hooks`.
+//! No changes to allocator behavior are introduced by the source split.
 
 use core::ptr;
 
+#[cfg(all(feature = "alloc-decommit", feature = "small-pool-adaptive"))]
+fn small_pool_clock_nanos() -> u64 {
+    use std::sync::OnceLock;
+    use std::time::Instant;
+    static EPOCH: OnceLock<Instant> = OnceLock::new();
+    let elapsed = EPOCH.get_or_init(Instant::now).elapsed().as_nanos();
+    // Reserve zero for the unprimed state and MAX for forced-expired tests.
+    u64::try_from(elapsed)
+        .unwrap_or(u64::MAX - 2)
+        .min(u64::MAX - 2)
+        + 1
+}
+
 use crate::alloc_core::alloc_core::{AllocCore, DECOMMIT_CALLS};
-// `SEGMENT` is used only by the reconciliation diagnostic.
-#[cfg(all(feature = "internals", feature = "bench-internals"))]
-use crate::alloc_core::os::SEGMENT;
 // `SegmentHeader`/`SegmentKind` are consumed only inside this module's
 // `alloc-decommit`-gated methods (the module declaration itself is
 // `alloc-decommit`-gated), so they are always used whenever compiled.
 use crate::alloc_core::segment_header::{SegmentKind, SegmentMeta};
-// `Layout as SegLayout` is consulted here only by
-// `dbg_segment_state_reconciliation`'s decommitted-retained byte accounting —
-// gate it to that method's full gate so plainer configs stay warning-clean.
-#[cfg(all(
-    feature = "alloc-decommit",
-    feature = "bench-internals",
-    feature = "internals"
-))]
-use crate::alloc_core::segment_header::Layout as SegLayout;
-// Only `dbg_segment_state_reconciliation` (gated `internals` + `alloc-decommit`
-// + `bench-internals`) consumes this type — gate the import to that method's
-// full gate so plainer `alloc-decommit`-only configs stay warning/error-free
-// (the type itself is `bench-internals`-gated at its definition).
-#[cfg(all(feature = "internals", feature = "bench-internals"))]
-use super::segment_state_reconciliation::SegmentStateReconciliation;
 
 impl AllocCore {
     /// Phase 35 origin (M6): eligibility check used by `dealloc_small`,
@@ -225,7 +224,33 @@ impl AllocCore {
         // Admit to the pool if enabled and there is room: push-front (this
         // segment becomes the new HEAD — the warmest entry, mirroring the old
         // array's "push at pooled_count" LIFO insertion).
+        #[cfg(feature = "small-pool-adaptive")]
+        self.maybe_decay_small_pool();
+        #[cfg(feature = "small-pool-adaptive")]
+        self.update_adaptive_small_pool_target();
+        #[cfg(feature = "small-pool-adaptive")]
+        let adaptive_admission_cap =
+            u32::from(self.adaptive_pool_target.min(self.adaptive_pool_ceiling));
+        #[cfg(not(feature = "small-pool-adaptive"))]
         if self.pooled_count < self.pool_cap {
+            // R8-10 (task #223): pool admission never decommits or resets
+            // metadata, identically on the eager and `alloc-lazy-commit`
+            // paths. The segment stays fully committed (or, under lazy-commit,
+            // as committed as it was the instant it emptied) with free lists
+            // intact, and reuse happens via `find_segment_with_free`'s
+            // free-list path — see the doc comment above for why the former
+            // B3 decommit-on-admission design was a 50-75× regression, not a
+            // savings.
+            Self::pool_push_front(
+                &mut self.pool_head,
+                &mut self.pool_tail,
+                &mut self.pooled_count,
+                base,
+            );
+            return true; // pooled — base still valid/registered
+        }
+        #[cfg(feature = "small-pool-adaptive")]
+        if self.pooled_count < adaptive_admission_cap {
             // R8-10 (task #223): pool admission never decommits or resets
             // metadata, identically on the eager and `alloc-lazy-commit`
             // paths. The segment stays fully committed (or, under lazy-commit,
@@ -493,6 +518,11 @@ impl AllocCore {
                 .pool_prev_of()
                 .is_null();
         if is_pooled {
+            #[cfg(all(feature = "internals", feature = "bench-internals"))]
+            {
+                crate::alloc_core::alloc_core::counters::DBG_SMALL_POOL_REUSES
+                    .fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+            }
             Self::pool_unlink(
                 &mut self.pool_head,
                 &mut self.pool_tail,
@@ -527,26 +557,58 @@ impl AllocCore {
     #[inline]
     #[allow(unsafe_code)] // P2.1 pass 11: facade removal — direct crate unsafe accessors under documented owner-root contracts.
     pub(in crate::alloc_core) fn maybe_decay_small_pool(&mut self) {
-        // Fast early-exit: nothing pooled → nothing to reclaim, skip the clock.
-        if self.pooled_count == 0 {
-            return;
-        }
-        let now = std::time::Instant::now();
-        let elapsed = match self.last_pool_decay_tick {
-            Some(t) => now.duration_since(t),
-            None => {
-                // First call: prime the timer without evicting (same anti-thrash
-                // guard as the large-cache decay's first-call priming).
-                self.last_pool_decay_tick = Some(now);
+        #[cfg(not(feature = "small-pool-adaptive"))]
+        {
+            if self.pooled_count == 0 {
                 return;
             }
-        };
-        // Reuse the large-cache decay interval as the process-wide "decay tick"
-        // period — one knob governs both hysteresis buffers' idle-drain cadence.
-        if elapsed < self.decay_config.decay_interval {
+            let now = std::time::Instant::now();
+            let elapsed = match self.last_pool_decay_tick {
+                Some(t) => now.duration_since(t),
+                None => {
+                    self.last_pool_decay_tick = Some(now);
+                    return;
+                }
+            };
+            if elapsed < self.decay_config.decay_interval {
+                return;
+            }
+            self.last_pool_decay_tick = Some(now);
+        }
+        #[cfg(feature = "small-pool-adaptive")]
+        {
+            if self.pooled_count == 0 && self.last_pool_decay_tick == 0 {
+                self.last_pool_decay_tick = small_pool_clock_nanos();
+                return;
+            }
+            let now = small_pool_clock_nanos();
+            let elapsed = if self.last_pool_decay_tick == 0 {
+                self.last_pool_decay_tick = now;
+                return;
+            } else if self.last_pool_decay_tick == u64::MAX {
+                self.decay_config.decay_interval
+            } else {
+                std::time::Duration::from_nanos(now.saturating_sub(self.last_pool_decay_tick))
+            };
+            if elapsed < self.decay_config.decay_interval {
+                return;
+            }
+            self.last_pool_decay_tick = now;
+        }
+        #[cfg(feature = "small-pool-adaptive")]
+        if self.pooled_count != 0 {
+            self.reset_adaptive_small_pool_after_decay();
+        }
+        #[cfg(feature = "small-pool-adaptive")]
+        if self.pooled_count == 0 {
+            self.adaptive_pool_target = self
+                .adaptive_pool_target
+                .saturating_sub(1)
+                .max(self.adaptive_pool_ceiling.min(1))
+                .min(self.adaptive_pool_ceiling);
+            self.last_pool_decay_tick = small_pool_clock_nanos();
             return;
         }
-        self.last_pool_decay_tick = Some(now);
         // Evict the FIFO-oldest (coldest) pooled segment — the list TAIL by
         // construction (every admission pushes to the HEAD, so the tail is
         // always the least-recently-pooled entry; O(1), no scan needed,
@@ -607,6 +669,27 @@ impl AllocCore {
     pub fn decommit_count() -> u64 {
         DECOMMIT_CALLS.load(core::sync::atomic::Ordering::Relaxed)
     }
+    #[cfg(all(
+        feature = "internals",
+        feature = "bench-internals",
+        feature = "alloc-decommit"
+    ))]
+    /// Count Small payload decommit wrapper calls on the retain path, immediately
+    /// before `os::decommit_pages`; this is not a confirmed syscall count.
+    pub(in crate::alloc_core) fn small_payload_decommit_count() -> u64 {
+        crate::alloc_core::alloc_core::counters::SMALL_PAYLOAD_DECOMMITS
+            .load(core::sync::atomic::Ordering::Relaxed)
+    }
+    #[cfg(all(
+        feature = "internals",
+        feature = "bench-internals",
+        feature = "alloc-decommit"
+    ))]
+    #[doc(hidden)]
+    pub fn dbg_small_payload_decommit_count() -> u64 {
+        Self::small_payload_decommit_count()
+    }
+
     /// R6-T38: `internals`-gated test alias of the crate-only
     /// [`Self::decommit_count`] stats accessor.
     #[cfg(feature = "internals")]
@@ -614,6 +697,17 @@ impl AllocCore {
     #[doc(hidden)]
     pub fn dbg_decommit_count() -> u64 {
         Self::decommit_count()
+    }
+
+    #[cfg(all(
+        feature = "internals",
+        feature = "bench-internals",
+        feature = "alloc-decommit"
+    ))]
+    #[doc(hidden)]
+    pub fn dbg_small_pool_reuses(&self) -> u64 {
+        crate::alloc_core::alloc_core::counters::DBG_SMALL_POOL_REUSES
+            .load(core::sync::atomic::Ordering::Relaxed)
     }
 
     /// TEST-ONLY (Mechanism 2, task #51): the number of empty small segments
@@ -764,235 +858,5 @@ impl AllocCore {
         unsafe {
             self.table.recycle(base)
         };
-    }
-
-    /// R29-4 (task #435) MEASUREMENT-ONLY: reconcile this heap's segment
-    /// state via a DUAL enumeration (R2-14): (1) every LIVE (non-NULL)
-    /// segment-table slot — `table.base_at(i)` for `i in
-    /// 0..table.count()`, skipping NULL recycled slots — is classified
-    /// into exactly ONE of seven mutually-exclusive states (see
-    /// [`SegmentStateReconciliation`]); (2) every OCCUPIED slot of the
-    /// per-heap combined large-cache array is enumerated separately into
-    /// `large_cached`, because cached Large segments are NOT in the table
-    /// R29-4 (task #435) MEASUREMENT-ONLY: reconcile this heap's segment
-    /// state via a DUAL enumeration (R2-14): (1) every LIVE (non-NULL)
-    /// segment-table slot — `table.base_at(i)` for `i in
-    /// 0..table.count()`, skipping NULL recycled slots — is classified
-    /// into exactly ONE of seven mutually-exclusive states (see
-    /// [`SegmentStateReconciliation`]); (2) every OCCUPIED slot of the
-    /// per-heap combined large-cache array is enumerated separately into
-    /// `large_cached`, because cached Large segments are NOT in the table
-    /// (a deposit unregisters the segment first) and so can never be
-    /// classified from table slots.
-    ///
-    /// The identity `total.count + unknown_count + table_recycled_null_slots
-    /// == table_high_water + large_cached.count` holds by construction:
-    /// every live table slot is classified exactly once (or counted as
-    /// `unknown_count`), every skipped NULL slot is counted in
-    /// `table_recycled_null_slots`, and `large_cached` accounts for the
-    /// separately-enumerated cache slots. `table_high_water`
-    /// (`SegmentTable::count()`) is a HIGH-WATER mark — slots ever written,
-    /// including recycled holes — NOT the live-segment count.
-    ///
-    /// **Safety analysis (CLAUDE.md benchmark-hook rule):** this is a plain
-    /// SAFE `pub fn`, NOT `unsafe fn`, because:
-    /// 1. It does NOT derive a segment base from a caller-provided raw
-    ///    pointer — every base comes from `self.table.base_at(i)`, the
-    ///    table's OWN non-NULL slot (inherently validated by the table's
-    ///    register/recycle invariant), and the cache-side reads go through
-    ///    the existing safe `&self` accessors `large_cache_scan_bound()` /
-    ///    `large_cache_slot_get(idx)` (`alloc_core_large_cache.rs`) — no new
-    ///    unsafe, no raw-pointer parameters. This is a strictly WEAKER
-    ///    access pattern than `dbg_live_count_for` /
-    ///    `dbg_is_decommitted_for` (which take a caller `*mut u8` and
-    ///    validate via `contains_base_ro`), both of which are already safe
-    ///    `pub fn`.
-    /// 2. It performs NO mutation — read-only classification.
-    /// 3. The per-segment header reads (`SegmentMeta::new(base).header()`,
-    ///    field-specific reads for `live_count`/`decommitted`/`pool_prev`/
-    ///    the committed frontier) are the SAME seam the existing `dbg_*_for`
-    ///    accessors use, on bases the table guarantees are live and mapped.
-    ///
-    /// `bench-internals`-gated (rule 2: no production caller). The
-    /// `alloc-decommit` gate is inherited from this file's module-level gate
-    /// (every method here is decommit-specific).
-    #[cfg(feature = "internals")]
-    #[doc(hidden)]
-    #[cfg(all(feature = "alloc-decommit", feature = "bench-internals"))]
-    #[must_use]
-    #[allow(unsafe_code)] // P2.1 pass 11: facade removal — direct crate unsafe accessors under documented owner-root contracts.
-    pub fn dbg_segment_state_reconciliation(&self) -> SegmentStateReconciliation {
-        let mut rec = SegmentStateReconciliation::default();
-        let n = self.table.count() as usize;
-        // R2-14: `SegmentTable::count()` is the table's HIGH-WATER mark
-        // (slots ever written, including currently-NULL recycled holes) —
-        // snapshot it verbatim; it is deliberately NOT the live-segment
-        // count.
-        rec.table_high_water = n;
-        let small_cur = self.small_cur;
-        let seg_bytes = SEGMENT as u64;
-
-        for i in 0..n {
-            let base = self.table.base_at(i);
-            if base.is_null() {
-                // Recycled slot: below the high-water mark but no longer
-                // live. Skipped by the classification walk — counted here so
-                // callers can reconcile `total` against `table_high_water`
-                // (see the struct-level corrected identity).
-                rec.table_recycled_null_slots += 1;
-                continue;
-            }
-            // Commit charge for this segment (metadata + committed payload):
-            // the owner-only `committed_payload_end` frontier — the byte
-            // offset up to which payload pages are committed, set at
-            // bootstrap (`alloc_core/bootstrap.rs`) or small-segment
-            // reservation (`alloc_core_small/reserve.rs`) and advanced by
-            // grow-on-carve (`alloc_core_small/mod.rs`). On eager backends
-            // the field is inert (never stamped, and the accessor below is
-            // cfg'd out of such builds) while the backend commits the WHOLE
-            // segment at reservation time, so SEGMENT is the contract value
-            // there. The `small_decommitted_retained` state deliberately
-            // does NOT use this value — see that branch.
-            #[cfg(any(
-                feature = "primordial-lazy-commit",
-                feature = "small-segment-lazy-commit"
-            ))]
-            // SAFETY: `base` is the canonical registered segment root resolved under the allocator's table/route ownership protocol; the header stays mapped and live for this read (`SegmentHeader::kind_at` # Safety).
-            let frontier_committed =
-                unsafe { crate::alloc_core::segment_header::SegmentMeta::new(base) }
-                    .committed_payload_end_of() as u64;
-            #[cfg(not(any(
-                feature = "primordial-lazy-commit",
-                feature = "small-segment-lazy-commit"
-            )))]
-            let frontier_committed = seg_bytes;
-            // SAFETY: `base` is the canonical registered segment root resolved under the allocator's table/route ownership protocol; the header stays mapped and live for this read (`SegmentHeader::kind_at` # Safety).
-            let kind = unsafe { crate::alloc_core::segment_header::SegmentHeader::kind_at(base) };
-            match kind {
-                SegmentKind::Primordial => {
-                    // Lazy-commit frontier (SEGMENT on eager backends — set
-                    // at bootstrap, advanced by grow-on-carve); the whole 4
-                    // MiB reservation stays reserved either way.
-                    rec.primordial.count += 1;
-                    rec.primordial.committed_bytes += frontier_committed;
-                    rec.primordial.reserved_bytes += seg_bytes;
-                }
-                SegmentKind::Small => {
-                    // SAFETY: `base` is the canonical registered segment root resolved under the allocator's table/route ownership protocol; the header stays mapped and live for this read (`SegmentHeader::kind_at` # Safety).
-                    let meta = unsafe { crate::alloc_core::segment_header::SegmentMeta::new(base) };
-                    let live = meta.live_count_of();
-                    let decommitted = meta.is_decommitted();
-                    // Pool membership test (same disjunction `unpool_if_present`
-                    // / `release_or_pool_empty_segment` use): pooled iff it IS
-                    // the head, OR its `pool_prev` is non-null.
-                    let is_pooled = self.pool_head == base || !meta.pool_prev_of().is_null();
-                    let is_cur = base == small_cur;
-
-                    if decommitted {
-                        // Payload pages returned to OS; only the committed
-                        // prefix below the decommit boundary stays mapped.
-                        // Task #1081 (F6 sweep): was the TIGHT
-                        // `small_meta_end()` — same const-vs-runtime-page
-                        // class as the decomp hooks above; it under-reported
-                        // on >4 KiB-page hosts by the boundary round-up (and
-                        // by the retained initial chunk under the lazy
-                        // policy, whose decommit starts at
-                        // `small_decommit_start() + LAZY_FIRST_CHUNK` — see
-                        // `decommit_empty_segment_impl`'s frontier reset).
-                        // cfg-accurate for both policy worlds. Task #1087
-                        // (finding M4): this state has zero PRODUCTION
-                        // callers but is test-reachable —
-                        // `dbg_force_decommit_retain_for` (same gate, this
-                        // file) drives exactly the retain leg, and
-                        // `tests/segment_state_reconciliation_oracle.rs`
-                        // pins this formula in both policy worlds (see
-                        // docs/CORRECTNESS_OPEN_ITEMS.md item 74).
-                        //
-                        // R2-14: this branch keeps the formula below and does
-                        // NOT read the frontier — on the eager path the
-                        // decommit does not reset the frontier (it stays
-                        // stale at SEGMENT — see `decommit.rs`), so a frontier
-                        // read would over-report here; on the lazy path the
-                        // retain leg resets the frontier to exactly this
-                        // formula's value.
-                        #[cfg(feature = "small-segment-lazy-commit")]
-                        let meta_bytes = (SegLayout::small_decommit_start()
-                            + crate::alloc_core::alloc_core_small::LAZY_FIRST_CHUNK)
-                            as u64;
-                        #[cfg(not(feature = "small-segment-lazy-commit"))]
-                        let meta_bytes = SegLayout::small_decommit_start() as u64;
-                        rec.small_decommitted_retained.count += 1;
-                        rec.small_decommitted_retained.committed_bytes += meta_bytes;
-                        rec.small_decommitted_retained.reserved_bytes += seg_bytes;
-                    } else if is_pooled {
-                        // Pool admission never decommits or resets metadata
-                        // (`release_or_pool_empty_segment`'s doc): a pooled
-                        // segment keeps its pages committed exactly as at
-                        // the instant it emptied, so the frontier IS the
-                        // commit charge (SEGMENT on eager backends).
-                        rec.small_pooled.count += 1;
-                        rec.small_pooled.committed_bytes += frontier_committed;
-                        rec.small_pooled.reserved_bytes += seg_bytes;
-                    } else if live > 0 || is_cur {
-                        // The frontier is the live grow-on-carve commit point
-                        // of an actively-carved segment (SEGMENT on eager
-                        // backends).
-                        rec.small_active.count += 1;
-                        rec.small_active.committed_bytes += frontier_committed;
-                        rec.small_active.reserved_bytes += seg_bytes;
-                    } else {
-                        // live == 0, not pooled, not small_cur, not decommitted
-                        // — the "registered empty but not pooled" orphan state.
-                        // Same frontier discipline as active/pooled (SEGMENT
-                        // on eager backends).
-                        rec.small_empty_orphan.count += 1;
-                        rec.small_empty_orphan.committed_bytes += frontier_committed;
-                        rec.small_empty_orphan.reserved_bytes += seg_bytes;
-                    }
-                }
-                SegmentKind::Large => {
-                    // SAFETY: `base` is the canonical registered segment root resolved under the allocator's table/route ownership protocol; the header stays mapped and live for this read (`SegmentHeader::kind_at` # Safety).
-                    let hdr = unsafe { crate::alloc_core::segment_header::SegmentMeta::new(base) }
-                        .header();
-                    let span = hdr.span_usable as u64;
-                    let res_len = hdr.reservation_len as u64;
-                    // R2-14: every registered Large slot is ACTIVE. A
-                    // large-cache deposit unregisters the segment BEFORE
-                    // zeroing its magic (`alloc_core/mem/mem_impl.rs` deposit
-                    // path; `alloc_core/large.rs` remote reclaim path), so a
-                    // cached entry is never visible to this walk — cached
-                    // segments are enumerated from the per-heap cache array
-                    // below, and a registered Large slot always carries
-                    // SEGMENT_MAGIC (the old `hdr.magic == 0` cached branch
-                    // was structurally dead).
-                    rec.large_active.count += 1;
-                    rec.large_active.committed_bytes += span;
-                    rec.large_active.reserved_bytes += res_len;
-                }
-                SegmentKind::Unknown => {
-                    rec.unknown_count += 1;
-                }
-            }
-        }
-
-        // R2-14 — second enumeration: the OCCUPIED slots of the per-heap
-        // combined large-cache array (base + extension). Deposits keep the
-        // pages COMMITTED (no decommit on deposit — see the deposit-site
-        // comment in `alloc_core/mem/mem_impl.rs`), so `usable_size` (the
-        // carried-forward committed span) is the commit charge, and
-        // `reservation_len` is the real OS reservation descriptor for
-        // reserved bytes (the R12-4 `reserved_capacity` VA span is
-        // deliberately NOT reported as reserved). Reads go through the
-        // existing safe `&self` accessors — no new unsafe.
-        let bound = self.large_cache_scan_bound();
-        for idx in 0..bound {
-            if let Some(entry) = self.large_cache_slot_get(idx) {
-                rec.large_cached.count += 1;
-                rec.large_cached.committed_bytes += entry.usable_size as u64;
-                rec.large_cached.reserved_bytes += entry.reservation_len as u64;
-            }
-        }
-        rec.recompute_total();
-        rec
     }
 }

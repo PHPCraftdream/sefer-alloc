@@ -38,6 +38,7 @@ fastbin = ["alloc-global", "alloc-xthread", "sefer-platform/fastbin", "sefer-seg
 hardened = ["fastbin", "misuse-checks", "sefer-segment/hardened"]
 internals = ["sefer-policy/internals", "sefer-platform/internals", "sefer-segment/internals"]
 large-cache-adaptive = ["large-cache-extended", "sefer-segment/large-cache-adaptive"]
+small-pool-adaptive = ["alloc-decommit", "sefer-segment/small-pool-adaptive"]
 large-cache-extended = ["alloc-decommit", "sefer-policy/large-cache-extended", "sefer-segment/large-cache-extended"]
 large-reserved-capacity = ["exact-span-large", "dep:aligned-vmem", "aligned-vmem/lazy-commit", "sefer-policy/large-reserved-capacity", "sefer-platform/large-reserved-capacity", "sefer-segment/large-reserved-capacity"]
 lazy-commit-fault-injection = ["alloc-lazy-commit", "aligned-vmem/fault-injection"]

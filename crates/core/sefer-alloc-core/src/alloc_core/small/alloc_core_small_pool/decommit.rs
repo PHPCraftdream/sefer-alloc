@@ -13,6 +13,8 @@ use crate::alloc_core::segment_header::{Layout as SegLayout, SegmentMeta, FREE_L
 #[cfg(feature = "internals")]
 use crate::alloc_core::segment_header::SegmentKind;
 
+#[cfg(feature = "bench-internals")]
+use crate::alloc_core::alloc_core::counters::SMALL_PAYLOAD_DECOMMITS;
 use crate::alloc_core::alloc_core::{AllocCore, DECOMMIT_CALLS};
 
 impl AllocCore {
@@ -195,6 +197,8 @@ impl AllocCore {
             let initial_frontier = SegLayout::small_decommit_start()
                 + crate::alloc_core::alloc_core_small::LAZY_FIRST_CHUNK;
             // Decommit only above the initial chunk.
+            #[cfg(feature = "bench-internals")]
+            SMALL_PAYLOAD_DECOMMITS.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
             os::decommit_pages(base, initial_frontier, SEGMENT);
             meta.set_committed_payload_end(initial_frontier);
         }
@@ -205,6 +209,8 @@ impl AllocCore {
             // machine the tight value lands mid-real-page and the OS silently
             // rounds it, reclaiming (or leaving committed) the wrong byte
             // range.
+            #[cfg(feature = "bench-internals")]
+            SMALL_PAYLOAD_DECOMMITS.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
             os::decommit_pages(base, SegLayout::small_decommit_start(), SEGMENT);
         }
         // 2a. Reset bump to the payload start. Before reuse, `dealloc_small`

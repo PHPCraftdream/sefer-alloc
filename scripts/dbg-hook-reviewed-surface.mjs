@@ -387,7 +387,24 @@ export const SAFE_MUTATORS = [
 // Explicit reviewed rows; groups share only a reviewed contract, never a name wildcard.
 export const REVIEWED_SURFACE = [
   { id: 'crates/platform/aligned-vmem/src/api/release.rs::release_size_align_is_valid_for_test', kind: 'observer', reason: 'pure release geometry validation over integers; no pointers, mapped storage or OS access', gates: ['fault-injection'] },
-  // P1.4: these moved verbatim from `src/alloc_core/platform/os.rs` (formerly
+  { id: 'crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small_pool/alloc_core_small_pool_impl.rs::dbg_small_payload_decommit_count', kind: 'observer', reason: 'process-wide retain-path wrapper-call snapshot immediately before os::decommit_pages; not a confirmed syscall count', gates: ['internals', 'bench-internals', 'alloc-decommit'] },
+  { id: 'crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small_pool/alloc_core_small_pool_impl.rs::dbg_small_pool_reuses', kind: 'observer', reason: 'owner-local snapshot of the actual small-pool unlink/reuse count', gates: ['internals', 'bench-internals', 'alloc-decommit'] },
+  { id: 'src/global/sefer_alloc/diag.rs::dbg_current_pool_cap', kind: 'observer', reason: 'passive current_for_trim lookup returns zero unless this thread already has an owner heap; it neither binds the thread nor claims a heap', gates: ['internals', 'bench-internals', 'alloc-decommit'] },
+  ...[
+    ['crates/core/sefer-registry/src/registry/heap_core/diag/queries.rs', ['dbg_pool_cap', 'dbg_small_pool_reuses'], 'alloc-decommit'],
+    ['src/global/sefer_alloc/diag.rs', ['dbg_current_small_pool_reuses', 'dbg_current_pooled_count'], 'alloc-decommit'],
+  ].flatMap(([file, names, featureGate]) => names.map(name => ({ id: `${file}::${name}`, kind: 'observer', reason: 'read-only diagnostic accessor; does not mutate allocator state or policy', gates: ['internals', 'bench-internals', featureGate] }))),
+  ...[
+    ['crates/core/sefer-registry/src/registry/heap_core/diag/queries.rs', ['dbg_small_payload_decommit_count'], 'read-only snapshot of retain-path wrapper call count immediately before os::decommit_pages; not confirmed OS syscalls'],
+    ['src/global/sefer_alloc/diag.rs', ['dbg_small_payload_decommit_count'], 'retain-path wrapper call snapshot; not confirmed OS syscalls'],
+  ].flatMap(([file, names, reason]) => names.map(name => ({ id: `${file}::${name}`, kind: 'observer', reason, gates: ['internals', 'bench-internals', 'alloc-decommit'] }))),
+  ...[
+    ['crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small_pool/adaptive.rs', ['dbg_adaptive_pool_ceiling', 'dbg_adaptive_pool_target'], 'read-only scalar snapshots of adaptive ceiling and target; no allocator-state or policy mutation'],
+    ['crates/core/sefer-registry/src/registry/heap_core/diag/queries.rs', ['dbg_adaptive_pool_ceiling'], 'adaptive pool ceiling observer'],
+    ['src/global/sefer_alloc/diag.rs', ['dbg_current_adaptive_pool_ceiling'], 'adaptive pool ceiling observer'],
+  ].flatMap(([file, names, reason]) => names.map(name => ({ id: `${file}::${name}`, kind: 'observer', reason, gates: ['internals', 'bench-internals', 'small-pool-adaptive'] }))),
+  { id: 'crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small_pool/adaptive.rs::dbg_set_adaptive_target', kind: 'mutator', reason: 'owner-exclusive test mutator; caps requested target at resolved adaptive ceiling and updates only adaptive target/peak counters, no pointer input or shared state', gates: ['internals', 'bench-internals', 'small-pool-adaptive'] },
+  { id: 'crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small_pool/adaptive.rs::dbg_prime_pool_decay_clock', kind: 'mutator', reason: 'owner-exclusive timer-priming test hook only; sets the decay clock so the next production cold edge performs decay, no pointer input', gates: ['internals', 'bench-internals', 'small-pool-adaptive'] },
   // `pub(crate)` and therefore invisible to this scanner) to the new
   // `sefer-platform` crate and are now crate-public. The raw-pointer OS-page
   // functions are `pub unsafe fn` with a `# Safety` contract (R25-1 class; the

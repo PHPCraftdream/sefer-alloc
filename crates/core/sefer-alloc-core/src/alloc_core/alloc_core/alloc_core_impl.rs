@@ -630,17 +630,20 @@ pub struct AllocCore {
     #[cfg(feature = "alloc-decommit")]
     pub(in crate::alloc_core) pool_cap: u32,
 
-    /// Wall-clock time of the last small-pool decay tick. `None` = never ticked.
-    /// Mirrors [`last_decay_tick`](Self::last_decay_tick) for the large cache.
-    /// The decay evicts the FIFO-oldest pooled segment once the configured
-    /// interval elapses, so a burst-then-quiet small workload does not pin the
-    /// pooled segments indefinitely (the hard bound is still the `pool_cap` /
-    /// byte-cap; the decay is the "eventual drain to zero when truly idle" that
-    /// makes retention TEMPORARY, not merely bounded). TEMPORARY caveat
-    /// (R6-T31): ticks fire on the small-reserve cold edge AND on the
-    /// large-path cold edges, so a thread that performs NO operations at all
-    /// keeps its (pool_cap-bounded) retention.
-    #[cfg(feature = "alloc-decommit")]
+    /// Table capacity is `MAX_SEGMENTS` (= 4096), and slot 0 is primordial,
+    /// so this ceiling fits in `u16` after clamping to `MAX_SEGMENTS - 1`.
+    #[cfg(all(feature = "alloc-decommit", feature = "small-pool-adaptive"))]
+    pub(in crate::alloc_core) adaptive_pool_ceiling: u16,
+
+    /// Current adaptive target, also retaining the observed peak; bounded by table capacity.
+    #[cfg(all(feature = "alloc-decommit", feature = "small-pool-adaptive"))]
+    pub(in crate::alloc_core) adaptive_pool_target: u16,
+
+    /// Per-core decay timestamp in the compact adaptive representation.
+    #[cfg(all(feature = "alloc-decommit", feature = "small-pool-adaptive"))]
+    pub(in crate::alloc_core) last_pool_decay_tick: u64,
+    /// Existing fixed-pool representation retained for the no-adaptive build.
+    #[cfg(all(feature = "alloc-decommit", not(feature = "small-pool-adaptive")))]
     pub(in crate::alloc_core) last_pool_decay_tick: Option<std::time::Instant>,
 
     // ── R7-A1: per-class segment directory sidecar ──────────────────────────

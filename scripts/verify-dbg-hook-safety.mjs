@@ -184,7 +184,7 @@ export function scanFile(id, text) {
   const mask = rustMask(text);
   // Rust's canonical order is const unsafe; also inventory unsafe const
   // defensively so a malformed declaration cannot silently hide a hook.
-  const token = /#(!?)\s*\[|\bpub\s+(?:(const)\s+)?(unsafe\s+)?(?:const\s+)?fn\s+(\w+)\b|\b(?:pub(?:\([^)]*\))?\s+)?mod\s+(\w+)\s*([;{])|[{};]/g;
+  const token = /#(!?)\s*\[|\bpub(?:\s*\([^)]*\))?\s+(?:(const)\s+)?(unsafe\s+)?(?:const\s+)?fn\s+(\w+)\b|\b(?:pub(?:\([^)]*\))?\s+)?mod\s+(\w+)\s*([;{])|[{};]/g;
   const globals = [], scopes = [], hooks = [], modules = [], moduleScopes = [];
   let pending = [], pendingStart = null;
   for (let match; (match = token.exec(mask));) {
@@ -209,7 +209,11 @@ export function scanFile(id, text) {
       // pointer params are inventoried too (scoped in verifyHooks).
       // Safe AND unsafe fns are collected; verifyHooks scopes gated unsafe ones.
       const pointerParams = hasRawPointerParams(mask, token.lastIndex);
-      if (named || pointerParams)
+      // The reviewed boundary is crate-public `pub fn`, not narrower Rust
+      // visibility: `pub(crate)`/`pub(in ...)` are internal implementation
+      // helpers and are intentionally excluded even when named dbg_*.
+      const restrictedVisibility = /^pub\s*\(/.test(match[0]);
+      if ((named || pointerParams) && !restrictedVisibility)
         hooks.push({ id: hookId, name, owner, file: id, unsafe: !!match[3], named, pointerParams, attrs: inherited(), docs: safetyDocs(text, pendingStart ?? match.index) });
     } else if (match[5]) {
       if (match[6] === '{') { scopes.push(pending); moduleScopes.push(match[5]); }
@@ -507,6 +511,11 @@ function selfCheck() {
   const mustReject = ['', '#[cfg(not(feature = "bench-internals"))]', '#[cfg(any(feature = "bench-internals", feature = "x"))]', '#[cfg(any(feature = "bench-internals", all(feature = "bench-internals", feature = "x")))]', '#[cfg_attr(feature = "bench-internals", allow(dead_code))]', '#[cfg(target_os = "bench-internals")]', '#[cfg(feature = "bench-internals", nonsense)]'];
   for (const attr of mustGate) assert(attributesRequire([attr], 'bench-internals'), attr);
   for (const attr of mustReject) assert(!attributesRequire([attr], 'bench-internals'), attr);
+  const restrictedVisibility = scanFile('fixture.rs', 'impl Core { pub(crate) fn dbg_crate_hook() {} pub(in crate::module) fn dbg_in_hook() {} pub(crate) fn helper(p: *mut u8) {} }');
+  assert.equal(restrictedVisibility.hooks.length, 0, 'restricted helpers are outside crate-public dbg-hook boundary');
+  const concretePubHook = scanFile('fixture.rs', 'impl Core { pub fn dbg_public_hook() {} }');
+  assert.deepEqual(concretePubHook.hooks.map(h => h.name), ['dbg_public_hook']);
+  assert(verifyHooks(new Map([['fixture.rs', concretePubHook]]), { safe: [], unsafe: [], surface: [] }).errors.includes('unreviewed safe ungated hook: fixture.rs::dbg_public_hook'));
   const zeroArg = scanFile('fixture.rs', 'impl Core { pub fn dbg_mutate(&mut self) { self.clear(); } }');
   assert.equal(zeroArg.hooks.length, 1); assert(!attributesRequire(zeroArg.hooks[0].attrs, 'bench-internals'));
   assert(verifyHooks(new Map([['fixture.rs', zeroArg]])).errors.includes('unreviewed safe ungated hook: fixture.rs::dbg_mutate'));

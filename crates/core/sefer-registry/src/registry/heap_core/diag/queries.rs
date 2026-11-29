@@ -563,8 +563,39 @@ impl HeapCore {
     pub fn dbg_pool_cap(&self) -> usize {
         self.core.dbg_pool_cap()
     }
-
-    /// R29-4 (task #435) MEASUREMENT-ONLY: thin delegation to
+    /// Adaptive per-heap resolved ceiling, exposed for internals probes.
+    #[doc(hidden)]
+    #[cfg(all(
+        feature = "small-pool-adaptive",
+        feature = "bench-internals",
+        feature = "internals"
+    ))]
+    #[must_use]
+    pub fn dbg_adaptive_pool_ceiling(&self) -> usize {
+        self.core.dbg_adaptive_pool_ceiling()
+    }
+    /// Process-wide count of Small payload decommit wrapper calls on the retain
+    /// path, immediately before `os::decommit_pages`. This counts wrapper calls,
+    /// not confirmed OS syscalls; release-followed metadata resets are excluded.
+    #[doc(hidden)]
+    #[cfg(all(
+        feature = "alloc-decommit",
+        feature = "bench-internals",
+        feature = "internals"
+    ))]
+    #[must_use]
+    pub fn dbg_small_payload_decommit_count() -> u64 {
+        crate::alloc_core::AllocCore::dbg_small_payload_decommit_count()
+    }
+    #[cfg(all(
+        feature = "alloc-decommit",
+        feature = "bench-internals",
+        feature = "internals"
+    ))]
+    #[must_use]
+    pub fn dbg_small_pool_reuses(&self) -> u64 {
+        self.core.dbg_small_pool_reuses()
+    }
     /// `AllocCore::dbg_segment_state_reconciliation` — exposed at the
     /// `HeapCore` level (mirroring `dbg_pooled_count`'s / `dbg_pool_cap`'s
     /// existing delegation pattern in this file) so the R29-4 probe can

@@ -136,7 +136,24 @@ pub static LARGE_REMOTE_RETIREMENTS: core::sync::atomic::AtomicU64 =
 pub(in crate::alloc_core) static DECOMMIT_CALLS: core::sync::atomic::AtomicU64 =
     core::sync::atomic::AtomicU64::new(0);
 
-/// R32-8 (task #499, F9): process-wide path-activation oracle for
+/// Process-wide number of pooled Small segments reused, across all `AllocCore`
+/// instances. Diagnostic only; tests and G1 use before/after deltas (single-heap
+/// workloads). Relaxed ordering is sufficient because this is observational.
+#[cfg(all(
+    feature = "alloc-decommit",
+    feature = "bench-internals",
+    feature = "internals"
+))]
+pub(in crate::alloc_core) static DBG_SMALL_POOL_REUSES: core::sync::atomic::AtomicU64 =
+    core::sync::atomic::AtomicU64::new(0);
+
+/// Process-wide count of Small payload decommit wrapper calls on the retain path,
+/// immediately before `os::decommit_pages`; not confirmed OS syscalls. Unlike
+/// `DECOMMIT_CALLS`, release-followed metadata resets do not increment it.
+#[cfg(all(feature = "alloc-decommit", feature = "bench-internals"))]
+pub(in crate::alloc_core) static SMALL_PAYLOAD_DECOMMITS: core::sync::atomic::AtomicU64 =
+    core::sync::atomic::AtomicU64::new(0);
+
 /// `AllocCore::maybe_decay_large_cache`'s fast-path guard — counts calls that
 /// passed the `large_cache_used_bytes <= headroom_bytes` early-exit and
 /// therefore reached the `std::time::Instant::now()` read. Bumped only when

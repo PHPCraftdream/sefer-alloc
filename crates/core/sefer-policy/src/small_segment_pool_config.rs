@@ -111,6 +111,14 @@ pub struct SmallSegmentPoolConfig {
     /// committed RSS; since every small segment is exactly `SEGMENT` bytes, the
     /// effective segment cap is `min(pool_segments, pool_byte_cap / SEGMENT)`.
     pub pool_byte_cap: Option<usize>,
+
+    /// Optional adaptive retention ceiling, in segments. Used only when
+    /// `small-pool-adaptive` is enabled; otherwise the baseline pool cap above
+    /// remains operative. Unset resolves to the baseline cap.
+    pub adaptive_pool_segments: Option<usize>,
+
+    /// Optional adaptive retention byte ceiling. Unset resolves to the baseline byte cap.
+    pub adaptive_pool_byte_cap: Option<usize>,
 }
 
 #[cfg(feature = "alloc-decommit")]
@@ -145,6 +153,8 @@ impl SmallSegmentPoolConfig {
         Self {
             pool_segments: None,
             pool_byte_cap: None,
+            adaptive_pool_segments: None,
+            adaptive_pool_byte_cap: None,
         }
     }
 
@@ -182,7 +192,43 @@ impl SmallSegmentPoolConfig {
         self
     }
 
-    // ── Resolution helpers (pub) ──────────────────────────────────────
+    /// Set an optional hard ceiling for adaptive retention, in whole segments.
+    /// The adaptive feature uses `min(this, u32::MAX)`; when unset it resolves
+    /// to the baseline `pool_segments`/`pool_byte_cap` cap. Ignored when the
+    /// adaptive feature is disabled.
+    #[must_use]
+    #[inline]
+    pub const fn adaptive_pool_segments(mut self, n: usize) -> Self {
+        self.adaptive_pool_segments = Some(n);
+        self
+    }
+
+    /// Set an optional adaptive byte ceiling, independent from the baseline pool byte cap.
+    #[must_use]
+    #[inline]
+    pub const fn adaptive_pool_byte_cap(mut self, bytes: usize) -> Self {
+        self.adaptive_pool_byte_cap = Some(bytes);
+        self
+    }
+
+    /// Resolve adaptive byte ceiling, defaulting to the baseline pool byte cap.
+    #[must_use]
+    #[inline]
+    pub const fn resolved_adaptive_pool_byte_cap(&self) -> usize {
+        match self.adaptive_pool_byte_cap {
+            Some(v) => v,
+            None => self.resolved_pool_byte_cap(),
+        }
+    }
+
+    #[must_use]
+    #[inline]
+    pub const fn resolved_adaptive_pool_segments(&self) -> usize {
+        match self.adaptive_pool_segments {
+            Some(v) => v,
+            None => self.resolved_pool_segments(),
+        }
+    }
 
     /// Resolve the segment cap. Falls back to the default (4) when unset.
     #[must_use]
