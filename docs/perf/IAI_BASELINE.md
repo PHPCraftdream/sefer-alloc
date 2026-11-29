@@ -23,7 +23,8 @@ the reference future perf work (e.g. W4 `carve_batch`) diffs against.
   determinism is what makes this a judge on this Windows dev host (wall-clock
   is noise; `Ir` is not).
 
-**Current reference for new work:** the "Post-PERF-PASS-5 reference
+**Current reference for new work:** the "Current reference at be2d854e (#224, 2026-11-29)"
+section near the end of this file. The paragraph below is historical: the "Post-PERF-PASS-5 reference
 (2026-07-10)" section near the end of this file is the last fully-tabulated
 reference and captures all 12 current bench fns — this is the FINAL
 re-pin of this session's 5-pass performance investigation (tasks
@@ -1584,10 +1585,64 @@ not apply to a single `dealloc` call site in ordinary code) and moves with any c
 frees inside the real allocator workloads fall (larson/mstress T=4 -6.8 % and -8.8 % Ir in `NL9_DEFAULT_FLIP.md`), so no library change
 is warranted; the rise stays in the table as measured.
 
-## #219 (2026-11-26) — refresh at `origin/main` `d5e89119` (`large-cache-adaptive` in `production`)
 
+<!-- P224-CURRENT-REFERENCE-BEGIN -->
+
+## Current reference at be2d854e (#224, 2026-11-29)
+
+Three-point chain: pre-#223 base e6811f733ebd207d228fbd5bdd428130a7e96f6b → post-#223 d9a18b44c9cec83716aa1690bd81fe0d3d5b0692 → merged #225 be2d854e92069c8f16f448e7bafe2a31d013b539. Runs: base 45973417700; d9 repeats 45972418359/45973423885; PR #305 control 45941209381; #225 dispatch 46203528838 at 7d15f472efeac98468a99d403b6fb41e736052c0. PR #309 head d55db540f7123e45255ac711e4b3420831e318b0 differs from dispatch head; merge be2d854e92069c8f16f448e7bafe2a31d013b539.
+
+| profile | benchmark | base Ir | post-#223 Ir | merged #225 Ir | delta vs post-#223 | percent (denominator: post-#223 Ir) |
+|---|---|---:|---:|---:|---:|---:|
+| LTO | cold_alloc_free_256x16b | 77,974 | 36,257 | 30,587 | -5,670 | -15.64% |
+| LTO | cold_alloc_free_256x16b_2n | 111,857 | 70,140 | 58,804 | -11,336 | -16.16% |
+| LTO | cold_alloc_free_256x16b_4n | 175,947 | 134,230 | 111,562 | -22,668 | -16.89% |
+| LTO | cold_alloc_only_256x16b | 68,357 | 26,640 | 20,970 | -5,670 | -21.28% |
+| LTO | recycle_alloc_free_256x16b | 91,070 | 49,353 | 43,683 | -5,670 | -11.49% |
+| LTO | recycle_alloc_free_256x64b | 91,364 | 49,647 | 43,971 | -5,676 | -11.43% |
+| LTO | churn_256b | 50,519 | 8,802 | 8,442 | -360 | -4.09% |
+| LTO | small_churn_16b | 50,519 | 8,802 | 8,442 | -360 | -4.09% |
+| LTO | small_churn_16b_2n | 52,823 | 11,106 | 10,746 | -360 | -3.24% |
+| LTO | multiseg_cold_256k | 176,437 | 54,192 | 55,452 | +1,260 | 2.33% |
+| LTO | growth16_n | 5,293,030 | 5,251,313 | 4,526,061 | -725,252 | -13.81% |
+| LTO | growth16_2n | 10,537,288 | 10,495,571 | 9,045,071 | -1,450,500 | -13.82% |
+| LTO | growth16_4n | 22,790,192 | 22,748,475 | 19,847,479 | -2,900,996 | -12.75% |
+| LTO | mimalloc_cold_alloc_free_256x16b | 30,289 | 30,289 | 30,289 | +0 | 0.00% |
+| LTO | mimalloc_cold_alloc_free_256x16b_2n | 55,608 | 55,608 | 55,608 | +0 | 0.00% |
+| LTO | mimalloc_recycle_alloc_free_256x16b | 50,238 | 50,238 | 50,238 | +0 | 0.00% |
+| no-LTO | cold_alloc_free_256x16b | 92,360 | 50,704 | 35,484 | -15,220 | -30.02% |
+| no-LTO | cold_alloc_free_256x16b_2n | 140,045 | 98,389 | 67,967 | -30,422 | -30.92% |
+| no-LTO | cold_alloc_free_256x16b_4n | 231,765 | 190,109 | 129,283 | -60,826 | -32.00% |
+| no-LTO | cold_alloc_only_256x16b | 80,427 | 38,771 | 23,569 | -15,202 | -39.21% |
+| no-LTO | recycle_alloc_free_256x16b | 114,612 | 72,956 | 52,345 | -20,611 | -28.25% |
+| no-LTO | recycle_alloc_free_256x64b | 114,890 | 73,234 | 52,617 | -20,617 | -28.15% |
+| no-LTO | churn_256b | 53,758 | 12,102 | 10,000 | -2,102 | -17.37% |
+| no-LTO | small_churn_16b | 53,758 | 12,102 | 10,000 | -2,102 | -17.37% |
+| no-LTO | small_churn_16b_2n | 58,558 | 16,902 | 13,328 | -3,574 | -21.15% |
+| no-LTO | multiseg_cold_256k | 185,764 | 63,702 | 58,526 | -5,176 | -8.13% |
+| no-LTO | growth16_n | 6,255,100 | 6,213,444 | 4,595,252 | -1,618,192 | -26.04% |
+| no-LTO | growth16_2n | 12,460,794 | 12,419,138 | 9,182,770 | -3,236,368 | -26.06% |
+| no-LTO | growth16_4n | 26,600,520 | 26,558,864 | 20,086,144 | -6,472,720 | -24.37% |
+| no-LTO | mimalloc_cold_alloc_free_256x16b | 30,289 | 30,289 | 30,289 | +0 | 0.00% |
+| no-LTO | mimalloc_cold_alloc_free_256x16b_2n | 55,608 | 55,608 | 55,608 | +0 | 0.00% |
+| no-LTO | mimalloc_recycle_alloc_free_256x16b | 50,238 | 50,238 | 50,238 | +0 | 0.00% |
+
+Fixed-delta exceptions (post-#223 minus base):
+
+Per-registration expected delta is -41717 Ir LTO / -41656 Ir no-LTO; all deviations (bench=actual d9−base Ir):
+
+LTO (55): alloc_zeroed_calloc_recycled_64k=0, alloc_zeroed_calloc_recycled_64k_prefix=0, alloc_zeroed_calloc_virgin_64k=0, alloc_zeroed_calloc_virgin_64k_prefix=0, carve_batch_only_16b=0, carve_batch_only_16b_2n=0, dealloc_batch_fresh_0_16b=0, dealloc_batch_fresh_1024_16b=0, dealloc_batch_fresh_128_16b=0, dealloc_batch_fresh_16_16b=0, dealloc_batch_fresh_17_16b=0, dealloc_batch_fresh_1_16b=0, dealloc_batch_fresh_200_16b=0, dealloc_batch_fresh_512_16b=0, dealloc_batch_fresh_64_16b=0, dealloc_batch_fresh_80_16b=0, dealloc_batch_fresh_81_16b=0, dealloc_batch_fresh_8_16b=0, decomp_full_cycle_8x=-589657, decomp_os_roundtrip_8x=0, large_alloc_free_cycle=-41718, large_cache_eviction_prefill_only_41x4mib=-41758, large_cache_free_slot_search_prefill_only=-41725, large_cache_hit_only_4mib=-41710, large_cache_payload_hit_only_4mib=-41711, large_cache_payload_prefill_only_4mib=-41711, large_cache_prefill_only_4mib=-41711, mimalloc_bootstrap_proxy=0, mimalloc_churn_256b=0, mimalloc_cold_alloc_free_256x16b=0, mimalloc_cold_alloc_free_256x16b_2n=0, mimalloc_cold_alloc_free_256x16b_4n=0, mimalloc_cold_alloc_free_256x64b=0, mimalloc_cold_alloc_only_256x16b=0, mimalloc_cold_alloc_only_256x16b_2n=0, mimalloc_cold_alloc_only_256x16b_4n=0, mimalloc_recycle_alloc_free_256x16b=0, mimalloc_recycle_alloc_free_256x64b=0, mimalloc_small_churn_16b=0, mimalloc_small_churn_16b_2n=0, multiseg_cold_256k=-122245, r19_prf01_joined_producer_same_word=1, r19_prf01_publication=0, realloc_grow=-41719, realloc_large_equal_8mib=-41718, realloc_large_equal_8mib_prefix=-41718, realloc_large_grow_6_to_8mib=-41719, realloc_large_grow_6_to_8mib_prefix=-41718, realloc_large_shrink_8_to_3mib=-41719, realloc_large_shrink_8_to_3mib_prefix=-41718, realloc_large_shrink_8_to_4p5mib=-41719, realloc_large_shrink_8_to_4p5mib_prefix=-41718, realloc_large_shrink_8_to_6mib=-41719, realloc_large_shrink_8_to_6mib_prefix=-41718, seg_cycle_decommit_256k=-122245.
+
+no-LTO (57): alloc_zeroed_calloc_recycled_64k=0, alloc_zeroed_calloc_recycled_64k_prefix=0, alloc_zeroed_calloc_virgin_64k=0, alloc_zeroed_calloc_virgin_64k_prefix=0, carve_batch_only_16b=0, carve_batch_only_16b_2n=0, dealloc_batch_fresh_0_16b=0, dealloc_batch_fresh_1024_16b=0, dealloc_batch_fresh_128_16b=0, dealloc_batch_fresh_16_16b=0, dealloc_batch_fresh_17_16b=0, dealloc_batch_fresh_1_16b=0, dealloc_batch_fresh_200_16b=0, dealloc_batch_fresh_512_16b=0, dealloc_batch_fresh_64_16b=0, dealloc_batch_fresh_80_16b=0, dealloc_batch_fresh_81_16b=0, dealloc_batch_fresh_8_16b=0, decomp_full_cycle_8x=-588600, decomp_os_roundtrip_8x=0, large_alloc_free_cycle=-41659, large_cache_eviction_hit_only_41x4mib=-41902, large_cache_eviction_prefill_only_41x4mib=-41779, large_cache_free_slot_search_cycle_only=-41704, large_cache_free_slot_search_prefill_only=-41680, large_cache_hit_only_4mib=-41683, large_cache_payload_hit_only_4mib=-41680, large_cache_payload_prefill_only_4mib=-41680, large_cache_prefill_only_4mib=-41680, mimalloc_bootstrap_proxy=0, mimalloc_churn_256b=0, mimalloc_cold_alloc_free_256x16b=0, mimalloc_cold_alloc_free_256x16b_2n=0, mimalloc_cold_alloc_free_256x16b_4n=0, mimalloc_cold_alloc_free_256x64b=0, mimalloc_cold_alloc_only_256x16b=0, mimalloc_cold_alloc_only_256x16b_2n=0, mimalloc_cold_alloc_only_256x16b_4n=0, mimalloc_recycle_alloc_free_256x16b=0, mimalloc_recycle_alloc_free_256x64b=0, mimalloc_small_churn_16b=0, mimalloc_small_churn_16b_2n=0, multiseg_cold_256k=-122062, r19_prf01_joined_producer_same_word=-8192, r19_prf01_publication=37, realloc_grow=-41662, realloc_large_equal_8mib=-41659, realloc_large_equal_8mib_prefix=-41659, realloc_large_grow_6_to_8mib=-41662, realloc_large_grow_6_to_8mib_prefix=-41659, realloc_large_shrink_8_to_3mib=-41662, realloc_large_shrink_8_to_3mib_prefix=-41659, realloc_large_shrink_8_to_4p5mib=-41662, realloc_large_shrink_8_to_4p5mib_prefix=-41659, realloc_large_shrink_8_to_6mib=-41662, realloc_large_shrink_8_to_6mib_prefix=-41659, seg_cycle_decommit_256k=-122062.
+
+Full table: [P224_COMBINED_IAI_summary.csv](P224_COMBINED_IAI_summary.csv), 106 rows per profile.
+
+<!-- P224-CURRENT-REFERENCE-END -->
+
+## P219 (2026-11-26) — refresh at `origin/main` `d5e89119` (`large-cache-adaptive` in `production`)
 Generated by `node scripts/p219_iai_table.mjs` from `docs/perf/_raw_nl9_iai_off.log` (the NL-9 reference) and `docs/perf/_raw_p219_iai.log`
-(per-bench summary: `docs/perf/P219_IAI_summary.csv`). **This is the new reference for `production`.**
+(per-bench summary: `docs/perf/P219_IAI_summary.csv`). This was the reference for `production` until the
+"Current reference at be2d854e (#224)" section above superseded it.
 
 - **Source:** `origin/main` `d5e89119d32148f016539a31f0e1ba189a36c235`, clean worktree, `npm run iai` default features
   `production bench-internals internals` (`production` now also lists `large-cache-adaptive`, task #217), one run,

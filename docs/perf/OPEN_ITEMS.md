@@ -121,6 +121,16 @@ stays as an `[L]` revisit item; no runtime change shipped for it. Evidence:
 
 **Round-start reading record (2026-11-10).** The earlier worker fully read the perf index, correctness index, `ACTIVE.md`, and all nine tracked tier files. Unrelated items remain out of scope and unchanged.
 
+158. **[A] P224 — remaining cold Small alloc/free Ir gap after merged #223 + #225.** (Filed 2026-11-29; `P224_COMBINED_MEASUREMENT_REPORT.md`.)
+
+   > **Current state**
+   > - **Status:** OPEN — residual cold gap versus mimalloc; this measures both merged `perf(runtime)` changes and does not isolate causal contribution.
+   > - **Current:** run `46203528838`, dispatch head `7d15f472efeac98468a99d403b6fb41e736052c0`; `cold_alloc_free_256x16b` is 30,587 Ir LTO and 35,484 no-LTO, versus mimalloc 30,289 Ir both. Residual 298 Ir (0.98% of mimalloc Ir) LTO; 5,195 Ir (17.15% of mimalloc Ir) no-LTO. The controlled base→d9 delta is attributable to #223 commit `a5e3f96f`, bundling the entire SmallSidecar backing change; d9 repeats and PR #305 control run head `1e81884bf68455f5763aaa1d71b6e9faabac0392` match for every benchmark Ir value. The control confirms tested-source equivalence, not a separate baseline. LTO `multiseg_cold_256k` is +2.33%, accepted because removing `#[inline]` on `ActiveKindIndex::next` costs more without LTO. Experiment 46200600619 is context only, not a result. Main moved after `be2d854e` through PR #310 Large reservation contract changes (+5 Ir only on Large-reserve paths); no remeasurement is included. No new wall-clock run.
+
+   > - **Profile facts (Callgrind Ir; inclusive contexts not additive):** cg-309 LTO cold profile total 30,587; `refill_magazine_miss` inclusive 11,984/16 calls, `refill_magazine_slow` 11,632/16, nested `refill_with_large_rescue` 10,240/16. `try_carve_batch` self 5,386 and separate inclusive 5,712/16 in refill context; `find_segment_with_free_impl` inclusive 2,688/16. Do not sum parent/child. `ActiveKindIndex::next` absent from this selected output. Bench includes diagnostic internals and first-bind/setup work.
+   > - **Falsifiable next mechanism:** compare exclusive self Ir and inclusive contexts for refill miss/slow refill, large rescue, carve, and segment search in matched LTO/no-LTO cold profiles. Hypothesis: residual concentrates in refill-miss/slow-refill rather than leaf promotion. Falsified if non-overlapping exclusive refill/carve/search self counts are less than half of residual Ir, or if matched profiles do not show the same dominant path. Keep inclusive rows distinct.
+   > - **Evidence:** `P224_COMBINED_MEASUREMENT_REPORT.md`, `P224_COMBINED_IAI_summary.csv`, captured full logs and excerpts.
+
 155. **[A] CI critical path after the Miri sharding — the full-run wall-clock did not shrink; check-matrix rows and aarch64 are the next lever.** (Filed 2026-11-17, revision 4 of `docs/plans/2026-11-15-workspace-restructure-plan.md`.)
 
    > **Current state**
@@ -3507,6 +3517,8 @@ stays as an `[L]` revisit item; no runtime change shipped for it. Evidence:
    > - **Evidence:** docs/perf/G1_IDEAS.md §9, docs/perf/g1_pmu/p0/ (prereg, patch, manifests, vs-null table and CSV, vs-mimalloc generator output, PMU and callgrind raws).
 
 ## Recently resolved (closure trail — do not re-list as open)
+
+- **#223/#225 combined measurement (Task #224, 2026-11-29):** both `perf(runtime)` changes were already merged; Task #224 compares base, post-#223 repeats/control, and the designated post-#225 run without attributing the combined delta to one commit. Report: `P224_COMBINED_MEASUREMENT_REPORT.md`; residual cold gap remains open in item 158.
 
 - **J14 — adaptive Large-cache retention: promoted into `production` 2026-11-25 (task #217, owner decision accepting campaign 2's one unreadable Windows A/A cell).** Report: `docs/perf/P217_ADAPTIVE_PROMOTION.md`; campaign record: `docs/perf/J14_ADAPTIVE_LARGE_CACHE_C2.md`. Item 146 stays open for its small-free part.
 
