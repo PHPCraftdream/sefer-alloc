@@ -840,7 +840,7 @@ safe protocol and re-export layer over `proc-memstat`.
 | [`crates/core/sefer-alloc-core/src/alloc_core/config/continuation_bounds.rs`](crates/core/sefer-alloc-core/src/alloc_core/config/continuation_bounds.rs) | 1 | Adapts the canonical segment continuation geometry for alloc-core callers. |
 | [`crates/core/sefer-alloc-core/src/alloc_core/large/alloc_core_large.rs`](crates/core/sefer-alloc-core/src/alloc_core/large/alloc_core_large.rs) | 10 | Large allocation, validation and reclaim, including direct cached-header access and fresh terminal initialization before payload issue. |
 | [`crates/core/sefer-alloc-core/src/alloc_core/large/alloc_core_large_cache.rs`](crates/core/sefer-alloc-core/src/alloc_core/large/alloc_core_large_cache.rs) | 6 | Internal call-site blocks into `deref_large_cache_extension[_mut]` in `large_cache_scan_bound` / `large_cache_slot_get` / `large_cache_slot_take` / `large_cache_slot_set` / `large_cache_occ_words` / `dbg_large_cache_extended_slot_sizes` (R14-1, task #286; J14 moved the free-slot search onto the occupancy words and added the active-bound and high-word reads) |
-| [`crates/core/sefer-alloc-core/src/alloc_core/large/alloc_core_large_cache_eviction.rs`](crates/core/sefer-alloc-core/src/alloc_core/large/alloc_core_large_cache_eviction.rs) | 3 | Cached Large metadata observation and exclusive eviction access. |
+| [`crates/core/sefer-alloc-core/src/alloc_core/large/alloc_core_large_cache_eviction.rs`](crates/core/sefer-alloc-core/src/alloc_core/large/alloc_core_large_cache_eviction.rs) | 4 | Cached Large metadata observation and exclusive eviction access. |
 | [`crates/core/sefer-alloc-core/src/alloc_core/large/large_cache_adaptive.rs`](crates/core/sefer-alloc-core/src/alloc_core/large/large_cache_adaptive.rs) | 2 | J14 (`large-cache-adaptive`): `adaptive_ext` / `adaptive_ref` — the two call-site blocks into `deref_large_cache_extension[_mut]` through which every learned-retention hook reaches the sidecar state |
 | [`crates/core/sefer-alloc-core/src/alloc_core/large/reservation_hooks.rs`](crates/core/sefer-alloc-core/src/alloc_core/large/reservation_hooks.rs) | 1 | Test-only raw large allocation boundary. |
 | [`crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small/alloc_core_small_impl.rs`](crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small/alloc_core_small_impl.rs) | 12 | Small allocation metadata and state-array access during freelist and bump issue. |
@@ -1617,7 +1617,7 @@ acceptance; the historical throughput tables above are not a fresh GO verdict.
 ## Verification evidence
 
 This is a verification-first project, but the terminal-sidecar snapshot still
-needs its acceptance run. The present tree contains **513 integration test files**,
+needs its acceptance run. The present tree contains **514 integration test files**,
 **107 example binaries**, **34 benches**, and **27 root Loom models**
 in `tests/`, plus two member-crate
 real-type suites; **3 libFuzzer targets** in `fuzz/`
@@ -1627,7 +1627,7 @@ and support modules. Nested helpers and fixtures are not separate integration ta
 
 | Tool | What it proves | Where in repo |
 |---|---|---|
-| Unit / integration tests | Construction, edge cases, end-to-end behaviour | `tests/*.rs` (513 files) |
+| Unit / integration tests | Construction, edge cases, end-to-end behaviour | `tests/*.rs` (514 files) |
 | Examples | Executable soak, burn-in, RSS, and macro verification harnesses | `examples/*.rs` (107 files) |
 | Benches | Reproducible performance and gate harnesses | `benches/*.rs` (34 files) |
 | `proptest` differential | Op-stream agreement with a reference model (M1–M4) | `tests/alloc_core_differential.rs`, `tests/differential.rs` |
