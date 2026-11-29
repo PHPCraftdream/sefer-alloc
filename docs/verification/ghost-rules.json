@@ -681,7 +681,7 @@
       "invariants": [
         "I1 used never exceeds the budget of a successful reservation: a reservation is one compare_exchange_weak from the observed value",
         "I2 try_reserve loops at most MAX_ATTEMPTS times and returns 0 (no advice) when it keeps losing",
-        "I3 give_back is a single fetch_sub of the reserved bytes",
+        "I3 give_back rejects bytes > the observed used value before mutation, then retries checked CAS subtraction until it succeeds; all operations remain Relaxed",
         "I4 Relaxed is sufficient: the only shared location is used and nothing else is published through it",
         "I5 a Large mapping is released only by release_large_mapping, which gives the charge back after the unmap"
       ],
@@ -694,7 +694,7 @@
       "real_under_loom": "yes: tests/loom_thp_ledger.rs compiles the production thp_budget_ledger.rs (#[path]) onto the concurrency atomics; oracles: racing 6 MiB reserves against an 8 MiB budget never hand out more than the budget (an unconditional fetch_add reserve fails this), grants are exact granule multiples, and the ledger is empty after every thread returns exactly its own grant",
       "decision": "rules + actual-source model + integration tests",
       "phase": "J13b",
-      "reason": "J13b #47: R1 pins the Relaxed load, CAS and fetch_sub, R4 bounds the reserve loop, R3 ties the CAS to the observed value and the unmap to give_back, R5 keeps os::release_segment in the Large files inside the terminal funnel; behaviour is covered by the j13b_thp_budget_* integration tests and by tests/loom_thp_ledger.rs, the actual-source loom model of the ledger"
+      "reason": "J13b #47: R1 pins the Relaxed load, CAS and checked CAS subtraction, R4 bounds the reserve loop, R3 ties the CAS to the observed value and the unmap to give_back, R5 keeps os::release_segment in the Large files inside the terminal funnel; behaviour is covered by the j13b_thp_budget_* integration tests and by tests/loom_thp_ledger.rs, the actual-source loom model of the ledger"
     },
     {
       "id": "P26",
@@ -1380,7 +1380,7 @@
       "files": [
         "crates/primitives/sefer-ghost/src/ghost/**"
       ],
-      "reason": "ghost side table (checking builds only): core Relaxed atomics, invisible to loom by design (plan §3.1)"
+      "reason": "ghost side table (checking builds only): core atomics, Release/Acquire slot publication, invisible to loom by design (plan §3.1)"
     },
     {
       "id": "P24/thp-tuple-cell",
@@ -1398,7 +1398,7 @@
       "files": [
         "crates/core/sefer-policy/src/policy/large_thp_runtime/thp_budget_ledger.rs"
       ],
-      "reason": "budget ledger: Relaxed load, bounded CAS reserve, fetch_sub give-back on one counter"
+      "reason": "budget ledger: Relaxed load, bounded CAS reserve, checked Relaxed CAS subtraction on give-back; no publication"
     },
     {
       "id": "P26/control-ordinal",
@@ -7809,31 +7809,54 @@
     },
     {
       "id": "thp-ledger/give-back-fetch-sub",
-      "kind": "R1",
+      "kind": "R4",
       "protocol": "P25",
       "file": "crates/core/sefer-policy/src/policy/large_thp_runtime/thp_budget_ledger.rs",
       "fn": "ThpBudgetLedger::give_back",
-      "site": {
-        "name": "fetch_sub",
-        "receiver": "used$"
+      "action": {
+        "name": "compare_exchange_weak"
       },
-      "orderings": [
-        "Relaxed"
-      ],
-      "count": 1,
+      "guard_return": "^bytes\\s*>\\s*cur$",
       "terms": [
         "give_back",
-        "fetch_sub",
-        "Relaxed",
-        "single"
+        "bytes>cur",
+        "compare_exchange_weak",
+        "unchanged"
       ],
-      "reason": "I3: give_back is one fetch_sub Relaxed; a store of a recomputed value would lose a concurrent reservation or return",
+      "reason": "I3: every nonzero give-back observes current used, rejects bytes > used before mutation, and CAS-subtracts only when the checked subtraction is valid; retries after races.",
       "tests": [
         "tests/j13b_thp_budget_ledger.rs",
         "tests/j13b_thp_budget_ledger_stress.rs",
         "tests/j13b_thp_budget_conservation.rs"
       ],
       "fixtures": "tests/ghost_lint_fixtures/p25_give_back_fetch_sub"
+    },
+    {
+      "id": "thp-ledger/give-back-cas-relaxed",
+      "kind": "R1",
+      "protocol": "P25",
+      "file": "crates/core/sefer-policy/src/policy/large_thp_runtime/thp_budget_ledger.rs",
+      "fn": "ThpBudgetLedger::give_back",
+      "site": {
+        "name": "compare_exchange_weak",
+        "receiver": "used$"
+      },
+      "count": 1,
+      "orderings": [
+        "Relaxed",
+        "Relaxed"
+      ],
+      "terms": [
+        "give_back",
+        "compare_exchange_weak",
+        "Relaxed",
+        "checked subtraction"
+      ],
+      "reason": "I3: give_back keeps both compare_exchange_weak orderings Relaxed because the checked subtraction maintains the ledger scalar invariant without publishing external data.",
+      "tests": [
+        "tests/j13b_thp_budget_ledger.rs"
+      ],
+      "fixtures": "tests/ghost_lint_fixtures/p25_give_back_cas_relaxed"
     },
     {
       "id": "thp-ledger/reserve-bounded",

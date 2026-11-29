@@ -6,7 +6,8 @@ use core::sync::atomic::{AtomicU64, Ordering};
 const SHARDS: usize = 64;
 
 static TABLE: [ExactShard; SHARDS] = [const { ExactShard::new() }; SHARDS];
-/// Incarnation counter: each registration gets a fresh non-zero generation.
+/// Incarnation counter: `fetch_add` wraps after `u64::MAX`, so zero is
+/// possible after `u64` wrap.
 static NEXT_GENERATION: AtomicU64 = AtomicU64::new(1);
 
 /// Process-wide out-of-object descriptor table keyed by exact address.
