@@ -89,6 +89,47 @@ models or workloads were executed.
   against `docs/layering_baseline.csv`), and the cargo-free node suites of those scripts
   (`module_graph`, `layering_lint`, `classify_tests`). A documents-only change still cannot publish a
   stale count, and a `src/**` change cannot silently add an upward module edge.
+- The three source-reading Rust integration tests are compiled independently by `rustc --test --edition=2021` into executables under a temporary directory. The binaries execute with the repository/fixture workspace as their working directory (and compile-time `CARGO_MANIFEST_DIR` points to that workspace), so relative paths and `CARGO_MANIFEST_DIR` resolve against the fixture rather than the executable directory. The mutation runner first requires each named check to pass against pristine fixture content, then applies its mutant and requires that same named check to fail; it restores each mutated file even on failure and recompiles harnesses when compile-time source snapshots change. The mutation anchors are presence-based: every normalized duplicate is changed. No Cargo command is used.
+
+The sprint-close verifier imports the shared `OPTIONAL_GROUPS` set exported by `scripts/ci-plan.mjs` (`weekly`, `dispatch`, `docs_mutations`) so optional groups stay aligned across consumers. Absent/skipped optional jobs do not make a run incomplete; failed or cancelled jobs still reject it. `scripts/release-ci-guard.mjs` consumes the same set: optional jobs are not part of the release minimum, and a failed one still fails the run conclusion.
+
+The always-on docs-consistency action contains standalone positive Rust harness checks and no mutation-anchor selftest. The `docs-consistency-meta-mutations` job runs only on `workflow_dispatch`, schedule, or planner path selection for one of the three guarded tests, the mutation runner, or its action. `CI: full` does not trigger this job, and an unavailable diff base/full-plan fallback leaves its planner path output false. The gated job runs `node scripts/docs-consistency-negative-selftest.mjs --selftest` immediately before the real mutation runner. The selftest resolves mutation anchors against live source and may fail on stale anchors by design; benign wording changes can therefore affect this gated maintenance check without blocking the always-on positive guard. The real mutation suite compiles the unchanged harnesses with `rustc --test` and executes pristine and mutated named-test checks; it was not run in this task.
+
+| Original test/check | Counterfactual mutation that must go red |
+|---|---|
+| `no_stale_doc_references::root_rustdoc_ci_covers_all_and_docs_rs_features_with_strict_warnings` | Remove the `RUSTDOCFLAGS="-D warnings"` strict-warnings flag from the root `cargo doc` command. |
+| `cargo_toml_comment_source_paths_exist` | Replace an existing `Cargo.toml` comment path (`src/global/sefer_alloc/core.rs`) with nonexistent `src/missing.rs`. |
+| `no_crate_heap_module_path` | Add `crate::heap::Heap` to any scanned allocator-interface source. |
+| `no_removed_heap_type_doc_mentions` | Add a backtick-quoted `` `Heap` `` mention outside the one historical allowlisted file. |
+| `no_stale_abandon_adopt_substrate_references` | Add `try_adopt` to a scanned source outside either historical allowlisted file. |
+| `cargo_toml_alloc_global_panic_contract_is_accurate` | Change the required `slot_or_none` token to `slot_lookup` in the `alloc-global` feature comment (the assertion is scoped to that comment block). |
+| `allocator_64bit_gate_docs_match_live_metadata_bounds` | Remove a required 64-bit gate phrase or replace the bounded `<= PAGE` assertion with the retired exact-size claim. |
+| `production_bundle_guard_rejects_non_manifest_suffix` | Mutate the helper’s `&& !tail.trim_start().starts_with('+')` rejection conjunct to `|| tail.trim_start().starts_with('+')`; recompile the harness after this source mutation and require the direct `+ unknown` rejection assertion to fail. |
+| `perclass_doc_offsets_match_const_asserts` | Change the documented `virgin_mask` offset without changing its `offset_of!` const assertion. |
+| `honest_reject_sections_are_indexed` | Rename an existing honest-reject heading to `## ZZZ_COUNTERFACTUAL_MISSING_INDEX honest-rejects` without adding that unique token to `OPEN_ITEMS.md`. |
+| `every_undecided_feature_has_exactly_one_owner_with_a_next_trigger` | Remove an undecided feature's owner citation, cite a nonexistent/no-trigger item, or make two independently undecided rows share one owner. |
+| `correctness_index_recently_resolved_pointers_carry_verdicts` | Duplicate a valid pointer over a different archive entry, or alter a pointer's label/headline so it no longer pairs exactly with the archive. |
+| `correctness_item_87_sentinel_counts_agree` | Change either item 87's headline/Next-trigger count or the script's `MIN_SENTINEL_COUNT` alone. |
+| `correctness_item_59a_hugetlb_real_sentinel_count_agrees` | Change a unique `grep -F "test ..."` literal's prefix to non-test text (for example, `changed ...`) so `test_shaped + marker_shaped != total`. |
+| `decommit_calls_doc_distinguishes_logical_entries_from_syscalls` | Restore the claim that `decommit_calls` counts OS invocations or remove its `release_follows` caveat. |
+| `epoch_hand_doc_matches_conditional_confinement_and_bounded_impls` | Change the `AtomicSlot<T>` docs to claim unconditional `Send + Sync`, or widen either unsafe impl beyond `T: Send + Sync`. |
+| `remote_evict_doc_names_the_blocking_bookkeeping` | Remove the phrase `brief blocking section on the REMOTE thread` (or the `Mutex<Vec<u32>>` description) from the eviction doc. |
+| `lock_free_generation_max_doc_matches_the_final_reuse_policy` | Restore the blanket “neither ever mints” claim or remove the one-live-handle-at-`u32::MAX` statement. |
+| `crate_root_stats_blurb_matches_method_level_contract` | Replace the feature-dependent `alloc-stats` walk caveat with the flat handful-of-loads claim. |
+| `large_cache_config_doc_matches_budget_and_headroom_behavior` | Restore either the unbounded-default claim or the assertion that decay cannot release below its trigger/target. |
+| `no_owned_sidecar_references_anywhere` | Add `OwnedSidecar` to a scanned Rust source file (for example, a line comment in `src/alloc_core/mod.rs`) or remove a documented sidecar free-function link. |
+| `oxx_r2_07_alloc_core_is_not_send_in_doc` | Change either AllocCore doc to claim `Send`, or remove its explicit neither-`Send`-nor-`Sync` statement. |
+| `oxx_r2_07_large_cache_extended_thread_boundary_claim_is_accurate` | Restore the “never crosses a thread boundary” claim or remove the ordered hand-off / `claim_lease` / `LockGuard` rationale. |
+| `oxx_r2_07_forbid_unsafe_code_claims_are_accurate` | Put the stale `#![forbid(unsafe_code)]` claim back in any of the three guarded files or drop its corrected-finding marker. |
+| `oxx_r2_07_alloc_core_mod_seam_inventory_is_accurate` | Restore the obsolete two-seam inventory or alter/remove the exact self-checking grep command. |
+| `oxx_r2_07_realloc_unsafe_fn_claims_are_accurate` | Change realloc from `pub unsafe fn`, remove its `# Safety` contract, or restore a stale safe-function claim. |
+| `r9_current_stats_and_unsafe_inventory_docs_use_live_routes` | Restore `dirty_by_class`/`remote_free_ring`, remove `HeapCore::publish_foreign`, or remove the current `segment_route`/stats evidence. |
+| `readme_states_pool_is_free_list_reserve_not_carve_reserve` | Restore README wording that claims a pooled segment is popped as a carve target or that pool caps help class-switching. |
+| `pool_config_doc_states_pool_is_free_list_reserve_not_carve_reserve` | Remove the config module's same-class free-list description or say reserve pops a pooled segment. |
+| `stale_carve_reuse_promise_is_gone` | Restore the forbidden carve-reuse promise text in README while keeping the positive same-class free-list reserve wording intact. |
+| `no_mod_rs_carries_module_level_allow` | Add `#![allow(unsafe_code)]` to any scanned `mod.rs`. |
+| `every_file_with_unsafe_carries_its_own_allow` | Add an `unsafe` token to a scanned Rust file with no file-local tier-1 or tier-2 allow. |
+
 - Concurrency: a newer push to the same PR cancels the older run (`cancel-in-progress` only for
   `pull_request`; main, schedule and dispatch runs are never cancelled).
 - `licenses` (license compatibility of third-party code, plus cargo-deny `bans` and `sources`) is always
@@ -170,8 +211,8 @@ crates plus their transitive reverse dependents (workspace consumers).
 - **On demand**: `gh workflow run ci.yml --ref <branch>` (full), or "Run workflow" in the Actions tab. Ordinary
   runs (push, pull request) stay available and follow the diff.
 - **Sprint close**: the closing commit carries `CI: full`, and `node scripts/verify-sprint-close.mjs <sha>` confirms a
-  green FULL run on exactly that SHA (every tiered job ran and succeeded; only the weekly-only and dispatch-only
-  jobs may be skipped). The nightly is a safety net, not the close proof.
+  green FULL run on exactly that SHA (every tiered job ran and succeeded; only jobs of the optional planner groups —
+  `OPTIONAL_GROUPS` in `scripts/ci-plan.mjs`: weekly, dispatch, docs_mutations — may be skipped or absent). The nightly is a safety net, not the close proof.
 - Recommended, owner to confirm: a PR that changes an unsafe seam (`crates/core/sefer-alloc-core/src/**`, `crates/core/sefer-registry/src/**`,
   `src/global/**`) carries a `CI: full` commit before merge when it is about to be merged on its own.
 
@@ -336,6 +377,7 @@ the smoke row covers those scenarios.
 | `ghost-guard` | ghost-guard (semantic lint + ghost self-test) | every change |
 | `j13b-judge-preparation` | J13b judge preparation (schema + workload contract) | every change |
 | `licenses` | license compatibility (only when dependencies changed) | every change |
+| `docs-consistency-meta-mutations` | docs consistency meta mutation suite | manual dispatch, schedule, or guard/runner/action changes |
 | `check-matrix` | check-matrix (shard ${{ matrix.shard }}/${{ strategy.job-total }}) | `fast`: source, tests, benches, examples, fuzz, build scripts |
 | `clippy` | clippy | `fast`: source, tests, benches, examples, fuzz, build scripts |
 | `docs` | rustdoc | `fast`: source, tests, benches, examples, fuzz, build scripts |

@@ -4,12 +4,12 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, resolve } from 'node:path';
-import { parseJobs, plan } from './ci-plan.mjs';
+import { OPTIONAL_GROUPS, parseJobs, plan } from './ci-plan.mjs';
 
-// Exact GitHub Actions display names for all non-weekly/non-dispatch CI jobs.
+// Exact GitHub Actions display names for all CI jobs outside ci-plan.mjs OPTIONAL_GROUPS.
 // This is intentionally exhaustive: a diff-selected run cannot authorize a release.
-// Weekly-only (feature-powerset, fuzz-run, numa-real-kernel) and dispatch-only
-// (tis-weak-memory-wallclock-gate) jobs are excluded, per docs/CI_TIERS.md.
+// Optional groups (weekly-only, dispatch-only, the docs meta-mutation suite) are
+// excluded, per docs/CI_TIERS.md; a failed optional job still fails the run conclusion.
 export const REQUIRED_CI_JOBS = Object.freeze([
   'plan (which job groups this change needs)',
   'J13b judge preparation (schema + workload contract)',
@@ -138,7 +138,7 @@ function ciJobEntries(workflowText) {
 
 export function ciJobNames(workflowText) {
   return ciJobEntries(workflowText)
-    .filter(({ group }) => group !== 'weekly' && group !== 'dispatch')
+    .filter(({ group }) => !OPTIONAL_GROUPS.has(group))
     .map(({ name }) => name)
     .sort();
 }
@@ -190,11 +190,7 @@ function selftest() {
   const checkPlannerFixture = (label, files, expectSelected) => {
     const selected = plan({ files, event: 'push' });
     for (const group of expectSelected) assert.equal(selected[group], true, `${label} planner should select ${group}`);
-    const plannerSelected = (group) => group === 'weekly'
-      ? false
-      : group === 'dispatch'
-        ? false
-        : Boolean(selected[group]);
+    const plannerSelected = (group) => !OPTIONAL_GROUPS.has(group) && Boolean(selected[group]);
     const realisticJobs = entries.map(({ name, group }) => ({
       name,
       conclusion: plannerSelected(group) ? 'success' : 'skipped',
@@ -211,6 +207,10 @@ function selftest() {
   checkPlannerFixture('b) docs-only push', ['docs/security-note.md'], ['always']);
   checkPlannerFixture('b) src-only push', ['src/alloc_core/mod.rs'], ['always', 'fast']);
 
+  const optionalNames = entries.filter(({ group }) => OPTIONAL_GROUPS.has(group)).map(({ name }) => name);
+  assert.ok(optionalNames.includes('docs consistency meta mutation suite'), 'meta-mutation job is optional');
+  assert.deepEqual(releaseCiProblems(run, [...jobs, ...optionalNames.map((name) => ({ name, conclusion: 'skipped' }))], sha), [],
+    'skipped optional jobs (weekly, dispatch, docs meta mutations) do not block a full push run');
   const skippedJobs = jobs.map((job) => job.name === 'test (gated bodies + all-features)' ? { ...job, conclusion: 'skipped' } : job);
   assert.match(releaseCiProblems(run, skippedJobs, sha).join('\n'), /test \(gated bodies \+ all-features\).*concluded skipped/);
   assert.match(releaseCiProblems(run, jobs.slice(1), sha).join('\n'), /required full-CI job missing/);
