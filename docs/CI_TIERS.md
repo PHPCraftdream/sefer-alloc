@@ -31,6 +31,9 @@ are excluded from the historical comparison: this integrity step and the relocat
 J13b source-path selector. Intentional future command/graph changes require a reviewed
 update of the affected receipt digests, not removal of the gate or regeneration in CI.
 `--record` is deliberately limited to the original pre-extraction workflow shape.
+Task #232's cargo-free security/table self-tests and deny workspace checks are
+recorded in the reviewed baseline digests for the affected jobs, `changes` and
+`deny`.
 
 The `kani` job stays in the `seam` tier. P2.4 runs 12 `sefer-segment` and 8
 `sefer-registry` harnesses with `-p <package> --all-features`, retains the

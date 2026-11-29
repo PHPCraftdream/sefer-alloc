@@ -59,6 +59,11 @@ jobs:
           node-version: '24'
       - name: Self-test the planner
         run: node scripts/ci-plan.mjs --selftest
+      - name: Cargo-free security and table self-tests
+        run: |
+          node scripts/deny-check-workspaces.mjs --selftest
+          node scripts/release-ci-guard.mjs --selftest
+          node scripts/as1_mt_table.mjs --selftest
       - name: Plan
         id: plan
         env:

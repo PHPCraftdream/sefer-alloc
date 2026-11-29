@@ -1,0 +1,105 @@
+#!/usr/bin/env node
+// Check advisories for every tracked Cargo.lock in independent workspaces. Fetch
+// one dedicated RustSec database for this invocation, then pin all checks to its
+// observed git HEAD with fetching disabled.
+import assert from 'node:assert/strict';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { existsSync, readdirSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { lockDirs, trackedFiles } from './license-check-workspaces.mjs';
+
+export function lockFiles(paths) {
+  return lockDirs(paths).map((dir) => dir === '.' ? 'Cargo.lock' : `${dir}/Cargo.lock`);
+}
+
+export function checkedMessage(lockFile, revision, databaseDate) {
+  assert.match(lockFile, /(^|\/)Cargo\.lock$/);
+  assert.match(revision, /^[0-9a-f]{40,64}$/);
+  assert.match(databaseDate, /^\d{4}-\d{2}-\d{2}$/);
+  return `Checked ${lockFile}; RustSec advisory database revision: ${revision} (commit date: ${databaseDate})`;
+}
+
+function advisoryDatabaseRoot() {
+  const cargoHome = resolve(process.env.CARGO_HOME || join(homedir(), '.cargo'));
+  return join(cargoHome, 'advisory-dbs-sefer');
+}
+
+function advisoryDatabase(root) {
+  const candidates = [];
+  function visit(dir, depth = 0) {
+    if (depth > 8 || !existsSync(dir)) return;
+    if (/^advisory-db(?:-|$)/.test(dir.split(/[\\/]/).at(-1)) && existsSync(join(dir, '.git'))) {
+      candidates.push(dir);
+      return;
+    }
+    for (const item of readdirSync(dir, { withFileTypes: true })) {
+      if (item.isDirectory()) visit(join(dir, item.name), depth + 1);
+    }
+  }
+  visit(root);
+  assert.equal(candidates.length, 1, `expected exactly one RustSec advisory database under ${root}, found ${candidates.length}`);
+  return candidates[0];
+}
+
+function advisoryDatabaseIdentity(dir) {
+  const revision = execFileSync('git', ['-C', dir, 'rev-parse', '--verify', 'HEAD'], { encoding: 'utf8' }).trim();
+  const date = execFileSync('git', ['-C', dir, 'show', '-s', '--format=%cs', 'HEAD'], { encoding: 'utf8' }).trim();
+  assert.match(revision, /^[0-9a-f]{40,64}$/, 'invalid advisory database git revision');
+  assert.match(date, /^\d{4}-\d{2}-\d{2}$/, 'invalid advisory database git date');
+  return { revision, date };
+}
+
+function selftest() {
+  const expected = [
+    'Cargo.lock',
+    'fuzz/Cargo.lock',
+    'tests/compile_fail/a/Cargo.lock',
+  ];
+  assert.deepEqual(lockFiles(['fuzz/Cargo.lock', 'Cargo.lock', 'tests/compile_fail/a/Cargo.lock']), expected);
+  assert.equal(checkedMessage('Cargo.lock', 'a'.repeat(40), '2026-11-29'), 'Checked Cargo.lock; RustSec advisory database revision: ' + 'a'.repeat(40) + ' (commit date: 2026-11-29)');
+  assert.throws(() => checkedMessage('Cargo.toml', 'a'.repeat(40), '2026-11-29'));
+  assert.throws(() => checkedMessage('Cargo.lock', 'unknown', '2026-11-29'));
+  assert.throws(() => checkedMessage('Cargo.lock', 'a'.repeat(40), 'unknown'));
+  console.log('deny-check-workspaces selftest: 4 checks passed');
+}
+
+function runCargo(args) {
+  const result = spawnSync('cargo', args, { stdio: 'inherit' });
+  if (result.error) console.error(`[deny-check-workspaces] ${result.error.message}`);
+  return result.status ?? 1;
+}
+
+function main() {
+  if (process.argv[2] === '--selftest') return selftest();
+  assert.equal(process.argv.length, 2, 'usage: node scripts/deny-check-workspaces.mjs [--selftest]');
+  const files = lockFiles(trackedFiles());
+  assert.ok(files.length > 0, 'no tracked Cargo.lock files found');
+  const dbRoot = advisoryDatabaseRoot();
+  const fetchStatus = runCargo(['deny', 'fetch', '--config', 'deny.toml', 'db']);
+  if (fetchStatus !== 0) {
+    console.error(`[deny-check-workspaces] database fetch failed (exit ${fetchStatus}); 0/${files.length} lockfiles checked`);
+    process.exitCode = fetchStatus;
+    return;
+  }
+  const dbDir = advisoryDatabase(dbRoot);
+  const before = advisoryDatabaseIdentity(dbDir);
+  console.log(`RustSec advisory database before checks: ${before.revision} (commit date: ${before.date})`);
+  const results = [];
+  for (const lockFile of files) {
+    const manifest = lockFile === 'Cargo.lock' ? 'Cargo.toml' : `${dirname(lockFile)}/Cargo.toml`;
+    const status = runCargo(['deny', '--manifest-path', manifest, '--locked', 'check', '--config', 'deny.toml', '--disable-fetch', 'advisories']);
+    results.push({ lockFile, status });
+    console.log(`${status === 0 ? 'PASS' : `FAIL (exit ${status})`}: ${checkedMessage(lockFile, before.revision, before.date)}`);
+  }
+  const after = advisoryDatabaseIdentity(dbDir);
+  const stable = before.revision === after.revision;
+  console.log(`RustSec advisory database after checks: ${after.revision} (commit date: ${after.date})`);
+  if (!stable) console.error(`[deny-check-workspaces] advisory database revision changed during checks (${before.revision} -> ${after.revision})`);
+  const passed = results.filter(({ status }) => status === 0).length;
+  console.log(`[deny-check-workspaces] Summary: ${passed}/${results.length} lockfiles passed; database ${before.revision} (${before.date}); revision ${stable ? 'unchanged' : 'CHANGED'}`);
+  if (passed !== results.length || !stable) process.exitCode = results.find(({ status }) => status !== 0)?.status || 1;
+}
+
+if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1])) main();
