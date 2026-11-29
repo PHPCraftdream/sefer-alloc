@@ -9,7 +9,26 @@ use sefer_ghost::ghost::{count, overflowed, reset};
 use sefer_ghost::ghost::{ghost_assert, ghost_event};
 
 #[test]
-fn macros_record_and_reset_across_the_crate_boundary() {
+fn shadow_table_collisions_identity_and_macros() {
+    reset();
+    // These distinct pairs have the same old (FNV(rule) ^ key*constant)|1 key.
+    ghost_event!("ghost/a", 0, 2);
+    ghost_event!("ghost/b", 3_346_733_786_309_627_893_u64, 5);
+
+    assert_eq!(count("ghost/a", 0), 2);
+    assert_eq!(count("ghost/b", 3_346_733_786_309_627_893_u64), 5);
+    assert_eq!(overflowed(), 0);
+
+    static RULE_A: &str = "ghost/shared-content";
+    static RULE_B: &str = "ghost/shared-content";
+
+    reset();
+    // Separate static declarations with identical contents have value identity.
+    sefer_ghost::ghost::record(RULE_A, 17, 2);
+    sefer_ghost::ghost::record(RULE_B, 17, 3);
+    assert_eq!(count(RULE_A, 17), 5);
+    assert_eq!(overflowed(), 0);
+
     reset();
     assert_eq!(count("ghost/probe", 1), 0);
     ghost_event!("ghost/probe", 1, 2);

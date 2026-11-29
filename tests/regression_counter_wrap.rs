@@ -50,6 +50,10 @@ use sefer_alloc::registry::{bootstrap, heap_slot::SlotState, HeapRegistry};
 /// and the final assert would fail. This is the "preset near the limit" test.
 #[test]
 fn generation_crosses_u32_boundary_as_u64() {
+    let source = include_str!("../src/global/exact_object/exact_table.rs");
+    assert!(source.contains("fetch_add` wraps after `u64::MAX`, so zero is"));
+    assert!(!source.contains("non-zero"));
+
     let lease_a = HeapRegistry::dbg_claim_lease().expect("claim must succeed");
     let id = lease_a.slot_index() as usize;
 

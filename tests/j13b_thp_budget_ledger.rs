@@ -48,6 +48,19 @@ fn exact_exhaustion_and_restore() {
 }
 
 #[test]
+fn over_return_leaves_ledger_snapshot_unchanged() {
+    let ledger = ThpBudgetLedger::new();
+    assert_eq!(ledger.try_reserve(2 * G, 4 * G), 2 * G);
+    let before = ledger.used();
+
+    // Counterfactual: if the bytes > current-used precondition is removed,
+    // the old fetch_sub wraps in release builds (debug catches it later).
+    ledger.give_back(before + G);
+
+    assert_eq!(ledger.used(), before);
+}
+
+#[test]
 fn budget_below_granule_never_reserves() {
     let l = ThpBudgetLedger::new();
     assert_eq!(l.try_reserve(8 * MIB, G - 4096), 0);
