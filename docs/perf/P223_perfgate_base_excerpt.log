@@ -1,0 +1,429 @@
+# Exact-job-label excerpts from P223_full_perfgate_base.gz; full compressed log retained.
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:27:38.7017594Z perf_gate_iai::perf_gate::small_churn_16b
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:27:38.9930305Z   Instructions:                       50519|50519                (No change)
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:27:38.9934036Z perf_gate_iai::perf_gate::small_churn_16b_2n
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:27:39.2777663Z   Instructions:                       52823|52823                (No change)
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:27:39.2783613Z perf_gate_iai::perf_gate::dealloc_prealloc_only_16b
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:27:39.5559250Z   Instructions:                       52452|52452                (No change)
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:27:39.5564316Z perf_gate_iai::perf_gate::dealloc_free_only_16b
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:27:39.8358078Z   Instructions:                       54343|54343                (No change)
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:27:39.8364511Z perf_gate_iai::perf_gate::dealloc_contains_base_probe_only_16b
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:27:40.1140707Z   Instructions:                       53321|53321                (No change)
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:27:40.1144303Z perf_gate_iai::perf_gate::dealloc_segment_base_of_ptr_probe_only_16b
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:27:40.3917738Z   Instructions:                       53011|53011                (No change)
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:27:40.3922536Z perf_gate_iai::perf_gate::alloc_magazine_prefill_only_16b
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:27:40.6712601Z   Instructions:                       50697|50697                (No change)
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:27:40.6717219Z perf_gate_iai::perf_gate::alloc_magazine_hit_only_16b
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:27:40.9534232Z   Instructions:                       50845|50845                (No change)
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:27:40.9539758Z perf_gate_iai::perf_gate::alloc_zeroed_magazine_prefill_only_16b
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:27:41.2338162Z   Instructions:                       50709|50709                (No change)
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:27:41.2342817Z perf_gate_iai::perf_gate::alloc_zeroed_magazine_hit_only_16b
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:27:41.5169337Z   Instructions:                       50943|50943                (No change)
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:27:41.5175877Z perf_gate_iai::perf_gate::dealloc_hash_contains_only_probe_16b
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:27:41.8003610Z   Instructions:                       54803|54803                (No change)
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:27:41.8010479Z perf_gate_iai::perf_gate::dealloc_own_thread_body_only_16b
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:27:42.0790190Z   Instructions:                       54675|54675                (No change)
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:27:42.0795880Z perf_gate_iai::perf_gate::dealloc_free_only_16b_n1
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:27:42.3578525Z   Instructions:                       52568|52568                (No change)
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:27:42.3582037Z perf_gate_iai::perf_gate::dealloc_free_only_16b_n8
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:27:42.6363441Z   Instructions:                       52795|52795                (No change)
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:27:42.6369148Z perf_gate_iai::perf_gate::dealloc_free_only_16b_n9
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:27:42.9155554Z   Instructions:                       52819|52819                (No change)
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:27:42.9160097Z perf_gate_iai::perf_gate::dealloc_free_only_16b_n16
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:27:43.1948014Z   Instructions:                       52987|52987                (No change)
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:27:43.1952668Z perf_gate_iai::perf_gate::dealloc_free_only_16b_n17
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:27:43.4740590Z   Instructions:                       53079|53079                (No change)
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:27:43.4744553Z perf_gate_iai::perf_gate::dealloc_free_only_16b_n32
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:27:43.7537983Z   Instructions:                       53439|53439                (No change)
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:27:43.7544509Z perf_gate_iai::perf_gate::dealloc_flush_class_only_16b_prefix
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:27:44.0329765Z   Instructions:                       48890|48890                (No change)
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:27:44.0335688Z perf_gate_iai::perf_gate::dealloc_flush_class_only_16b
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:27:44.3122797Z   Instructions:                       49063|49063                (No change)
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:27:44.3129318Z perf_gate_iai::perf_gate::dealloc_flush_all_tcache_16b_prefix
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:27:44.5919952Z   Instructions:                       49071|49071                (No change)
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:27:44.5926822Z perf_gate_iai::perf_gate::dealloc_flush_all_tcache_16b
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:27:44.8725911Z   Instructions:                       51302|51302                (No change)
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:27:44.8733118Z perf_gate_iai::perf_gate::alloc_clear_magazine_only_16b_prefix
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:27:45.1529167Z   Instructions:                       49090|49090                (No change)
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:27:45.1535208Z perf_gate_iai::perf_gate::alloc_clear_magazine_only_16b
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:27:45.4319095Z   Instructions:                       49106|49106                (No change)
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:27:45.4324915Z perf_gate_iai::perf_gate::alloc_zeroed_calloc_virgin_64k_prefix
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:27:45.6935360Z   Instructions:                           3|3                    (No change)
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:27:45.6941531Z perf_gate_iai::perf_gate::alloc_zeroed_calloc_virgin_64k
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:27:45.9533714Z   Instructions:                           3|3                    (No change)
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:27:45.9540506Z perf_gate_iai::perf_gate::alloc_zeroed_calloc_recycled_64k_prefix
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:27:46.2174677Z   Instructions:                           3|3                    (No change)
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:27:46.2181660Z perf_gate_iai::perf_gate::alloc_zeroed_calloc_recycled_64k
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:27:46.4802575Z   Instructions:                           3|3                    (No change)
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:27:46.4809667Z perf_gate_iai::perf_gate::dealloc_prealloc_only_1088_16b
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:27:46.7617322Z   Instructions:                      142329|142329               (No change)
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:27:46.7623397Z perf_gate_iai::perf_gate::dealloc_free_only_1088_16b_n17
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:27:47.0444047Z   Instructions:                      143084|143084               (No change)
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:27:47.0448249Z perf_gate_iai::perf_gate::dealloc_free_only_1088_16b_n32
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:27:47.3279966Z   Instructions:                      143444|143444               (No change)
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:27:47.3284460Z perf_gate_iai::perf_gate::dealloc_free_only_1088_16b_n64
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:27:47.6160001Z   Instructions:                      144348|144348               (No change)
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:27:47.6166326Z perf_gate_iai::perf_gate::dealloc_free_only_1088_16b_n256
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:27:47.9017124Z   Instructions:                      151322|151322               (No change)
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:27:47.9023408Z perf_gate_iai::perf_gate::dealloc_free_only_1088_16b_n1024
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:27:48.1880812Z   Instructions:                      174986|174986               (No change)
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:27:48.1884334Z perf_gate_iai::perf_gate::dealloc_realloc_burst_1088_16b_n17
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:27:48.4715683Z   Instructions:                      143153|143153               (No change)
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:27:48.4721937Z perf_gate_iai::perf_gate::oscillating_live_set_16b
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:27:48.7542434Z   Instructions:                       62553|62553                (No change)
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:27:48.7549889Z perf_gate_iai::perf_gate::carve_batch_only_16b
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:27:49.0226267Z   Instructions:                        2607|2607                 (No change)
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:27:49.0232081Z perf_gate_iai::perf_gate::carve_batch_only_16b_2n
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:27:49.2896969Z   Instructions:                        7806|7806                 (No change)
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:27:49.2902443Z perf_gate_iai::perf_gate::dealloc_batch_fresh_16_16b
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:27:49.5515559Z   Instructions:                           3|3                    (No change)
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:27:49.5522515Z perf_gate_iai::perf_gate::dealloc_batch_fresh_64_16b
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:27:49.8128722Z   Instructions:                           3|3                    (No change)
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:27:49.8134790Z perf_gate_iai::perf_gate::dealloc_batch_fresh_80_16b
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:27:50.0743911Z   Instructions:                           3|3                    (No change)
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:27:50.0748657Z perf_gate_iai::perf_gate::dealloc_batch_fresh_81_16b
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:27:50.3356963Z   Instructions:                           3|3                    (No change)
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:27:50.3360446Z perf_gate_iai::perf_gate::dealloc_batch_fresh_128_16b
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:27:50.5965157Z   Instructions:                           3|3                    (No change)
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:27:50.5970945Z perf_gate_iai::perf_gate::dealloc_batch_fresh_200_16b
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:27:50.8573690Z   Instructions:                           3|3                    (No change)
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:27:50.8578556Z perf_gate_iai::perf_gate::dealloc_batch_fresh_512_16b
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:27:51.1178590Z   Instructions:                           3|3                    (No change)
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:27:51.1184072Z perf_gate_iai::perf_gate::dealloc_batch_fresh_1024_16b
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:27:51.3778174Z   Instructions:                           3|3                    (No change)
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:27:51.3784151Z perf_gate_iai::perf_gate::dealloc_batch_fresh_0_16b
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:27:51.6402258Z   Instructions:                           3|3                    (No change)
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:27:51.6408441Z perf_gate_iai::perf_gate::dealloc_batch_fresh_1_16b
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:27:51.9006379Z   Instructions:                           3|3                    (No change)
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:27:51.9012447Z perf_gate_iai::perf_gate::dealloc_batch_fresh_8_16b
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:27:52.1644915Z   Instructions:                           3|3                    (No change)
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:27:52.1650412Z perf_gate_iai::perf_gate::dealloc_batch_fresh_17_16b
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:27:52.4245238Z   Instructions:                           3|3                    (No change)
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:27:52.4252037Z perf_gate_iai::perf_gate::medium_class_dealloc_churn_16b
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:27:52.7080288Z   Instructions:                       50507|50507                (No change)
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:27:52.7084966Z perf_gate_iai::perf_gate::aligned_churn_640b_a128
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:27:52.9921596Z   Instructions:                       53878|53878                (No change)
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:27:52.9926541Z perf_gate_iai::perf_gate::large_alloc_free_cycle
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:27:53.2798576Z   Instructions:                       48977|48977                (No change)
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:27:53.2804365Z perf_gate_iai::perf_gate::large_cache_prefill_only_4mib
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:27:53.5673209Z   Instructions:                       58842|58842                (No change)
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:27:53.5679555Z perf_gate_iai::perf_gate::large_cache_hit_only_4mib
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:27:53.8503356Z   Instructions:                       60204|60204                (No change)
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:27:53.8509354Z perf_gate_iai::perf_gate::large_cache_eviction_prefill_only_41x4mib
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:27:54.1431111Z   Instructions:                      206158|206158               (No change)
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:27:54.1437839Z perf_gate_iai::perf_gate::large_cache_eviction_hit_only_41x4mib
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:27:54.4434793Z   Instructions:                      314776|314776               (No change)
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:27:54.4445342Z perf_gate_iai::perf_gate::large_cache_payload_prefill_only_4mib
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:27:54.7260789Z   Instructions:                       58945|58945                (No change)
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:27:54.7267766Z perf_gate_iai::perf_gate::large_cache_payload_hit_only_4mib
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:27:55.0092612Z   Instructions:                       58950|58950                (No change)
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:27:55.0098618Z perf_gate_iai::perf_gate::large_cache_free_slot_search_prefill_only
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:27:55.2943284Z   Instructions:                       65993|65993                (No change)
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:27:55.2949540Z perf_gate_iai::perf_gate::large_cache_free_slot_search_cycle_only
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:27:55.5825751Z   Instructions:                       78231|78231                (No change)
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:27:55.5831604Z perf_gate_iai::perf_gate::realloc_grow
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:27:55.8942011Z   Instructions:                      547865|547865               (No change)
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:27:55.8948173Z perf_gate_iai::perf_gate::realloc_large_shrink_8_to_6mib
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:27:56.2100239Z   Instructions:                     1547050|1547050              (No change)
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:27:56.2107420Z perf_gate_iai::perf_gate::realloc_large_shrink_8_to_6mib_prefix
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:27:56.5021988Z   Instructions:                      508318|508318               (No change)
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:27:56.5027881Z perf_gate_iai::perf_gate::realloc_large_shrink_8_to_4p5mib
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:27:56.8112985Z   Instructions:                     1288042|1288042              (No change)
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:27:56.8118286Z perf_gate_iai::perf_gate::realloc_large_shrink_8_to_4p5mib_prefix
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:27:57.1020931Z   Instructions:                      508318|508318               (No change)
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:27:57.1026189Z perf_gate_iai::perf_gate::realloc_large_shrink_8_to_3mib
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:27:57.4070524Z   Instructions:                     1029034|1029034              (No change)
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:27:57.4076559Z perf_gate_iai::perf_gate::realloc_large_shrink_8_to_3mib_prefix
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:27:57.7035753Z   Instructions:                      508318|508318               (No change)
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:27:57.7041069Z perf_gate_iai::perf_gate::realloc_large_grow_6_to_8mib
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:27:58.0200460Z   Instructions:                     1547059|1547059              (No change)
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:27:58.0207091Z perf_gate_iai::perf_gate::realloc_large_grow_6_to_8mib_prefix
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:27:58.3150683Z   Instructions:                      393430|393430               (No change)
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:27:58.3157922Z perf_gate_iai::perf_gate::realloc_large_equal_8mib
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:27:58.6178820Z   Instructions:                      967308|967308               (No change)
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:27:58.6186291Z perf_gate_iai::perf_gate::realloc_large_equal_8mib_prefix
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:27:58.9099366Z   Instructions:                      508306|508306               (No change)
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:27:58.9106093Z perf_gate_iai::perf_gate::cold_alloc_free_256x16b
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:27:59.2042088Z   Instructions:                       77974|77974                (No change)
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:27:59.2045878Z perf_gate_iai::perf_gate::cold_alloc_free_256x16b_2n
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:27:59.4982044Z   Instructions:                      111857|111857               (No change)
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:27:59.4986255Z perf_gate_iai::perf_gate::cold_alloc_free_256x16b_4n
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:27:59.7914666Z   Instructions:                      175947|175947               (No change)
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:27:59.7920061Z perf_gate_iai::perf_gate::cold_alloc_only_256x16b
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:28:00.0755770Z   Instructions:                       68357|68357                (No change)
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:28:00.0761271Z perf_gate_iai::perf_gate::cold_alloc_only_256x16b_2n
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:28:00.3598910Z   Instructions:                       93648|93648                (No change)
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:28:00.3605552Z perf_gate_iai::perf_gate::cold_alloc_only_256x16b_4n
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:28:00.6458703Z   Instructions:                      140362|140362               (No change)
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:28:00.6463399Z perf_gate_iai::perf_gate::cold_alloc_free_256x64b
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:28:00.9392028Z   Instructions:                       78268|78268                (No change)
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:28:00.9397966Z perf_gate_iai::perf_gate::recycle_alloc_free_256x16b
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:28:01.2310858Z   Instructions:                       91070|91070                (No change)
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:28:01.2316928Z perf_gate_iai::perf_gate::recycle_alloc_only_256x16b
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:28:01.5200857Z   Instructions:                       82780|82780                (No change)
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:28:01.5207392Z perf_gate_iai::perf_gate::recycle_alloc_free_256x64b
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:28:01.8123622Z   Instructions:                       91364|91364                (No change)
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:28:01.8129167Z perf_gate_iai::perf_gate::churn_256b
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:28:02.0963994Z   Instructions:                       50519|50519                (No change)
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:28:02.0969968Z perf_gate_iai::perf_gate::churn_write_256b
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:28:02.3809762Z   Instructions:                       50647|50647                (No change)
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:28:02.3815533Z perf_gate_iai::perf_gate::multiseg_cold_256k
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:28:02.6808799Z   Instructions:                      176437|176437               (No change)
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:28:02.6814074Z perf_gate_iai::perf_gate::seg_cycle_decommit_256k
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:28:02.9831153Z   Instructions:                      245974|245974               (No change)
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:28:02.9836182Z perf_gate_iai::perf_gate::growth16_n
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:28:03.3414978Z   Instructions:                     5293030|5293030              (No change)
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:28:03.3421742Z perf_gate_iai::perf_gate::growth16_2n
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:28:03.7639839Z   Instructions:                    10537288|10537288             (No change)
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:28:03.7646173Z perf_gate_iai::perf_gate::growth16_4n
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:28:04.3187277Z   Instructions:                    22790192|22790192             (No change)
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:28:04.3191920Z perf_gate_iai::perf_gate::r19_prf01_joined_producer_same_word
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:28:04.7173739Z   Instructions:                      423118|423118               (No change)
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:28:04.7179453Z perf_gate_iai::perf_gate::r19_prf01_publication
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:28:05.0542193Z   Instructions:                      123118|123118               (No change)
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:28:05.0547540Z perf_gate_iai::perf_gate::mimalloc_small_churn_16b
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:28:05.3450425Z   Instructions:                       15169|15169                (No change)
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:28:05.3458748Z perf_gate_iai::perf_gate::mimalloc_small_churn_16b_2n
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:28:05.6386863Z   Instructions:                       19905|19905                (No change)
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:28:05.6393831Z perf_gate_iai::perf_gate::mimalloc_churn_256b
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:28:05.9335898Z   Instructions:                       14767|14767                (No change)
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:28:05.9342089Z perf_gate_iai::perf_gate::mimalloc_cold_alloc_free_256x16b
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:28:06.2270159Z   Instructions:                       30289|30289                (No change)
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:28:06.2274516Z perf_gate_iai::perf_gate::mimalloc_cold_alloc_free_256x16b_2n
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:28:06.5207684Z   Instructions:                       55608|55608                (No change)
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:28:06.5213096Z perf_gate_iai::perf_gate::mimalloc_cold_alloc_free_256x16b_4n
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:28:06.8155936Z   Instructions:                      102378|102378               (No change)
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:28:06.8162689Z perf_gate_iai::perf_gate::mimalloc_cold_alloc_only_256x16b
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:28:07.1025043Z   Instructions:                       22806|22806                (No change)
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:28:07.1039013Z perf_gate_iai::perf_gate::mimalloc_cold_alloc_only_256x16b_2n
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:28:07.3917235Z   Instructions:                       40701|40701                (No change)
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:28:07.3921570Z perf_gate_iai::perf_gate::mimalloc_cold_alloc_only_256x16b_4n
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:28:07.6807764Z   Instructions:                       72623|72623                (No change)
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:28:07.6819731Z perf_gate_iai::perf_gate::mimalloc_cold_alloc_free_256x64b
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:28:07.9719872Z   Instructions:                       31344|31344                (No change)
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:28:07.9724338Z perf_gate_iai::perf_gate::mimalloc_recycle_alloc_free_256x16b
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:28:08.2645601Z   Instructions:                       50238|50238                (No change)
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:28:08.2649448Z perf_gate_iai::perf_gate::mimalloc_recycle_alloc_free_256x64b
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:28:08.5562868Z   Instructions:                       51293|51293                (No change)
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:28:08.5566322Z perf_gate_iai::perf_gate::mimalloc_bootstrap_proxy
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:28:08.8488868Z   Instructions:                       11391|11391                (No change)
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:28:08.8495633Z perf_gate_iai::perf_gate::decomp_full_cycle_8x
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:28:09.1494790Z   Instructions:                      619939|619939               (No change)
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:28:09.1502568Z perf_gate_iai::perf_gate::decomp_os_roundtrip_8x
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:28:09.4127530Z   Instructions:                        1045|1045                 (No change)
+instruction-count regression gate	Run perf-gate benchmarks (instruction counts)	2026-11-27T09:28:09.4133771Z Iai-Callgrind result: Ok. 106 without regressions; 0 regressed; 106 benchmarks finished in 30.7108s
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:27.9762352Z perf_gate_iai::perf_gate::small_churn_16b
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:28.2224938Z   Instructions:                       53758|53758                (No change)
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:28.2228559Z perf_gate_iai::perf_gate::small_churn_16b_2n
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:28.4599921Z   Instructions:                       58558|58558                (No change)
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:28.4604132Z perf_gate_iai::perf_gate::dealloc_prealloc_only_16b
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:28.6896834Z   Instructions:                       54786|54786                (No change)
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:28.6899678Z perf_gate_iai::perf_gate::dealloc_free_only_16b
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:28.9194634Z   Instructions:                       57174|57174                (No change)
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:28.9198126Z perf_gate_iai::perf_gate::dealloc_contains_base_probe_only_16b
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:29.1478356Z   Instructions:                       55904|55904                (No change)
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:29.1481790Z perf_gate_iai::perf_gate::dealloc_segment_base_of_ptr_probe_only_16b
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:29.3764838Z   Instructions:                       55340|55340                (No change)
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:29.3768039Z perf_gate_iai::perf_gate::alloc_magazine_prefill_only_16b
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:29.6073971Z   Instructions:                       52823|52823                (No change)
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:29.6076878Z perf_gate_iai::perf_gate::alloc_magazine_hit_only_16b
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:29.8387226Z   Instructions:                       53447|53447                (No change)
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:29.8390088Z perf_gate_iai::perf_gate::alloc_zeroed_magazine_prefill_only_16b
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:30.0701568Z   Instructions:                       52847|52847                (No change)
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:30.0704464Z perf_gate_iai::perf_gate::alloc_zeroed_magazine_hit_only_16b
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:30.3004107Z   Instructions:                       53509|53509                (No change)
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:30.3007220Z perf_gate_iai::perf_gate::dealloc_hash_contains_only_probe_16b
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:30.5286505Z   Instructions:                       57389|57389                (No change)
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:30.5289470Z perf_gate_iai::perf_gate::dealloc_own_thread_body_only_16b
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:30.7574844Z   Instructions:                       59028|59028                (No change)
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:30.7577736Z perf_gate_iai::perf_gate::dealloc_free_only_16b_n1
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:30.9842181Z   Instructions:                       54925|54925                (No change)
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:30.9845059Z perf_gate_iai::perf_gate::dealloc_free_only_16b_n8
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:31.2132245Z   Instructions:                       55190|55190                (No change)
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:31.2135239Z perf_gate_iai::perf_gate::dealloc_free_only_16b_n9
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:31.4412499Z   Instructions:                       55222|55222                (No change)
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:31.4415924Z perf_gate_iai::perf_gate::dealloc_free_only_16b_n16
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:31.6704683Z   Instructions:                       55446|55446                (No change)
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:31.6707588Z perf_gate_iai::perf_gate::dealloc_free_only_16b_n17
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:31.9019416Z   Instructions:                       55542|55542                (No change)
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:31.9023088Z perf_gate_iai::perf_gate::dealloc_free_only_16b_n32
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:32.1316393Z   Instructions:                       56022|56022                (No change)
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:32.1319747Z perf_gate_iai::perf_gate::dealloc_flush_class_only_16b_prefix
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:32.3611401Z   Instructions:                       49169|49169                (No change)
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:32.3614320Z perf_gate_iai::perf_gate::dealloc_flush_class_only_16b
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:32.5892049Z   Instructions:                       49367|49367                (No change)
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:32.5895543Z perf_gate_iai::perf_gate::dealloc_flush_all_tcache_16b_prefix
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:32.8181480Z   Instructions:                       49516|49516                (No change)
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:32.8185609Z perf_gate_iai::perf_gate::dealloc_flush_all_tcache_16b
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:33.0476715Z   Instructions:                       51789|51789                (No change)
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:33.0480116Z perf_gate_iai::perf_gate::alloc_clear_magazine_only_16b_prefix
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:33.2753899Z   Instructions:                       49482|49482                (No change)
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:33.2757303Z perf_gate_iai::perf_gate::alloc_clear_magazine_only_16b
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:33.5021739Z   Instructions:                       49462|49462                (No change)
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:33.5025923Z perf_gate_iai::perf_gate::alloc_zeroed_calloc_virgin_64k_prefix
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:33.7164087Z   Instructions:                           3|3                    (No change)
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:33.7168152Z perf_gate_iai::perf_gate::alloc_zeroed_calloc_virgin_64k
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:33.9278885Z   Instructions:                           3|3                    (No change)
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:33.9283403Z perf_gate_iai::perf_gate::alloc_zeroed_calloc_recycled_64k_prefix
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:34.1422077Z   Instructions:                           3|3                    (No change)
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:34.1426178Z perf_gate_iai::perf_gate::alloc_zeroed_calloc_recycled_64k
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:34.3554004Z   Instructions:                           3|3                    (No change)
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:34.3557691Z perf_gate_iai::perf_gate::dealloc_prealloc_only_1088_16b
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:34.5830845Z   Instructions:                      190015|190015               (No change)
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:34.5833742Z perf_gate_iai::perf_gate::dealloc_free_only_1088_16b_n17
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:34.8147337Z   Instructions:                      190771|190771               (No change)
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:34.8150749Z perf_gate_iai::perf_gate::dealloc_free_only_1088_16b_n32
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:35.0461203Z   Instructions:                      191251|191251               (No change)
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:35.0464088Z perf_gate_iai::perf_gate::dealloc_free_only_1088_16b_n64
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:35.2761615Z   Instructions:                      192403|192403               (No change)
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:35.2764481Z perf_gate_iai::perf_gate::dealloc_free_only_1088_16b_n256
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:35.5076409Z   Instructions:                      200946|200946               (No change)
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:35.5079259Z perf_gate_iai::perf_gate::dealloc_free_only_1088_16b_n1024
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:35.7404605Z   Instructions:                      230588|230588               (No change)
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:35.7407772Z perf_gate_iai::perf_gate::dealloc_realloc_burst_1088_16b_n17
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:35.9699140Z   Instructions:                      191466|191466               (No change)
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:35.9702502Z perf_gate_iai::perf_gate::oscillating_live_set_16b
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:36.2001009Z   Instructions:                       74503|74503                (No change)
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:36.2003924Z perf_gate_iai::perf_gate::carve_batch_only_16b
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:36.4165504Z   Instructions:                        3060|3060                 (No change)
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:36.4168388Z perf_gate_iai::perf_gate::carve_batch_only_16b_2n
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:36.6347325Z   Instructions:                        8259|8259                 (No change)
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:36.6352466Z perf_gate_iai::perf_gate::dealloc_batch_fresh_16_16b
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:36.8473793Z   Instructions:                           3|3                    (No change)
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:36.8477563Z perf_gate_iai::perf_gate::dealloc_batch_fresh_64_16b
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:37.0595962Z   Instructions:                           3|3                    (No change)
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:37.0599512Z perf_gate_iai::perf_gate::dealloc_batch_fresh_80_16b
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:37.2730152Z   Instructions:                           3|3                    (No change)
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:37.2734084Z perf_gate_iai::perf_gate::dealloc_batch_fresh_81_16b
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:37.4866577Z   Instructions:                           3|3                    (No change)
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:37.4870301Z perf_gate_iai::perf_gate::dealloc_batch_fresh_128_16b
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:37.7006571Z   Instructions:                           3|3                    (No change)
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:37.7010832Z perf_gate_iai::perf_gate::dealloc_batch_fresh_200_16b
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:37.9116697Z   Instructions:                           3|3                    (No change)
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:37.9120521Z perf_gate_iai::perf_gate::dealloc_batch_fresh_512_16b
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:38.1245083Z   Instructions:                           3|3                    (No change)
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:38.1247878Z perf_gate_iai::perf_gate::dealloc_batch_fresh_1024_16b
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:38.3372635Z   Instructions:                           3|3                    (No change)
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:38.3375403Z perf_gate_iai::perf_gate::dealloc_batch_fresh_0_16b
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:38.5487252Z   Instructions:                           3|3                    (No change)
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:38.5490630Z perf_gate_iai::perf_gate::dealloc_batch_fresh_1_16b
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:38.7612107Z   Instructions:                           3|3                    (No change)
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:38.7614917Z perf_gate_iai::perf_gate::dealloc_batch_fresh_8_16b
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:38.9746811Z   Instructions:                           3|3                    (No change)
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:38.9749615Z perf_gate_iai::perf_gate::dealloc_batch_fresh_17_16b
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:39.1882924Z   Instructions:                           3|3                    (No change)
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:39.1886324Z perf_gate_iai::perf_gate::medium_class_dealloc_churn_16b
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:39.4223746Z   Instructions:                       53782|53782                (No change)
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:39.4226962Z perf_gate_iai::perf_gate::aligned_churn_640b_a128
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:39.6578006Z   Instructions:                       58167|58167                (No change)
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:39.6581689Z perf_gate_iai::perf_gate::large_alloc_free_cycle
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:39.8958748Z   Instructions:                       49781|49781                (No change)
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:39.8961878Z perf_gate_iai::perf_gate::large_cache_prefill_only_4mib
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:40.1289906Z   Instructions:                       60019|60019                (No change)
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:40.1299822Z perf_gate_iai::perf_gate::large_cache_hit_only_4mib
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:40.3594897Z   Instructions:                       61573|61573                (No change)
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:40.3598769Z perf_gate_iai::perf_gate::large_cache_eviction_prefill_only_41x4mib
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:40.5990112Z   Instructions:                      221229|221229               (No change)
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:40.5993796Z perf_gate_iai::perf_gate::large_cache_eviction_hit_only_41x4mib
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:40.8435591Z   Instructions:                      342976|342976               (No change)
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:40.8438503Z perf_gate_iai::perf_gate::large_cache_payload_prefill_only_4mib
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:41.0738141Z   Instructions:                       60061|60061                (No change)
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:41.0743371Z perf_gate_iai::perf_gate::large_cache_payload_hit_only_4mib
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:41.3057820Z   Instructions:                       60067|60067                (No change)
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:41.3061765Z perf_gate_iai::perf_gate::large_cache_free_slot_search_prefill_only
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:41.5463008Z   Instructions:                       68076|68076                (No change)
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:41.5465885Z perf_gate_iai::perf_gate::large_cache_free_slot_search_cycle_only
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:41.7819953Z   Instructions:                       81872|81872                (No change)
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:41.7823600Z perf_gate_iai::perf_gate::realloc_grow
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:42.0390289Z   Instructions:                      552711|552711               (No change)
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:42.0393407Z perf_gate_iai::perf_gate::realloc_large_shrink_8_to_6mib
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:42.2978696Z   Instructions:                     1547251|1547251              (No change)
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:42.2982035Z perf_gate_iai::perf_gate::realloc_large_shrink_8_to_6mib_prefix
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:42.5370270Z   Instructions:                      508120|508120               (No change)
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:42.5373772Z perf_gate_iai::perf_gate::realloc_large_shrink_8_to_4p5mib
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:42.7915052Z   Instructions:                     1288243|1288243              (No change)
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:42.7917906Z perf_gate_iai::perf_gate::realloc_large_shrink_8_to_4p5mib_prefix
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:43.0299099Z   Instructions:                      508120|508120               (No change)
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:43.0302122Z perf_gate_iai::perf_gate::realloc_large_shrink_8_to_3mib
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:43.2798154Z   Instructions:                     1029235|1029235              (No change)
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:43.2801258Z perf_gate_iai::perf_gate::realloc_large_shrink_8_to_3mib_prefix
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:43.5196303Z   Instructions:                      508120|508120               (No change)
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:43.5199298Z perf_gate_iai::perf_gate::realloc_large_grow_6_to_8mib
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:43.7763678Z   Instructions:                     1547286|1547286              (No change)
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:43.7766524Z perf_gate_iai::perf_gate::realloc_large_grow_6_to_8mib_prefix
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:44.0191544Z   Instructions:                      393234|393234               (No change)
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:44.0194683Z perf_gate_iai::perf_gate::realloc_large_equal_8mib
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:44.2659854Z   Instructions:                      967234|967234               (No change)
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:44.2662976Z perf_gate_iai::perf_gate::realloc_large_equal_8mib_prefix
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:44.5071577Z   Instructions:                      508144|508144               (No change)
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:44.5074919Z perf_gate_iai::perf_gate::cold_alloc_free_256x16b
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:44.7457199Z   Instructions:                       92360|92360                (No change)
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:44.7460102Z perf_gate_iai::perf_gate::cold_alloc_free_256x16b_2n
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:44.9840033Z   Instructions:                      140045|140045               (No change)
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:44.9843151Z perf_gate_iai::perf_gate::cold_alloc_free_256x16b_4n
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:45.2242949Z   Instructions:                      231765|231765               (No change)
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:45.2245830Z perf_gate_iai::perf_gate::cold_alloc_only_256x16b
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:45.4554987Z   Instructions:                       80427|80427                (No change)
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:45.4558173Z perf_gate_iai::perf_gate::cold_alloc_only_256x16b_2n
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:45.6893138Z   Instructions:                      117296|117296               (No change)
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:45.6896535Z perf_gate_iai::perf_gate::cold_alloc_only_256x16b_4n
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:45.9244554Z   Instructions:                      187166|187166               (No change)
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:45.9247389Z perf_gate_iai::perf_gate::cold_alloc_free_256x64b
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:46.1613274Z   Instructions:                       92638|92638                (No change)
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:46.1616098Z perf_gate_iai::perf_gate::recycle_alloc_free_256x16b
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:46.4020763Z   Instructions:                      114612|114612               (No change)
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:46.6425079Z perf_gate_iai::perf_gate::recycle_alloc_only_256x16b
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:46.6426079Z   Instructions:                      104066|104066               (No change)
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:46.6428932Z perf_gate_iai::perf_gate::recycle_alloc_free_256x64b
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:46.8828307Z   Instructions:                      114890|114890               (No change)
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:46.8831325Z perf_gate_iai::perf_gate::churn_256b
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:47.1162023Z   Instructions:                       53758|53758                (No change)
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:47.1164802Z perf_gate_iai::perf_gate::churn_write_256b
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:47.3492209Z   Instructions:                       53948|53948                (No change)
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:47.3495240Z perf_gate_iai::perf_gate::multiseg_cold_256k
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:47.6000208Z   Instructions:                      185764|185764               (No change)
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:47.6003176Z perf_gate_iai::perf_gate::seg_cycle_decommit_256k
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:47.8527006Z   Instructions:                      268867|268867               (No change)
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:48.1581826Z perf_gate_iai::perf_gate::growth16_n
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:48.1582744Z   Instructions:                     6255100|6255100              (No change)
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:48.1585452Z perf_gate_iai::perf_gate::growth16_2n
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:48.5291293Z   Instructions:                    12460794|12460794             (No change)
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:48.5294387Z perf_gate_iai::perf_gate::growth16_4n
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:49.0312166Z   Instructions:                    26600520|26600520             (No change)
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:49.0315288Z perf_gate_iai::perf_gate::r19_prf01_joined_producer_same_word
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:49.3644487Z   Instructions:                      541846|541846               (No change)
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:49.3647296Z perf_gate_iai::perf_gate::r19_prf01_publication
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:49.6483959Z   Instructions:                      598993|598993               (No change)
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:49.6487255Z perf_gate_iai::perf_gate::mimalloc_small_churn_16b
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:49.8849065Z   Instructions:                       15169|15169                (No change)
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:49.8852418Z perf_gate_iai::perf_gate::mimalloc_small_churn_16b_2n
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:50.1410812Z   Instructions:                       19905|19905                (No change)
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:50.1414393Z perf_gate_iai::perf_gate::mimalloc_churn_256b
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:50.3831875Z   Instructions:                       14767|14767                (No change)
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:50.3835842Z perf_gate_iai::perf_gate::mimalloc_cold_alloc_free_256x16b
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:50.6174224Z   Instructions:                       30289|30289                (No change)
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:50.6179036Z perf_gate_iai::perf_gate::mimalloc_cold_alloc_free_256x16b_2n
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:50.8593958Z   Instructions:                       55608|55608                (No change)
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:50.8596775Z perf_gate_iai::perf_gate::mimalloc_cold_alloc_free_256x16b_4n
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:51.0957519Z   Instructions:                      102378|102378               (No change)
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:51.0965710Z perf_gate_iai::perf_gate::mimalloc_cold_alloc_only_256x16b
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:51.3270830Z   Instructions:                       22806|22806                (No change)
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:51.3273674Z perf_gate_iai::perf_gate::mimalloc_cold_alloc_only_256x16b_2n
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:51.5619379Z   Instructions:                       40701|40701                (No change)
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:51.5623576Z perf_gate_iai::perf_gate::mimalloc_cold_alloc_only_256x16b_4n
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:51.7965655Z   Instructions:                       72623|72623                (No change)
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:51.7969568Z perf_gate_iai::perf_gate::mimalloc_cold_alloc_free_256x64b
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:52.0573544Z   Instructions:                       31344|31344                (No change)
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:52.0579331Z perf_gate_iai::perf_gate::mimalloc_recycle_alloc_free_256x16b
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:52.2953181Z   Instructions:                       50238|50238                (No change)
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:52.2963683Z perf_gate_iai::perf_gate::mimalloc_recycle_alloc_free_256x64b
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:52.5303376Z   Instructions:                       51293|51293                (No change)
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:52.5307835Z perf_gate_iai::perf_gate::mimalloc_bootstrap_proxy
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:52.7715071Z   Instructions:                       11391|11391                (No change)
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:52.7718861Z perf_gate_iai::perf_gate::decomp_full_cycle_8x
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:53.0187707Z   Instructions:                      621772|621772               (No change)
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:53.0191308Z perf_gate_iai::perf_gate::decomp_os_roundtrip_8x
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:53.2324756Z   Instructions:                        1756|1756                 (No change)
+instruction-count regression gate (no-LTO, user-default codegen)	Run perf-gate benchmarks (instruction counts, no LTO)	2026-11-27T09:27:53.2328945Z Iai-Callgrind result: Ok. 106 without regressions; 0 regressed; 106 benchmarks finished in 25.2562s
+Reproduce tables with: node scripts/p224_iai_report.mjs
+# TRUNCATED

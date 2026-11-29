@@ -1305,6 +1305,8 @@ mimalloc warm bulk burst 16B 42.5 → 6.0 ns, SeferAlloc churn + write 16B
 therefore stay at their NL-9 values. The deterministic refresh for `d5e89119` is the `#219` section of
 `docs/perf/IAI_BASELINE.md`.
 
+**#224 combined IAI update (2026-11-29):** the post-#225 dispatch `cold_alloc_free_256x16b` result is 30,587 Ir (LTO) and 35,484 Ir (no-LTO), against 30,289 mimalloc Ir in both profiles: 0.98% and 17.15% above mimalloc, respectively. The controlled base→d9 delta is attributable to #223 commit `a5e3f96f` bundling the entire SmallSidecar backing change; PR #305 control run head `1e81884bf68455f5763aaa1d71b6e9faabac0392` confirms source equivalence. LTO `multiseg_cold_256k` +2.33% is accepted because removing `#[inline]` on `ActiveKindIndex::next` costs more in no-LTO; experiment 46200600619 is context only, not a result. Main moved post-`be2d854e` through PR #310 Large reservation contract changes (+5 Ir only on Large-reserve paths); no remeasurement. No new wall-clock run was made. Exact run identities and evidence: [`docs/perf/P224_COMBINED_MEASUREMENT_REPORT.md`](docs/perf/P224_COMBINED_MEASUREMENT_REPORT.md).
+
 ### Paired short-sample table (`npm run bench:table:paired`)
 
 The criterion table above measures each allocator in its own long window, so host
