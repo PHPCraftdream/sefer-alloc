@@ -20,14 +20,10 @@ name: Release
 #
 # ## Prerequisites
 #
-# - Repository secret **`CARGO_REGISTRY_TOKEN`** is set with a crates.io API
-#   token that has at least `publish-update` scope on every crate listed
-#   below (and `publish-new` for the first-time publish of any crate that is
-#   not yet on crates.io). Set it once:
-#
-#   ```sh
-#   echo <TOKEN> | gh secret set CARGO_REGISTRY_TOKEN --repo PHPCraftdream/sefer-alloc
-#   ```
+# - Configure the GitHub environment **`crates-io`** with required reviewers,
+#   and store a crates.io API token with `publish-update` (and `publish-new`
+#   for first-time releases) scope as its `CARGO_REGISTRY_TOKEN` environment
+#   secret. Do not use a repository-wide token.
 #
 # - The version in `Cargo.toml` of the target crate matches the tag (the
 #   workflow does NOT auto-bump versions — it publishes whatever the crate's
@@ -146,17 +142,19 @@ permissions:
   actions: read
 
 jobs:
-  publish:
-    name: Publish
+  verify:
+    name: Verify release
+    outputs:
+      crate: ${{ steps.target.outputs.name }}
+      dry_run: ${{ steps.target.outputs.dry_run }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      # SEC-6 (task #203): SHA-pinned to the commit `v5` points at
-      # (verified via `git ls-remote https://github.com/actions/checkout.git refs/tags/v5`).
-      # This is the only workflow carrying the crates.io publish token, so the
-      # tag-rewrite supply-chain vector is removed here specifically. Bump the
-      # SHA when intentionally moving to a new checkout major/minor.
+      # SEC-6: SHA-pinned checkout in verification. The protected upload job
+      # below uses the same pin.
       - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5
+        with:
+          ref: ${{ github.sha }}
 
       # SEC-6: pin the action and release toolchain deliberately.
       - uses: dtolnay/rust-toolchain@d1031067263f94b142dd6c0ce24c5eb9d02d52a0 # master
@@ -343,16 +341,17 @@ jobs:
           echo "✓ $CHANGELOG has proper dated section for version $VERSION"
 
       - name: Guard — main CI workflow must be green for this commit
-        # K8 (task #603): `publish` has no `needs:` on the main `CI` workflow
+        # K8 (task #603): `verify` has no `needs:` on the main `CI` workflow
         # (.github/workflows/ci.yml, ~30 jobs — fmt, 6 clippy rows,
         # all-features test, feature isolation, workspace members, docs,
         # cargo-deny, MSRV, no_std, miri, loom, TSan, ASan, multi-arch, ...).
         # A tag push or workflow_dispatch on a commit whose `CI` run is red
         # (or hasn't run/finished yet) would sail straight through to
         # `cargo publish` unblocked -- this happened for real: a push to
-        # `42d4206` triggered `CI` and it came back red on two jobs (fixed
-        # separately as tasks L1/L8), and nothing in `release.yml` would
-        # have stopped a release tag on that same SHA at the time.
+        # `42d4206` triggered `CI` and it came back red on two jobs, which
+        # this fail-closed check now prevents from authorizing a release.
+        # The `publish` job is downstream of `verify`, so this guard blocks
+        # both packaging approval and the upload.
         #
         # Variant chosen: an API poll (`gh api`) inside this job, not a
         # `workflow_run` retrigger. A `workflow_run`-triggered `publish`
@@ -362,17 +361,15 @@ jobs:
         # -- `workflow_run` carries neither of those inputs, so preserving
         # them would need a second workflow file plus a handoff mechanism
         # (artifacts or `repository_dispatch`) to pass `crate`/`dry-run`
-        # across the boundary. The poll approach is a same-file, additive
-        # step: no existing trigger, input, or job structure changes.
+        # across the boundary. The poll remains in the verification job, so
+        # both entry points retain their existing inputs without that handoff.
         #
         # Looks up the run FOR THIS COMMIT specifically (`head_sha=
         # ${{ github.sha }}`), not "the latest CI run on main" -- a tag can
         # (and often does) point at a commit that is not the tip of `main`,
         # so "latest on main" would silently check the wrong commit's
-        # result. Only enforced when NOT a dry-run, same condition already
-        # used by the guards above (K5, task #600) -- a dry-run is a
-        # packaging exercise, not a real publish, and does not need to wait
-        # on CI.
+        # result. Only enforced when NOT a dry-run: a dry-run is a packaging
+        # exercise, not a real publish, and does not need to wait on CI.
         #
         # Behavior:
         #   - no `CI` run found for this SHA yet            -> fail, clear message
@@ -396,59 +393,39 @@ jobs:
           RUNS_JSON=$(gh api \
             "repos/${REPO}/actions/workflows/ci.yml/runs?head_sha=${SHA}&per_page=10" \
             --jq '.workflow_runs')
-
-          RUN_COUNT=$(echo "$RUNS_JSON" | jq 'length')
+          RUN_COUNT=$(jq --arg sha "$SHA" '[.[] | select(.head_sha == $sha and (.event == "push" or .event == "schedule" or .event == "workflow_dispatch"))] | length' <<< "$RUNS_JSON")
           if [[ "$RUN_COUNT" -eq 0 ]]; then
-            {
-              echo "## CI-status guard: FAILED"
-              echo ""
-              echo "No \`CI\` workflow run found for commit \`${SHA}\`."
-              echo "Push/land this commit on a branch \`ci.yml\` runs on and wait for it to complete before publishing."
-            } >> "$GITHUB_STEP_SUMMARY"
-            echo "::error::No CI workflow run found for commit $SHA. Wait for CI to run and go green before publishing." >&2
+            echo "::error::No authorized non-PR CI workflow run found for exact commit $SHA (push, schedule, workflow_dispatch). Wait for full CI before publishing." >&2
             exit 1
           fi
+          RUN=$(jq --arg sha "$SHA" '[.[] | select(.head_sha == $sha and (.event == "push" or .event == "schedule" or .event == "workflow_dispatch"))][0] | {id,event,head_sha,status,conclusion,html_url}' <<< "$RUNS_JSON")
+          RUN_ID=$(jq -er '.id' <<< "$RUN")
+          RUN_URL=$(jq -er '.html_url' <<< "$RUN")
+          JOBS=$(gh api --paginate "repos/${REPO}/actions/runs/${RUN_ID}/jobs?per_page=100" --jq '.jobs[]' | jq -s '.')
+          printf '%s\n' "$RUN" > "$RUNNER_TEMP/ci-run.json"
+          printf '%s\n' "$JOBS" > "$RUNNER_TEMP/ci-jobs.json"
 
-          # Most recent run for this SHA (API returns newest first).
-          STATUS=$(echo "$RUNS_JSON" | jq -r '.[0].status')
-          CONCLUSION=$(echo "$RUNS_JSON" | jq -r '.[0].conclusion')
-          RUN_URL=$(echo "$RUNS_JSON" | jq -r '.[0].html_url')
-
-          echo "CI run for $SHA: status=$STATUS conclusion=$CONCLUSION ($RUN_URL)"
-
-          if [[ "$STATUS" != "completed" ]]; then
+          echo "Checking CI run for $SHA: event=$(jq -r '.event' <<< "$RUN") $RUN_URL"
+          if ! node scripts/release-ci-guard.mjs --check \
+            "$RUNNER_TEMP/ci-run.json" "$RUNNER_TEMP/ci-jobs.json" "$SHA"; then
             {
               echo "## CI-status guard: FAILED"
               echo ""
-              echo "\`CI\` workflow run for \`${SHA}\` has not finished yet (status: \`${STATUS}\`)."
+              echo "The CI run or one of the exact required job conclusions failed for \`${SHA}\`."
               echo "Run: ${RUN_URL}"
               echo ""
-              echo "Wait for CI to finish, then re-run this release job -- do not publish mid-run."
+              echo "Every required job must exist on this SHA and conclude exactly \`success\` (including jobs otherwise skipped by path conditions)."
             } >> "$GITHUB_STEP_SUMMARY"
-            echo "::error::CI workflow run for $SHA is not completed yet (status: $STATUS). Wait for CI to finish before publishing. Run: $RUN_URL" >&2
-            exit 1
-          fi
-
-          if [[ "$CONCLUSION" != "success" ]]; then
-            {
-              echo "## CI-status guard: FAILED"
-              echo ""
-              echo "\`CI\` workflow run for \`${SHA}\` completed with conclusion \`${CONCLUSION}\` (not \`success\`)."
-              echo "Run: ${RUN_URL}"
-              echo ""
-              echo "Fix CI and get it green on this commit before publishing."
-            } >> "$GITHUB_STEP_SUMMARY"
-            echo "::error::CI workflow run for $SHA concluded '$CONCLUSION', not 'success'. Fix CI before publishing. Run: $RUN_URL" >&2
+            echo "::error::CI run or required job failed for $SHA. Every required job must exist and conclude success. Run: $RUN_URL" >&2
             exit 1
           fi
 
           {
             echo "## CI-status guard: passed"
             echo ""
-            echo "\`CI\` workflow run for \`${SHA}\` completed successfully."
+            echo "CI run and all required jobs completed successfully on \`${SHA}\`."
             echo "Run: ${RUN_URL}"
           } >> "$GITHUB_STEP_SUMMARY"
-          echo "✓ CI workflow run for $SHA completed successfully."
 
       - name: Guard — globalalloc-model workflow must be green for this commit
         # Companion to the ci.yml guard above (Sol-codex review run 2,
@@ -587,18 +564,37 @@ jobs:
             cargo test -p "$NAME" --features "production internals" --no-fail-fast
           fi
 
+      - name: Packaging verification — cargo publish --dry-run
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Always build and validate the packaged crate without credentials.
+          # A real upload is performed only by the separately protected job.
+          cargo publish -p '${{ steps.target.outputs.name }}' --dry-run
+  publish:
+    name: Publish
+    needs: verify
+    if: ${{ needs.verify.outputs.dry_run != 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # Required reviewers are a repository environment setting; the owner must configure them for `crates-io`.
+    environment: crates-io
+    steps:
+      # SEC-6 (task #203): SHA-pinned checkout in the upload job protected by
+      # the crates-io environment; it uses the same reviewed revision as verify.
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5
+        with:
+          ref: ${{ github.sha }}
+      - uses: dtolnay/rust-toolchain@d1031067263f94b142dd6c0ce24c5eb9d02d52a0 # master
+        with:
+          toolchain: 1.97.0
       - name: cargo publish
         env:
           CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
         shell: bash
         run: |
           set -euo pipefail
-          ARGS=(publish -p '${{ steps.target.outputs.name }}')
-          if [[ '${{ steps.target.outputs.dry_run }}' == 'true' ]]; then
-            ARGS+=(--dry-run)
-          fi
-          # Verify is ON (CI runner has a fresh target dir; no lock contention
-          # like a local workspace target). This re-builds the packaged crate
-          # standalone — catches packaging mistakes (missing files in `include`,
-          # unresolved deps, etc.) before the upload is final.
-          cargo "${ARGS[@]}"
+          # Upload only: the secret-free verify job already ran the package dry-run
+          # for this exact crate and workflow SHA. Do not re-verify after the
+          # protected token is available.
+          cargo publish -p '${{ needs.verify.outputs.crate }}' --no-verify

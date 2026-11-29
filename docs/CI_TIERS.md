@@ -31,6 +31,9 @@ are excluded from the historical comparison: this integrity step and the relocat
 J13b source-path selector. Intentional future command/graph changes require a reviewed
 update of the affected receipt digests, not removal of the gate or regeneration in CI.
 `--record` is deliberately limited to the original pre-extraction workflow shape.
+Task #232's cargo-free security/table self-tests and deny workspace checks are
+recorded in the reviewed baseline digests for the affected jobs, `changes` and
+`deny`.
 
 The `kani` job stays in the `seam` tier. P2.4 runs 12 `sefer-segment` and 8
 `sefer-registry` harnesses with `-p <package> --all-features`, retains the
@@ -88,7 +91,7 @@ models or workloads were executed.
   stale count, and a `src/**` change cannot silently add an upward module edge.
 - The three source-reading Rust integration tests are compiled independently by `rustc --test --edition=2021` into executables under a temporary directory. The binaries execute with the repository/fixture workspace as their working directory (and compile-time `CARGO_MANIFEST_DIR` points to that workspace), so relative paths and `CARGO_MANIFEST_DIR` resolve against the fixture rather than the executable directory. The mutation runner first requires each named check to pass against pristine fixture content, then applies its mutant and requires that same named check to fail; it restores each mutated file even on failure and recompiles harnesses when compile-time source snapshots change. The mutation anchors are presence-based: every normalized duplicate is changed. No Cargo command is used.
 
-The sprint-close verifier imports the shared `OPTIONAL_GROUPS` set exported by `scripts/ci-plan.mjs` (`weekly`, `dispatch`, `docs_mutations`) so optional groups stay aligned across consumers. Absent/skipped optional jobs do not make a run incomplete; failed or cancelled jobs still reject it. The shared export is intended for a post-merge consumer; task #232's guard is not implemented here.
+The sprint-close verifier imports the shared `OPTIONAL_GROUPS` set exported by `scripts/ci-plan.mjs` (`weekly`, `dispatch`, `docs_mutations`) so optional groups stay aligned across consumers. Absent/skipped optional jobs do not make a run incomplete; failed or cancelled jobs still reject it. `scripts/release-ci-guard.mjs` consumes the same set: optional jobs are not part of the release minimum, and a failed one still fails the run conclusion.
 
 The always-on docs-consistency action contains standalone positive Rust harness checks and no mutation-anchor selftest. The `docs-consistency-meta-mutations` job runs only on `workflow_dispatch`, schedule, or planner path selection for one of the three guarded tests, the mutation runner, or its action. `CI: full` does not trigger this job, and an unavailable diff base/full-plan fallback leaves its planner path output false. The gated job runs `node scripts/docs-consistency-negative-selftest.mjs --selftest` immediately before the real mutation runner. The selftest resolves mutation anchors against live source and may fail on stale anchors by design; benign wording changes can therefore affect this gated maintenance check without blocking the always-on positive guard. The real mutation suite compiles the unchanged harnesses with `rustc --test` and executes pristine and mutated named-test checks; it was not run in this task.
 
