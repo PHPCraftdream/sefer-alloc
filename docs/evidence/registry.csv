@@ -79,89 +79,89 @@ commit-date: 2026-11-09
 host: x86_64-unknown-linux-gnu
 release: 1.100.0
 LLVM version: 23.1.5",debug,6b528cab6386646714488adf683a61a00dfef444,adfc25d6c9f42e678213e46b4ed330baf3515060,—,прогон tests/r11_ph3b_kind_aware_entries.rs + мутант-прогоны + iai,r11_ph3b_kind_aware_entries: 5 passed (observed; old receipt said 7),мутант (a) красный (tests/r11_ph3b_kind_aware_entries.rs:1052); (b)/(c) нативно зелёные (исход идентичен — гигиена; не контрфактуал),false,docs/evidence/_raw_reverify_R-Ph3b.log,b7e54668aabd2b64b9d0cb1810e75584919b9ea06009f5450d207b2cee917b42,crate-internal,CONDITIONAL,Historical PASS applies to f0586cce only; J13b changes SegmentHeader layout in 73af9b1e. Current-layout kind-aware tests and mutant revalidation remain required before restoring PASS. Original receipt and source identity are preserved.,Ph3b,draft:R-Ph3b
-R4a-01,Miri lease lifecycle claim->drop->claim через границу потоков,tests/r11_ph4a_lease_miri.rs::lease_claim_drop_reclaim_across_threads_under_miri,alloc-global alloc-xthread internals,linux x64,"rustc 1.102.0-nightly (6905905bb 2026-11-19)
+R4a-01,Miri lease lifecycle claim->drop->claim через границу потоков,tests/r11_ph4a_lease_miri.rs::lease_claim_drop_reclaim_across_threads_under_miri,alloc-global alloc-xthread internals,linux x64,"rustc 1.102.0-nightly (2be539647 2026-11-29)
 binary: rustc
-commit-hash: 6905905bb7727fd0f9223f5fdc9ad4e62236d5a2
-commit-date: 2026-11-19
+commit-hash: 2be539647feed020b47ddbf897b8533d2d8d4c46
+commit-date: 2026-11-29
 host: x86_64-unknown-linux-gnu
 release: 1.102.0-nightly
-LLVM version: 23.1.6",Miri SB strict-provenance,c089abc8162b0696e2267b4d0205b449263f9e44,bef035dec4d599773b4e720b19cdd82f6288cb1e,—,cargo miri test --test r11_ph4a_lease_miri с MIRIFLAGS -Zmiri-strict-provenance,r11_ph4a_lease_miri: 1 passed (Miri -Zmiri-strict-provenance -Zmiri-disable-isolation),мутанты M1..M5 — отдельные строки R4a-05..R4a-09,false,docs/evidence/_raw_reverify_R4a-01.log,8260419578a075f66dd157ce82072cb10f5991676689d9f463f07391dd2bbb2e,crate-internal,PASS,E0 verified; preserve PASS,Ph4a,ph4a:miri-strict
-R4a-02,Miri lease lifecycle в SB default (без MIRIFLAGS),tests/r11_ph4a_lease_miri.rs::lease_claim_drop_reclaim_across_threads_under_miri,alloc-global alloc-xthread internals,linux x64,"rustc 1.102.0-nightly (6905905bb 2026-11-19)
+LLVM version: 23.1.6",Miri SB strict-provenance,3b38867e02e2db20f4ac25e8d81321226f331b96,8ce60ef6a8dc2ad89f36c885c069dd6e755109d0,—,cargo miri test --test r11_ph4a_lease_miri с MIRIFLAGS -Zmiri-strict-provenance,r11_ph4a_lease_miri: 1 passed (Miri -Zmiri-strict-provenance -Zmiri-disable-isolation),мутанты M1..M5 — отдельные строки R4a-05..R4a-09,false,docs/evidence/_raw_reverify_R4a-01.log,70de8d81031b99728fdbcca242dbccf963f41c490b431cdcfe8515456ad39fa1,crate-internal,PASS,E0 verified; preserve PASS,Ph4a,ph4a:miri-strict
+R4a-02,Miri lease lifecycle в SB default (без MIRIFLAGS),tests/r11_ph4a_lease_miri.rs::lease_claim_drop_reclaim_across_threads_under_miri,alloc-global alloc-xthread internals,linux x64,"rustc 1.102.0-nightly (2be539647 2026-11-29)
 binary: rustc
-commit-hash: 6905905bb7727fd0f9223f5fdc9ad4e62236d5a2
-commit-date: 2026-11-19
+commit-hash: 2be539647feed020b47ddbf897b8533d2d8d4c46
+commit-date: 2026-11-29
 host: x86_64-unknown-linux-gnu
 release: 1.102.0-nightly
-LLVM version: 23.1.6",Miri SB (default),c089abc8162b0696e2267b4d0205b449263f9e44,bef035dec4d599773b4e720b19cdd82f6288cb1e,—,cargo miri test --test r11_ph4a_lease_miri без MIRIFLAGS,_raw_ph4a_miri_lease.log: test result: ok (7.94s),—,false,docs/evidence/_raw_reverify_R4a-02.log,b59a962e23f23c92fe5eb61ed5307e3933b51cc0302b4fef86cae508accae0cb,crate-internal,PASS,E0 verified; preserve PASS,Ph4a,ph4a:miri-sb-default
+LLVM version: 23.1.6",Miri SB (default),3b38867e02e2db20f4ac25e8d81321226f331b96,8ce60ef6a8dc2ad89f36c885c069dd6e755109d0,—,cargo miri test --test r11_ph4a_lease_miri без MIRIFLAGS,_raw_ph4a_miri_lease.log: test result: ok (7.94s),—,false,docs/evidence/_raw_reverify_R4a-02.log,3f27703eae41f58125048a6380f9cf7cd081bd3b46ffd499a6363b99b24db910,crate-internal,PASS,E0 verified; preserve PASS,Ph4a,ph4a:miri-sb-default
 R4a-03,полный регресс production internals после Ph4a,cargo test --features production internals (все тесты),production internals,linux x64,"rustc 1.100.1 (20ddd0171 2026-11-25)
 binary: rustc
 commit-hash: 20ddd01716a87c0fcf06ae4752d85a4abc15bcdf
 commit-date: 2026-11-25
 host: x86_64-unknown-linux-gnu
 release: 1.100.1
-LLVM version: 23.1.5",debug,bcb9a6f12c8d76d182cc279f418e43cf919f5543,7a1d553ce90c0810cdb171a1f9f01ea227c44c3f,—,cargo test --features production internals,_raw_ph4a_cargo_test_prod_internals.log: 322 бинарника; все зелёные,исключения r1_04 / r6_route_directory_model зелёные и на main 18d76472 и в ph4a (не краснели),false,docs/evidence/_raw_reverify_R4a-03.log,8472003fac7dbbe8fab45b31bf911e6a403d1fb94ab34c0e01d5248962c1a948,crate-internal,PASS,красное состояние исключений из постановки задачи не воспроизводится,Ph4a,ph4a:regress-prod-internals
+LLVM version: 23.1.5",debug,3b38867e02e2db20f4ac25e8d81321226f331b96,8ce60ef6a8dc2ad89f36c885c069dd6e755109d0,—,cargo test --features production internals,_raw_ph4a_cargo_test_prod_internals.log: 322 бинарника; все зелёные,исключения r1_04 / r6_route_directory_model зелёные и на main 18d76472 и в ph4a (не краснели),false,docs/evidence/_raw_reverify_R4a-03.log,e8a2323e9721f5747b915a6265bd0d907b047e7bcdedd9642be4d6e30da1771e,crate-internal,PASS,красное состояние исключений из постановки задачи не воспроизводится,Ph4a,ph4a:regress-prod-internals
 R4a-04,полный регресс production alloc-stats после Ph4a,cargo test --features production alloc-stats bench-internals internals,production alloc-stats bench-internals internals,Windows x86_64,rustc 1.97.0 (2d8144b78 2026-07-07),native debug,0c8d198a3b8a6f3a9460cf3cf153f4530a7d8a0c,git diff sha256 c6a67365663bfd9febf3d3edbd72988896cf14ed03818cf01935ea06648085e4,—,cargo test --features production alloc-stats bench-internals internals,_raw_ph4a_cargo_test_prod_allocstats.log: 324 результата; все зелёные,положительный регресс; 0 failed,false,docs/perf/_raw_ph4a_cargo_test_prod_allocstats.log;docs/reviews/2026-10-05-ph4a-heap-lease-receipt.md,1dae5fd2708910b3addd16247832c2ee3855e9cad746aa149ddcd1461817e723;e8dd453da9a302d6e863bee245b49a2469df33d0dfc1111c362da2812b8893f2,crate-internal,PASS,полный регресс зелёный,Ph4a,ph4a:regress-allocstats
-R4a-05,M1: Ordering::Release->Relaxed в HeapLease::drop CAS,loom_r11_ph4a_heap_lease (ghost-bind heap-lease/drop-release),alloc-global alloc-xthread internals tagged-index-stack/loom,linux x64,"rustc 1.100.0 (0ef1bc386 2026-11-09)
+R4a-05,M1: Ordering::Release->Relaxed в HeapLease::drop CAS,loom_r11_ph4a_heap_lease (ghost-bind heap-lease/drop-release),alloc-global alloc-xthread internals tagged-index-stack/loom,linux x64,"rustc 1.100.1 (20ddd0171 2026-11-25)
 binary: rustc
-commit-hash: 0ef1bc386059596dada8fb65b50425aab2ea637a
-commit-date: 2026-11-09
+commit-hash: 20ddd01716a87c0fcf06ae4752d85a4abc15bcdf
+commit-date: 2026-11-25
 host: x86_64-unknown-linux-gnu
-release: 1.100.0
-LLVM version: 23.1.5",Loom (--cfg loom --release),c089abc8162b0696e2267b4d0205b449263f9e44,bef035dec4d599773b4e720b19cdd82f6288cb1e,—,мутант применён; прогон loom-ловца; откат; повторный прогон зелёный,loom красный: Causality violation: Concurrent write accesses to UnsafeCell (потерян HB-эдж owner-payload -> claimant),мутант M1 пойман loom-ловцом drop-release; после отката ловец зелёный,true,docs/evidence/_raw_reverify_R4a-05.log,05f563450763d9887bdf51c1464f76334af2e1fccb07fbff34cc33cbd56892a7,shadow-model,PASS,E0 verified; preserve PASS,Ph4a,ph4a:M1
+release: 1.100.1
+LLVM version: 23.1.5",Loom (--cfg loom --release),3b38867e02e2db20f4ac25e8d81321226f331b96,8ce60ef6a8dc2ad89f36c885c069dd6e755109d0,—,мутант применён; прогон loom-ловца; откат; повторный прогон зелёный,loom красный: Causality violation: Concurrent write accesses to UnsafeCell (потерян HB-эдж owner-payload -> claimant),мутант M1 пойман loom-ловцом drop-release; после отката ловец зелёный,true,docs/evidence/_raw_reverify_R4a-05.log,d72ede9f1d7723bd134a93b1580d23dd6a5edf7814810e8e1a9565d11ac099ef,shadow-model,PASS,E0 verified; preserve PASS,Ph4a,ph4a:M1
 R4a-06,M2: дроп/вход по проигранному CAS (guard убран),loom shadow-модель HeapLease,alloc-global alloc-xthread internals tagged-index-stack/loom,Windows x86_64,—,Loom (--cfg loom),0c8d198a3b8a6f3a9460cf3cf153f4530a7d8a0c,git diff sha256 c6a67365663bfd9febf3d3edbd72988896cf14ed03818cf01935ea06648085e4,—,мутант применён; прогон loom-ловца; откат,loom красный: проигравший дропает слот; CAS LIVE->FREE в дропе проваливается (abort-аналог),мутант M2 пойман loom-моделью; после отката зелёный,true,docs/reviews/2026-10-05-ph4a-heap-lease-receipt.md,e8dd453da9a302d6e863bee245b49a2469df33d0dfc1111c362da2812b8893f2,shadow-model,PASS,сценарий вне Safety-контракта — безопасного нативного ловца нет,Ph4a,ph4a:M2
 R4a-07,M3: core() после Drop,loom shadow-модель HeapLease,alloc-global alloc-xthread internals tagged-index-stack/loom,Windows x86_64,—,Loom (--cfg loom),0c8d198a3b8a6f3a9460cf3cf153f4530a7d8a0c,git diff sha256 c6a67365663bfd9febf3d3edbd72988896cf14ed03818cf01935ea06648085e4,—,мутант применён; прогон loom-ловца; откат,loom красный: Causality violation: Concurrent write accesses to UnsafeCell (use-after-drop гонка со следующим claimant),мутант M3 пойман loom-моделью; после отката зелёный,true,docs/reviews/2026-10-05-ph4a-heap-lease-receipt.md,e8dd453da9a302d6e863bee245b49a2469df33d0dfc1111c362da2812b8893f2,shadow-model,PASS,use-after-drop детектируется только в модели,Ph4a,ph4a:M3
-R4a-08,M4: claim без гейта initialised (всегда re-claim),tests::regression_claim_oom_initialised_gate,production internals,linux x64,"rustc 1.100.0 (0ef1bc386 2026-11-09)
+R4a-08,M4: claim без гейта initialised (всегда re-claim),tests::regression_claim_oom_initialised_gate,production internals,linux x64,"rustc 1.100.1 (20ddd0171 2026-11-25)
 binary: rustc
-commit-hash: 0ef1bc386059596dada8fb65b50425aab2ea637a
-commit-date: 2026-11-09
+commit-hash: 20ddd01716a87c0fcf06ae4752d85a4abc15bcdf
+commit-date: 2026-11-25
 host: x86_64-unknown-linux-gnu
-release: 1.100.0
-LLVM version: 23.1.5",debug,c089abc8162b0696e2267b4d0205b449263f9e44,bef035dec4d599773b4e720b19cdd82f6288cb1e,—,мутант применён; прогон ловца; откат; повторный прогон зелёный,regression_claim_oom_initialised_gate: test result: ok. 3 passed,"M4 mutant if true instead of initialized-check: 0xc0000005 STATUS_ACCESS_VIOLATION, MUTANT_EXIT=5",true,docs/evidence/_raw_reverify_R4a-08.log,f29e7c6f5402d3471e918a247976c279d83db126820c72809e6b9cf8d92a8045,crate-internal,PASS,E0 verified; preserve PASS,Ph4a,ph4a:M4
+release: 1.100.1
+LLVM version: 23.1.5",debug,3b38867e02e2db20f4ac25e8d81321226f331b96,8ce60ef6a8dc2ad89f36c885c069dd6e755109d0,—,мутант применён; прогон ловца; откат; повторный прогон зелёный,regression_claim_oom_initialised_gate: test result: ok. 3 passed,"M4 mutant if true instead of initialized-check: 0xc0000005 STATUS_ACCESS_VIOLATION, MUTANT_EXIT=5",true,docs/evidence/_raw_reverify_R4a-08.log,aa194e2f6c546e4599fc4d25edf1f3da1ae244012a612e81830e19a693c944cf,crate-internal,PASS,E0 verified; preserve PASS,Ph4a,ph4a:M4
 R4a-09,M5: recycle — CAS безусловным успехом,loom shadow-модель HeapLease (stale recycler),alloc-global alloc-xthread internals tagged-index-stack/loom,Windows x86_64,—,Loom (--cfg loom),0c8d198a3b8a6f3a9460cf3cf153f4530a7d8a0c,git diff sha256 c6a67365663bfd9febf3d3edbd72988896cf14ed03818cf01935ea06648085e4,—,мутант применён; прогон loom-ловца; откат,loom красный: authority-CAS maintenance-дропа проваливается (abort-аналог),мутант M5 пойман loom-моделью; после отката зелёный,true,docs/reviews/2026-10-05-ph4a-heap-lease-receipt.md,e8dd453da9a302d6e863bee245b49a2469df33d0dfc1111c362da2812b8893f2,shadow-model,PASS,нативный registry_basic::double_recycle_is_safe_noop НЕ краснеет (повторный recycle уже-FREE слота семантически no-op); нативный сценарий вне Safety-контракта — BLOCKED,Ph4a,ph4a:M5
-R4a-10,"закрыт пробел: loom-shadow не красит production-Drop; правило ghost-lint R1 требует Release у CAS LIVE->FREE, R4 — fatal при проигранном CAS",ghost-lint check: catalog rules heap-lease/drop-release + heap-lease/drop-lost-cas-fatal over src/registry/heap_registry/claim.rs (catalog_holds),— (workspace tool crates/ghost-lint),linux x64,"rustc 1.100.0 (0ef1bc386 2026-11-09)
+R4a-10,"закрыт пробел: loom-shadow не красит production-Drop; правило ghost-lint R1 требует Release у CAS LIVE->FREE, R4 — fatal при проигранном CAS",ghost-lint check: catalog rules heap-lease/drop-release + heap-lease/drop-lost-cas-fatal over src/registry/heap_registry/claim.rs (catalog_holds),— (workspace tool crates/ghost-lint),linux x64,"rustc 1.100.1 (20ddd0171 2026-11-25)
 binary: rustc
-commit-hash: 0ef1bc386059596dada8fb65b50425aab2ea637a
-commit-date: 2026-11-09
+commit-hash: 20ddd01716a87c0fcf06ae4752d85a4abc15bcdf
+commit-date: 2026-11-25
 host: x86_64-unknown-linux-gnu
-release: 1.100.0
-LLVM version: 23.1.5",debug,c089abc8162b0696e2267b4d0205b449263f9e44,bef035dec4d599773b4e720b19cdd82f6288cb1e,—,ghost-lint check на чистом коде; мутант Release->Relaxed в production-Drop красит правило heap-lease/drop-release,"catalog_holds: check 0 violation(s), test result: ok. 1 passed","mutant Release->Relaxed в HeapLease::drop — ghost-lint [heap-lease/drop-release], catalog_holds FAILED",true,docs/evidence/_raw_reverify_R4a-10.log,aa4bb5a0fe8eb9f2cded86301a0b67c3f6f7f3aa543c66093cbb8610177daa09,crate-internal,PASS,E0 verified; preserve PASS,Ph4a,ph4a:drop-ordering-pin
+release: 1.100.1
+LLVM version: 23.1.5",debug,3b38867e02e2db20f4ac25e8d81321226f331b96,8ce60ef6a8dc2ad89f36c885c069dd6e755109d0,—,ghost-lint check на чистом коде; мутант Release->Relaxed в production-Drop красит правило heap-lease/drop-release,"catalog_holds: check 0 violation(s), test result: ok. 1 passed","mutant Release->Relaxed в HeapLease::drop — ghost-lint [heap-lease/drop-release], catalog_holds FAILED",true,docs/evidence/_raw_reverify_R4a-10.log,1142fea3f3ed30977baee1f312dcb5f4c6687bbdf8bdd47c30e4b185ee0c4332,crate-internal,PASS,E0 verified; preserve PASS,Ph4a,ph4a:drop-ordering-pin
 R4b-01,полный регресс production internals после Ph4b,cargo test --features production internals,production internals,linux x64,"rustc 1.100.1 (20ddd0171 2026-11-25)
 binary: rustc
 commit-hash: 20ddd01716a87c0fcf06ae4752d85a4abc15bcdf
 commit-date: 2026-11-25
 host: x86_64-unknown-linux-gnu
 release: 1.100.1
-LLVM version: 23.1.5",debug,bcb9a6f12c8d76d182cc279f418e43cf919f5543,7a1d553ce90c0810cdb171a1f9f01ea227c44c3f,—,cargo test --features production internals (CARGO_TARGET_DIR=target-ph4b),_raw_ph4b_cargo_test_prod_internals.log: 329 бинарников; 566 passed; зелёные,исключения r1_04 / r6_route_directory_model не краснели (2 passed + 1 ignored; 3 passed),false,docs/evidence/_raw_reverify_R4b-01.log,3cefe57ec457b3f963cca73740629425357212c03406a5e70cf184cffd0fbf7d,crate-internal,PASS,полный регресс зелёный,Ph4b,ph4b:regress-prod-internals
+LLVM version: 23.1.5",debug,3b38867e02e2db20f4ac25e8d81321226f331b96,8ce60ef6a8dc2ad89f36c885c069dd6e755109d0,—,cargo test --features production internals (CARGO_TARGET_DIR=target-ph4b),_raw_ph4b_cargo_test_prod_internals.log: 329 бинарников; 566 passed; зелёные,исключения r1_04 / r6_route_directory_model не краснели (2 passed + 1 ignored; 3 passed),false,docs/evidence/_raw_reverify_R4b-01.log,0c40a6ab6d2105d58798c2a3ed8f95031d8448e252a88c48d98980079c0b809b,crate-internal,PASS,полный регресс зелёный,Ph4b,ph4b:regress-prod-internals
 R4b-02,полный регресс production alloc-stats после Ph4b,cargo test --features production alloc-stats bench-internals internals,production alloc-stats bench-internals internals,Windows x86_64,rustc 1.97.0 (2d8144b78 2026-07-07),native debug,a0dc988d412aff0823d592d7340f3be60df8c0f2,git diff sha256 1169e763e5c99bb3dc05d32356f52705d9014fbf0470f52d71ee9dd472d2d1fb,—,cargo test --features production alloc-stats bench-internals internals,_raw_ph4b_cargo_test_prod_allocstats.log: 329 бинарников; 708 passed; зелёные,положительный регресс; 0 failed,false,docs/perf/_raw_ph4b_cargo_test_prod_allocstats.log;docs/reviews/2026-10-05-ph4b-tls-lease-receipt.md,19083490409b3061de261fe69a64802b1f02ebc1d66b4d8aa827a72ab383afdc;91433f9a61a8ac6450c150053839d3588e66fc8e0f6d288e34de2f0288a341ee,crate-internal,PASS,полный регресс зелёный,Ph4b,ph4b:regress-allocstats
-R4b-03,Loom publish || recycle || drain: exactly-once consume; CAS-loser не drain'ит,loom_r11_ph4b_publish_recycle_drain,alloc-global alloc-xthread internals tagged-index-stack/loom,linux x64,"rustc 1.100.0 (0ef1bc386 2026-11-09)
+R4b-03,Loom publish || recycle || drain: exactly-once consume; CAS-loser не drain'ит,loom_r11_ph4b_publish_recycle_drain,alloc-global alloc-xthread internals tagged-index-stack/loom,linux x64,"rustc 1.100.1 (20ddd0171 2026-11-25)
 binary: rustc
-commit-hash: 0ef1bc386059596dada8fb65b50425aab2ea637a
-commit-date: 2026-11-09
+commit-hash: 20ddd01716a87c0fcf06ae4752d85a4abc15bcdf
+commit-date: 2026-11-25
 host: x86_64-unknown-linux-gnu
-release: 1.100.0
-LLVM version: 23.1.5",Loom (--cfg loom --release),c089abc8162b0696e2267b4d0205b449263f9e44,bef035dec4d599773b4e720b19cdd82f6288cb1e,—,scripts/loom.mjs -> loom_r11_ph4b_publish_recycle_drain,_raw_ph4b_loom.log: publication_survives_recycle_and_is_consumed_exactly_once ... ok,мутанты L1/L2/L3 — строки R4b-13..R4b-15,false,docs/evidence/_raw_reverify_R4b-03.log,62b2d9fc35fbf9888b082166aab5dbd4453f4b18d14a5b29304776c7e521e51d,shadow-model,PASS,E0 verified; preserve PASS,Ph4b,ph4b:loom
-R4b-04,Miri lease teardown lifecycle (strict-provenance),tests/r11_ph4b_lease_miri.rs::lease_teardown_lifecycle_same_thread_under_miri,alloc-global alloc-xthread internals,linux x64,"rustc 1.102.0-nightly (6905905bb 2026-11-19)
+release: 1.100.1
+LLVM version: 23.1.5",Loom (--cfg loom --release),3b38867e02e2db20f4ac25e8d81321226f331b96,8ce60ef6a8dc2ad89f36c885c069dd6e755109d0,—,scripts/loom.mjs -> loom_r11_ph4b_publish_recycle_drain,_raw_ph4b_loom.log: publication_survives_recycle_and_is_consumed_exactly_once ... ok,мутанты L1/L2/L3 — строки R4b-13..R4b-15,false,docs/evidence/_raw_reverify_R4b-03.log,0c90717c60e6268428ed778c689781e65a5025895eb373a539633ec1d94fb8dc,shadow-model,PASS,E0 verified; preserve PASS,Ph4b,ph4b:loom
+R4b-04,Miri lease teardown lifecycle (strict-provenance),tests/r11_ph4b_lease_miri.rs::lease_teardown_lifecycle_same_thread_under_miri,alloc-global alloc-xthread internals,linux x64,"rustc 1.102.0-nightly (2be539647 2026-11-29)
 binary: rustc
-commit-hash: 6905905bb7727fd0f9223f5fdc9ad4e62236d5a2
-commit-date: 2026-11-19
-host: x86_64-unknown-linux-gnu
-release: 1.102.0-nightly
-LLVM version: 23.1.6",Miri SB strict-provenance,c089abc8162b0696e2267b4d0205b449263f9e44,bef035dec4d599773b4e720b19cdd82f6288cb1e,—,cargo miri test --test r11_ph4b_lease_miri с MIRIFLAGS -Zmiri-strict-provenance,_raw_ph4b_miri_strict_provenance.log: test result: ok (7.89s),—,false,docs/evidence/_raw_reverify_R4b-04.log,dbdd98ed8af2119fbd6b8e902884b06e464821cff13da28d50036b0edd50ae72,crate-internal,PASS,E0 verified; preserve PASS,Ph4b,ph4b:miri-strict
-R4b-05,Miri lease teardown lifecycle SB default,tests/r11_ph4b_lease_miri.rs::lease_teardown_lifecycle_same_thread_under_miri,alloc-global alloc-xthread internals,linux x64,"rustc 1.102.0-nightly (6905905bb 2026-11-19)
-binary: rustc
-commit-hash: 6905905bb7727fd0f9223f5fdc9ad4e62236d5a2
-commit-date: 2026-11-19
+commit-hash: 2be539647feed020b47ddbf897b8533d2d8d4c46
+commit-date: 2026-11-29
 host: x86_64-unknown-linux-gnu
 release: 1.102.0-nightly
-LLVM version: 23.1.6",Miri SB (default),c089abc8162b0696e2267b4d0205b449263f9e44,bef035dec4d599773b4e720b19cdd82f6288cb1e,—,cargo miri test --test r11_ph4b_lease_miri без MIRIFLAGS,_raw_ph4b_miri_sb.log: test result: ok (7.89s),—,false,docs/evidence/_raw_reverify_R4b-05.log,6c5a17ebd9f6fa67a9b4380ff1dbeb67747b6fce1a0161115976881c2b21e18d,crate-internal,PASS,E0 verified; preserve PASS,Ph4b,ph4b:miri-sb
+LLVM version: 23.1.6",Miri SB strict-provenance,3b38867e02e2db20f4ac25e8d81321226f331b96,8ce60ef6a8dc2ad89f36c885c069dd6e755109d0,—,cargo miri test --test r11_ph4b_lease_miri с MIRIFLAGS -Zmiri-strict-provenance,_raw_ph4b_miri_strict_provenance.log: test result: ok (7.89s),—,false,docs/evidence/_raw_reverify_R4b-04.log,8d12cac16fed5f4d1ba8eafd4c6f7117945dedf24d11f513c908612a5798ffe4,crate-internal,PASS,E0 verified; preserve PASS,Ph4b,ph4b:miri-strict
+R4b-05,Miri lease teardown lifecycle SB default,tests/r11_ph4b_lease_miri.rs::lease_teardown_lifecycle_same_thread_under_miri,alloc-global alloc-xthread internals,linux x64,"rustc 1.102.0-nightly (2be539647 2026-11-29)
+binary: rustc
+commit-hash: 2be539647feed020b47ddbf897b8533d2d8d4c46
+commit-date: 2026-11-29
+host: x86_64-unknown-linux-gnu
+release: 1.102.0-nightly
+LLVM version: 23.1.6",Miri SB (default),3b38867e02e2db20f4ac25e8d81321226f331b96,8ce60ef6a8dc2ad89f36c885c069dd6e755109d0,—,cargo miri test --test r11_ph4b_lease_miri без MIRIFLAGS,_raw_ph4b_miri_sb.log: test result: ok (7.89s),—,false,docs/evidence/_raw_reverify_R4b-05.log,49a2f185015dc10f68fcd7471280c5530e3997be170960d144f99430aa4ddcb1,crate-internal,PASS,E0 verified; preserve PASS,Ph4b,ph4b:miri-sb
 R4b-06,P2-негативный контроль: без worker публикации в FREE-слоте остаются pending,tests/r11_ph4b_no_worker_pending_stays.rs,production internals,Windows x86_64,rustc 1.97.0 (2d8144b78 2026-07-07),native (изолированный дочерний процесс),876429d2a63ce73dd248bbacc4c6d6c528692cbb,tree 07ba7fb5bedb95c09407d10ca35596bdbd7e5db7,—,прогон теста в изолированном дочернем процессе,r11_ph4b_no_worker_pending_stays: 1 passed,негативный контроль: pending не двигаются без worker,false,docs/reviews/2026-10-06-ph7-reverification-at-head.md;docs/reviews/2026-10-05-ph4b-tls-lease-receipt.md,8ff86959759e8bec531b04d29d1110df1c427aa6440287febe062da6b3d4f6d5;91433f9a61a8ac6450c150053839d3588e66fc8e0f6d288e34de2f0288a341ee,shipping-installed,PASS,Ph7b: изолированный pin на HEAD — 1 passed,Ph4b,ph4b:no-worker-pending
-R4b-07,Spawn-ошибка не оставляет полуактивации; retry успешен,tests/r11_ph4b_spawn_failure_retry_releases_leases.rs,production internals bench-internals,linux x64,"rustc 1.100.0 (0ef1bc386 2026-11-09)
+R4b-07,Spawn-ошибка не оставляет полуактивации; retry успешен,tests/r11_ph4b_spawn_failure_retry_releases_leases.rs,production internals bench-internals,linux x64,"rustc 1.100.1 (20ddd0171 2026-11-25)
 binary: rustc
-commit-hash: 0ef1bc386059596dada8fb65b50425aab2ea637a
-commit-date: 2026-11-09
+commit-hash: 20ddd01716a87c0fcf06ae4752d85a4abc15bcdf
+commit-date: 2026-11-25
 host: x86_64-unknown-linux-gnu
-release: 1.100.0
-LLVM version: 23.1.5",debug,c089abc8162b0696e2267b4d0205b449263f9e44,bef035dec4d599773b4e720b19cdd82f6288cb1e,—,"cargo test --test r11_ph4b_spawn_failure_retry_releases_leases --features ""production internals bench-internals""",r11_ph4b_spawn_failure_retry_releases_leases: 1 passed,—,false,docs/evidence/_raw_reverify_R4b-07.log,f11341248c1faeb310f498feaeee06f02e48e0c5b749e7b318a5956666e003fd,crate-internal,PASS,E0 verified; preserve PASS,Ph4b,ph4b:spawn-failure-retry
+release: 1.100.1
+LLVM version: 23.1.5",debug,3b38867e02e2db20f4ac25e8d81321226f331b96,8ce60ef6a8dc2ad89f36c885c069dd6e755109d0,—,"cargo test --test r11_ph4b_spawn_failure_retry_releases_leases --features ""production internals bench-internals""",r11_ph4b_spawn_failure_retry_releases_leases: 1 passed,—,false,docs/evidence/_raw_reverify_R4b-07.log,3a9a0757aecc371440ed7eff05faef48e4e7985ae3755d3f4304c558fb45e723,crate-internal,PASS,E0 verified; preserve PASS,Ph4b,ph4b:spawn-failure-retry
 R4b-08,M-A: drop(lease) до trim_for_recycle (мутации после освобождения слота),tests/r11_ph4b_late_publication_across_recycle_exactly_once.rs (реальный #[global_allocator]),alloc-global alloc-xthread alloc-stats,Windows x86_64,rustc 1.97.0 (2d8144b78 2026-07-07),native debug,a0dc988d412aff0823d592d7340f3be60df8c0f2,git diff sha256 1169e763e5c99bb3dc05d32356f52705d9014fbf0470f52d71ee9dd472d2d1fb,—,мутант применён; прогон exactly-once теста; откат,crash дочернего процесса 0xC0000409 (abort по сломанному single-writer протоколу),мутант M-A пойман crash-ом; после отката ловец зелёный,true,docs/reviews/2026-10-05-ph4b-tls-lease-receipt.md,91433f9a61a8ac6450c150053839d3588e66fc8e0f6d288e34de2f0288a341ee,shipping-installed,PASS,детект crash-shaped (abort дочернего процесса); не oracle-assert; набор мутант-прогона в receipt не зафиксирован — выставлен минимальный cfg-набор теста,Ph4b,ph4b:M-A
 R4b-09,M-B: rollback LOCAL := null ПОСЛЕ drop(lease),ghost-lint check: catalog rules teardown/rollback-unpublish-first over src/global/tls_heap.rs (catalog_holds),— (workspace tool crates/ghost-lint),linux x64,"rustc 1.100.0 (0ef1bc386 2026-11-09)
 binary: rustc
@@ -171,13 +171,13 @@ host: x86_64-unknown-linux-gnu
 release: 1.100.0
 LLVM version: 23.1.5",debug,c089abc8162b0696e2267b4d0205b449263f9e44,bef035dec4d599773b4e720b19cdd82f6288cb1e,—,ghost-lint check на чистом коде; мутант drop(lease) до un-publish красит правило teardown/rollback-unpublish-first,"catalog_holds: check 0 violation(s), test result: ok. 1 passed","Ph7b mutant: drop(lease) before unpublish — ghost-lint [teardown/rollback-unpublish-first], catalog_holds FAILED",true,docs/evidence/_raw_reverify_R4b-09.log,f8d89b4807768a996254e48a848aa51283cfb4f3e1e7f31c6fd96e0f50b59967,crate-internal,PASS,E0 verified; preserve PASS,Ph4b,ph4b:M-B
 R4b-10,M-C: удаление/подавление trim_for_recycle,tests/r11_ph4b_late_publication_across_recycle_exactly_once.rs,production internals alloc-stats,Windows x86_64,rustc 1.97.0 (2d8144b78 2026-07-07),native debug,a0dc988d412aff0823d592d7340f3be60df8c0f2,git diff sha256 1169e763e5c99bb3dc05d32356f52705d9014fbf0470f52d71ee9dd472d2d1fb,—,мутант применён; прогон exactly-once теста,тест остался зелёным — trim_for_recycle идемпотентен; оракул 0 != 1 не различает,мутант M-C НЕ пойман,false,docs/reviews/2026-10-05-ph4b-tls-lease-receipt.md,91433f9a61a8ac6450c150053839d3588e66fc8e0f6d288e34de2f0288a341ee,shipping-installed,INCONCLUSIVE,"слабость ловца: trim_for_recycle идемпотентен; оракул consume ровно один раз не различает 0 и 1 trim'а; закрыто позже оракулом Ph4c (см. R4c-01) ; features восстановлены из cfg-гейта теста (исходный набор в источнике не записан); под ""production internals"" без alloc-stats тест выкомпилирован, вывод «мутант не пойман» мог быть пустым прогоном",Ph4b,ph4b:M-C
-R4b-11,M-D: TORN-стамп после release,ghost-lint check: catalog rules teardown/torn-before-trim + teardown/torn-before-release + teardown/trim-before-release + teardown/early-release-on-exit + heap-lease/drop-release over src/global/tls_heap.rs + src/registry/heap_registry/claim.rs (catalog_holds),— (workspace tool crates/ghost-lint),linux x64,"rustc 1.100.0 (0ef1bc386 2026-11-09)
+R4b-11,M-D: TORN-стамп после release,ghost-lint check: catalog rules teardown/torn-before-trim + teardown/torn-before-release + teardown/trim-before-release + teardown/early-release-on-exit + heap-lease/drop-release over src/global/tls_heap.rs + src/registry/heap_registry/claim.rs (catalog_holds),— (workspace tool crates/ghost-lint),linux x64,"rustc 1.100.1 (20ddd0171 2026-11-25)
 binary: rustc
-commit-hash: 0ef1bc386059596dada8fb65b50425aab2ea637a
-commit-date: 2026-11-09
+commit-hash: 20ddd01716a87c0fcf06ae4752d85a4abc15bcdf
+commit-date: 2026-11-25
 host: x86_64-unknown-linux-gnu
-release: 1.100.0
-LLVM version: 23.1.5",debug,c089abc8162b0696e2267b4d0205b449263f9e44,bef035dec4d599773b4e720b19cdd82f6288cb1e,—,ghost-lint check на чистом коде; мутант без TORN-стампа до release красит правила teardown/torn-before-trim и teardown/torn-before-release,"catalog_holds: check 0 violation(s), test result: ok. 1 passed","R19 mutant: no TORN stamp before lease drop — ghost-lint [teardown/torn-before-release], catalog_holds FAILED",true,docs/evidence/_raw_reverify_R4b-11.log,d63443818647acc36af3610f1fff68087ffc21f36a8147ec29e7d8d603f68564,crate-internal,PASS,E0 verified; preserve PASS,Ph4b,ph4b:M-D
+release: 1.100.1
+LLVM version: 23.1.5",debug,3b38867e02e2db20f4ac25e8d81321226f331b96,8ce60ef6a8dc2ad89f36c885c069dd6e755109d0,—,ghost-lint check на чистом коде; мутант без TORN-стампа до release красит правила teardown/torn-before-trim и teardown/torn-before-release,"catalog_holds: check 0 violation(s), test result: ok. 1 passed","R19 mutant: no TORN stamp before lease drop — ghost-lint [teardown/torn-before-release], catalog_holds FAILED",true,docs/evidence/_raw_reverify_R4b-11.log,ed476daeb71b05b5bfc3276e8bb6e8486e554d98a7b32dff4d341f8fdc2198aa,crate-internal,PASS,E0 verified; preserve PASS,Ph4b,ph4b:M-D
 R4b-12,M-E': GUARD — хранение lease не через take/set-перемещение (double-drop поверхность),ghost-lint check: catalog rules teardown/guard-lease-cell + teardown/local-dropless over src/global/tls_heap.rs (catalog_holds),— (workspace tool crates/ghost-lint),linux x64,"rustc 1.100.0 (0ef1bc386 2026-11-09)
 binary: rustc
 commit-hash: 0ef1bc386059596dada8fb65b50425aab2ea637a
@@ -185,49 +185,49 @@ commit-date: 2026-11-09
 host: x86_64-unknown-linux-gnu
 release: 1.100.0
 LLVM version: 23.1.5",debug,c089abc8162b0696e2267b4d0205b449263f9e44,bef035dec4d599773b4e720b19cdd82f6288cb1e,—,ghost-lint check на чистом коде; мутант типа поля LeaseReleaseGuard.lease красит правило teardown/guard-lease-cell,"catalog_holds: check 0 violation(s), test result: ok. 1 passed","Ph7b mutant Cell<Option<HeapLease>> -> alias — ghost-lint [teardown/guard-lease-cell], catalog_holds FAILED",true,docs/evidence/_raw_reverify_R4b-12.log,e45bcf87dc94d6eb297b5396a13204600894bc5e54c921e92904a4dd19d9cf24,crate-internal,PASS,E0 verified; preserve PASS,Ph4b,ph4b:M-E
-R4b-13,L1: Drop-CAS Release->Relaxed (ghost-bind heap-lease/drop-release в модели),loom_r11_ph4b_publish_recycle_drain,alloc-global alloc-xthread internals tagged-index-stack/loom,linux x64,"rustc 1.100.0 (0ef1bc386 2026-11-09)
+R4b-13,L1: Drop-CAS Release->Relaxed (ghost-bind heap-lease/drop-release в модели),loom_r11_ph4b_publish_recycle_drain,alloc-global alloc-xthread internals tagged-index-stack/loom,linux x64,"rustc 1.100.1 (20ddd0171 2026-11-25)
 binary: rustc
-commit-hash: 0ef1bc386059596dada8fb65b50425aab2ea637a
-commit-date: 2026-11-09
+commit-hash: 20ddd01716a87c0fcf06ae4752d85a4abc15bcdf
+commit-date: 2026-11-25
 host: x86_64-unknown-linux-gnu
-release: 1.100.0
-LLVM version: 23.1.5",Loom (--cfg loom --release),c089abc8162b0696e2267b4d0205b449263f9e44,bef035dec4d599773b4e720b19cdd82f6288cb1e,—,мутант применён к связанной строке модели; прогон loom-модели; откат; повторный прогон зелёный,loom красный: Causality violation на core-ячейке (потерян HB-эдж S2 между держателями аренды),мутант L1 пойман loom-моделью (core-ячейка держателя аренды); в prod-коде тот же мутант красит ghost-lint R1 heap-lease/drop-release и R8 recycle-drain/model-bind,true,docs/evidence/_raw_reverify_R4b-13.log,18aa02390b29596006f1ac3ec97d37269ded8fc69e4790782af5ac2fbaa241ee,shadow-model,PASS,E0 verified; INCONCLUSIVE -> PASS (G3: model core cell catches the mutant; prod caught by ghost-lint R1/R8),Ph4b,ph4b:L1
-R4b-14,L2: claim-CAS FREE->LIVE без Acquire (ghost-bind heap-lease/claim-free-live в модели),loom_r11_ph4b_publish_recycle_drain,alloc-global alloc-xthread internals tagged-index-stack/loom,linux x64,"rustc 1.100.0 (0ef1bc386 2026-11-09)
+release: 1.100.1
+LLVM version: 23.1.5",Loom (--cfg loom --release),3b38867e02e2db20f4ac25e8d81321226f331b96,8ce60ef6a8dc2ad89f36c885c069dd6e755109d0,—,мутант применён к связанной строке модели; прогон loom-модели; откат; повторный прогон зелёный,loom красный: Causality violation на core-ячейке (потерян HB-эдж S2 между держателями аренды),мутант L1 пойман loom-моделью (core-ячейка держателя аренды); в prod-коде тот же мутант красит ghost-lint R1 heap-lease/drop-release и R8 recycle-drain/model-bind,true,docs/evidence/_raw_reverify_R4b-13.log,87f4987467fbedcb7641451e44ca805cc4ea1536ae79e01778f2159f55d74ddb,shadow-model,PASS,E0 verified; INCONCLUSIVE -> PASS (G3: model core cell catches the mutant; prod caught by ghost-lint R1/R8),Ph4b,ph4b:L1
+R4b-14,L2: claim-CAS FREE->LIVE без Acquire (ghost-bind heap-lease/claim-free-live в модели),loom_r11_ph4b_publish_recycle_drain,alloc-global alloc-xthread internals tagged-index-stack/loom,linux x64,"rustc 1.100.1 (20ddd0171 2026-11-25)
 binary: rustc
-commit-hash: 0ef1bc386059596dada8fb65b50425aab2ea637a
-commit-date: 2026-11-09
+commit-hash: 20ddd01716a87c0fcf06ae4752d85a4abc15bcdf
+commit-date: 2026-11-25
 host: x86_64-unknown-linux-gnu
-release: 1.100.0
-LLVM version: 23.1.5",Loom (--cfg loom --release),c089abc8162b0696e2267b4d0205b449263f9e44,bef035dec4d599773b4e720b19cdd82f6288cb1e,—,мутант применён к связанной строке модели; прогон loom-модели; откат; повторный прогон зелёный,loom красный: Causality violation на core-ячейке (потерян HB-эдж S2 между держателями аренды),мутант L2 пойман loom-моделью (core-ячейка держателя аренды); в prod-коде тот же мутант красит ghost-lint R1 heap-lease/claim-free-live и R8 recycle-drain/model-bind,true,docs/evidence/_raw_reverify_R4b-14.log,415f323b59bef6ebdfd732667a41a51c6a7fdd80837887c8b9ad4440de8fc712,shadow-model,PASS,E0 verified; INCONCLUSIVE -> PASS (G3: model core cell catches the mutant; prod caught by ghost-lint R1/R8),Ph4b,ph4b:L2
-R4b-15,L3: проигравший CAS дропает/drain'ит (снят owner-guard active),loom_r11_ph4b_publish_recycle_drain,alloc-global alloc-xthread internals tagged-index-stack/loom,linux x64,"rustc 1.100.0 (0ef1bc386 2026-11-09)
+release: 1.100.1
+LLVM version: 23.1.5",Loom (--cfg loom --release),3b38867e02e2db20f4ac25e8d81321226f331b96,8ce60ef6a8dc2ad89f36c885c069dd6e755109d0,—,мутант применён к связанной строке модели; прогон loom-модели; откат; повторный прогон зелёный,loom красный: Causality violation на core-ячейке (потерян HB-эдж S2 между держателями аренды),мутант L2 пойман loom-моделью (core-ячейка держателя аренды); в prod-коде тот же мутант красит ghost-lint R1 heap-lease/claim-free-live и R8 recycle-drain/model-bind,true,docs/evidence/_raw_reverify_R4b-14.log,25531dbbf9b79948e215cfdfc1c001672c53ca1fc635cda53ff57f81faad7133,shadow-model,PASS,E0 verified; INCONCLUSIVE -> PASS (G3: model core cell catches the mutant; prod caught by ghost-lint R1/R8),Ph4b,ph4b:L2
+R4b-15,L3: проигравший CAS дропает/drain'ит (снят owner-guard active),loom_r11_ph4b_publish_recycle_drain,alloc-global alloc-xthread internals tagged-index-stack/loom,linux x64,"rustc 1.100.1 (20ddd0171 2026-11-25)
 binary: rustc
-commit-hash: 0ef1bc386059596dada8fb65b50425aab2ea637a
-commit-date: 2026-11-09
+commit-hash: 20ddd01716a87c0fcf06ae4752d85a4abc15bcdf
+commit-date: 2026-11-25
 host: x86_64-unknown-linux-gnu
-release: 1.100.0
-LLVM version: 23.1.5",Loom (--cfg loom --release),c089abc8162b0696e2267b4d0205b449263f9e44,bef035dec4d599773b4e720b19cdd82f6288cb1e,—,мутант применён; прогон loom-модели; откат,loom красный: CAS-loser трогает core без полномочий (Causality violation) или нарушает exactly-once mutator-guard,мутант L3 пойман loom-моделью,true,docs/evidence/_raw_reverify_R4b-15.log,a403651aae1f9cdd8c036be139e865acaf227dd35e556941e4a294a6e21f7aa0,shadow-model,PASS,E0 verified; preserve PASS,Ph4b,ph4b:L3
+release: 1.100.1
+LLVM version: 23.1.5",Loom (--cfg loom --release),3b38867e02e2db20f4ac25e8d81321226f331b96,8ce60ef6a8dc2ad89f36c885c069dd6e755109d0,—,мутант применён; прогон loom-модели; откат,loom красный: CAS-loser трогает core без полномочий (Causality violation) или нарушает exactly-once mutator-guard,мутант L3 пойман loom-моделью,true,docs/evidence/_raw_reverify_R4b-15.log,23dae06d60dfb67b54463aebfba345aa4ebde43a86dddd76297bd908b7260a63,shadow-model,PASS,E0 verified; preserve PASS,Ph4b,ph4b:L3
 R4c-01,M-C оракул: trim при re-claim consume ровно один раз,tests/r11_ph4c_ingress_consume_exactly_once_oracle.rs (2 теста; Mutex),production internals bench-internals,Windows x86_64,rustc 1.97.0 (2d8144b78 2026-07-07),native debug,876429d2a63ce73dd248bbacc4c6d6c528692cbb,tree 07ba7fb5bedb95c09407d10ca35596bdbd7e5db7,—,прогон оракула; наблюдатели SIDECAR_INGRESS_DRAIN_CALLS / SIDECAR_INGRESS_RECORDS_CONSUMED,"ingress oracle: 20/20 runs ok, 2 passed each","Ph7b Large fetch_add(1→2) mutant — FAILED reclaim_trim (16→32), MUTANT_EXIT=101",true,docs/reviews/2026-10-06-ph7-reverification-at-head.md;docs/reviews/2026-10-05-ph4c-narrow-legacy-registry-receipt.md,8ff86959759e8bec531b04d29d1110df1c427aa6440287febe062da6b3d4f6d5;db27dc5979884e63843c94fd332d0112e87e21fb6aee34b0b375954c1c54c188,crate-internal,PASS,Ph7b: оракул 20/20 ok и Large mutant caught,Ph4c,ph4c:oracle
-R4c-02,Loom-переприёмка 5 моделей,loom_r8_maintenance_lease + loom_r11_ph4a_heap_lease + loom_r11_ph4b_publish_recycle_drain + loom_r11_registry_claim + loom_registry_free_slots,alloc-global alloc-xthread internals tagged-index-stack/loom,linux x64,"rustc 1.100.0 (0ef1bc386 2026-11-09)
+R4c-02,Loom-переприёмка 5 моделей,loom_r8_maintenance_lease + loom_r11_ph4a_heap_lease + loom_r11_ph4b_publish_recycle_drain + loom_r11_registry_claim + loom_registry_free_slots,alloc-global alloc-xthread internals tagged-index-stack/loom,linux x64,"rustc 1.100.1 (20ddd0171 2026-11-25)
 binary: rustc
-commit-hash: 0ef1bc386059596dada8fb65b50425aab2ea637a
-commit-date: 2026-11-09
+commit-hash: 20ddd01716a87c0fcf06ae4752d85a4abc15bcdf
+commit-date: 2026-11-25
 host: x86_64-unknown-linux-gnu
-release: 1.100.0
-LLVM version: 23.1.5",Loom (--cfg loom --release),c089abc8162b0696e2267b4d0205b449263f9e44,bef035dec4d599773b4e720b19cdd82f6288cb1e,—,scripts/loom.mjs — 5 моделей,Loom 5/5 PASS,мутанты №1/№11 красные на loom-моделях,false,docs/evidence/_raw_reverify_R4c-02.log,b53470bb9d3dc0636b11119ace1916f577a205456924ba372e16486d36294cc4,shadow-model,PASS,E0 verified; preserve PASS,Ph4c,ph4c:loom5
-R4c-03,Miri переприёмка lease lifecycle (SB),tests/r11_ph4a_lease_miri.rs,alloc-global alloc-xthread internals,linux x64,"rustc 1.102.0-nightly (6905905bb 2026-11-19)
+release: 1.100.1
+LLVM version: 23.1.5",Loom (--cfg loom --release),3b38867e02e2db20f4ac25e8d81321226f331b96,8ce60ef6a8dc2ad89f36c885c069dd6e755109d0,—,scripts/loom.mjs — 5 моделей,Loom 5/5 PASS,мутанты №1/№11 красные на loom-моделях,false,docs/evidence/_raw_reverify_R4c-02.log,e1eaf016941e760ca421442a5ced679c274c8345632b040bc5248d51d786491b,shadow-model,PASS,E0 verified; preserve PASS,Ph4c,ph4c:loom5
+R4c-03,Miri переприёмка lease lifecycle (SB),tests/r11_ph4a_lease_miri.rs,alloc-global alloc-xthread internals,linux x64,"rustc 1.102.0-nightly (2be539647 2026-11-29)
 binary: rustc
-commit-hash: 6905905bb7727fd0f9223f5fdc9ad4e62236d5a2
-commit-date: 2026-11-19
-host: x86_64-unknown-linux-gnu
-release: 1.102.0-nightly
-LLVM version: 23.1.6",Miri SB strict-provenance,c089abc8162b0696e2267b4d0205b449263f9e44,bef035dec4d599773b4e720b19cdd82f6288cb1e,—,cargo miri test --test r11_ph4a_lease_miri,"тест PASS под Miri SB (strict-provenance), переприёмка Ph4a-свидетеля",мутант P1-box Node::write_next не встретился,false,docs/evidence/_raw_reverify_R4c-03.log,17f4bf37f58ebcd85f16d9e44ad30573fff65312e44446b1e66bee98bd610c80,crate-internal,PASS,E0 verified; preserve PASS,Ph4c,ph4c:miri-4a
-R4c-04,Miri переприёмка lease teardown (SB),tests/r11_ph4b_lease_miri.rs,alloc-global alloc-xthread internals,linux x64,"rustc 1.102.0-nightly (6905905bb 2026-11-19)
-binary: rustc
-commit-hash: 6905905bb7727fd0f9223f5fdc9ad4e62236d5a2
-commit-date: 2026-11-19
+commit-hash: 2be539647feed020b47ddbf897b8533d2d8d4c46
+commit-date: 2026-11-29
 host: x86_64-unknown-linux-gnu
 release: 1.102.0-nightly
-LLVM version: 23.1.6",Miri SB strict-provenance,c089abc8162b0696e2267b4d0205b449263f9e44,bef035dec4d599773b4e720b19cdd82f6288cb1e,—,cargo miri test --test r11_ph4b_lease_miri,"тест PASS под Miri SB (strict-provenance), переприёмка Ph4b-свидетеля",мутант P1-box Node::write_next не встретился,false,docs/evidence/_raw_reverify_R4c-04.log,f736897f7e8e6e76f7db012b2c7c7113d42cec10f8e0fe12c262a097ce2eb38b,crate-internal,PASS,E0 verified; preserve PASS,Ph4c,ph4c:miri-4b
+LLVM version: 23.1.6",Miri SB strict-provenance,3b38867e02e2db20f4ac25e8d81321226f331b96,8ce60ef6a8dc2ad89f36c885c069dd6e755109d0,—,cargo miri test --test r11_ph4a_lease_miri,"тест PASS под Miri SB (strict-provenance), переприёмка Ph4a-свидетеля",мутант P1-box Node::write_next не встретился,false,docs/evidence/_raw_reverify_R4c-03.log,759f03d4efc7680e288e06a2ecd7e832792df144cbfb4f72f313efa12b2bbbff,crate-internal,PASS,E0 verified; preserve PASS,Ph4c,ph4c:miri-4a
+R4c-04,Miri переприёмка lease teardown (SB),tests/r11_ph4b_lease_miri.rs,alloc-global alloc-xthread internals,linux x64,"rustc 1.102.0-nightly (2be539647 2026-11-29)
+binary: rustc
+commit-hash: 2be539647feed020b47ddbf897b8533d2d8d4c46
+commit-date: 2026-11-29
+host: x86_64-unknown-linux-gnu
+release: 1.102.0-nightly
+LLVM version: 23.1.6",Miri SB strict-provenance,3b38867e02e2db20f4ac25e8d81321226f331b96,8ce60ef6a8dc2ad89f36c885c069dd6e755109d0,—,cargo miri test --test r11_ph4b_lease_miri,"тест PASS под Miri SB (strict-provenance), переприёмка Ph4b-свидетеля",мутант P1-box Node::write_next не встретился,false,docs/evidence/_raw_reverify_R4c-04.log,ac00f1b775fd9b0d7c51c0881c18ac7b0116c3f3e75231e4b1ac6997be68ffa2,crate-internal,PASS,E0 verified; preserve PASS,Ph4c,ph4c:miri-4b
 R4c-05,регрессия regression_r2_06_header_race_miri под Miri SB,tests::regression_r2_06_header_race_miri,alloc-global alloc-xthread alloc-decommit internals bench-internals,linux x64,"rustc 1.102.0-nightly (2be539647 2026-11-29)
 binary: rustc
 commit-hash: 2be539647feed020b47ddbf897b8533d2d8d4c46
@@ -256,65 +256,65 @@ commit-date: 2026-11-29
 host: x86_64-unknown-linux-gnu
 release: 1.102.0-nightly
 LLVM version: 23.1.6",Miri SB strict-provenance,bcb9a6f12c8d76d182cc279f418e43cf919f5543,7a1d553ce90c0810cdb171a1f9f01ea227c44c3f,—,MIRIFLAGS='-Zmiri-strict-provenance -Zmiri-disable-isolation' cargo +nightly miri test --locked --features 'alloc-core alloc-decommit internals' --test decommit_miri_cycle,decommit_miri_cycle: 2 passed; Miri SB strict-provenance,—,false,docs/evidence/_raw_reverify_R4c-08.log,12b7a615fb9f484cbd48a67a9e0f85b87e2b4e1759c3418427e9d10125f08b13,crate-internal,PASS,E0 verified; preserve PASS,Ph4c,ph4c:miri-decommit
-R4c-09,мутант №1: Release->Relaxed в HeapLease::drop CAS,loom_r11_ph4a_heap_lease (ghost-bind heap-lease/drop-release),alloc-global alloc-xthread internals tagged-index-stack/loom,linux x64,"rustc 1.100.0 (0ef1bc386 2026-11-09)
+R4c-09,мутант №1: Release->Relaxed в HeapLease::drop CAS,loom_r11_ph4a_heap_lease (ghost-bind heap-lease/drop-release),alloc-global alloc-xthread internals tagged-index-stack/loom,linux x64,"rustc 1.100.1 (20ddd0171 2026-11-25)
 binary: rustc
-commit-hash: 0ef1bc386059596dada8fb65b50425aab2ea637a
-commit-date: 2026-11-09
+commit-hash: 20ddd01716a87c0fcf06ae4752d85a4abc15bcdf
+commit-date: 2026-11-25
 host: x86_64-unknown-linux-gnu
-release: 1.100.0
-LLVM version: 23.1.5",Loom (--cfg loom --release),c089abc8162b0696e2267b4d0205b449263f9e44,bef035dec4d599773b4e720b19cdd82f6288cb1e,—,мутант применён; прогон loom-ловца; откат,loom красный (data race),мутант №1 пойман loom-моделью; нативные однопоточные не ловят принципиально,true,docs/evidence/_raw_reverify_R4c-09.log,914e8b4befcb3fe494ee6642faabfa5cb71f864ce3b67360b8390eb3b2bbbcbd,shadow-model,PASS,E0 verified; preserve PASS,Ph4c,ph4c:mut-1
-R4c-10,мутант №2: убрана публикация hint (swap + spill) в Drop,tests::registry_basic::latest_hint_then_older_free_precedes_fresh,alloc-global internals,linux x64,"rustc 1.100.0 (0ef1bc386 2026-11-09)
+release: 1.100.1
+LLVM version: 23.1.5",Loom (--cfg loom --release),3b38867e02e2db20f4ac25e8d81321226f331b96,8ce60ef6a8dc2ad89f36c885c069dd6e755109d0,—,мутант применён; прогон loom-ловца; откат,loom красный (data race),мутант №1 пойман loom-моделью; нативные однопоточные не ловят принципиально,true,docs/evidence/_raw_reverify_R4c-09.log,f1f49e6cb758d20a3b8f1a95628ad05b6551f86b13496da891379982823a350d,shadow-model,PASS,E0 verified; preserve PASS,Ph4c,ph4c:mut-1
+R4c-10,мутант №2: убрана публикация hint (swap + spill) в Drop,tests::registry_basic::latest_hint_then_older_free_precedes_fresh,alloc-global internals,linux x64,"rustc 1.100.1 (20ddd0171 2026-11-25)
 binary: rustc
-commit-hash: 0ef1bc386059596dada8fb65b50425aab2ea637a
-commit-date: 2026-11-09
+commit-hash: 20ddd01716a87c0fcf06ae4752d85a4abc15bcdf
+commit-date: 2026-11-25
 host: x86_64-unknown-linux-gnu
-release: 1.100.0
-LLVM version: 23.1.5",debug,c089abc8162b0696e2267b4d0205b449263f9e44,bef035dec4d599773b4e720b19cdd82f6288cb1e,—,мутант применён; прогон registry_basic; откат,registry_basic::latest_hint_then_older_free_precedes_fresh красный,мутант №2 пойман,true,docs/evidence/_raw_reverify_R4c-10.log,a312fad30351ce699e0efe97da58d90eadb5458ef3c14e6b1928b1ed76cc4ad5,crate-internal,PASS,E0 verified; preserve PASS,Ph4c,ph4c:mut-2
-R4c-11,мутант №3: generation = const 0,tests::registry_basic::recycle_then_claim_reuses_slot_and_bumps_generation,alloc-global internals,linux x64,"rustc 1.100.0 (0ef1bc386 2026-11-09)
+release: 1.100.1
+LLVM version: 23.1.5",debug,3b38867e02e2db20f4ac25e8d81321226f331b96,8ce60ef6a8dc2ad89f36c885c069dd6e755109d0,—,мутант применён; прогон registry_basic; откат,registry_basic::latest_hint_then_older_free_precedes_fresh красный,мутант №2 пойман,true,docs/evidence/_raw_reverify_R4c-10.log,a935806edb1c318b4cf9c5f2a214ecc420670540e9f0d7a5d3973af55e148b8d,crate-internal,PASS,E0 verified; preserve PASS,Ph4c,ph4c:mut-2
+R4c-11,мутант №3: generation = const 0,tests::registry_basic::recycle_then_claim_reuses_slot_and_bumps_generation,alloc-global internals,linux x64,"rustc 1.100.1 (20ddd0171 2026-11-25)
 binary: rustc
-commit-hash: 0ef1bc386059596dada8fb65b50425aab2ea637a
-commit-date: 2026-11-09
+commit-hash: 20ddd01716a87c0fcf06ae4752d85a4abc15bcdf
+commit-date: 2026-11-25
 host: x86_64-unknown-linux-gnu
-release: 1.100.0
-LLVM version: 23.1.5",debug,c089abc8162b0696e2267b4d0205b449263f9e44,bef035dec4d599773b4e720b19cdd82f6288cb1e,—,мутант применён; прогон registry_basic; откат,registry_basic::recycle_then_claim_reuses_slot_and_bumps_generation красный,мутант №3 пойман,true,docs/evidence/_raw_reverify_R4c-11.log,4da16f9e98dd7783ad5c95bb67dd27a42c294a78ae4b1398b8ce7e524c5009b8,crate-internal,PASS,E0 verified; preserve PASS,Ph4c,ph4c:mut-3
+release: 1.100.1
+LLVM version: 23.1.5",debug,3b38867e02e2db20f4ac25e8d81321226f331b96,8ce60ef6a8dc2ad89f36c885c069dd6e755109d0,—,мутант применён; прогон registry_basic; откат,registry_basic::recycle_then_claim_reuses_slot_and_bumps_generation красный,мутант №3 пойман,true,docs/evidence/_raw_reverify_R4c-11.log,412b85d0b05fb5cbfe3b88e8926dc1824a342ad081c65d0b5a2f421ca2629de4,crate-internal,PASS,E0 verified; preserve PASS,Ph4c,ph4c:mut-3
 R4c-12,мутант №4: убран trim_for_recycle на re-claim,tests/r11_ph4c_ingress_consume_exactly_once_oracle.rs,production internals bench-internals,Windows x86_64,rustc 1.97.0 (2d8144b78 2026-07-07),native debug,876429d2a63ce73dd248bbacc4c6d6c528692cbb,tree 07ba7fb5bedb95c09407d10ca35596bdbd7e5db7,—,мутант применён; прогон оракула; откат,reclaim_trim baseline: test result: ok. 2 passed,"Ph7b mutant removed trim_for_recycle — FAILED reclaim_trim (left 0), MUTANT_EXIT=101",true,docs/reviews/2026-10-06-ph7-reverification-at-head.md;docs/reviews/2026-10-05-ph4c-narrow-legacy-registry-receipt.md,8ff86959759e8bec531b04d29d1110df1c427aa6440287febe062da6b3d4f6d5;db27dc5979884e63843c94fd332d0112e87e21fb6aee34b0b375954c1c54c188,crate-internal,PASS,Ph7b: baseline 2 passed и удаление trim caught,Ph4c,ph4c:mut-4
-R4c-13,мутант №5: не публиковать initialised,tests::r11_p3_registry_claim_uninit_oom,production internals bench-internals,linux x64,"rustc 1.100.0 (0ef1bc386 2026-11-09)
+R4c-13,мутант №5: не публиковать initialised,tests::r11_p3_registry_claim_uninit_oom,production internals bench-internals,linux x64,"rustc 1.100.1 (20ddd0171 2026-11-25)
 binary: rustc
-commit-hash: 0ef1bc386059596dada8fb65b50425aab2ea637a
-commit-date: 2026-11-09
+commit-hash: 20ddd01716a87c0fcf06ae4752d85a4abc15bcdf
+commit-date: 2026-11-25
 host: x86_64-unknown-linux-gnu
-release: 1.100.0
-LLVM version: 23.1.5",debug,c089abc8162b0696e2267b4d0205b449263f9e44,bef035dec4d599773b4e720b19cdd82f6288cb1e,—,мутант применён; прогон ловца; откат,r11_p3_registry_claim_uninit_oom красный,мутант №5 пойман,true,docs/evidence/_raw_reverify_R4c-13.log,c907af7c62cdf85b2ce54a3a5165881bf7d9d121f45c3110df7bf730ca4ed7a2,crate-internal,PASS,E0 verified; preserve PASS,Ph4c,ph4c:mut-5
+release: 1.100.1
+LLVM version: 23.1.5",debug,3b38867e02e2db20f4ac25e8d81321226f331b96,8ce60ef6a8dc2ad89f36c885c069dd6e755109d0,—,мутант применён; прогон ловца; откат,r11_p3_registry_claim_uninit_oom красный,мутант №5 пойман,true,docs/evidence/_raw_reverify_R4c-13.log,dd86b09c8ff96ddd6930001438b43b44b28dcaa676d984b190d5211767318f8e,crate-internal,PASS,E0 verified; preserve PASS,Ph4c,ph4c:mut-5
 R4c-14,мутант №6: убран CONFIG_CONFLICTS инкремент,tests::regression_r4_3_config_conflict,production internals bench-internals,Windows x86_64,rustc 1.97.0 (2d8144b78 2026-07-07),native debug,5083e4bc89054a1d32c9b00f7699db4e6701a7d2,git diff sha256 b94095fb7cccbc6c21ec4dd8baf8dd2fd4fa411db9272dea2a010dc288eb9bd5,—,мутант применён; прогон ловца; откат,regression_r4_3_config_conflict красный,мутант №6 пойман,true,docs/reviews/2026-10-05-ph4c-narrow-legacy-registry-receipt.md,db27dc5979884e63843c94fd332d0112e87e21fb6aee34b0b375954c1c54c188,crate-internal,PASS,мутант отвергнут,Ph4c,ph4c:mut-6
 R4c-15,мутант №7: dbg_claim_lease_with_config без конфига,tests::regression_r4_3_config_conflict,production internals bench-internals,Windows x86_64,rustc 1.97.0 (2d8144b78 2026-07-07),native debug,5083e4bc89054a1d32c9b00f7699db4e6701a7d2,git diff sha256 b94095fb7cccbc6c21ec4dd8baf8dd2fd4fa411db9272dea2a010dc288eb9bd5,—,мутант применён; прогон ловца; откат,regression_r4_3_config_conflict красный,мутант №7 пойман,true,docs/reviews/2026-10-05-ph4c-narrow-legacy-registry-receipt.md,db27dc5979884e63843c94fd332d0112e87e21fb6aee34b0b375954c1c54c188,crate-internal,PASS,мутант отвергнут,Ph4c,ph4c:mut-7
-R4c-16,мутант №8: try_maintenance_at без initialised-гейта,tests::r8_maintenance_registry,production internals bench-internals,linux x64,"rustc 1.100.0 (0ef1bc386 2026-11-09)
+R4c-16,мутант №8: try_maintenance_at без initialised-гейта,tests::r8_maintenance_registry,production internals bench-internals,linux x64,"rustc 1.100.1 (20ddd0171 2026-11-25)
 binary: rustc
-commit-hash: 0ef1bc386059596dada8fb65b50425aab2ea637a
-commit-date: 2026-11-09
+commit-hash: 20ddd01716a87c0fcf06ae4752d85a4abc15bcdf
+commit-date: 2026-11-25
 host: x86_64-unknown-linux-gnu
-release: 1.100.0
-LLVM version: 23.1.5",debug,c089abc8162b0696e2267b4d0205b449263f9e44,bef035dec4d599773b4e720b19cdd82f6288cb1e,—,мутант применён; прогон ловца; откат,r8_maintenance_registry красный: STATUS_ACCESS_VIOLATION,мутант №8 пойман (crash-shaped),true,docs/evidence/_raw_reverify_R4c-16.log,421be009881a811a85706f6c9822850a34b1c93023e44bba58f8d66187dc5a01,crate-internal,PASS,E0 verified; preserve PASS,Ph4c,ph4c:mut-8
-R4c-17,мутант №9: maintenance игнорирует budget,tests::r8_maintenance_registry (maintenance_pass_for_test),production internals bench-internals,linux x64,"rustc 1.100.0 (0ef1bc386 2026-11-09)
+release: 1.100.1
+LLVM version: 23.1.5",debug,3b38867e02e2db20f4ac25e8d81321226f331b96,8ce60ef6a8dc2ad89f36c885c069dd6e755109d0,—,мутант применён; прогон ловца; откат,r8_maintenance_registry красный: STATUS_ACCESS_VIOLATION,мутант №8 пойман (crash-shaped),true,docs/evidence/_raw_reverify_R4c-16.log,3ed6e3bbef5a02b33c34fe47f1f02a8f6fe38db69ccee4dc9c120a26058b5ca8,crate-internal,PASS,E0 verified; preserve PASS,Ph4c,ph4c:mut-8
+R4c-17,мутант №9: maintenance игнорирует budget,tests::r8_maintenance_registry (maintenance_pass_for_test),production internals bench-internals,linux x64,"rustc 1.100.1 (20ddd0171 2026-11-25)
 binary: rustc
-commit-hash: 0ef1bc386059596dada8fb65b50425aab2ea637a
-commit-date: 2026-11-09
+commit-hash: 20ddd01716a87c0fcf06ae4752d85a4abc15bcdf
+commit-date: 2026-11-25
 host: x86_64-unknown-linux-gnu
-release: 1.100.0
-LLVM version: 23.1.5",debug,c089abc8162b0696e2267b4d0205b449263f9e44,bef035dec4d599773b4e720b19cdd82f6288cb1e,—,мутант применён; прогон ловца; откат,r8_maintenance_registry красный,мутант №9 пойман,true,docs/evidence/_raw_reverify_R4c-17.log,cfc9f3d9e0a92fca10263b22206891d46c8b598b2eeb22ab69cb18273fe56968,crate-internal,PASS,E0 verified; preserve PASS,Ph4c,ph4c:mut-9
-R4c-18,мутант №10: push_back_after_oom -> LIVE,tests::r11_p3_registry_claim_uninit_oom,production internals bench-internals,linux x64,"rustc 1.100.0 (0ef1bc386 2026-11-09)
+release: 1.100.1
+LLVM version: 23.1.5",debug,3b38867e02e2db20f4ac25e8d81321226f331b96,8ce60ef6a8dc2ad89f36c885c069dd6e755109d0,—,мутант применён; прогон ловца; откат,r8_maintenance_registry красный,мутант №9 пойман,true,docs/evidence/_raw_reverify_R4c-17.log,5e8e4ff808bf335233c9e2e91c0c1341993aa3062ad0a681a8990fb5836bdfde,crate-internal,PASS,E0 verified; preserve PASS,Ph4c,ph4c:mut-9
+R4c-18,мутант №10: push_back_after_oom -> LIVE,tests::r11_p3_registry_claim_uninit_oom,production internals bench-internals,linux x64,"rustc 1.100.1 (20ddd0171 2026-11-25)
 binary: rustc
-commit-hash: 0ef1bc386059596dada8fb65b50425aab2ea637a
-commit-date: 2026-11-09
+commit-hash: 20ddd01716a87c0fcf06ae4752d85a4abc15bcdf
+commit-date: 2026-11-25
 host: x86_64-unknown-linux-gnu
-release: 1.100.0
-LLVM version: 23.1.5",debug,c089abc8162b0696e2267b4d0205b449263f9e44,bef035dec4d599773b4e720b19cdd82f6288cb1e,—,мутант применён; прогон ловца; откат,r11_p3_registry_claim_uninit_oom красный,мутант №10 пойман,true,docs/evidence/_raw_reverify_R4c-18.log,2121e7baacf953115f89c109871979ebda96ed3471b528a171cd5e1ba07e6485,crate-internal,PASS,E0 verified; preserve PASS,Ph4c,ph4c:mut-10
-R4c-19,мутант №11: MaintenanceLease::drop Release->Relaxed,loom_r8_maintenance_lease,alloc-global alloc-xthread internals tagged-index-stack/loom,linux x64,"rustc 1.100.0 (0ef1bc386 2026-11-09)
+release: 1.100.1
+LLVM version: 23.1.5",debug,3b38867e02e2db20f4ac25e8d81321226f331b96,8ce60ef6a8dc2ad89f36c885c069dd6e755109d0,—,мутант применён; прогон ловца; откат,r11_p3_registry_claim_uninit_oom красный,мутант №10 пойман,true,docs/evidence/_raw_reverify_R4c-18.log,4bad7dc5a83071a9fc231e3ecd580b630290ef450b9aaa33e5713b8a625c7400,crate-internal,PASS,E0 verified; preserve PASS,Ph4c,ph4c:mut-10
+R4c-19,мутант №11: MaintenanceLease::drop Release->Relaxed,loom_r8_maintenance_lease,alloc-global alloc-xthread internals tagged-index-stack/loom,linux x64,"rustc 1.100.1 (20ddd0171 2026-11-25)
 binary: rustc
-commit-hash: 0ef1bc386059596dada8fb65b50425aab2ea637a
-commit-date: 2026-11-09
+commit-hash: 20ddd01716a87c0fcf06ae4752d85a4abc15bcdf
+commit-date: 2026-11-25
 host: x86_64-unknown-linux-gnu
-release: 1.100.0
-LLVM version: 23.1.5",Loom (--cfg loom --release),c089abc8162b0696e2267b4d0205b449263f9e44,bef035dec4d599773b4e720b19cdd82f6288cb1e,—,мутант применён; прогон loom-ловца; откат,loom_r8_maintenance_lease красный (shadow),мутант №11 пойман loom-моделью,true,docs/evidence/_raw_reverify_R4c-19.log,8de4e220e88aa56fc196c558ecdf563f259a712e77b3eb1c511137c41f471d95,shadow-model,PASS,E0 verified; preserve PASS,Ph4c,ph4c:mut-11
+release: 1.100.1
+LLVM version: 23.1.5",Loom (--cfg loom --release),3b38867e02e2db20f4ac25e8d81321226f331b96,8ce60ef6a8dc2ad89f36c885c069dd6e755109d0,—,мутант применён; прогон loom-ловца; откат,loom_r8_maintenance_lease красный (shadow),мутант №11 пойман loom-моделью,true,docs/evidence/_raw_reverify_R4c-19.log,0b7ad7a72223a50fdacadfb03ba8aac5171c53143b39722a470bc0b4c17ee5a0,shadow-model,PASS,E0 verified; preserve PASS,Ph4c,ph4c:mut-11
 R4c-20,мутант №12: with_core дважды в maintenance_pass,tests/r11_ph4c_ingress_consume_exactly_once_oracle.rs::maintenance_pass_ingress_step_runs_exactly_once,production internals bench-internals,Windows x86_64,rustc 1.97.0 (2d8144b78 2026-07-07),native debug,876429d2a63ce73dd248bbacc4c6d6c528692cbb,tree 07ba7fb5bedb95c09407d10ca35596bdbd7e5db7,—,мутант применён; прогон step-оракула; откат,maintenance_pass baseline: test result: ok. 2 passed,"Ph7b duplicate background_maintenance_step mutant — FAILED maintenance_pass_ingress_step_runs_exactly_once_per_maintained_slot (left 2), MUTANT_EXIT=101",true,docs/reviews/2026-10-06-ph7-reverification-at-head.md;docs/reviews/2026-10-05-ph4c-narrow-legacy-registry-receipt.md,8ff86959759e8bec531b04d29d1110df1c427aa6440287febe062da6b3d4f6d5;db27dc5979884e63843c94fd332d0112e87e21fb6aee34b0b375954c1c54c188,crate-internal,PASS,Ph7b: baseline 2 passed и duplicate-step mutant caught,Ph4c,ph4c:mut-12
 R4c-21,мутант №13: drain_sidecar_ingress ранний return,tests/r11_ph4c_ingress_consume_exactly_once_oracle.rs,production internals bench-internals,Windows x86_64,rustc 1.97.0 (2d8144b78 2026-07-07),native debug,876429d2a63ce73dd248bbacc4c6d6c528692cbb,tree 07ba7fb5bedb95c09407d10ca35596bdbd7e5db7,—,tests/r11_ph4c_ingress_consume_exactly_once_oracle.rs (entire oracle file),reclaim_trim baseline: test result: ok. 2 passed,"Ph7b early return 0 in drain_sidecar_ingress mutant — FAILED reclaim_trim (left 0), MUTANT_EXIT=101",true,docs/reviews/2026-10-06-ph7-reverification-at-head.md;docs/reviews/2026-10-05-ph4c-narrow-legacy-registry-receipt.md,8ff86959759e8bec531b04d29d1110df1c427aa6440287febe062da6b3d4f6d5;db27dc5979884e63843c94fd332d0112e87e21fb6aee34b0b375954c1c54c188,crate-internal,PASS,"Ph7b: baseline 2 passed; активация — файл оракула целиком, одного красного теста достаточно; второй пинжится R4c-20",Ph4c,ph4c:mut-13
 R4c-22,мутант №14: легаси recycle игнорирует CAS,unit legacy_semantics (src/registry/heap_registry/claim.rs) и др.,alloc-global internals,Windows x86_64,rustc 1.97.0 (2d8144b78 2026-07-07),native debug,5083e4bc89054a1d32c9b00f7699db4e6701a7d2,git diff sha256 b94095fb7cccbc6c21ec4dd8baf8dd2fd4fa411db9272dea2a010dc288eb9bd5,—,мутант применён; прогон unit-тестов,мутант выжил: тесты зелёные,мутант №14 НЕ пойман,false,docs/reviews/2026-10-05-ph4c-narrow-legacy-registry-receipt.md,db27dc5979884e63843c94fd332d0112e87e21fb6aee34b0b375954c1c54c188,crate-internal,INCONCLUSIVE,доброкачественный: post-CAS тело recycle публикует только advisory reuse_hint (идемпотентный store); доступ к ядру защищён Acquire-CAS claimant'а; наблюдаемого нарушения нет,Ph4c,ph4c:mut-14
@@ -410,7 +410,7 @@ commit-hash: 20ddd01716a87c0fcf06ae4752d85a4abc15bcdf
 commit-date: 2026-11-25
 host: x86_64-unknown-linux-gnu
 release: 1.100.1
-LLVM version: 23.1.5",debug,bcb9a6f12c8d76d182cc279f418e43cf919f5543,7a1d553ce90c0810cdb171a1f9f01ea227c44c3f,—,RUSTFLAGS=--cfg numa_shim_mock cargo test --all-features,"--all-features numa_shim_mock full: FULL_EXIT=0, 346 бинарников — все тесты test result: ok",красные только r6_fix_p3_numa_unknown_bucket и segment_directory_numa_high_node_ids -> KNOWN-RED строки R6a-EX3/EX4; первый прогон NOT_RUN(infra) sccache os error 10054 (D3),false,docs/evidence/_raw_reverify_R6a-A10.log,31f4aca9fb5b46b193e61bfc606151e2b151914dccdd89755f6565b3b70a68eb,crate-internal,PASS,Ph7b: полный numa_shim_mock зелёный; r1_04 и r6_route_directory_model зелёные,Ph6a,cell A10
+LLVM version: 23.1.5",debug,3b38867e02e2db20f4ac25e8d81321226f331b96,8ce60ef6a8dc2ad89f36c885c069dd6e755109d0,—,RUSTFLAGS=--cfg numa_shim_mock cargo test --all-features,"--all-features numa_shim_mock full: FULL_EXIT=0, 346 бинарников — все тесты test result: ok",красные только r6_fix_p3_numa_unknown_bucket и segment_directory_numa_high_node_ids -> KNOWN-RED строки R6a-EX3/EX4; первый прогон NOT_RUN(infra) sccache os error 10054 (D3),false,docs/evidence/_raw_reverify_R6a-A10.log,5751ac82e2fcafb9bf8bbba84c4ba3a2b1dca556dfbc8b9fade1b1285fb983e0,crate-internal,PASS,Ph7b: полный numa_shim_mock зелёный; r1_04 и r6_route_directory_model зелёные,Ph6a,cell A10
 R6a-A11,fault-injection,cargo test --no-fail-fast,production internals bench-internals lazy-commit-fault-injection,Windows x86_64,rustc 1.97.0 (2d8144b78 2026-07-07),native debug,fd954856acab9aa3015b30d49c87c58d2436d796,"матрица на ba557ca4d4719a09da70ebe7c7debe0e51bce4ee + D1/D2 (tests/), влиты в fd954856acab9aa3015b30d49c87c58d2436d796; src/ чист",—,cargo test --no-fail-fast,лог f_faultinj3.log: EXIT=0,первый прогон EXIT=101 — флак exactly_once 17 != 16 (D2); изолированный 3x зелёный до фикса,false,docs/reviews/2026-10-05-ph6a-correctness-matrix.md;docs/reviews/2026-10-05-ph6a-correctness-matrix.csv,6b0af118477fb1d75102be28daeb680148c3d4405228b7d2c9114436f8158149;a804b2a2d13de32c22fe058d673ed9981087b7df80fe4f0b2b300bd2e402bc91,crate-internal,PASS,первый прогон EXIT=101 флак exactly_once 17 != 16 (D2; tests); изолированный до фикса 3x зелёный,Ph6a,cell A11
 R6a-A12,check-matrix,node scripts/run-check-matrix.mjs --kind check,check,Windows x86_64,rustc 1.97.0 (2d8144b78 2026-07-07),native,fd954856acab9aa3015b30d49c87c58d2436d796,"матрица на ba557ca4d4719a09da70ebe7c7debe0e51bce4ee + D1/D2 (tests/), влиты в fd954856acab9aa3015b30d49c87c58d2436d796; src/ чист",—,node scripts/run-check-matrix.mjs --kind check,лог f_checkmatrix.log: [check-matrix] ALL GREEN; EXIT=0,чек-скрипт зелёный,false,docs/reviews/2026-10-05-ph6a-correctness-matrix.md;docs/reviews/2026-10-05-ph6a-correctness-matrix.csv,6b0af118477fb1d75102be28daeb680148c3d4405228b7d2c9114436f8158149;a804b2a2d13de32c22fe058d673ed9981087b7df80fe4f0b2b300bd2e402bc91,tool-only,PASS,check-matrix ALL GREEN,Ph6a,cell A12
 R6a-B,named fault-injection (fallback-OOM / registry-chunk-OOM хуки),cargo test (fallback-OOM/registry-chunk-OOM хуки под bench-internals в A4 + lazy-commit-fault-injection A11),lazy-commit-fault-injection + bench-internals fallback-OOM/registry-chunk-OOM hooks,Windows x86_64,rustc 1.97.0 (2d8144b78 2026-07-07),native debug,fd954856acab9aa3015b30d49c87c58d2436d796,"матрица на ba557ca4d4719a09da70ebe7c7debe0e51bce4ee + D1/D2 (tests/), влиты в fd954856acab9aa3015b30d49c87c58d2436d796; src/ чист",—,"cargo test --features ""production alloc-stats bench-internals internals""",маркеры из f_allocstats.log: test fallback_oom_injection_nulls_alloc_and_recovers_when_disarmed ... ok; test registry_saturation_routes_to_fallback_and_back ... ok,положительные маркеры хуков,false,docs/reviews/2026-10-05-ph6a-correctness-matrix.md;docs/reviews/2026-10-05-ph6a-correctness-matrix.csv,6b0af118477fb1d75102be28daeb680148c3d4405228b7d2c9114436f8158149;a804b2a2d13de32c22fe058d673ed9981087b7df80fe4f0b2b300bd2e402bc91,crate-internal,PASS,маркеры из f_allocstats.log,Ph6a,cell B
@@ -429,21 +429,21 @@ commit-hash: 20ddd01716a87c0fcf06ae4752d85a4abc15bcdf
 commit-date: 2026-11-25
 host: x86_64-unknown-linux-gnu
 release: 1.100.1
-LLVM version: 23.1.5",debug,bcb9a6f12c8d76d182cc279f418e43cf919f5543,7a1d553ce90c0810cdb171a1f9f01ea227c44c3f,—,cargo test в WSL,лог wsl_prod_int.log: 187 x test result: ok,красный ТОЛЬКО r6_route_directory_model -> R6a-EX2 (KNOWN-RED offline-smallvec; параллельный агент),false,docs/evidence/_raw_reverify_R6a-E1.log,80d6c77b4c67ef16a1da8fcfa162ce4b70f2764817801d370d1e5cec6571b850,crate-internal,PASS,красный только известный KNOWN-RED r6_route_directory_model; полный прогон EXIT=101; красные ТОЛЬКО r6_route_directory_model → строка R6a-EX2,Ph6a,cell E1
+LLVM version: 23.1.5",debug,3b38867e02e2db20f4ac25e8d81321226f331b96,8ce60ef6a8dc2ad89f36c885c069dd6e755109d0,—,cargo test в WSL,лог wsl_prod_int.log: 187 x test result: ok,красный ТОЛЬКО r6_route_directory_model -> R6a-EX2 (KNOWN-RED offline-smallvec; параллельный агент),false,docs/evidence/_raw_reverify_R6a-E1.log,02c3058bd2cf4988fcb3f4c2976b3c08e3654a4c538d8d1744325efc24e859b1,crate-internal,PASS,красный только известный KNOWN-RED r6_route_directory_model; полный прогон EXIT=101; красные ТОЛЬКО r6_route_directory_model → строка R6a-EX2,Ph6a,cell E1
 R6a-E2,WSL --all-features,cargo test --all-features (WSL),--all-features,linux x64,"rustc 1.100.1 (20ddd0171 2026-11-25)
 binary: rustc
 commit-hash: 20ddd01716a87c0fcf06ae4752d85a4abc15bcdf
 commit-date: 2026-11-25
 host: x86_64-unknown-linux-gnu
 release: 1.100.1
-LLVM version: 23.1.5",debug,bcb9a6f12c8d76d182cc279f418e43cf919f5543,7a1d553ce90c0810cdb171a1f9f01ea227c44c3f,—,cargo test --all-features в WSL,лог wsl_allfeat.log: 347 x test result: ok,красные: r6_route_directory_model (->EX2) + regression_r2_01_segment_bases_lifetime (->R6a-EX5 NOT_RUN env),false,docs/evidence/_raw_reverify_R6a-E2.log,420bd1cb9e6000162db663ae322c925535e43388d093122b7cbd5c3651969023,crate-internal,PASS,красные: KNOWN-RED r6_route_directory_model + NOT_RUN(env) regression_r2_01; полный прогон EXIT=101; красные ТОЛЬКО r6_route_directory_model (→EX2) и regression_r2_01_segment_bases_lifetime (→EX5),Ph6a,cell E2
+LLVM version: 23.1.5",debug,3b38867e02e2db20f4ac25e8d81321226f331b96,8ce60ef6a8dc2ad89f36c885c069dd6e755109d0,—,cargo test --all-features в WSL,лог wsl_allfeat.log: 347 x test result: ok,красные: r6_route_directory_model (->EX2) + regression_r2_01_segment_bases_lifetime (->R6a-EX5 NOT_RUN env),false,docs/evidence/_raw_reverify_R6a-E2.log,1b04bde9b8189750affe88499d35cde355e9a870d206e31c43e728342b7d303c,crate-internal,PASS,красные: KNOWN-RED r6_route_directory_model + NOT_RUN(env) regression_r2_01; полный прогон EXIT=101; красные ТОЛЬКО r6_route_directory_model (→EX2) и regression_r2_01_segment_bases_lifetime (→EX5),Ph6a,cell E2
 R6a-E3,WSL numa_shim_mock --all-features,RUSTFLAGS=--cfg numa_shim_mock cargo test --all-features (WSL),numa_shim_mock --all-features,linux x64,"rustc 1.100.1 (20ddd0171 2026-11-25)
 binary: rustc
 commit-hash: 20ddd01716a87c0fcf06ae4752d85a4abc15bcdf
 commit-date: 2026-11-25
 host: x86_64-unknown-linux-gnu
 release: 1.100.1
-LLVM version: 23.1.5",debug,bcb9a6f12c8d76d182cc279f418e43cf919f5543,7a1d553ce90c0810cdb171a1f9f01ea227c44c3f,—,прогон в WSL с RUSTFLAGS,лог wsl_numamock.log: 345 x test result: ok,красные: r1_04 (->EX1); r6_route_directory_model (->EX2); r6_fix_p3 (->EX3); r2_01 (->EX5),false,docs/evidence/_raw_reverify_R6a-E3.log,795b5df4a67c8245a6aacbe94005b81b476eef12a3a968f73008181447a2a69b,crate-internal,PASS,"красные только известные KNOWN-RED / NOT_RUN(env) исключения; полный прогон EXIT=101; красные ТОЛЬКО r1_04 (→EX1), r6_route_directory_model (→EX2), r6_fix_p3 (→EX3), r2_01 (→EX5)",Ph6a,cell E3
+LLVM version: 23.1.5",debug,3b38867e02e2db20f4ac25e8d81321226f331b96,8ce60ef6a8dc2ad89f36c885c069dd6e755109d0,—,прогон в WSL с RUSTFLAGS,лог wsl_numamock.log: 345 x test result: ok,красные: r1_04 (->EX1); r6_route_directory_model (->EX2); r6_fix_p3 (->EX3); r2_01 (->EX5),false,docs/evidence/_raw_reverify_R6a-E3.log,c04471af83ae4872773d6665c7330b288c6396407de118984c09e7ae22783436,crate-internal,PASS,"красные только известные KNOWN-RED / NOT_RUN(env) исключения; полный прогон EXIT=101; красные ТОЛЬКО r1_04 (→EX1), r6_route_directory_model (→EX2), r6_fix_p3 (→EX3), r2_01 (→EX5)",Ph6a,cell E3
 R6a-F,TSan teardown ordering stress,node scripts/tsan.mjs,alloc-global alloc-xthread alloc-decommit internals bench-internals,Linux x86_64 (WSL),nightly (WSL),TSan,fd954856acab9aa3015b30d49c87c58d2436d796,"матрица на ba557ca4d4719a09da70ebe7c7debe0e51bce4ee + D1/D2 (tests/), влиты в fd954856acab9aa3015b30d49c87c58d2436d796; src/ чист",—,node scripts/tsan.mjs,лог f_tsan.log: test teardown_ordering_stress_no_crash ... ok; [tsan:production internals bench-internals] PASS; EXIT=0,TSan PASS без гонок,false,docs/reviews/2026-10-05-ph6a-correctness-matrix.md;docs/reviews/2026-10-05-ph6a-correctness-matrix.csv,6b0af118477fb1d75102be28daeb680148c3d4405228b7d2c9114436f8158149;a804b2a2d13de32c22fe058d673ed9981087b7df80fe4f0b2b300bd2e402bc91,crate-internal,PASS,TSan EXIT=0,Ph6a,cell F
 R6a-G,macOS arm64 native,cargo test (macOS arm64),все ключевые feature-строки,macOS arm64,CI,CI,,,—,локального тулчейна нет; вердикт по landing SHA,вердикт по landing SHA,—,false,docs/reviews/2026-10-05-ph6a-correctness-matrix.md;docs/reviews/2026-10-05-ph6a-correctness-matrix.csv,6b0af118477fb1d75102be28daeb680148c3d4405228b7d2c9114436f8158149;a804b2a2d13de32c22fe058d673ed9981087b7df80fe4f0b2b300bd2e402bc91,tool-only,CI_PENDING,локального macOS-тулчейна нет; вердикт по landing SHA,Ph6a,cell G
 R6a-G2,Linux aarch64 native,cargo test (Linux aarch64 native),все ключевые feature-строки,Linux aarch64,CI,CI,,,—,локального тулчейна нет; вердикт по landing SHA,вердикт по landing SHA,—,false,docs/reviews/2026-10-05-ph6a-correctness-matrix.md;docs/reviews/2026-10-05-ph6a-correctness-matrix.csv,6b0af118477fb1d75102be28daeb680148c3d4405228b7d2c9114436f8158149;a804b2a2d13de32c22fe058d673ed9981087b7df80fe4f0b2b300bd2e402bc91,tool-only,CI_PENDING,локального aarch64-тулчейна нет; вердикт по landing SHA,Ph6a,cell G2
@@ -460,13 +460,13 @@ R6a-M4,мутант fallback: tls_heap null-слот -> Own(null),tests::r11_ph5
 R6a-M5,мутант batch: batch.rs:188 filled += n -> saturating_sub(1),tests::batch_tcache,production batch-api,Windows x86_64,rustc 1.97.0 (2d8144b78 2026-07-07),native debug,fd954856acab9aa3015b30d49c87c58d2436d796,"матрица на ba557ca4d4719a09da70ebe7c7debe0e51bce4ee + D1/D2 (tests/), влиты в fd954856acab9aa3015b30d49c87c58d2436d796; src/ чист",—,мутант применён; прогон ловца; откат,6 FAILED вкл. alloc_batch_freed_via_scalar_dealloc и batch_mixed_size_classes_back_to_back; откат: test result: ok. 7 passed,мутант M5 пойман (6 FAILED),true,docs/reviews/2026-10-05-ph6a-correctness-matrix.md;docs/reviews/2026-10-05-ph6a-correctness-matrix.csv,6b0af118477fb1d75102be28daeb680148c3d4405228b7d2c9114436f8158149;a804b2a2d13de32c22fe058d673ed9981087b7df80fe4f0b2b300bd2e402bc91,crate-internal,PASS,мутант CAUGHT,Ph6a,cell M5
 R6a-M6,мутант realloc OOM: realloc.rs:333 при OOM Node::zero старого блока,tests::r11_ph5b_c6_realloc_oom_old_alive,production internals,Windows x86_64,rustc 1.97.0 (2d8144b78 2026-07-07),native debug,fd954856acab9aa3015b30d49c87c58d2436d796,"матрица на ba557ca4d4719a09da70ebe7c7debe0e51bce4ee + D1/D2 (tests/), влиты в fd954856acab9aa3015b30d49c87c58d2436d796; src/ чист",—,мутант применён; прогон ловца; откат,small_realloc_oom_keeps_old_allocation_alive FAILED + large_realloc_oom_keeps_old_allocation_alive FAILED (2 failed); откат: test result: ok. 2 passed,мутант M6 пойман (вариант исказить); вариант освободить старый не ловится — глушится M2-оракулом,true,docs/reviews/2026-10-05-ph6a-correctness-matrix.md;docs/reviews/2026-10-05-ph6a-correctness-matrix.csv,6b0af118477fb1d75102be28daeb680148c3d4405228b7d2c9114436f8158149;a804b2a2d13de32c22fe058d673ed9981087b7df80fe4f0b2b300bd2e402bc91,crate-internal,PASS,мутант CAUGHT; вариант «освободить старый» не ловится — глушится M2-оракулом,Ph6a,cell M6
 R6a-M7,мутант zeroed: mem_impl.rs:118 !is_virgin -> is_virgin,tests::alloc_zeroed_virgin_small_skip,internals alloc-core alloc-decommit virgin-zero-skip,Windows x86_64,rustc 1.97.0 (2d8144b78 2026-07-07),native debug,fd954856acab9aa3015b30d49c87c58d2436d796,"матрица на ba557ca4d4719a09da70ebe7c7debe0e51bce4ee + D1/D2 (tests/), влиты в fd954856acab9aa3015b30d49c87c58d2436d796; src/ чист",—,мутант применён; прогон ловца; откат,4 FAILED вкл. interleaved_virgin_and_reuse_always_zero и pooled_segment_alloc_zeroed_never_claims_virgin; откат: test result: ok. 5 passed,мутант M7 пойман (4 FAILED),true,docs/reviews/2026-10-05-ph6a-correctness-matrix.md;docs/reviews/2026-10-05-ph6a-correctness-matrix.csv,6b0af118477fb1d75102be28daeb680148c3d4405228b7d2c9114436f8158149;a804b2a2d13de32c22fe058d673ed9981087b7df80fe4f0b2b300bd2e402bc91,crate-internal,PASS,мутант CAUGHT,Ph6a,cell M7
-R6a-M8,мутант worker failure rollback: maintenance_service.rs:57 StartingGuard::drop без rollback,tests::r11_ph4b_spawn_failure_retry_releases_leases,production internals bench-internals,linux x64,"rustc 1.100.0 (0ef1bc386 2026-11-09)
+R6a-M8,мутант worker failure rollback: maintenance_service.rs:57 StartingGuard::drop без rollback,tests::r11_ph4b_spawn_failure_retry_releases_leases,production internals bench-internals,linux x64,"rustc 1.100.1 (20ddd0171 2026-11-25)
 binary: rustc
-commit-hash: 0ef1bc386059596dada8fb65b50425aab2ea637a
-commit-date: 2026-11-09
+commit-hash: 20ddd01716a87c0fcf06ae4752d85a4abc15bcdf
+commit-date: 2026-11-25
 host: x86_64-unknown-linux-gnu
-release: 1.100.0
-LLVM version: 23.1.5",debug,c089abc8162b0696e2267b4d0205b449263f9e44,bef035dec4d599773b4e720b19cdd82f6288cb1e,—,мутант применён; прогон ловца; откат,лог mut_M8.log: test spawn_failure_leaves_no_half_activation_and_retry_releases_leases ... FAILED; откат: test result: ok. 1 passed,мутант M8 пойман,true,docs/evidence/_raw_reverify_R6a-M8.log,646850efc02d47ae83b5c4142719f10cfa5768f5e30a043792402cc5ab97cc58,crate-internal,PASS,E0 verified; preserve PASS,Ph6a,cell M8
+release: 1.100.1
+LLVM version: 23.1.5",debug,3b38867e02e2db20f4ac25e8d81321226f331b96,8ce60ef6a8dc2ad89f36c885c069dd6e755109d0,—,мутант применён; прогон ловца; откат,лог mut_M8.log: test spawn_failure_leaves_no_half_activation_and_retry_releases_leases ... FAILED; откат: test result: ok. 1 passed,мутант M8 пойман,true,docs/evidence/_raw_reverify_R6a-M8.log,6ae7b231c89ae809f4f78445895358db291e6fe4efdf7641dc98e317aabb9de0,crate-internal,PASS,E0 verified; preserve PASS,Ph6a,cell M8
 R6a-EX1,KNOWN-RED: r1_04_alloc_core_drop_stack_pressure (debug-стек),tests::r1_04_alloc_core_drop_stack_pressure,internals alloc-core,Windows x86_64 + Linux x86_64 (WSL Ubuntu; CI ubuntu-latest),rustc 1.97.0 (2d8144b78 2026-07-07) / rustc 1.98.1 (48a229cea 2026-09-01),native debug,07a3652b74ea535977cb7c5c487a66b416c4205c,tree c313aec3ec296902c15bd1566ae438af91477577,—,RUSTFLAGS='--cfg numa_shim_mock' cargo test --all-features --test r1_04_alloc_core_drop_stack_pressure -- --nocapture (Windows and WSL),Windows 96 KiB: 2 passed / 1 ignored; WSL 64 KiB: 2 passed / 1 ignored,CALLS_CAP=4096 (до фикса) -> FAILED stack overflow SIGABRT в WSL и CI; CALLS_CAP=256 -> ok,true,docs/evidence/_raw_reverify_head_r1_04_cap256.log;docs/reviews/2026-10-06-ph7-reverification-at-head.md;docs/evidence/_raw_r18_r6a_ex1_stack_windows.log;docs/evidence/_raw_r18_r6a_ex1_stack_wsl.log;docs/reviews/2026-10-09-fx-review-of-round-15-16-fixes.md,0269dd57487e348b977a737c5aa588b81cf08b5aff8ce3a7ca7c5679bb8b5ba2;8ff86959759e8bec531b04d29d1110df1c427aa6440287febe062da6b3d4f6d5;e14c988c6b7a3237c29a93a44aff77a3405c9d6232c7c99941e2420fe504a756;f2ae30e878e3c3df5e923a1adc42cfd5c00fed3246e1685647c68c121fb806d0;85eee0d6cf6f7e86ee5513a3bd35e4a9d44e36bd69c8c1d9d532ee06b97c7fec,crate-internal,PASS,R18: Windows setup needs 96 KiB to reach Drop; WSL retains 64 KiB and covers the historical fixed-buffer regression; both current runs pass,Ph6a,KNOWN-RED EX1
 R6a-EX2,KNOWN-RED: r6_route_directory_model (offline-smallvec),tests::r6_route_directory_model,production internals / --all-features,linux x64,"rustc 1.100.1 (20ddd0171 2026-11-25)
 binary: rustc
