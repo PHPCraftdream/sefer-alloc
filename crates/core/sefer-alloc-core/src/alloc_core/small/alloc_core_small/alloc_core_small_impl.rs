@@ -429,7 +429,12 @@ impl AllocCore {
         // segment's free list is empty), so no recommit is needed here — only
         // `carve_block` writes fresh payload and thus recommits.
         meta.inc_live();
-        tx.commit(&self.table);
+        // SAFETY: `tx` was prepared above by `self.table` for `segment`, a live table-registered
+        // segment owned by this allocator; nothing between prepare and here unregisters it.
+        #[allow(unsafe_code)]
+        unsafe {
+            tx.commit(&self.table)
+        };
         Ok(Some(block_ptr))
     }
 
@@ -770,7 +775,12 @@ impl AllocCore {
             }
         }
         let ptr = Node::deref(segment, aligned_bump);
-        tx.commit(&self.table);
+        // SAFETY: `tx` was prepared above by `self.table` for `segment`, a live table-registered
+        // segment owned by this allocator; nothing between prepare and here unregisters it.
+        #[allow(unsafe_code)]
+        unsafe {
+            tx.commit(&self.table)
+        };
         // B4 (в): a freshly carved block is issued LIVE at first touch.
         // SAFETY: The owner just committed this in-segment class start.
         unsafe {
