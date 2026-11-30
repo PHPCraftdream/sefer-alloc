@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [0.3.0] (unreleased)
 
+### P222 adaptive small-pool retention, paired result (2026-11-30)
+
+- [perf(opt-in)] New opt-in feature `small-pool-adaptive` (PR #321): the empty-Small-segment pool keeps an adaptive target of segments up to a configured hard ceiling instead of the fixed cap. Not in `production`; with the feature off the production machine code and the config struct size are unchanged (ghost-zero-cost).
+- [measurement] `docs/perf/P222_PAIRED_RESULT.md`: on G1 `regrow` (20 A/B/B/A blocks on a hosted Linux runner) the mechanism is not exercised. No launch of either arm reuses a pooled segment, no segment is pooled after the partial shrink, and segments reserved and page faults are equal in both arms. Verdict NULL; the feature stays opt-in. Elapsed time is 4.11% lower with the feature on (paired t 5.41), with 28 fewer segment releases; this is reported with its limits, not as a speedup claim. Derived by `scripts/p222_paired_report.mjs` from the committed raw report.
+
 ### P235 no-LTO hot path (2026-11-30)
 
 - [perf(runtime)] `SIZE2TAG` (sefer-segment) becomes a const reference and `FREE_PARK_CAP` (sefer-registry) a `const` array, so the crate that inlines the free and alloc hot path sees their contents without LTO (PR #322). Types and initializers are unchanged; no check, branch, counter, atomic or TLS access is added. The first form, a plain `const` array of `SIZE2TAG`, overflowed the 64 KiB stack of `r1_04_alloc_core_drop_stack_pressure` in the all-features suite (EV-1 run `46311027879`) and was replaced before merge.
