@@ -33,6 +33,11 @@ The integration tests in `tests/contract.rs` cover:
   dirtying/freeing a same-class target, then asserts the replacement reuses
   that exact address and the extension is zero. Without zeroing the grow tail,
   or if the freed target is not reused, the assertion fails.
+- `equal_alignment_resize_keeps_prefix_and_zeroes_only_the_grown_tail`: for five
+  size pairs from one size class up to Large blocks, grows, dirties the whole block,
+  shrinks and grows it back with `grow_zeroed` at an unchanged alignment, then
+  asserts the preserved prefix and an all-zero tail. If a resize in place left the
+  old bytes in the tail, or dropped the prefix, the assertions fail.
 - `cross_thread_drop_after_owner_exit_reclaims_large_block`: an isolated child
   allocates a large boxed slice on a producer thread, ends that thread before
   freeing on the child main thread, drains cross-thread ingress, and checks the

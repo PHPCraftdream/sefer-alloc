@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [0.3.0] (unreleased)
 
+### `Allocator` resize at an unchanged alignment goes through `realloc` (2026-11-30)
+
+- [perf(opt-in)] `SeferAllocator::grow`, `grow_zeroed` and `shrink` (crate `sefer-alloc-api`) call `GlobalAlloc::realloc` when the alignment does not change and the old block is not zero-sized, so the allocator may resize in place (same size class, Large reserved capacity) instead of always allocating, copying and freeing; a failed `realloc` keeps the old block alive as before. `realloc` leaves the grown tail unspecified, so `grow_zeroed` clears exactly the tail. A changed alignment still takes the allocate, copy, free path. The new contract test `equal_alignment_resize_keeps_prefix_and_zeroes_only_the_grown_tail` covers five size pairs up to Large blocks. Only users of the `Allocator` adapter are affected, the global allocator is unchanged. No measured claim (docs/research reports 12 and 16, task #244).
+
 ### `Allocator::grow_zeroed` without the second tail clear (2026-11-30)
 
 - [perf(opt-in)] `SeferAllocator::grow_zeroed` (crate `sefer-alloc-api`) requests the whole new block zeroed, copies the old prefix and no longer writes the tail a second time: the zeroed allocation already guarantees it, and the existing contract test `grow_zeroed_clears_reused_same_class_extension` keeps covering a dirty recycled block. Only users of the `Allocator` adapter pay or save anything here, the global allocator is unchanged. No measured claim: the saved pass is one `memset` over the grown tail (docs/research report 12 and 16, task #244).

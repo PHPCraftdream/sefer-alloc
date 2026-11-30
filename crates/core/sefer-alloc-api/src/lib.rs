@@ -88,6 +88,19 @@ unsafe fn call_free(context: *mut (), ptr: *mut u8, layout: Layout, _: Layout) -
     ptr
 }
 
+/// Invokes `GlobalAlloc::realloc` on the borrowed allocator, keeping the alignment of `old`.
+///
+/// # Safety
+/// `context` must point to a live `SeferAlloc`; `ptr` and `old` must be a valid live GlobalAlloc
+/// allocation pair owned by the caller with `old.size() != 0`, and `new` must have a nonzero
+/// size and the alignment of `old`.
+#[allow(unsafe_code)]
+unsafe fn call_realloc(context: *mut (), ptr: *mut u8, old: Layout, new: Layout) -> *mut u8 {
+    // SAFETY: pointer/layout are the live block and exact layout provided by Allocator; the new
+    // size is nonzero and the alignment is unchanged (checked by the only caller).
+    unsafe { (&*context.cast::<SeferAlloc>()).realloc(ptr, old, new.size()) }
+}
+
 #[allow(unsafe_code)]
 fn invoke(
     allocator: &SeferAlloc,
@@ -174,7 +187,11 @@ unsafe impl Allocator for SeferAllocator {
     }
 }
 
-/// Replaces an allocation transactionally, preserving the old block on failure.
+/// Resizes an allocation transactionally, preserving the old block on failure.
+///
+/// At an unchanged alignment the block goes through `GlobalAlloc::realloc`, which may resize it in
+/// place and keeps the old block alive when it fails; otherwise a new block is allocated, the
+/// common prefix copied and the old block freed.
 ///
 /// # Safety
 /// `ptr` and `old` must describe a live allocation from `allocator`; `new` must
@@ -196,6 +213,22 @@ unsafe fn resize(
         // SAFETY: ptr/layout are the caller's live allocation pair.
         unsafe { allocator.deallocate(ptr, old) };
         return Ok(NonNull::slice_from_raw_parts(dangling, 0));
+    }
+
+    if old.size() != 0 && old.align() == new.align() {
+        let moved = invoke(&allocator.inner, call_realloc, ptr.as_ptr(), old, new);
+        let moved = NonNull::new(moved).ok_or(AllocError)?;
+        if zero_tail && new.size() > old.size() {
+            // SAFETY: `moved` covers new.size() bytes and realloc preserved only the old prefix,
+            // so exactly the grown tail is written.
+            unsafe {
+                moved
+                    .as_ptr()
+                    .add(old.size())
+                    .write_bytes(0, new.size() - old.size());
+            }
+        }
+        return Ok(NonNull::slice_from_raw_parts(moved, new.size()));
     }
 
     let result = if zero_tail {

@@ -139,6 +139,62 @@ fn grow_zeroed_clears_reused_same_class_extension() {
 }
 
 #[test]
+#[allow(unsafe_code)]
+fn equal_alignment_resize_keeps_prefix_and_zeroes_only_the_grown_tail() {
+    let a = allocator();
+    for (small, large) in [
+        (24usize, 40usize),
+        (48, 96),
+        (40, 4000),
+        (200, 300_000),
+        (3_000_000, 5_000_000),
+    ] {
+        let old = Layout::from_size_align(small, 16).unwrap();
+        let new = Layout::from_size_align(large, 16).unwrap();
+        let block = a.allocate(old).unwrap().cast::<u8>();
+        // SAFETY: block is a live allocation of small bytes.
+        unsafe { block.as_ptr().write_bytes(0x5A, small) };
+        // SAFETY: block/old are the live pair and new is larger at the same alignment.
+        let grown = unsafe { a.grow(block, old, new) }.unwrap();
+        assert_eq!(grown.len(), large);
+        // SAFETY: grown covers the live allocation of large bytes.
+        let bytes = unsafe { std::slice::from_raw_parts(grown.cast::<u8>().as_ptr(), small) };
+        assert!(
+            bytes.iter().all(|b| *b == 0x5A),
+            "grow lost the prefix at {small}"
+        );
+        // Dirty the whole block, then shrink and grow it back: a resize in place leaves the old
+        // bytes beyond the shrunk size, and grow_zeroed must clear them again.
+        // SAFETY: grown is a live allocation of large bytes.
+        unsafe { grown.cast::<u8>().as_ptr().write_bytes(0xA5, large) };
+        // SAFETY: grown/new are the live pair and old is smaller at the same alignment.
+        let shrunk = unsafe { a.shrink(grown.cast::<u8>(), new, old) }.unwrap();
+        assert_eq!(shrunk.len(), small);
+        // SAFETY: shrunk covers the live allocation of small bytes.
+        let bytes = unsafe { std::slice::from_raw_parts(shrunk.cast::<u8>().as_ptr(), small) };
+        assert!(
+            bytes.iter().all(|b| *b == 0xA5),
+            "shrink lost the prefix at {small}"
+        );
+        // SAFETY: shrunk/old are the live pair and new is larger at the same alignment.
+        let regrown = unsafe { a.grow_zeroed(shrunk.cast::<u8>(), old, new) }.unwrap();
+        assert_eq!(regrown.len(), large);
+        // SAFETY: regrown covers the live allocation of large bytes.
+        let bytes = unsafe { std::slice::from_raw_parts(regrown.cast::<u8>().as_ptr(), large) };
+        assert!(
+            bytes[..small].iter().all(|b| *b == 0xA5),
+            "grow_zeroed lost the prefix at {small}"
+        );
+        assert!(
+            bytes[small..].iter().all(|b| *b == 0),
+            "grow_zeroed left a dirty tail at {small}"
+        );
+        // SAFETY: regrown/new are the live pair, freed once.
+        unsafe { a.deallocate(regrown.cast::<u8>(), new) };
+    }
+}
+
+#[test]
 fn cross_thread_drop_after_owner_exit_reclaims_large_block() {
     if std::env::var_os("SEFER_ALLOC_API_XTHREAD_CHILD").is_some() {
         cross_thread_child();
