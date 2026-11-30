@@ -22,6 +22,26 @@ same-day item-number-range split. The split reversed item 86's
 
 ## Recently resolved (closure trail — do not re-list as open)
 
+### Task #242 — consumer provenance, capacity documentation, and concurrency test assertions (2026-11-30)
+
+291. **[T, filed and closed in task #242] Test selection trusted a partial or stale test-impact map set.**
+
+    - **Status:** CLOSED by the pull request of task #242; its results are recorded on that pull request.
+    - **Resolution:** the ci.yml `select-tests` step now selects the latest successful `test-impact-map.yml` main run ONCE, reading `databaseId` and `headSha` together as a single `gh run list --json databaseId,headSha` record, downloads that run, and passes the same run's head SHA to `scripts/select-tests.mjs select --expected-sha`. The selector performs no independent `gh` lookup: absent or invalid `--expected-sha` fails safely to mode `all` with the reason `selected test-impact-map run head SHA unavailable`. The selector requires exactly one `production internals` map and one `all` map, both with embedded SHA equal to the downloaded run's head SHA; incomplete and mismatched sets select mode `all` with an explicit reason. Tests, including both provenance directions (maps bound to the downloaded run accepted even when a newer successful run exists; maps stamped with a newer run SHA while an older run was downloaded forcing `all`), missing-configuration and invalid/missing SHA counterfactuals, and a complete matching happy path, live in `tests/select_tests_compile_coverage.test.mjs`.
+    - **Evidence:** `.github/workflows/ci.yml` (select-tests Select step only; `permissions: contents: read, actions: read` unchanged); `scripts/select-tests.mjs`; `tests/select_tests_compile_coverage.test.mjs`. The producer workflow `.github/workflows/test-impact-map.yml` is unchanged from HEAD.
+
+292. **[T, filed and closed in task #242] `Region` capacity documentation misstated the slot-array representability bound and allocation outcomes.**
+
+    - **Status:** CLOSED as documentation-only by the pull request of task #242; the Rust jobs run on that pull request.
+    - **Resolution:** The four capacity/reservation methods distinguish wrapper-returned domain, arithmetic, and region-ID errors from slot-array representability overflow and allocator failure. The element estimate is `isize::MAX / size_of::<Slot<T>>()`; the byte bound is `isize::MAX`. Behavior is unchanged. Locked slotmap 1.1.1 uses infallible `Vec::with_capacity` and `Vec::reserve`, separating capacity-overflow panic from allocator failure; neither is a wrapper `Result` error.
+    - **Evidence:** `crates/containers/sefer-region/src/region.rs`; `crates/containers/sefer-region/Cargo.toml`; `Cargo.lock` (`slotmap` 1.1.1); slotmap 1.1.1 `src/basic.rs`. Source/API reading only; no allocation-failure test executed.
+
+293. **[T, filed and closed in task #242] Concurrent-region regressions did not prove repeated eviction was a no-op or distinguish forgotten panic payloads from destroyed ones.**
+
+    - **Status:** CLOSED by the pull request of task #242; the Loom and Rust test jobs run on that pull request.
+    - **Resolution:** `loom_sharded.rs` asserts repeated remote `try_evict_at(0)` is `None` and counts all three gen-0 invocations (owner, remote first, remote repeated) separately from successful winners. The panic-isolation test uses a non-panicking custom payload with observable `Drop` accounting; it checks secondary payload forgetting and payloads forgotten during an outer unwind, retaining prior live-value and traversal-order assertions. No `sefer-concurrent` production code changed.
+    - **Evidence:** `crates/containers/sefer-concurrent/tests/loom_sharded.rs`; `crates/containers/sefer-concurrent/tests/r15_01_epoch_region_drop_panic_isolation.rs`; `.github/actions/ci-loom-experimental/action.yml`.
+
 ### 281 — `TEST_SELECTION=enforce` enablement by the revision-4 criterion: CLOSED (2026-11-25)
 
 281. **[T, filed 2026-11-17, revision 4 of `docs/plans/2026-11-15-workspace-restructure-plan.md`] `TEST_SELECTION=enforce` enablement by the revision-4 criterion.**

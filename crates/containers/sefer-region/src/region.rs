@@ -271,25 +271,7 @@ impl<T> Region<T> {
     ///
     /// # Errors
     ///
-    /// - Returns `Err(TryReserveError::CapacityExceeded { .. })` if `capacity > 2^32 - 3`
-    ///   (slotmap's maximum live-entry limit is `2^32 - 2`; reserving for sentinel gives `2^32 - 3`)
-    ///   — this is the guard that fires for any out-of-domain `capacity`, on both 32-bit
-    ///   and 64-bit hosts; on 64-bit this is a theoretical guard only (realistic workloads
-    ///   never approach this limit), but on a 32-bit host it is reachable.
-    /// - Returns `Err(TryReserveError::Overflow)` if an internal capacity computation
-    ///   overflowed `usize` (defense-in-depth, not currently reachable in practice).
-    /// - Returns `Err(TryReserveError::RegionIdExhausted(...))` if the process-wide
-    ///   `region_id` counter has been exhausted — see [`try_new`](Self::try_new)'s
-    ///   `# Errors` section and the I7 doc block above. Once the counter is exhausted,
-    ///   **all** future `Region` constructions in this process will fail, and no region_id
-    ///   is ever reused.
-    ///
-    /// # Note on allocation failure
-    ///
-    /// As with any `Vec`-backed container, allocation failure for a capacity whose slot array
-    /// would exceed `isize::MAX` bytes (roughly `usize::MAX / size_of::<Slot<T>>()`) aborts
-    /// rather than returning an error — this is not a recoverable error in standard Rust's
-    /// memory model.
+    /// The wrapper returns `Err(TryReserveError::CapacityExceeded { .. })` when `capacity > 2^32 - 3`, because the underlying slot domain reserves the sentinel slot, and `Err(TryReserveError::RegionIdExhausted(..))` if no region ID can be minted — the permanent exhaustion/non-reuse guarantee of the `region_id` counter described in [`TryReserveError::RegionIdExhausted`](TryReserveError::RegionIdExhausted) and [`try_new`](Self::try_new)'s `# Errors` section applies unchanged: once exhausted, all future constructions fail and no region ID is ever reused. There is no arithmetic-overflow wrapper error: the domain check excludes overflow of the `capacity + 1` computation itself (a `debug_assert` tripwire remains for a future slotmap change). The wrapped `slotmap` uses `Vec::with_capacity`: a slot array exceeding `isize::MAX` bytes (about `isize::MAX / size_of::<Slot<T>>()` slots) is a capacity-overflow panic, kept separate from allocator failure, which goes through Rust's allocation-error handler and is never a wrapper `Err`. Neither backing-store outcome is a wrapper `Result` error.
     pub fn try_with_capacity(capacity: usize) -> Result<Self, TryReserveError> {
         // Reject capacity that would overflow slotmap's limit: max live entries is 2^32 - 2.
         // With one sentinel slot, the maximum reserve is 2^32 - 3.
@@ -314,19 +296,7 @@ impl<T> Region<T> {
     ///
     /// # Panics
     ///
-    /// Panics if `capacity > 2^32 - 3` (slotmap's maximum live-entry limit is
-    /// `2^32 - 2`; reserving for sentinel gives `2^32 - 3`) — this is the
-    /// guard that actually fires for any out-of-domain `capacity`, on both
-    /// 32-bit and 64-bit hosts; on 64-bit this is a theoretical guard only
-    /// (realistic workloads never approach this limit), but on a 32-bit host
-    /// it is reachable. Also panics (as any `Vec`-backed container does) for
-    /// any `capacity` whose slot array would exceed `isize::MAX` bytes —
-    /// roughly `usize::MAX / size_of::<Slot<T>>()`; allocation failure beyond
-    /// that aborts rather than panicking. Also panics if the process-wide
-    /// `region_id` counter has been exhausted — see [`new`](Self::new)'s
-    /// `# Panics` section and the I7 doc block above. Once the counter is
-    /// exhausted, **all** future `Region` constructions in this process will
-    /// panic, and no region_id is ever reused.
+    /// Capacity-based construction panics with the wrapper errors [`try_with_capacity`](Self::try_with_capacity) returns — capacity above the slotmap domain (`2^32 - 3` reserved entries) or exhaustion of the process-wide region ID counter, whose permanent non-reuse guarantee (documented on the [`TryReserveError::RegionIdExhausted`](TryReserveError::RegionIdExhausted) variant and in [`try_new`](Self::try_new)) means all later constructions also fail once exhausted. The wrapped `slotmap` uses `Vec::with_capacity`: a slot array exceeding `isize::MAX` bytes (about `isize::MAX / size_of::<Slot<T>>()` slots) is a capacity-overflow panic, kept separate from allocator failure, which goes through Rust's allocation-error handler and never surfaces as a wrapper outcome.
     #[must_use]
     pub fn with_capacity(capacity: usize) -> Self {
         Self::try_with_capacity(capacity).unwrap_or_else(|e| panic!("Region::with_capacity: {e}"))
@@ -367,16 +337,7 @@ impl<T> Region<T> {
     ///
     /// # Errors
     ///
-    /// - Returns `Err(TryReserveError::Overflow)` if `len() + additional` would overflow `usize`.
-    /// - Returns `Err(TryReserveError::CapacityExceeded { .. })` if `len() + additional > 2^32 - 2`
-    ///   (slotmap's maximum live-entry limit).
-    ///
-    /// # Note on allocation failure
-    ///
-    /// As with any `Vec`-backed container, allocation failure for a capacity whose slot array
-    /// would exceed `isize::MAX` bytes (roughly `usize::MAX / size_of::<Slot<T>>()`) aborts
-    /// rather than returning an error — this is not a recoverable error in standard Rust's
-    /// memory model.
+    /// The wrapper returns `Err(TryReserveError::Overflow)` when `len() + additional` overflows `usize` (checked up front), and `Err(TryReserveError::CapacityExceeded { .. })` when the live-entry limit `2^32 - 2` would be exceeded. The current `slotmap::SlotMap::reserve` uses infallible `Vec::reserve`: a slot array exceeding `isize::MAX` bytes (about `isize::MAX / size_of::<Slot<T>>()` slots) is a capacity-overflow panic distinct from allocation failure; allocator failure goes through Rust's allocation-error handler. Neither backing-store outcome is a wrapper `Result` error.
     pub fn try_reserve(&mut self, additional: usize) -> Result<(), TryReserveError> {
         let target = self
             .inner
@@ -404,13 +365,7 @@ impl<T> Region<T> {
     ///
     /// # Panics
     ///
-    /// Panics if `len() + additional` overflows `usize`, in both debug and
-    /// release builds — checked up front, before delegating to `slotmap`.
-    /// Panics if `len() + additional > 2^32 - 2` (slotmap's maximum live-entry limit).
-    /// Additionally panics (as any `Vec`-backed container does) for any
-    /// `len() + additional` whose slot array would exceed `isize::MAX` bytes
-    /// — roughly `usize::MAX / size_of::<Slot<T>>()`; allocation failure
-    /// beyond that aborts rather than panicking.
+    /// Panics with the wrapper error reported by [`try_reserve`](Self::try_reserve) if `len() + additional` overflows `usize` or exceeds the slotmap live-entry limit `2^32 - 2`. The current `slotmap::SlotMap::reserve` uses infallible `Vec::reserve`: a slot array exceeding `isize::MAX` bytes (about `isize::MAX / size_of::<Slot<T>>()` slots) is a capacity-overflow panic distinct from allocation failure; allocator failure goes through Rust's allocation-error handler.
     pub fn reserve(&mut self, additional: usize) {
         if let Err(e) = self.try_reserve(additional) {
             panic!("Region::reserve: {e}");

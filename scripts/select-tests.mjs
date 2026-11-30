@@ -44,6 +44,32 @@ const RUST_SRC = /^(src\/|crates\/[^/]+\/[^/]+\/src\/).*\.rs$/;
 const all = reason => ({ mode: 'all', reason });
 
 /**
+ * Validate that a downloaded map set is the complete output of one map-workflow run.
+ * expectedSha is the selected run's head SHA, passed explicitly (--expected-sha by the
+ * ci.yml consumer, which obtains it from the same run it downloaded the maps from).
+ */
+export function mapSetProblem(maps, expectedSha) {
+  if (!/^[0-9a-f]{40}$/.test(expectedSha ?? '')) return 'selected test-impact-map run head SHA unavailable';
+  const configurations = maps.map(map => map.row?.features);
+  if (maps.length !== 2
+    || configurations.filter(features => features === 'production internals').length !== 1
+    || configurations.filter(features => features === 'all').length !== 1) {
+    return "test-impact map set incomplete: expected exactly one 'production internals' map and one 'all' map";
+  }
+  if (maps.some(map => map.sha !== expectedSha)) {
+    return `test-impact map SHA mismatch: maps must match selected run head SHA ${expectedSha}`;
+  }
+  return null;
+}
+
+/** Validate provenance before merging map rows into a selection. */
+export function selectFromMaps(options) {
+  if (options.full) return select(options);
+  const problem = mapSetProblem(options.maps, options.expectedSha);
+  return problem ? all(problem) : select(options);
+}
+
+/**
  * @param files    changed repository paths
  * @param maps     [{ tests: {path: [files]}, unmapped: {path: reason} }] one per row
  * @param targets  [{ name, path, requiredFeatures }] test targets of the commit
@@ -179,6 +205,7 @@ function selectCmd(args) {
   const meta = metadata();
   const targets = testTargets(meta, root);
   const maps = listAfter(args, '--maps').map(p => JSON.parse(readFileSync(p, 'utf8')));
+  const expectedSha = arg(args, '--expected-sha');
   const [base, head] = [arg(args, '--base'), arg(args, '--head')];
   let files = null;
   if (base && head && !/^0+$/.test(base)) {
@@ -188,7 +215,7 @@ function selectCmd(args) {
   const need = new Set(targets.map(t => t.path));
   for (const m of maps) for (const fs of Object.values(m.tests)) for (const f of fs) if (f.startsWith('tests/')) need.add(f);
   for (const p of need) { try { sources[p] = readFileSync(p, 'utf8'); } catch { sources[p] = ''; } }
-  const sel = select({ files, maps, targets, sources, full: args.includes('--full'), crateGraph: loadCrateGraph(root) });
+  const sel = selectFromMaps({ files, maps, targets, sources, full: args.includes('--full'), expectedSha, crateGraph: loadCrateGraph(root) });
   sel.total = targets.length;
   sel.mapShas = maps.map(m => m.sha);
   writeFileSync(arg(args, '--out'), `${JSON.stringify(sel, null, 1)}\n`);
@@ -270,6 +297,15 @@ function selftest() {
     'crates/core/sefer-registry/src/registry/heap_core/state/depot.rs',
   ]) assert.equal(sel([f]).mode, 'all', f);
   assert.match(names(select({ files: ['src/n.rs'], maps: [row1], targets, sources, full: true })), /^ALL:full/);
+  const mapSha = 'a'.repeat(40);
+  const completeMaps = [
+    { ...row1, sha: mapSha, row: { features: 'production internals' } },
+    { ...row2, sha: mapSha, row: { features: 'all' } },
+  ];
+  assert.equal(selectFromMaps({ files: ['src/n.rs'], maps: completeMaps, targets, sources, full: false, expectedSha: mapSha }).mode, 'subset');
+  assert.match(selectFromMaps({ files: ['src/n.rs'], maps: completeMaps.slice(1), targets, sources, full: false, expectedSha: mapSha }).reason, /incomplete/);
+  assert.match(selectFromMaps({ files: ['src/n.rs'], maps: completeMaps.map(m => ({ ...m, sha: 'b'.repeat(40) })), targets, sources, full: false, expectedSha: mapSha }).reason, /SHA mismatch/);
+  assert.match(selectFromMaps({ files: ['src/n.rs'], maps: completeMaps, targets, sources, full: false }).reason, /head SHA unavailable/);
   assert.match(names(select({ files: ['src/n.rs'], maps: [], targets, sources, full: false })), /^ALL:no test-impact map/);
   assert.match(names(select({ files: null, maps: [row1], targets, sources, full: false })), /^ALL:changed files unknown/);
   // a support file that reads files makes every test that executes it a reader
