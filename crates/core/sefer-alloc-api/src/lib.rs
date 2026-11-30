@@ -208,10 +208,8 @@ unsafe fn resize(
     // SAFETY: successful allocation is distinct from the still-live old block;
     // both ranges cover copied bytes and do not overlap.
     unsafe { ptr::copy_nonoverlapping(ptr.as_ptr(), destination, copied) };
-    if zero_tail && new.size() > copied {
-        // SAFETY: destination's newly allocated range covers the zeroed tail.
-        unsafe { destination.add(copied).write_bytes(0, new.size() - copied) };
-    }
+    // `allocate_zeroed` returned all `new.size()` bytes zeroed and the copy overwrites only the
+    // prefix, so the tail of a `grow_zeroed` result is already zero: no second pass over it.
     // SAFETY: old block is freed only after successful replacement allocation.
     unsafe { allocator.deallocate(ptr, old) };
     Ok(result)
