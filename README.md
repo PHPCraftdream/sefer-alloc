@@ -843,7 +843,7 @@ safe protocol and re-export layer over `proc-memstat`.
 | [`crates/core/sefer-alloc-core/src/alloc_core/large/alloc_core_large_cache_eviction.rs`](crates/core/sefer-alloc-core/src/alloc_core/large/alloc_core_large_cache_eviction.rs) | 4 | Cached Large metadata observation and exclusive eviction access. |
 | [`crates/core/sefer-alloc-core/src/alloc_core/large/large_cache_adaptive.rs`](crates/core/sefer-alloc-core/src/alloc_core/large/large_cache_adaptive.rs) | 2 | J14 (`large-cache-adaptive`): `adaptive_ext` / `adaptive_ref` — the two call-site blocks into `deref_large_cache_extension[_mut]` through which every learned-retention hook reaches the sidecar state |
 | [`crates/core/sefer-alloc-core/src/alloc_core/large/reservation_hooks.rs`](crates/core/sefer-alloc-core/src/alloc_core/large/reservation_hooks.rs) | 1 | Test-only raw large allocation boundary. |
-| [`crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small/alloc_core_small_impl.rs`](crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small/alloc_core_small_impl.rs) | 12 | Small allocation metadata and state-array access during freelist and bump issue. |
+| [`crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small/alloc_core_small_impl.rs`](crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small/alloc_core_small_impl.rs) | 14 | Small allocation metadata and state-array access during freelist and bump issue. |
 | [`crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small/dealloc.rs`](crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small/dealloc.rs) | 2 | Small free state transition and test-only issue-state probe. |
 | [`crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small/directory.rs`](crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small/directory.rs) | 6 | `maybe_materialize_directory` / `directory` / `directory_mut` — internal call-site blocks into `sidecar::deref[_mut]` (R14-9, task #294) Direct header reads for directory node and class synchronization. |
 | [`crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small/find_segment/class_cursor.rs`](crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small/find_segment/class_cursor.rs) | 3 | Mapped Small header reads for class cursor validation and recording. |
@@ -1620,7 +1620,7 @@ acceptance; the historical throughput tables above are not a fresh GO verdict.
 ## Verification evidence
 
 This is a verification-first project, but the terminal-sidecar snapshot still
-needs its acceptance run. The present tree contains **516 integration test files**,
+needs its acceptance run. The present tree contains **517 integration test files**,
 **107 example binaries**, **35 benches**, and **27 root Loom models**
 in `tests/`, plus two member-crate
 real-type suites; **3 libFuzzer targets** in `fuzz/`
@@ -1630,7 +1630,7 @@ and support modules. Nested helpers and fixtures are not separate integration ta
 
 | Tool | What it proves | Where in repo |
 |---|---|---|
-| Unit / integration tests | Construction, edge cases, end-to-end behaviour | `tests/*.rs` (516 files) |
+| Unit / integration tests | Construction, edge cases, end-to-end behaviour | `tests/*.rs` (517 files) |
 | Examples | Executable soak, burn-in, RSS, and macro verification harnesses | `examples/*.rs` (107 files) |
 | Benches | Reproducible performance and gate harnesses | `benches/*.rs` (35 files) |
 | `proptest` differential | Op-stream agreement with a reference model (M1–M4) | `tests/alloc_core_differential.rs`, `tests/differential.rs` |

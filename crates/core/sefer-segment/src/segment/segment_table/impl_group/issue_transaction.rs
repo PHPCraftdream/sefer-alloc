@@ -123,10 +123,18 @@ impl IssueTransaction {
     /// from the inline call this replaces: a route root that differs from
     /// `base`, a missing `prepared(offset, class)` bit, or a failed
     /// `issue_small` each abort — a commit cannot silently half-issue.
+    ///
+    /// # Safety
+    /// The witness carries only an address token: nothing ties it to `table`
+    /// or to the lifetime of the mapping. The caller guarantees that `table` is
+    /// the table whose `prepare_small_issue` produced this witness, that the
+    /// segment behind the witness `base` is still mapped and registered in that
+    /// table when this call runs, and that nothing between prepare and commit
+    /// unregistered or released it.
     #[allow(unsafe_code)]
     #[cfg_attr(not(debug_assertions), inline(always))]
     #[doc(hidden)]
-    pub fn commit(self, table: &SegmentTable) {
+    pub unsafe fn commit(self, table: &SegmentTable) {
         #[cfg(debug_assertions)]
         debug_assert_eq!(
             self.index,
@@ -135,7 +143,7 @@ impl IssueTransaction {
             unsafe { SegmentHeader::segment_id_at(self.base) } as usize,
             "commit: witness index must still be its segment's stamped id",
         );
-        // SAFETY: the private issue witness carries a live owner-side reservation and is used before table mutation/removal.
+        // SAFETY: forwarded from this method's contract: `table` issued the witness and the segment is still mapped and registered in it.
         unsafe { table.issue_small(self.base, self.offset, usize::from(self.class)) };
     }
 }
