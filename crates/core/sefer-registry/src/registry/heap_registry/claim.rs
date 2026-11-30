@@ -106,7 +106,7 @@ impl HeapRegistry {
     #[doc(hidden)]
     #[must_use]
     pub fn dbg_claim_lease() -> Option<HeapLease> {
-        Self::claim_impl(HeapCore::new, |_| {})
+        Self::claim_impl(HeapCore::init_in, |_| {})
     }
 
     /// R6-T03 test-only injection: make `claim_impl`'s constructor call
@@ -200,7 +200,7 @@ impl HeapRegistry {
     pub fn claim_lease() -> Option<HeapLease> {
         // No re-claim-time check: a plain `claim_lease` carries no config to
         // conflict with, so the "already initialised" hook is a no-op.
-        Self::claim_impl(HeapCore::new, |_| {})
+        Self::claim_impl(HeapCore::init_in, |_| {})
     }
 
     /// `claim_lease` with the alloc-decommit config plumbing
@@ -215,7 +215,7 @@ impl HeapRegistry {
     ) -> Option<HeapLease> {
         Self::claim_impl(
             // First materialisation: use the caller's config.
-            |idx| HeapCore::new_with_config(idx, config),
+            |idx, dst| HeapCore::init_in_with_config(idx, dst, config),
             |heap_ptr| {
                 // N2 (task #95): re-claim of an already-materialised slot.
                 // The slot's existing config (set at first materialisation)
@@ -251,12 +251,13 @@ impl HeapRegistry {
     /// the two were near-verbatim copies of the reservation/materialisation/
     /// NUMA-invalidation sequence (R1-11, src review round 1).
     ///
-    /// `materialise(idx)` is called exactly once, only on the FIRST claim of
-    /// a given slot (`!initialised`), to produce the `HeapCore` to write into
-    /// it — `HeapCore::new` for [`claim_lease`](Self::claim_lease),
-    /// `HeapCore::new_with_config` for
-    /// `claim_lease_with_config`. Returning `None`
-    /// (OOM) releases the slot to `FREE` (see [`push_back_after_oom`]); the
+    /// `materialise(idx, dst)` is called exactly once, only on the FIRST claim of
+    /// a given slot (`!initialised`), to build the `HeapCore` IN PLACE in the
+    /// slot's uninitialised storage `dst` — `HeapCore::init_in` for
+    /// [`claim_lease`](Self::claim_lease), `HeapCore::init_in_with_config` for
+    /// `claim_lease_with_config` — so no multi-KiB `HeapCore` temporary is
+    /// moved into the slot. Returning `false` (OOM; nothing was written)
+    /// releases the slot to `FREE` (see [`push_back_after_oom`]); the
     /// claim continues through recovery rather than returning a null pointer.
     ///
     /// A CONSTRUCTOR OOM no longer returns immediately: like a chunk OOM it
@@ -288,7 +289,7 @@ impl HeapRegistry {
     /// — the slot was already LIVE + initialised when the FREE→LIVE CAS won.
     fn claim_impl<M, R>(mut materialise: M, on_already_initialised: R) -> Option<HeapLease>
     where
-        M: FnMut(u32) -> Option<HeapCore>,
+        M: FnMut(u32, &mut core::mem::MaybeUninit<HeapCore>) -> bool,
         R: FnOnce(*mut HeapCore),
     {
         let mut failed_chunk = None;
@@ -403,44 +404,43 @@ impl HeapRegistry {
                 let heap_ptr = slot.heap.get();
                 #[cfg(feature = "internals")]
                 let made = if DBG_INJECT_CTOR_OOM.load(Ordering::Relaxed) {
-                    None
+                    false
                 } else {
-                    materialise(idx as u32)
+                    // SAFETY: sole writer, uninitialised slot, first claim.
+                    materialise(idx as u32, unsafe { &mut *heap_ptr })
                 };
                 #[cfg(not(feature = "internals"))]
-                let made = materialise(idx as u32);
-                match made {
-                    // SAFETY: sole writer, uninitialised slot, first claim.
-                    Some(hc) => unsafe { heap_ptr.cast::<HeapCore>().write(hc) },
-                    None => {
-                        // R6-T03: construction OOM releases the slot to FREE
-                        // (M-5, same shape as `recycle`) WITHOUT taking the
-                        // hint, then keeps the loop going through the
-                        // recovery scan — symmetric with the chunk-OOM path
-                        // above. One recovery attempt max: a constructor that
-                        // keeps failing must not spin between uninitialised
-                        // slots.
-                        push_back_after_oom(reg, slot, idx as u32);
-                        if ctor_oom_retries >= 1 {
-                            return None;
-                        }
-                        ctor_oom_retries += 1;
-                        failed_chunk = Some(idx);
-                        continue;
+                // SAFETY: sole writer, uninitialised slot, first claim.
+                let made = materialise(idx as u32, unsafe { &mut *heap_ptr });
+                if !made {
+                    // R6-T03: construction OOM releases the slot to FREE
+                    // (M-5, same shape as `recycle`) WITHOUT taking the
+                    // hint, then keeps the loop going through the
+                    // recovery scan — symmetric with the chunk-OOM path
+                    // above. One recovery attempt max: a constructor that
+                    // keeps failing must not spin between uninitialised
+                    // slots.
+                    push_back_after_oom(reg, slot, idx as u32);
+                    if ctor_oom_retries >= 1 {
+                        return None;
                     }
+                    ctor_oom_retries += 1;
+                    failed_chunk = Some(idx);
+                    continue;
                 }
                 // W3: plant this heap's stable handles to its slot-resident
                 // diagnostic hit counters, now that the `HeapCore` is materialised
                 // in the slot. See `bind_slot_counters`.
-                // SAFETY: we just `write`(hc) into this slot's `UnsafeCell` and are
-                // its sole writer (the FREE→LIVE CAS winner); no other thread holds
-                // a reference to it yet (`initialised` not yet published).
+                // SAFETY: `materialise` just built the `HeapCore` in this slot's
+                // `UnsafeCell` and we are its sole writer (the FREE→LIVE CAS winner);
+                // no other thread holds a reference to it yet (`initialised` not yet
+                // published).
                 unsafe { bind_slot_counters(slot, heap_ptr.cast::<HeapCore>()) };
                 // Publish readiness: Release-store `initialised = true` ONLY
-                // now that `heap_ptr.write(hc)` has fully completed (task #133
+                // now that `materialise` has fully built the heap in place (task #133
                 // hardening — see `HeapSlot::initialised`'s doc comment for the
                 // UB window this closes: `count`/`generation` alone are bumped
-                // BEFORE `HeapCore::new()` runs and are NOT safe gates for a
+                // BEFORE the constructor runs and are NOT safe gates for a
                 // cross-thread reader to dereference `heap`). This Release
                 // store is the publish half of the HB pair; diagnostic
                 // aggregation readers (`tcache_hits_total`,
