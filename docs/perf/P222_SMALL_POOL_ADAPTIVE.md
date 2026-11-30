@@ -10,6 +10,6 @@ The G1 paired runner replaces a custom synthetic probe because it measures the a
 node scripts/p222_g1_regrow_paired.mjs --pairs 20 --seed 1 --scale 0.5
 ```
 
-The command is not yet executed; it is intended to produce paired-run output and artifacts under `target/p222-g1-paired`. No measurement result or performance conclusion is claimed. No workflow is changed.
+The command writes paired-run output and artifacts under `target/p222-g1-paired`. The manual workflow `.github/workflows/p222-g1-paired.yml` (`workflow_dispatch` only) runs it on a hosted Linux runner and uploads that directory as the artifact `p222-g1-paired-<run id>`. No measurement result or performance conclusion is claimed here; a result is recorded in a separate report derived from the artifact.
 
-The adaptive feature remains opt-in and the measurement runner is not wired to an existing manual workflow that directly runs this G1 judge.
+The adaptive feature remains opt-in. `p222-g1-paired.yml` is not part of the ordinary pull-request path and is never triggered automatically.

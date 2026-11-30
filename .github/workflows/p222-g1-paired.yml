@@ -1,0 +1,39 @@
+name: p222-g1-paired
+
+# Task #222 decision measurement: G1's `regrow` workload, SeferAlloc with `small-pool-adaptive` OFF
+# versus ON, paired A/B/B/A, on a hosted Linux runner. Manual only (`workflow_dispatch`): it is
+# never part of the ordinary PR path. `scripts/p222_g1_regrow_paired.mjs` builds the two binaries,
+# checks every launch's config/activation evidence and preserves the raw per-launch report; this
+# workflow only runs it and uploads what it wrote. The runner is a shared VM, so the comparison is
+# the ratio of means over all launches of both arms, not a claim about absolute time.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  paired:
+    name: G1 regrow paired OFF/ON (small-pool-adaptive)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Record the machine
+        run: |
+          uname -a
+          nproc
+          grep -m1 'model name' /proc/cpuinfo
+          grep -E 'MemTotal|MemAvailable' /proc/meminfo
+          cat /sys/kernel/mm/transparent_hugepage/enabled || true
+      - name: Paired measurement
+        run: node scripts/p222_g1_regrow_paired.mjs --pairs 20 --seed 1 --scale 0.5
+      - name: Upload the raw evidence
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: p222-g1-paired-${{ github.run_id }}
+          path: target/p222-g1-paired/
+          retention-days: 30
