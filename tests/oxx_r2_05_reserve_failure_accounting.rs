@@ -68,6 +68,15 @@ struct Allow {
 
 const ALLOWLIST: &[Allow] = &[
     Allow {
+        file: "crates/core/sefer-segment/src/segment/remote_bitmap/sidecar_bitmap/leaf_classes.rs",
+        func: "take",
+        requires_failed_counter: false,
+        note: "leaf_pool::take is NOT a segment reservation (the huge-page-eligible slab of the \
+               sidecar class-code leaf chunks) — SEGMENTS_RESERVE_FAILED_TOTAL's own doc \
+               restricts it to \"a segment-reservation path\"; a refusal surfaces as a null \
+               chunk, i.e. the same spill-OOM as a System refusal",
+    },
+    Allow {
         file: "crates/platform/sefer-platform/src/os.rs",
         func: "reserve",
         requires_failed_counter: true,

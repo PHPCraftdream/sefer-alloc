@@ -33,6 +33,105 @@ const CHUNK_LEAVES: usize = 16;
 const CHUNK_BYTES: usize = CHUNK_LEAVES * LEAF_GRANULES;
 const CHUNKS: usize = LEAVES / CHUNK_LEAVES;
 
+/// First slab-chunk index served by the process-wide huge-page-eligible leaf
+/// pool (`leaf_pool`); chunks below it come from `System`, so a heap with few
+/// promoted leaves keeps the lean 4 KiB behaviour. `usize::MAX` disables the
+/// pool (the sweep's pool-off arm); non-Linux, miri and loom builds never use
+/// it (`from_pool`). 4 was measured against 16 and "off"
+/// (`docs/perf/P253_G1_LEAFPOOL_LINUX.md`); the `// SWEEP` marker is what
+/// `.github/workflows/g1-leafpool-paired.yml` rewrites.
+#[cfg(all(target_os = "linux", not(miri), not(loom)))]
+const POOL_FROM_CHUNK: usize = 4; // SWEEP
+
+/// Whether chunk `chunk` of a table comes from the pool.
+#[cfg(all(target_os = "linux", not(miri), not(loom)))]
+const fn from_pool(chunk: usize) -> bool {
+    chunk >= POOL_FROM_CHUNK
+}
+#[cfg(not(all(target_os = "linux", not(miri), not(loom))))]
+const fn from_pool(_chunk: usize) -> bool {
+    false
+}
+
+/// Process-wide pool of `CHUNK_BYTES` leaf chunks carved from 2 MiB aligned
+/// slabs that are advised `MADV_HUGEPAGE`: one huge fault instead of 512 small
+/// ones for the sidecar class-code tables of dense heaps. Free chunks are kept
+/// on an intrusive list (the first word of a free chunk links the next), so the
+/// pool never allocates through the global allocator. Slabs live for the
+/// process; chunks are recycled by `give`.
+#[cfg(all(target_os = "linux", not(miri), not(loom)))]
+mod leaf_pool {
+    use super::CHUNK_BYTES;
+    use std::sync::Mutex;
+
+    const SLAB_BYTES: usize = 2 * 1024 * 1024;
+
+    struct Pool {
+        free: *mut u8,
+        cur: *mut u8,
+        left: usize,
+    }
+
+    // SAFETY: the pointers name process-lifetime slab memory that only this
+    // module touches, always under the lock.
+    unsafe impl Send for Pool {}
+
+    static POOL: Mutex<Pool> = Mutex::new(Pool {
+        free: core::ptr::null_mut(),
+        cur: core::ptr::null_mut(),
+        left: 0,
+    });
+
+    /// A `CHUNK_BYTES` chunk (fresh OS pages or recycled), or null when the OS
+    /// refuses a slab.
+    pub(super) fn take() -> *mut u8 {
+        let mut p = POOL.lock().unwrap_or_else(|e| e.into_inner());
+        if !p.free.is_null() {
+            let chunk = p.free;
+            // SAFETY: a free chunk is pool-owned, CHUNK_BYTES long, and its
+            // first word holds the next free chunk (written by `give`).
+            p.free = unsafe { chunk.cast::<*mut u8>().read() };
+            return chunk;
+        }
+        if p.left == 0 {
+            let Some(slab) = aligned_vmem::reserve_aligned(SLAB_BYTES, SLAB_BYTES) else {
+                return core::ptr::null_mut();
+            };
+            let _ = slab.advise_huge_pages();
+            // Process-lifetime slab: the reservation is deliberately never released.
+            let (base, _, _) = slab.into_parts();
+            p.cur = base;
+            p.left = SLAB_BYTES;
+        }
+        let chunk = p.cur;
+        // SAFETY: `left >= CHUNK_BYTES`, so the carve stays inside the slab.
+        p.cur = unsafe { chunk.add(CHUNK_BYTES) };
+        p.left -= CHUNK_BYTES;
+        chunk
+    }
+
+    /// Return a chunk taken by `take`.
+    ///
+    /// # Safety
+    /// `chunk` came from `take`, is not referenced any more and is given back once.
+    pub(super) unsafe fn give(chunk: *mut u8) {
+        let mut p = POOL.lock().unwrap_or_else(|e| e.into_inner());
+        // SAFETY: the caller grants exclusive ownership of the chunk; its first
+        // word becomes the free-list link.
+        unsafe { chunk.cast::<*mut u8>().write(p.free) };
+        p.free = chunk;
+    }
+}
+
+#[cfg(all(target_os = "linux", not(miri), not(loom)))]
+use leaf_pool::{give as pool_give, take as pool_take};
+#[cfg(not(all(target_os = "linux", not(miri), not(loom))))]
+fn pool_take() -> *mut u8 {
+    core::ptr::null_mut()
+}
+#[cfg(not(all(target_os = "linux", not(miri), not(loom))))]
+unsafe fn pool_give(_chunk: *mut u8) {}
+
 /// Run-level batch-issue cursor: the leaf a refill batch is currently issuing
 /// into, its backing pointer resolved once at the leaf CHANGE (via
 /// `ClassLeaves::prepare_leaf` or `ClassLeaves::resolve_leaf`) and reused
@@ -78,7 +177,7 @@ static FREE_BYTES: AtomicUsize = AtomicUsize::new(0);
 static ALLOC_COUNT: AtomicUsize = AtomicUsize::new(0);
 #[cfg(feature = "internals")]
 static FREE_COUNT: AtomicUsize = AtomicUsize::new(0);
-// Actual System chunk requests (the counters above count promoted leaves).
+// Actual leaf chunk requests, System or pool (the counters above count promoted leaves).
 #[cfg(feature = "internals")]
 static CHUNK_ALLOC_COUNT: AtomicUsize = AtomicUsize::new(0);
 #[cfg(feature = "internals")]
@@ -184,9 +283,13 @@ impl ClassLeaves {
         if slot == 0 {
             let layout = Layout::array::<AtomicU8>(CHUNK_BYTES)
                 .unwrap_or_else(|_| fatal(b"leaf_classes: sidecar bitmap layout overflow\n"));
-            // SAFETY: the System span has this exact layout and is
-            // owner-private until its slots are initialized and published.
-            let fresh = unsafe { System.alloc(layout) }.cast::<AtomicU8>();
+            let fresh = if from_pool(chunk) {
+                pool_take().cast::<AtomicU8>()
+            } else {
+                // SAFETY: the System span has this exact layout and is
+                // owner-private until its slots are initialized and published.
+                unsafe { System.alloc(layout) }.cast::<AtomicU8>()
+            };
             if fresh.is_null() {
                 return fresh;
             }
@@ -527,13 +630,21 @@ impl ClassLeaves {
     fn free_chunks(&mut self) {
         let layout = Layout::array::<AtomicU8>(CHUNK_BYTES)
             .unwrap_or_else(|_| fatal(b"leaf_classes: sidecar bitmap layout overflow\n"));
-        for slot in &self.chunks {
+        for (chunk, slot) in self.chunks.iter().enumerate() {
             let ptr = slot.load(Ordering::Relaxed);
             if !ptr.is_null() {
-                // SAFETY: promotion stored a genuine System allocation with
-                // this layout in every non-null slab slot; Drop runs after
-                // unlink, so no scanner or pin still references its leaves.
-                unsafe { System.dealloc(ptr.cast(), layout) };
+                if from_pool(chunk) {
+                    // SAFETY: promotion stored a pool chunk in every non-null
+                    // slot from `POOL_FROM_CHUNK` on; Drop runs after unlink,
+                    // so no scanner or pin still references its leaves.
+                    unsafe { pool_give(ptr.cast()) };
+                } else {
+                    // SAFETY: promotion stored a genuine System allocation with
+                    // this layout in every non-null slot below `POOL_FROM_CHUNK`;
+                    // Drop runs after unlink, so no scanner or pin still
+                    // references its leaves.
+                    unsafe { System.dealloc(ptr.cast(), layout) };
+                }
                 #[cfg(feature = "internals")]
                 Self::record_chunk_free();
             }
