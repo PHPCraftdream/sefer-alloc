@@ -5,6 +5,8 @@
 //! reclaim still reads the state byte. Identity/free-list and credit fields are bookkeeping.
 #![cfg(all(loom, feature = "alloc-global", feature = "alloc-xthread"))]
 mod alloc_core {
+    // The leaf pool needs the OS layer; the harness allocates chunks directly.
+    include!("leaf_slab_stub/stub.rs");
     // Mirrors `alloc_core::state_byte::StateByte::shadow_reject` for the source-included
     // `SidecarBitmap::publish` (a debug-build abort for a rejected misuse; loom models do not take it).
     #[allow(dead_code)]

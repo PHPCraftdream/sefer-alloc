@@ -21,6 +21,7 @@ use std::cell::Cell;
 
 use super::{AtomicPtr, AtomicU64, AtomicU8, Ordering};
 use crate::alloc_core::fatal::fatal;
+use crate::alloc_core::leaf_slab::{give as pool_give, take as pool_take};
 use crate::alloc_core::size_classes::SMALL_CLASS_COUNT;
 
 const LEAF_GRANULES: usize = 256;
@@ -32,6 +33,18 @@ const PRESENT_WORDS: usize = LEAVES / u64::BITS as usize;
 const CHUNK_LEAVES: usize = 16;
 const CHUNK_BYTES: usize = CHUNK_LEAVES * LEAF_GRANULES;
 const CHUNKS: usize = LEAVES / CHUNK_LEAVES;
+
+/// First slab-chunk index served by the process-wide huge-page-eligible leaf
+/// pool (`leaf_slab`); chunks below it come from `System`, so a heap with few
+/// promoted leaves keeps the lean 4 KiB behaviour. 4 was measured against 16
+/// and "off" (`docs/perf/P253_G1_LEAFPOOL_LINUX.md`); the `// SWEEP` marker is
+/// what `.github/workflows/g1-leafpool-paired.yml` rewrites.
+const POOL_FROM_CHUNK: usize = 4; // SWEEP
+
+/// Whether chunk `chunk` of a table comes from the pool: on Linux only.
+const fn from_pool(chunk: usize) -> bool {
+    cfg!(target_os = "linux") && chunk >= POOL_FROM_CHUNK
+}
 
 /// Run-level batch-issue cursor: the leaf a refill batch is currently issuing
 /// into, its backing pointer resolved once at the leaf CHANGE (via
@@ -78,7 +91,7 @@ static FREE_BYTES: AtomicUsize = AtomicUsize::new(0);
 static ALLOC_COUNT: AtomicUsize = AtomicUsize::new(0);
 #[cfg(feature = "internals")]
 static FREE_COUNT: AtomicUsize = AtomicUsize::new(0);
-// Actual System chunk requests (the counters above count promoted leaves).
+// Actual leaf chunk requests, System or pool (the counters above count promoted leaves).
 #[cfg(feature = "internals")]
 static CHUNK_ALLOC_COUNT: AtomicUsize = AtomicUsize::new(0);
 #[cfg(feature = "internals")]
@@ -184,9 +197,13 @@ impl ClassLeaves {
         if slot == 0 {
             let layout = Layout::array::<AtomicU8>(CHUNK_BYTES)
                 .unwrap_or_else(|_| fatal(b"leaf_classes: sidecar bitmap layout overflow\n"));
-            // SAFETY: the System span has this exact layout and is
-            // owner-private until its slots are initialized and published.
-            let fresh = unsafe { System.alloc(layout) }.cast::<AtomicU8>();
+            let fresh = if from_pool(chunk) {
+                pool_take(CHUNK_BYTES).cast::<AtomicU8>()
+            } else {
+                // SAFETY: the System span has this exact layout and is
+                // owner-private until its slots are initialized and published.
+                unsafe { System.alloc(layout) }.cast::<AtomicU8>()
+            };
             if fresh.is_null() {
                 return fresh;
             }
@@ -527,13 +544,21 @@ impl ClassLeaves {
     fn free_chunks(&mut self) {
         let layout = Layout::array::<AtomicU8>(CHUNK_BYTES)
             .unwrap_or_else(|_| fatal(b"leaf_classes: sidecar bitmap layout overflow\n"));
-        for slot in &self.chunks {
+        for (chunk, slot) in self.chunks.iter().enumerate() {
             let ptr = slot.load(Ordering::Relaxed);
             if !ptr.is_null() {
-                // SAFETY: promotion stored a genuine System allocation with
-                // this layout in every non-null slab slot; Drop runs after
-                // unlink, so no scanner or pin still references its leaves.
-                unsafe { System.dealloc(ptr.cast(), layout) };
+                if from_pool(chunk) {
+                    // SAFETY: promotion stored a pool chunk in every non-null
+                    // slot from `POOL_FROM_CHUNK` on; Drop runs after unlink,
+                    // so no scanner or pin still references its leaves.
+                    unsafe { pool_give(ptr.cast()) };
+                } else {
+                    // SAFETY: promotion stored a genuine System allocation with
+                    // this layout in every non-null slot below `POOL_FROM_CHUNK`;
+                    // Drop runs after unlink, so no scanner or pin still
+                    // references its leaves.
+                    unsafe { System.dealloc(ptr.cast(), layout) };
+                }
                 #[cfg(feature = "internals")]
                 Self::record_chunk_free();
             }

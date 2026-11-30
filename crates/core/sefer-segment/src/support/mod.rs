@@ -17,6 +17,8 @@ pub mod continuation_bounds_impl;
 pub mod counters_impl;
 #[path = "../segment/support/segment_directory/directory_stats.rs"]
 pub mod directory_stats;
+#[path = "facade/leaf_slab.rs"]
+pub(crate) mod leaf_slab;
 #[path = "node.rs"]
 #[doc(hidden)]
 pub mod node_impl;

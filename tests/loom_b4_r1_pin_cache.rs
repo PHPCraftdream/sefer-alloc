@@ -223,6 +223,8 @@ mod alloc_core {
             std::process::abort()
         }
     }
+    // The leaf pool needs the OS layer; the harness allocates chunks directly.
+    include!("leaf_slab_stub/stub.rs");
     // Full production geometry (`crates/core/sefer-alloc-core/src/alloc_core/platform/os.rs`): LIB
     // builds under `--cfg loom` compile the same constant, so the model
     // MUST NOT shrink it (see the header). Pending words: 4096.

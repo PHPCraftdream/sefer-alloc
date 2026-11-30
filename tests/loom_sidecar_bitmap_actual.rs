@@ -37,6 +37,8 @@ mod alloc_core {
             std::process::abort()
         }
     }
+    // The leaf pool needs the OS layer; the harness allocates chunks directly.
+    include!("leaf_slab_stub/stub.rs");
     pub mod os {
         /// 3 pending words at `MIN_BLOCK = 16`.
         pub const SEGMENT: usize = 3 * 64 * 16;
