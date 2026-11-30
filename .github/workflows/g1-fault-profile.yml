@@ -2,9 +2,11 @@ name: g1-fault-profile
 
 # Where do the page faults of the G1 judge come from? On the hosted runner SeferAlloc takes several times
 # more page faults than mimalloc in most scenarios (see the g1-wild-judge result). This workflow attributes
-# them: `perf record -e page-faults` per faulting function and a `strace -c` census of the memory-management
-# system calls, for each arm of a few scenarios. Manual only (`workflow_dispatch`); no source change; it
-# measures the same example binary the judge runs. Everything it prints is also uploaded as an artifact.
+# them, for each arm of a few scenarios: `perf record -e page-faults` with frame-pointer call chains,
+# `perf stat` fault counts, a `strace -c` census of the memory-management system calls, and `strace -k`
+# stack traces of mmap/munmap/brk/madvise (which code path issued each call). Manual only
+# (`workflow_dispatch`); no source change; it measures the same example the judge runs, built with frame
+# pointers and line tables so the stacks are readable. Everything it prints is also uploaded as an artifact.
 
 on:
   workflow_dispatch:
@@ -28,36 +30,47 @@ jobs:
           grep -E 'MemTotal|MemAvailable' /proc/meminfo
           cat /sys/kernel/mm/transparent_hugepage/enabled || true
           cat /sys/kernel/mm/transparent_hugepage/defrag || true
+          cat /proc/sys/kernel/perf_event_paranoid || true
       - name: Install perf and strace
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y strace linux-tools-common linux-tools-generic || true
           sudo apt-get install -y "linux-tools-$(uname -r)" || true
-          ls /usr/lib/linux-tools/*/perf || true
+          strace -V | head -1
+          # The package layout differs between Ubuntu releases: list what was installed, do not assume a path.
+          find /usr -type f -name perf 2>/dev/null || true
       - name: Build the judge example
-        run: CARGO_PROFILE_RELEASE_DEBUG=line-tables-only cargo build --release --example g1_wild_judge --features production
+        run: RUSTFLAGS="-C force-frame-pointers=yes" CARGO_PROFILE_RELEASE_DEBUG=line-tables-only CARGO_PROFILE_RELEASE_STRIP=none cargo build --release --example g1_wild_judge --features production
       - name: Attribute the faults
         run: |
           mkdir -p target/g1-fault-profile
           BIN=target/release/examples/g1_wild_judge
-          PERF=$(ls /usr/lib/linux-tools/*/perf 2>/dev/null | head -1 || true)
+          PERF=""
+          for c in $(find /usr -type f -name perf -perm -u+x 2>/dev/null); do
+            if "$c" --version > /dev/null 2>&1; then PERF="$c"; break; fi
+          done
           echo "perf binary: ${PERF:-none}"
+          if [ -n "$PERF" ]; then "$PERF" --version; fi
           for sc in grow1k growmix wild phase; do
             for arm in sefer mi; do
               out=target/g1-fault-profile/${sc}-${arm}
               echo "=== $sc $arm"
               strace -f -c -o "$out.strace.txt" "$BIN" "$sc" "$arm" 1 1 > "$out.stdout.txt" 2> "$out.stderr.txt" || true
               head -14 "$out.strace.txt" || true
+              strace -f -k -e trace=brk,mmap,munmap,mremap,madvise -o "$out.stack.txt" "$BIN" "$sc" "$arm" 1 1 > /dev/null 2> "$out.stack.err.txt" || true
+              wc -l "$out.stack.txt" || true
+              head -3 "$out.stack.err.txt" || true
               if [ -n "$PERF" ]; then
                 sudo "$PERF" stat -e page-faults,minor-faults,major-faults -o "$out.perfstat.txt" "$BIN" "$sc" "$arm" 1 1 > /dev/null 2>&1 || true
-                sudo "$PERF" record -e page-faults -c 1 -o "$out.perf.data" "$BIN" "$sc" "$arm" 1 1 > /dev/null 2>&1 || true
-                sudo "$PERF" report -i "$out.perf.data" --stdio --sort sym --percent-limit 0.5 > "$out.report.txt" 2>&1 || true
-                sudo "$PERF" report -i "$out.perf.data" --stdio --sort dso > "$out.dso.txt" 2>&1 || true
-                head -30 "$out.report.txt" || true
-                rm -f "$out.perf.data"
+                sudo "$PERF" record -e page-faults -c 1 --call-graph fp -o "$out.perf.data" "$BIN" "$sc" "$arm" 1 1 > /dev/null 2> "$out.perf.err.txt" || true
+                sudo "$PERF" report -i "$out.perf.data" --stdio --no-children --sort sym --percent-limit 0.5 -g caller,0.5,callee,function,percent > "$out.report.txt" 2>&1 || true
+                sudo "$PERF" report -i "$out.perf.data" --stdio --no-children --sort dso -g none > "$out.dso.txt" 2>&1 || true
+                head -40 "$out.report.txt" || true
+                sudo rm -f "$out.perf.data"
               fi
             done
           done
+          sudo chown -R "$(id -u):$(id -g)" target/g1-fault-profile || true
       - name: Upload the evidence
         if: always()
         uses: actions/upload-artifact@v6
