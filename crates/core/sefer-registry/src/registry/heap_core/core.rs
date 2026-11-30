@@ -314,6 +314,53 @@ impl HeapCore {
         })
     }
 
+    /// In-place twin of [`new`](Self::new): writes the heap into `dst` instead of returning it by
+    /// value, so `HeapRegistry::claim_impl` does not move the whole multi-KiB `HeapCore` into the
+    /// registry slot (one `memcpy` per first claim whose cost swings with the struct's size and
+    /// alignment). Returns `false`, with nothing written, on primordial OOM. The struct literal is
+    /// exhaustive like `new`'s, so a field added to one and not the other does not compile.
+    #[must_use]
+    #[allow(unsafe_code)] // P2.2: scoped to this method; same caller-lease contract as `new`.
+    pub(crate) fn init_in(id: u32, dst: &mut core::mem::MaybeUninit<Self>) -> bool {
+        // SAFETY: same owner-id protocol as [`new`](Self::new): `id` names a lease-held registry
+        // slot (won exclusively via the FREE→LIVE CAS in `HeapRegistry::claim_impl`) or the
+        // non-slot `OWNER_ID_FALLBACK` sentinel; the core is installed in that same slot before
+        // any allocation is issued, per `AllocCore::new_with_owner`'s contract.
+        let Some(core) = (unsafe { AllocCore::new_with_owner(id) }) else {
+            return false;
+        };
+        dst.write(Self {
+            id,
+            core,
+            #[cfg(all(feature = "alloc-global", feature = "alloc-xthread"))]
+            background_cursor: (0, 0),
+            #[cfg(all(
+                feature = "alloc-global",
+                feature = "alloc-xthread",
+                feature = "fastbin"
+            ))]
+            large_hot_cursor: 0,
+            #[cfg(all(feature = "alloc-global", feature = "fastbin"))]
+            tcache: crate::registry::heap_core::state::tcache::Tcache::new(),
+            #[cfg(all(feature = "alloc-global", feature = "fastbin"))]
+            depot: None,
+            #[cfg(all(
+                feature = "alloc-global",
+                feature = "fastbin",
+                feature = "alloc-decommit"
+            ))]
+            depot_budget: crate::alloc_core::LargeCacheConfig::DEFAULT.resolved_depot_budget_bytes()
+                as u32,
+            // W3: the counter now lives in the owning HeapSlot; this handle
+            // is planted by `HeapRegistry::claim_lease` (via `bind_tcache_hits`)
+            // right after the slot binds. `None` until then (never observed on
+            // any alloc path — alloc runs only after claim_lease planted it).
+            #[cfg(all(feature = "alloc-global", feature = "fastbin"))]
+            tcache_hits: None,
+        });
+        true
+    }
+
     /// Construct a fresh heap value bound to slot `id`, using `config` to
     /// tune the large-segment free-cache. Only present under `alloc-decommit`.
     ///
@@ -363,6 +410,52 @@ impl HeapCore {
             #[cfg(all(feature = "alloc-global", feature = "fastbin"))]
             tcache_hits: None,
         })
+    }
+
+    /// In-place twin of [`new_with_config`](Self::new_with_config); see [`init_in`](Self::init_in).
+    #[cfg(feature = "alloc-decommit")]
+    #[must_use]
+    pub(crate) fn init_in_with_config(
+        id: u32,
+        dst: &mut core::mem::MaybeUninit<Self>,
+        config: crate::alloc_core::LargeCacheConfig,
+    ) -> bool {
+        // The route pin cache is per thread and its producer threads often
+        // never bind a heap (foreign frees do not), so its slot count is a
+        // process-wide setting: the first config materialised wins and a
+        // different later value is ignored.
+        #[cfg(feature = "alloc-xthread")]
+        let _ = publish_configured_slots(config.resolved_route_pin_cache_slots());
+        // SAFETY: same owner-id protocol as [`new_with_config`](Self::new_with_config).
+        #[allow(unsafe_code)] // P2.2: scoped to this unsafe block; contract above.
+        let Some(core) = (unsafe { AllocCore::new_with_config_for_owner(config, id) }) else {
+            return false;
+        };
+        dst.write(Self {
+            id,
+            core,
+            #[cfg(all(feature = "alloc-global", feature = "alloc-xthread"))]
+            background_cursor: (0, 0),
+            #[cfg(all(
+                feature = "alloc-global",
+                feature = "alloc-xthread",
+                feature = "fastbin"
+            ))]
+            large_hot_cursor: 0,
+            #[cfg(all(feature = "alloc-global", feature = "fastbin"))]
+            tcache: crate::registry::heap_core::state::tcache::Tcache::new(),
+            #[cfg(all(feature = "alloc-global", feature = "fastbin"))]
+            depot: None,
+            #[cfg(all(feature = "alloc-global", feature = "fastbin"))]
+            depot_budget: config.resolved_depot_budget_bytes() as u32,
+            // W3: the counter now lives in the owning HeapSlot; this handle
+            // is planted by `HeapRegistry::claim_lease` (via `bind_tcache_hits`)
+            // right after the slot binds. `None` until then (never observed on
+            // any alloc path — alloc runs only after claim_lease planted it).
+            #[cfg(all(feature = "alloc-global", feature = "fastbin"))]
+            tcache_hits: None,
+        });
+        true
     }
 
     /// The slot index this heap is bound to. The current lease-release caller
