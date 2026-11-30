@@ -37,6 +37,13 @@ mod alloc_core {
             std::process::abort()
         }
     }
+    // The leaf pool needs the OS; the model never promotes past the System-backed chunks.
+    pub(crate) mod leaf_slab {
+        pub fn take(_chunk_bytes: usize) -> *mut u8 {
+            core::ptr::null_mut()
+        }
+        pub unsafe fn give(_chunk: *mut u8) {}
+    }
     pub mod os {
         /// 3 pending words at `MIN_BLOCK = 16`.
         pub const SEGMENT: usize = 3 * 64 * 16;

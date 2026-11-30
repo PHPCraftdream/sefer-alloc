@@ -809,6 +809,7 @@ safe protocol and re-export layer over `proc-memstat`.
 | [`crates/core/sefer-segment/src/segment/segment_route/route_state/small_sidecar.rs`](crates/core/sefer-segment/src/segment/segment_route/route_state/small_sidecar.rs) | 1 | In-place construction of the pending words and adaptive class map before publication. |
 | [`crates/core/sefer-segment/src/segment/segment_table/impl_group/routing/route_slots.rs`](crates/core/sefer-segment/src/segment/segment_table/impl_group/routing/route_slots.rs) | 1 | System-backed owner-only registration handles; unlink before segment OS release without GlobalAlloc recursion. |
 | [`crates/core/sefer-segment/src/support/continuation_bounds.rs`](crates/core/sefer-segment/src/support/continuation_bounds.rs) | 1 | Caches segment-relative bounds for owner-only freelist walks. |
+| [`crates/core/sefer-segment/src/support/facade/leaf_slab.rs`](crates/core/sefer-segment/src/support/facade/leaf_slab.rs) | 1 | Process-wide pool of sidecar leaf chunks: free-list links stored in free chunks and slab carving under the pool lock; the slab is reserved and advised through `aligned-vmem`. |
 | [`crates/core/sefer-segment/src/support/node.rs`](crates/core/sefer-segment/src/support/node.rs) | 1 | Reads and writes intrusive freelist links stored inside freed blocks. |
 | [`crates/platform/aligned-vmem/src/lib.rs`](crates/platform/aligned-vmem/src/lib.rs) | 1 | OS reservation, commit, decommit, and release of aligned virtual memory. |
 | [`crates/platform/numa-shim/src/lib.rs`](crates/platform/numa-shim/src/lib.rs) | 1 | Direct OS calls for NUMA detection and placement. |
@@ -1620,7 +1621,7 @@ acceptance; the historical throughput tables above are not a fresh GO verdict.
 ## Verification evidence
 
 This is a verification-first project, but the terminal-sidecar snapshot still
-needs its acceptance run. The present tree contains **517 integration test files**,
+needs its acceptance run. The present tree contains **518 integration test files**,
 **107 example binaries**, **35 benches**, and **27 root Loom models**
 in `tests/`, plus two member-crate
 real-type suites; **3 libFuzzer targets** in `fuzz/`
@@ -1630,7 +1631,7 @@ and support modules. Nested helpers and fixtures are not separate integration ta
 
 | Tool | What it proves | Where in repo |
 |---|---|---|
-| Unit / integration tests | Construction, edge cases, end-to-end behaviour | `tests/*.rs` (517 files) |
+| Unit / integration tests | Construction, edge cases, end-to-end behaviour | `tests/*.rs` (518 files) |
 | Examples | Executable soak, burn-in, RSS, and macro verification harnesses | `examples/*.rs` (107 files) |
 | Benches | Reproducible performance and gate harnesses | `benches/*.rs` (35 files) |
 | `proptest` differential | Op-stream agreement with a reference model (M1–M4) | `tests/alloc_core_differential.rs`, `tests/differential.rs` |

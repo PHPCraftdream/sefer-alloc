@@ -223,6 +223,13 @@ mod alloc_core {
             std::process::abort()
         }
     }
+    // The leaf pool needs the OS; the model never promotes past the System-backed chunks.
+    pub(crate) mod leaf_slab {
+        pub fn take(_chunk_bytes: usize) -> *mut u8 {
+            core::ptr::null_mut()
+        }
+        pub unsafe fn give(_chunk: *mut u8) {}
+    }
     // Full production geometry (`crates/core/sefer-alloc-core/src/alloc_core/platform/os.rs`): LIB
     // builds under `--cfg loom` compile the same constant, so the model
     // MUST NOT shrink it (see the header). Pending words: 4096.
