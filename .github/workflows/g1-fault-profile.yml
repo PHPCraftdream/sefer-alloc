@@ -1,12 +1,13 @@
 name: g1-fault-profile
 
-# Where do the page faults of the G1 judge come from? On the hosted runner SeferAlloc takes several times
-# more page faults than mimalloc in most scenarios (see the g1-wild-judge result). This workflow attributes
-# them, for each arm of a few scenarios: `perf record -e page-faults` with frame-pointer call chains,
-# `perf stat` fault counts, a `strace -c` census of the memory-management system calls, and `strace -k`
-# stack traces of mmap/munmap/brk/madvise (which code path issued each call). Manual only
-# (`workflow_dispatch`); no source change; it measures the same example the judge runs, built with frame
-# pointers and line tables so the stacks are readable. Everything it prints is also uploaded as an artifact.
+# Where do the page faults and the user time of the G1 judge come from? On the hosted runner SeferAlloc is
+# slower than mimalloc in most scenarios and takes several times more page faults (see the g1-wild-judge
+# result). This workflow attributes both, for each arm of every growth scenario: `perf record -e page-faults`
+# with data addresses and frame-pointer call chains, `perf record -e cpu-clock` (user and kernel time by
+# function), `perf stat` fault counts, the transparent-huge-page counters of /proc/vmstat around a clean
+# run, a `strace -c` census of the memory system calls and `strace -k` stack traces of the memory calls.
+# Manual only (`workflow_dispatch`); no source change; it measures the same example the judge runs, built
+# with frame pointers and line tables so the stacks are readable. Everything it prints is also uploaded.
 
 on:
   workflow_dispatch:
@@ -18,7 +19,7 @@ jobs:
   profile:
     name: G1 page-fault attribution, sefer vs mimalloc (Linux)
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@stable
@@ -30,6 +31,7 @@ jobs:
           grep -E 'MemTotal|MemAvailable' /proc/meminfo
           cat /sys/kernel/mm/transparent_hugepage/enabled || true
           cat /sys/kernel/mm/transparent_hugepage/defrag || true
+          cat /sys/kernel/mm/transparent_hugepage/shmem_enabled || true
           cat /proc/sys/kernel/perf_event_paranoid || true
       - name: Install perf and strace
         run: |
@@ -41,7 +43,7 @@ jobs:
           find /usr -type f -name perf 2>/dev/null || true
       - name: Build the judge example
         run: RUSTFLAGS="-C force-frame-pointers=yes" CARGO_PROFILE_RELEASE_DEBUG=line-tables-only CARGO_PROFILE_RELEASE_STRIP=none cargo build --release --example g1_wild_judge --features production
-      - name: Attribute the faults
+      - name: Attribute the faults and the time
         run: |
           mkdir -p target/g1-fault-profile
           BIN=target/release/examples/g1_wild_judge
@@ -51,22 +53,29 @@ jobs:
           done
           echo "perf binary: ${PERF:-none}"
           if [ -n "$PERF" ]; then "$PERF" --version; fi
-          for sc in grow1k growmix wild phase; do
+          vm() { grep -E '^(pgfault|thp_|pgmajfault)' /proc/vmstat; }
+          for sc in grow64 grow1k growmix regrow wild phase; do
             for arm in sefer mi; do
               out=target/g1-fault-profile/${sc}-${arm}
               echo "=== $sc $arm"
-              strace -f -c -o "$out.strace.txt" "$BIN" "$sc" "$arm" 1 1 > "$out.stdout.txt" 2> "$out.stderr.txt" || true
-              head -14 "$out.strace.txt" || true
+              vm > "$out.vmstat.before.txt"
+              "$BIN" "$sc" "$arm" 1 1 > "$out.stdout.txt" 2> "$out.stderr.txt" || true
+              vm > "$out.vmstat.after.txt"
+              cat "$out.stdout.txt"
+              strace -f -c -o "$out.strace.txt" "$BIN" "$sc" "$arm" 1 1 > /dev/null 2>&1 || true
               strace -f -k -e trace=brk,mmap,munmap,mremap,madvise -o "$out.stack.txt" "$BIN" "$sc" "$arm" 1 1 > /dev/null 2> "$out.stack.err.txt" || true
-              wc -l "$out.stack.txt" || true
-              head -3 "$out.stack.err.txt" || true
               if [ -n "$PERF" ]; then
                 sudo "$PERF" stat -e page-faults,minor-faults,major-faults -o "$out.perfstat.txt" "$BIN" "$sc" "$arm" 1 1 > /dev/null 2>&1 || true
-                sudo "$PERF" record -e page-faults -c 1 --call-graph fp -o "$out.perf.data" "$BIN" "$sc" "$arm" 1 1 > /dev/null 2> "$out.perf.err.txt" || true
+                sudo "$PERF" record -d -e page-faults -c 1 --call-graph fp -o "$out.perf.data" "$BIN" "$sc" "$arm" 1 1 > /dev/null 2> "$out.perf.err.txt" || true
                 sudo "$PERF" report -i "$out.perf.data" --stdio --no-children --sort sym --percent-limit 0.5 -g caller,0.5,callee,function,percent > "$out.report.txt" 2>&1 || true
                 sudo "$PERF" report -i "$out.perf.data" --stdio --no-children --sort dso -g none > "$out.dso.txt" 2>&1 || true
-                head -40 "$out.report.txt" || true
+                sudo "$PERF" script -i "$out.perf.data" -F tid,ip,sym,addr 2> /dev/null | gzip -9 > "$out.faults.txt.gz" || true
                 sudo rm -f "$out.perf.data"
+                sudo "$PERF" record -F 20000 -e cpu-clock --call-graph fp -o "$out.cpu.data" "$BIN" "$sc" "$arm" 1 1 > /dev/null 2> "$out.cpu.err.txt" || true
+                sudo "$PERF" report -i "$out.cpu.data" --stdio --no-children --sort sym -g none --percent-limit 0.4 > "$out.cpu.txt" 2>&1 || true
+                sudo "$PERF" report -i "$out.cpu.data" --stdio --no-children --sort dso -g none > "$out.cpu.dso.txt" 2>&1 || true
+                sudo rm -f "$out.cpu.data"
+                head -25 "$out.cpu.txt" || true
               fi
             done
           done
