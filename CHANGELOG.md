@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [0.3.0] (unreleased)
 
+### P238 huge-page threshold on a hosted Linux runner (2026-11-30)
+
+- [measurement] `docs/perf/P238_G1_THP_THRESHOLD_LINUX.md`: a paired rotation (9 repetitions, 5 arms, one process per run) of `huge_page_after_segments` 1, 4 and 16 on a hosted Linux runner. Advising huge pages earlier removes the fixed block of 4 KiB first-write page faults of the first small segments and is faster than the default 16 in every growth scenario (`t4` 0.85 to 0.95 of the default, `t1` 0.82 to 0.94), with peak RSS unchanged there and higher only in `wild` and `phase`, where it stays below mimalloc's. No threshold closes the gap to mimalloc. Nothing is changed by the report; the default change is a separate pull request. Derived by `scripts/p238_thp_paired_report.mjs`; the free-path tier-1 miss counters it reports are a lead for #229.
+- [docs] `docs/perf/P237_G1_LINUX_ATTRIBUTION.md`: the source paths it cites are corrected to the crate layout on `main`.
 ### P237 Linux G1 gap attribution (2026-11-30)
 
 - [measurement] `docs/perf/P237_G1_LINUX_ATTRIBUTION.md`: on a hosted Linux runner SeferAlloc is slower than mimalloc in six of the seven G1 scenarios (time ratio of medians 1.21 to 1.71; faster in `large`, 0.72). In the four growth scenarios 92% to 98% of its extra page faults come from two sources found by call chain and system-call counts: the sidecar class-code leaves, taken from `System.alloc` in 4 KiB chunks (glibc `brk` heap, 4 KiB pages), and the 4 KiB first writes of the first 15 small segments that the TH-1 policy does not advise for huge pages. The kernel part of the gap is the larger one in `grow1k`, `growmix` and `regrow`, the user part in `grow64`, `wild` and `phase`. Nothing is changed; the levers are listed in `docs/perf/OPEN_ITEMS.md` item 160. Derived by `scripts/p237_g1_linux_report.mjs` from the committed judge data and the reduced profile data.
