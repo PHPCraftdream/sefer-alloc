@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [0.3.0] (unreleased)
 
+### P235 no-LTO hot path (2026-11-30)
+
+- [perf(runtime)] `SIZE2TAG` (sefer-segment) becomes a const reference and `FREE_PARK_CAP` (sefer-registry) a `const` array, so the crate that inlines the free and alloc hot path sees their contents without LTO (PR #322). Types and initializers are unchanged; no check, branch, counter, atomic or TLS access is added. The first form, a plain `const` array of `SIZE2TAG`, overflowed the 64 KiB stack of `r1_04_alloc_core_drop_stack_pressure` in the all-features suite (EV-1 run `46311027879`) and was replaced before merge.
+- [measurement] `docs/perf/P235_NOLTO_CONST_TABLES.md`: production no-LTO `cold_alloc_free_256x16b` 34,295 -> 30,580 Ir (mimalloc 29,997, ratio 1.143 -> 1.019), thin-LTO unchanged at 29,562; the bench function's hot path is equal in both builds after the change. The 106-bench gate rows: thin-LTO 0 lower / 106 equal / 0 higher, no-LTO 47 / 58 / 1 (`realloc_grow` +22 of 507,552). Derived by `scripts/p235_nolto_report.mjs` from committed logs.
+
 ### Large-cache adaptive retention promotion (2026-11-25)
 
 - [measurement] Segment-metadata coloring is NULL (#221): spreading the hot metadata of 4 MiB-aligned segments over 64 cache-line colors removes the simulated conflict misses but changes no process-CPU result on the real host; the probe is not merged. Details: `docs/perf/P221_SEGMENT_META_COLOR_NULL.md`.
