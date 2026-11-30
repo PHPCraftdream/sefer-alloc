@@ -148,6 +148,17 @@ on Unix. The working explanation is that LSan cannot see the retained array's
 root in that mmap memory. **This root-visibility diagnosis remains a hypothesis**:
 the local observation establishes the allocation site, not LSan's root traversal.
 
+**Leaf chunks (second site, `*next_leaf_slot*`).** The weekly run of 2026-11-30 (run `46479759936`, commit `81832d47`,
+`heap_core_ops`) reported 16384 B in 4 allocations of 4096 B, all allocated through `System` by
+`ClassLeaves::next_leaf_slot` (`crates/core/sefer-segment/src/segment/remote_bitmap/sidecar_bitmap/leaf_classes.rs`): chunks 0 to 3
+of a segment's class-code table (chunks from index 4 on come from the leaf pool's mmap slabs, which LSan does not track). The last green
+weekly run (2026-11-23, commit `784b40f9`) predates #223, which moved the `SmallSidecar` that holds the chunk pointers into an
+OS-zeroed span; since then the only roots of these System chunks are in mmap memory, the same root-visibility limit as the route array
+above. The chunks are returned by `ClassLeaves::free_chunks` when the table is dropped, and a registry heap keeps its cores for the
+process lifetime, so the exit-time state still holds them. `lsan.supp` therefore names this allocation frame and nothing else.
+**This is a diagnosis from the allocation site and the history, not a replay**: if a later weekly run reports a leaf chunk outside this
+site, or the chunk allocation and free counters of a test diverge, the suppression must be revisited.
+
 Evidence: [solution research §2.B](../docs/reviews/2026-10-11-solution-research-ci-api02.md)
 records scheduled run `37315754670`, job `111781954504`: exit-time 128 B / one
 allocation, with an **unsymbolized** historical stack. A local WSL nightly
