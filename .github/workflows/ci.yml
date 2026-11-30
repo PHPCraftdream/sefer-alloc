@@ -180,11 +180,13 @@ jobs:
           HEAD_SHA: ${{ github.sha }}
         run: |
           fallback() { printf '{"mode":"all","reason":"%s","total":0}\n' "$1" > selection.json; }
-          run_id=$(gh run list --workflow test-impact-map.yml --branch main --status success --limit 1 --json databaseId -q '.[0].databaseId' || true)
-          if [ -z "$run_id" ]; then fallback "no successful test-impact-map run on main"; exit 0; fi
+          run=$(gh run list --workflow test-impact-map.yml --branch main --status success --limit 1 --json databaseId,headSha -q '.[0]' || true)
+          run_id=$(printf '%s' "$run" | jq -r '.databaseId // empty' 2>/dev/null)
+          run_sha=$(printf '%s' "$run" | jq -r '.headSha // empty' 2>/dev/null)
+          if [ -z "$run_id" ] || [ -z "$run_sha" ]; then fallback "no successful test-impact-map run on main"; exit 0; fi
           gh run download "$run_id" --pattern 'test-impact-map-*' --dir maps || { fallback "map download failed"; exit 0; }
           full=""; [ "$FULL" = true ] && full="--full"
-          node scripts/select-tests.mjs select --maps maps/*/*.json --base "$BASE" --head "$HEAD_SHA" $full --summary --out selection.json >> "$GITHUB_STEP_SUMMARY" || fallback "selector failed"
+          node scripts/select-tests.mjs select --maps maps/*/*.json --base "$BASE" --head "$HEAD_SHA" --expected-sha "$run_sha" $full --summary --out selection.json >> "$GITHUB_STEP_SUMMARY" || fallback "selector failed"
       - uses: actions/upload-artifact@v6
         with:
           name: test-selection

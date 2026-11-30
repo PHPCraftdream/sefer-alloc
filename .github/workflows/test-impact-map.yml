@@ -1,10 +1,13 @@
 name: test-impact-map
 
 # CI-T1 stage 2 (docs/CI_TIERS.md): nightly map "integration test -> repository files its instrumented
-# binary executes", published as the artifacts test-impact-map-<row>.json. Generation and validation only; no
-# job of ci.yml reads the map yet (stage 3). Two rows: `production internals` and
-# `--all-features`. A test the row compiles to nothing (crate-level cfg) or that its required-features exclude
-# is listed as unmapped in that row; stage 3 unions the rows.
+# binary executes", published as the artifacts test-impact-map-<row>.json. This workflow only generates and
+# validates. The `select-tests` job of ci.yml reads the latest successful run of it on main (selection is
+# enforced when the repository variable TEST_SELECTION is `enforce`): it takes the run's head SHA from the run
+# it downloaded and requires exactly one `production internals` map and one `all` map whose embedded SHA
+# equals it; anything else selects every test. Two rows: `production internals` and `--all-features`. A test the
+# row compiles to nothing (crate-level cfg) or that its required-features exclude is listed as unmapped in
+# that row; the selector unions the rows.
 #
 # Each test is built and run alone (cargo test --test <name>) under -C instrument-coverage and its binary
 # is deleted right after its coverage is exported, so the runner disk holds one instrumented binary at a time.
