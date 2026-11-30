@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [0.3.0] (unreleased)
 
+### P237 Linux G1 gap attribution (2026-11-30)
+
+- [measurement] `docs/perf/P237_G1_LINUX_ATTRIBUTION.md`: on a hosted Linux runner SeferAlloc is slower than mimalloc in six of the seven G1 scenarios (time ratio of medians 1.21 to 1.71; faster in `large`, 0.72). In the four growth scenarios 92% to 98% of its extra page faults come from two sources found by call chain and system-call counts: the sidecar class-code leaves, taken from `System.alloc` in 4 KiB chunks (glibc `brk` heap, 4 KiB pages), and the 4 KiB first writes of the first 15 small segments that the TH-1 policy does not advise for huge pages. The kernel part of the gap is the larger one in `grow1k`, `growmix` and `regrow`, the user part in `grow64`, `wild` and `phase`. Nothing is changed; the levers are listed in `docs/perf/OPEN_ITEMS.md` item 160. Derived by `scripts/p237_g1_linux_report.mjs` from the committed judge data and the reduced profile data.
+- [measurement] Two manual workflows, `g1-wild-judge` (the judge on a hosted runner) and `g1-fault-profile` (page-fault, huge-page-counter, system-call-stack and CPU profiles per arm), PRs #328 to #331; they never run automatically.
 ### P222 adaptive small-pool retention, paired result (2026-11-30)
 
 - [perf(opt-in)] New opt-in feature `small-pool-adaptive` (PR #321): the empty-Small-segment pool keeps an adaptive target of segments up to a configured hard ceiling instead of the fixed cap. Not in `production`; with the feature off the production machine code and the config struct size are unchanged (ghost-zero-cost).

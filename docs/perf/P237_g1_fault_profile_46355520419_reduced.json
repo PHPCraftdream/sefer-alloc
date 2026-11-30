@@ -1,0 +1,2146 @@
+{
+ "judge_run": 46350527911,
+ "judge_head": "093c922b7ca0af7852c77e6542e80e4f1b60e981",
+ "profile_run": 46355520419,
+ "profile_head": "e7695b64a5f6aa5e2a6499a8cac35db5ae010301",
+ "machine_judge": [
+  "Linux runnervm3lb7s 7.0.0-1020-azure #21-Ubuntu SMP PREEMPT Tue Oct 27 22:34:38 UTC 2026 x86_64 GNU/Linux",
+  "4",
+  "model name\t: AMD EPYC 7763 64-Core Processor",
+  "MemTotal:       16366632 kB",
+  "MemAvailable:   14944484 kB",
+  "always [madvise] never"
+ ],
+ "machine_profile": [
+  "Linux runnervm3lb7s 7.0.0-1020-azure #21-Ubuntu SMP PREEMPT Tue Oct 27 22:34:38 UTC 2026 x86_64 GNU/Linux",
+  "4",
+  "model name\t: Intel(R) Xeon(R) 6973P-C",
+  "MemTotal:       16365620 kB",
+  "MemAvailable:   15324884 kB",
+  "always [madvise] never",
+  "always defer defer+madvise [madvise] never",
+  "always within_size advise [never] deny force",
+  "4"
+ ],
+ "input_sha256": {
+  "grow1k-mi.cpu.dso.txt": "938cfc41ad16530c25de7fa295875144146cec24fc43651d99bead9c33a74230",
+  "grow1k-mi.cpu.err.txt": "648e2b47400f780d92268bd3f8528faf0dacb6b7c996048ed1039f01e50f7ea7",
+  "grow1k-mi.cpu.txt": "0b981d9e89b79cee3eb2f55609f27c665015644fa9a2f0b7482cd65f09fabaa2",
+  "grow1k-mi.dso.txt": "62de5f78eefc13380de999fbc66e94a7168946bf4854500322669979817a2ab2",
+  "grow1k-mi.faults.txt.gz": "7c5b5d60032334bffca0dfef4396313d78b7caac6d86f0f916620cc8c0632061",
+  "grow1k-mi.perf.err.txt": "b6167d6b59390d6fb7e84b9fc00a0d1a835a88a32b90c86a60731cfb93631e50",
+  "grow1k-mi.perfstat.txt": "7b6bbd86e6c50f94e309b8091996bdd8c00daf024583678df76445d7e37b3800",
+  "grow1k-mi.report.txt": "415d789293a2af906274324d662e3e3dd58b89853a0da8c30788aa24c8d20cf9",
+  "grow1k-mi.stack.err.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "grow1k-mi.stack.txt": "bee1e29db784998c3522381ec703d636c858fc993e4153a1efba801029b6081c",
+  "grow1k-mi.stderr.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "grow1k-mi.stdout.txt": "2342d446e2bf89378ad9c9c96fbb396318310f4a2f2d6b8315ac83a0a35612d9",
+  "grow1k-mi.strace.txt": "a556fe61d461beee60001165c9447e97b40de71772143db2e0aba05a09d61b39",
+  "grow1k-mi.vmstat.after.txt": "a8e0622c090a4df28af4b9ddbfecbc59fff2974fc58abbd8c7f74f1eefb06d2b",
+  "grow1k-mi.vmstat.before.txt": "7b29d7f6daaa1bc1da73adce5636c1aad4a10b61ccf12fe503cd003159f7e95e",
+  "grow1k-sefer.cpu.dso.txt": "5eb55b48e67d1e827b680f9615c914bcef4ec8a74f61fbd408787d2dd848c8dc",
+  "grow1k-sefer.cpu.err.txt": "6eb86acc09bb0c6281bc2b5a4699fc093afc060fff0c6bddb75d558c075de956",
+  "grow1k-sefer.cpu.txt": "193036238aa96eed39555326ab6a64b637ab1f7992f5a0387351856188f1b5ac",
+  "grow1k-sefer.dso.txt": "726c760587bd69509262d1701cd5147aff4a90ebeff73f6dd75dc3533a4a6a1c",
+  "grow1k-sefer.faults.txt.gz": "dd794a0d525b2c167c825111c4d189dcabf8553aaa79f2a419d9c5a801f1e2c5",
+  "grow1k-sefer.perf.err.txt": "d59f348808d2d024c2e2761f7a1ca64614ad7d13c8b9065ba47388b0c0e2fb11",
+  "grow1k-sefer.perfstat.txt": "e24b249ec6daf29a70f7cc8247d5fe94263efb1f516b9a9498cbb1fa57082565",
+  "grow1k-sefer.report.txt": "45d521aa8f04726c36ea9d999bba7c0795c17f00c76f121214d0fe15264db1bd",
+  "grow1k-sefer.stack.err.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "grow1k-sefer.stack.txt": "0836d01cb1651da1b76bea1ae77ec41c02192908d5ffbc09733d4500ff271566",
+  "grow1k-sefer.stderr.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "grow1k-sefer.stdout.txt": "4b84b6476e755ec0f1a31d7806b407bc1797843d03678c78b1f93a0dcb9df43a",
+  "grow1k-sefer.strace.txt": "5718ad91ee9ab4cc06e7206bb624d6406d5b0b607c72b4ec9a4ef3f04f8bdeb1",
+  "grow1k-sefer.vmstat.after.txt": "770ba014f1ff1158218285129aecf75f8b3a6f7ca50936a2c2544fb5f160f282",
+  "grow1k-sefer.vmstat.before.txt": "cdcf438749c3f8013b49516e17b6c1a965237c537e59b68064d785b03e61ceb5",
+  "grow64-mi.cpu.dso.txt": "b567fe3664ad35092f96b29e6c970fe3a34d002f93f1a5c2bf2d9cee29d56f4a",
+  "grow64-mi.cpu.err.txt": "d615a1db2cafd769f91849d1f5a4aafce9bb02fca1eec47a6534e7d2234bde5c",
+  "grow64-mi.cpu.txt": "02878c8ba38ad868521186fd7cb5ce7208b069d542ce0867c3e7ee9da3f82ccd",
+  "grow64-mi.dso.txt": "a22c22dbc424ac734db238a83cef00faf06ead0a09ee3775f9ee4c70f3b18f19",
+  "grow64-mi.faults.txt.gz": "d741286e796bd70704c4915ec0cd715f66a4dbdbfbc69472852149ee90c6bf1e",
+  "grow64-mi.perf.err.txt": "9bbdd064a9cf857aa13019fe0d25ce36d8dd09351366efff0fe2bc9923d7955e",
+  "grow64-mi.perfstat.txt": "181bdf90bc98d9acac54d40e9b4e9dd8d99488e50858afcdc27d1128dc8d852c",
+  "grow64-mi.report.txt": "a3f189abe7f7b8d641ff2dcbf9f923f51f6a51d76ec906c453a704efb41346b1",
+  "grow64-mi.stack.err.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "grow64-mi.stack.txt": "5a407187f70dbf24871c042be37189872232279f53941ad0e98e121a165809c7",
+  "grow64-mi.stderr.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "grow64-mi.stdout.txt": "fc4ae7ee910ceb7604cd7cb120b61dd6257eccaf384c25972d93d9638b8beda4",
+  "grow64-mi.strace.txt": "615a5afde821cfd8d69bf9ef6cb57dd220ccffedff9ac02a758c4275cc5c12b3",
+  "grow64-mi.vmstat.after.txt": "882398365fc180ace98c0b18327b28beb848a8d3c3b0778035bff5186ee47ed6",
+  "grow64-mi.vmstat.before.txt": "b7a471decf25819039686e22533caa5742e91b2f19a55efb2fbc1584b2703212",
+  "grow64-sefer.cpu.dso.txt": "68213b0753682fa74810f27a843a8f6394038b0c40afa317b0fddbfef1ad4fd3",
+  "grow64-sefer.cpu.err.txt": "52b8de45ca9276fd3ad813d3c97663efe11eef2f8ad32a9681aa50555d19b7b0",
+  "grow64-sefer.cpu.txt": "b15a7cc618c9c7661162745ee55f3c5d04ff6ab298ff3a7993fca5d8b304c57c",
+  "grow64-sefer.dso.txt": "1b1dfe468e25b6931044d15c8d7343463d93677911e187298a6f96d63b304c7f",
+  "grow64-sefer.faults.txt.gz": "53a02604e6a6a556641f9c6f906e2c3b8c4cad07203f821877366d61b22c4bb5",
+  "grow64-sefer.perf.err.txt": "7d11dc632ef20c6cd90db394dfaf6af76be1cb44f76387bffcd1a3e3d393d66c",
+  "grow64-sefer.perfstat.txt": "f16d5de1455f07f1334f0d96a5bd79640888be3ec2d01001b8a926278c4f7f0c",
+  "grow64-sefer.report.txt": "2d8ece4db0c29d2ec8e98bae0bf8fa2c28f4680f1da8ed92276a0f5588001e10",
+  "grow64-sefer.stack.err.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "grow64-sefer.stack.txt": "b3881caa069331ba6f78fc230e9bd22f110b961f4fbf578f5158380456894fb2",
+  "grow64-sefer.stderr.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "grow64-sefer.stdout.txt": "102883663349ff48b25a3f53e630cb278108765cb6c0e5e86b561c74835651da",
+  "grow64-sefer.strace.txt": "0a944f731908785abec78af5123a64d546ca6aacf264db40012c1bdf0f768753",
+  "grow64-sefer.vmstat.after.txt": "5d2bd763bbe27152fa827eb67bc614887c1e5894cb00eed5baa260fde4a33cfb",
+  "grow64-sefer.vmstat.before.txt": "4ae65d31d8e28cc2f11280b391e74461d926dc50cf19a4bb9c389094c92a29fd",
+  "growmix-mi.cpu.dso.txt": "6513c813ba45bc09e471fb283747b88c007c30dac37fc5292b19aa860ba3d8db",
+  "growmix-mi.cpu.err.txt": "2e39f6b4aa1fe0991e3648025e0828635e575fcd5832e8f00900c5b56efc1385",
+  "growmix-mi.cpu.txt": "63661847494056e3f5b87f9c6bc9832daa6cd8ec17339ef531fc163bbf418c36",
+  "growmix-mi.dso.txt": "e375937fd9be155425893d0f2aa51625494eb36f5c4a7de46ad319a7282cd9f2",
+  "growmix-mi.faults.txt.gz": "dfb43f1ef963ca28743de21ff3fcfcb83a361692f73b9f25dac4db54898edd56",
+  "growmix-mi.perf.err.txt": "1749722609994aeda927edfac25b4a552a01458beb0597f1a85f87b9f19ff54d",
+  "growmix-mi.perfstat.txt": "3ada913b1c570c8532ad1d6f0ae4ed0c0fefca5fba3b16b7a2a1b124a82c655f",
+  "growmix-mi.report.txt": "ac1b172f2f878dc33bd7d904e4f4de7c3f86caffabdbf12cafc9c752470521b9",
+  "growmix-mi.stack.err.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "growmix-mi.stack.txt": "22a39dbbf98b180375f966b713925d21bd8a2bfd34b432c827ee68fc7c870840",
+  "growmix-mi.stderr.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "growmix-mi.stdout.txt": "d966c3b337b1bc74e1d844221af53f0a25067eb56fa284a49241a377ae15bf0e",
+  "growmix-mi.strace.txt": "ea84b99e896df6f80eb8b766c859180da9d886d9077496acc8abcd114d8df3fb",
+  "growmix-mi.vmstat.after.txt": "964128c799ccc0415d6c0638c8c9067d22519f48f733db32cf81fee64a132253",
+  "growmix-mi.vmstat.before.txt": "7fb19a50def051bea87413c6929a1a4348fc97e59d256f18c0966793f3be2f86",
+  "growmix-sefer.cpu.dso.txt": "bf76e39dfa3fc07f0214024b71da41585818441a75de330199f3cb8ae140c773",
+  "growmix-sefer.cpu.err.txt": "ed05934de739e7c1eb9244cef3e995cee1ca58a00978515b35260ec718c302ad",
+  "growmix-sefer.cpu.txt": "6aca6cb276f7d8aba03b48a337e30b64777096825c2dcebcb2e6df7523fb067e",
+  "growmix-sefer.dso.txt": "02cf21535e88fdc9c63827b57f265533aff9c97abbcb77b18cae7c1a857cac18",
+  "growmix-sefer.faults.txt.gz": "fe7e122266d2436beafcc0ede82728979a8a08e768036c7b49c06be4a4523a9b",
+  "growmix-sefer.perf.err.txt": "d9a1d4b1ca54f2c8fe38acdf121ce306afab1b8cd12020bc6abef170d489e71f",
+  "growmix-sefer.perfstat.txt": "824fd745cc5ac1ad3a7caa5ded698b8720283b8c50084f0ea6c23fc318be0ec4",
+  "growmix-sefer.report.txt": "104932c871cbd892bea75066df1bf40e323b2457f65f179dbb1883c3cb69e93d",
+  "growmix-sefer.stack.err.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "growmix-sefer.stack.txt": "af0f90fe2249752037490416a301cfc05da322562c742c3511ccfbece4dc7a32",
+  "growmix-sefer.stderr.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "growmix-sefer.stdout.txt": "306465c64b83ffb53bf99e60ebae6f1c18aa84699aaab0676adcf041f4ca0185",
+  "growmix-sefer.strace.txt": "9d45bb7484536afdc2937a36023ff94d233e4f0fb7426deb051da16992881db1",
+  "growmix-sefer.vmstat.after.txt": "0ba9fa256a99792fd36df188ff3d76de9b3462e001e155ea9973d42e84faa7d2",
+  "growmix-sefer.vmstat.before.txt": "0bda1c1284c59dd142873c0193273bfc81c757b99a91fedab6d6c14bd0234198",
+  "phase-mi.cpu.dso.txt": "2d5f1be3718248185b846e2eeb0e82aa785cdda217ec00d171fe11d6597ef0d1",
+  "phase-mi.cpu.err.txt": "91700c202ebfad03439f2e5fd298f5061b2a9b78a3865908421347dba08b9730",
+  "phase-mi.cpu.txt": "95c8b237c652b6031fe3dcd982b30486644734f528e19d04c89ba327c8042392",
+  "phase-mi.dso.txt": "84f59a6b2064d1226967c2e3083b25ec4aec36cc572e97c772e5742784a0bd4e",
+  "phase-mi.faults.txt.gz": "22e31979995de113c539628b0bc851cefbe5fa1088e499c4c7e0e64a15436c06",
+  "phase-mi.perf.err.txt": "8815150f864a45aa3593b105c3c6d9df375df17d5a250fd4881d3adffd24a267",
+  "phase-mi.perfstat.txt": "9f1ad35216849abf5ee87e078be0e9d453828168ebafd69a10ace4eb4f46e478",
+  "phase-mi.report.txt": "7b41bd613e16913b7878b0377081ba6838115a4a154d985e29f484659fedf6a7",
+  "phase-mi.stack.err.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "phase-mi.stack.txt": "fa25f398bfca33ddfc8585c6c526e00fda01339b2520f64a8bc798974fddf648",
+  "phase-mi.stderr.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "phase-mi.stdout.txt": "887d33dd01b8220724c32c5a2ed5432ed2ef3da486dcdd4f89b2b52ad22c5002",
+  "phase-mi.strace.txt": "1fb7420a687e8ad87ba964b83fc4e2ecb6bcd012c14dc95fea29d6739288e091",
+  "phase-mi.vmstat.after.txt": "885007ae0d54f9bff47dc38c20e08858c9291b003e6965c8ed80b5050d1d1648",
+  "phase-mi.vmstat.before.txt": "ca37f1432b3a8ae9bd591d5c73ffaafe6d71d1e42810f2985a849279d436911f",
+  "phase-sefer.cpu.dso.txt": "cdb9a8ec0cd556ace063e4fb6355e4e338fdf474ad731e045e09d9a4c73c20ef",
+  "phase-sefer.cpu.err.txt": "477697ef8fdac384c386c95cf6ab8f35f97507f62f8f656ad73a9c15f491e3bc",
+  "phase-sefer.cpu.txt": "58a5f23347e7bd4c493376a4c5216b1c3788e4e24813d935d93d03beb0d67da3",
+  "phase-sefer.dso.txt": "8d9fc1590944a11d5f038965d08087783cdcb5d47bfcbacb1a564ecd1cff3dc6",
+  "phase-sefer.faults.txt.gz": "b079e748f2b448d65baafd8c724262a48e08fd877576351afd5821945b08bdfa",
+  "phase-sefer.perf.err.txt": "baa96ffdb96842f977b9c1d480bf75ba2f37f191752a1a89655033720c0cedf6",
+  "phase-sefer.perfstat.txt": "d4ba59eaa4a2eb1b20c7d0e1832faf41635a6ff42cb28ef7bed501f2e7b44729",
+  "phase-sefer.report.txt": "1aef8c241bc629147ddf8538196910fe970e873c4aafdb117654e8c06bad7c27",
+  "phase-sefer.stack.err.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "phase-sefer.stack.txt": "76260c1853e78de69b5fe5a159ea53d7e7a865b7f1a6eaa8741527549abdf1c2",
+  "phase-sefer.stderr.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "phase-sefer.stdout.txt": "e2021ade7ad4839fc6987da486cfa0b637b1fba2c3fb7cbee3047121da715b92",
+  "phase-sefer.strace.txt": "419d8278e07874d12778a7653b24cbc17b66a20267d9fd17417e5eef100eff1b",
+  "phase-sefer.vmstat.after.txt": "2996079ba344826ecaf4656c258b65a34f9e0a307192768f7e261e082e839493",
+  "phase-sefer.vmstat.before.txt": "16cb04b7f5d94b6ef1b387e2f16889e28d0ec242254a7d51de6d3dc676eb27bc",
+  "regrow-mi.cpu.dso.txt": "9131b8c02e2c0ee7f8c7df072d5a5b45699a0747e790095ae6d99bda5e35228a",
+  "regrow-mi.cpu.err.txt": "bc048207712fb853c209578507cd4e03386d0aa98d9b6aea242233170d5edd26",
+  "regrow-mi.cpu.txt": "4ef647f0802642e7c274ed5cde3c5064460cf3ddad9436af6dd99497dc8d5c18",
+  "regrow-mi.dso.txt": "421734c808eb08d1a4d2ce49035e4340c053236746cb86a392312d67874d8ae5",
+  "regrow-mi.faults.txt.gz": "e275210d84d687eb7493467c43fc56083860ecdd72d0ff0fc72a6c8ab846ddfe",
+  "regrow-mi.perf.err.txt": "eaafd7041697aa1ba3b6d18604c0c6a3aa5ce08c392602c8ab5a9314e96a0fa2",
+  "regrow-mi.perfstat.txt": "d718ca2c07997f47a93c97e441ff4f46d50d57af85d1e5c018bd441e4361e0d5",
+  "regrow-mi.report.txt": "8f99e2f92d44dc9af569c52348d35d838e7c2313dbedd82da1e3fcd71df7de71",
+  "regrow-mi.stack.err.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "regrow-mi.stack.txt": "f75639f9e12d74d3befa6a60a743ec1fc2eaeaa9e719bf52db391309946b29af",
+  "regrow-mi.stderr.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "regrow-mi.stdout.txt": "77300bff48c4896ed7a12ca2759c644fca1b1e0b608cac6ed61c4fd196a01163",
+  "regrow-mi.strace.txt": "a6128a0d4f5692ff7a3782f04ea3a7b5b9294059b5650dd2cee79643f7e2bb94",
+  "regrow-mi.vmstat.after.txt": "a6425d79426ff4d52b0281077a30357087a94f96d2e011c680440029796a6f4c",
+  "regrow-mi.vmstat.before.txt": "85ec6eb6e04705fdbd9fa1e3159ec64a715046dfa137e378ac3185ebe30bb836",
+  "regrow-sefer.cpu.dso.txt": "ec237c426ebfb0b54f72ae18f8af5acdbda195a358879578073ca2f9df6e2f82",
+  "regrow-sefer.cpu.err.txt": "84c18e7fe5f8cd536f5350e29735bcf89c6d0c432f8d5f1a5fac07dc2e2e9526",
+  "regrow-sefer.cpu.txt": "32d3df19e48569ed015a6b0e842bb40964496f1bfed6869d0c29683615184948",
+  "regrow-sefer.dso.txt": "a86be33a5a943aa5f61e0ff07d3c596df88f4a56cf6349b20d70a46e3984bb82",
+  "regrow-sefer.faults.txt.gz": "1349a3acc1db59f2607121a698561c5a4512ab470faf6452654dc2084e2d387a",
+  "regrow-sefer.perf.err.txt": "cb6ac982dc35d5e918625c57ec8511abe9179eeffe6aaae8a38b41cb698f8782",
+  "regrow-sefer.perfstat.txt": "4044d536f6ab80341e47f23dfb003d54edd99aaf43b2313878a749648fa7f426",
+  "regrow-sefer.report.txt": "0d970418590fdc5bfddc4167110cd93c295e10208129cf90f43e643bb366ecc4",
+  "regrow-sefer.stack.err.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "regrow-sefer.stack.txt": "d4e0c3ce04439148c003be61c70e2288b941080eacecd03cb4166862507b6273",
+  "regrow-sefer.stderr.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "regrow-sefer.stdout.txt": "cc59441cd1803c2f1d2f3fe283266fe47c56a00791a78165103f06acf94ece7c",
+  "regrow-sefer.strace.txt": "b1eed30ddc1755eb6ff7cb746845638952292c5532acc60f2ef48a269fc0962d",
+  "regrow-sefer.vmstat.after.txt": "e89581e852221836a3a27951bc3107e389a9f93089d22d24ceb165214e54d28e",
+  "regrow-sefer.vmstat.before.txt": "81fbf7dcbf3638776a2d8554a0b32b304db9b7e66bcb33e64f76ff14848b1897",
+  "wild-mi.cpu.dso.txt": "320bfadf6ca1c3f1750a5124dc655b4cad0561973371be24bc1830953314c072",
+  "wild-mi.cpu.err.txt": "52083b54c916b5fe807632225e1cc6d5a5f192c0d79231d5e9778df4cdcf9dfa",
+  "wild-mi.cpu.txt": "c5fd745c437706207d3c7a87bd4b591b10d085faa07c73996fcfce8a16fc65dc",
+  "wild-mi.dso.txt": "8e9b54c20c8b5339c71a02cea7985a6edef4e7f8c4dba2f18604e672b7125be0",
+  "wild-mi.faults.txt.gz": "18da5aef37747135a42fb5045a7b6b866e6999423b8b767308dfda4cb3a401ea",
+  "wild-mi.perf.err.txt": "78e80e25d2be094fd081730154174a5808110b876d052ae72834ae6dc4b718ab",
+  "wild-mi.perfstat.txt": "d3af42ab1c511ea0bab168964de68b043dbe34886cd6acc20ce870fdd9786651",
+  "wild-mi.report.txt": "2d2fceb26b261ea1bd77039889ad60be1a88fbfffbe93a69a004ab84a989ce3d",
+  "wild-mi.stack.err.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "wild-mi.stack.txt": "f29180bdf01543a110d2f0578ca521031e7411d0bf6c6678bbc650e2be84004d",
+  "wild-mi.stderr.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "wild-mi.stdout.txt": "6d8ad877e1486094f60373884c5de6f4b2c5d279598275d7032c6c681beb4b30",
+  "wild-mi.strace.txt": "fec0faf6a6ee3320189a6673b26d216196062654e85bdb52e018c7510eaf07f9",
+  "wild-mi.vmstat.after.txt": "7931570b13489d8c4e7c5565e6fc0059c4f3ed8b445f42b6240394d4c36e36f6",
+  "wild-mi.vmstat.before.txt": "45b3c687543fc3dc33145cf5d68178ee0ca2ea226a76e16e7342a47bdcf99a7d",
+  "wild-sefer.cpu.dso.txt": "6b1569777945577c045ae7d35da06dff26700158cd6de7cd13559159f422f3bb",
+  "wild-sefer.cpu.err.txt": "f00b92a378752e65161a0ae503140d7be82ed6b041025619bd9bdfa4ce9337ad",
+  "wild-sefer.cpu.txt": "e14aef71b449ff8345595f9c9394da38aa97b13d9867d6bcf728ec942e7aac68",
+  "wild-sefer.dso.txt": "132a668ee869bef203f02422945b1533246174a4d100eb295b45c8cd2e45f4e7",
+  "wild-sefer.faults.txt.gz": "4efff7e5ccaefe6f173e487067b7d9e378d56f4ec7d3f47c2de95c59a98a5481",
+  "wild-sefer.perf.err.txt": "bce9de068438ca139535090514a082b9e180bfd6b865ab414ea53f8f12651921",
+  "wild-sefer.perfstat.txt": "89edcb77a5de64732a5fb48ce3a20f62faa002a1f24552850daac68a342f8442",
+  "wild-sefer.report.txt": "83135f2d50246519773fd174a8a739d87b6f6f5326841b40b7c217eb81cc8ef8",
+  "wild-sefer.stack.err.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "wild-sefer.stack.txt": "3505e694e61c9a74f9624097942bbde56e1f83f5e7b5b9546ded5e587b7b9ac2",
+  "wild-sefer.stderr.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "wild-sefer.stdout.txt": "06b692b6f5354a6bdadfd4a99989951c365d7d6e194a23150a313f692cef19cc",
+  "wild-sefer.strace.txt": "bdde406f0dda1e0084e8db7d7b33afe538373bd7ed1edcd91772a2b2bbdb5a98",
+  "wild-sefer.vmstat.after.txt": "ff71bf00ce8f6cde1a2e1877b678d1562ebea1850670b54adf4eb4ba7cea987c",
+  "wild-sefer.vmstat.before.txt": "8dfd770b1cd9d4575d2b06f27d02fc2ac8560e86b8bcb0201477bec98a3261c0"
+ },
+ "scenarios": {
+  "grow64": {
+   "sefer": {
+    "run": {
+     "scenario": "grow64",
+     "arm": "sefer",
+     "seed": 1,
+     "scale": 1,
+     "ops": 33554432,
+     "ns_per_op": 18.779,
+     "peak_rss": 1354289152,
+     "end_rss": 94584832,
+     "checksum": 2147483648,
+     "pool_req": 1024,
+     "pool_res": 0,
+     "thp_req": 16,
+     "thp_res": 0,
+     "thp_hinted": 0,
+     "anon_huge_peak": 1082130432,
+     "anon_huge_end": 4194304,
+     "user_ms": 370,
+     "kernel_ms": 250,
+     "faults": 67246
+    },
+    "perf_stat_faults": 67239,
+    "perf_record_samples": 67239,
+    "vmstat_delta": {
+     "pgfault": 67509,
+     "thp_fault_alloc": 516,
+     "thp_fault_fallback": 0,
+     "thp_split_pmd": 0
+    },
+    "strace_calls": {
+     "munmap": 549,
+     "read": 44,
+     "mmap": 570,
+     "brk": 504,
+     "madvise": 260,
+     "openat": 10,
+     "mprotect": 6,
+     "close": 12,
+     "open": 2,
+     "rt_sigaction": 5,
+     "lseek": 2,
+     "statx": 5,
+     "prlimit64": 2,
+     "getrandom": 2,
+     "sigaltstack": 2,
+     "prctl": 1,
+     "sysinfo": 1,
+     "poll": 1,
+     "sched_getaffinity": 1,
+     "gettid": 1,
+     "set_tid_address": 1,
+     "fstat": 5,
+     "arch_prctl": 1,
+     "set_robust_list": 1,
+     "rseq": 1,
+     "write": 1,
+     "pread64": 2,
+     "access": 1,
+     "execve": 1,
+     "total": 1994
+    },
+    "memory_calls": {
+     "brk": 504,
+     "mmap len=49152 MAP_PRIVATE|MAP_ANONYMOUS": 274,
+     "mmap len=8388608 MAP_PRIVATE|MAP_ANONYMOUS": 274,
+     "munmap len=49152": 273,
+     "munmap len=8388608": 273,
+     "madvise len=4194304 MADV_HUGEPAGE": 258
+    },
+    "faults": {
+     "samples": 67239,
+     "classes": {
+      "harness_vec": 32771,
+      "kernel": 4,
+      "mimalloc": 13,
+      "other": 90,
+      "sefer_other": 1228,
+      "sidecar": 17576,
+      "user_write": 15557
+     },
+     "user_write_regions": {
+      "total": 290,
+      "one_fault": 258,
+      "many_faults": 32,
+      "faults_in_many": 15299
+     }
+    },
+    "cpu": {
+     "samples": 14715,
+     "event_ns": 735750000,
+     "top": [
+      {
+       "pct": 19.42,
+       "kind": "k",
+       "sym": "kernel_init_pages"
+      },
+      {
+       "pct": 15.39,
+       "kind": ".",
+       "sym": "<g1_wild_judge::enabled::Run>::alloc"
+      },
+      {
+       "pct": 10.91,
+       "kind": ".",
+       "sym": "<g1_wild_judge::enabled::Run>::free"
+      },
+      {
+       "pct": 7.67,
+       "kind": ".",
+       "sym": "g1_wild_judge::enabled::a_dealloc"
+      },
+      {
+       "pct": 7.37,
+       "kind": ".",
+       "sym": "<sefer_alloc_core::alloc_core::alloc_core::alloc_core_impl::AllocCore>::find_segment_with_free_impl"
+      },
+      {
+       "pct": 5.2,
+       "kind": ".",
+       "sym": "g1_wild_judge::enabled::a_alloc"
+      },
+      {
+       "pct": 3.79,
+       "kind": "k",
+       "sym": "do_user_addr_fault"
+      },
+      {
+       "pct": 3.48,
+       "kind": ".",
+       "sym": "<sefer_alloc_core::alloc_core::alloc_core::alloc_core_impl::AllocCore>::try_carve_batch"
+      },
+      {
+       "pct": 2.8,
+       "kind": "k",
+       "sym": "_raw_spin_lock"
+      },
+      {
+       "pct": 2.18,
+       "kind": ".",
+       "sym": "<sefer_alloc_core::alloc_core::alloc_core::alloc_core_impl::AllocCore>::flush_class_internal"
+      }
+     ],
+     "dso": [
+      {
+       "pct": 58.53,
+       "name": "g1_wild_judge"
+      },
+      {
+       "pct": 40.37,
+       "name": "[kernel.kallsyms]"
+      },
+      {
+       "pct": 1.06,
+       "name": "libc.so.6"
+      },
+      {
+       "pct": 0.02,
+       "name": "ld-linux-x86-64.so.2"
+      }
+     ]
+    }
+   },
+   "mi": {
+    "run": {
+     "scenario": "grow64",
+     "arm": "mi",
+     "seed": 1,
+     "scale": 1,
+     "ops": 33554432,
+     "ns_per_op": 14.801,
+     "peak_rss": 1218285568,
+     "end_rss": 1084207104,
+     "checksum": 2147483648,
+     "pool_req": 1024,
+     "pool_res": 0,
+     "thp_req": 16,
+     "thp_res": 0,
+     "thp_hinted": 0,
+     "anon_huge_peak": 1080033280,
+     "anon_huge_end": 1080033280,
+     "user_ms": 310,
+     "kernel_ms": 180,
+     "faults": 33473
+    },
+    "perf_stat_faults": 33422,
+    "perf_record_samples": 33425,
+    "vmstat_delta": {
+     "pgfault": 36371,
+     "thp_fault_alloc": 515,
+     "thp_fault_fallback": 0,
+     "thp_split_pmd": 3
+    },
+    "strace_calls": {
+     "munmap": 2,
+     "madvise": 260,
+     "read": 44,
+     "mmap": 24,
+     "openat": 10,
+     "close": 12,
+     "prctl": 6,
+     "mprotect": 6,
+     "open": 2,
+     "rt_sigaction": 5,
+     "statx": 5,
+     "lseek": 2,
+     "brk": 3,
+     "sysinfo": 1,
+     "prlimit64": 2,
+     "getrandom": 2,
+     "sigaltstack": 2,
+     "sched_getaffinity": 1,
+     "poll": 1,
+     "write": 1,
+     "fstat": 5,
+     "arch_prctl": 1,
+     "gettid": 1,
+     "set_tid_address": 1,
+     "set_robust_list": 1,
+     "rseq": 1,
+     "pread64": 2,
+     "access": 1,
+     "execve": 1,
+     "total": 405
+    },
+    "memory_calls": {
+     "madvise len=4194304 MADV_DONTNEED": 255
+    },
+    "faults": {
+     "samples": 33425,
+     "classes": {
+      "harness_vec": 32769,
+      "kernel": 4,
+      "mimalloc": 562,
+      "other": 89,
+      "realloc": 1
+     },
+     "user_write_regions": {
+      "total": 0,
+      "one_fault": 0,
+      "many_faults": 0,
+      "faults_in_many": 0
+     }
+    },
+    "cpu": {
+     "samples": 11396,
+     "event_ns": 569800000,
+     "top": [
+      {
+       "pct": 25.27,
+       "kind": "k",
+       "sym": "kernel_init_pages"
+      },
+      {
+       "pct": 14.41,
+       "kind": ".",
+       "sym": "<g1_wild_judge::enabled::Run>::alloc"
+      },
+      {
+       "pct": 14.39,
+       "kind": ".",
+       "sym": "<g1_wild_judge::enabled::Run>::free"
+      },
+      {
+       "pct": 6.63,
+       "kind": ".",
+       "sym": "mi_free"
+      },
+      {
+       "pct": 6.05,
+       "kind": ".",
+       "sym": "g1_wild_judge::main"
+      },
+      {
+       "pct": 5.54,
+       "kind": ".",
+       "sym": "_mi_page_malloc_zero"
+      },
+      {
+       "pct": 3.75,
+       "kind": ".",
+       "sym": "mi_theap_malloc_aligned"
+      },
+      {
+       "pct": 2.99,
+       "kind": ".",
+       "sym": "g1_wild_judge::enabled::a_alloc"
+      },
+      {
+       "pct": 2.44,
+       "kind": "k",
+       "sym": "do_user_addr_fault"
+      },
+      {
+       "pct": 1.76,
+       "kind": ".",
+       "sym": "g1_wild_judge::enabled::a_dealloc"
+      }
+     ],
+     "dso": [
+      {
+       "pct": 61.7,
+       "name": "g1_wild_judge"
+      },
+      {
+       "pct": 37.93,
+       "name": "[kernel.kallsyms]"
+      },
+      {
+       "pct": 0.29,
+       "name": "[vdso]"
+      },
+      {
+       "pct": 0.04,
+       "name": "ld-linux-x86-64.so.2"
+      }
+     ]
+    }
+   }
+  },
+  "grow1k": {
+   "sefer": {
+    "run": {
+     "scenario": "grow1k",
+     "arm": "sefer",
+     "seed": 1,
+     "scale": 1,
+     "ops": 2097152,
+     "ns_per_op": 115.93,
+     "peak_rss": 1228271616,
+     "end_rss": 94429184,
+     "checksum": 1073741824,
+     "pool_req": 1024,
+     "pool_res": 0,
+     "thp_req": 16,
+     "thp_res": 0,
+     "thp_hinted": 0,
+     "anon_huge_peak": 1082130432,
+     "anon_huge_end": 4194304,
+     "user_ms": 60,
+     "kernel_ms": 180,
+     "faults": 36498
+    },
+    "perf_stat_faults": 36488,
+    "perf_record_samples": 36489,
+    "vmstat_delta": {
+     "pgfault": 36759,
+     "thp_fault_alloc": 516,
+     "thp_fault_fallback": 0,
+     "thp_split_pmd": 0
+    },
+    "strace_calls": {
+     "munmap": 549,
+     "read": 44,
+     "mmap": 570,
+     "brk": 503,
+     "madvise": 260,
+     "openat": 10,
+     "close": 12,
+     "mprotect": 6,
+     "fstat": 5,
+     "statx": 5,
+     "open": 2,
+     "rt_sigaction": 5,
+     "lseek": 2,
+     "pread64": 2,
+     "getrandom": 2,
+     "prctl": 1,
+     "prlimit64": 2,
+     "write": 1,
+     "arch_prctl": 1,
+     "sysinfo": 1,
+     "sigaltstack": 2,
+     "sched_getaffinity": 1,
+     "rseq": 1,
+     "poll": 1,
+     "set_tid_address": 1,
+     "set_robust_list": 1,
+     "gettid": 1,
+     "access": 1,
+     "execve": 1,
+     "total": 1993
+    },
+    "memory_calls": {
+     "brk": 503,
+     "mmap len=49152 MAP_PRIVATE|MAP_ANONYMOUS": 274,
+     "mmap len=8388608 MAP_PRIVATE|MAP_ANONYMOUS": 274,
+     "munmap len=49152": 273,
+     "munmap len=8388608": 273,
+     "madvise len=4194304 MADV_HUGEPAGE": 258
+    },
+    "faults": {
+     "samples": 36489,
+     "classes": {
+      "harness_vec": 2051,
+      "kernel": 4,
+      "mimalloc": 13,
+      "other": 91,
+      "sefer_other": 1196,
+      "sidecar": 17577,
+      "user_write": 15557
+     },
+     "user_write_regions": {
+      "total": 290,
+      "one_fault": 258,
+      "many_faults": 32,
+      "faults_in_many": 15299
+     }
+    },
+    "cpu": {
+     "samples": 5693,
+     "event_ns": 284650000,
+     "top": [
+      {
+       "pct": 46.25,
+       "kind": "k",
+       "sym": "kernel_init_pages"
+      },
+      {
+       "pct": 9.45,
+       "kind": ".",
+       "sym": "<g1_wild_judge::enabled::Run>::free"
+      },
+      {
+       "pct": 5.95,
+       "kind": ".",
+       "sym": "<g1_wild_judge::enabled::Run>::alloc"
+      },
+      {
+       "pct": 5.04,
+       "kind": "k",
+       "sym": "do_user_addr_fault"
+      },
+      {
+       "pct": 4.36,
+       "kind": "k",
+       "sym": "_raw_spin_lock"
+      },
+      {
+       "pct": 2.6,
+       "kind": "k",
+       "sym": "__rmqueue_pcplist"
+      },
+      {
+       "pct": 2.34,
+       "kind": ".",
+       "sym": "<sefer_alloc_core::alloc_core::alloc_core::alloc_core_impl::AllocCore>::find_segment_with_free_impl"
+      },
+      {
+       "pct": 2.23,
+       "kind": "k",
+       "sym": "_raw_spin_unlock_irqrestore"
+      },
+      {
+       "pct": 1.69,
+       "kind": "k",
+       "sym": "smaps_account"
+      },
+      {
+       "pct": 1.56,
+       "kind": ".",
+       "sym": "<sefer_segment::segment::remote_bitmap::sidecar_bitmap::leaf_classes::ClassLeaves>::promote"
+      }
+     ],
+     "dso": [
+      {
+       "pct": 74.21,
+       "name": "[kernel.kallsyms]"
+      },
+      {
+       "pct": 24.26,
+       "name": "g1_wild_judge"
+      },
+      {
+       "pct": 1.42,
+       "name": "libc.so.6"
+      },
+      {
+       "pct": 0.05,
+       "name": "bpf_prog_53906a5b95c8aa34_enter_mmap"
+      }
+     ]
+    }
+   },
+   "mi": {
+    "run": {
+     "scenario": "grow1k",
+     "arm": "mi",
+     "seed": 1,
+     "scale": 1,
+     "ops": 2097152,
+     "ns_per_op": 94.206,
+     "peak_rss": 1092456448,
+     "end_rss": 1084194816,
+     "checksum": 1073741824,
+     "pool_req": 1024,
+     "pool_res": 0,
+     "thp_req": 16,
+     "thp_res": 0,
+     "thp_hinted": 0,
+     "anon_huge_peak": 1080033280,
+     "anon_huge_end": 1080033280,
+     "user_ms": 60,
+     "kernel_ms": 130,
+     "faults": 2756
+    },
+    "perf_stat_faults": 2703,
+    "perf_record_samples": 2702,
+    "vmstat_delta": {
+     "pgfault": 6710,
+     "thp_fault_alloc": 515,
+     "thp_fault_fallback": 0,
+     "thp_split_pmd": 3
+    },
+    "strace_calls": {
+     "madvise": 260,
+     "read": 44,
+     "munmap": 2,
+     "mmap": 24,
+     "execve": 1,
+     "openat": 10,
+     "prctl": 6,
+     "close": 12,
+     "mprotect": 6,
+     "open": 2,
+     "fstat": 5,
+     "rt_sigaction": 5,
+     "lseek": 2,
+     "statx": 5,
+     "brk": 3,
+     "sigaltstack": 2,
+     "prlimit64": 2,
+     "pread64": 2,
+     "getrandom": 2,
+     "sysinfo": 1,
+     "poll": 1,
+     "arch_prctl": 1,
+     "access": 1,
+     "sched_getaffinity": 1,
+     "set_robust_list": 1,
+     "rseq": 1,
+     "write": 1,
+     "gettid": 1,
+     "set_tid_address": 1,
+     "total": 405
+    },
+    "memory_calls": {
+     "madvise len=4194304 MADV_DONTNEED": 255
+    },
+    "faults": {
+     "samples": 2702,
+     "classes": {
+      "harness_vec": 2048,
+      "kernel": 4,
+      "mimalloc": 562,
+      "other": 87,
+      "realloc": 1
+     },
+     "user_write_regions": {
+      "total": 0,
+      "one_fault": 0,
+      "many_faults": 0,
+      "faults_in_many": 0
+     }
+    },
+    "cpu": {
+     "samples": 4768,
+     "event_ns": 238400000,
+     "top": [
+      {
+       "pct": 56.77,
+       "kind": "k",
+       "sym": "kernel_init_pages"
+      },
+      {
+       "pct": 10.38,
+       "kind": ".",
+       "sym": "<g1_wild_judge::enabled::Run>::free"
+      },
+      {
+       "pct": 3.44,
+       "kind": ".",
+       "sym": "mi_theap_malloc_zero_aligned_at_generic"
+      },
+      {
+       "pct": 3.04,
+       "kind": ".",
+       "sym": "<g1_wild_judge::enabled::Run>::alloc"
+      },
+      {
+       "pct": 2.73,
+       "kind": ".",
+       "sym": "mi_page_queue_find_free_ex"
+      },
+      {
+       "pct": 2.1,
+       "kind": ".",
+       "sym": "mi_find_page"
+      },
+      {
+       "pct": 1.68,
+       "kind": "k",
+       "sym": "hyperv_flush_tlb_multi"
+      },
+      {
+       "pct": 1.64,
+       "kind": ".",
+       "sym": "_mi_malloc_generic"
+      },
+      {
+       "pct": 1.28,
+       "kind": ".",
+       "sym": "_mi_page_malloc_zero"
+      },
+      {
+       "pct": 1.24,
+       "kind": "k",
+       "sym": "__rmqueue_pcplist"
+      }
+     ],
+     "dso": [
+      {
+       "pct": 65,
+       "name": "[kernel.kallsyms]"
+      },
+      {
+       "pct": 34.25,
+       "name": "g1_wild_judge"
+      },
+      {
+       "pct": 0.55,
+       "name": "[vdso]"
+      },
+      {
+       "pct": 0.1,
+       "name": "ld-linux-x86-64.so.2"
+      }
+     ]
+    }
+   }
+  },
+  "growmix": {
+   "sefer": {
+    "run": {
+     "scenario": "growmix",
+     "arm": "sefer",
+     "seed": 1,
+     "scale": 1,
+     "ops": 2920386,
+     "ns_per_op": 128.014,
+     "peak_rss": 1406328832,
+     "end_rss": 1383014400,
+     "checksum": 1224398386,
+     "pool_req": 1024,
+     "pool_res": 0,
+     "thp_req": 16,
+     "thp_res": 0,
+     "thp_hinted": 0,
+     "anon_huge_peak": 1235222528,
+     "anon_huge_end": 1235222528,
+     "user_ms": 150,
+     "kernel_ms": 220,
+     "faults": 42716
+    },
+    "perf_stat_faults": 44846,
+    "perf_record_samples": 44846,
+    "vmstat_delta": {
+     "pgfault": 45121,
+     "thp_fault_alloc": 589,
+     "thp_fault_fallback": 0,
+     "thp_split_pmd": 0
+    },
+    "strace_calls": {
+     "munmap": 623,
+     "read": 44,
+     "mmap": 644,
+     "brk": 570,
+     "madvise": 313,
+     "mremap": 8,
+     "openat": 10,
+     "close": 12,
+     "mprotect": 6,
+     "open": 2,
+     "fstat": 5,
+     "rt_sigaction": 5,
+     "statx": 5,
+     "lseek": 2,
+     "pread64": 2,
+     "sigaltstack": 2,
+     "prctl": 1,
+     "prlimit64": 2,
+     "getrandom": 2,
+     "sysinfo": 1,
+     "write": 1,
+     "poll": 1,
+     "access": 1,
+     "sched_getaffinity": 1,
+     "set_tid_address": 1,
+     "rseq": 1,
+     "arch_prctl": 1,
+     "gettid": 1,
+     "set_robust_list": 1,
+     "execve": 1,
+     "total": 2269
+    },
+    "memory_calls": {
+     "brk": 570,
+     "mmap len=49152 MAP_PRIVATE|MAP_ANONYMOUS": 311,
+     "mmap len=8388608 MAP_PRIVATE|MAP_ANONYMOUS": 311,
+     "munmap len=49152": 310,
+     "munmap len=8388608": 310,
+     "madvise len=4194304 MADV_HUGEPAGE": 295,
+     "madvise len=4096 MADV_DONTNEED": 17
+    },
+    "faults": {
+     "samples": 44846,
+     "classes": {
+      "harness_vec": 5701,
+      "kernel": 4,
+      "mimalloc": 12,
+      "other": 94,
+      "realloc": 37,
+      "sefer_other": 3494,
+      "sidecar": 19914,
+      "user_write": 15590
+     },
+     "user_write_regions": {
+      "total": 326,
+      "one_fault": 294,
+      "many_faults": 32,
+      "faults_in_many": 15296
+     }
+    },
+    "cpu": {
+     "samples": 8684,
+     "event_ns": 434200000,
+     "top": [
+      {
+       "pct": 35.33,
+       "kind": "k",
+       "sym": "kernel_init_pages"
+      },
+      {
+       "pct": 10.25,
+       "kind": ".",
+       "sym": "<g1_wild_judge::enabled::Run>::free"
+      },
+      {
+       "pct": 8.59,
+       "kind": ".",
+       "sym": "<sefer_alloc_core::alloc_core::alloc_core::alloc_core_impl::AllocCore>::flush_class_internal"
+      },
+      {
+       "pct": 5.16,
+       "kind": ".",
+       "sym": "<g1_wild_judge::enabled::Run>::alloc"
+      },
+      {
+       "pct": 4.77,
+       "kind": ".",
+       "sym": "g1_wild_judge::main"
+      },
+      {
+       "pct": 3.82,
+       "kind": "k",
+       "sym": "do_user_addr_fault"
+      },
+      {
+       "pct": 3.03,
+       "kind": ".",
+       "sym": "sefer_registry::registry::heap_core::free::dealloc_fast::lane_miss"
+      },
+      {
+       "pct": 2.81,
+       "kind": "k",
+       "sym": "_raw_spin_lock"
+      },
+      {
+       "pct": 2.4,
+       "kind": ".",
+       "sym": "g1_wild_judge::enabled::a_alloc"
+      },
+      {
+       "pct": 2.26,
+       "kind": "k",
+       "sym": "__rmqueue_pcplist"
+      }
+     ],
+     "dso": [
+      {
+       "pct": 56.93,
+       "name": "[kernel.kallsyms]"
+      },
+      {
+       "pct": 40.66,
+       "name": "g1_wild_judge"
+      },
+      {
+       "pct": 1.29,
+       "name": "libc.so.6"
+      },
+      {
+       "pct": 1.05,
+       "name": "libm.so.6"
+      }
+     ]
+    }
+   },
+   "mi": {
+    "run": {
+     "scenario": "growmix",
+     "arm": "mi",
+     "seed": 1,
+     "scale": 1,
+     "ops": 2920386,
+     "ns_per_op": 103.231,
+     "peak_rss": 1218883584,
+     "end_rss": 1195548672,
+     "checksum": 1224398386,
+     "pool_req": 1024,
+     "pool_res": 0,
+     "thp_req": 16,
+     "thp_res": 0,
+     "thp_hinted": 0,
+     "anon_huge_peak": 1191182336,
+     "anon_huge_end": 1191182336,
+     "user_ms": 150,
+     "kernel_ms": 140,
+     "faults": 6499
+    },
+    "perf_stat_faults": 6447,
+    "perf_record_samples": 6448,
+    "vmstat_delta": {
+     "pgfault": 9035,
+     "thp_fault_alloc": 568,
+     "thp_fault_fallback": 0,
+     "thp_split_pmd": 3
+    },
+    "strace_calls": {
+     "madvise": 286,
+     "munmap": 2,
+     "read": 44,
+     "mremap": 7,
+     "mmap": 24,
+     "openat": 10,
+     "prctl": 6,
+     "close": 12,
+     "statx": 5,
+     "write": 1,
+     "open": 2,
+     "fstat": 5,
+     "poll": 1,
+     "lseek": 2,
+     "mprotect": 6,
+     "brk": 3,
+     "rt_sigaction": 5,
+     "pread64": 2,
+     "access": 1,
+     "execve": 1,
+     "sysinfo": 1,
+     "sigaltstack": 2,
+     "arch_prctl": 1,
+     "gettid": 1,
+     "sched_getaffinity": 1,
+     "set_tid_address": 1,
+     "set_robust_list": 1,
+     "prlimit64": 2,
+     "getrandom": 2,
+     "rseq": 1,
+     "total": 438
+    },
+    "memory_calls": {
+     "madvise len=4194304 MADV_DONTNEED": 281
+    },
+    "faults": {
+     "samples": 6448,
+     "classes": {
+      "harness_vec": 5697,
+      "kernel": 4,
+      "mimalloc": 618,
+      "other": 90,
+      "realloc": 39
+     },
+     "user_write_regions": {
+      "total": 0,
+      "one_fault": 0,
+      "many_faults": 0,
+      "faults_in_many": 0
+     }
+    },
+    "cpu": {
+     "samples": 7043,
+     "event_ns": 352150000,
+     "top": [
+      {
+       "pct": 43.55,
+       "kind": "k",
+       "sym": "kernel_init_pages"
+      },
+      {
+       "pct": 12.75,
+       "kind": ".",
+       "sym": "<g1_wild_judge::enabled::Run>::free"
+      },
+      {
+       "pct": 8.41,
+       "kind": ".",
+       "sym": "g1_wild_judge::main"
+      },
+      {
+       "pct": 5.48,
+       "kind": ".",
+       "sym": "<g1_wild_judge::enabled::Run>::alloc"
+      },
+      {
+       "pct": 2.37,
+       "kind": ".",
+       "sym": "exp"
+      },
+      {
+       "pct": 2.31,
+       "kind": ".",
+       "sym": "_mi_page_malloc_zero"
+      },
+      {
+       "pct": 2.09,
+       "kind": ".",
+       "sym": "mi_free"
+      },
+      {
+       "pct": 1.75,
+       "kind": ".",
+       "sym": "mi_page_queue_find_free_ex"
+      },
+      {
+       "pct": 1.48,
+       "kind": ".",
+       "sym": "mi_page_free_list_extend"
+      },
+      {
+       "pct": 1.41,
+       "kind": ".",
+       "sym": "mi_theap_malloc_zero_aligned_at_generic"
+      }
+     ],
+     "dso": [
+      {
+       "pct": 50.67,
+       "name": "[kernel.kallsyms]"
+      },
+      {
+       "pct": 46.37,
+       "name": "g1_wild_judge"
+      },
+      {
+       "pct": 2.37,
+       "name": "libm.so.6"
+      },
+      {
+       "pct": 0.4,
+       "name": "[vdso]"
+      }
+     ]
+    }
+   }
+  },
+  "regrow": {
+   "sefer": {
+    "run": {
+     "scenario": "regrow",
+     "arm": "sefer",
+     "seed": 1,
+     "scale": 1,
+     "ops": 2191530,
+     "ns_per_op": 109.038,
+     "peak_rss": 709427200,
+     "end_rss": 106295296,
+     "checksum": 919196782,
+     "pool_req": 1024,
+     "pool_res": 0,
+     "thp_req": 16,
+     "thp_res": 0,
+     "thp_hinted": 0,
+     "anon_huge_peak": 587202560,
+     "anon_huge_end": 25165824,
+     "user_ms": 110,
+     "kernel_ms": 120,
+     "faults": 31994
+    },
+    "perf_stat_faults": 32054,
+    "perf_record_samples": 32054,
+    "vmstat_delta": {
+     "pgfault": 32340,
+     "thp_fault_alloc": 280,
+     "thp_fault_fallback": 0,
+     "thp_split_pmd": 0
+    },
+    "strace_calls": {
+     "munmap": 314,
+     "read": 44,
+     "brk": 287,
+     "mmap": 335,
+     "madvise": 158,
+     "mremap": 7,
+     "openat": 10,
+     "close": 12,
+     "statx": 5,
+     "open": 2,
+     "rt_sigaction": 5,
+     "sysinfo": 1,
+     "lseek": 2,
+     "prctl": 1,
+     "sigaltstack": 2,
+     "write": 1,
+     "mprotect": 6,
+     "sched_getaffinity": 1,
+     "fstat": 5,
+     "poll": 1,
+     "gettid": 1,
+     "getrandom": 2,
+     "prlimit64": 2,
+     "pread64": 2,
+     "access": 1,
+     "execve": 1,
+     "arch_prctl": 1,
+     "set_tid_address": 1,
+     "set_robust_list": 1,
+     "rseq": 1,
+     "total": 1212
+    },
+    "memory_calls": {
+     "brk": 287,
+     "mmap len=49152 MAP_PRIVATE|MAP_ANONYMOUS": 156,
+     "mmap len=8388608 MAP_PRIVATE|MAP_ANONYMOUS": 156,
+     "munmap len=49152": 155,
+     "munmap len=8388608": 155,
+     "madvise len=4194304 MADV_HUGEPAGE": 140,
+     "madvise len=4096 MADV_DONTNEED": 17
+    },
+    "faults": {
+     "samples": 32054,
+     "classes": {
+      "harness_vec": 5704,
+      "kernel": 3,
+      "mimalloc": 13,
+      "other": 92,
+      "realloc": 36,
+      "sefer_other": 805,
+      "sidecar": 9965,
+      "user_write": 15436
+     },
+     "user_write_regions": {
+      "total": 172,
+      "one_fault": 140,
+      "many_faults": 32,
+      "faults_in_many": 15296
+     }
+    },
+    "cpu": {
+     "samples": 6128,
+     "event_ns": 306400000,
+     "top": [
+      {
+       "pct": 28.43,
+       "kind": "k",
+       "sym": "kernel_init_pages"
+      },
+      {
+       "pct": 17.38,
+       "kind": ".",
+       "sym": "<sefer_alloc_core::alloc_core::alloc_core::alloc_core_impl::AllocCore>::try_drain_freelist_batch"
+      },
+      {
+       "pct": 10.92,
+       "kind": ".",
+       "sym": "<g1_wild_judge::enabled::Run>::free"
+      },
+      {
+       "pct": 7.41,
+       "kind": ".",
+       "sym": "<g1_wild_judge::enabled::Run>::alloc"
+      },
+      {
+       "pct": 4.29,
+       "kind": "k",
+       "sym": "do_user_addr_fault"
+      },
+      {
+       "pct": 3.3,
+       "kind": "k",
+       "sym": "_raw_spin_lock"
+      },
+      {
+       "pct": 2.48,
+       "kind": "k",
+       "sym": "__rmqueue_pcplist"
+      },
+      {
+       "pct": 2.45,
+       "kind": ".",
+       "sym": "g1_wild_judge::enabled::a_alloc"
+      },
+      {
+       "pct": 1.89,
+       "kind": "k",
+       "sym": "_raw_spin_unlock_irqrestore"
+      },
+      {
+       "pct": 1.81,
+       "kind": ".",
+       "sym": "g1_wild_judge::main"
+      }
+     ],
+     "dso": [
+      {
+       "pct": 51.16,
+       "name": "[kernel.kallsyms]"
+      },
+      {
+       "pct": 46.61,
+       "name": "g1_wild_judge"
+      },
+      {
+       "pct": 1.32,
+       "name": "libm.so.6"
+      },
+      {
+       "pct": 0.85,
+       "name": "libc.so.6"
+      }
+     ]
+    }
+   },
+   "mi": {
+    "run": {
+     "scenario": "regrow",
+     "arm": "mi",
+     "seed": 1,
+     "scale": 1,
+     "ops": 2191530,
+     "ns_per_op": 89.415,
+     "peak_rss": 617021440,
+     "end_rss": 601976832,
+     "checksum": 919196782,
+     "pool_req": 1024,
+     "pool_res": 0,
+     "thp_req": 16,
+     "thp_res": 0,
+     "thp_hinted": 0,
+     "anon_huge_peak": 597688320,
+     "anon_huge_end": 597688320,
+     "user_ms": 110,
+     "kernel_ms": 80,
+     "faults": 6202
+    },
+    "perf_stat_faults": 6148,
+    "perf_record_samples": 6149,
+    "vmstat_delta": {
+     "pgfault": 10186,
+     "thp_fault_alloc": 285,
+     "thp_fault_fallback": 0,
+     "thp_split_pmd": 2
+    },
+    "strace_calls": {
+     "madvise": 144,
+     "munmap": 3,
+     "read": 44,
+     "mremap": 6,
+     "mmap": 23,
+     "openat": 10,
+     "close": 12,
+     "mprotect": 6,
+     "prctl": 4,
+     "open": 2,
+     "rt_sigaction": 5,
+     "statx": 5,
+     "lseek": 2,
+     "pread64": 2,
+     "fstat": 5,
+     "brk": 3,
+     "sigaltstack": 2,
+     "sysinfo": 1,
+     "prlimit64": 2,
+     "getrandom": 2,
+     "rseq": 1,
+     "set_robust_list": 1,
+     "write": 1,
+     "poll": 1,
+     "arch_prctl": 1,
+     "sched_getaffinity": 1,
+     "set_tid_address": 1,
+     "gettid": 1,
+     "access": 1,
+     "execve": 1,
+     "total": 293
+    },
+    "memory_calls": {
+     "madvise len=4194304 MADV_DONTNEED": 141
+    },
+    "faults": {
+     "samples": 6149,
+     "classes": {
+      "harness_vec": 5700,
+      "kernel": 3,
+      "mimalloc": 316,
+      "other": 91,
+      "realloc": 39
+     },
+     "user_write_regions": {
+      "total": 0,
+      "one_fault": 0,
+      "many_faults": 0,
+      "faults_in_many": 0
+     }
+    },
+    "cpu": {
+     "samples": 4480,
+     "event_ns": 224000000,
+     "top": [
+      {
+       "pct": 34.93,
+       "kind": "k",
+       "sym": "kernel_init_pages"
+      },
+      {
+       "pct": 13.95,
+       "kind": ".",
+       "sym": "_mi_page_malloc_zero"
+      },
+      {
+       "pct": 12.83,
+       "kind": ".",
+       "sym": "<g1_wild_judge::enabled::Run>::free"
+      },
+      {
+       "pct": 5.65,
+       "kind": ".",
+       "sym": "g1_wild_judge::main"
+      },
+      {
+       "pct": 3.08,
+       "kind": ".",
+       "sym": "<g1_wild_judge::enabled::Run>::alloc"
+      },
+      {
+       "pct": 2.39,
+       "kind": ".",
+       "sym": "exp"
+      },
+      {
+       "pct": 2.19,
+       "kind": ".",
+       "sym": "mi_page_queue_find_free_ex"
+      },
+      {
+       "pct": 1.67,
+       "kind": ".",
+       "sym": "mi_find_page"
+      },
+      {
+       "pct": 1.36,
+       "kind": ".",
+       "sym": "g1_wild_judge::enabled::a_alloc"
+      },
+      {
+       "pct": 1.32,
+       "kind": "k",
+       "sym": "__rmqueue_pcplist"
+      }
+     ],
+     "dso": [
+      {
+       "pct": 53.59,
+       "name": "g1_wild_judge"
+      },
+      {
+       "pct": 43.59,
+       "name": "[kernel.kallsyms]"
+      },
+      {
+       "pct": 2.39,
+       "name": "libm.so.6"
+      },
+      {
+       "pct": 0.25,
+       "name": "[vdso]"
+      }
+     ]
+    }
+   }
+  },
+  "wild": {
+   "sefer": {
+    "run": {
+     "scenario": "wild",
+     "arm": "sefer",
+     "seed": 1,
+     "scale": 1,
+     "ops": 8573461,
+     "ns_per_op": 18.741,
+     "peak_rss": 74129408,
+     "end_rss": 52359168,
+     "checksum": 5661061260,
+     "pool_req": 1024,
+     "pool_res": 0,
+     "thp_req": 16,
+     "thp_res": 0,
+     "thp_hinted": 0,
+     "anon_huge_peak": 29360128,
+     "anon_huge_end": 29360128,
+     "user_ms": 130,
+     "kernel_ms": 20,
+     "faults": 12048
+    },
+    "perf_stat_faults": 12159,
+    "perf_record_samples": 12162,
+    "vmstat_delta": {
+     "pgfault": 13628,
+     "thp_fault_alloc": 14,
+     "thp_fault_fallback": 0,
+     "thp_split_pmd": 0
+    },
+    "strace_calls": {
+     "munmap": 338,
+     "mmap": 360,
+     "read": 44,
+     "openat": 10,
+     "madvise": 22,
+     "close": 12,
+     "mprotect": 6,
+     "brk": 10,
+     "rt_sigaction": 5,
+     "fstat": 5,
+     "open": 2,
+     "lseek": 2,
+     "statx": 5,
+     "sigaltstack": 2,
+     "pread64": 2,
+     "getrandom": 2,
+     "prlimit64": 2,
+     "set_robust_list": 1,
+     "rseq": 1,
+     "poll": 1,
+     "prctl": 1,
+     "gettid": 1,
+     "sysinfo": 1,
+     "set_tid_address": 1,
+     "sched_getaffinity": 1,
+     "write": 1,
+     "arch_prctl": 1,
+     "access": 1,
+     "execve": 1,
+     "total": 841
+    },
+    "memory_calls": {
+     "mmap len=8388608 MAP_PRIVATE|MAP_ANONYMOUS": 312,
+     "munmap len=8388608": 311,
+     "mmap len=49152 MAP_PRIVATE|MAP_ANONYMOUS": 23,
+     "munmap len=49152": 22,
+     "brk": 12,
+     "madvise len=4096 MADV_DONTNEED": 12
+    },
+    "faults": {
+     "samples": 12162,
+     "classes": {
+      "harness_vec": 35,
+      "kernel": 4,
+      "mimalloc": 13,
+      "other": 597,
+      "realloc": 2736,
+      "sefer_other": 623,
+      "sidecar": 101,
+      "user_write": 8053
+     },
+     "user_write_regions": {
+      "total": 569,
+      "one_fault": 93,
+      "many_faults": 476,
+      "faults_in_many": 7960
+     }
+    },
+    "cpu": {
+     "samples": 3808,
+     "event_ns": 190400000,
+     "top": [
+      {
+       "pct": 16.54,
+       "kind": ".",
+       "sym": "<g1_wild_judge::enabled::Run>::alloc"
+      },
+      {
+       "pct": 12.32,
+       "kind": ".",
+       "sym": "sefer_registry::registry::heap_core::free::dealloc_fast::lane_miss"
+      },
+      {
+       "pct": 9.3,
+       "kind": ".",
+       "sym": "<g1_wild_judge::enabled::Run>::free"
+      },
+      {
+       "pct": 9.19,
+       "kind": ".",
+       "sym": "g1_wild_judge::enabled::a_alloc"
+      },
+      {
+       "pct": 7.14,
+       "kind": ".",
+       "sym": "sefer_registry::registry::heap_core::free::dealloc_fast::lane_second_chance"
+      },
+      {
+       "pct": 6.7,
+       "kind": ".",
+       "sym": "g1_wild_judge::enabled::burst"
+      },
+      {
+       "pct": 6.54,
+       "kind": ".",
+       "sym": "exp"
+      },
+      {
+       "pct": 5.12,
+       "kind": ".",
+       "sym": "g1_wild_judge::enabled::a_dealloc"
+      },
+      {
+       "pct": 3.73,
+       "kind": ".",
+       "sym": "g1_wild_judge::main"
+      },
+      {
+       "pct": 3.07,
+       "kind": "k",
+       "sym": "do_user_addr_fault"
+      }
+     ],
+     "dso": [
+      {
+       "pct": 75.92,
+       "name": "g1_wild_judge"
+      },
+      {
+       "pct": 16.6,
+       "name": "[kernel.kallsyms]"
+      },
+      {
+       "pct": 6.54,
+       "name": "libm.so.6"
+      },
+      {
+       "pct": 0.89,
+       "name": "libc.so.6"
+      }
+     ]
+    }
+   },
+   "mi": {
+    "run": {
+     "scenario": "wild",
+     "arm": "mi",
+     "seed": 1,
+     "scale": 1,
+     "ops": 8573461,
+     "ns_per_op": 18.007,
+     "peak_rss": 441151488,
+     "end_rss": 440430592,
+     "checksum": 5661061260,
+     "pool_req": 1024,
+     "pool_res": 0,
+     "thp_req": 16,
+     "thp_res": 0,
+     "thp_hinted": 0,
+     "anon_huge_peak": 436207616,
+     "anon_huge_end": 436207616,
+     "user_ms": 90,
+     "kernel_ms": 50,
+     "faults": 785
+    },
+    "perf_stat_faults": 731,
+    "perf_record_samples": 732,
+    "vmstat_delta": {
+     "pgfault": 5007,
+     "thp_fault_alloc": 208,
+     "thp_fault_fallback": 0,
+     "thp_split_pmd": 9
+    },
+    "strace_calls": {
+     "madvise": 111,
+     "mmap": 21,
+     "read": 44,
+     "openat": 10,
+     "close": 12,
+     "mprotect": 6,
+     "fstat": 5,
+     "munmap": 2,
+     "prctl": 3,
+     "open": 2,
+     "rt_sigaction": 5,
+     "pread64": 2,
+     "lseek": 2,
+     "brk": 3,
+     "access": 1,
+     "statx": 5,
+     "getrandom": 2,
+     "sigaltstack": 2,
+     "sysinfo": 1,
+     "prlimit64": 2,
+     "sched_getaffinity": 1,
+     "poll": 1,
+     "arch_prctl": 1,
+     "set_tid_address": 1,
+     "set_robust_list": 1,
+     "gettid": 1,
+     "rseq": 1,
+     "write": 1,
+     "execve": 1,
+     "total": 250
+    },
+    "memory_calls": {
+     "madvise len=4194304 MADV_DONTNEED": 97
+    },
+    "faults": {
+     "samples": 732,
+     "classes": {
+      "harness_vec": 2,
+      "kernel": 4,
+      "mimalloc": 101,
+      "other": 490,
+      "user_write": 135
+     },
+     "user_write_regions": {
+      "total": 135,
+      "one_fault": 135,
+      "many_faults": 0,
+      "faults_in_many": 0
+     }
+    },
+    "cpu": {
+     "samples": 3526,
+     "event_ns": 176300000,
+     "top": [
+      {
+       "pct": 31.31,
+       "kind": "k",
+       "sym": "kernel_init_pages"
+      },
+      {
+       "pct": 10.24,
+       "kind": ".",
+       "sym": "_mi_page_malloc_zero"
+      },
+      {
+       "pct": 8.65,
+       "kind": ".",
+       "sym": "g1_wild_judge::enabled::burst"
+      },
+      {
+       "pct": 7.91,
+       "kind": ".",
+       "sym": "<g1_wild_judge::enabled::Run>::alloc"
+      },
+      {
+       "pct": 7.26,
+       "kind": ".",
+       "sym": "<g1_wild_judge::enabled::Run>::free"
+      },
+      {
+       "pct": 6.81,
+       "kind": ".",
+       "sym": "exp"
+      },
+      {
+       "pct": 5.73,
+       "kind": ".",
+       "sym": "mi_free"
+      },
+      {
+       "pct": 4.88,
+       "kind": ".",
+       "sym": "g1_wild_judge::main"
+      },
+      {
+       "pct": 4.37,
+       "kind": ".",
+       "sym": "mi_theap_malloc_aligned"
+      },
+      {
+       "pct": 2.16,
+       "kind": ".",
+       "sym": "g1_wild_judge::enabled::a_dealloc"
+      }
+     ],
+     "dso": [
+      {
+       "pct": 57.66,
+       "name": "g1_wild_judge"
+      },
+      {
+       "pct": 34.57,
+       "name": "[kernel.kallsyms]"
+      },
+      {
+       "pct": 6.81,
+       "name": "libm.so.6"
+      },
+      {
+       "pct": 0.79,
+       "name": "libc.so.6"
+      }
+     ]
+    }
+   }
+  },
+  "phase": {
+   "sefer": {
+    "run": {
+     "scenario": "phase",
+     "arm": "sefer",
+     "seed": 1,
+     "scale": 1,
+     "ops": 36626747,
+     "ns_per_op": 14.503,
+     "peak_rss": 306409472,
+     "end_rss": 252510208,
+     "checksum": 4190168626,
+     "pool_req": 1024,
+     "pool_res": 0,
+     "thp_req": 16,
+     "thp_res": 0,
+     "thp_hinted": 0,
+     "anon_huge_peak": 236978176,
+     "anon_huge_end": 186646528,
+     "user_ms": 450,
+     "kernel_ms": 70,
+     "faults": 20228
+    },
+    "perf_stat_faults": 20599,
+    "perf_record_samples": 20596,
+    "vmstat_delta": {
+     "pgfault": 20874,
+     "thp_fault_alloc": 125,
+     "thp_fault_fallback": 0,
+     "thp_split_pmd": 0
+    },
+    "strace_calls": {
+     "munmap": 923,
+     "read": 44,
+     "mmap": 945,
+     "brk": 110,
+     "madvise": 68,
+     "openat": 10,
+     "close": 12,
+     "mprotect": 6,
+     "open": 2,
+     "statx": 5,
+     "rt_sigaction": 5,
+     "lseek": 2,
+     "fstat": 5,
+     "pread64": 2,
+     "sigaltstack": 2,
+     "prctl": 1,
+     "prlimit64": 2,
+     "getrandom": 2,
+     "sysinfo": 1,
+     "poll": 1,
+     "write": 1,
+     "sched_getaffinity": 1,
+     "set_robust_list": 1,
+     "rseq": 1,
+     "arch_prctl": 1,
+     "gettid": 1,
+     "set_tid_address": 1,
+     "access": 1,
+     "execve": 1,
+     "total": 2157
+    },
+    "memory_calls": {
+     "mmap len=8388608 MAP_PRIVATE|MAP_ANONYMOUS": 843,
+     "munmap len=8388608": 842,
+     "brk": 110,
+     "mmap len=49152 MAP_PRIVATE|MAP_ANONYMOUS": 79,
+     "munmap len=49152": 78,
+     "madvise len=4194304 MADV_HUGEPAGE": 63
+    },
+    "faults": {
+     "samples": 20596,
+     "classes": {
+      "harness_vec": 494,
+      "kernel": 5,
+      "mimalloc": 12,
+      "other": 1631,
+      "realloc": 2850,
+      "sefer_other": 1518,
+      "sidecar": 351,
+      "user_write": 13735
+     },
+     "user_write_regions": {
+      "total": 522,
+      "one_fault": 61,
+      "many_faults": 461,
+      "faults_in_many": 13674
+     }
+    },
+    "cpu": {
+     "samples": 12559,
+     "event_ns": 627950000,
+     "top": [
+      {
+       "pct": 21.16,
+       "kind": ".",
+       "sym": "<g1_wild_judge::enabled::Run>::alloc"
+      },
+      {
+       "pct": 12.56,
+       "kind": ".",
+       "sym": "<g1_wild_judge::enabled::Run>::free"
+      },
+      {
+       "pct": 11.5,
+       "kind": ".",
+       "sym": "g1_wild_judge::enabled::a_alloc"
+      },
+      {
+       "pct": 10.54,
+       "kind": ".",
+       "sym": "g1_wild_judge::enabled::a_dealloc"
+      },
+      {
+       "pct": 9.13,
+       "kind": ".",
+       "sym": "g1_wild_judge::enabled::burst"
+      },
+      {
+       "pct": 8.97,
+       "kind": ".",
+       "sym": "exp"
+      },
+      {
+       "pct": 5.45,
+       "kind": "k",
+       "sym": "kernel_init_pages"
+      },
+      {
+       "pct": 3.48,
+       "kind": ".",
+       "sym": "g1_wild_judge::main"
+      },
+      {
+       "pct": 2.35,
+       "kind": ".",
+       "sym": "<sefer_registry::registry::heap_core::core::HeapCore>::refill_magazine_miss"
+      },
+      {
+       "pct": 1.78,
+       "kind": ".",
+       "sym": "<sefer_alloc_core::alloc_core::alloc_core::alloc_core_impl::AllocCore>::try_drain_freelist_batch"
+      }
+     ],
+     "dso": [
+      {
+       "pct": 76.26,
+       "name": "g1_wild_judge"
+      },
+      {
+       "pct": 13.07,
+       "name": "[kernel.kallsyms]"
+      },
+      {
+       "pct": 8.97,
+       "name": "libm.so.6"
+      },
+      {
+       "pct": 1.65,
+       "name": "libc.so.6"
+      }
+     ]
+    }
+   },
+   "mi": {
+    "run": {
+     "scenario": "phase",
+     "arm": "mi",
+     "seed": 1,
+     "scale": 1,
+     "ops": 36626747,
+     "ns_per_op": 14.103,
+     "peak_rss": 573304832,
+     "end_rss": 572502016,
+     "checksum": 4190168626,
+     "pool_req": 1024,
+     "pool_res": 0,
+     "thp_req": 16,
+     "thp_res": 0,
+     "thp_hinted": 0,
+     "anon_huge_peak": 568328192,
+     "anon_huge_end": 568328192,
+     "user_ms": 450,
+     "kernel_ms": 60,
+     "faults": 852
+    },
+    "perf_stat_faults": 799,
+    "perf_record_samples": 796,
+    "vmstat_delta": {
+     "pgfault": 4075,
+     "thp_fault_alloc": 271,
+     "thp_fault_fallback": 0,
+     "thp_split_pmd": 6
+    },
+    "strace_calls": {
+     "madvise": 137,
+     "read": 44,
+     "execve": 1,
+     "mmap": 22,
+     "munmap": 2,
+     "openat": 10,
+     "close": 12,
+     "mprotect": 6,
+     "prctl": 4,
+     "fstat": 5,
+     "rt_sigaction": 5,
+     "open": 2,
+     "lseek": 2,
+     "brk": 3,
+     "pread64": 2,
+     "sigaltstack": 2,
+     "prlimit64": 2,
+     "getrandom": 2,
+     "sysinfo": 1,
+     "sched_getaffinity": 1,
+     "poll": 1,
+     "access": 1,
+     "arch_prctl": 1,
+     "gettid": 1,
+     "set_tid_address": 1,
+     "set_robust_list": 1,
+     "rseq": 1,
+     "statx": 5,
+     "write": 1,
+     "total": 278
+    },
+    "memory_calls": {
+     "madvise len=4194304 MADV_DONTNEED": 130
+    },
+    "faults": {
+     "samples": 796,
+     "classes": {
+      "harness_vec": 3,
+      "kernel": 4,
+      "mimalloc": 182,
+      "other": 488,
+      "realloc": 16,
+      "user_write": 103
+     },
+     "user_write_regions": {
+      "total": 103,
+      "one_fault": 103,
+      "many_faults": 0,
+      "faults_in_many": 0
+     }
+    },
+    "cpu": {
+     "samples": 11531,
+     "event_ns": 576550000,
+     "top": [
+      {
+       "pct": 15.06,
+       "kind": ".",
+       "sym": "_mi_page_malloc_zero"
+      },
+      {
+       "pct": 12.23,
+       "kind": "k",
+       "sym": "kernel_init_pages"
+      },
+      {
+       "pct": 11.57,
+       "kind": ".",
+       "sym": "<g1_wild_judge::enabled::Run>::free"
+      },
+      {
+       "pct": 11.07,
+       "kind": ".",
+       "sym": "g1_wild_judge::enabled::burst"
+      },
+      {
+       "pct": 9.32,
+       "kind": ".",
+       "sym": "<g1_wild_judge::enabled::Run>::alloc"
+      },
+      {
+       "pct": 9.11,
+       "kind": ".",
+       "sym": "exp"
+      },
+      {
+       "pct": 8.62,
+       "kind": ".",
+       "sym": "mi_free"
+      },
+      {
+       "pct": 5.39,
+       "kind": ".",
+       "sym": "mi_theap_malloc_aligned"
+      },
+      {
+       "pct": 4.52,
+       "kind": ".",
+       "sym": "g1_wild_judge::main"
+      },
+      {
+       "pct": 2.5,
+       "kind": ".",
+       "sym": "g1_wild_judge::enabled::a_dealloc"
+      }
+     ],
+     "dso": [
+      {
+       "pct": 75.83,
+       "name": "g1_wild_judge"
+      },
+      {
+       "pct": 13.75,
+       "name": "[kernel.kallsyms]"
+      },
+      {
+       "pct": 9.11,
+       "name": "libm.so.6"
+      },
+      {
+       "pct": 0.99,
+       "name": "libc.so.6"
+      }
+     ]
+    }
+   }
+  }
+ }
+}

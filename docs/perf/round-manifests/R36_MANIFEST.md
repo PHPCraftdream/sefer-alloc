@@ -44,3 +44,30 @@ Commits landed after the range above, derived from exactly `git log --reverse --
 - The `perf(opt-in)` commit adds the opt-in feature `small-pool-adaptive`. Default-feature composition is unchanged and the production machine code is identical with the feature off (ghost-zero-cost green). No speedup is claimed.
 - Measured result: `P222_PAIRED_RESULT.md`, derived by `scripts/p222_paired_report.mjs` from the committed raw report. Verdict NULL for `regrow`; the numbers are in that report.
 - Item outcome: new `OPEN_ITEMS.md` item 159 (regrow kernel-time gap not explained).
+
+## Addendum — #236 result, #231 item 1, #237 Linux G1 attribution (2026-11-30)
+
+Commits landed after the range above, derived from exactly `git log --reverse --format="%H|%cI|%s|%P" 2c35b21a99b4ea9bef4f3ce456b7e2cdc3eaa201..3446e168cbaeee57bfab998fc48c10df711a6df6` (15 commits: the #236 result PR #325, the #231 `IssueTransaction::commit` contract PR #327 with its EV-1 rows, and the four #237 workflow PRs #328 to #331). The report of this addendum, `P237_G1_LINUX_ATTRIBUTION.md`, lands in the pull request that follows this range.
+
+| # | commit | committed at | taxonomy | subject |
+|---:|---|---|---|---|
+| 1 | `27c238f0b9bf9b0db1c5b8b5fcfd46d227cec64a` | 2026-11-30T02:37:23+01:00 | `bench(perf)` | paired G1 regrow result for small-pool-adaptive is NULL — the mechanism is not exercised (#236) |
+| 2 | `050c01ff719890c6ed6feafce559a09f34b59fb8` | 2026-11-30T02:43:33+01:00 | merge | Merge pull request #325 from PHPCraftdream/p236b-p222-result-20261130 |
+| 3 | `d729c8e062db8afeea805607dcedd31c622dadbb` | 2026-11-30T03:23:12+01:00 | `fix(perf)` | IssueTransaction::commit is an unsafe fn with a mapping-lifetime contract (#231) |
+| 4 | `4e6f7ac8a905a3f522e94b91da7b548402936210` | 2026-11-30T03:23:13+01:00 | `ci(evidence)` | EV-1 reverify request for the 15 rows the unsafe commit contract made stale (#231) |
+| 5 | `05cf138d0e080b1bd266fd5ef237ce2dda85f24e` | 2026-11-30T04:08:17+01:00 | `ci(evidence)` | refresh the 15 rows the unsafe commit contract made stale; the temporary reverify config is removed (#231) |
+| 6 | `2b258832d522559bfbee3013277ebaf70e0e20de` | 2026-11-30T04:45:03+01:00 | merge | Merge pull request #327 from PHPCraftdream/p231c-issue-commit-20261130 |
+| 7 | `97fd57d5b2ccfca944fbf89871449ad08962bbc1` | 2026-11-30T04:53:52+01:00 | `bench(perf)` | manual workflow that runs the G1 wild judge, sefer vs mimalloc, on a hosted Linux runner (#237) |
+| 8 | `093c922b7ca0af7852c77e6542e80e4f1b60e981` | 2026-11-30T05:00:04+01:00 | merge | Merge pull request #328 from PHPCraftdream/p237-g1-judge-workflow-20261130 |
+| 9 | `fbed94d79e706eabc91c98b4fcfd5d416e892ca1` | 2026-11-30T05:08:24+01:00 | `bench(perf)` | manual workflow that attributes the G1 judge's page faults, sefer vs mimalloc (#237) |
+| 10 | `124752446b90953c8008eed0ee8769c5a53a942f` | 2026-11-30T05:20:35+01:00 | `build(scripts)` | regenerate the test-target classification for the g1-fault-profile workflow (#237) |
+| 11 | `438b32b02ad5e1191c2ad8652998999c5f6368a3` | 2026-11-30T05:26:23+01:00 | merge | Merge pull request #329 from PHPCraftdream/p238-g1-fault-profile-20261130 |
+| 12 | `61c7534fdac5f87a93d7ab0736b48659caad0eb0` | 2026-11-30T05:35:36+01:00 | `bench(perf)` | g1-fault-profile finds perf on the runner and traces which code issues each memory syscall (#237) |
+| 13 | `2322512bebeadbd757fbe32fd90df9a19e2808bd` | 2026-11-30T05:42:55+01:00 | merge | Merge pull request #330 from PHPCraftdream/p239-fault-profile-v2-20261130 |
+| 14 | `e7695b64a5f6aa5e2a6499a8cac35db5ae010301` | 2026-11-30T05:47:44+01:00 | `bench(perf)` | g1-fault-profile adds THP counters, fault addresses and a cpu-clock profile per arm (#237) |
+| 15 | `3446e168cbaeee57bfab998fc48c10df711a6df6` | 2026-11-30T05:56:24+01:00 | merge | Merge pull request #331 from PHPCraftdream/p240-fault-profile-v3-20261130 |
+
+- The one `fix(perf)` commit (PR #327) turns `IssueTransaction::commit` into an `unsafe fn` with a `# Safety` contract. No runtime algorithm or default changed; the perf-gate of that pull request showed exactly 0 Ir on every gate bench of both rows and on the production rows, and `ghost-zero-cost` was green. No speedup is claimed.
+- Every other commit is `bench(perf)` (manual workflows and the #236 result), `ci(evidence)` (EV-1 rows) or `build(scripts)` (derived inventory). No `perf(runtime)` or `perf(opt-in)` commit in this addendum; default-feature composition is unchanged.
+- Measured result: `P237_G1_LINUX_ATTRIBUTION.md`, derived by `scripts/p237_g1_linux_report.mjs` from the committed judge JSON lines and the reduced profile data. Verdict: attribution only; no product change. Item outcome: new `OPEN_ITEMS.md` item 160.
+- Evidence inventory and byte policy: one gzip-compressed judge raw file (about 4 KB), one reduced JSON (about 57 KB, with the SHA-256 of all 180 files of the profile artifact), two summary CSVs, the report and the script, all below the 200 KiB per-file ceiling. The 12 fault dumps are tens of megabytes each uncompressed and are not committed (tier 3 of the artifact policy); the artifact `g1-fault-profile-46355520419` is retained by GitHub for 30 days.
