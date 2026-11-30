@@ -36,6 +36,19 @@ impl SeferAlloc {
         crate::global::fallback::dbg_fallback_lock_spin_transition(spins)
     }
 
+    /// Process-wide count of Small payload-decommit wrapper calls on the retain
+    /// path immediately before `os::decommit_pages`; not confirmed OS syscalls.
+    #[doc(hidden)]
+    #[cfg(all(
+        feature = "alloc-decommit",
+        feature = "bench-internals",
+        feature = "internals"
+    ))]
+    #[must_use]
+    pub fn dbg_small_payload_decommit_count() -> u64 {
+        registry::HeapCore::dbg_small_payload_decommit_count()
+    }
+
     /// B4 collapse diagnosis (docs/perf/B4_MT_COLLAPSE_DIAGNOSIS): snapshot of
     /// the slow-path observers added for this investigation. Order is
     /// positional and pinned by the probe; see the B4_* statics in
@@ -660,17 +673,9 @@ impl SeferAlloc {
 
     /// CF-A MEASUREMENT-ONLY: the CALLING thread's own heap's RESOLVED small-segment
     /// pool cap — `min(pool_segments, pool_byte_cap / SEGMENT)` after clamping
-    /// (thin delegation to
-    /// [`HeapCore::dbg_pool_cap`](crate::registry::HeapCore::dbg_pool_cap)) —
-    /// the R26-4 read-back of the pool setting through the real
-    /// `#[global_allocator]` path (a requested `pool_segments` is not the cap
-    /// that ran: the byte cap and a recycled heap's older config both change
-    /// it). Same current-thread resolution as
-    /// [`dbg_current_large_cache_budget`](Self::dbg_current_large_cache_budget);
-    /// returns `0` on the fallback heap (TLS torn down, or the registry is
-    /// exhausted), indistinguishable from a pool disabled by configuration.
-    /// `#[doc(hidden)]`, `bench-internals`-gated (no production caller →
-    /// CLAUDE.md's benchmark-hook rule 2).
+    /// (thin delegation to [`HeapCore::dbg_pool_cap`](crate::registry::HeapCore::dbg_pool_cap)).
+    /// Returns zero unless this thread already has an owner heap; this passive
+    /// observation does not bind the thread or claim a heap. Diagnostic-only.
     #[doc(hidden)]
     #[cfg(all(
         feature = "alloc-decommit",
@@ -679,13 +684,74 @@ impl SeferAlloc {
     ))]
     #[must_use]
     pub fn dbg_current_pool_cap(&self) -> usize {
-        if let CurrentHeap::Own(heap) = self.current_heap() {
-            // SAFETY: `heap` is non-null and points to a live `HeapCore` in a
-            // registry slot owned by THIS thread — same justification as
-            // `dbg_current_large_cache_budget` above.
+        if let Some(heap) = current_for_trim() {
+            // SAFETY: current_for_trim yields only this thread's live owned HeapCore.
             #[allow(unsafe_code)]
             unsafe {
                 (*heap).dbg_pool_cap()
+            }
+        } else {
+            0
+        }
+    }
+
+    /// Process-wide total of actual pooled-segment unlink/reuse events; returns 0
+    /// unless this allocator already has a bound owner heap. The bound heap gates
+    /// access only—the observed counter is process-wide, not heap-local.
+    #[doc(hidden)]
+    #[cfg(all(
+        feature = "alloc-decommit",
+        feature = "bench-internals",
+        feature = "internals"
+    ))]
+    #[must_use]
+    pub fn dbg_current_small_pool_reuses(&self) -> u64 {
+        if let Some(heap) = current_for_trim() {
+            // SAFETY: current_for_trim yields only this thread's live owned HeapCore.
+            #[allow(unsafe_code)]
+            unsafe {
+                (*heap).dbg_small_pool_reuses()
+            }
+        } else {
+            0
+        }
+    }
+    /// Current-thread pooled-segment count for the measurement window; returns
+    /// 0 without an already-bound owner heap, without claiming one.
+    #[doc(hidden)]
+    #[cfg(all(
+        feature = "alloc-decommit",
+        feature = "bench-internals",
+        feature = "internals"
+    ))]
+    #[must_use]
+    pub fn dbg_current_pooled_count(&self) -> usize {
+        if let Some(heap) = current_for_trim() {
+            // SAFETY: current_for_trim yields only this thread's live owned HeapCore.
+            #[allow(unsafe_code)]
+            unsafe {
+                (*heap).dbg_pooled_count()
+            }
+        } else {
+            0
+        }
+    }
+
+    /// Current-thread resolved adaptive pool ceiling; returns 0 without an
+    /// already-bound owner heap, without claiming one.
+    #[doc(hidden)]
+    #[cfg(all(
+        feature = "small-pool-adaptive",
+        feature = "bench-internals",
+        feature = "internals"
+    ))]
+    #[must_use]
+    pub fn dbg_current_adaptive_pool_ceiling(&self) -> usize {
+        if let Some(heap) = current_for_trim() {
+            // SAFETY: current_for_trim yields only this thread's live owned HeapCore.
+            #[allow(unsafe_code)]
+            unsafe {
+                (*heap).dbg_adaptive_pool_ceiling()
             }
         } else {
             0

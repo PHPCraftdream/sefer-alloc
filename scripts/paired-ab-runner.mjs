@@ -92,7 +92,7 @@
 import { writeFileSync, mkdirSync, existsSync, readFileSync, realpathSync } from 'node:fs';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { resolve } from 'node:path';
+import { isAbsolute, resolve } from 'node:path';
 import { REPO_ROOT, run } from './lib.mjs';
 import { parseResult, parseJsonResult } from './paired-ab-parse-result.mjs';
 
@@ -204,6 +204,7 @@ function loadConfig() {
     build: raw.build ?? null,
     arms: raw.arms,
     sanity: raw.sanity ?? null,
+    result_sanity: raw.result_sanity ?? null,
     default_comparisons: raw.default_comparisons ?? (jsonArms.length === 2 ? [[jsonArms[0][0], jsonArms[1][0]]] : null),
     features_note: raw.features_note ?? '(via --config)',
     is_sefer_builtin: false,
@@ -215,6 +216,15 @@ function loadConfig() {
   if (cfg.result_format === 'json' && cfg.sanity) throw new Error('--config JSON mode does not accept RESULT sanity gates');
   if (cfg.build && (typeof cfg.build.command !== 'string' || !Array.isArray(cfg.build.args ?? []))) {
     throw new Error(`--config ${path}: "build" must be {command: string, args?: string[]}`);
+  }
+  if (cfg.result_sanity) {
+    if (cfg.result_format !== 'result' || typeof cfg.result_sanity.key !== 'string') {
+      throw new Error(`--config ${path}: result_sanity requires result format and a key`);
+    }
+    cfg.result_sanity.minimums ??= {};
+    cfg.result_sanity.equals ??= {};
+    cfg.result_sanity.required ??= [];
+    cfg.result_sanity.paired_greater_than ??= [];
   }
   if (cfg.sanity) {
     if (typeof cfg.sanity.key !== 'string' || !Array.isArray(cfg.sanity.nonzero_arms ?? [])) {
@@ -273,11 +283,15 @@ async function buildArms(arms) {
 async function runOnce(arm, context = {}) {
   const { command, args: cmdArgs, env } = armSpec(arm);
   if (CONFIG.result_format !== 'json') {
-    const options = { cwd: REPO_ROOT, ...(Object.keys(env).length ? { env: { ...process.env, ...env } } : {}) };
-    const { out } = await run(command, cmdArgs, options);
+    const executable = isAbsolute(command) || command.includes('/') || command.includes('\\\\')
+      ? resolve(REPO_ROOT, command)
+      : command;
+    const child = spawnSync(executable, cmdArgs, { cwd: REPO_ROOT, env: { ...process.env, ...env }, timeout: CONFIG.timeout_ms, killSignal: 'SIGKILL', maxBuffer: 128 * 1024, encoding: 'utf8' });
+    const out = child.stdout ?? '', stderr = child.stderr ?? '';
+    if (child.error || child.status !== 0) throw new Error(`arm '${arm}' failed (exit=${child.status}, signal=${child.signal}, error=${child.error?.message ?? 'none'}): ${stderr}`);
     const r = parseResult(out);
     if (r[METRIC] == null) throw new Error(`arm '${arm}' (${command}) produced no RESULT ${METRIC} line — harness bug (raw output:\n${out}\n)`);
-    return r;
+    return { ...r, launch: { command, args: cmdArgs, raw_stdout: out, raw_stderr: stderr, child_exit_code: child.status, signal: child.signal, timed_out: child.error?.code === 'ETIMEDOUT' } };
   }
   let executable = null, before = null, after = null;
   let stdout = '', stderr = '', status = null, signal = null, error = null, wallNs, timedOut = false;
@@ -336,6 +350,22 @@ function checkInstalledAllocator(arm, sample) {
       `installed-allocator check FAILED: arm '${arm}' reported ${gate.key}=${val} ` +
         `(expected exactly 0 — the sentinel allocator must never be constructed in this arm).`,
     );
+  }
+}
+
+function checkResultSanity(arm, sample, context = {}) {
+  const gate = CONFIG.result_sanity;
+  if (!gate) return;
+  const val = sample[gate.key];
+  if (!Number.isFinite(val)) throw new Error(`result sanity failed for arm '${arm}': ${gate.key} must be finite numeric`);
+  if (gate.required?.some((key) => sample[key] == null)) {
+    throw new Error(`result sanity failed for arm '${arm}': missing required key among ${gate.required.join(', ')}`);
+  }
+  for (const [key, minimum] of Object.entries(gate.minimums ?? {})) {
+    if (!Number.isFinite(sample[key]) || sample[key] < minimum) throw new Error(`result sanity failed for arm '${arm}': ${key}=${sample[key]} below minimum ${minimum}`);
+  }
+  for (const [key, expected] of Object.entries(gate.equals ?? {})) {
+    if (sample[key] !== expected) throw new Error(`result sanity failed for arm '${arm}': ${key}=${sample[key]}, expected ${expected}`);
   }
 }
 
@@ -460,6 +490,7 @@ async function runPairedComparison(armA, armB, pairs) {
       const arm = slot === 'A' ? armA : armB;
       const sample = await runOnce(arm, { block, slot, rawLog });
       if (CONFIG.result_format !== 'json') checkInstalledAllocator(arm, sample);
+      if (CONFIG.result_format === 'result') checkResultSanity(arm, sample, { block, slot, rawLog });
       blockSamples[slot].push(sample);
       rawLog.push(CONFIG.result_format === 'json'
         ? { ...sample, block, slot, arm, wall_clock_iso: new Date().toISOString() }

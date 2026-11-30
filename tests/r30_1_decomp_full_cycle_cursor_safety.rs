@@ -82,10 +82,16 @@ fn full_cycle_hook_leaves_small_cur_valid_for_ordinary_alloc() {
     for _ in 0..(pool_cap + 2) {
         assert!(ac.dbg_decomp_full_cycle(), "reserve failed during pre-fill");
     }
+    #[cfg(feature = "small-pool-adaptive")]
+    let admission_cap = ac
+        .dbg_adaptive_pool_target()
+        .min(ac.dbg_adaptive_pool_ceiling());
+    #[cfg(not(feature = "small-pool-adaptive"))]
+    let admission_cap = pool_cap;
     assert_eq!(
         ac.dbg_pooled_count(),
-        pool_cap,
-        "pool must be at capacity after pre-fill"
+        admission_cap,
+        "pool must be at its admission cap after pre-fill (the fixed cap, or the adaptive target)"
     );
 
     // Drive the release branch several more times — this is the sequence
@@ -169,7 +175,17 @@ fn reserve_and_keep_release_pair_leaves_small_cur_valid_for_ordinary_alloc() {
     for _ in 0..pool_cap {
         assert!(ac.dbg_decomp_full_cycle(), "reserve failed during pre-fill");
     }
-    assert_eq!(ac.dbg_pooled_count(), pool_cap, "pool must be at capacity");
+    #[cfg(feature = "small-pool-adaptive")]
+    let admission_cap = ac
+        .dbg_adaptive_pool_target()
+        .min(ac.dbg_adaptive_pool_ceiling());
+    #[cfg(not(feature = "small-pool-adaptive"))]
+    let admission_cap = pool_cap;
+    assert_eq!(
+        ac.dbg_pooled_count(),
+        admission_cap,
+        "pool must be at its admission cap (the fixed cap, or the adaptive target)"
+    );
 
     // Now drive the release branch several times via the reserve_and_keep /
     // release pair specifically. R31-4 (task #467): `dbg_decomp_reserve_and_keep`

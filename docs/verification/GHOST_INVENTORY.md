@@ -7,26 +7,26 @@ blanked, braces give the item path); G1's `crates/verify/ghost-lint` on `syn` re
 
 ## 1. Ordering sites
 
-802 calls that carry a memory ordering (atomic methods, fences, and wrappers such as
+807 calls that carry a memory ordering (atomic methods, fences, and wrappers such as
 `HeapSlot::cas_state` whose arguments name an ordering) in 104 files of `src/**` and
 `crates/**/src/**`; each is claimed by exactly one of 61 scopes.
 
 | class | sites | of all sites |
 |---|---:|---:|
-| S | 13 | 13/802 |
-| cache | 6 | 6/802 |
-| counter | 291 | 291/802 |
-| ghost | 24 | 24/802 |
-| id | 9 | 9/802 |
-| kani | 1 | 1/802 |
-| lock-local | 40 | 40/802 |
-| non-atomic | 3 | 3/802 |
-| protocol | 215 | 215/802 |
-| test-hook | 193 | 193/802 |
-| twin | 7 | 7/802 |
-| **claimed** | **802** | 802/802 |
-| unclaimed | 0 | 0/802 |
-| claimed twice | 0 | 0/802 |
+| S | 13 | 13/807 |
+| cache | 6 | 6/807 |
+| counter | 295 | 295/807 |
+| ghost | 24 | 24/807 |
+| id | 9 | 9/807 |
+| kani | 1 | 1/807 |
+| lock-local | 40 | 40/807 |
+| non-atomic | 3 | 3/807 |
+| protocol | 215 | 215/807 |
+| test-hook | 194 | 194/807 |
+| twin | 7 | 7/807 |
+| **claimed** | **807** | 807/807 |
+| unclaimed | 0 | 0/807 |
+| claimed twice | 0 | 0/807 |
 
 Classes: `protocol` — the ordering is part of a cross-thread protocol (P-id in §2); `lock-local` —
 Relaxed under a lock, an owned pin or `&mut`; `counter` — statistics nobody synchronises on;
@@ -436,12 +436,12 @@ Decision: **rules + pure selector tests** — P26 rules pin the single Relaxed o
 | `P20/maintenance-service` | protocol | P20 | 6 | service state + pass counter used as a wait condition |
 | `P21/exact-shard` | protocol | P21 | 7 | shard lock + live hint |
 | `hook/maintenance-service` | test-hook | — | 7 | fault/pause injection and test observers (FAIL_START swap is armed only by fail_next_start_for_test) |
-| `hook/test-fns` | test-hook | — | 166 | dbg_*/for_test/internals-only hooks |
+| `hook/test-fns` | test-hook | — | 167 | dbg_*/for_test/internals-only hooks |
 | `hook/inject-flags` | test-hook | — | 16 | fault-injection / test-control flags |
 | `cache/page-size` | cache | — | 4 | idempotent cache of a process constant; Relaxed: every writer stores the same value |
 | `cache/process-exit` | cache | — | 2 | resolved function pointer cache (windows); Relaxed: idempotent |
 | `id/generators` | id | — | 7 | unique-id / incarnation generators: Relaxed RMW gives uniqueness, no ordering needed |
-| `counter/statics` | counter | — | 224 | statistics / diagnostic counters: Relaxed, no protocol reads them |
+| `counter/statics` | counter | — | 228 | statistics / diagnostic counters: Relaxed, no protocol reads them |
 | `counter/directory-stats` | counter | — | 18 | directory statistics counters accessed via root_compat::directory_stats const-fn accessors: Relaxed, no protocol reads them (P2.1 moved the statics behind accessors; same semantics as counter/statics) |
 | `counter/per-heap` | counter | — | 13 | per-heap hit counters published Relaxed (owner-written, read by stats) |
 | `counter/pin-cache-macro` | counter | — | 1 | macro_rules! count bumps a static counter |

@@ -442,6 +442,8 @@ large-cache-extended = ["alloc-decommit", "sefer-policy?/large-cache-extended", 
 # exceeds the heap's recent peak of live Large bytes; the extension grows to
 # 248 slots (256 in total). Included in `production`.
 large-cache-adaptive = ["large-cache-extended", "sefer-segment?/large-cache-adaptive", "sefer-alloc-core?/large-cache-adaptive"]
+small-pool-adaptive = ["alloc-decommit", "sefer-policy?/small-pool-adaptive", "sefer-segment?/small-pool-adaptive", "sefer-alloc-core?/small-pool-adaptive", "sefer-registry?/small-pool-adaptive"]
+
 # Phase P2/P4/P7 per-thread magazine cache (tcache) layered over
 # `alloc-global`. 0.3.0 (task A2): now ALSO pulls in `alloc-xthread`. Without
 # `alloc-xthread`, a cross-thread free of a small block still has to land
@@ -1094,7 +1096,16 @@ iai-callgrind = "0.14"
 name = "locality"
 harness = false
 
-# Gate the historical config-conflict harness without changing its evidence-pinned source.
+[[test]]
+name = "small_pool_fixed_pool_off"
+path = "tests/small_pool_fixed_pool_off.rs"
+required-features = ["alloc-core", "alloc-decommit", "internals", "bench-internals"]
+
+[[test]]
+name = "small_pool_adaptive"
+path = "tests/small_pool_adaptive.rs"
+required-features = ["alloc-core", "alloc-decommit", "internals", "bench-internals", "small-pool-adaptive"]
+
 [[test]]
 name = "regression_r4_3_config_conflict"
 path = "tests/regression_r4_3_config_conflict.rs"
@@ -2800,6 +2811,7 @@ codegen-units = 16
 name = "b4_pmu_probe"
 required-features = ["production"]
 
+# G1 wild judge (measurement only): GiB-scale heaps and seeded random mixed
 # G1 wild judge (measurement only): GiB-scale heaps and seeded random mixed
 # workloads, one allocator arm per process; driver scripts/g1_wild_judge.mjs.
 [[example]]

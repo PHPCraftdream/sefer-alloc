@@ -20,6 +20,8 @@
 // under any narrower gate would only leave its file-level `use` block
 // unused), and `segment_state_account` / `segment_state_reconciliation` the
 // `bench-internals`-gated snapshot types.
+#[cfg(all(feature = "alloc-decommit", feature = "small-pool-adaptive"))]
+mod adaptive;
 #[cfg(feature = "alloc-decommit")]
 mod alloc_core_small_pool_impl;
 #[cfg(feature = "alloc-decommit")]
