@@ -19,7 +19,7 @@
 //! Occupancy and histogram state live in the extension sidecar (`AdaptiveState`
 //! inside `LargeCacheExtension`); the adaptive-gated booleans in the inline
 //! `LargeCacheDecayConfig` are inline fields, whose size effect is covered by
-//! the compile-time `HeapCore` 9216-byte pin. Without the feature every hook is
+//! the compile-time `HeapCore` size pin. Without the feature every hook is
 //! an empty inline function.
 
 #[cfg(feature = "large-cache-adaptive")]

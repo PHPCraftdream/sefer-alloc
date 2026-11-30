@@ -19,7 +19,7 @@
 //!
 //! ## The two-layer guard
 //!
-//! 1. A **compile-time** `const _: () = assert!(size_of::<HeapCore>() <= 9216)`
+//! 1. A **compile-time** `const _: () = assert!(size_of::<HeapCore>() <= 9472)`
 //!    in `src/registry/heap_core/core.rs` (right after the struct definition) — a
 //!    future field addition that grows `HeapCore` past 9 KiB fails the BUILD,
 //!    not a downstream deployment. This mirrors the established
@@ -30,7 +30,7 @@
 //!    suspicious shrink that would silently weaken the magazine/cache) is
 //!    caught here too, and it prints the measured size for the record.
 //!
-//! ## Measured sizes (as of this correction) and why the budget is 9216
+//! ## Measured sizes (as of this correction) and why the budget is 9216 (9472 since #229)
 //!
 //! **Correction (task #572/H2's own follow-up wave — an independent readonly
 //! review, `docs/reviews/2026-08-05-wave3-h1h8-remediation-readonly-review.md`
@@ -60,6 +60,15 @@
 //! drift fix); the doc figures above are historical, the 9208 B figure is
 //! current.
 //!
+//! #229 (2026-11-30) made that deliberate decision: the budget is 9472 B, +256 B
+//! for the free path's tier-1 `own_cache` (16 -> 32 entries,
+//! `docs/perf/P239_G1_OWNCACHE_SIZE_LINUX.md`). `--all-features` is then 9464 B
+//! (8 B of headroom, as before), plain `production` 7832 B. The registry claim
+//! builds the heap in place (task #239), so its whole-struct copy and the stack
+//! temporary it read from are gone in a release build; a by-value temporary
+//! remains where the compiler does not elide it (debug builds, the
+//! process-global fallback).
+//!
 //! R34-24/fix #571: This test requires `internals` to reach `HeapCore`,
 //! which was gated behind that feature in R34-3/Sol-F1.
 
@@ -70,7 +79,7 @@ use core::mem::size_of;
 use sefer_alloc::registry::HeapCore;
 
 /// `HeapCore` must fit within the 9 KiB stack-pressure budget. This mirrors
-/// the compile-time `const _: () = assert!(size_of::<HeapCore>() <= 9216)`
+/// the compile-time `const _: () = assert!(size_of::<HeapCore>() <= 9472)`
 /// pin in `src/registry/heap_core/core.rs` at runtime, for the feature set
 /// actually under test — both are unconditional across every composition.
 /// Non-vacuous: the measured size is positive and meaningfully close to the
@@ -87,8 +96,8 @@ fn heap_core_size_within_stack_pressure_budget() {
     // — the risk this pin guards (B4-30 card 108 tracks removing the
     // by-value copy itself).
     assert!(
-        size <= 9216,
-        "HeapCore grew to {size} bytes — exceeds the 9 KiB (9216) stack-pressure \
+        size <= 9472,
+        "HeapCore grew to {size} bytes — exceeds the 9.25 KiB (9472) stack-pressure \
          budget (R34-18/F-6, corrected by the F1 fix in the wave-3 follow-up \
          review). A multi-KiB-by-value construction on a small-stack thread's \
          first-allocation frame is the stack-overflow risk this pin guards; \
@@ -111,7 +120,7 @@ fn heap_core_size_within_stack_pressure_budget() {
 
     // Record the measured size for the feature set under test.
     eprintln!(
-        "size_of::<HeapCore>() = {size} bytes (budget 9216, headroom {} B)",
-        9216_i64 - size as i64
+        "size_of::<HeapCore>() = {size} bytes (budget 9472, headroom {} B)",
+        9472_i64 - size as i64
     );
 }

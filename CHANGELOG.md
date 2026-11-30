@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [0.3.0] (unreleased)
 
+### Free-path tier-1 cache 16 -> 32 entries (2026-11-30)
+
+- [perf(runtime)] `OWN_CACHE_SIZE` (the segment table's direct-mapped tier-1 cache of the free path) is raised from 16 to 32 entries: +256 B per `HeapCore`, no code path, branch or counter added. The `HeapCore` size pin is raised by the same amount, 9216 -> 9472 B (`--all-features` 9464 B, plain `production` 7832 B): a first attempt (PR #339) failed the `--all-features` build on the old pin and the no-LTO perf-gate on the by-value heap copy that the previous change removes. Evidence: `docs/perf/P239_G1_OWNCACHE_SIZE_LINUX.md` (hosted Linux runner, nine repetitions, one process per run): in `wild` the tier-1 miss share falls from 36.7% to 21.4% and the time to 0.93 of the 16-entry time (faster in 8 of 9 repetitions, control arm at 0.98); `growmix` does not gain, the other scenarios and peak RSS do not move. 64 entries measured 0.90 in `wild` but add 768 B per heap.
+
 ### HeapCore built in place in the registry slot (2026-11-30)
 
 - [perf(runtime)] `HeapRegistry::claim_impl` builds the first-claim `HeapCore` directly in its registry slot (`HeapCore::init_in`, `init_in_with_config`) instead of moving a multi-KiB value into it (PR #340). The move was one `memcpy` per heap start whose Callgrind cost depended on the struct's size and alignment (773 Ir on `main`, 8,192 Ir with 256 bytes more), which made the own-cache size change of PR #339 look like a +7.5k Ir regression in the no-LTO row. No CAS, state transition or ordering of the claim path changes. Gate benches that start the heap through `SeferAlloc`: -777 Ir without LTO and -155 Ir with thin LTO on 22 of 106 benches; production `cold_alloc_free_256x16b` 30,580 -> 29,779 (no-LTO) and 29,562 -> 29,400 (thin LTO).
