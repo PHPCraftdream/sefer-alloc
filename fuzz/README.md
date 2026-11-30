@@ -148,6 +148,24 @@ on Unix. The working explanation is that LSan cannot see the retained array's
 root in that mmap memory. **This root-visibility diagnosis remains a hypothesis**:
 the local observation establishes the allocation site, not LSan's root traversal.
 
+**Leaf chunks (second site, `*next_leaf_slot$`).** The weekly run of 2026-11-30 (run `46479759936`, commit `81832d47`,
+`heap_core_ops`) reported 16384 B in 4 allocations of 4096 B, all allocated through `System` by
+`ClassLeaves::next_leaf_slot` (`crates/core/sefer-segment/src/segment/remote_bitmap/sidecar_bitmap/leaf_classes.rs`): chunks 0 to 3
+of a segment's class-code table (chunks from index 4 on come from the leaf pool's mmap slabs, which LSan does not track). The last green
+weekly run (2026-11-23, commit `784b40f9`) predates #223, which moved the `SmallSidecar` that holds the chunk pointers into an
+OS-zeroed span; since then the only roots of these System chunks are in mmap memory, the same root-visibility limit as the route array
+above. The chunks are returned by `ClassLeaves::free_chunks` when the table is dropped, and a registry heap keeps its cores for the
+process lifetime, so the exit-time state still holds them. `lsan.supp` therefore names this allocation frame and nothing else.
+**This is a diagnosis from the allocation site and the history, not a replay**, and the report does not identify a table (four chunks of
+several tables would give the same total): it is consistent with one retained table that promoted at least 49 leaves. The suppression also
+hides a genuine leak from this site, and a green suppressed run cannot tell the two apart. What backs it: an independent read of the
+unlink, recycle, drop and failure paths found no table that is forgotten and no chunk pointer that is overwritten, and
+`tests/r6_b4_class_leaves_drop_frees_promoted_leaves.rs` asserts that the last pin's drop frees every System chunk, including the fourth
+(49 promotions). The decisive check, not yet run, is a replay of a deterministic `heap_core_ops` workload with the suppression off that
+matches the reported addresses against the chunk slots of the live sidecars, and a second arm that registers only those sidecar ranges as
+LSan roots and requires the reports to disappear. If a later weekly run reports a leaf chunk outside this site, or the chunk allocation
+and free counters of a test diverge, the suppression must be revisited. The job prints the suppression hit count and bytes.
+
 Evidence: [solution research §2.B](../docs/reviews/2026-10-11-solution-research-ci-api02.md)
 records scheduled run `37315754670`, job `111781954504`: exit-time 128 B / one
 allocation, with an **unsymbolized** historical stack. A local WSL nightly

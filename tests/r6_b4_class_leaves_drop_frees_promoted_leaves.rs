@@ -65,11 +65,11 @@ fn drop_frees_exactly_the_promoted_leaves() {
     drop(reservation);
 }
 
-/// Leaves are carved from System chunks of 16: promoting 33 leaves (in an
-/// order unrelated to their indices) takes exactly three chunk requests, and
-/// the last pin's Drop returns all three.
-#[test]
-fn leaves_share_system_chunks_and_drop_frees_every_chunk() {
+/// Leaves are carved from chunks of 16; the first four chunks of a table come from System. Promoting
+/// `promotions` leaves (in an order unrelated to their indices) takes `promotions.div_ceil(16)` chunk
+/// requests, and the last pin's Drop returns all of them.
+fn check_chunks_returned(promotions: usize) {
+    let chunks = promotions.div_ceil(16);
     let _guard = TEST_LOCK.lock().unwrap();
     let (chunk_allocs0, chunk_frees0) = SmallSidecar::chunk_totals_for_test();
     let directory = RouteDirectory::new();
@@ -77,25 +77,37 @@ fn leaves_share_system_chunks_and_drop_frees_every_chunk() {
     let root = reservation.as_ptr();
     let route = unsafe { directory.register(root, SEGMENT, root, 21, RouteKind::Small) }.unwrap();
     let sidecar = route.small_sidecar().unwrap();
-    // 7 is coprime with 1024, so `i * 7 % 1024` visits 33 distinct leaves.
-    for i in 0..33usize {
+    // 7 is coprime with 1024, so `i * 7 % 1024` visits `promotions` distinct leaves.
+    for i in 0..promotions {
         let leaf = i * 7 % 1024;
         assert!(route.prepare_small((leaf * LEAF) as u32, 1), "leaf {leaf}");
         let (allocs, frees) = SmallSidecar::chunk_totals_for_test();
         assert_eq!(allocs - chunk_allocs0, i / 16 + 1, "after {} leaves", i + 1);
         assert_eq!(frees - chunk_frees0, 0);
     }
-    assert_eq!(sidecar.mixed_leaves_for_test(), 33);
+    assert_eq!(sidecar.mixed_leaves_for_test(), promotions);
     // Unlink while a pin holds the sidecar: no chunk is freed yet.
     let pin = directory.lookup(root).unwrap();
     drop(route);
     let (allocs, frees) = SmallSidecar::chunk_totals_for_test();
-    assert_eq!(allocs - chunk_allocs0, 3);
+    assert_eq!(allocs - chunk_allocs0, chunks);
     assert_eq!(frees - chunk_frees0, 0);
-    // Last pin dropped: Drop returns all three chunks.
+    // Last pin dropped: Drop returns every chunk.
     drop(pin);
     let (allocs, frees) = SmallSidecar::chunk_totals_for_test();
-    assert_eq!(allocs - chunk_allocs0, 3);
-    assert_eq!(frees - chunk_frees0, 3);
+    assert_eq!(allocs - chunk_allocs0, chunks);
+    assert_eq!(frees - chunk_frees0, chunks);
     drop(reservation);
+}
+
+#[test]
+fn leaves_share_system_chunks_and_drop_frees_every_chunk() {
+    check_chunks_returned(33);
+}
+
+/// 49 promotions fill chunks 0 to 3, the four chunks that always come from System (the leaf pool serves
+/// chunk 4 and up on Linux).
+#[test]
+fn drop_frees_all_four_system_chunks() {
+    check_chunks_returned(49);
 }
