@@ -1,0 +1,39 @@
+name: g1-wild-judge
+
+# G1 wild judge on a hosted Linux runner: SeferAlloc (`production`) versus mimalloc, every scenario
+# (grow64, grow1k, growmix, regrow, large, wild, phase), one process per run, ABBA order per round.
+# Manual only (`workflow_dispatch`); never part of the ordinary PR path. `scripts/g1_wild_judge.mjs`
+# builds the example, runs it and writes raw.jsonl, summary.csv and table.md; this workflow only runs it
+# and uploads what it wrote. The runner is a shared VM: read the ratios between the two arms of the same
+# run, not absolute times. Each run is bounded to 4 GiB peak RSS by the example itself.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  judge:
+    name: G1 wild judge, sefer vs mimalloc (Linux)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Record the machine
+        run: |
+          uname -a
+          nproc
+          grep -m1 'model name' /proc/cpuinfo
+          grep -E 'MemTotal|MemAvailable' /proc/meminfo
+          cat /sys/kernel/mm/transparent_hugepage/enabled || true
+      - name: G1 wild judge
+        run: node scripts/g1_wild_judge.mjs --out target/g1-wild-judge --rounds 7 --seed 1 --scale 1
+      - name: Upload the raw evidence
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: g1-wild-judge-${{ github.run_id }}
+          path: target/g1-wild-judge/
+          retention-days: 30
