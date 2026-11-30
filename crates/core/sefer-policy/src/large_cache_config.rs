@@ -248,10 +248,11 @@ pub struct LargeCacheConfig {
     pub huge_page_gradient: Option<LargeThpGradient>,
 }
 
-/// Default of [`LargeCacheConfig::huge_page_after_segments`]: the 16th small
-/// segment (64 MiB) is the first to get the transparent-huge-page hint.
+/// Default of [`LargeCacheConfig::huge_page_after_segments`]: the 4th small
+/// segment (after 12 MiB of small segments) is the first to get the
+/// transparent-huge-page hint.
 #[cfg_attr(feature = "numa-aware", allow(dead_code))]
-pub const DEFAULT_HUGE_PAGE_AFTER_SEGMENTS: usize = 16;
+pub const DEFAULT_HUGE_PAGE_AFTER_SEGMENTS: usize = 4;
 /// Largest threshold that is stored as is; a larger value means "never".
 #[cfg_attr(feature = "numa-aware", allow(dead_code))]
 pub const HUGE_PAGE_AFTER_SEGMENTS_MAX: usize = u32::MAX as usize;
@@ -604,8 +605,9 @@ impl LargeCacheConfig {
     /// RSS than 4 KiB pages would (a growth shape measured 136 → 200 MiB
     /// peak RSS). Segments before the threshold keep 4 KiB pages.
     ///
-    /// * Default **16** (the 16th segment, 64 MiB of small segments): small
-    ///   heaps are never hinted.
+    /// * Default **4** (the 4th segment; the first three, 12 MiB of small
+    ///   segments, keep 4 KiB pages): heaps below that are never hinted.
+    ///   Until 2026-11-30 the default was 16.
     /// * `1` hints every small segment; larger values delay the hint;
     ///   **`0` never hints** (the RSS-conservative setting). Values above
     ///   `u32::MAX` act as `0`.

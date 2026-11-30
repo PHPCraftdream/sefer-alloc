@@ -13,11 +13,11 @@ fn resolved(requested: Option<usize>) -> usize {
 }
 
 #[test]
-fn default_is_the_sixteenth_segment() {
-    assert_eq!(resolved(None), 16);
+fn default_is_the_fourth_segment() {
+    assert_eq!(resolved(None), 4);
     assert_eq!(
         LargeCacheConfig::DEFAULT.dbg_resolved_huge_page_after_segments(),
-        16
+        4
     );
 }
 
