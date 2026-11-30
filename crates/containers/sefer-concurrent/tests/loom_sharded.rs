@@ -175,8 +175,10 @@ fn remote_remove_protocol_never_loses_a_live_value() {
     builder.check(|| {
         let slot = Arc::new(Slot::new());
         // Counters for the cross-thread invariants.
-        // `evicts_at_gen0`: number of successful CAS wins at gen 0 (must be <= 1).
+        // `evicts_at_gen0`: successful CAS wins at gen 0 (must be <= 1).
         let evicts_at_gen0 = Arc::new(AtomicUsize::new(0));
+        // Count every invocation independently of successful winners.
+        let evict_calls_at_gen0 = Arc::new(AtomicUsize::new(0));
         // `lost_live_value`: set to 1 if the remover swaps out `PUB1` while
         // CAS-ing from gen 0 (the naive-protocol bug — destroying the owner's
         // newer live value with a stale handle).
@@ -190,9 +192,11 @@ fn remote_remove_protocol_never_loses_a_live_value() {
         // --- remote remover: holds a handle at gen 0, tries to evict at gen 0 ---
         let r_slot = Arc::clone(&slot);
         let r_evicts = Arc::clone(&evicts_at_gen0);
+        let r_calls = Arc::clone(&evict_calls_at_gen0);
         let r_lost = Arc::clone(&lost_live_value);
         let remover = thread::spawn(move || {
-            // First remove at gen 0.
+            // First remote remove at gen 0.
+            r_calls.fetch_add(1, Ordering::Relaxed);
             if let Some(swapped) = r_slot.try_evict_at(0) {
                 r_evicts.fetch_add(1, Ordering::Relaxed);
                 // The swapped value MUST be PUB0 (or VACANT) — NEVER PUB1.
@@ -202,18 +206,15 @@ fn remote_remove_protocol_never_loses_a_live_value() {
                     r_lost.store(1, Ordering::Release);
                 }
             }
-            // A second remove at gen 0 MUST be a no-op: the slot is no longer
-            // at gen 0 (either we won the CAS → gen 1, or the owner did).
-            // This holds regardless of interleaving because at most one CAS
-            // can win at gen 0, and after it the gen is 1.
+            // A repeated remote remove at gen 0 MUST be a no-op: the slot
+            // has already left gen 0 after either the owner or first remote
+            // call won.
+            r_calls.fetch_add(1, Ordering::Relaxed);
             let second = r_slot.try_evict_at(0);
-            // The second call's outcome is timing-dependent: if the slot is
-            // still at gen 0 (owner hasn't evicted and we lost the first CAS
-            // is impossible — losing means owner moved it), it could win.
-            // The KEY no-op property: after BOTH owner and remover have
-            // attempted gen-0 evicts, no THIRD evict at gen 0 can win. We
-            // check the no-double-free via the counter below, not here.
-            let _ = second;
+            assert_eq!(
+                second, None,
+                "repeated remote gen-0 eviction must return None"
+            );
         });
 
         // --- reader: probes with the seqlock at gen 0 ---
@@ -244,6 +245,7 @@ fn remote_remove_protocol_never_loses_a_live_value() {
         // reinstall into a remotely-freed slot here. This is the exact invariant
         // `AtomicSlot::try_evict_at`'s SAFETY proof relies on (no install targets
         // a slot while a live handle's CAS-to-swap window is open).
+        evict_calls_at_gen0.fetch_add(1, Ordering::Relaxed);
         let owner_won_gen0 = slot.try_evict_at(0).is_some();
         if owner_won_gen0 {
             evicts_at_gen0.fetch_add(1, Ordering::Relaxed);
@@ -263,6 +265,11 @@ fn remote_remove_protocol_never_loses_a_live_value() {
         reader.join().expect("reader panicked");
 
         // (1) No double-free: at most one successful evict at gen 0.
+        assert_eq!(
+            evict_calls_at_gen0.load(Ordering::Acquire),
+            3,
+            "owner, remote first, and remote repeated calls must all be counted"
+        );
         assert!(
             evicts_at_gen0.load(Ordering::Acquire) <= 1,
             "double-free: more than one evict won the gen-0 CAS"
