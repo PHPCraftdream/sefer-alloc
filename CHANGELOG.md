@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [0.3.0] (unreleased)
 
+### `Allocator::grow_zeroed` without the second tail clear (2026-11-30)
+
+- [perf(opt-in)] `SeferAllocator::grow_zeroed` (crate `sefer-alloc-api`) requests the whole new block zeroed, copies the old prefix and no longer writes the tail a second time: the zeroed allocation already guarantees it, and the existing contract test `grow_zeroed_clears_reused_same_class_extension` keeps covering a dirty recycled block. Only users of the `Allocator` adapter pay or save anything here, the global allocator is unchanged. No measured claim: the saved pass is one `memset` over the grown tail (docs/research report 12 and 16, task #244).
+
 ### Sidecar leaf chunks from a huge-page-eligible pool (2026-11-30)
 
 - [perf(runtime)] On Linux, the chunks of a segment's class-code table with index 4 and up (that is, from the segment's 64th promoted leaf on) come from a process-wide pool of 2 MiB aligned slabs advised `MADV_HUGEPAGE` instead of glibc `malloc` in 4 KiB pieces (`POOL_FROM_CHUNK` and `from_pool` in `leaf_classes.rs`, the pool in `support/facade/leaf_slab.rs`). The sidecar tables of a dense heap were first touched at 4 KiB and made up most of the remaining page faults of the growth scenarios. Paired rotation on a hosted Linux runner (`docs/perf/P253_G1_LEAFPOOL_LINUX.md`, nine repetitions): faster than without the pool in every repetition in the four growth scenarios (`grow64` 0.926, `grow1k` 0.933, `growmix` 0.965, `regrow` 0.953 of the time, control arm within 1%), `grow1k` page faults 24,997 -> 9,643, `wild` and `phase` unchanged, peak RSS and end-of-run RSS within 2 MiB. The pool never returns a slab to the OS (the glibc heap it replaces did not shrink either). New workflow `g1-leafpool-paired`; new test `leaf_pool_chunks`; `oxx_r2_05` allowlists the pool's slab reservation (not a segment reservation).
