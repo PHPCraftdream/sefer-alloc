@@ -1,0 +1,67 @@
+name: g1-fault-profile
+
+# Where do the page faults of the G1 judge come from? On the hosted runner SeferAlloc takes several times
+# more page faults than mimalloc in most scenarios (see the g1-wild-judge result). This workflow attributes
+# them: `perf record -e page-faults` per faulting function and a `strace -c` census of the memory-management
+# system calls, for each arm of a few scenarios. Manual only (`workflow_dispatch`); no source change; it
+# measures the same example binary the judge runs. Everything it prints is also uploaded as an artifact.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  profile:
+    name: G1 page-fault attribution, sefer vs mimalloc (Linux)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Record the machine
+        run: |
+          uname -a
+          nproc
+          grep -m1 'model name' /proc/cpuinfo
+          grep -E 'MemTotal|MemAvailable' /proc/meminfo
+          cat /sys/kernel/mm/transparent_hugepage/enabled || true
+          cat /sys/kernel/mm/transparent_hugepage/defrag || true
+      - name: Install perf and strace
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y strace linux-tools-common linux-tools-generic || true
+          sudo apt-get install -y "linux-tools-$(uname -r)" || true
+          ls /usr/lib/linux-tools/*/perf || true
+      - name: Build the judge example
+        run: CARGO_PROFILE_RELEASE_DEBUG=line-tables-only cargo build --release --example g1_wild_judge --features production
+      - name: Attribute the faults
+        run: |
+          mkdir -p target/g1-fault-profile
+          BIN=target/release/examples/g1_wild_judge
+          PERF=$(ls /usr/lib/linux-tools/*/perf 2>/dev/null | head -1 || true)
+          echo "perf binary: ${PERF:-none}"
+          for sc in grow1k growmix wild phase; do
+            for arm in sefer mi; do
+              out=target/g1-fault-profile/${sc}-${arm}
+              echo "=== $sc $arm"
+              strace -f -c -o "$out.strace.txt" "$BIN" "$sc" "$arm" 1 1 > "$out.stdout.txt" 2> "$out.stderr.txt" || true
+              head -14 "$out.strace.txt" || true
+              if [ -n "$PERF" ]; then
+                sudo "$PERF" stat -e page-faults,minor-faults,major-faults -o "$out.perfstat.txt" "$BIN" "$sc" "$arm" 1 1 > /dev/null 2>&1 || true
+                sudo "$PERF" record -e page-faults -c 1 -o "$out.perf.data" "$BIN" "$sc" "$arm" 1 1 > /dev/null 2>&1 || true
+                sudo "$PERF" report -i "$out.perf.data" --stdio --sort sym --percent-limit 0.5 > "$out.report.txt" 2>&1 || true
+                sudo "$PERF" report -i "$out.perf.data" --stdio --sort dso > "$out.dso.txt" 2>&1 || true
+                head -30 "$out.report.txt" || true
+                rm -f "$out.perf.data"
+              fi
+            done
+          done
+      - name: Upload the evidence
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: g1-fault-profile-${{ github.run_id }}
+          path: target/g1-fault-profile/
+          retention-days: 30
