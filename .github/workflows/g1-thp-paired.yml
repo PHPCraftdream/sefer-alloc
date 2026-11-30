@@ -1,0 +1,85 @@
+name: g1-thp-paired
+
+# TH-1 on a hosted Linux runner: does hinting huge pages earlier than the 16th small segment (the default)
+# remove the 4 KiB first-write faults of a growing heap, and what does it cost in memory? Arms of the G1
+# judge example: `t<N>` = `sefer_pool` built with WJ_THP=<N> (pool 4 segments, byte cap 16 MiB, the default
+# pool), `ctl` = `SeferAlloc::new()` in the same binary as `t16` (same effective configuration: the spread
+# between them is the noise floor), `mi` = mimalloc. Per scenario and repetition the five arms run in a
+# rotated order; one process per run. A second pass builds with the counters (`internals bench-internals`) and
+# records, once per arm and scenario, the resolved threshold and the number of hinted segments (the mechanism
+# evidence). Manual only (`workflow_dispatch`); no source change; the raw JSON lines are uploaded.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  sweep:
+    name: G1 huge-page threshold, paired rotation (Linux)
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Record the machine
+        run: |
+          uname -a
+          nproc
+          grep -m1 'model name' /proc/cpuinfo
+          grep -E 'MemTotal|MemAvailable' /proc/meminfo
+          cat /sys/kernel/mm/transparent_hugepage/enabled || true
+          cat /sys/kernel/mm/transparent_hugepage/defrag || true
+      - name: Build one binary per threshold
+        run: |
+          mkdir -p target/g1-thp-paired/bin target/g1-thp-paired/evidence
+          for n in 1 4 16; do
+            touch examples/g1_wild_judge.rs
+            WJ_POOL=4 WJ_THP=$n cargo build --release --example g1_wild_judge --features production
+            cp target/release/examples/g1_wild_judge target/g1-thp-paired/bin/t$n
+            touch examples/g1_wild_judge.rs
+            WJ_POOL=4 WJ_THP=$n cargo build --release --example g1_wild_judge --features "production internals bench-internals"
+            cp target/release/examples/g1_wild_judge target/g1-thp-paired/bin/e$n
+          done
+          sha256sum target/g1-thp-paired/bin/* | tee target/g1-thp-paired/bin.sha256
+      - name: Mechanism evidence (counters build, once per arm and scenario)
+        run: |
+          out=target/g1-thp-paired/evidence/evidence.jsonl
+          for sc in grow64 grow1k growmix regrow wild phase; do
+            for n in 1 4 16; do
+              target/g1-thp-paired/bin/e$n "$sc" sefer_pool 1 1 | sed "s/^{/{\"label\":\"t$n\",/" >> "$out"
+            done
+          done
+          cat "$out"
+      - name: Paired rotation
+        run: |
+          out=target/g1-thp-paired/raw.jsonl
+          B=target/g1-thp-paired/bin
+          scs=(grow64 grow1k growmix regrow wild phase)
+          labels=(t1 t4 t16 ctl mi)
+          for rep in 1 2 3 4 5 6 7 8 9; do
+            for si in 0 1 2 3 4 5; do
+              sc=${scs[$si]}
+              for k in 0 1 2 3 4; do
+                label=${labels[$(( (rep + si + k) % 5 ))]}
+                case "$label" in
+                  t1|t4|t16) cmd="$B/$label $sc sefer_pool 1 1" ;;
+                  ctl) cmd="$B/t16 $sc sefer 1 1" ;;
+                  mi) cmd="$B/t16 $sc mi 1 1" ;;
+                esac
+                $cmd | sed "s/^{/{\"rep\":$rep,\"label\":\"$label\",/" >> "$out"
+              done
+            done
+            echo "repetition $rep done: $(wc -l < "$out") lines"
+          done
+      - name: Upload the raw evidence
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: g1-thp-paired-${{ github.run_id }}
+          path: |
+            target/g1-thp-paired/raw.jsonl
+            target/g1-thp-paired/evidence/
+            target/g1-thp-paired/bin.sha256
+          retention-days: 30
