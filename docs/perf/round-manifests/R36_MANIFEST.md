@@ -71,3 +71,18 @@ Commits landed after the range above, derived from exactly `git log --reverse --
 - Every other commit is `bench(perf)` (manual workflows and the #236 result), `ci(evidence)` (EV-1 rows) or `build(scripts)` (derived inventory). No `perf(runtime)` or `perf(opt-in)` commit in this addendum; default-feature composition is unchanged.
 - Measured result: `P237_G1_LINUX_ATTRIBUTION.md`, derived by `scripts/p237_g1_linux_report.mjs` from the committed judge JSON lines and the reduced profile data. Verdict: attribution only; no product change. Item outcome: new `OPEN_ITEMS.md` item 160.
 - Evidence inventory and byte policy: one gzip-compressed judge raw file (about 4 KB), one reduced JSON (about 57 KB, with the SHA-256 of all 180 files of the profile artifact), two summary CSVs, the report and the script, all below the 200 KiB per-file ceiling. The 12 fault dumps are tens of megabytes each uncompressed and are not committed (tier 3 of the artifact policy); the artifact `g1-fault-profile-46355520419` is retained by GitHub for 30 days.
+
+## Addendum — #237 report, #238 paired workflow and threshold result (2026-11-30)
+
+Commits landed after the previous addendum, derived from exactly `git log --reverse --format="%H|%cI|%s|%P" 3446e168cbaeee57bfab998fc48c10df711a6df6..07ab417a0823ce9e098dfe5b07cbd5ac5e25a461` (4 commits: the #237 attribution report PR #332 and the #238 paired-workflow PR #333). The report of this addendum, `P238_G1_THP_THRESHOLD_LINUX.md`, lands in the pull request that follows this range.
+
+| # | commit | committed at | taxonomy | subject |
+|---:|---|---|---|---|
+| 1 | `82ae46040bd4cbd85be9588b12cc765738774bca` | 2026-11-30T06:10:01+01:00 | `bench(perf)` | Linux G1 attribution - two named sources of sefer's extra page faults, derived report (#237) |
+| 2 | `cf581df192a7c7d7fb92374f6800bb634b61290c` | 2026-11-30T06:16:41+01:00 | merge | Merge pull request #332 from PHPCraftdream/p241-g1-linux-attribution-20261130 |
+| 3 | `ceee7514c4eb5d1a294d7a1bb7a36d495ad62515` | 2026-11-30T06:19:15+01:00 | `bench(perf)` | manual paired rotation of the huge-page threshold (TH-1) on a hosted Linux runner (#238) |
+| 4 | `07ab417a0823ce9e098dfe5b07cbd5ac5e25a461` | 2026-11-30T06:25:50+01:00 | merge | Merge pull request #333 from PHPCraftdream/p242-g1-thp-paired-20261130 |
+
+- Every commit in this range is `bench(perf)` or a merge: a derived report and a manual workflow. No `perf(runtime)` or `perf(opt-in)` commit; default-feature composition is unchanged.
+- Measured result: `P238_G1_THP_THRESHOLD_LINUX.md`, derived by `scripts/p238_thp_paired_report.mjs` from the committed raw rotation data. It supports a default change of `huge_page_after_segments` from 16 to 4, which is a separate `perf(runtime)` pull request. Item outcome: `OPEN_ITEMS.md` item 160 updated.
+- Evidence inventory and byte policy: two gzip-compressed raw files (rotation and counters run, each a few kilobytes), the machine record, the binary hashes, one summary CSV, the report and the script, all below the 200 KiB per-file ceiling.
