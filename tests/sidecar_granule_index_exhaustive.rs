@@ -2,6 +2,8 @@
 
 // Production geometry and production source, not a reduced shadow.
 mod alloc_core {
+    // The leaf pool needs the OS layer; the harness allocates chunks directly.
+    include!("leaf_slab_stub/stub.rs");
     // Mirrors `alloc_core::state_byte::StateByte::shadow_reject` for the source-included
     // `SidecarBitmap::publish` (a debug-build abort for a rejected misuse; loom models do not take it).
     #[allow(dead_code)]
