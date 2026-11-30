@@ -203,7 +203,7 @@ pub struct HeapCore {
 // (embedded-class 16–64 KiB, or a constrained thread pool) are a realistic
 // deployment, so a single such temporary must not approach the stack limit.
 //
-// **Budget = 9216 (9 KiB), unconditional across EVERY feature composition.**
+// **Budget = 9472 (9.25 KiB; 9216 until #229, see the note below), unconditional across EVERY feature composition.**
 //
 // Correction (task #572/H2's own follow-up wave — an independent readonly
 // review, `docs/reviews/2026-08-05-wave3-h1h8-remediation-readonly-review.md`
@@ -249,6 +249,15 @@ pub struct HeapCore {
 // boundary this pin exists to guard, now honestly measured against the
 // crate's real maximum size rather than an enumerated subset of it.
 //
+// #229 (2026-11-30): budget raised 9216 -> 9472 B (+256 B) for the free path's
+// tier-1 `own_cache`, 16 -> 32 entries (`docs/perf/P239_G1_OWNCACHE_SIZE_LINUX.md`).
+// `--all-features` is then 9464 B (8 B of headroom, as before), plain `production`
+// 7832 B. The registry claim builds the heap in place (task #239), so its
+// whole-struct copy and the stack temporary it read from are gone in a release
+// build (`docs/perf/P250_HEAPCORE_IN_PLACE.md`); a by-value temporary remains
+// where the compiler does not elide it (debug builds, the process-global
+// fallback).
+//
 // This is the ONLY unbounded-growth stack-pressure surface in the tree (F-6
 // audit): there is no unbounded/data-dependent recursion, no recursive drop
 // glue, and no other stack buffer larger than `emptied_bases: [*mut u8; 64]`
@@ -259,7 +268,7 @@ pub struct HeapCore {
 // Fixed by freeing each non-primordial segment inline during the walk instead
 // of buffering reservations first — see `Drop for AllocCore` in
 // `src/alloc_core/alloc_core/lifecycle.rs`.)
-const _: () = assert!(size_of::<HeapCore>() <= 9216);
+const _: () = assert!(size_of::<HeapCore>() <= 9472);
 
 impl HeapCore {
     /// Construct a fresh heap value bound to slot `id`. Bootstraps the
