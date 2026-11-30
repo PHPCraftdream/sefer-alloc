@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [0.3.0] (unreleased)
 
+### P239 free-path tier-1 cache size on a hosted Linux runner (2026-11-30)
+
+- [measurement] `docs/perf/P239_G1_OWNCACHE_SIZE_LINUX.md`: a paired rotation (9 repetitions, 5 arms, one process per run) of the segment table's `own_cache` size 16, 32 and 64 on a hosted Linux runner. In `wild` the tier-1 miss share falls with the size (36.7% at 16, 21.4% at 32, 6.5% at 64) and the time falls with it (0.93 and 0.90 of the 16-entry time against a control arm at 0.98); `growmix` loses misses but no time; the other scenarios and peak RSS do not move. The cache lives inside `HeapCore` (size pinned at 9216 B), so 256 entries do not build. Nothing is changed by the report; the constant change is a separate pull request. Derived by `scripts/p239_owncache_report.mjs`.
 ### P238 huge-page threshold on a hosted Linux runner (2026-11-30)
 
 - [measurement] `docs/perf/P238_G1_THP_THRESHOLD_LINUX.md`: a paired rotation (9 repetitions, 5 arms, one process per run) of `huge_page_after_segments` 1, 4 and 16 on a hosted Linux runner. Advising huge pages earlier removes the fixed block of 4 KiB first-write page faults of the first small segments and is faster than the default 16 in every growth scenario (`t4` 0.85 to 0.95 of the default, `t1` 0.82 to 0.94), with peak RSS unchanged there and higher only in `wild` and `phase`, where it stays below mimalloc's. No threshold closes the gap to mimalloc. Nothing is changed by the report; the default change is a separate pull request. Derived by `scripts/p238_thp_paired_report.mjs`; the free-path tier-1 miss counters it reports are a lead for #229.

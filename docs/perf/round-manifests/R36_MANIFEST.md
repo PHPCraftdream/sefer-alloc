@@ -86,3 +86,20 @@ Commits landed after the previous addendum, derived from exactly `git log --reve
 - Every commit in this range is `bench(perf)` or a merge: a derived report and a manual workflow. No `perf(runtime)` or `perf(opt-in)` commit; default-feature composition is unchanged.
 - Measured result: `P238_G1_THP_THRESHOLD_LINUX.md`, derived by `scripts/p238_thp_paired_report.mjs` from the committed raw rotation data. It supports a default change of `huge_page_after_segments` from 16 to 4, which is a separate `perf(runtime)` pull request. Item outcome: `OPEN_ITEMS.md` item 160 updated.
 - Evidence inventory and byte policy: two gzip-compressed raw files (rotation and counters run, each a few kilobytes), the machine record, the binary hashes, one summary CSV, the report and the script, all below the 200 KiB per-file ceiling.
+
+## Addendum — #229 own_cache workflow and result, #238 report merge (2026-11-30)
+
+Commits landed after the previous addendum, derived from exactly `git log --reverse --format="%H|%cI|%s|%P" 07ab417a0823ce9e098dfe5b07cbd5ac5e25a461..ab9ce543a3bb6fb203de4cfd958332a2bc1bd3b8` (6 commits: the #238 threshold report PR #334, the #229 own_cache workflow PR #336 and its fix PR #337). The report of this addendum, `P239_G1_OWNCACHE_SIZE_LINUX.md`, lands in the pull request that follows this range. The `perf(runtime)` pull request that changes the huge-page threshold default (#335) is not in this range; it is recorded by the manifest addendum that follows its merge.
+
+| # | commit | committed at | taxonomy | subject |
+|---:|---|---|---|---|
+| 1 | `86d57688717ee2ee311ada6ab18110eb143e9ff3` | 2026-11-30T06:39:27+01:00 | `bench(perf)` | paired rotation of the huge-page threshold on a hosted Linux runner, derived report (#238) |
+| 2 | `7a2b0b060a6ce372745deac37c6101d7c980caec` | 2026-11-30T06:46:08+01:00 | merge | Merge pull request #334 from PHPCraftdream/p243-thp-report-20261130 |
+| 3 | `60a4273e3efcf78e269d1616c48e5dd1d160b4c2` | 2026-11-30T07:23:25+01:00 | `bench(perf)` | manual paired rotation of the segment table's own_cache size on a hosted Linux runner (#229) |
+| 4 | `948de7656e9db5394f53cbb766190fa5395e9e46` | 2026-11-30T07:30:01+01:00 | merge | Merge pull request #336 from PHPCraftdream/p245-owncache-paired-20261130 |
+| 5 | `b8bf36284fb263646a64fced3bdefbf0dc471e2f` | 2026-11-30T07:38:36+01:00 | `bench(perf)` | own_cache size rotation uses 16, 32 and 64 entries; 256 does not fit the HeapCore pin (#229) |
+| 6 | `ab9ce543a3bb6fb203de4cfd958332a2bc1bd3b8` | 2026-11-30T07:40:33+01:00 | merge | Merge pull request #337 from PHPCraftdream/p246-owncache-v2-20261130 |
+
+- Every commit in this range is `bench(perf)` or a merge: a derived report and manual workflows. No `perf(runtime)` or `perf(opt-in)` commit; default-feature composition is unchanged.
+- Measured result: `P239_G1_OWNCACHE_SIZE_LINUX.md`, derived by `scripts/p239_owncache_report.mjs` from the committed raw rotation data. It supports raising `OWN_CACHE_SIZE` from 16 to 32, which is a separate `perf(runtime)` pull request. Item outcome: `OPEN_ITEMS.md` item 160 updated.
+- Evidence inventory and byte policy: two gzip-compressed raw files (rotation and counters run, each a few kilobytes), the machine record, the size lines, the binary hashes, one summary CSV, the report and the script, all below the 200 KiB per-file ceiling.
