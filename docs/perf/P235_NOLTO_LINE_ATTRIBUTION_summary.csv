@@ -1,0 +1,14 @@
+source_line,thin_lto_ir,no_lto_before_ir,delta_before_ir,no_lto_after_ir,thin_lto_after_ir,delta_after_ir
+crates/core/sefer-registry/src/registry/heap_core/free/dealloc_fast.rs:0,269,1255,986,269,269,0
+crates/core/sefer-registry/src/registry/heap_core/alloc/hot.rs:259,512,1280,768,512,512,0
+crates/core/sefer-registry/src/registry/heap_core/free/dealloc_fast.rs:89,508,1016,508,508,508,0
+crates/core/sefer-registry/src/registry/heap_core/alloc/hot.rs:0,0,496,496,0,0,0
+crates/core/sefer-segment/src/segment/bitmap/live_tag.rs:78,0,256,256,0,0,0
+crates/core/sefer-registry/src/registry/heap_core/free/dealloc_fast.rs:90,254,508,254,254,254,0
+crates/core/sefer-registry/src/registry/heap_core/free/dealloc_fast.rs:98,239,478,239,239,239,0
+crates/core/sefer-registry/src/registry/heap_core/free/dealloc_fast.rs:97,0,239,239,0,0,0
+src/global/sefer_alloc/global_alloc.rs:103,3,4,1,3,3,0
+benches/perf_gate_production_iai.rs:35,9,8,-1,9,9,0
+crates/core/sefer-registry/src/registry/heap_core/free/dealloc_fast.rs:42,8,6,-2,8,8,0
+crates/core/sefer-registry/src/registry/heap_core/free/dealloc_fast.rs:91,75,62,-13,75,75,0
+crates/core/sefer-registry/src/registry/heap_core/alloc/hot.rs:381,32,16,-16,32,32,0
