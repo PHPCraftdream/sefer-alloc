@@ -345,7 +345,7 @@ first touch); returning it lowers RSS. The defaults favour speed for bursts that
 | `.pool(SmallSegmentPoolConfig…)` (default 4 segments / 16 MiB per heap) | Empty 4 MiB small-block segments are kept, with their free lists, up to `min(pool_segments, pool_byte_cap / 4 MiB)`; the rest go back to the OS. A kept segment is reused only by the size classes it already has free blocks for | Small-block bursts of the same sizes grow and shrink a heap repeatedly | That many committed segments per heap | A heap re-grows by more than 16 MiB every cycle in the same sizes (raise both numbers together); a workload that switches sizes gains nothing ([details](#tuning-the-small-segment-pool-alloc-decommit)) |
 | `.depot_budget_bytes` (default 1 MiB per heap) | Full magazines of freed small blocks are parked up to this budget instead of going back to segment free lists | A free burst is followed by an alloc burst of the same sizes | The budget per heap | Memory per thread matters more than this path (`0` turns it off) |
 | `.route_pin_cache_slots` (default 32, process-wide) | Per-thread cache used when a block is freed by a thread other than the one that allocated it | Producer/consumer threads free into many owners' segments | ≈ 0.29 MiB per slot per freeing thread | Many cross-thread owners per freeing thread (raise) or many idle producer threads (lower) |
-| `.huge_page_after_segments` (Linux, default 16, process-wide) | From the N-th small segment of the process on, new small segments are advised `MADV_HUGEPAGE`; `0` never advises | A heap grows large and touches its memory densely | Up to 2 MiB extra RSS per lightly used segment | Strict RSS limits (`0`), or a large heap from the start (lower it) |
+| `.huge_page_after_segments` (Linux, default 4, process-wide) | From the N-th small segment of the process on, new small segments are advised `MADV_HUGEPAGE`; `0` never advises | A heap grows large and touches its memory densely | Up to 2 MiB extra RSS per lightly used segment | Strict RSS limits (`0`), or a large heap from the start (lower it) |
 | `.huge_page_mode` / `.huge_page_block_min_bytes` / `.huge_page_budget_bytes` / `.huge_page_gradient` (supported Linux default `Always`, process-wide) | `Always` advises `MADV_HUGEPAGE` over the 2 MiB-floored prefix of each fresh Large block of at least `block_min_bytes` (default 8 MiB); `budget_bytes` bounds the advised bytes (`0` unlimited); `Auto` learns a per-request-size-group share from clean owner controls (runtime learner accepted on `6c2ba419`, CI `42512485612`). | Large blocks touched densely right after first allocation | Up to 2 MiB extra RSS per touched 2 MiB region of an advised block; the budget bounds advised bytes, not RSS | Sparse touching, first-touch latency or strict RSS limits: select explicit `Off`; fresh short-process evidence does not measure long-lived fragmented-memory compaction stalls ([details](#large-block-thp-advice-linux-default-explicit-overrides)) |
 
 Three facts that the table cannot show:
@@ -393,7 +393,7 @@ static GLOBAL: SeferAlloc = SeferAlloc::with_config(CONFIG);
 | `.decay_rate_percent(N)` | `10` % | Fraction of the excess released per tick, integer percent in `[1, 100]` (clamped). `10` ⇒ release 10 % per tick (self-damping exponential decay); `100` ⇒ flush all excess in one tick. |
 | `.depot_budget_bytes(N)` | `1 MiB` | Per-heap (per-thread) byte budget for full small-class magazines parked **above** the fixed depot floor, so a free burst larger than one magazine refills from parked magazines instead of round-tripping through segment free lists. `0` turns the overflow off. Rounded down to 256 B, capped at 16,774,912 B. Needs `fastbin` + `alloc-decommit` (ignored otherwise). See [Depot overflow budget](#depot-overflow-budget-fastbin--alloc-decommit). |
 | `.route_pin_cache_slots(N)` | `32` | Slots of the per-thread cache of route descriptors used when a block is freed on a thread other than the one that allocated it (`alloc-xthread`). Rounded down to a power of two, clamped to `4..=64`. More slots keep a producer that frees into more owner segments off the shared directory lookup, and raise the worst-case memory held by an idle producer thread (≈ 0.29 MiB per slot). Process-wide, first config wins. See [Foreign-free route pin cache](#foreign-free-route-pin-cache-alloc-xthread--alloc-decommit). |
-| `.huge_page_after_segments(N)` | `16` | Linux transparent-huge-page hint for growing heaps: from the N-th small segment (4 MiB each, counted over the process) on, a newly reserved small segment is advised `MADV_HUGEPAGE`. `0` never hints. Fewer page faults while a heap grows, more resident memory for lightly used segments. Process-wide, first config wins. See [Transparent huge pages](#transparent-huge-pages-linux). |
+| `.huge_page_after_segments(N)` | `4` | Linux transparent-huge-page hint for growing heaps: from the N-th small segment (4 MiB each, counted over the process) on, a newly reserved small segment is advised `MADV_HUGEPAGE`. `0` never hints. Fewer page faults while a heap grows, more resident memory for lightly used segments. Process-wide, first config wins. See [Transparent huge pages](#transparent-huge-pages-linux). |
 | `.huge_page_mode(M)` | `Always` on supported Linux; `Off` elsewhere | Large-block THP advice: `Off` never advises; `Always` advises eligible fresh Large requests (default minimum 8 MiB); explicit `Auto` learns a per-request-size-group share from clean owner-free controls. Linux default requires `alloc-decommit` and no `numa-aware`; Android keeps its Off default. Explicit advice remains Linux/Android only, process-wide as one tuple with the three knobs below, first config wins. See [Large-block THP advice](#large-block-thp-advice-linux-default-explicit-overrides). |
 | `.huge_page_block_min_bytes(N)` | `8 MiB` | A fresh Large block whose **requested** size is at least `N` is eligible. `0` makes every fresh Large block eligible; it is not "never" (use `Off`). |
 | `.huge_page_budget_bytes(N)` | `0` (unlimited) | Upper bound on the bytes **advised** for huge pages and still outstanding, process-wide. It bounds advice, not resident memory. Not the large-cache `budget_bytes`. |
@@ -1995,8 +1995,9 @@ No slot count up to 64 serves 64 owner segments in a cyclic order.
 
 A heap that grows in small blocks pays one page fault per 4 KiB page it first touches. On Linux the allocator can advise the
 kernel to back a small segment with 2 MiB pages (`MADV_HUGEPAGE`), which cuts those faults. The hint goes only to **newly
-reserved** small segments from the N-th one of the process on (`LargeCacheConfig::huge_page_after_segments(N)`, default **16**,
-i.e. from 64 MiB of small segments): small programs never get it and keep 4 KiB pages and their RSS.
+reserved** small segments from the N-th one of the process on (`LargeCacheConfig::huge_page_after_segments(N)`, default **4**,
+i.e. after the first 12 MiB of small segments; the default was 16 until 2026-11-30): small programs never get it and keep 4 KiB pages
+and their RSS.
 
 ```text
 static GLOBAL: SeferAlloc = SeferAlloc::with_config(LargeCacheConfig::new().huge_page_after_segments(0)); // never hint
@@ -2006,19 +2007,22 @@ static GLOBAL: SeferAlloc = SeferAlloc::with_config(LargeCacheConfig::new().huge
 |---:|---:|---:|---:|
 | 0 (never) | 331,728 | 41 | 185 |
 | 1 | 53,882 | 110 | 310 |
-| 4 | 56,937 | 100 | 307 |
-| **16 (default)** | **69,166** | **62** | **295** |
+| **4 (default)** | **56,937** | **100** | **307** |
+| 16 (the former default) | 69,166 | 62 | 295 |
 | 64 | 118,078 | 41 | 231 |
 
 How to choose:
 
-- **Keep the default** unless you have measured. Hinting earlier than 16 removes a further 18–22 % of the faults (numerator: the
-  difference to the default at 4 and 1; denominator: the default's 69,166) but we could not separate it from the default in time,
-  and it adds 38–48 MiB of peak RSS to the small shape. Never hinting costs 4.8 times the default's faults (331,728 / 69,166) in the
-  growth shape.
+- **Why 4.** The table above is the WSL2 sweep (`docs/perf/CF3_HUGE_PAGE_THRESHOLD.md`), which kept 16 because it could not
+  separate the thresholds in time. A paired rotation on a hosted Linux runner (`docs/perf/P238_G1_THP_THRESHOLD_LINUX.md`, nine
+  repetitions, one process per run) found 4 faster than 16 in every growth shape (0.85 to 0.95 of the time, faster in all nine
+  repetitions, 11.5 thousand fewer page faults, unchanged peak RSS) at a cost of 38.7 MiB (54.7 % of 70.7 MiB) of peak RSS in the
+  small shape `wild` and 14.7 MiB (5.0 % of 292.3 MiB) in `phase`, which stay below mimalloc's. Hinting from the first segment (`1`)
+  is slightly faster still and costs 10 MiB more in `wild`. Never hinting costs 4.8 times the former default's faults
+  (331,728 / 69,166) in the growth shape.
 - **RSS-sensitive deployments** (containers with tight limits, many small processes): `0`. A huge page is committed whole, so a
   lightly touched segment can hold more resident memory than 4 KiB pages would.
-- **Growth-heavy single-process servers:** the default already covers them; `1`–`4` only if the first 64 MiB matter.
+- **Growth-heavy single-process servers:** the default already covers them; `1` only if the first 12 MiB matter.
 - **Process-wide, first config wins.** The segment count is a process counter, so the threshold is too; the first heap materialised
   publishes it and a different value from a later config is ignored. Values above `u32::MAX` mean "never"; no value panics.
 - **A no-op** off Linux, with `numa-aware`, and where the system has transparent huge pages disabled (`never`); the hint is honoured in the

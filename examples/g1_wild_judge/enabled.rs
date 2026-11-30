@@ -22,10 +22,10 @@ const POOL_N: usize = match option_env!("WJ_POOL") {
 };
 
 /// Huge-page threshold of the `sefer_pool` arm in small segments: `WJ_THP=<n>` at build time
-/// (CF-3 sweep), default 16 (the shipped default); 0 = never hint.
+/// (CF-3 sweep), default 4 (the shipped default); 0 = never hint.
 const THP_N: usize = match option_env!("WJ_THP") {
     Some(v) => parse_usize(v),
-    None => 16,
+    None => 4,
 };
 
 const fn parse_usize(v: &str) -> usize {

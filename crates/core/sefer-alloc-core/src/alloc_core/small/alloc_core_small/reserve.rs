@@ -30,9 +30,9 @@ pub(crate) static SMALL_SEGMENTS_RESERVED: AtomicU64 = AtomicU64::new(0);
 #[cfg(all(feature = "bench-internals", not(feature = "numa-aware")))]
 pub(crate) static THP_HINTED_SMALL_SEGMENTS: AtomicU64 = AtomicU64::new(0);
 /// TH-1: default small-segment count from which a new segment gets the
-/// transparent-huge-page hint (16 segments = 64 MiB).
+/// transparent-huge-page hint (the 4th segment; the first 3, 12 MiB, are not hinted).
 #[cfg(not(feature = "numa-aware"))]
-const THP_AFTER_SMALL_SEGMENTS: u64 = 16;
+const THP_AFTER_SMALL_SEGMENTS: u64 = 4;
 /// "No config published yet": the default applies.
 #[cfg(not(feature = "numa-aware"))]
 const THP_AFTER_UNSET: u64 = u64::MAX;
@@ -284,7 +284,7 @@ impl AllocCore {
             // `reserve_lazy`/`reserve`), one extraction serves both arms.
             let segment = seg?;
             // TH-1: from the huge_page_after()-th small segment on (default
-            // 16, `0` = never), a heap growing in small blocks asks for
+            // 4, `0` = never), a heap growing in small blocks asks for
             // transparent huge pages (Linux; a no-op elsewhere): ~10x fewer
             // page faults while it fills. Smaller heaps keep 4 KiB pages and
             // their RSS.
