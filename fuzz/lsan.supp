@@ -14,5 +14,6 @@ leak:*ensure_capacity*
 # Process-lifetime System-backed class-code leaf chunks (chunks 0 to 3 of a segment's table, 4 KiB each) retained by an mmap registry heap:
 # since #223 the SmallSidecar that holds their pointers lives in an OS-zeroed span, so LSan finds no root for them at exit. Same limit as the
 # route array above; `ClassLeaves::free_chunks` returns them when the table is dropped. Narrow, site-specific: the allocation frame is
-# `ClassLeaves::next_leaf_slot` (leaf_classes.rs), unique to this call site. See fuzz/README.md.
-leak:*next_leaf_slot*
+# `ClassLeaves::next_leaf_slot` (leaf_classes.rs), unique to this call site; the pattern ends at the name so it matches the bare symbol the
+# CI symbolizer prints and a qualified rendering, and no longer name. It hides a genuine leak from this site as well: see fuzz/README.md.
+leak:*next_leaf_slot$
