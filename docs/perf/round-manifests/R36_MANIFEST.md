@@ -103,3 +103,34 @@ Commits landed after the previous addendum, derived from exactly `git log --reve
 - Every commit in this range is `bench(perf)` or a merge: a derived report and manual workflows. No `perf(runtime)` or `perf(opt-in)` commit; default-feature composition is unchanged.
 - Measured result: `P239_G1_OWNCACHE_SIZE_LINUX.md`, derived by `scripts/p239_owncache_report.mjs` from the committed raw rotation data. It supports raising `OWN_CACHE_SIZE` from 16 to 32, which is a separate `perf(runtime)` pull request. Item outcome: `OPEN_ITEMS.md` item 160 updated.
 - Evidence inventory and byte policy: two gzip-compressed raw files (rotation and counters run, each a few kilobytes), the machine record, the size lines, the binary hashes, one summary CSV, the report and the script, all below the 200 KiB per-file ceiling.
+
+## Addendum — #238 default threshold, #239 in-place HeapCore, #229 own_cache 32 (2026-11-30)
+
+Commits landed after the previous addendum, derived from exactly `git log --reverse --format="%H|%cI|%s|%P" ab9ce543a3bb6fb203de4cfd958332a2bc1bd3b8..f46310f561fda308eb6ed0ee2d581d7f37ec30d7` (17 commits: the `perf(runtime)` pull requests #335, #340 and #341 with their evidence commits, and the #229 report pull request #338).
+
+| # | commit | committed at | taxonomy | subject |
+|---:|---|---|---|---|
+| 1 | `ecf7579e557eed5b2c23bb30c978473874fa45e2` | 2026-11-30T07:14:06+01:00 | `perf(runtime)` | huge-page threshold default 16 -> 4 small segments (#238) |
+| 2 | `bcb9a6f12c8d76d182cc279f418e43cf919f5543` | 2026-11-30T07:48:04+01:00 | `ci(evidence)` | EV-1 reverify request for the 17 rows the huge-page threshold constants made stale (#238) |
+| 3 | `74242dd0d4e19e66acb2a90bc1b4008f29c3e608` | 2026-11-30T07:53:01+01:00 | `bench(perf)` | paired rotation of the free path's tier-1 cache size on a hosted Linux runner, derived report (#229) |
+| 4 | `36ad1810478b9f040bda9410898ec02b3217b9ae` | 2026-11-30T08:09:46+01:00 | merge | Merge pull request #338 from PHPCraftdream/p247-owncache-report-20261130 |
+| 5 | `7da2d17fc3d625a1a2139b1f0ff77efad3649157` | 2026-11-30T08:23:47+01:00 | `ci(evidence)` | refresh the 17 rows the huge-page threshold constants made stale; the temporary reverify config is removed (#238) |
+| 6 | `fbb86e3b13aa2d9d307beb3e51b0158c91bb7b9b` | 2026-11-30T08:25:14+01:00 | merge | Merge remote-tracking branch 'origin/main' into p244-thp-default4-20261130 |
+| 7 | `551fae4d6303bcd297c57377b2288ba61eebce77` | 2026-11-30T09:17:59+01:00 | merge | Merge pull request #335 from PHPCraftdream/p244-thp-default4-20261130 |
+| 8 | `952d9b7139fae26463b46b068978e8f64ea2fa19` | 2026-11-30T10:55:21+01:00 | `perf(runtime)` | build HeapCore in place in the registry slot (#239) |
+| 9 | `3b38867e02e2db20f4ac25e8d81321226f331b96` | 2026-11-30T11:23:42+01:00 | `ci(evidence)` | EV-1 reverify request for the 31 rows the in-place HeapCore edit made stale (#239) |
+| 10 | `d74c0e503f1bd5aa71b26bc6b16ccc2a3fe6664d` | 2026-11-30T11:41:23+01:00 | `bench(perf)` | perf-gate and Callgrind data of the in-place HeapCore construction, derived report (#239) |
+| 11 | `91f5aaac9a0a74da93c108458157a18f8584ebcf` | 2026-11-30T12:03:44+01:00 | `ci(evidence)` | refresh the 31 rows the in-place HeapCore edit made stale; the temporary reverify config is removed (#239) |
+| 12 | `b9dc07ddf3aa68356ebcce0ceee73fa2b6dd7adc` | 2026-11-30T12:50:15+01:00 | merge | Merge pull request #340 from PHPCraftdream/p250-heapcore-inplace-20261130 |
+| 13 | `e6ee5036d8256e5252ff26b95e729dc541760c03` | 2026-11-30T12:51:26+01:00 | `perf(runtime)` | free-path tier-1 cache 16 -> 32 entries, HeapCore size pin 9216 -> 9472 (#229) |
+| 14 | `49e2f1ec937906e18769c511761cc8174b4209df` | 2026-11-30T12:53:36+01:00 | `ci(evidence)` | EV-1 reverify request for the 8 rows the own_cache 32 edit made stale (#229) |
+| 15 | `5029eb1fe157932c5221ffc9642f2fe53d9eda1a` | 2026-11-30T13:08:00+01:00 | `bench(perf)` | perf-gate and Callgrind data of the 32-entry free-path cache, derived report (#229) |
+| 16 | `d620274efcd15ec3d2ad993ea29e921817e88e1c` | 2026-11-30T13:23:53+01:00 | `ci(evidence)` | refresh the 8 rows the own_cache 32 edit made stale; the temporary reverify config is removed (#229) |
+| 17 | `f46310f561fda308eb6ed0ee2d581d7f37ec30d7` | 2026-11-30T14:02:30+01:00 | merge | Merge pull request #341 from PHPCraftdream/p251-owncache32-20261130 |
+
+- Three `perf(runtime)` commits, one per pull request. Default-feature composition is unchanged (no feature added or removed); three shipping defaults changed: `DEFAULT_HUGE_PAGE_AFTER_SEGMENTS` 16 -> 4 (#335), the heap built in place by `claim_impl` (#340, no default value), and `OWN_CACHE_SIZE` 16 -> 32 with the `HeapCore` size pin 9216 -> 9472 B (#341). None adds a check, branch, counter, atomic or TLS access to a hot path.
+- Measured, #335: perf-gate 105 of 106 gate benches identical in both rows, `decomp_full_cycle_8x` +121 / +198 Ir (5 of its 8 segments now get the huge-page advice); wall-clock `P238_G1_THP_THRESHOLD_LINUX.md` (0.85 to 0.95 of the threshold-16 time in the growth scenarios).
+- Measured, #340: `P250_HEAPCORE_IN_PLACE.md`: 22 gate benches that start the heap through `SeferAlloc` -777 Ir (no-LTO) and -155 Ir (thin LTO), production `cold_alloc_free_256x16b` 30,580 -> 29,779 and 29,562 -> 29,400; 21 benches (no-LTO) obtain their heap through a bench-support helper and get 8 to 48 Ir dearer once per heap start; no per-operation path moves.
+- Measured, #341: `P251_OWNCACHE32_IR.md`: production cold row +202 Ir (no-LTO) and +125 Ir (thin LTO), +32 Ir per released segment, no per-operation path moves; time effect `P239_G1_OWNCACHE_SIZE_LINUX.md` (G1 `wild` 0.93 of the 16-entry time). Follow-up filed as task #240 (constructor copies that grow with the cache).
+- Item outcomes: `OPEN_ITEMS.md` item 160 updated for #238, #229 and #239. Verdicts: #238 source B SHIPPED, #239 SHIPPED, #229 SHIPPED (free-path tier-1 cache); #238 source A and the remaining #229 leads stay open.
+- Evidence inventory and byte policy: P250 adds two gzip-compressed perf-gate logs and six gzip-compressed Callgrind files, P251 one log and five Callgrind files; each reports its summary CSV, script and report; all files are below the 200 KiB per-file ceiling (the logs are about 100 KiB compressed).
