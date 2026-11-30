@@ -92,7 +92,14 @@ pub const FREE_LIST_FOOTPRINT: usize = FREE_LIST_CAPACITY * size_of::<u32>();
 /// per-heap struct size and the Large-object ownership check. Must stay a
 /// power of two — `cache_index` masks with
 /// `OWN_CACHE_SIZE - 1`.
-pub(crate) const OWN_CACHE_SIZE: usize = 16;
+///
+/// #229: raised 16 -> 32 (+256 B per `HeapCore`, whose size pin has the
+/// headroom) after a paired rotation on a hosted Linux runner
+/// (`docs/perf/P239_G1_OWNCACHE_SIZE_LINUX.md`): in the G1 `wild` scenario
+/// the Tier-1 miss share falls with the size and the time with it, no other
+/// scenario moves, peak RSS does not change. 64 entries gain a little more
+/// but add 768 B per heap.
+pub(crate) const OWN_CACHE_SIZE: usize = 32;
 
 /// Bit-shift of the segment size (log₂(SEGMENT = 4 MiB) = 22). Used by the
 /// hash function to convert a segment base into a table index. Exposed as
