@@ -1,12 +1,16 @@
 name: g1-owncache-paired
 
-# PROTOTYPE (branch only, not for main): sidecar leaf chunks from a huge-page-eligible pool (#238, source A).
-# The sidecar class-code tables of the G1 growth scenarios are taken from glibc malloc in 4 KiB chunks and first
-# touched at 4 KiB (docs/perf/P237_G1_LINUX_ATTRIBUTION.md section 3.1). This run builds the judge once per value of
-# the constant `POOL_FROM_CHUNK` (the slab-chunk index from which leaf chunks come from the process-wide pool of 2 MiB
-# slabs advised MADV_HUGEPAGE): `b` = usize::MAX (pool off, the current behaviour), `p16` and `p4`. Arms `b`, `p16`,
-# `p4`, `ctl` (the `b` binary again: the noise floor) and `mi` (mimalloc) run in a rotated order per scenario and
-# repetition, one process per run. The constant is rewritten in the runner's working copy only.
+# Free-path tier-1 lookups on a hosted Linux runner: the segment table's `own_cache` is a direct-mapped cache of
+# 16 entries (`OWN_CACHE_SIZE`); in the G1 `wild` and `growmix` scenarios nearly half to nearly all tier-1 lookups
+# of a free miss it and fall to the hash table (docs/perf/P238_G1_THP_THRESHOLD_LINUX.md, tier-1 counters). This
+# workflow measures whether a larger cache helps: the judge example is built once per cache size (the constant is
+# rewritten in the runner's working copy, not committed) and the arms `o16` (the current size), `o32`, `o64`, `ctl`
+# (`o16` binary again: the noise floor) and `mi` (mimalloc) run in a rotated order per scenario and repetition, one
+# process per run. A second build per size with the counters (`internals bench-internals`) records, once per
+# scenario, the tier-1 hit and miss counts. The cache lives inside `HeapCore`, whose size is pinned at 9216 B: 256
+# entries do not build (the first run of this workflow, 46366812238, failed on that pin before any measurement), so
+# the sizes are 16, 32 and 64. Manual only (`workflow_dispatch`); no source change is committed; the raw JSON lines
+# are uploaded.
 
 on:
   workflow_dispatch:
@@ -16,7 +20,7 @@ permissions:
 
 jobs:
   sweep:
-    name: G1 leaf pool, paired rotation (Linux)
+    name: G1 own_cache size, paired rotation (Linux)
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
@@ -29,38 +33,46 @@ jobs:
           grep -m1 'model name' /proc/cpuinfo
           grep -E 'MemTotal|MemAvailable' /proc/meminfo
           cat /sys/kernel/mm/transparent_hugepage/enabled || true
-          cat /sys/kernel/mm/transparent_hugepage/defrag || true
-          git rev-parse HEAD
-      - name: Build one binary per pool threshold
+      - name: Build one binary per cache size
         run: |
-          mkdir -p target/g1-leafpool-paired/bin
-          C=crates/core/sefer-segment/src/segment/remote_bitmap/sidecar_bitmap/leaf_classes.rs
-          grep -n 'POOL_FROM_CHUNK: usize = 16; // SWEEP' "$C"
-          for spec in "b:usize::MAX" "p16:16" "p4:4"; do
-            label=${spec%%:*}; val=${spec#*:}
-            sed -i "s/POOL_FROM_CHUNK: usize = [A-Za-z0-9:_]*; \/\/ SWEEP/POOL_FROM_CHUNK: usize = $val; \/\/ SWEEP/" "$C"
-            grep -n '// SWEEP' "$C" | tee "target/g1-leafpool-paired/value-$label.txt"
-            grep -q "POOL_FROM_CHUNK: usize = $val; // SWEEP" "$C"
+          mkdir -p target/g1-owncache-paired/bin target/g1-owncache-paired/evidence
+          C=crates/core/sefer-segment/src/segment/segment_table/impl_group/table_constants.rs
+          grep -n 'pub(crate) const OWN_CACHE_SIZE: usize = 16;' "$C"
+          for n in 16 32 64; do
+            sed -i "s/^pub(crate) const OWN_CACHE_SIZE: usize = [0-9]*;/pub(crate) const OWN_CACHE_SIZE: usize = $n;/" "$C"
+            grep -n 'pub(crate) const OWN_CACHE_SIZE' "$C" | tee "target/g1-owncache-paired/size-$n.txt"
+            grep -q "OWN_CACHE_SIZE: usize = $n;" "$C"
             cargo build --release --example g1_wild_judge --features production
-            cp target/release/examples/g1_wild_judge "target/g1-leafpool-paired/bin/v$label"
+            cp target/release/examples/g1_wild_judge target/g1-owncache-paired/bin/o$n
+            cargo build --release --example g1_wild_judge --features "production internals bench-internals"
+            cp target/release/examples/g1_wild_judge target/g1-owncache-paired/bin/e$n
           done
           git status --short
-          sha256sum target/g1-leafpool-paired/bin/* | tee target/g1-leafpool-paired/bin.sha256
+          sha256sum target/g1-owncache-paired/bin/* | tee target/g1-owncache-paired/bin.sha256
+      - name: Mechanism evidence (counters build, once per size and scenario)
+        run: |
+          out=target/g1-owncache-paired/evidence/evidence.jsonl
+          for sc in grow64 grow1k growmix regrow wild phase; do
+            for n in 16 32 64; do
+              target/g1-owncache-paired/bin/e$n "$sc" sefer 1 1 | sed "s/^{/{\"label\":\"o$n\",/" >> "$out"
+            done
+          done
+          grep -c '^{' "$out"
       - name: Paired rotation
         run: |
-          out=target/g1-leafpool-paired/raw.jsonl
-          B=target/g1-leafpool-paired/bin
+          out=target/g1-owncache-paired/raw.jsonl
+          B=target/g1-owncache-paired/bin
           scs=(grow64 grow1k growmix regrow wild phase)
-          labels=(b p16 p4 ctl mi)
+          labels=(o16 o32 o64 ctl mi)
           for rep in 1 2 3 4 5 6 7 8 9; do
             for si in 0 1 2 3 4 5; do
               sc=${scs[$si]}
               for k in 0 1 2 3 4; do
                 label=${labels[$(( (rep + si + k) % 5 ))]}
                 case "$label" in
-                  b|p16|p4) cmd="$B/v$label $sc sefer 1 1" ;;
-                  ctl) cmd="$B/vb $sc sefer 1 1" ;;
-                  mi) cmd="$B/vb $sc mi 1 1" ;;
+                  o16|o32|o64) cmd="$B/$label $sc sefer 1 1" ;;
+                  ctl) cmd="$B/o16 $sc sefer 1 1" ;;
+                  mi) cmd="$B/o16 $sc mi 1 1" ;;
                 esac
                 $cmd | sed "s/^{/{\"rep\":$rep,\"label\":\"$label\",/" >> "$out"
               done
@@ -71,9 +83,10 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v6
         with:
-          name: g1-leafpool-paired-${{ github.run_id }}
+          name: g1-owncache-paired-${{ github.run_id }}
           path: |
-            target/g1-leafpool-paired/raw.jsonl
-            target/g1-leafpool-paired/value-*.txt
-            target/g1-leafpool-paired/bin.sha256
+            target/g1-owncache-paired/raw.jsonl
+            target/g1-owncache-paired/evidence/
+            target/g1-owncache-paired/size-*.txt
+            target/g1-owncache-paired/bin.sha256
           retention-days: 30

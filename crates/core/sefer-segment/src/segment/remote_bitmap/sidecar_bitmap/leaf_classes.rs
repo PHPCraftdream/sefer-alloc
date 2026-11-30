@@ -36,11 +36,22 @@ const CHUNKS: usize = LEAVES / CHUNK_LEAVES;
 /// First slab-chunk index served by the process-wide huge-page-eligible leaf
 /// pool (`leaf_pool`); chunks below it come from `System`, so a heap with few
 /// promoted leaves keeps the lean 4 KiB behaviour. `usize::MAX` disables the
-/// pool (every non-Linux, miri and loom build).
+/// pool (the sweep's pool-off arm); non-Linux, miri and loom builds never use
+/// it (`from_pool`). 4 was measured against 16 and "off"
+/// (`docs/perf/P253_G1_LEAFPOOL_LINUX.md`); the `// SWEEP` marker is what
+/// `.github/workflows/g1-leafpool-paired.yml` rewrites.
 #[cfg(all(target_os = "linux", not(miri), not(loom)))]
-const POOL_FROM_CHUNK: usize = 16; // SWEEP
+const POOL_FROM_CHUNK: usize = 4; // SWEEP
+
+/// Whether chunk `chunk` of a table comes from the pool.
+#[cfg(all(target_os = "linux", not(miri), not(loom)))]
+const fn from_pool(chunk: usize) -> bool {
+    chunk >= POOL_FROM_CHUNK
+}
 #[cfg(not(all(target_os = "linux", not(miri), not(loom))))]
-const POOL_FROM_CHUNK: usize = usize::MAX;
+const fn from_pool(_chunk: usize) -> bool {
+    false
+}
 
 /// Process-wide pool of `CHUNK_BYTES` leaf chunks carved from 2 MiB aligned
 /// slabs that are advised `MADV_HUGEPAGE`: one huge fault instead of 512 small
@@ -166,7 +177,7 @@ static FREE_BYTES: AtomicUsize = AtomicUsize::new(0);
 static ALLOC_COUNT: AtomicUsize = AtomicUsize::new(0);
 #[cfg(feature = "internals")]
 static FREE_COUNT: AtomicUsize = AtomicUsize::new(0);
-// Actual System chunk requests (the counters above count promoted leaves).
+// Actual leaf chunk requests, System or pool (the counters above count promoted leaves).
 #[cfg(feature = "internals")]
 static CHUNK_ALLOC_COUNT: AtomicUsize = AtomicUsize::new(0);
 #[cfg(feature = "internals")]
@@ -272,7 +283,7 @@ impl ClassLeaves {
         if slot == 0 {
             let layout = Layout::array::<AtomicU8>(CHUNK_BYTES)
                 .unwrap_or_else(|_| fatal(b"leaf_classes: sidecar bitmap layout overflow\n"));
-            let fresh = if chunk >= POOL_FROM_CHUNK {
+            let fresh = if from_pool(chunk) {
                 pool_take().cast::<AtomicU8>()
             } else {
                 // SAFETY: the System span has this exact layout and is
@@ -622,7 +633,7 @@ impl ClassLeaves {
         for (chunk, slot) in self.chunks.iter().enumerate() {
             let ptr = slot.load(Ordering::Relaxed);
             if !ptr.is_null() {
-                if chunk >= POOL_FROM_CHUNK {
+                if from_pool(chunk) {
                     // SAFETY: promotion stored a pool chunk in every non-null
                     // slot from `POOL_FROM_CHUNK` on; Drop runs after unlink,
                     // so no scanner or pin still references its leaves.
