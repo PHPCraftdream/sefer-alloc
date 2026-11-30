@@ -132,6 +132,14 @@ stays as an `[L]` revisit item; no runtime change shipped for it. Evidence:
    > - **Evidence:** `P224_COMBINED_MEASUREMENT_REPORT.md`, `P224_COMBINED_IAI_summary.csv`, captured full logs and excerpts.
    > - **Update (2026-11-30, #235, PR #322):** the no-LTO side of this gap moved. The gate-row `cold_alloc_free_256x16b` no-LTO count drops by 3,715 Ir (35,484 -> 31,769) after `SIZE2TAG` / `FREE_PARK_CAP` became visible to the inlining crate; thin-LTO is unchanged. The production-only row is 34,295 -> 30,580 Ir against mimalloc 29,997. What remains between no-LTO and thin-LTO there is one-time bootstrap work, not per-operation work. The refill-miss hypothesis above is unaffected. `P235_NOLTO_CONST_TABLES.md`.
 
+159. **[A] P222 — regrow kernel-time gap versus mimalloc: adaptive empty-Small retention is NULL on G1 `regrow`.** (Filed 2026-11-30; `P222_PAIRED_RESULT.md`.)
+
+   > **Current state**
+   > - **Status:** OPEN — the gap is not explained; the opt-in feature `small-pool-adaptive` (PR #321) is measured and does not address it.
+   > - **Current:** paired G1 `regrow` OFF/ON, run `46335026804` at `2c35b21a`, 20 blocks / 80 launches. The adaptive mechanism is not exercised: pooled-segment reuse and pooled segments after the partial shrink are 0 in all 40 launches of each arm, and segments reserved and page faults are equal in both arms. Elapsed time is 4.11% lower with the feature on (paired t 5.41, 18 of 20 blocks) with 28 fewer segment releases; the CPU-time source is 10 ms-granular. The numbers are generated in `P222_PAIRED_RESULT.md`.
+   > - **Next trigger:** a measurement of a workload in which segments do become empty and are regrown, or a profile of where `regrow` spends its kernel time (task #229). The partial shrink in `regrow` frees every second block, so the empty-segment pool has nothing to keep there.
+   > - **Evidence:** `P222_PAIRED_RESULT.md`, `P222_PAIRED_RESULT_summary.csv`, `P222_paired_46335026804_report.json.gz`, `scripts/p222_paired_report.mjs`, `.github/workflows/p222-g1-paired.yml`.
+
 155. **[A] CI critical path after the Miri sharding — the full-run wall-clock did not shrink; check-matrix rows and aarch64 are the next lever.** (Filed 2026-11-17, revision 4 of `docs/plans/2026-11-15-workspace-restructure-plan.md`.)
 
    > **Current state**
