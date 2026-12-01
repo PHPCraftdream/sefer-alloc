@@ -365,6 +365,10 @@ impl SegmentTable {
             crate::alloc_core::node::Node::write_struct::<*mut u8>(slot, base);
             // OPT-B: also insert into the hash table so `contains_base` is O(1).
             self.hash_insert_identity(key, i);
+            // Task #247: a registered Small segment is entered in the bank at once.
+            if matches!(kind, SegmentKind::Small) && key.addr() == base.addr() {
+                self.bank_fill(base.addr(), base);
+            }
             #[cfg(feature = "alloc-global")]
             if let Some(route) = route {
                 self.routes
@@ -385,6 +389,10 @@ impl SegmentTable {
         self.count += 1;
         // OPT-B: also insert into the hash table so `contains_base` is O(1).
         self.hash_insert_identity(key, idx as u32);
+        // Task #247: a registered Small segment is entered in the bank at once.
+        if matches!(kind, SegmentKind::Small) && key.addr() == base.addr() {
+            self.bank_fill(base.addr(), base);
+        }
         #[cfg(feature = "alloc-global")]
         if let Some(route) = route {
             self.routes
@@ -730,12 +738,8 @@ impl SegmentTable {
         );
         let root = self.hash_find(key)?;
         // N9-v3: a won probe fills `own_cache` only; the memo is armed by the
-        // next exact-base own_cache hit. Task #247: an exact base also fills the
-        // bank, which only the own-free lane's second chance probes.
+        // next exact-base own_cache hit.
         self.own_cache[index] = (key.addr(), root);
-        if root.addr() == key.addr() {
-            self.bank_fill(key.addr(), root);
-        }
         Some(root)
     }
     /// TEST-ONLY (N9-v3): does the memo hold this base? (EMPTY can't match.)
