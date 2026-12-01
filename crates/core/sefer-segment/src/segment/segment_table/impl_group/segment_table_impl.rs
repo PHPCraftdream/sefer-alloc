@@ -117,8 +117,10 @@ impl SegmentTable {
     ///
     /// `slots` must point to `REGISTRY_FOOTPRINT` bytes inside the primordial
     /// segment, with slot 0 already set to the primordial base. `hash_slots`
-    /// must point to `HASH_FOOTPRINT` bytes (all zeroed / `null_mut()`) for the
-    /// open-addressing hash table. `active_kind` must point to initialized
+    /// must point to `HASH_FOOTPRINT + OWN_BANK_FOOTPRINT` bytes in ONE allocation, 8-byte
+    /// aligned and all zeroed / `null_mut()`: the open-addressing hash table, and immediately
+    /// after it the own-segment bank (the table derives the bank address from `hash_slots`).
+    /// `active_kind` must point to initialized
     /// 1040-byte storage with Small bit 0 set. `count` is the current live
     /// count (1 for just the primordial). This method does not touch
     /// memory — it only stores the pointers; bootstrap and the test harness
@@ -722,14 +724,28 @@ impl SegmentTable {
             }
             return Some(cached_root);
         }
+        // Task #247: the bank holds exact bases beyond the `own_cache` slots; a
+        // bank hit is a Tier-1 hit and arms the memo like an exact-base cache hit.
+        if let Some(root) = self.bank_find(key.addr()) {
+            #[cfg(feature = "bench-internals")]
+            crate::alloc_core::alloc_core::tier1_bump(
+                &crate::alloc_core::alloc_core::CONTAINS_BASE_TIER1_HITS,
+            );
+            self.last_key = key.addr();
+            self.last_root = root;
+            return Some(root);
+        }
         #[cfg(feature = "bench-internals")]
         crate::alloc_core::alloc_core::tier1_bump(
             &crate::alloc_core::alloc_core::CONTAINS_BASE_TIER1_MISSES,
         );
         let root = self.hash_find(key)?;
         // N9-v3: a won probe fills `own_cache` only; the memo is armed by the
-        // next exact-base own_cache hit.
+        // next exact-base own_cache hit. An exact base also fills the bank.
         self.own_cache[index] = (key.addr(), root);
+        if root.addr() == key.addr() {
+            self.bank_fill(key.addr(), root);
+        }
         Some(root)
     }
     /// TEST-ONLY (N9-v3): does the memo hold this base? (EMPTY can't match.)
@@ -782,6 +798,9 @@ impl SegmentTable {
         if cached_key == base.addr() {
             return Some(cached_root);
         }
+        if let Some(root) = self.bank_find(base.addr()) {
+            return Some(root);
+        }
         self.hash_find(base)
     }
 
@@ -810,6 +829,7 @@ impl SegmentTable {
     )]
     #[inline]
     pub(super) fn own_cache_clear(&mut self, base: *mut u8) {
+        self.bank_clear(base);
         for slot in self.own_cache.iter_mut() {
             if slot.1 == base {
                 *slot = (OWN_CACHE_EMPTY_KEY, core::ptr::null_mut());

@@ -173,3 +173,69 @@ fn hash_contains_only_bypass_hook_does_not_move_the_new_counters() {
     // exactly once here.
     unsafe { ac.dealloc(p, layout) };
 }
+
+/// Task #247: a heap of more segments than `own_cache` has slots must still resolve its own
+/// frees from Tier-1 once each segment has been looked up: the own-segment bank holds the exact
+/// bases beyond the 32 `own_cache` slots. The first pass over the segments fills the caches (it
+/// may miss), the second pass over the same segments must not fall to the hash table again.
+///
+/// The 48 segments are chosen so that their bases map to pairwise distinct bank slots (the
+/// operating system decides the addresses; more segments are allocated until enough qualify), so
+/// no entry of the first pass can be displaced and the second pass must not miss at all.
+///
+/// Counterfactual: without the bank only the 32 `own_cache` slots and the one-entry memo can hold
+/// a base, so at most 33 of the 48 keys are cached when the second pass starts and a lookup never
+/// warms a key that is still to come: at least 15 misses on any address layout.
+#[cfg(not(miri))]
+#[test]
+fn frees_across_more_segments_than_own_cache_slots_hit_tier1_on_the_second_pass() {
+    const SEGMENTS: usize = 48;
+    const SEGMENT_SHIFT: usize = 22;
+    // Mirror of `OWN_BANK_SIZE` (`pub(crate)` in sefer-segment): used only to choose the
+    // segments, never as the value under test (that is the counters).
+    const BANK_SLOTS: usize = 512;
+    let _guard = TEST_LOCK.lock().unwrap();
+    let mut ac = AllocCore::new().expect("primordial");
+    let layout = Layout::from_size_align(4096, 8).unwrap();
+
+    let mut by_segment: std::collections::BTreeMap<usize, Vec<*mut u8>> = Default::default();
+    let chosen: Vec<usize> = loop {
+        let p = ac.alloc(layout);
+        assert!(!p.is_null());
+        by_segment
+            .entry(p as usize >> SEGMENT_SHIFT)
+            .or_default()
+            .push(p);
+        let mut taken = std::collections::BTreeSet::new();
+        let chosen: Vec<usize> = by_segment
+            .iter()
+            .filter(|(key, blocks)| blocks.len() >= 2 && taken.insert(**key % BANK_SLOTS))
+            .map(|(key, _)| *key)
+            .collect();
+        if chosen.len() >= SEGMENTS {
+            break chosen.into_iter().take(SEGMENTS).collect();
+        }
+    };
+
+    for key in &chosen {
+        // SAFETY (R6-MS-1/2): the pointer was returned by a prior matching alloc, is live and
+        // is freed exactly once here.
+        unsafe { ac.dealloc(by_segment[key][0], layout) };
+    }
+    AllocCore::dbg_reset_contains_base_tier1_counters();
+    for key in &chosen {
+        // SAFETY: as above, a different live block of the same segment.
+        unsafe { ac.dealloc(by_segment[key][1], layout) };
+    }
+    let hits = AllocCore::dbg_contains_base_tier1_hits();
+    let misses = AllocCore::dbg_contains_base_tier1_misses();
+    assert_eq!(
+        hits + misses,
+        SEGMENTS as u64,
+        "one mutable canonical lookup per dealloc (hits={hits} misses={misses})"
+    );
+    assert_eq!(
+        misses, 0,
+        "second pass over {SEGMENTS} segments with distinct bank slots fell to the hash table {misses} times"
+    );
+}

@@ -39,8 +39,66 @@ impl SegmentTable {
             self.last_key = key;
             self.last_root = cached_root;
             Some(cached_root)
+        } else if let Some(root) = self.bank_find(key) {
+            self.last_key = key;
+            self.last_root = root;
+            Some(root)
         } else {
             None
+        }
+    }
+
+    /// Bank slot index of a segment base address: direct-mapped over
+    /// `OWN_BANK_SIZE` segments, like `index_of` over `OWN_CACHE_SIZE`.
+    #[inline(always)]
+    pub(super) const fn bank_index_of(addr: usize) -> usize {
+        (addr >> SEGMENT_SHIFT) & (super::OWN_BANK_SIZE - 1)
+    }
+
+    /// Address of bank slot `i`: the bank follows the hash table in the primordial
+    /// segment (`OWN_BANK_FOOTPRINT` bytes, zero until filled).
+    #[inline(always)]
+    fn bank_slot_ptr(&self, i: usize) -> *mut (usize, *mut u8) {
+        crate::alloc_core::node::Node::offset(
+            self.hash_slots as *mut u8,
+            super::HASH_FOOTPRINT + i * core::mem::size_of::<(usize, *mut u8)>(),
+        ) as *mut (usize, *mut u8)
+    }
+
+    /// Exact-base lookup in the bank. A slot stores `(!key, root)`, so the zero
+    /// memory of an unfilled slot matches no key, null included.
+    #[inline(always)]
+    pub(super) fn bank_find(&self, key: usize) -> Option<*mut u8> {
+        let (stored, root) = crate::alloc_core::node::Node::read_struct::<(usize, *mut u8)>(
+            self.bank_slot_ptr(Self::bank_index_of(key)),
+        );
+        if stored == !key && root.addr() == key {
+            Some(root)
+        } else {
+            None
+        }
+    }
+
+    /// Record a won exact-base probe (`root.addr() == key`) in the bank.
+    #[inline(always)]
+    pub(super) fn bank_fill(&mut self, key: usize, root: *mut u8) {
+        crate::alloc_core::node::Node::write_struct::<(usize, *mut u8)>(
+            self.bank_slot_ptr(Self::bank_index_of(key)),
+            (!key, root),
+        );
+    }
+
+    /// Evict the bank entry holding this canonical root (in lockstep with
+    /// `hash_remove` and `own_cache_clear`).
+    #[inline]
+    pub(super) fn bank_clear(&mut self, base: *mut u8) {
+        let slot = self.bank_slot_ptr(Self::bank_index_of(base.addr()));
+        let (_, root) = crate::alloc_core::node::Node::read_struct::<(usize, *mut u8)>(slot);
+        if root == base {
+            crate::alloc_core::node::Node::write_struct::<(usize, *mut u8)>(
+                slot,
+                (0, core::ptr::null_mut()),
+            );
         }
     }
 

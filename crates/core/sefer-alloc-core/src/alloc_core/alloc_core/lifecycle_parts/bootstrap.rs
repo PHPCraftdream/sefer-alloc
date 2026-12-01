@@ -210,9 +210,12 @@ pub(crate) fn primordial() -> Option<Primordial> {
     // `docs/perf/R15_1_MAX_SEGMENTS_DRAIN_SCAN_COST.md` §2.3a). Under `miri`
     // the fallback aperture (`std::alloc::alloc`) is NOT guaranteed zeroed,
     // so miri keeps the explicit zero-fill unconditionally — the identical
-    // discipline as the bitmap inits above.
+    // discipline as the bitmap inits above. Task #247: the loop also covers the
+    // own-segment bank that follows the table (its zero state is the empty state).
     #[cfg(miri)]
-    for i in 0..segment_table::HASH_CAPACITY {
+    for i in 0..segment_table::HASH_CAPACITY
+        + segment_table::OWN_BANK_FOOTPRINT / core::mem::size_of::<*mut u8>()
+    {
         let slot = super::super::node::Node::offset(
             hash_slots as *mut u8,
             i * core::mem::size_of::<*mut u8>(),
