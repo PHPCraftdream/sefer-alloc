@@ -61,9 +61,10 @@
 //! touch: one syscall and no pass over its 36-44 KiB; a refused advice falls back to a `memset`) and
 //! kept on an intrusive free list, so the next `take` hands out an all-zero span exactly like a
 //! fresh OS mapping (the all-zero state is the documented valid initial state of every field except
-//! the tag). The pool is Linux-only, where `MADV_DONTNEED` zeroes anonymous memory (Darwin and the
-//! BSDs treat it as advice): other targets, `miri` builds and sparse heaps keep the private path, and
-//! `loom` builds never take the VM path at all (they use the `System` fallback).
+//! the tag). The pool needs Linux, where `MADV_DONTNEED` zeroes anonymous memory (Darwin and the
+//! BSDs treat it as advice) and where the kernel accepts the first slab's `MADV_HUGEPAGE`; on any
+//! other target or backend (`advise_huge_pages` returns false) the pool turns itself off for the
+//! process, and sparse heaps never reach it: both keep the private span.
 #![allow(unsafe_code)]
 
 use std::sync::Mutex;
@@ -83,6 +84,8 @@ struct SpanPool {
     left: usize,
     /// Span size in bytes (page-rounded `size_of::<SmallSidecar>()`), fixed by the first `take`.
     span: usize,
+    /// The first slab's huge-page advice was refused: no new slab is mapped for this process.
+    refused: bool,
 }
 
 // SAFETY: the pointers name process-lifetime slab memory that only this module hands out, always
@@ -94,6 +97,7 @@ static SPANS: Mutex<SpanPool> = Mutex::new(SpanPool {
     cur: core::ptr::null_mut(),
     left: 0,
     span: 0,
+    refused: false,
 });
 
 /// Owning backing of one `SmallSidecar`. All-zero bytes are the documented
@@ -139,11 +143,11 @@ impl SmallSidecarBacking {
     }
 
     /// An all-zero span of `ceil(bytes / PAGE) * PAGE` bytes from the slab pool, or `None` when the
-    /// pool does not apply (fewer than `SLAB_FROM_SIDECAR` VM-backed sidecars alive, a target other
-    /// than Linux, `miri`, a different span size, or the OS refuses a slab): the caller then takes a
-    /// private span.
+    /// pool does not apply (fewer than `SLAB_FROM_SIDECAR` VM-backed sidecars alive, a different span
+    /// size, or the OS refuses a slab or its huge-page advice, which also covers every backend without
+    /// real pages): the caller then takes a private span.
     pub(crate) fn take_slab_span(bytes: usize, vm_backed_live: usize) -> Option<*mut u8> {
-        if cfg!(miri) || cfg!(not(target_os = "linux")) || vm_backed_live < SLAB_FROM_SIDECAR {
+        if vm_backed_live < SLAB_FROM_SIDECAR {
             return None;
         }
         let page = aligned_vmem::PAGE;
@@ -170,8 +174,16 @@ impl SmallSidecarBacking {
             return Some(raw);
         }
         if pool.left < span {
+            if pool.refused {
+                return None;
+            }
             let slab = aligned_vmem::reserve_aligned(SLAB_BYTES, SLAB_BYTES)?;
-            let _ = slab.advise_huge_pages();
+            if !slab.advise_huge_pages() {
+                // No real huge-page advice (other target, backend without real pages, no THP in the
+                // kernel): the pool is off for the process and the slab is dropped here.
+                pool.refused = true;
+                return None;
+            }
             // Process-lifetime slab: the reservation is deliberately never released.
             let (base, _, _) = slab.into_parts();
             pool.cur = base;

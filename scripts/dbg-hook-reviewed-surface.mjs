@@ -441,7 +441,7 @@ export const REVIEWED_SURFACE = [
     // Task #223: exhaustive-zero-state observers over an owner-exclusive
     // live sidecar; each hook only LOADS counters/atomics or reads a raw
     // slot address AS AN INTEGER (never dereferences).
-    ['crates/core/sefer-segment/src/segment/segment_route/route_state/small_sidecar.rs', ['sidecar_backing_counts_for_test', 'explicit_sidecar_fill_words_for_test'], 'observer', 'Relaxed process-lifetime diagnostic counter snapshots; no pointers, no protocol effect'],
+    ['crates/core/sefer-segment/src/segment/segment_route/route_state/small_sidecar.rs', ['sidecar_backing_counts_for_test', 'explicit_sidecar_fill_words_for_test', 'slab_backed_sidecars_for_test'], 'observer', 'Relaxed process-lifetime diagnostic counter snapshots; no pointers, no protocol effect'],
     ['crates/core/sefer-segment/src/segment/segment_route/route_state/small_sidecar.rs', ['pending_word_for_test', 'leaf_presence_word_for_test'], 'observer', 'atomic word loads over the caller-owned live sidecar; no mutation'],
     ['crates/core/sefer-segment/src/segment/segment_route/route_state/small_sidecar.rs', ['mixed_leaf_slot_addr_for_test', 'chunk_slot_addr_for_test'], 'observer', 'raw slot addresses read as integers (initial-state null check); never dereferenced'],
     ['crates/core/sefer-segment/src/segment/segment_route/route_state/registration.rs', ['class_at_global_address_for_test'], 'observer', 'lookup pins independent sidecar before class read'],
