@@ -239,6 +239,18 @@ pub(crate) fn primordial() -> Option<Primordial> {
         );
     }
 
+    // Task #247: the primordial base is entered in the own-segment bank that follows the
+    // hash table; its slot is the same direct-mapped function of the base as in `SegmentTable`.
+    {
+        let slot =
+            (base.addr() >> segment_table::SEGMENT_SHIFT) & (segment_table::OWN_BANK_SIZE - 1);
+        let bank = base_plus(base, Layout::primordial_bank_off());
+        let entry =
+            super::super::node::Node::offset(bank, slot * core::mem::size_of::<(usize, *mut u8)>())
+                as *mut (usize, *mut u8);
+        super::super::node::Node::write_struct::<(usize, *mut u8)>(entry, (!base.addr(), base));
+    }
+
     // 4c. Task #135 (Part 1): initialise the free-list index-stack (recycled
     //     slot indices) and its top-of-stack counter. The stack starts EMPTY
     //     (top = 0) — slot 0 (primordial) is live and never recyclable, and
