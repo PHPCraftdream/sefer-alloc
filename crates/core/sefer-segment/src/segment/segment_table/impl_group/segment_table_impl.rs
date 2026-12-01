@@ -724,32 +724,14 @@ impl SegmentTable {
             }
             return Some(cached_root);
         }
-        self.canonical_base_of_slow(key, index)
-    }
-
-    /// The `own_cache` miss of `canonical_base_of_mut`: the bank (task #247), then the hash
-    /// table, filling the caches on a won probe. Out of line so that the memo and `own_cache`
-    /// hits, which every own free executes, keep the code they had before the bank.
-    #[inline(never)]
-    fn canonical_base_of_slow(&mut self, key: *mut u8, index: usize) -> Option<*mut u8> {
-        // The bank holds exact bases beyond the `own_cache` slots; a bank hit is a Tier-1
-        // hit and arms the memo like an exact-base cache hit.
-        if let Some(root) = self.bank_find(key.addr()) {
-            #[cfg(feature = "bench-internals")]
-            crate::alloc_core::alloc_core::tier1_bump(
-                &crate::alloc_core::alloc_core::CONTAINS_BASE_TIER1_HITS,
-            );
-            self.last_key = key.addr();
-            self.last_root = root;
-            return Some(root);
-        }
         #[cfg(feature = "bench-internals")]
         crate::alloc_core::alloc_core::tier1_bump(
             &crate::alloc_core::alloc_core::CONTAINS_BASE_TIER1_MISSES,
         );
         let root = self.hash_find(key)?;
         // N9-v3: a won probe fills `own_cache` only; the memo is armed by the
-        // next exact-base own_cache hit. An exact base also fills the bank.
+        // next exact-base own_cache hit. Task #247: an exact base also fills the
+        // bank, which only the own-free lane's second chance probes.
         self.own_cache[index] = (key.addr(), root);
         if root.addr() == key.addr() {
             self.bank_fill(key.addr(), root);
@@ -805,16 +787,6 @@ impl SegmentTable {
         let (cached_key, cached_root) = self.own_cache[idx];
         if cached_key == base.addr() {
             return Some(cached_root);
-        }
-        self.canonical_base_of_slow_ro(base)
-    }
-
-    /// The `own_cache` miss of `canonical_base_of`: the bank (task #247), then the hash table.
-    /// Out of line for the reason given at `canonical_base_of_slow`.
-    #[inline(never)]
-    fn canonical_base_of_slow_ro(&self, base: *mut u8) -> Option<*mut u8> {
-        if let Some(root) = self.bank_find(base.addr()) {
-            return Some(root);
         }
         self.hash_find(base)
     }
