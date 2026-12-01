@@ -1,0 +1,10 @@
+M  crates/core/sefer-alloc-core/src/alloc_core/alloc_core/lifecycle_parts/bootstrap.rs
+M  crates/core/sefer-alloc-core/src/alloc_core/alloc_core/mem/mem_impl.rs
+M  crates/core/sefer-registry/src/registry/heap_core/free/dealloc_fast.rs
+M  crates/core/sefer-segment/src/segment/segment_header/segment_header_impl/layout_asserts.rs
+M  crates/core/sefer-segment/src/segment/segment_header/segment_header_layout.rs
+M  crates/core/sefer-segment/src/segment/segment_table/impl_group/harness.rs
+M  crates/core/sefer-segment/src/segment/segment_table/impl_group/hash.rs
+M  crates/core/sefer-segment/src/segment/segment_table/impl_group/segment_table_impl.rs
+M  crates/core/sefer-segment/src/segment/segment_table/impl_group/table_constants.rs
+M  crates/core/sefer-segment/src/segment/segment_table/mod.rs
