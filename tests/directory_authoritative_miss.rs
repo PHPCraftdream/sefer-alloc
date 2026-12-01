@@ -462,9 +462,24 @@ fn self_heal_repairs_and_finds_segment() {
     //       block_a/block_b (the previously-freed block). BinTable now has
     //       one block left, so pop_free does NOT publish_empty — the healed
     //       bit stays SET and is observable in the final state.
+    // P265 (task #229): the directory miss that precedes this full scan is
+    // BOUNDED — the materialized-bitmap walk examines at most
+    // `ceil(SegmentTable::count() / 64)` words (`count` is the slot
+    // high-water mark; later words can only name never-registered slots)
+    // before the streak trips the periodic re-validation. The heal must
+    // still fire below: bounding the materialized walk changes neither the
+    // miss-streak accounting nor the linear full scan.
+    let bound_words = (core.dbg_table_count() as usize).div_ceil(64);
+    let words_before_heal = AllocCore::dbg_directory_words_examined();
     let before_heal = AllocCore::dbg_directory_miss_self_heal();
     let found = core.alloc(layout_x);
     let after_heal = AllocCore::dbg_directory_miss_self_heal();
+    assert!(
+        AllocCore::dbg_directory_words_examined() - words_before_heal
+            <= u64::try_from(bound_words).expect("bounded word count fits u64"),
+        "the bounded directory miss must examine <= ceil(high-water/64) words \
+         (bound={bound_words})"
+    );
 
     // (a) Correctness: the alloc succeeded and returned one of the two
     //     previously-freed class_x blocks from the drifted segment (NOT a

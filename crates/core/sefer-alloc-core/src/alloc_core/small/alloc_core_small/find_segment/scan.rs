@@ -16,14 +16,6 @@ use sefer_segment::support::directory_counters as directory_stats;
 use crate::alloc_core::alloc_core::AllocCore;
 use crate::alloc_core::fatal::fatal;
 
-/// Directory words tested per step of the candidate walk (J8).
-#[cfg(feature = "alloc-segment-directory")]
-const DIRECTORY_SCAN_CHUNK: usize = 8;
-#[cfg(feature = "alloc-segment-directory")]
-const _: () = assert!(
-    crate::alloc_core::segment_directory::WORDS_PER_CLASS.is_multiple_of(DIRECTORY_SCAN_CHUNK)
-);
-
 #[derive(Default)]
 struct FindSegmentScanContext {
     #[cfg(feature = "alloc-segment-directory")]
@@ -406,187 +398,6 @@ impl AllocCore {
         found
     }
 
-    #[cfg(feature = "alloc-segment-directory")]
-    #[allow(unsafe_code)] // Guarded, owner-only directory reads; both copy by value.
-    fn scan_directory_candidates(
-        &mut self,
-        class_idx: usize,
-        #[cfg(feature = "numa-aware")] my_node: u32,
-        drain: bool,
-    ) -> Option<*mut u8> {
-        //
-        // Query the materialised sidecar's per-class bitmap for set bits:
-        // each set bit is a CANDIDATE segment whose BinTable *was* non-empty
-        // for `class_idx` at the last transition event. The bitmap can lag,
-        // so every candidate is VALIDATED: (1) base_at(slot) != null,
-        // (2) kind is Small/Primordial, (3) BinTable head STILL non-null.
-        // Routed candidates consume terminal sidecar cuts before the BinTable
-        // read; route borrows end before decommit/pool finalization; a valid
-        // hit calls `unpool_if_present(base)`.
-        //
-        // On a directory MISS, R8-2 (task #215) makes the directory
-        // AUTHORITATIVE in the common case: return `None` immediately (no
-        // O(S) scan); every `DIRECTORY_MISS_FULL_SCAN_PERIOD` misses a
-        // periodic re-validation full scan still runs as a safety net (and
-        // self-heals drift — see the linear-scan success path).
-        //
-        // R11-6 (task #234): the node-indexed `class_nonempty_by_node` bitmap
-        // makes this lookup active under `numa-aware` too — own node bucket
-        // first, then shared unknown, then foreign real-node buckets, the
-        // same local-first preference the linear-scan fallback implements
-        // independently when the sidecar is not materialised or misses.
-
-        #[cfg(feature = "alloc-segment-directory")]
-        if !self.directory_sidecar.is_null() {
-            // R12-1 (task #252): do NOT hold a live `&'static SegmentDirectory`
-            // across this loop. `validate_directory_candidate` below can call
-            // `publish_empty` / `sync_directory_for_segment_classes`, which
-            // materialise a `&'static mut SegmentDirectory` on the SAME
-            // allocation (via `deref_directory_sidecar_mut`) to self-heal a
-            // stale bit. Holding a live shared reference across that call is
-            // aliasing UB under Stacked/Tree Borrows (`&T` and `&mut T` both
-            // live over one allocation), independent of the single-threaded
-            // owner discipline that makes it data-race-free. Each word-array
-            // is instead read BY VALUE via `os::read_directory_class_words`
-            // (a raw-pointer `.read()`, no reference retained) immediately
-            // before it is scanned, so no directory reference is ever live
-            // across `validate_directory_candidate`. Every bit read this way
-            // is already just a CANDIDATE — re-validated (base non-null,
-            // kind, BinTable head) below — so reading a possibly-one-word-
-            // stale snapshot changes nothing observable.
-
-            // R11-6: scan the per-node bitmaps in NUMA preference order.
-            //
-            // Non-numa-aware: a single bucket [0] — byte-for-byte the
-            // pre-R11-6 flat-bitmap scan (the outer loop runs once).
-            //
-            // Numa-aware: LOCAL bucket first (matches `my_node`), then the
-            // UNKNOWN bucket (`NO_NODE_RAW` / out-of-range segments, treated
-            // as local-equivalent — mirroring the linear scan's binding
-            // `seg_node != my_node && seg_node != NO_NODE_RAW` semantics
-            // precisely: a NO_NODE segment is preferred over any foreign
-            // segment, exactly as today), then FOREIGN real-node buckets in
-            // ascending order. This preserves the two-pass local-first /
-            // foreign-fallback preference the R7 plan (R10-6 §3.1) mandates.
-            #[cfg(feature = "numa-aware")]
-            let (buckets, n_buckets): (
-                [usize; crate::alloc_core::segment_directory::NODE_BITMAPS],
-                usize,
-            ) = {
-                let mut buckets = [0usize; crate::alloc_core::segment_directory::NODE_BITMAPS];
-                let mut n = 0usize;
-                // R12-2: read-by-value (no live `&SegmentDirectory` retained
-                // — see `os::read_directory_node_bucket`'s doc comment,
-                // mirroring the R12-1 discipline `read_directory_class_words`
-                // established for the word-array reads below).
-                // SAFETY (R17-2, task #319): `self.directory_sidecar` is
-                // non-null (guarded by the `!self.directory_sidecar.is_null()`
-                // check above) and was produced by
-                // `reserve_directory_sidecar`, which fully initialises it.
-                // `AllocCore`'s owner-only discipline (neither `Send` nor
-                // `Sync`) rules out a concurrent writer; the read is by-value,
-                // so no reference to the sidecar escapes.
-                let my_bucket =
-                    unsafe { os::read_directory_node_bucket(self.directory_sidecar, my_node) };
-                buckets[n] = my_bucket;
-                n += 1;
-                // Unknown bucket — local-equivalent (R10-6 §3.2 "treated as
-                // acceptable/local-equivalent, matching today's scan"). Scanned
-                // BEFORE foreign so a NO_NODE segment is never deprioritised
-                // below a foreign one.
-                let unknown = crate::alloc_core::segment_directory::MAX_NODES;
-                if unknown != my_bucket {
-                    buckets[n] = unknown;
-                    n += 1;
-                }
-                // Foreign real-node buckets, ascending.
-                for nb in 0..crate::alloc_core::segment_directory::MAX_NODES {
-                    if nb != my_bucket {
-                        buckets[n] = nb;
-                        n += 1;
-                    }
-                }
-                (buckets, n)
-            };
-            // Single bucket [0] (pre-R11-6 layout) — no mutation needed, so
-            // `buckets`/`n_buckets` are bound directly in their final state
-            // (avoids an unused `mut` / dead initial-write warning under
-            // `not(numa-aware))`, which is the production default).
-            #[cfg(not(feature = "numa-aware"))]
-            let (buckets, n_buckets): (
-                [usize; crate::alloc_core::segment_directory::NODE_BITMAPS],
-                usize,
-            ) = ([0; crate::alloc_core::segment_directory::NODE_BITMAPS], 1);
-
-            for &nb in buckets.iter().take(n_buckets) {
-                // R12-1: read this bucket/class's word-array BY VALUE — no
-                // `&SegmentDirectory` reference is retained across the
-                // `validate_directory_candidate` calls below (see the doc
-                // comment above and on `os::read_directory_class_words`).
-                // SAFETY (R17-2, task #319): `self.directory_sidecar` is
-                // non-null (guarded by the
-                // `!self.directory_sidecar.is_null()` check above) and was
-                // produced by `reserve_directory_sidecar`, which fully
-                // initialises it. `AllocCore`'s owner-only discipline (neither
-                // `Send` nor `Sync`) rules out a concurrent writer; the read is
-                // by-value, so no reference to the sidecar escapes.
-                let words = unsafe {
-                    os::read_directory_class_words(self.directory_sidecar, nb, class_idx)
-                };
-
-                // J8: a heap that only grows has almost no set bit for a class, so the
-                // walk tests eight words at a time and skips an all-zero block at once.
-                // A non-zero block runs the former word-by-word body unchanged (same
-                // bits, same order, same early return).
-                for (c, chunk) in words
-                    .as_chunks::<DIRECTORY_SCAN_CHUNK>()
-                    .0
-                    .iter()
-                    .enumerate()
-                {
-                    if chunk.iter().fold(0u64, |acc, &x| acc | x) == 0 {
-                        // R7-A0 / R13-01: eight words examined and skipped.
-                        #[cfg(feature = "alloc-stats")]
-                        directory_stats::directory_words_examined().fetch_add(
-                            DIRECTORY_SCAN_CHUNK as u64,
-                            core::sync::atomic::Ordering::Relaxed,
-                        );
-                        continue;
-                    }
-                    for (k, &word_val) in chunk.iter().enumerate() {
-                        let w = c * DIRECTORY_SCAN_CHUNK + k;
-                        let mut bits = word_val;
-                        // R7-A0 / R13-01: count each word examined — including
-                        // all-zero words — before the zero-word skip below.
-                        #[cfg(feature = "alloc-stats")]
-                        directory_stats::directory_words_examined()
-                            .fetch_add(1, core::sync::atomic::Ordering::Relaxed);
-                        if bits == 0 {
-                            continue;
-                        }
-
-                        while bits != 0 {
-                            let j = bits.trailing_zeros() as usize;
-                            bits &= bits - 1; // clear lowest set bit
-                            let slot_idx = w * 64 + j;
-
-                            // Validate this candidate (base, kind, sidecar drain,
-                            // BinTable head) — the SINGLE choke point shared with
-                            // the non-NUMA path so the criteria are byte-for-byte
-                            // identical.
-                            if let Some(base) =
-                                self.validate_directory_candidate(class_idx, slot_idx, drain)
-                            {
-                                return Some(base);
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        None
-    }
-
     #[allow(unsafe_code)] // P2.1 pass 11: facade removal — direct crate unsafe accessors under documented owner-root contracts.
     fn linear_scan(
         &mut self,
@@ -912,7 +723,7 @@ impl AllocCore {
     #[cfg(feature = "alloc-segment-directory")]
     #[inline]
     #[allow(unsafe_code)] // P2.1 pass 11: facade removal — direct crate unsafe accessors under documented owner-root contracts.
-    fn validate_directory_candidate(
+    pub(super) fn validate_directory_candidate(
         &mut self,
         class_idx: usize,
         slot_idx: usize,
