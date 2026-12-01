@@ -929,13 +929,21 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - uses: ./.github/actions/ci-fuzz-build
-  fuzz-run:
-    name: fuzz targets run (weekly, 10 min/target)
+  fuzz-target:
     runs-on: ubuntu-latest
     if: ${{ github.event_name == 'workflow_dispatch' || github.event.schedule == '0 6 * * 1' }}
+    strategy: { fail-fast: false, matrix: { target: [region_ops, global_alloc_ops, heap_core_ops, safe_global_alloc_ops] } }
+    env: { FUZZ_TARGET: "${{ matrix.target }}" }
     steps:
       - uses: actions/checkout@v5
       - uses: ./.github/actions/ci-fuzz-run
+  fuzz-run:
+    name: fuzz targets run (weekly, 10 min/target)
+    needs: fuzz-target
+    if: ${{ !cancelled() && (github.event_name == 'workflow_dispatch' || github.event.schedule == '0 6 * * 1') }}
+    runs-on: ubuntu-latest
+    steps:
+      - run: test "${{ needs.fuzz-target.result }}" = success
   docs:
     needs: changes
     if: needs.changes.outputs.fast == 'true'

@@ -1,5 +1,5 @@
 name: CI fuzz-run
-description: Original fuzz-run job steps
+description: Original fuzz-run job steps, one fuzz target per matrix cell (env.FUZZ_TARGET)
 runs:
   using: composite
   steps:
@@ -37,24 +37,30 @@ runs:
       uses: taiki-e/install-action@v2
       with:
         tool: cargo-fuzz
+    # The weekly `fuzz-target` matrix fans this action out into four concurrent
+    # 1-target cells; the calling job sets FUZZ_TARGET from strategy.matrix.target
+    # and exactly one run step below fires per cell (the others skip on `if`).
     # Each target runs for 10 min (libFuzzer's -max_total_time bounds the wall
     # clock). cargo-fuzz auto-discovers each target's seed corpus from
     # fuzz/corpus/<target>/. A crash (ASAN/UB/panic) exits non-zero and fails
-    # the step — exactly the signal this weekly gate exists to produce. The
+    # the cell — exactly the signal this weekly gate exists to produce. The
     # runner is ephemeral, so any new corpus entries or crash artifacts
     # written during the run are discarded (the committed seeds are the stable
     # starting point).
     - name: fuzz run region_ops (10 min)
+      if: ${{ env.FUZZ_TARGET == 'region_ops' }}
       working-directory: fuzz
       # ci-default-shell: preserve original implicit runner shell
       shell: bash -e {0}
       run: cargo +nightly fuzz run region_ops --target x86_64-unknown-linux-gnu -- -max_total_time=600
     - name: fuzz run global_alloc_ops (10 min)
+      if: ${{ env.FUZZ_TARGET == 'global_alloc_ops' }}
       working-directory: fuzz
       # ci-default-shell: preserve original implicit runner shell
       shell: bash -e {0}
       run: cargo +nightly fuzz run global_alloc_ops --target x86_64-unknown-linux-gnu -- -max_total_time=600
     - name: fuzz run heap_core_ops (10 min)
+      if: ${{ env.FUZZ_TARGET == 'heap_core_ops' }}
       working-directory: fuzz
       env:
         LSAN_OPTIONS: suppressions=${{ github.workspace }}/fuzz/lsan.supp:print_suppressions=1
@@ -64,6 +70,7 @@ runs:
     # NL-3: safe-only operation sequences with cross-thread handoff; the oracle is
     # the whole-buffer pattern and exactly-once retirement.
     - name: fuzz run safe_global_alloc_ops (10 min)
+      if: ${{ env.FUZZ_TARGET == 'safe_global_alloc_ops' }}
       working-directory: fuzz
       env:
         LSAN_OPTIONS: suppressions=${{ github.workspace }}/fuzz/lsan.supp:print_suppressions=1

@@ -204,7 +204,9 @@ crates plus their transitive reverse dependents (workspace consumers).
 ## When the full set runs
 
 - **Nightly** (`0 3 * * *`) on `main`: everything except the three weekly-only jobs.
-- **Weekly** (`0 6 * * 1`): everything including `numa-real-kernel`, `fuzz-run` and `feature-powerset`.
+- **Weekly** (`0 6 * * 1`): everything including `numa-real-kernel`, the `fuzz-target` fuzz matrix
+  (four concurrent 1-target cells, fail-fast false, per-cell failure artifacts) with its single
+  `fuzz-run` aggregate check, and `feature-powerset`.
 - **Explicit trigger**: put `CI: full` on a line of its own in the message of a commit (a trailer, after the body).
   Any commit of the pushed range counts, so the next push, the PR run and the merge to `main` run the full set.
   This is the only in-repo way to ask for the full set; a prose mention is not a trigger.
@@ -440,9 +442,11 @@ the smoke row covers those scenarios.
 | `tagged-index-stack-gates` | tagged-index-stack package gates | `crate_tagged_index_stack`: changes under its crate |
 | `feature-powerset` | cargo-hack feature-powerset (depth 2, check-only, weekly) | weekly schedule or manual dispatch only |
 | `fuzz-run` | fuzz targets run (weekly, 10 min/target) | weekly schedule or manual dispatch only |
+| `fuzz-target` | fuzz-target | weekly schedule or manual dispatch only |
 | `numa-real-kernel` | NUMA on real Linux kernel (numactl smoke + env-guarded tests) | weekly schedule or manual dispatch only |
 | `tis-weak-memory-wallclock-gate` | tagged-index-stack weak-memory wall-clock A/B gate (arm64) | manual dispatch only |
 <!-- ci-tiers:end -->
+
 
 `docs-consistency` re-generates the table and fails if it differs from `ci.yml`
 (`node scripts/ci-plan.mjs --check-doc`). Regenerate with `node scripts/ci-plan.mjs --jobs-table`.
