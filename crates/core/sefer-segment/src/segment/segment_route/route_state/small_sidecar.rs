@@ -53,6 +53,10 @@ static VMEM_BACKED_SIDECARS: core::sync::atomic::AtomicUsize =
     core::sync::atomic::AtomicUsize::new(0);
 static VMEM_SIDECAR_RELEASES: core::sync::atomic::AtomicUsize =
     core::sync::atomic::AtomicUsize::new(0);
+// Task #252: of the VM-backed sidecars above, those carved from a slab span (dense heaps).
+#[cfg_attr(not(feature = "internals"), allow(dead_code))]
+static SLAB_BACKED_SIDECARS: core::sync::atomic::AtomicUsize =
+    core::sync::atomic::AtomicUsize::new(0);
 static HEAP_SIDECARS: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(0);
 static HEAP_SIDECAR_RELEASES: core::sync::atomic::AtomicUsize =
     core::sync::atomic::AtomicUsize::new(0);
@@ -186,6 +190,23 @@ impl SmallSidecar {
                 })
                 .unwrap_or(true)
         {
+            // Dense heaps (task #252): a span of the huge-page slab pool, all-zero like a fresh mapping.
+            if let Some(span) = SmallSidecarBacking::take_slab_span(
+                core::mem::size_of::<Self>(),
+                VMEM_BACKED_SIDECARS.load(CoreOrdering::Relaxed),
+            ) {
+                let raw = span.cast::<Self>();
+                // SAFETY: single documented reason: `raw` is a private, page-aligned, all-zero slab span
+                // with this exact layout, and the backing tag is the one field whose all-zero bytes are
+                // not a valid value; nothing observes or drops the span before this write.
+                unsafe {
+                    ptr::addr_of_mut!((*raw).backing)
+                        .write(core::mem::ManuallyDrop::new(SmallSidecarBacking::Slab))
+                };
+                VMEM_BACKED_SIDECARS.fetch_add(1, CoreOrdering::Relaxed);
+                SLAB_BACKED_SIDECARS.fetch_add(1, CoreOrdering::Relaxed);
+                return raw.cast();
+            }
             if let Some(vm) = SmallSidecarBacking::reserve_zeroed_span(core::mem::size_of::<Self>())
             {
                 let raw = vm.as_ptr().cast::<Self>();
@@ -285,6 +306,13 @@ impl SmallSidecar {
                 // already returned above, so no reference into the span is
                 // live here.
                 drop(reservation);
+                VMEM_SIDECAR_RELEASES.fetch_add(1, CoreOrdering::Relaxed);
+            }
+            SmallSidecarBacking::Slab => {
+                // SAFETY: single documented reason: `raw` is the slab span this sidecar exclusively owned
+                // (taken in `allocate` with `size_of::<Self>()` bytes, never copied or moved); the payload
+                // drop has already returned, so the span is given back exactly once with no live reference.
+                unsafe { SmallSidecarBacking::give_slab_span(raw, core::mem::size_of::<Self>()) };
                 VMEM_SIDECAR_RELEASES.fetch_add(1, CoreOrdering::Relaxed);
             }
             SmallSidecarBacking::System => {
@@ -461,6 +489,14 @@ impl SmallSidecar {
             HEAP_SIDECARS.load(CoreOrdering::Relaxed),
             HEAP_SIDECAR_RELEASES.load(CoreOrdering::Relaxed),
         )
+    }
+
+    /// Task #252 path-activation oracle: how many of the VM-backed sidecars (the first element of
+    /// `sidecar_backing_counts_for_test`) were carved from a slab span.
+    #[cfg(feature = "internals")]
+    #[doc(hidden)]
+    pub fn slab_backed_sidecars_for_test() -> usize {
+        SLAB_BACKED_SIDECARS.load(CoreOrdering::Relaxed)
     }
 
     /// Task #223 counterfactual oracle: relaxed count of u64-granule payload

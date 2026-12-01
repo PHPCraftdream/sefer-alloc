@@ -68,6 +68,16 @@ struct Allow {
 
 const ALLOWLIST: &[Allow] = &[
     Allow {
+        file: "crates/core/sefer-segment/src/segment/segment_route/route_state/small_sidecar_backing.rs",
+        func: "take_slab_span",
+        requires_failed_counter: false,
+        note: "take_slab_span is NOT a segment reservation (the huge-page-eligible slab that the \
+               SmallSidecar spans of a dense heap are carved from, task #252) — \
+               SEGMENTS_RESERVE_FAILED_TOTAL's own doc restricts it to \"a segment-reservation \
+               path\"; a refusal returns None and the caller takes a private span, then the \
+               System fallback",
+    },
+    Allow {
         file: "crates/core/sefer-segment/src/support/facade/leaf_slab.rs",
         func: "take",
         requires_failed_counter: false,

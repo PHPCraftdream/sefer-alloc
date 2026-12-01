@@ -383,3 +383,81 @@ fn vmem_backed_routes_publish_and_drain_on_many_segments() {
         "miri: each of the {iters} registrations must fill its span explicitly"
     );
 }
+
+/// Task #252: from the 4th VM-backed sidecar of the process on, a sidecar span is carved from a
+/// 2 MiB huge-page slab pool (`SmallSidecarBacking::Slab`) instead of a private mapping: no
+/// per-segment `mmap` and one huge fault per slab instead of about ten 4 KiB faults per sidecar in
+/// a dense heap. A released span is zeroed and recycled, so the next registration observes the
+/// documented all-zero initial state exactly as on a fresh mapping.
+///
+/// Oracles (each fails on the pre-#252 tree or on a broken pool): path activation —
+/// `slab_backed_sidecars_for_test` moves by exactly the number of registrations whose VM-backed
+/// predecessor count had already reached the threshold (zero on the old tree); recycle — the span of
+/// a released slab sidecar is the one the next registration receives (LIFO free list), and every
+/// pending word, leaf slot and class code reads zero after the previous owner dirtied it (a recycled
+/// span that skipped its zeroing fails the exhaustive read); balance — every registration is released
+/// exactly once (the existing VM counter pair). Not run under miri: the pool is disabled there.
+#[cfg(not(miri))]
+#[test]
+fn dense_heap_sidecars_come_from_the_slab_and_recycle_zeroed() {
+    // `SLAB_FROM_SIDECAR` of `small_sidecar_backing.rs`.
+    const SLAB_THRESHOLD: usize = 4;
+    const N: usize = 8;
+    let _guard = TEST_LOCK.lock().unwrap();
+    let counts_before = SmallSidecar::sidecar_backing_counts_for_test();
+    let slab_before = SmallSidecar::slab_backed_sidecars_for_test();
+    let directory = RouteDirectory::new();
+    let mut reservations = Vec::new();
+    let mut routes = Vec::new();
+    for _ in 0..N {
+        let reservation = seg_reservation();
+        let root = reservation.as_ptr();
+        routes.push(register_small(&directory, root));
+        reservations.push(reservation);
+    }
+    let counts_dense = SmallSidecar::sidecar_backing_counts_for_test();
+    assert_eq!(
+        counts_dense.0 - counts_before.0,
+        N,
+        "every registration is VM-backed"
+    );
+    let expected_slab = (0..N)
+        .filter(|i| counts_before.0 + i >= SLAB_THRESHOLD)
+        .count();
+    assert!(expected_slab >= 1, "the run must cross the slab threshold");
+    assert_eq!(
+        SmallSidecar::slab_backed_sidecars_for_test() - slab_before,
+        expected_slab,
+        "registrations past the threshold take slab spans, earlier ones private spans"
+    );
+    assert_eq!(counts_dense.2, counts_before.2, "no System fallback");
+
+    // Dirty the last (slab) sidecar through the real issue path, then release it.
+    let last = routes.pop().unwrap();
+    let addr = std::ptr::from_ref(last.small_sidecar().unwrap()) as usize;
+    for (j, offset) in [0u32, 16, 4096, 2 * 4096 + 16].iter().enumerate() {
+        let class = j as u8 % 3;
+        assert!(last.prepare_small(*offset, class), "prepare {offset}");
+        assert!(last.issue_small(*offset, class), "issue {offset}");
+    }
+    drop(last);
+    let reservation = reservations.pop().unwrap();
+    let root = reservation.as_ptr();
+    let reused = register_small(&directory, root);
+    assert_eq!(
+        std::ptr::from_ref(reused.small_sidecar().unwrap()) as usize,
+        addr,
+        "the released slab span is recycled first (LIFO free list)"
+    );
+    assert_zero_state(&directory, root, reused.small_sidecar().unwrap());
+    drop(reused);
+    drop(reservation);
+    drop(routes);
+    drop(reservations);
+    let counts_end = SmallSidecar::sidecar_backing_counts_for_test();
+    assert_eq!(
+        counts_end.1 - counts_before.1,
+        counts_end.0 - counts_before.0,
+        "every VM-backed registration is released exactly once"
+    );
+}

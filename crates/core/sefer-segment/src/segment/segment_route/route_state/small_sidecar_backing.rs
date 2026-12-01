@@ -47,6 +47,53 @@
 //! decommit and no recommit call. Page faults stay proportional to the
 //! pages actually touched (registration touches only the page holding the
 //! backing tag; the historical path memset-dirtied all ~11 pages).
+//!
+//! ## Slab spans (dense heaps, task #252)
+//!
+//! A private span is a separate anonymous mapping at 4 KiB page granularity, so a heap with
+//! hundreds of segments pays one `mmap`, a TLB entry and about ten 4 KiB page faults per segment
+//! for its sidecar (about 3,100 of the 15,900 page faults of the `growmix` judge on a hosted
+//! runner, attributed in task #252). From the
+//! `SLAB_FROM_SIDECAR`-th VM-backed sidecar of the process on, a span is instead carved from a
+//! 2 MiB aligned slab advised `MADV_HUGEPAGE` (`SmallSidecarBacking::Slab`): one huge fault per
+//! slab instead of about ten small ones per sidecar, and no per-segment `mmap`. Slabs live for
+//! the process; a released span is zeroed (the all-zero state is the documented valid initial
+//! state of every field except the tag) and kept on an intrusive free list, so the next `take`
+//! hands out an all-zero span exactly like a fresh OS mapping. Spans before the threshold, spans
+//! of a process that never reaches it, and `miri` builds keep the private path; `loom` builds never
+//! take the VM path at all (they use the `System` fallback).
+#![allow(unsafe_code)]
+
+use std::sync::Mutex;
+
+/// Sidecars from this many VM-backed registrations of the process on take their span from the slab
+/// pool; earlier ones keep a private OS-zeroed span, so a small process never maps a 2 MiB slab.
+/// Mirrors the default of `LargeCacheConfig::huge_page_after_segments`; `huge_page_after_segments(0)`
+/// does not disable the slab (documented in the README section on transparent huge pages).
+const SLAB_FROM_SIDECAR: usize = 4;
+const SLAB_BYTES: usize = 2 * 1024 * 1024;
+
+/// Free list and bump cursor of the sidecar span slabs.
+struct SpanPool {
+    /// Head of the intrusive free list: the first word of a free span links the next one.
+    free: *mut u8,
+    cur: *mut u8,
+    left: usize,
+    /// Span size in bytes (page-rounded `size_of::<SmallSidecar>()`), fixed by the first `take`.
+    span: usize,
+}
+
+// SAFETY: the pointers name process-lifetime slab memory that only this module hands out, always
+// under the lock.
+unsafe impl Send for SpanPool {}
+
+static SPANS: Mutex<SpanPool> = Mutex::new(SpanPool {
+    free: core::ptr::null_mut(),
+    cur: core::ptr::null_mut(),
+    left: 0,
+    span: 0,
+});
+
 /// Owning backing of one `SmallSidecar`. All-zero bytes are the documented
 /// valid initial state of every other field; this tag is the one field that
 /// is written explicitly (after the backing is in place) and it decides how
@@ -67,6 +114,10 @@ pub(crate) enum SmallSidecarBacking {
     /// dropped (munmap) by `SmallSidecar::release_taken_backing` only after
     /// the payload drop returned; no automatic field glue runs afterwards.
     Vmem(aligned_vmem::Reservation),
+    /// A span carved from a process-lifetime `MADV_HUGEPAGE` slab (dense heaps, see the module doc):
+    /// all-zero when handed out, zeroed again and recycled by `give_slab_span` after the payload drop
+    /// returned; never unmapped.
+    Slab,
     /// `System`-heap fallback (`reserve_aligned` refused, or a ghost build):
     /// constructed fully in place by `SmallSidecar::initialize_at`; released
     /// by `SmallSidecar::release_taken_backing` with
@@ -83,5 +134,67 @@ impl SmallSidecarBacking {
         let page = aligned_vmem::PAGE;
         let size = bytes.checked_add(page - 1)? & !(page - 1);
         aligned_vmem::reserve_aligned(size, page)
+    }
+
+    /// An all-zero span of `ceil(bytes / PAGE) * PAGE` bytes from the slab pool, or `None` when the
+    /// pool does not apply (fewer than `SLAB_FROM_SIDECAR` VM-backed sidecars so far, `miri`, a
+    /// different span size, or the OS refuses a slab): the caller then takes a private span.
+    pub(crate) fn take_slab_span(bytes: usize, vm_backed_so_far: usize) -> Option<*mut u8> {
+        if cfg!(miri) || vm_backed_so_far < SLAB_FROM_SIDECAR {
+            return None;
+        }
+        let page = aligned_vmem::PAGE;
+        let span = bytes.checked_add(page - 1)? & !(page - 1);
+        if span == 0 || span > SLAB_BYTES {
+            return None;
+        }
+        let mut pool = SPANS.lock().unwrap_or_else(|e| e.into_inner());
+        if pool.span == 0 {
+            pool.span = span;
+        }
+        if pool.span != span {
+            return None;
+        }
+        if !pool.free.is_null() {
+            let raw = pool.free;
+            // SAFETY: a free span is pool-owned and `span` long; its first word holds the next free
+            // span (written by `give_slab_span` after the zeroing). Clearing it restores the all-zero
+            // state the caller relies on.
+            unsafe {
+                pool.free = raw.cast::<*mut u8>().read();
+                raw.cast::<*mut u8>().write(core::ptr::null_mut());
+            }
+            return Some(raw);
+        }
+        if pool.left < span {
+            let slab = aligned_vmem::reserve_aligned(SLAB_BYTES, SLAB_BYTES)?;
+            let _ = slab.advise_huge_pages();
+            // Process-lifetime slab: the reservation is deliberately never released.
+            let (base, _, _) = slab.into_parts();
+            pool.cur = base;
+            pool.left = SLAB_BYTES;
+        }
+        let raw = pool.cur;
+        // SAFETY: `left >= span`, so the carve stays inside the slab.
+        pool.cur = unsafe { raw.add(span) };
+        pool.left -= span;
+        Some(raw)
+    }
+
+    /// Return a span taken by `take_slab_span`: it is zeroed, then linked into the free list.
+    ///
+    /// # Safety
+    /// `raw` came from `take_slab_span(bytes, _)`, nothing references the span any more (the payload
+    /// drop has returned) and it is given back once.
+    pub(crate) unsafe fn give_slab_span(raw: *mut u8, bytes: usize) {
+        let page = aligned_vmem::PAGE;
+        let span = (bytes + page - 1) & !(page - 1);
+        // SAFETY: the caller grants exclusive ownership of the `span`-byte span; the slab is
+        // mapped for the process lifetime.
+        unsafe { core::ptr::write_bytes(raw, 0, span) };
+        let mut pool = SPANS.lock().unwrap_or_else(|e| e.into_inner());
+        // SAFETY: the zeroed span is pool-owned from here on; its first word becomes the free-list link.
+        unsafe { raw.cast::<*mut u8>().write(pool.free) };
+        pool.free = raw;
     }
 }
