@@ -348,9 +348,14 @@
       "steps": "cadfe2bd60eae668fe84efbc4f7a8a8c112178c4e73695b36b3b23e18b59cbbf"
     },
     {
+      "id": "fuzz-target",
+      "metadata": "cc8843bb58ca861ee447c76bbd9e656b72179283b14ec6ec552013a134143c72",
+      "steps": "a6f550fff896f5bb760b1477edfa291c98e544126390fa0a66b869c89beb60c1"
+    },
+    {
       "id": "fuzz-run",
-      "metadata": "ba29cdef5bf9d3ed05b33bd283acdc0e6ebb79cd2766f77aae6690be91fd6cec",
-      "steps": "dfb1b992a57c96f7dcd3fc7b05d2a0a418b6712e3a2ca333ff788a104c9a7b2b"
+      "metadata": "3c5c426adf4759959599d0a23b7e6bee18ff6537d4785d1796f334e554daf355",
+      "steps": "e18f54267daff8ef0bfc7b9271540992a775fc68a6b9dc13d3d09598db40f135"
     },
     {
       "id": "docs",
