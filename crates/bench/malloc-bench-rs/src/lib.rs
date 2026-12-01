@@ -1,16 +1,38 @@
 //! `malloc-bench-rs` — portable, generic-over-`GlobalAlloc` benchmark harness.
 //!
 //! Run **larson** (server churn) + **mstress** (alloc-then-free batches)
-//! workloads against ANY [`std::alloc::GlobalAlloc`], get aggregate ops/sec.
+//! workloads against ANY [`std::alloc::GlobalAlloc`], get aggregate ops/sec
+//! (the legacy worker-window axis; see below for what an `ops` really is).
 //! Pre-spawns worker threads, runs a fixed op budget per worker, times the
 //! steady-state region (criterion-style per-iter timing mis-measures MT
 //! workloads — thread spawn inside the timed closure dominates; we avoid that).
 //!
 //! # Design
 //!
-//! Two workloads, both reporting **aggregate ops/sec** (an op = one
-//! alloc+free pair) over a fixed operation budget, timed from the earliest
-//! worker's own post-barrier `Instant` to the latest worker's end:
+//! Two workloads, both reporting **aggregate worker-window ops/sec** over a
+//! fixed operation budget, timed from the earliest worker's own post-barrier
+//! `Instant` to the latest worker's end.
+//!
+//! **What a legacy `ops` is (and is not).** The legacy `ops` counter is NOT a
+//! count of completed alloc+free pairs. It is incremented once per larson
+//! step (whatever the step did with its old block), once per block that
+//! mstress's free-half loop frees locally or hands off (a successful send is
+//! counted at the sender although nothing is freed there), once per mstress
+//! final local free, AND once per mailbox receipt drained by a worker BEFORE
+//! that worker's end stamp. A cross-thread handoff therefore counts once at
+//! the sender and a second time at the receiver ONLY if the receiving worker
+//! drains the block before its own end stamp; prefill allocations count not
+//! at all.
+//! A receipt drained after ALL workers joined (the final post-join sweep)
+//! contributes to NEITHER the legacy `ops` numerator NOR the timed window:
+//! it sits outside both. The historical numbers keep exactly these
+//! name/value semantics, unchanged. For a count of completed alloc+free
+//! pairs over the full wall time, plus per-handoff conservation counters,
+//! use the additive report axis: [`run_report`]/[`run_report_with`]
+//! ([`RunReport`]) in `src/report.rs`. The legacy API below keeps its
+//! ORIGINAL code path — same workers, same helpers, same counter writes —
+//! unchanged; the report axis is a separate instrumented execution, so the
+//! two axes never perturb each other's timing.
 //!
 //! - **larson** — server-churn: each thread keeps a working set of live
 //!   slots; each step frees a random slot and allocates a new random-size
@@ -79,7 +101,7 @@
 //! assert!(ops > 0.0, "expected non-zero ops/sec");
 //! ```
 //!
-//! Runnable form: `tests/smoke.rs`.
+//! Runnable form: `tests/smoke.rs` and `tests/report.rs`.
 
 #![allow(unsafe_code)]
 // Confined to alloc_block / free_block / drain_mailbox helpers.
@@ -97,6 +119,16 @@ use std::sync::mpsc::{channel, Receiver, Sender};
 use std::sync::{Arc, Barrier};
 use std::thread;
 use std::time::Instant;
+
+mod report;
+
+pub use report::{run_report, run_report_with, RunReport};
+
+/// TEST-ONLY controlled late-handoff probe — see [`report::run_report_late_handoff_probe`].
+/// Not stable API; exists solely so the integration test in `tests/report.rs`
+/// can observe a deterministic post-join receipt.
+#[doc(hidden)]
+pub use report::run_report_late_handoff_probe;
 
 // ─── Internal primitives ──────────────────────────────────────────────────────
 
@@ -438,7 +470,20 @@ impl Default for Config {
     }
 }
 
-/// Run one workload × allocator × thread-count and return aggregate ops/sec.
+/// Run one workload × allocator × thread-count and return aggregate
+/// worker-window ops/sec.
+///
+/// This is the ORIGINAL legacy code path, kept unchanged; only the meaning
+/// of its result is (now) documented precisely. The returned number is the
+/// summed legacy `ops` divided by the worker span. The legacy `ops` counter
+/// is NOT a completed-pair count: it is incremented per larson step and per
+/// mstress block freed or handed off (a successful send counts at the sender
+/// although nothing is freed there), plus per mailbox receipt drained by a
+/// worker before its end stamp. A successful handoff therefore counts once at
+/// the sender and again at the receiver only when the receiver drains it
+/// before its own end stamp; prefill allocations count zero. Receipts
+/// drained after join sit outside both the numerator and the timed span
+/// (see [`RunReport`] for counters that separate them).
 ///
 /// `A` is your allocator — typically a ZST (`System`, `mimalloc::MiMalloc`,
 /// etc.). A fresh instance is constructed **per thread** via `make_alloc`.
