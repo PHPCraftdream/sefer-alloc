@@ -84,13 +84,22 @@ impl Layout {
             8,
         )
     }
+    /// Offset of the own-segment bank (task #247): immediately after the hash
+    /// table, 8-byte aligned (`OWN_BANK_FOOTPRINT` bytes, zero until filled).
+    #[doc(hidden)]
+    pub const fn primordial_bank_off() -> usize {
+        align_up_const(
+            Self::primordial_hash_off() + crate::alloc_core::segment_table::HASH_FOOTPRINT,
+            8,
+        )
+    }
     /// Offset of the free-list index-stack array (task #135, Part 1) —
-    /// immediately after the hash table, 4-byte aligned (the array holds
+    /// immediately after the own-segment bank, 4-byte aligned (the array holds
     /// `u32` indices).
     #[doc(hidden)]
     pub const fn primordial_free_list_off() -> usize {
         align_up_const(
-            Self::primordial_hash_off() + crate::alloc_core::segment_table::HASH_FOOTPRINT,
+            Self::primordial_bank_off() + crate::alloc_core::segment_table::OWN_BANK_FOOTPRINT,
             4,
         )
     }

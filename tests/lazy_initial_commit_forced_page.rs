@@ -125,9 +125,9 @@ fn unrounded_lazy_sums_remain_discriminable_at_every_supported_page_size() {
         SegmentLayout::SMALL_META_END,
         SegmentLayout::PRIMORDIAL_META_END,
         270336, // plain SMALL_META_END (measured, B4 state-byte layout)
-        389120, // plain PRIMORDIAL_META_END (B4 state-byte layout)
+        397312, // plain PRIMORDIAL_META_END (B4 state-byte layout, own-segment bank)
         270336, // hardened SMALL_META_END (coincides with plain under B4)
-        389120, // hardened PRIMORDIAL_META_END (coincides with plain under B4)
+        397312, // hardened PRIMORDIAL_META_END (coincides with plain under B4)
     ];
     for &meta_end in &meta_ends {
         let raw_sum = meta_end + LAZY_FIRST_CHUNK;

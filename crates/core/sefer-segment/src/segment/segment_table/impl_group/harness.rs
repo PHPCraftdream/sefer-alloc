@@ -139,7 +139,11 @@ impl SegmentHashHarness {
     pub fn new() -> Self {
         let mut slots: Vec<*mut u8> = vec![core::ptr::null_mut(); MAX_SEGMENTS];
         slots[0] = Self::base_for_index(0);
-        let mut hash: Vec<*mut u8> = vec![core::ptr::null_mut(); HASH_CAPACITY];
+        let mut hash: Vec<*mut u8> =
+            vec![
+                core::ptr::null_mut();
+                HASH_CAPACITY + super::OWN_BANK_FOOTPRINT / core::mem::size_of::<*mut u8>()
+            ];
         let mut free_list: Vec<u32> = vec![0u32; FREE_LIST_CAPACITY];
         let mut free_top: Vec<u32> = vec![0u32; 1];
         let mut active_kind = vec![0u64; ActiveKindIndex::FOOTPRINT / 8];

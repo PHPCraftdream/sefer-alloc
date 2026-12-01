@@ -58,6 +58,11 @@ const _: () = assert!(MIN_BLOCK >= NODE_SIZE);
 const _: () = assert!(size_of::<SegmentHeader>() <= PAGE);
 const _: () = assert!(Layout::page_map_off() == PAGE);
 const _: () = assert!(TERMINAL_WORDS_OFF >= size_of::<SegmentHeader>());
+// The own-segment bank follows the hash table byte for byte: `SegmentTable` derives its address from `hash_slots`.
+const _: () = assert!(
+    Layout::primordial_bank_off() - Layout::primordial_hash_off()
+        == crate::alloc_core::segment_table::HASH_FOOTPRINT
+);
 // The mapping-owned observation token is an aligned 64-bit word immediately
 // after the unchanged THP accounting charge field.
 const _: () = assert!(

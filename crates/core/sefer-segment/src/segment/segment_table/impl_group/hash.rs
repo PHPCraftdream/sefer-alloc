@@ -44,6 +44,80 @@ impl SegmentTable {
         }
     }
 
+    /// Task #247: the own-free lane's third chance, after an `own_cache` miss. An exact
+    /// bank hit enters `own_cache`, as a won hash probe does, so that the segment's next
+    /// free is an `own_cache` hit again, arms the memo and returns the stored root;
+    /// anything else returns `None` and leaves the table untouched. Kept apart from
+    /// `probe_arm` so that the `own_cache` hit path of the lane compiles exactly as it
+    /// did before the bank.
+    #[cfg(all(
+        feature = "alloc-global",
+        feature = "fastbin",
+        not(feature = "hardened")
+    ))]
+    #[inline(always)]
+    pub fn bank_probe_arm(&mut self, key: usize) -> Option<*mut u8> {
+        let root = self.bank_find(key)?;
+        self.own_cache[Self::index_of(key)] = (key, root);
+        self.last_key = key;
+        self.last_root = root;
+        Some(root)
+    }
+
+    /// Bank slot index of a segment base address: direct-mapped over
+    /// `OWN_BANK_SIZE` segments, like `index_of` over `OWN_CACHE_SIZE`.
+    #[inline(always)]
+    pub(super) const fn bank_index_of(addr: usize) -> usize {
+        (addr >> SEGMENT_SHIFT) & (super::OWN_BANK_SIZE - 1)
+    }
+
+    /// Address of bank slot `i`: the bank follows the hash table in the primordial
+    /// segment (`OWN_BANK_FOOTPRINT` bytes, zero until filled).
+    #[inline(always)]
+    fn bank_slot_ptr(&self, i: usize) -> *mut (usize, *mut u8) {
+        crate::alloc_core::node::Node::offset(
+            self.hash_slots as *mut u8,
+            super::HASH_FOOTPRINT + i * core::mem::size_of::<(usize, *mut u8)>(),
+        ) as *mut (usize, *mut u8)
+    }
+
+    /// Exact-base lookup in the bank. A slot stores `(!key, root)`, so the zero
+    /// memory of an unfilled slot matches no key, null included.
+    #[inline(always)]
+    pub(super) fn bank_find(&self, key: usize) -> Option<*mut u8> {
+        let (stored, root) = crate::alloc_core::node::Node::read_struct::<(usize, *mut u8)>(
+            self.bank_slot_ptr(Self::bank_index_of(key)),
+        );
+        if stored == !key && root.addr() == key {
+            Some(root)
+        } else {
+            None
+        }
+    }
+
+    /// Record a won exact-base probe (`root.addr() == key`) in the bank.
+    #[inline(always)]
+    pub(super) fn bank_fill(&mut self, key: usize, root: *mut u8) {
+        crate::alloc_core::node::Node::write_struct::<(usize, *mut u8)>(
+            self.bank_slot_ptr(Self::bank_index_of(key)),
+            (!key, root),
+        );
+    }
+
+    /// Evict the bank entry holding this canonical root (in lockstep with
+    /// `hash_remove` and `own_cache_clear`).
+    #[inline]
+    pub(super) fn bank_clear(&mut self, base: *mut u8) {
+        let slot = self.bank_slot_ptr(Self::bank_index_of(base.addr()));
+        let (_, root) = crate::alloc_core::node::Node::read_struct::<(usize, *mut u8)>(slot);
+        if root == base {
+            crate::alloc_core::node::Node::write_struct::<(usize, *mut u8)>(
+                slot,
+                (0, core::ptr::null_mut()),
+            );
+        }
+    }
+
     /// Direct-mapped `own_cache` index of a segment base address (`cache_index` on
     /// a bare address: the own-free lane holds one, not a pointer).
     #[inline(always)]

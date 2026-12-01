@@ -210,9 +210,12 @@ pub(crate) fn primordial() -> Option<Primordial> {
     // `docs/perf/R15_1_MAX_SEGMENTS_DRAIN_SCAN_COST.md` §2.3a). Under `miri`
     // the fallback aperture (`std::alloc::alloc`) is NOT guaranteed zeroed,
     // so miri keeps the explicit zero-fill unconditionally — the identical
-    // discipline as the bitmap inits above.
+    // discipline as the bitmap inits above. Task #247: the loop also covers the
+    // own-segment bank that follows the table (its zero state is the empty state).
     #[cfg(miri)]
-    for i in 0..segment_table::HASH_CAPACITY {
+    for i in 0..segment_table::HASH_CAPACITY
+        + segment_table::OWN_BANK_FOOTPRINT / core::mem::size_of::<*mut u8>()
+    {
         let slot = super::super::node::Node::offset(
             hash_slots as *mut u8,
             i * core::mem::size_of::<*mut u8>(),
@@ -234,6 +237,18 @@ pub(crate) fn primordial() -> Option<Primordial> {
             hash_slot,
             core::ptr::without_provenance_mut(base.addr() | 1),
         );
+    }
+
+    // Task #247: the primordial base is entered in the own-segment bank that follows the
+    // hash table; its slot is the same direct-mapped function of the base as in `SegmentTable`.
+    {
+        let slot =
+            (base.addr() >> segment_table::SEGMENT_SHIFT) & (segment_table::OWN_BANK_SIZE - 1);
+        let bank = base_plus(base, Layout::primordial_bank_off());
+        let entry =
+            super::super::node::Node::offset(bank, slot * core::mem::size_of::<(usize, *mut u8)>())
+                as *mut (usize, *mut u8);
+        super::super::node::Node::write_struct::<(usize, *mut u8)>(entry, (!base.addr(), base));
     }
 
     // 4c. Task #135 (Part 1): initialise the free-list index-stack (recycled

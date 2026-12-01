@@ -117,8 +117,10 @@ impl SegmentTable {
     ///
     /// `slots` must point to `REGISTRY_FOOTPRINT` bytes inside the primordial
     /// segment, with slot 0 already set to the primordial base. `hash_slots`
-    /// must point to `HASH_FOOTPRINT` bytes (all zeroed / `null_mut()`) for the
-    /// open-addressing hash table. `active_kind` must point to initialized
+    /// must point to `HASH_FOOTPRINT + OWN_BANK_FOOTPRINT` bytes in ONE allocation, 8-byte
+    /// aligned and all zeroed / `null_mut()`: the open-addressing hash table, and immediately
+    /// after it the own-segment bank (the table derives the bank address from `hash_slots`).
+    /// `active_kind` must point to initialized
     /// 1040-byte storage with Small bit 0 set. `count` is the current live
     /// count (1 for just the primordial). This method does not touch
     /// memory — it only stores the pointers; bootstrap and the test harness
@@ -363,6 +365,10 @@ impl SegmentTable {
             crate::alloc_core::node::Node::write_struct::<*mut u8>(slot, base);
             // OPT-B: also insert into the hash table so `contains_base` is O(1).
             self.hash_insert_identity(key, i);
+            // Task #247: a registered Small segment is entered in the bank at once.
+            if matches!(kind, SegmentKind::Small) && key.addr() == base.addr() {
+                self.bank_fill(base.addr(), base);
+            }
             #[cfg(feature = "alloc-global")]
             if let Some(route) = route {
                 self.routes
@@ -383,6 +389,10 @@ impl SegmentTable {
         self.count += 1;
         // OPT-B: also insert into the hash table so `contains_base` is O(1).
         self.hash_insert_identity(key, idx as u32);
+        // Task #247: a registered Small segment is entered in the bank at once.
+        if matches!(kind, SegmentKind::Small) && key.addr() == base.addr() {
+            self.bank_fill(base.addr(), base);
+        }
         #[cfg(feature = "alloc-global")]
         if let Some(route) = route {
             self.routes
@@ -810,6 +820,7 @@ impl SegmentTable {
     )]
     #[inline]
     pub(super) fn own_cache_clear(&mut self, base: *mut u8) {
+        self.bank_clear(base);
         for slot in self.own_cache.iter_mut() {
             if slot.1 == base {
                 *slot = (OWN_CACHE_EMPTY_KEY, core::ptr::null_mut());

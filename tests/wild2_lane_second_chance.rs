@@ -236,3 +236,91 @@ fn a_free_the_lane_never_accepts_is_not_counted() {
     }
     assert_eq!(AllocCore::dbg_lane_second_chance_hits(), before);
 }
+
+/// Task #247: a segment whose `own_cache` slot a later segment has taken is still resolved by the
+/// lane's second chance, from the own-segment bank. Two segments whose bases differ by a multiple
+/// of 32 segments share an `own_cache` slot, and by a non-multiple of 512 they do not share a bank
+/// slot: after one free in each, the second free in the first segment finds the memo on the other
+/// segment and its `own_cache` slot taken, and only the bank can accept it. Without the bank the
+/// lane falls through to the unchanged chain and the counter does not move. The operating system
+/// decides the addresses; when no such pair appears within the allocation budget the case is
+/// skipped (consecutive reservations make a pair appear after 33 segments on common layouts).
+#[test]
+fn memo_and_own_cache_miss_with_bank_hit_is_accepted_by_the_second_chance() {
+    // Mirrors of `OWN_CACHE_SIZE` and `OWN_BANK_SIZE`: used only to choose the pair.
+    const CACHE_SLOTS: usize = 32;
+    const BANK_SLOTS: usize = 512;
+    let _g = SERIAL.lock().unwrap();
+    let mut all: Vec<*mut u8> = Vec::new();
+    let mut pair = None;
+    for _ in 0..150_000 {
+        // SAFETY: nonzero size; every block is freed below.
+        let p = unsafe { A.alloc(layout(BLOCK)) };
+        assert!(!p.is_null());
+        all.push(p);
+        if !all.len().is_multiple_of(1024) {
+            continue;
+        }
+        let mut counts: std::collections::BTreeMap<usize, usize> = Default::default();
+        for q in &all {
+            *counts.entry(base_of(*q) / SEGMENT).or_default() += 1;
+        }
+        let keys: Vec<usize> = counts
+            .iter()
+            .filter(|(_, n)| **n >= 4)
+            .map(|(k, _)| *k)
+            .collect();
+        'search: for (i, a) in keys.iter().enumerate() {
+            for b in &keys[i + 1..] {
+                let d = b - a;
+                if d.is_multiple_of(CACHE_SLOTS) && !d.is_multiple_of(BANK_SLOTS) {
+                    pair = Some((*a, *b));
+                    break 'search;
+                }
+            }
+        }
+        if pair.is_some() {
+            break;
+        }
+    }
+    let Some((ka, kb)) = pair else {
+        eprintln!("no pair of segments shares an own_cache slot but not a bank slot: skipped");
+        release(all);
+        return;
+    };
+    let (mut x, mut y, mut rest) = (Vec::new(), Vec::new(), Vec::new());
+    for p in all {
+        let k = base_of(p) / SEGMENT;
+        if k == ka && x.len() < 4 {
+            x.push(p);
+        } else if k == kb && y.len() < 4 {
+            y.push(p);
+        } else {
+            rest.push(p);
+        }
+    }
+    assert!(x.len() == 4 && y.len() == 4);
+    // SAFETY: every block is live with this layout and freed once.
+    unsafe {
+        // One free per segment fills `own_cache` (the second overwrites the first's slot);
+        // the bank holds both segments since their registration.
+        A.dealloc(x[0], layout(BLOCK));
+        A.dealloc(y[0], layout(BLOCK));
+        // An own_cache hit on y's segment arms the memo with it.
+        A.dealloc(y[1], layout(BLOCK));
+    }
+    let before = AllocCore::dbg_lane_second_chance_hits();
+    // SAFETY: live, freed once. Memo miss, own_cache miss, bank hit.
+    unsafe { A.dealloc(x[1], layout(BLOCK)) };
+    let after = AllocCore::dbg_lane_second_chance_hits();
+    assert!(
+        after > before,
+        "a free whose segment only the bank still knows must take the second chance ({before} -> {after})"
+    );
+    assert!(
+        reissued(x[1]),
+        "a free accepted by the second chance must reach the magazine top"
+    );
+    release(x[2..].iter().copied().chain(y[2..].iter().copied()));
+    release(rest);
+}
