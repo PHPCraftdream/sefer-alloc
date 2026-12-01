@@ -122,6 +122,19 @@ impl AllocCore {
         self.table.probe_arm(key)
     }
 
+    /// Task #247: `SegmentTable::bank_probe_arm`, the lane's bank probe after a
+    /// second-chance miss.
+    #[cfg(all(
+        feature = "alloc-global",
+        feature = "fastbin",
+        not(feature = "hardened")
+    ))]
+    #[doc(hidden)] // root-crate `dealloc_fast` lane bank probe.
+    #[inline(always)]
+    pub fn tier1_bank_probe_arm(&mut self, key: usize) -> Option<*mut u8> {
+        self.table.bank_probe_arm(key)
+    }
+
     /// WILD-2: count a free accepted by the lane's second chance, and, as the
     /// chain's own_cache hit would, one Tier-1 hit.
     #[cfg(all(

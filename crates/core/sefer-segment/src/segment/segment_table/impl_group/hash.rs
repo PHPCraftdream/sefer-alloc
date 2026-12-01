@@ -39,13 +39,26 @@ impl SegmentTable {
             self.last_key = key;
             self.last_root = cached_root;
             Some(cached_root)
-        } else if let Some(root) = self.bank_find(key) {
-            self.last_key = key;
-            self.last_root = root;
-            Some(root)
         } else {
             None
         }
+    }
+
+    /// Task #247: the own-free lane's third chance, after an `own_cache` miss. An exact
+    /// bank hit arms the memo and returns the stored root; anything else returns `None`
+    /// and leaves the table untouched. Kept apart from `probe_arm` so that the
+    /// `own_cache` hit path of the lane compiles exactly as it did before the bank.
+    #[cfg(all(
+        feature = "alloc-global",
+        feature = "fastbin",
+        not(feature = "hardened")
+    ))]
+    #[inline(always)]
+    pub fn bank_probe_arm(&mut self, key: usize) -> Option<*mut u8> {
+        let root = self.bank_find(key)?;
+        self.last_key = key;
+        self.last_root = root;
+        Some(root)
     }
 
     /// Bank slot index of a segment base address: direct-mapped over

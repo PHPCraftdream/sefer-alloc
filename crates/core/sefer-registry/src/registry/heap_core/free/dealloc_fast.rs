@@ -108,8 +108,9 @@ impl HeapCore {
 /// `align > MIN_BLOCK` and a size past SMALL_MAX, so `seed` indexes a small
 /// class. An exact-base `own_cache` hit arms the memo and runs the lane's own
 /// acceptance steps on that root (the same checks, in the same order, and the
-/// same effects as an accepted memo hit); every other case, and every reject,
-/// is the unchanged chain. Out of line and cold: the memo-hit path is untouched.
+/// same effects as an accepted memo hit); an `own_cache` miss goes to the bank
+/// (`lane_bank_chance`), and every reject is the unchanged chain. Out of line and
+/// cold: the memo-hit path is untouched.
 #[cold]
 #[inline(never)]
 #[allow(unsafe_code)] // P2.1 pass 11: facade removal — direct crate unsafe accessors under documented owner-root contracts.
@@ -120,8 +121,41 @@ fn lane_second_chance(ptr: *mut u8, layout: Layout, heap: &mut HeapCore) {
     let c = tag.class();
     let key = ptr.addr() & !(crate::alloc_core::os::SEGMENT - 1);
     let Some(root) = heap.core.tier1_probe_arm(key) else {
+        return lane_bank_chance(ptr, layout, heap);
+    };
+    lane_second_accept(root, ptr, layout, heap, c, tag)
+}
+
+/// Task #247: the lane's third chance, after a memo and `own_cache` miss: an exact
+/// hit in the own-segment bank arms the memo and runs the same acceptance steps;
+/// anything else is the unchanged chain. A separate cold function, so that the
+/// `own_cache` hit path of `lane_second_chance` is the code it was before the bank.
+#[cold]
+#[inline(never)]
+fn lane_bank_chance(ptr: *mut u8, layout: Layout, heap: &mut HeapCore) {
+    let seed = layout.size().wrapping_sub(1) >> MIN_BLOCK_SHIFT;
+    debug_assert!(layout.align() <= MIN_BLOCK && seed < SIZE2CLASS.len() - 1);
+    let tag = LiveTag::of_seed(seed);
+    let c = tag.class();
+    let key = ptr.addr() & !(crate::alloc_core::os::SEGMENT - 1);
+    let Some(root) = heap.core.tier1_bank_probe_arm(key) else {
         return lane_miss(ptr, layout, heap);
     };
+    lane_second_accept(root, ptr, layout, heap, c, tag)
+}
+
+/// The acceptance steps of the second and third chances on an exact-base root:
+/// the same checks, in the same order, as the memo-hit lane.
+#[inline(always)]
+#[allow(unsafe_code)] // P2.1 pass 11: facade removal — direct crate unsafe accessors under documented owner-root contracts.
+fn lane_second_accept(
+    root: *mut u8,
+    ptr: *mut u8,
+    layout: Layout,
+    heap: &mut HeapCore,
+    c: usize,
+    tag: LiveTag,
+) {
     let off = ptr.addr().wrapping_sub(root.addr());
     let block = root.wrapping_add(off);
     // SAFETY: The exact-base own_cache hit supplies the live, aligned canonical
