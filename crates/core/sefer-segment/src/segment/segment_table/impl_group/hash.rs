@@ -45,9 +45,11 @@ impl SegmentTable {
     }
 
     /// Task #247: the own-free lane's third chance, after an `own_cache` miss. An exact
-    /// bank hit arms the memo and returns the stored root; anything else returns `None`
-    /// and leaves the table untouched. Kept apart from `probe_arm` so that the
-    /// `own_cache` hit path of the lane compiles exactly as it did before the bank.
+    /// bank hit enters `own_cache`, as a won hash probe does, so that the segment's next
+    /// free is an `own_cache` hit again, arms the memo and returns the stored root;
+    /// anything else returns `None` and leaves the table untouched. Kept apart from
+    /// `probe_arm` so that the `own_cache` hit path of the lane compiles exactly as it
+    /// did before the bank.
     #[cfg(all(
         feature = "alloc-global",
         feature = "fastbin",
@@ -56,6 +58,7 @@ impl SegmentTable {
     #[inline(always)]
     pub fn bank_probe_arm(&mut self, key: usize) -> Option<*mut u8> {
         let root = self.bank_find(key)?;
+        self.own_cache[Self::index_of(key)] = (key, root);
         self.last_key = key;
         self.last_root = root;
         Some(root)

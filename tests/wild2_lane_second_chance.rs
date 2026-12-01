@@ -302,8 +302,8 @@ fn memo_and_own_cache_miss_with_bank_hit_is_accepted_by_the_second_chance() {
     assert!(x.len() == 4 && y.len() == 4);
     // SAFETY: every block is live with this layout and freed once.
     unsafe {
-        // One free per segment fills `own_cache` (the second overwrites the first's slot)
-        // and the bank (both keep their entry).
+        // One free per segment fills `own_cache` (the second overwrites the first's slot);
+        // the bank holds both segments since their registration.
         A.dealloc(x[0], layout(BLOCK));
         A.dealloc(y[0], layout(BLOCK));
         // An own_cache hit on y's segment arms the memo with it.
