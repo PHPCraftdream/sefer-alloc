@@ -8,13 +8,15 @@ the promotion. Task #217, 2026-11-25.
 
 1. On main `4e1f0b6e` the wild judge (`examples/g1_wild_judge.rs`, Windows) still shows mimalloc ahead in
    `regrow` (1.247), `growmix` (1.159), `wild` (1.250) and `large` (1.401); `grow64`, `grow1k` and `phase`
-   are at parity (section 1).
+   have no established difference (section 1).
 2. The time decomposition (section 3) places the losses in two places: the scattered free of small blocks
    at teardown (`growmix` 1040.8 ms of the 1166.6 ms difference, kernel time only +31.1 ms, so user-mode
    free work; `regrow` teardown +541.7 ms) and the Large free path (`large`: Large free +6.5 ms,
    teardown +2.1 ms of +9.0 ms).
-3. The existing opt-in `large-cache-adaptive` (J14) removes the `large` loss: x/base 0.655 (0.602–0.712),
-   x/mi 0.952 (0.803–1.128), parity with mimalloc; `growmix`, `regrow` and `wild` do not move (section 4).
+3. The existing opt-in `large-cache-adaptive` (J14) removes the `large` loss against `base`: x/base
+   0.655 (0.602–0.712), a WIN. Against mimalloc the x/mi interval 0.952 (0.803–1.128) spans 1, so no
+   difference is established either way — it is NOT read as parity, and no equivalence band was chosen
+   for P217, so equivalence is not claimed (section 4). `growmix`, `regrow` and `wild` do not move.
    Its cost is retention: peak RSS in `large` 13 → 23 MiB (mimalloc 28), in `wild` 42 → 56 MiB (mimalloc 49).
 4. Decision (owner, delegated, 2026-11-25): accept J14 — including campaign 2's one unreadable Windows A/A
    cell, `docs/perf/J14_ADAPTIVE_LARGE_CACHE_C2.md` — and promote it into `production`. An explicit
@@ -29,24 +31,28 @@ Every number in sections 1–4 is printed by `node scripts/p217_report.mjs` from
 (`node scripts/p217_report.mjs --csv docs/perf/P217_ADAPTIVE_PROMOTION_summary.csv`).
 
 Estimator (LM-1): per block the minimum of 3 repeats of `ns_per_op` per arm, the per-block log ratio,
-exp of the mean with a 95 % t interval over 12 blocks. Class: LOSS if the interval is above 1, WIN if
-below, otherwise PARITY. Both arms run in the same binary: `sefer` is a `static SeferAlloc` called through
+exp of the mean with a 95 % t interval over 12 blocks. Class: WIN if the whole interval is below 1,
+LOSS if wholly above 1; otherwise DIFFERENCE NOT ESTABLISHED — an interval that merely contains 1 is
+never called parity. EQUIVALENT would require the whole interval inside a practical equivalence band
+fixed before seeing the data; no such band is chosen for P217, so equivalence is never claimed here. Both arms run in the same binary: `sefer` is a `static SeferAlloc` called through
 its `GlobalAlloc` implementation (the face a `#[global_allocator]` uses), `mi` is `mimalloc::MiMalloc`, so
 the layer measured is the one `production` ships.
 
 | scenario | blocks | sefer/mi (95 % CI) | class | peak RSS MiB sefer/mi | end RSS MiB sefer/mi |
 |---|---:|---|---|---|---|
-| grow64 | 12 | 0.975 (0.845–1.125) | PARITY | 1235/1159 | 28/182 |
-| grow1k | 12 | 1.031 (0.916–1.161) | PARITY | 1114/1038 | 28/1030 |
+| grow64 | 12 | 0.975 (0.845–1.125) | DIFFERENCE NOT ESTABLISHED | 1235/1159 | 28/182 |
+| grow1k | 12 | 1.031 (0.916–1.161) | DIFFERENCE NOT ESTABLISHED | 1114/1038 | 28/1030 |
 | regrow | 12 | 1.247 (1.057–1.472) | LOSS | 646/588 | 68/572 |
 | growmix | 12 | 1.159 (1.076–1.248) | LOSS | 1277/1160 | 1254/1137 |
 | wild | 12 | 1.250 (1.081–1.444) | LOSS | 42/50 | 26/49 |
-| phase | 12 | 1.001 (0.865–1.159) | PARITY | 182/168 | 165/124 |
+| phase | 12 | 1.001 (0.865–1.159) | DIFFERENCE NOT ESTABLISHED | 182/168 | 165/124 |
 | large | 12 | 1.401 (1.124–1.745) | LOSS | 13/28 | 7/28 |
 
 ## 2. Multi-thread
 
 `examples/malloc_macro.rs`, 6 runs, median throughput; time ratio = mi Mops / sefer Mops.
+
+The Mops columns are the legacy worker-window throughput of that macro benchmark, not completed alloc+free pairs over full time: a block handed to another thread is counted at the sender and again at the receiver only when the receiver drained it inside the worker window, and a receipt after join is outside both the numerator and the elapsed time. The archive's own banner line ("op = one alloc+free pair") names the intended unit, not what the column counts for the handoff workloads.
 
 | cell | sefer Mops | mi Mops | sefer/mi time |
 |---|---:|---:|---:|
@@ -111,7 +117,11 @@ Same commit `4e1f0b6e`, two builds of `g1_wild_judge`:
 - the mi arm runs from the base binary.
 
 Runner `docs/perf/p217/run_ab.mjs`: one process per (block, scenario, arm, repeat), scenario order shuffled
-per block, arm order rotated per block, 12 blocks × 3 repeats. Same estimator as section 1.
+per block, arm order rotated per block, 12 blocks × 3 repeats (expected plan 12 blocks × 4 scenarios ×
+3 arms × 3 reps = 432 rows, derived by `scripts/p217_report.mjs` from the experiment definition and
+`identity.json`, not from the archive itself; duplicate rep keys, missing/extra cells, non-finite or
+non-positive timings, checksum/ops mismatches across arms, and any base/x row with a config conflict are
+rejected). Same estimator as section 1. `config_conflicts` is asserted 0 per row, not per median.
 
 | scenario | x/base | base/mi | x/mi | seg_released base/x (median) | peak RSS MiB base/x/mi | end RSS MiB base/x/mi |
 |---|---|---|---|---|---|---|
@@ -123,7 +133,9 @@ per block, arm order rotated per block, 12 blocks × 3 repeats. Same estimator a
 Mechanism evidence (path activation): `seg_released` — segments returned to the OS — falls from 589 to
 165 in `large` and from 595 to 227 in `wild`, i.e. the x arm keeps spans the base arm releases; it is
 unchanged in `growmix`/`regrow`, where the Large cache is not the loss. `config_conflicts` is 0 in every
-run (asserted). The `wild` time does not move although its releases drop: its loss is the small-block part.
+run (asserted per row of the base and x arms). The `wild` time does not move although its releases drop:
+its loss is the small-block part. The x/mi interval in `large` spans 1; this is DIFFERENCE NOT
+ESTABLISHED, not parity.
 
 ## 5. Conditions and identity
 
