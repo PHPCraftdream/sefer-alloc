@@ -1431,11 +1431,30 @@ benches (`cold_alloc_free_256x16b` / `_256x64b`, `churn_256b`) plus the new
 **Historical 0.2.0 numbers** — the MT macro-benchmarks were NOT re-run for
 0.3.0 this pass (the single-thread criterion tables above were); the crossover
 shape (mimalloc leads at T=1, SeferAlloc leads at T≥2) is expected to hold but
-the exact figures are not current-build. Aggregate million-ops/sec (op = one
-alloc + one free), T = 1 / 2 / 4 worker threads, unpinned.
-
-Aggregate million-ops/sec (op = one alloc + one free), T = 1 / 2 / 4
+the exact figures are not current-build. Historical legacy worker-window
+million-legacy-ops/sec (see the metric clarification below), T = 1 / 2 / 4
 worker threads, unpinned.
+
+**Metric clarification (task #249):** the columns below are the harness's
+legacy **worker-window** throughput axis: summed legacy `ops` over the span
+from the earliest worker's post-barrier start to the latest worker's end. The
+legacy `ops` counter is NOT a count of completed alloc+free pairs. It is
+incremented once per larson step, once per block that mstress's free-half
+loop frees locally or hands off (a successful send is counted at the sender
+although nothing is freed there), once per mstress final local free, and once
+per mailbox receipt that a worker drains BEFORE its own end stamp. A
+cross-thread handoff therefore counts once at the sender and a second time at
+the receiver ONLY if the receiving worker drains the block before its own end
+stamp; prefill allocations count not at all. A receipt drained only in the
+post-join final sweep contributes to neither the `ops` numerator nor the
+timed window, and thread spawn and the setup hook sit outside the window too.
+The additive end-to-end axis (`run_report` / `run_report_with` in
+`malloc-bench-rs`, a separate instrumented execution) counts completed
+alloc+free pairs once (prefill and teardown included) over the full wall time
+and exposes `handoff_sent`, `received_in_worker`, `received_after_join`,
+`late_drain_ns` and the setup and cleanup boundaries; for successful handoffs
+`handoff_sent == received_in_worker + received_after_join`. The historical
+table values are unchanged; only the wording of the axis is clarified.
 
 **larson** (server-churn, working-set + occasional cross-thread free):
 

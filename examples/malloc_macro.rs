@@ -22,8 +22,23 @@
 //!      per-segment remote-free path),
 //!   3. **mixed sizes** — small-skewed distribution (16..512 B, rare larger).
 //!
-//! Two workloads, both reporting **aggregate ops/sec** (an op = one alloc+free
-//! pair) over a fixed operation budget measured with `Instant::elapsed`:
+//! Two workloads, both reporting the harness's **legacy worker-window
+//! axis**: aggregate `ops`/sec over the span from the earliest worker's
+//! post-barrier start to the latest worker's end (`Instant::elapsed`). The
+//! legacy `ops` counter is NOT a count of completed alloc+free pairs: it is
+//! incremented once per larson step, once per block that mstress frees or
+//! hands off in its free-half loop (a successful send counts at the sender
+//! although nothing is freed there), once per mstress final local free, AND
+//! once per mailbox receipt drained by a worker BEFORE that worker's end
+//! stamp. A cross-thread handoff therefore counts once at the sender and again
+//! at the receiver only if it drains the block before its own end stamp;
+//! prefill allocations count not at all. A receipt drained only in the
+//! post-join final sweep contributes to
+//! NEITHER the numerator NOR the timed window. A separate end-to-end axis — completed alloc+free
+//! pairs counted once over the full wall time (setup + steady state +
+//! post-join drain), via `malloc_bench_rs::run_report` — exists in the
+//! crate; this example prints only the legacy axis to stay comparable with
+//! the historical README tables:
 //!   - **larson**  — server-churn: each thread keeps a working set of live
 //!     slots; each step frees a random slot and allocates a new random-size
 //!     block into it. Periodically a block is handed off cross-thread.
@@ -124,8 +139,14 @@ fn run_sweep(steps_per_thread: usize, thread_sweep: &[usize], pinned: bool) {
 
 fn main() {
     println!("== sefer-alloc MT macro-benchmark ==");
-    println!("Deterministic xorshift PRNG (fixed seeds); aggregate ops/sec.");
-    println!("op = one alloc+free pair. Higher is better.\n");
+    println!("Deterministic xorshift PRNG (fixed seeds).");
+    println!(
+        "Legacy worker-window ops/sec (see note): NOT a completed alloc+free-pair \
+         count — a successful cross-thread handoff is counted once at the sender \
+         and again at the receiver only if it drains the block before its own end \
+         stamp; prefill allocations not at all. Higher is better."
+    );
+    println!();
 
     // Op budget per thread tuned so the whole suite runs in a few seconds.
     // (Total across the sweep = budget × sum(threads) × workloads × allocators.)
