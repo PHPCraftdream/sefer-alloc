@@ -46,6 +46,16 @@ mod alloc_core {
     pub mod size_classes {
         pub const MIN_BLOCK: usize = 16;
         pub const SMALL_CLASS_COUNT: usize = 8;
+        /// Loom-model mirror of the production `SizeClasses::block_size`: a tiny
+        /// all-sub-1KiB table, so the `leaf_classes.rs` tile-mode predicate
+        /// (`block_size(class) >= 1024`) is false for every model class and the
+        /// model keeps exercising the leaf paths only.
+        pub struct SizeClasses;
+        impl SizeClasses {
+            pub const fn block_size(idx: usize) -> usize {
+                16 * (idx + 1)
+            }
+        }
     }
     pub mod segment_layout {
         pub const SIDECAR_WORD_BYTES: usize =
@@ -54,7 +64,7 @@ mod alloc_core {
 }
 
 // The included production files resolve `super` at this root module.
-pub(crate) use loom::sync::atomic::{AtomicPtr, AtomicU64, AtomicU8, Ordering};
+pub(crate) use loom::sync::atomic::{AtomicPtr, AtomicU16, AtomicU64, AtomicU8, Ordering};
 
 // Ghost checks in the included production files (docs/GHOST_CHECKS_PLAN.md):
 // ghost builds (loom, miri, --cfg sefer_ghost) compile them.

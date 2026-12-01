@@ -1,13 +1,11 @@
 name: g1-leafpool-paired
 
-# Sidecar leaf chunks on a hosted Linux runner (#238, source A): the class-code tables of the G1 growth scenarios were
-# taken from glibc malloc in 4 KiB chunks and first touched at 4 KiB (docs/perf/P237_G1_LINUX_ATTRIBUTION.md section
-# 3.1). Leaf chunks with index `POOL_FROM_CHUNK` or higher now come from a process-wide pool of 2 MiB slabs advised
-# MADV_HUGEPAGE. This workflow builds the judge once per value of that constant (rewritten in the runner's working
-# copy only): `b` = usize::MAX (pool off), `p16` and `p4` (the shipped value). Arms `b`, `p16`, `p4`, `ctl` (the `b`
-# binary again: the noise floor) and `mi` (mimalloc) run in a rotated order per scenario and repetition, one process per
-# run. Manual only (`workflow_dispatch`); no source change is committed; the raw JSON lines are uploaded. The measured
-# run of docs/perf/P253_G1_LEAFPOOL_LINUX.md used this file's steps from the branch that introduced the pool.
+# MEASUREMENT BRANCH ONLY (never merged): the registered workflow path g1-leafpool-paired.yml reused (a dispatchable workflow must exist on
+# main) for a base-versus-head comparison of the six G1 scenarios at scale 1. Arms: `base` (crates/ as on main b69145f4e827cc03102051054b0a5971e918b2f9), `head` (this
+# branch), `ctl` (the base binary again: the noise floor) and `mi` (mimalloc from the base binary); one binary per arm, built once; arms run
+# in a rotated order per scenario and repetition, one process per run. Callgrind with the cache simulation counts instructions and
+# D1/LL misses of the sefer arm of every scenario for both binaries. Raw JSON lines, Callgrind files, the machine record and the binaries'
+# hashes are uploaded.
 
 on:
   workflow_dispatch:
@@ -17,51 +15,67 @@ permissions:
 
 jobs:
   sweep:
-    name: G1 leaf pool, paired rotation (Linux)
+    name: G1 base vs head at scale 1, Callgrind and paired rotation (Linux)
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 170
     steps:
       - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@stable
       - name: Record the machine
         run: |
-          uname -a
-          nproc
-          grep -m1 'model name' /proc/cpuinfo
-          grep -E 'MemTotal|MemAvailable' /proc/meminfo
-          cat /sys/kernel/mm/transparent_hugepage/enabled || true
-          cat /sys/kernel/mm/transparent_hugepage/defrag || true
-          git rev-parse HEAD
-      - name: Build one binary per pool threshold
+          mkdir -p target/g1-cmp/bin
+          {
+            uname -a
+            nproc
+            grep -m1 'model name' /proc/cpuinfo
+            grep -E 'MemTotal|MemAvailable' /proc/meminfo
+            echo "thp/enabled: $(cat /sys/kernel/mm/transparent_hugepage/enabled 2>&1)"
+            git rev-parse HEAD
+            git rev-parse HEAD:crates
+          } | tee target/g1-cmp/machine.txt
+      - name: Install valgrind
         run: |
-          mkdir -p target/g1-leafpool-paired/bin
-          C=crates/core/sefer-segment/src/segment/remote_bitmap/sidecar_bitmap/leaf_classes.rs
-          grep -n 'POOL_FROM_CHUNK: usize = 4; // SWEEP' "$C"
-          for spec in "b:usize::MAX" "p16:16" "p4:4"; do
-            label=${spec%%:*}; val=${spec#*:}
-            sed -i "s/POOL_FROM_CHUNK: usize = [A-Za-z0-9:_]*; \/\/ SWEEP/POOL_FROM_CHUNK: usize = $val; \/\/ SWEEP/" "$C"
-            grep -n '// SWEEP' "$C" | tee "target/g1-leafpool-paired/value-$label.txt"
-            grep -q "POOL_FROM_CHUNK: usize = $val; // SWEEP" "$C"
-            cargo build --release --example g1_wild_judge --features production
-            cp target/release/examples/g1_wild_judge "target/g1-leafpool-paired/bin/v$label"
+          sudo apt-get update -qq
+          sudo apt-get install -y valgrind
+      - name: Build one binary per arm
+        run: |
+          BASE=b69145f4e827cc03102051054b0a5971e918b2f9
+          cargo build --release --example g1_wild_judge --features production
+          cp target/release/examples/g1_wild_judge target/g1-cmp/bin/vhead
+          git fetch --depth=1 origin "$BASE"
+          git checkout "$BASE" -- crates
+          git status --short | tee target/g1-cmp/base-tree.txt
+          cargo build --release --example g1_wild_judge --features production
+          cp target/release/examples/g1_wild_judge target/g1-cmp/bin/vbase
+          sha256sum target/g1-cmp/bin/* | tee target/g1-cmp/bin.sha256
+          test "$(sha256sum < target/g1-cmp/bin/vbase)" != "$(sha256sum < target/g1-cmp/bin/vhead)"
+      - name: Callgrind with the cache simulation at scale 1
+        run: |
+          B=target/g1-cmp/bin
+          for sc in grow64 grow1k growmix regrow wild phase; do
+            for v in vbase vhead; do
+              out=target/g1-cmp/cg-${sc}-${v}
+              valgrind --tool=callgrind --cache-sim=yes --callgrind-out-file="$out.out" "$B/$v" "$sc" sefer 1 1 > "$out.stdout.txt" 2> "$out.valgrind.txt" || true
+              tail -n 1 "$out.stdout.txt"
+              callgrind_annotate "$out.out" 2>&1 | head -60 > "$out.annotate.txt" || true
+              gzip -9 "$out.out"
+            done
           done
-          git status --short
-          sha256sum target/g1-leafpool-paired/bin/* | tee target/g1-leafpool-paired/bin.sha256
       - name: Paired rotation
         run: |
-          out=target/g1-leafpool-paired/raw.jsonl
-          B=target/g1-leafpool-paired/bin
-          scs=(grow64 grow1k growmix regrow wild phase)
-          labels=(b p16 p4 ctl mi)
-          for rep in 1 2 3 4 5 6 7 8 9; do
+          out=target/g1-cmp/raw.jsonl
+          B=target/g1-cmp/bin
+          scs=(growmix wild regrow grow1k grow64 phase)
+          labels=(base head ctl mi)
+          for rep in 1 2 3 4 5 6 7 8 9 10 11 12; do
             for si in 0 1 2 3 4 5; do
               sc=${scs[$si]}
-              for k in 0 1 2 3 4; do
-                label=${labels[$(( (rep + si + k) % 5 ))]}
+              for k in 0 1 2 3; do
+                label=${labels[$(( (rep + si + k) % 4 ))]}
                 case "$label" in
-                  b|p16|p4) cmd="$B/v$label $sc sefer 1 1" ;;
-                  ctl) cmd="$B/vb $sc sefer 1 1" ;;
-                  mi) cmd="$B/vb $sc mi 1 1" ;;
+                  head) cmd="$B/vhead $sc sefer 1 1" ;;
+                  base|ctl) cmd="$B/vbase $sc sefer 1 1" ;;
+                  mi) cmd="$B/vbase $sc mi 1 1" ;;
                 esac
                 $cmd | sed "s/^{/{\"rep\":$rep,\"label\":\"$label\",/" >> "$out"
               done
@@ -72,9 +86,6 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v6
         with:
-          name: g1-leafpool-paired-${{ github.run_id }}
-          path: |
-            target/g1-leafpool-paired/raw.jsonl
-            target/g1-leafpool-paired/value-*.txt
-            target/g1-leafpool-paired/bin.sha256
+          name: g1-cmp-${{ github.run_id }}
+          path: target/g1-cmp/
           retention-days: 30

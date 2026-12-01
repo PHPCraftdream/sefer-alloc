@@ -34,6 +34,15 @@ mod alloc_core {
     pub mod size_classes {
         pub const MIN_BLOCK: usize = sefer_alloc::SegmentLayout::MIN_BLOCK;
         pub const SMALL_CLASS_COUNT: usize = sefer_alloc::SegmentLayout::SIZE_CLASS_TABLE.len();
+        /// Mirror of the production `SizeClasses::block_size`
+        /// (crates/core/sefer-segment/src/support/size_classes.rs) for the
+        /// source-included `leaf_classes.rs` tile-mode predicate.
+        pub struct SizeClasses;
+        impl SizeClasses {
+            pub const fn block_size(idx: usize) -> usize {
+                sefer_alloc::SegmentLayout::SIZE_CLASS_TABLE[idx]
+            }
+        }
     }
     pub mod segment_layout {
         pub const SIDECAR_WORD_BYTES: usize =
