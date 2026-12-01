@@ -53,21 +53,23 @@
 //! A private span is a separate anonymous mapping at 4 KiB page granularity, so a heap with
 //! hundreds of segments pays one `mmap`, a TLB entry and about ten 4 KiB page faults per segment
 //! for its sidecar (about 3,100 of the 15,900 page faults of the `growmix` judge on a hosted
-//! runner, attributed in task #252). From the
-//! `SLAB_FROM_SIDECAR`-th VM-backed sidecar of the process on, a span is instead carved from a
+//! runner, attributed in task #252). While at least `SLAB_FROM_SIDECAR` VM-backed sidecars are
+//! alive, a new span is instead carved from a
 //! 2 MiB aligned slab advised `MADV_HUGEPAGE` (`SmallSidecarBacking::Slab`): one huge fault per
 //! slab instead of about ten small ones per sidecar, and no per-segment `mmap`. Slabs live for
-//! the process; a released span is zeroed (the all-zero state is the documented valid initial
-//! state of every field except the tag) and kept on an intrusive free list, so the next `take`
-//! hands out an all-zero span exactly like a fresh OS mapping. Spans before the threshold, spans
-//! of a process that never reaches it, and `miri` builds keep the private path; `loom` builds never
-//! take the VM path at all (they use the `System` fallback).
+//! the process. A released span is handed back to the OS with `MADV_DONTNEED` (zero-fill on the next
+//! touch: one syscall and no pass over its 36-44 KiB; a refused advice falls back to a `memset`) and
+//! kept on an intrusive free list, so the next `take` hands out an all-zero span exactly like a
+//! fresh OS mapping (the all-zero state is the documented valid initial state of every field except
+//! the tag). The pool is Linux-only, where `MADV_DONTNEED` zeroes anonymous memory (Darwin and the
+//! BSDs treat it as advice): other targets, `miri` builds and sparse heaps keep the private path, and
+//! `loom` builds never take the VM path at all (they use the `System` fallback).
 #![allow(unsafe_code)]
 
 use std::sync::Mutex;
 
-/// Sidecars from this many VM-backed registrations of the process on take their span from the slab
-/// pool; earlier ones keep a private OS-zeroed span, so a small process never maps a 2 MiB slab.
+/// A sidecar registered while at least this many VM-backed sidecars are alive takes its span from the
+/// slab pool; a sparse heap keeps private OS-zeroed spans, so it never maps a 2 MiB slab.
 /// Mirrors the default of `LargeCacheConfig::huge_page_after_segments`; `huge_page_after_segments(0)`
 /// does not disable the slab (documented in the README section on transparent huge pages).
 const SLAB_FROM_SIDECAR: usize = 4;
@@ -137,10 +139,11 @@ impl SmallSidecarBacking {
     }
 
     /// An all-zero span of `ceil(bytes / PAGE) * PAGE` bytes from the slab pool, or `None` when the
-    /// pool does not apply (fewer than `SLAB_FROM_SIDECAR` VM-backed sidecars so far, `miri`, a
-    /// different span size, or the OS refuses a slab): the caller then takes a private span.
-    pub(crate) fn take_slab_span(bytes: usize, vm_backed_so_far: usize) -> Option<*mut u8> {
-        if cfg!(miri) || vm_backed_so_far < SLAB_FROM_SIDECAR {
+    /// pool does not apply (fewer than `SLAB_FROM_SIDECAR` VM-backed sidecars alive, a target other
+    /// than Linux, `miri`, a different span size, or the OS refuses a slab): the caller then takes a
+    /// private span.
+    pub(crate) fn take_slab_span(bytes: usize, vm_backed_live: usize) -> Option<*mut u8> {
+        if cfg!(miri) || cfg!(not(target_os = "linux")) || vm_backed_live < SLAB_FROM_SIDECAR {
             return None;
         }
         let page = aligned_vmem::PAGE;
@@ -181,7 +184,8 @@ impl SmallSidecarBacking {
         Some(raw)
     }
 
-    /// Return a span taken by `take_slab_span`: it is zeroed, then linked into the free list.
+    /// Return a span taken by `take_slab_span`: its pages go back to the OS (zero-fill on the next
+    /// touch), or the span is zeroed in place when the OS refuses; then it is linked into the free list.
     ///
     /// # Safety
     /// `raw` came from `take_slab_span(bytes, _)`, nothing references the span any more (the payload
@@ -189,9 +193,20 @@ impl SmallSidecarBacking {
     pub(crate) unsafe fn give_slab_span(raw: *mut u8, bytes: usize) {
         let page = aligned_vmem::PAGE;
         let span = (bytes + page - 1) & !(page - 1);
-        // SAFETY: the caller grants exclusive ownership of the `span`-byte span; the slab is
-        // mapped for the process lifetime.
-        unsafe { core::ptr::write_bytes(raw, 0, span) };
+        // The slab is `SLAB_BYTES`-aligned, so the span's offset inside it is the low address bits.
+        let start = (raw as usize) & (SLAB_BYTES - 1);
+        // SAFETY: `raw` lies in a live slab (slabs are never released) whose usable base is
+        // `raw - start`, and `[start, start + span)` is the span carved from it; the caller grants
+        // exclusive ownership of the span, so discarding its pages is invisible to everyone else.
+        let discarded = matches!(
+            unsafe { aligned_vmem::try_decommit(raw.wrapping_sub(start), start, start + span) },
+            Ok(aligned_vmem::DecommitOutcome::Advised)
+        );
+        if !discarded {
+            // SAFETY: the caller grants exclusive ownership of the `span`-byte span; the slab is
+            // mapped for the process lifetime.
+            unsafe { core::ptr::write_bytes(raw, 0, span) };
+        }
         let mut pool = SPANS.lock().unwrap_or_else(|e| e.into_inner());
         // SAFETY: the zeroed span is pool-owned from here on; its first word becomes the free-list link.
         unsafe { raw.cast::<*mut u8>().write(pool.free) };

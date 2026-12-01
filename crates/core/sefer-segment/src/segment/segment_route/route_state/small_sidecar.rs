@@ -191,10 +191,12 @@ impl SmallSidecar {
                 .unwrap_or(true)
         {
             // Dense heaps (task #252): a span of the huge-page slab pool, all-zero like a fresh mapping.
-            if let Some(span) = SmallSidecarBacking::take_slab_span(
-                core::mem::size_of::<Self>(),
-                VMEM_BACKED_SIDECARS.load(CoreOrdering::Relaxed),
-            ) {
+            let live = VMEM_BACKED_SIDECARS
+                .load(CoreOrdering::Relaxed)
+                .saturating_sub(VMEM_SIDECAR_RELEASES.load(CoreOrdering::Relaxed));
+            if let Some(span) =
+                SmallSidecarBacking::take_slab_span(core::mem::size_of::<Self>(), live)
+            {
                 let raw = span.cast::<Self>();
                 // SAFETY: single documented reason: `raw` is a private, page-aligned, all-zero slab span
                 // with this exact layout, and the backing tag is the one field whose all-zero bytes are

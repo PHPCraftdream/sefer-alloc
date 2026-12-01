@@ -384,20 +384,21 @@ fn vmem_backed_routes_publish_and_drain_on_many_segments() {
     );
 }
 
-/// Task #252: from the 4th VM-backed sidecar of the process on, a sidecar span is carved from a
+/// Task #252: while at least 4 VM-backed sidecars are alive, a new sidecar span is carved from a
 /// 2 MiB huge-page slab pool (`SmallSidecarBacking::Slab`) instead of a private mapping: no
 /// per-segment `mmap` and one huge fault per slab instead of about ten 4 KiB faults per sidecar in
-/// a dense heap. A released span is zeroed and recycled, so the next registration observes the
-/// documented all-zero initial state exactly as on a fresh mapping.
+/// a dense heap. A released span is discarded to the OS (zero-fill on the next touch) and recycled,
+/// so the next registration observes the documented all-zero initial state as on a fresh mapping.
 ///
 /// Oracles (each fails on the pre-#252 tree or on a broken pool): path activation —
-/// `slab_backed_sidecars_for_test` moves by exactly the number of registrations whose VM-backed
-/// predecessor count had already reached the threshold (zero on the old tree); recycle — the span of
+/// `slab_backed_sidecars_for_test` moves by exactly the number of registrations that found at least
+/// the threshold of VM-backed sidecars alive (zero on the old tree); recycle — the span of
 /// a released slab sidecar is the one the next registration receives (LIFO free list), and every
 /// pending word, leaf slot and class code reads zero after the previous owner dirtied it (a recycled
 /// span that skipped its zeroing fails the exhaustive read); balance — every registration is released
-/// exactly once (the existing VM counter pair). Not run under miri: the pool is disabled there.
-#[cfg(not(miri))]
+/// exactly once (the existing VM counter pair). Linux only (the pool is off elsewhere) and not run
+/// under miri (the pool is disabled there).
+#[cfg(all(not(miri), target_os = "linux"))]
 #[test]
 fn dense_heap_sidecars_come_from_the_slab_and_recycle_zeroed() {
     // `SLAB_FROM_SIDECAR` of `small_sidecar_backing.rs`.
@@ -421,9 +422,8 @@ fn dense_heap_sidecars_come_from_the_slab_and_recycle_zeroed() {
         N,
         "every registration is VM-backed"
     );
-    let expected_slab = (0..N)
-        .filter(|i| counts_before.0 + i >= SLAB_THRESHOLD)
-        .count();
+    let live_before = counts_before.0.saturating_sub(counts_before.1);
+    let expected_slab = (0..N).filter(|i| live_before + i >= SLAB_THRESHOLD).count();
     assert!(expected_slab >= 1, "the run must cross the slab threshold");
     assert_eq!(
         SmallSidecar::slab_backed_sidecars_for_test() - slab_before,
