@@ -724,8 +724,16 @@ impl SegmentTable {
             }
             return Some(cached_root);
         }
-        // Task #247: the bank holds exact bases beyond the `own_cache` slots; a
-        // bank hit is a Tier-1 hit and arms the memo like an exact-base cache hit.
+        self.canonical_base_of_slow(key, index)
+    }
+
+    /// The `own_cache` miss of `canonical_base_of_mut`: the bank (task #247), then the hash
+    /// table, filling the caches on a won probe. Out of line so that the memo and `own_cache`
+    /// hits, which every own free executes, keep the code they had before the bank.
+    #[inline(never)]
+    fn canonical_base_of_slow(&mut self, key: *mut u8, index: usize) -> Option<*mut u8> {
+        // The bank holds exact bases beyond the `own_cache` slots; a bank hit is a Tier-1
+        // hit and arms the memo like an exact-base cache hit.
         if let Some(root) = self.bank_find(key.addr()) {
             #[cfg(feature = "bench-internals")]
             crate::alloc_core::alloc_core::tier1_bump(
@@ -798,6 +806,13 @@ impl SegmentTable {
         if cached_key == base.addr() {
             return Some(cached_root);
         }
+        self.canonical_base_of_slow_ro(base)
+    }
+
+    /// The `own_cache` miss of `canonical_base_of`: the bank (task #247), then the hash table.
+    /// Out of line for the reason given at `canonical_base_of_slow`.
+    #[inline(never)]
+    fn canonical_base_of_slow_ro(&self, base: *mut u8) -> Option<*mut u8> {
         if let Some(root) = self.bank_find(base.addr()) {
             return Some(root);
         }
