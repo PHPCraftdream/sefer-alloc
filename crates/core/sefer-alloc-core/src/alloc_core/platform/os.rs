@@ -149,13 +149,25 @@ pub(crate) fn reserve_directory_sidecar() -> Option<(
 /// of the directory sidecar BY VALUE, without materialising any `&`/`&mut
 /// SegmentDirectory` reference (task #252 / R12-1).
 ///
+/// P265 (task #229) BOUNDED READ: exactly the first `bound` words of the
+/// word-array are copied out — indices `bound..` of the sidecar are NEVER
+/// read (no full-array tail read). The caller pre-allocates the stack slot
+/// as `MaybeUninit<[u64; WORDS_PER_CLASS]>`; this function writes ONLY
+/// indices `0..bound` of it, and the caller must form its scan slice over
+/// exactly that prefix (any later word is uninitialised and must not be
+/// loaded). The bound is the pre-validation snapshot window
+/// `ceil(SegmentTable::count() / 64)` taken before the bucket loop: all
+/// `bound` words are copied up front, so later
+/// `validate_directory_candidate` self-heal mutations can never make
+/// different words visible mid-scan — identical snapshot semantics to the
+/// former full-array read, minus the dead tail.
+///
 /// # Why this exists
 ///
-/// `find_segment_with_free_impl`'s directory-driven scan (in
-/// `alloc_core_small.rs`) used to hold a live `&'static SegmentDirectory`
-/// (from `deref_directory_sidecar`, removed by the R14-9 sidecar-seam
-/// migration — today's seam is `crate::alloc_core::sidecar::deref[_mut]`)
-/// across calls to
+/// `find_segment_with_free_impl`'s directory-driven scan used to hold a
+/// live `&'static SegmentDirectory` (from `deref_directory_sidecar`,
+/// removed by the R14-9 sidecar-seam migration — today's seam is
+/// `crate::alloc_core::sidecar::deref[_mut]`) across calls to
 /// `validate_directory_candidate`, which can itself call
 /// `deref_directory_sidecar_mut` (likewise removed; today's seam is
 /// `crate::alloc_core::sidecar::deref_mut`) (via `publish_empty` /
@@ -164,42 +176,56 @@ pub(crate) fn reserve_directory_sidecar() -> Option<(
 /// Stacked/Tree Borrows — `&T` and `&mut T` simultaneously live over one
 /// allocation — regardless of the fact that the single-threaded owner
 /// discipline makes it data-race-free. This accessor breaks the shared
-/// reference's lifetime: it copies the one word-array the scan loop needs
-/// into a local `[u64; WORDS_PER_CLASS]` and returns, so no reference to the
-/// sidecar survives past this call. The scan loop iterates over the local
-/// copy; any candidate found is re-validated (base non-null, kind, BinTable
-/// head) by `validate_directory_candidate` before use, so a value read
-/// slightly stale (relative to a mutation `validate_directory_candidate`
-/// performs on a LATER candidate in the same word) is exactly the same
-/// "candidate, not fact" contract the directory already documents (see the
-/// R7-A3 module doc: every set bit is validated, never trusted blindly).
+/// reference's lifetime: it copies the scan's word window into a caller
+/// local and returns, so no reference to the sidecar survives past this
+/// call. The scan loop iterates over the local copy; any candidate found
+/// is re-validated (base non-null, kind, BinTable head) by
+/// `validate_directory_candidate` before use, so a value read slightly
+/// stale (relative to a mutation `validate_directory_candidate` performs
+/// on a LATER candidate in the same word) is exactly the same "candidate,
+/// not fact" contract the directory already documents (see the R7-A3
+/// module doc: every set bit is validated, never trusted blindly).
 ///
 /// # Safety (caller contract — upheld by `AllocCore` owner-only discipline)
 ///
 /// `p` must be non-null and was returned by [`reserve_directory_sidecar`].
-/// The calling thread is the sole owner (`AllocCore` is single-writer), so a
-/// racing writer is impossible; this function itself never overlaps its own
-/// raw read with any live reference because it materialises none.
+/// `bound` must be in `0..=WORDS_PER_CLASS` (zero copies nothing). `out` must be valid for
+/// writes of `bound` `u64`s (it is `MaybeUninit<[u64; WORDS_PER_CLASS]>`, so
+/// any `bound` in range qualifies). `node_bucket` must be `< NODE_BITMAPS`
+/// and `class_idx` must be `< SMALL_CLASS_COUNT` (the `addr_of!` projection
+/// indexes the nested array with unchecked raw-pointer arithmetic). The
+/// source region and destination must not overlap (`copy_nonoverlapping`
+/// requires it; the sidecar allocation and the caller's local `out` are
+/// disjoint in practice). The calling thread is the sole owner
+/// (`AllocCore` is single-writer), so a racing writer is impossible; this
+/// function itself never overlaps its own raw read with any live reference
+/// because it materialises none.
 #[cfg(feature = "alloc-segment-directory")]
 #[inline]
 pub(crate) unsafe fn read_directory_class_words(
     p: *const crate::alloc_core::segment_directory::SegmentDirectory,
     node_bucket: usize,
     class_idx: usize,
-) -> [u64; crate::alloc_core::segment_directory::WORDS_PER_CLASS] {
+    bound: usize,
+    out: &mut core::mem::MaybeUninit<[u64; crate::alloc_core::segment_directory::WORDS_PER_CLASS]>,
+) {
     debug_assert!(!p.is_null(), "read_directory_class_words: null pointer");
+    debug_assert!(
+        (0..=crate::alloc_core::segment_directory::WORDS_PER_CLASS).contains(&bound),
+        "read_directory_class_words: bound out of range"
+    );
     // SAFETY: `p` is non-null, PAGE-aligned, valid for
     // `size_of::<SegmentDirectory>()` bytes, alive until the owning
     // `AllocCore` drops the sidecar's `AccountedSidecar` reservation token
-    // (R2-12; the pointer must not be used after that). `addr_of!`
-    // forms a raw pointer to the target field WITHOUT creating any
-    // intermediate `&SegmentDirectory`, and `.read()` performs a single
-    // valid, properly-aligned, non-overlapping copy of a plain-`u64` array
-    // (no interior padding/niche/Drop concerns) into an owned local — no
-    // reference to the sidecar escapes this function.
+    // (R2-12; the pointer must not be used after that). `addr_of!` forms a
+    // raw pointer to the target field WITHOUT creating any intermediate
+    // `&SegmentDirectory`; `copy_nonoverlapping` copies EXACTLY `bound`
+    // plain-`u64` words (no padding/niche/Drop concerns) from that field's
+    // base into `out`'s first `bound` slots — sidecar indices `bound..` are
+    // never read — and no reference to the sidecar escapes this function.
     unsafe {
         let field = core::ptr::addr_of!((*p).class_nonempty_by_node[node_bucket][class_idx]);
-        field.read()
+        core::ptr::copy_nonoverlapping(field.cast::<u64>(), out.as_mut_ptr().cast::<u64>(), bound);
     }
 }
 
