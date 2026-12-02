@@ -441,7 +441,8 @@ export const REVIEWED_SURFACE = [
     // Task #223: exhaustive-zero-state observers over an owner-exclusive
     // live sidecar; each hook only LOADS counters/atomics or reads a raw
     // slot address AS AN INTEGER (never dereferences).
-    ['crates/core/sefer-segment/src/segment/segment_route/route_state/small_sidecar.rs', ['sidecar_backing_counts_for_test', 'explicit_sidecar_fill_words_for_test', 'slab_backed_sidecars_for_test'], 'observer', 'Relaxed process-lifetime diagnostic counter snapshots; no pointers, no protocol effect'],
+    ['crates/core/sefer-segment/src/segment/segment_route/route_state/small_sidecar.rs', ['sidecar_backing_counts_for_test', 'explicit_sidecar_fill_words_for_test', 'slab_backed_sidecars_for_test', 'live_vmem_backed_sidecars_for_test', 'slab_release_counts_for_test'], 'observer', 'Relaxed process-lifetime diagnostic counter snapshots; no pointers, no protocol effect'],
+    ['crates/core/sefer-segment/src/segment/segment_route/route_state/small_sidecar.rs', ['slab_span_geometry_for_test'], 'observer', 'pure span-geometry arithmetic over its two arguments; no pointers, no state'],
     ['crates/core/sefer-segment/src/segment/segment_route/route_state/small_sidecar.rs', ['pending_word_for_test', 'leaf_presence_word_for_test'], 'observer', 'atomic word loads over the caller-owned live sidecar; no mutation'],
     ['crates/core/sefer-segment/src/segment/segment_route/route_state/small_sidecar.rs', ['mixed_leaf_slot_addr_for_test', 'chunk_slot_addr_for_test'], 'observer', 'raw slot addresses read as integers (initial-state null check); never dereferenced'],
     ['crates/core/sefer-segment/src/segment/segment_route/route_state/registration.rs', ['class_at_global_address_for_test'], 'observer', 'lookup pins independent sidecar before class read'],
@@ -457,6 +458,7 @@ export const REVIEWED_SURFACE = [
     ['crates/core/sefer-segment/src/segment/segment_route/route_state/small_sidecar.rs', ['fail_spill_after_for_test', 'fail_next_spills_for_test', 'fail_prepare_after_for_test'], 'mutator', 'atomic fallible preparation/spill fault injection'],
     // Task #223: TLS countdown diverting the next sidecar allocations onto
     // the handled System fallback; plain Cell mutation, no raw pointers.
+    ['crates/core/sefer-segment/src/segment/segment_route/route_state/small_sidecar.rs', ['refuse_slab_advice_for_test', 'fail_slab_zero_probe_for_test'], 'mutator', 'TLS countdowns forcing the handled private-span fallback of the slab pool; plain Cell mutation, no pointers'],
     ['crates/core/sefer-segment/src/segment/segment_route/route_state/small_sidecar.rs', ['fail_vmem_reserve_for_test'], 'mutator', 'TLS countdown diverting sidecar allocations to the handled System fallback'],
     ['crates/core/sefer-segment/src/segment/segment_route/route_state/small_sidecar.rs', ['prepare_failures_remaining_for_test', 'spill_failures_remaining_for_test'], 'observer', 'atomic injection countdown snapshots'],
     ['crates/core/sefer-segment/src/segment/segment_route/route_state/small_sidecar.rs', ['owner_state_for_test'], 'unsafe', 'caller owns mapped reservation; raw metadata snapshot'],

@@ -723,7 +723,7 @@ test('CLI --json: counts match today\'s pinned values and structure holds', () =
   assert.equal(c.file_level_cfg, 470);
   assert.equal(c.global_allocator, 63);
   assert.equal(c.first_config_wins, 81);
-  assert.equal(c.process_spawn, 33);
+  assert.equal(c.process_spawn, 34);
   // --- internal consistency (holds regardless of data changes) ---
   assert.equal(c.totalEntries, c.targets + c.nonTargets,
     'targets+nonTargets coverage invariant');

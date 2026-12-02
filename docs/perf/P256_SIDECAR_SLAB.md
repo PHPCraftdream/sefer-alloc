@@ -12,13 +12,16 @@ Each small segment registers a `SmallSidecar` (about 36-44 KiB of pending words 
 mapping per segment: one `mmap`, no huge-page hint, and about ten 4 KiB page faults per sidecar on first touch. The profile of the
 `growmix` judge on a hosted runner (task #252) attributed about 3,100 of its 15,900 page faults to those spans.
 
-While at least four VM-backed sidecars are alive, a new sidecar span is carved from a process-lifetime 2 MiB slab advised
-`MADV_HUGEPAGE` (`SmallSidecarBacking::Slab`, `small_sidecar_backing.rs`). A released span goes back to the OS with
+While at least four VM-backed sidecars are alive process-wide, a new sidecar span is carved from a process-lifetime 2 MiB slab advised
+`MADV_HUGEPAGE` (`SmallSidecarBacking::Slab`, `small_sidecar_backing.rs`). The threshold input is one dedicated process-wide live counter
+(`VMEM_BACKED_SIDECARS_LIVE`, task #267): incremented once when a VM or slab registration succeeds, decremented once by the matching owner
+release, and read with a single relaxed load at the slab decision (an earlier estimate subtracted two independent relaxed diagnostic
+totals, which is not a single snapshot; the counter is heuristic and no hot per-operation path reads it). A released span goes back to the OS with
 `MADV_DONTNEED` through `aligned_vmem::try_decommit` (zero-fill on the next touch, one syscall, no pass over the span; a refused
 advice falls back to a `memset`) and is kept on an intrusive free list, so the next take hands out the documented all-zero initial
 state exactly like a fresh mapping. The pool needs Linux and turns itself off for the process when the kernel refuses the first
 slab's huge-page advice (other targets, backends without real pages, kernels without THP). A sparse heap, which never has four
-live sidecars, keeps private spans and never maps a slab.
+live sidecars — in one directory or across several — keeps private spans and never maps a slab.
 
 History that shaped the final form: the first version zeroed the span with `memset` on release and was red in the perf-gate for
 exactly one bench, `decomp_full_cycle_8x`, which became more than ten times more expensive in both rows (perf-gate run

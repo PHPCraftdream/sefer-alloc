@@ -60,6 +60,19 @@ static SLAB_BACKED_SIDECARS: core::sync::atomic::AtomicUsize =
 static HEAP_SIDECARS: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(0);
 static HEAP_SIDECAR_RELEASES: core::sync::atomic::AtomicUsize =
     core::sync::atomic::AtomicUsize::new(0);
+// Task #267: the slab threshold input is the dedicated process-wide LIVE
+// VM-backed sidecar counter below: incremented once when Vmem or Slab
+// storage registration succeeds in `allocate`, decremented once by the
+// corresponding owner release in `release_taken_backing`, and read with ONE
+// Relaxed load at the slab decision point. The monotone `VMEM_BACKED_*`/
+// `VMEM_SIDECAR_RELEASES` diagnostic pair above stays for the #223
+// path-activation oracle; subtracting its two independent Relaxed loads was
+// an estimate, not a single snapshot. Relaxed is sufficient throughout: the
+// counters are heuristic diagnostics, no protocol publishes payload through
+// them.
+#[cfg_attr(not(feature = "internals"), allow(dead_code))]
+static VMEM_BACKED_SIDECARS_LIVE: core::sync::atomic::AtomicUsize =
+    core::sync::atomic::AtomicUsize::new(0);
 
 // Ghost builds never take the OS-zeroed path: loom atomics are tracked cells
 // that must be built by `AtomicU64::new`, not reinterpreted from raw zeroed
@@ -179,6 +192,8 @@ impl SmallSidecar {
     /// `System` heap fallback otherwise (ghost builds, reservation OOM).
     /// Null means OOM (both backends refused) — the caller keeps the
     /// historical `RouteError::OutOfMemory` behavior.
+    /// `PAGE` denotes the minimum supported granularity; storage uses runtime page geometry.
+    /// The type's alignment is no larger than the minimum granularity.
     pub(crate) fn allocate() -> *mut u8 {
         const { assert!(core::mem::align_of::<Self>() <= aligned_vmem::PAGE) };
         if VMEM_BACKING_AVAILABLE
@@ -191,10 +206,12 @@ impl SmallSidecar {
                 .unwrap_or(true)
         {
             // Dense heaps (task #252): a span of the huge-page slab pool, all-zero like a fresh mapping.
-            let live = VMEM_BACKED_SIDECARS
-                .load(CoreOrdering::Relaxed)
-                .saturating_sub(VMEM_SIDECAR_RELEASES.load(CoreOrdering::Relaxed));
-            if let Some(span) =
+            // Task #267: ONE process-wide Relaxed load of the live VM-backed sidecar counter is the
+            // threshold input; the former subtraction of two independent monotone diagnostic loads
+            // (`VMEM_BACKED_SIDECARS` minus `VMEM_SIDECAR_RELEASES`) was an estimate, not a single
+            // snapshot.
+            let live = VMEM_BACKED_SIDECARS_LIVE.load(CoreOrdering::Relaxed);
+            if let Some((span, span_bytes)) =
                 SmallSidecarBacking::take_slab_span(core::mem::size_of::<Self>(), live)
             {
                 let raw = span.cast::<Self>();
@@ -202,10 +219,12 @@ impl SmallSidecar {
                 // with this exact layout, and the backing tag is the one field whose all-zero bytes are
                 // not a valid value; nothing observes or drops the span before this write.
                 unsafe {
-                    ptr::addr_of_mut!((*raw).backing)
-                        .write(core::mem::ManuallyDrop::new(SmallSidecarBacking::Slab))
+                    ptr::addr_of_mut!((*raw).backing).write(core::mem::ManuallyDrop::new(
+                        SmallSidecarBacking::Slab { span: span_bytes },
+                    ))
                 };
                 VMEM_BACKED_SIDECARS.fetch_add(1, CoreOrdering::Relaxed);
+                VMEM_BACKED_SIDECARS_LIVE.fetch_add(1, CoreOrdering::Relaxed);
                 SLAB_BACKED_SIDECARS.fetch_add(1, CoreOrdering::Relaxed);
                 return raw.cast();
             }
@@ -225,6 +244,7 @@ impl SmallSidecar {
                         .write(core::mem::ManuallyDrop::new(SmallSidecarBacking::Vmem(vm)))
                 };
                 VMEM_BACKED_SIDECARS.fetch_add(1, CoreOrdering::Relaxed);
+                VMEM_BACKED_SIDECARS_LIVE.fetch_add(1, CoreOrdering::Relaxed);
                 return raw.cast();
             }
         }
@@ -300,7 +320,10 @@ impl SmallSidecar {
     /// `take_backing` for that sidecar: `Vmem` drops the `Reservation`
     /// (munmap) and bumps `VMEM_SIDECAR_RELEASES`; `System` runs the
     /// `ClassLeaves::record_free` bookkeeping plus `System.dealloc` with the
-    /// allocating layout and bumps `HEAP_SIDECAR_RELEASES`.
+    /// allocating layout and bumps `HEAP_SIDECAR_RELEASES`. The Vmem and
+    /// Slab arms also decrement the dedicated process-wide live counter
+    /// `VMEM_BACKED_SIDECARS_LIVE` (task #267) exactly once, matching its
+    /// single increment at registration.
     pub(crate) fn release_taken_backing(backing: SmallSidecarBacking, raw: *mut u8) {
         match backing {
             SmallSidecarBacking::Vmem(reservation) => {
@@ -309,13 +332,15 @@ impl SmallSidecar {
                 // live here.
                 drop(reservation);
                 VMEM_SIDECAR_RELEASES.fetch_add(1, CoreOrdering::Relaxed);
+                VMEM_BACKED_SIDECARS_LIVE.fetch_sub(1, CoreOrdering::Relaxed);
             }
-            SmallSidecarBacking::Slab => {
+            SmallSidecarBacking::Slab { span } => {
                 // SAFETY: single documented reason: `raw` is the slab span this sidecar exclusively owned
-                // (taken in `allocate` with `size_of::<Self>()` bytes, never copied or moved); the payload
+                // (taken in `allocate` with `span` bytes, never copied or moved); the payload
                 // drop has already returned, so the span is given back exactly once with no live reference.
-                unsafe { SmallSidecarBacking::give_slab_span(raw, core::mem::size_of::<Self>()) };
+                unsafe { SmallSidecarBacking::give_slab_span(raw, span) };
                 VMEM_SIDECAR_RELEASES.fetch_add(1, CoreOrdering::Relaxed);
+                VMEM_BACKED_SIDECARS_LIVE.fetch_sub(1, CoreOrdering::Relaxed);
             }
             SmallSidecarBacking::System => {
                 #[cfg(feature = "internals")]
@@ -490,7 +515,9 @@ impl SmallSidecar {
     /// checkpoints. Counterfactual: on the new path a Small registration
     /// bumps the VMEM pair and leaves the HEAP pair — and the ClassLeaves
     /// System byte totals — untouched, proving the full-struct zero-fill
-    /// `System` allocation did not happen.
+    /// `System` allocation did not happen. Task #267: the slab threshold
+    /// does NOT read this pair's difference; it reads the dedicated
+    /// process-wide live counter via `live_vmem_backed_sidecars_for_test`.
     #[cfg(feature = "internals")]
     #[doc(hidden)]
     pub fn sidecar_backing_counts_for_test() -> (usize, usize, usize, usize) {
@@ -502,12 +529,36 @@ impl SmallSidecar {
         )
     }
 
+    /// Task #267 threshold oracle: the exact process-wide live VM-backed
+    /// sidecar count the slab decision reads (ONE Relaxed load; bumped once
+    /// per successful Vmem/Slab registration, decremented once per matching
+    /// owner release).
+    #[cfg(feature = "internals")]
+    #[doc(hidden)]
+    pub fn live_vmem_backed_sidecars_for_test() -> usize {
+        VMEM_BACKED_SIDECARS_LIVE.load(CoreOrdering::Relaxed)
+    }
+
+    /// Slab-pool geometry helper exposed only for integration verification.
+    #[cfg(feature = "internals")]
+    #[doc(hidden)]
+    pub fn slab_span_geometry_for_test(bytes: usize, page_size: usize) -> Option<usize> {
+        SmallSidecarBacking::slab_span_geometry(bytes, page_size)
+    }
+
     /// Task #252 path-activation oracle: how many of the VM-backed sidecars (the first element of
     /// `sidecar_backing_counts_for_test`) were carved from a slab span.
     #[cfg(feature = "internals")]
     #[doc(hidden)]
     pub fn slab_backed_sidecars_for_test() -> usize {
         SLAB_BACKED_SIDECARS.load(CoreOrdering::Relaxed)
+    }
+
+    /// Runtime-page-rounded slab spans: (OS-advised releases, memset fallbacks).
+    #[cfg(feature = "internals")]
+    #[doc(hidden)]
+    pub fn slab_release_counts_for_test() -> (usize, usize) {
+        SmallSidecarBacking::slab_release_counts_for_test()
     }
 
     /// Task #223 counterfactual oracle: relaxed count of u64-granule payload
@@ -561,6 +612,20 @@ impl SmallSidecar {
     #[doc(hidden)]
     pub fn fail_vmem_reserve_for_test(count: usize) {
         FAIL_VMEM_SIDECAR_RESERVE.with(|cell| cell.set(count));
+    }
+
+    /// Force the next `count` slab advice attempts to be treated as refused.
+    #[cfg(all(feature = "internals", feature = "bench-internals"))]
+    #[doc(hidden)]
+    pub fn refuse_slab_advice_for_test(count: usize) {
+        super::small_sidecar_backing::refuse_slab_advice_for_test(count);
+    }
+
+    /// Force the next slab zero-state probe to read back nonzero.
+    #[cfg(all(feature = "internals", feature = "bench-internals"))]
+    #[doc(hidden)]
+    pub fn fail_slab_zero_probe_for_test(count: usize) {
+        super::small_sidecar_backing::arm_slab_zero_probe_failure_for_test(count);
     }
 
     #[cfg(feature = "internals")]
