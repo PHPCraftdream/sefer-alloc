@@ -96,8 +96,8 @@ const _: () = {
 /// fallback (reservation OOM, or ghost builds where loom atomics must be
 /// constructed in place) uses `initialize_at`, which writes the all-zero
 /// pattern field by field (null leaf pointers, zero pending words:
-/// `SidecarBitmap::publish` rejects a zero encoded class — and zero
-/// presence bits). BOTH fields that need release-time action (`backing` and
+/// `SidecarBitmap::publish` rejects a zero encoded class —, zero tile
+/// records, and zero presence bits). BOTH fields that need release-time action (`backing` and
 /// `classes`) are `ManuallyDrop`:
 /// - `Drop for SmallSidecar` drops ONLY the payload (`classes`) while the
 ///   storage is still live; it never touches the backing storage.
@@ -371,6 +371,15 @@ impl SmallSidecar {
         offset < crate::alloc_core::os::SEGMENT
             && offset.is_multiple_of(granule)
             && self.classes.prepared(offset / granule, class)
+    }
+
+    /// Owner-only retained-decommit reset bridge (task #256 §4.7): clear all
+    /// class-code state (tile records + promoted leaf class bytes) before the
+    /// segment is flagged decommitted. Leaf allocation/presence/chunk
+    /// accounting is left intact; reached only through the owner's route-slot
+    /// path (`RouteSlots::reset_small_sidecar`), never the global directory.
+    pub(crate) fn reset_class_codes(&self) {
+        self.classes.reset_class_codes();
     }
 
     #[cfg(feature = "internals")]

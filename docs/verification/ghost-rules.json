@@ -1037,8 +1037,76 @@
         "crates/core/sefer-segment/src/segment/remote_bitmap/sidecar_bitmap/leaf_classes.rs"
       ],
       "receiver_not": "^(ALLOC_BYTES|ZEROED_BYTES|FREE_BYTES|ALLOC_COUNT|FREE_COUNT|CHUNK_ALLOC_COUNT|CHUNK_FREE_COUNT)$",
-      "fn_not": "^drop$",
-      "reason": "leaf publication"
+      "fn_not": "^(drop|issue_tile|tile_record|clear_tile_if_this_start|reset_class_codes)$",
+      "reason": "leaf publication; the task #256 tile-record operations have their own narrow scopes (P8/leaf-classes-issue-tile, P8/leaf-classes-tile-record, P8/leaf-classes-clear-tile, P8/leaf-classes-reset-class-codes)"
+    },
+    {
+      "id": "P8/leaf-classes-issue-tile",
+      "class": "protocol",
+      "protocol": "P8",
+      "files": [
+        "crates/core/sefer-segment/src/segment/remote_bitmap/sidecar_bitmap/leaf_classes.rs"
+      ],
+      "fn": "^issue_tile$",
+      "ops": [
+        "store"
+      ],
+      "orderings": [
+        "Release"
+      ],
+      "reason": "tile-record issue is exactly one owner-only Release store (publication ordering)"
+    },
+    {
+      "id": "P8/leaf-classes-tile-record",
+      "class": "protocol",
+      "protocol": "P8",
+      "files": [
+        "crates/core/sefer-segment/src/segment/remote_bitmap/sidecar_bitmap/leaf_classes.rs"
+      ],
+      "fn": "^tile_record$",
+      "ops": [
+        "load"
+      ],
+      "orderings": [
+        "Acquire"
+      ],
+      "reason": "the tile-record reader helper is exactly one Acquire load"
+    },
+    {
+      "id": "P8/leaf-classes-clear-tile",
+      "class": "protocol",
+      "protocol": "P8",
+      "files": [
+        "crates/core/sefer-segment/src/segment/remote_bitmap/sidecar_bitmap/leaf_classes.rs"
+      ],
+      "fn": "^clear_tile_if_this_start$",
+      "ops": [
+        "load",
+        "store"
+      ],
+      "orderings": [
+        "Acquire",
+        "Release"
+      ],
+      "reason": "the stale-record clear is exactly one Acquire load plus the conditional Release clear store"
+    },
+    {
+      "id": "P8/leaf-classes-reset-class-codes",
+      "class": "protocol",
+      "protocol": "P8",
+      "files": [
+        "crates/core/sefer-segment/src/segment/remote_bitmap/sidecar_bitmap/leaf_classes.rs"
+      ],
+      "fn": "^reset_class_codes$",
+      "ops": [
+        "load",
+        "store"
+      ],
+      "orderings": [
+        "Relaxed",
+        "Release"
+      ],
+      "reason": "the retained-decommit reset is exactly two owner-only Relaxed loads (presence inventory, mixed leaf pointer) plus per-slot Release clear stores (256 per-leaf slots of every promoted leaf FIRST — §4.7 step 2; 4,096 tile slots SECOND — §4.7 step 3); the cross-loop leaf-before-tile order is pinned by the R3 rule class-leaves/reset-leaf-before-tile-clear"
     },
     {
       "id": "P8/leaf-classes-drop",
@@ -4367,11 +4435,291 @@
         "leaf",
         "store"
       ],
-      "reason": "The issue_local batch path publishes the leaf class with a Release store so readers that observe the publication also observe the initialized leaf contents.",
+      "reason": "The issue_local batch path (fresh-monotonic grouped bump-carve issue only) publishes the leaf class with exactly one Release store so readers that observe the publication also observe the initialized leaf contents. The span contains NO tile-record load or clear: the grouped caller issues only newly carved, never-previously-issued bump starts, and on bump reuse after retained decommit reset_class_codes clears promoted leaf slots BEFORE tile slots (Release), so no stale >= 1 KiB record can survive into a reissued bump start. The same-tile clear transition (clear_tile_if_this_start) lives only in ClassLeaves::issue and ClassLeaves::issue_in (free-list/non-monotonic reissues), each inventoried by its own rule.",
       "tests": [
         "tests/r11_ph3a_issue_transaction_batch.rs"
       ],
       "fixtures": "tests/ghost_lint_fixtures/p8_issue_local_release"
+    },
+    {
+      "id": "class-leaves/issue-local-no-tile-clear",
+      "kind": "R5",
+      "protocol": "P8",
+      "file": "crates/core/sefer-segment/src/segment/remote_bitmap/sidecar_bitmap/leaf_classes.rs",
+      "files": [
+        "crates/core/sefer-segment/src/segment/remote_bitmap/sidecar_bitmap/leaf_classes.rs"
+      ],
+      "target": {
+        "name": "clear_tile_if_this_start",
+        "kind": "method",
+        "receiver": "^self$"
+      },
+      "allowed": [
+        "ClassLeaves::issue",
+        "ClassLeaves::issue_in"
+      ],
+      "forbid": true,
+      "terms": [
+        "issue_local",
+        "clear_tile_if_this_start",
+        "forbidden",
+        "fresh",
+        "monotonic"
+      ],
+      "reason": "The grouped issue_local span is fresh-monotonic only: its starts are newly carved bump-carve offsets never issued at those offsets before, and reset_class_codes clears promoted leaf slots first, then tile slots (Release) on bump reuse, so no stale tile record can survive into the span. A clear_tile_if_this_start helper call there would be a non-atomic method the R1 store inventory and the R2 ordering inventories cannot see, silently widening the atomicity story; the same-start stale-record clear belongs only in the guarded scalar ClassLeaves::issue and per-block ClassLeaves::issue_in (free-list/nonmonotonic reissues), both listed as allowed. forbid:true means the target need not appear at all; any occurrence outside the allowed fns is a violation.",
+      "tests": [
+        "tests/r11_ph3a_issue_transaction_batch.rs"
+      ],
+      "fixtures": "tests/ghost_lint_fixtures/p8_issue_local_no_tile_clear"
+    },
+    {
+      "id": "class-leaves/issue-clear-tile-call",
+      "kind": "R1",
+      "protocol": "P8",
+      "file": "crates/core/sefer-segment/src/segment/remote_bitmap/sidecar_bitmap/leaf_classes.rs",
+      "fn": "ClassLeaves::issue",
+      "site": {
+        "name": "clear_tile_if_this_start",
+        "kind": "method",
+        "receiver": "^self$"
+      },
+      "orderings": [],
+      "count": 1,
+      "terms": [
+        "issue",
+        "clear_tile_if_this_start",
+        "call",
+        "guarded",
+        "scalar"
+      ],
+      "reason": "The guarded scalar ClassLeaves::issue (free-list/nonmonotonic reissue) is one of the two fns allowed to call the same-start stale-record clear helper; the R5 rule class-leaves/issue-local-no-tile-clear forbids the helper call everywhere else, so this call-presence rule closes the loop by requiring the allowed path to retain exactly one self.clear_tile_if_this_start call — deleting it would silently drop the same-start clear while passing every atomicity inventory, since the helper call itself is a non-atomic method event.",
+      "tests": [
+        "tests/class_code_tile_records.rs",
+        "tests/class_leaves_publication_miri.rs"
+      ],
+      "fixtures": "tests/ghost_lint_fixtures/class-leaves-issue-clear-tile-call"
+    },
+    {
+      "id": "class-leaves/issue-in-clear-tile-call",
+      "kind": "R1",
+      "protocol": "P8",
+      "file": "crates/core/sefer-segment/src/segment/remote_bitmap/sidecar_bitmap/leaf_classes.rs",
+      "fn": "ClassLeaves::issue_in",
+      "site": {
+        "name": "clear_tile_if_this_start",
+        "kind": "method",
+        "receiver": "^self$"
+      },
+      "orderings": [],
+      "count": 1,
+      "terms": [
+        "issue_in",
+        "clear_tile_if_this_start",
+        "call",
+        "guarded",
+        "per-block"
+      ],
+      "reason": "The guarded per-block ClassLeaves::issue_in is the second fn allowed by class-leaves/issue-local-no-tile-clear to call the same-start stale-record clear helper; this call-presence rule requires the allowed path to retain exactly one self.clear_tile_if_this_start call, so removing the clear from a reissue path (where starts can carry same-offset stale tile records) red-lines instead of passing silently.",
+      "tests": [
+        "tests/class_code_tile_records.rs",
+        "tests/class_leaves_publication_miri.rs"
+      ],
+      "fixtures": "tests/ghost_lint_fixtures/class-leaves-issue-in-clear-tile-call"
+    },
+    {
+      "id": "class-leaves/issue-tile-release",
+      "kind": "R1",
+      "protocol": "P8",
+      "file": "crates/core/sefer-segment/src/segment/remote_bitmap/sidecar_bitmap/leaf_classes.rs",
+      "fn": "ClassLeaves::issue_tile",
+      "site": {
+        "name": "store",
+        "receiver": "^self\\.tiles\\["
+      },
+      "orderings": [
+        "Release"
+      ],
+      "count": 1,
+      "terms": [
+        "tile",
+        "record",
+        "Release",
+        "store",
+        "issue"
+      ],
+      "reason": "A tile-mode start is published by exactly one owner-only Release tile-record store, before the caller's pending publish; a weaker or missing store breaks the initialized-record-before-publication chain.",
+      "tests": [
+        "tests/class_leaves_publication_miri.rs",
+        "tests/loom_sidecar_bitmap_actual.rs"
+      ],
+      "fixtures": "tests/ghost_lint_fixtures/p8_issue_tile_release"
+    },
+    {
+      "id": "class-leaves/tile-record-inventory",
+      "kind": "R2",
+      "protocol": "P8",
+      "file": "crates/core/sefer-segment/src/segment/remote_bitmap/sidecar_bitmap/leaf_classes.rs",
+      "fn": "ClassLeaves::tile_record",
+      "sites": [
+        {
+          "name": "load",
+          "orderings": [
+            "Acquire"
+          ]
+        }
+      ],
+      "terms": [
+        "tile",
+        "record",
+        "Acquire",
+        "load",
+        "inventory"
+      ],
+      "reason": "The tile-record reader helper performs exactly this set of ordered operations; a new or weakened one must update the catalog. The clear transition (clear_tile_if_this_start) loads directly and is inventoried by its own rule, so this helper is not double-claimed.",
+      "tests": [
+        "tests/class_leaves_publication_miri.rs",
+        "tests/loom_sidecar_bitmap_actual.rs"
+      ],
+      "fixtures": "tests/ghost_lint_fixtures/p8_tile_record_inventory"
+    },
+    {
+      "id": "class-leaves/clear-tile-inventory",
+      "kind": "R2",
+      "protocol": "P8",
+      "file": "crates/core/sefer-segment/src/segment/remote_bitmap/sidecar_bitmap/leaf_classes.rs",
+      "fn": "ClassLeaves::clear_tile_if_this_start",
+      "sites": [
+        {
+          "name": "load",
+          "orderings": [
+            "Acquire"
+          ]
+        },
+        {
+          "name": "store",
+          "orderings": [
+            "Release"
+          ]
+        }
+      ],
+      "terms": [
+        "tile",
+        "record",
+        "Acquire",
+        "Release",
+        "clear"
+      ],
+      "reason": "The stale-record clear performs exactly one Acquire load and the conditional Release clear store; the store must stay Release-ordered before the leaf-byte store it precedes, and the load stays direct so this rule owns both sites without double-claiming the tile_record helper.",
+      "tests": [
+        "tests/class_leaves_publication_miri.rs",
+        "tests/loom_sidecar_bitmap_actual.rs"
+      ],
+      "fixtures": "tests/ghost_lint_fixtures/p8_clear_tile_inventory"
+    },
+    {
+      "id": "class-leaves/reset-clear-ordered-ops",
+      "kind": "R2",
+      "protocol": "P8",
+      "file": "crates/core/sefer-segment/src/segment/remote_bitmap/sidecar_bitmap/leaf_classes.rs",
+      "fn": "ClassLeaves::reset_class_codes",
+      "sites": [
+        {
+          "name": "store",
+          "orderings": [
+            "Release"
+          ]
+        },
+        {
+          "name": "store",
+          "orderings": [
+            "Release"
+          ]
+        },
+        {
+          "name": "load",
+          "orderings": [
+            "Relaxed"
+          ]
+        },
+        {
+          "name": "load",
+          "orderings": [
+            "Relaxed"
+          ]
+        }
+      ],
+      "terms": [
+        "reset",
+        "tile",
+        "leaf",
+        "Release",
+        "clear",
+        "leaf-first"
+      ],
+      "reason": "The retained-decommit reset publishes its invalidation through exactly two per-slot Release clear-store sites and two owner-only Relaxed loads (the R2 multiset of the whole reset walk): every promoted leaf's 256 class-byte slots cleared FIRST (design-note §4.7 step 2), then every tile slot (4,096) SECOND (§4.7 step 3). A Relaxed or missing store would let a recommitted segment serve a stale class code; tile-first would let the Acquire tile-first `encoded` reader miss the record and fall back to a stale overlaid leaf byte (the WRONG old small class) until the leaf clear landed. The cross-loop leaf-before-tile order itself is pinned by the R3 rule class-leaves/reset-leaf-before-tile-clear. No whole-array bulk clear is permitted: every clear store is an individually inventoried Release site.",
+      "tests": [
+        "tests/class_code_tile_records.rs"
+      ],
+      "fixtures": "tests/ghost_lint_fixtures/class_tile_reset_ordered_ops"
+    },
+    {
+      "id": "class-leaves/reset-owner-inventory",
+      "kind": "R1",
+      "protocol": "P8",
+      "file": "crates/core/sefer-segment/src/segment/remote_bitmap/sidecar_bitmap/leaf_classes.rs",
+      "fn": "ClassLeaves::reset_class_codes",
+      "terms": [
+        "reset",
+        "presence",
+        "mixed",
+        "Relaxed",
+        "inventory"
+      ],
+      "reason": "The reset's exactly two loads (presence inventory word, mixed leaf pointer) are owner-only Relaxed reads exactly like Drop's walk of the same inventory: promotion and reset both run on the exclusive owner, so the loads need no cross-thread ordering; a new, removed or strengthened load must update this catalog entry. The clear stores are owned by class-leaves/reset-clear-ordered-ops and class-leaves/reset-leaf-before-tile-clear.",
+      "tests": [
+        "tests/class_code_tile_records.rs"
+      ],
+      "fixtures": "tests/ghost_lint_fixtures/class_tile_reset_ordered_ops",
+      "site": {
+        "name": "load"
+      },
+      "orderings": [
+        "Relaxed"
+      ],
+      "count": 2
+    },
+    {
+      "id": "class-leaves/reset-leaf-before-tile-clear",
+      "kind": "R3",
+      "protocol": "P8",
+      "file": "crates/core/sefer-segment/src/segment/remote_bitmap/sidecar_bitmap/leaf_classes.rs",
+      "fn": "ClassLeaves::reset_class_codes",
+      "before": {
+        "name": "iter",
+        "receiver": "^self\\.present$"
+      },
+      "after": {
+        "name": "store",
+        "receiver": "^self\\.tiles\\[i\\]$",
+        "orderings": [
+          "Release"
+        ]
+      },
+      "terms": [
+        "reset",
+        "leaf",
+        "tile",
+        "before",
+        "§4.7",
+        "stale",
+        "leaf-first"
+      ],
+      "reason": "Design-note §4.7 order: step 2 (the presence walk whose per-slot Release stores clear every promoted leaf's class bytes) must dominate step 3 (the tile-record Release clears). On a prior large reissue a tile-mode start can overlay a stale < 1 KiB leaf byte at the exact tile-local start (tile-mode issue writes no leaf byte), so clearing tile records first makes the Acquire tile-first `encoded` reader miss the record and fall back to the stale leaf byte - the WRONG old small class - until the leaf clear. Leaf-clear-first keeps the reader on tile-class-or-0 for the whole walk. The R2 inventory rules do not assert cross-loop order; this R3 rule does (the presence-walk iter is the dominating anchor of the leaf clears).",
+      "tests": [
+        "tests/class_code_tile_records.rs",
+        "tests/loom_class_tile_issue_actual.rs"
+      ],
+      "fixtures": "tests/ghost_lint_fixtures/class_tile_reset_leaf_before_tile_clear"
     },
     {
       "id": "class-leaves/encoded-inventory",

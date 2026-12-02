@@ -716,11 +716,11 @@ test('CLI --json: counts match today\'s pinned values and structure holds', () =
   const data = JSON.parse(r.stdout);
   const c = data.counts;
   // --- data-pinned (2026-11-15) ---
-  assert.equal(c.targets, 518);
+  assert.equal(c.targets, 521);
   assert.equal(c.targetsTestFalse, 11);
   assert.equal(c.declaredExplicit, 30);
   assert.equal(c.harnessFalse, 13);
-  assert.equal(c.file_level_cfg, 467);
+  assert.equal(c.file_level_cfg, 470);
   assert.equal(c.global_allocator, 63);
   assert.equal(c.first_config_wins, 81);
   assert.equal(c.process_spawn, 33);

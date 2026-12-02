@@ -1,5 +1,8 @@
-//! Task #223: a Small route registration must no longer zero-fill the
-//! ~40 KiB `SmallSidecar` through the allocator. The default backing is an
+//! Task #223: a Small route registration must no longer zero-fill the whole
+//! `SmallSidecar` through the allocator (the task #256 tile-record array
+//! grew the struct: all 4,096 pending words, 1,024 leaf-slot pointers, 64
+//! chunk pointers, 16 presence words AND 4,096 `AtomicU16` tile records sit
+//! inside it). The default backing is an
 //! OS-zeroed anonymous VM span (`SmallSidecarBacking::Vmem`); the observed
 //! initial state is the same documented all-zero pattern, and the
 //! `sidecar_backing_counts_for_test` oracle proves the new path is taken
@@ -435,6 +438,28 @@ fn dense_heap_sidecars_come_from_the_slab_and_recycle_zeroed() {
     // Dirty the last (slab) sidecar through the real issue path, then release it.
     let last = routes.pop().unwrap();
     let addr = std::ptr::from_ref(last.small_sidecar().unwrap()) as usize;
+    // Task #256 tile-record dirtying: the EXACT 1 KiB class (pinned against
+    // the real class table, not assumed) is tile-mode
+    // (`block_size(class) >= 1024`), so issuing at offset 1024 stores a
+    // tile record at `tiles[1]` — offset 1024 = granule 1024 / MIN_BLOCK 16
+    // = 64, tile 64 / TILE_GRANULES 64 = 1, tile-local granule 0 — and
+    // promotes NO leaf. A recycled span that skipped its zeroing would
+    // serve this stale tile-class answer to the next owner.
+    let tile_class =
+        sefer_alloc::SegmentLayout::class_for(1024, 16).expect("1 KiB tile class") as u8;
+    assert_eq!(
+        sefer_alloc::SegmentLayout::SIZE_CLASS_TABLE[usize::from(tile_class)],
+        1024,
+        "the class must be the EXACT 1 KiB class, not the next larger one"
+    );
+    const TILE_OFFSET: u32 = 1024; // granule 64 → tile 1, tile-local granule 0
+    assert!(last.prepare_small(TILE_OFFSET, tile_class), "tile prepare");
+    assert!(last.issue_small(TILE_OFFSET, tile_class), "tile issue");
+    assert_eq!(
+        last.small_sidecar().unwrap().class_at_for_test(TILE_OFFSET),
+        Some(tile_class),
+        "tile record live before the release"
+    );
     for (j, offset) in [0u32, 16, 4096, 2 * 4096 + 16].iter().enumerate() {
         let class = j as u8 % 3;
         assert!(last.prepare_small(*offset, class), "prepare {offset}");
@@ -449,7 +474,19 @@ fn dense_heap_sidecars_come_from_the_slab_and_recycle_zeroed() {
         addr,
         "the released slab span is recycled first (LIFO free list)"
     );
-    assert_zero_state(&directory, root, reused.small_sidecar().unwrap());
+    let reused_sidecar = reused.small_sidecar().unwrap();
+    // Exact stale-tile-code check at the MATCHING tile (offset 1024 → tile
+    // 1): the recycled span must hold NO tile-class answer at the tile the
+    // previous owner dirtied. `assert_zero_state` below already scans all
+    // 262144 granules through the tile-first `encoded` reader (on a fresh
+    // layer that scan alone is exhaustive), but this pins the recycled tile
+    // exactly, independent of the scan's granularity.
+    assert_eq!(
+        reused_sidecar.class_at_for_test(TILE_OFFSET),
+        None,
+        "the recycled span must not serve the previous owner's 1 KiB tile-class answer"
+    );
+    assert_zero_state(&directory, root, reused_sidecar);
     drop(reused);
     drop(reservation);
     drop(routes);

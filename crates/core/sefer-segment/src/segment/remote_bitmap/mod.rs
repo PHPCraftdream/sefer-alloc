@@ -28,6 +28,6 @@ pub(crate) use bitmap_record::BitmapRecord;
 pub use bitmap_scan::BitmapScan;
 #[cfg(not(all(feature = "bench-internals", r18_sidecar_scan_bench)))]
 pub(crate) use bitmap_scan::BitmapScan;
-pub(crate) use core::sync::atomic::{AtomicPtr, AtomicU64, AtomicU8, Ordering};
+pub(crate) use core::sync::atomic::{AtomicPtr, AtomicU16, AtomicU64, AtomicU8, Ordering};
 #[cfg_attr(not(feature = "alloc-global"), allow(unused_imports))]
 pub(crate) use sidecar_bitmap::*;

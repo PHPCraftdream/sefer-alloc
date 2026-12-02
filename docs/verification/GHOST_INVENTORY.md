@@ -7,26 +7,26 @@ blanked, braces give the item path); G1's `crates/verify/ghost-lint` on `syn` re
 
 ## 1. Ordering sites
 
-813 calls that carry a memory ordering (atomic methods, fences, and wrappers such as
+821 calls that carry a memory ordering (atomic methods, fences, and wrappers such as
 `HeapSlot::cas_state` whose arguments name an ordering) in 105 files of `src/**` and
-`crates/**/src/**`; each is claimed by exactly one of 61 scopes.
+`crates/**/src/**`; each is claimed by exactly one of 65 scopes.
 
 | class | sites | of all sites |
 |---|---:|---:|
-| S | 13 | 13/813 |
-| cache | 6 | 6/813 |
-| counter | 300 | 300/813 |
-| ghost | 24 | 24/813 |
-| id | 9 | 9/813 |
-| kani | 1 | 1/813 |
-| lock-local | 40 | 40/813 |
-| non-atomic | 3 | 3/813 |
-| protocol | 215 | 215/813 |
-| test-hook | 195 | 195/813 |
-| twin | 7 | 7/813 |
-| **claimed** | **813** | 813/813 |
-| unclaimed | 0 | 0/813 |
-| claimed twice | 0 | 0/813 |
+| S | 13 | 13/821 |
+| cache | 6 | 6/821 |
+| counter | 300 | 300/821 |
+| ghost | 24 | 24/821 |
+| id | 9 | 9/821 |
+| kani | 1 | 1/821 |
+| lock-local | 40 | 40/821 |
+| non-atomic | 3 | 3/821 |
+| protocol | 223 | 223/821 |
+| test-hook | 195 | 195/821 |
+| twin | 7 | 7/821 |
+| **claimed** | **821** | 821/821 |
+| unclaimed | 0 | 0/821 |
+| claimed twice | 0 | 0/821 |
 
 Classes: `protocol` — the ordering is part of a cross-thread protocol (P-id in §2); `lock-local` —
 Relaxed under a lock, an owned pin or `&mut`; `counter` — statistics nobody synchronises on;
@@ -48,7 +48,7 @@ harness; `non-atomic` — named scanner false positives.
 | P5 | route pin: lookup \|\| unlink \|\| last-pin release | A+S | 39 | 2 | 0 | — | yes: tests/loom_b4_r1_pin_cache.rs includes directory/ and src/ghost/ | translate (done in G2: real directory under loom via loom_b4_r1_pin_cache with ghost checks compiled in; last-reference free under miri) | G2 |
 | P6 | route pin cache fast path | A | 0 | 1 | 0 | — | yes (already #[path]) | ghost | G6 |
 | P7 | sidecar bitmap: publish / guarded cut / scan | A | 8 | 2 | 0 | R0-21 | yes (loom_sidecar_bitmap_actual.rs) | ghost | G6 |
-| P8 | small sidecar: leaf pointer publication, pin lifetime | A | 20 | 2 | 0 | R0-22 | yes: loom_sidecar_bitmap_actual compiles leaf_classes.rs (its cfg(loom) leaf construction is P18) and loom_b4_r1_pin_cache the small sidecar behind real route pins | translate | G6 |
+| P8 | small sidecar: leaf pointer publication, pin lifetime | A | 28 | 2 | 0 | R0-22 | yes: loom_sidecar_bitmap_actual compiles leaf_classes.rs (its cfg(loom) leaf construction is P18) and loom_b4_r1_pin_cache the small sidecar behind real route pins | translate | G6 |
 | P9 | terminal Large: phase word | S | 15 | 1 | 0 | R0-21 | yes: tests/loom_terminal_large.rs compiles reservation_state.rs and terminal_words.rs onto loom atomics | translate | G6 |
 | P10 | terminal owner drain: owner credits \|\| cut | S | 0 | 1 | 0 | R0-21 R5b-10 | no: credits live in AllocCore | keep+R5 | G6 |
 | P11 | active-kind index membership \|\| terminal publication | S | 0 | 1 | 0 | — | no: index is part of SegmentTable | keep+R5+R3 | G6 |
@@ -419,7 +419,11 @@ Decision: **rules + pure selector tests** — P26 rules pin the single Relaxed o
 | `P5/pin-linked` | protocol | P5 | 1 | RoutePin::linked Acquire |
 | `P22/shard-lock` | protocol | P22 | 5 | spin lock |
 | `P7/sidecar-bitmap` | protocol | P7 | 8 | publish fetch_or / class store / cut swap |
-| `P8/leaf-classes` | protocol | P8 | 16 | leaf publication |
+| `P8/leaf-classes` | protocol | P8 | 16 | leaf publication; the task #256 tile-record operations have their own narrow scopes (P8/leaf-classes-issue-tile, P8/leaf-classes-tile-record, P8/leaf-classes-clear-tile, P8/leaf-classes-reset-class-codes) |
+| `P8/leaf-classes-issue-tile` | protocol | P8 | 1 | tile-record issue is exactly one owner-only Release store (publication ordering) |
+| `P8/leaf-classes-tile-record` | protocol | P8 | 1 | the tile-record reader helper is exactly one Acquire load |
+| `P8/leaf-classes-clear-tile` | protocol | P8 | 2 | the stale-record clear is exactly one Acquire load plus the conditional Release clear store |
+| `P8/leaf-classes-reset-class-codes` | protocol | P8 | 4 | the retained-decommit reset is exactly two owner-only Relaxed loads (presence inventory, mixed leaf pointer) plus per-slot Release clear stores (256 per-leaf slots of every promoted leaf FIRST — §4.7 step 2; 4,096 tile slots SECOND — §4.7 step 3); the cross-loop leaf-before-tile order is pinned by the R3 rule class-leaves/reset-leaf-before-tile-clear |
 | `P8/leaf-classes-drop` | lock-local | P8 | 4 | Drop has &mut self: exclusive, Relaxed reads are sufficient |
 | `P9/large-state` | protocol | P9 | 13 | phase word |
 | `P9/segment-magic` | protocol | P9 | 2 | segment magic is retired with a Release store before the segment is released/reclaimed |

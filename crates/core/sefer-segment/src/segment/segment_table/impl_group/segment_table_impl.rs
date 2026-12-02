@@ -197,6 +197,42 @@ impl SegmentTable {
         }
     }
 
+    /// Owner-only retained-decommit reset bridge (task #256 §4.7): clear the
+    /// sidecar class state of the live Small route registered at `base` via
+    /// the by-index route slot (segment id read from the live base) — never a
+    /// global directory scan. Invoked by the decommit-retain leg BEFORE
+    /// `set_decommitted(true)`; a no-op when this table owns no routes.
+    /// `pub unsafe fn` (task #256 follow-up): the
+    /// `SegmentHeader::segment_id_at` read inside is a raw-pointer header
+    /// dereference, so the caller — not the signature — must prove the base's
+    /// validity. Only the retained-decommit reset path invokes this.
+    ///
+    /// # Safety
+    ///
+    /// - `base` must be the canonical, live, mapped root of a registered
+    ///   Small segment owned by this table (its header must be readable, so
+    ///   `SegmentHeader::segment_id_at(base)` is valid).
+    /// - The table must be exclusively owner-accessed for the duration of
+    ///   the call (no concurrent route mutation).
+    /// - The retain-reset caller must have already established the segment
+    ///   is empty (`live_count == 0`); clearing the sidecar class state of a
+    ///   segment with live allocations would corrupt their class records.
+    /// - Only the retained-decommit reset path may invoke this bridge.
+    #[allow(unsafe_code)] // `SegmentHeader::segment_id_at` read under this fn's `# Safety` owner-root contract (mirrors `issue_small`).
+    pub unsafe fn reset_small_sidecar_for_decommit(&self, base: *mut u8) {
+        #[cfg(feature = "alloc-global")]
+        if let Some(routes) = &self.routes {
+            // SAFETY: caller contract — `base` is the canonical registered segment root resolved under the allocator's table/route ownership protocol; the header stays mapped and live for this read (`SegmentHeader::segment_id_at` # Safety).
+            let index = unsafe { SegmentHeader::segment_id_at(base) } as usize;
+            if self.base_at(index) != base {
+                fatal(b"segment_table: sidecar reset base is not the segment base\n");
+            }
+            routes.reset_small_sidecar(index, base);
+        }
+        #[cfg(not(feature = "alloc-global"))]
+        let _ = base;
+    }
+
     /// # Safety
     ///
     /// `base` must be mapped, live, and readable as a segment header; the
