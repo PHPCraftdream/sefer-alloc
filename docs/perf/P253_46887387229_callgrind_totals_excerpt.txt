@@ -1,0 +1,63 @@
+# P253 run 46887387229 — Callgrind minimal excerpts (paired rotation, six G1 scenarios, base and head arms)
+#
+# TRUNCATED — excerpt artifact only. The complete raw Callgrind output profiles of this run each embed
+# an absolute runner filesystem path (a `cob=(7) <absolute runner filesystem path>` reference line naming the
+# profiled binary), so the full profiles are NOT committed: repository files must not embed machine paths.
+# Per the small-size policy, only the relevant lines — the raw `events:` declaration and the raw `totals:`
+# line of each named profile — are committed here, verbatim as they appear in the full profile. Every cache,
+# instruction and per-op number in the report and CSV is derived from these exact lines.
+#
+# Reproduction context: workflow `g1-leafpool-paired.yml`, GitHub Actions run 46887387229; each profile was
+# produced with:
+#   valgrind --tool=callgrind --cache-sim=yes ... "$B/$v" "$sc" sefer 1 1
+# where $sc is the scenario and $v the binary variant named in each block header below (vbase/vhead; their
+# sha256 values are committed in P253_refill_nogo_46887387229_bin.sha256). The ... stands for the workflow
+# step's fixed callgrind option set; source artifact filenames are given per block.
+
+# === scenario grow64, arm vbase — source artifact P253_46887387229_cg-grow64-vbase.out.gz — TRUNCATED — minimal excerpt: only the raw `events:` and `totals:` lines; the complete profile embeds an absolute runner filesystem path and is excluded — full output reproducible via workflow g1-leafpool-paired.yml, run 46887387229, command: valgrind --tool=callgrind --cache-sim=yes ... "$B/vbase" "grow64" sefer 1 1 ===
+events: Ir Dr Dw I1mr D1mr D1mw ILmr DLmr DLmw
+totals: 4864019401 1111856512 793925148 3273 27720414 20010293 3170 22535658 19947309
+
+# === scenario grow64, arm vhead — source artifact P253_46887387229_cg-grow64-vhead.out.gz — TRUNCATED — minimal excerpt: only the raw `events:` and `totals:` lines; the complete profile embeds an absolute runner filesystem path and is excluded — full output reproducible via workflow g1-leafpool-paired.yml, run 46887387229, command: valgrind --tool=callgrind --cache-sim=yes ... "$B/vhead" "grow64" sefer 1 1 ===
+events: Ir Dr Dw I1mr D1mr D1mw ILmr DLmr DLmw
+totals: 4787014972 1097452068 792861157 3306 23874987 20003426 3182 22536093 19947307
+
+# === scenario grow1k, arm vbase — source artifact P253_46887387229_cg-grow1k-vbase.out.gz — TRUNCATED — minimal excerpt: only the raw `events:` and `totals:` lines; the complete profile embeds an absolute runner filesystem path and is excluded — full output reproducible via workflow g1-leafpool-paired.yml, run 46887387229, command: valgrind --tool=callgrind --cache-sim=yes ... "$B/vbase" "grow1k" sefer 1 1 ===
+events: Ir Dr Dw I1mr D1mr D1mw ILmr DLmr DLmw
+totals: 322125742 72222000 49362754 3266 1755004 2549401 2996 1322965 2267462
+
+# === scenario grow1k, arm vhead — source artifact P253_46887387229_cg-grow1k-vhead.out.gz — TRUNCATED — minimal excerpt: only the raw `events:` and `totals:` lines; the complete profile embeds an absolute runner filesystem path and is excluded — full output reproducible via workflow g1-leafpool-paired.yml, run 46887387229, command: valgrind --tool=callgrind --cache-sim=yes ... "$B/vhead" "grow1k" sefer 1 1 ===
+events: Ir Dr Dw I1mr D1mr D1mw ILmr DLmr DLmw
+totals: 317312454 71321791 49296092 3219 1533772 2549701 2931 1323042 2267461
+
+# === scenario growmix, arm vbase — source artifact P253_46887387229_cg-growmix-vbase.out.gz — TRUNCATED — minimal excerpt: only the raw `events:` and `totals:` lines; the complete profile embeds an absolute runner filesystem path and is excluded — full output reproducible via workflow g1-leafpool-paired.yml, run 46887387229, command: valgrind --tool=callgrind --cache-sim=yes ... "$B/vbase" "growmix" sefer 1 1 ===
+events: Ir Dr Dw I1mr D1mr D1mw ILmr DLmr DLmw
+totals: 808891986 168314997 90582849 3221 10777473 4365269 3067 5005379 2970509
+
+# === scenario growmix, arm vhead — source artifact P253_46887387229_cg-growmix-vhead.out.gz — TRUNCATED — minimal excerpt: only the raw `events:` and `totals:` lines; the complete profile embeds an absolute runner filesystem path and is excluded — full output reproducible via workflow g1-leafpool-paired.yml, run 46887387229, command: valgrind --tool=callgrind --cache-sim=yes ... "$B/vhead" "growmix" sefer 1 1 ===
+events: Ir Dr Dw I1mr D1mr D1mw ILmr DLmr DLmw
+totals: 802984406 167234754 90501134 3232 10542974 4361896 3073 5004841 2970487
+
+# === scenario regrow, arm vbase — source artifact P253_46887387229_cg-regrow-vbase.out.gz — TRUNCATED — minimal excerpt: only the raw `events:` and `totals:` lines; the complete profile embeds an absolute runner filesystem path and is excluded — full output reproducible via workflow g1-leafpool-paired.yml, run 46887387229, command: valgrind --tool=callgrind --cache-sim=yes ... "$B/vbase" "regrow" sefer 1 1 ===
+events: Ir Dr Dw I1mr D1mr D1mw ILmr DLmr DLmw
+totals: 432811070 99270253 55995189 3468 2626659 2951266 3163 601645 1818823
+
+# === scenario regrow, arm vhead — source artifact P253_46887387229_cg-regrow-vhead.out.gz — TRUNCATED — minimal excerpt: only the raw `events:` and `totals:` lines; the complete profile embeds an absolute runner filesystem path and is excluded — full output reproducible via workflow g1-leafpool-paired.yml, run 46887387229, command: valgrind --tool=callgrind --cache-sim=yes ... "$B/vhead" "regrow" sefer 1 1 ===
+events: Ir Dr Dw I1mr D1mr D1mw ILmr DLmr DLmw
+totals: 426926577 98102946 55914184 3528 2305792 2949376 3158 600852 1818857
+
+# === scenario wild, arm vbase — source artifact P253_46887387229_cg-wild-vbase.out.gz — TRUNCATED — minimal excerpt: only the raw `events:` and `totals:` lines; the complete profile embeds an absolute runner filesystem path and is excluded — full output reproducible via workflow g1-leafpool-paired.yml, run 46887387229, command: valgrind --tool=callgrind --cache-sim=yes ... "$B/vbase" "wild" sefer 1 1 ===
+events: Ir Dr Dw I1mr D1mr D1mw ILmr DLmr DLmw
+totals: 1423186883 332206313 191284824 79199 8258747 5713824 3294 470529 142966
+
+# === scenario wild, arm vhead — source artifact P253_46887387229_cg-wild-vhead.out.gz — TRUNCATED — minimal excerpt: only the raw `events:` and `totals:` lines; the complete profile embeds an absolute runner filesystem path and is excluded — full output reproducible via workflow g1-leafpool-paired.yml, run 46887387229, command: valgrind --tool=callgrind --cache-sim=yes ... "$B/vhead" "wild" sefer 1 1 ===
+events: Ir Dr Dw I1mr D1mr D1mw ILmr DLmr DLmw
+totals: 1423172374 332207484 191283301 116098 8010726 5716156 3309 461175 142970
+
+# === scenario phase, arm vbase — source artifact P253_46887387229_cg-phase-vbase.out.gz — TRUNCATED — minimal excerpt: only the raw `events:` and `totals:` lines; the complete profile embeds an absolute runner filesystem path and is excluded — full output reproducible via workflow g1-leafpool-paired.yml, run 46887387229, command: valgrind --tool=callgrind --cache-sim=yes ... "$B/vbase" "phase" sefer 1 1 ===
+events: Ir Dr Dw I1mr D1mr D1mw ILmr DLmr DLmw
+totals: 5538932098 1332842668 747367867 57386 19629760 21358706 3544 585108 641735
+
+# === scenario phase, arm vhead — source artifact P253_46887387229_cg-phase-vhead.out.gz — TRUNCATED — minimal excerpt: only the raw `events:` and `totals:` lines; the complete profile embeds an absolute runner filesystem path and is excluded — full output reproducible via workflow g1-leafpool-paired.yml, run 46887387229, command: valgrind --tool=callgrind --cache-sim=yes ... "$B/vhead" "phase" sefer 1 1 ===
+events: Ir Dr Dw I1mr D1mr D1mw ILmr DLmr DLmw
+totals: 5537337829 1332515713 747335805 73156 19537718 21374200 3667 582099 641281
