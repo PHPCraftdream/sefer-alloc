@@ -1643,7 +1643,7 @@ acceptance; the historical throughput tables above are not a fresh GO verdict.
 
 This is a verification-first project, but the terminal-sidecar snapshot still
 needs its acceptance run. The present tree contains **521 integration test files**,
-**107 example binaries**, **35 benches**, and **27 root Loom models**
+**107 example binaries**, **35 benches**, and **28 root Loom models**
 in `tests/`, plus two member-crate
 real-type suites; **3 libFuzzer targets** in `fuzz/`
 (`region_ops`, `global_alloc_ops`, `heap_core_ops`).
