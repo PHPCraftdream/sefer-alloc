@@ -1,11 +1,9 @@
 name: g1-leafpool-paired
 
 # MEASUREMENT BRANCH ONLY (never merged): the registered workflow path g1-leafpool-paired.yml reused (a dispatchable workflow must exist on
-# main) for a base-versus-head comparison of the six G1 scenarios at scale 1. Arms: `base` (crates/ as on main b69145f4e827cc03102051054b0a5971e918b2f9), `head` (this
-# branch), `ctl` (the base binary again: the noise floor) and `mi` (mimalloc from the base binary); one binary per arm, built once; arms run
-# in a rotated order per scenario and repetition, one process per run. Callgrind with the cache simulation counts instructions and
-# D1/LL misses of the sefer arm of every scenario for both binaries. Raw JSON lines, Callgrind files, the machine record and the binaries'
-# hashes are uploaded.
+# main). Per-instruction Callgrind (--dump-instr=yes) and the full disassembly of the BASE binary (crates/ as on main b69145f4e827cc03102051054b0a5971e918b2f9) and of the HEAD
+# binary (this branch), for the scenarios grow64 and grow1k at scale 1, in the layout that the parent's audit script reads
+# (<arm dir>/g1.objdump.gz, cg-<scenario>-sefer.out.gz, cg-<scenario>-sefer.stdout.txt). Nothing is measured for time here.
 
 on:
   workflow_dispatch:
@@ -15,77 +13,50 @@ permissions:
 
 jobs:
   sweep:
-    name: G1 base vs head at scale 1, Callgrind and paired rotation (Linux)
+    name: G1 per-instruction audit of base and head at scale 1 (Linux)
     runs-on: ubuntu-latest
-    timeout-minutes: 170
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@stable
       - name: Record the machine
         run: |
-          mkdir -p target/g1-cmp/bin
-          {
-            uname -a
-            nproc
-            grep -m1 'model name' /proc/cpuinfo
-            grep -E 'MemTotal|MemAvailable' /proc/meminfo
-            echo "thp/enabled: $(cat /sys/kernel/mm/transparent_hugepage/enabled 2>&1)"
-            git rev-parse HEAD
-            git rev-parse HEAD:crates
-          } | tee target/g1-cmp/machine.txt
+          mkdir -p target/g1-aud/head target/g1-aud/base
+          { uname -a; nproc; grep -m1 'model name' /proc/cpuinfo; git rev-parse HEAD; git rev-parse HEAD:crates; } | tee target/g1-aud/machine.txt
       - name: Install valgrind
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y valgrind
-      - name: Build one binary per arm
+      - name: Build both binaries and take their disassembly
         run: |
           BASE=b69145f4e827cc03102051054b0a5971e918b2f9
           cargo build --release --example g1_wild_judge --features production
-          cp target/release/examples/g1_wild_judge target/g1-cmp/bin/vhead
+          cp target/release/examples/g1_wild_judge target/g1-aud/head/g1
           git fetch --depth=1 origin "$BASE"
           git checkout "$BASE" -- crates
-          git status --short | tee target/g1-cmp/base-tree.txt
           cargo build --release --example g1_wild_judge --features production
-          cp target/release/examples/g1_wild_judge target/g1-cmp/bin/vbase
-          sha256sum target/g1-cmp/bin/* | tee target/g1-cmp/bin.sha256
-          test "$(sha256sum < target/g1-cmp/bin/vbase)" != "$(sha256sum < target/g1-cmp/bin/vhead)"
-      - name: Callgrind with the cache simulation at scale 1
+          cp target/release/examples/g1_wild_judge target/g1-aud/base/g1
+          for d in head base; do
+            objdump -d -C --no-show-raw-insn target/g1-aud/$d/g1 | gzip -9 > target/g1-aud/$d/g1.objdump.gz
+            sha256sum target/g1-aud/$d/g1 | tee target/g1-aud/$d/g1.sha256
+          done
+      - name: Callgrind with per-instruction costs
         run: |
-          B=target/g1-cmp/bin
-          for sc in grow64 grow1k growmix regrow wild phase; do
-            for v in vbase vhead; do
-              out=target/g1-cmp/cg-${sc}-${v}
-              valgrind --tool=callgrind --cache-sim=yes --callgrind-out-file="$out.out" "$B/$v" "$sc" sefer 1 1 > "$out.stdout.txt" 2> "$out.valgrind.txt" || true
+          for d in head base; do
+            B=target/g1-aud/$d
+            for sc in grow64 grow1k; do
+              out=$B/cg-${sc}-sefer
+              valgrind --tool=callgrind --dump-instr=yes --callgrind-out-file="$out.out" "$B/g1" "$sc" sefer 1 1 > "$out.stdout.txt" 2> "$out.valgrind.txt" || true
               tail -n 1 "$out.stdout.txt"
-              callgrind_annotate "$out.out" 2>&1 | head -60 > "$out.annotate.txt" || true
               gzip -9 "$out.out"
             done
+            rm -f $B/g1
           done
-      - name: Paired rotation
-        run: |
-          out=target/g1-cmp/raw.jsonl
-          B=target/g1-cmp/bin
-          scs=(growmix wild regrow grow1k grow64 phase)
-          labels=(base head ctl mi)
-          for rep in 1 2 3 4 5 6 7 8 9 10 11 12; do
-            for si in 0 1 2 3 4 5; do
-              sc=${scs[$si]}
-              for k in 0 1 2 3; do
-                label=${labels[$(( (rep + si + k) % 4 ))]}
-                case "$label" in
-                  head) cmd="$B/vhead $sc sefer 1 1" ;;
-                  base|ctl) cmd="$B/vbase $sc sefer 1 1" ;;
-                  mi) cmd="$B/vbase $sc mi 1 1" ;;
-                esac
-                $cmd | sed "s/^{/{\"rep\":$rep,\"label\":\"$label\",/" >> "$out"
-              done
-            done
-            echo "repetition $rep done: $(wc -l < "$out") lines"
-          done
+          ls -la target/g1-aud/head target/g1-aud/base
       - name: Upload the raw evidence
         if: always()
         uses: actions/upload-artifact@v6
         with:
-          name: g1-cmp-${{ github.run_id }}
-          path: target/g1-cmp/
+          name: g1-aud-${{ github.run_id }}
+          path: target/g1-aud/
           retention-days: 30
