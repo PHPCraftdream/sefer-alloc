@@ -162,7 +162,10 @@ fn miri_system_backed_sidecar_tile_issue_publish_cut_resolves_record_class() {
     let mut second = sidecar
         .scan((offset_to_usize(TILE_OFFSET) + MIN_BLOCK).next_power_of_two())
         .unwrap();
-    assert!(second.next_cut().is_none(), "second drain must be empty");
+    // The scan takes one cut per word, empty words included: every cut must be empty.
+    while let Some(cut) = second.next_cut() {
+        assert!(cut.is_empty(), "second drain must be empty");
+    }
     drop(second);
 
     drop(route);
