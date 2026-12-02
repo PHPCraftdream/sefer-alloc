@@ -90,6 +90,29 @@
 //! refusal. On `Err` the release is unproven: the caller must retain any
 //! outstanding charge and never retry the release.
 //!
+//! # Decommit: API outcome vs. memory guarantee
+//!
+//! These two questions have different answers, and the crate exposes different
+//! API for each. **What a call reports:** [`decommit`] is infallible and
+//! deliberately discards the backend's answer — its `()` return carries no
+//! accept/refuse information at all. [`try_decommit`] returns a
+//! [`DecommitOutcome`]: an `Ok(DecommitOutcome::Advised)` payload means only
+//! that the selected backend ACCEPTED the request — a real `madvise(2)` /
+//! `VirtualFree(MEM_DECOMMIT)` returning success on the native backend, or a
+//! simulated backend's own unconditional answer under a substituted backend
+//! (see [`DecommitOutcome::Advised`]). **What memory does:** neither of those
+//! outcomes means anything was reclaimed or will re-fault zeroed. Only the
+//! compile-time query
+//! [`Reservation::decommit_reclaims_and_zeroes`](crate::Reservation::decommit_reclaims_and_zeroes)
+//! states the ordinary eager-decommit contract for the backend actually linked
+//! into the compilation: `true` when the platform guarantees that an accepted
+//! eager decommit returns the physical backing and the next access re-faults
+//! fresh zero pages (Linux native `MADV_DONTNEED`, Windows `MEM_DECOMMIT`);
+//! `false` on the advisory/platform-exception families (Darwin, the BSDs) and
+//! under substituted backends. Even a `true` answer is a platform-level
+//! guarantee, not a per-call result — the kernel still owns the final
+//! decision on any individual call, and this crate cannot observe it.
+//!
 //! # Example
 //!
 //! ```text

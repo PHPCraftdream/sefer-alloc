@@ -52,7 +52,13 @@ pub enum DecommitOutcome {
     ///   eligibility check and, for a non-empty range, always forwards to the
     ///   backend.
     Skipped,
-    /// **The SELECTED BACKEND accepted the request.** What that means
+    /// **The SELECTED BACKEND accepted the request.** That is all this variant
+    /// means: acceptance by whatever backend is compiled in. It is NOT a
+    /// statement that memory was reclaimed or that a later access observes
+    /// zeros — for that guarantee, query
+    /// [`Reservation::decommit_reclaims_and_zeroes`](crate::Reservation::decommit_reclaims_and_zeroes)
+    /// directly; the two are different questions about different layers.
+    /// What that means
     /// depends on which backend is actually compiled in — this variant does
     /// NOT by itself imply that a real OS syscall ran:
     ///
