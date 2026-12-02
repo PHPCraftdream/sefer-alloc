@@ -363,6 +363,52 @@ impl AllocCore {
                     .fetch_add(1, core::sync::atomic::Ordering::Relaxed);
             }
         }
+        // Task #253/#257 C3: the SAME bounded-stale-negative cadence the
+        // materialised-directory block above applies extends to the
+        // NULL-sidecar arm (R6-T32 cold trim / below-materialisation
+        // threshold). Only a ROUTED, ARMED (ingress cell present), non-rescue
+        // discovery may defer the O(S) scan: an armed producer notifies every
+        // terminal publication, so the ingress poll below sees each one and
+        // the answer is genuinely negative when the poll finds nothing; an
+        // unarmed routed core has no notification guarantee and must full
+        // scan; the rescue and NUMA / non-directory configurations are
+        // excluded by this gate entirely. The cadence is the existing
+        // `DIRECTORY_MISS_FULL_SCAN_PERIOD` (64): 63 consecutive negative
+        // discoveries skip the scan, the 64th runs it (which also re-runs
+        // `maybe_materialize_directory`, permanently re-entering the trusted
+        // fast path) with re-validation self-heal armed. Observable behavior
+        // is unchanged except bounded transient growth from carves during a
+        // suppression window (release stays credit-gated).
+        #[cfg(all(
+            feature = "alloc-global",
+            feature = "alloc-xthread",
+            feature = "alloc-segment-directory",
+            not(feature = "numa-aware")
+        ))]
+        if self.directory_sidecar.is_null()
+            && !rescue
+            && self.table.is_routed()
+            && ingress.is_some()
+        {
+            self.directory_miss_streak[class_idx] =
+                self.directory_miss_streak[class_idx].saturating_add(1);
+            if u32::from(self.directory_miss_streak[class_idx])
+                < crate::alloc_core::segment_directory::DIRECTORY_MISS_FULL_SCAN_PERIOD
+            {
+                // SC-6: the ingress poll precedes every early None.
+                if let Some(ingress) = ingress {
+                    if let Some(base) = self.process_ingress(class_idx, ingress) {
+                        // Found: the negative assumption was falsified.
+                        self.directory_miss_streak[class_idx] = 0;
+                        self.record_class_cursor(class_idx, base);
+                        return Some(base);
+                    }
+                }
+                return None;
+            }
+            self.directory_miss_streak[class_idx] = 0;
+            periodic_revalidation_active = true;
+        }
         let found = self.linear_scan(
             class_idx,
             _context,
