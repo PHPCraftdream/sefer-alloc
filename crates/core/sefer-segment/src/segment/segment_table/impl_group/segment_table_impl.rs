@@ -284,9 +284,16 @@ impl SegmentTable {
     ///
     /// `base` must be mapped and live and route backing must remain valid;
     /// the table must be initialized and exclusively owner-accessed.
+    /// `block_size` must be `SizeClasses::block_size(class_idx)`: every caller
+    /// has it already, so the run does not look it up again.
     #[allow(unsafe_code)]
     #[cfg_attr(not(debug_assertions), inline(always))]
-    pub unsafe fn prepare_small_issue_run(&self, base: *mut u8, class_idx: usize) -> IssueRun<'_> {
+    pub unsafe fn prepare_small_issue_run(
+        &self,
+        base: *mut u8,
+        class_idx: usize,
+        block_size: usize,
+    ) -> IssueRun<'_> {
         #[cfg(feature = "alloc-global")]
         if let Some(routes) = &self.routes {
             let class = u8::try_from(class_idx)
@@ -295,10 +302,10 @@ impl SegmentTable {
             if self.base_at(index) != base {
                 fatal(b"segment_table: prepare base is not the segment base\n");
             }
-            let inner = routes.prepare_small_issue_run(base, class);
+            let inner = routes.prepare_small_issue_run(base, class, block_size);
             return IssueRun::routed(index, base, inner);
         }
-        let _ = (base, class_idx);
+        let _ = (base, class_idx, block_size);
         IssueRun::unrouted(base)
     }
 

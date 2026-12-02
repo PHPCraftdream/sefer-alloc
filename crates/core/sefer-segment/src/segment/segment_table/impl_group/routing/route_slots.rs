@@ -18,7 +18,7 @@ use crate::alloc_core::remote_bitmap::{ClassLeaves, LeafCursor};
 use crate::alloc_core::segment_header::SegmentHeader;
 use crate::alloc_core::segment_header::SegmentKind;
 use crate::alloc_core::segment_route::{RouteDirectory, RouteKind, RouteRegistration, RouteScan};
-use crate::alloc_core::size_classes::{SizeClasses, MIN_BLOCK};
+use crate::alloc_core::size_classes::MIN_BLOCK;
 
 use super::issue_transaction::IssueTransaction;
 use super::MAX_SEGMENTS;
@@ -226,7 +226,12 @@ impl RouteSlots {
     /// slot, matching root, Small sidecar) run ONCE per refill batch; the
     /// per-block OOM moves to `RoutedIssueRun::prepare_for` (leaf changes).
     #[inline]
-    pub(super) fn prepare_small_issue_run(&self, base: *mut u8, class: u8) -> RoutedIssueRun<'_> {
+    pub(super) fn prepare_small_issue_run(
+        &self,
+        base: *mut u8,
+        class: u8,
+        block_size: usize,
+    ) -> RoutedIssueRun<'_> {
         // SAFETY: `base` is the aligned base of a live registered segment
         // with an initialized header (owner-side issue path).
         let index = unsafe { SegmentHeader::segment_id_at(base) } as usize;
@@ -243,10 +248,9 @@ impl RouteSlots {
         let sidecar = route
             .small_sidecar()
             .unwrap_or_else(|| fatal(b"route_slots: issue run on non-Small route\n"));
-        // One-time tile-mode classification of `class` (grow64 hot path:
-        // one `SizeClasses::block_size` lookup per RUN, not per block).
+        // The caller passes this class's already-resolved size.
         let tile_mode = usize::from(class) < crate::alloc_core::size_classes::SMALL_CLASS_COUNT
-            && SizeClasses::block_size(usize::from(class)) >= 1024;
+            && block_size >= 1024;
         RoutedIssueRun {
             classes: sidecar.classes(),
             class,
@@ -352,10 +356,8 @@ pub(super) struct RoutedIssueRun<'a> {
     class: u8,
     cursor: Option<LeafCursor>,
     /// Tile-mode classification of `class`, computed ONCE at construction
-    /// (task #256 grow64 hot path): the per-block loops below take one
-    /// boolean-field branch per group/run instead of a per-block
-    /// `SizeClasses::block_size` table lookup. Semantics identical to the
-    /// old per-call `tile_mode()` predicate (§3.4/§4.6).
+    /// (task #256 grow64 hot path): the per-block loops below read the cached
+    /// bool instead of re-evaluating the size threshold (§3.4/§4.6).
     tile_mode: bool,
 }
 

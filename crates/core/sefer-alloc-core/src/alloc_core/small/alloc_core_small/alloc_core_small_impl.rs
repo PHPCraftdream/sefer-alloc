@@ -519,9 +519,6 @@ impl AllocCore {
         // SAFETY: `base` is the canonical registered segment root resolved under the allocator's table/route ownership protocol; the header stays mapped and live for this read (`SegmentHeader::kind_at` # Safety).
         let mut meta = unsafe { crate::alloc_core::segment_header::SegmentMeta::new(segment) };
         let mut bt = meta.bin_table();
-        // Run-level protocol (B4-R3): fatal route guards run once in
-        // `prepare_small_issue_run`; drain stores no class code (G1-K1).
-
         {
             // Read the head ONCE.
             let mut head_off = bt.head(class_idx);
@@ -532,10 +529,11 @@ impl AllocCore {
             // A bin-`c` block was issued as class `c` before it was freed, so
             // its start granule already holds class code `c + 1`; drain does
             // not re-store it (carve, the first issue, does).
+            let size = SizeClasses::block_size(class_idx);
             // SAFETY: `segment` is a live table-registered segment owned by
             // this allocator (drain operates on its own owner table base).
             #[allow(unsafe_code)]
-            let run = unsafe { self.table.prepare_small_issue_run(segment, class_idx) };
+            let run = unsafe { self.table.prepare_small_issue_run(segment, class_idx, size) };
             // B2-R1: one pass. Each link is validated (fatal on corruption, as
             // before) before its block is committed. G1-K1: no leaf is
             // prepared, so drain no longer fails on a spill OOM.
@@ -850,12 +848,13 @@ impl AllocCore {
         }
         let room = (SEGMENT - aligned_start) / block_size;
         let n = out.len().min(room);
-        // Prepare every distinct start leaf before recommit/lazy commit or any
-        // class store, credit, output, or bump mutation.
-        // SAFETY: `segment` is a live table-registered segment owned by this
-        // allocator (batch carve operates on its own owner table base).
+        // Prepare each start leaf before recommit or any carve mutation.
+        // SAFETY: `segment` is live, table-registered, and owned by this allocator's owner table.
         #[allow(unsafe_code)]
-        let mut run = unsafe { self.table.prepare_small_issue_run(segment, class_idx) };
+        let mut run = unsafe {
+            self.table
+                .prepare_small_issue_run(segment, class_idx, block_size)
+        };
         if !run.prepare_range(aligned_start as u32, block_size as u32, n) {
             return Err(());
         }
