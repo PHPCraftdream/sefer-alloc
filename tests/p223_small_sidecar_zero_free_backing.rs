@@ -831,9 +831,10 @@ fn slab_threshold_counts_sidecars_process_wide_across_directories() {
             i + 1,
             "the dedicated live counter tracks every VM-backed registration process-wide"
         );
-        // Registrations 1..=4 (live < SLAB_THRESHOLD) stay on private spans; only the fifth
-        // (live == SLAB_THRESHOLD) takes a slab span.
-        let expected_slab = usize::from(i + 1 >= SLAB_THRESHOLD);
+        // The threshold input is the live count BEFORE the registration (`i`): registrations
+        // 1..=4 (i < SLAB_THRESHOLD) stay on private spans; the fifth (i == SLAB_THRESHOLD)
+        // takes a slab span.
+        let expected_slab = usize::from(i >= SLAB_THRESHOLD);
         assert_eq!(
             SmallSidecar::slab_backed_sidecars_for_test() - slab_before,
             expected_slab,
