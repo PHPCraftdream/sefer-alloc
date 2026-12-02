@@ -816,12 +816,10 @@ fn slab_threshold_counts_sidecars_process_wide_across_directories() {
     let counts_before = SmallSidecar::sidecar_backing_counts_for_test();
     let live_before = SmallSidecar::live_vmem_backed_sidecars_for_test();
     let slab_before = SmallSidecar::slab_backed_sidecars_for_test();
-    let mut directories: Vec<RouteDirectory> = Vec::with_capacity(N);
+    let directories: Vec<RouteDirectory> = (0..N).map(|_| RouteDirectory::new()).collect();
     let mut reservations = Vec::with_capacity(N);
     let mut routes = Vec::with_capacity(N);
-    for i in 0..N {
-        directories.push(RouteDirectory::new());
-        let directory = directories.last().unwrap();
+    for (i, directory) in directories.iter().enumerate() {
         let reservation = seg_reservation();
         let root = reservation.as_ptr();
         routes.push(register_small(directory, root));
