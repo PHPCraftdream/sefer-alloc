@@ -32,12 +32,22 @@ mod alloc_core {
     pub mod size_classes {
         pub const MIN_BLOCK: usize = 64;
         pub const SMALL_CLASS_COUNT: usize = 8;
+        /// Loom-model mirror of the production `SizeClasses::block_size`: a tiny
+        /// all-sub-1KiB table, so the `leaf_classes.rs` tile-mode predicate
+        /// (`block_size(class) >= 1024`) is false for every model class and the
+        /// model keeps exercising the leaf paths only.
+        pub struct SizeClasses;
+        impl SizeClasses {
+            pub const fn block_size(idx: usize) -> usize {
+                16 * (idx + 1)
+            }
+        }
     }
     pub mod segment_layout {
         pub const SIDECAR_WORD_BYTES: usize = 64 * 64;
     }
 }
-pub(crate) use loom::sync::atomic::{AtomicPtr, AtomicU64, AtomicU8, Ordering};
+pub(crate) use loom::sync::atomic::{AtomicPtr, AtomicU16, AtomicU64, AtomicU8, Ordering};
 #[path = "../crates/core/sefer-segment/src/segment/remote_bitmap/bitmap_cut.rs"]
 mod bitmap_cut;
 #[path = "../crates/core/sefer-segment/src/segment/remote_bitmap/bitmap_record.rs"]

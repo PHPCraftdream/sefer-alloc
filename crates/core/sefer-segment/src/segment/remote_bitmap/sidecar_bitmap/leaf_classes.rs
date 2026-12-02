@@ -19,10 +19,10 @@ use std::alloc::{GlobalAlloc, Layout, System};
 #[cfg(all(feature = "internals", feature = "bench-internals"))]
 use std::cell::Cell;
 
-use super::{AtomicPtr, AtomicU64, AtomicU8, Ordering};
+use super::{AtomicPtr, AtomicU16, AtomicU64, AtomicU8, Ordering};
 use crate::alloc_core::fatal::fatal;
 use crate::alloc_core::leaf_slab::{give as pool_give, take as pool_take};
-use crate::alloc_core::size_classes::SMALL_CLASS_COUNT;
+use crate::alloc_core::size_classes::{SizeClasses, SMALL_CLASS_COUNT};
 
 const LEAF_GRANULES: usize = 256;
 const LEAVES: usize = 1024;
@@ -33,6 +33,24 @@ const PRESENT_WORDS: usize = LEAVES / u64::BITS as usize;
 const CHUNK_LEAVES: usize = 16;
 const CHUNK_BYTES: usize = CHUNK_LEAVES * LEAF_GRANULES;
 const CHUNKS: usize = LEAVES / CHUNK_LEAVES;
+/// One `AtomicU16` record per 1 KiB tile (task #256 storage/layout step 1);
+/// a tile is 64 granules (1024 B / MIN_BLOCK), one per pending word.
+const TILES: usize = LEAVES * LEAF_GRANULES / TILE_GRANULES;
+/// Tile record geometry: a tile covers 64 granules, and the record is
+/// `(local << 6) | (class + 1)` with `local = granule % 64` (task #256 §4.1).
+const TILE_GRANULES: usize = 64;
+// Task #256 follow-up: the tile record is `(local << 6) | (class + 1)`, so the
+// class field holds `class + 1` in the record's low six bits — the class count
+// must stay within the 63 encodable codes (0 is the empty record).
+const _: () = assert!(
+    SMALL_CLASS_COUNT <= 63,
+    "tile record low six bits hold class + 1: SMALL_CLASS_COUNT exceeds 63"
+);
+/// Tile-mode cutoff (task #256 §4.2/§4.6): a class whose block size is at
+/// least 1024 B has stride >= 64 granules, so at most one >= 1 KiB start can
+/// occur in a 64-granule tile — the threshold is the per-class block size,
+/// never a precomputed "boundary class".
+const TILE_MODE_MIN_BYTES: usize = 1024;
 
 /// First slab-chunk index served by the process-wide huge-page-eligible leaf
 /// pool (`leaf_slab`); chunks below it come from `System`, so a heap with few
@@ -111,9 +129,131 @@ pub(crate) struct ClassLeaves {
     /// Leaves promoted so far (owner-only): chunk `n / CHUNK_LEAVES`, slot
     /// `n % CHUNK_LEAVES` is the next one.
     promoted: AtomicUsize,
+    /// Task #256 (step 2 protocol): one class-code record per 1 KiB tile.
+    /// Tile-mode classes (`block_size(class) >= 1024`) store their start's
+    /// record here instead of promoting a leaf; the record is
+    /// `(local << 6) | (class + 1)` with `local = granule % 64`, and `0`
+    /// means "no >= 1 KiB start recorded in this tile". Owner-written
+    /// (Release), producer-read (Acquire, exact-local check, leaf fallback).
+    tiles: [AtomicU16; TILES],
+}
+
+/// Tile-mode predicate (task #256 §4.2.1): derived from the class's block
+/// size, never from a class index. Out-of-range classes report `false` so
+/// every caller keeps its existing validation order.
+#[inline]
+const fn tile_mode(class: u8) -> bool {
+    let idx = class as usize;
+    idx < SMALL_CLASS_COUNT && SizeClasses::block_size(idx) >= TILE_MODE_MIN_BYTES
 }
 
 impl ClassLeaves {
+    /// Owner-only tile record store for a tile-mode start (Release, task #256
+    /// §4.4): written before any leaf-byte store of the same transition and
+    /// before the caller's pending publish. One record per tile, one Release
+    /// store, no RMW — issue is owner-only.
+    #[inline]
+    pub(crate) fn issue_tile(&self, granule: usize, class: u8) {
+        debug_assert!(granule < LEAVES * LEAF_GRANULES);
+        debug_assert!(tile_mode(class));
+        let record = (((granule % TILE_GRANULES) << 6) as u16) | (u16::from(class) + 1);
+        self.tiles[granule / TILE_GRANULES].store(record, Ordering::Release);
+    }
+
+    /// Reader-side tile record load (Acquire, task #256 §4.3/§4.4).
+    #[inline]
+    fn tile_record(&self, granule: usize) -> u16 {
+        self.tiles[granule / TILE_GRANULES].load(Ordering::Acquire)
+    }
+
+    /// Owner-only retained-decommit reset (task #256 §4.7, CORRECTED order):
+    /// invalidate every class-code surface this sidecar owns — design-note
+    /// §4.7 orders step 2 (promoted leaf slots) FIRST and step 3 (tile
+    /// records) SECOND, and the earlier tile-first body here violated that.
+    /// The order is load-bearing, not cosmetic: a tile-mode start issued over
+    /// a prior < 1 KiB start at the SAME local granule (`issue` →
+    /// `issue_tile`) writes NO leaf byte, so a stale small-class leaf byte
+    /// can coexist under a live tile record. Clearing tile records first
+    /// opened a window where `encoded`'s tile load missed the record and the
+    /// leaf fallback answered with the WRONG old small class until the leaf
+    /// clear landed (observed on a prior large reissue). Leaf-slots-first
+    /// keeps the reader on tile-class-or-0 for the whole walk: while the
+    /// leaf clear runs the record still overrides every leaf byte, and once
+    /// the tile record clears every leaf byte is already gone.
+    ///
+    /// All 4,096 tile records and all 256 bytes of every promoted leaf are
+    /// cleared by PER-SITE Release stores — there is deliberately NO
+    /// whole-array bulk clear (no `write_bytes`/`fill`): each store is an
+    /// individually inventoried Release site (rule
+    /// `class-leaves/reset-clear-ordered-ops`). Leaf allocation/presence/
+    /// chunk accounting is left intact: only class STATE is cleared, the
+    /// sidecar slab stays owned.
+    ///
+    /// Ordered-ops inventory: the two per-slot Release clear-store sites and
+    /// the two owner-only Relaxed loads are claimed by rules
+    /// `class-leaves/reset-clear-ordered-ops` (R2) and
+    /// `class-leaves/reset-owner-inventory` (R1); the leaf-walk-BEFORE-tile
+    /// cross-loop order itself is pinned by the R3 rule
+    /// `class-leaves/reset-leaf-before-tile-clear` — fixtures under
+    /// the lint-fixture directories `class_tile_reset_ordered_ops/`,
+    /// `class_tile_reset_owner_inventory/` and
+    /// `class_tile_reset_leaf_before_tile_clear/`.
+    ///
+    /// Load orderings: both loads are Relaxed, exactly like `Drop`'s walk of
+    /// the same inventory — promotion (`promote`) and this reset both run on
+    /// the exclusive owner thread, so the loads need no cross-thread ordering;
+    /// the Release STORES below are the side producers pair against (the
+    /// `encoded`/`tile_record` readers use Acquire).
+    pub(crate) fn reset_class_codes(&self) {
+        // Step 2 (§4.7): promoted leaves FIRST — walk the owner presence
+        // inventory exactly like `Drop`, then clear the leaf's 256 class
+        // bytes with per-slot Release stores.
+        for (word, bits) in self.present.iter().enumerate() {
+            let mut bits = bits.load(Ordering::Relaxed);
+            while bits != 0 {
+                let leaf = word * 64 + bits.trailing_zeros() as usize;
+                bits &= bits - 1;
+                let ptr = self.mixed[leaf].load(Ordering::Relaxed);
+                debug_assert!(
+                    !ptr.is_null(),
+                    "present bit without a leaf pointer: leaf {leaf}"
+                );
+                for slot in 0..LEAF_GRANULES {
+                    // SAFETY: a leaf pointer in `mixed` whose presence bit is
+                    // set is valid for LEAF_GRANULES atomic bytes (the same
+                    // invariant Drop's teardown walk relies on).
+                    unsafe { (*ptr.add(slot)).store(0, Ordering::Release) };
+                }
+            }
+        }
+        // Step 3 (§4.7): tile records SECOND — one per-slot Release store of
+        // 0 per tile slot. Only now can `encoded`'s tile load miss, and by
+        // then every leaf byte is already cleared, so the leaf fallback
+        // cannot resurrect a stale small class.
+        // The catalog rule class-leaves/reset-leaf-before-tile-clear pins this per-slot store by the
+        // receiver text `self.tiles[i]`, so the index form stays.
+        #[allow(clippy::needless_range_loop)]
+        for i in 0..TILES {
+            self.tiles[i].store(0, Ordering::Release);
+        }
+    }
+
+    /// Leaf-side issue transition into a tile that may still hold a stale
+    /// \>= 1 KiB record naming THIS reissued start (task #256 §4.2.2): clear
+    /// the record only when its local granule matches, so a different pending
+    /// large start sharing the tile is never cleared. Release-ordered before
+    /// the leaf-byte store.
+    #[inline]
+    fn clear_tile_if_this_start(&self, granule: usize) {
+        // Direct Acquire load (not the `tile_record` helper) so this fn owns
+        // both ordered operations of the clear transition in its own ordering
+        // inventory; the exact-local check keeps the store conditional.
+        let record = self.tiles[granule / TILE_GRANULES].load(Ordering::Acquire);
+        if record != 0 && usize::from(record >> 6) == granule % TILE_GRANULES {
+            self.tiles[granule / TILE_GRANULES].store(0, Ordering::Release);
+        }
+    }
+
     /// # Safety
     /// `raw` is a private, aligned, writable ClassLeaves slot in the
     /// System-backed sidecar. No reference or Drop may access it until return.
@@ -140,6 +280,14 @@ impl ClassLeaves {
         }
         // SAFETY: disjoint counter field, written once before publication.
         unsafe { ptr::addr_of_mut!((*raw).promoted).write(AtomicUsize::new(0)) };
+        // SAFETY: disjoint tile-record field in the same private storage;
+        // written once before the enclosing route is published.
+        let tiles = unsafe { ptr::addr_of_mut!((*raw).tiles).cast::<AtomicU16>() };
+        for i in 0..TILES {
+            // SAFETY: each index is within its field and written exactly once
+            // before the enclosing route is published.
+            unsafe { tiles.add(i).write(AtomicU16::new(0)) };
+        }
     }
 
     #[cfg(feature = "internals")]
@@ -154,6 +302,12 @@ impl ClassLeaves {
         if granule >= LEAVES * LEAF_GRANULES || usize::from(class) >= SMALL_CLASS_COUNT {
             return false;
         }
+        // Tile-mode classes need no leaf backing: the record store is
+        // infallible, so a tile-mode start is always "prepared" once its
+        // geometry is validated (task #256 §3.4 scalar guards).
+        if tile_mode(class) {
+            return true;
+        }
         // A leaf is prepared once the owner's fallible prepare promoted it;
         // per-granule stores overwrite, so no per-class check remains.
         !self.mixed[granule / LEAF_GRANULES]
@@ -164,6 +318,13 @@ impl ClassLeaves {
     pub(crate) fn prepare(&self, granule: usize, class: u8) -> bool {
         if granule >= LEAVES * LEAF_GRANULES || usize::from(class) >= SMALL_CLASS_COUNT {
             return false;
+        }
+        // Tile-mode classes bypass leaf promotion entirely (task #256 §4.2.4):
+        // no leaf pointer, no zero-fill, no present bit; the owner's Release
+        // record store in `issue` is the only tile mutation. Promotion (and
+        // its fault-injection hooks / resource failure paths) stays leaf-only.
+        if tile_mode(class) {
+            return true;
         }
         #[cfg(all(feature = "internals", feature = "bench-internals"))]
         if FAIL_PREPARE_AFTER
@@ -357,6 +518,21 @@ impl ClassLeaves {
 
     /// # Safety
     /// `granule_in_leaf` is in bounds for the selected leaf's 256 atomics.
+    ///
+    /// Fresh-monotonic grouped bump-carve issue ONLY (task #256 grow64 hot
+    /// path): the body is the original leaf Release store and NOTHING else —
+    /// no tile-record load and no `clear_tile_if_this_start`. Soundness: the
+    /// grouped caller (`RoutedIssueRun::issue_leaf_group`) issues only
+    /// freshly carved, never-previously-issued bump starts in ascending run
+    /// strides, so no stale >= 1 KiB record can name them (newly carved
+    /// slots are not prior starts); when a segment bump is reused after
+    /// retained decommit, `reset_class_codes` clears promoted leaf slots
+    /// BEFORE tile slots with Release stores (§4.7 leaf-first order), so a
+    /// stale tile record cannot survive into the reused bump — by the time a
+    /// leaf byte can be reissued there, the tile slot is already zero. The
+    /// same-tile protection stays where free-list / non-monotonic semantics
+    /// require it: per-block `issue_in` and scalar `issue` still run
+    /// `clear_tile_if_this_start` before their leaf-byte store (§4.2.2).
     #[inline]
     pub(crate) unsafe fn issue_local(
         &self,
@@ -378,6 +554,11 @@ impl ClassLeaves {
         debug_assert_eq!(cursor.leaf_idx(), LeafCursor::leaf_index(granule));
         debug_assert!(usize::from(class) < SMALL_CLASS_COUNT);
         debug_assert!(granule < LEAVES * LEAF_GRANULES);
+        // Same-tile transition guard, kept ONLY here and in scalar `issue`
+        // (task #256 §4.2.2): the free-list / non-monotonic reissue path can
+        // hit a stale >= 1 KiB record naming this start; the grouped fresh
+        // monotonic `issue_local` cannot (see its safety doc).
+        self.clear_tile_if_this_start(granule);
         // SAFETY: the cursor's leaf pointer was Release-published by the
         // owner's promotion and stays owned through the route's last pin,
         // exactly like `issue()`'s deref; the run holds `&self`, so the leaf
@@ -390,6 +571,16 @@ impl ClassLeaves {
         if granule >= LEAVES * LEAF_GRANULES || usize::from(class) >= SMALL_CLASS_COUNT {
             return false;
         }
+        // Tile-mode issue (task #256 §4.2.1): exactly one Release record store
+        // per tile, before the caller's publish. No leaf access at all.
+        if tile_mode(class) {
+            self.issue_tile(granule, class);
+            return true;
+        }
+        // < 1 KiB reissue into a tile that may still name this start as a
+        // stale >= 1 KiB record: clear-on-local-match, then the leaf byte
+        // (task #256 §4.2.2).
+        self.clear_tile_if_this_start(granule);
         let leaf = granule / LEAF_GRANULES;
         let mixed = self.mixed[leaf].load(Ordering::Acquire);
         if mixed.is_null() {
@@ -405,6 +596,17 @@ impl ClassLeaves {
     }
 
     pub(crate) fn encoded(&self, granule: usize) -> u8 {
+        // Unified reader (task #256 §4.3): Acquire tile-record load on every
+        // query (index granule/64 regardless of the local granule); the exact
+        // local check makes interior granules and coexisting < 1 KiB starts
+        // fall back to the leaf path, which answers them exactly as today.
+        let record = self.tile_record(granule);
+        if record != 0
+            && usize::from(record >> 6) == granule % TILE_GRANULES
+            && (record & 0x3F) != 0
+        {
+            return (record & 0x3F) as u8;
+        }
         let leaf = granule / LEAF_GRANULES;
         let mixed = self.mixed[leaf].load(Ordering::Acquire);
         if mixed.is_null() {

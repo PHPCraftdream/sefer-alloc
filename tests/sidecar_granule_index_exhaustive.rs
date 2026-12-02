@@ -28,6 +28,15 @@ mod alloc_core {
     pub mod size_classes {
         pub const MIN_BLOCK: usize = sefer_alloc::SegmentLayout::MIN_BLOCK;
         pub const SMALL_CLASS_COUNT: usize = sefer_alloc::SegmentLayout::SIZE_CLASS_TABLE.len();
+        /// Mirror of the production `SizeClasses::block_size`
+        /// (crates/core/sefer-segment/src/support/size_classes.rs) for the
+        /// source-included `leaf_classes.rs` tile-mode predicate.
+        pub struct SizeClasses;
+        impl SizeClasses {
+            pub const fn block_size(idx: usize) -> usize {
+                sefer_alloc::SegmentLayout::SIZE_CLASS_TABLE[idx]
+            }
+        }
     }
     pub mod segment_layout {
         pub const SIDECAR_WORD_BYTES: usize =
@@ -73,9 +82,43 @@ fn sidecar_granule_index_exhaustive() {
 
     // Oracle: 4 KiB class leaves; bit position comes from the byte position
     // within a u64-sized pending word, independently of SidecarBitmap::granule.
-    let uniform_class = |offset: usize| u8::try_from((offset / 4096) % classes).unwrap();
-    let mixed_class =
-        |offset: usize| u8::try_from(((offset / 4096) + (offset / stride) % 2) % classes).unwrap();
+    // Classes below 1 KiB are leaf-coded and may start at any granule. A class
+    // of 1 KiB or more is tile-coded and starts at most once per 64-granule
+    // tile, so it is issued only on a tile-aligned granule; the tile parity
+    // flips between the passes, which makes every tile-aligned granule switch
+    // between the tile record and the leaf byte (clear on reissue, record over
+    // a stale leaf byte).
+    let table = sefer_alloc::SegmentLayout::SIZE_CLASS_TABLE;
+    let class_ids = |keep: &dyn Fn(usize) -> bool| -> Vec<u8> {
+        (0..classes)
+            .filter(|&c| keep(table[c]))
+            .map(|c| u8::try_from(c).unwrap())
+            .collect()
+    };
+    let leaf_classes = class_ids(&|size| size < 1024);
+    let tile_classes = class_ids(&|size| size >= 1024);
+    assert!(leaf_classes.len() >= 2, "mixed pass needs two leaf classes");
+    assert!(
+        !tile_classes.is_empty(),
+        "tile-coded classes must be exercised"
+    );
+    let tile_start = |offset: usize, pass: usize| {
+        offset.is_multiple_of(1024) && (offset / 1024 + pass).is_multiple_of(2)
+    };
+    let uniform_class = |offset: usize| {
+        if tile_start(offset, 0) {
+            tile_classes[(offset / 1024) % tile_classes.len()]
+        } else {
+            leaf_classes[(offset / 4096) % leaf_classes.len()]
+        }
+    };
+    let mixed_class = |offset: usize| {
+        if tile_start(offset, 1) {
+            tile_classes[(offset / 1024 + 1) % tile_classes.len()]
+        } else {
+            leaf_classes[((offset / 4096) + (offset / stride) % 2) % leaf_classes.len()]
+        }
+    };
     let mut issued = [0usize; 2];
     let mut published = [0usize; 2];
     let mut decoded = [0usize; 2];

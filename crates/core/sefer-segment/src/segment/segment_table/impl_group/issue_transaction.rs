@@ -255,6 +255,15 @@ impl<'a> IssueRun<'a> {
 
     /// # Safety
     /// `granule_in_leaf` is in the leaf selected for the current group.
+    ///
+    /// Freshness: this is only for FRESH monotonic bump-carved starts — starts
+    /// produced by the sequential bump carve (`try_carve_batch`) that have never
+    /// been issued at those offsets before. It must NOT be used for free-list or
+    /// otherwise reissued (nonmonotonic) starts: a reissued start may carry a
+    /// same-offset stale tile record, and this leaf-local half does not clear
+    /// one. A free-list/nonmonotonic reissue must use the scalar guarded
+    /// `issue` or the per-block guarded `issue_in`, which clear a same-start
+    /// stale tile record.
     #[allow(unsafe_code)]
     #[cfg_attr(not(debug_assertions), inline(always))]
     #[doc(hidden)]
@@ -309,6 +318,15 @@ impl<'a> IssueRun<'a> {
     /// segment and within the currently selected, prepared leaf. `slots` must
     /// contain one writable pointer slot per block. The caller must retain
     /// exclusive ownership of those blocks and the selected leaf for the call.
+    ///
+    /// Freshness: ALL starts in the supplied group must be fresh monotonic
+    /// bump-carved starts (within the selected prepared leaf) that have never
+    /// been issued at those offsets before; callers must not route a
+    /// prior-issued free-list node through this grouped path. A reissued
+    /// (free-list/nonmonotonic) start can carry a same-offset stale tile record
+    /// which this grouped path does not clear; such reissues must use the
+    /// scalar guarded `issue` or the per-block guarded `issue_in`, which clear
+    /// a same-start stale tile record.
     #[allow(unsafe_code)]
     #[cfg_attr(not(debug_assertions), inline(always))]
     #[doc(hidden)]

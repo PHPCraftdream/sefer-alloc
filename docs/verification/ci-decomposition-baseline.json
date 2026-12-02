@@ -235,7 +235,7 @@
     {
       "id": "miri-core-rest",
       "metadata": "105021fbdd1c46fa2c23c3405d05608dae2253a6ef4339851613b28808f7090e",
-      "steps": "ec0376d7d60c1be226cd65fe60113f8899ac835ceb6276a3eec83dda390e9acb"
+      "steps": "54b352e881c8631c41c7a59990198d294c9b0c8edf0d150d1ed71aadb3ac9857"
     },
     {
       "id": "miri-core-tb",
@@ -295,7 +295,7 @@
     {
       "id": "loom-misc",
       "metadata": "15ef87f7472f1e1ad5cc83ea19f57c8b6c2da9fc50f44beb77e6f5ae18888bab",
-      "steps": "afff72c077fc271032bea848fb3a7ccffb706b45692ab1b6b57f830041277dcb"
+      "steps": "995bbae7cb79a8001511f7c913cf6fff60e4cb7d5ad01ab2ef43806d7f823124"
     },
     {
       "id": "tsan",
