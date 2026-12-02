@@ -25,6 +25,13 @@ use crate::page_size::{page_size_or_poison, PAGE_SIZE_QUERY_FAILED};
 ///   old data may be observed after a decommit+recommit roundtrip.
 ///   See [`Reservation::decommit_reclaims_and_zeroes`](crate::Reservation::decommit_reclaims_and_zeroes).
 ///
+/// **This function reports no outcome at all** — it is infallible and
+/// deliberately discards whatever the selected backend said. Nothing about
+/// this entry point's behavior — not the silent `()` return, and not the
+/// platform bullet list above — means any particular call succeeded or that
+/// bytes were reclaimed or zeroed; those guarantees are the compile-time
+/// query's to answer, not this call's.
+///
 /// `start` and `end` must be multiples of [`page_size()`](crate::page_size::page_size) and within the span.
 /// A no-op if the range is empty AND page-aligned — and a VIOLATED range
 /// (`start > end`, or an endpoint not a multiple of [`page_size()`](crate::page_size::page_size) — which
@@ -464,6 +471,13 @@ pub(crate) unsafe fn dispatch_try_decommit(
 /// [`Reservation::decommit_reclaims_and_zeroes`](crate::Reservation::decommit_reclaims_and_zeroes) to learn what the platform
 /// actually does; [`DecommitOutcome::Advised`]/[`DecommitOutcome::Refused`] tell
 /// you what THIS call did, not what it accomplished (see that type's own doc).
+///
+/// **`Advised` is acceptance only.** An `Ok(DecommitOutcome::Advised)` here
+/// means the selected backend accepted the request — never that memory was
+/// reclaimed or that a later read observes zeros. The reclaim+zero-fill
+/// guarantee is the compile-time query's answer, not this call's: use
+/// [`Reservation::decommit_reclaims_and_zeroes`](crate::Reservation::decommit_reclaims_and_zeroes)
+/// for the ordinary eager-decommit contract of the linked backend.
 ///
 /// This free function always either short-circuits on an empty range
 /// (`Ok(DecommitOutcome::Skipped)`) or forwards to the real backend — it has
