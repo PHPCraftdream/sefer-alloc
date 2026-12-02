@@ -4299,7 +4299,7 @@
       "kind": "R2",
       "protocol": "P8",
       "file": "crates/core/sefer-segment/src/segment/remote_bitmap/sidecar_bitmap/leaf_classes.rs",
-      "fn": "ClassLeaves::prepared",
+      "fn": "ClassLeaves::leaf_prepared",
       "sites": [
         {
           "name": "load",
@@ -4314,7 +4314,7 @@
         "leaf",
         "prepared"
       ],
-      "reason": "ClassLeaves::prepared performs exactly this set of ordered operations; a new or weakened one must update the catalog",
+      "reason": "ClassLeaves::leaf_prepared performs the single Acquire load for leaf readiness; ClassLeaves::prepared preserves scalar tile-mode dispatch and delegates its leaf check here",
       "tests": [
         "tests/class_leaves_publication_miri.rs",
         "tests/loom_sidecar_bitmap_actual.rs"

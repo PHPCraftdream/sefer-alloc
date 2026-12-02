@@ -1,7 +1,9 @@
 // expect: not in the catalog table
 impl ClassLeaves {
-    pub(crate) fn prepared(&self, granule: usize, class: u8) -> bool {
-        self.dense[granule].load(Ordering::Relaxed) == class + 1
+    fn leaf_prepared(&self, granule: usize) -> bool {
+        !self.mixed[granule / LEAF_GRANULES]
+            .load(Ordering::Relaxed)
+            .is_null()
     }
 
     pub(crate) fn prepare(&self, granule: usize, class: u8) -> bool {

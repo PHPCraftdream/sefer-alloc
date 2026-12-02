@@ -302,12 +302,14 @@ impl ClassLeaves {
         if granule >= LEAVES * LEAF_GRANULES || usize::from(class) >= SMALL_CLASS_COUNT {
             return false;
         }
-        // Tile-mode classes need no leaf backing: the record store is
-        // infallible, so a tile-mode start is always "prepared" once its
-        // geometry is validated (task #256 §3.4 scalar guards).
         if tile_mode(class) {
             return true;
         }
+        self.leaf_prepared(granule)
+    }
+
+    #[inline]
+    fn leaf_prepared(&self, granule: usize) -> bool {
         // A leaf is prepared once the owner's fallible prepare promoted it;
         // per-granule stores overwrite, so no per-class check remains.
         !self.mixed[granule / LEAF_GRANULES]
@@ -326,6 +328,11 @@ impl ClassLeaves {
         if tile_mode(class) {
             return true;
         }
+        self.prepare_leaf_only(granule)
+    }
+
+    #[inline]
+    fn prepare_leaf_only(&self, granule: usize) -> bool {
         #[cfg(all(feature = "internals", feature = "bench-internals"))]
         if FAIL_PREPARE_AFTER
             .try_with(Self::fail_countdown)
@@ -333,7 +340,7 @@ impl ClassLeaves {
         {
             return false;
         }
-        if self.prepared(granule, class) {
+        if self.leaf_prepared(granule) {
             return true;
         }
         let leaf = granule / LEAF_GRANULES;
@@ -472,7 +479,9 @@ impl ClassLeaves {
     }
 
     /// Prepare every distinct leaf containing one of `count` ascending block
-    /// starts. The caller's range geometry is validated before division.
+    /// starts of a leaf-coded class. The caller's range geometry is validated
+    /// before division; a tile-coded run returns before this call, so the
+    /// loop needs no per-leaf class-size check.
     #[inline]
     pub(crate) fn prepare_range(
         &self,
@@ -497,7 +506,7 @@ impl ClassLeaves {
         while remaining != 0 {
             let in_leaf = granule % LEAF_GRANULES;
             let group = remaining.min((LEAF_GRANULES - 1 - in_leaf) / stride_granules + 1);
-            if !self.prepare(granule, class) {
+            if !self.prepare_leaf_only(granule) {
                 return false;
             }
             #[cfg(all(feature = "internals", feature = "bench-internals"))]
