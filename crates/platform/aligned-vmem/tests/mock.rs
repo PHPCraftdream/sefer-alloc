@@ -48,7 +48,8 @@
 
 use aligned_vmem::mock::{self, Call};
 use aligned_vmem::{
-    decommit, decommit_lazy, page_size, recommit, reserve_aligned, try_reserve_aligned, PAGE,
+    decommit, decommit_lazy, page_size, recommit, reserve_aligned, try_reserve_aligned,
+    DecommitOutcome, PAGE,
 };
 
 const MIB: usize = 1024 * 1024;
@@ -613,5 +614,26 @@ fn drain_returns_all_recorded_calls_and_clears_log() {
         calls_after.len(),
         2,
         "expected 2 new calls (Reserve + Release) after drain"
+    );
+}
+
+#[test]
+fn try_decommit_advised_but_query_answers_false() {
+    let ps = page_size();
+    let mut r = reserve_aligned(ps, ps).expect("mock reserve chains to real backend");
+    // Valid page range under the mock backend: the call is recorded and the
+    // simulated backend's unconditional answer surfaces as `Advised`.
+    let outcome = r.try_decommit(0, ps);
+    assert_eq!(outcome, Ok(DecommitOutcome::Advised));
+    // The mock's `Advised` is a synthetic acceptance: nothing is reclaimed
+    // and nothing is zeroed, so the capability query must answer `false`.
+    //
+    // Counterfactual: if the mock exclusion were removed from
+    // `decommit_reclaims_and_zeroes()`, the query would flip to `true` while
+    // the mock still reports `Advised` above — and this assertion would
+    // fail, exposing the collapse of the acceptance/zeroing distinction.
+    assert!(
+        !aligned_vmem::Reservation::decommit_reclaims_and_zeroes(),
+        "the mock backend accepts decommit but cannot reclaim or zero"
     );
 }
