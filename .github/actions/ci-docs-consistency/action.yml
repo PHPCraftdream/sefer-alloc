@@ -93,6 +93,11 @@ runs:
     - run: node scripts/r20_r6_ab_iai_run.mjs --selftest
       # ci-default-shell: preserve original implicit runner shell
       shell: bash -e {0}
+    # Task #275 (P253 refill scan-skip NO-GO archive): the report's tables and the
+    # summary CSV are derived from the committed raw evidence; fail on stale outputs.
+    - run: node scripts/p253_refill_scan_skip_report.mjs --check
+      # ci-default-shell: preserve original implicit runner shell
+      shell: bash -e {0}
     - name: Run docs and unsafe-placement source checks without Cargo
       run: |
         set -euo pipefail

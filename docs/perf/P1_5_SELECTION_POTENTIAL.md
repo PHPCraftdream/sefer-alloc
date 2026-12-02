@@ -10,8 +10,8 @@ It makes NO GO/NO-GO decision; G1 decides against the criterion.
 ## Window
 
 - Commits analysed (N): 120 first-parent MERGE commits of `origin/main`.
-- Window base SHA (first parent of the OLDEST merge in the window): `bad95849f5560571940f0e1b6311b4cd1bb97426`.
-- Head SHA (`origin/main` tip at generation time): `795f377ecfeb24f71e92e907f12eb216f20a70a2`.
+- Window base SHA (first parent of the OLDEST merge in the window): `484f6944923843662c6814c7d0f78d081bc42b33`.
+- Head SHA (`origin/main` tip at generation time): `53b949722c35e15f4df4980c04510aa2eb17ba3d`.
 - Per commit: files = `git diff --name-only <p1> <sha>` (p1 = first parent).
 
 ## Method (measurement model, verbatim)
@@ -64,32 +64,32 @@ It makes NO GO/NO-GO decision; G1 decides against the criterion.
 
 ### PR policy (event pull_request; seam/os included)
 
-- Eligible commits (denominator for the commit share): 24.
+- Eligible commits (denominator for the commit share): 25.
 - Window CI seconds today (sum over eligible commits of selected-job seconds, `always` excluded): 27464 s.
 - Window CI seconds under the P1.5 model: 0 s.
 - Delta seconds (today − P1.5): 27464 s.
-- Share of eligible commits with delta > 0 (numerator: commits with delta > 0; denominator: eligible commits): 2 / 24 = 8.33%.
+- Share of eligible commits with delta > 0 (numerator: commits with delta > 0; denominator: eligible commits): 2 / 25 = 8.00%.
 - Share of window CI seconds saved (numerator: delta seconds; denominator: window CI seconds today): 27464 / 27464 = 100.00%.
 
 ### push policy (event push; seam/os dropped)
 
-- Eligible commits (denominator for the commit share): 24.
+- Eligible commits (denominator for the commit share): 25.
 - Window CI seconds today (sum over eligible commits of selected-job seconds, `always` excluded): 9386 s.
 - Window CI seconds under the P1.5 model: 0 s.
 - Delta seconds (today − P1.5): 9386 s.
-- Share of eligible commits with delta > 0 (numerator: commits with delta > 0; denominator: eligible commits): 2 / 24 = 8.33%.
+- Share of eligible commits with delta > 0 (numerator: commits with delta > 0; denominator: eligible commits): 2 / 25 = 8.00%.
 - Share of window CI seconds saved (numerator: delta seconds; denominator: window CI seconds today): 9386 / 9386 = 100.00%.
 
 ### Per-affected-crate breakdown (both policies shown as PR / push)
 
 | crate | commits touched | seconds saved PR | seconds saved push |
 | --- | --- | --- | --- |
-| (docs-only) | 22 | 0 | 0 |
+| (docs-only) | 23 | 0 | 0 |
 | sefer-alloc-api | 2 | 27464 | 9386 |
 
 ## Non-eligible commits (savings 0, model undefined)
 
-- `ineligible-paths`: 93 commit(s) — e.g. `a60f4a4cf6b8`, `bf205bebbf0c`, `0263336e4b17`; sample path(s): `.github/actions/ci-loom-misc/action.yml`, `.github/actions/ci-miri-core-rest/action.yml`, `scripts/loom.mjs`.
+- `ineligible-paths`: 92 commit(s) — e.g. `07341acf5976`, `a60f4a4cf6b8`, `bf205bebbf0c`; sample path(s): `scripts/dbg-hook-reviewed-surface.mjs`, `tests/classify_tests.test.mjs`, `tests/p223_small_sidecar_zero_free_backing.rs`.
 - `p15-not-subset`: 3 commit(s) — e.g. `0f864af71cb8`, `8456ab4df104`, `caa7745913fd`; sample path(s): `crate_sefer_alloc_api`, `crate_sefer_alloc_core`, `os`, `crate_sefer_registry`.
 
 ## Per-commit table (eligible commits only)
@@ -98,6 +98,7 @@ Groups are the cargo groups selected per policy (`always` excluded from both sid
 
 | commit | changed crates | manifest | today PR groups | P1.5 PR groups | s today PR | s P1.5 PR | s today push | s P1.5 push |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `53b949722c35` | (docs-only) | no | (none) | (none) | 0 | 0 | 0 | 0 |
 | `795f377ecfeb` | (docs-only) | no | (none) | (none) | 0 | 0 | 0 | 0 |
 | `a44ae3c65927` | (docs-only) | no | (none) | (none) | 0 | 0 | 0 | 0 |
 | `b69145f4e827` | (docs-only) | no | (none) | (none) | 0 | 0 | 0 | 0 |

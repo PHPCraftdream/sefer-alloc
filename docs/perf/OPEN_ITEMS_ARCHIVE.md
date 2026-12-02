@@ -36,6 +36,7 @@ don't rewrite" convention.
 
 - [[A] Active / high-value — item 1: `contains_base`'s share of a real free's `Ir` — measured MATERIAL](#a1)
 - [[A] Active / high-value — item 154: G1-J13b bounded Large THP measurement system closure](#a154)
+- [[A] Active / high-value — item 160: P253 refill scan-skip measured NO-GO (2026-12-02, #275) — the overall Linux G1 gap stays OPEN](#a160)
 - [[A] Active / high-value — item 13: R24-11 — `bench_global_alloc_churn_with_teardown`@1024B residual](#a13)
 - [[D] Deferred designs — item 2: R17-10 — batched deferred reclaim (sub-design A + B).](#d2)
 - [[D] Deferred designs — item 3: R11-7 page-run layer (R12-13 deferred).](#d3)
@@ -68,6 +69,12 @@ don't rewrite" convention.
 ---
 
 ## [A] Active / high-value
+
+### A160
+
+*Back-link: `docs/perf/OPEN_ITEMS.md`, item 160.*
+
+**Measured update, 2026-12-02, task #275 — P253 refill scan-skip lever (ii), separate from the leaf-chunk pool of #238 source A; item 160 stays OPEN.** The lever under measurement added the bounded negative-scan cadence of the materialised directory to the NULL-sidecar arm of `find_segment` (measurement-branch commit `83b7cc2654a2028e845792d8611b6821e3f2a202`, never merged): when the sidecar is NULL and the discovery is routed, armed, non-rescue and non-NUMA, 63 consecutive negative discoveries skip the O(S) linear scan and every 64th runs it (`DIRECTORY_MISS_FULL_SCAN_PERIOD = 64`), re-running `maybe_materialize_directory`; the ingress poll (SC-6) precedes every early `None`. Measured on run `46887387229` of `g1-leafpool-paired.yml` (paired rotated arms base/head/ctl/mi, 12 repetitions, six G1 scenarios, Callgrind cache simulation, scale 1, AMD EPYC 9V74): the paired head/base time ratio (geometric-mean of per-repetition log ratios; Student-t 95% interval, n = 12) contains 1 in ALL six scenarios — grow64 0.997 (0.968-1.027), grow1k 0.987 (0.975-1.000), growmix 0.999 (0.972-1.028), regrow 1.003 (0.977-1.030), wild 1.008 (0.988-1.029), phase 1.005 (0.992-1.018) — and the `ctl/base` noise floor also contains 1 everywhere, which is the observed control result and does not by itself establish the run's detection sensitivity. Callgrind Ir/op falls slightly in the four growth scenarios: grow64 144.96 -> 142.66 (-2.29, -1.58% of base Ir/op 144.96), grow1k 153.60 -> 151.31 (-2.30, -1.49% of base Ir/op 153.60), growmix 276.98 -> 274.96 (-2.02, -0.73% of base Ir/op 276.98), regrow 197.49 -> 194.81 (-2.69, -1.36% of base Ir/op 197.49); wild 166.00 -> 166.00, phase 151.23 -> 151.18. Peak RSS and page faults are unchanged to displayed precision (median of 12; one-count fault differences only). Verdict: NO-GO. **Honest limit:** the artifact carries NO path-activation oracle — there is no per-arm skip counter, and Callgrind totals/function annotations do not prove the skip branch fired; the source code states how the skip is INTENDED to trigger, which is intent, not activation evidence. Any future GO attempt must add a counter oracle (e.g. `directory_miss_streak` observability under `bench-internals`) and assert activation before trusting timings. Provenance note: the measured identity is commit `83b7cc2654` + crates tree `f460d1565f402ed43ad79b6e0e997ed6db36ead7` (machine record), base commit `a44ae3c65927e4bdaaab267f96d02cc12c787a9b`; the base `crates` tree hash `4619f2775e7e84c25781e46fb517b4e0af39f348` was obtained READ-ONLY with `git ls-tree a44ae3c... crates` — the artifact's `base-tree.txt` is a change list, not a tree hash, and never claimed otherwise. Evidence: `docs/perf/P253_REFILL_SCAN_SKIP_NOGO.md` (+ `_summary.csv`, `_raw.jsonl`, `_machine.txt`, `_base_tree.txt`, `_bin.sha256`, `_46887387229_callgrind_stdout.jsonl`, `_46887387229_callgrind_totals_excerpt.txt`) derived by `scripts/p253_refill_scan_skip_report.mjs`.
 
 ### A154
 
