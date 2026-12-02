@@ -1,0 +1,5 @@
+Linux runnervm3lb7s 7.0.0-1020-azure #21-Ubuntu SMP PREEMPT Tue Oct 27 22:34:38 UTC 2026 x86_64 GNU/Linux
+4
+model name	: AMD EPYC 9V45 96-Core Processor
+b8d17eccc12ce5b67c9320ad162d6633a74e8bc6
+a1da87a35d425edc72627f6c3eddbcb054952f0b

@@ -1,0 +1,7 @@
+M  crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small_pool/decommit.rs
+M  crates/core/sefer-segment/src/segment/remote_bitmap/mod.rs
+M  crates/core/sefer-segment/src/segment/remote_bitmap/sidecar_bitmap.rs
+M  crates/core/sefer-segment/src/segment/remote_bitmap/sidecar_bitmap/leaf_classes.rs
+M  crates/core/sefer-segment/src/segment/segment_route/route_state/small_sidecar.rs
+M  crates/core/sefer-segment/src/segment/segment_table/impl_group/routing/route_slots.rs
+M  crates/core/sefer-segment/src/segment/segment_table/impl_group/segment_table_impl.rs
