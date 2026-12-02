@@ -409,7 +409,7 @@ fn grouped_tile_class_batch_route_uses_tile_records() {
 
     const N: usize = 4;
     let mut slots: Vec<*mut u8> = Vec::new();
-    slots.resize_with(N, || core::ptr::null_mut());
+    slots.resize(N, core::ptr::null_mut());
     let n = core.dbg_carve_batch(usize::from(cls), &mut slots);
     assert_eq!(n, N, "batch must carve the full requested run");
 
@@ -446,7 +446,7 @@ fn grouped_tile_class_batch_route_uses_tile_records() {
     assert_eq!(state.1, N as u32, "batch live credit must be exactly N");
 }
 
-/// >= 4 KiB per-block route control: `granule_stride >= 256` selects the
+/// \>= 4 KiB per-block route control: `granule_stride >= 256` selects the
 /// `IssueRun::issue_per_block` preflight (`prepare_for` tautology) and the
 /// per-block `commit` → `issue_tile` Release store, via `dbg_carve_batch`.
 ///

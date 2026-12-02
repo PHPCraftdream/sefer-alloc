@@ -431,7 +431,8 @@ fn check(model: impl Fn() + Sync + Send + 'static) {
 /// `ClassLeaves::issue` → `issue_tile`) over the FULL 4 MiB geometry: exact
 /// mid-tile readback, interior/cross-tile rejection, per-block-class record,
 /// last-tile init proof, leaf controls, and the batch primitives' same-tile
-/// transitions (`issue_local` clear-on-local-match; `issue_in` never clears a
+/// transitions (`issue_local` performs NO tile clear on the
+/// fresh-monotonic grouped path; `issue_in` never clears a
 /// different start's record). Single-threaded schedule.
 ///
 /// Counterfactuals (red on the pre-tile code and listed mutants): a tile-mode
@@ -512,9 +513,10 @@ fn loom_class_tile_scalar_issue_readback_full_geometry_and_same_tile_transitions
         // Batch issue primitive transitions (source-included leaf_classes.rs):
         // the grouped route's `issue_local` and the per-block route's `issue_in`.
         //
-        // (i) `issue_local` clears a stale record ONLY when its local granule
-        // matches the reissued start. Stale record first: granule 130
-        // (offset 2080, tile 2, local 2).
+        // (i) Grouped `issue_local` performs NO tile-record load or clear
+        // (grow64 fresh-monotonic bump path): a stale record naming the
+        // reissued start SURVIVES the leaf-byte store. Stale record first:
+        // granule 130 (offset 2080, tile 2, local 2).
         assert!(
             registration.issue_small(2080, 2),
             "stale tile record at 130"
@@ -528,13 +530,14 @@ fn loom_class_tile_scalar_issue_readback_full_geometry_and_same_tile_transitions
         unsafe { classes.issue_local(&cursor, 130, 0) };
         assert_eq!(
             classes.encoded(130),
-            1,
-            "matching-local stale record cleared, leaf byte took the start over"
+            3,
+            "grouped issue_local does NOT clear the stale record: it survives \
+             and shadows the leaf byte (tile-first encoded)"
         );
         assert_eq!(
             classes.encoded(75),
             3,
-            "different tile's record untouched by the clear transition"
+            "different tile's record untouched by the grouped issue"
         );
 
         // (ii) `issue_in` sharing a tile with a live large record never

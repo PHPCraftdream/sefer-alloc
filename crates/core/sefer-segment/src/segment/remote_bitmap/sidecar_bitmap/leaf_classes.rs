@@ -516,6 +516,21 @@ impl ClassLeaves {
 
     /// # Safety
     /// `granule_in_leaf` is in bounds for the selected leaf's 256 atomics.
+    ///
+    /// Fresh-monotonic grouped bump-carve issue ONLY (task #256 grow64 hot
+    /// path): the body is the original leaf Release store and NOTHING else —
+    /// no tile-record load and no `clear_tile_if_this_start`. Soundness: the
+    /// grouped caller (`RoutedIssueRun::issue_leaf_group`) issues only
+    /// freshly carved, never-previously-issued bump starts in ascending run
+    /// strides, so no stale >= 1 KiB record can name them (newly carved
+    /// slots are not prior starts); when a segment bump is reused after
+    /// retained decommit, `reset_class_codes` clears promoted leaf slots
+    /// BEFORE tile slots with Release stores (§4.7 leaf-first order), so a
+    /// stale tile record cannot survive into the reused bump — by the time a
+    /// leaf byte can be reissued there, the tile slot is already zero. The
+    /// same-tile protection stays where free-list / non-monotonic semantics
+    /// require it: per-block `issue_in` and scalar `issue` still run
+    /// `clear_tile_if_this_start` before their leaf-byte store (§4.2.2).
     #[inline]
     pub(crate) unsafe fn issue_local(
         &self,
@@ -525,10 +540,6 @@ impl ClassLeaves {
     ) {
         debug_assert!(granule_in_leaf < LEAF_GRANULES);
         debug_assert!(usize::from(class) < SMALL_CLASS_COUNT);
-        // A stale tile record naming THIS reissued start must be cleared
-        // before the leaf byte takes ownership of it (task #256 §4.2.2);
-        // records naming a different local granule stay untouched.
-        self.clear_tile_if_this_start(cursor.leaf_idx() * LEAF_GRANULES + granule_in_leaf);
         // SAFETY: cursor owns a published leaf and granule_in_leaf is supplied
         // by the caller's ascending leaf group.
         unsafe { &*cursor.leaf.as_ptr().add(granule_in_leaf) }.store(class + 1, Ordering::Release);
@@ -541,7 +552,10 @@ impl ClassLeaves {
         debug_assert_eq!(cursor.leaf_idx(), LeafCursor::leaf_index(granule));
         debug_assert!(usize::from(class) < SMALL_CLASS_COUNT);
         debug_assert!(granule < LEAVES * LEAF_GRANULES);
-        // Same same-tile transition guard as `issue_local` (task #256 §4.2.2).
+        // Same-tile transition guard, kept ONLY here and in scalar `issue`
+        // (task #256 §4.2.2): the free-list / non-monotonic reissue path can
+        // hit a stale >= 1 KiB record naming this start; the grouped fresh
+        // monotonic `issue_local` cannot (see its safety doc).
         self.clear_tile_if_this_start(granule);
         // SAFETY: the cursor's leaf pointer was Release-published by the
         // owner's promotion and stays owned through the route's last pin,
