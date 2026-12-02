@@ -161,6 +161,11 @@ export const MIRI_TARGETS = [
     args: ['--', 'regression_w3_stats_aliasing_miri::'],
   }),
   green('miri-core-rest', 'class_leaves_publication_miri', 'alloc-core'),
+  // Task #256 design §6b item 3: the tile-map publication oracle must run
+  // under strict provenance with genuine pointers — real aligned-vmem
+  // (System-backed under miri) reservation roots, actual RoutePin
+  // publish/cut, owner RouteRegistration vs producer RoutePin roles.
+  green('miri-core-rest', 'class_code_tile_map_publication_miri', 'production internals bench-internals'),
   green('miri-plain-rest', 'regression_r2_06_header_race_miri', plainFeatures, { model: 'plain' }),
   green('local-only', 'regression_merged', 'alloc-core', {
     args: ['--', 'regression_realloc_oob_old_layout::'],
