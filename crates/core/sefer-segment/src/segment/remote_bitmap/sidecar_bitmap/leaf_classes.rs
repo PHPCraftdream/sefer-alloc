@@ -22,7 +22,6 @@ use std::cell::Cell;
 use super::{AtomicPtr, AtomicU16, AtomicU64, AtomicU8, Ordering};
 use crate::alloc_core::fatal::fatal;
 use crate::alloc_core::leaf_slab::{give as pool_give, take as pool_take};
-use crate::alloc_core::os::SEGMENT;
 use crate::alloc_core::size_classes::{SizeClasses, SMALL_CLASS_COUNT};
 
 const LEAF_GRANULES: usize = 256;
@@ -36,7 +35,7 @@ const CHUNK_BYTES: usize = CHUNK_LEAVES * LEAF_GRANULES;
 const CHUNKS: usize = LEAVES / CHUNK_LEAVES;
 /// One `AtomicU16` record per 1 KiB tile (task #256 storage/layout step 1);
 /// a tile is 64 granules (1024 B / MIN_BLOCK), one per pending word.
-const TILES: usize = SEGMENT / 1024;
+const TILES: usize = LEAVES * LEAF_GRANULES / TILE_GRANULES;
 /// Tile record geometry: a tile covers 64 granules, and the record is
 /// `(local << 6) | (class + 1)` with `local = granule % 64` (task #256 §4.1).
 const TILE_GRANULES: usize = 64;
@@ -179,7 +178,7 @@ impl ClassLeaves {
     /// leaf fallback answered with the WRONG old small class until the leaf
     /// clear landed (observed on a prior large reissue). Leaf-slots-first
     /// keeps the reader on tile-class-or-0 for the whole walk: while the
-    /// leaf clear runs the record still shadows every leaf byte, and once
+    /// leaf clear runs the record still overrides every leaf byte, and once
     /// the tile record clears every leaf byte is already gone.
     ///
     /// All 4,096 tile records and all 256 bytes of every promoted leaf are
@@ -196,9 +195,9 @@ impl ClassLeaves {
     /// `class-leaves/reset-owner-inventory` (R1); the leaf-walk-BEFORE-tile
     /// cross-loop order itself is pinned by the R3 rule
     /// `class-leaves/reset-leaf-before-tile-clear` — fixtures under
-    /// `tests/ghost_lint_fixtures/class_tile_reset_ordered_ops/`,
-    /// `tests/ghost_lint_fixtures/class_tile_reset_owner_inventory/` and
-    /// `tests/ghost_lint_fixtures/class_tile_reset_leaf_before_tile_clear/`.
+    /// the lint-fixture directories `class_tile_reset_ordered_ops/`,
+    /// `class_tile_reset_owner_inventory/` and
+    /// `class_tile_reset_leaf_before_tile_clear/`.
     ///
     /// Load orderings: both loads are Relaxed, exactly like `Drop`'s walk of
     /// the same inventory — promotion (`promote`) and this reset both run on
@@ -231,7 +230,7 @@ impl ClassLeaves {
         // 0 per tile slot. Only now can `encoded`'s tile load miss, and by
         // then every leaf byte is already cleared, so the leaf fallback
         // cannot resurrect a stale small class.
-        // The ghost rule class-leaves/reset-leaf-before-tile-clear pins this per-slot store by the
+        // The catalog rule class-leaves/reset-leaf-before-tile-clear pins this per-slot store by the
         // receiver text `self.tiles[i]`, so the index form stays.
         #[allow(clippy::needless_range_loop)]
         for i in 0..TILES {
@@ -247,7 +246,7 @@ impl ClassLeaves {
     #[inline]
     fn clear_tile_if_this_start(&self, granule: usize) {
         // Direct Acquire load (not the `tile_record` helper) so this fn owns
-        // both ordered operations of the clear transition in its own ghost
+        // both ordered operations of the clear transition in its own ordering
         // inventory; the exact-local check keeps the store conditional.
         let record = self.tiles[granule / TILE_GRANULES].load(Ordering::Acquire);
         if record != 0 && usize::from(record >> 6) == granule % TILE_GRANULES {
