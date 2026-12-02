@@ -48,6 +48,24 @@ runs:
         grep -F "test chunk_oom_minted_index_is_retryable_but_never_handed_out ... ok" "$RUNNER_TEMP/loom-registry.log"
         grep -F "test negative_chunk_oom_minted_index_hands_out_without_materialisation - should panic ... ok" "$RUNNER_TEMP/loom-registry.log"
       shell: bash
+    # Task #256 §6b item 1: the tile-record ACTUAL-SOURCE model (real 4 MiB
+    # SmallSidecar, loom atomics, tile classes 1024 B/4096 B). Feature string
+    # mirrors the scripts/loom.mjs FEATURES row exactly (internals for the
+    # included small_sidecar internals test surfaces; alloc-core/alloc-xthread
+    # are the proven loom_b4_r1_pin_cache lib build; plus `misuse-checks` —
+    # loom CI runs --release so debug_assertions is off, and the model asserts
+    # the exact-start rejection at the `SidecarBitmap::publish` gate, which is
+    # gated on misuse-checks || debug_assertions).
+    - name: class tile record actual-source model
+      run: |
+        set -o pipefail
+        cargo test --release --features "alloc-core alloc-xthread internals misuse-checks tagged-index-stack/loom" \
+          --test loom_class_tile_issue_actual 2>&1 | tee "$RUNNER_TEMP/loom-class-tile.log"
+        grep -F "test loom_class_tile_scalar_issue_readback_full_geometry_and_same_tile_transitions ... ok" "$RUNNER_TEMP/loom-class-tile.log"
+        grep -F "test loom_class_tile_issue_races_reader_and_cut_resolves_record_class ... ok" "$RUNNER_TEMP/loom-class-tile.log"
+        grep -F "test loom_class_tile_same_tile_post_cut_publisher_schedule ... ok" "$RUNNER_TEMP/loom-class-tile.log"
+        grep -F "test loom_class_tile_reset_vs_reader_and_cut_zeroed_intermediate ... ok" "$RUNNER_TEMP/loom-class-tile.log"
+      shell: bash
     # NL-3: reclaim and owner teardown without the per-block liveness byte (the
     # byte only rejects misuse). The models mount the production sidecar and
     # bitmap sources; they do not cover the raw-pointer reclaim itself.

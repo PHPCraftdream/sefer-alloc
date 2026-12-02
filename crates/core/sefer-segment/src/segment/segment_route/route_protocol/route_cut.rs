@@ -13,6 +13,7 @@ impl RouteCut<'_> {
         self.inner.is_empty()
     }
 
+    #[inline]
     pub fn pop(&mut self) -> Option<RouteRecord> {
         self.inner.pop().map(|record| RouteRecord {
             offset: record.offset,

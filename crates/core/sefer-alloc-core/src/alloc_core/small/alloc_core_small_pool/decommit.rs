@@ -126,7 +126,7 @@ impl AllocCore {
         }
         // SAFETY: `base` is the canonical registered segment root resolved under the allocator's table/route ownership protocol; the header stays mapped and live for this read (`SegmentHeader::kind_at` # Safety).
         let mut meta = unsafe { crate::alloc_core::segment_header::SegmentMeta::new(base) };
-        Self::decommit_empty_segment_impl(&mut meta, base, false);
+        Self::decommit_empty_segment_impl(&mut meta, base, false, Some(&self.table));
         true
     }
 
@@ -138,7 +138,7 @@ impl AllocCore {
     /// `docs/checkpoints/2026-07-08-perf4-decommit-churn-investigation.md`.
     #[cfg(feature = "alloc-decommit")]
     pub(super) fn decommit_empty_segment_for_release(meta: &mut SegmentMeta, base: *mut u8) {
-        Self::decommit_empty_segment_impl(meta, base, true);
+        Self::decommit_empty_segment_impl(meta, base, true, None);
     }
 
     /// `release_follows == true` selects the minimal reset before whole-
@@ -146,7 +146,16 @@ impl AllocCore {
     /// explicit decommit-retain test hook, not production pool admission.
     #[cfg(feature = "alloc-decommit")]
     #[inline]
-    fn decommit_empty_segment_impl(meta: &mut SegmentMeta, base: *mut u8, release_follows: bool) {
+    fn decommit_empty_segment_impl(
+        meta: &mut SegmentMeta,
+        base: *mut u8,
+        release_follows: bool,
+        // Owner's route table (task #256 §4.7): `Some` only on the retained
+        // leg, where the segment stays registered and the sidecar class state
+        // must be reset through the owner route slots. The release leg passes
+        // `None` (the whole reservation — route included — goes away).
+        routes: Option<&crate::alloc_core::segment_table::SegmentTable>,
+    ) {
         // Test seam: count the invocation (diagnostic; relaxed). Counted on BOTH
         // variants so the soak / regression tests (`dbg_decommit_count`) observe
         // the same number of decommit events as before this optimization.
@@ -270,6 +279,30 @@ impl AllocCore {
                     end_byte - start_byte,
                 );
             }
+        }
+        // 2e. Task #256 §4.7: invalidate the route sidecar's class state (all
+        //     tile records + every promoted leaf's class bytes) BEFORE the
+        //     segment is flagged decommitted, so a recommitted/reissued
+        //     segment can never serve a stale class code through the
+        //     tile-first `encoded` reader or a leaf-byte fallback. The reset
+        //     goes through the OWNER route-slot path (`SegmentTable` →
+        //     `RouteSlots::reset_small_sidecar`, validated by base + segment
+        //     id) — never a global directory scan. Retained leg only.
+        if let Some(routes) = routes {
+            // SAFETY: `routes` is `Some` only on the retained leg, whose sole
+            // route-carrying caller is the `unsafe fn` hook
+            // `dbg_force_decommit_retain_for` — it resolved `ptr` to the
+            // table-owned canonical segment root via `canonical_base_of` +
+            // `contains_base_ro` and the `Small`-kind check, so `base` is a
+            // live, mapped, registered Small root (hook owner-root), and its
+            // `# Safety` contract puts `live_count == 0` (and owner-exclusive
+            // access) on the caller. The reset bridge itself dereferences the
+            // header (`SegmentHeader::segment_id_at`) only under that proof.
+            #[allow(unsafe_code)]
+            // `unsafe fn` reset-bridge call under the hook's owner-root / live_count==0 contract.
+            unsafe {
+                routes.reset_small_sidecar_for_decommit(base)
+            };
         }
         // 3. Flag the segment decommitted so the next `carve_block` recommits.
         meta.set_decommitted(true);

@@ -182,7 +182,7 @@ pub(crate) mod segment {
 // Atomic seam: the `#[path]`-included production files resolve `super::`
 // atomics; these names ARE loom's.
 pub(crate) use loom::sync::atomic::{
-    fence, AtomicBool, AtomicPtr, AtomicU64, AtomicU8, AtomicUsize, Ordering,
+    fence, AtomicBool, AtomicPtr, AtomicU16, AtomicU64, AtomicU8, AtomicUsize, Ordering,
 };
 
 // Pass 9.1: the source-included `route_directory.rs` / `pin.rs` resolve
@@ -236,6 +236,16 @@ mod alloc_core {
     pub(crate) mod size_classes {
         pub const MIN_BLOCK: usize = 16;
         pub const SMALL_CLASS_COUNT: usize = 49;
+        /// Loom-model mirror of the production `SizeClasses::block_size`: a tiny
+        /// all-sub-1KiB table, so the `leaf_classes.rs` tile-mode predicate
+        /// (`block_size(class) >= 1024`) is false for every model class and the
+        /// model keeps exercising the leaf paths only.
+        pub struct SizeClasses;
+        impl SizeClasses {
+            pub const fn block_size(idx: usize) -> usize {
+                16 * (idx + 1)
+            }
+        }
     }
     pub(crate) mod segment_layout {
         pub const SIDECAR_WORD_BYTES: usize =

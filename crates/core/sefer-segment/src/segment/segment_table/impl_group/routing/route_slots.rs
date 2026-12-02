@@ -18,7 +18,7 @@ use crate::alloc_core::remote_bitmap::{ClassLeaves, LeafCursor};
 use crate::alloc_core::segment_header::SegmentHeader;
 use crate::alloc_core::segment_header::SegmentKind;
 use crate::alloc_core::segment_route::{RouteDirectory, RouteKind, RouteRegistration, RouteScan};
-use crate::alloc_core::size_classes::MIN_BLOCK;
+use crate::alloc_core::size_classes::{SizeClasses, MIN_BLOCK};
 
 use super::issue_transaction::IssueTransaction;
 use super::MAX_SEGMENTS;
@@ -243,10 +243,15 @@ impl RouteSlots {
         let sidecar = route
             .small_sidecar()
             .unwrap_or_else(|| fatal(b"route_slots: issue run on non-Small route\n"));
+        // One-time tile-mode classification of `class` (grow64 hot path:
+        // one `SizeClasses::block_size` lookup per RUN, not per block).
+        let tile_mode = usize::from(class) < crate::alloc_core::size_classes::SMALL_CLASS_COUNT
+            && SizeClasses::block_size(usize::from(class)) >= 1024;
         RoutedIssueRun {
             classes: sidecar.classes(),
             class,
             cursor: None,
+            tile_mode,
         }
     }
 
@@ -298,6 +303,26 @@ impl RouteSlots {
         route.claim_large_pending().is_some()
     }
 
+    /// Owner-only retained-decommit reset (task #256 §4.7): clear the sidecar
+    /// class state of the live Small route in slot `index`, validated against
+    /// `base`. Owner route-slot path only — never a global directory scan.
+    pub(super) fn reset_small_sidecar(&self, index: usize, base: *mut u8) {
+        if index >= self.cap {
+            fatal(b"route_slots: sidecar reset index out of range\n");
+        }
+        // SAFETY: owner-only access to an initialized live route slot.
+        let route = unsafe { &*self.slots.add(index) }
+            .as_ref()
+            .unwrap_or_else(|| fatal(b"route_slots: sidecar reset on empty route slot\n"));
+        if route.root() != base {
+            fatal(b"route_slots: sidecar reset base does not match route root\n");
+        }
+        let sidecar = route
+            .small_sidecar()
+            .unwrap_or_else(|| fatal(b"route_slots: sidecar reset on non-Small route\n"));
+        sidecar.reset_class_codes();
+    }
+
     pub(super) fn remove(&mut self, index: usize) {
         if index >= self.cap {
             fatal(b"route_slots: remove index out of range\n");
@@ -326,9 +351,21 @@ pub(super) struct RoutedIssueRun<'a> {
     classes: &'a ClassLeaves,
     class: u8,
     cursor: Option<LeafCursor>,
+    /// Tile-mode classification of `class`, computed ONCE at construction
+    /// (task #256 grow64 hot path): the per-block loops below take one
+    /// boolean-field branch per group/run instead of a per-block
+    /// `SizeClasses::block_size` table lookup. Semantics identical to the
+    /// old per-call `tile_mode()` predicate (§3.4/§4.6).
+    tile_mode: bool,
 }
 
 impl RoutedIssueRun<'_> {
+    /// Tile-mode predicate for this run's class (task #256 §3.4/§4.6): the
+    /// cutoff is the class's block size (>= 1024 B), never a class index.
+    /// Tile runs bypass every leaf operation (no promote, no cursor, no leaf
+    /// stores); their only mutation is the owner's Release tile-record store.
+    /// The predicate is evaluated ONCE in `prepare_small_issue_run` and
+    /// cached in `Self::tile_mode`; per-block code reads the cached bool.
     // These `#[inline]` hints give `AllocCore::try_carve_batch` caller-local
     // copies for block issue. Without the tuned set after crate extraction,
     // LLVM emitted ~2 more instructions per block. CI ghost-zero-cost probe
@@ -341,6 +378,13 @@ impl RoutedIssueRun<'_> {
         let granule = off / MIN_BLOCK;
         if off >= SEGMENT || !off.is_multiple_of(MIN_BLOCK) {
             return false;
+        }
+        // Tile-mode run (>= 4 KiB per-block preflight reaches here through
+        // `IssueRun::prepare_for`): geometry is the only validation and the
+        // tile store is infallible, so the per-block prepare is a tautology —
+        // no leaf promotion, no resource failure (task #256 §3.4).
+        if self.tile_mode {
+            return true;
         }
         // The hoist: same-leaf blocks cost two shifts + compare, zero atomics.
         if self
@@ -377,6 +421,13 @@ impl RoutedIssueRun<'_> {
         {
             return false;
         }
+        // Tile-mode grouped preflight (task #256 §3.4): the full range
+        // geometry is validated above and the tile-record store is
+        // infallible, so there is NO resource failure to preflight — return
+        // true without touching leaves (leaf promote is bypassed).
+        if self.tile_mode {
+            return true;
+        }
         let granule = start as usize / MIN_BLOCK;
         let stride = stride as usize / MIN_BLOCK;
         self.classes
@@ -386,6 +437,11 @@ impl RoutedIssueRun<'_> {
     /// Resolve once at the start of each contiguous leaf group.
     #[inline]
     pub(super) fn select_leaf(&mut self, offset: u32) {
+        // Tile-mode grouped issue has no leaf to select; the per-block tile
+        // stores in `issue_leaf_group` need no cursor.
+        if self.tile_mode {
+            return;
+        }
         let granule = offset as usize / MIN_BLOCK;
         self.cursor = Some(
             self.classes
@@ -398,6 +454,12 @@ impl RoutedIssueRun<'_> {
     /// `granule_in_leaf` is a valid start in the selected cursor's leaf.
     #[inline]
     pub(super) unsafe fn commit_leaf_local(&mut self, granule_in_leaf: usize) {
+        // Tile-mode runs never select a leaf cursor; their grouped issue goes
+        // through `issue_leaf_group`'s tile branch, so this leaf-local half is
+        // unreachable for them (a silent skip would drop the class record).
+        if self.tile_mode {
+            fatal(b"route_slots: commit_leaf_local on tile-mode run\n");
+        }
         let cursor = self
             .cursor
             .as_ref()
@@ -423,6 +485,30 @@ impl RoutedIssueRun<'_> {
         slots: &mut [*mut u8],
         reverse_slots: bool,
     ) {
+        // Tile-mode grouped issue: one Release tile-record store per block
+        // start instead of a leaf byte (leaf promote bypassed entirely); the
+        // owner-only single-writer record store replaces the cursor's leaf
+        // store per start (task #256 §4.2.1). Slot-to-block mapping keeps the
+        // caller's MAG reverse contract. No cursor is needed (tile-mode
+        // `select_leaf` is a no-op), so this branch precedes the cursor
+        // resolution.
+        if self.tile_mode {
+            let mut block_off = start_offset as usize;
+            if reverse_slots {
+                for slot in slots.iter_mut().rev() {
+                    *slot = Node::deref(base, block_off);
+                    self.classes.issue_tile(block_off / MIN_BLOCK, self.class);
+                    block_off += stride as usize;
+                }
+            } else {
+                for slot in slots.iter_mut() {
+                    *slot = Node::deref(base, block_off);
+                    self.classes.issue_tile(block_off / MIN_BLOCK, self.class);
+                    block_off += stride as usize;
+                }
+            }
+            return;
+        }
         let cursor = self
             .cursor
             .as_ref()
@@ -469,6 +555,13 @@ impl RoutedIssueRun<'_> {
             "batch issue commit offset not block aligned"
         );
         let granule = off / MIN_BLOCK;
+        // Tile-mode per-block commit (>= 4 KiB preflight route,
+        // `IssueRun::issue_per_block` -> here): one Release tile-record store,
+        // no leaf access, no cursor (task #256 §4.2.1).
+        if self.tile_mode {
+            self.classes.issue_tile(granule, self.class);
+            return;
+        }
         let same_leaf = self
             .cursor
             .as_ref()
