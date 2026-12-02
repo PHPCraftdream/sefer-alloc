@@ -59,13 +59,6 @@ use sefer_alloc::{AllocCore, SegmentLayout};
 /// carve of a fresh routed core at exactly this segment offset.
 const PRIM_PAYLOAD_START: usize = SegmentLayout::PRIMORDIAL_META_END;
 
-/// The bump alignment the carve paths use
-/// (`alloc_core_small_impl.rs`: `align_up(bump, block_size)`, ANY positive
-/// alignment — ceiling division, not a power-of-two mask).
-fn align_up(x: usize, a: usize) -> usize {
-    x.div_ceil(a) * a
-}
-
 fn seg_off(p: *mut u8) -> usize {
     p.addr() & (SegmentLayout::SEGMENT - 1)
 }
@@ -545,49 +538,6 @@ fn sub_tile_grouped_and_scalar_leaf_route_controls() {
     assert_eq!(class_at(unsafe { s.add(16) }), None);
     assert!(SmallSidecar::leaf_prepared_for_test(s.addr()));
 }
-
-/// Owner-issue coexistence control: a sub-1 KiB start issued while a
-/// different pending large start is simultaneously recorded IN THE SAME
-/// 1 KiB tile must preserve the large record — exercising the exact-local
-/// guard (`clear_tile_if_this_start`) and the store-wide-clear
-/// counterfactual of the tile-record store on the real owner issue path.
-///
-/// GEOMETRY CORRECTION (task #256 follow-up item 2, replaces the previous
-/// revision's class-1504 choice): the first layout correction correctly
-/// derived `PRIM_PAYLOAD_START` but picked the 1504 B class, which under the
-/// real `P = 389120` puts the large start at `P + 1920` — a DIFFERENT tile
-/// from the small start, so the exact-local same-tile guard was no longer
-/// covered by this test. This revision uses the EXACT existing 1200 B class
-/// (`SegmentLayout::SIZE_CLASS_TABLE` row `... 1200, 1504, 1888 ...`, pinned
-/// at runtime via `exact_class`): production `align_up(P + 512, 1200)` is
-/// `P + 880`, which lands in the SAME 1 KiB tile as the small start at `P`
-/// (tile `P / 1024` == `(P + 880) / 1024`), with DISTINCT tile-local
-/// granules (`P % 1024 / 16 == 0` vs `(P + 880) % 1024 / 16 == 55`) and the
-/// SAME sidecar pending word (`(P / 16) / 64 == ((P + 880) / 16) / 64`).
-/// All of those relations are asserted from formulas over the derived `P`,
-/// never from literals.
-///
-/// Geometry (recomputed from the sources):
-/// * `P = PRIM_PAYLOAD_START = SegmentLayout::PRIMORDIAL_META_END` (derived;
-///   4 KiB PAGE-aligned, hence 1024-aligned). The owner's first 16-byte
-///   `alloc` carves at `P` and its REFILL_BATCH = 31 extras leave the SHARED
-///   segment bump at `P + 512` (the 31 extras `P+16..P+512` sit on the
-///   16-class free list).
-/// * The large start is `align_up(P + 512, 1200)`, computed from the derived
-///   P. Under the pinned metadata footprint (`P % 1200 == 320`) this is
-///   `P + 880` — inside the small's tile. The large block
-///   `[P + 880, P + 880 + 1200)` still does NOT overlap the small
-///   `[P, P+16)`.
-/// * Tile indices (addr/1024): small `P / 1024`; large `(P + 880) / 1024` —
-///   the SAME tile under the pinned footprint, so the coexistence guard
-///   exercised is the exact-local one within a single tile.
-///
-/// Counterfactual: an unconditional (store-wide) tile-record clear on the
-/// leaf-side issue transition would zero the large start's record, and
-/// `class_at(large)` would flip from Some to None after the
-/// small re-issue — red. Without the small issue there is nothing to clear,
-/// so the large assertion alone would be green on any code; the pairing is
-/// the test.
 
 /// Forced prepare failure-before-mutation on the production batch carve
 /// (`try_carve_batch` → routed `IssueRun::prepare_range` →
