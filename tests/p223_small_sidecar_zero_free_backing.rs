@@ -47,8 +47,8 @@ const CHUNKS: usize = 64; // ClassLeaves slab chunks (LEAVES / 16 chunk leaves)
 
 /// Serialization mechanism for ALL counter-snapshot assertions in this
 /// file: the counters (`sidecar_backing_counts_for_test`,
-/// `explicit_sidecar_fill_words_for_test`, `system_totals_for_test`) are
-/// PROCESS-lifetime relaxed statics shared with the rest of the test
+/// `explicit_sidecar_fill_words_for_test`, `slab_release_counts_for_test`,
+/// `system_totals_for_test`) are PROCESS-lifetime relaxed statics shared with the rest of the test
 /// binary, and libtest runs `#[test]` fns on parallel worker threads —
 /// without a lock, another test's registration interleaves between a
 /// snapshot and its matching delta read and contaminates the delta. The
@@ -387,6 +387,252 @@ fn vmem_backed_routes_publish_and_drain_on_many_segments() {
     );
 }
 
+/// Counterfactual: using the 4 KiB floor rather than runtime geometry fails 16/64 KiB expectations;
+/// removing the slab-fit guard permits an overlarge rounded span to be treated as poolable.
+#[test]
+fn slab_geometry_uses_runtime_pages_and_declines_oversize() {
+    const SLAB: usize = 2 * 1024 * 1024;
+    let bytes = size_of::<SmallSidecar>();
+    for page in [4 * 1024, 16 * 1024, 64 * 1024] {
+        let expected = bytes.checked_add(page - 1).unwrap() & !(page - 1);
+        let span = SmallSidecar::slab_span_geometry_for_test(bytes, page).unwrap();
+        assert_eq!(span, expected, "page size {page}");
+        assert!(span <= SLAB, "sidecar span must fit the slab");
+        let slab_base = SLAB;
+        for index in 0..4 {
+            let start = slab_base + index * span;
+            assert_eq!(start % page, 0, "span {index}, page size {page}");
+            if index > 0 {
+                assert_eq!(start - span, slab_base + (index - 1) * span);
+            }
+        }
+    }
+    assert_eq!(
+        SmallSidecar::slab_span_geometry_for_test(SLAB + 1, 64 * 1024),
+        None,
+        "a rounded geometry larger than the 2 MiB slab must decline pooling"
+    );
+    assert_eq!(
+        SmallSidecar::slab_span_geometry_for_test(usize::MAX, 64 * 1024),
+        None,
+        "rounding overflow must decline pooling"
+    );
+}
+
+/// Capability-gated, isolated refusal oracle. Counterfactuals: if the test hook is removed/ignored on
+/// a supported host, the slab activation assertion fails; routing registrations away from private VM
+/// spans fails the VM/slab/address/counter oracles, and skipping zero initialization fails the
+/// exhaustive per-sidecar `assert_zero_state` reads. The child isolates process-wide monotone
+/// `SPANS.refused` while the parent's probe stays independent of pool diagnostics.
+#[cfg(all(not(miri), target_os = "linux"))]
+#[test]
+fn slab_advice_refusal_keeps_private_spans_zeroed() {
+    const CHILD_ENV: &str = "SEFER_P223_SLAB_REFUSAL_CHILD";
+    if std::env::var_os(CHILD_ENV).is_none() {
+        if !supports_advised_slab_release() {
+            return;
+        }
+        let output = std::process::Command::new(std::env::current_exe().expect("test executable"))
+            .args([
+                "--exact",
+                "slab_advice_refusal_keeps_private_spans_zeroed",
+                "--nocapture",
+            ])
+            .env(CHILD_ENV, "1")
+            .output()
+            .expect("run isolated slab-refusal child");
+        assert!(
+            output.status.success(),
+            "isolated slab-refusal child failed\nstdout:\n{}\nstderr:\n{}",
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr)
+        );
+        return;
+    }
+
+    assert!(
+        supports_advised_slab_release(),
+        "the isolated child must retain the independent OS capability probe"
+    );
+    let _guard = TEST_LOCK.lock().unwrap();
+    let counts_before = SmallSidecar::sidecar_backing_counts_for_test();
+    let slab_before = SmallSidecar::slab_backed_sidecars_for_test();
+    assert_eq!(
+        slab_before, 0,
+        "isolated child starts with no slab-backed sidecars"
+    );
+    // Isolated process: SPANS.refused is process-wide and monotone. The first
+    // threshold-crossing slab advice attempt must be treated as refused.
+    SmallSidecar::refuse_slab_advice_for_test(1);
+    const N: usize = 8;
+    let directory = RouteDirectory::new();
+    let mut reservations = Vec::with_capacity(N);
+    let mut routes = Vec::with_capacity(N);
+    let mut addresses = Vec::with_capacity(N);
+    for _ in 0..N {
+        let reservation = seg_reservation();
+        let root = reservation.as_ptr();
+        let route = register_small(&directory, root);
+        let sidecar = route.small_sidecar().unwrap();
+        addresses.push(std::ptr::from_ref(sidecar) as usize);
+        assert_zero_state(&directory, root, sidecar);
+        routes.push(route);
+        reservations.push(reservation);
+    }
+    let counts_registered = SmallSidecar::sidecar_backing_counts_for_test();
+    assert_eq!(
+        counts_registered.0 - counts_before.0,
+        N,
+        "all registrations are VM-backed"
+    );
+    assert_eq!(counts_registered.2, counts_before.2, "no System fallback");
+    assert_eq!(
+        SmallSidecar::slab_backed_sidecars_for_test(),
+        slab_before,
+        "forced first slab-advice refusal keeps every registration on a private VM span; without the hook, a supported host activates the slab and this assertion fails"
+    );
+    addresses.sort_unstable();
+    assert!(
+        addresses.windows(2).all(|pair| pair[0] != pair[1]),
+        "every live sidecar must have a distinct private span address"
+    );
+    drop(routes);
+    let counts_released = SmallSidecar::sidecar_backing_counts_for_test();
+    assert_eq!(
+        counts_released.1 - counts_before.1,
+        N,
+        "every VM registration is released"
+    );
+    assert_eq!(counts_released.3, counts_before.3, "no heap release");
+    assert_eq!(
+        counts_released.0 - counts_before.0,
+        counts_released.1 - counts_before.1,
+        "private VM registration and release counters balance"
+    );
+    drop(reservations);
+}
+
+#[cfg(all(not(miri), target_os = "linux"))]
+#[test]
+fn slab_zero_probe_failure_keeps_private_spans_zeroed() {
+    const CHILD_ENV: &str = "SEFER_P223_SLAB_ZERO_PROBE_CHILD";
+    if std::env::var_os(CHILD_ENV).is_none() {
+        if !supports_advised_slab_release() {
+            return;
+        }
+        let output = std::process::Command::new(std::env::current_exe().expect("test executable"))
+            .args([
+                "--exact",
+                "slab_zero_probe_failure_keeps_private_spans_zeroed",
+                "--nocapture",
+            ])
+            .env(CHILD_ENV, "1")
+            .output()
+            .expect("run isolated slab-zero-probe child");
+        assert!(
+            output.status.success(),
+            "isolated slab-zero-probe child failed\nstdout:\n{}\nstderr:\n{}",
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr)
+        );
+        return;
+    }
+
+    assert!(
+        supports_advised_slab_release(),
+        "the isolated child must retain the independent OS capability probe"
+    );
+    let _guard = TEST_LOCK.lock().unwrap();
+    let counts_before = SmallSidecar::sidecar_backing_counts_for_test();
+    let slab_before = SmallSidecar::slab_backed_sidecars_for_test();
+    assert_eq!(
+        slab_before, 0,
+        "isolated child starts with no slab-backed sidecars"
+    );
+    SmallSidecar::fail_slab_zero_probe_for_test(1);
+    const N: usize = 8;
+    let directory = RouteDirectory::new();
+    let mut reservations = Vec::with_capacity(N);
+    let mut routes = Vec::with_capacity(N);
+    let mut addresses = Vec::with_capacity(N);
+    for _ in 0..N {
+        let reservation = seg_reservation();
+        let root = reservation.as_ptr();
+        let route = register_small(&directory, root);
+        let sidecar = route.small_sidecar().unwrap();
+        addresses.push(std::ptr::from_ref(sidecar) as usize);
+        assert_zero_state(&directory, root, sidecar);
+        routes.push(route);
+        reservations.push(reservation);
+    }
+    let counts_registered = SmallSidecar::sidecar_backing_counts_for_test();
+    assert_eq!(
+        counts_registered.0 - counts_before.0,
+        N,
+        "all registrations are VM-backed"
+    );
+    assert_eq!(counts_registered.2, counts_before.2, "no System fallback");
+    assert_eq!(
+        SmallSidecar::slab_backed_sidecars_for_test(),
+        slab_before,
+        "a failed first-page zero-state probe keeps every registration on a private VM span; removing the probe leaves the injected fault unused and activates the slab on a supported host"
+    );
+    addresses.sort_unstable();
+    assert!(
+        addresses.windows(2).all(|pair| pair[0] != pair[1]),
+        "every live sidecar must have a distinct private span address"
+    );
+    drop(routes);
+    let counts_released = SmallSidecar::sidecar_backing_counts_for_test();
+    assert_eq!(
+        counts_released.1 - counts_before.1,
+        N,
+        "every VM registration is released"
+    );
+    assert_eq!(counts_released.3, counts_before.3, "no heap release");
+    assert_eq!(
+        counts_released.0 - counts_before.0,
+        counts_released.1 - counts_before.1,
+        "private VM registration and release counters balance"
+    );
+    drop(reservations);
+}
+
+#[cfg(all(not(miri), target_os = "linux"))]
+fn supports_advised_slab_release() -> bool {
+    const PAGE: usize = 4 * 1024;
+    const SLAB: usize = 2 * 1024 * 1024;
+    if aligned_vmem::page_size() != PAGE {
+        return false;
+    }
+    let Some(slab_probe) = aligned_vmem::reserve_aligned(SLAB, SLAB) else {
+        return false;
+    };
+    if !slab_probe.advise_huge_pages() {
+        return false;
+    }
+    let span = match SmallSidecar::slab_span_geometry_for_test(size_of::<SmallSidecar>(), PAGE) {
+        Some(span) => span,
+        None => return false,
+    };
+    let start = 3 * span;
+    let end = start + span;
+    if end > SLAB {
+        return false;
+    }
+    // SAFETY: the probe reservation is private to this function and covers [0, SLAB): the sentinel
+    // byte is mapped and exclusively owned.
+    let sentinel = unsafe { slab_probe.as_ptr().add(start) };
+    unsafe { sentinel.write_volatile(0xA5) };
+    let advised = matches!(
+        unsafe { aligned_vmem::try_decommit(slab_probe.as_ptr(), start, end) },
+        Ok(aligned_vmem::DecommitOutcome::Advised)
+    );
+    // The postcondition the pool probes at its first slab: an accepted request is not proof of a
+    // discard (qemu user mode answers success without discarding), so the byte must read back zero.
+    advised && unsafe { sentinel.read_volatile() } == 0
+}
+
 /// Task #252: while at least 4 VM-backed sidecars are alive, a new sidecar span is carved from a
 /// 2 MiB huge-page slab pool (`SmallSidecarBacking::Slab`) instead of a private mapping: no
 /// per-segment `mmap` and one huge fault per slab instead of about ten 4 KiB faults per sidecar in
@@ -399,11 +645,16 @@ fn vmem_backed_routes_publish_and_drain_on_many_segments() {
 /// a released slab sidecar is the one the next registration receives (LIFO free list), and every
 /// pending word, leaf slot and class code reads zero after the previous owner dirtied it (a recycled
 /// span that skipped its zeroing fails the exhaustive read); balance — every registration is released
-/// exactly once (the existing VM counter pair). Linux only (the pool is off elsewhere) and not run
-/// under miri (the pool is disabled there).
+/// exactly once (the existing VM counter pair). The advised-release oracle below runs only after a
+/// runtime 4 KiB page check, a slab-huge-advice probe, and actual decommit probe over the 4 KiB
+/// rounded span geometry return advised. Counterfactual: mutating the release endpoint to
+/// `start + span - 1` makes its range malformed, so advised stays flat and memset increments instead.
 #[cfg(all(not(miri), target_os = "linux"))]
 #[test]
 fn dense_heap_sidecars_come_from_the_slab_and_recycle_zeroed() {
+    if !supports_advised_slab_release() {
+        return;
+    }
     // `SLAB_FROM_SIDECAR` of `small_sidecar_backing.rs`.
     const SLAB_THRESHOLD: usize = 4;
     const N: usize = 8;
@@ -438,6 +689,7 @@ fn dense_heap_sidecars_come_from_the_slab_and_recycle_zeroed() {
     // Dirty the last (slab) sidecar through the real issue path, then release it.
     let last = routes.pop().unwrap();
     let addr = std::ptr::from_ref(last.small_sidecar().unwrap()) as usize;
+    let release_before = SmallSidecar::slab_release_counts_for_test();
     // Task #256 tile-record dirtying: the EXACT 1 KiB class (pinned against
     // the real class table, not assumed) is tile-mode
     // (`block_size(class) >= 1024`), so issuing at offset 1024 stores a
@@ -466,6 +718,16 @@ fn dense_heap_sidecars_come_from_the_slab_and_recycle_zeroed() {
         assert!(last.issue_small(*offset, class), "issue {offset}");
     }
     drop(last);
+    let release_after = SmallSidecar::slab_release_counts_for_test();
+    assert_eq!(
+        release_after.0 - release_before.0,
+        1,
+        "the capability-probed runtime-page slab span release must be advised"
+    );
+    assert_eq!(
+        release_after.1, release_before.1,
+        "a well-formed advised release must not take the memset fallback"
+    );
     let reservation = reservations.pop().unwrap();
     let root = reservation.as_ptr();
     let reused = register_small(&directory, root);
@@ -496,5 +758,116 @@ fn dense_heap_sidecars_come_from_the_slab_and_recycle_zeroed() {
         counts_end.1 - counts_before.1,
         counts_end.0 - counts_before.0,
         "every VM-backed registration is released exactly once"
+    );
+}
+
+/// Task #267: the slab threshold reads ONE process-wide live VM-backed sidecar counter, so sidecars
+/// held simultaneously by five SEPARATE `RouteDirectory` instances — each directory holding exactly
+/// one live sidecar, i.e. as sparse as a dedicated small heap — jointly cross the
+/// `SLAB_FROM_SIDECAR` threshold: the first four live VM-backed sidecars produce zero slab-backed
+/// registrations and the fifth produces exactly one. Naming caveat: a `RouteDirectory` is the
+/// public owner boundary for route registrations, not itself a heap object; the sidecar backing
+/// pool is process-global, so a per-directory registration is the closest public representation
+/// of a sidecar owned by a distinct small heap — which is exactly what the process-wide counter
+/// must aggregate. Counterfactuals: (1) per-directory (or per-heap) counting would see at most
+/// one live sidecar per directory — below the threshold of 4 everywhere — so NO slab-backed
+/// registration would occur and the fifth registration would stay on a private span, red here;
+/// (2) the replaced estimate subtracted two INDEPENDENT Relaxed monotone diagnostic loads
+/// (`VMEM_BACKED_SIDECARS` minus `VMEM_SIDECAR_RELEASES`), which is not a single snapshot — a
+/// concurrent registration or release between the two loads makes the estimate stale, while the
+/// dedicated live counter is read with exactly one load. The isolated child keeps the monotone
+/// process-wide pool state (`SPANS`, advice refusal) out of the parent process, and the child
+/// re-runs the independent OS capability probe: real 4 KiB pages, slab `advise_huge_pages`, and
+/// an actual advised-decommit probe over the rounded span geometry.
+#[cfg(all(not(miri), target_os = "linux"))]
+#[test]
+fn slab_threshold_counts_sidecars_process_wide_across_directories() {
+    const CHILD_ENV: &str = "SEFER_P223_SLAB_PROCESS_WIDE_CHILD";
+    if std::env::var_os(CHILD_ENV).is_none() {
+        if !supports_advised_slab_release() {
+            return;
+        }
+        let output = std::process::Command::new(std::env::current_exe().expect("test executable"))
+            .args([
+                "--exact",
+                "slab_threshold_counts_sidecars_process_wide_across_directories",
+                "--nocapture",
+            ])
+            .env(CHILD_ENV, "1")
+            .output()
+            .expect("run isolated process-wide-threshold child");
+        assert!(
+            output.status.success(),
+            "isolated process-wide-threshold child failed\nstdout:\n{}\nstderr:\n{}",
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr)
+        );
+        return;
+    }
+
+    assert!(
+        supports_advised_slab_release(),
+        "the isolated child must retain the independent OS capability probe"
+    );
+    let _guard = TEST_LOCK.lock().unwrap();
+    // `SLAB_FROM_SIDECAR` of `small_sidecar_backing.rs`.
+    const SLAB_THRESHOLD: usize = 4;
+    const N: usize = 5;
+    let counts_before = SmallSidecar::sidecar_backing_counts_for_test();
+    let live_before = SmallSidecar::live_vmem_backed_sidecars_for_test();
+    let slab_before = SmallSidecar::slab_backed_sidecars_for_test();
+    let mut directories: Vec<RouteDirectory> = Vec::with_capacity(N);
+    let mut reservations = Vec::with_capacity(N);
+    let mut routes = Vec::with_capacity(N);
+    for i in 0..N {
+        directories.push(RouteDirectory::new());
+        let directory = directories.last().unwrap();
+        let reservation = seg_reservation();
+        let root = reservation.as_ptr();
+        routes.push(register_small(directory, root));
+        reservations.push(reservation);
+        // The live counter is the threshold input: exactly i + 1 VM-backed sidecars are alive
+        // process-wide, across all five directories.
+        assert_eq!(
+            SmallSidecar::live_vmem_backed_sidecars_for_test() - live_before,
+            i + 1,
+            "the dedicated live counter tracks every VM-backed registration process-wide"
+        );
+        // Registrations 1..=4 (live < SLAB_THRESHOLD) stay on private spans; only the fifth
+        // (live == SLAB_THRESHOLD) takes a slab span.
+        let expected_slab = usize::from(i + 1 >= SLAB_THRESHOLD);
+        assert_eq!(
+            SmallSidecar::slab_backed_sidecars_for_test() - slab_before,
+            expected_slab,
+            "with {i} prior live sidecars across separate directories the registration must {} \
+             the slab pool; per-directory counting would keep every directory below the threshold",
+            if expected_slab == 1 {
+                "take a span from"
+            } else {
+                "avoid"
+            }
+        );
+    }
+    let counts_registered = SmallSidecar::sidecar_backing_counts_for_test();
+    assert_eq!(
+        counts_registered.0 - counts_before.0,
+        N,
+        "all five registrations are VM-backed"
+    );
+    assert_eq!(counts_registered.2, counts_before.2, "no System fallback");
+    drop(routes);
+    drop(directories);
+    drop(reservations);
+    let counts_end = SmallSidecar::sidecar_backing_counts_for_test();
+    assert_eq!(
+        counts_end.1 - counts_before.1,
+        counts_end.0 - counts_before.0,
+        "every VM-backed registration is released exactly once"
+    );
+    assert_eq!(counts_end.3, counts_before.3, "no heap release");
+    assert_eq!(
+        SmallSidecar::live_vmem_backed_sidecars_for_test(),
+        live_before,
+        "the live counter returns to its baseline after the matching owner releases"
     );
 }

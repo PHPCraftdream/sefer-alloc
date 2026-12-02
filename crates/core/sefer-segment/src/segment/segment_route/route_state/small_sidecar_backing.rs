@@ -41,40 +41,49 @@
 //!
 //! ## Kernel cost (stated bound)
 //!
-//! The VM path enters the kernel exactly twice per segment cycle: one
-//! reserve (`mmap` / `VirtualAlloc`) at registration and one release
-//! (`munmap` / `VirtualFree`) at last-pin unlink; there is no per-page
-//! decommit and no recommit call. Page faults stay proportional to the
-//! pages actually touched (registration touches only the page holding the
-//! backing tag; the historical path memset-dirtied all ~11 pages).
+//! The private-span VM path enters the kernel exactly twice per segment cycle: one reserve
+//! (`mmap` / `VirtualAlloc`) at registration and one release (`munmap` / `VirtualFree`) at last-pin
+//! unlink; there is no per-page decommit and no recommit call. Slab activation adds one process-wide
+//! first-slab discard probe before huge-page advice. Page faults stay proportional to the pages
+//! actually touched (registration touches only the page holding the backing tag; the historical path
+//! memset-dirtied all ~11 pages).
 //!
 //! ## Slab spans (dense heaps, task #252)
 //!
-//! A private span is a separate anonymous mapping at 4 KiB page granularity, so a heap with
-//! hundreds of segments pays one `mmap`, a TLB entry and about ten 4 KiB page faults per segment
+//! A private span is a separate anonymous mapping rounded to the runtime OS page size, so a heap
+//! with hundreds of segments pays one `mmap`, a TLB entry and about ten 4 KiB page faults per segment
 //! for its sidecar (about 3,100 of the 15,900 page faults of the `growmix` judge on a hosted
-//! runner, attributed in task #252). While at least `SLAB_FROM_SIDECAR` VM-backed sidecars are
-//! alive, a new span is instead carved from a
+//! runner, attributed in task #252). While the process-wide live VM-backed sidecar count is at
+//! least `SLAB_FROM_SIDECAR` (one dedicated Relaxed counter, task #267), a new span is instead carved from a
 //! 2 MiB aligned slab advised `MADV_HUGEPAGE` (`SmallSidecarBacking::Slab`): one huge fault per
-//! slab instead of about ten small ones per sidecar, and no per-segment `mmap`. Slabs live for
-//! the process. A released span is handed back to the OS with `MADV_DONTNEED` (zero-fill on the next
-//! touch: one syscall and no pass over its 36-44 KiB; a refused advice falls back to a `memset`) and
-//! kept on an intrusive free list, so the next `take` hands out an all-zero span exactly like a
-//! fresh OS mapping (the all-zero state is the documented valid initial state of every field except
-//! the tag). The pool needs Linux, where `MADV_DONTNEED` zeroes anonymous memory (Darwin and the
-//! BSDs treat it as advice) and where the kernel accepts the first slab's `MADV_HUGEPAGE`; on any
-//! other target or backend (`advise_huge_pages` returns false) the pool turns itself off for the
-//! process, and sparse heaps never reach it: both keep the private span.
+//! Slabs live for the process. Before huge-page advice and before any span is carved, the first
+//! slab reservation gets a one-time probe: write a nonzero byte in the first runtime page, request
+//! decommit of that page, and require both `Advised` and zero readback. Any failure refuses the pool;
+//! a successful call alone is not proof that the discard happened. A released span is handed back to
+//! the OS with `MADV_DONTNEED` (zero-fill on the next touch: one syscall and no pass over its 36-44
+//! KiB; a refused advice falls back to a `memset`) and kept on an intrusive free list, so the next
+//! `take` hands out an all-zero span exactly like a fresh OS mapping (the all-zero state is the
+//! documented valid initial state of every field except the tag). The pool needs Linux, where
+//! `MADV_DONTNEED` zeroes anonymous memory (Darwin and the BSDs treat it as advice) and where the
+//! kernel accepts the first slab's `MADV_HUGEPAGE`; on any other target or backend
+//! (`advise_huge_pages` returns false) the pool turns itself off for the process, and sparse heaps
+//! never reach it: both keep the private span.
 #![allow(unsafe_code)]
 
+use core::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Mutex;
 
-/// A sidecar registered while at least this many VM-backed sidecars are alive takes its span from the
-/// slab pool; a sparse heap keeps private OS-zeroed spans, so it never maps a 2 MiB slab.
+/// A sidecar registered while the process-wide live VM-backed sidecar counter (`VMEM_BACKED_SIDECARS_LIVE`,
+/// one Relaxed load; task #267) is at least this many takes its span from the slab pool; a sparse heap
+/// keeps private OS-zeroed spans, so it never maps a 2 MiB slab.
 /// Mirrors the default of `LargeCacheConfig::huge_page_after_segments`; `huge_page_after_segments(0)`
 /// does not disable the slab (documented in the README section on transparent huge pages).
 const SLAB_FROM_SIDECAR: usize = 4;
 const SLAB_BYTES: usize = 2 * 1024 * 1024;
+const SLAB_ADVICE_SUPPORTED: bool = cfg!(any(target_os = "linux", target_os = "android"))
+    && aligned_vmem::Reservation::decommit_reclaims_and_zeroes();
+#[cfg(not(any(target_os = "linux", target_os = "android")))]
+const _: () = assert!(!SLAB_ADVICE_SUPPORTED);
 
 /// Free list and bump cursor of the sidecar span slabs.
 struct SpanPool {
@@ -82,10 +91,13 @@ struct SpanPool {
     free: *mut u8,
     cur: *mut u8,
     left: usize,
-    /// Span size in bytes (page-rounded `size_of::<SmallSidecar>()`), fixed by the first `take`.
+    /// Span size in bytes (runtime-page-rounded `size_of::<SmallSidecar>()`), fixed by the first
+    /// `take`.
     span: usize,
     /// The first slab's huge-page advice was refused: no new slab is mapped for this process.
     refused: bool,
+    /// The first slab's discard postcondition was checked successfully.
+    zero_probe_complete: bool,
 }
 
 // SAFETY: the pointers name process-lifetime slab memory that only this module hands out, always
@@ -98,7 +110,59 @@ static SPANS: Mutex<SpanPool> = Mutex::new(SpanPool {
     left: 0,
     span: 0,
     refused: false,
+    zero_probe_complete: false,
 });
+
+static SLAB_ADVICE_REFUSED: AtomicBool = AtomicBool::new(false);
+
+#[cfg(all(feature = "internals", feature = "bench-internals"))]
+std::thread_local! {
+    static REFUSE_SLAB_ADVICE_FOR_TEST: core::cell::Cell<usize> = const { core::cell::Cell::new(0) };
+}
+
+#[cfg(all(feature = "internals", feature = "bench-internals"))]
+fn should_refuse_slab_advice_for_test() -> bool {
+    REFUSE_SLAB_ADVICE_FOR_TEST
+        .try_with(|cell| {
+            let remaining = cell.get();
+            cell.set(remaining.saturating_sub(1));
+            remaining != 0
+        })
+        .unwrap_or(false)
+}
+
+#[cfg(all(feature = "internals", feature = "bench-internals"))]
+pub(crate) fn refuse_slab_advice_for_test(count: usize) {
+    REFUSE_SLAB_ADVICE_FOR_TEST.with(|cell| cell.set(count));
+}
+
+#[cfg(all(feature = "internals", feature = "bench-internals"))]
+std::thread_local! {
+    static FAIL_SLAB_ZERO_PROBE_FOR_TEST: core::cell::Cell<usize> = const { core::cell::Cell::new(0) };
+}
+
+#[cfg(all(feature = "internals", feature = "bench-internals"))]
+fn fail_slab_zero_probe_for_test() -> bool {
+    FAIL_SLAB_ZERO_PROBE_FOR_TEST
+        .try_with(|cell| {
+            let remaining = cell.get();
+            cell.set(remaining.saturating_sub(1));
+            remaining != 0
+        })
+        .unwrap_or(false)
+}
+
+#[cfg(all(feature = "internals", feature = "bench-internals"))]
+pub(crate) fn arm_slab_zero_probe_failure_for_test(count: usize) {
+    FAIL_SLAB_ZERO_PROBE_FOR_TEST.with(|cell| cell.set(count));
+}
+
+/// RELEASE-only diagnostic classification for slab spans: (OS-advised decommits,
+/// memset fallback releases). No protocol reads these relaxed totals.
+#[cfg_attr(not(feature = "internals"), allow(dead_code))]
+static SLAB_ADVISED_RELEASES: AtomicUsize = AtomicUsize::new(0);
+#[cfg_attr(not(feature = "internals"), allow(dead_code))]
+static SLAB_MEMSET_FALLBACK_RELEASES: AtomicUsize = AtomicUsize::new(0);
 
 /// Owning backing of one `SmallSidecar`. All-zero bytes are the documented
 /// valid initial state of every other field; this tag is the one field that
@@ -122,8 +186,8 @@ pub(crate) enum SmallSidecarBacking {
     Vmem(aligned_vmem::Reservation),
     /// A span carved from a process-lifetime `MADV_HUGEPAGE` slab (dense heaps, see the module doc):
     /// all-zero when handed out, zeroed again and recycled by `give_slab_span` after the payload drop
-    /// returned; never unmapped.
-    Slab,
+    /// returned; never unmapped. The exact runtime-page-rounded span size is retained for release.
+    Slab { span: usize },
     /// `System`-heap fallback (`reserve_aligned` refused, or a ghost build):
     /// constructed fully in place by `SmallSidecar::initialize_at`; released
     /// by `SmallSidecar::release_taken_backing` with
@@ -132,30 +196,39 @@ pub(crate) enum SmallSidecarBacking {
 }
 
 impl SmallSidecarBacking {
-    /// Reserve an OS-zeroed anonymous span of `ceil(bytes / PAGE) * PAGE`
-    /// bytes for one sidecar. `None` only on OOM — the caller falls back to
-    /// the `System` heap path and must treat that as success, not failure.
-    /// `bytes` is `size_of::<SmallSidecar>()`, never zero.
+    /// Reserve one OS-zeroed span rounded to the runtime page size. Returns `None` for invalid
+    /// geometry, rounding overflow, or reservation failure; callers use the heap fallback then.
     pub(crate) fn reserve_zeroed_span(bytes: usize) -> Option<aligned_vmem::Reservation> {
-        let page = aligned_vmem::PAGE;
-        let size = bytes.checked_add(page - 1)? & !(page - 1);
+        let page = aligned_vmem::page_size();
+        let size = Self::slab_span_geometry(bytes, page)?;
         aligned_vmem::reserve_aligned(size, page)
     }
 
-    /// An all-zero span of `ceil(bytes / PAGE) * PAGE` bytes from the slab pool, or `None` when the
-    /// pool does not apply (fewer than `SLAB_FROM_SIDECAR` VM-backed sidecars alive, a different span
-    /// size, or the OS refuses a slab or its huge-page advice, which also covers every backend without
-    /// real pages): the caller then takes a private span.
-    pub(crate) fn take_slab_span(bytes: usize, vm_backed_live: usize) -> Option<*mut u8> {
-        if vm_backed_live < SLAB_FROM_SIDECAR {
+    /// Checked runtime-page rounding for the slab span. `None` indicates invalid input, overflow, or
+    /// a rounded result larger than the 2 MiB slab; the actual sidecar's 64 KiB rounding fits.
+    pub(crate) fn slab_span_geometry(bytes: usize, page_size: usize) -> Option<usize> {
+        if bytes == 0 || !page_size.is_power_of_two() {
             return None;
         }
-        let page = aligned_vmem::PAGE;
-        let span = bytes.checked_add(page - 1)? & !(page - 1);
-        if span == 0 || span > SLAB_BYTES {
+        let span = bytes.checked_add(page_size - 1)? & !(page_size - 1);
+        (span != 0 && span <= SLAB_BYTES).then_some(span)
+    }
+
+    /// All-zero runtime-page-rounded span from the slab pool, or `None` when the pool does not apply
+    /// (threshold, geometry, or OS capability): the caller then takes a private span.
+    pub(crate) fn take_slab_span(bytes: usize, vm_backed_live: usize) -> Option<(*mut u8, usize)> {
+        if !SLAB_ADVICE_SUPPORTED
+            || vm_backed_live < SLAB_FROM_SIDECAR
+            || SLAB_ADVICE_REFUSED.load(Ordering::Relaxed)
+        {
             return None;
         }
+        let page = aligned_vmem::page_size();
+        let span = Self::slab_span_geometry(bytes, page)?;
         let mut pool = SPANS.lock().unwrap_or_else(|e| e.into_inner());
+        if pool.refused || SLAB_ADVICE_REFUSED.load(Ordering::Relaxed) {
+            return None;
+        }
         if pool.span == 0 {
             pool.span = span;
         }
@@ -171,17 +244,50 @@ impl SmallSidecarBacking {
                 pool.free = raw.cast::<*mut u8>().read();
                 raw.cast::<*mut u8>().write(core::ptr::null_mut());
             }
-            return Some(raw);
+            return Some((raw, span));
         }
         if pool.left < span {
             if pool.refused {
                 return None;
             }
             let slab = aligned_vmem::reserve_aligned(SLAB_BYTES, SLAB_BYTES)?;
-            if !slab.advise_huge_pages() {
+            if !pool.zero_probe_complete {
+                // SAFETY: `slab` is a live mapping; this byte is within its first runtime page, and
+                // the reservation is exclusively owned here before it can be published or carved.
+                unsafe { slab.as_ptr().write_volatile(0xA5) };
+                let probe_advised = matches!(
+                    // SAFETY: the live reservation owns the full range `[0, page)`, and no other
+                    // owner can access it before `into_parts` publishes the slab.
+                    unsafe { aligned_vmem::try_decommit(slab.as_ptr(), 0, page) },
+                    Ok(aligned_vmem::DecommitOutcome::Advised)
+                );
+                #[cfg(all(feature = "internals", feature = "bench-internals"))]
+                if fail_slab_zero_probe_for_test() {
+                    // SAFETY: the same first-page byte remains exclusively owned and mapped; this
+                    // injection restores a nonzero value after the discard call for the readback.
+                    unsafe { slab.as_ptr().write_volatile(0xA5) };
+                }
+                // SAFETY: the live reservation remains exclusively owned and the byte is within
+                // the first runtime page; this volatile read observes the discard postcondition.
+                let probe_zero = unsafe { slab.as_ptr().read_volatile() } == 0;
+                if !probe_advised || !probe_zero {
+                    pool.refused = true;
+                    SLAB_ADVICE_REFUSED.store(true, Ordering::Relaxed);
+                    return None;
+                }
+                pool.zero_probe_complete = true;
+            }
+            let advised = slab.advise_huge_pages();
+            #[cfg(all(feature = "internals", feature = "bench-internals"))]
+            let advised = {
+                let refused = should_refuse_slab_advice_for_test();
+                advised && !refused
+            };
+            if !advised {
                 // No real huge-page advice (other target, backend without real pages, no THP in the
                 // kernel): the pool is off for the process and the slab is dropped here.
                 pool.refused = true;
+                SLAB_ADVICE_REFUSED.store(true, Ordering::Relaxed);
                 return None;
             }
             // Process-lifetime slab: the reservation is deliberately never released.
@@ -193,7 +299,7 @@ impl SmallSidecarBacking {
         // SAFETY: `left >= span`, so the carve stays inside the slab.
         pool.cur = unsafe { raw.add(span) };
         pool.left -= span;
-        Some(raw)
+        Some((raw, span))
     }
 
     /// Return a span taken by `take_slab_span`: its pages go back to the OS (zero-fill on the next
@@ -201,10 +307,8 @@ impl SmallSidecarBacking {
     ///
     /// # Safety
     /// `raw` came from `take_slab_span(bytes, _)`, nothing references the span any more (the payload
-    /// drop has returned) and it is given back once.
-    pub(crate) unsafe fn give_slab_span(raw: *mut u8, bytes: usize) {
-        let page = aligned_vmem::PAGE;
-        let span = (bytes + page - 1) & !(page - 1);
+    /// drop has returned) and it is given back once with the exact span size returned by that take.
+    pub(crate) unsafe fn give_slab_span(raw: *mut u8, span: usize) {
         // The slab is `SLAB_BYTES`-aligned, so the span's offset inside it is the low address bits.
         let start = (raw as usize) & (SLAB_BYTES - 1);
         // SAFETY: `raw` lies in a live slab (slabs are never released) whose usable base is
@@ -214,14 +318,25 @@ impl SmallSidecarBacking {
             unsafe { aligned_vmem::try_decommit(raw.wrapping_sub(start), start, start + span) },
             Ok(aligned_vmem::DecommitOutcome::Advised)
         );
-        if !discarded {
+        if discarded {
+            SLAB_ADVISED_RELEASES.fetch_add(1, Ordering::Relaxed);
+        } else {
             // SAFETY: the caller grants exclusive ownership of the `span`-byte span; the slab is
             // mapped for the process lifetime.
             unsafe { core::ptr::write_bytes(raw, 0, span) };
+            SLAB_MEMSET_FALLBACK_RELEASES.fetch_add(1, Ordering::Relaxed);
         }
         let mut pool = SPANS.lock().unwrap_or_else(|e| e.into_inner());
         // SAFETY: the zeroed span is pool-owned from here on; its first word becomes the free-list link.
         unsafe { raw.cast::<*mut u8>().write(pool.free) };
         pool.free = raw;
+    }
+
+    #[cfg(feature = "internals")]
+    pub(crate) fn slab_release_counts_for_test() -> (usize, usize) {
+        (
+            SLAB_ADVISED_RELEASES.load(Ordering::Relaxed),
+            SLAB_MEMSET_FALLBACK_RELEASES.load(Ordering::Relaxed),
+        )
     }
 }
