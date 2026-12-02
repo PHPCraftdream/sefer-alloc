@@ -1,0 +1,1166 @@
+# TRUNCATED excerpt of P258_g1_objdump.gz — exact cited instruction lines with local context, plus complete flush_class_internal, lane_second_chance and mi_free bodies.
+# Full objdump omitted (>2 MiB); uncompressed SHA-256 ae921a1a3affd3f74499c4ba44923aa593806ce34b7f440933f66eac4a8052a.
+# Target binary SHA-256 10b37178f93ae19b0b60c6e86d770b7857772b93540457249317a0743b41dd9d.
+# Full reproduction command: objdump -d target/g1-audit/g1
+# TRUNCATED — all other symbols and preceding text omitted — full output reproducible via objdump -d target/g1-audit/g1
+
+# TRUNCATED — preceding instructions in this symbol omitted — full output reproducible via objdump -d target/g1-audit/g1
+000000000005cc70 <<sefer_alloc_core::alloc_core::alloc_core::alloc_core_impl::AllocCore>::find_segment_with_free_impl>:
+   5d137:	cmp    %rax,%r13
+   5d13a:	jae    5d99a <<sefer_alloc_core::alloc_core::alloc_core::alloc_core_impl::AllocCore>::find_segment_with_free_impl+0xd2a>
+   5d140:	cmp    %r9d,%r13d
+   5d143:	jae    5d244 <<sefer_alloc_core::alloc_core::alloc_core::alloc_core_impl::AllocCore>::find_segment_with_free_impl+0x5d4>
+   5d149:	mov    0x20(%r14),%rax
+   5d14d:	mov    (%rax,%r13,8),%r12
+   5d151:	test   %r12,%r12
+   5d154:	je     5d9ac <<sefer_alloc_core::alloc_core::alloc_core::alloc_core_impl::AllocCore>::find_segment_with_free_impl+0xd3c>
+   5d15a:	movzbl 0x1c(%r12),%ecx
+   5d160:	cmp    $0x1,%cl
+# TRUNCATED — following instructions in this symbol omitted — full output reproducible via objdump -d target/g1-audit/g1
+
+# TRUNCATED — preceding instructions in this symbol omitted — full output reproducible via objdump -d target/g1-audit/g1
+00000000000442a0 <g1_wild_judge::main>:
+   452a0:	cmp    $0x1000,%r13
+   452a7:	jb     452af <g1_wild_judge::main+0x100f>
+   452a9:	mov    $0x1000,%r13d
+   452af:	lea    0x370(%rsp),%rdi
+   452b7:	mov    %r13,%rsi
+   452ba:	call   4b3c0 <<g1_wild_judge::enabled::Run>::alloc>
+   452bf:	mov    %rax,%rbp
+   452c2:	cmp    0x160(%rsp),%r14
+   452ca:	jne    4517d <g1_wild_judge::main+0xedd>
+   452d0:	lea    0x160(%rsp),%rdi
+# TRUNCATED — intervening instructions in this symbol omitted — full output reproducible via objdump -d target/g1-audit/g1
+00000000000442a0 <g1_wild_judge::main>:
+   454b7:	jb     454bf <g1_wild_judge::main+0x121f>
+   454b9:	mov    $0x1000,%r13d
+   454bf:	lea    0x370(%rsp),%rdi
+   454c7:	mov    %r13,%rsi
+   454ca:	call   4b3c0 <<g1_wild_judge::enabled::Run>::alloc>
+   454cf:	mov    %rax,%rbp
+   454d2:	cmp    0x48(%rsp),%r15
+   454d7:	jne    4538a <g1_wild_judge::main+0x10ea>
+   454dd:	lea    0x48(%rsp),%rdi
+# TRUNCATED — intervening instructions in this symbol omitted — full output reproducible via objdump -d target/g1-audit/g1
+00000000000442a0 <g1_wild_judge::main>:
+   466a1:	call   4b640 <<alloc::raw_vec::RawVec<(*mut u8, usize)>>::grow_one>
+   466a6:	jmp    46645 <g1_wild_judge::main+0x23a5>
+   466a8:	lea    0x370(%rsp),%rdi
+   466b0:	mov    %rbp,%rsi
+   466b3:	call   4a8c0 <<g1_wild_judge::enabled::Run>::free>
+   466b8:	jmp    46671 <g1_wild_judge::main+0x23d1>
+   466ba:	xor    %r15d,%r15d
+   466bd:	mulsd  -0x39575(%rip),%xmm0        # d150 <anon.8d594b985f1a30139677230420ed8e3b.751.llvm.17766736449193276712+0x90>
+   466c5:	cvttsd2si %xmm0,%rax
+# TRUNCATED — intervening instructions in this symbol omitted — full output reproducible via objdump -d target/g1-audit/g1
+00000000000442a0 <g1_wild_judge::main>:
+   46901:	cmp    %r15,0x8(%rsp)
+   46906:	je     46929 <g1_wild_judge::main+0x2689>
+   46908:	mov    %r12,%rdi
+   4690b:	mov    %r13,%rsi
+   4690e:	call   4b3c0 <<g1_wild_judge::enabled::Run>::alloc>
+   46913:	mov    %rax,%rbp
+   46916:	cmp    0x20(%rsp),%r15
+   4691b:	jne    468f5 <g1_wild_judge::main+0x2655>
+   4691d:	lea    0x20(%rsp),%rdi
+# TRUNCATED — intervening instructions in this symbol omitted — full output reproducible via objdump -d target/g1-audit/g1
+00000000000442a0 <g1_wild_judge::main>:
+   46bb7:	jb     46bbf <g1_wild_judge::main+0x291f>
+   46bb9:	mov    $0x1000,%r12d
+   46bbf:	lea    0x370(%rsp),%rdi
+   46bc7:	mov    %r12,%rsi
+   46bca:	call   4b3c0 <<g1_wild_judge::enabled::Run>::alloc>
+   46bcf:	mov    %rax,%r13
+   46bd2:	cmp    0x48(%rsp),%r14
+   46bd7:	jne    46a90 <g1_wild_judge::main+0x27f0>
+   46bdd:	lea    0x48(%rsp),%rdi
+# TRUNCATED — intervening instructions in this symbol omitted — full output reproducible via objdump -d target/g1-audit/g1
+00000000000442a0 <g1_wild_judge::main>:
+   46de7:	nopw   0x0(%rax,%rax,1)
+   46df0:	mov    (%r14,%rbp,1),%rsi
+   46df4:	mov    0x60(%rsp),%rdx
+   46df9:	mov    %r15,%rdi
+   46dfc:	call   4a8c0 <<g1_wild_judge::enabled::Run>::free>
+   46e01:	add    $0x8,%rbp
+   46e05:	cmp    %rbp,%r13
+   46e08:	jne    46df0 <g1_wild_judge::main+0x2b50>
+   46e0a:	test   %r12,%r12
+# TRUNCATED — following instructions in this symbol omitted — full output reproducible via objdump -d target/g1-audit/g1
+
+# TRUNCATED — preceding instructions in this symbol omitted — full output reproducible via objdump -d target/g1-audit/g1
+000000000004b3c0 <<g1_wild_judge::enabled::Run>::alloc>:
+   4b41f:	call   84ab0 <<std::sys::pal::unix::time::Timespec>::now>
+   4b424:	mov    %rax,0x40(%rsp)
+   4b429:	mov    %edx,0x4(%rsp)
+   4b42d:	movzbl 0x121(%rbx),%edi
+   4b434:	mov    %r14,%rsi
+   4b437:	call   4bfe0 <g1_wild_judge::enabled::a_alloc>
+   4b43c:	mov    %rax,%r15
+   4b43f:	cmp    $0xffffffff,%r13d
+   4b443:	sete   %al
+   4b446:	not    %bpl
+# TRUNCATED — following instructions in this symbol omitted — full output reproducible via objdump -d target/g1-audit/g1
+
+# TRUNCATED — preceding instructions in this symbol omitted — full output reproducible via objdump -d target/g1-audit/g1
+000000000004a8c0 <<g1_wild_judge::enabled::Run>::free>:
+   4ab05:	mov    %rbx,(%rsi,%rdi,8)
+   4ab09:	jmp    4aab5 <<g1_wild_judge::enabled::Run>::free+0x1f5>
+   4ab0b:	movzbl 0x121(%r14),%edi
+   4ab13:	mov    0x30(%rsp),%rsi
+   4ab18:	mov    %r13,%rdx
+   4ab1b:	call   4c290 <g1_wild_judge::enabled::a_dealloc>
+   4ab20:	mov    0x3c(%rsp),%ecx
+   4ab24:	cmp    $0xffffffff,%ecx
+   4ab27:	sete   %al
+   4ab2a:	not    %r12b
+# TRUNCATED — following instructions in this symbol omitted — full output reproducible via objdump -d target/g1-audit/g1
+
+# TRUNCATED — preceding instructions in this symbol omitted — full output reproducible via objdump -d target/g1-audit/g1
+0000000000068c00 <<sefer_registry::registry::heap_core::core::HeapCore>::free_magazine_full>:
+   68c6d:	mov    %rax,0x8(%rsp)
+   68c72:	lea    0x8(%rsp),%rax
+   68c77:	mov    $0x1,%ecx
+   68c7c:	mov    %rdx,%r15
+   68c7f:	mov    %rax,%rdx
+   68c82:	call   62840 <<sefer_alloc_core::alloc_core::alloc_core::alloc_core_impl::AllocCore>::flush_class_internal>
+   68c87:	mov    %rbx,0x5e8(%r14,%r15,8)
+   68c8f:	jmp    68d0d <<sefer_registry::registry::heap_core::core::HeapCore>::free_magazine_full+0x10d>
+   68c91:	mov    %rsi,%rax
+   68c94:	shl    $0x7,%rax
+# TRUNCATED — intervening instructions in this symbol omitted — full output reproducible via objdump -d target/g1-audit/g1
+0000000000068c00 <<sefer_registry::registry::heap_core::core::HeapCore>::free_magazine_full>:
+   68c9c:	lea    (%rdi,%r15,1),%rdx
+   68ca0:	add    $0x5f0,%rdx
+   68ca7:	mov    $0x8,%ecx
+   68cac:	mov    %rdi,%r14
+   68caf:	call   62840 <<sefer_alloc_core::alloc_core::alloc_core::alloc_core_impl::AllocCore>::flush_class_internal>
+   68cb4:	movups 0x630(%r14,%r15,1),%xmm0
+   68cbd:	movups 0x640(%r14,%r15,1),%xmm1
+   68cc6:	movups 0x650(%r14,%r15,1),%xmm2
+   68ccf:	movups 0x660(%r14,%r15,1),%xmm3
+# TRUNCATED — following instructions in this symbol omitted — full output reproducible via objdump -d target/g1-audit/g1
+
+# TRUNCATED — preceding instructions in this symbol omitted — full output reproducible via objdump -d target/g1-audit/g1
+0000000000068d80 <<sefer_registry::registry::heap_core::core::HeapCore>::free_magazine_park>:
+   68fb6:	pop    %rbx
+   68fb7:	pop    %r12
+   68fb9:	pop    %r14
+   68fbb:	pop    %r15
+   68fbd:	pop    %rbp
+   68fbe:	jmp    68c00 <<sefer_registry::registry::heap_core::core::HeapCore>::free_magazine_full>
+   68fc3:	lea    0x4e38e(%rip),%rdx        # b7358 <anon.a1ea92599e9a0ab6740398167abe2020.4.llvm.10109949402173801112+0x230>
+   68fca:	mov    $0x8,%esi
+   68fcf:	mov    %rax,%rdi
+   68fd2:	call   *0x53528(%rip)        # bc500 <_DYNAMIC+0x260>
+# TRUNCATED — following instructions in this symbol omitted — full output reproducible via objdump -d target/g1-audit/g1
+
+# TRUNCATED — preceding instructions in this symbol omitted — full output reproducible via objdump -d target/g1-audit/g1
+0000000000067280 <<sefer_alloc_core::alloc_core::alloc_core::alloc_core_impl::AllocCore>::try_carve_batch>:
+   6743f:	mov    %r13,%rsi
+   67442:	mov    %r10,0x20(%rsp)
+   67447:	mov    %rdi,0x28(%rsp)
+   6744c:	mov    %r11,0x10(%rsp)
+   67451:	mov    %r8,%r12
+   67454:	call   *%r8
+   67457:	mov    %r12,%r8
+   6745a:	mov    0x10(%rsp),%r11
+   6745f:	mov    0x28(%rsp),%rdi
+   67464:	mov    0x20(%rsp),%r10
+# TRUNCATED — intervening instructions in this symbol omitted — full output reproducible via objdump -d target/g1-audit/g1
+0000000000067280 <<sefer_alloc_core::alloc_core::alloc_core::alloc_core_impl::AllocCore>::try_carve_batch>:
+   67b46:	mov    %rax,%rsi
+   67b49:	mov    %r10,0x20(%rsp)
+   67b4e:	mov    %rdi,0x28(%rsp)
+   67b53:	mov    %r11,0x10(%rsp)
+   67b58:	call   *0x5507a(%rip)        # bcbd8 <_DYNAMIC+0x938>
+   67b5e:	mov    0x10(%rsp),%r11
+   67b63:	mov    0x28(%rsp),%rdi
+   67b68:	mov    0x20(%rsp),%r10
+   67b6d:	mov    (%rsp),%rsi
+# TRUNCATED — following instructions in this symbol omitted — full output reproducible via objdump -d target/g1-audit/g1
+
+# TRUNCATED — preceding instructions in this symbol omitted — full output reproducible via objdump -d target/g1-audit/g1
+0000000000054f18 <<rustc_demangle::v0::Printer>::print_pat>:
+   5506c:	ret
+   5506d:	mov    %rbx,%rdi
+   55070:	call   54f18 <<rustc_demangle::v0::Printer>::print_pat>
+   55075:	mov    $0x1,%r14b
+   55078:	test   %al,%al
+   5507a:	jne    55061 <<rustc_demangle::v0::Printer>::print_pat+0x149>
+   5507c:	lea    -0x3e737(%rip),%r15        # 1694c <panic_unwind::imp::CANARY+0x25d>
+   55083:	mov    0x675a6(%rip),%r12        # bc630 <_DYNAMIC+0x390>
+   5508a:	mov    (%rbx),%rcx
+   5508d:	test   %rcx,%rcx
+# TRUNCATED — following instructions in this symbol omitted — full output reproducible via objdump -d target/g1-audit/g1
+
+# TRUNCATED — preceding instructions in this symbol omitted — full output reproducible via objdump -d target/g1-audit/g1
+000000000004c120 <g1_wild_judge::enabled::free_all>:
+   4c1aa:	mov    %rbp,%r15
+   4c1ad:	nopl   (%rax)
+   4c1b0:	mov    (%r15),%rsi
+   4c1b3:	mov    0x8(%r15),%rdx
+   4c1b7:	mov    %rbx,%rdi
+   4c1ba:	call   4a8c0 <<g1_wild_judge::enabled::Run>::free>
+   4c1bf:	add    $0x10,%r15
+   4c1c3:	cmp    %r12,%r15
+   4c1c6:	jne    4c1b0 <g1_wild_judge::enabled::free_all+0x90>
+   4c1c8:	test   %r13,%r13
+# TRUNCATED — following instructions in this symbol omitted — full output reproducible via objdump -d target/g1-audit/g1
+
+# TRUNCATED — preceding instructions in this symbol omitted — full output reproducible via objdump -d target/g1-audit/g1
+000000000004bc20 <g1_wild_judge::enabled::burst>:
+   4be03:	jb     4be0b <g1_wild_judge::enabled::burst+0x1eb>
+   4be05:	mov    $0x80,%r14d
+   4be0b:	mov    %rbp,%rbx
+   4be0e:	mov    %rbp,%rdi
+   4be11:	mov    %r14,%rsi
+   4be14:	call   4b3c0 <<g1_wild_judge::enabled::Run>::alloc>
+   4be19:	mov    %rax,%rbp
+   4be1c:	cmp    0x18(%rsp),%r13
+   4be21:	jne    4bd10 <g1_wild_judge::enabled::burst+0xf0>
+   4be27:	lea    0x18(%rsp),%rdi
+# TRUNCATED — intervening instructions in this symbol omitted — full output reproducible via objdump -d target/g1-audit/g1
+000000000004bc20 <g1_wild_judge::enabled::burst>:
+   4be9d:	nopl   (%rax)
+   4bea0:	mov    -0x8(%rbp),%rsi
+   4bea4:	mov    0x0(%rbp),%rdx
+   4bea8:	mov    %rbx,%rdi
+   4beab:	call   4a8c0 <<g1_wild_judge::enabled::Run>::free>
+   4beb0:	dec    %r13
+   4beb3:	add    $0xfffffffffffffff0,%rbp
+   4beb7:	test   %r13,%r13
+   4beba:	jne    4bea0 <g1_wild_judge::enabled::burst+0x280>
+# TRUNCATED — following instructions in this symbol omitted — full output reproducible via objdump -d target/g1-audit/g1
+
+# TRUNCATED — preceding instructions in this symbol omitted — full output reproducible via objdump -d target/g1-audit/g1
+0000000000068fe0 <<sefer_registry::registry::heap_core::core::HeapCore>::free_magazine_full_fast>:
+   68fe6:	mov    %rsi,%rax
+   68fe9:	shl    $0x7,%rax
+   68fed:	lea    (%rax,%rsi,8),%rax
+   68ff1:	movzbl 0x5e8(%rdi,%rax,1),%edx
+   68ff9:	mov    %rcx,%r9
+   68ffc:	jmp    *0x53916(%rip)        # bc918 <_DYNAMIC+0x678>
+   69002:	push   %rax
+   69003:	lea    0x4e426(%rip),%rdx        # b7430 <anon.a1ea92599e9a0ab6740398167abe2020.4.llvm.10109949402173801112+0x308>
+   6900a:	mov    %rsi,%rdi
+   6900d:	mov    $0x31,%esi
+# TRUNCATED — following instructions in this symbol omitted — full output reproducible via objdump -d target/g1-audit/g1
+
+# TRUNCATED — preceding instructions in this symbol omitted — full output reproducible via objdump -d target/g1-audit/g1
+000000000004bfe0 <g1_wild_judge::enabled::a_alloc>:
+   4c0be:	mov    %rbx,%rdx
+   4c0c1:	pop    %rbx
+   4c0c2:	jmp    *0x70868(%rip)        # bc930 <_DYNAMIC+0x690>
+   4c0c8:	dec    %rsi
+   4c0cb:	pop    %rbx
+   4c0cc:	jmp    *0x7081e(%rip)        # bc8f0 <_DYNAMIC+0x650>
+   4c0d2:	lea    -0x35fe9(%rip),%rdi        # 160f0 <g1_wild_judge::enabled::SEFER>
+   4c0d9:	call   *0x70861(%rip)        # bc940 <_DYNAMIC+0x6a0>
+   4c0df:	cmp    $0x1,%rax
+   4c0e3:	je     4c012 <g1_wild_judge::enabled::a_alloc+0x32>
+# TRUNCATED — following instructions in this symbol omitted — full output reproducible via objdump -d target/g1-audit/g1
+
+# TRUNCATED — preceding instructions in this symbol omitted — full output reproducible via objdump -d target/g1-audit/g1
+000000000004c290 <g1_wild_judge::enabled::a_dealloc>:
+   4c290:	movzbl %dil,%eax
+   4c294:	lea    -0x3a30b(%rip),%rcx        # 11f90 <core::unicode::unicode_data::white_space::WHITESPACE_MAP+0x267>
+   4c29b:	movslq (%rcx,%rax,4),%rax
+   4c29f:	add    %rcx,%rax
+   4c2a2:	jmp    *%rax
+   4c2a4:	mov    $0xffffffffffffffc0,%rax
+   4c2ab:	mov    %fs:(%rax),%rcx
+   4c2af:	cmp    $0x2,%rcx
+   4c2b3:	jb     4c36c <g1_wild_judge::enabled::a_dealloc+0xdc>
+   4c2b9:	lea    -0x1(%rdx),%rdi
+   4c2bd:	cmp    $0x3f2c0,%rdi
+   4c2c4:	jae    4c35e <g1_wild_judge::enabled::a_dealloc+0xce>
+   4c2ca:	mov    %rsi,%rax
+   4c2cd:	and    $0xffffffffffc00000,%rax
+   4c2d3:	cmp    %rax,0x230(%rcx)
+   4c2da:	jne    4c37a <g1_wild_judge::enabled::a_dealloc+0xea>
+   4c2e0:	mov    0x238(%rcx),%rax
+   4c2e7:	mov    %rsi,%r8
+   4c2ea:	sub    %rax,%r8
+   4c2ed:	movzbl 0x1c(%rax),%r9d
+   4c2f2:	mov    0x705d7(%rip),%r10        # bc8d0 <_DYNAMIC+0x630>
+   4c2f9:	cmp    (%r10,%r9,8),%r8
+   4c2fd:	jb     4c35e <g1_wild_judge::enabled::a_dealloc+0xce>
+   4c2ff:	shr    $0x4,%rdi
+   4c303:	lea    -0x3a2ef(%rip),%rdx        # 1201b <core::unicode::unicode_data::white_space::WHITESPACE_MAP+0x2f2>
+   4c30a:	movzbl (%rdi,%rdx,1),%edx
+   4c30e:	dec    %rdx
+   4c311:	mov    %rdx,%rdi
+   4c314:	shl    $0x7,%rdi
+   4c318:	lea    (%rdi,%rdx,8),%r8
+   4c31c:	movzbl 0x5e8(%rcx,%r8,1),%edi
+   4c325:	lea    -0x363e4(%rip),%r9        # 15f48 <core::unicode::unicode_data::white_space::WHITESPACE_MAP+0x421f>
+   4c32c:	cmp    (%rdx,%r9,1),%dil
+   4c330:	jae    4c388 <g1_wild_judge::enabled::a_dealloc+0xf8>
+   4c332:	lea    (%rcx,%r8,1),%rax
+   4c336:	add    $0x5e8,%rax
+   4c33c:	and    $0xf,%edi
+   4c33f:	mov    %edi,%ecx
+   4c341:	mov    %rsi,0x8(%rax,%rcx,8)
+   4c346:	lea    0x1(%rdi),%ecx
+   4c349:	mov    %cl,(%rax)
+   4c34b:	ret
+   4c34c:	mov    %rsi,%rdi
+   4c34f:	jmp    *0x705f3(%rip)        # bc948 <_DYNAMIC+0x6a8>
+   4c355:	mov    %rsi,%rdi
+   4c358:	jmp    *0x7015a(%rip)        # bc4b8 <free@GLIBC_2.2.5>
+# TRUNCATED — intervening instructions in this symbol omitted — full output reproducible via objdump -d target/g1-audit/g1
+000000000004c290 <g1_wild_judge::enabled::a_dealloc>:
+   4c36f:	mov    $0x8,%esi
+   4c374:	jmp    *0x705d6(%rip)        # bc950 <_DYNAMIC+0x6b0>
+   4c37a:	mov    %rsi,%rdi
+   4c37d:	mov    $0x8,%esi
+   4c382:	jmp    *0x70578(%rip)        # bc900 <_DYNAMIC+0x660>
+   4c388:	mov    %rcx,%rdi
+   4c38b:	mov    %rsi,%rcx
+   4c38e:	mov    %rdx,%rsi
+   4c391:	mov    %rax,%rdx
+# TRUNCATED — following instructions in this symbol omitted — full output reproducible via objdump -d target/g1-audit/g1
+
+00000000000b05a0 <mi_free>:
+00000000000b05a0 <mi_free>:
+   b05a0:	endbr64
+   b05a4:	mov    0x254255(%rip),%rax        # 304800 <_mi_page_map>
+   b05ab:	mov    %rdi,%rdx
+   b05ae:	mov    %rdi,%rsi
+   b05b1:	shr    $0x1d,%rdx
+   b05b5:	mov    (%rax,%rdx,8),%rdx
+   b05b9:	mov    %rdi,%rax
+   b05bc:	shr    $0x10,%rax
+   b05c0:	and    $0x1fff,%eax
+   b05c5:	mov    (%rdx,%rax,8),%rdi
+   b05c9:	test   %rdi,%rdi
+   b05cc:	je     b05ee <mi_free+0x4e>
+   b05ce:	mov    (%rdi),%rax
+   b05d1:	cmp    %rax,%fs:0x0
+   b05da:	jne    b0600 <mi_free+0x60>
+   b05dc:	mov    0x18(%rdi),%rax
+   b05e0:	mov    %rax,(%rsi)
+   b05e3:	subw   $0x1,0x10(%rdi)
+   b05e8:	mov    %rsi,0x18(%rdi)
+   b05ec:	je     b05f0 <mi_free+0x50>
+   b05ee:	ret
+   b05ef:	nop
+   b05f0:	cmpb   $0x0,0x16(%rdi)
+   b05f4:	jne    b05ee <mi_free+0x4e>
+   b05f6:	jmp    aecc0 <_mi_page_retire>
+   b05fb:	nopl   0x0(%rax,%rax,1)
+   b0600:	xor    %fs:0x0,%rax
+   b0609:	cmp    $0x3,%rax
+   b060d:	jbe    b0648 <mi_free+0xa8>
+   b060f:	test   $0x3,%al
+   b0611:	jne    b0640 <mi_free+0xa0>
+   b0613:	mov    %rsi,%rcx
+   b0616:	mov    0x20(%rdi),%rax
+   b061a:	lea    0x20(%rdi),%rdx
+   b061e:	or     $0x1,%rcx
+   b0622:	mov    %rax,%r8
+   b0625:	and    $0xfffffffffffffffe,%r8
+   b0629:	mov    %r8,(%rsi)
+   b062c:	lock cmpxchg %rcx,(%rdx)
+   b0631:	jne    b0622 <mi_free+0x82>
+   b0633:	test   $0x1,%al
+   b0635:	jne    b05ee <mi_free+0x4e>
+   b0637:	jmp    b03d0 <mi_free_try_collect_mt>
+   b063c:	nopl   0x0(%rax)
+   b0640:	jmp    b0540 <mi_free_generic_mt>
+   b0645:	nopl   (%rax)
+   b0648:	jmp    aede0 <mi_free_generic_local>
+   b064d:	int3
+   b064e:	int3
+   b064f:	int3
+   b0650:	int3
+   b0651:	int3
+   b0652:	int3
+   b0653:	int3
+   b0654:	int3
+   b0655:	int3
+   b0656:	int3
+   b0657:	int3
+   b0658:	int3
+   b0659:	int3
+   b065a:	int3
+   b065b:	int3
+   b065c:	int3
+   b065d:	int3
+   b065e:	int3
+   b065f:	int3
+
+000000000006c650 <sefer_registry::registry::heap_core::free::dealloc_fast::lane_bank_chance>:
+   6c650:	lea    -0x1(%rdx),%rax
+   6c654:	mov    %rax,%r8
+   6c657:	shr    $0x4,%r8
+   6c65b:	cmp    $0x3f2cf,%rax
+   6c661:	ja     6c758 <sefer_registry::registry::heap_core::free::dealloc_fast::lane_bank_chance+0x108>
+   6c667:	mov    %rdi,%r9
+   6c66a:	and    $0xffffffffffc00000,%r9
+   6c671:	mov    0x240(%rcx),%rax
+   6c678:	mov    %edi,%r10d
+   6c67b:	shr    $0x12,%r10d
+   6c67f:	and    $0x1ff0,%r10d
+   6c686:	mov    0x10000(%rax,%r10,1),%r11
+   6c68e:	xor    %r9,%r11
+   6c691:	cmp    $0xffffffffffffffff,%r11
+   6c695:	jne    6c73a <sefer_registry::registry::heap_core::free::dealloc_fast::lane_bank_chance+0xea>
+   6c69b:	mov    0x10008(%rax,%r10,1),%rax
+   6c6a3:	cmp    %rax,%r9
+   6c6a6:	jne    6c73a <sefer_registry::registry::heap_core::free::dealloc_fast::lane_bank_chance+0xea>
+   6c6ac:	lea    -0x5159e(%rip),%r10        # 1b115 <anon.a1ea92599e9a0ab6740398167abe2020.0.llvm.10109949402173801112+0xa5>
+   6c6b3:	movzbl (%r8,%r10,1),%r8d
+   6c6b8:	mov    %rdi,%r10
+   6c6bb:	shr    $0x16,%r10
+   6c6bf:	mov    %rax,%r11
+   6c6c2:	and    $0x1f,%r10d
+   6c6c6:	shl    $0x4,%r10d
+   6c6ca:	mov    %r9,0x30(%rcx,%r10,1)
+   6c6cf:	mov    %rax,0x38(%rcx,%r10,1)
+   6c6d4:	mov    %r9,0x230(%rcx)
+   6c6db:	mov    %rax,0x238(%rcx)
+   6c6e2:	and    $0x3fffff,%edi
+   6c6e8:	add    %rdi,%rax
+   6c6eb:	movzbl 0x1c(%r11),%r9d
+   6c6f0:	mov    0x501d9(%rip),%r10        # bc8d0 <_DYNAMIC+0x630>
+   6c6f7:	cmp    (%r10,%r9,8),%rdi
+   6c6fb:	jb     6c740 <sefer_registry::registry::heap_core::free::dealloc_fast::lane_bank_chance+0xf0>
+   6c6fd:	dec    %r8
+   6c700:	mov    %r8,%rdx
+   6c703:	shl    $0x7,%rdx
+   6c707:	lea    (%rdx,%r8,8),%rsi
+   6c70b:	movzbl 0x5e8(%rcx,%rsi,1),%edx
+   6c713:	lea    -0x4d456(%rip),%rdi        # 1f2c4 <anon.a1ea92599e9a0ab6740398167abe2020.0.llvm.10109949402173801112+0x4254>
+   6c71a:	cmp    (%r8,%rdi,1),%dl
+   6c71e:	jae    6c749 <sefer_registry::registry::heap_core::free::dealloc_fast::lane_bank_chance+0xf9>
+   6c720:	add    %rsi,%rcx
+   6c723:	add    $0x5e8,%rcx
+   6c72a:	and    $0xf,%edx
+   6c72d:	mov    %edx,%esi
+   6c72f:	mov    %rax,0x8(%rcx,%rsi,8)
+   6c734:	lea    0x1(%rdx),%eax
+   6c737:	mov    %al,(%rcx)
+   6c739:	ret
+   6c73a:	jmp    *0x501b8(%rip)        # bc8f8 <_DYNAMIC+0x658>
+   6c740:	mov    %rax,%rdi
+   6c743:	jmp    *0x501af(%rip)        # bc8f8 <_DYNAMIC+0x658>
+   6c749:	mov    %rcx,%rdi
+   6c74c:	mov    %r8,%rsi
+   6c74f:	mov    %rax,%rcx
+   6c752:	jmp    *0x501b0(%rip)        # bc908 <_DYNAMIC+0x668>
+   6c758:	push   %rax
+   6c759:	lea    0x4aac8(%rip),%rdx        # b7228 <anon.a1ea92599e9a0ab6740398167abe2020.4.llvm.10109949402173801112+0x100>
+   6c760:	mov    $0x3f2d,%esi
+   6c765:	mov    %r8,%rdi
+   6c768:	call   *0x4fd92(%rip)        # bc500 <_DYNAMIC+0x260>
+   6c76e:	int3
+   6c76f:	int3
+
+
+0000000000070340 <<sefer_segment::segment::remote_bitmap::sidecar_bitmap::leaf_classes::ClassLeaves>::promote>:
+   70340:	push   %rbp
+   70341:	push   %r15
+   70343:	push   %r14
+   70345:	push   %r13
+   70347:	push   %r12
+   70349:	push   %rbx
+   7034a:	sub    $0x18,%rsp
+   7034e:	mov    0x2280(%rdi),%r12
+   70355:	mov    %r12,%rbx
+   70358:	shr    $0x4,%rbx
+   7035c:	mov    %r12,%r15
+   7035f:	and    $0xf,%r15
+   70363:	je     70387 <<sefer_segment::segment::remote_bitmap::sidecar_bitmap::leaf_classes::ClassLeaves>::promote+0x47>
+   70365:	cmp    $0x400,%r12
+   7036c:	jb     704f8 <<sefer_segment::segment::remote_bitmap::sidecar_bitmap::leaf_classes::ClassLeaves>::promote+0x1b8>
+   70372:	lea    0x471ef(%rip),%rdx        # b7568 <anon.7710491a2e9e29efe9c06adf1f07b3b2.2.llvm.15537559561599441433+0xf0>
+   70379:	mov    $0x40,%esi
+   7037e:	mov    %rbx,%rdi
+   70381:	call   *0x4c179(%rip)        # bc500 <_DYNAMIC+0x260>
+   70387:	cmp    $0x3f,%r12
+   7038b:	jbe    703f0 <<sefer_segment::segment::remote_bitmap::sidecar_bitmap::leaf_classes::ClassLeaves>::promote+0xb0>
+   7038d:	mov    $0x1,%ecx
+   70392:	xor    %eax,%eax
+   70394:	lock cmpxchg %ecx,0x53724(%rip)        # c3ac0 <sefer_segment::support::leaf_slab::POOL>
+   7039c:	jne    70647 <<sefer_segment::segment::remote_bitmap::sidecar_bitmap::leaf_classes::ClassLeaves>::promote+0x307>
+   703a2:	mov    0x4c75f(%rip),%r13        # bcb08 <_DYNAMIC+0x868>
+   703a9:	mov    0x0(%r13),%rax
+   703ad:	shl    $1,%rax
+   703b0:	test   %rax,%rax
+   703b3:	jne    70668 <<sefer_segment::segment::remote_bitmap::sidecar_bitmap::leaf_classes::ClassLeaves>::promote+0x328>
+   703b9:	xor    %ebp,%ebp
+   703bb:	movabs $0x7fffffffffffffff,%r14
+   703c5:	movzbl 0x536f8(%rip),%eax        # c3ac4 <sefer_segment::support::leaf_slab::POOL+0x4>
+   703cc:	mov    0x536f5(%rip),%rax        # c3ac8 <sefer_segment::support::leaf_slab::POOL+0x8>
+   703d3:	test   %rax,%rax
+   703d6:	je     70409 <<sefer_segment::segment::remote_bitmap::sidecar_bitmap::leaf_classes::ClassLeaves>::promote+0xc9>
+   703d8:	mov    (%rax),%rcx
+   703db:	mov    %rcx,0x536e6(%rip)        # c3ac8 <sefer_segment::support::leaf_slab::POOL+0x8>
+   703e2:	test   %bpl,%bpl
+   703e5:	je     704b6 <<sefer_segment::segment::remote_bitmap::sidecar_bitmap::leaf_classes::ClassLeaves>::promote+0x176>
+   703eb:	jmp    704c3 <<sefer_segment::segment::remote_bitmap::sidecar_bitmap::leaf_classes::ClassLeaves>::promote+0x183>
+   703f0:	mov    %rsi,%r14
+   703f3:	mov    %rdi,%r13
+   703f6:	mov    $0x1000,%edi
+   703fb:	call   *0x4c0a7(%rip)        # bc4a8 <malloc@GLIBC_2.2.5>
+   70401:	mov    %r13,%rdi
+   70404:	jmp    704d7 <<sefer_segment::segment::remote_bitmap::sidecar_bitmap::leaf_classes::ClassLeaves>::promote+0x197>
+   70409:	mov    0x536c8(%rip),%rcx        # c3ad8 <sefer_segment::support::leaf_slab::POOL+0x18>
+   70410:	cmp    $0x1000,%rcx
+   70417:	jae    7048e <<sefer_segment::segment::remote_bitmap::sidecar_bitmap::leaf_classes::ClassLeaves>::promote+0x14e>
+   70419:	mov    %rax,(%rsp)
+   7041d:	mov    %rdi,0x10(%rsp)
+   70422:	mov    %rsi,0x8(%rsp)
+   70427:	mov    $0x400000,%esi
+   7042c:	xor    %edi,%edi
+   7042e:	mov    $0x3,%edx
+   70433:	mov    $0x22,%ecx
+   70438:	mov    $0xffffffff,%r8d
+   7043e:	xor    %r9d,%r9d
+   70441:	call   *0x4c159(%rip)        # bc5a0 <mmap@GLIBC_2.2.5>
+   70447:	test   %rax,%rax
+   7044a:	je     7061d <<sefer_segment::segment::remote_bitmap::sidecar_bitmap::leaf_classes::ClassLeaves>::promote+0x2dd>
+   70450:	cmp    $0xffffffffffffffff,%rax
+   70454:	jne    705b4 <<sefer_segment::segment::remote_bitmap::sidecar_bitmap::leaf_classes::ClassLeaves>::promote+0x274>
+   7045a:	call   *0x4c0c0(%rip)        # bc520 <__errno_location@GLIBC_2.2.5>
+   70460:	mov    0x4c0c1(%rip),%rcx        # bc528 <_DYNAMIC+0x288>
+   70467:	mov    (%rcx),%rax
+   7046a:	lea    0x4538f(%rip),%rdx        # b5800 <anon.4e361c7d94e9662eee42cd194774e009.14.llvm.7954847923333930533>
+   70471:	cmp    %rdx,%rax
+   70474:	mov    0x8(%rsp),%rsi
+   70479:	mov    0x10(%rsp),%rdi
+   7047e:	mov    (%rsp),%rax
+   70482:	je     704b1 <<sefer_segment::segment::remote_bitmap::sidecar_bitmap::leaf_classes::ClassLeaves>::promote+0x171>
+   70484:	mov    %rdx,(%rcx)
+   70487:	test   %bpl,%bpl
+   7048a:	je     704b6 <<sefer_segment::segment::remote_bitmap::sidecar_bitmap::leaf_classes::ClassLeaves>::promote+0x176>
+   7048c:	jmp    704c3 <<sefer_segment::segment::remote_bitmap::sidecar_bitmap::leaf_classes::ClassLeaves>::promote+0x183>
+   7048e:	mov    0x5363b(%rip),%rax        # c3ad0 <sefer_segment::support::leaf_slab::POOL+0x10>
+   70495:	add    $0xfffffffffffff000,%rcx
+   7049c:	lea    0x1000(%rax),%rdx
+   704a3:	mov    %rdx,0x53626(%rip)        # c3ad0 <sefer_segment::support::leaf_slab::POOL+0x10>
+   704aa:	mov    %rcx,0x53627(%rip)        # c3ad8 <sefer_segment::support::leaf_slab::POOL+0x18>
+   704b1:	test   %bpl,%bpl
+   704b4:	jne    704c3 <<sefer_segment::segment::remote_bitmap::sidecar_bitmap::leaf_classes::ClassLeaves>::promote+0x183>
+   704b6:	mov    0x0(%r13),%rcx
+   704ba:	test   %r14,%rcx
+   704bd:	jne    706b1 <<sefer_segment::segment::remote_bitmap::sidecar_bitmap::leaf_classes::ClassLeaves>::promote+0x371>
+   704c3:	mov    %rsi,%r14
+   704c6:	xor    %ecx,%ecx
+   704c8:	xchg   %ecx,0x535f2(%rip)        # c3ac0 <sefer_segment::support::leaf_slab::POOL>
+   704ce:	cmp    $0x2,%ecx
+   704d1:	je     70685 <<sefer_segment::segment::remote_bitmap::sidecar_bitmap::leaf_classes::ClassLeaves>::promote+0x345>
+   704d7:	test   %rax,%rax
+   704da:	je     705a3 <<sefer_segment::segment::remote_bitmap::sidecar_bitmap::leaf_classes::ClassLeaves>::promote+0x263>
+   704e0:	cmp    $0x3ff,%r12
+   704e7:	ja     706f4 <<sefer_segment::segment::remote_bitmap::sidecar_bitmap::leaf_classes::ClassLeaves>::promote+0x3b4>
+   704ed:	mov    %rax,0x2000(%rdi,%rbx,8)
+   704f5:	mov    %r14,%rsi
+   704f8:	mov    0x2000(%rdi,%rbx,8),%rax
+   70500:	inc    %r12
+   70503:	mov    %r12,0x2280(%rdi)
+   7050a:	test   %rax,%rax
+   7050d:	je     705a3 <<sefer_segment::segment::remote_bitmap::sidecar_bitmap::leaf_classes::ClassLeaves>::promote+0x263>
+   70513:	shl    $0x8,%r15d
+   70517:	add    %r15,%rax
+   7051a:	xorps  %xmm0,%xmm0
+   7051d:	movups %xmm0,0xf0(%rax)
+   70524:	movups %xmm0,0xe0(%rax)
+   7052b:	movups %xmm0,0xd0(%rax)
+   70532:	movups %xmm0,0xc0(%rax)
+   70539:	movups %xmm0,0xb0(%rax)
+   70540:	movups %xmm0,0xa0(%rax)
+   70547:	movups %xmm0,0x90(%rax)
+   7054e:	movups %xmm0,0x80(%rax)
+   70555:	movups %xmm0,0x70(%rax)
+   70559:	movups %xmm0,0x60(%rax)
+   7055d:	movups %xmm0,0x50(%rax)
+   70561:	movups %xmm0,0x40(%rax)
+   70565:	movups %xmm0,0x30(%rax)
+   70569:	movups %xmm0,0x20(%rax)
+   7056d:	movups %xmm0,0x10(%rax)
+   70571:	movups %xmm0,(%rax)
+   70574:	cmp    $0x3ff,%rsi
+   7057b:	ja     706df <<sefer_segment::segment::remote_bitmap::sidecar_bitmap::leaf_classes::ClassLeaves>::promote+0x39f>
+   70581:	mov    %rax,(%rdi,%rsi,8)
+   70585:	mov    %rsi,%rax
+   70588:	shr    $0x6,%rax
+   7058c:	mov    $0x1,%edx
+   70591:	mov    %esi,%ecx
+   70593:	shl    %cl,%rdx
+   70596:	lock or %rdx,0x2200(%rdi,%rax,8)
+   7059f:	mov    $0x1,%al
+   705a1:	jmp    705a5 <<sefer_segment::segment::remote_bitmap::sidecar_bitmap::leaf_classes::ClassLeaves>::promote+0x265>
+   705a3:	xor    %eax,%eax
+   705a5:	add    $0x18,%rsp
+   705a9:	pop    %rbx
+   705aa:	pop    %r12
+   705ac:	pop    %r13
+   705ae:	pop    %r14
+   705b0:	pop    %r15
+   705b2:	pop    %rbp
+   705b3:	ret
+   705b4:	cmp    $0xffffffffffe00000,%rax
+   705ba:	ja     7061d <<sefer_segment::segment::remote_bitmap::sidecar_bitmap::leaf_classes::ClassLeaves>::promote+0x2dd>
+   705bc:	lea    0x1fffff(%rax),%rdi
+   705c3:	cmp    $0xffffffffffdfffff,%rdi
+   705ca:	ja     7061d <<sefer_segment::segment::remote_bitmap::sidecar_bitmap::leaf_classes::ClassLeaves>::promote+0x2dd>
+   705cc:	cmp    $0xffffffffffbfffff,%rax
+   705d2:	ja     7061d <<sefer_segment::segment::remote_bitmap::sidecar_bitmap::leaf_classes::ClassLeaves>::promote+0x2dd>
+   705d4:	and    $0xffffffffffe00000,%rdi
+   705db:	lea    0x200000(%rdi),%rcx
+   705e2:	mov    %rax,%rdx
+   705e5:	add    $0x400000,%rdx
+   705ec:	cmp    %rdx,%rcx
+   705ef:	ja     7061d <<sefer_segment::segment::remote_bitmap::sidecar_bitmap::leaf_classes::ClassLeaves>::promote+0x2dd>
+   705f1:	mov    $0x200000,%esi
+   705f6:	mov    $0xe,%edx
+   705fb:	mov    %rax,(%rsp)
+   705ff:	call   *0x4bf3b(%rip)        # bc540 <madvise@GLIBC_2.2.5>
+   70605:	mov    $0x1ff000,%ecx
+   7060a:	mov    (%rsp),%rax
+   7060e:	mov    0x8(%rsp),%rsi
+   70613:	mov    0x10(%rsp),%rdi
+   70618:	jmp    7049c <<sefer_segment::segment::remote_bitmap::sidecar_bitmap::leaf_classes::ClassLeaves>::promote+0x15c>
+   7061d:	mov    $0x400000,%esi
+   70622:	mov    %rax,%rdi
+   70625:	call   *0x4bf7d(%rip)        # bc5a8 <munmap@GLIBC_2.2.5>
+   7062b:	mov    0x8(%rsp),%rsi
+   70630:	mov    0x10(%rsp),%rdi
+   70635:	mov    (%rsp),%rax
+   70639:	test   %bpl,%bpl
+   7063c:	je     704b6 <<sefer_segment::segment::remote_bitmap::sidecar_bitmap::leaf_classes::ClassLeaves>::promote+0x176>
+   70642:	jmp    704c3 <<sefer_segment::segment::remote_bitmap::sidecar_bitmap::leaf_classes::ClassLeaves>::promote+0x183>
+   70647:	lea    0x53472(%rip),%rax        # c3ac0 <sefer_segment::support::leaf_slab::POOL>
+   7064e:	mov    %rdi,%r14
+   70651:	mov    %rax,%rdi
+   70654:	mov    %rsi,%r13
+   70657:	call   *0x4c663(%rip)        # bccc0 <_DYNAMIC+0xa20>
+   7065d:	mov    %r14,%rdi
+   70660:	mov    %r13,%rsi
+   70663:	jmp    703a2 <<sefer_segment::segment::remote_bitmap::sidecar_bitmap::leaf_classes::ClassLeaves>::promote+0x62>
+   70668:	mov    %rsi,%r14
+   7066b:	mov    %rdi,%rbp
+   7066e:	call   *0x4c49c(%rip)        # bcb10 <_DYNAMIC+0x870>
+   70674:	mov    %rbp,%rdi
+   70677:	mov    %r14,%rsi
+   7067a:	mov    %eax,%ebp
+   7067c:	xor    $0x1,%bpl
+   70680:	jmp    703bb <<sefer_segment::segment::remote_bitmap::sidecar_bitmap::leaf_classes::ClassLeaves>::promote+0x7b>
+   70685:	lea    0x53434(%rip),%rsi        # c3ac0 <sefer_segment::support::leaf_slab::POOL>
+   7068c:	mov    %rdi,%r13
+   7068f:	mov    $0xca,%edi
+   70694:	mov    $0x81,%edx
+   70699:	mov    $0x1,%ecx
+   7069e:	mov    %rax,%rbp
+   706a1:	xor    %eax,%eax
+   706a3:	call   *0x4c60f(%rip)        # bccb8 <syscall@GLIBC_2.2.5>
+   706a9:	mov    %rbp,%rax
+   706ac:	jmp    70401 <<sefer_segment::segment::remote_bitmap::sidecar_bitmap::leaf_classes::ClassLeaves>::promote+0xc1>
+   706b1:	mov    %rsi,%r13
+   706b4:	mov    %rdi,%rbp
+   706b7:	mov    %rax,%r14
+   706ba:	call   *0x4c450(%rip)        # bcb10 <_DYNAMIC+0x870>
+   706c0:	mov    %rbp,%rdi
+   706c3:	mov    %r13,%rsi
+   706c6:	mov    %eax,%ecx
+   706c8:	mov    %r14,%rax
+   706cb:	test   %cl,%cl
+   706cd:	jne    704c3 <<sefer_segment::segment::remote_bitmap::sidecar_bitmap::leaf_classes::ClassLeaves>::promote+0x183>
+   706d3:	movb   $0x1,0x533ea(%rip)        # c3ac4 <sefer_segment::support::leaf_slab::POOL+0x4>
+   706da:	jmp    704c3 <<sefer_segment::segment::remote_bitmap::sidecar_bitmap::leaf_classes::ClassLeaves>::promote+0x183>
+   706df:	lea    0x46eb2(%rip),%rdx        # b7598 <anon.7710491a2e9e29efe9c06adf1f07b3b2.58.llvm.15537559561599441433+0x18>
+   706e6:	mov    %rsi,%rdi
+   706e9:	mov    $0x400,%esi
+   706ee:	call   *0x4be0c(%rip)        # bc500 <_DYNAMIC+0x260>
+   706f4:	lea    0x46e55(%rip),%rdx        # b7550 <anon.7710491a2e9e29efe9c06adf1f07b3b2.2.llvm.15537559561599441433+0xd8>
+   706fb:	mov    $0x40,%esi
+   70700:	mov    %rbx,%rdi
+   70703:	call   *0x4bdf7(%rip)        # bc500 <_DYNAMIC+0x260>
+   70709:	int3
+   7070a:	int3
+   7070b:	int3
+   7070c:	int3
+   7070d:	int3
+   7070e:	int3
+   7070f:	int3
+
+
+0000000000067d00 <<sefer_alloc_core::alloc_core::alloc_core::alloc_core_impl::AllocCore>::try_drain_freelist_batch>:
+   67d00:	push   %rbp
+   67d01:	push   %r15
+   67d03:	push   %r14
+   67d05:	push   %r12
+   67d07:	push   %rbx
+   67d08:	test   %r8,%r8
+   67d0b:	je     67d38 <<sefer_alloc_core::alloc_core::alloc_core::alloc_core_impl::AllocCore>::try_drain_freelist_batch+0x38>
+   67d0d:	mov    0x1400(%rsi,%rdx,4),%r9d
+   67d15:	cmp    $0xffffffff,%r9d
+   67d19:	je     67d38 <<sefer_alloc_core::alloc_core::alloc_core::alloc_core_impl::AllocCore>::try_drain_freelist_batch+0x38>
+   67d1b:	cmpl   $0x1,(%rdi)
+   67d1e:	jne    67d9c <<sefer_alloc_core::alloc_core::alloc_core::alloc_core_impl::AllocCore>::try_drain_freelist_batch+0x9c>
+   67d20:	mov    0x80(%rsi),%eax
+   67d26:	cmp    0x258(%rdi),%eax
+   67d2c:	jae    67d40 <<sefer_alloc_core::alloc_core::alloc_core::alloc_core_impl::AllocCore>::try_drain_freelist_batch+0x40>
+   67d2e:	mov    0x20(%rdi),%r10
+   67d32:	mov    (%r10,%rax,8),%r10
+   67d36:	jmp    67d43 <<sefer_alloc_core::alloc_core::alloc_core::alloc_core_impl::AllocCore>::try_drain_freelist_batch+0x43>
+   67d38:	xor    %r8d,%r8d
+   67d3b:	jmp    67e91 <<sefer_alloc_core::alloc_core::alloc_core::alloc_core_impl::AllocCore>::try_drain_freelist_batch+0x191>
+   67d40:	xor    %r10d,%r10d
+   67d43:	cmp    %rsi,%r10
+   67d46:	jne    67ecd <<sefer_alloc_core::alloc_core::alloc_core::alloc_core_impl::AllocCore>::try_drain_freelist_batch+0x1cd>
+   67d4c:	cmp    %rax,0x10(%rdi)
+   67d50:	jbe    67edf <<sefer_alloc_core::alloc_core::alloc_core::alloc_core_impl::AllocCore>::try_drain_freelist_batch+0x1df>
+   67d56:	mov    0x8(%rdi),%r10
+   67d5a:	shl    $0x4,%rax
+   67d5e:	cmpq   $0x0,(%r10,%rax,1)
+   67d63:	je     67ef1 <<sefer_alloc_core::alloc_core::alloc_core::alloc_core_impl::AllocCore>::try_drain_freelist_batch+0x1f1>
+   67d69:	add    %rax,%r10
+   67d6c:	mov    0x8(%r10),%rax
+   67d70:	mov    0x18(%rax),%rax
+   67d74:	cmp    %rsi,%rax
+   67d77:	jne    67f03 <<sefer_alloc_core::alloc_core::alloc_core::alloc_core_impl::AllocCore>::try_drain_freelist_batch+0x203>
+   67d7d:	mov    0x8(%r10),%rax
+   67d81:	cmpb   $0x2,0x49(%rax)
+   67d85:	je     67f15 <<sefer_alloc_core::alloc_core::alloc_core::alloc_core_impl::AllocCore>::try_drain_freelist_batch+0x215>
+   67d8b:	mov    0x8(%r10),%rax
+   67d8f:	mov    0x38(%rax),%rax
+   67d93:	test   %rax,%rax
+   67d96:	je     67f15 <<sefer_alloc_core::alloc_core::alloc_core::alloc_core_impl::AllocCore>::try_drain_freelist_batch+0x215>
+   67d9c:	cmpb   $0x0,0x1c(%rsi)
+   67da0:	mov    $0x61000,%eax
+   67da5:	mov    $0x42000,%r11d
+   67dab:	cmove  %rax,%r11
+   67daf:	mov    (%rsi),%rax
+   67db2:	cmp    %r11,%rax
+   67db5:	jb     67ea9 <<sefer_alloc_core::alloc_core::alloc_core::alloc_core_impl::AllocCore>::try_drain_freelist_batch+0x1a9>
+   67dbb:	cmp    $0x400000,%rax
+   67dc1:	mov    $0x400000,%ebx
+   67dc6:	cmovb  %rax,%rbx
+   67dca:	sub    %r11,%rbx
+   67dcd:	mov    %r8,%r14
+   67dd0:	neg    %r14
+   67dd3:	mov    $0x1,%r10d
+   67dd9:	nopl   0x0(%rax)
+   67de0:	mov    %r9d,%eax
+   67de3:	lea    (%rsi,%rax,1),%r15
+   67de7:	mov    (%rsi,%rax,1),%rax
+   67deb:	test   %rax,%rax
+   67dee:	je     67e30 <<sefer_alloc_core::alloc_core::alloc_core::alloc_core_impl::AllocCore>::try_drain_freelist_batch+0x130>
+   67df0:	mov    %rax,%r9
+   67df3:	sub    %rsi,%r9
+   67df6:	mov    %r9,%r12
+   67df9:	sub    %r11,%r12
+   67dfc:	cmp    %rbx,%r12
+   67dff:	jae    67e9d <<sefer_alloc_core::alloc_core::alloc_core::alloc_core_impl::AllocCore>::try_drain_freelist_batch+0x19d>
+   67e05:	mov    %r9d,%ebp
+   67e08:	and    $0xf,%ebp
+   67e0b:	jne    67e9d <<sefer_alloc_core::alloc_core::alloc_core::alloc_core_impl::AllocCore>::try_drain_freelist_batch+0x19d>
+   67e11:	mov    %r15,-0x8(%rcx,%r10,8)
+   67e16:	lea    (%r14,%r10,1),%rax
+   67e1a:	inc    %rax
+   67e1d:	inc    %r10
+   67e20:	cmp    $0x1,%rax
+   67e24:	jne    67de0 <<sefer_alloc_core::alloc_core::alloc_core::alloc_core_impl::AllocCore>::try_drain_freelist_batch+0xe0>
+   67e26:	mov    %r9d,0x1400(%rsi,%rdx,4)
+   67e2e:	jmp    67e7c <<sefer_alloc_core::alloc_core::alloc_core::alloc_core_impl::AllocCore>::try_drain_freelist_batch+0x17c>
+   67e30:	mov    %r15,-0x8(%rcx,%r10,8)
+   67e35:	movl   $0xffffffff,0x1400(%rsi,%rdx,4)
+   67e40:	mov    0x528(%rdi),%rax
+   67e47:	test   %rax,%rax
+   67e4a:	je     67e79 <<sefer_alloc_core::alloc_core::alloc_core::alloc_core_impl::AllocCore>::try_drain_freelist_batch+0x179>
+   67e4c:	mov    0x80(%rsi),%ecx
+   67e52:	mov    %ecx,%edi
+   67e54:	shr    $0x6,%edi
+   67e57:	cmp    $0x1000,%rcx
+   67e5e:	jae    67f27 <<sefer_alloc_core::alloc_core::alloc_core::alloc_core_impl::AllocCore>::try_drain_freelist_batch+0x227>
+   67e64:	shl    $0x9,%rdx
+   67e68:	add    %rdx,%rax
+   67e6b:	mov    $0xfffffffffffffffe,%rdx
+   67e72:	rol    %cl,%rdx
+   67e75:	and    %rdx,(%rax,%rdi,8)
+   67e79:	mov    %r10,%r8
+   67e7c:	mov    0x14(%rsi),%ecx
+   67e7f:	lea    (%rcx,%r8,1),%eax
+   67e83:	cmp    %ecx,%eax
+   67e85:	jb     67ebb <<sefer_alloc_core::alloc_core::alloc_core::alloc_core_impl::AllocCore>::try_drain_freelist_batch+0x1bb>
+   67e87:	cmp    $0x40001,%eax
+   67e8c:	jae    67ebb <<sefer_alloc_core::alloc_core::alloc_core::alloc_core_impl::AllocCore>::try_drain_freelist_batch+0x1bb>
+   67e8e:	mov    %eax,0x14(%rsi)
+   67e91:	mov    %r8,%rax
+   67e94:	pop    %rbx
+   67e95:	pop    %r12
+   67e97:	pop    %r14
+   67e99:	pop    %r15
+   67e9b:	pop    %rbp
+   67e9c:	ret
+   67e9d:	mov    %rsi,%rdi
+   67ea0:	mov    %rax,%rsi
+   67ea3:	call   *0x54d57(%rip)        # bcc00 <_DYNAMIC+0x960>
+   67ea9:	lea    -0x48064(%rip),%rdi        # 1fe4c <anon.7710491a2e9e29efe9c06adf1f07b3b2.5.llvm.15537559561599441433>
+   67eb0:	mov    $0x38,%esi
+   67eb5:	call   *0x54a55(%rip)        # bc910 <_DYNAMIC+0x670>
+   67ebb:	lea    -0x4cde6(%rip),%rdi        # 1b0dc <anon.a1ea92599e9a0ab6740398167abe2020.0.llvm.10109949402173801112+0x6c>
+   67ec2:	mov    $0x39,%esi
+   67ec7:	call   *0x54a43(%rip)        # bc910 <_DYNAMIC+0x670>
+   67ecd:	lea    -0x48cbe(%rip),%rdi        # 1f216 <anon.a1ea92599e9a0ab6740398167abe2020.0.llvm.10109949402173801112+0x41a6>
+   67ed4:	mov    $0x34,%esi
+   67ed9:	call   *0x54a31(%rip)        # bc910 <_DYNAMIC+0x670>
+   67edf:	lea    -0x48d62(%rip),%rdi        # 1f184 <anon.a1ea92599e9a0ab6740398167abe2020.0.llvm.10109949402173801112+0x4114>
+   67ee6:	mov    $0x2a,%esi
+   67eeb:	call   *0x54a1f(%rip)        # bc910 <_DYNAMIC+0x670>
+   67ef1:	lea    -0x48dff(%rip),%rdi        # 1f0f9 <anon.a1ea92599e9a0ab6740398167abe2020.0.llvm.10109949402173801112+0x4089>
+   67ef8:	mov    $0x2b,%esi
+   67efd:	call   *0x54a0d(%rip)        # bc910 <_DYNAMIC+0x670>
+   67f03:	lea    -0x48dbc(%rip),%rdi        # 1f14e <anon.a1ea92599e9a0ab6740398167abe2020.0.llvm.10109949402173801112+0x40de>
+   67f0a:	mov    $0x36,%esi
+   67f0f:	call   *0x549fb(%rip)        # bc910 <_DYNAMIC+0x670>
+   67f15:	lea    -0x48df8(%rip),%rdi        # 1f124 <anon.a1ea92599e9a0ab6740398167abe2020.0.llvm.10109949402173801112+0x40b4>
+   67f1c:	mov    $0x2a,%esi
+   67f21:	call   *0x549e9(%rip)        # bc910 <_DYNAMIC+0x670>
+   67f27:	lea    0x4f352(%rip),%rdx        # b7280 <anon.a1ea92599e9a0ab6740398167abe2020.4.llvm.10109949402173801112+0x158>
+   67f2e:	mov    $0x40,%esi
+   67f33:	call   *0x545c7(%rip)        # bc500 <_DYNAMIC+0x260>
+   67f39:	int3
+   67f3a:	int3
+   67f3b:	int3
+   67f3c:	int3
+   67f3d:	int3
+   67f3e:	int3
+   67f3f:	int3
+
+
+000000000006c770 <sefer_registry::registry::heap_core::free::dealloc_fast::lane_second_chance>:
+000000000006c770 <sefer_registry::registry::heap_core::free::dealloc_fast::lane_second_chance>:
+   6c770:	lea    -0x1(%rdx),%rax
+   6c774:	mov    %rax,%r8
+   6c777:	shr    $0x4,%r8
+   6c77b:	cmp    $0x3f2cf,%rax
+   6c781:	ja     6c841 <sefer_registry::registry::heap_core::free::dealloc_fast::lane_second_chance+0xd1>
+   6c787:	mov    %rdi,%r9
+   6c78a:	and    $0xffffffffffc00000,%r9
+   6c791:	mov    %edi,%eax
+   6c793:	shr    $0x12,%eax
+   6c796:	and    $0x1f0,%eax
+   6c79b:	cmp    %r9,0x30(%rcx,%rax,1)
+   6c7a0:	jne    6c650 <sefer_registry::registry::heap_core::free::dealloc_fast::lane_bank_chance>
+   6c7a6:	mov    0x38(%rcx,%rax,1),%rax
+   6c7ab:	cmp    %rax,%r9
+   6c7ae:	jne    6c650 <sefer_registry::registry::heap_core::free::dealloc_fast::lane_bank_chance>
+   6c7b4:	lea    -0x516a6(%rip),%r10        # 1b115 <anon.a1ea92599e9a0ab6740398167abe2020.0.llvm.10109949402173801112+0xa5>
+   6c7bb:	movzbl (%r8,%r10,1),%r8d
+   6c7c0:	mov    %rax,%r10
+   6c7c3:	mov    %r9,0x230(%rcx)
+   6c7ca:	mov    %rax,0x238(%rcx)
+   6c7d1:	and    $0x3fffff,%edi
+   6c7d7:	add    %rdi,%rax
+   6c7da:	movzbl 0x1c(%r10),%r9d
+   6c7df:	mov    0x500ea(%rip),%r10        # bc8d0 <_DYNAMIC+0x630>
+   6c7e6:	cmp    (%r10,%r9,8),%rdi
+   6c7ea:	jb     6c829 <sefer_registry::registry::heap_core::free::dealloc_fast::lane_second_chance+0xb9>
+   6c7ec:	dec    %r8
+   6c7ef:	mov    %r8,%rdx
+   6c7f2:	shl    $0x7,%rdx
+   6c7f6:	lea    (%rdx,%r8,8),%rsi
+   6c7fa:	movzbl 0x5e8(%rcx,%rsi,1),%edx
+   6c802:	lea    -0x4d545(%rip),%rdi        # 1f2c4 <anon.a1ea92599e9a0ab6740398167abe2020.0.llvm.10109949402173801112+0x4254>
+   6c809:	cmp    (%r8,%rdi,1),%dl
+   6c80d:	jae    6c832 <sefer_registry::registry::heap_core::free::dealloc_fast::lane_second_chance+0xc2>
+   6c80f:	add    %rsi,%rcx
+   6c812:	add    $0x5e8,%rcx
+   6c819:	and    $0xf,%edx
+   6c81c:	mov    %edx,%esi
+   6c81e:	mov    %rax,0x8(%rcx,%rsi,8)
+   6c823:	lea    0x1(%rdx),%eax
+   6c826:	mov    %al,(%rcx)
+   6c828:	ret
+   6c829:	mov    %rax,%rdi
+   6c82c:	jmp    *0x500c6(%rip)        # bc8f8 <_DYNAMIC+0x658>
+   6c832:	mov    %rcx,%rdi
+   6c835:	mov    %r8,%rsi
+   6c838:	mov    %rax,%rcx
+   6c83b:	jmp    *0x500c7(%rip)        # bc908 <_DYNAMIC+0x668>
+   6c841:	push   %rax
+   6c842:	lea    0x4a9df(%rip),%rdx        # b7228 <anon.a1ea92599e9a0ab6740398167abe2020.4.llvm.10109949402173801112+0x100>
+   6c849:	mov    $0x3f2d,%esi
+   6c84e:	mov    %r8,%rdi
+   6c851:	call   *0x4fca9(%rip)        # bc500 <_DYNAMIC+0x260>
+   6c857:	int3
+   6c858:	int3
+   6c859:	int3
+   6c85a:	int3
+   6c85b:	int3
+   6c85c:	int3
+   6c85d:	int3
+   6c85e:	int3
+   6c85f:	int3
+
+0000000000062840 <<sefer_alloc_core::alloc_core::alloc_core::alloc_core_impl::AllocCore>::flush_class_internal>:
+0000000000062840 <<sefer_alloc_core::alloc_core::alloc_core::alloc_core_impl::AllocCore>::flush_class_internal>:
+   62840:	push   %rbp
+   62841:	push   %r15
+   62843:	push   %r14
+   62845:	push   %r13
+   62847:	push   %r12
+   62849:	push   %rbx
+   6284a:	sub    $0xb8,%rsp
+   62851:	mov    %rsi,0x10(%rsp)
+   62856:	xorps  %xmm0,%xmm0
+   62859:	movaps %xmm0,0xa0(%rsp)
+   62861:	movaps %xmm0,0x90(%rsp)
+   62869:	movaps %xmm0,0x80(%rsp)
+   62871:	movaps %xmm0,0x70(%rsp)
+   62876:	movaps %xmm0,0x60(%rsp)
+   6287b:	movaps %xmm0,0x50(%rsp)
+   62880:	movaps %xmm0,0x40(%rsp)
+   62885:	movaps %xmm0,0x30(%rsp)
+   6288a:	lea    0x30(%rdi),%rax
+   6288e:	mov    %rax,0x20(%rsp)
+   62893:	xor    %r12d,%r12d
+   62896:	xor    %eax,%eax
+   62898:	mov    (%rdx,%rax,8),%r14
+   6289c:	cmp    $0x10,%r12
+   628a0:	ja     62c11 <<sefer_alloc_core::alloc_core::alloc_core::alloc_core_impl::AllocCore>::flush_class_internal+0x3d1>
+   628a6:	lea    0x0(,%r12,8),%r8
+   628ae:	mov    0x230(%rdi),%r9
+   628b5:	mov    0x240(%rdi),%r10
+   628bc:	mov    0x258(%rdi),%r11d
+   628c3:	mov    0x20(%rdi),%rbp
+   628c7:	mov    0x238(%rdi),%rsi
+   628ce:	mov    %r12,0x18(%rsp)
+   628d3:	jmp    628e9 <<sefer_alloc_core::alloc_core::alloc_core::alloc_core_impl::AllocCore>::flush_class_internal+0xa9>
+   628d5:	data16 cs nopw 0x0(%rax,%rax,1)
+   628e0:	cmp    %rcx,%rax
+   628e3:	jae    62c28 <<sefer_alloc_core::alloc_core::alloc_core::alloc_core_impl::AllocCore>::flush_class_internal+0x3e8>
+   628e9:	test   %r14,%r14
+   628ec:	je     62c16 <<sefer_alloc_core::alloc_core::alloc_core::alloc_core_impl::AllocCore>::flush_class_internal+0x3d6>
+   628f2:	mov    %r14,%r13
+   628f5:	and    $0xffffffffffc00000,%r13
+   628fc:	test   %r12,%r12
+   628ff:	je     62924 <<sefer_alloc_core::alloc_core::alloc_core::alloc_core_impl::AllocCore>::flush_class_internal+0xe4>
+   62901:	xor    %r14d,%r14d
+   62904:	data16 data16 cs nopw 0x0(%rax,%rax,1)
+   62910:	cmp    %r13,0x30(%rsp,%r14,1)
+   62915:	je     629c0 <<sefer_alloc_core::alloc_core::alloc_core::alloc_core_impl::AllocCore>::flush_class_internal+0x180>
+   6291b:	add    $0x8,%r14
+   6291f:	cmp    %r14,%r8
+   62922:	jne    62910 <<sefer_alloc_core::alloc_core::alloc_core::alloc_core_impl::AllocCore>::flush_class_internal+0xd0>
+   62924:	cmp    %r13,%r9
+   62927:	je     62a1d <<sefer_alloc_core::alloc_core::alloc_core::alloc_core_impl::AllocCore>::flush_class_internal+0x1dd>
+   6292d:	mov    %r13,%r12
+   62930:	shr    $0x16,%r12
+   62934:	mov    %r12d,%r14d
+   62937:	and    $0x1f,%r14d
+   6293b:	shl    $0x4,%r14d
+   6293f:	mov    0x20(%rsp),%rbx
+   62944:	cmp    %r13,(%rbx,%r14,1)
+   62948:	je     62a22 <<sefer_alloc_core::alloc_core::alloc_core::alloc_core_impl::AllocCore>::flush_class_internal+0x1e2>
+   6294e:	mov    %r13,%r14
+   62951:	shr    $0x23,%r14
+   62955:	mov    %r13,%r15
+   62958:	shr    $0x30,%r15
+   6295c:	xor    %r15d,%r14d
+   6295f:	xor    %r14d,%r12d
+   62962:	and    $0x1fff,%r12d
+   62969:	mov    %r12,%r15
+   6296c:	nopl   0x0(%rax)
+   62970:	mov    (%r10,%r15,8),%rbx
+   62974:	test   %rbx,%rbx
+   62977:	je     629c0 <<sefer_alloc_core::alloc_core::alloc_core::alloc_core_impl::AllocCore>::flush_class_internal+0x180>
+   62979:	mov    %rbx,%r14
+   6297c:	and    $0xffffffffffc00000,%r14
+   62983:	cmp    %r13,%r14
+   62986:	je     629a0 <<sefer_alloc_core::alloc_core::alloc_core::alloc_core_impl::AllocCore>::flush_class_internal+0x160>
+   62988:	inc    %r15d
+   6298b:	and    $0x1fff,%r15d
+   62992:	cmp    %r12,%r15
+   62995:	jne    62970 <<sefer_alloc_core::alloc_core::alloc_core::alloc_core_impl::AllocCore>::flush_class_internal+0x130>
+   62997:	jmp    629c0 <<sefer_alloc_core::alloc_core::alloc_core::alloc_core_impl::AllocCore>::flush_class_internal+0x180>
+   62999:	nopl   0x0(%rax)
+   629a0:	mov    %rbx,%r15
+   629a3:	and    $0x3fffff,%r15
+   629aa:	je     62a2b <<sefer_alloc_core::alloc_core::alloc_core::alloc_core_impl::AllocCore>::flush_class_internal+0x1eb>
+   629ac:	lea    -0x1(%r15),%rbx
+   629b0:	cmp    %r11,%rbx
+   629b3:	jae    629c0 <<sefer_alloc_core::alloc_core::alloc_core::alloc_core_impl::AllocCore>::flush_class_internal+0x180>
+   629b5:	mov    -0x8(%rbp,%r15,8),%rbx
+   629ba:	test   %rbx,%rbx
+   629bd:	jne    62a2b <<sefer_alloc_core::alloc_core::alloc_core::alloc_core_impl::AllocCore>::flush_class_internal+0x1eb>
+   629bf:	nop
+   629c0:	lea    0x1(%rax),%rbx
+   629c4:	cmp    %rbx,%rcx
+   629c7:	mov    %rbx,%r15
+   629ca:	cmova  %rcx,%r15
+   629ce:	lea    -0x1(%r15),%r14
+   629d2:	cmp    %r14,%rax
+   629d5:	mov    %rbx,%rax
+   629d8:	mov    0x18(%rsp),%r12
+   629dd:	je     62c28 <<sefer_alloc_core::alloc_core::alloc_core::alloc_core_impl::AllocCore>::flush_class_internal+0x3e8>
+   629e3:	data16 data16 data16 cs nopw 0x0(%rax,%rax,1)
+   629f0:	mov    (%rdx,%rax,8),%r14
+   629f4:	test   %r14,%r14
+   629f7:	je     628e0 <<sefer_alloc_core::alloc_core::alloc_core::alloc_core_impl::AllocCore>::flush_class_internal+0xa0>
+   629fd:	mov    %r14,%rbx
+   62a00:	and    $0xffffffffffc00000,%rbx
+   62a07:	cmp    %r13,%rbx
+   62a0a:	jne    628e0 <<sefer_alloc_core::alloc_core::alloc_core::alloc_core_impl::AllocCore>::flush_class_internal+0xa0>
+   62a10:	inc    %rax
+   62a13:	cmp    %rax,%r15
+   62a16:	jne    629f0 <<sefer_alloc_core::alloc_core::alloc_core::alloc_core_impl::AllocCore>::flush_class_internal+0x1b0>
+   62a18:	jmp    62c28 <<sefer_alloc_core::alloc_core::alloc_core::alloc_core_impl::AllocCore>::flush_class_internal+0x3e8>
+   62a1d:	mov    %rsi,%rbx
+   62a20:	jmp    62a2b <<sefer_alloc_core::alloc_core::alloc_core::alloc_core_impl::AllocCore>::flush_class_internal+0x1eb>
+   62a22:	add    0x20(%rsp),%r14
+   62a27:	mov    0x8(%r14),%rbx
+   62a2b:	mov    0x10(%rsp),%rsi
+   62a30:	mov    0x1400(%rbx,%rsi,4),%r8d
+   62a38:	lea    (%rbx,%r8,1),%rsi
+   62a3c:	mov    $0xffffffff,%r9d
+   62a42:	cmp    %r9,%r8
+   62a45:	mov    $0x0,%r10d
+   62a4b:	cmovne %rsi,%r10
+   62a4f:	mov    %rax,%rbp
+   62a52:	data16 data16 data16 data16 cs nopw 0x0(%rax,%rax,1)
+   62a60:	mov    (%rdx,%rbp,8),%rsi
+   62a64:	test   %rsi,%rsi
+   62a67:	je     62a93 <<sefer_alloc_core::alloc_core::alloc_core::alloc_core_impl::AllocCore>::flush_class_internal+0x253>
+   62a69:	mov    %rsi,%r9
+   62a6c:	and    $0xffffffffffc00000,%r9
+   62a73:	cmp    %r13,%r9
+   62a76:	jne    62a93 <<sefer_alloc_core::alloc_core::alloc_core::alloc_core_impl::AllocCore>::flush_class_internal+0x253>
+   62a78:	inc    %rbp
+   62a7b:	sub    %ebx,%esi
+   62a7d:	lea    (%rbx,%rsi,1),%r9
+   62a81:	mov    %r10,(%rbx,%rsi,1)
+   62a85:	mov    %r9,%r10
+   62a88:	cmp    %rbp,%rcx
+   62a8b:	jne    62a60 <<sefer_alloc_core::alloc_core::alloc_core::alloc_core_impl::AllocCore>::flush_class_internal+0x220>
+   62a8d:	mov    %r9,%r10
+   62a90:	mov    %rcx,%rbp
+   62a93:	mov    %rbp,%r9
+   62a96:	sub    %rax,%r9
+   62a99:	mov    0x18(%rsp),%r12
+   62a9e:	jne    62aa5 <<sefer_alloc_core::alloc_core::alloc_core::alloc_core_impl::AllocCore>::flush_class_internal+0x265>
+   62aa0:	xor    %r9d,%r9d
+   62aa3:	jmp    62afe <<sefer_alloc_core::alloc_core::alloc_core::alloc_core_impl::AllocCore>::flush_class_internal+0x2be>
+   62aa5:	sub    %ebx,%r10d
+   62aa8:	mov    0x10(%rsp),%rax
+   62aad:	mov    %r10d,0x1400(%rbx,%rax,4)
+   62ab5:	cmp    $0xffffffff,%r8d
+   62ab9:	jne    62afe <<sefer_alloc_core::alloc_core::alloc_core::alloc_core_impl::AllocCore>::flush_class_internal+0x2be>
+   62abb:	mov    0x528(%rdi),%rsi
+   62ac2:	test   %rsi,%rsi
+   62ac5:	je     62afe <<sefer_alloc_core::alloc_core::alloc_core::alloc_core_impl::AllocCore>::flush_class_internal+0x2be>
+   62ac7:	mov    %rcx,%r8
+   62aca:	mov    0x80(%rbx),%ecx
+   62ad0:	mov    %ecx,%eax
+   62ad2:	shr    $0x6,%eax
+   62ad5:	cmp    $0xfff,%rcx
+   62adc:	ja     62c4c <<sefer_alloc_core::alloc_core::alloc_core::alloc_core_impl::AllocCore>::flush_class_internal+0x40c>
+   62ae2:	mov    $0x1,%r10d
+   62ae8:	shl    %cl,%r10
+   62aeb:	mov    0x10(%rsp),%rcx
+   62af0:	shl    $0x9,%rcx
+   62af4:	add    %rcx,%rsi
+   62af7:	or     %r10,(%rsi,%rax,8)
+   62afb:	mov    %r8,%rcx
+   62afe:	mov    0x14(%rbx),%eax
+   62b01:	mov    %eax,%esi
+   62b03:	sub    %r9d,%esi
+   62b06:	jb     62c3a <<sefer_alloc_core::alloc_core::alloc_core::alloc_core_impl::AllocCore>::flush_class_internal+0x3fa>
+   62b0c:	mov    %esi,0x14(%rbx)
+   62b0f:	test   %r9d,%r9d
+   62b12:	je     62c1c <<sefer_alloc_core::alloc_core::alloc_core::alloc_core_impl::AllocCore>::flush_class_internal+0x3dc>
+   62b18:	cmp    %r9d,%eax
+   62b1b:	jne    62c1c <<sefer_alloc_core::alloc_core::alloc_core::alloc_core_impl::AllocCore>::flush_class_internal+0x3dc>
+   62b21:	cmp    0x4e0(%rdi),%rbx
+   62b28:	je     62c1c <<sefer_alloc_core::alloc_core::alloc_core::alloc_core_impl::AllocCore>::flush_class_internal+0x3dc>
+   62b2e:	cmpl   $0x0,0x18(%rbx)
+   62b32:	jne    62c1c <<sefer_alloc_core::alloc_core::alloc_core::alloc_core_impl::AllocCore>::flush_class_internal+0x3dc>
+   62b38:	cmpb   $0x1,0x1c(%rbx)
+   62b3c:	jne    62c1c <<sefer_alloc_core::alloc_core::alloc_core::alloc_core_impl::AllocCore>::flush_class_internal+0x3dc>
+   62b42:	mov    0x534(%rdi),%eax
+   62b48:	cmp    0x538(%rdi),%eax
+   62b4e:	jae    62b6e <<sefer_alloc_core::alloc_core::alloc_core::alloc_core_impl::AllocCore>::flush_class_internal+0x32e>
+   62b50:	movq   $0x0,0x58(%rbx)
+   62b58:	mov    0x518(%rdi),%rsi
+   62b5f:	mov    %rsi,0x50(%rbx)
+   62b63:	test   %rsi,%rsi
+   62b66:	je     62be3 <<sefer_alloc_core::alloc_core::alloc_core::alloc_core_impl::AllocCore>::flush_class_internal+0x3a3>
+   62b68:	mov    %rbx,0x58(%rsi)
+   62b6c:	jmp    62bea <<sefer_alloc_core::alloc_core::alloc_core::alloc_core_impl::AllocCore>::flush_class_internal+0x3aa>
+   62b6e:	mov    %rdx,0x28(%rsp)
+   62b73:	mov    %rcx,%r15
+   62b76:	mov    0x528(%rdi),%rax
+   62b7d:	test   %rax,%rax
+   62b80:	je     62b9b <<sefer_alloc_core::alloc_core::alloc_core::alloc_core_impl::AllocCore>::flush_class_internal+0x35b>
+   62b82:	mov    0x80(%rbx),%esi
+   62b88:	mov    %rdi,%r12
+   62b8b:	mov    %rax,%rdi
+   62b8e:	call   62640 <<sefer_segment::segment::segment_directory::segment_directory_impl::SegmentDirectory>::clear_slot>
+   62b93:	mov    %r12,%rdi
+   62b96:	mov    0x18(%rsp),%r12
+   62b9b:	mov    %rdi,0x8(%rsp)
+   62ba0:	lock incq 0x5e9b0(%rip)        # c1558 <sefer_alloc_core::alloc_core::alloc_core::counters::DECOMMIT_CALLS>
+   62ba8:	movq   $0x42000,(%rbx)
+   62baf:	movl   $0x1,0x18(%rbx)
+   62bb6:	mov    0x80(%rbx),%esi
+   62bbc:	mov    0x8(%rsp),%rdi
+   62bc1:	call   68150 <<sefer_alloc_core::alloc_core::alloc_core::alloc_core_impl::AllocCore>::invalidate_class_cursor_for_slot>
+   62bc6:	mov    0x8(%rsp),%rdi
+   62bcb:	mov    %rbx,%rsi
+   62bce:	call   *0x59d54(%rip)        # bc928 <_DYNAMIC+0x688>
+   62bd4:	mov    0x8(%rsp),%rdi
+   62bd9:	mov    %r15,%rcx
+   62bdc:	mov    0x28(%rsp),%rdx
+   62be1:	jmp    62bf9 <<sefer_alloc_core::alloc_core::alloc_core::alloc_core_impl::AllocCore>::flush_class_internal+0x3b9>
+   62be3:	mov    %rbx,0x520(%rdi)
+   62bea:	mov    %rbx,0x518(%rdi)
+   62bf1:	inc    %eax
+   62bf3:	mov    %eax,0x534(%rdi)
+   62bf9:	cmp    $0x10,%r12
+   62bfd:	jne    62c07 <<sefer_alloc_core::alloc_core::alloc_core::alloc_core_impl::AllocCore>::flush_class_internal+0x3c7>
+   62bff:	mov    $0x10,%r12d
+   62c05:	jmp    62c1c <<sefer_alloc_core::alloc_core::alloc_core::alloc_core_impl::AllocCore>::flush_class_internal+0x3dc>
+   62c07:	mov    %r13,0x30(%rsp,%r12,8)
+   62c0c:	inc    %r12
+   62c0f:	jmp    62c1c <<sefer_alloc_core::alloc_core::alloc_core::alloc_core_impl::AllocCore>::flush_class_internal+0x3dc>
+   62c11:	test   %r14,%r14
+   62c14:	jne    62c61 <<sefer_alloc_core::alloc_core::alloc_core::alloc_core_impl::AllocCore>::flush_class_internal+0x421>
+   62c16:	inc    %rax
+   62c19:	mov    %rax,%rbp
+   62c1c:	mov    %rbp,%rax
+   62c1f:	cmp    %rcx,%rbp
+   62c22:	jb     62898 <<sefer_alloc_core::alloc_core::alloc_core::alloc_core_impl::AllocCore>::flush_class_internal+0x58>
+   62c28:	add    $0xb8,%rsp
+   62c2f:	pop    %rbx
+   62c30:	pop    %r12
+   62c32:	pop    %r13
+   62c34:	pop    %r14
+   62c36:	pop    %r15
+   62c38:	pop    %rbp
+   62c39:	ret
+   62c3a:	lea    -0x439b7(%rip),%rdi        # 1f28a <anon.a1ea92599e9a0ab6740398167abe2020.0.llvm.10109949402173801112+0x421a>
+   62c41:	mov    $0x3a,%esi
+   62c46:	call   *0x59cc4(%rip)        # bc910 <_DYNAMIC+0x670>
+   62c4c:	lea    0x54765(%rip),%rdx        # b73b8 <anon.a1ea92599e9a0ab6740398167abe2020.4.llvm.10109949402173801112+0x290>
+   62c53:	mov    $0x40,%esi
+   62c58:	mov    %rax,%rdi
+   62c5b:	call   *0x5989f(%rip)        # bc500 <_DYNAMIC+0x260>
+   62c61:	lea    0x54630(%rip),%rcx        # b7298 <anon.a1ea92599e9a0ab6740398167abe2020.4.llvm.10109949402173801112+0x170>
+   62c68:	mov    $0x10,%edx
+   62c6d:	xor    %edi,%edi
+   62c6f:	mov    %r12,%rsi
+   62c72:	call   *0x598f0(%rip)        # bc568 <_DYNAMIC+0x2c8>
+   62c78:	int3
+   62c79:	int3
+   62c7a:	int3
+   62c7b:	int3
+   62c7c:	int3
+   62c7d:	int3
+   62c7e:	int3
+   62c7f:	int3
+
+# TRUNCATED — all remaining symbols omitted — full output reproducible via objdump -d target/g1-audit/g1
