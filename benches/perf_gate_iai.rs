@@ -3429,6 +3429,11 @@ fn dealloc_batch_fresh_17_16b() {
 fn decomp_full_cycle_8x() {
     let _ = bootstrap::ensure();
     let heap = claim_leaked_heap();
+    // Effective admission cap of these isolated one-segment cycles: the baseline cap, or under the adaptive
+    // production pool its target, which stays at the floor of one segment because no other Small segment is live.
+    #[cfg(all(feature = "small-pool-adaptive", feature = "internals"))]
+    let pool_cap = (*heap).dbg_adaptive_pool_ceiling().min(1);
+    #[cfg(not(all(feature = "small-pool-adaptive", feature = "internals")))]
     let pool_cap = (*heap).dbg_pool_cap();
     // Pre-fill pool so releases take the release path.
     for _ in 0..(pool_cap + 2) {
