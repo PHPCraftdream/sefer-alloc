@@ -36,7 +36,7 @@ phase (the owner re-allocates the blocks that three other threads freed) between
 
 ## 1. What was measured
 
-Four manual runs on measurement branch `p284-rp2-owner-ir-20261203` (never merged; its three commits are in `measurement_branch.patch`),
+Four manual runs on measurement branch `p284-rp2-owner-ir-20261203` (never merged; its four commits are in `measurement_branch.patch`),
 base `main` at `2e5c44ef50b9695ae92f5b3c80bed10caa65a947`. The judge is `examples/rp2_owner_phase_judge.rs` of PR 376, `total` mode, the
 same four cells as P281 (S segments × block size: 4×64, 16×64, 64×64, 16×1024; occupancy 9/10), arms: clean Sefer (`--features production`) and
 mimalloc (`--cfg rp2_mimalloc`). The judge was changed on the branch in two ways only: `owner_alloc_timed` is `#[inline(never)]` (so that
@@ -732,7 +732,7 @@ node docs/perf/p284/time_per_ir.mjs <ir out>/summary.csv docs/perf/p284/thp/raw.
 node docs/perf/p284/verify_report.mjs   # regenerates all of the above and checks every table row of this document and of generated/
 ```
 
-The runs themselves: `git apply` is not needed; `measurement_branch.patch` lists the three commits (judge change and the workflow of
+The runs themselves: `git apply` is not needed; `measurement_branch.patch` lists the four commits (judge change and the workflow of
 each run, which replaces the contents of the `g1-leafpool-paired.yml` slot on a measurement branch only). Dispatch the workflow on a
 branch carrying that commit with `gh workflow run g1-leafpool-paired --ref <branch>`.
 
