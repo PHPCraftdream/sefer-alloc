@@ -86,7 +86,7 @@ jobs:
                 "$BIN" "$sc" "$arm" 1 1 > "$out.stdout.txt" 2> "$out.stderr.txt" || echo "valgrind exit $?"
               grep -E '^(events|positions|summary):' "$out.out" || true
               for ev in DLmr DLmw D1mr; do
-                node target/g1-instr/probe.mjs "$out.out" "$BIN" "$ev" 24 0x108000 > "$out.map-$ev.txt" 2>&1 || true
+                node target/g1-instr/probe.mjs "$out.out" "$BIN" "$ev" 24 0x0 > "$out.map-$ev.txt" 2>&1 || true
                 head -40 "$out.map-$ev.txt"
               done
             done
