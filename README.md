@@ -2082,14 +2082,15 @@ How to choose:
 
 - **Why 1.** The table above is the WSL2 sweep (`docs/perf/CF3_HUGE_PAGE_THRESHOLD.md`). The CF-3 round kept 16, and the paired
   Linux rotation (`docs/perf/P238_G1_THP_THRESHOLD_LINUX.md`) moved the default to 4 on a threshold-against-threshold comparison.
-  **P283 (2026-12-03)** moves it to **1** on the remote-free judge of the RP2 task (hosted Linux runners, CI run 47086453033):
-  hinting from the first ordinary reservation removes most of the fill-phase page faults of a growing heap and improves the full
-  cycle (fill, producer wave, owner re-allocation) against the clean control in all four shapes, most in the 4-segment and the
-  1 KiB shapes. Growth stays neutral in the paired G1 run 47087606531 (threshold 1 against 4, 0.98 to 1.01 on the growth shapes).
-  The owner phase alone is not improved by this threshold. Known costs, same G1 run: `wild` takes 1.042 times the time of 4 with a
-  peak RSS of 119 against 109 MiB, and a lightly touched hinted segment holds up to 2 MiB more RSS. The raw records, the reducer and
-  the numbers are published with the RP2 report (task #281); until then the two run identifiers are the evidence. In the growth
-  shape, never hinting costs 5.83 times the faults of 4 (331,728 / 56,937).
+  **P283 (2026-12-03)** moves it to **1** on the remote-free judge of the RP2 task: hinting from the first ordinary reservation
+  removes 2.76–2.88 thousand minor page faults from the fill phase of every cell and lowers the full cycle (fill, producer wave,
+  owner re-allocation) against the clean control in three of four cells (0.82, 0.94 and 0.84 of main's at 4×64, 16×64 and 16×1024;
+  64×64 shows no shift), most in the 4-segment and the 1 KiB shapes. The raw records, the reducer and the tables are in
+  [`P281`](docs/perf/P281_RP2_OWNER_PHASE_FIRST_MEASUREMENT.md) §4.2–4.3 (`docs/perf/p281/`). The owner phase alone is not
+  improved by this threshold. Growth stays neutral in the paired G1 run 47087606531 (threshold 1 against 4, 0.98 to 1.01 on the
+  growth shapes). Known costs, same G1 run: `wild` takes 1.042 times the time of 4 with a peak RSS of 119 against 109 MiB, and a
+  lightly touched hinted segment holds up to 2 MiB more RSS; the G1 records are not archived in the repository, so that run
+  identifier is their only evidence. In the growth shape, never hinting costs 5.83 times the faults of 4 (331,728 / 56,937).
 - **RSS-sensitive deployments** (containers with tight limits, many small processes): `0`. A huge page is committed whole, so a
   lightly touched segment can hold more resident memory than 4 KiB pages would.
 - **Growth-heavy single-process servers:** the default already hints every ordinary reservation; `4` delays the hint past the first
