@@ -518,3 +518,151 @@ index 988432be..46d45449 100644
      let args: Vec<String> = std::env::args().skip(1).collect();
      let cell = match parse_cell(&args) {
          Ok(c) => c,
+commit 7df44e700e9cc4c8fd3279389fe6e0ec70989fcd
+bench(perf): RP2 owner-phase cache simulation with the VM L3, LL 32 MiB 16-way (task 284, never merged)
+
+
+diff --git a/.github/workflows/g1-leafpool-paired.yml b/.github/workflows/g1-leafpool-paired.yml
+index 64bd33f8..645e4b16 100644
+--- a/.github/workflows/g1-leafpool-paired.yml
++++ b/.github/workflows/g1-leafpool-paired.yml
+@@ -1,11 +1,11 @@
+ name: g1-leafpool-paired
+ 
+ # MEASUREMENT BRANCH ONLY (never merged): replaces the contents of this slot (the file name exists on main so that the dispatch API finds it).
+-# RP2 owner phase, THP and kernel-time probe (task #284, run 3). The paired judge examples/rp2_owner_phase_judge.rs (measurement-branch
+-# patch: one stderr line with the owner phase's minor faults, user and system CPU and AnonHugePages; env RP2_THP_OFF=1 calls
+-# prctl(PR_SET_THP_DISABLE) before anything is allocated) runs in four labelled arms: `sefer` and `mi` (default THP behaviour of the
+-# machine) and `sefer_off` and `mi_off` (THP disabled for the process). Cells 4x64 / 16x64 / 64x64 / 16x1024, nine repetitions, one
+-# process per run, `total` mode, launch order rotated per (cell, repetition), one seed per repetition shared by all arms. Manual only.
++# RP2 owner phase, Callgrind cache simulation and syscall time by function (task #284, second run). The paired judge
++# examples/rp2_owner_phase_judge.rs is run under `valgrind --tool=callgrind --cache-sim=yes --LL=33554432,16,64 --collect-atstart=no
++# --toggle-collect='*owner_alloc_timed*'`: only the owner re-allocation loop (and its callees) is collected. `owner_alloc_timed` is
++# `#[inline(never)]` on this branch. Arms: clean Sefer (`production`) and mimalloc (`--cfg rp2_mimalloc`), cells 4x64 / 16x64 / 64x64 /
++# 16x1024, two repetitions, one process per run, `total` mode. Manual only (`workflow_dispatch`).
+ 
+ on:
+   workflow_dispatch:
+@@ -15,9 +15,9 @@ permissions:
+ 
+ jobs:
+   sweep:
+-    name: RP2 owner phase, THP and kernel-time probe (Linux)
++    name: RP2 owner phase, cache simulation with the VM L3 (Linux)
+     runs-on: ubuntu-latest
+-    timeout-minutes: 90
++    timeout-minutes: 170
+     steps:
+       - uses: actions/checkout@v5
+       - uses: dtolnay/rust-toolchain@stable
+@@ -26,66 +26,74 @@ jobs:
+           uname -a
+           nproc
+           grep -m1 'model name' /proc/cpuinfo
++          lscpu | grep -i -E 'cache|model name' || true
+           grep -E 'MemTotal|MemAvailable' /proc/meminfo
+           cat /sys/kernel/mm/transparent_hugepage/enabled || true
+-          cat /sys/kernel/mm/transparent_hugepage/defrag || true
+-          getconf CLK_TCK
+           git rev-parse HEAD
+           git rev-parse 'HEAD^{tree}'
+           rustc -V
+-      - name: Build the two arms
++      - name: Install valgrind
++        run: |
++          sudo apt-get update -qq
++          sudo apt-get install -y -qq valgrind
++          valgrind --version
++      - name: Build the two arms with line tables
+         run: |
+           set -euo pipefail
+-          mkdir -p target/rp2thp/bin
++          mkdir -p target/rp2ir/bin target/rp2ir/raw
++          export CARGO_PROFILE_RELEASE_DEBUG=line-tables-only
+           CARGO_TARGET_DIR=target/rp2-clean \
+             cargo build --release --example rp2_owner_phase_judge --features production
+-          cp target/rp2-clean/release/examples/rp2_owner_phase_judge target/rp2thp/bin/rp2-clean
++          cp target/rp2-clean/release/examples/rp2_owner_phase_judge target/rp2ir/bin/rp2-clean
+           CARGO_TARGET_DIR=target/rp2-mi RUSTFLAGS='--cfg rp2_mimalloc' \
+             cargo build --release --example rp2_owner_phase_judge --features production
+-          cp target/rp2-mi/release/examples/rp2_owner_phase_judge target/rp2thp/bin/rp2-mi
++          cp target/rp2-mi/release/examples/rp2_owner_phase_judge target/rp2ir/bin/rp2-mi
+           git status --short
+-          sha256sum target/rp2thp/bin/* | tee target/rp2thp/bin.sha256
+-      - name: Paired rotation, four labelled arms
++          sha256sum target/rp2ir/bin/* | tee target/rp2ir/bin.sha256
++      - name: Callgrind cache simulation and syscall time of the owner phase
+         run: |
+           set -euo pipefail
+           shapes=("4 64" "16 64" "64 64" "16 1024")
+-          labels=(sefer mi sefer_off mi_off)
+-          B=target/rp2thp/bin
+-          out=target/rp2thp/raw.jsonl
+-          : > "$out"
+-          order=0
+-          for rep in 1 2 3 4 5 6 7 8 9; do
++          B=target/rp2ir/bin
++          R=target/rp2ir/raw
++          for rep in 1 2; do
+             seed=$(( 0x5EED0000 + rep ))
+             for si in 0 1 2 3; do
+               read -r s bs <<< "${shapes[$si]}"
+-              for k in 0 1 2 3; do
+-                label=${labels[$(( (rep + si + k) % 4 ))]}
+-                case "$label" in
+-                  sefer|sefer_off) bin=$B/rp2-clean ;;
+-                  mi|mi_off) bin=$B/rp2-mi ;;
+-                esac
+-                case "$label" in
+-                  *_off) export RP2_THP_OFF=1 ;;
+-                  *) unset RP2_THP_OFF ;;
+-                esac
+-                rec=$("$bin" "$s" "$bs" "$seed" total 2> target/rp2thp/err.txt)
+-                ext=$(grep '^rp2_ext ' target/rp2thp/err.txt | sed 's/^rp2_ext //')
+-                test -n "$ext"
+-                jq -c -n --argjson rec "$rec" --argjson ext "$ext" \
+-                  --arg label "$label" --argjson rep "$rep" --argjson order "$order" --arg cell "total_S${s}_B${bs}" \
+-                  '{label:$label,rep:$rep,launch_order:$order,cell_id:$cell,rec:$rec,ext:$ext}' >> "$out"
+-                order=$((order + 1))
++              for arm in clean mi; do
++                case "$arm" in clean) bin=$B/rp2-clean ;; mi) bin=$B/rp2-mi ;; esac
++                tag="cs_${arm}_S${s}_B${bs}_r${rep}"
++                valgrind --tool=callgrind --cache-sim=yes --LL=33554432,16,64 --collect-atstart=no \
++                  --toggle-collect='*owner_alloc_timed*' \
++                  --dump-line=yes --compress-strings=no --compress-pos=no \
++                  --callgrind-out-file="$R/$tag.out" \
++                  "$bin" "$s" "$bs" "$seed" total > "$R/$tag.json" 2> "$R/$tag.err"
++                test "$(grep -c . "$R/$tag.json")" -eq 1
++                callgrind_annotate --inclusive=no --threshold=100 \
++                  --show=Ir,Dr,Dw,D1mr,D1mw,DLmr,DLmw \
++                  "$R/$tag.out" > "$R/$tag.fn.txt" 2>/dev/null
++                grep -m1 -A2 'PROGRAM TOTALS' "$R/$tag.fn.txt" || { echo "no totals for $tag"; exit 1; }
++                echo "done $tag"
+               done
+             done
+-            echo "rep $rep done: $order launches"
+           done
+-          test "$(grep -c . "$out")" -eq "$order"
++      - name: Sanitise and pack
++        if: always()
++        run: |
++          set -euo pipefail
++          cd target/rp2ir/raw
++          for f in *.out *.fn.txt; do
++            [ -e "$f" ] || continue
++            sed -E 's#/home/[^/]+/#<home>/#g; s#/rustc/[0-9a-f]{40}/#<rustc>/#g' "$f" | gzip -9n > "$f.gz"
++            rm -f "$f"
++          done
++          ls -l | head -80
+       - name: Upload the raw evidence
+         if: always()
+         uses: actions/upload-artifact@v6
+         with:
+-          name: rp2-owner-phase-thp-probe-${{ github.run_id }}
++          name: rp2-owner-phase-callgrind-cachesim-ll32-${{ github.run_id }}
+           path: |
+-            target/rp2thp/raw.jsonl
+-            target/rp2thp/bin.sha256
++            target/rp2ir/raw/
++            target/rp2ir/bin.sha256
+           retention-days: 30
