@@ -1,0 +1,11 @@
+==5779== Callgrind, a call-graph generating cache profiler
+==5779== Copyright (C) 2002-2017, and GNU GPL'd, by Josef Weidendorfer et al.
+==5779== Using Valgrind-3.26.0 and LibVEX; rerun with -h for copyright info
+==5779== Command: target/rp2ir/bin/rp2-mi 16 1024 1592590339 total
+==5779== 
+==5779== For interactive control, run 'callgrind_control -h'.
+==5779== 
+==5779== Events    : Ir
+==5779== Collected : 24992612
+==5779== 
+==5779== I   refs:      24,992,612

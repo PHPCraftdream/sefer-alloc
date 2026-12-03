@@ -1,0 +1,26 @@
+==5648== Callgrind, a call-graph generating cache profiler
+==5648== Copyright (C) 2002-2017, and GNU GPL'd, by Josef Weidendorfer et al.
+==5648== Using Valgrind-3.26.0 and LibVEX; rerun with -h for copyright info
+==5648== Command: target/rp2ir/bin/rp2-mi 16 1024 1592590337 total
+==5648== 
+--5648-- warning: L3 cache found, using its data for the LL simulation.
+==5648== For interactive control, run 'callgrind_control -h'.
+==5648== 
+==5648== Events    : Ir Dr Dw I1mr D1mr D1mw ILmr DLmr DLmw sysCount sysTime sysCpuTime
+==5648== Collected : 24992612 5066493 3716774 397 9035 141278 136 106 79519 4644 8056668 7372412
+==5648== 
+==5648== I   refs:      24,992,612
+==5648== I1  misses:           397
+==5648== LLi misses:           136
+==5648== I1  miss rate:       0.00%
+==5648== LLi miss rate:       0.00%
+==5648== 
+==5648== D   refs:       8,783,267  (5,066,493 rd + 3,716,774 wr)
+==5648== D1  misses:       150,313  (    9,035 rd +   141,278 wr)
+==5648== LLd misses:        79,625  (      106 rd +    79,519 wr)
+==5648== D1  miss rate:        1.7% (      0.2%   +       3.8%  )
+==5648== LLd miss rate:        0.9% (      0.0%   +       2.1%  )
+==5648== 
+==5648== LL refs:          150,710  (    9,432 rd +   141,278 wr)
+==5648== LL misses:         79,761  (      242 rd +    79,519 wr)
+==5648== LL miss rate:         0.2% (      0.0%   +       2.1%  )

@@ -1,0 +1,46 @@
+{
+  "base": "main 2e5c44ef50b9695ae92f5b3c80bed10caa65a947",
+  "branch": "p284-rp2-owner-ir-20261203 (never merged; commits in measurement_branch.patch)",
+  "tools": {
+    "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+    "valgrind": "Valgrind-3.26.0 (callgrind-3.26.0)"
+  },
+  "runs": [
+    {
+      "n": 1,
+      "run_id": 47198219210,
+      "commit": "28f3aea849e5c60cf0902797e03b2f5166482ee6",
+      "tree": "822b97bd30afe0c82456d944ea1a21ce63c70054",
+      "machine": "AMD EPYC 7763 64-Core Processor, 4 vCPU, 16366632 kB, Linux 7.0.0-1020-azure x86_64, THP enabled=madvise",
+      "dir": "ir",
+      "binaries_sha256": {
+        "rp2-clean": "4f6898a7e208c6955d538cf7eb832edf76606f133d22490367ff80f0bce9c024",
+        "rp2-mi": "d59cf0785513929c69569a7b1117906af99767775a1c76ffd6cac2c47f627c6b"
+      }
+    },
+    {
+      "n": 2,
+      "run_id": 47199889654,
+      "commit": "bff201e4bdcb37a12d2d6016f51626d4732bed98",
+      "tree": "1b52012c69346564db0a4fdbcdd994260748560d",
+      "machine": "AMD EPYC 7763 64-Core Processor, 4 vCPU, L1d 64 KiB (2), L2 1 MiB (2), L3 32 MiB (1), 16366632 kB, Linux 7.0.0-1020-azure x86_64, THP enabled=madvise",
+      "dir": "cachesim",
+      "binaries_sha256": {
+        "rp2-clean": "4f6898a7e208c6955d538cf7eb832edf76606f133d22490367ff80f0bce9c024",
+        "rp2-mi": "0680da654c8e15585a25be4b3617f43c7c1ca512b6219b001c247e9a00acb59d"
+      }
+    },
+    {
+      "n": 3,
+      "run_id": 47202836563,
+      "commit": "38fc2960948083e619f8cb70c59503ae4a806621",
+      "tree": "7e018be27af2103c4c64ab98d7a74e375fe53099",
+      "machine": "Intel(R) Xeon(R) 6975P-C, 4 vCPU, 16077528 kB, Linux 7.0.0-1018-aws x86_64, THP enabled=madvise defrag=madvise, CLK_TCK=100",
+      "dir": "thp",
+      "binaries_sha256": {
+        "rp2-clean": "8ec9cf5d2fe126f428753c43faf644623308cebb129a3a904f9b4296710602fe",
+        "rp2-mi": "6a189272f53a91ab6af6c548fb1c9394af80fb5ab1d1b28391b029d33a02ac61"
+      }
+    }
+  ]
+}

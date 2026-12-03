@@ -1,0 +1,11 @@
+==5608== Callgrind, a call-graph generating cache profiler
+==5608== Copyright (C) 2002-2017, and GNU GPL'd, by Josef Weidendorfer et al.
+==5608== Using Valgrind-3.26.0 and LibVEX; rerun with -h for copyright info
+==5608== Command: target/rp2ir/bin/rp2-mi 16 64 1592590337 total
+==5608== 
+==5608== For interactive control, run 'callgrind_control -h'.
+==5608== 
+==5608== Events    : Ir
+==5608== Collected : 152101004
+==5608== 
+==5608== I   refs:      152,101,004

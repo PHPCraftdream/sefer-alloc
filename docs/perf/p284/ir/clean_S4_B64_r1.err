@@ -1,0 +1,11 @@
+==5584== Callgrind, a call-graph generating cache profiler
+==5584== Copyright (C) 2002-2017, and GNU GPL'd, by Josef Weidendorfer et al.
+==5584== Using Valgrind-3.26.0 and LibVEX; rerun with -h for copyright info
+==5584== Command: target/rp2ir/bin/rp2-clean 4 64 1592590337 total
+==5584== 
+==5584== For interactive control, run 'callgrind_control -h'.
+==5584== 
+==5584== Events    : Ir
+==5584== Collected : 47334221
+==5584== 
+==5584== I   refs:      47,334,221

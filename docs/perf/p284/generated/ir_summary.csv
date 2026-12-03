@@ -1,0 +1,46 @@
+kind,cell,arm,metric,median_per_block,min_per_block,max_per_block,reps
+ir,4x64,clean,Ir,200.6299421857516,200.6299421857516,200.6299421857516,3
+ir,4x64,mi,Ir,161.09344800108508,161.09344800108508,161.09344800108508,3
+ir,16x64,clean,Ir,215.4682106405344,215.4682106405344,215.4682106405344,3
+ir,16x64,mi,Ir,161.17311637448714,161.17311637448714,161.17311637448714,3
+ir,16x1024,clean,Ir,257.0558532284319,257.0558532284319,257.0558532284319,3
+ir,16x1024,mi,Ir,423.7759766684753,423.7759766684753,423.7759766684753,3
+ir,64x64,clean,Ir,216.77200327006545,216.77200327006545,216.77200327006545,3
+ir,64x64,mi,Ir,161.17998631997898,161.1799857901563,161.17999161820555,3
+ir,4x64,clean,role:harness loop + inlined alloc fast path,74.00042385812621,,,3
+ir,4x64,clean,role:sidecar drain (drain_segment_sidecar),36.251725102573666,,,3
+ir,4x64,clean,role:free-list drain (try_drain_freelist_batch),26.22723881862263,,,3
+ir,4x64,clean,role:segment discovery (find_segment_with_free; cursor; directory; ingress),14.550994371164084,,,3
+ir,4x64,clean,role:carve (try_carve_batch; class leaves),23.194076158828118,,,3
+ir,4x64,clean,role:refill glue (refill_magazine_*; large rescue; large ingress),24.41047268658235,,,3
+ir,4x64,mi,role:harness loop,54.000381472313585,,,3
+ir,4x64,mi,role:malloc fast path (mi_malloc_aligned; mi_theap_malloc_aligned; _mi_page_malloc_zero),79.93776914991014,,,3
+ir,4x64,mi,role:page find / extend / collect (everything else in the allocator),25.56064562069784,,,3
+ir,16x64,clean,role:harness loop + inlined alloc fast path,74.00010596453156,,,3
+ir,16x64,clean,role:sidecar drain (drain_segment_sidecar),36.25072903597708,,,3
+ir,16x64,clean,role:free-list drain (try_drain_freelist_batch),26.279310849072598,,,3
+ir,16x64,clean,role:segment discovery (find_segment_with_free; cursor; directory; ingress),29.04712772540775,,,3
+ir,16x64,clean,role:carve (try_carve_batch; class leaves),23.19366819538164,,,3
+ir,16x64,clean,role:refill glue (refill_magazine_*; large rescue; large ingress),24.599519768743008,,,3
+ir,16x64,mi,role:harness loop,54.0000953680784,,,3
+ir,16x64,mi,role:malloc fast path (mi_malloc_aligned; mi_theap_malloc_aligned; _mi_page_malloc_zero),79.93751695432505,,,3
+ir,16x64,mi,role:page find / extend / collect (everything else in the allocator),25.63798489369638,,,3
+ir,16x1024,clean,role:harness loop + inlined alloc fast path,74.00169560499187,,,3
+ir,16x1024,clean,role:sidecar drain (drain_segment_sidecar),61.01348005968529,,,3
+ir,16x1024,clean,role:free-list drain (try_drain_freelist_batch),26.09873507867607,,,3
+ir,16x1024,clean,role:segment discovery (find_segment_with_free; cursor; directory; ingress),28.849548969072163,,,3
+ir,16x1024,clean,role:carve (try_carve_batch; class leaves),40.04578133478025,,,3
+ir,16x1024,clean,role:refill glue (refill_magazine_*; large rescue; large ingress),24.612486435160065,,,3
+ir,16x1024,mi,role:harness loop,54.00152604449268,,,3
+ir,16x1024,mi,role:malloc fast path (mi_malloc_aligned; mi_theap_malloc_aligned; _mi_page_malloc_zero),79.00125474769398,,,3
+ir,16x1024,mi,role:page find / extend / collect (everything else in the allocator),286.6886699674444,,,3
+ir,64x64,clean,role:harness loop + inlined alloc fast path,74.00002649113289,,,3
+ir,64x64,clean,role:sidecar drain (drain_segment_sidecar),36.250462535180226,,,3
+ir,64x64,clean,role:free-list drain (try_drain_freelist_batch),26.48817329863348,,,3
+ir,64x64,clean,role:segment discovery (find_segment_with_free; cursor; directory; ingress),29.734159097266964,,,3
+ir,64x64,clean,role:carve (try_carve_batch; class leaves),23.193635346376862,,,3
+ir,64x64,clean,role:refill glue (refill_magazine_*; large rescue; large ingress),24.6163903818114,,,3
+ir,64x64,clean,role:other,0.40408382006374827,,,3
+ir,64x64,mi,role:harness loop,54.0000238420196,,,3
+ir,64x64,mi,role:malloc fast path (mi_malloc_aligned; mi_theap_malloc_aligned; _mi_page_malloc_zero),79.93746238259129,,,3
+ir,64x64,mi,role:page find / extend / collect (everything else in the allocator),25.645434465175818,,,3
