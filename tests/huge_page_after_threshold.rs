@@ -1,5 +1,8 @@
-//! `huge_page_after_segments(4)`: the transparent-huge-page hint goes to the
-//! small segments from the 4th reservation of the process on, never before.
+//! `huge_page_after_segments(4)` — an EXPLICIT config (the pre-P283 default):
+//! the transparent-huge-page hint goes to the small segments from the 4th
+//! reservation of the process on, never before. Pins the N-th-index
+//! semantics against an explicit value, so reverting the implementation to
+//! the new default (1) while ignoring the explicit setting fails this test.
 //! The counters and the threshold are process-global: one test in this binary.
 #![cfg(all(
     feature = "alloc-global",
