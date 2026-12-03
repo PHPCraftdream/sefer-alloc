@@ -1,9 +1,9 @@
 name: g1-leafpool-paired
 
 # Measurement branch only, never merged (the file name exists on main so that the dispatch API finds it). Follow-up of
-# the RP2 owner-phase run: where do the extra instructions and cache misses of SeferAlloc come from in the remote-free
-# wave and in the owner re-allocation? Whole-process Callgrind with the cache simulator of the rp2 judge (mode total),
-# both arms, three shapes, per-function annotation and an instruction-level map of the top missing loads. Manual only.
+# the RP2 owner-phase run and its Callgrind simulation (instructions and simulated misses do not explain a 2.18x
+# owner-phase gap in the 16 x 1024 B shape): page faults, peak RSS and memory system calls of the judge per arm and
+# shape, three repetitions. Manual only.
 
 on:
   workflow_dispatch:
@@ -12,97 +12,58 @@ permissions:
   contents: read
 
 jobs:
-  cg:
-    name: RP2 judge under Callgrind, sefer vs mimalloc (Linux)
+  census:
+    name: RP2 judge page-fault and system-call census, sefer vs mimalloc (Linux)
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@stable
-      - name: Install valgrind and binutils
+      - name: Install perf and strace
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y valgrind binutils
-          valgrind --version
-      - name: Build both arms with inline debug info, run under Callgrind
+          sudo apt-get install -y strace linux-tools-common linux-tools-generic || true
+          sudo apt-get install -y "linux-tools-$(uname -r)" || true
+      - name: Build both arms and take the census
         run: |
           set -euo pipefail
-          mkdir -p target/rp2cg
-          CARGO_PROFILE_RELEASE_DEBUG=limited CARGO_PROFILE_RELEASE_STRIP=none CARGO_TARGET_DIR=target/rp2-sefer RUSTFLAGS='--cfg r19_sidecar_summary_oracle' \
+          mkdir -p target/rp2f
+          CARGO_TARGET_DIR=target/rp2-sefer RUSTFLAGS='--cfg r19_sidecar_summary_oracle' \
             cargo build --release --example rp2_owner_phase_judge --features production,internals,bench-internals
-          cp target/rp2-sefer/release/examples/rp2_owner_phase_judge target/rp2cg/rp2-sefer
-          CARGO_PROFILE_RELEASE_DEBUG=limited CARGO_PROFILE_RELEASE_STRIP=none CARGO_TARGET_DIR=target/rp2-mi RUSTFLAGS='--cfg rp2_mimalloc' \
+          cp target/rp2-sefer/release/examples/rp2_owner_phase_judge target/rp2f/rp2-sefer
+          CARGO_TARGET_DIR=target/rp2-mi RUSTFLAGS='--cfg rp2_mimalloc' \
             cargo build --release --example rp2_owner_phase_judge --features production,internals,bench-internals
-          cp target/rp2-mi/release/examples/rp2_owner_phase_judge target/rp2cg/rp2-mi
-          sha256sum target/rp2cg/rp2-* | tee target/rp2cg/bin.sha256
-          cat > target/rp2cg/probe.mjs <<'PROBE_EOF'
-          // Map the hottest instructions of one event of a Callgrind output (dump-instr=yes) back to source with addr2line and objdump.
-          // Usage: node p664-instr-probe.mjs <callgrind.out> <binary> <event> <topN> <loadBase hex, e.g. 0x108000>
-          import fs from 'node:fs';
-          import { execFileSync } from 'node:child_process';
-
-          const [out, bin, event, topNArg, baseArg] = process.argv.slice(2);
-          const topN = Number(topNArg || 20);
-          const base = BigInt(baseArg || '0x108000');
-          let names = null, posCount = 0, fn = '', skip = false;
-          const acc = new Map();
-          for (const l of fs.readFileSync(out, 'utf8').split('\n')) {
-            if (l.startsWith('events:')) { names = l.slice(7).trim().split(/\s+/); continue; }
-            if (l.startsWith('positions:')) { posCount = l.slice(10).trim().split(/\s+/).length; continue; }
-            if (l.startsWith('fn=')) { fn = l.slice(3); continue; }
-            if (l.startsWith('calls=')) { skip = true; continue; }
-            if (!/^0x[0-9a-f]+ /.test(l)) continue;
-            if (skip) { skip = false; continue; }
-            const t = l.trim().split(/\s+/);
-            const addr = t[0];
-            const vals = t.slice(posCount).map(Number);
-            const v = vals[names.indexOf(event)] || 0;
-            if (!v) continue;
-            const key = addr;
-            const cur = acc.get(key) || { v: 0, fn };
-            cur.v += v;
-            acc.set(key, cur);
-          }
-          const rows = [...acc.entries()].sort((a, b) => b[1].v - a[1].v).slice(0, topN);
-          const total = [...acc.values()].reduce((a, r) => a + r.v, 0);
-          console.log(`event ${event}: ${acc.size} instructions with cost, total ${total.toLocaleString('en-US')}, load base ${base.toString(16)}`);
-          const run = (cmd, args) => { try { return execFileSync(cmd, args, { encoding: 'utf8', maxBuffer: 1 << 26 }); } catch (e) { return `ERR ${e.message}\n`; } };
-          for (const [addr, r] of rows) {
-            const vma = BigInt(addr) - base;
-            const hex = '0x' + vma.toString(16);
-            console.log(`\n=== ${r.v.toLocaleString('en-US')}  ${addr} (vma ${hex})  callgrind fn: ${r.fn.slice(0, 120)}`);
-            console.log(run('addr2line', ['-e', bin, '-i', '-f', '-C', hex]).trim().split('\n').map((x) => '   ' + x).join('\n'));
-            const lo = '0x' + (vma - 0x28n).toString(16);
-            const hi = '0x' + (vma + 0x8n).toString(16);
-            console.log(run('objdump', ['-d', '-C', '--no-show-raw-insn', `--start-address=${lo}`, `--stop-address=${hi}`, bin]).trim().split('\n').slice(-9).join('\n'));
-          }
-          PROBE_EOF
-          for shape in "4 64" "16 1024" "16 64"; do
-            read -r s bs <<< "$shape"
-            for arm in sefer mi; do
-              out=target/rp2cg/S${s}_B${bs}-${arm}
-              echo "=== S=$s B=$bs $arm"
-              valgrind --tool=callgrind --cache-sim=yes --I1=32768,8,64 --D1=32768,8,64 --LL=8388608,16,64 \
-                --dump-line=yes --dump-instr=yes --compress-strings=no --compress-pos=no --fair-sched=try --callgrind-out-file="$out.out" \
-                target/rp2cg/rp2-$arm "$s" "$bs" 1 total > "$out.stdout.txt" 2> "$out.stderr.txt" || echo "valgrind exit $? for $shape $arm"
-              tail -3 "$out.stderr.txt"
-              grep -E '^(events|summary):' "$out.out" || true
-              for ev in Ir DLmr D1mr DLmw; do
-                callgrind_annotate --show=Ir,I1mr,ILmr,Dr,D1mr,DLmr,Dw,D1mw,DLmw --sort=$ev --threshold=97 "$out.out" > "$out.annotate-$ev.txt" 2>&1 || true
-              done
-              for ev in DLmr D1mr; do
-                node target/rp2cg/probe.mjs "$out.out" "target/rp2cg/rp2-$arm" "$ev" 16 0x0 > "$out.map-$ev.txt" 2>&1 || true
+          cp target/rp2-mi/release/examples/rp2_owner_phase_judge target/rp2f/rp2-mi
+          sha256sum target/rp2f/rp2-* | tee target/rp2f/bin.sha256
+          PERF=""
+          for c in $(find /usr -type f -name perf -perm -u+x 2>/dev/null); do
+            if "$c" --version > /dev/null 2>&1; then PERF="$c"; break; fi
+          done
+          echo "perf binary: ${PERF:-none}"
+          vm() { grep -E '^(pgfault|thp_|pgmajfault|pgfree|pgalloc_normal)' /proc/vmstat; }
+          for rep in 1 2 3; do
+            for shape in "4 64" "16 64" "64 64" "16 1024"; do
+              read -r s bs <<< "$shape"
+              for arm in sefer mi; do
+                out=target/rp2f/S${s}_B${bs}-${arm}-r${rep}
+                vm > "$out.vmstat.before.txt"
+                /usr/bin/time -v -o "$out.time.txt" target/rp2f/rp2-$arm "$s" "$bs" 1 total > "$out.stdout.txt" 2> "$out.stderr.txt"
+                vm > "$out.vmstat.after.txt"
+                if [ -n "$PERF" ]; then
+                  sudo "$PERF" stat -x, -e page-faults,minor-faults,major-faults,task-clock -o "$out.perfstat.txt" target/rp2f/rp2-$arm "$s" "$bs" 1 total > /dev/null 2>&1 || true
+                fi
+                if [ "$rep" = 1 ]; then
+                  strace -f -c -o "$out.strace.txt" target/rp2f/rp2-$arm "$s" "$bs" 1 total > /dev/null 2>&1 || true
+                fi
+                echo "S=$s B=$bs $arm r$rep: $(grep -E 'Maximum resident|Minor \(reclaiming' "$out.time.txt" | tr -s ' \t' ' ' | tr '\n' ';')"
               done
             done
           done
-          ls -la target/rp2cg | head -80
+          ls target/rp2f | wc -l
       - name: Upload the evidence
         if: always()
         uses: actions/upload-artifact@v6
         with:
-          name: rp2-callgrind
-          path: |
-            target/rp2cg/*.txt
-            target/rp2cg/*.sha256
-            target/rp2cg/*.out
+          name: rp2-census
+          path: target/rp2f/*.txt
           retention-days: 30
