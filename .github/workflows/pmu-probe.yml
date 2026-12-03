@@ -1,0 +1,50 @@
+name: pmu-probe
+
+# Measurement branch only, never merged. Question: does the hosted Linux runner expose the hardware
+# performance counters (cycles, instructions, cache and TLB misses) to `perf stat`? Manual only; no cargo,
+# no repository code runs: a user-space busy loop is counted three times.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    name: PMU availability probe (Linux hosted runner)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Record the machine
+        run: |
+          uname -a
+          nproc
+          grep -m1 'model name' /proc/cpuinfo
+          grep -c hypervisor /proc/cpuinfo || true
+          cat /proc/sys/kernel/perf_event_paranoid || true
+          lscpu | head -30 || true
+      - name: Install perf
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y linux-tools-common linux-tools-generic || true
+          sudo apt-get install -y "linux-tools-$(uname -r)" || true
+          find /usr -type f -name perf 2>/dev/null || true
+      - name: Count the hardware events
+        run: |
+          PERF=""
+          for c in $(find /usr -type f -name perf -perm -u+x 2>/dev/null); do
+            if "$c" --version > /dev/null 2>&1; then PERF="$c"; break; fi
+          done
+          echo "perf binary: ${PERF:-none}"
+          [ -n "$PERF" ] || exit 0
+          "$PERF" --version
+          sudo "$PERF" list hw cache 2>&1 | head -60 || true
+          for i in 1 2 3; do
+            echo "=== pass $i (events as the judge would use them, user space only)"
+            sudo "$PERF" stat -x, -e cycles:u,instructions:u,cache-references:u,cache-misses:u,L1-dcache-loads:u,L1-dcache-load-misses:u,dTLB-loads:u,dTLB-load-misses:u,LLC-load-misses:u,branch-misses:u -- awk 'BEGIN{for(i=0;i<30000000;i++)s+=i; print s}' 2>&1 || true
+          done
+          echo "=== kernel and user together"
+          sudo "$PERF" stat -x, -e cycles,instructions,cache-misses -- awk 'BEGIN{for(i=0;i<30000000;i++)s+=i; print s}' 2>&1 || true
+          echo "=== software events (control)"
+          sudo "$PERF" stat -x, -e task-clock,page-faults -- awk 'BEGIN{for(i=0;i<30000000;i++)s+=i; print s}' 2>&1 || true
