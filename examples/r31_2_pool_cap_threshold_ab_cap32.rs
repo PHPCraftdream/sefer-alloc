@@ -26,11 +26,19 @@ use sefer_alloc::{LargeCacheConfig, SmallSegmentPoolConfig};
 const POOL_SEGMENTS: usize = 32;
 const POOL_BYTE_CAP: usize = 128 * 1024 * 1024;
 
-const CONFIG: LargeCacheConfig = LargeCacheConfig::new().pool(
-    SmallSegmentPoolConfig::new()
+// Fixed-cap sweep arm: explicit adaptive values equal to the resolved
+// baseline cap keep the adaptive ceiling from re-capping it now that
+// `production` enables `small-pool-adaptive` (both knobs set, not zero).
+const CONFIG: LargeCacheConfig = {
+    let pool = SmallSegmentPoolConfig::new()
         .pool_segments(POOL_SEGMENTS)
-        .pool_byte_cap(POOL_BYTE_CAP),
-);
+        .pool_byte_cap(POOL_BYTE_CAP);
+    #[cfg(feature = "small-pool-adaptive")]
+    let pool = pool
+        .adaptive_pool_segments(POOL_SEGMENTS)
+        .adaptive_pool_byte_cap(POOL_BYTE_CAP);
+    LargeCacheConfig::new().pool(pool)
+};
 
 include!("_shared/r31_2_pool_cap_threshold_workload.rs");
 

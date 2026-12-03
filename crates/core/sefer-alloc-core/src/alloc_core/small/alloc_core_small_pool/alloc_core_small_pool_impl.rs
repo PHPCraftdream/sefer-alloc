@@ -624,6 +624,14 @@ impl AllocCore {
     #[inline]
     #[allow(unsafe_code)] // P2.1 pass 11: facade removal — direct crate unsafe accessors under documented owner-root contracts.
     pub(in crate::alloc_core) fn maybe_decay_small_pool(&mut self) {
+        // Fast early-exit (the contract of the cold edges that call this): nothing pooled and the target already
+        // at its floor leaves nothing to decay, so no clock read. The timer is disarmed (`0`) so that the first
+        // pooled admission primes it instead of finding a stale tick and evicting at once.
+        if self.pooled_count == 0 && self.adaptive_pool_target <= self.adaptive_pool_ceiling.min(1)
+        {
+            self.last_pool_decay_tick = 0;
+            return;
+        }
         {
             if self.pooled_count == 0 && self.last_pool_decay_tick == 0 {
                 self.last_pool_decay_tick = small_pool_clock_nanos();

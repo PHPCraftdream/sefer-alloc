@@ -73,3 +73,7 @@ Distinct kernel_ms values over all launches: 30, 40, 50.
    `P222_paired_46335026804_report.json.gz` directly.
 2. `node scripts/p222_paired_report.mjs --check` re-derives every number above from that file. The script recomputes the paired
    statistics and asserts them against the runner's, and asserts that the oracle counts are the ones the text above relies on.
+
+## 7. Dated clarifier (2026-12-03, task #282)
+
+Section 5's "`small-pool-adaptive` stays opt-in" recorded the verdict at measurement time (run `46335026804`). Task #282 has since promoted the feature into `production`; that promotion is NOT based on this report — it rests on the P276 RP2 remote-free drain evidence, whose workload shape (segments that empty and regrow) is exactly the shape §5 identified as the only place the mechanism could matter. The NULL verdict above remains valid for the G1 `regrow` workload and is unchanged; the numbers in this report are not re-measured or re-verified under the promoted bundle.

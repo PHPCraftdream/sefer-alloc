@@ -98,11 +98,20 @@ fn new_core_with_generous_pool() -> AllocCore {
     #[cfg(feature = "alloc-decommit")]
     {
         use sefer_alloc::{LargeCacheConfig, SmallSegmentPoolConfig};
-        let cfg = LargeCacheConfig::new().pool(
-            SmallSegmentPoolConfig::new()
-                .pool_segments(4096)
-                .pool_byte_cap(4096 * SegmentLayout::SEGMENT),
-        );
+        let pool = SmallSegmentPoolConfig::new()
+            .pool_segments(4096)
+            .pool_byte_cap(4096 * SegmentLayout::SEGMENT);
+        // The generous cap must NOT be silently re-capped to 64 by the
+        // adaptive default now that `production` enables `small-pool-adaptive`.
+        // The adaptive ceiling is a u16 bounded by MAX_SEGMENTS - 1, so the
+        // explicit adaptive pin tops out at 4095 segments / 4095 x SEGMENT
+        // bytes; the baseline 4096 branch alone still admits every emptied
+        // segment, preserving the no-release guarantee.
+        #[cfg(feature = "small-pool-adaptive")]
+        let pool = pool
+            .adaptive_pool_segments(4095)
+            .adaptive_pool_byte_cap(4095 * SegmentLayout::SEGMENT);
+        let cfg = LargeCacheConfig::new().pool(pool);
         AllocCore::new_with_config(cfg).expect("AllocCore::new_with_config")
     }
     #[cfg(not(feature = "alloc-decommit"))]

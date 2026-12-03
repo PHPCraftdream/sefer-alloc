@@ -215,7 +215,21 @@ fn paired_knob_promotion_is_not_a_noop() {
 #[test]
 fn pool_fills_to_cap_and_no_more() {
     let _serial = serialize();
-    let mut ac = AllocCore::dbg_new_routed_for_test().expect("routed primordial");
+    // Fixed-cap purpose: admission must settle at EXACTLY the resolved
+    // baseline cap. Explicit adaptive values equal to that resolved baseline
+    // (4 segments / 16 MiB) keep the adaptive ceiling from raising retention
+    // above the cap now that `production` turns `small-pool-adaptive` on,
+    // without a zero ceiling short-circuiting the adaptive code path (both
+    // adaptive knobs must be set).
+    let pool = SmallSegmentPoolConfig::new()
+        .pool_segments(4)
+        .pool_byte_cap(16 * MIB);
+    #[cfg(feature = "small-pool-adaptive")]
+    let pool = pool
+        .adaptive_pool_segments(4)
+        .adaptive_pool_byte_cap(16 * MIB);
+    let mut ac = AllocCore::dbg_new_routed_with_config_for_test(LargeCacheConfig::new().pool(pool))
+        .expect("routed primordial");
     let layout = Layout::from_size_align(256, 8).unwrap();
     let cap = ac.dbg_pool_cap();
     assert!(cap > 0);
