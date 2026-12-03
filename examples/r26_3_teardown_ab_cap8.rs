@@ -46,13 +46,19 @@ const GENEROUS_POOL_BYTE_CAP: usize = 256 * 1024 * 1024;
 // this composes as a `static` initializer; the config threads into the TLS
 // bind slow path on the main thread's first allocation.
 #[global_allocator]
-static GLOBAL: SeferAlloc = SeferAlloc::with_config(
-    LargeCacheConfig::new().pool(
-        SmallSegmentPoolConfig::new()
-            .pool_segments(POOL_SEGMENTS)
-            .pool_byte_cap(GENEROUS_POOL_BYTE_CAP),
-    ),
-);
+// Fixed-cap A/B arm: explicit adaptive values equal to the resolved
+// baseline cap keep the adaptive ceiling from re-capping it now that
+// `production` enables `small-pool-adaptive` (both knobs set, not zero).
+static GLOBAL: SeferAlloc = SeferAlloc::with_config({
+    let pool = SmallSegmentPoolConfig::new()
+        .pool_segments(POOL_SEGMENTS)
+        .pool_byte_cap(GENEROUS_POOL_BYTE_CAP);
+    #[cfg(feature = "small-pool-adaptive")]
+    let pool = pool
+        .adaptive_pool_segments(POOL_SEGMENTS)
+        .adaptive_pool_byte_cap(POOL_SEGMENTS << 22);
+    LargeCacheConfig::new().pool(pool)
+});
 
 const SIZE: usize = 1024;
 const CHURN_WORKING_SET: usize = 256;

@@ -1149,16 +1149,17 @@ const SPREAD_TARGET_SEGMENTS: usize = 40;
     feature = "bench-internals"
 ))]
 fn pool_cap_sweep_spread_and_drain(cap: usize, size: usize) -> u64 {
-    let config = sefer_alloc::LargeCacheConfig::new().pool(
-        sefer_alloc::SmallSegmentPoolConfig::new()
-            .pool_segments(cap)
-            .pool_byte_cap(256 * 1024 * 1024),
-    );
+    const SEGMENT: usize = 4 * 1024 * 1024;
+    use sefer_alloc::SmallSegmentPoolConfig as Pool;
+    let pool = Pool::new().pool_segments(cap).pool_byte_cap(64 * SEGMENT);
+    #[cfg(feature = "small-pool-adaptive")]
+    let pool = pool
+        .adaptive_pool_segments(cap)
+        .adaptive_pool_byte_cap(cap * SEGMENT);
+    let config = sefer_alloc::LargeCacheConfig::new().pool(pool);
     let mut ac = sefer_alloc::AllocCore::dbg_new_routed_with_config_for_test(config)
         .expect("routed primordial reservation");
     let layout = Layout::from_size_align(size, 8).unwrap();
-
-    const SEGMENT: usize = 4 * 1024 * 1024;
     // Scale the per-round block count to `size` so a round reliably advances
     // past at least one fresh segment regardless of block size: a 4 MiB
     // segment holds roughly `SEGMENT / size` blocks of this size (ignoring
@@ -1186,7 +1187,6 @@ fn pool_cap_sweep_spread_and_drain(cap: usize, size: usize) -> u64 {
         "failed to spread across {SPREAD_TARGET_SEGMENTS} segments (only {})",
         survivors.len()
     );
-
     let survivor_set: std::collections::HashSet<usize> =
         survivors.values().map(|&p| p as usize).collect();
     for &p in &all_ptrs {

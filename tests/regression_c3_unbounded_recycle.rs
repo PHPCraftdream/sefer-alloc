@@ -53,10 +53,20 @@ fn unbounded_recycle_within_single_scan() {
     let reserved_before = AllocCore::dbg_segments_reserved_total();
     let released_before = AllocCore::dbg_segments_released_total();
     let failed_before = AllocCore::dbg_segments_reserve_failed_total();
-    let mut core = AllocCore::dbg_new_routed_with_config_for_test(
-        LargeCacheConfig::new().pool(SmallSegmentPoolConfig::new().pool_segments(POOL_CAP)),
-    )
-    .expect("routed primordial");
+    // Fixed-bound regression: retention must stay within the explicit baseline
+    // cap. Explicit adaptive values equal to the resolved baseline cap
+    // (POOL_CAP segments / POOL_CAP x SEGMENT bytes) keep the adaptive ceiling
+    // from exceeding POOL_CAP now that `production` enables
+    // `small-pool-adaptive`, without a zero ceiling short-circuiting the
+    // adaptive code path.
+    let pool = SmallSegmentPoolConfig::new().pool_segments(POOL_CAP);
+    #[cfg(feature = "small-pool-adaptive")]
+    let pool = pool
+        .adaptive_pool_segments(POOL_CAP)
+        .adaptive_pool_byte_cap(POOL_CAP * SegmentLayout::SEGMENT);
+    let mut core =
+        AllocCore::dbg_new_routed_with_config_for_test(LargeCacheConfig::new().pool(pool))
+            .expect("routed primordial");
     assert_eq!(core.dbg_pool_cap(), POOL_CAP);
     let layout = Layout::from_size_align(BLOCK_SIZE, 8).unwrap();
     assert!(

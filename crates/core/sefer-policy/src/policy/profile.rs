@@ -85,8 +85,13 @@
 //! evidence trail). Instead, task #491 shipped `DiverseTurnover` as a named,
 //! explicitly opt-in axis value that states all three costs/benefits inline
 //! — a caller choosing it is choosing a measured trade, not getting a
-//! silent default change. **`large-cache-extended` remains OUT of
-//! `production`'s feature list and `Profile::DEFAULT` remains
+//! silent default change. **The `DiverseTurnover` axis value remains OUT of
+//! `production`: even though the `large-cache-extended` Cargo feature is
+//! transitively in `production`'s feature graph (via
+//! `large-cache-adaptive`, which implies it), `production` does not select
+//! `LargeCachePolicy::DiverseTurnover` — its large-cache retention is the
+//! learned adaptive mechanism, not the extended turnover policy — and
+//! `Profile::DEFAULT` remains
 //! `LargeCachePolicy::Default` — this is additive, not a default change.**
 //!
 //! The low-level [`LargeCacheConfig`] /
@@ -128,7 +133,14 @@ use crate::small_segment_pool_config::SmallSegmentPoolConfig;
 /// For exact manual control beyond these named axis points, the low-level
 /// builders remain fully available: [`LargeCacheConfig::new`] +
 /// [`SmallSegmentPoolConfig::new`] (via [`LargeCacheConfig::pool`]) —
-/// `Profile` is a convenience layer over them, not a replacement.
+/// `Profile` is a convenience layer over them, not a replacement. Note
+/// that under the `small-pool-adaptive` feature (in `production` since
+/// task #282), explicit `pool_segments` / `pool_byte_cap` values govern
+/// ONLY the baseline cap — they do NOT bound the pool's adaptive
+/// retention ceiling, which is controlled independently by
+/// `adaptive_pool_segments` / `adaptive_pool_byte_cap`. To also bound the
+/// adaptive ceiling, set those adaptive knobs (or set a baseline knob to
+/// `0`, which disables the pool entirely).
 #[cfg(feature = "alloc-decommit")]
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Profile {
@@ -152,9 +164,14 @@ impl Profile {
     pub const DEFAULT: Self = Self::new();
 
     /// Construct a profile with both axes at their `production` defaults
-    /// (`SmallPoolPolicy::Default` + `LargeCachePolicy::Default`, i.e. `(4,
-    /// 16 MiB)` small pool + `256 MiB` large-cache headroom — the SAME
-    /// defaults `SeferAlloc::new` already uses). Chain
+    /// (`SmallPoolPolicy::Default` + `LargeCachePolicy::Default` — the
+    /// SAME defaults `SeferAlloc::new` already uses). For the small pool
+    /// this sets the BASELINE knobs to `(4, 16 MiB)` — these are baseline
+    /// values, not a total-retention bound: `Profile::to_config` sets only
+    /// the baseline fields, and under the `small-pool-adaptive` feature
+    /// (in `production` since task #282) the adaptive retention target
+    /// may additionally grow to 64 segments / 256 MiB (its own independent
+    /// knobs, left at their defaults here). Chain
     /// [`small_pool`](Self::small_pool) / [`large_cache`](Self::large_cache)
     /// to opt into a named alternative on either axis.
     #[must_use]

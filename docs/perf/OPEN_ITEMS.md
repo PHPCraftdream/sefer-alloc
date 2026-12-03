@@ -135,11 +135,12 @@ stays as an `[L]` revisit item; no runtime change shipped for it. Evidence:
 159. **[A] P222 — regrow kernel-time gap versus mimalloc: adaptive empty-Small retention is NULL on G1 `regrow`.** (Filed 2026-11-30; `P222_PAIRED_RESULT.md`.)
 
    > **Current state**
-   > - **Status:** OPEN — the gap is not explained; the opt-in feature `small-pool-adaptive` (PR #321) is measured and does not address it.
+   > - **Status:** OPEN — the gap is not explained; the `small-pool-adaptive` feature (PR #321, originally opt-in and promoted into the root `production` bundle by task #282 on 2026-12-03) is measured and does not address it.
    > - **Current:** paired G1 `regrow` OFF/ON, run `46335026804` at `2c35b21a`, 20 blocks / 80 launches. The adaptive mechanism is not exercised: pooled-segment reuse and pooled segments after the partial shrink are 0 in all 40 launches of each arm, and segments reserved and page faults are equal in both arms. Elapsed time is 4.11% lower with the feature on (paired t 5.41, 18 of 20 blocks) with 28 fewer segment releases; the CPU-time source is 10 ms-granular. The numbers are generated in `P222_PAIRED_RESULT.md`.
    > - **Next trigger:** a measurement of a workload in which segments do become empty and are regrown, or a profile of where `regrow` spends its kernel time (task #229). The partial shrink in `regrow` frees every second block, so the empty-segment pool has nothing to keep there.
    > - **Evidence:** `P222_PAIRED_RESULT.md`, `P222_PAIRED_RESULT_summary.csv`, `P222_paired_46335026804_report.json.gz`, `scripts/p222_paired_report.mjs`, `.github/workflows/p222-g1-paired.yml`.
    > - **Update (2026-11-30, #237):** on the hosted-runner G1 judge the page faults of `regrow` beyond mimalloc's are accounted for by the two sources of item 160 (sidecar leaf chunks from `System`, the first 15 small segments at 4 KiB), which is consistent with this item's finding that the empty-segment pool is not exercised there.
+   > - **Update (2026-12-03, task #282):** task #282 promoted `small-pool-adaptive` into the root `production` bundle (eight features), motivated by the measured P276 RP2 remote-free drain evidence — a workload shape outside the G1 `regrow` shape, where segments do become empty and are regrown. The G1 `regrow` NULL above remains valid and is workload-specific: this item's own Next trigger (a workload where segments empty and regrow) is satisfied by the RP2 evidence, but the broad item — the unexplained `regrow` kernel-time gap versus mimalloc — remains OPEN (see also item 160).
 
 160. **[A] P237 — Linux G1 gap: the extra page faults have two named sources; the user-time gap of `wild`, `phase` and `grow64` is not explained.** (Filed 2026-11-30; `P237_G1_LINUX_ATTRIBUTION.md`.)
 
