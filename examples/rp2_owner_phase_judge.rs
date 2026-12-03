@@ -178,7 +178,7 @@ const P99_PER_100: u64 = 99;
 // other is compiled out by cfg. Each arm is its own binary, launched as a
 // fresh process by the driver.
 
-#[cfg(all(not(rp2_mimalloc), not(rp2_pool), not(rp2_hp1), not(rp2_hp1pool)))]
+#[cfg(all(not(rp2_mimalloc), not(rp2_pool), not(rp2_hp1), not(rp2_hp1pool), not(rp2_adapt), not(rp2_hp1adapt)))]
 #[global_allocator]
 static GLOBAL: sefer_alloc::SeferAlloc = sefer_alloc::SeferAlloc::new();
 
@@ -210,12 +210,38 @@ static GLOBAL: sefer_alloc::SeferAlloc = sefer_alloc::SeferAlloc::with_config(
         ),
 );
 
+#[cfg(rp2_adapt)]
+#[global_allocator]
+static GLOBAL: sefer_alloc::SeferAlloc = sefer_alloc::SeferAlloc::with_config(
+    sefer_alloc::LargeCacheConfig::new().pool(
+        sefer_alloc::SmallSegmentPoolConfig::new()
+            .adaptive_pool_segments(64)
+            .adaptive_pool_byte_cap(256 * 1024 * 1024),
+    ),
+);
+
+#[cfg(rp2_hp1adapt)]
+#[global_allocator]
+static GLOBAL: sefer_alloc::SeferAlloc = sefer_alloc::SeferAlloc::with_config(
+    sefer_alloc::LargeCacheConfig::new()
+        .huge_page_after_segments(1)
+        .pool(
+            sefer_alloc::SmallSegmentPoolConfig::new()
+                .adaptive_pool_segments(64)
+                .adaptive_pool_byte_cap(256 * 1024 * 1024),
+        ),
+);
+
 #[cfg(rp2_mimalloc)]
 #[global_allocator]
 static GLOBAL: mimalloc::MiMalloc = mimalloc::MiMalloc;
 
 const ARM: &str = if cfg!(rp2_mimalloc) {
     "mimalloc"
+} else if cfg!(rp2_hp1adapt) {
+    "sefer_hp1adapt"
+} else if cfg!(rp2_adapt) {
+    "sefer_adapt"
 } else if cfg!(rp2_hp1pool) {
     "sefer_hp1pool"
 } else if cfg!(rp2_hp1) {
@@ -730,6 +756,32 @@ fn maxrss_kb() -> u64 {
     0
 }
 
+fn vmrss_kb() -> u64 {
+    std::fs::read_to_string("/proc/self/status")
+        .ok()
+        .and_then(|t| {
+            t.lines()
+                .find(|l| l.starts_with("VmRSS:"))
+                .and_then(|l| l.split_whitespace().nth(1))
+                .and_then(|v| v.parse().ok())
+        })
+        .unwrap_or(0)
+}
+
+/// Idle period plus a burst of small allocate/free pairs, so that any lazy decay driven by allocator calls can run.
+fn idle_probe(layout: Layout) {
+    std::thread::sleep(std::time::Duration::from_millis(300));
+    for _ in 0..5000 {
+        // SAFETY: valid layout; the block is freed at once with the same layout.
+        unsafe {
+            let p = std::alloc::alloc(layout);
+            if !p.is_null() {
+                std::alloc::dealloc(p, layout);
+            }
+        }
+    }
+}
+
 // ── perf record control (measurement only): RP2_PERF_CTL_FD names an open control fd ──────────
 
 static PERF_CTL_FD: core::sync::atomic::AtomicI32 = core::sync::atomic::AtomicI32::new(-1);
@@ -926,6 +978,9 @@ fn run_cell(cell: &Cell) -> Result<(), String> {
     // Post-cleanup echo (counts failures; NOT publish evidence). Taken after
     // `owner_free_all` so nothing in the freed region is misattributed.
     let four = foreign_or_unroutable_frees();
+    let rss_after_free = vmrss_kb();
+    idle_probe(layout);
+    let rss_idle = vmrss_kb();
 
     // Measurement scalars (no allocation inside any timed region). max/p99
     // exist ONLY in tail mode; total mode emits JSON `null` (never zero
@@ -973,7 +1028,7 @@ fn run_cell(cell: &Cell) -> Result<(), String> {
     // Raw JSON: ONE line, emitted after every timed region and snapshot.
     println!(
         "{{\"schema\":\"rp2_owner_phase_judge\",\"schema_version\":1,\
-         \"arm\":\"{ARM}\",\"rp2_mimalloc_cfg\":{},\"mode\":\"{}\",\"minflt_fill\":{},\"minflt_wave\":{},\"minflt_owner\":{},\"maxrss_kb\":{},\
+         \"arm\":\"{ARM}\",\"rp2_mimalloc_cfg\":{},\"mode\":\"{}\",\"minflt_fill\":{},\"minflt_wave\":{},\"minflt_owner\":{},\"maxrss_kb\":{},\"rss_after_free_kb\":{},\"rss_idle_kb\":{},\
          \"S\":{},\"block_size\":{},\"producers\":{},\"seed\":\"{}\",\
          \"blocks_total\":{},\"blocks_per_segment\":{},\
          \"segment_bytes\":{},\"occupancy_num\":{},\"occupancy_den\":{},\
@@ -995,6 +1050,8 @@ fn run_cell(cell: &Cell) -> Result<(), String> {
         mf2 - mf1,
         mf3 - mf2,
         maxrss,
+        rss_after_free,
+        rss_idle,
         cell.s,
         cell.block_size,
         PRODUCERS,
