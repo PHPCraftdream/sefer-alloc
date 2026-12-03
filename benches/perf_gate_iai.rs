@@ -3406,19 +3406,14 @@ fn dealloc_batch_fresh_17_16b() {
 //
 // These are NOT the primary verdict basis (the wall-clock decomposition in
 // `examples/r29_3_decomposition_gate.rs` is — Ir is blind to kernel time, see
-// the report's §0 caveat). They exist to characterise the Ir cost of the same
-// operations and, crucially, to demonstrate iai's blindness to the
-// kernel-time-dominated costs this decomposition hinges on: the existing
-// `large_alloc_free_cycle` arm (a full 4 MiB OS round-trip costing ~50-200 µs
-// real) reports only 3,308 Ir — these arms show the same undercounting on the
-// decommit/reserve path.
+// the report's §0 caveat). They characterise the Ir cost of the same operations
+// and show iai's blindness to the kernel-time-dominated costs: the existing
+// `large_alloc_free_cycle` arm (a 4 MiB OS round-trip, ~50-200 µs real) reports only 3,308 Ir.
 //
-// Uses the same `bootstrap::ensure` + `HeapRegistry::claim` pattern as the
-// dealloc-only isolation arms above. The `dbg_decomp_*` hooks are gated
-// `alloc-decommit + bench-internals` at their declaration
-// (`alloc_core_small_pool.rs`/`heap_core/diag/`) — both must be repeated
-// here too (same pattern as `dealloc_flush_class_only_16b` above), or this
-// arm would fail to compile under `alloc-xthread` alone.
+// Same `bootstrap::ensure` + `HeapRegistry::claim` pattern as the dealloc-only
+// isolation arms above. The `dbg_decomp_*` hooks are gated `alloc-decommit +
+// bench-internals` at their declaration, so both are repeated here (as in
+// `dealloc_flush_class_only_16b`), or this arm would not compile under `alloc-xthread` alone.
 #[cfg(all(
     target_os = "linux",
     feature = "alloc-xthread",
@@ -3429,6 +3424,11 @@ fn dealloc_batch_fresh_17_16b() {
 fn decomp_full_cycle_8x() {
     let _ = bootstrap::ensure();
     let heap = claim_leaked_heap();
+    // Effective admission cap of these isolated one-segment cycles: the baseline cap, or under the adaptive
+    // production pool its target, which stays at the floor of one segment because no other Small segment is live.
+    #[cfg(all(feature = "small-pool-adaptive", feature = "internals"))]
+    let pool_cap = (*heap).dbg_adaptive_pool_ceiling().min(1);
+    #[cfg(not(all(feature = "small-pool-adaptive", feature = "internals")))]
     let pool_cap = (*heap).dbg_pool_cap();
     // Pre-fill pool so releases take the release path.
     for _ in 0..(pool_cap + 2) {
