@@ -203,9 +203,14 @@ Cross-check against the counters of section B: owner-phase refills 58982 against
   observers** (the judge example's aggregate `b4_u31_*` counters and the report's section-B counters do not split
   them); the numbers quoted above came from the scratch-patched probe and cannot be re-derived in-tree — per-segment
   disposition (pooled / released / kept) and discovery hit/miss counters remain open/unmeasured for the judge
-  protocol (see `docs/perf/RP2_OWNER_PHASE_JUDGE_RUN.md`).
+  protocol (see `docs/perf/RP2_OWNER_PHASE_JUDGE_RUN.md`, which specifies a three-arm judge — clean no-counter
+  timing, a separate oracle arm proving activation, and mimalloc — 216 processes in total; no judge run yet).
 - **Phase 4 correction (2026-12-03).** The confirmatory paired judge of the owner phase is now fully specified in
-  `docs/perf/RP2_OWNER_PHASE_JUDGE_RUN.md` (CI run note, no numbers yet). Two corrections against this report:
+  `docs/perf/RP2_OWNER_PHASE_JUDGE_RUN.md` (CI run note, recipe only; no judge run, no numbers yet). It launches three
+  binaries per shape/rep — a clean sefer build (`production`, no cfg, no-counter timing), a separate oracle build
+  (`production,internals,bench-internals` + `--cfg r19_sidecar_summary_oracle`, proving activation) and mimalloc (`production` + `--cfg rp2_mimalloc`) — 4 shapes × 3 arms ×
+  9 reps per timing mode, 216 processes in total; on Linux every arm also reports minor-page-fault counts per
+  phase. Two corrections against this report:
   (a) do NOT compare this report's section-A "owner phase only" medians directly with the judge's `full_cycle_ns` —
   in the judge that field covers the WHOLE cycle (initial owner fill + producer wave + owner re-allocation phase);
   the judge's `owner_phase_*` fields are the section-A-comparable ones. (b) The section-C callgrind Ir numbers came

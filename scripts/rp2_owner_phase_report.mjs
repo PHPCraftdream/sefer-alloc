@@ -3,6 +3,12 @@
 // process launch, each wrapped with `rep`, `launch_order`, `cell_id`) and writes
 // `<out>/summary.csv` + `<out>/tables.md`. Never launches anything.
 //
+// The paired statistic — geometric mean of per-repetition clean-sefer/mimalloc
+// ratios with a two-sided 95% Student-t interval on the logs — is computed in
+// TOTAL mode ONLY, on THREE metrics: `owner_phase_total_ns`, `wave_ns` and
+// `full_cycle_ns` (PAIRED_METRICS below). Tail archives carry NO paired
+// statistic for any metric.
+//
 // Usage:  node scripts/rp2_owner_phase_report.mjs --input <raw.jsonl> --out <dir> --mode <total|tail>
 //         node scripts/rp2_owner_phase_report.mjs --input <raw.jsonl> --out <dir> --mode <total|tail> --check
 //   --check compares the two existing output files byte-for-byte and writes nothing.
@@ -39,6 +45,18 @@ const MODES = ['total', 'tail'];
 // One archive is exactly ONE mode, so its cells are the mode-prefixed ids of
 // that mode's four shapes; the full expected universe spans both modes.
 const EXPECTED_CELL_IDS = MODES.flatMap((m) => SHAPES.map((sh) => `${m}_${sh.cell_id}`));
+
+// Three arms per (cell, rep):
+//   sefer        — CLEAN build: no bench-internals; every Sefer-only counter
+//                  field is JSON null, sidecar_oracle_present false,
+//                  sefer_stats_present false. Primary comparisons use THIS arm.
+//   sefer_oracle — bench-internals (PRF01 oracle) build: all counter fields
+//                  populated, sidecar_oracle_present true with a positive
+//                  reclaim delta. Used ONLY for the oracle-vs-clean
+//                  perturbation table and the activation table.
+//   mimalloc     — all Sefer-only fields null.
+const ARMS = ['sefer', 'sefer_oracle', 'mimalloc'];
+const isSeferFamily = (arm) => arm === 'sefer' || arm === 'sefer_oracle';
 
 const assert = (ok, msg) => { if (!ok) throw new Error(`rp2_owner_phase_report: ${msg}`); };
 const isSafeNonNegInt = (v) => typeof v === 'number' && Number.isSafeInteger(v) && v >= 0;
@@ -85,6 +103,9 @@ const REQUIRED_FIELDS = [
   'b4_u31_holders_base_owner_end', 'b4_u31_no_pending_owner_end',
   'b4_u31_discovery_scans_owner_end',
   'sidecar_reclaim_delta', 'sidecar_oracle_present', 'sefer_stats_present',
+  // minor-fault counters: REQUIRED but nullable (null or non-negative safe
+  // integer in every arm) — getrusage granularity differs per platform.
+  'minflt_fill', 'minflt_wave', 'minflt_owner',
   // driver wrapper fields
   'rep', 'launch_order', 'cell_id',
 ];
@@ -95,6 +116,8 @@ const TIMING_FIELDS = [
 // Per-call tail timing exists ONLY in tail mode; in total mode these two
 // fields are JSON `null` (no per-call timer ran — never zero stubs).
 const TAIL_ONLY_TIMING_FIELDS = ['owner_phase_max_ns', 'owner_phase_p99_ns'];
+// Minor-fault counters per phase: nullable in every arm.
+const MINFLT_FIELDS = ['minflt_fill', 'minflt_wave', 'minflt_owner'];
 // (MODES is declared above, before EXPECTED_CELL_IDS — no duplicate here.)
 
 const COUNTER_FIELDS = [
@@ -123,7 +146,8 @@ function validateRecord(r, idx) {
   }
   assert(r.schema === 'rp2_owner_phase_judge' && r.schema_version === 1,
     `${where}: unexpected schema identity`);
-  assert(r.arm === 'sefer' || r.arm === 'mimalloc', `${where}: bad arm`);
+  assert(r.arm === 'sefer' || r.arm === 'sefer_oracle' || r.arm === 'mimalloc',
+    `${where}: arm must be "sefer", "sefer_oracle" or "mimalloc", got ${JSON.stringify(r.arm)}`);
   // Timing mode echo: total = one Instant pair (max/p99 null); tail =
   // per-call timers summed (timer overhead of tens of ns per call included
   // in owner_phase_total_ns).
@@ -131,11 +155,18 @@ function validateRecord(r, idx) {
   // arm metadata must match the raw build cfg echo.
   assert((r.arm === 'mimalloc') === (r.rp2_mimalloc_cfg === true),
     `${where}: arm "${r.arm}" contradicts rp2_mimalloc_cfg=${r.rp2_mimalloc_cfg}`);
-  // The primary protocol never builds mimalloc with the PRF01 oracle cfg.
-  assert(!(r.arm === 'mimalloc' && r.sidecar_oracle_present === true),
-    `${where}: mimalloc row must not carry the sidecar oracle (r19_sidecar_summary_oracle)`);
-  assert(r.sefer_stats_present === (r.arm === 'sefer'),
-    `${where}: sefer_stats_present must follow the sefer arm`);
+  // The sefer-family arms never build mimalloc with the PRF01 oracle cfg.
+  assert(!(isSeferFamily(r.arm) && r.sidecar_oracle_present === true && r.arm !== 'sefer_oracle'),
+    `${where}: clean sefer row must not carry the sidecar oracle (r19_sidecar_summary_oracle)`);
+  // sefer_stats_present is true ONLY for the bench-internals oracle build.
+  assert(r.sefer_stats_present === (r.arm === 'sefer_oracle'),
+    `${where}: sefer_stats_present must be true exactly for the sefer_oracle arm`);
+
+  // Minor-fault counters: null OR a non-negative safe integer, in EVERY arm.
+  for (const f of MINFLT_FIELDS) {
+    assert(r[f] === null || isSafeNonNegInt(r[f]),
+      `${where}: ${f} must be JSON null or a non-negative safe integer, got ${JSON.stringify(r[f])}`);
+  }
 
   // exact allowed workload shape + 90% geometry
   const shape = SHAPES.find((sh) => sh.s === r.S && sh.block_size === r.block_size);
@@ -192,22 +223,22 @@ function validateRecord(r, idx) {
     `${where}: cell_id "${r.cell_id}" must be exactly "${r.mode}_S${r.S}_B${r.block_size}"`);
 
   // Arm-conditional activation validation.
-  if (r.arm === 'sefer') {
+  if (r.arm === 'sefer_oracle') {
     // Every Sefer-only observation must be a REAL measured value: null is
     // rejected outright (a null here means the activation oracle never ran).
     for (const f of COUNTER_FIELDS) {
       assert(isSafeNonNegInt(r[f]),
-        `${where}: sefer ${f} must be a finite safe non-negative integer, got ${r[f]}`);
+        `${where}: sefer_oracle ${f} must be a finite safe non-negative integer, got ${r[f]}`);
     }
     // foreign_publish_ok_delta: required positive AND >= 95% of frees.
     assert(isPosSafeInt(r.foreign_publish_ok_delta),
-      `${where}: sefer foreign_publish_ok_delta must be a positive safe integer, got ${r.foreign_publish_ok_delta}`);
+      `${where}: sefer_oracle foreign_publish_ok_delta must be a positive safe integer, got ${r.foreign_publish_ok_delta}`);
     assert(r.foreign_publish_ok_delta * 100 >= r.blocks_total * 95,
       `${where}: activation failure — foreign_publish_ok_delta ${r.foreign_publish_ok_delta}` +
       ` < 95% of blocks_total ${r.blocks_total}`);
     // Ratio arithmetic: finite, non-null, exactly delta / blocks_total.
     assert(typeof r.foreign_publish_ratio_vs_frees === 'number' && Number.isFinite(r.foreign_publish_ratio_vs_frees),
-      `${where}: sefer foreign_publish_ratio_vs_frees must be a finite number`);
+      `${where}: sefer_oracle foreign_publish_ratio_vs_frees must be a finite number`);
     assert(Math.abs(r.foreign_publish_ratio_vs_frees - r.foreign_publish_ok_delta / r.blocks_total) <= 1e-12,
       `${where}: foreign_publish_ratio_vs_frees ${r.foreign_publish_ratio_vs_frees} != ` +
       `foreign_publish_ok_delta / blocks_total (${r.foreign_publish_ok_delta / r.blocks_total})`);
@@ -220,6 +251,18 @@ function validateRecord(r, idx) {
     // Failure counters and b4 diagnostics MAY legitimately be zero: a
     // non-null zero is a real observation (zero unroutable frees = healthy;
     // zero b4 scans can genuinely happen), so only finiteness is required.
+  } else if (r.arm === 'sefer') {
+    // CLEAN sefer build: no bench-internals — every Sefer-only field must be
+    // JSON null (reject ANY filled value, including zero, as an arm-label or
+    // build-cfg mixup).
+    for (const f of SEFER_ONLY_FIELDS) {
+      assert(r[f] === null,
+        `${where}: clean sefer arm-label mixup — Sefer-only field ${f} must be null on a clean build, got ${r[f]}`);
+    }
+    assert(r.sidecar_oracle_present === false,
+      `${where}: clean sefer row must report sidecar_oracle_present false, got ${r.sidecar_oracle_present}`);
+    assert(r.sidecar_reclaim_delta === null,
+      `${where}: clean sefer build must report sidecar_reclaim_delta null, got ${r.sidecar_reclaim_delta}`);
   } else {
     // mimalloc arm: every Sefer-only numeric field must be JSON null.
     // Reject ANY filled value — including zero — as an arm-label mixup.
@@ -245,21 +288,17 @@ function validateRecord(r, idx) {
     `${where}: full_cycle_ns ${r.full_cycle_ns} < wave_ns + owner_phase_total_ns ` +
     `(${r.wave_ns + r.owner_phase_total_ns})`);
 
-  // Sidecar oracle / reclaim policy.
-  // The raw record has no explicit build-cfg echo field; the reducer treats a
-  // sefer row with sidecar_oracle_present === true as coming from a PRF01-oracle
-  // build (the primary protocol), and REQUIRES a positive reclaim delta there.
-  // A sefer row with false/null is a truthful plain build: accepted, but reclaim
-  // is marked NOT OBSERVED and no direct-reclaim claim is ever emitted.
-  if (r.arm === 'sefer' && r.sidecar_oracle_present === true) {
+  // Sidecar oracle / reclaim policy:
+  //   sefer_oracle (PRF01-oracle build)  ⇒ oracle present, reclaim delta > 0.
+  //   sefer (clean) / mimalloc           ⇒ oracle absent, reclaim delta null.
+  if (r.arm === 'sefer_oracle') {
+    assert(r.sidecar_oracle_present === true,
+      `${where}: sefer_oracle row must report sidecar_oracle_present true, got ${r.sidecar_oracle_present}`);
     assert(typeof r.sidecar_reclaim_delta === 'number' && r.sidecar_reclaim_delta > 0,
       `${where}: sidecar oracle present but sidecar_reclaim_delta is not > 0`);
-  } else if (r.arm === 'sefer') {
-    assert(r.sidecar_reclaim_delta === null || r.sidecar_reclaim_delta === undefined,
-      `${where}: plain sefer build must report sidecar_reclaim_delta null`);
   } else {
     assert(r.sidecar_oracle_present === false && r.sidecar_reclaim_delta === null,
-      `${where}: mimalloc row must truthfully report no oracle and null reclaim`);
+      `${where}: ${r.arm} row must truthfully report no oracle (sidecar_oracle_present false) and null reclaim`);
   }
   return r;
 }
@@ -267,6 +306,60 @@ function validateRecord(r, idx) {
 // ── pure reduction ───────────────────────────────────────────────────────────
 const METRICS = ['wave_ns', 'owner_phase_total_ns', 'owner_phase_mean_ns_per_alloc',
   'owner_phase_max_ns', 'owner_phase_p99_ns', 'full_cycle_ns'];
+// Perturbation metrics: oracle-versus-clean paired ratios (total mode only).
+const PERT_METRICS = ['wave_ns', 'owner_phase_total_ns'];
+// Headline paired metrics: clean-sefer/mimalloc paired statistic, total mode
+// ONLY. The first entry is the primary (owner phase) metric.
+const PAIRED_METRICS = ['owner_phase_total_ns', 'full_cycle_ns', 'wave_ns'];
+
+// One metric-parameterized paired-statistic helper (no duplicated
+// computation): per-rep operands AND computed ratios are RETAINED so every
+// later consumer (renderer, tests) can re-derive and re-assert each ratio
+// from its operands and the summary from those retained ratios.
+function pairedStatistic(cell, reps, cell_id, metric) {
+  const pairs = reps.map((rep) => {
+    const s = cell.reps.get(rep).sefer[metric];
+    const m = cell.reps.get(rep).mimalloc[metric];
+    assert(Number.isFinite(s) && s > 0 && Number.isFinite(m) && m > 0,
+      `${cell_id} rep ${rep}: paired operands for ${metric} must be finite positive`);
+    return { rep, sefer: s, mimalloc: m, ratio: s / m };
+  });
+  for (const p of pairs) {
+    assert(Math.abs(p.ratio - p.sefer / p.mimalloc) <= 1e-15,
+      `${cell_id}: paired ratio arithmetic self-check failed for ${metric} (rep ${p.rep})`);
+  }
+  const logs = pairs.map((p) => Math.log(p.ratio));
+  const mLog = mean(logs);
+  const sd = Math.sqrt(logs.reduce((acc, x) => acc + (x - mLog) ** 2, 0) / (logs.length - 1));
+  const { t, note } = tCrit95(logs.length - 1);
+  const half = t * sd / Math.sqrt(logs.length);
+  const geom = Math.exp(mLog);
+  const ciLow = Math.exp(mLog - half);
+  const ciHigh = Math.exp(mLog + half);
+  // Output-arithmetic self-checks before any rendering: recompute the
+  // geomean and interval STRICTLY from the retained operand values (not
+  // from the already-computed summary), then compare exactly.
+  const chkLogs = pairs.map((p) => Math.log(p.sefer / p.mimalloc));
+  const chkM = mean(chkLogs);
+  const chkSd = Math.sqrt(chkLogs.reduce((acc, x) => acc + (x - chkM) ** 2, 0) / (chkLogs.length - 1));
+  const chkHalf = t * chkSd / Math.sqrt(chkLogs.length);
+  assert(Math.abs(geom - Math.exp(chkM)) <= 1e-12, 'ratio arithmetic self-check failed (geometric mean)');
+  assert(Math.abs(ciLow - Math.exp(chkM - chkHalf)) <= 1e-12 &&
+    Math.abs(ciHigh - Math.exp(chkM + chkHalf)) <= 1e-12,
+    'ratio arithmetic self-check failed (Student-t interval)');
+  assert(ciLow <= geom && geom <= ciHigh, 'ratio CI does not contain the point estimate');
+  return {
+    metric,
+    statistic: 'geometric mean of per-repetition paired ratios exp(mean(ln(sefer/mimalloc)))',
+    interval: `two-sided 95% Student-t CI on the log ratios (${note}, t*=${t})`,
+    pairs,
+    ratios: pairs.map((p) => p.ratio),
+    geometric_mean_ratio: geom,
+    ci_low: ciLow,
+    ci_high: ciHigh,
+    sefer_faster_reps: pairs.filter((p) => p.sefer < p.mimalloc).length,
+  };
+}
 
 function reduceRows(rows, opts = {}) {
   // Caller-declared expected timing mode (optional for the pure API, REQUIRED
@@ -323,7 +416,9 @@ function reduceRows(rows, opts = {}) {
     seen.set(k, r);
   }
 
-  // Group into pairs: each (cell_id, rep) must have exactly sefer + mimalloc.
+  // Group into triples: each (cell_id, rep) must have exactly
+  // sefer + sefer_oracle + mimalloc (ALL 3 arms — any missing arm for any
+  // (cell, rep) makes the archive incomplete and is rejected).
   const cells = new Map();
   for (const r of parsed) {
     if (!cells.has(r.cell_id)) cells.set(r.cell_id, { cell_id: r.cell_id, reps: new Map() });
@@ -335,12 +430,15 @@ function reduceRows(rows, opts = {}) {
   }
   for (const cell of cells.values()) {
     for (const [rep, slot] of cell.reps) {
-      assert(slot.sefer && slot.mimalloc, `${cell.cell_id} rep ${rep}: incomplete pair (need sefer + mimalloc)`);
-      // Checksums and seed must match across arms within the same rep
+      for (const a of ARMS) {
+        assert(slot[a], `${cell.cell_id} rep ${rep}: incomplete arm set (need sefer + sefer_oracle + mimalloc; missing ${a})`);
+      }
+      // Checksums and seed must match across ALL arms within the same rep
       // (same cell) — EXACT string comparison, never numeric conversion.
-      assert(slot.sefer.input_checksum === slot.mimalloc.input_checksum,
+      assert(slot.sefer.input_checksum === slot.sefer_oracle.input_checksum &&
+        slot.sefer.input_checksum === slot.mimalloc.input_checksum,
         `${cell.cell_id} rep ${rep}: input checksum differs between arms`);
-      assert(slot.sefer.seed === slot.mimalloc.seed,
+      assert(slot.sefer.seed === slot.sefer_oracle.seed && slot.sefer.seed === slot.mimalloc.seed,
         `${cell.cell_id} rep ${rep}: seed differs between arms (string compare)`);
     }
   }
@@ -351,13 +449,12 @@ function reduceRows(rows, opts = {}) {
   };
 
   const reduced = { n_samples: parsed.length, mode, cells: [] };
-  let plainSeferRows = 0;
   for (const [cell_id, cell] of cells) {
     const reps = [...cell.reps.keys()].sort((a, b) => a - b);
     const n = reps.length;
-    assert(n >= 7, `${cell_id}: need >= 7 paired samples, got ${n}`);
+    assert(n >= 7, `${cell_id}: need >= 7 paired samples per arm, got ${n}`);
     const arms = {};
-    for (const armName of ['sefer', 'mimalloc']) {
+    for (const armName of ARMS) {
       const rowsA = reps.map((rep) => cell.reps.get(rep)[armName]);
       const perMetric = {};
       for (const m of METRICS) {
@@ -366,60 +463,107 @@ function reduceRows(rows, opts = {}) {
         // fabricate numbers.
         perMetric[m] = vals.every((v) => v === null) ? null : upperMedian(vals);
       }
+      // Minor-fault medians per phase: null only when EVERY row is null.
+      const minfltMedian = {};
+      for (const f of MINFLT_FIELDS) {
+        const vals = rowsA.map((r) => r[f]);
+        minfltMedian[f] = vals.every((v) => v === null) ? null : upperMedian(vals);
+      }
       arms[armName] = {
         n,
         upper_median: perMetric,
+        minflt_median: minfltMedian,
         activation_ok_count: rowsA.filter((r) =>
           typeof r.foreign_publish_ok_delta === 'number' &&
           r.foreign_publish_ok_delta * 100 >= r.blocks_total * 95).length,
         reclaim_observed_count: rowsA.filter((r) => r.sidecar_oracle_present === true && r.sidecar_reclaim_delta > 0).length,
-        plain_rows: rowsA.filter((r) => r.sidecar_oracle_present !== true).length,
       };
-      plainSeferRows += arms[armName].plain_rows * (armName === 'sefer' ? 1 : 0);
     }
-    // Primary paired statistic — mode 'total' ONLY: per-rep log ratios
-    // ln(sefer/mimalloc) on owner_phase_total_ns (ONE Instant pair, no
-    // per-call timer overhead), geometric-mean ratio, two-sided 95%
-    // Student-t CI on logs. Tail archives get NO paired time-ratio claim
-    // (per-call totals there include tens of ns/call of timer overhead).
-    let paired = null;
+    // Activation statistics — computed ONLY from the sefer_oracle rows
+    // (clean sefer and mimalloc carry no oracle counters). Operand arrays
+    // are retained so rendering can re-derive (and assert) every median.
+    const oracleRowsA = reps.map((rep) => cell.reps.get(rep).sefer_oracle);
+    const actOperand = (f) => oracleRowsA.map((r) => r[f]);
+    const activation = {
+      oracle_rows: oracleRowsA.length,
+      operand_publish_ratio: actOperand('foreign_publish_ratio_vs_frees'),
+      operand_reclaim_delta: actOperand('sidecar_reclaim_delta'),
+      operand_discovery_scans: actOperand('b4_u31_discovery_scans_owner_end'),
+      operand_holders: actOperand('b4_u31_holders_base_owner_end'),
+    };
+    activation.median_publish_ratio = upperMedian(activation.operand_publish_ratio);
+    activation.median_reclaim_delta = upperMedian(activation.operand_reclaim_delta);
+    activation.median_discovery_scans = upperMedian(activation.operand_discovery_scans);
+    activation.median_holders = upperMedian(activation.operand_holders);
+
+    // Perturbation — oracle-versus-clean paired ratios (sefer_oracle / sefer)
+    // on wave_ns and owner_phase_total_ns, total mode ONLY. NOT an allocator
+    // comparison: both numerator and denominator are the same allocator,
+    // differing only in bench-internals instrumentation.
+    let perturbation = null;
     if (mode === 'total') {
-      const logs = reps.map((rep) => {
-        const s = cell.reps.get(rep).sefer.owner_phase_total_ns;
-        const m = cell.reps.get(rep).mimalloc.owner_phase_total_ns;
-        return Math.log(s / m);
-      });
-      const mLog = mean(logs);
-      const sd = Math.sqrt(logs.reduce((acc, x) => acc + (x - mLog) ** 2, 0) / (logs.length - 1));
-      const { t, note } = tCrit95(logs.length - 1);
-      const half = t * sd / Math.sqrt(logs.length);
-      const geom = Math.exp(mLog);
-      const ciLow = Math.exp(mLog - half);
-      const ciHigh = Math.exp(mLog + half);
-      // Output-arithmetic self-checks before any rendering.
-      assert(Math.abs(geom - Math.exp(mLog)) <= 1e-12, 'ratio arithmetic self-check failed (geometric mean)');
-      assert(ciLow <= geom && geom <= ciHigh, 'ratio CI does not contain the point estimate');
-      paired = {
-        metric: 'owner_phase_total_ns',
-        statistic: 'geometric mean of per-repetition paired ratios exp(mean(ln(sefer/mimalloc)))',
-        interval: `two-sided 95% Student-t CI on the log ratios (${note}, t*=${t})`,
-        geometric_mean_ratio: geom,
-        ci_low: ciLow,
-        ci_high: ciHigh,
-        sefer_faster_reps: reps.filter((rep) =>
-          cell.reps.get(rep).sefer.owner_phase_total_ns < cell.reps.get(rep).mimalloc.owner_phase_total_ns).length,
+      perturbation = {
+        title: 'Oracle-versus-clean perturbation (NOT an allocator comparison)',
+        entries: PERT_METRICS.map((m) => {
+          const pairs = reps.map((rep) => {
+            const oracle = cell.reps.get(rep).sefer_oracle[m];
+            const clean = cell.reps.get(rep).sefer[m];
+            assert(Number.isFinite(oracle) && Number.isFinite(clean) && clean > 0,
+              `${cell_id} rep ${rep}: perturbation operands for ${m} must be finite positive`);
+            return { oracle, clean, ratio: oracle / clean };
+          });
+          for (const p of pairs) {
+            assert(Math.abs(p.ratio - p.oracle / p.clean) <= 1e-15,
+              `${cell_id}: perturbation ratio arithmetic self-check failed for ${m}`);
+          }
+          const ratios = pairs.map((p) => p.ratio);
+          // Non-vacuous median self-check: recompute from the retained
+          // per-rep operands (oracle/clean), not from `ratios` itself.
+          const median = upperMedian(pairs.map((p) => p.oracle / p.clean));
+          assert(Math.abs(median - upperMedian(ratios)) === 0,
+            `${cell_id}: perturbation median self-check failed for ${m}`);
+          return {
+            metric: m,
+            statistic: `per-repetition paired ratio sefer_oracle.${m} / sefer.${m}; ` +
+              `cell summary = upper-middle median (sorted[Math.floor(n/2)]) of those ratios`,
+            pairs,
+            ratios,
+            median,
+          };
+        }),
       };
     }
+
+    // Primary paired statistic — CLEAN sefer vs mimalloc, mode 'total' ONLY:
+    // per-rep log ratios ln(sefer/mimalloc) on EACH of PAIRED_METRICS (ONE
+    // Instant pair, no per-call timer overhead), geometric-mean ratio,
+    // two-sided 95% Student-t CI on logs. Tail archives get NO paired
+    // time-ratio claim (per-call totals there include tens of ns/call of
+    // timer overhead). `paired` is the primary (owner-phase) entry and is
+    // EXACTLY the same object as paired_by_metric.owner_phase_total_ns.
+    const pairedByMetric = {};
+    if (mode === 'total') {
+      for (const metric of PAIRED_METRICS) {
+        pairedByMetric[metric] = pairedStatistic(cell, reps, cell_id, metric);
+      }
+    }
+    const paired = mode === 'total' ? pairedByMetric.owner_phase_total_ns : null;
     reduced.cells.push({
       cell_id,
       label: label(cell_id),
       n,
       arms,
+      activation,
+      perturbation,
       paired,
-      reclaim_observed: arms.sefer.reclaim_observed_count === n,
+      paired_by_metric: mode === 'total'
+        ? Object.fromEntries(PAIRED_METRICS.map((m) => [m, pairedByMetric[m]]))
+        : null,
+      reclaim_observed: arms.sefer_oracle.reclaim_observed_count === n,
     });
   }
-  reduced.plain_mode = plainSeferRows > 0;
+  reduced.oracle_rows = parsed.filter((r) => r.arm === 'sefer_oracle').length;
+  reduced.clean_sefer_rows = parsed.filter((r) => r.arm === 'sefer').length;
   return reduced;
 }
 
@@ -434,22 +578,41 @@ const csvCell = (v) => {
 const csvLine = (cells) => cells.map(csvCell).join(',');
 
 function render(red) {
-  // summary.csv
+  // summary.csv — primary columns compare CLEAN sefer vs mimalloc ONLY
+  // (no oracle timing medians here); the sefer_oracle perturbation ratios
+  // (total mode) and minor-fault medians per arm are separate columns.
+  const minfltCols = MINFLT_FIELDS.flatMap((f) =>
+    ARMS.map((a) => `${a}_${f}_median`));
   const csv = [csvLine(['cell_id', 'shape', 'n_paired_reps', 'metric',
     'sefer_upper_median_ns', 'mimalloc_upper_median_ns',
     'geomean_ratio_sefer_over_mimalloc', 'ratio_ci95_low', 'ratio_ci95_high',
-    'sefer_faster_reps_of_n', 'reclaim_observed_sefer_of_n'])];
+    'sefer_faster_reps_of_n', 'reclaim_observed_sefer_oracle_of_n',
+    'perturb_median_ratio_wave_sefer_oracle_over_sefer',
+    'perturb_median_ratio_owner_phase_total_sefer_oracle_over_sefer',
+    ...minfltCols])];
   for (const c of red.cells) {
+    const pertMed = (m) => {
+      if (c.perturbation === null) return '';
+      const e = c.perturbation.entries.find((x) => x.metric === m);
+      // Assert the rendered median against its operands before formatting.
+      assert(Math.abs(e.median - upperMedian(e.pairs.map((p) => p.oracle / p.clean))) === 0,
+        `${c.cell_id}: rendered perturbation median does not match its operands (${m})`);
+      return e.median.toFixed(4);
+    };
     for (const m of METRICS) {
-      const isPrimary = m === 'owner_phase_total_ns' && c.paired !== null;
+      const pm = c.paired_by_metric !== null ? c.paired_by_metric[m] : null;
       csv.push(csvLine([
         c.cell_id, c.label, c.n, m,
-        fmtMetric(c.arms.sefer.upper_median[m]), fmtMetric(c.arms.mimalloc.upper_median[m]),
-        isPrimary ? c.paired.geometric_mean_ratio.toFixed(4) : '',
-        isPrimary ? c.paired.ci_low.toFixed(4) : '',
-        isPrimary ? c.paired.ci_high.toFixed(4) : '',
-        isPrimary ? `${c.paired.sefer_faster_reps}/${c.n}` : '',
-        `${c.arms.sefer.reclaim_observed_count}/${c.n}`,
+        fmtMetric(c.arms.sefer.upper_median[m]),
+        fmtMetric(c.arms.mimalloc.upper_median[m]),
+        pm ? pm.geometric_mean_ratio.toFixed(4) : '',
+        pm ? pm.ci_low.toFixed(4) : '',
+        pm ? pm.ci_high.toFixed(4) : '',
+        pm ? `${pm.sefer_faster_reps}/${c.n}` : '',
+        `${c.arms.sefer_oracle.reclaim_observed_count}/${c.n}`,
+        pertMed('wave_ns'),
+        pertMed('owner_phase_total_ns'),
+        ...MINFLT_FIELDS.flatMap((f) => ARMS.map((a) => fmtMetric(c.arms[a].minflt_median[f]))),
       ]));
     }
   }
@@ -458,16 +621,16 @@ function render(red) {
   const md = [];
   md.push('# RP2 owner-phase paired judge — reduced tables');
   md.push('');
-  md.push(`Records reduced: ${red.n_samples} across ${red.cells.length} cells. Timing mode: ${red.mode} ` +
+  md.push(`Records reduced: ${red.n_samples} across ${red.cells.length} cells ` +
+    `(${red.clean_sefer_rows} clean sefer rows, ${red.oracle_rows} sefer_oracle rows, ` +
+    `${red.n_samples - red.clean_sefer_rows - red.oracle_rows} mimalloc rows; 3 arms per repetition). Timing mode: ${red.mode} ` +
     `(total = one Instant pair around the owner loop, max/p99 null; tail = per-call timers, ` +
     `owner_phase_total_ns includes tens of ns per call of timer overhead). ` +
-    `The paired Sefer/mimalloc time ratio is computed ONLY from total-mode archives; tail archives carry NO paired ratio claim. ` +
-    `Per-arm summary values are the repository upper-middle convention \`sorted[Math.floor(n/2)]\` over per-repetition samples (n >= 7 per cell). ` +
-    `The primary Sefer/mimalloc ratio is the geometric mean of per-repetition paired log ratios \`ln(sefer/mimalloc)\` on \`owner_phase_total_ns\`, with a two-sided 95% Student-t interval on the logs. No gate verdict is declared here.`);
-  if (red.plain_mode) {
-    md.push('');
-    md.push('NOTE: plain (non-oracle) Sefer rows are present. Reclaim is **NOT OBSERVED** for those rows: the PRF01 sidecar oracle was not compiled in, so no direct-reclaim claim is made anywhere below.');
-  }
+    `The primary paired CLEAN-sefer/mimalloc ratios (on \`owner_phase_total_ns\`, \`wave_ns\` and \`full_cycle_ns\`) ` +
+    `are computed ONLY from total-mode archives; tail archives carry NO paired ratio claim. ` +
+    `Per-arm summary values are the repository upper-middle convention \`sorted[Math.floor(n/2)]\` over per-repetition samples (n >= 7 per cell per arm). ` +
+    `Each paired Sefer/mimalloc ratio is the geometric mean of per-repetition paired log ratios \`ln(sefer/mimalloc)\` ` +
+    `(clean sefer over mimalloc) on \`owner_phase_total_ns\`, \`wave_ns\` and \`full_cycle_ns\`, with a two-sided 95% Student-t interval on the logs. No gate verdict is declared here.`);
   md.push('');
   for (const c of red.cells) {
     md.push(`## Cell ${c.cell_id} — ${c.label}`);
@@ -475,31 +638,112 @@ function render(red) {
     md.push('| metric | sefer upper-median (ns) | mimalloc upper-median (ns) |');
     md.push('|---|---:|---:|');
     for (const m of METRICS) {
-      md.push(`| ${m} | ${fmtMetricMd(c.arms.sefer.upper_median[m])} | ${fmtMetricMd(c.arms.mimalloc.upper_median[m])} |`);
+      md.push(`| ${m} | ${fmtMetricMd(c.arms.sefer.upper_median[m])} | ` +
+        `${fmtMetricMd(c.arms.mimalloc.upper_median[m])} |`);
     }
     md.push('');
-    if (c.paired !== null) {
-      const p = c.paired;
-      md.push(`Paired ratio (sefer / mimalloc), metric \`${p.metric}\`: **${p.geometric_mean_ratio.toFixed(4)}** ` +
-        `— statistic: ${p.statistic}; ${p.interval}; 95% CI [${p.ci_low.toFixed(4)}, ${p.ci_high.toFixed(4)}]; ` +
-        `sefer faster in ${p.sefer_faster_reps} of ${c.n} paired repetitions (denominator: ${c.n} reps).`);
+    if (c.paired_by_metric !== null) {
+      for (const m of PAIRED_METRICS) {
+        const p = c.paired_by_metric[m];
+        // Re-derive EVERY printed paired quantity from the retained operands
+        // before printing (statistic names come from the computing code).
+        const reLogs = p.pairs.map((q) => {
+          assert(Math.abs(q.ratio - q.sefer / q.mimalloc) <= 1e-15,
+            `${c.cell_id}: rendered paired ratio does not match its operands (${m}, rep ${q.rep})`);
+          return Math.log(q.sefer / q.mimalloc);
+        });
+        const reM = mean(reLogs);
+        const reSd = Math.sqrt(reLogs.reduce((acc, x) => acc + (x - reM) ** 2, 0) / (reLogs.length - 1));
+        assert(Math.abs(p.geometric_mean_ratio - Math.exp(reM)) <= 1e-12,
+          `${c.cell_id}: rendered paired geomean does not match its operands (${m})`);
+        assert(Math.abs(p.ratios[p.ratios.length - 1] -
+          p.pairs[p.pairs.length - 1].sefer / p.pairs[p.pairs.length - 1].mimalloc) <= 1e-15,
+          `${c.cell_id}: stored paired ratios diverge from operands (${m})`);
+        const fastRe = p.pairs.filter((q) => q.sefer < q.mimalloc).length;
+        assert(fastRe === p.sefer_faster_reps,
+          `${c.cell_id}: rendered sefer_faster_reps does not match its operands (${m})`);
+        const tAgain = p.interval.match(/t\*=([0-9.]+)/);
+        assert(tAgain !== null && Number(tAgain[1]) === tCrit95(reLogs.length - 1).t,
+          `${c.cell_id}: rendered t* does not match the Student-t computing code (${m})`);
+        const halfAgain = tCrit95(reLogs.length - 1).t * reSd / Math.sqrt(reLogs.length);
+        assert(Math.abs(p.ci_low - Math.exp(reM - halfAgain)) <= 1e-12 &&
+          Math.abs(p.ci_high - Math.exp(reM + halfAgain)) <= 1e-12,
+          `${c.cell_id}: rendered paired CI does not match its operands (${m})`);
+        md.push(`Paired ratio (sefer / mimalloc), metric \`${p.metric}\`: **${p.geometric_mean_ratio.toFixed(4)}** ` +
+          `— statistic: ${p.statistic}; ${p.interval}; 95% CI [${p.ci_low.toFixed(4)}, ${p.ci_high.toFixed(4)}]; ` +
+          `sefer faster in ${p.sefer_faster_reps} of ${c.n} paired repetitions (denominator: ${c.n} reps).`);
+      }
     } else {
       md.push(`NO paired time-ratio is reported for this cell: this archive is mode \`${red.mode}\` ` +
         `(per-call totals include tens of ns/call of timer overhead), and the headline paired ratio is ` +
         `computed from total-mode archives only.`);
     }
     md.push('');
-    // Activation table with explicit denominators.
-    md.push('| activation observation (per arm) | sefer | mimalloc |');
-    md.push('|---|---:|---:|');
-    md.push(`| foreign publish ok >= 95% of blocks_total (published / blocks_total) | ${c.arms.sefer.activation_ok_count} of ${c.n} | ${c.arms.mimalloc.activation_ok_count} of ${c.n} |`);
-    md.push(`| sidecar reclaim observed (oracle present AND reclaim delta > 0) | ${c.arms.sefer.reclaim_observed_count} of ${c.n} | ${c.arms.mimalloc.reclaim_observed_count} of ${c.n} |`);
+    // Activation table — sefer_oracle rows ONLY. Medians are re-derived from
+    // the retained operand arrays and asserted before rendering.
+    const act = c.activation;
+    const actMedian = (medians, operands) => {
+      assert(Math.abs(medians - upperMedian(operands)) === 0,
+        `${c.cell_id}: rendered activation median does not match its operands`);
+      return fmt(medians);
+    };
+    md.push(`Activation observations — sefer_oracle rows only (${act.oracle_rows} of ${c.n} reps; ` +
+      `clean sefer and mimalloc rows carry no oracle counters and are excluded here):`);
+    md.push('');
+    md.push('| activation observation (sefer_oracle rows) | median |');
+    md.push('|---|---:|');
+    md.push(`| foreign publish ratio \`foreign_publish_ratio_vs_frees\` | ${actMedian(act.median_publish_ratio, act.operand_publish_ratio)} |`);
+    md.push(`| sidecar reclaim delta \`sidecar_reclaim_delta\` | ${actMedian(act.median_reclaim_delta, act.operand_reclaim_delta)} |`);
+    md.push(`| discovery scans \`b4_u31_discovery_scans_owner_end\` | ${actMedian(act.median_discovery_scans, act.operand_discovery_scans)} |`);
+    md.push(`| holders \`b4_u31_holders_base_owner_end\` | ${actMedian(act.median_holders, act.operand_holders)} |`);
     md.push('');
     if (!c.reclaim_observed) {
-      md.push('Reclaim NOT OBSERVED in this cell (oracle absent in at least one Sefer row); no direct-reclaim claim is made.');
+      md.push('Reclaim NOT OBSERVED in this cell (oracle absent or reclaim delta <= 0 in at least one sefer_oracle row); no direct-reclaim claim is made.');
       md.push('');
     }
   }
+  // Perturbation section — title explicitly disambiguates this from an
+  // allocator comparison. Ratios are asserted against their operands.
+  if (red.cells.some((c) => c.perturbation !== null)) {
+    md.push(`## Oracle-versus-clean perturbation (NOT an allocator comparison)`);
+    md.push('');
+    md.push('Both operands are the SAME allocator (Sefer): `sefer_oracle` is the bench-internals (PRF01 oracle) build and `sefer` is the clean build. These ratios measure ONLY the measurement overhead of the instrumentation — they must NEVER be read as an allocator comparison. Total mode only; per-repetition paired ratios and the upper-middle median of them.');
+    md.push('');
+    md.push('| cell | metric | per-repetition ratios sefer_oracle/sefer | upper-median ratio | statistic |');
+    md.push('|---|---|---|---:|---|');
+    for (const c of red.cells) {
+      if (c.perturbation === null) continue;
+      for (const e of c.perturbation.entries) {
+        const recomputed = e.pairs.map((p) => {
+          const r = p.oracle / p.clean;
+          assert(Math.abs(r - p.ratio) <= 1e-15,
+            `${c.cell_id}: rendered perturbation ratio ${r} does not match its operands ${p.oracle}/${p.clean}`);
+          return r;
+        });
+        assert(recomputed.length === e.ratios.length &&
+          recomputed.every((r, i) => Math.abs(r - e.ratios[i]) <= 1e-15),
+          `${c.cell_id}: stored perturbation ratios diverge from operands (${e.metric})`);
+        assert(Math.abs(e.median - upperMedian(recomputed)) === 0,
+          `${c.cell_id}: rendered perturbation median does not match its operands (${e.metric})`);
+        md.push(`| ${c.cell_id} | \`${e.metric}\` | ${recomputed.map((r) => r.toFixed(4)).join(', ')} | ` +
+          `${e.median.toFixed(4)} | ${e.statistic} |`);
+      }
+    }
+    md.push('');
+  }
+  // Minor-fault table — median per phase and arm (upper-middle convention).
+  md.push('## Minor-fault medians per phase and arm (upper-middle convention; `null` when every raw row is null)');
+  md.push('');
+  md.push('| minor-fault phase | sefer | sefer_oracle | mimalloc |');
+  md.push('|---|---:|---:|---:|');
+  for (const c of red.cells) {
+    for (const f of MINFLT_FIELDS) {
+      md.push(`| \`${f}\` (${c.cell_id}) | ${fmtMetric(c.arms.sefer.minflt_median[f])} | ` +
+        `${fmtMetric(c.arms.sefer_oracle.minflt_median[f])} | ` +
+        `${fmtMetric(c.arms.mimalloc.minflt_median[f])} |`);
+    }
+  }
+  md.push('');
   return { csv: `${csv.join('\n')}\n`, md: `${md.join('\n')}\n` };
 }
 
@@ -552,4 +796,4 @@ function main() {
 const invokedDirectly =
   process.argv[1] !== undefined && import.meta.url === pathToFileURL(resolve(process.argv[1])).href;
 if (invokedDirectly) main();
-export { reduceRows, render, validateRecord, SHAPES, EXPECTED_CELL_IDS, T95, tCrit95, MODES };
+export { reduceRows, render, validateRecord, SHAPES, EXPECTED_CELL_IDS, T95, tCrit95, MODES, ARMS, MINFLT_FIELDS, PERT_METRICS, PAIRED_METRICS };

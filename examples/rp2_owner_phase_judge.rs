@@ -1,35 +1,43 @@
 //! RP2 — paired owner-phase judge: SeferAlloc vs mimalloc, ONE cell per
 //! process, REAL `#[global_allocator]` entry point under test.
-//!
 //! # Layer under test
-//!
 //! This judge measures the layer the allocator decision actually applies to:
 //! ordinary `std::alloc::alloc`-shaped calls routed through the installed
 //! `#[global_allocator]` static. Nothing here calls a `GlobalAlloc` impl
-//! directly on a named handle — both arms execute the identical workload
+//! directly on a named handle — all three arms execute the identical workload
 //! through whatever static this process compiled in.
 //!
 //! # Compile-time arm split (NOT a runtime arm)
 //!
 //! A command-line argument cannot change a `#[global_allocator]` static, so
-//! the arm split is COMPILE-TIME. One source file, two structurally separate
-//! process binaries:
+//! the arm split is COMPILE-TIME. One source file, three structurally
+//! separate process binaries (clean sefer / sefer_oracle / mimalloc):
 //!
-//! - default build (no extra cfg): `#[global_allocator] static GLOBAL:
-//!   SeferAlloc = SeferAlloc::new();`
-//! - mimalloc build (`RUSTFLAGS="--cfg rp2_mimalloc"`): `static GLOBAL:
-//!   mimalloc::MiMalloc`.
+//! - default build with `bench-internals` + `internals` (arm `sefer_oracle`):
+//!   the Sefer static PLUS live counter observers (see below).
+//! - clean build, arm `sefer`: same Sefer static, NO `bench-internals` —
+//!   every Sefer-only field is JSON `null`, no activation assertion.
+//! - mimalloc build (`RUSTFLAGS="--cfg rp2_mimalloc"`, arm `mimalloc`):
+//!   `static GLOBAL: mimalloc::MiMalloc`, zero counter stubs.
 //!
-//! The driver (later phase) builds both binaries with the SAME required
-//! feature set (`production`, `internals`, `bench-internals`), adding the
-//! `rp2_mimalloc` cfg only for the mimalloc binary, then launches each as a
-//! fresh process per (S, block_size, seed) cell. `rp2_mimalloc` is declared
-//! in the workspace `unexpected_cfgs` check-cfg list (root `Cargo.toml`).
+//! # Why the clean `sefer` arm exists
+//!
+//! The counter observers include a process-wide atomic incremented by every
+//! foreign free, which is the very path the wave times, so a build that
+//! carries them perturbs the wave far more than the owner phase. Timing
+//! therefore comes from the clean arm; the oracle arm only proves activation,
+//! and the reducer reports its perturbation separately (oracle versus clean,
+//! never an allocator comparison). The driver builds with `required-features`
+//! (`production`), adding `internals bench-internals` ONLY for the
+//! `sefer_oracle` binary and the `rp2_mimalloc` cfg only for the mimalloc
+//! binary, then launches each as a fresh process per (S, block_size, seed)
+//! cell; `rp2_mimalloc` is in the workspace check-cfg list (Cargo.toml).
 //!
 //! # Shape (RP2)
 //!
-//! - ONE cell per process: allocator arm × (S, block size) × seed.
-//! - Allocator arm: `sefer` (default build) | `mimalloc` (`rp2_mimalloc`).
+//! - ONE cell per process: allocator arm × (S, block size) × seed; arms
+//!   `sefer` (clean default) | `sefer_oracle` (`bench-internals`) |
+//!   `mimalloc` (`rp2_mimalloc`).
 //! - Segment count S ∈ {4, 16, 64} with 64-byte blocks, or S = 16 with
 //!   1024-byte blocks. **S is a segment count, NEVER a thread count.**
 //! - EXACTLY `PRODUCERS = 3` producer threads in every cell, running inside
@@ -100,15 +108,15 @@
 //! # Measurement outputs (one raw JSON line per process)
 //!
 //! `schema`, `schema_version`, `arm`, `rp2_mimalloc_cfg`, `mode` (`total`|
-//! `tail`), `S`,
-//! `block_size`, `producers`, `seed`, `blocks_total`, `blocks_per_segment`,
-//! `wave_ns`, `owner_phase_total_ns`, `owner_phase_mean_ns_per_alloc`,
-//! `owner_phase_max_ns`, `owner_phase_p99_ns`, `full_cycle_ns`,
+//! `tail`), `S`, `block_size`, `producers`, `seed`, `blocks_total`,
+//! `blocks_per_segment`, `wave_ns`, `owner_phase_total_ns`,
+//! `owner_phase_mean_ns_per_alloc`, `owner_phase_max_ns`,
+//! `owner_phase_p99_ns`, `full_cycle_ns`,
 //! `input_checksum`, `output_checksum` (see below), plus activation fields:
-//! Sefer-only activation observations (for the mimalloc arm these are
-//! JSON `null`, never zero stubs): `foreign_publish_ok_delta`,
-//! `foreign_publish_ratio_vs_frees`, `foreign_or_unroutable_frees`,
-//! `b4_u31_*`, `sidecar_reclaim_delta`
+//! Sefer-only activation observations (in BOTH the clean `sefer` arm and
+//! the `mimalloc` arm these are JSON `null`, never zero stubs):
+//! `foreign_publish_ok_delta`, `foreign_publish_ratio_vs_frees`,
+//! `foreign_or_unroutable_frees`, `b4_u31_*`, `sidecar_reclaim_delta`,
 //! `sidecar_oracle_present`, `sefer_stats_present`.
 //!
 //! # u64 identity through JSON: quoted decimal STRINGS
@@ -120,12 +128,17 @@
 //! the reducer must pair across arms. The internal seed stays `u64` for the
 //! SplitMix64 mix; only the JSON serialization is a string.
 //!
-//! # Sefer-arm activation oracle
+//! # Sefer-ORACLE-arm activation oracle (`sefer_oracle` arm ONLY)
+//!
+//! The publication assertion and all counter reads exist ONLY in the
+//! `sefer_oracle` compile-time arm (`internals` + `bench-internals`); the
+//! clean `sefer` arm and the `mimalloc` arm have no observers and NO
+//! assertion. Ratio <= 1.001 is enforced by the REDUCER, not here.
 //!
 //! - `SeferAlloc::dbg_b4_collapse_counters()[3]` (`B4_FOREIGN_PUBLISH_OK`)
 //!   delta across the producer wave must be ≥ 95% of the N workload frees —
-//!   asserted in the SEFER arm ONLY (process fails non-zero otherwise; the
-//!   mimalloc arm has no such observer and no such assertion).
+//!   asserted in the SEFER-ORACLE arm ONLY (process fails non-zero
+//!   otherwise).
 //!   The counter is PROCESS-WIDE: `std::thread::scope` itself allocates and
 //!   frees through the installed global allocator (thread handles, packets),
 //!   so the delta can exceed the N workload frees by a few; the reducer
@@ -139,12 +152,12 @@
 //!   discovery scans run during owner re-allocation, NOT during the wave,
 //!   and these fields are echoed observations, never wave claims.
 //! - Under `RUSTFLAGS="--cfg r19_sidecar_summary_oracle"` (plus the
-//!   `internals` + `bench-internals` features this example already requires),
+//!   `internals` + `bench-internals` features),
 //!   `sefer_alloc::registry::HeapCore::dbg_prf01_sidecar_oracle()` delta [3]
 //!   across the OWNER RE-ALLOCATION PHASE is the direct Small-record reclaim
 //!   proof: index [3] counts discovery reclaims, which happen while the
 //!   owner re-allocates into recycled blocks, NOT during the producer wave
-//!   NOT during the producer wave (the wave only publishes foreign frees).
+//!   (the wave only publishes foreign frees).
 //!   The reclaim snapshot is taken AFTER the wave completes and after the
 //!   wave publication oracle succeeds, but IMMEDIATELY BEFORE the owner
 //!   re-allocation loop, and paired with a second snapshot taken AFTER the
@@ -188,9 +201,18 @@ static GLOBAL: mimalloc::MiMalloc = mimalloc::MiMalloc;
 
 const ARM: &str = if cfg!(rp2_mimalloc) {
     "mimalloc"
+} else if cfg!(all(feature = "internals", feature = "bench-internals")) {
+    "sefer_oracle"
 } else {
     "sefer"
 };
+
+/// Counter-armed `sefer_oracle` arm ONLY; others use stubs, no assertion.
+const ORACLE_ARM: bool = cfg!(all(
+    not(rp2_mimalloc),
+    feature = "internals",
+    feature = "bench-internals"
+));
 
 // ── System-backed host storage ──────────────────────────────────────────────
 
@@ -556,24 +578,25 @@ fn max_of(samples: &SystemArray<u64>) -> u64 {
     samples.as_slice().iter().copied().max().unwrap_or(0)
 }
 
-// ── Arm activation observers (mirrored stubs for the mimalloc arm) ──────────
+// ── Arm activation observers (real counters in the oracle arm ONLY); the
+// clean `sefer`/`mimalloc` arms use zero stubs, JSON fields forced `null`.
 
-#[cfg(not(rp2_mimalloc))]
+#[cfg(all(not(rp2_mimalloc), feature = "internals", feature = "bench-internals"))]
 fn collapse_counters() -> [u64; 7] {
     sefer_alloc::SeferAlloc::dbg_b4_collapse_counters()
 }
-#[cfg(not(rp2_mimalloc))]
+#[cfg(all(not(rp2_mimalloc), feature = "internals", feature = "bench-internals"))]
 fn u31_counters() -> [u64; 4] {
     sefer_alloc::SeferAlloc::dbg_b4_u31_scan_counters()
 }
-#[cfg(not(rp2_mimalloc))]
+#[cfg(all(not(rp2_mimalloc), feature = "internals", feature = "bench-internals"))]
 fn foreign_or_unroutable_frees() -> u64 {
     GLOBAL.stats().foreign_or_unroutable_frees
 }
 /// PRF01 sidecar oracle index [3] (successful discovery reclaims). Present
-/// ONLY in `r19_sidecar_summary_oracle` builds; `None` otherwise — reclaim
-/// is NOT asserted from coarse proxies in that configuration.
-#[cfg(not(rp2_mimalloc))]
+/// ONLY in `r19_sidecar_summary_oracle` oracle-arm builds; `None` otherwise —
+/// reclaim is NOT asserted from coarse proxies in that configuration.
+#[cfg(all(not(rp2_mimalloc), feature = "internals", feature = "bench-internals"))]
 fn sidecar_reclaim_snapshot() -> Option<u64> {
     #[cfg(all(
         feature = "internals",
@@ -593,19 +616,31 @@ fn sidecar_reclaim_snapshot() -> Option<u64> {
     }
 }
 
-#[cfg(rp2_mimalloc)]
+#[cfg(any(
+    rp2_mimalloc,
+    not(all(feature = "internals", feature = "bench-internals"))
+))]
 fn collapse_counters() -> [u64; 7] {
     [0; 7]
 }
-#[cfg(rp2_mimalloc)]
+#[cfg(any(
+    rp2_mimalloc,
+    not(all(feature = "internals", feature = "bench-internals"))
+))]
 fn u31_counters() -> [u64; 4] {
     [0; 4]
 }
-#[cfg(rp2_mimalloc)]
+#[cfg(any(
+    rp2_mimalloc,
+    not(all(feature = "internals", feature = "bench-internals"))
+))]
 fn foreign_or_unroutable_frees() -> u64 {
     0
 }
-#[cfg(rp2_mimalloc)]
+#[cfg(any(
+    rp2_mimalloc,
+    not(all(feature = "internals", feature = "bench-internals"))
+))]
 fn sidecar_reclaim_snapshot() -> Option<u64> {
     None
 }
@@ -624,6 +659,47 @@ impl SharedPtrs<'_> {
     }
 }
 
+// ── Linux-only minflt snapshots: getrusage(RUSAGE_SELF), all threads, at
+// phase boundaries only, NEVER inside a timed loop; JSON null off-Linux.
+
+#[cfg(target_os = "linux")]
+mod minflt_snapshot {
+    use std::os::raw::c_long;
+    #[repr(C)]
+    struct TimeVal {
+        tv_sec: c_long,
+        tv_usec: c_long,
+    }
+    /// Linux `struct rusage`: two timevals then 14 `long`s — `maxrss,
+    /// ixrss, idrss, isrss, minflt, majflt, nswap, inblock, oublock,
+    /// msgsnd, msgrcv, nsignals, nvcsw, nivcsw`; `.2[4]` is `ru_minflt`
+    /// (tuple-style, exactly glibc's layout). `c_long` is the C ABI `long`
+    /// (32-bit on 32-bit Linux, 64-bit on x86_64/aarch64).
+    #[repr(C)]
+    struct RUsage(TimeVal, TimeVal, [c_long; 14]);
+    const RUSAGE_SELF: i32 = 0; // RUSAGE_SELF on Linux
+    extern "C" {
+        fn getrusage(who: i32, usage: *mut RUsage) -> i32;
+    }
+    /// Process-wide (all threads) minor-fault count; non-negative.
+    pub fn snapshot_minflt() -> Option<u64> {
+        // SAFETY: `zeroed()` is valid for the all-`c_long` POD `RUsage`
+        // (no references, no niches); glibc overwrites every field.
+        let mut u: RUsage = unsafe { core::mem::zeroed() };
+        // SAFETY: `&mut u` is valid, writable, and glibc-laid-out.
+        let rc = unsafe { getrusage(RUSAGE_SELF, &mut u) };
+        assert_eq!(rc, 0, "getrusage failed");
+        Some(u.2[4].max(0) as u64)
+    }
+}
+
+#[cfg(not(target_os = "linux"))]
+mod minflt_snapshot {
+    pub fn snapshot_minflt() -> Option<u64> {
+        None
+    } // Linux-only; null off-Linux.
+}
+
 // ── One cell ────────────────────────────────────────────────────────────────
 
 fn run_cell(cell: &Cell) -> Result<(), String> {
@@ -635,14 +711,14 @@ fn run_cell(cell: &Cell) -> Result<(), String> {
     let cycle_start = Instant::now();
 
     // Phase 1 — owner allocates every block (timing mode per argv).
-    // The const generic selects the compiled loop body: `total` = one Instant
-    // pair around the loop, no per-call timer; `tail` = per-call timers.
     let phase1 = match cell.mode {
         Mode::Tail => owner_alloc_timed::<true>(n, layout),
         Mode::Total => owner_alloc_timed::<false>(n, layout),
     };
+    // Linux-only minflt snapshot: AFTER the fill phase timing boundary.
+    let minflt_fill = minflt_snapshot::snapshot_minflt();
 
-    // Activation snapshot BEFORE the wave (sefer arm; mimalloc arm zeros).
+    // Activation snapshot BEFORE the wave (sefer_oracle arm; clean `sefer`/mimalloc zero stubs).
     let collapse_before = collapse_counters();
     let u31_before = u31_counters();
 
@@ -702,6 +778,8 @@ fn run_cell(cell: &Cell) -> Result<(), String> {
     });
     wave_result?;
     let wave_ns = wave_start.elapsed().as_nanos();
+    // Linux-only minflt snapshot: AFTER wave timing closed.
+    let minflt_wave = minflt_snapshot::snapshot_minflt();
 
     // Wave-crossing activation snapshot AFTER the wave, BEFORE owner
     // re-allocation: B4_FOREIGN_PUBLISH_OK [3] is incremented by the wave's
@@ -714,10 +792,12 @@ fn run_cell(cell: &Cell) -> Result<(), String> {
     let u31_after = u31_counters();
     let publish_ok_delta = collapse_after[3].saturating_sub(collapse_before[3]);
 
-    // Sefer-arm activation oracle ONLY: successful foreign publications >=
-    // 95% of workload frees. The mimalloc arm has no such oracle — its
-    // counters are structurally absent, so no assertion may apply there.
-    if cfg!(not(rp2_mimalloc)) && publish_ok_delta * 100 < n as u64 * 95 {
+    // Sefer-ORACLE-arm activation oracle ONLY: successful foreign
+    // publications >= 95% of workload frees. The clean `sefer` arm and the
+    // mimalloc arm have no such oracle — no assertion may apply there. The
+    // reducer additionally rejects ratios above 1.001 (process-wide counters
+    // can exceed N by a few).
+    if ORACLE_ARM && publish_ok_delta * 100 < n as u64 * 95 {
         return Err(format!(
             "activation: foreign publish OK delta {publish_ok_delta} < 95% of {n} frees"
         ));
@@ -739,6 +819,8 @@ fn run_cell(cell: &Cell) -> Result<(), String> {
     // re-allocation finishes, BEFORE any cleanup/free (and before any
     // post-measurement snapshot work).
     let full_cycle_ns = cycle_start.elapsed().as_nanos();
+    // Linux-only minflt snapshot: AFTER owner timing closed, BEFORE cleanup.
+    let minflt_owner = minflt_snapshot::snapshot_minflt();
 
     // Owner-phase activation snapshot, AFTER re-allocation, BEFORE cleanup.
     // Discovery reclaims happen in THIS phase, so the reclaim oracle delta
@@ -755,7 +837,12 @@ fn run_cell(cell: &Cell) -> Result<(), String> {
     // delta means owner-phase reclaim did NOT happen — fail rather than emit
     // a sample that looks trustworthy but is not. Plain builds stay honest:
     // no reclaim assertion, field stays null.
-    #[cfg(all(r19_sidecar_summary_oracle, not(rp2_mimalloc)))]
+    #[cfg(all(
+        feature = "internals",
+        feature = "bench-internals",
+        r19_sidecar_summary_oracle,
+        not(rp2_mimalloc)
+    ))]
     if !reclaim_delta.map_or(false, |v| v > 0) {
         return Err(format!(
             "activation: sidecar reclaim oracle present but delta {reclaim_delta:?} <= 0"
@@ -799,9 +886,10 @@ fn run_cell(cell: &Cell) -> Result<(), String> {
     let owner_total = phase3.total_ns;
     let mean = owner_total / n as u128;
 
-    // Nullable JSON scalars: the mimalloc arm structurally has NO Sefer-only
-    // activation observers, so those fields serialize as JSON `null` — never
-    // as zero stubs that could be misread as measured observations.
+    // Nullable JSON scalars: the clean `sefer` arm and the `mimalloc` arm
+    // structurally have NO Sefer-only activation observers, so those fields
+    // serialize as JSON `null` — never as zero stubs that could be misread
+    // as measured observations.
     let num_json = |v: Option<u64>| -> String {
         match v {
             Some(x) => x.to_string(),
@@ -809,17 +897,17 @@ fn run_cell(cell: &Cell) -> Result<(), String> {
         }
     };
     let sefer_only = |v: u64| -> String {
-        if cfg!(rp2_mimalloc) {
-            "null".to_string()
-        } else {
+        if ORACLE_ARM {
             num_json(Some(v))
+        } else {
+            "null".to_string()
         }
     };
     let publish_ok_json = sefer_only(publish_ok_delta);
-    let publish_ratio_json = if cfg!(rp2_mimalloc) {
-        "null".to_string()
-    } else {
+    let publish_ratio_json = if ORACLE_ARM {
         format!("{}", publish_ok_delta as f64 / n as f64)
+    } else {
+        "null".to_string()
     };
     let four_json = sefer_only(four);
     let u31_before_json = sefer_only(u31_before[0]);
@@ -828,6 +916,9 @@ fn run_cell(cell: &Cell) -> Result<(), String> {
     let u31_no_pending_json = sefer_only(u31_after_owner[2]);
     let u31_discovery_json = sefer_only(u31_after_owner[3]);
     let reclaim_json = num_json(reclaim_delta);
+    let minflt_fill_json = num_json(minflt_fill);
+    let minflt_wave_json = num_json(minflt_wave);
+    let minflt_owner_json = num_json(minflt_owner);
 
     // Raw JSON: ONE line, emitted after every timed region and snapshot.
     println!(
@@ -847,7 +938,8 @@ fn run_cell(cell: &Cell) -> Result<(), String> {
          \"b4_u31_holders_base_owner_end\":{},\"b4_u31_no_pending_owner_end\":{},\
          \"b4_u31_discovery_scans_owner_end\":{},\
          \"sidecar_reclaim_delta\":{},\
-         \"sidecar_oracle_present\":{},\"sefer_stats_present\":{}}}",
+         \"sidecar_oracle_present\":{},\"sefer_stats_present\":{},\
+         \"minflt_fill\":{},\"minflt_wave\":{},\"minflt_owner\":{}}}",
         cfg!(rp2_mimalloc),
         cell.mode.as_str(),
         cell.s,
@@ -877,7 +969,10 @@ fn run_cell(cell: &Cell) -> Result<(), String> {
         u31_discovery_json,
         reclaim_json,
         reclaim_delta.is_some(),
-        !cfg!(rp2_mimalloc),
+        ORACLE_ARM,
+        minflt_fill_json,
+        minflt_wave_json,
+        minflt_owner_json,
     );
     Ok(())
 }
