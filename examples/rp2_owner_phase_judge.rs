@@ -178,7 +178,7 @@ const P99_PER_100: u64 = 99;
 // other is compiled out by cfg. Each arm is its own binary, launched as a
 // fresh process by the driver.
 
-#[cfg(all(not(rp2_mimalloc), not(rp2_pool)))]
+#[cfg(all(not(rp2_mimalloc), not(rp2_pool), not(rp2_hp1), not(rp2_hp1pool)))]
 #[global_allocator]
 static GLOBAL: sefer_alloc::SeferAlloc = sefer_alloc::SeferAlloc::new();
 
@@ -192,12 +192,34 @@ static GLOBAL: sefer_alloc::SeferAlloc = sefer_alloc::SeferAlloc::with_config(
     ),
 );
 
+#[cfg(rp2_hp1)]
+#[global_allocator]
+static GLOBAL: sefer_alloc::SeferAlloc = sefer_alloc::SeferAlloc::with_config(
+    sefer_alloc::LargeCacheConfig::new().huge_page_after_segments(1),
+);
+
+#[cfg(rp2_hp1pool)]
+#[global_allocator]
+static GLOBAL: sefer_alloc::SeferAlloc = sefer_alloc::SeferAlloc::with_config(
+    sefer_alloc::LargeCacheConfig::new()
+        .huge_page_after_segments(1)
+        .pool(
+            sefer_alloc::SmallSegmentPoolConfig::new()
+                .pool_segments(64)
+                .pool_byte_cap(512 * 1024 * 1024),
+        ),
+);
+
 #[cfg(rp2_mimalloc)]
 #[global_allocator]
 static GLOBAL: mimalloc::MiMalloc = mimalloc::MiMalloc;
 
 const ARM: &str = if cfg!(rp2_mimalloc) {
     "mimalloc"
+} else if cfg!(rp2_hp1pool) {
+    "sefer_hp1pool"
+} else if cfg!(rp2_hp1) {
+    "sefer_hp1"
 } else if cfg!(rp2_pool) {
     "sefer_pool"
 } else if cfg!(feature = "bench-internals") {
@@ -680,6 +702,34 @@ fn minflt() -> u64 {
     0
 }
 
+#[cfg(target_os = "linux")]
+fn maxrss_kb() -> u64 {
+    #[repr(C)]
+    struct Timeval {
+        tv_sec: i64,
+        tv_usec: i64,
+    }
+    #[repr(C)]
+    struct Rusage {
+        ru_utime: Timeval,
+        ru_stime: Timeval,
+        ru_maxrss: i64,
+        ru_rest: [i64; 13],
+    }
+    extern "C" {
+        fn getrusage(who: i32, usage: *mut Rusage) -> i32;
+    }
+    // SAFETY: plain C struct of integers; getrusage(RUSAGE_SELF = 0) fills it.
+    let mut r: Rusage = unsafe { core::mem::zeroed() };
+    let rc = unsafe { getrusage(0, &mut r) };
+    assert_eq!(rc, 0, "getrusage failed");
+    r.ru_maxrss as u64
+}
+#[cfg(not(target_os = "linux"))]
+fn maxrss_kb() -> u64 {
+    0
+}
+
 // ── perf record control (measurement only): RP2_PERF_CTL_FD names an open control fd ──────────
 
 static PERF_CTL_FD: core::sync::atomic::AtomicI32 = core::sync::atomic::AtomicI32::new(-1);
@@ -829,6 +879,7 @@ fn run_cell(cell: &Cell) -> Result<(), String> {
     // post-measurement snapshot work).
     let full_cycle_ns = cycle_start.elapsed().as_nanos();
     let mf3 = minflt();
+    let maxrss = maxrss_kb();
 
     // Owner-phase activation snapshot, AFTER re-allocation, BEFORE cleanup.
     // Discovery reclaims happen in THIS phase, so the reclaim oracle delta
@@ -922,7 +973,7 @@ fn run_cell(cell: &Cell) -> Result<(), String> {
     // Raw JSON: ONE line, emitted after every timed region and snapshot.
     println!(
         "{{\"schema\":\"rp2_owner_phase_judge\",\"schema_version\":1,\
-         \"arm\":\"{ARM}\",\"rp2_mimalloc_cfg\":{},\"mode\":\"{}\",\"minflt_fill\":{},\"minflt_wave\":{},\"minflt_owner\":{},\
+         \"arm\":\"{ARM}\",\"rp2_mimalloc_cfg\":{},\"mode\":\"{}\",\"minflt_fill\":{},\"minflt_wave\":{},\"minflt_owner\":{},\"maxrss_kb\":{},\
          \"S\":{},\"block_size\":{},\"producers\":{},\"seed\":\"{}\",\
          \"blocks_total\":{},\"blocks_per_segment\":{},\
          \"segment_bytes\":{},\"occupancy_num\":{},\"occupancy_den\":{},\
@@ -943,6 +994,7 @@ fn run_cell(cell: &Cell) -> Result<(), String> {
         mf1 - mf0,
         mf2 - mf1,
         mf3 - mf2,
+        maxrss,
         cell.s,
         cell.block_size,
         PRODUCERS,

@@ -1,10 +1,9 @@
 name: g1-leafpool-paired
 
-# Measurement branch only, never merged (the file name exists on main so that the dispatch API finds it). The
-# owner-phase-only profile of the RP2 judge shows the kernel zeroing fresh pages (kernel_init_pages) as the largest
-# cost of the Sefer owner phase and almost none in the mimalloc arm's. The default small-segment pool keeps at most 4 empty
-# segments (16 MiB); the drain empties 16 or 64. Three arms: clean (default pool), pool (64 segments, 512 MiB) and
-# mimalloc, mode total, 9 repetitions, rotated order. Manual only.
+# Measurement branch only, never merged (the file name exists on main so that the dispatch API finds it). RP2 judge,
+# counter-free Sefer builds with two policy knobs, against mimalloc: clean (defaults: pool of 4 segments, huge-page
+# hint from the 4th small segment), pool (pool of 64 segments), hp1 (huge-page hint from the first small segment) and
+# hp1pool (both). Mode total, 9 repetitions, rotated order, one process per run. Manual only.
 
 on:
   workflow_dispatch:
@@ -13,36 +12,37 @@ permissions:
   contents: read
 
 jobs:
-  pool:
-    name: RP2 judge, default pool vs 64-segment pool vs mimalloc (Linux)
+  knobs:
+    name: RP2 judge, pool and huge-page knobs vs mimalloc (Linux)
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@stable
-      - name: Build three arms, run, analyse
+      - name: Build five arms, run, analyse
         run: |
           set -euo pipefail
-          mkdir -p target/rp2pool
-          grep -m1 'model name' /proc/cpuinfo | tee target/rp2pool/cpu.txt
-          CARGO_TARGET_DIR=target/rp2-clean \
-            cargo build --release --example rp2_owner_phase_judge --features production
-          cp target/rp2-clean/release/examples/rp2_owner_phase_judge target/rp2pool/rp2-clean
-          CARGO_TARGET_DIR=target/rp2-pool RUSTFLAGS='--cfg rp2_pool' \
-            cargo build --release --example rp2_owner_phase_judge --features production
-          cp target/rp2-pool/release/examples/rp2_owner_phase_judge target/rp2pool/rp2-pool
-          CARGO_TARGET_DIR=target/rp2-mi RUSTFLAGS='--cfg rp2_mimalloc' \
-            cargo build --release --example rp2_owner_phase_judge --features production
-          cp target/rp2-mi/release/examples/rp2_owner_phase_judge target/rp2pool/rp2-mi
-          sha256sum target/rp2pool/rp2-* | tee target/rp2pool/bin.sha256
-          cat > target/rp2pool/analyse.mjs <<'ANALYSE_EOF'
-          // Throwaway analysis of the clean / pool / mimalloc rp2 run: upper-middle ms per arm and paired geometric-mean ratios (95% t interval on logs).
+          mkdir -p target/rp2hp
+          grep -m1 'model name' /proc/cpuinfo | tee target/rp2hp/cpu.txt
+          build() { # label rustflags
+            CARGO_TARGET_DIR=target/rp2-$1 RUSTFLAGS="$2" cargo build --release --example rp2_owner_phase_judge --features production
+            cp target/rp2-$1/release/examples/rp2_owner_phase_judge target/rp2hp/rp2-$1
+          }
+          build clean ''
+          build pool '--cfg rp2_pool'
+          build hp1 '--cfg rp2_hp1'
+          build hp1pool '--cfg rp2_hp1pool'
+          build mi '--cfg rp2_mimalloc'
+          sha256sum target/rp2hp/rp2-* | tee target/rp2hp/bin.sha256
+          cat > target/rp2hp/analyse.mjs <<'ANALYSE_EOF'
+          // Throwaway analysis of the five-arm rp2 run (clean, pool, hp1, hp1pool, mimalloc): upper-middle ms per arm and paired geometric-mean ratios vs mimalloc (95% t interval on logs).
           import fs from 'node:fs';
 
           const rows = fs.readFileSync(process.argv[2], 'utf8').trim().split('\n').map((l) => JSON.parse(l));
           const T = { 1: 12.706, 2: 4.303, 3: 3.182, 4: 2.776, 5: 2.571, 6: 2.447, 7: 2.365, 8: 2.306, 9: 2.262 };
           const um = (xs) => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)];
-          const key = (a) => (a === 'mimalloc' ? 'mi' : a === 'sefer_pool' ? 'pool' : a === 'sefer_clean' ? 'clean' : 'oracle');
+          const key = (a) => ({ mimalloc: 'mi', sefer_pool: 'pool', sefer_hp1: 'hp1', sefer_hp1pool: 'hp1pool', sefer_clean: 'clean', sefer: 'oracle' }[a]);
+          const ARMS = ['clean', 'pool', 'hp1', 'hp1pool'];
           const cells = new Map();
           for (const r of rows) {
             const id = `S${r.S}_B${r.block_size}`;
@@ -59,42 +59,44 @@ jobs:
             const h = T[n - 1] * sd / Math.sqrt(n);
             return `${Math.exp(m).toFixed(3)} [${Math.exp(m - h).toFixed(3)}, ${Math.exp(m + h).toFixed(3)}]`;
           };
-          console.log(`reps per cell: ${[...cells.values()][0].size}; geometric mean of per-rep ratios, 95% t interval on logs; upper-middle ms per arm`);
+          console.log(`reps per cell: ${[...cells.values()][0].size}; ratios arm/mimalloc: geometric mean of per-rep ratios, 95% t interval on logs (df 8); upper-middle ms/arm`);
           for (const [id, reps] of cells) {
             console.log(`## ${id}`);
             for (const f of ['wave_ns', 'owner_phase_total_ns', 'full_cycle_ns']) {
               const v = (k) => (um([...reps.values()].map((x) => x[k][f])) / 1e6).toFixed(2);
-              console.log(`  ${f.padEnd(22)} ms: clean ${v('clean').padStart(8)}  pool ${v('pool').padStart(8)}  mi ${v('mi').padStart(8)} | clean/mi ${ratio(reps, 'clean', 'mi', f)} | pool/mi ${ratio(reps, 'pool', 'mi', f)} | pool/clean ${ratio(reps, 'pool', 'clean', f)}`);
+              console.log(`  ${f.padEnd(21)} ms ` + [...ARMS, 'mi'].map((a) => `${a} ${v(a).padStart(7)}`).join('  '));
+              console.log(`  ${''.padEnd(21)}  /mi ` + ARMS.map((a) => `${a} ${ratio(reps, a, 'mi', f)}`).join(' | '));
             }
             const mf = (k, g) => um([...reps.values()].map((x) => x[k][g]));
-            console.log(`  minor faults fill/wave/owner: clean ${mf('clean', 'minflt_fill')}/${mf('clean', 'minflt_wave')}/${mf('clean', 'minflt_owner')}  pool ${mf('pool', 'minflt_fill')}/${mf('pool', 'minflt_wave')}/${mf('pool', 'minflt_owner')}  mi ${mf('mi', 'minflt_fill')}/${mf('mi', 'minflt_wave')}/${mf('mi', 'minflt_owner')}`);
+            console.log('  faults fill/wave/owner: ' + [...ARMS, 'mi'].map((a) => `${a} ${mf(a, 'minflt_fill')}/${mf(a, 'minflt_wave')}/${mf(a, 'minflt_owner')}`).join('  '));
+            console.log('  max RSS MiB: ' + [...ARMS, 'mi'].map((a) => `${a} ${(mf(a, 'maxrss_kb') / 1024).toFixed(1)}`).join('  '));
           }
           ANALYSE_EOF
-          out=target/rp2pool/raw.jsonl; : > "$out"
+          out=target/rp2hp/raw.jsonl; : > "$out"
           shapes=("4 64" "16 64" "64 64" "16 1024")
-          arms=(clean pool mi)
+          arms=(clean pool hp1 hp1pool mi)
           n=0
           for rep in 1 2 3 4 5 6 7 8 9; do
             for si in 0 1 2 3; do
               read -r s bs <<< "${shapes[$si]}"
-              for k in 0 1 2; do
-                arm=${arms[$(( (rep + si + k) % 3 ))]}
-                rec=$(target/rp2pool/rp2-$arm "$s" "$bs" $(( 0x5EED0000 + rep )) total)
+              for k in 0 1 2 3 4; do
+                arm=${arms[$(( (rep + si + k) % 5 ))]}
+                rec=$(target/rp2hp/rp2-$arm "$s" "$bs" $(( 0x5EED0000 + rep )) total)
                 printf '%s\n' "$rec" | sed "s/^{/{\"rep\":$rep,\"launch\":$n,/" >> "$out"
                 n=$((n + 1))
               done
             done
           done
           echo "launches=$n records=$(grep -c . "$out")"
-          node target/rp2pool/analyse.mjs "$out" | tee target/rp2pool/analysis.txt
+          node target/rp2hp/analyse.mjs "$out" | tee target/rp2hp/analysis.txt
       - name: Upload the evidence
         if: always()
         uses: actions/upload-artifact@v6
         with:
-          name: rp2-pool
+          name: rp2-knobs
           path: |
-            target/rp2pool/raw.jsonl
-            target/rp2pool/analysis.txt
-            target/rp2pool/cpu.txt
-            target/rp2pool/bin.sha256
+            target/rp2hp/raw.jsonl
+            target/rp2hp/analysis.txt
+            target/rp2hp/cpu.txt
+            target/rp2hp/bin.sha256
           retention-days: 30
