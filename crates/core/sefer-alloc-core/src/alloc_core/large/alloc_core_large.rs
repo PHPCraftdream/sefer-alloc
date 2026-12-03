@@ -4,6 +4,8 @@
 
 #[cfg(any(feature = "alloc-xthread", feature = "alloc-decommit"))]
 use crate::alloc_core::fatal::fatal;
+#[cfg(not(feature = "segment-meta-color"))]
+use crate::alloc_core::large::reservation_state::large_payload_offset;
 #[cfg(any(feature = "alloc-decommit", feature = "alloc-xthread"))]
 use crate::alloc_core::large::reservation_state::LargeReservationState;
 use crate::alloc_core::node::Node;
@@ -14,9 +16,11 @@ use crate::alloc_core::os;
 #[cfg(not(feature = "numa-aware"))]
 use crate::alloc_core::os::Segment;
 use crate::alloc_core::os::SEGMENT;
+#[cfg(feature = "segment-meta-color")]
+use crate::alloc_core::segment_header::MetaColor;
 #[cfg(feature = "alloc-decommit")]
 use crate::alloc_core::segment_header::SEGMENT_MAGIC;
-use crate::alloc_core::segment_header::{align_up, SegmentHeader, SegmentKind, SegmentMeta};
+use crate::alloc_core::segment_header::{SegmentHeader, SegmentKind, SegmentMeta};
 
 #[cfg(all(feature = "alloc-decommit", not(feature = "numa-aware")))]
 use crate::alloc_core::alloc_core::advise_fresh_large;
@@ -91,20 +95,6 @@ const LARGE_RESERVED_CAP_BYTES: usize = 16 * SEGMENT;
 /// `not(numa-aware)`: same gating rationale as [`LARGE_RESERVED_CAP_BYTES`].
 #[cfg(all(feature = "large-reserved-capacity", not(feature = "numa-aware")))]
 const LARGE_RESERVED_CAP_GROWTH_FACTOR: usize = 4;
-
-fn large_payload_offset(align: usize) -> usize {
-    if align >= SEGMENT {
-        align_up(
-            core::mem::size_of::<SegmentHeader>(),
-            aligned_vmem::page_size(),
-        )
-    } else {
-        align_up(
-            core::mem::size_of::<SegmentHeader>(),
-            align.max(aligned_vmem::page_size()),
-        )
-    }
-}
 
 pub use sefer_segment::large_payload_address_matches;
 
@@ -261,7 +251,10 @@ impl AllocCore {
 
         // The segment must hold: header + alignment padding + size, rounded up
         // to a whole number of segments. `Segment::reserve` does the rounding.
+        #[cfg(not(feature = "segment-meta-color"))]
         let hdr_aligned = large_payload_offset(align);
+        #[cfg(feature = "segment-meta-color")]
+        let hdr_aligned = MetaColor::colored_large_payload_offset(align);
         // task #25 (security): `checked_add` for local overflow safety — a
         // wrap here is unreachable under the `Layout` size/align invariant
         // today, but this no longer RELIES on the caller's `Layout` being
@@ -454,11 +447,15 @@ impl AllocCore {
                     SegmentHeader::set_large_align_at(slot.base, align);
                     SegmentHeader::set_bump_at(slot.base, bump);
                 }
+                let payload_offset_off = core::mem::offset_of!(SegmentHeader, payload_offset);
+                #[cfg(feature = "segment-meta-color")]
                 Node::write_usize(
-                    Node::offset(
-                        slot.base,
-                        core::mem::offset_of!(SegmentHeader, payload_offset),
-                    ) as *mut usize,
+                    MetaColor::colored_field(slot.base, payload_offset_off) as *mut usize,
+                    hdr_aligned,
+                );
+                #[cfg(not(feature = "segment-meta-color"))]
+                Node::write_usize(
+                    Node::offset(slot.base, payload_offset_off) as *mut usize,
                     hdr_aligned,
                 );
                 #[cfg(debug_assertions)]
@@ -498,6 +495,12 @@ impl AllocCore {
                 // Store the registry-derived segment id after registration;
                 // the header and legacy magic were established beforehand.
                 let segment_id_off = core::mem::offset_of!(SegmentHeader, segment_id);
+                #[cfg(feature = "segment-meta-color")]
+                Node::write_u32(
+                    MetaColor::colored_field(slot.base, segment_id_off) as *mut u32,
+                    id,
+                );
+                #[cfg(not(feature = "segment-meta-color"))]
                 Node::write_u32(Node::offset(slot.base, segment_id_off) as *mut u32, id);
                 // Phase C (numa-aware): re-stamp with the CURRENT thread's NUMA
                 // node. The thread may have migrated since the segment was cached;
@@ -793,6 +796,9 @@ impl AllocCore {
             reservation.as_ptr(),
             reservation_len,
         );
+        #[cfg(feature = "segment-meta-color")]
+        Node::write_struct(MetaColor::colored_field(base, 0) as *mut SegmentHeader, hdr);
+        #[cfg(not(feature = "segment-meta-color"))]
         Node::write_struct(base as *mut SegmentHeader, hdr);
         // SAFETY: this fresh Large mapping has an initialized header and aligned,
         // exclusively writable terminal storage. Registration exposes routing data,
@@ -943,6 +949,10 @@ impl AllocCore {
                 // as owner-side lifecycle state; foreign frees use route
                 // descriptors and sidecars rather than reading this header.
                 let magic_off = core::mem::offset_of!(SegmentHeader, magic);
+                #[cfg(feature = "segment-meta-color")]
+                Node::atomic_u32_at(MetaColor::colored_field(base, 0), magic_off)
+                    .store(0, core::sync::atomic::Ordering::Release);
+                #[cfg(not(feature = "segment-meta-color"))]
                 Node::atomic_u32_at(base, magic_off)
                     .store(0, core::sync::atomic::Ordering::Release);
                 if !state.cache_consumed(generation) {

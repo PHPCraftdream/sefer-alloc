@@ -40,6 +40,7 @@ numa-aware = ["sefer-policy/numa-aware", "sefer-platform/numa-aware"]
 page-map-diag = ["alloc-core"]
 primordial-lazy-commit = ["alloc-core", "aligned-vmem/lazy-commit", "sefer-platform/primordial-lazy-commit"]
 small-segment-lazy-commit = ["alloc-core", "aligned-vmem/lazy-commit", "sefer-platform/small-segment-lazy-commit"]
+segment-meta-color = []
 virgin-zero-skip = ["alloc-decommit"]
 
 [dependencies]

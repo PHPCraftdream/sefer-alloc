@@ -634,6 +634,21 @@ impl AllocCore {
                 // needed at all.
                 let magic_off =
                     core::mem::offset_of!(crate::alloc_core::segment_header::SegmentHeader, magic);
+                // Task #280 (`segment-meta-color`): colored metadata anchor
+                // (header field write — matches every accessor's read);
+                // ordering unchanged. Feature-off: exactly the pre-feature
+                // raw-base store. SAFETY: `base` is the canonical live
+                // registered Large root resolved by the table above.
+                #[cfg(feature = "segment-meta-color")]
+                {
+                    #[allow(unsafe_code)]
+                    let anchor = unsafe {
+                        crate::alloc_core::segment_header::MetaColor::colored_meta_anchor(base)
+                    };
+                    Node::atomic_u32_at(anchor, magic_off)
+                        .store(0, core::sync::atomic::Ordering::Release);
+                }
+                #[cfg(not(feature = "segment-meta-color"))]
                 Node::atomic_u32_at(base, magic_off)
                     .store(0, core::sync::atomic::Ordering::Release);
                 if !state.cache_consumed(generation) {

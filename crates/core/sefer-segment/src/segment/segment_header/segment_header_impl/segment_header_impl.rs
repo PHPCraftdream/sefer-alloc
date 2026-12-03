@@ -802,9 +802,25 @@ impl SegmentHeader {
     /// must not be released until the read completes.
     #[allow(unsafe_code)]
     pub unsafe fn read_at(base: *mut u8) -> Self {
-        Node::read_struct_with_atomic_word::<SegmentHeader>(
-            base as *const SegmentHeader,
-            core::mem::offset_of!(SegmentHeader, owner_state),
-        )
+        // Task #280 (`segment-meta-color`): route the raw segment base
+        // through the colored metadata anchor (idempotent) so the
+        // full-struct copy reads the same colored header the field
+        // accessors and `SegmentMeta` see. Feature-off: exactly the
+        // pre-feature raw-base read, no helper call.
+        #[cfg(feature = "segment-meta-color")]
+        {
+            Node::read_struct_with_atomic_word::<SegmentHeader>(
+                crate::segment::segment_header::MetaColor::colored_meta_anchor(base)
+                    as *const SegmentHeader,
+                core::mem::offset_of!(SegmentHeader, owner_state),
+            )
+        }
+        #[cfg(not(feature = "segment-meta-color"))]
+        {
+            Node::read_struct_with_atomic_word::<SegmentHeader>(
+                base as *const SegmentHeader,
+                core::mem::offset_of!(SegmentHeader, owner_state),
+            )
+        }
     }
 }

@@ -42,6 +42,16 @@
 // (the original single-file module scope).
 #[path = "segment_header_impl/descriptors.rs"]
 mod descriptors;
+// Task #280 (P221 port): per-segment hot-metadata coloring. Re-exported so
+// `alloc_core::segment_header::` consumers reach the anchor through the same
+// facade path as `Layout` / `SegmentMeta`. Compiled only with the feature
+// ON; the feature-off build adds no module, type, or re-export.
+#[cfg(feature = "segment-meta-color")]
+#[path = "meta_color.rs"]
+pub mod meta_color;
+#[cfg(feature = "segment-meta-color")]
+#[doc(hidden)]
+pub use meta_color::MetaColor;
 #[path = "segment_header_impl/layout_asserts.rs"]
 mod layout_asserts;
 #[path = "segment_header_impl/segment_header_impl.rs"]

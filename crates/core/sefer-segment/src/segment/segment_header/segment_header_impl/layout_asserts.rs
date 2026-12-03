@@ -19,6 +19,29 @@ pub const fn align_up_const(n: usize, a: usize) -> usize {
 // free-list node.
 const _: () = assert!(Layout::primordial_meta_end() + PAGE <= crate::alloc_core::os::SEGMENT);
 const _: () = assert!(Layout::small_meta_end() + PAGE <= crate::alloc_core::os::SEGMENT);
+// Task #280 (`segment-meta-color`): the worst-case COLORED metadata byte
+// (`color_max + uncolored owner-metadata end`) must stay strictly BELOW the
+// primordial registry start — `primordial_registry_off()` (== the colored
+// `small_meta_end()`) already clears it, which is exactly why
+// `primordial_meta_end()` adds NO second `COLOR_SPAN` (the true coloring
+// cost is +4 KiB for Small AND Primordial, never +8 KiB).
+// Compiled only with the feature ON; the feature-off build adds no asserts.
+#[cfg(feature = "segment-meta-color")]
+const _: () = assert!(
+    crate::segment::segment_header::meta_color::MetaColor::COLOR_SPAN - 1
+        + Layout::small_meta_end()
+        - Layout::meta_color_span()
+        < Layout::primordial_registry_off()
+);
+// Task #280 (`segment-meta-color`): the WORST-CASE colored metadata extent
+// (`COLOR_SPAN` + header + terminal atomic words) must fit below the earliest
+// possible Large payload start and within one segment (`large_payload_offset`
+// aligns this same value up to at least one compile-time page).
+#[cfg(feature = "segment-meta-color")]
+const _: () =
+    assert!(Layout::colored_meta_end() <= align_up_const(Layout::colored_meta_end(), PAGE));
+#[cfg(feature = "segment-meta-color")]
+const _: () = assert!(Layout::colored_meta_end() + PAGE <= crate::alloc_core::os::SEGMENT);
 const _: () = assert!(Layout::primordial_active_kind_off().is_multiple_of(8));
 const _: () =
     assert!(Layout::primordial_active_kind_off() >= Layout::primordial_free_top_off() + 4);

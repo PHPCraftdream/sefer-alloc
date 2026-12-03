@@ -458,12 +458,33 @@ impl AllocCore {
         // a segment this owner just reserved (exclusive access, still
         // unregistered), with `Layout::page_map`'s footprint.
         unsafe {
-            PageMap::init_in_place(base_add(base, SegLayout::page_map_off()), meta_pages)
+            #[cfg(feature = "segment-meta-color")]
+            // Task #280 (`segment-meta-color`): colored metadata anchor,
+            // matching `SegmentMeta::page_map()`'s read address
+            // (idempotent). Feature-off: pre-feature raw base.
+            PageMap::init_in_place(
+                base_add(
+                    crate::alloc_core::segment_header::MetaColor::colored_meta_anchor(base),
+                    SegLayout::page_map_off(),
+                ),
+                meta_pages,
+            );
+            #[cfg(not(feature = "segment-meta-color"))]
+            PageMap::init_in_place(base_add(base, SegLayout::page_map_off()), meta_pages);
         };
         // SAFETY: forwarded owner-exclusive live-segment/table contract (P2.1 facade).
         #[allow(unsafe_code)]
         unsafe {
-            BinTable::init_in_place(base_add(base, SegLayout::bin_table_off()) as *mut u32)
+            #[cfg(feature = "segment-meta-color")]
+            // Task #280 (`segment-meta-color`): colored anchor, matching
+            // `SegmentMeta::bin_table()`'s read address. Feature-off:
+            // pre-feature raw base.
+            BinTable::init_in_place(base_add(
+                crate::alloc_core::segment_header::MetaColor::colored_meta_anchor(base),
+                SegLayout::bin_table_off(),
+            ) as *mut u32);
+            #[cfg(not(feature = "segment-meta-color"))]
+            BinTable::init_in_place(base_add(base, SegLayout::bin_table_off()) as *mut u32);
         };
         // B4 (в): the former `AllocBitmap`/`MagazineBitmap` inits
         // (PERF-PASS-2, G5/C1, task #50 virgin-skip) are gone with the bitmaps

@@ -5,8 +5,23 @@
 //! `segment_header.rs`, task R6-CQ-7c).
 
 use crate::node::Node;
+#[cfg(feature = "segment-meta-color")]
+use crate::segment::segment_header::meta_color::MetaColor;
 use crate::segment::segment_header::{SegmentHeader, SegmentKind};
 use sefer_policy::medium_promotion::medium_promotion_reachable;
+
+// Task #280 (`segment-meta-color`): color the metadata anchor. Compiled only
+// with the feature ON; the feature-off build has no helper and no extra calls.
+#[cfg(feature = "segment-meta-color")]
+#[inline(always)]
+fn colored(base: *mut u8) -> *mut u8 {
+    // SAFETY: address-only anchor arithmetic; dereferenceability is inherited
+    // from the caller's live-segment contract.
+    #[allow(unsafe_code)]
+    unsafe {
+        MetaColor::colored_meta_anchor(base)
+    }
+}
 
 impl SegmentHeader {
     /// AS-1: the raw kind byte (a `SegmentKind` discriminant when well formed).
@@ -25,6 +40,8 @@ impl SegmentHeader {
     #[doc(hidden)]
     #[allow(unsafe_code)]
     pub unsafe fn kind_byte_at(base: *mut u8) -> u8 {
+        #[cfg(feature = "segment-meta-color")]
+        let base = colored(base);
         let off = core::mem::offset_of!(SegmentHeader, kind);
         Node::read_u8(Node::offset(base, off) as *const u8)
     }
@@ -39,6 +56,8 @@ impl SegmentHeader {
     #[allow(unsafe_code)]
     #[inline(always)]
     pub unsafe fn kind_at(base: *mut u8) -> SegmentKind {
+        #[cfg(feature = "segment-meta-color")]
+        let base = colored(base);
         let off = core::mem::offset_of!(SegmentHeader, kind);
         // The `SegmentKind` discriminant is one byte at `base + off`; read it
         // via the node seam and transcribe the raw byte back to the enum.
@@ -93,6 +112,8 @@ impl SegmentHeader {
         #[allow(unsafe_code)]
         pub unsafe fn large_size_at(base: *mut u8) -> usize {
             // SAFETY: caller contract — see `# Safety` above.
+            #[cfg(feature = "segment-meta-color")]
+            let base = colored(base);
             let off = core::mem::offset_of!(SegmentHeader, large_size);
             Node::read_usize(Node::offset(base, off) as *const usize)
         }
@@ -115,6 +136,8 @@ impl SegmentHeader {
         #[allow(unsafe_code)]
         pub unsafe fn large_align_at(base: *mut u8) -> usize {
             // SAFETY: caller contract — see `# Safety` above.
+            #[cfg(feature = "segment-meta-color")]
+            let base = colored(base);
             let off = core::mem::offset_of!(SegmentHeader, large_align);
             Node::read_usize(Node::offset(base, off) as *const usize)
         }
@@ -148,6 +171,8 @@ impl SegmentHeader {
     pub unsafe fn segment_id_at(base: *mut u8) -> u32 {
         // SAFETY: caller contract — see the doc above; the field read is
         // routed through the same `Node` seam as the pub accessors.
+        #[cfg(feature = "segment-meta-color")]
+        let base = colored(base);
         let off = core::mem::offset_of!(SegmentHeader, segment_id);
         Node::read_u32(Node::offset(base, off) as *const u32)
     }
@@ -174,6 +199,8 @@ impl SegmentHeader {
     #[allow(unsafe_code)]
     pub unsafe fn span_usable_at(base: *mut u8) -> usize {
         // SAFETY: caller contract — see `# Safety` above.
+        #[cfg(feature = "segment-meta-color")]
+        let base = colored(base);
         let off = core::mem::offset_of!(SegmentHeader, span_usable);
         Node::read_usize(Node::offset(base, off) as *const usize)
     }
@@ -200,6 +227,8 @@ impl SegmentHeader {
     #[allow(unsafe_code)]
     pub unsafe fn thp_charge_at(base: *mut u8) -> usize {
         // SAFETY: caller contract — see `# Safety` above.
+        #[cfg(feature = "segment-meta-color")]
+        let base = colored(base);
         let off = core::mem::offset_of!(SegmentHeader, thp_charge);
         Node::read_usize(Node::offset(base, off) as *const usize)
     }
@@ -222,6 +251,8 @@ impl SegmentHeader {
     #[doc(hidden)]
     #[allow(unsafe_code)]
     pub unsafe fn set_thp_charge_at(base: *mut u8, charge: usize) {
+        #[cfg(feature = "segment-meta-color")]
+        let base = colored(base);
         let off = core::mem::offset_of!(SegmentHeader, thp_charge);
         Node::write_usize(Node::offset(base, off) as *mut usize, charge);
     }
@@ -248,6 +279,8 @@ impl SegmentHeader {
     #[allow(unsafe_code)]
     pub unsafe fn thp_observation_at(base: *mut u8) -> u64 {
         // SAFETY: caller contract — see `# Safety` above.
+        #[cfg(feature = "segment-meta-color")]
+        let base = colored(base);
         let off = core::mem::offset_of!(SegmentHeader, thp_observation);
         Node::read_usize(Node::offset(base, off) as *const usize) as u64
     }
@@ -270,6 +303,8 @@ impl SegmentHeader {
     #[doc(hidden)]
     pub unsafe fn set_thp_observation_at(base: *mut u8, token: u64) {
         // SAFETY: caller contract — see `# Safety` above.
+        #[cfg(feature = "segment-meta-color")]
+        let base = colored(base);
         let off = core::mem::offset_of!(SegmentHeader, thp_observation);
         Node::write_usize(Node::offset(base, off) as *mut usize, token as usize);
     }
@@ -296,6 +331,8 @@ impl SegmentHeader {
     #[allow(unsafe_code)]
     pub unsafe fn set_large_size_at(base: *mut u8, size: usize) {
         // SAFETY: caller contract — see `# Safety` above.
+        #[cfg(feature = "segment-meta-color")]
+        let base = colored(base);
         let off = core::mem::offset_of!(SegmentHeader, large_size);
         Node::write_usize(Node::offset(base, off) as *mut usize, size);
         Self::set_thp_observation_at(base, 0);
@@ -331,6 +368,8 @@ impl SegmentHeader {
     #[doc(hidden)]
     #[allow(unsafe_code)]
     pub unsafe fn set_large_align_at(base: *mut u8, align: usize) {
+        #[cfg(feature = "segment-meta-color")]
+        let base = colored(base);
         let off = core::mem::offset_of!(SegmentHeader, large_align);
         Node::write_usize(Node::offset(base, off) as *mut usize, align);
     }
@@ -355,6 +394,8 @@ impl SegmentHeader {
     #[doc(hidden)]
     #[allow(unsafe_code)]
     pub unsafe fn set_bump_at(base: *mut u8, bump: usize) {
+        #[cfg(feature = "segment-meta-color")]
+        let base = colored(base);
         let off = core::mem::offset_of!(SegmentHeader, bump);
         Node::write_usize(Node::offset(base, off) as *mut usize, bump);
     }
@@ -390,6 +431,8 @@ impl SegmentHeader {
     #[doc(hidden)]
     #[allow(unsafe_code)]
     pub unsafe fn set_magic_at(base: *mut u8, magic: u32) {
+        #[cfg(feature = "segment-meta-color")]
+        let base = colored(base);
         let off = core::mem::offset_of!(SegmentHeader, magic);
         Node::write_u32(Node::offset(base, off) as *mut u32, magic);
     }
@@ -423,6 +466,8 @@ impl SegmentHeader {
     #[allow(unsafe_code)]
     pub unsafe fn reserved_capacity_at(base: *mut u8) -> usize {
         // SAFETY: caller contract — see `# Safety` above.
+        #[cfg(feature = "segment-meta-color")]
+        let base = colored(base);
         let off = core::mem::offset_of!(SegmentHeader, reserved_capacity);
         Node::read_usize(Node::offset(base, off) as *const usize)
     }
@@ -463,6 +508,8 @@ impl SegmentHeader {
     #[allow(unsafe_code)]
     pub unsafe fn set_span_usable_at(base: *mut u8, span_usable: usize) {
         // SAFETY: caller contract — see `# Safety` above.
+        #[cfg(feature = "segment-meta-color")]
+        let base = colored(base);
         let off = core::mem::offset_of!(SegmentHeader, span_usable);
         Node::write_usize(Node::offset(base, off) as *mut usize, span_usable);
         Self::set_thp_observation_at(base, 0);
@@ -483,6 +530,8 @@ impl SegmentHeader {
     #[doc(hidden)]
     pub unsafe fn set_segment_id_at(base: *mut u8, id: u32) {
         // SAFETY: caller contract — see `# Safety` above.
+        #[cfg(feature = "segment-meta-color")]
+        let base = colored(base);
         let off = core::mem::offset_of!(SegmentHeader, segment_id);
         Node::write_u32(Node::offset(base, off) as *mut u32, id);
     }

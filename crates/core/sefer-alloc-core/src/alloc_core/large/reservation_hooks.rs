@@ -12,6 +12,27 @@ pub use sefer_segment::support::reservation_state_impl::LargeReservationState;
 use core::sync::atomic::{AtomicBool, Ordering};
 
 use crate::alloc_core::alloc_core::AllocCore;
+#[cfg(not(feature = "segment-meta-color"))]
+use crate::alloc_core::os::SEGMENT;
+#[cfg(not(feature = "segment-meta-color"))]
+use crate::alloc_core::segment_header::{align_up, SegmentHeader};
+
+// Moved verbatim out of `alloc_core_large.rs` (structure-limit pure move, no
+// behavior change); the feature-OFF `alloc_large` callsite references it here.
+#[cfg(not(feature = "segment-meta-color"))]
+pub(super) fn large_payload_offset(align: usize) -> usize {
+    if align >= SEGMENT {
+        align_up(
+            core::mem::size_of::<SegmentHeader>(),
+            aligned_vmem::page_size(),
+        )
+    } else {
+        align_up(
+            core::mem::size_of::<SegmentHeader>(),
+            align.max(aligned_vmem::page_size()),
+        )
+    }
+}
 
 // R6-CR-3 test hook: forces `alloc_large` to fail (null) without touching
 // allocator metadata, so a test can drive the realloc move-leg OOM path.

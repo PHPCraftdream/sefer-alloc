@@ -274,6 +274,25 @@ impl AllocCore {
                 end_byte <= crate::alloc_core::segment::bitmap::state_byte::StateByte::FOOTPRINT
             );
             if end_byte > start_byte {
+                // Task #280 (`segment-meta-color`): colored metadata anchor —
+                // this zeroes STATE BYTES (metadata), addressed through the
+                // same anchor `StateByte::new` uses (idempotent). Feature-off:
+                // exactly the pre-feature raw-base zeroing, no helper call.
+                // SAFETY: `base` is the live owned segment being
+                // decommit-reset (owner-exclusive); the anchor only computes
+                // an address.
+                #[cfg(feature = "segment-meta-color")]
+                {
+                    #[allow(unsafe_code)]
+                    let anchor = unsafe {
+                        crate::alloc_core::segment_header::MetaColor::colored_meta_anchor(base)
+                    };
+                    Node::zero(
+                        Node::offset(anchor, SegLayout::state_byte_off() + start_byte),
+                        end_byte - start_byte,
+                    );
+                }
+                #[cfg(not(feature = "segment-meta-color"))]
                 Node::zero(
                     Node::offset(base, SegLayout::state_byte_off() + start_byte),
                     end_byte - start_byte,

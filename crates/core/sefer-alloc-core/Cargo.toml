@@ -49,6 +49,7 @@ numa-aware = ["alloc-core", "dep:numa-shim", "sefer-policy/numa-aware", "sefer-p
 page-map-diag = ["alloc-core", "sefer-segment/page-map-diag"]
 primordial-lazy-commit = ["alloc-core", "aligned-vmem/lazy-commit", "sefer-platform/primordial-lazy-commit", "sefer-segment/primordial-lazy-commit"]
 small-segment-lazy-commit = ["alloc-core", "aligned-vmem/lazy-commit", "sefer-platform/small-segment-lazy-commit", "sefer-segment/small-segment-lazy-commit"]
+segment-meta-color = ["sefer-segment/segment-meta-color"]
 virgin-zero-skip = ["alloc-decommit", "sefer-segment/virgin-zero-skip"]
 # Convenience alias over the two lazy-commit policies (mirrors the root
 # manifest's `alloc-lazy-commit`); not forwarded by any bundle.

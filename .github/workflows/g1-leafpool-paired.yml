@@ -1,13 +1,28 @@
 name: g1-leafpool-paired
 
-# Sidecar leaf chunks on a hosted Linux runner (#238, source A): the class-code tables of the G1 growth scenarios were
-# taken from glibc malloc in 4 KiB chunks and first touched at 4 KiB (docs/perf/P237_G1_LINUX_ATTRIBUTION.md section
-# 3.1). Leaf chunks with index `POOL_FROM_CHUNK` or higher now come from a process-wide pool of 2 MiB slabs advised
-# MADV_HUGEPAGE. This workflow builds the judge once per value of that constant (rewritten in the runner's working
-# copy only): `b` = usize::MAX (pool off), `p16` and `p4` (the shipped value). Arms `b`, `p16`, `p4`, `ctl` (the `b`
-# binary again: the noise floor) and `mi` (mimalloc) run in a rotated order per scenario and repetition, one process per
-# run. Manual only (`workflow_dispatch`); no source change is committed; the raw JSON lines are uploaded. The measured
-# run of docs/perf/P253_G1_LEAFPOOL_LINUX.md used this file's steps from the branch that introduced the pool.
+# Task #280 meta-color port — workflow phase. Two independent jobs, no `needs`
+# dependency between them, manual only (`workflow_dispatch`):
+#
+# 1. `paired` — hosted Linux paired G1 judge. Builds `examples/g1_wild_judge`
+#    twice with identical target/profile flags: base `--features production`
+#    and color `--features "production segment-meta-color"`. Arms rotate within
+#    each scenario/repetition, one fresh process per run: `base` (base binary,
+#    `<scenario> sefer 1 1`), `color` (color binary, same args), `ctl` (base
+#    binary again, same Sefer args — the noise floor) and `mi` (base binary,
+#    `<scenario> mi 1 1`). The judge prints one JSON line per run
+#    (scenario/arm/ns_per_op/user_ms/kernel_ms); each row is merged with jq into
+#    a flat object with UNIQUE keys: top-level `rep` (0..8), `scenario`, `label`
+#    = logical `arm` (base|color|ctl|mi), `judge_arm` = the judge's original
+#    `arm` (sefer|mi). All child exit failures
+#    are recorded and fail the step. Raw JSONL + machine record + binary
+#    SHA256s are uploaded as an artifact. Callgrind (the other job) is the
+#    mechanism-activation evidence, because the judge itself has no layout
+#    oracle.
+#
+# 2. `callgrind` — whole-process Callgrind on both binaries, same two feature
+#    flag sets as the paired job, scenarios `growmix` and `grow64`, arguments
+#    `<scenario> sefer 1 1`. Fixed cache geometry, explicit output files,
+#    stdout/stderr and profiles kept, second separate artifact.
 
 on:
   workflow_dispatch:
@@ -16,65 +31,172 @@ permissions:
   contents: read
 
 jobs:
-  sweep:
-    name: G1 leaf pool, paired rotation (Linux)
+  paired:
+    name: G1 paired judge, base vs segment-meta-color (Linux)
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@stable
       - name: Record the machine
         run: |
-          uname -a
-          nproc
-          grep -m1 'model name' /proc/cpuinfo
-          grep -E 'MemTotal|MemAvailable' /proc/meminfo
-          cat /sys/kernel/mm/transparent_hugepage/enabled || true
-          cat /sys/kernel/mm/transparent_hugepage/defrag || true
-          git rev-parse HEAD
-      - name: Build one binary per pool threshold
+          {
+            uname -a
+            nproc
+            grep -m1 'model name' /proc/cpuinfo
+            grep -E 'MemTotal|MemAvailable' /proc/meminfo
+            cat /sys/kernel/mm/transparent_hugepage/enabled || true
+            cat /sys/kernel/mm/transparent_hugepage/defrag || true
+            uname -r
+            git rev-parse HEAD
+            rustc --version
+            cargo --version
+            rustup show active-toolchain || true
+            echo 'build flags base: cargo build --release --example g1_wild_judge --features production'
+            echo 'build flags color: cargo build --release --example g1_wild_judge --features "production segment-meta-color"'
+          } | tee machine.txt
+      - name: Build base and color judge binaries
         run: |
-          mkdir -p target/g1-leafpool-paired/bin
-          C=crates/core/sefer-segment/src/segment/remote_bitmap/sidecar_bitmap/leaf_classes.rs
-          grep -n 'POOL_FROM_CHUNK: usize = 4; // SWEEP' "$C"
-          for spec in "b:usize::MAX" "p16:16" "p4:4"; do
-            label=${spec%%:*}; val=${spec#*:}
-            sed -i "s/POOL_FROM_CHUNK: usize = [A-Za-z0-9:_]*; \/\/ SWEEP/POOL_FROM_CHUNK: usize = $val; \/\/ SWEEP/" "$C"
-            grep -n '// SWEEP' "$C" | tee "target/g1-leafpool-paired/value-$label.txt"
-            grep -q "POOL_FROM_CHUNK: usize = $val; // SWEEP" "$C"
-            cargo build --release --example g1_wild_judge --features production
-            cp target/release/examples/g1_wild_judge "target/g1-leafpool-paired/bin/v$label"
-          done
+          mkdir -p out/bin
+          cargo build --release --example g1_wild_judge --features production
+          cp target/release/examples/g1_wild_judge out/bin/base
+          cargo build --release --example g1_wild_judge --features "production segment-meta-color"
+          cp target/release/examples/g1_wild_judge out/bin/color
           git status --short
-          sha256sum target/g1-leafpool-paired/bin/* | tee target/g1-leafpool-paired/bin.sha256
+          sha256sum out/bin/* | tee out/bin.sha256
       - name: Paired rotation
         run: |
-          out=target/g1-leafpool-paired/raw.jsonl
-          B=target/g1-leafpool-paired/bin
-          scs=(grow64 grow1k growmix regrow wild phase)
-          labels=(b p16 p4 ctl mi)
-          for rep in 1 2 3 4 5 6 7 8 9; do
-            for si in 0 1 2 3 4 5; do
+          set -o pipefail
+          out=out/raw.jsonl
+          B=out/bin
+          scs=(grow64 grow1k growmix regrow wild phase large)
+          arms=(base color ctl mi)
+          narms=${#arms[@]}
+          nscs=${#scs[@]}
+          fails=0
+          : > "$out"
+          for rep in $(seq 0 8); do
+            for si in $(seq 0 $((nscs - 1))); do
               sc=${scs[$si]}
-              for k in 0 1 2 3 4; do
-                label=${labels[$(( (rep + si + k) % 5 ))]}
-                case "$label" in
-                  b|p16|p4) cmd="$B/v$label $sc sefer 1 1" ;;
-                  ctl) cmd="$B/vb $sc sefer 1 1" ;;
-                  mi) cmd="$B/vb $sc mi 1 1" ;;
+              for k in $(seq 0 $((narms - 1))); do
+                arm=${arms[$(( (rep + si + k) % narms ))]}
+                case "$arm" in
+                  base)  cmd=("$B/base"  "$sc" sefer 1 1) ;;
+                  color) cmd=("$B/color" "$sc" sefer 1 1) ;;
+                  ctl)   cmd=("$B/base"  "$sc" sefer 1 1) ;;
+                  mi)    cmd=("$B/base"  "$sc" mi    1 1) ;;
                 esac
-                $cmd | sed "s/^{/{\"rep\":$rep,\"label\":\"$label\",/" >> "$out"
+                echo "run rep=$rep scenario=$sc arm=$arm: ${cmd[*]}"
+                if raw=$("${cmd[@]}"); then
+                  :
+                else
+                  status=$?
+                  echo "::error::child failed (exit $status) rep=$rep scenario=$sc arm=$arm cmd=${cmd[*]}"
+                  fails=$((fails + 1))
+                  continue
+                fi
+                # Merge the judge JSON line (it already carries its own `arm` =
+                # sefer|mi) with the run metadata. jq yields ONE flat object with
+                # UNIQUE keys: top-level rep/scenario/label plus the logical arm
+                # base|color|ctl|mi; the judge's original arm is kept as judge_arm.
+                # (sed key-prepending previously created duplicate object keys.)
+                printf '%s\n' "$raw" \
+                  | jq -c --argjson rep "$rep" --arg scenario "$sc" --arg logical_arm "$arm" \
+                      '. + {rep:$rep, scenario:$scenario, label:$logical_arm, judge_arm:.arm, arm:$logical_arm}' \
+                  >> "$out"
               done
             done
             echo "repetition $rep done: $(wc -l < "$out") lines"
           done
+          if [ "$fails" -ne 0 ]; then
+            echo "::error::$fails child run(s) failed; see log above"
+            exit 1
+          fi
+          expected=$(( 9 * nscs * narms ))
+          got=$(wc -l < "$out")
+          echo "expected $expected rows, got $got"
+          [ "$got" -eq "$expected" ]
       - name: Upload the raw evidence
         if: always()
         uses: actions/upload-artifact@v6
         with:
-          name: g1-leafpool-paired-${{ github.run_id }}
+          name: g1-paired-meta-color-${{ github.run_id }}
           path: |
-            target/g1-leafpool-paired/raw.jsonl
-            target/g1-leafpool-paired/value-*.txt
-            target/g1-leafpool-paired/bin.sha256
+            out/raw.jsonl
+            out/bin.sha256
+            machine.txt
+          retention-days: 30
+
+  callgrind:
+    name: Whole-process Callgrind, base vs segment-meta-color (Linux)
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Install Valgrind
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends valgrind
+          valgrind --version
+      - name: Record the machine
+        run: |
+          {
+            uname -a
+            nproc
+            grep -m1 'model name' /proc/cpuinfo
+            git rev-parse HEAD
+            rustc --version
+            cargo --version
+          } | tee machine.txt
+      - name: Build base and color judge binaries
+        run: |
+          mkdir -p cgout/bin
+          cargo build --release --example g1_wild_judge --features production
+          cp target/release/examples/g1_wild_judge cgout/bin/base
+          cargo build --release --example g1_wild_judge --features "production segment-meta-color"
+          cp target/release/examples/g1_wild_judge cgout/bin/color
+          sha256sum cgout/bin/* | tee cgout/bin.sha256
+      - name: Callgrind both binaries on growmix and grow64
+        run: |
+          set -o pipefail
+          fails=0
+          for bin in base color; do
+            for sc in growmix grow64; do
+              echo "=== callgrind $bin $sc sefer 1 1 ==="
+              if valgrind --tool=callgrind \
+                    --cache-sim=yes \
+                    --I1=32768,8,64 --D1=32768,8,64 --LL=8388608,16,64 \
+                    --dump-line=yes --compress-strings=no --compress-pos=no \
+                    --callgrind-out-file=cgout/callgrind.$bin.$sc.out \
+                    "cgout/bin/$bin" "$sc" sefer 1 1 \
+                    > "cgout/callgrind.$bin.$sc.stdout" \
+                    2> "cgout/callgrind.$bin.$sc.stderr"; then
+                :
+              else
+                status=$?
+                echo "::error::valgrind failed (exit $status) bin=$bin scenario=$sc"
+                fails=$((fails + 1))
+              fi
+              # conditional: a failed valgrind may leave no profile; the runner's
+              # implicit `set -e` must not abort before the collected-failure
+              # report below runs.
+              ls -l cgout/callgrind.$bin.$sc.out || true
+            done
+          done
+          if [ "$fails" -ne 0 ]; then
+            echo "::error::$fails callgrind run(s) failed; see log above"
+            exit 1
+          fi
+          sha256sum cgout/callgrind.* | tee cgout/profiles.sha256
+      - name: Upload the Callgrind evidence
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: g1-callgrind-meta-color-${{ github.run_id }}
+          path: |
+            cgout/callgrind.*
+            cgout/bin.sha256
+            cgout/profiles.sha256
+            machine.txt
           retention-days: 30

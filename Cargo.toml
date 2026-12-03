@@ -577,6 +577,15 @@ internals = ["sefer-ghost/internals", "sefer-concurrent?/internals", "sefer-poli
 # and large-cache counters require `alloc-decommit`; add `alloc-stats` alongside
 # `production` to enable both hit-count paths.
 alloc-stats = ["alloc-core", "sefer-segment?/alloc-stats", "sefer-alloc-core?/alloc-stats", "sefer-registry?/alloc-stats"]
+# Task #280 (P221 port): per-segment hot-metadata cache-set coloring. With
+# this feature ON, every metadata accessor routes the raw segment base
+# through `MetaColor::colored_meta_anchor`, which adds a per-segment offset
+# of `((base >> SEGMENT_SHIFT) & 63) * 64` bytes; the metadata region grows
+# by one page (4096 bytes per 4 MiB segment) and the Large payload boundary
+# moves with it. With this feature OFF (the default, NOT part of
+# `production`) the color folds to 0 and every geometry value and behavior
+# is identical to the pre-feature build. Additive over `alloc-core`.
+segment-meta-color = ["alloc-core", "sefer-segment?/segment-meta-color", "sefer-alloc-core?/segment-meta-color", "sefer-registry?/segment-meta-color"]
 # R24-6 (task #384): gates the SMALLEST possible set of measurement-only
 # `unsafe fn dbg_*` hooks that are (a) newly added for isolating perf-gate
 # sub-costs and (b) reachable from plain `--features production` alone,

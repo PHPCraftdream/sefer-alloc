@@ -19,6 +19,19 @@ use crate::alloc_core::segment_header::{
 use crate::alloc_core::segment_header::{SegmentHeader, SegmentKind};
 use crate::alloc_core::size_classes::{AllocKind, SizeClasses};
 
+// Task #280 (`segment-meta-color`): colored metadata anchor. Compiled only
+// with the feature ON; the feature-off build has no helper and no extra
+// calls. SAFETY: address-only arithmetic; dereferenceability is inherited
+// from each caller's canonical-base contract.
+#[cfg(feature = "segment-meta-color")]
+#[inline(always)]
+fn colored(base: *mut u8) -> *mut u8 {
+    #[allow(unsafe_code)]
+    unsafe {
+        crate::alloc_core::segment_header::MetaColor::colored_meta_anchor(base)
+    }
+}
+
 /// Sol-F1 (task #563): `internals`-gated — every other `dbg_*` diagnostic
 /// hook in this file. See this file's module doc for the full rationale.
 #[cfg(feature = "internals")]
@@ -138,6 +151,8 @@ impl AllocCore {
             .table
             .canonical_base_of(candidate)
             .expect("dbg_kind_byte_of: ptr's segment is not owned by this AllocCore");
+        #[cfg(feature = "segment-meta-color")]
+        let base = colored(base);
         let off = core::mem::offset_of!(SegmentHeader, kind);
         Node::read_u8(Node::offset(base, off) as *const u8)
     }
@@ -195,6 +210,8 @@ impl AllocCore {
             .table
             .canonical_base_of(os::segment_base_of_ptr(ptr))
             .expect("dbg_stamp_kind_byte: pointer names an owned segment");
+        #[cfg(feature = "segment-meta-color")]
+        let base = colored(base);
         let off = core::mem::offset_of!(SegmentHeader, kind);
         Node::write_u8(Node::offset(base, off), raw);
     }
@@ -245,6 +262,8 @@ impl AllocCore {
             .table
             .canonical_base_of(candidate)
             .expect("dbg_large_size_of: ptr's segment is not owned by this AllocCore");
+        #[cfg(feature = "segment-meta-color")]
+        let base = colored(base);
         let off = core::mem::offset_of!(SegmentHeader, large_size);
         Node::read_usize(Node::offset(base, off) as *const usize)
     }
@@ -266,6 +285,8 @@ impl AllocCore {
             .table
             .canonical_base_of(candidate)
             .expect("dbg_span_usable_of: ptr's segment is not owned by this AllocCore");
+        #[cfg(feature = "segment-meta-color")]
+        let base = colored(base);
         let off = core::mem::offset_of!(SegmentHeader, span_usable);
         Node::read_usize(Node::offset(base, off) as *const usize)
     }
@@ -288,6 +309,8 @@ impl AllocCore {
             .table
             .canonical_base_of(candidate)
             .expect("dbg_reserved_capacity_of: ptr's segment is not owned by this AllocCore");
+        #[cfg(feature = "segment-meta-color")]
+        let base = colored(base);
         let off = core::mem::offset_of!(SegmentHeader, reserved_capacity);
         Node::read_usize(Node::offset(base, off) as *const usize)
     }

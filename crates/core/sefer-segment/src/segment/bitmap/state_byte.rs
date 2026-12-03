@@ -116,10 +116,26 @@ impl StateByte {
     #[allow(unsafe_code)] // R25-1 pass 10: laundered-pointer constructor made unsafe.
     pub unsafe fn new(base: *mut u8) -> Self {
         // SAFETY: `Node::offset` is the safe membrane (computes `base + off`
-        // without dereferencing); validity of `base + Layout::state_byte_off()`
-        // is the caller's contract above.
-        Self {
-            bytes: Node::offset(base, Layout::state_byte_off()),
+        // without dereferencing); validity of the colored
+        // `base + Layout::state_byte_off()` is the caller's contract above.
+        // Task #280 (`segment-meta-color`): route through the colored
+        // metadata anchor (idempotent) so the state bytes are addressed at
+        // the same colored location every `SegmentMeta::state_byte()` caller
+        // uses. Feature-off: exactly the pre-feature raw-base offset.
+        #[cfg(feature = "segment-meta-color")]
+        {
+            Self {
+                bytes: Node::offset(
+                    crate::segment::segment_header::MetaColor::colored_meta_anchor(base),
+                    Layout::state_byte_off(),
+                ),
+            }
+        }
+        #[cfg(not(feature = "segment-meta-color"))]
+        {
+            Self {
+                bytes: Node::offset(base, Layout::state_byte_off()),
+            }
         }
     }
 

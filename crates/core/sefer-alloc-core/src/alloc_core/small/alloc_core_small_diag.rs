@@ -264,6 +264,13 @@ impl AllocCore {
             "dbg_state_bytes_for: out.len() exceeds StateByte::FOOTPRINT"
         );
         let base = os::segment_base_of_ptr(ptr);
+        // Task #280 (`segment-meta-color`): colored metadata anchor — state
+        // bytes are metadata; matches `StateByte::new`'s address (idempotent).
+        // Compiled only with the feature ON.
+        #[cfg(feature = "segment-meta-color")]
+        #[allow(unsafe_code)]
+        let base =
+            unsafe { crate::alloc_core::segment_header::MetaColor::colored_meta_anchor(base) };
         let state_base = Node::offset(base, SegLayout::state_byte_off());
         for (i, byte) in out.iter_mut().enumerate() {
             *byte = Node::read_u8(Node::offset(state_base, i));

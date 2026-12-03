@@ -156,13 +156,32 @@ pub(crate) fn primordial() -> Option<Primordial> {
     // exclusively-owned bootstrap segment (single-threaded bootstrap; the
     // compile-time layout check above), with `Layout::page_map`'s footprint.
     unsafe {
-        super::super::segment_header::PageMap::init_in_place(base_plus(base, pm_off), meta_pages)
+        #[cfg(feature = "segment-meta-color")]
+        // Task #280 (`segment-meta-color`): colored metadata anchor,
+        // matching `SegmentMeta::page_map()`'s read address (idempotent).
+        super::super::segment_header::PageMap::init_in_place(
+            base_plus(
+                super::super::segment_header::MetaColor::colored_meta_anchor(base),
+                pm_off,
+            ),
+            meta_pages,
+        );
+        #[cfg(not(feature = "segment-meta-color"))]
+        super::super::segment_header::PageMap::init_in_place(base_plus(base, pm_off), meta_pages);
     };
     // SAFETY: `base + bt_off` lies within the freshly reserved, exclusively owned (single-threaded bootstrap) segment and spans the full `BinTable` footprint (`BinTable::init_in_place` contract).
     unsafe {
+        #[cfg(feature = "segment-meta-color")]
+        // Task #280 (`segment-meta-color`): colored anchor, matching
+        // `SegmentMeta::bin_table()`'s read address.
+        crate::alloc_core::segment_header::BinTable::init_in_place(base_plus(
+            crate::alloc_core::segment_header::MetaColor::colored_meta_anchor(base),
+            bt_off,
+        ) as *mut u32);
+        #[cfg(not(feature = "segment-meta-color"))]
         crate::alloc_core::segment_header::BinTable::init_in_place(
             base_plus(base, bt_off) as *mut u32
-        )
+        );
     };
     // B4 (в): the former `AllocBitmap`/`MagazineBitmap` inits (PERF-PASS-2,
     // G5/C1, task #50 virgin-skip) are gone with the bitmaps themselves — the

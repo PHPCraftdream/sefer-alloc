@@ -12,6 +12,35 @@ use crate::alloc_core::segment_header::{
 use core::mem::size_of;
 
 impl Layout {
+    /// Task #280 (`segment-meta-color`): the extra metadata-span padding the
+    /// coloring feature needs — `COLOR_SPAN` (4096 bytes, one page). Compiled
+    /// and referenced only with the feature ON; the feature-off build adds no
+    /// function. The colored metadata anchor is `base + color` with
+    /// `color < COLOR_SPAN`, so the colored metadata block extends the
+    /// metadata region by up to `COLOR_SPAN` bytes; `COLOR_SPAN` is a
+    /// multiple of `PAGE`, so the page-aligned `*_meta_end` values stay
+    /// page-aligned.
+    #[cfg(feature = "segment-meta-color")]
+    #[doc(hidden)]
+    pub const fn meta_color_span() -> usize {
+        crate::segment::segment_header::meta_color::MetaColor::COLOR_SPAN
+    }
+
+    /// Task #280 (`segment-meta-color`): the WORST-CASE end (exclusive) of
+    /// the colored metadata window as measured from the RAW segment base —
+    /// the bound the Large payload start must clear (see
+    /// `AllocCore::alloc_large`'s `large_payload_offset`):
+    /// `COLOR_SPAN` (worst color) + header + terminal atomic words. Compiled
+    /// and referenced only with the feature ON; the feature-off build adds no
+    /// function.
+    #[cfg(feature = "segment-meta-color")]
+    #[doc(hidden)]
+    pub const fn colored_meta_end() -> usize {
+        crate::segment::segment_header::meta_color::MetaColor::COLOR_SPAN
+            + crate::segment::segment_header::LARGE_STATE_OFF
+            + size_of::<u64>()
+    }
+
     /// Offset of the page map (page-aligned past the header).
     /// P2.1 boundary: widened from pub(crate) to doc-hidden pub for the root header-diag readers. Logged in .rush/p21-widening-p21.csv.
     #[doc(hidden)]
@@ -67,10 +96,29 @@ impl Layout {
         align_up_const(Self::small_meta_end_pre_runstack(), PAGE)
     }
     /// End of owner metadata before final page rounding.
+    ///
+    /// Task #280 (`segment-meta-color`): the feature-ON variant adds
+    /// [`Self::meta_color_span`] so the payload carve start clears the
+    /// worst-case colored metadata extent; the feature-OFF variant is exactly
+    /// the pre-feature expression, with no extra helper call.
+    #[cfg(feature = "segment-meta-color")]
+    const fn small_meta_end_pre_runstack() -> usize {
+        Self::owner_metadata_end() + Self::meta_color_span()
+    }
+    #[cfg(not(feature = "segment-meta-color"))]
     const fn small_meta_end_pre_runstack() -> usize {
         Self::owner_metadata_end()
     }
     /// Primordial owner registry begins after all small owner metadata.
+    ///
+    /// Task #280 (`segment-meta-color`): with the feature ON, this offset
+    /// INCLUDES [`Self::meta_color_span`] (via [`Self::small_meta_end`]), so the
+    /// registry start already clears the worst-case colored
+    /// header/terminal-words/bins/state-byte window
+    /// `[color, color + owner_metadata_end)` — pinned by the const assert in
+    /// `layout_asserts.rs` — and `primordial_meta_end` below deliberately
+    /// adds NO second `COLOR_SPAN` (the true coloring cost is +4 KiB for
+    /// Small AND Primordial alike, not +8 KiB).
     #[doc(hidden)]
     pub const fn primordial_registry_off() -> usize {
         Self::small_meta_end()

@@ -269,7 +269,22 @@ impl SegmentMeta {
     #[inline(always)]
     #[allow(unsafe_code)]
     pub unsafe fn new(base: *mut u8) -> Self {
-        Self { base }
+        // Task #280 (`segment-meta-color`): store the COLORED metadata
+        // anchor, not the raw base — every accessor computing
+        // `self.base + Layout::*_off()` is then automatically colored.
+        // Idempotent: anchoring an already-anchored base is a no-op.
+        // Feature-off: exactly the pre-feature raw-base constructor, no
+        // helper call.
+        #[cfg(feature = "segment-meta-color")]
+        {
+            Self {
+                base: crate::segment::segment_header::MetaColor::colored_meta_anchor(base),
+            }
+        }
+        #[cfg(not(feature = "segment-meta-color"))]
+        {
+            Self { base }
+        }
     }
 
     /// Read the segment header (a copy).
