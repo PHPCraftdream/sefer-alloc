@@ -20,7 +20,8 @@ static A: SeferAlloc = SeferAlloc::with_config(LargeCacheConfig::new().huge_page
 fn zero_never_hints() {
     let l = Layout::from_size_align(1024, 8).unwrap();
     let mut v = Vec::new();
-    // ~80 MiB of 1 KiB blocks: past the default threshold of 16 segments.
+    // ~80 MiB of 1 KiB blocks: well past any default threshold (1) and the
+    // former one (4).
     while AllocCore::dbg_small_segments_reserved() < 20 {
         // SAFETY: `l` is non-zero-sized; every block is freed below with `l`.
         let p = unsafe { A.alloc(l) };
