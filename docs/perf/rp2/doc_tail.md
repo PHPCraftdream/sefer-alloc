@@ -37,6 +37,22 @@
 - RSS and page faults were not measured; the 3-thread wave is joined before the owner phase (no overlap), which is the
   hand-off shape, not a steady-state pipeline (larson T=2 / T=4 are wins for sefer, LM-1).
 - Section C2 call counts were cross-checked against the counters of section B (the script asserts equality).
+- **Exact per-segment disposition and discovery hit/miss counters are unavailable with the current shipped
+  observers** (the judge example's aggregate `b4_u31_*` counters and the report's section-B counters do not split
+  them); the numbers quoted above came from the scratch-patched probe and cannot be re-derived in-tree — per-segment
+  disposition (pooled / released / kept) and discovery hit/miss counters remain open/unmeasured for the judge
+  protocol (see `docs/perf/RP2_OWNER_PHASE_JUDGE_RUN.md`).
+- **Phase 4 correction (2026-12-03).** The confirmatory paired judge of the owner phase is now fully specified in
+  `docs/perf/RP2_OWNER_PHASE_JUDGE_RUN.md` (CI run note, no numbers yet). Two corrections against this report:
+  (a) do NOT compare this report's section-A "owner phase only" medians directly with the judge's `full_cycle_ns` —
+  in the judge that field covers the WHOLE cycle (initial owner fill + producer wave + owner re-allocation phase);
+  the judge's `owner_phase_*` fields are the section-A-comparable ones. (b) The section-C callgrind Ir numbers came
+  from the scratch probe (`rp1cg2.sh`, `RP1_NOSTATS=1`, allocs=N minus allocs=0), which no longer exists in-tree;
+  for the shipped judge example (`examples/rp2_owner_phase_judge.rs`) Callgrind/iai per-shape Ir is a reasoned
+  NO-GO for now: per-call `Instant` timing, up to ~3.7M blocks, percentile sort and counter snapshots with no
+  instrumentation hook would all contaminate the Ir counts, and the repo's iai-callgrind gate targets small fixed
+  kernels. Feasible per-shape Ir requires a separately scoped fixed-small-N repeat kernel (open question; see the
+  run note).
 
 ## 5. What is left
 
