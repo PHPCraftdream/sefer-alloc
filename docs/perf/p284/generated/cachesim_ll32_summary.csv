@@ -1,0 +1,73 @@
+kind,cell,arm,metric,median_per_block,min_per_block,max_per_block,reps
+cs,4x64,clean,Ir,200.6299421857516,200.6299421857516,200.6299421857516,2
+cs,4x64,mi,Ir,161.09344800108508,161.09344800108508,161.09344800108508,2
+cs,16x64,clean,Ir,215.4682106405344,215.4682106405344,215.4682106405344,2
+cs,16x64,mi,Ir,161.17311637448714,161.17311637448714,161.17311637448714,2
+cs,16x1024,clean,Ir,257.0558532284319,257.0558532284319,257.0558532284319,2
+cs,16x1024,mi,Ir,423.7759766684753,423.7759766684753,423.7759766684753,2
+cs,64x64,clean,Ir,216.77200327006545,216.77200327006545,216.77200327006545,2
+cs,64x64,mi,Ir,161.1793425854498,161.1793425854498,161.17943689388287,2
+cs,4x64,clean,role:harness loop + inlined alloc fast path,74.00081380760231,,,2
+cs,4x64,clean,role:sidecar drain (drain_segment_sidecar),36.50286951951443,,,2
+cs,4x64,clean,role:free-list drain (try_drain_freelist_batch),26.414808755213453,,,2
+cs,4x64,clean,role:segment discovery (find_segment_with_free; cursor; directory; ingress),15.1968948153674,,,2
+cs,4x64,clean,role:carve (try_carve_batch; class leaves),23.821479434403717,,,2
+cs,4x64,clean,role:refill glue (refill_magazine_*; large rescue; large ingress),24.660574412532636,,,2
+cs,4x64,clean,role:other,0.03250144111762911,,,2
+cs,4x64,mi,role:harness loop,54.00072903597708,,,2
+cs,4x64,mi,role:malloc fast path (mi_malloc_aligned; mi_theap_malloc_aligned; _mi_page_malloc_zero),79.93776914991014,,,2
+cs,4x64,mi,role:page find / extend / collect (everything else in the allocator),27.154949815197856,,,2
+cs,16x64,clean,role:harness loop + inlined alloc fast path,74.00020345190057,,,2
+cs,16x64,clean,role:sidecar drain (drain_segment_sidecar),36.501661523854736,,,2
+cs,16x64,clean,role:free-list drain (try_drain_freelist_batch),26.654368069919638,,,2
+cs,16x64,clean,role:segment discovery (find_segment_with_free; cursor; directory; ingress),29.601750322132176,,,2
+cs,16x64,clean,role:carve (try_carve_batch; class leaves),23.821014250110203,,,2
+cs,16x64,clean,role:refill glue (refill_magazine_*; large rescue; large ingress),24.849646926180867,,,2
+cs,16x64,clean,role:other,0.039566096436200876,,,2
+cs,16x64,mi,role:harness loop,54.00018225899427,,,2
+cs,16x64,mi,role:malloc fast path (mi_malloc_aligned; mi_theap_malloc_aligned; _mi_page_malloc_zero),79.93751695432505,,,2
+cs,16x64,mi,role:page find / extend / collect (everything else in the allocator),27.235417161167813,,,2
+cs,16x1024,clean,role:harness loop + inlined alloc fast path,74.00325556158437,,,2
+cs,16x1024,clean,role:sidecar drain (drain_segment_sidecar),61.026332745523604,,,2
+cs,16x1024,clean,role:free-list drain (try_drain_freelist_batch),26.663269804666307,,,2
+cs,16x1024,clean,role:segment discovery (find_segment_with_free; cursor; directory; ingress),29.660472056429732,,,2
+cs,16x1024,clean,role:carve (try_carve_batch; class leaves),40.360061720021704,,,2
+cs,16x1024,clean,role:refill glue (refill_magazine_*; large rescue; large ingress),24.8645211611503,,,2
+cs,16x1024,clean,role:other,0.47794017905588715,,,2
+cs,16x1024,mi,role:harness loop,54.002916440586,,,2
+cs,16x1024,mi,role:malloc fast path (mi_malloc_aligned; mi_theap_malloc_aligned; _mi_page_malloc_zero),79.00125474769398,,,2
+cs,16x1024,mi,role:page find / extend / collect (everything else in the allocator),290.7718054801953,,,2
+cs,64x64,clean,role:harness loop + inlined alloc fast path,74.00005086297514,,,2
+cs,64x64,clean,role:sidecar drain (drain_segment_sidecar),36.50131713912719,,,2
+cs,64x64,clean,role:free-list drain (try_drain_freelist_batch),26.675854762893763,,,2
+cs,64x64,clean,role:segment discovery (find_segment_with_free; cursor; directory; ingress),30.453514154742123,,,2
+cs,64x64,clean,role:carve (try_carve_batch; class leaves),23.821023786918044,,,2
+cs,64x64,clean,role:refill glue (refill_magazine_*; large rescue; large ingress),24.866519658539893,,,2
+cs,64x64,clean,role:other,0.45372290486928213,,,2
+cs,64x64,mi,role:harness loop,54.00004556474857,,,2
+cs,64x64,mi,role:malloc fast path (mi_malloc_aligned; mi_theap_malloc_aligned; _mi_page_malloc_zero),79.93746238259129,,,2
+cs,64x64,mi,role:page find / extend / collect (everything else in the allocator),27.241834638109932,,,2
+cs,4x64,clean,D1miss,3.391327015021532,,,2
+cs,4x64,clean,LLmiss,1.3169187209657183,,,2
+cs,4x64,mi,D1miss,2.3888220134956426,,,2
+cs,4x64,mi,LLmiss,1.2528313722830695,,,2
+cs,16x64,clean,D1miss,4.095134956427384,,,2
+cs,16x64,clean,LLmiss,3.344948458851853,,,2
+cs,16x64,mi,D1miss,2.382640042724899,,,2
+cs,16x64,mi,LLmiss,2.2295011613712656,,,2
+cs,16x1024,clean,D1miss,4.1986909929462835,,,2
+cs,16x1024,clean,LLmiss,3.140073928377645,,,2
+cs,16x1024,mi,D1miss,2.468444791101465,,,2
+cs,16x1024,mi,LLmiss,2.0762174443841563,,,2
+cs,64x64,clean,D1miss,4.419706965684446,,,2
+cs,64x64,clean,LLmiss,4.156595974195517,,,2
+cs,64x64,mi,D1miss,2.38138144900139,,,2
+cs,64x64,mi,LLmiss,2.253611536146621,,,2
+cs,4x64,ratio,D1miss_ratio,1.4196650047019999,,,2
+cs,4x64,ratio,LLmiss_ratio,1.0511540101090067,,,2
+cs,16x64,ratio,D1miss_ratio,1.7187384090733218,,,2
+cs,16x64,ratio,LLmiss_ratio,1.5003124989603172,,,2
+cs,16x1024,ratio,D1miss_ratio,1.7009458781829798,,,2
+cs,16x1024,ratio,LLmiss_ratio,1.512401283820755,,,2
+cs,64x64,ratio,D1miss_ratio,1.8559424688295143,,,2
+cs,64x64,ratio,LLmiss_ratio,1.8444154671406896,,,2

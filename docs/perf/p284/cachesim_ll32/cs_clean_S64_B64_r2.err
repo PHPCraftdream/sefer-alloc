@@ -1,0 +1,29 @@
+==5458== Callgrind, a call-graph generating cache profiler
+==5458== Copyright (C) 2002-2017, and GNU GPL'd, by Josef Weidendorfer et al.
+==5458== Using Valgrind-3.26.0 and LibVEX; rerun with -h for copyright info
+==5458== Command: target/rp2ir/bin/rp2-clean 64 64 1592590338 total
+==5458== 
+--5458-- warning: L3 cache found, using its data for the LL simulation.
+--5458-- warning: specified LL cache: line_size 64  assoc 16  total_size 503,316,480
+--5458-- warning: simulated LL cache: line_size 64  assoc 30  total_size 503,316,480
+==5458== For interactive control, run 'callgrind_control -h'.
+rp2_ext {"thp_off":false,"minflt_owner":7500,"utime_us_owner":2963007,"stime_us_owner":10999,"anon_huge_kb_before":262144,"anon_huge_kb_after":262144}
+==5458== 
+==5458== Events    : Ir Dr Dw I1mr D1mr D1mw ILmr DLmr DLmw
+==5458== Collected : 818281363 155035975 93252664 162 7939302 8744420 156 6960366 8731176
+==5458== 
+==5458== I   refs:      818,281,363
+==5458== I1  misses:            162
+==5458== LLi misses:            156
+==5458== I1  miss rate:        0.00%
+==5458== LLi miss rate:        0.00%
+==5458== 
+==5458== D   refs:      248,288,639  (155,035,975 rd + 93,252,664 wr)
+==5458== D1  misses:     16,683,722  (  7,939,302 rd +  8,744,420 wr)
+==5458== LLd misses:     15,691,542  (  6,960,366 rd +  8,731,176 wr)
+==5458== D1  miss rate:         6.7% (        5.1%   +        9.4%  )
+==5458== LLd miss rate:         6.3% (        4.5%   +        9.4%  )
+==5458== 
+==5458== LL refs:        16,683,884  (  7,939,464 rd +  8,744,420 wr)
+==5458== LL misses:      15,691,698  (  6,960,522 rd +  8,731,176 wr)
+==5458== LL miss rate:          1.5% (        0.7%   +        9.4%  )
