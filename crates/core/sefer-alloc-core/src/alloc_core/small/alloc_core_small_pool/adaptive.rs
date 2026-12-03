@@ -7,6 +7,10 @@ impl AllocCore {
     #[allow(unsafe_code)]
     #[cfg(feature = "small-pool-adaptive")]
     pub(in crate::alloc_core) fn update_adaptive_small_pool_target(&mut self) {
+        // The target cannot rise past the ceiling: skip the table scan once it is there.
+        if self.adaptive_pool_target >= self.adaptive_pool_ceiling {
+            return;
+        }
         let mut live_small = 0u16;
         for index in 1..self.table.count() as usize {
             let base = self.table.base_at(index);
