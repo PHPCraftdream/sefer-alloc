@@ -8,7 +8,7 @@ use std::time::Instant;
 /// though `production` now always turns `small-pool-adaptive` on. The ON arm
 /// stays at 32 segments / 32 x 4 MiB.
 #[cfg(feature = "small-pool-adaptive")]
-const ADAPTIVE_OFF: bool = matches!(option_env!("WJ_SMALL_POOL_ADAPTIVE_OFF"), Some(_));
+const ADAPTIVE_OFF: bool = option_env!("WJ_SMALL_POOL_ADAPTIVE_OFF").is_some();
 
 #[cfg(feature = "small-pool-adaptive")]
 static SEFER: sefer_alloc::SeferAlloc = sefer_alloc::SeferAlloc::with_config(
