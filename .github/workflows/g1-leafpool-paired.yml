@@ -1,13 +1,9 @@
 name: g1-leafpool-paired
 
-# Sidecar leaf chunks on a hosted Linux runner (#238, source A): the class-code tables of the G1 growth scenarios were
-# taken from glibc malloc in 4 KiB chunks and first touched at 4 KiB (docs/perf/P237_G1_LINUX_ATTRIBUTION.md section
-# 3.1). Leaf chunks with index `POOL_FROM_CHUNK` or higher now come from a process-wide pool of 2 MiB slabs advised
-# MADV_HUGEPAGE. This workflow builds the judge once per value of that constant (rewritten in the runner's working
-# copy only): `b` = usize::MAX (pool off), `p16` and `p4` (the shipped value). Arms `b`, `p16`, `p4`, `ctl` (the `b`
-# binary again: the noise floor) and `mi` (mimalloc) run in a rotated order per scenario and repetition, one process per
-# run. Manual only (`workflow_dispatch`); no source change is committed; the raw JSON lines are uploaded. The measured
-# run of docs/perf/P253_G1_LEAFPOOL_LINUX.md used this file's steps from the branch that introduced the pool.
+# Measurement branch only, never merged: this file name already exists on main (the dispatch API only finds workflow
+# files that exist on the default branch), its contents here are the recipe of docs/perf/RP2_OWNER_PHASE_JUDGE_RUN.md:
+# the paired remote-free owner-phase judge, SeferAlloc against mimalloc, one process per cell, arm and repetition,
+# two timing modes (total and tail), 144 processes. Manual only; the raw JSON lines are uploaded.
 
 on:
   workflow_dispatch:
@@ -17,64 +13,108 @@ permissions:
 
 jobs:
   sweep:
-    name: G1 leaf pool, paired rotation (Linux)
+    name: RP2 owner-phase paired judge (Linux)
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 150
     steps:
       - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@stable
-      - name: Record the machine
+      - name: Record the machine and the commit
         run: |
+          git rev-parse HEAD
           uname -a
           nproc
           grep -m1 'model name' /proc/cpuinfo
           grep -E 'MemTotal|MemAvailable' /proc/meminfo
           cat /sys/kernel/mm/transparent_hugepage/enabled || true
           cat /sys/kernel/mm/transparent_hugepage/defrag || true
-          git rev-parse HEAD
-      - name: Build one binary per pool threshold
+      - name: Build the two arms and smoke each once
         run: |
-          mkdir -p target/g1-leafpool-paired/bin
-          C=crates/core/sefer-segment/src/segment/remote_bitmap/sidecar_bitmap/leaf_classes.rs
-          grep -n 'POOL_FROM_CHUNK: usize = 4; // SWEEP' "$C"
-          for spec in "b:usize::MAX" "p16:16" "p4:4"; do
-            label=${spec%%:*}; val=${spec#*:}
-            sed -i "s/POOL_FROM_CHUNK: usize = [A-Za-z0-9:_]*; \/\/ SWEEP/POOL_FROM_CHUNK: usize = $val; \/\/ SWEEP/" "$C"
-            grep -n '// SWEEP' "$C" | tee "target/g1-leafpool-paired/value-$label.txt"
-            grep -q "POOL_FROM_CHUNK: usize = $val; // SWEEP" "$C"
-            cargo build --release --example g1_wild_judge --features production
-            cp target/release/examples/g1_wild_judge "target/g1-leafpool-paired/bin/v$label"
-          done
-          git status --short
-          sha256sum target/g1-leafpool-paired/bin/* | tee target/g1-leafpool-paired/bin.sha256
-      - name: Paired rotation
+          set -euo pipefail
+          mkdir -p target/rp2/bin
+          CARGO_TARGET_DIR=target/rp2-sefer RUSTFLAGS='--cfg r19_sidecar_summary_oracle' \
+            cargo build --release --example rp2_owner_phase_judge --features production,internals,bench-internals
+          cp target/rp2-sefer/release/examples/rp2_owner_phase_judge target/rp2/bin/rp2-sefer
+          CARGO_TARGET_DIR=target/rp2-mi RUSTFLAGS='--cfg rp2_mimalloc' \
+            cargo build --release --example rp2_owner_phase_judge --features production,internals,bench-internals
+          cp target/rp2-mi/release/examples/rp2_owner_phase_judge target/rp2/bin/rp2-mi
+          sha256sum target/rp2/bin/* | tee target/rp2/bin.sha256
+          # one smoke cell per arm before the full loop (prints the raw record; any failure aborts here, early)
+          target/rp2/bin/rp2-sefer 4 64 1 total
+          target/rp2/bin/rp2-mi 4 64 1 total
+      - name: Paired rotation, both timing modes, and the reducer
         run: |
-          out=target/g1-leafpool-paired/raw.jsonl
-          B=target/g1-leafpool-paired/bin
-          scs=(grow64 grow1k growmix regrow wild phase)
-          labels=(b p16 p4 ctl mi)
-          for rep in 1 2 3 4 5 6 7 8 9; do
-            for si in 0 1 2 3 4 5; do
-              sc=${scs[$si]}
-              for k in 0 1 2 3 4; do
-                label=${labels[$(( (rep + si + k) % 5 ))]}
-                case "$label" in
-                  b|p16|p4) cmd="$B/v$label $sc sefer 1 1" ;;
-                  ctl) cmd="$B/vb $sc sefer 1 1" ;;
-                  mi) cmd="$B/vb $sc mi 1 1" ;;
-                esac
-                $cmd | sed "s/^{/{\"rep\":$rep,\"label\":\"$label\",/" >> "$out"
+          set -euo pipefail
+          # stdin: one raw judge record; argv: rep launch_order cell_id.
+          # Validates the record is exactly one JSON object, injects the driver wrapper
+          # fields, prints one compact JSON line. Any problem exits nonzero, which
+          # aborts the whole step (set -e + pipefail).
+          wrap() {
+            node -e '
+              const [rep, order, cell] = process.argv.slice(1);
+              let d = "";
+              process.stdin.setEncoding("utf8");
+              process.stdin.on("data", (c) => { d += c; });
+              process.stdin.on("end", () => {
+                const lines = d.split("\n").filter((l) => l.trim().length > 0);
+                if (lines.length !== 1) {
+                  console.error(`rp2 runner: expected exactly one JSON record, got ${lines.length}`);
+                  process.exit(3);
+                }
+                let r;
+                try { r = JSON.parse(lines[0]); } catch (e) {
+                  console.error(`rp2 runner: invalid JSON: ${e.message}`);
+                  process.exit(3);
+                }
+                for (const f of ["seed", "input_checksum", "output_checksum"]) {
+                  if (typeof r[f] !== "string") {
+                    console.error(`rp2 runner: ${f} must be a decimal string (u64 identity), got ${typeof r[f]}`);
+                    process.exit(3);
+                  }
+                }
+                r.rep = Number(rep); r.launch_order = Number(order); r.cell_id = cell;
+                process.stdout.write(JSON.stringify(r) + "\n");
+              });
+            ' "$1" "$2" "$3"
+          }
+
+          shapes=("4 64" "16 64" "64 64" "16 1024")
+          run_mode() {
+            local mode=$1 out=$2 order=0 rep seed s bs cell rec got arms bin
+            : > "$out"; local B=target/rp2/bin
+            for rep in 1 2 3 4 5 6 7 8 9; do
+              seed=$(( 0x5EED0000 + rep ))
+              for si in 0 1 2 3; do
+                read -r s bs <<< "${shapes[$si]}"; cell="${mode}_S${s}_B${bs}"
+                if (( (rep + si) % 2 == 0 )); then arms=(sefer mimalloc); else arms=(mimalloc sefer); fi
+                for arm in "${arms[@]}"; do
+                  case "$arm" in sefer) bin=$B/rp2-sefer ;; mimalloc) bin=$B/rp2-mi ;; esac
+                  rec=$("$bin" "$s" "$bs" "$seed" "$mode")
+                  printf '%s' "$rec" | wrap "$rep" "$order" "$cell" >> "$out"
+                  order=$((order + 1))
+                done
               done
+              echo "rep $rep done ($mode): $order launches, seed $seed"
             done
-            echo "repetition $rep done: $(wc -l < "$out") lines"
-          done
+            got=$(grep -c . "$out")
+            echo "rp2 stats: mode=$mode launches=$order records=$got seeds=9 cells=4 shapes arms=2 reps=9"
+            test "$got" -eq "$order"
+          }
+
+          run_mode total target/rp2/raw-total.jsonl
+          run_mode tail  target/rp2/raw-tail.jsonl
+          node scripts/rp2_owner_phase_report.mjs --input target/rp2/raw-total.jsonl --out target/rp2/report-total --mode total
+          node scripts/rp2_owner_phase_report.mjs --input target/rp2/raw-tail.jsonl  --out target/rp2/report-tail  --mode tail
+          node scripts/rp2_owner_phase_report.mjs --input target/rp2/raw-total.jsonl --out target/rp2/report-total --mode total --check
       - name: Upload the raw evidence
         if: always()
         uses: actions/upload-artifact@v6
         with:
-          name: g1-leafpool-paired-${{ github.run_id }}
+          name: rp2-owner-phase-paired-raw
           path: |
-            target/g1-leafpool-paired/raw.jsonl
-            target/g1-leafpool-paired/value-*.txt
-            target/g1-leafpool-paired/bin.sha256
-          retention-days: 30
+            target/rp2/raw-total.jsonl
+            target/rp2/raw-tail.jsonl
+            target/rp2/report-total/
+            target/rp2/report-tail/
+            target/rp2/bin.sha256
+          if-no-files-found: error
