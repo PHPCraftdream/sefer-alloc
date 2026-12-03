@@ -178,9 +178,19 @@ const P99_PER_100: u64 = 99;
 // other is compiled out by cfg. Each arm is its own binary, launched as a
 // fresh process by the driver.
 
-#[cfg(not(rp2_mimalloc))]
+#[cfg(all(not(rp2_mimalloc), not(rp2_pool)))]
 #[global_allocator]
 static GLOBAL: sefer_alloc::SeferAlloc = sefer_alloc::SeferAlloc::new();
+
+#[cfg(rp2_pool)]
+#[global_allocator]
+static GLOBAL: sefer_alloc::SeferAlloc = sefer_alloc::SeferAlloc::with_config(
+    sefer_alloc::LargeCacheConfig::new().pool(
+        sefer_alloc::SmallSegmentPoolConfig::new()
+            .pool_segments(64)
+            .pool_byte_cap(512 * 1024 * 1024),
+    ),
+);
 
 #[cfg(rp2_mimalloc)]
 #[global_allocator]
@@ -188,6 +198,8 @@ static GLOBAL: mimalloc::MiMalloc = mimalloc::MiMalloc;
 
 const ARM: &str = if cfg!(rp2_mimalloc) {
     "mimalloc"
+} else if cfg!(rp2_pool) {
+    "sefer_pool"
 } else if cfg!(feature = "bench-internals") {
     "sefer"
 } else {

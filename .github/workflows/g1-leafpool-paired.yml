@@ -1,9 +1,10 @@
 name: g1-leafpool-paired
 
-# Measurement branch only, never merged (the file name exists on main so that the dispatch API finds it). cpu-clock
-# profile of ONLY the owner re-allocation phase of the RP2 judge: perf record starts disabled and the judge enables
-# and disables it through perf control descriptors around the owner loop, 80 repetitions per arm and shape. The Sefer
-# arm is the counter-free build. Manual only.
+# Measurement branch only, never merged (the file name exists on main so that the dispatch API finds it). The
+# owner-phase-only profile of the RP2 judge shows the kernel zeroing fresh pages (kernel_init_pages) as the largest
+# cost of the Sefer owner phase and almost none in the mimalloc arm's. The default small-segment pool keeps at most 4 empty
+# segments (16 MiB); the drain empties 16 or 64. Three arms: clean (default pool), pool (64 segments, 512 MiB) and
+# mimalloc, mode total, 9 repetitions, rotated order. Manual only.
 
 on:
   workflow_dispatch:
@@ -12,63 +13,88 @@ permissions:
   contents: read
 
 jobs:
-  perf:
-    name: RP2 owner-phase-only cpu-clock profile, sefer vs mimalloc (Linux)
+  pool:
+    name: RP2 judge, default pool vs 64-segment pool vs mimalloc (Linux)
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@stable
-      - name: Install perf
-        run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y linux-tools-common linux-tools-generic || true
-          sudo apt-get install -y "linux-tools-$(uname -r)" || true
-      - name: Build both arms and profile the owner phase
+      - name: Build three arms, run, analyse
         run: |
           set -euo pipefail
-          mkdir -p target/rp2q
-          grep -m1 'model name' /proc/cpuinfo | tee target/rp2q/cpu.txt
-          CARGO_PROFILE_RELEASE_DEBUG=limited CARGO_PROFILE_RELEASE_STRIP=none CARGO_TARGET_DIR=target/rp2-sefer \
+          mkdir -p target/rp2pool
+          grep -m1 'model name' /proc/cpuinfo | tee target/rp2pool/cpu.txt
+          CARGO_TARGET_DIR=target/rp2-clean \
             cargo build --release --example rp2_owner_phase_judge --features production
-          cp target/rp2-sefer/release/examples/rp2_owner_phase_judge target/rp2q/rp2-sefer
-          CARGO_PROFILE_RELEASE_DEBUG=limited CARGO_PROFILE_RELEASE_STRIP=none CARGO_TARGET_DIR=target/rp2-mi RUSTFLAGS='--cfg rp2_mimalloc' \
+          cp target/rp2-clean/release/examples/rp2_owner_phase_judge target/rp2pool/rp2-clean
+          CARGO_TARGET_DIR=target/rp2-pool RUSTFLAGS='--cfg rp2_pool' \
             cargo build --release --example rp2_owner_phase_judge --features production
-          cp target/rp2-mi/release/examples/rp2_owner_phase_judge target/rp2q/rp2-mi
-          sha256sum target/rp2q/rp2-* | tee target/rp2q/bin.sha256
-          PERF=""
-          for c in $(find /usr -type f -name perf -perm -u+x 2>/dev/null); do
-            if "$c" --version > /dev/null 2>&1; then PERF="$c"; break; fi
-          done
-          echo "perf binary: ${PERF:-none}"
-          test -n "$PERF"
-          cat > target/rp2q/one.sh <<'ONE_EOF'
-          #!/usr/bin/env bash
-          # usage: one.sh <perf> <arm> <S> <B> <out-prefix>; runs as root so that the control fifos survive
-          PERF=$1; arm=$2; s=$3; bs=$4; out=$5
-          rm -f "$out.ctl" "$out.ack"; mkfifo "$out.ctl" "$out.ack"
-          exec 10<>"$out.ctl" 11<>"$out.ack"
-          "$PERF" record -D -1 --control fd:10,11 -F 20000 -e cpu-clock -o "$out.data" -- \
-            bash -c "export RP2_PERF_CTL_FD=10; for i in \$(seq 1 80); do target/rp2q/rp2-$arm $s $bs 1 total > /dev/null; done" > "$out.record.txt" 2>&1 || true
-          "$PERF" report -i "$out.data" --stdio --no-children --sort sym --percent-limit 0.5 > "$out.report-sym.txt" 2>&1 || true
-          "$PERF" report -i "$out.data" --stdio --no-children --sort dso > "$out.report-dso.txt" 2>&1 || true
-          rm -f "$out.data" "$out.ctl" "$out.ack"
-          ONE_EOF
-          for shape in "16 1024" "16 64"; do
-            read -r s bs <<< "$shape"
-            for arm in sefer mi; do
-              out=target/rp2q/S${s}_B${bs}-${arm}
-              echo "=== $s $bs $arm"
-              sudo bash target/rp2q/one.sh "$PERF" "$arm" "$s" "$bs" "$out"
-              head -3 "$out.record.txt" | cut -c1-160
-              grep -vE "^#|^$" "$out.report-sym.txt" | head -24 | cut -c1-170
+          cp target/rp2-pool/release/examples/rp2_owner_phase_judge target/rp2pool/rp2-pool
+          CARGO_TARGET_DIR=target/rp2-mi RUSTFLAGS='--cfg rp2_mimalloc' \
+            cargo build --release --example rp2_owner_phase_judge --features production
+          cp target/rp2-mi/release/examples/rp2_owner_phase_judge target/rp2pool/rp2-mi
+          sha256sum target/rp2pool/rp2-* | tee target/rp2pool/bin.sha256
+          cat > target/rp2pool/analyse.mjs <<'ANALYSE_EOF'
+          // Throwaway analysis of the clean / pool / mimalloc rp2 run: upper-middle ms per arm and paired geometric-mean ratios (95% t interval on logs).
+          import fs from 'node:fs';
+
+          const rows = fs.readFileSync(process.argv[2], 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+          const T = { 1: 12.706, 2: 4.303, 3: 3.182, 4: 2.776, 5: 2.571, 6: 2.447, 7: 2.365, 8: 2.306, 9: 2.262 };
+          const um = (xs) => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)];
+          const key = (a) => (a === 'mimalloc' ? 'mi' : a === 'sefer_pool' ? 'pool' : a === 'sefer_clean' ? 'clean' : 'oracle');
+          const cells = new Map();
+          for (const r of rows) {
+            const id = `S${r.S}_B${r.block_size}`;
+            if (!cells.has(id)) cells.set(id, new Map());
+            const reps = cells.get(id);
+            if (!reps.has(r.rep)) reps.set(r.rep, {});
+            reps.get(r.rep)[key(r.arm)] = r;
+          }
+          const ratio = (reps, a, b, f) => {
+            const logs = [...reps.values()].map((x) => Math.log(x[a][f] / x[b][f]));
+            const n = logs.length;
+            const m = logs.reduce((s, v) => s + v, 0) / n;
+            const sd = Math.sqrt(logs.reduce((s, v) => s + (v - m) ** 2, 0) / (n - 1));
+            const h = T[n - 1] * sd / Math.sqrt(n);
+            return `${Math.exp(m).toFixed(3)} [${Math.exp(m - h).toFixed(3)}, ${Math.exp(m + h).toFixed(3)}]`;
+          };
+          console.log(`reps per cell: ${[...cells.values()][0].size}; geometric mean of per-rep ratios, 95% t interval on logs; upper-middle ms per arm`);
+          for (const [id, reps] of cells) {
+            console.log(`## ${id}`);
+            for (const f of ['wave_ns', 'owner_phase_total_ns', 'full_cycle_ns']) {
+              const v = (k) => (um([...reps.values()].map((x) => x[k][f])) / 1e6).toFixed(2);
+              console.log(`  ${f.padEnd(22)} ms: clean ${v('clean').padStart(8)}  pool ${v('pool').padStart(8)}  mi ${v('mi').padStart(8)} | clean/mi ${ratio(reps, 'clean', 'mi', f)} | pool/mi ${ratio(reps, 'pool', 'mi', f)} | pool/clean ${ratio(reps, 'pool', 'clean', f)}`);
+            }
+            const mf = (k, g) => um([...reps.values()].map((x) => x[k][g]));
+            console.log(`  minor faults fill/wave/owner: clean ${mf('clean', 'minflt_fill')}/${mf('clean', 'minflt_wave')}/${mf('clean', 'minflt_owner')}  pool ${mf('pool', 'minflt_fill')}/${mf('pool', 'minflt_wave')}/${mf('pool', 'minflt_owner')}  mi ${mf('mi', 'minflt_fill')}/${mf('mi', 'minflt_wave')}/${mf('mi', 'minflt_owner')}`);
+          }
+          ANALYSE_EOF
+          out=target/rp2pool/raw.jsonl; : > "$out"
+          shapes=("4 64" "16 64" "64 64" "16 1024")
+          arms=(clean pool mi)
+          n=0
+          for rep in 1 2 3 4 5 6 7 8 9; do
+            for si in 0 1 2 3; do
+              read -r s bs <<< "${shapes[$si]}"
+              for k in 0 1 2; do
+                arm=${arms[$(( (rep + si + k) % 3 ))]}
+                rec=$(target/rp2pool/rp2-$arm "$s" "$bs" $(( 0x5EED0000 + rep )) total)
+                printf '%s\n' "$rec" | sed "s/^{/{\"rep\":$rep,\"launch\":$n,/" >> "$out"
+                n=$((n + 1))
+              done
             done
           done
-          sudo chown -R "$(id -u):$(id -g)" target/rp2q || true
+          echo "launches=$n records=$(grep -c . "$out")"
+          node target/rp2pool/analyse.mjs "$out" | tee target/rp2pool/analysis.txt
       - name: Upload the evidence
         if: always()
         uses: actions/upload-artifact@v6
         with:
-          name: rp2-perfctl
-          path: target/rp2q/*.txt
+          name: rp2-pool
+          path: |
+            target/rp2pool/raw.jsonl
+            target/rp2pool/analysis.txt
+            target/rp2pool/cpu.txt
+            target/rp2pool/bin.sha256
           retention-days: 30
