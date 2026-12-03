@@ -1,0 +1,11 @@
+Linux runnervm5g69j 7.0.0-1020-azure #21-Ubuntu SMP PREEMPT Tue Oct 27 22:34:38 UTC 2026 x86_64 GNU/Linux
+4
+model name	: Intel(R) Xeon(R) Platinum 8370C CPU @ 2.80GHz
+MemTotal:       16365620 kB
+MemAvailable:   15351444 kB
+always [madvise] never
+always defer defer+madvise [madvise] never
+source commit: 180f98b649d6c64369c3528323e9d27ffcb647fd
+source tree: 518027d662fa0c1d0168439d144dece28691a7c8
+rustc 1.100.1 (20ddd0171 2026-11-25)
+cargo 1.100.1 (3acc79c0c 2026-11-05)
