@@ -1,10 +1,9 @@
 name: g1-leafpool-paired
 
-# Measurement branch only, never merged (the file name exists on main so that the dispatch API finds it). RP2 judge:
-# where does the CPU time of the whole cycle go, per arm? perf record with the software clock event (hardware events
-# are not exposed on the hosted runner) over 60 repetitions of the process per arm and shape, flat symbol profile
-# including kernel symbols. The machine model is recorded because the hosted runner type changes between runs.
-# Manual only.
+# Measurement branch only, never merged (the file name exists on main so that the dispatch API finds it). cpu-clock
+# profile of ONLY the owner re-allocation phase of the RP2 judge: perf record starts disabled and the judge enables
+# and disables it through perf control descriptors around the owner loop, 80 repetitions per arm and shape. The Sefer
+# arm is the counter-free build. Manual only.
 
 on:
   workflow_dispatch:
@@ -14,7 +13,7 @@ permissions:
 
 jobs:
   perf:
-    name: RP2 judge cpu-clock profile, sefer vs mimalloc (Linux)
+    name: RP2 owner-phase-only cpu-clock profile, sefer vs mimalloc (Linux)
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -25,42 +24,51 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y linux-tools-common linux-tools-generic || true
           sudo apt-get install -y "linux-tools-$(uname -r)" || true
-      - name: Build both arms and profile
+      - name: Build both arms and profile the owner phase
         run: |
           set -euo pipefail
-          mkdir -p target/rp2p
-          grep -m1 'model name' /proc/cpuinfo | tee target/rp2p/cpu.txt
+          mkdir -p target/rp2q
+          grep -m1 'model name' /proc/cpuinfo | tee target/rp2q/cpu.txt
           CARGO_PROFILE_RELEASE_DEBUG=limited CARGO_PROFILE_RELEASE_STRIP=none CARGO_TARGET_DIR=target/rp2-sefer \
             cargo build --release --example rp2_owner_phase_judge --features production
-          cp target/rp2-sefer/release/examples/rp2_owner_phase_judge target/rp2p/rp2-sefer
+          cp target/rp2-sefer/release/examples/rp2_owner_phase_judge target/rp2q/rp2-sefer
           CARGO_PROFILE_RELEASE_DEBUG=limited CARGO_PROFILE_RELEASE_STRIP=none CARGO_TARGET_DIR=target/rp2-mi RUSTFLAGS='--cfg rp2_mimalloc' \
             cargo build --release --example rp2_owner_phase_judge --features production
-          cp target/rp2-mi/release/examples/rp2_owner_phase_judge target/rp2p/rp2-mi
-          sha256sum target/rp2p/rp2-* | tee target/rp2p/bin.sha256
+          cp target/rp2-mi/release/examples/rp2_owner_phase_judge target/rp2q/rp2-mi
+          sha256sum target/rp2q/rp2-* | tee target/rp2q/bin.sha256
           PERF=""
           for c in $(find /usr -type f -name perf -perm -u+x 2>/dev/null); do
             if "$c" --version > /dev/null 2>&1; then PERF="$c"; break; fi
           done
           echo "perf binary: ${PERF:-none}"
           test -n "$PERF"
+          cat > target/rp2q/one.sh <<'ONE_EOF'
+          #!/usr/bin/env bash
+          # usage: one.sh <perf> <arm> <S> <B> <out-prefix>; runs as root so that the control fifos survive
+          PERF=$1; arm=$2; s=$3; bs=$4; out=$5
+          rm -f "$out.ctl" "$out.ack"; mkfifo "$out.ctl" "$out.ack"
+          exec 10<>"$out.ctl" 11<>"$out.ack"
+          "$PERF" record -D -1 --control fd:10,11 -F 20000 -e cpu-clock -o "$out.data" -- \
+            bash -c "export RP2_PERF_CTL_FD=10; for i in \$(seq 1 80); do target/rp2q/rp2-$arm $s $bs 1 total > /dev/null; done" > "$out.record.txt" 2>&1 || true
+          "$PERF" report -i "$out.data" --stdio --no-children --sort sym --percent-limit 0.5 > "$out.report-sym.txt" 2>&1 || true
+          "$PERF" report -i "$out.data" --stdio --no-children --sort dso > "$out.report-dso.txt" 2>&1 || true
+          rm -f "$out.data" "$out.ctl" "$out.ack"
+          ONE_EOF
           for shape in "16 1024" "16 64"; do
             read -r s bs <<< "$shape"
             for arm in sefer mi; do
-              out=target/rp2p/S${s}_B${bs}-${arm}
+              out=target/rp2q/S${s}_B${bs}-${arm}
               echo "=== $s $bs $arm"
-              sudo "$PERF" record -F 20000 -e cpu-clock -o "$out.data" -- bash -c "for i in \$(seq 1 60); do target/rp2p/rp2-$arm $s $bs 1 total > /dev/null; done" > "$out.record.txt" 2>&1 || true
-              sudo "$PERF" report -i "$out.data" --stdio --no-children --sort sym --percent-limit 0.5 > "$out.report-sym.txt" 2>&1 || true
-              sudo "$PERF" report -i "$out.data" --stdio --no-children --sort dso > "$out.report-dso.txt" 2>&1 || true
-              sudo "$PERF" report -i "$out.data" --stdio --no-children --sort comm > "$out.report-comm.txt" 2>&1 || true
-              sudo rm -f "$out.data"
-              head -30 "$out.report-sym.txt" | cut -c1-160
+              sudo bash target/rp2q/one.sh "$PERF" "$arm" "$s" "$bs" "$out"
+              head -3 "$out.record.txt" | cut -c1-160
+              grep -vE "^#|^$" "$out.report-sym.txt" | head -24 | cut -c1-170
             done
           done
-          sudo chown -R "$(id -u):$(id -g)" target/rp2p || true
+          sudo chown -R "$(id -u):$(id -g)" target/rp2q || true
       - name: Upload the evidence
         if: always()
         uses: actions/upload-artifact@v6
         with:
-          name: rp2-perf-clean
-          path: target/rp2p/*.txt
+          name: rp2-perfctl
+          path: target/rp2q/*.txt
           retention-days: 30

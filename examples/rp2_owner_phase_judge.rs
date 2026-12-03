@@ -668,6 +668,33 @@ fn minflt() -> u64 {
     0
 }
 
+// ── perf record control (measurement only): RP2_PERF_CTL_FD names an open control fd ──────────
+
+static PERF_CTL_FD: core::sync::atomic::AtomicI32 = core::sync::atomic::AtomicI32::new(-1);
+
+fn perf_ctl_init() {
+    // Read once, before the first workload allocation, so the later enable/disable calls allocate nothing.
+    if let Ok(v) = std::env::var("RP2_PERF_CTL_FD") {
+        if let Ok(fd) = v.parse::<i32>() {
+            PERF_CTL_FD.store(fd, core::sync::atomic::Ordering::Relaxed);
+        }
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn perf_ctl(cmd: &[u8]) {
+    let fd = PERF_CTL_FD.load(core::sync::atomic::Ordering::Relaxed);
+    if fd >= 0 {
+        extern "C" {
+            fn write(fd: i32, buf: *const u8, n: usize) -> isize;
+        }
+        // SAFETY: plain write(2) of a static byte string to an inherited descriptor.
+        unsafe { write(fd, cmd.as_ptr(), cmd.len()) };
+    }
+}
+#[cfg(not(target_os = "linux"))]
+fn perf_ctl(_cmd: &[u8]) {}
+
 // ── One cell ────────────────────────────────────────────────────────────────
 
 fn run_cell(cell: &Cell) -> Result<(), String> {
@@ -676,6 +703,7 @@ fn run_cell(cell: &Cell) -> Result<(), String> {
 
     // Whole-cycle timing starts BEFORE the initial owner fill (including
     // host-storage construction inside `owner_alloc_timed`).
+    perf_ctl_init();
     let mf0 = minflt();
     let cycle_start = Instant::now();
 
@@ -777,10 +805,12 @@ fn run_cell(cell: &Cell) -> Result<(), String> {
     let reclaim_before_owner = sidecar_reclaim_snapshot();
 
     // Phase 3 — owner re-allocates the SAME count, same timing mode.
+    perf_ctl(b"enable\n");
     let phase3 = match cell.mode {
         Mode::Tail => owner_alloc_timed::<true>(n, layout),
         Mode::Total => owner_alloc_timed::<false>(n, layout),
     };
+    perf_ctl(b"disable\n");
 
     // Full cycle = initial fill + wave + owner re-allocation: measured after
     // re-allocation finishes, BEFORE any cleanup/free (and before any
