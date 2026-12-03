@@ -2906,4 +2906,4 @@ required-features = ["production"]
 # required-features below). See the example file's module doc.
 [[example]]
 name = "rp2_owner_phase_judge"
-required-features = ["production", "internals", "bench-internals"]
+required-features = ["production"]

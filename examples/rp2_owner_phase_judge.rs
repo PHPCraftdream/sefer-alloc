@@ -188,8 +188,10 @@ static GLOBAL: mimalloc::MiMalloc = mimalloc::MiMalloc;
 
 const ARM: &str = if cfg!(rp2_mimalloc) {
     "mimalloc"
-} else {
+} else if cfg!(feature = "bench-internals") {
     "sefer"
+} else {
+    "sefer_clean"
 };
 
 // ── System-backed host storage ──────────────────────────────────────────────
@@ -558,22 +560,22 @@ fn max_of(samples: &SystemArray<u64>) -> u64 {
 
 // ── Arm activation observers (mirrored stubs for the mimalloc arm) ──────────
 
-#[cfg(not(rp2_mimalloc))]
+#[cfg(all(not(rp2_mimalloc), feature = "bench-internals"))]
 fn collapse_counters() -> [u64; 7] {
     sefer_alloc::SeferAlloc::dbg_b4_collapse_counters()
 }
-#[cfg(not(rp2_mimalloc))]
+#[cfg(all(not(rp2_mimalloc), feature = "bench-internals"))]
 fn u31_counters() -> [u64; 4] {
     sefer_alloc::SeferAlloc::dbg_b4_u31_scan_counters()
 }
-#[cfg(not(rp2_mimalloc))]
+#[cfg(all(not(rp2_mimalloc), feature = "bench-internals"))]
 fn foreign_or_unroutable_frees() -> u64 {
     GLOBAL.stats().foreign_or_unroutable_frees
 }
 /// PRF01 sidecar oracle index [3] (successful discovery reclaims). Present
 /// ONLY in `r19_sidecar_summary_oracle` builds; `None` otherwise — reclaim
 /// is NOT asserted from coarse proxies in that configuration.
-#[cfg(not(rp2_mimalloc))]
+#[cfg(all(not(rp2_mimalloc), feature = "bench-internals"))]
 fn sidecar_reclaim_snapshot() -> Option<u64> {
     #[cfg(all(
         feature = "internals",
@@ -593,19 +595,19 @@ fn sidecar_reclaim_snapshot() -> Option<u64> {
     }
 }
 
-#[cfg(rp2_mimalloc)]
+#[cfg(any(rp2_mimalloc, not(feature = "bench-internals")))]
 fn collapse_counters() -> [u64; 7] {
     [0; 7]
 }
-#[cfg(rp2_mimalloc)]
+#[cfg(any(rp2_mimalloc, not(feature = "bench-internals")))]
 fn u31_counters() -> [u64; 4] {
     [0; 4]
 }
-#[cfg(rp2_mimalloc)]
+#[cfg(any(rp2_mimalloc, not(feature = "bench-internals")))]
 fn foreign_or_unroutable_frees() -> u64 {
     0
 }
-#[cfg(rp2_mimalloc)]
+#[cfg(any(rp2_mimalloc, not(feature = "bench-internals")))]
 fn sidecar_reclaim_snapshot() -> Option<u64> {
     None
 }
@@ -762,7 +764,7 @@ fn run_cell(cell: &Cell) -> Result<(), String> {
     // Sefer-arm activation oracle ONLY: successful foreign publications >=
     // 95% of workload frees. The mimalloc arm has no such oracle — its
     // counters are structurally absent, so no assertion may apply there.
-    if cfg!(not(rp2_mimalloc)) && publish_ok_delta * 100 < n as u64 * 95 {
+    if cfg!(all(not(rp2_mimalloc), feature = "bench-internals")) && publish_ok_delta * 100 < n as u64 * 95 {
         return Err(format!(
             "activation: foreign publish OK delta {publish_ok_delta} < 95% of {n} frees"
         ));
@@ -855,14 +857,14 @@ fn run_cell(cell: &Cell) -> Result<(), String> {
         }
     };
     let sefer_only = |v: u64| -> String {
-        if cfg!(rp2_mimalloc) {
+        if cfg!(rp2_mimalloc) || !cfg!(feature = "bench-internals") {
             "null".to_string()
         } else {
             num_json(Some(v))
         }
     };
     let publish_ok_json = sefer_only(publish_ok_delta);
-    let publish_ratio_json = if cfg!(rp2_mimalloc) {
+    let publish_ratio_json = if cfg!(rp2_mimalloc) || !cfg!(feature = "bench-internals") {
         "null".to_string()
     } else {
         format!("{}", publish_ok_delta as f64 / n as f64)

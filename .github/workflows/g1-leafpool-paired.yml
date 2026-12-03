@@ -1,10 +1,10 @@
 name: g1-leafpool-paired
 
-# Measurement branch only, never merged (the file name exists on main so that the dispatch API finds it). RP2 judge:
-# where does the CPU time of the whole cycle go, per arm? perf record with the software clock event (hardware events
-# are not exposed on the hosted runner) over 60 repetitions of the process per arm and shape, flat symbol profile
-# including kernel symbols. The machine model is recorded because the hosted runner type changes between runs.
-# Manual only.
+# Measurement branch only, never merged (the file name exists on main so that the dispatch API finds it). The cpu-clock
+# profile of the RP2 judge showed HeapCore::publish_foreign as the largest user function; the judge is built with
+# bench-internals, whose process-wide atomic counter (B4_FOREIGN_PUBLISH_OK) is incremented by every foreign free and
+# is shared by all producer threads. Three arms: sefer (oracle build with the counters), clean (production features
+# only, no counters) and mimalloc; mode total, 9 repetitions, rotated order, one process per run. Manual only.
 
 on:
   workflow_dispatch:
@@ -13,54 +13,85 @@ permissions:
   contents: read
 
 jobs:
-  perf:
-    name: RP2 judge cpu-clock profile, sefer vs mimalloc (Linux)
+  clean:
+    name: RP2 judge with a counter-free Sefer arm (Linux)
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@stable
-      - name: Install perf
-        run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y linux-tools-common linux-tools-generic || true
-          sudo apt-get install -y "linux-tools-$(uname -r)" || true
-      - name: Build both arms and profile
+      - name: Build three arms, run, analyse
         run: |
           set -euo pipefail
-          mkdir -p target/rp2p
-          grep -m1 'model name' /proc/cpuinfo | tee target/rp2p/cpu.txt
-          CARGO_PROFILE_RELEASE_DEBUG=limited CARGO_PROFILE_RELEASE_STRIP=none CARGO_TARGET_DIR=target/rp2-sefer RUSTFLAGS='--cfg r19_sidecar_summary_oracle' \
+          mkdir -p target/rp2c
+          grep -m1 'model name' /proc/cpuinfo | tee target/rp2c/cpu.txt
+          CARGO_TARGET_DIR=target/rp2-sefer RUSTFLAGS='--cfg r19_sidecar_summary_oracle' \
             cargo build --release --example rp2_owner_phase_judge --features production,internals,bench-internals
-          cp target/rp2-sefer/release/examples/rp2_owner_phase_judge target/rp2p/rp2-sefer
-          CARGO_PROFILE_RELEASE_DEBUG=limited CARGO_PROFILE_RELEASE_STRIP=none CARGO_TARGET_DIR=target/rp2-mi RUSTFLAGS='--cfg rp2_mimalloc' \
-            cargo build --release --example rp2_owner_phase_judge --features production,internals,bench-internals
-          cp target/rp2-mi/release/examples/rp2_owner_phase_judge target/rp2p/rp2-mi
-          sha256sum target/rp2p/rp2-* | tee target/rp2p/bin.sha256
-          PERF=""
-          for c in $(find /usr -type f -name perf -perm -u+x 2>/dev/null); do
-            if "$c" --version > /dev/null 2>&1; then PERF="$c"; break; fi
-          done
-          echo "perf binary: ${PERF:-none}"
-          test -n "$PERF"
-          for shape in "16 1024" "16 64"; do
-            read -r s bs <<< "$shape"
-            for arm in sefer mi; do
-              out=target/rp2p/S${s}_B${bs}-${arm}
-              echo "=== $s $bs $arm"
-              sudo "$PERF" record -F 20000 -e cpu-clock -o "$out.data" -- bash -c "for i in \$(seq 1 60); do target/rp2p/rp2-$arm $s $bs 1 total > /dev/null; done" > "$out.record.txt" 2>&1 || true
-              sudo "$PERF" report -i "$out.data" --stdio --no-children --sort sym --percent-limit 0.5 > "$out.report-sym.txt" 2>&1 || true
-              sudo "$PERF" report -i "$out.data" --stdio --no-children --sort dso > "$out.report-dso.txt" 2>&1 || true
-              sudo "$PERF" report -i "$out.data" --stdio --no-children --sort comm > "$out.report-comm.txt" 2>&1 || true
-              sudo rm -f "$out.data"
-              head -30 "$out.report-sym.txt" | cut -c1-160
+          cp target/rp2-sefer/release/examples/rp2_owner_phase_judge target/rp2c/rp2-sefer
+          CARGO_TARGET_DIR=target/rp2-clean \
+            cargo build --release --example rp2_owner_phase_judge --features production
+          cp target/rp2-clean/release/examples/rp2_owner_phase_judge target/rp2c/rp2-clean
+          CARGO_TARGET_DIR=target/rp2-mi RUSTFLAGS='--cfg rp2_mimalloc' \
+            cargo build --release --example rp2_owner_phase_judge --features production
+          cp target/rp2-mi/release/examples/rp2_owner_phase_judge target/rp2c/rp2-mi
+          sha256sum target/rp2c/rp2-* | tee target/rp2c/bin.sha256
+          cat > target/rp2c/analyse.mjs <<'ANALYSE_EOF'
+          // Throwaway analysis of the three-arm rp2 run: per cell the upper-middle ns per arm and the paired geometric-mean ratios (95% t interval on logs).
+          import fs from 'node:fs';
+
+          const rows = fs.readFileSync(process.argv[2], 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+          const T = { 1: 12.706, 2: 4.303, 3: 3.182, 4: 2.776, 5: 2.571, 6: 2.447, 7: 2.365, 8: 2.306, 9: 2.262 };
+          const um = (xs) => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)];
+          const cells = new Map();
+          for (const r of rows) {
+            const id = `S${r.S}_B${r.block_size}`;
+            if (!cells.has(id)) cells.set(id, new Map());
+            const reps = cells.get(id);
+            if (!reps.has(r.rep)) reps.set(r.rep, {});
+            reps.get(r.rep)[r.arm === 'mimalloc' ? 'mi' : r.arm === 'sefer_clean' ? 'clean' : 'oracle'] = r;
+          }
+          const ratio = (reps, a, b, f) => {
+            const logs = [...reps.values()].map((x) => Math.log(x[a][f] / x[b][f]));
+            const n = logs.length;
+            const m = logs.reduce((s, v) => s + v, 0) / n;
+            const sd = Math.sqrt(logs.reduce((s, v) => s + (v - m) ** 2, 0) / (n - 1));
+            const h = T[n - 1] * sd / Math.sqrt(n);
+            return `${Math.exp(m).toFixed(3)} [${Math.exp(m - h).toFixed(3)}, ${Math.exp(m + h).toFixed(3)}]`;
+          };
+          console.log(`cpu: see cpu.txt; reps per cell: ${[...cells.values()][0].size}; statistic: geometric mean of per-rep ratios, 95% t interval on logs (df ${[...cells.values()][0].size - 1}); upper-middle ns per arm`);
+          for (const [id, reps] of cells) {
+            console.log(`## ${id}`);
+            for (const f of ['wave_ns', 'owner_phase_total_ns', 'full_cycle_ns']) {
+              const v = (k) => (um([...reps.values()].map((x) => x[k][f])) / 1e6).toFixed(2);
+              console.log(`  ${f.padEnd(22)} ms: oracle ${v('oracle').padStart(8)}  clean ${v('clean').padStart(8)}  mi ${v('mi').padStart(8)} | oracle/mi ${ratio(reps, 'oracle', 'mi', f)} | clean/mi ${ratio(reps, 'clean', 'mi', f)} | oracle/clean ${ratio(reps, 'oracle', 'clean', f)}`);
+            }
+          }
+          ANALYSE_EOF
+          out=target/rp2c/raw.jsonl; : > "$out"
+          shapes=("4 64" "16 64" "64 64" "16 1024")
+          arms=(sefer clean mi)
+          n=0
+          for rep in 1 2 3 4 5 6 7 8 9; do
+            for si in 0 1 2 3; do
+              read -r s bs <<< "${shapes[$si]}"
+              for k in 0 1 2; do
+                arm=${arms[$(( (rep + si + k) % 3 ))]}
+                rec=$(target/rp2c/rp2-$arm "$s" "$bs" $(( 0x5EED0000 + rep )) total)
+                printf '%s\n' "$rec" | sed "s/^{/{\"rep\":$rep,\"launch\":$n,/" >> "$out"
+                n=$((n + 1))
+              done
             done
           done
-          sudo chown -R "$(id -u):$(id -g)" target/rp2p || true
+          echo "launches=$n records=$(grep -c . "$out")"
+          node target/rp2c/analyse.mjs "$out" | tee target/rp2c/analysis.txt
       - name: Upload the evidence
         if: always()
         uses: actions/upload-artifact@v6
         with:
-          name: rp2-perf
-          path: target/rp2p/*.txt
+          name: rp2-clean
+          path: |
+            target/rp2c/raw.jsonl
+            target/rp2c/analysis.txt
+            target/rp2c/cpu.txt
+            target/rp2c/bin.sha256
           retention-days: 30
