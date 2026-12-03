@@ -204,9 +204,9 @@ Cross-check against the counters of section B: owner-phase refills 58982 against
   them); the numbers quoted above came from the scratch-patched probe and cannot be re-derived in-tree — per-segment
   disposition (pooled / released / kept) and discovery hit/miss counters remain open/unmeasured for the judge
   protocol (see `docs/perf/RP2_OWNER_PHASE_JUDGE_RUN.md`, which specifies a three-arm judge — clean no-counter
-  timing, a separate oracle arm proving activation, and mimalloc — 216 processes in total; no judge run yet).
+  timing, a separate oracle arm proving activation, and mimalloc — 216 processes in total; the first runs and their numbers are in `docs/perf/P281_RP2_OWNER_PHASE_FIRST_MEASUREMENT.md`).
 - **Phase 4 correction (2026-12-03).** The confirmatory paired judge of the owner phase is now fully specified in
-  `docs/perf/RP2_OWNER_PHASE_JUDGE_RUN.md` (CI run note, recipe only; no judge run, no numbers yet). It launches three
+  `docs/perf/RP2_OWNER_PHASE_JUDGE_RUN.md` (CI run note: the recipe; its first runs and numbers are in `docs/perf/P281_RP2_OWNER_PHASE_FIRST_MEASUREMENT.md`). It launches three
   binaries per shape/rep — a clean sefer build (`production`, no cfg, no-counter timing), a separate oracle build
   (`production,internals,bench-internals` + `--cfg r19_sidecar_summary_oracle`, proving activation) and mimalloc (`production` + `--cfg rp2_mimalloc`) — 4 shapes × 3 arms ×
   9 reps per timing mode, 216 processes in total; on Linux every arm also reports minor-page-fault counts per
@@ -227,6 +227,7 @@ Cross-check against the counters of section B: owner-phase refills 58982 against
 - If a structural change is wanted: prototype (b) behind a feature, with an activation oracle, and judge it on this
   shape plus growth, larson, mstress and the cross-thread cells with the magnitude rule.
 - Measure the same shape on Windows and with RSS.
+- First judge runs (Linux, clean Sefer against mimalloc) and the measured effect of PR 377 and PR 378: `docs/perf/P281_RP2_OWNER_PHASE_FIRST_MEASUREMENT.md`.
 
 ## 6. Reproduction
 

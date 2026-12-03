@@ -1,0 +1,14 @@
+Linux runnervm3lb7s 7.0.0-1020-azure #21-Ubuntu SMP PREEMPT Tue Oct 27 22:34:38 UTC 2026 x86_64 GNU/Linux
+4
+model name	: INTEL(R) XEON(R) PLATINUM 8573C
+MemTotal:       16365616 kB
+MemAvailable:   15167644 kB
+always [madvise] never
+always defer defer+madvise [madvise] never
+workflow commit: 4ace45234f3189b4e6c92cce6e2f9e44182e66c8
+variant base: 732a01893158279d9f6ea9276ed09d4e340c072e tree 170adabbf6ff5da8c456eb0fe3dc018ae30d8a0c
+variant hp1: 70c1bacbdd3a757bcb47a0c61d27cf35dbef1b2e tree df123286637113541f2770222aba835c37a98670
+variant adapt: 17947f2e1ecbbbfe42ad0588006f6c9675c71174 tree 7aaba38978636a74155cf1b8927e5d8637912e52
+variant both: caf12a5778dbd771239410bb2833ce575fc0a8d2 tree 212a5857d93435ad6cc642df68b08dde5b4b9674
+rustc 1.100.1 (20ddd0171 2026-11-25)
+cargo 1.100.1 (3acc79c0c 2026-11-05)

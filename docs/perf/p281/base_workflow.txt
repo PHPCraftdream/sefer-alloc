@@ -1,0 +1,139 @@
+name: g1-leafpool-paired
+
+# Measurement branch only, never merged (the file name exists on main so that the dispatch API finds it). RP2 owner-phase
+# judge: the recipe of docs/perf/RP2_OWNER_PHASE_JUDGE_RUN.md pasted verbatim (three arms, 216 processes, two modes),
+# the reducer on both archives, the raw records and the reduced tables uploaded. Manual only.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  rp2:
+    name: RP2 judge, three arms, both modes (Linux)
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Record the machine and the source identity
+        run: |
+          mkdir -p target/rp2
+          {
+            uname -a
+            nproc
+            grep -m1 'model name' /proc/cpuinfo
+            grep -E 'MemTotal|MemAvailable' /proc/meminfo
+            cat /sys/kernel/mm/transparent_hugepage/enabled || true
+            cat /sys/kernel/mm/transparent_hugepage/defrag || true
+            echo "source commit: $(git rev-parse HEAD)"
+            echo "source tree: $(git rev-parse HEAD^{tree})"
+            rustc --version
+            cargo --version
+          } | tee target/rp2/machine.txt
+      - name: Build the three arms
+        run: |
+          mkdir -p target/rp2/bin
+          CARGO_TARGET_DIR=target/rp2-clean \
+            cargo build --release --example rp2_owner_phase_judge --features production
+          cp target/rp2-clean/release/examples/rp2_owner_phase_judge target/rp2/bin/rp2-clean
+          CARGO_TARGET_DIR=target/rp2-sefer RUSTFLAGS='--cfg r19_sidecar_summary_oracle' \
+            cargo build --release --example rp2_owner_phase_judge --features production,internals,bench-internals
+          cp target/rp2-sefer/release/examples/rp2_owner_phase_judge target/rp2/bin/rp2-sefer
+          CARGO_TARGET_DIR=target/rp2-mi RUSTFLAGS='--cfg rp2_mimalloc' \
+            cargo build --release --example rp2_owner_phase_judge --features production
+          cp target/rp2-mi/release/examples/rp2_owner_phase_judge target/rp2/bin/rp2-mi
+          sha256sum target/rp2/bin/* | tee target/rp2/bin.sha256
+      - name: Rotated paired loop, both modes
+        run: |
+          set -euo pipefail
+          # stdin: one raw judge record; argv: rep launch_order cell_id.
+          # Validates the record is exactly one JSON object, injects the driver wrapper
+          # fields, prints one compact JSON line. Any problem exits nonzero, which
+          # aborts the whole step (set -e + pipefail).
+          wrap() {
+            node -e '
+              const [rep, order, cell] = process.argv.slice(1);
+              let d = "";
+              process.stdin.setEncoding("utf8");
+              process.stdin.on("data", (c) => { d += c; });
+              process.stdin.on("end", () => {
+                const lines = d.split("\n").filter((l) => l.trim().length > 0);
+                if (lines.length !== 1) {
+                  console.error(`rp2 runner: expected exactly one JSON record, got ${lines.length}`);
+                  process.exit(3);
+                }
+                let r;
+                try { r = JSON.parse(lines[0]); } catch (e) {
+                  console.error(`rp2 runner: invalid JSON: ${e.message}`);
+                  process.exit(3);
+                }
+                // u64 identity: seed/checksums are quoted decimal strings because JS
+                // Number rounds integers above 2^53. Assert the string type and pass
+                // the values through UNCHANGED while adding wrapper fields.
+                for (const f of ["seed", "input_checksum", "output_checksum"]) {
+                  if (typeof r[f] !== "string") {
+                    console.error(`rp2 runner: ${f} must be a decimal string (u64 identity), got ${typeof r[f]}`);
+                    process.exit(3);
+                  }
+                }
+                r.rep = Number(rep); r.launch_order = Number(order); r.cell_id = cell;
+                process.stdout.write(JSON.stringify(r) + "\n");
+              });
+            ' "$1" "$2" "$3"
+          }
+
+          shapes=("4 64" "16 64" "64 64" "16 1024")
+          # Timing mode argv[4]: `total` (headline; ONE Instant pair around the owner
+          # loop; owner_phase_max_ns / owner_phase_p99_ns are JSON null) or `tail`
+          # (per-call timers; owner_phase_total_ns is the SUM of per-call ns and
+          # INCLUDES tens of ns/call of timer overhead). ONE mode per archive.
+          run_mode() {
+            local mode=$1 out=$2 order=0 rep seed s bs cell rec got arms rot bin
+            : > "$out"; local B=target/rp2/bin
+            for rep in 1 2 3 4 5 6 7 8 9; do
+              seed=$(( 0x5EED0000 + rep ))   # unique per rep, paired across arms
+              for si in 0 1 2 3; do
+                read -r s bs <<< "${shapes[$si]}"; cell="${mode}_S${s}_B${bs}"   # cell identity includes the timing mode
+                local rot=$(( (rep + si) % 3 ))
+                case "$rot" in
+                  0) arms=(clean oracle mimalloc) ;;
+                  1) arms=(oracle mimalloc clean) ;;
+                  2) arms=(mimalloc clean oracle) ;;
+                esac
+                for arm in "${arms[@]}"; do
+                  case "$arm" in clean) bin=$B/rp2-clean ;; oracle) bin=$B/rp2-sefer ;; mimalloc) bin=$B/rp2-mi ;; esac
+                  rec=$("$bin" "$s" "$bs" "$seed" "$mode")
+                  printf '%s' "$rec" | wrap "$rep" "$order" "$cell" >> "$out"
+                  order=$((order + 1))
+                done
+              done
+              echo "rep $rep done ($mode): $order launches, seed $seed"
+            done
+            got=$(grep -c . "$out")
+            echo "rp2 stats: mode=$mode launches=$order records=$got seeds=9 cells=4 shapes arms=3 reps=9"
+            test "$got" -eq "$order"
+          }
+
+          # Two SEPARATE archives — distinct raw paths, 108 launches each (216 total).
+          run_mode total target/rp2/raw-total.jsonl
+          run_mode tail  target/rp2/raw-tail.jsonl
+      - name: Reduce both archives
+        run: |
+          node scripts/rp2_owner_phase_report.mjs --input target/rp2/raw-total.jsonl --out target/rp2/report-total --mode total
+          node scripts/rp2_owner_phase_report.mjs --input target/rp2/raw-tail.jsonl  --out target/rp2/report-tail  --mode tail
+      - name: Upload the evidence
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: rp2-final-${{ github.run_id }}
+          path: |
+            target/rp2/raw-total.jsonl
+            target/rp2/raw-tail.jsonl
+            target/rp2/report-total/
+            target/rp2/report-tail/
+            target/rp2/bin.sha256
+            target/rp2/machine.txt
+          retention-days: 30
