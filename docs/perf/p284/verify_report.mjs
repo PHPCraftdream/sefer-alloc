@@ -14,17 +14,18 @@ const run = (script, args) => execFileSync(process.execPath, [path.join(here, sc
 const g = (d) => path.join(tmp, d);
 run('callgrind_report.mjs', [path.join(here, 'ir'), g('ir')]);
 run('callgrind_report.mjs', [path.join(here, 'cachesim'), g('cachesim')]);
+run('callgrind_report.mjs', [path.join(here, 'cachesim_ll32'), g('cachesim_ll32')]);
 run('thp_report.mjs', [path.join(here, 'thp', 'raw.jsonl'), g('thp')]);
 run('time_per_ir.mjs', [path.join(g('ir'), 'summary.csv'), path.join(here, 'thp', 'raw.jsonl'), g('tpi')]);
 
 // committed copies must equal the regenerated files byte for byte
-for (const [d, f] of [['ir', 'report.md'], ['ir', 'summary.csv'], ['cachesim', 'report.md'], ['cachesim', 'summary.csv'], ['thp', 'report.md'], ['thp', 'summary.csv'], ['tpi', 'time_per_ir.md'], ['tpi', 'time_per_ir.csv']]) {
+for (const [d, f] of [['ir', 'report.md'], ['ir', 'summary.csv'], ['cachesim', 'report.md'], ['cachesim', 'summary.csv'], ['cachesim_ll32', 'report.md'], ['cachesim_ll32', 'summary.csv'], ['thp', 'report.md'], ['thp', 'summary.csv'], ['tpi', 'time_per_ir.md'], ['tpi', 'time_per_ir.csv']]) {
   const committed = path.join(here, 'generated', `${d}_${f}`);
   assert.equal(fs.readFileSync(committed, 'utf8'), fs.readFileSync(path.join(g(d), f), 'utf8'), `generated/${d}_${f} differs from a fresh run`);
 }
 // every table row of the generated markdown files appears in the document, in order, per file
 let checked = 0;
-for (const [d, f] of [['ir', 'report.md'], ['cachesim', 'report.md'], ['thp', 'report.md'], ['tpi', 'time_per_ir.md']]) {
+for (const [d, f] of [['ir', 'report.md'], ['cachesim', 'report.md'], ['cachesim_ll32', 'report.md'], ['thp', 'report.md'], ['tpi', 'time_per_ir.md']]) {
   const rows = fs.readFileSync(path.join(g(d), f), 'utf8').split('\n').filter((l) => l.startsWith('|'));
   let at = 0;
   for (const r of rows) {

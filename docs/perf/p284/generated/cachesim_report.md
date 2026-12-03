@@ -102,6 +102,13 @@ The listed functions cover 100.00% to 100.00% of the collected Ir of a run; the 
 | 64x64 | Sefer | 4.58 | 2.72 | 659 | 8985876452 |
 | 64x64 | mimalloc | 2.38 | 1.51 | 18779 | 16990126461 |
 
+| cell | Sefer / mimalloc D1 misses per block | Sefer / mimalloc LL misses per block |
+|---|---:|---:|
+| 4x64 | 1.43 | 1.05 |
+| 16x64 | 1.87 | 1.00 |
+| 16x1024 | 1.77 | 0.95 |
+| 64x64 | 1.92 | 1.81 |
+
 **4x64, Sefer: functions by LL misses per block (top 8)**
 
 | function | LL misses/block | D1 misses/block | Ir/block | syscall time (ns) |

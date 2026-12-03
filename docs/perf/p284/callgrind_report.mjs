@@ -147,13 +147,25 @@ for (const kind of ['ir', 'cs']) {
   }
   if (kind === 'cs') {
     // table 3: misses and syscalls per block
-    md.push('| cell | arm | D1 read+write misses/block | LL read+write misses/block | syscalls in the phase (count) | syscall time (ns) |', '|---|---|---:|---:|---:|---:|');
+    const hasSys = runs.some((r) => r.kind === 'cs' && r.totals.sysCount !== undefined);
+    md.push(hasSys ? '| cell | arm | D1 read+write misses/block | LL read+write misses/block | syscalls in the phase (count) | syscall time (ns) |' : '| cell | arm | D1 read+write misses/block | LL read+write misses/block |', hasSys ? '|---|---|---:|---:|---:|---:|' : '|---|---|---:|---:|');
     for (const c of cells) for (const arm of ['clean', 'mi']) {
       const rs = sel('cs', arm, c); if (!rs.length) continue;
       const d1 = med(rs.map((r) => (r.totals.D1mr + r.totals.D1mw) / r.blocks)), ll = med(rs.map((r) => (r.totals.DLmr + r.totals.DLmw) / r.blocks));
       const sc = med(rs.map((r) => r.totals.sysCount ?? 0)), st = med(rs.map((r) => r.totals.sysTime ?? 0));
-      md.push(`| ${c} | ${arm === 'clean' ? 'Sefer' : 'mimalloc'} | ${f2(d1)} | ${f2(ll)} | ${sc} | ${st} |`);
-      csv.push(`cs,${c},${arm},D1miss,${d1},,,${rs.length}`, `cs,${c},${arm},LLmiss,${ll},,,${rs.length}`, `cs,${c},${arm},sysCount,${sc},,,${rs.length}`, `cs,${c},${arm},sysTimeNs,${st},,,${rs.length}`);
+      md.push(`| ${c} | ${arm === 'clean' ? 'Sefer' : 'mimalloc'} | ${f2(d1)} | ${f2(ll)} |${hasSys ? ` ${sc} | ${st} |` : ''}`);
+      csv.push(`cs,${c},${arm},D1miss,${d1},,,${rs.length}`, `cs,${c},${arm},LLmiss,${ll},,,${rs.length}`);
+      if (hasSys) csv.push(`cs,${c},${arm},sysCount,${sc},,,${rs.length}`, `cs,${c},${arm},sysTimeNs,${st},,,${rs.length}`);
+    }
+    md.push('');
+    md.push('| cell | Sefer / mimalloc D1 misses per block | Sefer / mimalloc LL misses per block |', '|---|---:|---:|');
+    for (const c of cells) {
+      const a = sel('cs', 'clean', c), b = sel('cs', 'mi', c); if (!a.length || !b.length) continue;
+      const m = (rs, k) => med(rs.map((r) => (r.totals[k + 'r'] + r.totals[k + 'w']) / r.blocks));
+      const d1 = m(a, 'D1m') / m(b, 'D1m'), ll = m(a, 'DLm') / m(b, 'DLm');
+      assert(Math.abs(d1 - Number(f2(d1))) < 0.005 + 1e-9 && Math.abs(ll - Number(f2(ll))) < 0.005 + 1e-9);
+      md.push(`| ${c} | ${f2(d1)} | ${f2(ll)} |`);
+      csv.push(`cs,${c},ratio,D1miss_ratio,${d1},,,${a.length}`, `cs,${c},ratio,LLmiss_ratio,${ll},,,${a.length}`);
     }
     md.push('');
     for (const c of cells) for (const arm of ['clean', 'mi']) {

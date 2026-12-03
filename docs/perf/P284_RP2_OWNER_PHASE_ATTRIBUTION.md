@@ -20,30 +20,36 @@ phase (the owner re-allocates the blocks that three other threads freed) between
 4. **Transparent huge pages are not the cause.** With THP disabled for the process the owner phase of Sefer stays 1.40–1.87 times mimalloc's
    (1.70 / 1.87 / 1.40 / 1.74 against 1.90 / 2.05 / 2.26 / 1.94 with the machine default, §5), and the minor-fault counts of the phase
    with the machine default are mimalloc's within 1.1% in every cell (466 against 461 at 4×64, §5).
-5. **What stays open:** where the extra time per instruction is spent. A hosted runner has no hardware counters, the user / system split of
-   `getrusage` is not phase-local, and the simulated cache of §4 (Sefer has 1.4–1.9 times mimalloc's first-level misses per block; last-level
-   misses are equal in three cells, 1.25–1.35 per block, and 1.8 times at 64×64, 2.72 against 1.51) is not a model of the VM's real
-   last-level cache. §8 names the measurement that would close it.
-6. **Lever reading (no code is claimed).** The three roles that scale with the blocks of a wholly freed segment — sidecar drain, free-list
+5. **A cache simulation with a 32 MiB last-level cache shows about one more miss per block for Sefer.** With the last-level cache set to
+   32 MiB (run 4, §4b), Sefer takes 1.05 / 1.50 / 1.51 / 1.84 times mimalloc's last-level misses per block at 4×64 / 16×64 / 16×1024 /
+   64×64 (the working set of 4×64 is 14 MiB and fits; the others are 58–230 MiB). At 16×64 and 16×1024 Sefer's two drain functions take
+   `drain_segment_sidecar` 1.07 and 0.94 and `try_drain_freelist_batch` 0.96 and 0.91 misses per block, about as many as mimalloc's page
+   free-list extension (`mi_page_free_list_extend`, 1.97 and 1.79); the difference is the harness loop, which misses 1.25 times per block on
+   Sefer's blocks and 0.25 on mimalloc's, consistent with mimalloc's list building having brought each block's line into the cache and
+   Sefer's drains not having. First-level misses are 1.42–1.86 times mimalloc's (§4b).
+6. **What stays open:** how many nanoseconds the extra misses cost. A hosted runner has no hardware counters, the user / system split of
+   `getrusage` is not phase-local, and a simulation counts misses, not stalls. §8 names what would close it.
+7. **Lever reading (no code is claimed).** The three roles that scale with the blocks of a wholly freed segment — sidecar drain, free-list
    drain and segment discovery — are 91.58 of 215.47 Ir per block at 16×64 (42.5%) and 115.96 of 257.06 at 16×1024 (45.1%). RP2(b), a bulk
    path for a segment that is empty at drain time, is the only lever that addresses them; RP2(d) (portioned service) changes the longest
    call, not the throughput of the phase. §8 states the acceptance rule for a prototype of (b).
 
 ## 1. What was measured
 
-Three manual runs on measurement branch `p284-rp2-owner-ir-20261203` (never merged; its three commits are in `measurement_branch.patch`),
+Four manual runs on measurement branch `p284-rp2-owner-ir-20261203` (never merged; its three commits are in `measurement_branch.patch`),
 base `main` at `2e5c44ef50b9695ae92f5b3c80bed10caa65a947`. The judge is `examples/rp2_owner_phase_judge.rs` of PR 376, `total` mode, the
 same four cells as P281 (S segments × block size: 4×64, 16×64, 64×64, 16×1024; occupancy 9/10), arms: clean Sefer (`--features production`) and
 mimalloc (`--cfg rp2_mimalloc`). The judge was changed on the branch in two ways only: `owner_alloc_timed` is `#[inline(never)]` (so that
-Valgrind can toggle collection on it), and in run 3 a stderr line around the owner phase plus the environment switch `RP2_THP_OFF`.
+Valgrind can toggle collection on it), and in run 3 a stderr line around the owner phase plus the environment switch `RP2_THP_OFF` (the judge of run 4 is the one of run 3).
 
 | run | id | measurement commit (tree) | machine | what |
 |---|---|---|---|---|
 | 1 | 47198219210 | `28f3aea8` (`822b97bd`) | AMD EPYC 7763, 4 vCPU, Azure, kernel 7.0.0-1020-azure | Callgrind, collection only in `owner_alloc_timed`; 4 cells × 2 arms × 3 repetitions |
 | 2 | 47199889654 | `bff201e4` (`1b52012c`) | same model, same VM family | Callgrind with `--cache-sim=yes --collect-systime=nsec`; 4 cells × 2 arms × 2 repetitions |
 | 3 | 47202836563 | `38fc2960` (`7e018be2`) | Intel Xeon 6975P-C, 4 vCPU, AWS, kernel 7.0.0-1018-aws | native, four labelled arms (Sefer and mimalloc, THP default and THP off), 4 cells × 9 repetitions, 144 processes, launch order rotated, one seed per repetition shared by the arms |
+| 4 | 47206098750 | `7df44e70` (`6394060a`) | Intel Xeon 6973P-C, 4 vCPU, Azure, kernel 7.0.0-1020-azure | Callgrind with `--cache-sim=yes --LL=33554432,16,64` (a 32 MiB last-level cache); 4 cells × 2 arms × 2 repetitions |
 
-Binary identities are in `bin.sha256` of each directory; the clean Sefer binary of runs 1 and 2 is the same file (identical hash).
+Run 4 was added after the first version of this report (§4b). Binary identities are in `bin.sha256` of each directory; the clean Sefer binary of runs 1 and 2 is the same file (identical hash).
 `identity.json` carries the machine records, tool versions and the commit and tree of every run.
 
 ## 2. Method and its limits
@@ -63,9 +69,12 @@ Binary identities are in `bin.sha256` of each directory; the clean Sefer binary 
 5. **Two machines.** Instructions come from the AMD runners (run 1), times from the Intel runner (run 3). Instruction counts do not depend
    on the machine, times do; the time-per-instruction figures of §6 therefore combine two runs of the same cells and seeds and are derived
    figures, not counter readings. Ratios between the arms are read only inside one run.
-6. **The simulated cache is not the VM's cache.** Callgrind models a first-level data cache of 32 KiB, 8-way, and a last-level cache of the
-   size it detects on the host (268,435,456 B, direct-mapped, per its header); the VM has 32 MiB of L3 (run 2 machine record). The simulated
-   last-level misses are therefore first-touch misses, not capacity misses.
+6. **The simulated cache is a model, and its parameters differ between runs.** Callgrind models a first-level data cache and a last-level
+   cache; it has no second level. Run 2 (AMD host) used the host-detected parameters: first level 32 KiB, 8-way, last level 268,435,456 B,
+   direct-mapped (per the header of its listings), far larger than the VM's 32 MiB of L3, so its last-level misses are first-touch misses.
+   Run 4 (Intel host) set the last level to 32 MiB, 16-way, 64 B lines, and used the host-detected first level (48 KiB, 12-way per its
+   headers). The 32 MiB is a modelling choice smaller than the working set of 16×64 and larger cells, not the cache of the machine that ran
+   it (that host reports an L3 of 480 MiB) nor of the machine that timed it (run 3).
 7. **Syscall columns of run 2 are not interpreted.** They were recorded under Valgrind, which changes how both allocators obtain memory; no
    native syscall trace exists for the owner phase.
 8. **No hardware counters.** Hosted runners expose no PMU. Nothing in this report is a cycle, branch or TLB measurement.
@@ -272,6 +281,13 @@ The listed functions cover 100.00% to 100.00% of the collected Ir of a run; the 
 | 64x64 | Sefer | 4.58 | 2.72 | 659 | 8985876452 |
 | 64x64 | mimalloc | 2.38 | 1.51 | 18779 | 16990126461 |
 
+| cell | Sefer / mimalloc D1 misses per block | Sefer / mimalloc LL misses per block |
+|---|---:|---:|
+| 4x64 | 1.43 | 1.05 |
+| 16x64 | 1.87 | 1.00 |
+| 16x1024 | 1.77 | 0.95 |
+| 64x64 | 1.92 | 1.81 |
+
 **4x64, Sefer: functions by LL misses per block (top 8)**
 
 | function | LL misses/block | D1 misses/block | Ir/block | syscall time (ns) |
@@ -376,6 +392,225 @@ The listed functions cover 100.00% to 100.00% of the collected Ir of a run; the 
 | `_mi_stats_merge_into` | 0.00 | 0.00 | 0.00 | 0 |
 | `mi_option_get` | 0.00 | 0.02 | 0.32 | 0 |
 
+## 4b. Cache simulation with a 32 MiB last-level cache (run 4)
+
+The recipe of §4 with `--LL=33554432,16,64` and without syscall collection (§2.6 for the parameters and what they are not). The same four cells, arms and judge; the instruction tables repeat §3 and are listed for completeness.
+
+### Cache simulation and syscall time of the owner phase
+
+Collected region: `owner_alloc_timed` and its callees only (`--toggle-collect`). Per block = per block re-allocated by the owner (`blocks_total` of the judge record). Median of the repetitions, range in brackets.
+
+The listed functions cover 100.00% to 100.00% of the collected Ir of a run; the rest is the tail below the annotate threshold and is not in the role rows (their shares are of the total).
+
+| cell | blocks | Sefer Ir/block | mimalloc Ir/block | Sefer / mimalloc |
+|---|---:|---:|---:|---:|
+| 4x64 | 235928 | 200.63 [200.63; 200.63] | 161.09 [161.09; 161.09] | 1.25 |
+| 16x64 | 943712 | 215.47 [215.47; 215.47] | 161.17 [161.17; 161.17] | 1.34 |
+| 16x1024 | 58976 | 257.06 [257.06; 257.06] | 423.78 [423.78; 423.78] | 0.61 |
+| 64x64 | 3774848 | 216.77 [216.77; 216.77] | 161.18 [161.18; 161.18] | 1.34 |
+
+**4x64, Sefer: Ir per block by role (median of 2)**
+
+| role | Ir/block | share of the collected Ir (Ir / total Ir) |
+|---|---:|---:|
+| harness loop + inlined alloc fast path | 74.00 | 36.9% |
+| sidecar drain (drain_segment_sidecar) | 36.50 | 18.2% |
+| free-list drain (try_drain_freelist_batch) | 26.41 | 13.2% |
+| segment discovery (find_segment_with_free, cursor, directory, ingress) | 15.20 | 7.6% |
+| carve (try_carve_batch, class leaves) | 23.82 | 11.9% |
+| refill glue (refill_magazine_*, large rescue, large ingress) | 24.66 | 12.3% |
+| other | 0.03 | 0.0% |
+
+**4x64, mimalloc: Ir per block by role (median of 2)**
+
+| role | Ir/block | share of the collected Ir (Ir / total Ir) |
+|---|---:|---:|
+| harness loop | 54.00 | 33.5% |
+| malloc fast path (mi_malloc_aligned, mi_theap_malloc_aligned, _mi_page_malloc_zero) | 79.94 | 49.6% |
+| page find / extend / collect (everything else in the allocator) | 27.15 | 16.9% |
+
+**16x64, Sefer: Ir per block by role (median of 2)**
+
+| role | Ir/block | share of the collected Ir (Ir / total Ir) |
+|---|---:|---:|
+| harness loop + inlined alloc fast path | 74.00 | 34.3% |
+| sidecar drain (drain_segment_sidecar) | 36.50 | 16.9% |
+| free-list drain (try_drain_freelist_batch) | 26.65 | 12.4% |
+| segment discovery (find_segment_with_free, cursor, directory, ingress) | 29.60 | 13.7% |
+| carve (try_carve_batch, class leaves) | 23.82 | 11.1% |
+| refill glue (refill_magazine_*, large rescue, large ingress) | 24.85 | 11.5% |
+| other | 0.04 | 0.0% |
+
+**16x64, mimalloc: Ir per block by role (median of 2)**
+
+| role | Ir/block | share of the collected Ir (Ir / total Ir) |
+|---|---:|---:|
+| harness loop | 54.00 | 33.5% |
+| malloc fast path (mi_malloc_aligned, mi_theap_malloc_aligned, _mi_page_malloc_zero) | 79.94 | 49.6% |
+| page find / extend / collect (everything else in the allocator) | 27.24 | 16.9% |
+
+**16x1024, Sefer: Ir per block by role (median of 2)**
+
+| role | Ir/block | share of the collected Ir (Ir / total Ir) |
+|---|---:|---:|
+| harness loop + inlined alloc fast path | 74.00 | 28.8% |
+| sidecar drain (drain_segment_sidecar) | 61.03 | 23.7% |
+| free-list drain (try_drain_freelist_batch) | 26.66 | 10.4% |
+| segment discovery (find_segment_with_free, cursor, directory, ingress) | 29.66 | 11.5% |
+| carve (try_carve_batch, class leaves) | 40.36 | 15.7% |
+| refill glue (refill_magazine_*, large rescue, large ingress) | 24.86 | 9.7% |
+| other | 0.48 | 0.2% |
+
+**16x1024, mimalloc: Ir per block by role (median of 2)**
+
+| role | Ir/block | share of the collected Ir (Ir / total Ir) |
+|---|---:|---:|
+| harness loop | 54.00 | 12.7% |
+| malloc fast path (mi_malloc_aligned, mi_theap_malloc_aligned, _mi_page_malloc_zero) | 79.00 | 18.6% |
+| page find / extend / collect (everything else in the allocator) | 290.77 | 68.6% |
+
+**64x64, Sefer: Ir per block by role (median of 2)**
+
+| role | Ir/block | share of the collected Ir (Ir / total Ir) |
+|---|---:|---:|
+| harness loop + inlined alloc fast path | 74.00 | 34.1% |
+| sidecar drain (drain_segment_sidecar) | 36.50 | 16.8% |
+| free-list drain (try_drain_freelist_batch) | 26.68 | 12.3% |
+| segment discovery (find_segment_with_free, cursor, directory, ingress) | 30.45 | 14.0% |
+| carve (try_carve_batch, class leaves) | 23.82 | 11.0% |
+| refill glue (refill_magazine_*, large rescue, large ingress) | 24.87 | 11.5% |
+| other | 0.45 | 0.2% |
+
+**64x64, mimalloc: Ir per block by role (median of 2)**
+
+| role | Ir/block | share of the collected Ir (Ir / total Ir) |
+|---|---:|---:|
+| harness loop | 54.00 | 33.5% |
+| malloc fast path (mi_malloc_aligned, mi_theap_malloc_aligned, _mi_page_malloc_zero) | 79.94 | 49.6% |
+| page find / extend / collect (everything else in the allocator) | 27.24 | 16.9% |
+
+| cell | arm | D1 read+write misses/block | LL read+write misses/block |
+|---|---|---:|---:|
+| 4x64 | Sefer | 3.39 | 1.32 |
+| 4x64 | mimalloc | 2.39 | 1.25 |
+| 16x64 | Sefer | 4.10 | 3.34 |
+| 16x64 | mimalloc | 2.38 | 2.23 |
+| 16x1024 | Sefer | 4.20 | 3.14 |
+| 16x1024 | mimalloc | 2.47 | 2.08 |
+| 64x64 | Sefer | 4.42 | 4.16 |
+| 64x64 | mimalloc | 2.38 | 2.25 |
+
+| cell | Sefer / mimalloc D1 misses per block | Sefer / mimalloc LL misses per block |
+|---|---:|---:|
+| 4x64 | 1.42 | 1.05 |
+| 16x64 | 1.72 | 1.50 |
+| 16x1024 | 1.70 | 1.51 |
+| 64x64 | 1.86 | 1.84 |
+
+**4x64, Sefer: functions by LL misses per block (top 8)**
+
+| function | LL misses/block | D1 misses/block | Ir/block | syscall time (ns) |
+|---|---:|---:|---:|---:|
+| `rp2_owner_phase_judge::owner_alloc_timed::<false>` | 1.25 | 1.25 | 74.00 | 0 |
+| `<sefer_segment::segment::remote_bitmap::sidecar_bitmap::leaf_classes::ClassLeaves>::promote` | 0.06 | 0.07 | 0.94 | 0 |
+| `<sefer_alloc_core::alloc_core::alloc_core::alloc_core_impl::AllocCore>::try_carve_batch` | 0.00 | 0.00 | 22.88 | 0 |
+| `<sefer_alloc_core::alloc_core::alloc_core::alloc_core_impl::AllocCore>::drain_segment_sidecar` | 0.00 | 1.07 | 36.50 | 0 |
+| `_int_malloc` | 0.00 | 0.00 | 0.01 | 0 |
+| `<sefer_alloc_core::alloc_core::alloc_core::alloc_core_impl::AllocCore>::reserve_small_segment_impl` | 0.00 | 0.00 | 0.00 | 0 |
+| `__memset_avx2_unaligned_erms` | 0.00 | 0.00 | 0.00 | 0 |
+| `<sefer_segment::segment::segment_table::route_slots::RouteSlots>::prepare` | 0.00 | 0.00 | 0.00 | 0 |
+
+**4x64, mimalloc: functions by LL misses per block (top 8)**
+
+| function | LL misses/block | D1 misses/block | Ir/block | syscall time (ns) |
+|---|---:|---:|---:|---:|
+| `mi_page_free_list_extend` | 1.00 | 1.99 | 10.47 | 0 |
+| `rp2_owner_phase_judge::owner_alloc_timed::<false>` | 0.25 | 0.25 | 54.00 | 0 |
+| `mi_arenas_page_alloc_fresh` | 0.00 | 0.01 | 0.30 | 0 |
+| `mi_page_map_set_range_prim` | 0.00 | 0.01 | 0.10 | 0 |
+| `mi_bitmap_setN` | 0.00 | 0.01 | 0.31 | 0 |
+| `__mi_stat_increase` | 0.00 | 0.01 | 0.08 | 0 |
+| `sysmalloc_mmap` | 0.00 | 0.00 | 0.00 | 0 |
+| `_mi_theap_collect_retired` | 0.00 | 0.00 | 0.06 | 0 |
+
+**16x64, Sefer: functions by LL misses per block (top 8)**
+
+| function | LL misses/block | D1 misses/block | Ir/block | syscall time (ns) |
+|---|---:|---:|---:|---:|
+| `rp2_owner_phase_judge::owner_alloc_timed::<false>` | 1.25 | 1.25 | 74.00 | 0 |
+| `<sefer_alloc_core::alloc_core::alloc_core::alloc_core_impl::AllocCore>::drain_segment_sidecar` | 1.07 | 1.07 | 36.50 | 0 |
+| `<sefer_alloc_core::alloc_core::alloc_core::alloc_core_impl::AllocCore>::try_drain_freelist_batch` | 0.96 | 1.00 | 26.65 | 0 |
+| `<sefer_segment::segment::remote_bitmap::sidecar_bitmap::leaf_classes::ClassLeaves>::promote` | 0.06 | 0.07 | 0.94 | 0 |
+| `<sefer_alloc_core::alloc_core::alloc_core::alloc_core_impl::AllocCore>::try_carve_batch` | 0.00 | 0.01 | 22.88 | 0 |
+| `_int_malloc` | 0.00 | 0.00 | 0.01 | 0 |
+| `<sefer_alloc_core::alloc_core::alloc_core::alloc_core_impl::AllocCore>::reserve_small_segment_impl` | 0.00 | 0.00 | 0.00 | 0 |
+| `__memset_avx2_unaligned_erms` | 0.00 | 0.00 | 0.00 | 0 |
+
+**16x64, mimalloc: functions by LL misses per block (top 8)**
+
+| function | LL misses/block | D1 misses/block | Ir/block | syscall time (ns) |
+|---|---:|---:|---:|---:|
+| `mi_page_free_list_extend` | 1.97 | 2.00 | 10.52 | 0 |
+| `rp2_owner_phase_judge::owner_alloc_timed::<false>` | 0.25 | 0.25 | 54.00 | 0 |
+| `mi_arenas_page_alloc_fresh` | 0.00 | 0.01 | 0.30 | 0 |
+| `mi_page_map_set_range_prim` | 0.00 | 0.01 | 0.10 | 0 |
+| `mi_stats_add.part.0` | 0.00 | 0.00 | 0.00 | 0 |
+| `mi_theap_collect_ex` | 0.00 | 0.00 | 0.00 | 0 |
+| `_mi_stats_merge_into` | 0.00 | 0.00 | 0.00 | 0 |
+| `mi_bitmap_setN` | 0.00 | 0.01 | 0.31 | 0 |
+
+**16x1024, Sefer: functions by LL misses per block (top 8)**
+
+| function | LL misses/block | D1 misses/block | Ir/block | syscall time (ns) |
+|---|---:|---:|---:|---:|
+| `rp2_owner_phase_judge::owner_alloc_timed::<false>` | 1.25 | 1.25 | 74.00 | 0 |
+| `<sefer_alloc_core::alloc_core::alloc_core::alloc_core_impl::AllocCore>::drain_segment_sidecar` | 0.94 | 1.16 | 61.03 | 0 |
+| `<sefer_alloc_core::alloc_core::alloc_core::alloc_core_impl::AllocCore>::try_drain_freelist_batch` | 0.91 | 1.00 | 26.66 | 0 |
+| `<sefer_alloc_core::alloc_core::alloc_core::alloc_core_impl::AllocCore>::try_carve_batch` | 0.03 | 0.03 | 40.36 | 0 |
+| `<sefer_alloc_core::alloc_core::alloc_core::alloc_core_impl::AllocCore>::reserve_small_segment_impl` | 0.00 | 0.00 | 0.02 | 0 |
+| `__memset_avx2_unaligned_erms` | 0.00 | 0.00 | 0.01 | 0 |
+| `<sefer_alloc_core::alloc_core::alloc_core::alloc_core_impl::AllocCore>::find_segment_with_free_impl` | 0.00 | 0.70 | 25.50 | 0 |
+| `_int_malloc` | 0.00 | 0.00 | 0.10 | 0 |
+
+**16x1024, mimalloc: functions by LL misses per block (top 8)**
+
+| function | LL misses/block | D1 misses/block | Ir/block | syscall time (ns) |
+|---|---:|---:|---:|---:|
+| `mi_page_free_list_extend` | 1.79 | 2.00 | 18.47 | 0 |
+| `rp2_owner_phase_judge::owner_alloc_timed::<false>` | 0.25 | 0.25 | 54.00 | 0 |
+| `mi_arenas_page_alloc_fresh` | 0.03 | 0.05 | 4.81 | 0 |
+| `mi_page_map_set_range_prim` | 0.00 | 0.04 | 1.60 | 0 |
+| `mi_stats_add.part.0` | 0.00 | 0.00 | 0.04 | 0 |
+| `_mi_page_free_collect` | 0.00 | 0.00 | 22.95 | 0 |
+| `_mi_stats_merge_into` | 0.00 | 0.00 | 0.02 | 0 |
+| `mi_theap_collect_ex` | 0.00 | 0.00 | 0.02 | 0 |
+
+**64x64, Sefer: functions by LL misses per block (top 8)**
+
+| function | LL misses/block | D1 misses/block | Ir/block | syscall time (ns) |
+|---|---:|---:|---:|---:|
+| `rp2_owner_phase_judge::owner_alloc_timed::<false>` | 1.25 | 1.25 | 74.00 | 0 |
+| `<sefer_alloc_core::alloc_core::alloc_core::alloc_core_impl::AllocCore>::drain_segment_sidecar` | 1.07 | 1.07 | 36.50 | 0 |
+| `<sefer_alloc_core::alloc_core::alloc_core::alloc_core_impl::AllocCore>::try_drain_freelist_batch` | 0.99 | 1.00 | 26.68 | 0 |
+| `<sefer_alloc_core::alloc_core::alloc_core::alloc_core_impl::AllocCore>::find_segment_with_free_impl` | 0.78 | 0.97 | 26.85 | 0 |
+| `<sefer_segment::segment::remote_bitmap::sidecar_bitmap::leaf_classes::ClassLeaves>::promote` | 0.06 | 0.07 | 0.94 | 0 |
+| `<sefer_alloc_core::alloc_core::alloc_core::alloc_core_impl::AllocCore>::try_carve_batch` | 0.00 | 0.01 | 22.88 | 0 |
+| `<sefer_alloc_core::alloc_core::alloc_core::alloc_core_impl::AllocCore>::release_or_pool_empty_segment` | 0.00 | 0.00 | 0.02 | 0 |
+| `<sefer_alloc_core::alloc_core::alloc_core::alloc_core_impl::AllocCore>::reserve_small_segment_impl` | 0.00 | 0.00 | 0.00 | 0 |
+
+**64x64, mimalloc: functions by LL misses per block (top 8)**
+
+| function | LL misses/block | D1 misses/block | Ir/block | syscall time (ns) |
+|---|---:|---:|---:|---:|
+| `mi_page_free_list_extend` | 2.00 | 2.00 | 10.53 | 0 |
+| `rp2_owner_phase_judge::owner_alloc_timed::<false>` | 0.25 | 0.25 | 54.00 | 0 |
+| `mi_arenas_page_alloc_fresh` | 0.00 | 0.01 | 0.30 | 0 |
+| `_mi_page_free_collect` | 0.00 | 0.00 | 1.44 | 0 |
+| `mi_page_map_set_range_prim` | 0.00 | 0.01 | 0.10 | 0 |
+| `mi_stats_add.part.0` | 0.00 | 0.00 | 0.00 | 0 |
+| `mi_theap_collect_ex` | 0.00 | 0.00 | 0.00 | 0 |
+| `_mi_stats_merge_into` | 0.00 | 0.00 | 0.00 | 0 |
+
 ## 5. Transparent huge pages and the fault count (run 3)
 
 Native owner phase, four labelled arms. The arms `sefer_off` and `mi_off` call `prctl(PR_SET_THP_DISABLE)` before anything is allocated.
@@ -441,11 +676,16 @@ Ir per block: Callgrind run (`--toggle-collect` on the owner loop). Time: native
    (0.89 [0.84; 0.93] of its THP-off time) and at 16×1024 (0.83 [0.71; 0.96]) and unchanged at 4×64 and 64×64 (intervals contain 1);
    mimalloc gains more from THP at 16×1024 (0.51 [0.48; 0.55]) than Sefer does.
 4. **A candidate for the extra time, not a finding.** The simulated first-level misses per block are 3.42–4.58 for Sefer and 2.38–2.55
-   for mimalloc (§4), i.e. about two more lines per block fetched from the second level or beyond. Sefer's extra time per block at 16×64 is
+   for mimalloc (§4), i.e. about two more lines per block fetched from the second level or beyond. With a 32 MiB last-level cache (§4b)
+   the extra last-level misses are about one per block at 16×64 and 16×1024 (3.34 against 2.23 and 3.14 against 2.08). Sefer's two drain
+   functions take about one miss per block each, and mimalloc takes about two per block in `mi_page_free_list_extend`, where it links the
+   blocks of a fresh page; the difference is in the harness loop, which misses 1.25 per block on Sefer's blocks and 0.25 on mimalloc's. The
+   reading consistent with this is that mimalloc's list building has already fetched each block's line when the loop touches it, while
+   Sefer's drains walk other memory (sidecar words, class codes) and leave the block line cold. A bulk path that did not walk that memory
+   would remove the drains' misses (1.07 + 0.96 per block at 16×64) but not the loop's. Sefer's extra time per block at 16×64 is
    (17.05 − 8.29) ms over 943,712 blocks, 9.3 ns; two exposed second-level latencies are of that order. At 16×1024 the extra time per block
-   is (3.19 − 1.37) ms over 58,976 blocks, 30.9 ns for the same two lines, so there the lines must come from further away (the 56 MiB of
-   blocks exceed the VM's 32 MiB L3). Neither statement is attributed to a function: no counter or capacity-accurate simulation exists in
-   this report.
+   is (3.19 − 1.37) ms over 58,976 blocks, 30.9 ns for the same two lines, so there the lines must come from further away (the 58 MiB of
+   blocks exceed the 32 MiB last-level cache of the model of §4b). Neither time statement is attributed to a function: a simulation counts misses, not stalls, and no counter exists in this report.
 5. **Why the 1 KiB cell differs from the 64-byte cells.** Not instructions (0.61), not faults (116 against 117), not THP. The roles that
    grow at 1 KiB in Sefer are the sidecar drain (61.01 against 36.25 Ir per block) and carving (40.05 against 23.19); they read and write
    metadata of blocks that other threads freed and last touched. This is a reading to be tested by §8's measurement, not a finding.
@@ -465,14 +705,15 @@ Ir per block: Callgrind run (`--toggle-collect` on the owner loop). Time: native
 3. **RP2(d), portioned service of the notifications, is not a throughput lever.** It bounds the longest call (P281 §4.4, 28–108 times
    mimalloc's); this report finds the total of the phase user-bound per block, so (d) stays deferred until a target for the longest call
    is decided.
-4. **The measurement that would close §7.4 and §7.5** is a capacity-accurate cache simulation of the same cells (the same recipe with
-   `--LL=` set to the VM's 32 MiB, 16-way, and the D1 of the host) and, if a machine with hardware counters is available, a counter run of
-   the owner phase. The first needs no change to the judge and is the cheaper step; it is recorded as the next trigger of card 147.
+4. **What would close §7.4 and §7.5** is a counter run of the owner phase (cycles, stalled cycles, last-level and TLB misses) on a machine
+   with hardware counters, or a prototype of (b) measured natively: the simulation of §4b shows the two drain functions walking about one
+   cache line of other memory per block each, and a bulk path that does not walk the blocks of a wholly free segment removes both walks at
+   once. The prototype is the cheaper step and is recorded as the next trigger of card 147.
 
 ## 9. What this report does not claim
 
 - No speedup, no default and no code change. The numbers describe `main` at `2e5c44ef` only.
-- No function-level attribution of time: Valgrind counts instructions and simulated misses, not cycles.
+- No function-level attribution of time: Valgrind counts instructions and simulated misses, not cycles or stalls.
 - The ratio to mimalloc in run 3 (1.90–2.26 with the machine default) differs from P281 §4 (1.37–3.56 after both PRs): other machine and
   other build of the mimalloc arm; ratios are compared only inside one run.
 - Windows and resident set size are not measured. The syscall columns of run 2 are recorded and not interpreted.

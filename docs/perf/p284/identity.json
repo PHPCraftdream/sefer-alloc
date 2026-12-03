@@ -41,6 +41,18 @@
         "rp2-clean": "8ec9cf5d2fe126f428753c43faf644623308cebb129a3a904f9b4296710602fe",
         "rp2-mi": "6a189272f53a91ab6af6c548fb1c9394af80fb5ab1d1b28391b029d33a02ac61"
       }
+    },
+    {
+      "n": 4,
+      "run_id": 47206098750,
+      "commit": "7df44e700e9cc4c8fd3279389fe6e0ec70989fcd",
+      "tree": "6394060a3315212852b0cfc3437eb75b35ab8e55",
+      "machine": "Intel(R) Xeon(R) 6973P-C, 4 vCPU, L1d 96 KiB (2), L2 4 MiB (2), L3 480 MiB (1), 16365616 kB, Linux 7.0.0-1020-azure x86_64, THP enabled=madvise; simulated LL 32 MiB 16-way",
+      "dir": "cachesim_ll32",
+      "binaries_sha256": {
+        "rp2-clean": "96733a047c5ed0dc5773d175a9a76f3dbc23590807124e2fb3a74cc81b5618ce",
+        "rp2-mi": "45c25e89e97d2bd7b546e689a671c75dae237cc4227a87f9f9a7c41ef5fe3966"
+      }
     }
   ]
 }
