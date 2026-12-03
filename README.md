@@ -37,9 +37,10 @@ cargo add sefer-alloc --features production
 
 The `production` feature is the intended long-running bundle, pending
 terminal-sidecar acceptance. It is shorthand for
-`alloc-global + alloc-xthread + alloc-decommit + fastbin + alloc-segment-directory + primordial-lazy-commit + large-cache-adaptive` — the drop-in
-`GlobalAlloc` face, terminal-sidecar cross-thread free, OS page decommit, and
-the per-thread fast-bin magazine. Without `alloc-decommit` the
+`alloc-global + alloc-xthread + alloc-decommit + fastbin + alloc-segment-directory + primordial-lazy-commit + large-cache-adaptive + small-pool-adaptive` — the drop-in
+`GlobalAlloc` face, terminal-sidecar cross-thread free, OS page decommit, the
+per-thread fast-bin magazine, learned large-cache retention, and adaptive
+small-segment-pool retention (task #282). Without `alloc-decommit` the
 `SegmentTable`'s free-list still recycles freed large-segment slots
 (large-alloc/free churn keeps working), but empty small segments cannot
 be recycled until they are decommitted; long-running processes with
@@ -86,8 +87,18 @@ fn main() {
 `SeferAlloc::new()` uses defaults whose **large-cache** policy is tuned
 for throughput (unbounded large-cache, 256 MiB headroom, 1 s decay
 interval, 10 % decay rate, event-driven mode); the **small-segment
-pool** default (`pool_segments=4, pool_byte_cap=16 MiB`) is deliberately
-RSS-conservative — see
+pool** configuration default (`pool_segments=4, pool_byte_cap=16 MiB`)
+is deliberately RSS-conservative, and — since task #282 shipped
+`small-pool-adaptive` in `production` — the pool's retention *target*
+may additionally grow adaptively up to a 64 segments / 256 MiB ceiling
+when a heap actually empties and regrows segments. **Note that the
+4 / 16 MiB baseline knobs stay unchanged, but under `small-pool-adaptive`
+they do NOT bound the adaptive ceiling:** setting an explicit
+`.pool_segments(n)` or `.pool_byte_cap(n)` constrains only the baseline
+retention, not the adaptive target — to bound adaptive retention you must
+also set `.adaptive_pool_segments(...)` and/or
+`.adaptive_pool_byte_cap(...)`, or set one baseline knob to `0` to
+disable the pool entirely — see
 [Tuning the small-segment pool](#tuning-the-small-segment-pool-alloc-decommit)
 for a latency-oriented opt-in. For RSS-sensitive or container
 deployments, see [Configuration](#configuration) below.
@@ -221,8 +232,16 @@ static GLOBAL: SeferAlloc = SeferAlloc::with_profile(
 
 | Value | `pool_segments`, `pool_byte_cap` | measured latency | measured cost |
 |---|---|---|---|
-| `SmallPoolPolicy::Default` | `(4, 16 MiB)` — the `production` default | same as default | none — no additional retention above what every existing deployment already pays |
-| `SmallPoolPolicy::Throughput` | `(8, 32 MiB)` | **~22 % lower elapsed time**, 9→0 decommit syscalls/run — but ONLY measured on a single-threaded, single-shot 1024 B batch-120 churn-with-teardown workload (paired t=8.114, sign 19/20 — [`R27_4`](docs/perf/R27_4_REAL_DEFAULT_AB_GATE.md)) | **discloses a cost**: ~+8 MiB/heap non-decaying small-pool retention (~+255 MiB at 32 heaps — [`R27_3`](docs/perf/R27_3_POOL_RETENTION_GATE.md) §0) |
+| `SmallPoolPolicy::Default` | `(4, 16 MiB)` — the fixed config default (baseline 4 segments / 16 MiB); under `production`'s `small-pool-adaptive` (task #282) the pool's adaptive retention target may additionally rise to a 64 segments / 256 MiB ceiling, while these baseline knobs stay 4 / 16 | same as default | without `small-pool-adaptive`: none — no additional retention above what every existing deployment already pays; under `production`'s `small-pool-adaptive`, retention above the 4 / 16 MiB baseline is possible up to the adaptive ceiling |
+| `SmallPoolPolicy::Throughput` | `(8, 32 MiB)` — baseline knobs only; under `production`'s `small-pool-adaptive` (task #282) these do NOT cap the adaptive ceiling, which stays independently at 64 segments / 256 MiB unless you set `adaptive_pool_*` explicitly | **~22 % lower elapsed time**, 9→0 decommit syscalls/run — but ONLY measured on a single-threaded, single-shot 1024 B batch-120 churn-with-teardown workload under the historical fixed-cap config (paired t=8.114, sign 19/20 — [`R27_4`](docs/perf/R27_4_REAL_DEFAULT_AB_GATE.md)) | **discloses a cost**: ~+8 MiB/heap non-decaying small-pool retention (~+255 MiB at 32 heaps — [`R27_3`](docs/perf/R27_3_POOL_RETENTION_GATE.md) §0) — a historical result measured under fixed caps; it is not a retention bound under today's `production`, where the adaptive ceiling is 64 / 256 MiB |
+
+Note: profile variants change the small-pool **baseline** knobs only. If you
+build with the `small-pool-adaptive` feature (included in `production`),
+bound adaptive retention through `SmallSegmentPoolConfig`'s
+`adaptive_pool_segments` / `adaptive_pool_byte_cap` (defaults 64 segments /
+256 MiB), not through these baseline values. The retention figures above
+were measured under fixed caps and are retained as historical measurements,
+not as bounds under the adaptive feature.
 
 **Large-cache axis (`LargeCachePolicy`) — every value is a decay FLOOR,
 not an RSS bound (see `budget_bytes` above for an actual cap):**
@@ -342,7 +361,7 @@ first touch); returning it lowers RSS. The defaults favour speed for bursts that
 | `.headroom_bytes` (large cache, default 256 MiB per heap) | A freed Large block (above ~253 KiB, rounded up to whole 4 MiB segments) is kept in the heap's cache; the time decay gives cached bytes above this floor back to the OS | The same large sizes are allocated again soon after being freed | **256 MiB decay floor plus learned adaptive extra, bounded by the heap's recent peak of live Large bytes; `budget_bytes` remains the hard ceiling** | Many threads each touch Large blocks and the sum of floors is too much for the machine (lower it), or a burst is bigger than the floor and is re-faulted every round (raise it) |
 | `.budget_bytes` (large cache, default unbounded) | Hard ceiling on cached bytes per heap: a free that would exceed it evicts the oldest cached spans first; `0` turns the cache off | — | A burst bigger than the ceiling is partly re-reserved and re-faulted | You need a real RSS bound for the Large cache (containers) |
 | `.decay_interval_ms` / `.decay_rate_percent` (default 1000 ms / 10 %) | Each due interval releases this fraction of the bytes above the decay target (the floor plus the learned adaptive extra), at least 75 % after a quiet interval under adaptive retention; checked on Large allocs/frees, never on a timer | — | Faster decay = less memory held, more re-faults on the next burst | Bursts repeat less often than every few intervals, so the cache has shrunk before they return (raise the interval), or memory must go back sooner (lower it, or raise the rate) |
-| `.pool(SmallSegmentPoolConfig…)` (default 4 segments / 16 MiB per heap) | Empty 4 MiB small-block segments are kept, with their free lists, up to `min(pool_segments, pool_byte_cap / 4 MiB)`; the rest go back to the OS. A kept segment is reused only by the size classes it already has free blocks for | Small-block bursts of the same sizes grow and shrink a heap repeatedly | That many committed segments per heap | A heap re-grows by more than 16 MiB every cycle in the same sizes (raise both numbers together); a workload that switches sizes gains nothing ([details](#tuning-the-small-segment-pool-alloc-decommit)) |
+| `.pool(SmallSegmentPoolConfig…)` (baseline default 4 segments / 16 MiB per heap; under `production`'s `small-pool-adaptive` the adaptive target may rise to 64 segments / 256 MiB) | Empty 4 MiB small-block segments are kept, with their free lists, up to the resolved retention cap: `min(pool_segments, pool_byte_cap / 4 MiB)` in builds without `small-pool-adaptive`; under it, the adaptive target is bounded instead by the independent `adaptive_pool_segments` / `adaptive_pool_byte_cap` knobs (default 64 segments / 256 MiB), and the baseline `min(...)` does NOT cap the adaptive target — setting either baseline knob to `0` disables the pool entirely. A kept segment is reused only by the size classes it already has free blocks for | Small-block bursts of the same sizes grow and shrink a heap repeatedly | That many committed segments per heap (at the adaptive ceiling: up to 256 MiB per heap) | A heap re-grows by more than 16 MiB every cycle in the same sizes (raise both numbers together, and the `adaptive_pool_*` knobs too if you need to bound adaptive retention); a workload that switches sizes gains nothing ([details](#tuning-the-small-segment-pool-alloc-decommit)) |
 | `.depot_budget_bytes` (default 1 MiB per heap) | Full magazines of freed small blocks are parked up to this budget instead of going back to segment free lists | A free burst is followed by an alloc burst of the same sizes | The budget per heap | Memory per thread matters more than this path (`0` turns it off) |
 | `.route_pin_cache_slots` (default 32, process-wide) | Per-thread cache used when a block is freed by a thread other than the one that allocated it | Producer/consumer threads free into many owners' segments | ≈ 0.29 MiB per slot per freeing thread | Many cross-thread owners per freeing thread (raise) or many idle producer threads (lower) |
 | `.huge_page_after_segments` (Linux, default 4, process-wide) | From the N-th small segment of the process on, new small segments are advised `MADV_HUGEPAGE`; `0` never advises | A heap grows large and touches its memory densely | Up to 2 MiB extra RSS per lightly used segment | Strict RSS limits (`0`), or a large heap from the start (lower it) |
@@ -367,7 +386,7 @@ distances yields the retention that would have prevented 90 % of recent mistakes
 learned extra, never more than the heap's own recent peak of live Large bytes, and opens extension slots (up to 256 total)
 only under that target. It starts as the base cache (no byte budget unless you set `budget_bytes`). When the habit
 stops (an interval with no mistakes and little use of the retained memory) the extra halves each interval and decay releases
-3/4 of the excess per step, returning memory toward the `headroom_bytes` floor. To use the old fixed 8-slot behavior, build without `large-cache-adaptive` and `large-cache-extended` (there is no runtime mode switch); use the other `production` features: `alloc-global alloc-xthread alloc-decommit fastbin alloc-segment-directory primordial-lazy-commit`. J14 C2's warm 2 GiB free/re-alloc rounds ran at mimalloc speed (sefer/mi 0.96–1.17) versus 27–67× slower without; its formal NO-GO was solely the Windows many-16x128 MiB A/A cell (0.949–1.000) not containing 1, accepted by the owner on 2026-11-25. The separate Windows A/B found `large` x/base 0.655 (0.602–0.712) and x/mi 0.952 (0.803–1.128); ratios only meaningful (CPU-capped run). See [`docs/perf/P217_ADAPTIVE_PROMOTION.md`](docs/perf/P217_ADAPTIVE_PROMOTION.md) for the bounded interpretation and full data.
+3/4 of the excess per step, returning memory toward the `headroom_bytes` floor. To use the old fixed 8-slot behavior, build without `large-cache-adaptive` and `large-cache-extended` (there is no runtime mode switch); use the other `production` features: `alloc-global alloc-xthread alloc-decommit fastbin alloc-segment-directory small-pool-adaptive primordial-lazy-commit`. J14 C2's warm 2 GiB free/re-alloc rounds ran at mimalloc speed (sefer/mi 0.96–1.17) versus 27–67× slower without; its formal NO-GO was solely the Windows many-16x128 MiB A/A cell (0.949–1.000) not containing 1, accepted by the owner on 2026-11-25. The separate Windows A/B found `large` x/base 0.655 (0.602–0.712) and x/mi 0.952 (0.803–1.128); ratios only meaningful (CPU-capped run). See [`docs/perf/P217_ADAPTIVE_PROMOTION.md`](docs/perf/P217_ADAPTIVE_PROMOTION.md) for the bounded interpretation and full data.
 
 ```rust
 use sefer_alloc::{SeferAlloc, LargeCacheConfig, LargeCacheMode};
@@ -401,7 +420,9 @@ static GLOBAL: SeferAlloc = SeferAlloc::with_config(CONFIG);
 | `.mode(M)` | `Lazy` | Decay trigger. **`Lazy`** — the only mode — event-driven: above headroom, the first eligible call primes a nonzero-interval timer; subsequent clock checks occur every 64th eligible large alloc/free and process bounded catch-up inline. A zero interval bypasses the stride and runs one step per eligible call, including the first. No background thread, idle process pays nothing. `LargeCacheMode` is `#[non_exhaustive]`, leaving room for a future background-scavenger mode as a non-breaking addition. |
 
 The table lists the `LargeCacheConfig` methods that set a number directly. The empty-segment pool is set through
-`.pool(SmallSegmentPoolConfig::new().pool_segments(N).pool_byte_cap(B))` (default **4 segments / 16 MiB**; see
+`.pool(SmallSegmentPoolConfig::new().pool_segments(N).pool_byte_cap(B))` (baseline default **4 segments / 16 MiB**; under
+`production`'s `small-pool-adaptive` these baseline knobs do NOT bound the adaptive retention ceiling — chain
+`.adaptive_pool_segments(...)` / `.adaptive_pool_byte_cap(...)` for that; see
 [Tuning the small-segment pool](#tuning-the-small-segment-pool-alloc-decommit)) and the named bundles of
 `SmallPoolPolicy` / `LargeCachePolicy` through [`Profile`](#named-profiles-profile-alloc-decommit).
 
@@ -413,15 +434,16 @@ large it can get, and what bounds it, so a deployment can add up the worst case 
 | Setting | Scope | Most memory it can hold | What shrinks it |
 |---|---|---|---|
 | `.headroom_bytes` / `.budget_bytes` / `.decay_*` (large-segment cache; adaptive retention is enabled in `production`) | per heap (per thread) | decay floor `headroom_bytes` (default 256 MiB), plus learned extra bounded by recent peak live Large bytes; `budget_bytes` is a hard ceiling | decay ticks on large allocs and frees; quiet intervals forget learned extra |
-| `.pool(pool_segments, pool_byte_cap)` (empty small segments) | per heap | `min(pool_segments, pool_byte_cap / 4 MiB)` × 4 MiB, committed (default 16 MiB) | decay on allocator activity, not while the thread is idle; `trim`, thread exit |
+| `.pool(pool_segments, pool_byte_cap)` (empty small segments; baseline default 16 MiB, adaptive ceiling 256 MiB under `production`'s `small-pool-adaptive`) | per heap | without `small-pool-adaptive`: `min(pool_segments, pool_byte_cap / 4 MiB)` × 4 MiB committed (default 16 MiB); under `production`'s `small-pool-adaptive` the adaptive target instead rises toward the 64 segments / 256 MiB ceiling — the baseline `min(...)` does NOT cap it (set the `adaptive_pool_*` knobs to bound it, or a baseline knob to `0` to disable) | decay on allocator activity, not while the thread is idle; `trim`, thread exit |
 | `.depot_budget_bytes` (parked magazines) | per heap | the budget (default 1 MiB) plus the fixed 241,408 B floor | decay on cold events; `trim`, thread exit |
 | `.route_pin_cache_slots` (foreign-free route cache) | per freeing thread, count set process-wide | slots × ≈ 0.29 MiB of route descriptors (default 32 slots ≈ 9.3 MiB) | a miss sweeps dead entries; thread exit |
 | `.huge_page_after_segments` (Linux huge pages) | per process | up to 2 MiB per hinted segment that is only lightly touched; none below the threshold | the kernel splits or reclaims under pressure; segment release |
 | `.huge_page_mode` / `.huge_page_budget_bytes` (Large-block huge pages, opt-in) | per process | with `Always`: up to 2 MiB per touched 2 MiB region of every advised Large block, within the budget of advised bytes if one is set | the kernel splits or reclaims under pressure; the advice ends with the mapping (its charge is returned after the unmap) |
 
 Totals multiply by the number of live heaps or freeing threads: 32 threads at the defaults can hold up to 32 × (16 MiB
-pool + 1.2 MiB depot) of small-block memory plus the large-cache floors and route caches of the threads that free
-across threads. Per-heap settings are fixed when a thread's heap is first created ("first claim wins"; a recycled heap
+baseline pool + 1.2 MiB depot) of small-block memory plus the large-cache floors and route caches of the threads that free
+across threads — and under `production`'s `small-pool-adaptive`, each heap's small-pool share can additionally grow toward
+its 256 MiB adaptive ceiling when segments empty and regrow. Per-heap settings are fixed when a thread's heap is first created ("first claim wins"; a recycled heap
 keeps its settings and a conflicting request is counted by `config_conflicts_total()`); the route cache slot count is
 process-wide and the first config materialised wins.
 
@@ -1642,7 +1664,7 @@ acceptance; the historical throughput tables above are not a fresh GO verdict.
 ## Verification evidence
 
 This is a verification-first project, but the terminal-sidecar snapshot still
-needs its acceptance run. The present tree contains **522 integration test files**,
+needs its acceptance run. The present tree contains **523 integration test files**,
 **107 example binaries**, **35 benches**, and **28 root Loom models**
 in `tests/`, plus two member-crate
 real-type suites; **3 libFuzzer targets** in `fuzz/`
@@ -1652,7 +1674,7 @@ and support modules. Nested helpers and fixtures are not separate integration ta
 
 | Tool | What it proves | Where in repo |
 |---|---|---|
-| Unit / integration tests | Construction, edge cases, end-to-end behaviour | `tests/*.rs` (522 files) |
+| Unit / integration tests | Construction, edge cases, end-to-end behaviour | `tests/*.rs` (523 files) |
 | Examples | Executable soak, burn-in, RSS, and macro verification harnesses | `examples/*.rs` (107 files) |
 | Benches | Reproducible performance and gate harnesses | `benches/*.rs` (35 files) |
 | `proptest` differential | Op-stream agreement with a reference model (M1–M4) | `tests/alloc_core_differential.rs`, `tests/differential.rs` |
@@ -1693,8 +1715,9 @@ The full safety stack and the relationship between layers is documented in
 | `alloc-decommit` | `alloc-core` | Return empty-segment payload pages to OS + `SegmentTable` slot-recycle | off | long-running / DBMS workloads |
 | `numa-aware` | `alloc-core` | NUMA-node stamping + local-node preference (Linux `mbind`, Windows `VirtualAllocExNuma`) | off | multi-socket NUMA hardware |
 | `fastbin` | `alloc-global + alloc-xthread` | Per-thread magazine (tcache) fast path — array-based per-class pop/push, M2 protected by hot-metadata oracles (no block-body touch) | off (on under `production`) | server-churn / mixed-size multi-threaded workloads |
-| **`production`** | `alloc-global + alloc-xthread + alloc-decommit + fastbin + alloc-segment-directory + primordial-lazy-commit + large-cache-adaptive` | Intended long-running bundle; terminal-sidecar acceptance and new performance gates are still pending. Explicit `start_maintenance()` is required for autonomous ownerless progress. | off | Evaluate with the current release-readiness gates before deployment. |
+| **`production`** | `alloc-global + alloc-xthread + alloc-decommit + fastbin + alloc-segment-directory + primordial-lazy-commit + large-cache-adaptive + small-pool-adaptive` | Intended long-running bundle; terminal-sidecar acceptance and new performance gates are still pending. Explicit `start_maintenance()` is required for autonomous ownerless progress. | off | Evaluate with the current release-readiness gates before deployment. |
 | `large-cache-adaptive` | `large-cache-extended` | Learns Large-cache retention from reuse; up to 256 total slots within learned target | off (on under `production`) | default long-running bundle; omit `large-cache-adaptive` and `large-cache-extended` for fixed 8-slot behavior |
+| `small-pool-adaptive` | `alloc-decommit` | Lets the empty-small-segment pool grow its retention target adaptively, up to a 64 segments / 256 MiB ceiling, when a heap actually empties and regrows segments (task #282); the baseline 4 / 16 MiB config knobs stay unchanged | off (on under `production`) | long-running bundle; workload evidence is G1-shape-specific (see `docs/perf/OPEN_ITEMS.md` item 159) — the mechanism is NOT exercised by G1 `regrow` |
 | `alloc-stats` | `alloc-core` | Per-hit **diagnostic** counters: bumps `stats().tcache_hits` (magazine) and `stats().large_cache_hits` (large cache) on each hit. Default OFF and **NOT** in `production` — the per-hit increment is compiled out of the churn/large-cache hot paths, and without it those two `stats()` fields read `0` (all other `stats()` fields are unaffected). The counter storage lives in the shared registry slot, so toggling this never changes layout/ABI. | off | you poll `stats().tcache_hits` / `.large_cache_hits` and want the real hit counts (add alongside `production`) |
 | `hardened` | `fastbin` | Opt-in own-thread interior-pointer guard, rejecting non-block starts; detected Small free-list corruption (bad head or continuation, cycle) aborts the process after a stderr line instead of returning null. It does not make duplicate or invalid foreign frees legal; the old X7 ring generation path was removed with the ring. | off | Extra misuse detection, subject to current acceptance gates. |
 | `misuse-checks` | — | Checks that reject a contract violation (double free, foreign or interior pointer, a layout that differs from the allocation's, an old layout larger than the block): the per-block state byte, the payload-start and bump bounds, the flush and reclaim guards, the realloc and Large-free address checks. **Needed only when unsafe code can pass such a pointer; safe code cannot.** Without it a release build runs none of them and such a call is undefined behaviour, as the `GlobalAlloc` contract allows (debug builds keep them and abort on a hit). | off in `production`; on in `hardened` | unsafe code, FFI, untrusted pointers |
@@ -1776,8 +1799,18 @@ it, or an explicit drain releases it. Its default
 (`SmallSegmentPoolConfig::DEFAULT` = `pool_segments=4,
 pool_byte_cap=16 MiB`) is deliberately **RSS-conservative** — it caps
 both how many empty segments are retained (4) and how much committed
-RSS the pool holds (16 MiB). Setting either knob to `0` disables the
-pool entirely (immediate release of every empty small segment).
+RSS the pool holds (16 MiB). Under `production`'s `small-pool-adaptive`
+feature (task #282) the pool's retention *target* may additionally grow
+adaptively, up to a 64 segments / 256 MiB ceiling, when a heap actually
+empties and regrows segments; the baseline knobs above are unchanged, but
+**an explicit `.pool_segments(n)` / `.pool_byte_cap(n)` does NOT bound
+the adaptive ceiling** — the two knob pairs are independent. To cap the
+adaptive retention, also set `.adaptive_pool_segments(...)` and/or
+`.adaptive_pool_byte_cap(...)` (defaults 64 segments / 256 MiB when
+unset; explicit values, including `Some(0)`, are honoured verbatim).
+Setting either baseline knob to `0` disables the
+pool entirely (immediate release of every empty small segment, adaptively
+included).
 Raising these knobs therefore only helps a **same-class** working-set
 that churns allocations across a segment boundary (allocate N, free N,
 reallocate N, ...); it does not accelerate a class-switching or
@@ -1801,6 +1834,13 @@ const CONFIG: LargeCacheConfig = LargeCacheConfig::new().pool(POOL);
 static GLOBAL: SeferAlloc = SeferAlloc::with_config(CONFIG);
 ```
 
+Under `production`'s `small-pool-adaptive`, the baseline knobs above do
+NOT bound the adaptive retention ceiling: to also cap the adaptive
+target, chain `.adaptive_pool_segments(...)` / `.adaptive_pool_byte_cap(...)`
+onto the same `SmallSegmentPoolConfig` (unset adaptive fields resolve to
+64 segments / 256 MiB; explicit values, including `Some(0)`, are honoured
+verbatim; setting a baseline knob to `0` disables the pool adaptively too).
+
 **Measured benefit** (stated narrowly — do not generalize beyond the
 shape that was measured): on the 1024-byte allocate/free
 churn-with-teardown workload at batch size 120, the paired
@@ -1823,8 +1863,11 @@ Without successful startup, retention persists until further allocation
 pressure, explicit trim or thread exit. See
 [`docs/perf/R27_3_POOL_RETENTION_GATE.md`](docs/perf/R27_3_POOL_RETENTION_GATE.md).
 
-**Trap — both knobs must move together.** The effective runtime cap is
-`min(pool_segments, pool_byte_cap / SEGMENT)` where `SEGMENT` = 4 MiB.
+**Trap — both knobs must move together.** The effective runtime BASELINE cap is
+`min(pool_segments, pool_byte_cap / SEGMENT)` where `SEGMENT` = 4 MiB
+(under `production`'s `small-pool-adaptive` the adaptive retention target
+is additionally governed by the independent `adaptive_pool_*` knobs — see
+the note above; these baseline knobs do not bound it).
 With the default `pool_byte_cap = 16 MiB`, `pool_byte_cap / SEGMENT`
 already equals 4, so a lone `.pool_segments(8)` (without also raising
 `.pool_byte_cap(...)`) resolves to `min(8, 4) = 4` — a **silent no-op**
@@ -1855,8 +1898,8 @@ teardown) gained 22 % at 8 segments (see above). **Rule of thumb:** keep the def
 cycle divided by 4 MiB), accept N × 4 MiB × (number of heaps) of retained memory, and verify the change on your own workload.
 Read the resolved value back with `SeferAlloc::dbg_current_pool_cap()` (`bench-internals`) when you measure.
 
-**How much is retained, and for how long.** The cap of one heap is `min(pool_segments, pool_byte_cap / 4 MiB)` segments, so the
-most a heap keeps is that many times 4 MiB; the total is that figure times the number of heaps (threads) that ever filled
+**How much is retained, and for how long.** Without `small-pool-adaptive`, the cap of one heap is `min(pool_segments, pool_byte_cap / 4 MiB)` segments, so the
+most a heap keeps is that many times 4 MiB; under `production`'s `small-pool-adaptive` the adaptive target can rise beyond that, bounded by the `adaptive_pool_*` knobs (64 segments / 256 MiB by default). The baseline total is that figure times the number of heaps (threads) that ever filled
 their pool. Retention is temporary, not permanent: a pooled segment is released one at a time, oldest first, whenever the
 owning thread reaches a cold path (a small-segment reserve miss, or a large alloc, free or reclaim) at least one decay interval
 (`decay_interval_ms`, default 1000 ms) after the previous release. The release is driven by the thread's own operations: a

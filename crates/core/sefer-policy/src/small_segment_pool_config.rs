@@ -42,13 +42,18 @@
 //! ## Bounded — no permanent pin
 //!
 //! The pool is a strict, small cap (`pool_segments`, default 4) governed
-//! additionally by a byte ceiling (`pool_byte_cap`, default 16 MiB). When a
+//! additionally by a byte ceiling (`pool_byte_cap`, default 16 MiB). (Under
+//! the `small-pool-adaptive` feature the retention *target* may rise above
+//! these baseline defaults, up to the adaptive ceiling — see "Default
+//! values" below; the baseline knobs remain as described here.) When a
 //! segment empties and the pool is already full, the emptying segment is
 //! released immediately (today's behaviour) — the pool never holds MORE than
 //! its cap at any instant, mid-scan or otherwise. This bounded retention is
 //! what keeps the `regression_c3_unbounded_recycle` guarantee ("no unbounded /
 //! permanent pinning of table slots") intact: at most `pool_segments` slots are
-//! ever retained, and every retained slot is reusable (its free-list blocks
+//! ever retained (baseline builds; under `small-pool-adaptive`, at most the
+//! resolved adaptive ceiling, forced to zero if either baseline knob is 0),
+//! and every retained slot is reusable (its free-list blocks
 //! are popped by a later same-class `find_segment_with_free` hit — never by
 //! `reserve_small_segment`, which always reserves fresh) or drainable
 //! (evicted + recycled). See that test for the explicit bounded-retention +
@@ -63,6 +68,25 @@
 //! |---|---|---|
 //! | `pool_segments` | `4` | retain at most 4 empty small segments |
 //! | `pool_byte_cap` | `16 MiB` | …and at most 16 MiB of committed pool RSS |
+//!
+//! With the `small-pool-adaptive` feature, two further optional knobs exist
+//! (`adaptive_pool_segments`, `adaptive_pool_byte_cap`), defaulting (when
+//! unset) to the adaptive targets **64 segments / 256 MiB** — a ceiling the
+//! adaptive retention aims for, not the baseline cap. The interplay:
+//!
+//! - The adaptive **effective hard ceiling** is
+//!   `min(resolved adaptive_pool_segments, resolved adaptive_pool_byte_cap / SEGMENT)`
+//!   — the adaptive target never exceeds it.
+//! - That adaptive ceiling is additionally **forced to zero when EITHER
+//!   baseline knob resolves to zero**: `.pool_segments(0)` OR
+//!   `.pool_byte_cap(0)` disables the pool entirely, even adaptively.
+//! - The baseline knobs keep their 4 / 16 MiB defaults, and explicit baseline
+//!   `Some(..)` values retain their meaning unchanged — but note: an explicit
+//!   `pool_segments` / `pool_byte_cap` does **NOT** bound the adaptive
+//!   ceiling. The two knob pairs are independent; to bound the adaptive
+//!   retention you must also set `adaptive_pool_segments` and/or
+//!   `adaptive_pool_byte_cap` (or set one baseline knob to `0` to disable the
+//!   pool entirely, including adaptively).
 //!
 //! Setting EITHER knob to `0` disables the pool entirely — every empty small
 //! segment is released immediately, byte-for-byte the pre-Mechanism-2 (task
@@ -100,25 +124,37 @@
 #[cfg(feature = "alloc-decommit")]
 #[derive(Copy, Clone, Debug)]
 pub struct SmallSegmentPoolConfig {
-    /// Maximum number of empty small segments retained in the pool. `None`
+    /// Maximum number of empty small segments retained in the pool (the
+    /// BASELINE cap; with `small-pool-adaptive` it does not bound the adaptive
+    /// retention ceiling — see the adaptive knobs). `None`
     /// uses the default (4). `Some(0)` disables the pool (immediate release —
-    /// the pre-Mechanism-2 behaviour). `Some(n > 0)` caps retention at `n`
+    /// the pre-Mechanism-2 behaviour). `Some(n > 0)` caps baseline retention at
+    /// `n`
     /// segments (subject also to `pool_byte_cap`).
     pub pool_segments: Option<usize>,
 
-    /// Maximum committed bytes held by the pool. `None` uses the default
+    /// Maximum committed bytes held by the pool (the BASELINE cap; with
+    /// `small-pool-adaptive` it does not bound the adaptive retention
+    /// ceiling). `None` uses the default
     /// (16 MiB). `Some(0)` disables the pool. `Some(n > 0)` caps the pool's
     /// committed RSS; since every small segment is exactly `SEGMENT` bytes, the
-    /// effective segment cap is `min(pool_segments, pool_byte_cap / SEGMENT)`.
+    /// effective BASELINE segment cap is `min(pool_segments, pool_byte_cap /
+    /// SEGMENT)` (in non-adaptive builds this is the only cap; under
+    /// `small-pool-adaptive` the adaptive target is bounded by the independent
+    /// adaptive knobs instead).
     pub pool_byte_cap: Option<usize>,
 
     /// Optional adaptive retention ceiling, in segments. Present only with the
-    /// `small-pool-adaptive` feature. Unset resolves to the baseline cap.
+    /// `small-pool-adaptive` feature. Unset resolves to the adaptive default
+    /// (64 segments); an explicit `Some(..)`, including `Some(0)`, is honoured
+    /// verbatim.
     #[cfg(feature = "small-pool-adaptive")]
     pub adaptive_pool_segments: Option<usize>,
 
     /// Optional adaptive retention byte ceiling. Present only with the
-    /// `small-pool-adaptive` feature. Unset resolves to the baseline byte cap.
+    /// `small-pool-adaptive` feature. Unset resolves to the adaptive default
+    /// (256 MiB); an explicit `Some(..)`, including `Some(0)`, is honoured
+    /// verbatim.
     #[cfg(feature = "small-pool-adaptive")]
     pub adaptive_pool_byte_cap: Option<usize>,
 }
@@ -140,15 +176,42 @@ impl SmallSegmentPoolConfig {
     /// Default pool byte ceiling: 16 MiB (= 4 × the 4 MiB `SEGMENT`).
     pub const DEFAULT_POOL_BYTE_CAP: usize = 16 * 1024 * 1024;
 
-    /// The default configuration — pool ENABLED at the production defaults
-    /// (4 segments / 16 MiB). Equivalent to `SmallSegmentPoolConfig::new()`.
+    /// Default ADAPTIVE retention ceiling, in segments (only with the
+    /// `small-pool-adaptive` feature): 64.
+    #[cfg(feature = "small-pool-adaptive")]
+    pub const DEFAULT_ADAPTIVE_POOL_SEGMENTS: usize = 64;
+
+    /// Default ADAPTIVE byte ceiling (only with the `small-pool-adaptive`
+    /// feature): 256 MiB.
+    #[cfg(feature = "small-pool-adaptive")]
+    pub const DEFAULT_ADAPTIVE_POOL_BYTE_CAP: usize = 256 * 1024 * 1024;
+
+    /// The default configuration — all fields `None`, so the pool is ENABLED
+    /// at the resolved defaults. Equivalent to `SmallSegmentPoolConfig::new()`.
+    ///
+    /// Resolved values (feature-aware):
+    ///
+    /// - Baseline cap: **4 segments / 16 MiB** (`DEFAULT_POOL_SEGMENTS` /
+    ///   `DEFAULT_POOL_BYTE_CAP`) — the static hard cap in every build WITHOUT
+    ///   `small-pool-adaptive`.
+    /// - With the `small-pool-adaptive` feature, the unset adaptive fields
+    ///   resolve to the adaptive ceiling **64 segments / 256 MiB**
+    ///   (`DEFAULT_ADAPTIVE_POOL_SEGMENTS` /
+    ///   `DEFAULT_ADAPTIVE_POOL_BYTE_CAP`) — an adaptive ceiling distinct from
+    ///   (and above) the baseline cap; the baseline 4 / 16 is NOT the hard cap
+    ///   in such builds. The adaptive effective hard ceiling is
+    ///   `min(adaptive_pool_segments, adaptive_pool_byte_cap / SEGMENT)`, and
+    ///   is forced to zero when EITHER baseline knob resolves to zero.
     ///
     /// This is what `production` gets with no explicit opt-in: `SeferAlloc::new`
     /// → `LargeCacheConfig::DEFAULT` → this `DEFAULT`.
     pub const DEFAULT: Self = Self::new();
 
-    /// Construct a config with all knobs at their defaults (pool enabled,
-    /// 4 segments / 16 MiB).
+    /// Construct a config with every field `None` (pool enabled). Resolved
+    /// defaults: baseline cap 4 segments / 16 MiB; with the
+    /// `small-pool-adaptive` feature the unset adaptive fields additionally
+    /// resolve to the adaptive ceiling 64 segments / 256 MiB (which is a
+    /// ceiling above the baseline cap, not the baseline itself).
     #[must_use]
     #[inline]
     pub const fn new() -> Self {
@@ -170,9 +233,16 @@ impl SmallSegmentPoolConfig {
     /// threaded through the pooled segments' own headers, not a fixed-size
     /// array, so there is no compile-time upper bound to silently clamp
     /// against) — subject only to [`pool_byte_cap`](Self::pool_byte_cap): the
-    /// resolved cap is `min(pool_segments, pool_byte_cap / SEGMENT)`. A very
+    /// resolved BASELINE cap is
+    /// `min(pool_segments, pool_byte_cap / SEGMENT)`. A very
     /// large `pool_segments` with the default (or a small) byte cap is
     /// therefore still bounded by the byte budget, not by this knob alone.
+    ///
+    /// With the `small-pool-adaptive` feature this knob does NOT bound the
+    /// adaptive retention ceiling: set [`adaptive_pool_segments`](Self::adaptive_pool_segments)
+    /// and/or [`adaptive_pool_byte_cap`](Self::adaptive_pool_byte_cap) to bound
+    /// that (or pass `0` here to disable the pool entirely, adaptively
+    /// included).
     ///
     /// Default: 4.
     #[must_use]
@@ -185,8 +255,12 @@ impl SmallSegmentPoolConfig {
     /// Set the maximum committed bytes held by the pool.
     ///
     /// `0` disables the pool. Since every small segment is exactly `SEGMENT`
-    /// (4 MiB), the effective segment cap is
+    /// (4 MiB), the effective BASELINE segment cap is
     /// `min(pool_segments, pool_byte_cap / SEGMENT)`.
+    ///
+    /// With the `small-pool-adaptive` feature this knob does NOT bound the
+    /// adaptive retention ceiling; set the `adaptive_pool_*` knobs to bound
+    /// that. Passing `0` here disables the pool entirely, adaptively included.
     ///
     /// Default: 16 MiB.
     #[must_use]
@@ -198,8 +272,13 @@ impl SmallSegmentPoolConfig {
 
     /// Set an optional hard ceiling for adaptive retention, in whole segments.
     /// The adaptive feature uses `min(this, u32::MAX)`; when unset it resolves
-    /// to the baseline `pool_segments`/`pool_byte_cap` cap. Available only with the
-    /// `small-pool-adaptive` feature.
+    /// to the ADAPTIVE default of 64 segments
+    /// ([`Self::DEFAULT_ADAPTIVE_POOL_SEGMENTS`]) — the adaptive ceiling, NOT
+    /// the baseline `pool_segments`/`pool_byte_cap` cap (4 / 16 MiB). The
+    /// adaptive effective hard ceiling is
+    /// `min(resolved adaptive_pool_segments, resolved adaptive_pool_byte_cap /
+    /// SEGMENT)`, and it is forced to zero when EITHER baseline knob resolves
+    /// to zero. Available only with the `small-pool-adaptive` feature.
     #[cfg(feature = "small-pool-adaptive")]
     #[must_use]
     #[inline]
@@ -217,24 +296,38 @@ impl SmallSegmentPoolConfig {
         self
     }
 
-    /// Resolve adaptive byte ceiling, defaulting to the baseline pool byte cap.
+    /// Resolve adaptive byte ceiling. Falls back to the adaptive default
+    /// (256 MiB, [`Self::DEFAULT_ADAPTIVE_POOL_BYTE_CAP`]) when unset; an
+    /// explicit `Some(bytes)` — including `Some(0)` — is always honoured
+    /// verbatim. This is the adaptive TARGET ceiling, independent of the
+    /// baseline byte cap; the adaptive effective HARD ceiling is the smaller
+    /// of [`resolved_adaptive_pool_segments`](Self::resolved_adaptive_pool_segments)
+    /// and this value divided by `SEGMENT`, additionally forced to zero when
+    /// EITHER baseline knob resolves to zero (`.pool_segments(0)` or
+    /// `.pool_byte_cap(0)` disables the pool even adaptively).
     #[cfg(feature = "small-pool-adaptive")]
     #[must_use]
     #[inline]
     pub const fn resolved_adaptive_pool_byte_cap(&self) -> usize {
         match self.adaptive_pool_byte_cap {
             Some(v) => v,
-            None => self.resolved_pool_byte_cap(),
+            None => Self::DEFAULT_ADAPTIVE_POOL_BYTE_CAP,
         }
     }
 
+    /// Resolve adaptive segment ceiling. Falls back to the adaptive default
+    /// (64, [`Self::DEFAULT_ADAPTIVE_POOL_SEGMENTS`]) when unset; an explicit
+    /// `Some(n)` — including `Some(0)` — is always honoured verbatim. The
+    /// adaptive TARGET never exceeds the effective hard ceiling
+    /// `min(this value, resolved_adaptive_pool_byte_cap / SEGMENT)`, which is
+    /// additionally forced to zero when EITHER baseline knob resolves to zero.
     #[cfg(feature = "small-pool-adaptive")]
     #[must_use]
     #[inline]
     pub const fn resolved_adaptive_pool_segments(&self) -> usize {
         match self.adaptive_pool_segments {
             Some(v) => v,
-            None => self.resolved_pool_segments(),
+            None => Self::DEFAULT_ADAPTIVE_POOL_SEGMENTS,
         }
     }
 

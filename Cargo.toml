@@ -443,6 +443,10 @@ large-cache-extended = ["alloc-decommit", "sefer-policy?/large-cache-extended", 
 # 248 slots (256 in total). Included in `production`.
 large-cache-adaptive = ["large-cache-extended", "sefer-segment?/large-cache-adaptive", "sefer-alloc-core?/large-cache-adaptive"]
 small-pool-adaptive = ["alloc-decommit", "sefer-policy?/small-pool-adaptive", "sefer-segment?/small-pool-adaptive", "sefer-alloc-core?/small-pool-adaptive", "sefer-registry?/small-pool-adaptive"]
+# Task #282: under `small-pool-adaptive`, the small-pool retention target
+# ceiling adapts up to the adaptive defaults of 64 segments / 256 MiB; the
+# BASELINE pool defaults remain 4 segments / 16 MiB, and a zero on either
+# baseline cap still disables pool retention entirely.
 
 # Phase P2/P4/P7 per-thread magazine cache (tcache) layered over
 # `alloc-global`. 0.3.0 (task A2): now ALSO pulls in `alloc-xthread`. Without
@@ -455,7 +459,7 @@ small-pool-adaptive = ["alloc-decommit", "sefer-policy?/small-pool-adaptive", "s
 # `alloc-xthread` supplies owner identity and terminal publication; `fastbin`
 # must never build without that cross-thread ownership protocol.
 fastbin = ["alloc-global", "alloc-xthread", "sefer-platform?/fastbin", "sefer-segment?/fastbin", "sefer-alloc-core?/fastbin", "sefer-registry?/fastbin"]
-# Seven-feature production bundle (listed below), excluding diagnostic features
+# Eight-feature production bundle (listed below), excluding diagnostic features
 # `alloc-stats`, `internals`, and `bench-internals`. The allocator uses
 # authoritative sidecar terminal bits and owner maintenance, not the retired
 # per-class dirty-ring protocol.
@@ -467,7 +471,7 @@ fastbin = ["alloc-global", "alloc-xthread", "sefer-platform?/fastbin", "sefer-se
 # it), and such a call is undefined behaviour, as the contract allows. Off in
 # `production`; included in `hardened`.
 misuse-checks = ["sefer-segment?/misuse-checks", "sefer-alloc-core?/misuse-checks", "sefer-registry?/misuse-checks"]
-production = ["alloc-global", "alloc-xthread", "alloc-decommit", "fastbin", "alloc-segment-directory", "primordial-lazy-commit", "large-cache-adaptive"]
+production = ["alloc-global", "alloc-xthread", "alloc-decommit", "fastbin", "alloc-segment-directory", "primordial-lazy-commit", "large-cache-adaptive", "small-pool-adaptive"]
 
 # R34-3 (task #522, release-stabilization audit finding B1): a REAL semver
 # boundary for the `alloc_core` / `global` / `registry` modules, replacing

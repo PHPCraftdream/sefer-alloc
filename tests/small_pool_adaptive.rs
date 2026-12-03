@@ -291,11 +291,18 @@ fn zero_cap_release_bound_is_not_payload_decommit_count() {
         "zero-cap release leaves no decommitted retained payload"
     );
 
-    let fixed = LargeCacheConfig::new().pool(
-        SmallSegmentPoolConfig::new()
-            .pool_segments(2)
-            .pool_byte_cap(2 * SEGMENT),
-    );
+    // Fixed-cap control: retention must settle at the explicit baseline cap.
+    // Explicit adaptive values equal to that resolved baseline (2 segments /
+    // 2 x SEGMENT bytes) keep the adaptive ceiling from raising retention
+    // above 2 segments without a zero ceiling short-circuiting the adaptive
+    // code path (both adaptive knobs must be set).
+    let fixed_pool = SmallSegmentPoolConfig::new()
+        .pool_segments(2)
+        .pool_byte_cap(2 * SEGMENT);
+    let fixed_pool = fixed_pool
+        .adaptive_pool_segments(2)
+        .adaptive_pool_byte_cap(2 * SEGMENT);
+    let fixed = LargeCacheConfig::new().pool(fixed_pool);
     let mut fixed = AllocCore::new_with_config(fixed).expect("fixed control");
     let (ptrs, segments) = spread(&mut fixed, layout, 160_000);
     assert!(segments >= 10);

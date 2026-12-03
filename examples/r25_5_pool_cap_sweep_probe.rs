@@ -338,11 +338,20 @@ fn ac_run_latency_batch(ac: &mut AllocCore, layout: Layout, batch_size: usize) {
 // ---------------------------------------------------------------------------
 
 fn config_for(pool_segments: usize) -> LargeCacheConfig {
-    LargeCacheConfig::new().pool(
-        SmallSegmentPoolConfig::new()
-            .pool_segments(pool_segments)
-            .pool_byte_cap(GENEROUS_POOL_BYTE_CAP),
-    )
+    // Fixed-cap sweep: explicit adaptive values equal to the arm's resolved
+    // baseline cap (pool_segments segments / pool_segments x 4 MiB bytes)
+    // keep the adaptive ceiling from re-capping the swept baseline pool now
+    // that `production` enables `small-pool-adaptive`, without a zero
+    // ceiling short-circuiting the adaptive code path (both adaptive knobs
+    // must be set).
+    let pool = SmallSegmentPoolConfig::new()
+        .pool_segments(pool_segments)
+        .pool_byte_cap(GENEROUS_POOL_BYTE_CAP);
+    #[cfg(feature = "small-pool-adaptive")]
+    let pool = pool
+        .adaptive_pool_segments(pool_segments)
+        .adaptive_pool_byte_cap(pool_segments * 4 * 1024 * 1024);
+    LargeCacheConfig::new().pool(pool)
 }
 
 // ---------------------------------------------------------------------------

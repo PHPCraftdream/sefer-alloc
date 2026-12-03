@@ -1,15 +1,29 @@
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::time::Instant;
 
+/// Build-time OFF arm for the task #222 paired judge
+/// (`WJ_SMALL_POOL_ADAPTIVE_OFF=1`): keeps the explicit 4 / 16 MiB baseline
+/// pool with BOTH adaptive ceilings pinned to that same resolved baseline
+/// (4 / 16 MiB), so the OFF arm reproduces fixed 4 / 16 MiB retention even
+/// though `production` now always turns `small-pool-adaptive` on. The ON arm
+/// stays at 32 segments / 32 x 4 MiB.
+#[cfg(feature = "small-pool-adaptive")]
+const ADAPTIVE_OFF: bool = matches!(option_env!("WJ_SMALL_POOL_ADAPTIVE_OFF"), Some(_));
+
 #[cfg(feature = "small-pool-adaptive")]
 static SEFER: sefer_alloc::SeferAlloc = sefer_alloc::SeferAlloc::with_config(
-    sefer_alloc::LargeCacheConfig::DEFAULT.pool(
-        sefer_alloc::SmallSegmentPoolConfig::new()
+    sefer_alloc::LargeCacheConfig::DEFAULT.pool(match ADAPTIVE_OFF {
+        true => sefer_alloc::SmallSegmentPoolConfig::new()
+            .pool_segments(4)
+            .pool_byte_cap(4 << 22)
+            .adaptive_pool_segments(4)
+            .adaptive_pool_byte_cap(4 << 22),
+        false => sefer_alloc::SmallSegmentPoolConfig::new()
             .pool_segments(4)
             .pool_byte_cap(4 << 22)
             .adaptive_pool_segments(32)
             .adaptive_pool_byte_cap(32 << 22),
-    ),
+    }),
 );
 #[cfg(not(feature = "small-pool-adaptive"))]
 static SEFER: sefer_alloc::SeferAlloc = sefer_alloc::SeferAlloc::new();
@@ -43,12 +57,21 @@ const fn parse_usize(v: &str) -> usize {
 // retained instead of released, so no release happens inside `free`. CF-1 sweeps
 // the pool size through the same arm.
 static SEFER_POOL: sefer_alloc::SeferAlloc = sefer_alloc::SeferAlloc::with_config(
+    // Fixed-ceiling diagnostic arm: explicit adaptive values equal to the
+    // resolved baseline cap (POOL_N segments / POOL_N x 4 MiB bytes) keep the
+    // adaptive default ceiling of 64 from re-capping the 1024-segment
+    // baseline pool now that `production` enables `small-pool-adaptive`.
     sefer_alloc::LargeCacheConfig::DEFAULT
-        .pool(
-            sefer_alloc::SmallSegmentPoolConfig::new()
+        .pool({
+            let pool = sefer_alloc::SmallSegmentPoolConfig::new()
                 .pool_segments(POOL_N)
-                .pool_byte_cap(POOL_N << 22),
-        )
+                .pool_byte_cap(POOL_N << 22);
+            #[cfg(feature = "small-pool-adaptive")]
+            let pool = pool
+                .adaptive_pool_segments(POOL_N)
+                .adaptive_pool_byte_cap(POOL_N << 22);
+            pool
+        })
         .huge_page_after_segments(THP_N),
 );
 static MI: mimalloc::MiMalloc = mimalloc::MiMalloc;
@@ -753,7 +776,7 @@ pub(super) fn run_main() {
         feature = "alloc-decommit",
         feature = "small-pool-adaptive"
     ))]
-    let p222_adaptive_ceiling_req = 32;
+    let p222_adaptive_ceiling_req = if ADAPTIVE_OFF { 4 } else { 32 };
     #[cfg(all(
         feature = "internals",
         feature = "bench-internals",

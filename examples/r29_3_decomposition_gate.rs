@@ -65,7 +65,21 @@ const WARMUP: usize = 20;
 
 fn main() {
     let _ = bootstrap::ensure();
-    let mut lease = HeapRegistry::dbg_claim_lease().expect("HeapRegistry::claim returned null");
+    // Fixed-cap measurement: the pre-fill loop below assumes the pool
+    // saturates at the resolved BASELINE cap (its `pool_cap + 2` iterations
+    // must all land past admission). Explicit adaptive values equal to that
+    // resolved baseline (4 segments / 16 MiB) keep the adaptive ceiling from
+    // raising admission above the cap now that `production` enables
+    // `small-pool-adaptive`, without a zero ceiling short-circuiting the
+    // adaptive code path (both knobs must be set).
+    let pool = sefer_alloc::SmallSegmentPoolConfig::new();
+    #[cfg(feature = "small-pool-adaptive")]
+    let pool = pool
+        .adaptive_pool_segments(4)
+        .adaptive_pool_byte_cap(16 * 1024 * 1024);
+    let mut lease =
+        HeapRegistry::dbg_claim_lease_with_config(sefer_alloc::LargeCacheConfig::new().pool(pool))
+            .expect("HeapRegistry::claim returned null");
     let heap: &mut HeapCore = lease.core();
 
     let pool_cap = heap.dbg_pool_cap();
