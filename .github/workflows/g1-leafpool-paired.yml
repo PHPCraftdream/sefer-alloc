@@ -1,9 +1,9 @@
 name: g1-leafpool-paired
 
-# Measurement branch only, never merged: this file name already exists on main (the dispatch API only finds workflow
-# files that exist on the default branch), its contents here are the recipe of docs/perf/RP2_OWNER_PHASE_JUDGE_RUN.md:
-# the paired remote-free owner-phase judge, SeferAlloc against mimalloc, one process per cell, arm and repetition,
-# two timing modes (total and tail), 144 processes. Manual only; the raw JSON lines are uploaded.
+# Measurement branch only, never merged (the file name exists on main so that the dispatch API finds it). Follow-up of
+# the RP2 owner-phase run: where do the extra instructions and cache misses of SeferAlloc come from in the remote-free
+# wave and in the owner re-allocation? Whole-process Callgrind with the cache simulator of the rp2 judge (mode total),
+# both arms, three shapes, per-function annotation and an instruction-level map of the top missing loads. Manual only.
 
 on:
   workflow_dispatch:
@@ -12,109 +12,97 @@ permissions:
   contents: read
 
 jobs:
-  sweep:
-    name: RP2 owner-phase paired judge (Linux)
+  cg:
+    name: RP2 judge under Callgrind, sefer vs mimalloc (Linux)
     runs-on: ubuntu-latest
-    timeout-minutes: 150
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@stable
-      - name: Record the machine and the commit
+      - name: Install valgrind and binutils
         run: |
-          git rev-parse HEAD
-          uname -a
-          nproc
-          grep -m1 'model name' /proc/cpuinfo
-          grep -E 'MemTotal|MemAvailable' /proc/meminfo
-          cat /sys/kernel/mm/transparent_hugepage/enabled || true
-          cat /sys/kernel/mm/transparent_hugepage/defrag || true
-      - name: Build the two arms and smoke each once
+          sudo apt-get update -qq
+          sudo apt-get install -y valgrind binutils
+          valgrind --version
+      - name: Build both arms with inline debug info, run under Callgrind
         run: |
           set -euo pipefail
-          mkdir -p target/rp2/bin
-          CARGO_TARGET_DIR=target/rp2-sefer RUSTFLAGS='--cfg r19_sidecar_summary_oracle' \
+          mkdir -p target/rp2cg
+          CARGO_PROFILE_RELEASE_DEBUG=limited CARGO_PROFILE_RELEASE_STRIP=none CARGO_TARGET_DIR=target/rp2-sefer RUSTFLAGS='--cfg r19_sidecar_summary_oracle' \
             cargo build --release --example rp2_owner_phase_judge --features production,internals,bench-internals
-          cp target/rp2-sefer/release/examples/rp2_owner_phase_judge target/rp2/bin/rp2-sefer
-          CARGO_TARGET_DIR=target/rp2-mi RUSTFLAGS='--cfg rp2_mimalloc' \
+          cp target/rp2-sefer/release/examples/rp2_owner_phase_judge target/rp2cg/rp2-sefer
+          CARGO_PROFILE_RELEASE_DEBUG=limited CARGO_PROFILE_RELEASE_STRIP=none CARGO_TARGET_DIR=target/rp2-mi RUSTFLAGS='--cfg rp2_mimalloc' \
             cargo build --release --example rp2_owner_phase_judge --features production,internals,bench-internals
-          cp target/rp2-mi/release/examples/rp2_owner_phase_judge target/rp2/bin/rp2-mi
-          sha256sum target/rp2/bin/* | tee target/rp2/bin.sha256
-          # one smoke cell per arm before the full loop (prints the raw record; any failure aborts here, early)
-          target/rp2/bin/rp2-sefer 4 64 1 total
-          target/rp2/bin/rp2-mi 4 64 1 total
-      - name: Paired rotation, both timing modes, and the reducer
-        run: |
-          set -euo pipefail
-          # stdin: one raw judge record; argv: rep launch_order cell_id.
-          # Validates the record is exactly one JSON object, injects the driver wrapper
-          # fields, prints one compact JSON line. Any problem exits nonzero, which
-          # aborts the whole step (set -e + pipefail).
-          wrap() {
-            node -e '
-              const [rep, order, cell] = process.argv.slice(1);
-              let d = "";
-              process.stdin.setEncoding("utf8");
-              process.stdin.on("data", (c) => { d += c; });
-              process.stdin.on("end", () => {
-                const lines = d.split("\n").filter((l) => l.trim().length > 0);
-                if (lines.length !== 1) {
-                  console.error(`rp2 runner: expected exactly one JSON record, got ${lines.length}`);
-                  process.exit(3);
-                }
-                let r;
-                try { r = JSON.parse(lines[0]); } catch (e) {
-                  console.error(`rp2 runner: invalid JSON: ${e.message}`);
-                  process.exit(3);
-                }
-                for (const f of ["seed", "input_checksum", "output_checksum"]) {
-                  if (typeof r[f] !== "string") {
-                    console.error(`rp2 runner: ${f} must be a decimal string (u64 identity), got ${typeof r[f]}`);
-                    process.exit(3);
-                  }
-                }
-                r.rep = Number(rep); r.launch_order = Number(order); r.cell_id = cell;
-                process.stdout.write(JSON.stringify(r) + "\n");
-              });
-            ' "$1" "$2" "$3"
-          }
+          cp target/rp2-mi/release/examples/rp2_owner_phase_judge target/rp2cg/rp2-mi
+          sha256sum target/rp2cg/rp2-* | tee target/rp2cg/bin.sha256
+          cat > target/rp2cg/probe.mjs <<'PROBE_EOF'
+          // Map the hottest instructions of one event of a Callgrind output (dump-instr=yes) back to source with addr2line and objdump.
+          // Usage: node p664-instr-probe.mjs <callgrind.out> <binary> <event> <topN> <loadBase hex, e.g. 0x108000>
+          import fs from 'node:fs';
+          import { execFileSync } from 'node:child_process';
 
-          shapes=("4 64" "16 64" "64 64" "16 1024")
-          run_mode() {
-            local mode=$1 out=$2 order=0 rep seed s bs cell rec got arms bin
-            : > "$out"; local B=target/rp2/bin
-            for rep in 1 2 3 4 5 6 7 8 9; do
-              seed=$(( 0x5EED0000 + rep ))
-              for si in 0 1 2 3; do
-                read -r s bs <<< "${shapes[$si]}"; cell="${mode}_S${s}_B${bs}"
-                if (( (rep + si) % 2 == 0 )); then arms=(sefer mimalloc); else arms=(mimalloc sefer); fi
-                for arm in "${arms[@]}"; do
-                  case "$arm" in sefer) bin=$B/rp2-sefer ;; mimalloc) bin=$B/rp2-mi ;; esac
-                  rec=$("$bin" "$s" "$bs" "$seed" "$mode")
-                  printf '%s' "$rec" | wrap "$rep" "$order" "$cell" >> "$out"
-                  order=$((order + 1))
-                done
+          const [out, bin, event, topNArg, baseArg] = process.argv.slice(2);
+          const topN = Number(topNArg || 20);
+          const base = BigInt(baseArg || '0x108000');
+          let names = null, posCount = 0, fn = '', skip = false;
+          const acc = new Map();
+          for (const l of fs.readFileSync(out, 'utf8').split('\n')) {
+            if (l.startsWith('events:')) { names = l.slice(7).trim().split(/\s+/); continue; }
+            if (l.startsWith('positions:')) { posCount = l.slice(10).trim().split(/\s+/).length; continue; }
+            if (l.startsWith('fn=')) { fn = l.slice(3); continue; }
+            if (l.startsWith('calls=')) { skip = true; continue; }
+            if (!/^0x[0-9a-f]+ /.test(l)) continue;
+            if (skip) { skip = false; continue; }
+            const t = l.trim().split(/\s+/);
+            const addr = t[0];
+            const vals = t.slice(posCount).map(Number);
+            const v = vals[names.indexOf(event)] || 0;
+            if (!v) continue;
+            const key = addr;
+            const cur = acc.get(key) || { v: 0, fn };
+            cur.v += v;
+            acc.set(key, cur);
+          }
+          const rows = [...acc.entries()].sort((a, b) => b[1].v - a[1].v).slice(0, topN);
+          const total = [...acc.values()].reduce((a, r) => a + r.v, 0);
+          console.log(`event ${event}: ${acc.size} instructions with cost, total ${total.toLocaleString('en-US')}, load base ${base.toString(16)}`);
+          const run = (cmd, args) => { try { return execFileSync(cmd, args, { encoding: 'utf8', maxBuffer: 1 << 26 }); } catch (e) { return `ERR ${e.message}\n`; } };
+          for (const [addr, r] of rows) {
+            const vma = BigInt(addr) - base;
+            const hex = '0x' + vma.toString(16);
+            console.log(`\n=== ${r.v.toLocaleString('en-US')}  ${addr} (vma ${hex})  callgrind fn: ${r.fn.slice(0, 120)}`);
+            console.log(run('addr2line', ['-e', bin, '-i', '-f', '-C', hex]).trim().split('\n').map((x) => '   ' + x).join('\n'));
+            const lo = '0x' + (vma - 0x28n).toString(16);
+            const hi = '0x' + (vma + 0x8n).toString(16);
+            console.log(run('objdump', ['-d', '-C', '--no-show-raw-insn', `--start-address=${lo}`, `--stop-address=${hi}`, bin]).trim().split('\n').slice(-9).join('\n'));
+          }
+          PROBE_EOF
+          for shape in "4 64" "16 1024" "16 64"; do
+            read -r s bs <<< "$shape"
+            for arm in sefer mi; do
+              out=target/rp2cg/S${s}_B${bs}-${arm}
+              echo "=== S=$s B=$bs $arm"
+              valgrind --tool=callgrind --cache-sim=yes --I1=32768,8,64 --D1=32768,8,64 --LL=8388608,16,64 \
+                --dump-line=yes --dump-instr=yes --compress-strings=no --compress-pos=no --fair-sched=try --callgrind-out-file="$out.out" \
+                target/rp2cg/rp2-$arm "$s" "$bs" 1 total > "$out.stdout.txt" 2> "$out.stderr.txt" || echo "valgrind exit $? for $shape $arm"
+              tail -3 "$out.stderr.txt"
+              grep -E '^(events|summary):' "$out.out" || true
+              for ev in Ir DLmr D1mr DLmw; do
+                callgrind_annotate --show=Ir,I1mr,ILmr,Dr,D1mr,DLmr,Dw,D1mw,DLmw --sort=$ev --threshold=97 "$out.out" > "$out.annotate-$ev.txt" 2>&1 || true
               done
-              echo "rep $rep done ($mode): $order launches, seed $seed"
+              for ev in DLmr D1mr; do
+                node target/rp2cg/probe.mjs "$out.out" "target/rp2cg/rp2-$arm" "$ev" 16 0x0 > "$out.map-$ev.txt" 2>&1 || true
+              done
             done
-            got=$(grep -c . "$out")
-            echo "rp2 stats: mode=$mode launches=$order records=$got seeds=9 cells=4 shapes arms=2 reps=9"
-            test "$got" -eq "$order"
-          }
-
-          run_mode total target/rp2/raw-total.jsonl
-          run_mode tail  target/rp2/raw-tail.jsonl
-          node scripts/rp2_owner_phase_report.mjs --input target/rp2/raw-total.jsonl --out target/rp2/report-total --mode total
-          node scripts/rp2_owner_phase_report.mjs --input target/rp2/raw-tail.jsonl  --out target/rp2/report-tail  --mode tail
-          node scripts/rp2_owner_phase_report.mjs --input target/rp2/raw-total.jsonl --out target/rp2/report-total --mode total --check
-      - name: Upload the raw evidence
+          done
+          ls -la target/rp2cg | head -80
+      - name: Upload the evidence
         if: always()
         uses: actions/upload-artifact@v6
         with:
-          name: rp2-owner-phase-paired-raw
+          name: rp2-callgrind
           path: |
-            target/rp2/raw-total.jsonl
-            target/rp2/raw-tail.jsonl
-            target/rp2/report-total/
-            target/rp2/report-tail/
-            target/rp2/bin.sha256
-          if-no-files-found: error
+            target/rp2cg/*.txt
+            target/rp2cg/*.sha256
+            target/rp2cg/*.out
+          retention-days: 30
