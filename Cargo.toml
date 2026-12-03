@@ -138,7 +138,12 @@ sefer-platform = { path = "crates/platform/sefer-platform", version = "0.1" }
 # same task-#962 cfg-flag pattern; `numa_shim_mock` is set via
 # `RUSTFLAGS="--cfg numa_shim_mock"` and required IN ADDITION to the
 # `numa-aware-mock` feature by the mock-gated integration tests).
-unexpected_cfgs = { level = "warn", check-cfg = ['cfg(loom)', 'cfg(kani)', 'cfg(aligned_vmem_page_size_override)', 'cfg(numa_shim_mock)', 'cfg(r18_sidecar_scan_bench)', 'cfg(r19_sidecar_summary_oracle)', 'cfg(r19_prf01_producer_control)', 'cfg(r20_prf01_c3_producer_control)', 'cfg(r20_prf01_c3_oracle)', 'cfg(prf04_heap_reuse_oracle)', 'cfg(sefer_ghost)'] }
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(loom)', 'cfg(kani)', 'cfg(aligned_vmem_page_size_override)', 'cfg(numa_shim_mock)', 'cfg(r18_sidecar_scan_bench)', 'cfg(r19_sidecar_summary_oracle)', 'cfg(r19_prf01_producer_control)', 'cfg(r20_prf01_c3_producer_control)', 'cfg(r20_prf01_c3_oracle)', 'cfg(prf04_heap_reuse_oracle)',
+    # RP2 owner-phase paired judge: compile-time allocator-arm selector for
+    # `examples/rp2_owner_phase_judge.rs` (set via
+    # `RUSTFLAGS="--cfg rp2_mimalloc"` for the mimalloc binary; default build
+    # is the SeferAlloc arm). See that file's module doc.
+    'cfg(rp2_mimalloc)', 'cfg(sefer_ghost)'] }
 
 [lints]
 # Inherit the workspace-shared lint table above ([workspace.lints.rust]).
@@ -2877,4 +2882,43 @@ required-features = ["production"]
 # live heap, pin-cache churn, reclaim pauses. See docs/perf/g1_scan/*_PREREG.md.
 [[example]]
 name = "g1_rhythm_probe"
+required-features = ["production"]
+
+# RP2 (owner-phase paired judge): ONE source, TWO structurally separate
+# process binaries selected at COMPILE TIME via `--cfg rp2_mimalloc`
+# (`RUSTFLAGS`). A command-line arm cannot change a `#[global_allocator]`
+# static, so the arm split is compile-time: default build installs
+# `#[global_allocator] static GLOBAL: SeferAlloc`; the `rp2_mimalloc` build
+# installs `static GLOBAL: mimalloc::MiMalloc`. Each binary starts fresh and
+# runs the SAME workload: owner/main allocates S*blocks_per_segment
+# block_size-byte blocks (blocks per segment = floor(90% of 4 MiB /
+# block_size); S in {4,16,64} at 64 B, or S=16 at 1024 B; S is NEVER a thread
+# count), then EXACTLY 3 producer threads partition the System-stored address
+# list and foreign-free every pointer; the owner then re-allocates the same
+# count, timing every `alloc` call individually (max + nearest-rank p99).
+# All workload pointers AND host collections go through `std::alloc::System`
+# so the harness never feeds the global allocator under test. Sefer-arm
+# activation: `SeferAlloc::dbg_b4_collapse_counters()[3]` (successful foreign
+# publishes, >= 95% of workload frees asserted) and
+# `dbg_b4_u31_scan_counters`; actual Small record reclaim is proven ONLY
+# under the build-time `r19_sidecar_summary_oracle` cfg via
+# `sefer_alloc::registry::HeapCore::dbg_prf01_sidecar_oracle()` delta [3]
+# (null / not-asserted otherwise — successful publication is deliberately NOT
+# substituted for reclaim). THREE compile-time arms, ONE source: `mimalloc`
+# (`RUSTFLAGS="--cfg rp2_mimalloc"`); `sefer_oracle` (feature set includes
+# `internals` + `bench-internals` — counter observers + activation/reclaim
+# assertions live ONLY here); `sefer` (clean: NO `bench-internals`, all
+# Sefer-only observation fields JSON null, no activation assertions). The
+# clean arm exists because the oracle's process-wide counter is incremented by
+# every foreign free, i.e. on the path the wave times; the reducer reports
+# that perturbation separately and never as an allocator comparison.
+# Linux-only `minflt_fill`/`minflt_wave`/`minflt_owner` snapshots
+# (getrusage(RUSAGE_SELF), all threads, reported by EVERY arm) are taken at
+# phase boundaries, never inside timed loops; JSON null off Linux. Emits ONE raw JSON line per
+# process. Orchestration: the manual rotated bash loop in
+# docs/perf/RP2_OWNER_PHASE_JUDGE_RUN.md (no driver script) — two RUSTFLAGS
+# cfg builds; the driver adds `internals bench-internals` features ONLY for
+# the sefer_oracle binary. See the example file's module doc.
+[[example]]
+name = "rp2_owner_phase_judge"
 required-features = ["production"]
