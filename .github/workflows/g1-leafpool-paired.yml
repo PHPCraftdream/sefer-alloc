@@ -1,9 +1,9 @@
 name: g1-leafpool-paired
 
-# Measurement branch only, never merged (the file name exists on main so that the dispatch API finds it). Follow-up of
-# the RP2 owner-phase run and its Callgrind simulation (instructions and simulated misses do not explain a 2.18x
-# owner-phase gap in the 16 x 1024 B shape): page faults, peak RSS and memory system calls of the judge per arm and
-# shape, three repetitions. Manual only.
+# Measurement branch only, never merged: this file name already exists on main (the dispatch API only finds workflow
+# files that exist on the default branch), its contents here are the recipe of docs/perf/RP2_OWNER_PHASE_JUDGE_RUN.md:
+# the paired remote-free owner-phase judge, SeferAlloc against mimalloc, one process per cell, arm and repetition,
+# two timing modes (total and tail), 144 processes. Manual only; the raw JSON lines are uploaded.
 
 on:
   workflow_dispatch:
@@ -12,58 +12,109 @@ permissions:
   contents: read
 
 jobs:
-  census:
-    name: RP2 judge page-fault and system-call census, sefer vs mimalloc (Linux)
+  sweep:
+    name: RP2 owner-phase paired judge (Linux)
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 150
     steps:
       - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@stable
-      - name: Install perf and strace
+      - name: Record the machine and the commit
         run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y strace linux-tools-common linux-tools-generic || true
-          sudo apt-get install -y "linux-tools-$(uname -r)" || true
-      - name: Build both arms and take the census
+          git rev-parse HEAD
+          uname -a
+          nproc
+          grep -m1 'model name' /proc/cpuinfo
+          grep -E 'MemTotal|MemAvailable' /proc/meminfo
+          cat /sys/kernel/mm/transparent_hugepage/enabled || true
+          cat /sys/kernel/mm/transparent_hugepage/defrag || true
+      - name: Build the two arms and smoke each once
         run: |
           set -euo pipefail
-          mkdir -p target/rp2f
+          mkdir -p target/rp2/bin
           CARGO_TARGET_DIR=target/rp2-sefer RUSTFLAGS='--cfg r19_sidecar_summary_oracle' \
             cargo build --release --example rp2_owner_phase_judge --features production,internals,bench-internals
-          cp target/rp2-sefer/release/examples/rp2_owner_phase_judge target/rp2f/rp2-sefer
+          cp target/rp2-sefer/release/examples/rp2_owner_phase_judge target/rp2/bin/rp2-sefer
           CARGO_TARGET_DIR=target/rp2-mi RUSTFLAGS='--cfg rp2_mimalloc' \
             cargo build --release --example rp2_owner_phase_judge --features production,internals,bench-internals
-          cp target/rp2-mi/release/examples/rp2_owner_phase_judge target/rp2f/rp2-mi
-          sha256sum target/rp2f/rp2-* | tee target/rp2f/bin.sha256
-          PERF=""
-          for c in $(find /usr -type f -name perf -perm -u+x 2>/dev/null); do
-            if "$c" --version > /dev/null 2>&1; then PERF="$c"; break; fi
-          done
-          echo "perf binary: ${PERF:-none}"
-          vm() { grep -E '^(pgfault|thp_|pgmajfault|pgfree|pgalloc_normal)' /proc/vmstat; }
-          for rep in 1 2 3; do
-            for shape in "4 64" "16 64" "64 64" "16 1024"; do
-              read -r s bs <<< "$shape"
-              for arm in sefer mi; do
-                out=target/rp2f/S${s}_B${bs}-${arm}-r${rep}
-                vm > "$out.vmstat.before.txt"
-                /usr/bin/time -v -o "$out.time.txt" target/rp2f/rp2-$arm "$s" "$bs" 1 total > "$out.stdout.txt" 2> "$out.stderr.txt"
-                vm > "$out.vmstat.after.txt"
-                if [ -n "$PERF" ]; then
-                  sudo "$PERF" stat -x, -e page-faults,minor-faults,major-faults,task-clock -o "$out.perfstat.txt" target/rp2f/rp2-$arm "$s" "$bs" 1 total > /dev/null 2>&1 || true
-                fi
-                if [ "$rep" = 1 ]; then
-                  strace -f -c -o "$out.strace.txt" target/rp2f/rp2-$arm "$s" "$bs" 1 total > /dev/null 2>&1 || true
-                fi
-                echo "S=$s B=$bs $arm r$rep: $(grep -E 'Maximum resident|Minor \(reclaiming' "$out.time.txt" | tr -s ' \t' ' ' | tr '\n' ';')"
+          cp target/rp2-mi/release/examples/rp2_owner_phase_judge target/rp2/bin/rp2-mi
+          sha256sum target/rp2/bin/* | tee target/rp2/bin.sha256
+          # one smoke cell per arm before the full loop (prints the raw record; any failure aborts here, early)
+          target/rp2/bin/rp2-sefer 4 64 1 total
+          target/rp2/bin/rp2-mi 4 64 1 total
+      - name: Paired rotation, both timing modes, and the reducer
+        run: |
+          set -euo pipefail
+          # stdin: one raw judge record; argv: rep launch_order cell_id.
+          # Validates the record is exactly one JSON object, injects the driver wrapper
+          # fields, prints one compact JSON line. Any problem exits nonzero, which
+          # aborts the whole step (set -e + pipefail).
+          wrap() {
+            node -e '
+              const [rep, order, cell] = process.argv.slice(1);
+              let d = "";
+              process.stdin.setEncoding("utf8");
+              process.stdin.on("data", (c) => { d += c; });
+              process.stdin.on("end", () => {
+                const lines = d.split("\n").filter((l) => l.trim().length > 0);
+                if (lines.length !== 1) {
+                  console.error(`rp2 runner: expected exactly one JSON record, got ${lines.length}`);
+                  process.exit(3);
+                }
+                let r;
+                try { r = JSON.parse(lines[0]); } catch (e) {
+                  console.error(`rp2 runner: invalid JSON: ${e.message}`);
+                  process.exit(3);
+                }
+                for (const f of ["seed", "input_checksum", "output_checksum"]) {
+                  if (typeof r[f] !== "string") {
+                    console.error(`rp2 runner: ${f} must be a decimal string (u64 identity), got ${typeof r[f]}`);
+                    process.exit(3);
+                  }
+                }
+                r.rep = Number(rep); r.launch_order = Number(order); r.cell_id = cell;
+                process.stdout.write(JSON.stringify(r) + "\n");
+              });
+            ' "$1" "$2" "$3"
+          }
+
+          shapes=("4 64" "16 64" "64 64" "16 1024")
+          run_mode() {
+            local mode=$1 out=$2 order=0 rep seed s bs cell rec got arms bin
+            : > "$out"; local B=target/rp2/bin
+            for rep in 1 2 3 4 5 6 7 8 9; do
+              seed=$(( 0x5EED0000 + rep ))
+              for si in 0 1 2 3; do
+                read -r s bs <<< "${shapes[$si]}"; cell="${mode}_S${s}_B${bs}"
+                if (( (rep + si) % 2 == 0 )); then arms=(sefer mimalloc); else arms=(mimalloc sefer); fi
+                for arm in "${arms[@]}"; do
+                  case "$arm" in sefer) bin=$B/rp2-sefer ;; mimalloc) bin=$B/rp2-mi ;; esac
+                  rec=$("$bin" "$s" "$bs" "$seed" "$mode")
+                  printf '%s' "$rec" | wrap "$rep" "$order" "$cell" >> "$out"
+                  order=$((order + 1))
+                done
               done
+              echo "rep $rep done ($mode): $order launches, seed $seed"
             done
-          done
-          ls target/rp2f | wc -l
-      - name: Upload the evidence
+            got=$(grep -c . "$out")
+            echo "rp2 stats: mode=$mode launches=$order records=$got seeds=9 cells=4 shapes arms=2 reps=9"
+            test "$got" -eq "$order"
+          }
+
+          run_mode total target/rp2/raw-total.jsonl
+          run_mode tail  target/rp2/raw-tail.jsonl
+          node scripts/rp2_owner_phase_report.mjs --input target/rp2/raw-total.jsonl --out target/rp2/report-total --mode total
+          node scripts/rp2_owner_phase_report.mjs --input target/rp2/raw-tail.jsonl  --out target/rp2/report-tail  --mode tail
+          node scripts/rp2_owner_phase_report.mjs --input target/rp2/raw-total.jsonl --out target/rp2/report-total --mode total --check
+      - name: Upload the raw evidence
         if: always()
         uses: actions/upload-artifact@v6
         with:
-          name: rp2-census
-          path: target/rp2f/*.txt
-          retention-days: 30
+          name: rp2-owner-phase-paired-raw
+          path: |
+            target/rp2/raw-total.jsonl
+            target/rp2/raw-tail.jsonl
+            target/rp2/report-total/
+            target/rp2/report-tail/
+            target/rp2/bin.sha256
+          if-no-files-found: error

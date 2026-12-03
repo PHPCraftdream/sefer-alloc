@@ -624,6 +624,48 @@ impl SharedPtrs<'_> {
     }
 }
 
+// ── Minor page faults of the whole process (all threads), Linux only ────────
+
+#[cfg(target_os = "linux")]
+fn minflt() -> u64 {
+    #[repr(C)]
+    struct Timeval {
+        tv_sec: i64,
+        tv_usec: i64,
+    }
+    #[repr(C)]
+    struct Rusage {
+        ru_utime: Timeval,
+        ru_stime: Timeval,
+        ru_maxrss: i64,
+        ru_ixrss: i64,
+        ru_idrss: i64,
+        ru_isrss: i64,
+        ru_minflt: i64,
+        ru_majflt: i64,
+        ru_nswap: i64,
+        ru_inblock: i64,
+        ru_oublock: i64,
+        ru_msgsnd: i64,
+        ru_msgrcv: i64,
+        ru_nsignals: i64,
+        ru_nvcsw: i64,
+        ru_nivcsw: i64,
+    }
+    extern "C" {
+        fn getrusage(who: i32, usage: *mut Rusage) -> i32;
+    }
+    // SAFETY: plain C struct of integers; getrusage(RUSAGE_SELF = 0) fills it.
+    let mut r: Rusage = unsafe { core::mem::zeroed() };
+    let rc = unsafe { getrusage(0, &mut r) };
+    assert_eq!(rc, 0, "getrusage failed");
+    r.ru_minflt as u64
+}
+#[cfg(not(target_os = "linux"))]
+fn minflt() -> u64 {
+    0
+}
+
 // ── One cell ────────────────────────────────────────────────────────────────
 
 fn run_cell(cell: &Cell) -> Result<(), String> {
@@ -632,6 +674,7 @@ fn run_cell(cell: &Cell) -> Result<(), String> {
 
     // Whole-cycle timing starts BEFORE the initial owner fill (including
     // host-storage construction inside `owner_alloc_timed`).
+    let mf0 = minflt();
     let cycle_start = Instant::now();
 
     // Phase 1 — owner allocates every block (timing mode per argv).
@@ -642,6 +685,7 @@ fn run_cell(cell: &Cell) -> Result<(), String> {
         Mode::Total => owner_alloc_timed::<false>(n, layout),
     };
 
+    let mf1 = minflt();
     // Activation snapshot BEFORE the wave (sefer arm; mimalloc arm zeros).
     let collapse_before = collapse_counters();
     let u31_before = u31_counters();
@@ -702,6 +746,7 @@ fn run_cell(cell: &Cell) -> Result<(), String> {
     });
     wave_result?;
     let wave_ns = wave_start.elapsed().as_nanos();
+    let mf2 = minflt();
 
     // Wave-crossing activation snapshot AFTER the wave, BEFORE owner
     // re-allocation: B4_FOREIGN_PUBLISH_OK [3] is incremented by the wave's
@@ -739,6 +784,7 @@ fn run_cell(cell: &Cell) -> Result<(), String> {
     // re-allocation finishes, BEFORE any cleanup/free (and before any
     // post-measurement snapshot work).
     let full_cycle_ns = cycle_start.elapsed().as_nanos();
+    let mf3 = minflt();
 
     // Owner-phase activation snapshot, AFTER re-allocation, BEFORE cleanup.
     // Discovery reclaims happen in THIS phase, so the reclaim oracle delta
@@ -832,7 +878,7 @@ fn run_cell(cell: &Cell) -> Result<(), String> {
     // Raw JSON: ONE line, emitted after every timed region and snapshot.
     println!(
         "{{\"schema\":\"rp2_owner_phase_judge\",\"schema_version\":1,\
-         \"arm\":\"{ARM}\",\"rp2_mimalloc_cfg\":{},\"mode\":\"{}\",\
+         \"arm\":\"{ARM}\",\"rp2_mimalloc_cfg\":{},\"mode\":\"{}\",\"minflt_fill\":{},\"minflt_wave\":{},\"minflt_owner\":{},\
          \"S\":{},\"block_size\":{},\"producers\":{},\"seed\":\"{}\",\
          \"blocks_total\":{},\"blocks_per_segment\":{},\
          \"segment_bytes\":{},\"occupancy_num\":{},\"occupancy_den\":{},\
@@ -850,6 +896,9 @@ fn run_cell(cell: &Cell) -> Result<(), String> {
          \"sidecar_oracle_present\":{},\"sefer_stats_present\":{}}}",
         cfg!(rp2_mimalloc),
         cell.mode.as_str(),
+        mf1 - mf0,
+        mf2 - mf1,
+        mf3 - mf2,
         cell.s,
         cell.block_size,
         PRODUCERS,
