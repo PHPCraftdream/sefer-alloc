@@ -1,8 +1,12 @@
 name: g1-fault-profile
 
-# Measurement branch only, never merged. Question: does the hosted Linux runner expose the hardware
-# performance counters (cycles, instructions, cache and TLB misses) to `perf stat`? Manual only; no cargo,
-# no repository code runs: a user-space busy loop is counted three times.
+# Measurement branch only, never merged (it occupies the dispatchable slot of g1-fault-profile because the
+# dispatch API only finds workflow files that exist on the default branch). Hardware performance counters are
+# NOT exposed on the hosted runner (run 47050449835: "The cycles:u event is not supported"), so the cache
+# footprint of the G1 growth scenarios is measured in simulation instead: the whole g1_wild_judge process of
+# every scenario and arm runs under Callgrind with the cache simulator (instructions, L1 and last-level data
+# misses, per function). The simulator is deterministic and has no prefetcher and no TLB model, so it gives a
+# footprint and miss-count comparison of the two allocators, not a time prediction. Manual only.
 
 on:
   workflow_dispatch:
@@ -11,40 +15,58 @@ permissions:
   contents: read
 
 jobs:
-  probe:
-    name: PMU availability probe (Linux hosted runner)
+  callgrind:
+    name: G1 cache simulation, sefer vs mimalloc (Linux, Callgrind)
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 170
     steps:
-      - name: Record the machine
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Record the machine and the commit
         run: |
+          git rev-parse HEAD
           uname -a
           nproc
           grep -m1 'model name' /proc/cpuinfo
-          grep -c hypervisor /proc/cpuinfo || true
-          cat /proc/sys/kernel/perf_event_paranoid || true
-          lscpu | head -30 || true
-      - name: Install perf
+          grep -E 'MemTotal|MemAvailable' /proc/meminfo
+          cat /sys/kernel/mm/transparent_hugepage/enabled || true
+      - name: Install valgrind
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y linux-tools-common linux-tools-generic || true
-          sudo apt-get install -y "linux-tools-$(uname -r)" || true
-          find /usr -type f -name perf 2>/dev/null || true
-      - name: Count the hardware events
+          sudo apt-get install -y valgrind
+          valgrind --version
+      - name: Build the judge example (line tables only, same code as the judge)
+        run: CARGO_PROFILE_RELEASE_DEBUG=line-tables-only CARGO_PROFILE_RELEASE_STRIP=none cargo build --release --example g1_wild_judge --features production
+      - name: Run every scenario and arm under Callgrind with the cache simulator
         run: |
-          PERF=""
-          for c in $(find /usr -type f -name perf -perm -u+x 2>/dev/null); do
-            if "$c" --version > /dev/null 2>&1; then PERF="$c"; break; fi
+          mkdir -p target/g1-callgrind
+          BIN=target/release/examples/g1_wild_judge
+          sha256sum "$BIN" | tee target/g1-callgrind/bin.sha256
+          for rep in 1 2; do
+            for sc in grow64 grow1k growmix regrow wild phase large; do
+              for arm in sefer mi; do
+                out=target/g1-callgrind/${sc}-${arm}-r${rep}
+                echo "=== $sc $arm rep $rep"
+                date -u +%T
+                timeout 1500 valgrind --tool=callgrind --cache-sim=yes --I1=32768,8,64 --D1=32768,8,64 --LL=8388608,16,64 \
+                  --dump-line=yes --dump-instr=no --compress-strings=no --compress-pos=no --callgrind-out-file="$out.out" \
+                  "$BIN" "$sc" "$arm" 1 1 > "$out.stdout.txt" 2> "$out.stderr.txt" || echo "valgrind exit $? for $sc $arm rep $rep"
+                cat "$out.stdout.txt" | head -3
+                tail -4 "$out.stderr.txt"
+                grep -E '^(events|summary|totals):' "$out.out" || true
+                if [ "$rep" = 1 ] && [ -f "$out.out" ]; then
+                  for ev in Ir D1mr DLmr D1mw DLmw; do
+                    callgrind_annotate --show=Ir,I1mr,ILmr,Dr,D1mr,DLmr,Dw,D1mw,DLmw --sort=$ev --threshold=97 "$out.out" > "$out.annotate-$ev.txt" 2>&1 || true
+                  done
+                fi
+              done
+            done
           done
-          echo "perf binary: ${PERF:-none}"
-          [ -n "$PERF" ] || exit 0
-          "$PERF" --version
-          sudo "$PERF" list hw cache 2>&1 | head -60 || true
-          for i in 1 2 3; do
-            echo "=== pass $i (events as the judge would use them, user space only)"
-            sudo "$PERF" stat -x, -e cycles:u,instructions:u,cache-references:u,cache-misses:u,L1-dcache-loads:u,L1-dcache-load-misses:u,dTLB-loads:u,dTLB-load-misses:u,LLC-load-misses:u,branch-misses:u -- awk 'BEGIN{for(i=0;i<30000000;i++)s+=i; print s}' 2>&1 || true
-          done
-          echo "=== kernel and user together"
-          sudo "$PERF" stat -x, -e cycles,instructions,cache-misses -- awk 'BEGIN{for(i=0;i<30000000;i++)s+=i; print s}' 2>&1 || true
-          echo "=== software events (control)"
-          sudo "$PERF" stat -x, -e task-clock,page-faults -- awk 'BEGIN{for(i=0;i<30000000;i++)s+=i; print s}' 2>&1 || true
+          ls -la target/g1-callgrind | head -100
+      - name: Upload the evidence
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: g1-callgrind-${{ github.run_id }}
+          path: target/g1-callgrind/
+          retention-days: 30
