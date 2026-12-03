@@ -1,11 +1,11 @@
 name: g1-fault-profile
 
-# Measurement branch only, never merged (occupies the dispatchable slot of g1-fault-profile.yml). Follow-up of run
-# 47051375717: whole-process Callgrind with the cache simulator showed that SeferAlloc takes about 2.8x the
-# last-level data read misses of mimalloc in growmix, inside flush_class_internal and lane_bank_chance (reads that
-# the inlined line table attributes only to core::ptr::read). This run maps the hottest missing instructions back to
-# source: Callgrind with --dump-instr=yes for growmix and grow64, then addr2line (with inline frames) and objdump of
-# the top instructions per event. Manual only.
+# Measurement branch only, never merged (occupies the dispatchable slot of g1-fault-profile.yml). Question from the
+# Callgrind runs 47051375717 and 47054098913: every cold read of SeferAlloc's growmix free path is a read of a
+# per-segment header line at a fixed offset of a 4 MiB-aligned segment (kind byte and live count in the first line,
+# the size-class free-list heads at +0x1400), so all those lines compete for the same cache sets. This probe measures
+# on the hosted runner what a dependent load of such a line costs against the same number of lines at staggered
+# offsets or in a dense array. No repository code runs; the probe is a single rustc-compiled file. Manual only.
 
 on:
   workflow_dispatch:
@@ -14,91 +14,134 @@ permissions:
   contents: read
 
 jobs:
-  instr:
-    name: G1 cache-miss instruction map, sefer vs mimalloc (Linux, Callgrind)
+  probe:
+    name: Segment-header cache-set aliasing probe (Linux hosted runner)
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v5
-      - uses: dtolnay/rust-toolchain@stable
-      - name: Install valgrind and binutils
+      - name: Record the machine
         run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y valgrind binutils
-          valgrind --version
-          addr2line --version | head -1
-      - name: Build the judge example (inline frames in the debug info, same code)
-        run: CARGO_PROFILE_RELEASE_DEBUG=limited CARGO_PROFILE_RELEASE_STRIP=none cargo build --release --example g1_wild_judge --features production
-      - name: Run under Callgrind with instruction-level output
+          uname -a
+          nproc
+          grep -m1 'model name' /proc/cpuinfo
+          lscpu | grep -iE 'L1d|L2|L3|Thread|Core|Socket|Model name' || true
+          cat /sys/kernel/mm/transparent_hugepage/enabled || true
+          getconf PAGESIZE
+      - name: Build and run the probe
         run: |
-          mkdir -p target/g1-instr
-          BIN=target/release/examples/g1_wild_judge
-          sha256sum "$BIN" | tee target/g1-instr/bin.sha256
-          readelf -h "$BIN" | grep -E 'Type|Entry' | tee target/g1-instr/elf.txt
-          cat > target/g1-instr/probe.mjs <<'EOF'
-          // Map the hottest instructions of one event of a Callgrind output (dump-instr=yes) back to source with addr2line and objdump.
-          // Usage: node p664-instr-probe.mjs <callgrind.out> <binary> <event> <topN> <loadBase hex, e.g. 0x108000>
-          import fs from 'node:fs';
-          import { execFileSync } from 'node:child_process';
+          mkdir -p target/alias
+          cat > target/alias/probe.rs <<'EOF'
+          // Measurement probe, not part of the allocator: what does a read of one hot line per 4 MiB-aligned segment cost when
+          // every segment keeps that line at the SAME offset (as every SeferAlloc segment header does) compared with the same
+          // number of lines at staggered offsets or in one dense array (what a side table would give)?
+          //
+          // A pointer chase over `n` lines in a random cyclic order: each load's address comes from the previous load, so the time
+          // per hop is the load-to-use latency of whichever cache level holds the line. Layouts:
+          //   aliased: line i at segment_i + 0x1c            (page offset 0 of every segment: the same L1 set, the same L2 set
+          //                                                   when the segments are physically aligned, e.g. huge pages)
+          //   colored: line i at segment_i + 0x1c + 64*(i%64) (the same count of segments, the lines spread over 64 L1 sets)
+          //   dense:   line i at dense_array + 64*i           (contiguous, what one table row per segment would give)
+          // Segments: 4 MiB aligned (System allocator, posix_memalign), 3 variants of the transparent-huge-page advice:
+          //   nohuge  MADV_NOHUGEPAGE before the first touch
+          //   huge    MADV_HUGEPAGE before the first touch (what SeferAlloc does from its 5th small segment)
+          // Output: one line per cell: layout thp n ns_per_hop (median of REPS runs).
+          use std::alloc::{alloc, Layout};
+          use std::hint::black_box;
+          use std::time::Instant;
           
-          const [out, bin, event, topNArg, baseArg] = process.argv.slice(2);
-          const topN = Number(topNArg || 20);
-          const base = BigInt(baseArg || '0x108000');
-          let names = null, posCount = 0, fn = '', skip = false;
-          const acc = new Map();
-          for (const l of fs.readFileSync(out, 'utf8').split('\n')) {
-            if (l.startsWith('events:')) { names = l.slice(7).trim().split(/\s+/); continue; }
-            if (l.startsWith('positions:')) { posCount = l.slice(10).trim().split(/\s+/).length; continue; }
-            if (l.startsWith('fn=')) { fn = l.slice(3); continue; }
-            if (l.startsWith('calls=')) { skip = true; continue; }
-            if (!/^0x[0-9a-f]+ /.test(l)) continue;
-            if (skip) { skip = false; continue; }
-            const t = l.trim().split(/\s+/);
-            const addr = t[0];
-            const vals = t.slice(posCount).map(Number);
-            const v = vals[names.indexOf(event)] || 0;
-            if (!v) continue;
-            const key = addr;
-            const cur = acc.get(key) || { v: 0, fn };
-            cur.v += v;
-            acc.set(key, cur);
+          extern "C" {
+              fn madvise(addr: *mut u8, len: usize, advice: i32) -> i32;
           }
-          const rows = [...acc.entries()].sort((a, b) => b[1].v - a[1].v).slice(0, topN);
-          const total = [...acc.values()].reduce((a, r) => a + r.v, 0);
-          console.log(`event ${event}: ${acc.size} instructions with cost, total ${total.toLocaleString('en-US')}, load base ${base.toString(16)}`);
-          const run = (cmd, args) => { try { return execFileSync(cmd, args, { encoding: 'utf8', maxBuffer: 1 << 26 }); } catch (e) { return `ERR ${e.message}\n`; } };
-          for (const [addr, r] of rows) {
-            const vma = BigInt(addr) - base;
-            const hex = '0x' + vma.toString(16);
-            console.log(`\n=== ${r.v.toLocaleString('en-US')}  ${addr} (vma ${hex})  callgrind fn: ${r.fn.slice(0, 120)}`);
-            console.log(run('addr2line', ['-e', bin, '-i', '-f', '-C', hex]).trim().split('\n').map((x) => '   ' + x).join('\n'));
-            const lo = '0x' + (vma - 0x28n).toString(16);
-            const hi = '0x' + (vma + 0x8n).toString(16);
-            console.log(run('objdump', ['-d', '-C', '--no-show-raw-insn', `--start-address=${lo}`, `--stop-address=${hi}`, bin]).trim().split('\n').slice(-9).join('\n'));
+          const SEG: usize = 4 << 20;
+          const MADV_HUGEPAGE: i32 = 14;
+          const MADV_NOHUGEPAGE: i32 = 15;
+          const REPS: usize = 7;
+          
+          fn xorshift(s: &mut u64) -> u64 {
+              *s ^= *s << 13;
+              *s ^= *s >> 7;
+              *s ^= *s << 17;
+              *s
+          }
+          
+          fn segments(n: usize, advice: i32) -> Vec<*mut u8> {
+              let layout = Layout::from_size_align(SEG, SEG).unwrap();
+              (0..n)
+                  .map(|_| {
+                      let p = unsafe { alloc(layout) };
+                      assert!(!p.is_null() && (p as usize) % SEG == 0);
+                      unsafe { madvise(p, SEG, advice) };
+                      p
+                  })
+                  .collect()
+          }
+          
+          fn chase(addrs: &[*mut u8]) -> f64 {
+              let n = addrs.len();
+              // random cyclic permutation (Sattolo)
+              let mut order: Vec<usize> = (0..n).collect();
+              let mut s = 0x9E3779B97F4A7C15u64;
+              for i in (1..n).rev() {
+                  let j = (xorshift(&mut s) % i as u64) as usize;
+                  order.swap(i, j);
+              }
+              for i in 0..n {
+                  let from = addrs[order[i]];
+                  let to = addrs[order[(i + 1) % n]];
+                  unsafe { (from as *mut usize).write(to as usize) };
+              }
+              let mut p = addrs[order[0]] as usize;
+              let warm = n * 8 + 1000;
+              for _ in 0..warm {
+                  p = unsafe { (p as *const usize).read_volatile() };
+              }
+              let hops: usize = 20_000_000;
+              let t = Instant::now();
+              for _ in 0..hops {
+                  p = unsafe { (p as *const usize).read_volatile() };
+              }
+              let el = t.elapsed();
+              black_box(p);
+              el.as_nanos() as f64 / hops as f64
+          }
+          
+          fn median(mut v: Vec<f64>) -> f64 {
+              v.sort_by(|a, b| a.partial_cmp(b).unwrap());
+              v[v.len() / 2]
+          }
+          
+          fn main() {
+              println!("layout thp n ns_per_hop (median of {REPS}, 20M dependent loads each)");
+              let counts = [8usize, 16, 32, 64, 128, 256, 330, 512];
+              for (thp_name, advice) in [("nohuge", MADV_NOHUGEPAGE), ("huge", MADV_HUGEPAGE)] {
+                  let maxn = *counts.last().unwrap();
+                  let segs = segments(maxn, advice);
+                  let dense_layout = Layout::from_size_align(maxn * 64, 4096).unwrap();
+                  let dense = unsafe { alloc(dense_layout) };
+                  for &n in &counts {
+                      let sub = &segs[..n];
+                      let aliased: Vec<*mut u8> = sub.iter().map(|&b| unsafe { b.add(0x1c) }).collect();
+                      let colored: Vec<*mut u8> = sub.iter().enumerate().map(|(i, &b)| unsafe { b.add(0x1c + 64 * (i % 64)) }).collect();
+                      let densev: Vec<*mut u8> = (0..n).map(|i| unsafe { dense.add(64 * i) }).collect();
+                      for (name, addrs) in [("aliased", &aliased), ("colored", &colored), ("dense", &densev)] {
+                          let runs: Vec<f64> = (0..REPS).map(|_| chase(addrs)).collect();
+                          println!("{name} {thp_name} {n} {:.2}", median(runs));
+                      }
+                  }
+              }
           }
           EOF
-          for sc in growmix grow64; do
-            for arm in sefer mi; do
-              out=target/g1-instr/${sc}-${arm}
-              echo "=== $sc $arm"
-              valgrind --tool=callgrind --cache-sim=yes --I1=32768,8,64 --D1=32768,8,64 --LL=8388608,16,64 \
-                --dump-line=yes --dump-instr=yes --compress-strings=no --compress-pos=no --callgrind-out-file="$out.out" \
-                "$BIN" "$sc" "$arm" 1 1 > "$out.stdout.txt" 2> "$out.stderr.txt" || echo "valgrind exit $?"
-              grep -E '^(events|positions|summary):' "$out.out" || true
-              for ev in DLmr DLmw D1mr; do
-                node target/g1-instr/probe.mjs "$out.out" "$BIN" "$ev" 24 0x0 > "$out.map-$ev.txt" 2>&1 || true
-                head -40 "$out.map-$ev.txt"
-              done
-            done
+          rustc -C opt-level=3 -C target-cpu=native -o target/alias/probe target/alias/probe.rs
+          sha256sum target/alias/probe.rs target/alias/probe | tee target/alias/sha256.txt
+          for run in 1 2; do
+            echo "=== run $run"
+            ./target/alias/probe | tee target/alias/run$run.txt
           done
-          ls -la target/g1-instr
+          grep -E 'AnonHugePages|HugePages_Total' /proc/meminfo | tee target/alias/meminfo.txt
       - name: Upload the evidence
         if: always()
         uses: actions/upload-artifact@v6
         with:
-          name: g1-instr-${{ github.run_id }}
-          path: |
-            target/g1-instr/*.txt
-            target/g1-instr/*.sha256
-            target/g1-instr/probe.mjs
+          name: alias-probe-${{ github.run_id }}
+          path: target/alias/*.txt
           retention-days: 30
