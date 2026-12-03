@@ -76,7 +76,9 @@ use std::sync::Mutex;
 /// A sidecar registered while the process-wide live VM-backed sidecar counter (`VMEM_BACKED_SIDECARS_LIVE`,
 /// one Relaxed load; task #267) is at least this many takes its span from the slab pool; a sparse heap
 /// keeps private OS-zeroed spans, so it never maps a 2 MiB slab.
-/// Mirrors the default of `LargeCacheConfig::huge_page_after_segments`; `huge_page_after_segments(0)`
+/// Independent policy constant of the sidecar slab pool (NOT the default of
+/// `LargeCacheConfig::huge_page_after_segments`, which is 1 since 2026-12-03 —
+/// the slab stays at 4 by its own policy); `huge_page_after_segments(0)`
 /// does not disable the slab (documented in the README section on transparent huge pages).
 const SLAB_FROM_SIDECAR: usize = 4;
 const SLAB_BYTES: usize = 2 * 1024 * 1024;

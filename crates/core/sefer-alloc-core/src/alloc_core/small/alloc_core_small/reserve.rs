@@ -30,9 +30,11 @@ pub(crate) static SMALL_SEGMENTS_RESERVED: AtomicU64 = AtomicU64::new(0);
 #[cfg(all(feature = "bench-internals", not(feature = "numa-aware")))]
 pub(crate) static THP_HINTED_SMALL_SEGMENTS: AtomicU64 = AtomicU64::new(0);
 /// TH-1: default small-segment count from which a new segment gets the
-/// transparent-huge-page hint (the 4th segment; the first 3, 12 MiB, are not hinted).
+/// transparent-huge-page hint (the 1st ORDINARY segment: every ordinary
+/// small-segment reservation of the process is hinted; the primordial
+/// mapping is not an ordinary reservation).
 #[cfg(not(feature = "numa-aware"))]
-const THP_AFTER_SMALL_SEGMENTS: u64 = 4;
+const THP_AFTER_SMALL_SEGMENTS: u64 = 1;
 /// "No config published yet": the default applies.
 #[cfg(not(feature = "numa-aware"))]
 const THP_AFTER_UNSET: u64 = u64::MAX;
@@ -283,11 +285,17 @@ impl AllocCore {
             // does that `into_reservation()` step itself (mirroring
             // `reserve_lazy`/`reserve`), one extraction serves both arms.
             let segment = seg?;
-            // TH-1: from the huge_page_after()-th small segment on (default
-            // 4, `0` = never), a heap growing in small blocks asks for
-            // transparent huge pages (Linux; a no-op elsewhere): ~10x fewer
-            // page faults while it fills. Smaller heaps keep 4 KiB pages and
-            // their RSS.
+            // TH-1: every ORDINARY small-segment reservation from the
+            // huge_page_after()-th one of the process on gets the
+            // transparent-huge-page advice. Default 1: the first ordinary
+            // reservation (the primordial mapping is not an ordinary
+            // reservation and is never advised); `0` never advises. The
+            // advice is advisory and a no-op where the platform does not
+            // support it (Linux/Android `madvise` only); the
+            // `THP_HINTED_SMALL_SEGMENTS` counter below counts advice
+            // attempts, not kernel acceptance or residency. With a larger
+            // threshold, fresh small segments before the N-th keep 4 KiB
+            // pages and their RSS.
             let after = huge_page_after();
             if SMALL_SEGMENTS_RESERVED.fetch_add(1, Ordering::Relaxed) + 1 >= after && after != 0 {
                 segment.advise_huge_pages();

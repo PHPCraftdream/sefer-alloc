@@ -1,0 +1,35 @@
+{
+  "judge": "examples/rp2_owner_phase_judge.rs (real #[global_allocator] entry point), three arms: clean Sefer (production), sefer_oracle (production internals bench-internals, cfg r19_sidecar_summary_oracle), mimalloc (production, cfg rp2_mimalloc)",
+  "recipe": "docs/perf/RP2_OWNER_PHASE_JUDGE_RUN.md, blocks pasted verbatim into the g1-leafpool-paired.yml slot of a measurement branch (never merged)",
+  "reducer": "scripts/rp2_owner_phase_report.mjs, --mode total | tail",
+  "runs": {
+    "base": {
+      "github_actions_run": "47123347965",
+      "workflow_file": "base_workflow.txt",
+      "source_commit": "180f98b649d6c64369c3528323e9d27ffcb647fd",
+      "source_tree": "518027d662fa0c1d0168439d144dece28691a7c8",
+      "source_note": "one commit over main 732a01893158279d9f6ea9276ed09d4e340c072e that replaces only the workflow file",
+      "machine": "base/machine.txt",
+      "binary_hashes": "base/bin.sha256",
+      "records": "base/raw-total.jsonl.gz and base/raw-tail.jsonl.gz, 108 records each (4 cells x 3 arms x 9 repetitions)"
+    },
+    "ab": {
+      "github_actions_run": "47135856760",
+      "workflow_file": "ab_workflow.txt",
+      "workflow_commit": "4ace45234f3189b4e6c92cce6e2f9e44182e66c8",
+      "machine": "ab/machine.txt",
+      "variants": {
+        "base": { "commit": "732a01893158279d9f6ea9276ed09d4e340c072e", "tree": "170adabbf6ff5da8c456eb0fe3dc018ae30d8a0c", "what": "main (merge of PR 376)" },
+        "hp1": { "commit": "70c1bacbdd3a757bcb47a0c61d27cf35dbef1b2e", "tree": "df123286637113541f2770222aba835c37a98670", "what": "main + the code commit 1167b431 of PR 377 (huge_page_after_segments default 1)" },
+        "adapt": { "commit": "17947f2e1ecbbbfe42ad0588006f6c9675c71174", "tree": "7aaba38978636a74155cf1b8927e5d8637912e52", "what": "head of PR 378 (small-pool-adaptive in production, ceiling 64 segments / 256 MiB) merged with main" },
+        "both": { "commit": "caf12a5778dbd771239410bb2833ce575fc0a8d2", "tree": "212a5857d93435ad6cc642df68b08dde5b4b9674", "what": "the PR 377 variant merged with the PR 378 head" }
+      },
+      "passes": "two sequential passes in one job on one runner, variant order reversed in the second pass; directories <variant>-p1 and <variant>-p2",
+      "binary_hashes": "ab/<variant>-<pass>/bin.sha256 (the clean and sefer binaries are byte-identical between the two passes of a variant; the mimalloc binary is not)",
+      "records": "ab/<variant>-<pass>/raw-total.jsonl.gz and raw-tail.jsonl.gz, 108 records each"
+    }
+  },
+  "build": "cargo build --release --example rp2_owner_phase_judge, one separate CARGO_TARGET_DIR per arm, rustc 1.100.1 / cargo 1.100.1 (see machine.txt)",
+  "cap": "none: GitHub-hosted runner, one measurement process at a time",
+  "storage": "raw records gzip -n -9 of the judge's verbatim JSON lines, one file per archive"
+}

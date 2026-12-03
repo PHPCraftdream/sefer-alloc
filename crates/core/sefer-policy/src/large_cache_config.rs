@@ -248,11 +248,11 @@ pub struct LargeCacheConfig {
     pub huge_page_gradient: Option<LargeThpGradient>,
 }
 
-/// Default of [`LargeCacheConfig::huge_page_after_segments`]: the 4th small
-/// segment (after 12 MiB of small segments) is the first to get the
-/// transparent-huge-page hint.
+/// Default of [`LargeCacheConfig::huge_page_after_segments`]: the very first
+/// small segment of the process is the first to get the transparent-huge-page
+/// hint.
 #[cfg_attr(feature = "numa-aware", allow(dead_code))]
-pub const DEFAULT_HUGE_PAGE_AFTER_SEGMENTS: usize = 4;
+pub const DEFAULT_HUGE_PAGE_AFTER_SEGMENTS: usize = 1;
 /// Largest threshold that is stored as is; a larger value means "never".
 #[cfg_attr(feature = "numa-aware", allow(dead_code))]
 pub const HUGE_PAGE_AFTER_SEGMENTS_MAX: usize = u32::MAX as usize;
@@ -605,19 +605,24 @@ impl LargeCacheConfig {
     /// RSS than 4 KiB pages would (a growth shape measured 136 → 200 MiB
     /// peak RSS). Segments before the threshold keep 4 KiB pages.
     ///
-    /// * Default **4** (the 4th segment; the first three, 12 MiB of small
-    ///   segments, keep 4 KiB pages): heaps below that are never hinted.
-    ///   Until 2026-11-30 the default was 16.
-    /// * `1` hints every small segment; larger values delay the hint;
+    /// * Default **1**: the first ORDINARY small-segment reservation of the
+    ///   process is hinted (the primordial mapping is not an ordinary
+    ///   reservation and stays 4 KiB). Until 2026-11-30 the default was 16,
+    ///   until 2026-12-03 it was 4. `0` disables only this ordinary
+    ///   small-segment hint; the independent sidecar/leaf slab advice (a
+    ///   separate policy constant) is not affected.
+    /// * `2` and larger delay the hint to the N-th small-segment reservation;
     ///   **`0` never hints** (the RSS-conservative setting). Values above
     ///   `u32::MAX` act as `0`.
-    /// * A no-op off Linux, with `numa-aware`, and where transparent huge
-    ///   pages are disabled by the system.
+    /// * A no-op off Linux/Android (advice is supported on both via
+    ///   `aligned_vmem::Reservation::advise_huge_pages`'s `madvise(MADV_HUGEPAGE)`
+    ///   cfg arm; Linux is the measured scope), with `numa-aware`, and where
+    ///   transparent huge pages are disabled by the system.
     ///
     /// **Process-wide, first config wins.** The segment count is a process
-    /// counter, so the threshold is too: the first heap materialised with an
-    /// explicit config publishes it and a different value from a later config
-    /// is ignored. Build the `SeferAlloc` static with this value so every heap
+    /// counter, so the threshold is too: the first heap materialised
+    /// publishes the resolved config — the default included, an explicit value
+    /// is not required — and a different value from a later config is ignored. Build the `SeferAlloc` static with this value so every heap
     /// carries the same setting. Measurements: README "Transparent huge pages".
     #[must_use]
     #[inline]
