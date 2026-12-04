@@ -2,24 +2,22 @@
 //! §11): remember the segment the last discovery served each class from,
 //! probe it before the next scan, and start that scan after it.
 
-use crate::alloc_core::segment_header::{SegmentKind, FREE_LIST_NULL};
+use crate::alloc_core::segment_header::FREE_LIST_NULL;
 
 use crate::alloc_core::alloc_core::{AllocCore, CLASS_CURSOR_NONE};
 
 impl AllocCore {
     /// Is `base` a non-null small/primordial segment whose header slot id is
     /// `slot`? Validates a cursor hint before its bin is read.
+    /// #287 S1: the kind check goes through the hot-row mirror first (the
+    /// caller's `slot` both indexes the cell and is validated against it);
+    /// a mirror miss falls back to the authoritative header kind read. The
+    /// write-once header `segment_id` remains the slot-identity authority.
     #[inline]
     #[allow(unsafe_code)] // P2.1 pass 11: facade removal — direct crate unsafe accessors under documented owner-root contracts.
-    fn live_small_slot_at(base: *mut u8, slot: usize) -> bool {
+    fn live_small_slot_at(&self, base: *mut u8, slot: usize) -> bool {
         !base.is_null()
-            && matches!(
-                // SAFETY: `base` is the live owned segment being validated
-                // (owner scan context); header kind-byte read only.
-                // SAFETY: `base` is the canonical registered segment root resolved under the allocator's table/route ownership protocol; the header stays mapped and live for this read (`SegmentHeader::kind_at` # Safety).
-                unsafe { crate::alloc_core::segment_header::SegmentHeader::kind_at(base) },
-                SegmentKind::Small | SegmentKind::Primordial
-            )
+            && self.candidate_is_lane_small(slot, base)
             // SAFETY: `base` is the aligned base of a live registered segment with an initialized header; the caller holds the owner's read permission for the write-once `segment_id` field.
             && unsafe { crate::alloc_core::segment_header::SegmentHeader::segment_id_at(base) } as usize == slot
     }
@@ -110,7 +108,7 @@ impl AllocCore {
         }
         let slot = slot as usize;
         let base = self.table.base_at(slot);
-        let stale = base == self.small_cur || !Self::live_small_slot_at(base, slot);
+        let stale = base == self.small_cur || !self.live_small_slot_at(base, slot);
         if stale {
             self.small_class_cursor[class_idx] = CLASS_CURSOR_NONE;
             #[cfg(feature = "bench-internals")]

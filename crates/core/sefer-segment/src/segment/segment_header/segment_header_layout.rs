@@ -119,7 +119,21 @@ impl Layout {
         Self::primordial_active_kind_off()
             + crate::alloc_core::segment_table::ActiveKindIndex::FOOTPRINT
     }
-    /// End of the primordial metadata (page-aligned past the active-kind index).
+    /// Task #287 S1 (design 279 stage B): the per-segment hot-row mirror
+    /// (`{kind, slot}` packed cells, one per table slot) immediately after the
+    /// active-kind index, 8-byte aligned. Owner-only plain cells written only
+    /// by `SegmentTable::register_payload`/`unregister`/`recycle`; the fresh
+    /// primordial reservation's zero pages are a valid initial state (a zero
+    /// cell can only identity-match slot 0 — the primordial itself).
+    #[doc(hidden)]
+    pub const fn primordial_hot_rows_off() -> usize {
+        align_up_const(Self::primordial_active_kind_end(), 8)
+    }
+    #[doc(hidden)]
+    pub const fn primordial_hot_rows_end() -> usize {
+        Self::primordial_hot_rows_off() + crate::alloc_core::segment_table::HOT_ROWS_FOOTPRINT
+    }
+    /// End of the primordial metadata (page-aligned past the hot-row mirror).
     ///
     /// R8-6 (task #219): like [`small_meta_end`], this is the **TIGHT**
     /// metadata boundary — aligned only to `PAGE` (4 KiB). The primordial
@@ -138,7 +152,7 @@ impl Layout {
     /// P2.1 boundary: widened from pub(crate) to doc-hidden pub for the root hardened free-path validation; geometry unchanged. Logged in .rush/p21-widening-p21.csv.
     #[doc(hidden)]
     pub const fn primordial_meta_end() -> usize {
-        align_up_const(Self::primordial_active_kind_end(), PAGE)
+        align_up_const(Self::primordial_hot_rows_end(), PAGE)
     }
     /// R8-6 (task #219): the real, runtime-determined decommit/recommit safe
     /// boundary for a small segment — [`small_meta_end`] rounded UP to the

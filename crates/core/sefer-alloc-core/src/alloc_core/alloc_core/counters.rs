@@ -245,6 +245,46 @@ pub(crate) fn tier1_bump(counter: &core::sync::atomic::AtomicU64) {
     sefer_segment::support::counters_impl::tier1_bump(counter)
 }
 
+/// #287 S1: count a lane kind read served by the valid hot-row mirror
+/// cell (the lane did NOT touch the header's hot kind byte). Bumped from
+/// the root crate's `dealloc_fast` lane under `bench-internals` **and
+/// `debug_assertions`** (normal test/dev profiles), so optimized bench
+/// profiles (`profile.bench` sets `debug_assertions = false` by Cargo
+/// defaults) compile the bump — and the call site — out of the hot lane
+/// entirely, keeping the exact-zero Ir gate intact; read via
+/// `AllocCore::dbg_hot_row_lane_mirror_hits`.
+#[cfg(all(
+    feature = "alloc-global",
+    feature = "fastbin",
+    feature = "bench-internals",
+    debug_assertions,
+    not(feature = "hardened")
+))]
+#[doc(hidden)]
+#[inline(always)]
+pub fn note_hot_row_lane_mirror_hit() {
+    tier1_bump(&HOT_ROW_LANE_MIRROR_HITS);
+}
+
+/// #287 S1: count a lane kind read that fell back to the authoritative
+/// header kind byte (invalidated/recycled/mismatched mirror cell — the
+/// counterfactual mismatch signal). Bumped from the root crate's
+/// `dealloc_fast` lane under `bench-internals` **and `debug_assertions`**
+/// (mirrors [`note_hot_row_lane_mirror_hit`], so bench profiles compile it
+/// out); read via `AllocCore::dbg_hot_row_lane_fallbacks`.
+#[cfg(all(
+    feature = "alloc-global",
+    feature = "fastbin",
+    feature = "bench-internals",
+    debug_assertions,
+    not(feature = "hardened")
+))]
+#[doc(hidden)]
+#[inline(always)]
+pub fn note_hot_row_lane_fallback() {
+    tier1_bump(&HOT_ROW_LANE_MIRROR_FALLBACKS);
+}
+
 /// TEST-ONLY (R9-1, task #221 follow-up): process-wide count of EXPLICIT
 /// `Node::zero` passes on the Large-classified `alloc_zeroed` path — bumped
 /// at both consumers of `alloc_large`'s freshness signal
@@ -742,4 +782,27 @@ pub(crate) static S1_MAG_BYTE_WRITES: core::sync::atomic::AtomicU64 =
 #[cfg(feature = "bench-internals")]
 #[doc(hidden)]
 pub static XNULL_NULL_TAIL_GUARD: core::sync::atomic::AtomicU64 =
+    core::sync::atomic::AtomicU64::new(0);
+
+/// #287 S1 (design 279 stage B): process-wide count of own-free lane kind
+/// reads served by the hot-row mirror (the primordial-resident write-once
+/// `{kind, slot}` cell) with a VALID slot identity — i.e. the lane did NOT
+/// touch the header's hot kind byte. Bumped only under `bench-internals`
+/// (same convention as [`LANE_SECOND_CHANCE_HITS`]); read via
+/// [`AllocCore::dbg_hot_row_lane_mirror_hits`].
+#[cfg(feature = "bench-internals")]
+#[doc(hidden)]
+pub(in crate::alloc_core) static HOT_ROW_LANE_MIRROR_HITS: core::sync::atomic::AtomicU64 =
+    core::sync::atomic::AtomicU64::new(0);
+
+/// #287 S1: the lane's fallback complement of [`HOT_ROW_LANE_MIRROR_HITS`] —
+/// the mirror cell was missing/invalidated/identity-mismatched/non-lane, so
+/// the lane fell back to the authoritative `SegmentHeader` kind byte (the
+/// exact pre-#287 read). Must stay 0 while the mirror is valid and in sync;
+/// a nonzero delta is the counterfactual mismatch signal
+/// (`tests/p287_hot_row_mirror.rs`). Read via
+/// [`AllocCore::dbg_hot_row_lane_fallbacks`].
+#[cfg(feature = "bench-internals")]
+#[doc(hidden)]
+pub(in crate::alloc_core) static HOT_ROW_LANE_MIRROR_FALLBACKS: core::sync::atomic::AtomicU64 =
     core::sync::atomic::AtomicU64::new(0);

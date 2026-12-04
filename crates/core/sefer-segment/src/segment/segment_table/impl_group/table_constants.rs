@@ -183,3 +183,25 @@ pub fn reset_hash_remove_max_scan_steps() {
 // original `#[cfg_attr(...)]` (P2.1 split into `table_constants.rs`).
 pub static SEGMENT_RECYCLE_UNVERIFIED_BASE_TOTAL: core::sync::atomic::AtomicU64 =
     core::sync::atomic::AtomicU64::new(0);
+
+/// Task #287 S1 (design 279 stage B): footprint of the per-segment hot-row
+/// mirror in the primordial segment — one packed `u32` cell per table slot
+/// (`MAX_SEGMENTS * size_of::<u32>()` = 16 KiB). The mirror lives in the
+/// primordial metadata window (see `Layout::primordial_hot_rows_off`), NOT in
+/// `HeapCore` (whose 9472 B stack pin stays untouched), and is written only
+/// by the owner's `register_payload`/`unregister`/`recycle` paths (ghost rule
+/// `hot-row/kind-write-once`).
+pub const HOT_ROWS_FOOTPRINT: usize = MAX_SEGMENTS * size_of::<u32>();
+
+/// Low-bit width of the slot field inside a hot-row mirror cell. `MAX_SEGMENTS`
+/// (4096) needs exactly 12 bits; asserted below and in `hash.rs`.
+pub const HOT_ROW_SLOT_BITS: u32 = 12;
+
+/// The packing/decoding of a mirror cell (`(kind << HOT_ROW_SLOT_BITS) | slot`)
+/// lives as private associated helpers on `SegmentTable` in
+/// `segment_table_impl.rs`, keeping this file a pure protocol-constants module
+/// (one-file-one-export: no types here).
+const _: () = assert!(
+    MAX_SEGMENTS <= 1usize << HOT_ROW_SLOT_BITS,
+    "a hot-row mirror cell encodes its slot in HOT_ROW_SLOT_BITS bits"
+);

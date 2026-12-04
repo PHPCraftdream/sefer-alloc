@@ -784,3 +784,103 @@ impl SeferAlloc {
         }
     }
 }
+
+/// #287 S1 (design 279 stage B): test/observability hooks for THIS THREAD's
+/// current heap's hot-row mirror — the counterfactual oracle
+/// (`tests/p287_hot_row_mirror.rs`) corrupts the mirror cell of the very
+/// heap whose free lane it then drives, on the real grow64-shaped path.
+/// `bench-internals`-gated; read-only except the two deliberate raw-cell
+/// corruption hooks (they never touch product data and bypass the
+/// sole-path semantic writer `SegmentTable::write_hot_row`).
+#[cfg(all(
+    feature = "alloc-global",
+    feature = "fastbin",
+    feature = "bench-internals"
+))]
+impl SeferAlloc {
+    /// This thread's current heap's mirror lane kind for table slot `slot`
+    /// (outer `None` = no heap bound; inner `None` = invalidated/mismatched
+    /// cell).
+    #[doc(hidden)]
+    #[must_use]
+    pub fn dbg_hot_row_lane_kind_for_current_thread(
+        slot: usize,
+    ) -> Option<Option<crate::alloc_core::segment_header::SegmentKind>> {
+        hot_row_hook(|heap| heap.dbg_hot_row_lane_kind(slot))
+    }
+
+    /// This thread's current heap's AUTHORITATIVE header kind for table
+    /// slot `slot` (outer `None` = no heap bound; inner `None` = empty
+    /// slot).
+    #[doc(hidden)]
+    #[must_use]
+    pub fn dbg_hot_row_header_kind_for_current_thread(
+        slot: usize,
+    ) -> Option<Option<crate::alloc_core::segment_header::SegmentKind>> {
+        hot_row_hook(|heap| heap.dbg_hot_row_header_kind(slot))
+    }
+
+    /// This thread's current heap's table slot whose registered root is
+    /// `ptr`'s canonical segment base (`None` = no heap bound / not a
+    /// member).
+    #[doc(hidden)]
+    #[must_use]
+    pub fn dbg_hot_row_slot_of_for_current_thread(ptr: *mut u8) -> Option<Option<usize>> {
+        hot_row_hook(|heap| heap.dbg_hot_row_slot_of(ptr))
+    }
+
+    /// TEST-ONLY: corrupt slot `slot`'s mirror cell in this thread's
+    /// current heap to the INVALIDATED pattern. See
+    /// [`AllocCore::dbg_hot_row_invalidate`].
+    #[doc(hidden)]
+    pub fn dbg_hot_row_invalidate_for_current_thread(slot: usize) {
+        let _ = hot_row_hook(|heap| heap.dbg_hot_row_invalidate(slot));
+    }
+
+    /// TEST-ONLY: corrupt slot `slot`'s mirror cell in this thread's
+    /// current heap to `raw`. See [`AllocCore::dbg_hot_row_write_cell`].
+    #[doc(hidden)]
+    pub fn dbg_hot_row_write_cell_for_current_thread(slot: usize, raw: u32) {
+        let _ = hot_row_hook(|heap| heap.dbg_hot_row_write_cell(slot, raw));
+    }
+}
+
+/// Run `f` against this thread's current heap (shared body of the #287 S1
+/// current-thread hooks above).
+#[cfg(all(
+    feature = "alloc-global",
+    feature = "fastbin",
+    feature = "bench-internals"
+))]
+#[allow(unsafe_code)] // #287 S1: the established current-heap deref of the current_for_trim slot pointer (same pattern as dbg_class_cursor_slot_for_current_thread).
+fn hot_row_hook<T>(
+    f: impl FnOnce(&sefer_registry::registry::heap_core::HeapCore) -> T,
+) -> Option<T> {
+    let heap = current_for_trim()?;
+    // SAFETY: `heap` is non-null and points to a live `HeapCore` in a
+    // registry slot owned by THIS thread (same single-writer invariant
+    // `alloc`/`dealloc` rely on) — `current_for_trim` only returns `Some`
+    // for an already-bound own-thread slot.
+    Some(unsafe { f(&*heap) })
+}
+
+/// #287 S1: process-wide count of lane kind reads served by the valid
+/// hot-row mirror cell. Reads 0 unless `bench-internals` is on.
+#[cfg(all(
+    feature = "alloc-global",
+    feature = "fastbin",
+    feature = "bench-internals"
+))]
+impl SeferAlloc {
+    #[doc(hidden)]
+    #[must_use]
+    pub fn dbg_hot_row_lane_mirror_hits() -> u64 {
+        crate::alloc_core::AllocCore::dbg_hot_row_lane_mirror_hits()
+    }
+
+    #[doc(hidden)]
+    #[must_use]
+    pub fn dbg_hot_row_lane_fallbacks() -> u64 {
+        crate::alloc_core::AllocCore::dbg_hot_row_lane_fallbacks()
+    }
+}

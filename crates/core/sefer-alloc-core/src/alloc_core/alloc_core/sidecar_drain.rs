@@ -255,7 +255,9 @@ impl AllocCore {
         }
         // SAFETY: `base` is the canonical registered segment root resolved under the allocator's table/route ownership protocol; the header stays mapped and live for this read (`SegmentHeader::kind_at` # Safety).
         match unsafe { crate::alloc_core::segment_header::SegmentHeader::kind_at(base) } {
-            SegmentKind::Small | SegmentKind::Primordial => Self::sidecar_payload_start_word(base),
+            SegmentKind::Small | SegmentKind::Primordial => {
+                self.sidecar_payload_start_word(index, base)
+            }
             _ => 0,
         }
     }
@@ -434,7 +436,7 @@ impl AllocCore {
                         unsafe { crate::alloc_core::segment_header::SegmentMeta::new(base) }.bump_of();
                     let end_word = high_water.div_ceil(SIDECAR_WORD_BYTES);
                     // Patch S: never scan below the payload's first word.
-                    let start_word = Self::sidecar_payload_start_word(base);
+                    let start_word = self.sidecar_payload_start_word(index, base);
                     if cursor.1 < start_word {
                         cursor.1 = start_word;
                     }
@@ -525,7 +527,7 @@ impl AllocCore {
                         unsafe { crate::alloc_core::segment_header::SegmentMeta::new(base) }.bump_of();
                     // Producer rejects class-0 metadata (sidecar_bitmap.rs:116-121); metadata is >=64 KiB, page aligned (segment_header_layout.rs:44-72, 126-127).
                     let end_word = high_water.div_ceil(SIDECAR_WORD_BYTES);
-                    let start = Self::sidecar_payload_start_word(base).min(end_word);
+                    let start = self.sidecar_payload_start_word(index, base).min(end_word);
                     let (changed_classes, drained_records) = {
                         let scan = self.scan_small_route_or_fatal(
                             index,

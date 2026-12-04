@@ -466,3 +466,99 @@ impl AllocCore {
         crate::alloc_core::segment_table::MAX_SEGMENTS
     }
 }
+
+/// #287 S1 (design 279 stage B): test/observability hooks for the hot-row
+/// mirror — deliberately in their OWN impl block, gated on
+/// `bench-internals` ONLY (not `internals`, so the oracle test compiles
+/// under the plain production + bench-internals build the perf-gate uses).
+/// All hooks are read-only or test-only counterfactual mutators of the
+/// mirror cells; none touches product data paths.
+#[cfg(feature = "bench-internals")]
+impl AllocCore {
+    /// MEASUREMENT-ONLY (#287 S1): process-wide count of own-free lane kind
+    /// reads served by the valid hot-row mirror cell (no header kind-byte
+    /// read). Reads 0 unless `bench-internals` is on.
+    #[doc(hidden)]
+    #[must_use]
+    pub fn dbg_hot_row_lane_mirror_hits() -> u64 {
+        crate::alloc_core::alloc_core::counters::HOT_ROW_LANE_MIRROR_HITS
+            .load(core::sync::atomic::Ordering::Relaxed)
+    }
+
+    /// MEASUREMENT-ONLY (#287 S1): the fallback complement of
+    /// [`AllocCore::dbg_hot_row_lane_mirror_hits`] — the lane fell back to
+    /// the authoritative header kind byte. Reads 0 unless
+    /// `bench-internals` is on.
+    #[doc(hidden)]
+    #[must_use]
+    pub fn dbg_hot_row_lane_fallbacks() -> u64 {
+        crate::alloc_core::alloc_core::counters::HOT_ROW_LANE_MIRROR_FALLBACKS
+            .load(core::sync::atomic::Ordering::Relaxed)
+    }
+
+    /// TEST-ONLY (#287 S1): the hot-row mirror's lane kind for table slot
+    /// `slot` (`None` = invalidated/recycled cell, slot-identity mismatch,
+    /// non-lane or undecodable kind). The counterfactual oracle
+    /// (`tests/p287_hot_row_mirror.rs`) compares this against
+    /// [`AllocCore::dbg_hot_row_header_kind`].
+    #[doc(hidden)]
+    #[must_use]
+    pub fn dbg_hot_row_lane_kind(
+        &self,
+        slot: usize,
+    ) -> Option<sefer_segment::segment::segment_header::SegmentKind> {
+        self.table.hot_row_lane_kind(slot)
+    }
+
+    /// TEST-ONLY (#287 S1): the AUTHORITATIVE header kind of the segment
+    /// registered at table slot `slot` (`None` = empty/recycled slot).
+    #[doc(hidden)]
+    #[must_use]
+    #[allow(unsafe_code)] // P2.1 pass 11: facade removal — direct crate unsafe accessors under documented owner-root contracts.
+    pub fn dbg_hot_row_header_kind(
+        &self,
+        slot: usize,
+    ) -> Option<sefer_segment::segment::segment_header::SegmentKind> {
+        let base = self.table.base_at(slot);
+        if base.is_null() {
+            return None;
+        }
+        // SAFETY: `base` is the canonical registered root resolved under the allocator's table/route ownership protocol; the header stays mapped and live for this read (`SegmentHeader::kind_at` # Safety).
+        Some(unsafe { crate::alloc_core::segment_header::SegmentHeader::kind_at(base) })
+    }
+
+    /// TEST-ONLY (#287 S1): the table slot whose registered root is `ptr`'s
+    /// canonical segment base (`None` = not a live member of this table).
+    #[doc(hidden)]
+    #[must_use]
+    #[allow(unsafe_code)] // P2.1 pass 11: facade removal — direct crate unsafe accessors under documented owner-root contracts.
+    pub fn dbg_hot_row_slot_of(&self, ptr: *mut u8) -> Option<usize> {
+        let base = self
+            .table
+            .canonical_base_of(crate::alloc_core::os::segment_base_of_ptr(ptr))?;
+        let slot = unsafe { crate::alloc_core::segment_header::SegmentHeader::segment_id_at(base) }
+            as usize;
+        (self.table.base_at(slot) == base).then_some(slot)
+    }
+
+    /// TEST-ONLY (#287 S1): deliberately corrupt slot `slot`'s hot-row
+    /// mirror cell to the INVALIDATED pattern, WITHOUT touching the table —
+    /// the counterfactual mutation of the oracle test (the mirror and the
+    /// authoritative header then diverge, and the next lane free must
+    /// DETECT the divergence by falling back). Deliberately does NOT go
+    /// through `SegmentTable::write_hot_row`: that is the semantic writer
+    /// whose sole-path ghost rule (`hot-row/kind-write-once`) this
+    /// test-only raw cell write must not widen.
+    #[doc(hidden)]
+    pub fn dbg_hot_row_invalidate(&self, slot: usize) {
+        self.table.dbg_hot_row_write_cell(slot, u32::MAX);
+    }
+
+    /// TEST-ONLY (#287 S1): deliberately corrupt slot `slot`'s hot-row
+    /// mirror cell to `raw`, same counterfactual contract as
+    /// [`AllocCore::dbg_hot_row_invalidate`].
+    #[doc(hidden)]
+    pub fn dbg_hot_row_write_cell(&self, slot: usize, raw: u32) {
+        self.table.dbg_hot_row_write_cell(slot, raw);
+    }
+}

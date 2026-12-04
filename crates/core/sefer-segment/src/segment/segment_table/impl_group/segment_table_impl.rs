@@ -29,6 +29,15 @@ const _: () = assert!(
     "OWN_CACHE_SIZE must be a power of two -- SegmentTable::cache_index masks with OWN_CACHE_SIZE - 1"
 );
 
+#[rustfmt::skip]
+impl SegmentTable {
+    // #287 S1: hot-row mirror cell helpers — raw `u32` `(kind << HOT_ROW_SLOT_BITS) | slot`, write-once per registration by the owner's table-mutation paths (ghost rule `hot-row/kind-write-once`); readers validate the slot field (membership/slot-identity check) and fall back to the authoritative `SegmentHeader` kind byte on any mismatch.
+    const HOT_ROW_INVALID: u32 = u32::MAX; // invalidated-cell sentinel (`u32::MAX` cannot be encoded in 12 bits)
+    #[inline] const fn hot_row_pack(kind: SegmentKind, slot: u32) -> u32 { debug_assert!(slot < MAX_SEGMENTS as u32); (kind as u32) << HOT_ROW_SLOT_BITS | slot } // pack `{kind, slot}`; `slot < MAX_SEGMENTS` debug-asserted
+    /// Strict decode (`kind_at` L-5 discipline): slot field must match; only discriminants 0/1/2 decode; `None` sends the caller to the authoritative header read.
+    #[inline] const fn hot_row_kind_if_slot(cell: u32, slot: u32) -> Option<SegmentKind> { if cell & ((1u32 << HOT_ROW_SLOT_BITS) - 1) != slot { return None; } match (cell >> HOT_ROW_SLOT_BITS) as u8 { 0 => Some(SegmentKind::Primordial), 1 => Some(SegmentKind::Small), 2 => Some(SegmentKind::Large), _ => None } }
+}
+
 /// A self-hosted segment registry: a fixed-capacity array of segment-base
 /// pointers plus a high-water count, carved from the primordial segment.
 ///
@@ -84,6 +93,18 @@ pub struct SegmentTable {
     /// EMPTY entry can never be hit — with a SINGLE compare, no extra branch.
     pub(super) last_key: usize,
     pub(super) last_root: *mut u8,
+    /// Task #287 S1 (design 279 stage B): the table slot of the memo'd
+    /// segment, arming the own-free lane's hot-row mirror read (the lane
+    /// reads the `{kind, slot}` mirror instead of the header's hot kind byte
+    /// when this slot is valid). Filled by all three memo arm sites
+    /// (`probe_arm`/`bank_probe_arm`, both cold, and the chain's
+    /// `canonical_base_of_mut` arm, which sets it from the write-once
+    /// `SegmentHeader::segment_id_at`); the lane validates the mirror slot
+    /// identity on every read. Reset in lockstep with `last_key`/`last_root` in
+    /// `own_cache_clear`; the mirror read itself re-validates the slot
+    /// identity before its kind is trusted, so no stale slot can be acted
+    /// on. Fills the struct's trailing padding: no `size_of` growth.
+    pub(super) last_slot: u32,
 
     /// High-water mark: the number of slots that have EVER been written
     /// (including currently-NULL recyclable slots). Segments 0 (the
@@ -155,6 +176,7 @@ impl SegmentTable {
             // LAST_EMPTY_KEY above).
             last_key: LAST_EMPTY_KEY,
             last_root: core::ptr::null_mut(),
+            last_slot: Self::HOT_ROW_INVALID,
             count,
             hash_slots,
             free_list,
@@ -420,6 +442,10 @@ impl SegmentTable {
                     .put(i as usize, route);
             }
             ActiveKindIndex::set(self.active_kind, i as usize, kind);
+            // #287 S1: publish the write-once `{kind, slot}` hot-row mirror
+            // cell (hot-row/kind-write-once); overwrites the recycled slot's
+            // invalidated cell, so slot reuse is safe by construction.
+            self.write_hot_row(i as usize, Self::hot_row_pack(kind, i));
             return Some(i);
         }
         // No recyclable slot — append.
@@ -444,6 +470,8 @@ impl SegmentTable {
                 .put(idx, route);
         }
         ActiveKindIndex::set(self.active_kind, idx, kind);
+        // #287 S1: publish the write-once `{kind, slot}` hot-row mirror cell.
+        self.write_hot_row(idx, Self::hot_row_pack(kind, idx as u32));
         Some(idx as u32)
     }
 
@@ -523,6 +551,10 @@ impl SegmentTable {
             routes.remove(slot_id);
         }
         ActiveKindIndex::clear(self.active_kind, slot_id, header.kind);
+        // #287 S1: invalidate the slot's hot-row mirror cell in the same
+        // owner step that NULLs the slot, so no reader can resolve a removed
+        // segment through the mirror (identity check fails → header fallback).
+        self.write_hot_row(slot_id, Self::HOT_ROW_INVALID);
         // NULL the slot — the OS reservation is NOT released here.
         crate::alloc_core::node::Node::write_struct::<*mut u8>(slot, core::ptr::null_mut());
         // OPT-B: remove from hash table via backward-shift deletion (R4-8/N3:
@@ -679,6 +711,9 @@ impl SegmentTable {
             routes.remove(slot_id);
         }
         ActiveKindIndex::clear(self.active_kind, slot_id, hdr.kind);
+        // #287 S1: invalidate the slot's hot-row mirror cell in the same
+        // owner step that recycles the slot (see `unregister`).
+        self.write_hot_row(slot_id, Self::HOT_ROW_INVALID);
         // OPT-B: remove the hash entry (backward-shift deletion) BEFORE
         // releasing the OS reservation.
         self.hash_remove(base);
@@ -772,6 +807,20 @@ impl SegmentTable {
             if cached_root.addr() == key.addr() {
                 self.last_key = key.addr();
                 self.last_root = cached_root;
+                // #287 S1: arm the memo's mirror slot from the segment's
+                // write-once `segment_id` so CHAIN-armed memos (the lane's
+                // most common arm after a `lane_miss`) also take the mirror
+                // read on the next lane hit. One u32 load from the header's
+                // COLD `segment_id` line — never the hot 0..41 kind line the
+                // mirror exists to relieve. `cached_root` is a live
+                // registered segment by the `own_cache` invariant.
+                // SAFETY: `cached_root` is the live canonical root of an exact-base `own_cache` hit; the caller holds the owner's read permission for the write-once `segment_id` field.
+                #[allow(unsafe_code)]
+                // #287 S1: one owner-contract `segment_id_at` read arming the memo's mirror slot.
+                let armed_slot = unsafe {
+                    crate::alloc_core::segment_header::SegmentHeader::segment_id_at(cached_root)
+                };
+                self.last_slot = armed_slot;
             }
             return Some(cached_root);
         }
@@ -872,10 +921,12 @@ impl SegmentTable {
         // N9: the last-segment memo is invalidated in lockstep with
         // `own_cache` — it only ever holds an exact-base (root == key)
         // entry, so comparing the stored root against the evicted `base`
-        // is exact, never over-broad.
+        // is exact, never over-broad. #287 S1: the memo's mirror slot is
+        // reset in the same lockstep.
         if self.last_root == base {
             self.last_key = LAST_EMPTY_KEY;
             self.last_root = core::ptr::null_mut();
+            self.last_slot = Self::HOT_ROW_INVALID;
         }
     }
 

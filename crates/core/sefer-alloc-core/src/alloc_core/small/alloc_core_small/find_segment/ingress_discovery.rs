@@ -26,7 +26,7 @@ use crate::alloc_core::alloc_core::AllocCore;
     feature = "alloc-xthread",
     not(feature = "numa-aware")
 ))]
-use crate::alloc_core::segment_header::{SegmentKind, FREE_LIST_NULL};
+use crate::alloc_core::segment_header::FREE_LIST_NULL;
 #[cfg(all(
     feature = "alloc-global",
     feature = "alloc-xthread",
@@ -139,13 +139,9 @@ impl AllocCore {
             return None;
         }
         let base = self.table.base_at(i);
-        // SAFETY: `base` is the canonical registered segment root resolved under the allocator's table/route ownership protocol; the header stays mapped and live for this read (`SegmentHeader::kind_at` # Safety).
-        if base.is_null()
-            || !matches!(
-                unsafe { crate::alloc_core::segment_header::SegmentHeader::kind_at(base) },
-                SegmentKind::Small | SegmentKind::Primordial
-            )
-        {
+        // #287 S1: kind from the hot-row mirror when the cell identity
+        // matches; else the authoritative header read (unchanged).
+        if base.is_null() || !self.candidate_is_lane_small(i, base) {
             return None;
         }
         // Arm (Release + SeqCst fence) BEFORE the full drain: a producer that

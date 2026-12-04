@@ -3,6 +3,25 @@
   "doc": "Ghost-checks catalog (docs/GHOST_CHECKS_PLAN.md). `protocols` — G0 inventory to invariant level; `scopes` — every atomic/ordering site in src/** and crates/**/src/** claimed by exactly one scope (scripts/ghost_inventory.mjs --check); `rules` — per-site lint rules, filled from G1 on.",
   "protocols": [
     {
+      "id": "P30",
+      "name": "hot-row kind mirror (write-once per registration)",
+      "prod": [
+        "crates/core/sefer-segment/src/segment/segment_table/impl_group/hash.rs",
+        "crates/core/sefer-segment/src/segment/segment_table/impl_group/segment_table_impl.rs",
+        "crates/core/sefer-segment/src/segment/segment_table/impl_group/table_constants.rs"
+      ],
+      "invariants": [],
+      "class": "none",
+      "loom": [],
+      "pins": [],
+      "registry": [],
+      "real_under_loom": "no model: the mirror has no atomic sites to model",
+      "decision": "keep",
+      "phase": "S1",
+      "reason": "P287: the per-segment hot-row mirror cell ({kind, slot}) is plain owner-written storage: only SegmentTable::register_payload publishes it and unregister/recycle invalidate it, and readers validate the slot identity against the authoritative header kind byte. Existing loom/miri/kani suites cover neighbouring ordering sites, not this write-once mirror.",
+      "atomics": "none: the proof model has no atomic or ordering sites (owner-only immutable mirror), so there is no loom or kani harness in S1"
+    },
+    {
       "id": "P29",
       "name": "large-THP adaptive control cadence",
       "prod": [
@@ -9037,6 +9056,39 @@
         "tests/j13b_cadence_pure.rs"
       ],
       "fixtures": "tests/ghost_lint_fixtures/p29_level_read_guarded"
+    },
+    {
+      "id": "hot-row/kind-write-once",
+      "kind": "R5",
+      "protocol": "P30",
+      "files": [
+        "src/**",
+        "crates/core/sefer-segment/src/**",
+        "crates/core/sefer-alloc-core/src/**",
+        "crates/core/sefer-registry/src/**"
+      ],
+      "target": {
+        "name": "write_hot_row"
+      },
+      "allowed": [
+        "SegmentTable::register_payload",
+        "SegmentTable::unregister",
+        "SegmentTable::recycle"
+      ],
+      "terms": [
+        "hot",
+        "row",
+        "mirror",
+        "kind",
+        "write",
+        "once",
+        "owner"
+      ],
+      "reason": "the per-segment hot-row mirror cell ({kind, slot}) is write-once per registration: only the owner's table-mutation paths (register_payload publishes, unregister/recycle invalidate) may write it; every reader validates the cell's slot identity and falls back to the authoritative header kind byte, and the mirror carries no atomics/orderings and no mutable product data",
+      "tests": [
+        "tests/p287_hot_row_mirror.rs"
+      ],
+      "fixtures": "tests/ghost_lint_fixtures/p287_hot_row_kind_write_once"
     }
   ],
   "test_fn": "^dbg_|_for_tests?$|^count_for_test$|^mixed_count$",

@@ -295,6 +295,30 @@ pub(crate) fn primordial() -> Option<Primordial> {
         segment_table::ActiveKindIndex::init_in_place(active_kind_ptr)
     };
 
+    // Task #287: the per-segment hot-row mirror at
+    // `Layout::primordial_hot_rows_off` spans `HOT_ROWS_FOOTPRINT` = 16 KiB
+    // (one `u32` cell per table slot). The fresh OS-zeroed pages of a real
+    // reservation are already the correct initial state — a zero cell encodes
+    // exactly `{Primordial, 0}` for slot 0 (`SegmentKind::Primordial = 0`) and
+    // can only identity-match slot 0, so every other slot's zeroed cell
+    // fails the slot-identity check (equivalent to INVALID for readers) —
+    // but under `miri` the fallback aperture (`std::alloc::alloc`) is NOT
+    // guaranteed zeroed, so miri keeps an explicit zero-fill here
+    // unconditionally, the identical discipline as the hash-table and
+    // free-list loops above. Skipped entirely under `cfg(not(miri))` (no
+    // loop, no startup cost). No row read happens until after bootstrap
+    // (`from_primordial` performs no memory operation), so zeroing at this
+    // point precedes every possible read. No atomics: plain owner-only
+    // `Node` writes.
+    #[cfg(miri)]
+    for i in 0..segment_table::HOT_ROWS_FOOTPRINT / core::mem::size_of::<u32>() {
+        let cell = super::super::node::Node::offset(
+            base,
+            Layout::primordial_hot_rows_off() + i * core::mem::size_of::<u32>(),
+        ) as *mut u32;
+        super::super::node::Node::write_u32(cell, 0);
+    }
+
     // 5. Fix up the header: kind = Primordial, bump = meta_end (where payload
     //    carving begins). Mark the page map / bin table / registry pages Meta
     //    in the page map we just wrote.

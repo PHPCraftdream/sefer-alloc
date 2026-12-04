@@ -1,6 +1,4 @@
-use super::{
-    ActiveKindIndex, SegmentTable, FREE_LIST_CAPACITY, HASH_CAPACITY, MAX_SEGMENTS, SEGMENT_SHIFT,
-};
+use super::{ActiveKindIndex, SegmentTable, HASH_CAPACITY, SEGMENT_SHIFT};
 use crate::alloc_core::segment_header::SegmentKind;
 
 // -----------------------------------------------------------------------
@@ -34,14 +32,15 @@ use crate::alloc_core::segment_header::SegmentKind;
 #[doc(hidden)]
 pub struct SegmentHashHarness {
     table: SegmentTable,
-    // Owns the carved arrays so they outlive the `SegmentTable` view. Sized
-    // once at construction and never grown, so the raw pointers handed to
-    // `from_primordial` stay valid for the harness's lifetime.
-    _slots: Vec<*mut u8>,
-    _hash: Vec<*mut u8>,
-    _free_list: Vec<u32>,
-    _free_top: Vec<u32>,
-    _active_kind: Vec<u64>,
+    // Owns ONE contiguous backing window laid out at the real primordial
+    // metadata offsets RELATIVE to `primordial_registry_off` (task #287 S1:
+    // the table derives the hot-row mirror's address from its `slots`
+    // pointer by that fixed delta, so the fixture must reproduce the same
+    // geometry instead of separate Vecs). Sized once at construction and
+    // never grown, so the raw pointers handed to `from_primordial` stay
+    // valid for the harness's lifetime. The zeroed window is a valid mirror
+    // initial state (a zero cell can only identity-match slot 0).
+    _meta: Vec<u64>,
 }
 
 #[doc(hidden)]
@@ -58,7 +57,11 @@ impl SegmentHashHarness {
     pub fn attach_routes_for_test(&mut self) -> bool {
         // SAFETY: fixture-owned synthetic primordial root (address-only key);
         // `attach_owner` never dereferences it.
-        unsafe { self.table.attach_owner(u32::MAX, self._slots[0]).is_some() }
+        unsafe {
+            self.table
+                .attach_owner(u32::MAX, self.table.base_at(0))
+                .is_some()
+        }
     }
 
     /// Real descriptor registration and RouteSlots growth, without reserving
@@ -121,57 +124,63 @@ impl SegmentHashHarness {
     #[allow(unsafe_code)]
     pub fn unknown_registration_is_unchanged(&mut self) -> bool {
         let count = self.table.count();
-        let top = self._free_top[0];
-        let slot = self._slots[1];
+        let top = self.free_top_value();
+        let slot = self.table.base_at(1);
         let base = Self::base_for_index(1);
         // SAFETY: this fixture is rejected by `SegmentKind::Unknown` before pointer-derived access; harness owns the table backing.
         unsafe { self.table.register(base, 1, SegmentKind::Unknown) }.is_none()
             && self.table.count() == count
-            && self._free_top[0] == top
-            && self._slots[1] == slot
+            && self.free_top_value() == top
+            && self.table.base_at(1) == slot
             && self.active_next(0, false) == Some(0)
             && self.active_next(0, true).is_none()
     }
 
-    /// Build an EMPTY hash table over heap-owned backing storage. Slot 0 is
-    /// a synthetic primordial root; hash-only tests never register it.
+    /// The fixture's free-list top counter (raw read through the table's
+    /// `free_top` pointer, which stays valid for the harness's lifetime).
+    fn free_top_value(&self) -> u32 {
+        // In-bounds contract: the harness owns the backing window `free_top`
+        // points into for the table's lifetime (`Node` seam, safe wrapper).
+        crate::alloc_core::node::Node::read_u32(self.table.free_top)
+    }
+
+    /// Build an EMPTY hash table over heap-owned backing storage laid out at
+    /// the real primordial metadata geometry relative to
+    /// `primordial_registry_off` (see the `_meta` field doc). Slot 0 is a
+    /// synthetic primordial root; hash-only tests never register it.
     #[allow(unsafe_code)]
     pub fn new() -> Self {
-        let mut slots: Vec<*mut u8> = vec![core::ptr::null_mut(); MAX_SEGMENTS];
-        slots[0] = Self::base_for_index(0);
-        let mut hash: Vec<*mut u8> =
-            vec![
-                core::ptr::null_mut();
-                HASH_CAPACITY + super::OWN_BANK_FOOTPRINT / core::mem::size_of::<*mut u8>()
-            ];
-        let mut free_list: Vec<u32> = vec![0u32; FREE_LIST_CAPACITY];
-        let mut free_top: Vec<u32> = vec![0u32; 1];
-        let mut active_kind = vec![0u64; ActiveKindIndex::FOOTPRINT / 8];
-        let active_kind_ptr = active_kind.as_mut_ptr().cast::<ActiveKindIndex>();
-        // SAFETY: active-kind backing Vec is aligned, sized for FOOTPRINT, and exclusively owned here.
-        unsafe { ActiveKindIndex::init_in_place(active_kind_ptr) };
+        use crate::alloc_core::segment_header::Layout;
+        let reg_off = Layout::primordial_registry_off();
+        // One contiguous, 8-aligned, zeroed window covering every region the
+        // table points into, from the registry array through the hot-row
+        // mirror.
+        let span = Layout::primordial_hot_rows_end() - reg_off;
+        debug_assert!(span.is_multiple_of(8));
+        let mut meta: Vec<u64> = vec![0; span / 8];
+        let base = meta.as_mut_ptr().cast::<u8>();
+        // SAFETY(comment): every offset below is inside the window and
+        // 4/8-aligned by the layout constants; `Node::offset` itself is the
+        // documented pointer-arithmetic seam (in-bounds contract held here).
+        let at = move |off: usize| crate::alloc_core::node::Node::offset(base, off - reg_off);
+        let slots = at(reg_off) as *mut *mut u8;
+        // SAFETY: slot 0 lives inside the window; the synthetic primordial root is an address-only key (never dereferenced by hash-only tests).
+        unsafe { slots.write(Self::base_for_index(0)) };
+        let hash_slots = at(Layout::primordial_hash_off()) as *mut *mut u8;
+        let free_list = at(Layout::primordial_free_list_off()) as *mut u32;
+        let free_top = at(Layout::primordial_free_top_off()) as *mut u32;
+        let active_kind = at(Layout::primordial_active_kind_off()).cast::<ActiveKindIndex>();
+        // SAFETY: active-kind backing is aligned, sized for FOOTPRINT, and exclusively owned here.
+        unsafe { ActiveKindIndex::init_in_place(active_kind) };
         // `from_primordial` performs no memory operation — it only stores the
-        // pointers. The Vecs' heap allocations are stable across the move into
-        // `Self` and are never reallocated, so the stored pointers remain valid.
-        // SAFETY: all backing Vec allocations are sized, initialized, and owned by this harness for the table lifetime.
+        // pointers. The window's heap allocation is stable across the move
+        // into `Self` and is never reallocated, so the stored pointers remain
+        // valid.
+        // SAFETY: the backing window is sized, 8-aligned, zeroed, and owned by this harness for the table lifetime; slot 0 is written.
         let table = unsafe {
-            SegmentTable::from_primordial(
-                slots.as_mut_ptr(),
-                1,
-                hash.as_mut_ptr(),
-                free_list.as_mut_ptr(),
-                free_top.as_mut_ptr(),
-                active_kind_ptr,
-            )
+            SegmentTable::from_primordial(slots, 1, hash_slots, free_list, free_top, active_kind)
         };
-        Self {
-            table,
-            _slots: slots,
-            _hash: hash,
-            _free_list: free_list,
-            _free_top: free_top,
-            _active_kind: active_kind,
-        }
+        Self { table, _meta: meta }
     }
 
     /// Insert `base` (a synthetic nonzero SEGMENT-aligned pointer value; never
@@ -189,6 +198,15 @@ impl SegmentHashHarness {
         unsafe { self.table.hash_insert(base) };
     }
 
+    /// Write slot 0 directly (slot 0 is never recycled; hash tests only). The
+    /// write goes through the table's `slots` pointer, which stays valid for
+    /// the harness's lifetime.
+    fn set_slot0(&mut self, root: *mut u8) {
+        // In-bounds contract: slot 0 lives in the harness-owned window for
+        // the table's lifetime (`Node` seam, safe wrapper).
+        crate::alloc_core::node::Node::write_struct::<*mut u8>(self.table.slots, root);
+    }
+
     /// Register an address key whose canonical root has independent provenance.
     /// Only one such entry may be live in this harness at a time.
     ///
@@ -200,22 +218,22 @@ impl SegmentHashHarness {
     pub unsafe fn insert_root_for_key(&mut self, key: *mut u8, root: *mut u8) {
         assert!(!root.is_null());
         assert_eq!(key.addr() & ((1 << SEGMENT_SHIFT) - 1), 0);
-        self._slots[0] = root;
+        self.set_slot0(root);
         self.table.hash_insert_identity(key, 0);
     }
 
     /// Evict the keyed entry and its root before reusing the same address key.
     pub fn remove_root_for_key(&mut self, key: *mut u8, root: *mut u8) {
-        assert_eq!(self._slots[0], root);
+        assert_eq!(self.table.base_at(0), root);
         self.table.hash_remove(key);
         self.table.own_cache_clear(root);
-        self._slots[0] = Self::base_for_index(0);
+        self.set_slot0(Self::base_for_index(0));
     }
 
     /// Model an invalid hash identity with no stored root; no pointer is read.
     pub fn hide_root_for_test(&mut self, root: *mut u8) {
-        assert_eq!(self._slots[0], root);
-        self._slots[0] = core::ptr::null_mut();
+        assert_eq!(self.table.base_at(0), root);
+        self.set_slot0(core::ptr::null_mut());
     }
 
     /// Remove `base` via backward-shift deletion. Defensive no-op if `base` is

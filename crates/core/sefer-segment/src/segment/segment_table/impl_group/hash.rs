@@ -1,23 +1,103 @@
 // Several items here are consumed only by the root `sefer-alloc` crate
 // (cross-crate re-exports), so the in-crate dead-code lint is a false positive.
 #![allow(dead_code)]
-use super::{SegmentTable, FREE_LIST_CAPACITY, HASH_CAPACITY, SEGMENT_SHIFT};
+use super::{FREE_LIST_CAPACITY, HASH_CAPACITY, MAX_SEGMENTS, SEGMENT_SHIFT, SegmentTable};
+use crate::alloc_core::node::Node;
+use crate::alloc_core::segment_header::{Layout, SegmentKind};
 // The fetch_max sites that consume this static are `alloc-stats`-gated.
 #[cfg(feature = "alloc-stats")]
 use super::HASH_REMOVE_MAX_SCAN_STEPS;
 const _: () = assert!(super::MAX_SEGMENTS < (1usize << SEGMENT_SHIFT));
 
 impl SegmentTable {
-    /// AS-1: the tier-1 memo `(key, root)` for the own-free fast lane. A
-    /// key equal to the ptr's segment base means `root` is that base.
+    // ------------------------------------------------------------------
+    // Task #287 S1 (design 279 stage B) — the per-segment hot-row mirror:
+    // an IMMUTABLE packed `{kind, slot}` cell per table slot, resident in the
+    // primordial metadata window (`Layout::primordial_hot_rows_off`), one
+    // `u32` per slot (`HOT_ROWS_FOOTPRINT` = 16 KiB, 16 cells per cache
+    // line). It lets the hot own-free lane and the discovery candidate checks
+    // read the kind OFF the header's hot 0..41 cache line. The header stays
+    // authoritative (its kind byte is still the constructor-written source of
+    // truth); the mirror is a write-once owner-side copy with a header
+    // fallback on any identity/decoding mismatch. Mutable state
+    // (`live_count`, BinTable heads) is NOT mirrored. No atomics: every site
+    // runs under the owner's single-writer discipline (ghost rule
+    // `hot-row/kind-write-once`).
+    // ------------------------------------------------------------------
+
+    /// Address of slot `slot`'s mirror cell. The primordial base is derived
+    /// from the slots-array pointer (the slots array starts at
+    /// `primordial_registry_off` by the `from_primordial` contract — the
+    /// same derivation the bank uses off `hash_slots`).
+    #[inline(always)]
+    fn hot_row_ptr(&self, slot: usize) -> *mut u32 {
+        Node::offset(
+            self.slots as *mut u8,
+            Layout::primordial_hot_rows_off() - Layout::primordial_registry_off()
+                + slot * core::mem::size_of::<u32>(),
+        ) as *mut u32
+    }
+
+    /// hot-row/kind-write-once: THE writer of the mirror. Called only from
+    /// `register_payload` (publish `{kind, slot}`) and `unregister`/`recycle`
+    /// (invalidate), all owner-serialized table mutations; plain
+    /// (non-atomic) writes, like the header's own kind byte. The cell is the
+    /// raw packed `u32` produced by [`SegmentTable::hot_row_pack`] /
+    /// [`SegmentTable::hot_row_invalidated`].
+    #[inline(always)]
+    pub(super) fn write_hot_row(&mut self, slot: usize, cell: u32) {
+        debug_assert!(slot < MAX_SEGMENTS);
+        Node::write_u32(self.hot_row_ptr(slot), cell);
+    }
+
+    /// TEST-ONLY (#287 S1): raw mirror-cell write backing the counterfactual
+    /// oracle's deliberate-corruption hooks
+    /// (`AllocCore::dbg_hot_row_invalidate`/`dbg_hot_row_write_cell`). It
+    /// deliberately does NOT route through [`Self::write_hot_row`] — the
+    /// semantic writer whose sole-path ghost rule
+    /// (`hot-row/kind-write-once`) a test-only corruption must not widen.
+    /// Raw cell pokes never occur in production: `bench-internals`-gated.
+    #[cfg(feature = "bench-internals")]
+    #[doc(hidden)]
+    #[inline(always)]
+    pub fn dbg_hot_row_write_cell(&self, slot: usize, raw: u32) {
+        debug_assert!(slot < MAX_SEGMENTS);
+        Node::write_u32(self.hot_row_ptr(slot), raw);
+    }
+
+    /// The mirrored kind of slot `slot` for the lane/candidate fast checks:
+    /// `Some(kind)` only when the cell's slot field matches the index used
+    /// (membership/slot-identity validation) and decodes to Small or
+    /// Primordial. `None` — a recycled/invalidated cell, a zeroed cell of a
+    /// slot above 0, a non-lane kind, or any undecodable byte — sends the
+    /// caller to the authoritative `SegmentHeader` kind read (the exact
+    /// pre-#287 behavior, preserving the Unknown/corruption fallback).
+    #[inline(always)]
+    pub fn hot_row_lane_kind(&self, slot: usize) -> Option<SegmentKind> {
+        if slot >= MAX_SEGMENTS {
+            return None;
+        }
+        let cell = Node::read_u32(self.hot_row_ptr(slot));
+        match Self::hot_row_kind_if_slot(cell, slot as u32) {
+            k @ (Some(SegmentKind::Small) | Some(SegmentKind::Primordial)) => k,
+            _ => None,
+        }
+    }
+}
+
+impl SegmentTable {
+    /// AS-1: the tier-1 memo tuple `{key, root, slot}` for the own-free fast
+    /// lane. A key equal to the ptr's segment base means `root` is that
+    /// base; `slot` is set on every memo arming site and indexes the #287
+    /// S1 hot-row mirror.
     #[cfg(all(
         feature = "alloc-global",
         feature = "fastbin",
         not(feature = "hardened")
     ))]
     #[inline(always)]
-    pub fn memo(&self) -> (usize, *mut u8) {
-        (self.last_key, self.last_root)
+    pub fn memo(&self) -> (usize, *mut u8, u32) {
+        (self.last_key, self.last_root, self.last_slot)
     }
 
     /// WILD-2: the own-free lane's second chance after a memo miss. An EXACT-base
@@ -38,6 +118,18 @@ impl SegmentTable {
         if cached_key == key && cached_root.addr() == key {
             self.last_key = key;
             self.last_root = cached_root;
+            // #287 S1: cold lane arming — record the slot so the memo-hit
+            // lane can read the hot-row mirror instead of the header's hot
+            // kind byte. `cached_root` is a live registered segment by the
+            // `own_cache` invariant, so its write-once `segment_id` is
+            // readable (cold header line, never the hot kind line).
+            // SAFETY: `cached_root` is the live canonical root of an exact-base `own_cache` hit; the caller holds the owner's read permission for the write-once `segment_id` field.
+            #[allow(unsafe_code)]
+            // #287 S1: one owner-contract `segment_id_at` read arming the lane's mirror slot.
+            let armed_slot = unsafe {
+                crate::alloc_core::segment_header::SegmentHeader::segment_id_at(cached_root)
+            };
+            self.last_slot = armed_slot;
             Some(cached_root)
         } else {
             None
@@ -61,6 +153,13 @@ impl SegmentTable {
         self.own_cache[Self::index_of(key)] = (key, root);
         self.last_key = key;
         self.last_root = root;
+        // #287 S1: cold lane arming — same slot record as `probe_arm`.
+        // SAFETY: `root` is the live canonical root of an exact-base bank hit; the caller holds the owner's read permission for the write-once `segment_id` field.
+        #[allow(unsafe_code)]
+        // #287 S1: one owner-contract `segment_id_at` read arming the lane's mirror slot.
+        let armed_slot =
+            unsafe { crate::alloc_core::segment_header::SegmentHeader::segment_id_at(root) };
+        self.last_slot = armed_slot;
         Some(root)
     }
 

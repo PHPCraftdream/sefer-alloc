@@ -20,6 +20,45 @@ static LANE_PS: [usize; 256] = {
     t
 };
 
+/// #287 S1 (design 279 stage B): the lane's kind byte for `root`, read from
+/// the per-segment hot-row mirror (a primordial-resident write-once
+/// `{kind, slot}` cell) when the cell's slot identity matches `slot`, and
+/// from the authoritative header kind byte otherwise — the exact pre-#287
+/// read, kept as the fallback for invalidated/recycled cells and any slot
+/// mismatch (the chain-armed memos now carry a valid slot set by
+/// `canonical_base_of_mut`, so the fallback no longer exists for them).
+/// Unknown/corruption semantics preserved; the header stays authoritative.
+/// Both sources feed the same `LANE_PS` payload-start compare.
+#[inline(always)]
+#[allow(unsafe_code)] // P2.1 pass 11: facade removal — direct crate unsafe accessors under documented owner-root contracts.
+fn lane_kind_byte(heap: &HeapCore, slot: u32, root: *mut u8) -> u8 {
+    // #287 S1 oracle counters: bench-internals + debug_assertions only (normal
+    // test/dev profiles can observe the oracle); optimized bench profiles
+    // (`profile.bench`, `debug_assertions = false`) compile the bumps — and
+    // the re-exports — out, so the hot lane here is the bare mirror lookup /
+    // header fallback with zero counter instrumentation.
+    #[cfg(all(feature = "bench-internals", debug_assertions))]
+    match heap.core.tier1_hot_row_kind(slot as usize) {
+        Some(kind) => {
+            crate::alloc_core::note_hot_row_lane_mirror_hit();
+            kind as u8
+        }
+        None => {
+            crate::alloc_core::note_hot_row_lane_fallback();
+            // SAFETY: the memo/probe supplies the live canonical root; the owner heap borrow protects the initialized kind byte during the read (the pre-#287 fallback read).
+            unsafe { SegmentHeader::kind_byte_at(root) }
+        }
+    }
+    #[cfg(not(all(feature = "bench-internals", debug_assertions)))]
+    match heap.core.tier1_hot_row_kind(slot as usize) {
+        Some(kind) => kind as u8,
+        None => {
+            // SAFETY: the memo/probe supplies the live canonical root; the owner heap borrow protects the initialized kind byte during the read (the pre-#287 fallback read).
+            unsafe { SegmentHeader::kind_byte_at(root) }
+        }
+    }
+}
+
 impl HeapCore {
     /// Accept an own-thread small free on the tier-1 memo hit, or hand the
     /// free to the unchanged chain. Every exit is a tail call.
@@ -37,7 +76,7 @@ impl HeapCore {
         let tag = LiveTag::of_seed(seed);
         let c = tag.class();
         let key = ptr.addr() & !(crate::alloc_core::os::SEGMENT - 1);
-        let (memo_key, root) = self.core.tier1_memo();
+        let (memo_key, root, memo_slot) = self.core.tier1_memo();
         if memo_key != key {
             return lane_second_chance(ptr, layout, self);
         }
@@ -47,10 +86,10 @@ impl HeapCore {
         let block = root.wrapping_add(off);
         // Large and Unknown kinds map to MAX: `off == MAX` passes here and
         // fails the granule bound below.
-        // SAFETY: The aligned key cannot match the empty sentinel. A memo hit
-        // supplies the live canonical root; removal invalidates the memo. This
-        // owner heap borrow protects the initialized kind byte during the read.
-        let kind = unsafe { SegmentHeader::kind_byte_at(root) } as usize;
+        // #287 S1: the kind comes from the hot-row mirror when the memo
+        // carries a valid slot; otherwise this is the exact pre-#287 header
+        // read (see `lane_kind_byte`).
+        let kind = lane_kind_byte(self, memo_slot, root) as usize;
         if off < LANE_PS[kind] {
             return lane_miss(block, layout, self);
         }
@@ -158,10 +197,12 @@ fn lane_second_accept(
 ) {
     let off = ptr.addr().wrapping_sub(root.addr());
     let block = root.wrapping_add(off);
-    // SAFETY: The exact-base own_cache hit supplies the live, aligned canonical
-    // root; removal invalidates the cache entry. The owner heap borrow protects
-    // the initialized kind byte during the read.
-    let kind = unsafe { SegmentHeader::kind_byte_at(root) } as usize;
+    // #287 S1: the write-once `segment_id` (a COLD header line, never the
+    // hot 0..41 line) indexes the hot-row mirror; a mirror miss falls back
+    // to the authoritative header kind byte, exactly as before.
+    // SAFETY: The exact-base own_cache/bank hit supplies the live, aligned canonical root; removal invalidates the cache entry. The owner heap borrow protects the initialized write-once `segment_id` field during the read.
+    let slot = unsafe { SegmentHeader::segment_id_at(root) };
+    let kind = lane_kind_byte(heap, slot, root) as usize;
     if off < LANE_PS[kind] {
         return lane_miss(block, layout, heap);
     }

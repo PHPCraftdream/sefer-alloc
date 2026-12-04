@@ -762,3 +762,65 @@ impl HeapCore {
         aligned_vmem::fault_injection::arm_fail_next(commit);
     }
 }
+
+/// #287 S1 (design 279 stage B): test/observability hooks for this heap's
+/// hot-row mirror, forwarding to the `AllocCore` hooks of the same names
+/// (`table_diag.rs`). Gated on `bench-internals` only — the oracle test
+/// (`tests/p287_hot_row_mirror.rs`) runs under the plain production +
+/// bench-internals build. Read-only except the two DELIBERATE raw-cell
+/// corruption hooks (the counterfactual mutators; they never touch product
+/// data and do not route through the sole-path semantic writer
+/// `SegmentTable::write_hot_row`).
+#[cfg(all(
+    feature = "alloc-global",
+    feature = "fastbin",
+    feature = "bench-internals"
+))]
+impl HeapCore {
+    /// The hot-row mirror's lane kind for table slot `slot` (`None` =
+    /// invalidated/recycled cell, identity mismatch, non-lane/undecodable
+    /// kind).
+    #[doc(hidden)]
+    #[must_use]
+    pub fn dbg_hot_row_lane_kind(
+        &self,
+        slot: usize,
+    ) -> Option<crate::alloc_core::segment_header::SegmentKind> {
+        self.core.dbg_hot_row_lane_kind(slot)
+    }
+
+    /// The AUTHORITATIVE header kind of the segment registered at table
+    /// slot `slot` (`None` = empty/recycled slot).
+    #[doc(hidden)]
+    #[must_use]
+    #[allow(unsafe_code)] // P2.1 pass 11: facade removal — direct crate unsafe accessors under documented owner-root contracts.
+    pub fn dbg_hot_row_header_kind(
+        &self,
+        slot: usize,
+    ) -> Option<crate::alloc_core::segment_header::SegmentKind> {
+        self.core.dbg_hot_row_header_kind(slot)
+    }
+
+    /// The table slot whose registered root is `ptr`'s canonical segment
+    /// base in THIS heap's table (`None` = not a live member).
+    #[doc(hidden)]
+    #[must_use]
+    pub fn dbg_hot_row_slot_of(&self, ptr: *mut u8) -> Option<usize> {
+        self.core.dbg_hot_row_slot_of(ptr)
+    }
+
+    /// TEST-ONLY: corrupt slot `slot`'s mirror cell to the INVALIDATED
+    /// pattern (header untouched) — the counterfactual mutation of the
+    /// oracle test. See `AllocCore::dbg_hot_row_invalidate`.
+    #[doc(hidden)]
+    pub fn dbg_hot_row_invalidate(&self, slot: usize) {
+        self.core.dbg_hot_row_invalidate(slot);
+    }
+
+    /// TEST-ONLY: corrupt slot `slot`'s mirror cell to `raw`. See
+    /// `AllocCore::dbg_hot_row_write_cell`.
+    #[doc(hidden)]
+    pub fn dbg_hot_row_write_cell(&self, slot: usize, raw: u32) {
+        self.core.dbg_hot_row_write_cell(slot, raw);
+    }
+}

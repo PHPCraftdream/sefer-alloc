@@ -48,3 +48,19 @@ medium_promotion_reachable! {
         PROMOTION_BYTES_SUM, PROMOTION_COUNT,
     };
 }
+
+// #287 S1 (design 279 stage B): the hot-row mirror lane counters' bump
+// helpers, re-exported for the root crate's `dealloc_fast` lane (plain
+// owner-thread bumps, `bench-internals` + `debug_assertions`-gated at the
+// definition site, so bench profiles compile them — and the call sites —
+// out of the hot lane).
+#[cfg(all(
+    feature = "alloc-global",
+    feature = "fastbin",
+    feature = "bench-internals",
+    debug_assertions,
+    not(feature = "hardened")
+))]
+pub(crate) use sefer_alloc_core::alloc_core::alloc_core::counters::{
+    note_hot_row_lane_fallback, note_hot_row_lane_mirror_hit,
+};

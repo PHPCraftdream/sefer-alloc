@@ -118,6 +118,35 @@ impl AllocCore {
         self.find_segment_with_free(class_idx)
     }
 
+    /// #287 S1 (design 279 stage B): the Small/Primordial candidate-kind
+    /// check for table slot `slot` at canonical root `base`, shared by the
+    /// discovery candidate paths (linear scan arms, directory validation,
+    /// cursor and ingress probes). The per-segment hot-row mirror — a
+    /// write-once `{kind, slot}` cell in the primordial metadata window — is
+    /// consulted FIRST, so a visiting candidate no longer touches the
+    /// header's hot 0..41 cache line. A mirror miss (invalidated/recycled
+    /// cell, slot-identity mismatch, non-lane or undecodable kind byte) falls
+    /// back to the authoritative `SegmentHeader` kind read — the exact
+    /// pre-#287 behavior, preserving Unknown/corruption semantics. The caller
+    /// must have validated `base` non-null (mirror misses never dereference a
+    /// null base).
+    #[inline]
+    #[allow(unsafe_code)] // P2.1 pass 11: facade removal — direct crate unsafe accessors under documented owner-root contracts.
+    pub(in crate::alloc_core) fn candidate_is_lane_small(
+        &self,
+        slot: usize,
+        base: *mut u8,
+    ) -> bool {
+        if let Some(kind) = self.table.hot_row_lane_kind(slot) {
+            return matches!(kind, SegmentKind::Small | SegmentKind::Primordial);
+        }
+        // SAFETY: canonical owner-resolved live root; header mapped (`SegmentHeader::kind_at` # Safety).
+        matches!(
+            unsafe { crate::alloc_core::segment_header::SegmentHeader::kind_at(base) },
+            SegmentKind::Small | SegmentKind::Primordial
+        )
+    }
+
     /// R9-8 (task #230): forced "rescue scan" — full O(S) linear scan
     /// BYPASSING the R8-2 directory-trust fast path (a stale-negative bit
     /// cannot hide a real free block) and self-healing wrongly cleared bits.
@@ -140,17 +169,23 @@ impl AllocCore {
     /// block is published, and issue/reclaim reject any offset below
     /// `payload_start`.
     #[cfg(all(feature = "alloc-global", feature = "alloc-xthread"))]
-    pub(crate) fn sidecar_payload_start_word(base: *mut u8) -> usize {
-        // SAFETY: the owner may read this live segment's initialized, mapped header.
+    pub(crate) fn sidecar_payload_start_word(&self, slot: usize, base: *mut u8) -> usize {
+        // #287 S1: kind from the hot-row mirror when the cell identity matches
+        // the slot; else the authoritative header read (pre-#287 behavior).
         #[allow(unsafe_code)]
-        let payload_start =
-            if unsafe { crate::alloc_core::segment_header::SegmentHeader::kind_at(base) }
-                == SegmentKind::Primordial
-            {
-                SegLayout::primordial_meta_end()
-            } else {
-                SegLayout::small_meta_end()
-            };
+        // SAFETY: the owner may read this live segment's initialized, mapped header.
+        let kind = self
+            .table
+            .hot_row_lane_kind(slot)
+            .unwrap_or_else(|| unsafe {
+                crate::alloc_core::segment_header::SegmentHeader::kind_at(base)
+            });
+        #[allow(unsafe_code)]
+        let payload_start = if kind == SegmentKind::Primordial {
+            SegLayout::primordial_meta_end()
+        } else {
+            SegLayout::small_meta_end()
+        };
         payload_start / SIDECAR_WORD_BYTES
     }
 
@@ -173,7 +208,7 @@ impl AllocCore {
             unsafe { crate::alloc_core::segment_header::SegmentMeta::new(base) }.bump_of();
         // Patch S: start at the payload's first word, not word 0.
         let end_word = high_water.div_ceil(SIDECAR_WORD_BYTES);
-        let start_word = Self::sidecar_payload_start_word(base).min(end_word);
+        let start_word = self.sidecar_payload_start_word(index, base).min(end_word);
         #[cfg(feature = "bench-internals")]
         {
             crate::alloc_core::B4_SCAN_CALLS.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
@@ -470,10 +505,9 @@ impl AllocCore {
                 directory_stats::full_scan_slots_examined()
                     .fetch_add(1, core::sync::atomic::Ordering::Relaxed);
                 let base = self.table.base_at(i);
-                if base.is_null()
-                    // SAFETY: canonical owner-resolved live root; header mapped (`SegmentHeader::kind_at` # Safety).
-                    || !matches!(unsafe { crate::alloc_core::segment_header::SegmentHeader::kind_at(base) }, SegmentKind::Small | SegmentKind::Primordial)
-                {
+                // #287 S1: kind from the hot-row mirror when the cell
+                // identity matches; else the authoritative header read.
+                if base.is_null() || !self.candidate_is_lane_small(i, base) {
                     // Invariant violation in the active-Small table: a linear-scan
                     // entry must name a live small segment. Abort rather than
                     // continue with corrupted table state.
@@ -508,7 +542,7 @@ impl AllocCore {
                     drained_bytes =
                         // SAFETY: the owner reads the initialized bump field before the drain can unmap `base`.
                         drained_bytes.saturating_add(unsafe { crate::alloc_core::segment_header::SegmentMeta::new(base) }.bump_of().saturating_sub(
-                            Self::sidecar_payload_start_word(base) * SIDECAR_WORD_BYTES,
+                            self.sidecar_payload_start_word(i, base) * SIDECAR_WORD_BYTES,
                         ));
                     let outcome = self.drain_segment_sidecar(base);
                     // U31: a reclaiming drain resets small_cur's empty-scan streak.
@@ -594,10 +628,7 @@ impl AllocCore {
             // state here just means no usable fallback remains this scan.
             let fallback = fallback.and_then(|slot| {
                 let base = self.table.base_at(slot);
-                if base.is_null()
-                    // SAFETY: canonical owner-resolved live root; header mapped (`SegmentHeader::kind_at` # Safety).
-                    || !matches!(unsafe { crate::alloc_core::segment_header::SegmentHeader::kind_at(base) }, SegmentKind::Small | SegmentKind::Primordial)
-                {
+                if base.is_null() || !self.candidate_is_lane_small(slot, base) {
                     return None;
                 }
                 // SAFETY: canonical owner-resolved live root; mapping stays live (`SegmentMeta::new` # Safety).
@@ -743,12 +774,9 @@ impl AllocCore {
             return None;
         }
 
-        // Validation step 2: must be Small/Primordial.
-        // SAFETY: canonical owner-resolved live root; header mapped (`SegmentHeader::kind_at` # Safety).
-        if !matches!(
-            unsafe { crate::alloc_core::segment_header::SegmentHeader::kind_at(base) },
-            SegmentKind::Small | SegmentKind::Primordial
-        ) {
+        // Validation step 2: must be Small/Primordial (#287 S1: hot-row
+        // mirror first, authoritative header fallback).
+        if !self.candidate_is_lane_small(slot_idx, base) {
             // A large segment somehow had a stale bit — clear.
             self.publish_empty(base, class_idx, slot_idx);
             #[cfg(feature = "alloc-stats")]

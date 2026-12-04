@@ -98,7 +98,9 @@ impl AllocCore {
         Some((base, block))
     }
 
-    /// AS-1: the segment table's tier-1 memo `(key, root)`.
+    /// AS-1: tier-1 memo tuple `{key, root, slot}`; `slot` (armed at every
+    /// memo site, incl. `canonical_base_of_mut`) indexes the #287 S1 hot-row
+    /// mirror on the lane's kind read.
     #[cfg(all(
         feature = "alloc-global",
         feature = "fastbin",
@@ -106,8 +108,21 @@ impl AllocCore {
     ))]
     #[doc(hidden)] // P2.2: root-crate `dealloc_fast` fast-lane memo peek.
     #[inline(always)]
-    pub fn tier1_memo(&self) -> (usize, *mut u8) {
+    pub fn tier1_memo(&self) -> (usize, *mut u8, u32) {
         self.table.memo()
+    }
+
+    /// #287 S1: hot-row lane kind for `slot` (`None` = fall back to the
+    /// authoritative header kind byte; see `SegmentTable::hot_row_lane_kind`).
+    #[cfg(all(
+        feature = "alloc-global",
+        feature = "fastbin",
+        not(feature = "hardened")
+    ))]
+    #[doc(hidden)] // root-crate `dealloc_fast` lane mirror read.
+    #[inline(always)]
+    pub fn tier1_hot_row_kind(&self, slot: usize) -> Option<SegmentKind> {
+        self.table.hot_row_lane_kind(slot)
     }
 
     /// WILD-2: `SegmentTable::probe_arm`, the lane's second chance after a memo miss.
