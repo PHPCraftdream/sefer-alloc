@@ -12,7 +12,7 @@ the tier.
 
 **Criterion for this file:** A card belongs here if it is about whether code behaves correctly on a specific OS or architecture (HugeTLB, Darwin madvise, Windows large pages, BSD/Android/tvOS/watchOS/MIPS, page-size constants, numa-shim syscalls), or whether that OS-specific behavior has been empirically verified on real hardware versus only reasoned-from-spec.
 
-**Card count:** 17 numbered records.
+**Card count:** 18 numbered records.
 
 **Why split by theme, not by item-number range (task #1222, 2026-08-20):**
 task #1221 (same day) split the former single `TRACKED.md` into four
@@ -376,3 +376,10 @@ split the same day.)
     > - **Current:** README documents the drop semantics and the residual granule-aligned-start indistinguishability; the deferred-abort wording is absent.
     > - **Next trigger:** add the explicit deferred-abort sentence (or an owner decision that the new drop semantics make it moot).
     > - **Evidence:** `docs/agent_reviews_round6/api_security_review.md` R6-SEC-2 (doc aspect); task R6-T28.
+
+294. **[T] `small_pool_clock_nanos` initializes a std `OnceLock<Instant>` on the allocator path; on non-futex Unix targets (macOS) the queue-based `Once` waiter may allocate through the installed allocator.** (Filed 2026-12-04, task #296, from the open question carried since the #268/#272 re-entrancy class.)
+
+    - **Status:** OPEN — read from source, NOT verified by execution; no failure observed on any target.
+    - **Current-number-or-verdict:** `small_pool_clock_nanos` (`crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small_pool/alloc_core_small_pool_impl.rs`) is called from `maybe_decay_small_pool` on the allocator's cold edges and is compiled into `production` (`alloc-decommit` + `small-pool-adaptive`, since PR 380). Its epoch is a std `OnceLock<Instant>`. Std's `Once` is futex-based only on Windows (not win7), Linux, Android, FreeBSD, OpenBSD, DragonFly, Fuchsia, Hermit, wasm with atomics and WASI p3 (`library/std/src/sys/sync/once/mod.rs`, checked on std master on 2026-12-04); every other Unix-family target, macOS included, gets the queue implementation, whose waiter builds its node with `thread::current_or_unnamed()` (`queue.rs`). For a thread whose std thread handle is not yet initialized, that call goes through `init_current` (`thread/current.rs`), which creates the handle and whose own comment says it may not call the global allocator. Exposure is therefore narrow: two threads racing the very first call of the process, and the losing one a thread whose handle is uninitialized (threads not created by `std::thread`, for example by a C library); the main thread and `std::thread` threads have theirs. `Instant::now()` itself allocates nothing. The allowlist reason of `tests/std_lock_guard_source_scan.rs` for this site said "OnceLock init machinery allocation-free", which holds for futex targets only; the reason now states the limit.
+    - **Next trigger:** native macOS (or another non-futex Unix) evidence with an installed-allocator oracle, or a decision to drop the dependency: an epoch without a std once primitive (for example a three-state word on a core atomic, which needs a ghost-inventory scope for the new atomic site and its own PR with perf-gate and EV-1) or a clock source with no epoch.
+    - **Evidence:** the std sources named above; `tests/std_lock_guard_source_scan.rs` (allowlist entries of this file); item 196 (same class, TLS first access).
