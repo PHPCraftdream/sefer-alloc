@@ -1,0 +1,167 @@
+commit 83cef4ea6d24dc7d10b0974c6df14f05bca014dd
+bench(perf): THP always per-mapping attribution, smaps snapshot of the AnonHugePages peak (task 260, never merged)
+
+
+diff --git a/.github/workflows/g1-leafpool-paired.yml b/.github/workflows/g1-leafpool-paired.yml
+index 4aa1c9fb..f1b84d10 100644
+--- a/.github/workflows/g1-leafpool-paired.yml
++++ b/.github/workflows/g1-leafpool-paired.yml
+@@ -1,13 +1,9 @@
+ name: g1-leafpool-paired
+ 
+-# Sidecar leaf chunks on a hosted Linux runner (#238, source A): the class-code tables of the G1 growth scenarios were
+-# taken from glibc malloc in 4 KiB chunks and first touched at 4 KiB (docs/perf/P237_G1_LINUX_ATTRIBUTION.md section
+-# 3.1). Leaf chunks with index `POOL_FROM_CHUNK` or higher now come from a process-wide pool of 2 MiB slabs advised
+-# MADV_HUGEPAGE. This workflow builds the judge once per value of that constant (rewritten in the runner's working
+-# copy only): `b` = usize::MAX (pool off), `p16` and `p4` (the shipped value). Arms `b`, `p16`, `p4`, `ctl` (the `b`
+-# binary again: the noise floor) and `mi` (mimalloc) run in a rotated order per scenario and repetition, one process per
+-# run. Manual only (`workflow_dispatch`); no source change is committed; the raw JSON lines are uploaded. The measured
+-# run of docs/perf/P253_G1_LEAFPOOL_LINUX.md used this file's steps from the branch that introduced the pool.
++# MEASUREMENT BRANCH ONLY (never merged): replaces the contents of this slot (the file name exists on main so that the dispatch API finds it).
++# THP=always sparse-heap regression (task #260): the G1 judge (examples/g1_wild_judge, measurement-branch patch: per-mapping /proc/self/smaps
++# snapshot of the largest AnonHugePages peak, written to the file named by G1_SMAPS_OUT) runs scenarios `wild` and `phase`, arms `sefer` and
++# `mi`, under the system THP mode `always` and, as the reference, `madvise`; two runs per cell, one process per run. Manual only.
+ 
+ on:
+   workflow_dispatch:
+@@ -17,9 +13,9 @@ permissions:
+ 
+ jobs:
+   sweep:
+-    name: G1 leaf pool, paired rotation (Linux)
++    name: THP always, per-mapping attribution (Linux)
+     runs-on: ubuntu-latest
+-    timeout-minutes: 90
++    timeout-minutes: 60
+     steps:
+       - uses: actions/checkout@v5
+       - uses: dtolnay/rust-toolchain@stable
+@@ -32,49 +28,51 @@ jobs:
+           cat /sys/kernel/mm/transparent_hugepage/enabled || true
+           cat /sys/kernel/mm/transparent_hugepage/defrag || true
+           git rev-parse HEAD
+-      - name: Build one binary per pool threshold
++          git rev-parse 'HEAD^{tree}'
++          rustc -V
++      - name: Build the judge
+         run: |
+-          mkdir -p target/g1-leafpool-paired/bin
+-          C=crates/core/sefer-segment/src/segment/remote_bitmap/sidecar_bitmap/leaf_classes.rs
+-          grep -n 'POOL_FROM_CHUNK: usize = 4; // SWEEP' "$C"
+-          for spec in "b:usize::MAX" "p16:16" "p4:4"; do
+-            label=${spec%%:*}; val=${spec#*:}
+-            sed -i "s/POOL_FROM_CHUNK: usize = [A-Za-z0-9:_]*; \/\/ SWEEP/POOL_FROM_CHUNK: usize = $val; \/\/ SWEEP/" "$C"
+-            grep -n '// SWEEP' "$C" | tee "target/g1-leafpool-paired/value-$label.txt"
+-            grep -q "POOL_FROM_CHUNK: usize = $val; // SWEEP" "$C"
+-            cargo build --release --example g1_wild_judge --features production
+-            cp target/release/examples/g1_wild_judge "target/g1-leafpool-paired/bin/v$label"
+-          done
++          set -euo pipefail
++          mkdir -p target/p260
++          cargo build --release --example g1_wild_judge --features production
++          cp target/release/examples/g1_wild_judge target/p260/judge
+           git status --short
+-          sha256sum target/g1-leafpool-paired/bin/* | tee target/g1-leafpool-paired/bin.sha256
+-      - name: Paired rotation
++          sha256sum target/p260/judge | tee target/p260/judge.sha256
++      - name: Runs under THP always and madvise
+         run: |
+-          out=target/g1-leafpool-paired/raw.jsonl
+-          B=target/g1-leafpool-paired/bin
+-          scs=(grow64 grow1k growmix regrow wild phase)
+-          labels=(b p16 p4 ctl mi)
+-          for rep in 1 2 3 4 5 6 7 8 9; do
+-            for si in 0 1 2 3 4 5; do
+-              sc=${scs[$si]}
+-              for k in 0 1 2 3 4; do
+-                label=${labels[$(( (rep + si + k) % 5 ))]}
+-                case "$label" in
+-                  b|p16|p4) cmd="$B/v$label $sc sefer 1 1" ;;
+-                  ctl) cmd="$B/vb $sc sefer 1 1" ;;
+-                  mi) cmd="$B/vb $sc mi 1 1" ;;
+-                esac
+-                $cmd | sed "s/^{/{\"rep\":$rep,\"label\":\"$label\",/" >> "$out"
++          set -euo pipefail
++          for mode in always madvise; do
++            echo "$mode" | sudo tee /sys/kernel/mm/transparent_hugepage/enabled
++            cat /sys/kernel/mm/transparent_hugepage/enabled | tee "target/p260/thp_$mode.txt"
++            grep -q "\[$mode\]" "target/p260/thp_$mode.txt"
++            for sc in wild phase; do
++              for arm in sefer mi; do
++                for rep in 1 2; do
++                  tag="${mode}_${sc}_${arm}_r${rep}"
++                  G1_SMAPS_OUT="target/p260/smaps_$tag.txt" target/p260/judge "$sc" "$arm" 1 1 | tail -n 1 > "target/p260/rec_$tag.json"
++                  test "$(grep -c . "target/p260/rec_$tag.json")" -eq 1
++                  echo "done $tag"
++                done
+               done
+             done
+-            echo "repetition $rep done: $(wc -l < "$out") lines"
+           done
++          echo madvise | sudo tee /sys/kernel/mm/transparent_hugepage/enabled
++      - name: Pack
++        if: always()
++        run: |
++          set -euo pipefail
++          cd target/p260
++          for f in smaps_*.txt; do
++            [ -e "$f" ] || continue
++            gzip -9n "$f"
++          done
++          ls -l | head -n 60
+       - name: Upload the raw evidence
+         if: always()
+         uses: actions/upload-artifact@v6
+         with:
+-          name: g1-leafpool-paired-${{ github.run_id }}
++          name: thp-always-smaps-${{ github.run_id }}
+           path: |
+-            target/g1-leafpool-paired/raw.jsonl
+-            target/g1-leafpool-paired/value-*.txt
+-            target/g1-leafpool-paired/bin.sha256
++            target/p260/
++            !target/p260/judge
+           retention-days: 30
+diff --git a/examples/g1_wild_judge/enabled.rs b/examples/g1_wild_judge/enabled.rs
+index c6b0476c..d0cc22ba 100644
+--- a/examples/g1_wild_judge/enabled.rs
++++ b/examples/g1_wild_judge/enabled.rs
+@@ -393,7 +393,7 @@ fn grow_fixed(run: &mut Run, size: usize, target: f64) {
+             v.len().saturating_sub(1)
+         );
+     }
+-    ANON_HUGE_PEAK.fetch_max(anon_huge_bytes(), std::sync::atomic::Ordering::Relaxed);
++    sample_anon_huge_peak();
+     for p in v {
+         run.free(p, size);
+     }
+@@ -502,11 +502,28 @@ fn cpu_and_faults() -> (u64, u64, u64) {
+     (0, 0, 0)
+ }
+ 
++/// Peak sample of `AnonHugePages`; on Linux with `G1_SMAPS_OUT` set, the per-mapping snapshot of the largest peak seen so far is written there
++/// (measurement branch only, #260).
++fn sample_anon_huge_peak() {
++    let cur = anon_huge_bytes();
++    ANON_HUGE_PEAK.fetch_max(cur, std::sync::atomic::Ordering::Relaxed);
++    #[cfg(target_os = "linux")]
++    if let Some(path) = std::env::var_os("G1_SMAPS_OUT") {
++        static BEST: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
++        if cur > BEST.load(std::sync::atomic::Ordering::Relaxed) {
++            BEST.store(cur, std::sync::atomic::Ordering::Relaxed);
++            if let Ok(t) = std::fs::read_to_string("/proc/self/smaps") {
++                let _ = std::fs::write(path, format!("# anon_huge_bytes={cur}\n{t}"));
++            }
++        }
++    }
++}
++
+ /// The largest `anon_huge_bytes` seen at a live peak (before a free-all).
+ static ANON_HUGE_PEAK: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+ 
+ fn free_all(run: &mut Run, v: Blocks) {
+-    ANON_HUGE_PEAK.fetch_max(anon_huge_bytes(), std::sync::atomic::Ordering::Relaxed);
++    sample_anon_huge_peak();
+     let t = run.prof.is_some().then(Instant::now);
+     run.teardown = true;
+     let n = v.len() as u64;

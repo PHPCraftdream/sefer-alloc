@@ -1,0 +1,11 @@
+mode,scenario,arm,ns_per_op_median,peak_rss_median_bytes,anon_huge_peak_median_bytes,faults_median
+always,wild,sefer,24.017,1180856320,1159725056,1319
+madvise,wild,sefer,19.641,124999680,92274688,8986.5
+always,wild,mi,15.686,441214976,436207616,798
+madvise,wild,mi,14.7055,441159680,436207616,798.5
+always,phase,sefer,16.812,1065592832,1012924416,1739.5
+madvise,phase,sefer,15.315999999999999,329093120,310378496,6778
+always,phase,mi,13.9805,573231104,568328192,863
+madvise,phase,mi,13.634,573310976,568328192,864
+ratios,wild,,9.4469;2.6764;1.2228;1.5311;1.0001,,,
+ratios,phase,,3.2380;1.8589;1.0977;1.2025;0.9999,,,
