@@ -19,6 +19,17 @@ carve preflight, the huge-page threshold 1 (PR 377) and the adaptive small pool 
    (P284: time per instruction), the remaining instruction levers of the growth free path are about 1% (item 160, #286), a hot-segment-state
    mirror in its first form is a perf-gate NO-GO (P287), and a bulk return of wholly free segments through the existing pool is a NO-GO by
    code reading (card 147, #285). Hosted runners have no hardware counters, so the cost of the remaining cache misses cannot be attributed.
+5. **Correction (2026-12-04, external review): the clause "it is not instruction-bound (P284: time per instruction)" of point 4 is withdrawn.**
+   P284 measured the RP2 owner phase (the owner re-allocates the blocks that three other threads freed), not the G1 scenarios, and even there
+   the picture differs by cell: in the 64-byte cells Sefer executes 1.25–1.34 times mimalloc's instructions at 1.87–2.06 times its time, so the
+   instructions explain part of the gap; at 16×1024 it executes 0.61 times the instructions at 2.33 times the time. P284's time per instruction
+   is the ratio of two separate measurements (time on CI, instruction counts from Callgrind), not a hardware-counter reading. This report
+   establishes the size of the six G1 gaps, not their cause, and no report has decomposed them on `16887217`. The latest decomposition, P220
+   (`docs/perf/P220_TEARDOWN_MISS_ATTRIBUTION.md`, `main` at `d5e89119`, before the levers merged from 27 November to 3 December, local host
+   under a 10% CPU cap, Callgrind at scale 0.25), found `growmix` and `wild` losing in user time (1.38 and 1.26) and `regrow` in kernel time
+   (1.45), and for `growmix` 1.26 times mimalloc's instructions with 5.5 times its simulated last-level read misses; none of this is
+   re-established on `16887217`. A per-scenario decomposition by Callgrind instruction counts and simulated cache misses needs no hardware
+   counters.
 
 ## 1. What was measured
 
