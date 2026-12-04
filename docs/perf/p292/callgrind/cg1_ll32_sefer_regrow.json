@@ -1,0 +1,1 @@
+{"scenario":"regrow","arm":"sefer","seed":1,"scale":1,"ops":2191530,"ns_per_op":1573.051,"peak_rss":736440320,"end_rss":249237504,"checksum":919196782,"pool_req":1024,"pool_res":0,"thp_req":1,"thp_res":0,"thp_hinted":0,"anon_huge_peak":664797184,"anon_huge_end":188743680,"user_ms":3560,"kernel_ms":80,"faults":24117}

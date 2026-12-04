@@ -1,0 +1,1 @@
+{"scenario":"large","arm":"mi","seed":1,"scale":0.25,"ops":2610,"ns_per_op":34277.426,"peak_rss":494243840,"end_rss":494243840,"checksum":6644211374,"pool_req":1024,"pool_res":0,"thp_req":1,"thp_res":0,"thp_hinted":0,"anon_huge_peak":452984832,"anon_huge_end":452984832,"user_ms":230,"kernel_ms":50,"faults":13627}

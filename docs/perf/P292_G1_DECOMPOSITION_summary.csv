@@ -1,0 +1,422 @@
+section,scale_or_cfg,scenario,key,value
+native_ratio,1,grow64,judge ns per op,1.2021948707218693;1.1566421912174567;1.2495415766121318
+native_ratio,1,grow64,process CPU (user + kernel),1.1921966906861126;1.148117621776651;1.2379680638325898
+native_ratio,1,grow64,user CPU,1.2265713572775803;1.164382488032767;1.292081691331163
+native_ratio,1,grow64,kernel CPU,1.141901836143371;1.0800580491524812;1.2072867790863655
+native_ratio,1,grow64,minor faults,1.0907559594790113;1.0907303020319916;1.0907816175295757
+native_ratio,1,grow64,peak RSS,1.1221758873132113;1.1221469574072127;1.1222048179650475
+native_ratio,1,grow1k,judge ns per op,1.0661527830236432;1.0228455635016203;1.1112936276105374
+native_ratio,1,grow1k,process CPU (user + kernel),1.029835511205183;0.9905021417831708;1.0707308297485807
+native_ratio,1,grow1k,user CPU,0.8405854779471618;0.7740479350531708;0.9128426208993398
+native_ratio,1,grow1k,kernel CPU,1.116401289204897;1.0657769114658644;1.169430323672643
+native_ratio,1,grow1k,minor faults,1.6251342140453022;1.6246931725796279;1.6255753752367055
+native_ratio,1,grow1k,peak RSS,1.0742254716415038;1.0741939777493374;1.074256966457028
+native_ratio,1,growmix,judge ns per op,1.2856450362523688;1.2618212167720873;1.3099186614318132
+native_ratio,1,growmix,process CPU (user + kernel),1.311453105609971;1.288377196101182;1.334942323892983
+native_ratio,1,growmix,user CPU,1.347914347970143;1.3050663111201137;1.3921691748401568
+native_ratio,1,growmix,kernel CPU,1.2539556568450965;1.207501879761532;1.3021965561199371
+native_ratio,1,growmix,minor faults,1.5039452089553569;1.5037444425835227;1.5041460021317032
+native_ratio,1,growmix,peak RSS,1.1226341346441622;1.122605937030407;1.1226623329661851
+native_ratio,1,regrow,judge ns per op,1.2742858429935473;1.2662852179845945;1.2823370174360913
+native_ratio,1,regrow,process CPU (user + kernel),1.265229275946443;1.2573195186480073;1.2731887932777044
+native_ratio,1,regrow,user CPU,1.2976702996447254;1.2649224393074556;1.3312659766728399
+native_ratio,1,regrow,kernel CPU,1.197939522217347;1.1291667544689004;1.2709009481644726
+native_ratio,1,regrow,minor faults,1.3927344180531733;1.3925905430802317;1.3928783078905038
+native_ratio,1,regrow,peak RSS,1.1226358167897752;1.1225762537028727;1.1226953830370523
+native_ratio,1,wild,judge ns per op,1.265099260150968;1.2479476652187624;1.2824865838856847
+native_ratio,1,wild,process CPU (user + kernel),1.2697165025129828;1.2526503547458412;1.2870151600131927
+native_ratio,1,wild,user CPU,1.3011178130619092;1.267640005311189;1.3354797547994857
+native_ratio,1,wild,kernel CPU,1.1611677721241107;1.0977374931464785;1.2282632263520188
+native_ratio,1,wild,minor faults,12.403075590844425;12.395714405439374;12.410441147683732
+native_ratio,1,wild,peak RSS,0.2830500842206046;0.28300806345300483;0.2830921112274079
+native_ratio,1,phase,judge ns per op,1.1172570512779514;1.105536633489847;1.12910172382973
+native_ratio,1,phase,process CPU (user + kernel),1.1302738104883159;1.1183419675510882;1.1423329569516651
+native_ratio,1,phase,user CPU,1.1014037639572805;1.0847895671643404;1.1182724170461047
+native_ratio,1,phase,kernel CPU,1.4970226397475326;1.4093851843615623;1.5901095092977413
+native_ratio,1,phase,minor faults,8.809384565591339;8.803349463324693;8.815423805199064
+native_ratio,1,phase,peak RSS,0.5740181485011131;0.573975829879775;0.5740604702425577
+native_ratio,1,large,judge ns per op,0.6914346531697695;0.6784438114299016;0.7046742435403524
+native_ratio,1,large,process CPU (user + kernel),0.6785800941113991;0.6666694730310961;0.6907035086377159
+native_ratio,1,large,user CPU,0.48839210710949826;0.362021474515103;0.6588748653828949
+native_ratio,1,large,kernel CPU,0.6881462960323539;0.6690632154714773;0.707773665914885
+native_ratio,1,large,minor faults,5.649767192239089;5.645467333473832;5.654070325983069
+native_ratio,1,large,peak RSS,0.42975370730110196;0.4297428124090347;0.42976460246937775
+native_ratio,0.25,grow64,judge ns per op,1.2184754962891857;1.1818588238592151;1.2562266364514914
+native_ratio,0.25,grow64,process CPU (user + kernel),1.220938920353192;1.185580940853701;1.2573513927778022
+native_ratio,0.25,grow64,user CPU,1.3229426303234915;1.2482814831885207;1.4020693462957659
+native_ratio,0.25,grow64,kernel CPU,1.0728975570725923;0.9900124218428868;1.1627219442656807
+native_ratio,0.25,grow64,minor faults,1.2328726496746292;1.2327146233689836;1.2330306962382585
+native_ratio,0.25,grow64,peak RSS,1.1111393404253629;1.1109924807085776;1.1112862195552198
+native_ratio,0.25,grow1k,judge ns per op,1.045481626403655;1.0050566693985128;1.0875325386396058
+native_ratio,0.25,grow1k,process CPU (user + kernel),1.0545911984087797;1.017111484028227;1.093452009170709
+native_ratio,0.25,grow1k,user CPU,0.7873291616339965;0.6502681252818638;0.9532794006942855
+native_ratio,0.25,grow1k,kernel CPU,1.1830509707915857;1.0717303843304284;1.305934421524617
+native_ratio,0.25,grow1k,minor faults,2.939059601787429;2.9364231001125005;2.9416984706760885
+native_ratio,0.25,grow1k,peak RSS,1.0578741765004667;1.0576567360118712;1.0580916616920026
+native_ratio,0.25,growmix,judge ns per op,1.2245109046788747;1.2005156534410246;1.24898575989383
+native_ratio,0.25,growmix,process CPU (user + kernel),1.2563014115183568;1.233136775407678;1.2799011983575204
+native_ratio,0.25,growmix,user CPU,1.2437179404107181;1.173918706448526;1.3176673195532764
+native_ratio,0.25,growmix,kernel CPU,1.2736656367638495;1.1758785394744815;1.3795847953803626
+native_ratio,0.25,growmix,minor faults,2.1881240460631015;2.186893548487753;2.1893552360014983
+native_ratio,0.25,growmix,peak RSS,1.1179591276822602;1.1177742763468739;1.1181440095873396
+native_ratio,0.25,regrow,judge ns per op,1.1469245559384158;1.0540054498336109;1.2480352328559514
+native_ratio,0.25,regrow,process CPU (user + kernel),1.179058498302501;1.0786573955595917;1.2888049051924815
+native_ratio,0.25,regrow,user CPU,1.104086340681782;0.9731794311313142;1.2526021499067252
+native_ratio,0.25,regrow,kernel CPU,1.3168296611019894;1.0981200961914632;1.579099009636593
+native_ratio,0.25,regrow,minor faults,2.0849002031972192;2.083602105179864;2.086199109938303
+native_ratio,0.25,regrow,peak RSS,1.0965510624621824;1.0962309092118885;1.0968713092129447
+native_ratio,0.25,wild,judge ns per op,0.8467922829012918;0.8059833358464364;0.8896674887553779
+native_ratio,0.25,wild,process CPU (user + kernel),0.9248594557672492;0.8813412378311707;0.9705264841878937
+native_ratio,0.25,wild,user CPU,1.1630302756396629;0.9057356271272481;1.493415276535695
+native_ratio,0.25,wild,kernel CPU,0.7240535214727278;0.5675367371728811;0.9237349190266808
+native_ratio,0.25,wild,minor faults,2.6523364314907285;2.6497899655338117;2.6548853446185356
+native_ratio,0.25,wild,peak RSS,0.2802439694070463;0.28009806778792506;0.2803899470255582
+native_ratio,0.25,phase,judge ns per op,1.0438782486030938;1.0277004632360285;1.0603107003333117
+native_ratio,0.25,phase,process CPU (user + kernel),1.0529701451932767;1.0367241884199674;1.0694706837680221
+native_ratio,0.25,phase,user CPU,1.064069246901283;1.041076917011927;1.0875693656245884
+native_ratio,0.25,phase,kernel CPU,0.9704096990767762;0.8230303710886132;1.1441801142972523
+native_ratio,0.25,phase,minor faults,3.2632219920076566;3.2591686933167914;3.267280331625158
+native_ratio,0.25,phase,peak RSS,0.703646563889117;0.7034030444862545;0.703890167598836
+native_ratio,0.25,large,judge ns per op,0.6370689429429663;0.6292944229124289;0.6449395120715165
+native_ratio,0.25,large,process CPU (user + kernel),0.6855120696462422;0.6779563498987196;0.6931519967338269
+native_ratio,0.25,large,user CPU,na
+native_ratio,0.25,large,kernel CPU,0.6874545210903622;0.6668304536935179;0.7087164600085709
+native_ratio,0.25,large,minor faults,3.8209943435521754;3.810395506004398;3.8316226623853433
+native_ratio,0.25,large,peak RSS,0.45026466589620956;0.4502058047712276;0.4503235347168542
+ir_vs_cpu,1,grow64,ir_ratio;cpu_ratio;cpu_per_ir,1.324443074859502;1.1921966906861126;0.9001494388972374
+ir_vs_cpu,1,grow1k,ir_ratio;cpu_ratio;cpu_per_ir,0.8339780058875816;1.029835511205183;1.2348473268298665
+ir_vs_cpu,1,growmix,ir_ratio;cpu_ratio;cpu_per_ir,1.1489470698095483;1.311453105609971;1.1414390967787227
+ir_vs_cpu,1,regrow,ir_ratio;cpu_ratio;cpu_per_ir,0.9198957251929645;1.265229275946443;1.3754051044003262
+ir_vs_cpu,1,wild,ir_ratio;cpu_ratio;cpu_per_ir,1.0755245987912812;1.2697165025129828;1.1805555204780462
+ir_vs_cpu,1,phase,ir_ratio;cpu_ratio;cpu_per_ir,0.9954081395146941;1.1302738104883159;1.135487812104264
+ir_vs_cpu,1,large,ir_ratio;cpu_ratio;cpu_per_ir,0.5534536070241498;0.6785800941113991;1.2260830636917133
+ir_per_op,1,grow64,sefer:judge,75.8769052028656
+ir_per_op,1,grow64,sefer:allocator,68.0545117855072
+ir_per_op,1,grow64,sefer:libc, libm, loader,0.361252099275589
+ir_per_op,1,grow64,mi:judge,71.00142401456833
+ir_per_op,1,grow64,mi:allocator,37.91151875257492
+ir_per_op,1,grow64,mi:libc, libm, loader,0.03297707438468933
+ir_per_op,1,grow1k,sefer:judge,75.90343523025513
+ir_per_op,1,grow1k,sefer:allocator,76.79090356826782
+ir_per_op,1,grow1k,sefer:libc, libm, loader,0.7904224395751953
+ir_per_op,1,grow1k,mi:judge,71.02278995513916
+ir_per_op,1,grow1k,mi:allocator,112.4892692565918
+ir_per_op,1,grow1k,mi:libc, libm, loader,0.527280330657959
+ir_per_op,1,growmix,sefer:judge,113.47724992518113
+ir_per_op,1,growmix,sefer:allocator,143.55080047637537
+ir_per_op,1,growmix,sefer:libc, libm, loader,18.828286397757008
+ir_per_op,1,growmix,mi:judge,110.52792062419147
+ir_per_op,1,growmix,mi:allocator,111.11565662895248
+ir_per_op,1,growmix,mi:libc, libm, loader,18.45132698211812
+ir_per_op,1,regrow,sefer:judge,103.41962008277322
+ir_per_op,1,regrow,sefer:allocator,75.4586717955036
+ir_per_op,1,regrow,sefer:libc, libm, loader,18.76494321318896
+ir_per_op,1,regrow,mi:judge,99.03505176748664
+ir_per_op,1,regrow,mi:allocator,97.34527156826509
+ir_per_op,1,regrow,mi:libc, libm, loader,18.473632120025737
+ir_per_op,1,wild,sefer:judge,104.66103654055229
+ir_per_op,1,wild,sefer:allocator,42.04479112927673
+ir_per_op,1,wild,sefer:libc, libm, loader,19.31382390378868
+ir_per_op,1,wild,mi:judge,101.5091747661767
+ir_per_op,1,wild,mi:allocator,33.93839209159521
+ir_per_op,1,wild,mi:libc, libm, loader,18.913990044393973
+ir_per_op,1,phase,sefer:judge,103.17434294669958
+ir_per_op,1,phase,sefer:allocator,29.342930208898977
+ir_per_op,1,phase,sefer:libc, libm, loader,18.730534464335584
+ir_per_op,1,phase,mi:judge,98.32380746234439
+ir_per_op,1,phase,mi:allocator,35.107703367705575
+ir_per_op,1,phase,mi:libc, libm, loader,18.514009420492624
+ir_per_op,1,large,sefer:judge,107.4457297088876
+ir_per_op,1,large,sefer:allocator,875.8948332369386
+ir_per_op,1,large,sefer:libc, libm, loader,163.17514941199153
+ir_per_op,1,large,mi:judge,103.25631386157701
+ir_per_op,1,large,mi:allocator,1899.431174089069
+ir_per_op,1,large,mi:libc, libm, loader,68.87873529978793
+cachesim,1:ll32,grow64,sefer:D1mr,27456403
+cachesim,1:ll32,grow64,sefer:DLmr,26174557
+cachesim,1:ll32,grow64,sefer:DLmw,19965373
+cachesim,1:ll32,grow64,sefer:DLmr_allocator,7295736
+cachesim,1:ll32,grow64,mi:D1mr,20262370
+cachesim,1:ll32,grow64,mi:DLmr,18913336
+cachesim,1:ll32,grow64,mi:DLmw,18903477
+cachesim,1:ll32,grow64,mi:DLmr_allocator,36598
+cachesim,1:ll32,grow1k,sefer:D1mr,1725184
+cachesim,1:ll32,grow1k,sefer:DLmr,1538690
+cachesim,1:ll32,grow1k,sefer:DLmw,2267490
+cachesim,1:ll32,grow1k,sefer:DLmr_allocator,471583
+cachesim,1:ll32,grow1k,mi:D1mr,1330414
+cachesim,1:ll32,grow1k,mi:DLmr,1071707
+cachesim,1:ll32,grow1k,mi:DLmw,2256491
+cachesim,1:ll32,grow1k,mi:DLmr_allocator,4802
+cachesim,1:ll32,growmix,sefer:D1mr,9805926
+cachesim,1:ll32,growmix,sefer:DLmr,6943330
+cachesim,1:ll32,growmix,sefer:DLmw,2978984
+cachesim,1:ll32,growmix,sefer:DLmr_allocator,5019825
+cachesim,1:ll32,growmix,mi:D1mr,7595509
+cachesim,1:ll32,growmix,mi:DLmr,1928722
+cachesim,1:ll32,growmix,mi:DLmw,2684940
+cachesim,1:ll32,growmix,mi:DLmr_allocator,43755
+cachesim,1:ll32,regrow,sefer:D1mr,2364246
+cachesim,1:ll32,regrow,sefer:DLmr,1976172
+cachesim,1:ll32,regrow,sefer:DLmw,1936331
+cachesim,1:ll32,regrow,sefer:DLmr_allocator,661035
+cachesim,1:ll32,regrow,mi:D1mr,2370450
+cachesim,1:ll32,regrow,mi:DLmr,1568898
+cachesim,1:ll32,regrow,mi:DLmw,1787041
+cachesim,1:ll32,regrow,mi:DLmr_allocator,308281
+cachesim,1:ll32,wild,sefer:D1mr,5906591
+cachesim,1:ll32,wild,sefer:DLmr,595540
+cachesim,1:ll32,wild,sefer:DLmw,144636
+cachesim,1:ll32,wild,sefer:DLmr_allocator,485447
+cachesim,1:ll32,wild,mi:D1mr,6846035
+cachesim,1:ll32,wild,mi:DLmr,101635
+cachesim,1:ll32,wild,mi:DLmw,117267
+cachesim,1:ll32,wild,mi:DLmr_allocator,1558
+cachesim,1:ll32,phase,sefer:D1mr,13882441
+cachesim,1:ll32,phase,sefer:DLmr,897450
+cachesim,1:ll32,phase,sefer:DLmw,691329
+cachesim,1:ll32,phase,sefer:DLmr_allocator,372093
+cachesim,1:ll32,phase,mi:D1mr,27511235
+cachesim,1:ll32,phase,mi:DLmr,486152
+cachesim,1:ll32,phase,mi:DLmw,622154
+cachesim,1:ll32,phase,mi:DLmr_allocator,12234
+cachesim,1:ll32,large,sefer:D1mr,78741
+cachesim,1:ll32,large,sefer:DLmr,24141
+cachesim,1:ll32,large,sefer:DLmw,13271
+cachesim,1:ll32,large,sefer:DLmr_allocator,18064
+cachesim,1:ll32,large,mi:D1mr,32605
+cachesim,1:ll32,large,mi:DLmr,3619
+cachesim,1:ll32,large,mi:DLmw,12977
+cachesim,1:ll32,large,mi:DLmr_allocator,465
+ir_vs_cpu,0.25,grow64,ir_ratio;cpu_ratio;cpu_per_ir,1.3634826458607037;1.220938920353192;0.8954561497792072
+ir_vs_cpu,0.25,grow1k,ir_ratio;cpu_ratio;cpu_per_ir,0.8705499679341001;1.0545911984087797;1.2114080032780052
+ir_vs_cpu,0.25,growmix,ir_ratio;cpu_ratio;cpu_per_ir,1.1205321180168237;1.2563014115183568;1.1211650173328584
+ir_vs_cpu,0.25,regrow,ir_ratio;cpu_ratio;cpu_per_ir,0.9611519747463707;1.179058498302501;1.2267139113079715
+ir_vs_cpu,0.25,wild,ir_ratio;cpu_ratio;cpu_per_ir,1.0495688048555967;0.9248594557672492;0.8811803966434526
+ir_vs_cpu,0.25,phase,ir_ratio;cpu_ratio;cpu_per_ir,0.9909686077205931;1.0529701451932767;1.0625666009898116
+ir_vs_cpu,0.25,large,ir_ratio;cpu_ratio;cpu_per_ir,0.6940665152401446;0.6855120696462422;0.9876748907978329
+ir_per_op,0.25,grow64,sefer:judge,75.88143861293793
+ir_per_op,0.25,grow64,sefer:allocator,72.41414999961853
+ir_per_op,0.25,grow64,sefer:libc, libm, loader,0.3343707323074341
+ir_per_op,0.25,grow64,mi:judge,71.00571143627167
+ir_per_op,0.25,grow64,mi:allocator,37.9316428899765
+ir_per_op,0.25,grow64,mi:libc, libm, loader,0.0702371597290039
+ir_per_op,0.25,grow1k,sefer:judge,75.97243309020996
+ir_per_op,0.25,grow1k,sefer:allocator,83.4116153717041
+ir_per_op,0.25,grow1k,sefer:libc, libm, loader,1.9252147674560547
+ir_per_op,0.25,grow1k,mi:judge,71.09430503845215
+ir_per_op,0.25,grow1k,mi:allocator,113.07787895202637
+ir_per_op,0.25,grow1k,mi:libc, libm, loader,1.1236286163330078
+ir_per_op,0.25,growmix,sefer:judge,113.54907046415234
+ir_per_op,0.25,growmix,sefer:allocator,136.71459350761276
+ir_per_op,0.25,growmix,sefer:libc, libm, loader,19.691339379762248
+ir_per_op,0.25,growmix,mi:judge,110.57807690729265
+ir_per_op,0.25,growmix,mi:allocator,111.32429788922177
+ir_per_op,0.25,growmix,mi:libc, libm, loader,19.014417039438584
+ir_per_op,0.25,regrow,sefer:judge,103.53002771677174
+ir_per_op,0.25,regrow,sefer:allocator,84.0099886000663
+ir_per_op,0.25,regrow,sefer:libc, libm, loader,19.893335955682304
+ir_per_op,0.25,regrow,mi:judge,99.09164563324265
+ir_per_op,0.25,regrow,mi:allocator,97.50327793621136
+ir_per_op,0.25,regrow,mi:libc, libm, loader,19.22250995217855
+ir_per_op,0.25,wild,sefer:judge,113.46663072961275
+ir_per_op,0.25,wild,sefer:allocator,37.70140311794455
+ir_per_op,0.25,wild,sefer:libc, libm, loader,19.747205703410636
+ir_per_op,0.25,wild,mi:judge,109.807801581707
+ir_per_op,0.25,wild,mi:allocator,34.17394916289066
+ir_per_op,0.25,wild,mi:libc, libm, loader,18.861541299253187
+ir_per_op,0.25,phase,sefer:judge,103.42854601072283
+ir_per_op,0.25,phase,sefer:allocator,28.860219107831274
+ir_per_op,0.25,phase,sefer:libc, libm, loader,18.500750461513242
+ir_per_op,0.25,phase,mi:judge,98.53789428643928
+ir_per_op,0.25,phase,mi:allocator,35.20318557545122
+ir_per_op,0.25,phase,mi:libc, libm, loader,18.42268638421878
+ir_per_op,0.25,large,sefer:judge,120.8624521072797
+ir_per_op,0.25,large,sefer:allocator,843.6072796934866
+ir_per_op,0.25,large,sefer:libc, libm, loader,415.2685823754789
+ir_per_op,0.25,large,mi:judge,117.06973180076628
+ir_per_op,0.25,large,mi:allocator,1682.6946360153256
+ir_per_op,0.25,large,mi:libc, libm, loader,188.14099616858238
+cachesim,0.25:ll32,grow64,sefer:D1mr,8682453
+cachesim,0.25:ll32,grow64,sefer:DLmr,7742839
+cachesim,0.25:ll32,grow64,sefer:DLmw,5006838
+cachesim,0.25:ll32,grow64,sefer:DLmr_allocator,3021242
+cachesim,0.25:ll32,grow64,mi:D1mr,5059341
+cachesim,0.25:ll32,grow64,mi:DLmr,4729825
+cachesim,0.25:ll32,grow64,mi:DLmw,4726906
+cachesim,0.25:ll32,grow64,mi:DLmr_allocator,9225
+cachesim,0.25:ll32,grow1k,sefer:D1mr,561256
+cachesim,0.25:ll32,grow1k,sefer:DLmr,472362
+cachesim,0.25:ll32,grow1k,sefer:DLmw,569368
+cachesim,0.25:ll32,grow1k,sefer:DLmr_allocator,204042
+cachesim,0.25:ll32,grow1k,mi:D1mr,334285
+cachesim,0.25:ll32,grow1k,mi:DLmr,269437
+cachesim,0.25:ll32,grow1k,mi:DLmw,565079
+cachesim,0.25:ll32,grow1k,mi:DLmr_allocator,1301
+cachesim,0.25:ll32,growmix,sefer:D1mr,2354298
+cachesim,0.25:ll32,growmix,sefer:DLmr,1437164
+cachesim,0.25:ll32,growmix,sefer:DLmw,749755
+cachesim,0.25:ll32,growmix,sefer:DLmr_allocator,1155345
+cachesim,0.25:ll32,growmix,mi:D1mr,1684611
+cachesim,0.25:ll32,growmix,mi:DLmr,225626
+cachesim,0.25:ll32,growmix,mi:DLmw,673651
+cachesim,0.25:ll32,growmix,mi:DLmr_allocator,2307
+cachesim,0.25:ll32,regrow,sefer:D1mr,785812
+cachesim,0.25:ll32,regrow,sefer:DLmr,371463
+cachesim,0.25:ll32,regrow,sefer:DLmw,454402
+cachesim,0.25:ll32,regrow,sefer:DLmr_allocator,238786
+cachesim,0.25:ll32,regrow,mi:D1mr,579248
+cachesim,0.25:ll32,regrow,mi:DLmr,126580
+cachesim,0.25:ll32,regrow,mi:DLmw,415512
+cachesim,0.25:ll32,regrow,mi:DLmr_allocator,16117
+cachesim,0.25:ll32,wild,sefer:D1mr,470377
+cachesim,0.25:ll32,wild,sefer:DLmr,21182
+cachesim,0.25:ll32,wild,sefer:DLmw,9675
+cachesim,0.25:ll32,wild,sefer:DLmr_allocator,5950
+cachesim,0.25:ll32,wild,mi:D1mr,629555
+cachesim,0.25:ll32,wild,mi:DLmr,15023
+cachesim,0.25:ll32,wild,mi:DLmw,7750
+cachesim,0.25:ll32,wild,mi:DLmr_allocator,273
+cachesim,0.25:ll32,phase,sefer:D1mr,2097853
+cachesim,0.25:ll32,phase,sefer:DLmr,98526
+cachesim,0.25:ll32,phase,sefer:DLmw,109532
+cachesim,0.25:ll32,phase,sefer:DLmr_allocator,41518
+cachesim,0.25:ll32,phase,mi:D1mr,4868053
+cachesim,0.25:ll32,phase,mi:DLmr,50688
+cachesim,0.25:ll32,phase,mi:DLmw,94566
+cachesim,0.25:ll32,phase,mi:DLmr_allocator,269
+cachesim,0.25:ll32,large,sefer:D1mr,12275
+cachesim,0.25:ll32,large,sefer:DLmr,7377
+cachesim,0.25:ll32,large,sefer:DLmw,4838
+cachesim,0.25:ll32,large,sefer:DLmr_allocator,4281
+cachesim,0.25:ll32,large,mi:D1mr,7258
+cachesim,0.25:ll32,large,mi:DLmr,2455
+cachesim,0.25:ll32,large,mi:DLmw,4467
+cachesim,0.25:ll32,large,mi:DLmr_allocator,270
+top_fn,1:ll32,grow64,sefer:1:enabled::a_dealloc,13.87490576505661;1;0
+top_fn,1:ll32,grow64,sefer:2:::flush_class_internal,12.06066033244133;555;16519
+top_fn,1:ll32,grow64,sefer:3:::try_carve_batch,10.633137941360474;32839;0
+top_fn,1:ll32,grow64,sefer:4:enabled::a_alloc,9.906250238418579;1;0
+top_fn,1:ll32,grow64,sefer:5:::find_segment_with_free_impl,8.554938405752182;7200303;0
+top_fn,1:ll32,grow64,mi:1:mi_theap_malloc_aligned,10.984359681606293;1;0
+top_fn,1:ll32,grow64,mi:2:mi_free,10.5063536465168;12305;0
+top_fn,1:ll32,grow64,mi:3:_mi_page_malloc_zero,6;0;0
+top_fn,1:ll32,grow64,mi:4:mi_malloc_aligned,3;0;0
+top_fn,1:ll32,grow64,mi:5:mi_page_free_list_extend,2.632949858903885;0;16777264
+top_fn,1:ll32,grow1k,sefer:1:::try_carve_batch,18.868093013763428;1;32839
+top_fn,1:ll32,grow1k,sefer:2:enabled::a_dealloc,13.867993354797363;1;0
+top_fn,1:ll32,grow1k,sefer:3:::flush_class_internal,12.075922012329102;551;1062
+top_fn,1:ll32,grow1k,sefer:4:enabled::a_alloc,9.906253814697266;1;0
+top_fn,1:ll32,grow1k,sefer:5:::find_segment_with_free_impl,8.556572914123535;450198;0
+top_fn,1:ll32,grow1k,mi:1:mi_page_queue_find_free_ex,17.16343116760254;0;0
+top_fn,1:ll32,grow1k,mi:2:mi_theap_malloc_aligned,10.75;1;0
+top_fn,1:ll32,grow1k,mi:3:mi_free,10.601552963256836;1522;0
+top_fn,1:ll32,grow1k,mi:4:_mi_malloc_generic,6.8768110275268555;1;0
+top_fn,1:ll32,grow1k,mi:5:mi_theap_malloc_zero_aligned_at_generic,6.25;0;0
+top_fn,1:ll32,growmix,sefer:1:::flush_class_internal,51.120057759487956;2777220;4767
+top_fn,1:ll32,growmix,sefer:2:dealloc_fast::lane_bank_chance,20.74398178870875;1116933;4
+top_fn,1:ll32,growmix,sefer:3:::try_carve_batch,16.723959435499278;25154;35725
+top_fn,1:ll32,growmix,sefer:4:enabled::a_alloc,9.9062425309531;24;0
+top_fn,1:ll32,growmix,sefer:5:::find_segment_with_free_impl,8.695604964549206;650184;0
+top_fn,1:ll32,growmix,mi:1:mi_page_queue_find_free_ex,15.947326825974375;0;0
+top_fn,1:ll32,growmix,mi:2:mi_free,10.580201726758037;26270;0
+top_fn,1:ll32,growmix,mi:3:mi_theap_malloc_aligned,9.693474081850823;3;0
+top_fn,1:ll32,growmix,mi:4:_mi_malloc_generic,8.296595039148935;1;0
+top_fn,1:ll32,growmix,mi:5:mi_theap_malloc_zero_aligned_at_generic,6.194134610972659;0;0
+top_fn,1:ll32,regrow,sefer:1:::flush_class_internal,12.579863839418124;1284;3943
+top_fn,1:ll32,regrow,sefer:2:enabled::a_dealloc,11.482861744990942;8;0
+top_fn,1:ll32,regrow,sefer:3:::try_carve_batch,11.168780714843054;12516;17786
+top_fn,1:ll32,regrow,sefer:4:enabled::a_alloc,9.906249971481111;22;0
+top_fn,1:ll32,regrow,sefer:5:::find_segment_with_free_impl,6.176145432642948;319160;2
+top_fn,1:ll32,regrow,mi:1:mi_page_queue_find_free_ex,11.41665868137785;244;0
+top_fn,1:ll32,regrow,mi:2:mi_free,10.59818163566093;11895;0
+top_fn,1:ll32,regrow,mi:3:mi_theap_malloc_aligned,9.707473774030015;12;0
+top_fn,1:ll32,regrow,mi:4:_mi_malloc_generic,7.938193408258157;7;1
+top_fn,1:ll32,regrow,mi:5:_mi_page_malloc_zero,5.976854526289852;280761;0
+top_fn,1:ll32,wild,sefer:1:dealloc_fast::lane_second_chance,15.719929442730304;240682;0
+top_fn,1:ll32,wild,sefer:2:enabled::a_alloc,9.898671843261432;252;0
+top_fn,1:ll32,wild,sefer:3:enabled::a_dealloc,5.514551357963837;1;0
+top_fn,1:ll32,wild,sefer:4:dealloc_fast::lane_bank_chance,4.903368429622529;200089;0
+top_fn,1:ll32,wild,sefer:5:::free_magazine_park,1.9340120635062084;1;721
+top_fn,1:ll32,wild,mi:1:mi_theap_malloc_aligned,10.960557235870088;1;0
+top_fn,1:ll32,wild,mi:2:mi_free,10.510050491860872;5;0
+top_fn,1:ll32,wild,mi:3:_mi_page_malloc_zero,5.988860741303891;1216;0
+top_fn,1:ll32,wild,mi:4:mi_malloc_aligned,2.999405490968;0;0
+top_fn,1:ll32,wild,mi:5:_mi_malloc_generic,0.33970773296805107;1;0
+top_fn,1:ll32,phase,sefer:1:enabled::a_dealloc,13.628096975142237;1;0
+top_fn,1:ll32,phase,sefer:2:enabled::a_alloc,9.900243120143866;198;0
+top_fn,1:ll32,phase,sefer:3:::free_magazine_park,1.8637904698443462;1;4520
+top_fn,1:ll32,phase,sefer:4:::refill_magazine_miss,1.5157663605779679;1190;0
+top_fn,1:ll32,phase,sefer:5:dealloc_fast::lane_second_chance,0.5825457008234993;43687;0
+top_fn,1:ll32,phase,mi:1:mi_theap_malloc_aligned,10.937702439149183;1;0
+top_fn,1:ll32,phase,mi:2:mi_free,10.537065412879828;84;0
+top_fn,1:ll32,phase,mi:3:_mi_page_malloc_zero,5.988303793399943;11635;0
+top_fn,1:ll32,phase,mi:4:mi_malloc_aligned,2.9967884944846452;0;0
+top_fn,1:ll32,phase,mi:5:mi_page_queue_find_free_ex,0.5402585438450213;0;0
+top_fn,1:ll32,large,sefer:1:::alloc_large_without_magazine,189.7641218430692;1406;2828
+top_fn,1:ll32,large,sefer:2:::drain_large_sidecar_ingress_hot_bounded,91.56448814343551;0;0
+top_fn,1:ll32,large,sefer:3:::prepare,70.28079814921921;4;208
+top_fn,1:ll32,large,sefer:4:::register_payload,63.0605359552728;87;22
+top_fn,1:ll32,large,sefer:5:::locate,62.75506072874494;11;0
+top_fn,1:ll32,large,mi:1:mi_bchunk_try_find_and_clearNC,284.5779834200887;0;0
+top_fn,1:ll32,large,mi:2:mi_page_map_set_range_prim,211.95373048004626;1;2027
+top_fn,1:ll32,large,mi:3:mi_bbitmap_try_find_and_clearNC,109.94303065355697;5;0
+top_fn,1:ll32,large,mi:4:mi_bbitmap_chunkmap_try_clear.isra.0,108.25631386157701;0;0
+top_fn,1:ll32,large,mi:5:mi_bitmap_setN,90.94544052438789;102;0
+top_miss_fn,1:ll32,grow64,sefer:1:::find_segment_with_free_impl,7200303
+top_miss_fn,1:ll32,grow64,sefer:2:::drop,35869
+top_miss_fn,1:ll32,grow64,sefer:3:::try_carve_batch,32839
+top_miss_fn,1:ll32,grow64,sefer:4:::drain_sidecar_ingress,15281
+top_miss_fn,1:ll32,grow64,mi:1:mi_free,12305
+top_miss_fn,1:ll32,grow64,mi:2:_mi_arenas_page_unabandon,12300
+top_miss_fn,1:ll32,grow64,mi:3:mi_abandoned_page_try_reclaim,6151
+top_miss_fn,1:ll32,grow64,mi:4:mi_free_try_collect_mt,2050
+top_miss_fn,1:ll32,grow1k,sefer:1:::find_segment_with_free_impl,450198
+top_miss_fn,1:ll32,grow1k,sefer:2:::drain_sidecar_ingress,16188
+top_miss_fn,1:ll32,grow1k,sefer:3:::drop,3011
+top_miss_fn,1:ll32,grow1k,sefer:4:::flush_class_internal,551
+top_miss_fn,1:ll32,grow1k,mi:1:mi_free,1522
+top_miss_fn,1:ll32,grow1k,mi:2:_mi_arenas_page_unabandon,1522
+top_miss_fn,1:ll32,grow1k,mi:3:mi_abandoned_page_try_reclaim,758
+top_miss_fn,1:ll32,grow1k,mi:4:mi_stats_add.part.0,355
+top_miss_fn,1:ll32,growmix,sefer:1:::flush_class_internal,2777220
+top_miss_fn,1:ll32,growmix,sefer:2:dealloc_fast::lane_bank_chance,1116933
+top_miss_fn,1:ll32,growmix,sefer:3:::find_segment_with_free_impl,650184
+top_miss_fn,1:ll32,growmix,sefer:4:dealloc_fast::lane_miss,155942
+top_miss_fn,1:ll32,growmix,mi:1:mi_free,26270
+top_miss_fn,1:ll32,growmix,mi:2:_mi_arenas_page_unabandon,6250
+top_miss_fn,1:ll32,growmix,mi:3:mi_abandoned_page_try_reclaim,5283
+top_miss_fn,1:ll32,growmix,mi:4:_mi_page_retire,2999
+top_miss_fn,1:ll32,regrow,sefer:1:::find_segment_with_free_impl,319160
+top_miss_fn,1:ll32,regrow,sefer:2:::try_drain_freelist_batch,289442
+top_miss_fn,1:ll32,regrow,sefer:3:::drain_sidecar_ingress,20934
+top_miss_fn,1:ll32,regrow,sefer:4:::drop,14249
+top_miss_fn,1:ll32,regrow,mi:1:_mi_page_malloc_zero,280761
+top_miss_fn,1:ll32,regrow,mi:2:mi_free,11895
+top_miss_fn,1:ll32,regrow,mi:3:_mi_arenas_page_unabandon,6630
+top_miss_fn,1:ll32,regrow,mi:4:mi_abandoned_page_try_reclaim,3715
+top_miss_fn,1:ll32,wild,sefer:1:dealloc_fast::lane_second_chance,240682
+top_miss_fn,1:ll32,wild,sefer:2:dealloc_fast::lane_bank_chance,200089
+top_miss_fn,1:ll32,wild,sefer:3:::drain_sidecar_ingress,10724
+top_miss_fn,1:ll32,wild,sefer:4:::dealloc_large_at_base,9464
+top_miss_fn,1:ll32,wild,mi:1:_mi_page_malloc_zero,1216
+top_miss_fn,1:ll32,wild,mi:2:mi_bitmap_setN,84
+top_miss_fn,1:ll32,wild,mi:3:mi_stats_add.part.0,71
+top_miss_fn,1:ll32,wild,mi:4:_mi_strlcpy,42
+top_miss_fn,1:ll32,phase,sefer:1:::flush_class_internal,122958
+top_miss_fn,1:ll32,phase,sefer:2:dealloc_fast::lane_bank_chance,66715
+top_miss_fn,1:ll32,phase,sefer:3:::find_segment_with_free_impl,56319
+top_miss_fn,1:ll32,phase,sefer:4:dealloc_fast::lane_second_chance,43687
+top_miss_fn,1:ll32,phase,mi:1:_mi_page_malloc_zero,11635
+top_miss_fn,1:ll32,phase,mi:2:mi_bitmap_setN,151
+top_miss_fn,1:ll32,phase,mi:3:mi_stats_add.part.0,95
+top_miss_fn,1:ll32,phase,mi:4:mi_free,84
+top_miss_fn,1:ll32,large,sefer:1:::dealloc_large_at_base,7608
+top_miss_fn,1:ll32,large,sefer:2:dealloc_fast::lane_miss,3824
+top_miss_fn,1:ll32,large,sefer:3:::drain_sidecar_ingress,2378
+top_miss_fn,1:ll32,large,sefer:4:::alloc_large_without_magazine,1406
+top_miss_fn,1:ll32,large,mi:1:mi_bitmap_setN,102
+top_miss_fn,1:ll32,large,mi:2:mi_bchunk_xsetNC,97
+top_miss_fn,1:ll32,large,mi:3:mi_stats_add.part.0,87
+top_miss_fn,1:ll32,large,mi:4:_mi_page_malloc_zero,60
+config,ll_bytes,all,ll32,33554432
