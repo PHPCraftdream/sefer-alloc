@@ -1,0 +1,345 @@
+From 7e055ef5cdb70c06fb7ddf42b86fa7a29612b1af Mon Sep 17 00:00:00 2001
+From: Marat K <phpcraftdream@gmail.com>
+Date: Fri, 4 Dec 2026 11:36:27 +0100
+Subject: [PATCH 1/2] bench(perf): P292 measurement slot, decomposition of the
+ six G1 gaps (not merged)
+
+Replaces the content of the g1-leafpool-paired.yml slot on this measurement
+branch only: one plain and one line-table build of examples/g1_wild_judge
+(production), native paired ABBA runs per scenario at scale 1 (7 repetitions)
+and scale 0.25 (5 repetitions) with wait4 resource usage, and Callgrind with
+cache simulation at scale 0.25 (32 MiB last-level cache and the host's).
+The branch is deleted after the report; its commit is kept as
+docs/perf/p292/measurement_branch.patch.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
+---
+ .github/p292/run_one.py                  |  36 ++++++
+ .github/workflows/g1-leafpool-paired.yml | 147 +++++++++++++++--------
+ 2 files changed, 133 insertions(+), 50 deletions(-)
+ create mode 100644 .github/p292/run_one.py
+
+diff --git a/.github/p292/run_one.py b/.github/p292/run_one.py
+new file mode 100644
+index 00000000..68407e45
+--- /dev/null
++++ b/.github/p292/run_one.py
+@@ -0,0 +1,36 @@
++#!/usr/bin/env python3
++"""P292: run one G1 judge process and print one JSON line with the judge record and the child's exact resource usage.
++
++usage: run_one.py <binary> <scenario> <arm> <seed> <scale> <rep> <position> <label>
++The judge's own user/kernel fields come from /proc/self/stat (10 ms ticks); `rusage` is wait4's per-process total
++(microsecond resolution for the sum; the user/kernel split is the kernel's own, tick-sampled).
++"""
++import json
++import os
++import subprocess
++import sys
++import tempfile
++import time
++
++binary, scenario, arm, seed, scale, rep, position, label = sys.argv[1:9]
++errf = tempfile.TemporaryFile()
++t0 = time.perf_counter()
++p = subprocess.Popen([binary, scenario, arm, seed, scale], stdout=subprocess.PIPE, stderr=errf)
++out = p.stdout.read()
++_, status, ru = os.wait4(p.pid, 0)
++wall = time.perf_counter() - t0
++if status != 0:
++    errf.seek(0)
++    sys.stderr.write(errf.read().decode("utf8", "replace"))
++    sys.exit("judge exited with wait status %d" % status)
++lines = [l for l in out.decode("utf8").splitlines() if l.startswith("{")]
++if len(lines) != 1:
++    sys.exit("expected one JSON record, got %d" % len(lines))
++rec = json.loads(lines[0])
++print(json.dumps({
++    "rep": int(rep), "position": int(position), "label": label, "scale": float(scale), "scenario": scenario, "arm": arm,
++    "wall_s": wall,
++    "rusage": {"utime_s": ru.ru_utime, "stime_s": ru.ru_stime, "maxrss_kib": ru.ru_maxrss,
++               "minflt": ru.ru_minflt, "majflt": ru.ru_majflt, "nvcsw": ru.ru_nvcsw, "nivcsw": ru.ru_nivcsw},
++    "rec": rec,
++}, separators=(",", ":")))
+diff --git a/.github/workflows/g1-leafpool-paired.yml b/.github/workflows/g1-leafpool-paired.yml
+index 4aa1c9fb..0b32b6a7 100644
+--- a/.github/workflows/g1-leafpool-paired.yml
++++ b/.github/workflows/g1-leafpool-paired.yml
+@@ -1,13 +1,12 @@
+ name: g1-leafpool-paired
+ 
+-# Sidecar leaf chunks on a hosted Linux runner (#238, source A): the class-code tables of the G1 growth scenarios were
+-# taken from glibc malloc in 4 KiB chunks and first touched at 4 KiB (docs/perf/P237_G1_LINUX_ATTRIBUTION.md section
+-# 3.1). Leaf chunks with index `POOL_FROM_CHUNK` or higher now come from a process-wide pool of 2 MiB slabs advised
+-# MADV_HUGEPAGE. This workflow builds the judge once per value of that constant (rewritten in the runner's working
+-# copy only): `b` = usize::MAX (pool off), `p16` and `p4` (the shipped value). Arms `b`, `p16`, `p4`, `ctl` (the `b`
+-# binary again: the noise floor) and `mi` (mimalloc) run in a rotated order per scenario and repetition, one process per
+-# run. Manual only (`workflow_dispatch`); no source change is committed; the raw JSON lines are uploaded. The measured
+-# run of docs/perf/P253_G1_LEAFPOOL_LINUX.md used this file's steps from the branch that introduced the pool.
++# P292 (measurement branch, never merged): decomposition of the six G1 gaps between SeferAlloc (`production`) and
++# mimalloc on a hosted Linux runner. One build of examples/g1_wild_judge per purpose: `plain` (the shipped profile) for
++# the native paired runs, `lt` (the same source with line tables only, which does not change code generation) for
++# Callgrind. (1) Native: per scale (1 and 0.25), scenario and repetition, four runs ABBA of arms sefer / mi, one process per
++# run; each run records the judge record and wait4's resource usage (user, kernel, page faults, peak RSS). (2) Callgrind
++# at scale 0.25: the whole process, per scenario and arm, with --cache-sim=yes and the machine's last-level cache, then
++# again with a 32 MiB last-level cache; the function listings are uploaded. Manual only (`workflow_dispatch`).
+ 
+ on:
+   workflow_dispatch:
+@@ -17,64 +16,112 @@ permissions:
+ 
+ jobs:
+   sweep:
+-    name: G1 leaf pool, paired rotation (Linux)
++    name: G1 decomposition, native paired and Callgrind (Linux)
+     runs-on: ubuntu-latest
+-    timeout-minutes: 90
++    timeout-minutes: 170
+     steps:
+       - uses: actions/checkout@v5
+       - uses: dtolnay/rust-toolchain@stable
+       - name: Record the machine
+         run: |
+-          uname -a
+-          nproc
+-          grep -m1 'model name' /proc/cpuinfo
+-          grep -E 'MemTotal|MemAvailable' /proc/meminfo
+-          cat /sys/kernel/mm/transparent_hugepage/enabled || true
+-          cat /sys/kernel/mm/transparent_hugepage/defrag || true
+-          git rev-parse HEAD
+-      - name: Build one binary per pool threshold
++          mkdir -p target/p292/raw
++          {
++            uname -a
++            nproc
++            grep -m1 'model name' /proc/cpuinfo
++            lscpu | grep -i -E 'cache|model name' || true
++            grep -E 'MemTotal|MemAvailable' /proc/meminfo
++            echo "thp enabled: $(cat /sys/kernel/mm/transparent_hugepage/enabled || true)"
++            echo "thp defrag: $(cat /sys/kernel/mm/transparent_hugepage/defrag || true)"
++            echo "commit: $(git rev-parse HEAD)"
++            echo "tree: $(git rev-parse 'HEAD^{tree}')"
++            rustc -V
++            python3 --version
++          } | tee target/p292/machine.txt
++      - name: Install valgrind
+         run: |
+-          mkdir -p target/g1-leafpool-paired/bin
+-          C=crates/core/sefer-segment/src/segment/remote_bitmap/sidecar_bitmap/leaf_classes.rs
+-          grep -n 'POOL_FROM_CHUNK: usize = 4; // SWEEP' "$C"
+-          for spec in "b:usize::MAX" "p16:16" "p4:4"; do
+-            label=${spec%%:*}; val=${spec#*:}
+-            sed -i "s/POOL_FROM_CHUNK: usize = [A-Za-z0-9:_]*; \/\/ SWEEP/POOL_FROM_CHUNK: usize = $val; \/\/ SWEEP/" "$C"
+-            grep -n '// SWEEP' "$C" | tee "target/g1-leafpool-paired/value-$label.txt"
+-            grep -q "POOL_FROM_CHUNK: usize = $val; // SWEEP" "$C"
++          sudo apt-get update -qq
++          sudo apt-get install -y -qq valgrind
++          valgrind --version | tee -a target/p292/machine.txt
++      - name: Build the judge, plain and with line tables
++        run: |
++          set -euo pipefail
++          mkdir -p target/p292/bin
++          CARGO_TARGET_DIR=target/p292-plain cargo build --release --example g1_wild_judge --features production
++          cp target/p292-plain/release/examples/g1_wild_judge target/p292/bin/plain
++          CARGO_PROFILE_RELEASE_DEBUG=line-tables-only CARGO_TARGET_DIR=target/p292-lt \
+             cargo build --release --example g1_wild_judge --features production
+-            cp target/release/examples/g1_wild_judge "target/g1-leafpool-paired/bin/v$label"
+-          done
++          cp target/p292-lt/release/examples/g1_wild_judge target/p292/bin/lt
+           git status --short
+-          sha256sum target/g1-leafpool-paired/bin/* | tee target/g1-leafpool-paired/bin.sha256
+-      - name: Paired rotation
++          sha256sum target/p292/bin/* | tee target/p292/bin.sha256
++      - name: Native paired runs, ABBA per scenario and repetition
+         run: |
+-          out=target/g1-leafpool-paired/raw.jsonl
+-          B=target/g1-leafpool-paired/bin
+-          scs=(grow64 grow1k growmix regrow wild phase)
+-          labels=(b p16 p4 ctl mi)
+-          for rep in 1 2 3 4 5 6 7 8 9; do
+-            for si in 0 1 2 3 4 5; do
+-              sc=${scs[$si]}
+-              for k in 0 1 2 3 4; do
+-                label=${labels[$(( (rep + si + k) % 5 ))]}
+-                case "$label" in
+-                  b|p16|p4) cmd="$B/v$label $sc sefer 1 1" ;;
+-                  ctl) cmd="$B/vb $sc sefer 1 1" ;;
+-                  mi) cmd="$B/vb $sc mi 1 1" ;;
+-                esac
+-                $cmd | sed "s/^{/{\"rep\":$rep,\"label\":\"$label\",/" >> "$out"
++          set -euo pipefail
++          B=target/p292/bin
++          out=target/p292/native.jsonl
++          : > "$out"
++          scs=(grow64 grow1k growmix regrow wild phase large)
++          for spec in "1:7" "0.25:5"; do
++            scale=${spec%%:*}; reps=${spec#*:}
++            for rep in $(seq 1 "$reps"); do
++              for si in 0 1 2 3 4 5 6; do
++                sc=${scs[$si]}
++                if [ $(( (rep + si) % 2 )) -eq 0 ]; then order=(sefer mi mi sefer); else order=(mi sefer sefer mi); fi
++                for pos in 0 1 2 3; do
++                  arm=${order[$pos]}
++                  python3 .github/p292/run_one.py "$B/plain" "$sc" "$arm" 1 "$scale" "$rep" "$pos" "$arm" >> "$out"
++                done
+               done
++              echo "scale $scale rep $rep done: $(wc -l < "$out") records"
+             done
+-            echo "repetition $rep done: $(wc -l < "$out") lines"
+           done
++          test "$(wc -l < "$out")" -eq $(( 7 * 7 * 4 + 5 * 7 * 4 ))
++      - name: Callgrind with cache simulation, scale 0.25
++        run: |
++          set -euo pipefail
++          B=target/p292/bin
++          R=target/p292/raw
++          scs=(grow64 grow1k growmix regrow wild phase large)
++          for cfg in ll32 host; do
++            case "$cfg" in
++              ll32) opts="--cache-sim=yes --LL=33554432,16,64" ;;
++              host) opts="--cache-sim=yes" ;;
++            esac
++            for sc in "${scs[@]}"; do
++              for arm in sefer mi; do
++                tag="cg_${cfg}_${arm}_${sc}"
++                valgrind --tool=callgrind $opts --dump-line=yes --compress-strings=no --compress-pos=no \
++                  --callgrind-out-file="$R/$tag.out" \
++                  "$B/lt" "$sc" "$arm" 1 0.25 > "$R/$tag.json" 2> "$R/$tag.err"
++                test "$(grep -c '^{' "$R/$tag.json")" -eq 1
++                callgrind_annotate --inclusive=no --threshold=100 \
++                  --show=Ir,Dr,Dw,D1mr,D1mw,DLmr,DLmw \
++                  "$R/$tag.out" > "$R/$tag.fn.txt" 2>/dev/null
++                grep -m1 -A2 'PROGRAM TOTALS' "$R/$tag.fn.txt" || { echo "no totals for $tag"; exit 1; }
++                echo "done $tag"
++              done
++            done
++          done
++      - name: Sanitise and pack
++        if: always()
++        run: |
++          set -euo pipefail
++          cd target/p292/raw
++          for f in *.out *.fn.txt; do
++            [ -e "$f" ] || continue
++            sed -E 's#/home/[^/]+/#<home>/#g; s#/rustc/[0-9a-f]{40}/#<rustc>/#g' "$f" | gzip -9n > "$f.gz"
++            rm -f "$f"
++          done
++          ls -l | head -120
++          du -sh .
+       - name: Upload the raw evidence
+         if: always()
+         uses: actions/upload-artifact@v6
+         with:
+-          name: g1-leafpool-paired-${{ github.run_id }}
++          name: g1-decomposition-${{ github.run_id }}
+           path: |
+-            target/g1-leafpool-paired/raw.jsonl
+-            target/g1-leafpool-paired/value-*.txt
+-            target/g1-leafpool-paired/bin.sha256
++            target/p292/raw/
++            target/p292/native.jsonl
++            target/p292/machine.txt
++            target/p292/bin.sha256
+           retention-days: 30
+-- 
+2.53.0.windows.2
+
+
+From 8c95c16770c53e0896aef7fead341648142bdf8a Mon Sep 17 00:00:00 2001
+From: Marat K <phpcraftdream@gmail.com>
+Date: Fri, 4 Dec 2026 11:50:16 +0100
+Subject: [PATCH 2/2] bench(perf): P292 slot, 15 and 9 native repetitions and
+ Callgrind at scale 1 (not merged)
+
+The first run (47317575217) finished in four minutes. This revision keeps its
+design and adds what the first run showed to be missing: Callgrind with cache
+simulation at scale 1 next to scale 0.25 (the wild and regrow gaps differ
+between the two scales), and 15 (scale 1) and 9 (scale 0.25) native ABBA
+repetitions per scenario. Tags of the Callgrind files now carry the scale.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
+---
+ .github/workflows/g1-leafpool-paired.yml | 48 +++++++++++++-----------
+ 1 file changed, 26 insertions(+), 22 deletions(-)
+
+diff --git a/.github/workflows/g1-leafpool-paired.yml b/.github/workflows/g1-leafpool-paired.yml
+index 0b32b6a7..1dbe65ed 100644
+--- a/.github/workflows/g1-leafpool-paired.yml
++++ b/.github/workflows/g1-leafpool-paired.yml
+@@ -5,8 +5,9 @@ name: g1-leafpool-paired
+ # the native paired runs, `lt` (the same source with line tables only, which does not change code generation) for
+ # Callgrind. (1) Native: per scale (1 and 0.25), scenario and repetition, four runs ABBA of arms sefer / mi, one process per
+ # run; each run records the judge record and wait4's resource usage (user, kernel, page faults, peak RSS). (2) Callgrind
+-# at scale 0.25: the whole process, per scenario and arm, with --cache-sim=yes and the machine's last-level cache, then
+-# again with a 32 MiB last-level cache; the function listings are uploaded. Manual only (`workflow_dispatch`).
++# at scale 0.25 and at scale 1: the whole process, per scenario and arm, with --cache-sim=yes and a 32 MiB last-level
++# cache, then again with the cache configuration valgrind derives from the host; the function listings are uploaded.
++# Manual only (`workflow_dispatch`).
+ 
+ on:
+   workflow_dispatch:
+@@ -61,7 +62,7 @@ jobs:
+           out=target/p292/native.jsonl
+           : > "$out"
+           scs=(grow64 grow1k growmix regrow wild phase large)
+-          for spec in "1:7" "0.25:5"; do
++          for spec in "1:15" "0.25:9"; do
+             scale=${spec%%:*}; reps=${spec#*:}
+             for rep in $(seq 1 "$reps"); do
+               for si in 0 1 2 3 4 5 6; do
+@@ -75,30 +76,33 @@ jobs:
+               echo "scale $scale rep $rep done: $(wc -l < "$out") records"
+             done
+           done
+-          test "$(wc -l < "$out")" -eq $(( 7 * 7 * 4 + 5 * 7 * 4 ))
+-      - name: Callgrind with cache simulation, scale 0.25
++          test "$(wc -l < "$out")" -eq $(( 15 * 7 * 4 + 9 * 7 * 4 ))
++      - name: Callgrind with cache simulation, scales 0.25 and 1
+         run: |
+           set -euo pipefail
+           B=target/p292/bin
+           R=target/p292/raw
+           scs=(grow64 grow1k growmix regrow wild phase large)
+-          for cfg in ll32 host; do
+-            case "$cfg" in
+-              ll32) opts="--cache-sim=yes --LL=33554432,16,64" ;;
+-              host) opts="--cache-sim=yes" ;;
+-            esac
+-            for sc in "${scs[@]}"; do
+-              for arm in sefer mi; do
+-                tag="cg_${cfg}_${arm}_${sc}"
+-                valgrind --tool=callgrind $opts --dump-line=yes --compress-strings=no --compress-pos=no \
+-                  --callgrind-out-file="$R/$tag.out" \
+-                  "$B/lt" "$sc" "$arm" 1 0.25 > "$R/$tag.json" 2> "$R/$tag.err"
+-                test "$(grep -c '^{' "$R/$tag.json")" -eq 1
+-                callgrind_annotate --inclusive=no --threshold=100 \
+-                  --show=Ir,Dr,Dw,D1mr,D1mw,DLmr,DLmw \
+-                  "$R/$tag.out" > "$R/$tag.fn.txt" 2>/dev/null
+-                grep -m1 -A2 'PROGRAM TOTALS' "$R/$tag.fn.txt" || { echo "no totals for $tag"; exit 1; }
+-                echo "done $tag"
++          for scale in 0.25 1; do
++            st=${scale/./p}
++            for cfg in ll32 host; do
++              case "$cfg" in
++                ll32) opts="--cache-sim=yes --LL=33554432,16,64" ;;
++                host) opts="--cache-sim=yes" ;;
++              esac
++              for sc in "${scs[@]}"; do
++                for arm in sefer mi; do
++                  tag="cg${st}_${cfg}_${arm}_${sc}"
++                  valgrind --tool=callgrind $opts --dump-line=yes --compress-strings=no --compress-pos=no \
++                    --callgrind-out-file="$R/$tag.out" \
++                    "$B/lt" "$sc" "$arm" 1 "$scale" > "$R/$tag.json" 2> "$R/$tag.err"
++                  test "$(grep -c '^{' "$R/$tag.json")" -eq 1
++                  callgrind_annotate --inclusive=no --threshold=100 \
++                    --show=Ir,Dr,Dw,D1mr,D1mw,DLmr,DLmw \
++                    "$R/$tag.out" > "$R/$tag.fn.txt" 2>/dev/null
++                  grep -m1 -A2 'PROGRAM TOTALS' "$R/$tag.fn.txt" || { echo "no totals for $tag"; exit 1; }
++                  echo "done $tag"
++                done
+               done
+             done
+           done
+-- 
+2.53.0.windows.2
+
