@@ -3,7 +3,40 @@
 
 use crate::alloc_core::config::policy::large_thp::{LargeThpMode, LargeThpRequestGroup};
 use crate::alloc_core::os::Segment;
+#[cfg(not(feature = "exact-span-large"))]
+use crate::alloc_core::os::SEGMENT;
 use crate::alloc_core::policy::large_thp_runtime::{ThpAdvice, ThpAdviceOutcome, ThpRuntime};
+
+/// Round the minimum eligible request to the same usable-span geometry as
+/// `alloc_large`. An unrepresentable span cannot be allocated, so callers may
+/// treat it as unavailable to future cache reuse or in-place growth.
+fn minimum_eligible_span(min_payload_offset: usize, min_bytes: usize) -> Option<usize> {
+    let needed = min_payload_offset.checked_add(min_bytes)?;
+    #[cfg(feature = "exact-span-large")]
+    {
+        let page = aligned_vmem::page_size();
+        needed.div_ceil(page).checked_mul(page)
+    }
+    #[cfg(not(feature = "exact-span-large"))]
+    {
+        needed.div_ceil(SEGMENT).checked_mul(SEGMENT)
+    }
+}
+
+/// A cache hit may lower alignment compared with the request that created this
+/// span. Use the minimum Large payload offset (header rounded to the runtime
+/// page) when deciding whether a future minimum-eligible cache request fits.
+fn minimum_large_payload_offset() -> Option<usize> {
+    let page = aligned_vmem::page_size();
+    core::mem::size_of::<crate::alloc_core::segment_header::SegmentHeader>()
+        .div_ceil(page)
+        .checked_mul(page)
+}
+
+/// Best effort: refusal does not fail allocation or alter THP accounting.
+fn disable_thp_best_effort(segment: &Segment) {
+    let _ = segment.try_disable_transparent_huge_pages();
+}
 
 /// Advise a prefix of the freshly reserved `segment` and return the budget
 /// charge the caller must RECORD in the mapping's header (0 = nothing held),
@@ -45,11 +78,13 @@ pub(crate) fn advise_fresh_large(
     request_size: usize,
     usable_span: usize,
     payload_end: usize,
+    reserved_capacity: usize,
 ) -> (usize, u64) {
     if !cfg!(any(target_os = "linux", target_os = "android")) {
         return (0, 0);
     }
     let tuple = ThpRuntime::current();
+    // Unpublished reads use defaults; later AllocCore publication cannot revise this VMA policy.
     #[cfg(feature = "bench-internals")]
     let capture_geometry = (
         segment.reservation().as_ptr().addr(),
@@ -72,6 +107,30 @@ pub(crate) fn advise_fresh_large(
         tuple.min_bytes,
         capture_mode,
     ));
+    if cfg!(target_os = "linux") && tuple.mode == LargeThpMode::Off {
+        // On Linux the default tuple is Always; reaching Off therefore means
+        // an explicit write-once tuple has already made positive advice
+        // impossible. Android's default is Off while its tuple may be unset,
+        // so do not pin a mapping before a later explicit positive publish.
+        disable_thp_best_effort(segment);
+        return (0, 0);
+    }
+    if cfg!(target_os = "linux") && request_size < tuple.min_bytes {
+        let can_serve_minimum = minimum_large_payload_offset()
+            .and_then(|min_offset| minimum_eligible_span(min_offset, tuple.min_bytes))
+            .is_some_and(|minimum_span| {
+                minimum_span <= usable_span || minimum_span <= reserved_capacity
+            });
+        if can_serve_minimum {
+            return (0, 0);
+        }
+        // A below-minimum map gets `nh` only when neither the smallest
+        // eligible cache-compatible span nor the current map's reserved VA
+        // can serve the request; cache reuse and in-place growth therefore
+        // cannot inherit a permanent no-THP VMA policy.
+        disable_thp_best_effort(segment);
+        return (0, 0);
+    }
     if !ThpAdvice::eligible(tuple.mode, tuple.min_bytes, request_size) {
         return (0, 0);
     }
