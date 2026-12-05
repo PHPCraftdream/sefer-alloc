@@ -1,0 +1,1709 @@
+diff --git a/.github/p300/run_one.py b/.github/p300/run_one.py
+new file mode 100644
+index 00000000..1d9e8c94
+--- /dev/null
++++ b/.github/p300/run_one.py
+@@ -0,0 +1,60 @@
++#!/usr/bin/env python3
++"""Run one G1 judge child and record its wait4 resource usage as one JSON line.
++
++Usage: run_one.py <binary> <scenario> <judge-arm> <seed> <scale> <rep> <position> <logical-arm> <thp-mode>
++The child must exit successfully and emit exactly one JSON record. No repository
++files are written by this helper; stdout is the JSONL evidence stream.
++"""
++import json
++import os
++import subprocess
++import sys
++import tempfile
++import time
++
++(binary, scenario, judge_arm, seed, scale, rep, position, logical_arm,
++ thp_mode) = sys.argv[1:10]
++errf = tempfile.TemporaryFile()
++t0 = time.perf_counter()
++proc = subprocess.Popen(
++    [binary, scenario, judge_arm, seed, scale],
++    stdout=subprocess.PIPE,
++    stderr=errf,
++)
++stdout = proc.stdout.read()
++_, status, usage = os.wait4(proc.pid, 0)
++wall_s = time.perf_counter() - t0
++if status != 0:
++    errf.seek(0)
++    sys.stderr.write(errf.read().decode("utf8", "replace"))
++    raise SystemExit(f"judge exited with wait status {status}")
++lines = [line for line in stdout.decode("utf8").splitlines() if line.startswith("{")]
++if len(lines) != 1:
++    raise SystemExit(f"expected one JSON record, got {len(lines)}")
++record = json.loads(lines[0])
++if record.get("scenario") != scenario or record.get("arm") != judge_arm:
++    raise SystemExit("judge scenario/arm does not match invocation")
++if float(record.get("scale", -1)) != float(scale) or int(record.get("seed", -1)) != int(seed):
++    raise SystemExit("judge scale/seed does not match invocation")
++print(json.dumps({
++    "rep": int(rep),
++    "position": int(position),
++    "label": logical_arm,
++    "arm": logical_arm,
++    "judge_arm": judge_arm,
++    "scenario": scenario,
++    "seed": int(seed),
++    "scale": float(scale),
++    "thp_mode": thp_mode,
++    "wall_s": wall_s,
++    "rusage": {
++        "utime_s": usage.ru_utime,
++        "stime_s": usage.ru_stime,
++        "maxrss_kib": usage.ru_maxrss,
++        "minflt": usage.ru_minflt,
++        "majflt": usage.ru_majflt,
++        "nvcsw": usage.ru_nvcsw,
++        "nivcsw": usage.ru_nivcsw,
++    },
++    "rec": record,
++}, separators=(",", ":")))
+diff --git a/.github/workflows/g1-leafpool-paired.yml b/.github/workflows/g1-leafpool-paired.yml
+index 4aa1c9fb..e6930251 100644
+--- a/.github/workflows/g1-leafpool-paired.yml
++++ b/.github/workflows/g1-leafpool-paired.yml
+@@ -1,14 +1,8 @@
+ name: g1-leafpool-paired
+ 
+-# Sidecar leaf chunks on a hosted Linux runner (#238, source A): the class-code tables of the G1 growth scenarios were
+-# taken from glibc malloc in 4 KiB chunks and first touched at 4 KiB (docs/perf/P237_G1_LINUX_ATTRIBUTION.md section
+-# 3.1). Leaf chunks with index `POOL_FROM_CHUNK` or higher now come from a process-wide pool of 2 MiB slabs advised
+-# MADV_HUGEPAGE. This workflow builds the judge once per value of that constant (rewritten in the runner's working
+-# copy only): `b` = usize::MAX (pool off), `p16` and `p4` (the shipped value). Arms `b`, `p16`, `p4`, `ctl` (the `b`
+-# binary again: the noise floor) and `mi` (mimalloc) run in a rotated order per scenario and repetition, one process per
+-# run. Manual only (`workflow_dispatch`); no source change is committed; the raw JSON lines are uploaded. The measured
+-# run of docs/perf/P253_G1_LEAFPOOL_LINUX.md used this file's steps from the branch that introduced the pool.
+-
++# P300 measurement branch: native base/color paired runs and one-process Callgrind
++# with a simulated 32 MiB LL cache. This workflow is manual-only and does not
++# change product defaults. See docs/perf/P300_COLORING_TEST.md.
+ on:
+   workflow_dispatch:
+ 
+@@ -16,65 +10,175 @@ permissions:
+   contents: read
+ 
+ jobs:
+-  sweep:
+-    name: G1 leaf pool, paired rotation (Linux)
++  paired:
++    name: G1 native paired arms, scale 1 (Linux)
+     runs-on: ubuntu-latest
+-    timeout-minutes: 90
++    timeout-minutes: 180
+     steps:
+       - uses: actions/checkout@v5
+       - uses: dtolnay/rust-toolchain@stable
+-      - name: Record the machine
++      - name: Record machine and toolchain
+         run: |
+-          uname -a
+-          nproc
+-          grep -m1 'model name' /proc/cpuinfo
+-          grep -E 'MemTotal|MemAvailable' /proc/meminfo
+-          cat /sys/kernel/mm/transparent_hugepage/enabled || true
+-          cat /sys/kernel/mm/transparent_hugepage/defrag || true
+-          git rev-parse HEAD
+-      - name: Build one binary per pool threshold
++          set -euo pipefail
++          mkdir -p out/paired
++          {
++            uname -a
++            nproc
++            grep -m1 'model name' /proc/cpuinfo
++            lscpu | grep -i -E 'cache|model name'
++            grep -E 'MemTotal|MemAvailable' /proc/meminfo
++            printf 'THP enabled: '
++            cat /sys/kernel/mm/transparent_hugepage/enabled
++            printf 'THP defrag: '
++            cat /sys/kernel/mm/transparent_hugepage/defrag
++            git rev-parse HEAD
++            git rev-parse 'HEAD^{tree}'
++            rustc -V
++            cargo -V
++            python3 --version
++            echo 'native builds: --release --example g1_wild_judge --features production; --features "production segment-meta-color"'
++          } | tee out/paired/machine.txt
++      - name: Build base and color native binaries
+         run: |
+-          mkdir -p target/g1-leafpool-paired/bin
+-          C=crates/core/sefer-segment/src/segment/remote_bitmap/sidecar_bitmap/leaf_classes.rs
+-          grep -n 'POOL_FROM_CHUNK: usize = 4; // SWEEP' "$C"
+-          for spec in "b:usize::MAX" "p16:16" "p4:4"; do
+-            label=${spec%%:*}; val=${spec#*:}
+-            sed -i "s/POOL_FROM_CHUNK: usize = [A-Za-z0-9:_]*; \/\/ SWEEP/POOL_FROM_CHUNK: usize = $val; \/\/ SWEEP/" "$C"
+-            grep -n '// SWEEP' "$C" | tee "target/g1-leafpool-paired/value-$label.txt"
+-            grep -q "POOL_FROM_CHUNK: usize = $val; // SWEEP" "$C"
+-            cargo build --release --example g1_wild_judge --features production
+-            cp target/release/examples/g1_wild_judge "target/g1-leafpool-paired/bin/v$label"
+-          done
+-          git status --short
+-          sha256sum target/g1-leafpool-paired/bin/* | tee target/g1-leafpool-paired/bin.sha256
+-      - name: Paired rotation
++          set -euo pipefail
++          mkdir -p target/p300-native/bin
++          CARGO_TARGET_DIR=target/p300-native/base cargo build --release --example g1_wild_judge --features production
++          cp target/p300-native/base/release/examples/g1_wild_judge target/p300-native/bin/base
++          CARGO_TARGET_DIR=target/p300-native/color cargo build --release --example g1_wild_judge --features "production segment-meta-color"
++          cp target/p300-native/color/release/examples/g1_wild_judge target/p300-native/bin/color
++          sha256sum target/p300-native/bin/base target/p300-native/bin/color | tee out/paired/bin.sha256
++      - name: Native paired rotation, THP always and madvise
+         run: |
+-          out=target/g1-leafpool-paired/raw.jsonl
+-          B=target/g1-leafpool-paired/bin
+-          scs=(grow64 grow1k growmix regrow wild phase)
+-          labels=(b p16 p4 ctl mi)
+-          for rep in 1 2 3 4 5 6 7 8 9; do
+-            for si in 0 1 2 3 4 5; do
+-              sc=${scs[$si]}
+-              for k in 0 1 2 3 4; do
+-                label=${labels[$(( (rep + si + k) % 5 ))]}
+-                case "$label" in
+-                  b|p16|p4) cmd="$B/v$label $sc sefer 1 1" ;;
+-                  ctl) cmd="$B/vb $sc sefer 1 1" ;;
+-                  mi) cmd="$B/vb $sc mi 1 1" ;;
+-                esac
+-                $cmd | sed "s/^{/{\"rep\":$rep,\"label\":\"$label\",/" >> "$out"
++          set -euo pipefail
++          B=target/p300-native/bin
++          out=out/paired/raw.jsonl
++          scs=(grow64 grow1k growmix regrow wild phase large)
++          arms=(base color ctl mi)
++          : > "$out"
++          set_thp() {
++            mode=$1
++            printf '%s\n' "$mode" | sudo tee /sys/kernel/mm/transparent_hugepage/enabled >/dev/null
++            printf '%s\n' "$mode" | sudo tee /sys/kernel/mm/transparent_hugepage/defrag >/dev/null
++            active=$(cat /sys/kernel/mm/transparent_hugepage/enabled)
++            defrag=$(cat /sys/kernel/mm/transparent_hugepage/defrag)
++            printf 'requested THP=%s; observed enabled=%s; defrag=%s\n' "$mode" "$active" "$defrag"
++            printf 'paired THP requested=%s observed_enabled=%s defrag=%s\n' "$mode" "$active" "$defrag" >> out/paired/machine.txt
++            [[ "$active" == *"[$mode]"* ]]
++            [[ "$defrag" == *"[$mode]"* ]]
++          }
++          for mode in always madvise; do
++            set_thp "$mode"
++            for rep in $(seq 1 9); do
++              for si in $(seq 0 6); do
++                sc=${scs[$si]}
++                for k in 0 1 2 3; do
++                  arm=${arms[$(( (rep + si + k) % 4 ))]}
++                  case "$arm" in
++                    base)  binary=base;  judge_arm=sefer ;;
++                    color) binary=color; judge_arm=sefer ;;
++                    ctl)   binary=base;  judge_arm=sefer ;;
++                    mi)    binary=base;  judge_arm=mi ;;
++                  esac
++                  echo "run mode=$mode rep=$rep scenario=$sc arm=$arm"
++                  python3 .github/p300/run_one.py "$B/$binary" "$sc" "$judge_arm" 1 1 "$rep" "$k" "$arm" "$mode" >> "$out"
++                done
+               done
++              echo "mode=$mode rep=$rep complete; rows=$(wc -l < "$out")"
++            done
++          done
++          expected=$((2 * 9 * 7 * 4))
++          actual=$(wc -l < "$out")
++          echo "expected=$expected actual=$actual"
++          [ "$actual" -eq "$expected" ]
++      - name: Upload native raw evidence
++        if: always()
++        uses: actions/upload-artifact@v6
++        with:
++          name: p300-native-${{ github.run_id }}
++          path: |
++            out/paired/raw.jsonl
++            out/paired/bin.sha256
++            out/paired/machine.txt
++          retention-days: 30
++
++  callgrind:
++    name: G1 Callgrind base/color, LL 32 MiB (Linux)
++    runs-on: ubuntu-latest
++    timeout-minutes: 120
++    steps:
++      - uses: actions/checkout@v5
++      - uses: dtolnay/rust-toolchain@stable
++      - name: Install and identify Valgrind
++        run: |
++          set -euo pipefail
++          sudo apt-get update
++          sudo apt-get install -y --no-install-recommends valgrind
++          mkdir -p out/callgrind
++          valgrind --version | tee out/callgrind/valgrind-version.txt
++      - name: Record machine and toolchain
++        run: |
++          set -euo pipefail
++          {
++            uname -a
++            nproc
++            grep -m1 'model name' /proc/cpuinfo
++            lscpu | grep -i -E 'cache|model name'
++            grep -E 'MemTotal|MemAvailable' /proc/meminfo
++            printf 'THP enabled: '
++            cat /sys/kernel/mm/transparent_hugepage/enabled
++            printf 'THP defrag: '
++            cat /sys/kernel/mm/transparent_hugepage/defrag
++            git rev-parse HEAD
++            git rev-parse 'HEAD^{tree}'
++            rustc -V
++            cargo -V
++            echo 'Callgrind profile: CARGO_PROFILE_RELEASE_DEBUG=line-tables-only'
++          } | tee out/callgrind/machine.txt
++      - name: Build base and color line-table binaries
++        run: |
++          set -euo pipefail
++          mkdir -p target/p300-callgrind/bin
++          CARGO_PROFILE_RELEASE_DEBUG=line-tables-only CARGO_TARGET_DIR=target/p300-callgrind/base cargo build --release --example g1_wild_judge --features production
++          cp target/p300-callgrind/base/release/examples/g1_wild_judge target/p300-callgrind/bin/base
++          CARGO_PROFILE_RELEASE_DEBUG=line-tables-only CARGO_TARGET_DIR=target/p300-callgrind/color cargo build --release --example g1_wild_judge --features "production segment-meta-color"
++          cp target/p300-callgrind/color/release/examples/g1_wild_judge target/p300-callgrind/bin/color
++          sha256sum target/p300-callgrind/bin/base target/p300-callgrind/bin/color | tee out/callgrind/bin.sha256
++      - name: Callgrind profiles and non-inclusive function listings, scale 1
++        run: |
++          set -euo pipefail
++          B=target/p300-callgrind/bin
++          D=out/callgrind
++          scenarios=(growmix grow64 wild phase)
++          for sc in "${scenarios[@]}"; do
++            for arm in base color; do
++              tag="$arm.$sc"
++              echo "Callgrind arm=$arm scenario=$sc scale=1"
++              valgrind --tool=callgrind \
++                --cache-sim=yes --LL=33554432,16,64 --dump-line=yes \
++                --compress-strings=no --compress-pos=no \
++                --callgrind-out-file="$D/$tag.out" \
++                "$B/$arm" "$sc" sefer 1 1 \
++                > "$D/$tag.json" 2> "$D/$tag.stderr"
++              callgrind_annotate --inclusive=no --threshold=100 \
++                --show=Ir,Dr,Dw,D1mr,D1mw,DLmr,DLmw \
++                "$D/$tag.out" > "$D/$tag.fn.txt"
++              test -s "$D/$tag.out"
++              test -s "$D/$tag.json"
++              test -s "$D/$tag.fn.txt"
+             done
+-            echo "repetition $rep done: $(wc -l < "$out") lines"
+           done
+-      - name: Upload the raw evidence
++          sha256sum out/callgrind/*.out out/callgrind/*.json out/callgrind/*.fn.txt | tee out/callgrind/raw.sha256
++      - name: Upload Callgrind raw evidence and listings
+         if: always()
+         uses: actions/upload-artifact@v6
+         with:
+-          name: g1-leafpool-paired-${{ github.run_id }}
++          name: p300-callgrind-${{ github.run_id }}
+           path: |
+-            target/g1-leafpool-paired/raw.jsonl
+-            target/g1-leafpool-paired/value-*.txt
+-            target/g1-leafpool-paired/bin.sha256
++            out/callgrind/*.out
++            out/callgrind/*.json
++            out/callgrind/*.fn.txt
++            out/callgrind/*.stderr
++            out/callgrind/*.sha256
++            out/callgrind/*version.txt
++            out/callgrind/machine.txt
+           retention-days: 30
+diff --git a/Cargo.toml b/Cargo.toml
+index 623db97a..651aedfb 100644
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -586,6 +586,15 @@ internals = ["sefer-ghost/internals", "sefer-concurrent?/internals", "sefer-poli
+ # and large-cache counters require `alloc-decommit`; add `alloc-stats` alongside
+ # `production` to enable both hit-count paths.
+ alloc-stats = ["alloc-core", "sefer-segment?/alloc-stats", "sefer-alloc-core?/alloc-stats", "sefer-registry?/alloc-stats"]
++# Task #280 (P221 port): per-segment hot-metadata cache-set coloring. With
++# this feature ON, every metadata accessor routes the raw segment base
++# through `MetaColor::colored_meta_anchor`, which adds a per-segment offset
++# of `((base >> SEGMENT_SHIFT) & 63) * 64` bytes; the metadata region grows
++# by one page (4096 bytes per 4 MiB segment) and the Large payload boundary
++# moves with it. With this feature OFF (the default, NOT part of
++# `production`) the color folds to 0 and every geometry value and behavior
++# is identical to the pre-feature build. Additive over `alloc-core`.
++segment-meta-color = ["alloc-core", "sefer-segment?/segment-meta-color", "sefer-alloc-core?/segment-meta-color", "sefer-registry?/segment-meta-color"]
+ # R24-6 (task #384): gates the SMALLEST possible set of measurement-only
+ # `unsafe fn dbg_*` hooks that are (a) newly added for isolating perf-gate
+ # sub-costs and (b) reachable from plain `--features production` alone,
+diff --git a/README.md b/README.md
+index c3fac258..9ba28620 100644
+--- a/README.md
++++ b/README.md
+@@ -852,13 +852,13 @@ safe protocol and re-export layer over `proc-memstat`.
+ | [`src/global/sefer_alloc/diag.rs`](src/global/sefer_alloc/diag.rs) | 15 | Exclusive current-heap trim and diagnostic delegation sites, including Task #222's pool reuse, occupancy, and adaptive-ceiling observers. |
+ | [`src/global/tls_heap.rs`](src/global/tls_heap.rs) | 1 | `dbg_restore_local_for_test` (R29-7/task #438, gated `bench-internals`) — `unsafe fn` boundary: installs a caller-supplied raw pointer as THIS thread's live TLS `LOCAL` binding; the single-writer contract lives in its `# Safety` doc. R6-T37 moved the file out of tier 1. |
+ | [`crates/core/sefer-alloc-core/src/alloc_core/alloc_core/alloc_core_core_diag/directory_diag.rs`](crates/core/sefer-alloc-core/src/alloc_core/alloc_core/alloc_core_core_diag/directory_diag.rs) | 2 | `dbg_rebuild_directory` — internal call-site block into `sidecar::deref_mut` (R14-9, task #294) |
+-| [`crates/core/sefer-alloc-core/src/alloc_core/alloc_core/alloc_core_core_diag/header_diag.rs`](crates/core/sefer-alloc-core/src/alloc_core/alloc_core/alloc_core_core_diag/header_diag.rs) | 8 | `dbg_stamp_kind_byte` (raw metadata write) — `unsafe fn` boundary Direct Large geometry, terminal and header metadata diagnostics. |
++| [`crates/core/sefer-alloc-core/src/alloc_core/alloc_core/alloc_core_core_diag/header_diag.rs`](crates/core/sefer-alloc-core/src/alloc_core/alloc_core/alloc_core_core_diag/header_diag.rs) | 9 | `dbg_stamp_kind_byte` (raw metadata write) — `unsafe fn` boundary Direct Large geometry, terminal and header metadata diagnostics. |
+ | [`crates/core/sefer-alloc-core/src/alloc_core/alloc_core/alloc_core_core_diag/table_diag.rs`](crates/core/sefer-alloc-core/src/alloc_core/alloc_core/alloc_core_core_diag/table_diag.rs) | 6 | `dbg_stamp_segment_id` (raw metadata write) + `dbg_unregister` / `dbg_recycle` — `unsafe fn` boundaries Direct metadata and segment-ID diagnostics. |
+ | [`crates/core/sefer-alloc-core/src/alloc_core/alloc_core/lifecycle_parts/bootstrap.rs`](crates/core/sefer-alloc-core/src/alloc_core/alloc_core/lifecycle_parts/bootstrap.rs) | 5 | Bootstrap metadata access, including terminal initialization in the unpublished Primordial mapping. |
+ | [`crates/core/sefer-alloc-core/src/alloc_core/alloc_core/lifecycle_parts/lifecycle.rs`](crates/core/sefer-alloc-core/src/alloc_core/alloc_core/lifecycle_parts/lifecycle.rs) | 6 | `Drop::drop` — internal call-site block into `deref_large_cache_extension_mut` (R14-1, task #286) Direct Large metadata reads during cache release and allocator lifecycle. |
+ | [`crates/core/sefer-alloc-core/src/alloc_core/alloc_core/lifecycle_parts/sidecar_test_hooks.rs`](crates/core/sefer-alloc-core/src/alloc_core/alloc_core/lifecycle_parts/sidecar_test_hooks.rs) | 3 | Test-only terminal-sidecar publication boundary. |
+ | [`crates/core/sefer-alloc-core/src/alloc_core/alloc_core/mem/large_control/observe_large_control.rs`](crates/core/sefer-alloc-core/src/alloc_core/alloc_core/mem/large_control/observe_large_control.rs) | 3 | Raw Large header observation and charge access. |
+-| [`crates/core/sefer-alloc-core/src/alloc_core/alloc_core/mem/mem_impl.rs`](crates/core/sefer-alloc-core/src/alloc_core/alloc_core/mem/mem_impl.rs) | 15 | `dealloc` / `realloc` — `unsafe fn` boundaries (caller-pointer contract); plus `dealloc_at_base` (the shared `kind_at`-onward tail both `dealloc` and the non-fastbin `dealloc_with_base` call) and `dealloc_with_base` itself (xxs-r5-01c: already-proven-`base` sibling entry, non-fastbin only) Direct header and state accesses for block classification and free. |
++| [`crates/core/sefer-alloc-core/src/alloc_core/alloc_core/mem/mem_impl.rs`](crates/core/sefer-alloc-core/src/alloc_core/alloc_core/mem/mem_impl.rs) | 16 | `dealloc` / `realloc` — `unsafe fn` boundaries (caller-pointer contract); plus `dealloc_at_base` (the shared `kind_at`-onward tail both `dealloc` and the non-fastbin `dealloc_with_base` call) and `dealloc_with_base` itself (xxs-r5-01c: already-proven-`base` sibling entry, non-fastbin only) Direct header and state accesses for block classification and free. |
+ | [`crates/core/sefer-alloc-core/src/alloc_core/alloc_core/mem/realloc_fastpath.rs`](crates/core/sefer-alloc-core/src/alloc_core/alloc_core/mem/realloc_fastpath.rs) | 11 | Direct owner-root metadata reads and writes, including Large in-place grow. |
+ | [`crates/core/sefer-alloc-core/src/alloc_core/alloc_core/sidecar_drain.rs`](crates/core/sefer-alloc-core/src/alloc_core/alloc_core/sidecar_drain.rs) | 8 | Raw metadata inspection and owner-side reclaim/retirement after routed publication. |
+ | [`crates/core/sefer-alloc-core/src/alloc_core/config/continuation_bounds.rs`](crates/core/sefer-alloc-core/src/alloc_core/config/continuation_bounds.rs) | 1 | Adapts the canonical segment continuation geometry for alloc-core callers. |
+@@ -876,11 +876,11 @@ safe protocol and re-export layer over `proc-memstat`.
+ | [`crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small/find_segment/scan_backoff.rs`](crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small/find_segment/scan_backoff.rs) | 5 | Reads and updates mapped segment metadata for sidecar scan deferral. |
+ | [`crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small/find_segment/scan_directory.rs`](crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small/find_segment/scan_directory.rs) | 1 | `scan_directory_candidates` — calls the `unsafe fn`s `os::read_directory_node_bucket` / `os::read_directory_class_words` (R17-2, task #319) and reads only the initialised, high-water-bounded prefix of the by-value word copy (P265, task #229). |
+ | [`crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small/reserve.rs`](crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small/reserve.rs) | 5 | Small reservation metadata access, including terminal initialization before any block is issued or either word is exposed. |
+-| [`crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small_diag.rs`](crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small_diag.rs) | 9 | `dbg_corrupt_freelist_head_next` / `dbg_drain_freelist_batch` / `dbg_state_bytes_for` / `dbg_payload_start_for` — `unsafe fn` declarations (the two former bitmap-dump hooks were removed with the B4 dead bitmaps; `dbg_state_bytes_for` is the state-byte successor) Direct Small metadata and state-array probes. |
++| [`crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small_diag.rs`](crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small_diag.rs) | 10 | `dbg_corrupt_freelist_head_next` / `dbg_drain_freelist_batch` / `dbg_state_bytes_for` / `dbg_payload_start_for` — `unsafe fn` declarations (the two former bitmap-dump hooks were removed with the B4 dead bitmaps; `dbg_state_bytes_for` is the state-byte successor) Direct Small metadata and state-array probes. |
+ | [`crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small_magazine.rs`](crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small_magazine.rs) | 8 | `flush_class` test boundary and `flush_class_internal` crate-private production implementation; both are `unsafe fn` boundaries with caller-pointer contracts. Direct refill/flush metadata and state updates. |
+ | [`crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small_pool/alloc_core_small_pool_impl.rs`](crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small_pool/alloc_core_small_pool_impl.rs) | 28 | Small pool and reclaim metadata, including exclusive link repair and mapped neighbor access. |
+ | [`crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small_pool/adaptive.rs`](crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small_pool/adaptive.rs) | 1 | Adaptive small-pool metadata and policy; scoped unsafe access. |
+-| [`crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small_pool/decommit.rs`](crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small_pool/decommit.rs) | 3 | `dbg_force_decommit_retain_for` (R29-8, task #439, gated `bench-internals`) — `unsafe fn` boundary: decommits a caller-pointer's segment payload via `decommit_empty_segment_impl` with NO `live_count` check, so the `live_count == 0` precondition lives in the `# Safety` contract, not the body Direct mapped decommit-status probe. Task #256 follow-up: the §4.7 retained-leg call to the now-`unsafe fn` `SegmentTable::reset_small_sidecar_for_decommit` carries a localized `#[allow(unsafe_code)]` + `// SAFETY:` proof (hook owner-root / live base / `live_count == 0`). |
++| [`crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small_pool/decommit.rs`](crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small_pool/decommit.rs) | 4 | `dbg_force_decommit_retain_for` (R29-8, task #439, gated `bench-internals`) — `unsafe fn` boundary: decommits a caller-pointer's segment payload via `decommit_empty_segment_impl` with NO `live_count` check, so the `live_count == 0` precondition lives in the `# Safety` contract, not the body Direct mapped decommit-status probe. Task #256 follow-up: the §4.7 retained-leg call to the now-`unsafe fn` `SegmentTable::reset_small_sidecar_for_decommit` carries a localized `#[allow(unsafe_code)]` + `// SAFETY:` proof (hook owner-root / live base / `live_count == 0`). |
+ | [`crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small_pool/decomp_hooks.rs`](crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small_pool/decomp_hooks.rs) | 6 | The R29-3 (task #434) segment-lifecycle-decomposition `unsafe fn` boundary `dbg_decomp_decommit_payload` (decommit a caller-supplied segment base's payload) — gated `bench-internals`, forwarding its `# Safety` contract verbatim to the `HeapCore`-level delegation of the same name in `heap_core/diag/diag_probes.rs`; plus the R31-6 (task #469) sibling `unsafe fn` boundary `dbg_decomp_recommit_payload` (recommit a caller-supplied segment base's payload — a real `VirtualAlloc(MEM_COMMIT)` on Windows, a documented no-op on Unix/miri — the counterpart `examples/r29_3_decomposition_gate.rs`'s Measurement B re-fault loop was missing, which crashed that example on Windows); plus `dbg_decomp_release` — `unsafe fn` again as of R31-15 (task #486): R31-4's move-consuming `ReservedSmallSegment` handle closed unforgeability and double-release but NOT owner-binding (a handle reserved on one `AllocCore` could be released on a DIFFERENT `AllocCore`, both safe API calls, corrupting the wrong heap's pool/directory/`SegmentTable` state — a CONFIRMED P0 soundness defect), so the `# Safety` contract ("handle reserved on THIS SAME `AllocCore`, still live/unreleased") is back, layered with a release-build (non-`debug_assert!`) owner-id check as defence-in-depth (see `crates/core/sefer-alloc-core/src/alloc_core/small/reserved_small_segment.rs`'s module doc, "Owner-binding" section); plus two task #504 (F11 step 2) `unsafe fn` boundaries, `dbg_decomp_win_commit_only` (commits a caller-supplied segment base's `[PAGE, SEGMENT)` range — documented raw-pointer precondition) and `dbg_decomp_win_release_only` (releases a caller-supplied `(reservation_ptr, reservation_len)` pair — same double-release/wrong-reservation hazard class as `dbg_decomp_release`), both gated `bench-internals`, isolating `VirtualAlloc(MEM_RESERVE)` from `VirtualAlloc(MEM_COMMIT)` for the Windows-native decomposition gate. |
+ | [`crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small_reclaim.rs`](crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small_reclaim.rs) | 1 | Owner-side reclaim of a detached Small sidecar record. |
+ | [`crates/core/sefer-registry/src/proofs/depot_overflow_proofs.rs`](crates/core/sefer-registry/src/proofs/depot_overflow_proofs.rs) | 3 | Kani-only overflow ring and fast park/reload equivalence harnesses. |
+@@ -900,11 +900,12 @@ safe protocol and re-export layer over `proc-memstat`.
+ | [`crates/core/sefer-registry/src/registry/heap_core_xthread/sidecar_drain.rs`](crates/core/sefer-registry/src/registry/heap_core_xthread/sidecar_drain.rs) | 2 | Test-only sidecar publication and synthetic detached-record reclaim boundaries. |
+ | [`crates/core/sefer-segment/src/node_proofs.rs`](crates/core/sefer-segment/src/node_proofs.rs) | 9 | Kani-only Node word and freelist link round-trip harnesses. |
+ | [`crates/core/sefer-segment/src/segment/bitmap/state_byte.rs`](crates/core/sefer-segment/src/segment/bitmap/state_byte.rs) | 7 | StateByte constructor and six state-array accesses; each access carries its own mapping, bounds and owner-access requirements. |
++| [`crates/core/sefer-segment/src/segment/segment_header/meta_color.rs`](crates/core/sefer-segment/src/segment/segment_header/meta_color.rs) | 1 | `colored_meta_anchor` — `unsafe fn` boundary (gated); `colored_field` / color derivation are safe. |
+ | [`crates/core/sefer-segment/src/segment/segment_header/segment_header_impl/block_kind.rs`](crates/core/sefer-segment/src/segment/segment_header/segment_header_impl/block_kind.rs) | 1 | Classifies a block from a mapped segment base. |
+ | [`crates/core/sefer-segment/src/segment/segment_header/segment_header_impl/descriptors.rs`](crates/core/sefer-segment/src/segment/segment_header/segment_header_impl/descriptors.rs) | 5 | Initializes raw descriptor storage and accesses mapped segment headers. |
+ | [`crates/core/sefer-segment/src/segment/segment_header/segment_header_impl/segment_header_impl.rs`](crates/core/sefer-segment/src/segment/segment_header/segment_header_impl/segment_header_impl.rs) | 1 | Reads the header at a caller-supplied segment base. |
+ | [`crates/core/sefer-segment/src/segment/segment_header/segment_header_impl/segment_header_meta_fields.rs`](crates/core/sefer-segment/src/segment/segment_header/segment_header_impl/segment_header_meta_fields.rs) | 2 | Pool link stores: exclusive owner updates, canonical live neighbors (or null), and link repair before traversal. |
+-| [`crates/core/sefer-segment/src/segment/segment_header/segment_header_impl/segment_header_views.rs`](crates/core/sefer-segment/src/segment/segment_header/segment_header_impl/segment_header_views.rs) | 17 | Raw header field reads/writes and snapshots; caller supplies the live aligned mapping and per-field access permission. |
++| [`crates/core/sefer-segment/src/segment/segment_header/segment_header_impl/segment_header_views.rs`](crates/core/sefer-segment/src/segment/segment_header/segment_header_impl/segment_header_views.rs) | 18 | Raw header field reads/writes and snapshots; caller supplies the live aligned mapping and per-field access permission. |
+ | [`crates/core/sefer-segment/src/segment/segment_header/segment_header_impl/terminal_words.rs`](crates/core/sefer-segment/src/segment/segment_header/segment_header_impl/terminal_words.rs) | 2 | `init_small_terminal` and `init_large_terminal` initialize both atomics in fresh, aligned, exclusively writable terminal storage before exposure, with no readers or loans. |
+ | [`crates/core/sefer-segment/src/segment/segment_route/route_state/pin.rs`](crates/core/sefer-segment/src/segment/segment_route/route_state/pin.rs) | 5 | Consuming Small/Large publication boundaries (`publish_small` / `publish_small_borrowed` / `publish_large`): the caller must uniquely own and transfer the current allocation; address lookup alone grants no right to free it. Plus the `bench-internals`-gated `dbg_publish_cached_for_test` hook (address-only input that drives the production cached fast path) — unlike a read-only class probe, publication creates a reclaim obligation, so it is an `unsafe fn`. The `internals` + `bench-internals` hook `dbg_cache_insert_for_test` requires a fresh lookup of the correct current non-fallback Small/Primordial route; private test routes must cover only fixture-owned storage and never shadow production allocations. |
+ | [`crates/core/sefer-segment/src/segment/segment_route/route_state/registration.rs`](crates/core/sefer-segment/src/segment/segment_route/route_state/registration.rs) | 1 | `RouteRegistration::drop` — drops the counted owner reference exactly once, only after a successful unlink; a failed unlink during Windows process exit intentionally retains the descriptor and its sidecar. |
+diff --git a/crates/core/sefer-alloc-core/Cargo.toml b/crates/core/sefer-alloc-core/Cargo.toml
+index 9be18c31..5397d0e2 100644
+--- a/crates/core/sefer-alloc-core/Cargo.toml
++++ b/crates/core/sefer-alloc-core/Cargo.toml
+@@ -49,6 +49,7 @@ numa-aware = ["alloc-core", "dep:numa-shim", "sefer-policy/numa-aware", "sefer-p
+ page-map-diag = ["alloc-core", "sefer-segment/page-map-diag"]
+ primordial-lazy-commit = ["alloc-core", "aligned-vmem/lazy-commit", "sefer-platform/primordial-lazy-commit", "sefer-segment/primordial-lazy-commit"]
+ small-segment-lazy-commit = ["alloc-core", "aligned-vmem/lazy-commit", "sefer-platform/small-segment-lazy-commit", "sefer-segment/small-segment-lazy-commit"]
++segment-meta-color = ["sefer-segment/segment-meta-color"]
+ virgin-zero-skip = ["alloc-decommit", "sefer-segment/virgin-zero-skip"]
+ # Convenience alias over the two lazy-commit policies (mirrors the root
+ # manifest's `alloc-lazy-commit`); not forwarded by any bundle.
+diff --git a/crates/core/sefer-alloc-core/src/alloc_core/alloc_core/alloc_core_core_diag/header_diag.rs b/crates/core/sefer-alloc-core/src/alloc_core/alloc_core/alloc_core_core_diag/header_diag.rs
+index 6e34250f..5b68f08b 100644
+--- a/crates/core/sefer-alloc-core/src/alloc_core/alloc_core/alloc_core_core_diag/header_diag.rs
++++ b/crates/core/sefer-alloc-core/src/alloc_core/alloc_core/alloc_core_core_diag/header_diag.rs
+@@ -13,12 +13,25 @@ use crate::alloc_core::os;
+ use crate::alloc_core::segment_header::SegmentMeta;
+ #[cfg(feature = "bench-internals")]
+ use crate::alloc_core::segment_header::{
+-    next_large_generation, LARGE_STATE_OFF, MAX_LARGE_GENERATION, REMOTE_HEAD_OFF,
+-    TERMINAL_WORDS_OFF,
++    LARGE_STATE_OFF, MAX_LARGE_GENERATION, REMOTE_HEAD_OFF, TERMINAL_WORDS_OFF,
++    next_large_generation,
+ };
+ use crate::alloc_core::segment_header::{SegmentHeader, SegmentKind};
+ use crate::alloc_core::size_classes::{AllocKind, SizeClasses};
+ 
++// Task #280 (`segment-meta-color`): colored metadata anchor. Compiled only
++// with the feature ON; the feature-off build has no helper and no extra
++// calls. SAFETY: address-only arithmetic; dereferenceability is inherited
++// from each caller's canonical-base contract.
++#[cfg(feature = "segment-meta-color")]
++#[inline(always)]
++fn colored(base: *mut u8) -> *mut u8 {
++    #[allow(unsafe_code)]
++    unsafe {
++        crate::alloc_core::segment_header::MetaColor::colored_meta_anchor(base)
++    }
++}
++
+ /// Sol-F1 (task #563): `internals`-gated — every other `dbg_*` diagnostic
+ /// hook in this file. See this file's module doc for the full rationale.
+ #[cfg(feature = "internals")]
+@@ -138,6 +151,8 @@ impl AllocCore {
+             .table
+             .canonical_base_of(candidate)
+             .expect("dbg_kind_byte_of: ptr's segment is not owned by this AllocCore");
++        #[cfg(feature = "segment-meta-color")]
++        let base = colored(base);
+         let off = core::mem::offset_of!(SegmentHeader, kind);
+         Node::read_u8(Node::offset(base, off) as *const u8)
+     }
+@@ -195,6 +210,8 @@ impl AllocCore {
+             .table
+             .canonical_base_of(os::segment_base_of_ptr(ptr))
+             .expect("dbg_stamp_kind_byte: pointer names an owned segment");
++        #[cfg(feature = "segment-meta-color")]
++        let base = colored(base);
+         let off = core::mem::offset_of!(SegmentHeader, kind);
+         Node::write_u8(Node::offset(base, off), raw);
+     }
+@@ -245,6 +262,8 @@ impl AllocCore {
+             .table
+             .canonical_base_of(candidate)
+             .expect("dbg_large_size_of: ptr's segment is not owned by this AllocCore");
++        #[cfg(feature = "segment-meta-color")]
++        let base = colored(base);
+         let off = core::mem::offset_of!(SegmentHeader, large_size);
+         Node::read_usize(Node::offset(base, off) as *const usize)
+     }
+@@ -266,6 +285,8 @@ impl AllocCore {
+             .table
+             .canonical_base_of(candidate)
+             .expect("dbg_span_usable_of: ptr's segment is not owned by this AllocCore");
++        #[cfg(feature = "segment-meta-color")]
++        let base = colored(base);
+         let off = core::mem::offset_of!(SegmentHeader, span_usable);
+         Node::read_usize(Node::offset(base, off) as *const usize)
+     }
+@@ -288,6 +309,8 @@ impl AllocCore {
+             .table
+             .canonical_base_of(candidate)
+             .expect("dbg_reserved_capacity_of: ptr's segment is not owned by this AllocCore");
++        #[cfg(feature = "segment-meta-color")]
++        let base = colored(base);
+         let off = core::mem::offset_of!(SegmentHeader, reserved_capacity);
+         Node::read_usize(Node::offset(base, off) as *const usize)
+     }
+diff --git a/crates/core/sefer-alloc-core/src/alloc_core/alloc_core/lifecycle_parts/bootstrap.rs b/crates/core/sefer-alloc-core/src/alloc_core/alloc_core/lifecycle_parts/bootstrap.rs
+index 4334ebef..cbdea945 100644
+--- a/crates/core/sefer-alloc-core/src/alloc_core/alloc_core/lifecycle_parts/bootstrap.rs
++++ b/crates/core/sefer-alloc-core/src/alloc_core/alloc_core/lifecycle_parts/bootstrap.rs
+@@ -156,13 +156,32 @@ pub(crate) fn primordial() -> Option<Primordial> {
+     // exclusively-owned bootstrap segment (single-threaded bootstrap; the
+     // compile-time layout check above), with `Layout::page_map`'s footprint.
+     unsafe {
+-        super::super::segment_header::PageMap::init_in_place(base_plus(base, pm_off), meta_pages)
++        #[cfg(feature = "segment-meta-color")]
++        // Task #280 (`segment-meta-color`): colored metadata anchor,
++        // matching `SegmentMeta::page_map()`'s read address (idempotent).
++        super::super::segment_header::PageMap::init_in_place(
++            base_plus(
++                super::super::segment_header::MetaColor::colored_meta_anchor(base),
++                pm_off,
++            ),
++            meta_pages,
++        );
++        #[cfg(not(feature = "segment-meta-color"))]
++        super::super::segment_header::PageMap::init_in_place(base_plus(base, pm_off), meta_pages);
+     };
+     // SAFETY: `base + bt_off` lies within the freshly reserved, exclusively owned (single-threaded bootstrap) segment and spans the full `BinTable` footprint (`BinTable::init_in_place` contract).
+     unsafe {
++        #[cfg(feature = "segment-meta-color")]
++        // Task #280 (`segment-meta-color`): colored anchor, matching
++        // `SegmentMeta::bin_table()`'s read address.
++        crate::alloc_core::segment_header::BinTable::init_in_place(base_plus(
++            crate::alloc_core::segment_header::MetaColor::colored_meta_anchor(base),
++            bt_off,
++        ) as *mut u32);
++        #[cfg(not(feature = "segment-meta-color"))]
+         crate::alloc_core::segment_header::BinTable::init_in_place(
+             base_plus(base, bt_off) as *mut u32
+-        )
++        );
+     };
+     // B4 (в): the former `AllocBitmap`/`MagazineBitmap` inits (PERF-PASS-2,
+     // G5/C1, task #50 virgin-skip) are gone with the bitmaps themselves — the
+diff --git a/crates/core/sefer-alloc-core/src/alloc_core/alloc_core/mem/mem_impl.rs b/crates/core/sefer-alloc-core/src/alloc_core/alloc_core/mem/mem_impl.rs
+index 27eb97ab..4b90aa77 100644
+--- a/crates/core/sefer-alloc-core/src/alloc_core/alloc_core/mem/mem_impl.rs
++++ b/crates/core/sefer-alloc-core/src/alloc_core/alloc_core/mem/mem_impl.rs
+@@ -5,20 +5,20 @@
+ //! did: `alloc_with_class` (size class) and `dealloc_with_base` (base key).
+ //! They do not exist under `production`.
+ 
+-use super::release_large_mapping;
+ #[cfg(feature = "alloc-global")]
+ use super::OwnedBlock;
++use super::release_large_mapping;
+ use core::alloc::Layout;
+ 
++#[cfg(feature = "alloc-decommit")]
++use super::super::CachedLarge;
+ #[cfg(feature = "alloc-stats")]
+ use super::super::counters::LARGE_ZERO_PASS_CALLS;
+ #[cfg(all(feature = "alloc-stats", feature = "virgin-zero-skip"))]
+ use super::super::counters::SMALL_ZERO_PASS_CALLS;
+-#[cfg(feature = "alloc-decommit")]
+-use super::super::CachedLarge;
++use crate::alloc_core::alloc_core::AllocCore;
+ #[cfg(all(feature = "alloc-decommit", not(feature = "numa-aware")))]
+ use crate::alloc_core::alloc_core::observe_large_control;
+-use crate::alloc_core::alloc_core::AllocCore;
+ #[cfg(all(feature = "alloc-decommit", not(feature = "numa-aware")))]
+ use crate::alloc_core::config::policy::large_thp_runtime::ThpRuntime;
+ use crate::alloc_core::fatal::fatal;
+@@ -634,6 +634,21 @@ impl AllocCore {
+                 // needed at all.
+                 let magic_off =
+                     core::mem::offset_of!(crate::alloc_core::segment_header::SegmentHeader, magic);
++                // Task #280 (`segment-meta-color`): colored metadata anchor
++                // (header field write — matches every accessor's read);
++                // ordering unchanged. Feature-off: exactly the pre-feature
++                // raw-base store. SAFETY: `base` is the canonical live
++                // registered Large root resolved by the table above.
++                #[cfg(feature = "segment-meta-color")]
++                {
++                    #[allow(unsafe_code)]
++                    let anchor = unsafe {
++                        crate::alloc_core::segment_header::MetaColor::colored_meta_anchor(base)
++                    };
++                    Node::atomic_u32_at(anchor, magic_off)
++                        .store(0, core::sync::atomic::Ordering::Release);
++                }
++                #[cfg(not(feature = "segment-meta-color"))]
+                 Node::atomic_u32_at(base, magic_off)
+                     .store(0, core::sync::atomic::Ordering::Release);
+                 if !state.cache_consumed(generation) {
+diff --git a/crates/core/sefer-alloc-core/src/alloc_core/large/alloc_core_large.rs b/crates/core/sefer-alloc-core/src/alloc_core/large/alloc_core_large.rs
+index ec819460..4dba7e90 100644
+--- a/crates/core/sefer-alloc-core/src/alloc_core/large/alloc_core_large.rs
++++ b/crates/core/sefer-alloc-core/src/alloc_core/large/alloc_core_large.rs
+@@ -6,24 +6,28 @@
+ use crate::alloc_core::fatal::fatal;
+ #[cfg(any(feature = "alloc-decommit", feature = "alloc-xthread"))]
+ use crate::alloc_core::large::reservation_state::LargeReservationState;
++#[cfg(not(feature = "segment-meta-color"))]
++use crate::alloc_core::large::reservation_state::large_payload_offset;
+ use crate::alloc_core::node::Node;
+ #[cfg(feature = "numa-aware")]
+ use crate::alloc_core::numa;
+ #[cfg(not(feature = "numa-aware"))]
+ use crate::alloc_core::os;
++use crate::alloc_core::os::SEGMENT;
+ #[cfg(not(feature = "numa-aware"))]
+ use crate::alloc_core::os::Segment;
+-use crate::alloc_core::os::SEGMENT;
++#[cfg(feature = "segment-meta-color")]
++use crate::alloc_core::segment_header::MetaColor;
+ #[cfg(feature = "alloc-decommit")]
+ use crate::alloc_core::segment_header::SEGMENT_MAGIC;
+-use crate::alloc_core::segment_header::{align_up, SegmentHeader, SegmentKind, SegmentMeta};
++use crate::alloc_core::segment_header::{SegmentHeader, SegmentKind, SegmentMeta};
+ 
+-#[cfg(all(feature = "alloc-decommit", not(feature = "numa-aware")))]
+-use crate::alloc_core::alloc_core::advise_fresh_large;
+-use crate::alloc_core::alloc_core::release_large_mapping;
+ use crate::alloc_core::alloc_core::AllocCore;
+ #[cfg(feature = "alloc-decommit")]
+ use crate::alloc_core::alloc_core::LARGE_CACHE_SIZE_FACTOR;
++#[cfg(all(feature = "alloc-decommit", not(feature = "numa-aware")))]
++use crate::alloc_core::alloc_core::advise_fresh_large;
++use crate::alloc_core::alloc_core::release_large_mapping;
+ #[cfg(all(
+     feature = "alloc-decommit",
+     feature = "alloc-xthread",
+@@ -92,20 +96,6 @@ const LARGE_RESERVED_CAP_BYTES: usize = 16 * SEGMENT;
+ #[cfg(all(feature = "large-reserved-capacity", not(feature = "numa-aware")))]
+ const LARGE_RESERVED_CAP_GROWTH_FACTOR: usize = 4;
+ 
+-fn large_payload_offset(align: usize) -> usize {
+-    if align >= SEGMENT {
+-        align_up(
+-            core::mem::size_of::<SegmentHeader>(),
+-            aligned_vmem::page_size(),
+-        )
+-    } else {
+-        align_up(
+-            core::mem::size_of::<SegmentHeader>(),
+-            align.max(aligned_vmem::page_size()),
+-        )
+-    }
+-}
+-
+ pub use sefer_segment::large_payload_address_matches;
+ 
+ impl AllocCore {
+@@ -261,7 +251,10 @@ impl AllocCore {
+ 
+         // The segment must hold: header + alignment padding + size, rounded up
+         // to a whole number of segments. `Segment::reserve` does the rounding.
++        #[cfg(not(feature = "segment-meta-color"))]
+         let hdr_aligned = large_payload_offset(align);
++        #[cfg(feature = "segment-meta-color")]
++        let hdr_aligned = MetaColor::colored_large_payload_offset(align);
+         // task #25 (security): `checked_add` for local overflow safety — a
+         // wrap here is unreachable under the `Layout` size/align invariant
+         // today, but this no longer RELIES on the caller's `Layout` being
+@@ -454,11 +447,15 @@ impl AllocCore {
+                     SegmentHeader::set_large_align_at(slot.base, align);
+                     SegmentHeader::set_bump_at(slot.base, bump);
+                 }
++                let payload_offset_off = core::mem::offset_of!(SegmentHeader, payload_offset);
++                #[cfg(feature = "segment-meta-color")]
+                 Node::write_usize(
+-                    Node::offset(
+-                        slot.base,
+-                        core::mem::offset_of!(SegmentHeader, payload_offset),
+-                    ) as *mut usize,
++                    MetaColor::colored_field(slot.base, payload_offset_off) as *mut usize,
++                    hdr_aligned,
++                );
++                #[cfg(not(feature = "segment-meta-color"))]
++                Node::write_usize(
++                    Node::offset(slot.base, payload_offset_off) as *mut usize,
+                     hdr_aligned,
+                 );
+                 #[cfg(debug_assertions)]
+@@ -498,6 +495,12 @@ impl AllocCore {
+                 // Store the registry-derived segment id after registration;
+                 // the header and legacy magic were established beforehand.
+                 let segment_id_off = core::mem::offset_of!(SegmentHeader, segment_id);
++                #[cfg(feature = "segment-meta-color")]
++                Node::write_u32(
++                    MetaColor::colored_field(slot.base, segment_id_off) as *mut u32,
++                    id,
++                );
++                #[cfg(not(feature = "segment-meta-color"))]
+                 Node::write_u32(Node::offset(slot.base, segment_id_off) as *mut u32, id);
+                 // Phase C (numa-aware): re-stamp with the CURRENT thread's NUMA
+                 // node. The thread may have migrated since the segment was cached;
+@@ -793,6 +796,9 @@ impl AllocCore {
+             reservation.as_ptr(),
+             reservation_len,
+         );
++        #[cfg(feature = "segment-meta-color")]
++        Node::write_struct(MetaColor::colored_field(base, 0) as *mut SegmentHeader, hdr);
++        #[cfg(not(feature = "segment-meta-color"))]
+         Node::write_struct(base as *mut SegmentHeader, hdr);
+         // SAFETY: this fresh Large mapping has an initialized header and aligned,
+         // exclusively writable terminal storage. Registration exposes routing data,
+@@ -943,6 +949,10 @@ impl AllocCore {
+                 // as owner-side lifecycle state; foreign frees use route
+                 // descriptors and sidecars rather than reading this header.
+                 let magic_off = core::mem::offset_of!(SegmentHeader, magic);
++                #[cfg(feature = "segment-meta-color")]
++                Node::atomic_u32_at(MetaColor::colored_field(base, 0), magic_off)
++                    .store(0, core::sync::atomic::Ordering::Release);
++                #[cfg(not(feature = "segment-meta-color"))]
+                 Node::atomic_u32_at(base, magic_off)
+                     .store(0, core::sync::atomic::Ordering::Release);
+                 if !state.cache_consumed(generation) {
+diff --git a/crates/core/sefer-alloc-core/src/alloc_core/large/reservation_hooks.rs b/crates/core/sefer-alloc-core/src/alloc_core/large/reservation_hooks.rs
+index de2b4d98..761be14c 100644
+--- a/crates/core/sefer-alloc-core/src/alloc_core/large/reservation_hooks.rs
++++ b/crates/core/sefer-alloc-core/src/alloc_core/large/reservation_hooks.rs
+@@ -12,6 +12,27 @@ pub use sefer_segment::support::reservation_state_impl::LargeReservationState;
+ use core::sync::atomic::{AtomicBool, Ordering};
+ 
+ use crate::alloc_core::alloc_core::AllocCore;
++#[cfg(not(feature = "segment-meta-color"))]
++use crate::alloc_core::os::SEGMENT;
++#[cfg(not(feature = "segment-meta-color"))]
++use crate::alloc_core::segment_header::{SegmentHeader, align_up};
++
++// Moved verbatim out of `alloc_core_large.rs` (structure-limit pure move, no
++// behavior change); the feature-OFF `alloc_large` callsite references it here.
++#[cfg(not(feature = "segment-meta-color"))]
++pub(super) fn large_payload_offset(align: usize) -> usize {
++    if align >= SEGMENT {
++        align_up(
++            core::mem::size_of::<SegmentHeader>(),
++            aligned_vmem::page_size(),
++        )
++    } else {
++        align_up(
++            core::mem::size_of::<SegmentHeader>(),
++            align.max(aligned_vmem::page_size()),
++        )
++    }
++}
+ 
+ // R6-CR-3 test hook: forces `alloc_large` to fail (null) without touching
+ // allocator metadata, so a test can drive the realloc move-leg OOM path.
+diff --git a/crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small/reserve.rs b/crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small/reserve.rs
+index 87f6b840..c59439a6 100644
+--- a/crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small/reserve.rs
++++ b/crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small/reserve.rs
+@@ -21,7 +21,7 @@ use core::sync::atomic::{AtomicU64, Ordering};
+ #[cfg(feature = "page-map-diag")]
+ use crate::alloc_core::segment_header::PageMap;
+ 
+-use crate::alloc_core::alloc_core::{base_add, AllocCore};
++use crate::alloc_core::alloc_core::{AllocCore, base_add};
+ 
+ /// TH-1: small-segment reservations of this process so far.
+ #[cfg(not(feature = "numa-aware"))]
+@@ -466,12 +466,33 @@ impl AllocCore {
+         // a segment this owner just reserved (exclusive access, still
+         // unregistered), with `Layout::page_map`'s footprint.
+         unsafe {
+-            PageMap::init_in_place(base_add(base, SegLayout::page_map_off()), meta_pages)
++            #[cfg(feature = "segment-meta-color")]
++            // Task #280 (`segment-meta-color`): colored metadata anchor,
++            // matching `SegmentMeta::page_map()`'s read address
++            // (idempotent). Feature-off: pre-feature raw base.
++            PageMap::init_in_place(
++                base_add(
++                    crate::alloc_core::segment_header::MetaColor::colored_meta_anchor(base),
++                    SegLayout::page_map_off(),
++                ),
++                meta_pages,
++            );
++            #[cfg(not(feature = "segment-meta-color"))]
++            PageMap::init_in_place(base_add(base, SegLayout::page_map_off()), meta_pages);
+         };
+         // SAFETY: forwarded owner-exclusive live-segment/table contract (P2.1 facade).
+         #[allow(unsafe_code)]
+         unsafe {
+-            BinTable::init_in_place(base_add(base, SegLayout::bin_table_off()) as *mut u32)
++            #[cfg(feature = "segment-meta-color")]
++            // Task #280 (`segment-meta-color`): colored anchor, matching
++            // `SegmentMeta::bin_table()`'s read address. Feature-off:
++            // pre-feature raw base.
++            BinTable::init_in_place(base_add(
++                crate::alloc_core::segment_header::MetaColor::colored_meta_anchor(base),
++                SegLayout::bin_table_off(),
++            ) as *mut u32);
++            #[cfg(not(feature = "segment-meta-color"))]
++            BinTable::init_in_place(base_add(base, SegLayout::bin_table_off()) as *mut u32);
+         };
+         // B4 (в): the former `AllocBitmap`/`MagazineBitmap` inits
+         // (PERF-PASS-2, G5/C1, task #50 virgin-skip) are gone with the bitmaps
+diff --git a/crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small_diag.rs b/crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small_diag.rs
+index 13460817..18686002 100644
+--- a/crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small_diag.rs
++++ b/crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small_diag.rs
+@@ -27,9 +27,9 @@ use crate::alloc_core::node::Node;
+ #[cfg(feature = "internals")]
+ use crate::alloc_core::os;
+ #[cfg(feature = "internals")]
+-use crate::alloc_core::segment_header::{Layout as SegLayout, SegmentKind, FREE_LIST_NULL};
++use crate::alloc_core::segment_header::{FREE_LIST_NULL, Layout as SegLayout, SegmentKind};
+ #[cfg(feature = "internals")]
+-use crate::alloc_core::size_classes::{SizeClasses, SMALL_CLASS_COUNT};
++use crate::alloc_core::size_classes::{SMALL_CLASS_COUNT, SizeClasses};
+ 
+ #[cfg(feature = "internals")]
+ use crate::alloc_core::alloc_core::AllocCore;
+@@ -264,6 +264,13 @@ impl AllocCore {
+             "dbg_state_bytes_for: out.len() exceeds StateByte::FOOTPRINT"
+         );
+         let base = os::segment_base_of_ptr(ptr);
++        // Task #280 (`segment-meta-color`): colored metadata anchor — state
++        // bytes are metadata; matches `StateByte::new`'s address (idempotent).
++        // Compiled only with the feature ON.
++        #[cfg(feature = "segment-meta-color")]
++        #[allow(unsafe_code)]
++        let base =
++            unsafe { crate::alloc_core::segment_header::MetaColor::colored_meta_anchor(base) };
+         let state_base = Node::offset(base, SegLayout::state_byte_off());
+         for (i, byte) in out.iter_mut().enumerate() {
+             *byte = Node::read_u8(Node::offset(state_base, i));
+diff --git a/crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small_pool/decommit.rs b/crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small_pool/decommit.rs
+index df251bf6..76eded12 100644
+--- a/crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small_pool/decommit.rs
++++ b/crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small_pool/decommit.rs
+@@ -5,7 +5,7 @@
+ 
+ use crate::alloc_core::node::Node;
+ use crate::alloc_core::os::{self, SEGMENT};
+-use crate::alloc_core::segment_header::{Layout as SegLayout, SegmentMeta, FREE_LIST_NULL};
++use crate::alloc_core::segment_header::{FREE_LIST_NULL, Layout as SegLayout, SegmentMeta};
+ // `SegmentHeader`/`SegmentKind` are consulted here only by the
+ // `internals`-gated `dbg_*_for`/`dbg_force_decommit_retain_for` test hooks —
+ // the production decommit body consults neither — so gate the imports
+@@ -274,6 +274,25 @@ impl AllocCore {
+                 end_byte <= crate::alloc_core::segment::bitmap::state_byte::StateByte::FOOTPRINT
+             );
+             if end_byte > start_byte {
++                // Task #280 (`segment-meta-color`): colored metadata anchor —
++                // this zeroes STATE BYTES (metadata), addressed through the
++                // same anchor `StateByte::new` uses (idempotent). Feature-off:
++                // exactly the pre-feature raw-base zeroing, no helper call.
++                // SAFETY: `base` is the live owned segment being
++                // decommit-reset (owner-exclusive); the anchor only computes
++                // an address.
++                #[cfg(feature = "segment-meta-color")]
++                {
++                    #[allow(unsafe_code)]
++                    let anchor = unsafe {
++                        crate::alloc_core::segment_header::MetaColor::colored_meta_anchor(base)
++                    };
++                    Node::zero(
++                        Node::offset(anchor, SegLayout::state_byte_off() + start_byte),
++                        end_byte - start_byte,
++                    );
++                }
++                #[cfg(not(feature = "segment-meta-color"))]
+                 Node::zero(
+                     Node::offset(base, SegLayout::state_byte_off() + start_byte),
+                     end_byte - start_byte,
+diff --git a/crates/core/sefer-registry/Cargo.toml b/crates/core/sefer-registry/Cargo.toml
+index 5cbf6089..81dfc75c 100644
+--- a/crates/core/sefer-registry/Cargo.toml
++++ b/crates/core/sefer-registry/Cargo.toml
+@@ -40,6 +40,7 @@ medium-classes = ["alloc-core", "sefer-alloc-core?/medium-classes"]
+ misuse-checks = ["sefer-alloc-core?/misuse-checks"]
+ numa-aware = ["alloc-core", "sefer-alloc-core?/numa-aware"]
+ primordial-lazy-commit = ["alloc-core", "sefer-alloc-core?/primordial-lazy-commit"]
++segment-meta-color = ["sefer-alloc-core?/segment-meta-color"]
+ virgin-zero-skip = ["alloc-decommit", "sefer-alloc-core?/virgin-zero-skip"]
+ 
+ [dependencies]
+diff --git a/crates/core/sefer-segment/Cargo.toml b/crates/core/sefer-segment/Cargo.toml
+index a186cf27..806cd16d 100644
+--- a/crates/core/sefer-segment/Cargo.toml
++++ b/crates/core/sefer-segment/Cargo.toml
+@@ -40,6 +40,7 @@ numa-aware = ["sefer-policy/numa-aware", "sefer-platform/numa-aware"]
+ page-map-diag = ["alloc-core"]
+ primordial-lazy-commit = ["alloc-core", "aligned-vmem/lazy-commit", "sefer-platform/primordial-lazy-commit"]
+ small-segment-lazy-commit = ["alloc-core", "aligned-vmem/lazy-commit", "sefer-platform/small-segment-lazy-commit"]
++segment-meta-color = []
+ virgin-zero-skip = ["alloc-decommit"]
+ 
+ [dependencies]
+diff --git a/crates/core/sefer-segment/src/segment/bitmap/state_byte.rs b/crates/core/sefer-segment/src/segment/bitmap/state_byte.rs
+index 3813c688..dbf5b15f 100644
+--- a/crates/core/sefer-segment/src/segment/bitmap/state_byte.rs
++++ b/crates/core/sefer-segment/src/segment/bitmap/state_byte.rs
+@@ -116,10 +116,26 @@ impl StateByte {
+     #[allow(unsafe_code)] // R25-1 pass 10: laundered-pointer constructor made unsafe.
+     pub unsafe fn new(base: *mut u8) -> Self {
+         // SAFETY: `Node::offset` is the safe membrane (computes `base + off`
+-        // without dereferencing); validity of `base + Layout::state_byte_off()`
+-        // is the caller's contract above.
+-        Self {
+-            bytes: Node::offset(base, Layout::state_byte_off()),
++        // without dereferencing); validity of the colored
++        // `base + Layout::state_byte_off()` is the caller's contract above.
++        // Task #280 (`segment-meta-color`): route through the colored
++        // metadata anchor (idempotent) so the state bytes are addressed at
++        // the same colored location every `SegmentMeta::state_byte()` caller
++        // uses. Feature-off: exactly the pre-feature raw-base offset.
++        #[cfg(feature = "segment-meta-color")]
++        {
++            Self {
++                bytes: Node::offset(
++                    crate::segment::segment_header::MetaColor::colored_meta_anchor(base),
++                    Layout::state_byte_off(),
++                ),
++            }
++        }
++        #[cfg(not(feature = "segment-meta-color"))]
++        {
++            Self {
++                bytes: Node::offset(base, Layout::state_byte_off()),
++            }
+         }
+     }
+ 
+diff --git a/crates/core/sefer-segment/src/segment/segment_header/meta_color.rs b/crates/core/sefer-segment/src/segment/segment_header/meta_color.rs
+new file mode 100644
+index 00000000..5444deb8
+--- /dev/null
++++ b/crates/core/sefer-segment/src/segment/segment_header/meta_color.rs
+@@ -0,0 +1,168 @@
++//! Per-segment hot-metadata cache-set "coloring" ([`MetaColor`]), task #280
++//! source port of the P221 probe (`docs/perf/P221_SEGMENT_META_COLOR_NULL.md`).
++//!
++//! Every segment is `SEGMENT` (4 MiB)-aligned and its hot metadata (the
++//! `SegmentHeader`, the terminal atomic words, the `BinTable`, the
++//! per-granule state bytes) sits at FIXED offsets from the segment base, so
++//! with many live segments all of that metadata maps to the same cache sets.
++//! With the opt-in `segment-meta-color` feature the metadata anchor moves to
++//! `base + ((base >> SEGMENT_SHIFT) & 63) * 64`, derived from the segment
++//! base ALONE.
++//!
++//! ## Convention
++//!
++//! The `Layout::*_off()` constants stay UNCOLORED (fixed values). The color
++//! is added EXACTLY ONCE when converting a raw segment base to the metadata
++//! anchor — [`MetaColor::colored_meta_anchor`] — and everything computed
++//! afterwards as `anchor + fixed_offset` is automatically colored. Every
++//! reader and every writer MUST route a raw segment base through
++//! [`MetaColor::colored_meta_anchor`] (directly, or through
++//! `SegmentMeta::new` / `SegmentHeader::read_at` / the `*_at` accessors /
++//! `StateByte::new`, which do it internally).
++//!
++//! ## Idempotency
++//!
++//! [`MetaColor::colored_meta_anchor`] is IDEMPOTENT: a segment base is
++//! SEGMENT-aligned while the color is `< COLOR_SPAN <= PAGE`, so adding the
++//! color never crosses the segment's own 4 MiB boundary and
++//! `anchor(anchor(base)) == anchor(base)`. A caller that anchors twice is a
++//! no-op, not a corruption.
++//!
++//! ## Metadata-space cost
++//!
++//! Exactly `COLOR_SPAN` (4096 bytes ≈ 0.1% of a 4 MiB segment) per segment:
++//! `Layout::small_meta_end()` grows by one page, and the primordial
++//! registry/hash/free-list chain starts at `primordial_registry_off() ==
++//! small_meta_end()`, so its shift already clears the colored extent —
++//! `primordial_meta_end()` deliberately adds NO second `COLOR_SPAN`
++//! (pinned by the const assert in `layout_asserts.rs`).
++//!
++//! ## Feature-off identity
++//!
++//! With `segment-meta-color` OFF (the default, NOT part of `production`),
++//! this module (and the [`MetaColor`] re-export) is not compiled at all and
++//! every callsite keeps its pre-feature raw-base expression; every geometry
++//! value, layout constant, and behavior is identical to the pre-feature build.
++//!
++//! Structure rule: sanctioned exception 2 — protocol-constant cluster
++//! attached to its one primary type.
++
++/// The per-segment hot-metadata color protocol. A unit type: the color is a
++/// pure function of the segment base address, so no state is needed.
++pub struct MetaColor;
++
++impl MetaColor {
++    /// Number of distinct 64-byte colors.
++    pub const NUM_COLORS: usize = 64;
++
++    /// Alignment of one color step: one cache line on every supported target.
++    pub const COLOR_ALIGN: usize = 64;
++
++    /// Total metadata-span reserved for coloring:
++    /// `NUM_COLORS * COLOR_ALIGN` = 4096 bytes = one `PAGE`.
++    pub const COLOR_SPAN: usize = Self::NUM_COLORS * Self::COLOR_ALIGN;
++
++    /// The SEGMENT shift (log2 of the 4 MiB `SEGMENT` constant), derived
++    /// from `SEGMENT` itself so a segment-size change moves the color hash
++    /// with it rather than silently mis-coloring.
++    pub const SEGMENT_SHIFT: u32 = crate::alloc_core::os::SEGMENT.trailing_zeros();
++
++    /// The per-segment metadata color in BYTES (`color * COLOR_ALIGN`),
++    /// derived from the segment base alone. SAFE and provenance-free: only
++    /// `base.addr()` is read. With the feature OFF this folds to `0`.
++    ///
++    /// The color is applied ONLY to SEGMENT-aligned bases: biased NUMA Large
++    /// roots are not SEGMENT-aligned, and the choke-point layering re-anchors
++    /// already-anchored pointers (e.g. `SegmentMeta::header()` ->
++    /// `read_at(self.base)`), so the color MUST satisfy
++    /// `color_bytes(base + color_bytes(base)) == color_bytes(base)` for EVERY
++    /// base. A SEGMENT-aligned base has zero low bits, so its color never
++    /// perturbs the `(addr >> SEGMENT_SHIFT) & 63` key; a non-aligned biased
++    /// root colors to 0 (uncolored, pre-feature addressing) instead of
++    /// risking a double color on a near-boundary low-22-bit value.
++    #[inline(always)]
++    #[doc(hidden)]
++    pub fn color_bytes(base: *mut u8) -> usize {
++        #[cfg(feature = "segment-meta-color")]
++        {
++            let addr = base.addr();
++            if addr & (crate::alloc_core::os::SEGMENT - 1) == 0 {
++                ((addr >> Self::SEGMENT_SHIFT) & (Self::NUM_COLORS - 1))
++                    << Self::COLOR_ALIGN.trailing_zeros()
++            } else {
++                0
++            }
++        }
++        #[cfg(not(feature = "segment-meta-color"))]
++        {
++            let _ = base;
++            0
++        }
++    }
++
++    /// Feature-ON counterpart of `AllocCore::alloc_large`'s
++    /// `large_payload_offset(align)` — EXACTLY the same arithmetic, with the
++    /// header extent taken from [`crate::segment::segment_header::Layout::
++    /// colored_meta_end`] (which includes [`MetaColor::COLOR_SPAN`]) instead
++    /// of the uncolored `size_of::<SegmentHeader>()`. The feature-off build
++    /// keeps its original body verbatim; this lives only on the feature-gated
++    /// `MetaColor` so no shared `large_payload_offset` line is cfg'd.
++    #[inline(always)]
++    pub fn colored_large_payload_offset(align: usize) -> usize {
++        let meta_end = crate::segment::segment_header::Layout::colored_meta_end();
++        let page = aligned_vmem::page_size();
++        let align = if align >= crate::alloc_core::os::SEGMENT {
++            page
++        } else {
++            align.max(page)
++        };
++        super::align_up(meta_end, align)
++    }
++
++    #[inline(always)]
++    #[doc(hidden)]
++    pub fn colored_field(base: *mut u8, off: usize) -> *mut u8 {
++        crate::node::Node::offset(base, Self::color_bytes(base) + off)
++    }
++
++    /// The SINGLE canonical anchor every reader/writer converts a raw
++    /// segment base through: `base + color_bytes(base)`. All fixed
++    /// `Layout::*_off()` offsets are then added to THIS pointer, not to the
++    /// raw base. Idempotent (see the module doc).
++    ///
++    /// Route through the `node` seam (`Node::offset` — computes `base + off`
++    /// without dereferencing); no NEW memory access happens here, but the
++    /// returned pointer's usability inherits `base`'s.
++    ///
++    /// # Safety
++    ///
++    /// `base` must be the aligned base of a live segment whose metadata
++    /// region is mapped and owned per the allocator's ownership protocol.
++    /// `base.addr() + color_bytes(base)` is dereferenceable exactly as far
++    /// as `base` is for the metadata region.
++    #[inline(always)]
++    #[doc(hidden)]
++    #[allow(unsafe_code)] // deliberate unsafe seam — dereferenceability inherits `base`'s.
++    pub unsafe fn colored_meta_anchor(base: *mut u8) -> *mut u8 {
++        crate::node::Node::offset(base, Self::color_bytes(base))
++    }
++}
++
++// Compile-time sanity pins for this protocol (safe `const` context).
++const _: () = {
++    assert!(
++        MetaColor::NUM_COLORS >= 64,
++        "at least 64 distinct colors required"
++    );
++    assert!(
++        MetaColor::COLOR_ALIGN == 64,
++        "one color step == one cache line"
++    );
++    assert!(MetaColor::COLOR_SPAN.is_power_of_two());
++    assert!(MetaColor::COLOR_SPAN <= crate::alloc_core::os::PAGE);
++    assert!(crate::alloc_core::os::SEGMENT.is_power_of_two());
++    assert!(crate::alloc_core::os::SEGMENT >= MetaColor::COLOR_SPAN);
++    assert!(MetaColor::SEGMENT_SHIFT >= 22);
++    assert!(1usize << MetaColor::SEGMENT_SHIFT == crate::alloc_core::os::SEGMENT);
++    assert!(MetaColor::COLOR_SPAN.is_multiple_of(crate::alloc_core::os::PAGE));
++};
+diff --git a/crates/core/sefer-segment/src/segment/segment_header/mod.rs b/crates/core/sefer-segment/src/segment/segment_header/mod.rs
+index 3467c7e8..a7747da9 100644
+--- a/crates/core/sefer-segment/src/segment/segment_header/mod.rs
++++ b/crates/core/sefer-segment/src/segment/segment_header/mod.rs
+@@ -42,6 +42,16 @@
+ // (the original single-file module scope).
+ #[path = "segment_header_impl/descriptors.rs"]
+ mod descriptors;
++// Task #280 (P221 port): per-segment hot-metadata coloring. Re-exported so
++// `alloc_core::segment_header::` consumers reach the anchor through the same
++// facade path as `Layout` / `SegmentMeta`. Compiled only with the feature
++// ON; the feature-off build adds no module, type, or re-export.
++#[cfg(feature = "segment-meta-color")]
++#[path = "meta_color.rs"]
++pub mod meta_color;
++#[cfg(feature = "segment-meta-color")]
++#[doc(hidden)]
++pub use meta_color::MetaColor;
+ #[path = "segment_header_impl/layout_asserts.rs"]
+ mod layout_asserts;
+ #[path = "segment_header_impl/segment_header_impl.rs"]
+@@ -60,8 +70,8 @@ pub use crate::support::geometry::LAZY_FIRST_CHUNK;
+ pub use terminal_words::*;
+ #[cfg(feature = "internals")]
+ pub use terminal_words::{
+-    large_generation, large_phase, next_large_generation, next_large_generation_bounded,
+-    pack_large_state, LargePhase, MAX_LARGE_GENERATION,
++    LargePhase, MAX_LARGE_GENERATION, large_generation, large_phase, next_large_generation,
++    next_large_generation_bounded, pack_large_state,
+ };
+ 
+ #[cfg(all(kani, feature = "alloc-core"))]
+diff --git a/crates/core/sefer-segment/src/segment/segment_header/segment_header_impl/descriptors.rs b/crates/core/sefer-segment/src/segment/segment_header/segment_header_impl/descriptors.rs
+index 6819fdcb..529095e9 100644
+--- a/crates/core/sefer-segment/src/segment/segment_header/segment_header_impl/descriptors.rs
++++ b/crates/core/sefer-segment/src/segment/segment_header/segment_header_impl/descriptors.rs
+@@ -8,7 +8,7 @@ use crate::size_classes::SMALL_CLASS_COUNT;
+ 
+ #[cfg(feature = "page-map-diag")]
+ use super::PageClass;
+-use super::{SegmentHeader, PAGES_PER_SEGMENT};
++use super::{PAGES_PER_SEGMENT, SegmentHeader};
+ 
+ /// Round `n` up to the next multiple of `a`. Works for ANY `a > 0` (not just
+ /// powers of two) — the size-class table uses 1.25× spacing (rounded to
+@@ -269,7 +269,22 @@ impl SegmentMeta {
+     #[inline(always)]
+     #[allow(unsafe_code)]
+     pub unsafe fn new(base: *mut u8) -> Self {
+-        Self { base }
++        // Task #280 (`segment-meta-color`): store the COLORED metadata
++        // anchor, not the raw base — every accessor computing
++        // `self.base + Layout::*_off()` is then automatically colored.
++        // Idempotent: anchoring an already-anchored base is a no-op.
++        // Feature-off: exactly the pre-feature raw-base constructor, no
++        // helper call.
++        #[cfg(feature = "segment-meta-color")]
++        {
++            Self {
++                base: crate::segment::segment_header::MetaColor::colored_meta_anchor(base),
++            }
++        }
++        #[cfg(not(feature = "segment-meta-color"))]
++        {
++            Self { base }
++        }
+     }
+ 
+     /// Read the segment header (a copy).
+diff --git a/crates/core/sefer-segment/src/segment/segment_header/segment_header_impl/layout_asserts.rs b/crates/core/sefer-segment/src/segment/segment_header/segment_header_impl/layout_asserts.rs
+index 81f57409..d6b31d48 100644
+--- a/crates/core/sefer-segment/src/segment/segment_header/segment_header_impl/layout_asserts.rs
++++ b/crates/core/sefer-segment/src/segment/segment_header/segment_header_impl/layout_asserts.rs
+@@ -6,8 +6,8 @@ use crate::size_classes::MIN_BLOCK;
+ #[cfg(feature = "primordial-lazy-commit")]
+ use crate::support::geometry::LAZY_FIRST_CHUNK;
+ 
+-use super::{Layout, SegmentHeader, NO_NODE_RAW};
+ use super::{LARGE_STATE_OFF, REMOTE_HEAD_OFF, TERMINAL_WORDS_OFF};
++use super::{Layout, NO_NODE_RAW, SegmentHeader};
+ 
+ pub const fn align_up_const(n: usize, a: usize) -> usize {
+     let mask = a - 1;
+@@ -19,6 +19,29 @@ pub const fn align_up_const(n: usize, a: usize) -> usize {
+ // free-list node.
+ const _: () = assert!(Layout::primordial_meta_end() + PAGE <= crate::alloc_core::os::SEGMENT);
+ const _: () = assert!(Layout::small_meta_end() + PAGE <= crate::alloc_core::os::SEGMENT);
++// Task #280 (`segment-meta-color`): the worst-case COLORED metadata byte
++// (`color_max + uncolored owner-metadata end`) must stay strictly BELOW the
++// primordial registry start — `primordial_registry_off()` (== the colored
++// `small_meta_end()`) already clears it, which is exactly why
++// `primordial_meta_end()` adds NO second `COLOR_SPAN` (the true coloring
++// cost is +4 KiB for Small AND Primordial, never +8 KiB).
++// Compiled only with the feature ON; the feature-off build adds no asserts.
++#[cfg(feature = "segment-meta-color")]
++const _: () = assert!(
++    crate::segment::segment_header::meta_color::MetaColor::COLOR_SPAN - 1
++        + Layout::small_meta_end()
++        - Layout::meta_color_span()
++        < Layout::primordial_registry_off()
++);
++// Task #280 (`segment-meta-color`): the WORST-CASE colored metadata extent
++// (`COLOR_SPAN` + header + terminal atomic words) must fit below the earliest
++// possible Large payload start and within one segment (`large_payload_offset`
++// aligns this same value up to at least one compile-time page).
++#[cfg(feature = "segment-meta-color")]
++const _: () =
++    assert!(Layout::colored_meta_end() <= align_up_const(Layout::colored_meta_end(), PAGE));
++#[cfg(feature = "segment-meta-color")]
++const _: () = assert!(Layout::colored_meta_end() + PAGE <= crate::alloc_core::os::SEGMENT);
+ const _: () = assert!(Layout::primordial_active_kind_off().is_multiple_of(8));
+ const _: () =
+     assert!(Layout::primordial_active_kind_off() >= Layout::primordial_free_top_off() + 4);
+@@ -69,8 +92,10 @@ const _: () = assert!(
+     core::mem::offset_of!(SegmentHeader, thp_observation)
+         == core::mem::offset_of!(SegmentHeader, thp_charge) + size_of::<usize>()
+ );
+-const _: () = assert!(core::mem::offset_of!(SegmentHeader, thp_observation)
+-    .is_multiple_of(core::mem::align_of::<u64>()));
++const _: () = assert!(
++    core::mem::offset_of!(SegmentHeader, thp_observation)
++        .is_multiple_of(core::mem::align_of::<u64>())
++);
+ const _: () =
+     assert!(REMOTE_HEAD_OFF.is_multiple_of(core::mem::align_of::<core::sync::atomic::AtomicU32>()));
+ const _: () =
+diff --git a/crates/core/sefer-segment/src/segment/segment_header/segment_header_impl/segment_header_impl.rs b/crates/core/sefer-segment/src/segment/segment_header/segment_header_impl/segment_header_impl.rs
+index 3b3a07b0..2db74fd2 100644
+--- a/crates/core/sefer-segment/src/segment/segment_header/segment_header_impl/segment_header_impl.rs
++++ b/crates/core/sefer-segment/src/segment/segment_header/segment_header_impl/segment_header_impl.rs
+@@ -16,7 +16,7 @@ use crate::alloc_core::size_classes::SMALL_CLASS_COUNT;
+ #[allow(unused_imports)]
+ pub(crate) use descriptors::SMALL_META_FOOTPRINT;
+ #[doc(hidden)]
+-pub use descriptors::{align_up, BinTable, Layout, PageMap, SegmentMeta, FREE_LIST_NULL};
++pub use descriptors::{BinTable, FREE_LIST_NULL, Layout, PageMap, SegmentMeta, align_up};
+ #[doc(hidden)]
+ pub use layout_asserts::align_up_const;
+ 
+@@ -802,9 +802,25 @@ impl SegmentHeader {
+     /// must not be released until the read completes.
+     #[allow(unsafe_code)]
+     pub unsafe fn read_at(base: *mut u8) -> Self {
+-        Node::read_struct_with_atomic_word::<SegmentHeader>(
+-            base as *const SegmentHeader,
+-            core::mem::offset_of!(SegmentHeader, owner_state),
+-        )
++        // Task #280 (`segment-meta-color`): route the raw segment base
++        // through the colored metadata anchor (idempotent) so the
++        // full-struct copy reads the same colored header the field
++        // accessors and `SegmentMeta` see. Feature-off: exactly the
++        // pre-feature raw-base read, no helper call.
++        #[cfg(feature = "segment-meta-color")]
++        {
++            Node::read_struct_with_atomic_word::<SegmentHeader>(
++                crate::segment::segment_header::MetaColor::colored_meta_anchor(base)
++                    as *const SegmentHeader,
++                core::mem::offset_of!(SegmentHeader, owner_state),
++            )
++        }
++        #[cfg(not(feature = "segment-meta-color"))]
++        {
++            Node::read_struct_with_atomic_word::<SegmentHeader>(
++                base as *const SegmentHeader,
++                core::mem::offset_of!(SegmentHeader, owner_state),
++            )
++        }
+     }
+ }
+diff --git a/crates/core/sefer-segment/src/segment/segment_header/segment_header_impl/segment_header_views.rs b/crates/core/sefer-segment/src/segment/segment_header/segment_header_impl/segment_header_views.rs
+index d7e71bd2..6dd7c1f3 100644
+--- a/crates/core/sefer-segment/src/segment/segment_header/segment_header_impl/segment_header_views.rs
++++ b/crates/core/sefer-segment/src/segment/segment_header/segment_header_impl/segment_header_views.rs
+@@ -5,9 +5,24 @@
+ //! `segment_header.rs`, task R6-CQ-7c).
+ 
+ use crate::node::Node;
++#[cfg(feature = "segment-meta-color")]
++use crate::segment::segment_header::meta_color::MetaColor;
+ use crate::segment::segment_header::{SegmentHeader, SegmentKind};
+ use sefer_policy::medium_promotion::medium_promotion_reachable;
+ 
++// Task #280 (`segment-meta-color`): color the metadata anchor. Compiled only
++// with the feature ON; the feature-off build has no helper and no extra calls.
++#[cfg(feature = "segment-meta-color")]
++#[inline(always)]
++fn colored(base: *mut u8) -> *mut u8 {
++    // SAFETY: address-only anchor arithmetic; dereferenceability is inherited
++    // from the caller's live-segment contract.
++    #[allow(unsafe_code)]
++    unsafe {
++        MetaColor::colored_meta_anchor(base)
++    }
++}
++
+ impl SegmentHeader {
+     /// AS-1: the raw kind byte (a `SegmentKind` discriminant when well formed).
+     ///
+@@ -25,6 +40,8 @@ impl SegmentHeader {
+     #[doc(hidden)]
+     #[allow(unsafe_code)]
+     pub unsafe fn kind_byte_at(base: *mut u8) -> u8 {
++        #[cfg(feature = "segment-meta-color")]
++        let base = colored(base);
+         let off = core::mem::offset_of!(SegmentHeader, kind);
+         Node::read_u8(Node::offset(base, off) as *const u8)
+     }
+@@ -39,6 +56,8 @@ impl SegmentHeader {
+     #[allow(unsafe_code)]
+     #[inline(always)]
+     pub unsafe fn kind_at(base: *mut u8) -> SegmentKind {
++        #[cfg(feature = "segment-meta-color")]
++        let base = colored(base);
+         let off = core::mem::offset_of!(SegmentHeader, kind);
+         // The `SegmentKind` discriminant is one byte at `base + off`; read it
+         // via the node seam and transcribe the raw byte back to the enum.
+@@ -93,6 +112,8 @@ impl SegmentHeader {
+         #[allow(unsafe_code)]
+         pub unsafe fn large_size_at(base: *mut u8) -> usize {
+             // SAFETY: caller contract — see `# Safety` above.
++            #[cfg(feature = "segment-meta-color")]
++            let base = colored(base);
+             let off = core::mem::offset_of!(SegmentHeader, large_size);
+             Node::read_usize(Node::offset(base, off) as *const usize)
+         }
+@@ -115,6 +136,8 @@ impl SegmentHeader {
+         #[allow(unsafe_code)]
+         pub unsafe fn large_align_at(base: *mut u8) -> usize {
+             // SAFETY: caller contract — see `# Safety` above.
++            #[cfg(feature = "segment-meta-color")]
++            let base = colored(base);
+             let off = core::mem::offset_of!(SegmentHeader, large_align);
+             Node::read_usize(Node::offset(base, off) as *const usize)
+         }
+@@ -148,6 +171,8 @@ impl SegmentHeader {
+     pub unsafe fn segment_id_at(base: *mut u8) -> u32 {
+         // SAFETY: caller contract — see the doc above; the field read is
+         // routed through the same `Node` seam as the pub accessors.
++        #[cfg(feature = "segment-meta-color")]
++        let base = colored(base);
+         let off = core::mem::offset_of!(SegmentHeader, segment_id);
+         Node::read_u32(Node::offset(base, off) as *const u32)
+     }
+@@ -174,6 +199,8 @@ impl SegmentHeader {
+     #[allow(unsafe_code)]
+     pub unsafe fn span_usable_at(base: *mut u8) -> usize {
+         // SAFETY: caller contract — see `# Safety` above.
++        #[cfg(feature = "segment-meta-color")]
++        let base = colored(base);
+         let off = core::mem::offset_of!(SegmentHeader, span_usable);
+         Node::read_usize(Node::offset(base, off) as *const usize)
+     }
+@@ -200,6 +227,8 @@ impl SegmentHeader {
+     #[allow(unsafe_code)]
+     pub unsafe fn thp_charge_at(base: *mut u8) -> usize {
+         // SAFETY: caller contract — see `# Safety` above.
++        #[cfg(feature = "segment-meta-color")]
++        let base = colored(base);
+         let off = core::mem::offset_of!(SegmentHeader, thp_charge);
+         Node::read_usize(Node::offset(base, off) as *const usize)
+     }
+@@ -222,6 +251,8 @@ impl SegmentHeader {
+     #[doc(hidden)]
+     #[allow(unsafe_code)]
+     pub unsafe fn set_thp_charge_at(base: *mut u8, charge: usize) {
++        #[cfg(feature = "segment-meta-color")]
++        let base = colored(base);
+         let off = core::mem::offset_of!(SegmentHeader, thp_charge);
+         Node::write_usize(Node::offset(base, off) as *mut usize, charge);
+     }
+@@ -248,6 +279,8 @@ impl SegmentHeader {
+     #[allow(unsafe_code)]
+     pub unsafe fn thp_observation_at(base: *mut u8) -> u64 {
+         // SAFETY: caller contract — see `# Safety` above.
++        #[cfg(feature = "segment-meta-color")]
++        let base = colored(base);
+         let off = core::mem::offset_of!(SegmentHeader, thp_observation);
+         Node::read_usize(Node::offset(base, off) as *const usize) as u64
+     }
+@@ -270,6 +303,8 @@ impl SegmentHeader {
+     #[doc(hidden)]
+     pub unsafe fn set_thp_observation_at(base: *mut u8, token: u64) {
+         // SAFETY: caller contract — see `# Safety` above.
++        #[cfg(feature = "segment-meta-color")]
++        let base = colored(base);
+         let off = core::mem::offset_of!(SegmentHeader, thp_observation);
+         Node::write_usize(Node::offset(base, off) as *mut usize, token as usize);
+     }
+@@ -296,6 +331,8 @@ impl SegmentHeader {
+     #[allow(unsafe_code)]
+     pub unsafe fn set_large_size_at(base: *mut u8, size: usize) {
+         // SAFETY: caller contract — see `# Safety` above.
++        #[cfg(feature = "segment-meta-color")]
++        let base = colored(base);
+         let off = core::mem::offset_of!(SegmentHeader, large_size);
+         Node::write_usize(Node::offset(base, off) as *mut usize, size);
+         Self::set_thp_observation_at(base, 0);
+@@ -331,6 +368,8 @@ impl SegmentHeader {
+     #[doc(hidden)]
+     #[allow(unsafe_code)]
+     pub unsafe fn set_large_align_at(base: *mut u8, align: usize) {
++        #[cfg(feature = "segment-meta-color")]
++        let base = colored(base);
+         let off = core::mem::offset_of!(SegmentHeader, large_align);
+         Node::write_usize(Node::offset(base, off) as *mut usize, align);
+     }
+@@ -355,6 +394,8 @@ impl SegmentHeader {
+     #[doc(hidden)]
+     #[allow(unsafe_code)]
+     pub unsafe fn set_bump_at(base: *mut u8, bump: usize) {
++        #[cfg(feature = "segment-meta-color")]
++        let base = colored(base);
+         let off = core::mem::offset_of!(SegmentHeader, bump);
+         Node::write_usize(Node::offset(base, off) as *mut usize, bump);
+     }
+@@ -390,6 +431,8 @@ impl SegmentHeader {
+     #[doc(hidden)]
+     #[allow(unsafe_code)]
+     pub unsafe fn set_magic_at(base: *mut u8, magic: u32) {
++        #[cfg(feature = "segment-meta-color")]
++        let base = colored(base);
+         let off = core::mem::offset_of!(SegmentHeader, magic);
+         Node::write_u32(Node::offset(base, off) as *mut u32, magic);
+     }
+@@ -423,6 +466,8 @@ impl SegmentHeader {
+     #[allow(unsafe_code)]
+     pub unsafe fn reserved_capacity_at(base: *mut u8) -> usize {
+         // SAFETY: caller contract — see `# Safety` above.
++        #[cfg(feature = "segment-meta-color")]
++        let base = colored(base);
+         let off = core::mem::offset_of!(SegmentHeader, reserved_capacity);
+         Node::read_usize(Node::offset(base, off) as *const usize)
+     }
+@@ -463,6 +508,8 @@ impl SegmentHeader {
+     #[allow(unsafe_code)]
+     pub unsafe fn set_span_usable_at(base: *mut u8, span_usable: usize) {
+         // SAFETY: caller contract — see `# Safety` above.
++        #[cfg(feature = "segment-meta-color")]
++        let base = colored(base);
+         let off = core::mem::offset_of!(SegmentHeader, span_usable);
+         Node::write_usize(Node::offset(base, off) as *mut usize, span_usable);
+         Self::set_thp_observation_at(base, 0);
+@@ -483,6 +530,8 @@ impl SegmentHeader {
+     #[doc(hidden)]
+     pub unsafe fn set_segment_id_at(base: *mut u8, id: u32) {
+         // SAFETY: caller contract — see `# Safety` above.
++        #[cfg(feature = "segment-meta-color")]
++        let base = colored(base);
+         let off = core::mem::offset_of!(SegmentHeader, segment_id);
+         Node::write_u32(Node::offset(base, off) as *mut u32, id);
+     }
+diff --git a/crates/core/sefer-segment/src/segment/segment_header/segment_header_layout.rs b/crates/core/sefer-segment/src/segment/segment_header/segment_header_layout.rs
+index 417c4488..91b6e849 100644
+--- a/crates/core/sefer-segment/src/segment/segment_header/segment_header_layout.rs
++++ b/crates/core/sefer-segment/src/segment/segment_header/segment_header_layout.rs
+@@ -6,12 +6,41 @@
+ 
+ use crate::alloc_core::os::{MAX_REALISTIC_PAGE_SIZE, PAGE};
+ use crate::alloc_core::segment_header::{
+-    align_up, align_up_const, BinTable, Layout, PageMap, SegmentHeader,
++    BinTable, Layout, PageMap, SegmentHeader, align_up, align_up_const,
+ };
+ 
+ use core::mem::size_of;
+ 
+ impl Layout {
++    /// Task #280 (`segment-meta-color`): the extra metadata-span padding the
++    /// coloring feature needs — `COLOR_SPAN` (4096 bytes, one page). Compiled
++    /// and referenced only with the feature ON; the feature-off build adds no
++    /// function. The colored metadata anchor is `base + color` with
++    /// `color < COLOR_SPAN`, so the colored metadata block extends the
++    /// metadata region by up to `COLOR_SPAN` bytes; `COLOR_SPAN` is a
++    /// multiple of `PAGE`, so the page-aligned `*_meta_end` values stay
++    /// page-aligned.
++    #[cfg(feature = "segment-meta-color")]
++    #[doc(hidden)]
++    pub const fn meta_color_span() -> usize {
++        crate::segment::segment_header::meta_color::MetaColor::COLOR_SPAN
++    }
++
++    /// Task #280 (`segment-meta-color`): the WORST-CASE end (exclusive) of
++    /// the colored metadata window as measured from the RAW segment base —
++    /// the bound the Large payload start must clear (see
++    /// `AllocCore::alloc_large`'s `large_payload_offset`):
++    /// `COLOR_SPAN` (worst color) + header + terminal atomic words. Compiled
++    /// and referenced only with the feature ON; the feature-off build adds no
++    /// function.
++    #[cfg(feature = "segment-meta-color")]
++    #[doc(hidden)]
++    pub const fn colored_meta_end() -> usize {
++        crate::segment::segment_header::meta_color::MetaColor::COLOR_SPAN
++            + crate::segment::segment_header::LARGE_STATE_OFF
++            + size_of::<u64>()
++    }
++
+     /// Offset of the page map (page-aligned past the header).
+     /// P2.1 boundary: widened from pub(crate) to doc-hidden pub for the root header-diag readers. Logged in .rush/p21-widening-p21.csv.
+     #[doc(hidden)]
+@@ -67,10 +96,29 @@ impl Layout {
+         align_up_const(Self::small_meta_end_pre_runstack(), PAGE)
+     }
+     /// End of owner metadata before final page rounding.
++    ///
++    /// Task #280 (`segment-meta-color`): the feature-ON variant adds
++    /// [`Self::meta_color_span`] so the payload carve start clears the
++    /// worst-case colored metadata extent; the feature-OFF variant is exactly
++    /// the pre-feature expression, with no extra helper call.
++    #[cfg(feature = "segment-meta-color")]
++    const fn small_meta_end_pre_runstack() -> usize {
++        Self::owner_metadata_end() + Self::meta_color_span()
++    }
++    #[cfg(not(feature = "segment-meta-color"))]
+     const fn small_meta_end_pre_runstack() -> usize {
+         Self::owner_metadata_end()
+     }
+     /// Primordial owner registry begins after all small owner metadata.
++    ///
++    /// Task #280 (`segment-meta-color`): with the feature ON, this offset
++    /// INCLUDES [`Self::meta_color_span`] (via [`Self::small_meta_end`]), so the
++    /// registry start already clears the worst-case colored
++    /// header/terminal-words/bins/state-byte window
++    /// `[color, color + owner_metadata_end)` — pinned by the const assert in
++    /// `layout_asserts.rs` — and `primordial_meta_end` below deliberately
++    /// adds NO second `COLOR_SPAN` (the true coloring cost is +4 KiB for
++    /// Small AND Primordial alike, not +8 KiB).
+     #[doc(hidden)]
+     pub const fn primordial_registry_off() -> usize {
+         Self::small_meta_end()
+diff --git a/tests/p300_segment_meta_color_access.rs b/tests/p300_segment_meta_color_access.rs
+new file mode 100644
+index 00000000..ca567f06
+--- /dev/null
++++ b/tests/p300_segment_meta_color_access.rs
+@@ -0,0 +1,210 @@
++//! Task #300: real metadata-accessor address oracle for per-segment coloring.
++//!
++//! These integration tests need the existing `internals` test surface to
++//! enumerate live segment bases and `production` to create dedicated Large
++//! segments. No HeapCore/public API or allocator atomics are changed.
++
++#[cfg(all(
++    feature = "internals",
++    feature = "production",
++    feature = "segment-meta-color"
++))]
++#[test]
++fn colored_segment_meta_accessors_write_distinct_live_segment_locations() {
++    use core::alloc::Layout;
++    use sefer_alloc::alloc_core::segment_header::{MetaColor, SegmentHeader, SegmentMeta};
++    use sefer_alloc::{AllocCore, SegmentLayout};
++
++    // 65 live segment-aligned Large reservations guarantee a pair among the
++    // 64-color address hash by the pigeonhole principle; no particular OS VA
++    // placement or adjacent segment numbering is assumed.
++    const SEGMENTS: usize = 65;
++    let request = SegmentLayout::SMALL_MAX + SegmentLayout::PAGE;
++    let layout = Layout::from_size_align(request, SegmentLayout::PAGE).unwrap();
++    let mut alloc = AllocCore::new().expect("primordial segment");
++    let mut allocations = Vec::with_capacity(SEGMENTS);
++    for _ in 0..SEGMENTS {
++        let ptr = alloc.alloc(layout);
++        assert!(!ptr.is_null(), "large segment allocation failed");
++        allocations.push(ptr);
++    }
++    let allocated_bases: Vec<usize> = allocations
++        .iter()
++        .map(|ptr| (*ptr as usize) & !(SegmentLayout::SEGMENT - 1))
++        .collect();
++    let bases: Vec<_> = alloc
++        .segment_bases()
++        .filter(|base| allocated_bases.contains(&(*base as usize)))
++        .collect();
++    assert_eq!(
++        bases.len(),
++        SEGMENTS,
++        "every Large allocation has one live base"
++    );
++    let pair = bases.iter().enumerate().find_map(|(i, &a)| {
++        bases
++            .iter()
++            .skip(i + 1)
++            .copied()
++            .find(|&b| MetaColor::color_bytes(a) != MetaColor::color_bytes(b))
++            .map(|b| (a, b))
++    });
++    let (a, b) = pair.expect("65 live segment bases must include distinct colors");
++    let color_a = MetaColor::color_bytes(a);
++    let color_b = MetaColor::color_bytes(b);
++    assert_ne!(color_a, color_b);
++    assert!(color_a < MetaColor::COLOR_SPAN && color_b < MetaColor::COLOR_SPAN);
++    assert_eq!((a as usize) & (SegmentLayout::SEGMENT - 1), 0);
++    assert_eq!((b as usize) & (SegmentLayout::SEGMENT - 1), 0);
++
++    let bump_off = core::mem::offset_of!(SegmentHeader, bump);
++    // SAFETY: `a` is a live, initialized Large segment root owned exclusively
++    // by this test, satisfying `SegmentMeta::new`'s lifetime and owner contract.
++    let original_a = unsafe { SegmentMeta::new(a).bump_of() };
++    // SAFETY: `b` is a different live, initialized Large segment root owned
++    // exclusively by this test, satisfying `SegmentMeta::new`'s contract.
++    let original_b = unsafe { SegmentMeta::new(b).bump_of() };
++    let sentinel_a = 0x1100_0001usize;
++    let sentinel_b = 0x2200_0002usize;
++    let value_a = 0x3000_0000usize + color_a;
++    let value_b = 0x4000_0000usize + color_b;
++
++    // SAFETY: the live segment mapping covers its colored metadata window;
++    // `color_a` is in that window and the bump offset is usize-aligned.
++    unsafe { a.add(color_a + bump_off).cast::<usize>().write(sentinel_a) };
++    // SAFETY: the live segment mapping covers its colored metadata window;
++    // `color_b` is in that window and the bump offset is usize-aligned.
++    unsafe { b.add(color_b + bump_off).cast::<usize>().write(sentinel_b) };
++
++    // SAFETY: `a` is the live Large root above and the test has exclusive
++    // access to its initialized bump field, as required by the setter.
++    unsafe { SegmentHeader::set_bump_at(a, value_a) };
++    // SAFETY: `b` is the other live Large root above and its initialized bump
++    // field is exclusively owned by this test.
++    unsafe { SegmentHeader::set_bump_at(b, value_b) };
++
++    // SAFETY: `a` remains live and exclusively owned, meeting the constructor's
++    // contract for a view of its initialized metadata.
++    let observed_meta_a = unsafe { SegmentMeta::new(a).bump_of() };
++    // SAFETY: `b` remains live and exclusively owned, meeting the constructor's
++    // contract for a view of its initialized metadata.
++    let observed_meta_b = unsafe { SegmentMeta::new(b).bump_of() };
++    // SAFETY: `a` remains mapped through the colored bump word; its aligned
++    // offset is within the allocated segment.
++    let observed_slot_a = unsafe { a.add(color_a + bump_off).cast::<usize>().read() };
++    // SAFETY: `b` remains mapped through the colored bump word; its aligned
++    // offset is within the allocated segment.
++    let observed_slot_b = unsafe { b.add(color_b + bump_off).cast::<usize>().read() };
++
++    // Restore through the production accessor before any allocation is freed.
++    // SAFETY: `a` is still live and exclusively owned with an initialized bump.
++    unsafe { SegmentHeader::set_bump_at(a, original_a) };
++    // SAFETY: `b` is still live and exclusively owned with an initialized bump.
++    unsafe { SegmentHeader::set_bump_at(b, original_b) };
++    // If a future setter stops honoring coloring, restore the exact colored
++    // bump slots as well, so this failing oracle cannot leave its sentinels.
++    // SAFETY: each live mapping contains its aligned colored bump word.
++    unsafe { a.add(color_a + bump_off).cast::<usize>().write(original_a) };
++    // SAFETY: `b` remains live through its aligned colored bump word.
++    unsafe { b.add(color_b + bump_off).cast::<usize>().write(original_b) };
++
++    assert_eq!(observed_meta_a, value_a);
++    assert_eq!(observed_meta_b, value_b);
++    assert_eq!(observed_slot_a, value_a);
++    assert_eq!(observed_slot_b, value_b);
++    assert_ne!(
++        a.wrapping_add(color_a + bump_off),
++        b.wrapping_add(color_b + bump_off)
++    );
++
++    for ptr in allocations {
++        // SAFETY: each pointer is one live allocation above, freed once with
++        // its original layout while its AllocCore remains alive.
++        unsafe { alloc.dealloc(ptr, layout) };
++    }
++}
++
++#[cfg(all(
++    feature = "internals",
++    feature = "production",
++    not(feature = "segment-meta-color")
++))]
++#[test]
++fn feature_off_segment_meta_accessors_use_identity_layout() {
++    use core::alloc::Layout;
++    use sefer_alloc::alloc_core::segment_header::{SegmentHeader, SegmentMeta};
++    use sefer_alloc::{AllocCore, SegmentLayout};
++
++    let request = SegmentLayout::SMALL_MAX + SegmentLayout::PAGE;
++    let layout = Layout::from_size_align(request, SegmentLayout::PAGE).unwrap();
++    let mut alloc = AllocCore::new().expect("primordial segment");
++    let first = alloc.alloc(layout);
++    let second = alloc.alloc(layout);
++    assert!(!first.is_null() && !second.is_null());
++    let allocated_bases: Vec<usize> = [first, second]
++        .iter()
++        .map(|ptr| (*ptr as usize) & !(SegmentLayout::SEGMENT - 1))
++        .collect();
++    let bases: Vec<_> = alloc
++        .segment_bases()
++        .filter(|base| allocated_bases.contains(&(*base as usize)))
++        .collect();
++    assert_eq!(bases.len(), 2);
++    assert_ne!(
++        bases[0], bases[1],
++        "the two live allocations have distinct segment bases"
++    );
++    let bump_off = core::mem::offset_of!(SegmentHeader, bump);
++
++    // SAFETY: `bases[0]` is a live, initialized Large root owned exclusively
++    // by this test, satisfying `SegmentMeta::new`'s lifetime and owner contract.
++    let original_a = unsafe { SegmentMeta::new(bases[0]).bump_of() };
++    // SAFETY: `bases[1]` is a different live, initialized Large root owned
++    // exclusively by this test, satisfying `SegmentMeta::new`'s contract.
++    let original_b = unsafe { SegmentMeta::new(bases[1]).bump_of() };
++    let value_a = 0x5100_0001usize;
++    let value_b = 0x6200_0002usize;
++
++    // SAFETY: `bases[0]` is live through its raw bump word, and the offset is
++    // within the initialized segment header and usize-aligned.
++    unsafe { bases[0].add(bump_off).cast::<usize>().write(0x4100_0001) };
++    // SAFETY: `bases[1]` is live through its raw bump word, and the offset is
++    // within the initialized segment header and usize-aligned.
++    unsafe { bases[1].add(bump_off).cast::<usize>().write(0x4200_0002) };
++    // SAFETY: `bases[0]` remains live and exclusively owned for this metadata read.
++    let raw_set_meta_a = unsafe { SegmentMeta::new(bases[0]).bump_of() };
++    // SAFETY: `bases[1]` remains live and exclusively owned for this metadata read.
++    let raw_set_meta_b = unsafe { SegmentMeta::new(bases[1]).bump_of() };
++
++    // SAFETY: `bases[0]` is a live Large root and its bump is exclusively owned.
++    unsafe { SegmentHeader::set_bump_at(bases[0], value_a) };
++    // SAFETY: `bases[1]` is a different live Large root and its bump is exclusively owned.
++    unsafe { SegmentHeader::set_bump_at(bases[1], value_b) };
++    // SAFETY: `bases[0]` remains mapped through the raw, aligned bump word.
++    let raw_a = unsafe { bases[0].add(bump_off).cast::<usize>().read() };
++    // SAFETY: `bases[1]` remains mapped through the raw, aligned bump word.
++    let raw_b = unsafe { bases[1].add(bump_off).cast::<usize>().read() };
++    // SAFETY: `bases[0]` remains live and exclusively owned for this metadata read.
++    let observed_meta_a = unsafe { SegmentMeta::new(bases[0]).bump_of() };
++    // SAFETY: `bases[1]` remains live and exclusively owned for this metadata read.
++    let observed_meta_b = unsafe { SegmentMeta::new(bases[1]).bump_of() };
++
++    // SAFETY: both roots remain live and exclusively owned with initialized bumps.
++    unsafe { SegmentHeader::set_bump_at(bases[0], original_a) };
++    // SAFETY: both roots remain live and exclusively owned with initialized bumps.
++    unsafe { SegmentHeader::set_bump_at(bases[1], original_b) };
++
++    assert_eq!(raw_set_meta_a, 0x4100_0001);
++    assert_eq!(raw_set_meta_b, 0x4200_0002);
++    assert_eq!(raw_a, value_a);
++    assert_eq!(raw_b, value_b);
++    assert_eq!(observed_meta_a, value_a);
++    assert_eq!(observed_meta_b, value_b);
++
++    // SAFETY: both pointers are the two live allocations above and are freed
++    // exactly once with their original layout.
++    unsafe {
++        alloc.dealloc(first, layout);
++        alloc.dealloc(second, layout);
++    }
++}
