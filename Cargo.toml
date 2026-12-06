@@ -2668,6 +2668,15 @@ required-features = ["alloc-global"]
 name = "p313_fault_probe"
 required-features = ["production", "alloc-stats", "internals"]
 
+# P318 first-touch probe (task #318 A1): fresh anon mmap, THP advice per
+# cell (MADV_NOHUGEPAGE / MADV_HUGEPAGE), timer around ONLY a volatile
+# per-page single-byte write; NO allocator installed — direct Linux FFI
+# (mmap/madvise/munmap/getrusage) only. One cell per process; off-Linux
+# compiles but dies explicitly if invoked.
+[[example]]
+name = "p318_first_touch_probe"
+required-features = ["production", "alloc-stats", "internals"]
+
 # R34-23 (task #542): real-Vec subprocess-isolated workers. Three binaries,
 # each installing its OWN `#[global_allocator]` (SeferAlloc / mimalloc /
 # System), driven by `scripts/r34_23_vec_harness.mjs` as fresh subprocesses.
