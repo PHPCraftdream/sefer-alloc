@@ -2,7 +2,7 @@
 
 Status: working plan, owner-requested. It lists the scoreboard as measured today, the causes found, the workstreams with their next step and their kill criteria, and the rules every change passes through. Figures are quoted from the committed reports named in each row; nothing here is a new measurement.
 
-**Кратко по-русски.** Цель: Sefer быстрее mimalloc в каждом сценарии на hosted CI (AMD и Intel, THP `madvise` по умолчанию и отдельно `always`), без худшей памяти. Сейчас: выигрываем `large`, `larson`, `mstress`, small direct и churn почти везде; проигрываем G1 (`growmix` 1,311, `wild` 1,270, `regrow` 1,265, `grow64` 1,192, `phase` 1,130), copied-realloc на AMD, `alloc_zeroed` 1 MiB fresh, realloc x1.25 на AMD. Причины найдены для двух групп (первое касание страниц 4 KiB, не подсказанный primordial-сегмент), для G1 нужен профиль времени и ассемблер (задача #320). Сравниваем пока только с mimalloc (и System); другие аллокаторы отложены.
+**Кратко по-русски.** Цель: Sefer быстрее mimalloc в каждом сценарии на hosted CI (AMD и Intel, THP `madvise` по умолчанию и отдельно `always`), без худшей памяти. Сейчас: выигрываем `large`, small direct и churn почти везде; `larson` и `mstress` (локальные адаптации) — паритет, значимо лучше только mstress T=1; проигрываем G1 (`growmix` 1,311, `wild` 1,270, `regrow` 1,265, `grow64` 1,192, `phase` 1,130), copied-realloc на AMD, `alloc_zeroed` 1 MiB fresh, realloc x1.25 на AMD. Причины найдены для двух групп (первое касание страниц 4 KiB, не подсказанный primordial-сегмент), для G1 нужен профиль времени и ассемблер (задача #320). Сравниваем пока только с mimalloc (и System); другие аллокаторы отложены.
 
 ## 1. Goal and what counts as a win
 
@@ -25,7 +25,7 @@ Status: working plan, owner-requested. It lists the scoreboard as measured today
 | G1 `large` | 0.679 | P292 | win |
 | small direct, churn, churn_write | faster in 11 of 12 cells; loss `direct` 16 B 1.146 | P308 | mostly win |
 | remote-free owner phase | equal or faster except 64 x 64 (1.084) | P308 | mostly win |
-| MT macro `larson`, `mstress` | 0.767 to 0.93 | P308 | win (T values and sizes to extend, #321) |
+| MT macro `larson`, `mstress` (local adaptations), T=1 and T=4 | larson 0.937 [0.839; 1.047] and 0.878 [0.745; 1.036]; mstress 0.767 [0.740; 0.796] and 0.897 [0.795; 1.012] | P308, AMD EPYC 7763 only (an Intel 6975P-C pilot reported 0.793 to 0.821, raw data not committed) | point estimates favour Sefer; only mstress T=1 excludes 1, the other three are parity; sizes, T up to N and seeds to extend (#321) |
 | `alloc_zeroed` and aligned | faster or at par in 13 of 14 cells; loss `alloc_zeroed` 1 MiB fresh 1.139 [1.111; 1.169] | P311 | one loss |
 | realloc x2 chain to 4 MiB, warm, default | about 2.4 on AMD (gate 4.3 to 5.2 in P314); absent on Intel 8370C | P314, P315 | loss on AMD |
 | realloc x2 chain, `huge_page_mode` Always, 1 MiB minimum | 1.244, 0.852, 1.189 warm; 1.4 to 2 times faster than default | P315 | not shipped, price unmeasured (#316) |
