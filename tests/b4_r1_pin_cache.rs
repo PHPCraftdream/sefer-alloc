@@ -581,10 +581,23 @@ fn thread_exit_releases_cached_pins_and_balances() {
     }
     let base_refs: Vec<usize> = vec![UNPINNED_REFS; probes.len()];
     use std::sync::mpsc;
-    let (tx, rx) = mpsc::channel::<Vec<(usize, usize)>>();
-    let worker_addrs: Vec<usize> = groups.iter().flat_map(|(_, v)| v.clone()).collect();
-    let worker_bases: Vec<usize> = groups.iter().map(|(base, _)| *base).collect();
+    let (tx, rx) = mpsc::channel::<(usize, Totals, Totals, [WorkerDiag; 2])>();
+    use pin_cache_bases::WorkerDiag;
+    // Fixed-size [usize; 2] arrays: exactly two bases, one addr per base from
+    // allocate_across_bases(1, 2). The worker then performs NO heap
+    // allocation before or during the target frees (see worker closure).
+    assert_eq!(groups.len(), 2, "fixture must yield exactly two bases");
+    let worker_bases: [usize; 2] = std::array::from_fn(|i| groups[i].0);
+    let worker_addrs: [usize; 2] = std::array::from_fn(|i| {
+        assert_eq!(groups[i].1.len(), 1, "one allocation per base");
+        groups[i].1[0]
+    });
     thread::spawn(move || {
+        // Pre-free refs snapshot into a STACK array: no worker heap allocation
+        // happens before the target frees, so GLOBAL.dealloc follows the
+        // original production foreign-free route (no Vec → HeapCore binding).
+        let pre = pin_cache_bases::snapshot_base_refs2(&worker_bases);
+        let t0 = RoutePin::dbg_route_pin_cache_totals();
         for addr in worker_addrs {
             // SAFETY: the unique live allocation and its exact original
             // Layout were transferred to this worker; provenance was
@@ -596,30 +609,35 @@ fn thread_exit_releases_cached_pins_and_balances() {
                 )
             };
         }
-        // Both bases are now cached (2 pins, far below the slot count). Report each
-        // Entry's refs BEFORE exit: baseline + the cached pin + this
-        // temporary observation pin (dropped right after the read).
-        let mut observed = Vec::new();
-        for (idx, base) in worker_bases.iter().enumerate() {
-            // SAFETY: `lookup` reads only the address.
-            let obs = RouteDirectory::global()
-                .lookup(core::ptr::without_provenance_mut::<u8>(*base))
-                .unwrap();
-            observed.push((idx, RouteDirectory::dbg_route_pin_refs(&obs)));
-            drop(obs);
-        }
-        tx.send(observed).expect("main thread gone");
+        let t1 = RoutePin::dbg_route_pin_cache_totals();
+        // Both bases are now cached (2 pins, far below the slot count). Report each Entry's
+        // refs BEFORE exit: baseline + the cached pin + this temporary observation pin.
+        let observed = pin_cache_bases::collect_worker_diag2(&pre, &worker_bases);
+        tx.send((RoutePin::dbg_route_pin_cache_slots(), t0, t1, observed))
+            .expect("main thread gone");
         // Worker exit: TLS Drop releases the cached pins BEFORE bumping
         // THREAD_RELEASES, so the refs oracle below converges to baseline.
     })
     .join()
     .expect("worker panicked");
 
-    for (idx, refs_before_exit) in rx.recv().expect("worker did not report refs") {
-        assert_eq!(
-            refs_before_exit,
-            base_refs[idx] + 2,
-            "the worker's cached pin + the observation pin must hold the Entry before exit"
+    let (worker_slots, _t0, _t1, reported) = rx.recv().expect("worker did not report refs");
+    let failed = reported.iter().any(|d| d.post_refs != base_refs[d.idx] + 2);
+    let _t_join = totals(); // THREAD_RELEASES is visible only after the TLS Drop ran.
+    if failed {
+        // Failure-only diagnostics: structured data via channel, formatted ONLY in this panic path.
+        let ctx = pin_cache_bases::render_worker_diag_context(
+            &reported,
+            &base_refs,
+            worker_slots,
+            format!(
+                "cache_totals before_frees={_t0:?} after_frees={_t1:?} after_join={_t_join:?} \
+                 (hits, misses, inserts, evictions, unlink_fallbacks, thread_releases, sweep_reclaimed)"
+            ),
+        );
+        panic!(
+            "the worker's cached pin + the observation pin must hold the Entry before exit; refs oracle context:{}",
+            ctx
         );
     }
     // The ref-count oracle is synchronous; the deadline is only a diagnostic
