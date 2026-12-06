@@ -2660,6 +2660,14 @@ name = "r34_7_causal_worker_system"
 name = "r34_23_realloc_direct_gate"
 required-features = ["alloc-global"]
 
+# P313 fault probe (task #313): per-phase (setup/timed/teardown)
+# getrusage(RUSAGE_SELF) fault/CPU-time deltas + Sefer counter snapshots,
+# direct-call arm per process (`sefer`|`mi` + cell). `alloc-stats` + `internals`
+# so the sefer arm's realloc path-activation counters are non-zero.
+[[example]]
+name = "p313_fault_probe"
+required-features = ["production", "alloc-stats", "internals"]
+
 # R34-23 (task #542): real-Vec subprocess-isolated workers. Three binaries,
 # each installing its OWN `#[global_allocator]` (SeferAlloc / mimalloc /
 # System), driven by `scripts/r34_23_vec_harness.mjs` as fresh subprocesses.
