@@ -1,10 +1,13 @@
 //! Linux activation oracle for Large `MADV_NOHUGEPAGE` policy. This inspects
 //! the exact allocator geometry from `/proc/self/smaps`, not AdviceCapture.
+//! A positive cache hit may inherit a mapping without `nh`; hit-counter deltas
+//! below prove that the cache path was actually exercised.
 #![cfg(all(
     target_os = "linux",
     not(miri),
     feature = "alloc-core",
     feature = "alloc-decommit",
+    feature = "alloc-stats",
     feature = "internals",
     feature = "bench-internals",
     not(feature = "numa-aware")
@@ -159,12 +162,10 @@ fn large_thp_nohugepage_cache_safe_policy() {
         .huge_page_mode(LargeThpMode::Always)
         .huge_page_block_min_bytes(min_eligible_request);
     let mut core = AllocCore::new_with_config(config).expect("primordial bootstrap");
+    // Keep the large cache unbounded through the later deposit/reuse scenarios.
     core.dbg_set_large_cache_budget(None);
     assert_eq!(AllocCore::dbg_thp_tuple().mode, LargeThpMode::Always);
     assert_eq!(AllocCore::dbg_thp_tuple().min_bytes, min_eligible_request);
-    // Keep the 2 MiB-aligned mapping cached so a smaller-alignment hit can
-    // exercise the exact-span/reserved-capacity promotion chain.
-    core.dbg_set_large_cache_budget(None);
     #[cfg(all(feature = "exact-span-large", feature = "large-reserved-capacity"))]
     {
         let two_mib = Layout::from_size_align(2 * MIB, 2 * MIB).expect("aligned 2 MiB layout");
@@ -222,15 +223,19 @@ fn large_thp_nohugepage_cache_safe_policy() {
             "realloc must commit the eligible payload end inside the preserved 16 MiB reservation"
         );
         assert_range_nh(&core, grown, false);
-        core.dbg_set_large_cache_budget(Some(0));
         let eligible_layout =
             Layout::from_size_align(min_eligible_request, 8).expect("eligible layout");
+        // Flush the cache before this eligible dealloc: the grown mapping must
+        // not be stored (budget `Some(0)`), otherwise it would shadow the later
+        // below-minimum deposit and alter the expected `nh` chain.
+        core.dbg_set_large_cache_budget(Some(0));
         // SAFETY: `grown` is live with the eligible layout.
         unsafe { core.dealloc(grown, eligible_layout) };
     }
-    #[cfg(not(all(feature = "exact-span-large", feature = "large-reserved-capacity")))]
+    // From here on, cap the large cache so every deposit is immediately flushed:
+    // `small`, the eligible 16 MiB block, and the boundary probe must not linger
+    // as stale cache candidates for later same-sized requests.
     core.dbg_set_large_cache_budget(Some(0));
-
     let safe_below = Layout::from_size_align(4 * MIB, 8).expect("4 MiB layout");
     let small = core.alloc(safe_below);
     assert!(!small.is_null());
@@ -330,8 +335,10 @@ fn large_thp_nohugepage_cache_safe_policy() {
     assert_range_nh(&core, boundary, false);
     assert_range_flags(&core, boundary, boundary_span, false, None);
 
-    core.dbg_set_large_cache_budget(None);
     let hits_before = core.dbg_large_cache_hits();
+    // Unbounded budget only for this deposit, so the boundary mapping is the
+    // sole cache entry and the next eligible request must reuse it exactly.
+    core.dbg_set_large_cache_budget(None);
     // SAFETY: `boundary` is live with its original layout.
     unsafe { core.dealloc(boundary, boundary_below) };
 

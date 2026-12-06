@@ -6,11 +6,11 @@ runs:
     - shell: bash
       run: |
         set -euo pipefail
-        cargo test --features "alloc-decommit internals bench-internals" --test large_thp_nohugepage_policy -- --exact large_thp_nohugepage_cache_safe_policy --nocapture 2>&1 | tee "$RUNNER_TEMP/large-thp-nohugepage.log"
+        cargo test --features "alloc-decommit alloc-stats internals bench-internals" --test large_thp_nohugepage_policy -- --exact large_thp_nohugepage_cache_safe_policy --nocapture 2>&1 | tee "$RUNNER_TEMP/large-thp-nohugepage.log"
         grep -Fq 'running 1 test' "$RUNNER_TEMP/large-thp-nohugepage.log"
         grep -Fq 'test large_thp_nohugepage_cache_safe_policy ... ok' "$RUNNER_TEMP/large-thp-nohugepage.log"
         grep -Fq '[nh oracle checked]' "$RUNNER_TEMP/large-thp-nohugepage.log"
-        cargo test --features "alloc-decommit internals bench-internals exact-span-large large-reserved-capacity" --test large_thp_nohugepage_policy -- --exact large_thp_nohugepage_cache_safe_policy --nocapture 2>&1 | tee "$RUNNER_TEMP/large-thp-nohugepage-reserved.log"
+        cargo test --features "alloc-decommit alloc-stats internals bench-internals exact-span-large large-reserved-capacity" --test large_thp_nohugepage_policy -- --exact large_thp_nohugepage_cache_safe_policy --nocapture 2>&1 | tee "$RUNNER_TEMP/large-thp-nohugepage-reserved.log"
         grep -Fq 'running 1 test' "$RUNNER_TEMP/large-thp-nohugepage-reserved.log"
         grep -Fq 'test large_thp_nohugepage_cache_safe_policy ... ok' "$RUNNER_TEMP/large-thp-nohugepage-reserved.log"
         grep -Fq '[nh oracle checked]' "$RUNNER_TEMP/large-thp-nohugepage-reserved.log"

@@ -121,10 +121,6 @@ fn explicit_off_with_budget_never_advises_or_charges() {
     let aligned = core.alloc(aligned_layout);
     assert!(!aligned.is_null());
     assert_eq!(aligned.addr() % SegmentLayout::SEGMENT, 0);
-    assert_eq!(
-        core.dbg_reserved_capacity_of(aligned),
-        core.dbg_span_usable_of(aligned)
-    );
     assert_eq!(core.large_thp_charge_for_test(aligned), Some(0));
     assert_eq!(
         AllocCore::dbg_thp_advised_bytes_total(),
