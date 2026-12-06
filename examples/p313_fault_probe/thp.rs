@@ -9,7 +9,23 @@
 //! the config; no dedicated preflight allocation is made), then after the
 //! measured run reads back the resolved + live tuples and the counter
 //! deltas — all OUTSIDE any timed region — and fails (returns Err) on any
-//! mismatch or nonzero conflict delta. JSON stays one-line.
+//! mismatches or nonzero conflict delta. JSON stays one-line.
+//!
+//! ## Feature availability (CI --all-features correctness)
+//!
+//! Every API used here is conditionally available in sefer-policy:
+//! `LargeCacheConfig::dbg_resolved_thp_tuple` is `#[cfg(feature = "internals")]`
+//! (`crates/core/sefer-policy/src/large_cache_config.rs`), and the
+//! `large_thp_runtime::{ThpRuntime, ...}` module + `ThpRuntime` re-export are
+//! `#[cfg(all(feature = "alloc-decommit", not(feature = "numa-aware")))]`
+//! (`crates/core/sefer-policy/src/policy/large_thp_runtime/mod.rs`). This
+//! file is therefore only COMPILED into the example under the precise
+//! conjunction `all(internals, alloc-decommit, not(numa-aware))` — enforced
+//! by the `#[cfg]` on the `mod thp;` declaration in
+//! `examples/p313_fault_probe.rs`. Under any other feature combination the
+//! module does not exist and the `sefer-thp` arm dies explicitly before any
+//! common validation work (`die("arm sefer-thp requires alloc-decommit and
+//! not numa-aware")`, exit 2); the fallback JSON emits `"thp_config":null`.
 //!
 //! `thp_config` schema (exact, per the P315 driver/reducer contract):
 //! `{requested, resolved, process, config_conflicts_delta,

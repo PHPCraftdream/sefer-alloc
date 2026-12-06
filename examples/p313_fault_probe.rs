@@ -376,7 +376,15 @@ mod sefer_counters;
 #[cfg(feature = "internals")]
 #[path = "p313_fault_probe/reloc.rs"]
 mod sefer_dbg;
-#[cfg(all(feature = "internals", feature = "alloc-decommit"))]
+/// Gated on the FULL availability set of the APIs the module uses:
+/// `dbg_resolved_thp_tuple` needs `internals`; the `ThpRuntime` re-export
+/// (and `ThpTuple` read-back through it) needs `alloc-decommit` AND
+/// `not(numa-aware)` (sefer-policy `large_thp_runtime` mechanism gate).
+#[cfg(all(
+    feature = "internals",
+    feature = "alloc-decommit",
+    not(feature = "numa-aware")
+))]
 #[path = "p313_fault_probe/thp.rs"]
 mod thp;
 
@@ -905,17 +913,27 @@ fn main() {
     // realloc cells) materializes the SeferAlloc heap and publishes the
     // requested THP config before any measured timer. Read-back/assertion
     // happens after the measured run, outside the timed region.
-    #[cfg(all(feature = "internals", feature = "alloc-decommit"))]
+    #[cfg(all(
+        feature = "internals",
+        feature = "alloc-decommit",
+        not(feature = "numa-aware")
+    ))]
     let thp_baseline = if matches!(arm, Arm::SeferThp) {
         Some(thp::baseline())
     } else {
         None
     };
-    #[cfg(any(not(feature = "internals"), not(feature = "alloc-decommit")))]
+    // Fallback covers EVERY missing condition: not internals OR not
+    // alloc-decommit OR numa-aware — in any of those builds the THP runtime
+    // internals do not exist, so `sefer-thp` must fail explicitly BEFORE any
+    // common validation/allocation work below (no silent unverified run).
+    #[cfg(any(
+        not(feature = "internals"),
+        not(feature = "alloc-decommit"),
+        feature = "numa-aware"
+    ))]
     if matches!(arm, Arm::SeferThp) {
-        // The THP verification surface needs `internals`; refuse to run the
-        // arm silently unverified.
-        die("sefer-thp requires the `internals` feature for THP verification");
+        die("arm sefer-thp requires alloc-decommit and not numa-aware");
     }
     // Warm-up validation, out of timing: one alloc/verify/dealloc cycle so a
     // broken allocator aborts before any phase is reported (kept as-is).
@@ -957,7 +975,11 @@ fn main() {
     }
     let report = run_cell_measured(arm, cell);
     // P315 THP verification + JSON — strictly OUTSIDE any timed region.
-    #[cfg(all(feature = "internals", feature = "alloc-decommit"))]
+    #[cfg(all(
+        feature = "internals",
+        feature = "alloc-decommit",
+        not(feature = "numa-aware")
+    ))]
     let thp_config = match (arm, thp_baseline) {
         (Arm::SeferThp, Some(pre)) => match thp::verify_and_json(&THP_CONFIG, pre) {
             Ok(s) => s,
@@ -965,7 +987,11 @@ fn main() {
         },
         _ => "null".to_string(),
     };
-    #[cfg(any(not(feature = "internals"), not(feature = "alloc-decommit")))]
-    let thp_config = "null";
+    #[cfg(any(
+        not(feature = "internals"),
+        not(feature = "alloc-decommit"),
+        feature = "numa-aware"
+    ))]
+    let thp_config = "null".to_string();
     emit(&report, arm, cell, &thp_config);
 }
