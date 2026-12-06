@@ -547,6 +547,7 @@ jobs:
           echo "experimental=$(node scripts/select-tests.mjs args --selection sel/selection.json --features experimental)" >> "$GITHUB_OUTPUT"
           echo "alloc_core=$(node scripts/select-tests.mjs args --selection sel/selection.json --features 'alloc-core internals')" >> "$GITHUB_OUTPUT"
       - run: cargo fetch --locked # offline compile-fail fixtures need sefer-concurrent's registry deps (P1.2 weak forwards); rationale in the fixture manifests
+      - uses: ./.github/actions/ci-large-thp-nohugepage-oracle
       - name: test ()
         if: ${{ !cancelled() }}
         run: cargo test ${{ steps.sel.outputs.default }} --no-fail-fast # default: the safe core + SyncRegion
@@ -979,7 +980,6 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - uses: ./.github/actions/ci-feature-powerset
-      # Keep the root (item 95) and aligned-vmem (existing all-targets) sweeps above.
       - name: Depth-2 powersets for remaining workspace members
         if: ${{ !cancelled() }}
         shell: bash

@@ -1,0 +1,22 @@
+name: Linux Large THP no-THP mapping safety oracle
+description: Run exact Linux Large THP no-THP mapping safety tests with log markers
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      run: |
+        set -euo pipefail
+        cargo test --features "alloc-decommit alloc-stats internals bench-internals" --test large_thp_nohugepage_policy -- --exact large_thp_nohugepage_cache_safe_policy --nocapture 2>&1 | tee "$RUNNER_TEMP/large-thp-nohugepage.log"
+        grep -Fq 'running 1 test' "$RUNNER_TEMP/large-thp-nohugepage.log"
+        grep -Fq 'test large_thp_nohugepage_cache_safe_policy ... ok' "$RUNNER_TEMP/large-thp-nohugepage.log"
+        grep -Fq '[nh oracle checked]' "$RUNNER_TEMP/large-thp-nohugepage.log"
+        cargo test --features "alloc-decommit alloc-stats internals bench-internals exact-span-large large-reserved-capacity" --test large_thp_nohugepage_policy -- --exact large_thp_nohugepage_cache_safe_policy --nocapture 2>&1 | tee "$RUNNER_TEMP/large-thp-nohugepage-reserved.log"
+        grep -Fq 'running 1 test' "$RUNNER_TEMP/large-thp-nohugepage-reserved.log"
+        grep -Fq 'test large_thp_nohugepage_cache_safe_policy ... ok' "$RUNNER_TEMP/large-thp-nohugepage-reserved.log"
+        grep -Fq '[nh oracle checked]' "$RUNNER_TEMP/large-thp-nohugepage-reserved.log"
+        cargo test --features "alloc-decommit internals bench-internals" --test j13b_thp_off_explicit -- --exact explicit_off_with_budget_never_advises_or_charges --nocapture 2>&1 | tee "$RUNNER_TEMP/large-thp-off-explicit.log"
+        grep -Fq 'running 1 test' "$RUNNER_TEMP/large-thp-off-explicit.log"
+        grep -Fq 'test explicit_off_with_budget_never_advises_or_charges ... ok' "$RUNNER_TEMP/large-thp-off-explicit.log"
+        cargo test --features "alloc-decommit internals bench-internals lazy-commit-fault-injection" --test large_thp_nohugepage_best_effort -- --exact refused_nohugepage_is_best_effort_and_does_not_change_accounting --nocapture 2>&1 | tee "$RUNNER_TEMP/large-thp-nohugepage-best-effort.log"
+        grep -Fq 'running 1 test' "$RUNNER_TEMP/large-thp-nohugepage-best-effort.log"
+        grep -Fq 'test refused_nohugepage_is_best_effort_and_does_not_change_accounting ... ok' "$RUNNER_TEMP/large-thp-nohugepage-best-effort.log"

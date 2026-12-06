@@ -365,7 +365,7 @@ first touch); returning it lowers RSS. The defaults favour speed for bursts that
 | `.depot_budget_bytes` (default 1 MiB per heap) | Full magazines of freed small blocks are parked up to this budget instead of going back to segment free lists | A free burst is followed by an alloc burst of the same sizes | The budget per heap | Memory per thread matters more than this path (`0` turns it off) |
 | `.route_pin_cache_slots` (default 32, process-wide) | Per-thread cache used when a block is freed by a thread other than the one that allocated it | Producer/consumer threads free into many owners' segments | ≈ 0.29 MiB per slot per freeing thread | Many cross-thread owners per freeing thread (raise) or many idle producer threads (lower) |
 | `.huge_page_after_segments` (Linux, default 1, process-wide) | From the N-th ordinary small segment of the process on, new ordinary small segments are advised `MADV_HUGEPAGE`; `0` never advises the ordinary small segments (the independent sidecar slab advice stays on) | A heap grows large and touches its memory densely | Up to 2 MiB extra RSS per lightly used segment | Strict RSS limits (`0`), or a sparsely touched heap (raise it) |
-| `.huge_page_mode` / `.huge_page_block_min_bytes` / `.huge_page_budget_bytes` / `.huge_page_gradient` (supported Linux default `Always`, process-wide) | `Always` advises `MADV_HUGEPAGE` over the 2 MiB-floored prefix of each fresh Large block of at least `block_min_bytes` (default 8 MiB); `budget_bytes` bounds the advised bytes (`0` unlimited); `Auto` learns a per-request-size-group share from clean owner controls (runtime learner accepted on `6c2ba419`, CI `42512485612`). | Large blocks touched densely right after first allocation | Up to 2 MiB extra RSS per touched 2 MiB region of an advised block; the budget bounds advised bytes, not RSS | Sparse touching, first-touch latency or strict RSS limits: select explicit `Off`; fresh short-process evidence does not measure long-lived fragmented-memory compaction stalls ([details](#large-block-thp-advice-linux-default-explicit-overrides)) |
+| `.huge_page_mode` / `.huge_page_block_min_bytes` / `.huge_page_budget_bytes` / `.huge_page_gradient` (supported Linux default `Always`, process-wide) | On the supported ordinary Linux fresh Segment path only (`align < SEGMENT`, non-NUMA), `Always` attempts `MADV_HUGEPAGE` over the 2 MiB-floored prefix for eligible fresh blocks (default minimum 8 MiB); `Off` attempts `MADV_NOHUGEPAGE`; `Auto` learns a per-request-size-group share from clean owner controls. Biased (`align >= SEGMENT`) and NUMA-aware paths are excluded. Kernel refusal is best effort and does not fail allocation or alter accounting. | Eligible Large blocks touched densely right after first allocation | Kernel may decline the hint; the positive-advice budget bounds advised bytes, not RSS | Sparse touching or strict RSS limits: select explicit `Off`; see [Large-block THP advice](#large-block-thp-advice-linux-default-explicit-overrides) |
 
 Three facts that the table cannot show:
 
@@ -413,9 +413,9 @@ static GLOBAL: SeferAlloc = SeferAlloc::with_config(CONFIG);
 | `.depot_budget_bytes(N)` | `1 MiB` | Per-heap (per-thread) byte budget for full small-class magazines parked **above** the fixed depot floor, so a free burst larger than one magazine refills from parked magazines instead of round-tripping through segment free lists. `0` turns the overflow off. Rounded down to 256 B, capped at 16,774,912 B. Needs `fastbin` + `alloc-decommit` (ignored otherwise). See [Depot overflow budget](#depot-overflow-budget-fastbin--alloc-decommit). |
 | `.route_pin_cache_slots(N)` | `32` | Slots of the per-thread cache of route descriptors used when a block is freed on a thread other than the one that allocated it (`alloc-xthread`). Rounded down to a power of two, clamped to `4..=64`. More slots keep a producer that frees into more owner segments off the shared directory lookup, and raise the worst-case memory held by an idle producer thread (≈ 0.29 MiB per slot). Process-wide, first config wins. See [Foreign-free route pin cache](#foreign-free-route-pin-cache-alloc-xthread--alloc-decommit). |
 | `.huge_page_after_segments(N)` | `1` | Linux transparent-huge-page hint for growing heaps: from the N-th small segment (4 MiB each, counted over the process) on, a newly reserved small segment is advised `MADV_HUGEPAGE`. The default `1` hints the very first reservation; `0` never hints. Fewer page faults while a heap grows, more resident memory for lightly used segments. Process-wide, first config wins. See [Transparent huge pages](#transparent-huge-pages-linux). |
-| `.huge_page_mode(M)` | `Always` on supported Linux; `Off` elsewhere | Large-block THP advice: `Off` never advises; `Always` advises eligible fresh Large requests (default minimum 8 MiB); explicit `Auto` learns a per-request-size-group share from clean owner-free controls. Linux default requires `alloc-decommit` and no `numa-aware`; Android keeps its Off default. Explicit advice remains Linux/Android only, process-wide as one tuple with the three knobs below, first config wins. See [Large-block THP advice](#large-block-thp-advice-linux-default-explicit-overrides). |
-| `.huge_page_block_min_bytes(N)` | `8 MiB` | A fresh Large block whose **requested** size is at least `N` is eligible. `0` makes every fresh Large block eligible; it is not "never" (use `Off`). |
-| `.huge_page_budget_bytes(N)` | `0` (unlimited) | Upper bound on the bytes **advised** for huge pages and still outstanding, process-wide. It bounds advice, not resident memory. Not the large-cache `budget_bytes`. |
+| `.huge_page_mode(M)` | `Always` on supported Linux; `Off` elsewhere | Large-block THP policy on the supported ordinary Linux fresh Segment path (`align < SEGMENT`, non-NUMA): `Off` attempts `MADV_NOHUGEPAGE`, while `Always` advises eligible fresh requests (default minimum 8 MiB); explicit `Auto` learns a per-request-size-group share from clean owner-free controls. `align >= SEGMENT` and NUMA-aware paths are outside this policy. Advice is best effort: kernel refusal does not fail allocation or change accounting. |
+| `.huge_page_block_min_bytes(N)` | `8 MiB` | On the supported ordinary fresh Large path, a block whose **requested** size is at least `N` is eligible. `0` makes every such fresh Large block eligible; it is not "never" (use `Off`). |
+| `.huge_page_budget_bytes(N)` | `0` (unlimited) | Upper bound on bytes **advised** by supported-path positive advice and still outstanding, process-wide. It bounds advice, not resident memory. Not the large-cache `budget_bytes`. |
 | `.huge_page_gradient(G)` | `LargeThpGradient::CAUTIOUS` | Asymmetric rise/fall rates, slow-mean anchor, floor, gain and curve for `Auto`; ignored by `Off`/`Always`. Presets and normalized custom values are described below. |
 | `.mode(M)` | `Lazy` | Decay trigger. **`Lazy`** — the only mode — event-driven: above headroom, the first eligible call primes a nonzero-interval timer; subsequent clock checks occur every 64th eligible large alloc/free and process bounded catch-up inline. A zero interval bypasses the stride and runs one step per eligible call, including the first. No background thread, idle process pays nothing. `LargeCacheMode` is `#[non_exhaustive]`, leaving room for a future background-scavenger mode as a non-breaking addition. |
 
@@ -438,7 +438,7 @@ large it can get, and what bounds it, so a deployment can add up the worst case 
 | `.depot_budget_bytes` (parked magazines) | per heap | the budget (default 1 MiB) plus the fixed 241,408 B floor | decay on cold events; `trim`, thread exit |
 | `.route_pin_cache_slots` (foreign-free route cache) | per freeing thread, count set process-wide | slots × ≈ 0.29 MiB of route descriptors (default 32 slots ≈ 9.3 MiB) | a miss sweeps dead entries; thread exit |
 | `.huge_page_after_segments` (Linux huge pages) | per process | up to 2 MiB per hinted segment that is only lightly touched; none below the threshold | the kernel splits or reclaims under pressure; segment release |
-| `.huge_page_mode` / `.huge_page_budget_bytes` (Large-block huge pages, opt-in) | per process | with `Always`: up to 2 MiB per touched 2 MiB region of every advised Large block, within the budget of advised bytes if one is set | the kernel splits or reclaims under pressure; the advice ends with the mapping (its charge is returned after the unmap) |
+| `.huge_page_mode` / `.huge_page_budget_bytes` (Large-block huge pages, opt-in on the supported ordinary fresh path) | per process | with `Always`: up to 2 MiB per touched 2 MiB region of each advised eligible Large block, within the budget of advised bytes if one is set | kernel may decline the hint; the policy excludes biased and NUMA-aware reservations |
 
 Totals multiply by the number of live heaps or freeing threads: 32 threads at the defaults can hold up to 32 × (16 MiB
 baseline pool + 1.2 MiB depot) of small-block memory plus the large-cache floors and route caches of the threads that free
@@ -1664,7 +1664,7 @@ acceptance; the historical throughput tables above are not a fresh GO verdict.
 ## Verification evidence
 
 This is a verification-first project, but the terminal-sidecar snapshot still
-needs its acceptance run. The present tree contains **523 integration test files**,
+needs its acceptance run. The present tree contains **525 integration test files**,
 **108 example binaries**, **35 benches**, and **28 root Loom models**
 in `tests/`, plus two member-crate
 real-type suites; **3 libFuzzer targets** in `fuzz/`
@@ -1674,7 +1674,7 @@ and support modules. Nested helpers and fixtures are not separate integration ta
 
 | Tool | What it proves | Where in repo |
 |---|---|---|
-| Unit / integration tests | Construction, edge cases, end-to-end behaviour | `tests/*.rs` (523 files) |
+| Unit / integration tests | Construction, edge cases, end-to-end behaviour | `tests/*.rs` (525 files) |
 | Examples | Executable soak, burn-in, RSS, and macro verification harnesses | `examples/*.rs` (108 files) |
 | Benches | Reproducible performance and gate harnesses | `benches/*.rs` (35 files) |
 | `proptest` differential | Op-stream agreement with a reference model (M1–M4) | `tests/alloc_core_differential.rs`, `tests/differential.rs` |
@@ -2098,8 +2098,9 @@ How to choose:
 - **Process-wide, first config wins.** The segment count is a process counter, so the threshold is too; the first heap materialised
   publishes it and a different value from a later config is ignored. Values above `u32::MAX` mean "never"; no value panics.
 - **A no-op** on non-Linux/Android targets, with `numa-aware`, and where the system has transparent huge pages disabled (`never`); the
-  hint is honoured in the `madvise` mode (the measured one) and irrelevant in `always`. Advice is supported on Linux and Android
+  ordinary small-segment hint is honoured in the `madvise` mode (the measured one) and irrelevant in `always`. Advice is supported on Linux and Android
   (`aligned_vmem::Reservation::advise_huge_pages` has a real `madvise(MADV_HUGEPAGE)` cfg arm for both); Linux is the measured scope.
+  This paragraph applies only to the ordinary small-segment hint; Large-block THP follows the separate policy below.
 - **Read it back** with `AllocCore::dbg_huge_page_after_segments()` and the hinted-segment count with
   `AllocCore::dbg_thp_hinted_small_segments()` (`bench-internals`); `LargeCacheConfig::dbg_resolved_huge_page_after_segments()` resolves a
   config without allocating.
@@ -2109,12 +2110,10 @@ shared machine did not separate the thresholds; the page-fault counts above are 
 
 ### Large-block THP advice (Linux default, explicit overrides)
 
-Separate from the small-segment hint above, a **fresh Large block** is advised `MADV_HUGEPAGE` by default on Linux with
-`alloc-decommit` and without `numa-aware`, when its **requested size is at least 8 MiB**. The default mode is `Always`, the advice-byte
-budget is unlimited (`0`), and the minimum remains 8 MiB. Android and other unsupported default scopes remain `Off`.
-A knobless config publishes nothing: until an explicit tuple is published, the runtime uses this platform default.
+Separate from the small-segment hint above, only the supported **ordinary, non-NUMA fresh Large Segment path with `align < SEGMENT`** receives Large THP policy on Linux with `alloc-decommit`. On that path, a fresh block is eligible for `MADV_HUGEPAGE` when its **requested size is at least 8 MiB**; the default mode is `Always`, the advice-byte budget is unlimited (`0`), and the minimum remains 8 MiB. Android and other unsupported default scopes remain `Off`. Advice is best effort: kernel refusal does not fail allocation or alter THP accounting; `align >= SEGMENT` (biased reservations) and NUMA-aware reservations bypass both positive advice and explicit `Off` policy.
+A knobless config publishes nothing, so a tuple read before publication uses defaults; another `AllocCore` may later publish the first explicit tuple. VMA policy is chosen once for each fresh reservation and is not recalculated on a cache hit or in-place growth, so a mapping retains its original advice policy.
 
-Use `.huge_page_mode(LargeThpMode::Off)` for sparse-touch or latency-sensitive workloads where advice is unsuitable. All measured
+Use `.huge_page_mode(LargeThpMode::Off)` on that supported ordinary path for sparse-touch or latency-sensitive workloads where advice is unsuitable. Off's `MADV_NOHUGEPAGE` attempt has the same path scope; it does not apply to biased or NUMA-aware reservations. All measured
 cells were fresh, short processes: first-touch memory-compaction stalls in a long-lived process on fragmented memory were **not
 measured**. The evidence comes from **one hosted Linux x86_64 machine with THP mode `madvise`**, not a cross-platform guarantee.
 
@@ -2127,8 +2126,7 @@ static GLOBAL: SeferAlloc = SeferAlloc::with_config(
 );
 ```
 
-- **`huge_page_mode`:** `Off` never advises. `Always` (the supported-Linux default) advises each eligible fresh Large block over a prefix that ends at the 2 MiB
-  floor of the requested size's end (payload offset plus requested size), not at the rounded-up usable span; it is never widened. `Auto` uses a separate process-wide estimate for each of six requested-size groups.
+- **`huge_page_mode`:** On the supported ordinary Linux path only (`align < SEGMENT`, non-NUMA fresh Segment), `Off` attempts `MADV_NOHUGEPAGE` for every fresh mapping and never advises `MADV_HUGEPAGE`; `Always` (the supported-path default) attempts positive advice for eligible fresh blocks over a prefix ending at the 2 MiB floor of the requested size's end (payload offset plus requested size), not at the rounded-up usable span. `Auto` uses a separate process-wide estimate for each of six requested-size groups.
   Its prior is optimistic one. The fixed selector names one candidate per complete aligned cohort of eight eligible requests; a per-group
   adaptive cadence thins those candidates: every four consecutive valid controls that agree with the estimate in force (within 1/8 of it)
   halve the control rate, from 1 in 8 down to 1 in 256 after twenty agreements, and the first disagreeing control returns the group to
@@ -2136,10 +2134,13 @@ static GLOBAL: SeferAlloc = SeferAlloc::with_config(
   share. Controls continue even at share zero (at least 1 in 256 requests of the group), allowing recovery; recovery after a workload
   change can take up to about 511 requests of that group at the floor. The cadence thresholds are fixed, not configurable, and not measured.
   The runtime learner is accepted on exact source `6c2ba419` (CI `42512485612`); cost and performance effect remain unmeasured.
-- **`huge_page_block_min_bytes`:** eligibility is the *requested* size, default 8 MiB; `0` makes every fresh Large block eligible.
-- **`huge_page_budget_bytes`:** `0` is unlimited. Otherwise each advice is charged to a process-wide ledger before the `madvise`,
+- **Below-minimum mappings:** For `Always`/`Auto`, a fresh mapping receives `nh` only when neither cache-compatible usable geometry nor reserved capacity can hold the minimum eligible request; cache hits and in-place growth keep the existing VMA policy.
+- **First publication:** A knobless config leaves the tuple unpublished, so reads use defaults; another `AllocCore` may publish the first explicit tuple later. The tuple is then write-once.
+- **Policy scope and best effort:** Policy applies only to the supported ordinary Linux fresh Segment path (`align < SEGMENT`, non-NUMA); biased (`align >= SEGMENT`) and NUMA-aware paths bypass both positive advice and explicit `Off`. Kernel refusal does not fail allocation or alter accounting.
+- **`huge_page_block_min_bytes`:** eligibility is the *requested* size, default 8 MiB; `0` makes every supported-path fresh Large block eligible.
+- **`huge_page_budget_bytes`:** `0` is unlimited. Otherwise each accepted positive advice is charged to a process-wide ledger before the `madvise`,
   clipped to what is left, and the charge stays through the Large cache. It is returned only after checked successful native release;
-  release failure consumes ownership and retains the charge, without pointer reuse or retry. **The budget bounds the bytes advised, not process RSS**: the kernel may decline, partially grant or back memory
+  release failure consumes ownership and retains the charge, without pointer reuse or retry. **The budget bounds the positively advised bytes, not process RSS**: the kernel may decline, partially grant or back memory
   regardless of the advice (system mode `always`), and a touched advised region becomes resident as a whole 2 MiB page.
 - **Gradient:** each valid control updates a fast estimate and a slow EMA mean, then applies the configured anchor, floor, curve and gain.
   `CAUTIOUS` falls at 1/4 and recovers at 1/32 per admitted observation; `EAGER` falls at 1/32 and recovers at 1/4. `STEADY` uses 1/8 in both
