@@ -46,6 +46,22 @@ cell, per-rep paired log ratios of arm means of timed ns_per_op (sefer/mi),
 geometric mean, 95% two-sided Student-t interval (n=9, df=8, t=2.306); a
 phase table of medians of probe-reported minflt/stime_us/utime_us per
 setup/timed/teardown for BOTH arms, plus Sefer sefer_stats medians.
+
+v3 (P315): ONE probe binary, arm tokens sefer|sefer-thp|mi, no gate family;
+972 records = 9 reps x 108 slot_pos, six permutations of the three arms per
+(cell, rep) (slot_pos = cell_index*18 + permutation*3 + position), selected
+by the sefer-thp/permutation record signal. Adds a strict top-level
+thp_config oracle (exact keys, Always/1048576/0 tuples with equal non-empty
+gradient, zero conflict deltas, non-negative advised byte deltas and a
+charged_bytes_delta of exactly 0 under the requested budget of 0)
+required on sefer-thp and exactly null on sefer/mi; sefer_stats required for
+BOTH Sefer arms, exactly null for mi. Statistics: per cell, per-rep paired
+log ratios of six-record arm means, sefer-thp/mi and sefer-thp/sefer,
+geometric mean + 95% t CI (df 8), per-arm phase medians (minflt / majflt /
+RSS delta / anon-huge delta / anon-huge end) and a config oracle summary
+(advised bytes do not guarantee huge-page residency; charged_bytes_delta is
+exactly 0 under the requested budget of 0 — the ledger charges only for a
+nonzero budget).
 """
 import argparse
 import gzip
@@ -92,6 +108,290 @@ GATE_PAYLOADS = ("copied", "untouched")
 # normalized to the probe's `mi` key only after validation.
 GATE_SEQ = {"ABBA": ("sefer", "mimalloc", "mimalloc", "sefer"),
             "BAAB": ("mimalloc", "sefer", "sefer", "mimalloc")}
+# ── v3 slot (P315) constants ────────────────────────────────────────────
+ARMS_V3 = ("sefer", "sefer-thp", "mi")
+# Fixed lexicographic permutation list; one triplet per permutation per
+# (cell, rep). Fully balanced: every arm twice in each triplet position,
+# every ordered pair in both relative orders, three times per (cell, rep).
+PERMS_V3 = (
+    ("sefer", "sefer-thp", "mi"),
+    ("sefer", "mi", "sefer-thp"),
+    ("sefer-thp", "sefer", "mi"),
+    ("sefer-thp", "mi", "sefer"),
+    ("mi", "sefer", "sefer-thp"),
+    ("mi", "sefer-thp", "sefer"),
+)
+THP_CONFIG_KEYS = ("requested", "resolved", "process", "config_conflicts_delta",
+                   "tuple_conflicts_delta", "advised_bytes_delta",
+                   "charged_bytes_delta")
+THP_TUPLE_KEYS = ("mode", "min_bytes", "budget_bytes", "gradient")
+THP_MIN_BYTES = 1048576
+SLOT_PER_REP_V3 = 18 * len(CELLS)  # 108: six cells x six permutations x 3 arms
+PHASE_KEYS_V3 = ("minflt", "majflt", "rss_kb_delta", "anon_huge_kb_delta",
+                 "anon_huge_kb_end")
+
+def _validate_thp(tc, where):
+    """Strict thp_config oracle for sefer-thp launches (exact keys, exact
+    tuple values, equal non-empty gradients, zero conflicts, non-negative
+    byte counters)."""
+    assert isinstance(tc, dict) and set(tc) == set(THP_CONFIG_KEYS), \
+        f"{where}: thp_config keys must be exactly {THP_CONFIG_KEYS}, got {sorted(tc) if isinstance(tc, dict) else tc!r}"
+    grads = []
+    for k in ("requested", "resolved", "process"):
+        t = tc[k]
+        assert isinstance(t, dict) and set(t) == set(THP_TUPLE_KEYS), \
+            f"{where}: thp_config.{k} keys must be exactly {THP_TUPLE_KEYS}"
+        assert isinstance(t["mode"], str) and t["mode"] == "Always", f"{where}: thp_config.{k}.mode must be the string 'Always', got {t['mode']!r}"
+        mv = t["min_bytes"]
+        assert isinstance(mv, int) and not isinstance(mv, bool) and mv >= 0 and mv == THP_MIN_BYTES, f"{where}: thp_config.{k}.min_bytes must be the integer {THP_MIN_BYTES}, got {t['min_bytes']!r}"
+        bv = t["budget_bytes"]
+        assert isinstance(bv, int) and not isinstance(bv, bool) and bv >= 0 and bv == 0, f"{where}: thp_config.{k}.budget_bytes must be the integer 0, got {t['budget_bytes']!r}"
+        g = t["gradient"]
+        assert isinstance(g, str) and g, f"{where}: thp_config.{k}.gradient must be a non-empty string"
+        grads.append(g)
+    assert len(set(grads)) == 1, f"{where}: thp_config gradients differ: {grads!r}"
+    for k in ("config_conflicts_delta", "tuple_conflicts_delta"):
+        cv = tc[k]
+        assert isinstance(cv, int) and not isinstance(cv, bool) and cv >= 0 and cv == 0, \
+            f"{where}: thp_config.{k} must be the integer 0, got {cv!r}"
+    for k in ("advised_bytes_delta", "charged_bytes_delta"):
+        v = tc[k]
+        assert isinstance(v, int) and not isinstance(v, bool) and v >= 0, \
+            f"{where}: thp_config.{k} must be a non-negative integer, got {v!r}"
+    # Deterministic oracle, not a performance assumption: with the requested
+    # budget of 0 the ledger performs no charge at all, so charged_bytes_delta
+    # MUST be exactly 0 (only a nonzero budget produces charged bytes).
+    assert tc["charged_bytes_delta"] == 0 and isinstance(tc["charged_bytes_delta"], int) \
+        and not isinstance(tc["charged_bytes_delta"], bool), \
+        f"{where}: thp_config.charged_bytes_delta must be exactly the integer 0 under " \
+        f"requested budget 0 (ledger charges only for nonzero budget), got {tc['charged_bytes_delta']!r}"
+
+
+def reduce_v3(recs, id_):
+    """v3 (P315): 972 records = 9 reps x 108 slot_pos, one probe binary
+    (arms sefer|sefer-thp|mi), no gate family, fully balanced six-permutation
+    schedule, strict thp_config oracle on sefer-thp."""
+    assert not id_.get("gate_sha256"), \
+        "v3 slot identity must have exactly ONE bare `binary sha256:` line"
+    total = REPS * SLOT_PER_REP_V3
+    assert len(recs) == total, f"v3 record count {len(recs)} != {total}"
+    single_sha = id_["sha256"]
+    cells = [c for c, _ in CELLS]
+    by_pair = {}
+    oracle = {"advised": [], "charged": []}
+    for i, r in enumerate(recs):
+        rep = r.get("rep")
+        sp = r.get("slot_pos")
+        assert rep == i // SLOT_PER_REP_V3 + 1, \
+            f"rec {i}: rep {rep!r} out of file order (want {i // SLOT_PER_REP_V3 + 1})"
+        assert isinstance(sp, int) and not isinstance(sp, bool) \
+            and sp == i % SLOT_PER_REP_V3, \
+            f"rec {i}: slot_pos {sp!r} out of file order (want {i % SLOT_PER_REP_V3})"
+        where = (f"p313 {r.get('cell')} rep {rep} perm {r.get('permutation')} "
+                 f"pos {r.get('pos')} slot {sp} {r.get('arm')}")
+        assert r.get("family") == "p313", f"{where}: family"
+        _launch(r, single_sha, where)
+        lines = [l for l in str(r.get("stdout", "")).split("\n") if l.strip()]
+        assert len(lines) == 1, f"{where}: stdout must have exactly one non-empty line, got {len(lines)}"
+        try:
+            parsed = json.loads(lines[0])
+        except json.JSONDecodeError as e:
+            raise AssertionError(f"{where}: stdout line is not valid JSON: {e}")
+        assert parsed == r.get("data"), f"{where}: parsed stdout != nested data"
+        d = r["data"]
+        assert isinstance(d, dict), f"{where}: no parsed probe data"
+        assert set(d) == PROBE_FIELDS_V3, f"{where}: probe JSON schema {sorted(d)}"
+        assert d["workload"] == "p313_fault_probe", f"{where}: workload echo"
+        arm = r.get("arm")
+        assert arm in ARMS_V3, f"{where}: arm {arm!r}"
+        assert d["arm"] == arm, f"{where}: arm echo"
+        cell = r.get("cell")
+        assert cell in CELL_OPS, f"{where}: unknown cell {cell!r}"
+        assert rep in range(1, REPS + 1), f"{where}: rep {rep!r}"
+        ci = cells.index(cell)
+        pi = r.get("permutation")
+        pos = r.get("pos")
+        assert pi in range(len(PERMS_V3)), f"{where}: permutation {pi!r}"
+        assert pos in range(3), f"{where}: pos {pos!r}"
+        perm = PERMS_V3[pi]
+        assert arm == perm[pos], \
+            f"{where}: arm {arm!r} != permutation {pi} position {pos} arm {perm[pos]!r}"
+        assert r.get("order") == ",".join(perm), f"{where}: order label {r.get('order')!r}"
+        assert sp == ci * 18 + pi * 3 + pos, \
+            f"{where}: slot_pos {sp} != cell_index*18 + permutation*3 + pos"
+        assert d["cell"] == cell, f"{where}: cell echo"
+        assert d["ops"] == CELL_OPS[cell], \
+            f"{where}: cell {cell} ops {d['ops']} != expected {CELL_OPS[cell]}"
+        assert isinstance(d["checksum"], str) and d["checksum"], \
+            f"{where}: checksum must be a non-empty string"
+        nspo = d["ns_per_op"]
+        assert isinstance(nspo, (int, float)) and math.isfinite(nspo) and nspo > 0, \
+            f"{where}: ns_per_op must be finite and positive, got {nspo!r}"
+        _phase_data(d, where, PHASE_FIELDS_V2)
+        rr = d["realloc"]
+        assert isinstance(rr, dict) and set(rr) == set(REALLOC_FIELDS), \
+            f"{where}: realloc fields must be exactly {REALLOC_FIELDS}"
+        for k in ("moved", "total"):
+            _nonneg_int(rr[k], where, f"realloc.{k}")
+        for k in ("inplace_large", "inplace_small", "fastpath_decline"):
+            v = rr[k]
+            assert v is None or (isinstance(v, int) and not isinstance(v, bool) and v >= 0), \
+                f"{where}: realloc.{k} must be null or a non-negative integer, got {v!r}"
+            if arm == "mi":
+                assert v is None, f"{where}: mi realloc.{k} must be null"
+            else:
+                assert v is not None, f"{where}: {arm} realloc.{k} must be a non-negative int"
+        assert rr["copied_bytes"] is None, f"{where}: realloc.copied_bytes must ALWAYS be null"
+        # sefer_stats: required non-null for BOTH Sefer arms, exactly null for mi.
+        if arm == "mi":
+            assert d["sefer_stats"] is None, f"{where}: mi sefer_stats must be null"
+        else:
+            c = d["sefer_stats"]
+            assert isinstance(c, dict) and c, f"{where}: {arm} sefer_stats must be a non-empty object"
+            for k, v in c.items():
+                if k == "large_cache_misses":
+                    assert v is None, f"{where}: sefer_stats.large_cache_misses must be null"
+                else:
+                    _nonneg_int(v, where, f"sefer_stats.{k}")
+        # thp_config oracle: strict for sefer-thp, exactly null otherwise.
+        tc = d["thp_config"]
+        if arm == "sefer-thp":
+            assert tc is not None, f"{where}: sefer-thp thp_config missing"
+            _validate_thp(tc, where)
+            oracle["advised"].append(tc["advised_bytes_delta"])
+            oracle["charged"].append(tc["charged_bytes_delta"])
+        else:
+            assert tc is None, f"{where}: thp_config must be null for {arm}, got {tc!r}"
+        by_pair.setdefault((cell, rep), []).append(r)
+    want = {(c, i + 1) for c, _ in CELLS for i in range(REPS)}
+    assert set(by_pair) == want, f"pair grid mismatch: {set(by_pair) ^ want}"
+    for (cell, rep), blk in by_pair.items():
+        assert len(blk) == 18, f"{cell}#{rep}: {len(blk)} launches, want 18"
+        assert len({r["data"]["ops"] for r in blk}) == 1, f"{cell}#{rep}: ops differ across block"
+        assert len({r["data"]["checksum"] for r in blk}) == 1, \
+            f"{cell}#{rep}: checksum differs across block"
+        for pi in range(len(PERMS_V3)):
+            trip = [r for r in blk if r["permutation"] == pi]
+            assert len(trip) == 3 and [r["pos"] for r in sorted(trip, key=lambda r: r["pos"])] == [0, 1, 2], \
+                f"{cell}#{rep}: permutation {pi} triplet"
+        for arm in ARMS_V3:
+            assert sum(1 for r in blk if r["arm"] == arm) == 6, f"{cell}#{rep}: {arm} count != 6"
+            for pos in range(3):
+                assert sum(1 for r in blk if r["arm"] == arm and r["pos"] == pos) == 2, \
+                    f"{cell}#{rep}: {arm} count at pos {pos} != 2"
+    # ── statistics: paired per-rep log ratios of six-record arm means ────
+    rows = []
+    for cell, ops in CELLS:
+        logs_tm, logs_ts = [], []
+        sum_t = sum_m = sum_s = 0.0
+        for rep in range(1, REPS + 1):
+            blk = by_pair[(cell, rep)]
+            mean = {a: sum(r["data"]["ns_per_op"] for r in blk if r["arm"] == a) / 6
+                    for a in ARMS_V3}
+            assert all(v > 0 for v in mean.values()), f"{cell}: arm means"
+            sum_t += mean["sefer-thp"]
+            sum_m += mean["mi"]
+            sum_s += mean["sefer"]
+            logs_tm.append(math.log(mean["sefer-thp"] / mean["mi"]))
+            logs_ts.append(math.log(mean["sefer-thp"] / mean["sefer"]))
+        gm_tm, lo_tm, hi_tm = _gm_ci(logs_tm)
+        gm_ts, lo_ts, hi_ts = _gm_ci(logs_ts)
+        rows.append({"cell": cell, "ops": ops,
+                     "ns_t": sum_t / REPS, "ns_m": sum_m / REPS, "ns_s": sum_s / REPS,
+                     "gm_tm": gm_tm, "lo_tm": lo_tm, "hi_tm": hi_tm,
+                     "gm_ts": gm_ts, "lo_ts": lo_ts, "hi_ts": hi_ts})
+    # Phase medians per (cell, phase) for minflt / RSS delta / anon-huge end,
+    # per arm (54 launches per arm per cell; nullable fields median over the
+    # non-null samples only).
+    phases = []
+    for cell, _ops in CELLS:
+        rs = [r for r in recs if r["cell"] == cell]
+        assert len(rs) == REPS * 18, f"{cell}: launch count {len(rs)}"
+        entry = {"cell": cell}
+        for arm in ARMS_V3:
+            arm_rs = [r for r in rs if r["arm"] == arm]
+            assert len(arm_rs) == REPS * 6, f"{cell}/{arm}: launch count {len(arm_rs)}"
+            for ph in PHASES:
+                for k in PHASE_KEYS_V3:
+                    vals = [r["data"]["phases"][ph][k] for r in arm_rs]
+                    int_vals = [v for v in vals if v is not None]
+                    entry[f"{arm}_{ph}_{k}"] = median(int_vals) if int_vals else None
+        phases.append(entry)
+    oracle["adv_min"], oracle["adv_max"] = min(oracle["advised"]), max(oracle["advised"])
+    oracle["chg_min"], oracle["chg_max"] = min(oracle["charged"]), max(oracle["charged"])
+    oracle["n"] = len(oracle["advised"])
+    return rows, phases, oracle
+
+
+def _md_v3(recs, id_):
+    rows, phases, oracle = reduce_v3(recs, id_)
+    md = [
+        "# P313 fault probe v3 — P315 THP paired ratios (sefer-thp / mi / sefer)", "",
+        "Derived only from the raw JSONL + machine identity of the P315 slot.",
+        "ONE probe binary handles the arm tokens `sefer|sefer-thp|mi` (single",
+        "sha256; no realloc gate family in this slot). Ratio > 1 means",
+        "sefer-thp slower (timed ns/op).", "",
+        f"HEAD `{id_['git_head']}`, {id_['rustc']}, CPU: {id_['cpu']}, OS: {id_['os']},",
+        f"THP enabled: {id_['thp_enabled']}.",
+        f"{REPS} repetitions x 108 linear slot positions, {REPS * SLOT_PER_REP_V3} records:",
+        "each rep runs the six cells in manifest order; per (cell, rep) six",
+        "triplets, one per permutation of the three arms (slot_pos =",
+        "cell_index*18 + permutation*3 + position). Schedule rationale: the",
+        "six-permutation design is fully balanced — each arm launches exactly",
+        "twice in each triplet position and every ordered arm pair appears in",
+        "both relative orders three times per (cell, rep), so positional and",
+        "warm-up bias cancels symmetrically across arms instead of correlating",
+        "with one of them. Per-rep paired log ratios of six-record arm means;",
+        "geometric mean with 95% two-sided Student-t interval (df 8, t=2.306).",
+        "All computed in code from the raw inputs.", "",
+        "| cell | ops | final B | ns/op sefer-thp | ns/op mi | ns/op sefer | sefer-thp/mi gm [95% CI] | sefer-thp/sefer gm [95% CI] |",
+        "|---|---:|---:|---:|---:|---:|---:|---:|",
+    ]
+    for r in rows:
+        fin = FINAL_SIZES.get(r["cell"], "—")
+        md.append(f"| {r['cell']} | {r['ops']} | {fin} | {r['ns_t']:.3f} | {r['ns_m']:.3f} | "
+                  f"{r['ns_s']:.3f} | {r['gm_tm']:.3f} [{r['lo_tm']:.3f}; {r['hi_tm']:.3f}] | "
+                  f"{r['gm_ts']:.3f} [{r['lo_ts']:.3f}; {r['hi_ts']:.3f}] |")
+    x125 = FINAL_SIZES["realloc-x1p25-1mib-copied"]
+    md += [
+        "",
+        f"> **WARNING (x1.25 cells — `realloc-x1p25-1mib-copied` and "
+        f"`realloc-x1p25-1mib-copied-warm`):** this r34_23-capped (max_steps=32) "
+        f"chain ends at {x125} B (~{x125 // 1024} KiB), NOT the 1 MiB endpoint "
+        f"labelled in its historical cell name.",
+        "", "Phase table: probe-reported per-phase medians per arm",
+        "(54 launches per arm per cell): minflt, majflt, RSS KiB Δ",
+        "(rss_kb_delta), AnonHugePages Δ (anon_huge_kb_delta) and AnonHugePages",
+        "at phase end (anon_huge_kb_end); `—` = no samples.", "",
+        "| cell | phase | minflt sefer / sefer-thp / mi | majflt sefer / sefer-thp / mi | RSS KiB Δ sefer / sefer-thp / mi | "
+        "anon huge KiB Δ sefer / sefer-thp / mi | anon huge KiB end sefer / sefer-thp / mi |",
+        "|---|---|---:|---:|---:|---:|---:|",
+    ]
+    for e in phases:
+        for ph in PHASES:
+            md.append(f"| {e['cell']} | {ph} | {_fmt(e[f'sefer_{ph}_minflt'])} / "
+                      f"{_fmt(e[f'sefer-thp_{ph}_minflt'])} / {_fmt(e[f'mi_{ph}_minflt'])} | "
+                      f"{_fmt(e[f'sefer_{ph}_majflt'])} / "
+                      f"{_fmt(e[f'sefer-thp_{ph}_majflt'])} / {_fmt(e[f'mi_{ph}_majflt'])} | "
+                      f"{_fmt(e[f'sefer_{ph}_rss_kb_delta'])} / "
+                      f"{_fmt(e[f'sefer-thp_{ph}_rss_kb_delta'])} / {_fmt(e[f'mi_{ph}_rss_kb_delta'])} | "
+                      f"{_fmt(e[f'sefer_{ph}_anon_huge_kb_delta'])} / "
+                      f"{_fmt(e[f'sefer-thp_{ph}_anon_huge_kb_delta'])} / {_fmt(e[f'mi_{ph}_anon_huge_kb_delta'])} | "
+                      f"{_fmt(e[f'sefer_{ph}_anon_huge_kb_end'])} / "
+                      f"{_fmt(e[f'sefer-thp_{ph}_anon_huge_kb_end'])} / {_fmt(e[f'mi_{ph}_anon_huge_kb_end'])} |")
+    md += [
+        "", "Config oracle (sefer-thp launches only): all conflict deltas",
+        f"(config and tuple) are exactly 0 across the {oracle['n']} sefer-thp",
+        f"launches; advised_bytes_delta spans {oracle['adv_min']}..{oracle['adv_max']} B and",
+        f"charged_bytes_delta is exactly 0 across all launches (under the",
+        f"requested budget of 0 the ledger performs no charge; exact",
+        "keys/mode/min_bytes/budget_bytes/equal gradient validated). Note:",
+        "advised bytes do NOT guarantee huge-page residency — the charged",
+        "counter and the phase RSS/AnonHugePages medians above are the actual",
+        "residency evidence.",
+    ]
+    return "\n".join(md) + "\n"
+
 
 def _stat_arm(raw):
     """Normalize a validated gate command arm to the probe's stats key."""
@@ -136,6 +436,7 @@ REALLOC_FIELDS = ("moved", "total", "inplace_large", "inplace_small",
                   "fastpath_decline", "copied_bytes")
 PROBE_FIELDS = {"arm", "workload", "cell", "ops", "ns_per_op", "checksum",
                 "phases", "sefer_stats", "realloc"}
+PROBE_FIELDS_V3 = PROBE_FIELDS | {"thp_config"}
 SHA_RE = re.compile(r"[0-9a-f]{64}\Z")
 
 
@@ -726,6 +1027,8 @@ def _md_v2(recs, id_):
 def build(jsonl_path):
     id_ = parse_identity(os.path.join(os.path.dirname(os.path.abspath(jsonl_path)), "machine.txt"))
     recs = parse_jsonl(jsonl_path)
+    if any(r.get("arm") == "sefer-thp" or "permutation" in r for r in recs):
+        return _md_v3(recs, id_)
     if any(r.get("family") == "gate" for r in recs):
         return _md_v2(recs, id_)
     return _md_v1(recs, id_)
@@ -1126,6 +1429,178 @@ def selftest():
         open(os.path.join(tmp, "machine.txt"), "w", encoding="utf8").write(
             "\n".join(V2_ID[:5]) + "\n"),
         jsonl_path)[-1])()))
+
+    # ── v3 fixture (P315): 972 records, six-permutation schedule, thp oracle ──
+    def thp_obj(gradient="4KB..2MB.."):
+        t = lambda: {"mode": "Always", "min_bytes": 1048576,
+                     "budget_bytes": 0, "gradient": gradient}
+        return {"requested": t(), "resolved": t(), "process": t(),
+                "config_conflicts_delta": 0, "tuple_conflicts_delta": 0,
+                "advised_bytes_delta": 32768, "charged_bytes_delta": 0}
+
+    def synth_v3(sha):
+        out = []
+        cells = [c for c, _ in CELLS]
+        for rep in range(1, REPS + 1):
+            for ci, (cell, ops) in enumerate(CELLS):
+                for pi, perm in enumerate(PERMS_V3):
+                    for pos, arm in enumerate(perm):
+                        data = {
+                            "arm": arm, "workload": "p313_fault_probe",
+                            "cell": cell, "ops": ops,
+                            "ns_per_op": (12.0 if arm == "sefer-thp" else
+                                          10.0 if arm == "sefer" else 9.0) + rep * 0.01,
+                            "checksum": f"chk-{cell}",
+                            "phases": {
+                                "setup": {"minflt": 10, "majflt": 0,
+                                          "utime_us": 1000 + rep, "stime_us": 2000 + rep,
+                                          "rss_kb_delta": 8 + rep,
+                                          "anon_huge_kb_delta": 16 * rep,
+                                          "anon_huge_kb_end": 2048},
+                                "timed": {"minflt": 20, "majflt": 1,
+                                          "utime_us": 4000 + rep, "stime_us": 3000 + rep,
+                                          "rss_kb_delta": 4096, "anon_huge_kb_delta": 0,
+                                          "anon_huge_kb_end": 4096},
+                                "teardown": {"minflt": 5, "majflt": 0,
+                                             "utime_us": 500 + rep, "stime_us": 500 + rep,
+                                             "rss_kb_delta": None, "anon_huge_kb_delta": None,
+                                             "anon_huge_kb_end": None},
+                            },
+                            "sefer_stats": ({"allocs": ops, "frees": ops, "zeroed": ops,
+                                             "large_cache_misses": None}
+                                            if arm != "mi" else None),
+                            "realloc": {"moved": ops, "total": ops,
+                                        "inplace_large": None if arm == "mi" else 1,
+                                        "inplace_small": None if arm == "mi" else 2,
+                                        "fastpath_decline": None if arm == "mi" else 0,
+                                        "copied_bytes": None},
+                            "thp_config": thp_obj() if arm == "sefer-thp" else None,
+                        }
+                        out.append({
+                            "family": "p313", "arm": arm, "rep": rep, "pos": pos,
+                            "permutation": pi, "order": ",".join(perm),
+                            "slot_pos": ci * 18 + pi * 3 + pos, "cell": cell,
+                            "bin": "p313_fault_probe", "bin_sha256": sha,
+                            "argv": ["p313_fault_probe", arm, cell], "exit": 0,
+                            "rusage": {"utime_s": 0.01, "stime_s": 0.005,
+                                       "minflt": 40, "maxrss_kb": 2048},
+                            "stdout": json.dumps(data), "data": data,
+                        })
+        return out
+
+    v3 = synth_v3(sha)
+    assert len(v3) == REPS * SLOT_PER_REP_V3, "v3 fixture record count"
+    md3 = build(dir_of(v3, sha))
+    assert "sefer-thp/mi gm [95% CI]" in md3 and "RSS KiB Δ sefer / sefer-thp / mi" in md3 \
+        and "Config oracle" in md3 and "advised bytes do NOT guarantee" in md3, \
+        "v3 report sections missing"
+    print("selftest ok: v3 fixture (972 records) reduces cleanly")
+
+    def v3clone():
+        return json.loads(json.dumps(v3))
+
+    def v3_first(pred=lambda r: r["arm"] == "sefer-thp"):
+        return next(r for r in v3 if pred(r))
+
+    def v3_swap(target, **over):
+        key = lambda r: (r["slot_pos"], r["rep"])
+        tk = key(target)
+        return [dict(r, **over) if key(r) == tk else r for r in v3clone()]
+
+    def v3_mutate(target, **data_over):
+        return v3_swap(target, data=dict(target["data"], **data_over))
+
+    def v3_mutate_thp(target, **thp_over):
+        return v3_mutate(target, thp_config=dict(target["data"]["thp_config"], **thp_over))
+
+    t0 = v3_first()
+    # (1) sefer-thp lacking resolved config
+    expect_rejects("v3 sefer-thp without resolved thp config", lambda: build(dir_of(
+        v3_mutate(t0, thp_config={k: v for k, v in t0["data"]["thp_config"].items()
+                                  if k != "resolved"}))))
+    expect_rejects("v3 sefer-thp missing thp_config entirely",
+                   lambda: build(dir_of(v3_mutate(t0, thp_config=None))))
+    expect_rejects("v3 sefer-thp null resolved tuple",
+                   lambda: build(dir_of(v3_mutate_thp(t0, resolved=None))))
+    expect_rejects("v3 sefer-thp tuple mode not Always",
+                   lambda: build(dir_of(v3_mutate_thp(
+                       t0, process={"mode": "madvise", "min_bytes": 1048576,
+                                    "budget_bytes": 0, "gradient": "4KB..2MB.."}))))
+    expect_rejects("v3 sefer-thp wrong min_bytes",
+                   lambda: build(dir_of(v3_mutate_thp(
+                       t0, requested={"mode": "Always", "min_bytes": 4096,
+                                      "budget_bytes": 0, "gradient": "4KB..2MB.."}))))
+    expect_rejects("v3 sefer-thp nonzero budget_bytes",
+                   lambda: build(dir_of(v3_mutate_thp(
+                       t0, resolved={"mode": "Always", "min_bytes": 1048576,
+                                     "budget_bytes": 4096, "gradient": "4KB..2MB.."}))))
+    expect_rejects("v3 sefer-thp non-equal gradients", lambda: build(dir_of(
+        v3_mutate_thp(t0, process={"mode": "Always", "min_bytes": 1048576,
+                                   "budget_bytes": 0, "gradient": "other"}))))
+    expect_rejects("v3 sefer-thp empty gradient", lambda: build(dir_of(
+        v3_mutate_thp(t0, requested={"mode": "Always", "min_bytes": 1048576,
+                                     "budget_bytes": 0, "gradient": ""}))))
+    expect_rejects("v3 sefer-thp nonzero tuple_conflicts_delta",
+                   lambda: build(dir_of(v3_mutate_thp(t0, tuple_conflicts_delta=1))))
+    expect_rejects("v3 sefer-thp nonzero config_conflicts_delta",
+                   lambda: build(dir_of(v3_mutate_thp(t0, config_conflicts_delta=2))))
+    expect_rejects("v3 sefer-thp missing advised_bytes_delta", lambda: build(dir_of(
+        v3_mutate(t0, thp_config={k: v for k, v in t0["data"]["thp_config"].items()
+                                  if k != "advised_bytes_delta"}))))
+    expect_rejects("v3 sefer-thp negative charged_bytes_delta",
+                   lambda: build(dir_of(v3_mutate_thp(t0, charged_bytes_delta=-1))))
+    expect_rejects("v3 sefer-thp nonzero charged_bytes_delta under budget 0",
+                   lambda: build(dir_of(v3_mutate_thp(t0, charged_bytes_delta=65536))))
+    expect_rejects("v3 sefer-thp float charged_bytes_delta",
+                   lambda: build(dir_of(v3_mutate_thp(t0, charged_bytes_delta=1.5))))
+    # strict integer typing: JSON bools must not pass exact-value checks
+    expect_rejects("v3 sefer-thp bool charged_bytes_delta",
+                   lambda: build(dir_of(v3_mutate_thp(t0, charged_bytes_delta=False))))
+    expect_rejects("v3 sefer-thp bool budget_bytes",
+                   lambda: build(dir_of(v3_mutate_thp(
+                       t0, requested={"mode": "Always", "min_bytes": 1048576,
+                                      "budget_bytes": False, "gradient": "4KB..2MB.."}))))
+    expect_rejects("v3 sefer-thp bool config_conflicts_delta",
+                   lambda: build(dir_of(v3_mutate_thp(t0, config_conflicts_delta=False))))
+    expect_rejects("v3 sefer-thp non-string mode",
+                   lambda: build(dir_of(v3_mutate_thp(
+                       t0, resolved={"mode": True, "min_bytes": 1048576,
+                                     "budget_bytes": 0, "gradient": "4KB..2MB.."}))))
+    expect_rejects("v3 extra thp_config key",
+                   lambda: build(dir_of(v3_mutate_thp(t0, junk=0))))
+    # sefer/mi must carry exactly null thp_config
+    s0 = v3_first(lambda r: r["arm"] == "sefer")
+    m0 = v3_first(lambda r: r["arm"] == "mi")
+    expect_rejects("v3 sefer with non-null thp_config",
+                   lambda: build(dir_of(v3_mutate(s0, thp_config=thp_obj()))))
+    expect_rejects("v3 mi with non-null thp_config",
+                   lambda: build(dir_of(v3_mutate(m0, thp_config=thp_obj()))))
+    # (2) wrong permutation/order/file schedule
+    expect_rejects("v3 wrong permutation field",
+                   lambda: build(dir_of(v3_swap(t0, permutation=(t0["permutation"] + 1) % 6))))
+    expect_rejects("v3 wrong order label",
+                   lambda: build(dir_of(v3_swap(t0, order="mi,sefer,sefer-thp"))))
+    expect_rejects("v3 wrong file schedule (two records swapped)", lambda: build(dir_of(
+        (lambda rs: [rs[1], rs[0]] + rs[2:])(v3clone()))))
+    expect_rejects("v3 missing record (971 records)", lambda: build(dir_of(v3clone()[:-1])))
+    expect_rejects("v3 sefer-thp sefer_stats null", lambda: build(dir_of(
+        v3_mutate(t0, sefer_stats=None))))
+    # (3) foreign sha
+    expect_rejects("v3 foreign binary sha",
+                   lambda: build(dir_of(v3_swap(t0, bin_sha256="b" * 64))))
+    # v3 --check round-trip (re-write the CLEAN fixture: the negative control
+    # above left a foreign sha in raw.jsonl)
+    dir_of(v3clone(), sha)
+    with open(report_path, "w", encoding="utf8", newline="") as f:
+        f.write(md3)
+    assert check(jsonl_path, report_path), "v3 --check positive failed"
+    print("selftest ok: v3 --check positive")
+    with open(report_path, "r", encoding="utf8", newline="") as f:
+        corrupt3 = f.read().replace("972", "971", 1)
+    with open(report_path, "w", encoding="utf8", newline="") as f:
+        f.write(corrupt3)
+    assert not check(jsonl_path, report_path), "v3 --check did not detect corruption"
+    print("selftest ok: v3 --check detects corrupted report")
 
     # ── Round-trip: rebuild clean fixture as gzip, write the report, byte --check
     # against the gz input AND the raw input, then corrupt and expect failure.

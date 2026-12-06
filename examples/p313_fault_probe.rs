@@ -15,7 +15,7 @@
 //! ## Shape
 //!
 //! One binary, one static `GlobalAlloc` object chosen by the first CLI
-//! argument (`sefer` or `mi`) — NO `#[global_allocator]` is installed; every
+//! argument (`sefer`, `sefer-thp` or `mi`) — NO `#[global_allocator]` is installed; every
 //! allocation is a DIRECT `GlobalAlloc` call on the chosen static object
 //! (p311's direct-call shape, not the installed-allocator shape of
 //! `paired_ab_*`). Cells (second CLI argument). Timed op count is the
@@ -93,6 +93,7 @@
 //
 //! ```text
 //! cargo run --example p313_fault_probe --features production,alloc-stats,internals -- sefer z1m-warm
+//! cargo run --example p313_fault_probe --features production,alloc-stats,internals -- sefer-thp z1m-warm
 //! cargo run --example p313_fault_probe --features production,alloc-stats,internals -- mi realloc-x2-4mib-copied
 //! ```
 
@@ -103,7 +104,7 @@ use std::alloc::{GlobalAlloc, Layout};
 use std::hint::black_box;
 use std::time::Instant;
 
-use sefer_alloc::SeferAlloc;
+use sefer_alloc::{LargeCacheConfig, LargeThpMode, SeferAlloc};
 
 // ── Constants (p311 lineage) ────────────────────────────────────────────────
 
@@ -141,6 +142,8 @@ fn fnv_word(acc: u64, word: u64) -> u64 {
 #[derive(Clone, Copy)]
 enum Arm {
     Sefer,
+    /// P315: `SeferAlloc::with_config` static with Large-THP Always @ 1 MiB.
+    SeferThp,
     Mi,
 }
 
@@ -148,12 +151,21 @@ impl Arm {
     fn name(self) -> &'static str {
         match self {
             Arm::Sefer => "sefer",
+            Arm::SeferThp => "sefer-thp",
             Arm::Mi => "mi",
         }
     }
 }
 
 static SEFER: SeferAlloc = SeferAlloc::new();
+
+/// P315 requested THP config for the `sefer-thp` arm (`with_config` is
+/// `const`, so a static is suitable; direct dispatch like `SEFER`).
+const THP_CONFIG: LargeCacheConfig = LargeCacheConfig::new()
+    .huge_page_mode(LargeThpMode::Always)
+    .huge_page_block_min_bytes(1 << 20);
+static SEFER_THP: SeferAlloc = SeferAlloc::with_config(THP_CONFIG);
+
 static MI: mimalloc::MiMalloc = mimalloc::MiMalloc;
 
 /// One cell descriptor: block size + mode (`Zeroed` warm/fresh or `Realloc`).
@@ -210,8 +222,11 @@ fn parse_args() -> (Arm, Cell) {
     let mut args = std::env::args().skip(1);
     let arm = match &args.next().unwrap_or_default()[..] {
         "sefer" => Arm::Sefer,
+        "sefer-thp" => Arm::SeferThp,
         "mi" => Arm::Mi,
-        other => die(&format!("arm must be `sefer` or `mi`, got `{other}`")),
+        other => die(&format!(
+            "arm must be `sefer`, `sefer-thp` or `mi`, got `{other}`"
+        )),
     };
     let cell_name = args.next().unwrap_or_default();
     let cell = Cell::from_name(&cell_name).unwrap_or_else(|| {
@@ -237,6 +252,7 @@ fn galloc(arm: Arm, layout: Layout) -> *mut u8 {
     // SAFETY (alloc): see fn doc; layout is valid and nonzero-sized.
     let ptr = match arm {
         Arm::Sefer => unsafe { black_box(&SEFER).alloc(layout) },
+        Arm::SeferThp => unsafe { black_box(&SEFER_THP).alloc(layout) },
         Arm::Mi => unsafe { black_box(&MI).alloc(layout) },
     };
     if ptr.is_null() {
@@ -252,6 +268,7 @@ fn galloc_zeroed(arm: Arm, layout: Layout) -> *mut u8 {
     // SAFETY (alloc_zeroed): identical layout contract as `galloc`.
     let ptr = match arm {
         Arm::Sefer => unsafe { black_box(&SEFER).alloc_zeroed(layout) },
+        Arm::SeferThp => unsafe { black_box(&SEFER_THP).alloc_zeroed(layout) },
         Arm::Mi => unsafe { black_box(&MI).alloc_zeroed(layout) },
     };
     if ptr.is_null() {
@@ -269,6 +286,8 @@ unsafe fn gdealloc(arm: Arm, layout: Layout, ptr: *mut u8) {
         // SAFETY: see fn doc — live pointer, exact layout, freed once.
         Arm::Sefer => black_box(&SEFER).dealloc(ptr, layout),
         // SAFETY: see fn doc — live pointer, exact layout, freed once.
+        Arm::SeferThp => black_box(&SEFER_THP).dealloc(ptr, layout),
+        // SAFETY: see fn doc — live pointer, exact layout, freed once.
         Arm::Mi => black_box(&MI).dealloc(ptr, layout),
     }
 }
@@ -281,6 +300,10 @@ fn grealloc(arm: Arm, old_layout: Layout, new_layout: Layout, ptr: *mut u8) -> *
     match arm {
         // SAFETY: live block under old_layout, valid new_layout (see fn doc).
         Arm::Sefer => unsafe { black_box(&SEFER).realloc(ptr, old_layout, new_layout.size()) },
+        // SAFETY: live block under old_layout, valid new_layout (see fn doc).
+        Arm::SeferThp => unsafe {
+            black_box(&SEFER_THP).realloc(ptr, old_layout, new_layout.size())
+        },
         // SAFETY: live block under old_layout, valid new_layout (see fn doc).
         Arm::Mi => unsafe { black_box(&MI).realloc(ptr, old_layout, new_layout.size()) },
     }
@@ -348,78 +371,22 @@ fn opt_u64_json(v: Option<u64>) -> String {
 // ── Sefer observability (snapshots OUTSIDE the timed region) ────────────────
 
 #[cfg(feature = "alloc-stats")]
-mod sefer_counters {
-    use sefer_alloc::SeferAlloc;
-
-    /// All `AllocStats` fields, snapshot form (delta = post - pre).
-    #[derive(Clone, Copy, Default)]
-    pub struct StatsSnap {
-        pub large_cache_hits: u64,
-        pub decommit_calls: u64,
-        pub large_xthread_reclaimed: u64,
-        pub tcache_hits: u64,
-        pub segments_reserved_total: u64,
-        pub segments_released_total: u64,
-        pub heaps_claimed_high_water: u64,
-        pub foreign_or_unroutable_frees: u64,
-        pub config_conflicts: u64,
-        pub thp_tuple_conflicts: u64,
-    }
-
-    impl StatsSnap {
-        pub fn take(sefer: &SeferAlloc) -> Self {
-            let s = sefer.stats();
-            Self {
-                large_cache_hits: s.large_cache_hits,
-                decommit_calls: s.decommit_calls,
-                large_xthread_reclaimed: s.large_xthread_reclaimed,
-                tcache_hits: s.tcache_hits,
-                segments_reserved_total: s.segments_reserved_total,
-                segments_released_total: s.segments_released_total,
-                heaps_claimed_high_water: s.heaps_claimed_high_water,
-                foreign_or_unroutable_frees: s.foreign_or_unroutable_frees,
-                config_conflicts: s.config_conflicts,
-                thp_tuple_conflicts: s.thp_tuple_conflicts,
-            }
-        }
-
-        pub fn delta(pre: Self, post: Self) -> Self {
-            Self {
-                large_cache_hits: post.large_cache_hits - pre.large_cache_hits,
-                decommit_calls: post.decommit_calls - pre.decommit_calls,
-                large_xthread_reclaimed: post.large_xthread_reclaimed - pre.large_xthread_reclaimed,
-                tcache_hits: post.tcache_hits - pre.tcache_hits,
-                segments_reserved_total: post.segments_reserved_total - pre.segments_reserved_total,
-                segments_released_total: post.segments_released_total - pre.segments_released_total,
-                heaps_claimed_high_water: post.heaps_claimed_high_water
-                    - pre.heaps_claimed_high_water,
-                foreign_or_unroutable_frees: post.foreign_or_unroutable_frees
-                    - pre.foreign_or_unroutable_frees,
-                config_conflicts: post.config_conflicts - pre.config_conflicts,
-                thp_tuple_conflicts: post.thp_tuple_conflicts - pre.thp_tuple_conflicts,
-            }
-        }
-    }
-}
-
-/// Realloc path-activation + explicit-zero oracle (`internals` tier). Kept
-/// OUTSIDE `sefer_counters` so the snapshot works under `internals` alone
-/// (`AllocCore::dbg_*` accessors are internals-gated, not alloc-stats-gated).
+#[path = "p313_fault_probe/counters.rs"]
+mod sefer_counters;
 #[cfg(feature = "internals")]
-mod sefer_dbg {
-    use sefer_alloc::AllocCore;
-
-    /// (inplace_large, inplace_small, fastpath_decline, large_zero_pass_calls).
-    /// Valid under `internals` alone (the accessor is always compiled).
-    pub fn reloc_snapshot() -> (u64, u64, u64, u64) {
-        (
-            AllocCore::dbg_reloc_inplace_large_count(),
-            AllocCore::dbg_reloc_inplace_small_count(),
-            AllocCore::dbg_reloc_fastpath_decline_count(),
-            AllocCore::dbg_large_zero_pass_count(),
-        )
-    }
-}
+#[path = "p313_fault_probe/reloc.rs"]
+mod sefer_dbg;
+/// Gated on the FULL availability set of the APIs the module uses:
+/// `dbg_resolved_thp_tuple` needs `internals`; the `ThpRuntime` re-export
+/// (and `ThpTuple` read-back through it) needs `alloc-decommit` AND
+/// `not(numa-aware)` (sefer-policy `large_thp_runtime` mechanism gate).
+#[cfg(all(
+    feature = "internals",
+    feature = "alloc-decommit",
+    not(feature = "numa-aware")
+))]
+#[path = "p313_fault_probe/thp.rs"]
+mod thp;
 
 // copied_bytes has no exact generic counter (see module doc): JSON null for
 // BOTH arms per the corrected P308 contract (null = honestly "unknown").
@@ -514,17 +481,25 @@ struct PhaseReport {
 /// The three-phase pass: setup / timed / teardown, rusage snapshot at
 /// each boundary, Sefer pre/post snapshots strictly outside the timed window.
 fn run_cell_measured(arm: Arm, cell: Cell) -> PhaseReport {
+    // The SeferAlloc static this arm drives (direct-call dispatch parity).
+    // Only the alloc-stats snapshot consumes it.
+    #[cfg(feature = "alloc-stats")]
+    let sefer_static: Option<&SeferAlloc> = match arm {
+        Arm::Sefer => Some(&SEFER),
+        Arm::SeferThp => Some(&SEFER_THP),
+        Arm::Mi => None,
+    };
     // Sefer snapshot PRE — before the r0 baseline, so setup rusage starts at
     // the setup work itself (no counter-snapshot cost inside any phase delta).
     #[cfg(feature = "alloc-stats")]
-    let stats_pre = if matches!(arm, Arm::Sefer) {
-        sefer_counters::StatsSnap::take(&SEFER)
+    let stats_pre = if matches!(arm, Arm::Sefer | Arm::SeferThp) {
+        sefer_counters::StatsSnap::take(sefer_static.expect("sefer arm"))
     } else {
         sefer_counters::StatsSnap::default()
     };
 
     #[cfg(feature = "internals")]
-    let reloc_pre = if matches!(arm, Arm::Sefer) {
+    let reloc_pre = if matches!(arm, Arm::Sefer | Arm::SeferThp) {
         Some(sefer_dbg::reloc_snapshot())
     } else {
         None
@@ -546,13 +521,13 @@ fn run_cell_measured(arm: Arm, cell: Cell) -> PhaseReport {
 
     // Sefer snapshot POST — after the timer has stopped.
     #[cfg(feature = "alloc-stats")]
-    let stats_post = if matches!(arm, Arm::Sefer) {
-        sefer_counters::StatsSnap::take(&SEFER)
+    let stats_post = if matches!(arm, Arm::Sefer | Arm::SeferThp) {
+        sefer_counters::StatsSnap::take(sefer_static.expect("sefer arm"))
     } else {
         sefer_counters::StatsSnap::default()
     };
     #[cfg(feature = "internals")]
-    let reloc_post = if matches!(arm, Arm::Sefer) {
+    let reloc_post = if matches!(arm, Arm::Sefer | Arm::SeferThp) {
         Some(sefer_dbg::reloc_snapshot())
     } else {
         None
@@ -561,7 +536,7 @@ fn run_cell_measured(arm: Arm, cell: Cell) -> PhaseReport {
     let (reloc_pre, reloc_post) = (None::<(u64, u64, u64, u64)>, None::<(u64, u64, u64, u64)>);
 
     #[cfg(feature = "alloc-stats")]
-    let stats_delta_json = if matches!(arm, Arm::Sefer) {
+    let stats_delta_json = if matches!(arm, Arm::Sefer | Arm::SeferThp) {
         let large_zero_pass_calls = reloc_delta_opt(reloc_pre, reloc_post, 3);
         Some(stats_delta_json(
             sefer_counters::StatsSnap::delta(stats_pre, stats_post),
@@ -854,7 +829,7 @@ fn stats_delta_json(d: sefer_counters::StatsSnap, large_zero_pass_calls: Option<
 
 // ── JSON emission ───────────────────────────────────────────────────────────
 
-fn emit(r: &PhaseReport, arm: Arm, cell: Cell) {
+fn emit(r: &PhaseReport, arm: Arm, cell: Cell, thp_config: &str) {
     let (smf, smj, sut, sst) = (r.setup[0], r.setup[1], r.setup[2], r.setup[3]);
     let (tmf, tmj, tut, tst) = (r.timed[0], r.timed[1], r.timed[2], r.timed[3]);
     let (dmf, dmj, dut, dst) = (r.teardown[0], r.teardown[1], r.teardown[2], r.teardown[3]);
@@ -890,7 +865,7 @@ fn emit(r: &PhaseReport, arm: Arm, cell: Cell) {
             r#""teardown":{{"minflt":{},"majflt":{},"utime_us":{},"stime_us":{},"rss_kb_delta":{},"anon_huge_kb_delta":{},"anon_huge_kb_end":{}}}}},"#,
             r#""sefer_stats":{},"#,
             r#""realloc":{{"moved":{},"total":{},"inplace_large":{},"#,
-            r#""inplace_small":{},"fastpath_decline":{},"copied_bytes":null}}}}"#
+            r#""inplace_small":{},"fastpath_decline":{},"copied_bytes":null}},"thp_config":{}}}"#
         ),
         arm.name(),
         cell.name(),
@@ -924,13 +899,47 @@ fn emit(r: &PhaseReport, arm: Arm, cell: Cell) {
         opt(r.inplace_large),
         opt(r.inplace_small),
         opt(r.fastpath_decline),
+        thp_config,
     );
 }
 
 fn main() {
     let (arm, cell) = parse_args();
+    // P315 `sefer-thp`: counter baseline BEFORE the common out-of-timer
+    // validation block below (no dedicated preflight allocation — it would
+    // leave an extra cached Large mapping in this arm before cold realloc
+    // timing, unbalanced with `sefer`/`mi`). The validation allocation
+    // itself (1 MiB alloc_zeroed for zero cells, 64 -> 72 realloc for
+    // realloc cells) materializes the SeferAlloc heap and publishes the
+    // requested THP config before any measured timer. Read-back/assertion
+    // happens after the measured run, outside the timed region.
+    #[cfg(all(
+        feature = "internals",
+        feature = "alloc-decommit",
+        not(feature = "numa-aware")
+    ))]
+    let thp_baseline = if matches!(arm, Arm::SeferThp) {
+        Some(thp::baseline())
+    } else {
+        None
+    };
+    // Fallback covers EVERY missing condition: not internals OR not
+    // alloc-decommit OR numa-aware — in any of those builds the THP runtime
+    // internals do not exist, so `sefer-thp` must fail explicitly BEFORE any
+    // common validation/allocation work below (no silent unverified run).
+    #[cfg(any(
+        not(feature = "internals"),
+        not(feature = "alloc-decommit"),
+        feature = "numa-aware"
+    ))]
+    if matches!(arm, Arm::SeferThp) {
+        die("arm sefer-thp requires alloc-decommit and not numa-aware");
+    }
     // Warm-up validation, out of timing: one alloc/verify/dealloc cycle so a
     // broken allocator aborts before any phase is reported (kept as-is).
+    // P315: for `sefer-thp` this validation allocation also materializes the
+    // heap and publishes the requested THP config before any measured timer
+    // (the counter baseline above was taken just before this block).
     match cell {
         Cell::Z1MWarm | Cell::Z1MFresh => {
             let layout = Layout::from_size_align(1024 * 1024, 1).expect("valid layout");
@@ -965,5 +974,24 @@ fn main() {
         }
     }
     let report = run_cell_measured(arm, cell);
-    emit(&report, arm, cell);
+    // P315 THP verification + JSON — strictly OUTSIDE any timed region.
+    #[cfg(all(
+        feature = "internals",
+        feature = "alloc-decommit",
+        not(feature = "numa-aware")
+    ))]
+    let thp_config = match (arm, thp_baseline) {
+        (Arm::SeferThp, Some(pre)) => match thp::verify_and_json(&THP_CONFIG, pre) {
+            Ok(s) => s,
+            Err(e) => die(&e),
+        },
+        _ => "null".to_string(),
+    };
+    #[cfg(any(
+        not(feature = "internals"),
+        not(feature = "alloc-decommit"),
+        feature = "numa-aware"
+    ))]
+    let thp_config = "null".to_string();
+    emit(&report, arm, cell, &thp_config);
 }

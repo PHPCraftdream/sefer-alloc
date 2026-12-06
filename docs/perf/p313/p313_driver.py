@@ -77,7 +77,34 @@ within the quartet), slot_pos (0..27 within the rep), order (ABBA/BAAB), cell
 that was actually launched.
 
 usage: p313_driver.py --bin <p313_fault_probe> --gate-bin <r34_23_realloc_direct_gate>
-                      --out raw.jsonl [--reps 9]
+                      --out raw.jsonl [--reps 9]      # v1/v2 (P313/P314) slot
+usage: p313_driver.py --bin <p313_fault_probe> --out raw.jsonl [--reps 9]
+                                                      # v3 (P315) slot
+
+P315 v3 schedule (--gate-bin omitted): ONE probe binary handles the arm
+tokens `sefer|sefer-thp|mi` (no realloc gate family in this slot). 6 cells,
+9 reps. Within each rep the cells run in CELL MANIFEST order; for each
+(cell, rep) exactly SIX triplets are launched, one per permutation of the
+three arms, in this fixed list:
+  0 sefer,sefer-thp,mi     1 sefer,mi,sefer-thp     2 sefer-thp,sefer,mi
+  3 sefer-thp,mi,sefer     4 mi,sefer,sefer-thp     5 mi,sefer-thp,sefer
+Each triplet launches its 3 arms in listed order, so a (cell, rep) block is
+18 records: slot_pos = cell_index*18 + permutation_index*3 + position in
+contiguous file order (108 per rep, 972 total at 9 reps). RATIONALE: this
+schedule is fully balanced — each arm appears exactly twice in each triplet
+position and every ordered pair of arms appears in both relative orders three
+times per (cell, rep) — so any positional/warm-up bias cancels symmetrically
+across arms instead of correlating with one of them, unlike the parity
+quartet of the v1/v2 slot which balances only within a rep, not across
+global launch position.
+
+v3 probe stdout adds a top-level `thp_config` field: exactly null for arm
+`sefer`/`mi`; for `sefer-thp` a strict object with EXACT keys requested,
+resolved, process, config_conflicts_delta, tuple_conflicts_delta,
+advised_bytes_delta, charged_bytes_delta. requested/resolved/process are
+exact tuples {mode:"Always", min_bytes:1048576, budget_bytes:0, gradient}
+with an equal, non-empty gradient string; both conflict deltas MUST be 0
+and the advised/charged byte deltas non-negative integers.
 """
 import argparse
 import json
@@ -116,6 +143,22 @@ GATE_PATTERNS = ("geometric_x2_4mib", "geometric_x2_1mib",
 GATE_PAYLOADS = ("copied", "untouched")
 GATE_EXPECTED = {(p, q) for p in GATE_PATTERNS for q in GATE_PAYLOADS}
 GATE_SAMPLES = len(GATE_EXPECTED)  # 12 SAMPLE lines per child at --samples 1
+# ── v3 slot (P315): one probe binary, arms sefer|sefer-thp|mi ────────────
+ARMS_V3 = ("sefer", "sefer-thp", "mi")
+PERMS_V3 = (
+    ("sefer", "sefer-thp", "mi"),
+    ("sefer", "mi", "sefer-thp"),
+    ("sefer-thp", "sefer", "mi"),
+    ("sefer-thp", "mi", "sefer"),
+    ("mi", "sefer", "sefer-thp"),
+    ("mi", "sefer-thp", "sefer"),
+)
+THP_CONFIG_KEYS = ("requested", "resolved", "process", "config_conflicts_delta",
+                   "tuple_conflicts_delta", "advised_bytes_delta",
+                   "charged_bytes_delta")
+THP_TUPLE_KEYS = ("mode", "min_bytes", "budget_bytes", "gradient")
+PROBE_FIELDS_V3 = PROBE_FIELDS + ("thp_config",)
+THP_MIN_BYTES = 1048576
 
 
 def sha256_file(path):
@@ -183,7 +226,35 @@ def _nonneg_int_or_null(v):
     return v is None or _nonneg_int(v)
 
 
-def validate_probe(rec, where, expected_ops):
+def validate_thp_config(tc, where):
+    if not isinstance(tc, dict) or set(tc) != set(THP_CONFIG_KEYS):
+        raise SystemExit(f"{where}: thp_config keys must be exactly {THP_CONFIG_KEYS}")
+    grads = []
+    for k in ("requested", "resolved", "process"):
+        t = tc[k]
+        if not isinstance(t, dict) or set(t) != set(THP_TUPLE_KEYS):
+            raise SystemExit(f"{where}: thp_config.{k} keys must be exactly {THP_TUPLE_KEYS}")
+        if not isinstance(t["mode"], str) or t["mode"] != "Always":
+            raise SystemExit(f"{where}: thp_config.{k}.mode must be the string 'Always', got {t['mode']!r}")
+        if not _nonneg_int(t["min_bytes"]) or t["min_bytes"] != THP_MIN_BYTES:
+            raise SystemExit(f"{where}: thp_config.{k}.min_bytes must be the integer {THP_MIN_BYTES}, got {t['min_bytes']!r}")
+        if not _nonneg_int(t["budget_bytes"]) or t["budget_bytes"] != 0:
+            raise SystemExit(f"{where}: thp_config.{k}.budget_bytes must be the integer 0, got {t['budget_bytes']!r}")
+        g = t["gradient"]
+        if not isinstance(g, str) or not g:
+            raise SystemExit(f"{where}: thp_config.{k}.gradient must be a non-empty string")
+        grads.append(g)
+    if len(set(grads)) != 1:
+        raise SystemExit(f"{where}: thp_config gradients differ: {grads!r}")
+    for k in ("config_conflicts_delta", "tuple_conflicts_delta"):
+        if not _nonneg_int(tc[k]) or tc[k] != 0:
+            raise SystemExit(f"{where}: thp_config.{k} must be the integer 0, got {tc[k]!r}")
+    for k in ("advised_bytes_delta", "charged_bytes_delta"):
+        if not _nonneg_int(tc[k]):
+            raise SystemExit(f"{where}: thp_config.{k} must be a non-negative integer")
+
+
+def validate_probe(rec, where, expected_ops, fields=PROBE_FIELDS, thp=False):
     if rec["exit"] != 0:
         sys.stderr.write(f"{where}: exit {rec['exit']}: {rec.get('stderr', '')}\n")
         raise SystemExit(3)
@@ -197,11 +268,19 @@ def validate_probe(rec, where, expected_ops):
     rec["data"] = data
     if not isinstance(data, dict):
         raise SystemExit(f"{where}: judge JSON is not an object")
-    for f in PROBE_FIELDS:
+    for f in fields:
         if f not in data:
             raise SystemExit(f"{where}: probe JSON missing field {f}")
-    if set(data) != set(PROBE_FIELDS):
-        raise SystemExit(f"{where}: unexpected probe fields {sorted(set(data) - set(PROBE_FIELDS))}")
+    if set(data) != set(fields):
+        raise SystemExit(f"{where}: unexpected probe fields {sorted(set(data) - set(fields))}")
+    if thp:
+        tc = data["thp_config"]
+        if rec["arm"] == "sefer-thp":
+            if tc is None:
+                raise SystemExit(f"{where}: sefer-thp thp_config must not be null")
+            validate_thp_config(tc, where)
+        elif tc is not None:
+            raise SystemExit(f"{where}: thp_config must be null for {rec['arm']}, got {tc!r}")
     if data["workload"] != "p313_fault_probe":
         raise SystemExit(f"{where}: workload echo {data['workload']!r}")
     if data["arm"] != rec["arm"] or data["cell"] != rec["cell"]:
@@ -238,7 +317,8 @@ def validate_probe(rec, where, expected_ops):
         v = r[k]
         if not _nonneg_int(v):
             raise SystemExit(f"{where}: realloc {k}={v!r} must be a non-negative integer")
-    # Sefer-only path counters: non-negative int for sefer, null for mi.
+    # Sefer-only path counters: non-negative int for sefer/sefer-thp, null for mi.
+    is_sefer = rec["arm"] in ("sefer", "sefer-thp")
     for k in ("inplace_large", "inplace_small", "fastpath_decline"):
         v = r[k]
         if rec["arm"] == "mi":
@@ -248,8 +328,8 @@ def validate_probe(rec, where, expected_ops):
             raise SystemExit(f"{where}: realloc {k}={v!r} must be a non-negative int for sefer")
     if r["copied_bytes"] is not None:
         raise SystemExit(f"{where}: realloc copied_bytes must be null, got {r['copied_bytes']!r}")
-    # sefer must report sefer_stats alloc-stats counters; mi must report exactly null.
-    if rec["arm"] == "sefer":
+    # sefer/sefer-thp must report sefer_stats alloc-stats counters; mi must report exactly null.
+    if is_sefer:
         c = data["sefer_stats"]
         if not isinstance(c, dict) or not c:
             raise SystemExit(f"{where}: sefer sefer_stats must be a non-empty object")
@@ -262,6 +342,8 @@ def validate_probe(rec, where, expected_ops):
     else:
         if data["sefer_stats"] is not None:
             raise SystemExit(f"{where}: mi sefer_stats must be null, got {data['sefer_stats']!r}")
+    if thp and rec["arm"] not in ("sefer", "sefer-thp", "mi"):
+        raise SystemExit(f"{where}: unexpected arm {rec['arm']!r} (expected sefer, sefer-thp, or mi)")
 
 
 def validate_gate(rec, where):
@@ -308,6 +390,34 @@ def validate_gate(rec, where):
     rec["samples"] = samples
 
 
+def run_v3(out, probe_bin, probe_sha, reps):
+    """P315 v3: fully balanced six-permutation schedule, no gate family."""
+    with open(out, "w", encoding="utf8") as fo:
+        n = 0
+        for rep in range(1, reps + 1):
+            for ci, (cell, ops) in enumerate(CELLS):
+                for pi, perm in enumerate(PERMS_V3):
+                    for pos, arm in enumerate(perm):
+                        argv = [probe_bin, arm, cell]
+                        rec = launch(argv, probe_sha)
+                        rec.update(family="p313", arm=arm, rep=rep, pos=pos,
+                                   permutation=pi,
+                                   order=",".join(perm), cell=cell,
+                                   slot_pos=ci * 18 + pi * 3 + pos)
+                        validate_probe(rec,
+                                       f"p313 {cell} rep {rep} perm {pi} pos {pos} {arm}",
+                                       ops, fields=PROBE_FIELDS_V3, thp=True)
+                        fo.write(json.dumps(rec) + "\n")
+                        fo.flush()
+                        n += 1
+            print(f"p313_driver: rep {rep}/{reps} done ({n} launches)", flush=True)
+    want = reps * len(CELLS) * 18
+    print(f"p313_driver: wrote {out} ({n} launches = {reps} reps x "
+          f"{len(CELLS)} cells x 6 permutations x 3 arms; expect {want})")
+    if n != want:
+        raise SystemExit(f"launch count {n} != expected {want}")
+
+
 def run(out, probe_bin, probe_sha, gate_bin, gate_sha, reps):
     with open(out, "w", encoding="utf8") as fo:
         n = 0
@@ -349,14 +459,19 @@ def run(out, probe_bin, probe_sha, gate_bin, gate_sha, reps):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--bin", required=True, help="path to the single p313_fault_probe binary")
-    ap.add_argument("--gate-bin", required=True,
-                    help="path to the single r34_23_realloc_direct_gate binary")
+    ap.add_argument("--gate-bin", default=None,
+                    help="path to the r34_23_realloc_direct_gate binary "
+                         "(v1/v2 slot); omit for the P315 v3 slot")
     ap.add_argument("--out", required=True)
     ap.add_argument("--reps", type=int, default=9)
     args = ap.parse_args()
-    for p in (args.bin, args.gate_bin):
-        if not os.path.isfile(p):
-            raise SystemExit(f"{p}: not a file")
+    if not os.path.isfile(args.bin):
+        raise SystemExit(f"{args.bin}: not a file")
+    if args.gate_bin is None:
+        run_v3(args.out, args.bin, sha256_file(args.bin), args.reps)
+        return
+    if not os.path.isfile(args.gate_bin):
+        raise SystemExit(f"{args.gate_bin}: not a file")
     run(args.out, args.bin, sha256_file(args.bin),
         args.gate_bin, sha256_file(args.gate_bin), args.reps)
 
