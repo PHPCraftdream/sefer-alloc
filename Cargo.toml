@@ -1327,6 +1327,18 @@ required-features = ["alloc-global", "alloc-xthread", "alloc-decommit", "fastbin
 name = "dealloc_only_unbound_thread"
 required-features = ["alloc-global"]
 
+# Task #311: process-per-(arm, cell, mode) judge for zeroed/calloc
+# (`alloc_zeroed` only — never alloc+memset) and aligned (`alloc` with
+# align 64/4096) cells, SeferAlloc vs mimalloc as DIRECT `GlobalAlloc`
+# object calls (no `#[global_allocator]`, no wrapper), warm vs fresh
+# modes, one JSON line per run with an observed-result checksum and a
+# built-in out-of-timing every-byte/alignment preflight. Requires the
+# full `production` feature set; the `mi` arm uses the existing
+# `mimalloc` dev-dependency (no new dependencies).
+[[example]]
+name = "p311_zeroed_aligned_judge"
+required-features = ["production"]
+
 # R6-OPT-A6 (radical_optimization_review §5.5 item 1 / §5.6 / §6 Stage
 # A.1-2): three standalone binaries, each ACTUALLY installing its own
 # `#[global_allocator]` (SeferAlloc / mimalloc / System), driving the exact
