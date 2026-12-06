@@ -1,0 +1,26 @@
+{
+  "always": {
+    "requested": true,
+    "ok": true,
+    "scales": {
+      "1": {
+        "ok": true
+      },
+      "0.25": {
+        "ok": true
+      }
+    }
+  },
+  "madvise": {
+    "requested": true,
+    "ok": true,
+    "scales": {
+      "1": {
+        "ok": true
+      },
+      "0.25": {
+        "ok": true
+      }
+    }
+  }
+}

@@ -1,0 +1,25 @@
+{
+  "lever_ref": "d8e20bc9b8d904cab2054df49030a1c7b1b437a3",
+  "base_ref": "5d876fd684278886a126fd0662c27aca5d929c0a",
+  "lever": {
+    "commit": "d8e20bc9b8d904cab2054df49030a1c7b1b437a3",
+    "tree": "948e00b711d89e6079a1aef635630385c0e6edd3",
+    "tree_sha256": "c1943f912fe806a9c5a2f245f762b72b70b7c621ba7c8d3580622bad2944f014",
+    "sha256": "77907661114a344800b9759148e5646f38f2515ca140ddf8be4bd96ce806c6e5"
+  },
+  "base": {
+    "commit": "5d876fd684278886a126fd0662c27aca5d929c0a",
+    "tree": "d6283c2497293f41a95cdb5b6562537c9a7be104",
+    "tree_sha256": "bb210f59656884204fb192aa7b5264bd694de6e296703abe4998b934f6747daf",
+    "sha256": "59a2c38feb746eadb9357a52dfa06a97e36e1f3aa30af141fb2fd9129c49118e"
+  },
+  "toolchain": "rustc 1.100.1 (20ddd0171 2026-11-25)\nbinary: rustc\ncommit-hash: 20ddd01716a87c0fcf06ae4752d85a4abc15bcdf\ncommit-date: 2026-11-25\nhost: x86_64-unknown-linux-gnu\nrelease: 1.100.1\nLLVM version: 23.1.5\ncargo 1.100.1 (3acc79c0c 2026-11-05)",
+  "overlay": {
+    "sha256": "827734c59c1a04de9adefe31f86dbd3dec736e0461d0e0460a5fc915e8630557",
+    "diff_sha256": "0624597375439b6cfbb5fb652e36a3aeb1dbe76d4800e7db83bcbf7f57987a07",
+    "lever_call_inserted": false,
+    "lever_ineligible_calls_after": 3,
+    "base_ineligible_calls_after": 2,
+    "lever_marker_count_after": 0
+  }
+}

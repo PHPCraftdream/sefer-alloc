@@ -1,0 +1,4 @@
+always 1 ok
+madvise 1 ok
+always 0.25 ok
+madvise 0.25 ok
