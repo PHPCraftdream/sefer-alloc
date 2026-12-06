@@ -1,0 +1,351 @@
+diff --git a/.github/workflows/g1-leafpool-paired.yml b/.github/workflows/g1-leafpool-paired.yml
+index 4aa1c9fb..3b64cea9 100644
+--- a/.github/workflows/g1-leafpool-paired.yml
++++ b/.github/workflows/g1-leafpool-paired.yml
+@@ -1,28 +1,90 @@
+ name: g1-leafpool-paired
+ 
+-# Sidecar leaf chunks on a hosted Linux runner (#238, source A): the class-code tables of the G1 growth scenarios were
+-# taken from glibc malloc in 4 KiB chunks and first touched at 4 KiB (docs/perf/P237_G1_LINUX_ATTRIBUTION.md section
+-# 3.1). Leaf chunks with index `POOL_FROM_CHUNK` or higher now come from a process-wide pool of 2 MiB slabs advised
+-# MADV_HUGEPAGE. This workflow builds the judge once per value of that constant (rewritten in the runner's working
+-# copy only): `b` = usize::MAX (pool off), `p16` and `p4` (the shipped value). Arms `b`, `p16`, `p4`, `ctl` (the `b`
+-# binary again: the noise floor) and `mi` (mimalloc) run in a rotated order per scenario and repetition, one process per
+-# run. Manual only (`workflow_dispatch`); no source change is committed; the raw JSON lines are uploaded. The measured
+-# run of docs/perf/P253_G1_LEAFPOOL_LINUX.md used this file's steps from the branch that introduced the pool.
++# DISPATCH SLOT NOTE (task #303, measurement branch only): this file reuses the
++# established P290/P292 workflow slot filename `g1-leafpool-paired.yml` on
++# purpose. GitHub's workflow_dispatch API only discovers `workflow_dispatch`
++# workflows that exist on the default branch; a dispatch-only workflow that
++# exists ONLY on this measurement branch under a NEW filename
++# (`g1-nohugepage-lever-paired.yml`) cannot be dispatched with
++# `gh workflow run ... --ref p303...`. The P290 precedent
++# (docs/perf/p290/measurement_branch.patch) states the pre-existing slot
++# filename is necessary for dispatch API discovery, so the P303 dispatch-only
++# workflow overwrites the slot file here, on the measurement branch only
++# (never merged). Dispatch:
++#   gh workflow run g1-leafpool-paired.yml --ref p303-slot-final-289-20261206 \
++#     -f lever_ref=p289b-large-nohugepage-20261204 -f base_ref=origin/main
++#
++# Task #303, measurement branch only (never merged, never part of the PR path):
++# dispatch-only paired comparison of the Large no-THP lever against its base.
++# Two production builds of examples/g1_wild_judge (`--features production`),
++# one from the input ref `lever_ref` and one from `base_ref` (both default to
++# origin/main): the lever tree ends up with exactly one no-THP call in the
++# ineligible branch of `advise_fresh_large` (the actual product call
++# `try_disable_transparent_huge_pages`, added only when the tree does not
++# already make it — e.g. the final PR #394 source); the base tree ends up with
++# zero such calls. The mimalloc arm (`mi`) runs on the BASE binary.
++# Docs/perf/p303/apply_overlay.mjs also instruments the judge harness itself
++# (never any product file): the per-mapping /proc/self/smaps snapshot of the
++# largest AnonHugePages peak (with VmFlags, so nh/hg per mapping survive) and
++# the `oracle` scenario (16 fresh 4 MiB Large blocks, all below the 8 MiB THP
++# advice minimum; every returned pointer is mapped to its CONTAINING
++# /proc/self/smaps VMA and the nh/hg/AnonHugePages census runs only over those
++# exact VMAs: under THP always the lever mappings must show `nh` while the base
++# mappings must not, or the reducer verdict is unconfirmed). G1_SMAPS_OUT is
++# exported ONLY for the dedicated oracle runs at scale 1, rep 1 of each mode
++# (never at the quarter scale, so the same oracle snapshot file is never
++# produced or overwritten twice) — never in the timed scenario runs, so no
++# snapshot I/O lands in the wall time.
++# System THP is switched between `always` and `madvise` through
++# `sudo tee /sys/kernel/mm/transparent_hugepage/enabled` immediately before
++# each mode's measurement pass, with the readback stored in the artifact; the
++# per-(mode, scale) switch status is tracked in thp.json ({always:{"1":{ok:true},
++# "0.25":{ok:false, readback:...}},...}) and a failed switch marks every cell of
++# exactly that mode and scale explicitly UNMEASURED, never silently counted,
++# while successful earlier scales stay measured; `madvise` is restored after all measurements.
++# All seven G1 scenarios run in a rotated and seeded-shuffled order per
++# (mode, scale, rep), one process per measurement, each reaped by
++# docs/perf/p303/run_one.py with os.wait4 (user/kernel CPU, minor faults, peak
++# RSS). Exactly 9 repetitions (fixed: the reducer's t critical table only
++# implements n = 9/5); scale 0.25 afterwards only if the runtime budget allows
++# (its skip is recorded in manifest.json). The cargo-free Node reducer
++# docs/perf/p303/p303_report.mjs consumes the artifact and generates the merge
++# criteria mechanically.
+ 
+ on:
+   workflow_dispatch:
++    inputs:
++      lever_ref:
++        description: Ref the lever judge is built from
++        default: origin/main
++        required: false
++      base_ref:
++        description: Ref the base judge is built from
++        default: origin/main
++        required: false
++      budget_minutes:
++        description: Budget for the scale 0.25 pass (skipped, never truncated, if the estimate exceeds it)
++        default: '40'
++        required: false
++      seed:
++        description: Workload seed and shuffle seed
++        default: '1'
++        required: false
+ 
+ permissions:
+   contents: read
+ 
++defaults:
++  run:
++    shell: bash
++
+ jobs:
+   sweep:
+-    name: G1 leaf pool, paired rotation (Linux)
++    name: Large NOHUGEPAGE lever, paired rotation (Linux)
+     runs-on: ubuntu-latest
+-    timeout-minutes: 90
++    timeout-minutes: 240
+     steps:
+       - uses: actions/checkout@v5
+-      - uses: dtolnay/rust-toolchain@stable
+       - name: Record the machine
+         run: |
+           uname -a
+@@ -31,50 +93,208 @@ jobs:
+           grep -E 'MemTotal|MemAvailable' /proc/meminfo
+           cat /sys/kernel/mm/transparent_hugepage/enabled || true
+           cat /sys/kernel/mm/transparent_hugepage/defrag || true
+-          git rev-parse HEAD
+-      - name: Build one binary per pool threshold
++          python3 -V
++      - name: Check out the lever and the base trees
++        env:
++          LEVER_REF: ${{ inputs.lever_ref }}
++          BASE_REF: ${{ inputs.base_ref }}
+         run: |
+-          mkdir -p target/g1-leafpool-paired/bin
+-          C=crates/core/sefer-segment/src/segment/remote_bitmap/sidecar_bitmap/leaf_classes.rs
+-          grep -n 'POOL_FROM_CHUNK: usize = 4; // SWEEP' "$C"
+-          for spec in "b:usize::MAX" "p16:16" "p4:4"; do
+-            label=${spec%%:*}; val=${spec#*:}
+-            sed -i "s/POOL_FROM_CHUNK: usize = [A-Za-z0-9:_]*; \/\/ SWEEP/POOL_FROM_CHUNK: usize = $val; \/\/ SWEEP/" "$C"
+-            grep -n '// SWEEP' "$C" | tee "target/g1-leafpool-paired/value-$label.txt"
+-            grep -q "POOL_FROM_CHUNK: usize = $val; // SWEEP" "$C"
+-            cargo build --release --example g1_wild_judge --features production
+-            cp target/release/examples/g1_wild_judge "target/g1-leafpool-paired/bin/v$label"
+-          done
+-          git status --short
+-          sha256sum target/g1-leafpool-paired/bin/* | tee target/g1-leafpool-paired/bin.sha256
+-      - name: Paired rotation
++          set -euo pipefail
++          mkdir -p target/p303
++          printf 'lever_ref=%s\n' "${LEVER_REF#origin/}" >> "$GITHUB_ENV"
++          printf 'base_ref=%s\n' "${BASE_REF#origin/}" >> "$GITHUB_ENV"
++      - uses: actions/checkout@v5
++        with:
++          ref: ${{ env.lever_ref }}
++          path: lever
++      - uses: actions/checkout@v5
++        with:
++          ref: ${{ env.base_ref }}
++          path: base
++      - name: Record the exact identities of both trees
+         run: |
+-          out=target/g1-leafpool-paired/raw.jsonl
+-          B=target/g1-leafpool-paired/bin
+-          scs=(grow64 grow1k growmix regrow wild phase)
+-          labels=(b p16 p4 ctl mi)
+-          for rep in 1 2 3 4 5 6 7 8 9; do
+-            for si in 0 1 2 3 4 5; do
+-              sc=${scs[$si]}
+-              for k in 0 1 2 3 4; do
+-                label=${labels[$(( (rep + si + k) % 5 ))]}
+-                case "$label" in
+-                  b|p16|p4) cmd="$B/v$label $sc sefer 1 1" ;;
+-                  ctl) cmd="$B/vb $sc sefer 1 1" ;;
+-                  mi) cmd="$B/vb $sc mi 1 1" ;;
+-                esac
+-                $cmd | sed "s/^{/{\"rep\":$rep,\"label\":\"$label\",/" >> "$out"
++          set -euo pipefail
++          {
++            echo "lever_commit=$(git -C lever rev-parse HEAD)"
++            echo "lever_tree=$(git -C lever rev-parse 'HEAD^{tree}')"
++            echo "base_commit=$(git -C base rev-parse HEAD)"
++            echo "base_tree=$(git -C base rev-parse 'HEAD^{tree}')"
++            # deterministic SHA-256 of each ref's original tree (pre-overlay; archive hashing is read-only)
++            echo "lever_tree_sha256=$(set -o pipefail; git -C lever archive --format=tar HEAD | sha256sum | cut -d' ' -f1)"
++            echo "base_tree_sha256=$(set -o pipefail; git -C base archive --format=tar HEAD | sha256sum | cut -d' ' -f1)"
++            echo "overlay_sha256=$(sha256sum docs/perf/p303/apply_overlay.mjs | cut -d' ' -f1)"
++          } | tee target/p303/identity.txt
++      - name: Apply the overlay to both trees
++        run: |
++          set -euo pipefail
++          node docs/perf/p303/apply_overlay.mjs lever --lever --diff-out target/p303/lever_overlay.diff | tee target/p303/prov_lever.json
++          node docs/perf/p303/apply_overlay.mjs base --no-lever --diff-out target/p303/base_overlay.diff | tee target/p303/prov_base.json
++      - uses: dtolnay/rust-toolchain@stable
++      - name: Build the lever judge, then the base judge (copy each output immediately)
++        run: |
++          set -euo pipefail
++          # SEPARATE target dirs: a shared one made cargo treat the second tree as fresh (identical binaries, first complete run)
++          { rustc -Vv; cargo -V; } | tee target/p303/toolchain.txt
++          (cd lever && CARGO_TARGET_DIR="$GITHUB_WORKSPACE/target/build-lever" cargo build --release --example g1_wild_judge --features production)
++          cp target/build-lever/release/examples/g1_wild_judge target/p303/judge_lever
++          (cd base && CARGO_TARGET_DIR="$GITHUB_WORKSPACE/target/build-base" cargo build --release --example g1_wild_judge --features production)
++          cp target/build-base/release/examples/g1_wild_judge target/p303/judge_base
++          { rustc -Vv; cargo -V; } | diff - target/p303/toolchain.txt   # same exact selected toolchain for both builds
++          sha256sum target/p303/judge_lever target/p303/judge_base | tee target/p303/bin.sha256
++          [ "$(sha256sum target/p303/judge_lever | cut -d" " -f1)" != "$(sha256sum target/p303/judge_base | cut -d" " -f1)" ] || { echo "::error::lever and base binaries are identical: the comparison would be vacuous"; exit 1; }
++      - name: Paired rotation, scale 1, then scale 0.25 if the budget allows
++        env:
++          BUDGET_MIN: ${{ inputs.budget_minutes }}
++          SEED: ${{ inputs.seed }}
++        run: |
++          set -euo pipefail
++          B="$PWD/target/p303"
++          REPS=9   # fixed: the reducer's t critical table only implements n = 9/5
++          out="$B/raw.jsonl"
++          : > "$out"
++          BASE_SCS=(grow64 grow1k growmix regrow wild phase large)
++          LABELS=(lever base mi)
++          order=0
++          set_thp() { # mode: switch THP and verify the readback
++            echo "$1" | sudo tee /sys/kernel/mm/transparent_hugepage/enabled >/dev/null \
++              && cat /sys/kernel/mm/transparent_hugepage/enabled | tee "$B/thp_$1.txt" \
++              && grep -q "\[$1\]" "$B/thp_$1.txt"
++          }
++          thp_ok() { grep -q "^$1 $2 ok$" "$B/thp_status.txt" 2>/dev/null; }
++          run_one() { # label mode scale rep  (timed runs: never with G1_SMAPS_OUT)
++            local label=$1 mode=$2 scale=$3 rep=$4
++            local bin arm
++            case "$label" in
++              lever) bin="$B/judge_lever"; arm=sefer ;;
++              base) bin="$B/judge_base"; arm=sefer ;;
++              mi) bin="$B/judge_base"; arm=mi ;;
++            esac
++            unset G1_SMAPS_OUT
++            local rec
++            rec=$(python3 docs/perf/p303/run_one.py -- "$bin" "$sc" "$arm" "$SEED" "$scale")
++            jq -c -n --argjson r "$rec" --arg label "$label" --arg mode "$mode" --arg sc "$sc" --argjson scale "$scale" --argjson rep "$rep" --argjson order "$order" \
++              '{label:$label,mode:$mode,scenario:$sc,scale:$scale,rep:$rep,launch_order:$order,measured:true,rec:$r}' >> "$out"
++            order=$((order + 1))
++          }
++          oracle_one() { # label mode scale rep  (dedicated oracle run; snapshot at scale 1 rep 1 only)
++            local label=$1 mode=$2 scale=$3 rep=$4
++            local bin="$B/judge_$label" rec
++            if [ "$scale" = 1 ] && [ "$rep" = 1 ]; then
++              export G1_ORACLE_SMAPS_OUT="$B/smaps_${mode}_oracle_${label}.txt"
++            else
++              unset G1_ORACLE_SMAPS_OUT
++            fi
++            rec=$(python3 docs/perf/p303/run_one.py -- "$bin" oracle sefer "$SEED" "$scale")
++            unset G1_ORACLE_SMAPS_OUT
++            jq -c -n --argjson r "$rec" --arg label "$label" --arg mode "$mode" --argjson scale "$scale" --argjson rep "$rep" --argjson order "$order" \
++              '{label:$label,mode:$mode,scenario:"oracle",scale:$scale,rep:$rep,launch_order:$order,measured:true,rec:$r}' >> "$out"
++            order=$((order + 1))
++          }
++          pass() { # scale
++            local scale=$1
++            for mode in always madvise; do
++              # switch THP immediately before EACH mode's pass; status is per (mode, scale)
++              if set_thp "$mode"; then
++                echo "$mode $scale ok" >> "$B/thp_status.txt"
++              else
++                echo "$mode $scale failed" >> "$B/thp_status.txt"
++                cat /sys/kernel/mm/transparent_hugepage/enabled | tee "$B/thp_${mode}_${scale}_failed_readback.txt" || true
++              fi
++              cat "$B/thp_$mode.txt" || true
++              thp_ok "$mode" "$scale" || { echo "$mode scale $scale: THP switch failed, all cells of this mode and scale stay unmeasured"; continue; }
++              for rep in $(seq 1 "$REPS"); do
++                # seeded shuffle of the scenario order for this (mode, scale, rep)
++                # deterministic mode:scale:rep-derived seed: the fixed hex digest
++                # repeated to 4096 bytes gives shuf ample random-source bytes
++                # (short sources can hit EOF in GNU shuf); per-cell reproducible
++                p303_seed_hex=$(printf '%s' "$mode:$scale:$rep" | sha256sum | cut -d' ' -f1)
++                mapfile -t scs < <(printf '%s\n' "${BASE_SCS[@]}" | shuf --random-source=<(for i in $(seq 1 64); do printf '%s' "$p303_seed_hex"; done))
++                for sc in "${scs[@]}"; do
++                  for k in 0 1 2; do
++                    run_one "${LABELS[$(( (rep + k) % 3 ))]}" "$mode" "$scale" "$rep"
++                  done
++                done
++                # activation oracle: lever and base once per (mode, scale, rep)
++                for label in lever base; do
++                  oracle_one "$label" "$mode" "$scale" "$rep"
++                done
++                echo "$mode scale $scale rep $rep done: $order launches"
+               done
+             done
+-            echo "repetition $rep done: $(wc -l < "$out") lines"
++          }
++          scale1_start=$SECONDS
++          pass 1
++          elapsed=$((SECONDS - scale1_start))
++          # scale 0.25 runs roughly a quarter of the work; skip (never truncate) if over budget
++          est=$((elapsed / 3))
++          if [ "$est" -le "$BUDGET_MIN" ]; then
++            pass 0.25
++            printf '{"reps":{"1":9,"0.25":9},"scale_025_run":true}\n' > "$B/manifest.json"
++          else
++            printf '{"reps":{"1":9,"0.25":9},"scale_025_run":false,"scale_025_skip_reason":"estimated %s min exceeds budget %s min"}\n' \
++              "$est" "$BUDGET_MIN" > "$B/manifest.json"
++          fi
++          # restore the hosted default (madvise) after ALL measurements
++          echo madvise | sudo tee /sys/kernel/mm/transparent_hugepage/enabled
++          cat /sys/kernel/mm/transparent_hugepage/enabled | tee "$B/thp_restored.txt"
++          # thp.json: per-(mode, scale) switch status with failed-readback evidence;
++          # earlier successful scales keep their own ok=true and stay measured
++          node -e '
++            const fs = require("fs");
++            const t = fs.readFileSync("target/p303/thp_status.txt", "utf8").trim().split("\n");
++            const scales = { always: {}, madvise: {} };
++            for (const l of t) { const [m, s, st] = l.split(" "); if (scales[m]) scales[m][s] = st === "ok"; }
++            const thp = Object.fromEntries(["always", "madvise"].map((m) => {
++              const sc = scales[m];
++              const ok = Object.keys(sc).length > 0 && Object.values(sc).every(Boolean);
++              return [m, {
++                requested: true, ok,
++                scales: Object.fromEntries(Object.entries(sc).map(([k, v]) =>
++                  [k, v ? { ok: true } : { ok: false, readback: `thp_${m}_${k}_failed_readback.txt` }])),
++              }];
++            }));
++            fs.writeFileSync("target/p303/thp.json", JSON.stringify(thp, null, 2) + "\n");
++          '
++          cat "$B/thp.json"
++          LEVER_REF_INPUT="${{ inputs.lever_ref }}" BASE_REF_INPUT="${{ inputs.base_ref }}" node -e '
++            const fs = require("fs");
++            const id = Object.fromEntries(fs.readFileSync("target/p303/identity.txt", "utf8").trim().split("\n").map((l) => l.split("=", 2)));
++            const prov = (n) => JSON.parse(fs.readFileSync(`target/p303/prov_${n}.json`, "utf8"));
++            const bins = fs.readFileSync("target/p303/bin.sha256", "utf8").trim().split("\n").map((l) => l.split("  "));
++            const lever = { commit: id.lever_commit, tree: id.lever_tree, tree_sha256: id.lever_tree_sha256, sha256: bins.find((b) => b[1].endsWith("judge_lever"))[0] };
++            const base = { commit: id.base_commit, tree: id.base_tree, tree_sha256: id.base_tree_sha256, sha256: bins.find((b) => b[1].endsWith("judge_base"))[0] };
++            fs.writeFileSync("target/p303/identity.json", JSON.stringify({
++              lever_ref: process.env.LEVER_REF_INPUT, base_ref: process.env.BASE_REF_INPUT,
++              lever, base,
++              toolchain: fs.readFileSync("target/p303/toolchain.txt", "utf8").trim(),
++              overlay: {
++                sha256: id.overlay_sha256, diff_sha256: prov("lever").diff_sha256,
++                lever_call_inserted: prov("lever").lever_call_inserted,
++                lever_ineligible_calls_after: prov("lever").ineligible_call_count_after,
++                base_ineligible_calls_after: prov("base").ineligible_call_count_after,
++                lever_marker_count_after: prov("lever").lever_marker_count_after,
++              },
++            }, null, 2) + "\n");
++          '
++          cat "$B/identity.json"
++          test "$(grep -c . "$out")" -eq "$order"
++      - name: Pack
++        if: always()
++        run: |
++          set -euo pipefail
++          cd target/p303
++          for f in smaps_*.txt; do
++            [ -e "$f" ] || continue
++            gzip -9n "$f"
+           done
++          ls -l | head -n 40
+       - name: Upload the raw evidence
+         if: always()
+         uses: actions/upload-artifact@v6
+         with:
+-          name: g1-leafpool-paired-${{ github.run_id }}
++          name: g1-nohugepage-lever-${{ github.run_id }}
+           path: |
+-            target/g1-leafpool-paired/raw.jsonl
+-            target/g1-leafpool-paired/value-*.txt
+-            target/g1-leafpool-paired/bin.sha256
++            target/p303/
++            !target/p303/judge_lever
++            !target/p303/judge_base
+           retention-days: 30

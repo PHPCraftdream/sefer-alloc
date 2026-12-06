@@ -1,0 +1,158 @@
+diff --git a/examples/g1_wild_judge/enabled.rs b/examples/g1_wild_judge/enabled.rs
+index c6b0476..f57f50d 100644
+--- a/examples/g1_wild_judge/enabled.rs
++++ b/examples/g1_wild_judge/enabled.rs
+@@ -393,7 +393,7 @@ fn grow_fixed(run: &mut Run, size: usize, target: f64) {
+             v.len().saturating_sub(1)
+         );
+     }
+-    ANON_HUGE_PEAK.fetch_max(anon_huge_bytes(), std::sync::atomic::Ordering::Relaxed);
++    sample_anon_huge_peak();
+     for p in v {
+         run.free(p, size);
+     }
+@@ -502,11 +502,124 @@ fn cpu_and_faults() -> (u64, u64, u64) {
+     (0, 0, 0)
+ }
+ 
++/// Peak sample of `AnonHugePages`; on Linux with `G1_SMAPS_OUT` set, the
++/// per-mapping snapshot of the largest peak seen so far (including VmFlags, so
++/// the reducer can see nh/hg per mapping) is written there. Measurement
++/// overlay only (#303), inserted by apply_overlay.mjs; never shipped.
++fn sample_anon_huge_peak() {
++    let cur = anon_huge_bytes();
++    ANON_HUGE_PEAK.fetch_max(cur, std::sync::atomic::Ordering::Relaxed);
++    #[cfg(target_os = "linux")]
++    if let Some(path) = std::env::var_os("G1_SMAPS_OUT") {
++        static BEST: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
++        if cur > BEST.load(std::sync::atomic::Ordering::Relaxed) {
++            BEST.store(cur, std::sync::atomic::Ordering::Relaxed);
++            if let Ok(t) = std::fs::read_to_string("/proc/self/smaps") {
++                let _ = std::fs::write(path, format!("# anon_huge_bytes={cur}\n{t}"));
++            }
++        }
++    }
++}
++
++/// Activation oracle (#303, `oracle` scenario, Linux): 16 fresh Large blocks of
++/// 4 MiB, all below the 8 MiB THP advice minimum, kept live simultaneously so
++/// their mappings persist (`Run::alloc` first-touches both ends of every
++/// block). Every returned pointer is recorded and mapped to its containing VMA
++/// of `/proc/self/smaps` (VMA header range + `VmFlags` + `AnonHugePages`); the
++/// nh/hg/AnonHugePages census is computed ONLY over the distinct VMAs that
++/// contain one of those exact pointers — not over every >= 2 MiB mapping.
++/// With `G1_SMAPS_OUT` set, a dedicated snapshot headed by the exact pointer
++/// list is written so the reducer can recompute the mapping from the artifact.
++/// Under THP always the lever build must show nh and no hg on these mappings,
++/// the base build the reverse; the reducer turns the two censuses into the
++/// confirmed/unconfirmed verdict. One JSON line on stderr prefixed ORACLE.
++#[cfg(target_os = "linux")]
++fn oracle_below_minimum(run: &mut Run) {
++    const BLOCK: usize = 4 << 20;
++    const N: usize = 16;
++    let mut blocks: Blocks = Vec::with_capacity(N);
++    let mut ptrs: Vec<usize> = Vec::with_capacity(N);
++    for _ in 0..N {
++        let p = run.alloc(BLOCK);
++        ptrs.push(p as usize);
++        blocks.push((p, BLOCK));
++    }
++    let txt = std::fs::read_to_string("/proc/self/smaps").unwrap_or_default();
++    if let Some(path) = std::env::var_os("G1_ORACLE_SMAPS_OUT") {
++        let mut snap = format!("# ORACLE arm={} pointers={N}\n", a_arm_name(run.arm));
++        for p in &ptrs {
++            snap.push_str(&format!("# ORACLE_PTR {p:#x}\n"));
++        }
++        snap.push_str(&txt);
++        let _ = std::fs::write(path, snap);
++    }
++    // Parse VMA headers with their flags: (start, end, nh, hg, anon_huge_bytes).
++    let mut vmas: Vec<(usize, usize, bool, bool, u64)> = Vec::new();
++    let (mut cs, mut ce, mut vnh, mut vhg, mut vah, mut have) = (0usize, 0usize, false, false, 0u64, false);
++    for l in txt.lines() {
++        if let Some(r) = l.strip_prefix("VmFlags:") {
++            vnh = r.split_whitespace().any(|f| f == "nh");
++            vhg = r.split_whitespace().any(|f| f == "hg");
++        } else if let Some(r) = l.strip_prefix("AnonHugePages:") {
++            let kb: u64 = r.split_whitespace().next().and_then(|x| x.parse().ok()).unwrap_or(0);
++            vah = kb * 1024;
++        } else {
++            let tok = l.split(char::is_whitespace).next().unwrap_or("");
++            if let Some((a, b)) = tok.split_once('-') {
++                if let (Ok(s), Ok(e)) = (usize::from_str_radix(a, 16), usize::from_str_radix(b, 16)) {
++                    if have {
++                        vmas.push((cs, ce, vnh, vhg, vah));
++                    }
++                    (cs, ce, vnh, vhg, vah, have) = (s, e, false, false, 0, true);
++                }
++            }
++        }
++    }
++    if have {
++        vmas.push((cs, ce, vnh, vhg, vah));
++    }
++    let (mut mapped, mut nh, mut hg, mut ah) = (0u64, 0u64, 0u64, 0u64);
++    let mut distinct: Vec<usize> = Vec::new();
++    for p in &ptrs {
++        if let Some(k) = vmas.iter().position(|v| v.0 <= *p && *p < v.1) {
++            mapped += 1;
++            if !distinct.contains(&k) {
++                distinct.push(k);
++                let v = vmas[k];
++                if v.2 {
++                    nh += 1;
++                }
++                if v.3 {
++                    hg += 1;
++                }
++                ah += v.4;
++            }
++        }
++    }
++    free_all(run, blocks);
++    eprintln!(
++        "ORACLE {{\"arm\":\"{}\",\"pointers\":{N},\"mapped\":{mapped},\"vmas\":{},\"nh\":{nh},\"hg\":{hg},\"anon_huge_kib\":{}}}",
++        a_arm_name(run.arm),
++        distinct.len(),
++        ah / 1024,
++    );
++}
++
++#[cfg(target_os = "linux")]
++fn a_arm_name(arm: Arm) -> &'static str {
++    match arm {
++        Arm::Sefer => "sefer",
++        Arm::SeferPool => "sefer_pool",
++        Arm::Mi => "mi",
++        Arm::Sys => "sys",
++    }
++}
++
+ /// The largest `anon_huge_bytes` seen at a live peak (before a free-all).
+ static ANON_HUGE_PEAK: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+ 
+ fn free_all(run: &mut Run, v: Blocks) {
+-    ANON_HUGE_PEAK.fetch_max(anon_huge_bytes(), std::sync::atomic::Ordering::Relaxed);
++    sample_anon_huge_peak();
+     let t = run.prof.is_some().then(Instant::now);
+     run.teardown = true;
+     let n = v.len() as u64;
+@@ -695,6 +808,18 @@ pub(super) fn run_main() {
+             }
+             free_all(&mut run, v);
+         }
++        "oracle" => {
++            #[cfg(target_os = "linux")]
++            {
++                oracle_below_minimum(&mut run);
++            }
++            #[cfg(not(target_os = "linux"))]
++            {
++                let _ = &mut run;
++                eprintln!("ORACLE {{\"arm\":\"unsupported\",\"pointers\":0,\"mapped\":0,\"vmas\":0,\"nh\":0,\"hg\":0,\"anon_huge_kib\":0}}");
++                std::process::exit(2);
++            }
++        }
+         "burst" => {
+             for _ in 0..(6_000.0 * scale) as usize {
+                 burst(&mut run, &mut r);
