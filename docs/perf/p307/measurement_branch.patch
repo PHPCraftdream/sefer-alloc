@@ -1,0 +1,498 @@
+diff --git a/.github/p307/run_one.py b/.github/p307/run_one.py
+new file mode 100644
+index 00000000..9255301b
+--- /dev/null
++++ b/.github/p307/run_one.py
+@@ -0,0 +1,61 @@
++#!/usr/bin/env python3
++"""Run one G1 judge child and record its wait4 resource usage as one JSON line.
++
++Task #307 paired pool-arms slot; modeled verbatim on `.github/p300/run_one.py`.
++Usage: run_one.py <binary> <scenario> <judge-arm> <seed> <scale> <rep> <position> <logical-arm> <thp-mode>
++The child must exit successfully and emit exactly one JSON record. No repository
++files are written by this helper; stdout is the JSONL evidence stream.
++"""
++import json
++import os
++import subprocess
++import sys
++import tempfile
++import time
++
++(binary, scenario, judge_arm, seed, scale, rep, position, logical_arm,
++ thp_mode) = sys.argv[1:10]
++errf = tempfile.TemporaryFile()
++t0 = time.perf_counter()
++proc = subprocess.Popen(
++    [binary, scenario, judge_arm, seed, scale],
++    stdout=subprocess.PIPE,
++    stderr=errf,
++)
++stdout = proc.stdout.read()
++_, status, usage = os.wait4(proc.pid, 0)
++wall_s = time.perf_counter() - t0
++if status != 0:
++    errf.seek(0)
++    sys.stderr.write(errf.read().decode("utf8", "replace"))
++    raise SystemExit(f"judge exited with wait status {status}")
++lines = [line for line in stdout.decode("utf8").splitlines() if line.startswith("{")]
++if len(lines) != 1:
++    raise SystemExit(f"expected one JSON record, got {len(lines)}")
++record = json.loads(lines[0])
++if record.get("scenario") != scenario or record.get("arm") != judge_arm:
++    raise SystemExit("judge scenario/arm does not match invocation")
++if float(record.get("scale", -1)) != float(scale) or int(record.get("seed", -1)) != int(seed):
++    raise SystemExit("judge scale/seed does not match invocation")
++print(json.dumps({
++    "rep": int(rep),
++    "position": int(position),
++    "label": logical_arm,
++    "arm": logical_arm,
++    "judge_arm": judge_arm,
++    "scenario": scenario,
++    "seed": int(seed),
++    "scale": float(scale),
++    "thp_mode": thp_mode,
++    "wall_s": wall_s,
++    "rusage": {
++        "utime_s": usage.ru_utime,
++        "stime_s": usage.ru_stime,
++        "maxrss_kib": usage.ru_maxrss,
++        "minflt": usage.ru_minflt,
++        "majflt": usage.ru_majflt,
++        "nvcsw": usage.ru_nvcsw,
++        "nivcsw": usage.ru_nivcsw,
++    },
++    "rec": record,
++}, separators=(",", ":")))
+diff --git a/.github/workflows/g1-leafpool-paired.yml b/.github/workflows/g1-leafpool-paired.yml
+index 4aa1c9fb..3cefadbb 100644
+--- a/.github/workflows/g1-leafpool-paired.yml
++++ b/.github/workflows/g1-leafpool-paired.yml
+@@ -1,13 +1,24 @@
+ name: g1-leafpool-paired
+ 
+-# Sidecar leaf chunks on a hosted Linux runner (#238, source A): the class-code tables of the G1 growth scenarios were
+-# taken from glibc malloc in 4 KiB chunks and first touched at 4 KiB (docs/perf/P237_G1_LINUX_ATTRIBUTION.md section
+-# 3.1). Leaf chunks with index `POOL_FROM_CHUNK` or higher now come from a process-wide pool of 2 MiB slabs advised
+-# MADV_HUGEPAGE. This workflow builds the judge once per value of that constant (rewritten in the runner's working
+-# copy only): `b` = usize::MAX (pool off), `p16` and `p4` (the shipped value). Arms `b`, `p16`, `p4`, `ctl` (the `b`
+-# binary again: the noise floor) and `mi` (mimalloc) run in a rotated order per scenario and repetition, one process per
+-# run. Manual only (`workflow_dispatch`); no source change is committed; the raw JSON lines are uploaded. The measured
+-# run of docs/perf/P253_G1_LEAFPOOL_LINUX.md used this file's steps from the branch that introduced the pool.
++# Task #307 measurement slot (manual only, `workflow_dispatch`): the small-segment
++# empty-pool retention axis of the G1 judge, paired ABBA-style rotation on a hosted
++# Linux runner. Production judge build only (`--features production`); the oracle
++# counters come from a separate one-pass build with `internals bench-internals`
++# (production already carries `alloc-decommit` and `small-pool-adaptive`), as in
++# g1-thp-paired. Arms: `def` = plain `SeferAlloc::new()` production defaults
++# (baseline pool 4 / 16 MiB, adaptive default ceiling 64 segments / 256 MiB; the
++# example is rebuilt with `WJ_SEFER_STOCK=1`, a build-time example-only knob),
++# `np` = no-pool (`WJ_POOL=0`: `pool_segments 0` AND adaptive ceiling 0),
++# `hi` = higher ceiling (`WJ_POOL=256`: 256 segments / 1 GiB, both knobs moved
++# together) — included in the paired rotation ONLY if the activation oracle
++# `p222_reuse_delta > 0` fires in the counters evidence pass; otherwise the
++# report must label it identical-to-default and NOT present it as measured,
++# `ctl` = the `def` binary run again (noise floor), `mi` = mimalloc through the
++# same judge. Scenarios: phase, wild, grow1k, regrow, large (control).
++# Primary scale 1, seed 1, 9 repetitions; THP `always` and `madvise` set with a
++# privileged write and read back (P300 pattern). Per run `.github/p307/run_one.py`
++# records the judge JSON plus wait4 user/kernel CPU, minor faults and peak RSS.
++# Raw JSONL, counters evidence, machine/build identity and sha256 are uploaded.
+ 
+ on:
+   workflow_dispatch:
+@@ -17,64 +28,187 @@ permissions:
+ 
+ jobs:
+   sweep:
+-    name: G1 leaf pool, paired rotation (Linux)
++    name: G1 small-pool arms, paired rotation (Linux)
+     runs-on: ubuntu-latest
+-    timeout-minutes: 90
++    timeout-minutes: 120
+     steps:
+       - uses: actions/checkout@v5
+       - uses: dtolnay/rust-toolchain@stable
+-      - name: Record the machine
++      - name: Record the machine and build identity
+         run: |
+-          uname -a
+-          nproc
+-          grep -m1 'model name' /proc/cpuinfo
+-          grep -E 'MemTotal|MemAvailable' /proc/meminfo
+-          cat /sys/kernel/mm/transparent_hugepage/enabled || true
+-          cat /sys/kernel/mm/transparent_hugepage/defrag || true
+-          git rev-parse HEAD
+-      - name: Build one binary per pool threshold
++          mkdir -p out/paired
++          {
++            uname -a
++            nproc
++            grep -m1 'model name' /proc/cpuinfo
++            grep -E 'MemTotal|MemAvailable' /proc/meminfo
++            printf 'THP enabled: '
++            cat /sys/kernel/mm/transparent_hugepage/enabled
++            printf 'THP defrag: '
++            cat /sys/kernel/mm/transparent_hugepage/defrag
++            git rev-parse HEAD
++            git rev-parse 'HEAD^{tree}'
++            rustc -V
++            cargo -V
++          } | tee out/paired/machine.txt
++      # Build-time `option_env!` knobs (`WJ_SEFER_STOCK`, `WJ_POOL`) are only
++      # read when the example actually recompiles, and cargo does not track
++      # arbitrary environment variables in its fingerprint, so each of the six
++      # builds first `touch`es `examples/g1_wild_judge.rs` to invalidate the
++      # example's mtime-based fingerprint and force a recompile of the example
++      # crate itself (dependencies are compiled once into the shared default
++      # `CARGO_TARGET_DIR`, exactly the P300 `g1-thp-paired` pattern). The
++      # touched example is rebuilt and copied out immediately after each build,
++      # before the next arm's build can overwrite it in the shared target dir.
++      - name: Build one production judge binary per pool arm
+         run: |
+-          mkdir -p target/g1-leafpool-paired/bin
+-          C=crates/core/sefer-segment/src/segment/remote_bitmap/sidecar_bitmap/leaf_classes.rs
+-          grep -n 'POOL_FROM_CHUNK: usize = 4; // SWEEP' "$C"
+-          for spec in "b:usize::MAX" "p16:16" "p4:4"; do
+-            label=${spec%%:*}; val=${spec#*:}
+-            sed -i "s/POOL_FROM_CHUNK: usize = [A-Za-z0-9:_]*; \/\/ SWEEP/POOL_FROM_CHUNK: usize = $val; \/\/ SWEEP/" "$C"
+-            grep -n '// SWEEP' "$C" | tee "target/g1-leafpool-paired/value-$label.txt"
+-            grep -q "POOL_FROM_CHUNK: usize = $val; // SWEEP" "$C"
+-            cargo build --release --example g1_wild_judge --features production
+-            cp target/release/examples/g1_wild_judge "target/g1-leafpool-paired/bin/v$label"
++          set -euo pipefail
++          mkdir -p target/p307/bin
++          # def: plain production defaults (WJ_SEFER_STOCK makes the `sefer`
++          # judge arm a plain SeferAlloc::new()).
++          touch examples/g1_wild_judge.rs
++          WJ_SEFER_STOCK=1 cargo build --release -q --example g1_wild_judge --features production
++          cp target/release/examples/g1_wild_judge target/p307/bin/def
++          # np: no pool at all (pool_segments 0 and adaptive ceiling 0).
++          touch examples/g1_wild_judge.rs
++          WJ_POOL=0 cargo build --release -q --example g1_wild_judge --features production
++          cp target/release/examples/g1_wild_judge target/p307/bin/np
++          # hi: higher ceiling, 256 segments / 1 GiB (measured only if activated).
++          touch examples/g1_wild_judge.rs
++          WJ_POOL=256 cargo build --release -q --example g1_wild_judge --features production
++          cp target/release/examples/g1_wild_judge target/p307/bin/hi
++          sha256sum target/p307/bin/* | tee out/paired/bin.sha256
++      - name: Build the counters binaries (internals bench-internals)
++        run: |
++          set -euo pipefail
++          # edef: same env as `def`.
++          touch examples/g1_wild_judge.rs
++          WJ_SEFER_STOCK=1 cargo build --release -q --example g1_wild_judge --features "production internals bench-internals"
++          cp target/release/examples/g1_wild_judge target/p307/bin/edef
++          # enp: same env as `np`.
++          touch examples/g1_wild_judge.rs
++          WJ_POOL=0 cargo build --release -q --example g1_wild_judge --features "production internals bench-internals"
++          cp target/release/examples/g1_wild_judge target/p307/bin/enp
++          # ehi: same env as `hi`.
++          touch examples/g1_wild_judge.rs
++          WJ_POOL=256 cargo build --release -q --example g1_wild_judge --features "production internals bench-internals"
++          cp target/release/examples/g1_wild_judge target/p307/bin/ehi
++          sha256sum target/p307/bin/edef target/p307/bin/enp target/p307/bin/ehi | tee -a out/paired/bin.sha256
++      - name: Mechanism evidence (counters build, once per arm and scenario)
++        run: |
++          set -euo pipefail
++          B=target/p307/bin
++          out=out/paired/evidence.jsonl
++          : > "$out"
++          for sc in phase wild grow1k regrow large; do
++            python3 .github/p307/run_one.py "$B/edef" "$sc" sefer 1 1 0 0 def static >> "$out"
++            python3 .github/p307/run_one.py "$B/enp" "$sc" sefer_pool 1 1 0 1 np static >> "$out"
++            python3 .github/p307/run_one.py "$B/ehi" "$sc" sefer_pool 1 1 0 2 hi static >> "$out"
+           done
+-          git status --short
+-          sha256sum target/g1-leafpool-paired/bin/* | tee target/g1-leafpool-paired/bin.sha256
+-      - name: Paired rotation
++          cat "$out"
++          node -e '
++            const fs = require("fs");
++            const rows = fs.readFileSync("out/paired/evidence.jsonl", "utf8")
++              .split(/\r?\n/).filter(Boolean).map((l) => JSON.parse(l));
++            const pool = rows.filter((r) => r.label === "np");
++            const high = rows.filter((r) => r.label === "hi");
++            for (const r of rows) {
++              if (r.rec.config_conflicts !== 0) throw new Error(`config_conflicts=${r.rec.config_conflicts} in ${r.label}/${r.scenario}`);
++            }
++            for (const r of pool) {
++              if (r.rec.p222_pool_res !== 0 || r.rec.p222_adaptive_ceiling_resolved !== 0)
++                throw new Error(`np resolved pool not 0: ${r.scenario}`);
++              if (r.rec.p222_reuse_delta !== 0)
++                throw new Error(`np reuse delta ${r.rec.p222_reuse_delta} in ${r.scenario}: no pool must not activate`);
++            }
++            const def = rows.filter((r) => r.label === "def");
++            for (const r of def) {
++              if (r.rec.p222_pool_res !== 4 || r.rec.p222_adaptive_ceiling_resolved !== 64)
++                throw new Error(`def resolved pool values not stock: ${r.scenario}`);
++            }
++            for (const r of high) {
++              if (r.rec.p222_pool_res !== 256 || r.rec.p222_adaptive_ceiling_resolved !== 256)
++                throw new Error(`hi resolved pool values not hi (256/256): ${r.scenario}`);
++            }
++            // Activation oracle: the higher-ceiling arm is measured iff
++            // `p222_reuse_delta > 0` fires in AT LEAST ONE valid evidence
++            // scenario (config_conflicts==0 and all resolved readbacks are
++            // already enforced above for every row/scenario).
++            const activated = high.length > 0 && high.some((r) => r.rec.p222_reuse_delta > 0);
++            fs.writeFileSync("out/paired/high_activated.txt", activated ? "yes\n" : "no\n");
++            for (const r of high) {
++              console.log(`hi ${r.scenario}: reuse_delta=${r.rec.p222_reuse_delta} pool_res=${r.rec.p222_pool_res} ceiling=${r.rec.p222_adaptive_ceiling_resolved} seg_released_delta=${r.rec.p222_seg_released_delta}`);
++            }
++            console.log(`high arm activated: ${activated}`);
++          '
++      - name: Paired rotation (always, then madvise)
+         run: |
+-          out=target/g1-leafpool-paired/raw.jsonl
+-          B=target/g1-leafpool-paired/bin
+-          scs=(grow64 grow1k growmix regrow wild phase)
+-          labels=(b p16 p4 ctl mi)
+-          for rep in 1 2 3 4 5 6 7 8 9; do
+-            for si in 0 1 2 3 4 5; do
+-              sc=${scs[$si]}
+-              for k in 0 1 2 3 4; do
+-                label=${labels[$(( (rep + si + k) % 5 ))]}
+-                case "$label" in
+-                  b|p16|p4) cmd="$B/v$label $sc sefer 1 1" ;;
+-                  ctl) cmd="$B/vb $sc sefer 1 1" ;;
+-                  mi) cmd="$B/vb $sc mi 1 1" ;;
+-                esac
+-                $cmd | sed "s/^{/{\"rep\":$rep,\"label\":\"$label\",/" >> "$out"
++          set -euo pipefail
++          B=target/p307/bin
++          out=out/paired/raw.jsonl
++          scs=(phase wild grow1k regrow large)
++          if [ "$(cat out/paired/high_activated.txt)" = "yes" ]; then
++            labels=(def np hi ctl mi)
++          else
++            # Activation oracle did not fire: the higher-ceiling arm is NOT run
++            # in the paired rotation and must be reported as identical-to-
++            # default (not measured), never as a measured comparison.
++            labels=(def np ctl mi)
++          fi
++          n=${#labels[@]}
++          for mode in always madvise; do
++            printf '%s\n' "$mode" | sudo tee /sys/kernel/mm/transparent_hugepage/enabled >/dev/null
++            printf '%s\n' "$mode" | sudo tee /sys/kernel/mm/transparent_hugepage/defrag >/dev/null
++            active=$(cat /sys/kernel/mm/transparent_hugepage/enabled)
++            defrag=$(cat /sys/kernel/mm/transparent_hugepage/defrag)
++            printf 'paired THP requested=%s observed_enabled=%s defrag=%s\n' "$mode" "$active" "$defrag" | tee -a out/paired/machine.txt
++            grep -q "\[$mode\]" <<< "$active" || {
++              echo "THP mode $mode not observed active after privileged write"; exit 1; }
++            for rep in 1 2 3 4 5 6 7 8 9; do
++              for si in 0 1 2 3 4; do
++                sc=${scs[$si]}
++                for k in $(seq 0 $(( n - 1 ))); do
++                  label=${labels[$(( (rep + si + k) % n ))]}
++                  case "$label" in
++                    def) cmd="$B/def $sc sefer 1 1" ;;
++                    np) cmd="$B/np $sc sefer_pool 1 1" ;;
++                    hi) cmd="$B/hi $sc sefer_pool 1 1" ;;
++                    ctl) cmd="$B/def $sc sefer 1 1" ;;
++                    mi) cmd="$B/def $sc mi 1 1" ;;
++                  esac
++                  python3 .github/p307/run_one.py $cmd "$rep" "$k" "$label" "$mode" >> "$out"
++                done
+               done
++              echo "mode=$mode rep=$rep complete; rows=$(wc -l < "$out")"
+             done
+-            echo "repetition $rep done: $(wc -l < "$out") lines"
+           done
++          expected=$((2 * 9 * 5 * n))
++          actual=$(wc -l < "$out")
++          echo "expected=$expected actual=$actual"
++          [ "$actual" -eq "$expected" ]
++      - name: Reduce the raw evidence to the report
++        run: |
++          set -euo pipefail
++          node docs/perf/p307/decomp_report.mjs \
++            --native out/paired/raw.jsonl \
++            --evidence out/paired/evidence.jsonl \
++            --csv out/paired/report.csv \
++            | tee out/paired/report.md
++          node docs/perf/p307/decomp_report.mjs \
++            --native out/paired/raw.jsonl \
++            --evidence out/paired/evidence.jsonl \
++            --check out/paired/report.md
+       - name: Upload the raw evidence
+         if: always()
+         uses: actions/upload-artifact@v6
+         with:
+-          name: g1-leafpool-paired-${{ github.run_id }}
++          name: g1-pool-arms-paired-${{ github.run_id }}
+           path: |
+-            target/g1-leafpool-paired/raw.jsonl
+-            target/g1-leafpool-paired/value-*.txt
+-            target/g1-leafpool-paired/bin.sha256
++            out/paired/raw.jsonl
++            out/paired/evidence.jsonl
++            out/paired/machine.txt
++            out/paired/bin.sha256
++            out/paired/high_activated.txt
++            out/paired/report.md
++            out/paired/report.csv
+           retention-days: 30
+diff --git a/examples/g1_wild_judge/enabled.rs b/examples/g1_wild_judge/enabled.rs
+index c6b0476c..b451a2cc 100644
+--- a/examples/g1_wild_judge/enabled.rs
++++ b/examples/g1_wild_judge/enabled.rs
+@@ -10,21 +10,31 @@ use std::time::Instant;
+ #[cfg(feature = "small-pool-adaptive")]
+ const ADAPTIVE_OFF: bool = option_env!("WJ_SMALL_POOL_ADAPTIVE_OFF").is_some();
+ 
++/// Build-time stock-default arm (`WJ_SEFER_STOCK=1`): the `sefer` judge arm
++/// becomes plain `SeferAlloc::new()` (production defaults, adaptive ceiling 64)
++/// instead of the pinned 4/16 MiB + adaptive-32 config. Off by default.
+ #[cfg(feature = "small-pool-adaptive")]
+-static SEFER: sefer_alloc::SeferAlloc = sefer_alloc::SeferAlloc::with_config(
+-    sefer_alloc::LargeCacheConfig::DEFAULT.pool(match ADAPTIVE_OFF {
+-        true => sefer_alloc::SmallSegmentPoolConfig::new()
+-            .pool_segments(4)
+-            .pool_byte_cap(4 << 22)
+-            .adaptive_pool_segments(4)
+-            .adaptive_pool_byte_cap(4 << 22),
+-        false => sefer_alloc::SmallSegmentPoolConfig::new()
+-            .pool_segments(4)
+-            .pool_byte_cap(4 << 22)
+-            .adaptive_pool_segments(32)
+-            .adaptive_pool_byte_cap(32 << 22),
+-    }),
+-);
++const SEFER_STOCK: bool = option_env!("WJ_SEFER_STOCK").is_some();
++
++#[cfg(feature = "small-pool-adaptive")]
++static SEFER: sefer_alloc::SeferAlloc = if SEFER_STOCK {
++    sefer_alloc::SeferAlloc::new()
++} else {
++    sefer_alloc::SeferAlloc::with_config(
++        sefer_alloc::LargeCacheConfig::DEFAULT.pool(match ADAPTIVE_OFF {
++            true => sefer_alloc::SmallSegmentPoolConfig::new()
++                .pool_segments(4)
++                .pool_byte_cap(4 << 22)
++                .adaptive_pool_segments(4)
++                .adaptive_pool_byte_cap(4 << 22),
++            false => sefer_alloc::SmallSegmentPoolConfig::new()
++                .pool_segments(4)
++                .pool_byte_cap(4 << 22)
++                .adaptive_pool_segments(32)
++                .adaptive_pool_byte_cap(32 << 22),
++        }),
++    )
++};
+ #[cfg(not(feature = "small-pool-adaptive"))]
+ static SEFER: sefer_alloc::SeferAlloc = sefer_alloc::SeferAlloc::new();
+ /// Pool size of the `sefer_pool` arm in segments: `WJ_POOL=<n>` at build time
+@@ -590,6 +600,15 @@ fn burst(run: &mut Run, r: &mut Rng) {
+     }
+ }
+ 
++// Task #307: shorthand for the repeated P222 readback cfg gates.
++#[allow(unused_macros)]
++macro_rules! p222_cfg {
++    ($($f:ident = $v:literal),*; $s:stmt) => {
++        #[cfg(all($($f = $v),*))]
++        $s;
++    };
++}
++
+ pub(super) fn run_main() {
+     let a: Vec<String> = std::env::args().collect();
+     assert!(
+@@ -621,8 +640,11 @@ pub(super) fn run_main() {
+         teardown: false,
+     };
+     #[cfg(all(feature = "internals", feature = "bench-internals"))]
++    // Task #307: snapshot the selected arm's allocator (sefer_pool binds
++    // `SEFER_POOL`), so the reuse-delta window brackets the selected arm.
+     let _reuse_before = match arm {
+         Arm::Sefer => SEFER.dbg_current_small_pool_reuses(),
++        Arm::SeferPool => SEFER_POOL.dbg_current_small_pool_reuses(),
+         _ => 0,
+     };
+     #[cfg(not(all(feature = "internals", feature = "bench-internals")))]
+@@ -676,6 +698,8 @@ pub(super) fn run_main() {
+                 post_shrink_rss = proc_memstat::snapshot().rss / 1024;
+                 if matches!(arm, Arm::Sefer) {
+                     partial_pool = SEFER.dbg_current_pooled_count();
++                } else if matches!(arm, Arm::SeferPool) {
++                    partial_pool = SEFER_POOL.dbg_current_pooled_count();
+                 }
+             }
+             grow_mix(&mut run, &mut r, half, &mut keep);
+@@ -756,28 +780,14 @@ pub(super) fn run_main() {
+     #[cfg(not(all(feature = "internals", feature = "bench-internals")))]
+     let pool_res = 0usize;
+     let pool_req = POOL_N;
+-    // P222 evidence is a separate diagnostic namespace; read back this thread's
+-    // baseline SEFER pool independently of the legacy sefer_pool result above.
+-    #[cfg(all(
+-        feature = "internals",
+-        feature = "bench-internals",
+-        feature = "alloc-decommit"
+-    ))]
+-    let p222_pool_res = SEFER.dbg_current_pool_cap();
+-    #[cfg(all(
+-        feature = "internals",
+-        feature = "bench-internals",
+-        feature = "alloc-decommit",
+-        feature = "small-pool-adaptive"
+-    ))]
+-    let p222_adaptive_ceiling_resolved = SEFER.dbg_current_adaptive_pool_ceiling();
+-    #[cfg(all(
+-        feature = "internals",
+-        feature = "bench-internals",
+-        feature = "alloc-decommit",
+-        feature = "small-pool-adaptive"
+-    ))]
+-    let p222_adaptive_ceiling_req = if ADAPTIVE_OFF { 4 } else { 32 };
++    // P222 evidence is a separate diagnostic namespace; read back the pool of
++    // the selected allocator arm (`sefer` -> `SEFER`, `sefer_pool` ->
++    // `SEFER_POOL`), independently of the legacy sefer_pool result above.
++    p222_cfg!(feature = "internals", feature = "bench-internals", feature = "alloc-decommit"; let p222_pool_res = match arm { Arm::Sefer => SEFER.dbg_current_pool_cap(), Arm::SeferPool => SEFER_POOL.dbg_current_pool_cap(), _ => 0 });
++    // Task #307: resolved adaptive ceiling of the SELECTED allocator arm
++    // (`sefer_pool` binds `SEFER_POOL`, so the readback goes through it).
++    p222_cfg!(feature = "internals", feature = "bench-internals", feature = "alloc-decommit"; let p222_adaptive_ceiling_resolved = match arm { Arm::Sefer => SEFER.dbg_current_adaptive_pool_ceiling(), Arm::SeferPool => SEFER_POOL.dbg_current_adaptive_pool_ceiling(), _ => 0 });
++    p222_cfg!(feature = "internals", feature = "bench-internals", feature = "alloc-decommit", feature = "small-pool-adaptive"; let p222_adaptive_ceiling_req = if matches!(arm, Arm::SeferPool) { POOL_N } else if SEFER_STOCK { 64 } else if ADAPTIVE_OFF { 4 } else { 32 });
+     #[cfg(all(
+         feature = "internals",
+         feature = "bench-internals",
+@@ -792,14 +802,11 @@ pub(super) fn run_main() {
+         not(feature = "small-pool-adaptive")
+     ))]
+     let p222_adaptive_ceiling_resolved = p222_pool_res;
+-    #[cfg(all(
+-        feature = "internals",
+-        feature = "bench-internals",
+-        feature = "alloc-decommit"
+-    ))]
+-    let reuse_delta = SEFER
+-        .dbg_current_small_pool_reuses()
+-        .saturating_sub(_reuse_before);
++    // Requested baseline pool: 4 `sefer`, POOL_N `sefer_pool`, else 0.
++    p222_cfg!(feature = "internals", feature = "bench-internals", feature = "alloc-decommit"; let p222_pool_req = match arm { Arm::Sefer => 4, Arm::SeferPool => POOL_N, _ => 0 });
++    // Reuse-delta window closes over the SELECTED allocator arm, matching the
++    // `_reuse_before` snapshot taken before the run.
++    p222_cfg!(feature = "internals", feature = "bench-internals", feature = "alloc-decommit"; let reuse_delta = match arm { Arm::Sefer => SEFER.dbg_current_small_pool_reuses().saturating_sub(_reuse_before), Arm::SeferPool => SEFER_POOL.dbg_current_small_pool_reuses().saturating_sub(_reuse_before), _ => 0 });
+     #[cfg(all(feature = "bench-internals", not(feature = "numa-aware")))]
+     let (thp_res, thp_hinted) = if matches!(arm, Arm::SeferPool) {
+         (
+@@ -816,7 +823,7 @@ pub(super) fn run_main() {
+         );
+     #[cfg(all(feature = "internals", feature = "bench-internals", feature = "alloc-decommit"))]
+         let os = format!(
+-            "{os},\"p222_pool_req\":4,\"p222_pool_res\":{p222_pool_res},\"p222_adaptive_ceiling_req\":{p222_adaptive_ceiling_req},\"p222_adaptive_ceiling_resolved\":{p222_adaptive_ceiling_resolved}"
++            "{os},\"p222_pool_req\":{p222_pool_req},\"p222_pool_res\":{p222_pool_res},\"p222_adaptive_ceiling_req\":{p222_adaptive_ceiling_req},\"p222_adaptive_ceiling_resolved\":{p222_adaptive_ceiling_resolved}"
+         );
+     // Path activation of TH-1 (Linux): huge-page-backed bytes at the live
+     // peak and at the end of the run.
+@@ -904,7 +911,7 @@ pub(super) fn run_main() {
+         feature = "bench-internals",
+         feature = "alloc-decommit"
+     ))]
+-    println!("RESULT p222_pool_req=4");
++    println!("RESULT p222_pool_req={p222_pool_req}");
+     #[cfg(all(
+         feature = "internals",
+         feature = "bench-internals",
