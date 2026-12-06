@@ -313,52 +313,12 @@ unsafe fn verify_canary(ptr: *mut u8, size: usize) -> (bool, u64, u64) {
     (head == CANARY && tail == CANARY, head, tail)
 }
 
-// ── getrusage(RUSAGE_SELF) phase snapshots (Linux-only; null off-Linux) ─────
+// ── Phase-boundary snapshots: getrusage + /proc/self/smaps_rollup ──────────
 
-#[cfg(target_os = "linux")]
-mod rusage_snapshot {
-    use std::os::raw::c_long;
-
-    #[repr(C)]
-    struct TimeVal {
-        tv_sec: c_long,
-        tv_usec: c_long,
-    }
-    /// Linux `struct rusage`: two timevals then 14 `long`s; `.2[4]` is
-    /// `ru_minflt`, `.2[5]` is `ru_majflt` (glibc layout).
-    #[repr(C)]
-    struct RUsage(TimeVal, TimeVal, [c_long; 14]);
-    const RUSAGE_SELF: i32 = 0; // RUSAGE_SELF on Linux
-    extern "C" {
-        fn getrusage(who: i32, usage: *mut RUsage) -> i32;
-    }
-
-    /// All-threads snapshot: (minflt, majflt, utime_us, stime_us).
-    pub fn snapshot() -> (u64, u64, u64, u64) {
-        // SAFETY: all-`c_long` POD (no references, no niches); glibc
-        // overwrites every field.
-        let mut u: RUsage = unsafe { core::mem::zeroed() };
-        // SAFETY: `&mut u` is valid, writable, and glibc-laid-out.
-        let rc = unsafe { getrusage(RUSAGE_SELF, &mut u) };
-        assert_eq!(rc, 0, "getrusage failed");
-        let utime_us = u.0.tv_sec as u64 * 1_000_000 + u.0.tv_usec.max(0) as u64;
-        let stime_us = u.1.tv_sec as u64 * 1_000_000 + u.1.tv_usec.max(0) as u64;
-        (
-            u.2[4].max(0) as u64,
-            u.2[5].max(0) as u64,
-            utime_us,
-            stime_us,
-        )
-    }
-}
-
-#[cfg(not(target_os = "linux"))]
-mod rusage_snapshot {
-    /// Off-Linux: JSON null per the rp2 convention.
-    pub fn snapshot() -> (u64, u64, u64, u64) {
-        (0, 0, 0, 0)
-    }
-}
+#[path = "p313_fault_probe/rusage.rs"]
+mod rusage_snapshot;
+#[path = "p313_fault_probe/smaps.rs"]
+mod smaps_snapshot;
 
 /// One phase-boundary rusage snapshot pair → JSON-renderable deltas.
 fn phase_delta(before: (u64, u64, u64, u64), after: (u64, u64, u64, u64)) -> [Option<u64>; 4] {
@@ -532,6 +492,12 @@ struct PhaseReport {
     setup: [Option<u64>; 4], // minflt, majflt, utime_us, stime_us
     timed: [Option<u64>; 4],
     teardown: [Option<u64>; 4],
+    /// Task #314: smaps_rollup deltas per phase, taken at the SAME boundaries
+    /// as the rusage snapshots (never inside the timed region). `None` =
+    /// unavailable (non-Linux, unreadable file, missing/invalid field).
+    setup_maps: smaps_snapshot::SmapsPhase,
+    timed_maps: smaps_snapshot::SmapsPhase,
+    teardown_maps: smaps_snapshot::SmapsPhase,
     /// Realloc detail counters. `moved` / `total` are PLAIN non-negative
     /// integers for both arms (zero cells report 0); `inplace_large` /
     /// `inplace_small` / `fastpath_decline` are Sefer-only dbg counters
@@ -565,14 +531,18 @@ fn run_cell_measured(arm: Arm, cell: Cell) -> PhaseReport {
     };
 
     let r0 = rusage_snapshot::snapshot();
+    let s0 = smaps_snapshot::snapshot();
 
     // SETUP phase (untimed).
     let mut phase = Phase::new(cell);
     let r1 = phase.setup(arm);
+    let s1 = smaps_snapshot::snapshot();
     // TIMED phase.
     let (r2, elapsed_ns, checksum, ops, moved, reloc_total) = phase.timed(arm);
+    let s2 = smaps_snapshot::snapshot();
     // TEARDOWN phase (untimed).
     let r3 = phase.teardown(arm);
+    let s3 = smaps_snapshot::snapshot();
 
     // Sefer snapshot POST — after the timer has stopped.
     #[cfg(feature = "alloc-stats")]
@@ -610,6 +580,9 @@ fn run_cell_measured(arm: Arm, cell: Cell) -> PhaseReport {
         setup: phase_delta(r0, r1),
         timed: phase_delta(r1, r2),
         teardown: phase_delta(r2, r3),
+        setup_maps: smaps_snapshot::SmapsPhase::delta(s0, s1),
+        timed_maps: smaps_snapshot::SmapsPhase::delta(s1, s2),
+        teardown_maps: smaps_snapshot::SmapsPhase::delta(s2, s3),
         moved,
         reloc_total,
         inplace_large: reloc_delta_opt(reloc_pre, reloc_post, 0),
@@ -885,24 +858,36 @@ fn emit(r: &PhaseReport, arm: Arm, cell: Cell) {
     let (smf, smj, sut, sst) = (r.setup[0], r.setup[1], r.setup[2], r.setup[3]);
     let (tmf, tmj, tut, tst) = (r.timed[0], r.timed[1], r.timed[2], r.timed[3]);
     let (dmf, dmj, dut, dst) = (r.teardown[0], r.teardown[1], r.teardown[2], r.teardown[3]);
+    let opt = |v: Option<u64>| opt_u64_json(v);
+    let mp = |p: &smaps_snapshot::SmapsPhase| {
+        (
+            opt(p.rss_kb_delta),
+            opt(p.anon_huge_kb_delta),
+            opt(p.anon_huge_kb_end),
+        )
+    };
+    let (sr, shd, she) = mp(&r.setup_maps);
+    let (tr, thd, the) = mp(&r.timed_maps);
+    let (dr, dhd, dhe) = mp(&r.teardown_maps);
     let ns_per_op = r.ns as f64 / r.ops as f64;
     let sefer_json = match &r.stats_delta_json {
         Some(s) => s.clone(),
         None => "null".to_string(),
     };
-    let opt = |v: Option<u64>| opt_u64_json(v);
     // Exact driver/reducer contract: top-level keys in this exact set;
-    // phases:{setup,timed,teardown} each with EXACTLY the four rusage delta
-    // metrics; realloc with EXACTLY six fields — moved/total integers,
+    // phases:{setup,timed,teardown} each with the four rusage delta metrics
+    // plus the task-#314 smaps fields (rss_kb_delta, anon_huge_kb_delta,
+    // anon_huge_kb_end; JSON null when unavailable); realloc with EXACTLY six
+    // fields — moved/total integers,
     // inplace_large/inplace_small/fastpath_decline integer-or-null
     // (Sefer-only), copied_bytes always null (see the module doc caveat).
     println!(
         concat!(
             r#"{{"arm":"{}","workload":"p313_fault_probe","cell":"{}","ops":{},"#,
             r#""ns_per_op":{:.3},"checksum":"{}","#,
-            r#""phases":{{"setup":{{"minflt":{},"majflt":{},"utime_us":{},"stime_us":{}}},"#,
-            r#""timed":{{"minflt":{},"majflt":{},"utime_us":{},"stime_us":{}}},"#,
-            r#""teardown":{{"minflt":{},"majflt":{},"utime_us":{},"stime_us":{}}}}},"#,
+            r#""phases":{{"setup":{{"minflt":{},"majflt":{},"utime_us":{},"stime_us":{},"rss_kb_delta":{},"anon_huge_kb_delta":{},"anon_huge_kb_end":{}}},"#,
+            r#""timed":{{"minflt":{},"majflt":{},"utime_us":{},"stime_us":{},"rss_kb_delta":{},"anon_huge_kb_delta":{},"anon_huge_kb_end":{}}},"#,
+            r#""teardown":{{"minflt":{},"majflt":{},"utime_us":{},"stime_us":{},"rss_kb_delta":{},"anon_huge_kb_delta":{},"anon_huge_kb_end":{}}}}},"#,
             r#""sefer_stats":{},"#,
             r#""realloc":{{"moved":{},"total":{},"inplace_large":{},"#,
             r#""inplace_small":{},"fastpath_decline":{},"copied_bytes":null}}}}"#
@@ -916,14 +901,23 @@ fn emit(r: &PhaseReport, arm: Arm, cell: Cell) {
         opt(smj),
         opt(sut),
         opt(sst),
+        sr,
+        shd,
+        she,
         opt(tmf),
         opt(tmj),
         opt(tut),
         opt(tst),
+        tr,
+        thd,
+        the,
         opt(dmf),
         opt(dmj),
         opt(dut),
         opt(dst),
+        dr,
+        dhd,
+        dhe,
         sefer_json,
         r.moved,
         r.reloc_total,
