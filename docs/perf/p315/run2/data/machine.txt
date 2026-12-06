@@ -1,0 +1,8 @@
+git HEAD: 3badc21ebe0e85111bccd873aaf1a51bd3d1666f
+rustc: rustc 1.100.1 (20ddd0171 2026-11-25)
+cargo: cargo 1.100.1 (3acc79c0c 2026-11-05)
+cpu: Intel(R) Xeon(R) 6975P-C (4 logical cores)
+os: Linux 7.0.0-1018-aws x86_64 GNU/Linux
+THP enabled: always [madvise] never
+THP defrag: always defer defer+madvise [madvise] never
+binary sha256: ed7e318e9d2ca7044616ae3d63ae35fca80a0690e3cb50047fe19b27e0e0e436
