@@ -1,0 +1,165 @@
+diff --git a/.github/workflows/g1-leafpool-paired.yml b/.github/workflows/g1-leafpool-paired.yml
+index 4aa1c9fb..9fba6fbc 100644
+--- a/.github/workflows/g1-leafpool-paired.yml
++++ b/.github/workflows/g1-leafpool-paired.yml
+@@ -1,13 +1,16 @@
+ name: g1-leafpool-paired
+ 
+-# Sidecar leaf chunks on a hosted Linux runner (#238, source A): the class-code tables of the G1 growth scenarios were
+-# taken from glibc malloc in 4 KiB chunks and first touched at 4 KiB (docs/perf/P237_G1_LINUX_ATTRIBUTION.md section
+-# 3.1). Leaf chunks with index `POOL_FROM_CHUNK` or higher now come from a process-wide pool of 2 MiB slabs advised
+-# MADV_HUGEPAGE. This workflow builds the judge once per value of that constant (rewritten in the runner's working
+-# copy only): `b` = usize::MAX (pool off), `p16` and `p4` (the shipped value). Arms `b`, `p16`, `p4`, `ctl` (the `b`
+-# binary again: the noise floor) and `mi` (mimalloc) run in a rotated order per scenario and repetition, one process per
+-# run. Manual only (`workflow_dispatch`); no source change is committed; the raw JSON lines are uploaded. The measured
+-# run of docs/perf/P253_G1_LEAFPOOL_LINUX.md used this file's steps from the branch that introduced the pool.
++# P318 slot (task #318): proposed replacement CONTENT for
++# .github/workflows/g1-leafpool-paired.yml, to be dispatched manually on a
++# measurement branch (no live .yml on main). One Linux job: builds the P313
++# fault probe and the P318 first-touch probe (release), runs the SAME-JOB
++# paired P313 slice (x1.25 cold/warm cells, arms sefer/mi, 9 reps) and the
++# full P318 driver (4 cells x 9 reps), then reduces both together and
++# uploads raw + reports + machine identity. THP is READ ONLY — never changed.
++# The P313 slice uses the backwards-compatible filtered copy
++# docs/perf/p318/p313_driver_p318slot.py (--cells/--arms, same wait4/rusage
++# and binary-hash recording as the upstream driver); the upstream
++# docs/perf/p313/p313_driver.py has no filtering and is NOT modified.
+ 
+ on:
+   workflow_dispatch:
+@@ -16,65 +19,87 @@ permissions:
+   contents: read
+ 
+ jobs:
+-  sweep:
+-    name: G1 leaf pool, paired rotation (Linux)
++  p318-slot:
++    name: P318 first-touch probe, paired with P313 (Linux)
+     runs-on: ubuntu-latest
+     timeout-minutes: 90
++    env:
++      SLOT: target/p318-slot
+     steps:
+       - uses: actions/checkout@v5
+       - uses: dtolnay/rust-toolchain@stable
+-      - name: Record the machine
++      - name: Build both probes (release)
+         run: |
+-          uname -a
+-          nproc
+-          grep -m1 'model name' /proc/cpuinfo
+-          grep -E 'MemTotal|MemAvailable' /proc/meminfo
+-          cat /sys/kernel/mm/transparent_hugepage/enabled || true
+-          cat /sys/kernel/mm/transparent_hugepage/defrag || true
+-          git rev-parse HEAD
+-      - name: Build one binary per pool threshold
++          mkdir -p "$SLOT"
++          cargo build --release --example p313_fault_probe \
++            --features production,alloc-stats,internals --target-dir "$SLOT"
++          cargo build --release --example p318_first_touch_probe \
++            --features production,alloc-stats,internals --target-dir "$SLOT"
++          cp "$SLOT/release/examples/p313_fault_probe" "$SLOT/p313_fault_probe"
++          cp "$SLOT/release/examples/p318_first_touch_probe" "$SLOT/p318_first_touch_probe"
++      - name: Record the machine identity (read-only THP)
+         run: |
+-          mkdir -p target/g1-leafpool-paired/bin
+-          C=crates/core/sefer-segment/src/segment/remote_bitmap/sidecar_bitmap/leaf_classes.rs
+-          grep -n 'POOL_FROM_CHUNK: usize = 4; // SWEEP' "$C"
+-          for spec in "b:usize::MAX" "p16:16" "p4:4"; do
+-            label=${spec%%:*}; val=${spec#*:}
+-            sed -i "s/POOL_FROM_CHUNK: usize = [A-Za-z0-9:_]*; \/\/ SWEEP/POOL_FROM_CHUNK: usize = $val; \/\/ SWEEP/" "$C"
+-            grep -n '// SWEEP' "$C" | tee "target/g1-leafpool-paired/value-$label.txt"
+-            grep -q "POOL_FROM_CHUNK: usize = $val; // SWEEP" "$C"
+-            cargo build --release --example g1_wild_judge --features production
+-            cp target/release/examples/g1_wild_judge "target/g1-leafpool-paired/bin/v$label"
+-          done
+-          git status --short
+-          sha256sum target/g1-leafpool-paired/bin/* | tee target/g1-leafpool-paired/bin.sha256
+-      - name: Paired rotation
++          model=$(grep -m1 'model name' /proc/cpuinfo | cut -d: -f2 | sed 's/^ //')
++          cores=$(nproc)
++          {
++            echo "git HEAD: $(git rev-parse HEAD)"
++            echo "rustc: $(rustc --version)"
++            echo "cpu: $model ($cores logical cores)"
++            echo "os: $(uname -srmo)"
++            echo "nproc: $cores"
++            lscpu
++            echo "THP enabled: $(cat /sys/kernel/mm/transparent_hugepage/enabled)"
++            echo "THP defrag: $(cat /sys/kernel/mm/transparent_hugepage/defrag)"
++          } > "$SLOT/machine.txt"
++          p313=$(sha256sum "$SLOT/p313_fault_probe" | cut -d' ' -f1)
++          p318=$(sha256sum "$SLOT/p318_first_touch_probe" | cut -d' ' -f1)
++          echo "p313 binary sha256: $p313" >> "$SLOT/machine.txt"
++          echo "p318 binary sha256: $p318" >> "$SLOT/machine.txt"
++          cat "$SLOT/machine.txt"
++      - name: P313 paired slice (x1.25 cold/warm, sefer/mi, 9 reps)
+         run: |
+-          out=target/g1-leafpool-paired/raw.jsonl
+-          B=target/g1-leafpool-paired/bin
+-          scs=(grow64 grow1k growmix regrow wild phase)
+-          labels=(b p16 p4 ctl mi)
+-          for rep in 1 2 3 4 5 6 7 8 9; do
+-            for si in 0 1 2 3 4 5; do
+-              sc=${scs[$si]}
+-              for k in 0 1 2 3 4; do
+-                label=${labels[$(( (rep + si + k) % 5 ))]}
+-                case "$label" in
+-                  b|p16|p4) cmd="$B/v$label $sc sefer 1 1" ;;
+-                  ctl) cmd="$B/vb $sc sefer 1 1" ;;
+-                  mi) cmd="$B/vb $sc mi 1 1" ;;
+-                esac
+-                $cmd | sed "s/^{/{\"rep\":$rep,\"label\":\"$label\",/" >> "$out"
+-              done
+-            done
+-            echo "repetition $rep done: $(wc -l < "$out") lines"
+-          done
++          python3 -I docs/perf/p318/p313_driver_p318slot.py \
++            --bin "$SLOT/p313_fault_probe" \
++            --out "$SLOT/p313_raw.jsonl" \
++            --reps 9 \
++            --cells realloc-x1p25-1mib-copied,realloc-x1p25-1mib-copied-warm \
++            --arms sefer,mi
++      - name: P318 first-touch driver (4 cells, 9 reps)
++        run: |
++          python3 -I docs/perf/p318/p318_driver.py \
++            --bin "$SLOT/p318_first_touch_probe" \
++            --out "$SLOT/p318_raw.jsonl" \
++            --reps 9
++      - name: Reduce, report, selftest, strict re-check
++        run: |
++          gzip -f "$SLOT/p313_raw.jsonl" "$SLOT/p318_raw.jsonl"
++          python3 -I docs/perf/p318/p318_reducer.py --selftest
++          python3 -I docs/perf/p318/p318_reducer.py "$SLOT/p318_raw.jsonl.gz" \
++            --p313 "$SLOT/p313_raw.jsonl.gz" \
++            --report "$SLOT/p318_report.md" --csv "$SLOT/p318_summary.csv"
++          python3 -I docs/perf/p318/p318_reducer.py "$SLOT/p318_raw.jsonl.gz" \
++            --p313 "$SLOT/p313_raw.jsonl.gz" --check \
++            --report "$SLOT/p318_report.md" --csv "$SLOT/p318_summary.csv"
++          cat "$SLOT/p318_report.md"
++      - name: Hash the evidence
++        if: always()
++        run: |
++          cd "$SLOT"
++          sha256sum machine.txt p313_raw.jsonl.gz p318_raw.jsonl.gz \
++            p318_report.md p318_summary.csv > sha256.txt
++          sha256sum p313_fault_probe p318_first_touch_probe > binary.sha256
++          cat sha256.txt binary.sha256
+       - name: Upload the raw evidence
+         if: always()
+         uses: actions/upload-artifact@v6
+         with:
+-          name: g1-leafpool-paired-${{ github.run_id }}
++          name: p318-slot-${{ github.run_id }}
+           path: |
+-            target/g1-leafpool-paired/raw.jsonl
+-            target/g1-leafpool-paired/value-*.txt
+-            target/g1-leafpool-paired/bin.sha256
++            target/p318-slot/p313_raw.jsonl.gz
++            target/p318-slot/p318_raw.jsonl.gz
++            target/p318-slot/machine.txt
++            target/p318-slot/p318_report.md
++            target/p318-slot/p318_summary.csv
++            target/p318-slot/sha256.txt
++            target/p318-slot/binary.sha256
+           retention-days: 30

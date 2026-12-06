@@ -1,0 +1,5 @@
+run,ci_run,host,class,cold_gap_ns,warm_gap_ns,a_minus_c_ns,a_minus_c_per_touch_ns,b_minus_c_ns,sefer_cold_chain_ns,mi_cold_chain_ns,sefer_warm_chain_ns,mi_warm_chain_ns,rule_met
+run1,47692743365,"AMD EPYC 7763 64-Core Processor",AMD,112120.7,105865.6,231923.0,1621.8,52849.0,269001.0,156361.0,266055.0,156932.0,true
+run2,47693326019,"AMD EPYC 9V74 80-Core Processor",AMD,183889.9,155198.9,228814.0,1600.1,73230.0,291167.0,128834.0,277768.0,130376.0,true
+run3,47693330691,"INTEL(R) XEON(R) PLATINUM 8573C",Intel,-47785.3,-110404.0,202858.0,1418.6,95158.0,246185.0,288804.0,212315.0,307077.0,false
+run4,47693336499,"AMD EPYC 9V45 96-Core Processor",AMD,53668.0,44977.1,162717.0,1137.9,83587.0,181795.0,113622.0,162867.0,133342.0,true
