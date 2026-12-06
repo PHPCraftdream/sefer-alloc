@@ -1,0 +1,13 @@
+Linux runnervm5g69j 7.0.0-1020-azure #21-Ubuntu SMP PREEMPT Tue Oct 27 22:34:38 UTC 2026 x86_64 GNU/Linux
+4
+model name	: AMD EPYC 7763 64-Core Processor
+MemTotal:       16366632 kB
+MemAvailable:   15390268 kB
+THP enabled: always [madvise] never
+THP defrag: always defer defer+madvise [madvise] never
+800f6ae28848e5816f4d4111094c4859ac5e1139
+136ad6e148d5df9d7cbb950827a077b71d8c5d4b
+rustc 1.100.1 (20ddd0171 2026-11-25)
+cargo 1.100.1 (3acc79c0c 2026-11-05)
+paired THP requested=always observed_enabled=[always] madvise never defrag=[always] defer defer+madvise madvise never
+paired THP requested=madvise observed_enabled=always [madvise] never defrag=always defer defer+madvise [madvise] never
