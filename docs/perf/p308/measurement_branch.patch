@@ -1,0 +1,444 @@
+diff --git a/.github/p308/p308_driver.py b/.github/p308/p308_driver.py
+new file mode 100644
+index 00000000..b101fc5d
+--- /dev/null
++++ b/.github/p308/p308_driver.py
+@@ -0,0 +1,216 @@
++#!/usr/bin/env python3
++"""P308 CI-only launch helper: one child process per external arm launch, os.wait4
++rusage (user/system CPU, minor faults, peak RSS) and captured stdout per child,
++one JSONL record per launch. Never run locally; invoked only by
++.github/workflows/g1-leafpool-paired.yml. Reads binary paths, writes records.
++
++usage: p308_driver.py --family rp2|mt|realloc|btp --out raw.jsonl --bin name=path [--bin ...]
++"""
++import argparse
++import hashlib
++import json
++import os
++import sys
++import tempfile
++
++SHAPES = [(4, 64), (16, 64), (64, 64), (16, 1024)]
++MT_CELLS = [(wl, t) for wl in ("larson", "mstress") for t in (1, 4)]
++MT_STEPS = "100000"
++BTP_ARGS = ["50", "2", "steady"]
++REALLOC_CELLS = 12
++
++
++def sha256_file(path):
++    h = hashlib.sha256()
++    with open(path, "rb") as f:
++        for chunk in iter(lambda: f.read(1 << 20), b""):
++            h.update(chunk)
++    return h.hexdigest()
++
++
++def launch(argv, bin_sha):
++    fd_out, p_out = tempfile.mkstemp(prefix="p308_out_")
++    fd_err, p_err = tempfile.mkstemp(prefix="p308_err_")
++    try:
++        pid = os.posix_spawn(
++            argv[0], argv, os.environ.copy(),
++            file_actions=[
++                (os.POSIX_SPAWN_OPEN, 1, p_out, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600),
++                (os.POSIX_SPAWN_OPEN, 2, p_err, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600),
++            ],
++        )
++        _, status, ru = os.wait4(pid, 0)
++        exit_code = os.waitstatus_to_exitcode(status)
++        with os.fdopen(fd_out, "r", encoding="utf8", errors="replace") as f:
++            out_text = f.read()
++        with os.fdopen(fd_err, "r", encoding="utf8", errors="replace") as f:
++            err_text = f.read()
++    finally:
++        for p in (p_out, p_err):
++            try:
++                os.unlink(p)
++            except OSError:
++                pass
++    rec = {
++        "family": None,
++        "arm": None,
++        "rep": None,
++        "pos": None,
++        "order": None,
++        "bin": os.path.basename(argv[0]),
++        "bin_sha256": bin_sha,
++        "argv": argv,
++        "exit": exit_code,
++        "rusage": {
++            "utime_s": ru.ru_utime,
++            "stime_s": ru.ru_stime,
++            "minflt": ru.ru_minflt,
++            "maxrss_kb": ru.ru_maxrss,
++        },
++        "stdout": out_text,
++    }
++    if exit_code != 0:
++        rec["stderr"] = err_text[-4000:]
++    return rec
++
++
++def expect_exit0(rec, where):
++    if rec["exit"] != 0:
++        sys.stderr.write(f"{where}: exit {rec['exit']}: {rec.get('stderr', '')}\n")
++        raise SystemExit(3)
++
++
++def run_rp2(rec_out, bins, reps):
++    seq_abba = ["clean", "mi", "mi", "clean"]
++    seq_baab = ["mi", "clean", "clean", "mi"]
++    for rep in range(1, reps + 1):
++        seed = 0x5EED0000 + rep
++        for s, bs in SHAPES:
++            cell = f"total_S{s}_B{bs}"
++            order = "ABBA" if rep % 2 else "BAAB"
++            for pos, arm in enumerate(seq_abba if order == "ABBA" else seq_baab):
++                argv = [bins[arm], str(s), str(bs), str(seed), "total"]
++                rec = launch(argv, bins[f"sha_{arm}"])
++                rec.update(family="rp2", arm=arm, rep=rep, pos=pos, order=order, cell=cell)
++                expect_exit0(rec, f"rp2 {cell} rep {rep} {arm}")
++                lines = [l for l in rec["stdout"].splitlines() if l.strip()]
++                if len(lines) != 1:
++                    raise SystemExit(f"rp2 {cell} rep {rep} {arm}: expected one JSON record, got {len(lines)}")
++                try:
++                    rec["data"] = json.loads(lines[0])
++                except json.JSONDecodeError as e:
++                    raise SystemExit(f"rp2 {cell} rep {rep} {arm}: bad JSON: {e}")
++                for f in ("seed", "input_checksum", "output_checksum"):
++                    if not isinstance(rec["data"].get(f), str):
++                        raise SystemExit(f"rp2 {cell} rep {rep} {arm}: {f} must be a decimal string")
++                if rec["data"]["seed"] != str(seed):
++                    raise SystemExit(f"rp2 {cell} rep {rep} {arm}: seed echo mismatch")
++                rec_out.write(json.dumps(rec) + "\n")
++            argv = [bins["oracle"], str(s), str(bs), str(seed), "total"]
++            rec = launch(argv, bins["sha_oracle"])
++            rec.update(family="rp2", arm="oracle", rep=rep, pos=4, order="oracle", cell=cell)
++            expect_exit0(rec, f"rp2 {cell} rep {rep} oracle")
++            lines = [l for l in rec["stdout"].splitlines() if l.strip()]
++            if len(lines) != 1:
++                raise SystemExit(f"rp2 {cell} rep {rep} oracle: expected one JSON record")
++            rec["data"] = json.loads(lines[0])
++            rec_out.write(json.dumps(rec) + "\n")
++        print(f"rp2 rep {rep}/{reps} done", flush=True)
++
++
++def run_mt(rec_out, bins, reps):
++    seq_abba = ["sefer", "mimalloc", "mimalloc", "sefer"]
++    seq_baab = ["mimalloc", "sefer", "sefer", "mimalloc"]
++    for wl, threads in MT_CELLS:
++        cell = f"{wl}_T{threads}"
++        for rep in range(1, reps + 1):
++            order = "ABBA" if rep % 2 else "BAAB"
++            seq = seq_abba if order == "ABBA" else seq_baab
++            for pos, arm in enumerate(seq):
++                argv = [bins[arm], arm, wl, MT_STEPS, str(threads)]
++                rec = launch(argv, bins[f"sha_{arm}"])
++                rec.update(family="mt", arm=arm, rep=rep, pos=pos, order=order, cell=cell)
++                expect_exit0(rec, f"mt {cell} rep {rep} {arm}")
++                lines = [l for l in rec["stdout"].splitlines() if l.strip()]
++                if len(lines) != 1:
++                    raise SystemExit(f"mt {cell} rep {rep} {arm}: expected one output line")
++                toks = lines[0].split()
++                if len(toks) != 2 or toks[0] != arm:
++                    raise SystemExit(f"mt {cell} rep {rep} {arm}: bad output {lines[0]!r}")
++                rec["ops_per_sec"] = float(toks[1])
++                rec_out.write(json.dumps(rec) + "\n")
++        print(f"mt cell {cell} done ({reps} reps)", flush=True)
++
++
++def run_realloc(rec_out, bins, reps):
++    seq_abba = ["sefer", "mimalloc", "mimalloc", "sefer"]
++    seq_baab = ["mimalloc", "sefer", "sefer", "mimalloc"]
++    for rep in range(1, reps + 1):
++        order = "ABBA" if rep % 2 else "BAAB"
++        seq = seq_abba if order == "ABBA" else seq_baab
++        for pos, arm in enumerate(seq):
++            argv = [bins[arm], "--allocator", arm, "--samples", "1"]
++            rec = launch(argv, bins[f"sha_{arm}"])
++            rec.update(family="realloc", arm=arm, rep=rep, pos=pos, order=order, cell="realloc")
++            expect_exit0(rec, f"realloc rep {rep} {arm}")
++            samples = []
++            for line in rec["stdout"].splitlines():
++                if line.startswith("SAMPLE,"):
++                    c = line.split(",")
++                    if len(c) != 7:
++                        raise SystemExit(f"realloc rep {rep} {arm}: bad SAMPLE line")
++                    samples.append([c[1], c[2], int(c[3]), int(c[4]), int(c[5]), int(c[6])])
++            if len(samples) != REALLOC_CELLS:
++                raise SystemExit(f"realloc rep {rep} {arm}: {len(samples)} SAMPLE lines, want {REALLOC_CELLS}")
++            rec["samples"] = samples
++            rec_out.write(json.dumps(rec) + "\n")
++        print(f"realloc rep {rep}/{reps} done", flush=True)
++
++
++def run_btp(rec_out, bins, reps):
++    for rep in range(1, reps + 1):
++        argv = [bins["mixed"]] + BTP_ARGS
++        rec = launch(argv, bins["sha_mixed"])
++        rec.update(family="btp", arm="mixed", rep=rep, pos=rep - 1, order="in-process", cell="btp")
++        expect_exit0(rec, f"btp rep {rep}")
++        rows = []
++        for line in rec["stdout"].splitlines():
++            if line.strip():
++                rows.append(json.loads(line))
++        if not rows:
++            raise SystemExit(f"btp rep {rep}: no output rows")
++        rec["rows"] = rows
++        rec_out.write(json.dumps(rec) + "\n")
++        print(f"btp rep {rep}/{reps} done", flush=True)
++
++
++def main():
++    ap = argparse.ArgumentParser()
++    ap.add_argument("--family", required=True, choices=["rp2", "mt", "realloc", "btp"])
++    ap.add_argument("--out", required=True)
++    ap.add_argument("--bin", action="append", default=[], metavar="name=path")
++    ap.add_argument("--reps", type=int, default=9)
++    args = ap.parse_args()
++    bins = {}
++    for spec in args.bin:
++        name, _, path = spec.partition("=")
++        if not path or not os.path.isfile(path):
++            raise SystemExit(f"--bin {spec}: not a file")
++        bins[name] = path
++        bins[f"sha_{name}"] = sha256_file(path)
++    need = {
++        "rp2": ["clean", "mi", "oracle"],
++        "mt": ["sefer", "mimalloc"],
++        "realloc": ["sefer", "mimalloc"],
++        "btp": ["mixed"],
++    }[args.family]
++    for n in need:
++        if n not in bins:
++            raise SystemExit(f"--bin {n}=... is required for family {args.family}")
++    with open(args.out, "w", encoding="utf8") as rec_out:
++        {"rp2": run_rp2, "mt": run_mt, "realloc": run_realloc, "btp": run_btp}[args.family](rec_out, bins, args.reps)
++    print(f"p308_driver: family={args.family} wrote {args.out}")
++
++
++if __name__ == "__main__":
++    main()
+diff --git a/.github/workflows/g1-leafpool-paired.yml b/.github/workflows/g1-leafpool-paired.yml
+index 4aa1c9fb..3648d0cd 100644
+--- a/.github/workflows/g1-leafpool-paired.yml
++++ b/.github/workflows/g1-leafpool-paired.yml
+@@ -1,13 +1,28 @@
+ name: g1-leafpool-paired
+ 
+-# Sidecar leaf chunks on a hosted Linux runner (#238, source A): the class-code tables of the G1 growth scenarios were
+-# taken from glibc malloc in 4 KiB chunks and first touched at 4 KiB (docs/perf/P237_G1_LINUX_ATTRIBUTION.md section
+-# 3.1). Leaf chunks with index `POOL_FROM_CHUNK` or higher now come from a process-wide pool of 2 MiB slabs advised
+-# MADV_HUGEPAGE. This workflow builds the judge once per value of that constant (rewritten in the runner's working
+-# copy only): `b` = usize::MAX (pool off), `p16` and `p4` (the shipped value). Arms `b`, `p16`, `p4`, `ctl` (the `b`
+-# binary again: the noise floor) and `mi` (mimalloc) run in a rotated order per scenario and repetition, one process per
+-# run. Manual only (`workflow_dispatch`); no source change is committed; the raw JSON lines are uploaded. The measured
+-# run of docs/perf/P253_G1_LEAFPOOL_LINUX.md used this file's steps from the branch that introduced the pool.
++# P308 (task #308) non-G1 standing slot — TEMPORARY MEASUREMENT-BRANCH
++# REPLACEMENT of this slot's contents. The filename `g1-leafpool-paired.yml`
++# already exists on the default branch, so GitHub finds it as a
++# `workflow_dispatch` target; per docs/perf/RP2_OWNER_PHASE_JUDGE_RUN.md only
++# the file NAME is reused, these P308 contents live on the measurement branch
++# only and MUST NOT be merged to product main. The original leafpool
++# measurement (#238, docs/perf/P253_G1_LINUX_ATTRIBUTION.md) is done; its
++# steps are replaced here by the P308 families. Manual only.
++#
++# Two jobs on hosted Linux, each bounded to 120 minutes:
++#   job rp2   — RP2 owner-phase judge (total mode): clean vs mimalloc paired
++#               ABBA/BAAB (two launches per arm per rep) + one separate oracle
++#               launch per (shape, rep), oracle is NOT a timed arm;
++#   job nong1 — MT probe (larson/mstress, T=1/4; per (cell, rep) each arm runs
++#               TWICE in ABBA/BAAB, 4 child launches), the realloc direct gate
++#               (--samples 1; per rep each arm runs twice in ABBA/BAAB, all 12
++#               cells per process) and bench_table_paired (all three arms
++#               in-process, 9 independent processes; whole-process wait4 RSS
++#               only, no per-arm RSS claim).
++# Exact build commands are recorded in the build logs, every binary's SHA256,
++# HEAD, rustc, CPU/OS and the THP mode are recorded in the identity files.
++# Reduction happens AFTER downloading both job artifacts (they feed one
++# reducer), see docs/perf/P308_NONG1_STANDING_SLOT.md for the exact command.
+ 
+ on:
+   workflow_dispatch:
+@@ -16,65 +31,131 @@ permissions:
+   contents: read
+ 
+ jobs:
+-  sweep:
+-    name: G1 leaf pool, paired rotation (Linux)
++  rp2:
++    name: RP2 owner-phase judge, clean vs mimalloc (Linux)
+     runs-on: ubuntu-latest
+-    timeout-minutes: 90
++    timeout-minutes: 120
+     steps:
+       - uses: actions/checkout@v5
++        with:
++          persist-credentials: false
++      - uses: dtolnay/rust-toolchain@stable
++      - name: Machine identity and THP mode
++        run: |
++          set -euo pipefail
++          mkdir -p target/p308
++          {
++            echo "head=$(git rev-parse HEAD)"
++            echo "rustc=$(rustc --version)"
++            echo "rustc_host=$(rustc -vV | sed -n 's/^host: //p')"
++            echo "cpu=$(grep -m1 'model name' /proc/cpuinfo | sed 's/^.*: //') x$(nproc)"
++            echo "os=$(uname -srm)"
++          } | tee target/p308/machine-rp2.txt
++          printf madvise | sudo tee /sys/kernel/mm/transparent_hugepage/enabled
++          echo "thp=$(cat /sys/kernel/mm/transparent_hugepage/enabled)" | tee -a target/p308/machine-rp2.txt
++      - name: Build RP2 judge in three separate configs (exact commands logged)
++        run: |
++          set -euo pipefail
++          mkdir -p target/p308/bin
++          {
++            set -x
++            CARGO_TARGET_DIR=target/rp2-clean \
++              cargo build --release --example rp2_owner_phase_judge --features production
++            CARGO_TARGET_DIR=target/rp2-sefer RUSTFLAGS='--cfg r19_sidecar_summary_oracle' \
++              cargo build --release --example rp2_owner_phase_judge --features production,internals,bench-internals
++            CARGO_TARGET_DIR=target/rp2-mi RUSTFLAGS='--cfg rp2_mimalloc' \
++              cargo build --release --example rp2_owner_phase_judge --features production
++          } 2>&1 | tee target/p308/build-rp2.log
++          cp target/rp2-clean/release/examples/rp2_owner_phase_judge target/p308/bin/rp2-clean
++          cp target/rp2-sefer/release/examples/rp2_owner_phase_judge target/p308/bin/rp2-sefer
++          cp target/rp2-mi/release/examples/rp2_owner_phase_judge target/p308/bin/rp2-mi
++          sha256sum target/p308/bin/* | tee -a target/p308/machine-rp2.txt
++      - name: RP2 paired ABBA/BAAB runs (total mode, 9 reps, wait4 per launch)
++        run: |
++          set -euo pipefail
++          python3 .github/p308/p308_driver.py --family rp2 --out target/p308/raw-rp2.jsonl \
++            --bin clean=target/p308/bin/rp2-clean \
++            --bin mi=target/p308/bin/rp2-mi \
++            --bin oracle=target/p308/bin/rp2-sefer \
++            --reps 9
++      - name: Upload the raw evidence
++        if: always()
++        uses: actions/upload-artifact@v6
++        with:
++          name: p308-rp2-${{ github.run_id }}
++          path: |
++            target/p308/raw-rp2.jsonl
++            target/p308/machine-rp2.txt
++            target/p308/build-rp2.log
++          if-no-files-found: error
++          retention-days: 30
++
++  nong1:
++    name: MT probe + realloc gate + bench_table_paired (Linux)
++    runs-on: ubuntu-latest
++    timeout-minutes: 120
++    steps:
++      - uses: actions/checkout@v5
++        with:
++          persist-credentials: false
+       - uses: dtolnay/rust-toolchain@stable
+-      - name: Record the machine
++      - name: Machine identity and THP mode
++        run: |
++          set -euo pipefail
++          mkdir -p target/p308
++          {
++            echo "head=$(git rev-parse HEAD)"
++            echo "rustc=$(rustc --version)"
++            echo "rustc_host=$(rustc -vV | sed -n 's/^host: //p')"
++            echo "cpu=$(grep -m1 'model name' /proc/cpuinfo | sed 's/^.*: //') x$(nproc)"
++            echo "os=$(uname -srm)"
++          } | tee target/p308/machine-nong1.txt
++          printf madvise | sudo tee /sys/kernel/mm/transparent_hugepage/enabled
++          echo "thp=$(cat /sys/kernel/mm/transparent_hugepage/enabled)" | tee -a target/p308/machine-nong1.txt
++      - name: Build MT/realloc/small judges (exact commands logged)
++        run: |
++          set -euo pipefail
++          {
++            set -x
++            cargo build --release --example b425_mt_probe --features production
++            cargo build --release --example r34_23_realloc_direct_gate --features production,alloc-stats,internals
++            cargo build --release --example bench_table_paired --features production
++          } 2>&1 | tee target/p308/build-nong1.log
++          mkdir -p target/p308/bin
++          cp target/release/examples/b425_mt_probe target/p308/bin/b425_mt_probe
++          cp target/release/examples/r34_23_realloc_direct_gate target/p308/bin/realloc-gate
++          cp target/release/examples/bench_table_paired target/p308/bin/bench-table-paired
++          sha256sum target/p308/bin/* | tee -a target/p308/machine-nong1.txt
++      - name: MT probe paired runs (ABBA/BAAB, 9 reps, wait4 per launch)
+         run: |
+-          uname -a
+-          nproc
+-          grep -m1 'model name' /proc/cpuinfo
+-          grep -E 'MemTotal|MemAvailable' /proc/meminfo
+-          cat /sys/kernel/mm/transparent_hugepage/enabled || true
+-          cat /sys/kernel/mm/transparent_hugepage/defrag || true
+-          git rev-parse HEAD
+-      - name: Build one binary per pool threshold
++          set -euo pipefail
++          python3 .github/p308/p308_driver.py --family mt --out target/p308/raw-mt.jsonl \
++            --bin sefer=target/p308/bin/b425_mt_probe \
++            --bin mimalloc=target/p308/bin/b425_mt_probe \
++            --reps 9
++      - name: Realloc direct gate paired runs (--samples 1, ABBA/BAAB, 9 reps)
+         run: |
+-          mkdir -p target/g1-leafpool-paired/bin
+-          C=crates/core/sefer-segment/src/segment/remote_bitmap/sidecar_bitmap/leaf_classes.rs
+-          grep -n 'POOL_FROM_CHUNK: usize = 4; // SWEEP' "$C"
+-          for spec in "b:usize::MAX" "p16:16" "p4:4"; do
+-            label=${spec%%:*}; val=${spec#*:}
+-            sed -i "s/POOL_FROM_CHUNK: usize = [A-Za-z0-9:_]*; \/\/ SWEEP/POOL_FROM_CHUNK: usize = $val; \/\/ SWEEP/" "$C"
+-            grep -n '// SWEEP' "$C" | tee "target/g1-leafpool-paired/value-$label.txt"
+-            grep -q "POOL_FROM_CHUNK: usize = $val; // SWEEP" "$C"
+-            cargo build --release --example g1_wild_judge --features production
+-            cp target/release/examples/g1_wild_judge "target/g1-leafpool-paired/bin/v$label"
+-          done
+-          git status --short
+-          sha256sum target/g1-leafpool-paired/bin/* | tee target/g1-leafpool-paired/bin.sha256
+-      - name: Paired rotation
++          set -euo pipefail
++          python3 .github/p308/p308_driver.py --family realloc --out target/p308/raw-realloc.jsonl \
++            --bin sefer=target/p308/bin/realloc-gate \
++            --bin mimalloc=target/p308/bin/realloc-gate \
++            --reps 9
++      - name: bench_table_paired, 9 independent in-process runs (whole-process wait4 only)
+         run: |
+-          out=target/g1-leafpool-paired/raw.jsonl
+-          B=target/g1-leafpool-paired/bin
+-          scs=(grow64 grow1k growmix regrow wild phase)
+-          labels=(b p16 p4 ctl mi)
+-          for rep in 1 2 3 4 5 6 7 8 9; do
+-            for si in 0 1 2 3 4 5; do
+-              sc=${scs[$si]}
+-              for k in 0 1 2 3 4; do
+-                label=${labels[$(( (rep + si + k) % 5 ))]}
+-                case "$label" in
+-                  b|p16|p4) cmd="$B/v$label $sc sefer 1 1" ;;
+-                  ctl) cmd="$B/vb $sc sefer 1 1" ;;
+-                  mi) cmd="$B/vb $sc mi 1 1" ;;
+-                esac
+-                $cmd | sed "s/^{/{\"rep\":$rep,\"label\":\"$label\",/" >> "$out"
+-              done
+-            done
+-            echo "repetition $rep done: $(wc -l < "$out") lines"
+-          done
++          set -euo pipefail
++          python3 .github/p308/p308_driver.py --family btp --out target/p308/raw-btp.jsonl \
++            --bin mixed=target/p308/bin/bench-table-paired \
++            --reps 9
+       - name: Upload the raw evidence
+         if: always()
+         uses: actions/upload-artifact@v6
+         with:
+-          name: g1-leafpool-paired-${{ github.run_id }}
++          name: p308-nong1-${{ github.run_id }}
+           path: |
+-            target/g1-leafpool-paired/raw.jsonl
+-            target/g1-leafpool-paired/value-*.txt
+-            target/g1-leafpool-paired/bin.sha256
++            target/p308/raw-mt.jsonl
++            target/p308/raw-realloc.jsonl
++            target/p308/raw-btp.jsonl
++            target/p308/machine-nong1.txt
++            target/p308/build-nong1.log
++          if-no-files-found: error
+           retention-days: 30

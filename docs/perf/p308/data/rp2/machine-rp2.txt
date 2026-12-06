@@ -1,0 +1,9 @@
+head=717628dbe3ac5df6c8cf21ddb974232928479254
+rustc=rustc 1.100.1 (20ddd0171 2026-11-25)
+rustc_host=x86_64-unknown-linux-gnu
+cpu=AMD EPYC 9V74 80-Core Processor x4
+os=Linux 7.0.0-1020-azure x86_64
+thp=always [madvise] never
+ae5c5ae3d102d004e8a0ce0b912235906be19683f98d326106f5e4ba87543c25  target/p308/bin/rp2-clean
+52d08f41365b69c4852c1e478531d90738dde575602e224f3c92801113a70a66  target/p308/bin/rp2-mi
+ab17034167b5c966e24f911a919e6df2bcae0909f7aab5c14e41570ecd21826a  target/p308/bin/rp2-sefer

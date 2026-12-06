@@ -1,0 +1,9 @@
+head=717628dbe3ac5df6c8cf21ddb974232928479254
+rustc=rustc 1.100.1 (20ddd0171 2026-11-25)
+rustc_host=x86_64-unknown-linux-gnu
+cpu=AMD EPYC 7763 64-Core Processor x4
+os=Linux 7.0.0-1020-azure x86_64
+thp=always [madvise] never
+7e7e9a1fbe6b53cfed92c59f275c3e4287c63bdf312f2fca0b128711899d5460  target/p308/bin/b425_mt_probe
+07512935b1442df0a951aacf948c3da8688b0494b1c6d60ecd058e84e137251a  target/p308/bin/bench-table-paired
+5a282d91b242da64e94d7634c79e16b7f47a611a404f77e8d10249218e7c977e  target/p308/bin/realloc-gate
