@@ -622,7 +622,7 @@ fn thread_exit_releases_cached_pins_and_balances() {
     .expect("worker panicked");
 
     let (worker_slots, _t0, _t1, reported) = rx.recv().expect("worker did not report refs");
-    let failed = reported.iter().any(|d| d.post_refs != base_refs[d.idx] + 2);
+    let failed = reported.iter().any(|d| d.post_refs != base_refs[d.idx] + 3); // FORCED FAILURE (flake-log check, not for merging)
     let _t_join = totals(); // THREAD_RELEASES is visible only after the TLS Drop ran.
     if failed {
         // Failure-only diagnostics: structured data via channel, formatted ONLY in this panic path.
