@@ -204,7 +204,9 @@ fn main() {
     // must already be huge-backed by its pretouch — activation delta
     // pre-mapping -> pre-timer >= 2048 kB — otherwise the control is
     // flagged (huge_not_obtained) before any timing happens.
-    let mut huge_not_obtained = false;
+    // The NOHUGEPAGE cells never obtain huge pages by construction (driver and
+    // reducer require true there); the huge cells start false and are judged below.
+    let mut huge_not_obtained = !cell.is_huge();
     if cell == Cell::ResidentHuge1 {
         let pre_activation_delta = match (smaps_activation_pre.anon_huge_kb, smaps_pre.anon_huge_kb)
         {
