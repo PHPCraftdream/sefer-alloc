@@ -1,0 +1,8 @@
+git HEAD: abed046386cbf059c627c3ab1f386beefd83d7df
+rustc: rustc 1.100.1 (20ddd0171 2026-11-25)
+cpu: AMD EPYC 9V45 96-Core Processor (4 logical cores)
+os: Linux runnervm5g69j 7.0.0-1020-azure #21-Ubuntu SMP PREEMPT Tue Oct 27 22:34:38 UTC 2026 x86_64 GNU/Linux
+THP enabled: always [madvise] never
+THP defrag: always defer defer+madvise [madvise] never
+probe binary sha256: 80616e5a324de461b436e7756f636d151201b46abf1bbf8ee444c6970f2a44f2
+gate binary sha256: 8c6abaa4e78ddb17b8653db2e386adda22516eaafb3be72db5509a3ce48f8800

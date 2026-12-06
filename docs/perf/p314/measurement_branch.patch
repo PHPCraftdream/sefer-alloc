@@ -1,0 +1,147 @@
+diff --git a/.github/workflows/g1-leafpool-paired.yml b/.github/workflows/g1-leafpool-paired.yml
+index 4aa1c9fb..98f2ef11 100644
+--- a/.github/workflows/g1-leafpool-paired.yml
++++ b/.github/workflows/g1-leafpool-paired.yml
+@@ -1,13 +1,15 @@
+-name: g1-leafpool-paired
++name: p314-gate-probe
+ 
+-# Sidecar leaf chunks on a hosted Linux runner (#238, source A): the class-code tables of the G1 growth scenarios were
+-# taken from glibc malloc in 4 KiB chunks and first touched at 4 KiB (docs/perf/P237_G1_LINUX_ATTRIBUTION.md section
+-# 3.1). Leaf chunks with index `POOL_FROM_CHUNK` or higher now come from a process-wide pool of 2 MiB slabs advised
+-# MADV_HUGEPAGE. This workflow builds the judge once per value of that constant (rewritten in the runner's working
+-# copy only): `b` = usize::MAX (pool off), `p16` and `p4` (the shipped value). Arms `b`, `p16`, `p4`, `ctl` (the `b`
+-# binary again: the noise floor) and `mi` (mimalloc) run in a rotated order per scenario and repetition, one process per
+-# run. Manual only (`workflow_dispatch`); no source change is committed; the raw JSON lines are uploaded. The measured
+-# run of docs/perf/P253_G1_LEAFPOOL_LINUX.md used this file's steps from the branch that introduced the pool.
++# P314 probe v2 (#314, manual only): one Linux job that builds the P313 fault
++# probe and the R34-23 direct-realloc gate into a SEPARATE CARGO_TARGET_DIR,
++# records the machine identity (CPU model + cores, OS, HEAD, toolchain) and
++# the sha256 of BOTH binaries into machine.txt, then runs
++# docs/perf/p313/p313_driver.py with 9 repetitions: per rep the 6 P313 cells in
++# manifest order (ABBA/BAAB quartets, 2 sefer + 2 mi) followed by the realloc
++# gate quartet — 28 launches per rep, 252 total, raw order preserved line by
++# line. The raw JSONL is gzipped, reduced by p313_reducer.py --report and the
++# report is byte-verified with --check against the gzipped raw. Only the raw
++# evidence, machine.txt and the report are uploaded; no source change.
+ 
+ on:
+   workflow_dispatch:
+@@ -15,66 +17,68 @@ on:
+ permissions:
+   contents: read
+ 
++env:
++  CARGO_TARGET_DIR: target/p314-gate-probe
++
+ jobs:
+-  sweep:
+-    name: G1 leaf pool, paired rotation (Linux)
++  probe:
++    name: P313 probe + realloc gate (Linux)
+     runs-on: ubuntu-latest
+-    timeout-minutes: 90
++    timeout-minutes: 120
+     steps:
+       - uses: actions/checkout@v5
+       - uses: dtolnay/rust-toolchain@stable
+-      - name: Record the machine
++      - name: THP enabled + defrag madvise (with read-back)
++        run: |
++          sudo sh -c 'echo madvise > /sys/kernel/mm/transparent_hugepage/enabled'
++          sudo sh -c 'echo madvise > /sys/kernel/mm/transparent_hugepage/defrag'
++          grep -q '\[madvise\]' /sys/kernel/mm/transparent_hugepage/enabled || {
++            cat /sys/kernel/mm/transparent_hugepage/enabled; exit 1; }
++          grep -q '\[madvise\]' /sys/kernel/mm/transparent_hugepage/defrag || {
++            cat /sys/kernel/mm/transparent_hugepage/defrag; exit 1; }
++      - name: Build both examples (release, production+alloc-stats+internals)
++        run: |
++          mkdir -p target/p314-gate-probe/bin
++          cargo build --release \
++            --example p313_fault_probe \
++            --example r34_23_realloc_direct_gate \
++            --features production,alloc-stats,internals
++          cp "$CARGO_TARGET_DIR/release/examples/p313_fault_probe" target/p314-gate-probe/bin/
++          cp "$CARGO_TARGET_DIR/release/examples/r34_23_realloc_direct_gate" target/p314-gate-probe/bin/
++      - name: Machine identity + binary hashes
+         run: |
+-          uname -a
+-          nproc
+-          grep -m1 'model name' /proc/cpuinfo
+-          grep -E 'MemTotal|MemAvailable' /proc/meminfo
+-          cat /sys/kernel/mm/transparent_hugepage/enabled || true
+-          cat /sys/kernel/mm/transparent_hugepage/defrag || true
+-          git rev-parse HEAD
+-      - name: Build one binary per pool threshold
++          {
++            echo "git HEAD: $(git rev-parse HEAD)"
++            echo "rustc: $(rustc --version)"
++            echo "cpu: $(grep -m1 'model name' /proc/cpuinfo | sed 's/^.*: //') ($(nproc) logical cores)"
++            echo "os: $(uname -a)"
++            echo "THP enabled: $(cat /sys/kernel/mm/transparent_hugepage/enabled)"
++            echo "THP defrag: $(cat /sys/kernel/mm/transparent_hugepage/defrag)"
++            echo "probe binary sha256: $(sha256sum target/p314-gate-probe/bin/p313_fault_probe | awk '{print $1}')"
++            echo "gate binary sha256: $(sha256sum target/p314-gate-probe/bin/r34_23_realloc_direct_gate | awk '{print $1}')"
++          } | tee machine.txt
++          sha256sum target/p314-gate-probe/bin/* > bin.sha256
++      - name: Drive 9 reps x 28 launches (P313 cells, then realloc gate)
+         run: |
+-          mkdir -p target/g1-leafpool-paired/bin
+-          C=crates/core/sefer-segment/src/segment/remote_bitmap/sidecar_bitmap/leaf_classes.rs
+-          grep -n 'POOL_FROM_CHUNK: usize = 4; // SWEEP' "$C"
+-          for spec in "b:usize::MAX" "p16:16" "p4:4"; do
+-            label=${spec%%:*}; val=${spec#*:}
+-            sed -i "s/POOL_FROM_CHUNK: usize = [A-Za-z0-9:_]*; \/\/ SWEEP/POOL_FROM_CHUNK: usize = $val; \/\/ SWEEP/" "$C"
+-            grep -n '// SWEEP' "$C" | tee "target/g1-leafpool-paired/value-$label.txt"
+-            grep -q "POOL_FROM_CHUNK: usize = $val; // SWEEP" "$C"
+-            cargo build --release --example g1_wild_judge --features production
+-            cp target/release/examples/g1_wild_judge "target/g1-leafpool-paired/bin/v$label"
+-          done
+-          git status --short
+-          sha256sum target/g1-leafpool-paired/bin/* | tee target/g1-leafpool-paired/bin.sha256
+-      - name: Paired rotation
++          python3 docs/perf/p313/p313_driver.py \
++            --bin target/p314-gate-probe/bin/p313_fault_probe \
++            --gate-bin target/p314-gate-probe/bin/r34_23_realloc_direct_gate \
++            --out raw.jsonl --reps 9
++          wc -l raw.jsonl  # expect 252
++          gzip -kf raw.jsonl
++      - name: Reduce and byte-check the report
+         run: |
+-          out=target/g1-leafpool-paired/raw.jsonl
+-          B=target/g1-leafpool-paired/bin
+-          scs=(grow64 grow1k growmix regrow wild phase)
+-          labels=(b p16 p4 ctl mi)
+-          for rep in 1 2 3 4 5 6 7 8 9; do
+-            for si in 0 1 2 3 4 5; do
+-              sc=${scs[$si]}
+-              for k in 0 1 2 3 4; do
+-                label=${labels[$(( (rep + si + k) % 5 ))]}
+-                case "$label" in
+-                  b|p16|p4) cmd="$B/v$label $sc sefer 1 1" ;;
+-                  ctl) cmd="$B/vb $sc sefer 1 1" ;;
+-                  mi) cmd="$B/vb $sc mi 1 1" ;;
+-                esac
+-                $cmd | sed "s/^{/{\"rep\":$rep,\"label\":\"$label\",/" >> "$out"
+-              done
+-            done
+-            echo "repetition $rep done: $(wc -l < "$out") lines"
+-          done
++          python3 docs/perf/p313/p313_reducer.py raw.jsonl --report p314_report.md
++          python3 docs/perf/p313/p313_reducer.py raw.jsonl.gz --check --report p314_report.md
+       - name: Upload the raw evidence
+         if: always()
+         uses: actions/upload-artifact@v6
+         with:
+-          name: g1-leafpool-paired-${{ github.run_id }}
++          name: p314-gate-probe-${{ github.run_id }}
+           path: |
+-            target/g1-leafpool-paired/raw.jsonl
+-            target/g1-leafpool-paired/value-*.txt
+-            target/g1-leafpool-paired/bin.sha256
++            raw.jsonl
++            raw.jsonl.gz
++            machine.txt
++            bin.sha256
++            p314_report.md
+           retention-days: 30
