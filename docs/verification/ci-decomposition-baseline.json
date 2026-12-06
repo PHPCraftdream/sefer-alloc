@@ -10,7 +10,7 @@
     {
       "id": "j13b-judge-preparation",
       "metadata": "12d71f089526cbe2378fed9277d7308920358924748ce4a3b8b08b4657f3f755",
-      "steps": "e2112e020477cadb9b102c2d182c241d43de48a1fb365bc99de4074d9dad8312"
+      "steps": "31d307436083a9dd9cda8a3ed929ab601ecf5ebca914608a98d1eec4d5e9bf51"
     },
     {
       "id": "select-tests",
@@ -165,7 +165,7 @@
     {
       "id": "test-core",
       "metadata": "06d2f0cb10fd4c5ed0cadced022379bd8810a298e2a30bcdab592b09a3b2963a",
-      "steps": "39f03740920a6d915fc6f8c01d8cee0dcdd8c6c9a3a405da5c615683de6e2ca9"
+      "steps": "4ae6fe91d97c5ea044c9d55ad133b3724e3d8f0de67eec5cc21a1417f10199aa"
     },
     {
       "id": "test-xthread",
