@@ -1,0 +1,14 @@
+cell,pages,touches,accepted,rejected,median_ns_total_ns,median_ns_per_cycle_descriptive,minflt_med,majflt_med,gm_ratio_vs_control,ci_lo,ci_hi,p313_gap_ns
+small143,143,143,9,0,203160.000000,1420.000000,145,0,555.120742,411.045003,749.696593,-47785.333333
+huge1,512,1,9,0,95300.000000,95300.000000,3,0,902.426281,617.876198,1318.020008,-47785.333333
+resident143,143,143,9,0,302.000000,2.000000,2,0,,,,
+resident_huge1,512,1,9,0,142.000000,142.000000,2,0,,,,
+metric,value
+host_class,Intel
+p313_gap_cold_ns,-47785.333333
+p313_gap_warm_ns,-110404.000000
+a_minus_c_ns_full_cycle,202858.000000
+b_minus_c_ns_full_cycle,95158.000000
+hypothesis1_met,False
+low_quantum_warning,0
+decision,Host class: Intel. PREREGISTERED rule: b_minus_c = 95158.0 vs a_minus_c = 202858.0 ns (full-cycle ns_total medians) -> NOT met: hypothesis 1 rejected on this host.

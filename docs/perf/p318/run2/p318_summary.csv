@@ -1,0 +1,14 @@
+cell,pages,touches,accepted,rejected,median_ns_total_ns,median_ns_per_cycle_descriptive,minflt_med,majflt_med,gm_ratio_vs_control,ci_lo,ci_hi,p313_gap_ns
+small143,143,143,9,0,229946.000000,1608.000000,145,0,206.726599,193.442517,220.922926,183889.884444
+huge1,512,1,9,0,73330.000000,73330.000000,3,0,711.279856,654.079690,773.482255,183889.884444
+resident143,143,143,9,0,1132.000000,7.000000,2,0,,,,
+resident_huge1,512,1,9,0,100.000000,100.000000,2,0,,,,
+metric,value
+host_class,AMD
+p313_gap_cold_ns,183889.884444
+p313_gap_warm_ns,155198.887111
+a_minus_c_ns_full_cycle,228814.000000
+b_minus_c_ns_full_cycle,73230.000000
+hypothesis1_met,True
+low_quantum_warning,0
+decision,"Host class: AMD. PREREGISTERED rule (cold comparator): a_minus_c = 228814.0 ns (median small143 full-cycle ns_total - median resident143 full-cycle ns_total) vs threshold 0.7 x p313 cold gap (ns_per_op x 32 steps, per chain) = 128722.9 ns -> rule MET: hypothesis 1 confirmed on this host. Warm-gap corroboration (descriptive only): threshold would be 108639.2 ns -> met on the warm cell."

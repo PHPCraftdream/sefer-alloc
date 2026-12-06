@@ -200,10 +200,10 @@ def parse_identity(path):
 
 
 def cpu_class(id_):
-    model = id_["cpu"]
+    model = id_["cpu"].upper()  # Intel hosts print `INTEL(R) XEON(R) ...`
     if "AMD" in model:
         return "AMD"
-    if "Intel" in model:
+    if "INTEL" in model:
         return "Intel"
     return None
 
@@ -520,7 +520,7 @@ def decide(stats, gaps, id_):
                 f"Host class: AMD. PREREGISTERED rule (cold comparator): "
                 f"a_minus_c = {a:.1f} ns (median small143 full-cycle ns_total - "
                 f"median resident143 full-cycle ns_total) vs threshold {AMD_THRESHOLD} x "
-                f"p313 cold gap x 32 = {thr:.1f} ns -> rule "
+                f"p313 cold gap (ns_per_op x 32 steps, per chain) = {thr:.1f} ns -> rule "
                 f"{'MET: hypothesis 1 confirmed on this host' if met else f'NOT met: {reject}'}. "
                 f"Warm-gap corroboration (descriptive only): threshold would be "
                 f"{AMD_THRESHOLD * gaps['warm']:.1f} ns -> "
