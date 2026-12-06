@@ -2,24 +2,25 @@
 //! `madvise`, `munmap`, and `getrusage(RUSAGE_SELF)`. No libc crate —
 //! `extern "C"` declarations against the platform C runtime, mirroring the
 //! p313 `rusage.rs` pattern. Off-Linux, every function returns the
-//! explicit `unsupported()` sentinel; the example dies before any use.
+//! explicit failure sentinel; the example dies before any use.
 
-/// `PROT_READ | PROT_WRITE`.
-pub const PROT_READ_WRITE: i32 = 0x1 | 0x2;
-/// `MAP_PRIVATE | MAP_ANONYMOUS`.
-pub const MAP_PRIVATE_ANONYMOUS: i32 = 0x02 | 0x20;
 /// `MADV_HUGEPAGE` (THP advice: prefer huge pages for this range).
 pub const MADV_HUGEPAGE: i32 = 14;
 /// `MADV_NOHUGEPAGE` (THP advice: never huge pages for this range).
 pub const MADV_NOHUGEPAGE: i32 = 15;
 /// `MAP_FAILED` as seen through `*mut u8` (max, i.e. -1 cast).
 pub const MAP_FAILED: *mut u8 = usize::MAX as *mut u8;
-/// `RUSAGE_SELF` on Linux.
-const RUSAGE_SELF: i32 = 0;
 
 #[cfg(target_os = "linux")]
 mod imp {
     use std::os::raw::{c_int, c_long, c_void};
+
+    /// `PROT_READ | PROT_WRITE`.
+    const PROT_READ_WRITE: c_int = 0x1 | 0x2;
+    /// `MAP_PRIVATE | MAP_ANONYMOUS`.
+    const MAP_PRIVATE_ANONYMOUS: c_int = 0x02 | 0x20;
+    /// `RUSAGE_SELF` on Linux.
+    const RUSAGE_SELF: c_int = 0;
 
     #[repr(C)]
     struct TimeVal {
@@ -33,7 +34,8 @@ mod imp {
     struct RUsage(TimeVal, TimeVal, [c_long; 14]);
 
     extern "C" {
-        unsafe fn mmap(
+        #[link_name = "mmap"]
+        fn c_mmap(
             addr: *mut c_void,
             length: usize,
             prot: c_int,
@@ -41,9 +43,12 @@ mod imp {
             fd: c_int,
             offset: i64,
         ) -> *mut c_void;
-        unsafe fn munmap(addr: *mut c_void, length: usize) -> c_int;
-        unsafe fn madvise(addr: *mut c_void, length: usize, advice: c_int) -> c_int;
-        unsafe fn getrusage(who: c_int, usage: *mut RUsage) -> c_int;
+        #[link_name = "munmap"]
+        fn c_munmap(addr: *mut c_void, length: usize) -> c_int;
+        #[link_name = "madvise"]
+        fn c_madvise(addr: *mut c_void, length: usize, advice: c_int) -> c_int;
+        #[link_name = "getrusage"]
+        fn c_getrusage(who: c_int, usage: *mut RUsage) -> c_int;
     }
 
     pub fn mmap_anon(length: usize) -> *mut u8 {
@@ -51,11 +56,11 @@ mod imp {
         // for `MAP_ANONYMOUS`, and the return is either a valid mapping base
         // or the `MAP_FAILED` sentinel (checked by the caller).
         let p = unsafe {
-            mmap(
+            c_mmap(
                 std::ptr::null_mut(),
                 length,
-                super::PROT_READ_WRITE,
-                super::MAP_PRIVATE_ANONYMOUS,
+                PROT_READ_WRITE,
+                MAP_PRIVATE_ANONYMOUS,
                 -1,
                 0,
             )
@@ -67,14 +72,14 @@ mod imp {
         // SAFETY: `addr` came from a successful `mmap` of exactly `length`
         // bytes and has not been freed since; `munmap` releases the whole
         // original mapping range.
-        unsafe { munmap(addr as *mut c_void, length) == 0 }
+        unsafe { c_munmap(addr as *mut c_void, length) == 0 }
     }
 
     pub fn madvise(addr: *mut u8, length: usize, advice: i32) -> bool {
         // SAFETY: `addr..addr+length` lies inside a live `mmap` region owned
         // by this process; page-aligned per `madvise(2)` requirements
         // (mapping base and 2 MiB-aligned inner region, both page multiples).
-        unsafe { madvise(addr as *mut c_void, length, advice as c_int) == 0 }
+        unsafe { c_madvise(addr as *mut c_void, length, advice as c_int) == 0 }
     }
 
     /// (minflt, majflt) all-threads snapshot via `getrusage(RUSAGE_SELF)`.
@@ -83,7 +88,7 @@ mod imp {
         // overwrites every field.
         let mut u: RUsage = unsafe { core::mem::zeroed() };
         // SAFETY: `&mut u` is valid, writable, correctly laid out for glibc.
-        let rc = unsafe { getrusage(RUSAGE_SELF, &mut u) };
+        let rc = unsafe { c_getrusage(RUSAGE_SELF, &mut u) };
         assert_eq!(rc, 0, "getrusage failed");
         (u.2[4].max(0) as u64, u.2[5].max(0) as u64)
     }

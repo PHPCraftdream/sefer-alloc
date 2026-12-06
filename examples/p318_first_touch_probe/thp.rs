@@ -26,6 +26,7 @@ impl ThpMode {
     /// THE shared parsing contract (driver and reducer mirror this):
     /// extract the `[...]` token from the raw sysfs string and accept only
     /// `madvise`, `always`, or `never`. Returns `None` on any violation.
+    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
     pub fn parse(raw: &str) -> Option<ThpMode> {
         let raw = raw.trim();
         let open = raw.find('[')?;

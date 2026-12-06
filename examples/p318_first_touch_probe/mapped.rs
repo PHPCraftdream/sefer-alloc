@@ -54,7 +54,7 @@ impl Mapped {
         };
         // Always-on bound check before ANY pointer arithmetic below.
         assert!(
-            region_addr.checked_add(region_len).map_or(false, |end| end
+            region_addr.checked_add(region_len).is_some_and(|end| end
                 <= base_addr.checked_add(map_len).expect("map_len overflow")),
             "aligned region does not fit in the mapping"
         );

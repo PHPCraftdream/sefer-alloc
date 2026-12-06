@@ -32,7 +32,7 @@
 //! ## THP mode contract (fail-fast, exit 2 BEFORE any measurement)
 //!
 //! One shared parsing contract (driver and reducer mirror it, defined in
-//! `probe::thp`): `thp_mode_raw` is the exact trimmed sysfs string from
+//! `thp`): `thp_mode_raw` is the exact trimmed sysfs string from
 //! `/sys/kernel/mm/transparent_hugepage/enabled`; `thp_mode` is the
 //! bracketed `[...]` token extracted from it. If there is no bracketed
 //! token, or the token is not one of `madvise` | `always` | `never`, or
@@ -118,8 +118,8 @@
 mod cell;
 #[path = "p318_first_touch_probe/ffi.rs"]
 mod ffi;
-#[path = "p318_first_touch_probe/mod.rs"]
-mod probe;
+#[path = "p318_first_touch_probe/mapped.rs"]
+mod mapped;
 #[path = "p318_first_touch_probe/rusage.rs"]
 mod rusage;
 #[path = "p318_first_touch_probe/smaps.rs"]
@@ -127,8 +127,8 @@ mod smaps;
 #[path = "p318_first_touch_probe/thp.rs"]
 mod thp;
 
-use probe::cell::Cell;
-use probe::mapped::Mapped;
+use cell::Cell;
+use mapped::Mapped;
 
 /// AnonHugePages growth (kB) required to declare huge pages "obtained":
 /// one 2 MiB huge page = 2048 kB.
