@@ -1,0 +1,6 @@
+head=86d231a54d1d6f2dc0c624b1a2746dd88378cc8a
+rustc=rustc 1.100.1 (20ddd0171 2026-11-25)
+cpu=model name	: AMD EPYC 9V74 80-Core Processor
+os=Linux runnervm5g69j 7.0.0-1020-azure #21-Ubuntu SMP PREEMPT Tue Oct 27 22:34:38 UTC 2026 x86_64 GNU/Linux
+thp=always [madvise] never
+6190643364f00135139adb8d17c9814a0613d663ebcf9ba9e16e6aa8973c9f37  target/p311-zeroed-aligned/p311_judge

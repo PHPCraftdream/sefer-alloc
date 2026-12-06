@@ -1,0 +1,756 @@
+diff --git a/.github/p311/p311_driver.py b/.github/p311/p311_driver.py
+new file mode 100644
+index 00000000..eed11064
+--- /dev/null
++++ b/.github/p311/p311_driver.py
+@@ -0,0 +1,194 @@
++#!/usr/bin/env python3
++"""P311 CI-only launch driver: zeroed/calloc + aligned-allocation paired slot.
++
++One child process per external launch of the single release example binary
++`p311_zeroed_aligned_judge <sefer|mi> <warm|fresh> <cell>` (runtime arm
++argument — ONE binary for both arms, deliberately NOT two compile-time arm
++builds). Every child is launched via `os.posix_spawn` and reaped with
++`os.wait4`, recording rusage (user/system CPU, minor faults, peak RSS) and
++the captured stdout (exactly one JSON line) as one JSONL record per launch.
++
++Schedule: 9 repetitions x 14 cells (7 cells x warm/fresh), 4 launches per
++(cell, rep): odd reps run sefer,mi,mi,sefer; even reps run
++mi,sefer,sefer,mi — ABBA/BAAB rotation by rep parity. Never run locally;
++invoked only by .github/workflows/g1-leafpool-paired.yml (measurement branch
++variant).
++
++usage: p311_driver.py --bin <path> --out raw.jsonl [--reps 9]
++"""
++import argparse
++import hashlib
++import json
++import os
++import re
++import sys
++import tempfile
++
++# (cell, size, align, zeroed) — mirrors CELLS in examples/p311_zeroed_aligned_judge.rs.
++CELLS = [
++    ("z16", 16, 1, True),
++    ("z256", 256, 1, True),
++    ("z4096", 4096, 1, True),
++    ("z1048576", 1048576, 1, True),
++    ("a64x64", 64, 64, False),
++    ("a4096x64", 4096, 64, False),
++    ("a4096x4096", 4096, 4096, False),
++]
++MODES = ("warm", "fresh")
++SEQ_ODD = ("sefer", "mi", "mi", "sefer")
++SEQ_EVEN = ("mi", "sefer", "sefer", "mi")
++# Expected op counts of the judge per cell (OPS in
++# examples/p311_zeroed_aligned_judge.rs): every launch of a cell must
++# execute exactly this many alloc/free pairs.
++CELL_OPS = {
++    "z16": 655360,
++    "z256": 655360,
++    "a64x64": 655360,
++    "z4096": 163840,
++    "a4096x64": 163840,
++    "a4096x4096": 163840,
++    "z1048576": 5120,
++}
++# checksum is a 64-bit hash reported as a CANONICAL DECIMAL STRING (no JSON
++# number: JS reducers lose precision above 2**53).
++CHECKSUM_RE = re.compile(r"0|[1-9][0-9]*\Z")
++JUDGE_FIELDS = ("arm", "workload", "cell", "size", "align", "mode",
++                "ns_per_op", "ops", "allocs", "frees", "checksum")
++
++
++def sha256_file(path):
++    h = hashlib.sha256()
++    with open(path, "rb") as f:
++        for chunk in iter(lambda: f.read(1 << 20), b""):
++            h.update(chunk)
++    return h.hexdigest()
++
++
++def launch(argv, bin_sha):
++    fd_out, p_out = tempfile.mkstemp(prefix="p311_out_")
++    fd_err, p_err = tempfile.mkstemp(prefix="p311_err_")
++    try:
++        pid = os.posix_spawn(
++            argv[0], argv, os.environ.copy(),
++            file_actions=[
++                (os.POSIX_SPAWN_OPEN, 1, p_out, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600),
++                (os.POSIX_SPAWN_OPEN, 2, p_err, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600),
++            ],
++        )
++        _, status, ru = os.wait4(pid, 0)
++        exit_code = os.waitstatus_to_exitcode(status)
++        with os.fdopen(fd_out, "r", encoding="utf8", errors="replace") as f:
++            out_text = f.read()
++        with os.fdopen(fd_err, "r", encoding="utf8", errors="replace") as f:
++            err_text = f.read()
++    finally:
++        for p in (p_out, p_err):
++            try:
++                os.unlink(p)
++            except OSError:
++                pass
++    rec = {
++        "family": "p311",
++        "arm": None,
++        "rep": None,
++        "pos": None,
++        "order": None,
++        "cell": None,
++        "mode": None,
++        "bin": os.path.basename(argv[0]),
++        "bin_sha256": bin_sha,
++        "argv": argv,
++        "exit": exit_code,
++        "rusage": {
++            "utime_s": ru.ru_utime,
++            "stime_s": ru.ru_stime,
++            "minflt": ru.ru_minflt,
++            "maxrss_kb": ru.ru_maxrss,
++        },
++        "stdout": out_text,
++    }
++    if exit_code != 0:
++        rec["stderr"] = err_text[-4000:]
++    return rec
++
++
++def validate(rec, where, size, align, zeroed):
++    if rec["exit"] != 0:
++        sys.stderr.write(f"{where}: exit {rec['exit']}: {rec.get('stderr', '')}\n")
++        raise SystemExit(3)
++    lines = [l for l in rec["stdout"].splitlines() if l.strip()]
++    if len(lines) != 1:
++        raise SystemExit(f"{where}: expected exactly one stdout line, got {len(lines)}")
++    try:
++        data = json.loads(lines[0])
++    except json.JSONDecodeError as e:
++        raise SystemExit(f"{where}: stdout is not one JSON line: {e}")
++    rec["data"] = data
++    for f in JUDGE_FIELDS:
++        if f not in data:
++            raise SystemExit(f"{where}: judge JSON missing field {f}")
++    if set(data) != set(JUDGE_FIELDS):
++        raise SystemExit(f"{where}: unexpected judge fields {sorted(set(data) - set(JUDGE_FIELDS))}")
++    if data["workload"] != "p311_zeroed_aligned":
++        raise SystemExit(f"{where}: workload echo {data['workload']!r}")
++    if data["arm"] != rec["arm"] or data["cell"] != rec["cell"] or data["mode"] != rec["mode"]:
++        raise SystemExit(f"{where}: arm/cell/mode echo mismatch")
++    if data["size"] != size or data["align"] != align:
++        raise SystemExit(f"{where}: size/align echo mismatch")
++    if data["ops"] != data["allocs"] or data["ops"] != data["frees"]:
++        raise SystemExit(f"{where}: ops/allocs/frees disagree")
++    expected_ops = CELL_OPS.get(data["cell"])
++    if expected_ops is None:
++        raise SystemExit(f"{where}: unknown cell {data['cell']!r}")
++    if data["ops"] != expected_ops:
++        raise SystemExit(
++            f"{where}: cell {data['cell']} ops {data['ops']} != expected {expected_ops}")
++    if not (isinstance(data["ns_per_op"], (int, float))
++            and data["ns_per_op"] > 0
++            and data["ns_per_op"] != float("inf")):
++        raise SystemExit(f"{where}: bad ns_per_op {data['ns_per_op']!r}")
++    # Reducer and judge require the checksum as a canonical decimal string
++    # for ALL cells (zeroed or not); equality across arms is the reducer's
++    # job — this only enforces the format.
++    if not (isinstance(data["checksum"], str)
++            and CHECKSUM_RE.fullmatch(data["checksum"])):
++        raise SystemExit(
++            f"{where}: cell {data['cell']!r} checksum must be a canonical "
++            f"decimal string, got {data['checksum']!r}")
++
++
++def run(out, bin_path, bin_sha, reps):
++    with open(out, "w", encoding="utf8") as fo:
++        n = 0
++        for rep in range(1, reps + 1):
++            order = "ABBA" if rep % 2 else "BAAB"
++            seq = SEQ_ODD if rep % 2 else SEQ_EVEN
++            for cell, size, align, zeroed in CELLS:
++                for mode in MODES:
++                    for pos, arm in enumerate(seq):
++                        argv = [bin_path, arm, mode, cell]
++                        rec = launch(argv, bin_sha)
++                        rec.update(arm=arm, rep=rep, pos=pos, order=order,
++                                   cell=cell, mode=mode)
++                        validate(rec, f"p311 {cell}/{mode} rep {rep} pos {pos} {arm}",
++                                 size, align, zeroed)
++                        fo.write(json.dumps(rec) + "\n")
++                        n += 1
++                fo.flush()
++            print(f"p311_driver: rep {rep}/{reps} done ({n} launches)", flush=True)
++    print(f"p311_driver: wrote {out} ({n} launches = {reps} reps x {len(CELLS)} cells x {len(MODES)} modes x 4 arms)")
++
++
++def main():
++    ap = argparse.ArgumentParser()
++    ap.add_argument("--bin", required=True, help="path to the single p311 judge binary")
++    ap.add_argument("--out", required=True)
++    ap.add_argument("--reps", type=int, default=9)
++    args = ap.parse_args()
++    if not os.path.isfile(args.bin):
++        raise SystemExit(f"--bin {args.bin}: not a file")
++    run(args.out, args.bin, sha256_file(args.bin), args.reps)
++
++
++if __name__ == "__main__":
++    main()
+diff --git a/.github/workflows/g1-leafpool-paired.yml b/.github/workflows/g1-leafpool-paired.yml
+index 4aa1c9fb..4ba3efbc 100644
+--- a/.github/workflows/g1-leafpool-paired.yml
++++ b/.github/workflows/g1-leafpool-paired.yml
+@@ -1,13 +1,20 @@
+ name: g1-leafpool-paired
+-
+-# Sidecar leaf chunks on a hosted Linux runner (#238, source A): the class-code tables of the G1 growth scenarios were
+-# taken from glibc malloc in 4 KiB chunks and first touched at 4 KiB (docs/perf/P237_G1_LINUX_ATTRIBUTION.md section
+-# 3.1). Leaf chunks with index `POOL_FROM_CHUNK` or higher now come from a process-wide pool of 2 MiB slabs advised
+-# MADV_HUGEPAGE. This workflow builds the judge once per value of that constant (rewritten in the runner's working
+-# copy only): `b` = usize::MAX (pool off), `p16` and `p4` (the shipped value). Arms `b`, `p16`, `p4`, `ctl` (the `b`
+-# binary again: the noise floor) and `mi` (mimalloc) run in a rotated order per scenario and repetition, one process per
+-# run. Manual only (`workflow_dispatch`); no source change is committed; the raw JSON lines are uploaded. The measured
+-# run of docs/perf/P253_G1_LEAFPOOL_LINUX.md used this file's steps from the branch that introduced the pool.
++# Task #311 measurement slot (measurement branch): zeroed/calloc and
++# aligned-allocation paired judge. Hosted Linux only, manual
++# `workflow_dispatch`. ONE release build of the example
++# `p311_zeroed_aligned_judge` with `--features production` (NOT
++# alloc-global-only) into a dedicated target dir; the SAME binary (runtime
++# arm argument `sefer`|`mi`) serves both arms — the workflow records and the
++# driver/reducer verify a single binary SHA256 shared by both arms.
++#
++# Schedule: 9 repetitions x 14 cells (zeroed sizes 16/256/4096/1048576 and
++# aligned (64,64)/(4096,64)/(4096,4096), each x warm/fresh), 4 launches per
++# (cell, rep): odd reps sefer,mi,mi,sefer; even reps mi,sefer,sefer,mi
++# (ABBA/BAAB by rep parity). Every launch is `os.posix_spawn` +
++# `os.wait4` (rusage) by .github/p311/p311_driver.py; raw JSONL + machine
++# identity + binary sha256 are uploaded (artifact upload is `always()`).
++# Statistics/tables are derived afterwards by
++# scripts/p311_zeroed_aligned_report.mjs (cargo-free). No source edits.
+ 
+ on:
+   workflow_dispatch:
+@@ -17,64 +24,63 @@ permissions:
+ 
+ jobs:
+   sweep:
+-    name: G1 leaf pool, paired rotation (Linux)
++    name: P311 zeroed/aligned paired judge (Linux)
+     runs-on: ubuntu-latest
+     timeout-minutes: 90
++    env:
++      SLOT: target/p311-zeroed-aligned
++      CARGO_TARGET_DIR: target/p311-zeroed-aligned
+     steps:
+       - uses: actions/checkout@v5
+       - uses: dtolnay/rust-toolchain@stable
+-      - name: Record the machine
++      - name: Machine identity and THP madvise
+         run: |
+-          uname -a
++          mkdir -p "$SLOT"
++          uname -a | tee "$SLOT/os.txt"
+           nproc
+-          grep -m1 'model name' /proc/cpuinfo
++          grep -m1 'model name' /proc/cpuinfo | tee "$SLOT/cpu.txt"
+           grep -E 'MemTotal|MemAvailable' /proc/meminfo
+-          cat /sys/kernel/mm/transparent_hugepage/enabled || true
+-          cat /sys/kernel/mm/transparent_hugepage/defrag || true
+-          git rev-parse HEAD
+-      - name: Build one binary per pool threshold
++          git rev-parse HEAD | tee "$SLOT/head.txt"
++          rustc --version | tee "$SLOT/rustc.txt"
++          # sysfs `enabled` accepts a WRITE of a single mode name only; the
++          # `always [madvise] never` text is the READ-BACK format.
++          printf 'madvise\n' | sudo tee /sys/kernel/mm/transparent_hugepage/enabled
++          cat /sys/kernel/mm/transparent_hugepage/enabled | tee "$SLOT/thp.txt"
++          grep -q '\[madvise\]' "$SLOT/thp.txt"
++      - name: Build the single judge binary (production feature, dedicated target dir)
++        run: |
++          grep -n 'name = "p311_zeroed_aligned_judge"' Cargo.toml
++          cargo build --release --example p311_zeroed_aligned_judge --features production
++          cp target/p311-zeroed-aligned/release/examples/p311_zeroed_aligned_judge "$SLOT/p311_judge"
++          sha256sum "$SLOT/p311_judge" | tee "$SLOT/bin.sha256"
++          # Explicit check: exactly ONE binary, one hash for both runtime arms.
++          [ "$(sha256sum "$SLOT/p311_judge" | cut -d' ' -f1)" \
++            = "$(cut -d' ' -f1 "$SLOT/bin.sha256")" ]
++      - name: Identity bundle (key=value + sha lines, reducer format)
+         run: |
+-          mkdir -p target/g1-leafpool-paired/bin
+-          C=crates/core/sefer-segment/src/segment/remote_bitmap/sidecar_bitmap/leaf_classes.rs
+-          grep -n 'POOL_FROM_CHUNK: usize = 4; // SWEEP' "$C"
+-          for spec in "b:usize::MAX" "p16:16" "p4:4"; do
+-            label=${spec%%:*}; val=${spec#*:}
+-            sed -i "s/POOL_FROM_CHUNK: usize = [A-Za-z0-9:_]*; \/\/ SWEEP/POOL_FROM_CHUNK: usize = $val; \/\/ SWEEP/" "$C"
+-            grep -n '// SWEEP' "$C" | tee "target/g1-leafpool-paired/value-$label.txt"
+-            grep -q "POOL_FROM_CHUNK: usize = $val; // SWEEP" "$C"
+-            cargo build --release --example g1_wild_judge --features production
+-            cp target/release/examples/g1_wild_judge "target/g1-leafpool-paired/bin/v$label"
+-          done
+-          git status --short
+-          sha256sum target/g1-leafpool-paired/bin/* | tee target/g1-leafpool-paired/bin.sha256
+-      - name: Paired rotation
++          {
++            echo "head=$(cat "$SLOT/head.txt")"
++            echo "rustc=$(cat "$SLOT/rustc.txt")"
++            echo "cpu=$(cat "$SLOT/cpu.txt")"
++            echo "os=$(cat "$SLOT/os.txt")"
++            echo "thp=$(cat "$SLOT/thp.txt" | tr -d '\n')"
++            cat "$SLOT/bin.sha256"
++          } > "$SLOT/machine.txt"
++          cat "$SLOT/machine.txt"
++      - name: Paired rotation (driver; posix_spawn + wait4)
+         run: |
+-          out=target/g1-leafpool-paired/raw.jsonl
+-          B=target/g1-leafpool-paired/bin
+-          scs=(grow64 grow1k growmix regrow wild phase)
+-          labels=(b p16 p4 ctl mi)
+-          for rep in 1 2 3 4 5 6 7 8 9; do
+-            for si in 0 1 2 3 4 5; do
+-              sc=${scs[$si]}
+-              for k in 0 1 2 3 4; do
+-                label=${labels[$(( (rep + si + k) % 5 ))]}
+-                case "$label" in
+-                  b|p16|p4) cmd="$B/v$label $sc sefer 1 1" ;;
+-                  ctl) cmd="$B/vb $sc sefer 1 1" ;;
+-                  mi) cmd="$B/vb $sc mi 1 1" ;;
+-                esac
+-                $cmd | sed "s/^{/{\"rep\":$rep,\"label\":\"$label\",/" >> "$out"
+-              done
+-            done
+-            echo "repetition $rep done: $(wc -l < "$out") lines"
+-          done
++          python3 .github/p311/p311_driver.py \
++            --bin "$SLOT/p311_judge" \
++            --out "$SLOT/raw.jsonl"
++          wc -l "$SLOT/raw.jsonl"   # expect 504 = 9 reps x 14 cells x 4 launches
+       - name: Upload the raw evidence
+         if: always()
+         uses: actions/upload-artifact@v6
+         with:
+-          name: g1-leafpool-paired-${{ github.run_id }}
++          name: p311-zeroed-aligned-${{ github.run_id }}
+           path: |
+-            target/g1-leafpool-paired/raw.jsonl
+-            target/g1-leafpool-paired/value-*.txt
+-            target/g1-leafpool-paired/bin.sha256
++            target/p311-zeroed-aligned/raw.jsonl
++            target/p311-zeroed-aligned/machine.txt
++            target/p311-zeroed-aligned/bin.sha256
++            target/p311-zeroed-aligned/p311_judge
+           retention-days: 30
+diff --git a/scripts/p311_zeroed_aligned_report.mjs b/scripts/p311_zeroed_aligned_report.mjs
+new file mode 100644
+index 00000000..3b44ac2e
+--- /dev/null
++++ b/scripts/p311_zeroed_aligned_report.mjs
+@@ -0,0 +1,407 @@
++#!/usr/bin/env node
++// P311 zeroed/aligned paired reducer. Cargo-free, dependency-free: reads only
++// the raw JSONL (from .github/p311/p311_driver.py via posix_spawn/wait4) and
++// the machine identity text of .github/workflows/g1-leafpool-paired.yml
++// (measurement branch). Never invokes cargo/git, never touches git state.
++//
++// Validates: full grid (14 cells x 9 reps x 4 launches = 504 records), rep
++// parity rotation (odd sefer,mi,mi,sefer / even mi,sefer,sefer,mi) with
++// order+pos fields, exit=0, nonzero wait4 rusage (CPU + RSS), binary SHA256
++// against the identity file AND one single runtime binary hash shared by both
++// arms (this slot is one binary with a runtime arm argument — differing arm
++// hashes are never claimable), exactly 2 launches per arm in every pair,
++// judge stdout JSON schema/echo (arm/cell/mode/size/align), identical
++// ops/allocs/frees/checksum across the four launches of a pair, metadata
++// consistency, no zero/non-finite ns_per_op.
++//
++// Statistics: per cell/mode, per-rep paired log ratios of arm means
++// (sefer/mi), geometric mean, 95% two-sided Student-t interval (n=9, df=8,
++// t=2.306). Output: Markdown + CSV tables of the 14 cells with per-arm
++// ns/op.
++// usage:
++//   node scripts/p311_zeroed_aligned_report.mjs --dir <dir> [--md out.md --csv out.csv]
++//   node scripts/p311_zeroed_aligned_report.mjs --dir <dir> --check <dir>
++//   node scripts/p311_zeroed_aligned_report.mjs --selftest
++import assert from 'node:assert/strict';
++import fs from 'node:fs';
++import os from 'node:os';
++import path from 'node:path';
++import url from 'node:url';
++import { spawnSync } from 'node:child_process';
++
++const REPS = 9;
++const T95_DF8 = 2.306;
++// (cell, size, align, zeroed) — mirrors CELLS of examples/p311_zeroed_aligned_judge.rs.
++const CELLS = [
++  ['z16', 16, 1, true],
++  ['z256', 256, 1, true],
++  ['z4096', 4096, 1, true],
++  ['z1048576', 1048576, 1, true],
++  ['a64x64', 64, 64, false],
++  ['a4096x64', 4096, 64, false],
++  ['a4096x4096', 4096, 4096, false],
++];
++const MODES = ['warm', 'fresh'];
++const SEQ = { ABBA: ['sefer', 'mi', 'mi', 'sefer'], BAAB: ['mi', 'sefer', 'sefer', 'mi'] };
++// Expected op counts of the judge per cell (OPS in
++// examples/p311_zeroed_aligned_judge.rs): every launch of a cell must
++// execute exactly this many alloc/free pairs.
++const CELL_OPS = {
++  z16: 655360,
++  z256: 655360,
++  a64x64: 655360,
++  z4096: 163840,
++  a4096x64: 163840,
++  a4096x4096: 163840,
++  z1048576: 5120,
++};
++// checksum is a 64-bit hash reported as a CANONICAL DECIMAL STRING (a JSON
++// number above 2**53 loses precision in JS).
++const CHECKSUM_RE = /^(?:0|[1-9][0-9]*)$/;
++const JUDGE_FIELDS = new Set(['arm', 'workload', 'cell', 'size', 'align', 'mode',
++  'ns_per_op', 'ops', 'allocs', 'frees', 'checksum']);
++const COMBOS = CELLS.flatMap(([c]) => MODES.map((m) => [c, m])); // 14
++
++const argv = process.argv.slice(2);
++let selftestDir = null;
++const arg = (name) => { const at = argv.indexOf(name); return at < 0 ? null : argv[at + 1]; };
++
++function parseJsonl(file) {
++  return fs.readFileSync(file, 'utf8').split(/\r?\n/).filter(Boolean).map((l, i) => {
++    try { return JSON.parse(l); } catch (e) { throw new Error(`${file}:${i + 1}: ${e.message}`); }
++  });
++}
++
++function parseIdentity(file) {
++  const id = { shas: new Map() };
++  for (const line of fs.readFileSync(file, 'utf8').split(/\r?\n/)) {
++    if (!line.trim()) continue;
++    const eq = line.match(/^([a-z_]+)=(.*)$/);
++    if (eq) { id[eq[1]] = eq[2]; continue; }
++    const sh = line.match(/^([0-9a-f]{64})\s+\S*?([A-Za-z0-9_.-]+)$/);
++    if (sh) id.shas.set(sh[2], sh[1]);
++  }
++  for (const k of ['head', 'rustc', 'cpu', 'os', 'thp']) assert(id[k], `${path.basename(file)}: missing ${k}`);
++  const active = /\[([a-z]+)\]/.exec(id.thp);
++  const mode = active ? active[1] : id.thp.trim();
++  assert.equal(mode, 'madvise', `${file}: THP active mode must be madvise, got ${id.thp}`);
++  id.thp = 'madvise';
++  assert.equal(id.shas.size, 1, `${file}: exactly ONE binary hash expected, got ${id.shas.size}`);
++  return id;
++}
++
++function reduce(recs, id) {
++  const singleSha = [...id.shas.values()][0];
++  const seen = new Set();
++  const byPair = new Map(); // `${cell}/${mode}#${rep}` -> 4 records
++  for (const r of recs) {
++    const where = `p311 ${r.cell}/${r.mode} rep ${r.rep} pos ${r.pos} ${r.arm}`;
++    // exit / wait4 rusage must be present and nonzero (real CPU + RSS).
++    assert.equal(r.exit, 0, `${where}: nonzero child exit`);
++    const ru = r.rusage;
++    assert(Number.isFinite(ru.utime_s) && ru.utime_s >= 0, `${where}: wait4 utime`);
++    assert(Number.isFinite(ru.stime_s) && ru.stime_s >= 0, `${where}: wait4 stime`);
++    assert(ru.utime_s + ru.stime_s > 0, `${where}: zero wait4 CPU`);
++    assert(Number.isFinite(ru.maxrss_kb) && ru.maxrss_kb > 0, `${where}: zero wait4 RSS`);
++    // ONE runtime binary: every record carries the identity hash; a second
++    // distinct hash anywhere is a hard error (no differing arm hashes claimable).
++    assert.equal(r.bin_sha256, singleSha, `${where}: binary sha != single identity binary hash`);
++    // Metadata consistency: cell/arm/mode match the judge echo and the grid.
++    const cellDef = CELLS.find(([c]) => c === r.cell);
++    assert(cellDef, `${where}: unknown cell ${r.cell}`);
++    assert(MODES.includes(r.mode), `${where}: unknown mode ${r.mode}`);
++    assert(r.family === 'p311', `${where}: family`);
++    assert([1, 2, 3, 4, 5, 6, 7, 8, 9].includes(r.rep), `${where}: rep`);
++    // stdout must be exactly one non-empty JSON line whose parsed object is
++    // byte-for-equal to the nested `data` the driver claims to have parsed.
++    const lines = String(r.stdout ?? '').split('\n').filter((l) => l.trim() !== '');
++    assert.equal(lines.length, 1, `${where}: stdout must have exactly one non-empty line, got ${lines.length}`);
++    let parsed;
++    try { parsed = JSON.parse(lines[0]); } catch (e) {
++      assert.fail(`${where}: stdout line is not valid JSON: ${e.message}`);
++    }
++    assert.deepEqual(parsed, r.data, `${where}: parsed stdout != nested data`);
++    const d = r.data;
++    assert(d && typeof d === 'object', `${where}: no parsed judge data`);
++    assert.deepEqual(new Set(Object.keys(d)), JUDGE_FIELDS, `${where}: judge JSON schema`);
++    assert.equal(d.workload, 'p311_zeroed_aligned', `${where}: workload echo`);
++    assert.equal(d.arm, r.arm, `${where}: arm echo`);
++    assert.equal(d.cell, r.cell, `${where}: cell echo`);
++    assert.equal(d.mode, r.mode, `${where}: mode echo`);
++    assert.equal(d.size, cellDef[1], `${where}: size echo`);
++    assert.equal(d.align, cellDef[2], `${where}: align echo`);
++    assert.equal(d.ops, d.allocs, `${where}: ops != allocs`);
++    assert.equal(d.ops, d.frees, `${where}: ops != frees`);
++    assert.equal(d.ops, CELL_OPS[r.cell],
++      `${where}: cell ${r.cell} ops ${d.ops} != expected ${CELL_OPS[r.cell]}`);
++    assert(typeof d.checksum === 'string' && CHECKSUM_RE.test(d.checksum),
++      `${where}: checksum must be a canonical decimal string, got ${JSON.stringify(d.checksum)}`);
++    assert(Number.isFinite(d.ns_per_op) && d.ns_per_op > 0,
++      `${where}: ns_per_op must be finite and positive, got ${d.ns_per_op}`);
++    const k = `${r.cell}/${r.mode}/${r.rep}/${r.arm}/${r.pos}`;
++    assert(!seen.has(k), `${where}: duplicate launch`);
++    seen.add(k);
++    const pk = `${r.cell}/${r.mode}#${r.rep}`;
++    if (!byPair.has(pk)) byPair.set(pk, []);
++    byPair.get(pk).push(r);
++  }
++  // Full grid: exactly 14 x 9 pairs, 4 launches each, 2 per arm.
++  const want = new Set(COMBOS.flatMap(([c, m]) => [...Array(REPS)].map((_, i) => `${c}/${m}#${i + 1}`)));
++  assert.equal(byPair.size, want.size, `pair count ${byPair.size} != ${want.size}`);
++  for (const pk of want) assert(byPair.has(pk), `missing pair ${pk}`);
++  for (const [pk, pair] of byPair) {
++    const [cellMode, repStr] = pk.split('#');
++    const rep = Number(repStr);
++    const order = rep % 2 ? 'ABBA' : 'BAAB';
++    const seq = SEQ[order];
++    assert.equal(pair.length, 4, `${pk}: ${pair.length} launches, want 4`);
++    pair.forEach((r, pos) => {
++      assert.equal(r.arm, seq[pos], `${pk}: pos ${pos} arm ${r.arm} != ${seq[pos]}`);
++      assert.equal(r.pos, pos, `${pk}: pos field`);
++      assert.equal(r.order, order, `${pk}: order label`);
++      assert.equal(r.rep, rep, `${pk}: rep field`);
++    });
++    assert.equal(pair.filter((r) => r.arm === 'sefer').length, 2, `${pk}: sefer launches != 2`);
++    assert.equal(pair.filter((r) => r.arm === 'mi').length, 2, `${pk}: mi launches != 2`);
++    // Identical ops/allocs/frees/checksum across ALL FOUR launches: the
++    // workload is deterministic and both allocators must observe identical
++    // bytes (checksum folds actual read-back values).
++    for (const f of ['ops', 'allocs', 'frees', 'checksum']) {
++      const vals = new Set(pair.map((r) => r.data[f]));
++      assert.equal(vals.size, 1, `${pk}: ${f} differs across launches: ${[...vals].join(',')}`);
++    }
++  }
++  // Per-cell/mode stats from per-rep paired arm means.
++  const rows = [];
++  for (const [cell, mode] of COMBOS) {
++    const logs = [];
++    let sumA = 0, sumB = 0;
++    for (let rep = 1; rep <= REPS; rep++) {
++      const pair = byPair.get(`${cell}/${mode}#${rep}`);
++      const mean = (arm) => pair.filter((r) => r.arm === arm)
++        .reduce((u, r) => u + r.data.ns_per_op, 0) / 2;
++      const a = mean('sefer'), b = mean('mi');
++      assert(Number.isFinite(a) && a > 0 && Number.isFinite(b) && b > 0, `${cell}/${mode}: arm means`);
++      sumA += a; sumB += b;
++      logs.push(Math.log(a / b));
++    }
++    assert.equal(logs.length, REPS, `${cell}/${mode}: paired reps`);
++    const m = logs.reduce((x, y) => x + y, 0) / REPS;
++    const sd = Math.sqrt(logs.reduce((u, v) => u + (v - m) ** 2, 0) / (REPS - 1));
++    const half = (T95_DF8 * sd) / Math.sqrt(REPS);
++    const rss = (arm) => {
++      const xs = [...byPair.values()].filter((p) => p[0].cell === cell && p[0].mode === mode)
++        .flat().filter((r) => r.arm === arm).map((r) => r.rusage.maxrss_kb).sort((x, y) => x - y);
++      return (xs[(REPS * 2 - 1) / 2] + xs[(REPS * 2) / 2]) / 2;
++    };
++    rows.push({
++      cell: `${cell}/${mode}`,
++      nsA: sumA / REPS, nsB: sumB / REPS,
++      gm: Math.exp(m), lo: Math.exp(m - half), hi: Math.exp(m + half),
++      rssA: rss('sefer'), rssB: rss('mi'),
++    });
++  }
++  assert.equal(rows.length, 14, 'row count');
++  return { rows };
++}
++
++function build(dir = selftestDir) {
++  const id = parseIdentity(path.join(dir, 'machine.txt'));
++  const { rows } = reduce(parseJsonl(path.join(dir, 'raw.jsonl')), id);
++  const f3 = (x) => x.toFixed(3);
++  const f1 = (x) => x.toFixed(1);
++  const csv = ['cell,ns_per_op_sefer,ns_per_op_mi,ratio_gm_sefer_per_mi,ratio_lo,ratio_hi,rss_sefer_median_kb,rss_mi_median_kb,reps'];
++  const md = [
++    '# P311 zeroed/aligned judge — paired ratios (Sefer / mi)', '',
++    'Derived only from the raw JSONL + machine identity of workflow',
++    '`.github/workflows/g1-leafpool-paired.yml` (measurement slot). One release',
++    '`--features production` binary; both arms are runtime arguments of the SAME',
++    'binary (single sha256 — no differing arm binary hashes). Ratio > 1 means',
++    'Sefer slower (ns/op per alloc/free pair).',
++    `HEAD \`${id.head}\`, rustc \`${id.rustc}\`, CPU: ${id.cpu}, OS: ${id.os}, THP madvise (recorded).`,
++    `${REPS} repetitions, 4 launches per (cell, rep): odd reps sefer,mi,mi,sefer;`,
++    'even reps mi,sefer,sefer,mi. Paired per-rep log ratios of arm means;',
++    'geometric mean with 95% two-sided Student-t interval (df 8, t=2.306).',
++    'Peak RSS is the wait4 ru_maxrss of the child; it includes the resident set of the launching driver as a floor shared by both arms, so compare the arms within a row only.', '',
++    '| cell | ns/op Sefer | ns/op mi | ratio Sefer/mi gm [95% CI] | peak RSS median Sefer/mi (KiB) |',
++    '|---|---:|---:|---:|---:|',
++  ];
++  for (const r of rows) {
++    md.push(`| ${r.cell} | ${f3(r.nsA)} | ${f3(r.nsB)} | ${f3(r.gm)} [${f3(r.lo)}; ${f3(r.hi)}] | ${Math.round(r.rssA)} / ${Math.round(r.rssB)} |`);
++    csv.push([r.cell, r.nsA.toFixed(6), r.nsB.toFixed(6), r.gm.toFixed(6), r.lo.toFixed(6),
++      r.hi.toFixed(6), r.rssA.toFixed(1), r.rssB.toFixed(1), REPS].join(','));
++  }
++  return { md: md.join('\n') + '\n', csv: csv.join('\n') + '\n' };
++}
++
++// ── Synthetic fixture + negative controls ────────────────────────────────────
++function synthRecords(sha) {
++  const mk = (over) => ({
++    family: 'p311', arm: '', rep: 1, pos: 0, order: '', cell: '', mode: '',
++    bin: 'p311_judge', bin_sha256: sha, argv: [], exit: 0,
++    rusage: { utime_s: 0.01, stime_s: 0.005, minflt: 40, maxrss_kb: 2048 },
++    stdout: '', data: null, ...over,
++  });
++  const out = [];
++  for (let rep = 1; rep <= REPS; rep++) {
++    for (const [cell, size, align] of CELLS) {
++      for (const mode of MODES) {
++        const seq = rep % 2 ? SEQ.ABBA : SEQ.BAAB;
++        seq.forEach((arm, pos) => {
++          const ops = CELL_OPS[cell];
++          const data = { arm, workload: 'p311_zeroed_aligned', cell, size, align, mode,
++            ns_per_op: arm === 'sefer' ? 10.0 + rep * 0.01 : 9.0 + rep * 0.01,
++            ops, allocs: ops, frees: ops, checksum: String(12345 + size) };
++          out.push(mk({
++            arm, rep, pos, order: rep % 2 ? 'ABBA' : 'BAAB', cell, mode,
++            data, stdout: JSON.stringify(data),
++          }));
++        });
++      }
++    }
++  }
++  return out;
++}
++
++function selftest() {
++  const sha = 'a'.repeat(64);
++  const recs = synthRecords(sha);
++  assert.equal(recs.length, 504, 'fixture record count');
++  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'p311-selftest-'));
++  selftestDir = tmp;
++  function dirOf(rs, sh, resyncStdout = true) {
++    const idText = ['head=' + 'h'.repeat(40), 'rustc=rustc 1.0', 'cpu=cpu', 'os=os',
++      'thp=always [madvise] never', `${sh}  p311_judge`].join('\n') + '\n';
++    // Default: keep stdout in sync with (possibly mutated) data so negative
++    // controls hit their intended assertion, not the stdout/data equality check.
++    if (resyncStdout) for (const r of rs) r.stdout = JSON.stringify(r.data);
++    fs.writeFileSync(path.join(tmp, 'machine.txt'), idText);
++    fs.writeFileSync(path.join(tmp, 'raw.jsonl'), rs.map((r) => JSON.stringify(r)).join('\n') + '\n');
++    return tmp;
++  }
++  const clone = () => JSON.parse(JSON.stringify(recs));
++  const expectThrows = (name, fn) => {
++    try { fn(); } catch (e) { console.log(`selftest ok: ${name} rejected (${String(e.message).slice(0, 80)})`); return; }
++    throw new Error(`selftest: negative control ${name} was NOT rejected`);
++  };
++  dirOf(recs, sha);
++  let { md, csv } = build();
++  console.log(`selftest ok: positive fixture (504 records) reduces cleanly`);
++  expectThrows('missing launch', () => { const rs = clone(); rs.splice(3, 1); dirOf(rs, sha); build(); });
++  expectThrows('duplicate launch', () => { const rs = clone(); rs.push(clone()[7]); dirOf(rs, sha); build(); });
++  expectThrows('rep relabelled out of range', () => {
++    const rs = clone();
++    for (const r of rs) if (r.cell === 'z16' && r.mode === 'warm' && r.rep === 9) r.rep = 11;
++    dirOf(rs, sha); build();
++  });
++  expectThrows('wrong arm order (parity swap)', () => {
++    const rs = clone();
++    const i = rs.findIndex((r) => r.cell === 'z16' && r.mode === 'warm' && r.rep === 1);
++    [rs[i].arm, rs[i + 1].arm] = [rs[i + 1].arm, rs[i].arm];
++    dirOf(rs, sha); build();
++  });
++  expectThrows('wrong order label', () => { const rs = clone(); rs[0].order = 'BAAB'; dirOf(rs, sha); build(); });
++  expectThrows('one launch per arm only (third removed)', () => {
++    const rs = clone();
++    const i = rs.findIndex((r) => r.cell === 'z16' && r.mode === 'warm' && r.rep === 1 && r.pos === 2);
++    rs.splice(i, 1);
++    dirOf(rs, sha); build();
++  });
++  expectThrows('checksum differs across arms', () => {
++    const rs = clone();
++    rs.find((r) => r.arm === 'sefer' && r.rep === 1 && r.cell === 'z16' && r.mode === 'warm').data.checksum = '999';
++    dirOf(rs, sha); build();
++  });
++  expectThrows('ops != frees', () => { const rs = clone(); rs[0].data.frees = 20479; dirOf(rs, sha); build(); });
++  expectThrows('ops wrong for cell (single launch)', () => {
++    const rs = clone();
++    const i = rs.findIndex((r) => r.cell === 'z16' && r.mode === 'warm' && r.rep === 1 && r.pos === 0);
++    // Break all three counter checks together (ops/allocs/frees share one
++    // wrong value) so ops==allocs/ops==frees pass and the failure lands on
++    // the per-cell oracle `ops == CELL_OPS[cell]` itself; the default strict
++    // dirOf then re-syncs stdout with data.
++    rs[i].data.ops = CELL_OPS.z16 + 1;
++    rs[i].data.allocs = CELL_OPS.z16 + 1;
++    rs[i].data.frees = CELL_OPS.z16 + 1;
++    dirOf(rs, sha); build();
++  });
++  expectThrows('zero ns_per_op', () => { const rs = clone(); rs[0].data.ns_per_op = 0; dirOf(rs, sha); build(); });
++  expectThrows('non-finite ns_per_op', () => { const rs = clone(); rs[0].data.ns_per_op = Infinity; dirOf(rs, sha); build(); });
++  expectThrows('nonzero child exit', () => { const rs = clone(); rs[0].exit = 2; dirOf(rs, sha); build(); });
++  expectThrows('zero wait4 CPU', () => { const rs = clone(); rs[0].rusage.utime_s = 0; rs[0].rusage.stime_s = 0; dirOf(rs, sha); build(); });
++  expectThrows('zero wait4 RSS', () => { const rs = clone(); rs[0].rusage.maxrss_kb = 0; dirOf(rs, sha); build(); });
++  expectThrows('second binary hash (arms differ)', () => {
++    const rs = clone();
++    for (const r of rs) if (r.arm === 'mi') r.bin_sha256 = 'b'.repeat(64);
++    dirOf(rs, sha); build();
++  });
++  expectThrows('bin sha not in identity', () => { const rs = clone(); rs[0].bin_sha256 = 'c'.repeat(64); dirOf(rs, sha); build(); });
++  expectThrows('judge arm echo mismatch', () => { const rs = clone(); rs[0].data.arm = 'mi'; dirOf(rs, sha); build(); });
++  expectThrows('judge mode echo mismatch', () => { const rs = clone(); rs[0].data.mode = 'fresh'; dirOf(rs, sha); build(); });
++  expectThrows('judge size echo mismatch', () => { const rs = clone(); rs[0].data.size = 17; dirOf(rs, sha); build(); });
++  expectThrows('missing judge field', () => { const rs = clone(); delete rs[0].data.checksum; dirOf(rs, sha); build(); });
++  expectThrows('extra judge field', () => { const rs = clone(); rs[0].data.junk = 1; dirOf(rs, sha); build(); });
++  expectThrows('non-integer checksum', () => { const rs = clone(); rs[0].data.checksum = '1.5'; dirOf(rs, sha); build(); });
++  expectThrows('numeric checksum (precision hazard)', () => { const rs = clone(); rs[0].data.checksum = 18446744073709551615; dirOf(rs, sha); build(); });
++  expectThrows('non-canonical checksum (leading zero)', () => { const rs = clone(); rs[0].data.checksum = '012345'; dirOf(rs, sha); build(); });
++  expectThrows('extra non-empty stdout line', () => {
++    const rs = clone(); rs[0].stdout += '\nnoise';
++    dirOf(rs, sha, false); build();
++  });
++  expectThrows('stdout/data mismatch', () => {
++    const rs = clone(); rs[0].data.checksum = '999';
++    dirOf(rs, sha, false); build();
++  });
++  expectThrows('stdout not a JSON line', () => {
++    const rs = clone(); rs[0].stdout = 'not json';
++    dirOf(rs, sha, false); build();
++  });
++  expectThrows('bad THP mode', () => {
++    fs.writeFileSync(path.join(tmp, 'machine.txt'),
++      ['head=' + 'h'.repeat(40), 'rustc=rustc 1.0', 'cpu=cpu', 'os=os',
++        'thp=madvise [always] never', `${sha}  p311_judge`].join('\n') + '\n');
++    build();
++  });
++  expectThrows('no sha lines in identity', () => {
++    fs.writeFileSync(path.join(tmp, 'machine.txt'),
++      ['head=' + 'h'.repeat(40), 'rustc=rustc 1.0', 'cpu=cpu', 'os=os', 'thp=[madvise]'].join('\n') + '\n');
++    build();
++  });
++  // Round-trip: rebuild clean fixture, write outputs, byte --check, then corrupt.
++  dirOf(recs, sha);
++  ({ md, csv } = build());
++  fs.writeFileSync(path.join(tmp, 'p311_report.md'), md);
++  fs.writeFileSync(path.join(tmp, 'p311_report.csv'), csv);
++  const self = url.fileURLToPath(import.meta.url);
++  const run = (args) => spawnSync(process.execPath, [self, '--dir', tmp, ...args], { encoding: 'utf8' });
++  let r = run(['--check', tmp]);
++  assert.equal(r.status, 0, `--check round-trip failed: ${r.stderr}`);
++  console.log('selftest ok: file round-trip + byte --check (positive passes)');
++  fs.writeFileSync(path.join(tmp, 'p311_report.csv'),
++    fs.readFileSync(path.join(tmp, 'p311_report.csv'), 'utf8').replace(/,9\n/, ',8\n'));
++  r = run(['--check', tmp]);
++  assert.notEqual(r.status, 0, '--check did not reject a modified csv');
++  console.log('selftest ok: modified csv rejected by --check');
++  fs.rmSync(tmp, { recursive: true, force: true });
++  console.log(`selftest ok: node ${process.version}, ${os.platform()} (no cargo, no git, no network)`);
++}
++
++function main() {
++  if (argv.includes('--selftest')) return selftest();
++  const dir = arg('--dir');
++  assert(dir, 'usage: --dir <dir> [--md out.md --csv out.csv | --check <dir>] | --selftest');
++  const { md, csv } = build(dir);
++  if (argv.includes('--check')) {
++    const cd = arg('--check');
++    for (const [name, gen] of [['p311_report.md', md], ['p311_report.csv', csv]]) {
++      assert(Buffer.from(gen).equals(fs.readFileSync(path.join(cd, name))), `--check: ${name} differs byte-for-byte`);
++      console.log(`ok: ${name} byte-identical`);
++    }
++    return;
++  }
++  if (argv.includes('--md')) fs.writeFileSync(arg('--md'), md);
++  if (argv.includes('--csv')) fs.writeFileSync(arg('--csv'), csv);
++  console.log(md);
++}
++
++main();
