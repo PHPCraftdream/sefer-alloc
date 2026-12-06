@@ -7,7 +7,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use sefer_alloc::alloc_core::segment_header::OWNER_ID_FALLBACK;
-use sefer_alloc::registry::segment_route::RouteDirectory;
+use sefer_alloc::registry::segment_route::{RouteDirectory, RouteKind};
 use sefer_alloc::SeferAlloc;
 
 const SEGMENT: usize = 4 * 1024 * 1024;
@@ -115,11 +115,11 @@ const RETRY_SLEEP: Duration = Duration::from_millis(20);
 /// Surplus blocks are freed on the owner thread before returning.
 ///
 /// Determinism guard: every kept base is verified to be owned by a REGISTRY
-/// route (not the `OWNER_ID_FALLBACK` heap). A fallback-owned base makes the
-/// foreign-free path handle the free synchronously through the fallback hook
-/// (`routing.rs` `cacheable == false`) and never inserts a cached pin, which
-/// silently voids the refs oracles of the callers. If any kept base is
-/// fallback-owned, ALL blocks of the attempt are freed on this thread, the
+/// route, not the `OWNER_ID_FALLBACK` heap (`lookup` returns `Some` with
+/// owner `OWNER_ID_FALLBACK`): the foreign-free path handles the free
+/// synchronously through the fallback hook and never inserts a cached pin,
+/// which silently voids the refs oracles of the callers. If any
+/// kept base is rejected, ALL blocks of the attempt are freed on this thread, the
 /// helper waits (bounded) for the preceding test threads' leases/slots to
 /// release, and the whole allocation is retried. Bounded retries do not
 /// weaken any oracle: the retry completes before any caller captures probes,
@@ -181,4 +181,95 @@ pub fn allocate_across_bases_with(
         );
         thread::sleep(RETRY_SLEEP);
     }
+}
+
+/// Failure-only diagnostic record for a worker's cached-pin oracle: structured
+/// data passed through a channel and formatted ONLY on the panic path.
+pub struct WorkerDiag {
+    pub idx: usize,
+    pub base: usize,
+    pub pre_refs: usize,
+    pub post_refs: usize,
+    pub owner: Option<usize>,
+    pub kind: Option<RouteKind>,
+    pub linked: Option<bool>,
+}
+
+/// Render the per-base diagnostic context for the worker refs-oracle panic
+/// message (diagnostic-only, called exclusively on the panic path).
+/// `totals_line` is the pre-formatted cache-totals summary appended last.
+pub fn render_worker_diag_context(
+    reported: &[WorkerDiag],
+    base_refs: &[usize],
+    worker_slots: usize,
+    totals_line: String,
+) -> String {
+    let mut ctx = String::new();
+    for d in reported {
+        ctx.push_str(&format!(
+            "\n  base #{}: base={:#x} pre_free_refs={} post_free_refs={} oracle_expected={} \
+             owner={:?} kind={:?} linked={:?} worker_slot_count={} computed_slot_idx={:?}",
+            d.idx,
+            d.base,
+            d.pre_refs,
+            d.post_refs,
+            base_refs[d.idx] + 2,
+            d.owner,
+            d.kind,
+            d.linked,
+            worker_slots,
+            if worker_slots > 0 {
+                Some((d.base / SEGMENT) % worker_slots)
+            } else {
+                None
+            },
+        ));
+    }
+    ctx.push_str(&format!("\n  {totals_line}"));
+    ctx
+}
+
+/// Fixed-size (exactly two bases) variant of `snapshot_base_refs` that
+/// allocates NOTHING: the result lives on the stack, so the worker performs
+/// no heap allocation before the target frees (preserving the production
+/// foreign-free execution path for `GLOBAL.dealloc`).
+///
+/// SAFETY: `lookup` reads only the address.
+pub fn snapshot_base_refs2(bases: &[usize; 2]) -> [usize; 2] {
+    std::array::from_fn(|i| {
+        let obs = RouteDirectory::global()
+            .lookup(core::ptr::without_provenance_mut::<u8>(bases[i]))
+            .unwrap();
+        RouteDirectory::dbg_route_pin_refs(&obs)
+    })
+}
+
+/// Collect post-free diagnostic records for each base (diagnostic-only data
+/// for the worker refs oracle; formatted only on the panic path). Missing
+/// routes report `post_refs == usize::MAX` with `None` owner/kind/linked.
+/// Fixed-size (exactly two bases) variant that allocates NOTHING on the
+/// worker: the result is a stack array sent through the channel.
+pub fn collect_worker_diag2(pre: &[usize; 2], bases: &[usize; 2]) -> [WorkerDiag; 2] {
+    std::array::from_fn(|idx| {
+        let base = bases[idx];
+        let looked = RouteDirectory::global().lookup(core::ptr::without_provenance_mut::<u8>(base));
+        let (owner, kind, linked, refs) = match &looked {
+            Some(pin) => (
+                Some(pin.owner()),
+                Some(pin.kind()),
+                Some(pin.linked()),
+                RouteDirectory::dbg_route_pin_refs(pin),
+            ),
+            None => (None, None, None, usize::MAX),
+        };
+        WorkerDiag {
+            idx,
+            base,
+            pre_refs: pre[idx],
+            post_refs: refs,
+            owner,
+            kind,
+            linked,
+        }
+    })
 }
