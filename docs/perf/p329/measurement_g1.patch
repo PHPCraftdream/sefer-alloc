@@ -1,0 +1,115 @@
+diff --git a/.github/workflows/g1-leafpool-paired.yml b/.github/workflows/g1-leafpool-paired.yml
+index 4aa1c9fb..fc1b2b72 100644
+--- a/.github/workflows/g1-leafpool-paired.yml
++++ b/.github/workflows/g1-leafpool-paired.yml
+@@ -1,13 +1,7 @@
+ name: g1-leafpool-paired
+ 
+-# Sidecar leaf chunks on a hosted Linux runner (#238, source A): the class-code tables of the G1 growth scenarios were
+-# taken from glibc malloc in 4 KiB chunks and first touched at 4 KiB (docs/perf/P237_G1_LINUX_ATTRIBUTION.md section
+-# 3.1). Leaf chunks with index `POOL_FROM_CHUNK` or higher now come from a process-wide pool of 2 MiB slabs advised
+-# MADV_HUGEPAGE. This workflow builds the judge once per value of that constant (rewritten in the runner's working
+-# copy only): `b` = usize::MAX (pool off), `p16` and `p4` (the shipped value). Arms `b`, `p16`, `p4`, `ctl` (the `b`
+-# binary again: the noise floor) and `mi` (mimalloc) run in a rotated order per scenario and repetition, one process per
+-# run. Manual only (`workflow_dispatch`); no source change is committed; the raw JSON lines are uploaded. The measured
+-# run of docs/perf/P253_G1_LEAFPOOL_LINUX.md used this file's steps from the branch that introduced the pool.
++# P329g: the G1 judge built with `production` (b, ctl) and with `production,medium-classes-wide` (m), against mimalloc (mi), paired rotation.
++# Measurement only; manual dispatch; no source change.
+ 
+ on:
+   workflow_dispatch:
+@@ -17,49 +11,47 @@ permissions:
+ 
+ jobs:
+   sweep:
+-    name: G1 leaf pool, paired rotation (Linux)
++    name: P329g paired rotation (Linux)
+     runs-on: ubuntu-latest
+-    timeout-minutes: 90
++    timeout-minutes: 150
++    env:
++      OUT: target/p329g-slot
+     steps:
+       - uses: actions/checkout@v5
+       - uses: dtolnay/rust-toolchain@stable
+       - name: Record the machine
+         run: |
+-          uname -a
+-          nproc
+-          grep -m1 'model name' /proc/cpuinfo
+-          grep -E 'MemTotal|MemAvailable' /proc/meminfo
+-          cat /sys/kernel/mm/transparent_hugepage/enabled || true
+-          cat /sys/kernel/mm/transparent_hugepage/defrag || true
+-          git rev-parse HEAD
+-      - name: Build one binary per pool threshold
++          mkdir -p "$OUT/bin"
++          {
++            echo "git HEAD: $(git rev-parse HEAD)"
++            echo "rustc: $(rustc --version)"
++            echo "cpu: $(grep -m1 'model name' /proc/cpuinfo | cut -d: -f2- | sed 's/^ *//') ($(nproc) logical cores)"
++            echo "THP enabled: $(cat /sys/kernel/mm/transparent_hugepage/enabled || true)"
++          } | tee "$OUT/machine.txt"
++      - name: Build the base and the medium-classes-wide binary
+         run: |
+-          mkdir -p target/g1-leafpool-paired/bin
+-          C=crates/core/sefer-segment/src/segment/remote_bitmap/sidecar_bitmap/leaf_classes.rs
+-          grep -n 'POOL_FROM_CHUNK: usize = 4; // SWEEP' "$C"
+-          for spec in "b:usize::MAX" "p16:16" "p4:4"; do
+-            label=${spec%%:*}; val=${spec#*:}
+-            sed -i "s/POOL_FROM_CHUNK: usize = [A-Za-z0-9:_]*; \/\/ SWEEP/POOL_FROM_CHUNK: usize = $val; \/\/ SWEEP/" "$C"
+-            grep -n '// SWEEP' "$C" | tee "target/g1-leafpool-paired/value-$label.txt"
+-            grep -q "POOL_FROM_CHUNK: usize = $val; // SWEEP" "$C"
+-            cargo build --release --example g1_wild_judge --features production
+-            cp target/release/examples/g1_wild_judge "target/g1-leafpool-paired/bin/v$label"
+-          done
+-          git status --short
+-          sha256sum target/g1-leafpool-paired/bin/* | tee target/g1-leafpool-paired/bin.sha256
++          set -euo pipefail
++          cargo build --release --example g1_wild_judge --features production
++          cp target/release/examples/g1_wild_judge "$OUT/bin/vb"
++          cargo build --release --example g1_wild_judge --features production,medium-classes-wide
++          cp target/release/examples/g1_wild_judge "$OUT/bin/vm"
++          git status --short | tee "$OUT/status.txt"
++          sha256sum "$OUT/bin/vb" "$OUT/bin/vm" | tee "$OUT/bin.sha256"
++          if cmp -s "$OUT/bin/vb" "$OUT/bin/vm"; then echo "binaries are identical" >&2; exit 1; fi
+       - name: Paired rotation
+         run: |
+-          out=target/g1-leafpool-paired/raw.jsonl
+-          B=target/g1-leafpool-paired/bin
+-          scs=(grow64 grow1k growmix regrow wild phase)
+-          labels=(b p16 p4 ctl mi)
+-          for rep in 1 2 3 4 5 6 7 8 9; do
+-            for si in 0 1 2 3 4 5; do
++          out="$OUT/raw.jsonl"
++          B="$OUT/bin"
++          scs=(grow64 grow1k growmix regrow wild phase large)
++          labels=(b m ctl mi)
++          for rep in $(seq 1 12); do
++            for si in 0 1 2 3 4 5 6; do
+               sc=${scs[$si]}
+-              for k in 0 1 2 3 4; do
+-                label=${labels[$(( (rep + si + k) % 5 ))]}
++              for k in 0 1 2 3; do
++                label=${labels[$(( (rep + si + k) % 4 ))]}
+                 case "$label" in
+-                  b|p16|p4) cmd="$B/v$label $sc sefer 1 1" ;;
++                  b) cmd="$B/vb $sc sefer 1 1" ;;
++                  m) cmd="$B/vm $sc sefer 1 1" ;;
+                   ctl) cmd="$B/vb $sc sefer 1 1" ;;
+                   mi) cmd="$B/vb $sc mi 1 1" ;;
+                 esac
+@@ -72,9 +64,10 @@ jobs:
+         if: always()
+         uses: actions/upload-artifact@v6
+         with:
+-          name: g1-leafpool-paired-${{ github.run_id }}
++          name: p329g-slot-${{ github.run_id }}
+           path: |
+-            target/g1-leafpool-paired/raw.jsonl
+-            target/g1-leafpool-paired/value-*.txt
+-            target/g1-leafpool-paired/bin.sha256
++            target/p329g-slot/raw.jsonl
++            target/p329g-slot/machine.txt
++            target/p329g-slot/bin.sha256
++            target/p329g-slot/status.txt
+           retention-days: 30
