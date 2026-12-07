@@ -316,10 +316,11 @@ def parse_identity(path):
         if key == "binary sha256":
             if not SHA_RE.fullmatch(val):
                 raise SystemExit(f"{path}: bad binary sha256 {val!r}")
-            shas.append(val)
+            if val not in shas:  # the driver writes the identity block once per mode invocation
+                shas.append(val)
         else:
-            if key in kv:
-                raise SystemExit(f"{path}: duplicate key {key!r}")
+            if key in kv and kv[key] != val:
+                raise SystemExit(f"{path}: conflicting values for key {key!r}")
             kv[key] = val
     for k in ("Host", "Commit", "Compiler", "CPU"):
         if k not in kv or not kv[k]:
