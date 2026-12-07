@@ -1,0 +1,207 @@
+diff --git a/.github/workflows/g1-leafpool-paired.yml b/.github/workflows/g1-leafpool-paired.yml
+index 4aa1c9fb..c09ce058 100644
+--- a/.github/workflows/g1-leafpool-paired.yml
++++ b/.github/workflows/g1-leafpool-paired.yml
+@@ -1,80 +1,143 @@
+-name: g1-leafpool-paired
++name: p323-mt-judge
+ 
+-# Sidecar leaf chunks on a hosted Linux runner (#238, source A): the class-code tables of the G1 growth scenarios were
+-# taken from glibc malloc in 4 KiB chunks and first touched at 4 KiB (docs/perf/P237_G1_LINUX_ATTRIBUTION.md section
+-# 3.1). Leaf chunks with index `POOL_FROM_CHUNK` or higher now come from a process-wide pool of 2 MiB slabs advised
+-# MADV_HUGEPAGE. This workflow builds the judge once per value of that constant (rewritten in the runner's working
+-# copy only): `b` = usize::MAX (pool off), `p16` and `p4` (the shipped value). Arms `b`, `p16`, `p4`, `ctl` (the `b`
+-# binary again: the noise floor) and `mi` (mimalloc) run in a rotated order per scenario and repetition, one process per
+-# run. Manual only (`workflow_dispatch`); no source change is committed; the raw JSON lines are uploaded. The measured
+-# run of docs/perf/P253_G1_LEAFPOOL_LINUX.md used this file's steps from the branch that introduced the pool.
++# P323 slot (task #323): TEMPLATE TEXT ONLY — NOT a live workflow. To be
++# dispatched manually on a measurement branch as the content of a real `.yml`
++# (no live .yml on main), following the P318 slot style
++# (.github/workflows/p318-slot.yml.txt). `runs-on: ubuntu-latest` is preserved.
++#
++# Scope: the FIRST STAGE ONLY of the #321 MT benchmark batch — modes
++# `time` and `oracle`, full 52-cell grid (16 xmalloc + 18 cache-scratch +
++# 18 cache-thrash), 3 arms (sefer | mi | sys), 16 odd seeds, 6 paired
++# repetitions per seed/cell in time mode. NO tail mode, NO space mode.
++# The 16 xmalloc cells are 2 shapes × (remote/local/queue at T=2,4 plus
++# local/queue at T=1). Each cache case is 2 variants × T=1,2,4 × bytes=1,8,16.
++# ONE release build exactly:
++#   cargo build --release --example p321_mt_judge --features production
++# THP is READ ONLY — read from sysfs into machine.txt, NEVER written.
++#
++# Launch-budget estimate (sequential launches, one child process per run):
++#   N_time   = cells x seeds x 18 = 52 x 16 x 18 = 14,976
++#   N_oracle = cells x seeds x 3  = 52 x 16 x 3  =  2,496
++#   total = 17,472 sequential child launches.
++# Sharding: split by `--cases` (disjoint whole cells) or by disjoint whole
++# cells via `--cells` across parallel jobs. NEVER split one cell's 16 seeds
++# (or its 6 reps) across VMs — a shard must own whole cells, otherwise the
++# paired seed ratios and the reducer's blocking key break.
++# timeout-minutes below is the single-job estimate for the FULL grid; shards
++# scale linearly by their cell share. Actual AMD/Intel host selection and
++# dispatch of shards may be handled by the parent workflow; this slot accepts
++# a `host` input and records it into machine.txt for the host-class check
++# (AMD/Intel, case-insensitive, matched against machine.txt by the reducer).
++# NOTE: no `latest` shorthand beyond the `runs-on` label itself; toolchain is
++# pinned via dtolnay/rust-toolchain@stable exactly as in P318.
+ 
+ on:
+   workflow_dispatch:
++    inputs:
++      host:
++        description: 'Host class this dispatch landed on (amd|intel; informational, verified from machine.txt)'
++        required: false
++        default: ''
++      cases:
++        description: 'Comma-separated subset of xmalloc,cache-scratch,cache-thrash (default: all three)'
++        required: false
++        default: 'xmalloc,cache-scratch,cache-thrash'
++      seeds:
++        description: 'Seed choices: 1 | 4 | 16 (odd seeds only; 16 = the full seed set)'
++        required: false
++        default: '16'
+ 
+ permissions:
+   contents: read
+ 
+ jobs:
+-  sweep:
+-    name: G1 leaf pool, paired rotation (Linux)
++  p323-slot:
++    name: P323 MT judge, time+oracle (Linux)
+     runs-on: ubuntu-latest
+-    timeout-minutes: 90
++    # full grid: 17,472 child launches (14,976 time + 2,496 oracle).
++    # Six-hour hosted-runner cap; split cases/cells into whole-cell shards as needed.
++    timeout-minutes: 360
++    env:
++      SLOT: target/p323-slot
+     steps:
+       - uses: actions/checkout@v5
+       - uses: dtolnay/rust-toolchain@stable
+-      - name: Record the machine
++      - name: Build the P323 judge (release, ONE build)
+         run: |
+-          uname -a
+-          nproc
+-          grep -m1 'model name' /proc/cpuinfo
+-          grep -E 'MemTotal|MemAvailable' /proc/meminfo
+-          cat /sys/kernel/mm/transparent_hugepage/enabled || true
+-          cat /sys/kernel/mm/transparent_hugepage/defrag || true
+-          git rev-parse HEAD
+-      - name: Build one binary per pool threshold
++          mkdir -p "$SLOT"
++          cargo build --release --example p321_mt_judge --features production \
++            --target-dir "$SLOT"
++          cp "$SLOT/release/examples/p321_mt_judge" "$SLOT/p321_mt_judge"
++      - name: Record the machine identity (read-only THP, no sysfs writes)
+         run: |
+-          mkdir -p target/g1-leafpool-paired/bin
+-          C=crates/core/sefer-segment/src/segment/remote_bitmap/sidecar_bitmap/leaf_classes.rs
+-          grep -n 'POOL_FROM_CHUNK: usize = 4; // SWEEP' "$C"
+-          for spec in "b:usize::MAX" "p16:16" "p4:4"; do
+-            label=${spec%%:*}; val=${spec#*:}
+-            sed -i "s/POOL_FROM_CHUNK: usize = [A-Za-z0-9:_]*; \/\/ SWEEP/POOL_FROM_CHUNK: usize = $val; \/\/ SWEEP/" "$C"
+-            grep -n '// SWEEP' "$C" | tee "target/g1-leafpool-paired/value-$label.txt"
+-            grep -q "POOL_FROM_CHUNK: usize = $val; // SWEEP" "$C"
+-            cargo build --release --example g1_wild_judge --features production
+-            cp target/release/examples/g1_wild_judge "target/g1-leafpool-paired/bin/v$label"
+-          done
+-          git status --short
+-          sha256sum target/g1-leafpool-paired/bin/* | tee target/g1-leafpool-paired/bin.sha256
+-      - name: Paired rotation
++          model=$(grep -m1 'model name' /proc/cpuinfo | cut -d: -f2 | sed 's/^ //')
++          cores=$(nproc)
++          {
++            echo "git HEAD: $(git rev-parse HEAD)"
++            echo "rustc: $(rustc --version)"
++            echo "cpu: $model ($cores logical cores)"
++            echo "os: $(uname -srmo)"
++            echo "nproc: $cores"
++            echo "host input: ${{ github.event.inputs.host }}"
++            lscpu
++            echo "THP enabled: $(cat /sys/kernel/mm/transparent_hugepage/enabled)"
++            echo "THP defrag: $(cat /sys/kernel/mm/transparent_hugepage/defrag)"
++          } > "$SLOT/machine.txt"
++          # absolute path saved for the driver's --bin; the raw records carry
++          # only the `bin` BASENAME plus the sha256.
++          BIN="$PWD/$SLOT/p321_mt_judge"
++          echo "p321_mt_judge abs path: $BIN" >> "$SLOT/machine.txt"
++          echo "p323 binary sha256: $(sha256sum "$BIN" | cut -d' ' -f1)" \
++            >> "$SLOT/machine.txt"
++          cat "$SLOT/machine.txt"
++      - name: Driver selftest (no launches)
+         run: |
+-          out=target/g1-leafpool-paired/raw.jsonl
+-          B=target/g1-leafpool-paired/bin
+-          scs=(grow64 grow1k growmix regrow wild phase)
+-          labels=(b p16 p4 ctl mi)
+-          for rep in 1 2 3 4 5 6 7 8 9; do
+-            for si in 0 1 2 3 4 5; do
+-              sc=${scs[$si]}
+-              for k in 0 1 2 3 4; do
+-                label=${labels[$(( (rep + si + k) % 5 ))]}
+-                case "$label" in
+-                  b|p16|p4) cmd="$B/v$label $sc sefer 1 1" ;;
+-                  ctl) cmd="$B/vb $sc sefer 1 1" ;;
+-                  mi) cmd="$B/vb $sc mi 1 1" ;;
+-                esac
+-                $cmd | sed "s/^{/{\"rep\":$rep,\"label\":\"$label\",/" >> "$out"
+-              done
+-            done
+-            echo "repetition $rep done: $(wc -l < "$out") lines"
+-          done
+-      - name: Upload the raw evidence
++          python3 -I docs/perf/p323/p323_driver.py --selftest
++      - name: P323 driver — time + oracle, full grid slice
++        run: |
++          python3 -I docs/perf/p323/p323_driver.py \
++            --bin "$PWD/$SLOT/p321_mt_judge" \
++            --out "$SLOT/raw.jsonl" \
++            --cases "${{ github.event.inputs.cases }}" \
++            --seeds "${{ github.event.inputs.seeds }}" \
++            --reps 6 \
++            --arms sefer,mi,sys \
++            --modes time,oracle
++      - name: Reduce, report, selftest, strict re-check (always preserve raw)
++        if: always()
++        run: |
++          if [ -f "$SLOT/raw.jsonl" ]; then gzip -f "$SLOT/raw.jsonl"; fi
++          python3 -I docs/perf/p323/p323_reducer.py --selftest
++          if [ -f "$SLOT/raw.jsonl.gz" ]; then
++            python3 -I docs/perf/p323/p323_reducer.py "$SLOT/raw.jsonl.gz" \
++              --machine "$SLOT/machine.txt" \
++              --report "$SLOT/report.md" --csv "$SLOT/summary.csv" \
++              --losses "$SLOT/losses.jsonl"
++            python3 -I docs/perf/p323/p323_reducer.py "$SLOT/raw.jsonl.gz" \
++              --machine "$SLOT/machine.txt" --check \
++              --report "$SLOT/report.md" --csv "$SLOT/summary.csv" \
++              --losses "$SLOT/losses.jsonl"
++            cat "$SLOT/report.md"
++          fi
++      - name: Hash the evidence
++        if: always()
++        run: |
++          cd "$SLOT"
++          for file in machine.txt raw.jsonl.gz report.md summary.csv losses.jsonl; do
++            if [ -f "$file" ]; then sha256sum "$file"; fi
++          done > sha256.txt
++          if [ -f p321_mt_judge ]; then sha256sum p321_mt_judge > binary.sha256; fi
++          cat sha256.txt binary.sha256 2>/dev/null || true
++      - name: Upload the raw evidence (even on failure)
+         if: always()
+         uses: actions/upload-artifact@v6
+         with:
+-          name: g1-leafpool-paired-${{ github.run_id }}
++          name: p323-slot-${{ github.run_id }}
+           path: |
+-            target/g1-leafpool-paired/raw.jsonl
+-            target/g1-leafpool-paired/value-*.txt
+-            target/g1-leafpool-paired/bin.sha256
++            target/p323-slot/raw.jsonl.gz
++            target/p323-slot/report.md
++            target/p323-slot/summary.csv
++            target/p323-slot/losses.jsonl
++            target/p323-slot/machine.txt
++            target/p323-slot/binary.sha256
+           retention-days: 30

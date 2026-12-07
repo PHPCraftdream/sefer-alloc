@@ -1,0 +1,157 @@
+host,run,ci,cell,case,point,ci_lo,ci_hi,decision,seeds_gt103,sefer_sys,mi_sys
+"AMD EPYC 7763 64-Core Processor",run1,47754843282,cache-scratch:line-isolated::1:1,cache-scratch,0.622751,0.569976,0.678090,candidate,0,1.008974,1.620189
+"AMD EPYC 7763 64-Core Processor",run1,47754843282,cache-scratch:line-isolated::1:16,cache-scratch,0.759483,0.710562,0.809363,candidate,0,1.003994,1.321945
+"AMD EPYC 7763 64-Core Processor",run1,47754843282,cache-scratch:line-isolated::1:8,cache-scratch,0.695469,0.648770,0.741925,candidate,0,1.011722,1.454733
+"AMD EPYC 7763 64-Core Processor",run1,47754843282,cache-scratch:line-isolated::2:1,cache-scratch,0.862554,0.819979,0.907583,candidate,0,1.016070,1.177979
+"AMD EPYC 7763 64-Core Processor",run1,47754843282,cache-scratch:line-isolated::2:16,cache-scratch,0.921910,0.899275,0.942475,candidate,0,1.007059,1.092362
+"AMD EPYC 7763 64-Core Processor",run1,47754843282,cache-scratch:line-isolated::2:8,cache-scratch,0.876997,0.844517,0.908209,candidate,0,1.015581,1.158021
+"AMD EPYC 7763 64-Core Processor",run1,47754843282,cache-scratch:line-isolated::4:1,cache-scratch,0.598289,0.554712,0.651395,candidate,0,0.992370,1.658681
+"AMD EPYC 7763 64-Core Processor",run1,47754843282,cache-scratch:line-isolated::4:16,cache-scratch,0.669452,0.636085,0.706016,candidate,0,0.998931,1.492161
+"AMD EPYC 7763 64-Core Processor",run1,47754843282,cache-scratch:line-isolated::4:8,cache-scratch,0.621999,0.578731,0.670785,candidate,0,1.032058,1.659261
+"AMD EPYC 7763 64-Core Processor",run1,47754843282,cache-scratch:native-layout::1:1,cache-scratch,0.633156,0.599880,0.668285,candidate,0,0.982241,1.551341
+"AMD EPYC 7763 64-Core Processor",run1,47754843282,cache-scratch:native-layout::1:16,cache-scratch,0.744304,0.700141,0.789821,candidate,0,1.001362,1.345366
+"AMD EPYC 7763 64-Core Processor",run1,47754843282,cache-scratch:native-layout::1:8,cache-scratch,0.648517,0.601562,0.697545,candidate,0,1.010273,1.557821
+"AMD EPYC 7763 64-Core Processor",run1,47754843282,cache-scratch:native-layout::2:1,cache-scratch,0.855039,0.807212,0.903875,candidate,0,1.022897,1.196316
+"AMD EPYC 7763 64-Core Processor",run1,47754843282,cache-scratch:native-layout::2:16,cache-scratch,0.923569,0.897582,0.947277,candidate,0,1.010373,1.093987
+"AMD EPYC 7763 64-Core Processor",run1,47754843282,cache-scratch:native-layout::2:8,cache-scratch,0.876828,0.842949,0.909148,candidate,0,1.011249,1.153304
+"AMD EPYC 7763 64-Core Processor",run1,47754843282,cache-scratch:native-layout::4:1,cache-scratch,0.588173,0.544617,0.637030,candidate,0,1.005863,1.710148
+"AMD EPYC 7763 64-Core Processor",run1,47754843282,cache-scratch:native-layout::4:16,cache-scratch,0.649397,0.621730,0.679788,candidate,0,1.015443,1.563670
+"AMD EPYC 7763 64-Core Processor",run1,47754843282,cache-scratch:native-layout::4:8,cache-scratch,0.621630,0.575748,0.676668,candidate,0,1.019771,1.640479
+"AMD EPYC 7763 64-Core Processor",run1,47754843282,cache-thrash:line-isolated::1:1,cache-thrash,0.556166,0.521672,0.595902,candidate,0,0.990711,1.781321
+"AMD EPYC 7763 64-Core Processor",run1,47754843282,cache-thrash:line-isolated::1:16,cache-thrash,0.709144,0.666860,0.753187,candidate,0,1.007173,1.420266
+"AMD EPYC 7763 64-Core Processor",run1,47754843282,cache-thrash:line-isolated::1:8,cache-thrash,0.653421,0.618518,0.695844,candidate,0,1.016548,1.555730
+"AMD EPYC 7763 64-Core Processor",run1,47754843282,cache-thrash:line-isolated::2:1,cache-thrash,0.896827,0.863465,0.934570,candidate,1,1.036515,1.155758
+"AMD EPYC 7763 64-Core Processor",run1,47754843282,cache-thrash:line-isolated::2:16,cache-thrash,0.954806,0.939484,0.966571,candidate,0,1.010568,1.058401
+"AMD EPYC 7763 64-Core Processor",run1,47754843282,cache-thrash:line-isolated::2:8,cache-thrash,0.918797,0.899374,0.937043,candidate,0,1.012758,1.102265
+"AMD EPYC 7763 64-Core Processor",run1,47754843282,cache-thrash:line-isolated::4:1,cache-thrash,0.668415,0.613342,0.731905,candidate,0,0.997089,1.491722
+"AMD EPYC 7763 64-Core Processor",run1,47754843282,cache-thrash:line-isolated::4:16,cache-thrash,0.715367,0.679327,0.755802,candidate,0,1.014478,1.418123
+"AMD EPYC 7763 64-Core Processor",run1,47754843282,cache-thrash:line-isolated::4:8,cache-thrash,0.691919,0.653284,0.733959,candidate,0,1.014608,1.466368
+"AMD EPYC 7763 64-Core Processor",run1,47754843282,cache-thrash:native-layout::1:1,cache-thrash,0.602459,0.560999,0.646209,candidate,0,0.998287,1.657022
+"AMD EPYC 7763 64-Core Processor",run1,47754843282,cache-thrash:native-layout::1:16,cache-thrash,0.701370,0.666433,0.735984,candidate,0,1.007265,1.436140
+"AMD EPYC 7763 64-Core Processor",run1,47754843282,cache-thrash:native-layout::1:8,cache-thrash,0.655793,0.630842,0.680302,candidate,0,1.006547,1.534854
+"AMD EPYC 7763 64-Core Processor",run1,47754843282,cache-thrash:native-layout::2:1,cache-thrash,0.895443,0.866196,0.920121,candidate,0,1.021758,1.141065
+"AMD EPYC 7763 64-Core Processor",run1,47754843282,cache-thrash:native-layout::2:16,cache-thrash,0.955464,0.934019,0.970912,candidate,0,1.007397,1.054353
+"AMD EPYC 7763 64-Core Processor",run1,47754843282,cache-thrash:native-layout::2:8,cache-thrash,0.934971,0.911933,0.954954,candidate,0,1.016752,1.087469
+"AMD EPYC 7763 64-Core Processor",run1,47754843282,cache-thrash:native-layout::4:1,cache-thrash,0.687952,0.624331,0.763342,candidate,0,1.036584,1.506768
+"AMD EPYC 7763 64-Core Processor",run1,47754843282,cache-thrash:native-layout::4:16,cache-thrash,0.712278,0.680626,0.747588,candidate,0,1.011694,1.420364
+"AMD EPYC 7763 64-Core Processor",run1,47754843282,cache-thrash:native-layout::4:8,cache-thrash,0.675829,0.636190,0.723123,candidate,0,1.042929,1.543184
+"AMD EPYC 7763 64-Core Processor",run1,47754843282,xmalloc:local:fixed64:1,xmalloc,0.710722,0.679628,0.742356,candidate,0,0.678680,0.954916
+"AMD EPYC 7763 64-Core Processor",run1,47754843282,xmalloc:local:fixed64:2,xmalloc,0.870531,0.822848,0.912981,candidate,0,0.780070,0.896086
+"AMD EPYC 7763 64-Core Processor",run1,47754843282,xmalloc:local:fixed64:4,xmalloc,0.594643,0.573999,0.614755,candidate,0,0.541356,0.910388
+"AMD EPYC 7763 64-Core Processor",run1,47754843282,xmalloc:local:mixed:1,xmalloc,0.683504,0.655388,0.711740,candidate,0,0.799782,1.170121
+"AMD EPYC 7763 64-Core Processor",run1,47754843282,xmalloc:local:mixed:2,xmalloc,0.765696,0.734260,0.794978,candidate,0,0.843801,1.102004
+"AMD EPYC 7763 64-Core Processor",run1,47754843282,xmalloc:local:mixed:4,xmalloc,0.575442,0.553134,0.594912,candidate,0,0.678558,1.179195
+"AMD EPYC 7763 64-Core Processor",run1,47754843282,xmalloc:queue:fixed64:1,xmalloc,1.002426,0.988359,1.026965,candidate,1,0.993530,0.991125
+"AMD EPYC 7763 64-Core Processor",run1,47754843282,xmalloc:queue:fixed64:2,xmalloc,0.997644,0.991932,1.002513,candidate,0,1.000892,1.003255
+"AMD EPYC 7763 64-Core Processor",run1,47754843282,xmalloc:queue:fixed64:4,xmalloc,0.998733,0.957772,1.038438,candidate,5,1.001882,1.003153
+"AMD EPYC 7763 64-Core Processor",run1,47754843282,xmalloc:queue:mixed:1,xmalloc,0.994350,0.985026,1.001500,candidate,0,1.000421,1.006106
+"AMD EPYC 7763 64-Core Processor",run1,47754843282,xmalloc:queue:mixed:2,xmalloc,1.000964,0.996663,1.005219,candidate,0,1.000590,0.999626
+"AMD EPYC 7763 64-Core Processor",run1,47754843282,xmalloc:queue:mixed:4,xmalloc,0.985852,0.938195,1.016254,candidate,2,1.001142,1.015509
+"AMD EPYC 7763 64-Core Processor",run1,47754843282,xmalloc:remote:fixed64:2,xmalloc,0.920506,0.844513,0.992384,candidate,4,0.248462,0.269918
+"AMD EPYC 7763 64-Core Processor",run1,47754843282,xmalloc:remote:fixed64:4,xmalloc,0.601891,0.577611,0.627170,candidate,0,0.178124,0.295941
+"AMD EPYC 7763 64-Core Processor",run1,47754843282,xmalloc:remote:mixed:2,xmalloc,0.852942,0.817719,0.884956,candidate,0,0.323944,0.379796
+"AMD EPYC 7763 64-Core Processor",run1,47754843282,xmalloc:remote:mixed:4,xmalloc,0.615020,0.603304,0.626538,candidate,0,0.223642,0.363634
+"Intel(R) Xeon(R) 6975P-C",run2,47754849616,cache-scratch:line-isolated::1:1,cache-scratch,0.684059,0.643763,0.724194,candidate,0,1.002984,1.466225
+"Intel(R) Xeon(R) 6975P-C",run2,47754849616,cache-scratch:line-isolated::1:16,cache-scratch,0.797858,0.732149,0.864640,candidate,0,1.059749,1.328242
+"Intel(R) Xeon(R) 6975P-C",run2,47754849616,cache-scratch:line-isolated::1:8,cache-scratch,0.673068,0.620218,0.731356,candidate,0,0.994484,1.477538
+"Intel(R) Xeon(R) 6975P-C",run2,47754849616,cache-scratch:line-isolated::2:1,cache-scratch,0.507970,0.473678,0.548320,candidate,0,1.033525,2.034616
+"Intel(R) Xeon(R) 6975P-C",run2,47754849616,cache-scratch:line-isolated::2:16,cache-scratch,0.526538,0.506212,0.548573,candidate,0,1.068807,2.029877
+"Intel(R) Xeon(R) 6975P-C",run2,47754849616,cache-scratch:line-isolated::2:8,cache-scratch,0.483101,0.456829,0.513194,candidate,0,1.004277,2.078815
+"Intel(R) Xeon(R) 6975P-C",run2,47754849616,cache-scratch:line-isolated::4:1,cache-scratch,0.534353,0.494066,0.583278,candidate,0,0.987958,1.848886
+"Intel(R) Xeon(R) 6975P-C",run2,47754849616,cache-scratch:line-isolated::4:16,cache-scratch,0.595582,0.567472,0.631729,candidate,0,1.004548,1.686665
+"Intel(R) Xeon(R) 6975P-C",run2,47754849616,cache-scratch:line-isolated::4:8,cache-scratch,0.635507,0.591012,0.682856,candidate,0,1.005910,1.582847
+"Intel(R) Xeon(R) 6975P-C",run2,47754849616,cache-scratch:native-layout::1:1,cache-scratch,0.701597,0.654596,0.751493,candidate,0,0.995122,1.418366
+"Intel(R) Xeon(R) 6975P-C",run2,47754849616,cache-scratch:native-layout::1:16,cache-scratch,0.675799,0.610116,0.748986,candidate,0,1.003964,1.485594
+"Intel(R) Xeon(R) 6975P-C",run2,47754849616,cache-scratch:native-layout::1:8,cache-scratch,0.727435,0.674528,0.781513,candidate,0,1.002825,1.378578
+"Intel(R) Xeon(R) 6975P-C",run2,47754849616,cache-scratch:native-layout::2:1,cache-scratch,0.545383,0.504346,0.592057,candidate,0,1.025795,1.880869
+"Intel(R) Xeon(R) 6975P-C",run2,47754849616,cache-scratch:native-layout::2:16,cache-scratch,0.495154,0.475470,0.519521,candidate,0,1.019722,2.059406
+"Intel(R) Xeon(R) 6975P-C",run2,47754849616,cache-scratch:native-layout::2:8,cache-scratch,0.497288,0.468968,0.527732,candidate,0,1.007429,2.025846
+"Intel(R) Xeon(R) 6975P-C",run2,47754849616,cache-scratch:native-layout::4:1,cache-scratch,0.577331,0.537226,0.620840,candidate,0,0.993189,1.720310
+"Intel(R) Xeon(R) 6975P-C",run2,47754849616,cache-scratch:native-layout::4:16,cache-scratch,0.606739,0.578985,0.638297,candidate,0,0.988784,1.629670
+"Intel(R) Xeon(R) 6975P-C",run2,47754849616,cache-scratch:native-layout::4:8,cache-scratch,0.615574,0.573289,0.659444,candidate,0,0.954758,1.551004
+"Intel(R) Xeon(R) 6975P-C",run2,47754849616,cache-thrash:line-isolated::1:1,cache-thrash,0.656139,0.631364,0.680937,candidate,0,1.003311,1.529114
+"Intel(R) Xeon(R) 6975P-C",run2,47754849616,cache-thrash:line-isolated::1:16,cache-thrash,0.735629,0.684803,0.787763,candidate,0,1.064797,1.447466
+"Intel(R) Xeon(R) 6975P-C",run2,47754849616,cache-thrash:line-isolated::1:8,cache-thrash,0.658356,0.621702,0.695863,candidate,0,0.993465,1.509009
+"Intel(R) Xeon(R) 6975P-C",run2,47754849616,cache-thrash:line-isolated::2:1,cache-thrash,0.551208,0.518655,0.591669,candidate,0,0.993806,1.802960
+"Intel(R) Xeon(R) 6975P-C",run2,47754849616,cache-thrash:line-isolated::2:16,cache-thrash,0.565107,0.540172,0.596585,candidate,0,1.023262,1.810740
+"Intel(R) Xeon(R) 6975P-C",run2,47754849616,cache-thrash:line-isolated::2:8,cache-thrash,0.544090,0.514831,0.577729,candidate,0,0.923653,1.697612
+"Intel(R) Xeon(R) 6975P-C",run2,47754849616,cache-thrash:line-isolated::4:1,cache-thrash,0.619972,0.557287,0.690062,candidate,0,1.058088,1.706670
+"Intel(R) Xeon(R) 6975P-C",run2,47754849616,cache-thrash:line-isolated::4:16,cache-thrash,0.694120,0.656055,0.735413,candidate,0,1.020926,1.470820
+"Intel(R) Xeon(R) 6975P-C",run2,47754849616,cache-thrash:line-isolated::4:8,cache-thrash,0.654076,0.605697,0.706800,candidate,0,0.996009,1.522774
+"Intel(R) Xeon(R) 6975P-C",run2,47754849616,cache-thrash:native-layout::1:1,cache-thrash,0.651678,0.626091,0.680233,candidate,0,0.986301,1.513481
+"Intel(R) Xeon(R) 6975P-C",run2,47754849616,cache-thrash:native-layout::1:16,cache-thrash,0.748459,0.715623,0.778690,candidate,0,1.007525,1.346133
+"Intel(R) Xeon(R) 6975P-C",run2,47754849616,cache-thrash:native-layout::1:8,cache-thrash,0.663719,0.631065,0.697752,candidate,0,0.996898,1.501987
+"Intel(R) Xeon(R) 6975P-C",run2,47754849616,cache-thrash:native-layout::2:1,cache-thrash,0.546274,0.516116,0.579195,candidate,0,0.986894,1.806591
+"Intel(R) Xeon(R) 6975P-C",run2,47754849616,cache-thrash:native-layout::2:16,cache-thrash,0.577125,0.545036,0.616240,candidate,0,0.992838,1.720318
+"Intel(R) Xeon(R) 6975P-C",run2,47754849616,cache-thrash:native-layout::2:8,cache-thrash,0.525663,0.497764,0.560307,candidate,0,0.908195,1.727712
+"Intel(R) Xeon(R) 6975P-C",run2,47754849616,cache-thrash:native-layout::4:1,cache-thrash,0.623024,0.566420,0.688469,candidate,0,1.061666,1.704053
+"Intel(R) Xeon(R) 6975P-C",run2,47754849616,cache-thrash:native-layout::4:16,cache-thrash,0.710206,0.669688,0.756722,candidate,0,1.002494,1.411553
+"Intel(R) Xeon(R) 6975P-C",run2,47754849616,cache-thrash:native-layout::4:8,cache-thrash,0.627057,0.586356,0.671460,candidate,0,0.958130,1.527980
+"Intel(R) Xeon(R) 6975P-C",run2,47754849616,xmalloc:local:fixed64:1,xmalloc,0.850355,0.804522,0.896354,candidate,0,0.652357,0.767158
+"Intel(R) Xeon(R) 6975P-C",run2,47754849616,xmalloc:local:fixed64:2,xmalloc,0.809647,0.779797,0.839776,candidate,0,0.397450,0.490893
+"Intel(R) Xeon(R) 6975P-C",run2,47754849616,xmalloc:local:fixed64:4,xmalloc,0.326690,0.296656,0.362009,candidate,0,0.654740,2.004163
+"Intel(R) Xeon(R) 6975P-C",run2,47754849616,xmalloc:local:mixed:1,xmalloc,0.734470,0.697903,0.771190,candidate,0,0.767923,1.045547
+"Intel(R) Xeon(R) 6975P-C",run2,47754849616,xmalloc:local:mixed:2,xmalloc,0.608081,0.581338,0.635569,candidate,0,0.430629,0.708178
+"Intel(R) Xeon(R) 6975P-C",run2,47754849616,xmalloc:local:mixed:4,xmalloc,0.342125,0.324808,0.360448,candidate,0,0.805385,2.354067
+"Intel(R) Xeon(R) 6975P-C",run2,47754849616,xmalloc:queue:fixed64:1,xmalloc,0.999986,0.997402,1.002561,candidate,0,0.999258,0.999272
+"Intel(R) Xeon(R) 6975P-C",run2,47754849616,xmalloc:queue:fixed64:2,xmalloc,0.996704,0.990427,1.002736,candidate,0,0.995414,0.998706
+"Intel(R) Xeon(R) 6975P-C",run2,47754849616,xmalloc:queue:fixed64:4,xmalloc,0.989358,0.974759,1.000759,candidate,0,0.995796,1.006507
+"Intel(R) Xeon(R) 6975P-C",run2,47754849616,xmalloc:queue:mixed:1,xmalloc,0.998298,0.994674,1.001314,candidate,0,0.999717,1.001421
+"Intel(R) Xeon(R) 6975P-C",run2,47754849616,xmalloc:queue:mixed:2,xmalloc,1.001233,0.995641,1.006917,candidate,0,1.005205,1.003967
+"Intel(R) Xeon(R) 6975P-C",run2,47754849616,xmalloc:queue:mixed:4,xmalloc,1.000755,0.985182,1.022412,candidate,2,1.005998,1.005239
+"Intel(R) Xeon(R) 6975P-C",run2,47754849616,xmalloc:remote:fixed64:2,xmalloc,0.355161,0.342840,0.367276,candidate,0,0.178300,0.502026
+"Intel(R) Xeon(R) 6975P-C",run2,47754849616,xmalloc:remote:fixed64:4,xmalloc,0.494817,0.436018,0.563801,candidate,0,0.282343,0.570600
+"Intel(R) Xeon(R) 6975P-C",run2,47754849616,xmalloc:remote:mixed:2,xmalloc,0.518217,0.502217,0.533645,candidate,0,0.176646,0.340873
+"Intel(R) Xeon(R) 6975P-C",run2,47754849616,xmalloc:remote:mixed:4,xmalloc,0.385131,0.363999,0.408914,candidate,0,0.335786,0.871876
+"AMD EPYC 9V45 96-Core Processor",run3,47754856369,cache-scratch:line-isolated::1:1,cache-scratch,0.639471,0.597973,0.681837,candidate,0,1.018954,1.593432
+"AMD EPYC 9V45 96-Core Processor",run3,47754856369,cache-scratch:line-isolated::1:16,cache-scratch,0.874012,0.841750,0.905598,candidate,0,1.009330,1.154824
+"AMD EPYC 9V45 96-Core Processor",run3,47754856369,cache-scratch:line-isolated::1:8,cache-scratch,0.833156,0.801829,0.863976,candidate,0,1.003350,1.204277
+"AMD EPYC 9V45 96-Core Processor",run3,47754856369,cache-scratch:line-isolated::2:1,cache-scratch,0.804243,0.750541,0.857919,candidate,0,1.017481,1.265142
+"AMD EPYC 9V45 96-Core Processor",run3,47754856369,cache-scratch:line-isolated::2:16,cache-scratch,0.952355,0.932506,0.967673,candidate,0,1.005769,1.056086
+"AMD EPYC 9V45 96-Core Processor",run3,47754856369,cache-scratch:line-isolated::2:8,cache-scratch,0.933674,0.906021,0.957927,candidate,0,1.005131,1.076534
+"AMD EPYC 9V45 96-Core Processor",run3,47754856369,cache-scratch:line-isolated::4:1,cache-scratch,0.471149,0.421870,0.530709,candidate,0,1.061262,2.252499
+"AMD EPYC 9V45 96-Core Processor",run3,47754856369,cache-scratch:line-isolated::4:16,cache-scratch,0.668019,0.642545,0.693884,candidate,0,1.014150,1.518145
+"AMD EPYC 9V45 96-Core Processor",run3,47754856369,cache-scratch:line-isolated::4:8,cache-scratch,0.577011,0.548052,0.606694,candidate,0,1.019924,1.767599
+"AMD EPYC 9V45 96-Core Processor",run3,47754856369,cache-scratch:native-layout::1:1,cache-scratch,0.649892,0.606423,0.693082,candidate,0,1.017277,1.565302
+"AMD EPYC 9V45 96-Core Processor",run3,47754856369,cache-scratch:native-layout::1:16,cache-scratch,0.870282,0.845916,0.894178,candidate,0,0.988284,1.135589
+"AMD EPYC 9V45 96-Core Processor",run3,47754856369,cache-scratch:native-layout::1:8,cache-scratch,0.844609,0.811809,0.875990,candidate,0,1.008507,1.194051
+"AMD EPYC 9V45 96-Core Processor",run3,47754856369,cache-scratch:native-layout::2:1,cache-scratch,0.809260,0.757440,0.859888,candidate,0,1.027776,1.270019
+"AMD EPYC 9V45 96-Core Processor",run3,47754856369,cache-scratch:native-layout::2:16,cache-scratch,0.956166,0.933405,0.974662,candidate,0,1.006667,1.052816
+"AMD EPYC 9V45 96-Core Processor",run3,47754856369,cache-scratch:native-layout::2:8,cache-scratch,0.930019,0.903810,0.953991,candidate,0,1.007643,1.083465
+"AMD EPYC 9V45 96-Core Processor",run3,47754856369,cache-scratch:native-layout::4:1,cache-scratch,0.496927,0.450260,0.552563,candidate,0,1.019503,2.051614
+"AMD EPYC 9V45 96-Core Processor",run3,47754856369,cache-scratch:native-layout::4:16,cache-scratch,0.669785,0.645440,0.693816,candidate,0,1.021624,1.525302
+"AMD EPYC 9V45 96-Core Processor",run3,47754856369,cache-scratch:native-layout::4:8,cache-scratch,0.573286,0.538791,0.608890,candidate,0,1.026638,1.790795
+"AMD EPYC 9V45 96-Core Processor",run3,47754856369,cache-thrash:line-isolated::1:1,cache-thrash,0.565794,0.533220,0.603270,candidate,0,1.008868,1.783101
+"AMD EPYC 9V45 96-Core Processor",run3,47754856369,cache-thrash:line-isolated::1:16,cache-thrash,0.882881,0.863936,0.903802,candidate,0,1.005257,1.138609
+"AMD EPYC 9V45 96-Core Processor",run3,47754856369,cache-thrash:line-isolated::1:8,cache-thrash,0.849551,0.836786,0.864126,candidate,0,1.001606,1.178983
+"AMD EPYC 9V45 96-Core Processor",run3,47754856369,cache-thrash:line-isolated::2:1,cache-thrash,0.834131,0.773827,0.894048,candidate,0,1.037204,1.243454
+"AMD EPYC 9V45 96-Core Processor",run3,47754856369,cache-thrash:line-isolated::2:16,cache-thrash,0.965426,0.955004,0.973928,candidate,0,1.006034,1.042062
+"AMD EPYC 9V45 96-Core Processor",run3,47754856369,cache-thrash:line-isolated::2:8,cache-thrash,0.924023,0.896505,0.948985,candidate,0,1.015376,1.098864
+"AMD EPYC 9V45 96-Core Processor",run3,47754856369,cache-thrash:line-isolated::4:1,cache-thrash,0.466308,0.411792,0.533305,candidate,0,1.014955,2.176577
+"AMD EPYC 9V45 96-Core Processor",run3,47754856369,cache-thrash:line-isolated::4:16,cache-thrash,0.754391,0.709825,0.802337,candidate,0,1.033620,1.370138
+"AMD EPYC 9V45 96-Core Processor",run3,47754856369,cache-thrash:line-isolated::4:8,cache-thrash,0.655406,0.609542,0.707195,candidate,0,1.043341,1.591900
+"AMD EPYC 9V45 96-Core Processor",run3,47754856369,cache-thrash:native-layout::1:1,cache-thrash,0.573409,0.552245,0.598865,candidate,0,1.011430,1.763889
+"AMD EPYC 9V45 96-Core Processor",run3,47754856369,cache-thrash:native-layout::1:16,cache-thrash,0.877153,0.853392,0.897860,candidate,0,1.006975,1.148003
+"AMD EPYC 9V45 96-Core Processor",run3,47754856369,cache-thrash:native-layout::1:8,cache-thrash,0.839916,0.829249,0.850372,candidate,0,1.004046,1.195412
+"AMD EPYC 9V45 96-Core Processor",run3,47754856369,cache-thrash:native-layout::2:1,cache-thrash,0.797270,0.747671,0.847414,candidate,0,0.994496,1.247377
+"AMD EPYC 9V45 96-Core Processor",run3,47754856369,cache-thrash:native-layout::2:16,cache-thrash,0.956622,0.940248,0.970763,candidate,0,1.005858,1.051468
+"AMD EPYC 9V45 96-Core Processor",run3,47754856369,cache-thrash:native-layout::2:8,cache-thrash,0.935040,0.916897,0.952105,candidate,0,1.013892,1.084330
+"AMD EPYC 9V45 96-Core Processor",run3,47754856369,cache-thrash:native-layout::4:1,cache-thrash,0.475436,0.417768,0.544425,candidate,0,1.028032,2.162294
+"AMD EPYC 9V45 96-Core Processor",run3,47754856369,cache-thrash:native-layout::4:16,cache-thrash,0.713470,0.675178,0.759206,candidate,0,0.957986,1.342715
+"AMD EPYC 9V45 96-Core Processor",run3,47754856369,cache-thrash:native-layout::4:8,cache-thrash,0.607966,0.570131,0.652880,candidate,0,0.946583,1.556967
+"AMD EPYC 9V45 96-Core Processor",run3,47754856369,xmalloc:local:fixed64:1,xmalloc,0.865947,0.835915,0.897103,candidate,0,0.563474,0.650703
+"AMD EPYC 9V45 96-Core Processor",run3,47754856369,xmalloc:local:fixed64:2,xmalloc,0.844327,0.780004,0.905430,candidate,0,0.635057,0.752146
+"AMD EPYC 9V45 96-Core Processor",run3,47754856369,xmalloc:local:fixed64:4,xmalloc,0.648507,0.609545,0.688172,candidate,0,0.611508,0.942948
+"AMD EPYC 9V45 96-Core Processor",run3,47754856369,xmalloc:local:mixed:1,xmalloc,0.702145,0.677463,0.729092,candidate,0,0.655633,0.933757
+"AMD EPYC 9V45 96-Core Processor",run3,47754856369,xmalloc:local:mixed:2,xmalloc,0.734989,0.701013,0.766624,candidate,0,0.787697,1.071713
+"AMD EPYC 9V45 96-Core Processor",run3,47754856369,xmalloc:local:mixed:4,xmalloc,0.555652,0.539611,0.571150,candidate,0,0.637255,1.146860
+"AMD EPYC 9V45 96-Core Processor",run3,47754856369,xmalloc:queue:fixed64:1,xmalloc,0.995204,0.985598,1.000070,candidate,0,0.989050,0.993816
+"AMD EPYC 9V45 96-Core Processor",run3,47754856369,xmalloc:queue:fixed64:2,xmalloc,1.000227,0.995226,1.005134,candidate,0,0.997635,0.997409
+"AMD EPYC 9V45 96-Core Processor",run3,47754856369,xmalloc:queue:fixed64:4,xmalloc,1.005700,0.987614,1.032648,candidate,1,1.009712,1.003989
+"AMD EPYC 9V45 96-Core Processor",run3,47754856369,xmalloc:queue:mixed:1,xmalloc,0.997449,0.982195,1.007409,candidate,0,0.999729,1.002286
+"AMD EPYC 9V45 96-Core Processor",run3,47754856369,xmalloc:queue:mixed:2,xmalloc,0.999430,0.994760,1.004318,candidate,0,0.999306,0.999876
+"AMD EPYC 9V45 96-Core Processor",run3,47754856369,xmalloc:queue:mixed:4,xmalloc,1.007753,0.997762,1.030518,candidate,1,0.999087,0.991401
+"AMD EPYC 9V45 96-Core Processor",run3,47754856369,xmalloc:remote:fixed64:2,xmalloc,0.830262,0.756059,0.901567,candidate,1,0.225900,0.272083
+"AMD EPYC 9V45 96-Core Processor",run3,47754856369,xmalloc:remote:fixed64:4,xmalloc,0.595665,0.566935,0.625322,candidate,0,0.161802,0.271633
+"AMD EPYC 9V45 96-Core Processor",run3,47754856369,xmalloc:remote:mixed:2,xmalloc,0.898255,0.852678,0.939207,candidate,0,0.295972,0.329497
+"AMD EPYC 9V45 96-Core Processor",run3,47754856369,xmalloc:remote:mixed:4,xmalloc,0.576774,0.558945,0.594808,candidate,0,0.202133,0.350454
