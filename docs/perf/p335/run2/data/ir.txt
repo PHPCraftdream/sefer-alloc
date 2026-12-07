@@ -1,0 +1,6 @@
+vb grow64 ==5466== Collected : 154330617
+vx grow64 ==5471== Collected : 145209224
+vb growmix ==5476== Collected : 23943185
+vx growmix ==5482== Collected : 21476119
+vb regrow ==5487== Collected : 14306433
+vx regrow ==5492== Collected : 14004571

@@ -1,0 +1,87 @@
+name: g1-leafpool-paired
+
+# P335x: the G1 judge built with `production` (b, ctl) and with `production` plus the measurement cfg `p335_direct` (x: an accepted own-thread
+# small free goes straight to the substrate, no magazine), against mimalloc (mi), paired rotation; plus callgrind instruction counts as activation evidence.
+# Measurement only; manual dispatch; the patch is not for merging.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  sweep:
+    name: P335x paired rotation (Linux)
+    runs-on: ubuntu-latest
+    timeout-minutes: 170
+    env:
+      OUT: target/p335x-slot
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Record the machine
+        run: |
+          mkdir -p "$OUT/bin"
+          {
+            echo "git HEAD: $(git rev-parse HEAD)"
+            echo "rustc: $(rustc --version)"
+            echo "cpu: $(grep -m1 'model name' /proc/cpuinfo | cut -d: -f2- | sed 's/^ *//') ($(nproc) logical cores)"
+            echo "THP enabled: $(cat /sys/kernel/mm/transparent_hugepage/enabled || true)"
+          } | tee "$OUT/machine.txt"
+      - name: Build the base and the direct-free binary
+        run: |
+          set -euo pipefail
+          cargo build --release --example g1_wild_judge --features production
+          cp target/release/examples/g1_wild_judge "$OUT/bin/vb"
+          RUSTFLAGS="--cfg p335_direct --check-cfg=cfg(p335_direct)" CARGO_TARGET_DIR=target/x cargo build --release --example g1_wild_judge --features production
+          cp target/x/release/examples/g1_wild_judge "$OUT/bin/vx"
+          git status --short | tee "$OUT/status.txt"
+          sha256sum "$OUT/bin/vb" "$OUT/bin/vx" | tee "$OUT/bin.sha256"
+          if cmp -s "$OUT/bin/vb" "$OUT/bin/vx"; then echo "binaries are identical" >&2; exit 1; fi
+      - name: Instruction counts under callgrind (activation evidence and cost)
+        run: |
+          B="$OUT/bin"
+          sudo apt-get install -y -qq valgrind > /dev/null
+          : > "$OUT/ir.txt"
+          for sc in grow64 growmix regrow; do
+            for v in vb vx; do
+              valgrind --tool=callgrind --callgrind-out-file=/dev/null "$B/$v" $sc sefer 1 0.03125 > "$OUT/cg-$v-$sc.json" 2> "$OUT/cg-$v-$sc.err" || echo "valgrind failed for $v $sc" >> "$OUT/ir.txt"
+              echo "$v $sc $(grep -m1 'Collected' "$OUT/cg-$v-$sc.err" || echo 'no Collected line')" | tee -a "$OUT/ir.txt"
+            done
+          done
+      - name: Paired rotation
+        run: |
+          out="$OUT/raw.jsonl"
+          B="$OUT/bin"
+          scs=(grow64 grow1k growmix regrow wild phase large)
+          labels=(b x ctl mi)
+          for rep in $(seq 1 12); do
+            for si in 0 1 2 3 4 5 6; do
+              sc=${scs[$si]}
+              for k in 0 1 2 3; do
+                label=${labels[$(( (rep + si + k) % 4 ))]}
+                case "$label" in
+                  b) cmd="$B/vb $sc sefer 1 1" ;;
+                  x) cmd="$B/vx $sc sefer 1 1" ;;
+                  ctl) cmd="$B/vb $sc sefer 1 1" ;;
+                  mi) cmd="$B/vb $sc mi 1 1" ;;
+                esac
+                $cmd | sed "s/^{/{\"rep\":$rep,\"label\":\"$label\",/" >> "$out"
+              done
+            done
+            echo "repetition $rep done: $(wc -l < "$out") lines"
+          done
+      - name: Upload the raw evidence
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: p335x-slot-${{ github.run_id }}
+          path: |
+            target/p335x-slot/raw.jsonl
+            target/p335x-slot/machine.txt
+            target/p335x-slot/bin.sha256
+            target/p335x-slot/status.txt
+            target/p335x-slot/ir.txt
+            target/p335x-slot/cg-*.err
+          retention-days: 30
