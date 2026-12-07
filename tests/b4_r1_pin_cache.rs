@@ -207,7 +207,7 @@ static GLOBAL: SeferAlloc = SeferAlloc::new();
 /// by base, all addrs ever issued). Surplus blocks are freed on the owner
 /// thread before returning.
 fn allocate_across_bases(count: usize, bases: usize) -> Vec<(usize, Vec<usize>)> {
-    allocate_across_bases_with(small_layout(), count, bases, PIN_CACHE_SLOTS)
+    allocate_across_bases_with(small_layout(), count, bases, bases, PIN_CACHE_SLOTS)
 }
 
 #[path = "support/pin_cache_bases.rs"]
@@ -216,14 +216,15 @@ mod pin_cache_bases;
 /// [`allocate_across_bases`] for blocks of `layout` (bigger blocks cover
 /// more segments with fewer allocations).
 /// With `slot_mod != 0` only bases with pairwise distinct
-/// `(base / SEGMENT) % slot_mod` are kept (congruent ones evict each other).
+/// `(base / SEGMENT) % slot_mod` are kept (congruent ones evict each other); wanted `bases`, least accepted `min_bases`.
 fn allocate_across_bases_with(
     layout: Layout,
     count: usize,
     bases: usize,
+    min_bases: usize,
     slot_mod: usize,
 ) -> Vec<(usize, Vec<usize>)> {
-    pin_cache_bases::allocate_across_bases_with(&GLOBAL, layout, count, bases, slot_mod)
+    pin_cache_bases::allocate_across_bases_with(&GLOBAL, layout, count, bases, min_bases, slot_mod)
 }
 
 // ---------------------------------------------------------------------------
@@ -292,13 +293,17 @@ fn foreign_free_cyclic_over_many_bases_hits() {
 }
 
 fn cyclic_over_many_bases_body() {
+    // Slot-distinct bases wanted and least accepted: the host's segment layout
+    // offers 9..=11 on some CI hosts; 8 stays above the 4-slot mutant below.
     const BASES: usize = 12;
+    const MIN_BASES: usize = 8;
     const ROUNDS: usize = 16;
     let layout = Layout::from_size_align(1024, 8).unwrap();
     let (h0, m0, _i0, _e0, _u0, _r0, _s0) = quiescent_totals();
     let foreign0 = AllocCore::dbg_foreign_or_unroutable_frees();
 
-    let groups = allocate_across_bases_with(layout, ROUNDS, BASES, PIN_CACHE_SLOTS);
+    let groups = allocate_across_bases_with(layout, ROUNDS, BASES, MIN_BASES, PIN_CACHE_SLOTS);
+    let bases = groups.len();
     // Round r frees block r of every base in turn (missed on every free with 4 slots).
     let order: Vec<usize> = (0..ROUNDS)
         .flat_map(|r| groups.iter().map(move |(_, v)| v[r]))
@@ -321,10 +326,10 @@ fn cyclic_over_many_bases_body() {
     // MUTANT 4 slots with round-robin eviction: hits == 0. Slot indices are
     // pairwise distinct, so only first touches miss; slack for sweeps.
     assert!(
-        hits >= (BASES * ROUNDS * 3 / 4) as u64,
-        "cyclic order over {BASES} bases must mostly hit, got {hits} hits / {misses} misses"
+        hits >= (bases * ROUNDS * 3 / 4) as u64,
+        "cyclic order over {bases} bases must mostly hit, got {hits} hits / {misses} misses"
     );
-    assert!(misses >= BASES as u64, "first touch per base must miss");
+    assert!(misses >= bases as u64, "first touch per base must miss");
     assert_eq!(
         AllocCore::dbg_foreign_or_unroutable_frees() - foreign0,
         0,
@@ -404,6 +409,14 @@ fn foreign_free_delivery_reclaim_and_totals() {
 #[test]
 fn unlinked_cached_pin_never_publishes_and_releases() {
     let _guard = SerialGuard::acquire();
+    // The dead pin takes the unlink path (UNLINK_FALLBACKS + MISSES, never HITS):
+    // a hit it caused repeats in every attempt, foreign noise does not.
+    pin_cache_bases::first_noise_free_attempt(8, unlinked_cached_pin_attempt)
+        .expect("no hit for a dead pin: every attempt saw hits");
+}
+
+/// One fixture round; returns the hit-counter delta of the unlink-to-publication window.
+fn unlinked_cached_pin_attempt() -> u64 {
     let before = totals();
     let directory = RouteDirectory::new();
     let reservation = aligned_vmem::reserve_aligned(SEGMENT, SEGMENT).unwrap();
@@ -447,9 +460,9 @@ fn unlinked_cached_pin_never_publishes_and_releases() {
     let after = totals();
     assert_eq!(after.4 - before.4, 1, "one unlink fallback");
     assert!(after.1 - before.1 >= 1, "the fallback counts a miss");
-    // Tiny window: a hit here can only come from the dead cached pin
-    // (publication below never increments HITS because it falls back).
-    assert_eq!(totals().0 - hits_before, 0, "no hit for a dead pin");
+    // Tiny window: a hit here comes from the dead cached pin (never: it falls
+    // back) or from a foreign thread; the caller rejects the latter by repeating.
+    let hit_delta = totals().0 - hits_before;
 
     // MUTANT keep-dead-pin: this refs assert fails (2 instead of 1).
     assert_eq!(
@@ -462,6 +475,7 @@ fn unlinked_cached_pin_never_publishes_and_releases() {
         "zombie pending bits must be zero: nothing may be published into the unlinked route"
     );
     drop(pin_probe);
+    hit_delta
 }
 
 // ---------------------------------------------------------------------------
