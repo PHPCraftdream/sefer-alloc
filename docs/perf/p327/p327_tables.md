@@ -120,6 +120,31 @@ Share of the samples of the cell times the walk cycles per operation of table 1 
 | `mi_bitmap_setN` | 1.72% | 0.02 |
 | `mi_free` | 1.72% | 0.02 |
 
+## 3b. Completed page walks of growmix by source line (fp build with line tables, `dtlb_load_misses.walk_completed:u`, period 2000, user mode)
+
+Share of the samples times the completed walks per operation of table 1. `enabled.rs:359` is the judge reading the block it is about to free (`p.read()` in `Run::free`); `alloc_core_small_magazine.rs:812` is the per-block pass of `flush_run`; `uint_macros.rs:1052` is inlined arithmetic on that pass (attributed by the line table, not by the call chain).
+
+**growmix / sefer** (completed walks per operation 1.294):
+
+| source line | share | walks per operation |
+|---|---:|---:|
+| `enabled.rs:359` | 51.19% | 0.662 |
+| `alloc_core_small_magazine.rs:812` | 10.28% | 0.133 |
+| `mod.rs:640` | 9.61% | 0.124 |
+| `uint_macros.rs:1052` | 8.62% | 0.112 |
+| `segment_header_views.rs:68` | 4.93% | 0.064 |
+| `dealloc_fast.rs:165` | 2.60% | 0.034 |
+| `scan.rs:502` | 2.02% | 0.026 |
+| `mod.rs:1939` | 1.35% | 0.017 |
+
+**growmix / mi** (completed walks per operation 0.641):
+
+| source line | share | walks per operation |
+|---|---:|---:|
+| `enabled.rs:359` | 69.62% | 0.446 |
+| `mod.rs:640` | 20.22% | 0.130 |
+| `enabled.rs:360` | 1.62% | 0.010 |
+
 ## 4. Huge-page backing at the peak of growmix (judge smaps snapshot)
 
 | arm | resident KiB | AnonHugePages KiB | mappings (VMAs) |

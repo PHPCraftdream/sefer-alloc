@@ -107,6 +107,22 @@ def build():
                 sh = float(m.group(1))
                 out.append(f"| `{idents(m.group(2))}` | {sh:.2f}% | {sh / 100.0 * total:.2f} |")
             out.append("")
+    out.append("## 3b. Completed page walks of growmix by source line (fp build with line tables, `dtlb_load_misses.walk_completed:u`, period 2000, user mode)\n")
+    out.append("Share of the samples times the completed walks per operation of table 1. `enabled.rs:359` is the judge reading the block it is about to free "
+               "(`p.read()` in `Run::free`); `alloc_core_small_magazine.rs:812` is the per-block pass of `flush_run`; `uint_macros.rs:1052` is inlined arithmetic on that pass "
+               "(attributed by the line table, not by the call chain).\n")
+    for arm in ("sefer", "mi"):
+        total = med_["growmix", arm, "dtlb_load_misses.walk_completed:u"]
+        out.append(f"**growmix / {arm}** (completed walks per operation {total:.3f}):\n")
+        out.append("| source line | share | walks per operation |")
+        out.append("|---|---:|---:|")
+        for line in open(os.path.join(HERE, f"lines-{arm}.txt"), encoding="utf-8"):
+            m = re.match(r"\s*([\d.]+)%\s+(\S+)", line)
+            if not m or float(m.group(1)) < 1.0:
+                continue
+            sh = float(m.group(1))
+            out.append(f"| `{m.group(2)}` | {sh:.2f}% | {sh / 100.0 * total:.3f} |")
+        out.append("")
     out.append("## 4. Huge-page backing at the peak of growmix (judge smaps snapshot)\n")
     out.append("| arm | resident KiB | AnonHugePages KiB | mappings (VMAs) |")
     out.append("|---|---:|---:|---:|")
