@@ -27,6 +27,7 @@ fn allocate_once(
     layout: Layout,
     count: usize,
     bases: usize,
+    min_bases: usize,
     slot_mod: usize,
 ) -> (Vec<(usize, Vec<usize>)>, Vec<usize>) {
     let slot_of = |base: usize| {
@@ -46,6 +47,10 @@ fn allocate_once(
     // entry that has received no block for this many allocations is dropped
     // (its blocks join the surplus) when a new base appears.
     const STALE_AFTER: usize = 1024;
+    // Failure-only diagnostics, stack-only so the allocation pattern is not
+    // perturbed: every distinct base seen (base, allocations, first index).
+    let mut visited = [(0usize, 0usize, 0usize); 256];
+    let mut visited_len = 0usize;
     for i in 0..200_000 {
         // SAFETY: valid nonzero Layout; null is checked immediately.
         let p = unsafe { global.alloc(layout) };
@@ -53,6 +58,15 @@ fn allocate_once(
         // Exposed: every consumer rebuilds the pointer via
         // `with_exposed_provenance_mut`.
         let addr = p.expose_provenance();
+        if let Some(at) = visited[..visited_len]
+            .iter()
+            .position(|(b, _, _)| *b == base_of(addr))
+        {
+            visited[at].1 += 1;
+        } else if visited_len < visited.len() {
+            visited[visited_len] = (base_of(addr), 1, i);
+            visited_len += 1;
+        }
         match map.iter().position(|(base, _)| *base == base_of(addr)) {
             Some(at) => {
                 last_seen[at] = i;
@@ -88,17 +102,65 @@ fn allocate_once(
             break;
         }
     }
+    // Budget exhausted before `bases` complete bases: the segment layout of the
+    // process can offer fewer slot-distinct bases (see the doc of
+    // `allocate_across_bases_with`). Keep the complete ones; partial ones join
+    // the surplus.
+    let mut at = 0;
+    while at < map.len() {
+        if map[at].1.len() < count {
+            let (_, partial) = map.remove(at);
+            surplus.extend(partial);
+        } else {
+            at += 1;
+        }
+    }
     assert!(
-        map.len() == bases && map.iter().all(|(_, v)| v.len() == count),
-        "could not cover {bases} bases with {count} blocks each (kept {:?}, surplus {})",
+        map.len() >= min_bases,
+        "could not cover {min_bases}..={bases} bases with {count} blocks each (kept {:?}, surplus {}); \
+         slot_mod {slot_mod}, layout {layout:?}, {visited_len} distinct bases seen \
+         (segment index, residue, allocations, first allocation index): {:?}",
         map.iter()
             .map(|(b, v)| (b / SEGMENT, v.len()))
             .collect::<Vec<_>>(),
-        surplus.len()
+        surplus.len(),
+        visited[..visited_len]
+            .iter()
+            .map(|(b, n, first)| (
+                b / SEGMENT,
+                if slot_mod == 0 {
+                    0
+                } else {
+                    (b / SEGMENT) % slot_mod
+                },
+                *n,
+                *first
+            ))
+            .collect::<Vec<_>>()
     );
     // NOT freed here: the caller decides whether to keep or discard the
     // attempt after the ownership check below.
     (map, surplus)
+}
+
+/// Run `attempt` up to `attempts` times; `Ok` at the first attempt that returns
+/// 0, `Err` with every returned delta otherwise. The deltas of a process-global
+/// counter also move for threads outside the serial guard (the harness main
+/// thread, the exiting thread of the previous test): an effect caused by the
+/// code under test repeats in every attempt, foreign noise does not.
+pub fn first_noise_free_attempt(
+    attempts: usize,
+    mut attempt: impl FnMut() -> u64,
+) -> Result<(), Vec<u64>> {
+    let mut deltas = Vec::new();
+    for _ in 0..attempts {
+        let delta = attempt();
+        if delta == 0 {
+            return Ok(());
+        }
+        deltas.push(delta);
+    }
+    Err(deltas)
 }
 
 /// Bounded wait before retrying after a fallback-owned attempt: preceding
@@ -113,6 +175,13 @@ const RETRY_SLEEP: Duration = Duration::from_millis(20);
 /// base. With `slot_mod != 0` only bases with pairwise distinct
 /// `(base / SEGMENT) % slot_mod` are kept (congruent ones evict each other).
 /// Surplus blocks are freed on the owner thread before returning.
+///
+/// `bases` is the wanted count, `min_bases` the least the caller accepts: the
+/// segments of one owner heap sit at even segment indexes in a repeating
+/// pattern, so against a 32-slot direct-mapped cache the layout offers only a
+/// limited number of slot-distinct bases (observed 9..=11 on some CI hosts, 12 or
+/// more on others). The loop stops as soon as `bases` are covered and otherwise
+/// returns every complete base once the allocation budget is spent.
 ///
 /// Determinism guard: every kept base is verified to be owned by a REGISTRY
 /// route, not the `OWNER_ID_FALLBACK` heap (`lookup` returns `Some` with
@@ -131,11 +200,12 @@ pub fn allocate_across_bases_with(
     layout: Layout,
     count: usize,
     bases: usize,
+    min_bases: usize,
     slot_mod: usize,
 ) -> Vec<(usize, Vec<usize>)> {
     let deadline = Instant::now() + RETRY_DEADLINE;
     loop {
-        let (map, surplus) = allocate_once(global, layout, count, bases, slot_mod);
+        let (map, surplus) = allocate_once(global, layout, count, bases, min_bases, slot_mod);
         let fallback = map.iter().any(|(base, _)| {
             // SAFETY: `lookup` reads only the address.
             match RouteDirectory::global().lookup(without_provenance_mut::<u8>(*base)) {
