@@ -1,0 +1,62 @@
+p320_driver selftest ok: REPS=16, rotation + per-cell rep-parity balance (8 per arm per position), scale_token
+p320_driver selftest ok: validate_record timed+profiled positives (mandatory subset + known extras typed + unknown extra allowed/preserved)
+p320_driver selftest ok: perf_argv relative judge path rejected (perf_argv relative judge path: perf_argv judge path 'g1_wild)
+p320_driver selftest ok: perf_argv judge basename != record bin rejected (perf_argv judge basename != record bin: perf_argv judge base)
+p320_driver selftest ok: perf_argv suffix not scenario/arm/seed/scale rejected (perf_argv suffix not scenario/arm/seed/scale: perf_argv judg)
+p320_driver selftest ok: perf_argv -F != requested frequency rejected (perf_argv -F != requested frequency: perf_argv must request )
+p320_driver selftest ok: missing mandatory key rejected (missing mandatory key: judge JSON must contain the mandatory)
+p320_driver selftest ok: known extra faults with wrong type rejected (known extra faults with wrong type: extra faults must be a n)
+p320_driver selftest ok: validate_judge_data mandatory-subset + known-extra typing enforced, unknown extras unconstrained
+p320_reducer selftest: shared THP rule
+p320_reducer selftest ok: `always [madvise] never` positive, bare/missing-brackets/unallowed/two-groups rejected
+p320_reducer selftest ok: host class case-insensitive (AMD/Intel/undetermined)
+p320_reducer selftest ok: host class on real CPU lines (INTEL(R) XEON(R), Intel(R) Xeon(R) 6975P-C, AMD EPYC 9V74 80-Core Processor)
+p320_reducer selftest ok: fixture keys validated against the actual emit source examples/g1_wild_judge/enabled.rs (45 emit keys read)
+p320_reducer selftest ok: full pipeline identity parsing + driver validate_record + validate_records + pair checksums on BOTH fixture campaigns (2 x 192 records, actual-shaped judge JSON with unconditional + cfg-gated extras)
+cg_grow64-sefer slot 1: sefer_alloc::inner (self Ir 101, 2 positions)
+cg_grow64-sefer slot 2: sefer_alloc::depot_pop (self Ir 91, 4 positions)
+cg_grow64-sefer slot 3: not-annotated: selection 't' (self Ir 2) produced an empty/degenerate per-instruction annotation (63 bytes uncompressed)
+p320_reducer selftest ok: RAW callgrind.out via p320_cg_extract — fn/fl id defs+refs, +N/-N/* position deltas, cfn/cfi/calls call blocks (explicit pending-call consumption; caller keeps call-site cost, calls= target never a cost record), exact self-Ir totals and per-position sums, top-8-by-self-Ir selection, short-body gate BEFORE gzip with explicit reason
+p320_reducer selftest ok: unknown frame occurrences vs unknown-LEAF samples reported SEPARATELY (fixture frame share 12.90% > 10% warns while leaf-sample share 8.70% differs and stays below; 10% exactly does not warn)
+p320_reducer selftest ok: perf script parser — kernel DSO column is the ground truth (positive: _[k] markers, 0x kernel address reported as kptr-unreadable; negative: kernel-ish user path NOT marked, DSO-less frame line rejected)
+p320_reducer selftest ok: real perf script shapes (symbol with spaces, wide header) collapse to ONE root-first stack, one sample
+p320_reducer selftest ok: perf script HEADER forms (comm + pid|tid/tgid + optional [cpu] + timestamp + event) matched, timestamp/event-less lines rejected; tid/tgid no-cpu sample collapses to source + _[k] kernel frames
+p320_reducer selftest ok: --sum-folded sums the cell's folded files into a sorted aggregate (order-independent, malformed lines rejected)
+p320_reducer selftest ok: folded + perf-report parsing give top-25 self tables with user/kernel split and fault-path share
+p320_reducer selftest: fixture grow64/sefer table excerpt
+  | ### grow64
+  | #### grow64/sefer
+  | - 80 samples over 4 leaf symbols; unknown FRAME OCCURRENCES 0 of 228 frames (0.00% frame share); unknown-LEAF samples 0 of 80 samples (0.00% leaf-sample share) — the two fractions are reported SEPARATELY; leaf-position share: user 75.00%, kernel 25.00%; samples whose stack crosses the page-fault path: 8 (10.00%).
+  | 
+  | | # | symbol (leaf) | self samples | % all | % user (of user leaf samples) | % kernel (of kernel leaf samples) |
+  | |---:|---|---:|---:|---:|---:|
+  | | 1 | `sefer_alloc` | 40 | 50.00% | 66.67% | 0.00% |
+  | | 2 | `memcpy` | 20 | 25.00% | 33.33% | 0.00% |
+  | | 3 | `_raw_spin_lock` | 12 | 15.00% | 0.00% | 60.00% |
+  | | 4 | `handle_mm_fault` | 8 | 10.00% | 0.00% | 40.00% |
+  | 
+  | Parsed `perf report` top rows (3 rows parsed, dso/symbol as reported):
+p320_reducer selftest ok: deterministic report + CSV built twice, byte-equal
+p320_reducer selftest ok: 179 records (one missing) rejected (expected exactly 192 records, got 191)
+p320_reducer selftest ok: ABBA/BAAB arm order broken rejected (record 2 (grow64/mi rep 1 pos 1): arm 'sefer' breaks the per)
+p320_reducer selftest ok: record binary sha != machine plain sha rejected (record 1 (grow64/sefer rep 1 pos 0): bin_sha256 'ccccccccccc)
+p320_reducer selftest ok: timed record flagged profiled rejected (record 1 (grow64/sefer rep 1 pos 0): profiled flag True != F)
+p320_reducer selftest ok: pair checksum divergence rejected (pair checksum: rep 3 wild: checksums {'sefer': 1034, 'mi': 1)
+p320_reducer selftest ok: scale echo != 1 rejected (record 1 (grow64/sefer rep 1 pos 0): scale echo 0.5 != 1.0)
+p320_reducer selftest ok: ns_per_op not positive rejected (record 1 (grow64/sefer rep 1 pos 0): ns_per_op must be finit)
+p320_reducer selftest ok: judge key set broken rejected (record 1 (grow64/sefer rep 1 pos 0): judge JSON must contain)
+p320_reducer selftest ok: THP readback without brackets rejected (THP raw line has no bracketed active mode: 'always madvise n)
+p320_reducer selftest ok: sampling no without perf_fallback.txt rejected (/tmp/p320_selftest_m_j20xp2ol/machine.txt: sampling is `no` )
+p320_reducer selftest ok: repeated IDENTICAL machine.txt lines (cpu) accepted, value preserved
+p320_reducer selftest ok: conflicting duplicate machine.txt key (os) rejected (/tmp/p320_selftest_m_kyn5d3si/machine.txt: conflicting dupli)
+p320_reducer selftest ok: duplicate binary sha (must stay exactly one each) rejected (/tmp/p320_selftest_m_5em1h3wq/machine.txt: duplicate plain b)
+p320_reducer selftest ok: identical duplicate inferno key accepted
+p320_reducer selftest ok: per-cell position imbalance rejected (record 1 (grow64/sefer rep 1 pos 0): rep/pos 1/1 out of orde)
+p320_reducer selftest ok: profiled record with plain sha rejected (record 1 (grow64/sefer rep 1 pos 0): profiled record sha != )
+p320_reducer selftest ok: perf_data name wrong (rep mismatch) rejected (record 1 (grow64/sefer rep 1 pos 0): perf_data 'grow64-sefer)
+p320_reducer selftest ok: duplicate perf_data across launches rejected (record 1 (grow64/sefer rep 1 pos 0): perf_argv judge path 'f)
+p320_reducer selftest ok: perf_argv -F != requested 1999 rejected (record 1 (grow64/sefer rep 1 pos 0): perf_argv judge path 'f)
+p320_reducer selftest ok: perf_argv relative judge path rejected by driver validate_record (perf_argv relative judge path: perf_argv judge path 'fp' mus)
+p320_reducer selftest ok: perf_argv suffix not scenario/arm/seed/scale rejected by driver validate_record (perf_argv suffix not scenario/arm/seed/scale: perf_argv judg)
+p320_reducer selftest ok: sampling-no with explicit perf_fallback.txt reason accepted; report says PROFILE UNAVAILABLE distinctly
+p320_reducer selftest: all controls passed

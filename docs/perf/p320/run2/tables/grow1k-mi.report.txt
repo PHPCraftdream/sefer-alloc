@@ -1,0 +1,58 @@
+# To display the perf.data header info, please use --header/--header-only options.
+#
+#
+# Total Lost Samples: 0
+#
+# Samples: 162  of event 'cpu-clock'
+# Event count (approx.): 81040500
+#
+# Overhead  Shared Object         Symbol                                    IPC   [IPC Coverage]
+# ........  ....................  ........................................  ....................
+#
+    46.91%  [kernel.kallsyms]     [k] kernel_init_pages                     -      -            
+    10.49%  fp                    [.] <g1_wild_judge::enabled::Run>::free   -      -            
+     3.09%  [vdso]                [.] 0x0000000000000a09                    -      -            
+     2.47%  [kernel.kallsyms]     [k] free_unref_folios                     -      -            
+     2.47%  fp                    [.] <g1_wild_judge::enabled::Run>::alloc  -      -            
+     1.85%  [kernel.kallsyms]     [k] __rmqueue_pcplist                     -      -            
+     1.85%  fp                    [.] g1_wild_judge::enabled::run_main      -      -            
+     1.85%  fp                    [.] mi_page_extend_free.isra.0            -      -            
+     1.85%  fp                    [.] mi_page_free_list_extend              -      -            
+     1.85%  fp                    [.] mi_theap_malloc_aligned               -      -            
+     1.23%  [kernel.kallsyms]     [k] do_user_addr_fault                    -      -            
+     1.23%  [kernel.kallsyms]     [k] flush_tlb_mm_range                    -      -            
+     1.23%  [kernel.kallsyms]     [k] folio_add_lru_vma                     -      -            
+     1.23%  fp                    [.] _mi_page_free_collect                 -      -            
+     1.23%  fp                    [.] _mi_page_malloc_zero                  -      -            
+     1.23%  fp                    [.] _mi_theap_malloc_zero                 -      -            
+     1.23%  fp                    [.] g1_wild_judge::enabled::a_dealloc     -      -            
+     1.23%  fp                    [.] mi_find_page                          -      -            
+     1.23%  fp                    [.] mi_free                               -      -            
+     0.62%  [kernel.kallsyms]     [k] __htab_map_lookup_elem                -      -            
+     0.62%  [kernel.kallsyms]     [k] __next_zones_zonelist                 -      -            
+     0.62%  [kernel.kallsyms]     [k] _raw_spin_unlock_irqrestore           -      -            
+     0.62%  [kernel.kallsyms]     [k] count_memcg_events                    -      -            
+     0.62%  [kernel.kallsyms]     [k] free_frozen_page_commit.isra.0        -      -            
+     0.62%  [kernel.kallsyms]     [k] free_tail_page_prepare                -      -            
+     0.62%  [kernel.kallsyms]     [k] handle_mm_fault                       -      -            
+     0.62%  [kernel.kallsyms]     [k] madvise_walk_vmas                     -      -            
+     0.62%  [kernel.kallsyms]     [k] mas_walk                              -      -            
+     0.62%  [kernel.kallsyms]     [k] vm_normal_page_pmd                    -      -            
+     0.62%  fp                    [.] _mi_malloc_generic                    -      -            
+     0.62%  fp                    [.] _mi_option_get_fast                   -      -            
+     0.62%  fp                    [.] _mi_page_free                         -      -            
+     0.62%  fp                    [.] _mi_subproc_heap_main                 -      -            
+     0.62%  fp                    [.] _mi_theap_page_reclaim                -      -            
+     0.62%  fp                    [.] g1_wild_judge::enabled::a_alloc       -      -            
+     0.62%  fp                    [.] mi_bbitmap_try_find_and_clear         -      -            
+     0.62%  fp                    [.] mi_bitmap_setN                        -      -            
+     0.62%  fp                    [.] mi_malloc_aligned                     -      -            
+     0.62%  fp                    [.] mi_page_map_set_range_prim            -      -            
+     0.62%  fp                    [.] mi_page_queue_find_free_ex            -      -            
+     0.62%  ld-linux-x86-64.so.2  [.] do_lookup_x                           -      -            
+     0.62%  libc.so.6             [.] clock_gettime@@GLIBC_2.17             -      -            
+
+
+#
+# (Cannot load tips.txt file, please install perf!)
+#

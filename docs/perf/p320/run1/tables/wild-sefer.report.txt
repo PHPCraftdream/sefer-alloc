@@ -1,0 +1,65 @@
+# To display the perf.data header info, please use --header/--header-only options.
+#
+#
+# Total Lost Samples: 0
+#
+# Samples: 388  of event 'cpu-clock'
+# Event count (approx.): 194097000
+#
+# Overhead  Shared Object         Symbol                                                                                                IPC   [IPC Coverage]
+# ........  ....................  ....................................................................................................  ....................
+#
+    15.72%  fp                    [.] <g1_wild_judge::enabled::Run>::alloc                                                              -      -            
+    11.34%  fp                    [.] g1_wild_judge::enabled::a_alloc                                                                   -      -            
+     8.25%  fp                    [.] sefer_registry::registry::heap_core::free::dealloc_fast::lane_second_chance                       -      -            
+     6.70%  fp                    [.] g1_wild_judge::enabled::burst                                                                     -      -            
+     6.44%  [kernel.kallsyms]     [k] smaps_pte_range                                                                                   -      -            
+     6.19%  [kernel.kallsyms]     [k] smaps_pte_entry                                                                                   -      -            
+     5.93%  libm.so.6             [.] exp@@GLIBC_2.29                                                                                   -      -            
+     5.41%  fp                    [.] <g1_wild_judge::enabled::Run>::free                                                               -      -            
+     4.90%  fp                    [.] g1_wild_judge::enabled::a_dealloc                                                                 -      -            
+     4.38%  fp                    [.] g1_wild_judge::enabled::run_main                                                                  -      -            
+     3.61%  [kernel.kallsyms]     [k] kernel_init_pages                                                                                 -      -            
+     3.09%  fp                    [.] sefer_registry::registry::heap_core::free::dealloc_fast::lane_bank_chance                         -      -            
+     2.06%  fp                    [.] <sefer_registry::registry::heap_core::core::HeapCore>::refill_magazine_miss                       -      -            
+     1.80%  [kernel.kallsyms]     [k] do_user_addr_fault                                                                                -      -            
+     1.55%  [kernel.kallsyms]     [k] _raw_spin_unlock_irqrestore                                                                       -      -            
+     1.29%  [kernel.kallsyms]     [k] smaps_account                                                                                     -      -            
+     1.29%  fp                    [.] <sefer_registry::registry::heap_core::core::HeapCore>::free_magazine_park                         -      -            
+     1.03%  fp                    [.] g1_wild_judge::enabled::wild_size                                                                 -      -            
+     0.52%  [kernel.kallsyms]     [k] __handle_mm_fault                                                                                 -      -            
+     0.52%  [kernel.kallsyms]     [k] __memcg_slab_free_hook                                                                            -      -            
+     0.52%  [kernel.kallsyms]     [k] lock_vma_under_rcu                                                                                -      -            
+     0.52%  fp                    [.] <sefer_alloc_core::alloc_core::alloc_core::alloc_core_impl::AllocCore>::try_drain_freelist_batch  -      -            
+     0.26%  [kernel.kallsyms]     [k] __css_rstat_updated                                                                               -      -            
+     0.26%  [kernel.kallsyms]     [k] __kfree_rcu_sheaf                                                                                 -      -            
+     0.26%  [kernel.kallsyms]     [k] __rmqueue_pcplist                                                                                 -      -            
+     0.26%  [kernel.kallsyms]     [k] alloc_anon_folio                                                                                  -      -            
+     0.26%  [kernel.kallsyms]     [k] alloc_pages_mpol                                                                                  -      -            
+     0.26%  [kernel.kallsyms]     [k] cap_vm_enough_memory                                                                              -      -            
+     0.26%  [kernel.kallsyms]     [k] do_syscall_64                                                                                     -      -            
+     0.26%  [kernel.kallsyms]     [k] folio_add_lru_vma                                                                                 -      -            
+     0.26%  [kernel.kallsyms]     [k] folio_add_new_anon_rmap                                                                           -      -            
+     0.26%  [kernel.kallsyms]     [k] free_frozen_page_commit.isra.0                                                                    -      -            
+     0.26%  [kernel.kallsyms]     [k] get_vma_policy                                                                                    -      -            
+     0.26%  [kernel.kallsyms]     [k] handle_pte_fault                                                                                  -      -            
+     0.26%  [kernel.kallsyms]     [k] kmem_cache_free                                                                                   -      -            
+     0.26%  [kernel.kallsyms]     [k] lruvec_stat_mod_folio                                                                             -      -            
+     0.26%  [kernel.kallsyms]     [k] mas_wr_node_store                                                                                 -      -            
+     0.26%  [kernel.kallsyms]     [k] mod_memcg_state                                                                                   -      -            
+     0.26%  [kernel.kallsyms]     [k] show_smaps_rollup                                                                                 -      -            
+     0.26%  fp                    [.] <sefer_alloc_core::alloc_core::alloc_core::alloc_core_impl::AllocCore>::maybe_decay_small_pool    -      -            
+     0.26%  fp                    [.] <sefer_registry::registry::heap_core::core::HeapCore>::drain_large_sidecar_ingress_hot_bounded    -      -            
+     0.26%  fp                    [.] <sefer_registry::registry::heap_core::core::HeapCore>::free_magazine_full_fast                    -      -            
+     0.26%  fp                    [.] <sefer_registry::registry::heap_core::core::HeapCore>::realloc                                    -      -            
+     0.26%  fp                    [.] <sefer_segment::segment::segment_route::directory::route_directory::Shard>::locate                -      -            
+     0.26%  fp                    [.] <sefer_segment::segment::segment_table::segment_table_impl::SegmentTable>::register_payload       -      -            
+     0.26%  ld-linux-x86-64.so.2  [.] do_lookup_x                                                                                       -      -            
+     0.26%  libc.so.6             [.] __madvise                                                                                         -      -            
+     0.26%  libc.so.6             [.] _int_free_merge_chunk                                                                             -      -            
+     0.26%  [unknown]             [k] 0xffffffffc00643b1                                                                                -      -            
+
+
+#
+# (Cannot load tips.txt file, please install perf!)
+#

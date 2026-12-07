@@ -1,0 +1,63 @@
+# To display the perf.data header info, please use --header/--header-only options.
+#
+#
+# Total Lost Samples: 0
+#
+# Samples: 274  of event 'cpu-clock'
+# Event count (approx.): 137068500
+#
+# Overhead  Shared Object         Symbol                                         IPC   [IPC Coverage]
+# ........  ....................  .............................................  ....................
+#
+    28.83%  fp                    [.] <g1_wild_judge::enabled::Run>::free        -      -            
+    19.71%  fp                    [.] _mi_page_malloc_zero                       -      -            
+    13.50%  [kernel.kallsyms]     [k] kernel_init_pages                          -      -            
+     6.57%  fp                    [.] g1_wild_judge::enabled::run_main           -      -            
+     2.92%  libm.so.6             [.] exp@@GLIBC_2.29                            -      -            
+     2.55%  fp                    [.] mi_theap_malloc_aligned                    -      -            
+     2.19%  fp                    [.] mi_page_queue_find_free_ex                 -      -            
+     1.82%  fp                    [.] mi_find_page                               -      -            
+     1.46%  [kernel.kallsyms]     [k] _raw_spin_unlock_irqrestore                -      -            
+     1.46%  [kernel.kallsyms]     [k] do_user_addr_fault                         -      -            
+     1.46%  fp                    [.] <g1_wild_judge::enabled::Run>::alloc       -      -            
+     1.46%  fp                    [.] mi_theap_collect_ex                        -      -            
+     1.09%  [kernel.kallsyms]     [k] __rmqueue_pcplist                          -      -            
+     0.73%  [kernel.kallsyms]     [k] free_unref_folios                          -      -            
+     0.73%  fp                    [.] _mi_arenas_page_abandon                    -      -            
+     0.73%  fp                    [.] _mi_bin_size                               -      -            
+     0.73%  fp                    [.] _mi_page_free_collect                      -      -            
+     0.73%  fp                    [.] mi_free                                    -      -            
+     0.73%  fp                    [.] mi_page_free_list_extend                   -      -            
+     0.73%  fp                    [.] mi_theap_malloc_zero_aligned_at_generic    -      -            
+     0.36%  [kernel.kallsyms]     [k] __alloc_frozen_pages_noprof                -      -            
+     0.36%  [kernel.kallsyms]     [k] blk_cgroup_congested                       -      -            
+     0.36%  [kernel.kallsyms]     [k] folio_remove_rmap_ptes                     -      -            
+     0.36%  [kernel.kallsyms]     [k] free_pages_and_swap_cache                  -      -            
+     0.36%  [kernel.kallsyms]     [k] get_mem_cgroup_from_mm                     -      -            
+     0.36%  [kernel.kallsyms]     [k] get_page_from_freelist                     -      -            
+     0.36%  [kernel.kallsyms]     [k] handle_mm_fault                            -      -            
+     0.36%  [kernel.kallsyms]     [k] lruvec_stat_mod_folio                      -      -            
+     0.36%  [kernel.kallsyms]     [k] mas_walk                                   -      -            
+     0.36%  [kernel.kallsyms]     [k] mod_memcg_lruvec_state                     -      -            
+     0.36%  [kernel.kallsyms]     [k] move_ptes                                  -      -            
+     0.36%  [kernel.kallsyms]     [k] pte_offset_map_lock                        -      -            
+     0.36%  [kernel.kallsyms]     [k] smaps_account                              -      -            
+     0.36%  [kernel.kallsyms]     [k] smaps_pmd_entry.isra.0                     -      -            
+     0.36%  [kernel.kallsyms]     [k] up_write                                   -      -            
+     0.36%  [kernel.kallsyms]     [k] zap_present_ptes.constprop.0               -      -            
+     0.36%  [vdso]                [.] 0x0000000000000a09                         -      -            
+     0.36%  fp                    [.] _mi_arenas_collect                         -      -            
+     0.36%  fp                    [.] _mi_malloc_generic                         -      -            
+     0.36%  fp                    [.] g1_wild_judge::enabled::a_alloc            -      -            
+     0.36%  fp                    [.] g1_wild_judge::enabled::a_dealloc          -      -            
+     0.36%  fp                    [.] mi_arenas_page_alloc_fresh                 -      -            
+     0.36%  fp                    [.] mi_arenas_try_alloc                        -      -            
+     0.36%  fp                    [.] mi_bin                                     -      -            
+     0.36%  fp                    [.] mi_option_get                              -      -            
+     0.36%  fp                    [.] mi_theap_malloc_zero_aligned_at_overalloc  -      -            
+     0.36%  ld-linux-x86-64.so.2  [.] do_lookup_x                                -      -            
+
+
+#
+# (Cannot load tips.txt file, please install perf!)
+#

@@ -1,0 +1,87 @@
+# To display the perf.data header info, please use --header/--header-only options.
+#
+#
+# Total Lost Samples: 0
+#
+# Samples: 689  of event 'cpu-clock'
+# Event count (approx.): 344672250
+#
+# Overhead  Shared Object      Symbol                                         IPC   [IPC Coverage]
+# ........  .................  .............................................  ....................
+#
+    14.08%  fp                 [.] mi_free                                    -      -            
+    13.35%  [kernel.kallsyms]  [k] kernel_init_pages                          -      -            
+    11.03%  fp                 [.] <g1_wild_judge::enabled::Run>::alloc       -      -            
+     7.55%  fp                 [.] <g1_wild_judge::enabled::Run>::free        -      -            
+     6.10%  fp                 [.] _mi_page_malloc_zero                       -      -            
+     6.10%  fp                 [.] g1_wild_judge::enabled::run_main           -      -            
+     5.08%  fp                 [.] mi_theap_malloc_aligned                    -      -            
+     4.64%  fp                 [.] g1_wild_judge::enabled::a_alloc            -      -            
+     3.77%  fp                 [.] g1_wild_judge::enabled::a_dealloc          -      -            
+     3.48%  [kernel.kallsyms]  [k] do_user_addr_fault                         -      -            
+     3.05%  fp                 [.] mi_page_free_list_extend                   -      -            
+     2.90%  [kernel.kallsyms]  [k] _raw_spin_unlock_irqrestore                -      -            
+     1.74%  [kernel.kallsyms]  [k] __rmqueue_pcplist                          -      -            
+     1.02%  [kernel.kallsyms]  [k] do_anonymous_page                          -      -            
+     1.02%  fp                 [.] mi_malloc_aligned                          -      -            
+     0.87%  [kernel.kallsyms]  [k] __handle_mm_fault                          -      -            
+     0.73%  [kernel.kallsyms]  [k] free_unref_folios                          -      -            
+     0.73%  [kernel.kallsyms]  [k] smaps_account                              -      -            
+     0.73%  [vdso]             [.] 0x0000000000000a09                         -      -            
+     0.58%  [kernel.kallsyms]  [k] zap_present_ptes.constprop.0               -      -            
+     0.58%  fp                 [.] mi_page_extend_free.isra.0                 -      -            
+     0.44%  [kernel.kallsyms]  [k] folio_add_new_anon_rmap                    -      -            
+     0.44%  [kernel.kallsyms]  [k] handle_mm_fault                            -      -            
+     0.44%  [kernel.kallsyms]  [k] handle_pte_fault                           -      -            
+     0.44%  fp                 [.] _mi_page_free_collect                      -      -            
+     0.44%  fp                 [.] mi_find_page                               -      -            
+     0.29%  [kernel.kallsyms]  [k] __css_rstat_updated                        -      -            
+     0.29%  [kernel.kallsyms]  [k] __folio_mod_stat                           -      -            
+     0.29%  [kernel.kallsyms]  [k] blk_cgroup_congested                       -      -            
+     0.29%  [kernel.kallsyms]  [k] charge_memcg                               -      -            
+     0.29%  [kernel.kallsyms]  [k] folio_add_lru_vma                          -      -            
+     0.29%  [kernel.kallsyms]  [k] folio_remove_rmap_ptes                     -      -            
+     0.29%  [kernel.kallsyms]  [k] get_page_from_freelist                     -      -            
+     0.29%  [kernel.kallsyms]  [k] lock_vma_under_rcu                         -      -            
+     0.29%  [kernel.kallsyms]  [k] lruvec_stat_mod_folio                      -      -            
+     0.29%  [kernel.kallsyms]  [k] mas_walk                                   -      -            
+     0.29%  [kernel.kallsyms]  [k] mod_memcg_lruvec_state                     -      -            
+     0.29%  [kernel.kallsyms]  [k] vm_normal_page                             -      -            
+     0.29%  fp                 [.] _mi_theap_malloc_zero                      -      -            
+     0.29%  fp                 [.] mi_bbitmap_setN                            -      -            
+     0.29%  fp                 [.] mi_page_queue_find_free_ex                 -      -            
+     0.15%  [kernel.kallsyms]  [k] __alloc_frozen_pages_noprof                -      -            
+     0.15%  [kernel.kallsyms]  [k] __mem_cgroup_uncharge_folios               -      -            
+     0.15%  [kernel.kallsyms]  [k] __next_zones_zonelist                      -      -            
+     0.15%  [kernel.kallsyms]  [k] __raw_callee_save___pv_queued_spin_unlock  -      -            
+     0.15%  [kernel.kallsyms]  [k] __tlb_remove_folio_pages                   -      -            
+     0.15%  [kernel.kallsyms]  [k] _raw_spin_unlock_irq                       -      -            
+     0.15%  [kernel.kallsyms]  [k] alloc_pages_mpol                           -      -            
+     0.15%  [kernel.kallsyms]  [k] count_memcg_events                         -      -            
+     0.15%  [kernel.kallsyms]  [k] folio_add_lru                              -      -            
+     0.15%  [kernel.kallsyms]  [k] free_frozen_page_commit.isra.0             -      -            
+     0.15%  [kernel.kallsyms]  [k] free_tail_page_prepare                     -      -            
+     0.15%  [kernel.kallsyms]  [k] page_counter_try_charge                    -      -            
+     0.15%  [kernel.kallsyms]  [k] page_counter_uncharge                      -      -            
+     0.15%  [kernel.kallsyms]  [k] percpu_counter_add_batch                   -      -            
+     0.15%  [kernel.kallsyms]  [k] policy_nodemask                            -      -            
+     0.15%  [kernel.kallsyms]  [k] prep_compound_page                         -      -            
+     0.15%  [kernel.kallsyms]  [k] pte_offset_map_lock                        -      -            
+     0.15%  [kernel.kallsyms]  [k] rmqueue_pcplist                            -      -            
+     0.15%  [kernel.kallsyms]  [k] slab_update_freelist.isra.0                -      -            
+     0.15%  [kernel.kallsyms]  [k] smaps_pte_entry                            -      -            
+     0.15%  fp                 [.] __mi_stat_increase_mt                      -      -            
+     0.15%  fp                 [.] _mi_page_free                              -      -            
+     0.15%  fp                 [.] _mi_page_init                              -      -            
+     0.15%  fp                 [.] _mi_page_map_unregister                    -      -            
+     0.15%  fp                 [.] mi_abandoned_page_try_reclaim              -      -            
+     0.15%  fp                 [.] mi_arenas_page_alloc_fresh                 -      -            
+     0.15%  fp                 [.] mi_good_size                               -      -            
+     0.15%  fp                 [.] mi_page_map_set_range_prim                 -      -            
+     0.15%  fp                 [.] mi_page_queue_remove                       -      -            
+     0.15%  fp                 [.] mi_theap_malloc_zero_aligned_at_generic    -      -            
+
+
+#
+# (Cannot load tips.txt file, please install perf!)
+#

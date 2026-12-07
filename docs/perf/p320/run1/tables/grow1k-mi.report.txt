@@ -1,0 +1,57 @@
+# To display the perf.data header info, please use --header/--header-only options.
+#
+#
+# Total Lost Samples: 0
+#
+# Samples: 161  of event 'cpu-clock'
+# Event count (approx.): 80540250
+#
+# Overhead  Shared Object      Symbol                                       IPC   [IPC Coverage]
+# ........  .................  ...........................................  ....................
+#
+    45.96%  [kernel.kallsyms]  [k] kernel_init_pages                        -      -            
+     7.45%  fp                 [.] <g1_wild_judge::enabled::Run>::free      -      -            
+     4.35%  fp                 [.] <g1_wild_judge::enabled::Run>::alloc     -      -            
+     3.73%  fp                 [.] mi_free                                  -      -            
+     3.11%  [kernel.kallsyms]  [k] free_unref_folios                        -      -            
+     3.11%  fp                 [.] _mi_page_malloc_zero                     -      -            
+     2.48%  [vdso]             [.] 0x0000000000000a09                       -      -            
+     2.48%  fp                 [.] mi_page_queue_find_free_ex               -      -            
+     1.86%  fp                 [.] mi_theap_malloc_zero_aligned_at_generic  -      -            
+     1.24%  [kernel.kallsyms]  [k] __rmqueue_pcplist                        -      -            
+     1.24%  [kernel.kallsyms]  [k] _raw_spin_unlock_irqrestore              -      -            
+     1.24%  [kernel.kallsyms]  [k] free_tail_page_prepare                   -      -            
+     1.24%  fp                 [.] _mi_page_free_collect                    -      -            
+     1.24%  fp                 [.] g1_wild_judge::enabled::a_alloc          -      -            
+     1.24%  fp                 [.] g1_wild_judge::enabled::run_main         -      -            
+     1.24%  fp                 [.] mi_bin                                   -      -            
+     1.24%  fp                 [.] mi_page_map_set_range_prim               -      -            
+     1.24%  fp                 [.] mi_theap_malloc_aligned                  -      -            
+     0.62%  [kernel.kallsyms]  [k] __alloc_frozen_pages_noprof              -      -            
+     0.62%  [kernel.kallsyms]  [k] __folio_mod_stat                         -      -            
+     0.62%  [kernel.kallsyms]  [k] do_user_addr_fault                       -      -            
+     0.62%  [kernel.kallsyms]  [k] free_frozen_page_commit.isra.0           -      -            
+     0.62%  [kernel.kallsyms]  [k] handle_softirqs                          -      -            
+     0.62%  [kernel.kallsyms]  [k] map_anon_folio_pmd_pf                    -      -            
+     0.62%  [kernel.kallsyms]  [k] mas_walk                                 -      -            
+     0.62%  [kernel.kallsyms]  [k] post_alloc_hook                          -      -            
+     0.62%  [kernel.kallsyms]  [k] smaps_pmd_entry.isra.0                   -      -            
+     0.62%  [kernel.kallsyms]  [k] vm_normal_page                           -      -            
+     0.62%  [kernel.kallsyms]  [k] wp_page_copy                             -      -            
+     0.62%  fp                 [.] _mi_arenas_collect                       -      -            
+     0.62%  fp                 [.] _mi_arenas_free                          -      -            
+     0.62%  fp                 [.] _mi_bin_size                             -      -            
+     0.62%  fp                 [.] _mi_is_heap_main                         -      -            
+     0.62%  fp                 [.] _mi_theap_malloc_zero                    -      -            
+     0.62%  fp                 [.] _mi_theap_page_reclaim                   -      -            
+     0.62%  fp                 [.] g1_wild_judge::enabled::a_dealloc        -      -            
+     0.62%  fp                 [.] mi_bbitmap_setN                          -      -            
+     0.62%  fp                 [.] mi_good_size                             -      -            
+     0.62%  fp                 [.] mi_page_free_list_extend                 -      -            
+     0.62%  fp                 [.] mi_page_fresh_alloc                      -      -            
+     0.62%  fp                 [.] mi_page_queue_remove                     -      -            
+
+
+#
+# (Cannot load tips.txt file, please install perf!)
+#

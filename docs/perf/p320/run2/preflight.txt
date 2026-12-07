@@ -1,0 +1,3 @@
+[preflight] p320_driver.py --probe on the plain build: grow64/sefer, seed 1, scale 0.25 (never run locally; full driver validation of the REAL product JSON incl. extras)
+p320_probe: judge OK (exit 0, one JSON line, validate_record passed): grow64/sefer seed 1 scale 0.25 ns_per_op=12.182 extras=['anon_huge_end', 'anon_huge_peak', 'faults', 'kernel_ms', 'pool_req', 'pool_res', 'smaps_errors', 'thp_hinted', 'thp_req', 'thp_res', 'user_ms']
+preflight: ok (driver validation passed on a real judge run)

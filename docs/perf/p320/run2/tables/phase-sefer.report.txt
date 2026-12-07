@@ -1,0 +1,91 @@
+# To display the perf.data header info, please use --header/--header-only options.
+#
+#
+# Total Lost Samples: 0
+#
+# Samples: 1K of event 'cpu-clock'
+# Event count (approx.): 571785750
+#
+# Overhead  Shared Object      Symbol                                                                                                       IPC   [IPC Coverage]
+# ........  .................  ...........................................................................................................  ....................
+#
+    24.06%  fp                 [.] <g1_wild_judge::enabled::Run>::alloc                                                                     -      -            
+    14.61%  fp                 [.] g1_wild_judge::enabled::a_alloc                                                                          -      -            
+    11.81%  fp                 [.] g1_wild_judge::enabled::burst                                                                            -      -            
+    10.76%  fp                 [.] <g1_wild_judge::enabled::Run>::free                                                                      -      -            
+     8.84%  fp                 [.] g1_wild_judge::enabled::a_dealloc                                                                        -      -            
+     8.22%  libm.so.6          [.] exp@@GLIBC_2.29                                                                                          -      -            
+     2.97%  fp                 [.] <sefer_registry::registry::heap_core::core::HeapCore>::refill_magazine_miss                              -      -            
+     2.80%  fp                 [.] g1_wild_judge::enabled::run_main                                                                         -      -            
+     1.84%  [kernel.kallsyms]  [k] kernel_init_pages                                                                                        -      -            
+     1.75%  fp                 [.] <sefer_registry::registry::heap_core::core::HeapCore>::free_magazine_park                                -      -            
+     1.22%  [kernel.kallsyms]  [k] smaps_pte_entry                                                                                          -      -            
+     1.22%  fp                 [.] <sefer_alloc_core::alloc_core::alloc_core::alloc_core_impl::AllocCore>::try_drain_freelist_batch         -      -            
+     1.05%  [kernel.kallsyms]  [k] smaps_pte_range                                                                                          -      -            
+     0.96%  libc.so.6          [.] __memmove_avx512_unaligned_erms                                                                          -      -            
+     0.35%  fp                 [.] <sefer_alloc_core::alloc_core::alloc_core::alloc_core_impl::AllocCore>::flush_class_internal             -      -            
+     0.26%  [kernel.kallsyms]  [k] do_anonymous_page                                                                                        -      -            
+     0.26%  [kernel.kallsyms]  [k] do_user_addr_fault                                                                                       -      -            
+     0.26%  [kernel.kallsyms]  [k] lruvec_stat_mod_folio                                                                                    -      -            
+     0.26%  [kernel.kallsyms]  [k] mas_wr_node_store                                                                                        -      -            
+     0.26%  fp                 [.] <sefer_registry::registry::heap_core::core::HeapCore>::free_magazine_full_fast                           -      -            
+     0.26%  fp                 [.] sefer_registry::registry::heap_core::free::dealloc_fast::lane_second_chance                              -      -            
+     0.17%  [kernel.kallsyms]  [k] __handle_mm_fault                                                                                        -      -            
+     0.17%  [kernel.kallsyms]  [k] __refill_objects_node                                                                                    -      -            
+     0.17%  [kernel.kallsyms]  [k] __rmqueue_pcplist                                                                                        -      -            
+     0.17%  [kernel.kallsyms]  [k] __split_vma                                                                                              -      -            
+     0.17%  [kernel.kallsyms]  [k] _raw_spin_unlock_irqrestore                                                                              -      -            
+     0.17%  [kernel.kallsyms]  [k] do_syscall_64                                                                                            -      -            
+     0.17%  [kernel.kallsyms]  [k] mas_walk                                                                                                 -      -            
+     0.17%  [kernel.kallsyms]  [k] pte_val                                                                                                  -      -            
+     0.17%  [kernel.kallsyms]  [k] smaps_account                                                                                            -      -            
+     0.17%  [kernel.kallsyms]  [k] zap_pte_range                                                                                            -      -            
+     0.17%  fp                 [.] <sefer_registry::registry::heap_core::core::HeapCore>::depot_segment_tick                                -      -            
+     0.17%  fp                 [.] <sefer_segment::segment::segment_table::segment_table_impl::SegmentTable>::claim_large_route             -      -            
+     0.17%  fp                 [.] sefer_registry::registry::heap_core::free::dealloc_fast::lane_miss                                       -      -            
+     0.17%  libc.so.6          [.] _int_malloc                                                                                              -      -            
+     0.09%  [kernel.kallsyms]  [k] __folio_batch_add_and_move                                                                               -      -            
+     0.09%  [kernel.kallsyms]  [k] __memcg_slab_post_alloc_hook                                                                             -      -            
+     0.09%  [kernel.kallsyms]  [k] __mmap_region                                                                                            -      -            
+     0.09%  [kernel.kallsyms]  [k] flush_tlb_mm_range                                                                                       -      -            
+     0.09%  [kernel.kallsyms]  [k] folio_add_new_anon_rmap                                                                                  -      -            
+     0.09%  [kernel.kallsyms]  [k] free_p4d_range                                                                                           -      -            
+     0.09%  [kernel.kallsyms]  [k] free_tail_page_prepare                                                                                   -      -            
+     0.09%  [kernel.kallsyms]  [k] free_unref_folios                                                                                        -      -            
+     0.09%  [kernel.kallsyms]  [k] handle_softirqs                                                                                          -      -            
+     0.09%  [kernel.kallsyms]  [k] init_multi_vma_prep                                                                                      -      -            
+     0.09%  [kernel.kallsyms]  [k] kmem_cache_alloc_noprof                                                                                  -      -            
+     0.09%  [kernel.kallsyms]  [k] kmem_cache_prefill_sheaf                                                                                 -      -            
+     0.09%  [kernel.kallsyms]  [k] mas_ascend                                                                                               -      -            
+     0.09%  [kernel.kallsyms]  [k] mas_leaf_max_gap                                                                                         -      -            
+     0.09%  [kernel.kallsyms]  [k] mas_next_node                                                                                            -      -            
+     0.09%  [kernel.kallsyms]  [k] mas_rev_awalk                                                                                            -      -            
+     0.09%  [kernel.kallsyms]  [k] mas_topiary_replace                                                                                      -      -            
+     0.09%  [kernel.kallsyms]  [k] pte_offset_map_lock                                                                                      -      -            
+     0.09%  [kernel.kallsyms]  [k] smap_gather_stats.part.0                                                                                 -      -            
+     0.09%  [kernel.kallsyms]  [k] smaps_pmd_entry.isra.0                                                                                   -      -            
+     0.09%  [kernel.kallsyms]  [k] srso_alias_return_thunk                                                                                  -      -            
+     0.09%  [kernel.kallsyms]  [k] tlb_remove_table                                                                                         -      -            
+     0.09%  [kernel.kallsyms]  [k] walk_pmd_range                                                                                           -      -            
+     0.09%  [kernel.kallsyms]  [k] wp_page_copy                                                                                             -      -            
+     0.09%  [kernel.kallsyms]  [k] x64_sys_call                                                                                             -      -            
+     0.09%  [kernel.kallsyms]  [k] zap_present_ptes.constprop.0                                                                             -      -            
+     0.09%  fp                 [.] <sefer_alloc_core::alloc_core::alloc_core::alloc_core_impl::AllocCore>::dealloc_large_at_base            -      -            
+     0.09%  fp                 [.] <sefer_registry::registry::heap_core::core::HeapCore>::drain_large_sidecar_ingress_hot_bounded           -      -            
+     0.09%  fp                 [.] <sefer_registry::registry::heap_core::core::HeapCore>::realloc                                           -      -            
+     0.09%  fp                 [.] <sefer_registry::registry::heap_core::core::HeapCore>::reload_overflow                                   -      -            
+     0.09%  fp                 [.] <sefer_segment::segment::segment_route::directory::route_directory::EntryHandle>::free_sidecar           -      -            
+     0.09%  fp                 [.] <sefer_segment::segment::segment_route::directory::route_directory::Shard>::locate                       -      -            
+     0.09%  fp                 [.] <sefer_segment::segment::segment_route::registration::RouteRegistration as core::ops::drop::Drop>::drop  -      -            
+     0.09%  fp                 [.] <sefer_segment::segment::segment_table::route_slots::RouteSlots>::prepare                                -      -            
+     0.09%  fp                 [.] <sefer_segment::segment::segment_table::segment_table_impl::SegmentTable>::recycle                       -      -            
+     0.09%  fp                 [.] sefer_registry::registry::heap_core::free::dealloc_fast::lane_bank_chance                                -      -            
+     0.09%  libc.so.6          [.] __madvise                                                                                                -      -            
+     0.09%  libc.so.6          [.] __munmap                                                                                                 -      -            
+     0.09%  libc.so.6          [.] _int_free_chunk                                                                                          -      -            
+     0.09%  libc.so.6          [.] _int_free_merge_chunk                                                                                    -      -            
+
+
+#
+# (Cannot load tips.txt file, please install perf!)
+#
