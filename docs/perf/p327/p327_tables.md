@@ -152,3 +152,20 @@ Share of the samples times the completed walks per operation of table 1. `enable
 | sefer | 1336836 | 1300480 | 364 |
 | mi | 1189332 | 1163264 | 36 |
 
+## 5. THP `always` against `madvise` on the same host (owner-approved, reverted after the run)
+
+Median per operation, user mode; `madvise` = tables 1 (sets 2 and 3), `always` = the same events measured with `/sys/kernel/mm/transparent_hugepage/enabled` set to `always`. Cycles are left out: between the two runs of the laptop they differ by more than the effect (see section 2 of the report).
+
+| scenario | dTLB walks sefer / mi (madvise) | dTLB walks sefer / mi (always) | walk cycles sefer / mi (madvise) | walk cycles sefer / mi (always) | L3 miss sefer / mi (always) |
+|---|---|---|---|---|---|
+| grow64 | 0.034 / 0.001 | 0.029 / 0.002 | 2.127 / 0.153 | 2.008 / 0.159 | 0.003 / 0.004 |
+| growmix | 1.294 / 0.641 | 1.286 / 0.669 | 119.990 / 59.005 | 143.147 / 52.213 | 0.694 / 0.896 |
+| regrow | 0.240 / 0.172 | 0.236 / 0.180 | 19.048 / 12.315 | 18.581 / 12.015 | 0.527 / 0.437 |
+| wild | 0.017 / 0.008 | 0.016 / 0.009 | 2.825 / 1.093 | 2.915 / 2.459 | 0.024 / 0.023 |
+| phase | 0.015 / 0.011 | 0.017 / 0.012 | 2.532 / 1.972 | 2.555 / 3.007 | 0.020 / 0.020 |
+
+| growmix arm | resident KiB (madvise) | AnonHugePages KiB (madvise) | resident KiB (always) | AnonHugePages KiB (always) |
+|---|---:|---:|---:|---:|
+| sefer | 1336836 | 1300480 | 1339936 | 1329152 |
+| mi | 1189332 | 1163264 | 1191292 | 1171456 |
+

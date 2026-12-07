@@ -131,6 +131,29 @@ def build():
         assert d["anon_huge_pages_total_kib"] <= d["rss_total_kib"]
         out.append(f"| {arm} | {d['rss_total_kib']} | {d['anon_huge_pages_total_kib']} | {d['vma_count']} |")
     out.append("")
+    out.append("## 5. THP `always` against `madvise` on the same host (owner-approved, reverted after the run)\n")
+    out.append("Median per operation, user mode; `madvise` = tables 1 (sets 2 and 3), `always` = the same events measured with `/sys/kernel/mm/transparent_hugepage/enabled` set to `always`. "
+               "Cycles are left out: between the two runs of the laptop they differ by more than the effect (see section 2 of the report).\n")
+    alw = {}
+    for f in sorted(glob.glob(os.path.join(HERE, "perf-thpA*.csv"))):
+        for rep, sc, arm, ops, ns, ev, val in csv.reader(open(f, encoding="utf-8")):
+            alw.setdefault((sc, arm, ev), []).append(int(val) / int(ops))
+    alw = {k: med(v) for k, v in alw.items()}
+    out.append("| scenario | dTLB walks sefer / mi (madvise) | dTLB walks sefer / mi (always) | walk cycles sefer / mi (madvise) | walk cycles sefer / mi (always) | L3 miss sefer / mi (always) |")
+    out.append("|---|---|---|---|---|---|")
+    for sc in SC:
+        def pair(d, e):
+            return f"{d[sc, 'sefer', e]:.3f} / {d[sc, 'mi', e]:.3f}"
+        out.append(f"| {sc} | {pair(med_, 'dtlb_load_misses.walk_completed:u')} | {pair(alw, 'dtlb_load_misses.walk_completed:u')} | "
+                   f"{pair(med_, 'dtlb_load_misses.walk_active:u')} | {pair(alw, 'dtlb_load_misses.walk_active:u')} | {pair(alw, 'mem_load_retired.l3_miss:u')} |")
+    out.append("")
+    out.append("| growmix arm | resident KiB (madvise) | AnonHugePages KiB (madvise) | resident KiB (always) | AnonHugePages KiB (always) |")
+    out.append("|---|---:|---:|---:|---:|")
+    for arm in ("sefer", "mi"):
+        a = json.load(open(os.path.join(HERE, f"smaps-growmix-{arm}.json"), encoding="utf-8"))
+        b = json.load(open(os.path.join(HERE, f"smaps-thpA-growmix-{arm}.json"), encoding="utf-8"))
+        out.append(f"| {arm} | {a['rss_total_kib']} | {a['anon_huge_pages_total_kib']} | {b['rss_total_kib']} | {b['anon_huge_pages_total_kib']} |")
+    out.append("")
     return "\n".join(out) + "\n"
 
 
