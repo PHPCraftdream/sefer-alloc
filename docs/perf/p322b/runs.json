@@ -1,0 +1,22 @@
+[
+  {
+    "dir": "run8",
+    "ci": "47735443987",
+    "scenarios": "phase,growmix"
+  },
+  {
+    "dir": "run9",
+    "ci": "47735448776",
+    "scenarios": "regrow,grow64"
+  },
+  {
+    "dir": "run10",
+    "ci": "47735453908",
+    "scenarios": "phase,growmix"
+  },
+  {
+    "dir": "run11",
+    "ci": "47735460262",
+    "scenarios": "regrow,grow64"
+  }
+]
