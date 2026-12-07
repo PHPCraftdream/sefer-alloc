@@ -1,0 +1,18 @@
+Host: runnervm5g69j
+Commit: 7d045cafa51878090d157002182a53a17576b769
+Compiler: rustc 1.100.1 (20ddd0171 2026-11-25)
+CPU: AMD EPYC 9V74 80-Core Processor
+binary sha256: db8c5c2cdc9cfba636122cf492b57d1cadd66906229a36b8a8b9524bfd5bb349
+THP requested madvise: madvise
+THP read madvise: always [madvise] never
+THP actual madvise: madvise
+THP mismatch madvise: false
+Host: runnervm5g69j
+Commit: 7d045cafa51878090d157002182a53a17576b769
+Compiler: rustc 1.100.1 (20ddd0171 2026-11-25)
+CPU: AMD EPYC 9V74 80-Core Processor
+binary sha256: db8c5c2cdc9cfba636122cf492b57d1cadd66906229a36b8a8b9524bfd5bb349
+THP requested always: always
+THP read always: [always] madvise never
+THP actual always: always
+THP mismatch always: false

@@ -1,0 +1,37 @@
+host,class,mode,scenario,arm,time_gm,time_lo,time_hi,peak_rss_sefer_b,peak_rss_arm_b,time_criterion,memory_criterion,cell
+"Intel(R) Xeon(R) Platinum 8370C CPU @ 2.80GHz",Intel,madvise,wild,sefer_thp2,1.027394,0.978282,1.078972,124876800,192389120,false,false,REJECT
+"Intel(R) Xeon(R) Platinum 8370C CPU @ 2.80GHz",Intel,madvise,wild,sefer_thp4,0.99826,0.981081,1.01574,124876800,124850176,false,true,REJECT
+"Intel(R) Xeon(R) Platinum 8370C CPU @ 2.80GHz",Intel,madvise,phase,sefer_thp2,0.990455,0.973914,1.007277,329064448,329132032,false,true,REJECT
+"Intel(R) Xeon(R) Platinum 8370C CPU @ 2.80GHz",Intel,madvise,phase,sefer_thp4,1.002703,0.99026,1.015303,329064448,329052160,false,true,REJECT
+"Intel(R) Xeon(R) Platinum 8370C CPU @ 2.80GHz",Intel,madvise,large,sefer_thp2,1.197035,1.179612,1.214716,553383936,713744384,false,false,REJECT
+"Intel(R) Xeon(R) Platinum 8370C CPU @ 2.80GHz",Intel,madvise,large,sefer_thp4,1.123237,1.105427,1.141334,553383936,657211392,false,false,REJECT
+"Intel(R) Xeon(R) Platinum 8370C CPU @ 2.80GHz",Intel,always,wild,sefer_thp2,1.61163,1.536915,1.689976,129312768,1180852224,false,false,REJECT
+"Intel(R) Xeon(R) Platinum 8370C CPU @ 2.80GHz",Intel,always,wild,sefer_thp4,1.007121,0.986743,1.02792,129312768,138944512,false,true,REJECT
+"Intel(R) Xeon(R) Platinum 8370C CPU @ 2.80GHz",Intel,always,phase,sefer_thp2,1.301438,1.273943,1.329526,331603968,1065549824,false,false,REJECT
+"Intel(R) Xeon(R) Platinum 8370C CPU @ 2.80GHz",Intel,always,phase,sefer_thp4,1.002891,0.992554,1.013335,331603968,331585536,false,true,REJECT
+"Intel(R) Xeon(R) Platinum 8370C CPU @ 2.80GHz",Intel,always,large,sefer_thp2,1.53131,1.509061,1.553887,768006144,1322328064,false,false,REJECT
+"Intel(R) Xeon(R) Platinum 8370C CPU @ 2.80GHz",Intel,always,large,sefer_thp4,1.177616,1.152723,1.203047,768006144,950233088,false,false,REJECT
+"Intel(R) Xeon(R) 6975P-C",Intel,madvise,wild,sefer_thp2,1.019305,0.986811,1.05287,125028352,192608256,false,false,REJECT
+"Intel(R) Xeon(R) 6975P-C",Intel,madvise,wild,sefer_thp4,1.026146,0.935708,1.125325,125028352,125116416,false,true,REJECT
+"Intel(R) Xeon(R) 6975P-C",Intel,madvise,phase,sefer_thp2,0.981448,0.949087,1.014911,329312256,329199616,false,true,REJECT
+"Intel(R) Xeon(R) 6975P-C",Intel,madvise,phase,sefer_thp4,0.9875,0.953384,1.022837,329312256,329261056,false,true,REJECT
+"Intel(R) Xeon(R) 6975P-C",Intel,madvise,large,sefer_thp2,1.198563,1.184814,1.212472,553549824,713877504,false,false,REJECT
+"Intel(R) Xeon(R) 6975P-C",Intel,madvise,large,sefer_thp4,1.130891,1.108541,1.153691,553549824,657305600,false,false,REJECT
+"Intel(R) Xeon(R) 6975P-C",Intel,always,wild,sefer_thp2,1.642718,1.595433,1.691404,129548288,1180971008,false,false,REJECT
+"Intel(R) Xeon(R) 6975P-C",Intel,always,wild,sefer_thp4,1.001232,0.990521,1.012059,129548288,139188224,false,true,REJECT
+"Intel(R) Xeon(R) 6975P-C",Intel,always,phase,sefer_thp2,1.324557,1.302586,1.346898,331806720,1065736192,false,false,REJECT
+"Intel(R) Xeon(R) 6975P-C",Intel,always,phase,sefer_thp4,1.003991,0.992665,1.015446,331806720,331802624,false,true,REJECT
+"Intel(R) Xeon(R) 6975P-C",Intel,always,large,sefer_thp2,1.528352,1.516566,1.540231,768174080,1322467328,false,false,REJECT
+"Intel(R) Xeon(R) 6975P-C",Intel,always,large,sefer_thp4,1.185442,1.163929,1.207353,768174080,950491136,false,false,REJECT
+"AMD EPYC 9V74 80-Core Processor",AMD,madvise,wild,sefer_thp2,0.981681,0.949637,1.014806,124895232,192428032,false,false,REJECT
+"AMD EPYC 9V74 80-Core Processor",AMD,madvise,wild,sefer_thp4,1.000166,0.987142,1.013363,124895232,124864512,false,true,REJECT
+"AMD EPYC 9V74 80-Core Processor",AMD,madvise,phase,sefer_thp2,0.989195,0.965611,1.013355,329107456,329121792,false,true,REJECT
+"AMD EPYC 9V74 80-Core Processor",AMD,madvise,phase,sefer_thp4,0.991972,0.973818,1.010464,329107456,329111552,false,true,REJECT
+"AMD EPYC 9V74 80-Core Processor",AMD,madvise,large,sefer_thp2,1.025791,1.015951,1.035726,553445376,713791488,false,false,REJECT
+"AMD EPYC 9V74 80-Core Processor",AMD,madvise,large,sefer_thp4,1.038005,1.023892,1.052313,553445376,657246208,false,false,REJECT
+"AMD EPYC 9V74 80-Core Processor",AMD,always,wild,sefer_thp2,0.968399,0.934314,1.003727,129302528,1180884992,false,false,REJECT
+"AMD EPYC 9V74 80-Core Processor",AMD,always,wild,sefer_thp4,0.992679,0.987521,0.997864,129302528,139008000,false,true,REJECT
+"AMD EPYC 9V74 80-Core Processor",AMD,always,phase,sefer_thp2,1.051098,1.038674,1.06367,331644928,1065603072,false,false,REJECT
+"AMD EPYC 9V74 80-Core Processor",AMD,always,phase,sefer_thp4,1.031239,0.979765,1.085416,331644928,331649024,false,true,REJECT
+"AMD EPYC 9V74 80-Core Processor",AMD,always,large,sefer_thp2,1.098866,1.083512,1.114438,768063488,1322369024,false,false,REJECT
+"AMD EPYC 9V74 80-Core Processor",AMD,always,large,sefer_thp4,1.049824,1.039442,1.060311,768063488,950263808,false,false,REJECT
