@@ -703,6 +703,8 @@ impl Phase {
                         // SAFETY: live batch pointer, freed exactly once.
                         unsafe { gdealloc(arm, self.layout, p) };
                     }
+                    // The batch is gone: teardown must not free it a second time.
+                    self.slots.clear();
                 }
                 (checksum, ZERO_CELL_OPS as u64, 0, 0)
             }
