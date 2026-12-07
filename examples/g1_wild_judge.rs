@@ -1,13 +1,31 @@
 //! G1 wild judge (measurement only): GiB-scale heaps and seeded random mixed
 //! workloads, one allocator arm per process.
 //!
-//! Usage: g1_wild_judge <scenario> <sefer|sefer_pool|mi|sys> <seed> [scale]
+//! Usage: g1_wild_judge <scenario> <sefer|sefer_pool|sefer_thp2|sefer_thp4|mi|sys> <seed> [scale]
 //! Prints one JSON line: scenario, arm, seed, scale, ops, ns_per_op,
 //! peak_rss, end_rss, checksum, anon_huge_peak, anon_huge_end (Linux THP bytes), user_ms, kernel_ms, faults (process CPU split and page faults at the end).
 //!
 //! `sefer_pool` is a diagnostic ceiling, not a product setting: the same allocator
 //! with the empty-small-segment pool raised to 1024 segments / 4 GiB, so no
 //! segment is released to the OS inside `free` (WG-M0).
+//!
+//! P316 runtime arms `sefer_thp2` / `sefer_thp4`: the `sefer` configuration
+//! (including its adaptive-pool values) plus exactly one pair of knobs —
+//! `huge_page_mode(LargeThpMode::Always)` and
+//! `huge_page_block_min_bytes(2 << 20)` / `(4 << 20)`. They compile ONLY
+//! under `all(feature = "internals", feature = "alloc-decommit",
+//! not(feature = "numa-aware"))` (the availability of
+//! `dbg_resolved_thp_tuple` and `large_thp_runtime::ThpRuntime`, exactly as
+//! in `examples/p313_fault_probe/thp.rs`); under any other combination —
+//! including `--all-features`, which enables `numa-aware` — the arms die
+//! with exit code 2 BEFORE the workload. On available builds each run
+//! snapshots the THP counters before the first allocator call and, outside
+//! the timed region, appends a strict `"thp_config"` JSON object to the
+//! line: `{requested, resolved, process, config_conflicts_delta,
+//! tuple_conflicts_delta, advised_bytes_delta, charged_bytes_delta}` (each
+//! of requested/resolved/process is the tuple `{mode, min_bytes,
+//! budget_bytes, gradient}`). `requested != resolved`, `process != resolved`
+//! or any nonzero conflict delta exits with code 2 before JSON output.
 //!
 //! The allocator under test is a static reached through `#[inline(never)]`
 //! shims (the `__rust_alloc` boundary); the process global allocator stays

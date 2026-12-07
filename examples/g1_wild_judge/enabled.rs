@@ -1,6 +1,52 @@
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::time::Instant;
 
+// P316 `sefer_thp2` / `sefer_thp4` runtime arms (see thp.rs): compiled ONLY under `all(internals,
+// alloc-decommit, not(numa-aware))` — the exact availability conjunction of `dbg_resolved_thp_tuple`
+// (internals) and the `large_thp_runtime::ThpRuntime` API (alloc-decommit, not numa-aware). Under
+// any other feature combination (including `--all-features`, which enables `numa-aware`) the arms
+// die with exit code 2 before the workload.
+/// P316 `/proc/self/smaps` snapshot (`G1_SMAPS_SNAPSHOT=1`, `G1_SMAPS_OUT=<path>`):
+/// sampled peak-AnonHugePages compact summary; see the module docs.
+#[path = "smaps.rs"]
+mod smaps;
+
+#[cfg(all(
+    feature = "internals",
+    feature = "alloc-decommit",
+    not(feature = "numa-aware")
+))]
+#[path = "thp.rs"]
+mod thp;
+
+/// Platform memory/CPU metrics helpers (`anon_huge_bytes`, `cpu_and_faults`,
+/// `ANON_HUGE_PEAK`) and the `WJ_SEGMODEL` counting diagnostics — extracted
+/// verbatim from this file, no behavior change.
+#[path = "metrics.rs"]
+mod metrics;
+
+use metrics::{anon_huge_bytes, cpu_and_faults, SegModel, ANON_HUGE_PEAK};
+
+#[cfg(all(
+    feature = "internals",
+    feature = "alloc-decommit",
+    not(feature = "numa-aware")
+))]
+const THP_ARMS_AVAILABLE: bool = true;
+#[cfg(any(
+    not(feature = "internals"),
+    not(feature = "alloc-decommit"),
+    feature = "numa-aware"
+))]
+const THP_ARMS_AVAILABLE: bool = false;
+
+/// Explicit exit code 2 for THP-arm unavailability / verification failure
+/// (never a fallback or an unverified run).
+fn thp_die(msg: &str) -> ! {
+    eprintln!("g1_wild_judge: error: {msg}");
+    std::process::exit(2);
+}
+
 /// Build-time OFF arm for the task #222 paired judge
 /// (`WJ_SMALL_POOL_ADAPTIVE_OFF=1`): keeps the explicit 4 / 16 MiB baseline
 /// pool with BOTH adaptive ceilings pinned to that same resolved baseline
@@ -54,14 +100,11 @@ const fn parse_usize(v: &str) -> usize {
     n
 }
 
-// WG-M0 diagnostic ceiling (default `WJ_POOL` = 1024): empty small segments are
-// retained instead of released, so no release happens inside `free`. CF-1 sweeps
-// the pool size through the same arm.
+// WG-M0 diagnostic ceiling (default `WJ_POOL` = 1024): empty small segments are retained instead of released, so no release happens inside `free`; CF-1 sweeps the pool size through the same arm.
 static SEFER_POOL: sefer_alloc::SeferAlloc = sefer_alloc::SeferAlloc::with_config(
-    // Fixed-ceiling diagnostic arm: explicit adaptive values equal to the
-    // resolved baseline cap (POOL_N segments / POOL_N x 4 MiB bytes) keep the
-    // adaptive default ceiling of 64 from re-capping the 1024-segment
-    // baseline pool now that `production` enables `small-pool-adaptive`.
+    // Fixed-ceiling diagnostic arm: explicit adaptive values equal to the resolved baseline cap
+    // (POOL_N segments / POOL_N x 4 MiB bytes) keep the adaptive default ceiling of 64 from
+    // re-capping the 1024-segment baseline pool now that `production` enables `small-pool-adaptive`.
     sefer_alloc::LargeCacheConfig::DEFAULT
         .pool({
             let pool = sefer_alloc::SmallSegmentPoolConfig::new()
@@ -87,6 +130,10 @@ const RSS_LIMIT: u64 = 4 << 30;
 enum Arm {
     Sefer,
     SeferPool,
+    /// P316: `sefer` config + Large-THP Always @ 2 MiB.
+    SeferThp2,
+    /// P316: `sefer` config + Large-THP Always @ 4 MiB.
+    SeferThp4,
     Mi,
     Sys,
 }
@@ -100,6 +147,30 @@ fn a_alloc(arm: Arm, size: usize) -> *mut u8 {
         match arm {
             Arm::Sefer => SEFER.alloc(l),
             Arm::SeferPool => SEFER_POOL.alloc(l),
+            #[cfg(all(
+                feature = "internals",
+                feature = "alloc-decommit",
+                not(feature = "numa-aware")
+            ))]
+            Arm::SeferThp2 => thp::SEFER_THP2.alloc(l),
+            #[cfg(any(
+                not(feature = "internals"),
+                not(feature = "alloc-decommit"),
+                feature = "numa-aware"
+            ))]
+            Arm::SeferThp2 => unreachable!("thp arm rejected before workload"),
+            #[cfg(all(
+                feature = "internals",
+                feature = "alloc-decommit",
+                not(feature = "numa-aware")
+            ))]
+            Arm::SeferThp4 => thp::SEFER_THP4.alloc(l),
+            #[cfg(any(
+                not(feature = "internals"),
+                not(feature = "alloc-decommit"),
+                feature = "numa-aware"
+            ))]
+            Arm::SeferThp4 => unreachable!("thp arm rejected before workload"),
             Arm::Mi => MI.alloc(l),
             Arm::Sys => System.alloc(l),
         }
@@ -114,6 +185,30 @@ fn a_dealloc(arm: Arm, p: *mut u8, size: usize) {
         match arm {
             Arm::Sefer => SEFER.dealloc(p, l),
             Arm::SeferPool => SEFER_POOL.dealloc(p, l),
+            #[cfg(all(
+                feature = "internals",
+                feature = "alloc-decommit",
+                not(feature = "numa-aware")
+            ))]
+            Arm::SeferThp2 => thp::SEFER_THP2.dealloc(p, l),
+            #[cfg(any(
+                not(feature = "internals"),
+                not(feature = "alloc-decommit"),
+                feature = "numa-aware"
+            ))]
+            Arm::SeferThp2 => unreachable!("thp arm rejected before workload"),
+            #[cfg(all(
+                feature = "internals",
+                feature = "alloc-decommit",
+                not(feature = "numa-aware")
+            ))]
+            Arm::SeferThp4 => thp::SEFER_THP4.dealloc(p, l),
+            #[cfg(any(
+                not(feature = "internals"),
+                not(feature = "alloc-decommit"),
+                feature = "numa-aware"
+            ))]
+            Arm::SeferThp4 => unreachable!("thp arm rejected before workload"),
             Arm::Mi => MI.dealloc(p, l),
             Arm::Sys => System.dealloc(p, l),
         }
@@ -128,6 +223,30 @@ fn a_realloc(arm: Arm, p: *mut u8, old: usize, new: usize) -> *mut u8 {
         match arm {
             Arm::Sefer => SEFER.realloc(p, l, new),
             Arm::SeferPool => SEFER_POOL.realloc(p, l, new),
+            #[cfg(all(
+                feature = "internals",
+                feature = "alloc-decommit",
+                not(feature = "numa-aware")
+            ))]
+            Arm::SeferThp2 => thp::SEFER_THP2.realloc(p, l, new),
+            #[cfg(any(
+                not(feature = "internals"),
+                not(feature = "alloc-decommit"),
+                feature = "numa-aware"
+            ))]
+            Arm::SeferThp2 => unreachable!("thp arm rejected before workload"),
+            #[cfg(all(
+                feature = "internals",
+                feature = "alloc-decommit",
+                not(feature = "numa-aware")
+            ))]
+            Arm::SeferThp4 => thp::SEFER_THP4.realloc(p, l, new),
+            #[cfg(any(
+                not(feature = "internals"),
+                not(feature = "alloc-decommit"),
+                feature = "numa-aware"
+            ))]
+            Arm::SeferThp4 => unreachable!("thp arm rejected before workload"),
             Arm::Mi => MI.realloc(p, l, new),
             Arm::Sys => System.realloc(p, l, new),
         }
@@ -188,109 +307,6 @@ struct Prof {
     teardown: (u64, u64),
 }
 
-/// `WJ_SEGMODEL=1`: replays the small-block free stream through models of the own-thread free
-/// lane (segment memo, then `own_cache`, then a hash probe that fills the cache) for several
-/// cache shapes. Counts only; no timing. Blocks up to 1 KiB count as small; a segment is
-/// 4 MiB aligned, its key is `address >> 22`.
-struct SegVariant {
-    name: &'static str,
-    mask: usize,
-    fold: bool,
-    cache: Vec<usize>,
-    memo: usize,
-    memo_hits: u64,
-    cache_hits: u64,
-    hash_probes: u64,
-}
-
-impl SegVariant {
-    fn new(name: &'static str, size: usize, fold: bool) -> Self {
-        Self {
-            name,
-            mask: size - 1,
-            fold,
-            cache: vec![usize::MAX; size],
-            memo: usize::MAX,
-            memo_hits: 0,
-            cache_hits: 0,
-            hash_probes: 0,
-        }
-    }
-    fn on_free(&mut self, k: usize) {
-        if self.memo == k {
-            self.memo_hits += 1;
-            return;
-        }
-        let i = (if self.fold { k ^ (k >> 4) } else { k }) & self.mask;
-        if self.cache[i] == k {
-            self.cache_hits += 1;
-            self.memo = k;
-        } else {
-            self.hash_probes += 1;
-            self.cache[i] = k;
-        }
-    }
-}
-
-struct SegModel {
-    variants: Vec<SegVariant>,
-    keys: std::collections::BTreeSet<usize>,
-    small: u64,
-}
-
-impl SegModel {
-    fn new() -> Self {
-        Self {
-            variants: vec![
-                SegVariant::new("16", 16, false),
-                SegVariant::new("16fold", 16, true),
-                SegVariant::new("32", 32, false),
-                SegVariant::new("32fold", 32, true),
-                SegVariant::new("64", 64, false),
-                SegVariant::new("64fold", 64, true),
-            ],
-            keys: std::collections::BTreeSet::new(),
-            small: 0,
-        }
-    }
-    fn on_free(&mut self, p: *mut u8, size: usize) {
-        if size > 1024 {
-            return;
-        }
-        let k = (p as usize) >> 22;
-        self.small += 1;
-        self.keys.insert(k);
-        for v in &mut self.variants {
-            v.on_free(k);
-        }
-    }
-    fn json(&self) -> String {
-        let odd = self.keys.iter().filter(|k| *k & 1 == 1).count();
-        let mut slots = [false; 16];
-        for k in &self.keys {
-            slots[k & 15] = true;
-        }
-        let v: Vec<String> = self
-            .variants
-            .iter()
-            .map(|v| {
-                format!(
-                    "[\"{}\",{},{},{}]",
-                    v.name, v.memo_hits, v.cache_hits, v.hash_probes
-                )
-            })
-            .collect();
-        format!(
-            ",\"segmodel\":{{\"small\":{},\"distinct\":{},\"odd\":{},\"slots16\":{},\"v\":[{}]}}",
-            self.small,
-            self.keys.len(),
-            odd,
-            slots.iter().filter(|s| **s).count(),
-            v.join(",")
-        )
-    }
-}
-
 struct Run {
     arm: Arm,
     ops: u64,
@@ -304,6 +320,10 @@ struct Run {
     prof: Option<Prof>,
     /// Inside `free_all`: frees count towards `Prof::teardown` only.
     teardown: bool,
+    /// P316: number of sampler call sites whose capture-mode
+    /// `/proc/self/smaps` read/parse failed (each such sampling point is
+    /// skipped for BOTH the peak and the snapshot — no rollup fallback).
+    smaps_errors: u64,
 }
 
 impl Run {
@@ -375,14 +395,19 @@ impl Run {
 
 type Blocks = Vec<(*mut u8, usize)>;
 
+fn sample_smaps(run: &mut Run) {
+    if smaps::sample() {
+        run.smaps_errors += 1;
+    }
+}
+
 fn grow_fixed(run: &mut Run, size: usize, target: f64) {
     let n = (target / size as f64) as usize;
     let mut v = Vec::with_capacity(n);
     for _ in 0..n {
         v.push(run.alloc(size));
     }
-    // AO-1 path-activation oracle (`WJ_ORDER=1`, off in timed runs): the
-    // share of consecutive allocations whose address step is `+size`.
+    // AO-1 path-activation oracle (`WJ_ORDER=1`, off in timed runs): the share of consecutive allocations whose address step is `+size`.
     if std::env::var_os("WJ_ORDER").is_some() {
         let up = v
             .windows(2)
@@ -393,7 +418,8 @@ fn grow_fixed(run: &mut Run, size: usize, target: f64) {
             v.len().saturating_sub(1)
         );
     }
-    ANON_HUGE_PEAK.fetch_max(anon_huge_bytes(), std::sync::atomic::Ordering::Relaxed);
+    // P316: unified sample at the grow/fill peak (live maximum of the phase); `smaps::sample` also updates `ANON_HUGE_PEAK` from the same observed value.
+    sample_smaps(run);
     for p in v {
         run.free(p, size);
     }
@@ -412,101 +438,9 @@ fn grow_mix(run: &mut Run, r: &mut Rng, target: f64, v: &mut Blocks) {
     }
 }
 
-/// Linux: anonymous memory the kernel backs with transparent huge pages
-/// (`AnonHugePages` of `/proc/self/smaps_rollup`), in bytes; 0 elsewhere.
-fn anon_huge_bytes() -> u64 {
-    std::fs::read_to_string("/proc/self/smaps_rollup")
-        .ok()
-        .and_then(|t| {
-            t.lines()
-                .find(|l| l.starts_with("AnonHugePages:"))
-                .and_then(|l| l.split_whitespace().nth(1)?.parse::<u64>().ok())
-        })
-        .map_or(0, |kb| kb * 1024)
-}
-
-/// Process CPU and page faults so far: `(user_ms, kernel_ms, page_faults)`.
-/// Windows: `GetProcessTimes` and `PageFaultCount`; Linux: `/proc/self/stat`
-/// (clock ticks of 10 ms, minor faults); zeros elsewhere.
-#[cfg(windows)]
-fn cpu_and_faults() -> (u64, u64, u64) {
-    #[repr(C)]
-    #[derive(Default)]
-    struct FileTime {
-        lo: u32,
-        hi: u32,
-    }
-    #[repr(C)]
-    #[derive(Default)]
-    struct MemCounters {
-        cb: u32,
-        page_fault_count: u32,
-        rest: [usize; 8],
-    }
-    extern "system" {
-        fn GetCurrentProcess() -> isize;
-        fn GetProcessTimes(
-            h: isize,
-            c: *mut FileTime,
-            e: *mut FileTime,
-            k: *mut FileTime,
-            u: *mut FileTime,
-        ) -> i32;
-        fn K32GetProcessMemoryInfo(h: isize, p: *mut MemCounters, cb: u32) -> i32;
-    }
-    let ms = |t: &FileTime| ((u64::from(t.hi) << 32) | u64::from(t.lo)) / 10_000;
-    let (mut c, mut e, mut k, mut u) = (
-        FileTime::default(),
-        FileTime::default(),
-        FileTime::default(),
-        FileTime::default(),
-    );
-    let mut m = MemCounters {
-        cb: std::mem::size_of::<MemCounters>() as u32,
-        ..MemCounters::default()
-    };
-    // SAFETY: plain Win32 queries on the current process with valid out-pointers.
-    unsafe {
-        let h = GetCurrentProcess();
-        if GetProcessTimes(h, &mut c, &mut e, &mut k, &mut u) == 0
-            || K32GetProcessMemoryInfo(h, &mut m, m.cb) == 0
-        {
-            return (0, 0, 0);
-        }
-    }
-    (ms(&u), ms(&k), u64::from(m.page_fault_count))
-}
-
-#[cfg(target_os = "linux")]
-fn cpu_and_faults() -> (u64, u64, u64) {
-    let Ok(t) = std::fs::read_to_string("/proc/self/stat") else {
-        return (0, 0, 0);
-    };
-    let Some(rest) = t.rsplit_once(')').map(|(_, r)| r) else {
-        return (0, 0, 0);
-    };
-    let f: Vec<u64> = rest
-        .split_whitespace()
-        .map(|x| x.parse::<u64>().unwrap_or(0))
-        .collect();
-    // stat fields 10 (minflt), 14 (utime), 15 (stime); `rest` starts at field 3.
-    (
-        f.get(11).copied().unwrap_or(0) * 10,
-        f.get(12).copied().unwrap_or(0) * 10,
-        f.get(7).copied().unwrap_or(0),
-    )
-}
-
-#[cfg(not(any(windows, target_os = "linux")))]
-fn cpu_and_faults() -> (u64, u64, u64) {
-    (0, 0, 0)
-}
-
-/// The largest `anon_huge_bytes` seen at a live peak (before a free-all).
-static ANON_HUGE_PEAK: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-
 fn free_all(run: &mut Run, v: Blocks) {
-    ANON_HUGE_PEAK.fetch_max(anon_huge_bytes(), std::sync::atomic::Ordering::Relaxed);
+    // P316: unified sample at the live peak (before any free of the teardown); `smaps::sample` also updates `ANON_HUGE_PEAK`.
+    sample_smaps(run);
     let t = run.prof.is_some().then(Instant::now);
     run.teardown = true;
     let n = v.len() as u64;
@@ -527,6 +461,10 @@ fn wild(run: &mut Run, r: &mut Rng, scale: f64, phased: bool) {
     let mut v: Blocks = vec![(core::ptr::null_mut(), 0); slots];
     for i in 0..ops {
         let phase = i / 100_000;
+        // P316: sample at workload phase boundaries (every 100k ops) — a sampled AnonHugePages peak, never per-op (see the smaps module docs).
+        if i % 100_000 == 0 {
+            sample_smaps(run);
+        }
         let size = |r: &mut Rng| {
             if phased {
                 phase_size(r, phase)
@@ -601,8 +539,26 @@ pub(super) fn run_main() {
         "sefer_pool" => Arm::SeferPool,
         "mi" => Arm::Mi,
         "sys" => Arm::Sys,
+        // P316: the THP runtime arms exist only under all(internals, alloc-decommit, not(numa-aware));
+        // any other feature combination — including `--all-features`, which enables `numa-aware` —
+        // must refuse EXPLICITLY with code 2 BEFORE any workload allocation (no fallback, no unverified run).
+        "sefer_thp2" | "sefer_thp4" if !THP_ARMS_AVAILABLE => thp_die(
+            "arm sefer_thp2/sefer_thp4 requires internals + alloc-decommit and not numa-aware",
+        ),
+        "sefer_thp2" => Arm::SeferThp2,
+        "sefer_thp4" => Arm::SeferThp4,
         x => panic!("unknown arm {x}"),
     };
+    // P316: counter baseline BEFORE the first allocator call of the run (the
+    // workload below materializes the heap and publishes the requested THP
+    // config; read-back + strict verification happen after the run, outside
+    // the timed region). Non-THP arms also snapshot (no observable effect).
+    #[cfg(all(
+        feature = "internals",
+        feature = "alloc-decommit",
+        not(feature = "numa-aware")
+    ))]
+    let thp_baseline = thp::baseline();
     let seed: u64 = a[3].parse().expect("seed");
     let scale: f64 = a.get(4).map_or(1.0, |s| s.parse().expect("scale"));
     assert!(
@@ -619,6 +575,7 @@ pub(super) fn run_main() {
         split: std::env::var_os("WJ_SPLIT").map(|_| [[(0, 0); 2]; 2]),
         prof: std::env::var_os("WJ_PROF").map(|_| Prof::default()),
         teardown: false,
+        smaps_errors: 0,
     };
     #[cfg(all(feature = "internals", feature = "bench-internals"))]
     let _reuse_before = match arm {
@@ -687,11 +644,16 @@ pub(super) fn run_main() {
                 let s = r.log_size(64 << 10, 32 << 20);
                 v.push((run.alloc(s), s));
             }
-            for _ in 0..(5_000.0 * scale) as usize {
-                let k = r.below(v.len());
-                run.free(v[k].0, v[k].1);
+            sample_smaps(&mut run);
+            for k in 0..(5_000.0 * scale) as usize {
+                // P316: sample every 1000 replacements of the large wave.
+                if k % 1000 == 0 {
+                    sample_smaps(&mut run);
+                }
+                let k2 = r.below(v.len());
+                run.free(v[k2].0, v[k2].1);
                 let s = r.log_size(64 << 10, 32 << 20);
-                v[k] = (run.alloc(s), s);
+                v[k2] = (run.alloc(s), s);
             }
             free_all(&mut run, v);
         }
@@ -704,7 +666,34 @@ pub(super) fn run_main() {
         "phase" => wild(&mut run, &mut r, scale, true),
         x => panic!("unknown scenario {x}"),
     }
+    // Stop the timer immediately after the scenario workload, BEFORE any THP
+    // readback/verification or diagnostics, so `wall_ns` measures only the
+    // measured region.
     let wall_ns = t.elapsed().as_nanos();
+    // P316: one final sample AFTER the timer stops (the end state can be the
+    // peak, e.g. scenarios whose teardown is only the `free_all` above already
+    // sampled; this covers scenarios ending without a sampled teardown).
+    sample_smaps(&mut run);
+    // P316 THP verification — strictly OUTSIDE the timed region (the timer
+    // already stopped above): any requested != resolved, process !=
+    // resolved or nonzero conflict delta dies with exit code 2 BEFORE any
+    // JSON output.
+    #[cfg(all(
+        feature = "internals",
+        feature = "alloc-decommit",
+        not(feature = "numa-aware")
+    ))]
+    let thp_config_json = match arm {
+        Arm::SeferThp2 => match thp::verify_and_json(&thp::THP2_CONFIG, 2 << 20, thp_baseline) {
+            Ok(s) => s,
+            Err(e) => thp_die(&e),
+        },
+        Arm::SeferThp4 => match thp::verify_and_json(&thp::THP4_CONFIG, 4 << 20, thp_baseline) {
+            Ok(s) => s,
+            Err(e) => thp_die(&e),
+        },
+        _ => String::new(),
+    };
     let ns = wall_ns as f64 / run.ops as f64;
     if let Some(s) = run.split {
         for (op, name) in ["alloc", "free"].iter().enumerate() {
@@ -818,18 +807,31 @@ pub(super) fn run_main() {
         let os = format!(
             "{os},\"p222_pool_req\":4,\"p222_pool_res\":{p222_pool_res},\"p222_adaptive_ceiling_req\":{p222_adaptive_ceiling_req},\"p222_adaptive_ceiling_resolved\":{p222_adaptive_ceiling_resolved}"
         );
-    // Path activation of TH-1 (Linux): huge-page-backed bytes at the live
-    // peak and at the end of the run.
+    // Path activation of TH-1 (Linux): huge-page-backed bytes at the last
+    // unified sample peak (`ANON_HUGE_PEAK` is only written by
+    // `smaps::sample`, whose final call already happened after the timer) and
+    // at the end of the run (separate terminal observation, not a peak).
     let os = format!(
         "{os},\"anon_huge_peak\":{},\"anon_huge_end\":{}",
-        ANON_HUGE_PEAK
-            .load(std::sync::atomic::Ordering::Relaxed)
-            .max(anon_huge_bytes()),
+        ANON_HUGE_PEAK.load(std::sync::atomic::Ordering::Relaxed),
         anon_huge_bytes()
     );
     let os = match run.seg.as_ref() {
         Some(m) => format!("{os}{}", m.json()),
         None => os,
+    };
+    // P316: the strict requested/resolved/process + conflicts + bytes JSON
+    // is attached to EVERY run of the THP arms (other arms keep their exact
+    // previous JSON shape — no new field).
+    #[cfg(all(
+        feature = "internals",
+        feature = "alloc-decommit",
+        not(feature = "numa-aware")
+    ))]
+    let os = if matches!(arm, Arm::SeferThp2 | Arm::SeferThp4) {
+        format!("{os},\"thp_config\":{thp_config_json}")
+    } else {
+        os
     };
     let (user_ms, kernel_ms, faults) = cpu_and_faults();
     // Process CPU split and page faults at the end of the run (RET-1 / WG-1 fair axis).
@@ -978,14 +980,18 @@ pub(super) fn run_main() {
     ))]
     println!("RESULT faults={faults}");
     println!(
-        "{{\"scenario\":\"{}\",\"arm\":\"{}\",\"seed\":{seed},\"scale\":{scale},\"ops\":{},\"ns_per_op\":{ns:.3},\"peak_rss\":{},\"end_rss\":{},\"checksum\":{}{os}}}",
+        "{{\"scenario\":\"{}\",\"arm\":\"{}\",\"seed\":{seed},\"scale\":{scale},\"ops\":{},\"ns_per_op\":{ns:.3},\"peak_rss\":{},\"end_rss\":{},\"checksum\":{},\"smaps_errors\":{}{os}}}",
         a[1],
         a[2],
         run.ops,
         peak_rss,
         m.rss,
-        run.sum
+        run.sum,
+        run.smaps_errors
     );
+    // P316: flush the best sampled smaps snapshot (timer already stopped);
+    // no-op unless `G1_SMAPS_SNAPSHOT=1` (driver sets it on repetition 1 only).
+    smaps::write_out();
     if peak_rss > RSS_LIMIT {
         eprintln!("peak RSS {peak_rss} exceeds limit {RSS_LIMIT}");
         std::process::exit(2);
