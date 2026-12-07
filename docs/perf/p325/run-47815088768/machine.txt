@@ -1,0 +1,4 @@
+git HEAD: 8c034ab3d80f234b1270757d60267c6a96b2b4a2
+rustc: rustc 1.100.1 (20ddd0171 2026-11-25)
+cpu: AMD EPYC 9V74 80-Core Processor (4 logical cores)
+THP enabled: always [madvise] never

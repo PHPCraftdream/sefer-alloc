@@ -1,0 +1,69 @@
+name: g1-leafpool-paired
+
+# P326 mini slot (task #326): Callgrind with cache simulation and instruction positions on the frame-pointer build of the G1
+# judge (line tables), both arms, scale 0.25, one run per cell; the binary and the raw outputs are uploaded so that the
+# addresses can be resolved offline (addr2line -i, objdump) against exactly this binary. Measurement only; manual dispatch.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  p326-lines:
+    name: P326 Callgrind source lines (Linux)
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      SLOT: target/p326-lines
+      G1_NO_SAMPLER: "1"
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Install valgrind and binutils
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq valgrind binutils
+          valgrind --version
+      - name: Build the judge (frame pointers, line tables)
+        run: |
+          set -euo pipefail
+          mkdir -p "$SLOT/bin" "$SLOT/cg"
+          RUSTFLAGS="-C force-frame-pointers=yes" \
+          CARGO_PROFILE_RELEASE_DEBUG=line-tables-only \
+          CARGO_PROFILE_RELEASE_STRIP=none \
+            cargo build --release --example g1_wild_judge --features production \
+            --target-dir "$SLOT/fp-target"
+          cp "$SLOT/fp-target/release/examples/g1_wild_judge" "$SLOT/bin/fp"
+          {
+            echo "git HEAD: $(git rev-parse HEAD)"
+            echo "rustc: $(rustc --version)"
+            echo "cpu: $(grep -m1 'model name' /proc/cpuinfo | cut -d: -f2- | sed 's/^ *//')"
+            echo "fp binary sha256: $(sha256sum "$SLOT/bin/fp" | cut -d' ' -f1)"
+          } | tee "$SLOT/machine.txt"
+          readelf -lW "$SLOT/bin/fp" | head -30 | tee "$SLOT/readelf-l.txt"
+      - name: Callgrind, both arms, six scenarios
+        run: |
+          set -uo pipefail
+          FP="$PWD/$SLOT/bin/fp"
+          for sc in grow64 growmix regrow phase wild grow1k; do
+            for arm in sefer mi; do
+              tag="cgl_${sc}-${arm}"
+              valgrind --tool=callgrind --cache-sim=yes --dump-instr=yes --dump-line=yes --LL=33554432,16,64 \
+                --callgrind-out-file="$SLOT/cg/$tag.out" "$FP" "$sc" "$arm" 1 0.25 \
+                > "$SLOT/cg/$tag.judge.json" 2> "$SLOT/cg/$tag.err" \
+                || echo "callgrind failed: $tag" >> "$SLOT/cg/failed.txt"
+              gzip -9f "$SLOT/cg/$tag.out"
+            done
+          done
+      - name: Upload the binary and the raw outputs
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: p326-lines-${{ github.run_id }}
+          path: |
+            target/p326-lines/bin/fp
+            target/p326-lines/machine.txt
+            target/p326-lines/readelf-l.txt
+            target/p326-lines/cg/

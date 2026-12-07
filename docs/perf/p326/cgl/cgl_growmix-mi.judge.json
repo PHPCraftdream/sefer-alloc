@@ -1,0 +1,1 @@
+{"scenario":"growmix","arm":"mi","seed":1,"scale":0.25,"ops":731010,"ns_per_op":3482.336,"peak_rss":347631616,"end_rss":342134784,"checksum":306143298,"smaps_errors":0,"sampling_ns":0,"ns_per_op_raw":3482.336,"pool_req":1024,"pool_res":0,"thp_req":1,"thp_res":0,"thp_hinted":0,"anon_huge_peak":0,"anon_huge_end":299892736,"user_ms":2780,"kernel_ms":60,"faults":14689}
