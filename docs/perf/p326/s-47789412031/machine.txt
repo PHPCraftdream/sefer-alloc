@@ -1,0 +1,22 @@
+git HEAD: 98ca808082de58c7d328c83fb2557887c98bfc1f
+rustc: rustc 1.100.1 (20ddd0171 2026-11-25)
+cpu: AMD EPYC 9V74 80-Core Processor (4 logical cores)
+os: Linux 7.0.0-1020-azure x86_64 GNU/Linux
+THP enabled: always [madvise] never
+THP defrag: always defer defer+madvise [madvise] never
+plain binary sha256: 2653b7b89f522ef83761dc4ab9e276ccb8939e9b106fe4c09fc1de5e457e8158
+fp binary sha256: 2ccb4cd309a7e689814f56d38649a83888ea347b55eaa651382b0365b08f52c7
+inferno-diff-folded: inferno-diff-folded missing
+inferno-flamegraph: inferno-flamegraph missing
+sampling: yes
+tool selftest: ok (driver + reducer fixture pipelines)
+[preflight] p320_driver.py --probe on the plain build: grow64/sefer, seed 1, scale 0.25 (never run locally; full driver validation of the REAL product JSON incl. extras)
+preflight: ok (driver validation passed on a real judge run)
+tool selftest step: success
+preflight step: success
+timed campaign step: success
+profiled campaign step: success
+collapse step: success
+tables+annotate step: success
+flamegraph step: success
+callgrind step: success

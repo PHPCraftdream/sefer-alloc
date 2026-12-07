@@ -1,0 +1,235 @@
+
+### find_segment_with_free_impl: instructions by LL/D1 read misses
+
+load base: 0x0
+- Ir=125825 D1mr=125825 DLmr=93272 at 0x613ca
+    - <sefer_alloc_core::alloc_core::alloc_core::alloc_core_impl::AllocCore>::find_segment_with_free_impl at library/core/src/ptr/mod.rs:1758
+    - (inlined by) read<u8> at library/core/src/ptr/const_ptr.rs:1154
+    - (inlined by) read_u8 at crates/core/sefer-segment/src/support/node.rs:283
+    - (inlined by) kind_at at crates/core/sefer-segment/src/segment/segment_header/segment_header_impl/segment_header_views.rs:45
+    - (inlined by) linear_scan at crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small/find_segment/scan.rs:475
+    - (inlined by) find_segment_with_free_impl at crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small/find_segment/scan.rs:366
+    - insn: 613ca:	movzbl 0x1c(%r13),%ecx
+- Ir=125825 D1mr=117313 DLmr=93256 at 0x613dc
+    - <sefer_alloc_core::alloc_core::alloc_core::alloc_core_impl::AllocCore>::find_segment_with_free_impl at library/core/src/ptr/mod.rs:1758
+    - (inlined by) read_unaligned<u32> at library/core/src/ptr/mod.rs:1853
+    - (inlined by) read_unaligned<u32> at library/core/src/ptr/const_ptr.rs:1196
+    - (inlined by) read_u32_unaligned at crates/core/sefer-segment/src/support/node.rs:292
+    - (inlined by) head at crates/core/sefer-segment/src/segment/segment_header/segment_header_impl/descriptors.rs:219
+    - (inlined by) linear_scan at crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small/find_segment/scan.rs:502
+    - insn: 613dc:	rex.B
+- Ir=125825 D1mr=7557 DLmr=0 at 0x613bd
+    - <sefer_alloc_core::alloc_core::alloc_core::alloc_core_impl::AllocCore>::find_segment_with_free_impl at library/core/src/ptr/mod.rs:1758
+    - (inlined by) read<*mut u8> at library/core/src/ptr/const_ptr.rs:1154
+    - (inlined by) read_struct<*mut u8> at crates/core/sefer-segment/src/support/node.rs:301
+    - (inlined by) base_at at crates/core/sefer-segment/src/segment/segment_table/impl_group/segment_table_impl.rs:935
+    - (inlined by) linear_scan at crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small/find_segment/scan.rs:472
+    - (inlined by) find_segment_with_free_impl at crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small/find_segment/scan.rs:366
+    - insn: 613bd:	mov    (%rax,%rbx,8),%r13
+- Ir=125825 D1mr=2729 DLmr=0 at 0x61338
+    - <sefer_alloc_core::alloc_core::alloc_core::alloc_core_impl::AllocCore>::find_segment_with_free_impl at library/core/src/ptr/mod.rs:1758
+    - (inlined by) read<u64> at library/core/src/ptr/const_ptr.rs:1154
+    - (inlined by) read_struct<u64> at crates/core/sefer-segment/src/support/node.rs:301
+    - (inlined by) read at crates/core/sefer-segment/src/segment/segment_table/impl_group/active_kind/active_kind_impl/active_kind_index.rs:49
+    - (inlined by) next at crates/core/sefer-segment/src/segment/segment_table/impl_group/active_kind/active_kind_impl/active_kind_index.rs:135
+    - (inlined by) next_active at crates/core/sefer-segment/src/segment/segment_table/impl_group/active_kind/active_kind_impl/active_kind_ops.rs:15
+    - insn: 61338:	mov    (%rsi,%rax,8),%rdx
+- Ir=16384 D1mr=0 DLmr=0 at 0x60ec0
+    - <sefer_alloc_core::alloc_core::alloc_core::alloc_core_impl::AllocCore>::find_segment_with_free_impl at crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small/find_segment/scan.rs:224
+    - insn: 60ec0:	push   %rbp
+- Ir=16384 D1mr=0 DLmr=0 at 0x60ec1
+    - <sefer_alloc_core::alloc_core::alloc_core::alloc_core_impl::AllocCore>::find_segment_with_free_impl at crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small/find_segment/scan.rs:224
+    - insn: 60ec1:	mov    %rsp,%rbp
+
+### flush_class_internal: instructions by LL/D1 read misses
+
+- Ir=32769 D1mr=71 DLmr=70 at 0x66b6f
+    - <sefer_alloc_core::alloc_core::alloc_core::alloc_core_impl::AllocCore>::flush_class_internal at library/core/src/ptr/mod.rs:1758
+    - (inlined by) read_unaligned<u32> at library/core/src/ptr/mod.rs:1853
+    - (inlined by) read_unaligned<u32> at library/core/src/ptr/const_ptr.rs:1196
+    - (inlined by) read_u32_unaligned at crates/core/sefer-segment/src/support/node.rs:292
+    - (inlined by) head at crates/core/sefer-segment/src/segment/segment_header/segment_header_impl/descriptors.rs:219
+    - (inlined by) flush_run at crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small_magazine.rs:805
+    - insn: 66b6f:	rex.R
+- Ir=69 D1mr=69 DLmr=69 at 0x66bfb
+    - <sefer_alloc_core::alloc_core::alloc_core::alloc_core_impl::AllocCore>::flush_class_internal at library/core/src/ptr/mod.rs:1758
+    - (inlined by) read<u32> at library/core/src/ptr/const_ptr.rs:1154
+    - (inlined by) read_u32 at crates/core/sefer-segment/src/support/node.rs:428
+    - (inlined by) segment_id_at at crates/core/sefer-segment/src/segment/segment_header/segment_header_impl/segment_header_views.rs:152
+    - (inlined by) flush_run at crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small_magazine.rs:902
+    - (inlined by) flush_class_internal at crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small_magazine.rs:721
+    - insn: 66bfb:	mov    0x80(%rbx),%ecx
+- Ir=32769 D1mr=9 DLmr=2 at 0x669fa
+    - <sefer_alloc_core::alloc_core::alloc_core::alloc_core_impl::AllocCore>::flush_class_internal at crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small_magazine.rs:?
+    - insn: 669fa:	mov    0x20(%rdi),%rbx
+- Ir=32769 D1mr=40 DLmr=1 at 0x66c2f
+    - <sefer_alloc_core::alloc_core::alloc_core::alloc_core_impl::AllocCore>::flush_class_internal at library/core/src/ptr/mod.rs:1758
+    - (inlined by) read<u32> at library/core/src/ptr/const_ptr.rs:1154
+    - (inlined by) read_u32 at crates/core/sefer-segment/src/support/node.rs:428
+    - (inlined by) live_count_of at crates/core/sefer-segment/src/segment/segment_header/segment_header_impl/segment_header_meta_fields.rs:35
+    - (inlined by) sub_live at crates/core/sefer-segment/src/segment/segment_header/segment_header_impl/segment_header_meta_fields.rs:86
+    - (inlined by) flush_run at crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small_magazine.rs:912
+    - insn: 66c2f:	mov    0x14(%rbx),%eax
+- Ir=69 D1mr=51 DLmr=0 at 0x66bec
+    - <sefer_alloc_core::alloc_core::alloc_core::alloc_core_impl::AllocCore>::flush_class_internal at crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small_magazine.rs:904
+    - (inlined by) flush_class_internal at crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small_magazine.rs:721
+    - insn: 66bec:	rex.W
+- Ir=69 D1mr=39 DLmr=0 at 0x66c50
+    - <sefer_alloc_core::alloc_core::alloc_core::alloc_core_impl::AllocCore>::flush_class_internal at crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small_pool/alloc_core_small_pool_impl.rs:120
+    - (inlined by) flush_run at crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small_magazine.rs:916
+    - (inlined by) flush_class_internal at crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small_magazine.rs:721
+    - insn: 66c50:	rex.W
+
+### lane_bank_chance: instructions by LL/D1 read misses
+
+- Ir=69 D1mr=69 DLmr=69 at 0x70bbb
+    - sefer_registry::registry::heap_core::free::dealloc_fast::lane_bank_chance at library/core/src/ptr/mod.rs:1758
+    - (inlined by) read<u8> at library/core/src/ptr/const_ptr.rs:1154
+    - (inlined by) read_u8 at crates/core/sefer-segment/src/support/node.rs:283
+    - (inlined by) kind_byte_at at crates/core/sefer-segment/src/segment/segment_header/segment_header_impl/segment_header_views.rs:29
+    - (inlined by) lane_second_accept at crates/core/sefer-registry/src/registry/heap_core/free/dealloc_fast.rs:164
+    - (inlined by) lane_bank_chance at crates/core/sefer-registry/src/registry/heap_core/free/dealloc_fast.rs:144
+    - insn: 70bbb:	movzbl 0x1c(%r11),%r9d
+- Ir=69 D1mr=68 DLmr=4 at 0x70b56
+    - sefer_registry::registry::heap_core::free::dealloc_fast::lane_bank_chance at crates/core/sefer-segment/src/segment/segment_table/impl_group/hash.rs:80
+    - (inlined by) bank_find at crates/core/sefer-segment/src/segment/segment_table/impl_group/hash.rs:89
+    - (inlined by) bank_probe_arm at crates/core/sefer-segment/src/segment/segment_table/impl_group/hash.rs:60
+    - (inlined by) tier1_bank_probe_arm at crates/core/sefer-alloc-core/src/alloc_core/alloc_core/mem/mem_impl.rs:135
+    - (inlined by) lane_bank_chance at crates/core/sefer-registry/src/registry/heap_core/free/dealloc_fast.rs:141
+    - insn: 70b56:	rex.WRX
+- Ir=69 D1mr=39 DLmr=1 at 0x70b83
+    - sefer_registry::registry::heap_core::free::dealloc_fast::lane_bank_chance at crates/core/sefer-registry/src/registry/heap_core/free/dealloc_fast.rs:?
+    - insn: 70b83:	movzbl (%r8,%r10,1),%r8d
+- Ir=69 D1mr=1 DLmr=1 at 0x70bc7
+    - sefer_registry::registry::heap_core::free::dealloc_fast::lane_bank_chance at crates/core/sefer-registry/src/registry/heap_core/free/dealloc_fast.rs:165
+    - (inlined by) lane_bank_chance at crates/core/sefer-registry/src/registry/heap_core/free/dealloc_fast.rs:144
+    - insn: 70bc7:	cmp    (%r10,%r9,8),%rdi
+- Ir=69 D1mr=68 DLmr=0 at 0x70bea
+    - sefer_registry::registry::heap_core::free::dealloc_fast::lane_bank_chance at crates/core/sefer-registry/src/registry/heap_core/free/dealloc_fast.rs:201
+    - (inlined by) lane_bank_chance at crates/core/sefer-registry/src/registry/heap_core/free/dealloc_fast.rs:144
+    - insn: 70bea:	cmp    (%r8,%rdi,1),%dl
+- Ir=69 D1mr=0 DLmr=0 at 0x70b20
+    - sefer_registry::registry::heap_core::free::dealloc_fast::lane_bank_chance at library/core/src/num/uint_macros.rs:2719
+    - (inlined by) lane_bank_chance at crates/core/sefer-registry/src/registry/heap_core/free/dealloc_fast.rs:136
+    - insn: 70b20:	lea    -0x1(%rdx),%rax
+
+### lane_second_chance: instructions by LL/D1 read misses
+
+- Ir=205 D1mr=56 DLmr=0 at 0x70c7b
+    - sefer_registry::registry::heap_core::free::dealloc_fast::lane_second_chance at crates/core/sefer-segment/src/segment/segment_table/impl_group/hash.rs:38
+    - (inlined by) tier1_probe_arm at crates/core/sefer-alloc-core/src/alloc_core/alloc_core/mem/mem_impl.rs:122
+    - (inlined by) lane_second_chance at crates/core/sefer-registry/src/registry/heap_core/free/dealloc_fast.rs:123
+    - insn: 70c7b:	cmp    %r9,0x30(%rcx,%rax,1)
+- Ir=136 D1mr=34 DLmr=0 at 0x70cba
+    - sefer_registry::registry::heap_core::free::dealloc_fast::lane_second_chance at library/core/src/ptr/mod.rs:1758
+    - (inlined by) read<u8> at library/core/src/ptr/const_ptr.rs:1154
+    - (inlined by) read_u8 at crates/core/sefer-segment/src/support/node.rs:283
+    - (inlined by) kind_byte_at at crates/core/sefer-segment/src/segment/segment_header/segment_header_impl/segment_header_views.rs:29
+    - (inlined by) lane_second_accept at crates/core/sefer-registry/src/registry/heap_core/free/dealloc_fast.rs:164
+    - (inlined by) lane_second_chance at crates/core/sefer-registry/src/registry/heap_core/free/dealloc_fast.rs:126
+    - insn: 70cba:	movzbl 0x1c(%r10),%r9d
+- Ir=205 D1mr=0 DLmr=0 at 0x70c50
+    - sefer_registry::registry::heap_core::free::dealloc_fast::lane_second_chance at library/core/src/num/uint_macros.rs:2719
+    - (inlined by) lane_second_chance at crates/core/sefer-registry/src/registry/heap_core/free/dealloc_fast.rs:118
+    - insn: 70c50:	lea    -0x1(%rdx),%rax
+- Ir=205 D1mr=0 DLmr=0 at 0x70c54
+    - sefer_registry::registry::heap_core::free::dealloc_fast::lane_second_chance at crates/core/sefer-registry/src/registry/heap_core/free/dealloc_fast.rs:118
+    - insn: 70c54:	mov    %rax,%r8
+- Ir=205 D1mr=0 DLmr=0 at 0x70c57
+    - sefer_registry::registry::heap_core::free::dealloc_fast::lane_second_chance at crates/core/sefer-registry/src/registry/heap_core/free/dealloc_fast.rs:118
+    - insn: 70c57:	shr    $0x4,%r8
+- Ir=205 D1mr=0 DLmr=0 at 0x70c5b
+    - sefer_registry::registry::heap_core::free::dealloc_fast::lane_second_chance at crates/core/sefer-segment/src/segment/bitmap/live_tag.rs:84
+    - (inlined by) lane_second_chance at crates/core/sefer-registry/src/registry/heap_core/free/dealloc_fast.rs:120
+    - insn: 70c5b:	cmp    $0x3f2cf,%rax
+
+### try_carve_batch: instructions by LL/D1 read misses
+
+- Ir=16452 D1mr=243 DLmr=0 at 0x6b6c9
+    - <sefer_alloc_core::alloc_core::alloc_core::alloc_core_impl::AllocCore>::try_carve_batch at crates/core/sefer-segment/src/segment/segment_route/directory/route_directory.rs:207
+    - (inlined by) small_sidecar at crates/core/sefer-segment/src/segment/segment_route/route_state/registration.rs:45
+    - (inlined by) prepare_small_issue_run at crates/core/sefer-segment/src/segment/segment_table/impl_group/routing/route_slots.rs:249
+    - (inlined by) prepare_small_issue_run at crates/core/sefer-segment/src/segment/segment_table/impl_group/segment_table_impl.rs:305
+    - (inlined by) try_carve_batch at crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small/alloc_core_small_impl.rs:856
+    - insn: 6b6c9:	cmpb   $0x2,0x49(%rax)
+- Ir=16452 D1mr=239 DLmr=0 at 0x6b6b8
+    - <sefer_alloc_core::alloc_core::alloc_core::alloc_core_impl::AllocCore>::try_carve_batch at library/core/src/sync/atomic.rs:4319
+    - (inlined by) load<u8> at library/core/src/sync/atomic.rs:1855
+    - (inlined by) root at crates/core/sefer-segment/src/segment/segment_route/directory/route_directory.rs:192
+    - (inlined by) root at crates/core/sefer-segment/src/segment/segment_route/route_state/registration.rs:19
+    - (inlined by) prepare_small_issue_run at crates/core/sefer-segment/src/segment/segment_table/impl_group/routing/route_slots.rs:245
+    - (inlined by) prepare_small_issue_run at crates/core/sefer-segment/src/segment/segment_table/impl_group/segment_table_impl.rs:305
+    - insn: 6b6b8:	mov    0x18(%rax),%rax
+- Ir=16520 D1mr=10 DLmr=0 at 0x6b5f1
+    - <sefer_alloc_core::alloc_core::alloc_core::alloc_core_impl::AllocCore>::try_carve_batch at library/core/src/ptr/mod.rs:1758
+    - (inlined by) read<usize> at library/core/src/ptr/const_ptr.rs:1154
+    - (inlined by) read_usize at crates/core/sefer-segment/src/support/node.rs:394
+    - (inlined by) bump_of at crates/core/sefer-segment/src/segment/segment_header/segment_header_impl/descriptors.rs:305
+    - (inlined by) try_carve_batch at crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small/alloc_core_small_impl.rs:844
+    - insn: 6b5f1:	mov    (%r12),%rax
+- Ir=16452 D1mr=4 DLmr=0 at 0x6b6a6
+    - <sefer_alloc_core::alloc_core::alloc_core::alloc_core_impl::AllocCore>::try_carve_batch at library/core/src/option.rs:744
+    - (inlined by) prepare_small_issue_run at crates/core/sefer-segment/src/segment/segment_table/impl_group/routing/route_slots.rs:243
+    - (inlined by) prepare_small_issue_run at crates/core/sefer-segment/src/segment/segment_table/impl_group/segment_table_impl.rs:305
+    - (inlined by) try_carve_batch at crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small/alloc_core_small_impl.rs:856
+    - insn: 6b6a6:	cmpq   $0x0,(%rcx,%rax,1)
+- Ir=16452 D1mr=1 DLmr=0 at 0x6b665
+    - <sefer_alloc_core::alloc_core::alloc_core::alloc_core_impl::AllocCore>::try_carve_batch at crates/core/sefer-segment/src/segment/segment_table/impl_group/segment_table_impl.rs:298
+    - (inlined by) try_carve_batch at crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small/alloc_core_small_impl.rs:856
+    - insn: 6b665:	cmpl   $0x1,(%rdi)
+- Ir=16452 D1mr=1 DLmr=0 at 0x6b672
+    - <sefer_alloc_core::alloc_core::alloc_core::alloc_core_impl::AllocCore>::try_carve_batch at library/core/src/ptr/mod.rs:1758
+    - (inlined by) read<u32> at library/core/src/ptr/const_ptr.rs:1154
+    - (inlined by) read_u32 at crates/core/sefer-segment/src/support/node.rs:428
+    - (inlined by) segment_id_at at crates/core/sefer-segment/src/segment/segment_header/segment_header_impl/segment_header_views.rs:152
+    - (inlined by) prepare_small_issue_run at crates/core/sefer-segment/src/segment/segment_table/impl_group/segment_table_impl.rs:301
+    - (inlined by) try_carve_batch at crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small/alloc_core_small_impl.rs:856
+    - insn: 6b672:	rex.B
+
+### drain_sidecar_ingress: instructions by LL/D1 read misses
+
+- Ir=128024 D1mr=16037 DLmr=16037 at 0x62046
+    - <sefer_alloc_core::alloc_core::alloc_core::alloc_core_impl::AllocCore>::drain_sidecar_ingress at library/core/src/sync/atomic.rs:4320
+    - (inlined by) load at library/core/src/sync/atomic.rs:3143
+    - (inlined by) next_cut at crates/core/sefer-segment/src/segment/remote_bitmap/bitmap_scan.rs:109
+    - (inlined by) next_cut at crates/core/sefer-segment/src/segment/segment_route/route_protocol/route_scan.rs:13
+    - (inlined by) consume_small_cuts_impl<sefer_alloc_core::alloc_core::alloc_core::sidecar_drain::StrictTrimObserver> at crates/core/sefer-alloc-core/src/alloc_core/alloc_core/sidecar_drain.rs:376
+    - (inlined by) consume_small_cuts<sefer_alloc_core::alloc_core::alloc_core::sidecar_drain::StrictTrimObserver> at crates/core/sefer-alloc-core/src/alloc_core/alloc_core/sidecar_drain.rs:351
+    - insn: 62046:	mov    (%r10,%rdx,1),%rax
+- Ir=34 D1mr=34 DLmr=34 at 0x61e30
+    - <sefer_alloc_core::alloc_core::alloc_core::alloc_core_impl::AllocCore>::drain_sidecar_ingress at library/core/src/ptr/mod.rs:1758
+    - (inlined by) read<u8> at library/core/src/ptr/const_ptr.rs:1154
+    - (inlined by) read_u8 at crates/core/sefer-segment/src/support/node.rs:283
+    - (inlined by) kind_at at crates/core/sefer-segment/src/segment/segment_header/segment_header_impl/segment_header_views.rs:45
+    - (inlined by) drain_sidecar_ingress at crates/core/sefer-alloc-core/src/alloc_core/alloc_core/sidecar_drain.rs:521
+    - insn: 61e30:	movzbl 0x1c(%rsi),%eax
+- Ir=34 D1mr=34 DLmr=4 at 0x61e9d
+    - <sefer_alloc_core::alloc_core::alloc_core::alloc_core_impl::AllocCore>::drain_sidecar_ingress at library/core/src/sync/atomic.rs:4319
+    - (inlined by) load<u8> at library/core/src/sync/atomic.rs:1855
+    - (inlined by) root at crates/core/sefer-segment/src/segment/segment_route/directory/route_directory.rs:192
+    - (inlined by) root at crates/core/sefer-segment/src/segment/segment_route/route_state/registration.rs:19
+    - (inlined by) scan_small_from at crates/core/sefer-segment/src/segment/segment_table/impl_group/routing/route_slots.rs:276
+    - (inlined by) scan_small_route_from at crates/core/sefer-segment/src/segment/segment_table/impl_group/segment_table_impl.rs:328
+    - insn: 61e9d:	mov    0x18(%rdi),%rdi
+- Ir=34 D1mr=26 DLmr=2 at 0x61eae
+    - <sefer_alloc_core::alloc_core::alloc_core::alloc_core_impl::AllocCore>::drain_sidecar_ingress at crates/core/sefer-segment/src/segment/segment_route/directory/route_directory.rs:207
+    - (inlined by) small_sidecar at crates/core/sefer-segment/src/segment/segment_route/route_state/registration.rs:45
+    - (inlined by) scan_small_from at crates/core/sefer-segment/src/segment/segment_table/impl_group/routing/route_slots.rs:280
+    - (inlined by) scan_small_route_from at crates/core/sefer-segment/src/segment/segment_table/impl_group/segment_table_impl.rs:328
+    - (inlined by) scan_small_route_or_fatal at crates/core/sefer-alloc-core/src/alloc_core/alloc_core/sidecar_drain.rs:331
+    - (inlined by) drain_sidecar_ingress at crates/core/sefer-alloc-core/src/alloc_core/alloc_core/sidecar_drain.rs:530
+    - insn: 61eae:	cmpb   $0x2,0x49(%rdi)
+- Ir=69 D1mr=16 DLmr=1 at 0x61e05
+    - <sefer_alloc_core::alloc_core::alloc_core::alloc_core_impl::AllocCore>::drain_sidecar_ingress at library/core/src/ptr/mod.rs:1758
+    - (inlined by) read<*mut u8> at library/core/src/ptr/const_ptr.rs:1154
+    - (inlined by) read_struct<*mut u8> at crates/core/sefer-segment/src/support/node.rs:301
+    - (inlined by) base_at at crates/core/sefer-segment/src/segment/segment_table/impl_group/segment_table_impl.rs:935
+    - (inlined by) drain_sidecar_ingress at crates/core/sefer-alloc-core/src/alloc_core/alloc_core/sidecar_drain.rs:516
+    - insn: 61e05:	mov    (%rdi,%rbx,8),%rsi
+- Ir=34 D1mr=34 DLmr=0 at 0x61e8d
+    - <sefer_alloc_core::alloc_core::alloc_core::alloc_core_impl::AllocCore>::drain_sidecar_ingress at library/core/src/option.rs:744
+    - (inlined by) scan_small_from at crates/core/sefer-segment/src/segment/segment_table/impl_group/routing/route_slots.rs:274
+    - (inlined by) scan_small_route_from at crates/core/sefer-segment/src/segment/segment_table/impl_group/segment_table_impl.rs:328
+    - (inlined by) scan_small_route_or_fatal at crates/core/sefer-alloc-core/src/alloc_core/alloc_core/sidecar_drain.rs:331
+    - (inlined by) drain_sidecar_ingress at crates/core/sefer-alloc-core/src/alloc_core/alloc_core/sidecar_drain.rs:530
+    - insn: 61e8d:	cmpq   $0x0,-0x8(%rax,%rcx,8)
