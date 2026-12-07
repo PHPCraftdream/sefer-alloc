@@ -44,8 +44,8 @@ fn config_json(cli: &Cli, line: (Option<usize>, Option<String>), pins: &[PinRec]
 fn fold_results(tables: &Tables, n: usize, size_fn: impl Fn(usize) -> u64) -> (String, String) {
     let mut chk = 0u64;
     let mut th = FNV_OFFSET;
-    for id in 0..n {
-        let v = tables.value[id].load(Ordering::Relaxed);
+    for (id, slot) in tables.value.iter().take(n).enumerate() {
+        let v = slot.load(Ordering::Relaxed);
         if v == EMPTY {
             die(&format!(
                 "payload {id} never completed (no lifecycle value)"

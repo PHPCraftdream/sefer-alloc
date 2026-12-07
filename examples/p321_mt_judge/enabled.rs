@@ -510,7 +510,7 @@ fn thp_report() -> Value {
     #[cfg(target_os = "linux")]
     match std::fs::read_to_string("/sys/kernel/mm/transparent_hugepage/enabled") {
         Ok(raw) => {
-            json!({ "raw_line": raw.trim(), "thp_mode": raw.split(|c: char| c == '[' || c == ']').nth(1).map(str::to_owned), "unavailable_reason": null })
+            json!({ "raw_line": raw.trim(), "thp_mode": raw.split(['[', ']']).nth(1).map(str::to_owned), "unavailable_reason": null })
         }
         Err(e) => {
             json!({ "raw_line": null, "thp_mode": null, "unavailable_reason": format!("sysfs read failed: {e}") })
