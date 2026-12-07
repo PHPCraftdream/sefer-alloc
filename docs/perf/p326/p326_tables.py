@@ -135,6 +135,44 @@ def cg_tables(out, cgi):
             out.append("")
 
 
+def branch_tables(out, cgi):
+    out.append("## 4. Callgrind branch simulation (fp build, scale 0.25, one run per cell; run `47816906816`)\n")
+    out.append("`Bc` conditional branches, `Bcm` simulated conditional mispredictions, `Bim` indirect mispredictions. Callgrind's predictor is a simple model, "
+               "not the predictor of the host; the ratios are a direction, not a cost.\n")
+    out.append("| cell | Bc sefer / mi | Bcm sefer / mi = ratio | Bcm per 1000 Ir sefer / mi | Bim sefer / mi |")
+    out.append("|---|---|---|---|---|")
+    tot, per = {}, {}
+    for cell in CELLS:
+        for arm in ("sefer", "mi"):
+            with gzip.open(os.path.join(HERE, "cgb", f"cgl_{cell}-{arm}.out.gz"), "rt", encoding="utf-8", errors="replace") as f:
+                ev, cost = cgi.parse(f.read())
+            t = {e: 0 for e in ev}
+            pf = {}
+            for (fn, _a), v in cost.items():
+                a = pf.setdefault(fn, {e: 0 for e in ev})
+                for e, x in zip(ev, v):
+                    t[e] += x
+                    a[e] += x
+            tot[cell, arm], per[cell, arm] = t, pf
+    for cell in CELLS:
+        s, m = tot[cell, "sefer"], tot[cell, "mi"]
+        out.append(f"| {cell} | {s['Bc']} / {m['Bc']} | {s['Bcm']} / {m['Bcm']} = {ratio(s['Bcm'], m['Bcm']):.3f} | "
+                   f"{1000.0 * ratio(s['Bcm'], s['Ir']):.2f} / {1000.0 * ratio(m['Bcm'], m['Ir']):.2f} | {s['Bim']} / {m['Bim']} |")
+    out.append("")
+    out.append("### Functions with most simulated conditional mispredictions\n")
+    for cell in ("grow64", "growmix", "regrow", "wild", "phase"):
+        for arm in ("sefer", "mi"):
+            rows = sorted(per[cell, arm].items(), key=lambda kv: -kv[1]["Bcm"])[:4]
+            out.append(f"**{cell} / {arm}** (cell Bcm {tot[cell, arm]['Bcm']}):\n")
+            out.append("| function | Bcm | of Bc | share of cell Bcm |")
+            out.append("|---|---:|---:|---:|")
+            for fn, v in rows:
+                sh = 100.0 * ratio(v["Bcm"], tot[cell, arm]["Bcm"])
+                assert 0.0 <= sh <= 100.0
+                out.append(f"| `{fn[:96]}` | {v['Bcm']} | {v['Bc']} | {sh:.1f}% ({v['Bcm']} / {tot[cell, arm]['Bcm']}) |")
+            out.append("")
+
+
 def hot_loads(out):
     out.append("## 3. The hot loads of the sefer slow paths, resolved to source (addr2line -i on the fp binary)\n")
     out.append("The load with the most LL read misses in each function, the inlined frames from the load outwards "
@@ -168,6 +206,7 @@ def build():
     host_tables(out)
     cg_tables(out, cgi)
     hot_loads(out)
+    branch_tables(out, cgi)
     return "\n".join(out) + "\n"
 
 

@@ -1,0 +1,4 @@
+git HEAD: daaa18ecd40e420046e2740e3c0e7cc412346df2
+rustc: rustc 1.100.1 (20ddd0171 2026-11-25)
+cpu: AMD EPYC 7763 64-Core Processor
+fp binary sha256: 3f83f013b67aaf970643308ba5439b91b589c19a8d56c7a5aeb432a13f242f1c

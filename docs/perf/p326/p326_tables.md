@@ -202,3 +202,108 @@ The load with the most LL read misses in each function, the inlined frames from 
 | grow64 | try_carve_batch | 8233 | leaf_prepared `leaf_classes.rs:316` ← prepare_leaf_only `leaf_classes.rs:343` ← prepare_range `leaf_classes.rs:509` ← prepare_range `route_slots.rs:436` | `mov    (%rcx,%rax,8),%rcx` |
 | grow64 | drain_sidecar_ingress | 14597 | next_cut `bitmap_scan.rs:109` ← next_cut `route_scan.rs:13` ← consume_small_cuts_impl<sefer_alloc_core::alloc_core::alloc_core::sidecar_drain::StrictTrimObserver> `sidecar_drain.rs:376` ← consume_small_cuts<sefer_alloc_core::alloc_core::alloc_core::sidecar_drain::StrictTrimObserver> `sidecar_drain.rs:351` | `mov    (%r10,%rdx,1),%rax` |
 
+## 4. Callgrind branch simulation (fp build, scale 0.25, one run per cell; run `47816906816`)
+
+`Bc` conditional branches, `Bcm` simulated conditional mispredictions, `Bim` indirect mispredictions. Callgrind's predictor is a simple model, not the predictor of the host; the ratios are a direction, not a cost.
+
+| cell | Bc sefer / mi | Bcm sefer / mi = ratio | Bcm per 1000 Ir sefer / mi | Bim sefer / mi |
+|---|---|---|---|---|
+| grow64 | 152454919 / 109994345 | 1509956 / 294814 = 5.122 | 1.15 / 0.30 | 666 / 334 |
+| growmix | 24841639 / 19542259 | 845650 / 529460 = 1.597 | 4.12 / 2.92 | 718 / 346 |
+| regrow | 13451739 / 13307843 | 268791 / 325665 = 0.825 | 2.26 / 2.66 | 569 / 337 |
+| wild | 12026249 / 12017782 | 237353 / 78959 = 3.006 | 1.89 / 0.66 | 478 / 355 |
+| phase | 110207960 / 121328136 | 1098101 / 817869 = 1.343 | 0.92 / 0.68 | 485 / 359 |
+| grow1k | 10563315 / 11818139 | 197637 / 220772 = 0.895 | 2.22 / 2.20 | 522 / 345 |
+
+### Functions with most simulated conditional mispredictions
+
+**grow64 / sefer** (cell Bcm 1509956):
+
+| function | Bcm | of Bc | share of cell Bcm |
+|---|---:|---:|---:|
+| `<sefer_alloc_core::alloc_core::alloc_core::alloc_core_impl::AllocCore>::flush_class_internal` | 523707 | 17817040 | 34.7% (523707 / 1509956) |
+| `g1_wild_judge::enabled::a_dealloc` | 523255 | 20971382 | 34.7% (523255 / 1509956) |
+| `g1_wild_judge::enabled::a_alloc` | 262148 | 12582914 | 17.4% (262148 / 1509956) |
+| `<sefer_alloc_core::alloc_core::alloc_core::alloc_core_impl::AllocCore>::find_segment_with_free_i` | 119475 | 20817203 | 7.9% (119475 / 1509956) |
+
+**grow64 / mi** (cell Bcm 294814):
+
+| function | Bcm | of Bc | share of cell Bcm |
+|---|---:|---:|---:|
+| `mi_page_queue_find_free_ex` | 127092 | 1434761 | 43.1% (127092 / 294814) |
+| `mi_page_free_list_extend` | 65621 | 4259965 | 22.3% (65621 / 294814) |
+| `mi_theap_malloc_aligned` | 65601 | 25100223 | 22.3% (65601 / 294814) |
+| `mi_free` | 8199 | 12599308 | 2.8% (8199 / 294814) |
+
+**growmix / sefer** (cell Bcm 845650):
+
+| function | Bcm | of Bc | share of cell Bcm |
+|---|---:|---:|---:|
+| `<sefer_alloc_core::alloc_core::alloc_core::alloc_core_impl::AllocCore>::flush_class_internal` | 413928 | 6762697 | 48.9% (413928 / 845650) |
+| `sefer_registry::registry::heap_core::free::dealloc_fast::lane_second_chance` | 187737 | 1158244 | 22.2% (187737 / 845650) |
+| `<sefer_alloc_core::alloc_core::alloc_core::alloc_core_impl::AllocCore>::try_carve_batch` | 135354 | 1483190 | 16.0% (135354 / 845650) |
+| `sefer_registry::registry::heap_core::free::dealloc_fast::lane_bank_chance` | 29704 | 1075310 | 3.5% (29704 / 845650) |
+
+**growmix / mi** (cell Bcm 529460):
+
+| function | Bcm | of Bc | share of cell Bcm |
+|---|---:|---:|---:|
+| `mi_page_queue_find_free_ex` | 168960 | 1850771 | 31.9% (168960 / 529460) |
+| `mi_theap_malloc_aligned` | 131997 | 1898523 | 24.9% (131997 / 529460) |
+| `mi_page_free_list_extend` | 85117 | 450783 | 16.1% (85117 / 529460) |
+| `mi_find_page` | 30098 | 525506 | 5.7% (30098 / 529460) |
+
+**regrow / sefer** (cell Bcm 268791):
+
+| function | Bcm | of Bc | share of cell Bcm |
+|---|---:|---:|---:|
+| `g1_wild_judge::enabled::a_dealloc` | 75703 | 1247531 | 28.2% (75703 / 268791) |
+| `<sefer_alloc_core::alloc_core::alloc_core::alloc_core_impl::AllocCore>::try_carve_batch` | 68373 | 746860 | 25.4% (68373 / 268791) |
+| `<sefer_alloc_core::alloc_core::alloc_core::alloc_core_impl::AllocCore>::flush_class_internal` | 48498 | 1205518 | 18.0% (48498 / 268791) |
+| `g1_wild_judge::enabled::a_alloc` | 18146 | 823691 | 6.8% (18146 / 268791) |
+
+**regrow / mi** (cell Bcm 325665):
+
+| function | Bcm | of Bc | share of cell Bcm |
+|---|---:|---:|---:|
+| `mi_theap_malloc_aligned` | 94996 | 1429930 | 29.2% (94996 / 325665) |
+| `mi_page_queue_find_free_ex` | 91151 | 1000295 | 28.0% (91151 / 325665) |
+| `mi_page_free_list_extend` | 43009 | 228651 | 13.2% (43009 / 325665) |
+| `mi_find_page` | 23649 | 364024 | 7.3% (23649 / 325665) |
+
+**wild / sefer** (cell Bcm 237353):
+
+| function | Bcm | of Bc | share of cell Bcm |
+|---|---:|---:|---:|
+| `g1_wild_judge::enabled::a_dealloc` | 123188 | 1303042 | 51.9% (123188 / 237353) |
+| `g1_wild_judge::enabled::a_alloc` | 23274 | 1048640 | 9.8% (23274 / 237353) |
+| `g1_wild_judge::enabled::run_main` | 22277 | 1110675 | 9.4% (22277 / 237353) |
+| `sefer_registry::registry::heap_core::free::dealloc_fast::lane_second_chance` | 16797 | 1110226 | 7.1% (16797 / 237353) |
+
+**wild / mi** (cell Bcm 78959):
+
+| function | Bcm | of Bc | share of cell Bcm |
+|---|---:|---:|---:|
+| `g1_wild_judge::enabled::run_main` | 22383 | 1110677 | 28.3% (22383 / 78959) |
+| `g1_wild_judge::enabled::burst` | 16717 | 2391702 | 21.2% (16717 / 78959) |
+| `mi_theap_malloc_aligned` | 6174 | 2088199 | 7.8% (6174 / 78959) |
+| `mi_bin` | 4210 | 18801 | 5.3% (4210 / 78959) |
+
+**phase / sefer** (cell Bcm 1098101):
+
+| function | Bcm | of Bc | share of cell Bcm |
+|---|---:|---:|---:|
+| `g1_wild_judge::enabled::run_main` | 269001 | 1922007 | 24.5% (269001 / 1098101) |
+| `g1_wild_judge::enabled::a_dealloc` | 250479 | 19023240 | 22.8% (250479 / 1098101) |
+| `g1_wild_judge::enabled::a_alloc` | 235254 | 11463648 | 21.4% (235254 / 1098101) |
+| `g1_wild_judge::enabled::burst` | 180768 | 26183224 | 16.5% (180768 / 1098101) |
+
+**phase / mi** (cell Bcm 817869):
+
+| function | Bcm | of Bc | share of cell Bcm |
+|---|---:|---:|---:|
+| `g1_wild_judge::enabled::run_main` | 274208 | 1922009 | 33.5% (274208 / 817869) |
+| `g1_wild_judge::enabled::burst` | 182305 | 26183224 | 22.3% (182305 / 817869) |
+| `mi_free` | 57885 | 11544406 | 7.1% (57885 / 817869) |
+| `mi_theap_malloc_aligned` | 53098 | 22796438 | 6.5% (53098 / 817869) |
+
