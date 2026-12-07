@@ -1,0 +1,37 @@
+[
+  {
+    "dir": "run1",
+    "ci": "47760855730",
+    "scenarios": "wild,phase"
+  },
+  {
+    "dir": "run2",
+    "ci": "47760862349",
+    "scenarios": "wild,phase"
+  },
+  {
+    "dir": "run3",
+    "ci": "47760868852",
+    "scenarios": "wild,phase"
+  },
+  {
+    "dir": "run4",
+    "ci": "47760875303",
+    "scenarios": "growmix,grow64,regrow"
+  },
+  {
+    "dir": "run5",
+    "ci": "47763801910",
+    "scenarios": "wild,phase"
+  },
+  {
+    "dir": "run6",
+    "ci": "47763808083",
+    "scenarios": "wild,phase"
+  },
+  {
+    "dir": "run7",
+    "ci": "47763814802",
+    "scenarios": "wild,phase"
+  }
+]

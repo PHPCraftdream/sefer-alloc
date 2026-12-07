@@ -1,0 +1,123 @@
+run,host,scenario,scale,arm,n,sampler_share_pct_median,ns_per_op_raw_median,ns_per_op_median
+run1,AMD EPYC 7763 64-Core Processor,phase,0.25,mi,96,0.5013,16.584,16.503
+run1,AMD EPYC 7763 64-Core Processor,phase,0.25,sefer,96,0.8163,18.570,18.420
+run1,AMD EPYC 7763 64-Core Processor,phase,0.25,sys,96,1.0968,31.983,31.630
+run1,AMD EPYC 7763 64-Core Processor,phase,1.0,mi,96,0.3604,16.410,16.350
+run1,AMD EPYC 7763 64-Core Processor,phase,1.0,sefer,96,2.7827,19.128,18.588
+run1,AMD EPYC 7763 64-Core Processor,phase,1.0,sys,96,3.1118,36.072,34.949
+run1,AMD EPYC 7763 64-Core Processor,wild,0.25,mi,96,2.7763,34.092,33.109
+run1,AMD EPYC 7763 64-Core Processor,wild,0.25,sefer,96,12.5480,33.510,29.253
+run1,AMD EPYC 7763 64-Core Processor,wild,0.25,sys,96,5.4178,39.215,37.065
+run1,AMD EPYC 7763 64-Core Processor,wild,1.0,mi,96,1.1561,18.678,18.457
+run1,AMD EPYC 7763 64-Core Processor,wild,1.0,sefer,96,15.2821,26.925,22.795
+run1,AMD EPYC 7763 64-Core Processor,wild,1.0,sys,96,5.7888,30.555,28.771
+run2,AMD EPYC 9V74 80-Core Processor,phase,0.25,mi,96,0.6286,13.126,13.043
+run2,AMD EPYC 9V74 80-Core Processor,phase,0.25,sefer,96,0.9018,14.368,14.236
+run2,AMD EPYC 9V74 80-Core Processor,phase,0.25,sys,96,1.3035,27.515,27.157
+run2,AMD EPYC 9V74 80-Core Processor,phase,1.0,mi,96,0.4779,13.107,13.043
+run2,AMD EPYC 9V74 80-Core Processor,phase,1.0,sefer,96,2.6783,15.379,14.962
+run2,AMD EPYC 9V74 80-Core Processor,phase,1.0,sys,96,3.2260,31.160,30.168
+run2,AMD EPYC 9V74 80-Core Processor,wild,0.25,mi,96,3.1323,26.349,25.552
+run2,AMD EPYC 9V74 80-Core Processor,wild,0.25,sefer,96,11.0388,25.971,23.073
+run2,AMD EPYC 9V74 80-Core Processor,wild,0.25,sys,96,4.8171,32.925,31.313
+run2,AMD EPYC 9V74 80-Core Processor,wild,1.0,mi,96,1.3720,14.453,14.253
+run2,AMD EPYC 9V74 80-Core Processor,wild,1.0,sefer,96,13.9348,21.287,18.318
+run2,AMD EPYC 9V74 80-Core Processor,wild,1.0,sys,96,5.7066,25.938,24.456
+run3,AMD EPYC 9V74 80-Core Processor,phase,0.25,mi,96,0.6192,13.409,13.325
+run3,AMD EPYC 9V74 80-Core Processor,phase,0.25,sefer,96,0.9395,14.555,14.418
+run3,AMD EPYC 9V74 80-Core Processor,phase,0.25,sys,96,1.3178,27.765,27.393
+run3,AMD EPYC 9V74 80-Core Processor,phase,1.0,mi,96,0.4760,13.383,13.319
+run3,AMD EPYC 9V74 80-Core Processor,phase,1.0,sefer,96,2.7161,15.658,15.236
+run3,AMD EPYC 9V74 80-Core Processor,phase,1.0,sys,96,3.2186,31.677,30.647
+run3,AMD EPYC 9V74 80-Core Processor,wild,0.25,mi,96,3.2121,26.245,25.386
+run3,AMD EPYC 9V74 80-Core Processor,wild,0.25,sefer,96,11.7812,26.547,23.249
+run3,AMD EPYC 9V74 80-Core Processor,wild,0.25,sys,96,5.0290,33.412,31.698
+run3,AMD EPYC 9V74 80-Core Processor,wild,1.0,mi,96,1.6251,14.721,14.489
+run3,AMD EPYC 9V74 80-Core Processor,wild,1.0,sefer,96,14.8809,22.227,18.872
+run3,AMD EPYC 9V74 80-Core Processor,wild,1.0,sys,96,6.2714,26.749,25.087
+run4,Intel(R) Xeon(R) 6975P-C,grow64,0.25,mi,96,0.5782,12.140,12.068
+run4,Intel(R) Xeon(R) 6975P-C,grow64,0.25,sefer,96,0.5045,15.989,15.913
+run4,Intel(R) Xeon(R) 6975P-C,grow64,0.25,sys,96,2.1822,25.193,24.659
+run4,Intel(R) Xeon(R) 6975P-C,grow64,1.0,mi,96,0.3071,11.910,11.867
+run4,Intel(R) Xeon(R) 6975P-C,grow64,1.0,sefer,96,0.2281,15.288,15.249
+run4,Intel(R) Xeon(R) 6975P-C,grow64,1.0,sys,96,1.2508,24.733,24.428
+run4,Intel(R) Xeon(R) 6975P-C,growmix,0.25,mi,96,0.3150,80.018,79.767
+run4,Intel(R) Xeon(R) 6975P-C,growmix,0.25,sefer,96,0.4210,90.993,90.609
+run4,Intel(R) Xeon(R) 6975P-C,growmix,0.25,sys,96,2.4557,178.843,174.256
+run4,Intel(R) Xeon(R) 6975P-C,growmix,1.0,mi,96,0.1277,79.765,79.668
+run4,Intel(R) Xeon(R) 6975P-C,growmix,1.0,sefer,96,0.1894,90.799,90.632
+run4,Intel(R) Xeon(R) 6975P-C,growmix,1.0,sys,96,1.4774,195.298,192.442
+run4,Intel(R) Xeon(R) 6975P-C,regrow,0.25,mi,96,0.3490,65.816,65.583
+run4,Intel(R) Xeon(R) 6975P-C,regrow,0.25,sefer,96,0.5266,70.773,70.416
+run4,Intel(R) Xeon(R) 6975P-C,regrow,0.25,sys,96,2.0724,150.873,147.586
+run4,Intel(R) Xeon(R) 6975P-C,regrow,1.0,mi,96,0.1937,69.511,69.389
+run4,Intel(R) Xeon(R) 6975P-C,regrow,1.0,sefer,96,0.2644,74.588,74.413
+run4,Intel(R) Xeon(R) 6975P-C,regrow,1.0,sys,96,1.8444,165.579,162.596
+run5,INTEL(R) XEON(R) PLATINUM 8573C,phase,0.25,mi,96,0.2534,13.332,13.300
+run5,INTEL(R) XEON(R) PLATINUM 8573C,phase,0.25,sefer,96,0.4311,13.425,13.366
+run5,INTEL(R) XEON(R) PLATINUM 8573C,phase,0.25,sys,96,0.7950,25.117,24.919
+run5,INTEL(R) XEON(R) PLATINUM 8573C,phase,1.0,mi,96,0.2647,12.805,12.771
+run5,INTEL(R) XEON(R) PLATINUM 8573C,phase,1.0,sefer,96,1.2083,13.630,13.460
+run5,INTEL(R) XEON(R) PLATINUM 8573C,phase,1.0,sys,96,1.8997,28.472,27.929
+run5,INTEL(R) XEON(R) PLATINUM 8573C,wild,0.25,mi,96,0.8980,39.946,39.599
+run5,INTEL(R) XEON(R) PLATINUM 8573C,wild,0.25,sefer,96,4.2540,24.481,23.477
+run5,INTEL(R) XEON(R) PLATINUM 8573C,wild,0.25,sys,96,2.0050,30.560,29.944
+run5,INTEL(R) XEON(R) PLATINUM 8573C,wild,1.0,mi,96,0.5483,16.591,16.492
+run5,INTEL(R) XEON(R) PLATINUM 8573C,wild,1.0,sefer,96,5.3679,18.366,17.368
+run5,INTEL(R) XEON(R) PLATINUM 8573C,wild,1.0,sys,96,2.0926,23.968,23.476
+run6,Intel(R) Xeon(R) 6975P-C,phase,0.25,mi,96,0.2544,12.096,12.064
+run6,Intel(R) Xeon(R) 6975P-C,phase,0.25,sefer,96,0.4474,12.230,12.182
+run6,Intel(R) Xeon(R) 6975P-C,phase,0.25,sys,96,0.9061,22.984,22.785
+run6,Intel(R) Xeon(R) 6975P-C,phase,1.0,mi,96,0.2228,11.638,11.603
+run6,Intel(R) Xeon(R) 6975P-C,phase,1.0,sefer,96,1.0132,12.265,12.128
+run6,Intel(R) Xeon(R) 6975P-C,phase,1.0,sys,96,1.8165,26.212,25.736
+run6,Intel(R) Xeon(R) 6975P-C,wild,0.25,mi,96,0.9695,35.441,35.078
+run6,Intel(R) Xeon(R) 6975P-C,wild,0.25,sefer,96,4.1606,21.825,20.901
+run6,Intel(R) Xeon(R) 6975P-C,wild,0.25,sys,96,2.0573,27.358,26.792
+run6,Intel(R) Xeon(R) 6975P-C,wild,1.0,mi,96,0.5623,15.245,15.157
+run6,Intel(R) Xeon(R) 6975P-C,wild,1.0,sefer,96,5.1836,16.746,15.879
+run6,Intel(R) Xeon(R) 6975P-C,wild,1.0,sys,96,2.1725,21.701,21.207
+run7,Intel(R) Xeon(R) 6975P-C,phase,0.25,mi,96,0.2571,12.117,12.085
+run7,Intel(R) Xeon(R) 6975P-C,phase,0.25,sefer,96,0.4634,12.239,12.185
+run7,Intel(R) Xeon(R) 6975P-C,phase,0.25,sys,96,0.9241,23.000,22.798
+run7,Intel(R) Xeon(R) 6975P-C,phase,1.0,mi,96,0.3041,11.787,11.750
+run7,Intel(R) Xeon(R) 6975P-C,phase,1.0,sefer,96,1.3095,12.486,12.317
+run7,Intel(R) Xeon(R) 6975P-C,phase,1.0,sys,96,2.1917,26.716,26.136
+run7,Intel(R) Xeon(R) 6975P-C,wild,0.25,mi,96,0.9675,35.558,35.197
+run7,Intel(R) Xeon(R) 6975P-C,wild,0.25,sefer,96,4.1760,21.707,20.823
+run7,Intel(R) Xeon(R) 6975P-C,wild,0.25,sys,96,2.0556,27.337,26.779
+run7,Intel(R) Xeon(R) 6975P-C,wild,1.0,mi,96,0.6039,15.329,15.238
+run7,Intel(R) Xeon(R) 6975P-C,wild,1.0,sefer,96,5.4543,16.838,15.909
+run7,Intel(R) Xeon(R) 6975P-C,wild,1.0,sys,96,2.3826,21.785,21.258
+
+run,host,scenario,scale,pairs,ratio_raw,ratio_excluded
+run1,AMD EPYC 7763 64-Core Processor,phase,0.25,96,1.1126,1.1091
+run1,AMD EPYC 7763 64-Core Processor,phase,1.0,96,1.1593,1.1311
+run1,AMD EPYC 7763 64-Core Processor,wild,0.25,96,0.9557,0.8587
+run1,AMD EPYC 7763 64-Core Processor,wild,1.0,96,1.4419,1.2373
+run2,AMD EPYC 9V74 80-Core Processor,phase,0.25,96,1.0867,1.0837
+run2,AMD EPYC 9V74 80-Core Processor,phase,1.0,96,1.1740,1.1480
+run2,AMD EPYC 9V74 80-Core Processor,wild,0.25,96,0.9469,0.8692
+run2,AMD EPYC 9V74 80-Core Processor,wild,1.0,96,1.4694,1.2811
+run3,AMD EPYC 9V74 80-Core Processor,phase,0.25,96,1.0744,1.0710
+run3,AMD EPYC 9V74 80-Core Processor,phase,1.0,96,1.1738,1.1475
+run3,AMD EPYC 9V74 80-Core Processor,wild,0.25,96,0.9741,0.8868
+run3,AMD EPYC 9V74 80-Core Processor,wild,1.0,96,1.4958,1.2947
+run4,Intel(R) Xeon(R) 6975P-C,grow64,0.25,96,1.3091,1.3100
+run4,Intel(R) Xeon(R) 6975P-C,grow64,1.0,96,1.2824,1.2832
+run4,Intel(R) Xeon(R) 6975P-C,growmix,0.25,96,1.1350,1.1339
+run4,Intel(R) Xeon(R) 6975P-C,growmix,1.0,96,1.1383,1.1377
+run4,Intel(R) Xeon(R) 6975P-C,regrow,0.25,96,1.0709,1.0691
+run4,Intel(R) Xeon(R) 6975P-C,regrow,1.0,96,1.0742,1.0735
+run5,INTEL(R) XEON(R) PLATINUM 8573C,phase,0.25,96,1.0032,1.0014
+run5,INTEL(R) XEON(R) PLATINUM 8573C,phase,1.0,96,1.0527,1.0429
+run5,INTEL(R) XEON(R) PLATINUM 8573C,wild,0.25,96,0.6037,0.5832
+run5,INTEL(R) XEON(R) PLATINUM 8573C,wild,1.0,96,1.1111,1.0575
+run6,Intel(R) Xeon(R) 6975P-C,phase,0.25,96,1.0036,1.0017
+run6,Intel(R) Xeon(R) 6975P-C,phase,1.0,96,1.0511,1.0426
+run6,Intel(R) Xeon(R) 6975P-C,wild,0.25,96,0.6138,0.5937
+run6,Intel(R) Xeon(R) 6975P-C,wild,1.0,96,1.0982,1.0472
+run7,Intel(R) Xeon(R) 6975P-C,phase,0.25,96,1.0002,0.9983
+run7,Intel(R) Xeon(R) 6975P-C,phase,1.0,96,1.0583,1.0478
+run7,Intel(R) Xeon(R) 6975P-C,wild,0.25,96,0.6029,0.5834
+run7,Intel(R) Xeon(R) 6975P-C,wild,1.0,96,1.1003,1.0470
