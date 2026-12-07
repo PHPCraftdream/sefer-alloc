@@ -1,0 +1,14 @@
+    37.30%  [.] _RNvNtCsfTGD3GrhYbR_13g1_wild_judge7enabled8run_main           -      -            
+    14.68%  [.] _mi_page_malloc_zero                                           -      -            
+    13.29%  [.] _RNvMs_NtCsfTGD3GrhYbR_13g1_wild_judge7enabledNtB4_3Run4free   -      -            
+     4.17%  [.] __ieee754_exp_fma                                              -      -            
+     3.97%  [.] _RNvMs_NtCsfTGD3GrhYbR_13g1_wild_judge7enabledNtB4_3Run5alloc  -      -            
+     3.57%  [.] __memmove_evex_unaligned_erms                                  -      -            
+     3.17%  [.] mi_free                                                        -      -            
+     2.78%  [.] _mi_malloc_generic                                             -      -            
+     2.78%  [.] exp@@GLIBC_2.29                                                -      -            
+     2.38%  [.] _RNvNtCsfTGD3GrhYbR_13g1_wild_judge7enabled9wild_size          -      -            
+     1.98%  [.] _RNvNtCsfTGD3GrhYbR_13g1_wild_judge7enabled5burst              -      -            
+     1.59%  [.] mi_arenas_page_alloc_fresh                                     -      -            
+     0.99%  [.] mi_page_free_list_extend                                       -      -            
+     0.99%  [.] mi_theap_malloc_aligned                                        -      -            

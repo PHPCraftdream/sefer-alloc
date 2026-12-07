@@ -1,0 +1,7 @@
+cpu: 11th Gen Intel(R) Core(TM) i7-11800H @ 2.30GHz
+os: Windows 10 19045, WSL2 Ubuntu 24.04, kernel 6.18.33.2-microsoft-standard-WSL2
+perf: /usr/lib/linux-tools/6.8.0-149-generic/perf
+THP enabled: always [madvise] never
+git HEAD of the measured tree: af6f124662a6a1f70744b6243b296ac42ea717e4
+judge: cargo build --release --example g1_wild_judge --features production (WSL2 rustc)
+binary sha256: 28f19d4248829a7f99281c894c6c9a4e40673021fa8ceca5fb39d9a5c416a64e
