@@ -1,0 +1,12 @@
+diff --git a/target/p319-slot/bootstrap.lever.rs b/crates/core/sefer-alloc-core/src/alloc_core/alloc_core/lifecycle_parts/bootstrap.rs
+index c22d9d1..8b301b8 100644
+--- a/target/p319-slot/bootstrap.lever.rs
++++ b/crates/core/sefer-alloc-core/src/alloc_core/alloc_core/lifecycle_parts/bootstrap.rs
+@@ -142,7 +142,6 @@ pub(crate) fn primordial(thp_candidate: Option<usize>) -> Option<Primordial> {
+         thp_candidate,
+     ) != 0
+     {
+-        segment.advise_huge_pages(); // LEVER319
+     }
+     // Outside the Linux/Android non-NUMA configuration the candidate is
+     // deliberately unused (no advice is ever issued).

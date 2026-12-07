@@ -1,0 +1,102 @@
+// P319 empty-process cell probe — RUNNER-SIDE ONLY file.
+//
+// NOT AUTONOMOUS: this file references the crate `sefer_alloc`
+// (`use sefer_alloc::SeferAlloc;` below), so it CANNOT be compiled with a
+// standalone `rustc` against prebuilt metadata. It MUST be copied runner-side
+// to `examples/p319_first_alloc.rs` inside the workspace tree, with a
+// temporary `[[example]]` entry appended to `Cargo.toml`
+// (name = "p319_first_alloc", required-features = ["alloc-global"]), and
+// built with `cargo build --release --example p319_first_alloc --features
+// alloc-global`. Both runner-side changes are removed again after the build
+// (the `.github/workflows/p319-slot.yml.txt` "Build base and lever binaries"
+// step does exactly this); nothing is committed.
+// The P319 workflow (`.github/workflows/p319-slot.yml.txt`) writes this file
+// into `examples/p319_first_alloc.rs` and appends a matching `[[example]]`
+// entry to `Cargo.toml` on the RUNNER only (the P290/P253 runner-side rewrite
+// pattern), builds it once per tree state (base / lever), and DELETES both
+// changes again; nothing is committed. This file is checked in as a `.rs.txt`
+// template under docs/perf/p319/ precisely so the product tree stays clean.
+//
+// Purpose: measure the pure process floor of a Sefer process — ONE small
+// allocation (which materialises the primordial 4 MiB segment) and exit.
+// The wait4 driver (`docs/perf/p319/p319_slot_driver.py`) launches 50 fresh
+// processes per arm (base / lever / mi via the mimalloc example) and records
+// ru_maxrss (peak RSS floor) and child wall/ CPU time; this binary prints one
+//      JSON line with the in-process AnonHugePages reading (activation oracle:
+// lever > 0 under THP madvise, base == 0) and the /proc/self/statm FIRST
+// field, exposed as `vsize_kb`: that field is the process VIRTUAL size
+// (total program size), NOT resident RSS — the resident RSS floor evidence
+// is the driver's wait4 `ru_maxrss` (C5), never this field.
+//
+// The allocation is deliberately the smallest possible: a single 64-byte
+// box. With the LEVER319 primordial hint, the whole primordial mapping is
+// MADV_HUGEPAGE-advised before the first header write, so the metadata pages
+// the bootstrap touches land on 2 MiB pages; base keeps 4 KiB pages.
+
+use sefer_alloc::SeferAlloc;
+
+#[global_allocator]
+static GLOBAL: SeferAlloc = SeferAlloc::new();
+
+fn anon_huge_kb() -> u64 {
+    // Linux: AnonHugePages of /proc/self/smaps_rollup, in KiB; 0 elsewhere.
+    #[cfg(target_os = "linux")]
+    {
+        if let Ok(s) = std::fs::read_to_string("/proc/self/smaps_rollup") {
+            for line in s.lines() {
+                if let Some(rest) = line.strip_prefix("AnonHugePages:") {
+                    let kb: u64 = rest
+                        .trim()
+                        .split_whitespace()
+                        .next()
+                        .and_then(|v| v.parse().ok())
+                        .unwrap_or(0);
+                    return kb;
+                }
+            }
+        }
+        0
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        0
+    }
+}
+
+fn main() {
+    // Warm the allocator clock path if any, then the single measured event:
+    // ONE small allocation, freed immediately (the primordial segment and its
+    // metadata are what this cell costs; the freed block returns to the
+    // small free list).
+    let t0 = std::time::Instant::now();
+    let p = Box::new(0u64);
+    let touch = *p as u64;
+    let first_alloc_ns = t0.elapsed().as_nanos() as u64;
+    drop(p);
+    std::hint::black_box(touch);
+    // One JSON line, single writer, process exits right after.
+    println!(
+        "{{\"workload\":\"p319_first_alloc\",\"first_alloc_ns\":{},\"anon_huge_kb\":{},\"vsize_kb\":{}}}",
+        first_alloc_ns,
+        anon_huge_kb(),
+        {
+            #[cfg(target_os = "linux")]
+            {
+                std::fs::read_to_string("/proc/self/statm")
+                    .ok()
+                    .and_then(|s| s.split_whitespace().next().map(|r| {
+                        // statm field 1 = VIRTUAL size in pages -> KiB on
+                        // 4 KiB pages. NOT resident RSS: the driver's wait4
+                        // ru_maxrss (C5) is the authoritative RSS; this is
+                        // informational only, hence the name `vsize_kb`.
+                        (r.parse::<u64>().unwrap_or(0) * 4)
+                    }))
+                    .unwrap_or(0)
+            }
+            #[cfg(not(target_os = "linux"))]
+            {
+                0u64
+            }
+        }
+    );
+}
