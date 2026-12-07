@@ -324,6 +324,8 @@ struct Run {
     /// `/proc/self/smaps` read/parse failed (each such sampling point is
     /// skipped for BOTH the peak and the snapshot — no rollup fallback).
     smaps_errors: u64,
+    /// Wall time spent inside the `/proc/self/smaps` sampler call sites so far (harness cost, subtracted from the timed region).
+    sampling_ns: u128,
 }
 
 impl Run {
@@ -396,9 +398,11 @@ impl Run {
 type Blocks = Vec<(*mut u8, usize)>;
 
 fn sample_smaps(run: &mut Run) {
+    let t = Instant::now();
     if smaps::sample() {
         run.smaps_errors += 1;
     }
+    run.sampling_ns += t.elapsed().as_nanos();
 }
 
 fn grow_fixed(run: &mut Run, size: usize, target: f64) {
@@ -576,6 +580,7 @@ pub(super) fn run_main() {
         prof: std::env::var_os("WJ_PROF").map(|_| Prof::default()),
         teardown: false,
         smaps_errors: 0,
+        sampling_ns: 0,
     };
     #[cfg(all(feature = "internals", feature = "bench-internals"))]
     let _reuse_before = match arm {
@@ -670,6 +675,9 @@ pub(super) fn run_main() {
     // readback/verification or diagnostics, so `wall_ns` measures only the
     // measured region.
     let wall_ns = t.elapsed().as_nanos();
+    // The sampler reads /proc/self/smaps, whose cost depends on how the allocator's memory is mapped (4 KiB PTEs against huge
+    // PMDs), so it is NOT a uniform bias across arms: it is harness time and is excluded from `ns_per_op` (`ns_per_op_raw` keeps it).
+    let sampling_in_timer_ns = run.sampling_ns;
     // P316: one final sample AFTER the timer stops (the end state can be the
     // peak, e.g. scenarios whose teardown is only the `free_all` above already
     // sampled; this covers scenarios ending without a sampled teardown).
@@ -694,7 +702,8 @@ pub(super) fn run_main() {
         },
         _ => String::new(),
     };
-    let ns = wall_ns as f64 / run.ops as f64;
+    let ns_raw = wall_ns as f64 / run.ops as f64;
+    let ns = wall_ns.saturating_sub(sampling_in_timer_ns) as f64 / run.ops as f64;
     if let Some(s) = run.split {
         for (op, name) in ["alloc", "free"].iter().enumerate() {
             for (b, band) in ["<=256K", ">256K"].iter().enumerate() {
@@ -980,7 +989,7 @@ pub(super) fn run_main() {
     ))]
     println!("RESULT faults={faults}");
     println!(
-        "{{\"scenario\":\"{}\",\"arm\":\"{}\",\"seed\":{seed},\"scale\":{scale},\"ops\":{},\"ns_per_op\":{ns:.3},\"peak_rss\":{},\"end_rss\":{},\"checksum\":{},\"smaps_errors\":{}{os}}}",
+        "{{\"scenario\":\"{}\",\"arm\":\"{}\",\"seed\":{seed},\"scale\":{scale},\"ops\":{},\"ns_per_op\":{ns:.3},\"peak_rss\":{},\"end_rss\":{},\"checksum\":{},\"smaps_errors\":{},\"sampling_ns\":{sampling_in_timer_ns},\"ns_per_op_raw\":{ns_raw:.3}{os}}}",
         a[1],
         a[2],
         run.ops,
