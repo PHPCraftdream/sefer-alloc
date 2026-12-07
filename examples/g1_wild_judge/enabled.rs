@@ -670,6 +670,7 @@ pub(super) fn run_main() {
     // readback/verification or diagnostics, so `wall_ns` measures only the
     // measured region.
     let wall_ns = t.elapsed().as_nanos();
+    let (ns, ns_raw, sampling_in_timer_ns) = smaps::per_op(wall_ns, run.ops);
     // P316: one final sample AFTER the timer stops (the end state can be the
     // peak, e.g. scenarios whose teardown is only the `free_all` above already
     // sampled; this covers scenarios ending without a sampled teardown).
@@ -694,7 +695,6 @@ pub(super) fn run_main() {
         },
         _ => String::new(),
     };
-    let ns = wall_ns as f64 / run.ops as f64;
     if let Some(s) = run.split {
         for (op, name) in ["alloc", "free"].iter().enumerate() {
             for (b, band) in ["<=256K", ">256K"].iter().enumerate() {
@@ -980,7 +980,7 @@ pub(super) fn run_main() {
     ))]
     println!("RESULT faults={faults}");
     println!(
-        "{{\"scenario\":\"{}\",\"arm\":\"{}\",\"seed\":{seed},\"scale\":{scale},\"ops\":{},\"ns_per_op\":{ns:.3},\"peak_rss\":{},\"end_rss\":{},\"checksum\":{},\"smaps_errors\":{}{os}}}",
+        "{{\"scenario\":\"{}\",\"arm\":\"{}\",\"seed\":{seed},\"scale\":{scale},\"ops\":{},\"ns_per_op\":{ns:.3},\"peak_rss\":{},\"end_rss\":{},\"checksum\":{},\"smaps_errors\":{},\"sampling_ns\":{sampling_in_timer_ns},\"ns_per_op_raw\":{ns_raw:.3}{os}}}",
         a[1],
         a[2],
         run.ops,

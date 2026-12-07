@@ -24,8 +24,11 @@
 //! (measurement output, integers-as-hex; path names are intentionally omitted
 //! to keep the artifact private and small).
 
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Mutex;
 use std::sync::OnceLock;
+
+static SAMPLING_NS: AtomicU64 = AtomicU64::new(0);
 
 /// Top-N resident VMAs kept in the summary.
 const TOP_N: usize = 8;
@@ -130,6 +133,22 @@ fn json_line(vmas: &[Vma], anon_huge_kib: u64) -> String {
 /// - Without capture: read `/proc/self/smaps_rollup` once and update the peak
 ///   atomic from it; returns `false`.
 pub(crate) fn sample() -> bool {
+    let t = std::time::Instant::now();
+    let failed = sample_impl();
+    SAMPLING_NS.fetch_add(t.elapsed().as_nanos() as u64, Ordering::Relaxed);
+    failed
+}
+
+/// `(ns per op without the sampler, raw ns per op, sampler ns inside the timed region)`. Call right after the timer stops, before
+/// the post-timer sample. The sampler reads `/proc/self/smaps`, whose cost depends on how the arm maps its memory (4 KiB PTEs
+/// against huge PMDs), so it is NOT a uniform bias across arms: it is harness time and is excluded from `ns_per_op`.
+pub(crate) fn per_op(wall_ns: u128, ops: u64) -> (f64, f64, u128) {
+    let s = u128::from(SAMPLING_NS.load(Ordering::Relaxed));
+    let per = |ns: u128| ns as f64 / ops as f64;
+    (per(wall_ns.saturating_sub(s)), per(wall_ns), s)
+}
+
+fn sample_impl() -> bool {
     if std::env::var_os("G1_SMAPS_SNAPSHOT").is_none() {
         super::metrics::observe_anon_huge_peak(super::metrics::anon_huge_bytes());
         return false;
