@@ -2677,6 +2677,10 @@ required-features = ["production", "alloc-stats", "internals"]
 name = "p318_first_touch_probe"
 required-features = ["production", "alloc-stats", "internals"]
 
+[[example]]
+name = "p321_mt_judge"
+required-features = ["production"]
+
 # R34-23 (task #542): real-Vec subprocess-isolated workers. Three binaries,
 # each installing its OWN `#[global_allocator]` (SeferAlloc / mimalloc /
 # System), driven by `scripts/r34_23_vec_harness.mjs` as fresh subprocesses.
