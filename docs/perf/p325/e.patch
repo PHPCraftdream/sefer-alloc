@@ -1,0 +1,97 @@
+diff --git a/crates/core/sefer-alloc-core/src/alloc_core/mod.rs b/crates/core/sefer-alloc-core/src/alloc_core/mod.rs
+index 70f643aa..d0055700 100644
+--- a/crates/core/sefer-alloc-core/src/alloc_core/mod.rs
++++ b/crates/core/sefer-alloc-core/src/alloc_core/mod.rs
+@@ -45,6 +45,9 @@ pub mod large;
+ /// `pub` + doc(hidden): root consumers reach `alloc_core::platform::{os,node,sidecar,numa}` cross-crate.
+ #[doc(hidden)]
+ pub mod platform;
++/// Group module: cache-line prefetch hints used by the small scan/flush paths.
++#[doc(hidden)]
++pub mod prefetch;
+ // P2.1: canonical segment/route definitions live in `sefer-segment`.
+ // Keep crate-internal compatibility paths as reexports only; do not compile
+ // the former implementation tree alongside the new crate. Production
+diff --git a/crates/core/sefer-alloc-core/src/alloc_core/prefetch.rs b/crates/core/sefer-alloc-core/src/alloc_core/prefetch.rs
+new file mode 100644
+index 00000000..d2a134b8
+--- /dev/null
++++ b/crates/core/sefer-alloc-core/src/alloc_core/prefetch.rs
+@@ -0,0 +1,23 @@
++//! Single cache-line prefetch hint; no-op off x86_64.
++
++#[cfg(target_arch = "x86_64")]
++#[allow(unsafe_code)] // P325: confined-unsafe seam; the crate root denies unsafe_code and this file carries the single hint call under its `// SAFETY:` comment.
++pub fn prefetch_line(addr: usize) {
++    #[inline]
++    #[target_feature(enable = "sse")]
++    unsafe fn hint(addr: *const u8) {
++        core::arch::x86_64::_mm_prefetch(addr.cast::<i8>(), core::arch::x86_64::_MM_HINT_T0);
++    }
++    // SAFETY: `hint` requires the `sse` target feature; SSE is a baseline
++    // feature of every x86_64 target this crate compiles for, and the call is
++    // a pure hint: `prefetcht0` never faults, even on unmapped or never-valid
++    // addresses, and has no effect on program semantics (stdarch documents
++    // `_mm_prefetch` as safe to use despite the raw pointer argument). The
++    // integer is cast to a pointer solely to feed the hint — it is never
++    // dereferenced.
++    unsafe { hint(addr as *const u8) }
++}
++
++#[cfg(not(target_arch = "x86_64"))]
++#[inline]
++pub fn prefetch_line(_addr: usize) {}
+diff --git a/crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small/find_segment/scan.rs b/crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small/find_segment/scan.rs
+index 9d86dfca..f65e686f 100644
+--- a/crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small/find_segment/scan.rs
++++ b/crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small/find_segment/scan.rs
+@@ -48,6 +48,9 @@ use super::super::sidecar_drain_outcome::SidecarDrainOutcome;
+ #[cfg(all(feature = "alloc-global", feature = "alloc-xthread"))]
+ use crate::alloc_core::alloc_core::{DrainEnd, U31NoPendingObserver};
+ 
++/// Candidates hinted up front by `linear_scan` (a bound on the extra work, not on the scan).
++const SCAN_PREFETCH_MAX: usize = 16;
++
+ impl AllocCore {
+     /// Carve one fresh block of `class_idx` for the caller, plus a refill
+     /// batch of extra blocks that are pushed onto their OWN segments'
+@@ -455,6 +458,39 @@ impl AllocCore {
+         // this class's cursor, so every active slot is still visited exactly
+         // once; without a cursor start = 0 and the second leg is empty.
+         let start = self.class_cursor_scan_start(class_idx, n).unwrap_or(0);
++        // P325 (task #325): each candidate costs two cold header lines (`kind` and this class's bin head; Callgrind DLmr) and one
++        // candidate is too short to hide a miss, so the hints of the first candidates are issued up front and the misses
++        // overlap. Hints only: nothing is carried into the loop below, which derives every base fresh.
++        let mut hinted = 0usize;
++        'hints: for (lo, hi) in [(start, n), (0, start)] {
++            let mut from = lo;
++            while from < hi {
++                let Some(i) = self.table.next_active(SegmentKind::Small, from) else {
++                    break;
++                };
++                if i >= hi {
++                    break;
++                }
++                from = i + 1;
++                let base = self.table.base_at(i);
++                if !base.is_null() {
++                    crate::alloc_core::prefetch::prefetch_line(base.addr().wrapping_add(
++                        core::mem::offset_of!(
++                            crate::alloc_core::segment_header::SegmentHeader,
++                            kind
++                        ),
++                    ));
++                    crate::alloc_core::prefetch::prefetch_line(base.addr().wrapping_add(
++                        crate::alloc_core::segment_header::Layout::bin_table_off()
++                            + class_idx * core::mem::size_of::<u32>(),
++                    ));
++                }
++                hinted += 1;
++                if hinted == SCAN_PREFETCH_MAX {
++                    break 'hints;
++                }
++            }
++        }
+         for (lo, hi) in [(start, n), (0, start)] {
+             let mut from = lo;
+             while from < hi {

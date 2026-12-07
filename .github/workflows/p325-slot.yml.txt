@@ -1,0 +1,100 @@
+name: g1-leafpool-paired
+
+# P325 slot (task #325): paired rotation of the G1 judge, base against a patched tree, plus Callgrind with cache simulation.
+# `b` is the checked-out tree; `e` is the same tree with docs/perf/p325/e.patch applied in the runner's working copy only
+# (the patch hints the segment-header lines of the first scan candidates up front). Arms per (scenario, repetition):
+# `b`, `e`, `ctl` (the `b` binary again: the noise floor) and `mi` (mimalloc), in a rotated order, one process per run.
+# Measurement only; manual dispatch (`workflow_dispatch`); the raw JSON lines and the Callgrind outputs are uploaded.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  sweep:
+    name: P325 paired rotation (Linux)
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    env:
+      OUT: target/p325-slot
+      G1_NO_SAMPLER: "1"
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Install valgrind
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq valgrind
+      - name: Record the machine
+        run: |
+          mkdir -p "$OUT/bin" "$OUT/cg"
+          {
+            echo "git HEAD: $(git rev-parse HEAD)"
+            echo "rustc: $(rustc --version)"
+            echo "cpu: $(grep -m1 'model name' /proc/cpuinfo | cut -d: -f2- | sed 's/^ *//') ($(nproc) logical cores)"
+            echo "THP enabled: $(cat /sys/kernel/mm/transparent_hugepage/enabled || true)"
+          } | tee "$OUT/machine.txt"
+      - name: Build the base and the patched binary
+        run: |
+          set -euo pipefail
+          cargo build --release --example g1_wild_judge --features production
+          cp target/release/examples/g1_wild_judge "$OUT/bin/vb"
+          git apply --check docs/perf/p325/e.patch
+          git apply docs/perf/p325/e.patch
+          git status --short | tee "$OUT/applied-status.txt"
+          sha256sum docs/perf/p325/e.patch | tee "$OUT/patch.sha256"
+          cargo build --release --example g1_wild_judge --features production
+          cp target/release/examples/g1_wild_judge "$OUT/bin/ve"
+          sha256sum "$OUT/bin/vb" "$OUT/bin/ve" | tee "$OUT/bin.sha256"
+          if cmp -s "$OUT/bin/vb" "$OUT/bin/ve"; then echo "binaries are identical" >&2; exit 1; fi
+      - name: Paired rotation
+        run: |
+          out="$OUT/raw.jsonl"
+          B="$OUT/bin"
+          scs=(grow64 grow1k growmix regrow wild phase)
+          labels=(b e ctl mi)
+          for rep in $(seq 1 16); do
+            for si in 0 1 2 3 4 5; do
+              sc=${scs[$si]}
+              for k in 0 1 2 3; do
+                label=${labels[$(( (rep + si + k) % 4 ))]}
+                case "$label" in
+                  b) cmd="$B/vb $sc sefer 1 1" ;;
+                  e) cmd="$B/ve $sc sefer 1 1" ;;
+                  ctl) cmd="$B/vb $sc sefer 1 1" ;;
+                  mi) cmd="$B/vb $sc mi 1 1" ;;
+                esac
+                $cmd | sed "s/^{/{\"rep\":$rep,\"label\":\"$label\",/" >> "$out"
+              done
+            done
+            echo "repetition $rep done: $(wc -l < "$out") lines"
+          done
+      - name: Callgrind with cache simulation, scale 0.25, base and patched
+        if: always()
+        run: |
+          set -uo pipefail
+          for sc in grow64 growmix regrow phase wild; do
+            for v in b e; do
+              tag="cg_${sc}-${v}"
+              valgrind --tool=callgrind --cache-sim=yes --LL=33554432,16,64 \
+                --callgrind-out-file="$OUT/cg/$tag.out" "$OUT/bin/v$v" "$sc" sefer 1 0.25 \
+                > "$OUT/cg/$tag.judge.json" 2> "$OUT/cg/$tag.err" \
+                || echo "callgrind failed: $tag" >> "$OUT/cg/failed.txt"
+              gzip -9f "$OUT/cg/$tag.out"
+            done
+          done
+      - name: Upload the raw evidence
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: p325-slot-${{ github.run_id }}
+          path: |
+            target/p325-slot/raw.jsonl
+            target/p325-slot/machine.txt
+            target/p325-slot/bin.sha256
+            target/p325-slot/patch.sha256
+            target/p325-slot/applied-status.txt
+            target/p325-slot/cg/
+          retention-days: 30
