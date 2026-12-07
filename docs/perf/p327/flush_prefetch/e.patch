@@ -1,0 +1,23 @@
+diff --git a/crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small_magazine.rs b/crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small_magazine.rs
+index ad13a2c0..2450b2c1 100644
+--- a/crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small_magazine.rs
++++ b/crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small_magazine.rs
+@@ -693,6 +693,18 @@ impl AllocCore {
+         let mut recycled_bases: [*mut u8; RECYCLED_CAP] = [core::ptr::null_mut(); RECYCLED_CAP];
+         let mut recycled_n: usize = 0;
+ 
++        // P327 experiment: warm the translations of every block of the batch before the per-block link writes of `flush_run`
++        // (the blocks were last touched when they were freed, the translations may have left the TLB). Hints only.
++        #[cfg(target_arch = "x86_64")]
++        for &hint_ptr in blocks {
++            if !hint_ptr.is_null() {
++                // SAFETY: a prefetch never faults and has no effect on program semantics; the pointer is only an address.
++                unsafe {
++                    core::arch::x86_64::_mm_prefetch(hint_ptr as *const i8, core::arch::x86_64::_MM_HINT_T0);
++                }
++            }
++        }
++
+         let mut i = 0;
+         while i < blocks.len() {
+             let ptr = blocks[i];
