@@ -1,0 +1,6 @@
+Linux ip-10-0-129-180 7.0.0-1018-aws #19-Ubuntu SMP PREEMPT Tue Nov 10 20:30:58 UTC 2026 x86_64 GNU/Linux
+4
+model name	: Intel(R) Xeon(R) 6975P-C
+MemTotal:       16077528 kB
+MemAvailable:   15159008 kB
+3cc5cfff92f1e38ceb5710b47e9108bcb7006069

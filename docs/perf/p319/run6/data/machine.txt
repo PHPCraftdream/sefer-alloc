@@ -1,0 +1,6 @@
+Linux runnervm5g69j 7.0.0-1020-azure #21-Ubuntu SMP PREEMPT Tue Oct 27 22:34:38 UTC 2026 x86_64 GNU/Linux
+4
+model name	: AMD EPYC 9V74 80-Core Processor
+MemTotal:       16366632 kB
+MemAvailable:   15384164 kB
+3cc5cfff92f1e38ceb5710b47e9108bcb7006069

@@ -1,0 +1,394 @@
+name: p319-slot
+
+# P319 primordial-hint paired slot (manual only, `workflow_dispatch`; no source
+# change is committed — same runner-side rewrite pattern as g1-leafpool-paired,
+# whose `name:`/`on:` block this file mirrors). Two release builds of the SAME
+# source tree: `base` (tree WITHOUT the `LEVER319` line) and `lever` (tree with
+# (review item 1) ONE COMMON patch is applied to BOTH comparison trees: the
+# lever production source is the tree with `docs/perf/p319/lever_g.patch`
+# applied in full (the marker `LEVER319` appears exactly once, ON the actual
+# operator-call line `segment.advise_huge_pages(); // LEVER319`, never on a
+# comment), and the base production source is that SAME patched tree with ONLY
+# that one marked line deleted — the base/lever source delta is exactly ONE
+# removed line, captured as `baseline_diff.txt` in the P290 style (one file,
+# one deletion, the marker occurs on the deleted line). Build order: apply the
+# full patch, delete the marked line, build the BASE binaries into their own
+# isolated CARGO_TARGET_DIRs (copied and hashed immediately), restore the
+# marked line (source hash must match the pre-removal hash), build the LEVER
+# binaries into DIFFERENT target dirs (no artifact overlap), and only after
+# BOTH comparison judges (base and lever) exist build the config judges — the
+# common patch code is applied to BOTH config trees too (base config = patched
+# minus marker, lever config = patched) with bench features and separate
+# target dirs; config binaries never enter any timing arm. The runner-side
+# empty-example scaffolding is removed and Cargo.toml restored from a cp
+# backup (never git checkout) before each source swap; after all builds the
+# patch is reversed and the tree verified byte-identical to the checkout. Nine
+# comparison binaries total (judge/probe/empty base+lever, empty_mi twin,
+# config base/lever); all nine hashes are validated pairwise distinct.
+# Three arms per cell: base, lever, mi (mimalloc is always launched from the
+# BASE binary — one binary, runtime arm token, exactly as p313/p315 do).
+# Cells: p313 x1.25 cold/warm, z1m warm/fresh,
+# x2-4MiB copied (source: examples/p313_fault_probe.rs manifest); g1 wild,
+# phase, grow64, growmix, large (examples/g1_wild_judge.rs CLI); a config
+# family (g1_wild_judge grow1k sefer_pool 1 1, judge built with
+# production,internals,bench-internals,alloc-decommit so thp_req/thp_res are
+# REAL counters — the threshold-publishing config path only exists under
+# alloc-decommit); plus an empty-process cell (one small allocation then exit;
+# runner-side example from docs/perf/p319/p319_first_alloc.rs.txt) driven via
+# os.wait4, 50 process launches per arm. THP mode is READ and verified
+# (`[madvise]` token required inside `always [madvise] never`) but is NEVER
+# changed — the run refuses to start on any other global THP mode, and there
+# is deliberately no `always` arm.
+#
+# Report flow: the reducer runs in --report-only mode (ALWAYS exit 0, the
+# report carries the full pass/fail list), the artifact is uploaded with
+# `if: always()`, and ONLY THEN a separate gate step runs `--check` (byte-
+# identity of the uploaded artifact vs a regeneration; reads the existing
+# bytes before any write) and `--gate` (hard fail on any criterion violation,
+# enforcement problem or missing evidence). A criteria failure can never
+# produce a green run, and a failed run still uploads its evidence.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  sweep:
+    name: P319 primordial hint, paired rotation (Linux)
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Record the machine and identities
+        run: |
+          mkdir -p target/p319-slot
+          uname -a | tee target/p319-slot/machine.txt
+          nproc >> target/p319-slot/machine.txt
+          grep -m1 'model name' /proc/cpuinfo >> target/p319-slot/machine.txt
+          grep -E 'MemTotal|MemAvailable' /proc/meminfo >> target/p319-slot/machine.txt
+          git rev-parse HEAD >> target/p319-slot/machine.txt
+          # THP oracle: read/verify ONLY — never write any THP sysfs file.
+          # Accepts the current kernel token layout `always [madvise] never`.
+          mode=$(cat /sys/kernel/mm/transparent_hugepage/enabled)
+          echo "THP enabled: $mode" | tee target/p319-slot/thp_enabled.txt
+          case "$mode" in *'[madvise]'*) ;; *)
+            echo "refusing: global THP mode is not madvise" >&2; exit 1;; esac
+      - name: Build the nine comparison binaries (common patch, one-line marker delta)
+        run: |
+          # NINE comparison binaries total: judge_base/judge_lever,
+          # probe_base/probe_lever, empty_base/empty_lever, empty_mi,
+          # config_base/config_lever — every comparison launch uses ONLY
+          # these (g1/p313 `mi` arm = judge_base/probe_base with the runtime
+          # arm token `mi`; the empty mi arm uses the dedicated empty_mi
+          # twin; config binaries are oracle-only and never timed). ONE
+          # COMMON patch (lever_g.patch) is applied to BOTH comparison
+          # source trees; the base tree differs from the lever tree by
+          # EXACTLY ONE removed line: the marked operator call. Every
+          # binary is copied out and hashed IMMEDIATELY after its build,
+          # into its OWN isolated CARGO_TARGET_DIR (no artifact overlap).
+          B="$PWD/target/p319-slot/bin"
+          P=docs/perf/p319/lever_g.patch
+          BS=crates/core/sefer-alloc-core/src/alloc_core/alloc_core/lifecycle_parts/bootstrap.rs
+          mkdir -p "$B"
+          : > target/p319-slot/builds.txt
+          test "$(grep -rn LEVER319 crates | wc -l)" -eq 0
+          # 1. Apply the FULL patch — this is the COMMON production source
+          #    for both comparison trees.
+          git apply "$P"
+          m=$(grep -c LEVER319 "$BS"); echo "$m" | tee target/p319-slot/marker_count_lever.txt
+          test "$m" -eq 1
+          test "$(grep -rn LEVER319 crates | wc -l)" -eq 1
+          # The marker MUST be ON the actual operator call line: the whole
+          # line is exactly `segment.advise_huge_pages(); // LEVER319` and
+          # it is the ONLY exact advice call in the patched bootstrap (a
+          # bare `grep -c advise_huge_pages` would over-count: the same
+          # line's marker mentions no method, but reserve.rs has its own
+          # ordinary-segment call outside $BS).
+          line=$(grep -nE '^[[:space:]]*segment\.advise_huge_pages\(\); // LEVER319[[:space:]]*$' "$BS")
+          echo "$line" | tee target/p319-slot/marker_line_lever.txt
+          test -n "$line"
+          test "$(grep -cE '^[[:space:]]*segment\.advise_huge_pages\(\); // LEVER319[[:space:]]*$' "$BS")" -eq 1
+          test "$(grep -cE '^[[:space:]]*segment\.advise_huge_pages\(\);' "$BS")" -eq 1
+          cp "$BS" target/p319-slot/bootstrap.lever.rs
+          lever_sha=$(sha256sum "$BS" | awk '{print $1}')
+          echo "$lever_sha  $BS" | tee target/p319-slot/source_sha_lever.txt
+          # 2. BASE source: the SAME patched tree minus ONLY the marked
+          #    operator-call line (no other change). Warning caveat: with
+          #    the line deleted, the advice `if` body is empty but its
+          #    condition still calls `effective_huge_page_after_candidate`
+          #    (re-exported in alloc_core_small/mod.rs), so the helper has
+          #    its call site and the base tree compiles with no new
+          #    warning and needs no `#[allow(unused)]` (these builds set
+          #    no RUSTFLAGS / -D warnings — inspected; no extra source
+          #    diff between base and lever exists by construction).
+          cp target/p319-slot/bootstrap.lever.rs target/p319-slot/bootstrap.base.rs
+          sed -i '\|segment\.advise_huge_pages(); // LEVER319|d' target/p319-slot/bootstrap.base.rs
+          cp target/p319-slot/bootstrap.base.rs "$BS"
+          test "$(grep -c LEVER319 "$BS")" -eq 0
+          test "$(grep -rn LEVER319 crates | wc -l)" -eq 0
+          test "$(grep -cE '^[[:space:]]*segment\.advise_huge_pages\(\);' "$BS")" -eq 0
+          # baseline_diff.txt (P290 style): EXACTLY one file, one deleted
+          # line (the marked operator call), zero added lines.
+          git diff --no-index -U3 target/p319-slot/bootstrap.lever.rs "$BS" \
+            > target/p319-slot/baseline_diff.txt || test $? -eq 1
+          test "$(grep -c '^-[^-]' target/p319-slot/baseline_diff.txt)" -eq 1
+          test "$(grep -c '^+[^+]' target/p319-slot/baseline_diff.txt)" -eq 0
+          grep -q 'segment\.advise_huge_pages(); // LEVER319' \
+            target/p319-slot/baseline_diff.txt
+          grep '^-.*LEVER319' target/p319-slot/baseline_diff.txt
+          # 3. BASE comparison builds (marker line removed):
+          #    production judge (g1 family; the mi arm launches THIS binary
+          #    with the `mi` argument).
+          echo "judge_base: CARGO_TARGET_DIR=target-base cargo build --release --example g1_wild_judge --features production (source: full patch applied, marker line deleted)" | tee -a target/p319-slot/builds.txt
+          CARGO_TARGET_DIR="$PWD/target-base" \
+            cargo build --release --example g1_wild_judge --features production
+          cp target-base/release/examples/g1_wild_judge "$B/judge_base"
+          sha256sum "$B/judge_base" | tee -a target/p319-slot/bin.sha256
+          # production probe (p313 family; same `mi`-token rule).
+          echo "probe_base: CARGO_TARGET_DIR=target-base cargo build --release --example p313_fault_probe --features production,alloc-stats,internals (source: full patch applied, marker line deleted)" | tee -a target/p319-slot/builds.txt
+          CARGO_TARGET_DIR="$PWD/target-base" \
+            cargo build --release --example p313_fault_probe \
+            --features production,alloc-stats,internals
+          cp target-base/release/examples/p313_fault_probe "$B/probe_base"
+          sha256sum "$B/probe_base" | tee -a target/p319-slot/bin.sha256
+          # Runner-side empty-process example (never committed; scaffolding
+          # removed and Cargo.toml restored from a cp backup — never git
+          # checkout — before each source swap below).
+          cp docs/perf/p319/p319_first_alloc.rs.txt examples/p319_first_alloc.rs
+          cp Cargo.toml target/p319-slot/Cargo.toml.base-orig
+          cat >> Cargo.toml <<'EOF'
+
+          # P319 slot runner-side only (removed after this workflow run):
+          [[example]]
+          name = "p319_first_alloc"
+          required-features = ["alloc-global"]
+          EOF
+          echo "empty_base: CARGO_TARGET_DIR=target-base cargo build --release --example p319_first_alloc --features alloc-global (source: full patch applied, marker line deleted)" | tee -a target/p319-slot/builds.txt
+          CARGO_TARGET_DIR="$PWD/target-base" \
+            cargo build --release --example p319_first_alloc --features alloc-global
+          cp target-base/release/examples/p319_first_alloc "$B/empty_base"
+          sha256sum "$B/empty_base" | tee -a target/p319-slot/bin.sha256
+          # mimalloc twin of the empty cell (empty family has no runtime arm
+          # token, so it needs its own binary; built from the BASE tree):
+          cat > examples/p319_first_alloc_mi.rs <<'EOF'
+          use mimalloc::MiMalloc;
+          #[global_allocator]
+          static GLOBAL: MiMalloc = MiMalloc;
+          fn anon_huge_kb() -> u64 {
+              std::fs::read_to_string("/proc/self/smaps_rollup").ok()
+                  .and_then(|s| s.lines().find(|l| l.starts_with("AnonHugePages:")).map(|l| {
+                      l.split(':').nth(1).unwrap().trim().split_whitespace().next()
+                          .and_then(|v| v.parse::<u64>().ok()).unwrap_or(0)
+                  })).unwrap_or(0)
+          }
+          fn main() {
+              let t0 = std::time::Instant::now();
+              let p = Box::new(0u64);
+              let touch = *p as u64;
+              let first_alloc_ns = t0.elapsed().as_nanos() as u64;
+              drop(p);
+              std::hint::black_box(touch);
+              // vsize_kb = /proc/self/statm FIRST field = VIRTUAL size, not
+              // resident RSS; the C5 RSS evidence is the driver's wait4
+              // ru_maxrss.
+              println!("{{\"workload\":\"p319_first_alloc\",\"first_alloc_ns\":{},\"anon_huge_kb\":{},\"vsize_kb\":0}}",
+                  first_alloc_ns, anon_huge_kb());
+          }
+          EOF
+          cat >> Cargo.toml <<'EOF'
+
+          [[example]]
+          name = "p319_first_alloc_mi"
+          required-features = []
+          EOF
+          echo "empty_mi: CARGO_TARGET_DIR=target-base cargo build --release --example p319_first_alloc_mi (source: full patch applied, marker line deleted)" | tee -a target/p319-slot/builds.txt
+          CARGO_TARGET_DIR="$PWD/target-base" \
+            cargo build --release --example p319_first_alloc_mi
+          cp target-base/release/examples/p319_first_alloc_mi "$B/empty_mi"
+          sha256sum "$B/empty_mi" | tee -a target/p319-slot/bin.sha256
+          rm examples/p319_first_alloc.rs examples/p319_first_alloc_mi.rs
+          cp target/p319-slot/Cargo.toml.base-orig Cargo.toml
+          rm target/p319-slot/Cargo.toml.base-orig
+          test ! -e examples/p319_first_alloc.rs
+          test ! -e examples/p319_first_alloc_mi.rs
+          # 4. Restore the marked operator-call line (the lever source):
+          #    the source hash MUST match the pre-removal hash exactly.
+          cp target/p319-slot/bootstrap.lever.rs "$BS"
+          test "$(sha256sum "$BS" | awk '{print $1}')" = "$lever_sha"
+          test "$(grep -cE '^[[:space:]]*segment\.advise_huge_pages\(\); // LEVER319[[:space:]]*$' "$BS")" -eq 1
+          # 5. LEVER comparison builds (full patch applied) into their OWN
+          #    target dirs (never shared with the base dirs).
+          echo "judge_lever: CARGO_TARGET_DIR=target-lever cargo build --release --example g1_wild_judge --features production (source: full patch applied, marker present)" | tee -a target/p319-slot/builds.txt
+          CARGO_TARGET_DIR="$PWD/target-lever" \
+            cargo build --release --example g1_wild_judge --features production
+          cp target-lever/release/examples/g1_wild_judge "$B/judge_lever"
+          sha256sum "$B/judge_lever" | tee -a target/p319-slot/bin.sha256
+          echo "probe_lever: CARGO_TARGET_DIR=target-lever cargo build --release --example p313_fault_probe --features production,alloc-stats,internals (source: full patch applied, marker present)" | tee -a target/p319-slot/builds.txt
+          CARGO_TARGET_DIR="$PWD/target-lever" \
+            cargo build --release --example p313_fault_probe \
+            --features production,alloc-stats,internals
+          cp target-lever/release/examples/p313_fault_probe "$B/probe_lever"
+          sha256sum "$B/probe_lever" | tee -a target/p319-slot/bin.sha256
+          cp docs/perf/p319/p319_first_alloc.rs.txt examples/p319_first_alloc.rs
+          cp Cargo.toml target/p319-slot/Cargo.toml.lever-orig
+          cat >> Cargo.toml <<'EOF'
+
+          # P319 slot runner-side only (removed after this workflow run):
+          [[example]]
+          name = "p319_first_alloc"
+          required-features = ["alloc-global"]
+          EOF
+          echo "empty_lever: CARGO_TARGET_DIR=target-lever cargo build --release --example p319_first_alloc --features alloc-global (source: full patch applied, marker present)" | tee -a target/p319-slot/builds.txt
+          CARGO_TARGET_DIR="$PWD/target-lever" \
+            cargo build --release --example p319_first_alloc --features alloc-global
+          cp target-lever/release/examples/p319_first_alloc "$B/empty_lever"
+          sha256sum "$B/empty_lever" | tee -a target/p319-slot/bin.sha256
+          rm examples/p319_first_alloc.rs
+          cp target/p319-slot/Cargo.toml.lever-orig Cargo.toml
+          rm target/p319-slot/Cargo.toml.lever-orig
+          test ! -e examples/p319_first_alloc.rs
+          test ! -e examples/p319_first_alloc_mi.rs
+          # 6. CONFIG judges (oracle only, NEVER timing arms): the SAME
+          #    common patch code, built ONLY AFTER BOTH comparison judges
+          #    (judge_base and judge_lever) exist, with DIFFERENT features
+          #    (production,internals,bench-internals,alloc-decommit so
+          #    thp_req/thp_res are REAL counters — the threshold-publishing
+          #    config path only exists under alloc-decommit) and separate
+          #    target dirs. config_base is the patched tree with the marker
+          #    line deleted (the base source); config_lever is the patched
+          #    tree verbatim.
+          echo "config_base: CARGO_TARGET_DIR=target-base-config cargo build --release --example g1_wild_judge --features production,internals,bench-internals,alloc-decommit (source: full patch applied, marker line deleted)" | tee -a target/p319-slot/builds.txt
+          cp target/p319-slot/bootstrap.base.rs "$BS"
+          test "$(grep -c LEVER319 "$BS")" -eq 0
+          CARGO_TARGET_DIR="$PWD/target-base-config" \
+            cargo build --release --example g1_wild_judge \
+            --features production,internals,bench-internals,alloc-decommit
+          cp target-base-config/release/examples/g1_wild_judge "$B/config_base"
+          sha256sum "$B/config_base" | tee -a target/p319-slot/bin.sha256
+          cp target/p319-slot/bootstrap.lever.rs "$BS"
+          test "$(sha256sum "$BS" | awk '{print $1}')" = "$lever_sha"
+          echo "config_lever: CARGO_TARGET_DIR=target-lever-config cargo build --release --example g1_wild_judge --features production,internals,bench-internals,alloc-decommit (source: full patch applied, marker present)" | tee -a target/p319-slot/builds.txt
+          CARGO_TARGET_DIR="$PWD/target-lever-config" \
+            cargo build --release --example g1_wild_judge \
+            --features production,internals,bench-internals,alloc-decommit
+          cp target-lever-config/release/examples/g1_wild_judge "$B/config_lever"
+          sha256sum "$B/config_lever" | tee -a target/p319-slot/bin.sha256
+          # 7. Reverse the patch: marker count afterwards must be 0 and the
+          #    tree byte-identical to the checkout (COMPLETELY clean — no
+          #    runner-side leftovers, no product-source drift; Cargo.toml
+          #    was restored by cp, never git checkout).
+          git apply -R "$P"
+          test "$(grep -rn LEVER319 crates | wc -l)" -eq 0
+          test "$(grep -cE '^[[:space:]]*segment\.advise_huge_pages\(\);' "$BS")" -eq 0
+          test -z "$(git status --porcelain)" || {
+            echo "FORBIDDEN tree changes after builds:" >&2
+            git status --porcelain >&2; exit 1; }
+          test ! -e examples/p319_first_alloc.rs
+          test ! -e examples/p319_first_alloc_mi.rs
+          # HASH VALIDATION: all NINE comparison binaries must be pairwise
+          # DISTINCT. Base vs lever differ by exactly the ONE marked line
+          # in the input tree (an identical input tree with only the
+          # marker toggled still yields DIFFERENT hashes — the marker
+          # changes the compiled binary — and that difference is the
+          # expected one); production vs config binaries differ
+          # additionally by FEATURES (bench-internals + alloc-decommit), so
+          # their hashes differ too. A collision between any two would mean
+          # a build reused the wrong artifact and invalidates the run.
+          test "$(wc -l < target/p319-slot/bin.sha256)" -eq 9
+          test "$(awk '{print $1}' target/p319-slot/bin.sha256 | sort -u | wc -l)" -eq 9
+          # BIN MANIFEST: per-build ACTUAL fields — sha256 AND mtime epoch of
+          # each copied binary file (the sha256sum-format bin.sha256 stays
+          # the driver/reducer contract; this manifest records both actual
+          # per-build fields for the artifact).
+          : > target/p319-slot/bin_manifest.txt
+          for f in "$B"/*; do
+            printf '%s  %s  %s\n' \
+              "$(sha256sum "$f" | awk '{print $1}')" \
+              "$(stat -c %Y "$f")" \
+              "$(basename "$f")" >> target/p319-slot/bin_manifest.txt
+          done
+          cat target/p319-slot/bin_manifest.txt
+      - name: Paired rotation (config + g1 + p313 + empty)
+        run: |
+          B="$PWD/target/p319-slot/bin"
+          out="$PWD/target/p319-slot/raw.jsonl"
+          man="$PWD/target/p319-slot/bin.sha256"
+          python3 docs/perf/p319/p319_slot_driver.py \
+            --out "$out" \
+            --bin-manifest "$man" \
+            --judge-bin "$B/judge_base" --judge-lever-bin "$B/judge_lever" \
+            --probe-bin "$B/probe_base" --probe-lever-bin "$B/probe_lever" \
+            --empty-bin "$B/empty_base" --empty-lever-bin "$B/empty_lever" \
+            --mi-empty-bin "$B/empty_mi" \
+            --config-bin "$B/config_base" --config-lever-bin "$B/config_lever" \
+            --reps 9 --empty-launches 50 --scale 1 --seeds 1
+      - name: Reduce (report-only; always exit 0, evidence preserved)
+        run: |
+          M=target/p319-slot/bin.sha256
+          # manifest paths are ABSOLUTE (sha256sum over "$PWD/..."); match
+          # by BASENAME suffix, not by the literal stored path.
+          sha_of() { awk -v n="$1" 'BEGIN{fs=0} {k=$2; sub(/.*\//,"",k); if(k==n && !fs){print $1; fs=1}}' "$M"; }
+          JB=$(sha_of judge_base);   JL=$(sha_of judge_lever)
+          PB=$(sha_of probe_base);   PL=$(sha_of probe_lever)
+          EB=$(sha_of empty_base);   EL=$(sha_of empty_lever)
+          EM=$(sha_of empty_mi)
+          CB=$(sha_of config_base);  CL=$(sha_of config_lever)
+          for v in "$JB" "$JL" "$PB" "$PL" "$EB" "$EL" "$EM" "$CB" "$CL"; do
+            test -n "$v" || { echo "GATE SETUP FAIL: missing manifest entry" >&2; exit 1; }
+          done
+          python3 docs/perf/p319/p319_reducer.py \
+            --raw target/p319-slot/raw.jsonl \
+            --vendor auto --machine target/p319-slot/machine.txt \
+            --bin-manifest "$M" \
+            --expect "base:g1=$JB,lever:g1=$JL,mi:g1=$JB,base:p313=$PB,lever:p313=$PL,mi:p313=$PB,base:empty=$EB,lever:empty=$EL,mi:empty=$EM,base:config=$CB,lever:config=$CL" \
+            --report target/p319-slot/p319_report.generated.md --report-only
+      - name: Upload the raw evidence and the report
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: p319-slot-${{ github.run_id }}
+          path: |
+            target/p319-slot/raw.jsonl
+            target/p319-slot/machine.txt
+            target/p319-slot/thp_enabled.txt
+            target/p319-slot/marker_count_lever.txt
+            target/p319-slot/marker_line_lever.txt
+            target/p319-slot/source_sha_lever.txt
+            target/p319-slot/baseline_diff.txt
+            target/p319-slot/builds.txt
+            target/p319-slot/bin.sha256
+            target/p319-slot/bin_manifest.txt
+            target/p319-slot/p319_report.generated.md
+          retention-days: 30
+      - name: Gate (after upload; fails the job on any violation)
+        run: |
+          M=target/p319-slot/bin.sha256
+          # manifest paths are ABSOLUTE (sha256sum over "$PWD/..."); match
+          # by BASENAME suffix, not by the literal stored path.
+          sha_of() { awk -v n="$1" 'BEGIN{fs=0} {k=$2; sub(/.*\//,"",k); if(k==n && !fs){print $1; fs=1}}' "$M"; }
+          JB=$(sha_of judge_base);   JL=$(sha_of judge_lever)
+          PB=$(sha_of probe_base);   PL=$(sha_of probe_lever)
+          EB=$(sha_of empty_base);   EL=$(sha_of empty_lever)
+          EM=$(sha_of empty_mi)
+          CB=$(sha_of config_base);  CL=$(sha_of config_lever)
+          for v in "$JB" "$JL" "$PB" "$PL" "$EB" "$EL" "$EM" "$CB" "$CL"; do
+            test -n "$v" || { echo "GATE SETUP FAIL: missing manifest entry" >&2; exit 1; }
+          done
+          E="base:g1=$JB,lever:g1=$JL,mi:g1=$JB,base:p313=$PB,lever:p313=$PL,mi:p313=$PB,base:empty=$EB,lever:empty=$EL,mi:empty=$EM,base:config=$CB,lever:config=$CL"
+          R=target/p319-slot/p319_report.generated.md
+          # --check: regenerate and require byte-identity with the EXISTING
+          # uploaded report (old bytes read BEFORE any write; --check never
+          # writes). Catches any truncation/tampering of the evidence.
+          python3 docs/perf/p319/p319_reducer.py \
+            --raw target/p319-slot/raw.jsonl \
+            --vendor auto --machine target/p319-slot/machine.txt \
+            --bin-manifest "$M" --expect "$E" --report "$R" --check
+          # --gate: hard fail on any criterion violation, enforcement problem
+          # or missing mandatory family/config evidence.
+          python3 docs/perf/p319/p319_reducer.py \
+            --raw target/p319-slot/raw.jsonl \
+            --vendor auto --machine target/p319-slot/machine.txt \
+            --bin-manifest "$M" --expect "$E" --gate

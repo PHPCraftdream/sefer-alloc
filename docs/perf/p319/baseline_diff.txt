@@ -1,0 +1,19 @@
+P319 baseline_diff.txt (P290 style, cf. docs/perf/P290_LARGE_NOHUGEPAGE_LEVER.md):
+one file, exactly ONE deletion; the LEVER319 marker occurs ON the deleted
+line. This is the entire base/lever source delta. The p319-slot workflow
+captures the live copy at target/p319-slot/baseline_diff.txt (git diff
+--no-index -U3 between the patched lever bootstrap.rs and the same file with
+only the marked operator-call line deleted) and asserts: one `-` line, zero
+`+` lines, and the marker present on the deleted line.
+
+diff --git a/crates/core/sefer-alloc-core/src/alloc_core/alloc_core/lifecycle_parts/bootstrap.rs b/crates/core/sefer-alloc-core/src/alloc_core/alloc_core/lifecycle_parts/bootstrap.rs
+--- a/crates/core/sefer-alloc-core/src/alloc_core/alloc_core/lifecycle_parts/bootstrap.rs
++++ b/crates/core/sefer-alloc-core/src/alloc_core/alloc_core/lifecycle_parts/bootstrap.rs
+@@ -145,7 +145,6 @@
+         thp_candidate,
+     ) != 0
+     {
+-        segment.advise_huge_pages(); // LEVER319
+     }
+     // Outside the Linux/Android non-NUMA configuration the candidate is
+     // deliberately unused (no advice is ever issued).

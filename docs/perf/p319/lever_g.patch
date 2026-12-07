@@ -1,0 +1,152 @@
+diff --git a/crates/core/sefer-alloc-core/src/alloc_core/alloc_core/lifecycle_parts/bootstrap.rs b/crates/core/sefer-alloc-core/src/alloc_core/alloc_core/lifecycle_parts/bootstrap.rs
+index 4334ebe..c22d9d1 100644
+--- a/crates/core/sefer-alloc-core/src/alloc_core/alloc_core/lifecycle_parts/bootstrap.rs
++++ b/crates/core/sefer-alloc-core/src/alloc_core/alloc_core/lifecycle_parts/bootstrap.rs
+@@ -30,7 +30,7 @@ pub(crate) struct Primordial {
+ /// startup — unrecoverable for an allocator, but we propagate rather than
+ /// abort so a caller may fall back).
+ #[allow(unsafe_code)] // P2.1 tier-2: SegmentMeta::new via the header facade.
+-pub(crate) fn primordial() -> Option<Primordial> {
++pub(crate) fn primordial(thp_candidate: Option<usize>) -> Option<Primordial> {
+     // 1. Reserve the primordial segment (SEGMENT-aligned, SEGMENT bytes). This
+     //    is the ONLY OS allocation primitive on the bootstrap path; everything
+     //    else is safe composition over the segment's bytes.
+@@ -115,6 +115,43 @@ pub(crate) fn primordial() -> Option<Primordial> {
+     let base = segment.as_ptr();
+     let reservation = segment.reservation();
+     let reservation_len = segment.reservation_len();
++    // A single MADV_HUGEPAGE advice on the primordial mapping,
++    // issued immediately after the SUCCESSFUL reservation and BEFORE the
++    // first header access (step 2 below writes the header at offset 0).
++    // Linux/Android only and never under `numa-aware`, mirroring the
++    // ordinary small-segment advice path (`Segment::advise_huge_pages` is a
++    // no-op outside Linux/Android). Exactly one advice call for this
++    // mapping. Suppressed entirely when the effective threshold is `0`
++    // ("never", `huge_page_after_segments = 0`); any other effective value
++    // enables it. The primordial is not an ordinary small-segment
++    // reservation, so the count-based threshold collapses to this enable
++    // bit. The effective threshold is resolved via the crate-visible
++    // re-export `effective_huge_page_after_candidate` (see
++    // `alloc_core_small/mod.rs`): this is a BEST-EFFORT threshold SNAPSHOT
++    // taken at the moment of the reservation, NOT a strong
++    // first-config-wins guarantee — under racing candidate threads the
++    // static may be published concurrently, so the observed value can come
++    // from either the static or this core's candidate. Reading the static
++    // naively here would be wrong because `new_with_config_and_owner`
++    // publishes it only AFTER `new_inner` (i.e. after primordial) returns.
++    #[cfg(all(
++        any(target_os = "linux", target_os = "android"),
++        not(feature = "numa-aware")
++    ))]
++    if crate::alloc_core::small::alloc_core_small::effective_huge_page_after_candidate(
++        thp_candidate,
++    ) != 0
++    {
++        segment.advise_huge_pages(); // LEVER319
++    }
++    // Outside the Linux/Android non-NUMA configuration the candidate is
++    // deliberately unused (no advice is ever issued).
++    #[cfg(not(all(
++        any(target_os = "linux", target_os = "android"),
++        not(feature = "numa-aware")
++    )))]
++    let _ = thp_candidate;
++
+ 
+     // 2. Lay down the small-segment header at offset 0 via the node seam. We
+     //    write `bump = 0` here and fix it up after computing the metadata end.
+diff --git a/crates/core/sefer-alloc-core/src/alloc_core/alloc_core/lifecycle_parts/lifecycle.rs b/crates/core/sefer-alloc-core/src/alloc_core/alloc_core/lifecycle_parts/lifecycle.rs
+index aa07ebf..30f2cd2 100644
+--- a/crates/core/sefer-alloc-core/src/alloc_core/alloc_core/lifecycle_parts/lifecycle.rs
++++ b/crates/core/sefer-alloc-core/src/alloc_core/alloc_core/lifecycle_parts/lifecycle.rs
+@@ -127,7 +127,7 @@ impl AllocCore {
+             crate::alloc_core::large_cache_config::LargeCacheConfig::DEFAULT,
+         );
+         #[cfg(not(feature = "alloc-decommit"))]
+-        return Self::new_inner(None);
++        return Self::new_inner(None, None);
+     }
+ 
+     #[cfg(feature = "alloc-global")]
+@@ -159,7 +159,7 @@ impl AllocCore {
+             Some(owner),
+         );
+         #[cfg(not(feature = "alloc-decommit"))]
+-        return Self::new_inner(Some(owner));
++        return Self::new_inner(Some(owner), None);
+     }
+ 
+     /// Bootstrap the allocator with a user-supplied large-cache configuration.
+@@ -211,7 +211,7 @@ impl AllocCore {
+         config: crate::alloc_core::large_cache_config::LargeCacheConfig,
+         owner: Option<u32>,
+     ) -> Option<Self> {
+-        let mut core = Self::new_inner(owner)?;
++        let mut core = Self::new_inner(owner, Some(config.resolved_huge_page_after_segments()))?;
+         // TH-1 follow-up: the small-segment counter is process-wide, so the
+         // huge-page threshold is too: the first config to be materialised wins.
+         #[cfg(not(feature = "numa-aware"))]
+@@ -337,9 +337,9 @@ impl AllocCore {
+     /// defaults here; `new_with_config` then overwrites the decommit knobs.
+     #[inline]
+     #[allow(unsafe_code)] // P2.1 pass 11: facade removal — direct crate unsafe accessors under documented owner-root contracts.
+-    fn new_inner(owner: Option<u32>) -> Option<Self> {
++    fn new_inner(owner: Option<u32>, thp_candidate: Option<usize>) -> Option<Self> {
+         #[cfg_attr(not(feature = "alloc-global"), allow(unused_mut))]
+-        let mut prim = bootstrap::primordial()?;
++        let mut prim = bootstrap::primordial(thp_candidate)?;
+         let primordial_base = prim.segment.as_ptr();
+         // The primordial segment hosts the registry AND serves as the first
+         // small segment (its remaining payload is free for small allocs).
+diff --git a/crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small/mod.rs b/crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small/mod.rs
+index d871289..708fccb 100644
+--- a/crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small/mod.rs
++++ b/crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small/mod.rs
+@@ -28,6 +28,12 @@ mod sidecar_drain_outcome;
+ mod reserve;
+ #[cfg(all(feature = "alloc-decommit", not(feature = "numa-aware")))]
+ pub(crate) use reserve::publish_huge_page_after;
++// P319: the primordial advice decision in `bootstrap` runs in the ordinary
++// production slot (no `bench-internals`), so the effective-threshold helper is
++// re-exported under the same `not(numa-aware)` cfg as its `reserve.rs`
++// definition — NOT under the bench-internals group below.
++#[cfg(not(feature = "numa-aware"))]
++pub(crate) use reserve::effective_huge_page_after_candidate;
+ #[cfg(all(feature = "bench-internals", not(feature = "numa-aware")))]
+ pub(crate) use reserve::{huge_page_after, SMALL_SEGMENTS_RESERVED, THP_HINTED_SMALL_SEGMENTS};
+ 
+diff --git a/crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small/reserve.rs b/crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small/reserve.rs
+index 87f6b84..5b10822 100644
+--- a/crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small/reserve.rs
++++ b/crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small/reserve.rs
+@@ -67,6 +67,30 @@ pub(crate) fn huge_page_after() -> u64 {
+ }
+ 
+ // ── end Phase 3 ──────────────────────────────────────────────────────────
++
++/// Effective threshold governing the PRIMORDIAL mapping's one-shot
++/// huge-page advice. This is a BEST-EFFORT snapshot taken at reservation
++/// time, NOT a strong first-config-wins guarantee under racing candidate
++/// threads: if some config has already published the process-wide static
++/// (or publishes concurrently), the observed value governs; otherwise the
++/// candidate from the config that is materialising this very core governs;
++/// with no config path at all the default (1)
++/// applies. The primordial is not an ordinary reservation, so the count-based
++/// "from the N-th ordinary segment" semantics collapse to the enable bit:
++/// `0` ("never") suppresses the advice, any other effective value issues it
++/// exactly once, right after the successful reservation and before the first
++/// header access.
++#[cfg(not(feature = "numa-aware"))]
++#[inline]
++pub(crate) fn effective_huge_page_after_candidate(candidate: Option<usize>) -> u64 {
++    match THP_AFTER.load(Ordering::Relaxed) {
++        THP_AFTER_UNSET => match candidate {
++            Some(0) => 0,
++            _ => THP_AFTER_SMALL_SEGMENTS,
++        },
++        v => v,
++    }
++}
+ impl AllocCore {
+     /// Reserve a fresh small segment, initialise its metadata, register it,
+     /// and set it as the current small segment. Returns its base.

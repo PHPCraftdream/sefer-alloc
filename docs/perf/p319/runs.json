@@ -1,0 +1,56 @@
+[
+  {
+    "dir": "run1",
+    "ci": "47729926854",
+    "host": "AMD 9V45",
+    "empty": false
+  },
+  {
+    "dir": "run2",
+    "ci": "47729932501",
+    "host": "AMD 9V74",
+    "empty": false
+  },
+  {
+    "dir": "run3",
+    "ci": "47729938046",
+    "host": "Intel 6975P-C",
+    "empty": false
+  },
+  {
+    "dir": "run4",
+    "ci": "47731243832",
+    "host": "Intel 6975P-C",
+    "empty": true
+  },
+  {
+    "dir": "run5",
+    "ci": "47731249130",
+    "host": "AMD 9V45",
+    "empty": true
+  },
+  {
+    "dir": "run6",
+    "ci": "47731254953",
+    "host": "AMD 9V74",
+    "empty": true
+  },
+  {
+    "dir": "run7",
+    "ci": "47732633497",
+    "host": "AMD 7763",
+    "empty": true
+  },
+  {
+    "dir": "run8",
+    "ci": "47732638929",
+    "host": "AMD 7763",
+    "empty": true
+  },
+  {
+    "dir": "run9",
+    "ci": "47732644173",
+    "host": "AMD 7763",
+    "empty": true
+  }
+]

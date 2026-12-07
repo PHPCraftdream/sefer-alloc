@@ -1,0 +1,1 @@
+THP enabled: always [madvise] never
