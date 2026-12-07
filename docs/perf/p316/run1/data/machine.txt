@@ -1,0 +1,18 @@
+Host: runnervm5g69j
+Commit: 7d045cafa51878090d157002182a53a17576b769
+Compiler: rustc 1.100.1 (20ddd0171 2026-11-25)
+CPU: Intel(R) Xeon(R) Platinum 8370C CPU @ 2.80GHz
+binary sha256: 6632af8e5edfc794d973610f5aa68a036426bb74ba9bb4f55f893eb229b3fdcc
+THP requested madvise: madvise
+THP read madvise: always [madvise] never
+THP actual madvise: madvise
+THP mismatch madvise: false
+Host: runnervm5g69j
+Commit: 7d045cafa51878090d157002182a53a17576b769
+Compiler: rustc 1.100.1 (20ddd0171 2026-11-25)
+CPU: Intel(R) Xeon(R) Platinum 8370C CPU @ 2.80GHz
+binary sha256: 6632af8e5edfc794d973610f5aa68a036426bb74ba9bb4f55f893eb229b3fdcc
+THP requested always: always
+THP read always: [always] madvise never
+THP actual always: always
+THP mismatch always: false

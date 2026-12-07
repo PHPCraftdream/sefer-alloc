@@ -1,0 +1,222 @@
+diff --git a/.github/workflows/g1-leafpool-paired.yml b/.github/workflows/g1-leafpool-paired.yml
+index 4aa1c9fb..41897a39 100644
+--- a/.github/workflows/g1-leafpool-paired.yml
++++ b/.github/workflows/g1-leafpool-paired.yml
+@@ -1,13 +1,45 @@
+ name: g1-leafpool-paired
+ 
+-# Sidecar leaf chunks on a hosted Linux runner (#238, source A): the class-code tables of the G1 growth scenarios were
+-# taken from glibc malloc in 4 KiB chunks and first touched at 4 KiB (docs/perf/P237_G1_LINUX_ATTRIBUTION.md section
+-# 3.1). Leaf chunks with index `POOL_FROM_CHUNK` or higher now come from a process-wide pool of 2 MiB slabs advised
+-# MADV_HUGEPAGE. This workflow builds the judge once per value of that constant (rewritten in the runner's working
+-# copy only): `b` = usize::MAX (pool off), `p16` and `p4` (the shipped value). Arms `b`, `p16`, `p4`, `ctl` (the `b`
+-# binary again: the noise floor) and `mi` (mimalloc) run in a rotated order per scenario and repetition, one process per
+-# run. Manual only (`workflow_dispatch`); no source change is committed; the raw JSON lines are uploaded. The measured
+-# run of docs/perf/P253_G1_LEAFPOOL_LINUX.md used this file's steps from the branch that introduced the pool.
++# P316 — THP min-cost slot: the cost of transparent huge pages for `sefer`.
++#
++# This file is `.yml.txt` and must never be added as a live `.yml` workflow.
++# It is copied to `.github/workflows/g1-leafpool-paired.yml` on a measurement
++# branch ONLY. Measurement only — no gate, no product change, no source commit.
++#
++# ONE binary (`production,internals`: `production` already includes
++# alloc-decommit; `internals` opens the resolved/runtime THP oracle), built
++# once; the single sha256 is recorded (`target/p316/binary.sha256` is the
++# binary identity). Every record carries the sha of the binary ACTUALLY
++# launched (binary; exactly one sha overall), plus, on repetition 1 of each cell only,
++# an smaps snapshot: the driver sets `G1_SMAPS_SNAPSHOT=1` and `G1_SMAPS_OUT`
++# (a path under `target/p316/smaps/`) INTERNALLY — the workflow never passes
++# them — and the Rust side writes the one-line snapshot JSON file ONLY if it
++# actually sampled (`G1_SMAPS_SNAPSHOT=1` guard in `examples/g1_wild_judge/
++# smaps.rs`); files appear under `target/p316/smaps/` when written, and the
++# upload step includes that tree RECURSIVELY (`target/p316/smaps/**`) so the
++# snapshot JSON files are preserved.
++#
++# Grid copy: 5 scenarios x 8 reps (N=8) x 4 arms = 160 launches per driver
++# invocation; the two invocations (madvise, then always with `--append`)
++# produce the full 320-launch dataset (records 0..159 madvise, 160..319
++# always; slot_pos global 0..319).
++#
++# The driver (`docs/perf/p316/p316_driver.py`) now runs ONE MODE per
++# invocation: `--mode madvise|always`, required `--bin`, `--out`, `--commit`,
++# `--compiler`. The FIRST invocation writes `raw.jsonl.gz` and `machine.txt`;
++# the SECOND invocation is passed `--append` so its records are appended to
++# the SAME raw file and its sysfs observations are appended to machine.txt.
++# sysfs mode via `sudo tee` BEFORE each driver call, captures the raw line
++# into a variable, and INDEPENDENTLY asserts the read-back active token
++# matches the requested mode via a `case` pattern (no Python parsing in the
++# shell). The driver separately reads back, records and reports sysfs state
++# but does NOT abort on a mismatch — the strict reducer rejects mismatches,
++# so the workflow's own `case` assertion is the immediate, per-mode guard.
++# Mode order is deterministic: madvise first, always second.
++# A final `if: always()` step restores `madvise` via `sudo tee`, verifies the
++# read-back, and FAILS the step if the restore could not be established
++# (this must not mask an earlier step's original failure — `if: always()`
++# steps run alongside, not instead of, the reported failure).
+ 
+ on:
+   workflow_dispatch:
+@@ -17,64 +49,116 @@ permissions:
+ 
+ jobs:
+   sweep:
+-    name: G1 leaf pool, paired rotation (Linux)
++    name: P316 THP, one binary, two driver runs (madvise then always)
+     runs-on: ubuntu-latest
+     timeout-minutes: 90
+     steps:
+       - uses: actions/checkout@v5
+       - uses: dtolnay/rust-toolchain@stable
+-      - name: Record the machine
++
++      - name: Preflight identity (temp file; driver writes machine.txt)
++        run: |
++          set -euo pipefail
++          mkdir -p target/p316
++          {
++            echo "git HEAD: $(git rev-parse HEAD)"
++            echo "rustc: $(rustc --version)"
++          } | tee target/p316/preflight.txt
++
++      - name: Build the judge once
++        run: |
++          set -euo pipefail
++          cargo build --release --example g1_wild_judge \
++            --features production,internals
++          BIN=target/release/examples/g1_wild_judge
++          test -x "$BIN"
++          sha256sum "$BIN" | tee target/p316/binary.sha256
++
++      - name: Set THP mode madvise (sudo tee + read-back assertion)
+         run: |
+-          uname -a
+-          nproc
+-          grep -m1 'model name' /proc/cpuinfo
+-          grep -E 'MemTotal|MemAvailable' /proc/meminfo
+-          cat /sys/kernel/mm/transparent_hugepage/enabled || true
+-          cat /sys/kernel/mm/transparent_hugepage/defrag || true
+-          git rev-parse HEAD
+-      - name: Build one binary per pool threshold
++          set -euo pipefail
++          mode=madvise
++          echo "$mode" | sudo tee /sys/kernel/mm/transparent_hugepage/enabled
++          raw="$(cat /sys/kernel/mm/transparent_hugepage/enabled)"
++          echo "raw: $raw"
++          case "$raw" in
++            *"[$mode]"*) ;;
++            *) echo "THP read-back does not show [$mode] in: $raw" >&2
++               exit 1;;
++          esac
++
++      - name: Driver run 1/2 — mode madvise (writes raw + machine.txt)
+         run: |
+-          mkdir -p target/g1-leafpool-paired/bin
+-          C=crates/core/sefer-segment/src/segment/remote_bitmap/sidecar_bitmap/leaf_classes.rs
+-          grep -n 'POOL_FROM_CHUNK: usize = 4; // SWEEP' "$C"
+-          for spec in "b:usize::MAX" "p16:16" "p4:4"; do
+-            label=${spec%%:*}; val=${spec#*:}
+-            sed -i "s/POOL_FROM_CHUNK: usize = [A-Za-z0-9:_]*; \/\/ SWEEP/POOL_FROM_CHUNK: usize = $val; \/\/ SWEEP/" "$C"
+-            grep -n '// SWEEP' "$C" | tee "target/g1-leafpool-paired/value-$label.txt"
+-            grep -q "POOL_FROM_CHUNK: usize = $val; // SWEEP" "$C"
+-            cargo build --release --example g1_wild_judge --features production
+-            cp target/release/examples/g1_wild_judge "target/g1-leafpool-paired/bin/v$label"
+-          done
+-          git status --short
+-          sha256sum target/g1-leafpool-paired/bin/* | tee target/g1-leafpool-paired/bin.sha256
+-      - name: Paired rotation
++          set -euo pipefail
++          BIN="$PWD/target/release/examples/g1_wild_judge"
++          python3 -I docs/perf/p316/p316_driver.py \
++            --mode madvise \
++            --bin "$BIN" \
++            --out target/p316/raw.jsonl.gz \
++            --commit "$(git rev-parse HEAD)" \
++            --compiler "$(rustc --version)"
++
++      - name: Set THP mode always (sudo tee + read-back assertion)
+         run: |
+-          out=target/g1-leafpool-paired/raw.jsonl
+-          B=target/g1-leafpool-paired/bin
+-          scs=(grow64 grow1k growmix regrow wild phase)
+-          labels=(b p16 p4 ctl mi)
+-          for rep in 1 2 3 4 5 6 7 8 9; do
+-            for si in 0 1 2 3 4 5; do
+-              sc=${scs[$si]}
+-              for k in 0 1 2 3 4; do
+-                label=${labels[$(( (rep + si + k) % 5 ))]}
+-                case "$label" in
+-                  b|p16|p4) cmd="$B/v$label $sc sefer 1 1" ;;
+-                  ctl) cmd="$B/vb $sc sefer 1 1" ;;
+-                  mi) cmd="$B/vb $sc mi 1 1" ;;
+-                esac
+-                $cmd | sed "s/^{/{\"rep\":$rep,\"label\":\"$label\",/" >> "$out"
+-              done
+-            done
+-            echo "repetition $rep done: $(wc -l < "$out") lines"
+-          done
++          set -euo pipefail
++          mode=always
++          echo "$mode" | sudo tee /sys/kernel/mm/transparent_hugepage/enabled
++          raw="$(cat /sys/kernel/mm/transparent_hugepage/enabled)"
++          echo "raw: $raw"
++          case "$raw" in
++            *"[$mode]"*) ;;
++            *) echo "THP read-back does not show [$mode] in: $raw" >&2
++               exit 1;;
++          esac
++
++      - name: Driver run 2/2 — mode always (--append to same raw/machine)
++        run: |
++          set -euo pipefail
++          BIN="$PWD/target/release/examples/g1_wild_judge"
++          python3 -I docs/perf/p316/p316_driver.py \
++            --mode always \
++            --append \
++            --bin "$BIN" \
++            --out target/p316/raw.jsonl.gz \
++            --commit "$(git rev-parse HEAD)" \
++            --compiler "$(rustc --version)"
++
++      - name: Reducer report, summary.csv, strict checks
++        run: |
++          set -euo pipefail
++          python3 -I docs/perf/p316/p316_reducer.py \
++            target/p316/raw.jsonl.gz \
++            --report target/p316/p316_report.md \
++            --csv target/p316/summary.csv
++          python3 -I docs/perf/p316/p316_reducer.py \
++            target/p316/raw.jsonl.gz \
++            --check --report target/p316/p316_report.md \
++            --csv target/p316/summary.csv
++
++      - name: Restore THP mode madvise (sudo tee + strict read-back)
++        if: always()
++        run: |
++          set -euo pipefail
++          mode=madvise
++          echo "$mode" | sudo tee /sys/kernel/mm/transparent_hugepage/enabled
++          raw="$(cat /sys/kernel/mm/transparent_hugepage/enabled)"
++          echo "raw: $raw"
++          case "$raw" in
++            *"[$mode]"*) ;;
++            *) echo "THP restore failed: [$mode] not active in: $raw" >&2
++               exit 1;;
++          esac
++
+       - name: Upload the raw evidence
+         if: always()
+         uses: actions/upload-artifact@v6
+         with:
+-          name: g1-leafpool-paired-${{ github.run_id }}
++          name: p316-slot-${{ github.run_id }}
+           path: |
+-            target/g1-leafpool-paired/raw.jsonl
+-            target/g1-leafpool-paired/value-*.txt
+-            target/g1-leafpool-paired/bin.sha256
++            target/p316/raw.jsonl.gz
++            target/p316/p316_report.md
++            target/p316/summary.csv
++            target/p316/machine.txt
++            target/p316/binary.sha256
++            target/p316/smaps/**
+           retention-days: 30
