@@ -42,7 +42,14 @@ for (const r of primary) out.push(`| ${r.scenario} | ${r.scale} | ${r.cpu} | ${r
 const nLoss = primary.filter((r) => r.loss).length;
 const byScale = (s) => primary.filter((r) => r.scale === s);
 const lossAt = (s) => byScale(s).filter((r) => r.loss).length;
-out.push('', `Ensembles: ${primary.length}; LOSS ${nLoss}; at scale 1.0: ${lossAt('1.0')} of ${byScale('1.0').length}; at scale 0.25: ${lossAt('0.25')} of ${byScale('0.25').length}. In every LOSS ensemble the share of seeds above 1.03 is ${primary.filter((r) => r.loss).every((r) => r.f103 === 1) ? 'all 16 of 16' : 'not 16 of 16'}.`);
+const seedShare = () => {
+  const losses = primary.filter((r) => r.loss);
+  const full = losses.filter((r) => r.f103 === 1).length;
+  if (full === losses.length) return 'In every LOSS ensemble the share of seeds above 1.03 is all 16 of 16.';
+  const low = Math.min(...losses.map((r) => Math.round(r.f103 * 16)));
+  return `In ${full} of ${losses.length} LOSS ensembles the share of seeds above 1.03 is 16 of 16; the lowest share in a loss is ${low} of 16.`;
+};
+out.push('', `Ensembles: ${primary.length}; LOSS ${nLoss}; at scale 1.0: ${lossAt('1.0')} of ${byScale('1.0').length}; at scale 0.25: ${lossAt('0.25')} of ${byScale('0.25').length}. ${seedShare()}`);
 out.push('', 'Context, the same cells against `System` (below 1: faster than the system allocator):', '');
 out.push('| scenario | scale | host | run | sefer / sys | mi / sys |');
 out.push('|---|---|---|---|---:|---:|');
