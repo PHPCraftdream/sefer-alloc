@@ -1,0 +1,1 @@
+{"scenario":"phase","arm":"mi","seed":1,"scale":0.25,"ops":7649293,"ns_per_op":1534.808,"peak_rss":195305472,"end_rss":194670592,"checksum":547409340,"smaps_errors":0,"pool_req":1024,"pool_res":0,"thp_req":1,"thp_res":0,"thp_hinted":0,"anon_huge_peak":153092096,"anon_huge_end":153092096,"user_ms":11910,"kernel_ms":50,"faults":13771}

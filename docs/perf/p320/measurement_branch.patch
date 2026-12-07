@@ -1,0 +1,826 @@
+diff --git a/.github/workflows/g1-leafpool-paired.yml b/.github/workflows/g1-leafpool-paired.yml
+index 4aa1c9fb..6b4f639a 100644
+--- a/.github/workflows/g1-leafpool-paired.yml
++++ b/.github/workflows/g1-leafpool-paired.yml
+@@ -1,13 +1,135 @@
+ name: g1-leafpool-paired
+ 
+-# Sidecar leaf chunks on a hosted Linux runner (#238, source A): the class-code tables of the G1 growth scenarios were
+-# taken from glibc malloc in 4 KiB chunks and first touched at 4 KiB (docs/perf/P237_G1_LINUX_ATTRIBUTION.md section
+-# 3.1). Leaf chunks with index `POOL_FROM_CHUNK` or higher now come from a process-wide pool of 2 MiB slabs advised
+-# MADV_HUGEPAGE. This workflow builds the judge once per value of that constant (rewritten in the runner's working
+-# copy only): `b` = usize::MAX (pool off), `p16` and `p4` (the shipped value). Arms `b`, `p16`, `p4`, `ctl` (the `b`
+-# binary again: the noise floor) and `mi` (mimalloc) run in a rotated order per scenario and repetition, one process per
+-# run. Manual only (`workflow_dispatch`); no source change is committed; the raw JSON lines are uploaded. The measured
+-# run of docs/perf/P253_G1_LEAFPOOL_LINUX.md used this file's steps from the branch that introduced the pool.
++# P320 slot (task #320): proposed replacement CONTENT for
++# .github/workflows/g1-leafpool-paired.yml, to be dispatched manually on a
++# measurement branch (no live .yml on main; this file stays `.yml.txt`).
++# Measurement only: flamegraph profiling of the G1 judge
++# (examples/g1_wild_judge) — where does the sefer/mi time actually go?
++#
++# TWO release builds of the SAME source, TWO campaigns, both driven by
++# docs/perf/p320/p320_driver.py with the SAME schedule (16 reps x 6
++# scenarios x one pair of arms sefer/mi per scenario, balanced ABBA/BAAB:
++# odd reps sefer first, even reps mi first; seed=1 scale=1; control grow1k;
++# one child judge process per launch; per-(rep, scenario) pair checksum
++# recorded for the reducer's integrity check):
++#
++#   PREFLIGHT (before any long campaign) — one GENUINE judge run via
++#                      `p320_driver.py --probe --bin <plain> --scenario
++#                      grow64 --arm sefer --scale 0.25`: full driver record
++#                      build + validation against the FULL product JSON
++#                      (mandatory base keys + the unconditional extras
++#                      pool_req/pool_res/thp_req/thp_res/thp_hinted/
++#                      anon_huge_peak/anon_huge_end/user_ms/kernel_ms/
++#                      faults plus any cfg-gated extras — extras are
++#                      ALLOWED and PRESERVED byte-exactly in the record's
++#                      `data` field; the probe is a real run, never faked).
++#                      A probe rejection FAILS THE SLOT (recorded as the
++#                      preflight step outcome and re-asserted by the final
++#                      gate); it is never run locally.
++#
++#   TIMED campaign   — `plain` build: the shipped release profile, NO
++#                      RUSTFLAGS. Bare judge runs (no profiler); these are
++#                      the clean campaign times (raw.jsonl). The plain
++#                      build is ALSO the no-FP disassembly reference
++#                      (objdump) and the Callgrind binary (frame pointers
++#                      alter prologues and generated code, so Callgrind —
++#                      which counts instructions, not cycles — is run on
++#                      the exact shipped codegen).
++#   PROFILED campaign — `fp` build: RUSTFLAGS=-C force-frame-pointers=yes
++#                      plus CARGO_PROFILE_RELEASE_DEBUG=line-tables-only,
++#                      SAMPLING ONLY. EVERY one of the 16 per-cell launches
++#                      is wrapped by the driver as
++#                        perf record -F 1999 -e cpu-clock --call-graph fp \
++#                          -o <scenario>-<arm>.<rep>.perf.data -- judge ...
++#                      so EACH launch writes its OWN perf.data (192 total,
++#                      asserted DISTINCT) and its judge stdout JSON record
++#                      is still collected and validated (profile.jsonl,
++#                      full raw stdout preserved byte-exactly). The
++#                      profiled timings are measured UNDER sampling
++#                      (profiling overhead): the reducer reports them
++#                      separately and never mixes them with the timed
++#                      table.
++#
++# Software cpu-clock availability is DETECTED: perf binary installed with
++# a fallback chain (linux-tools-$(uname -r) -> linux-tools-azure ->
++# linux-tools-generic), `perf --version` tested, `perf list sw` and
++# `perf stat -e cpu-clock` outputs SAVED (advisory evidence; the probe
++# record is definitive), perf_event_paranoid=-1 and kptr_restrict=0 set
++# via sysctl (output saved; a sysctl failure counts as perf unavailable
++# and the kptr/kernel-symbol reason stays visible), then a probe
++# `perf record -e cpu-clock`. On failure the profiled campaign and all
++# sampling steps are skipped and the explicit fallback reason is written
++# to perf_fallback.txt AND machine.txt — Callgrind is the fallback
++# profiler and runs UNCONDITIONALLY (`if: always()`; a single run per
++# scenario/arm at scale 0.25 — the campaigns' 16-rep schedule does NOT
++# apply to Callgrind; if the plain binary is missing it writes an
++# explicit not-run note instead of running).
++#
++# COLLAPSE / KERNEL DSO TAGGING (cargo-free, no Inferno collapse path):
++# every per-launch perf.data is dumped with `perf script` (default
++# columns — the DSO column `(dso)` is what kernel attribution is derived
++# from, so it is kept INTACT) into perf_script/<cell>.<rep>.script.txt;
++# those raw scripts are RETAINED as per-run ground-truth evidence. Each
++# script is collapsed by the reducer's `--collapse-script` mode (kernel
++# frames get the `_[k]` marker from their `[kernel.…]` DSO — no Inferno
++# kernel annotation option is assumed; an unresolved kernel address
++# becomes `[unknown]_[k]`, so kptr-unavailability stays visible), and the
++# 16 per-rep folded files are summed into the canonical per-cell
++# `<scenario>-<arm>.folded.txt` with `--sum-folded` (deterministic
++# dict-stack sum). inferno is installed ONLY for rendering:
++# inferno-flamegraph per cell and inferno-diff-folded --normalize piped
++# to inferno-flamegraph --negate for the per-scenario diff (versions
++# recorded as distinct `inferno-*:` machine.txt keys). Folding is NEVER
++# done by inferno-collapse-perf.
++#
++# Callgrind TOP-8 and per-INSTRUCTION annotations are extracted from the
++# RAW callgrind .out by docs/perf/p320/p320_cg_extract.py (CLI contract
++# `CGOUT OUTDIR PREFIX`): top-8 per-function SELF Ir + per-position cost
++# records straight from the binary format. callgrind_annotate is NOT the
++# source of the annotations, but `callgrind_annotate --auto=no
++# --inclusive=no` is run once per tag and its table is bounded to the
++# header plus the top-8 FUNCTION rows (small gzipped artifact) — then
++# EXPLICITLY RECONCILED against the raw extractor's selection (name-by-
++# name, safe-munged match over the written slot artifacts; any table
++# function absent from the extractor's top-8 is recorded in
++# `cg_<tag>.top8-mismatch.txt`). The table stays cross-check evidence —
++# the instruction-level numbers always come from the raw extractor — and
++# the report must not overstate it.
++#
++# The reducer (docs/perf/p320/p320_reducer.py, cargo-free) validates both
++# campaigns (schedule, hashes, pair checksums, 192 DISTINCT perf.data per
++# the profiled campaign), parses the AGGREGATED folded stacks (sum of the
++# cell's 16 collapsed launches) and the saved perf report tables into
++# top-25 self-time tables with user/kernel and page-fault shares,
++# CONSUMES the gzipped perf annotate / objdump / Callgrind top-8 excerpts
++# (--annotate / --objdump / --cg-annotate: counts of present/missing
++# annotated and disassembled symbols plus the recorded numeric evidence
++# of each excerpt), reports unknown frames BOTH as unknown FRAME
++# OCCURRENCES (warn above 10% of all frames) and as unknown-LEAF sample
++# fraction, and --check byte-compares the report and CSV. THP is READ
++# ONLY; machine.txt never contains conflicting duplicate identity keys
++# (parse_identity tolerates only verbatim repeats; campaign outcome lines
++# use unique keys).
++# collapse-script (tee'd into collapse-stats.txt and archived): samples,
++# kernel frames, kernel-unresolved count and the kptr_missing reason
++# ("kernel attribution UNREADABLE" when nothing resolved) — so the kptr
++# state survives even when the reducer never runs on real raw data.
++#
++# FAILURE RESILIENCE: preflight and every campaign/sampling step run with
++# `continue-on-error` (under `if: always()` where later steps depend on
++# them) so Callgrind, the reducer, the partial diagnostic report and the
++# artifact upload ALWAYS execute; every step outcome is recorded in
++# machine.txt (unique keys). The gate is the LAST check before upload
++# (after the reducer ran its partial/full diagnostic and the evidence was
++# hashed) and re-fails the job if the tool selftests, preflight, any
++# campaign/sampling step, Callgrind or the reducer failed/cancelled — EXCEPT
++# that when the probe said SAMPLING=no, `skipped` outcomes for the profiled
++# campaign and the sampling-only steps (collapse, tables, flamegraphs) are
++# the EXPECTED fallback state (Callgrind is the fallback profiler): they fail
++# the gate only when SAMPLING=yes. A failure is never masked and the reducer
++# never upgrades a broken slot to green. If the timed raw JSONL is absent, the
++# reducer step writes an explicit PARTIAL DIAGNOSTIC report (plus an
++# empty CSV) instead of skipping; no fake raw input is ever created.
+ 
+ on:
+   workflow_dispatch:
+@@ -16,65 +138,629 @@ permissions:
+   contents: read
+ 
+ jobs:
+-  sweep:
+-    name: G1 leaf pool, paired rotation (Linux)
++  p320-slot:
++    name: P320 G1 judge flamegraph slot (Linux)
+     runs-on: ubuntu-latest
+-    timeout-minutes: 90
++    timeout-minutes: 240
++    env:
++      SLOT: target/p320-slot
+     steps:
+       - uses: actions/checkout@v5
+       - uses: dtolnay/rust-toolchain@stable
+-      - name: Record the machine
+-        run: |
+-          uname -a
+-          nproc
+-          grep -m1 'model name' /proc/cpuinfo
+-          grep -E 'MemTotal|MemAvailable' /proc/meminfo
+-          cat /sys/kernel/mm/transparent_hugepage/enabled || true
+-          cat /sys/kernel/mm/transparent_hugepage/defrag || true
+-          git rev-parse HEAD
+-      - name: Build one binary per pool threshold
+-        run: |
+-          mkdir -p target/g1-leafpool-paired/bin
+-          C=crates/core/sefer-segment/src/segment/remote_bitmap/sidecar_bitmap/leaf_classes.rs
+-          grep -n 'POOL_FROM_CHUNK: usize = 4; // SWEEP' "$C"
+-          for spec in "b:usize::MAX" "p16:16" "p4:4"; do
+-            label=${spec%%:*}; val=${spec#*:}
+-            sed -i "s/POOL_FROM_CHUNK: usize = [A-Za-z0-9:_]*; \/\/ SWEEP/POOL_FROM_CHUNK: usize = $val; \/\/ SWEEP/" "$C"
+-            grep -n '// SWEEP' "$C" | tee "target/g1-leafpool-paired/value-$label.txt"
+-            grep -q "POOL_FROM_CHUNK: usize = $val; // SWEEP" "$C"
+-            cargo build --release --example g1_wild_judge --features production
+-            cp target/release/examples/g1_wild_judge "target/g1-leafpool-paired/bin/v$label"
+-          done
++      - name: Install perf (with fallback packages), valgrind and inferno
++        run: |
++          sudo apt-get update -qq
++          sudo apt-get install -y -qq valgrind linux-tools-common linux-tools-generic || true
++          sudo apt-get install -y -qq "linux-tools-$(uname -r)" || true
++          if ! perf --version > /dev/null 2>&1; then
++            echo "perf still missing after linux-tools-$(uname -r): trying linux-tools-azure"
++            sudo apt-get install -y -qq linux-tools-azure || true
++          fi
++          if ! perf --version > /dev/null 2>&1; then
++            echo "perf still missing: trying linux-tools-generic again (newer package set)"
++            sudo apt-get install -y -qq linux-tools-generic || true
++          fi
++          valgrind --version
++          perf --version || echo "perf not on PATH; the detection step will search /usr"
++      - name: Record the machine identity (read-only THP, no duplicate keys)
++        run: |
++          mkdir -p "$SLOT"/{bin,perf/runs,perf_script,folded/runs,folded,tables,annotate,objdump,cg,flamegraph/diff}
++          model=$(grep -m1 'model name' /proc/cpuinfo | cut -d: -f2- | sed 's/^ *//')
++          {
++            echo "git HEAD: $(git rev-parse HEAD)"
++            echo "rustc: $(rustc --version)"
++            echo "cpu: $model ($(nproc) logical cores)"
++            echo "os: $(uname -srmo)"
++            echo "THP enabled: $(cat /sys/kernel/mm/transparent_hugepage/enabled)"
++            echo "THP defrag: $(cat /sys/kernel/mm/transparent_hugepage/defrag)"
++          } > "$SLOT/machine.txt"
++          cat "$SLOT/machine.txt"
++      - name: Build the judge, plain (timed/Callgrind/objdump) and fp (sampling)
++        run: |
++          set -euo pipefail
++          cargo build --release --example g1_wild_judge --features production \
++            --target-dir "$SLOT/plain-target"
++          cp "$SLOT/plain-target/release/examples/g1_wild_judge" "$SLOT/bin/plain"
++          RUSTFLAGS="-C force-frame-pointers=yes" \
++          CARGO_PROFILE_RELEASE_DEBUG=line-tables-only \
++          CARGO_PROFILE_RELEASE_STRIP=none \
++            cargo build --release --example g1_wild_judge --features production \
++            --target-dir "$SLOT/fp-target"
++          cp "$SLOT/fp-target/release/examples/g1_wild_judge" "$SLOT/bin/fp"
+           git status --short
+-          sha256sum target/g1-leafpool-paired/bin/* | tee target/g1-leafpool-paired/bin.sha256
+-      - name: Paired rotation
+-        run: |
+-          out=target/g1-leafpool-paired/raw.jsonl
+-          B=target/g1-leafpool-paired/bin
+-          scs=(grow64 grow1k growmix regrow wild phase)
+-          labels=(b p16 p4 ctl mi)
+-          for rep in 1 2 3 4 5 6 7 8 9; do
+-            for si in 0 1 2 3 4 5; do
+-              sc=${scs[$si]}
+-              for k in 0 1 2 3 4; do
+-                label=${labels[$(( (rep + si + k) % 5 ))]}
+-                case "$label" in
+-                  b|p16|p4) cmd="$B/v$label $sc sefer 1 1" ;;
+-                  ctl) cmd="$B/vb $sc sefer 1 1" ;;
+-                  mi) cmd="$B/vb $sc mi 1 1" ;;
+-                esac
+-                $cmd | sed "s/^{/{\"rep\":$rep,\"label\":\"$label\",/" >> "$out"
++          sha256sum "$SLOT/bin/plain" "$SLOT/bin/fp" | tee "$SLOT/bin.sha256"
++          {
++            echo "plain binary sha256: $(sha256sum "$SLOT/bin/plain" | cut -d' ' -f1)"
++            echo "fp binary sha256: $(sha256sum "$SLOT/bin/fp" | cut -d' ' -f1)"
++          } >> "$SLOT/machine.txt"
++      - name: Install inferno (flamegraph/diff rendering only)
++        run: |
++          set -euo pipefail
++          cargo install inferno --locked
++          {
++            # Rendering commands only — folding/collapse is the cargo-free
++            # reducer's --collapse-script/--sum-folded, so inferno-collapse-perf
++            # is deliberately NOT recorded or used.
++            for c in inferno-diff-folded inferno-flamegraph; do
++              echo "$c: $($c --version 2>/dev/null || echo $c missing)"
++            done
++          } >> "$SLOT/machine.txt"
++      - name: Detect software cpu-clock perf (save evidence, explicit fallback)
++        run: |
++          set -euo pipefail
++          PERF=""
++          for c in $(find /usr/lib/linux-tools /usr -type f -name perf -perm -u+x 2>/dev/null); do
++            if "$c" --version > /dev/null 2>&1; then PERF="$c"; break; fi
++          done
++          echo "perf binary: ${PERF:-none}"
++          SAMPLING=no; REASON=""
++          if [ -z "$PERF" ]; then
++            REASON="no usable perf binary found (linux-tools install failed for $(uname -r), azure and generic fallbacks; perf --version never succeeded)"
++          else
++            "$PERF" --version
++            # `perf list` / `perf stat` outputs are ADVISORY evidence only;
++            # the definitive availability test is the cpu-clock probe record
++            # below. A failed sysctl is treated as perf unavailable too.
++            "$PERF" list sw | tee "$SLOT/perf/list-sw.txt" > /dev/null || true
++            "$PERF" stat -e cpu-clock true 2>&1 | tee "$SLOT/perf/stat-cpu-clock.txt" > /dev/null || true
++            if sudo sysctl -w kernel.perf_event_paranoid=-1 kernel.kptr_restrict=0 \
++                | tee "$SLOT/perf/sysctl.txt"; then
++              cat "$SLOT/perf/sysctl.txt"
++              if "$PERF" record -e cpu-clock -o "$SLOT/perf/probe.data" -- /bin/true \
++                  2> "$SLOT/perf/probe.err"; then
++                SAMPLING=yes; rm -f "$SLOT/perf/probe.data"
++              else
++                REASON="probe perf record -e cpu-clock failed: $(head -n1 "$SLOT/perf/probe.err" || echo unknown error)"
++              fi
++            else
++              REASON="sysctl kernel.perf_event_paranoid=-1 / kernel.kptr_restrict=0 failed — kptr unavailable: kernel symbols and the software timer are not accessible (kernel frames will be DSO-level or [unknown]_[k])"
++            fi
++          fi
++          echo "PERF=$PERF" >> "$GITHUB_ENV"
++          echo "SAMPLING=$SAMPLING" >> "$GITHUB_ENV"
++          echo "sampling: $SAMPLING${REASON:+ ($REASON)}" | tee -a "$SLOT/machine.txt"
++          if [ "$SAMPLING" = no ]; then
++            echo "$REASON" | tee "$SLOT/perf_fallback.txt"
++            echo "CPU-clock sampling unavailable — the PROFILED campaign is skipped; Callgrind (unconditional) is the fallback profiler."
++          fi
++      - name: Tool selftests (driver and reducer, fixture-only, no launches)
++        id: selftest
++        if: always()
++        continue-on-error: true
++        run: |
++          set -uo pipefail
++          rc=0
++          python3 -I docs/perf/p320/p320_driver.py --selftest \
++            2>&1 | tee -a "$SLOT/selftest.txt" || rc=1
++          python3 -I docs/perf/p320/p320_reducer.py --selftest \
++            2>&1 | tee -a "$SLOT/selftest.txt" || rc=1
++          if [ "$rc" -eq 0 ]; then
++            echo "tool selftest: ok (driver + reducer fixture pipelines)" \
++              | tee -a "$SLOT/machine.txt"
++          else
++            echo "tool selftest: FAILED rc=$rc — this FAILS the slot (re-asserted by the final gate)" \
++              | tee -a "$SLOT/machine.txt"
++          fi
++          exit "$rc"
++      - name: Preflight probe — one genuine judge run (driver validation; a rejection fails the slot)
++        id: preflight
++        continue-on-error: true
++        run: |
++          set -uo pipefail
++          echo "[preflight] p320_driver.py --probe on the plain build: grow64/sefer, seed 1, scale 0.25 (never run locally; full driver validation of the REAL product JSON incl. extras)" \
++            | tee "$SLOT/preflight.txt" | tee -a "$SLOT/machine.txt"
++          rc=0
++          python3 -I docs/perf/p320/p320_driver.py --probe \
++            --bin "$PWD/$SLOT/bin/plain" \
++            --scenario grow64 --arm sefer --scale 0.25 \
++            2>&1 | tee -a "$SLOT/preflight.txt" || rc=$?
++          if [ "$rc" -eq 0 ]; then
++            echo "preflight: ok (driver validation passed on a real judge run)" \
++              | tee -a "$SLOT/preflight.txt" | tee -a "$SLOT/machine.txt"
++          else
++            echo "preflight: FAILED rc=$rc — driver validation rejected the judge; this FAILS the slot (re-asserted by the final gate)" \
++              | tee -a "$SLOT/preflight.txt" | tee -a "$SLOT/machine.txt"
++          fi
++          exit "$rc"
++      - name: TIMED campaign — bare judge, plain build, no profiler
++        id: timed
++        if: always()
++        continue-on-error: true
++        run: |
++          set -euo pipefail
++          test -x "$SLOT/bin/plain" || { echo "plain binary missing — timed campaign cannot run"; exit 1; }
++          python3 -I docs/perf/p320/p320_driver.py \
++            --bin "$PWD/$SLOT/bin/plain" \
++            --out "$SLOT/raw.jsonl" \
++            --reps 16
++          gzip -kf "$SLOT/raw.jsonl"
++      - name: PROFILED campaign — every launch wrapped in its own perf record
++        id: profiled
++        if: always() && env.SAMPLING == 'yes'
++        continue-on-error: true
++        run: |
++          set -euo pipefail
++          # 16 launches per (arm, scenario), each its own
++          # perf/<scenario>-<arm>.<rep>.perf.data, same ABBA/BAAB schedule;
++          # judge stdout records validated by the driver (profile.jsonl,
++          # full raw stdout byte-preserved inside each record).
++          # These runs are UNDER cpu-clock sampling — profiled times only.
++          python3 -I docs/perf/p320/p320_driver.py \
++            --bin "$PWD/$SLOT/bin/fp" \
++            --out "$SLOT/profile.jsonl" \
++            --perf "$PERF" \
++            --profile-dir "$PWD/$SLOT/perf/runs" \
++            --reps 16
++          gzip -kf "$SLOT/profile.jsonl"
++          test "$(ls "$SLOT"/perf/runs/*.perf.data | wc -l)" -eq 192
++      - name: Save per-run perf scripts, collapse with DSO tagging, sum per cell (reducer, no inferno collapse)
++        id: collapse
++        if: always() && env.SAMPLING == 'yes'
++        continue-on-error: true
++        run: |
++          set -euo pipefail
++          for sc in grow64 growmix regrow wild phase grow1k; do
++            for arm in sefer mi; do
++              cell="${sc}-${arm}"
++              for rep in $(seq 1 16); do
++                data="$SLOT/perf/runs/$cell.$rep.perf.data"
++                test -s "$data" || { echo "missing $data"; exit 1; }
++                # DEFAULT perf script columns — the (DSO) field is REQUIRED
++                # by the reducer's collapse (kernel frames are tagged _[k]
++                # from their [kernel.…] DSO), never stripped.
++                "$PERF" script -i "$data" \
++                  > "$SLOT/perf_script/$cell.$rep.script.txt" 2> "$SLOT/perf_script/$cell.$rep.script.err"
++                test -s "$SLOT/perf_script/$cell.$rep.script.txt" \
++                  || { echo "empty perf script for $cell.$rep"; exit 1; }
++                rm -f "$SLOT/perf_script/$cell.$rep.script.err"
++                # Cargo-free collapse of the SAVED script (kernel DSO ->
++                # _[k] marker, unresolved kernel addr -> [unknown]_[k]).
++                python3 -I docs/perf/p320/p320_reducer.py --collapse-script \
++                  "$SLOT/folded/runs/$cell.$rep.folded.txt" \
++                  "$SLOT/perf_script/$cell.$rep.script.txt" \
++                  | tee -a "$SLOT/collapse-stats.txt"
++                test -s "$SLOT/folded/runs/$cell.$rep.folded.txt"
++              done
++              # SUM of the cell's 16 per-rep folded files with the
++              # cargo-free reducer's --sum-folded mode (dict stack ->
++              # summed count, sorted stacks) BEFORE any flamegraph/diff
++              # rendering reads it.
++              python3 -I docs/perf/p320/p320_reducer.py --sum-folded \
++                "$SLOT/folded/$cell.folded.txt" \
++                "$SLOT/folded/runs/$cell."*".folded.txt" \
++                | tee -a "$SLOT/collapse-stats.txt"
++              test -s "$SLOT/folded/$cell.folded.txt"
++              echo "collapsed+aggregated $cell ($(wc -l < "$SLOT/folded/$cell.folded.txt") stacks)"
++              # BOTH the raw per-run perf scripts (perf_script/, per-run
++              # ground truth evidence) and the per-rep folded files
++              # (folded/runs/) are RETAINED in the artifact, as are the
++              # per-launch perf.data files — everything re-derivable
++              # offline; nothing here is deleted.
++            done
++          done
++      - name: Perf report tables (reducer-parsed) and top-8 annotate per cell (fp build)
++        id: tables
++        if: always() && env.SAMPLING == 'yes'
++        continue-on-error: true
++        run: |
++          set -euo pipefail
++          FP="$PWD/$SLOT/bin/fp"
++          PLAIN="$PWD/$SLOT/bin/plain"
++          for sc in grow64 growmix regrow wild phase grow1k; do
++            for arm in sefer mi; do
++              cell="${sc}-${arm}"
++              # Top-8 USER symbols are selected from the cell's AGGREGATED
++              # folded profile (sum of all 16 launches: a symbol's self time
++              # is its count as LEAF frame), so the selection is
++              # representative of the whole cell — never the last rep
++              # alone. `perf annotate` itself runs on ONE representative
++              # per-rep perf.data (rep 16, after the schedule's rotation);
++              # the per-rep .data files stay uploaded, so any rep can be
++              # re-annotated offline.
++              data="$SLOT/perf/runs/$cell.16.perf.data"
++              syms=$(awk '{
++                stack = $0; sub(/[[:space:]]+[0-9]+$/, "", stack)
++                n = split(stack, fr, ";")
++                leaf = fr[n]
++                if (leaf ~ /_\[k\]$/) next
++                # perf annotate / objdump take the FUNCTION name: strip the +0xOFF the folded frames carry
++                sub(/\+0x[0-9a-fA-F]+$/, "", leaf)
++                cnt[leaf] += $NF
++              }
++              END { for (s in cnt) printf "%d %s\n", cnt[s], s }' \
++                "$SLOT/folded/$cell.folded.txt" \
++                | sort -k1,1nr -k2,2 | head -8 | sed 's/^[0-9]* //')
++              # saved per-launch report table the reducer PARSES
++              # (dso,symbol -> user/kernel); selection is NOT taken from it
++              "$PERF" report -i "$data" --stdio --no-children \
++                --sort dso,symbol --percent-limit 0 -g none \
++                > "$SLOT/tables/$cell.report.txt" 2>&1
++              grep -c '%' "$SLOT/tables/$cell.report.txt" > /dev/null \
++                || { echo "no rows in $cell report"; exit 1; }
++              # LINE-WISE iteration (while IFS= read -r): demangled symbols
++              # may contain spaces, so `for sym in $syms` word-splitting is
++              # never used; exactly the top-8 lines are consumed.
++              i=0
++              printf '%s\n' "$syms" | while IFS= read -r sym; do
++                [ -n "$sym" ] || continue
++                i=$((i + 1))
++                safe=$(printf '%s' "$sym" | tr -c 'A-Za-z0-9._' '_')
++                # perf annotate on the fp build for this launch's perf.data;
++                # the excerpt is kept ONLY gzipped (no plaintext duplicate)
++                "$PERF" annotate -i "$data" --stdio --percent-limit 0 \
++                  --symbol="$sym" > "$SLOT/annotate/$cell.$i.$safe.txt" \
++                  2> "$SLOT/annotate/$cell.$i.$safe.err" || true
++                if [ -s "$SLOT/annotate/$cell.$i.$safe.txt" ]; then
++                  rm -f "$SLOT/annotate/$cell.$i.$safe.err"
++                  gzip -9f "$SLOT/annotate/$cell.$i.$safe.txt"
++                else
++                  rm -f "$SLOT/annotate/$cell.$i.$safe.txt"
++                  echo "perf annotate produced nothing for '$sym' on $cell (inlined or munged name): $(tail -n1 "$SLOT/annotate/$cell.$i.$safe.err" 2>/dev/null)" \
++                    > "$SLOT/annotate/$cell.$i.$safe.not-annotated.txt"
++                fi
++                # exact no-FP correspondence: PLAIN binary, demangled
++                # (objdump excerpt likewise kept ONLY gzipped)
++                if objdump -d -C --no-show-raw-insn --disassemble="$sym" "$PLAIN" \
++                    > "$SLOT/objdump/$cell.$i.$safe.txt" \
++                    2> "$SLOT/objdump/$cell.$i.$safe.err"; then
++                  rm -f "$SLOT/objdump/$cell.$i.$safe.err"
++                  gzip -9f "$SLOT/objdump/$cell.$i.$safe.txt"
++                elif [ -s "$SLOT/objdump/$cell.$i.$safe.txt" ]; then
++                  gzip -9f "$SLOT/objdump/$cell.$i.$safe.txt"
++                else
++                  rm -f "$SLOT/objdump/$cell.$i.$safe.txt"
++                  echo "objdump --disassemble found no '$sym' in the plain (no-FP) binary (renamed or inlined): $(tail -n1 "$SLOT/objdump/$cell.$i.$safe.err" 2>/dev/null)" \
++                    > "$SLOT/objdump/$cell.$i.$safe.not-found.txt"
++                fi
+               done
++              echo "tables+annotate done for $cell (top-8 from the aggregated folded profile: $(echo "$syms" | tr '\n' ' '))"
+             done
+-            echo "repetition $rep done: $(wc -l < "$out") lines"
+           done
++          # folded/$cell.folded.txt stays PLAINTEXT: it is a REQUIRED input
++          # of the reducer step below (--folded); no .gz duplicate is made.
++      - name: Flamegraphs and normalized diff graphs (installed inferno)
++        id: flames
++        if: always() && env.SAMPLING == 'yes'
++        continue-on-error: true
++        run: |
++          set -euo pipefail
++          for sc in grow64 growmix regrow wild phase grow1k; do
++            for arm in sefer mi; do
++              cell="${sc}-${arm}"
++              inferno-flamegraph --title "$cell cpu-clock self (16 runs summed)" \
++                < "$SLOT/folded/$cell.folded.txt" \
++                > "$SLOT/flamegraph/$cell.svg"
++            done
++            # normalized diff: BASE = sefer folded, SECOND = mi folded;
++            # inferno-diff-folded --normalize equalises totals first, so a
++            # positive folded delta means mi spends MORE there than sefer
++            # (reverse-colored red/blue via --negate).
++            inferno-diff-folded --normalize \
++              "$SLOT/folded/$sc-sefer.folded.txt" \
++              "$SLOT/folded/$sc-mi.folded.txt" \
++              | inferno-flamegraph --negate \
++                --title "$sc normalized diff (base sefer vs second mi; warm = sefer-heavier)" \
++                > "$SLOT/flamegraph/diff/$sc.diff.svg"
++            inferno-diff-folded --normalize \
++              "$SLOT/folded/$sc-sefer.folded.txt" \
++              "$SLOT/folded/$sc-mi.folded.txt" \
++              > "$SLOT/flamegraph/diff/$sc.diff.folded.txt"
++            echo "flamegraphs+diff done for $sc"
++          done
++      - name: Callgrind on the PLAIN build, scale 0.25, single runs (always; 16-rep schedule does NOT apply)
++        id: cg
++        if: always()
++        continue-on-error: true
++        run: |
++          set -uo pipefail
++          PLAIN="$PWD/$SLOT/bin/plain"
++          # Guard: without the plain binary Callgrind obviously cannot run —
++          # record an explicit not-run note (the build step has already
++          # failed the slot) instead of attempting a doomed run.
++          if [ ! -x "$PLAIN" ]; then
++            echo "plain binary missing (build failed earlier in the slot) — Callgrind cannot run; no raw .out evidence produced" \
++              | tee "$SLOT/cg/not-run.txt"
++            exit 0
++          fi
++          failed=0
++          for sc in grow64 growmix regrow wild phase grow1k; do
++            for arm in sefer mi; do
++              tag="cg_${sc}-${arm}"
++              if valgrind --tool=callgrind --cache-sim=yes --dump-instr=yes \
++                  --LL=33554432,16,64 \
++                  --callgrind-out-file="$SLOT/cg/$tag.out" \
++                  "$PLAIN" "$sc" "$arm" 1 0.25 \
++                  > "$SLOT/cg/$tag.judge.json" 2> "$SLOT/cg/$tag.err"; then
++                test "$(grep -c '^{' "$SLOT/cg/$tag.judge.json")" -eq 1 \
++                  || { echo "judge stdout not exactly one JSON record for $tag" | tee -a "$SLOT/cg/$tag.err"; failed=1; }
++                # Deterministic cross-check ONLY: `callgrind_annotate
++                # --auto=no --inclusive=no` prints its per-FUNCTION table
++                # (inclusive cost excluded by the flag); it is bounded to
++                # the header plus the top-8 FUNCTION rows and kept as a
++                # small gzipped artifact, then explicitly RECONCILED with
++                # the raw extractor's selection below (mismatch recorded,
++                # never silently accepted). The instruction-level evidence
++                # is NEVER taken from it — that comes from the raw .out
++                # via the extractor below, and the report must not
++                # overstate the table's role.
++                if callgrind_annotate --auto=no --show=Ir --inclusive=no \
++                    "$SLOT/cg/$tag.out" 2>/dev/null \
++                    | head -n 40 > "$SLOT/cg/$tag.function-table.txt" \
++                    && [ -s "$SLOT/cg/$tag.function-table.txt" ]; then
++                  gzip -9f "$SLOT/cg/$tag.function-table.txt"
++                else
++                  rm -f "$SLOT/cg/$tag.function-table.txt"
++                  echo "callgrind_annotate --inclusive=no table unavailable for $tag (cross-check evidence missing; raw extractor remains authoritative)" \
++                    >> "$SLOT/cg/$tag.err"
++                fi
++                # TOP-8 BY SELF Ir + per-INSTRUCTION annotations from the
++                # RAW callgrind.out — the ACCURATE source — via the tested
++                # extractor's CLI contract `CGOUT OUTDIR PREFIX`. It checks
++                # the uncompressed annotation body is non-empty BEFORE
++                # gzipping and writes explicit .not-annotated.txt reason
++                # files for degenerate slots.
++                if ! python3 -I docs/perf/p320/p320_cg_extract.py \
++                    "$SLOT/cg/$tag.out" "$SLOT/cg" "$tag" \
++                    2>> "$SLOT/cg/$tag.err" | tee "$SLOT/cg/$tag.selection.txt"; then
++                  echo "raw callgrind extraction FAILED for $tag (see .err)" \
++                    | tee -a "$SLOT/cg/$tag.err"
++                  rm -f "$SLOT/cg/$tag.selection.txt"
++                  failed=1
++                fi
++                # TOP-8 RECONCILIATION (names, no cost numbers): each of
++                # the annotate table's top-8 function names must appear
++                # among the raw extractor's per-slot artifacts. Matching
++                # is done on the SAME munging as the extractor
++                # (non [A-Za-z0-9._] -> _, so demangled/angle-bracket
++                # names and spaces are safe) by globbing
++                # `<tag>.<slot>.<safe>.annotation.txt.gz` /
++                # `.not-annotated.txt`. Any divergence is RECORDED in
++                # `$tag.top8-mismatch.txt`; the raw extractor stays
++                # authoritative either way.
++                python3 - "$SLOT/cg/$tag.function-table.txt" "$SLOT/cg" "$tag" <<'PYEOF' || true
++          import glob, os, re, sys
++          ft, outdir, tag = sys.argv[1], sys.argv[2], sys.argv[3]
++          if not os.path.exists(ft):        # table unavailable: nothing to reconcile
++              sys.exit(0)
++          rows = []
++          with open(ft, encoding="utf8", errors="replace") as f:
++              for line in f:
++                  m = re.match(r"^\s*[\d,]+ \(\s*[\d.]+%\)\s+(\S.*)$", line)
++                  if m:
++                      # name = everything before the trailing ` [file]` column
++                      rows.append(re.split(r"\s+\[", m.group(1))[0].strip())
++          top = rows[:8]
++          missing = []
++          safe = lambda s: re.sub(r"[^A-Za-z0-9._]", "_", s)
++          for n in top:
++              hits = glob.glob(os.path.join(outdir, f"{tag}.*.{safe(n)}.annotation.txt.gz")) \
++                   + glob.glob(os.path.join(outdir, f"{tag}.*.{safe(n)}.not-annotated.txt"))
++              if not hits:
++                  missing.append(n)
++          if missing:
++              with open(os.path.join(outdir, tag + ".top8-mismatch.txt"), "w",
++                        encoding="utf8") as f:
++                  f.write("callgrind_annotate --auto=no --inclusive=no table functions "
++                          "absent from the raw extractor's top-8 selection: "
++                          + ", ".join(missing) + "\n")
++              print(f"{tag}: top8 cross-check MISMATCH: "
++                    f"{len(missing)} table function(s) not selected by the raw extractor",
++                    file=sys.stderr)
++          else:
++              print(f"{tag}: top8 cross-check ok "
++                    f"({len(top)} table functions all present in the raw extractor selection)")
++          PYEOF
++              else
++                echo "callgrind run FAILED for $tag: $(tail -n1 "$SLOT/cg/$tag.err" 2>/dev/null || echo unknown error)" \
++                  | tee "$SLOT/cg/$tag.not-run.txt"
++                failed=1
++              fi
++              # compress the raw Callgrind .out IN PLACE (no plaintext dup);
++              # retained as .out.gz so everything is re-derivable offline.
++              if [ -s "$SLOT/cg/$tag.out" ]; then gzip -9f "$SLOT/cg/$tag.out"; fi
++              echo "callgrind $tag done"
++            done
++          done
++          exit "$failed"
++      - name: Record campaign step outcomes (machine.txt, unique keys)
++        id: outcomes
++        if: always()
++        env:
++          SELFTEST: ${{ steps.selftest.outcome }}
++          PREFLIGHT: ${{ steps.preflight.outcome }}
++          TIMED: ${{ steps.timed.outcome }}
++          PROFILED: ${{ steps.profiled.outcome }}
++          COLLAPSE: ${{ steps.collapse.outcome }}
++          TABLES: ${{ steps.tables.outcome }}
++          FLAMES: ${{ steps.flames.outcome }}
++          CG: ${{ steps.cg.outcome }}
++        run: |
++          set -uo pipefail
++          {
++            echo "tool selftest step: ${SELFTEST:-skipped}"
++            echo "preflight step: ${PREFLIGHT:-skipped}"
++            echo "timed campaign step: ${TIMED:-skipped}"
++            echo "profiled campaign step: ${PROFILED:-skipped}"
++            echo "collapse step: ${COLLAPSE:-skipped}"
++            echo "tables+annotate step: ${TABLES:-skipped}"
++            echo "flamegraph step: ${FLAMES:-skipped}"
++            echo "callgrind step: ${CG:-skipped}"
++          } | tee -a "$SLOT/machine.txt"
++          # Step outcomes for the gate; the reducer consumes machine.txt's
++          # recorded outcomes for its report ONLY (they never upgrade a
++          # failure to green — the gate below re-asserts them).
++          for pair in "selftest=$SELFTEST" "preflight=$PREFLIGHT" "timed=$TIMED" "profiled=$PROFILED" "collapse=$COLLAPSE" "tables=$TABLES" "flames=$FLAMES" "cg=$CG"; do
++            echo "${pair%%=*}=${pair#*=}" >> "$GITHUB_OUTPUT"
++          done
++      - name: Reduce, report, strict re-check (never masks a failure; selftest ran earlier)
++        id: reduce
++        if: always()
++        run: |
++          set -uo pipefail
++          python3 -I docs/perf/p320/p320_reducer.py --selftest
++          REDUCE_ARGS=(--folded "$SLOT/folded" --reports "$SLOT/tables"
++                       --annotate "$SLOT/annotate" --objdump "$SLOT/objdump"
++                       --cg-annotate "$SLOT/cg"
++                       --report "$SLOT/p320_report.md" --csv "$SLOT/p320_summary.csv")
++          if [ -s "$SLOT/raw.jsonl.gz" ]; then
++            if [ -s "$SLOT/profile.jsonl.gz" ]; then
++              PARGS=(--profile "$SLOT/profile.jsonl.gz")
++            else
++              PARGS=()
++            fi
++            if python3 -I docs/perf/p320/p320_reducer.py "$SLOT/raw.jsonl.gz" \
++                "${PARGS[@]}" "${REDUCE_ARGS[@]}" \
++                > "$SLOT/p320_report.stdout.md"; then
++              python3 -I docs/perf/p320/p320_reducer.py "$SLOT/raw.jsonl.gz" \
++                "${PARGS[@]}" --check "${REDUCE_ARGS[@]}"
++            else
++              # reducer failed on existing raw data: write the explicit
++              # diagnostic report, then RE-FAIL — never mask.
++              rc=$?
++              {
++                echo "# P320 slot — PARTIAL DIAGNOSTIC REPORT"
++                echo ""
++                echo "- the reducer FAILED (rc=$rc) on the timed campaign;"
++                echo "  no statistics are trustworthy from this slot."
++                echo "- raw.jsonl.gz and profile.jsonl.gz (if present) ARE in the artifact."
++                echo "- machine.txt records every campaign step outcome and the sampling state."
++                echo "- kptr / kernel-symbol availability: $(grep '^sampling:' "$SLOT/machine.txt" 2>/dev/null | tail -n1 || echo unknown)"
++                echo "- Callgrind evidence: $(ls "$SLOT"/cg/*.out.gz 2>/dev/null | wc -l) raw .out.gz, $(ls "$SLOT"/cg/*.annotation.txt.gz 2>/dev/null | wc -l) extracted top-8 annotation sets."
++              } > "$SLOT/p320_report.md"
++              cat "$SLOT/p320_report.md"
++              exit "$rc"
++            fi
++          else
++            # Raw timed JSONL ABSENT: never skip silently — an explicit
++            # partial/diagnostic report documents exactly what ran (and a
++            # partial CSV placeholder keeps the artifact shape stable).
++            # NO fake raw input is ever created.
++            {
++              echo "# P320 slot — PARTIAL DIAGNOSTIC REPORT (no timed campaign)"
++              echo ""
++              echo "- TIMED raw.jsonl(.gz) ABSENT: the reducer's contract"
++              echo "  requires it as its positional input, so no statistics"
++              echo "  were computed and the campaign cannot be validated."
++              echo "- preflight probe: $(grep '^preflight:' "$SLOT/machine.txt" 2>/dev/null | tail -n1 || echo 'no preflight record')"
++              echo "- sampling: $(grep '^sampling:' "$SLOT/machine.txt" 2>/dev/null | tail -n1 || echo unknown)"
++              if [ -s "$SLOT/perf_fallback.txt" ]; then
++                echo "- perf fallback reason (incl. kptr/kernel-symbol state): $(head -n1 "$SLOT/perf_fallback.txt")"
++              fi
++              echo "- campaign step outcomes are recorded in machine.txt (uploaded)."
++              echo "- Callgrind evidence (always-run fallback profiler): $(ls "$SLOT"/cg/*.out.gz 2>/dev/null | wc -l) raw .out.gz, $(ls "$SLOT"/cg/*.annotation.txt.gz 2>/dev/null | wc -l) top-8 extraction sets, $(ls "$SLOT"/cg/*.function-table.txt.gz 2>/dev/null | wc -l) callgrind_annotate --auto=no --inclusive=no function tables, and $(ls "$SLOT"/cg/*.top8-mismatch.txt 2>/dev/null | wc -l) recorded top-8 cross-check mismatches."
++              echo "- present evidence directories:"
++              for d in perf perf_script folded tables annotate objdump cg flamegraph; do
++                [ -d "$SLOT/$d" ] && echo "  - $d/: $(find "$SLOT/$d" -type f | wc -l) files"
++              done
++              echo "- unresolved-frame and kernel-DSO accounting lives in the"
++              echo "  reducer report/CSV when they were produced; the raw"
++              echo "  perf_script/ outputs are the per-run ground truth."
++            } > "$SLOT/p320_report.md"
++            : > "$SLOT/p320_summary.csv"
++            cat "$SLOT/p320_report.md"
++          fi
++      - name: Hash and sanitise the evidence
++        if: always()
++        run: |
++          set -euo pipefail
++          cd "$SLOT"
++          # cg/ holds the raw extractor's top-8 per-function
++          # per-instruction .annotation.txt.gz excerpts (or
++          # .not-annotated/.not-run reasons), the callgrind_annotate
++          # --auto=no --inclusive=no .function-table.txt.gz cross-check
++          # tables (header + top-8 rows), any .top8-mismatch.txt
++          # reconciliation records, and the .out.gz raw evidence.
++          { sha256sum machine.txt raw.jsonl.gz p320_report.md p320_summary.csv \
++              preflight.txt perf_fallback.txt selftest.txt collapse-stats.txt \
++              2>/dev/null || true; } > sha256.txt
++          [ -f profile.jsonl.gz ] && sha256sum profile.jsonl.gz >> sha256.txt
++          sha256sum bin/plain bin/fp > binary.sha256
++          cat sha256.txt binary.sha256
++      - name: Gate — re-fail the job if any recorded step (selftest, preflight, campaign, sampling, Callgrind) or the reducer failed
++        if: always()
++        env:
++          SAMPLING: ${{ env.SAMPLING }}
++          SELFTEST: ${{ steps.outcomes.outputs.selftest }}
++          PREFLIGHT: ${{ steps.outcomes.outputs.preflight }}
++          TIMED: ${{ steps.outcomes.outputs.timed }}
++          PROFILED: ${{ steps.outcomes.outputs.profiled }}
++          COLLAPSE: ${{ steps.outcomes.outputs.collapse }}
++          TABLES: ${{ steps.outcomes.outputs.tables }}
++          FLAMES: ${{ steps.outcomes.outputs.flames }}
++          CG: ${{ steps.outcomes.outputs.cg }}
++          REDUCE: ${{ steps.reduce.outcome }}
++        run: |
++          set -uo pipefail
++          # NEVER MASK a failure: this gate is the LAST step before upload
++          # and re-fails the job for any earlier failure even though every
++          # downstream step ran (Callgrind, partial diagnostic report,
++          # hashing, upload included).
++          rc=0
++          # SAMPLING=no means the probe could not enable cpu-clock: the
++          # profiled campaign and the sampling-only steps (collapse, tables,
++          # flames) are then EXPECTED to be `skipped` — an allowed fallback
++          # state, not a failure (Callgrind is the fallback profiler and its
++          # outcome is still gated). `skipped` fails the gate only when
++          # SAMPLING=yes; failed/cancelled outcomes always fail, for every
++          # gated step.
++          SAMPLING_EXPECTED=${SAMPLING:-yes}
++          for pair in "selftest:$SELFTEST" "preflight:$PREFLIGHT" "timed:$TIMED" "profiled:$PROFILED" "collapse:$COLLAPSE" "tables:$TABLES" "flames:$FLAMES" "cg:$CG" "reducer:$REDUCE"; do
++            name="${pair%%:*}"; s="${pair#*:}"
++            case " $name " in
++              " profiled "|" collapse "|" tables "|" flames ")
++                if [ "$s" = skipped ] && [ "$SAMPLING_EXPECTED" != yes ]; then
++                  echo "sampling step allowed-skipped (SAMPLING=$SAMPLING_EXPECTED): $name"; continue
++                fi ;;
++            esac
++            if [ "$s" != success ] && [ "$s" != "" ]; then
++              echo "step did not succeed: $name ($s)"; rc=1
++            fi
++          done
++          exit "$rc"
+       - name: Upload the raw evidence
+         if: always()
+         uses: actions/upload-artifact@v6
+         with:
+-          name: g1-leafpool-paired-${{ github.run_id }}
++          name: p320-slot-${{ github.run_id }}
+           path: |
+-            target/g1-leafpool-paired/raw.jsonl
+-            target/g1-leafpool-paired/value-*.txt
+-            target/g1-leafpool-paired/bin.sha256
++            target/p320-slot/raw.jsonl.gz
++            target/p320-slot/profile.jsonl.gz
++            target/p320-slot/machine.txt
++            target/p320-slot/selftest.txt
++            target/p320-slot/collapse-stats.txt
++            target/p320-slot/preflight.txt
++            target/p320-slot/perf_fallback.txt
++            target/p320-slot/perf/
++            target/p320-slot/perf_script/
++            target/p320-slot/bin.sha256
++            target/p320-slot/sha256.txt
++            target/p320-slot/binary.sha256
++            target/p320-slot/p320_report.md
++            target/p320-slot/p320_summary.csv
++            target/p320-slot/folded/
++            target/p320-slot/tables/
++            target/p320-slot/annotate/
++            target/p320-slot/objdump/
++            target/p320-slot/cg/
++            target/p320-slot/flamegraph/
+           retention-days: 30
