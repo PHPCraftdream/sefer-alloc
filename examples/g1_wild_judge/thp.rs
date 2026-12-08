@@ -8,6 +8,39 @@
 //! - `sefer_thp4`: `huge_page_mode(Always).huge_page_block_min_bytes(4 << 20)`
 //! - `sefer_rm1` / `sefer_rm4`: matching minimum, plus PayloadPrefix and
 //!   ReallocMoveOnly origins.
+//! - `sefer_noadv` (task #353): ONLY `huge_page_origins(ReallocMoveOnly)`.
+//! - `sefer_off` (task #353): ONLY `huge_page_mode(Off)`.
+//!
+//! ## Where ReallocMoveOnly actually activates (source refs)
+//!
+//! - Origin filter, before any mapping touch or syscall:
+//!   `crates/core/sefer-alloc-core/src/alloc_core/alloc_core/mem/advise_fresh_large.rs`
+//!   (lines ~99-106): under `ReallocMoveOnly` only
+//!   `ReservationOrigin::ReallocMove` reservations proceed; the Alloc origin
+//!   attempts neither positive advice nor a `MADV_NOHUGEPAGE` pin — this is
+//!   what the `alloc.attempts == 0` oracle pins.
+//! - Eligibility (requested size >= `min_bytes`) and Off/min gates:
+//!   `crates/core/sefer-policy/src/policy/large_thp_runtime/thp_advice.rs`
+//!   (`ThpAdvice::eligible`, lines ~52-57) and `advise_fresh_large.rs`
+//!   (Off pin ~130-137, minimum gate ~138+). Eligibility is per FRESH MOVE
+//!   destination: a realloc whose growth still fits its span may extend in
+//!   place, creating no fresh destination and no advice opportunity, and the
+//!   Large cache may serve a moving call from a reused mapping — so
+//!   eligibility does not imply every realloc call advises.
+//! - Advice rounding: on an eligible FRESH move destination the advised
+//!   prefix is the 2 MiB-rounded-down prefix of its span,
+//!   `floor(min(span, share*span, budget) / GRANULE) * GRANULE` with
+//!   `GRANULE = 2 MiB` (`ThpAdvice::extent`, thp_advice.rs lines ~19-45), so
+//!   an `sefer_rm1` 1 MiB request is ELIGIBLE but advises nothing until its
+//!   span covers a whole 2 MiB huge page; rm4 needs 4 MiB.
+//! - The mappings come from the Large cache's fresh Large reservations
+//!   (`crates/core/sefer-alloc-core/src/alloc_core/large/`,
+//!   `advise_fresh_large` called from `alloc_core_large.rs`).
+//!
+//! `sefer_off` on Linux publishes an explicit Off tuple (write-once, first
+//! config with a THP knob wins — `lifecycle.rs` line ~221), so
+//! `advise_fresh_large` pins `MADV_NOHUGEPAGE` per fresh Large mapping and
+//! never advises (Off branch) — both telemetry attempt counts stay 0.
 //!
 //! ## Feature availability (mirrors `p313_fault_probe/thp.rs`)
 //!
@@ -93,10 +126,28 @@ pub const RM4_CONFIG: LargeCacheConfig = BASE_CONFIG
     .huge_page_extent(ThpExtent::PayloadPrefix)
     .huge_page_origins(ThpOrigins::ReallocMoveOnly);
 
-/// Requested gradient parameter set (the shipped default, as in P315).
-pub const REQUESTED_GRADIENT: LargeThpGradient = LargeThpGradient::CAUTIOUS;
-/// Requested budget: the default (unlimited) — no extra knob is set.
-pub const REQUESTED_BUDGET_BYTES: usize = 0;
+/// `sefer_noadv` (task #353): `sefer` config + ONLY
+/// `huge_page_origins(ReallocMoveOnly)` — every other knob stays at its
+/// shipped default, so `mode` resolves to the platform default of
+/// [`ThpTuple::DEFAULT`] (Always on Linux with `alloc-decommit`, Off
+/// elsewhere) and `min_bytes` to the shipped 8 MiB. Expected ReallocMoveOnly
+/// activation on Linux: only realloc-move Large reservations of at least
+/// 8 MiB requested size are advised (`ThpAdvice::eligible`), the advised
+/// prefix is the 2 MiB-granule floor (`ThpAdvice::extent`, `GRANULE`), and the
+/// fresh-allocation origin attempts NEITHER advice nor a `MADV_NOHUGEPAGE`
+/// pin (origin filter at the top of `advise_fresh_large`) — the telemetry
+/// oracle below pins `alloc.attempts == 0` on exactly that filter
+/// (`crates/core/sefer-alloc-core/src/alloc_core/alloc_core/mem/
+/// advise_fresh_large.rs`, origin filter lines ~99-106).
+pub const NOADV_CONFIG: LargeCacheConfig =
+    BASE_CONFIG.huge_page_origins(ThpOrigins::ReallocMoveOnly);
+
+/// `sefer_off` (task #353): `sefer` config + ONLY `huge_page_mode(Off)`.
+/// On Linux this publishes an explicit Off tuple write-once, so
+/// `advise_fresh_large` pins `MADV_NOHUGEPAGE` on every fresh Large mapping
+/// and never issues positive advice (Off branch, lines ~130-137) — the
+/// telemetry oracle therefore requires BOTH origin attempt counts to stay 0.
+pub const OFF_CONFIG: LargeCacheConfig = BASE_CONFIG.huge_page_mode(LargeThpMode::Off);
 
 /// The two THP-arm allocators (const `with_config`, like P315's static).
 pub static SEFER_THP2: sefer_alloc::SeferAlloc = sefer_alloc::SeferAlloc::with_config(THP2_CONFIG);
@@ -104,6 +155,15 @@ pub static SEFER_THP4: sefer_alloc::SeferAlloc = sefer_alloc::SeferAlloc::with_c
 
 pub static SEFER_RM1: sefer_alloc::SeferAlloc = sefer_alloc::SeferAlloc::with_config(RM1_CONFIG);
 pub static SEFER_RM4: sefer_alloc::SeferAlloc = sefer_alloc::SeferAlloc::with_config(RM4_CONFIG);
+
+/// Requested gradient parameter set (the shipped default, as in P315).
+pub const REQUESTED_GRADIENT: LargeThpGradient = LargeThpGradient::CAUTIOUS;
+/// Requested budget: the default (unlimited) — no extra knob is set.
+pub const REQUESTED_BUDGET_BYTES: usize = 0;
+
+pub static SEFER_NOADV: sefer_alloc::SeferAlloc =
+    sefer_alloc::SeferAlloc::with_config(NOADV_CONFIG);
+pub static SEFER_OFF: sefer_alloc::SeferAlloc = sefer_alloc::SeferAlloc::with_config(OFF_CONFIG);
 
 /// Dispatch THP-arm allocation through its configured allocator.
 ///
@@ -127,6 +187,14 @@ pub(super) unsafe fn alloc(arm: super::Arm, layout: std::alloc::Layout) -> *mut 
         super::Arm::SeferRm4 => {
             // SAFETY: forwarded from this function's caller.
             unsafe { SEFER_RM4.alloc(layout) }
+        }
+        super::Arm::SeferNoadv => {
+            // SAFETY: forwarded from this function's caller.
+            unsafe { SEFER_NOADV.alloc(layout) }
+        }
+        super::Arm::SeferOff => {
+            // SAFETY: forwarded from this function's caller.
+            unsafe { SEFER_OFF.alloc(layout) }
         }
         _ => unreachable!("not a THP arm"),
     }
@@ -154,6 +222,14 @@ pub(super) unsafe fn dealloc(arm: super::Arm, ptr: *mut u8, layout: std::alloc::
         super::Arm::SeferRm4 => {
             // SAFETY: guaranteed by this function's caller.
             unsafe { SEFER_RM4.dealloc(ptr, layout) }
+        }
+        super::Arm::SeferNoadv => {
+            // SAFETY: guaranteed by this function's caller.
+            unsafe { SEFER_NOADV.dealloc(ptr, layout) }
+        }
+        super::Arm::SeferOff => {
+            // SAFETY: guaranteed by this function's caller.
+            unsafe { SEFER_OFF.dealloc(ptr, layout) }
         }
         _ => unreachable!("not a THP arm"),
     }
@@ -188,6 +264,14 @@ pub(super) unsafe fn realloc(
             // SAFETY: guaranteed by this function's caller.
             unsafe { SEFER_RM4.realloc(ptr, layout, new_size) }
         }
+        super::Arm::SeferNoadv => {
+            // SAFETY: guaranteed by this function's caller.
+            unsafe { SEFER_NOADV.realloc(ptr, layout, new_size) }
+        }
+        super::Arm::SeferOff => {
+            // SAFETY: guaranteed by this function's caller.
+            unsafe { SEFER_OFF.realloc(ptr, layout, new_size) }
+        }
         _ => unreachable!("not a THP arm"),
     }
 }
@@ -199,11 +283,12 @@ pub fn fresh_advice_snapshot() -> FreshAdviceSnapshot {
     sefer_alloc::AllocCore::dbg_thp_fresh_advice_telemetry()
 }
 
-/// Capture the RM-only pre-workload telemetry snapshot immediately before timing.
+/// Capture the pre-workload telemetry snapshot immediately before timing
+/// (RM arms and the task-#353 `sefer_noadv` / `sefer_off` arms).
 pub fn fresh_advice_start(arm: super::Arm) -> Option<FreshAdviceSnapshot> {
     #[cfg(feature = "bench-internals")]
     {
-        if matches!(arm, super::Arm::SeferRm1 | super::Arm::SeferRm4) {
+        if telemetry_arm(arm) {
             return Some(fresh_advice_snapshot());
         }
     }
@@ -211,16 +296,29 @@ pub fn fresh_advice_start(arm: super::Arm) -> Option<FreshAdviceSnapshot> {
     None
 }
 
-/// Produce the RM-only telemetry value after the scenario timer has stopped.
+/// The arms that append `fresh_advice_telemetry` (null without
+/// `bench-internals`).
+fn telemetry_arm(arm: super::Arm) -> bool {
+    matches!(
+        arm,
+        super::Arm::SeferRm1 | super::Arm::SeferRm4 | super::Arm::SeferNoadv | super::Arm::SeferOff
+    )
+}
+
+/// Produce the telemetry value after the scenario timer has stopped. The
+/// `sefer_off` oracle additionally requires the realloc_move attempt count to
+/// be 0 (Off never advises); the RM and noadv arms keep the original
+/// alloc-only requirement, unchanged.
 pub fn fresh_advice_finish(arm: super::Arm, pre: Option<FreshAdviceSnapshot>) -> String {
-    if !matches!(arm, super::Arm::SeferRm1 | super::Arm::SeferRm4) {
+    if !telemetry_arm(arm) {
         return String::new();
     }
+    let strict_realloc_move = matches!(arm, super::Arm::SeferOff);
     #[cfg(feature = "bench-internals")]
     {
         let post = fresh_advice_snapshot();
         match pre {
-            Some(before) => match fresh_advice_json(before, post) {
+            Some(before) => match fresh_advice_json(before, post, strict_realloc_move) {
                 Ok(json) => json,
                 Err(error) => super::thp_die(&error),
             },
@@ -229,7 +327,7 @@ pub fn fresh_advice_finish(arm: super::Arm, pre: Option<FreshAdviceSnapshot>) ->
     }
     #[cfg(not(feature = "bench-internals"))]
     {
-        let _ = pre;
+        let _ = (pre, strict_realloc_move);
         "null".to_string()
     }
 }
@@ -238,6 +336,7 @@ pub fn fresh_advice_finish(arm: super::Arm, pre: Option<FreshAdviceSnapshot>) ->
 pub fn fresh_advice_json(
     pre: FreshAdviceSnapshot,
     post: FreshAdviceSnapshot,
+    strict_realloc_move: bool,
 ) -> Result<String, String> {
     let delta = |origin: usize, field: usize, label: &str| {
         post[origin][field]
@@ -251,6 +350,11 @@ pub fn fresh_advice_json(
     if alloc_attempts != 0 {
         return Err(format!(
             "fresh_advice_telemetry: alloc attempts must be 0, got {alloc_attempts}"
+        ));
+    }
+    if strict_realloc_move && move_attempts != 0 {
+        return Err(format!(
+            "fresh_advice_telemetry: realloc_move attempts must be 0, got {move_attempts}"
         ));
     }
     Ok(format!(
@@ -301,44 +405,100 @@ fn counter_delta(name: &str, post: u64, pre: u64) -> Result<u64, String> {
 }
 
 pub(super) fn config_json(arm: super::Arm, baseline: ThpBaseline) -> Result<String, String> {
-    let (config, min_bytes, origins, include_extent_origins) = match arm {
-        super::Arm::SeferThp2 => (&THP2_CONFIG, 2 << 20, ThpOrigins::Both, false),
-        super::Arm::SeferThp4 => (&THP4_CONFIG, 4 << 20, ThpOrigins::Both, false),
-        super::Arm::SeferRm1 => (&RM1_CONFIG, 1 << 20, ThpOrigins::ReallocMoveOnly, true),
-        super::Arm::SeferRm4 => (&RM4_CONFIG, 4 << 20, ThpOrigins::ReallocMoveOnly, true),
+    // The EXPECTED (requested) tuple is constructed INDEPENDENTLY of the
+    // config resolver, per arm — comparing it against
+    // `config.dbg_resolved_thp_tuple()` is a genuine strict config oracle,
+    // not a tautology. Existing arms keep their pre-#353 hand-built tuples
+    // (byte-identical JSON); the new arms are `ThpTuple::DEFAULT` with
+    // exactly one knob overridden, mirroring their configs.
+    let (config, requested, include_extent_origins) = match arm {
+        super::Arm::SeferThp2 => (
+            &THP2_CONFIG,
+            ThpTuple {
+                mode: LargeThpMode::Always,
+                min_bytes: 2 << 20,
+                budget_bytes: REQUESTED_BUDGET_BYTES,
+                gradient: REQUESTED_GRADIENT,
+                extent: ThpExtent::PayloadPrefix,
+                origins: ThpOrigins::Both,
+            },
+            false,
+        ),
+        super::Arm::SeferThp4 => (
+            &THP4_CONFIG,
+            ThpTuple {
+                mode: LargeThpMode::Always,
+                min_bytes: 4 << 20,
+                budget_bytes: REQUESTED_BUDGET_BYTES,
+                gradient: REQUESTED_GRADIENT,
+                extent: ThpExtent::PayloadPrefix,
+                origins: ThpOrigins::Both,
+            },
+            false,
+        ),
+        super::Arm::SeferRm1 => (
+            &RM1_CONFIG,
+            ThpTuple {
+                mode: LargeThpMode::Always,
+                min_bytes: 1 << 20,
+                budget_bytes: REQUESTED_BUDGET_BYTES,
+                gradient: REQUESTED_GRADIENT,
+                extent: ThpExtent::PayloadPrefix,
+                origins: ThpOrigins::ReallocMoveOnly,
+            },
+            true,
+        ),
+        super::Arm::SeferRm4 => (
+            &RM4_CONFIG,
+            ThpTuple {
+                mode: LargeThpMode::Always,
+                min_bytes: 4 << 20,
+                budget_bytes: REQUESTED_BUDGET_BYTES,
+                gradient: REQUESTED_GRADIENT,
+                extent: ThpExtent::PayloadPrefix,
+                origins: ThpOrigins::ReallocMoveOnly,
+            },
+            true,
+        ),
+        // Task #353: both new arms publish the FULL six-key tuple. `sefer_noadv`
+        // sets only the origins knob (mode/min/budget/gradient/extent resolve to
+        // the shipped defaults, i.e. Always/8 MiB on Linux), `sefer_off` sets
+        // only `huge_page_mode(Off)`.
+        super::Arm::SeferNoadv => (
+            &NOADV_CONFIG,
+            ThpTuple {
+                origins: ThpOrigins::ReallocMoveOnly,
+                ..ThpTuple::DEFAULT
+            },
+            true,
+        ),
+        super::Arm::SeferOff => (
+            &OFF_CONFIG,
+            ThpTuple {
+                mode: LargeThpMode::Off,
+                ..ThpTuple::DEFAULT
+            },
+            true,
+        ),
         _ => return Ok(String::new()),
     };
-    verify_and_json(
-        config,
-        min_bytes,
-        ThpExtent::PayloadPrefix,
-        origins,
-        include_extent_origins,
-        baseline,
-    )
+    verify_and_json(config, requested, include_extent_origins, baseline)
 }
 
-/// Post-run verification + `thp_config` JSON string for one THP arm
-/// (`min_bytes` = 2 MiB or 4 MiB per arm). Fails (Err) when the resolved
-/// tuple, the runtime read-back tuple, or either conflict delta disagrees
-/// with the requested config. All deltas use checked subtraction. Called
-/// strictly OUTSIDE the timed region, after the workload.
+/// Post-run verification + `thp_config` JSON string for one THP arm. The
+/// REQUESTED tuple is built independently per arm in [`config_json`]
+/// (hand-built constants / `ThpTuple::DEFAULT` overrides) and compared
+/// against the config-resolved tuple (`dbg_resolved_thp_tuple`); the runtime
+/// read-back tuple is then compared against the resolved one. Fails (Err)
+/// when the resolved tuple, the runtime read-back tuple, or either conflict
+/// delta disagrees with the requested config. All deltas use checked
+/// subtraction. Called strictly OUTSIDE the timed region, after the workload.
 pub fn verify_and_json(
     config: &LargeCacheConfig,
-    requested_min_bytes: usize,
-    expected_extent: ThpExtent,
-    expected_origins: ThpOrigins,
+    requested: ThpTuple,
     include_extent_origins: bool,
     pre: ThpBaseline,
 ) -> Result<String, String> {
-    let requested = ThpTuple {
-        mode: LargeThpMode::Always,
-        min_bytes: requested_min_bytes,
-        budget_bytes: REQUESTED_BUDGET_BYTES,
-        gradient: REQUESTED_GRADIENT,
-        extent: expected_extent,
-        origins: expected_origins,
-    };
     let resolved = config.dbg_resolved_thp_tuple();
     let process = ThpRuntime::current();
     let post = baseline();
