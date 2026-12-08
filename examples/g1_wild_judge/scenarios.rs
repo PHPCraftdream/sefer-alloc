@@ -1,0 +1,358 @@
+//! Scenario helpers and workloads of the G1 wild judge, extracted verbatim
+//! from `enabled.rs` (no behavior change for the existing scenarios), plus the
+//! task-#353 scenarios `large_dense` and `vecgrow`.
+//!
+//! The private items of the parent module ([`super::Run`], [`super::GIB`],
+//! [`super::WILD_CAP`], the `smaps`/`metrics` modules) are visible here
+//! because this module is a child of `enabled`.
+
+use std::time::Instant;
+
+use super::{Blocks, Run, GIB, WILD_CAP};
+
+/// One `WJ_SEGMODEL`/smaps sample point; shared by every scenario phase.
+pub(super) fn sample_smaps(run: &mut Run) {
+    if super::smaps::sample() {
+        run.smaps_errors += 1;
+    }
+}
+
+/// 4 KiB page step of `large_dense` and `vecgrow` (one deterministic byte per
+/// page, folded into `checksum` identically on every arm).
+const PAGE: usize = 4 << 10;
+
+/// Write one deterministic byte (the low byte of the page index) at the start
+/// of every 4 KiB page covering the byte range `[from, to)` of block `p`, and
+/// fold each written value into `run.sum` (so the checksum includes the touch
+/// pattern; the values are WRITTEN constants, never read-back memory, and are
+/// therefore identical across arms). The tail start `from` must be a page
+/// boundary or the offset one past the end of the previously touched prefix.
+fn touch_pages(run: &mut Run, p: *mut u8, from: usize, to: usize) {
+    let first = from.div_ceil(PAGE);
+    let last = to.div_ceil(PAGE);
+    for j in first..last {
+        let v = j as u8;
+        // SAFETY: `j * PAGE < to` (loop bound), so the byte is inside the
+        // live block of at least `to` bytes.
+        unsafe {
+            p.add(j * PAGE).write_volatile(v);
+        }
+        run.sum = run.sum.wrapping_add(u64::from(v));
+    }
+}
+
+pub(super) struct Rng(pub(super) u64);
+
+impl Rng {
+    fn next(&mut self) -> u64 {
+        let mut x = self.0;
+        x ^= x >> 12;
+        x ^= x << 25;
+        x ^= x >> 27;
+        self.0 = x;
+        x.wrapping_mul(0x2545_F491_4F6C_DD1D)
+    }
+    pub(super) fn below(&mut self, n: usize) -> usize {
+        (((self.next() >> 32) * n as u64) >> 32) as usize
+    }
+    /// Log-uniform in `[lo, hi]`.
+    pub(super) fn log_size(&mut self, lo: usize, hi: usize) -> usize {
+        let (a, b) = ((lo as f64).ln(), (hi as f64).ln());
+        let u = (self.next() >> 11) as f64 / (1u64 << 53) as f64;
+        ((a + (b - a) * u).exp() as usize).clamp(lo, hi)
+    }
+}
+
+/// Heavy tail: 70 % 8..256 B, 20 % 256 B..32 KiB, 9 % 32 KiB..1 MiB, 1 % 1..4 MiB.
+fn wild_size(r: &mut Rng) -> usize {
+    match r.below(100) {
+        0..=69 => r.log_size(8, 256),
+        70..=89 => r.log_size(256, 32 << 10),
+        90..=98 => r.log_size(32 << 10, 1 << 20),
+        _ => r.log_size(1 << 20, 4 << 20),
+    }
+}
+
+fn phase_size(r: &mut Rng, phase: usize) -> usize {
+    match phase % 3 {
+        0 => r.log_size(8, 64),
+        1 => r.log_size(1 << 10, 16 << 10),
+        _ => r.log_size(64 << 10, 1 << 20),
+    }
+}
+
+pub(super) fn grow_fixed(run: &mut Run, size: usize, target: f64) {
+    let n = (target / size as f64) as usize;
+    let mut v = Vec::with_capacity(n);
+    for _ in 0..n {
+        v.push(run.alloc(size));
+    }
+    // AO-1 path-activation oracle (`WJ_ORDER=1`, off in timed runs): the share of consecutive allocations whose address step is `+size`.
+    if std::env::var_os("WJ_ORDER").is_some() {
+        let up = v
+            .windows(2)
+            .filter(|w| w[1] as usize == w[0] as usize + size)
+            .count();
+        eprintln!(
+            "order: {up} of {} steps are +{size} B",
+            v.len().saturating_sub(1)
+        );
+    }
+    // P316: unified sample at the grow/fill peak (live maximum of the phase); `smaps::sample` also updates `ANON_HUGE_PEAK` from the same observed value.
+    sample_smaps(run);
+    for p in v {
+        run.free(p, size);
+    }
+}
+
+pub(super) fn shuffle<T>(r: &mut Rng, v: &mut [T]) {
+    for i in (1..v.len()).rev() {
+        v.swap(i, r.below(i + 1));
+    }
+}
+
+pub(super) fn grow_mix(run: &mut Run, r: &mut Rng, target: f64, v: &mut Blocks) {
+    while (run.live as f64) < target {
+        let s = r.log_size(16, 4096);
+        v.push((run.alloc(s), s));
+    }
+}
+
+pub(super) fn free_all(run: &mut Run, v: Blocks) {
+    // P316: unified sample at the live peak (before any free of the teardown); `smaps::sample` also updates `ANON_HUGE_PEAK`.
+    sample_smaps(run);
+    let t = run.prof.is_some().then(Instant::now);
+    run.teardown = true;
+    let n = v.len() as u64;
+    for (p, s) in v {
+        run.free(p, s);
+    }
+    run.teardown = false;
+    if let (Some(f), Some(t)) = (run.prof.as_mut(), t) {
+        f.teardown.0 += t.elapsed().as_nanos() as u64;
+        f.teardown.1 += n;
+    }
+}
+
+pub(super) fn wild(run: &mut Run, r: &mut Rng, scale: f64, phased: bool) {
+    let slots = 50_000usize;
+    let ops = (1_000_000.0 * scale) as usize;
+    let cap = (WILD_CAP * scale) as usize;
+    let mut v: Blocks = vec![(core::ptr::null_mut(), 0); slots];
+    for i in 0..ops {
+        let phase = i / 100_000;
+        // P316: sample at workload phase boundaries (every 100k ops) — a sampled AnonHugePages peak, never per-op (see the smaps module docs).
+        if i % 100_000 == 0 {
+            sample_smaps(run);
+        }
+        let size = |r: &mut Rng| {
+            if phased {
+                phase_size(r, phase)
+            } else {
+                wild_size(r)
+            }
+        };
+        let k = r.below(slots);
+        let op = if run.live > cap { 70 } else { r.below(100) };
+        match op {
+            0..=44 => {
+                if !v[k].0.is_null() {
+                    run.free(v[k].0, v[k].1);
+                }
+                let s = size(r);
+                v[k] = (run.alloc(s), s);
+            }
+            45..=64 => {
+                if v[k].0.is_null() {
+                    let s = size(r);
+                    v[k] = (run.alloc(s), s);
+                }
+            }
+            65..=84 => {
+                if !v[k].0.is_null() {
+                    run.free(v[k].0, v[k].1);
+                    v[k] = (core::ptr::null_mut(), 0);
+                }
+            }
+            85..=94 => {
+                if !v[k].0.is_null() {
+                    let s = size(r);
+                    v[k] = (run.realloc(v[k].0, v[k].1, s), s);
+                }
+            }
+            _ => burst(run, r),
+        }
+    }
+    free_all(run, v.into_iter().filter(|b| !b.0.is_null()).collect());
+}
+
+/// One LIFO burst of `wild`: 1..1000 blocks of 8..128 B (log-uniform), allocated, then
+/// freed in reverse. `WJ_PROF` times the two phases as units.
+pub(super) fn burst(run: &mut Run, r: &mut Rng) {
+    let n = 1 + r.below(1000);
+    let mut b = Vec::with_capacity(n);
+    let t0 = run.prof.is_some().then(Instant::now);
+    for _ in 0..n {
+        let s = r.log_size(8, 128);
+        b.push((run.alloc(s), s));
+    }
+    let t1 = run.prof.is_some().then(Instant::now);
+    while let Some((p, s)) = b.pop() {
+        run.free(p, s);
+    }
+    if let (Some(f), Some(t0), Some(t1)) = (run.prof.as_mut(), t0, t1) {
+        f.burst_alloc.0 += (t1 - t0).as_nanos() as u64;
+        f.burst_alloc.1 += n as u64;
+        f.burst_free.0 += t1.elapsed().as_nanos() as u64;
+        f.burst_free.1 += n as u64;
+    }
+}
+
+/// The `large` scenario family: the pre-existing `large` workload and
+/// task-#353 `large_dense`. The two are separate, self-contained function
+/// bodies (no `dense` bool branch in the hot path of either): the SAME
+/// sizes, replacement count and seed stream (`r` is consumed in exactly the
+/// same order for both), the same alloc/free/replacement counts, the same
+/// sampling points and the same `free_all` teardown. `large` is exactly the
+/// pre-extraction `large` body (identical JSON, modulo time). `large_dense`
+/// additionally touches ONE byte at the start of each fresh block's
+/// 4 KiB pages ([`touch_pages`]). The touched values are
+/// written constants (the low byte of the page index), and every
+/// deterministic page write's value is folded into `checksum`; the results are
+/// identical across arms. (No exact difference vs `large` is claimed: page 0's
+/// byte value 0 is later overwritten/replaced by `Run::free`'s first-byte
+/// checksum contribution, so the delta is not simply the sum of all page
+/// bytes.) Page touches happen
+/// INSIDE the timed region, exactly like the first/last-byte writes of
+/// `Run::alloc`.
+pub(super) fn large(run: &mut Run, r: &mut Rng, scale: f64) {
+    let mut v: Blocks = Vec::new();
+    while (run.live as f64) < GIB * scale {
+        let s = r.log_size(64 << 10, 32 << 20);
+        let p = run.alloc(s);
+        v.push((p, s));
+    }
+    sample_smaps(run);
+    for k in 0..(5_000.0 * scale) as usize {
+        // P316: sample every 1000 replacements of the large wave.
+        if k % 1000 == 0 {
+            sample_smaps(run);
+        }
+        let k2 = r.below(v.len());
+        run.free(v[k2].0, v[k2].1);
+        let s = r.log_size(64 << 10, 32 << 20);
+        let p = run.alloc(s);
+        v[k2] = (p, s);
+    }
+    free_all(run, v);
+}
+
+/// `large_dense` — task-#353 dense variant of [`large`]: a duplicated body
+/// with an additional deterministic page touch ([`touch_pages`]) after each
+/// fresh alloc; same RNG draw order/count and sample points as `large`.
+pub(super) fn large_dense(run: &mut Run, r: &mut Rng, scale: f64) {
+    let mut v: Blocks = Vec::new();
+    while (run.live as f64) < GIB * scale {
+        let s = r.log_size(64 << 10, 32 << 20);
+        let p = run.alloc(s);
+        touch_pages(run, p, 0, s);
+        v.push((p, s));
+    }
+    sample_smaps(run);
+    for k in 0..(5_000.0 * scale) as usize {
+        // P316: sample every 1000 replacements of the large wave.
+        if k % 1000 == 0 {
+            sample_smaps(run);
+        }
+        let k2 = r.below(v.len());
+        run.free(v[k2].0, v[k2].1);
+        let s = r.log_size(64 << 10, 32 << 20);
+        let p = run.alloc(s);
+        touch_pages(run, p, 0, s);
+        v[k2] = (p, s);
+    }
+    free_all(run, v);
+}
+
+/// `vecgrow` chain geometry: reallocs growing powers of two from 64 KiB to
+/// 32 MiB (nine realloc growth steps per chain — ten size levels: 64 KiB,
+/// 128 KiB, 256 KiB, 512 KiB, 1, 2, 4, 8, 16, 32 MiB), each newly added 4 KiB
+/// page of the tail touched once ([`touch_pages`]), then the grown buffer is
+/// freed. At most [`VECGROW_SIMULTANEOUS`] chains are live at once; the
+/// oldest one is freed (in insertion order, deterministic) before a new chain
+/// starts, so the peak live set is 8 x 32 MiB = 256 MiB.
+///
+/// Scale: 128 chains at scale 1 (`VECGROW_CHAINS * scale`). Work estimate
+/// (NOT a timing claim): per chain the sum of old payloads copied across all
+/// nine growth steps, if every step moves, is 64 KiB + 128 KiB + ... + 16 MiB
+/// = 32 MiB - 64 KiB (< 32 MiB), so 128 chains copy under ~4 GiB worst case;
+/// each chain touches its final 32 MiB once, so 128 chains touch 4 GiB of
+/// page bytes total — around 1-3 s on a shared CI host, comfortably inside
+/// the "seconds, not minutes" budget, with headroom for scale 2 (256 chains)
+/// still under a handful of seconds.
+///
+/// This is the workload intended to provoke moving Large reallocs (and the
+/// fresh move-origin reservations they need) under the `sefer_rm1` /
+/// `sefer_rm4` arms. Each chain makes NINE realloc API calls, but a realloc
+/// is only a MOVE when the growth does not fit the block's current Large
+/// span: a call whose growth still fits its span may extend in place and
+/// then neither frees the origin nor creates a fresh move-origin
+/// reservation, so "nine API calls per chain" is a worst-case counting of
+/// moving Large reallocs. Expected ReallocMoveOnly activation on Linux
+/// (`advise_fresh_large`,
+/// `crates/core/sefer-alloc-core/src/alloc_core/alloc_core/mem/advise_fresh_large.rs`):
+/// - the origin filter (lines ~99-106) admits ONLY `ReservationOrigin::ReallocMove`
+///   when `huge_page_origins(ReallocMoveOnly)` is published — fresh-allocation
+///   reservations get neither advice nor a `MADV_NOHUGEPAGE` pin;
+/// - only fresh MOVE destinations are advised, and only when ELIGIBLE
+///   (`ThpAdvice::eligible`,
+///   `crates/core/sefer-policy/src/policy/large_thp_runtime/thp_advice.rs`,
+///   lines ~52-57): the REQUESTED size of the destination must reach
+///   `min_bytes` (1 MiB for rm1, 4 MiB for rm4); eligibility alone does not
+///   mean every realloc call advises — calls that stay in place (growth
+///   fitting the available span) create no fresh destination at all, and the
+///   Large cache may satisfy a moving call from a reused mapping instead of
+///   a fresh one;
+/// - when a fresh eligible move destination IS advised, the advised prefix is
+///   the 2 MiB-rounded-down prefix of its span (`ThpAdvice::extent`,
+///   `GRANULE = 2 MiB`), so a destination advises only once its span covers
+///   at least one whole huge page — from the 2 MiB step on rm1, from the
+///   4 MiB step on rm4;
+/// - the Large cache path feeding the advice is the fresh-Large reservation of
+///   the large cache (`crates/core/sefer-alloc-core/src/alloc_core/large/`,
+///   `advise_fresh_large` called from `alloc_core_large.rs`).
+pub(super) fn vecgrow(run: &mut Run, scale: f64) {
+    const VECGROW_CHAINS: f64 = 128.0;
+    const VECGROW_SIMULTANEOUS: usize = 8;
+    const VECGROW_MIN: usize = 64 << 10;
+    const VECGROW_MAX: usize = 32 << 20;
+    // At least one chain at any accepted scale (a zero count would divide by zero in the per-op time).
+    let chains = ((VECGROW_CHAINS * scale) as usize).max(1);
+    let mut live: Blocks = Vec::with_capacity(VECGROW_SIMULTANEOUS);
+    // P316: one unified sample per 16 chains (a sampled peak, never per-op).
+    for c in 0..chains {
+        if c % 16 == 0 {
+            sample_smaps(run);
+        }
+        if live.len() == VECGROW_SIMULTANEOUS {
+            let (p, s) = live.remove(0);
+            run.free(p, s);
+        }
+        let mut p = run.alloc(VECGROW_MIN);
+        let mut size = VECGROW_MIN;
+        touch_pages(run, p, 0, size);
+        while size < VECGROW_MAX {
+            let next = size * 2;
+            let q = run.realloc(p, size, next);
+            // The tail [size, next): every whole 4 KiB page whose first byte
+            // lies at or after `size` and before `next` gets one byte. `size`
+            // is always a page multiple here (64 KiB..32 MiB are powers of
+            // two >= PAGE), so the tail starts page-aligned.
+            touch_pages(run, q, size, next);
+            p = q;
+            size = next;
+        }
+        live.push((p, size));
+    }
+    free_all(run, live);
+}
