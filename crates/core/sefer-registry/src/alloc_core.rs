@@ -4,6 +4,13 @@
 pub(crate) use sefer_alloc_core::alloc_core::policy;
 #[cfg(any(feature = "fastbin", feature = "medium-classes"))]
 pub(crate) use sefer_alloc_core::alloc_core::OwnedBlock;
+// `alloc-core` (NOT `alloc-decommit`): the ungated Large arms of
+// `HeapCore::alloc_zeroed` (`alloc/hot.rs`) and `free/realloc.rs` reference
+// this type whenever `heap_core` compiles, which is any `alloc-core`
+// build (including `alloc-global` WITHOUT `alloc-decommit`). The type is
+// internal and ungated in `sefer-policy`; no user-facing reexport.
+#[cfg(feature = "alloc-core")]
+pub(crate) use sefer_alloc_core::alloc_core::ReservationOrigin;
 #[cfg(feature = "alloc-stats")]
 pub(crate) use sefer_alloc_core::alloc_core::LARGE_ZERO_PASS_CALLS;
 #[cfg(all(

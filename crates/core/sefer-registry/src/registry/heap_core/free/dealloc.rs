@@ -102,6 +102,24 @@ medium_promotion_reachable! {
 pub(crate) static HARDENED_LARGE_NOOP_COUNT: core::sync::atomic::AtomicU64 =
     core::sync::atomic::AtomicU64::new(0);
 
+/// DIAGNOSTIC (task #332 stage A, review correction C): process-wide count
+/// of `realloc_move_leg_large_drain` ENTRIES — i.e. how many times the
+/// realloc move legs actually invoked the dedicated move-leg drain helper,
+/// independent of how many sidecar slots those drains inspected. This
+/// exists purely as a negative control for
+/// `tests/p332a_realloc_move_leg_large_drain.rs`: the shared
+/// `LARGE_SIDECAR_SLOT_INSPECTIONS` counter cannot distinguish the
+/// move-leg helper's drain from the earlier A1 full sweep
+/// (`drain_large_sidecar_ingress`, free/realloc.rs), so without this entry
+/// counter the sidecar test would pass even if the helper call site were
+/// removed. **Zero effect on allocator behavior**: one Relaxed fetch_add on
+/// a read-only diagnostic, never read by production logic. Read via
+/// [`HeapCore::dbg_realloc_move_leg_large_drain_calls`]. Relaxed ordering —
+/// a diagnostic count, not a synchronization primitive.
+#[cfg(all(feature = "bench-internals", feature = "alloc-xthread"))]
+pub(crate) static REALLOC_MOVE_LEG_LARGE_DRAIN_CALLS: core::sync::atomic::AtomicU64 =
+    core::sync::atomic::AtomicU64::new(0);
+
 impl HeapCore {
     /// Deallocate `ptr` (previously returned by [`alloc`](Self::alloc)).
     ///
@@ -190,5 +208,30 @@ impl HeapCore {
         unsafe {
             self.core.dealloc_with_base(ptr, layout, base)
         };
+    }
+
+    /// Task #332 stage A (review correction C): the drain the realloc move
+    /// legs must run. The OLD Large-classified own move routed through
+    /// `HeapCore::alloc`, whose Large leg drained the terminal
+    /// large-sidecar ingress AFTER the realloc's early A1 sweep — a BOUNDED
+    /// cursor-changing sweep under `fastbin`, a FULL sweep without it. The
+    /// dedicated `alloc_large_move_leg` route bypasses `HeapCore::alloc`,
+    /// so both move legs (own and foreign) call this exact-policy helper
+    /// instead: same predicate (`class_for(...).is_none()`), same
+    /// `alloc-xthread` cfg shape as `drain_large_before_alloc` (hot.rs),
+    /// same bounded/full split. Lives in this existing `free/` sibling (not
+    /// in `realloc.rs`) so `realloc.rs` stays under the 1000-line file cap;
+    /// `free/mod.rs` re-exports modules only, no items.
+    #[cfg(feature = "alloc-xthread")]
+    pub(crate) fn realloc_move_leg_large_drain(&mut self) {
+        // Diagnostic entry counter (negative control for
+        // `tests/p332a_realloc_move_leg_large_drain.rs`): bumped before any
+        // drain work; read-only, never gates behavior.
+        #[cfg(feature = "bench-internals")]
+        REALLOC_MOVE_LEG_LARGE_DRAIN_CALLS.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+        #[cfg(feature = "fastbin")]
+        self.drain_large_sidecar_ingress_hot_bounded();
+        #[cfg(not(feature = "fastbin"))]
+        self.drain_large_sidecar_ingress();
     }
 }

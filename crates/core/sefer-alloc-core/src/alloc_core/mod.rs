@@ -169,7 +169,13 @@ pub use small::reserved_small_segment;
 pub use config::large_cache_config;
 #[cfg(feature = "alloc-decommit")]
 pub use config::large_cache_mode;
-#[cfg(feature = "alloc-decommit")]
+// `alloc-core` (NOT `alloc-decommit`): `alloc_large` exists whenever
+// `alloc-core` does, and its ungated Large arms (`mem_impl.rs`,
+// `alloc_core_large.rs`, the registry's `HeapCore::alloc_zeroed`) thread a
+// `ReservationOrigin` through the `alloc_core::policy::large_thp_runtime`
+// path — so that path must stay reachable under plain `alloc-core`
+// (including `alloc-global` WITHOUT `alloc-decommit`).
+#[cfg(feature = "alloc-core")]
 pub use config::policy;
 #[cfg(feature = "alloc-decommit")]
 pub use config::small_segment_pool_config;
@@ -319,6 +325,22 @@ pub use policy::large_thp::{
     LargeThpCurve, LargeThpEstimator, LargeThpGradient, LargeThpMode, LargeThpRequestGroup,
     LargeThpShare,
 };
+/// Doc-hidden internal cross-crate origin tag (task #332 stage A): no
+/// user-facing reexport. Gated `alloc-core` (NOT `alloc-decommit`-only):
+/// `alloc_large` — which takes an explicit origin parameter — exists
+/// whenever `alloc-core` does, including `alloc-global` WITHOUT
+/// `alloc-decommit` (the registry's ungated `HeapCore::alloc_zeroed` Large
+/// branch and `mem_impl.rs`'s Large arms reference it there). The type
+/// itself is ungated in `sefer-policy`, so this reexport is safe under any
+/// `alloc-core` superset. `ThpExtent`/`ThpOrigins` stay `alloc-decommit`-
+/// gated below. The user-visible facade re-export
+/// (`src::alloc_core::ReservationOrigin`) does NOT exist — the type is
+/// internal (task #332 stage A review correction).
+#[doc(hidden)]
+#[cfg(feature = "alloc-core")]
+pub use policy::large_thp_runtime::ReservationOrigin;
+#[cfg(feature = "alloc-decommit")]
+pub use policy::large_thp_runtime::{ThpExtent, ThpOrigins};
 #[cfg(feature = "alloc-decommit")]
 pub use policy::{LargeCachePolicy, Profile, SmallPoolPolicy};
 /// R31-4 (task #467) MEASUREMENT-ONLY: re-exported so `examples/`/`tests/`

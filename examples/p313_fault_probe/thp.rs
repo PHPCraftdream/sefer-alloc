@@ -34,7 +34,9 @@
 //! `{mode, min_bytes, budget_bytes, gradient}`. Only configuration data is
 //! serialized (Debug renders of the public config types) — no secrets.
 
-use sefer_alloc::alloc_core::policy::large_thp_runtime::{ThpRuntime, ThpTuple};
+use sefer_alloc::alloc_core::policy::large_thp_runtime::{
+    ThpExtent, ThpOrigins, ThpRuntime, ThpTuple,
+};
 use sefer_alloc::registry::config_conflicts_total;
 use sefer_alloc::{LargeCacheConfig, LargeThpGradient, LargeThpMode};
 
@@ -95,6 +97,8 @@ pub fn verify_and_json(config: &LargeCacheConfig, pre: ThpBaseline) -> Result<St
         min_bytes: REQUESTED_MIN_BYTES,
         budget_bytes: REQUESTED_BUDGET_BYTES,
         gradient: REQUESTED_GRADIENT,
+        extent: ThpExtent::PayloadPrefix,
+        origins: ThpOrigins::Both,
     };
     let resolved = config.dbg_resolved_thp_tuple();
     let process = ThpRuntime::current();

@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [0.3.0] (unreleased)
 
+### Opt-in: large-THP extent and origin selectors, #332 stage A (2026-12-07)
+
+- [feat] `LargeCacheConfig` gains two opt-in large-THP knobs: `huge_page_extent(ThpExtent)` (`PayloadPrefix` default = previous geometry; `UsablePrefix` adds the final huge page's slack) and `huge_page_origins(ThpOrigins)` (`Both` default, `AllocOnly`, `ReallocMoveOnly`; a denied origin attempts neither advice nor a `MADV_NOHUGEPAGE` pin). Both knobs join the write-once process-wide tuple; runtime rebinding stays a non-goal. Default unchanged: with both knobs unset, behavior is byte-identical to before.
+- [feat] Source break: the new public fields make field-complete struct literals (and full destructuring patterns without `..`) of `LargeCacheConfig` and `ThpTuple` stop compiling until the fields are added (`new()`/`DEFAULT`/setters and `..base` struct updates unaffected). `ThpExtent`/`ThpOrigins` are re-exported from the crate root (and from `sefer_alloc::alloc_core` with `internals`); `ReservationOrigin` stays internal with no reexport.
+
 ### RP2 owner phase: first measurement, huge-page threshold 1 and the adaptive small pool in production (2026-12-03)
 
 - [perf(runtime)] `LargeCacheConfig::huge_page_after_segments` defaults to 1 instead of 4 (PR 377): the first ordinary small-segment reservation of the process is advised `MADV_HUGEPAGE` on Linux. `0` still never hints, an explicit `4` keeps the old behaviour, the independent sidecar slab threshold stays 4. Same-machine A/B (P281 §4): 2.76–2.88 thousand fewer minor page faults in the fill phase of every cell; the full cycle is lower in three of four cells (0.82, 0.94 and 0.84 of main's at 4×64, 16×64 and 16×1024; 64×64 shows no shift); the owner phase is not higher than 1.01 × main's. Costs (paired G1 run 47087606531, records not archived in the repository): `wild` takes 1.042 times the time of threshold 4 with a peak RSS of 119 against 109 MiB; a lightly touched hinted segment holds up to 2 MiB more RSS. Perf-gate run 47125243071 is green.

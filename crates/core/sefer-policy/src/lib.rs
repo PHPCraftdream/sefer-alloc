@@ -73,6 +73,26 @@ pub mod large_cache_config;
 #[cfg(feature = "alloc-decommit")]
 pub mod large_cache_mode;
 pub mod medium_promotion;
+// Task #332 stage A (review correction): the doc-hidden `ReservationOrigin`
+// tag must exist in EVERY configuration, not only `alloc-decommit` ones: the
+// ungated Large arms of `sefer-alloc-core` (`alloc_core_large.rs`,
+// `mem_impl.rs`, `reservation_hooks.rs`) and the registry's ungated
+// `HeapCore::alloc_zeroed` / realloc-move legs reference it under plain
+// `alloc-core` / `alloc-global`. The `policy` tree itself stays
+// `alloc-decommit`-gated (its `profile.rs` imports the `alloc-decommit`
+// config types unconditionally), so the self-contained origin file is
+// mounted AGAIN here, ungated, as a doc-hidden bridge leaf. Byte-identical
+// type to the `alloc-decommit`-tree copy: same source file, and the two
+// mounts are mutually exclusive by feature set. `ThpExtent`/`ThpOrigins`
+// keep their existing `alloc-decommit` gating unchanged. The `#[path]` sits
+// on a root-level declaration (resolved against this file's directory): a
+// `#[path]` inside an inline module would resolve through a nonexistent
+// `src/origin_bridge/` directory, which only Windows path normalization
+// forgives.
+#[cfg(not(feature = "alloc-decommit"))]
+#[doc(hidden)]
+#[path = "policy/large_thp_runtime/state/reservation_origin.rs"]
+pub mod origin_bridge;
 #[cfg(feature = "alloc-decommit")]
 pub mod policy;
 #[cfg(feature = "alloc-decommit")]

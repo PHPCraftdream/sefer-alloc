@@ -184,6 +184,10 @@ unsafe impl GlobalAlloc for SeferAlloc {
             return core::ptr::null_mut();
         }
         // Prototype: a narrow old or new class always moves (no in-place promise).
+        // The destination comes from the ordinary `alloc` route, so a Large
+        // destination here carries `ReservationOrigin::Alloc`, not
+        // `ReallocMove`: this opt-in prototype is outside the `ThpOrigins`
+        // realloc-move contract (documented in the README).
         #[cfg(feature = "exact-object-proto")]
         if let Ok(new_layout) = Layout::from_size_align(new_size, old_layout.align()) {
             if ExactNarrow::is_narrow(old_layout) || ExactNarrow::is_narrow(new_layout) {

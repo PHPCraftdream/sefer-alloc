@@ -29,6 +29,26 @@ pub mod continuation_bounds;
 #[cfg(feature = "alloc-decommit")]
 pub use sefer_policy::{large_cache_config, large_cache_mode, policy, small_segment_pool_config};
 
+/// Task #332 stage A (review correction): doc-hidden `alloc_core::policy`
+/// mirror for `alloc-core` builds WITHOUT `alloc-decommit`. The ungated Large
+/// arms (`large/alloc_core_large.rs`, `alloc_core/mem/mem_impl.rs`,
+/// `large/reservation_hooks.rs`) and the registry's ungated
+/// `HeapCore::alloc_zeroed` / realloc-move legs name the exact path
+/// `crate::alloc_core::policy::large_thp_runtime::ReservationOrigin` there,
+/// but the real `policy` tree is `alloc-decommit`-gated (its `profile.rs`
+/// imports `alloc-decommit` config types unconditionally). This shim exposes
+/// ONLY the self-contained origin-tag leaf of sefer-policy's ungated
+/// `reservation_origin` bridge under the same module path; it is mutually
+/// exclusive with the `alloc-decommit` re-export above, and the type is
+/// byte-identical (same source file). `ThpExtent`/`ThpOrigins`/`ThpRuntime`
+/// stay `alloc-decommit`-gated. Not public API.
+#[cfg(all(feature = "alloc-core", not(feature = "alloc-decommit")))]
+#[doc(hidden)]
+pub mod policy {
+    #[doc(hidden)]
+    pub use sefer_policy::origin_bridge as large_thp_runtime;
+}
+
 /// R6-T20: the medium-promotion reachability predicate's single source of
 /// truth (`cfg!` const + the two `#[cfg]` generator macros). Ungated — the
 /// file is feature-independent (only `cfg!` and `macro_rules!`, no imports)

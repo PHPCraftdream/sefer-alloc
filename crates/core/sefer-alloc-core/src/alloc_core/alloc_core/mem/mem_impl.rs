@@ -24,6 +24,7 @@ use crate::alloc_core::config::policy::large_thp_runtime::ThpRuntime;
 use crate::alloc_core::fatal::fatal;
 use crate::alloc_core::node::Node;
 use crate::alloc_core::os;
+use crate::alloc_core::policy::large_thp_runtime::ReservationOrigin;
 #[cfg(all(feature = "alloc-decommit", not(feature = "numa-aware")))]
 use crate::alloc_core::segment_header::SegmentHeader;
 use crate::alloc_core::segment_header::{BlockKind, SegmentKind};
@@ -195,16 +196,17 @@ impl AllocCore {
         match Self::classify(size, align) {
             AllocKind::Small { class_idx } => self.alloc_small(class_idx),
             // `.0` discards the freshness bool — the plain `alloc` path is
-            // uninitialised-memory by contract and must NOT observe it; only
-            // `alloc_zeroed` below consults the bool. Behaviour is byte-
-            // identical to the pre-tuple `alloc_large` call.
+            // uninitialised-memory by contract; only `alloc_zeroed` consults
+            // the bool. Behaviour is byte-identical to the pre-tuple call.
             // SAFETY (`alloc_large` # Safety): `layout` is a canonical
             // caller-supplied `Layout`, so `align = layout.align()` is a
             // power of two and (`size`, `align`) — with `size`
             // small-clamp-adapted exactly as the Safety text permits — is one
             // for which `Layout::from_size_align` succeeds.
             #[allow(unsafe_code)] // P2.2: item-scoped; `alloc_large` contract above.
-            AllocKind::Large => unsafe { self.alloc_large(size, align).0 },
+            AllocKind::Large => unsafe {
+                self.alloc_large(size, align, ReservationOrigin::Alloc).0
+            },
         }
     }
 
@@ -249,7 +251,7 @@ impl AllocCore {
                 // argument as `alloc` above; explicit block per the P2.2
                 // convention even inside this already-`unsafe fn`.
                 #[allow(unsafe_code)] // P2.2: item-scoped; contract above.
-                unsafe { self.alloc_large(size, layout.align()) }.0
+                unsafe { self.alloc_large(size, layout.align(), ReservationOrigin::Alloc) }.0
             }
         }
     }
@@ -306,7 +308,8 @@ impl AllocCore {
                 // (`size`, `align`) (small-clamp-adapted) is
                 // `Layout::from_size_align`-valid.
                 #[allow(unsafe_code)] // P2.2: item-scoped; contract above.
-                let (ptr, is_fresh) = unsafe { self.alloc_large(size, align) };
+                let (ptr, is_fresh) =
+                    unsafe { self.alloc_large(size, align, ReservationOrigin::Alloc) };
                 if !ptr.is_null() && !is_fresh {
                     #[cfg(feature = "alloc-stats")]
                     LARGE_ZERO_PASS_CALLS.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
@@ -941,7 +944,11 @@ impl AllocCore {
             Ok(l) => l,
             Err(_) => return core::ptr::null_mut(),
         };
-        let new_ptr = self.alloc(new_layout);
+        // Task #332 stage A (corrected): the single `classify` lives inside
+        // `alloc_realloc_move` — Small destinations take exactly the Small
+        // arm of `alloc`'s old shape with NO second classification, and a
+        // Large destination is routed with origin `ReallocMove`.
+        let new_ptr = self.alloc_realloc_move(new_layout);
         if new_ptr.is_null() {
             return core::ptr::null_mut();
         }

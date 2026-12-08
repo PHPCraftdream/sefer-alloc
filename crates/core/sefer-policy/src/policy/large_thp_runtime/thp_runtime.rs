@@ -9,6 +9,7 @@ use crate::policy::large_thp_runtime::thp_budget_ledger::ThpBudgetLedger;
 use crate::policy::large_thp_runtime::thp_cadence_cell::ThpCadenceCell;
 use crate::policy::large_thp_runtime::thp_learning_cell::ThpLearningCell;
 use crate::policy::large_thp_runtime::thp_tuple_cell::{ThpTupleCell, UNSET};
+use crate::policy::large_thp_runtime::ReservationOrigin;
 use crate::policy::large_thp_runtime::ThpTuple;
 use core::sync::atomic::{AtomicU64, AtomicU8, Ordering};
 
@@ -125,6 +126,20 @@ static THP_RETURNED_TOTAL: AtomicU64 = AtomicU64::new(0);
 
 /// Bytes the kernel accepted advice for, in every mode.
 static THP_ADVISED_BYTES_TOTAL: AtomicU64 = AtomicU64::new(0);
+
+/// Positive fresh-advice SYSCALL ATTEMPTS per origin: index 0 =
+/// [`ReservationOrigin::Alloc`], 1 = [`ReservationOrigin::ReallocMove`].
+/// Independent wrapping diagnostics; never gates allocator behavior.
+#[cfg_attr(not(feature = "bench-internals"), allow(dead_code))]
+static FRESH_ADVICE_ATTEMPTS: [AtomicU64; 2] = [const { AtomicU64::new(0) }; 2];
+
+/// Bytes SUBMITTED to the positive fresh-advice syscall per origin (same
+/// indices). "Submitted" is the exact byte length REQUESTED from the kernel
+/// — the `given` argument passed to the advice call — counted at attempt
+/// time BEFORE the outcome is known; accepted bytes are accounted
+/// separately by `note_advised`. Never gates allocator behavior.
+#[cfg_attr(not(feature = "bench-internals"), allow(dead_code))]
+static FRESH_ADVICE_SUBMITTED_BYTES: [AtomicU64; 2] = [const { AtomicU64::new(0) }; 2];
 
 /// Publications that found a different tuple already published (or one still
 /// being published). Backs `AllocStats::thp_tuple_conflicts`.
@@ -499,6 +514,51 @@ impl ThpRuntime {
     /// Record `bytes` the kernel accepted advice for.
     pub fn note_advised(bytes: usize) {
         THP_ADVISED_BYTES_TOTAL.fetch_add(bytes as u64, Ordering::Relaxed);
+    }
+
+    fn origin_index(origin: ReservationOrigin) -> usize {
+        match origin {
+            ReservationOrigin::Alloc => 0,
+            ReservationOrigin::ReallocMove => 1,
+        }
+    }
+
+    /// Record one POSITIVE fresh-advice attempt by `origin`, together with
+    /// the bytes submitted to that call: the exact byte length REQUESTED
+    /// from the advice wrapper (the `given` length handed to it), counted at
+    /// attempt time before the outcome is known. This counts wrapper calls
+    /// and requested bytes, not necessarily kernel entries or bytes the
+    /// kernel accepted: the wrapper validates its arguments (and a fault
+    /// injector may fail it) before any syscall. Acceptance is accounted
+    /// separately by [`note_advised`](Self::note_advised); budget reservation
+    /// by the ledger. Origin-filtered mappings, cache hits and in-place
+    /// growth never reach this site. Diagnostic only.
+    pub fn note_fresh_advice_attempt(origin: ReservationOrigin, submitted_bytes: usize) {
+        let index = Self::origin_index(origin);
+        FRESH_ADVICE_ATTEMPTS[index].fetch_add(1, Ordering::Relaxed);
+        FRESH_ADVICE_SUBMITTED_BYTES[index].fetch_add(submitted_bytes as u64, Ordering::Relaxed);
+    }
+
+    /// Bench-internals read-only diagnostic snapshot of the per-origin
+    /// positive fresh-advice counters, `[origin][field]` order:
+    /// `[..][0]` = advice-wrapper attempts, `[..][1]` = submitted bytes
+    /// (bytes requested from the wrapper at attempt time, see
+    /// [`note_fresh_advice_attempt`](Self::note_fresh_advice_attempt)).
+    /// Index 0 = `Alloc`, 1 = `ReallocMove`. Relaxed loads; independent
+    /// counters, not a coherent snapshot. Touches no metadata and no raw
+    /// pointers.
+    #[cfg(feature = "bench-internals")]
+    pub fn dbg_fresh_advice_telemetry() -> [[u64; 2]; 2] {
+        [
+            [
+                FRESH_ADVICE_ATTEMPTS[0].load(Ordering::Relaxed),
+                FRESH_ADVICE_SUBMITTED_BYTES[0].load(Ordering::Relaxed),
+            ],
+            [
+                FRESH_ADVICE_ATTEMPTS[1].load(Ordering::Relaxed),
+                FRESH_ADVICE_SUBMITTED_BYTES[1].load(Ordering::Relaxed),
+            ],
+        ]
     }
 
     // Production readers are only the bench-internals dbg total hooks; the

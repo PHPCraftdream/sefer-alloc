@@ -128,6 +128,61 @@ DBMS / tokio servers / async runtimes where allocation pressure is
 continuous, as well as idle workloads (a tick is gated by the next large
 op, but `headroom` bounds how much can accumulate before that op fires).
 
+### 3.4 Large-block THP selectors (Linux, task #332 stage A)
+
+Two additional `LargeCacheConfig` knobs refine the existing Large-block
+THP policy (see the README section "Large-block THP advice" for the full
+policy: supported ordinary Linux fresh Large path only, `align < SEGMENT`,
+non-NUMA, `alloc-decommit`). The **defaults are unchanged**: an unset config behaves exactly as
+before these knobs existed.
+
+| Builder method | Default | Meaning |
+|---|---|---|
+| `.huge_page_extent(e)` | `ThpExtent::PayloadPrefix` | Which byte range of an eligible fresh Large mapping the positive `MADV_HUGEPAGE` advice covers. `PayloadPrefix` ends at the 2 MiB floor of the requested block's end (last huge page's rounding slack untouched); `UsablePrefix` covers the whole usable (rounded-up) prefix, slack included. The advised range always clamps to the usable span and the budget remainder, rounds down to the 2 MiB granule, and never extends into the mapping's `reserved_capacity`. Ignored by mode `Off`. |
+| `.huge_page_origins(o)` | `ThpOrigins::Both` | Which allocator origins may apply Large-THP policy. Every fresh Large mapping's origin is threaded explicitly through the advice call — never inferred from size or pointer: ordinary allocations (including `alloc_zeroed`, batch, aligned) are `Alloc`; destinations of a realloc move (own move leg, foreign move leg, Small/medium→Large promotion) are `ReallocMove`. `AllocOnly` and `ReallocMoveOnly` restrict policy to one origin. A denied origin attempts neither the positive advice nor a `MADV_NOHUGEPAGE` pin and has no accounting effect (no ledger change, no diagnostics). Cache hits and in-place growth never advise regardless. |
+
+Both knobs share the existing policy rules: process-wide, first config
+wins (the first heap materialised with any of the six large-THP knobs
+publishes the whole write-once tuple; later differing configs are ignored
+and counted in `AllocStats::thp_tuple_conflicts`), explicit-only (a
+knobless config publishes nothing), and a no-op under `numa-aware`.
+Scope: the policy applies on the Linux/Android policy scope, but the
+`MADV_NOHUGEPAGE` (no-THP) branch itself runs only on the supported
+ordinary Linux path; denied-origin filtering works on every
+advice-capable path. There is no runtime rebinding — selecting origins
+or extent
+per allocation at runtime is an explicit non-goal; the choice is fixed
+for the process once the tuple is published.
+
+```rust
+use sefer_alloc::{LargeCacheConfig, ThpExtent, ThpOrigins};
+
+const CONFIG: LargeCacheConfig = LargeCacheConfig::new()
+    .huge_page_extent(ThpExtent::UsablePrefix) // advise the rounded-up prefix too
+    .huge_page_origins(ThpOrigins::AllocOnly); // realloc moves never advise
+```
+
+`ThpExtent` and `ThpOrigins` are re-exported from the crate root
+(`sefer_alloc::{ThpExtent, ThpOrigins}`) and from
+`sefer_alloc::alloc_core`, behind `alloc-core` + `alloc-decommit`, like
+the other THP types; the `sefer_alloc::alloc_core` path additionally needs
+the `internals` feature, the crate-root path does not.
+
+**Source compatibility:** `LargeCacheConfig` gained two new public
+fields (`huge_page_extent`, `huge_page_origins`). This is a **source
+break for one construction style only**: field-complete struct literals
+naming every field (without `..base` struct update) stop compiling until
+the two new fields are added to the literal; a literal ending in
+`..LargeCacheConfig::DEFAULT` keeps compiling. `LargeCacheConfig::new()`, `LargeCacheConfig::DEFAULT` and
+the builder setters (including the two above) are unaffected. The same
+applies to the public `ThpTuple` struct, whose new `extent` / `origins`
+fields break field-complete `ThpTuple { ... }` literals and
+full destructuring patterns written without `..`; and the doc-hidden
+low-level `AllocCore::alloc_large` gained an `origin` parameter
+(hidden path only — ordinary `alloc`/`realloc` callers are unaffected).
+The internal origin tag `ReservationOrigin` stays internal: it is not
+re-exported from the crate root and none is intended.
+
 ---
 
 ## 4. Worked example — RSS-bounded server

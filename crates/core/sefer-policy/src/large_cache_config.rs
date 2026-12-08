@@ -34,7 +34,7 @@
 // and is re-exported by `alloc_core::mod.rs`.
 use crate::large_cache_mode::LargeCacheMode;
 use crate::policy::large_thp::{LargeThpGradient, LargeThpMode};
-use crate::policy::large_thp_runtime::ThpTuple;
+use crate::policy::large_thp_runtime::{ThpExtent, ThpOrigins, ThpTuple};
 // `SmallSegmentPoolConfig` (Mechanism 2, task #51) lives in the sibling
 // sub-module `alloc_core::small_segment_pool_config`. It is carried as a field
 // here — both are `alloc-decommit`-gated construction-time knobs threaded
@@ -174,6 +174,29 @@ pub const DEFAULT_EXTENDED_BUDGET_BYTES: usize = DEFAULT_HEADROOM_BYTES;
 /// Passing `LargeCacheConfig::DEFAULT` (= `LargeCacheConfig::new()`) to
 /// `SeferAlloc::with_config` produces
 /// byte-identical behaviour to `SeferAlloc::new`.
+///
+/// # Source compatibility note (task #332 stage A)
+///
+/// The two new fields `huge_page_extent` and `huge_page_origins` are a
+/// **source-breaking change** for one specific construction style: exhaustive
+/// struct literals (`LargeCacheConfig { budget_bytes: ..., .. }` naming every
+/// field) stop compiling until the new fields are added to the literal. This
+/// is unavoidable in Rust: with all existing fields public, struct-literal
+/// construction is exhaustively checked, and neither of the compat-preserving
+/// alternatives works —
+///
+/// - encoding the two knobs into an existing field (e.g.
+///   `huge_page_gradient: Option<LargeThpGradient>`) is impossible: that
+///   field is a `Copy` enum option with no spare payload for two more knobs;
+/// - making the new fields private (or marking the struct
+///   `#[non_exhaustive]`) blocks exhaustive struct-literal construction from
+///   outside the crate entirely — a strictly larger break.
+///
+/// Setter-based construction (`LargeCacheConfig::new()`
+/// `.huge_page_extent(..).huge_page_origins(..)`) and `Self::new()` /
+/// `Self::DEFAULT` — the styles used everywhere in this repository, where
+/// zero struct literals of this type exist — are unaffected. This change is
+/// recorded in the changelog for the release that introduces it.
 #[cfg(feature = "alloc-decommit")]
 #[derive(Copy, Clone, Debug)]
 pub struct LargeCacheConfig {
@@ -246,6 +269,20 @@ pub struct LargeCacheConfig {
     /// Gradient parameters for `LargeThpMode::Auto`; `None` resolves to
     /// `LargeThpGradient::CAUTIOUS`.
     pub huge_page_gradient: Option<LargeThpGradient>,
+
+    /// Task #332 stage A: which byte range of a fresh Large mapping the THP
+    /// advice covers; `None` resolves to `ThpExtent::PayloadPrefix`.
+    ///
+    /// New public field (source-breaking for exhaustive struct literals —
+    /// see the struct-level compatibility note above).
+    pub huge_page_extent: Option<ThpExtent>,
+
+    /// Task #332 stage A: which allocator paths may advise; `None` resolves to
+    /// `ThpOrigins::Both`.
+    ///
+    /// New public field (source-breaking for exhaustive struct literals —
+    /// see the struct-level compatibility note above).
+    pub huge_page_origins: Option<ThpOrigins>,
 }
 
 /// Default of [`LargeCacheConfig::huge_page_after_segments`]: the very first
@@ -322,6 +359,8 @@ impl LargeCacheConfig {
             huge_page_block_min_bytes: None,
             huge_page_budget_bytes: None,
             huge_page_gradient: None,
+            huge_page_extent: None,
+            huge_page_origins: None,
         }
     }
 
@@ -639,11 +678,11 @@ impl LargeCacheConfig {
     /// platforms, including Android, retain the Off default.
     ///
     /// **Process-wide, first config wins whole**: the first heap materialised
-    /// with ANY of the four `huge_page_mode` / `huge_page_block_min_bytes` /
-    /// `huge_page_budget_bytes` / `huge_page_gradient` knobs publishes the
-    /// whole tuple (unset knobs take their defaults); later differing configs
-    /// are ignored. Explicit-only: a config setting none of them publishes
-    /// nothing. Linux/Android only; a no-op elsewhere and forced to a no-op
+    /// with ANY of the six `huge_page_mode` / `huge_page_block_min_bytes` /
+    /// `huge_page_budget_bytes` / `huge_page_gradient` / `huge_page_extent` /
+    /// `huge_page_origins` knobs publishes the whole tuple (unset knobs take
+    /// their defaults); later differing configs are ignored. Explicit-only: a
+    /// config setting none of them publishes nothing. Linux/Android only; a no-op elsewhere and forced to a no-op
     /// under `numa-aware`.
     #[must_use]
     #[inline]
@@ -687,7 +726,30 @@ impl LargeCacheConfig {
         self
     }
 
-    /// `true` when any of the four large-THP knobs was set explicitly.
+    /// Which byte range of a fresh Large mapping the THP advice covers
+    /// (task #332 stage A). Default [`ThpExtent::PayloadPrefix`]. Same
+    /// process-wide, first-config-wins, explicit-only, Linux/Android-only and
+    /// `numa-aware` no-op rules as [`huge_page_mode`](Self::huge_page_mode).
+    #[must_use]
+    #[inline]
+    pub const fn huge_page_extent(mut self, extent: ThpExtent) -> Self {
+        self.huge_page_extent = Some(extent);
+        self
+    }
+
+    /// Which allocator paths may apply THP advice (task #332 stage A):
+    /// fresh allocations, realloc moves, or both. Default
+    /// [`ThpOrigins::Both`]. Same process-wide, first-config-wins,
+    /// explicit-only, Linux/Android-only and `numa-aware` no-op rules as
+    /// [`huge_page_mode`](Self::huge_page_mode).
+    #[must_use]
+    #[inline]
+    pub const fn huge_page_origins(mut self, origins: ThpOrigins) -> Self {
+        self.huge_page_origins = Some(origins);
+        self
+    }
+
+    /// `true` when any of the six large-THP knobs was set explicitly.
     #[must_use]
     // Sole caller is the lifecycle tuple publication, itself compiled out
     // under numa-aware; the internals dbg hook reads the tuple directly.
@@ -698,9 +760,11 @@ impl LargeCacheConfig {
             || self.huge_page_block_min_bytes.is_some()
             || self.huge_page_budget_bytes.is_some()
             || self.huge_page_gradient.is_some()
+            || self.huge_page_extent.is_some()
+            || self.huge_page_origins.is_some()
     }
 
-    /// Resolve the four large-THP knobs into one tuple (unset => default).
+    /// Resolve the six large-THP knobs into one tuple (unset => default).
     #[must_use]
     // Callers: the lifecycle publication (non-NUMA) and the internals
     // dbg_resolved_thp_tuple; the attribute covers rows with neither.
@@ -726,6 +790,14 @@ impl LargeCacheConfig {
             gradient: match self.huge_page_gradient {
                 Some(g) => g,
                 None => ThpTuple::DEFAULT.gradient,
+            },
+            extent: match self.huge_page_extent {
+                Some(e) => e,
+                None => ThpTuple::DEFAULT.extent,
+            },
+            origins: match self.huge_page_origins {
+                Some(o) => o,
+                None => ThpTuple::DEFAULT.origins,
             },
         }
     }

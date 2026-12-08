@@ -1,0 +1,236 @@
+//! Task #332 stage A chunk 2: source-attribution probe — one process-global
+//! policy (Always, min 1 MiB, origins Both, unlimited budget). Pins which
+//! origin each fresh Large mapping is attributed to, via the per-origin
+//! fresh-advice counters:
+//! - ordinary allocation => `Alloc`;
+//! - in-place Large growth and large-cache reuse => NO advice attempt at all;
+//! - Large realloc move and the move-to-Large realloc leg => `ReallocMove`
+//!   (the actual HeapCore `try_promote_to_large` promotion is exercised
+//!   separately in `tests/p332a_medium_promotion_reallocmove.rs`);
+//!
+//! Negative control: if the origin threading reverted (every fresh Large
+//! call tagged `Alloc`, or advice issued on cache hits/in-place growth),
+//! the per-origin equality assertions below fail with a moved counter, so a
+//! packing/propagation/filter regression cannot pass silently.
+#![cfg(all(
+    target_os = "linux",
+    not(miri),
+    feature = "alloc-core",
+    feature = "alloc-decommit",
+    feature = "internals",
+    feature = "bench-internals",
+    not(feature = "numa-aware"),
+    not(feature = "exact-span-large")
+))]
+
+use std::alloc::Layout;
+
+use sefer_alloc::alloc_core::policy::large_thp_runtime::ThpRuntime;
+use sefer_alloc::{AllocCore, LargeCacheConfig, LargeThpMode};
+
+const MIB: usize = 1024 * 1024;
+
+#[test]
+fn fresh_large_origins_are_attributed_per_path() {
+    let config = LargeCacheConfig::new()
+        .huge_page_mode(LargeThpMode::Always)
+        .huge_page_block_min_bytes(MIB);
+    let mut core = AllocCore::new_with_config(config).expect("primordial bootstrap");
+    // Keep the large cache unbounded so the reuse step below is deterministic.
+    core.dbg_set_large_cache_budget(None);
+    let t = ThpRuntime::dbg_fresh_advice_telemetry();
+
+    // (a) Ordinary allocation => Alloc origin, exactly one advice attempt.
+    // The request is 2 MiB: `payload_end = payload_offset + 2 MiB` floors to
+    // ONE 2 MiB granule (a 1 MiB request would floor to ZERO and attempt
+    // nothing — pinned separately in the payload-budget probe).
+    let l1 = Layout::from_size_align(2 * MIB, 8).expect("2 MiB layout");
+    let p1 = core.alloc(l1);
+    assert!(!p1.is_null());
+    let t = {
+        let now = ThpRuntime::dbg_fresh_advice_telemetry();
+        assert_eq!(now[0][0] - t[0][0], 1, "ordinary alloc: one Alloc attempt");
+        assert_eq!(
+            now[1][0] - t[1][0],
+            0,
+            "ordinary alloc: no ReallocMove attempt"
+        );
+        // The attempt must carry POSITIVE advice bytes: the 2 MiB payload
+        // floors to one full granule even after the header offset.
+        assert!(
+            now[0][1] - t[0][1] >= MIB as u64 * 2,
+            "ordinary alloc: positive submitted bytes"
+        );
+        now
+    };
+
+    // (b) In-place Large growth (OPT-G: 2 MiB -> 3 MiB fits: `payload_offset
+    // + 3 MiB` stays inside the 4 MiB usable span, while 2 MiB -> 4 MiB would
+    // NOT fit because `payload_offset + 4 MiB` overflows the span) => same
+    // pointer, NO advice attempt on any origin (in-place growth never calls
+    // the fresh advice path).
+    let p2 = unsafe { core.realloc(p1, l1, 3 * MIB) };
+    assert_eq!(p2.addr(), p1.addr(), "OPT-G growth must stay in place");
+    let l2 = Layout::from_size_align(3 * MIB, 8).expect("3 MiB layout");
+    let t = {
+        let now = ThpRuntime::dbg_fresh_advice_telemetry();
+        assert_eq!(now[0][0] - t[0][0], 0, "in-place growth: no Alloc attempt");
+        assert_eq!(
+            now[1][0] - t[1][0],
+            0,
+            "in-place growth: no ReallocMove attempt"
+        );
+        now
+    };
+
+    // (c) Large realloc move (3 MiB -> 8 MiB cannot fit the 4 MiB span)
+    // => ReallocMove origin, exactly one attempt; Alloc untouched.
+    let p3 = unsafe { core.realloc(p2, l2, 8 * MIB) };
+    assert!(!p3.is_null());
+    assert_ne!(p3.addr(), p2.addr(), "3 MiB -> 8 MiB must move");
+    let l8 = Layout::from_size_align(8 * MIB, 8).expect("8 MiB layout");
+    let t = {
+        let now = ThpRuntime::dbg_fresh_advice_telemetry();
+        assert_eq!(
+            now[1][0] - t[1][0],
+            1,
+            "Large realloc move: one ReallocMove attempt"
+        );
+        assert_eq!(
+            now[0][0] - t[0][0],
+            0,
+            "Large realloc move: no Alloc attempt"
+        );
+        assert!(
+            now[1][1] - t[1][1] >= MIB as u64 * 8,
+            "Large realloc move: positive submitted bytes"
+        );
+        now
+    };
+
+    // (d) Large-cache reuse: free the 8 MiB span and allocate 8 MiB again —
+    // the cache HIT must serve it without any fresh advice attempt (a hit
+    // never reaches the advice path), proven by the hit counter moving while
+    // the origin counters stand still.
+    let hits_before = core.dbg_large_cache_hits();
+    // SAFETY: `p3` holds 8 MiB bytes allocated with `l8`.
+    unsafe { core.dealloc(p3, l8) };
+    let p4 = core.alloc(l8);
+    assert!(!p4.is_null());
+    assert_eq!(
+        core.dbg_large_cache_hits() - hits_before,
+        1,
+        "the reuse must be a cache hit"
+    );
+    let now = ThpRuntime::dbg_fresh_advice_telemetry();
+    assert_eq!(now[0][0] - t[0][0], 0, "cache hit: no Alloc attempt");
+    assert_eq!(now[1][0] - t[1][0], 0, "cache hit: no ReallocMove attempt");
+    let hits_after_reuse = core.dbg_large_cache_hits();
+
+    // (d2) Freshness drain — deterministic, no accidental reuse: step (c)'s
+    // move leg freed a ~4 MiB usable span that the unbounded cache retained.
+    // A 2 MiB request's usable span best-fits that entry (it is the ONLY
+    // cached span here: the 8 MiB entry was consumed by step (d)'s own hit),
+    // so this drain allocation deterministically cache-HITS it out of the
+    // cache and STAYS LIVE — making the (e) move leg below a genuinely FRESH
+    // mapping instead of an accidental cache hit (hits never reach the
+    // advice path, so an accidental hit would silently zero the ReallocMove
+    // delta (e) asserts). The drain itself must move the hit counter: that
+    // pins the entry as consumed, so (e)'s freshness does not depend on
+    // eviction timing. The drain hit is asserted to emit no advice of any
+    // origin, exactly like (d).
+    let drain = core.alloc(l1);
+    assert!(!drain.is_null());
+    assert_eq!(
+        core.dbg_large_cache_hits() - hits_after_reuse,
+        1,
+        "the drain must consume the step-(c) cached span via a hit"
+    );
+    let now = ThpRuntime::dbg_fresh_advice_telemetry();
+    assert_eq!(now[0][0] - t[0][0], 0, "drain hit: no Alloc attempt");
+    assert_eq!(now[1][0] - t[1][0], 0, "drain hit: no ReallocMove attempt");
+
+    // (e) Move-to-Large realloc (4 KiB small block grown to 2 MiB: above the
+    // published 1 MiB minimum so advice is eligible, Large-classified
+    // destination): this AllocCore-level path is the MOVE LEG
+    // (`alloc_realloc_move` -> `alloc_large` with `ReallocMove`), NOT the
+    // HeapCore `try_promote_to_large` promotion (exercised separately, gated
+    // by `medium-classes`, in `tests/p332a_medium_promotion_reallocmove.rs`)
+    // => ReallocMove origin.
+    let ls = Layout::from_size_align(4 * 1024, 8).expect("4 KiB layout");
+    let ps = core.alloc(ls);
+    assert!(!ps.is_null());
+    let t = ThpRuntime::dbg_fresh_advice_telemetry();
+    let promoted = unsafe { core.realloc(ps, ls, 2 * MIB) };
+    assert!(!promoted.is_null());
+    let now = ThpRuntime::dbg_fresh_advice_telemetry();
+    assert_eq!(
+        now[1][0] - t[1][0],
+        1,
+        "move-to-Large: one ReallocMove attempt"
+    );
+    assert_eq!(now[0][0] - t[0][0], 0, "move-to-Large: no Alloc attempt");
+    // SAFETY: live allocations with their original layouts (`drain` holds a
+    // 2 MiB request's span allocated with `l1` in step (d2)).
+    unsafe {
+        core.dealloc(p4, l8);
+        core.dealloc(
+            promoted,
+            Layout::from_size_align(2 * MIB, 8).expect("2 MiB layout"),
+        );
+        core.dealloc(drain, l1);
+    }
+
+    // (f) Cross-heap foreign move leg (requires `alloc-global` +
+    // `alloc-xthread`): a pointer from another live heap in the same process,
+    // realloc'd into a 16 MiB Large destination on a different thread's
+    // HeapCore, attributes its fresh mapping to `ReallocMove` on the foreign
+    // leg, not `Alloc`. Run inside THIS test so the single process-global
+    // tuple scenario stays serialized.
+    #[cfg(all(feature = "alloc-global", feature = "alloc-xthread"))]
+    {
+        use core::alloc::GlobalAlloc;
+        use sefer_alloc::SeferAlloc;
+        static A: SeferAlloc = SeferAlloc::new();
+        let l8 = Layout::from_size_align(8 * MIB, 8).expect("8 MiB layout");
+        // Heap A: allocate an 8 MiB block on this thread; the raw pointer is
+        // then MOVED to the worker (realloc consumes it, so the worker owns
+        // it fully). The baseline is captured AFTER this allocation and
+        // immediately before the spawn, so the worker's deltas measure ONLY
+        // the foreign realloc move (the allocation itself is an ordinary
+        // Alloc-origin fresh mapping on THIS thread's heap and must not
+        // pollute the foreign-leg counters).
+        let ptr = unsafe { A.alloc(l8) };
+        assert!(!ptr.is_null(), "8 MiB allocation on heap A");
+        let before = ThpRuntime::dbg_fresh_advice_telemetry();
+        // Heap B: a different thread owns a different HeapCore, so the
+        // realloc below takes the foreign move leg. The pointer crosses the
+        // thread boundary as `usize` (a raw `*mut u8` is not `Send` on this
+        // surface); it is reconstructed on the worker, which then fully owns
+        // it (realloc consumes it).
+        // `expose_provenance` (not `addr`): the worker rebuilds the pointer
+        // with `with_exposed_provenance_mut` and then copies through it.
+        let ptr_addr = ptr.expose_provenance();
+        std::thread::spawn(move || {
+            let l16 = Layout::from_size_align(16 * MIB, 8).expect("16 MiB layout");
+            let ptr = std::ptr::with_exposed_provenance_mut::<u8>(ptr_addr);
+            let p = unsafe { A.realloc(ptr, l8, 16 * MIB) };
+            assert!(!p.is_null(), "foreign realloc move into Large");
+            let after = ThpRuntime::dbg_fresh_advice_telemetry();
+            assert_eq!(
+                after[1][0] - before[1][0],
+                1,
+                "foreign move: one ReallocMove attempt"
+            );
+            assert_eq!(
+                after[0][0] - before[0][0],
+                0,
+                "foreign move: no Alloc attempt"
+            );
+            // SAFETY: `p` holds 16 MiB bytes allocated with `l16`.
+            unsafe { A.dealloc(p, l16) };
+        })
+        .join()
+        .expect("worker thread must not panic");
+    }
+}

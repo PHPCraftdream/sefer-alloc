@@ -271,6 +271,23 @@ export const PER_PR_ROWS = [
     features: 'production exact-span-large large-reserved-capacity internals bench-internals',
     note: 'Biased Large alignment and retirement with exact spans and reserved-capacity grow/shrink.',
   },
+  // P332a (task #332 stage A): the Small/medium → Large promotion origin
+  // probe (tests/p332a_medium_promotion_reallocmove.rs) requires
+  // `medium-classes` and the ABSENCE of `exact-span-large`/`numa-aware`
+  // (that is exactly where `try_promote_to_large` is compiled and called),
+  // so no existing row reaches it: `test-r8-large-geometry-policies` is
+  // `exact-span-large` (and omits `medium-classes`), and the
+  // `ci-test-hardened` clippy row is not a `cargo test` row at all.
+  // `production` supplies alloc-global/alloc-xthread/alloc-decommit (plus
+  // fastbin/directory) WITHOUT exact-span-large or numa-aware, so this
+  // exact string satisfies every `#![cfg]` gate of the promotion test.
+  {
+    id: 'test-p332a-medium-promotion-reallocmove',
+    kind: 'test',
+    features: 'production medium-classes internals bench-internals',
+    target: { flag: '--test', name: 'p332a_medium_promotion_reallocmove' },
+    note: 'P332a/task #332 stage A: the ONLY row that compiles+runs tests/p332a_medium_promotion_reallocmove.rs — the actual HeapCore try_promote_to_large destination must submit exactly one ReallocMove advice attempt (and no Alloc attempt). Deliberately NOT exact-span-large/numa-aware: the promotion leg is compiled out there (medium_promotion_reachable gate); alloc-global/alloc-decommit come via production.',
+  },
   {
     id: 'test-r6-t40-sidecar-system-alloc',
     kind: 'test',

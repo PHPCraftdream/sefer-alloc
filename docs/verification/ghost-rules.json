@@ -3,6 +3,28 @@
   "doc": "Ghost-checks catalog (docs/GHOST_CHECKS_PLAN.md). `protocols` — G0 inventory to invariant level; `scopes` — every atomic/ordering site in src/** and crates/**/src/** claimed by exactly one scope (scripts/ghost_inventory.mjs --check); `rules` — per-site lint rules, filled from G1 on.",
   "protocols": [
     {
+      "id": "P332",
+      "name": "fresh-advice origin attribution (task #332 stage A)",
+      "prod": [
+        "crates/core/sefer-alloc-core/src/alloc_core/alloc_core/mem/advise_fresh_large.rs::advise_fresh_large",
+        "crates/core/sefer-policy/src/policy/large_thp_runtime/thp_runtime.rs::note_fresh_advice_attempt",
+        "crates/core/sefer-policy/src/policy/large_thp_runtime/thp_runtime.rs::dbg_fresh_advice_telemetry"
+      ],
+      "invariants": [
+        "I1 the origin is threaded explicitly by every fresh-Large caller (Alloc for ordinary allocation, ReallocMove for realloc move/promotion legs) and filtered against the resolved tuple BEFORE any branch that touches the mapping or the ledger",
+        "I2 the two per-origin counters (positive-advice attempts and submitted bytes) are independent wrapping Relaxed diagnostics: exactly one fetch_add pair per positive advice attempt, recorded after budget reservation and before the syscall, never gating allocator behavior",
+        "I3 origin-filtered mappings, cache hits and in-place growth never reach the recording site; a below-minimum request or a zero-floor payload extent returns before any attempt"
+      ],
+      "class": "none",
+      "loom": [],
+      "pins": [],
+      "registry": [],
+      "real_under_loom": "no Loom model: Relaxed wrapping diagnostics on independent counters with no cross-word protocol; origin threading is exercised by tests/p332a_origin_attribution.rs and tests/p332a_medium_promotion_reallocmove.rs, not by a whole-runtime model",
+      "decision": "rules + integration-test pinning of per-origin deltas; no performance acceptance claimed",
+      "phase": "P332a",
+      "reason": "Task #332 stage A attributes each fresh Large advice attempt to its allocator origin via two AtomicU64 arrays; Relaxed because the counters publish nothing and never gate allocator behavior."
+    },
+    {
       "id": "P29",
       "name": "large-THP adaptive control cadence",
       "prod": [
@@ -722,6 +744,43 @@
   ],
   "scopes": [
     {
+      "id": "P332/fresh-advice-origin-counters",
+      "class": "counter",
+      "protocol": "P332",
+      "files": [
+        "crates/core/sefer-policy/src/policy/large_thp_runtime/thp_runtime.rs"
+      ],
+      "fn": "^(note_fresh_advice_attempt|dbg_fresh_advice_telemetry)$",
+      "receiver": "^FRESH_ADVICE_(ATTEMPTS|SUBMITTED_BYTES)\\[.*\\]$",
+      "ops": [
+        "fetch_add",
+        "load"
+      ],
+      "orderings": [
+        "Relaxed"
+      ],
+      "reason": "per-origin positive fresh-advice attempt/submitted-bytes wrapping counters: one Relaxed fetch_add pair per positive attempt at attempt time (the bench-internals telemetry accessor's independent Relaxed loads are inventoried under the hook/test-fns scope by classifier priority, not here); never gate allocator behavior, publish nothing, no coherent snapshot"
+    },
+    {
+      "id": "P332/realloc-move-leg-drain-entry-counter",
+      "class": "counter",
+      "protocol": "P332",
+      "files": [
+        "crates/core/sefer-registry/src/registry/heap_core/free/dealloc.rs",
+        "crates/core/sefer-registry/src/registry/heap_core/diag/queries.rs"
+      ],
+      "fn": "^(realloc_move_leg_large_drain|dbg_realloc_move_leg_large_drain_calls)$",
+      "receiver": "^REALLOC_MOVE_LEG_LARGE_DRAIN_CALLS$",
+      "ops": [
+        "fetch_add",
+        "load"
+      ],
+      "orderings": [
+        "Relaxed"
+      ],
+      "reason": "task #332 stage A review-correction-C negative control: one bench-internals-gated Relaxed fetch_add at ENTRY to realloc_move_leg_large_drain (free/dealloc.rs) counts helper invocations independently of the shared LARGE_SIDECAR_SLOT_INSPECTIONS sweep counter (the bench-internals+internals+alloc-xthread read-only Relaxed accessor load in queries.rs is inventoried under the hook/test-fns scope by classifier priority, not here); never gates allocator behavior, publishes nothing, no coherent snapshot"
+    },
+    {
       "id": "P28/capture-start",
       "class": "S",
       "protocol": "P28",
@@ -1350,11 +1409,11 @@
         "crates/**/src/**"
       ],
       "receiver": "^(.*::)?[A-Z][A-Z0-9_]*(\\[.*\\])?$",
-      "receiver_not": "^(.*::)?(INIT_STATE|LOCK|STATE|PASSES|PAGE_SIZE_CACHE|SLAB_ADVICE_REFUSED|QUERY|NEXT_[A-Z_]+|DBG_INJECT_[A-Z_]+|DBG_HOLD_[A-Z_]+|FAIL_NEXT[A-Z_]*|FAIL_START|FAIL_WORKER|START_PAUSE|START_PAUSED|FALLBACK_VISITS|FORCE_DECAY_CLOCK_READ|EARLY_FREE|QUERY_OVERRIDE|DBG_RESERVATION_OWNER_ID_COUNTER|TOKEN_BACKING_DEATHS|LIVE_TOKEN_BLOCKS|TARGET|CONTROL_ORDINAL|CONTROL_SELECTIONS|CONTROL_PREMISE_FAILURES|CONTROL_VALID_OBSERVATIONS|CONTROL_INVALIDATED_OBSERVATIONS|CONTROL_INVALIDATED_REALLOC|CONTROL_OBSERVATION_ERRORS|CONTROL_RESIDENT_PAGES|CONTROL_SAMPLED_PAGES|CONTROL_TICKET_CURSOR|CONTROL_TICKET_LOG|LEARNING_APPLIED|LEARNING_DROPPED|CONTROL_LEVEL_LOG|CADENCE_(ELIGIBLE|AGREED|RESETS|AGREE_DROPPED))(\\[.*\\])?$",
+      "receiver_not": "^(.*::)?(INIT_STATE|LOCK|STATE|PASSES|PAGE_SIZE_CACHE|SLAB_ADVICE_REFUSED|QUERY|NEXT_[A-Z_]+|DBG_INJECT_[A-Z_]+|DBG_HOLD_[A-Z_]+|FAIL_NEXT[A-Z_]*|FAIL_START|FAIL_WORKER|START_PAUSE|START_PAUSED|FALLBACK_VISITS|FORCE_DECAY_CLOCK_READ|EARLY_FREE|QUERY_OVERRIDE|DBG_RESERVATION_OWNER_ID_COUNTER|TOKEN_BACKING_DEATHS|LIVE_TOKEN_BLOCKS|TARGET|CONTROL_ORDINAL|CONTROL_SELECTIONS|CONTROL_PREMISE_FAILURES|CONTROL_VALID_OBSERVATIONS|CONTROL_INVALIDATED_OBSERVATIONS|CONTROL_INVALIDATED_REALLOC|CONTROL_OBSERVATION_ERRORS|CONTROL_RESIDENT_PAGES|CONTROL_SAMPLED_PAGES|CONTROL_TICKET_CURSOR|CONTROL_TICKET_LOG|LEARNING_APPLIED|LEARNING_DROPPED|CONTROL_LEVEL_LOG|CADENCE_(ELIGIBLE|AGREED|RESETS|AGREE_DROPPED)|FRESH_ADVICE_(ATTEMPTS|SUBMITTED_BYTES)|REALLOC_MOVE_LEG_LARGE_DRAIN_CALLS)(\\[.*\\])?$",
       "orderings": [
         "Relaxed"
       ],
-      "reason": "statistics / diagnostic counters: Relaxed, no protocol reads them",
+      "reason": "statistics / diagnostic counters: Relaxed, no protocol reads them; P332's FRESH_ADVICE_(ATTEMPTS|SUBMITTED_BYTES) and REALLOC_MOVE_LEG_LARGE_DRAIN_CALLS are excluded here because protocol P332 owns them (P332/fresh-advice-origin-counters, P332/realloc-move-leg-drain-entry-counter)",
       "exclude": [
         "crates/primitives/sefer-ghost/src/ghost/**"
       ]

@@ -72,6 +72,13 @@ impl AllocCore {
         // `alloc_large`'s header-offset `checked_add` plus every downstream
         // rounding/reservation step are checked, so an inexpressible size
         // yields a null return rather than wrapped arithmetic.
-        unsafe { self.alloc_large(size, align) }.0
+        unsafe {
+            self.alloc_large(
+                size,
+                align,
+                crate::alloc_core::policy::large_thp_runtime::ReservationOrigin::Alloc,
+            )
+        }
+        .0
     }
 }
