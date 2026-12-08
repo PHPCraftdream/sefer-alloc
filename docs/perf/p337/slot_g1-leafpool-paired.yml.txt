@@ -1,0 +1,89 @@
+name: g1-leafpool-paired
+
+# P337 slot: the judge-arms fault probe — ONE `p337_fault_probe` binary over
+# FIVE runtime allocator arms (`sefer`, `sefer-usable-prefix`,
+# `sefer-realloc-move`, `sefer-alloc-only`, `mi`) on the UNCHANGED six P313
+# cells, fully balanced 120-permutation schedule (32400 launches, 9 reps).
+# Measurement only; manual dispatch; the patch is not for merging. This file
+# is a P315-style manual slot document for a temporary overlay of
+# `.github/workflows/g1-leafpool-paired.yml` — it is NOT a live workflow.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  sweep:
+    name: P337 judge arms (Linux)
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    env:
+      OUT: target/p337-slot
+      CARGO_TARGET_DIR: target/p337-isolated
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Record the machine
+        run: |
+          mkdir -p "$OUT/data" "$OUT/bin"
+          # Set THP enabled AND defrag to madvise, then read both back and
+          # assert the active bracketed mode is madvise (P315 slot precedent).
+          echo madvise | sudo tee /sys/kernel/mm/transparent_hugepage/enabled > /dev/null
+          echo madvise | sudo tee /sys/kernel/mm/transparent_hugepage/defrag > /dev/null
+          {
+            echo "git HEAD: $(git rev-parse HEAD)"
+            echo "rustc: $(rustc --version)"
+            echo "cargo: $(cargo --version)"
+            echo "cpu: $(grep -m1 'model name' /proc/cpuinfo | cut -d: -f2- | sed 's/^ *//') ($(nproc) logical cores)"
+            echo "os: $(uname -sr)"
+            echo "THP enabled: $(cat /sys/kernel/mm/transparent_hugepage/enabled)"
+            echo "THP defrag: $(cat /sys/kernel/mm/transparent_hugepage/defrag)"
+          } | tee "$OUT/data/machine.txt"
+          grep -q 'THP enabled: .* \[madvise\]' "$OUT/data/machine.txt"
+          grep -q 'THP defrag: .* \[madvise\]' "$OUT/data/machine.txt"
+      - name: Build the single probe binary (isolated target)
+        run: |
+          set -euo pipefail
+          cargo build --release --example p337_fault_probe \
+            --features production,alloc-stats,bench-internals,internals
+          cp "$CARGO_TARGET_DIR/release/examples/p337_fault_probe" "$OUT/bin/p337_fault_probe"
+          git status --short | tee "$OUT/status.txt"
+          sha256sum "$OUT/bin/p337_fault_probe" | tee "$OUT/binary.sha256"
+          # exactly ONE bare hash in the identity
+          awk '{print "binary sha256: " $1}' "$OUT/binary.sha256" >> "$OUT/data/machine.txt"
+          [ "$(wc -l < "$OUT/binary.sha256")" = "1" ]
+      - name: Run the driver (9 reps x 6 cells x 120 permutations x 5 arms = 32400 launches)
+        run: |
+          set -euo pipefail
+          python3 docs/perf/p337/p337_driver.py \
+            --bin "$OUT/bin/p337_fault_probe" --out "$OUT/data/raw.jsonl" --reps 9
+          gzip -k "$OUT/data/raw.jsonl"
+          wc -l "$OUT/data/raw.jsonl" | tee "$OUT/count.txt"
+      - name: Selftest the reducer (temp directory only)
+        run: python3 docs/perf/p337/p337_reducer.py --selftest
+      - name: Generate and byte-check the report from raw AND gz
+        run: |
+          set -euo pipefail
+          python3 docs/perf/p337/p337_reducer.py "$OUT/data/raw.jsonl" --report "$OUT/p337_report.md"
+          python3 docs/perf/p337/p337_reducer.py "$OUT/data/raw.jsonl.gz" --check --report "$OUT/p337_report.md"
+          python3 docs/perf/p337/p337_reducer.py "$OUT/data/raw.jsonl" --check --report "$OUT/p337_report.md"
+          python3 docs/perf/p337/p337_summary.py --dir "$OUT" --write
+          python3 docs/perf/p337/p337_summary.py --dir "$OUT" --check
+      - name: Upload the raw evidence
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: p337-slot-${{ github.run_id }}
+          path: |
+            target/p337-slot/data/raw.jsonl
+            target/p337-slot/data/raw.jsonl.gz
+            target/p337-slot/data/machine.txt
+            target/p337-slot/p337_report.md
+            target/p337-slot/p337_summary.md
+            target/p337-slot/p337_summary.csv
+            target/p337-slot/binary.sha256
+            target/p337-slot/status.txt
+            target/p337-slot/count.txt
+          retention-days: 30
