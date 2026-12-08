@@ -96,7 +96,10 @@ arms of one group — same seeded op stream) and, for the THP arms only, the
 top-level `thp_config` object with the p313 shape
   {requested, resolved, process, config_conflicts_delta,
    tuple_conflicts_delta, advised_bytes_delta, charged_bytes_delta}
-where each tuple is {mode, min_bytes, budget_bytes, gradient}
+where each tuple is {mode, min_bytes, budget_bytes, gradient} for the
+backward-compatible sefer_thp2/4 arms, with extent/origins appended only for
+sefer_rm1/4. Top-level thp_config optionally carries a non-negative integer
+policy_version; no other keys are permitted.
 (sefer_thp2: Always @ 2 MiB, sefer_thp4: Always @ 4 MiB, budget 0).
 Non-THP arms must NOT carry the `thp_config` key at all.
 
@@ -188,7 +191,9 @@ OPTIONAL_JSON_FIELDS = ("seg_reserved", "seg_released", "config_conflicts",
 THP_CONFIG_KEYS = ("requested", "resolved", "process", "config_conflicts_delta",
                    "tuple_conflicts_delta", "advised_bytes_delta",
                    "charged_bytes_delta")
-THP_TUPLE_KEYS = ("mode", "min_bytes", "budget_bytes", "gradient")
+THP_TUPLE_OLD_KEYS = frozenset(("mode", "min_bytes", "budget_bytes", "gradient"))
+THP_TUPLE_KEYS = THP_TUPLE_OLD_KEYS | frozenset(("extent", "origins"))
+THP_CONFIG_OLD_KEYS = frozenset(THP_CONFIG_KEYS)
 THP_ARM_MIN_BYTES = {"sefer_thp2": 2 << 20, "sefer_thp4": 4 << 20}
 # Activation oracle, EXACT mirror of the reducer's ACTIVATION_ARMS: cells
 # whose workload MUST produce fresh THP-eligible allocations at seed=1
@@ -519,13 +524,18 @@ def validate_child(rec, where):
     # at all for sefer/mi.
     tc = data.get("thp_config")
     if rec["arm"] in THP_ARM_MIN_BYTES:
-        if not isinstance(tc, dict) or set(tc) != set(THP_CONFIG_KEYS):
-            die(f"{where}: thp_config keys must be exactly {THP_CONFIG_KEYS}")
+        if not isinstance(tc, dict) or set(tc) not in (
+                set(THP_CONFIG_OLD_KEYS), set(THP_CONFIG_OLD_KEYS) | {"policy_version"}):
+            die(f"{where}: thp_config keys must be exactly {THP_CONFIG_KEYS} with optional policy_version")
+        if "policy_version" in tc and not _nonneg_int(tc["policy_version"]):
+            die(f"{where}: thp_config.policy_version must be a non-negative integer")
         grads = []
         for kk in ("requested", "resolved", "process"):
             t = tc[kk]
-            if not isinstance(t, dict) or set(t) != set(THP_TUPLE_KEYS):
-                die(f"{where}: thp_config.{kk} keys must be {THP_TUPLE_KEYS}")
+            if not isinstance(t, dict) or set(t) not in (
+                    set(THP_TUPLE_OLD_KEYS), set(THP_TUPLE_KEYS)):
+                die(f"{where}: thp_config.{kk} keys must be exactly the old four-key or new six-key tuple")
+            has_extent_origins = set(t) == set(THP_TUPLE_KEYS)
             if t["mode"] != "Always":
                 die(f"{where}: thp_config.{kk}.mode must be 'Always', "
                     f"got {t['mode']!r}")
@@ -537,6 +547,8 @@ def validate_child(rec, where):
                 die(f"{where}: thp_config.{kk}.budget_bytes must be 0")
             if not isinstance(t["gradient"], str) or not t["gradient"]:
                 die(f"{where}: thp_config.{kk}.gradient must be non-empty")
+            if has_extent_origins and (t["extent"] != "PayloadPrefix" or t["origins"] != "Both"):
+                die(f"{where}: thp_config.{kk} extent/origins must be PayloadPrefix/Both")
             grads.append(t["gradient"])
         if len(set(grads)) != 1:
             die(f"{where}: thp_config gradients differ: {grads!r}")

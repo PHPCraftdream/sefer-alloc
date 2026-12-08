@@ -107,11 +107,13 @@ Validates (all strict; bools never accepted as ints; no reliance on `assert`):
     bias (NOT a predecessor/successor property over repetitions);
   - `checksum` (integer workload sum) IDENTICAL for the 4 arms of every
     (mode, scenario, rep) group — same seeded op stream;
-  - thp_config oracle on the THP arms ONLY (absent on sefer/mi): exact keys
-    {requested, resolved, process, config_conflicts_delta,
-    tuple_conflicts_delta, advised_bytes_delta, charged_bytes_delta};
-    tuples {mode:"Always", min_bytes: 2<<20|4<<20, budget_bytes:0, gradient}
-    with equal non-empty gradient; requested == resolved == process; both
+  - thp_config oracle on the THP arms ONLY (absent on sefer/mi): exact
+    top-level keys {requested, resolved, process, config_conflicts_delta,
+    tuple_conflicts_delta, advised_bytes_delta, charged_bytes_delta}, with
+    optional non-negative integer policy_version; tuples accept the legacy
+    {mode, min_bytes, budget_bytes, gradient} set or that set plus
+    extent/origins. New tuples require PayloadPrefix/Both; requested ==
+    resolved == process; both
     conflict deltas exactly 0; advised/charged non-negative; ACTIVATION
     ORACLE: advised_bytes_delta > 0 required per (scenario, arm) cell — both
     THP arms on `large` (log-uniform 64 KiB..32 MiB up to 1 GiB live crosses
@@ -185,7 +187,8 @@ OPTIONAL_JSON_FIELDS = frozenset((
     "p222_seg_released_delta", "lane_second_chance", "tier1_hits",
     "tier1_misses"))
 THP_CONFIG_KEYS = frozenset(("requested", "resolved", "process", "config_conflicts_delta", "tuple_conflicts_delta", "advised_bytes_delta", "charged_bytes_delta"))
-THP_TUPLE_KEYS = frozenset(("mode", "min_bytes", "budget_bytes", "gradient"))
+THP_TUPLE_OLD_KEYS = frozenset(("mode", "min_bytes", "budget_bytes", "gradient"))
+THP_TUPLE_KEYS = THP_TUPLE_OLD_KEYS | frozenset(("extent", "origins"))
 THP_ARM_MIN_BYTES = {"sefer_thp2": 2 << 20, "sefer_thp4": 4 << 20}
 # Per-(scenario, arm) activation oracle: cells whose workload MUST produce
 # fresh THP-eligible allocations at seed=1 scale=1 (see module docstring).
@@ -492,17 +495,24 @@ def reduce_records(recs, id_):
         # ── thp_config oracle ──
         tc = d.get("thp_config")
         if arm in THP_ARM_MIN_BYTES:
-            if not isinstance(tc, dict) or frozenset(tc) != THP_CONFIG_KEYS:
+            if not isinstance(tc, dict) or set(tc) not in (
+                    set(THP_CONFIG_KEYS), set(THP_CONFIG_KEYS) | {"policy_version"}):
                 raise AssertionError(f"{where}: thp_config keys")
+            if "policy_version" in tc and not _nonneg_int(tc["policy_version"]):
+                raise AssertionError(f"{where}: thp_config.policy_version must be a non-negative integer")
             grads = []
             for kk in ("requested", "resolved", "process"):
                 t = tc[kk]
-                if (not isinstance(t, dict) or frozenset(t) != THP_TUPLE_KEYS
-                        or t["mode"] != "Always" or not _nonneg_int(t["min_bytes"])
+                if not isinstance(t, dict) or frozenset(t) not in (THP_TUPLE_OLD_KEYS, THP_TUPLE_KEYS):
+                    raise AssertionError(f"{where}: thp_config.{kk} keys must be the exact old or new tuple keys")
+                has_extent_origins = frozenset(t) == THP_TUPLE_KEYS
+                if (t["mode"] != "Always" or not _nonneg_int(t["min_bytes"])
                         or t["min_bytes"] != THP_ARM_MIN_BYTES[arm]
                         or not _nonneg_int(t["budget_bytes"]) or t["budget_bytes"] != 0
-                        or not isinstance(t["gradient"], str) or not t["gradient"]):
-                            raise AssertionError(f"{where}: thp_config.{kk} must be a valid " f"{sorted(THP_TUPLE_KEYS)} tuple with mode=Always, " f"min_bytes={THP_ARM_MIN_BYTES[arm]}, budget_bytes=0, " f"non-empty gradient")
+                        or not isinstance(t["gradient"], str) or not t["gradient"]
+                        or (has_extent_origins and
+                            (t["extent"] != "PayloadPrefix" or t["origins"] != "Both"))):
+                            raise AssertionError(f"{where}: thp_config.{kk} must be a valid old four-key or new six-key tuple with mode=Always, " f"min_bytes={THP_ARM_MIN_BYTES[arm]}, budget_bytes=0, " f"non-empty gradient and, for new tuples, PayloadPrefix/Both")
                 grads.append(t["gradient"])
             if len(set(grads)) != 1:
                 raise AssertionError(f"{where}: thp_config gradients differ")
