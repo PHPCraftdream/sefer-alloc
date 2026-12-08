@@ -1,0 +1,50 @@
+diff --git a/crates/core/sefer-registry/src/registry/heap_core/free/dealloc_fast.rs b/crates/core/sefer-registry/src/registry/heap_core/free/dealloc_fast.rs
+index 70776dcf..bfaa6e5b 100644
+--- a/crates/core/sefer-registry/src/registry/heap_core/free/dealloc_fast.rs
++++ b/crates/core/sefer-registry/src/registry/heap_core/free/dealloc_fast.rs
+@@ -86,6 +86,13 @@ impl HeapCore {
+         );
+         #[cfg(feature = "bench-internals")]
+         crate::alloc_core::AllocCore::note_tier1_hit();
++        #[cfg(p335_direct)]
++        {
++            // P335 measurement patch (not for merging): no magazine on the own-thread small free.
++            // SAFETY: the lane accepted this free; `root` is the live canonical root, `block` the live block with its provenance, `layout` the free contract's layout.
++            unsafe { self.core.dealloc_at_base(block, layout, root) };
++            return;
++        }
+         let cnt = self.tcache.classes[c].count as usize;
+         if cnt >= FREE_PARK_CAP[c] as usize {
+             return self.free_magazine_full_fast(c, root, block);
+@@ -197,6 +204,13 @@ fn lane_second_accept(
+     );
+     #[cfg(feature = "bench-internals")]
+     crate::alloc_core::AllocCore::note_lane_second_chance();
++    #[cfg(p335_direct)]
++    {
++        // P335 measurement patch (not for merging): no magazine on the own-thread small free.
++        // SAFETY: the lane accepted this free; `root` is the live canonical root, `block` the live block with its provenance, `layout` the free contract's layout.
++        unsafe { heap.core.dealloc_at_base(block, layout, root) };
++        return;
++    }
+     let cnt = heap.tcache.classes[c].count as usize;
+     if cnt >= FREE_PARK_CAP[c] as usize {
+         return heap.free_magazine_full_fast(c, root, block);
+diff --git a/crates/core/sefer-registry/src/registry/heap_core/free/dealloc_own_base.rs b/crates/core/sefer-registry/src/registry/heap_core/free/dealloc_own_base.rs
+index 6a75b1a2..9fe1e282 100644
+--- a/crates/core/sefer-registry/src/registry/heap_core/free/dealloc_own_base.rs
++++ b/crates/core/sefer-registry/src/registry/heap_core/free/dealloc_own_base.rs
+@@ -555,6 +555,13 @@ impl HeapCore {
+                     // small classes (unchanged behaviour) and smaller for
+                     // large small-classes, mirroring D3's refill-side budget
+                     // — see `FREE_PARK_CAP`'s doc comment.
++                    #[cfg(p335_direct)]
++                    {
++                        // P335 measurement patch (not for merging): no magazine on the own-thread small free.
++                        // SAFETY: the guard accepted this free; `root` is the live canonical root, `block` the live block with its provenance, `layout` the free contract's layout.
++                        unsafe { self.core.dealloc_at_base(block, layout, root) };
++                        return;
++                    }
+                     let cap = FREE_PARK_CAP[c] as usize;
+                     if cnt < cap {
+                         // Legit free → push. NO key stamp, NO block-body write.
