@@ -2,10 +2,12 @@
 use super::affinity::pin_worker;
 use super::*;
 
+#[allow(clippy::too_many_arguments)]
 pub(super) fn cache_worker<const ORACLE: bool>(
     cli: &Cli,
     tables: &Tables,
     line: usize,
+    ready: &Barrier,
     start: &Barrier,
     end: &Barrier,
     c: &mut Counters,
@@ -18,11 +20,11 @@ pub(super) fn cache_worker<const ORACLE: bool>(
     let pin = pin_worker(worker);
     tables.pin.lock().unwrap()[worker] = pin;
     if cli.case == Case::CacheScratch {
-        // This worker's pre-assigned gift is freed here, BEFORE the start
-        // barrier (setup, outside the timed window); ownership moved exactly
-        // once from the coordinator via the gift table. Coordinator allocated,
-        // role-distinct worker frees: counted AT this dealloc call site as both
-        // a free and the foreign (remote) free; remote_free ⊆ free.
+        // This worker's gift (allocated by the coordinator, ownership moved
+        // exactly once via the gift table) is freed here through the measured
+        // allocator as setup, BEFORE the ready barrier. Role-distinct frees
+        // are counted AT this dealloc call site: both a free and the foreign
+        // (remote) free; remote_free ⊆ free.
         let p = tables.gift[worker].swap(null_mut(), Ordering::Relaxed);
         assert!(!p.is_null(), "missing gift for worker {worker}");
         a_dealloc(cli.arm, p, size, align);
@@ -32,6 +34,10 @@ pub(super) fn cache_worker<const ORACLE: bool>(
         }
     }
     let sweeps = (4096 / cli.threads).max(1) as u64;
+    // All setup (incl. affinity pin and gift deallocation) is complete before
+    // the ready barrier; the coordinator takes t1 after it and releases the
+    // measured phase through `start`.
+    ready.wait();
     start.wait();
     for r in 0..ROUNDS {
         let id = worker as u64 * ROUNDS + r;

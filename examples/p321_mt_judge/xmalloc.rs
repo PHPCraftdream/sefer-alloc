@@ -45,6 +45,7 @@ pub(super) fn xmalloc_worker<const ORACLE: bool>(
     tables: &Tables,
     fwd: &[Lane],
     ret: &[Lane],
+    ready: &Barrier,
     start: &Barrier,
     end: &Barrier,
     c: &mut Counters,
@@ -65,6 +66,10 @@ pub(super) fn xmalloc_worker<const ORACLE: bool>(
             *x = (base + i) as u32;
         }
     };
+    // Signal setup complete (incl. affinity pin), then hold until the
+    // coordinator releases everyone through `start` — no worker enters
+    // measured work before t1 is taken.
+    ready.wait();
     start.wait();
     if cli.threads == 1 {
         // Serial local baseline: producer then consumer phase per batch.
@@ -97,11 +102,17 @@ pub(super) fn xmalloc_worker<const ORACLE: bool>(
                     }
                 }
             }
-            for &id in &ids {
-                let v = fold_value(cli.seed, id as usize, x_size(cli, id as usize));
-                tables.value[id as usize].store(v, Ordering::Relaxed);
-                if cli.variant == Variant::Queue && ORACLE {
-                    c.units += 1;
+            // Queue moves IDs only: the computed value IS completion. The
+            // `local`/read path already stored the actual `read_payload`
+            // result above and must not be overwritten with the synthetic
+            // fold (nor pay for an empty loop in the timed window).
+            if cli.variant == Variant::Queue {
+                for &id in &ids {
+                    let v = fold_value(cli.seed, id as usize, x_size(cli, id as usize));
+                    tables.value[id as usize].store(v, Ordering::Relaxed);
+                    if ORACLE {
+                        c.units += 1;
+                    }
                 }
             }
         }
