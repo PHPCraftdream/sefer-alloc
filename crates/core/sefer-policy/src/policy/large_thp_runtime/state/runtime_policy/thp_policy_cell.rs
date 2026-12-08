@@ -80,7 +80,7 @@ impl Default for ThpPolicyCell {
 impl ThpPolicyCell {
     /// Non-allocating initializer: a fresh cell with a free writer lock, an
     /// unpublished descriptor (0) and two zeroed banks. Non-const so it also
-    /// supports Loom's atomic constructors; production statics initialize
+    /// supports the model checker's atomic constructors; production statics initialize
     /// the same fields directly with core atomics.
     pub fn new() -> Self {
         Self {
@@ -144,7 +144,7 @@ impl ThpPolicyCell {
             .compare_exchange(LOCK_FREE, LOCK_HELD, Ordering::AcqRel, Ordering::Acquire)
             .is_err()
         {
-            // Relax hint (a scheduling yield under Loom: a spin without it exhausts the model's branch bound).
+            // Relax hint (a scheduling yield under the model checker: a spin without it exhausts the model's branch bound).
             spin_loop();
         }
         let r = self.publish_locked(words);
@@ -250,7 +250,7 @@ impl ThpPolicyCell {
     /// The current published descriptor version, one Relaxed load: a stale
     /// version only over-declines a stale Auto observation (the conservative
     /// direction), never admits one. Module-internal.
-    #[cfg_attr(loom, allow(dead_code))]
+    #[allow(dead_code)]
     pub(super) fn version_relaxed(&self) -> u64 {
         self.descriptor.load(Ordering::Relaxed) >> 1
     }

@@ -13,7 +13,7 @@ use crate::policy::large_thp::LargeThpGradient;
 use crate::policy::large_thp_runtime::{ThpRuntime, ThpTuple};
 
 // Production statics use core atomics through `super::AtomicU64`; the cell's
-// constructor stays non-const for Loom's atomic constructors.
+// constructor stays non-const for the model checker's atomic constructors.
 static POLICY: ThpPolicyCell = ThpPolicyCell {
     lock: super::AtomicU64::new(0),
     descriptor: super::AtomicU64::new(0),

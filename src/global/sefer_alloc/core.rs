@@ -337,7 +337,7 @@ impl SeferAlloc {
     /// Publish `policy` process-wide as the next runtime huge-page policy
     /// and return its version. Versions start at 1, increase by exactly one
     /// per accepted publication and never wrap: exhausting the version range
-    /// returns [`HugePagePolicyError::VersionExhausted`] without publishing.
+    /// returns `HugePagePolicyError::VersionExhausted` without publishing.
     ///
     /// A publication affects NEW fresh Large reservations only: existing
     /// mappings, their VMA advice and their ledger charges are never

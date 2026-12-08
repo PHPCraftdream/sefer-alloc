@@ -15,7 +15,7 @@ pub use huge_page_policy_snapshot::HugePagePolicySnapshot;
 pub use thp_policy_runtime::ThpPolicyRuntime;
 
 // Doc-hidden internals: the fresh-path load enum and the cell type the
-// actual-source Loom model and the ghost fixtures mount by path.
+// actual-source concurrency model and the lint fixtures mount by path.
 #[doc(hidden)]
 pub use huge_page_policy_load::HugePagePolicyLoad;
 #[doc(hidden)]

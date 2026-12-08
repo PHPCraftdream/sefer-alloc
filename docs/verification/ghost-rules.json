@@ -9236,7 +9236,7 @@
       "site": {
         "name": "store",
         "receiver": "^b\\.seq$",
-        "args": "^seq\\+(1|2)$"
+        "args": "^seq\\+[12],"
       },
       "orderings": [
         "Release"
@@ -9409,7 +9409,10 @@
       "fn": "ThpPolicyCell::read_bank_snapshot",
       "site": {
         "name": "load",
-        "receiver": "bank.seq"
+        "receiver": "bank.seq",
+        "orderings": [
+          "Acquire"
+        ]
       },
       "orderings": [
         "Acquire"
@@ -9490,7 +9493,10 @@
       "fn": "ThpPolicyCell::read_bank_snapshot",
       "site": {
         "name": "load",
-        "receiver": "bank.seq"
+        "receiver": "bank.seq",
+        "orderings": [
+          "Relaxed"
+        ]
       },
       "orderings": [
         "Relaxed"
