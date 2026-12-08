@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "doc": "Ghost-checks catalog (docs/GHOST_CHECKS_PLAN.md). `protocols` — G0 inventory to invariant level; `scopes` — every atomic/ordering site in src/** and crates/**/src/** claimed by exactly one scope (scripts/ghost_inventory.mjs --check); `rules` — per-site lint rules, filled from G1 on.",
+  "doc": "Ghost-checks catalog (docs/GHOST_CHECKS_PLAN.md). `protocols` \u2014 G0 inventory to invariant level; `scopes` \u2014 every atomic/ordering site in src/** and crates/**/src/** claimed by exactly one scope (scripts/ghost_inventory.mjs --check); `rules` \u2014 per-site lint rules, filled from G1 on.",
   "protocols": [
     {
       "id": "P332",
@@ -740,6 +740,37 @@
       "decision": "rules + pure selector tests",
       "phase": "J13b",
       "reason": "P26 rules pin the single Relaxed ordinal RMW, its fixed-seed decision call, and the diagnostic counter/load inventories; tests/j13b_observation_control_selector.rs checks the selector's one-control-per-complete-aligned-eight contract independently of runtime atomics"
+    },
+    {
+      "id": "P343",
+      "name": "Stage B v1 runtime huge-page policy (two-bank seqlock, versioned snapshot)",
+      "prod": [
+        "crates/core/sefer-policy/src/policy/large_thp_runtime/state/runtime_policy/thp_policy_cell.rs::publish",
+        "crates/core/sefer-policy/src/policy/large_thp_runtime/state/runtime_policy/thp_policy_cell.rs::read_state",
+        "crates/core/sefer-policy/src/policy/large_thp_runtime/state/runtime_policy/thp_policy_cell.rs::read_descriptor",
+        "crates/core/sefer-policy/src/policy/large_thp_runtime/state/runtime_policy/thp_policy_cell.rs::read_bank_snapshot",
+        "crates/core/sefer-policy/src/policy/large_thp_runtime/state/runtime_policy/thp_policy_cell.rs::version_relaxed",
+        "crates/core/sefer-policy/src/policy/large_thp_runtime/state/runtime_policy/thp_policy_runtime.rs::set",
+        "crates/core/sefer-policy/src/policy/large_thp_runtime/state/runtime_policy/thp_policy_runtime.rs::snapshot",
+        "crates/core/sefer-policy/src/policy/large_thp_runtime/state/runtime_policy/thp_policy_runtime.rs::fresh_load"
+      ],
+      "invariants": [
+        "I1 single writer: a compare_exchange(0,1,AcqRel,Acquire) writer lock serializes all setters; the unlock is store(0,Release)",
+        "I2 the writer fills only the NON-current bank: odd seq (Release), a Release fence, five Relaxed word stores + Relaxed bank version, even seq (Release), then the descriptor store((v<<1)|bank, Release) as the publication point; the fence is required because a Release store does not order later Relaxed stores before it on weak-memory targets",
+        "I3 the descriptor store happens only AFTER the bank is complete (odd seq -> words -> even seq); a publication-order mutant is caught by the Loom reader no-hybrid oracle",
+        "I4 the reader loads the descriptor Acquire, the bank seq Acquire, the words and version Relaxed, an Acquire fence, then the seq again Relaxed; a snapshot is coherent only when both seq loads agree, are even, and the bank version equals the descriptor version",
+        "I5 the reader is bounded (constant retries): exhaustion reports Contended, which the fresh path maps to conservative SkipAdvice with NO side effects (no VMA advice, no MADV_NOHUGEPAGE, no ledger or telemetry); the version never wraps (exhaustion, not wrap)"
+      ],
+      "class": "none",
+      "loom": [
+        "tests/loom_thp_policy_bank.rs"
+      ],
+      "pins": [],
+      "registry": [],
+      "real_under_loom": "yes: tests/loom_thp_policy_bank.rs compiles the production thp_policy_cell.rs (#[path]) onto the concurrency atomics; oracles: a reader never observes a hybrid (Words always matches its own version's words), a stale reader over a reused bank recovers a coherent older snapshot or reports Contended, versions are consecutive and never wrap, and the model terminates under every interleaving",
+      "decision": "rules + actual-source model + integration tests",
+      "phase": "StageB",
+      "reason": "Task #343 Stage B v1: R1 pins all ordering/count sites, including the writer Release fence. R1 cannot assert relative source order between distinct operations; descriptor-after-complete-bank is asserted by the actual-source Loom no-hybrid oracle, not a false R1 mutant. The no-callback rule holds by construction. Behaviour is covered by tests/huge_page_policy_runtime.rs and tests/loom_thp_policy_bank.rs"
     }
   ],
   "scopes": [
@@ -1165,7 +1196,7 @@
         "Relaxed",
         "Release"
       ],
-      "reason": "the retained-decommit reset is exactly two owner-only Relaxed loads (presence inventory, mixed leaf pointer) plus per-slot Release clear stores (256 per-leaf slots of every promoted leaf FIRST — §4.7 step 2; 4,096 tile slots SECOND — §4.7 step 3); the cross-loop leaf-before-tile order is pinned by the R3 rule class-leaves/reset-leaf-before-tile-clear"
+      "reason": "the retained-decommit reset is exactly two owner-only Relaxed loads (presence inventory, mixed leaf pointer) plus per-slot Release clear stores (256 per-leaf slots of every promoted leaf FIRST \u2014 \u00a74.7 step 2; 4,096 tile slots SECOND \u2014 \u00a74.7 step 3); the cross-loop leaf-before-tile order is pinned by the R3 rule class-leaves/reset-leaf-before-tile-clear"
     },
     {
       "id": "P8/leaf-classes-drop",
@@ -1409,11 +1440,11 @@
         "crates/**/src/**"
       ],
       "receiver": "^(.*::)?[A-Z][A-Z0-9_]*(\\[.*\\])?$",
-      "receiver_not": "^(.*::)?(INIT_STATE|LOCK|STATE|PASSES|PAGE_SIZE_CACHE|SLAB_ADVICE_REFUSED|QUERY|NEXT_[A-Z_]+|DBG_INJECT_[A-Z_]+|DBG_HOLD_[A-Z_]+|FAIL_NEXT[A-Z_]*|FAIL_START|FAIL_WORKER|START_PAUSE|START_PAUSED|FALLBACK_VISITS|FORCE_DECAY_CLOCK_READ|EARLY_FREE|QUERY_OVERRIDE|DBG_RESERVATION_OWNER_ID_COUNTER|TOKEN_BACKING_DEATHS|LIVE_TOKEN_BLOCKS|TARGET|CONTROL_ORDINAL|CONTROL_SELECTIONS|CONTROL_PREMISE_FAILURES|CONTROL_VALID_OBSERVATIONS|CONTROL_INVALIDATED_OBSERVATIONS|CONTROL_INVALIDATED_REALLOC|CONTROL_OBSERVATION_ERRORS|CONTROL_RESIDENT_PAGES|CONTROL_SAMPLED_PAGES|CONTROL_TICKET_CURSOR|CONTROL_TICKET_LOG|LEARNING_APPLIED|LEARNING_DROPPED|CONTROL_LEVEL_LOG|CADENCE_(ELIGIBLE|AGREED|RESETS|AGREE_DROPPED)|FRESH_ADVICE_(ATTEMPTS|SUBMITTED_BYTES)|REALLOC_MOVE_LEG_LARGE_DRAIN_CALLS)(\\[.*\\])?$",
+      "receiver_not": "^(.*::)?(INIT_STATE|LOCK|STATE|PASSES|PAGE_SIZE_CACHE|SLAB_ADVICE_REFUSED|QUERY|NEXT_[A-Z_]+|DBG_INJECT_[A-Z_]+|DBG_HOLD_[A-Z_]+|FAIL_NEXT[A-Z_]*|FAIL_START|FAIL_WORKER|START_PAUSE|START_PAUSED|FALLBACK_VISITS|FORCE_DECAY_CLOCK_READ|EARLY_FREE|QUERY_OVERRIDE|DBG_RESERVATION_OWNER_ID_COUNTER|TOKEN_BACKING_DEATHS|LIVE_TOKEN_BLOCKS|TARGET|CONTROL_ORDINAL|CONTROL_SELECTIONS|CONTROL_PREMISE_FAILURES|CONTROL_VALID_OBSERVATIONS|CONTROL_INVALIDATED_OBSERVATIONS|CONTROL_INVALIDATED_REALLOC|CONTROL_OBSERVATION_ERRORS|CONTROL_RESIDENT_PAGES|CONTROL_SAMPLED_PAGES|CONTROL_TICKET_CURSOR|CONTROL_TICKET_LOG|LEARNING_APPLIED|LEARNING_DROPPED|STALE_POLICY_OBSERVATIONS|CONTROL_LEVEL_LOG|CADENCE_(ELIGIBLE|AGREED|RESETS|AGREE_DROPPED)|FRESH_ADVICE_(ATTEMPTS|SUBMITTED_BYTES)|REALLOC_MOVE_LEG_LARGE_DRAIN_CALLS)(\\[.*\\])?$",
       "orderings": [
         "Relaxed"
       ],
-      "reason": "statistics / diagnostic counters: Relaxed, no protocol reads them; P332's FRESH_ADVICE_(ATTEMPTS|SUBMITTED_BYTES) and REALLOC_MOVE_LEG_LARGE_DRAIN_CALLS are excluded here because protocol P332 owns them (P332/fresh-advice-origin-counters, P332/realloc-move-leg-drain-entry-counter)",
+      "reason": "statistics / diagnostic counters: Relaxed, no protocol reads them; P332's FRESH_ADVICE_(ATTEMPTS|SUBMITTED_BYTES) and REALLOC_MOVE_LEG_LARGE_DRAIN_CALLS are excluded here because protocol P332 owns them (P332/fresh-advice-origin-counters, P332/realloc-move-leg-drain-entry-counter); task #343's STALE_POLICY_OBSERVATIONS is excluded because protocol P343 owns it (P343/stale-diagnostics)",
       "exclude": [
         "crates/primitives/sefer-ghost/src/ghost/**"
       ]
@@ -1497,7 +1528,7 @@
         "crates/platform/aligned-vmem/src/reservation.rs"
       ],
       "receiver": "mock$",
-      "reason": "false positive: mock::record(Op::Release ...) — Release is an enum variant, not an ordering"
+      "reason": "false positive: mock::record(Op::Release ...) \u2014 Release is an enum variant, not an ordering"
     },
     {
       "id": "id/region-id",
@@ -1523,7 +1554,7 @@
       "files": [
         "crates/primitives/sefer-ghost/src/ghost/**"
       ],
-      "reason": "ghost side table (checking builds only): core atomics, Release/Acquire slot publication, invisible to loom by design (plan §3.1)"
+      "reason": "ghost side table (checking builds only): core atomics, Release/Acquire slot publication, invisible to loom by design (plan \u00a73.1)"
     },
     {
       "id": "P24/thp-tuple-cell",
@@ -1597,6 +1628,50 @@
         "Relaxed"
       ],
       "reason": "bench-internals diagnostic ticket log and its parallel candidate-level log: exactly one bounded cursor/store/load inventory per helper so tests can observe actual consumed tickets and levels; publishes nothing"
+    },
+    {
+      "id": "P343/policy-cell",
+      "class": "protocol",
+      "protocol": "P343",
+      "files": [
+        "crates/core/sefer-policy/src/policy/large_thp_runtime/state/runtime_policy/thp_policy_cell.rs"
+      ],
+      "fn_not": "^version_relaxed$",
+      "reason": "Stage B v1 runtime policy cell: writer-lock CAS/unlock, odd/even seq Release window, Relaxed words/version, Release descriptor publish, Acquire descriptor read, Acquire seq read, Relaxed revalidation, Acquire fence"
+    },
+    {
+      "id": "P343/version-probe",
+      "class": "protocol",
+      "protocol": "P343",
+      "files": [
+        "crates/core/sefer-policy/src/policy/large_thp_runtime/state/runtime_policy/thp_policy_cell.rs"
+      ],
+      "fn": "^version_relaxed$",
+      "receiver": "^self\\.descriptor$",
+      "ops": [
+        "load"
+      ],
+      "orderings": [
+        "Relaxed"
+      ],
+      "reason": "one Relaxed probe of the published version for the Auto stale-observation check; a stale version only over-declines (conservative), never admits"
+    },
+    {
+      "id": "P343/stale-diagnostics",
+      "class": "protocol",
+      "protocol": "P343",
+      "files": [
+        "crates/core/sefer-policy/src/policy/large_thp_runtime/thp_runtime.rs"
+      ],
+      "fn": "^(note_stale_policy_observation|stale_policy_observations)$",
+      "ops": [
+        "fetch_add",
+        "load"
+      ],
+      "orderings": [
+        "Relaxed"
+      ],
+      "reason": "independent wrapping diagnostic counter for Auto observations declined because their saved policy version differs from the current one; never gates allocator behavior"
     }
   ],
   "rules": [
@@ -2267,7 +2342,7 @@
         "src/**",
         "crates/**/src/**"
       ],
-      "reason": "plan §3.1/§4.2 R9: no ghost fields in prod structs, ghost macro arguments never write, ghost:: paths outside the macros only under a ghost cfg",
+      "reason": "plan \u00a73.1/\u00a74.2 R9: no ghost fields in prod structs, ghost macro arguments never write, ghost:: paths outside the macros only under a ghost cfg",
       "fixtures": "tests/ghost_lint_fixtures/r9_hygiene",
       "terms": [
         "ghost",
@@ -3449,7 +3524,7 @@
         "depot_segment_tick",
         "park_overflow"
       ],
-      "reason": "G1-K7: the overflow decay runs only on the owner's cold events — an armed class's segment refill (depot_segment_tick), an overflow park and an overflow reload made for a refill — never inside the teardown drain (flush_all_tcache / depot_reload / reload_overflow), so the drain alone empties the depot",
+      "reason": "G1-K7: the overflow decay runs only on the owner's cold events \u2014 an armed class's segment refill (depot_segment_tick), an overflow park and an overflow reload made for a refill \u2014 never inside the teardown drain (flush_all_tcache / depot_reload / reload_overflow), so the drain alone empties the depot",
       "tests": [
         "tests/g1_k7_depot_overflow.rs",
         "tests/g1_k7_depot_overflow_order.rs",
@@ -3505,7 +3580,7 @@
         "teardown",
         "tick"
       ],
-      "reason": "WB-3: the overflow fast lane counts a decay event exactly as park_overflow's depot_tick does, so it may run only where the generic overflow park runs — the own-thread free that found a full magazine (free_magazine_park) — never from the teardown drain, which must count no decay event",
+      "reason": "WB-3: the overflow fast lane counts a decay event exactly as park_overflow's depot_tick does, so it may run only where the generic overflow park runs \u2014 the own-thread free that found a full magazine (free_magazine_park) \u2014 never from the teardown drain, which must count no decay event",
       "tests": [
         "tests/wb3_depot_fast_lane_model.rs",
         "tests/g1_k7_depot_overflow.rs"
@@ -3532,7 +3607,7 @@
         "teardown",
         "refill"
       ],
-      "reason": "WB-3: the overflow fast reload counts a decay event exactly as reload_overflow_tick does, so it may run only on the refill's magazine miss (refill_magazine_miss) — never from the teardown drain (flush_all_tcache / depot_reload), so the drain alone empties the depot",
+      "reason": "WB-3: the overflow fast reload counts a decay event exactly as reload_overflow_tick does, so it may run only on the refill's magazine miss (refill_magazine_miss) \u2014 never from the teardown drain (flush_all_tcache / depot_reload), so the drain alone empties the depot",
       "tests": [
         "tests/wb3_depot_fast_lane_model.rs",
         "tests/g1_k7_depot_overflow.rs"
@@ -4567,7 +4642,7 @@
         "guarded",
         "scalar"
       ],
-      "reason": "The guarded scalar ClassLeaves::issue (free-list/nonmonotonic reissue) is one of the two fns allowed to call the same-start stale-record clear helper; the R5 rule class-leaves/issue-local-no-tile-clear forbids the helper call everywhere else, so this call-presence rule closes the loop by requiring the allowed path to retain exactly one self.clear_tile_if_this_start call — deleting it would silently drop the same-start clear while passing every atomicity inventory, since the helper call itself is a non-atomic method event.",
+      "reason": "The guarded scalar ClassLeaves::issue (free-list/nonmonotonic reissue) is one of the two fns allowed to call the same-start stale-record clear helper; the R5 rule class-leaves/issue-local-no-tile-clear forbids the helper call everywhere else, so this call-presence rule closes the loop by requiring the allowed path to retain exactly one self.clear_tile_if_this_start call \u2014 deleting it would silently drop the same-start clear while passing every atomicity inventory, since the helper call itself is a non-atomic method event.",
       "tests": [
         "tests/class_code_tile_records.rs",
         "tests/class_leaves_publication_miri.rs"
@@ -4731,7 +4806,7 @@
         "clear",
         "leaf-first"
       ],
-      "reason": "The retained-decommit reset publishes its invalidation through exactly two per-slot Release clear-store sites and two owner-only Relaxed loads (the R2 multiset of the whole reset walk): every promoted leaf's 256 class-byte slots cleared FIRST (design-note §4.7 step 2), then every tile slot (4,096) SECOND (§4.7 step 3). A Relaxed or missing store would let a recommitted segment serve a stale class code; tile-first would let the Acquire tile-first `encoded` reader miss the record and fall back to a stale overlaid leaf byte (the WRONG old small class) until the leaf clear landed. The cross-loop leaf-before-tile order itself is pinned by the R3 rule class-leaves/reset-leaf-before-tile-clear. No whole-array bulk clear is permitted: every clear store is an individually inventoried Release site.",
+      "reason": "The retained-decommit reset publishes its invalidation through exactly two per-slot Release clear-store sites and two owner-only Relaxed loads (the R2 multiset of the whole reset walk): every promoted leaf's 256 class-byte slots cleared FIRST (design-note \u00a74.7 step 2), then every tile slot (4,096) SECOND (\u00a74.7 step 3). A Relaxed or missing store would let a recommitted segment serve a stale class code; tile-first would let the Acquire tile-first `encoded` reader miss the record and fall back to a stale overlaid leaf byte (the WRONG old small class) until the leaf clear landed. The cross-loop leaf-before-tile order itself is pinned by the R3 rule class-leaves/reset-leaf-before-tile-clear. No whole-array bulk clear is permitted: every clear store is an individually inventoried Release site.",
       "tests": [
         "tests/class_code_tile_records.rs"
       ],
@@ -4785,11 +4860,11 @@
         "leaf",
         "tile",
         "before",
-        "§4.7",
+        "\u00a74.7",
         "stale",
         "leaf-first"
       ],
-      "reason": "Design-note §4.7 order: step 2 (the presence walk whose per-slot Release stores clear every promoted leaf's class bytes) must dominate step 3 (the tile-record Release clears). On a prior large reissue a tile-mode start can overlay a stale < 1 KiB leaf byte at the exact tile-local start (tile-mode issue writes no leaf byte), so clearing tile records first makes the Acquire tile-first `encoded` reader miss the record and fall back to the stale leaf byte - the WRONG old small class - until the leaf clear. Leaf-clear-first keeps the reader on tile-class-or-0 for the whole walk. The R2 inventory rules do not assert cross-loop order; this R3 rule does (the presence-walk iter is the dominating anchor of the leaf clears).",
+      "reason": "Design-note \u00a74.7 order: step 2 (the presence walk whose per-slot Release stores clear every promoted leaf's class bytes) must dominate step 3 (the tile-record Release clears). On a prior large reissue a tile-mode start can overlay a stale < 1 KiB leaf byte at the exact tile-local start (tile-mode issue writes no leaf byte), so clearing tile records first makes the Acquire tile-first `encoded` reader miss the record and fall back to the stale leaf byte - the WRONG old small class - until the leaf clear. Leaf-clear-first keeps the reader on tile-class-or-0 for the whole walk. The R2 inventory rules do not assert cross-loop order; this R3 rule does (the presence-walk iter is the dominating anchor of the leaf clears).",
       "tests": [
         "tests/class_code_tile_records.rs",
         "tests/loom_class_tile_issue_actual.rs"
@@ -9096,6 +9171,427 @@
         "tests/j13b_cadence_pure.rs"
       ],
       "fixtures": "tests/ghost_lint_fixtures/p29_level_read_guarded"
+    },
+    {
+      "id": "thp-policy/lock-cas",
+      "kind": "R1",
+      "protocol": "P343",
+      "file": "crates/core/sefer-policy/src/policy/large_thp_runtime/state/runtime_policy/thp_policy_cell.rs",
+      "fn": "ThpPolicyCell::publish",
+      "site": {
+        "name": "compare_exchange",
+        "receiver": "lock$"
+      },
+      "orderings": [
+        "AcqRel",
+        "Acquire"
+      ],
+      "count": 1,
+      "terms": [
+        "writer lock",
+        "compare_exchange",
+        "AcqRel",
+        "single writer"
+      ],
+      "reason": "I1: the CAS writer lock (AcqRel on success, Acquire on failure) serializes all setters; a weaker CAS lets two setters race the non-current-bank selection and the version counter",
+      "tests": [
+        "tests/huge_page_policy_runtime.rs",
+        "tests/loom_thp_policy_bank.rs"
+      ],
+      "fixtures": "tests/ghost_lint_fixtures/p343_lock_cas"
+    },
+    {
+      "id": "thp-policy/lock-release",
+      "kind": "R1",
+      "protocol": "P343",
+      "file": "crates/core/sefer-policy/src/policy/large_thp_runtime/state/runtime_policy/thp_policy_cell.rs",
+      "fn": "ThpPolicyCell::publish",
+      "site": {
+        "name": "store",
+        "receiver": "lock$"
+      },
+      "orderings": [
+        "Release"
+      ],
+      "count": 1,
+      "terms": [
+        "writer lock",
+        "unlock",
+        "Release",
+        "publish"
+      ],
+      "reason": "I1: the unlock store(0,Release) publishes the whole publication to the next setter's Acquire; Relaxed would expose a half-published cell to a racing setter",
+      "tests": [
+        "tests/huge_page_policy_runtime.rs",
+        "tests/loom_thp_policy_bank.rs"
+      ],
+      "fixtures": "tests/ghost_lint_fixtures/p343_lock_release"
+    },
+    {
+      "id": "thp-policy/seq-release",
+      "kind": "R1",
+      "protocol": "P343",
+      "file": "crates/core/sefer-policy/src/policy/large_thp_runtime/state/runtime_policy/thp_policy_cell.rs",
+      "fn": "ThpPolicyCell::publish_locked",
+      "site": {
+        "name": "store",
+        "receiver": "^b\\.seq$",
+        "args": "^seq\\+[12],"
+      },
+      "orderings": [
+        "Release"
+      ],
+      "count": 2,
+      "terms": [
+        "seqlock",
+        "odd",
+        "even",
+        "Release"
+      ],
+      "reason": "I2: exactly two Release seq stores form the writer window (odd = filling, even = complete); the odd store sends concurrent readers to the retry path, the even store publishes the bank's words to the reader's Acquire seq load",
+      "tests": [
+        "tests/huge_page_policy_runtime.rs",
+        "tests/loom_thp_policy_bank.rs"
+      ],
+      "fixtures": "tests/ghost_lint_fixtures/p343_seq_release"
+    },
+    {
+      "id": "thp-policy/word-stores-relaxed",
+      "kind": "R1",
+      "protocol": "P343",
+      "file": "crates/core/sefer-policy/src/policy/large_thp_runtime/state/runtime_policy/thp_policy_cell.rs",
+      "fn": "ThpPolicyCell::publish_locked",
+      "site": {
+        "name": "store",
+        "receiver": "b\\.w\\["
+      },
+      "orderings": [
+        "Relaxed"
+      ],
+      "count": 5,
+      "terms": [
+        "five words",
+        "Relaxed",
+        "store",
+        "publish"
+      ],
+      "reason": "I2: exactly five Relaxed word stores sit inside the seq window; Release on a word would be dead weight inside the window and a missing word would publish a torn policy",
+      "tests": [
+        "tests/huge_page_policy_runtime.rs",
+        "tests/loom_thp_policy_bank.rs"
+      ],
+      "fixtures": "tests/ghost_lint_fixtures/p343_words_relaxed"
+    },
+    {
+      "id": "thp-policy/version-store-relaxed",
+      "kind": "R1",
+      "protocol": "P343",
+      "file": "crates/core/sefer-policy/src/policy/large_thp_runtime/state/runtime_policy/thp_policy_cell.rs",
+      "fn": "ThpPolicyCell::publish_locked",
+      "site": {
+        "name": "store",
+        "receiver": "version$"
+      },
+      "orderings": [
+        "Relaxed"
+      ],
+      "count": 1,
+      "terms": [
+        "bank version",
+        "Relaxed",
+        "store",
+        "publish"
+      ],
+      "reason": "I2: the bank version is stored Relaxed inside the seq window; the reader validates it against the descriptor version after an Acquire fence, which makes the Relaxed store coherent",
+      "tests": [
+        "tests/huge_page_policy_runtime.rs",
+        "tests/loom_thp_policy_bank.rs"
+      ],
+      "fixtures": "tests/ghost_lint_fixtures/p343_version_store_relaxed"
+    },
+    {
+      "id": "thp-policy/descriptor-publish-release",
+      "kind": "R1",
+      "protocol": "P343",
+      "file": "crates/core/sefer-policy/src/policy/large_thp_runtime/state/runtime_policy/thp_policy_cell.rs",
+      "fn": "ThpPolicyCell::publish_locked",
+      "site": {
+        "name": "store",
+        "receiver": "descriptor$"
+      },
+      "orderings": [
+        "Release"
+      ],
+      "count": 1,
+      "terms": [
+        "descriptor",
+        "publish",
+        "Release",
+        "publication point"
+      ],
+      "reason": "I3: the descriptor Release store is the publication point; the Loom reader no-hybrid oracle checks that it follows a complete bank, since R1 checks ordering/count only",
+      "tests": [
+        "tests/huge_page_policy_runtime.rs",
+        "tests/loom_thp_policy_bank.rs"
+      ],
+      "fixtures": "tests/ghost_lint_fixtures/p343_descriptor_release",
+      "mutants": [
+        {
+          "id": "p343-descriptor-relaxed",
+          "file": "crates/core/sefer-policy/src/policy/large_thp_runtime/state/runtime_policy/thp_policy_cell.rs",
+          "from": "Ordering::Release);\n        Ok(version)",
+          "to": "Ordering::Relaxed);\n        Ok(version)",
+          "checker": {
+            "name": "loom loom_thp_policy_bank",
+            "cmd": [
+              "cargo",
+              "test",
+              "--release",
+              "--features",
+              "alloc-core alloc-xthread tagged-index-stack/loom",
+              "--test",
+              "loom_thp_policy_bank"
+            ],
+            "env": {
+              "RUSTFLAGS": "--cfg loom"
+            },
+            "expect": "test result: FAILED"
+          }
+        }
+      ]
+    },
+    {
+      "id": "thp-policy/writer-fence-release",
+      "kind": "R1",
+      "protocol": "P343",
+      "file": "crates/core/sefer-policy/src/policy/large_thp_runtime/state/runtime_policy/thp_policy_cell.rs",
+      "fn": "ThpPolicyCell::publish_locked",
+      "site": { "name": "fence", "receiver": "" },
+      "orderings": ["Release"],
+      "count": 1,
+      "terms": ["writer fence", "Release", "odd seq", "payload stores"],
+      "reason": "The Release fence orders the odd-sequence store before the following Relaxed payload stores on weak-memory targets.",
+      "tests": ["tests/loom_thp_policy_bank.rs"],
+      "fixtures": "tests/ghost_lint_fixtures/p343_writer_fence_release"
+    },
+    {
+      "id": "thp-policy/descriptor-reader-acquire",
+      "kind": "R1",
+      "protocol": "P343",
+      "file": "crates/core/sefer-policy/src/policy/large_thp_runtime/state/runtime_policy/thp_policy_cell.rs",
+      "fn": "ThpPolicyCell::read_descriptor",
+      "site": {
+        "name": "load",
+        "receiver": "descriptor$"
+      },
+      "orderings": [
+        "Acquire"
+      ],
+      "count": 1,
+      "terms": [
+        "descriptor",
+        "reader",
+        "Acquire",
+        "retry"
+      ],
+      "reason": "I4: the reader's Acquire descriptor load pairs with the writer's Release publication point, selecting the bank and the version the words must match; each retry re-reads it",
+      "tests": [
+        "tests/huge_page_policy_runtime.rs",
+        "tests/loom_thp_policy_bank.rs"
+      ],
+      "fixtures": "tests/ghost_lint_fixtures/p343_descriptor_load_acquire"
+    },
+    {
+      "id": "thp-policy/bank-seq-reader-acquire",
+      "kind": "R1",
+      "protocol": "P343",
+      "file": "crates/core/sefer-policy/src/policy/large_thp_runtime/state/runtime_policy/thp_policy_cell.rs",
+      "fn": "ThpPolicyCell::read_bank_snapshot",
+      "site": {
+        "name": "load",
+        "receiver": "bank.seq",
+        "orderings": [
+          "Acquire"
+        ]
+      },
+      "orderings": [
+        "Acquire"
+      ],
+      "count": 1,
+      "terms": [
+        "seqlock",
+        "reader",
+        "Acquire",
+        "validate"
+      ],
+      "reason": "I4: the reader's first Acquire seq load pairs with the writer's even-seq Release, making the Relaxed words below the completed snapshot's; an odd seq sends the reader to a bounded retry",
+      "tests": [
+        "tests/huge_page_policy_runtime.rs",
+        "tests/loom_thp_policy_bank.rs"
+      ],
+      "fixtures": "tests/ghost_lint_fixtures/p343_bank_seq_acquire"
+    },
+    {
+      "id": "thp-policy/reader-words-relaxed",
+      "kind": "R1",
+      "protocol": "P343",
+      "file": "crates/core/sefer-policy/src/policy/large_thp_runtime/state/runtime_policy/thp_policy_cell.rs",
+      "fn": "ThpPolicyCell::read_bank_snapshot",
+      "site": {
+        "name": "load",
+        "receiver": "bank\\.w\\["
+      },
+      "orderings": [
+        "Relaxed"
+      ],
+      "count": 5,
+      "terms": [
+        "five words",
+        "reader",
+        "Relaxed",
+        "seqlock"
+      ],
+      "reason": "I4: exactly five Relaxed word loads sit between the Acquire seq load and the Acquire fence; the fence before the seq revalidation makes them coherent with the validated window",
+      "tests": [
+        "tests/huge_page_policy_runtime.rs",
+        "tests/loom_thp_policy_bank.rs"
+      ],
+      "fixtures": "tests/ghost_lint_fixtures/p343_reader_words_relaxed"
+    },
+    {
+      "id": "thp-policy/reader-version-relaxed",
+      "kind": "R1",
+      "protocol": "P343",
+      "file": "crates/core/sefer-policy/src/policy/large_thp_runtime/state/runtime_policy/thp_policy_cell.rs",
+      "fn": "ThpPolicyCell::read_bank_snapshot",
+      "site": {
+        "name": "load",
+        "receiver": "bank.version"
+      },
+      "orderings": [
+        "Relaxed"
+      ],
+      "count": 1,
+      "terms": [
+        "bank version",
+        "reader",
+        "Relaxed",
+        "revalidate"
+      ],
+      "reason": "I4: the bank version is loaded Relaxed and validated against the descriptor version after the fence; a mismatch sends the reader to a bounded retry instead of returning a stale policy",
+      "tests": [
+        "tests/huge_page_policy_runtime.rs",
+        "tests/loom_thp_policy_bank.rs"
+      ],
+      "fixtures": "tests/ghost_lint_fixtures/p343_reader_version_relaxed"
+    },
+    {
+      "id": "thp-policy/seq-revalidate-relaxed",
+      "kind": "R1",
+      "protocol": "P343",
+      "file": "crates/core/sefer-policy/src/policy/large_thp_runtime/state/runtime_policy/thp_policy_cell.rs",
+      "fn": "ThpPolicyCell::read_bank_snapshot",
+      "site": {
+        "name": "load",
+        "receiver": "bank.seq",
+        "orderings": [
+          "Relaxed"
+        ]
+      },
+      "orderings": [
+        "Relaxed"
+      ],
+      "count": 1,
+      "terms": [
+        "seqlock",
+        "revalidate",
+        "Relaxed"
+      ],
+      "reason": "I4: the closing Relaxed seq load (after the Acquire fence) detects a writer that entered the bank mid-read; equal to the opening seq and even means the snapshot was stable throughout",
+      "tests": [
+        "tests/huge_page_policy_runtime.rs",
+        "tests/loom_thp_policy_bank.rs"
+      ],
+      "fixtures": "tests/ghost_lint_fixtures/p343_seq_revalidate_relaxed"
+    },
+    {
+      "id": "thp-policy/fence-acquire",
+      "kind": "R1",
+      "protocol": "P343",
+      "file": "crates/core/sefer-policy/src/policy/large_thp_runtime/state/runtime_policy/thp_policy_cell.rs",
+      "fn": "ThpPolicyCell::read_bank_snapshot",
+      "site": {
+        "name": "fence",
+        "receiver": ""
+      },
+      "orderings": [
+        "Acquire"
+      ],
+      "count": 1,
+      "terms": [
+        "fence",
+        "Acquire",
+        "seqlock",
+        "revalidate"
+      ],
+      "reason": "I4: the Acquire fence orders the Relaxed words/version loads before the Relaxed seq revalidation, closing the seqlock read; without it a torn window could validate",
+      "tests": [
+        "tests/huge_page_policy_runtime.rs",
+        "tests/loom_thp_policy_bank.rs"
+      ],
+      "fixtures": "tests/ghost_lint_fixtures/p343_fence_acquire"
+    },
+    {
+      "id": "thp-policy/version-probe-relaxed",
+      "kind": "R1",
+      "protocol": "P343",
+      "file": "crates/core/sefer-policy/src/policy/large_thp_runtime/state/runtime_policy/thp_policy_cell.rs",
+      "fn": "ThpPolicyCell::version_relaxed",
+      "site": {
+        "name": "load",
+        "receiver": "descriptor$"
+      },
+      "orderings": [
+        "Relaxed"
+      ],
+      "count": 1,
+      "terms": [
+        "version probe",
+        "Relaxed",
+        "stale observation"
+      ],
+      "reason": "the Auto consumption check probes the published version with one Relaxed load; a stale probe only over-declines an observation (conservative), never admits one, so no stronger ordering is required",
+      "tests": [
+        "tests/huge_page_policy_runtime.rs",
+        "tests/loom_thp_policy_bank.rs"
+      ],
+      "fixtures": "tests/ghost_lint_fixtures/p343_version_probe_relaxed"
+    },
+    {
+      "id": "thp-policy/stale-diagnostics-relaxed",
+      "kind": "R1",
+      "protocol": "P343",
+      "file": "crates/core/sefer-policy/src/policy/large_thp_runtime/thp_runtime.rs",
+      "fn": "ThpRuntime::note_stale_policy_observation",
+      "site": {
+        "name": "fetch_add",
+        "receiver": "STALE_POLICY_OBSERVATIONS"
+      },
+      "orderings": [
+        "Relaxed"
+      ],
+      "count": 1,
+      "terms": [
+        "stale observation",
+        "diagnostic",
+        "Relaxed"
+      ],
+      "reason": "independent wrapping diagnostic for Auto observations declined under the Stage B training rule (saved policy version != current); Relaxed is sufficient, the counter never gates allocator behavior and the learner is never reset",
+      "tests": [
+        "tests/huge_page_policy_runtime.rs",
+        "tests/loom_thp_policy_bank.rs"
+      ],
+      "fixtures": "tests/ghost_lint_fixtures/p343_stale_counter_relaxed"
     }
   ],
   "test_fn": "^dbg_|_for_tests?$|^count_for_test$|^mixed_count$",

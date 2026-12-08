@@ -453,6 +453,28 @@ defaults" model):
 Full configuration table is in the README "Tuning the large-segment cache"
 section.
 
+### Stage B runtime huge-page policy publication
+
+The process-wide Stage B policy is published as a versioned snapshot. Each
+fresh Large allocation takes a bounded descriptor-and-bank snapshot, with
+bounded retries (not necessarily one literal load under contention). Consuming
+a NONZERO Auto token in the owner's training path performs one Relaxed version
+probe and, only when the saved version still matches, one bounded coherent
+snapshot read (at most eight descriptor Acquire loads plus the bank words).
+A version-zero token instead performs exactly one Relaxed descriptor read; that
+read determines whether the token is current or stale, and when current the
+first-config tuple is then read through `ThpRuntime::current()` (the Stage-A
+read, not another Stage B snapshot). Small allocations, Large-cache hits, and
+ordinary in-place realloc with no token read no policy state; in-place realloc
+consuming a NONZERO token performs the one version probe. The public getter
+uses a seqlock retry loop, so it is lock-free but not wait-free and may retry
+while a setter publishes. A publication governs only new fresh Large
+reservations; it does not revisit existing mappings or reset the learner or
+ledger. The first-config tuple remains first-config-only and write-once;
+a separate runtime setter may change policy for future fresh reservations.
+See the README's "Large-block THP advice" section for the public contract and
+configuration.
+
 ---
 
 ## 7. NUMA-aware path (Phase 58, numa-aware feature)
@@ -512,19 +534,19 @@ steers each pinned thread's fresh segments to its node.
 
 ## 8. Verification stack
 
-Flat root-level Rust inventories: **534 integration test files** (`tests/*.rs`),
+Flat root-level Rust inventories: **538 integration test files** (`tests/*.rs`),
 **113 example binaries** (`examples/*.rs`), **35 benches** (`benches/*.rs`),
-and **28 root Loom models** (`tests/loom_*.rs`). Nested support and
+and **29 root Loom models** (`tests/loom_*.rs`). Nested support and
 compile-fail fixtures are not counted as integration targets.
 Older manual/CI verification rows retain historical evidence only; they
 do not certify the terminal-sidecar snapshot.
 
 | Tool | What it verifies | Location |
 |---|---|---|
-| Unit / integration tests | Construction, edge cases, invariants; snapshot acceptance pending | `tests/*.rs` (534 files) |
+| Unit / integration tests | Construction, edge cases, invariants; snapshot acceptance pending | `tests/*.rs` (538 files) |
 | proptest differential | Op-stream agreement between `AllocCore` and a reference model | [`tests/alloc_core_differential.rs`](../tests/alloc_core_differential.rs), [`tests/differential.rs`](../tests/differential.rs) |
 | miri | Selected provenance/aliasing checks; snapshot execution pending | manifest `scripts/miri-matrix.mjs` (GREEN / EXPECTED-RED / WAIVED) run by `scripts/miri.mjs` and checked against CI by `scripts/verify-miri-target-wiring.mjs`, including `r8_global_box_provenance` and tagged-index-stack `narrow_domain_unchecked_storage`; not a whole-project proof |
-| loom | Bounded interleavings; snapshot execution pending | **Root (28 files):** `tests/loom_active_kind_index.rs`, `tests/loom_depot_recycle_handoff.rs`, `tests/loom_b4_r1_pin_cache.rs`, `tests/loom_b4_scan_skip_empty_publish.rs`, `tests/loom_exact_shard_actual.rs`, `tests/loom_fallback_actual.rs`, `tests/loom_g1_ingress_exact.rs`, `tests/loom_r8_maintenance_lease.rs`, `tests/loom_r11_ph4a_heap_lease.rs`, `tests/loom_r11_registry_claim.rs`, `tests/loom_r6_selector_model.rs`, `tests/loom_registry_free_slots.rs`, `tests/loom_registry_hints_actual.rs`, `tests/loom_r19_registry_free_set.rs`, `tests/loom_r20_heap_reuse_spill.rs`, `tests/loom_route_pin_unlink.rs`, `tests/loom_r11_ph4b_publish_recycle_drain.rs`, `tests/loom_sidecar_bitmap_actual.rs`, `tests/loom_sidecar_summary.rs`, `tests/loom_terminal_large.rs`, `tests/loom_terminal_owner_drain.rs`, `tests/loom_thp_ledger.rs`, `tests/loom_thp_learning_cell.rs`, `tests/loom_thp_cadence_cell.rs`, `tests/loom_thp_tuple_cell.rs`, `tests/loom_nl3_remote_reclaim.rs`, `tests/loom_nl3_owner_teardown.rs`, `tests/loom_class_tile_issue_actual.rs`; **member suites:** `crates/primitives/once-ptr-cell/tests/loom_once_ptr_cell.rs`, `crates/primitives/tagged-index-stack/tests/loom_aba.rs`, `crates/containers/sefer-concurrent/tests/loom_epoch.rs`, `crates/containers/sefer-concurrent/tests/loom_sharded.rs`, `crates/containers/sefer-concurrent/tests/loom_r11_epoch_false_full.rs` |
+| loom | Bounded interleavings; snapshot execution pending | **Root (29 files):** `tests/loom_active_kind_index.rs`, `tests/loom_depot_recycle_handoff.rs`, `tests/loom_b4_r1_pin_cache.rs`, `tests/loom_b4_scan_skip_empty_publish.rs`, `tests/loom_exact_shard_actual.rs`, `tests/loom_fallback_actual.rs`, `tests/loom_g1_ingress_exact.rs`, `tests/loom_r8_maintenance_lease.rs`, `tests/loom_r11_ph4a_heap_lease.rs`, `tests/loom_r11_registry_claim.rs`, `tests/loom_r6_selector_model.rs`, `tests/loom_registry_free_slots.rs`, `tests/loom_registry_hints_actual.rs`, `tests/loom_r19_registry_free_set.rs`, `tests/loom_r20_heap_reuse_spill.rs`, `tests/loom_route_pin_unlink.rs`, `tests/loom_r11_ph4b_publish_recycle_drain.rs`, `tests/loom_sidecar_bitmap_actual.rs`, `tests/loom_sidecar_summary.rs`, `tests/loom_terminal_large.rs`, `tests/loom_terminal_owner_drain.rs`, `tests/loom_thp_ledger.rs`, `tests/loom_thp_learning_cell.rs`, `tests/loom_thp_cadence_cell.rs`, `tests/loom_thp_tuple_cell.rs`, `tests/loom_thp_policy_bank.rs`, `tests/loom_nl3_remote_reclaim.rs`, `tests/loom_nl3_owner_teardown.rs`, `tests/loom_class_tile_issue_actual.rs`; **member suites:** `crates/primitives/once-ptr-cell/tests/loom_once_ptr_cell.rs`, `crates/primitives/tagged-index-stack/tests/loom_aba.rs`, `crates/containers/sefer-concurrent/tests/loom_epoch.rs`, `crates/containers/sefer-concurrent/tests/loom_sharded.rs`, `crates/containers/sefer-concurrent/tests/loom_r11_epoch_false_full.rs` |
 | ThreadSanitizer | Real cross-thread data races (not model-checked) | CI job + manual (verified x3: cross-thread path + decommit path) |
 | Valgrind memcheck | UAF, leaks at process level | CI job + manual (verified clean) |
 | aarch64 (qemu-user) | Code-gen correctness + relaxed-memory smoke | CI job + manual (verified 13/13 test suites) |

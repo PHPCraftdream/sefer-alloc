@@ -149,10 +149,13 @@ knobless config publishes nothing), and a no-op under `numa-aware`.
 Scope: the policy applies on the Linux/Android policy scope, but the
 `MADV_NOHUGEPAGE` (no-THP) branch itself runs only on the supported
 ordinary Linux path; denied-origin filtering works on every
-advice-capable path. There is no runtime rebinding — selecting origins
-or extent
-per allocation at runtime is an explicit non-goal; the choice is fixed
-for the process once the tuple is published.
+advice-capable path. The first-config tuple remains process-wide and write-once: its first
+publishing config fixes that tuple, and later config conflicts are still
+counted in `AllocStats::thp_tuple_conflicts`. Separately, the Stage B runtime
+setter can change policy, including extent and origins, for **new fresh Large
+reservations**. It does not rebind the first-config tuple itself or revisit
+existing mappings; a version-zero reservation continues to use the
+`ThpRuntime::current()` first-config tuple.
 
 ```rust
 use sefer_alloc::{LargeCacheConfig, ThpExtent, ThpOrigins};

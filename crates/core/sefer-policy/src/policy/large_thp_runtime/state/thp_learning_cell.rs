@@ -23,6 +23,7 @@ impl ThpLearningCell {
 
     /// Convert one valid residency observation, never accumulated diagnostic
     /// loads. The widened product is below 2^95; the quotient is at most SCALE.
+    #[allow(dead_code)] // the runtime calls this via ThpRuntime::note_valid_observation_with_gradient; actual-source tests call it directly
     pub fn observation(resident_pages: u64, sampled_pages: u64) -> Option<LargeThpShare> {
         if sampled_pages == 0 || resident_pages > sampled_pages {
             return None;
