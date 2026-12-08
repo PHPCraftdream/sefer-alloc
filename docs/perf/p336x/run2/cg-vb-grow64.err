@@ -1,0 +1,11 @@
+==6083== Callgrind, a call-graph generating cache profiler
+==6083== Copyright (C) 2002-2017, and GNU GPL'd, by Josef Weidendorfer et al.
+==6083== Using Valgrind-3.26.0 and LibVEX; rerun with -h for copyright info
+==6083== Command: target/p336x-slot/bin/vb grow64 sefer 1 0.03125
+==6083== 
+==6083== For interactive control, run 'callgrind_control -h'.
+==6083== 
+==6083== Events    : Ir
+==6083== Collected : 154330695
+==6083== 
+==6083== I   refs:      154,330,695

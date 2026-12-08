@@ -1,0 +1,11 @@
+==6111== Callgrind, a call-graph generating cache profiler
+==6111== Copyright (C) 2002-2017, and GNU GPL'd, by Josef Weidendorfer et al.
+==6111== Using Valgrind-3.26.0 and LibVEX; rerun with -h for copyright info
+==6111== Command: target/p336x-slot/bin/vx growmix sefer 1 0.03125
+==6111== 
+==6111== For interactive control, run 'callgrind_control -h'.
+==6111== 
+==6111== Events    : Ir
+==6111== Collected : 22828493
+==6111== 
+==6111== I   refs:      22,828,493

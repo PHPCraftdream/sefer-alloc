@@ -1,0 +1,4 @@
+git HEAD: 3818131644511e35f96a37f232e551cd953ca06a
+rustc: rustc 1.100.1 (20ddd0171 2026-11-25)
+cpu: Intel(R) Xeon(R) 6975P-C (4 logical cores)
+THP enabled: always [madvise] never

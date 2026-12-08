@@ -1,0 +1,7 @@
+34,563,897 (17.45%)  ???:<sefer_alloc_core::alloc_core::alloc_core::alloc_core_impl::AllocCore>::flush_class_internal [/home/runner/work/sefer-alloc/sefer-alloc/target/p345x-slot/bin/vb]
+12,230,962 ( 6.17%)  ???:<sefer_alloc_core::alloc_core::alloc_core::alloc_core_impl::AllocCore>::try_carve_batch [/home/runner/work/sefer-alloc/sefer-alloc/target/p345x-slot/bin/vb]
+ 8,531,514 ( 4.31%)  ???:<sefer_alloc_core::alloc_core::alloc_core::alloc_core_impl::AllocCore>::find_segment_with_free_impl [/home/runner/work/sefer-alloc/sefer-alloc/target/p345x-slot/bin/vb]
+ 1,739,634 ( 0.88%)  ???:<sefer_registry::registry::heap_core::core::HeapCore>::refill_magazine_slow::{closure#0} [/home/runner/work/sefer-alloc/sefer-alloc/target/p345x-slot/bin/vb]
+   777,002 ( 0.39%)  ???:<sefer_registry::registry::heap_core::core::HeapCore>::refill_magazine_slow [/home/runner/work/sefer-alloc/sefer-alloc/target/p345x-slot/bin/vb]
+   428,614 ( 0.22%)  ???:<sefer_registry::registry::heap_core::core::HeapCore>::refill_magazine_miss [/home/runner/work/sefer-alloc/sefer-alloc/target/p345x-slot/bin/vb]
+   365,648 ( 0.18%)  ???:<sefer_registry::registry::heap_core::core::HeapCore>::refill_with_large_rescue::<<sefer_registry::registry::heap_core::core::HeapCore>::refill_magazine_slow::{closure#0}> [/home/runner/work/sefer-alloc/sefer-alloc/target/p345x-slot/bin/vb]

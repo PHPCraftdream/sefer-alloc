@@ -1,0 +1,6 @@
+3,447,140 (15.10%)  ???:<sefer_alloc_core::alloc_core::alloc_core::alloc_core_impl::AllocCore>::flush_class_internal [/home/runner/work/sefer-alloc/sefer-alloc/target/p336x-slot/bin/vx]
+1,533,871 ( 6.72%)  ???:<sefer_alloc_core::alloc_core::alloc_core::alloc_core_impl::AllocCore>::try_carve_batch [/home/runner/work/sefer-alloc/sefer-alloc/target/p336x-slot/bin/vx]
+  121,602 ( 0.53%)  ???:<sefer_registry::registry::heap_core::core::HeapCore>::refill_magazine_slow::{closure#0} [/home/runner/work/sefer-alloc/sefer-alloc/target/p336x-slot/bin/vx]
+   97,988 ( 0.43%)  ???:<sefer_registry::registry::heap_core::core::HeapCore>::refill_magazine_slow [/home/runner/work/sefer-alloc/sefer-alloc/target/p336x-slot/bin/vx]
+   53,992 ( 0.24%)  ???:<sefer_registry::registry::heap_core::core::HeapCore>::refill_magazine_miss [/home/runner/work/sefer-alloc/sefer-alloc/target/p336x-slot/bin/vx]
+   46,112 ( 0.20%)  ???:<sefer_registry::registry::heap_core::core::HeapCore>::refill_with_large_rescue::<<sefer_registry::registry::heap_core::core::HeapCore>::refill_magazine_slow::{closure#0}> [/home/runner/work/sefer-alloc/sefer-alloc/target/p336x-slot/bin/vx]

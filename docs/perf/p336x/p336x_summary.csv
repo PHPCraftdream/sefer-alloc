@@ -1,0 +1,178 @@
+run,cpu,commit,table,row,col,value
+run1,"EPYC 9V74",93eec09ac3f28476b114a88e75827b79ae87b609,g1_x_over_b,grow64,gm_ci,"0.934 [0.875; 0.997]"
+run1,"EPYC 9V74",93eec09ac3f28476b114a88e75827b79ae87b609,g1_x_over_b,grow1k,gm_ci,"0.965 [0.952; 0.977]"
+run1,"EPYC 9V74",93eec09ac3f28476b114a88e75827b79ae87b609,g1_x_over_b,growmix,gm_ci,"0.992 [0.957; 1.028]"
+run1,"EPYC 9V74",93eec09ac3f28476b114a88e75827b79ae87b609,g1_x_over_b,regrow,gm_ci,"0.988 [0.975; 1.002]"
+run1,"EPYC 9V74",93eec09ac3f28476b114a88e75827b79ae87b609,g1_x_over_b,wild,gm_ci,"1.030 [1.006; 1.055]"
+run1,"EPYC 9V74",93eec09ac3f28476b114a88e75827b79ae87b609,g1_x_over_b,phase,gm_ci,"1.003 [0.996; 1.010]"
+run1,"EPYC 9V74",93eec09ac3f28476b114a88e75827b79ae87b609,g1_x_over_b,large,gm_ci,"1.015 [0.983; 1.048]"
+run2,"EPYC 7763",93eec09ac3f28476b114a88e75827b79ae87b609,g1_x_over_b,grow64,gm_ci,"0.931 [0.925; 0.938]"
+run2,"EPYC 7763",93eec09ac3f28476b114a88e75827b79ae87b609,g1_x_over_b,grow1k,gm_ci,"0.979 [0.968; 0.989]"
+run2,"EPYC 7763",93eec09ac3f28476b114a88e75827b79ae87b609,g1_x_over_b,growmix,gm_ci,"0.982 [0.973; 0.991]"
+run2,"EPYC 7763",93eec09ac3f28476b114a88e75827b79ae87b609,g1_x_over_b,regrow,gm_ci,"1.014 [0.997; 1.032]"
+run2,"EPYC 7763",93eec09ac3f28476b114a88e75827b79ae87b609,g1_x_over_b,wild,gm_ci,"1.031 [1.022; 1.039]"
+run2,"EPYC 7763",93eec09ac3f28476b114a88e75827b79ae87b609,g1_x_over_b,phase,gm_ci,"1.056 [0.987; 1.130]"
+run2,"EPYC 7763",93eec09ac3f28476b114a88e75827b79ae87b609,g1_x_over_b,large,gm_ci,"1.016 [1.004; 1.028]"
+run3,"Xeon 6975P-C",93eec09ac3f28476b114a88e75827b79ae87b609,g1_x_over_b,grow64,gm_ci,"0.892 [0.886; 0.898]"
+run3,"Xeon 6975P-C",93eec09ac3f28476b114a88e75827b79ae87b609,g1_x_over_b,grow1k,gm_ci,"0.980 [0.968; 0.993]"
+run3,"Xeon 6975P-C",93eec09ac3f28476b114a88e75827b79ae87b609,g1_x_over_b,growmix,gm_ci,"0.965 [0.957; 0.972]"
+run3,"Xeon 6975P-C",93eec09ac3f28476b114a88e75827b79ae87b609,g1_x_over_b,regrow,gm_ci,"0.981 [0.973; 0.990]"
+run3,"Xeon 6975P-C",93eec09ac3f28476b114a88e75827b79ae87b609,g1_x_over_b,wild,gm_ci,"1.082 [1.071; 1.094]"
+run3,"Xeon 6975P-C",93eec09ac3f28476b114a88e75827b79ae87b609,g1_x_over_b,phase,gm_ci,"1.013 [1.003; 1.023]"
+run3,"Xeon 6975P-C",93eec09ac3f28476b114a88e75827b79ae87b609,g1_x_over_b,large,gm_ci,"1.014 [1.009; 1.019]"
+run1,"EPYC 9V74",93eec09ac3f28476b114a88e75827b79ae87b609,g1_ctl_over_b,grow64,gm_ci,"0.991 [0.968; 1.015]"
+run1,"EPYC 9V74",93eec09ac3f28476b114a88e75827b79ae87b609,g1_ctl_over_b,grow1k,gm_ci,"0.999 [0.983; 1.016]"
+run1,"EPYC 9V74",93eec09ac3f28476b114a88e75827b79ae87b609,g1_ctl_over_b,growmix,gm_ci,"0.995 [0.983; 1.006]"
+run1,"EPYC 9V74",93eec09ac3f28476b114a88e75827b79ae87b609,g1_ctl_over_b,regrow,gm_ci,"1.020 [0.974; 1.067]"
+run1,"EPYC 9V74",93eec09ac3f28476b114a88e75827b79ae87b609,g1_ctl_over_b,wild,gm_ci,"0.992 [0.975; 1.009]"
+run1,"EPYC 9V74",93eec09ac3f28476b114a88e75827b79ae87b609,g1_ctl_over_b,phase,gm_ci,"1.000 [0.984; 1.016]"
+run1,"EPYC 9V74",93eec09ac3f28476b114a88e75827b79ae87b609,g1_ctl_over_b,large,gm_ci,"0.999 [0.961; 1.038]"
+run2,"EPYC 7763",93eec09ac3f28476b114a88e75827b79ae87b609,g1_ctl_over_b,grow64,gm_ci,"1.006 [0.999; 1.012]"
+run2,"EPYC 7763",93eec09ac3f28476b114a88e75827b79ae87b609,g1_ctl_over_b,grow1k,gm_ci,"1.000 [0.989; 1.010]"
+run2,"EPYC 7763",93eec09ac3f28476b114a88e75827b79ae87b609,g1_ctl_over_b,growmix,gm_ci,"1.000 [0.989; 1.010]"
+run2,"EPYC 7763",93eec09ac3f28476b114a88e75827b79ae87b609,g1_ctl_over_b,regrow,gm_ci,"1.004 [0.995; 1.012]"
+run2,"EPYC 7763",93eec09ac3f28476b114a88e75827b79ae87b609,g1_ctl_over_b,wild,gm_ci,"1.003 [0.997; 1.009]"
+run2,"EPYC 7763",93eec09ac3f28476b114a88e75827b79ae87b609,g1_ctl_over_b,phase,gm_ci,"1.005 [0.996; 1.015]"
+run2,"EPYC 7763",93eec09ac3f28476b114a88e75827b79ae87b609,g1_ctl_over_b,large,gm_ci,"0.999 [0.984; 1.015]"
+run3,"Xeon 6975P-C",93eec09ac3f28476b114a88e75827b79ae87b609,g1_ctl_over_b,grow64,gm_ci,"1.007 [1.000; 1.013]"
+run3,"Xeon 6975P-C",93eec09ac3f28476b114a88e75827b79ae87b609,g1_ctl_over_b,grow1k,gm_ci,"1.003 [0.995; 1.012]"
+run3,"Xeon 6975P-C",93eec09ac3f28476b114a88e75827b79ae87b609,g1_ctl_over_b,growmix,gm_ci,"1.002 [0.989; 1.014]"
+run3,"Xeon 6975P-C",93eec09ac3f28476b114a88e75827b79ae87b609,g1_ctl_over_b,regrow,gm_ci,"1.001 [0.991; 1.010]"
+run3,"Xeon 6975P-C",93eec09ac3f28476b114a88e75827b79ae87b609,g1_ctl_over_b,wild,gm_ci,"0.996 [0.986; 1.007]"
+run3,"Xeon 6975P-C",93eec09ac3f28476b114a88e75827b79ae87b609,g1_ctl_over_b,phase,gm_ci,"1.004 [0.996; 1.011]"
+run3,"Xeon 6975P-C",93eec09ac3f28476b114a88e75827b79ae87b609,g1_ctl_over_b,large,gm_ci,"0.994 [0.987; 1.001]"
+run1,"EPYC 9V74",93eec09ac3f28476b114a88e75827b79ae87b609,g1_x_over_mi,grow64,gm_ci,"1.150 [1.081; 1.223]"
+run1,"EPYC 9V74",93eec09ac3f28476b114a88e75827b79ae87b609,g1_x_over_mi,grow1k,gm_ci,"0.974 [0.917; 1.035]"
+run1,"EPYC 9V74",93eec09ac3f28476b114a88e75827b79ae87b609,g1_x_over_mi,growmix,gm_ci,"1.155 [1.113; 1.199]"
+run1,"EPYC 9V74",93eec09ac3f28476b114a88e75827b79ae87b609,g1_x_over_mi,regrow,gm_ci,"1.127 [1.106; 1.149]"
+run1,"EPYC 9V74",93eec09ac3f28476b114a88e75827b79ae87b609,g1_x_over_mi,wild,gm_ci,"1.360 [1.328; 1.393]"
+run1,"EPYC 9V74",93eec09ac3f28476b114a88e75827b79ae87b609,g1_x_over_mi,phase,gm_ci,"1.157 [1.148; 1.167]"
+run1,"EPYC 9V74",93eec09ac3f28476b114a88e75827b79ae87b609,g1_x_over_mi,large,gm_ci,"0.732 [0.715; 0.749]"
+run2,"EPYC 7763",93eec09ac3f28476b114a88e75827b79ae87b609,g1_x_over_mi,grow64,gm_ci,"1.031 [0.980; 1.084]"
+run2,"EPYC 7763",93eec09ac3f28476b114a88e75827b79ae87b609,g1_x_over_mi,grow1k,gm_ci,"0.995 [0.976; 1.013]"
+run2,"EPYC 7763",93eec09ac3f28476b114a88e75827b79ae87b609,g1_x_over_mi,growmix,gm_ci,"1.121 [1.094; 1.147]"
+run2,"EPYC 7763",93eec09ac3f28476b114a88e75827b79ae87b609,g1_x_over_mi,regrow,gm_ci,"1.085 [1.060; 1.111]"
+run2,"EPYC 7763",93eec09ac3f28476b114a88e75827b79ae87b609,g1_x_over_mi,wild,gm_ci,"1.271 [1.261; 1.282]"
+run2,"EPYC 7763",93eec09ac3f28476b114a88e75827b79ae87b609,g1_x_over_mi,phase,gm_ci,"1.198 [1.119; 1.282]"
+run2,"EPYC 7763",93eec09ac3f28476b114a88e75827b79ae87b609,g1_x_over_mi,large,gm_ci,"0.681 [0.672; 0.690]"
+run3,"Xeon 6975P-C",93eec09ac3f28476b114a88e75827b79ae87b609,g1_x_over_mi,grow64,gm_ci,"1.120 [1.108; 1.132]"
+run3,"Xeon 6975P-C",93eec09ac3f28476b114a88e75827b79ae87b609,g1_x_over_mi,grow1k,gm_ci,"1.000 [0.978; 1.023]"
+run3,"Xeon 6975P-C",93eec09ac3f28476b114a88e75827b79ae87b609,g1_x_over_mi,growmix,gm_ci,"1.104 [1.094; 1.114]"
+run3,"Xeon 6975P-C",93eec09ac3f28476b114a88e75827b79ae87b609,g1_x_over_mi,regrow,gm_ci,"1.051 [1.036; 1.067]"
+run3,"Xeon 6975P-C",93eec09ac3f28476b114a88e75827b79ae87b609,g1_x_over_mi,wild,gm_ci,"1.132 [1.116; 1.148]"
+run3,"Xeon 6975P-C",93eec09ac3f28476b114a88e75827b79ae87b609,g1_x_over_mi,phase,gm_ci,"1.058 [1.044; 1.073]"
+run3,"Xeon 6975P-C",93eec09ac3f28476b114a88e75827b79ae87b609,g1_x_over_mi,large,gm_ci,"0.571 [0.568; 0.574]"
+run1,"EPYC 9V74",93eec09ac3f28476b114a88e75827b79ae87b609,g1_b_over_mi,grow64,gm_ci,"1.231 [1.194; 1.270]"
+run1,"EPYC 9V74",93eec09ac3f28476b114a88e75827b79ae87b609,g1_b_over_mi,grow1k,gm_ci,"1.010 [0.959; 1.063]"
+run1,"EPYC 9V74",93eec09ac3f28476b114a88e75827b79ae87b609,g1_b_over_mi,growmix,gm_ci,"1.165 [1.155; 1.174]"
+run1,"EPYC 9V74",93eec09ac3f28476b114a88e75827b79ae87b609,g1_b_over_mi,regrow,gm_ci,"1.141 [1.128; 1.154]"
+run1,"EPYC 9V74",93eec09ac3f28476b114a88e75827b79ae87b609,g1_b_over_mi,wild,gm_ci,"1.320 [1.296; 1.344]"
+run1,"EPYC 9V74",93eec09ac3f28476b114a88e75827b79ae87b609,g1_b_over_mi,phase,gm_ci,"1.154 [1.142; 1.166]"
+run1,"EPYC 9V74",93eec09ac3f28476b114a88e75827b79ae87b609,g1_b_over_mi,large,gm_ci,"0.721 [0.707; 0.736]"
+run2,"EPYC 7763",93eec09ac3f28476b114a88e75827b79ae87b609,g1_b_over_mi,grow64,gm_ci,"1.107 [1.050; 1.167]"
+run2,"EPYC 7763",93eec09ac3f28476b114a88e75827b79ae87b609,g1_b_over_mi,grow1k,gm_ci,"1.016 [0.998; 1.035]"
+run2,"EPYC 7763",93eec09ac3f28476b114a88e75827b79ae87b609,g1_b_over_mi,growmix,gm_ci,"1.141 [1.118; 1.165]"
+run2,"EPYC 7763",93eec09ac3f28476b114a88e75827b79ae87b609,g1_b_over_mi,regrow,gm_ci,"1.070 [1.056; 1.084]"
+run2,"EPYC 7763",93eec09ac3f28476b114a88e75827b79ae87b609,g1_b_over_mi,wild,gm_ci,"1.233 [1.218; 1.249]"
+run2,"EPYC 7763",93eec09ac3f28476b114a88e75827b79ae87b609,g1_b_over_mi,phase,gm_ci,"1.134 [1.126; 1.142]"
+run2,"EPYC 7763",93eec09ac3f28476b114a88e75827b79ae87b609,g1_b_over_mi,large,gm_ci,"0.670 [0.664; 0.677]"
+run3,"Xeon 6975P-C",93eec09ac3f28476b114a88e75827b79ae87b609,g1_b_over_mi,grow64,gm_ci,"1.256 [1.248; 1.265]"
+run3,"Xeon 6975P-C",93eec09ac3f28476b114a88e75827b79ae87b609,g1_b_over_mi,grow1k,gm_ci,"1.020 [1.006; 1.034]"
+run3,"Xeon 6975P-C",93eec09ac3f28476b114a88e75827b79ae87b609,g1_b_over_mi,growmix,gm_ci,"1.144 [1.133; 1.156]"
+run3,"Xeon 6975P-C",93eec09ac3f28476b114a88e75827b79ae87b609,g1_b_over_mi,regrow,gm_ci,"1.071 [1.057; 1.086]"
+run3,"Xeon 6975P-C",93eec09ac3f28476b114a88e75827b79ae87b609,g1_b_over_mi,wild,gm_ci,"1.046 [1.037; 1.055]"
+run3,"Xeon 6975P-C",93eec09ac3f28476b114a88e75827b79ae87b609,g1_b_over_mi,phase,gm_ci,"1.044 [1.034; 1.054]"
+run3,"Xeon 6975P-C",93eec09ac3f28476b114a88e75827b79ae87b609,g1_b_over_mi,large,gm_ci,"0.563 [0.560; 0.567]"
+run1,"EPYC 9V74",93eec09ac3f28476b114a88e75827b79ae87b609,g1_rss_x_over_b,grow64,gm_ci,"1.000 [1.000; 1.000]"
+run1,"EPYC 9V74",93eec09ac3f28476b114a88e75827b79ae87b609,g1_rss_x_over_b,grow1k,gm_ci,"1.000 [1.000; 1.000]"
+run1,"EPYC 9V74",93eec09ac3f28476b114a88e75827b79ae87b609,g1_rss_x_over_b,growmix,gm_ci,"1.000 [1.000; 1.000]"
+run1,"EPYC 9V74",93eec09ac3f28476b114a88e75827b79ae87b609,g1_rss_x_over_b,regrow,gm_ci,"1.004 [1.004; 1.004]"
+run1,"EPYC 9V74",93eec09ac3f28476b114a88e75827b79ae87b609,g1_rss_x_over_b,wild,gm_ci,"1.726 [1.726; 1.726]"
+run1,"EPYC 9V74",93eec09ac3f28476b114a88e75827b79ae87b609,g1_rss_x_over_b,phase,gm_ci,"1.102 [1.102; 1.102]"
+run1,"EPYC 9V74",93eec09ac3f28476b114a88e75827b79ae87b609,g1_rss_x_over_b,large,gm_ci,"1.019 [1.019; 1.019]"
+run2,"EPYC 7763",93eec09ac3f28476b114a88e75827b79ae87b609,g1_rss_x_over_b,grow64,gm_ci,"1.000 [1.000; 1.000]"
+run2,"EPYC 7763",93eec09ac3f28476b114a88e75827b79ae87b609,g1_rss_x_over_b,grow1k,gm_ci,"1.000 [1.000; 1.000]"
+run2,"EPYC 7763",93eec09ac3f28476b114a88e75827b79ae87b609,g1_rss_x_over_b,growmix,gm_ci,"1.000 [1.000; 1.000]"
+run2,"EPYC 7763",93eec09ac3f28476b114a88e75827b79ae87b609,g1_rss_x_over_b,regrow,gm_ci,"1.004 [1.004; 1.004]"
+run2,"EPYC 7763",93eec09ac3f28476b114a88e75827b79ae87b609,g1_rss_x_over_b,wild,gm_ci,"1.726 [1.726; 1.727]"
+run2,"EPYC 7763",93eec09ac3f28476b114a88e75827b79ae87b609,g1_rss_x_over_b,phase,gm_ci,"1.102 [1.102; 1.102]"
+run2,"EPYC 7763",93eec09ac3f28476b114a88e75827b79ae87b609,g1_rss_x_over_b,large,gm_ci,"1.019 [1.019; 1.019]"
+run3,"Xeon 6975P-C",93eec09ac3f28476b114a88e75827b79ae87b609,g1_rss_x_over_b,grow64,gm_ci,"1.000 [1.000; 1.000]"
+run3,"Xeon 6975P-C",93eec09ac3f28476b114a88e75827b79ae87b609,g1_rss_x_over_b,grow1k,gm_ci,"1.000 [1.000; 1.000]"
+run3,"Xeon 6975P-C",93eec09ac3f28476b114a88e75827b79ae87b609,g1_rss_x_over_b,growmix,gm_ci,"1.000 [1.000; 1.000]"
+run3,"Xeon 6975P-C",93eec09ac3f28476b114a88e75827b79ae87b609,g1_rss_x_over_b,regrow,gm_ci,"1.004 [1.004; 1.004]"
+run3,"Xeon 6975P-C",93eec09ac3f28476b114a88e75827b79ae87b609,g1_rss_x_over_b,wild,gm_ci,"1.724 [1.724; 1.725]"
+run3,"Xeon 6975P-C",93eec09ac3f28476b114a88e75827b79ae87b609,g1_rss_x_over_b,phase,gm_ci,"1.102 [1.102; 1.102]"
+run3,"Xeon 6975P-C",93eec09ac3f28476b114a88e75827b79ae87b609,g1_rss_x_over_b,large,gm_ci,"1.019 [1.019; 1.019]"
+run1,"EPYC 9V74",93eec09ac3f28476b114a88e75827b79ae87b609,g1_faults,grow64,x/b,"36240 / 36240"
+run1,"EPYC 9V74",93eec09ac3f28476b114a88e75827b79ae87b609,g1_faults,grow1k,x/b,"4144 / 4144"
+run1,"EPYC 9V74",93eec09ac3f28476b114a88e75827b79ae87b609,g1_faults,growmix,x/b,"9128 / 9128"
+run1,"EPYC 9V74",93eec09ac3f28476b114a88e75827b79ae87b609,g1_faults,regrow,x/b,"8321 / 8303"
+run1,"EPYC 9V74",93eec09ac3f28476b114a88e75827b79ae87b609,g1_faults,wild,x/b,"9140 / 8945"
+run1,"EPYC 9V74",93eec09ac3f28476b114a88e75827b79ae87b609,g1_faults,phase,x/b,"6679 / 6659"
+run1,"EPYC 9V74",93eec09ac3f28476b114a88e75827b79ae87b609,g1_faults,large,x/b,"4401 / 4404"
+run2,"EPYC 7763",93eec09ac3f28476b114a88e75827b79ae87b609,g1_faults,grow64,x/b,"36240 / 36239"
+run2,"EPYC 7763",93eec09ac3f28476b114a88e75827b79ae87b609,g1_faults,grow1k,x/b,"4144 / 4144"
+run2,"EPYC 7763",93eec09ac3f28476b114a88e75827b79ae87b609,g1_faults,growmix,x/b,"9127 / 9127"
+run2,"EPYC 7763",93eec09ac3f28476b114a88e75827b79ae87b609,g1_faults,regrow,x/b,"8319 / 8302"
+run2,"EPYC 7763",93eec09ac3f28476b114a88e75827b79ae87b609,g1_faults,wild,x/b,"9139 / 8944"
+run2,"EPYC 7763",93eec09ac3f28476b114a88e75827b79ae87b609,g1_faults,phase,x/b,"6677 / 6657"
+run2,"EPYC 7763",93eec09ac3f28476b114a88e75827b79ae87b609,g1_faults,large,x/b,"4399 / 4402"
+run3,"Xeon 6975P-C",93eec09ac3f28476b114a88e75827b79ae87b609,g1_faults,grow64,x/b,"36238 / 36239"
+run3,"Xeon 6975P-C",93eec09ac3f28476b114a88e75827b79ae87b609,g1_faults,grow1k,x/b,"4143 / 4143"
+run3,"Xeon 6975P-C",93eec09ac3f28476b114a88e75827b79ae87b609,g1_faults,growmix,x/b,"9125 / 9126"
+run3,"Xeon 6975P-C",93eec09ac3f28476b114a88e75827b79ae87b609,g1_faults,regrow,x/b,"8319 / 8300"
+run3,"Xeon 6975P-C",93eec09ac3f28476b114a88e75827b79ae87b609,g1_faults,wild,x/b,"9138 / 8943"
+run3,"Xeon 6975P-C",93eec09ac3f28476b114a88e75827b79ae87b609,g1_faults,phase,x/b,"6677 / 6657"
+run3,"Xeon 6975P-C",93eec09ac3f28476b114a88e75827b79ae87b609,g1_faults,large,x/b,"4398 / 4401"
+run1,"EPYC 9V74",93eec09ac3f28476b114a88e75827b79ae87b609,callgrind_ir,grow64,b_over_x,"154330617 / 142311634 (0.922)"
+run1,"EPYC 9V74",93eec09ac3f28476b114a88e75827b79ae87b609,callgrind_ir,growmix,b_over_x,"23943227 / 22826899 (0.953)"
+run1,"EPYC 9V74",93eec09ac3f28476b114a88e75827b79ae87b609,callgrind_ir,regrow,b_over_x,"14304847 / 13907224 (0.972)"
+run2,"EPYC 7763",93eec09ac3f28476b114a88e75827b79ae87b609,callgrind_ir,grow64,b_over_x,"154330695 / 142311751 (0.922)"
+run2,"EPYC 7763",93eec09ac3f28476b114a88e75827b79ae87b609,callgrind_ir,growmix,b_over_x,"23943266 / 22828493 (0.953)"
+run2,"EPYC 7763",93eec09ac3f28476b114a88e75827b79ae87b609,callgrind_ir,regrow,b_over_x,"14304847 / 13908886 (0.972)"
+run3,"Xeon 6975P-C",93eec09ac3f28476b114a88e75827b79ae87b609,callgrind_ir,grow64,b_over_x,"154327820 / 142305729 (0.922)"
+run3,"Xeon 6975P-C",93eec09ac3f28476b114a88e75827b79ae87b609,callgrind_ir,growmix,b_over_x,"23940359 / 22823964 (0.953)"
+run3,"Xeon 6975P-C",93eec09ac3f28476b114a88e75827b79ae87b609,callgrind_ir,regrow,b_over_x,"14303651 / 13905859 (0.972)"
+run1,"EPYC 9V74",93eec09ac3f28476b114a88e75827b79ae87b609,fn_ir,grow64,discovery_ir_vb,Ir,8977864
+run1,"EPYC 9V74",93eec09ac3f28476b114a88e75827b79ae87b609,fn_ir,grow64,discovery_ir_vx,Ir,0
+run1,"EPYC 9V74",93eec09ac3f28476b114a88e75827b79ae87b609,fn_ir,grow64,carve_ir_vb,Ir,11149632
+run1,"EPYC 9V74",93eec09ac3f28476b114a88e75827b79ae87b609,fn_ir,grow64,carve_ir_vx,Ir,11149952
+run1,"EPYC 9V74",93eec09ac3f28476b114a88e75827b79ae87b609,fn_ir,growmix,discovery_ir_vb,Ir,855267
+run1,"EPYC 9V74",93eec09ac3f28476b114a88e75827b79ae87b609,fn_ir,growmix,discovery_ir_vx,Ir,0
+run1,"EPYC 9V74",93eec09ac3f28476b114a88e75827b79ae87b609,fn_ir,growmix,carve_ir_vb,Ir,1533808
+run1,"EPYC 9V74",93eec09ac3f28476b114a88e75827b79ae87b609,fn_ir,growmix,carve_ir_vx,Ir,1533871
+run1,"EPYC 9V74",93eec09ac3f28476b114a88e75827b79ae87b609,fn_ir,regrow,discovery_ir_vb,Ir,309292
+run1,"EPYC 9V74",93eec09ac3f28476b114a88e75827b79ae87b609,fn_ir,regrow,discovery_ir_vx,Ir,8976
+run1,"EPYC 9V74",93eec09ac3f28476b114a88e75827b79ae87b609,fn_ir,regrow,carve_ir_vb,Ir,781726
+run1,"EPYC 9V74",93eec09ac3f28476b114a88e75827b79ae87b609,fn_ir,regrow,carve_ir_vx,Ir,855819
+run2,"EPYC 7763",93eec09ac3f28476b114a88e75827b79ae87b609,fn_ir,grow64,discovery_ir_vb,Ir,8977864
+run2,"EPYC 7763",93eec09ac3f28476b114a88e75827b79ae87b609,fn_ir,grow64,discovery_ir_vx,Ir,0
+run2,"EPYC 7763",93eec09ac3f28476b114a88e75827b79ae87b609,fn_ir,grow64,carve_ir_vb,Ir,11149632
+run2,"EPYC 7763",93eec09ac3f28476b114a88e75827b79ae87b609,fn_ir,grow64,carve_ir_vx,Ir,11149952
+run2,"EPYC 7763",93eec09ac3f28476b114a88e75827b79ae87b609,fn_ir,growmix,discovery_ir_vb,Ir,855267
+run2,"EPYC 7763",93eec09ac3f28476b114a88e75827b79ae87b609,fn_ir,growmix,discovery_ir_vx,Ir,0
+run2,"EPYC 7763",93eec09ac3f28476b114a88e75827b79ae87b609,fn_ir,growmix,carve_ir_vb,Ir,1533808
+run2,"EPYC 7763",93eec09ac3f28476b114a88e75827b79ae87b609,fn_ir,growmix,carve_ir_vx,Ir,1533871
+run2,"EPYC 7763",93eec09ac3f28476b114a88e75827b79ae87b609,fn_ir,regrow,discovery_ir_vb,Ir,309292
+run2,"EPYC 7763",93eec09ac3f28476b114a88e75827b79ae87b609,fn_ir,regrow,discovery_ir_vx,Ir,8976
+run2,"EPYC 7763",93eec09ac3f28476b114a88e75827b79ae87b609,fn_ir,regrow,carve_ir_vb,Ir,781726
+run2,"EPYC 7763",93eec09ac3f28476b114a88e75827b79ae87b609,fn_ir,regrow,carve_ir_vx,Ir,855819
+run3,"Xeon 6975P-C",93eec09ac3f28476b114a88e75827b79ae87b609,fn_ir,grow64,discovery_ir_vb,Ir,8977864
+run3,"Xeon 6975P-C",93eec09ac3f28476b114a88e75827b79ae87b609,fn_ir,grow64,discovery_ir_vx,Ir,0
+run3,"Xeon 6975P-C",93eec09ac3f28476b114a88e75827b79ae87b609,fn_ir,grow64,carve_ir_vb,Ir,11149632
+run3,"Xeon 6975P-C",93eec09ac3f28476b114a88e75827b79ae87b609,fn_ir,grow64,carve_ir_vx,Ir,11149952
+run3,"Xeon 6975P-C",93eec09ac3f28476b114a88e75827b79ae87b609,fn_ir,growmix,discovery_ir_vb,Ir,855267
+run3,"Xeon 6975P-C",93eec09ac3f28476b114a88e75827b79ae87b609,fn_ir,growmix,discovery_ir_vx,Ir,0
+run3,"Xeon 6975P-C",93eec09ac3f28476b114a88e75827b79ae87b609,fn_ir,growmix,carve_ir_vb,Ir,1533808
+run3,"Xeon 6975P-C",93eec09ac3f28476b114a88e75827b79ae87b609,fn_ir,growmix,carve_ir_vx,Ir,1533871
+run3,"Xeon 6975P-C",93eec09ac3f28476b114a88e75827b79ae87b609,fn_ir,regrow,discovery_ir_vb,Ir,309292
+run3,"Xeon 6975P-C",93eec09ac3f28476b114a88e75827b79ae87b609,fn_ir,regrow,discovery_ir_vx,Ir,8976
+run3,"Xeon 6975P-C",93eec09ac3f28476b114a88e75827b79ae87b609,fn_ir,regrow,carve_ir_vb,Ir,781726
+run3,"Xeon 6975P-C",93eec09ac3f28476b114a88e75827b79ae87b609,fn_ir,regrow,carve_ir_vx,Ir,855819
+run1,"EPYC 9V74",93eec09ac3f28476b114a88e75827b79ae87b609,bin_sha256,vb,sha256,"6fd9c9fbcf3992bb36b6c3969650cdb8d7e62684b8297db5dcea23cfa45b4a45"
+run1,"EPYC 9V74",93eec09ac3f28476b114a88e75827b79ae87b609,bin_sha256,vx,sha256,"ba866e68fe5867bd43d80f3d21719f04a460b9e0696206d60513344bcc34c874"
+run2,"EPYC 7763",93eec09ac3f28476b114a88e75827b79ae87b609,bin_sha256,vb,sha256,"ac0a66324464e8f2ea43914babaca260756dc0db4cd440aec95d1ddcba852bd1"
+run2,"EPYC 7763",93eec09ac3f28476b114a88e75827b79ae87b609,bin_sha256,vx,sha256,"c1de92ed84cc057067b26a65c219f5a8762064186d31f19ef04682b32db8f50e"
+run3,"Xeon 6975P-C",93eec09ac3f28476b114a88e75827b79ae87b609,bin_sha256,vb,sha256,"5f9e7fbd98658f4506a0d2a7f0419d275a1429bc473b0ad703e20e55baa9b219"
+run3,"Xeon 6975P-C",93eec09ac3f28476b114a88e75827b79ae87b609,bin_sha256,vx,sha256,"a48629521e0fece2aca35e5e4edaa4251e83ea057b2f290b41d29c9aeba993b5"

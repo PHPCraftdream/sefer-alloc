@@ -1,0 +1,221 @@
+diff --git a/examples/g1_wild_judge/smaps.rs b/examples/g1_wild_judge/smaps.rs
+index dd2acb48..7bb46db9 100644
+--- a/examples/g1_wild_judge/smaps.rs
++++ b/examples/g1_wild_judge/smaps.rs
+@@ -23,6 +23,10 @@
+ //! anon_huge_kib]` with the kernel-style hex `start-end` address range string
+ //! (measurement output, integers-as-hex; path names are intentionally omitted
+ //! to keep the artifact private and small).
++//!
++//! task #344 extension: the aggregate statistics (`vma_total_count`,
++//! `vma_flags`, `vma_size_buckets`) are computed over ALL VMAs in the map,
++//! while `vma_count`/`top_vmas` keep their resident-only behavior.
+ 
+ use std::sync::atomic::{AtomicU64, Ordering};
+ use std::sync::Mutex;
+@@ -47,17 +51,122 @@ struct Vma {
+     size_kib: u64,
+     rss_kib: u64,
+     anon_huge_kib: u64,
++    /// Bit 0: `VmFlags` contains the `hg` token; bit 1: `nh`. Other tokens
++    /// are ignored (parsed as whitespace-separated tokens, never substrings).
++    flags: u8,
++}
++
++const FLAG_HG: u8 = 1;
++const FLAG_NH: u8 = 2;
++
++/// Size bucket in KiB: `<64 KiB`, `64–256 KiB`, `256 KiB–2 MiB`,
++/// `2–4 MiB`, `4–8 MiB`, `>=8 MiB`.
++const BUCKET_UPPER_KIB: [u64; 5] = [64, 256, 2048, 4096, 8192];
++
++/// One size bucket: VMA count, total `Rss`, total `AnonHugePages` (KiB).
++#[derive(Default, Clone, Copy)]
++struct Bucket {
++    count: u64,
++    rss_kib: u64,
++    anon_huge_kib: u64,
++}
++
++/// Aggregate VMA statistics over ALL VMAs of the map (task #344), unlike the
++/// resident-only `vma_count`/`top_vmas`.
++#[derive(Default)]
++struct VmaStats {
++    total_count: u64,
++    hg: Bucket,
++    nh: Bucket,
++    neither: Bucket,
++    buckets: [Bucket; 6],
++}
++
++impl VmaStats {
++    fn add(&mut self, v: &Vma) {
++        self.total_count += 1;
++        let idx = BUCKET_UPPER_KIB
++            .iter()
++            .position(|&u| v.size_kib < u)
++            .unwrap_or(self.buckets.len() - 1);
++        let b = &mut self.buckets[idx];
++        b.count += 1;
++        b.rss_kib += v.rss_kib;
++        b.anon_huge_kib += v.anon_huge_kib;
++        // Flags are counted independently: a VMA carrying BOTH `hg` and `nh`
++        // increments both aggregates (no assumption of kernel exclusivity);
++        // `neither` only when no flag bit is set.
++        if v.flags & FLAG_HG != 0 {
++            let f = &mut self.hg;
++            f.count += 1;
++            f.rss_kib += v.rss_kib;
++            f.anon_huge_kib += v.anon_huge_kib;
++        }
++        if v.flags & FLAG_NH != 0 {
++            let f = &mut self.nh;
++            f.count += 1;
++            f.rss_kib += v.rss_kib;
++            f.anon_huge_kib += v.anon_huge_kib;
++        }
++        if v.flags & (FLAG_HG | FLAG_NH) == 0 {
++            let f = &mut self.neither;
++            f.count += 1;
++            f.rss_kib += v.rss_kib;
++            f.anon_huge_kib += v.anon_huge_kib;
++        }
++    }
++
++    /// JSON object: `{"total":N,"hg":{"count":N,"rss_kib":N,"anon_huge_kib":N},...}`
++    /// (`vma_flags`) and `{"lt_64_kib":{...},...}` (`vma_size_buckets`).
++    fn bucket_json(name: &str, b: &Bucket) -> String {
++        format!(
++            "\"{}\":{{\"count\":{},\"rss_kib\":{},\"anon_huge_kib\":{}}}",
++            name, b.count, b.rss_kib, b.anon_huge_kib
++        )
++    }
++
++    fn flags_json(&self) -> String {
++        let mut parts = vec![format!("\"total\":{}", self.total_count)];
++        for (name, b) in [
++            ("hg", &self.hg),
++            ("nh", &self.nh),
++            ("neither", &self.neither),
++        ] {
++            parts.push(Self::bucket_json(name, b));
++        }
++        format!("{{{}}}", parts.join(","))
++    }
++
++    fn buckets_json(&self) -> String {
++        const NAMES: [&str; 6] = [
++            "lt_64_kib",
++            "64_to_256_kib",
++            "256_kib_to_2_mib",
++            "2_to_4_mib",
++            "4_to_8_mib",
++            "ge_8_mib",
++        ];
++        let parts: Vec<String> = NAMES
++            .iter()
++            .zip(self.buckets.iter())
++            .map(|(n, b)| Self::bucket_json(n, b))
++            .collect();
++        format!("{{{}}}", parts.join(","))
++    }
+ }
+ 
+-/// Parse `/proc/self/smaps`; returns the resident VMAs (`Rss > 0`) and the
+-/// total `AnonHugePages` in KiB. `None` off Linux or if the file is absent.
+-fn parse_smaps() -> Option<(Vec<Vma>, u64)> {
++/// Parse `/proc/self/smaps`; returns the resident VMAs (`Rss > 0`), the
++/// total `AnonHugePages` in KiB and the all-VMA aggregate statistics.
++/// `None` off Linux or if the file is absent.
++fn parse_smaps() -> Option<(Vec<Vma>, u64, VmaStats)> {
+     let text = std::fs::read_to_string("/proc/self/smaps").ok()?;
+     let mut vmas: Vec<Vma> = Vec::new();
+     let mut cur: Option<Vma> = None;
+     let mut total_anon_huge = 0u64;
+-    let close = |cur: &mut Option<Vma>, vmas: &mut Vec<Vma>| {
++    let mut stats = VmaStats::default();
++    let close = |cur: &mut Option<Vma>, vmas: &mut Vec<Vma>, stats: &mut VmaStats| {
+         if let Some(v) = cur.take() {
++            stats.add(&v);
+             if v.rss_kib > 0 {
+                 vmas.push(v);
+             }
+@@ -68,13 +177,14 @@ fn parse_smaps() -> Option<(Vec<Vma>, u64)> {
+             // VMA header: "start-end perms offset dev inode [path]".
+             if let Some((s, e)) = range.split_once('-') {
+                 if let (Ok(s), Ok(e)) = (u64::from_str_radix(s, 16), u64::from_str_radix(e, 16)) {
+-                    close(&mut cur, &mut vmas);
++                    close(&mut cur, &mut vmas, &mut stats);
+                     cur = Some(Vma {
+                         start: s,
+                         end: e,
+                         size_kib: (e - s) >> 10,
+                         rss_kib: 0,
+                         anon_huge_kib: 0,
++                        flags: 0,
+                     });
+                     continue;
+                 }
+@@ -88,14 +198,25 @@ fn parse_smaps() -> Option<(Vec<Vma>, u64)> {
+         } else if key == "AnonHugePages" {
+             v.anon_huge_kib = kib;
+             total_anon_huge += kib;
++        } else if key == "VmFlags" {
++            // Tokens only: `" hg "` must not match a substring like `…hg…`.
++            for tok in val.split_whitespace() {
++                if tok == "hg" {
++                    v.flags |= FLAG_HG;
++                } else if tok == "nh" {
++                    v.flags |= FLAG_NH;
++                }
++            }
+         }
+     }
+-    close(&mut cur, &mut vmas);
+-    Some((vmas, total_anon_huge))
++    close(&mut cur, &mut vmas, &mut stats);
++    Some((vmas, total_anon_huge, stats))
+ }
+ 
+-/// Render the one-line JSON summary for a parsed snapshot.
+-fn json_line(vmas: &[Vma], anon_huge_kib: u64) -> String {
++/// Render the one-line JSON summary for a parsed snapshot. `vma_count` and
++/// `top_vmas` keep their resident-only semantics; the task #344 aggregate
++/// keys are computed over ALL VMAs.
++fn json_line(vmas: &[Vma], anon_huge_kib: u64, stats: &VmaStats) -> String {
+     let rss_total: u64 = vmas.iter().map(|v| v.rss_kib).sum();
+     let mut top: Vec<&Vma> = vmas.iter().collect();
+     top.sort_by(|a, b| b.rss_kib.cmp(&a.rss_kib).then(b.start.cmp(&a.start)));
+@@ -110,10 +231,13 @@ fn json_line(vmas: &[Vma], anon_huge_kib: u64) -> String {
+         })
+         .collect();
+     format!(
+-        "{{\"version\":1,\"anon_huge_pages_total_kib\":{},\"rss_total_kib\":{},\"vma_count\":{},\"top_vmas\":[{}]}}",
++        "{{\"version\":1,\"anon_huge_pages_total_kib\":{},\"rss_total_kib\":{},\"vma_count\":{},\"vma_total_count\":{},\"vma_flags\":{},\"vma_size_buckets\":{},\"top_vmas\":[{}]}}",
+         anon_huge_kib,
+         rss_total,
+         vmas.len(),
++        stats.total_count,
++        stats.flags_json(),
++        stats.buckets_json(),
+         tv.join(",")
+     )
+ }
+@@ -153,7 +277,7 @@ fn sample_impl() -> bool {
+         super::metrics::observe_anon_huge_peak(super::metrics::anon_huge_bytes());
+         return false;
+     }
+-    let Some((vmas, ah_kib)) = parse_smaps() else {
++    let Some((vmas, ah_kib, stats)) = parse_smaps() else {
+         // Read/parse failure in capture mode: this sampling point produced no
+         // value, so skip BOTH the peak and the snapshot (caller counts it).
+         return true;
+@@ -170,7 +294,7 @@ fn sample_impl() -> bool {
+     {
+         return false;
+     }
+-    *best = Some((ah_kib, json_line(&vmas, ah_kib)));
++    *best = Some((ah_kib, json_line(&vmas, ah_kib, &stats)));
+     false
+ }
+ 

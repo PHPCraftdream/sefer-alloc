@@ -1,0 +1,11 @@
+==5455== Callgrind, a call-graph generating cache profiler
+==5455== Copyright (C) 2002-2017, and GNU GPL'd, by Josef Weidendorfer et al.
+==5455== Using Valgrind-3.26.0 and LibVEX; rerun with -h for copyright info
+==5455== Command: target/p336x-slot/bin/vx regrow sefer 1 0.03125
+==5455== 
+==5455== For interactive control, run 'callgrind_control -h'.
+==5455== 
+==5455== Events    : Ir
+==5455== Collected : 13905859
+==5455== 
+==5455== I   refs:      13,905,859

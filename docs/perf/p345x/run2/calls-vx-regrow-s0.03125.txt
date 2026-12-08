@@ -1,0 +1,9 @@
+219 <sefer_alloc_core::alloc_core::alloc_core::alloc_core_impl::AllocCore>::find_segment_with_free_impl
+3319 <sefer_alloc_core::alloc_core::alloc_core::alloc_core_impl::AllocCore>::flush_class_internal
+5 <sefer_alloc_core::alloc_core::alloc_core::alloc_core_impl::AllocCore>::invalidate_class_cursor_for_slot
+1466 <sefer_alloc_core::alloc_core::alloc_core::alloc_core_impl::AllocCore>::process_ingress
+1476 <sefer_alloc_core::alloc_core::alloc_core::alloc_core_impl::AllocCore>::try_carve_batch
+2147 <sefer_registry::registry::heap_core::core::HeapCore>::refill_magazine_miss
+1865 <sefer_registry::registry::heap_core::core::HeapCore>::refill_magazine_slow
+1831 <sefer_registry::registry::heap_core::core::HeapCore>::refill_magazine_slow::{closure#0}
+1831 <sefer_registry::registry::heap_core::core::HeapCore>::refill_with_large_rescue::<<sefer_registry::registry::heap_core::core::HeapCore>::refill_magazine_slow::{closure#0}>

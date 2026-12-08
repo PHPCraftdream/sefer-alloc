@@ -1,0 +1,11 @@
+==6102== Callgrind, a call-graph generating cache profiler
+==6102== Copyright (C) 2002-2017, and GNU GPL'd, by Josef Weidendorfer et al.
+==6102== Using Valgrind-3.26.0 and LibVEX; rerun with -h for copyright info
+==6102== Command: target/p336x-slot/bin/vb growmix sefer 1 0.03125
+==6102== 
+==6102== For interactive control, run 'callgrind_control -h'.
+==6102== 
+==6102== Events    : Ir
+==6102== Collected : 23943266
+==6102== 
+==6102== I   refs:      23,943,266

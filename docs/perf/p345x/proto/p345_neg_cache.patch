@@ -1,0 +1,476 @@
+diff --git a/crates/core/sefer-alloc-core/src/alloc_core/alloc_core/alloc_core_impl.rs b/crates/core/sefer-alloc-core/src/alloc_core/alloc_core/alloc_core_impl.rs
+index dc7cb85e..2657aff4 100644
+--- a/crates/core/sefer-alloc-core/src/alloc_core/alloc_core/alloc_core_impl.rs
++++ b/crates/core/sefer-alloc-core/src/alloc_core/alloc_core/alloc_core_impl.rs
+@@ -1,3 +1,4 @@
++#![allow(unexpected_cfgs)]
+ use super::*;
+ use crate::alloc_core::medium_promotion_reachable;
+ use crate::alloc_core::segment_table::SegmentTable;
+@@ -310,6 +311,15 @@ pub struct AllocCore {
+     /// `table.base_at(slot)`; a recycled slot reads NULL, so a stale cursor can
+     /// never name unmapped memory.
+     pub(in crate::alloc_core) small_class_cursor: [u16; SMALL_CLASS_COUNT],
++    /// P345 (EXPERIMENTAL `p345_neg_cache` RUSTFLAGS cfg, default OFF):
++    /// per-class negative-discovery cache. Bit `c` set means the last fully
++    /// exhaustive discovery for class `c` found no free block anywhere. Owner-
++    /// private plain `u64` (SMALL_CLASS_COUNT = 49 <= 64 bits), no atomics;
++    /// cleared beside every empty->non-empty bin transition and at segment
++    /// register/recycle/unpool points. Does not exist when the cfg is off, so
++    /// normal builds keep their exact layout.
++    #[cfg(p345_neg_cache)]
++    pub(in crate::alloc_core) p345_neg_cache: u64,
+     /// R11-5: cached return value of `numa::current_node()` for the calling
+     /// thread, populated lazily by [`current_node_cached`](Self::current_node_cached)
+     /// and reset to `None` at registry-slot `claim()` time by
+diff --git a/crates/core/sefer-alloc-core/src/alloc_core/alloc_core/lifecycle_parts/lifecycle.rs b/crates/core/sefer-alloc-core/src/alloc_core/alloc_core/lifecycle_parts/lifecycle.rs
+index aa07ebf8..c34905a9 100644
+--- a/crates/core/sefer-alloc-core/src/alloc_core/alloc_core/lifecycle_parts/lifecycle.rs
++++ b/crates/core/sefer-alloc-core/src/alloc_core/alloc_core/lifecycle_parts/lifecycle.rs
+@@ -1,3 +1,4 @@
++#![allow(unexpected_cfgs)]
+ //! Object lifecycle of [`AllocCore`] (mechanical split of the former flat
+ //! `alloc_core.rs`, here merged from the former `ctor.rs` + `drop.rs` pair).
+ //!
+@@ -378,6 +379,9 @@ impl AllocCore {
+             // B4 §11: no discovery has run yet on this fresh core; every class
+             // starts cursor-less (scan from slot 0 exactly as before).
+             small_class_cursor: [CLASS_CURSOR_NONE; SMALL_CLASS_COUNT],
++            // P345: a fresh core trusts no negative discovery yet.
++            #[cfg(p345_neg_cache)]
++            p345_neg_cache: 0,
+             // R11-5: cache starts empty; first call to `current_node_cached`
+             // populates it. `HeapRegistry::claim_lease` resets it to `None` on
+             // every (re-)claim of a registry slot so a recycled slot never
+diff --git a/crates/core/sefer-alloc-core/src/alloc_core/alloc_core/sidecar_drain.rs b/crates/core/sefer-alloc-core/src/alloc_core/alloc_core/sidecar_drain.rs
+index c4cea493..b00ee755 100644
+--- a/crates/core/sefer-alloc-core/src/alloc_core/alloc_core/sidecar_drain.rs
++++ b/crates/core/sefer-alloc-core/src/alloc_core/alloc_core/sidecar_drain.rs
+@@ -1,3 +1,4 @@
++#![allow(unexpected_cfgs)]
+ //! Owner-only bounded drain of terminal route-sidecar publications.
+ //! `Unknown` denotes a corrupt or unexpected header kind and is fatal here:
+ //! these drains process active routed slots whose kind must be recognized
+@@ -277,6 +278,10 @@ impl AllocCore {
+         self.sync_directory_for_segment_classes(base, index, changed_classes);
+         #[cfg(not(feature = "alloc-segment-directory"))]
+         let _ = (changed_classes, index);
++        // P345: a sidecar drain can only ADD free blocks; every changed class
++        // may now be non-empty, so any stored negative for it must go.
++        #[cfg(p345_neg_cache)]
++        self.p345_neg_clear_mask(changed_classes);
+         #[cfg(not(any(feature = "alloc-segment-directory", feature = "alloc-decommit")))]
+         let _ = base;
+         #[cfg(feature = "alloc-decommit")]
+diff --git a/crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small/dealloc.rs b/crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small/dealloc.rs
+index 14d8ab87..c55cfc20 100644
+--- a/crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small/dealloc.rs
++++ b/crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small/dealloc.rs
+@@ -1,3 +1,4 @@
++#![allow(unexpected_cfgs)]
+ //! `AllocCore::dealloc_small` — the own-thread small-block free (M2
+ //! double-free guard + segment metadata resets; mechanical split of the
+ //! former flat `alloc_core_small.rs`; pure code movement, no behavior changed).
+@@ -201,6 +202,11 @@ impl AllocCore {
+                     as usize;
+             self.publish_nonempty(base, class_idx, slot_idx);
+         }
++        // P345: a free may have created this class's first free block.
++        #[cfg(p345_neg_cache)]
++        if old_head == FREE_LIST_NULL {
++            self.p345_neg_clear(class_idx);
++        }
+         // Phase 35 (M6): one fewer live block in this segment; if it just
+         // emptied and is not the current carve target, route it through the
+         // Mechanism-2 (task #51) pool/release decision. Own-thread free runs on
+diff --git a/crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small/directory.rs b/crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small/directory.rs
+index 50699c4e..92596925 100644
+--- a/crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small/directory.rs
++++ b/crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small/directory.rs
+@@ -1,3 +1,4 @@
++#![allow(unexpected_cfgs)]
+ //! R7-A1/R7-A2/R11-6 directory-sidecar machinery — sidecar materialisation,
+ //! accessors, the empty↔non-empty transition helpers, dirty-segment drain,
+ //! and the free `directory_node_id_of` router (mechanical split of the former
+@@ -118,6 +119,10 @@ impl AllocCore {
+         // cursors alongside the directory state.
+         self.small_class_cursor
+             .fill(crate::alloc_core::alloc_core::CLASS_CURSOR_NONE);
++        // P345: cold trim released the directory and may recycle segments —
++        // drop every cached negative alongside the cursor hints.
++        #[cfg(p345_neg_cache)]
++        self.p345_neg_clear_all();
+         drop(self.directory_sidecar_vm.take());
+     }
+ 
+diff --git a/crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small/find_segment/class_cursor.rs b/crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small/find_segment/class_cursor.rs
+index 86c08e39..13e9ada1 100644
+--- a/crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small/find_segment/class_cursor.rs
++++ b/crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small/find_segment/class_cursor.rs
+@@ -1,3 +1,4 @@
++#![allow(unexpected_cfgs)]
+ //! B4 §11 per-class discovery cursor (docs/perf/B4_MT_COLLAPSE_DIAGNOSIS.md
+ //! §11): remember the segment the last discovery served each class from,
+ //! probe it before the next scan, and start that scan after it.
+@@ -63,6 +64,12 @@ impl AllocCore {
+                 *cursor = CLASS_CURSOR_NONE;
+             }
+         }
++        // P345 (EXPERIMENTAL `p345_neg_cache`, default OFF): any slot invalidation
++        // (release/recycle, including the diag `dbg_recycle` writer) must drop the
++        // trusted negative-cache bits so a recycled segment is never reported
++        // class-free by a stale negative.
++        #[cfg(p345_neg_cache)]
++        self.p345_neg_clear_all();
+     }
+ 
+     /// B4 §11: clear all cursors (heap (re-)claim, cold-trim directory
+@@ -75,6 +82,10 @@ impl AllocCore {
+     #[doc(hidden)]
+     pub fn invalidate_all_class_cursors(&mut self) {
+         self.small_class_cursor.fill(CLASS_CURSOR_NONE);
++        // P345 (EXPERIMENTAL `p345_neg_cache`, default OFF): owner rebind/reset —
++        // a new owner must never inherit the previous owner's negative hints.
++        #[cfg(p345_neg_cache)]
++        self.p345_neg_clear_all();
+     }
+ 
+     /// B4 §11 test-only: this class's cursor slot (`None` = none recorded).
+@@ -217,6 +228,26 @@ impl AllocCore {
+         if let Some(ptr) = self.pop_from_class_cursor(class_idx)? {
+             return Ok(Some(ptr));
+         }
++        // P345 (EXPERIMENTAL `p345_neg_cache`, default OFF): trusted
++        // negative-cache probe BEFORE entering discovery, so a trusted
++        // negative never enters `find_segment_with_free` at all (its Callgrind
++        // invocation count drops). `Some(Some(seg))` = ingress hit (cursor
++        // recorded by the probe): pop the segment as if found normally;
++        // `Some(None)` = trusted negative: nothing to find, caller carves;
++        // `None` = cache miss/untrusted: ordinary discovery call below.
++        // The forced-rescue caller never passes through this site.
++        #[cfg(all(
++            p345_neg_cache,
++            feature = "alloc-global",
++            feature = "alloc-xthread",
++            not(feature = "numa-aware")
++        ))]
++        if let Some(neg) = self.p345_cached_negative_segment(class_idx) {
++            return match neg {
++                Some(seg) => self.pop_free(seg, class_idx),
++                None => Ok(None),
++            };
++        }
+         let Some(seg) = self.find_segment_with_free(class_idx) else {
+             return Ok(None);
+         };
+diff --git a/crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small/find_segment/scan.rs b/crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small/find_segment/scan.rs
+index 9d86dfca..aeaaade2 100644
+--- a/crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small/find_segment/scan.rs
++++ b/crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small/find_segment/scan.rs
+@@ -1,3 +1,4 @@
++#![allow(unexpected_cfgs)]
+ //! Directory-accelerated small-segment lookup for the small path —
+ //! `carve_block_with_refill`, the `find_segment_with_free*` scan family,
+ //! and `validate_directory_candidate` (mechanical split of the former flat
+@@ -49,6 +50,91 @@ use super::super::sidecar_drain_outcome::SidecarDrainOutcome;
+ use crate::alloc_core::alloc_core::{DrainEnd, U31NoPendingObserver};
+ 
+ impl AllocCore {
++    // ── P345 (EXPERIMENTAL `p345_neg_cache`, default OFF) ───────────────────
++    /// Clear the negative-discovery bit for `class_idx`: free blocks of this
++    /// class may now exist. Called beside every empty->non-empty bin
++    /// transition (the same sites as the directory's `publish_nonempty`) so a
++    /// stored negative can never outlive the free state it was derived from.
++    #[cfg(p345_neg_cache)]
++    #[inline]
++    pub(in crate::alloc_core) fn p345_neg_clear(&mut self, class_idx: usize) {
++        self.p345_neg_cache &= !(1u64 << class_idx);
++    }
++
++    /// P345: clear every bit in `mask` (bit `c` = class `c`). Used by the
++    /// sidecar-drain finalization, where `changed_classes` is exactly the
++    /// class set a reclaiming drain touched.
++    #[cfg(all(p345_neg_cache, feature = "alloc-global", feature = "alloc-xthread"))]
++    #[inline]
++    pub(in crate::alloc_core) fn p345_neg_clear_mask(&mut self, mask: u64) {
++        self.p345_neg_cache &= !mask;
++    }
++
++    /// P345: clear ALL negative bits — conservative reset at segment
++    /// (re-)registration, slot recycle, unpool, and cold-trim points.
++    #[cfg(p345_neg_cache)]
++    #[inline]
++    pub(in crate::alloc_core) fn p345_neg_clear_all(&mut self) {
++        self.p345_neg_cache = 0;
++    }
++
++    /// P345: caller-side trusted negative-cache probe, run by the callers of
++    /// [`find_segment_with_free`](Self::find_segment_with_free) BEFORE entering
++    /// it (deliberately outside `find_segment_with_free_impl` so a trusted
++    /// negative reduces that function's invocation count instead of an early
++    /// return inside it). Semantics:
++    /// - `None` — cache miss or untrusted configuration: run the full
++    ///   discovery function;
++    /// - `Some(None)` — trusted negative: skip the find function entirely
++    ///   (caller carves / latches exhaustion);
++    /// - `Some(Some(base))` — ingress hit, already cursor-recorded: serve as
++    ///   if discovery returned `base`.
++    ///   Never called on the forced-rescue path.
++    #[cfg(all(
++        p345_neg_cache,
++        feature = "alloc-global",
++        feature = "alloc-xthread",
++        not(feature = "numa-aware")
++    ))]
++    #[inline]
++    pub(in crate::alloc_core) fn p345_cached_negative_segment(
++        &mut self,
++        class_idx: usize,
++    ) -> Option<Option<*mut u8>> {
++        if (self.p345_neg_cache >> class_idx) & 1 == 0 {
++            return None;
++        }
++        // A materialised directory has its own authoritative negative path;
++        // only trust the cached bit when it was stored under the same
++        // eligibility (dir absent).
++        #[cfg(feature = "alloc-segment-directory")]
++        let dir_absent = self.directory_sidecar.is_null();
++        #[cfg(not(feature = "alloc-segment-directory"))]
++        let dir_absent = true;
++        if !dir_absent {
++            return None;
++        }
++        if !self.table.is_routed() {
++            // Standalone: no remote publisher can exist; local frees clear
++            // the bit at every transition site.
++            return Some(None);
++        }
++        // Routed: trust only when this core is armed with an ingress cell the
++        // bit can be re-pollled against; a routed core without a cell is
++        // untrusted (run full discovery).
++        let ingress = self.ingress()?;
++        if let Some(base) = self.process_ingress(class_idx, ingress) {
++            // `process_ingress` already called `finalize_hit`, which unpooled
++            // the segment under `alloc-decommit`.
++            self.record_class_cursor(class_idx, base);
++            return Some(Some(base));
++        }
++        // Exhaustive-as-of-this-poll negative: routes are armed, so a
++        // publication racing AFTER this poll re-notifies and is picked up by
++        // the next probe's poll (never lost).
++        Some(None)
++    }
++
+     /// Carve one fresh block of `class_idx` for the caller, plus a refill
+     /// batch of extra blocks that are pushed onto their OWN segments'
+     /// `BinTable[class_idx]` (Phase 9 amortisation, Phase 12.1 segment-centric
+@@ -293,6 +379,13 @@ impl AllocCore {
+                         crate::alloc_core::size_classes::SizeClasses::block_size(class_idx),
+                     ))
+         };
++        // P345 (EXPERIMENTAL `p345_neg_cache`, default OFF): the trusted
++        // negative-cache USE gate lives in the callers of
++        // `find_segment_with_free` (`p345_cached_negative_segment`) so a
++        // trusted negative skips this function entirely — see
++        // `alloc_small_via_discovery` and `refill_class_bump_impl`. The SET
++        // site (full exhaustive negative) remains in the tail of this
++        // function below: only a completed full path may store a bit.
+         #[cfg(feature = "alloc-segment-directory")]
+         if !self.directory_sidecar.is_null() {
+             if let Some(base) = self.scan_directory_candidates(
+@@ -395,6 +488,28 @@ impl AllocCore {
+                 return Some(base);
+             }
+         }
++        // P345 (EXPERIMENTAL `p345_neg_cache`): full exhaustive negative —
++        // the linear scan completed (rescue/deferral excluded below), any
++        // armed ingress was polled and found nothing, and the directory is
++        // (still) unmaterialised, so the scan really visited every segment.
++        // Stored only for non-routed cores and armed routed cores: for those,
++        // the use-site gate re-polls the ingress, so a post-miss remote
++        // publication can delay at most one carve, never be lost.
++        #[cfg(all(
++            p345_neg_cache,
++            feature = "alloc-global",
++            feature = "alloc-xthread",
++            not(feature = "numa-aware")
++        ))]
++        {
++            #[cfg(feature = "alloc-segment-directory")]
++            let dir_absent = self.directory_sidecar.is_null();
++            #[cfg(not(feature = "alloc-segment-directory"))]
++            let dir_absent = true;
++            if !rescue && dir_absent && (ingress.is_some() || !self.table.is_routed()) {
++                self.p345_neg_cache |= 1u64 << class_idx;
++            }
++        }
+         found
+     }
+ 
+@@ -688,6 +803,11 @@ impl AllocCore {
+         // reserve/release round-trip.
+         #[cfg(feature = "alloc-decommit")]
+         self.unpool_if_present(base);
++        // P345: a discovery hit means this class's free state just changed
++        // materially (and the segment was possibly unpooled) — drop any
++        // stored negative for it.
++        #[cfg(p345_neg_cache)]
++        self.p345_neg_clear(class_idx);
+         // R8-2 (task #215): if this scan reached `base` via the periodic
+         // re-validation branch (directory feature ON and streak hit the
+         // period) or the R9-8 rescue path, the directory's MISS was wrong —
+diff --git a/crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small/reserve.rs b/crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small/reserve.rs
+index 87f6b840..9b09a95c 100644
+--- a/crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small/reserve.rs
++++ b/crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small/reserve.rs
+@@ -1,3 +1,4 @@
++#![allow(unexpected_cfgs)]
+ //! Small-segment reservation — `reserve_small_segment` (cursor-publishing
+ //! wrapper) and `reserve_small_segment_impl` (cursor-free body; mechanical
+ //! split of the former flat `alloc_core_small.rs`; pure code movement, no
+@@ -538,6 +539,11 @@ impl AllocCore {
+         // pointer is non-null, subsequent calls are a single null-check.
+         #[cfg(feature = "alloc-segment-directory")]
+         self.maybe_materialize_directory();
++        // P345: a fresh segment entered the table — reset all cached
++        // negatives (conservative; the segment starts empty but the slot
++        // identity itself changed).
++        #[cfg(p345_neg_cache)]
++        self.p345_neg_clear_all();
+ 
+         Some(base)
+     }
+diff --git a/crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small_magazine.rs b/crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small_magazine.rs
+index ad13a2c0..412b63c8 100644
+--- a/crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small_magazine.rs
++++ b/crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small_magazine.rs
+@@ -1,3 +1,4 @@
++#![allow(unexpected_cfgs)]
+ //! Tcache / magazine batch operations for [`AllocCore`](crate::alloc_core::AllocCore) (mechanical split of
+ //! `alloc_core_small.rs`, task R4-10).
+ //!
+@@ -398,6 +399,33 @@ impl AllocCore {
+                 // only after discovery's pool/release decision.
+                 // All discovery paths use the owner primitive's physical
+                 // free/magazine guards; no caller closure or output scan is needed.
++                //
++                // P345 (EXPERIMENTAL `p345_neg_cache`, default OFF): trusted
++                // negative-cache probe BEFORE entering discovery, so a trusted
++                // negative never enters `find_segment_with_free` (its Callgrind
++                // invocation count drops). `Some(None)` = trusted negative:
++                // skip the find function and fall through to the existing
++                // `free_exhausted = true` latch (carve path below);
++                // `Some(Some(seg))` = ingress hit (cursor recorded by the
++                // probe): drain the segment as if discovery found it;
++                // `None` = cache miss/untrusted: ordinary discovery call.
++                #[cfg(all(
++                    p345_neg_cache,
++                    feature = "alloc-global",
++                    feature = "alloc-xthread",
++                    not(feature = "numa-aware")
++                ))]
++                let found_seg = match self.p345_cached_negative_segment(class_idx) {
++                    Some(None) => None,
++                    Some(Some(seg)) => Some(seg),
++                    None => self.find_segment_with_free(class_idx),
++                };
++                #[cfg(not(all(
++                    p345_neg_cache,
++                    feature = "alloc-global",
++                    feature = "alloc-xthread",
++                    not(feature = "numa-aware")
++                )))]
+                 let found_seg = self.find_segment_with_free(class_idx);
+                 if let Some(seg) = found_seg {
+                     let n = match self.try_drain_freelist_batch(
+@@ -903,6 +931,9 @@ impl AllocCore {
+                 } as usize;
+                 self.publish_nonempty(base, class_idx, slot_idx);
+             }
++            // P345: the flush just created free blocks of this class.
++            #[cfg(p345_neg_cache)]
++            self.p345_neg_clear(class_idx);
+         }
+ 
+         // E3 (task W4): retire accepted credits once, after `set_head`.
+diff --git a/crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small_pool/alloc_core_small_pool_impl.rs b/crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small_pool/alloc_core_small_pool_impl.rs
+index 512bbfbc..12dc06cc 100644
+--- a/crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small_pool/alloc_core_small_pool_impl.rs
++++ b/crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small_pool/alloc_core_small_pool_impl.rs
+@@ -1,3 +1,4 @@
++#![allow(unexpected_cfgs)]
+ //! Mechanism-2 empty-small-segment pool + M6 decommit cluster's `impl
+ //! AllocCore` block (mechanical split of the former flat
+ //! `alloc_core_small_pool.rs`; pure code movement, no behavior changed).
+@@ -202,6 +203,11 @@ impl AllocCore {
+     #[must_use]
+     #[allow(unsafe_code)] // P2.1 pass 11: facade removal — direct crate unsafe accessors under documented owner-root contracts.
+     pub(crate) fn release_or_pool_empty_segment(&mut self, base: *mut u8) -> bool {
++        // P345: unconditional conservative reset — covers both pool-admission
++        // branches (segment retained while registered) and the release/recycle
++        // leg below.
++        #[cfg(p345_neg_cache)]
++        self.p345_neg_clear_all();
+         // Defence-in-depth against a double-entry: a segment that is already
+         // pooled must never be pushed again (a duplicate base → later
+         // double-recycle / a corrupt list). By construction this cannot
+@@ -291,6 +297,9 @@ impl AllocCore {
+             unsafe { crate::alloc_core::segment_header::SegmentHeader::segment_id_at(base) }
+                 as usize;
+         self.invalidate_class_cursor_for_slot(cursor_slot);
++        // P345: the slot is recycled — drop every cached negative.
++        #[cfg(p345_neg_cache)]
++        self.p345_neg_clear_all();
+         // SAFETY: forwarded owner-exclusive live-segment/table contract (P2.1 facade).
+         #[allow(unsafe_code)]
+         unsafe {
+@@ -523,6 +532,9 @@ impl AllocCore {
+                 crate::alloc_core::alloc_core::counters::DBG_SMALL_POOL_REUSES
+                     .fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+             }
++            // P345: a pooled segment is being reused — conservative reset.
++            #[cfg(p345_neg_cache)]
++            self.p345_neg_clear_all();
+             Self::pool_unlink(
+                 &mut self.pool_head,
+                 &mut self.pool_tail,
+@@ -611,6 +623,9 @@ impl AllocCore {
+             unsafe { crate::alloc_core::segment_header::SegmentHeader::segment_id_at(base) }
+                 as usize;
+         self.invalidate_class_cursor_for_slot(cursor_slot);
++        // P345: the slot is recycled — drop every cached negative.
++        #[cfg(p345_neg_cache)]
++        self.p345_neg_clear_all();
+         // SAFETY: forwarded owner-exclusive live-segment/table contract (P2.1 facade).
+         #[allow(unsafe_code)]
+         unsafe {
+@@ -696,6 +711,9 @@ impl AllocCore {
+             unsafe { crate::alloc_core::segment_header::SegmentHeader::segment_id_at(base) }
+                 as usize;
+         self.invalidate_class_cursor_for_slot(cursor_slot);
++        // P345: the slot is recycled — drop every cached negative.
++        #[cfg(p345_neg_cache)]
++        self.p345_neg_clear_all();
+         // SAFETY: forwarded owner-exclusive live-segment/table contract (P2.1 facade).
+         #[allow(unsafe_code)]
+         unsafe {
+@@ -846,6 +864,9 @@ impl AllocCore {
+                 unsafe { crate::alloc_core::segment_header::SegmentHeader::segment_id_at(base) }
+                     as usize;
+             self.invalidate_class_cursor_for_slot(cursor_slot);
++            // P345: the slot is recycled — drop every cached negative.
++            #[cfg(p345_neg_cache)]
++            self.p345_neg_clear_all();
+             // SAFETY: forwarded owner-exclusive live-segment/table contract (P2.1 facade).
+             #[allow(unsafe_code)]
+             unsafe {
+@@ -907,6 +928,9 @@ impl AllocCore {
+             unsafe { crate::alloc_core::segment_header::SegmentHeader::segment_id_at(base) }
+                 as usize;
+         self.invalidate_class_cursor_for_slot(cursor_slot);
++        // P345: the slot is recycled — drop every cached negative.
++        #[cfg(p345_neg_cache)]
++        self.p345_neg_clear_all();
+         // SAFETY: forwarded owner-exclusive live-segment/table contract (P2.1 facade).
+         #[allow(unsafe_code)]
+         unsafe {

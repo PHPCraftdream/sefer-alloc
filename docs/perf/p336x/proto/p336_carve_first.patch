@@ -1,0 +1,49 @@
+diff --git a/crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small_magazine.rs b/crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small_magazine.rs
+index ad13a2c0..bd6922fe 100644
+--- a/crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small_magazine.rs
++++ b/crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small_magazine.rs
+@@ -302,6 +302,9 @@ impl AllocCore {
+
+     // R6-T16: call sites compile only under feature-gated arms; internals
+     // probes reach these directly.
++    // P336: the prototype's `p336_carve_first` flag is not declared in any
++    // Cargo.toml (out of scope for #342); silence the cfg-off build's check.
++    #[allow(unexpected_cfgs)]
+     #[cfg_attr(not(feature = "internals"), allow(dead_code))]
+     #[inline]
+     #[allow(unsafe_code)] // P2.1 pass 11: facade removal — direct crate unsafe accessors under documented owner-root contracts.
+@@ -340,6 +343,34 @@ impl AllocCore {
+         // cut can wait for the next discovery pass. This avoids repeating
+         // discovery on every carved block while preserving free-before-bump.
+         let mut free_exhausted = false;
++        // P336 (task #342 prototype): carve-first probe for MAG refills — a
++        // full `try_carve_batch` hit returns immediately; `Ok(0)`/`Err` fall
++        // through to the legacy path (LIVE callers never enter this branch).
++        #[cfg(p336_carve_first)]
++        if issue_state == StateByte::MAG {
++            #[cfg(feature = "virgin-zero-skip")]
++            let cur_virgin = virgin_out
++                .is_some()
++                // SAFETY: `base` is the canonical registered segment root resolved under the allocator's table/route ownership protocol; the header stays mapped and live for this read (`SegmentHeader::kind_at` # Safety).
++                .then(|| {
++                    unsafe { crate::alloc_core::segment_header::SegmentMeta::new(self.small_cur) }
++                        .payload_virgin_of()
++                });
++            match self.try_carve_batch(class_idx, block_size, out, StateByte::MAG) {
++                Ok(n) if n > 0 => {
++                    #[cfg(feature = "virgin-zero-skip")]
++                    if let (Some(mask), Some(true)) = (virgin_out.as_deref_mut(), cur_virgin) {
++                        if cfg!(not(miri)) {
++                            let run_bits: u16 = ((1u32 << n) - 1) as u16;
++                            // `filled == 0` before the legacy loop: no shift.
++                            *mask |= run_bits;
++                        }
++                    }
++                    return n;
++                }
++                _ => {}
++            }
++        }
+         while filled < want {
+             // 1. FREE-DRAIN FIRST (order is non-negotiable — see doc). Prefer
+             //    free blocks from the current segment, then from any owned
