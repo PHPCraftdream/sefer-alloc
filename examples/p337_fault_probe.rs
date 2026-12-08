@@ -900,7 +900,7 @@ fn emit(r: &PhaseReport, arm: Arm, cell: Cell, thp_config: &str) {
         opt_u64_json(r.inplace_small),
         opt_u64_json(r.fastpath_decline),
         thp_config,
-        &r.fresh_advice_telemetry_json,
+        r.fresh_advice_telemetry_json,
     );
 }
 
