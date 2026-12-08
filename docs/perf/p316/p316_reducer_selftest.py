@@ -79,7 +79,8 @@ def build_fixture(sha="ab" * 32):
                         advised = 1 << 20 if (scenario == "large"
                                               or (scenario == "wild" and arm == "sefer_thp2")) else 0
                         tup = {"mode": "Always", "min_bytes": THP_ARM_MIN_BYTES[arm],
-                               "budget_bytes": 0, "gradient": "CAUTIOUS"}
+                               "budget_bytes": 0, "gradient": "CAUTIOUS",
+                               "extent": "PayloadPrefix", "origins": "Both"}
                         tc = {"requested": dict(tup), "resolved": dict(tup),
                               "process": dict(tup), "config_conflicts_delta": 0,
                               "tuple_conflicts_delta": 0,
@@ -165,6 +166,15 @@ def _patch_first(pred, mut):
                 return j
     return f
 
+def _is_thp2(x):
+    return x["arm"] == "sefer_thp2"
+
+def _all_tuples(x, f):
+    """Apply `f` to requested, resolved and process alike, so a mutation keeps the three tuples equal and
+    only the extent/origins/key-set checks (not requested != resolved) can reject it."""
+    for kk in ("requested", "resolved", "process"):
+        f(x["data"]["thp_config"][kk])
+
 def selftest():
     """Fixture + negative controls; every mutation must be rejected."""
     failures = []
@@ -219,6 +229,59 @@ def selftest():
                                  or any(e[2] <= 0 for e in snap["top_vmas"]) or len(snap["top_vmas"]) > SMAPS_TOP_VMAS_MAX):
             raise SystemExit("selftest: fixture smaps_snapshot malformed")
     print(f"  clean fixture ok: {len(results['ratios'])} ratio rows, " f"{len(results['medians'])} median rows, {len(results['rss_ratios'])} rss rows; " f"report {len(md)} B, csv {len(csv)} B")
+
+    # Positive compatibility coverage: legacy four-key tuples, current
+    # six-key tuples (the clean fixture), and optional policy_version.
+    old_recs = copy.deepcopy(recs)
+    for x in old_recs:
+        tc = x["data"].get("thp_config")
+        if tc is not None:
+            for key in ("requested", "resolved", "process"):
+                tc[key].pop("extent", None)
+                tc[key].pop("origins", None)
+    for x in old_recs:
+        if "thp_config" in x["data"]:
+            x["stdout"] = json.dumps(x["data"]) + "\n"
+    _run_pipeline(old_recs, machine)
+    versioned = copy.deepcopy(recs)
+    for x in versioned:
+        if "thp_config" in x["data"]:
+            x["data"]["thp_config"]["policy_version"] = 1
+            x["stdout"] = json.dumps(x["data"]) + "\n"
+    _run_pipeline(versioned, machine)
+
+    # Driver-side validator (`validate_child`) on the same formats: legacy four-key, six-key, six-key + policy_version
+    # must pass; the all-tuples mutations below must be rejected by it as well.
+    driver = _get_driver()
+    base_child = next(x for x in recs if _is_thp2(x) and x["scenario"] == "large")
+
+    def drv(mut):
+        def run():
+            x = copy.deepcopy(base_child)
+            mut(x)
+            x["stdout"] = json.dumps(x["data"]) + "\n"
+            driver.validate_child(x, "selftest")
+        return run
+
+    def drv_legacy(x):
+        _all_tuples(x, lambda t: (t.pop("extent"), t.pop("origins")))
+
+    def drv_versioned(x):
+        setitem(x["data"]["thp_config"], "policy_version", 7)
+
+    for name, mut in (("six-key", lambda x: None), ("legacy four-key", drv_legacy), ("policy_version", drv_versioned)):
+        drv(mut)()
+        print(f"  driver validate_child accepts {name}")
+    driver_controls = (
+        ("driver: extent wrong", drv(lambda x: _all_tuples(x, lambda t: setitem(t, "extent", "WholeBlock")))),
+        ("driver: origins wrong", drv(lambda x: _all_tuples(x, lambda t: setitem(t, "origins", "AllocOnly")))),
+        ("driver: extent missing", drv(lambda x: _all_tuples(x, lambda t: t.pop("extent")))),
+        ("driver: unknown tuple key", drv(lambda x: _all_tuples(x, lambda t: setitem(t, "unexpected", 1)))),
+        ("driver: unknown thp_config key", drv(lambda x: setitem(x["data"]["thp_config"], "unexpected", 1))),
+        ("driver: policy_version bool", drv(lambda x: setitem(x["data"]["thp_config"], "policy_version", True))),
+        ("driver: policy_version negative", drv(lambda x: setitem(x["data"]["thp_config"], "policy_version", -1))),
+        ("driver: policy_version fractional", drv(lambda x: setitem(x["data"]["thp_config"], "policy_version", 1.5))),
+    )
 
     # ── negative controls: every mutation below must be REJECTED ──
     def mut_records(f):
@@ -423,7 +486,17 @@ def selftest():
         ("Williams row imbalance", rr(williams_imbalance)),
         ("second-square row-design order rotation", rr(_row_rotation_swap)),
         ("group checksum mismatch", rr(checksum_mismatch)),
-        ("requested/resolved mismatch", rr(first(lambda x: x["arm"] == "sefer_thp2", lambda x: setitem( x["data"]["thp_config"]["resolved"], "min_bytes", 4 << 20)))),
+        ("requested/resolved mismatch", rr(first(lambda x: x["arm"] == "sefer_thp2", lambda x: setitem(x["data"]["thp_config"]["resolved"], "min_bytes", 4 << 20)))),
+        ("thp extent wrong (all tuples)", rr(first(_is_thp2, lambda x: _all_tuples(x, lambda t: setitem(t, "extent", "WholeBlock"))))),
+        ("thp extent missing (all tuples)", rr(first(_is_thp2, lambda x: _all_tuples(x, lambda t: t.pop("extent"))))),
+        ("thp origins wrong (all tuples)", rr(first(_is_thp2, lambda x: _all_tuples(x, lambda t: setitem(t, "origins", "AllocOnly"))))),
+        ("thp origins missing (all tuples)", rr(first(_is_thp2, lambda x: _all_tuples(x, lambda t: t.pop("origins"))))),
+        ("thp unknown tuple key (all tuples)", rr(first(_is_thp2, lambda x: _all_tuples(x, lambda t: setitem(t, "unexpected", 1))))),
+        ("thp mixed old/new tuple formats", rr(first(_is_thp2, lambda x: x["data"]["thp_config"]["requested"].pop("extent")))),
+        ("thp unknown thp_config key", rr(first(_is_thp2, lambda x: setitem(x["data"]["thp_config"], "unexpected", 1)))),
+        ("thp policy_version bool", rr(first(_is_thp2, lambda x: setitem(x["data"]["thp_config"], "policy_version", True)))),
+        ("thp policy_version negative integer", rr(first(_is_thp2, lambda x: setitem(x["data"]["thp_config"], "policy_version", -1)))),
+        ("thp policy_version non-integer numeric", rr(first(_is_thp2, lambda x: setitem(x["data"]["thp_config"], "policy_version", 1.5)))),
         ("nonzero tuple conflict delta", rr(first(lambda x: x["arm"] == "sefer_thp4", lambda x: setitem(x["data"]["thp_config"], "tuple_conflicts_delta", 1)))),
         ("missing advised bytes on large", rr(first( lambda x: x["arm"] == "sefer_thp2" and x["scenario"] == "large", lambda x: (setitem(x["data"]["thp_config"], "advised_bytes_delta", 0), setitem(x["data"], "anon_huge_peak", 0))))),
         # Zero advised bytes on the REQUIRED wild sefer_thp2 cell.
@@ -432,7 +505,7 @@ def selftest():
         ("malformed stdout JSON", rr(lambda r: setitem(r[3], "stdout", "{not json}\n"))),
         ("corrupted report --check", corrupted_report_check),
     )
-    for name, fn in controls:
+    for name, fn in controls + driver_controls:
         _expect_reject(fn, name, failures)
     if failures:
         raise SystemExit(f"p316_reducer --selftest: {len(failures)} controls NOT rejected: {failures}")
