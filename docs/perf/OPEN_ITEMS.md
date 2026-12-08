@@ -236,10 +236,10 @@ stays as an `[L]` revisit item; no runtime change shipped for it. Evidence:
 161. **[A] P337 — large-realloc-copy performance: narrow x2 result; default/threshold decision and G1 guard remain open.** (Filed 2026-12-08, task #349; `P337_JUDGE_ARMS_REALLOC_COPY.md`.)
 
    > **Current state**
-   > - **Status:** OPEN — P337 is measurement-only; no allocator code/default changed and no production speedup is claimed. Its generated-board verdict narrows the targeted x2 copy question, but G1 was not tested, so the broader performance question and owner decision remain unresolved.
-   > - **Current-number-or-verdict:** `ThpOrigins::ReallocMoveOnly` / `PayloadPrefix` at the 1 MiB minimum reduces x2-chain timed time versus current `sefer`; broad `UsablePrefix` is host-dependent and has an RSS cost in the timed-phase medians. See the generated board for supported per-run ratios and memory/fault medians; no unmeasured G1 or Intel conclusion is implied.
-   > - **Next trigger:** owner decides whether to pursue a default or separate realloc-move threshold. If yes, compare the realloc-move arm against current `sefer` on G1 `wild`, `phase`, `large`, `growmix`, and `grow64`, enforcing the per-cell RSS guard (≤ +10% or +64 MiB); add Intel and repeated AMD-type runs for representativeness.
-   > - **Evidence:** `docs/perf/P337_JUDGE_ARMS_REALLOC_COPY.md`, generated `docs/perf/p337/p337_board.md` and `docs/perf/p337/p337_board.csv`, manual slot `docs/perf/p337/slot_g1-leafpool-paired.yml.txt`.
+   > - **Status:** OPEN — P350's measurement task is closed. Its NULL verdict is specifically that advice activation was not observed in G1; actual moved-realloc counts and sizes are unknown. The broader owner decision and large-advice control remain unresolved.
+   > - **Current-number-or-verdict:** P337's narrow x2 result does not generalize to G1. P350 telemetry counts advice-wrapper attempts only and observed none; it does not establish whether any actual moving realloc of at least 1 MiB took place. See the generated P350 report block and board for computed numerical summaries. No across-host pooled estimate or G1 RSS-guard pass is claimed.
+   > - **Next trigger:** owner decision on whether the explicit/manual RM arm remains useful for the P337 workload, plus whether to run a filter-only control in `large` to isolate the suspected advice-origin mechanism. Any future proposal for default/advertising must measure other load shapes against the per-cell RSS guard (≤ +10% or +64 MiB/cell); this guard stays required, and no conclusion about passing it is established here.
+   > - **Evidence:** P337 `docs/perf/P337_JUDGE_ARMS_REALLOC_COPY.md`, `docs/perf/p337/p337_board.md` and `.csv`; P350 `docs/perf/P350_G1_REALLOC_MOVE_ARMS.md`, generated `docs/perf/p350/p350_board.md` and `docs/perf/p350/p350_board.csv`.
 
 155. **[A] CI critical path after the Miri sharding — the full-run wall-clock did not shrink; check-matrix rows and aarch64 are the next lever.** (Filed 2026-11-17, revision 4 of `docs/plans/2026-11-15-workspace-restructure-plan.md`.)
 
@@ -3635,6 +3635,7 @@ stays as an `[L]` revisit item; no runtime change shipped for it. Evidence:
 - **P336 (task #342) — carve-first magazine refill: NO-GO as a knob or a default (2026-12-08).** Item 160 stays OPEN. Report: `docs/perf/P336_CARVE_FIRST_PROTOTYPE.md`; data: `docs/perf/p336x/`.
 - **P344 (task #344) — uniform huge-page advice over the whole raw reservation: NO-GO as an acceleration, VMA hypothesis closed negatively (2026-12-08).** Item 160 stays OPEN. Report: `docs/perf/P344_VMA_UNIFORM_ADVICE_NO_GO.md`; data: `docs/perf/p344x/`.
 - **P345 (task #345) — exact-invalidating negative discovery cache: measured, not promoted (2026-12-08).** Item 160 stays OPEN. Report: `docs/perf/P345_NEGATIVE_DISCOVERY_CACHE.md`; data: `docs/perf/p345x/`.
+- **P350 (task #352) — G1 realloc-move arms measurement task closed (2026-12-08); item 161 remains OPEN for the owner decision and `large`-control question.** Report: `docs/perf/P350_G1_REALLOC_MOVE_ARMS.md`; generated board: `docs/perf/p350/p350_board.md` and `docs/perf/p350/p350_board.csv`.
 
 - **#223/#225 combined measurement (Task #224, 2026-11-29):** both `perf(runtime)` changes were already merged; Task #224 compares base, post-#223 repeats/control, and the designated post-#225 run without attributing the combined delta to one commit. Report: `P224_COMBINED_MEASUREMENT_REPORT.md`; residual cold gap remains open in item 158.
 
