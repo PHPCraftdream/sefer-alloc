@@ -1,0 +1,8 @@
+git HEAD: 6a36cc2b5bf0f2aa2c7331cb300c3b0e99d83101
+rustc: rustc 1.100.1 (20ddd0171 2026-11-25)
+cargo: cargo 1.100.1 (3acc79c0c 2026-11-05)
+cpu: AMD EPYC 9V74 80-Core Processor (4 logical cores)
+os: Linux 7.0.0-1020-azure
+THP enabled: always [madvise] never
+THP defrag: always defer defer+madvise [madvise] never
+binary sha256: c6748d007c8b12e797aac22e6e85225bf5d1076c7491ba787e91e9625a2fb574

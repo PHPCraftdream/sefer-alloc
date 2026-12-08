@@ -1,0 +1,8 @@
+# raw record manifest (tier 3 of the CLAUDE.md artifact policy: the raw log is not committed)
+github_actions_run_id: 48059967914
+artifact: p337-slot-48059967914 (retention 30 days)
+raw.jsonl lines: 32400
+raw.jsonl bytes: 147550252
+raw.jsonl sha256: 4791389b23c6f36028c13a1f58e08cd55b42ddb0ce24aa5e6b3c2af393a7fecf
+raw.jsonl.gz bytes: 3966953
+raw.jsonl.gz sha256: 418f95b83a497b42a2a96c21170d97a6918f07239e99d9f638f6df0a8c00124e
