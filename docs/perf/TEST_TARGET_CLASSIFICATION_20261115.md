@@ -948,6 +948,7 @@ CI requires clean tracked inputs. For local regeneration only, `CLASSIFY_TESTS_A
 | tests/ghost_lint_fixtures/p3_trim_before_release/rule.json | other-file | rule.json |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |
 | tests/ghost_lint_fixtures/p343_bank_seq_acquire | directory-fixture | p343_bank_seq_acquire |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |
 | tests/ghost_lint_fixtures/p343_bank_seq_acquire/mutant_relaxed.rs | support-module | mutant_relaxed.rs |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |
+| tests/ghost_lint_fixtures/p343_bank_seq_acquire/mutant_second_acquire.rs | support-module | mutant_second_acquire.rs |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |
 | tests/ghost_lint_fixtures/p343_bank_seq_acquire/ok.rs | support-module | ok.rs |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |
 | tests/ghost_lint_fixtures/p343_bank_seq_acquire/rule.json | other-file | rule.json |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |
 | tests/ghost_lint_fixtures/p343_descriptor_load_acquire | directory-fixture | p343_descriptor_load_acquire |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |
@@ -986,6 +987,7 @@ CI requires clean tracked inputs. For local regeneration only, `CLASSIFY_TESTS_A
 | tests/ghost_lint_fixtures/p343_seq_release/rule.json | other-file | rule.json |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |
 | tests/ghost_lint_fixtures/p343_seq_revalidate_relaxed | directory-fixture | p343_seq_revalidate_relaxed |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |
 | tests/ghost_lint_fixtures/p343_seq_revalidate_relaxed/mutant_acquire.rs | support-module | mutant_acquire.rs |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |
+| tests/ghost_lint_fixtures/p343_seq_revalidate_relaxed/mutant_missing_revalidate.rs | support-module | mutant_missing_revalidate.rs |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |
 | tests/ghost_lint_fixtures/p343_seq_revalidate_relaxed/ok.rs | support-module | ok.rs |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |
 | tests/ghost_lint_fixtures/p343_seq_revalidate_relaxed/rule.json | other-file | rule.json |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |
 | tests/ghost_lint_fixtures/p343_stale_counter_relaxed | directory-fixture | p343_stale_counter_relaxed |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |
