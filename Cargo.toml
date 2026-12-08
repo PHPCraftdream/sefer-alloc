@@ -2668,6 +2668,17 @@ required-features = ["alloc-global"]
 name = "p313_fault_probe"
 required-features = ["production", "alloc-stats", "internals"]
 
+# P337 judge-arms probe (task #337): the unchanged P313 cells over five
+# run-time allocator arms (`sefer` | `sefer-usable-prefix` |
+# `sefer-realloc-move` | `sefer-alloc-only` | `mi`) with a strict per-Sefer-
+# arm config oracle. `internals` only — NOT `bench-internals` — so BOTH
+# check rows (`production alloc-stats internals` and
+# `production alloc-stats bench-internals internals`) build it; the fresh-
+# advice telemetry inside is `bench-internals`-gated to JSON null.
+[[example]]
+name = "p337_fault_probe"
+required-features = ["production", "alloc-stats", "internals"]
+
 # P318 first-touch probe (task #318 A1): fresh anon mmap, THP advice per
 # cell (MADV_NOHUGEPAGE / MADV_HUGEPAGE), timer around ONLY a volatile
 # per-page single-byte write; NO allocator installed — direct Linux FFI

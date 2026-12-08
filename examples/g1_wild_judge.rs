@@ -1,7 +1,7 @@
 //! G1 wild judge (measurement only): GiB-scale heaps and seeded random mixed
 //! workloads, one allocator arm per process.
 //!
-//! Usage: g1_wild_judge <scenario> <sefer|sefer_pool|sefer_thp2|sefer_thp4|mi|sys> <seed> [scale]
+//! Usage: g1_wild_judge <scenario> <sefer|sefer_pool|sefer_thp2|sefer_thp4|sefer_rm1|sefer_rm4|mi|sys> <seed> [scale]
 //! Prints one JSON line: scenario, arm, seed, scale, ops, ns_per_op,
 //! peak_rss, end_rss, checksum, anon_huge_peak, anon_huge_end (Linux THP bytes), user_ms, kernel_ms, faults (process CPU split and page faults at the end).
 //!
@@ -9,7 +9,10 @@
 //! with the empty-small-segment pool raised to 1024 segments / 4 GiB, so no
 //! segment is released to the OS inside `free` (WG-M0).
 //!
-//! P316 runtime arms `sefer_thp2` / `sefer_thp4`: the `sefer` configuration
+//! G1 `sefer_rm1` / `sefer_rm4` runtime arms use the `sefer` configuration
+//! plus Always, a 1/4 MiB minimum, PayloadPrefix extent, and ReallocMoveOnly
+//! origins; they share the THP arms' exact feature gate and explicit failure.
+//! The P316 `sefer_thp2` / `sefer_thp4` arms use the `sefer` configuration
 //! (including its adaptive-pool values) plus exactly one pair of knobs —
 //! `huge_page_mode(LargeThpMode::Always)` and
 //! `huge_page_block_min_bytes(2 << 20)` / `(4 << 20)`. They compile ONLY
@@ -24,8 +27,12 @@
 //! line: `{requested, resolved, process, config_conflicts_delta,
 //! tuple_conflicts_delta, advised_bytes_delta, charged_bytes_delta}` (each
 //! of requested/resolved/process is the tuple `{mode, min_bytes,
-//! budget_bytes, gradient}`). `requested != resolved`, `process != resolved`
-//! or any nonzero conflict delta exits with code 2 before JSON output.
+//! budget_bytes, gradient}` for `sefer_thp2`/`sefer_thp4` and the same
+//! four keys plus `extent`, `origins` for `sefer_rm1`/`sefer_rm4`).
+//! `requested != resolved`,
+//! `process != resolved` or any nonzero conflict delta exits with code 2
+//! before JSON output. RM arms append `fresh_advice_telemetry` only; it is
+//! null without bench-internals.
 //!
 //! The allocator under test is a static reached through `#[inline(never)]`
 //! shims (the `__rust_alloc` boundary); the process global allocator stays

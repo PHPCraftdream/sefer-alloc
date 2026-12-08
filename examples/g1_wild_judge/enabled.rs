@@ -1,7 +1,7 @@
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::time::Instant;
 
-// P316 `sefer_thp2` / `sefer_thp4` runtime arms (see thp.rs): compiled ONLY under `all(internals,
+// P316 `sefer_thp2` / `sefer_thp4` and G1 `sefer_rm1` / `sefer_rm4` runtime arms (see thp.rs): compiled ONLY under `all(internals,
 // alloc-decommit, not(numa-aware))` — the exact availability conjunction of `dbg_resolved_thp_tuple`
 // (internals) and the `large_thp_runtime::ThpRuntime` API (alloc-decommit, not numa-aware). Under
 // any other feature combination (including `--all-features`, which enables `numa-aware`) the arms
@@ -27,6 +27,10 @@ mod metrics;
 
 use metrics::{anon_huge_bytes, cpu_and_faults, SegModel, ANON_HUGE_PEAK};
 
+#[path = "arm.rs"]
+mod arm;
+use arm::Arm;
+
 #[cfg(all(
     feature = "internals",
     feature = "alloc-decommit",
@@ -39,6 +43,25 @@ const THP_ARMS_AVAILABLE: bool = true;
     feature = "numa-aware"
 ))]
 const THP_ARMS_AVAILABLE: bool = false;
+fn select_arm(name: &str) -> Arm {
+    match name {
+        "sefer" => Arm::Sefer,
+        "sefer_pool" => Arm::SeferPool,
+        "mi" => Arm::Mi,
+        "sys" => Arm::Sys,
+        "sefer_rm1" | "sefer_rm4" if !THP_ARMS_AVAILABLE => thp_die(
+            "arm sefer_rm1/sefer_rm4 requires internals + alloc-decommit and not numa-aware",
+        ),
+        "sefer_rm1" => Arm::SeferRm1,
+        "sefer_rm4" => Arm::SeferRm4,
+        "sefer_thp2" | "sefer_thp4" if !THP_ARMS_AVAILABLE => thp_die(
+            "arm sefer_thp2/sefer_thp4 requires internals + alloc-decommit and not numa-aware",
+        ),
+        "sefer_thp2" => Arm::SeferThp2,
+        "sefer_thp4" => Arm::SeferThp4,
+        other => panic!("unknown arm {other}"),
+    }
+}
 
 /// Explicit exit code 2 for THP-arm unavailability / verification failure
 /// (never a fallback or an unverified run).
@@ -126,18 +149,6 @@ const WILD_CAP: f64 = 256.0 * (1u64 << 20) as f64;
 /// Hard bound of one run on a shared machine.
 const RSS_LIMIT: u64 = 4 << 30;
 
-#[derive(Clone, Copy)]
-enum Arm {
-    Sefer,
-    SeferPool,
-    /// P316: `sefer` config + Large-THP Always @ 2 MiB.
-    SeferThp2,
-    /// P316: `sefer` config + Large-THP Always @ 4 MiB.
-    SeferThp4,
-    Mi,
-    Sys,
-}
-
 #[inline(never)]
 fn a_alloc(arm: Arm, size: usize) -> *mut u8 {
     // SAFETY: nonzero size, power-of-two align.
@@ -152,25 +163,15 @@ fn a_alloc(arm: Arm, size: usize) -> *mut u8 {
                 feature = "alloc-decommit",
                 not(feature = "numa-aware")
             ))]
-            Arm::SeferThp2 => thp::SEFER_THP2.alloc(l),
+            Arm::SeferThp2 | Arm::SeferThp4 | Arm::SeferRm1 | Arm::SeferRm4 => thp::alloc(arm, l),
             #[cfg(any(
                 not(feature = "internals"),
                 not(feature = "alloc-decommit"),
                 feature = "numa-aware"
             ))]
-            Arm::SeferThp2 => unreachable!("thp arm rejected before workload"),
-            #[cfg(all(
-                feature = "internals",
-                feature = "alloc-decommit",
-                not(feature = "numa-aware")
-            ))]
-            Arm::SeferThp4 => thp::SEFER_THP4.alloc(l),
-            #[cfg(any(
-                not(feature = "internals"),
-                not(feature = "alloc-decommit"),
-                feature = "numa-aware"
-            ))]
-            Arm::SeferThp4 => unreachable!("thp arm rejected before workload"),
+            Arm::SeferThp2 | Arm::SeferThp4 | Arm::SeferRm1 | Arm::SeferRm4 => {
+                unreachable!("thp arm rejected before workload")
+            }
             Arm::Mi => MI.alloc(l),
             Arm::Sys => System.alloc(l),
         }
@@ -190,25 +191,17 @@ fn a_dealloc(arm: Arm, p: *mut u8, size: usize) {
                 feature = "alloc-decommit",
                 not(feature = "numa-aware")
             ))]
-            Arm::SeferThp2 => thp::SEFER_THP2.dealloc(p, l),
+            Arm::SeferThp2 | Arm::SeferThp4 | Arm::SeferRm1 | Arm::SeferRm4 => {
+                thp::dealloc(arm, p, l)
+            }
             #[cfg(any(
                 not(feature = "internals"),
                 not(feature = "alloc-decommit"),
                 feature = "numa-aware"
             ))]
-            Arm::SeferThp2 => unreachable!("thp arm rejected before workload"),
-            #[cfg(all(
-                feature = "internals",
-                feature = "alloc-decommit",
-                not(feature = "numa-aware")
-            ))]
-            Arm::SeferThp4 => thp::SEFER_THP4.dealloc(p, l),
-            #[cfg(any(
-                not(feature = "internals"),
-                not(feature = "alloc-decommit"),
-                feature = "numa-aware"
-            ))]
-            Arm::SeferThp4 => unreachable!("thp arm rejected before workload"),
+            Arm::SeferThp2 | Arm::SeferThp4 | Arm::SeferRm1 | Arm::SeferRm4 => {
+                unreachable!("thp arm rejected before workload")
+            }
             Arm::Mi => MI.dealloc(p, l),
             Arm::Sys => System.dealloc(p, l),
         }
@@ -228,25 +221,17 @@ fn a_realloc(arm: Arm, p: *mut u8, old: usize, new: usize) -> *mut u8 {
                 feature = "alloc-decommit",
                 not(feature = "numa-aware")
             ))]
-            Arm::SeferThp2 => thp::SEFER_THP2.realloc(p, l, new),
+            Arm::SeferThp2 | Arm::SeferThp4 | Arm::SeferRm1 | Arm::SeferRm4 => {
+                thp::realloc(arm, p, l, new)
+            }
             #[cfg(any(
                 not(feature = "internals"),
                 not(feature = "alloc-decommit"),
                 feature = "numa-aware"
             ))]
-            Arm::SeferThp2 => unreachable!("thp arm rejected before workload"),
-            #[cfg(all(
-                feature = "internals",
-                feature = "alloc-decommit",
-                not(feature = "numa-aware")
-            ))]
-            Arm::SeferThp4 => thp::SEFER_THP4.realloc(p, l, new),
-            #[cfg(any(
-                not(feature = "internals"),
-                not(feature = "alloc-decommit"),
-                feature = "numa-aware"
-            ))]
-            Arm::SeferThp4 => unreachable!("thp arm rejected before workload"),
+            Arm::SeferThp2 | Arm::SeferThp4 | Arm::SeferRm1 | Arm::SeferRm4 => {
+                unreachable!("thp arm rejected before workload")
+            }
             Arm::Mi => MI.realloc(p, l, new),
             Arm::Sys => System.realloc(p, l, new),
         }
@@ -534,21 +519,7 @@ pub(super) fn run_main() {
         a.len() >= 4,
         "usage: g1_wild_judge <scenario> <sefer|sefer_pool|mi|sys> <seed> [scale]"
     );
-    let arm = match a[2].as_str() {
-        "sefer" => Arm::Sefer,
-        "sefer_pool" => Arm::SeferPool,
-        "mi" => Arm::Mi,
-        "sys" => Arm::Sys,
-        // P316: the THP runtime arms exist only under all(internals, alloc-decommit, not(numa-aware));
-        // any other feature combination — including `--all-features`, which enables `numa-aware` —
-        // must refuse EXPLICITLY with code 2 BEFORE any workload allocation (no fallback, no unverified run).
-        "sefer_thp2" | "sefer_thp4" if !THP_ARMS_AVAILABLE => thp_die(
-            "arm sefer_thp2/sefer_thp4 requires internals + alloc-decommit and not numa-aware",
-        ),
-        "sefer_thp2" => Arm::SeferThp2,
-        "sefer_thp4" => Arm::SeferThp4,
-        x => panic!("unknown arm {x}"),
-    };
+    let arm = select_arm(&a[2]);
     // P316: counter baseline BEFORE the first allocator call of the run (the
     // workload below materializes the heap and publishes the requested THP
     // config; read-back + strict verification happen after the run, outside
@@ -602,6 +573,18 @@ pub(super) fn run_main() {
         feature = "alloc-decommit"
     ))]
     let mut partial_pool = 0usize;
+    #[cfg(all(
+        feature = "internals",
+        feature = "alloc-decommit",
+        not(feature = "numa-aware")
+    ))]
+    let _fresh_advice_pre = thp::fresh_advice_start(arm);
+    #[cfg(not(all(
+        feature = "internals",
+        feature = "alloc-decommit",
+        not(feature = "numa-aware")
+    )))]
+    let _fresh_advice_pre: Option<()> = None;
     let t = Instant::now();
     match a[1].as_str() {
         "grow64" => grow_fixed(&mut run, 64, GIB * scale),
@@ -670,6 +653,22 @@ pub(super) fn run_main() {
     // readback/verification or diagnostics, so `wall_ns` measures only the
     // measured region.
     let wall_ns = t.elapsed().as_nanos();
+    #[cfg(all(
+        feature = "internals",
+        feature = "alloc-decommit",
+        not(feature = "numa-aware")
+    ))]
+    let fresh_advice_json = thp::fresh_advice_finish(arm, _fresh_advice_pre);
+    #[cfg(not(all(
+        feature = "internals",
+        feature = "alloc-decommit",
+        not(feature = "numa-aware")
+    )))]
+    let fresh_advice_json = if matches!(arm, Arm::SeferRm1 | Arm::SeferRm4) {
+        "null".to_string()
+    } else {
+        String::new()
+    };
     let (ns, ns_raw, sampling_in_timer_ns) = smaps::per_op(wall_ns, run.ops);
     // P316: one final sample AFTER the timer stops (the end state can be the
     // peak, e.g. scenarios whose teardown is only the `free_all` above already
@@ -684,16 +683,9 @@ pub(super) fn run_main() {
         feature = "alloc-decommit",
         not(feature = "numa-aware")
     ))]
-    let thp_config_json = match arm {
-        Arm::SeferThp2 => match thp::verify_and_json(&thp::THP2_CONFIG, 2 << 20, thp_baseline) {
-            Ok(s) => s,
-            Err(e) => thp_die(&e),
-        },
-        Arm::SeferThp4 => match thp::verify_and_json(&thp::THP4_CONFIG, 4 << 20, thp_baseline) {
-            Ok(s) => s,
-            Err(e) => thp_die(&e),
-        },
-        _ => String::new(),
+    let thp_config_json = match thp::config_json(arm, thp_baseline) {
+        Ok(s) => s,
+        Err(e) => thp_die(&e),
     };
     if let Some(s) = run.split {
         for (op, name) in ["alloc", "free"].iter().enumerate() {
@@ -828,8 +820,16 @@ pub(super) fn run_main() {
         feature = "alloc-decommit",
         not(feature = "numa-aware")
     ))]
-    let os = if matches!(arm, Arm::SeferThp2 | Arm::SeferThp4) {
+    let os = if matches!(
+        arm,
+        Arm::SeferThp2 | Arm::SeferThp4 | Arm::SeferRm1 | Arm::SeferRm4
+    ) {
         format!("{os},\"thp_config\":{thp_config_json}")
+    } else {
+        os
+    };
+    let os = if matches!(arm, Arm::SeferRm1 | Arm::SeferRm4) {
+        format!("{os},\"fresh_advice_telemetry\":{fresh_advice_json}")
     } else {
         os
     };

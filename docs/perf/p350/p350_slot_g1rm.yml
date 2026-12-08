@@ -1,0 +1,94 @@
+name: g1-leafpool-paired
+
+# P350x: the G1 judge built ONCE with `production internals bench-internals` (one binary, so every Sefer arm has the same code),
+# arms sefer (current default), sefer_rm1 (Always, min 1 MiB, PayloadPrefix, ReallocMoveOnly), sefer_rm4 (same, min 4 MiB),
+# ctl (sefer again, noise floor) and mi (mimalloc), paired rotation over the seven G1 scenarios, 12 repetitions.
+# Measurement only; manual dispatch; the workflow file is a throwaway slot, not for merging.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  sweep:
+    name: P350x G1 realloc-move arms paired rotation (Linux)
+    runs-on: ubuntu-latest
+    timeout-minutes: 170
+    env:
+      OUT: target/p350x-slot
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Record the machine
+        run: |
+          mkdir -p "$OUT/bin"
+          {
+            echo "git HEAD: $(git rev-parse HEAD)"
+            echo "rustc: $(rustc --version)"
+            echo "cpu: $(grep -m1 'model name' /proc/cpuinfo | cut -d: -f2- | sed 's/^ *//') ($(nproc) logical cores)"
+            echo "THP enabled: $(cat /sys/kernel/mm/transparent_hugepage/enabled || true)"
+            echo "THP defrag: $(cat /sys/kernel/mm/transparent_hugepage/defrag || true)"
+            echo "MemTotal: $(grep -m1 MemTotal /proc/meminfo)"
+          } | tee "$OUT/machine.txt"
+      - name: Build the judge once
+        run: |
+          set -euo pipefail
+          cargo build --release --example g1_wild_judge --features "production internals bench-internals"
+          cp target/release/examples/g1_wild_judge "$OUT/bin/vj"
+          git status --short | tee "$OUT/status.txt"
+          sha256sum "$OUT/bin/vj" | tee "$OUT/bin.sha256"
+      - name: Smoke the arms (each prints a record with its own configuration)
+        run: |
+          set -euo pipefail
+          B="$OUT/bin"
+          for arm in sefer sefer_rm1 sefer_rm4 mi; do
+            "$B/vj" wild "$arm" 1 0.03125 | head -c 600 | tee -a "$OUT/smoke.txt"
+            echo >> "$OUT/smoke.txt"
+          done
+      - name: Paired rotation
+        run: |
+          set -u
+          out="$OUT/raw.jsonl"
+          B="$OUT/bin"
+          scs=(grow64 grow1k growmix regrow wild phase large)
+          labels=(b rm1 rm4 ctl mi)
+          fails=0
+          for rep in $(seq 1 12); do
+            for si in 0 1 2 3 4 5 6; do
+              sc=${scs[$si]}
+              for k in 0 1 2 3 4; do
+                label=${labels[$(( (rep + si + k) % 5 ))]}
+                case "$label" in
+                  b) arm=sefer ;;
+                  rm1) arm=sefer_rm1 ;;
+                  rm4) arm=sefer_rm4 ;;
+                  ctl) arm=sefer ;;
+                  mi) arm=mi ;;
+                esac
+                if ! "$B/vj" "$sc" "$arm" 1 1 > "$OUT/one.json" 2> "$OUT/one.err"; then
+                  fails=$((fails + 1))
+                  echo "launch failed: rep=$rep sc=$sc label=$label arm=$arm" | tee -a "$OUT/failures.txt"
+                  head -c 400 "$OUT/one.err" | tee -a "$OUT/failures.txt"
+                  continue
+                fi
+                sed "s/^{/{\"rep\":$rep,\"label\":\"$label\",/" "$OUT/one.json" >> "$out"
+              done
+            done
+            echo "repetition $rep done: $(wc -l < "$out") lines, failures $fails"
+          done
+          if [ "$fails" -ne 0 ]; then echo "$fails launches failed" >&2; exit 1; fi
+      - name: Upload the raw evidence
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: p350x-slot-${{ github.run_id }}
+          path: |
+            target/p350x-slot/raw.jsonl
+            target/p350x-slot/machine.txt
+            target/p350x-slot/bin.sha256
+            target/p350x-slot/status.txt
+            target/p350x-slot/smoke.txt
+            target/p350x-slot/failures.txt
+          retention-days: 30
