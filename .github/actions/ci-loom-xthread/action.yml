@@ -29,7 +29,9 @@ runs:
           --test loom_thp_tuple_cell \
           --test loom_thp_ledger \
           --test loom_thp_learning_cell \
-          --test loom_thp_cadence_cell 2>&1 | tee "$RUNNER_TEMP/loom-xthread.log"
+          --test loom_thp_cadence_cell \
+          --test loom_thp_policy_bank 2>&1 | tee "$RUNNER_TEMP/loom-xthread.log"
+        grep -F "test delayed_reader_rejects_reused_bank_then_reads_latest ... ok" "$RUNNER_TEMP/loom-xthread.log"
         grep -F "test competing_observations_form_one_complete_serial_order_not_a_torn_pair ... ok" "$RUNNER_TEMP/loom-xthread.log"
         grep -F "test prior_estimate_of_racing_observations_matches_one_serial_order ... ok" "$RUNNER_TEMP/loom-xthread.log"
         grep -F "test two_racing_agreements_end_at_exactly_run_two ... ok" "$RUNNER_TEMP/loom-xthread.log"
