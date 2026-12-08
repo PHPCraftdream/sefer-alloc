@@ -1,0 +1,11 @@
+==6120== Callgrind, a call-graph generating cache profiler
+==6120== Copyright (C) 2002-2017, and GNU GPL'd, by Josef Weidendorfer et al.
+==6120== Using Valgrind-3.26.0 and LibVEX; rerun with -h for copyright info
+==6120== Command: target/p336x-slot/bin/vb regrow sefer 1 0.03125
+==6120== 
+==6120== For interactive control, run 'callgrind_control -h'.
+==6120== 
+==6120== Events    : Ir
+==6120== Collected : 14304847
+==6120== 
+==6120== I   refs:      14,304,847

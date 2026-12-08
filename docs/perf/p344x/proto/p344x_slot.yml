@@ -1,0 +1,93 @@
+name: g1-leafpool-paired
+
+# P344x: the G1 judge built with `production` (b, ctl) and with `production` plus the measurement cfg `p344_uniform_advice` (x: the huge-page hint of
+# an ordinary small segment covers the WHOLE raw reservation, not only the usable range), against mimalloc (mi), paired rotation. After the rotation,
+# separate captured runs write the full `/proc/self/smaps` map (G1_SMAPS_SNAPSHOT) with the total VMA count, the `hg`/`nh` split and the size histogram;
+# they are never mixed into the timed records.
+# Measurement only; manual dispatch; the patches are not for merging.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  sweep:
+    name: P344x paired rotation (Linux)
+    runs-on: ubuntu-latest
+    timeout-minutes: 170
+    env:
+      OUT: target/p344x-slot
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Record the machine
+        run: |
+          mkdir -p "$OUT/bin"
+          {
+            echo "git HEAD: $(git rev-parse HEAD)"
+            echo "rustc: $(rustc --version)"
+            echo "cpu: $(grep -m1 'model name' /proc/cpuinfo | cut -d: -f2- | sed 's/^ *//') ($(nproc) logical cores)"
+            echo "THP enabled: $(cat /sys/kernel/mm/transparent_hugepage/enabled || true)"
+          } | tee "$OUT/machine.txt"
+      - name: Build the base and the uniform-advice binary
+        run: |
+          set -euo pipefail
+          cargo build --release --example g1_wild_judge --features production
+          cp target/release/examples/g1_wild_judge "$OUT/bin/vb"
+          RUSTFLAGS="--cfg p344_uniform_advice --check-cfg=cfg(p344_uniform_advice)" CARGO_TARGET_DIR=target/x cargo build --release --example g1_wild_judge --features production
+          cp target/x/release/examples/g1_wild_judge "$OUT/bin/vx"
+          git status --short | tee "$OUT/status.txt"
+          sha256sum "$OUT/bin/vb" "$OUT/bin/vx" | tee "$OUT/bin.sha256"
+          if cmp -s "$OUT/bin/vb" "$OUT/bin/vx"; then echo "binaries are identical" >&2; exit 1; fi
+      - name: Paired rotation
+        run: |
+          out="$OUT/raw.jsonl"
+          B="$OUT/bin"
+          scs=(grow64 grow1k growmix regrow wild phase large)
+          labels=(b x ctl mi)
+          for rep in $(seq 1 12); do
+            for si in 0 1 2 3 4 5 6; do
+              sc=${scs[$si]}
+              for k in 0 1 2 3; do
+                label=${labels[$(( (rep + si + k) % 4 ))]}
+                case "$label" in
+                  b) cmd="$B/vb $sc sefer 1 1" ;;
+                  x) cmd="$B/vx $sc sefer 1 1" ;;
+                  ctl) cmd="$B/vb $sc sefer 1 1" ;;
+                  mi) cmd="$B/vb $sc mi 1 1" ;;
+                esac
+                $cmd | sed "s/^{/{\"rep\":$rep,\"label\":\"$label\",/" >> "$out"
+              done
+            done
+            echo "repetition $rep done: $(wc -l < "$out") lines"
+          done
+      - name: Full smaps maps (separate captured runs, not timed evidence)
+        run: |
+          B="$OUT/bin"
+          mkdir -p "$OUT/smaps"
+          for sc in grow64 growmix regrow wild phase large; do
+            for label in b x mi; do
+              case "$label" in
+                b) cmd="$B/vb $sc sefer 1 1" ;;
+                x) cmd="$B/vx $sc sefer 1 1" ;;
+                mi) cmd="$B/vb $sc mi 1 1" ;;
+              esac
+              env G1_SMAPS_SNAPSHOT=1 G1_SMAPS_OUT="$OUT/smaps/$label-$sc.json" $cmd > /dev/null 2> "$OUT/smaps/$label-$sc.err" || echo "snapshot failed for $label $sc" >> "$OUT/smaps/failures.txt"
+            done
+          done
+      - name: Upload the raw evidence
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: p344x-slot-${{ github.run_id }}
+          path: |
+            target/p344x-slot/raw.jsonl
+            target/p344x-slot/machine.txt
+            target/p344x-slot/bin.sha256
+            target/p344x-slot/status.txt
+            target/p344x-slot/smaps/*.json
+            target/p344x-slot/smaps/failures.txt
+
+          retention-days: 30

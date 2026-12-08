@@ -1,0 +1,185 @@
+diff --git a/crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small/reserve.rs b/crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small/reserve.rs
+index 87f6b840..05633d91 100644
+--- a/crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small/reserve.rs
++++ b/crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small/reserve.rs
+@@ -2,6 +2,10 @@
+ //! wrapper) and `reserve_small_segment_impl` (cursor-free body; mechanical
+ //! split of the former flat `alloc_core_small.rs`; pure code movement, no
+ //! behavior changed).
++//
++// Module-local suppression of `unexpected_cfgs` for the task-#344 prototype
++// cfg (`p344_uniform_advice`) below; no manifest edit, bounded to this module.
++#![allow(unexpected_cfgs)]
+ 
+ #[cfg(feature = "numa-aware")]
+ use crate::alloc_core::numa;
+@@ -298,6 +302,39 @@ impl AllocCore {
+             // pages and their RSS.
+             let after = huge_page_after();
+             if SMALL_SEGMENTS_RESERVED.fetch_add(1, Ordering::Relaxed) + 1 >= after && after != 0 {
++                // task #344 prototype (`p344_uniform_advice`): advise the
++                // ENTIRE raw reservation (over-reserved slack included) via
++                // the aligned-vmem raw-range helper — without changing the
++                // semantics of the public `Reservation::advise_huge_pages`
++                // for any other caller (e.g. sefer-segment slabs). The
++                // default path below compiles to exactly the old
++                // `segment.advise_huge_pages()` call, with zero extra
++                // instructions. madvise itself never faults pages in: it only
++                // sets per-VMA policy, and THP `always` backfills at first
++                // touch on fault. khugepaged, however, may later collapse an
++                // eligible PMD that is only partially resident, backing and
++                // accounting previously untouched subpages — so untouched
++                // slack is NOT guaranteed to stay unbacked if it shares an
++                // eligible PMD with resident pages, and slack RSS must be
++                // measured, not assumed.
++                #[cfg(p344_uniform_advice)]
++                #[allow(unexpected_cfgs)]
++                {
++                    // Comment proof of intent: `segment` is the freshly
++                    // reserved small segment this function still exclusively
++                    // owns (it is only handed out / forgotten further below),
++                    // and `[reservation_ptr, reservation_ptr + reservation_len)`
++                    // is its own live, page-aligned mapping held for the
++                    // reservation's lifetime. `advise_huge_pages_raw` only
++                    // issues `madvise(MADV_HUGEPAGE)`, changing kernel VMA
++                    // policy, never page contents.
++                    let _ = aligned_vmem::advise_huge_pages_raw(
++                        segment.reservation().as_ptr(),
++                        segment.reservation_len(),
++                    );
++                }
++                #[cfg(not(p344_uniform_advice))]
++                #[allow(unexpected_cfgs)]
+                 segment.advise_huge_pages();
+                 #[cfg(feature = "bench-internals")]
+                 THP_HINTED_SMALL_SEGMENTS.fetch_add(1, Ordering::Relaxed);
+diff --git a/crates/platform/aligned-vmem/src/api/mod.rs b/crates/platform/aligned-vmem/src/api/mod.rs
+index 3425f00e..d5c9c649 100644
+--- a/crates/platform/aligned-vmem/src/api/mod.rs
++++ b/crates/platform/aligned-vmem/src/api/mod.rs
+@@ -1,3 +1,7 @@
++// Module-local suppression of `unexpected_cfgs` for the task-#344 prototype
++// cfg (`p344_uniform_advice`) below; no manifest edit, bounded to this module.
++#![allow(unexpected_cfgs)]
++
+ mod internal;
+ 
+ mod advise_huge_pages;
+@@ -22,6 +26,10 @@ pub use release::release_size_align_is_valid_for_test;
+ pub use release::{release, release_parts, try_release, try_release_parts};
+ 
+ pub use reserve::{reserve_aligned, try_reserve_aligned};
++// task #344 prototype (`p344_uniform_advice`): the helper itself is cfg-gated
++// in `reserve.rs`, so this export is inert in default builds.
++#[cfg(p344_uniform_advice)]
++pub use reserve::advise_huge_pages_raw;
+ pub use residency::{ResidencyRegion, ResidencySample};
+ 
+ pub use lazy_commit::decommit_lazy;
+diff --git a/crates/platform/aligned-vmem/src/api/reserve.rs b/crates/platform/aligned-vmem/src/api/reserve.rs
+index 7fd4f6bd..03d4c0fe 100644
+--- a/crates/platform/aligned-vmem/src/api/reserve.rs
++++ b/crates/platform/aligned-vmem/src/api/reserve.rs
+@@ -1,3 +1,7 @@
++// Module-local suppression of `unexpected_cfgs` for the task-#344 prototype
++// cfg (`p344_uniform_advice`) below; no manifest edit, bounded to this module.
++#![allow(unexpected_cfgs)]
++
+ use crate::error::VmemError;
+ #[cfg(aligned_vmem_mock)]
+ use crate::mock;
+@@ -124,3 +128,65 @@ impl Reservation {
+         }
+     }
+ }
++
++/// task #344 prototype (`p344_uniform_advice`): advise the ENTIRE raw
++/// reservation range (over-reserved slack included), not just the aligned
++/// usable span, so the kernel's THP eligibility covers the whole mapping.
++/// Unlike [`Reservation::advise_huge_pages`] this takes a caller-owned raw
++/// pointer/length pair, so the *call site* decides which range is advised;
++/// existing callers of `advise_huge_pages` are untouched. Advisory only: the
++/// contents and the mapping do not change, and the kernel may still use
++/// ordinary pages. Returns `true` when the kernel accepted the hint. Exists
++/// only under the prototype cfg, so default builds gain no code at all.
++///
++/// `p344_uniform_advice` is a task-#344 prototype switch enabled only in
++/// dedicated experiment builds via RUSTFLAGS `--check-cfg`; the default build
++/// (and its clippy baseline, run with `-D warnings` but WITHOUT that extra
++/// `--check-cfg`) would flag it as an unknown cfg. The lint is suppressed at
++/// the top of this module (and of `api/mod.rs`); no manifest edit is needed.
++///
++/// This is a safe function: it only issues `madvise(MADV_HUGEPAGE)` on the
++/// given range and never dereferences `ptr`.
++///
++/// Policy side effects: the kernel may switch eligible pages in the range to
++/// huge pages; the kernel may still use ordinary pages. Expected valid range:
++/// the page-aligned original reservation range of a live, unreleased mapping
++/// the caller owns (e.g. `[reservation_ptr, reservation_ptr + reservation_len)`
++/// of a `Reservation` still held by the caller). Passing an invalid, stale, or
++/// unaligned range is not memory-unsafety — the kernel rejects such a call and
++/// the function returns `false` — but it may apply (or fail to apply) the THP
++/// policy to the wrong or intended mapping, so callers should pass the exact
++/// range of the live mapping they intend to advise.
++// Intentionally consumed only by the dependent core crate's call site; this
++// crate's own standalone builds never invoke it, so a cfg-enabled standalone
++// build would otherwise flag it as `dead_code`.
++#[cfg(p344_uniform_advice)]
++#[allow(dead_code)]
++#[must_use]
++pub fn advise_huge_pages_raw(ptr: *mut u8, len: usize) -> bool {
++    #[cfg(all(
++        any(target_os = "linux", target_os = "android"),
++        not(miri),
++        not(aligned_vmem_mock)
++    ))]
++    {
++        const MADV_HUGEPAGE: i32 = 14;
++        // `madvise` on Linux requires a page-aligned start but rounds a
++        // non-page-multiple length UP rather than rejecting it. Expected input
++        // is the exact page-aligned original live reservation range: an
++        // unaligned start is rejected (returns `false`), but an unaligned
++        // length is rounded up by the kernel, so passing it can advise beyond
++        // the supplied interval; a stale/reused mapping can target the wrong
++        // VMA. The caller must use the exact live range.
++        unsafe { crate::os::madvise(ptr.cast(), len, MADV_HUGEPAGE) == 0 }
++    }
++    #[cfg(any(
++        not(any(target_os = "linux", target_os = "android")),
++        miri,
++        aligned_vmem_mock
++    ))]
++    {
++        let _ = (ptr, len);
++        false
++    }
++}
+diff --git a/crates/platform/aligned-vmem/src/lib.rs b/crates/platform/aligned-vmem/src/lib.rs
+index 2b89527b..55ea216a 100644
+--- a/crates/platform/aligned-vmem/src/lib.rs
++++ b/crates/platform/aligned-vmem/src/lib.rs
+@@ -1,3 +1,10 @@
++// Crate-root suppression of `unexpected_cfgs` for the task-#344 prototype cfg
++// (`p344_uniform_advice`): the root `pub use api::advise_huge_pages_raw`
++// re-export below is cfg-gated on it, and an item-level `#[allow]` does not
++// reach the cfg diagnostic. No manifest edit; module-local suppressions in
++// `api/mod.rs` are retained and unaffected. No other lint is allowed here.
++#![allow(unexpected_cfgs)]
++
+ //! `aligned-vmem` — cross-platform **aligned anonymous virtual memory**.
+ //!
+ //! Reserve a span of `size` bytes whose base is aligned to an arbitrary
+@@ -290,6 +297,13 @@ pub use api::{
+ #[cfg(feature = "huge-pages")]
+ pub use api::{reserve_aligned_huge, try_reserve_aligned_huge};
+ 
++// task #344 prototype (`p344_uniform_advice`): forward the cfg-gated helper
++// from `api` to the crate root, mirroring the re-export in `api/mod.rs`; the
++// module-level `unexpected_cfgs` suppression in `api/mod.rs` does not extend
++// here, so the lint is suppressed at the crate root.
++#[cfg(p344_uniform_advice)]
++pub use api::advise_huge_pages_raw;
++
+ mod os;
+ 
+ // Pure relocation from the deleted `src/os/unsupported.rs` (freeing an

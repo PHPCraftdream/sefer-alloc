@@ -1,0 +1,4 @@
+git HEAD: 146510cd8c7f2f3cfea312f1858897c37bc8c6cc
+rustc: rustc 1.100.1 (20ddd0171 2026-11-25)
+cpu: AMD EPYC 7763 64-Core Processor (4 logical cores)
+THP enabled: always [madvise] never

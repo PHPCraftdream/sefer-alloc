@@ -1,0 +1,722 @@
+run,cpu,table,row,col,value
+run1,Xeon 6975P-C,provenance,git_head,value,3818131644511e35f96a37f232e551cd953ca06a
+run1,Xeon 6975P-C,provenance,status_txt_clean,value,clean (empty git status --short)
+run1,Xeon 6975P-C,provenance,vb_sha256,value,1c374381b4f476c6ebcb26874a361a9dcee96f472b594bf1ebe5055d15e20446
+run1,Xeon 6975P-C,provenance,vx_sha256,value,83bbd15762afcdd3e7cef680903f9f7f17d67070319c9a28c633ad1a7b32c611
+run1,Xeon 6975P-C,provenance,thp_enabled,value,always [madvise] never
+run2,EPYC 7763,provenance,git_head,value,3818131644511e35f96a37f232e551cd953ca06a
+run2,EPYC 7763,provenance,status_txt_clean,value,clean (empty git status --short)
+run2,EPYC 7763,provenance,vb_sha256,value,b75c2fc954a99af169dc568599989353c84a5795d271577e58f2597400309b98
+run2,EPYC 7763,provenance,vx_sha256,value,e18ccd0699d10f8dd552c8233a54871f9680ce1f9a0c3e8ee46e5d541b8af0c9
+run2,EPYC 7763,provenance,thp_enabled,value,always [madvise] never
+run3,EPYC 9V74,provenance,git_head,value,3818131644511e35f96a37f232e551cd953ca06a
+run3,EPYC 9V74,provenance,status_txt_clean,value,clean (empty git status --short)
+run3,EPYC 9V74,provenance,vb_sha256,value,a05384ee772e7f656bcc01a0f2827bc11e3f5c1e247f6c3ccd482befd7ec75b6
+run3,EPYC 9V74,provenance,vx_sha256,value,83bbd15762afcdd3e7cef680903f9f7f17d67070319c9a28c633ad1a7b32c611
+run3,EPYC 9V74,provenance,thp_enabled,value,always [madvise] never
+all,all,patch_sha256,p344_judge_vma_map,value,ea56e689eb193ac75d0f78dfc48e9bfbc6a9c0648a84912db4faff926e2d30c7
+all,all,patch_size,p344_judge_vma_map,value,8445 bytes / 221 lines
+all,all,patch_sha256,p344_uniform_advice,value,09b28ebaf1fa086ed62978cf406189c257e5450af34cafb103db75a857d74cb5
+all,all,patch_size,p344_uniform_advice,value,9547 bytes / 185 lines
+run1,Xeon 6975P-C,ratio_x_over_b,grow64,gm_ci,1.000 [0.993; 1.007]
+run1,Xeon 6975P-C,ratio_x_over_b,grow1k,gm_ci,0.997 [0.985; 1.010]
+run1,Xeon 6975P-C,ratio_x_over_b,growmix,gm_ci,1.011 [0.989; 1.033]
+run1,Xeon 6975P-C,ratio_x_over_b,regrow,gm_ci,0.998 [0.987; 1.009]
+run1,Xeon 6975P-C,ratio_x_over_b,wild,gm_ci,0.998 [0.990; 1.005]
+run1,Xeon 6975P-C,ratio_x_over_b,phase,gm_ci,1.001 [0.990; 1.013]
+run1,Xeon 6975P-C,ratio_x_over_b,large,gm_ci,0.997 [0.989; 1.005]
+run2,EPYC 7763,ratio_x_over_b,grow64,gm_ci,0.996 [0.985; 1.008]
+run2,EPYC 7763,ratio_x_over_b,grow1k,gm_ci,0.986 [0.973; 0.999]
+run2,EPYC 7763,ratio_x_over_b,growmix,gm_ci,1.003 [0.987; 1.020]
+run2,EPYC 7763,ratio_x_over_b,regrow,gm_ci,0.988 [0.966; 1.011]
+run2,EPYC 7763,ratio_x_over_b,wild,gm_ci,1.009 [0.993; 1.026]
+run2,EPYC 7763,ratio_x_over_b,phase,gm_ci,1.003 [0.982; 1.024]
+run2,EPYC 7763,ratio_x_over_b,large,gm_ci,0.997 [0.965; 1.030]
+run3,EPYC 9V74,ratio_x_over_b,grow64,gm_ci,1.011 [0.955; 1.070]
+run3,EPYC 9V74,ratio_x_over_b,grow1k,gm_ci,0.995 [0.972; 1.018]
+run3,EPYC 9V74,ratio_x_over_b,growmix,gm_ci,0.991 [0.982; 1.000]
+run3,EPYC 9V74,ratio_x_over_b,regrow,gm_ci,0.985 [0.978; 0.992]
+run3,EPYC 9V74,ratio_x_over_b,wild,gm_ci,1.001 [0.989; 1.012]
+run3,EPYC 9V74,ratio_x_over_b,phase,gm_ci,1.006 [0.985; 1.027]
+run3,EPYC 9V74,ratio_x_over_b,large,gm_ci,0.999 [0.989; 1.009]
+run1,Xeon 6975P-C,ratio_ctl_over_b,grow64,gm_ci,1.006 [0.995; 1.018]
+run1,Xeon 6975P-C,ratio_ctl_over_b,grow1k,gm_ci,0.997 [0.989; 1.004]
+run1,Xeon 6975P-C,ratio_ctl_over_b,growmix,gm_ci,1.005 [0.994; 1.017]
+run1,Xeon 6975P-C,ratio_ctl_over_b,regrow,gm_ci,0.996 [0.985; 1.007]
+run1,Xeon 6975P-C,ratio_ctl_over_b,wild,gm_ci,0.999 [0.990; 1.007]
+run1,Xeon 6975P-C,ratio_ctl_over_b,phase,gm_ci,1.014 [0.991; 1.038]
+run1,Xeon 6975P-C,ratio_ctl_over_b,large,gm_ci,0.993 [0.987; 0.999]
+run2,EPYC 7763,ratio_ctl_over_b,grow64,gm_ci,0.992 [0.981; 1.003]
+run2,EPYC 7763,ratio_ctl_over_b,grow1k,gm_ci,0.998 [0.985; 1.011]
+run2,EPYC 7763,ratio_ctl_over_b,growmix,gm_ci,0.995 [0.973; 1.018]
+run2,EPYC 7763,ratio_ctl_over_b,regrow,gm_ci,0.994 [0.968; 1.020]
+run2,EPYC 7763,ratio_ctl_over_b,wild,gm_ci,0.999 [0.994; 1.004]
+run2,EPYC 7763,ratio_ctl_over_b,phase,gm_ci,1.001 [0.979; 1.022]
+run2,EPYC 7763,ratio_ctl_over_b,large,gm_ci,0.987 [0.955; 1.020]
+run3,EPYC 9V74,ratio_ctl_over_b,grow64,gm_ci,0.989 [0.964; 1.015]
+run3,EPYC 9V74,ratio_ctl_over_b,grow1k,gm_ci,1.004 [0.988; 1.021]
+run3,EPYC 9V74,ratio_ctl_over_b,growmix,gm_ci,0.994 [0.984; 1.005]
+run3,EPYC 9V74,ratio_ctl_over_b,regrow,gm_ci,0.988 [0.977; 0.999]
+run3,EPYC 9V74,ratio_ctl_over_b,wild,gm_ci,0.998 [0.985; 1.012]
+run3,EPYC 9V74,ratio_ctl_over_b,phase,gm_ci,1.027 [0.992; 1.063]
+run3,EPYC 9V74,ratio_ctl_over_b,large,gm_ci,1.002 [0.987; 1.016]
+run1,Xeon 6975P-C,ratio_b_over_mi,grow64,gm_ci,1.187 [1.173; 1.201]
+run1,Xeon 6975P-C,ratio_b_over_mi,grow1k,gm_ci,1.036 [1.021; 1.052]
+run1,Xeon 6975P-C,ratio_b_over_mi,growmix,gm_ci,1.119 [1.107; 1.132]
+run1,Xeon 6975P-C,ratio_b_over_mi,regrow,gm_ci,1.077 [1.061; 1.094]
+run1,Xeon 6975P-C,ratio_b_over_mi,wild,gm_ci,1.029 [1.014; 1.045]
+run1,Xeon 6975P-C,ratio_b_over_mi,phase,gm_ci,1.046 [1.035; 1.056]
+run1,Xeon 6975P-C,ratio_b_over_mi,large,gm_ci,0.556 [0.551; 0.561]
+run2,EPYC 7763,ratio_b_over_mi,grow64,gm_ci,1.161 [1.117; 1.207]
+run2,EPYC 7763,ratio_b_over_mi,grow1k,gm_ci,0.999 [0.975; 1.023]
+run2,EPYC 7763,ratio_b_over_mi,growmix,gm_ci,1.158 [1.134; 1.183]
+run2,EPYC 7763,ratio_b_over_mi,regrow,gm_ci,1.126 [1.101; 1.152]
+run2,EPYC 7763,ratio_b_over_mi,wild,gm_ci,1.220 [1.205; 1.235]
+run2,EPYC 7763,ratio_b_over_mi,phase,gm_ci,1.147 [1.123; 1.172]
+run2,EPYC 7763,ratio_b_over_mi,large,gm_ci,0.672 [0.653; 0.691]
+run3,EPYC 9V74,ratio_b_over_mi,grow64,gm_ci,1.238 [1.203; 1.274]
+run3,EPYC 9V74,ratio_b_over_mi,grow1k,gm_ci,1.009 [0.985; 1.033]
+run3,EPYC 9V74,ratio_b_over_mi,growmix,gm_ci,1.148 [1.130; 1.166]
+run3,EPYC 9V74,ratio_b_over_mi,regrow,gm_ci,1.132 [1.119; 1.146]
+run3,EPYC 9V74,ratio_b_over_mi,wild,gm_ci,1.218 [1.195; 1.242]
+run3,EPYC 9V74,ratio_b_over_mi,phase,gm_ci,1.136 [1.127; 1.145]
+run3,EPYC 9V74,ratio_b_over_mi,large,gm_ci,0.747 [0.731; 0.764]
+run1,Xeon 6975P-C,ratio_x_over_mi,grow64,gm_ci,1.187 [1.169; 1.206]
+run1,Xeon 6975P-C,ratio_x_over_mi,grow1k,gm_ci,1.034 [1.020; 1.047]
+run1,Xeon 6975P-C,ratio_x_over_mi,growmix,gm_ci,1.132 [1.110; 1.154]
+run1,Xeon 6975P-C,ratio_x_over_mi,regrow,gm_ci,1.075 [1.059; 1.091]
+run1,Xeon 6975P-C,ratio_x_over_mi,wild,gm_ci,1.027 [1.016; 1.038]
+run1,Xeon 6975P-C,ratio_x_over_mi,phase,gm_ci,1.047 [1.038; 1.057]
+run1,Xeon 6975P-C,ratio_x_over_mi,large,gm_ci,0.554 [0.548; 0.561]
+run2,EPYC 7763,ratio_x_over_mi,grow64,gm_ci,1.157 [1.118; 1.197]
+run2,EPYC 7763,ratio_x_over_mi,grow1k,gm_ci,0.985 [0.959; 1.011]
+run2,EPYC 7763,ratio_x_over_mi,growmix,gm_ci,1.162 [1.129; 1.196]
+run2,EPYC 7763,ratio_x_over_mi,regrow,gm_ci,1.113 [1.090; 1.136]
+run2,EPYC 7763,ratio_x_over_mi,wild,gm_ci,1.231 [1.218; 1.244]
+run2,EPYC 7763,ratio_x_over_mi,phase,gm_ci,1.151 [1.131; 1.170]
+run2,EPYC 7763,ratio_x_over_mi,large,gm_ci,0.670 [0.663; 0.677]
+run3,EPYC 9V74,ratio_x_over_mi,grow64,gm_ci,1.252 [1.188; 1.318]
+run3,EPYC 9V74,ratio_x_over_mi,grow1k,gm_ci,1.003 [0.966; 1.042]
+run3,EPYC 9V74,ratio_x_over_mi,growmix,gm_ci,1.137 [1.121; 1.154]
+run3,EPYC 9V74,ratio_x_over_mi,regrow,gm_ci,1.115 [1.103; 1.128]
+run3,EPYC 9V74,ratio_x_over_mi,wild,gm_ci,1.219 [1.191; 1.248]
+run3,EPYC 9V74,ratio_x_over_mi,phase,gm_ci,1.143 [1.118; 1.167]
+run3,EPYC 9V74,ratio_x_over_mi,large,gm_ci,0.746 [0.733; 0.760]
+run1,Xeon 6975P-C,ratio_peak_rss_x_over_b,grow64,gm_ci,1.000 [1.000; 1.000]
+run1,Xeon 6975P-C,ratio_peak_rss_x_over_b,grow1k,gm_ci,1.000 [1.000; 1.000]
+run1,Xeon 6975P-C,ratio_peak_rss_x_over_b,growmix,gm_ci,1.000 [1.000; 1.000]
+run1,Xeon 6975P-C,ratio_peak_rss_x_over_b,regrow,gm_ci,1.000 [1.000; 1.000]
+run1,Xeon 6975P-C,ratio_peak_rss_x_over_b,wild,gm_ci,1.000 [0.999; 1.000]
+run1,Xeon 6975P-C,ratio_peak_rss_x_over_b,phase,gm_ci,1.000 [1.000; 1.000]
+run1,Xeon 6975P-C,ratio_peak_rss_x_over_b,large,gm_ci,1.000 [1.000; 1.000]
+run2,EPYC 7763,ratio_peak_rss_x_over_b,grow64,gm_ci,1.000 [1.000; 1.000]
+run2,EPYC 7763,ratio_peak_rss_x_over_b,grow1k,gm_ci,1.000 [1.000; 1.000]
+run2,EPYC 7763,ratio_peak_rss_x_over_b,growmix,gm_ci,1.000 [1.000; 1.000]
+run2,EPYC 7763,ratio_peak_rss_x_over_b,regrow,gm_ci,1.000 [1.000; 1.000]
+run2,EPYC 7763,ratio_peak_rss_x_over_b,wild,gm_ci,1.000 [1.000; 1.000]
+run2,EPYC 7763,ratio_peak_rss_x_over_b,phase,gm_ci,1.000 [1.000; 1.000]
+run2,EPYC 7763,ratio_peak_rss_x_over_b,large,gm_ci,1.000 [1.000; 1.000]
+run3,EPYC 9V74,ratio_peak_rss_x_over_b,grow64,gm_ci,1.000 [1.000; 1.000]
+run3,EPYC 9V74,ratio_peak_rss_x_over_b,grow1k,gm_ci,1.000 [1.000; 1.000]
+run3,EPYC 9V74,ratio_peak_rss_x_over_b,growmix,gm_ci,1.000 [1.000; 1.000]
+run3,EPYC 9V74,ratio_peak_rss_x_over_b,regrow,gm_ci,1.000 [1.000; 1.000]
+run3,EPYC 9V74,ratio_peak_rss_x_over_b,wild,gm_ci,1.000 [0.999; 1.000]
+run3,EPYC 9V74,ratio_peak_rss_x_over_b,phase,gm_ci,1.000 [1.000; 1.000]
+run3,EPYC 9V74,ratio_peak_rss_x_over_b,large,gm_ci,1.000 [1.000; 1.000]
+run1,Xeon 6975P-C,smaps,grow64/b,total,659
+run1,Xeon 6975P-C,smaps,grow64/b,resident,345
+run1,Xeon 6975P-C,smaps,grow64/b,hg,310
+run1,Xeon 6975P-C,smaps,grow64/b,nh,2
+run1,Xeon 6975P-C,smaps,grow64/b,neither,347
+run1,Xeon 6975P-C,smaps,grow64/b,bucket_lt_64_kib,23
+run1,Xeon 6975P-C,smaps,grow64/b,bucket_64_to_256_kib,6
+run1,Xeon 6975P-C,smaps,grow64/b,bucket_256_kib_to_2_mib,6
+run1,Xeon 6975P-C,smaps,grow64/b,bucket_2_to_4_mib,75
+run1,Xeon 6975P-C,smaps,grow64/b,bucket_4_to_8_mib,547
+run1,Xeon 6975P-C,smaps,grow64/b,bucket_ge_8_mib,2
+run1,Xeon 6975P-C,smaps,grow64/x,total,113
+run1,Xeon 6975P-C,smaps,grow64/x,resident,72
+run1,Xeon 6975P-C,smaps,grow64/x,hg,37
+run1,Xeon 6975P-C,smaps,grow64/x,nh,2
+run1,Xeon 6975P-C,smaps,grow64/x,neither,74
+run1,Xeon 6975P-C,smaps,grow64/x,bucket_lt_64_kib,23
+run1,Xeon 6975P-C,smaps,grow64/x,bucket_64_to_256_kib,6
+run1,Xeon 6975P-C,smaps,grow64/x,bucket_256_kib_to_2_mib,6
+run1,Xeon 6975P-C,smaps,grow64/x,bucket_2_to_4_mib,39
+run1,Xeon 6975P-C,smaps,grow64/x,bucket_4_to_8_mib,1
+run1,Xeon 6975P-C,smaps,grow64/x,bucket_ge_8_mib,38
+run1,Xeon 6975P-C,smaps,grow64/mi,total,42
+run1,Xeon 6975P-C,smaps,grow64/mi,resident,37
+run1,Xeon 6975P-C,smaps,grow64/mi,hg,2
+run1,Xeon 6975P-C,smaps,grow64/mi,nh,2
+run1,Xeon 6975P-C,smaps,grow64/mi,neither,38
+run1,Xeon 6975P-C,smaps,grow64/mi,bucket_lt_64_kib,24
+run1,Xeon 6975P-C,smaps,grow64/mi,bucket_64_to_256_kib,8
+run1,Xeon 6975P-C,smaps,grow64/mi,bucket_256_kib_to_2_mib,5
+run1,Xeon 6975P-C,smaps,grow64/mi,bucket_2_to_4_mib,2
+run1,Xeon 6975P-C,smaps,grow64/mi,bucket_4_to_8_mib,0
+run1,Xeon 6975P-C,smaps,grow64/mi,bucket_ge_8_mib,3
+run2,EPYC 7763,smaps,grow64/b,total,662
+run2,EPYC 7763,smaps,grow64/b,resident,346
+run2,EPYC 7763,smaps,grow64/b,hg,310
+run2,EPYC 7763,smaps,grow64/b,nh,2
+run2,EPYC 7763,smaps,grow64/b,neither,350
+run2,EPYC 7763,smaps,grow64/b,bucket_lt_64_kib,24
+run2,EPYC 7763,smaps,grow64/b,bucket_64_to_256_kib,7
+run2,EPYC 7763,smaps,grow64/b,bucket_256_kib_to_2_mib,6
+run2,EPYC 7763,smaps,grow64/b,bucket_2_to_4_mib,77
+run2,EPYC 7763,smaps,grow64/b,bucket_4_to_8_mib,546
+run2,EPYC 7763,smaps,grow64/b,bucket_ge_8_mib,2
+run2,EPYC 7763,smaps,grow64/x,total,114
+run2,EPYC 7763,smaps,grow64/x,resident,72
+run2,EPYC 7763,smaps,grow64/x,hg,37
+run2,EPYC 7763,smaps,grow64/x,nh,2
+run2,EPYC 7763,smaps,grow64/x,neither,75
+run2,EPYC 7763,smaps,grow64/x,bucket_lt_64_kib,24
+run2,EPYC 7763,smaps,grow64/x,bucket_64_to_256_kib,6
+run2,EPYC 7763,smaps,grow64/x,bucket_256_kib_to_2_mib,6
+run2,EPYC 7763,smaps,grow64/x,bucket_2_to_4_mib,39
+run2,EPYC 7763,smaps,grow64/x,bucket_4_to_8_mib,1
+run2,EPYC 7763,smaps,grow64/x,bucket_ge_8_mib,38
+run2,EPYC 7763,smaps,grow64/mi,total,42
+run2,EPYC 7763,smaps,grow64/mi,resident,37
+run2,EPYC 7763,smaps,grow64/mi,hg,2
+run2,EPYC 7763,smaps,grow64/mi,nh,2
+run2,EPYC 7763,smaps,grow64/mi,neither,38
+run2,EPYC 7763,smaps,grow64/mi,bucket_lt_64_kib,24
+run2,EPYC 7763,smaps,grow64/mi,bucket_64_to_256_kib,8
+run2,EPYC 7763,smaps,grow64/mi,bucket_256_kib_to_2_mib,5
+run2,EPYC 7763,smaps,grow64/mi,bucket_2_to_4_mib,2
+run2,EPYC 7763,smaps,grow64/mi,bucket_4_to_8_mib,0
+run2,EPYC 7763,smaps,grow64/mi,bucket_ge_8_mib,3
+run3,EPYC 9V74,smaps,grow64/b,total,661
+run3,EPYC 9V74,smaps,grow64/b,resident,345
+run3,EPYC 9V74,smaps,grow64/b,hg,310
+run3,EPYC 9V74,smaps,grow64/b,nh,2
+run3,EPYC 9V74,smaps,grow64/b,neither,349
+run3,EPYC 9V74,smaps,grow64/b,bucket_lt_64_kib,24
+run3,EPYC 9V74,smaps,grow64/b,bucket_64_to_256_kib,7
+run3,EPYC 9V74,smaps,grow64/b,bucket_256_kib_to_2_mib,5
+run3,EPYC 9V74,smaps,grow64/b,bucket_2_to_4_mib,77
+run3,EPYC 9V74,smaps,grow64/b,bucket_4_to_8_mib,546
+run3,EPYC 9V74,smaps,grow64/b,bucket_ge_8_mib,2
+run3,EPYC 9V74,smaps,grow64/x,total,114
+run3,EPYC 9V74,smaps,grow64/x,resident,72
+run3,EPYC 9V74,smaps,grow64/x,hg,37
+run3,EPYC 9V74,smaps,grow64/x,nh,2
+run3,EPYC 9V74,smaps,grow64/x,neither,75
+run3,EPYC 9V74,smaps,grow64/x,bucket_lt_64_kib,24
+run3,EPYC 9V74,smaps,grow64/x,bucket_64_to_256_kib,7
+run3,EPYC 9V74,smaps,grow64/x,bucket_256_kib_to_2_mib,5
+run3,EPYC 9V74,smaps,grow64/x,bucket_2_to_4_mib,39
+run3,EPYC 9V74,smaps,grow64/x,bucket_4_to_8_mib,1
+run3,EPYC 9V74,smaps,grow64/x,bucket_ge_8_mib,38
+run3,EPYC 9V74,smaps,grow64/mi,total,42
+run3,EPYC 9V74,smaps,grow64/mi,resident,37
+run3,EPYC 9V74,smaps,grow64/mi,hg,2
+run3,EPYC 9V74,smaps,grow64/mi,nh,2
+run3,EPYC 9V74,smaps,grow64/mi,neither,38
+run3,EPYC 9V74,smaps,grow64/mi,bucket_lt_64_kib,24
+run3,EPYC 9V74,smaps,grow64/mi,bucket_64_to_256_kib,8
+run3,EPYC 9V74,smaps,grow64/mi,bucket_256_kib_to_2_mib,5
+run3,EPYC 9V74,smaps,grow64/mi,bucket_2_to_4_mib,2
+run3,EPYC 9V74,smaps,grow64/mi,bucket_4_to_8_mib,0
+run3,EPYC 9V74,smaps,grow64/mi,bucket_ge_8_mib,3
+run1,Xeon 6975P-C,smaps,growmix/b,total,699
+run1,Xeon 6975P-C,smaps,growmix/b,resident,365
+run1,Xeon 6975P-C,smaps,growmix/b,hg,327
+run1,Xeon 6975P-C,smaps,growmix/b,nh,2
+run1,Xeon 6975P-C,smaps,growmix/b,neither,370
+run1,Xeon 6975P-C,smaps,growmix/b,bucket_lt_64_kib,23
+run1,Xeon 6975P-C,smaps,growmix/b,bucket_64_to_256_kib,8
+run1,Xeon 6975P-C,smaps,growmix/b,bucket_256_kib_to_2_mib,7
+run1,Xeon 6975P-C,smaps,growmix/b,bucket_2_to_4_mib,41
+run1,Xeon 6975P-C,smaps,growmix/b,bucket_4_to_8_mib,618
+run1,Xeon 6975P-C,smaps,growmix/b,bucket_ge_8_mib,2
+run1,Xeon 6975P-C,smaps,growmix/x,total,80
+run1,Xeon 6975P-C,smaps,growmix/x,resident,59
+run1,Xeon 6975P-C,smaps,growmix/x,hg,22
+run1,Xeon 6975P-C,smaps,growmix/x,nh,2
+run1,Xeon 6975P-C,smaps,growmix/x,neither,56
+run1,Xeon 6975P-C,smaps,growmix/x,bucket_lt_64_kib,23
+run1,Xeon 6975P-C,smaps,growmix/x,bucket_64_to_256_kib,8
+run1,Xeon 6975P-C,smaps,growmix/x,bucket_256_kib_to_2_mib,6
+run1,Xeon 6975P-C,smaps,growmix/x,bucket_2_to_4_mib,19
+run1,Xeon 6975P-C,smaps,growmix/x,bucket_4_to_8_mib,1
+run1,Xeon 6975P-C,smaps,growmix/x,bucket_ge_8_mib,23
+run1,Xeon 6975P-C,smaps,growmix/mi,total,42
+run1,Xeon 6975P-C,smaps,growmix/mi,resident,37
+run1,Xeon 6975P-C,smaps,growmix/mi,hg,2
+run1,Xeon 6975P-C,smaps,growmix/mi,nh,2
+run1,Xeon 6975P-C,smaps,growmix/mi,neither,38
+run1,Xeon 6975P-C,smaps,growmix/mi,bucket_lt_64_kib,24
+run1,Xeon 6975P-C,smaps,growmix/mi,bucket_64_to_256_kib,8
+run1,Xeon 6975P-C,smaps,growmix/mi,bucket_256_kib_to_2_mib,5
+run1,Xeon 6975P-C,smaps,growmix/mi,bucket_2_to_4_mib,2
+run1,Xeon 6975P-C,smaps,growmix/mi,bucket_4_to_8_mib,0
+run1,Xeon 6975P-C,smaps,growmix/mi,bucket_ge_8_mib,3
+run2,EPYC 7763,smaps,growmix/b,total,700
+run2,EPYC 7763,smaps,growmix/b,resident,365
+run2,EPYC 7763,smaps,growmix/b,hg,327
+run2,EPYC 7763,smaps,growmix/b,nh,2
+run2,EPYC 7763,smaps,growmix/b,neither,371
+run2,EPYC 7763,smaps,growmix/b,bucket_lt_64_kib,25
+run2,EPYC 7763,smaps,growmix/b,bucket_64_to_256_kib,7
+run2,EPYC 7763,smaps,growmix/b,bucket_256_kib_to_2_mib,7
+run2,EPYC 7763,smaps,growmix/b,bucket_2_to_4_mib,41
+run2,EPYC 7763,smaps,growmix/b,bucket_4_to_8_mib,618
+run2,EPYC 7763,smaps,growmix/b,bucket_ge_8_mib,2
+run2,EPYC 7763,smaps,growmix/x,total,81
+run2,EPYC 7763,smaps,growmix/x,resident,59
+run2,EPYC 7763,smaps,growmix/x,hg,22
+run2,EPYC 7763,smaps,growmix/x,nh,2
+run2,EPYC 7763,smaps,growmix/x,neither,57
+run2,EPYC 7763,smaps,growmix/x,bucket_lt_64_kib,25
+run2,EPYC 7763,smaps,growmix/x,bucket_64_to_256_kib,7
+run2,EPYC 7763,smaps,growmix/x,bucket_256_kib_to_2_mib,6
+run2,EPYC 7763,smaps,growmix/x,bucket_2_to_4_mib,19
+run2,EPYC 7763,smaps,growmix/x,bucket_4_to_8_mib,1
+run2,EPYC 7763,smaps,growmix/x,bucket_ge_8_mib,23
+run2,EPYC 7763,smaps,growmix/mi,total,42
+run2,EPYC 7763,smaps,growmix/mi,resident,37
+run2,EPYC 7763,smaps,growmix/mi,hg,2
+run2,EPYC 7763,smaps,growmix/mi,nh,2
+run2,EPYC 7763,smaps,growmix/mi,neither,38
+run2,EPYC 7763,smaps,growmix/mi,bucket_lt_64_kib,24
+run2,EPYC 7763,smaps,growmix/mi,bucket_64_to_256_kib,8
+run2,EPYC 7763,smaps,growmix/mi,bucket_256_kib_to_2_mib,5
+run2,EPYC 7763,smaps,growmix/mi,bucket_2_to_4_mib,2
+run2,EPYC 7763,smaps,growmix/mi,bucket_4_to_8_mib,0
+run2,EPYC 7763,smaps,growmix/mi,bucket_ge_8_mib,3
+run3,EPYC 9V74,smaps,growmix/b,total,700
+run3,EPYC 9V74,smaps,growmix/b,resident,365
+run3,EPYC 9V74,smaps,growmix/b,hg,327
+run3,EPYC 9V74,smaps,growmix/b,nh,2
+run3,EPYC 9V74,smaps,growmix/b,neither,371
+run3,EPYC 9V74,smaps,growmix/b,bucket_lt_64_kib,25
+run3,EPYC 9V74,smaps,growmix/b,bucket_64_to_256_kib,7
+run3,EPYC 9V74,smaps,growmix/b,bucket_256_kib_to_2_mib,7
+run3,EPYC 9V74,smaps,growmix/b,bucket_2_to_4_mib,41
+run3,EPYC 9V74,smaps,growmix/b,bucket_4_to_8_mib,618
+run3,EPYC 9V74,smaps,growmix/b,bucket_ge_8_mib,2
+run3,EPYC 9V74,smaps,growmix/x,total,81
+run3,EPYC 9V74,smaps,growmix/x,resident,59
+run3,EPYC 9V74,smaps,growmix/x,hg,22
+run3,EPYC 9V74,smaps,growmix/x,nh,2
+run3,EPYC 9V74,smaps,growmix/x,neither,57
+run3,EPYC 9V74,smaps,growmix/x,bucket_lt_64_kib,25
+run3,EPYC 9V74,smaps,growmix/x,bucket_64_to_256_kib,7
+run3,EPYC 9V74,smaps,growmix/x,bucket_256_kib_to_2_mib,6
+run3,EPYC 9V74,smaps,growmix/x,bucket_2_to_4_mib,19
+run3,EPYC 9V74,smaps,growmix/x,bucket_4_to_8_mib,1
+run3,EPYC 9V74,smaps,growmix/x,bucket_ge_8_mib,23
+run3,EPYC 9V74,smaps,growmix/mi,total,42
+run3,EPYC 9V74,smaps,growmix/mi,resident,37
+run3,EPYC 9V74,smaps,growmix/mi,hg,2
+run3,EPYC 9V74,smaps,growmix/mi,nh,2
+run3,EPYC 9V74,smaps,growmix/mi,neither,38
+run3,EPYC 9V74,smaps,growmix/mi,bucket_lt_64_kib,24
+run3,EPYC 9V74,smaps,growmix/mi,bucket_64_to_256_kib,8
+run3,EPYC 9V74,smaps,growmix/mi,bucket_256_kib_to_2_mib,5
+run3,EPYC 9V74,smaps,growmix/mi,bucket_2_to_4_mib,2
+run3,EPYC 9V74,smaps,growmix/mi,bucket_4_to_8_mib,0
+run3,EPYC 9V74,smaps,growmix/mi,bucket_ge_8_mib,3
+run1,Xeon 6975P-C,smaps,regrow/b,total,371
+run1,Xeon 6975P-C,smaps,regrow/b,resident,202
+run1,Xeon 6975P-C,smaps,regrow/b,hg,164
+run1,Xeon 6975P-C,smaps,regrow/b,nh,2
+run1,Xeon 6975P-C,smaps,regrow/b,neither,205
+run1,Xeon 6975P-C,smaps,regrow/b,bucket_lt_64_kib,23
+run1,Xeon 6975P-C,smaps,regrow/b,bucket_64_to_256_kib,8
+run1,Xeon 6975P-C,smaps,regrow/b,bucket_256_kib_to_2_mib,6
+run1,Xeon 6975P-C,smaps,regrow/b,bucket_2_to_4_mib,25
+run1,Xeon 6975P-C,smaps,regrow/b,bucket_4_to_8_mib,307
+run1,Xeon 6975P-C,smaps,regrow/b,bucket_ge_8_mib,2
+run1,Xeon 6975P-C,smaps,regrow/x,total,64
+run1,Xeon 6975P-C,smaps,regrow/x,resident,51
+run1,Xeon 6975P-C,smaps,regrow/x,hg,13
+run1,Xeon 6975P-C,smaps,regrow/x,nh,2
+run1,Xeon 6975P-C,smaps,regrow/x,neither,49
+run1,Xeon 6975P-C,smaps,regrow/x,bucket_lt_64_kib,23
+run1,Xeon 6975P-C,smaps,regrow/x,bucket_64_to_256_kib,8
+run1,Xeon 6975P-C,smaps,regrow/x,bucket_256_kib_to_2_mib,7
+run1,Xeon 6975P-C,smaps,regrow/x,bucket_2_to_4_mib,12
+run1,Xeon 6975P-C,smaps,regrow/x,bucket_4_to_8_mib,0
+run1,Xeon 6975P-C,smaps,regrow/x,bucket_ge_8_mib,14
+run1,Xeon 6975P-C,smaps,regrow/mi,total,41
+run1,Xeon 6975P-C,smaps,regrow/mi,resident,36
+run1,Xeon 6975P-C,smaps,regrow/mi,hg,1
+run1,Xeon 6975P-C,smaps,regrow/mi,nh,2
+run1,Xeon 6975P-C,smaps,regrow/mi,neither,38
+run1,Xeon 6975P-C,smaps,regrow/mi,bucket_lt_64_kib,24
+run1,Xeon 6975P-C,smaps,regrow/mi,bucket_64_to_256_kib,8
+run1,Xeon 6975P-C,smaps,regrow/mi,bucket_256_kib_to_2_mib,5
+run1,Xeon 6975P-C,smaps,regrow/mi,bucket_2_to_4_mib,2
+run1,Xeon 6975P-C,smaps,regrow/mi,bucket_4_to_8_mib,0
+run1,Xeon 6975P-C,smaps,regrow/mi,bucket_ge_8_mib,2
+run2,EPYC 7763,smaps,regrow/b,total,373
+run2,EPYC 7763,smaps,regrow/b,resident,203
+run2,EPYC 7763,smaps,regrow/b,hg,164
+run2,EPYC 7763,smaps,regrow/b,nh,2
+run2,EPYC 7763,smaps,regrow/b,neither,207
+run2,EPYC 7763,smaps,regrow/b,bucket_lt_64_kib,25
+run2,EPYC 7763,smaps,regrow/b,bucket_64_to_256_kib,7
+run2,EPYC 7763,smaps,regrow/b,bucket_256_kib_to_2_mib,7
+run2,EPYC 7763,smaps,regrow/b,bucket_2_to_4_mib,24
+run2,EPYC 7763,smaps,regrow/b,bucket_4_to_8_mib,308
+run2,EPYC 7763,smaps,regrow/b,bucket_ge_8_mib,2
+run2,EPYC 7763,smaps,regrow/x,total,65
+run2,EPYC 7763,smaps,regrow/x,resident,52
+run2,EPYC 7763,smaps,regrow/x,hg,13
+run2,EPYC 7763,smaps,regrow/x,nh,2
+run2,EPYC 7763,smaps,regrow/x,neither,50
+run2,EPYC 7763,smaps,regrow/x,bucket_lt_64_kib,25
+run2,EPYC 7763,smaps,regrow/x,bucket_64_to_256_kib,7
+run2,EPYC 7763,smaps,regrow/x,bucket_256_kib_to_2_mib,7
+run2,EPYC 7763,smaps,regrow/x,bucket_2_to_4_mib,12
+run2,EPYC 7763,smaps,regrow/x,bucket_4_to_8_mib,0
+run2,EPYC 7763,smaps,regrow/x,bucket_ge_8_mib,14
+run2,EPYC 7763,smaps,regrow/mi,total,41
+run2,EPYC 7763,smaps,regrow/mi,resident,36
+run2,EPYC 7763,smaps,regrow/mi,hg,1
+run2,EPYC 7763,smaps,regrow/mi,nh,2
+run2,EPYC 7763,smaps,regrow/mi,neither,38
+run2,EPYC 7763,smaps,regrow/mi,bucket_lt_64_kib,24
+run2,EPYC 7763,smaps,regrow/mi,bucket_64_to_256_kib,8
+run2,EPYC 7763,smaps,regrow/mi,bucket_256_kib_to_2_mib,5
+run2,EPYC 7763,smaps,regrow/mi,bucket_2_to_4_mib,2
+run2,EPYC 7763,smaps,regrow/mi,bucket_4_to_8_mib,0
+run2,EPYC 7763,smaps,regrow/mi,bucket_ge_8_mib,2
+run3,EPYC 9V74,smaps,regrow/b,total,372
+run3,EPYC 9V74,smaps,regrow/b,resident,203
+run3,EPYC 9V74,smaps,regrow/b,hg,164
+run3,EPYC 9V74,smaps,regrow/b,nh,2
+run3,EPYC 9V74,smaps,regrow/b,neither,206
+run3,EPYC 9V74,smaps,regrow/b,bucket_lt_64_kib,25
+run3,EPYC 9V74,smaps,regrow/b,bucket_64_to_256_kib,7
+run3,EPYC 9V74,smaps,regrow/b,bucket_256_kib_to_2_mib,6
+run3,EPYC 9V74,smaps,regrow/b,bucket_2_to_4_mib,25
+run3,EPYC 9V74,smaps,regrow/b,bucket_4_to_8_mib,307
+run3,EPYC 9V74,smaps,regrow/b,bucket_ge_8_mib,2
+run3,EPYC 9V74,smaps,regrow/x,total,65
+run3,EPYC 9V74,smaps,regrow/x,resident,52
+run3,EPYC 9V74,smaps,regrow/x,hg,13
+run3,EPYC 9V74,smaps,regrow/x,nh,2
+run3,EPYC 9V74,smaps,regrow/x,neither,50
+run3,EPYC 9V74,smaps,regrow/x,bucket_lt_64_kib,25
+run3,EPYC 9V74,smaps,regrow/x,bucket_64_to_256_kib,7
+run3,EPYC 9V74,smaps,regrow/x,bucket_256_kib_to_2_mib,7
+run3,EPYC 9V74,smaps,regrow/x,bucket_2_to_4_mib,12
+run3,EPYC 9V74,smaps,regrow/x,bucket_4_to_8_mib,0
+run3,EPYC 9V74,smaps,regrow/x,bucket_ge_8_mib,14
+run3,EPYC 9V74,smaps,regrow/mi,total,41
+run3,EPYC 9V74,smaps,regrow/mi,resident,36
+run3,EPYC 9V74,smaps,regrow/mi,hg,1
+run3,EPYC 9V74,smaps,regrow/mi,nh,2
+run3,EPYC 9V74,smaps,regrow/mi,neither,38
+run3,EPYC 9V74,smaps,regrow/mi,bucket_lt_64_kib,24
+run3,EPYC 9V74,smaps,regrow/mi,bucket_64_to_256_kib,8
+run3,EPYC 9V74,smaps,regrow/mi,bucket_256_kib_to_2_mib,5
+run3,EPYC 9V74,smaps,regrow/mi,bucket_2_to_4_mib,2
+run3,EPYC 9V74,smaps,regrow/mi,bucket_4_to_8_mib,0
+run3,EPYC 9V74,smaps,regrow/mi,bucket_ge_8_mib,2
+run1,Xeon 6975P-C,smaps,wild/b,total,641
+run1,Xeon 6975P-C,smaps,wild/b,resident,336
+run1,Xeon 6975P-C,smaps,wild/b,hg,23
+run1,Xeon 6975P-C,smaps,wild/b,nh,279
+run1,Xeon 6975P-C,smaps,wild/b,neither,339
+run1,Xeon 6975P-C,smaps,wild/b,bucket_lt_64_kib,24
+run1,Xeon 6975P-C,smaps,wild/b,bucket_64_to_256_kib,6
+run1,Xeon 6975P-C,smaps,wild/b,bucket_256_kib_to_2_mib,8
+run1,Xeon 6975P-C,smaps,wild/b,bucket_2_to_4_mib,4
+run1,Xeon 6975P-C,smaps,wild/b,bucket_4_to_8_mib,596
+run1,Xeon 6975P-C,smaps,wild/b,bucket_ge_8_mib,3
+run1,Xeon 6975P-C,smaps,wild/x,total,619
+run1,Xeon 6975P-C,smaps,wild/x,resident,336
+run1,Xeon 6975P-C,smaps,wild/x,hg,23
+run1,Xeon 6975P-C,smaps,wild/x,nh,279
+run1,Xeon 6975P-C,smaps,wild/x,neither,317
+run1,Xeon 6975P-C,smaps,wild/x,bucket_lt_64_kib,24
+run1,Xeon 6975P-C,smaps,wild/x,bucket_64_to_256_kib,6
+run1,Xeon 6975P-C,smaps,wild/x,bucket_256_kib_to_2_mib,8
+run1,Xeon 6975P-C,smaps,wild/x,bucket_2_to_4_mib,4
+run1,Xeon 6975P-C,smaps,wild/x,bucket_4_to_8_mib,552
+run1,Xeon 6975P-C,smaps,wild/x,bucket_ge_8_mib,25
+run1,Xeon 6975P-C,smaps,wild/mi,total,40
+run1,Xeon 6975P-C,smaps,wild/mi,resident,35
+run1,Xeon 6975P-C,smaps,wild/mi,hg,1
+run1,Xeon 6975P-C,smaps,wild/mi,nh,2
+run1,Xeon 6975P-C,smaps,wild/mi,neither,37
+run1,Xeon 6975P-C,smaps,wild/mi,bucket_lt_64_kib,23
+run1,Xeon 6975P-C,smaps,wild/mi,bucket_64_to_256_kib,8
+run1,Xeon 6975P-C,smaps,wild/mi,bucket_256_kib_to_2_mib,6
+run1,Xeon 6975P-C,smaps,wild/mi,bucket_2_to_4_mib,2
+run1,Xeon 6975P-C,smaps,wild/mi,bucket_4_to_8_mib,0
+run1,Xeon 6975P-C,smaps,wild/mi,bucket_ge_8_mib,1
+run2,EPYC 7763,smaps,wild/b,total,654
+run2,EPYC 7763,smaps,wild/b,resident,336
+run2,EPYC 7763,smaps,wild/b,hg,23
+run2,EPYC 7763,smaps,wild/b,nh,279
+run2,EPYC 7763,smaps,wild/b,neither,352
+run2,EPYC 7763,smaps,wild/b,bucket_lt_64_kib,24
+run2,EPYC 7763,smaps,wild/b,bucket_64_to_256_kib,6
+run2,EPYC 7763,smaps,wild/b,bucket_256_kib_to_2_mib,8
+run2,EPYC 7763,smaps,wild/b,bucket_2_to_4_mib,30
+run2,EPYC 7763,smaps,wild/b,bucket_4_to_8_mib,583
+run2,EPYC 7763,smaps,wild/b,bucket_ge_8_mib,3
+run2,EPYC 7763,smaps,wild/x,total,653
+run2,EPYC 7763,smaps,wild/x,resident,336
+run2,EPYC 7763,smaps,wild/x,hg,23
+run2,EPYC 7763,smaps,wild/x,nh,279
+run2,EPYC 7763,smaps,wild/x,neither,351
+run2,EPYC 7763,smaps,wild/x,bucket_lt_64_kib,24
+run2,EPYC 7763,smaps,wild/x,bucket_64_to_256_kib,6
+run2,EPYC 7763,smaps,wild/x,bucket_256_kib_to_2_mib,8
+run2,EPYC 7763,smaps,wild/x,bucket_2_to_4_mib,72
+run2,EPYC 7763,smaps,wild/x,bucket_4_to_8_mib,518
+run2,EPYC 7763,smaps,wild/x,bucket_ge_8_mib,25
+run2,EPYC 7763,smaps,wild/mi,total,40
+run2,EPYC 7763,smaps,wild/mi,resident,35
+run2,EPYC 7763,smaps,wild/mi,hg,1
+run2,EPYC 7763,smaps,wild/mi,nh,2
+run2,EPYC 7763,smaps,wild/mi,neither,37
+run2,EPYC 7763,smaps,wild/mi,bucket_lt_64_kib,23
+run2,EPYC 7763,smaps,wild/mi,bucket_64_to_256_kib,8
+run2,EPYC 7763,smaps,wild/mi,bucket_256_kib_to_2_mib,6
+run2,EPYC 7763,smaps,wild/mi,bucket_2_to_4_mib,2
+run2,EPYC 7763,smaps,wild/mi,bucket_4_to_8_mib,0
+run2,EPYC 7763,smaps,wild/mi,bucket_ge_8_mib,1
+run3,EPYC 9V74,smaps,wild/b,total,641
+run3,EPYC 9V74,smaps,wild/b,resident,336
+run3,EPYC 9V74,smaps,wild/b,hg,23
+run3,EPYC 9V74,smaps,wild/b,nh,279
+run3,EPYC 9V74,smaps,wild/b,neither,339
+run3,EPYC 9V74,smaps,wild/b,bucket_lt_64_kib,24
+run3,EPYC 9V74,smaps,wild/b,bucket_64_to_256_kib,6
+run3,EPYC 9V74,smaps,wild/b,bucket_256_kib_to_2_mib,8
+run3,EPYC 9V74,smaps,wild/b,bucket_2_to_4_mib,4
+run3,EPYC 9V74,smaps,wild/b,bucket_4_to_8_mib,596
+run3,EPYC 9V74,smaps,wild/b,bucket_ge_8_mib,3
+run3,EPYC 9V74,smaps,wild/x,total,619
+run3,EPYC 9V74,smaps,wild/x,resident,336
+run3,EPYC 9V74,smaps,wild/x,hg,23
+run3,EPYC 9V74,smaps,wild/x,nh,279
+run3,EPYC 9V74,smaps,wild/x,neither,317
+run3,EPYC 9V74,smaps,wild/x,bucket_lt_64_kib,24
+run3,EPYC 9V74,smaps,wild/x,bucket_64_to_256_kib,6
+run3,EPYC 9V74,smaps,wild/x,bucket_256_kib_to_2_mib,8
+run3,EPYC 9V74,smaps,wild/x,bucket_2_to_4_mib,4
+run3,EPYC 9V74,smaps,wild/x,bucket_4_to_8_mib,552
+run3,EPYC 9V74,smaps,wild/x,bucket_ge_8_mib,25
+run3,EPYC 9V74,smaps,wild/mi,total,41
+run3,EPYC 9V74,smaps,wild/mi,resident,36
+run3,EPYC 9V74,smaps,wild/mi,hg,1
+run3,EPYC 9V74,smaps,wild/mi,nh,2
+run3,EPYC 9V74,smaps,wild/mi,neither,38
+run3,EPYC 9V74,smaps,wild/mi,bucket_lt_64_kib,24
+run3,EPYC 9V74,smaps,wild/mi,bucket_64_to_256_kib,8
+run3,EPYC 9V74,smaps,wild/mi,bucket_256_kib_to_2_mib,6
+run3,EPYC 9V74,smaps,wild/mi,bucket_2_to_4_mib,2
+run3,EPYC 9V74,smaps,wild/mi,bucket_4_to_8_mib,0
+run3,EPYC 9V74,smaps,wild/mi,bucket_ge_8_mib,1
+run1,Xeon 6975P-C,smaps,phase/b,total,895
+run1,Xeon 6975P-C,smaps,phase/b,resident,463
+run1,Xeon 6975P-C,smaps,phase/b,hg,76
+run1,Xeon 6975P-C,smaps,phase/b,nh,353
+run1,Xeon 6975P-C,smaps,phase/b,neither,466
+run1,Xeon 6975P-C,smaps,phase/b,bucket_lt_64_kib,23
+run1,Xeon 6975P-C,smaps,phase/b,bucket_64_to_256_kib,8
+run1,Xeon 6975P-C,smaps,phase/b,bucket_256_kib_to_2_mib,6
+run1,Xeon 6975P-C,smaps,phase/b,bucket_2_to_4_mib,9
+run1,Xeon 6975P-C,smaps,phase/b,bucket_4_to_8_mib,848
+run1,Xeon 6975P-C,smaps,phase/b,bucket_ge_8_mib,1
+run1,Xeon 6975P-C,smaps,phase/x,total,851
+run1,Xeon 6975P-C,smaps,phase/x,resident,412
+run1,Xeon 6975P-C,smaps,phase/x,hg,25
+run1,Xeon 6975P-C,smaps,phase/x,nh,353
+run1,Xeon 6975P-C,smaps,phase/x,neither,473
+run1,Xeon 6975P-C,smaps,phase/x,bucket_lt_64_kib,24
+run1,Xeon 6975P-C,smaps,phase/x,bucket_64_to_256_kib,6
+run1,Xeon 6975P-C,smaps,phase/x,bucket_256_kib_to_2_mib,7
+run1,Xeon 6975P-C,smaps,phase/x,bucket_2_to_4_mib,166
+run1,Xeon 6975P-C,smaps,phase/x,bucket_4_to_8_mib,622
+run1,Xeon 6975P-C,smaps,phase/x,bucket_ge_8_mib,26
+run1,Xeon 6975P-C,smaps,phase/mi,total,40
+run1,Xeon 6975P-C,smaps,phase/mi,resident,35
+run1,Xeon 6975P-C,smaps,phase/mi,hg,1
+run1,Xeon 6975P-C,smaps,phase/mi,nh,2
+run1,Xeon 6975P-C,smaps,phase/mi,neither,37
+run1,Xeon 6975P-C,smaps,phase/mi,bucket_lt_64_kib,23
+run1,Xeon 6975P-C,smaps,phase/mi,bucket_64_to_256_kib,8
+run1,Xeon 6975P-C,smaps,phase/mi,bucket_256_kib_to_2_mib,6
+run1,Xeon 6975P-C,smaps,phase/mi,bucket_2_to_4_mib,2
+run1,Xeon 6975P-C,smaps,phase/mi,bucket_4_to_8_mib,0
+run1,Xeon 6975P-C,smaps,phase/mi,bucket_ge_8_mib,1
+run2,EPYC 7763,smaps,phase/b,total,976
+run2,EPYC 7763,smaps,phase/b,resident,463
+run2,EPYC 7763,smaps,phase/b,hg,76
+run2,EPYC 7763,smaps,phase/b,nh,353
+run2,EPYC 7763,smaps,phase/b,neither,547
+run2,EPYC 7763,smaps,phase/b,bucket_lt_64_kib,24
+run2,EPYC 7763,smaps,phase/b,bucket_64_to_256_kib,6
+run2,EPYC 7763,smaps,phase/b,bucket_256_kib_to_2_mib,7
+run2,EPYC 7763,smaps,phase/b,bucket_2_to_4_mib,171
+run2,EPYC 7763,smaps,phase/b,bucket_4_to_8_mib,767
+run2,EPYC 7763,smaps,phase/b,bucket_ge_8_mib,1
+run2,EPYC 7763,smaps,phase/x,total,851
+run2,EPYC 7763,smaps,phase/x,resident,412
+run2,EPYC 7763,smaps,phase/x,hg,25
+run2,EPYC 7763,smaps,phase/x,nh,353
+run2,EPYC 7763,smaps,phase/x,neither,473
+run2,EPYC 7763,smaps,phase/x,bucket_lt_64_kib,24
+run2,EPYC 7763,smaps,phase/x,bucket_64_to_256_kib,7
+run2,EPYC 7763,smaps,phase/x,bucket_256_kib_to_2_mib,6
+run2,EPYC 7763,smaps,phase/x,bucket_2_to_4_mib,166
+run2,EPYC 7763,smaps,phase/x,bucket_4_to_8_mib,622
+run2,EPYC 7763,smaps,phase/x,bucket_ge_8_mib,26
+run2,EPYC 7763,smaps,phase/mi,total,39
+run2,EPYC 7763,smaps,phase/mi,resident,34
+run2,EPYC 7763,smaps,phase/mi,hg,1
+run2,EPYC 7763,smaps,phase/mi,nh,2
+run2,EPYC 7763,smaps,phase/mi,neither,36
+run2,EPYC 7763,smaps,phase/mi,bucket_lt_64_kib,23
+run2,EPYC 7763,smaps,phase/mi,bucket_64_to_256_kib,7
+run2,EPYC 7763,smaps,phase/mi,bucket_256_kib_to_2_mib,6
+run2,EPYC 7763,smaps,phase/mi,bucket_2_to_4_mib,2
+run2,EPYC 7763,smaps,phase/mi,bucket_4_to_8_mib,0
+run2,EPYC 7763,smaps,phase/mi,bucket_ge_8_mib,1
+run3,EPYC 9V74,smaps,phase/b,total,895
+run3,EPYC 9V74,smaps,phase/b,resident,463
+run3,EPYC 9V74,smaps,phase/b,hg,76
+run3,EPYC 9V74,smaps,phase/b,nh,353
+run3,EPYC 9V74,smaps,phase/b,neither,466
+run3,EPYC 9V74,smaps,phase/b,bucket_lt_64_kib,24
+run3,EPYC 9V74,smaps,phase/b,bucket_64_to_256_kib,6
+run3,EPYC 9V74,smaps,phase/b,bucket_256_kib_to_2_mib,7
+run3,EPYC 9V74,smaps,phase/b,bucket_2_to_4_mib,9
+run3,EPYC 9V74,smaps,phase/b,bucket_4_to_8_mib,848
+run3,EPYC 9V74,smaps,phase/b,bucket_ge_8_mib,1
+run3,EPYC 9V74,smaps,phase/x,total,771
+run3,EPYC 9V74,smaps,phase/x,resident,412
+run3,EPYC 9V74,smaps,phase/x,hg,25
+run3,EPYC 9V74,smaps,phase/x,nh,353
+run3,EPYC 9V74,smaps,phase/x,neither,393
+run3,EPYC 9V74,smaps,phase/x,bucket_lt_64_kib,24
+run3,EPYC 9V74,smaps,phase/x,bucket_64_to_256_kib,6
+run3,EPYC 9V74,smaps,phase/x,bucket_256_kib_to_2_mib,8
+run3,EPYC 9V74,smaps,phase/x,bucket_2_to_4_mib,5
+run3,EPYC 9V74,smaps,phase/x,bucket_4_to_8_mib,702
+run3,EPYC 9V74,smaps,phase/x,bucket_ge_8_mib,26
+run3,EPYC 9V74,smaps,phase/mi,total,40
+run3,EPYC 9V74,smaps,phase/mi,resident,35
+run3,EPYC 9V74,smaps,phase/mi,hg,1
+run3,EPYC 9V74,smaps,phase/mi,nh,2
+run3,EPYC 9V74,smaps,phase/mi,neither,37
+run3,EPYC 9V74,smaps,phase/mi,bucket_lt_64_kib,23
+run3,EPYC 9V74,smaps,phase/mi,bucket_64_to_256_kib,8
+run3,EPYC 9V74,smaps,phase/mi,bucket_256_kib_to_2_mib,6
+run3,EPYC 9V74,smaps,phase/mi,bucket_2_to_4_mib,2
+run3,EPYC 9V74,smaps,phase/mi,bucket_4_to_8_mib,0
+run3,EPYC 9V74,smaps,phase/mi,bucket_ge_8_mib,1
+run1,Xeon 6975P-C,smaps,large/b,total,418
+run1,Xeon 6975P-C,smaps,large/b,resident,292
+run1,Xeon 6975P-C,smaps,large/b,hg,73
+run1,Xeon 6975P-C,smaps,large/b,nh,118
+run1,Xeon 6975P-C,smaps,large/b,neither,227
+run1,Xeon 6975P-C,smaps,large/b,bucket_lt_64_kib,24
+run1,Xeon 6975P-C,smaps,large/b,bucket_64_to_256_kib,7
+run1,Xeon 6975P-C,smaps,large/b,bucket_256_kib_to_2_mib,7
+run1,Xeon 6975P-C,smaps,large/b,bucket_2_to_4_mib,4
+run1,Xeon 6975P-C,smaps,large/b,bucket_4_to_8_mib,247
+run1,Xeon 6975P-C,smaps,large/b,bucket_ge_8_mib,129
+run1,Xeon 6975P-C,smaps,large/x,total,445
+run1,Xeon 6975P-C,smaps,large/x,resident,292
+run1,Xeon 6975P-C,smaps,large/x,hg,73
+run1,Xeon 6975P-C,smaps,large/x,nh,118
+run1,Xeon 6975P-C,smaps,large/x,neither,254
+run1,Xeon 6975P-C,smaps,large/x,bucket_lt_64_kib,24
+run1,Xeon 6975P-C,smaps,large/x,bucket_64_to_256_kib,7
+run1,Xeon 6975P-C,smaps,large/x,bucket_256_kib_to_2_mib,7
+run1,Xeon 6975P-C,smaps,large/x,bucket_2_to_4_mib,58
+run1,Xeon 6975P-C,smaps,large/x,bucket_4_to_8_mib,221
+run1,Xeon 6975P-C,smaps,large/x,bucket_ge_8_mib,128
+run1,Xeon 6975P-C,smaps,large/mi,total,41
+run1,Xeon 6975P-C,smaps,large/mi,resident,36
+run1,Xeon 6975P-C,smaps,large/mi,hg,2
+run1,Xeon 6975P-C,smaps,large/mi,nh,2
+run1,Xeon 6975P-C,smaps,large/mi,neither,37
+run1,Xeon 6975P-C,smaps,large/mi,bucket_lt_64_kib,24
+run1,Xeon 6975P-C,smaps,large/mi,bucket_64_to_256_kib,7
+run1,Xeon 6975P-C,smaps,large/mi,bucket_256_kib_to_2_mib,6
+run1,Xeon 6975P-C,smaps,large/mi,bucket_2_to_4_mib,2
+run1,Xeon 6975P-C,smaps,large/mi,bucket_4_to_8_mib,0
+run1,Xeon 6975P-C,smaps,large/mi,bucket_ge_8_mib,2
+run2,EPYC 7763,smaps,large/b,total,447
+run2,EPYC 7763,smaps,large/b,resident,292
+run2,EPYC 7763,smaps,large/b,hg,73
+run2,EPYC 7763,smaps,large/b,nh,118
+run2,EPYC 7763,smaps,large/b,neither,256
+run2,EPYC 7763,smaps,large/b,bucket_lt_64_kib,24
+run2,EPYC 7763,smaps,large/b,bucket_64_to_256_kib,8
+run2,EPYC 7763,smaps,large/b,bucket_256_kib_to_2_mib,6
+run2,EPYC 7763,smaps,large/b,bucket_2_to_4_mib,52
+run2,EPYC 7763,smaps,large/b,bucket_4_to_8_mib,234
+run2,EPYC 7763,smaps,large/b,bucket_ge_8_mib,123
+run2,EPYC 7763,smaps,large/x,total,410
+run2,EPYC 7763,smaps,large/x,resident,289
+run2,EPYC 7763,smaps,large/x,hg,70
+run2,EPYC 7763,smaps,large/x,nh,118
+run2,EPYC 7763,smaps,large/x,neither,222
+run2,EPYC 7763,smaps,large/x,bucket_lt_64_kib,24
+run2,EPYC 7763,smaps,large/x,bucket_64_to_256_kib,8
+run2,EPYC 7763,smaps,large/x,bucket_256_kib_to_2_mib,6
+run2,EPYC 7763,smaps,large/x,bucket_2_to_4_mib,4
+run2,EPYC 7763,smaps,large/x,bucket_4_to_8_mib,237
+run2,EPYC 7763,smaps,large/x,bucket_ge_8_mib,131
+run2,EPYC 7763,smaps,large/mi,total,41
+run2,EPYC 7763,smaps,large/mi,resident,36
+run2,EPYC 7763,smaps,large/mi,hg,2
+run2,EPYC 7763,smaps,large/mi,nh,2
+run2,EPYC 7763,smaps,large/mi,neither,37
+run2,EPYC 7763,smaps,large/mi,bucket_lt_64_kib,24
+run2,EPYC 7763,smaps,large/mi,bucket_64_to_256_kib,7
+run2,EPYC 7763,smaps,large/mi,bucket_256_kib_to_2_mib,6
+run2,EPYC 7763,smaps,large/mi,bucket_2_to_4_mib,2
+run2,EPYC 7763,smaps,large/mi,bucket_4_to_8_mib,0
+run2,EPYC 7763,smaps,large/mi,bucket_ge_8_mib,2
+run3,EPYC 9V74,smaps,large/b,total,447
+run3,EPYC 9V74,smaps,large/b,resident,292
+run3,EPYC 9V74,smaps,large/b,hg,73
+run3,EPYC 9V74,smaps,large/b,nh,118
+run3,EPYC 9V74,smaps,large/b,neither,256
+run3,EPYC 9V74,smaps,large/b,bucket_lt_64_kib,24
+run3,EPYC 9V74,smaps,large/b,bucket_64_to_256_kib,6
+run3,EPYC 9V74,smaps,large/b,bucket_256_kib_to_2_mib,8
+run3,EPYC 9V74,smaps,large/b,bucket_2_to_4_mib,52
+run3,EPYC 9V74,smaps,large/b,bucket_4_to_8_mib,234
+run3,EPYC 9V74,smaps,large/b,bucket_ge_8_mib,123
+run3,EPYC 9V74,smaps,large/x,total,410
+run3,EPYC 9V74,smaps,large/x,resident,289
+run3,EPYC 9V74,smaps,large/x,hg,70
+run3,EPYC 9V74,smaps,large/x,nh,118
+run3,EPYC 9V74,smaps,large/x,neither,222
+run3,EPYC 9V74,smaps,large/x,bucket_lt_64_kib,24
+run3,EPYC 9V74,smaps,large/x,bucket_64_to_256_kib,8
+run3,EPYC 9V74,smaps,large/x,bucket_256_kib_to_2_mib,6
+run3,EPYC 9V74,smaps,large/x,bucket_2_to_4_mib,4
+run3,EPYC 9V74,smaps,large/x,bucket_4_to_8_mib,237
+run3,EPYC 9V74,smaps,large/x,bucket_ge_8_mib,131
+run3,EPYC 9V74,smaps,large/mi,total,41
+run3,EPYC 9V74,smaps,large/mi,resident,36
+run3,EPYC 9V74,smaps,large/mi,hg,2
+run3,EPYC 9V74,smaps,large/mi,nh,2
+run3,EPYC 9V74,smaps,large/mi,neither,37
+run3,EPYC 9V74,smaps,large/mi,bucket_lt_64_kib,24
+run3,EPYC 9V74,smaps,large/mi,bucket_64_to_256_kib,7
+run3,EPYC 9V74,smaps,large/mi,bucket_256_kib_to_2_mib,6
+run3,EPYC 9V74,smaps,large/mi,bucket_2_to_4_mib,2
+run3,EPYC 9V74,smaps,large/mi,bucket_4_to_8_mib,0
+run3,EPYC 9V74,smaps,large/mi,bucket_ge_8_mib,2
+all,all,vma_claim,grow64,x_over_b,113/659=0.171; 114/662=0.172; 114/661=0.172
+all,all,vma_claim,growmix,x_over_b,80/699=0.114; 81/700=0.116; 81/700=0.116
+all,all,vma_claim,regrow,x_over_b,64/371=0.173; 65/373=0.174; 65/372=0.175

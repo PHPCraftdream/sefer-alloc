@@ -1,0 +1,12 @@
+vb-grow64-s0.03125 ==5265== Collected : 154332223
+vx-grow64-s0.03125 ==5276== Collected : 145837877
+vb-growmix-s0.03125 ==5287== Collected : 23944803
+vx-growmix-s0.03125 ==5299== Collected : 23359791
+vb-regrow-s0.03125 ==5311== Collected : 14306358
+vx-regrow-s0.03125 ==5322== Collected : 14071829
+vb-grow64-s0.25 ==5333== Collected : 1259460463
+vx-grow64-s0.25 ==5345== Collected : 1180383433
+vb-growmix-s0.25 ==5356== Collected : 198076610
+vx-growmix-s0.25 ==5367== Collected : 193919921
+vb-regrow-s0.25 ==5379== Collected : 114461769
+vx-regrow-s0.25 ==5390== Collected : 108904631
