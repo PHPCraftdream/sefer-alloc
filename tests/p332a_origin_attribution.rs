@@ -3,7 +3,8 @@
 //! origin each fresh Large mapping is attributed to, via the per-origin
 //! fresh-advice counters:
 //! - ordinary allocation => `Alloc`;
-//! - in-place Large growth and large-cache reuse => NO advice attempt at all;
+//! - in-place Large growth and a large-cache hit => NO advice attempt at all
+//!   (a cache miss is a fresh `Alloc` mapping and makes exactly one);
 //! - Large realloc move and the move-to-Large realloc leg => `ReallocMove`
 //!   (the actual HeapCore `try_promote_to_large` promotion is exercised
 //!   separately in `tests/p332a_medium_promotion_reallocmove.rs`);
@@ -108,47 +109,52 @@ fn fresh_large_origins_are_attributed_per_path() {
         now
     };
 
-    // (d) Large-cache reuse: free the 8 MiB span and allocate 8 MiB again —
-    // the cache HIT must serve it without any fresh advice attempt (a hit
-    // never reaches the advice path), proven by the hit counter moving while
-    // the origin counters stand still.
+    // (d) Large-cache reuse: free the 8 MiB span and allocate 8 MiB again. A
+    // cache HIT never reaches the advice path (zero attempts on any origin);
+    // a MISS is a fresh `Alloc`-origin mapping (exactly one attempt). Which of
+    // the two happens depends on the cache policy of the feature row (under
+    // `large-cache-adaptive` slot admission is learned, so the first reuse can
+    // miss), so the hit counter selects the expected delta and both outcomes
+    // are pinned: a hit with advice, or a miss attributed to the wrong origin,
+    // fails here.
     let hits_before = core.dbg_large_cache_hits();
     // SAFETY: `p3` holds 8 MiB bytes allocated with `l8`.
     unsafe { core.dealloc(p3, l8) };
     let p4 = core.alloc(l8);
     assert!(!p4.is_null());
-    assert_eq!(
-        core.dbg_large_cache_hits() - hits_before,
-        1,
-        "the reuse must be a cache hit"
-    );
+    let reuse_hit = core.dbg_large_cache_hits() - hits_before;
+    assert!(reuse_hit <= 1, "one allocation cannot hit twice");
     let now = ThpRuntime::dbg_fresh_advice_telemetry();
-    assert_eq!(now[0][0] - t[0][0], 0, "cache hit: no Alloc attempt");
-    assert_eq!(now[1][0] - t[1][0], 0, "cache hit: no ReallocMove attempt");
+    let fresh = if reuse_hit == 1 { 0 } else { 1 };
+    assert_eq!(
+        now[0][0] - t[0][0],
+        fresh,
+        "reuse: a hit makes no Alloc attempt, a miss exactly one"
+    );
+    assert_eq!(now[1][0] - t[1][0], 0, "reuse: no ReallocMove attempt");
     let hits_after_reuse = core.dbg_large_cache_hits();
+    let t = now;
 
-    // (d2) Freshness drain — deterministic, no accidental reuse: step (c)'s
-    // move leg freed a ~4 MiB usable span that the unbounded cache retained.
-    // A 2 MiB request's usable span best-fits that entry (it is the ONLY
-    // cached span here: the 8 MiB entry was consumed by step (d)'s own hit),
-    // so this drain allocation deterministically cache-HITS it out of the
-    // cache and STAYS LIVE — making the (e) move leg below a genuinely FRESH
-    // mapping instead of an accidental cache hit (hits never reach the
-    // advice path, so an accidental hit would silently zero the ReallocMove
-    // delta (e) asserts). The drain itself must move the hit counter: that
-    // pins the entry as consumed, so (e)'s freshness does not depend on
-    // eviction timing. The drain hit is asserted to emit no advice of any
-    // origin, exactly like (d).
+    // (d2) Freshness drain: step (c)'s move leg freed a ~4 MiB usable span
+    // that the cache may have retained. A 2 MiB request's usable span
+    // best-fits that entry, so this allocation consumes it (a hit, zero
+    // attempts) and STAYS LIVE; if the cache did not retain it, the request
+    // is a fresh `Alloc`-origin mapping (one attempt). Either way no cached
+    // span fits a 2 MiB request afterwards, so the (e) move leg below is a
+    // genuinely FRESH mapping (a hit never reaches the advice path and would
+    // silently zero the `ReallocMove` delta (e) asserts).
     let drain = core.alloc(l1);
     assert!(!drain.is_null());
-    assert_eq!(
-        core.dbg_large_cache_hits() - hits_after_reuse,
-        1,
-        "the drain must consume the step-(c) cached span via a hit"
-    );
+    let drain_hit = core.dbg_large_cache_hits() - hits_after_reuse;
+    assert!(drain_hit <= 1, "one allocation cannot hit twice");
     let now = ThpRuntime::dbg_fresh_advice_telemetry();
-    assert_eq!(now[0][0] - t[0][0], 0, "drain hit: no Alloc attempt");
-    assert_eq!(now[1][0] - t[1][0], 0, "drain hit: no ReallocMove attempt");
+    let fresh = if drain_hit == 1 { 0 } else { 1 };
+    assert_eq!(
+        now[0][0] - t[0][0],
+        fresh,
+        "drain: a hit makes no Alloc attempt, a miss exactly one"
+    );
+    assert_eq!(now[1][0] - t[1][0], 0, "drain: no ReallocMove attempt");
 
     // (e) Move-to-Large realloc (4 KiB small block grown to 2 MiB: above the
     // published 1 MiB minimum so advice is eligible, Large-classified

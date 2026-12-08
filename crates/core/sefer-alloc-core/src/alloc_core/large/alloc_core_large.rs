@@ -560,7 +560,6 @@ impl AllocCore {
     /// by the null-convention noted there (unobservable: the caller only
     /// consults the bool for non-null).
     #[allow(unsafe_code)] // R25-1: item-scoped; owner-constructed fresh-segment unsafe blocks below.
-    #[cfg_attr(feature = "numa-aware", allow(unused_variables))] // `origin` only feeds the non-NUMA fresh advice call.
     #[cfg_attr(
         not(all(feature = "alloc-decommit", not(feature = "numa-aware"))),
         allow(unused_variables)
