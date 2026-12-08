@@ -231,6 +231,25 @@ impl HeapCore {
         crate::alloc_core::AllocCore::dbg_large_sidecar_slot_inspections()
     }
 
+    /// TEST/DIAGNOSTIC (task #332 stage A, review correction C): process-wide
+    /// count of `HeapCore::realloc_move_leg_large_drain` ENTRIES — negative
+    /// control for `tests/p332a_realloc_move_leg_large_drain.rs` (the shared
+    /// slot-inspections counter cannot attribute a drain delta to the
+    /// move-leg helper; this entry counter can). See
+    /// `REALLOC_MOVE_LEG_LARGE_DRAIN_CALLS` (free/dealloc.rs). Relaxed load —
+    /// diagnostic only.
+    #[doc(hidden)]
+    #[cfg(all(
+        feature = "internals",
+        feature = "bench-internals",
+        feature = "alloc-xthread"
+    ))]
+    #[must_use]
+    pub fn dbg_realloc_move_leg_large_drain_calls() -> u64 {
+        crate::registry::heap_core::free::dealloc::REALLOC_MOVE_LEG_LARGE_DRAIN_CALLS
+            .load(core::sync::atomic::Ordering::Relaxed)
+    }
+
     /// TEST-ONLY (B4 DP-3): number of full magazines parked in the depot for
     /// class `c` — the floor plus, under G1-K7, the overflow ring; 0 for an
     /// unbound heap or a class outside the depot.

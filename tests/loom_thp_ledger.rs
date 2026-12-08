@@ -55,6 +55,12 @@ mod thp_advice_outcome;
 #[path = "../crates/core/sefer-policy/src/policy/large_thp_runtime/thp_budget_ledger.rs"]
 mod thp_budget_ledger;
 #[allow(dead_code)]
+#[path = "../crates/core/sefer-policy/src/policy/large_thp_runtime/state/thp_extent.rs"]
+mod thp_extent;
+#[allow(dead_code)]
+#[path = "../crates/core/sefer-policy/src/policy/large_thp_runtime/state/thp_origins.rs"]
+mod thp_origins;
+#[allow(dead_code)]
 #[path = "../crates/core/sefer-policy/src/policy/large_thp_runtime/thp_tuple.rs"]
 mod thp_tuple;
 
@@ -75,6 +81,8 @@ mod policy {
         pub(crate) mod thp_advice_outcome {
             pub(crate) use crate::thp_advice_outcome::ThpAdviceOutcome;
         }
+        pub(crate) use crate::thp_extent::ThpExtent;
+        pub(crate) use crate::thp_origins::ThpOrigins;
         pub(crate) use crate::thp_tuple::ThpTuple;
     }
 }

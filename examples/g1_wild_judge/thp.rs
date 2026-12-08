@@ -37,7 +37,9 @@
 //! each tuple is `{mode, min_bytes, budget_bytes, gradient}` (Debug renders
 //! of public config types only — no secrets).
 
-use sefer_alloc::alloc_core::policy::large_thp_runtime::{ThpRuntime, ThpTuple};
+use sefer_alloc::alloc_core::policy::large_thp_runtime::{
+    ThpExtent, ThpOrigins, ThpRuntime, ThpTuple,
+};
 use sefer_alloc::registry::config_conflicts_total;
 use sefer_alloc::{LargeCacheConfig, LargeThpGradient, LargeThpMode};
 
@@ -136,6 +138,8 @@ pub fn verify_and_json(
         min_bytes: requested_min_bytes,
         budget_bytes: REQUESTED_BUDGET_BYTES,
         gradient: REQUESTED_GRADIENT,
+        extent: ThpExtent::PayloadPrefix,
+        origins: ThpOrigins::Both,
     };
     let resolved = config.dbg_resolved_thp_tuple();
     let process = ThpRuntime::current();

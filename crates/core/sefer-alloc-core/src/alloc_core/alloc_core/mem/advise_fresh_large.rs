@@ -5,7 +5,9 @@ use crate::alloc_core::config::policy::large_thp::{LargeThpMode, LargeThpRequest
 use crate::alloc_core::os::Segment;
 #[cfg(not(feature = "exact-span-large"))]
 use crate::alloc_core::os::SEGMENT;
-use crate::alloc_core::policy::large_thp_runtime::{ThpAdvice, ThpAdviceOutcome, ThpRuntime};
+use crate::alloc_core::policy::large_thp_runtime::{
+    ReservationOrigin, ThpAdvice, ThpAdviceOutcome, ThpExtent, ThpOrigins, ThpRuntime,
+};
 
 /// Round the minimum eligible request to the same usable-span geometry as
 /// `alloc_large`. An unrepresentable span cannot be allocated, so callers may
@@ -79,11 +81,29 @@ pub(crate) fn advise_fresh_large(
     usable_span: usize,
     payload_end: usize,
     reserved_capacity: usize,
+    origin: ReservationOrigin,
 ) -> (usize, u64) {
+    // Unsupported platforms exit FIRST, before any `ThpRuntime::current()`
+    // read or origin filter: non-Linux/non-Android never touch the policy
+    // atomics at all and do nothing.
     if !cfg!(any(target_os = "linux", target_os = "android")) {
         return (0, 0);
     }
+    // Task #332 stage A: the origin is EXPLICITLY threaded by the caller —
+    // never inferred from size or pointer. Filter it (via the resolved
+    // tuple's origins) BEFORE any branch that would touch the mapping (the
+    // Off/min NOHUGEPAGE pins below) or issue a positive hint: a disallowed
+    // origin attempts neither advice call and returns without any accounting
+    // effect (no ledger mutation, no pin, no diagnostic record).
     let tuple = ThpRuntime::current();
+    let origin_allowed = match tuple.origins {
+        ThpOrigins::Both => true,
+        ThpOrigins::AllocOnly => origin == ReservationOrigin::Alloc,
+        ThpOrigins::ReallocMoveOnly => origin == ReservationOrigin::ReallocMove,
+    };
+    if !origin_allowed {
+        return (0, 0);
+    }
     // Unpublished reads use defaults; later AllocCore publication cannot revise this VMA policy.
     #[cfg(feature = "bench-internals")]
     let capture_geometry = (
@@ -150,7 +170,17 @@ pub(crate) fn advise_fresh_large(
     } else {
         ThpAdvice::share_for(&tuple, request_size)
     };
-    let advised_span = payload_end.min(usable_span);
+    // Task #332 stage A: `ThpExtent` selects which prefix is fed into the
+    // pure geometry. `PayloadPrefix` (the default) keeps the existing
+    // `min(payload_end, usable_span)` clamp; `UsablePrefix` uses exactly the
+    // usable span, including the rounding slack of the final huge page.
+    // `ThpAdvice::extent` still clamps to the span and the budget remainder,
+    // rounds DOWN to the 2 MiB granule, and never extends to
+    // `reserved_capacity`.
+    let advised_span = match tuple.extent {
+        ThpExtent::PayloadPrefix => payload_end.min(usable_span),
+        ThpExtent::UsablePrefix => usable_span,
+    };
     let want = ThpAdvice::extent(advised_span, share, None, aligned_vmem::page_size());
     if want == 0 {
         return (0, 0);
@@ -166,6 +196,11 @@ pub(crate) fn advise_fresh_large(
     } else {
         want
     };
+    // Task #332 stage A: record the positive-advice attempt with the
+    // submitted bytes = the exact length requested from the advice wrapper
+    // (`given`, after budget reservation), counted at attempt time before the
+    // outcome (wrapper-level: not necessarily a kernel entry).
+    ThpRuntime::note_fresh_advice_attempt(origin, given);
     match ThpAdvice::classify(segment.try_advise_huge_pages_range(0, given)) {
         ThpAdviceOutcome::Accepted(n) => {
             ThpRuntime::note_advised(n);

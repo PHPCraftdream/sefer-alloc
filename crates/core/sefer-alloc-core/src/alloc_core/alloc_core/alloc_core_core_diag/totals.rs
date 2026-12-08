@@ -128,6 +128,23 @@ impl AllocCore {
         crate::alloc_core::policy::large_thp_runtime::ThpRuntime::current()
     }
 
+    /// Task #332 stage A: per-origin positive fresh-advice telemetry,
+    /// `[origin][field]` order — `[..][0]` = syscall attempts, `[..][1]` =
+    /// submitted bytes. Index 0 = `Alloc`, 1 = `ReallocMove`. Read-only
+    /// passthrough of the `ThpRuntime` reader; independent Relaxed loads,
+    /// not a coherent snapshot.
+    #[doc(hidden)]
+    #[cfg(all(
+        feature = "bench-internals",
+        feature = "internals",
+        feature = "alloc-decommit",
+        not(feature = "numa-aware")
+    ))]
+    #[must_use]
+    pub fn dbg_thp_fresh_advice_telemetry() -> [[u64; 2]; 2] {
+        crate::alloc_core::policy::large_thp_runtime::ThpRuntime::dbg_fresh_advice_telemetry()
+    }
+
     /// J13b: large-THP tuple publications that conflicted with the published tuple.
     #[doc(hidden)]
     #[cfg(all(

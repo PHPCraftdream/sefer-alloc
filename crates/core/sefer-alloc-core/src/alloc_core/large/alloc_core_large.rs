@@ -30,6 +30,7 @@ use crate::alloc_core::alloc_core::LARGE_CACHE_SIZE_FACTOR;
     not(feature = "numa-aware")
 ))]
 use crate::alloc_core::config::policy::large_thp_runtime::ThpRuntime;
+use crate::alloc_core::policy::large_thp_runtime::ReservationOrigin;
 #[cfg(feature = "internals")]
 use core::sync::atomic::Ordering;
 // R1-08: `CachedLarge` is constructed only inside `reclaim_large_segment`,
@@ -242,7 +243,13 @@ impl AllocCore {
     /// required for soundness here, only for a non-null result.
     #[inline]
     #[doc(hidden)] // P2.2: widened from `pub(crate)` so root heap_core callers compile (E0624).
-    pub unsafe fn alloc_large(&mut self, size: usize, align: usize) -> (*mut u8, bool) {
+    pub unsafe fn alloc_large(
+        &mut self,
+        size: usize,
+        align: usize,
+        origin: ReservationOrigin,
+    ) -> (*mut u8, bool) {
+        // Task #332 stage A: `origin` is threaded explicitly (never inferred);
         // R6-CR-3: injected OOM — concede null without touching metadata so a
         // test can drive the realloc move-leg failure path.
         #[cfg(feature = "internals")]
@@ -398,7 +405,7 @@ impl AllocCore {
                             slot.reservation,
                             slot.reservation_len,
                         );
-                        return self.alloc_large_slow(size, align, usable, hdr_aligned);
+                        return self.alloc_large_slow(size, align, usable, hdr_aligned, origin);
                     }
                 };
                 // Update the byte-budget counter: this slot is leaving the cache.
@@ -492,7 +499,7 @@ impl AllocCore {
                             slot.reservation,
                             slot.reservation_len,
                         );
-                        return self.alloc_large_slow(size, align, usable, hdr_aligned);
+                        return self.alloc_large_slow(size, align, usable, hdr_aligned, origin);
                     }
                 };
                 // Store the registry-derived segment id after registration;
@@ -538,13 +545,12 @@ impl AllocCore {
             self.large_cache_note_miss(usable);
         }
 
-        self.alloc_large_slow(size, align, usable, hdr_aligned)
+        self.alloc_large_slow(size, align, usable, hdr_aligned, origin)
     }
 
     /// The slow (OS round-trip) path for `alloc_large` — called when the
-    /// `large_cache` has no matching entry. Factored out so the cache-hit path
-    /// can call `return self.alloc_large_slow(...)` cleanly when the table is
-    /// full (avoiding a goto / code-duplication).
+    /// `large_cache` has no matching entry (lets the cache-hit path `return
+    /// self.alloc_large_slow(...)` cleanly when the table is full).
     ///
     /// Every successful path here does a genuinely fresh
     /// `Segment::reserve`/`numa::reserve_aligned_on_node` reservation, so the
@@ -554,12 +560,17 @@ impl AllocCore {
     /// by the null-convention noted there (unobservable: the caller only
     /// consults the bool for non-null).
     #[allow(unsafe_code)] // R25-1: item-scoped; owner-constructed fresh-segment unsafe blocks below.
+    #[cfg_attr(
+        not(all(feature = "alloc-decommit", not(feature = "numa-aware"))),
+        allow(unused_variables)
+    )] // `origin` feeds only `advise_fresh_large`, which is cfg'd to `alloc-decommit` + non-NUMA.
     fn alloc_large_slow(
         &mut self,
         size: usize,
         align: usize,
         usable: usize,
         hdr_aligned: usize,
+        origin: ReservationOrigin,
     ) -> (*mut u8, bool) {
         // Phase C (numa-aware): steer the large segment to the calling thread's
         // NUMA node, same as for small segments. R11-5: cached accessor.
@@ -733,6 +744,7 @@ impl AllocCore {
                     usable,
                     hdr_aligned + size,
                     reserved_capacity_target,
+                    origin,
                 );
                 #[cfg(not(all(feature = "alloc-decommit", not(feature = "numa-aware"))))]
                 let (thp_charge, thp_observation) = (0usize, 0u64);

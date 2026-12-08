@@ -4,6 +4,7 @@
 //! Packed layout (`pack`/`try_unpack`):
 //! - `w0` = `FORMAT_TAG` (bits 56..64, never zero) | mode (bits 0..2) |
 //!   curve (2..4) | down shift (4..9) | up shift (9..14) | mean shift (14..19)
+//!   | extent (bit 19) | inverted origin-presence flags (bits 20..22)
 //! - `w1` = anchor (high 32) | floor (low 32)
 //! - `w2` = gain numerator (high 32) | gain denominator (low 32)
 //! - `w3` = minimum block bytes, `w4` = budget bytes (0 = unlimited)
@@ -12,6 +13,7 @@
 //! [`LargeThpGradient::custom`], so a decoded tuple is always valid.
 
 use crate::policy::large_thp::{LargeThpCurve, LargeThpGradient, LargeThpMode};
+use crate::policy::large_thp_runtime::{ThpExtent, ThpOrigins};
 
 /// Resolved large-THP tuple; see the module doc for the packed layout.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
@@ -25,6 +27,11 @@ pub struct ThpTuple {
     pub budget_bytes: usize,
     /// Learning parameters used by `Auto`.
     pub gradient: LargeThpGradient,
+    /// Which byte range of the mapping the advice covers (default
+    /// `PayloadPrefix`).
+    pub extent: ThpExtent,
+    /// Which allocator paths may advise (default `Both`).
+    pub origins: ThpOrigins,
 }
 
 // Live under the decommit non-NUMA mechanism gate (publication cell, config
@@ -57,9 +64,53 @@ impl ThpTuple {
         min_bytes: Self::DEFAULT_MIN_BYTES,
         budget_bytes: 0,
         gradient: LargeThpGradient::CAUTIOUS,
+        extent: ThpExtent::PayloadPrefix,
+        origins: ThpOrigins::Both,
     };
 
     const TAG_SHIFT: u32 = 56;
+
+    /// Word-0 extent field: `w0` bit 19, `0` = `PayloadPrefix`.
+    const EXTENT_SHIFT: u32 = 19;
+    /// Word-0 origin field: `w0` bits 20..22, INVERTED presence flags —
+    /// bit 0 set = fresh-allocation origin ABSENT, bit 1 set = realloc-move
+    /// origin ABSENT; zero bits mean `Both`. `0b11` (no origin at all) is
+    /// invalid and rejected on decode.
+    const ORIGINS_SHIFT: u32 = 20;
+    /// Inclusive-exclusive upper bound of the word-0 policy fields.
+    const POLICY_END_SHIFT: u32 = 22;
+
+    const fn extent_code(extent: ThpExtent) -> u64 {
+        match extent {
+            ThpExtent::PayloadPrefix => 0,
+            ThpExtent::UsablePrefix => 1,
+        }
+    }
+
+    const fn origins_code(origins: ThpOrigins) -> u64 {
+        match origins {
+            ThpOrigins::Both => 0b00,
+            ThpOrigins::AllocOnly => 0b10,
+            ThpOrigins::ReallocMoveOnly => 0b01,
+        }
+    }
+
+    const fn extent_from(code: u64) -> Option<ThpExtent> {
+        match code {
+            0 => Some(ThpExtent::PayloadPrefix),
+            1 => Some(ThpExtent::UsablePrefix),
+            _ => None,
+        }
+    }
+
+    const fn origins_from(code: u64) -> Option<ThpOrigins> {
+        match code {
+            0b00 => Some(ThpOrigins::Both),
+            0b01 => Some(ThpOrigins::ReallocMoveOnly),
+            0b10 => Some(ThpOrigins::AllocOnly),
+            _ => None,
+        }
+    }
 
     const fn mode_code(mode: LargeThpMode) -> u64 {
         match mode {
@@ -104,7 +155,9 @@ impl ThpTuple {
             | (Self::curve_code(g.curve()) << 2)
             | ((g.down_shift() as u64) << 4)
             | ((g.up_shift() as u64) << 9)
-            | ((g.mean_shift() as u64) << 14);
+            | ((g.mean_shift() as u64) << 14)
+            | (Self::extent_code(self.extent) << Self::EXTENT_SHIFT)
+            | (Self::origins_code(self.origins) << Self::ORIGINS_SHIFT);
         let w1 = ((g.anchor_raw() as u64) << 32) | g.floor_raw() as u64;
         let w2 = ((g.gain_num() as u64) << 32) | g.gain_den() as u64;
         [w0, w1, w2, self.min_bytes as u64, self.budget_bytes as u64]
@@ -126,6 +179,20 @@ impl ThpTuple {
             Some(c) => c,
             None => return None,
         };
+        let extent = match Self::extent_from((w0 >> Self::EXTENT_SHIFT) & 1) {
+            Some(e) => e,
+            None => return None,
+        };
+        let origins = match Self::origins_from((w0 >> Self::ORIGINS_SHIFT) & 0b11) {
+            Some(o) => o,
+            None => return None,
+        };
+        // Strict: the remaining reserved policy bits (22..56) must be zero.
+        if (w0 >> Self::POLICY_END_SHIFT) & ((1 << (Self::TAG_SHIFT - Self::POLICY_END_SHIFT)) - 1)
+            != 0
+        {
+            return None;
+        }
         let gradient = LargeThpGradient::custom(
             ((w0 >> 4) & 0x1F) as u32,
             ((w0 >> 9) & 0x1F) as u32,
@@ -141,6 +208,8 @@ impl ThpTuple {
             min_bytes: Self::to_usize(w[3]),
             budget_bytes: Self::to_usize(w[4]),
             gradient,
+            extent,
+            origins,
         })
     }
 

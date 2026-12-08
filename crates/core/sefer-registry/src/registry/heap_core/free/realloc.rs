@@ -387,7 +387,47 @@ impl HeapCore {
                     Ok(l) => l,
                     Err(_) => return core::ptr::null_mut(),
                 };
-                let new_ptr = self.alloc(new_layout);
+                // Task #332 stage A (corrected): classify ONCE. A
+                // Large-classified destination is a fresh Large mapping born
+                // of this realloc's own move — route through the cold,
+                // dedicated move helper (`ReservationOrigin::ReallocMove`)
+                // without adding a branch or argument to the Small fast path
+                // of `alloc`. The A1 terminal large-sidecar ingress drain
+                // already ran above for exactly this Large-classified
+                // destination, so no magazine behavior is lost by bypassing
+                // `HeapCore::alloc`. A Small/medium destination takes the
+                // existing known-class route (`alloc_with_class`) with the
+                // single classification computed here — no second classify.
+                // Review correction C: the OLD own move routed the
+                // Large-classified destination through `HeapCore::alloc`,
+                // whose Large leg ran a SECOND terminal large-sidecar-ingress
+                // drain after the early A1 sweep above (bounded
+                // cursor-changing sweep under `fastbin`; a full sweep without
+                // it). `alloc_large_move_leg` bypasses `HeapCore::alloc`, so
+                // the exact same drain (same predicate, `alloc-xthread` cfg,
+                // bounded/full policy) runs here via
+                // `realloc_move_leg_large_drain`. A Small/medium destination
+                // skips it — `HeapCore::alloc` would not have drained either.
+                let class = crate::alloc_core::size_classes::SizeClasses::class_for(
+                    new_size.max(crate::alloc_core::size_classes::MIN_BLOCK),
+                    old_layout.align(),
+                );
+                #[cfg(feature = "alloc-xthread")]
+                if class.is_none() {
+                    self.realloc_move_leg_large_drain();
+                }
+                let new_ptr = if class.is_none() {
+                    // SAFETY (`AllocCore::alloc_large_move_leg` # Safety):
+                    // `new_layout` was validated just above, so
+                    // (`new_size`, `old_layout.align()`) is `Layout`-valid
+                    // with a power-of-two align.
+                    #[allow(unsafe_code)] // P2.2: item-scoped; move-leg contract above.
+                    unsafe {
+                        self.core.alloc_large_move_leg(new_size, old_layout.align())
+                    }
+                } else {
+                    self.alloc_with_class(new_layout, class)
+                };
                 if new_ptr.is_null() {
                     // R6-CR-3: a Large SHRINK whose move leg failed to allocate must not
                     // concede OOM: keeping the block in place is always possible (the
@@ -641,7 +681,38 @@ impl HeapCore {
                 Ok(l) => l,
                 Err(_) => return core::ptr::null_mut(),
             };
-            let new_ptr = self.alloc(new_layout);
+            // Task #332 stage A (corrected): the foreign move leg, classify
+            // ONCE. A Large-classified destination routes through the cold
+            // move helper (`ReservationOrigin::ReallocMove`); a
+            // Small/medium destination keeps the existing known-class route
+            // (`alloc_with_class`) with the single classification computed
+            // here — no second classify and no `HeapCore::alloc` re-entry.
+            // Drain policy (review correction C): `HeapCore::alloc`'s Large
+            // leg would drain the terminal large-sidecar ingress via
+            // `drain_large_before_alloc` — a BOUNDED sweep under `fastbin`,
+            // a full sweep otherwise — and the move leg preserves EXACTLY
+            // that policy via `realloc_move_leg_large_drain`
+            // (free/dealloc.rs), same predicate and `alloc-xthread` cfg.
+            let class = crate::alloc_core::size_classes::SizeClasses::class_for(
+                new_size.max(crate::alloc_core::size_classes::MIN_BLOCK),
+                old_layout.align(),
+            );
+            #[cfg(feature = "alloc-xthread")]
+            if class.is_none() {
+                self.realloc_move_leg_large_drain();
+            }
+            let new_ptr = if class.is_none() {
+                // SAFETY (`AllocCore::alloc_large_move_leg` # Safety):
+                // `new_layout` was validated just above, so (`new_size`,
+                // `old_layout.align()`) is `Layout`-valid with a power-of-two
+                // align.
+                #[allow(unsafe_code)] // P2.2: item-scoped; move-leg contract above.
+                unsafe {
+                    self.core.alloc_large_move_leg(new_size, old_layout.align())
+                }
+            } else {
+                self.alloc_with_class(new_layout, class)
+            };
             if new_ptr.is_null() {
                 return core::ptr::null_mut();
             }
@@ -834,8 +905,17 @@ impl HeapCore {
         // succeeds under this function's `Layout`-shaped `realloc` contract
         // (a bogus/oversized old layout is rejected by the misuse-check bound
         // above).
+        // Task #332 stage A: the promotion carves a fresh Large mapping as the
+        // destination of a realloc move — origin `ReallocMove`, explicitly
+        // threaded (never inferred).
         #[allow(unsafe_code)] // P2.2: item-scoped; `alloc_large` contract above.
-        let (new_ptr, _is_fresh) = unsafe { self.core.alloc_large(new_size, old_layout.align()) };
+        let (new_ptr, _is_fresh) = unsafe {
+            self.core.alloc_large(
+                new_size,
+                old_layout.align(),
+                crate::alloc_core::ReservationOrigin::ReallocMove,
+            )
+        };
         if new_ptr.is_null() {
             return None;
         }

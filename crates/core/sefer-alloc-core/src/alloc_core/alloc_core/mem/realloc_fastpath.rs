@@ -2,7 +2,9 @@
 //!
 //! Holds `safe_payload_read_span` (+ its `small_committed_bound` helper),
 //! `realloc_inplace_fast_path_known_base`, `try_grow_large_reserved_capacity`,
-//! and `try_realloc_inplace_known_base`.
+//! `try_realloc_inplace_known_base`, and the task #332 stage A MOVE-leg
+//! allocator `alloc_realloc_move` (housed here so the `mem` directory stays
+//! within its 7-entry limit).
 //!
 //! oxx R2-02 (`docs/reviews/2026-09-28-154558-src-review-oxx-round-2.md`):
 //! `safe_payload_read_span` bounds owner-segment Small/Primordial reads by
@@ -21,9 +23,11 @@ use crate::alloc_core::alloc_core::AllocCore;
 #[cfg(all(feature = "alloc-decommit", not(feature = "numa-aware")))]
 use crate::alloc_core::config::policy::large_thp_runtime::ThpRuntime;
 use crate::alloc_core::os;
+use crate::alloc_core::policy::large_thp_runtime::ReservationOrigin;
 #[cfg(feature = "large-reserved-capacity")]
 use crate::alloc_core::segment_header::align_up;
 use crate::alloc_core::segment_header::{SegmentHeader, SegmentKind};
+use crate::alloc_core::size_classes::AllocKind;
 
 impl AllocCore {
     /// R2-1 (soundness): the maximum number of bytes starting at `payload`
@@ -673,5 +677,70 @@ impl AllocCore {
             return None;
         }
         self.realloc_inplace_fast_path_known_base(base, ptr, old_layout, new_size)
+    }
+
+    /// Cold, dedicated move-leg allocator for `realloc` destinations that
+    /// classify as Large (task #332 stage A): routes straight to
+    /// [`alloc_large`](Self::alloc_large) with
+    /// [`ReservationOrigin::ReallocMove`] — a fresh Large mapping born of a
+    /// realloc move — WITHOUT adding a branch or argument to the Small hot
+    /// path of [`alloc`](Self::alloc) (ordinary allocation keeps
+    /// `ReservationOrigin::Alloc` at its existing Large arm).
+    ///
+    /// # Safety
+    ///
+    /// Same caller contract as [`alloc_large`](Self::alloc_large): `align`
+    /// MUST be a non-zero power of two; `size` may be any `usize` (checked
+    /// arithmetic yields null, not UB). The freshness bool is discarded —
+    /// realloc destinations are uninitialised-memory by contract. `size` is
+    /// clamped up to `MIN_BLOCK` here exactly as `alloc` / `alloc_with_class`
+    /// do before `alloc_large`, so the recorded size and the THP eligibility
+    /// input match the pre-#332 `HeapCore::alloc` route.
+    #[doc(hidden)]
+    #[inline(never)] // cold: only the Large move legs call this.
+    #[allow(unsafe_code)] // P2.2: item-scoped; `alloc_large` contract above.
+    pub unsafe fn alloc_large_move_leg(&mut self, size: usize, align: usize) -> *mut u8 {
+        let size = size.max(crate::alloc_core::size_classes::MIN_BLOCK);
+        // SAFETY (`alloc_large` # Safety): upheld by THIS function's caller
+        // (see `# Safety` above).
+        unsafe { self.alloc_large(size, align, ReservationOrigin::ReallocMove) }.0
+    }
+
+    /// Realloc MOVE-leg allocator (task #332 stage A): identical to
+    /// [`alloc`](Self::alloc)'s body except that the Large arm carries
+    /// [`ReservationOrigin::ReallocMove`] — the destination is a fresh Large
+    /// mapping born of a realloc's move — instead of `Alloc`. The ONE
+    /// `classify` call is the same single classification `alloc` performs
+    /// (the Small arm is exactly `alloc_small(class_idx)`), so a realloc
+    /// whose destination classifies Small does strictly no more work than
+    /// the previous shape (which classified here AND again inside `alloc`);
+    /// only explicit `ReallocMove` attribution on the Large arm is added.
+    /// This is PRIVATE to the `mem` module (task #332 stage A): it has no
+    /// cross-crate caller, so it stays an internal implementation detail of
+    /// the realloc move leg (housed in this realloc fast-path family module
+    /// to keep the `mem` directory within its 7-entry limit).
+    #[must_use]
+    #[inline(always)]
+    pub(super) fn alloc_realloc_move(&mut self, layout: Layout) -> *mut u8 {
+        let size = layout
+            .size()
+            .max(crate::alloc_core::size_classes::MIN_BLOCK);
+        let align = layout.align();
+        match Self::classify(size, align) {
+            AllocKind::Small { class_idx } => self.alloc_small(class_idx),
+            // `.0` discards the freshness bool — a move-leg destination is
+            // uninitialised memory by contract, exactly like `alloc`.
+            // SAFETY (`alloc_large` # Safety): `layout` is a canonical
+            // caller-supplied `Layout` (validated by the realloc caller), so
+            // `align = layout.align()` is a power of two and (`size`,
+            // `align`) — with `size` small-clamp-adapted exactly as the
+            // Safety text permits — is one for which
+            // `Layout::from_size_align` succeeds.
+            #[allow(unsafe_code)] // P2.2: item-scoped; `alloc_large` contract above.
+            AllocKind::Large => unsafe {
+                self.alloc_large(size, align, ReservationOrigin::ReallocMove)
+                    .0
+            },
+        }
     }
 }

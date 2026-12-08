@@ -5,6 +5,8 @@
 #[cfg(all(feature = "alloc-decommit", not(feature = "numa-aware")))]
 #[path = "state/large_thp_cadence.rs"]
 pub mod large_thp_cadence;
+#[path = "state/reservation_origin.rs"]
+pub mod reservation_origin;
 pub mod thp_advice;
 #[path = "state/thp_advice_outcome.rs"]
 pub mod thp_advice_outcome;
@@ -12,9 +14,13 @@ pub mod thp_budget_ledger;
 #[cfg(all(feature = "alloc-decommit", not(feature = "numa-aware")))]
 #[path = "state/thp_cadence_cell.rs"]
 pub mod thp_cadence_cell;
+#[path = "state/thp_extent.rs"]
+pub mod thp_extent;
 #[cfg(all(feature = "alloc-decommit", not(feature = "numa-aware")))]
 #[path = "state/thp_learning_cell.rs"]
 pub mod thp_learning_cell;
+#[path = "state/thp_origins.rs"]
+pub mod thp_origins;
 #[cfg(all(feature = "alloc-decommit", not(feature = "numa-aware")))]
 pub mod thp_runtime;
 pub mod thp_tuple;
@@ -30,8 +36,14 @@ pub use thp_advice_outcome::ThpAdviceOutcome;
 // this re-export path.
 #[allow(unused_imports)]
 pub use thp_budget_ledger::ThpBudgetLedger;
+pub use thp_extent::ThpExtent;
+pub use thp_origins::ThpOrigins;
 #[cfg(all(feature = "alloc-decommit", not(feature = "numa-aware")))]
 pub use thp_runtime::ThpRuntime;
+// Doc-hidden internal cross-crate origin tag threaded through every fresh
+// Large advice decision (task #332 stage A); no user-facing reexport.
+#[doc(hidden)]
+pub use reservation_origin::ReservationOrigin;
 pub use thp_tuple::ThpTuple;
 
 // Atomics through `super` so the actual-source concurrency model can bind.

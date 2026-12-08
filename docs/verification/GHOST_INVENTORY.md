@@ -7,26 +7,26 @@ blanked, braces give the item path); G1's `crates/verify/ghost-lint` on `syn` re
 
 ## 1. Ordering sites
 
-833 calls that carry a memory ordering (atomic methods, fences, and wrappers such as
-`HeapSlot::cas_state` whose arguments name an ordering) in 106 files of `src/**` and
-`crates/**/src/**`; each is claimed by exactly one of 66 scopes.
+841 calls that carry a memory ordering (atomic methods, fences, and wrappers such as
+`HeapSlot::cas_state` whose arguments name an ordering) in 108 files of `src/**` and
+`crates/**/src/**`; each is claimed by exactly one of 68 scopes.
 
 | class | sites | of all sites |
 |---|---:|---:|
-| S | 13 | 13/833 |
-| cache | 10 | 10/833 |
-| counter | 305 | 305/833 |
-| ghost | 24 | 24/833 |
-| id | 9 | 9/833 |
-| kani | 1 | 1/833 |
-| lock-local | 40 | 40/833 |
-| non-atomic | 3 | 3/833 |
-| protocol | 223 | 223/833 |
-| test-hook | 198 | 198/833 |
-| twin | 7 | 7/833 |
-| **claimed** | **833** | 833/833 |
-| unclaimed | 0 | 0/833 |
-| claimed twice | 0 | 0/833 |
+| S | 13 | 13/841 |
+| cache | 10 | 10/841 |
+| counter | 308 | 308/841 |
+| ghost | 24 | 24/841 |
+| id | 9 | 9/841 |
+| kani | 1 | 1/841 |
+| lock-local | 40 | 40/841 |
+| non-atomic | 3 | 3/841 |
+| protocol | 223 | 223/841 |
+| test-hook | 203 | 203/841 |
+| twin | 7 | 7/841 |
+| **claimed** | **841** | 841/841 |
+| unclaimed | 0 | 0/841 |
+| claimed twice | 0 | 0/841 |
 
 Classes: `protocol` — the ordering is part of a cross-thread protocol (P-id in §2); `lock-local` —
 Relaxed under a lock, an owned pin or `&mut`; `counter` — statistics nobody synchronises on;
@@ -38,6 +38,7 @@ harness; `non-atomic` — named scanner false positives.
 
 | id | protocol | class | sites | loom tests | text pins | registry rows | real code under loom | decision | phase |
 |---|---|---|---:|---:|---:|---|---|---|---|
+| P332 | fresh-advice origin attribution (task #332 stage A) | none | 3 | 0 | 0 | — | no Loom model: Relaxed wrapping diagnostics on independent counters with no cross-word protocol; origin threading is exercised by tests/p332a_origin_attribution.rs and tests/p332a_medium_promotion_reallocmove.rs, not by a whole-runtime model | rules + integration-test pinning of per-origin deltas; no performance acceptance claimed | P332a |
 | P29 | large-THP adaptive control cadence | none | 14 | 1 | 0 | — | cell only: tests/loom_thp_cadence_cell.rs mounts the actual production cell and pure cadence arithmetic on model atomics (racing agreements end at exactly run two, an agreement racing a disagreement ends at zero or one, a level reader sees only valid levels); runtime routing is exercised by tests/j13b_cadence_native.rs, not by a whole-runtime model | rules + actual-source model + deterministic forced-CAS rejection test + pure property tests | J13b |
 | P28 | benchmark advice event capture publication | S | 20 | 0 | 0 | — | no Loom model: bounded actual-source thread/Miri, native emitter/replay and semantic fixtures accepted on 93f99017 by CI42693008438 attempt2; no whole-native-lifecycle or wait-freedom claim | benchmark-only bounded capture with fail-closed evidence | J13b |
 | P27 | large-THP coherent bounded estimator pair | none | 5 | 1 | 0 | — | cell only: tests/loom_thp_learning_cell.rs mounts the actual production cell and math on model atomics; runtime routing/admission is exercised by native tests, not a whole-runtime model; current integration acceptance is pending CI | rules + actual-source model + deterministic forced-CAS rejection test | J13b |
@@ -68,10 +69,20 @@ harness; `non-atomic` — named scanner false positives.
 | P25 | large-THP budget ledger (advised bytes, bounded CAS reserve) | none | 5 | 1 | 0 | — | yes: tests/loom_thp_ledger.rs compiles the production thp_budget_ledger.rs (#[path]) onto the concurrency atomics; oracles: racing 6 MiB reserves against an 8 MiB budget never hand out more than the budget (an unconditional fetch_add reserve fails this), grants are exact granule multiples, and the ledger is empty after every thread returns exactly its own grant | rules + actual-source model + integration tests | J13b |
 | P26 | large-THP deterministic control ordinal and diagnostic telemetry | none | 18 | 0 | 0 | — | no: this runtime uses process-wide core atomics; the deterministic selector is separately pure-tested, and no runtime model is claimed | rules + pure selector tests | J13b |
 
-Shadow-model protocols (class contains S): 14 of 29, each with a decision.
-Protocols with neither a loom nor a shadow model: P28, P20, P26 (3 of 29).
+Shadow-model protocols (class contains S): 14 of 30, each with a decision.
+Protocols with neither a loom nor a shadow model: P332, P28, P20, P26 (4 of 30).
 
 ## 3. Invariants and prod places
+
+### P332 — fresh-advice origin attribution (task #332 stage A)
+
+Prod: `crates/core/sefer-alloc-core/src/alloc_core/alloc_core/mem/advise_fresh_large.rs::advise_fresh_large`, `crates/core/sefer-policy/src/policy/large_thp_runtime/thp_runtime.rs::note_fresh_advice_attempt`, `crates/core/sefer-policy/src/policy/large_thp_runtime/thp_runtime.rs::dbg_fresh_advice_telemetry`.
+
+- I1 the origin is threaded explicitly by every fresh-Large caller (Alloc for ordinary allocation, ReallocMove for realloc move/promotion legs) and filtered against the resolved tuple BEFORE any branch that touches the mapping or the ledger
+- I2 the two per-origin counters (positive-advice attempts and submitted bytes) are independent wrapping Relaxed diagnostics: exactly one fetch_add pair per positive advice attempt, recorded after budget reservation and before the syscall, never gating allocator behavior
+- I3 origin-filtered mappings, cache hits and in-place growth never reach the recording site; a below-minimum request or a zero-floor payload extent returns before any attempt
+
+Decision: **rules + integration-test pinning of per-origin deltas; no performance acceptance claimed** — Task #332 stage A attributes each fresh Large advice attempt to its allocator origin via two AtomicU64 arrays; Relaxed because the counters publish nothing and never gate allocator behavior.
 
 ### P29 — large-THP adaptive control cadence
 
@@ -396,6 +407,8 @@ Decision: **rules + pure selector tests** — P26 rules pin the single Relaxed o
 
 | scope | class | protocol | sites | reason |
 |---|---|---|---:|---|
+| `P332/fresh-advice-origin-counters` | counter | P332 | 2 | per-origin positive fresh-advice attempt/submitted-bytes wrapping counters: one Relaxed fetch_add pair per positive attempt at attempt time (the bench-internals telemetry accessor's independent Relaxed loads are inventoried under the hook/test-fns scope by classifier priority, not here); never gate allocator behavior, publish nothing, no coherent snapshot |
+| `P332/realloc-move-leg-drain-entry-counter` | counter | P332 | 1 | task #332 stage A review-correction-C negative control: one bench-internals-gated Relaxed fetch_add at ENTRY to realloc_move_leg_large_drain (free/dealloc.rs) counts helper invocations independently of the shared LARGE_SIDECAR_SLOT_INSPECTIONS sweep counter (the bench-internals+internals+alloc-xthread read-only Relaxed accessor load in queries.rs is inventoried under the hook/test-fns scope by classifier priority, not here); never gates allocator behavior, publishes nothing, no coherent snapshot |
 | `P28/capture-start` | S | P28 | 2 | single diagnostic epoch start; no reset or mapping ownership publication |
 | `P28/capture-cursor` | counter | P28 | 5 | unique event positions only; payload publication is the independent completion marker |
 | `P28/capture-failure` | counter | P28 | 2 | sticky diagnostic first-failure code; publishes no payload and never gates allocator behavior |
@@ -440,13 +453,13 @@ Decision: **rules + pure selector tests** — P26 rules pin the single Relaxed o
 | `P20/maintenance-service` | protocol | P20 | 6 | service state + pass counter used as a wait condition |
 | `P21/exact-shard` | protocol | P21 | 7 | shard lock + live hint |
 | `hook/maintenance-service` | test-hook | — | 7 | fault/pause injection and test observers (FAIL_START swap is armed only by fail_next_start_for_test) |
-| `hook/test-fns` | test-hook | — | 171 | dbg_*/for_test/internals-only hooks |
+| `hook/test-fns` | test-hook | — | 176 | dbg_*/for_test/internals-only hooks |
 | `hook/inject-flags` | test-hook | — | 16 | fault-injection / test-control flags |
 | `cache/page-size` | cache | — | 4 | idempotent cache of a process constant; Relaxed: every writer stores the same value |
 | `cache/process-exit` | cache | — | 2 | resolved function pointer cache (windows); Relaxed: idempotent |
 | `id/generators` | id | — | 7 | unique-id / incarnation generators: Relaxed RMW gives uniqueness, no ordering needed |
 | `cache/slab-advice-refusal` | cache | — | 4 | process-lifetime monotone slab-pool-disabled capability cache; Relaxed because no payload publication depends on it |
-| `counter/statics` | counter | — | 238 | statistics / diagnostic counters: Relaxed, no protocol reads them |
+| `counter/statics` | counter | — | 238 | statistics / diagnostic counters: Relaxed, no protocol reads them; P332's FRESH_ADVICE_(ATTEMPTS\|SUBMITTED_BYTES) and REALLOC_MOVE_LEG_LARGE_DRAIN_CALLS are excluded here because protocol P332 owns them (P332/fresh-advice-origin-counters, P332/realloc-move-leg-drain-entry-counter) |
 | `counter/directory-stats` | counter | — | 18 | directory statistics counters accessed via root_compat::directory_stats const-fn accessors: Relaxed, no protocol reads them (P2.1 moved the statics behind accessors; same semantics as counter/statics) |
 | `counter/per-heap` | counter | — | 13 | per-heap hit counters published Relaxed (owner-written, read by stats) |
 | `counter/pin-cache-macro` | counter | — | 1 | macro_rules! count bumps a static counter |

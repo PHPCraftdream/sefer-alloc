@@ -191,7 +191,7 @@ impl HeapCore {
     #[must_use]
     #[inline(always)]
     #[allow(unsafe_code)] // P2.2: unsafe `AllocCore::alloc_with_class` call under its derived-class contract.
-    fn alloc_with_class(
+    pub(crate) fn alloc_with_class(
         &mut self,
         layout: Layout,
         #[cfg(any(
@@ -725,7 +725,10 @@ impl HeapCore {
         // passed a well-formed `Layout` to this safe `alloc_zeroed` entry
         // point.
         #[allow(unsafe_code)] // P2.2: item-scoped; `alloc_large` contract above.
-        let (ptr, is_fresh) = unsafe { self.core.alloc_large(size, align) };
+        let (ptr, is_fresh) = unsafe {
+            self.core
+                .alloc_large(size, align, crate::alloc_core::ReservationOrigin::Alloc)
+        };
         if !ptr.is_null() && !is_fresh {
             // Reused (cache-hit) segment — or ANY allocation under miri
             // (R9-1: miri's System.alloc fallback does not zero, so

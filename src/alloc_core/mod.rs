@@ -43,6 +43,9 @@ pub use sefer_alloc_core::alloc_core::policy::large_thp::{
 };
 #[cfg(feature = "alloc-core")]
 #[cfg(feature = "alloc-decommit")]
+pub use sefer_alloc_core::alloc_core::policy::large_thp_runtime::{ThpExtent, ThpOrigins};
+#[cfg(feature = "alloc-core")]
+#[cfg(feature = "alloc-decommit")]
 pub use sefer_alloc_core::alloc_core::policy::{LargeCachePolicy, Profile, SmallPoolPolicy};
 #[cfg(feature = "alloc-core")]
 #[cfg(all(feature = "alloc-decommit", feature = "bench-internals"))]

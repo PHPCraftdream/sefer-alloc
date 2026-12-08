@@ -2,7 +2,7 @@
 #![cfg(all(feature = "internals", feature = "alloc-decommit"))]
 
 use sefer_alloc::alloc_core::policy::large_thp_runtime::ThpTuple;
-use sefer_alloc::{LargeThpCurve, LargeThpGradient, LargeThpMode};
+use sefer_alloc::{LargeThpCurve, LargeThpGradient, LargeThpMode, ThpExtent, ThpOrigins};
 
 const MIB: usize = 1024 * 1024;
 
@@ -19,6 +19,8 @@ fn tuple(mode: LargeThpMode, min: usize, budget: usize, g: LargeThpGradient) -> 
         min_bytes: min,
         budget_bytes: budget,
         gradient: g,
+        extent: ThpExtent::PayloadPrefix,
+        origins: ThpOrigins::Both,
     }
 }
 

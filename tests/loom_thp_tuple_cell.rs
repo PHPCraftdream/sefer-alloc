@@ -45,6 +45,12 @@ mod large_thp_mode;
 #[path = "../crates/core/sefer-policy/src/policy/large_thp/large_thp_share.rs"]
 mod large_thp_share;
 #[allow(dead_code)]
+#[path = "../crates/core/sefer-policy/src/policy/large_thp_runtime/state/thp_extent.rs"]
+mod thp_extent;
+#[allow(dead_code)]
+#[path = "../crates/core/sefer-policy/src/policy/large_thp_runtime/state/thp_origins.rs"]
+mod thp_origins;
+#[allow(dead_code)]
 #[path = "../crates/core/sefer-policy/src/policy/large_thp_runtime/thp_tuple.rs"]
 mod thp_tuple;
 #[path = "../crates/core/sefer-policy/src/policy/large_thp_runtime/thp_tuple_cell.rs"]
@@ -59,12 +65,14 @@ mod policy {
         pub(crate) use crate::large_thp_mode::LargeThpMode;
     }
     pub(crate) mod large_thp_runtime {
+        pub(crate) use crate::thp_extent::ThpExtent;
+        pub(crate) use crate::thp_origins::ThpOrigins;
         pub(crate) use crate::thp_tuple::ThpTuple;
     }
 }
 
 use policy::large_thp::{LargeThpGradient, LargeThpMode};
-use policy::large_thp_runtime::ThpTuple;
+use policy::large_thp_runtime::{ThpExtent, ThpOrigins, ThpTuple};
 use thp_tuple_cell::ThpTupleCell;
 
 fn read_with_publication_witness(cell: &ThpTupleCell) -> ThpTuple {
@@ -90,6 +98,10 @@ fn tuple_a() -> ThpTuple {
         min_bytes: 16 * 1024 * 1024,
         budget_bytes: 4 * 1024 * 1024,
         gradient: LargeThpGradient::CAUTIOUS,
+        // New task-#332 stage A fields pack to zero in word 0 at their
+        // defaults, so the packed-word invariants below are unchanged.
+        extent: ThpExtent::PayloadPrefix,
+        origins: ThpOrigins::Both,
     }
 }
 
@@ -99,6 +111,8 @@ fn tuple_b() -> ThpTuple {
         min_bytes: 32 * 1024 * 1024,
         budget_bytes: 8 * 1024 * 1024,
         gradient: LargeThpGradient::EAGER,
+        extent: ThpExtent::PayloadPrefix,
+        origins: ThpOrigins::Both,
     }
 }
 
