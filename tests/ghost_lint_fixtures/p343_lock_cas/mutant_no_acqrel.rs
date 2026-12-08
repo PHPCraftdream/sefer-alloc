@@ -1,4 +1,4 @@
-// expect: rule requires ["AcqRel"]
+// expect: rule requires ["AcqRel", "Acquire"]
 // excerpt of thp_policy_cell.rs for the ghost lint fixture
 impl ThpPolicyCell {
     /// The highest publishable version; the setter returns exhaustion
