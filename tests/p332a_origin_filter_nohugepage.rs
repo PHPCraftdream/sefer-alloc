@@ -17,6 +17,11 @@
 //! its packing) would let the disallowed Alloc origin reach the Off pin —
 //! the `nh`-absence assertion on the Alloc mapping fails — and applying
 //! NOHUGEPAGE to the disallowed origin fails the same assertion.
+// `medium-classes` adds an EXACT 1 MiB size class: the (1) step below
+// allocates 1 MiB and observes its Large mapping, which requires the
+// request to be Large-classified, so this file must be compiled out
+// under `medium-classes` (which transitively excludes the 1.25/1.5/1.75
+// MiB `medium-classes-wide` extras too — they imply `medium-classes`).
 #![cfg(all(
     target_os = "linux",
     not(miri),
@@ -25,11 +30,6 @@
     feature = "internals",
     feature = "bench-internals",
     not(feature = "numa-aware"),
-    // `medium-classes` adds an EXACT 1 MiB size class: the (1) step below
-    // allocates 1 MiB and observes its Large mapping, which requires the
-    // request to be Large-classified, so this file must be compiled out
-    // under `medium-classes` (which transitively excludes the 1.25/1.5/1.75
-    // MiB `medium-classes-wide` extras too — they imply `medium-classes`).
     not(feature = "medium-classes")
 ))]
 

@@ -114,25 +114,25 @@ fn fresh_large_origins_are_attributed_per_path() {
     // a MISS is a fresh `Alloc`-origin mapping (exactly one attempt). Which of
     // the two happens depends on the cache policy of the feature row (under
     // `large-cache-adaptive` slot admission is learned, so the first reuse can
-    // miss), so the hit counter selects the expected delta and both outcomes
-    // are pinned: a hit with advice, or a miss attributed to the wrong origin,
-    // fails here.
-    let hits_before = core.dbg_large_cache_hits();
+    // miss), so the outcome selects the expected delta and both are pinned: a
+    // hit with advice, or a miss attributed to the wrong origin, fails here.
+    // A hit consumes a cached span, so the cache's used bytes drop across the
+    // allocation (`dbg_large_cache_hits` reads 0 without `alloc-stats`).
     // SAFETY: `p3` holds 8 MiB bytes allocated with `l8`.
     unsafe { core.dealloc(p3, l8) };
+    let used_before_reuse = core.dbg_large_cache_used();
     let p4 = core.alloc(l8);
     assert!(!p4.is_null());
-    let reuse_hit = core.dbg_large_cache_hits() - hits_before;
-    assert!(reuse_hit <= 1, "one allocation cannot hit twice");
+    let used_after_reuse = core.dbg_large_cache_used();
+    let reuse_hit = used_after_reuse < used_before_reuse;
     let now = ThpRuntime::dbg_fresh_advice_telemetry();
-    let fresh = if reuse_hit == 1 { 0 } else { 1 };
+    let fresh = if reuse_hit { 0 } else { 1 };
     assert_eq!(
         now[0][0] - t[0][0],
         fresh,
         "reuse: a hit makes no Alloc attempt, a miss exactly one"
     );
     assert_eq!(now[1][0] - t[1][0], 0, "reuse: no ReallocMove attempt");
-    let hits_after_reuse = core.dbg_large_cache_hits();
     let t = now;
 
     // (d2) Freshness drain: step (c)'s move leg freed a ~4 MiB usable span
@@ -143,12 +143,12 @@ fn fresh_large_origins_are_attributed_per_path() {
     // span fits a 2 MiB request afterwards, so the (e) move leg below is a
     // genuinely FRESH mapping (a hit never reaches the advice path and would
     // silently zero the `ReallocMove` delta (e) asserts).
+    let used_before_drain = core.dbg_large_cache_used();
     let drain = core.alloc(l1);
     assert!(!drain.is_null());
-    let drain_hit = core.dbg_large_cache_hits() - hits_after_reuse;
-    assert!(drain_hit <= 1, "one allocation cannot hit twice");
+    let drain_hit = core.dbg_large_cache_used() < used_before_drain;
     let now = ThpRuntime::dbg_fresh_advice_telemetry();
-    let fresh = if drain_hit == 1 { 0 } else { 1 };
+    let fresh = if drain_hit { 0 } else { 1 };
     assert_eq!(
         now[0][0] - t[0][0],
         fresh,

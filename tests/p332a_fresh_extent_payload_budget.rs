@@ -8,6 +8,9 @@
 //! Negative control: reverting the extent packing (feeding the usable span)
 //! would submit 4 MiB, and a granule-rounding-UP regression would submit
 //! 2 MiB — both move the zero assertions below.
+// `medium-classes` adds an EXACT 1 MiB size class, so a 1 MiB request is
+// medium-classified there and would never reach the Large advice path
+// (the 2 MiB granule-floor oracle below presumes a Large mapping).
 #![cfg(all(
     target_os = "linux",
     not(miri),
@@ -17,9 +20,6 @@
     feature = "bench-internals",
     not(feature = "numa-aware"),
     not(feature = "exact-span-large"),
-    // `medium-classes` adds an EXACT 1 MiB size class, so a 1 MiB request is
-    // medium-classified there and would never reach the Large advice path
-    // (the 2 MiB granule-floor oracle below presumes a Large mapping).
     not(feature = "medium-classes")
 ))]
 
