@@ -22,7 +22,8 @@
 //! then alloc/write/free replacements; bytes {1,8,16}, align 8 native,
 //! line-isolated pads/aligns to the detected line (fallback 64 + reason);
 //! max(1, 4096/T) full-byte volatile sweeps per object per round; final byte
-//! read back; barriers bracket the timer. Seed never picks sizes.
+//! read back; workers signal readiness (setup incl. gift-free complete), then
+//! ready → t1 → start → measured → end barriers bracket the timer. Seed never picks sizes.
 //!
 //! oracle mode adds (untimed): foreign-free counts taken AT the dealloc call
 //! site by role-distinctness — NEVER `SeferAlloc::stats().
@@ -535,9 +536,10 @@ fn x_size(cli: &Cli, id: usize) -> usize {
     }
 }
 
-/// Runs either cell. Full duration spans lane/gift setup → after end barrier +
-/// join drain; the timed window is start-barrier → end-barrier, so `timed`
-/// excludes spawn and join/drain.
+/// `t0` precedes coordinator lane/gift setup; workers signal ALL setup
+/// (affinity, gift-free, scratch) on the `ready` barrier; `t1` is taken after
+/// `ready`, before releasing `start`. Timed window = start → end barrier
+/// (excludes spawn, setup, join/drain); `full_ns` ends after ALL worker joins.
 fn run_cell(cli: &Cli, tables: &Tables, line: usize) -> (Counters, u64, u64) {
     let t0 = Instant::now();
     let is_x = cli.case == Case::Xmalloc;
@@ -575,33 +577,38 @@ fn run_cell(cli: &Cli, tables: &Tables, line: usize) -> (Counters, u64, u64) {
             gift_allocs += 1;
         }
     }
+    let ready = Barrier::new(cli.threads + 1);
     let start = Barrier::new(cli.threads + 1);
     let end = Barrier::new(cli.threads + 1);
     thread::scope(|s| {
         // Share the lanes by reference so every spawned closure borrows them
         // (a `move` closure would otherwise move the Vec into the first spawn).
-        let (tables, fwd, ret, start, end) = (tables, &fwd, &ret, &start, &end);
+        let (tables, fwd, ret, ready, start, end) = (tables, &fwd, &ret, &ready, &start, &end);
         let mut handles = Vec::with_capacity(cli.threads);
         for w in 0..cli.threads {
             handles.push(s.spawn(move || {
                 let mut c = Counters::default();
                 match (cli.case, cli.mode) {
                     (Case::Xmalloc, Mode::Oracle) => xmalloc::xmalloc_worker::<true>(
-                        cli, tables, fwd, ret, start, end, &mut c, w,
+                        cli, tables, fwd, ret, ready, start, end, &mut c, w,
                     ),
                     (Case::Xmalloc, Mode::Time) => xmalloc::xmalloc_worker::<false>(
-                        cli, tables, fwd, ret, start, end, &mut c, w,
+                        cli, tables, fwd, ret, ready, start, end, &mut c, w,
                     ),
                     (_, Mode::Oracle) => {
-                        cache::cache_worker::<true>(cli, tables, line, start, end, &mut c, w)
+                        cache::cache_worker::<true>(cli, tables, line, ready, start, end, &mut c, w)
                     }
-                    (_, Mode::Time) => {
-                        cache::cache_worker::<false>(cli, tables, line, start, end, &mut c, w)
-                    }
+                    (_, Mode::Time) => cache::cache_worker::<false>(
+                        cli, tables, line, ready, start, end, &mut c, w,
+                    ),
                 }
                 c
             }));
         }
+        // Wait until every worker finished ALL setup (affinity, gift-free,
+        // scratch), THEN take t1 and release the measured phase; this ready
+        // signal is distinct from `start` so t1 excludes setup.
+        ready.wait();
         let t1 = Instant::now();
         start.wait();
         end.wait();
@@ -610,13 +617,14 @@ fn run_cell(cli: &Cli, tables: &Tables, line: usize) -> (Counters, u64, u64) {
         for h in handles {
             tot.add(&h.join().unwrap());
         }
+        let t3 = Instant::now();
         if cli.mode == Mode::Oracle {
             tot.alloc += gift_allocs;
         }
         (
             tot,
             t2.duration_since(t1).as_nanos() as u64,
-            t2.duration_since(t0).as_nanos() as u64,
+            t3.duration_since(t0).as_nanos() as u64,
         )
     })
 }
