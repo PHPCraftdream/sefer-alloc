@@ -1,7 +1,7 @@
 //! G1 wild judge (measurement only): GiB-scale heaps and seeded random mixed
 //! workloads, one allocator arm per process.
 //!
-//! Usage: g1_wild_judge <scenario> <sefer|sefer_pool|sefer_thp2|sefer_thp4|sefer_rm1|sefer_rm4|sefer_noadv|sefer_off|mi|sys> <seed> [scale]
+//! Usage: g1_wild_judge <scenario> <sefer|sefer_pool|sefer_thp2|sefer_thp4|sefer_rm1|sefer_rm4|sefer_noadv|sefer_off|sefer_auto2|sefer_auto4|sefer_usable8|mi|sys> <seed> [scale]
 //! Prints one JSON line: scenario, arm, seed, scale, ops, ns_per_op,
 //! peak_rss, end_rss, checksum, anon_huge_peak, anon_huge_end (Linux THP bytes), user_ms, kernel_ms, faults (process CPU split and page faults at the end).
 //!
@@ -47,6 +47,87 @@
 //! `thp_config` object (the resolved tuple is compared to the runtime
 //! read-back; for `sefer_noadv` on Linux the requested mode is the platform
 //! default of `ThpTuple::DEFAULT`).
+//!
+//! Task #358 adds three runtime arms with the SAME cfg availability
+//! (`internals` + `alloc-decommit`, not `numa-aware`), the same early
+//! exit-2 rejection outside that conjunction, and the same strict six-key
+//! `thp_config` oracle (independent requested == resolved == process, zero
+//! config/tuple conflict deltas):
+//! - `sefer_auto2` / `sefer_auto4`: the `sefer` configuration plus EXACTLY
+//!   `huge_page_mode(LargeThpMode::Auto)` and
+//!   `huge_page_block_min_bytes(2 << 20)` / `(4 << 20)` — extent stays
+//!   `PayloadPrefix`, origins `Both`, gradient the shipped
+//!   `LargeThpGradient::CAUTIOUS` default and the budget unlimited (0).
+//!   The expected Auto tuple is therefore `ThpTuple::DEFAULT` overridden
+//!   with `mode: Auto` and the arm's own minimum — an explicit Auto
+//!   publication, NEVER `ThpTuple::DEFAULT`'s platform mode. On the Auto
+//!   path (`advise_fresh_large.rs`) every ELIGIBLE fresh mapping (origin
+//!   allowed, then the minimum gate `requested >= min_bytes`, then
+//!   `ThpAdvice::eligible`) first passes the deterministic control selector
+//!   `ThpRuntime::next_control`: a selected control gets a best-effort
+//!   `MADV_NOHUGEPAGE` pin attempt BEFORE any header/payload write (the attempt, not a guaranteed success) (fresh-premise
+//!   ordering), and only owner-free releases of such pinned controls may
+//!   later produce valid observations that feed the per-group learning
+//!   estimator; every non-selected eligible mapping is advised with
+//!   `ThpRuntime::learned_share` under the CAUTIOUS gradient. Requests map
+//!   to the six `LargeThpRequestGroup` buckets [0,1) / [1,8) / [8,32) /
+//!   [32,128) / [128,512) / [512,∞) MiB; sampling cadence and estimator
+//!   state live in `large_thp_runtime/state/`. Cadence per code: it starts
+//!   at 1/8; every FOUR consecutive valid observations applied in agreement
+//!   with the estimate (within 1/8) raise the level (1/16, 1/32, 1/64,
+//!   1/128, 1/256 after twenty agreements), and the first disagreeing
+//!   observation resets it to 1/8. Valid observations arise ONLY from
+//!   owner-free releases of pinned control mappings after owner validation
+//!   (not from every free); the CAUTIOUS estimator updates per applied
+//!   observation, not per unit of time (a below-estimate observation shifts
+//!   `e` by 1/4, an above-estimate one by 1/32; the slow mean moves by
+//!   1/32; `learned_share` reads the updated pair). In THIS harness the
+//!   request sizes do not EXCEED 32 MiB (the `clamp(lo, hi)` upper bound is
+//!   inclusive), so group 0 `[0,1)`, group 1 `[1,8)` (eligible `[2,8)` under
+//!   auto2, `[4,8)` under auto4 — the minimum truncates part of it) and
+//!   group 2 `[8,32)` occur below that boundary; a request of exactly
+//!   32 MiB is classified by `LargeThpRequestGroup` as group 3 `[32,128)`,
+//!   so group 3 must not be called impossible for this data (if such a row
+//!   ever appears there, it can only correspond to a 32 MiB request — no
+//!   run is guaranteed to produce one, and no positive check is made);
+//!   groups 4..=5 are unreachable. Learning (by code reading, not a run result): a group's `learned_share` starts at the full share under CAUTIOUS and moves only through applied observations of that group's pinned controls; a control that is fully resident keeps it at the full share, so a dense workload keeps its advice, while observations with almost no resident pages lower it, and the new share affects only LATER non-control fresh mappings of the same group. Neither Auto arm
+//!   is required to score controls, observations or advice attempts in one
+//!   run — the telemetry oracle checks monotonicity only.
+//! - `sefer_usable8`: the `sefer` configuration plus EXACTLY
+//!   `huge_page_mode(Always)` and `huge_page_extent(UsablePrefix)`; the
+//!   minimum stays the shipped 8 MiB default, every other knob at its
+//!   default. Expected tuple: `ThpTuple::DEFAULT` overridden with
+//!   `mode: Always` (on the supported path) and `extent: UsablePrefix` —
+//!   the advice is sized from the WHOLE usable span (the final 2 MiB
+//!   granule's rounding slack included), unlike the default `PayloadPrefix`; the length is still rounded
+//!   DOWN to the 2 MiB granule, so huge-page backing is not guaranteed.
+//!
+//! Task #358 Auto telemetry: ONLY the two Auto arms append an extra
+//! `auto_telemetry` JSON object; `null` without `bench-internals`. With it:
+//! `{"advice":{"alloc":{"attempts","submitted_bytes"},"realloc_move":{"attempts","submitted_bytes"}},"control_by_group":[6 rows],"learning_by_group":[6 rows]}`. Baseline snapshots (fresh advice,
+//! control `[[u64; 8]; 6]` and learning `[[u64; 5]; 6]` readers, all
+//! `bench-internals`-gated) are taken BEFORE the first allocator call; the
+//! result is read after the scenario timer stops. Each control row is
+//! `[selections, premise_failures, valid_observations,
+//! invalidated_remote_reclaim, invalidated_realloc, errors,
+//! resident_pages, sampled_pages]`: all eight fields are
+//! monotone-counter deltas (checked subtraction; a decrease exits 2) —
+//! including `resident_pages`/`sampled_pages`, which are process-lifetime
+//! cumulative counters (`note_valid_observation` -> `note_group_counter`,
+//! a `fetch_add`), not page gauges. Each learning
+//! row is `[[e_before, e_after], [m_before, m_after],
+//! [share_before, share_after], applied_delta, dropped_delta]`: the first
+//! three columns are the estimator's e/m/share STATES (published as
+//! before/after pairs, deliberately NOT treated as monotone counters);
+//! applied/dropped are monotone-counter deltas. The object lets a reader
+//! recover the number of control selections per size group, the valid
+//! observations, the advice attempts and submitted bytes per origin
+//! (Alloc / ReallocMove), and the learning states and applied/dropped
+//! counts; no hard-coded positive minimum is required for any of them.
+//! `sefer_usable8` carries no Auto telemetry (its mode is Always; the
+//! control selector and the learning path never run there), and the
+//! pre-existing arms keep their exact previous `fresh_advice_telemetry`
+//! format.
 //!
 //! The allocator under test is a static reached through `#[inline(never)]`
 //! shims (the `__rust_alloc` boundary); the process global allocator stays
