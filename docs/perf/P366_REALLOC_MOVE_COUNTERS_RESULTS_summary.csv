@@ -1,0 +1,10 @@
+commit_sha,run_id,host,scenario,arm,realloc_calls,realloc_inplace,realloc_move_dest_small,realloc_move_dest_large_realloc_move,realloc_move_dest_large_alloc,realloc_move_bytes,realloc_move_origin_realloc_move,realloc_move_origin_alloc,realloc_advice_attempts,realloc_advice_applicable,ns_per_op_median,peak_rss_median,faults_median
+2c76a4ee75079956aa0ff064d0c4d90e781c5876,48414519130,AMD EPYC 7763 64-Core Processor (4 logical cores),realloc_x2_cold,sefer,16,3,11,2,0,2359232,13,0,,False,79225.944,5558272,1286
+2c76a4ee75079956aa0ff064d0c4d90e781c5876,48414519130,Intel(R) Xeon(R) Platinum 8370C CPU @ 2.80GHz (4 logical cores),realloc_x2_cold,sefer_rm1,16,3,11,2,0,2359232,13,0,1,True,56417.611,7647232,775
+2c76a4ee75079956aa0ff064d0c4d90e781c5876,48414519130,AMD EPYC 9V74 80-Core Processor (4 logical cores),realloc_x2_cold,mi,,,,,,,,,,False,47365.556,21819392,179
+2c76a4ee75079956aa0ff064d0c4d90e781c5876,48414519130,Intel(R) Xeon(R) 6975P-C (4 logical cores),realloc_x2_warm,sefer,16,3,11,2,0,2359232,13,0,,False,49597.611,5554176,1293
+2c76a4ee75079956aa0ff064d0c4d90e781c5876,48414519130,Intel(R) Xeon(R) 6975P-C (4 logical cores),realloc_x2_warm,sefer_rm1,16,3,11,2,0,2359232,13,0,1,True,40239.111,7655424,779
+2c76a4ee75079956aa0ff064d0c4d90e781c5876,48414519130,Intel(R) Xeon(R) 6975P-C (4 logical cores),realloc_x2_warm,mi,,,,,,,,,,False,39768.611,21823488,179
+2c76a4ee75079956aa0ff064d0c4d90e781c5876,48414519130,Intel(R) Xeon(R) 6975P-C (4 logical cores),realloc_x1p25,sefer,32,0,32,0,0,384352,32,0,,False,6303.794,3649536,332
+2c76a4ee75079956aa0ff064d0c4d90e781c5876,48414519130,AMD EPYC 9V45 96-Core Processor (4 logical cores),realloc_x1p25,sefer_rm1,32,0,32,0,0,384352,32,0,0,False,6421.735,3641344,331
+2c76a4ee75079956aa0ff064d0c4d90e781c5876,48414519130,AMD EPYC 9V45 96-Core Processor (4 logical cores),realloc_x1p25,mi,,,,,,,,,,False,8598.706,9248768,174
