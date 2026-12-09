@@ -3,7 +3,9 @@
 
 use std::alloc::{GlobalAlloc, Layout, System};
 
-use super::arm::{self, Arm};
+#[cfg(all(feature = "internals", feature = "alloc-decommit"))]
+use super::arm;
+use super::arm::Arm;
 #[cfg(all(
     feature = "internals",
     feature = "alloc-decommit",

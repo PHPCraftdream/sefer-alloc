@@ -1,3 +1,4 @@
+#[cfg(all(feature = "internals", feature = "alloc-decommit"))]
 use std::alloc::GlobalAlloc;
 
 #[derive(Clone, Copy)]
