@@ -255,7 +255,7 @@ jobs:
         run: |
           set -euo pipefail
           cargo install inferno --locked
-          { inferno-flamegraph --version; } >> "$SLOT/machine.txt" || true
+          { cargo install --list | grep -E '^inferno '; } >> "$SLOT/machine.txt" || true
           # collapse with the EXISTING P320 tool: perf script prints the
           # callchain LEAF FIRST and p320_reducer.py --collapse-script both
           # reverses it (P320 defect 1) and RETAINS SYMBOLS CONTAINING
@@ -290,13 +290,13 @@ jobs:
           for sc in "${scs[@]}"; do
             for arm in sefer mi; do
               inferno-flamegraph --title "P380 $sc $arm" \
-                -o "$SLOT/flamegraph/$sc-$arm.svg" \
-                < "$SLOT/folded/$sc-$arm.folded.txt"
+                < "$SLOT/folded/$sc-$arm.folded.txt" \
+                > "$SLOT/flamegraph/$sc-$arm.svg"
             done
             inferno-diff-folded --normalize \
               "$SLOT/folded/$sc-mi.folded.txt" "$SLOT/folded/$sc-sefer.folded.txt" \
               | inferno-flamegraph --negate --title "P380 $sc diff (mi base)" \
-                  -o "$SLOT/flamegraph/$sc-diff.svg"
+                  > "$SLOT/flamegraph/$sc-diff.svg"
           done
           cells=$(find "$SLOT/flamegraph" -name '*.svg' | wc -l)
           [ "$cells" -eq 18 ] || { echo "flamegraph count mismatch: $cells != 18"; exit 1; }
@@ -458,7 +458,7 @@ jobs:
               return (starts[i], hi, syms[i][1])
           mmap_re = re.compile(
               r"PERF_RECORD_MMAP\d* \d+/\d+: \[0x([0-9a-f]+)\(0x([0-9a-f]+)\)"
-              r" @ 0x([0-9a-f]+)\](.*)$")
+              r" @ (?:0x)?([0-9a-f]+)(?: <[0-9a-f]+>)?\](.*)$")
           samp_re = re.compile(
               r"PERF_RECORD_SAMPLE\(IP[^)]*\): \d+/\d+: 0x([0-9a-f]+)"
               r" period: (\d+)")
@@ -471,10 +471,13 @@ jobs:
               # or PERF_RECORD_SAMPLE lines that the parsers cannot match,
               # the real perf -D format differs from the parsed shapes and
               # the step FAILS CLOSED — no fake success.
+              # perf -D prefixes each record with "<time> 0x<off> [0x<len>]: ",
+              # so a record is recognized anywhere on the line, not at its start.
               n_raw_mmap = sum(1 for ln in text.splitlines()
-                               if ln.lstrip().startswith("PERF_RECORD_MMAP"))
+                               if re.search(r"PERF_RECORD_MMAP2? \d+/\d+:", ln)
+                               and re.search(r"(?:^|[\s:/])fp(?:\s|$)", ln))
               n_raw_samp = sum(1 for ln in text.splitlines()
-                               if ln.lstrip().startswith("PERF_RECORD_SAMPLE"))
+                               if "PERF_RECORD_SAMPLE(" in ln)
               # fp binary mappings seen in this run's dump
               maps = []
               for line in text.splitlines():
