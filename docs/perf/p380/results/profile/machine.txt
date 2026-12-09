@@ -1,0 +1,12 @@
+git HEAD: ded2b684635221d6dfbf36ddce12c8a6501329ec
+rustc: rustc 1.100.1 (20ddd0171 2026-11-25)
+cpu: AMD EPYC 9V74 80-Core Processor (4 logical cores)
+os: Linux 7.0.0-1020-azure x86_64 GNU/Linux
+THP enabled: always [madvise] never
+THP defrag: always defer defer+madvise [madvise] never
+MemTotal: MemTotal:       16366636 kB
+plain binary sha256: bc0175eb448af2f68f95ac8e27dcc3a2f1c5d2bbd05d1ebf228e8f37d89d35e0
+fp binary sha256:    7b483423128ca2b9cdc5b66df668c22406a3165297598d38341ab2fdbb9b894f
+sampling: yes
+perf.data files: 24
+inferno v0.12.8:

@@ -213,6 +213,7 @@ Core instructions, mandatory for all code in this repository. They
   stays a two-hop (not one-hop) but still mechanical and always-correct
   lookup. See `docs/CORRECTNESS_OPEN_ITEMS.md`'s own "Structure" section
   for the full criterion-by-criterion breakdown and the table.
+- **Round start: check the Anneal release (watch-only, owner decision 2026-12-09).** `google/anneal` (Lean 4 verifier for Rust; alpha, no tagged release as of 2026-12-09) is the candidate for proving properties of our pure-arithmetic code beyond the bounds Kani covers; it does not handle atomics, FFI or (by default) raw pointers, so it never replaces Kani/Miri/loom/ghost. At every round start, together with the two open-items indexes, run `gh release list -R google/anneal -L 5` and `gh api repos/google/anneal/tags --jq '.[0:5][].name'`, compare with the Tier A/B criteria of `docs/plans/2026-12-09-anneal-formal-verification-plan.md`, append one row to that plan's check log (date, newest release or tag, which criteria hold, action; an unreachable lookup is recorded as "unknown") and update `docs/CORRECTNESS_OPEN_ITEMS.md` item 297 when its status changes. Adoption starts only when a tagged release meets the plan's Tier A criteria, and then as a normal task; until then no Anneal code, CI job or dependency is added. Not retroactive.
 - **Every phase is delivered with tests** — code without tests is not considered
   a completed phase.
 - **Between phases: confirm tests are green and commit.** Before moving to the

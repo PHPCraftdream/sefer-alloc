@@ -716,7 +716,24 @@ impl AllocCore {
             // could observe the segment having vanished mid-batch.
             let already_recycled = recycled_bases[..recycled_n].contains(&candidate);
             if !already_recycled {
-                if let Some(base) = self.table.canonical_base_of(candidate) {
+                // Task #362: instrument EXACTLY THIS flush candidate lookup
+                // (`bench-internals` only). The mechanism-wide per-thread
+                // lookup counters aggregate every `canonical_base_of`
+                // caller; the flush-specific `bank_find` break-even question
+                // pertains to this call site alone, so it runs inside a
+                // `with_flush_lookup` window — a pure closure scope (no
+                // RAII guard, no unsafe) that restores the prior TLS state
+                // on normal return. The lookup RESULT is returned unchanged
+                // in every configuration; with the diagnostic disabled the
+                // window records nothing.
+                #[cfg(feature = "bench-internals")]
+                let lookup =
+                    sefer_segment::support::counters_impl::flush_lookup_diag::with_flush_lookup(
+                        || self.table.canonical_base_of(candidate),
+                    );
+                #[cfg(not(feature = "bench-internals"))]
+                let lookup = self.table.canonical_base_of(candidate);
+                if let Some(base) = lookup {
                     let (run_end, recycled_now) =
                         self.flush_run(class_idx, base, candidate, blocks, i);
                     if recycled_now && recycled_n < RECYCLED_CAP {

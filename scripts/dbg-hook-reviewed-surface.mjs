@@ -3,6 +3,9 @@
 
 // Pure observers: read-only, no allocator-state mutation.
 export const PURE_OBSERVERS = [
+  // #362: bench-internals-only diagnostic helper; runs the caller's read-only bank probe closure when the per-thread
+  // diagnostic is active and returns whether it hit; no allocator-state mutation, no pointer dereference.
+  "crates/core/sefer-segment/src/support/facade/lookup_diag.rs::classify_bank_probe",
   // PRF01: oracle-only relaxed totals, constant-zero A summary; no pointer/reset/policy.
   "crates/core/sefer-registry/src/registry/heap_core/diag/queries.rs::dbg_prf01_sidecar_oracle",
   // Strict-trim process-wide relaxed totals and this core's independent segment geometry only.
