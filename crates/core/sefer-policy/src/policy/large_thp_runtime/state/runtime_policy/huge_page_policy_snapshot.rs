@@ -6,9 +6,17 @@ use super::huge_page_policy::HugePagePolicy;
 /// A coherent runtime policy snapshot: the policy and the version of the
 /// publication it came from. Closed fields; accessors only.
 ///
+/// Coherence: the pair is read as one unit — a reader never observes a
+/// policy torn across two publications.
+///
 /// `version == 0` means the runtime setter has never published — the process
-/// is still on its first-config tuple / defaults. Versions start at 1 and
-/// increase by exactly one per accepted publication.
+/// is still on its effective first-config tuple / default. Versions start at
+/// 1 and increase by exactly one per accepted publication; the setter's first
+/// accepted publication produces version 1 and versions never wrap.
+///
+/// Runtime publications supersede the first-config tuple for later fresh
+/// Large reservations only; the first-config tuple and its separate
+/// conflict bookkeeping are unaffected by this snapshot path.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub struct HugePagePolicySnapshot {
     version: u64,

@@ -11,21 +11,40 @@
 //!
 //! Decoding rebuilds the gradient through the normalising
 //! [`LargeThpGradient::custom`], so a decoded tuple is always valid.
+//!
+//! Publication: the heap lifecycle (`lifecycle.rs`) publishes the tuple
+//! process-wide the first time a config with at least one explicit large-THP
+//! knob is materialised; a config with zero THP fields publishes no tuple,
+//! and a later config can never replace the published one.
+//! Platform scope: policy code supports the Linux and Android cfg paths;
+//! Linux is the only measured platform and Android's default is `Off`;
+//! other targets are no-ops and `numa-aware` builds exclude the mechanism.
 
 use crate::policy::large_thp::{LargeThpCurve, LargeThpGradient, LargeThpMode};
 use crate::policy::large_thp_runtime::{ThpExtent, ThpOrigins};
 
-/// Resolved large-THP tuple; see the module doc for the packed layout.
+/// Resolved large-THP tuple; see the module doc for the packed layout and
+/// the "Large-THP handles" section in `LargeCacheConfig` for the mechanism,
+/// defaults and measured guidance.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub struct ThpTuple {
-    /// Advice policy.
+    /// Advice policy (Off / Always / Auto); see `LargeThpMode`.
     pub mode: LargeThpMode,
-    /// Smallest fresh Large block (bytes) eligible for advice; `0` makes every
-    /// fresh Large block eligible.
+    /// Requested-size minimum gate: smallest fresh Large block (bytes)
+    /// eligible for advice; `0` makes every fresh Large block eligible. A
+    /// fresh Large reservation below this gate gets `madvise(MADV_NOHUGEPAGE)`
+    /// on Linux only when neither the smallest cache-compatible span of the
+    /// minimum size nor the reserved capacity of the current mapping could
+    /// serve the request; otherwise it is left untouched, so cache reuse and
+    /// in-place growth never inherit a permanent no-THP policy (code-derived
+    /// from `advise_fresh_large.rs` in `sefer-alloc-core`).
     pub min_bytes: usize,
-    /// Bound on ADVISED bytes (not RSS); `0` = unlimited.
+    /// Bound on ADVISED bytes (not RSS); `0` = unlimited. Counts only bytes
+    /// submitted to `madvise`, independent of the large-cache
+    /// `budget_bytes`.
     pub budget_bytes: usize,
-    /// Learning parameters used by `Auto`.
+    /// Learning parameters used by `Auto` (default `CAUTIOUS`); unused by
+    /// `Always`/`Off`.
     pub gradient: LargeThpGradient,
     /// Which byte range of the mapping the advice covers (default
     /// `PayloadPrefix`).
@@ -46,11 +65,28 @@ impl ThpTuple {
     /// is never an all-zero blank.
     pub const FORMAT_TAG: u64 = 0xA7;
 
-    /// Default minimum block: 8 MiB.
+    /// Default minimum block: 8 MiB. Measured trade-off of lowering it:
+    /// 2/4 MiB gates helped dense `large_dense` time but violated the
+    /// per-cell RSS owner rule on sparse `large` (thp2/b median ratio
+    /// 1.2896–1.2898, thp4/b 1.1874–1.1876, all runs) and thp2 on `wild`
+    /// (P353 report, guard-outcome paragraph and `p353_board.md`).
     pub const DEFAULT_MIN_BYTES: usize = 8 * 1024 * 1024;
 
-    /// Always on supported Linux; Off elsewhere. Minimum 8 MiB, unlimited
-    /// advice bytes and CAUTIOUS learning parameters for explicit Auto.
+    /// The process default tuple, and the fallback each unset
+    /// `LargeCacheConfig` knob resolves to.
+    ///
+    /// Mode: `Always` ONLY on supported Linux (`target_os = "linux"` with
+    /// `alloc-decommit` and without `numa-aware`); `Off` on every other
+    /// target, including Android (supported by cfg, unmeasured). Other
+    /// fields: minimum 8 MiB (`DEFAULT_MIN_BYTES`), advised-byte budget
+    /// `0` = unlimited, `LargeThpGradient::CAUTIOUS` (used only by explicit
+    /// `Auto`), `ThpExtent::PayloadPrefix`, `ThpOrigins::Both`.
+    ///
+    /// Publication: before any publication, reads use this default tuple. A
+    /// config with at least one explicit large-THP knob publishes the whole
+    /// tuple process-wide; a config with zero THP fields publishes none, and
+    /// the first published tuple can never be replaced (see `lifecycle.rs`).
+    /// A mapping advised earlier keeps the policy it got.
     pub const DEFAULT: Self = Self {
         mode: if cfg!(all(
             target_os = "linux",
