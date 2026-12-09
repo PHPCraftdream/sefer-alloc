@@ -502,6 +502,10 @@ impl AllocCore {
                         return self.alloc_large_slow(size, align, usable, hdr_aligned, origin);
                     }
                 };
+                // Count only completed cache hits (registration succeeded).
+                #[cfg(all(feature = "alloc-decommit", feature = "bench-internals"))]
+                crate::alloc_core::alloc_core::counters::P381_LARGE_CACHE_HITS
+                    .fetch_add(1, core::sync::atomic::Ordering::Relaxed);
                 // Store the registry-derived segment id after registration;
                 // the header and legacy magic were established beforehand.
                 let segment_id_off = core::mem::offset_of!(SegmentHeader, segment_id);

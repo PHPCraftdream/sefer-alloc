@@ -63,6 +63,42 @@ for s in SC:
     for arm in ("sefer", "mi"):
         ir[(s, arm)] = cg(s, arm)
 
+
+def cg_calls(s, arm):
+    """Callee call counts from the raw Callgrind output (`calls=N` records) and the cell's op count."""
+    import gzip
+    import json
+    names = {}
+    callee = collections.Counter()
+    pending = None
+    with gzip.open(os.path.join(a.profile, "cg", f"{s}-{arm}.out.gz"), "rt", encoding="utf8", errors="replace") as f:
+        for ln in f:
+            if ln.startswith("fn=") or ln.startswith("cfn="):
+                m = re.match(r"c?fn=\((\d+)\)(?: (.*))?", ln.rstrip("\n"))
+                if m:
+                    if m.group(2):
+                        names[m.group(1)] = m.group(2)
+                    if ln.startswith("cfn="):
+                        pending = m.group(1)
+            elif ln.startswith("calls=") and pending is not None:
+                callee[pending] += int(ln.split()[0].split("=")[1])
+                pending = None
+    ops = json.load(open(os.path.join(a.profile, "cg", f"{s}-{arm}.json"), encoding="utf8"))["ops"]
+    named = collections.Counter()
+    for k, v in callee.items():
+        named[names.get(k, k)] += v
+    return ops, named
+
+
+SLOW = ["find_segment_with_free_impl", "try_carve_batch", "flush_class_internal", "refill_magazine_miss"]
+slow_calls = {}
+for s in SC:
+    ops_s, c_s = cg_calls(s, "sefer")
+    ops_m, c_m = cg_calls(s, "mi")
+    assert ops_s == ops_m, (s, ops_s, ops_m)
+    slow_calls[s] = (ops_s, {k: sum(v for n, v in c_s.items() if k in n) for k in SLOW},
+                sum(v for n, v in c_m.items() if "mi_page_queue_find_free_ex" in n))
+
 # ---- D. perf samples by category (whole process, fp build) --------------------------------------------------------
 def cat(frames):
     leaf = frames[-1]
@@ -184,10 +220,34 @@ for s in SC:
         emit(f"- {s}-{arm}: {items}")
 emit()
 
+emit("### T7. Slow-path entries per 1000 operations (Callgrind `calls=` records; one op = one alloc or one free) and self Ir per call")
+emit()
+emit("| scenario | ops | find_segment_with_free_impl calls (per 1000 ops; self Ir per call) | try_carve_batch calls (per 1000 ops; Ir per call) | flush_class_internal calls (per 1000 ops; Ir per call) | refill_magazine_miss calls | mi page-queue slow path calls (per 1000 ops) |")
+emit("|---|---:|---|---|---|---:|---:|")
+
+
+def self_ir(s, fname):
+    tot = [n for n, f in ir[(s, "sefer")][1] if fname in f]
+    return tot[0] if tot else None
+
+
+def cell(s, fname):
+    ops, c, _ = slow_calls[s]
+    n = c[fname]
+    si = self_ir(s, fname)
+    per = f"{si / n:.0f} Ir/call" if (si is not None and n) else "Ir/call n/a (outside the top-function table)"
+    return f"{n:,} ({1000.0 * n / ops:.1f}; {per})"
+
+
+for s in SC:
+    ops, c, mi_n = slow_calls[s]
+    emit(f"| {s} | {ops:,} | {cell(s, 'find_segment_with_free_impl')} | {cell(s, 'try_carve_batch')} | {cell(s, 'flush_class_internal')} | {c['refill_magazine_miss']:,} | {mi_n:,} ({1000.0 * mi_n / ops:.1f}) |")
+emit()
+
 open(a.out_md, "w", encoding="utf8", newline="\n").write("\n".join(out) + "\n")
 
 # ---- CSV --------------------------------------------------------------------------------------------------------------
-rows = ["scenario,paired_reps,sefer_ns_per_op,mi_ns_per_op,time_ratio,ci95_lo,ci95_hi,ir_sefer,ir_mi,ir_ratio,flush_canonical_calls,flush_bank_probes_max,flush_bank_hit_rate_min,flush_bank_hit_rate_max,pagefault_samples_sefer,total_samples_sefer,pagefault_samples_mi,total_samples_mi"]
+rows = ["scenario,paired_reps,sefer_ns_per_op,mi_ns_per_op,time_ratio,ci95_lo,ci95_hi,ir_sefer,ir_mi,ir_ratio,flush_canonical_calls,flush_bank_probes_max,flush_bank_hit_rate_min,flush_bank_hit_rate_max,pagefault_samples_sefer,total_samples_sefer,pagefault_samples_mi,total_samples_mi,cg_ops,find_segment_calls,try_carve_calls,flush_class_calls,mi_find_free_calls"]
 for s in SC:
     d = paired[s]
     reps = flush[s]
@@ -198,7 +258,9 @@ for s in SC:
         s, d["n"], d["sefer"], d["mi"], d["ratio"], d["lo"], d["hi"], ir[(s, "sefer")][0], ir[(s, "mi")][0],
         f"{ir[(s, 'sefer')][0] / ir[(s, 'mi')][0]:.4f}", reps[0][0], max(p for _, _, p in reps),
         f"{min(rates):.4f}" if rates else "", f"{max(rates):.4f}" if rates else "",
-        cs["kernel_page_fault"], ts, cm["kernel_page_fault"], tm]))
+        cs["kernel_page_fault"], ts, cm["kernel_page_fault"], tm,
+        slow_calls[s][0], slow_calls[s][1]["find_segment_with_free_impl"], slow_calls[s][1]["try_carve_batch"],
+        slow_calls[s][1]["flush_class_internal"], slow_calls[s][2]]))
 hdr = [
     f"# commit_sha={a.base_sha}",
     "# source: main at the commit above; the measured trees differ only in .github/workflows/g1-leafpool-paired.yml (the slot)",

@@ -1,4 +1,3 @@
-use std::alloc::{GlobalAlloc, Layout, System};
 use std::time::Instant;
 
 // P316 `sefer_thp2` / `sefer_thp4` and G1 `sefer_rm1` / `sefer_rm4` runtime arms (see thp.rs): compiled ONLY under `all(internals,
@@ -27,6 +26,10 @@ mod metrics;
 
 use metrics::{anon_huge_bytes, cpu_and_faults, SegModel, ANON_HUGE_PEAK};
 
+/// Per-run diagnostics and large-cache config evidence live in diag.rs.
+#[path = "diag.rs"]
+mod diag;
+
 /// Scenario helpers and workloads (existing ones extracted verbatim; new
 /// `large_dense` / `vecgrow` of task #353). See the module docs there.
 #[path = "scenarios.rs"]
@@ -48,7 +51,12 @@ const THP_ARMS_AVAILABLE: bool = true;
     feature = "numa-aware"
 ))]
 const THP_ARMS_AVAILABLE: bool = false;
+/// Large-cache budget arm selection is delegated to diag.rs (along with
+/// the guarded arm-config evidence).
 fn select_arm(name: &str) -> Arm {
+    if let Some(cache_arm) = diag::select_cache_arm(name) {
+        return cache_arm;
+    }
     match name {
         "sefer" => Arm::Sefer,
         "sefer_pool" => Arm::SeferPool,
@@ -165,138 +173,10 @@ const WILD_CAP: f64 = 256.0 * (1u64 << 20) as f64;
 /// Hard bound of one run on a shared machine.
 const RSS_LIMIT: u64 = 4 << 30;
 
-#[inline(never)]
-fn a_alloc(arm: Arm, size: usize) -> *mut u8 {
-    // SAFETY: nonzero size, power-of-two align.
-    let l = unsafe { Layout::from_size_align_unchecked(size, ALIGN) };
-    // SAFETY: valid nonzero layout.
-    unsafe {
-        match arm {
-            Arm::Sefer => SEFER.alloc(l),
-            Arm::SeferPool => SEFER_POOL.alloc(l),
-            #[cfg(all(
-                feature = "internals",
-                feature = "alloc-decommit",
-                not(feature = "numa-aware")
-            ))]
-            Arm::SeferThp2
-            | Arm::SeferThp4
-            | Arm::SeferRm1
-            | Arm::SeferRm4
-            | Arm::SeferNoadv
-            | Arm::SeferOff
-            | Arm::SeferAuto2
-            | Arm::SeferAuto4
-            | Arm::SeferUsable8 => thp::alloc(arm, l),
-            #[cfg(any(
-                not(feature = "internals"),
-                not(feature = "alloc-decommit"),
-                feature = "numa-aware"
-            ))]
-            Arm::SeferThp2
-            | Arm::SeferThp4
-            | Arm::SeferRm1
-            | Arm::SeferRm4
-            | Arm::SeferNoadv
-            | Arm::SeferOff
-            | Arm::SeferAuto2
-            | Arm::SeferAuto4
-            | Arm::SeferUsable8 => {
-                unreachable!("thp arm rejected before workload")
-            }
-            Arm::Mi => MI.alloc(l),
-            Arm::Sys => System.alloc(l),
-        }
-    }
-}
-
-#[inline(never)]
-fn a_dealloc(arm: Arm, p: *mut u8, size: usize) {
-    // SAFETY: `p` came from this arm with `size` bytes and is freed once.
-    unsafe {
-        let l = Layout::from_size_align_unchecked(size, ALIGN);
-        match arm {
-            Arm::Sefer => SEFER.dealloc(p, l),
-            Arm::SeferPool => SEFER_POOL.dealloc(p, l),
-            #[cfg(all(
-                feature = "internals",
-                feature = "alloc-decommit",
-                not(feature = "numa-aware")
-            ))]
-            Arm::SeferThp2
-            | Arm::SeferThp4
-            | Arm::SeferRm1
-            | Arm::SeferRm4
-            | Arm::SeferNoadv
-            | Arm::SeferOff
-            | Arm::SeferAuto2
-            | Arm::SeferAuto4
-            | Arm::SeferUsable8 => thp::dealloc(arm, p, l),
-            #[cfg(any(
-                not(feature = "internals"),
-                not(feature = "alloc-decommit"),
-                feature = "numa-aware"
-            ))]
-            Arm::SeferThp2
-            | Arm::SeferThp4
-            | Arm::SeferRm1
-            | Arm::SeferRm4
-            | Arm::SeferNoadv
-            | Arm::SeferOff
-            | Arm::SeferAuto2
-            | Arm::SeferAuto4
-            | Arm::SeferUsable8 => {
-                unreachable!("thp arm rejected before workload")
-            }
-            Arm::Mi => MI.dealloc(p, l),
-            Arm::Sys => System.dealloc(p, l),
-        }
-    }
-}
-
-#[inline(never)]
-fn a_realloc(arm: Arm, p: *mut u8, old: usize, new: usize) -> *mut u8 {
-    // SAFETY: `p` is a live block of `old` bytes from this arm; `new` > 0.
-    unsafe {
-        let l = Layout::from_size_align_unchecked(old, ALIGN);
-        match arm {
-            Arm::Sefer => SEFER.realloc(p, l, new),
-            Arm::SeferPool => SEFER_POOL.realloc(p, l, new),
-            #[cfg(all(
-                feature = "internals",
-                feature = "alloc-decommit",
-                not(feature = "numa-aware")
-            ))]
-            Arm::SeferThp2
-            | Arm::SeferThp4
-            | Arm::SeferRm1
-            | Arm::SeferRm4
-            | Arm::SeferNoadv
-            | Arm::SeferOff
-            | Arm::SeferAuto2
-            | Arm::SeferAuto4
-            | Arm::SeferUsable8 => thp::realloc(arm, p, l, new),
-            #[cfg(any(
-                not(feature = "internals"),
-                not(feature = "alloc-decommit"),
-                feature = "numa-aware"
-            ))]
-            Arm::SeferThp2
-            | Arm::SeferThp4
-            | Arm::SeferRm1
-            | Arm::SeferRm4
-            | Arm::SeferNoadv
-            | Arm::SeferOff
-            | Arm::SeferAuto2
-            | Arm::SeferAuto4
-            | Arm::SeferUsable8 => {
-                unreachable!("thp arm rejected before workload")
-            }
-            Arm::Mi => MI.realloc(p, l, new),
-            Arm::Sys => System.realloc(p, l, new),
-        }
-    }
-}
+/// Per-arm allocator dispatch (`#[inline(never)]` entry points); moved out of this file for the length limit.
+#[path = "dispatch.rs"]
+mod dispatch;
+use dispatch::{a_alloc, a_dealloc, a_realloc};
 
 /// `WJ_PROF=1` buckets (WILD-1): (ns, count[, moved]). Per-op timers only for blocks
 /// above 256 KiB and for realloc; bursts are timed as units (a per-op timer costs about
@@ -404,7 +284,7 @@ pub(super) fn run_main() {
     let a: Vec<String> = std::env::args().collect();
     assert!(
         a.len() >= 4,
-        "usage: g1_wild_judge <scenario> <sefer|sefer_pool|mi|sys> <seed> [scale]"
+        "usage: g1_wild_judge <scenario> <sefer|sefer_pool|sefer_cache512m|sefer_cache1g|sefer_cache2g|mi|sys> <seed> [scale]"
     );
     let arm = select_arm(&a[2]);
     // P316: counter baseline BEFORE the first allocator call of the run (the
@@ -442,12 +322,18 @@ pub(super) fn run_main() {
     };
     #[cfg(not(all(feature = "internals", feature = "bench-internals")))]
     let _reuse_before = 0u64;
-    #[cfg(all(feature = "internals", feature = "bench-internals"))]
-    let reserves_before_run = sefer_alloc::AllocCore::dbg_segments_reserved_total();
-    #[cfg(all(feature = "internals", feature = "bench-internals"))]
-    let releases_before_run = sefer_alloc::AllocCore::dbg_segments_released_total();
-    #[cfg(not(all(feature = "internals", feature = "bench-internals")))]
-    let (_reserves_before_run, _releases_before_run) = (0u64, 0u64);
+    // Per-run run-window diagnostics (see diag.rs): every snapshot BEFORE the
+    // first allocator call of the run — the same point as the p222 baselines
+    // above; all deltas are computed after the timer stops. The segment
+    // counter baselines are shared with the legacy p222 window deltas below.
+    let run_diag = diag::Pre::snapshot(arm);
+    let (reserves_before_run, releases_before_run) = run_diag.seg_counters();
+    #[cfg(not(all(
+        feature = "internals",
+        feature = "bench-internals",
+        feature = "alloc-decommit"
+    )))]
+    let _ = (reserves_before_run, releases_before_run);
     #[cfg(all(
         feature = "internals",
         feature = "bench-internals",
@@ -488,6 +374,22 @@ pub(super) fn run_main() {
         not(feature = "numa-aware")
     )))]
     let _auto_pre: Option<()> = None;
+    // Snapshot the process-wide config-conflict counter immediately before
+    // timing. This registry atomic accessor does not resolve/bind a heap.
+    #[cfg(all(
+        feature = "internals",
+        feature = "bench-internals",
+        feature = "alloc-decommit"
+    ))]
+    let large_cache_config_conflicts_before = sefer_alloc::registry::config_conflicts_total();
+    #[cfg(all(
+        feature = "internals",
+        feature = "bench-internals",
+        not(feature = "alloc-decommit")
+    ))]
+    let large_cache_config_conflicts_before = 0u64;
+    #[cfg(not(all(feature = "internals", feature = "bench-internals")))]
+    let large_cache_config_conflicts_before = 0u64;
     // Task #362: activate the per-thread canonical/bank lookup diagnostic
     // for the measured region only (`bench-internals` builds; no-op for the
     // other arms — their counters simply stay 0). Snapshot taken strictly
@@ -567,6 +469,11 @@ pub(super) fn run_main() {
     // the mechanism-wide traffic.
     #[cfg(feature = "bench-internals")]
     let flush_lookup = sefer_alloc::alloc_core::AllocCore::dbg_flush_lookup_take();
+    let large_cache_json =
+        match diag::post_run_json(&run_diag, arm, large_cache_config_conflicts_before) {
+            Ok(s) => s,
+            Err(e) => thp_die(&e),
+        };
     #[cfg(all(
         feature = "internals",
         feature = "alloc-decommit",
@@ -605,10 +512,7 @@ pub(super) fn run_main() {
     // peak, e.g. scenarios whose teardown is only the `free_all` above already
     // sampled; this covers scenarios ending without a sampled teardown).
     scenarios::sample_smaps(&mut run);
-    // P316 THP verification — strictly OUTSIDE the timed region (the timer
-    // already stopped above): any requested != resolved, process !=
-    // resolved or nonzero conflict delta dies with exit code 2 BEFORE any
-    // JSON output.
+    // P316 THP verification is also strictly post-timer; mismatches fail closed.
     #[cfg(all(
         feature = "internals",
         feature = "alloc-decommit",
@@ -877,13 +781,19 @@ pub(super) fn run_main() {
         let os = format!(
             "{os},\"p222_seg_reserved_delta\":{p222_seg_reserved_delta},\"p222_seg_released_delta\":{p222_seg_released_delta},\"p222_reuse_delta\":{reuse_delta},\"p222_pool_after_partial_shrink\":{partial_pool},\"p222_post_shrink_rss_kib\":{post_shrink_rss}"
         );
+    // Append post-run diagnostic JSON, including strict large-cache config evidence.
+    let os = format!("{os}{large_cache_json}");
     #[cfg(all(
         feature = "internals",
         feature = "bench-internals",
         feature = "alloc-decommit"
     ))]
     println!("RESULT elapsed_ns={wall_ns}");
-    let peak_rss = m.peak_rss.unwrap_or(0);
+    // Preserve the Option: a run with no RSS sample encodes JSON `null`,
+    // not a fabricated 0 (which would silently satisfy the RSS limit).
+    let peak_rss_json = m
+        .peak_rss
+        .map_or_else(|| "null".to_owned(), |v| v.to_string());
     #[cfg(all(
         feature = "internals",
         feature = "bench-internals",
@@ -985,7 +895,7 @@ pub(super) fn run_main() {
         a[1],
         a[2],
         run.ops,
-        peak_rss,
+        peak_rss_json,
         m.rss,
         run.sum,
         run.smaps_errors
@@ -993,8 +903,12 @@ pub(super) fn run_main() {
     // P316: flush the best sampled smaps snapshot (timer already stopped);
     // no-op unless `G1_SMAPS_SNAPSHOT=1` (driver sets it on repetition 1 only).
     smaps::write_out();
-    if peak_rss > RSS_LIMIT {
-        eprintln!("peak RSS {peak_rss} exceeds limit {RSS_LIMIT}");
-        std::process::exit(2);
+    // RSS-limit safety gate only when a sample EXISTS: `None` must not map
+    // to 0 and pass.
+    if let Some(peak_rss) = m.peak_rss {
+        if peak_rss > RSS_LIMIT {
+            eprintln!("peak RSS {peak_rss} exceeds limit {RSS_LIMIT}");
+            std::process::exit(2);
+        }
     }
 }

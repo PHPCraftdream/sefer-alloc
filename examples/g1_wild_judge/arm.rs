@@ -1,3 +1,6 @@
+#[cfg(all(feature = "internals", feature = "alloc-decommit"))]
+use std::alloc::GlobalAlloc;
+
 #[derive(Clone, Copy)]
 pub(super) enum Arm {
     Sefer,
@@ -25,6 +28,105 @@ pub(super) enum Arm {
     /// `huge_page_extent(ThpExtent::UsablePrefix)`; the minimum stays the
     /// shipped 8 MiB default.
     SeferUsable8,
+    /// #381: `sefer` config + a 512 MiB large-cache budget and headroom.
+    SeferCache512m,
+    /// #381: `sefer` config + a 1 GiB large-cache budget and headroom.
+    SeferCache1g,
+    /// #381: `sefer` config + a 2 GiB large-cache budget and headroom.
+    SeferCache2g,
     Mi,
     Sys,
+}
+
+/// `sefer`-arm baseline pool config for the large-cache budget arms —
+/// identical to the `BASE_CONFIG` of the gated `thp` module (4 segments / 4 MiB cap,
+/// adaptive ceiling 32 segments / 32 x 4 MiB, both `WJ_SMALL_POOL_ADAPTIVE_OFF`
+/// pins preserved; plain default without `small-pool-adaptive`). Duplicated
+/// here because the `thp` module (which owns the original) is not compiled
+/// under `numa-aware` and these arms must be.
+#[cfg(all(feature = "internals", feature = "alloc-decommit"))]
+#[cfg(feature = "small-pool-adaptive")]
+const CACHE_BASE_CONFIG: sefer_alloc::LargeCacheConfig =
+    match option_env!("WJ_SMALL_POOL_ADAPTIVE_OFF") {
+        Some(_) => sefer_alloc::LargeCacheConfig::DEFAULT.pool(
+            sefer_alloc::SmallSegmentPoolConfig::new()
+                .pool_segments(4)
+                .pool_byte_cap(4 << 22)
+                .adaptive_pool_segments(4)
+                .adaptive_pool_byte_cap(4 << 22),
+        ),
+        None => sefer_alloc::LargeCacheConfig::DEFAULT.pool(
+            sefer_alloc::SmallSegmentPoolConfig::new()
+                .pool_segments(4)
+                .pool_byte_cap(4 << 22)
+                .adaptive_pool_segments(32)
+                .adaptive_pool_byte_cap(32 << 22),
+        ),
+    };
+#[cfg(all(feature = "internals", feature = "alloc-decommit"))]
+#[cfg(not(feature = "small-pool-adaptive"))]
+const CACHE_BASE_CONFIG: sefer_alloc::LargeCacheConfig = sefer_alloc::LargeCacheConfig::new();
+
+/// The budget arms change only the cache budget and headroom; decay settings
+/// remain at their `LargeCacheConfig` defaults.
+#[cfg(all(feature = "internals", feature = "alloc-decommit"))]
+pub const SEFER_CACHE512M_CONFIG: sefer_alloc::LargeCacheConfig = CACHE_BASE_CONFIG
+    .budget_bytes(512 << 20)
+    .headroom_bytes(512 << 20);
+#[cfg(all(feature = "internals", feature = "alloc-decommit"))]
+pub const SEFER_CACHE1G_CONFIG: sefer_alloc::LargeCacheConfig = CACHE_BASE_CONFIG
+    .budget_bytes(1 << 30)
+    .headroom_bytes(1 << 30);
+#[cfg(all(feature = "internals", feature = "alloc-decommit"))]
+pub const SEFER_CACHE2G_CONFIG: sefer_alloc::LargeCacheConfig = CACHE_BASE_CONFIG
+    .budget_bytes(2 << 30)
+    .headroom_bytes(2 << 30);
+#[cfg(all(feature = "internals", feature = "alloc-decommit"))]
+pub static SEFER_CACHE512M: sefer_alloc::SeferAlloc =
+    sefer_alloc::SeferAlloc::with_config(SEFER_CACHE512M_CONFIG);
+#[cfg(all(feature = "internals", feature = "alloc-decommit"))]
+pub static SEFER_CACHE1G: sefer_alloc::SeferAlloc =
+    sefer_alloc::SeferAlloc::with_config(SEFER_CACHE1G_CONFIG);
+#[cfg(all(feature = "internals", feature = "alloc-decommit"))]
+pub static SEFER_CACHE2G: sefer_alloc::SeferAlloc =
+    sefer_alloc::SeferAlloc::with_config(SEFER_CACHE2G_CONFIG);
+
+/// Cache-arm dispatch helpers (`enabled.rs` a_alloc/a_dealloc/a_realloc):
+/// one place maps a cache `Arm` to its static allocator. The budget arms
+/// share the same base segment-pool config; only budget and headroom differ.
+#[cfg(all(feature = "internals", feature = "alloc-decommit"))]
+pub(super) unsafe fn cache_alloc(arm: Arm, l: std::alloc::Layout) -> *mut u8 {
+    // SAFETY: nonzero size, power-of-two align (caller's invariant).
+    unsafe {
+        match arm {
+            Arm::SeferCache512m => SEFER_CACHE512M.alloc(l),
+            Arm::SeferCache1g => SEFER_CACHE1G.alloc(l),
+            Arm::SeferCache2g => SEFER_CACHE2G.alloc(l),
+            _ => unreachable!("cache_alloc called with non-cache arm"),
+        }
+    }
+}
+#[cfg(all(feature = "internals", feature = "alloc-decommit"))]
+pub(super) unsafe fn cache_dealloc(arm: Arm, p: *mut u8, l: std::alloc::Layout) {
+    // SAFETY: `p` came from this arm with `l` bytes and is freed once.
+    unsafe {
+        match arm {
+            Arm::SeferCache512m => SEFER_CACHE512M.dealloc(p, l),
+            Arm::SeferCache1g => SEFER_CACHE1G.dealloc(p, l),
+            Arm::SeferCache2g => SEFER_CACHE2G.dealloc(p, l),
+            _ => unreachable!("cache_dealloc called with non-cache arm"),
+        }
+    }
+}
+#[cfg(all(feature = "internals", feature = "alloc-decommit"))]
+pub(super) fn cache_realloc(arm: Arm, p: *mut u8, l: std::alloc::Layout, new: usize) -> *mut u8 {
+    // SAFETY: `p` is a live block of `l` bytes from this arm; `new` > 0.
+    unsafe {
+        match arm {
+            Arm::SeferCache512m => SEFER_CACHE512M.realloc(p, l, new),
+            Arm::SeferCache1g => SEFER_CACHE1G.realloc(p, l, new),
+            Arm::SeferCache2g => SEFER_CACHE2G.realloc(p, l, new),
+            _ => unreachable!("cache_realloc called with non-cache arm"),
+        }
+    }
 }
