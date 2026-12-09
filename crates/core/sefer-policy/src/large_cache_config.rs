@@ -35,9 +35,9 @@
 //! `huge_page_budget_bytes`, `huge_page_gradient`, `huge_page_extent`,
 //! `huge_page_origins` — configure THP advice on fresh ordinary Large
 //! reservations; unset knobs resolve to `ThpTuple::DEFAULT` (`thp_tuple.rs`):
-//! `Always` on supported Linux only (with `alloc-decommit`, without
-//! `numa-aware`), `Off` elsewhere (Android default `Off`, unmeasured); 8 MiB
-//! minimum block; unlimited advised-byte budget; `CAUTIOUS` gradient;
+//! Linux `Always` only under `alloc-decommit`, without `numa-aware`; Android
+//! defaults `Off` (code-supported, unmeasured; the runtime setter may submit
+//! positive advice); other platforms `Off`; 8 MiB minimum block; unlimited advised-byte budget; `CAUTIOUS` gradient;
 //! `PayloadPrefix` extent; `Both` origins.
 //!
 //! **Process-wide, first explicit config wins.** The heap lifecycle
@@ -45,12 +45,12 @@
 //! one knob publishes the whole tuple, setting none publishes nothing, and
 //! a later config never replaces it.
 //!
-//! **Mechanism** (supported Linux; fresh ordinary Large reservations; code
+//! **Mechanism** (supported Linux/Android; fresh ordinary Large reservations;
 //! derived from `.../alloc_core/mem/advise_fresh_large.rs`): positive advice is
 //! `madvise(MADV_HUGEPAGE)`; Linux `Off` attempts `MADV_NOHUGEPAGE`; an
-//! otherwise-eligible below-minimum mapping is pinned only when neither
-//! cache-compatible usable geometry nor reserved capacity can serve it; the
-//! origin filter precedes any advice; extents select the advised range (see
+//! otherwise-eligible below-minimum mapping is pinned only on Linux (not
+//! Android) when neither cache-compatible usable geometry nor reserved capacity
+//! can serve it; the origin filter precedes any advice; extents select the advised range (see
 //! `huge_page_extent` / `ThpExtent`); the budget constrains NEW outstanding
 //! positive-advice charges, not lifetime submissions (`0` bypasses the ledger;
 //! a partial-unknown native outcome can retain its charge); a kernel-backed,
@@ -674,8 +674,8 @@ impl LargeCacheConfig {
     ///   entry. `0` disables only this hint, not the sidecar/leaf advice.
     /// * `2`+ delay the hint to the N-th reservation; **`0` never hints**
     ///   (RSS-conservative). Values above `u32::MAX` act as `0`.
-    /// * No-op off Linux/Android (`aligned_vmem::Reservation::advise_huge_pages`
-    ///   `madvise(MADV_HUGEPAGE)` cfg arm; Linux measured), with
+    /// * No-op on other non-Linux targets (`aligned_vmem::Reservation::advise_huge_pages`
+    ///   `madvise(MADV_HUGEPAGE)` cfg arm; Linux measured, Android code-supported), with
     ///   `numa-aware`, and where THP is disabled by the system.
     ///
     /// **Process-wide, first config wins**: the segment count is a process
@@ -718,7 +718,7 @@ impl LargeCacheConfig {
     /// (code-derived from `advise_fresh_large.rs`, module docs). Minimum:
     /// 8 MiB. **`0` makes every fresh Large block eligible; it is NOT an
     /// alias for "never"** (use `LargeThpMode::Off`); an otherwise-eligible
-    /// below-minimum block is pinned `madvise(MADV_NOHUGEPAGE)` only when
+    /// below-minimum block is pinned `madvise(MADV_NOHUGEPAGE)` only on Linux (not Android) when
     /// neither cache-compatible usable geometry nor reserved capacity can
     /// serve it.
     /// Lowering the gate to 2/4 MiB improved dense `large_dense` (thp2/b,

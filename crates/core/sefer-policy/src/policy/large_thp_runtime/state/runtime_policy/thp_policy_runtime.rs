@@ -138,9 +138,10 @@ impl ThpPolicyRuntime {
     /// keeps Stage-A config-gradient behavior), any published version
     /// yields that publication's own tuple. `None` means the token's
     /// version no longer matches, or the bounded read was contended: the
-    /// caller must decline training and count the stale-observation
-    /// diagnostic — never train under a foreign gradient and never reset
-    /// the learner or the ledger.
+    /// owner has already consumed and cleared the token, so the caller must
+    /// decline training and count the stale-observation diagnostic — never
+    /// train under a foreign gradient. The learner and budget ledger are not
+    /// reset.
     #[doc(hidden)]
     pub fn coherent_snapshot_for(version: u64) -> Option<HugePagePolicySnapshot> {
         match POLICY.read_state() {
@@ -191,9 +192,9 @@ impl ThpPolicyRuntime {
     }
 
     /// Whether an observation taken under `version` still matches the
-    /// current policy version and may train the estimator. Prefer retaining
-    /// the token's version and SKIPPING an observation that no longer
-    /// matches; the learner and ledger are never reset.
+    /// current policy version and may train the estimator. On mismatch, the
+    /// caller declines training and counts the stale diagnostic. Neither the
+    /// learner nor budget ledger is reset.
     #[doc(hidden)]
     pub fn observation_is_current(version: u64) -> bool {
         if version == 0 {

@@ -17,3 +17,5 @@ pub(crate) use counters::R1_01_CAP_ROUTE_FREES;
 #[cfg(feature = "bench-internals")]
 #[doc(hidden)]
 pub use counters::dbg_r1_01_cap_route_frees;
+
+mod large_cache_config;

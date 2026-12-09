@@ -7,6 +7,48 @@ use crate::global::AllocStats;
 
 use super::SeferAlloc;
 
+#[cfg(all(
+    feature = "alloc-decommit",
+    feature = "bench-internals",
+    feature = "internals"
+))]
+/// P381 passive runtime snapshot of the calling thread's own heap's
+/// large-cache configuration and gauges.
+///
+/// This is diagnostic readback, not a configuration input. `saved_budget` is
+/// the byte budget the heap RESOLVED to (its own `large-cache-extended`
+/// default of 256 MiB when the caller did not set one);
+/// `effective_budget` is the budget a Large deposit is checked against
+/// RIGHT NOW — under `large-cache-adaptive` production builds a
+/// caller-unset budget resolves to `Some(256 MiB)` saved but `None`
+/// effective (the adaptive policy owns admission), so the two fields are
+/// reported SEPARATELY and must be asserted individually; never collapse
+/// them into a single "resolved" value.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct LargeCacheRuntimeConfig {
+    /// Saved (resolved) byte budget; `None` means unbounded.
+    pub saved_budget: Option<usize>,
+    /// Byte budget a Large deposit is checked against right now; `None`
+    /// means the adaptive policy owns admission (caller-unset budget).
+    pub effective_budget: Option<usize>,
+    /// Minimum retained capacity, in bytes, preserved by decay.
+    pub headroom_bytes: usize,
+    /// Fraction of retained cache capacity removed per decay step, in basis
+    /// points.
+    pub decay_rate_bp: u32,
+    /// Idle interval between decay steps, in milliseconds.
+    pub decay_interval_ms: u64,
+    /// Fixed allocation reuse factor used by the large cache.
+    pub reuse_factor: usize,
+    /// Currently active EXTENSION slots (`None` when the extension sidecar
+    /// has not materialised or the `large-cache-adaptive` feature is off).
+    pub active_slots: Option<usize>,
+    /// Combined base+extension addressable slot count (8 before extension
+    /// materialisation, 40 once it has).
+    pub total_slots: usize,
+    /// Running used-bytes sum across the cache slots (gauge, not a counter).
+    pub cached_used: usize,
+}
 fn cache_hit_totals() -> (u64, u64) {
     #[cfg(all(feature = "alloc-decommit", feature = "fastbin"))]
     {
@@ -227,6 +269,69 @@ impl SeferAlloc {
     #[must_use]
     pub fn dbg_r1_01_cap_route_frees() -> u64 {
         registry::heap_core::dbg_r1_01_cap_route_frees()
+    }
+
+    /// P381 (task continuation) MEASUREMENT-ONLY passive observer: runtime
+    /// large-cache configuration + gauges snapshot of the CALLING thread's
+    /// own already-bound heap; `None` when the thread has no live heap.
+    /// See [`LargeCacheRuntimeConfig`] for the saved-vs-effective budget
+    /// distinction this exists to expose.
+    ///
+    /// PASSIVE RESOLUTION (the whole point): resolves via
+    /// `tls_heap::current_for_trim`, which reports "no live heap yet" as
+    /// `None` instead of materialising one — unlike the sibling
+    /// `dbg_current_large_cache_*` accessors built on `current_heap()`, this
+    /// observer can never bind a registry slot or publish config as a side
+    /// effect of being read, so it is safe to call before a run's timer and
+    /// immediately after it without perturbing the measurement. On `None`,
+    /// callers must encode the absence (JSON `null`), not a fabricated `0`.
+    ///
+    /// PURE OBSERVER / reviewed-surface rationale (listed in
+    /// `scripts/dbg-hook-reviewed-surface.mjs`'s `PURE_OBSERVERS`): the body
+    /// takes ONE shared read of the core through the pointer
+    /// `current_for_trim` already returns (its documented contract: the
+    /// calling thread's live own `HeapCore`, same single-writer invariant
+    /// `alloc`/`dealloc` rely on), calls only `&self` read-only accessors,
+    /// and returns plain numbers — no raw pointer is exposed by the signature
+    /// (the existing `current_for_trim` remains the only pointer-returning
+    /// `pub` API; this method does not add another), the pointer is never
+    /// stored or bound anywhere, and nothing is mutated. Gated
+    /// `alloc-decommit` + `bench-internals` + `internals` (the delegated
+    /// accessors' gates; house rule for the `dbg_*` SeferAlloc surface).
+    #[doc(hidden)]
+    #[cfg(feature = "alloc-decommit")]
+    #[must_use]
+    pub fn dbg_current_large_cache_runtime_config(&self) -> Option<LargeCacheRuntimeConfig> {
+        const LARGE_CACHE_REUSE_FACTOR_RESOLVED: usize = 2;
+
+        let heap = current_for_trim()?;
+        // SAFETY: `heap` is non-null and points to a live `HeapCore` in a
+        // registry slot owned by THIS thread — `current_for_trim` only
+        // returns `Some` for an already-bound own-thread slot (the same
+        // single-writer invariant `alloc`/`dealloc` and `trim_current_thread`
+        // rely on), and we are ON that thread. The reads below are all
+        // read-only `&self` diagnostic accessors; the pointer is used
+        // transiently for these calls only and is not stored, bound, or
+        // handed out, and no allocator state is mutated.
+        #[allow(unsafe_code)]
+        unsafe {
+            let (rate_bp, interval_ms, headroom) = (*heap).dbg_decay_config();
+            #[cfg(feature = "large-cache-adaptive")]
+            let active_slots = (*heap).dbg_large_cache_adaptive().map(|a| a.4);
+            #[cfg(not(feature = "large-cache-adaptive"))]
+            let active_slots = None;
+            Some(LargeCacheRuntimeConfig {
+                saved_budget: (*heap).dbg_large_cache_budget(),
+                effective_budget: (*heap).dbg_large_cache_effective_budget(),
+                headroom_bytes: headroom,
+                decay_rate_bp: rate_bp,
+                decay_interval_ms: interval_ms,
+                reuse_factor: LARGE_CACHE_REUSE_FACTOR_RESOLVED,
+                active_slots,
+                total_slots: (*heap).dbg_large_cache_total_slots(),
+                cached_used: (*heap).dbg_large_cache_used(),
+            })
+        }
     }
 }
 
@@ -781,6 +886,40 @@ impl SeferAlloc {
             }
         } else {
             None
+        }
+    }
+
+    /// #381 (task #363) MEASUREMENT-ONLY: process-wide count of Large-cache
+    /// hits on the confirmed cache-hit path of `alloc_large` (the best-fit
+    /// scan found a slot AND `begin_large_reuse` succeeded; the
+    /// fallback-to-slow-path branch does not count). This is the
+    /// `bench-internals` diagnostic counter
+    /// (`AllocCore::dbg_p381_large_cache_hits`), NOT the `alloc-stats`
+    /// `stats().large_cache_hits` metric — the production benchmark does not
+    /// enable `alloc-stats`, whose per-hit increments would be compiled out.
+    /// Monotone and process-wide (all threads' heaps): the judge reads
+    /// before/after DELTAS. The bound heap gates access only — the same
+    /// passive `current_for_trim` resolution as
+    /// [`dbg_current_small_pool_reuses`](Self::dbg_current_small_pool_reuses)
+    /// — returning `0` on a thread with no live owner heap; `0` is
+    /// indistinguishable from "no hits yet", same sentinel caveat as that
+    /// method. Never influences allocator decisions. `#[doc(hidden)]` — not
+    /// public API. Gated `bench-internals` + `alloc-decommit` (the counter's
+    /// own gate) and additionally `internals` (house rule for the
+    /// `dbg_*` SeferAlloc export surface; also a transitive gate of the
+    /// delegated `AllocCore` accessor's enclosing `internals` impl).
+    #[doc(hidden)]
+    #[cfg(all(
+        feature = "alloc-decommit",
+        feature = "bench-internals",
+        feature = "internals"
+    ))]
+    #[must_use]
+    pub fn dbg_current_p381_large_cache_hits(&self) -> u64 {
+        if current_for_trim().is_some() {
+            crate::alloc_core::AllocCore::dbg_p381_large_cache_hits()
+        } else {
+            0
         }
     }
 }

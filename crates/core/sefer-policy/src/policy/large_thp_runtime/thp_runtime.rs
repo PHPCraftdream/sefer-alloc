@@ -147,9 +147,10 @@ static FRESH_ADVICE_SUBMITTED_BYTES: [AtomicU64; 2] = [const { AtomicU64::new(0)
 static THP_TUPLE_CONFLICTS: AtomicU64 = AtomicU64::new(0);
 
 /// Control observations whose saved policy version no longer matches the
-/// current runtime-policy version (task #343 Stage B): the token is retained
-/// and the observation is declined — the learner and the ledger are never
-/// reset. Independent wrapping diagnostic, never gating allocator behavior.
+/// current runtime-policy version (task #343 Stage B): a stale version
+/// observation is declined and increments this diagnostic. The learner and
+/// budget ledger are not reset. Independent wrapping diagnostic, never gating allocator
+/// behavior.
 static STALE_POLICY_OBSERVATIONS: AtomicU64 = AtomicU64::new(0);
 
 /// Process-wide large-THP tuple state; first publication wins.
@@ -334,8 +335,10 @@ impl ThpRuntime {
         // Task #343 Stage B: the token carries the policy version of the
         // reservation that produced it in the high bits. Decode the legacy
         // token; decline the whole attribution when the observation's saved
-        // policy version no longer matches the current one (never reset the
-        // learner, never re-train under a different policy).
+        // policy version no longer matches the current one. A mismatching
+        // version declines attribution and training, increments the stale
+        // diagnostic, and does not retrain or reset the learner or budget
+        // ledger.
         let (version, token) = ThpPolicyRuntime::decode_observation_token(token);
         if !ThpPolicyRuntime::observation_is_current(version) {
             Self::note_stale_policy_observation();
@@ -353,9 +356,10 @@ impl ThpRuntime {
     }
 
     /// Account one remote-reclaim observation token (Stage B decode
-    /// included): a stale-policy observation is declined (counted, never
-    /// re-trained; the learner and the ledger are never reset); otherwise
-    /// the legacy token keeps the pre-Stage-B invalidation accounting.
+    /// included): the owner has already consumed and cleared a stale token;
+    /// its mismatched policy version declines training and increments the
+    /// stale diagnostic. Neither the learner nor budget ledger is reset;
+    /// otherwise the legacy token keeps pre-Stage-B invalidation accounting.
     pub fn note_remote_reclaim_token(token: u64, request_size: usize) {
         let (version, token) = ThpPolicyRuntime::decode_observation_token(token);
         if !ThpPolicyRuntime::observation_is_current(version) {
@@ -379,8 +383,8 @@ impl ThpRuntime {
         STALE_POLICY_OBSERVATIONS.fetch_add(1, Ordering::Relaxed);
     }
 
-    /// Diagnostic counter of policy-version-stale observations (one Relaxed
-    /// load). Independent, never gating allocator behavior.
+    /// Diagnostic counter of stale-policy observations (one Relaxed
+    /// load). This diagnostic never gates allocator behavior.
     #[allow(dead_code)]
     pub fn stale_policy_observations() -> u64 {
         STALE_POLICY_OBSERVATIONS.load(Ordering::Relaxed)
