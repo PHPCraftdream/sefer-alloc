@@ -12,7 +12,7 @@ the tier.
 
 **Criterion for this file:** A card belongs here if it is about whether an `unsafe` seam or algorithmic invariant has (or lacks) interpreter/model-checker PROOF coverage (miri, loom, kani) -- distinct from ordinary CI gate wiring (a test that exists but does not run under some job) and from platform empirical verification (real hardware, not a formal tool).
 
-**Card count:** 17 numbered records (including retained closures); items 188 and 205 resolve in `RESOLVED.md`.
+**Card count:** 18 numbered records (including retained closures); items 188 and 205 resolve in `RESOLVED.md`.
 
 **Why split by theme, not by item-number range (task #1222, 2026-08-20):**
 task #1221 (same day) split the former single `TRACKED.md` into four
@@ -324,3 +324,11 @@ Item 188 is CLOSED (2026-10-13); it is not a current record here — its closure
     > - **Current:** CI `42443060521` on `73af9b1e` rejected stale evidence because `SegmentHeader` implementation, views and layout assertions changed after the recorded source `f0586cce`. The registry row now states that its receipt proves the historical source only. Neither source scope nor required-cell statuses are narrowed; no current PASS is fabricated.
     > - **Next trigger:** rerun the kind-aware entry tests and discriminating mutant on the new layout through GitHub CI, capture the exact source/receipt identity, and only then restore current-source PASS. Ordinary green compilation or unrelated THP tests are insufficient.
     > - **Evidence:** `docs/evidence/registry.csv` and `source_scope.csv`, row `R-Ph3b`; `tests/r11_ph3b_kind_aware_entries.rs`; historical `docs/evidence/_raw_reverify_R-Ph3b.log`; CI evidence-registry job `128616183411`.
+
+297. **[T, filed 2026-12-09] Pure-arithmetic code has no unbounded formal proof; the candidate tool (Anneal, Lean 4) is waiting for a tagged release.**
+
+    > **Current state**
+    > - **Status:** OPEN, watch only. Owner decision 2026-12-09: no pilot, no Anneal code, CI job or dependency until a tagged release meets the Tier A criteria of the plan.
+    > - **Current:** Kani proves bounded properties of selected arithmetic and the loom/Miri/ghost layers cover the atomic and pointer protocols. Anneal (`google/anneal`) was read on 2026-12-09 as alpha with no tagged release, a pointer-free scalar default profile, FFI and inline asm unchecked, and atomics not mentioned, so it fits only the scalar arithmetic (size classes, alignment and round-up, the THP observation token) and replaces none of the existing layers.
+    > - **Next trigger:** the round-start check in `CLAUDE.md` finds a tagged release that meets the Tier A criteria of `docs/plans/2026-12-09-anneal-formal-verification-plan.md` (section 4); then open the arithmetic pilot (plan section 6) as a normal task. Tier B (pointer and atomic code) is a separate later decision.
+    > - **Evidence:** `docs/plans/2026-12-09-anneal-formal-verification-plan.md` (facts as read, fit by area, release gate, check log); `CLAUDE.md` rule "Round start: check the Anneal release".
