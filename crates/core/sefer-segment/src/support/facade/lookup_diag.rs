@@ -146,6 +146,7 @@ pub fn bump_own_cache_miss() {
 /// subsequent `hash_find` can be attributed to the bank-hit cost probe
 /// case vs the ordinary fallback case. The probe itself bumps
 /// `bank_find_calls`/`bank_find_hits` through `bank_find`.
+#[cfg(feature = "bench-internals")]
 #[inline(always)]
 pub fn classify_bank_probe(probe: impl FnOnce() -> Option<*mut u8>) -> bool {
     if !ACTIVE.with(core::cell::Cell::get) {
