@@ -356,3 +356,121 @@ pub(super) fn vecgrow(run: &mut Run, scale: f64) {
     }
     free_all(run, live);
 }
+
+// ── Task #366: P337 realloc-chain scenarios ────────────────────────────────
+//
+// Three scenarios mirroring the P337 realloc cells
+// (`examples/p337_fault_probe.rs`, `docs/perf/p337/`): one geometric realloc
+// chain per timed run, exactly the P337 step counts and 8-byte geometric
+// rounding (`p337_fault_probe::geometric_sizes`):
+// - `realloc_x2_cold` — x2 chain, 16 steps, 64 B → 4 MiB (P337
+//   `realloc-x2-4mib-copied`), no warm-up;
+// - `realloc_x2_warm` — the SAME timed chain, preceded by ONE FULL untimed
+//   warm-up chain (P337 `*-warm` semantics: geometric x2 64 B → 1 MiB, no
+//   canary writes, final block freed) run from [`realloc_prepare`], i.e.
+//   OUTSIDE the timed region and OUTSIDE the realloc-counter and
+//   fresh-advice windows, whose baselines are taken after the warm-up;
+// - `realloc_x1p25`  — x1.25 chain, 32 steps, 64 B → 96,256 B. The endpoint
+//   is 96,256 B (~94 KiB), NOT 1 MiB: the chain never reaches its 1 MiB
+//   target inside the 32-step cap (the P337 `realloc-x1p25-1mib-copied`
+//   geometry), so the whole chain stays BELOW the rm1 1 MiB advice minimum.
+//
+// The observability API (`SeferAlloc::dbg_realloc_counters`) is PASSIVE —
+// there is no heap-bind accessor and none is used or needed; the counter and
+// advice baselines are read around the timer in `enabled.rs`.
+
+/// P337 chain step caps: x2 = 16 steps, x1.25 = 32 (`examples/p337_fault_probe.rs`).
+const P337_X2_STEPS: usize = 16;
+const P337_X1P25_STEPS: usize = 32;
+
+/// P337 geometric chain: `max_steps` steps of `num/den` growth from `start`,
+/// each step rounded up to the 8-byte alignment, stopping at `target`.
+/// Identical arithmetic to `p337_fault_probe::geometric_sizes`.
+fn p337_geometric_sizes(
+    start: usize,
+    num: usize,
+    den: usize,
+    target: usize,
+    max_steps: usize,
+) -> Vec<usize> {
+    const ALIGN: usize = 8;
+    let mut sizes = Vec::new();
+    let mut cur = start;
+    for _ in 0..max_steps {
+        if cur >= target {
+            break;
+        }
+        let mut next = cur
+            .checked_mul(num)
+            .expect("chain size overflow")
+            .div_ceil(den);
+        next = next.div_ceil(ALIGN) * ALIGN;
+        if next <= cur {
+            next = cur + ALIGN;
+        }
+        sizes.push(next);
+        cur = next;
+    }
+    sizes
+}
+
+/// Untimed P337 warm-up chain (`realloc_x2_warm` only): ONE FULL geometric x2
+/// chain 64 B → 1 MiB, no canary writes, final block freed. Allocated and
+/// freed directly through the arm's face (NOT through [`Run`]), so the run's
+/// ops/live/checksum accounting covers only the timed chain.
+fn p337_warmup_chain(run: &mut Run) {
+    let arm = run.arm;
+    let sizes = p337_geometric_sizes(64, 2, 1, 1 << 20, P337_X2_STEPS);
+    let mut ptr = super::a_alloc(arm, 64);
+    let mut cur = 64;
+    for &sz in &sizes {
+        // SAFETY: `ptr` is a live block of `cur` bytes from this arm; each
+        // realloc returns a live block of `sz` bytes.
+        ptr = super::a_realloc(arm, ptr, cur, sz);
+        cur = sz;
+    }
+    // SAFETY: `ptr` is the live final block of `cur` bytes, freed exactly once.
+    super::a_dealloc(arm, ptr, cur);
+}
+
+/// Pre-timer preparation for the P337-chain scenarios: called by `enabled.rs`
+/// BEFORE the timer and BEFORE both the realloc-counter baseline and the
+/// fresh-advice baseline, so the warm-up chain sits outside the timed region
+/// AND outside the counter/advice windows. No-op for every other scenario
+/// (`realloc_x2_cold` and `realloc_x1p25` prepare nothing).
+pub(super) fn realloc_prepare(run: &mut Run, scenario: &str) {
+    if scenario == "realloc_x2_warm" {
+        p337_warmup_chain(run);
+    }
+}
+
+/// One timed P337 chain: a 64 B alloc, the chain's realloc steps through
+/// [`Run::realloc`] (which asserts success and keeps the live accounting),
+/// then the `free_all` teardown (which also samples smaps at the live peak).
+fn p337_realloc_chain(run: &mut Run, sizes: &[usize]) {
+    let mut ptr = run.alloc(64);
+    let mut cur = 64;
+    for &sz in sizes {
+        ptr = run.realloc(ptr, cur, sz);
+        cur = sz;
+    }
+    free_all(run, vec![(ptr, cur)]);
+}
+
+/// `realloc_x2_cold` / `realloc_x2_warm` timed body: x2 chain, 16 steps,
+/// 64 B → 4 MiB (P337 `realloc-x2-4mib-copied` geometry).
+pub(super) fn realloc_chain_x2(run: &mut Run) {
+    p337_realloc_chain(run, &p337_geometric_sizes(64, 2, 1, 4 << 20, P337_X2_STEPS));
+}
+
+/// `realloc_x1p25` timed body: x1.25 chain, 32 steps, 64 B → 96,256 B
+/// (P337 `realloc-x1p25-1mib-copied` geometry). Below the rm1 1 MiB advice
+/// minimum end to end, so fresh THP advice is NOT applicable here: a zero
+/// advice count is expected and is never evidence of activation or its
+/// absence.
+pub(super) fn realloc_chain_x1p25(run: &mut Run) {
+    p337_realloc_chain(
+        run,
+        &p337_geometric_sizes(64, 5, 4, 1 << 20, P337_X1P25_STEPS),
+    );
+}

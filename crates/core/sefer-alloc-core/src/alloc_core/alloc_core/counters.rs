@@ -759,3 +759,184 @@ pub(crate) static S1_MAG_BYTE_WRITES: core::sync::atomic::AtomicU64 =
 #[doc(hidden)]
 pub static XNULL_NULL_TAIL_GUARD: core::sync::atomic::AtomicU64 =
     core::sync::atomic::AtomicU64::new(0);
+
+// ── Task #366: realloc observability (bench-internals only) ──────────────────
+//
+// Process-wide Relaxed diagnostic counters for the `GlobalAlloc::realloc`
+// face. Storage itself is gated `bench-internals`: each `REALLOC_*` static
+// below is `#[cfg(feature = "bench-internals")]`, so ordinary builds neither
+// read nor write them and no
+// non-cfg branch is added to any hot path. Ordering is Relaxed everywhere: a
+// diagnostic count, never a synchronization primitive.
+
+/// DIAGNOSTIC (task #366): process-wide count of realloc API calls with a
+/// non-null `ptr` (null-`ptr` realloc is an alloc request, not a resize).
+/// Counted at the two non-overlapping entry points — `HeapCore::realloc` and
+/// `AllocCore::realloc` (the latter never delegates from the former) — plus
+/// the `exact-object-proto` root bypass, so each API call counts exactly once.
+/// Read via `SeferAlloc::dbg_realloc_counters`. Relaxed.
+#[cfg(feature = "bench-internals")]
+#[doc(hidden)]
+pub static REALLOC_CALLS: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
+
+/// DIAGNOSTIC (task #366): successful IN-PLACE GROWTHS — `OPT-F` same-class
+/// Small carve and `OPT-G` Large grow-in-span / reserved-capacity commit,
+/// counted only when strictly growing (`new_size > old_layout.size()`);
+/// same-size in-place resizes and same-class Small shrinks are NOT counted.
+/// These are NOT moves and never contribute to [`REALLOC_MOVE_BYTES`].
+/// Relaxed.
+#[cfg(feature = "bench-internals")]
+#[doc(hidden)]
+pub static REALLOC_INPLACE_OK: core::sync::atomic::AtomicU64 =
+    core::sync::atomic::AtomicU64::new(0);
+
+/// DIAGNOSTIC (task #366): successful moves whose fresh destination block is
+/// Small (a known-class `alloc_with_class` destination). Relaxed.
+#[cfg(feature = "bench-internals")]
+#[doc(hidden)]
+pub static REALLOC_MOVE_DEST_SMALL: core::sync::atomic::AtomicU64 =
+    core::sync::atomic::AtomicU64::new(0);
+
+/// DIAGNOSTIC (task #366): successful moves whose fresh destination is a
+/// Large mapping carved through the dedicated move helper with
+/// `ReservationOrigin::ReallocMove` (move legs and the Small→Large
+/// promotion — the promotion's destination is a fresh `ReallocMove`-origin
+/// Large mapping by construction). Relaxed.
+#[cfg(feature = "bench-internals")]
+#[doc(hidden)]
+pub static REALLOC_MOVE_DEST_LARGE_REALLOC_MOVE: core::sync::atomic::AtomicU64 =
+    core::sync::atomic::AtomicU64::new(0);
+
+/// DIAGNOSTIC (task #366): successful moves whose fresh destination came
+/// from the ordinary `alloc` route and therefore carries
+/// `ReservationOrigin::Alloc` — exactly the `exact-object-proto` narrow
+/// realloc path, which is outside the `ThpOrigins` realloc-move contract
+/// (see `global_alloc.rs`'s proto comment). Relaxed.
+#[cfg(feature = "bench-internals")]
+#[doc(hidden)]
+pub static REALLOC_MOVE_DEST_LARGE_ALLOC: core::sync::atomic::AtomicU64 =
+    core::sync::atomic::AtomicU64::new(0);
+
+/// DIAGNOSTIC (task #392): successful-move ORIGIN total for
+/// `ReservationOrigin::ReallocMove` destinations — every successful move
+/// whose fresh destination was carved through the dedicated move helpers
+/// (`alloc_large_move_leg` / the Small→Large promotion), counted across BOTH
+/// destination classes. Small/ReallocMove is derivable as this value minus
+/// [`REALLOC_MOVE_DEST_LARGE_REALLOC_MOVE`]. Relaxed.
+#[cfg(feature = "bench-internals")]
+#[doc(hidden)]
+pub static REALLOC_MOVE_ORIGIN_REALLOC_MOVE: core::sync::atomic::AtomicU64 =
+    core::sync::atomic::AtomicU64::new(0);
+
+/// DIAGNOSTIC (task #392): successful-move ORIGIN total for
+/// `ReservationOrigin::Alloc` destinations — every successful move whose
+/// fresh destination came from the ordinary `alloc` route (the
+/// `exact-object-proto` narrow path only), counted across BOTH destination
+/// classes. Small/Alloc is derivable as this value minus
+/// [`REALLOC_MOVE_DEST_LARGE_ALLOC`]. Relaxed.
+#[cfg(feature = "bench-internals")]
+#[doc(hidden)]
+pub static REALLOC_MOVE_ORIGIN_ALLOC: core::sync::atomic::AtomicU64 =
+    core::sync::atomic::AtomicU64::new(0);
+
+/// DIAGNOSTIC (task #366): cumulative bytes copied by all successful moves
+/// counted by the three `REALLOC_MOVE_*` statics — `min(old, new)` on the
+/// move legs, the promotion's actual copied size (`old_layout.size()`, which
+/// is `min(old, new)` for its grow-only precondition). In-place successes
+/// contribute nothing. Failed allocations and in-place growth are never
+/// counted here (increments sit at the copy sites, after the destination
+/// allocation succeeded). Relaxed.
+#[cfg(feature = "bench-internals")]
+#[doc(hidden)]
+pub static REALLOC_MOVE_BYTES: core::sync::atomic::AtomicU64 =
+    core::sync::atomic::AtomicU64::new(0);
+
+/// Increment helper (task #366/#392): one successful move of `copied` bytes
+/// to a Small (`large_dest == false`) or Large (`true`) destination carved
+/// through the ReallocMove-origin move route. `#[inline]` so the
+/// bench-internals increment compiles to the same fetch_adds a hand-written
+/// site would produce; the single call site per move leg keeps the leg
+/// bodies untouched.
+#[cfg(feature = "bench-internals")]
+#[inline]
+pub fn note_realloc_move(large_dest: bool, copied: u64) {
+    use core::sync::atomic::Ordering;
+    if large_dest {
+        REALLOC_MOVE_DEST_LARGE_REALLOC_MOVE.fetch_add(1, Ordering::Relaxed);
+    } else {
+        REALLOC_MOVE_DEST_SMALL.fetch_add(1, Ordering::Relaxed);
+    }
+    REALLOC_MOVE_ORIGIN_REALLOC_MOVE.fetch_add(1, Ordering::Relaxed);
+    REALLOC_MOVE_BYTES.fetch_add(copied, Ordering::Relaxed);
+}
+
+/// Shared destination predicate (task #392): does a fresh destination of
+/// `new_size`/`align` classify as Large under the allocator's normal
+/// size-class predicate — the exact `classify(size.max(MIN_BLOCK), align)`
+/// call `alloc_realloc_move` (and `alloc`) performs
+/// (`SizeClasses::class_for(..)` returning `None` ⇔ Large)?
+#[cfg(feature = "bench-internals")]
+#[inline]
+fn realloc_move_dest_is_large(new_size: usize, align: usize) -> bool {
+    crate::alloc_core::size_classes::SizeClasses::class_for(
+        new_size.max(crate::alloc_core::size_classes::MIN_BLOCK),
+        align,
+    )
+    .is_none()
+}
+
+/// Increment helper (task #392): one successful move leg at an
+/// `AllocCore`-substrate copy site (the `AllocCore::realloc` move in
+/// `mem_impl.rs`) whose fresh destination was carved by `alloc_realloc_move`:
+/// a Large destination there carries `ReservationOrigin::ReallocMove` by
+/// construction, so the classification routes it to the ReallocMove-origin
+/// slot, Small to the Small slot. This move helper itself never bumps
+/// [`REALLOC_CALLS`]; call-count ownership sits at the non-overlapping
+/// `HeapCore::realloc` / `AllocCore::realloc` entry points plus the
+/// `exact-object-proto` root bypass, so a `SeferAlloc` realloc flowing
+/// through this leg is never double-counted.
+#[cfg(feature = "bench-internals")]
+#[inline]
+pub fn note_realloc_move_classified(new_size: usize, align: usize, copied: u64) {
+    note_realloc_move(realloc_move_dest_is_large(new_size, align), copied);
+}
+
+/// Increment helper (task #392): one successful move whose fresh destination
+/// came from the ordinary `alloc` route (`ReservationOrigin::Alloc` — the
+/// `exact-object-proto` narrow path only): a destination classifying Large
+/// under the allocator's normal size-class predicate counts in the
+/// Alloc-origin Large slot, otherwise in the Small slot — regardless of the
+/// raw `new_size` magnitude.
+#[cfg(feature = "bench-internals")]
+#[inline]
+pub fn note_realloc_move_alloc_dest(new_size: usize, align: usize, copied: u64) {
+    use core::sync::atomic::Ordering;
+    if realloc_move_dest_is_large(new_size, align) {
+        REALLOC_MOVE_DEST_LARGE_ALLOC.fetch_add(1, Ordering::Relaxed);
+    } else {
+        REALLOC_MOVE_DEST_SMALL.fetch_add(1, Ordering::Relaxed);
+    }
+    REALLOC_MOVE_ORIGIN_ALLOC.fetch_add(1, Ordering::Relaxed);
+    REALLOC_MOVE_BYTES.fetch_add(copied, Ordering::Relaxed);
+}
+
+/// Increment helper (task #366): one realloc API call attempt (non-null
+/// `ptr`), counted at the non-overlapping entry points (`HeapCore::realloc`,
+/// `AllocCore::realloc`, and the `exact-object-proto` root bypass) so each
+/// API call counts exactly once without double-counting the normal
+/// `SeferAlloc` → `HeapCore` route.
+#[cfg(feature = "bench-internals")]
+#[inline]
+pub fn note_realloc_call() {
+    REALLOC_CALLS.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+}
+
+/// Increment helper (task #366): one successful in-place GROWTH (OPT-F /
+/// OPT-G / reserved-capacity commit success arm with strict growth, i.e.
+/// `new_size > old_layout.size()`). Callers gate on strict growth before
+/// calling; same-size and shrink outcomes must NOT reach this.
+#[cfg(feature = "bench-internals")]
+#[inline]
+pub fn note_realloc_inplace_ok() {
+    REALLOC_INPLACE_OK.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+}

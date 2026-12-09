@@ -221,5 +221,6 @@ mod core;
 mod diag;
 mod global_alloc;
 mod maintenance;
+mod realloc_diag;
 
 pub use core::SeferAlloc;
