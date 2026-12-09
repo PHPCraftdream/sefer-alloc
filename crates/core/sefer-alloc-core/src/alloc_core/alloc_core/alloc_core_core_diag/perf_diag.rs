@@ -261,4 +261,23 @@ impl AllocCore {
     pub fn dbg_routed_miss_scan_nothing() -> u64 {
         directory_stats::routed_miss_scan_nothing().load(core::sync::atomic::Ordering::Relaxed)
     }
+
+    /// #381 (task #363) BENCH-ONLY: process-wide Large-cache hit count — the
+    /// confirmed cache-hit path of `alloc_large` (see
+    /// `alloc_core::alloc_core::counters::P381_LARGE_CACHE_HITS` for the
+    /// single bump site and its exact placement rationale). This counts
+    /// Large-cache hits independently of the `alloc-stats` per-heap
+    /// `large_cache_hits` counter, whose increments are compiled out in the
+    /// production benchmark's feature set. Process-wide and monotone:
+    /// readers use before/after deltas. Diagnostic only (Relaxed load);
+    /// never read by allocator logic. Gated on `alloc-decommit` +
+    /// `bench-internals` — the exact gate of the counter itself (the
+    /// enclosing impl additionally requires `internals`).
+    #[doc(hidden)]
+    #[cfg(all(feature = "alloc-decommit", feature = "bench-internals"))]
+    #[must_use]
+    pub fn dbg_p381_large_cache_hits() -> u64 {
+        crate::alloc_core::alloc_core::counters::P381_LARGE_CACHE_HITS
+            .load(core::sync::atomic::Ordering::Relaxed)
+    }
 }

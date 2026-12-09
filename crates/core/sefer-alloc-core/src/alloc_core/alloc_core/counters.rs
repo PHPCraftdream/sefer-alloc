@@ -154,6 +154,22 @@ pub(in crate::alloc_core) static DBG_SMALL_POOL_REUSES: core::sync::atomic::Atom
 pub(in crate::alloc_core) static SMALL_PAYLOAD_DECOMMITS: core::sync::atomic::AtomicU64 =
     core::sync::atomic::AtomicU64::new(0);
 
+/// #381 (task #363) BENCH-ONLY: process-wide Large-cache HIT counter, bumped
+/// EXACTLY on the confirmed cache-hit path of `AllocCore::alloc_large`
+/// (best-fit scan found a slot, the slot was taken, and
+/// `begin_large_reuse` succeeded — the `begin_large_reuse`-failure fallback
+/// to `alloc_large_slow` does NOT count). Entirely independent of the
+/// `alloc-stats` `large_cache_hits` per-heap counter (that one's increments
+/// are compiled out without `alloc-stats`, which the production benchmark
+/// does not enable — hence this separate diagnostic). `bench-internals` +
+/// `alloc-decommit` gated like [`SMALL_PAYLOAD_DECOMMITS`]; diagnostic only
+/// (Relaxed, one `fetch_add` site), never read by allocator logic. Read via
+/// `AllocCore::dbg_p381_large_cache_hits` /
+/// `SeferAlloc::dbg_current_p381_large_cache_hits`.
+#[cfg(all(feature = "alloc-decommit", feature = "bench-internals"))]
+pub(in crate::alloc_core) static P381_LARGE_CACHE_HITS: core::sync::atomic::AtomicU64 =
+    core::sync::atomic::AtomicU64::new(0);
+
 /// `AllocCore::maybe_decay_large_cache`'s fast-path guard — counts calls that
 /// passed the `large_cache_used_bytes <= headroom_bytes` early-exit and
 /// therefore reached the `std::time::Instant::now()` read. Bumped only when
