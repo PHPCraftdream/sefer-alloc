@@ -203,17 +203,30 @@ fn rejects_through_the_second_chance_match_the_chain() {
     // SAFETY: x[6] is still live with its real layout.
     unsafe { A.dealloc(x[6], layout(BLOCK)) };
     assert!(reissued(x[6]));
-    // Metadata offset and an uncarved offset of y's segment (the newest, so
-    // nearly empty), memo on x's.
+    // Metadata offset and an uncarved offset of y's segment (normally the
+    // newest, so nearly empty), memo on x's. A thread that reuses the heap of a
+    // finished case gets old, fully carved segments first; then a block of this
+    // case can start on the last page, and freeing it is a valid free. The last
+    // page is probed only while no block of the case covers it.
     let base = base_of(y[7]) as *mut u8;
+    let top = base as usize + SEGMENT - 4096;
+    let top_is_block = x
+        .iter()
+        .chain(y.iter())
+        .chain(rest.iter())
+        .any(|&p| (p as usize) <= top && top < p as usize + BLOCK);
     // SAFETY: deliberately invalid frees; the allocator must ignore them.
     unsafe {
         A.dealloc(x[7], layout(BLOCK));
         A.dealloc(base.wrapping_add(0x1000), layout(BLOCK));
-        A.dealloc(base.wrapping_add(SEGMENT - 4096), layout(BLOCK));
+        if !top_is_block {
+            A.dealloc(base.wrapping_add(SEGMENT - 4096), layout(BLOCK));
+        }
     }
     assert!(!reissued(base.wrapping_add(0x1000)));
-    assert!(!reissued(base.wrapping_add(SEGMENT - 4096)));
+    if !top_is_block {
+        assert!(!reissued(base.wrapping_add(SEGMENT - 4096)));
+    }
     release([x[1], x[2], x[4], x[5], y[7]]);
     release(rest);
 }
