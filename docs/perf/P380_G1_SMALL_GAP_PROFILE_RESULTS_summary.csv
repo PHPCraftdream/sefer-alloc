@@ -3,10 +3,10 @@
 # paired_run_id=48270464109 (docs/perf/p380/p380_paired_slot.yml, features: production internals timed; production internals bench-internals diagnostic)
 # profile_run_id=48274767299 (docs/perf/p380/p380_profile_slot.yml)
 # host: GitHub-hosted ubuntu-latest runner (see machine.txt in the committed results folders); n=8 paired reps (timed), 1 Callgrind run per cell, 2 perf runs per cell
-scenario,paired_reps,sefer_ns_per_op,mi_ns_per_op,time_ratio,ci95_lo,ci95_hi,ir_sefer,ir_mi,ir_ratio,flush_canonical_calls,flush_bank_probes_max,flush_bank_hit_rate_min,flush_bank_hit_rate_max,pagefault_samples_sefer,total_samples_sefer,pagefault_samples_mi,total_samples_mi
-grow64,8,11.6,9.6,1.2151,1.19,1.2409,658464127,456758224,1.4416,2095086,0,,,364,1703,331,1384
-growmix,8,72.1,63.7,1.1317,1.0581,1.2105,99203483,87074099,1.1393,1450899,1288259,0.9196,0.9423,260,933,204,751
-regrow,8,71.9,61.3,1.1745,1.1347,1.2156,56484287,58660901,0.9629,151472,12,1.0000,1.0000,121,685,127,588
-wild,8,18.4,14.1,1.308,1.2879,1.3283,35233994,34159431,1.0315,7609,1934,1.0000,1.0000,73,782,73,533
-phase,8,14.7,13.1,1.1233,1.1095,1.1373,861983614,863999360,0.9977,94153,38236,0.9991,0.9991,88,2375,85,1920
-large_dense,8,45579.7,15348.5,2.9696,2.8963,3.0448,7017837,7722437,0.9088,557,93,1.0000,1.0000,1266,2294,289,693
+scenario,paired_reps,sefer_ns_per_op,mi_ns_per_op,time_ratio,ci95_lo,ci95_hi,ir_sefer,ir_mi,ir_ratio,flush_canonical_calls,flush_bank_probes_max,flush_bank_hit_rate_min,flush_bank_hit_rate_max,pagefault_samples_sefer,total_samples_sefer,pagefault_samples_mi,total_samples_mi,cg_ops,find_segment_calls,try_carve_calls,flush_class_calls,mi_find_free_calls
+grow64,8,11.6,9.6,1.2151,1.19,1.2409,658464127,456758224,1.4416,2095086,0,,,364,1703,331,1384,4194304,131072,131106,261111,32801
+growmix,8,72.1,63.7,1.1317,1.0581,1.2105,99203483,87074099,1.1393,1450899,1288259,0.9196,0.9423,260,933,204,751,365020,11420,11493,22504,42442
+regrow,8,71.9,61.3,1.1745,1.1347,1.2156,56484287,58660901,0.9629,151472,12,1.0000,1.0000,121,685,127,588,274218,6211,5794,16179,22448
+wild,8,18.4,14.1,1.308,1.2879,1.3283,35233994,34159431,1.0315,7609,1934,1.0000,1.0000,73,782,73,533,187461,227,208,261,270
+phase,8,14.7,13.1,1.1233,1.1095,1.1373,861983614,863999360,0.9977,94153,38236,0.9991,0.9991,88,2375,85,1920,5738717,2756,2721,5554,13173
+large_dense,8,45579.7,15348.5,2.9696,2.8963,3.0448,7017837,7722437,0.9088,557,93,1.0000,1.0000,1266,2294,289,693,1316,30,25,66,41
