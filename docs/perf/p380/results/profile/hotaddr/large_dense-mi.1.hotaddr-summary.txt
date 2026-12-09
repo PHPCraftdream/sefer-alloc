@@ -1,0 +1,8 @@
+# large_dense-mi.1: fp-binary samples=176/348, unmatched=0
+address source: perf report -D dump; cost source for these addresses: sampled period. Callgrind annotations are instruction cost only and are NOT an address source.
+0x4a6e0-0x52730 period=85042500 samples=170 g1_wild_judge::enabled::run_main
+0x476d0-0x481f0 period=1000500 samples=2 <g1_wild_judge::enabled::Run>::free
+0xaa7a0-0xaa9e0 period=500250 samples=1 mi_bchunk_try_find_and_clearNC
+0xabdb0-0xac0a0 period=500250 samples=1 mi_bitmap_setN
+0xb0c40-0xb1110 period=500250 samples=1 mi_bbitmap_try_find_and_clearNX
+0xbe660-0xbe6d0 period=500250 samples=1 _mi_page_malloc_zero

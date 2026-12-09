@@ -1,0 +1,10 @@
+# grow64-mi.2: fp-binary samples=485/688, unmatched=0
+address source: perf report -D dump; cost source for these addresses: sampled period. Callgrind annotations are instruction cost only and are NOT an address source.
+0xbc540-0xbc600 period=49524750 samples=99 mi_free
+0x481f0-0x483f0 period=33016500 samples=66 <g1_wild_judge::enabled::Run>::alloc
+0x476d0-0x481f0 period=30015000 samples=60 <g1_wild_judge::enabled::Run>::free
+0xbe740-0xbe760 period=23011500 samples=46 mi_malloc_aligned
+0x4a6e0-0x52730 period=20010000 samples=40 g1_wild_judge::enabled::run_main
+0xbe660-0xbe6d0 period=19509750 samples=39 _mi_page_malloc_zero
+0x4a2d0-0x4a6a0 period=17008500 samples=34 g1_wild_judge::enabled::a_alloc
+0xa9730-0xa9780 period=16508250 samples=33 mi_page_free_list_extend

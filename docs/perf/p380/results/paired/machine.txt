@@ -1,0 +1,7 @@
+git HEAD: 829601cfa1218b05b68b45cd3cbbc708fd6f0b99
+rustc: rustc 1.100.1 (20ddd0171 2026-11-25)
+cpu: AMD EPYC 9V74 80-Core Processor (4 logical cores)
+os: Linux 7.0.0-1020-azure x86_64 GNU/Linux
+MemTotal: MemTotal:       16366628 kB
+plain binary sha256: 5ef155537bca528128e9e539fdacffd6a17b38900f9c1145ae4c34a2abe0f521
+diag binary sha256:  2327d1b0aa3a05cfe3aab89f6bba926fc8104d19283994d3ff5773205c15e7f2
