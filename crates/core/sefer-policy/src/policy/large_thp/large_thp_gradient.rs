@@ -42,8 +42,12 @@
 //!   exactly — no intermediate anywhere can overflow.
 //!
 //! This module remains pure fixed-point math; the allocator uses it through
-//! the separate `large_thp_runtime` adapter.
-
+//! the separate `large_thp_runtime` adapter. The preset chosen here decides
+//! how quickly `LargeThpMode::Auto` learns per-request-size-group advice
+//! shares; these parameters are code-derived mathematics — their measured
+//! allocator-level effect has only been observed for `CAUTIOUS` (the
+//! default; see the "Large-THP handles" section in `LargeCacheConfig`),
+//! not for `EAGER`/`STEADY` or custom values (not measured).
 use super::large_thp_curve::LargeThpCurve;
 use super::large_thp_share::LargeThpShare;
 
@@ -53,6 +57,12 @@ use super::large_thp_share::LargeThpShare;
 /// [`EAGER`](Self::EAGER), [`STEADY`](Self::STEADY)) or [`custom`](Self::custom)
 /// (which normalizes every argument; no constructor can produce an
 /// out-of-range field).
+///
+/// `CAUTIOUS` is the resolved default of `LargeCacheConfig::huge_page_gradient`
+/// and the only preset whose allocator-level effect has been measured (with
+/// `LargeThpMode::Auto`: sparse `large` win, no dense gain; measured in the
+/// P358 report, Auto headline sections, and `p358_board.md`); the other
+/// presets are unmeasured at the allocator level (not measured).
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub struct LargeThpGradient {
     down_shift: u32,
@@ -73,6 +83,12 @@ impl LargeThpGradient {
     /// Fall fast (`2^-2` = 1/4), recover slowly (`2^-5` = 1/32), mean at
     /// `2^-5`, anchor 0 (pure fast state), floor 0.10 (Q31, rounded to
     /// nearest), gain 5/4, linear curve.
+    ///
+    /// The default gradient: it is the resolved value of
+    /// `LargeCacheConfig::huge_page_gradient` when unset, and the preset
+    /// used by the measured `Auto` arms (sparse `large` win, no dense gain;
+    /// measured in the P358 report, Auto headline sections, and
+    /// `p358_board.md`).
     pub const CAUTIOUS: Self = Self::custom(2, 5, 5, 0, 214_748_365, 5, 4, LargeThpCurve::Linear);
 
     /// Same as [`CAUTIOUS`](Self::CAUTIOUS) but down_shift 5 / up_shift 2 —

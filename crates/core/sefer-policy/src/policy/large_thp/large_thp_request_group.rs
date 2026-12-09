@@ -12,6 +12,10 @@
 //! on this crate-owned enum).
 //!
 //! Groups classify REQUEST sizes only; they never change allocation sizes.
+//! To a user, a group is simply "how big was this allocation request" in
+//! coarse orders of magnitude — the bucketing the huge-page advice layer
+//! (and its future per-group estimators) reasons about; it has no effect on
+//! which bytes you get back.
 //!
 //! This module remains pure fixed-point math; the allocator uses it through
 //! the separate `large_thp_runtime` adapter.

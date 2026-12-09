@@ -1,0 +1,10 @@
+# grow64-sefer.1: fp-binary samples=600/847, unmatched=0
+address source: perf report -D dump; cost source for these addresses: sampled period. Callgrind annotations are instruction cost only and are NOT an address source.
+0x52730-0x52850 period=64032000 samples=128 g1_wild_judge::enabled::a_dealloc
+0x481f0-0x483f0 period=52026000 samples=104 <g1_wild_judge::enabled::Run>::alloc
+0x4a2d0-0x4a6a0 period=44022000 samples=88 g1_wild_judge::enabled::a_alloc
+0x476d0-0x481f0 period=34517250 samples=69 <g1_wild_judge::enabled::Run>::free
+0x66e60-0x67c20 period=28514250 samples=57 <sefer_alloc_core::alloc_core::alloc_core::alloc_core_impl::AllocCore>::find_segment_with_free_impl
+0x72220-0x72e40 period=20510250 samples=41 <sefer_alloc_core::alloc_core::alloc_core::alloc_core_impl::AllocCore>::try_carve_batch
+0x4a6e0-0x52730 period=17508750 samples=35 g1_wild_judge::enabled::run_main
+0x6d5b0-0x6d950 period=13506750 samples=27 <sefer_alloc_core::alloc_core::alloc_core::alloc_core_impl::AllocCore>::flush_class_internal

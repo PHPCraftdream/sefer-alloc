@@ -42,9 +42,9 @@ pub(crate) fn observe_large_control(base: *mut u8) {
     let group: u64 = LargeThpRequestGroup::of_bytes(request_bytes).index() as u64;
     // Task #343 Stage B training rule: the token carries the policy version
     // the observation was taken under in its high bits (version 0 keeps the
-    // pre-Stage-B raw encoding). Decline the observation when its saved
-    // version no longer matches the current runtime policy — the learner and
-    // the ledger are never reset.
+    // pre-Stage-B raw encoding). The owner consumed and cleared the token
+    // before this version check. A mismatch declines training and increments
+    // the stale diagnostic; the learner and budget ledger are not reset.
     let (version, token) = ThpPolicyRuntime::decode_observation_token(token);
     // Resolve the saved token's gradient with one Relaxed current-version
     // probe and, for published versions, one coherent snapshot.

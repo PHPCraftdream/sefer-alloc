@@ -1,0 +1,632 @@
+name: g1-leafpool-profile
+
+# P380 slot draft (task #362) — THROWAWAY documentation slot in docs/perf/p380/.
+# NEVER committed to .github/workflows/ as a live workflow. To use it, copy this
+# file over .github/workflows/g1-leafpool-paired.yml on a throwaway measurement
+# branch and trigger it with a manual `workflow_dispatch`, exactly as the P320
+# (.github/workflows/p320-slot.yml.txt), P335 (docs/perf/p335/slot_g1-leafpool-paired.yml.txt)
+# and P358 (docs/perf/p358/p358_slot_auto.yml) slots did. Measurement only: no
+# allocator code, default or feature change is made by this slot.
+#
+# WHAT THIS SLOT DOES (task #380 scope: G1 small-size gap study; this is the
+# PROFILER-ONLY slot — the paired timed campaign and the bench-internals
+# diagnostics live in the PAIRED slot docs/perf/p380/p380_paired_slot.yml;
+# parity threshold, sefer/mi 95% upper bound <= 1.1 plus RSS guard <= +10% OR
+# +64 MiB):
+#
+#   1. PROFILED campaign — `fp` build (-C force-frame-pointers=yes,
+#      line tables, strip=none, features exactly "production internals"),
+#      2 launches per (scenario, arm) cell at scale 1 (6 scenarios x 2 arms
+#      = 12 cells, 24 launches total), sampling only:
+#        perf record -F 1999 -e cpu-clock --call-graph fp, one perf.data per
+#        launch; `perf script` dumps (leaf-first output — collapse MUST reverse
+#        it; this was P320 defect 1, docs/perf/P320_G1_GAP_PROFILES.md section 3);
+#        folded stacks (leaf-last) summed per cell; inferno-flamegraph SVGs
+#        (single-cell and sefer-vs-mi diff) uploaded as ARTIFACTS ONLY — no
+#        profiling binaries or large raw evidence are checked into the repo.
+#   2. CALLGRIND — plain build (features exactly "production internals";
+#      the judge needs alloc_core module internals to see the profiled code
+#      paths — without `internals` they do not even build and the campaign
+#      cannot attribute cost to them; `bench-internals` is NOT used here:
+#      it only gates the activation counters, which this profiler-only slot
+#      does not own), dump-instr=yes and
+#      per-line cost enabled. One run per (scenario, arm) at scale 0.125 NOTE the limitation: the
+#      plain build never opens the flush-lookup window, so Callgrind can
+#      attribute self-Ir to the hash_find/fallback code but CANNOT split it
+#      into flush-candidate vs other callers; that split exists only as
+#      bench-internals activation counts (the flush_* keys, owned by the
+#      paired slot's diag pass). A
+#      diagnostic-build Callgrind pass is NOT part of this slot (its extra
+#      branches and runtime would differ from the plain build). Extraction REUSES the
+#      existing P320 tool docs/perf/p320/p320_cg_extract.py (CLI:
+#      python3 -I docs/perf/p320/p320_cg_extract.py CGOUT OUTDIR PREFIX):
+#      it parses the RAW callgrind format directly (compressed fn=(id)
+#      names, relative +N/-N/* positions, explicit calls= block
+#      consumption) and writes the top-8 functions by self Ir with
+#      per-instruction annotations (PREFIX.<i>.<munged>.annotation.txt.gz,
+#      or an explicit .not-annotated.txt reason — never a silent drop).
+#      The callgrind_annotate table is kept only as a bounded cross-check
+#      (P320 defect 5). The earlier draft's custom hot-list parser was
+#      removed: it mishandled compressed name ids, relative positions and
+#      call blocks.
+#   3. DISASSEMBLY — per-instruction COSTS come from the p320_cg_extract.py
+#      annotations (cost ONLY; they are never used as an address source).
+#      Disassembly SELECTION is by ADDRESS from the saved perf report
+#      evidence of the fp runs: `perf report -D` dumps (saved per run as
+#      *.report-symaddr.txt) yield PERF_RECORD_MMAP(2) events (the fp
+#      binary's runtime load mapping) and PERF_RECORD_SAMPLE(IP) events
+#      (runtime instruction addresses with sampled period). Each sampled
+#      runtime IP is converted to a file offset via the MMAP mapping, then
+#      to a link-time virtual address via the binary's ELF LOAD program
+#      headers (readelf -lW), and resolved to the CONTAINING
+#      `nm --demangle` T/t/W/w text symbol range; the top-8 symbols per
+#      cell by sampled period are cut with objdump -d
+#      --start-address/--stop-address. Hot addresses that cannot be
+#      resolved are recorded per cell in <tag>.unmatched.txt, and a cell
+#      with no resolvable evidence gets <tag>.not-resolved.txt — never a
+#      silent drop. NOTE: the disassembled binary is the fp build (the
+#      sampled code); the plain-build Callgrind annotations stay the
+#      per-instruction cost source for the plain codegen. NEVER `perf
+#      annotate` or `objdump -d <symbol>` by function name alone:
+#      P320 found that `perf annotate`/`objdump` were called with
+#      `symbol+0xOFF` and that demangled-name matching between perf and
+#      objdump fails for Rust `impl` methods, leaving the excerpts empty
+#      (docs/perf/P320_G1_GAP_PROFILES.md section 3 item 3); name matching
+#      between the Callgrind annotation function names and nm was the
+#      earlier draft's residual defect and is removed — no name-based
+#      address resolution remains.
+#
+# RUNTIME FEASIBILITY (ESTIMATES ONLY — this slot has never been run; see the
+# study doc section 8; timeout-minutes 60 is the gate, and the slot is sized
+# so the point estimate fits inside it; the joint adverse tail could breach
+# 60 min, making the timeout an honest kill switch):
+# fp sampling pass 6 scenarios x 2 arms x 2 launches = 24 launches at scale 1
+#             under perf, assumed ~1.5x sampling overhead on the same
+#             per-launch range ~= 1-12 min;
+# Callgrind 12 cells at scale 0.125, assumed ~50x slowdown on an eighth-size
+#             workload (~6.25x a scale-1 run) ~= 2-25 min (typical ~5 min);
+# builds + smoke + collapse/tables/flames/objdump/reduce ~= 9-15 min.
+# Point estimate ~= 12-52 min for the TYPICAL schedule shape (~20-30 min);
+# the joint adverse tail (worst-case sampling + 50x Callgrind + slow builds)
+# would breach 60 min, and timeout-minutes: 60 is then an honest kill switch
+# rather than an optimistic guess. Feasibility anchor (OBSERVED schedule
+# shape): the P358 slot (docs/perf/p358/p358_slot_auto.yml) shows this
+# profiler schedule shape comfortably fits hosted runners.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  p380-slot:
+    name: P380 G1 small-gap parity study slot (Linux)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      SLOT: target/p380-slot
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Install perf (with fallback packages) and valgrind
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq valgrind linux-tools-common linux-tools-generic || true
+          sudo apt-get install -y -qq "linux-tools-$(uname -r)" || true
+          if ! perf --version > /dev/null 2>&1; then
+            sudo apt-get install -y -qq linux-tools-azure || true
+          fi
+          if ! perf --version > /dev/null 2>&1; then
+            sudo apt-get install -y -qq linux-tools-generic || true
+          fi
+          valgrind --version
+          perf --version || echo "perf not on PATH; the detection step will search /usr"
+
+      - name: Record the machine identity
+        run: |
+          mkdir -p "$SLOT"/{bin,perf/runs,perf_script,folded,tables,cg,objdump,flamegraph}
+          {
+            echo "git HEAD: $(git rev-parse HEAD)"
+            echo "rustc: $(rustc --version)"
+            echo "cpu: $(grep -m1 'model name' /proc/cpuinfo | cut -d: -f2- | sed 's/^ *//') ($(nproc) logical cores)"
+            echo "os: $(uname -srmo)"
+            echo "THP enabled: $(cat /sys/kernel/mm/transparent_hugepage/enabled || true)"
+            echo "THP defrag: $(cat /sys/kernel/mm/transparent_hugepage/defrag || true)"
+            echo "MemTotal: $(grep -m1 MemTotal /proc/meminfo)"
+          } | tee "$SLOT/machine.txt"
+
+      - name: Build the judge — plain (Callgrind) and fp (sampling)
+        run: |
+          set -euo pipefail
+          # Features justification: the judge needs alloc_core module internals
+          # (feature `internals` enables sefer-alloc-core/internals) so the
+          # profiled code paths build at all. NO bench-internals on the plain
+          # build: bench-internals only gates activation counters, which this
+          # profiler-only slot does not measure (plain / fp / Callgrind
+          # runs are clean of instrumentation).
+          # plain: shipped release profile, NO RUSTFLAGS. Features exactly
+          # "production internals" — `internals` is REQUIRED for the
+          # profiled/Callgrind cohorts (without it the profiled code paths
+          # do not build and cost cannot be attributed to them). Callgrind
+          # (instruction counting must see the exact shipped-with-internals
+          # codegen; frame pointers alter prologues) uses this binary.
+          cargo build --release --example g1_wild_judge --features "production internals" \
+            --target-dir "$SLOT/plain-target"
+          cp "$SLOT/plain-target/release/examples/g1_wild_judge" "$SLOT/bin/plain"
+          # fp: frame pointers + line tables, sampling only. Features
+          # exactly "production internals" — same code as the plain build.
+          RUSTFLAGS="-C force-frame-pointers=yes" \
+          CARGO_PROFILE_RELEASE_DEBUG=line-tables-only \
+          CARGO_PROFILE_RELEASE_STRIP=none \
+            cargo build --release --example g1_wild_judge --features "production internals" \
+            --target-dir "$SLOT/fp-target"
+          cp "$SLOT/fp-target/release/examples/g1_wild_judge" "$SLOT/bin/fp"
+          git status --short | tee "$SLOT/status.txt"
+          sha256sum "$SLOT"/bin/plain "$SLOT"/bin/fp | tee "$SLOT/bin.sha256"
+          {
+            echo "plain binary sha256: $(sha256sum "$SLOT/bin/plain" | cut -d' ' -f1)"
+            echo "fp binary sha256:    $(sha256sum "$SLOT/bin/fp" | cut -d' ' -f1)"
+          } >> "$SLOT/machine.txt"
+
+      - name: Smoke all scenarios and arms (activation evidence before any campaign)
+        run: |
+          set -euo pipefail
+          B="$SLOT/bin"
+          for sc in grow64 growmix regrow wild phase large_dense; do
+            for arm in sefer mi; do
+              "$B/plain" "$sc" "$arm" 1 0.03125 > "$SLOT/smoke-$sc-$arm.txt" 2>&1 \
+                || { echo "smoke failed: $sc $arm"; exit 1; }
+              grep -a '^{' "$SLOT/smoke-$sc-$arm.txt" | head -c 600 || true
+              echo
+            done
+          done
+
+      - name: Detect software cpu-clock perf (explicit fallback, evidence saved)
+        run: |
+          set -euo pipefail
+          PERF=""
+          for c in $(find /usr/lib/linux-tools /usr -type f -name perf -perm -u+x 2>/dev/null); do
+            if "$c" --version > /dev/null 2>&1; then PERF="$c"; break; fi
+          done
+          SAMPLING=no; REASON=""
+          if [ -z "$PERF" ]; then
+            REASON="no usable perf binary found"
+          else
+            "$PERF" list sw > "$SLOT/perf/list-sw.txt" 2>&1 || true
+            if sudo sysctl -w kernel.perf_event_paranoid=-1 kernel.kptr_restrict=0 \
+                > "$SLOT/perf/sysctl.txt" 2>&1 \
+                && "$PERF" record -e cpu-clock -o "$SLOT/perf/probe.data" -- /bin/true \
+                   2> "$SLOT/perf/probe.err"; then
+              SAMPLING=yes; rm -f "$SLOT/perf/probe.data"
+            else
+              REASON="cpu-clock probe failed: $(head -n1 "$SLOT/perf/probe.err" || echo unknown)"
+            fi
+          fi
+          echo "PERF=$PERF" >> "$GITHUB_ENV"
+          echo "SAMPLING=$SAMPLING" >> "$GITHUB_ENV"
+          echo "sampling: $SAMPLING${REASON:+ ($REASON)}" | tee -a "$SLOT/machine.txt"
+          if [ "$SAMPLING" = no ]; then
+            echo "$REASON" | tee "$SLOT/perf_fallback.txt"
+          fi
+
+      # ---------------------------------------------------------------------
+      # (The paired TIMED campaign and bench-internals DIAGNOSTIC pass are
+      # owned by the PAIRED slot docs/perf/p380/p380_paired_slot.yml — this
+      # profiler-only slot runs NO timed campaign and NO diagnostics; there
+      # is no raw/ evidence directory here.)
+      # ---------------------------------------------------------------------
+
+      # ---------------------------------------------------------------------
+      # PROFILED campaign — fp binary under perf record cpu-clock.
+      #    2 launches per (scenario, arm) at scale 1; every launch gets its
+      #    OWN perf.data (asserted distinct). Timings under sampling are
+      #    recorded but NEVER reported as clean times.
+      # ---------------------------------------------------------------------
+      - name: Profiled campaign (fp build, perf record cpu-clock)
+        if: env.SAMPLING == 'yes'
+        run: |
+          set -euo pipefail
+          B="$SLOT/bin"
+          PERF="${{ env.PERF }}"
+          scs=(grow64 growmix regrow wild phase large_dense)
+          n=0
+          for sc in "${scs[@]}"; do
+            for arm in sefer mi; do
+              for rep in 1 2; do
+                f="$SLOT/perf/runs/$sc-$arm.$rep.perf.data"
+                "$PERF" record -F 1999 -e cpu-clock --call-graph fp \
+                  -o "$f" -- "$B/fp" "$sc" "$arm" 1 1 \
+                  > "$SLOT/perf/runs/$sc-$arm.$rep.json" 2> "$SLOT/perf/runs/$sc-$arm.$rep.err"
+                n=$((n + 1))
+              done
+            done
+          done
+          # distinctness: 24 distinct perf.data files expected (6x2x2)
+          got=$(find "$SLOT/perf/runs" -name '*.perf.data' | wc -l)
+          [ "$got" -eq "$n" ] || { echo "perf.data count mismatch $got != $n"; exit 1; }
+          echo "perf.data files: $got" | tee -a "$SLOT/machine.txt"
+          for f in "$SLOT"/perf/runs/*.perf.data; do
+            "$PERF" script -i "$f" > "${f%.perf.data}.script.txt" 2>/dev/null
+          done
+
+      - name: Fold stacks (leaf-first perf script reversed) and render flamegraphs
+        if: env.SAMPLING == 'yes'
+        run: |
+          set -euo pipefail
+          cargo install inferno --locked
+          { cargo install --list | grep -E '^inferno '; } >> "$SLOT/machine.txt" || true
+          # collapse with the EXISTING P320 tool: perf script prints the
+          # callchain LEAF FIRST and p320_reducer.py --collapse-script both
+          # reverses it (P320 defect 1) and RETAINS SYMBOLS CONTAINING
+          # SPACES together with their DSO column (P320 defect 2). The
+          # earlier draft's inline `.split()[0]` parser silently truncated
+          # such symbols and was removed. One folded file per rep.
+          for s in "$SLOT"/perf/runs/*.script.txt; do
+            out="$SLOT/folded/$(basename "$s" .script.txt).folded.txt"
+            python3 -B -I docs/perf/p320/p320_reducer.py \
+              --collapse-script "$out" "$s"
+          done
+          # DETERMINISTIC per-cell aggregation over all six scenarios and
+          # both arms: exactly reps 1..2 of each (scenario, arm) cell are
+          # summed into the canonical per-cell file $sc-$arm.folded.txt
+          # with the same tool (--sum-folded OUT INPUT...), and a missing
+          # per-rep file is a hard error.
+          scs=(grow64 growmix regrow wild phase large_dense)
+          for sc in "${scs[@]}"; do
+            for arm in sefer mi; do
+              reps=()
+              for r in 1 2; do
+                f="$SLOT/folded/$sc-$arm.$r.folded.txt"
+                [ -f "$f" ] || { echo "missing folded file: $f"; exit 1; }
+                reps+=("$f")
+              done
+              python3 -B -I docs/perf/p320/p320_reducer.py \
+                --sum-folded "$SLOT/folded/$sc-$arm.folded.txt" "${reps[@]}"
+            done
+          done
+          # 12 per-cell flamegraph SVGs + 6 sefer-vs-mi diff SVGs,
+          # asserted.
+          for sc in "${scs[@]}"; do
+            for arm in sefer mi; do
+              inferno-flamegraph --title "P380 $sc $arm" \
+                < "$SLOT/folded/$sc-$arm.folded.txt" \
+                > "$SLOT/flamegraph/$sc-$arm.svg"
+            done
+            inferno-diff-folded --normalize \
+              "$SLOT/folded/$sc-mi.folded.txt" "$SLOT/folded/$sc-sefer.folded.txt" \
+              | inferno-flamegraph --negate --title "P380 $sc diff (mi base)" \
+                  > "$SLOT/flamegraph/$sc-diff.svg"
+          done
+          cells=$(find "$SLOT/flamegraph" -name '*.svg' | wc -l)
+          [ "$cells" -eq 18 ] || { echo "flamegraph count mismatch: $cells != 18"; exit 1; }
+
+      - name: Perf report tables (self-time top lists, artifacts only)
+        if: env.SAMPLING == 'yes'
+        run: |
+          set -euo pipefail
+          PERF="${{ env.PERF }}"
+          for f in "$SLOT"/perf/runs/*.perf.data; do
+            base="${f%.perf.data}"
+            "$PERF" report -i "$f" --stdio --no-children \
+              > "$base.report.txt" 2> "$base.report.err" \
+              || { echo "perf report failed for $f"; cat "$base.report.err"; exit 1; }
+            [ -s "$base.report.txt" ] || { echo "empty perf report for $f"; exit 1; }
+            # -D dump is the ADDRESS evidence; a failed or EMPTY dump is a
+            # hard failure — it is never tolerated or suppressed.
+            "$PERF" report -i "$f" --stdio --no-children -D \
+              > "$base.report-symaddr.txt" 2> "$base.report-D.err" \
+              || { echo "perf report -D failed for $f"; cat "$base.report-D.err"; exit 1; }
+            [ -s "$base.report-symaddr.txt" ] \
+              || { echo "empty perf report -D dump for $f"; exit 1; }
+            grep -q 'PERF_RECORD_' "$base.report-symaddr.txt" \
+              || { echo "perf report -D dump has no PERF_RECORD events for $f"; exit 1; }
+          done
+
+      # ---------------------------------------------------------------------
+      # CALLGRIND — plain build, per-instruction + per-line cost
+      #    (dump-instr=yes dump-line=yes). One run per cell at scale 0.125
+      #    Extraction of the top functions and their per-instruction cost
+      #    records is done from the RAW .out (not callgrind_annotate).
+      # ---------------------------------------------------------------------
+      - name: Callgrind per-instruction campaign (plain build)
+        run: |
+          set -euo pipefail
+          B="$SLOT/bin"
+          failed=0
+          for sc in grow64 growmix regrow wild phase large_dense; do
+            for arm in sefer mi; do
+              tag="$sc-$arm"
+              valgrind --tool=callgrind \
+                --callgrind-out-file="$SLOT/cg/$tag.out" \
+                --dump-instr=yes --dump-line=yes --collect-jumps=yes \
+                "$B/plain" "$sc" "$arm" 1 0.125 \
+                > "$SLOT/cg/$tag.json" 2> "$SLOT/cg/$tag.err" \
+                || { echo "callgrind failed $tag" | tee "$SLOT/cg/$tag.not-run.txt"; failed=1; continue; }
+              # cross-check table (bounded; the raw .out stays authoritative)
+              callgrind_annotate --auto=no --inclusive=no "$SLOT/cg/$tag.out" 2>/dev/null \
+                | head -n 40 > "$SLOT/cg/$tag.function-table.txt" || true
+              # authoritative extraction with the EXISTING P320 tool: top-8
+              # by self Ir + per-instruction annotations from the RAW .out
+              # (handles compressed fn=(id) names, relative +N/-N/* positions
+              # and calls= blocks; the earlier draft's custom hot-list parser
+              # mishandled all three and was removed).
+              mkdir -p "$SLOT/cg/extract"
+              python3 -B -I docs/perf/p320/p320_cg_extract.py \
+                "$SLOT/cg/$tag.out" "$SLOT/cg/extract" "$tag" \
+                | tee "$SLOT/cg/$tag.extract.log"
+              gzip -9f "$SLOT/cg/$tag.out"
+            done
+          done
+          exit "$failed"
+
+      # ---------------------------------------------------------------------
+      # DISASSEMBLY — hot symbols selected by ADDRESS from the SAVED
+      #    perf report -D evidence of the fp runs (MMAP mappings +
+      #    SAMPLE(IP) runtime instruction addresses), mapped through ELF
+      #    LOAD program headers to the containing `nm --demangle` text
+      #    symbol range, then cut with objdump --start/stop-address.
+      #    The Callgrind annotations are used for per-instruction COST
+      #    ONLY — never as an address source, and no name matching
+      #    between Callgrind function names and nm is performed.
+      #    NEVER perf annotate / objdump by bare function name: perf and
+      #    objdump demangle Rust impl methods differently and the excerpts
+      #    come back empty (the P320 defect this step fixes).
+      #    FAIL-CLOSED GATES (this step previously could exit 0 with no
+      #    listings at all — fixed): (a) SAMPLING=no is a hard failure, not
+      #    a deferral; (b) missing/failed/empty -D dumps fail; (c) a dump
+      #    that contains PERF_RECORD_MMAP/SAMPLE lines the parsers cannot
+      #    match is a FORMAT-MISMATCH hard failure (no fake success if the
+      #    real perf -D format differs); (d) EACH of the six scenarios
+      #    must have at least one run with resolved hot-function listings
+      #    or the step fails; (e) every objdump run must exit zero and
+      #    produce a non-empty listing or the step fails.
+      # ---------------------------------------------------------------------
+      - name: Address-based disassembly of perf-sampled hot symbols (perf report -D + nm + objdump)
+        if: always()
+        run: |
+          set -euo pipefail
+          if [ "${SAMPLING:-no}" != yes ]; then
+            reason="$(cat "$SLOT/perf_fallback.txt" 2>/dev/null || echo unknown)"
+            echo "HARD FAIL: SAMPLING=no — no perf report -D evidence exists; address-based disassembly CANNOT be resolved (perf fallback reason: $reason)" \
+              | tee "$SLOT/objdump/disasm.failed.txt"
+            exit 1
+          fi
+          # The sampled binary is the fp build; disassembly is of THAT code.
+          BIN="$SLOT/bin/fp"
+          nm --demangle "$BIN" | sort > "$SLOT/objdump/nm-demangled.txt"
+          readelf -lW "$BIN" > "$SLOT/objdump/readelf-program-headers.txt"
+          # Evidence inputs: target/p380-slot/perf/runs/*.report-symaddr.txt
+          # are the saved `perf report -i <data> --stdio --no-children -D`
+          # dumps. Their PERF_RECORD_MMAP(2) events give the fp binary's
+          # runtime load mapping (start, len, pgoff); their
+          # PERF_RECORD_SAMPLE(IP, ...) events give runtime instruction
+          # addresses with the sampled period. Pipeline: runtime IP ->
+          # file offset (ip - map_start + pgoff) -> link-time virtual
+          # address (ELF LOAD segment) -> containing nm T/t/W/w symbol
+          # range; the top-8 symbols per run by sampled period are cut
+          # with objdump -d --start-address --stop-address. Unresolvable
+          # hot addresses go to <tag>.unmatched.txt; a run with no
+          # resolvable fp-binary samples gets <tag>.not-resolved.txt.
+          # Robustness caveat, stated explicitly: runtime IP -> file
+          # offset assumes the ip lies in the observed MMAP mapping of
+          # the fp binary (identified by its `/fp` dso path token); the
+          # file offset -> vaddr step uses readelf LOAD headers, so no
+          # PIE-base guess is made. If perf's -D dump format differs from
+          # the parsed shapes, the parsers detect PERF_RECORD_MMAP/SAMPLE
+          # lines they could not match and the step FAILS with an explicit
+          # parse-mismatch error — nothing is silently dropped and no
+          # empty success is reported.
+          python3 -B -I - "$BIN" "$SLOT" <<'PYEOF'
+          import bisect, glob, os, re, subprocess, sys
+          binpath, slot = sys.argv[1], sys.argv[2]
+          runsdir = os.path.join(slot, "perf", "runs")
+          od = os.path.join(slot, "objdump")
+          scenarios_required = {"grow64", "growmix", "regrow", "wild",
+                                "phase", "large_dense"}
+          scenarios_resolved = set()
+          # nm text symbols (link-time virtual addresses)
+          nm = subprocess.run(["nm", "--demangle", binpath],
+                              capture_output=True, text=True).stdout
+          syms = []
+          for line in nm.splitlines():
+              m = re.match(r"^([0-9a-f]+)\s+[TtWw]\s+(.*)$", line)
+              if m:
+                  syms.append((int(m.group(1), 16), m.group(2)))
+          syms.sort()
+          starts = [s[0] for s in syms]
+          # ELF LOAD program headers: file offset -> link-time vaddr
+          loads = []
+          re_out = subprocess.run(["readelf", "-lW", binpath],
+                                  capture_output=True, text=True).stdout
+          for line in re_out.splitlines():
+              p = line.split()
+              if p and p[0] == "LOAD" and len(p) >= 5:
+                  loads.append((int(p[1], 16), int(p[2], 16), int(p[4], 16)))
+          def vaddr_of(foff):
+              for off, va, fsz in loads:
+                  if off <= foff < off + fsz:
+                      return va + (foff - off)
+              return None
+          def sym_of(va):
+              i = bisect.bisect_right(starts, va) - 1
+              if i < 0:
+                  return None
+              hi = starts[i + 1] if i + 1 < len(starts) else va + 1
+              if va >= hi:
+                  return None
+              return (starts[i], hi, syms[i][1])
+          mmap_re = re.compile(
+              r"PERF_RECORD_MMAP\d* \d+/\d+: \[0x([0-9a-f]+)\(0x([0-9a-f]+)\)"
+              r" @ (?:0x)?([0-9a-f]+)(?: <[0-9a-f]+>)?\](.*)$")
+          samp_re = re.compile(
+              r"PERF_RECORD_SAMPLE\(IP[^)]*\): \d+/\d+: 0x([0-9a-f]+)"
+              r" period: (\d+)")
+          dumps = sorted(glob.glob(os.path.join(runsdir, "*.report-symaddr.txt")))
+          for dump in dumps:
+              tag = os.path.basename(dump)[: -len(".report-symaddr.txt")]
+              with open(dump, encoding="utf8", errors="replace") as f:
+                  text = f.read()
+              # FORMAT-MISMATCH gate: if the dump contains PERF_RECORD_MMAP
+              # or PERF_RECORD_SAMPLE lines that the parsers cannot match,
+              # the real perf -D format differs from the parsed shapes and
+              # the step FAILS CLOSED — no fake success.
+              # perf -D prefixes each record with "<time> 0x<off> [0x<len>]: ",
+              # so a record is recognized anywhere on the line, not at its start.
+              n_raw_mmap = sum(1 for ln in text.splitlines()
+                               if re.search(r"PERF_RECORD_MMAP2? \d+/\d+:", ln)
+                               and re.search(r"(?:^|[\s:/])fp(?:\s|$)", ln))
+              n_raw_samp = sum(1 for ln in text.splitlines()
+                               if "PERF_RECORD_SAMPLE(" in ln)
+              # fp binary mappings seen in this run's dump
+              maps = []
+              for line in text.splitlines():
+                  m = mmap_re.search(line)
+                  if m and re.search(r"(?:^|[\s:/])fp(?:[\s:\]]|$)", m.group(4)):
+                      maps.append((int(m.group(1), 16), int(m.group(2), 16),
+                                   int(m.group(3), 16)))
+              if n_raw_mmap and not maps:
+                  sys.exit(f"FORMAT MISMATCH: {tag} has {n_raw_mmap} "
+                           "PERF_RECORD_MMAP events but none matched the "
+                           "parsed -D shape; failing closed (no fake success)")
+              weights = {}   # (lo, hi, name) -> [summed period, samples]
+              unmatched = []
+              n_samples = 0
+              n_matched_samp = 0
+              for line in text.splitlines():
+                  m = samp_re.search(line)
+                  if not m:
+                      continue
+                  ip, period = int(m.group(1), 16), int(m.group(2))
+                  n_matched_samp += 1
+                  n_samples += 1
+                  fo = None
+                  for st, ln, pg in maps:
+                      if st <= ip < st + ln:
+                          fo = ip - st + pg
+                          break
+                  if fo is None:
+                      continue  # kernel / other-dso sample: not fp code
+                  va = vaddr_of(fo)
+                  if va is None:
+                      unmatched.append((ip, period,
+                                        f"file offset 0x{fo:x} in no ELF LOAD segment"))
+                      continue
+                  s = sym_of(va)
+                  if s is None:
+                      unmatched.append((ip, period,
+                                        f"vaddr 0x{va:x} in no nm text symbol range"))
+                      continue
+                  w = weights.setdefault(s, [0, 0])
+                  w[0] += period
+                  w[1] += 1
+              if n_raw_samp and n_matched_samp == 0:
+                  sys.exit(f"FORMAT MISMATCH: {tag} has {n_raw_samp} "
+                           "PERF_RECORD_SAMPLE events but none matched the "
+                           "parsed -D shape; failing closed (no fake success)")
+              if not maps or not weights:
+                  with open(os.path.join(od, f"{tag}.not-resolved.txt"), "w",
+                            encoding="utf8") as g:
+                      g.write(f"{os.path.basename(dump)}: fp mappings={len(maps)} "
+                              f"samples={n_samples} resolved-to-symbol samples="
+                              f"{sum(w[1] for w in weights.values())}; no resolvable "
+                              "fp-binary hot addresses for this run\n")
+                  continue
+              scenarios_resolved.add(tag.rsplit("-", 1)[0])
+              hot = sorted(weights.items(), key=lambda kv: (-kv[1][0], kv[0][0]))[:8]
+              summary = [f"# {tag}: fp-binary samples={sum(w[1] for w in weights.values())}"
+                         f"/{n_samples}, unmatched={len(unmatched)}",
+                         "address source: perf report -D dump; cost source for these "
+                         "addresses: sampled period. Callgrind annotations are "
+                         "instruction cost only and are NOT an address source."]
+              for (lo, hi, name), (per, n) in hot:
+                  summary.append(f"0x{lo:x}-0x{hi:x} period={per} samples={n} {name}")
+                  out = os.path.join(od, f"{tag}.0x{lo:x}.disasm.txt")
+                  with open(out, "w", encoding="utf8") as g:
+                      g.write(f"# tag={tag} symbol={name} start=0x{lo:x} "
+                              f"stop=0x{hi:x} sampled_period={per} samples={n}\n")
+                  with open(out, "a", encoding="utf8") as g:
+                      rc = subprocess.run(["objdump", "-d", "--demangle",
+                                           f"--start-address=0x{lo:x}",
+                                           f"--stop-address=0x{hi:x}", binpath],
+                                          stdout=g, stderr=subprocess.DEVNULL).returncode
+                  with open(out, encoding="utf8", errors="replace") as g:
+                      n_ins = sum(1 for ln in g if re.match(r"^\s*[0-9a-f]+:\s+(?:[0-9a-f]{2}\s)+", ln))
+                  if rc != 0 or n_ins == 0:
+                      sys.exit(f"HARD FAIL: objdump failed (rc={rc}) or produced "
+                               f"no instruction lines ({n_ins}) for {tag} symbol "
+                               f"{name} 0x{lo:x}-0x{hi:x}")
+              for ip, per, why in unmatched[:200]:
+                  summary.append(f"UNMATCHED ip=0x{ip:x} period={per}: {why}")
+              if len(unmatched) > 200:
+                  summary.append(f"... {len(unmatched) - 200} more unmatched omitted")
+              with open(os.path.join(od, f"{tag}.hotaddr-summary.txt"), "w",
+                        encoding="utf8") as g:
+                  g.write("\n".join(summary) + "\n")
+          missing = sorted(scenarios_required - scenarios_resolved)
+          if missing:
+              sys.exit("HARD FAIL: no resolvable hot-function listings for "
+                       f"scenarios {missing}; address-based disassembly "
+                       "gates FAILED")
+          PYEOF
+
+      - name: Generate the slot summary (counts only; no cost claims)
+        if: always()
+        run: |
+          set -euo pipefail
+          python3 -B -I - "$SLOT" <<'PYEOF'
+          import glob, os, sys
+          slot = sys.argv[1]
+          n_perf = len(glob.glob(slot + "/perf/runs/*.perf.data"))
+          n_cg = len(glob.glob(slot + "/cg/*.out") ) + len(glob.glob(slot + "/cg/*.out.gz"))
+          n_flames = len(glob.glob(slot + "/flamegraph/*.svg"))
+          n_disasm = len(glob.glob(slot + "/objdump/*.disasm.txt"))
+          n_not_resolved = len(glob.glob(slot + "/objdump/*.not-resolved.txt"))
+          n_unmatched = len(glob.glob(slot + "/objdump/*.unmatched.txt"))
+          lines = [
+              "# P380 profiler-only slot summary (generated in-slot)", "",
+              "This slot owns NO timed campaign, NO paired reducer and NO diagnostic",
+              "counters; all section 2.7 diagnostic counters live in the PAIRED slot",
+              "docs/perf/p380/p380_paired_slot.yml. All figures below are launch/file",
+              "counts only — no Ir, time or ratio is claimed anywhere.", "",
+              f"- fp sampled launches (perf.data): {n_perf} (expected 24 = 6 scenarios x 2 arms x 2 reps)",
+              f"- Callgrind cells (raw .out kept): {n_cg} (expected 12 at scale 0.125)",
+              f"- flamegraph SVGs: {n_flames} (expected 18 = 12 per-cell + 6 diff)",
+              f"- address-based disassembly listings: {n_disasm}",
+              f"- runs with no resolvable hot addresses (*.not-resolved.txt): {n_not_resolved}",
+              f"- runs with unmatched hot addresses (*.unmatched.txt): {n_unmatched}",
+          ]
+          if n_perf != 24 or n_cg != 12 or n_flames != 18:
+              lines.append("- COUNT MISMATCH against the expected schedule; see the failing step's own gate")
+          with open(os.path.join(slot, "p380_summary.md"), "w", encoding="utf8") as g:
+              g.write("\n".join(lines) + "\n")
+          print("\n".join(lines))
+          PYEOF
+
+      - name: Hash the evidence
+        if: always()
+        run: |
+          set -euo pipefail
+          cd "$SLOT"
+          { sha256sum machine.txt status.txt bin.sha256 p380_summary.md 2>/dev/null || true; } > sha256.txt
+          cat sha256.txt
+
+      - name: Upload the raw evidence (artifacts only; nothing profiling-related checked in)
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: p380-slot-${{ github.run_id }}
+          path: |
+            target/p380-slot/machine.txt
+            target/p380-slot/status.txt
+            target/p380-slot/bin.sha256
+            target/p380-slot/sha256.txt
+            target/p380-slot/p380_summary.md
+            target/p380-slot/perf_fallback.txt
+            target/p380-slot/perf/
+            target/p380-slot/folded/
+            target/p380-slot/flamegraph/
+            target/p380-slot/cg/
+            target/p380-slot/objdump/
+            target/p380-slot/smoke-*.txt
+          retention-days: 30

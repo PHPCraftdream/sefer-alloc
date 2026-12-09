@@ -7,6 +7,61 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [0.3.0] (unreleased)
 
+### Docs: huge-page settings decision guide and user-flag audit, #355 (2026-12-09)
+
+- [docs] huge-page settings decision guide in `README.md` and new
+  `docs/USER_FLAGS_AUDIT.md` (task #355; docs-only — no runtime, manifest,
+  test or script change). README gains `### Huge pages: settings and when to enable them`
+  inside the existing Large-block THP section (no existing heading or table
+  changed), with the factual/inventory corrections from review (#376) folded
+  in: one-paragraph mechanism summaries for the small-segment
+  `huge_page_after_segments` hint, the six-knob write-once Large-THP tuple
+  (origins filter precedes any advice, requested-size minimum, 2 MiB granule,
+  extent, advised-byte budget that is not an RSS cap, Auto group learning)
+  and the Stage B runtime setter (versioned, fresh reservations only, ledger
+  never reset); a workload-shape recommendation matrix (sparse large, dense
+  large, realloc chains, mixed small+large) with exact P353/P358/P350/P337
+  report values, evidence tags `[Measured]`/`[Code-derived]`/`[Not
+  measured]` on every factual statement, and the owner RSS-guard rule stated
+  precisely per run × scenario × arm on median peak-RSS ratio and median
+  delta (ratio <= 1.10 OR median delta <= 64 MiB per cell, fail only when
+  both are exceeded). Corrections: the matrix states the P353 `noadv`
+  slot-exact sparse ranges (ctl 0.3016–0.3569, threshold slot
+  0.1464–0.3088), attributes the 2/4 MiB dense time gains to the P353 thp
+  slot (P316 ran no `large_dense`) with the exact three-run RSS guard values
+  (thp2 1.2896–1.2898 / +152.93–152.94 MiB; thp4 1.1874–1.1876 /
+  +98.96–99.02 MiB), reports P350's null as 0 of 504 RM telemetry records
+  (moved-realloc counts unmeasured), describes the P337 x2 ratios narrowly
+  (no G1 guard), replaces the "defaults are the only passing configuration"
+  claim with the exact guard outcomes (P353 controls and P358 Auto passed
+  every measured guard cell; wild auto2 passes via the delta arm only),
+  states that `wild`/`phase` are measured while the application-specific mix
+  is not, adds P358 `usable8` dense time ratios 0.8515–0.9410, the Auto
+  short-lived-program caveat, and the measured-vs-unmeasured split for
+  Auto/setter overhead, and corrects the dense-gap framing (P353 best arm
+  point 1.6512; item 162's trigger is medium-Large pool/arena research under
+  guard and stays open). The small-segment default-`1` evidence is split:
+  CF3 measured during default 16; P281 RP2 A/B is the measured evidence for
+  `1`; the RSS-sensitive `0` and former values 4/16 are stated. The
+  feature-inventory note counts exactly: **33 manifest keys including
+  `default` (an alias, no feature of its own), 33 matrix rows — one per
+  key, `default` included — and 0 row-less keys** (15 rows added by this
+  docs-only update); the eight direct `production` members are stated
+  exactly (`alloc-global + alloc-xthread + alloc-decommit + fastbin +
+  alloc-segment-directory + primordial-lazy-commit + large-cache-adaptive +
+  small-pool-adaptive`). The new `docs/USER_FLAGS_AUDIT.md`: per-setting
+  audit table (setting | defined at | README/rustdoc coverage | gap | done
+  here / next step) over `LargeCacheConfig` and each field,
+  `SmallSegmentPoolConfig` fields, `Profile` and both policy axes, the
+  runtime API surface (maintenance, trim, stats, the Stage B runtime THP
+  setter/getter and policy types, read-backs), the confirmed absence of any
+  allocator environment variable (historical `SEFER_LARGE_CACHE_*` removal
+  already recorded below), and the full root feature inventory
+  (33 keys including `default = ["std"]`). Gaps not closable in consumer
+  docs are recorded with proposed next steps; items 161–163 of
+  `docs/perf/OPEN_ITEMS.md` already cover the P337/P353/P358 open decisions,
+  so no new open item was added.
+
 ### Opt-in: large-THP extent and origin selectors, #332 stage A (2026-12-07)
 
 - [measurement] G1 judge task-#353 control arms and scenarios (tooling only; `examples/g1_wild_judge.rs`, `examples/g1_wild_judge/`): two new runtime arms, `sefer_noadv` (the `sefer` configuration plus ONLY `huge_page_origins(ReallocMoveOnly)` — mode/min stay the platform defaults, Always @ 8 MiB on Linux) and `sefer_off` (the `sefer` configuration plus ONLY `huge_page_mode(Off)`), with the same cfg availability (`internals` + `alloc-decommit`, not `numa-aware`) and explicit exit-2 rejection as the THP/RM arms, the same strict six-key `thp_config` requested/resolved/process oracle, and `bench-internals` fresh-advice telemetry whose oracle requires `alloc.attempts == 0` for `sefer_noadv` (the ReallocMoveOnly origin filter denies the Alloc origin before any syscall; source refs in `g1_wild_judge/thp.rs`: `advise_fresh_large.rs` origin filter, `thp_advice.rs` `ThpAdvice::eligible` and the 2 MiB `ThpAdvice::extent` granule) and additionally `realloc_move.attempts == 0` for `sefer_off` (an explicit Off tuple never advises); the RM arms keep their existing alloc-only oracle unchanged. Two new scenarios: `large_dense` (exactly the `large` sizes, replacement count and seed stream, plus one deterministic written byte per 4 KiB page of every fresh block, folded into `checksum` identically across arms) and `vecgrow` (128 chains at scale 1 of reallocs growing powers of two from 64 KiB to 32 MiB, each newly added 4 KiB tail page touched once, then freed; at most 8 chains live, peak 256 MiB; work estimate under ~4 GiB worst-case realloc copies (nine realloc API calls per chain, sum of old payloads copied 32 MiB - 64 KiB per chain IF every step moves — a realloc whose growth still fits its span may extend in place, so only growth beyond the available Large span produces a moving Large realloc and a fresh move-origin reservation, and only such fresh destinations, when eligible (requested size >= `min_bytes`), are advised with the 2 MiB-rounded prefix) and ~4 GiB of one-time page touches at scale 1 — seconds, not minutes). The existing scenario helpers/workloads moved verbatim from `enabled.rs` into `g1_wild_judge/scenarios.rs`, with `large` and `large_dense` kept as two separate bodies in `g1_wild_judge/scenarios.rs` — `large_dense` is a duplicated version of the `large` body plus the per-page touches, keeping the existing `large` body free of a dense conditional; JSON of every pre-existing arm/scenario combination stays byte-identical (modulo time), and the committed P316 outputs need no driver or reducer change. Instrumentation only; nothing is measured and no allocator code, default or feature changed.
@@ -260,14 +315,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - [perf(runtime)] Fresh Large requests of at least 8 MiB use range-based `Always` by default on Linux with `alloc-decommit` and without
   `numa-aware`. Explicit `Off`, threshold/budget/gradient overrides, first-config-wins, cache accounting and confirmed-release rules
-  are preserved. Android and other unsupported default scopes remain Off. This changes the shared resolved/unpublished default tuple,
+  are preserved. Android's default remains `Off` (code-supported, unmeasured; the runtime setter can submit positive advice); other unsupported platforms are no-op. This changes the shared resolved/unpublished default tuple,
   not the advice geometry, header layout or Auto cadence; no feature composition or version changes.
 - [measurement] The owner accepted the disclosed edge/CACHE costs from the ten-cell study published in PR #229. Dense eligible
   payload Always/Off ratios were 0.1273–0.1597 across six cells; sparse edge was 10.0406 and second-life CACHE payload 1.0231.
   Full raw, scopes and memory observations remain in `docs/perf/j13_limited_20261111/`. These are measurements of the existing
   range policy, not a new campaign or a Small-path instruction-count result.
 - [docs] README documents explicit Off guidance, the one hosted Linux x86_64 THP-madvise host, and the unmeasured risk of first-touch
-  compaction stalls in long-lived processes on fragmented memory. Auto remains explicit opt-in. Item 264 remains open.
+  compaction stalls in long-lived processes on fragmented memory. Android is code-supported (default `Off`, unmeasured), while fresh-advice behavior on other unsupported OSes is a no-op. Auto remains explicit opt-in. Item 264 remains open.
 
 ### Historical reconciliation (2026-11-10; docs-only, superseded above)
 
@@ -284,9 +339,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   revisited, the ledger is never reset, and the budget a reservation spends comes from ITS OWN snapshot. The first-config write-once tuple and its
   `thp_tuple_conflicts` accounting stay separate from the rebinding Stage B runtime policy (an earlier setter keeps its value; a later first config still counts its existing accounting). No setter means
   descriptor 0 and byte-identical pre-Stage-B behavior. `Auto` encodes its snapshot's policy version in the control-observation token (version 0 preserves the
-  raw pre-Stage-B encoding) and declines an observation whose saved version no longer matches the current policy (the learner and the ledger are never reset).
-  The public getter distinguishes no-setter (version 0) from any publication (>= 1) and never exposes SkipAdvice. Non-Linux: the APIs exist and perform no
-  syscalls. Linux `Off` -> `Always` has a documented VMA-cache limitation: an `Off` snapshot may pin a fresh mapping with `MADV_NOHUGEPAGE`, and reusing that
+  raw pre-Stage-B encoding) and token consumption is path-specific: the owner-free observation consumes and clears the token BEFORE its version check (a stale token is declined, the stale diagnostic increments, and the learner and budget ledger are not reset), while the owner's own moving realloc reads and accounts the captured token (invalidation-by-token) before clearing the header field.
+  The public getter distinguishes no-setter (version 0) from any publication (>= 1) and never exposes SkipAdvice. On other non-Linux platforms APIs exist but fresh-advice behavior is a no-op; Android is code-supported (default `Off`) and its setter can publish `Always` and submit advice (unmeasured). Linux `Off` -> `Always` has a documented VMA-cache limitation: an `Off` snapshot may pin a fresh mapping with `MADV_NOHUGEPAGE`, and reusing that
   mapping from the Large cache will not reapply the new policy. Tests: `tests/huge_page_policy_runtime.rs`, `tests/loom_thp_policy_bank.rs`.
 
 ### Opt-in: bounded Large-block THP advice, off by default (2026-11-06)

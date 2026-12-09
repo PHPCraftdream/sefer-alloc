@@ -1,0 +1,10 @@
+# wild-sefer.2: fp-binary samples=249/390, unmatched=0
+address source: perf report -D dump; cost source for these addresses: sampled period. Callgrind annotations are instruction cost only and are NOT an address source.
+0x481f0-0x483f0 period=29014500 samples=58 <g1_wild_judge::enabled::Run>::alloc
+0x4a2d0-0x4a6a0 period=19509750 samples=39 g1_wild_judge::enabled::a_alloc
+0x547e0-0x54bb0 period=19009500 samples=38 g1_wild_judge::enabled::scenarios::burst
+0x476d0-0x481f0 period=12006000 samples=24 <g1_wild_judge::enabled::Run>::free
+0x778b0-0x779a0 period=10005000 samples=20 sefer_registry::registry::heap_core::free::dealloc_fast::lane_second_chance
+0x52730-0x52850 period=8504250 samples=17 g1_wild_judge::enabled::a_dealloc
+0x77780-0x778b0 period=6503250 samples=13 sefer_registry::registry::heap_core::free::dealloc_fast::lane_bank_chance
+0x4a6e0-0x52730 period=5502750 samples=11 g1_wild_judge::enabled::run_main

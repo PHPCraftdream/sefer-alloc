@@ -413,7 +413,7 @@ static GLOBAL: SeferAlloc = SeferAlloc::with_config(CONFIG);
 | `.depot_budget_bytes(N)` | `1 MiB` | Per-heap (per-thread) byte budget for full small-class magazines parked **above** the fixed depot floor, so a free burst larger than one magazine refills from parked magazines instead of round-tripping through segment free lists. `0` turns the overflow off. Rounded down to 256 B, capped at 16,774,912 B. Needs `fastbin` + `alloc-decommit` (ignored otherwise). See [Depot overflow budget](#depot-overflow-budget-fastbin--alloc-decommit). |
 | `.route_pin_cache_slots(N)` | `32` | Slots of the per-thread cache of route descriptors used when a block is freed on a thread other than the one that allocated it (`alloc-xthread`). Rounded down to a power of two, clamped to `4..=64`. More slots keep a producer that frees into more owner segments off the shared directory lookup, and raise the worst-case memory held by an idle producer thread (≈ 0.29 MiB per slot). Process-wide, first config wins. See [Foreign-free route pin cache](#foreign-free-route-pin-cache-alloc-xthread--alloc-decommit). |
 | `.huge_page_after_segments(N)` | `1` | Linux transparent-huge-page hint for growing heaps: from the N-th small segment (4 MiB each, counted over the process) on, a newly reserved small segment is advised `MADV_HUGEPAGE`. The default `1` hints the very first reservation; `0` never hints. Fewer page faults while a heap grows, more resident memory for lightly used segments. Process-wide, first config wins. See [Transparent huge pages](#transparent-huge-pages-linux). |
-| `.huge_page_mode(M)` | `Always` on supported Linux; `Off` elsewhere | Large-block THP policy on the supported ordinary Linux fresh Segment path (`align < SEGMENT`, non-NUMA): `Off` attempts `MADV_NOHUGEPAGE`, while `Always` advises eligible fresh requests (default minimum 8 MiB); explicit `Auto` learns a per-request-size-group share from clean owner-free controls. `align >= SEGMENT` and NUMA-aware paths are outside this policy. Advice is best effort: kernel refusal does not fail allocation or change accounting. |
+| `.huge_page_mode(M)` | `Always` on Linux (`alloc-decommit`, not `numa-aware`); `Off` on Android (code-supported, unmeasured) and other OSes | Large-block THP policy on the supported ordinary fresh Segment path (`align < SEGMENT`, non-NUMA, `alloc-decommit`): Linux defaults `Always` and attempts `MADV_NOHUGEPAGE` under explicit `Off` (that pin is Linux-only); Android defaults `Off` but is code-supported — an explicit runtime setter may submit positive advice (unmeasured); other unsupported OSes default `Off` and are no-ops. `Always` advises eligible fresh requests (default minimum 8 MiB); explicit `Auto` learns a per-request-size-group share from clean owner-free controls; positive advice is best effort (kernel refusal does not fail allocation or change accounting). `align >= SEGMENT` and NUMA-aware paths are outside this policy. |
 | `.huge_page_block_min_bytes(N)` | `8 MiB` | On the supported ordinary fresh Large path, a block whose **requested** size is at least `N` is eligible. `0` makes every such fresh Large block eligible; it is not "never" (use `Off`). |
 | `.huge_page_budget_bytes(N)` | `0` (unlimited) | Upper bound on bytes **advised** by supported-path positive advice and still outstanding, process-wide. It bounds advice, not resident memory. Not the large-cache `budget_bytes`. |
 | `.huge_page_gradient(G)` | `LargeThpGradient::CAUTIOUS` | Asymmetric rise/fall rates, slow-mean anchor, floor, gain and curve for `Auto`; ignored by `Off`/`Always`. Presets and normalized custom values are described below. |
@@ -1666,7 +1666,7 @@ acceptance; the historical throughput tables above are not a fresh GO verdict.
 ## Verification evidence
 
 This is a verification-first project, but the terminal-sidecar snapshot still
-needs its acceptance run. The present tree contains **538 integration test files**,
+needs its acceptance run. The present tree contains **540 integration test files**,
 **113 example binaries**, **35 benches**, and **29 root Loom models**
 in `tests/`, plus two member-crate
 real-type suites; **3 libFuzzer targets** in `fuzz/`
@@ -1676,7 +1676,7 @@ and support modules. Nested helpers and fixtures are not separate integration ta
 
 | Tool | What it proves | Where in repo |
 |---|---|---|
-| Unit / integration tests | Construction, edge cases, end-to-end behaviour | `tests/*.rs` (538 files) |
+| Unit / integration tests | Construction, edge cases, end-to-end behaviour | `tests/*.rs` (540 files) |
 | Examples | Executable soak, burn-in, RSS, and macro verification harnesses | `examples/*.rs` (113 files) |
 | Benches | Reproducible performance and gate harnesses | `benches/*.rs` (35 files) |
 | `proptest` differential | Op-stream agreement with a reference model (M1–M4) | `tests/alloc_core_differential.rs`, `tests/differential.rs` |
@@ -1728,6 +1728,52 @@ The full safety stack and the relationship between layers is documented in
 | `batch-api` | `experimental` + `alloc-core` | Tcache-aware batch alloc/dealloc (`SeferAlloc::alloc_batch`/`dealloc_batch`). **⚠ No semver guarantees** — signature/behavior may change or the feature may be removed in any release while it depends on `experimental` (R12-12) | off | you have measured a real batch-size win for your workload and accept an unstable API |
 | `internals` | — | Test/measurement-only access to internal module paths and selected diagnostic methods; does not enable allocator features or change crate-root re-export gates. Separate from `bench-internals`, which gates measurement-only probes. | off (not in `production`) | Internal white-box tests and measurement only; not application API. |
 | `bench-internals` | — | Test/performance-only diagnostic hooks, including selected unsafe raw-pointer probes; absent from plain `production` library builds. The removed coarse-dirty and ring probes are no longer part of this feature. | off | Internal CI and measurement only; not application API. |
+| `default` | `std` | Manifest alias: `default = ["std"]` | **on** (default) | No separate runtime effect beyond `std` itself; disable default features for **Region-only** `no_std` + `alloc` handle-store usage (the `alloc-core` allocator substrate itself requires `std`, so the allocator tiers do not build `no_std`). No platform scope beyond `std`'s. |
+| `alloc-segment-directory` | `alloc-core` | Per-class segment directory — a lazily-materialised `class_nonempty` bitmap sidecar that replaces the linear scan over segments in `find_segment_with_free` with a walk over a bounded window of bitmap words (tested several words at a time, candidates re-validated) | off directly; **on under `production`** (since R8-3, task #216); `--all-features` also pulls it | Opens no new `unsafe` seam (reuses the existing `alloc_core::os` aperture); feature-OFF builds remain byte-for-byte semantically identical. Consumer caveat: it is a `production` member, so any `--features production` build pulls it in — build without `production` if you do not want it. |
+| `primordial-lazy-commit` | `alloc-core` (+ `aligned-vmem/lazy-commit`) | Lazily commits ONLY the primordial (bootstrap) segment — the measured ~5.1x smaller first-heap commit (`docs/perf/R12_9_PRIMORDIAL_LAZY_COMMIT.md`) | off directly; **on under `production`** since R12-9; `--all-features` also pulls it | Incremental-commit effect is Windows-gated (Unix/miri reserve lazily but commit eagerly — same behaviour, no RSS deferral); overridden by `numa-aware`. The primordial segment is structurally never decommitted, so it avoids the sibling feature's decommit/recommit-cycle cost. |
+| `small-segment-lazy-commit` | `alloc-core` (+ `aligned-vmem/lazy-commit`) | Lazily commits ordinary (non-primordial) small segments — reserve + B3 decommit-aware reuse of pooled/decommitted segments | off; **NOT in `production`** — R8-10 (task #223) measured 50–75x more commit/decommit syscalls on empty→pool→reuse→refill cycles; `--all-features` pulls it | Same Windows-gated-effect caveat as `primordial-lazy-commit`; stays opt-in, promotion tracked in `docs/perf/OPEN_ITEMS.md` item 26. |
+| `alloc-lazy-commit` | `primordial-lazy-commit + small-segment-lazy-commit` | Pure convenience alias enabling BOTH lazy-commit policies together (the pre-R12-9 behaviour, byte-for-byte) | off; `--all-features` pulls it | No `#[cfg]` of its own; inherits the `small-segment-lazy-commit` syscall-cost caveat. Convenience/test idiom, not a distinct runtime mode. |
+| `exact-span-large` | `alloc-core` | Sizes the Large/huge dedicated segment to the exact page-rounded request instead of a whole 4 MiB `SEGMENT` multiple (fixes ~15x reservation amplification — e.g. a 260 KiB request paying 4 MiB) | off; experimental, **NOT in `production`**; `--all-features` pulls it | Leaves less OPT-G in-place-grow committed headroom (see `large-reserved-capacity`); cost delta not measured in this README (item 28 CONDITIONAL-GO, not promoted). Portable code path, Windows/Unix. |
+| `large-reserved-capacity` | `exact-span-large` (+ `aligned-vmem/lazy-commit`) | Gives a growing Large `realloc` a cheap in-place path via a reserved-but-uncommitted geometric (4x) VA span, committing only the missing tail | off; experimental, **NOT in `production`**; `--all-features` pulls it | Windows-gated EFFECT (incremental commit is Windows-only; Unix/miri commit the whole span eagerly at reserve); overridden by `numa-aware`. Requires `exact-span-large`, whose headroom loss it exists to counteract. |
+| `large-cache-extended` | `alloc-decommit` | Widens `AllocCore::large_cache` beyond its fixed 8 base slots via a lazily-materialised 32-slot extension sidecar (40 total) | off directly; **on under `production`** via `large-cache-adaptive`; `--all-features` also pulls it | Materialises only on first overflow of the base 8 slots (zero cost below that); `large_cache_budget_bytes` remains the primary RSS control. Consumer caveat: pulled into any `--features production` build transitively — omit the `large-cache-adaptive`/`large-cache-extended` pair for fixed 8-slot behaviour. |
+| `medium-classes` | `alloc-core` | Experimental exact "medium" size classes (256 KiB / 320 KiB / 384 KiB / 512 KiB / 768 KiB / 1 MiB) reusing the small-segment substrate; `SMALL_MAX` rises to 1 MiB (55 classes) | off; experimental, **NOT in `production`**; `--all-features` pulls it | Feature-OFF builds remain byte-for-byte identical; per-size cost not measured in this README (R10-2 gate, not promoted). |
+| `medium-classes-wide` | `medium-classes` | Three more exact medium classes (1.25 / 1.5 / 1.75 MiB); the table grows to 58 classes / `SMALL_MAX` = 1.75 MiB, partially closing the 1–2 MiB cliff | off; experimental, **NOT in `production`**; `--all-features` pulls it | Same caveats as `medium-classes`; 2 MiB is deliberately out of scope. |
+| `exact-object-proto` | `alloc-global + std` | Opt-in prototype (Ph1b): exact System object + out-of-object descriptor for narrow requests | off; **NOT in `production`**; `--all-features` pulls it | Prototype only, not promoted; not application API. |
+| `page-map-diag` | `alloc-core` | Diagnostic-only per-page class bookkeeping (`PageMap` write sites); the load-bearing test oracle for the §13 dealloc-layout-class regression gates | off; **NOT in `production`**; `--all-features` pulls it | Diagnostic/test-only, not application API. The `PageMap` bytes are unconditional in every build (layout never shifts); with it OFF the carve/reset hot paths save the class read/write and `dbg_page_map_class_for` is not meaningful. |
+| `virgin-zero-skip` | `alloc-decommit` | Skips `alloc_zeroed`'s explicit zero pass for genuinely first-touch ("virgin") small-carve blocks, which the OS already zero-fills; reused blocks are always zeroed explicitly as before | off; **NOT in `production`** (promotion is a separate, explicit decision); `--all-features` pulls it | Requires `alloc-decommit`; withheld unconditionally under miri; design-verified CONDITIONAL GO twice — the realised win is not re-measured in this README. |
+| `numa-aware-mock` | `numa-aware` | TEST-ONLY marker/gate for the NUMA mock integration tests; the mock backend itself is activated only by the build-time `RUSTFLAGS="--cfg numa_shim_mock"` flag, never by a Cargo feature | off; **NOT in `production`**; `--all-features` pulling it is harmless (it does not activate the mock) | Test-only, not application API; under plain `--all-features` (no cfg) the mock-using test files skip cleanly. |
+| `lazy-commit-fault-injection` | `alloc-lazy-commit` + `aligned-vmem/fault-injection` | TEST-ONLY fixture: the ONLY manifest edge compiling aligned-vmem's commit fault-injection hooks, armed by the R7-B2/B4 grow-on-carve rollback tests to force a REAL commit to fail at an exact point in a live allocation sequence | off; only `--all-features` and fault-arming test configurations enable it — no production or opt-in bundle turns it on | Not application API. Cost caveat even when nothing is armed: one uncontended mutex acquire per commit; `production` deliberately never compiles the hook (`tests/release_graph_no_fault_injection.rs` asserts the split). |
+
+**Feature-inventory note (docs-only audit, task #355).** The root
+`Cargo.toml` `[features]` section defines **exactly 33 keys, including
+`default`**, and the table above now has **exactly 33 rows, one per key
+(the `default` alias included)** — **0 row-less matrix keys**; every
+manifest key appears exactly once. Categories: `default` is the
+default-on alias (`["std"]`); **`production`** bundles the eight
+production features; **consumer-relevant opt-in** features
+(`alloc-core`, `alloc-xthread`, `alloc-global`, `alloc-decommit`,
+`alloc-segment-directory`, `fastbin`, `primordial-lazy-commit`,
+`large-cache-extended`, `large-cache-adaptive`, `small-pool-adaptive`,
+`numa-aware`, `hardened`, `misuse-checks`, `alloc-stats`,
+`experimental`, `pinning`, `batch-api`, the lazy-commit variants and the
+Large-span sizing pair) each carry a row stating meaning, default /
+`production` / `--all-features` status and their cost or platform
+caveats (several are Windows-gated-effect or unmeasured — stated per
+row); **internal/diagnostic** features (`internals`, `bench-internals`,
+`page-map-diag`) and **test-only** features (`numa-aware-mock`,
+`lazy-commit-fault-injection`) are gated rows explicitly marked not
+application API. `--all-features` pulls every opt-in key, as intended
+for the all-combinations build tier. The default is `std`; the exact
+`production` list is
+`alloc-global + alloc-xthread + alloc-decommit + fastbin +
+alloc-segment-directory + primordial-lazy-commit + large-cache-adaptive +
+small-pool-adaptive` (eight features, no diagnostics — `alloc-stats`,
+`internals`, `bench-internals` are deliberately excluded). The manifest is
+the source of truth; a full per-feature audit (each of the 33 keys with
+its README coverage status) lives in
+[`docs/USER_FLAGS_AUDIT.md`](docs/USER_FLAGS_AUDIT.md).
+[Code-derived: `Cargo.toml` `[features]` — 33 keys counted; README matrix
+rows now 33, matching the manifest one-for-one]
 
 **NUMA policy — eager reservation, no forced Small rescue.** `numa-aware`
 selects eager reservation for both primordial and ordinary Small segments,
@@ -2099,7 +2145,7 @@ How to choose:
   12 MiB if early RSS matters more than first-touch faults.
 - **Process-wide, first config wins.** The segment count is a process counter, so the threshold is too; the first heap materialised
   publishes it and a different value from a later config is ignored. Values above `u32::MAX` mean "never"; no value panics.
-- **A no-op** on non-Linux/Android targets, with `numa-aware`, and where the system has transparent huge pages disabled (`never`); the
+- **A no-op** on unsupported platforms (other than Linux/Android), with `numa-aware`, and where the system has transparent huge pages disabled (`never`); the
   ordinary small-segment hint is honoured in the `madvise` mode (the measured one) and irrelevant in `always`. Advice is supported on Linux and Android
   (`aligned_vmem::Reservation::advise_huge_pages` has a real `madvise(MADV_HUGEPAGE)` cfg arm for both); Linux is the measured scope.
   This paragraph applies only to the ordinary small-segment hint; Large-block THP follows the separate policy below.
@@ -2112,10 +2158,10 @@ shared machine did not separate the thresholds; the page-fault counts above are 
 
 ### Large-block THP advice (Linux default, explicit overrides)
 
-Separate from the small-segment hint above, only the supported **ordinary, non-NUMA fresh Large Segment path with `align < SEGMENT`** receives Large THP policy on Linux with `alloc-decommit`. On that path, a fresh block is eligible for `MADV_HUGEPAGE` when its **requested size is at least 8 MiB**; the default mode is `Always`, the advice-byte budget is unlimited (`0`), and the minimum remains 8 MiB. Android and other unsupported default scopes remain `Off`. Advice is best effort: kernel refusal does not fail allocation or alter THP accounting; `align >= SEGMENT` (biased reservations) and NUMA-aware reservations bypass both positive advice and explicit `Off` policy.
+Separate from the small-segment hint above, only the supported **ordinary, non-NUMA fresh Large Segment path with `align < SEGMENT`** receives Large THP policy on Linux with `alloc-decommit`. On that path, a fresh block is eligible for `MADV_HUGEPAGE` when its **requested size is at least 8 MiB**; the default mode is `Always`, the advice-byte budget is unlimited (`0`), and the minimum remains 8 MiB. Android's default is `Off` but it is code-supported: an explicit runtime setter may publish `Always` and submit advice (unmeasured). Other unsupported OS defaults are also `Off` and their fresh-advice path is a no-op. Advice is best effort: kernel refusal does not fail allocation or alter THP accounting; `align >= SEGMENT` (biased reservations) and NUMA-aware reservations bypass both positive advice and explicit `Off` policy.
 Task #332 stage A adds two further knobs, `.huge_page_extent(ThpExtent)` and `.huge_page_origins(ThpOrigins)`; both default to the pre-existing behavior (`ThpExtent::PayloadPrefix`, `ThpOrigins::Both`) — the default is unchanged: an unset config behaves byte-identically to before. There is no runtime rebinding of the write-once first-config tuple: the first config that publishes it fixes that tuple. The separate Stage B runtime policy setter may update the runtime policy; selecting the first-config tuple's origins or extent per allocation remains an explicit non-goal. The two enums are re-exported from the crate root with the other THP types (`sefer_alloc::{ThpExtent, ThpOrigins}`, `alloc-core` + `alloc-decommit`) and from `sefer_alloc::alloc_core` (the latter path needs `internals`); the internal origin tag `ReservationOrigin` is a doc-hidden internal tag consumed by the advice path's `ThpOrigins` filtering — it is exported from the `sefer-alloc-core` workspace crate (with a crate-private `sefer-registry` alias) but is **not** part of the user-facing public API: there is no `sefer_alloc::alloc_core::ReservationOrigin` (or any other root reexport) and none is intended. **Source-compatibility note:** the two new public `LargeCacheConfig` fields make field-complete struct literals of that type (no `..base` struct update) a source break (they stop compiling until the new fields are added); `LargeCacheConfig::new()` / `DEFAULT` and the setters are unaffected. The same applies to the public `ThpTuple` struct, whose new `extent` / `origins` fields break field-complete `ThpTuple { ... }` literals and full destructuring patterns written without `..`; the `#[doc(hidden)]` `AllocCore::alloc_large` also gained an `origin` parameter (hidden low-level path only — normal `alloc`/`new` callers are unaffected). No exhaustive `LargeCacheConfig { .. }` literal exists in this repository (verified by search: only the crate-internal constructions in `sefer-policy`'s `large_cache_config.rs` and `profile.rs`).
 A knobless config publishes nothing, so a tuple read before publication uses defaults; another `AllocCore` may later publish the first explicit tuple. VMA policy is chosen once for each fresh reservation and is not recalculated on a cache hit or in-place growth, so a mapping retains its original advice policy.
-Task #343 Stage B v1 adds the process-wide RUNTIME setter, independent of allocator construction: `SeferAlloc::set_huge_page_policy(HugePagePolicy) -> Result<u64, HugePagePolicyError>` and `SeferAlloc::huge_page_policy() -> HugePagePolicySnapshot` (the retained setter signature has exactly one policy argument; feature gates `alloc-global` + `alloc-decommit`, absent under `numa-aware`; the types re-export from the crate root). The setter publishes a WHOLE versioned policy value — mode, minimum, advised-byte budget, `Auto` gradient, extent and origins — under a two-bank seqlock cell; versions increase by one per accepted publication and never wrap (exhaustion returns `HugePagePolicyError::VersionExhausted`). There is NO user callback anywhere in this design. A fresh Large allocation takes a bounded descriptor-and-bank snapshot, with bounded retries (not necessarily one literal load under contention). Consuming a NONZERO Auto token in the owner's training path performs one Relaxed version probe and, only when the saved version still matches, one bounded coherent snapshot read (at most eight descriptor Acquire loads plus the bank words). A version-zero token instead performs exactly one Relaxed descriptor read; that read determines whether the token is current or stale, and when current the first-config tuple is then read through `ThpRuntime::current()` (a Stage-A read, not another Stage B snapshot). Small allocations, Large-cache hits, and ordinary in-place realloc with no token read no policy state; in-place realloc consuming a NONZERO token performs the one version probe. The public getter uses a seqlock retry loop, so it is lock-free but not wait-free and may retry/yield while a setter publishes. A publication affects NEW fresh Large reservations only: existing mappings, their advice and their ledger charges are never revisited and the ledger is never reset — a reservation's budget is taken from ITS OWN snapshot, so lowering the budget stops new issuances only after existing charges are given back. The first-config write-once tuple (`LargeCacheConfig` THP knobs) is a distinct first-publication-only tuple and its `thp_tuple_conflicts` accounting stays separate and untouched: a setter that wins before the first config keeps its value, and the later config still performs its existing first-config accounting. The first-config tuple's extent and origins cannot be selected per allocation; the runtime setter's policy may be updated separately. `Auto` saves its snapshot's policy version inside its control-observation token (version 0 preserves the pre-Stage-B raw encoding); at consumption an observation whose saved version no longer matches the current policy version is declined — the token is retained, the learner and the ledger are never reset. The public getter distinguishes the three process states through the snapshot version (0 = no setter publication, i.e. config/default behavior; >= 1 = the returned policy) and never exposes the internal SkipAdvice outcome. On non-Linux targets the APIs exist and perform no syscalls (the fresh path exits before any policy read). Documented Linux limitation of `Off` → `Always` transitions: an `Off` snapshot may set `MADV_NOHUGEPAGE` on a fresh mapping, and reusing that mapping from the Large cache will not reapply the new policy — only NEW fresh reservations pick the `Always` snapshot up.
+Task #343 Stage B v1 adds the process-wide RUNTIME setter, independent of allocator construction: `SeferAlloc::set_huge_page_policy(HugePagePolicy) -> Result<u64, HugePagePolicyError>` and `SeferAlloc::huge_page_policy() -> HugePagePolicySnapshot` (the retained setter signature has exactly one policy argument; feature gates `alloc-global` + `alloc-decommit`, absent under `numa-aware`; the types re-export from the crate root). The setter publishes a WHOLE versioned policy value — mode, minimum, advised-byte budget, `Auto` gradient, extent and origins — under a two-bank seqlock cell; versions increase by one per accepted publication and never wrap (exhaustion returns `HugePagePolicyError::VersionExhausted`). There is NO user callback anywhere in this design. A fresh Large allocation takes a bounded descriptor-and-bank snapshot, with bounded retries (not necessarily one literal load under contention). Consuming a NONZERO Auto token in the owner's training path performs one Relaxed version probe and, only when the saved version still matches, one bounded coherent snapshot read (at most eight descriptor Acquire loads plus the bank words). A version-zero token instead performs exactly one Relaxed descriptor read; that read determines whether the token is current or stale, and when current the first-config tuple is then read through `ThpRuntime::current()` (a Stage-A read, not another Stage B snapshot). Small allocations, Large-cache hits, and ordinary in-place realloc with no token read no policy state; in-place realloc consuming a NONZERO token performs the one version probe. The public getter uses a seqlock retry loop, so it is lock-free but not wait-free and may retry/yield while a setter publishes. A publication affects NEW fresh Large reservations only: existing mappings, their advice and their ledger charges are never revisited and the ledger is never reset — a reservation's budget is taken from ITS OWN snapshot, so lowering the budget stops new issuances only after existing charges are given back. The first-config write-once tuple (`LargeCacheConfig` THP knobs) is a distinct first-publication-only tuple and its `thp_tuple_conflicts` accounting stays separate and untouched: a setter that wins before the first config keeps its value, and the later config still performs its existing first-config accounting. The first-config tuple's extent and origins cannot be selected per allocation; the runtime setter's policy may be updated separately. `Auto` saves its snapshot's policy version inside its control-observation token (version 0 preserves the pre-Stage-B raw encoding); token consumption is path-specific: the owner-free observation consumes and clears the token BEFORE its version check (a stale token is declined, the stale diagnostic increments, and the learner and budget ledger are not reset), while the owner's own moving realloc instead reads and accounts the captured token (invalidation-by-token) before clearing the header field. The public getter distinguishes the three process states through the snapshot version (0 = no setter publication, i.e. config/default behavior; >= 1 = the returned policy) and never exposes the internal SkipAdvice outcome. On unsupported non-Linux targets the APIs exist but fresh-advice behavior is a no-op; Android is code-supported, defaults to `Off`, and its setter can publish `Always` and submit advice (unmeasured). Documented Linux limitation of `Off` → `Always` transitions: an `Off` snapshot may set `MADV_NOHUGEPAGE` on a fresh mapping, and reusing that mapping from the Large cache will not reapply the new policy — only NEW fresh reservations pick the `Always` snapshot up.
 
 Use `.huge_page_mode(LargeThpMode::Off)` on that supported ordinary path for sparse-touch or latency-sensitive workloads where advice is unsuitable. Off's `MADV_NOHUGEPAGE` attempt has the same path scope; it does not apply to biased or NUMA-aware reservations. All measured
 cells were fresh, short processes: first-touch memory-compaction stalls in a long-lived process on fragmented memory were **not
@@ -2130,7 +2176,7 @@ static GLOBAL: SeferAlloc = SeferAlloc::with_config(
 );
 ```
 
-- **`huge_page_mode`:** On the supported ordinary Linux path only (`align < SEGMENT`, non-NUMA fresh Segment), `Off` attempts `MADV_NOHUGEPAGE` for every fresh mapping of an origin allowed by `huge_page_origins` and never advises `MADV_HUGEPAGE`; `Always` (the supported-path default) attempts positive advice for eligible fresh blocks over the prefix selected by `huge_page_extent` — with the default `ThpExtent::PayloadPrefix` this ends at the 2 MiB floor of the requested size's end (payload offset plus requested size), not at the rounded-up usable span. `Auto` uses a separate process-wide estimate for each of six requested-size groups.
+- **`huge_page_mode`:** On the supported ordinary Linux/Android path only (`align < SEGMENT`, non-NUMA fresh Segment), `Off` requests `MADV_NOHUGEPAGE` where supported (the explicit pin is Linux-only) and never advises `MADV_HUGEPAGE`; `Always` is the supported Linux default and can be selected by the runtime setter on Android, attempting positive advice for eligible fresh blocks over the prefix selected by `huge_page_extent` — with the default `ThpExtent::PayloadPrefix` this ends at the 2 MiB floor of the requested size's end (payload offset plus requested size), not at the rounded-up usable span. `Auto` uses a separate process-wide estimate for each of six requested-size groups.
   Its prior is optimistic one. The fixed selector names one candidate per complete aligned cohort of eight eligible requests; a per-group
   adaptive cadence thins those candidates: every four consecutive valid controls that agree with the estimate in force (within 1/8 of it)
   halve the control rate, from 1 in 8 down to 1 in 256 after twenty agreements, and the first disagreeing control returns the group to
@@ -2140,14 +2186,14 @@ static GLOBAL: SeferAlloc = SeferAlloc::with_config(
   The runtime learner is accepted on exact source `6c2ba419` (CI `42512485612`); cost and performance effect remain unmeasured.
 - **`huge_page_extent` (task #332 stage A):** selects which byte range of an eligible fresh mapping the positive advice covers. `ThpExtent::PayloadPrefix` (the default) uses `min(payload_end, usable_span)` — the requested payload prefix, leaving the last huge page's rounding slack alone; `ThpExtent::UsablePrefix` uses the usable (rounded-up) span, slack included, as the upper bound of the advised range (an upper bound, not a coverage promise: `Auto` control selection, the budget remainder and the 2 MiB granule floor can still shorten it). In both cases the advised length still clamps to the usable span and to the budget remainder, rounds DOWN to the 2 MiB granule (a block ending exactly on a 2 MiB multiple gains no extra advised region), and never extends into the mapping's `reserved_capacity`. `Off` ignores the extent entirely.
 - **`huge_page_origins` (task #332 stage A):** selects which allocator origins may apply Large-THP policy. The origin of every fresh Large mapping is **explicitly threaded** through the advice call by the caller — never inferred from size or pointer values: ordinary allocations (including `alloc_zeroed`, batch, aligned and the debug test forwarder) carry `ReservationOrigin::Alloc`; a destination mapping of a realloc move (the allocator's own move leg, a foreign move leg, or a Small/medium→Large promotion) carries `ReservationOrigin::ReallocMove`. `ThpOrigins::Both` (the default) allows both; `AllocOnly` restricts policy to `Alloc`; `ReallocMoveOnly` restricts it to `ReallocMove`. The filter runs BEFORE any branch that touches the mapping: a denied origin attempts neither the `MADV_HUGEPAGE` advice nor the `MADV_NOHUGEPAGE` pin (including the `Off` and below-minimum pins) and has no accounting effect — no ledger mutation, no diagnostic record, no budget charge. Cache hits, in-place growth and the aligned-above-segment path never advise regardless of this knob; the opt-in `exact-object-proto` prototype grows narrow objects through the ordinary allocation route, so a Large destination there carries `Alloc`, not `ReallocMove` (outside this contract); bench-internals positive-advice attempt counters are kept separately per origin.
-- **Below-minimum mappings:** For `Always`/`Auto`, a fresh mapping receives `nh` only when neither cache-compatible usable geometry nor reserved capacity can hold the minimum eligible request; cache hits and in-place growth keep the existing VMA policy.
+- **Below-minimum mappings:** For `Always`/`Auto`, a fresh mapping receives `nh` only when neither cache-compatible usable geometry nor reserved capacity can hold the minimum eligible request; cache hits and in-place growth keep the existing VMA policy. This below-minimum `MADV_NOHUGEPAGE` pin (like the explicit `Off` pin) is guarded by `cfg!(target_os = "linux")` in `advise_fresh_large` and therefore applies to **Linux only**, not Android; Android positive-advice eligibility is a separate question.
 - **First publication:** A knobless config leaves the tuple unpublished, so reads use defaults; another `AllocCore` may publish the first explicit tuple later. The tuple is then write-once.
-- **Policy scope and best effort:** Policy applies only to the supported ordinary Linux fresh Segment path (`align < SEGMENT`, non-NUMA); biased (`align >= SEGMENT`) and NUMA-aware paths bypass both positive advice and explicit `Off`. Kernel refusal does not fail allocation or alter accounting.
+- **Policy scope and best effort:** Policy applies only to the supported ordinary Linux/Android fresh Segment path (`align < SEGMENT`, non-NUMA); other non-Linux platforms, biased (`align >= SEGMENT`) and NUMA-aware paths bypass positive advice and explicit `Off`. Kernel refusal does not fail allocation or alter accounting.
 - **`huge_page_block_min_bytes`:** eligibility is the *requested* size, default 8 MiB; `0` makes every supported-path fresh Large block eligible.
 - **`huge_page_budget_bytes`:** `0` is unlimited. Otherwise each accepted positive advice is charged to a process-wide ledger before the `madvise`,
   clipped to what is left, and the charge stays through the Large cache. It is returned only after checked successful native release;
   release failure consumes ownership and retains the charge, without pointer reuse or retry. **The budget bounds the positively advised bytes, not process RSS**: the kernel may decline, partially grant or back memory
-  regardless of the advice (system mode `always`), and a touched advised region becomes resident as a whole 2 MiB page.
+  regardless of the advice (system mode `always`); if the kernel backs an advised region with a huge page and that region is touched, the whole 2 MiB page may become resident.
 - **Gradient:** each valid control updates a fast estimate and a slow EMA mean, then applies the configured anchor, floor, curve and gain.
   `CAUTIOUS` falls at 1/4 and recovers at 1/32 per admitted observation; `EAGER` falls at 1/32 and recovers at 1/4. `STEADY` uses 1/8 in both
   directions, a 1/64 slow mean and a half-weight anchor. Smaller shift means faster response. These rates count observations, not time or all requests.
@@ -2168,7 +2214,7 @@ static GLOBAL: SeferAlloc = SeferAlloc::with_config(
   tuple (unset knobs take their defaults); a later differing config is ignored and counted in `AllocStats::thp_tuple_conflicts`.
   The count is taken only at heap materialisation, not when a recycled heap is re-claimed or on the fallback path. A config that sets
   none of the six knobs publishes nothing.
-- **A no-op** off Linux/Android, with `numa-aware` and without `alloc-decommit`; the allocator never claims physical huge backing,
+- **A no-op** on other non-Linux targets, with `numa-aware` and without `alloc-decommit`; the allocator never claims physical huge backing,
   only accepted advice.
 - **Measured tradeoff, owner accepted.** The [registered range-Always/Off study](docs/perf/j13_limited_20261111/J13_LIMITED_ALWAYS_OFF.md)
   found dense eligible payload ratios of 0.1273–0.1597 (Always/Off, six cells). Sparse `edge-128MiB` had a ratio of 10.0406;
@@ -2188,6 +2234,133 @@ static GLOBAL: SeferAlloc = SeferAlloc::with_config(
 - **Read it back** with `AllocCore::dbg_thp_tuple()`, `dbg_thp_tuple_conflicts()`, advised/charged byte counters and
   `dbg_thp_learning_telemetry()` (`bench-internals` plus `internals`). Learning rows contain e/m/share from one coherent pair, then independent
   applied/dropped counters; the whole array is not a coherent snapshot. `LargeCacheConfig::dbg_resolved_thp_tuple()` (`internals`) resolves a config without allocating.
+
+### Huge pages: settings and when to enable them
+
+This section condenses the two huge-page levers above — the **small-segment
+`huge_page_after_segments` hint** (see
+[Transparent huge pages](#transparent-huge-pages-linux)) and the **Large-block
+THP tuple** `mode` / `huge_page_block_min_bytes` / `huge_page_budget_bytes` /
+`huge_page_gradient` / `huge_page_extent` / `huge_page_origins` (see
+[Large-block THP advice](#large-block-thp-advice-linux-default-explicit-overrides))
+— into a single decision table. It adds no new controls.
+
+**How the controls work, in one paragraph each.**
+
+- **Small-segment hint (`huge_page_after_segments`, Linux, default `1`).**
+  From the N-th ordinary small segment of the process on, each newly reserved
+  ordinary small segment (4 MiB) is advised `MADV_HUGEPAGE` via a positive
+  `madvise(MADV_HUGEPAGE)` call; `0` never advises the ordinary small
+  segments (the independent sidecar-slab advice stays on regardless — its
+  threshold is a separate policy constant). `MADV_HUGEPAGE` is a hint, not a
+  reservation: the kernel may decline, and a lightly touched hinted segment
+  can hold up to 2 MiB more RSS. Process-wide, first config wins. Defaults
+  site in code (`LargeCacheConfig`, field `huge_page_after_segments` in
+  `crates/core/sefer-policy/src/large_cache_config.rs`; the default constant
+  is `DEFAULT_HUGE_PAGE_AFTER_SEGMENTS`). [Code-derived: mechanism, default
+  site, first-wins rule] [Measured: the value `1` is measured by the P281
+  RP2 A/B (`docs/perf/P281_RP2_OWNER_PHASE_FIRST_MEASUREMENT.md` §4.2–4.3);
+  the CF3 threshold sweep (`docs/perf/CF3_HUGE_PAGE_THRESHOLD.md`) measured
+  while the default was still 16 and is evidence for the sweep's thresholds,
+  not for the later move to `1`] [Not measured: Android, which the code
+  supports (`aligned_vmem` has a real `madvise` arm for Linux and Android)
+  but where no measurement exists]. The RSS-sensitive alternative is `0`
+  (never hint; a lightly touched hinted segment holds up to 2 MiB more RSS),
+  and the value was 4 until 2026-12-03 and 16 before that.
+
+- **Large-block THP tuple (Linux defaults; fresh Large path only).** Scope: read only on the supported ordinary, non-NUMA fresh Large Segment path under `alloc-decommit` (gated out under `numa-aware`). The **default `Always` is Linux-only** (Linux + `alloc-decommit` + not `numa-aware`); Android shares the code path but defaults to `Off` (an explicit runtime setter may publish `Always` and submit advice — unmeasured); other non-Linux targets default `Off` and are no-ops. This is the fresh-Large policy tuple, not the small-segment `huge_page_after_segments` hint. The six knobs
+  form ONE write-once, process-wide tuple: the first config that sets any of
+  the six publishes the whole tuple (unset knobs take their defaults) and
+  later differing configs are ignored and counted in
+  `AllocStats::thp_tuple_conflicts`; a knobless config publishes nothing.
+  Defaults site in code (`LargeCacheConfig` fields and `ThpTuple::DEFAULT` in
+  `crates/core/sefer-policy`; Linux defaults: `Always`, minimum 8 MiB,
+  unlimited budget `0`, gradient `CAUTIOUS`, extent `PayloadPrefix`, origins
+  `Both`). On the eligible fresh Large reservation only: the **origins
+  filter runs first** — a denied origin (`ThpOrigins`) receives neither
+  positive advice nor a `MADV_NOHUGEPAGE` pin and has no accounting effect —
+  then the **minimum** gate uses the *requested* size (never the rounded
+  usable span), then positive advice covers the byte range chosen by
+  **extent**, rounded DOWN to the 2 MiB granule and clamped to the usable
+  span and to the budget remainder. `Off` instead attempts
+  `MADV_NOHUGEPAGE` on allowed origins (Linux only; Android has no explicit pin); `Auto` learns a per-request-size-group
+  share from clean owner-free controls (six size groups, cadence 1-in-8 down
+  to 1-in-256, gradient presets shape the estimator). The **budget**
+  (`huge_page_budget_bytes`) bounds bytes positively *advised* and still
+  outstanding, process-wide — it is an advised-byte ledger, NOT an RSS cap:
+  the kernel may decline, partially grant, or back memory regardless of the
+  advice; if the kernel backs an advised region with a huge page and that
+  region is touched, the whole 2 MiB page may become resident. [Code-derived: all of the above] [Measured: the dense/sparse
+  trade-offs below].
+
+- **Runtime setter (`SeferAlloc::set_huge_page_policy`).** Independent of
+  construction: it publishes a whole versioned policy (mode, minimum, budget,
+  gradient, extent, origins) under a two-bank seqlock; versions increase by
+  one per accepted publication and never wrap. A publication affects
+  subsequent FRESH Large reservations only — existing mappings, their advice
+  and their ledger charges are never revisited, and the ledger is never
+  reset. The write-once first-config tuple is unchanged by the setter.
+  [Code-derived: mechanism] [Not measured: cost and performance effect of the
+  runtime setter and the Auto learner].
+
+- **Applicability is exact, not approximate.** All measured evidence below is
+  Linux with system THP mode `madvise`. Android is code-supported (default
+  `Off`; the runtime setter can publish positive advice) but UNMEASURED. Other
+  non-Linux targets: no-op. The `numa-aware` feature and `align >= SEGMENT` (biased) reservations bypass
+  both positive advice and explicit `Off`. Without `alloc-decommit` the
+  Large-THP policy is absent entirely. [Code-derived: applicability]
+  [Measured: Linux `madvise` scope of every cited number].
+
+**Recommendation matrix.** The owner RSS-guard rule used by the perf reports
+is, per run × scenario × arm (the guard is defined only against the default
+arm `b`, never against `mi`): compute the ratio of MEDIAN peak RSS vs `b`
+and the MEDIAN delta; the cell **passes** iff ratio **<= 1.10 OR delta
+<= 64 MiB**, and fails the cell only when BOTH are exceeded. Every row below
+cites exact report/board values.
+
+| Workload shape | Recommended setting | Expected measured effect | Memory cost / guard status | Use / avoid |
+|---|---|---|---|---|
+| Many large **sparse** buffers (touched far below their size, e.g. growing heaps holding 8–128 MiB blocks lightly) | Small-segment hint: keep default `1` — this hint governs **ordinary small segments only**; a workload that never reserves an ordinary small segment is unaffected by it either way. Large THP: `Off` or origins-restricted (`ReallocMoveOnly`, the P353 `noadv` arm) | On the sparsely touched `large` scenario the arms without alloc-origin advice were faster (the mechanism was not isolated): P353 `noadv`/base sparse `large` time ratio 0.3016–0.3569 on the ctl slot and 0.1464–0.3088 on the threshold slot (overall 0.1464–0.3569 across 6 runs); `Off`/base 0.3231–0.3784. [Measured: P353 board, six runs] | Sparse `large` RSS ratio for `noadv`/`off` 0.0720–0.0724 vs base — far under the 1.10 guard. [Measured: P353] | **Use** `Off` (or `ReallocMoveOnly`) for sparse-dominant processes; **avoid** default `Always` there. If the ordinary small-segment hint itself costs RSS on your shape, the owner remedy is `huge_page_after_segments(0)` (CF3 swept the thresholds 0/1/4/16/64 while the default was 16; the measured evidence FOR the default `1` is the P281 RP2 A/B). |
+| **Dense-filled** large buffers (each fresh block written per page, e.g. the `large_dense` judge shape) | Keep default `Always` from 8 MiB; do not lower the minimum | Advice off is a regression on dense shapes: P353 dense `large_dense` `noadv`/base 1.6354–2.1228 on the threshold slot and 2.2685–2.2826 on the ctl slot; `Off`/base 2.2764–2.3012. Lowering the minimum to 2/4 MiB gave dense time ratios 0.8870–0.9206 and 0.9266–0.9476 (P353 thp slot) — a real time gain, but it violates the owner rule on sparse `large` RSS (P353, three runs; 2 MiB: ratio 1.2896–1.2898, delta +152.93–152.94 MiB; 4 MiB: 1.1874–1.1876, +98.96–99.02 MiB — both exceed the ratio and the delta) and P316 additionally rejected the 2/4 MiB minima on every target cell it ran (`wild`/`phase`/`large`/grow controls — it did NOT run `large_dense`). [Measured: P353/P316 arms] | Default passes the guard (dense `large_dense` is RSS-neutral for the arms measured). [Measured: P353] | **Use** the shipped default (Always @ 8 MiB, `Both` origins); **avoid** `Off`/`ReallocMoveOnly` for dense-dominant processes and **avoid** 2/4 MiB minima despite the time ratio. |
+| **Realloc chains** (repeated growth, e.g. `vecgrow`) | Keep defaults; a `ReallocMoveOnly` minimum is an open, unproven lead (P337) | P353's `rm1` arm (ReallocMoveOnly origins) activates only on `vecgrow`, with `rm1`/base points 0.9700–1.0048 across the three runs — at best a marginal effect (the biggest departure from 1 is roughly 3%, and the minimum CI lower bound across runs is 0.9446). Whether a G1 workload's actual moving reallocs receive advice is NOT proven: P350 telemetry counted zero advice attempts in all 504 RM telemetry records, and actual moved-realloc counts and sizes were not measured (P350's null is "activation not observed", not "advice ineffective"). [Measured: P353 vecgrow] [Not measured: real moved counts] | No RSS violation recorded for `rm1` in P353. [Measured: P353] | **Use** defaults today; **avoid** shipping an origins-restricted default on this evidence. P337's result is narrow: with `ThpOrigins::ReallocMoveOnly` at the 1 MiB minimum, the x2 realloc chain ran at `sefer-realloc-move`/`sefer` 0.554–0.580 (cold cell) and 0.503–0.532 (warm cell) in the measured P313 cells — but P337 ran NO G1 workload and no RSS guard, so this does not generalize to `wild`/`phase`/`large`/`vecgrow`. [Measured: P337] |
+| **Mixed small + large** (typical server: many small blocks plus occasional large buffers) | Keep both defaults (`huge_page_after_segments(1)`, tuple `Always` @ 8 MiB, `Both`) | The measured G1 workloads include genuine mixes (`wild` and `phase` were measured in P353 and P358); what is NOT measured is YOUR application-specific mix. The sparse and dense rows show the two shapes pull in OPPOSITE directions, so the shipped defaults remain the conservative recommendation for an unmeasured mixed profile — measure your own dominant shape before tuning either lever. [Not measured: application-specific mix] | Not a "defaults-only pass": the P353 controls passed the RSS guard in every measured cell, and P358 Auto passed every measured guard cell (the `wild` auto2 ratio 1.4386–1.4388 stays within the rule only via the delta arm: +52.25..+52.28 MiB). Defaults are recommended for mixed profiles because the dense/sparse time effects pull apart, not because other arms failed the guard. [Measured: P353/P358 guard evaluations] | **Use** defaults; **avoid** tuning either knob from the sparse-only or dense-only rows without measuring your own shape. |
+
+`Auto` and `UsablePrefix` are measured but not recommended as defaults: P358
+Auto2/Auto4 sparse `large` time ratios 0.7214–0.7795 / 0.7664–0.8479 with RSS
+deltas −151.19..−151.21 / −135.72..−135.74 MiB (a real sparse win), but dense
+`large_dense` has NO Auto time gain (auto2/auto4 vs base 1.0062–1.0494 /
+1.0123–1.0456), while the UsablePrefix/2 MiB-minimum arms do gain dense time
+(`usable8`/base 0.8515–0.9410, `thp2`/base 0.8604–0.9329) and pay for it on
+sparse-`large` RSS — `usable8` 1.3776 / +199.29..+199.30 MiB, `thp2`
+1.2897–1.2898 / +152.93..+152.95 MiB — both violating the owner rule. Note
+the Auto caveat from P358: the learner's controls are released when the owner
+frees pinned memory, so only programs that live long enough to free pinned
+controls observe the valid release path; a shorter-lived program may not run
+long enough to learn anything useful. Separately: "no dense Auto time gain"
+is not evidence of low Auto overhead — the runtime cost of the Auto learner
+and of the Stage B policy setter are UNMEASURED; only the measured
+sparse/dense time and RSS effects above are established.
+[Measured: P358 board, three runs]
+Auto learning outcome (P358 telemetry): on sparse `large` the learned share went down; on `large_dense` it stayed at the full initial value, so Auto behaved like the default there. A finite `huge_page_budget_bytes` was NOT measured in any cited report (P358 ran Auto with the unlimited budget `0`): choose a finite budget only to bound the advised-byte ledger of a long-lived process, and measure its effect on your own shape first. Alternative gradients are likewise unmeasured. [Not measured: finite budget, other gradients]
+
+No measured Sefer configuration brings dense `large_dense` within 1.1 of
+mimalloc. The best measured point is `thp2`/mi 1.6752 on P358's board — the
+lowest dense ratio of any P358 arm (auto2 min 1.8069, auto4 min 1.8179,
+`usable8` min 1.6899, base min 1.7958), and every arm remained > 1.1; the
+P353 board contains a lower best-arm point (`thp2`/mi 1.6512, run 2), while
+P353's base `b`/mi spans 1.7937–3.0820 across its six runs. Item 162 stays
+open: its next trigger is RESEARCH into a medium-Large pool/arena evaluated
+under the owner RSS guard — it is not a choice between already-measured
+recommendations, and the shipped defaults are unchanged.
+
+[Measured] evidence files: `docs/perf/P353_G1_HUGE_PAGE_CONTROLS.md`
+(generated `docs/perf/p353/p353_board.md`/`.csv`),
+`docs/perf/P358_G1_AUTO_USABLE_PREFIX.md` (`docs/perf/p358/`),
+`docs/perf/P350_G1_REALLOC_MOVE_ARMS.md` (`docs/perf/p350/`),
+`docs/perf/P337_JUDGE_ARMS_REALLOC_COPY.md` (`docs/perf/p337/`),
+`docs/perf/P316_LOWER_THP_MINIMUM_PRICE.md`,
+`docs/perf/CF3_HUGE_PAGE_THRESHOLD.md`. Open items:
+`docs/perf/OPEN_ITEMS.md` items 161–163.
 
 ---
 
