@@ -285,6 +285,115 @@ impl AllocCore {
             .load(core::sync::atomic::Ordering::Relaxed)
     }
 
+    // --- Task #362: per-thread canonical/bank lookup diagnostic observers
+    // --- (delegations to `sefer_segment::support::counters_impl::lookup_diag`;
+    // --- pure `Cell` thread-local state, no atomics, no unsafe, no allocator
+    // --- metadata writes; every bump is a no-op unless the diagnostic has
+    // --- been enabled on the current thread).
+
+    /// MEASUREMENT-ONLY (task #362): activate the per-thread canonical/bank
+    /// lookup diagnostic for the CURRENT thread. Read the snapshot only
+    /// AFTER the measured region is stopped.
+    #[doc(hidden)]
+    #[cfg(feature = "bench-internals")]
+    pub fn dbg_lookup_diag_enable() {
+        sefer_segment::support::counters_impl::lookup_diag::enable();
+    }
+
+    /// MEASUREMENT-ONLY (task #362): deactivate the per-thread diagnostic
+    /// (counters are kept; see [`Self::dbg_lookup_diag_reset`]).
+    #[doc(hidden)]
+    #[cfg(feature = "bench-internals")]
+    pub fn dbg_lookup_diag_disable() {
+        sefer_segment::support::counters_impl::lookup_diag::disable();
+    }
+
+    /// MEASUREMENT-ONLY (task #362): whether the diagnostic is active on the
+    /// current thread.
+    #[doc(hidden)]
+    #[cfg(feature = "bench-internals")]
+    #[must_use]
+    pub fn dbg_lookup_diag_active() -> bool {
+        sefer_segment::support::counters_impl::lookup_diag::active()
+    }
+
+    /// MEASUREMENT-ONLY (task #362): zero the current thread's diagnostic
+    /// counters (activation state unchanged).
+    #[doc(hidden)]
+    #[cfg(feature = "bench-internals")]
+    pub fn dbg_lookup_diag_reset() {
+        sefer_segment::support::counters_impl::lookup_diag::reset();
+    }
+
+    /// MEASUREMENT-ONLY (task #362): read the current thread's diagnostic
+    /// counters without clearing them.
+    #[doc(hidden)]
+    #[cfg(feature = "bench-internals")]
+    #[must_use]
+    pub fn dbg_lookup_diag_snapshot(
+    ) -> sefer_segment::support::counters_impl::lookup_diag::LookupDiagSnapshot {
+        sefer_segment::support::counters_impl::lookup_diag::snapshot()
+    }
+
+    /// MEASUREMENT-ONLY (task #362): read-and-clear the current thread's
+    /// diagnostic counters (starts the next measurement window from zero).
+    #[doc(hidden)]
+    #[cfg(feature = "bench-internals")]
+    #[must_use]
+    pub fn dbg_lookup_diag_take(
+    ) -> sefer_segment::support::counters_impl::lookup_diag::LookupDiagSnapshot {
+        sefer_segment::support::counters_impl::lookup_diag::take()
+    }
+
+    // --- Task #362: FLUSH-specific per-thread lookup window (delegations
+    // --- to `sefer_segment::support::counters_impl::flush_lookup_diag`).
+    // --- Same conventions as the mechanism-wide accessors above, but the
+    // --- counters cover ONLY the magazine flush candidate lookup call site
+    // --- (`with_flush_lookup` window); a window records nothing unless the
+    // --- per-thread mechanism diagnostic has been activated. Reset for each
+    // --- scenario BEFORE the timer, take AFTER it stops.
+
+    /// MEASUREMENT-ONLY (task #362): zero the current thread's
+    /// flush-scoped lookup counters (call together with
+    /// [`Self::dbg_lookup_diag_reset`] before the measured region).
+    #[doc(hidden)]
+    #[cfg(feature = "bench-internals")]
+    pub fn dbg_flush_lookup_reset() {
+        sefer_segment::support::counters_impl::flush_lookup_diag::reset();
+    }
+
+    /// MEASUREMENT-ONLY (task #362): read the current thread's flush-scoped
+    /// lookup counters without clearing them.
+    #[doc(hidden)]
+    #[cfg(feature = "bench-internals")]
+    #[must_use]
+    pub fn dbg_flush_lookup_snapshot(
+    ) -> sefer_segment::support::counters_impl::flush_lookup_diag::FlushLookupDiagSnapshot {
+        sefer_segment::support::counters_impl::flush_lookup_diag::snapshot()
+    }
+
+    /// MEASUREMENT-ONLY (task #362): read-and-clear the current thread's
+    /// flush-scoped lookup counters (call only after the measured region is
+    /// stopped).
+    #[doc(hidden)]
+    #[cfg(feature = "bench-internals")]
+    #[must_use]
+    pub fn dbg_flush_lookup_take(
+    ) -> sefer_segment::support::counters_impl::flush_lookup_diag::FlushLookupDiagSnapshot {
+        sefer_segment::support::counters_impl::flush_lookup_diag::take()
+    }
+
+    /// MEASUREMENT-ONLY (task #362): B4 U31 class-cursor DISCOVERY scan
+    /// activation count — see `counters::B4_U31_DISCOVERY_SCANS`. Reads 0
+    /// unless `bench-internals` is on. Exposed so the g1 wild judge can
+    /// report discovery activation per run without any new increment site.
+    #[doc(hidden)]
+    #[cfg(feature = "bench-internals")]
+    #[must_use]
+    pub fn dbg_b4_u31_discovery_scans() -> u64 {
+        crate::alloc_core::B4_U31_DISCOVERY_SCANS.load(core::sync::atomic::Ordering::Relaxed)
+    }
+
     /// TEST-ONLY (task #135): read the stamped `segment_id` field of `ptr`'s
     /// segment (field-specific read, mirrors what
     /// `SegmentTable::unregister`/`recycle` now use internally for their O(1)

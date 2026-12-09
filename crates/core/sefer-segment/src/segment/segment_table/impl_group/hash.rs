@@ -57,6 +57,10 @@ impl SegmentTable {
     ))]
     #[inline(always)]
     pub fn bank_probe_arm(&mut self, key: usize) -> Option<*mut u8> {
+        // Task #362 (bench-internals only): bank-chance lane activation.
+        // No-op unless the per-thread bench diagnostic is active.
+        #[cfg(feature = "bench-internals")]
+        crate::support::counters_impl::lookup_diag::bump_bank_chance();
         let root = self.bank_find(key)?;
         self.own_cache[Self::index_of(key)] = (key, root);
         self.last_key = key;
@@ -88,7 +92,17 @@ impl SegmentTable {
         let (stored, root) = crate::alloc_core::node::Node::read_struct::<(usize, *mut u8)>(
             self.bank_slot_ptr(Self::bank_index_of(key)),
         );
-        if stored == !key && root.addr() == key {
+        // Task #362 (bench-internals only): bank_find calls/hits, no-op
+        // unless the per-thread bench diagnostic is active. Read-only.
+        let hit = stored == !key && root.addr() == key;
+        #[cfg(feature = "bench-internals")]
+        crate::support::counters_impl::lookup_diag::bump_bank_call(hit);
+        // Task #362: FLUSH-specific mirror (bank probe calls/hits inside the
+        // flush candidate-lookup window; no-op unless the window is open AND
+        // the diagnostic is active). Read-only.
+        #[cfg(feature = "bench-internals")]
+        crate::support::counters_impl::flush_lookup_diag::record_bank_call(hit);
+        if hit {
             Some(root)
         } else {
             None

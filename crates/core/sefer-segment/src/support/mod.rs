@@ -15,8 +15,25 @@ pub mod continuation_bounds_impl;
 #[path = "facade/counters.rs"]
 #[doc(hidden)]
 pub mod counters_impl;
+// Task #362: per-thread canonical/bank lookup diagnostic observers (pure
+// `Cell` thread-local state, no atomics/unsafe; historically nested inside
+// `counters_impl`, split one-file/one-export — the historical public path
+// `counters_impl::lookup_diag` stays valid via the re-export in
+// `counters_impl`).
+#[cfg(feature = "bench-internals")]
+#[path = "facade/lookup_diag.rs"]
+#[doc(hidden)]
+pub mod lookup_diag_impl;
+// Task #362: FLUSH-specific per-thread lookup window (scoped to the
+// magazine flush candidate-lookup call site only; mechanism-wide counters
+// stay in `lookup_diag_impl`). One-file/one-export sibling; exposed
+// cross-crate as `counters_impl::flush_lookup_diag`.
 #[path = "../segment/support/segment_directory/directory_stats.rs"]
 pub mod directory_stats;
+#[cfg(feature = "bench-internals")]
+#[path = "facade/flush_lookup_diag.rs"]
+#[doc(hidden)]
+pub mod flush_lookup_diag_impl;
 #[path = "facade/leaf_slab.rs"]
 pub(crate) mod leaf_slab;
 #[path = "node.rs"]
