@@ -705,8 +705,21 @@ pub(super) fn run_main() {
         os
     };
     // Task #366: advice attempts, applicability, rm1 oracle gate, `realloc_counters` JSON.
+    #[cfg(all(
+        feature = "internals",
+        feature = "alloc-decommit",
+        not(feature = "numa-aware"),
+        feature = "bench-internals"
+    ))]
     let realloc_advice_attempts =
         realloc_diag::advice_attempts(_fresh_advice_pre.map(|snap| snap[1][0]));
+    #[cfg(not(all(
+        feature = "internals",
+        feature = "alloc-decommit",
+        not(feature = "numa-aware"),
+        feature = "bench-internals"
+    )))]
+    let realloc_advice_attempts = realloc_diag::advice_attempts(None);
     let realloc_advice_applicable = realloc_diag::advice_applicable(arm, &a[1]);
     realloc_diag::rm1_oracle_gate(arm, &a[1], realloc_delta, realloc_advice_attempts);
     let os = format!(
