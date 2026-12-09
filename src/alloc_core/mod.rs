@@ -128,3 +128,30 @@ pub(crate) use sefer_alloc_core::alloc_core::{
 pub(crate) use sefer_alloc_core::alloc_core::{
     BACKGROUND_INGRESS_STEP_CALLS, SIDECAR_INGRESS_DRAIN_CALLS, SIDECAR_INGRESS_RECORDS_CONSUMED,
 };
+
+// Task #366: realloc observability statics + increment helpers for the
+// realloc entry points (`HeapCore::realloc`, `AllocCore::realloc`, the
+// `exact-object-proto` root bypass) and its accessor
+// (`sefer_alloc::SeferAlloc::dbg_realloc_counters`); not stable public API.
+#[cfg(feature = "alloc-core")]
+#[cfg(all(feature = "alloc-global", feature = "bench-internals"))]
+pub(crate) use sefer_alloc_core::alloc_core::{
+    REALLOC_CALLS, REALLOC_INPLACE_OK, REALLOC_MOVE_BYTES, REALLOC_MOVE_DEST_LARGE_ALLOC,
+    REALLOC_MOVE_DEST_LARGE_REALLOC_MOVE, REALLOC_MOVE_DEST_SMALL, REALLOC_MOVE_ORIGIN_ALLOC,
+    REALLOC_MOVE_ORIGIN_REALLOC_MOVE,
+};
+// The proto move's helper has exactly one caller — the `exact-object-proto`
+// narrow realloc path in `global_alloc.rs` — so gate it on that feature to
+// avoid an unused import under every other cfg combination. Task #392: the
+// helper classifies the destination (Large under the allocator's normal
+// size-class predicate ⇔ Alloc-origin slot, otherwise Small) instead of
+// counting every proto move as Large unconditionally.
+// Task #392: the `exact-object-proto` narrow-realloc bypass in
+// `global_alloc.rs` reaches neither `HeapCore::realloc` nor
+// `AllocCore::realloc` (which own the general `note_realloc_call` bumps), so
+// it counts the attempt itself — gate the re-export on the same features as
+// that call site to avoid an unused import under every other cfg combination.
+#[cfg(all(feature = "exact-object-proto", feature = "bench-internals"))]
+pub(crate) use sefer_alloc_core::alloc_core::note_realloc_call;
+#[cfg(all(feature = "exact-object-proto", feature = "bench-internals"))]
+pub(crate) use sefer_alloc_core::alloc_core::note_realloc_move_alloc_dest;

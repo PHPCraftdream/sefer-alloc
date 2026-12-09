@@ -367,3 +367,19 @@ pub use segment_layout::SegmentLayout;
 pub use segment_table::SegmentHashHarness;
 #[cfg(feature = "alloc-decommit")]
 pub use small_segment_pool_config::SmallSegmentPoolConfig;
+
+/// Task #366: realloc observability statics + increment helpers, re-exported
+/// crate-wide so `HeapCore::realloc`'s move legs (registry,
+/// `free/realloc.rs`), the in-place success arms (`mem/realloc_fastpath.rs`)
+/// and the realloc entry points (`HeapCore::realloc`, `AllocCore::realloc`,
+/// plus the `exact-object-proto` root bypass) bump the SAME counters the
+/// `SeferAlloc::dbg_realloc_counters` accessor reads — mirrors the
+/// `PROMOTION_*` re-export discipline above. Not public API.
+#[cfg(feature = "bench-internals")]
+#[doc(hidden)]
+pub use alloc_core::{
+    note_realloc_call, note_realloc_inplace_ok, note_realloc_move, note_realloc_move_alloc_dest,
+    note_realloc_move_classified, REALLOC_CALLS, REALLOC_INPLACE_OK, REALLOC_MOVE_BYTES,
+    REALLOC_MOVE_DEST_LARGE_ALLOC, REALLOC_MOVE_DEST_LARGE_REALLOC_MOVE, REALLOC_MOVE_DEST_SMALL,
+    REALLOC_MOVE_ORIGIN_ALLOC, REALLOC_MOVE_ORIGIN_REALLOC_MOVE,
+};

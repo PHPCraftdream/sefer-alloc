@@ -191,6 +191,12 @@ unsafe impl GlobalAlloc for SeferAlloc {
         #[cfg(feature = "exact-object-proto")]
         if let Ok(new_layout) = Layout::from_size_align(new_size, old_layout.align()) {
             if ExactNarrow::is_narrow(old_layout) || ExactNarrow::is_narrow(new_layout) {
+                // Task #366 (bench-internals only): this bypass reaches neither
+                // `HeapCore::realloc` nor `AllocCore::realloc` (which own the
+                // general bumps below), so the root counts the attempt here —
+                // each API call is still counted exactly once.
+                #[cfg(feature = "bench-internals")]
+                crate::alloc_core::note_realloc_call();
                 // SAFETY: this fn's GlobalAlloc contract; the new block is distinct.
                 unsafe {
                     let new_ptr = self.alloc(new_layout);
@@ -199,6 +205,19 @@ unsafe impl GlobalAlloc for SeferAlloc {
                             ptr,
                             new_ptr,
                             old_layout.size().min(new_size),
+                        );
+                        // Task #366/#392 (bench-internals only): this proto
+                        // move's destination came from the ordinary `alloc`
+                        // route (`ReservationOrigin::Alloc` — see the comment
+                        // above), so a destination classifying Large under
+                        // the allocator's normal size-class predicate counts
+                        // in the Alloc-origin slot; otherwise Small —
+                        // regardless of the raw `new_size` magnitude.
+                        #[cfg(feature = "bench-internals")]
+                        crate::alloc_core::note_realloc_move_alloc_dest(
+                            new_size,
+                            old_layout.align(),
+                            old_layout.size().min(new_size) as u64,
                         );
                         self.dealloc(ptr, old_layout);
                     }

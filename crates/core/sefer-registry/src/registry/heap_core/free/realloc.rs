@@ -140,6 +140,12 @@ impl HeapCore {
         if ptr.is_null() {
             return core::ptr::null_mut();
         }
+        // Task #366 (bench-internals only): count this API-level attempt here —
+        // `HeapCore::realloc` does NOT delegate to `AllocCore::realloc` (its move
+        // legs route through `alloc_large_move_leg`/`alloc_with_class`) so entries
+        // never overlap; the `exact-object-proto` root bypass bumps its own.
+        #[cfg(feature = "bench-internals")]
+        crate::alloc_core::note_realloc_call();
         #[cfg(feature = "alloc-global")]
         {
             let own_block = self.core.owned_block_of(ptr);
@@ -239,77 +245,55 @@ impl HeapCore {
                     );
                     return p;
                 }
-                //   (2.5) Small/medium->Large promotion (R14-4, task #289,
-                //       Stage 2 of `docs/perf/
-                //       R11_3_REALLOC_SMALL_TO_LARGE_PROMOTION_DESIGN.md`):
-                //       compiled under `medium-classes` PLUS the R15-3
-                //       headroom exclusion below (the promotion only makes
-                //       sense for medium-classified blocks in the first
-                //       place — under plain `production` without
-                //       `medium-classes`, every size in the medium range
-                //       already routes Large, so there is nothing to promote
-                //       FROM — see the R15-3 paragraph below for the second,
-                //       narrower condition that actually gates the `#[cfg]`
-                //       on this call site). Diverts a GROWING
-                //       realloc of a block that PHYSICALLY still sits in a
-                //       Small/Primordial segment, once `new_size` crosses
-                //       `MEDIUM_REALLOC_PROMOTION_THRESHOLD`,
-                //       directly to a Large allocation instead of walking the
-                //       medium ladder one class at a time — turning N
-                //       ladder-crossing move-legs into 1 promotion copy, with
-                //       every SUBSEQUENT grow riding the existing OPT-G
+                //   (2.5) Small/medium->Large promotion (R14-4, task #289, Stage 2 of
+                //       `docs/perf/R11_3_REALLOC_SMALL_TO_LARGE_PROMOTION_DESIGN.md`),
+                //       compiled under `medium-classes` PLUS the R15-3 headroom
+                //       exclusion below (nothing to promote FROM under plain
+                //       `production`; see R15-3 for the second gating conjunct).
+                //       Diverts a GROWING realloc of a block that PHYSICALLY still
+                //       sits in a Small/Primordial segment, once `new_size` crosses
+                //       `MEDIUM_REALLOC_PROMOTION_THRESHOLD`, directly to a Large
+                //       allocation instead of walking the medium ladder one class at
+                //       a time — turning N ladder-crossing move-legs into 1 promotion
+                //       copy, with every SUBSEQUENT grow riding the existing OPT-G
                 //       Large-grow-in-span fast path for free. See
-                //       `try_promote_to_large`'s doc for the mechanism and why
-                //       no new bookkeeping is needed.
+                //       `try_promote_to_large`'s doc for the mechanism and why no new
+                //       bookkeeping is needed.
                 //
-                //       R15-3 (task #305, review finding P2-3): the `#[cfg]`
-                //       here is narrower than bare `medium-classes` — this is
-                //       a fix, not a widened feature gate for its own sake.
-                //       `exact-span-large` (opt-in, orthogonal) sizes a fresh
-                //       Large segment's committed span to EXACTLY the padded
-                //       request (see that feature's own doc comment), so a
-                //       promoted block under `exact-span-large` gets ZERO
-                //       spare headroom to grow into — the very next grow can
-                //       never fit OPT-G's in-place check and must always take
-                //       a move leg, even for small subsequent steps that
-                //       would have stayed in-place on the medium ladder via
-                //       OPT-F (small same-class carve) had promotion never
-                //       happened. That is a net pessimization of exactly this
-                //       combination, not a win — it already forced two
-                //       correctness-hiding test weakenings (task #302 and its
-                //       follow-up, `9b59990`) instead of a real fix. Plain
-                //       `production` (without `exact-span-large`) is
-                //       unaffected: Large there always rounds up to a whole
-                //       `SEGMENT` (4 MiB), so headroom exists automatically —
-                //       see `try_promote_to_large`'s own doc, "Pad-target
-                //       decision". `large-reserved-capacity` restores
-                //       headroom on top of `exact-span-large` UNLESS
-                //       `numa-aware` is also on, in which case
-                //       `alloc_core_large.rs`'s eager NUMA reservation arm
-                //       takes over with `reserved_capacity == usable` (no
-                //       slack) regardless of `large-reserved-capacity` — see
-                //       that feature's own doc comment in
-                //       `src/alloc_core/alloc_core_large.rs`. So promotion is
-                //       compiled in only when it can't structurally regress:
-                //       either there's no `exact-span-large` tightness to
-                //       begin with, or `large-reserved-capacity` is present
-                //       AND `numa-aware` is not overriding it. When this
-                //       `#[cfg]` compiles OUT (zero-headroom
-                //       `exact-span-large`), growth simply falls through to
-                //       the existing move leg below, which for
-                //       `new_size < SMALL_MAX` (1 MiB under `medium-classes`)
-                //       already does a single carve+copy up the medium
-                //       ladder — identical in shape to what plain
-                //       `production` without `medium-classes` has always
-                //       done; no functionality is lost, only a
-                //       counterproductive promotion in this one triple
-                //       combination.
-                // Ph3b: the THIRD conjunct used to be a plain
-                // `class_for(old_layout).is_some()` — a derivation of "this
-                // block is Small" from the caller's layout, exactly the
-                // second source of truth this step removes. A block that
-                // PHYSICALLY lives in a Large segment (e.g. one grown
-                // in-place by OPT-G, whose layout can still classify Small)
+                //       R15-3 (task #305, review finding P2-3): the `#[cfg]` here is
+                //       narrower than bare `medium-classes` — a fix, not a widened gate.
+                //       `exact-span-large` (opt-in, orthogonal) sizes a fresh Large
+                //       segment's committed span to EXACTLY the padded request, so a
+                //       promoted block under `exact-span-large` gets ZERO spare headroom
+                // to grow into — the very next grow can never fit OPT-G's in-place check
+                // and must always take a move leg, even for small subsequent steps that
+                // would have stayed in-place on the medium ladder via OPT-F (small
+                // same-class carve) had promotion never happened. That is a net
+                // pessimization of exactly this combination, not a win — it already
+                // forced two correctness-hiding test weakenings (task #302 and its
+                // follow-up, `9b59990`) instead of a real fix. Plain `production`
+                // (without `exact-span-large`) is unaffected: Large there always rounds
+                // up to a whole `SEGMENT` (4 MiB), so headroom exists automatically — see
+                // `try_promote_to_large`'s own doc, "Pad-target decision".
+                // `large-reserved-capacity` restores headroom on top of `exact-span-large`
+                // UNLESS `numa-aware` is also on, in which case `alloc_core_large.rs`'s
+                // eager NUMA reservation arm takes over with `reserved_capacity ==
+                // usable` (no slack) regardless — see that feature's own doc in
+                // `src/alloc_core/alloc_core_large.rs`. So promotion is compiled in only
+                // when it can't structurally regress: either there's no
+                // `exact-span-large` tightness to begin with, or `large-reserved-capacity`
+                // is present AND `numa-aware` is not overriding it. When this `#[cfg]`
+                // compiles OUT (zero-headroom `exact-span-large`), growth simply falls
+                // through to the existing move leg below, which for `new_size <
+                // SMALL_MAX` (1 MiB under `medium-classes`) already does a single
+                // carve+copy up the medium ladder — identical in shape to what
+                // plain `production` without `medium-classes` has always done; no functionality
+                // is lost, only a counterproductive promotion in this one triple combination.
+                // Ph3b: the THIRD conjunct used to be a plain `class_for(old_layout).is_some()` —
+                // a derivation of "this block is Small" from the caller's layout, exactly the
+                // second source of truth this step removes. A block that PHYSICALLY lives in a
+                // Large segment (e.g. one grown in-place by OPT-G, whose layout can still
+                // classify Small)
                 // must skip the Small/medium->Large promotion entirely: the
                 // in-place attempt above already declined it and the Large
                 // leg is the correct next stop. `BlockKind::of` reads the
@@ -387,23 +371,20 @@ impl HeapCore {
                     Ok(l) => l,
                     Err(_) => return core::ptr::null_mut(),
                 };
-                // Task #332 stage A (corrected): classify ONCE. A
-                // Large-classified destination is a fresh Large mapping born
-                // of this realloc's own move — route through the cold,
-                // dedicated move helper (`ReservationOrigin::ReallocMove`)
-                // without adding a branch or argument to the Small fast path
-                // of `alloc`. The A1 terminal large-sidecar ingress drain
-                // already ran above for exactly this Large-classified
+                // Task #332 stage A (corrected): classify ONCE. A Large-classified
+                // destination is a fresh Large mapping born of this realloc's own move —
+                // route through the cold, dedicated move helper
+                // (`ReservationOrigin::ReallocMove`) without adding a branch or argument
+                // to the Small fast path of `alloc`. The A1 terminal large-sidecar
+                // ingress drain already ran above for exactly this Large-classified
                 // destination, so no magazine behavior is lost by bypassing
-                // `HeapCore::alloc`. A Small/medium destination takes the
-                // existing known-class route (`alloc_with_class`) with the
-                // single classification computed here — no second classify.
-                // Review correction C: the OLD own move routed the
-                // Large-classified destination through `HeapCore::alloc`,
-                // whose Large leg ran a SECOND terminal large-sidecar-ingress
-                // drain after the early A1 sweep above (bounded
-                // cursor-changing sweep under `fastbin`; a full sweep without
-                // it). `alloc_large_move_leg` bypasses `HeapCore::alloc`, so
+                // `HeapCore::alloc`. A Small/medium destination takes the existing
+                // known-class route (`alloc_with_class`) with the single classification
+                // computed here — no second classify. Review correction C: the OLD own
+                // move routed the Large-classified destination through `HeapCore::alloc`,
+                // whose Large leg ran a SECOND terminal large-sidecar-ingress drain after
+                // the early A1 sweep above (bounded cursor-changing sweep under `fastbin`;
+                // a full sweep without it). `alloc_large_move_leg` bypasses
                 // the exact same drain (same predicate, `alloc-xthread` cfg,
                 // bounded/full policy) runs here via
                 // `realloc_move_leg_large_drain`. A Small/medium destination
@@ -523,6 +504,11 @@ impl HeapCore {
                 //   range overlapping an existing live allocation), so the
                 //   ranges cannot overlap.
                 unsafe { Node::copy_nonoverlapping(block, new_ptr, copy) };
+                // Task #366 (bench-internals only): this IS a successful move
+                // (the destination allocation above succeeded and the copy
+                // ran); classify by destination and accumulate the bytes.
+                #[cfg(feature = "bench-internals")]
+                crate::alloc_core::note_realloc_move(class.is_none(), copy as u64);
                 // F6 (task #494): `base` is already in hand from the
                 // `contains_base(base)` check above — hand it directly to the
                 // own-thread free body instead of routing back through
@@ -585,10 +571,9 @@ impl HeapCore {
             }
         }
         // A foreign allocation is validated without dereferencing another
-        // owner's payload. The caller's Layout bounds the actual payload
-        // read; the stable descriptor adds a capacity check, and the move
-        // leg's read is bounded by the segment's live commit frontier
-        // below (R6-T50).
+        // owner's payload: the caller's Layout bounds the payload read, the
+        // stable descriptor adds a capacity check, and the move leg's read
+        // is bounded by the segment's live commit frontier below (R6-T50).
         {
             #[cfg_attr(
                 not(any(feature = "misuse-checks", debug_assertions)),
@@ -734,6 +719,10 @@ impl HeapCore {
             //   and cannot overlap any live allocation, including the foreign
             //   one).
             unsafe { Node::copy_nonoverlapping(ptr, new_ptr, copy) };
+            // Task #366 (bench-internals only): successful foreign move;
+            // same destination classification as the own-segment leg above.
+            #[cfg(feature = "bench-internals")]
+            crate::alloc_core::note_realloc_move(class.is_none(), copy as u64);
             // SAFETY: the current source remains uniquely owned through the
             // copy; only successful destination allocation transfers its free.
             unsafe { self.dealloc(ptr, old_layout) };
@@ -955,6 +944,16 @@ impl HeapCore {
             crate::alloc_core::PROMOTION_BYTES_MAX.fetch_max(copied, Ordering::Relaxed);
             let bucket = crate::alloc_core::promotion_byte_bucket(old_layout.size());
             crate::alloc_core::PROMOTION_BYTES_HIST[bucket].fetch_add(1, Ordering::Relaxed);
+            // Task #366: a promotion IS a successful move to a fresh Large
+            // mapping carved with `ReservationOrigin::ReallocMove`; count it
+            // in the realloc-move destination/bytes totals with the
+            // promotion's ACTUAL copied size (`copied` above).
+            crate::alloc_core::REALLOC_MOVE_DEST_LARGE_REALLOC_MOVE
+                .fetch_add(1, Ordering::Relaxed);
+            // Task #392: the promotion is ReallocMove-origin by construction;
+            // count it in the cross-class origin total too.
+            crate::alloc_core::REALLOC_MOVE_ORIGIN_REALLOC_MOVE.fetch_add(1, Ordering::Relaxed);
+            crate::alloc_core::REALLOC_MOVE_BYTES.fetch_add(copied, Ordering::Relaxed);
         }
         // F6 (task #494): `base` is already a parameter here (the caller in
         // `realloc` passed it in already proven ours & live via

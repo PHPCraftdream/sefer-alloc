@@ -14,6 +14,8 @@ use core::alloc::Layout;
 use super::super::counters::LARGE_ZERO_PASS_CALLS;
 #[cfg(all(feature = "alloc-stats", feature = "virgin-zero-skip"))]
 use super::super::counters::SMALL_ZERO_PASS_CALLS;
+#[cfg(feature = "bench-internals")]
+use super::super::counters::{note_realloc_call, note_realloc_move_classified};
 #[cfg(feature = "alloc-decommit")]
 use super::super::CachedLarge;
 #[cfg(all(feature = "alloc-decommit", not(feature = "numa-aware")))]
@@ -878,6 +880,10 @@ impl AllocCore {
         if ptr.is_null() {
             return core::ptr::null_mut();
         }
+        // Task #366 (bench-internals only): count this API-level attempt here;
+        // `HeapCore::realloc` never delegates here — entries never overlap.
+        #[cfg(feature = "bench-internals")]
+        note_realloc_call();
         // OPT-F / OPT-G: try the in-place fast paths first (Large grow-in-span
         // and Small same-class). The detection logic lives in ONE place —
         // `realloc_inplace_fast_path_known_base` — shared with `try_realloc_inplace_known_base`
@@ -915,21 +921,18 @@ impl AllocCore {
         // In-place fast paths did not apply: alloc a fresh block, copy the
         // preserved prefix, and free the old block.
         //
-        // R2-1 (soundness): the move leg copies `old_layout.size().min(
-        // new_size)` bytes OUT of `ptr`. `contains_base(base)` proved the
-        // segment is ours & mapped, but NOT that the block is as large as
-        // `old_layout` claims. This is defence-in-depth under the `unsafe fn`
-        // contract above (R6-MS-1/2): the signature already trusts the
-        // caller's `old_layout`, but a caller bug (e.g. 8 MiB claimed for a
-        // 16-byte block) must not turn into an out-of-bounds read here. The
-        // write side is always safe (`copy <= new_size <= the fresh
-        // allocation`); the unsound half this guards is the READ.
-        // Reject (return null, `ptr` untouched) when the claimed old size
-        // exceeds the segment's actual committed span. The caller owns the segment:
-        // `contains_base(base)` just proved `base` is one of THIS
-        // (single-threaded, `!Send`) `AllocCore`'s own segments, so this is
-        // always a same-thread read of the owner-only commit frontier
-        // (R2-02) — see `safe_payload_read_span`'s doc.
+        // R2-1 (soundness, defence-in-depth under the `unsafe fn` contract /
+        // R6-MS-1/2): the move leg copies `min(old_layout.size(), new_size)`
+        // bytes OUT of `ptr`, but `contains_base(base)` proved only that the
+        // segment is ours & mapped — NOT that it is as large as `old_layout`
+        // claims. A caller bug (e.g. 8 MiB claimed for a 16-byte block) must
+        // not become an OOB READ (the write side is always safe: `copy <=
+        // new_size <= the fresh allocation`). Reject (null, `ptr` untouched)
+        // when the claimed old size exceeds the segment's actual committed
+        // span — always a same-thread read of the owner-only commit frontier
+        // (R2-02; `contains_base` proved `base` is one of THIS
+        // single-threaded `AllocCore`'s own segments) — see
+        // `safe_payload_read_span`'s doc.
         #[cfg(any(feature = "misuse-checks", debug_assertions))]
         // SAFETY: `canonical_block_of` resolved `base` as one of this owner's
         // live registered segments (the `safe_payload_read_span` # Safety
@@ -945,9 +948,8 @@ impl AllocCore {
             Err(_) => return core::ptr::null_mut(),
         };
         // Task #332 stage A (corrected): the single `classify` lives inside
-        // `alloc_realloc_move` — Small destinations take exactly the Small
-        // arm of `alloc`'s old shape with NO second classification, and a
-        // Large destination is routed with origin `ReallocMove`.
+        // `alloc_realloc_move` (Small arm: NO second classification; Large
+        // destination routed with origin `ReallocMove`).
         let new_ptr = self.alloc_realloc_move(new_layout);
         if new_ptr.is_null() {
             return core::ptr::null_mut();
@@ -983,6 +985,11 @@ impl AllocCore {
         }
         let copy = old_layout.size().min(new_size);
         Node::copy_nonoverlapping(block, new_ptr, copy);
+        // Task #392 (bench-internals only): successful move — classify the
+        // `alloc_realloc_move` destination (Small/Large ReallocMove origin);
+        // the attempt itself was counted at this fn's entry.
+        #[cfg(feature = "bench-internals")]
+        note_realloc_move_classified(new_size, old_layout.align(), copy as u64);
         // SAFETY: `block` is the root-derived form of the caller's live
         // allocation. Its true size bounds the move-leg read, and `new_ptr`
         // holds the copied prefix. Freeing it once completes the realloc.
