@@ -7,26 +7,26 @@ blanked, braces give the item path); G1's `crates/verify/ghost-lint` on `syn` re
 
 ## 1. Ordering sites
 
-868 calls that carry a memory ordering (atomic methods, fences, and wrappers such as
+869 calls that carry a memory ordering (atomic methods, fences, and wrappers such as
 `HeapSlot::cas_state` whose arguments name an ordering) in 109 files of `src/**` and
 `crates/**/src/**`; each is claimed by exactly one of 71 scopes.
 
 | class | sites | of all sites |
 |---|---:|---:|
-| S | 13 | 13/868 |
-| cache | 10 | 10/868 |
-| counter | 308 | 308/868 |
-| ghost | 24 | 24/868 |
-| id | 9 | 9/868 |
-| kani | 1 | 1/868 |
-| lock-local | 40 | 40/868 |
-| non-atomic | 3 | 3/868 |
-| protocol | 250 | 250/868 |
-| test-hook | 203 | 203/868 |
-| twin | 7 | 7/868 |
-| **claimed** | **868** | 868/868 |
-| unclaimed | 0 | 0/868 |
-| claimed twice | 0 | 0/868 |
+| S | 13 | 13/869 |
+| cache | 10 | 10/869 |
+| counter | 308 | 308/869 |
+| ghost | 24 | 24/869 |
+| id | 9 | 9/869 |
+| kani | 1 | 1/869 |
+| lock-local | 40 | 40/869 |
+| non-atomic | 3 | 3/869 |
+| protocol | 250 | 250/869 |
+| test-hook | 204 | 204/869 |
+| twin | 7 | 7/869 |
+| **claimed** | **869** | 869/869 |
+| unclaimed | 0 | 0/869 |
+| claimed twice | 0 | 0/869 |
 
 Classes: `protocol` — the ordering is part of a cross-thread protocol (P-id in §2); `lock-local` —
 Relaxed under a lock, an owned pin or `&mut`; `counter` — statistics nobody synchronises on;
@@ -467,7 +467,7 @@ Decision: **rules + actual-source model + integration tests** — Task #343 Stag
 | `P20/maintenance-service` | protocol | P20 | 6 | service state + pass counter used as a wait condition |
 | `P21/exact-shard` | protocol | P21 | 7 | shard lock + live hint |
 | `hook/maintenance-service` | test-hook | — | 7 | fault/pause injection and test observers (FAIL_START swap is armed only by fail_next_start_for_test) |
-| `hook/test-fns` | test-hook | — | 176 | dbg_*/for_test/internals-only hooks |
+| `hook/test-fns` | test-hook | — | 177 | dbg_*/for_test/internals-only hooks |
 | `hook/inject-flags` | test-hook | — | 16 | fault-injection / test-control flags |
 | `cache/page-size` | cache | — | 4 | idempotent cache of a process constant; Relaxed: every writer stores the same value |
 | `cache/process-exit` | cache | — | 2 | resolved function pointer cache (windows); Relaxed: idempotent |
