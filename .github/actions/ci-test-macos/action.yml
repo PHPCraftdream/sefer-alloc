@@ -12,6 +12,10 @@ runs:
     # `sefer_alloc::alloc_core::AllocCore` directly.
       # ci-default-shell: preserve original implicit runner shell
       shell: bash -e {0}
+    - name: huge page policy runtime (production, macOS)
+      if: ${{ !cancelled() }}
+      run: cargo test --locked -j 1 --features "production internals bench-internals" --test huge_page_policy_runtime -- --test-threads=1
+      shell: bash
     - run: cargo test --features "alloc-global alloc-xthread alloc-decommit internals bench-internals misuse-checks" --test decommit_soak --test r6_terminal_owner_drain --no-fail-fast # duplicate/stale sidecar records are rejected only with misuse-checks
     # Task #856/W14-2: aligned-vmem crate macOS test coverage for the REAL
     # Darwin backend (mmap/madvise/MADV_DONTNEED) on real macOS hardware.
