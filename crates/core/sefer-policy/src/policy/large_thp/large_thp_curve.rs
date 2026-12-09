@@ -15,6 +15,12 @@
 //! added as an explicit new enum variant with its own bounded integer
 //! implementation and its own documented error bound.
 //!
+//! The curve family is code-derived integer arithmetic only. At the
+//! allocator level it is exercised through `LargeThpGradient` presets;
+//! only the `Linear` curve (inside the `CAUTIOUS` preset, the default) has
+//! been measured with `LargeThpMode::Auto` (P358 report, Auto headline
+//! sections and `p358_board.md`); `Generous` and `Strict` are
+//! unmeasured at the allocator level (not measured).
 //! This module remains pure fixed-point math; the allocator uses it through
 //! the separate `large_thp_runtime` adapter.
 

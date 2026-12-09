@@ -2,7 +2,8 @@
 
 /// Why [`ThpPolicyRuntime::set`](super::thp_policy_runtime::ThpPolicyRuntime::set)
 /// refused a publication. The version never wraps, so the only failure is
-/// exhaustion of the version range.
+/// exhaustion of the version range: a refused publication changes nothing
+/// (the previously published policy stays in force).
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub enum HugePagePolicyError {
     /// The version range is exhausted (every encodable version has been

@@ -110,7 +110,8 @@ use crate::small_segment_pool_config::SmallSegmentPoolConfig;
 /// and [`LargeCachePolicy`] (large-cache headroom).
 ///
 /// Construct with [`Profile::new`] (equivalent to
-/// [`Profile::DEFAULT`] — both axes at `Default`, i.e. byte-identical to
+/// [`Profile::DEFAULT`] — both axes at `Default`, i.e. the same effective
+/// settings as
 /// `SeferAlloc::new`) and chain [`small_pool`](Self::small_pool) /
 /// [`large_cache`](Self::large_cache) to opt into a measured, named
 /// alternative on either axis independently. Consume via
@@ -141,6 +142,41 @@ use crate::small_segment_pool_config::SmallSegmentPoolConfig;
 /// `adaptive_pool_segments` / `adaptive_pool_byte_cap`. To also bound the
 /// adaptive ceiling, set those adaptive knobs (or set a baseline knob to
 /// `0`, which disables the pool entirely).
+///
+/// # Scope — what a `Profile` does and does not touch
+///
+/// A profile selects exactly two independent config axes — the
+/// small-segment-pool pair and the large-cache headroom — and nothing else.
+/// It does NOT alter the huge-page tuple: the `LargeCacheConfig` THP knobs
+/// (mode, minimum bytes, budget, gradient, extent, origins) and the
+/// process-wide runtime huge-page policy setter are entirely separate from
+/// this type; constructing or installing a profile leaves the config's THP
+/// fields unset and never resets or rewrites the active process-wide huge
+/// page policy or its publication state. The two axes remain independently
+/// settable: all eight 2x4 (SmallPoolPolicy x LargeCachePolicy)
+/// combinations are constructible, and setting one axis never changes the
+/// other.
+///
+/// Defaults: `Profile::new` / `Profile::DEFAULT` put both axes at
+/// `Default` (`SmallPoolPolicy::Default` = 4 segments / 16 MiB baseline
+/// cap; `LargeCachePolicy::Default` = the 256 MiB headroom floor), which
+/// yields the same effective settings as `SeferAlloc::new`'s configuration.
+///
+/// # Measurement warning — huge-page evidence does NOT transfer
+///
+/// The measurements cited for these two axes (small-pool teardown churn;
+/// large-cache burst/idle hit-rate and latency) are the only evidence
+/// behind profile selection. No THP / huge-page advice measurement applies
+/// to a profile choice: the huge-page control studies found mode/threshold
+/// trade-offs that depend on workload shape and in several arms failed the
+/// per-cell RSS owner rule (P353 report `docs/perf/P353_G1_HUGE_PAGE_CONTROLS.md`,
+/// its board `docs/perf/p353/p353_board.md`, and the P358 report
+/// `docs/perf/P358_G1_AUTO_USABLE_PREFIX.md`), and none of that
+/// evidence measured `Profile` or either of its axes. Do not pick a
+/// profile because of huge-page expectations; configure the huge-page
+/// tuple or the runtime setter directly instead. As everywhere in this
+/// crate, the cited studies are named Linux G1 / direct-harness runs, not
+/// production measurements.
 #[cfg(feature = "alloc-decommit")]
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Profile {
@@ -159,8 +195,8 @@ impl Default for Profile {
 
 #[cfg(feature = "alloc-decommit")]
 impl Profile {
-    /// Both axes at `Default` — byte-identical to `SeferAlloc::new`.
-    /// Equivalent to [`Profile::new`].
+    /// Both axes at `Default` — the same effective settings as
+    /// `SeferAlloc::new`. Equivalent to [`Profile::new`].
     pub const DEFAULT: Self = Self::new();
 
     /// Construct a profile with both axes at their `production` defaults
