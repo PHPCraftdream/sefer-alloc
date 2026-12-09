@@ -44,6 +44,15 @@ pub use sefer_alloc_core::alloc_core::policy::large_thp::{
 #[cfg(feature = "alloc-core")]
 #[cfg(feature = "alloc-decommit")]
 pub use sefer_alloc_core::alloc_core::policy::large_thp_runtime::{ThpExtent, ThpOrigins};
+// Task #343 Stage B v1: runtime huge-page policy value types; the setter /
+// getter on `SeferAlloc` additionally gate on `alloc-global`, and the whole
+// mechanism is absent under `numa-aware`.
+#[cfg(feature = "alloc-core")]
+#[cfg(feature = "alloc-decommit")]
+#[cfg(not(feature = "numa-aware"))]
+pub use sefer_alloc_core::alloc_core::policy::large_thp_runtime::{
+    HugePagePolicy, HugePagePolicyError, HugePagePolicySnapshot,
+};
 #[cfg(feature = "alloc-core")]
 #[cfg(feature = "alloc-decommit")]
 pub use sefer_alloc_core::alloc_core::policy::{LargeCachePolicy, Profile, SmallPoolPolicy};

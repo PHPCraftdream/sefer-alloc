@@ -5,6 +5,7 @@ use crate::policy::large_thp::large_thp_request_group::LargeThpRequestGroup;
 use crate::policy::large_thp::{LargeThpGradient, LargeThpShare};
 use crate::policy::large_thp_observation::large_thp_control_selector::LargeThpControlSelector;
 use crate::policy::large_thp_runtime::large_thp_cadence::LargeThpCadence;
+use crate::policy::large_thp_runtime::runtime_policy::ThpPolicyRuntime;
 use crate::policy::large_thp_runtime::thp_budget_ledger::ThpBudgetLedger;
 use crate::policy::large_thp_runtime::thp_cadence_cell::ThpCadenceCell;
 use crate::policy::large_thp_runtime::thp_learning_cell::ThpLearningCell;
@@ -145,6 +146,12 @@ static FRESH_ADVICE_SUBMITTED_BYTES: [AtomicU64; 2] = [const { AtomicU64::new(0)
 /// being published). Backs `AllocStats::thp_tuple_conflicts`.
 static THP_TUPLE_CONFLICTS: AtomicU64 = AtomicU64::new(0);
 
+/// Control observations whose saved policy version no longer matches the
+/// current runtime-policy version (task #343 Stage B): the token is retained
+/// and the observation is declined — the learner and the ledger are never
+/// reset. Independent wrapping diagnostic, never gating allocator behavior.
+static STALE_POLICY_OBSERVATIONS: AtomicU64 = AtomicU64::new(0);
+
 /// Process-wide large-THP tuple state; first publication wins.
 pub struct ThpRuntime;
 
@@ -207,9 +214,31 @@ impl ThpRuntime {
         note_group_counter(&CONTROL_PREMISE_FAILURES, group_index(request_size), 1);
     }
 
-    /// Record a valid observation and its resident/sample page totals.
+    /// Record a valid observation using the first-config gradient. This
+    /// three-argument API is retained for Stage-A callers; Stage-B consumers
+    /// with a token must use `note_valid_observation_with_gradient`.
     #[allow(dead_code)]
     pub fn note_valid_observation(request_size: usize, resident_pages: u64, sampled_pages: u64) {
+        let gradient = Self::current().gradient;
+        Self::note_valid_observation_with_gradient(
+            request_size,
+            resident_pages,
+            sampled_pages,
+            &gradient,
+        );
+    }
+
+    /// Record a valid observation and its resident/sample page totals,
+    /// training with exactly `gradient` resolved for the observation's policy
+    /// version. Runtime-token consumers must pass the coherent policy's
+    /// gradient, never the first-config gradient after publication.
+    #[allow(dead_code)]
+    pub fn note_valid_observation_with_gradient(
+        request_size: usize,
+        resident_pages: u64,
+        sampled_pages: u64,
+        gradient: &LargeThpGradient,
+    ) {
         let Some(observation) = ThpLearningCell::observation(resident_pages, sampled_pages) else {
             Self::note_observation_error(request_size);
             return;
@@ -218,7 +247,7 @@ impl ThpRuntime {
         note_group_counter(&CONTROL_VALID_OBSERVATIONS, group, 1);
         note_group_counter(&CONTROL_RESIDENT_PAGES, group, resident_pages);
         note_group_counter(&CONTROL_SAMPLED_PAGES, group, sampled_pages);
-        let prior = LEARNERS[group].try_observe_with_prior(&Self::current().gradient, observation);
+        let prior = LEARNERS[group].try_observe_with_prior(gradient, observation);
         match prior {
             Some(prior) => {
                 note_group_counter(&LEARNING_APPLIED, group, 1);
@@ -254,12 +283,16 @@ impl ThpRuntime {
             .bounded_share(gradient)
     }
 
-    /// Per-group e/m/share from one coherent pair, followed by independent
+    /// Per-group e/m/share from one coherent estimator pair, followed by independent
     /// applied/dropped diagnostic loads. The whole array is not a snapshot;
-    /// closure checks require quiescence after joining workers.
+    /// closure checks require quiescence after joining workers. Share uses
+    /// `ThpPolicyRuntime::snapshot().policy().gradient_value()`: the effective
+    /// config tuple's gradient at version 0, otherwise the runtime tuple's
+    /// gradient. This public diagnostic may retry a policy snapshot and is
+    /// outside the allocator path.
     #[cfg(feature = "bench-internals")]
     pub fn learning_telemetry() -> [[u64; 5]; CONTROL_GROUP_COUNT] {
-        let gradient = Self::current().gradient;
+        let gradient = ThpPolicyRuntime::snapshot().policy().gradient_value();
         let mut result = [[0; 5]; CONTROL_GROUP_COUNT];
         for group in 0..CONTROL_GROUP_COUNT {
             let estimator = LEARNERS[group].snapshot();
@@ -298,6 +331,16 @@ impl ThpRuntime {
     /// group and never out of bounds.
     #[allow(dead_code)]
     pub fn note_realloc_invalidated_by_token(token: u64, request_size: usize) {
+        // Task #343 Stage B: the token carries the policy version of the
+        // reservation that produced it in the high bits. Decode the legacy
+        // token; decline the whole attribution when the observation's saved
+        // policy version no longer matches the current one (never reset the
+        // learner, never re-train under a different policy).
+        let (version, token) = ThpPolicyRuntime::decode_observation_token(token);
+        if !ThpPolicyRuntime::observation_is_current(version) {
+            Self::note_stale_policy_observation();
+            return;
+        }
         if (1..=6).contains(&token) {
             // The token encodes group + 1 (success) or group + 9 (failed premise);
             // subtracting the offset yields the original group index directly.
@@ -307,6 +350,40 @@ impl ThpRuntime {
         } else {
             Self::note_observation_error(request_size);
         }
+    }
+
+    /// Account one remote-reclaim observation token (Stage B decode
+    /// included): a stale-policy observation is declined (counted, never
+    /// re-trained; the learner and the ledger are never reset); otherwise
+    /// the legacy token keeps the pre-Stage-B invalidation accounting.
+    pub fn note_remote_reclaim_token(token: u64, request_size: usize) {
+        let (version, token) = ThpPolicyRuntime::decode_observation_token(token);
+        if !ThpPolicyRuntime::observation_is_current(version) {
+            Self::note_stale_policy_observation();
+            return;
+        }
+        if (1..=6).contains(&token) {
+            Self::note_invalidated_observation(request_size);
+        } else if (9..=14).contains(&token) {
+            Self::note_premise_failure(request_size);
+        } else {
+            Self::note_observation_error(request_size);
+        }
+    }
+
+    /// Record a control observation declined because its saved policy
+    /// version differs from the current runtime-policy version (task #343
+    /// Stage B training rule). Diagnostic only.
+    #[allow(dead_code)]
+    pub fn note_stale_policy_observation() {
+        STALE_POLICY_OBSERVATIONS.fetch_add(1, Ordering::Relaxed);
+    }
+
+    /// Diagnostic counter of policy-version-stale observations (one Relaxed
+    /// load). Independent, never gating allocator behavior.
+    #[allow(dead_code)]
+    pub fn stale_policy_observations() -> u64 {
+        STALE_POLICY_OBSERVATIONS.load(Ordering::Relaxed)
     }
 
     /// Record an observation error.

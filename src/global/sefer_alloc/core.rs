@@ -322,6 +322,52 @@ impl SeferAlloc {
     }
 }
 
+// Task #343 Stage B v1: the process-wide runtime huge-page policy setter /
+// getter. No user callback exists anywhere in this design: the setter
+// publishes a whole versioned policy value, and only FRESH Large
+// reservations (the `advise_fresh_large` path) read a coherent snapshot.
+// The value types re-export from the crate root; the mechanism is absent
+// under `numa-aware` and without `alloc-decommit`.
+#[cfg(all(
+    feature = "alloc-global",
+    feature = "alloc-decommit",
+    not(feature = "numa-aware")
+))]
+impl SeferAlloc {
+    /// Publish `policy` process-wide as the next runtime huge-page policy
+    /// and return its version. Versions start at 1, increase by exactly one
+    /// per accepted publication and never wrap: exhausting the version range
+    /// returns `HugePagePolicyError::VersionExhausted` without publishing.
+    ///
+    /// A publication affects NEW fresh Large reservations only: existing
+    /// mappings, their VMA advice and their ledger charges are never
+    /// revisited, and the budget ledger is never reset — a reservation's
+    /// budget is taken from ITS OWN snapshot. The first-config write-once
+    /// tuple (`LargeCacheConfig` THP knobs) and its
+    /// `thp_tuple_conflicts` accounting are untouched and separate: a setter
+    /// that wins before the first config keeps its value; the first config
+    /// still performs its existing first-config accounting.
+    ///
+    /// There is NO user callback in this design; the setter never allocates
+    /// and never calls into the allocator.
+    pub fn set_huge_page_policy(
+        policy: crate::alloc_core::HugePagePolicy,
+    ) -> Result<u64, crate::alloc_core::HugePagePolicyError> {
+        sefer_alloc_core::alloc_core::policy::large_thp_runtime::runtime_policy::ThpPolicyRuntime::set(
+            &policy,
+        )
+    }
+
+    /// The current coherent policy snapshot. `snapshot.version() == 0`
+    /// distinguishes "the runtime setter has never published" (the process
+    /// is on its first-config tuple / defaults) from any runtime
+    /// publication (`>= 1`). This getter never exposes the internal
+    /// SkipAdvice outcome and never touches the allocation path.
+    pub fn huge_page_policy() -> crate::alloc_core::HugePagePolicySnapshot {
+        sefer_alloc_core::alloc_core::policy::large_thp_runtime::runtime_policy::ThpPolicyRuntime::snapshot()
+    }
+}
+
 impl Default for SeferAlloc {
     fn default() -> Self {
         Self::new()
