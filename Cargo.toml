@@ -446,7 +446,7 @@ large-cache-extended = ["alloc-decommit", "sefer-policy?/large-cache-extended", 
 # by half of its excess over the base each quiet decay interval, and never
 # exceeds the heap's recent peak of live Large bytes; the extension grows to
 # 248 slots (256 in total). Included in `production`.
-large-cache-adaptive = ["large-cache-extended", "sefer-segment?/large-cache-adaptive", "sefer-alloc-core?/large-cache-adaptive"]
+large-cache-adaptive = ["large-cache-extended", "sefer-segment?/large-cache-adaptive", "sefer-alloc-core?/large-cache-adaptive", "sefer-registry?/large-cache-adaptive"]
 small-pool-adaptive = ["alloc-decommit", "sefer-policy?/small-pool-adaptive", "sefer-segment?/small-pool-adaptive", "sefer-alloc-core?/small-pool-adaptive", "sefer-registry?/small-pool-adaptive"]
 # Task #282: under `small-pool-adaptive`, the small-pool retention target
 # ceiling adapts up to the adaptive defaults of 64 segments / 256 MiB; the
