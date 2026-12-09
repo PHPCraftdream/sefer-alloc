@@ -1,13 +1,69 @@
-name: g1-leafpool-paired
+name: p366-realloc-counters-slot
 
-# Sidecar leaf chunks on a hosted Linux runner (#238, source A): the class-code tables of the G1 growth scenarios were
-# taken from glibc malloc in 4 KiB chunks and first touched at 4 KiB (docs/perf/P237_G1_LINUX_ATTRIBUTION.md section
-# 3.1). Leaf chunks with index `POOL_FROM_CHUNK` or higher now come from a process-wide pool of 2 MiB slabs advised
-# MADV_HUGEPAGE. This workflow builds the judge once per value of that constant (rewritten in the runner's working
-# copy only): `b` = usize::MAX (pool off), `p16` and `p4` (the shipped value). Arms `b`, `p16`, `p4`, `ctl` (the `b`
-# binary again: the noise floor) and `mi` (mimalloc) run in a rotated order per scenario and repetition, one process per
-# run. Manual only (`workflow_dispatch`); no source change is committed; the raw JSON lines are uploaded. The measured
-# run of docs/perf/P253_G1_LEAFPOOL_LINUX.md used this file's steps from the branch that introduced the pool.
+# Task #366 DRAFT measurement slot (steps 3-4) — measurement only, manual
+# dispatch. Throwaway slot file living under docs/perf/ (NOT .github, NOT a
+# merged CI gate, NOT for merging as-is).
+#
+# What it measures: the G1 wild judge built ONCE per job with the EXACT
+# diagnostic features `production internals bench-internals` — the
+# conjunction that compiles the passive `SeferAlloc::dbg_realloc_counters()`
+# accessors (all eight realloc observability counters) and the `sefer_rm1` THP
+# arm. One scenario per matrix cell, one arm per record:
+#   - realloc_x2_cold : P337 cold x2 chain, 16 steps, 64 B -> 4 MiB
+#     (`realloc-x2-4mib-copied` geometry), no warm-up;
+#   - realloc_x2_warm : the same timed chain preceded by ONE FULL untimed
+#     warm-up chain (P337 `*-warm` semantics: geometric x2 64 B -> 1 MiB, no
+#     canary writes, final block freed). The warm-up runs OUTSIDE the timed
+#     region and OUTSIDE the measurement counter/advice window: the counter
+#     baseline and the fresh-advice baseline are taken AFTER the warm-up,
+#     immediately before the timer; the THP config baseline stays before the
+#     warm setup (config verification covers the whole process);
+#   - realloc_x1p25   : the P337 x1.25 chain, 32 steps, 64 B -> 96,256 B
+#     (verified endpoint of the `realloc-x1p25-1mib-copied` geometry — the
+#     chain never reaches 1 MiB inside the 32-step cap). The whole chain is
+#     BELOW the rm1 1 MiB advice minimum, so fresh THP advice is documented
+#     NOT-APPLICABLE there (`realloc_advice_applicable:false`): its zero
+#     advice count is expected and is NOT treated as evidence of activation
+#     or its absence. The actual counts are still reported — no fabricated
+#     positives.
+#
+# Arms: `sefer` (default config), `sefer_rm1` (P337 rm1 config: Always @ min
+# 1 MiB, PayloadPrefix extent, ReallocMoveOnly origins) and `mi` (mimalloc).
+#
+# Fail-closed activation oracle: on the `sefer_rm1` x2 cold/warm cells, a
+# successful Large ReallocMove-origin move (realloc_counters[3] delta) AND a
+# realloc_move fresh-advice attempt must BOTH be > 0; if either is zero the
+# judge exits with code 2 BEFORE any JSON and the job fails. There is no
+# fallback and no unverified rm1 x2 run.
+#
+# Per-record report: every JSON line carries `ops`, `elapsed_ns` (time),
+# `peak_rss`, and the `realloc_` prefixed counter deltas — for the Sefer arms
+# ALL EIGHT counters (realloc_calls, realloc_inplace,
+# realloc_move_dest_small, realloc_move_dest_large_realloc_move,
+# realloc_move_dest_large_alloc, realloc_move_bytes,
+# realloc_move_origin_realloc_move, realloc_move_origin_alloc), `null` for `mi` —
+# plus `realloc_advice_attempts` (the fresh-advice `realloc_move.attempts`
+# delta over the SAME window) and `realloc_advice_applicable`. The
+# counter/advice delta window starts immediately BEFORE the timed region and
+# is read AFTER the timer stops.
+#
+# Instrumentation: the binary is built WITH `bench-internals`, so the
+# reported times INCLUDE the instrumentation overhead. This slot reports
+# instrumented behavior; it does NOT promise uninstrumented performance.
+#
+# Duration estimate (honest aggregate, NOT one job's wall time): the matrix
+# is 3 scenarios x 3 arms = 9 jobs, each running 1 smoke launch + 5 measured
+# repetitions = 54 launches total (9 smoke + 45 measured), each a fresh
+# process running one chain of 16 or 32 reallocs (microseconds of timed work;
+# per-launch wall time is dominated by process startup and telemetry). The
+# 54 launches together contribute well under a minute of wall time. The
+# dominant cost is per-job: each of the 9 jobs does its own checkout,
+# toolchain setup and ONE release build of the judge (roughly 5-15 minutes
+# per job), so the AGGREGATE runner time across the 9 jobs is roughly
+# 9 x 6-17 min ~= 55-155 runner minutes (plus per-job setup overhead) —
+# spread across 9 parallel jobs this is ~6-17 minutes of wall time each,
+# so a 60-minute per-job timeout has ample headroom. Do not report the
+# aggregate as 5-15 minutes: that is ONE build, not nine.
 
 on:
   workflow_dispatch:
@@ -16,65 +72,166 @@ permissions:
   contents: read
 
 jobs:
-  sweep:
-    name: G1 leaf pool, paired rotation (Linux)
+  p366:
+    name: "P366 ${{ matrix.scenario }} / ${{ matrix.arm }} (draft)"
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        scenario: [realloc_x2_cold, realloc_x2_warm, realloc_x1p25]
+        arm: [sefer, sefer_rm1, mi]
+    env:
+      OUT: target/p366-slot/${{ matrix.scenario }}-${{ matrix.arm }}
     steps:
       - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@stable
       - name: Record the machine
         run: |
-          uname -a
-          nproc
-          grep -m1 'model name' /proc/cpuinfo
-          grep -E 'MemTotal|MemAvailable' /proc/meminfo
-          cat /sys/kernel/mm/transparent_hugepage/enabled || true
-          cat /sys/kernel/mm/transparent_hugepage/defrag || true
-          git rev-parse HEAD
-      - name: Build one binary per pool threshold
+          mkdir -p "$OUT"
+          {
+            echo "git HEAD: $(git rev-parse HEAD)"
+            echo "rustc: $(rustc --version)"
+            echo "cpu: $(grep -m1 'model name' /proc/cpuinfo | cut -d: -f2- | sed 's/^ *//') ($(nproc) logical cores)"
+            echo "THP enabled: $(cat /sys/kernel/mm/transparent_hugepage/enabled || true)"
+            echo "THP defrag: $(cat /sys/kernel/mm/transparent_hugepage/defrag || true)"
+            echo "MemTotal: $(grep -m1 MemTotal /proc/meminfo)"
+          } | tee "$OUT/machine.txt"
+      - name: Build the judge once (exact diagnostic features)
         run: |
-          mkdir -p target/g1-leafpool-paired/bin
-          C=crates/core/sefer-segment/src/segment/remote_bitmap/sidecar_bitmap/leaf_classes.rs
-          grep -n 'POOL_FROM_CHUNK: usize = 4; // SWEEP' "$C"
-          for spec in "b:usize::MAX" "p16:16" "p4:4"; do
-            label=${spec%%:*}; val=${spec#*:}
-            sed -i "s/POOL_FROM_CHUNK: usize = [A-Za-z0-9:_]*; \/\/ SWEEP/POOL_FROM_CHUNK: usize = $val; \/\/ SWEEP/" "$C"
-            grep -n '// SWEEP' "$C" | tee "target/g1-leafpool-paired/value-$label.txt"
-            grep -q "POOL_FROM_CHUNK: usize = $val; // SWEEP" "$C"
-            cargo build --release --example g1_wild_judge --features production
-            cp target/release/examples/g1_wild_judge "target/g1-leafpool-paired/bin/v$label"
-          done
-          git status --short
-          sha256sum target/g1-leafpool-paired/bin/* | tee target/g1-leafpool-paired/bin.sha256
-      - name: Paired rotation
+          set -euo pipefail
+          cargo build --release --example g1_wild_judge --features "production internals bench-internals"
+      - name: Smoke the cell (exit 2 here means the fail-closed rm1 oracle failed)
         run: |
-          out=target/g1-leafpool-paired/raw.jsonl
-          B=target/g1-leafpool-paired/bin
-          scs=(grow64 grow1k growmix regrow wild phase)
-          labels=(b p16 p4 ctl mi)
-          for rep in 1 2 3 4 5 6 7 8 9; do
-            for si in 0 1 2 3 4 5; do
-              sc=${scs[$si]}
-              for k in 0 1 2 3 4; do
-                label=${labels[$(( (rep + si + k) % 5 ))]}
-                case "$label" in
-                  b|p16|p4) cmd="$B/v$label $sc sefer 1 1" ;;
-                  ctl) cmd="$B/vb $sc sefer 1 1" ;;
-                  mi) cmd="$B/vb $sc mi 1 1" ;;
-                esac
-                $cmd | sed "s/^{/{\"rep\":$rep,\"label\":\"$label\",/" >> "$out"
-              done
-            done
-            echo "repetition $rep done: $(wc -l < "$out") lines"
+          set -euo pipefail
+          target/release/examples/g1_wild_judge "${{ matrix.scenario }}" "${{ matrix.arm }}" 1 1 \
+            > "$OUT/smoke.json" 2> "$OUT/smoke.err"
+          head -c 700 "$OUT/smoke.json"
+      - name: Measured launches (5 repetitions, one scenario per cell)
+        run: |
+          set -euo pipefail
+          B=target/release/examples/g1_wild_judge
+          out="$OUT/records.jsonl"
+          : > "$out"
+          for rep in 1 2 3 4 5; do
+            if ! "$B" "${{ matrix.scenario }}" "${{ matrix.arm }}" "$((rep * 7 + 3))" 1 \
+                 > "$OUT/one.json" 2> "$OUT/one.err"; then
+              echo "launch failed (exit 2 includes the fail-closed rm1 oracle): rep=$rep" >&2
+              cat "$OUT/one.err" >&2
+              exit 1
+            fi
+            sed "s/^{/{\"rep\":$rep,\"scenario\":\"${{ matrix.scenario }}\",\"arm\":\"${{ matrix.arm }}\",/" \
+              "$OUT/one.json" >> "$out"
           done
+          cat "$out"
+      - name: Summarize the cell (markdown table, fail-closed validation)
+        run: |
+          set -euo pipefail
+          # Per-matrix-cell reducer: reads records.jsonl, validates, prints and
+          # writes a markdown table (one row per rep) with all eight counter
+          # fields, advice attempts, realloc_wall_ns and peak_rss. The file is
+          # picked up by the artifact upload step below. Fail-closed: wrong
+          # row count, missing/non-numeric/negative counters, or a sefer_rm1
+          # x2 launch whose record evidence shows move==0 or applicable
+          # advice==0 fails the job (the judge already exits on the oracle;
+          # the reducer re-validates the written records independently).
+          python3 -B -I - "$OUT/records.jsonl" "$OUT/summary.md" <<'PY'
+          import json, sys
+
+          src, dst = sys.argv[1], sys.argv[2]
+          COUNTS = [
+              "realloc_calls",
+              "realloc_inplace",
+              "realloc_move_dest_small",
+              "realloc_move_dest_large_realloc_move",
+              "realloc_move_dest_large_alloc",
+              "realloc_move_bytes",
+              "realloc_move_origin_realloc_move",
+              "realloc_move_origin_alloc",
+          ]
+          NUMERIC = COUNTS + ["realloc_advice_attempts", "realloc_wall_ns"]
+
+          def die(msg):
+              sys.exit(f"p366 summary: {msg}")
+
+          rows = []
+          with open(src, encoding="utf-8") as f:
+              for lineno, line in enumerate(f, 1):
+                  line = line.strip()
+                  if not line:
+                      continue
+                  try:
+                      r = json.loads(line)
+                  except json.JSONDecodeError as e:
+                      die(f"line {lineno}: invalid JSON: {e}")
+                  rep = r.get("rep")
+                  rc = r.get("realloc_counters")
+                  if not isinstance(rc, dict):
+                      die(f"rep={rep}: missing realloc_counters object")
+                  vals = {}
+                  for k in NUMERIC:
+                      if k not in rc:
+                          die(f"rep={rep}: missing required key realloc_counters.{k}")
+                      v = rc[k]
+                      if v is not None and (not isinstance(v, (int, float)) or isinstance(v, bool) or v < 0):
+                          die(f"rep={rep}: realloc_counters.{k} must be a nonnegative number, got {v!r}")
+                      vals[k] = v
+                  if not isinstance(rc.get("realloc_advice_applicable"), bool):
+                      die(f"rep={rep}: realloc_advice_applicable must be a boolean")
+                  vals["realloc_advice_applicable"] = rc["realloc_advice_applicable"]
+                  for k in ("rep", "scenario", "arm", "peak_rss"):
+                      if r.get(k) is None:
+                          die(f"line {lineno}: missing {k}")
+                  if not isinstance(r["peak_rss"], (int, float)) or isinstance(r["peak_rss"], bool) or r["peak_rss"] < 0:
+                      die(f"rep={rep}: peak_rss must be a nonnegative number")
+                  rows.append((r["rep"], r["scenario"], r["arm"], vals, r["peak_rss"]))
+
+          if len(rows) != 5:
+              die(f"expected exactly 5 records, got {len(rows)}")
+          rows.sort(key=lambda t: t[0])
+          arm, scenario = rows[0][2], rows[0][1]
+          if any(a != arm for _, _, a, _, _ in rows) or any(s != scenario for _, s, _, _, _ in rows):
+              die("records from more than one cell in records.jsonl")
+
+          # Task #366 rm1 x2 activation evidence: every launch's record must
+          # show a successful Large ReallocMove-origin move AND applicable,
+          # nonzero advice attempts. (Not applicable on x1.25: advice is
+          # documented NOT-APPLICABLE below the rm1 1 MiB advice minimum.)
+          if arm == "sefer_rm1" and scenario in ("realloc_x2_cold", "realloc_x2_warm"):
+              for rep, _, _, vals, _ in rows:
+                  if vals["realloc_move_dest_large_realloc_move"] is None:
+                      die(f"rep={rep}: sefer_rm1 x2 record has null move counter")
+                  if not vals["realloc_move_dest_large_realloc_move"] > 0:
+                      die(f"rep={rep}: sefer_rm1 x2 activation evidence missing: 0 Large ReallocMove-origin moves")
+                  if vals["realloc_advice_applicable"] is not True:
+                      die(f"rep={rep}: sefer_rm1 x2 activation evidence missing: realloc_advice_applicable is not true")
+                  if vals["realloc_advice_attempts"] is None or not vals["realloc_advice_attempts"] > 0:
+                      die(f"rep={rep}: sefer_rm1 x2 activation evidence missing: no applicable realloc_move advice attempts")
+
+          def cell(v):
+              return "null" if v is None else str(v)
+
+          lines = [
+              f"# P366 summary: {scenario} / {arm} (5 reps)",
+              "",
+              "| rep | " + " | ".join(COUNTS) + " | realloc_advice_attempts | realloc_advice_applicable | realloc_wall_ns | peak_rss |",
+              "|---|" + "---|" * (len(COUNTS) + 4),
+          ]
+          for rep, _, _, vals, peak_rss in rows:
+              lines.append(
+                  f"| {rep} | "
+                  + " | ".join(cell(vals[k]) for k in COUNTS)
+                  + f" | {cell(vals['realloc_advice_attempts'])} | {str(vals['realloc_advice_applicable']).lower()} | {vals['realloc_wall_ns']} | {peak_rss} |"
+              )
+          table = "\n".join(lines) + "\n"
+          with open(dst, "w", encoding="utf-8") as f:
+              f.write(table)
+          print(table)
+          PY
       - name: Upload the raw evidence
         if: always()
         uses: actions/upload-artifact@v6
         with:
-          name: g1-leafpool-paired-${{ github.run_id }}
-          path: |
-            target/g1-leafpool-paired/raw.jsonl
-            target/g1-leafpool-paired/value-*.txt
-            target/g1-leafpool-paired/bin.sha256
+          name: p366-slot-${{ matrix.scenario }}-${{ matrix.arm }}
+          path: target/p366-slot/
           retention-days: 30
