@@ -17,6 +17,10 @@ runs:
     # does not exist.
       # ci-default-shell: preserve original implicit runner shell
       shell: pwsh
+    - name: huge page policy runtime (production, Windows)
+      if: ${{ !cancelled() }}
+      run: cargo test --locked -j 1 --features "production internals bench-internals" --test huge_page_policy_runtime -- --test-threads=1
+      shell: bash
     - name: b4-30 first-alloc stack budget (production internals, windows)
       if: ${{ !cancelled() }}
       env:

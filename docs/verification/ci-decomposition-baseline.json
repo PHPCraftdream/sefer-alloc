@@ -195,12 +195,12 @@
     {
       "id": "test-windows",
       "metadata": "84448d4d595d97d33c7d1b6321b1c0d2ebefd1e1574559476b170cbdc6e479a7",
-      "steps": "b927ca4b83b5c0fa38a62259ff786f40377d2932ef8addc8ffd9cd072ec76ad3"
+      "steps": "9da01dda38f6e18a0837e0d91aaea3ff071633a7a8020b023afecb0d881139b6"
     },
     {
       "id": "test-macos",
       "metadata": "c4f2c6db7cc292f859737dbddbc9eccb2b1332ec7985d443f7f0e8c56b880c71",
-      "steps": "e6d511e9cc8155b6e0dead2f3c92cad0fae743c0d88e3bff203c044aca1b38d8"
+      "steps": "fcd756d1289a440a28b0d5aaf7b60d37adf931f8e6d6b0252154f8927af873dd"
     },
     {
       "id": "test-workspace",
