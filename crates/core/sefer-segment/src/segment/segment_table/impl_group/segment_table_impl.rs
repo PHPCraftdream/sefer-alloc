@@ -827,14 +827,64 @@ impl SegmentTable {
         // N9: same read-only memo check as `canonical_base_of_mut` (no fill
         // possible under `&self`; the miss path is unchanged).
         // Single compare: EMPTY encoding can never match (see mut variant).
+        // Task #362: diagnostic bumps, no-ops unless the diagnostic is active; result unchanged.
+        #[cfg(feature = "bench-internals")]
+        crate::support::counters_impl::lookup_diag::bump_canonical_call();
+        #[cfg(feature = "bench-internals")]
+        crate::support::counters_impl::flush_lookup_diag::record_canonical_call();
         if self.last_key == base.addr() {
             return Some(self.last_root);
         }
+        #[cfg(feature = "bench-internals")]
+        crate::support::counters_impl::lookup_diag::bump_memo_miss();
+        #[cfg(feature = "bench-internals")]
+        crate::support::counters_impl::flush_lookup_diag::record_memo_miss();
         let idx = Self::cache_index(base);
         let (cached_key, cached_root) = self.own_cache[idx];
         if cached_key == base.addr() {
             return Some(cached_root);
         }
+        #[cfg(feature = "bench-internals")]
+        crate::support::counters_impl::lookup_diag::bump_own_cache_miss();
+        #[cfg(feature = "bench-internals")]
+        crate::support::counters_impl::flush_lookup_diag::record_own_cache_miss();
+        // Task #362: read-only bank probe classifying the fallback; result unchanged.
+        #[cfg(feature = "bench-internals")]
+        let bank_probe_hit =
+            crate::support::counters_impl::lookup_diag::classify_bank_probe(|| {
+                self.bank_find(base.addr())
+            });
+        #[cfg(feature = "bench-internals")]
+        // Task #362: the non-inlined helper runs ONLY on a flush-window bank
+        // hit (`is_scoped`), so its Callgrind self-Ir/call count exclusively
+        // covers flush-window bank hits, matching `flush_hash_find_bank_probe`
+        // from the same run; other bank hits call `hash_find` directly.
+        let root =
+            if bank_probe_hit && crate::support::counters_impl::flush_lookup_diag::is_scoped() {
+                Self::hash_find_after_bank_probe_hit(self, base)
+            } else {
+                self.hash_find(base)
+            };
+        #[cfg(not(feature = "bench-internals"))]
+        let root = self.hash_find(base);
+        #[cfg(feature = "bench-internals")]
+        crate::support::counters_impl::lookup_diag::bump_hash_find(bank_probe_hit);
+        #[cfg(feature = "bench-internals")]
+        crate::support::counters_impl::flush_lookup_diag::record_hash_find(bank_probe_hit);
+        root
+    }
+
+    /// Task #362 (bench-internals ONLY): measurement shim for the bank-hit +
+    /// flush-window case of `canonical_base_of` (see the dispatch there).
+    /// Exactly one `hash_find(base)`, result verbatim — no duplicate lookup,
+    /// no changed result, no mutation (`&self`). `#[inline(never)]` is
+    /// REQUIRED so Callgrind attributes this subset to a distinct function
+    /// symbol, measuring `hash_find` self Ir on exactly the flush-window
+    /// bank-probe-hit keys. Not compiled on normal builds (unchanged); actual
+    /// Ir measurement needs an owner CI Callgrind run (NOT done here).
+    #[cfg(feature = "bench-internals")]
+    #[inline(never)]
+    fn hash_find_after_bank_probe_hit(&self, base: *mut u8) -> Option<*mut u8> {
         self.hash_find(base)
     }
 

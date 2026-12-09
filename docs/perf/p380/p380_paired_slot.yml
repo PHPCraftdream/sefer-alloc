@@ -1,0 +1,408 @@
+name: g1-leafpool-paired
+
+# P380 PAIRED slot draft (task #380, G1 small-size gap study) — THROWAWAY
+# documentation slot in docs/perf/p380/. NEVER committed to .github/workflows/
+# as a live workflow. Measurement only: no allocator code, default or feature
+# change is made by this slot.
+#
+# Owns the PAIRED TIMED campaign and the BENCH-INTERNALS DIAGNOSTIC pass (and
+# with it ALL section 2.7 diagnostic counters — timed and flush_* keys alike —
+# which the profiler-only slot docs/perf/p380/p380_profile_slot.yml does not
+# own and does not emit). Parity threshold, sefer/mi 95%
+# upper bound <= 1.1 plus RSS guard <= +10% OR +64 MiB.
+#
+# FEATURES (exact strings):
+#   - TIMED pass — plain build, features exactly "production internals",
+#     shipped release profile, NO RUSTFLAGS. The judge needs alloc_core
+#     module internals (the `internals` feature enables
+#     sefer-alloc-core/internals) so the study's code paths build at all;
+#     NO bench-internals here: it only gates activation counters, and the
+#     timed cohort must stay free of instrumentation.
+#   - DIAGNOSTIC pass — a SEPARATE build with features exactly
+#     "production internals bench-internals", its own binary, its own
+#     rotation, NEVER used in the timed rotation and never mixed with the
+#     timed numbers (the P320/P324 lesson: instrumentation inside the timed
+#     region moved `wild` by up to ~15% on AMD;
+#     docs/perf/P324B_G1_JUDGE_INTEL_AND_REPEATS.md). Diagnostic JSON keys
+#     are read AFTER the timed region ends (from the emitted record,
+#     outside the timer).
+#
+# DIAGNOSTIC KEYS (EXACT schema, asserted per record — study doc section 2.7;
+# source examples/g1_wild_judge/enabled.rs):
+#   lane_second_chance, tier1_hits, tier1_misses            (existing WILD-2)
+#   canonical_calls, canonical_memo_misses,
+#   canonical_own_cache_misses, hash_find_fallback,
+#   hash_find_bank_probe, bank_find_calls, bank_find_hits,
+#   bank_chance                                             (task #362,
+#     mechanism-wide PER-THREAD per-run window: aggregates EVERY
+#     canonical_base_of/bank_find caller on the thread)
+#   flush_canonical_calls, flush_memo_misses,
+#   flush_own_cache_misses, flush_bank_probe_calls,
+#   flush_bank_probe_hits, flush_hash_find_bank_probe,
+#   flush_hash_find_fallback                                (task #362,
+#     FLUSH-SPECIFIC per-thread window: only the magazine flush candidate
+#     lookup — the judge resets it BEFORE the timer and takes it strictly
+#     AFTER the timer; source: examples/g1_wild_judge/enabled.rs,
+#     crates/core/sefer-segment/src/support/facade/flush_lookup_diag.rs)
+#   canonical_bank_diag_scope, refill_discovery_scope       (explicit scope
+#     labels: per_thread_per_run_window vs process_wide_since_process_start)
+#   refill_events, discovery_scans  (existing PROCESS-WIDE counters,
+#     accumulated since process start; discovery_scans is the B4_U31
+#     DISCOVERY-SIDECAR scan count ONLY, NOT all find_segment_with_free
+#     invocations)
+# NO blocks-flushed counter, NO flush_class_internal call-count counter, NO
+# free_magazine_park/free_magazine_full counters, and NO total-discovery
+# counter exist or are added. The flush_* keys are the only flush-scoped
+# diagnostics: flush_hash_find_bank_probe counts DISPLACED hash_find calls
+# that hit the bank (bank hits); flush_hash_find_fallback counts ORDINARY
+# NON-HIT fallback hash_find probes — it is NOT a displaced-call count.
+# All are ACTIVATION counts only; no Ir/time cost is attributed to the
+# bank-hit ratio. PMU events are used only where a host exposes them and
+# are not part of the emitted JSON.
+# EXTRA HELPER (bench-internals only): the bank-hit `hash_find` of the
+# read-only diagnostic probe is routed through the distinct `#[inline(never)]`
+# shim `SegmentTable::hash_find_after_bank_probe_hit`
+# (crates/core/sefer-segment/src/segment/segment_table/impl_group/
+# segment_table_impl.rs). That WOULD let a Callgrind run on this diagnostic
+# build isolate the hit-set's per-call self Ir — but NO diag Callgrind run is
+# performed in either current slot, so the current report cost is UNKNOWN;
+#
+# SCOPE/LABELS CLARIFICATION (task #362): a scope-label lookup FALLBACK — i.e.
+# a lookup that does not match a bank entry — is an ORDINARY NON-HIT and is
+# counted by flush_hash_find_fallback; DISPLACED calls are the
+# flush_hash_find_bank_probe HIT count (bank hits). The flush_lookup helper
+# (crates/core/sefer-segment/src/support/facade/flush_lookup_diag.rs) would
+# also allow a bench-internals Callgrind pass to attribute per-call Ir on the
+# hit-path keys, but NO Callgrind diagnostic pass is measured in this slot;
+# if an owner ever runs one it is a separate, explicitly labelled pass, its
+# report result is not available yet, and NO cost conclusion is drawn here.
+#
+# RUNTIME FEASIBILITY (ESTIMATES ONLY — never run; timeout-minutes 60 is
+# the honest kill switch): timed pass 6 scenarios x 8 reps x 2 arms =
+# 96 launches at an assumed 2-20 s per launch ~= 3-32 min (typical ~7);
+# diagnostic pass 4 reps x 6 scenarios = 24 diag launches ~= 1-8 min;
+# builds + reduce ~= 2-6 min. Point estimate ~= 6-46 min, typical ~15 min;
+# the joint adverse tail (slow launches + slow builds) would breach 60 min,
+# and timeout-minutes: 60 is then an honest kill switch rather than an
+# optimistic guess.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  p380-paired:
+    name: P380 G1 paired timed + bench-internals diagnostics (Linux)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      SLOT: target/p380-paired
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Record the machine identity
+        run: |
+          mkdir -p "$SLOT"/{bin,raw,diag}
+          {
+            echo "git HEAD: $(git rev-parse HEAD)"
+            echo "rustc: $(rustc --version)"
+            echo "cpu: $(grep -m1 'model name' /proc/cpuinfo | cut -d: -f2- | sed 's/^ *//') ($(nproc) logical cores)"
+            echo "os: $(uname -srmo)"
+            echo "MemTotal: $(grep -m1 MemTotal /proc/meminfo)"
+          } | tee "$SLOT/machine.txt"
+
+      - name: Build the judge — plain (timed) and diag (bench-internals)
+        run: |
+          set -euo pipefail
+          # plain: shipped release profile, NO RUSTFLAGS, features exactly
+          # "production internals". alloc_core module internals are needed
+          # for the judge's study paths to build; bench-internals is NOT
+          # enabled so the timed cohort carries no instrumentation.
+          cargo build --release --example g1_wild_judge --features "production internals" \
+            --target-dir "$SLOT/plain-target"
+          cp "$SLOT/plain-target/release/examples/g1_wild_judge" "$SLOT/bin/plain"
+          # diag: features exactly "production internals bench-internals".
+          # Its own binary, NEVER used in the timed rotation.
+          cargo build --release --example g1_wild_judge --features "production internals bench-internals" \
+            --target-dir "$SLOT/diag-target"
+          cp "$SLOT/diag-target/release/examples/g1_wild_judge" "$SLOT/bin/diag"
+          git status --short | tee "$SLOT/status.txt"
+          sha256sum "$SLOT"/bin/plain "$SLOT"/bin/diag | tee "$SLOT/bin.sha256"
+          {
+            echo "plain binary sha256: $(sha256sum "$SLOT/bin/plain" | cut -d' ' -f1)"
+            echo "diag binary sha256:  $(sha256sum "$SLOT/bin/diag" | cut -d' ' -f1)"
+          } >> "$SLOT/machine.txt"
+
+      - name: Smoke all scenarios and arms (activation evidence before any campaign)
+        run: |
+          set -euo pipefail
+          B="$SLOT/bin"
+          for sc in grow64 growmix regrow wild phase large_dense; do
+            for arm in sefer mi; do
+              "$B/plain" "$sc" "$arm" 1 0.03125 > "$SLOT/smoke-$sc-$arm.txt" 2>&1 \
+                || { echo "smoke failed: $sc $arm"; exit 1; }
+              grep -a '^{' "$SLOT/smoke-$sc-$arm.txt" | head -c 600 || true
+              echo
+            done
+          done
+          # one diag launch: the bench-internals diagnostics keys must be
+          # present in the emitted JSON record (read OUTSIDE the timed region).
+          "$B/diag" grow64 sefer 1 0.03125 2>&1 | grep -a '^{' \
+            | head -c 900 | tee "$SLOT/diag-smoke.txt"
+
+      # ---------------------------------------------------------------------
+      # TIMED campaign — clean. plain binary, arms sefer + mi only, 8
+      # paired repetitions x 6 scenarios, ABBA/BAAB rotation, seed 1 scale 1.
+      # NO profiler, NO diagnostics on these launches.
+      # ---------------------------------------------------------------------
+      - name: Timed paired campaign (plain, sefer vs mi)
+        run: |
+          set -u
+          B="$SLOT/bin"
+          out="$SLOT/raw/raw.jsonl"
+          scs=(grow64 growmix regrow wild phase large_dense)
+          for rep in $(seq 1 8); do
+            for sc in "${scs[@]}"; do
+              # odd rep: sefer first; even rep: mi first (ABBA/BAAB balance)
+              if [ $((rep % 2)) -eq 1 ]; then arms=(sefer mi); else arms=(mi sefer); fi
+              for arm in "${arms[@]}"; do
+                "$B/plain" "$sc" "$arm" 1 1 > "$SLOT/one.json" 2> "$SLOT/one.err" \
+                  || { echo "launch failed rep=$rep sc=$sc arm=$arm"; head -c 300 "$SLOT/one.err"; exit 1; }
+                sed "s/^{/{\"pass\":\"timed\",\"rep\":$rep,\"scenario\":\"$sc\",\"arm\":\"$arm\",/" \
+                  "$SLOT/one.json" >> "$out"
+              done
+            done
+            echo "timed rep $rep done: $(wc -l < "$out") lines"
+          done
+          gzip -9f "$out"
+
+      # ---------------------------------------------------------------------
+      # DIAGNOSTIC pass — bench-internals binary (production internals
+      # bench-internals), its own rotation, never mixed with the timed
+      # cohort. Keys are read from the emitted record, outside the timer.
+      # ---------------------------------------------------------------------
+      - name: Diagnostic pass (bench-internals build, separate from timing)
+        run: |
+          set -u
+          B="$SLOT/bin"
+          out="$SLOT/diag/diag.jsonl"
+          scs=(grow64 growmix regrow wild phase large_dense)
+          for rep in $(seq 1 4); do
+            for sc in "${scs[@]}"; do
+              "$B/diag" "$sc" sefer 1 1 > "$SLOT/done.json" 2> "$SLOT/done.err" \
+                || { echo "diag launch failed rep=$rep sc=$sc"; exit 1; }
+              sed "s/^{/{\"pass\":\"diag\",\"rep\":$rep,\"scenario\":\"$sc\",\"arm\":\"sefer_diag\",/" \
+                "$SLOT/done.json" >> "$out"
+            done
+          done
+          gzip -9f "$out"
+
+      - name: Reduce timed + diagnostic records into the summary tables
+        if: always()
+        run: |
+          set -u
+          # Paired reducer: rows are paired by (scenario, rep) — NOT by arm
+          # key maps that can silently collapse to one row — each scenario
+          # cell must contain EXACTLY 8 paired sefer/mi record pairs with
+          # EQUAL `checksum` values (same workload), and each cell reports
+          # the paired log-ratio geometric mean with a 95% interval using
+          # Student-t with df = 7 (tcrit = 2.365; stated explicitly in the
+          # report). No pooling across scenarios.
+          python3 -B -I - "$SLOT" <<'PYEOF'
+          import glob, gzip, json, math, sys
+          slot = sys.argv[1]
+          TCrit_df7_95 = 2.365  # two-sided Student-t, df = 7
+          def load(p):
+              rows = []
+              op = gzip.open if p.endswith(".gz") else open
+              with op(p, "rt", encoding="utf8", errors="replace") as f:
+                  for line in f:
+                      line = line.strip()
+                      if line.startswith("{"):
+                          rows.append(json.loads(line))
+              return rows
+          timed, diag = [], []
+          for p in sorted(glob.glob(slot + "/raw/raw.jsonl*")):
+              timed += load(p)
+          for p in sorted(glob.glob(slot + "/diag/diag.jsonl*")):
+              diag += load(p)
+          scen = ["grow64", "growmix", "regrow", "wild", "phase", "large_dense"]
+          by_key = {}
+          for r in timed:
+              k = (r.get("scenario"), r.get("rep"))
+              by_key.setdefault(k, {})[r.get("arm")] = r
+          lines = ["# P380 paired-slot summary (generated in-slot)", "",
+                   "Paired by (scenario, rep); 95% interval = paired log-ratio",
+                   "geometric mean +/- t(7) * sd(log ratios)/sqrt(n) with n = 8",
+                   "enforced per cell (Student-t, df = 7, tcrit = 2.365).", "",
+                   "| scenario | paired reps | sefer ns/op geomean | mi ns/op geomean | ratio (sefer/mi) | 95% interval |",
+                   "|---|---:|---:|---:|---:|---|"]
+          errors = []
+          for sc in scen:
+              pairs = []
+              for rep in range(1, 9):
+                  pair = by_key.get((sc, rep), {})
+                  if "sefer" not in pair or "mi" not in pair:
+                      continue
+                  try:
+                      ns_s = float(pair["sefer"]["ns_per_op"])
+                      ns_m = float(pair["mi"]["ns_per_op"])
+                  except (KeyError, ValueError, TypeError):
+                      errors.append(f"{sc} rep {rep}: missing/invalid ns_per_op")
+                      continue
+                  cs, cm = pair["sefer"].get("checksum"), pair["mi"].get("checksum")
+                  if cs is None or cs != cm:
+                      errors.append(f"{sc} rep {rep}: checksum mismatch {cs} != {cm}")
+                      continue
+                  pairs.append((ns_s, ns_m))
+              if len(pairs) != 8:
+                  errors.append(f"{sc}: {len(pairs)} valid paired rows, expected exactly 8")
+              if not pairs:
+                  lines.append(f"| {sc} | {len(pairs)} | - | - | - | - |")
+                  continue
+              geo = lambda xs: math.exp(sum(math.log(x) for x in xs) / len(xs))
+              gs = geo([p[0] for p in pairs])
+              gm = geo([p[1] for p in pairs])
+              logs = [math.log(p[0] / p[1]) for p in pairs]
+              n = len(logs)
+              mean = sum(logs) / n
+              if n > 1:
+                  var = sum((x - mean) ** 2 for x in logs) / (n - 1)
+                  half = TCrit_df7_95 * math.sqrt(var / n)
+                  lo, hi = math.exp(mean - half), math.exp(mean + half)
+              else:
+                  lo = hi = math.exp(mean)
+              lines.append(f"| {sc} | {n} | {gs:.1f} | {gm:.1f} | "
+                           f"{gs / gm:.4f} | [{lo:.4f}; {hi:.4f}] (t, df={n - 1}) |")
+          lines += ["", "## Diagnostic pass (bench-internals build; separate from timing)",
+                    "Diagnostic keys observed per scenario (counts, verbatim from the records read outside the timer):", ""]
+          # Schema validation for the diag records (EXACT diagnostics schema,
+          # asserted per record — study doc section 2.7 / source
+          # examples/g1_wild_judge/enabled.rs):
+          #  - every REQUIRED (non-optional) counter key must be present
+          #    and be a non-negative integer;
+          #  - the two scope keys must be present and be strings with the
+          #    documented values;
+          #  - the base record fields present in every pass must be there.
+          # NO assertion is made for keys declared optional/not emitted
+          # (e.g. PMU counters).
+          diag_required_int = {
+              "lane_second_chance", "tier1_hits", "tier1_misses",
+              "canonical_calls", "canonical_memo_misses",
+              "canonical_own_cache_misses", "hash_find_fallback",
+              "hash_find_bank_probe", "bank_find_calls", "bank_find_hits",
+              "bank_chance",
+              "flush_canonical_calls", "flush_memo_misses",
+              "flush_own_cache_misses", "flush_bank_probe_calls",
+              "flush_bank_probe_hits", "flush_hash_find_bank_probe",
+              "flush_hash_find_fallback",
+              "refill_events", "discovery_scans",
+          }
+          diag_required_str = {
+              "canonical_bank_diag_scope": "per_thread_per_run_window",
+              "refill_discovery_scope": "process_wide_since_process_start",
+          }
+          diag_base_fields = ("ns_per_op", "ns_per_op_raw", "peak_rss",
+                              "end_rss", "checksum")
+          dseen = {}
+          dwin = {}  # per-scenario list of per-rep flush-window values
+                     # (flush_* counters are a per-thread PER-RUN window:
+                     # never summed across reps — each rep is its own run)
+          for r in diag:
+              scname, repn = r.get("scenario"), r.get("rep")
+              for k in sorted(diag_required_int):
+                  v = r.get(k)
+                  if v is None:
+                      errors.append(f"diag {scname} rep {repn}: missing required key {k}")
+                      continue
+                  try:
+                      iv = int(v)
+                      if iv < 0:
+                          raise ValueError
+                  except (TypeError, ValueError):
+                      errors.append(f"diag {scname} rep {repn}: key {k} is not a "
+                                    f"non-negative integer: {v!r}")
+              for k, want in sorted(diag_required_str.items()):
+                  v = r.get(k)
+                  if not isinstance(v, str) or not v:
+                      errors.append(f"diag {scname} rep {repn}: scope key {k} must be "
+                                    f"a non-empty string, got {v!r}")
+                  elif v != want:
+                      errors.append(f"diag {scname} rep {repn}: scope key {k}={v!r}, "
+                                    f"expected {want!r}")
+              for k in diag_base_fields:
+                  if r.get(k) is None:
+                      errors.append(f"diag {scname} rep {repn}: missing base field {k}")
+              dseen.setdefault(scname, set()).update(
+                  k for k in r.keys() if k not in ("pass", "rep", "scenario", "arm"))
+              def _i(k):
+                  try:
+                      return int(r.get(k, 0))
+                  except (TypeError, ValueError):
+                      return 0
+              dwin.setdefault(r.get("scenario"), []).append(
+                  {"rep": r.get("rep"),
+                   "canonical": _i("flush_canonical_calls"),
+                   "calls": _i("flush_bank_probe_calls"),
+                   "hits": _i("flush_bank_probe_hits"),
+                   "fallback": _i("flush_hash_find_fallback"),
+                   "bank_probe": _i("flush_hash_find_bank_probe")})
+          for sc, ks in dseen.items():
+              lines.append(f"- {sc}: {', '.join(sorted(ks))}")
+          # flush-window derived quantities, PER REP (counters are OBSERVED;
+          # the ratios are INFERRED — ACTIVATION counts, NOT cost: no Ir/time
+          # attribution is claimed for the bank hit ratio).
+          lines += ["", "Flush-specific lookup window (per-thread, per-run;",
+                    "reset before / taken after the timer; one line per rep,",
+                    "never summed across reps):", ""]
+          for sc, rows in sorted(dwin.items()):
+              for w in rows:
+                  calls, hits = w["calls"], w["hits"]
+                  fb, fbp = w["fallback"], w["bank_probe"]
+                  h = f"{hits / calls:.4f}" if calls else "n/a"
+                  tot = fb + fbp
+                  fs = f"{fbp / tot:.4f}" if tot else "n/a"
+                  lines.append(f"- {sc} rep {w['rep']}: flush_canonical_calls={w['canonical']} "
+                               f"bank_probe h_flush={h} ({hits}/{calls}) "
+                               f"displaced hash_find bank hits={fbp} (share {fs} "
+                               f"of {tot} hash_find probes); ordinary NON-HIT "
+                               f"fallback={fb} (NOT displaced)")
+          if errors:
+              lines += ["", "## Validation errors", ""]
+              lines += [f"- {e}" for e in errors]
+          with open(slot + "/p380_paired_summary.md", "w", encoding="utf8") as g:
+              g.write("\n".join(lines) + "\n")
+          print("\n".join(lines[:16]))
+          if errors:
+              print("VALIDATION ERRORS:", len(errors))
+              sys.exit(f"schema/pairing validation failed ({len(errors)} errors); "
+                       "see p380_paired_summary.md 'Validation errors'")
+          PYEOF
+
+      - name: Hash the evidence
+        if: always()
+        run: |
+          set -euo pipefail
+          cd "$SLOT"
+          { sha256sum machine.txt status.txt bin.sha256 p380_paired_summary.md 2>/dev/null || true; } > sha256.txt
+          cat sha256.txt
+
+      - name: Upload the raw evidence (artifacts only)
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: p380-paired-${{ github.run_id }}
+          path: |
+            target/p380-paired/raw/
+            target/p380-paired/diag/
+            target/p380-paired/machine.txt
+            target/p380-paired/status.txt
+            target/p380-paired/bin.sha256
+            target/p380-paired/sha256.txt
+            target/p380-paired/p380_paired_summary.md
+            target/p380-paired/smoke-*.txt
+            target/p380-paired/diag-smoke.txt
+          retention-days: 30

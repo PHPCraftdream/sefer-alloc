@@ -488,6 +488,18 @@ pub(super) fn run_main() {
         not(feature = "numa-aware")
     )))]
     let _auto_pre: Option<()> = None;
+    // Task #362: activate the per-thread canonical/bank lookup diagnostic
+    // for the measured region only (`bench-internals` builds; no-op for the
+    // other arms — their counters simply stay 0). Snapshot taken strictly
+    // AFTER the timer below is stopped.
+    #[cfg(feature = "bench-internals")]
+    {
+        sefer_alloc::alloc_core::AllocCore::dbg_lookup_diag_reset();
+        sefer_alloc::alloc_core::AllocCore::dbg_lookup_diag_enable();
+        // Task #362: the FLUSH-specific per-thread lookup window starts its
+        // own per-scenario window from zero too — reset BEFORE the timer.
+        sefer_alloc::alloc_core::AllocCore::dbg_flush_lookup_reset();
+    }
     let t = Instant::now();
     match a[1].as_str() {
         "grow64" => scenarios::grow_fixed(&mut run, 64, GIB * scale),
@@ -543,6 +555,18 @@ pub(super) fn run_main() {
     // readback/verification or diagnostics, so `wall_ns` measures only the
     // measured region.
     let wall_ns = t.elapsed().as_nanos();
+    // Task #362: stop the diagnostic together with the timer, then take the
+    // per-thread snapshot (read only after the timed run is stopped).
+    #[cfg(feature = "bench-internals")]
+    let lookup_diag = {
+        sefer_alloc::alloc_core::AllocCore::dbg_lookup_diag_disable();
+        sefer_alloc::alloc_core::AllocCore::dbg_lookup_diag_take()
+    };
+    // Task #362: the flush-scoped window is taken strictly AFTER the timer
+    // stopped too; it counts ONLY the magazine flush candidate lookup, never
+    // the mechanism-wide traffic.
+    #[cfg(feature = "bench-internals")]
+    let flush_lookup = sefer_alloc::alloc_core::AllocCore::dbg_flush_lookup_take();
     #[cfg(all(
         feature = "internals",
         feature = "alloc-decommit",
@@ -769,6 +793,57 @@ pub(super) fn run_main() {
         sefer_alloc::alloc_core::AllocCore::dbg_lane_second_chance_hits(),
         sefer_alloc::alloc_core::AllocCore::dbg_contains_base_tier1_hits(),
         sefer_alloc::alloc_core::AllocCore::dbg_contains_base_tier1_misses()
+    );
+    // Task #362: canonical/bank lookup mechanism diagnostics for this run.
+    // Appended keys only, and only under `bench-internals` — every previous
+    // JSON key and shape is preserved unchanged otherwise. Values are the
+    // per-thread lookup snapshots and process-wide refill/discovery counters;
+    // the latter are existing read-only counters, with no new increment sites.
+    // `discovery_scans` is the B4_U31 discovery-sidecar scan count since process start;
+    // `flush_canonical_calls` is a candidate-lookup count, not a flush-class call count
+    // or blocks-flushed counter.
+    #[cfg(feature = "bench-internals")]
+    let os = format!(
+        "{os},\"canonical_calls\":{},\"canonical_memo_misses\":{},\"canonical_own_cache_misses\":{},\"hash_find_fallback\":{},\"hash_find_bank_probe\":{},\"bank_find_calls\":{},\"bank_find_hits\":{},\"bank_chance\":{},\"refill_events\":{},\"discovery_scans\":{}",
+        lookup_diag.canonical_calls,
+        lookup_diag.memo_misses,
+        lookup_diag.own_cache_misses,
+        lookup_diag.hash_find_fallback,
+        lookup_diag.hash_find_bank_probe,
+        lookup_diag.bank_find_calls,
+        lookup_diag.bank_find_hits,
+        lookup_diag.bank_chance,
+        sefer_alloc::alloc_core::AllocCore::dbg_s1_refill_events(),
+        sefer_alloc::alloc_core::AllocCore::dbg_b4_u31_discovery_scans()
+    );
+    // Task #362: FLUSH-specific lookup diagnostics — DISTINCT keys (the
+    // `flush_` prefix separates them from the mechanism-wide fields above,
+    // which are preserved verbatim). Same per-thread per-run window, taken
+    // after the timer stopped; covers only the magazine flush candidate
+    // lookup, so `bank_find` break-even can be judged against the flush
+    // candidate population it actually pertains to.
+    #[cfg(feature = "bench-internals")]
+    let os = format!(
+        "{os},\"flush_canonical_calls\":{},\"flush_memo_misses\":{},\"flush_own_cache_misses\":{},\"flush_bank_probe_calls\":{},\"flush_bank_probe_hits\":{},\"flush_hash_find_bank_probe\":{},\"flush_hash_find_fallback\":{}",
+        flush_lookup.canonical_calls,
+        flush_lookup.memo_misses,
+        flush_lookup.own_cache_misses,
+        flush_lookup.bank_probe_calls,
+        flush_lookup.bank_probe_hits,
+        flush_lookup.hash_find_bank_probe,
+        flush_lookup.hash_find_fallback
+    );
+    // Scope labels (appended keys only): the eight canonical_* / hash_* /
+    // bank_* fields above are a PER-THREAD, PER-RUN window (thread_local
+    // Cells, reset before / taken after the timed region), while
+    // `refill_events` (`S1_REFILL_EVENTS`) and `discovery_scans`
+    // (`B4_U31_DISCOVERY_SCANS`) are PROCESS-WIDE atomics accumulated since
+    // process start (the judge runs exactly one scenario per process, so the
+    // process-wide values coincide with this run's, but the scopes differ in
+    // principle — label them so consumers don't mix them).
+    #[cfg(feature = "bench-internals")]
+    let os = format!(
+        "{os},\"canonical_bank_diag_scope\":\"per_thread_per_run_window\",\"refill_discovery_scope\":\"process_wide_since_process_start\""
     );
     // WILD-1 (`WJ_PROF=1`): preserve base profiler output independently of P222.
     let os = match run.prof {
