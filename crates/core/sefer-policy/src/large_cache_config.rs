@@ -701,12 +701,11 @@ impl LargeCacheConfig {
     /// - `Auto`: learned per-size-group advice share; explicit opt-in; P358:
     ///   sparse `large` win, no dense gain (Auto headline, `p358_board.md`).
     ///
-    /// **First explicit config wins whole**: the first heap materialised
-    /// with any of the six large-THP knobs publishes the whole resolved
-    /// tuple; setting none publishes nothing; later configs are ignored.
-    /// Linux/Android only (Android default `Off`, unmeasured; Linux
-    /// measured); no-op on other non-Linux targets; `numa-aware` excludes
-    /// the mechanism (`SeferAlloc` setter/getter APIs are absent under it).
+    /// **First explicit config wins whole**: the first heap materialised with any of the
+    /// six large-THP knobs publishes the whole resolved tuple; setting none publishes
+    /// nothing; later configs are ignored. Linux/Android only (Android default `Off`,
+    /// unmeasured; Linux measured); no-op on other non-Linux targets; `numa-aware`
+    /// excludes the mechanism (`SeferAlloc` setter/getter APIs are absent under it).
     #[must_use]
     #[inline]
     pub const fn huge_page_mode(mut self, mode: LargeThpMode) -> Self {
