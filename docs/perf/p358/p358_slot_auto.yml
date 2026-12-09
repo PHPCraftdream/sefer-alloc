@@ -1,0 +1,102 @@
+name: g1-leafpool-paired
+
+# P358x: the G1 judge built ONCE with `production internals bench-internals` (one binary, so every Sefer arm has the same code), paired rotation over nine scenarios
+# (large, large_dense, wild, phase, vecgrow), 12 repetitions, six labels: b (sefer, the current default: Always from 8 MiB), auto2 and auto4 (the opt-in Auto mode with a 2 / 4 MiB minimum),
+# usable8 (Always from 8 MiB with the UsablePrefix extent), thp2 (Always from 2 MiB, the fixed-minimum reference) and mi (mimalloc). 12 repetitions are two full cycles of six labels.
+# Measurement only; manual dispatch; the workflow file is a throwaway slot, not for merging.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  sweep:
+    name: P358x G1 Auto and UsablePrefix arms paired rotation (Linux)
+    runs-on: ubuntu-latest
+    timeout-minutes: 170
+    env:
+      OUT: target/p358x-slot
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Record the machine
+        run: |
+          mkdir -p "$OUT/bin"
+          {
+            echo "git HEAD: $(git rev-parse HEAD)"
+            echo "rustc: $(rustc --version)"
+            echo "cpu: $(grep -m1 'model name' /proc/cpuinfo | cut -d: -f2- | sed 's/^ *//') ($(nproc) logical cores)"
+            echo "THP enabled: $(cat /sys/kernel/mm/transparent_hugepage/enabled || true)"
+            echo "THP defrag: $(cat /sys/kernel/mm/transparent_hugepage/defrag || true)"
+            echo "MemTotal: $(grep -m1 MemTotal /proc/meminfo)"
+          } | tee "$OUT/machine.txt"
+      - name: Build the judge once
+        run: |
+          set -euo pipefail
+          cargo build --release --example g1_wild_judge --features "production internals bench-internals"
+          cp target/release/examples/g1_wild_judge "$OUT/bin/vj"
+          git status --short | tee "$OUT/status.txt"
+          sha256sum "$OUT/bin/vj" | tee "$OUT/bin.sha256"
+      - name: Smoke the arms and the new scenarios (activation of the realloc-move arm in vecgrow)
+        run: |
+          set -euo pipefail
+          B="$OUT/bin"
+          for arm in sefer sefer_auto2 sefer_auto4 sefer_usable8 sefer_thp2 mi; do
+            "$B/vj" wild "$arm" 1 0.03125 | head -c 700 | tee -a "$OUT/smoke.txt"
+            echo >> "$OUT/smoke.txt"
+          done
+          for sc in large_dense vecgrow; do
+            for arm in sefer sefer_auto2 sefer_usable8; do
+              "$B/vj" "$sc" "$arm" 1 0.03125 | grep -a '^{' | head -c 900 | tee -a "$OUT/smoke.txt"
+              echo >> "$OUT/smoke.txt"
+            done
+          done
+          grep -a '"label"\|fresh_advice_telemetry' "$OUT/smoke.txt" | head -c 600 || true
+      - name: Paired rotation
+        run: |
+          set -u
+          out="$OUT/raw.jsonl"
+          B="$OUT/bin"
+          scs=(large large_dense wild phase vecgrow)
+          labels=(b auto2 auto4 usable8 thp2 mi)
+          fails=0
+          for rep in $(seq 1 12); do
+            for si in 0 1 2 3 4; do
+              sc=${scs[$si]}
+              for k in 0 1 2 3 4 5; do
+                label=${labels[$(( (rep + si + k) % 6 ))]}
+                case "$label" in
+                  b) arm=sefer ;;
+                  auto2) arm=sefer_auto2 ;;
+                  auto4) arm=sefer_auto4 ;;
+                  usable8) arm=sefer_usable8 ;;
+                  thp2) arm=sefer_thp2 ;;
+                  mi) arm=mi ;;
+                esac
+                if ! "$B/vj" "$sc" "$arm" 1 1 > "$OUT/one.json" 2> "$OUT/one.err"; then
+                  fails=$((fails + 1))
+                  echo "launch failed: rep=$rep sc=$sc label=$label arm=$arm" | tee -a "$OUT/failures.txt"
+                  head -c 400 "$OUT/one.err" | tee -a "$OUT/failures.txt"
+                  continue
+                fi
+                sed "s/^{/{\"rep\":$rep,\"label\":\"$label\",/" "$OUT/one.json" >> "$out"
+              done
+            done
+            echo "repetition $rep done: $(wc -l < "$out") lines, failures $fails"
+          done
+          if [ "$fails" -ne 0 ]; then echo "$fails launches failed" >&2; exit 1; fi
+      - name: Upload the raw evidence
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: p358x-slot-${{ github.run_id }}
+          path: |
+            target/p358x-slot/raw.jsonl
+            target/p358x-slot/machine.txt
+            target/p358x-slot/bin.sha256
+            target/p358x-slot/status.txt
+            target/p358x-slot/smoke.txt
+            target/p358x-slot/failures.txt
+          retention-days: 30
