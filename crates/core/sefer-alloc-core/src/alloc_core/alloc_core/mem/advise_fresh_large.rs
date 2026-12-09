@@ -70,15 +70,18 @@ fn disable_thp_best_effort(segment: &Segment) {
 /// corresponding control attempt failed. Zero means no control observation.
 /// Task #343 Stage B training rule: when a runtime policy snapshot is in
 /// force, the snapshot's policy version rides in the token's high bits
-/// ([`ThpPolicyRuntime::encode_observation_token`]); at consumption an
-/// observation whose saved version no longer matches the current policy
-/// version is declined (never re-trained, learner and ledger never reset).
+/// ([`ThpPolicyRuntime::encode_observation_token`]); the owner-free
+/// observation consumes and clears the token before checking the saved
+/// version (the owner's own moving realloc instead accounts the captured token before
+/// clearing it). A version mismatch
+/// declines training and increments the stale diagnostic; it does not reset
+/// the learner or budget ledger.
 /// With no runtime setter publication (version 0) the raw pre-Stage-B
 /// encoding is preserved exactly.
 ///
 /// Task #343 Stage B: the runtime huge-page policy is loaded EXACTLY ONCE
-/// here, after the unsupported-platform early exit (non-Linux never touches
-/// the policy atomics) and before every other decision on this path —
+/// here, after the unsupported-platform early exit (non-Linux/non-Android
+/// targets never touch the policy atomics) and before every other decision on this path —
 /// origin filter, Off/min pins, eligibility, control selection, share,
 /// extent and budget all read the ONE selected snapshot. Three outcomes:
 /// a coherent runtime snapshot is used; no runtime publication (descriptor
