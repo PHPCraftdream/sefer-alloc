@@ -1,6 +1,6 @@
 # P381: Can the existing LargeCacheConfig controls close the dense-large gap?
 
-Status: continuation3 preregistration; no P381 measurements. This study tests whether explicit Large-cache budget/headroom policies improve `large_dense` timing without unacceptable RSS cost. All five current judge labels are in scope: `b`, `cache512m`, `cache1g`, `cache2g`, and `mi`.
+Status: continuation3 preregistration; results: see `P381_DENSE_LARGE_PARITY_RESULTS.md`. This study tests whether explicit Large-cache budget/headroom policies improve `large_dense` timing without unacceptable RSS cost. All five current judge labels are in scope: `b`, `cache512m`, `cache1g`, `cache2g`, and `mi`.
 
 The factor-16 prototype was rolled back after triggering the `HeapCore` size assertion and is out of scope. The manual slot validates the current emitted `large_cache_config` schema and zero `config_conflicts_delta`. No measurements or run validation are claimed here.
 

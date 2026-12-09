@@ -1,0 +1,4 @@
+libmimalloc-sys v0.1.49
+[2m└──[0m mimalloc v0.1.52
+[2m [0m   [96m[1m[dev-dependencies][39m[22m
+[2m [0m   [1m[36m└──[0m sefer-alloc v0.3.0 (/home/runner/work/sefer-alloc/sefer-alloc)
