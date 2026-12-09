@@ -6,7 +6,7 @@ use super::sample_owned_large_residency::sample_owned_large_residency;
 use crate::alloc_core::config::policy::large_thp::LargeThpRequestGroup;
 use crate::alloc_core::config::policy::large_thp_observation::large_thp_residency_plan::LargeThpResidencyPlan;
 use crate::alloc_core::config::policy::large_thp_observation::large_thp_span_geometry::LargeThpSpanGeometry;
-use crate::alloc_core::config::policy::large_thp_runtime::ThpRuntime;
+use crate::alloc_core::config::policy::large_thp_runtime::{ThpPolicyRuntime, ThpRuntime};
 use crate::alloc_core::segment_header::SegmentHeader;
 
 const MAX_WINDOWS: usize = 16;
@@ -40,6 +40,18 @@ pub(crate) fn observe_large_control(base: *mut u8) {
         return;
     };
     let group: u64 = LargeThpRequestGroup::of_bytes(request_bytes).index() as u64;
+    // Task #343 Stage B training rule: the token carries the policy version
+    // the observation was taken under in its high bits (version 0 keeps the
+    // pre-Stage-B raw encoding). Decline the observation when its saved
+    // version no longer matches the current runtime policy — the learner and
+    // the ledger are never reset.
+    let (version, token) = ThpPolicyRuntime::decode_observation_token(token);
+    // Resolve the saved token's gradient with one Relaxed current-version
+    // probe and, for published versions, one coherent snapshot.
+    let Some(gradient) = ThpPolicyRuntime::observation_gradient(version) else {
+        ThpRuntime::note_stale_policy_observation();
+        return;
+    };
     if token == group + 9 {
         ThpRuntime::note_premise_failure(request_size);
         return;
@@ -264,5 +276,10 @@ pub(crate) fn observe_large_control(base: *mut u8) {
         bad_geometry();
         return;
     };
-    ThpRuntime::note_valid_observation(request_size, resident_pages, sampled_pages);
+    ThpRuntime::note_valid_observation_with_gradient(
+        request_size,
+        resident_pages,
+        sampled_pages,
+        &gradient,
+    );
 }

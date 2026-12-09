@@ -6,7 +6,8 @@ use crate::alloc_core::os::Segment;
 #[cfg(not(feature = "exact-span-large"))]
 use crate::alloc_core::os::SEGMENT;
 use crate::alloc_core::policy::large_thp_runtime::{
-    ReservationOrigin, ThpAdvice, ThpAdviceOutcome, ThpExtent, ThpOrigins, ThpRuntime,
+    HugePagePolicyLoad, ReservationOrigin, ThpAdvice, ThpAdviceOutcome, ThpExtent, ThpOrigins,
+    ThpPolicyRuntime, ThpRuntime,
 };
 
 /// Round the minimum eligible request to the same usable-span geometry as
@@ -64,9 +65,30 @@ fn disable_thp_best_effort(segment: &Segment) {
 /// - an OS error with a code (partial effect unknown): the full reservation is
 ///   held and returned for the terminal release; it is not counted as advised.
 ///
-/// Control tokens encode request groups by index: `1..=6` means a successful
-/// no-THP control for groups `0..=5`; `9..=14` means the corresponding control
-/// attempt failed. Zero means no control observation.
+/// Control tokens encode request groups by index in the low bits: `1..=6`
+/// means a successful no-THP control for groups `0..=5`; `9..=14` means the
+/// corresponding control attempt failed. Zero means no control observation.
+/// Task #343 Stage B training rule: when a runtime policy snapshot is in
+/// force, the snapshot's policy version rides in the token's high bits
+/// ([`ThpPolicyRuntime::encode_observation_token`]); at consumption an
+/// observation whose saved version no longer matches the current policy
+/// version is declined (never re-trained, learner and ledger never reset).
+/// With no runtime setter publication (version 0) the raw pre-Stage-B
+/// encoding is preserved exactly.
+///
+/// Task #343 Stage B: the runtime huge-page policy is loaded EXACTLY ONCE
+/// here, after the unsupported-platform early exit (non-Linux never touches
+/// the policy atomics) and before every other decision on this path —
+/// origin filter, Off/min pins, eligibility, control selection, share,
+/// extent and budget all read the ONE selected snapshot. Three outcomes:
+/// a coherent runtime snapshot is used; no runtime publication (descriptor
+/// 0) keeps the byte-identical pre-Stage-B `ThpRuntime::current()`
+/// behavior; a contended reader retries to exhaustion and yields
+/// conservative SkipAdvice — this function returns `(0, 0)` BEFORE ALL side
+/// effects (no VMA advice, no `MADV_NOHUGEPAGE` pin, no ledger charge, no
+/// telemetry). A policy change affects new fresh Large reservations only:
+/// existing advice and ledger charges are never revisited and the ledger is
+/// never reset; the budget a reservation spends comes from ITS OWN snapshot.
 ///
 /// Premise ordering (fresh-premise proof): the mapping comes straight from
 /// the OS reservation and has never been faulted, and
@@ -89,13 +111,19 @@ pub(crate) fn advise_fresh_large(
     if !cfg!(any(target_os = "linux", target_os = "android")) {
         return (0, 0);
     }
+    // Task #343 Stage B v1: exactly ONE policy load per fresh reservation
+    // (see the fn doc for the three outcomes and the side-effect contract).
+    let (tuple, policy_version) = match ThpPolicyRuntime::fresh_load() {
+        HugePagePolicyLoad::Runtime(tuple, version) => (tuple, version),
+        HugePagePolicyLoad::Unpublished => (ThpRuntime::current(), 0),
+        HugePagePolicyLoad::Skip => return (0, 0),
+    };
     // Task #332 stage A: the origin is EXPLICITLY threaded by the caller —
     // never inferred from size or pointer. Filter it (via the resolved
     // tuple's origins) BEFORE any branch that would touch the mapping (the
     // Off/min NOHUGEPAGE pins below) or issue a positive hint: a disallowed
     // origin attempts neither advice call and returns without any accounting
     // effect (no ledger mutation, no pin, no diagnostic record).
-    let tuple = ThpRuntime::current();
     let origin_allowed = match tuple.origins {
         ThpOrigins::Both => true,
         ThpOrigins::AllocOnly => origin == ReservationOrigin::Alloc,
@@ -160,9 +188,15 @@ pub(crate) fn advise_fresh_large(
             let group_index = LargeThpRequestGroup::of_bytes(request_size as u64).index() as u64;
             let success_token = group_index + 1;
             if segment.try_disable_transparent_huge_pages().is_ok() {
-                return (0, success_token);
+                return (
+                    0,
+                    ThpPolicyRuntime::encode_observation_token(success_token, policy_version),
+                );
             }
-            return (0, group_index + 9);
+            return (
+                0,
+                ThpPolicyRuntime::encode_observation_token(group_index + 9, policy_version),
+            );
         }
     }
     let share = if tuple.mode == LargeThpMode::Auto {

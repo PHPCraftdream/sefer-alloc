@@ -1,7 +1,7 @@
 //! G1 wild judge (measurement only): GiB-scale heaps and seeded random mixed
 //! workloads, one allocator arm per process.
 //!
-//! Usage: g1_wild_judge <scenario> <sefer|sefer_pool|sefer_thp2|sefer_thp4|sefer_rm1|sefer_rm4|mi|sys> <seed> [scale]
+//! Usage: g1_wild_judge <scenario> <sefer|sefer_pool|sefer_thp2|sefer_thp4|sefer_rm1|sefer_rm4|sefer_noadv|sefer_off|mi|sys> <seed> [scale]
 //! Prints one JSON line: scenario, arm, seed, scale, ops, ns_per_op,
 //! peak_rss, end_rss, checksum, anon_huge_peak, anon_huge_end (Linux THP bytes), user_ms, kernel_ms, faults (process CPU split and page faults at the end).
 //!
@@ -31,8 +31,22 @@
 //! four keys plus `extent`, `origins` for `sefer_rm1`/`sefer_rm4`).
 //! `requested != resolved`,
 //! `process != resolved` or any nonzero conflict delta exits with code 2
-//! before JSON output. RM arms append `fresh_advice_telemetry` only; it is
-//! null without bench-internals.
+//! before JSON output. The G1 RM arms and the task-#353 `sefer_noadv` /
+//! `sefer_off` arms append `fresh_advice_telemetry` only; it is
+//! null without bench-internals. Telemetry oracles (exit 2 on violation):
+//! `sefer_rm1`/`sefer_rm4`/`sefer_noadv` require `alloc.attempts == 0`
+//! (ReallocMoveOnly denies the Alloc origin before any syscall — see the
+//! source refs in `g1_wild_judge/thp.rs`); `sefer_off` additionally requires
+//! `realloc_move.attempts == 0` (an explicit Off tuple never advises).
+//!
+//! `sefer_noadv` publishes the `sefer` configuration with EXACTLY ONE extra
+//! knob, `huge_page_origins(ReallocMoveOnly)` (mode stays the platform
+//! default: Always @ 8 MiB on Linux, Off elsewhere). `sefer_off` publishes
+//! exactly `huge_page_mode(Off)`. Both carry the same cfg availability and
+//! exit-2 rejection as the THP/RM arms and append the same strict six-key
+//! `thp_config` object (the resolved tuple is compared to the runtime
+//! read-back; for `sefer_noadv` on Linux the requested mode is the platform
+//! default of `ThpTuple::DEFAULT`).
 //!
 //! The allocator under test is a static reached through `#[inline(never)]`
 //! shims (the `__rust_alloc` boundary); the process global allocator stays
@@ -55,6 +69,25 @@
 //!   512 MiB, free all (reuse of a holed heap).
 //! - `large`: 64 KiB..32 MiB log-uniform until 1 GiB live, 5 000 random
 //!   replacements, free all.
+//! - `large_dense` (task #353): a separate duplicate of the `large` body in
+//!   `g1_wild_judge/scenarios.rs` (`large` itself has no dense branch) with
+//!   the SAME sizes, replacement count and seed stream, but every fresh
+//!   block touches one
+//!   byte at the start of each of its 4 KiB pages (written deterministic constants, so
+//!   the checksum includes the touch pattern and is identical across arms).
+//! - `vecgrow` (task #353): 128 chains at scale 1 of reallocs growing powers
+//!   of two from 64 KiB to 32 MiB (nine realloc API calls per chain); each
+//!   newly added 4 KiB page of the tail is touched once per step, then the
+//!   grown buffer is freed; at most 8 chains live at once (peak 256 MiB).
+//!   Scale estimate: under ~4 GiB of worst-case realloc copies (nine growth
+//!   steps per chain, sum of old payloads copied 32 MiB - 64 KiB per chain IF
+//!   every step moves) and ~4 GiB of one-time page touches at scale 1 —
+//!   seconds, not minutes (work estimate, not a timing claim). This is the
+//!   workload intended to provoke moving Large reallocs and fresh
+//!   move-origin reservations under `sefer_rm1`/`sefer_rm4`; a realloc whose
+//!   growth still fits its span may extend in place, so only growth beyond
+//!   the available Large span produces the move. See the source refs in
+//!   `g1_wild_judge/thp.rs`.
 //! - `wild`: 50 000 slots, 1 000 000 ops: replace / alloc / free / realloc /
 //!   LIFO bursts, heavy-tailed sizes (8 B..4 MiB).
 //! - `burst` (WILD-1): only the LIFO bursts of `wild` (1..1000 blocks of 8..128 B,
@@ -62,8 +95,10 @@
 //! - `phase`: `wild` whose size distribution switches every 100 000 ops
 //!   between tiny, medium and big.
 //!
-//! Bounds at scale 1: at most 1 GiB live (GiB scenarios) or 256 MiB live
-//! (`wild`, `phase`: over the cap every op frees); a run takes about a second.
+//! Bounds at scale 1: at most 1 GiB live (GiB scenarios and `large`/
+//! `large_dense`) or 256 MiB live (`wild`, `phase`: over the cap
+//! every op frees; `vecgrow`: the oldest chain is freed before the next
+//! starts, bounded at 8 x 32 MiB = 256 MiB, never over the cap); a run takes about a second.
 //! The machine is shared: `scale` is capped at 2 and a run whose peak RSS
 //! exceeds [`RSS_LIMIT`] (4 GiB) exits with status 2.
 #[cfg(feature = "production")]

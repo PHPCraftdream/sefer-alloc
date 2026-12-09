@@ -890,13 +890,8 @@ impl AllocCore {
             let token = unsafe { SegmentHeader::thp_observation_at(base) };
             if token != 0 {
                 let () = unsafe { SegmentHeader::set_thp_observation_at(base, 0) };
-                if matches!(token, 1..=6) {
-                    ThpRuntime::note_invalidated_observation(hdr.large_size);
-                } else if matches!(token, 9..=14) {
-                    ThpRuntime::note_premise_failure(hdr.large_size);
-                } else {
-                    ThpRuntime::note_observation_error(hdr.large_size);
-                }
+                // Stage B #343: stale-policy decode + accounting in one place.
+                ThpRuntime::note_remote_reclaim_token(token, hdr.large_size);
             }
         }
         // Remove from the table FIRST (frees the slot for reuse regardless of
