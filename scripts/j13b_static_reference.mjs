@@ -9,7 +9,7 @@ const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
 // pinned whole-file hash below) is unchanged.
 const FRESH = 'crates/core/sefer-alloc-core/src/alloc_core/alloc_core/mem/advise_fresh_large.rs';
 const RUNTIME = 'crates/core/sefer-policy/src/policy/large_thp_runtime/thp_runtime.rs';
-const ADMISSION = `        let prior = LEARNERS[group].try_observe_with_prior(&Self::current().gradient, observation);
+const ADMISSION = `        let prior = LEARNERS[group].try_observe_with_prior(gradient, observation);
         match prior {
             Some(prior) => {
                 note_group_counter(&LEARNING_APPLIED, group, 1);
