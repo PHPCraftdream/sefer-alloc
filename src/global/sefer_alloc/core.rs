@@ -389,7 +389,7 @@ impl SeferAlloc {
     /// Platform: same availability as
     /// `set_huge_page_policy` — supported Linux is the measured target,
     /// Android is code-supported (default `Off`) but unmeasured, and on
-    /// non-Linux targets the mechanism is a no-op; under `numa-aware` these
+    /// other non-Linux targets the mechanism is a no-op; under `numa-aware` these
     /// getter/setter APIs are absent.
     pub fn huge_page_policy() -> crate::alloc_core::HugePagePolicySnapshot {
         sefer_alloc_core::alloc_core::policy::large_thp_runtime::runtime_policy::ThpPolicyRuntime::snapshot()

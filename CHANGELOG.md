@@ -315,14 +315,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - [perf(runtime)] Fresh Large requests of at least 8 MiB use range-based `Always` by default on Linux with `alloc-decommit` and without
   `numa-aware`. Explicit `Off`, threshold/budget/gradient overrides, first-config-wins, cache accounting and confirmed-release rules
-  are preserved. Android and other unsupported default scopes remain Off. This changes the shared resolved/unpublished default tuple,
+  are preserved. Android's default remains `Off` (code-supported, unmeasured; the runtime setter can submit positive advice); other unsupported platforms are no-op. This changes the shared resolved/unpublished default tuple,
   not the advice geometry, header layout or Auto cadence; no feature composition or version changes.
 - [measurement] The owner accepted the disclosed edge/CACHE costs from the ten-cell study published in PR #229. Dense eligible
   payload Always/Off ratios were 0.1273–0.1597 across six cells; sparse edge was 10.0406 and second-life CACHE payload 1.0231.
   Full raw, scopes and memory observations remain in `docs/perf/j13_limited_20261111/`. These are measurements of the existing
   range policy, not a new campaign or a Small-path instruction-count result.
 - [docs] README documents explicit Off guidance, the one hosted Linux x86_64 THP-madvise host, and the unmeasured risk of first-touch
-  compaction stalls in long-lived processes on fragmented memory. Auto remains explicit opt-in. Item 264 remains open.
+  compaction stalls in long-lived processes on fragmented memory. Android is code-supported (default `Off`, unmeasured), while fresh-advice behavior on other unsupported OSes is a no-op. Auto remains explicit opt-in. Item 264 remains open.
 
 ### Historical reconciliation (2026-11-10; docs-only, superseded above)
 
@@ -339,9 +339,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   revisited, the ledger is never reset, and the budget a reservation spends comes from ITS OWN snapshot. The first-config write-once tuple and its
   `thp_tuple_conflicts` accounting stay separate from the rebinding Stage B runtime policy (an earlier setter keeps its value; a later first config still counts its existing accounting). No setter means
   descriptor 0 and byte-identical pre-Stage-B behavior. `Auto` encodes its snapshot's policy version in the control-observation token (version 0 preserves the
-  raw pre-Stage-B encoding) and declines an observation whose saved version no longer matches the current policy (the learner and the ledger are never reset).
-  The public getter distinguishes no-setter (version 0) from any publication (>= 1) and never exposes SkipAdvice. Non-Linux: the APIs exist and perform no
-  syscalls. Linux `Off` -> `Always` has a documented VMA-cache limitation: an `Off` snapshot may pin a fresh mapping with `MADV_NOHUGEPAGE`, and reusing that
+  raw pre-Stage-B encoding) and token consumption is path-specific: the owner-free observation consumes and clears the token BEFORE its version check (a stale token is declined, the stale diagnostic increments, and the learner and budget ledger are not reset), while the owner's own moving realloc reads and accounts the captured token (invalidation-by-token) before clearing the header field.
+  The public getter distinguishes no-setter (version 0) from any publication (>= 1) and never exposes SkipAdvice. On other non-Linux platforms APIs exist but fresh-advice behavior is a no-op; Android is code-supported (default `Off`) and its setter can publish `Always` and submit advice (unmeasured). Linux `Off` -> `Always` has a documented VMA-cache limitation: an `Off` snapshot may pin a fresh mapping with `MADV_NOHUGEPAGE`, and reusing that
   mapping from the Large cache will not reapply the new policy. Tests: `tests/huge_page_policy_runtime.rs`, `tests/loom_thp_policy_bank.rs`.
 
 ### Opt-in: bounded Large-block THP advice, off by default (2026-11-06)

@@ -156,8 +156,9 @@ Allocator-side Ir in grow64 (total minus the three harness functions: sefer 260,
 - **Allocator code is inlined into the judge functions** (`a_alloc`, `a_dealloc`); symbol shares in T6 therefore mix harness and allocator code and are used only for the named slow-path and lane symbols.
 - **Disassembly.** 190 address-resolved listings (artifact `objdump/`, not committed: 13 MiB) show that the hot sefer symbols are mostly straight-line code with few calls; inside the non-harness hot symbols of
   `grow64` and `growmix` the call sites are the cold helpers `drain_segment_side*`, `maybe_materialize_*`, `process_ingress` and `release_or_pool_em*` (each at most eight sites).
-  The listings of `a_alloc` and `a_dealloc` (the inlined allocator fast path) contain no `call` instruction at all, and the only calls in the judge's `Run::alloc` and `Run::free` are the harness's clock reads.
-  No small hot helper left as an out-of-line call was found, so no inlining lever is supported by this data.
+  The listings of `a_alloc` and `a_dealloc` (the judge's dispatch with the inlined sefer fast path) contain no direct `call` to a sefer function; the calls they do contain are indirect (`call *...(%rip)` through the GOT, the dispatch to the other arms'
+  allocators), and the only direct calls in the judge's `Run::alloc` and `Run::free` are the harness's clock reads. (Correction of the first version of this paragraph, which said the listings had no `call` instruction at all: that scan counted direct calls only.)
+  No small hot sefer helper left as an out-of-line call was found on the fast path, so no inlining lever is supported by this data.
 
 ## 4. Next measurements (what would change a decision)
 

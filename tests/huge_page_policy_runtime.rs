@@ -1,9 +1,9 @@
 //! Task #343 Stage B v1: the process-wide runtime huge-page policy setter /
-//! versioned snapshot. One scenario per binary (process-global state): the
-//! single Linux scenario test below sequences every global-state assertion.
-//! Real advice is exercised on Linux only and never under Miri; elsewhere
-//! the APIs exist and do nothing (no syscalls). Physical huge-page backing
-//! is never asserted — the per-origin attempt/submitted-byte telemetry
+//! versioned snapshot. The process-global policy scenarios are mutually
+//! exclusive by target: Linux exercises the full runtime policy and positive
+//! advice, Android exercises code-supported positive advice (unmeasured), and
+//! other OSes exercise the unsupported-platform no-op. Physical huge-page
+//! backing is never asserted — per-origin attempt/submitted-byte telemetry
 //! (`dbg_fresh_advice_telemetry`) is the oracle, never `dbg_large_cache_hits`.
 
 #![cfg(all(
@@ -15,17 +15,17 @@
     not(miri)
 ))]
 
-#[cfg(all(target_os = "linux", not(miri)))]
+#[cfg(not(miri))]
 use std::alloc::Layout;
 
 #[cfg(all(target_os = "linux", not(miri)))]
 use sefer_alloc::alloc_core::policy::large_thp_runtime::ThpTuple;
 use sefer_alloc::{
     alloc_core::policy::large_thp_runtime::{ThpPolicyRuntime, ThpRuntime},
-    AllocCore, HugePagePolicy, HugePagePolicyError, LargeThpMode, ThpExtent, ThpOrigins,
+    AllocCore, HugePagePolicy, HugePagePolicyError, LargeThpMode,
 };
 #[cfg(all(target_os = "linux", not(miri)))]
-use sefer_alloc::{HugePagePolicySnapshot, LargeThpGradient};
+use sefer_alloc::{HugePagePolicySnapshot, LargeThpGradient, ThpExtent, ThpOrigins};
 
 const MIB: usize = 1024 * 1024;
 #[cfg(all(target_os = "linux", not(miri)))]
@@ -37,7 +37,7 @@ fn extent_layout() -> Layout {
 
 /// A fresh Large request above the 8 MiB advice minimum of the scenario's policies (alignment below the
 /// segment size, so it takes the unbiased fresh-reservation path).
-#[cfg(all(target_os = "linux", not(miri)))]
+#[cfg(not(miri))]
 fn big() -> Layout {
     Layout::from_size_align(16 * MIB, 8).unwrap()
 }
@@ -71,11 +71,9 @@ fn fresh_telemetry() -> [[u64; 2]; 2] {
     ThpRuntime::dbg_fresh_advice_telemetry()
 }
 
-/// The whole setter/getter/snapshot-budget/extent/origins/gradient-source
-/// scenario. Process-global state: exactly one test in this binary touches
-/// the runtime policy, and it is Linux-only, never under Miri (the crate
-/// gate excludes Miri; this function excludes non-Linux targets).
-/// Linux THP behavior (syscalls) lives only here, gated below.
+/// Linux THP behavior and the complete process-global policy scenario live
+/// only here, gated below. Android and unsupported OS behavior have their
+/// own mutually exclusive scenarios so process-global state cannot collide.
 #[cfg(all(target_os = "linux", not(miri)))]
 #[test]
 fn runtime_policy_versions_snapshot_budget_and_fresh_path() {
@@ -185,6 +183,9 @@ fn runtime_policy_versions_snapshot_budget_and_fresh_path() {
         advised_total() >= before_advised,
         "the cumulative advised-bytes counter never decreases"
     );
+    // Linux positive-advice coverage for a matching Always fresh mapping:
+    // one Alloc-origin attempt and positive submitted bytes, independent of
+    // whether the kernel accepts or backs the advice.
     let t1 = fresh_telemetry();
     assert_eq!(t1[0][0], before[0][0] + 1, "one fresh-advice attempt");
     assert_eq!(t1[1][0], before[1][0], "the ReallocMove origin is silent");
@@ -491,37 +492,69 @@ fn runtime_policy_versions_snapshot_budget_and_fresh_path() {
     assert_eq!(sefer_alloc::SeferAlloc::huge_page_policy().version(), v8);
 }
 
-/// Non-Linux surface: the setter/getter APIs exist and are no-ops for THP
-/// behavior — no syscalls, no advice, no ledger activity, zero telemetry.
-/// Same feature gate as the Linux scenario (crate level); Miri is already
-/// excluded there. No allocation machinery is driven off-Linux.
-#[cfg(all(not(target_os = "linux"), not(miri)))]
+/// Android surface: the policy setter publishes and the fresh Large path
+/// submits positive advice bytes. Kernel acceptance/backing is not asserted;
+/// this code-supported platform remains unmeasured. Process-global state is
+/// isolated by this target-specific test binary scenario.
+#[cfg(all(target_os = "android", not(miri)))]
 #[test]
-fn runtime_policy_apis_are_noops_off_linux() {
+fn runtime_policy_advises_fresh_large_on_android() {
+    let mut core =
+        AllocCore::new_with_config(sefer_alloc::LargeCacheConfig::new()).expect("primordial");
+    let always = policy(false, 4 * MIB, 0);
+    sefer_alloc::SeferAlloc::set_huge_page_policy(always).expect("publish Always policy");
+
+    let before_reserved = AllocCore::dbg_segments_reserved_total();
+    let before = fresh_telemetry();
+    let ptr = core.alloc(big());
+    assert!(!ptr.is_null());
+    // SAFETY: `ptr` is a live allocation returned by this `AllocCore`.
+    unsafe { ptr.write(0xA5) };
+    let after = fresh_telemetry();
+    assert!(AllocCore::dbg_segments_reserved_total() - before_reserved >= 1);
+    assert_eq!(
+        after[0][0],
+        before[0][0] + 1,
+        "one fresh Alloc advice attempt"
+    );
+    assert!(
+        after[0][1] > before[0][1],
+        "positive bytes submitted for advice"
+    );
+    // SAFETY: `ptr` is live with its original layout.
+    unsafe { core.dealloc(ptr, big()) };
+}
+
+/// Other non-Linux targets keep the API surface but the fresh Large advice
+/// path is an unsupported-platform no-op. This scenario still allocates and
+/// releases a real fresh Large mapping to ensure that the no-op is not a blind
+/// setter-only test.
+#[cfg(all(not(any(target_os = "linux", target_os = "android")), not(miri)))]
+#[test]
+fn runtime_policy_apis_are_noops_on_unsupported_os() {
     let pre = sefer_alloc::SeferAlloc::huge_page_policy();
     assert_eq!(pre.version(), 0, "no setter has published yet");
     assert_eq!(pre.policy(), HugePagePolicy::new());
-
-    let v1 = sefer_alloc::SeferAlloc::set_huge_page_policy(policy(true, 4 * MIB, 0))
-        .expect("first publication");
+    let v1 = sefer_alloc::SeferAlloc::set_huge_page_policy(policy(false, 4 * MIB, 0))
+        .expect("publish Always policy");
     assert!(v1 > pre.version());
-    let s1 = sefer_alloc::SeferAlloc::huge_page_policy();
-    assert_eq!(s1.version(), v1);
-    assert_eq!(s1.policy(), policy(true, 4 * MIB, 0));
+    assert_eq!(
+        sefer_alloc::SeferAlloc::huge_page_policy().policy(),
+        policy(false, 4 * MIB, 0)
+    );
 
-    let v2 = sefer_alloc::SeferAlloc::set_huge_page_policy(
-        policy(false, 8 * MIB, 0)
-            .extent(ThpExtent::UsablePrefix)
-            .origins(ThpOrigins::AllocOnly),
-    )
-    .expect("second publication");
-    assert!(v2 > v1);
-    let s2 = sefer_alloc::SeferAlloc::huge_page_policy();
-    assert_eq!(s2.policy().extent_value(), ThpExtent::UsablePrefix);
-    assert_eq!(s2.policy().origins_value(), ThpOrigins::AllocOnly);
+    let mut core =
+        AllocCore::new_with_config(sefer_alloc::LargeCacheConfig::new()).expect("primordial");
 
-    // No syscalls off-Linux: the fresh path returns before any policy
-    // read, so nothing was ever attempted or charged.
+    let before_reserved = AllocCore::dbg_segments_reserved_total();
+    let ptr = core.alloc(big());
+    assert!(!ptr.is_null());
+    // SAFETY: `ptr` is a live allocation returned by this `AllocCore`.
+    unsafe { ptr.write(0xA5) };
+    assert!(AllocCore::dbg_segments_reserved_total() - before_reserved >= 1);
+    // SAFETY: `ptr` is live with its original layout.
+    unsafe { core.dealloc(ptr, big()) };
+
     assert_eq!(advised_total(), 0);
     assert_eq!(charged_total(), 0);
     assert_eq!(ledger_used(), 0);
