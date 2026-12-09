@@ -28,3 +28,40 @@ pub(super) enum Arm {
     Mi,
     Sys,
 }
+
+/// Arm selection from the CLI argument (moved verbatim from `enabled.rs`,
+/// no behavior change): unknown arms panic; THP-family arms die with exit
+/// code 2 when the build lacks the THP availability conjunction
+/// (`super::THP_ARMS_AVAILABLE`).
+pub(super) fn select_arm(name: &str) -> Arm {
+    match name {
+        "sefer" => Arm::Sefer,
+        "sefer_pool" => Arm::SeferPool,
+        "mi" => Arm::Mi,
+        "sys" => Arm::Sys,
+        "sefer_rm1" | "sefer_rm4" if !super::THP_ARMS_AVAILABLE => super::thp_die(
+            "arm sefer_rm1/sefer_rm4 requires internals + alloc-decommit and not numa-aware",
+        ),
+        "sefer_rm1" => Arm::SeferRm1,
+        "sefer_rm4" => Arm::SeferRm4,
+        "sefer_thp2" | "sefer_thp4" if !super::THP_ARMS_AVAILABLE => super::thp_die(
+            "arm sefer_thp2/sefer_thp4 requires internals + alloc-decommit and not numa-aware",
+        ),
+        "sefer_thp2" => Arm::SeferThp2,
+        "sefer_thp4" => Arm::SeferThp4,
+        "sefer_noadv" | "sefer_off" if !super::THP_ARMS_AVAILABLE => super::thp_die(
+            "arm sefer_noadv/sefer_off requires internals + alloc-decommit and not numa-aware",
+        ),
+        "sefer_noadv" => Arm::SeferNoadv,
+        "sefer_off" => Arm::SeferOff,
+        "sefer_auto2" | "sefer_auto4" | "sefer_usable8" if !super::THP_ARMS_AVAILABLE => {
+            super::thp_die(
+                "arm sefer_auto2/sefer_auto4/sefer_usable8 requires internals + alloc-decommit and not numa-aware",
+            )
+        }
+        "sefer_auto2" => Arm::SeferAuto2,
+        "sefer_auto4" => Arm::SeferAuto4,
+        "sefer_usable8" => Arm::SeferUsable8,
+        other => panic!("unknown arm {other}"),
+    }
+}

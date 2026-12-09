@@ -27,6 +27,10 @@ mod metrics;
 
 use metrics::{anon_huge_bytes, cpu_and_faults, SegModel, ANON_HUGE_PEAK};
 
+/// Task #366 realloc-observability helpers (see module docs in realloc_diag.rs).
+#[path = "realloc_diag.rs"]
+mod realloc_diag;
+
 /// Scenario helpers and workloads (existing ones extracted verbatim; new
 /// `large_dense` / `vecgrow` of task #353). See the module docs there.
 #[path = "scenarios.rs"]
@@ -48,37 +52,6 @@ const THP_ARMS_AVAILABLE: bool = true;
     feature = "numa-aware"
 ))]
 const THP_ARMS_AVAILABLE: bool = false;
-fn select_arm(name: &str) -> Arm {
-    match name {
-        "sefer" => Arm::Sefer,
-        "sefer_pool" => Arm::SeferPool,
-        "mi" => Arm::Mi,
-        "sys" => Arm::Sys,
-        "sefer_rm1" | "sefer_rm4" if !THP_ARMS_AVAILABLE => thp_die(
-            "arm sefer_rm1/sefer_rm4 requires internals + alloc-decommit and not numa-aware",
-        ),
-        "sefer_rm1" => Arm::SeferRm1,
-        "sefer_rm4" => Arm::SeferRm4,
-        "sefer_thp2" | "sefer_thp4" if !THP_ARMS_AVAILABLE => thp_die(
-            "arm sefer_thp2/sefer_thp4 requires internals + alloc-decommit and not numa-aware",
-        ),
-        "sefer_thp2" => Arm::SeferThp2,
-        "sefer_thp4" => Arm::SeferThp4,
-        "sefer_noadv" | "sefer_off" if !THP_ARMS_AVAILABLE => thp_die(
-            "arm sefer_noadv/sefer_off requires internals + alloc-decommit and not numa-aware",
-        ),
-        "sefer_noadv" => Arm::SeferNoadv,
-        "sefer_off" => Arm::SeferOff,
-        "sefer_auto2" | "sefer_auto4" | "sefer_usable8" if !THP_ARMS_AVAILABLE => thp_die(
-            "arm sefer_auto2/sefer_auto4/sefer_usable8 requires internals + alloc-decommit and not numa-aware",
-        ),
-        "sefer_auto2" => Arm::SeferAuto2,
-        "sefer_auto4" => Arm::SeferAuto4,
-        "sefer_usable8" => Arm::SeferUsable8,
-        other => panic!("unknown arm {other}"),
-    }
-}
-
 /// Explicit exit code 2 for THP-arm unavailability / verification failure
 /// (never a fallback or an unverified run).
 fn thp_die(msg: &str) -> ! {
@@ -406,7 +379,7 @@ pub(super) fn run_main() {
         a.len() >= 4,
         "usage: g1_wild_judge <scenario> <sefer|sefer_pool|mi|sys> <seed> [scale]"
     );
-    let arm = select_arm(&a[2]);
+    let arm = arm::select_arm(&a[2]);
     // P316: counter baseline BEFORE the first allocator call of the run (the
     // workload below materializes the heap and publishes the requested THP
     // config; read-back + strict verification happen after the run, outside
@@ -460,6 +433,7 @@ pub(super) fn run_main() {
         feature = "alloc-decommit"
     ))]
     let mut partial_pool = 0usize;
+    scenarios::realloc_prepare(&mut run, &a[1]);
     #[cfg(all(
         feature = "internals",
         feature = "alloc-decommit",
@@ -500,6 +474,8 @@ pub(super) fn run_main() {
         // own per-scenario window from zero too — reset BEFORE the timer.
         sefer_alloc::alloc_core::AllocCore::dbg_flush_lookup_reset();
     }
+    // Task #366: passive process-wide counter window — see realloc_diag.rs.
+    let realloc_counters_pre = realloc_diag::counters_now();
     let t = Instant::now();
     match a[1].as_str() {
         "grow64" => scenarios::grow_fixed(&mut run, 64, GIB * scale),
@@ -549,12 +525,22 @@ pub(super) fn run_main() {
         "phase" => scenarios::wild(&mut run, &mut r, scale, true),
         "large_dense" => scenarios::large_dense(&mut run, &mut r, scale),
         "vecgrow" => scenarios::vecgrow(&mut run, scale),
+        // Task #366: P337 realloc-chain scenarios (warm-up chain already ran
+        // before the timer, outside the counter/advice window).
+        "realloc_x2_cold" | "realloc_x2_warm" => scenarios::realloc_chain_x2(&mut run),
+        "realloc_x1p25" => scenarios::realloc_chain_x1p25(&mut run),
         x => panic!("unknown scenario {x}"),
     }
     // Stop the timer immediately after the scenario workload, BEFORE any THP
     // readback/verification or diagnostics, so `wall_ns` measures only the
     // measured region.
     let wall_ns = t.elapsed().as_nanos();
+    // Task #366: realloc-counter delta over [timer start, timer stop), fail-closed; non-Sefer arms report `null` — full semantics in realloc_diag.rs docs.
+    let realloc_delta = if matches!(arm, Arm::Mi | Arm::Sys) {
+        None
+    } else {
+        realloc_diag::delta_window(realloc_counters_pre)
+    };
     // Task #362: stop the diagnostic together with the timer, then take the
     // per-thread snapshot (read only after the timed run is stopped).
     #[cfg(feature = "bench-internals")]
@@ -783,6 +769,20 @@ pub(super) fn run_main() {
     } else {
         os
     };
+    // Task #366: advice attempts, applicability, rm1 oracle gate, `realloc_counters` JSON.
+    let realloc_advice_attempts =
+        realloc_diag::advice_attempts(_fresh_advice_pre.map(|snap| snap[1][0]));
+    let realloc_advice_applicable = realloc_diag::advice_applicable(arm, &a[1]);
+    realloc_diag::rm1_oracle_gate(arm, &a[1], realloc_delta, realloc_advice_attempts);
+    let os = format!(
+        "{os},\"realloc_counters\":{}",
+        realloc_diag::counters_json(
+            realloc_delta,
+            realloc_advice_attempts,
+            realloc_advice_applicable,
+            wall_ns
+        )
+    );
     let (user_ms, kernel_ms, faults) = cpu_and_faults();
     // Process CPU split and page faults at the end of the run (RET-1 / WG-1 fair axis).
     let os = format!("{os},\"user_ms\":{user_ms},\"kernel_ms\":{kernel_ms},\"faults\":{faults}");

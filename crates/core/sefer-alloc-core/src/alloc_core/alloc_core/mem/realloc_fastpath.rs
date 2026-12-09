@@ -304,6 +304,16 @@ impl AllocCore {
                 if new_class == old_class {
                     #[cfg(feature = "alloc-stats")]
                     RELOC_INPLACE_SMALL_CALLS.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+                    // Task #366 (bench-internals only): OPT-F same-class
+                    // carve succeeded — an in-place success, never a move.
+                    // The bench counter is a count of in-place GROWTHS, so it
+                    // is bumped only for strict growth (`new_size >
+                    // old_layout.size()`); same-size (and same-class shrink)
+                    // OPT-F successes stay in place but are NOT counted.
+                    #[cfg(feature = "bench-internals")]
+                    if new_size > old_layout.size() {
+                        crate::alloc_core::note_realloc_inplace_ok();
+                    }
                     return Some(ptr);
                 }
                 // OPT-H STAGE-1 DIAGNOSTIC ONLY (R21-2, task #351,
@@ -470,6 +480,15 @@ impl AllocCore {
                     }
                     #[cfg(feature = "alloc-stats")]
                     RELOC_INPLACE_LARGE_CALLS.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+                    // Task #366 (bench-internals only): OPT-G grow-in-span
+                    // succeeded — an in-place success, never a move. The
+                    // bench counter is a count of in-place GROWTHS, so a
+                    // same-size outcome (`new_size == old_layout.size()`,
+                    // `new_eff == old_eff` here) is NOT counted.
+                    #[cfg(feature = "bench-internals")]
+                    if new_size > old_layout.size() {
+                        crate::alloc_core::note_realloc_inplace_ok();
+                    }
                     return Some(ptr);
                 }
                 // R12-4 (feature `large-reserved-capacity`): the grow no
@@ -520,6 +539,15 @@ impl AllocCore {
                         #[cfg(feature = "alloc-stats")]
                         RELOC_INPLACE_LARGE_CALLS
                             .fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+                        // Task #366 (bench-internals only): reserved-capacity
+                        // in-place commit succeeded — an in-place success,
+                        // never a move. Same strict-growth gate as the OPT-G
+                        // committed-span arm: same-size outcomes are NOT
+                        // counted (the counter counts in-place GROWTHS).
+                        #[cfg(feature = "bench-internals")]
+                        if new_size > old_layout.size() {
+                            crate::alloc_core::note_realloc_inplace_ok();
+                        }
                         return Some(ptr);
                     }
                 }

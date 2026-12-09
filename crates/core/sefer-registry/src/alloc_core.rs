@@ -55,3 +55,23 @@ medium_promotion_reachable! {
         PROMOTION_BYTES_SUM, PROMOTION_COUNT,
     };
 }
+
+// Task #366: realloc observability increment helpers, for the entry-point,
+// move-leg and promotion bump sites in `registry/heap_core/free/realloc.rs`;
+// the statics themselves are read only through the root crate's accessor, so
+// only the helpers are imported here (the entry-point helper counts the
+// API-level attempt; the move-leg helper classifies dest Small/Large and
+// accumulates copied bytes; the promotion site bumps
+// `REALLOC_MOVE_ORIGIN_REALLOC_MOVE`/`REALLOC_MOVE_BYTES` directly).
+#[cfg(feature = "bench-internals")]
+pub(crate) use sefer_alloc_core::alloc_core::{note_realloc_call, note_realloc_move};
+// The promotion bumps the Large-destination/bytes statics directly, but its
+// call site is compiled out under the promotion-unreachable predicate — gate
+// the imports the same way so no cfg combination leaves them unused
+// (clippy -D warnings row, R29-13 discipline).
+medium_promotion_reachable! {
+    #[cfg(feature = "bench-internals")]
+    pub(crate) use sefer_alloc_core::alloc_core::{
+        REALLOC_MOVE_BYTES, REALLOC_MOVE_DEST_LARGE_REALLOC_MOVE, REALLOC_MOVE_ORIGIN_REALLOC_MOVE,
+    };
+}

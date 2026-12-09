@@ -733,3 +733,15 @@ pub struct AllocCore {
     ))]
     pub(in crate::alloc_core) dbg_reservation_owner_id: u64,
 }
+
+// Task #366: realloc observability statics + increment helpers, re-exported
+// from `counters` so `alloc_core/mod.rs` can mirror them crate-wide (same
+// shape as the B4 block above).
+#[cfg(feature = "bench-internals")]
+#[doc(hidden)]
+pub use counters::{
+    note_realloc_call, note_realloc_inplace_ok, note_realloc_move, note_realloc_move_alloc_dest,
+    note_realloc_move_classified, REALLOC_CALLS, REALLOC_INPLACE_OK, REALLOC_MOVE_BYTES,
+    REALLOC_MOVE_DEST_LARGE_ALLOC, REALLOC_MOVE_DEST_LARGE_REALLOC_MOVE, REALLOC_MOVE_DEST_SMALL,
+    REALLOC_MOVE_ORIGIN_ALLOC, REALLOC_MOVE_ORIGIN_REALLOC_MOVE,
+};
