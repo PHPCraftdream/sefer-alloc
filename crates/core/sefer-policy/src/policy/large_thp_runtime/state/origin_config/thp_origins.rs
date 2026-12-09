@@ -1,8 +1,19 @@
 //! `ThpOrigins` — which allocator paths may publish large-THP advice for a
 //! fresh Large mapping (task #332 stage A).
+//!
+//! The origin filter is applied before any advice, so a disallowed origin
+//! never advises (code-derived from
+//! `crates/core/sefer-alloc-core/src/alloc_core/alloc_core/mem/advise_fresh_large.rs`).
+//! Measured scope of the realloc-move origin: `ReallocMoveOnly` with
+//! `PayloadPrefix` at a 1 MiB minimum reduced x2-chain time at the 4 MiB
+//! endpoints (sefer-realloc-move/sefer 0.554–0.580 cold, 0.503–0.532 warm;
+//! P337 report, Verdict section and `p337_board.md` timed-phase medians);
+//! a separate slot recorded zero fresh-advice attempts in all 504
+//! realloc-move records, with actual move count/sizes unknown (P350 report,
+//! generated headline and `p350_board.md`).
 
 /// Selects the allocator origins (paths) that apply large-THP advice.
-/// Part of the resolved [`ThpTuple`](super::ThpTuple); the default is `Both`,
+/// Part of the resolved `ThpTuple`; the default is `Both`,
 /// which packs to zero in word 0 (inverted-presence flags).
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Default)]
 pub enum ThpOrigins {

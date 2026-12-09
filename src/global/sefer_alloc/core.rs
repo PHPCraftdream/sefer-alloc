@@ -313,7 +313,7 @@ impl SeferAlloc {
     /// same rules apply here, since this is `with_config` under a named
     /// preset. Does NOT change [`SeferAlloc::new`]'s defaults — this is a
     /// new, opt-in constructor alongside it ([`Profile::DEFAULT`](crate::alloc_core::Profile::DEFAULT) resolves
-    /// to byte-identical settings to [`SeferAlloc::new`] should you want the
+    /// to the same effective settings as [`SeferAlloc::new`] should you want the
     /// same starting point to chain axis overrides from).
     #[cfg(feature = "alloc-decommit")]
     #[must_use]
@@ -350,6 +350,28 @@ impl SeferAlloc {
     ///
     /// There is NO user callback in this design; the setter never allocates
     /// and never calls into the allocator.
+    ///
+    /// # Platform
+    ///
+    /// This setter exists only where the fresh-Large advice mechanism exists:
+    /// `alloc-global` + `alloc-decommit` without `numa-aware`. The measured
+    /// default tuple is `Always` advice on supported Linux and `Off` elsewhere
+    /// (`ThpTuple::DEFAULT`), so on Android (code-supported, default `Off`,
+    /// unmeasured) the setter still publishes and advises; on other non-Linux
+    /// targets the mechanism is a no-op, and under `numa-aware` the whole
+    /// mechanism is excluded — these setter/getter APIs are absent there.
+    ///
+    /// # Measurement evidence class
+    ///
+    /// All performance claims about huge-page advice modes, thresholds and
+    /// prefixes come from named Linux G1 / direct-harness studies
+    /// (`docs/perf/P337_JUDGE_ARMS_REALLOC_COPY.md`,
+    /// `docs/perf/P350_G1_REALLOC_MOVE_ARMS.md`,
+    /// `docs/perf/P353_G1_HUGE_PAGE_CONTROLS.md`,
+    /// `docs/perf/p353/p353_board.md`,
+    /// `docs/perf/P358_G1_AUTO_USABLE_PREFIX.md`,
+    /// `docs/perf/p358/p358_board.md`); no production measurement
+    /// applies, and no behavior of this setter itself was timed.
     pub fn set_huge_page_policy(
         policy: crate::alloc_core::HugePagePolicy,
     ) -> Result<u64, crate::alloc_core::HugePagePolicyError> {
@@ -363,6 +385,12 @@ impl SeferAlloc {
     /// is on its first-config tuple / defaults) from any runtime
     /// publication (`>= 1`). This getter never exposes the internal
     /// SkipAdvice outcome and never touches the allocation path.
+    ///
+    /// Platform: same availability as
+    /// `set_huge_page_policy` — supported Linux is the measured target,
+    /// Android is code-supported (default `Off`) but unmeasured, and on
+    /// non-Linux targets the mechanism is a no-op; under `numa-aware` these
+    /// getter/setter APIs are absent.
     pub fn huge_page_policy() -> crate::alloc_core::HugePagePolicySnapshot {
         sefer_alloc_core::alloc_core::policy::large_thp_runtime::runtime_policy::ThpPolicyRuntime::snapshot()
     }

@@ -10,7 +10,6 @@
 //! pass the resolved values here.
 //!
 //! ## Default values
-//!
 //! `LargeCacheConfig::DEFAULT` (= `LargeCacheConfig::new()`) applies exactly
 //! the same defaults the old env-var parsers used when no variable was set:
 //!
@@ -29,6 +28,47 @@
 //! happen at *resolution* time (inside `AllocCore::new_with_config`), not at
 //! build time, so no `Result` is needed and there is nothing to panic on in a
 //! `const` context. Per-setter contracts are documented on each method.
+//!
+//! ## Large-THP handles (task #355 overview)
+//!
+//! Six knobs — `huge_page_mode`, `huge_page_block_min_bytes`,
+//! `huge_page_budget_bytes`, `huge_page_gradient`, `huge_page_extent`,
+//! `huge_page_origins` — configure THP advice on fresh ordinary Large
+//! reservations; unset knobs resolve to `ThpTuple::DEFAULT` (`thp_tuple.rs`):
+//! `Always` on supported Linux only (with `alloc-decommit`, without
+//! `numa-aware`), `Off` elsewhere (Android default `Off`, unmeasured); 8 MiB
+//! minimum block; unlimited advised-byte budget; `CAUTIOUS` gradient;
+//! `PayloadPrefix` extent; `Both` origins.
+//!
+//! **Process-wide, first explicit config wins.** The heap lifecycle
+//! (`lifecycle.rs`) publishes the resolved tuple: a config setting at least
+//! one knob publishes the whole tuple, setting none publishes nothing, and
+//! a later config never replaces it.
+//!
+//! **Mechanism** (supported Linux; fresh ordinary Large reservations; code
+//! derived from `.../alloc_core/mem/advise_fresh_large.rs`): positive advice is
+//! `madvise(MADV_HUGEPAGE)`; Linux `Off` attempts `MADV_NOHUGEPAGE`; an
+//! otherwise-eligible below-minimum mapping is pinned only when neither
+//! cache-compatible usable geometry nor reserved capacity can serve it; the
+//! origin filter precedes any advice; extents select the advised range (see
+//! `huge_page_extent` / `ThpExtent`); the budget constrains NEW outstanding
+//! positive-advice charges, not lifetime submissions (`0` bypasses the ledger;
+//! a partial-unknown native outcome can retain its charge); a kernel-backed,
+//! touched 2 MiB region may make the whole page resident; `Auto` (CAUTIOUS)
+//! learns per-size-group shares from clean no-THP controls; Android shares the
+//! cfg path (default `Off`, unmeasured); other non-Linux targets are no-ops;
+//! `numa-aware` excludes the mechanism; `SeferAlloc` setter/getter APIs are
+//! absent under it.
+//! **Measured guidance** — headline numbers as recorded in the P337/P350/
+//! P353/P358 reports and their `p3NN_board.md` boards; per-field detail in
+//! each field/setter doc. P353 separate arms: `noadv` sparse `large`
+//! 0.1464–0.3569, dense ctl 2.2685–2.2826 vs thp slot 1.6354–2.1228; `Off`
+//! sparse 0.3231–0.3784, dense 2.2764–2.3012, `vecgrow` 1.5620–1.7498 (P353
+//! report, generated verdicts / `vecgrow` paragraph, `p353_board.md`);
+//! lowering the 8 MiB gate violates the RSS owner rule on sparse `large`;
+//! `Auto`/CAUTIOUS wins sparse `large`, no dense gain (P358, Auto headline,
+//! `p358_board.md`); P337/P350 realloc-move-origin results are cited on
+//! `huge_page_origins`; no production or installed-global claim is made.
 
 // `LargeCacheMode` lives in the sibling sub-module `alloc_core::large_cache_mode`
 // and is re-exported by `alloc_core::mod.rs`.
@@ -173,30 +213,20 @@ pub const DEFAULT_EXTENDED_BUDGET_BYTES: usize = DEFAULT_HEADROOM_BYTES;
 ///
 /// Passing `LargeCacheConfig::DEFAULT` (= `LargeCacheConfig::new()`) to
 /// `SeferAlloc::with_config` produces
-/// byte-identical behaviour to `SeferAlloc::new`.
+/// byte-identical behaviour to `SeferAlloc::new` (same effective settings).
 ///
 /// # Source compatibility note (task #332 stage A)
 ///
-/// The two new fields `huge_page_extent` and `huge_page_origins` are a
-/// **source-breaking change** for one specific construction style: exhaustive
-/// struct literals (`LargeCacheConfig { budget_bytes: ..., .. }` naming every
-/// field) stop compiling until the new fields are added to the literal. This
-/// is unavoidable in Rust: with all existing fields public, struct-literal
-/// construction is exhaustively checked, and neither of the compat-preserving
-/// alternatives works —
-///
-/// - encoding the two knobs into an existing field (e.g.
-///   `huge_page_gradient: Option<LargeThpGradient>`) is impossible: that
-///   field is a `Copy` enum option with no spare payload for two more knobs;
-/// - making the new fields private (or marking the struct
-///   `#[non_exhaustive]`) blocks exhaustive struct-literal construction from
-///   outside the crate entirely — a strictly larger break.
-///
-/// Setter-based construction (`LargeCacheConfig::new()`
-/// `.huge_page_extent(..).huge_page_origins(..)`) and `Self::new()` /
-/// `Self::DEFAULT` — the styles used everywhere in this repository, where
-/// zero struct literals of this type exist — are unaffected. This change is
-/// recorded in the changelog for the release that introduces it.
+/// The new fields `huge_page_extent` and `huge_page_origins` are a
+/// **source-breaking change** for exhaustive struct literals (naming every
+/// field): adding fields to a struct with public fields necessarily breaks
+/// them, and the alternatives are worse — encoding the knobs into an
+/// existing `Copy`-enum option field is impossible (no spare payload), and
+/// private/`#[non_exhaustive]` fields block exhaustive literals from
+/// outside the crate entirely (a strictly larger break). Setter-based
+/// construction and `Self::new()`/`Self::DEFAULT` — the styles used
+/// everywhere in this repository — are unaffected; the change is recorded
+/// in the changelog of the release introducing it.
 #[cfg(feature = "alloc-decommit")]
 #[derive(Copy, Clone, Debug)]
 pub struct LargeCacheConfig {
@@ -254,34 +284,43 @@ pub struct LargeCacheConfig {
     /// [`resolved_huge_page_after_segments`](Self::resolved_huge_page_after_segments).
     pub huge_page_after_segments: Option<usize>,
 
-    /// Large-THP advice mode; `None` uses the platform default: Always on
-    /// supported Linux, Off elsewhere.
+    /// Large-THP advice mode for fresh ordinary Large reservations; `None`
+    /// resolves to the `ThpTuple::DEFAULT` mode (`Always` on supported Linux,
+    /// `Off` elsewhere; Android default `Off`, unmeasured); see module docs.
     pub huge_page_mode: Option<LargeThpMode>,
 
-    /// Smallest fresh Large block (bytes) eligible for THP advice; `None`
-    /// resolves to 8 MiB, `Some(0)` makes every fresh Large block eligible.
+    /// Requested-size minimum gate: smallest fresh Large block (bytes)
+    /// eligible for THP advice; `None` resolves to 8 MiB, `Some(0)` makes
+    /// every block eligible (NOT "never" — use `LargeThpMode::Off`); an
+    /// otherwise-eligible below-minimum block is pinned
+    /// `madvise(MADV_NOHUGEPAGE)` only when neither cache-compatible usable
+    /// geometry nor reserved capacity can serve it. Lowering to 2/4 MiB
+    /// violated the RSS owner rule on sparse `large` (P353, `p353_board.md`).
     pub huge_page_block_min_bytes: Option<usize>,
 
-    /// Bound on ADVISED Large bytes; `None` resolves to `0` (unlimited).
-    /// Independent of the cache `budget_bytes`.
+    /// Bound on ADVISED Large bytes, not on RSS; `None` resolves to `0`
+    /// (unlimited). Constrains NEW outstanding positive-advice charges, not
+    /// lifetime submissions; `0` bypasses the ledger and a partial-unknown
+    /// native outcome can retain its charge. Independent of the cache
+    /// `budget_bytes` (code-derived from `advise_fresh_large.rs`).
     pub huge_page_budget_bytes: Option<usize>,
 
-    /// Gradient parameters for `LargeThpMode::Auto`; `None` resolves to
-    /// `LargeThpGradient::CAUTIOUS`.
+    /// Gradient parameters for `LargeThpMode::Auto` — the per-request-size-group
+    /// learning estimator; `None` resolves to `LargeThpGradient::CAUTIOUS`;
+    /// unused by `Always`/`Off`. P358 at this default: sparse `large` win, no
+    /// dense gain (Auto headline, `p358_board.md`).
     pub huge_page_gradient: Option<LargeThpGradient>,
 
-    /// Task #332 stage A: which byte range of a fresh Large mapping the THP
-    /// advice covers; `None` resolves to `ThpExtent::PayloadPrefix`.
-    ///
-    /// New public field (source-breaking for exhaustive struct literals —
-    /// see the struct-level compatibility note above).
+    /// Task #332 stage A: which byte range of a fresh Large mapping is
+    /// advised; `None` resolves to `ThpExtent::PayloadPrefix`; rounded to
+    /// 2 MiB granules either way. New public field (source-breaking for
+    /// exhaustive struct literals — see the struct-level note above).
     pub huge_page_extent: Option<ThpExtent>,
 
-    /// Task #332 stage A: which allocator paths may advise; `None` resolves to
-    /// `ThpOrigins::Both`.
-    ///
-    /// New public field (source-breaking for exhaustive struct literals —
-    /// see the struct-level compatibility note above).
+    /// Task #332 stage A: which allocator paths may advise; `None` resolves
+    /// to `ThpOrigins::Both`; the filter runs before any advice. New public
+    /// field (source-breaking for exhaustive struct literals — see the
+    /// struct-level note above).
     pub huge_page_origins: Option<ThpOrigins>,
 }
 
@@ -327,8 +366,8 @@ impl LargeCacheConfig {
     /// The default configuration — all fields `None`, meaning "use the built-in
     /// default for every knob". Equivalent to `LargeCacheConfig::new()`.
     ///
-    /// Behaviour when passed to `AllocCore::new_with_config` is byte-identical
-    /// to the previous env-var path when no environment variables were set.
+    /// Behaviour when passed to `AllocCore::new_with_config` resolves to the
+    /// same effective settings as the previous env-var path when no variables were set.
     pub const DEFAULT: Self = Self::new();
 
     /// Construct a config with all knobs at their defaults.
@@ -367,7 +406,7 @@ impl LargeCacheConfig {
     /// Set the per-shard byte budget (hard ceiling on total cached bytes).
     ///
     /// When the cache would exceed this limit on a new deposit, the oldest
-    /// cached slot is FIFO-evicted before admitting the new span. If `bytes`
+    /// cached slot is FIFO-evicted before admitting the new span; if `bytes`
     /// is smaller than the incoming span's usable size, the span is released
     /// to the OS immediately.
     ///
@@ -377,21 +416,15 @@ impl LargeCacheConfig {
     /// This is a stored `Some(0)`, distinct from the default `None`. The
     /// default's RESOLVED meaning is feature-dependent: with
     /// `large-cache-extended` OFF, `None` resolves to unbounded (any span
-    /// admissible); with `large-cache-extended` ON, an unset budget resolves
-    /// to the FINITE `DEFAULT_EXTENDED_BUDGET_BYTES` (see the
-    /// `resolved_budget_bytes` doc and R14-5), so under that feature the
-    /// cache is always budget-bounded and *unbounded* caching is not
-    /// available.
+    /// admissible); with the feature ON, an unset budget resolves to the
+    /// FINITE `DEFAULT_EXTENDED_BUDGET_BYTES` (see `resolved_budget_bytes`
+    /// and R14-5), so the cache is always budget-bounded there.
     ///
-    /// (Before task #136 this method treated `0` as an alias for `None`
-    /// — i.e. "unlimited" — which is the opposite of what `0` intuitively
-    /// suggests. That inversion was fixed prior to the first publish of the
-    /// `LargeCacheConfig` API, so it is not a breaking change for any
-    /// released version.)
+    /// (Before task #136 this method treated `0` as "unlimited" — the
+    /// opposite of what `0` suggests; fixed pre-publish, never released.)
     ///
-    /// Default: stored `None` — resolves to unbounded only with
-    /// `large-cache-extended` OFF (see above for the feature-dependent
-    /// resolved meaning).
+    /// Default: stored `None` — unbounded only with `large-cache-extended`
+    /// OFF (see above).
     #[must_use]
     #[inline]
     pub const fn budget_bytes(mut self, bytes: usize) -> Self {
@@ -407,8 +440,7 @@ impl LargeCacheConfig {
     /// eviction releases WHOLE FIFO-oldest spans, so a tick can overshoot and
     /// leave the cache BELOW this level, and other paths may take it lower
     /// still (a deposit that fails the budget check evicts to fit; teardown
-    /// drains the cache entirely). A higher headroom means the cache retains
-    /// more memory between ticks (less aggressive trimming).
+    /// drains the cache entirely). Higher headroom = more retained memory.
     ///
     /// Default: 256 MiB.
     #[must_use]
@@ -423,15 +455,15 @@ impl LargeCacheConfig {
     ///
     /// For a nonzero interval, the first eligible call primes the timer.
     /// Subsequent eligible clock checks process `due = min(elapsed / interval, 8)`
-    /// steps inline. While excess remains after the batch, the timer advances
-    /// by `due * interval`, retaining fractional and capped whole-interval debt.
-    /// A batch returning the cache to headroom instead sets the timer to the
-    /// current time and discards debt; full cache trim resets timer and stride.
-    /// Catch-up is not a minimum spacing guarantee while excess remains.
-    /// Calls at or below headroom still leave accounting unchanged: the first
-    /// batch after below-headroom idle can still take up to eight steps
-    /// (limiting that first batch is deferred as V5).
-    /// See `docs/perf/R34_11_CATCHUP_DECAY_GATE.md` §1 for the accepted design.
+    /// steps inline; while excess remains after the batch the timer advances
+    /// by `due * interval`, retaining fractional and capped whole-interval
+    /// debt. A batch returning the cache to headroom instead sets the timer
+    /// to the current time and discards debt; full cache trim resets timer
+    /// and stride. Catch-up is not a minimum spacing guarantee while excess
+    /// remains; calls at or below headroom leave accounting unchanged (the
+    /// first batch after idle can still take up to eight steps — deferred
+    /// as V5). See `docs/perf/R34_11_CATCHUP_DECAY_GATE.md` §1 for the
+    /// accepted design.
     ///
     /// A value of `0` means "tick on every eligible large alloc/free" (useful
     /// for testing; zero ms is accepted): every event that finds the cache
@@ -454,7 +486,6 @@ impl LargeCacheConfig {
     ///
     /// Values below 1 are clamped to 1; values above 100 are clamped to 100
     /// at resolution time.
-    ///
     /// - `10` → release 10 % of `(cached − headroom)` per tick (default).
     /// - `100` → flush all excess in a single tick.
     ///
@@ -471,14 +502,14 @@ impl LargeCacheConfig {
     /// - `LargeCacheMode::Lazy` (default and currently the only variant):
     ///   event-driven — due decay steps run inline on a large alloc/free.
     ///   To limit clock reads, once the cache is above headroom and the timer
-    ///   is primed, the clock is consulted every 64th such event. Each check
+    ///   is primed, the clock is consulted every 64th such event; each check
     ///   processes up to eight due intervals using the bounded catch-up policy
-    ///   described on [`decay_interval_ms`](Self::decay_interval_ms); remaining
-    ///   debt can trigger another batch while excess remains without a fresh
-    ///   full interval. A batch reaching headroom discards debt; full trim resets
-    ///   the timer. A zero `decay_interval_ms` configuration bypasses the stride
-    ///   and runs one step on every eligible event, the first one included.
-    ///   No background thread; idle processes pay nothing.
+    ///   described on [`decay_interval_ms`](Self::decay_interval_ms), and
+    ///   remaining debt can trigger another batch while excess remains. A
+    ///   batch reaching headroom discards debt; full trim resets the timer.
+    ///   A zero `decay_interval_ms` bypasses the stride and runs one step on
+    ///   every eligible event, the first included. No background thread;
+    ///   idle processes pay nothing.
     ///
     /// `LargeCacheMode` is `#[non_exhaustive]`, leaving room for a future
     /// background-scavenger mode to be added as a non-breaking change; today
@@ -492,12 +523,12 @@ impl LargeCacheConfig {
         self
     }
 
-    /// Build a config from a [`crate::policy::Profile`] — a small
-    /// builder over two independent, named, measured axes
-    /// ([`crate::policy::SmallPoolPolicy`] for the
-    /// small-pool pair, [`crate::policy::LargeCachePolicy`]
-    /// for the large-cache `headroom_bytes`). See [`crate::policy::Profile`]'s
-    /// own docs for exactly what each axis sets and the measured gate reports
+    /// Build a config from a [`crate::policy::Profile`] — a small builder
+    /// over two independent, named, measured axes
+    /// ([`crate::policy::SmallPoolPolicy`] for the small-pool pair,
+    /// [`crate::policy::LargeCachePolicy`] for the large-cache
+    /// `headroom_bytes`). See [`crate::policy::Profile`]'s own docs for
+    /// exactly what each axis sets and the measured gate reports
     /// (R27-3/R27-4/R30-6/R31-1/R31-2) each value is drawn from.
     ///
     /// Equivalent to (illustrative, not a doctest per this project's "no
@@ -523,10 +554,8 @@ impl LargeCacheConfig {
     }
 
     /// Set the empty-small-segment hysteresis pool config (Mechanism 2, task
-    /// #51).
-    ///
-    /// Default: [`SmallSegmentPoolConfig::DEFAULT`]
-    /// (pool enabled, 4 segments / 16 MiB). Pass
+    /// #51). Default: [`SmallSegmentPoolConfig::DEFAULT`] (pool enabled,
+    /// 4 segments / 16 MiB). Pass
     /// `SmallSegmentPoolConfig::new().pool_segments(0)` to disable pooling
     /// (immediate release of every empty small segment — the pre-Mechanism-2
     /// behaviour).
@@ -542,19 +571,17 @@ impl LargeCacheConfig {
     /// Each thread's heap keeps freed small blocks (16..1024 B) in its
     /// magazines and a fixed per-class depot (241,408 B at most). When that
     /// fills, up to `bytes` more of freed blocks stay parked in the depot
-    /// overflow instead of going back to their segments, so a later burst of
-    /// allocations of the same class is served by copying pointers rather
-    /// than walking free lists. Larger values speed up alloc/free cycles over
-    /// large cohorts (e.g. 16 384 blocks of 64 B) and hold more memory per
-    /// thread between bursts; parked blocks also keep their segments from
-    /// being released. Overflow that stays unused decays back over the
-    /// heap's next cold events; `trim`, thread exit and slot recycle empty
-    /// it. Default 1 MiB; `0` disables the
-    /// overflow; values are rounded down to 256 B and capped at
-    /// 16,774,912 B. Applied when the thread's heap is first created (a
-    /// recycled heap keeps the budget it was created with — see
-    /// `config_conflicts_total`). Behaviour and measurements: README
-    /// "Depot overflow budget".
+    /// overflow instead of going back to their segments, so a later burst
+    /// of same-class allocations is served by copying pointers rather than
+    /// walking free lists. Larger values speed up alloc/free cycles over
+    /// large cohorts and hold more memory per thread between bursts; parked
+    /// blocks also keep their segments from being released. Unused overflow
+    /// decays back over the heap's next cold events; `trim`, thread exit
+    /// and slot recycle empty it. Default 1 MiB; `0` disables the overflow;
+    /// values are rounded down to 256 B and capped at 16,774,912 B; applied
+    /// when the thread's heap is first created (a recycled heap keeps the
+    /// budget it was created with — see `config_conflicts_total`).
+    /// Behaviour and measurements: README "Depot overflow budget".
     #[must_use]
     #[inline]
     pub const fn depot_budget_bytes(mut self, bytes: usize) -> Self {
@@ -571,26 +598,23 @@ impl LargeCacheConfig {
     /// skips the shared directory lookup. It is direct-mapped by segment index
     /// (`(address / 4 MiB) mod slots`): consecutive segments of one owner never
     /// collide, and a producer that frees blocks of up to about half `slots`
-    /// owner segments in any order stays on the fast path. More slots serve
-    /// more owner segments at once; each occupied slot keeps a route
-    /// descriptor and its sidecar alive after the segment is gone, up to about
-    /// 0.29 MiB per slot worst case (every size class in use; typically far
-    /// less) until the slot is reused, swept or the thread exits — **about
-    /// `slots × 0.29 MiB` per idle producer thread at most**.
+    /// owner segments in any order stays on the fast path. Each occupied slot
+    /// keeps a route descriptor and its sidecar alive after the segment is
+    /// gone — up to about 0.29 MiB per slot worst case (every size class in
+    /// use; typically far less) until the slot is reused, swept or the thread
+    /// exits: **about `slots × 0.29 MiB` per idle producer thread at most**.
     ///
     /// The value is rounded **down** to a power of two and clamped to
-    /// `4..=64`; it never panics. Default 32 (≈ 9.3 MiB worst-case
-    /// retention per thread).
+    /// `4..=64`; it never panics. Default 32 (≈ 9.3 MiB worst-case retention).
     ///
     /// **Process-wide, first config wins.** Producer threads usually only
-    /// free and never bind a heap, so the value cannot travel with a heap: the
-    /// first heap materialised with an explicit config publishes it, every
-    /// thread adopts it at its first insert into the cache, and a different
-    /// value from a later config is ignored. A thread whose cache already
-    /// received its first insert keeps the count it adopted. Build the
-    /// `SeferAlloc` static with this value so every heap carries the same
-    /// setting. Behaviour and
-    /// measurements: README "Foreign-free route pin cache".
+    /// free and never bind a heap, so the value cannot travel with a heap:
+    /// the first heap materialised with an explicit config publishes it,
+    /// every thread adopts it at its first insert into the cache, a thread
+    /// that already received its first insert keeps the count it adopted,
+    /// and a different value from a later config is ignored. Build the
+    /// `SeferAlloc` static with this value. Behaviour and measurements:
+    /// README "Foreign-free route pin cache".
     #[must_use]
     #[inline]
     pub const fn route_pin_cache_slots(mut self, slots: usize) -> Self {
@@ -634,35 +658,30 @@ impl LargeCacheConfig {
     }
 
     /// Linux transparent-huge-page hint for growing heaps: the number of
-    /// small segments (4 MiB each, counted over the whole process) from which
-    /// a **newly reserved** small segment is advised `MADV_HUGEPAGE`.
-    ///
-    /// A heap that grows in small blocks pays one page fault per 4 KiB page;
-    /// with the hint the kernel can back the segment with 2 MiB pages, about
-    /// 10× fewer faults while it fills (TH-1). The price is memory: a huge
+    /// small segments (4 MiB each, counted over the whole process) from
+    /// which a **newly reserved** small segment is advised `MADV_HUGEPAGE`.
+    /// A heap growing in small blocks pays one page fault per 4 KiB page;
+    /// with the hint the kernel can back segments with 2 MiB pages (about
+    /// 10× fewer faults while filling, TH-1). The price is memory: a huge
     /// page is committed whole, so a lightly touched segment can hold more
-    /// RSS than 4 KiB pages would (a growth shape measured 136 → 200 MiB
-    /// peak RSS). Segments before the threshold keep 4 KiB pages.
+    /// RSS than 4 KiB pages would (measured 136 → 200 MiB peak RSS on one
+    /// growth shape). Earlier segments keep 4 KiB pages.
     ///
     /// * Default **1**: the first ORDINARY small-segment reservation of the
-    ///   process is hinted (the primordial mapping is not an ordinary
-    ///   reservation and stays 4 KiB). Until 2026-11-30 the default was 16,
-    ///   until 2026-12-03 it was 4. `0` disables only this ordinary
-    ///   small-segment hint; the independent sidecar/leaf slab advice (a
-    ///   separate policy constant) is not affected.
-    /// * `2` and larger delay the hint to the N-th small-segment reservation;
-    ///   **`0` never hints** (the RSS-conservative setting). Values above
-    ///   `u32::MAX` act as `0`.
-    /// * A no-op off Linux/Android (advice is supported on both via
-    ///   `aligned_vmem::Reservation::advise_huge_pages`'s `madvise(MADV_HUGEPAGE)`
-    ///   cfg arm; Linux is the measured scope), with `numa-aware`, and where
-    ///   transparent huge pages are disabled by the system.
+    ///   process is hinted (the primordial mapping stays 4 KiB); until
+    ///   2026-11-30 the default was 16 (historical CF3), until 2026-12-03 it
+    ///   was 4; evidence: RP2 A/B P281 §4.2–4.3 and the existing CHANGELOG
+    ///   entry. `0` disables only this hint, not the sidecar/leaf advice.
+    /// * `2`+ delay the hint to the N-th reservation; **`0` never hints**
+    ///   (RSS-conservative). Values above `u32::MAX` act as `0`.
+    /// * No-op off Linux/Android (`aligned_vmem::Reservation::advise_huge_pages`
+    ///   `madvise(MADV_HUGEPAGE)` cfg arm; Linux measured), with
+    ///   `numa-aware`, and where THP is disabled by the system.
     ///
-    /// **Process-wide, first config wins.** The segment count is a process
-    /// counter, so the threshold is too: the first heap materialised
-    /// publishes the resolved config — the default included, an explicit value
-    /// is not required — and a different value from a later config is ignored. Build the `SeferAlloc` static with this value so every heap
-    /// carries the same setting. Measurements: README "Transparent huge pages".
+    /// **Process-wide, first config wins**: the segment count is a process
+    /// counter, so the first heap materialised publishes the resolved
+    /// config (default included) and a later differing value is ignored.
+    /// Build the `SeferAlloc` static with this value.
     #[must_use]
     #[inline]
     pub const fn huge_page_after_segments(mut self, segments: usize) -> Self {
@@ -670,20 +689,23 @@ impl LargeCacheConfig {
         self
     }
 
-    /// Large-allocation transparent-huge-page mode: `Always` is the default on
-    /// Linux with `alloc-decommit` and without `numa-aware`; it hints every
-    /// eligible fresh Large range (requested size at least 8 MiB by default).
-    /// [`LargeThpMode::Off`] never hints. `Auto` learns a per-request-size-group
-    /// share from clean owner-free controls; it is not the default. Other
-    /// platforms, including Android, retain the Off default.
+    /// Large-allocation THP mode; mechanism, defaults, publication rules and
+    /// measured guidance: the module "Large-THP handles" section.
     ///
-    /// **Process-wide, first config wins whole**: the first heap materialised
-    /// with ANY of the six `huge_page_mode` / `huge_page_block_min_bytes` /
-    /// `huge_page_budget_bytes` / `huge_page_gradient` / `huge_page_extent` /
-    /// `huge_page_origins` knobs publishes the whole tuple (unset knobs take
-    /// their defaults); later differing configs are ignored. Explicit-only: a
-    /// config setting none of them publishes nothing. Linux/Android only; a no-op elsewhere and forced to a no-op
-    /// under `numa-aware`.
+    /// - `Always`: `madvise(MADV_HUGEPAGE)` on the `huge_page_extent` range
+    ///   of every eligible fresh Large reservation; default on supported
+    ///   Linux (code-derived from `advise_fresh_large.rs`, module docs).
+    /// - `Off`: Linux attempts `madvise(MADV_NOHUGEPAGE)` on eligible blocks
+    ///   instead; P353 arm timings: report, generated verdict lines /
+    ///   `vecgrow` paragraph, `p353_board.md` (figures in module docs).
+    /// - `Auto`: learned per-size-group advice share; explicit opt-in; P358:
+    ///   sparse `large` win, no dense gain (Auto headline, `p358_board.md`).
+    ///
+    /// **First explicit config wins whole**: the first heap materialised with any of the
+    /// six large-THP knobs publishes the whole resolved tuple; setting none publishes
+    /// nothing; later configs are ignored. Linux/Android only (Android default `Off`,
+    /// unmeasured; Linux measured); no-op on other non-Linux targets; `numa-aware`
+    /// excludes the mechanism (`SeferAlloc` setter/getter APIs are absent under it).
     #[must_use]
     #[inline]
     pub const fn huge_page_mode(mut self, mode: LargeThpMode) -> Self {
@@ -691,11 +713,19 @@ impl LargeCacheConfig {
         self
     }
 
-    /// Smallest fresh Large block, in bytes, eligible for THP advice
-    /// (default 8 MiB). **`0` makes every fresh Large block eligible; it is
-    /// NOT an alias for "never"** (use `LargeThpMode::Off` for that). Same
-    /// process-wide, first-config-wins, explicit-only, Linux/Android-only and
-    /// `numa-aware` no-op rules as [`huge_page_mode`](Self::huge_page_mode).
+    /// Smallest fresh Large block, in bytes, eligible for THP advice — the
+    /// requested-size minimum gate applied after the origin filter
+    /// (code-derived from `advise_fresh_large.rs`, module docs). Minimum:
+    /// 8 MiB. **`0` makes every fresh Large block eligible; it is NOT an
+    /// alias for "never"** (use `LargeThpMode::Off`); an otherwise-eligible
+    /// below-minimum block is pinned `madvise(MADV_NOHUGEPAGE)` only when
+    /// neither cache-compatible usable geometry nor reserved capacity can
+    /// serve it.
+    /// Lowering the gate to 2/4 MiB improved dense `large_dense` (thp2/b,
+    /// thp4/b wholly below 1 every run) but violated the RSS owner rule on
+    /// sparse `large` (thp2/b median 1.2896–1.2898, thp4/b 1.1874–1.1876,
+    /// thp2 on `wild`) (P353, guard-outcome paragraph, `p353_board.md`); rules
+    /// as `huge_page_mode`.
     #[must_use]
     #[inline]
     pub const fn huge_page_block_min_bytes(mut self, bytes: usize) -> Self {
@@ -703,11 +733,11 @@ impl LargeCacheConfig {
         self
     }
 
-    /// Bound on the bytes **advised** for huge pages (not on RSS): default and
-    /// `0` mean unlimited. Distinct from the cache
-    /// [`budget_bytes`](Self::budget_bytes). Same process-wide,
-    /// first-config-wins, explicit-only, Linux/Android-only and `numa-aware`
-    /// no-op rules as [`huge_page_mode`](Self::huge_page_mode).
+    /// Bound on the bytes **advised** for huge pages — new outstanding
+    /// positive-advice charges, NOT resident RSS; it does not bound lifetime
+    /// submissions, does not reset the running ledger, and `0` bypasses the
+    /// ledger. Default and explicit `0` both mean unlimited. Distinct from
+    /// the cache `budget_bytes`. Platform rules as `huge_page_mode`.
     #[must_use]
     #[inline]
     pub const fn huge_page_budget_bytes(mut self, bytes: usize) -> Self {
@@ -715,10 +745,11 @@ impl LargeCacheConfig {
         self
     }
 
-    /// Gradient parameters for `LargeThpMode::Auto` (default
-    /// [`LargeThpGradient::CAUTIOUS`]); used only by explicit `Auto`. Same
-    /// process-wide, first-config-wins, explicit-only, Linux/Android-only and
-    /// `numa-aware` no-op rules as [`huge_page_mode`](Self::huge_page_mode).
+    /// Learning parameters for `LargeThpMode::Auto`: asymmetric-EMA estimator
+    /// over per-request-size-group advice shares (presets on
+    /// `LargeThpGradient`). Default `CAUTIOUS`; unused by `Always`/`Off`.
+    /// P358: sparse `large` win, no dense gain, RSS shrinking (Auto headline,
+    /// `p358_board.md`); rules as `huge_page_mode`.
     #[must_use]
     #[inline]
     pub const fn huge_page_gradient(mut self, gradient: LargeThpGradient) -> Self {
@@ -727,9 +758,10 @@ impl LargeCacheConfig {
     }
 
     /// Which byte range of a fresh Large mapping the THP advice covers
-    /// (task #332 stage A). Default [`ThpExtent::PayloadPrefix`]. Same
-    /// process-wide, first-config-wins, explicit-only, Linux/Android-only and
-    /// `numa-aware` no-op rules as [`huge_page_mode`](Self::huge_page_mode).
+    /// (task #332 stage A). Default `ThpExtent::PayloadPrefix`: mapping base
+    /// through `min(payload_end, usable span)`, then 2 MiB granule/budget
+    /// clamps; `UsablePrefix` uses the usable span as upper bound (not
+    /// guaranteed coverage); rules as `huge_page_mode`.
     #[must_use]
     #[inline]
     pub const fn huge_page_extent(mut self, extent: ThpExtent) -> Self {
@@ -738,10 +770,14 @@ impl LargeCacheConfig {
     }
 
     /// Which allocator paths may apply THP advice (task #332 stage A):
-    /// fresh allocations, realloc moves, or both. Default
-    /// [`ThpOrigins::Both`]. Same process-wide, first-config-wins,
-    /// explicit-only, Linux/Android-only and `numa-aware` no-op rules as
-    /// [`huge_page_mode`](Self::huge_page_mode).
+    /// fresh allocations, realloc moves, or both. Default `Both`; the filter
+    /// runs before any advice, so a disallowed origin never advises
+    /// (code-derived from `advise_fresh_large.rs`, module docs). Measured
+    /// realloc-move origin (`ReallocMoveOnly`, `PayloadPrefix`, 1 MiB min):
+    /// 4 MiB-endpoint ratio 0.554–0.580 cold, 0.503–0.532 warm (P337 report,
+    /// Verdict section, `p337_board.md`); zero fresh-advice attempts in all
+    /// 504 realloc-move records, moves unknown (P350, `p350_board.md`); rules
+    /// as `huge_page_mode`.
     #[must_use]
     #[inline]
     pub const fn huge_page_origins(mut self, origins: ThpOrigins) -> Self {

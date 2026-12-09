@@ -17,6 +17,9 @@
 //! the separate `large_thp_runtime` adapter.
 
 /// A share in `[0, 1]` as Q31 fixed-point (`SCALE` raw units == `1.0`).
+/// In user terms: a unitless fraction — e.g. an observed advice-benefit
+/// ratio the `Auto` gradient estimator exchanges — stored exactly and
+/// saturating rather than as floating point.
 ///
 /// Total by construction: any raw value is clamped into `[0, SCALE]` before
 /// being stored, and every accessor is `const`.
