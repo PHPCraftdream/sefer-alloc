@@ -30,8 +30,11 @@ Study design and parity criteria: `docs/perf/P380_G1_SMALL_GAP_PARITY_STUDY.md`.
    Three slow-path functions — `find_segment_with_free_impl`, `flush_class_internal`, `try_carve_batch` — hold 181,141,850 Ir, which is 45.5% of sefer's
    allocator-side Ir (denominator 398,411,701). The inlined fast path in `a_alloc`/`a_dealloc` is the rest. Whole-function removal of the three is not a
    possible lever (the work must still happen); the measured gap is 201,705,910 Ir (398,411,701 - 196,705,791). The P372 conclusion stands: no single
-   function-level lever closes the gap. What the data does not give is the number of calls per operation of each slow-path function (Callgrind call counts were not recorded):
-   that is the first measurement needed before any structural design (section 4).
+   function-level lever closes the gap. The call counts (T7, from the `calls=` records of the raw Callgrind output) separate frequency from cost: in `grow64` sefer enters the refill path
+   (`find_segment_with_free_impl`, `try_carve_batch`) 31.2-31.3 times per 1000 operations and `flush_class_internal` 62.3 times, while mimalloc enters its page-queue slow path 7.8 times;
+   in `growmix` and `regrow` sefer enters its slow path LESS often than mimalloc (31.3 against 116.3 and 22.6 against 81.9 per 1000 operations) and the cost per entry is what remains
+   (594 and 532 Ir per call for the two refill functions and 708 Ir per call for the flush in `growmix`). So `grow64` is a frequency gap (a larger batch per entry is the lever) and
+   `growmix` and `regrow` are per-entry-cost gaps (cheaper entries are the lever); `wild` and `phase` enter the slow path about once per 1000 operations or less, so it is not their cost.
 5. **`large_dense` confirms the page-fault mechanism behind blocker #363** (T4): sefer's whole-process samples are 3.31 times mi's (2294/693), its page-fault samples 4.38 times (1266/289) and
    its page-zeroing samples 1.67 times (450/270), while the instruction count is lower than mi's (T2, 0.909). The extra cost is kernel work for pages that mi keeps mapped and reuses.
 6. **`wild`**: the free-path lanes `lane_second_chance` (T6: 9.5% of the cell's top-8 user period) and `lane_bank_chance` (6.0%, in the hot-address summaries under `results/profile/hotaddr/`) appear among sefer's top user symbols with no
@@ -131,6 +134,17 @@ Allocator-side Ir in grow64 (total minus the three harness functions: sefer 260,
 - large_dense-sefer: 96.0% `judge run_main`; 0.7% `judge Run::free`; 0.7% `<sefer_segment::segment::segment_route::directory::route_directory::Shard>::locate`; 0.7% `<sefer_segment::segment::segment_route::directory::route_directory::RouteDirectory>::register_route`; 0.4% `judge Run::alloc`
 - large_dense-mi: 96.1% `judge run_main`; 1.1% `judge Run::free`; 0.6% `mi_bitmap_setN`; 0.3% `mi_bchunk_try_find_and_clearNC`; 0.3% `mi_bbitmap_try_find_and_clearNX`
 
+### T7. Slow-path entries per 1000 operations (Callgrind `calls=` records; one op = one alloc or one free) and self Ir per call
+
+| scenario | ops | find_segment_with_free_impl calls (per 1000 ops; self Ir per call) | try_carve_batch calls (per 1000 ops; Ir per call) | flush_class_internal calls (per 1000 ops; Ir per call) | refill_magazine_miss calls | mi page-queue slow path calls (per 1000 ops) |
+|---|---:|---|---|---|---:|---:|
+| grow64 | 4,194,304 | 131,072 (31.2; 656 Ir/call) | 131,106 (31.3; 340 Ir/call) | 261,111 (62.3; 193 Ir/call) | 131,072 | 32,801 (7.8) |
+| growmix | 365,020 | 11,420 (31.3; 594 Ir/call) | 11,493 (31.5; 532 Ir/call) | 22,504 (61.7; 708 Ir/call) | 11,420 | 42,442 (116.3) |
+| regrow | 274,218 | 6,211 (22.6; 463 Ir/call) | 5,794 (21.1; 531 Ir/call) | 16,179 (59.0; 206 Ir/call) | 8,575 | 22,448 (81.9) |
+| wild | 187,461 | 227 (1.2; Ir/call n/a (outside the top-function table)) | 208 (1.1; Ir/call n/a (outside the top-function table)) | 261 (1.4; Ir/call n/a (outside the top-function table)) | 5,888 | 270 (1.4) |
+| phase | 5,738,717 | 2,756 (0.5; Ir/call n/a (outside the top-function table)) | 2,721 (0.5; Ir/call n/a (outside the top-function table)) | 5,554 (1.0; 215 Ir/call) | 168,783 | 13,173 (2.3) |
+| large_dense | 1,316 | 30 (22.8; Ir/call n/a (outside the top-function table)) | 25 (19.0; Ir/call n/a (outside the top-function table)) | 66 (50.2; Ir/call n/a (outside the top-function table)) | 66 | 41 (31.2) |
+
 
 ## 3. What these data cannot support
 
@@ -147,8 +161,9 @@ Allocator-side Ir in grow64 (total minus the three harness functions: sefer 260,
 
 ## 4. Next measurements (what would change a decision)
 
-1. **Slow-path call counts per operation** for `find_segment_with_free_impl`, `flush_class_internal`, `try_carve_batch` in `grow64` and `growmix` (Callgrind call counts, or bench-internals counters),
-   with the instructions per call. If the call count is high, a structural change that serves more operations per slow-path entry (larger batches, a persistent active segment per class) is the lever; if the cost per call is high, the functions themselves are.
+1. **Done in this report (T7): slow-path call counts and cost per call.** The next step for `grow64` is a bounded study of serving more operations per slow-path entry (the refill and flush batch
+   sizes are fixed at 16 allocations and 8 frees per entry in this cell); read the earlier NO-GO results first, because they bound the useful batch size (the flush-size sweep recorded in the
+   repository history as a NO-GO, and P335/P336 for the carve-first refill). For `growmix` and `regrow` the next step is the cost per entry (about 600 and 500 Ir for the two refill functions).
 2. **Hardware counters on a host with a PMU** (cache, TLB, branch events) for `regrow`, `wild`, `phase`: the only way to test the latency-bound hypothesis. Hosted runners did not provide them.
 3. **`large_dense`**: handled by the dense-Large retention work (blocker #363); T4 is its baseline.
 
