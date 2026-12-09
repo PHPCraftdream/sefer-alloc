@@ -1,0 +1,6 @@
+git HEAD: 4241a6f0adc8a4eb884ac0bccaa25a55e7cabad0
+rustc: rustc 1.100.1 (20ddd0171 2026-11-25)
+cpu: AMD EPYC 9V45 96-Core Processor (4 logical cores)
+THP enabled: always [madvise] never
+THP defrag: always defer defer+madvise [madvise] never
+MemTotal: MemTotal:       16366632 kB
