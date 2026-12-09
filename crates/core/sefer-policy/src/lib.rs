@@ -91,7 +91,7 @@ pub mod medium_promotion;
 // forgives.
 #[cfg(not(feature = "alloc-decommit"))]
 #[doc(hidden)]
-#[path = "policy/large_thp_runtime/state/reservation_origin.rs"]
+#[path = "policy/large_thp_runtime/state/origin_config/reservation_origin.rs"]
 pub mod origin_bridge;
 #[cfg(feature = "alloc-decommit")]
 pub mod policy;

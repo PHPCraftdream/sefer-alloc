@@ -10,6 +10,79 @@
 //!   ReallocMoveOnly origins.
 //! - `sefer_noadv` (task #353): ONLY `huge_page_origins(ReallocMoveOnly)`.
 //! - `sefer_off` (task #353): ONLY `huge_page_mode(Off)`.
+//! - `sefer_auto2` / `sefer_auto4` (task #358): ONLY
+//!   `huge_page_mode(Auto).huge_page_block_min_bytes(2 << 20)` /
+//!   `(4 << 20)` — an explicit Auto tuple (extent PayloadPrefix, origins
+//!   Both, CAUTIOUS gradient, unlimited budget, all shipped defaults), never
+//!   the platform default mode. These two arms additionally append the
+//!   `auto_telemetry` JSON object (see the Auto telemetry section below).
+//! - `sefer_usable8` (task #358): ONLY
+//!   `huge_page_mode(Always).huge_page_extent(UsablePrefix)`; the minimum
+//!   stays the shipped 8 MiB. No Auto telemetry (its mode is Always).
+//!
+//! ## Auto control/learning path (task #358, source refs)
+//!
+//! In `advise_fresh_large.rs` under `LargeThpMode::Auto`, and only for an
+//! ELIGIBLE fresh mapping (origin allowed by the filter first, then the Off
+//! pin, then the minimum gate `request_size >= tuple.min_bytes`, then
+//! `ThpAdvice::eligible`): the deterministic control selector
+//! `ThpRuntime::next_control(request_size)` decides once per fresh
+//! reservation whether the mapping becomes a no-THP control —
+//! `try_disable_transparent_huge_pages` is ATTEMPTED before the header write (the
+//! fresh-premise ordering; the attempt, not a guaranteed pin), and only owner-free releases of such pinned
+//! controls may later produce valid observations that feed the per-group
+//! learning estimator. Every non-selected eligible mapping is advised with
+//! `ThpRuntime::learned_share(request_size, &tuple.gradient)` under the
+//! CAUTIOUS gradient instead of the static `ThpAdvice::share_for`. Control
+//! tokens encode the six request-size groups `LargeThpRequestGroup`
+//! (`crates/core/sefer-policy/src/policy/large_thp/
+//! large_thp_request_group.rs`): `[0,1)` / `[1,8)` / `[8,32)` / `[32,128)` /
+//! `[128,512)` / `[512,∞)` MiB; the sampling cadence and estimator update
+//! live in `crates/core/sefer-policy/src/policy/large_thp_runtime/state/`
+//! (`large_thp_cadence.rs`, `thp_cadence_cell.rs`). Cadence (per code): it
+//! starts at 1/8; every FOUR consecutive valid observations applied in
+//! agreement with the group's estimate (within 1/8 of it) raise the level
+//! (1/16, 1/32, 1/64, 1/128, 1/256 after twenty agreements), and the FIRST
+//! disagreeing observation resets the cadence back to 1/8. Valid
+//! observations arise ONLY from owner-free releases of pinned control
+//! mappings after owner validation — not from every free. The CAUTIOUS
+//! estimator is updated per applied observation (not per unit of time): one
+//! applied observation updates `e` (a below-estimate observation shifts `e`
+//! by 1/4, an above-estimate one by 1/32) and the slow mean by 1/32;
+//! `learned_share` then reads the updated `(e, m)` pair. Group coverage in
+//! THIS harness: the `large` / `large_dense` scenarios request 64 KiB..32
+//! MiB (log-uniform, generally replacing whole blocks); the `clamp(lo, hi)`
+//! upper bound is inclusive, so request sizes never EXCEED 32 MiB. Of the
+//! six groups, group 0 `[0,1)`, group 1 `[1,8)` (eligible within it:
+//! `[2,8)` under auto2, `[4,8)` under auto4) and group 2 `[8,32)` occur
+//! below that boundary; a request of exactly 32 MiB falls into group 3
+//! `[32,128)`, so group 3 must not be called impossible here (should such a
+//! row ever appear, it can only correspond to a 32 MiB request — no run is
+//! guaranteed to produce one, and no positive check is made); groups 4..=5
+//! are unreachable. The arm's
+//! minimum gate truncates part of group 1; it is WRONG to say groups 1..=5
+//! all "receive controls". No positive-count expectation follows from any
+//! of this: zero remains a legal value for every field. The telemetry oracle
+//! below checks MONOTONICITY ONLY (`checked_sub` on genuinely monotone
+//! counters); an Auto arm is never required to have scored controls, valid
+//! observations or advice attempts during one run.
+//!
+//! ## Auto telemetry JSON (`auto_telemetry`, only `sefer_auto2`/`sefer_auto4`)
+//!
+//! `null` without `bench-internals`. With it:
+//! `{"advice":{"alloc":{"attempts","submitted_bytes"},
+//! "realloc_move":{...}},"control_by_group":[6 rows],"learning_by_group":[6
+//! rows]}`. Each control row is
+//! `[selections, premise_failures, valid_observations, invalidated_remote_reclaim,
+//! invalidated_realloc, errors, resident_pages, sampled_pages]` — all eight
+//! fields are monotone-counter deltas (checked subtraction): the first six
+//! directly, and the last two because `note_valid_observation` feeds
+//! `resident_pages` / `sampled_pages` into `note_group_counter`, which is a
+//! `fetch_add` — process-lifetime cumulative counters, NOT gauges. Each learning row is
+//! `[[e_before,e_after],[m_before,m_after],[share_before,share_after],
+//! applied_delta, dropped_delta]` — the first three columns are estimator
+//! STATES (before/after, NOT monotone counters); applied/dropped are
+//! monotone-counter deltas.
 //!
 //! ## Where ReallocMoveOnly actually activates (source refs)
 //!
@@ -149,6 +222,49 @@ pub const NOADV_CONFIG: LargeCacheConfig =
 /// telemetry oracle therefore requires BOTH origin attempt counts to stay 0.
 pub const OFF_CONFIG: LargeCacheConfig = BASE_CONFIG.huge_page_mode(LargeThpMode::Off);
 
+/// `sefer_auto2` (task #358): `sefer` config + ONLY
+/// `huge_page_mode(Auto).huge_page_block_min_bytes(2 << 20)`. Extent stays
+/// `PayloadPrefix`, origins `Both`, gradient the shipped CAUTIOUS default and
+/// the budget unlimited (0), so the resolved tuple is the DEFAULT tuple with
+/// `mode: Auto` and `min_bytes: 2 MiB` — an explicit Auto tuple, never
+/// `ThpTuple::DEFAULT`'s platform mode. On an eligible fresh mapping
+/// (requested >= 2 MiB, origin allowed) the deterministic control selector
+/// (`ThpRuntime::next_control`, called once per fresh eligible reservation in
+/// `advise_fresh_large`) may pick the mapping as a no-THP control
+/// (`MADV_NOHUGEPAGE` pin BEFORE the header write — the fresh-premise
+/// ordering); only owner-free releases of such pinned controls may later
+/// produce valid observations that feed the per-group learning estimator;
+/// every non-selected eligible mapping is advised with
+/// `ThpRuntime::learned_share` under the CAUTIOUS gradient. The control
+/// tokens encode the six request-size groups (`LargeThpRequestGroup`:
+/// [0,1) / [1,8) / [8,32) / [32,128) / [128,512) / [512,∞) MiB); the
+/// sampling cadence lives in `large_thp_cadence.rs`.
+pub const AUTO2_CONFIG: LargeCacheConfig = BASE_CONFIG
+    .huge_page_mode(LargeThpMode::Auto)
+    .huge_page_block_min_bytes(2 << 20);
+
+/// `sefer_auto4` (task #358): the Auto tuple of [`AUTO2_CONFIG`] at a 4 MiB
+/// minimum — requests below 4 MiB are neither advised nor sampled as
+/// controls (the minimum gate runs BEFORE the Auto control selector in
+/// `advise_fresh_large`).
+pub const AUTO4_CONFIG: LargeCacheConfig = BASE_CONFIG
+    .huge_page_mode(LargeThpMode::Auto)
+    .huge_page_block_min_bytes(4 << 20);
+
+/// `sefer_usable8` (task #358): `sefer` config + ONLY
+/// `huge_page_mode(Always).huge_page_extent(UsablePrefix)` — the minimum
+/// stays the shipped `ThpTuple::DEFAULT_MIN_BYTES` of 8 MiB. Unlike the
+/// default `PayloadPrefix`, `UsablePrefix` feeds the WHOLE usable span
+/// (including the rounding slack of the final 2 MiB granule) into the pure
+/// advice geometry (`advise_fresh_large.rs`, extent match), so the advised
+/// prefix can cover slack pages the payload never touches. This arm carries
+/// NO Auto telemetry: its mode is Always, the control selector and learning
+/// path never run, and its oracle is the plain six-key `thp_config`
+/// requested/resolved/process contract.
+pub const USABLE8_CONFIG: LargeCacheConfig = BASE_CONFIG
+    .huge_page_mode(LargeThpMode::Always)
+    .huge_page_extent(ThpExtent::UsablePrefix);
+
 /// The two THP-arm allocators (const `with_config`, like P315's static).
 pub static SEFER_THP2: sefer_alloc::SeferAlloc = sefer_alloc::SeferAlloc::with_config(THP2_CONFIG);
 pub static SEFER_THP4: sefer_alloc::SeferAlloc = sefer_alloc::SeferAlloc::with_config(THP4_CONFIG);
@@ -164,6 +280,13 @@ pub const REQUESTED_BUDGET_BYTES: usize = 0;
 pub static SEFER_NOADV: sefer_alloc::SeferAlloc =
     sefer_alloc::SeferAlloc::with_config(NOADV_CONFIG);
 pub static SEFER_OFF: sefer_alloc::SeferAlloc = sefer_alloc::SeferAlloc::with_config(OFF_CONFIG);
+
+pub static SEFER_AUTO2: sefer_alloc::SeferAlloc =
+    sefer_alloc::SeferAlloc::with_config(AUTO2_CONFIG);
+pub static SEFER_AUTO4: sefer_alloc::SeferAlloc =
+    sefer_alloc::SeferAlloc::with_config(AUTO4_CONFIG);
+pub static SEFER_USABLE8: sefer_alloc::SeferAlloc =
+    sefer_alloc::SeferAlloc::with_config(USABLE8_CONFIG);
 
 /// Dispatch THP-arm allocation through its configured allocator.
 ///
@@ -195,6 +318,18 @@ pub(super) unsafe fn alloc(arm: super::Arm, layout: std::alloc::Layout) -> *mut 
         super::Arm::SeferOff => {
             // SAFETY: forwarded from this function's caller.
             unsafe { SEFER_OFF.alloc(layout) }
+        }
+        super::Arm::SeferAuto2 => {
+            // SAFETY: forwarded from this function's caller.
+            unsafe { SEFER_AUTO2.alloc(layout) }
+        }
+        super::Arm::SeferAuto4 => {
+            // SAFETY: forwarded from this function's caller.
+            unsafe { SEFER_AUTO4.alloc(layout) }
+        }
+        super::Arm::SeferUsable8 => {
+            // SAFETY: forwarded from this function's caller.
+            unsafe { SEFER_USABLE8.alloc(layout) }
         }
         _ => unreachable!("not a THP arm"),
     }
@@ -230,6 +365,18 @@ pub(super) unsafe fn dealloc(arm: super::Arm, ptr: *mut u8, layout: std::alloc::
         super::Arm::SeferOff => {
             // SAFETY: guaranteed by this function's caller.
             unsafe { SEFER_OFF.dealloc(ptr, layout) }
+        }
+        super::Arm::SeferAuto2 => {
+            // SAFETY: guaranteed by this function's caller.
+            unsafe { SEFER_AUTO2.dealloc(ptr, layout) }
+        }
+        super::Arm::SeferAuto4 => {
+            // SAFETY: guaranteed by this function's caller.
+            unsafe { SEFER_AUTO4.dealloc(ptr, layout) }
+        }
+        super::Arm::SeferUsable8 => {
+            // SAFETY: guaranteed by this function's caller.
+            unsafe { SEFER_USABLE8.dealloc(ptr, layout) }
         }
         _ => unreachable!("not a THP arm"),
     }
@@ -271,6 +418,18 @@ pub(super) unsafe fn realloc(
         super::Arm::SeferOff => {
             // SAFETY: guaranteed by this function's caller.
             unsafe { SEFER_OFF.realloc(ptr, layout, new_size) }
+        }
+        super::Arm::SeferAuto2 => {
+            // SAFETY: guaranteed by this function's caller.
+            unsafe { SEFER_AUTO2.realloc(ptr, layout, new_size) }
+        }
+        super::Arm::SeferAuto4 => {
+            // SAFETY: guaranteed by this function's caller.
+            unsafe { SEFER_AUTO4.realloc(ptr, layout, new_size) }
+        }
+        super::Arm::SeferUsable8 => {
+            // SAFETY: guaranteed by this function's caller.
+            unsafe { SEFER_USABLE8.realloc(ptr, layout, new_size) }
         }
         _ => unreachable!("not a THP arm"),
     }
@@ -359,6 +518,155 @@ pub fn fresh_advice_json(
     }
     Ok(format!(
         r#"{{"alloc":{{"attempts":{alloc_attempts},"submitted_bytes":{alloc_bytes}}},"realloc_move":{{"attempts":{move_attempts},"submitted_bytes":{move_bytes}}}}}"#
+    ))
+}
+
+/// Task #358 Auto telemetry: all three reader snapshots taken together as one
+/// pre-workload baseline (fresh advice by origin, per-group control
+/// selections/observations, per-group learning states + counters). Captured
+/// immediately before timing, BEFORE the first allocator call of the run.
+pub type AutoTelemetrySnapshot = (FreshAdviceSnapshot, [[u64; 8]; 6], [[u64; 5]; 6]);
+
+#[cfg(feature = "bench-internals")]
+pub fn auto_telemetry_snapshot() -> AutoTelemetrySnapshot {
+    (
+        fresh_advice_snapshot(),
+        sefer_alloc::AllocCore::dbg_thp_control_telemetry(),
+        sefer_alloc::AllocCore::dbg_thp_learning_telemetry(),
+    )
+}
+
+/// The arms that append `auto_telemetry` (task #358): ONLY the two Auto arms.
+/// `sefer_usable8` runs Always and deliberately carries no Auto telemetry;
+/// the RM/noadv/off arms keep their existing `fresh_advice_telemetry` shape.
+fn auto_telemetry_arm(arm: super::Arm) -> bool {
+    matches!(arm, super::Arm::SeferAuto2 | super::Arm::SeferAuto4)
+}
+
+/// Capture the pre-workload Auto telemetry snapshot immediately before timing.
+pub fn auto_telemetry_start(arm: super::Arm) -> Option<AutoTelemetrySnapshot> {
+    #[cfg(feature = "bench-internals")]
+    {
+        if auto_telemetry_arm(arm) {
+            return Some(auto_telemetry_snapshot());
+        }
+    }
+    let _ = arm;
+    None
+}
+
+/// Produce the `auto_telemetry` value after the scenario timer has stopped.
+/// `"null"` without `bench-internals`; `Err` (exit 2 upstream) only on a
+/// counter that DECREASED (genuine anomaly). Never requires the Auto arms to
+/// have scored any controls, valid observations or advice attempts during the
+/// run — an Auto run may legitimately advise nothing and sample nothing.
+pub fn auto_telemetry_finish(arm: super::Arm, pre: Option<AutoTelemetrySnapshot>) -> String {
+    if !auto_telemetry_arm(arm) {
+        return String::new();
+    }
+    #[cfg(feature = "bench-internals")]
+    {
+        let post = auto_telemetry_snapshot();
+        match pre {
+            Some(before) => match auto_telemetry_json(before, post) {
+                Ok(json) => json,
+                Err(error) => super::thp_die(&error),
+            },
+            None => super::thp_die("auto_telemetry snapshot unavailable"),
+        }
+    }
+    #[cfg(not(feature = "bench-internals"))]
+    {
+        let _ = (pre, arm);
+        "null".to_string()
+    }
+}
+
+/// Checked delta for a genuinely MONOTONE counter (a decrease is an anomaly).
+#[cfg(feature = "bench-internals")]
+fn monotone_delta(name: &str, post: u64, pre: u64) -> Result<u64, String> {
+    post.checked_sub(pre)
+        .ok_or_else(|| format!("auto_telemetry: {name} counter decreased ({pre} -> {post})"))
+}
+
+#[cfg(feature = "bench-internals")]
+fn auto_telemetry_json(
+    pre: AutoTelemetrySnapshot,
+    post: AutoTelemetrySnapshot,
+) -> Result<String, String> {
+    // 1) Fresh-advice attempts and submitted bytes by origin (monotone
+    //    counters): the JSON must let a reader recover how many advice
+    //    attempts and how many submitted bytes each origin issued. No
+    //    hard-coded positive minimum: zero attempts is a legal run.
+    let (pre_adv, post_adv) = (pre.0, post.0);
+    let adv_delta = |origin: usize, field: usize, label: &str| -> Result<u64, String> {
+        monotone_delta(label, post_adv[origin][field], pre_adv[origin][field])
+    };
+    let origin_json = |origin: usize| -> Result<String, String> {
+        let attempts = adv_delta(origin, 0, "attempts")?;
+        let bytes = adv_delta(origin, 1, "submitted_bytes")?;
+        Ok(format!(
+            r#"{{"attempts":{attempts},"submitted_bytes":{bytes}}}"#
+        ))
+    };
+    let alloc_json = origin_json(0)?;
+    let move_json = origin_json(1)?;
+
+    // 2) Control telemetry per size group. ALL eight columns are monotone
+    //    counters -> deltas. Columns 0..=5 are the selection/invalidation/
+    //    error counters; columns 6 (resident pages) and 7 (sampled pages)
+    //    are also cumulative counters — `note_valid_observation` calls
+    //    `note_group_counter(..., resident_pages / sampled_pages)`, which is
+    //    a `fetch_add` (process-lifetime totals, not page gauges) — so they
+    //    get the same checked-subtraction delta treatment.
+    let mut control_groups = String::new();
+    for g in 0..6 {
+        if g > 0 {
+            control_groups.push(',');
+        }
+        let mut cols = [0u64; 8];
+        for (f, c) in cols.iter_mut().enumerate() {
+            *c = monotone_delta("control", post.1[g][f], pre.1[g][f])?;
+        }
+        control_groups.push_str(&format!(
+            "[{},{},{},{},{},{},{},{}]",
+            cols[0], cols[1], cols[2], cols[3], cols[4], cols[5], cols[6], cols[7],
+        ));
+    }
+
+    // 3) Learning telemetry per size group. Columns 0 (empty state e), 1
+    //    (m) and 2 (learned share) are ESTIMATOR STATES, not monotone
+    //    counters -> published as raw before/after pairs; columns 3 (applied)
+    //    and 4 (dropped) are monotone counters -> deltas.
+    let mut learning_groups = String::new();
+    for g in 0..6 {
+        if g > 0 {
+            learning_groups.push(',');
+        }
+        let applied = monotone_delta("learning.applied", post.2[g][3], pre.2[g][3])?;
+        let dropped = monotone_delta("learning.dropped", post.2[g][4], pre.2[g][4])?;
+        learning_groups.push_str(&format!(
+            "[[{},{}],[{},{}],[{},{}],{},{}]",
+            pre.2[g][0],
+            post.2[g][0],
+            pre.2[g][1],
+            post.2[g][1],
+            pre.2[g][2],
+            post.2[g][2],
+            applied,
+            dropped,
+        ));
+    }
+    Ok(format!(
+        concat!(
+            r#"{{"advice":{{"alloc":{alloc_json},"realloc_move":{move_json}}},"#,
+            r#""control_by_group":[{control_groups}],"#,
+            r#""learning_by_group":[{learning_groups}]}}"#
+        ),
+        alloc_json = alloc_json,
+        move_json = move_json,
+        control_groups = control_groups,
+        learning_groups = learning_groups,
     ))
 }
 
@@ -476,6 +784,42 @@ pub(super) fn config_json(arm: super::Arm, baseline: ThpBaseline) -> Result<Stri
             &OFF_CONFIG,
             ThpTuple {
                 mode: LargeThpMode::Off,
+                ..ThpTuple::DEFAULT
+            },
+            true,
+        ),
+        // Task #358: all three new arms publish the FULL six-key tuple. The
+        // Auto arms explicitly publish `mode: Auto` with their own minimum
+        // (extent/origins/gradient/budget resolve to the shipped defaults
+        // PayloadPrefix/Both/CAUTIOUS/0) — an Auto tuple is NEVER
+        // `ThpTuple::DEFAULT`'s platform mode. `sefer_usable8` publishes
+        // DEFAULT with exactly `mode: Always` and `extent: UsablePrefix`
+        // (min stays the shipped 8 MiB) — the Always requested here matches
+        // the published `huge_page_mode(Always)` config on every supported
+        // path.
+        super::Arm::SeferAuto2 => (
+            &AUTO2_CONFIG,
+            ThpTuple {
+                mode: LargeThpMode::Auto,
+                min_bytes: 2 << 20,
+                ..ThpTuple::DEFAULT
+            },
+            true,
+        ),
+        super::Arm::SeferAuto4 => (
+            &AUTO4_CONFIG,
+            ThpTuple {
+                mode: LargeThpMode::Auto,
+                min_bytes: 4 << 20,
+                ..ThpTuple::DEFAULT
+            },
+            true,
+        ),
+        super::Arm::SeferUsable8 => (
+            &USABLE8_CONFIG,
+            ThpTuple {
+                mode: LargeThpMode::Always,
+                extent: ThpExtent::UsablePrefix,
                 ..ThpTuple::DEFAULT
             },
             true,

@@ -1,0 +1,6 @@
+git HEAD: 48588ea9c577f027734a3cb9a36376b46d817d1e
+rustc: rustc 1.100.1 (20ddd0171 2026-11-25)
+cpu: Intel(R) Xeon(R) 6975P-C (4 logical cores)
+THP enabled: always [madvise] never
+THP defrag: always defer defer+madvise [madvise] never
+MemTotal: MemTotal:       16077524 kB

@@ -69,6 +69,12 @@ fn select_arm(name: &str) -> Arm {
         ),
         "sefer_noadv" => Arm::SeferNoadv,
         "sefer_off" => Arm::SeferOff,
+        "sefer_auto2" | "sefer_auto4" | "sefer_usable8" if !THP_ARMS_AVAILABLE => thp_die(
+            "arm sefer_auto2/sefer_auto4/sefer_usable8 requires internals + alloc-decommit and not numa-aware",
+        ),
+        "sefer_auto2" => Arm::SeferAuto2,
+        "sefer_auto4" => Arm::SeferAuto4,
+        "sefer_usable8" => Arm::SeferUsable8,
         other => panic!("unknown arm {other}"),
     }
 }
@@ -178,7 +184,10 @@ fn a_alloc(arm: Arm, size: usize) -> *mut u8 {
             | Arm::SeferRm1
             | Arm::SeferRm4
             | Arm::SeferNoadv
-            | Arm::SeferOff => thp::alloc(arm, l),
+            | Arm::SeferOff
+            | Arm::SeferAuto2
+            | Arm::SeferAuto4
+            | Arm::SeferUsable8 => thp::alloc(arm, l),
             #[cfg(any(
                 not(feature = "internals"),
                 not(feature = "alloc-decommit"),
@@ -189,7 +198,10 @@ fn a_alloc(arm: Arm, size: usize) -> *mut u8 {
             | Arm::SeferRm1
             | Arm::SeferRm4
             | Arm::SeferNoadv
-            | Arm::SeferOff => {
+            | Arm::SeferOff
+            | Arm::SeferAuto2
+            | Arm::SeferAuto4
+            | Arm::SeferUsable8 => {
                 unreachable!("thp arm rejected before workload")
             }
             Arm::Mi => MI.alloc(l),
@@ -216,7 +228,10 @@ fn a_dealloc(arm: Arm, p: *mut u8, size: usize) {
             | Arm::SeferRm1
             | Arm::SeferRm4
             | Arm::SeferNoadv
-            | Arm::SeferOff => thp::dealloc(arm, p, l),
+            | Arm::SeferOff
+            | Arm::SeferAuto2
+            | Arm::SeferAuto4
+            | Arm::SeferUsable8 => thp::dealloc(arm, p, l),
             #[cfg(any(
                 not(feature = "internals"),
                 not(feature = "alloc-decommit"),
@@ -227,7 +242,10 @@ fn a_dealloc(arm: Arm, p: *mut u8, size: usize) {
             | Arm::SeferRm1
             | Arm::SeferRm4
             | Arm::SeferNoadv
-            | Arm::SeferOff => {
+            | Arm::SeferOff
+            | Arm::SeferAuto2
+            | Arm::SeferAuto4
+            | Arm::SeferUsable8 => {
                 unreachable!("thp arm rejected before workload")
             }
             Arm::Mi => MI.dealloc(p, l),
@@ -254,7 +272,10 @@ fn a_realloc(arm: Arm, p: *mut u8, old: usize, new: usize) -> *mut u8 {
             | Arm::SeferRm1
             | Arm::SeferRm4
             | Arm::SeferNoadv
-            | Arm::SeferOff => thp::realloc(arm, p, l, new),
+            | Arm::SeferOff
+            | Arm::SeferAuto2
+            | Arm::SeferAuto4
+            | Arm::SeferUsable8 => thp::realloc(arm, p, l, new),
             #[cfg(any(
                 not(feature = "internals"),
                 not(feature = "alloc-decommit"),
@@ -265,7 +286,10 @@ fn a_realloc(arm: Arm, p: *mut u8, old: usize, new: usize) -> *mut u8 {
             | Arm::SeferRm1
             | Arm::SeferRm4
             | Arm::SeferNoadv
-            | Arm::SeferOff => {
+            | Arm::SeferOff
+            | Arm::SeferAuto2
+            | Arm::SeferAuto4
+            | Arm::SeferUsable8 => {
                 unreachable!("thp arm rejected before workload")
             }
             Arm::Mi => MI.realloc(p, l, new),
@@ -448,6 +472,22 @@ pub(super) fn run_main() {
         not(feature = "numa-aware")
     )))]
     let _fresh_advice_pre: Option<()> = None;
+    // Task #358: Auto telemetry baseline for the Auto arms, also taken
+    // BEFORE the first allocator call of the run (the same point as the
+    // fresh-advice baseline above; the result is read after the timer
+    // stops). Other arms (including `sefer_usable8`) take nothing.
+    #[cfg(all(
+        feature = "internals",
+        feature = "alloc-decommit",
+        not(feature = "numa-aware")
+    ))]
+    let _auto_pre = thp::auto_telemetry_start(arm);
+    #[cfg(not(all(
+        feature = "internals",
+        feature = "alloc-decommit",
+        not(feature = "numa-aware")
+    )))]
+    let _auto_pre: Option<()> = None;
     let t = Instant::now();
     match a[1].as_str() {
         "grow64" => scenarios::grow_fixed(&mut run, 64, GIB * scale),
@@ -509,6 +549,12 @@ pub(super) fn run_main() {
         not(feature = "numa-aware")
     ))]
     let fresh_advice_json = thp::fresh_advice_finish(arm, _fresh_advice_pre);
+    #[cfg(all(
+        feature = "internals",
+        feature = "alloc-decommit",
+        not(feature = "numa-aware")
+    ))]
+    let auto_telemetry_json = thp::auto_telemetry_finish(arm, _auto_pre);
     #[cfg(not(all(
         feature = "internals",
         feature = "alloc-decommit",
@@ -522,6 +568,14 @@ pub(super) fn run_main() {
     } else {
         String::new()
     };
+    // Task #358: without the THP-arm conjunction the Auto arms die in
+    // select_arm, so they never reach this point; the value stays unused.
+    #[cfg(not(all(
+        feature = "internals",
+        feature = "alloc-decommit",
+        not(feature = "numa-aware")
+    )))]
+    let auto_telemetry_json = String::new();
     let (ns, ns_raw, sampling_in_timer_ns) = smaps::per_op(wall_ns, run.ops);
     // P316: one final sample AFTER the timer stops (the end state can be the
     // peak, e.g. scenarios whose teardown is only the `free_all` above already
@@ -681,6 +735,9 @@ pub(super) fn run_main() {
             | Arm::SeferRm4
             | Arm::SeferNoadv
             | Arm::SeferOff
+            | Arm::SeferAuto2
+            | Arm::SeferAuto4
+            | Arm::SeferUsable8
     ) {
         format!("{os},\"thp_config\":{thp_config_json}")
     } else {
@@ -691,6 +748,14 @@ pub(super) fn run_main() {
         Arm::SeferRm1 | Arm::SeferRm4 | Arm::SeferNoadv | Arm::SeferOff
     ) {
         format!("{os},\"fresh_advice_telemetry\":{fresh_advice_json}")
+    } else {
+        os
+    };
+    // Task #358: ONLY the Auto arms append `auto_telemetry` (null without
+    // `bench-internals`); `sefer_usable8` and every pre-existing arm keep
+    // their exact previous JSON shape — no new field anywhere else.
+    let os = if matches!(arm, Arm::SeferAuto2 | Arm::SeferAuto4) {
+        format!("{os},\"auto_telemetry\":{auto_telemetry_json}")
     } else {
         os
     };

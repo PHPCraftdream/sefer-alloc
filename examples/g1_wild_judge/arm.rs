@@ -15,6 +15,16 @@ pub(super) enum Arm {
     SeferNoadv,
     /// Task #353: `sefer` config + ONLY `huge_page_mode(Off)`.
     SeferOff,
+    /// Task #358: `sefer` config + `huge_page_mode(LargeThpMode::Auto)` and a
+    /// 2 MiB minimum (extent PayloadPrefix, origins Both, CAUTIOUS gradient,
+    /// unlimited budget — all shipped defaults).
+    SeferAuto2,
+    /// Task #358: the same Auto tuple as [`Arm::SeferAuto2`] at a 4 MiB minimum.
+    SeferAuto4,
+    /// Task #358: `sefer` config + `huge_page_mode(Always)` +
+    /// `huge_page_extent(ThpExtent::UsablePrefix)`; the minimum stays the
+    /// shipped 8 MiB default.
+    SeferUsable8,
     Mi,
     Sys,
 }

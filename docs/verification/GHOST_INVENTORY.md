@@ -7,26 +7,26 @@ blanked, braces give the item path); G1's `crates/verify/ghost-lint` on `syn` re
 
 ## 1. Ordering sites
 
-841 calls that carry a memory ordering (atomic methods, fences, and wrappers such as
-`HeapSlot::cas_state` whose arguments name an ordering) in 108 files of `src/**` and
-`crates/**/src/**`; each is claimed by exactly one of 68 scopes.
+868 calls that carry a memory ordering (atomic methods, fences, and wrappers such as
+`HeapSlot::cas_state` whose arguments name an ordering) in 109 files of `src/**` and
+`crates/**/src/**`; each is claimed by exactly one of 71 scopes.
 
 | class | sites | of all sites |
 |---|---:|---:|
-| S | 13 | 13/841 |
-| cache | 10 | 10/841 |
-| counter | 308 | 308/841 |
-| ghost | 24 | 24/841 |
-| id | 9 | 9/841 |
-| kani | 1 | 1/841 |
-| lock-local | 40 | 40/841 |
-| non-atomic | 3 | 3/841 |
-| protocol | 223 | 223/841 |
-| test-hook | 203 | 203/841 |
-| twin | 7 | 7/841 |
-| **claimed** | **841** | 841/841 |
-| unclaimed | 0 | 0/841 |
-| claimed twice | 0 | 0/841 |
+| S | 13 | 13/868 |
+| cache | 10 | 10/868 |
+| counter | 308 | 308/868 |
+| ghost | 24 | 24/868 |
+| id | 9 | 9/868 |
+| kani | 1 | 1/868 |
+| lock-local | 40 | 40/868 |
+| non-atomic | 3 | 3/868 |
+| protocol | 250 | 250/868 |
+| test-hook | 203 | 203/868 |
+| twin | 7 | 7/868 |
+| **claimed** | **868** | 868/868 |
+| unclaimed | 0 | 0/868 |
+| claimed twice | 0 | 0/868 |
 
 Classes: `protocol` — the ordering is part of a cross-thread protocol (P-id in §2); `lock-local` —
 Relaxed under a lock, an owned pin or `&mut`; `counter` — statistics nobody synchronises on;
@@ -68,9 +68,10 @@ harness; `non-atomic` — named scanner false positives.
 | P24 | large-THP tuple cell (write-once publication) | none | 13 | 1 | 0 | — | yes: tests/loom_thp_tuple_cell.rs compiles the production thp_tuple_cell.rs (#[path]) onto the concurrency atomics; oracles: a reader never sees a torn tuple (result is exactly one candidate or the default), exactly one distinct-tuple publisher wins, a same-tuple race follows the over-count contract, and the model terminates under every interleaving (no spin) | rules + actual-source model + integration tests | J13b |
 | P25 | large-THP budget ledger (advised bytes, bounded CAS reserve) | none | 5 | 1 | 0 | — | yes: tests/loom_thp_ledger.rs compiles the production thp_budget_ledger.rs (#[path]) onto the concurrency atomics; oracles: racing 6 MiB reserves against an 8 MiB budget never hand out more than the budget (an unconditional fetch_add reserve fails this), grants are exact granule multiples, and the ledger is empty after every thread returns exactly its own grant | rules + actual-source model + integration tests | J13b |
 | P26 | large-THP deterministic control ordinal and diagnostic telemetry | none | 18 | 0 | 0 | — | no: this runtime uses process-wide core atomics; the deterministic selector is separately pure-tested, and no runtime model is claimed | rules + pure selector tests | J13b |
+| P343 | Stage B v1 runtime huge-page policy (two-bank seqlock, versioned snapshot) | none | 27 | 1 | 0 | — | yes: tests/loom_thp_policy_bank.rs compiles the production thp_policy_cell.rs (#[path]) onto the concurrency atomics; oracles: a reader never observes a hybrid (Words always matches its own version's words), a stale reader over a reused bank recovers a coherent older snapshot or reports Contended, versions are consecutive and never wrap, and the model terminates under every interleaving | rules + actual-source model + integration tests | StageB |
 
-Shadow-model protocols (class contains S): 14 of 30, each with a decision.
-Protocols with neither a loom nor a shadow model: P332, P28, P20, P26 (4 of 30).
+Shadow-model protocols (class contains S): 14 of 31, each with a decision.
+Protocols with neither a loom nor a shadow model: P332, P28, P20, P26 (4 of 31).
 
 ## 3. Invariants and prod places
 
@@ -403,6 +404,19 @@ Prod: `crates/core/sefer-policy/src/policy/large_thp_runtime/thp_runtime.rs`, `c
 
 Decision: **rules + pure selector tests** — P26 rules pin the single Relaxed ordinal RMW, its fixed-seed decision call, and the diagnostic counter/load inventories; tests/j13b_observation_control_selector.rs checks the selector's one-control-per-complete-aligned-eight contract independently of runtime atomics
 
+### P343 — Stage B v1 runtime huge-page policy (two-bank seqlock, versioned snapshot)
+
+Prod: `crates/core/sefer-policy/src/policy/large_thp_runtime/state/runtime_policy/thp_policy_cell.rs::publish`, `crates/core/sefer-policy/src/policy/large_thp_runtime/state/runtime_policy/thp_policy_cell.rs::read_state`, `crates/core/sefer-policy/src/policy/large_thp_runtime/state/runtime_policy/thp_policy_cell.rs::read_descriptor`, `crates/core/sefer-policy/src/policy/large_thp_runtime/state/runtime_policy/thp_policy_cell.rs::read_bank_snapshot`, `crates/core/sefer-policy/src/policy/large_thp_runtime/state/runtime_policy/thp_policy_cell.rs::version_relaxed`, `crates/core/sefer-policy/src/policy/large_thp_runtime/state/runtime_policy/thp_policy_runtime.rs::set`, `crates/core/sefer-policy/src/policy/large_thp_runtime/state/runtime_policy/thp_policy_runtime.rs::snapshot`, `crates/core/sefer-policy/src/policy/large_thp_runtime/state/runtime_policy/thp_policy_runtime.rs::fresh_load`.
+
+- I1 single writer: a compare_exchange(0,1,AcqRel,Acquire) writer lock serializes all setters; the unlock is store(0,Release)
+- I2 the writer fills only the NON-current bank: odd seq (Release), a Release fence, five Relaxed word stores + Relaxed bank version, even seq (Release), then the descriptor store((v<<1)|bank, Release) as the publication point; the fence is required because a Release store does not order later Relaxed stores before it on weak-memory targets
+- I3 the descriptor store happens only AFTER the bank is complete (odd seq -> words -> even seq); a publication-order mutant is caught by the Loom reader no-hybrid oracle
+- I4 the reader loads the descriptor Acquire, the bank seq Acquire, the words and version Relaxed, an Acquire fence, then the seq again Relaxed; a snapshot is coherent only when both seq loads agree, are even, and the bank version equals the descriptor version
+- I5 the reader is bounded (constant retries): exhaustion reports Contended, which the fresh path maps to conservative SkipAdvice with NO side effects (no VMA advice, no MADV_NOHUGEPAGE, no ledger or telemetry); the version never wraps (exhaustion, not wrap)
+- loom: `tests/loom_thp_policy_bank.rs`
+
+Decision: **rules + actual-source model + integration tests** — Task #343 Stage B v1: R1 pins all ordering/count sites, including the writer Release fence. R1 cannot assert relative source order between distinct operations; descriptor-after-complete-bank is asserted by the actual-source Loom no-hybrid oracle, not a false R1 mutant. The no-callback rule holds by construction. Behaviour is covered by tests/huge_page_policy_runtime.rs and tests/loom_thp_policy_bank.rs
+
 ## 4. Scopes
 
 | scope | class | protocol | sites | reason |
@@ -459,7 +473,7 @@ Decision: **rules + pure selector tests** — P26 rules pin the single Relaxed o
 | `cache/process-exit` | cache | — | 2 | resolved function pointer cache (windows); Relaxed: idempotent |
 | `id/generators` | id | — | 7 | unique-id / incarnation generators: Relaxed RMW gives uniqueness, no ordering needed |
 | `cache/slab-advice-refusal` | cache | — | 4 | process-lifetime monotone slab-pool-disabled capability cache; Relaxed because no payload publication depends on it |
-| `counter/statics` | counter | — | 238 | statistics / diagnostic counters: Relaxed, no protocol reads them; P332's FRESH_ADVICE_(ATTEMPTS\|SUBMITTED_BYTES) and REALLOC_MOVE_LEG_LARGE_DRAIN_CALLS are excluded here because protocol P332 owns them (P332/fresh-advice-origin-counters, P332/realloc-move-leg-drain-entry-counter) |
+| `counter/statics` | counter | — | 238 | statistics / diagnostic counters: Relaxed, no protocol reads them; P332's FRESH_ADVICE_(ATTEMPTS\|SUBMITTED_BYTES) and REALLOC_MOVE_LEG_LARGE_DRAIN_CALLS are excluded here because protocol P332 owns them (P332/fresh-advice-origin-counters, P332/realloc-move-leg-drain-entry-counter); task #343's STALE_POLICY_OBSERVATIONS is excluded because protocol P343 owns it (P343/stale-diagnostics) |
 | `counter/directory-stats` | counter | — | 18 | directory statistics counters accessed via root_compat::directory_stats const-fn accessors: Relaxed, no protocol reads them (P2.1 moved the statics behind accessors; same semantics as counter/statics) |
 | `counter/per-heap` | counter | — | 13 | per-heap hit counters published Relaxed (owner-written, read by stats) |
 | `counter/pin-cache-macro` | counter | — | 1 | macro_rules! count bumps a static counter |
@@ -475,3 +489,6 @@ Decision: **rules + pure selector tests** — P26 rules pin the single Relaxed o
 | `P26/control-ordinal` | protocol | P26 | 2 | one wrapping ordinal ticket per control decision; Relaxed because the value is only a selector input and publishes nothing; the bench-internals probe adds one Relaxed diagnostic load that mutates nothing |
 | `P26/control-diagnostics` | counter | P26 | 9 | diagnostic-only wrapping counter RMWs and independent telemetry loads; no publication or coherent snapshot |
 | `P26/control-ticket-log` | counter | P26 | 7 | bench-internals diagnostic ticket log and its parallel candidate-level log: exactly one bounded cursor/store/load inventory per helper so tests can observe actual consumed tickets and levels; publishes nothing |
+| `P343/policy-cell` | protocol | P343 | 24 | Stage B v1 runtime policy cell: writer-lock CAS/unlock, odd/even seq Release window, Relaxed words/version, Release descriptor publish, Acquire descriptor read, Acquire seq read, Relaxed revalidation, Acquire fence |
+| `P343/version-probe` | protocol | P343 | 1 | one Relaxed probe of the published version for the Auto stale-observation check; a stale version only over-declines (conservative), never admits |
+| `P343/stale-diagnostics` | protocol | P343 | 2 | independent wrapping diagnostic counter for Auto observations declined because their saved policy version differs from the current one; never gates allocator behavior |

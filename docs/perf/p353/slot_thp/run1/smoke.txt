@@ -1,0 +1,96 @@
+RESULT elapsed_ns=1788068
+RESULT pool_req=1024
+RESULT pool_res=0
+RESULT p222_reuse_delta=0
+RESULT p222_pool_req=4
+RESULT p222_pool_res=4
+RESULT p222_adaptive_ceiling_req=32
+RESULT p222_adaptive_ceiling_resolved=32
+RESULT p222_pool_after_partial_shrink=0
+RESULT p222_post_shrink_rss_kib=0
+RESULT seg_reserved=14
+RESULT seg_released=4
+RESULT p222_seg_reserved_delta=14
+RESULT p222_seg_released_delta=4
+RESULT user_ms=0
+RESULT kernel_ms=0
+RESULT faults=672
+{"scenario":"wild","arm":"sefer","seed":1,"scale":0.03125,"ops":13748,"ns_per_op":106.794,"peak_rss":6332416,"end_rss":5865472,"checksum":14725132,"smaps_errors":0,"sampling_ns":319861,"ns_per_op_raw":130.060,"seg_reserved":14,"seg_released":4,"c
+RESULT elapsed_ns=1701137
+RESULT pool_req=1024
+RESULT pool_res=0
+RESULT p222_reuse_delta=0
+RESULT p222_pool_req=4
+RESULT p222_pool_res=4
+RESULT p222_adaptive_ceiling_req=32
+RESULT p222_adaptive_ceiling_resolved=32
+RESULT p222_pool_after_partial_shrink=0
+RESULT p222_post_shrink_rss_kib=0
+RESULT seg_reserved=14
+RESULT seg_released=4
+RESULT p222_seg_reserved_delta=14
+RESULT p222_seg_released_delta=4
+RESULT user_ms=0
+RESULT kernel_ms=0
+RESULT faults=673
+{"scenario":"wild","arm":"sefer_thp2","seed":1,"scale":0.03125,"ops":13748,"ns_per_op":98.897,"peak_rss":6406144,"end_rss":5939200,"checksum":14725132,"smaps_errors":0,"sampling_ns":341503,"ns_per_op_raw":123.737,"seg_reserved":14,"seg_released":
+RESULT elapsed_ns=1722358
+RESULT pool_req=1024
+RESULT pool_res=0
+RESULT p222_reuse_delta=0
+RESULT p222_pool_req=4
+RESULT p222_pool_res=4
+RESULT p222_adaptive_ceiling_req=32
+RESULT p222_adaptive_ceiling_resolved=32
+RESULT p222_pool_after_partial_shrink=0
+RESULT p222_post_shrink_rss_kib=0
+RESULT seg_reserved=14
+RESULT seg_released=4
+RESULT p222_seg_reserved_delta=14
+RESULT p222_seg_released_delta=4
+RESULT user_ms=0
+RESULT kernel_ms=0
+RESULT faults=672
+{"scenario":"wild","arm":"sefer_thp4","seed":1,"scale":0.03125,"ops":13748,"ns_per_op":102.482,"peak_rss":6393856,"end_rss":5926912,"checksum":14725132,"smaps_errors":0,"sampling_ns":313431,"ns_per_op_raw":125.281,"seg_reserved":14,"seg_released"
+RESULT elapsed_ns=1724722
+RESULT pool_req=1024
+RESULT pool_res=0
+RESULT p222_reuse_delta=0
+RESULT p222_pool_req=4
+RESULT p222_pool_res=4
+RESULT p222_adaptive_ceiling_req=32
+RESULT p222_adaptive_ceiling_resolved=32
+RESULT p222_pool_after_partial_shrink=0
+RESULT p222_post_shrink_rss_kib=0
+RESULT seg_reserved=14
+RESULT seg_released=4
+RESULT p222_seg_reserved_delta=14
+RESULT p222_seg_released_delta=4
+RESULT user_ms=0
+RESULT kernel_ms=0
+RESULT faults=675
+{"scenario":"wild","arm":"sefer_noadv","seed":1,"scale":0.03125,"ops":13748,"ns_per_op":102.761,"peak_rss":6299648,"end_rss":5885952,"checksum":14725132,"smaps_errors":0,"sampling_ns":311959,"ns_per_op_raw":125.453,"seg_reserved":14,"seg_released
+RESULT elapsed_ns=4215567
+RESULT pool_req=1024
+RESULT pool_res=0
+RESULT p222_reuse_delta=0
+RESULT p222_pool_req=4
+RESULT p222_pool_res=0
+RESULT p222_adaptive_ceiling_req=32
+RESULT p222_adaptive_ceiling_resolved=0
+RESULT p222_pool_after_partial_shrink=0
+RESULT p222_post_shrink_rss_kib=0
+RESULT seg_reserved=0
+RESULT seg_released=0
+RESULT p222_seg_reserved_delta=0
+RESULT p222_seg_released_delta=0
+RESULT user_ms=0
+RESULT kernel_ms=0
+RESULT faults=510
+{"scenario":"wild","arm":"mi","seed":1,"scale":0.03125,"ops":13748,"ns_per_op":287.680,"peak_rss":41316352,"end_rss":40767488,"checksum":14725132,"smaps_errors":0,"sampling_ns":260542,"ns_per_op_raw":306.631,"seg_reserved":0,"seg_released":0,"config
+{"scenario":"large_dense","arm":"sefer","seed":1,"scale":0.03125,"ops":328,"ns_per_op":88988.201,"peak_rss":194170880,"end_rss":54636544,"checksum":808302371,"smaps_errors":0,"sampling_ns":2064502,"ns_per_op_raw":95282.415,"seg_reserved":17,"seg_released":8,"config_conflicts":0,"pool_req":1024,"pool_res":0,"thp_req":1,"thp_res":0,"thp_hinted":0,"p222_pool_req":4,"p222_pool_res":4,"p222_adaptive_ceiling_req":32,"p222_adaptive_ceiling_resolved":32,"anon_huge_peak":125829120,"anon_huge_end":8388608,"user_ms":0,"kernel_ms":30,"faults":12787,"lane_second_chance":1,"tier1_hits":34,"tier1_misses":130,"p222_seg_reserved_delta":17,"p222_seg_released_delta":8,"p222_reuse_delta":0,"p222_pool_after_partial_shrink":0,"p222_post_shrink_rss_kib":0}
+
+{"scenario":"large_dense","arm":"sefer_thp2","seed":1,"scale":0.03125,"ops":328,"ns_per_op":69740.823,"peak_rss":194203648,"end_rss":54673408,"checksum":808302371,"smaps_errors":0,"sampling_ns":1226664,"ns_per_op_raw":73480.652,"seg_reserved":17,"seg_released":8,"config_conflicts":0,"pool_req":1024,"pool_res":0,"thp_req":1,"thp_res":0,"thp_hinted":0,"p222_pool_req":4,"p222_pool_res":4,"p222_adaptive_ceiling_req":32,"p222_adaptive_ceiling_resolved":32,"anon_huge_peak":140509184,"anon_huge_end":23068672,"thp_config":{"requested":{"mode":"Always","min_bytes":2097152,"budget_bytes":0,"gradient":"LargeThpGradient { down_shift: 2, up_shift: 5, mean_shift: 5, anchor_raw: 0, floor_raw: 214748365, gain_num: 5, gain_den: 4, curve: Linear }"},"resolved":{"mode":"Always","min_bytes":2097152,"budget_bytes":0,"gradient":"LargeThpGradient { down_shift: 2, up_shift: 5, mean_shift: 5, anchor_raw: 0, floo
+{"scenario":"vecgrow","arm":"sefer","seed":1,"scale":0.03125,"ops":44,"ns_per_op":324796.091,"peak_rss":168955904,"end_rss":168955904,"checksum":4440064,"smaps_errors":0,"sampling_ns":436687,"ns_per_op_raw":334720.795,"seg_reserved":9,"seg_released":0,"config_conflicts":0,"pool_req":1024,"pool_res":0,"thp_req":1,"thp_res":0,"thp_hinted":0,"p222_pool_req":4,"p222_pool_res":4,"p222_adaptive_ceiling_req":32,"p222_adaptive_ceiling_resolved":32,"anon_huge_peak":159383552,"anon_huge_end":159383552,"user_ms":0,"kernel_ms":10,"faults":1847,"lane_second_chance":0,"tier1_hits":19,"tier1_misses":21,"p222_seg_reserved_delta":9,"p222_seg_released_delta":0,"p222_reuse_delta":0,"p222_pool_after_partial_shrink":0,"p222_post_shrink_rss_kib":0}
+
+{"scenario":"vecgrow","arm":"sefer_thp2","seed":1,"scale":0.03125,"ops":44,"ns_per_op":295831.909,"peak_rss":168980480,"end_rss":168980480,"checksum":4440064,"smaps_errors":0,"sampling_ns":361423,"ns_per_op_raw":304046.068,"seg_reserved":9,"seg_released":0,"config_conflicts":0,"pool_req":1024,"pool_res":0,"thp_req":1,"thp_res":0,"thp_hinted":0,"p222_pool_req":4,"p222_pool_res":4,"p222_adaptive_ceiling_req":32,"p222_adaptive_ceiling_resolved":32,"anon_huge_peak":163577856,"anon_huge_end":163577856,"thp_config":{"requested":{"mode":"Always","min_bytes":2097152,"budget_bytes":0,"gradient":"LargeThpGradient { down_shift: 2, up_shift: 5, mean_shift: 5, anchor_raw: 0, floor_raw: 214748365, gain_num: 5, gain_den: 4, curve: Linear }"},"resolved":{"mode":"Always","min_bytes":2097152,"budget_bytes":0,"gradient":"LargeThpGradient { down_shift: 2, up_shift: 5, mean_shift: 5, anchor_raw: 0, floor_raw
