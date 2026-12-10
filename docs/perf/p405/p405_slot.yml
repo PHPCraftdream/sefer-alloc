@@ -28,6 +28,22 @@ name: p405-realloc-time-slot
 # ln(1.10) = 0.0953 while h40 = 0.0861 falls below it (df 39,
 # tcrit 2.022691). Rough planning estimate only (5 records per cell, each
 # cell on a different host); the n=40 slot evaluation is authoritative.
+#
+# Slot defect log (runs 1 and 2):
+#   - Run 1 (run 48441308927, slot commit
+#     2da4f1c03feabd9469e3111f725aec6182978d56): the capture pipeline wrote
+#     the `jq -e -c` verdict output (`true`/`false` lines) into raw.jsonl
+#     instead of the JSON records; run 1's artifacts are superseded and no
+#     run 1 data is preserved.
+#   - Run 2 (run 48442638932, slot commit
+#     0377bfb91e4cb9b2dbbb7e6f6e766ca0d23fbcc8, main base
+#     b44038df9c647745af34aedd2d73b398cd998c4e, manual dispatch on a
+#     temporary branch as supplied): the validator required the nonexistent
+#     root record field elapsed_ns, and all three scenario jobs failed at the Validate records step because the validator required nonexistent elapsed_ns; the run's data
+#     are digested OFFLINE by docs/perf/p405/p405_results_digest.py after
+#     the fact.
+#   - The slot was NOT rerun (no rerun without a parent decision). All
+#     reported artifacts belong to run 2 only.
 
 on:
   workflow_dispatch:
@@ -162,7 +178,14 @@ jobs:
                   die(f"bad arm field: {r.get('arm')!r}")
               if r.get("scenario") != scenario:
                   die(f"bad scenario field: {r.get('scenario')!r}")
-              for k in ("elapsed_ns", "peak_rss", "ops"):
+              # NOTE (run 2 defect fix, task #364): the actual judge
+              # records carry NO root elapsed_ns field (the earlier draft
+              # required a nonexistent key and all three scenario jobs failed at the Validate records step because the validator required nonexistent elapsed_ns). The
+              # root identity/metric fields are peak_rss, ops and the
+              # separate judge metric ns_per_op; the timed-region timer is
+              # realloc_counters.realloc_wall_ns, validated as a positive
+              # number below.
+              for k in ("peak_rss", "ops", "ns_per_op"):
                   v = r.get(k)
                   if not isinstance(v, (int, float)) or isinstance(v, bool) or v < 0:
                       die(f"rep={r['rep']} arm={r['arm']}: {k} must be a nonnegative number, got {v!r}")
