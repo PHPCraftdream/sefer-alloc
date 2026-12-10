@@ -1,0 +1,14 @@
+host: WSL2 Ubuntu-24.04 on a Windows 10 workstation (other developer tooling was running on the Windows host during the runs; not measured)
+cpu: 11th Gen Intel(R) Core(TM) i7-11800H @ 2.30GHz (16 logical cores)
+kernel: Linux 6.18.33.2-microsoft-standard-WSL2 x86_64 GNU/Linux
+MemTotal: MemTotal:       24493708 kB
+THP enabled: always [madvise] never
+THP defrag: always defer defer+madvise [madvise] never
+rustc: rustc 1.98.1 (48a229cea 2026-09-01)
+source: main at 59e921d75793043835c3bb86903f97b8a4d5c42b (clean checkout, no local edits)
+clean build: WJ_THP=<n> cargo build --release -j 4 --example g1_wild_judge --features 'production internals'
+diagnostic build: WJ_THP=<n> cargo build --release -j 4 --example g1_wild_judge --features 'production internals bench-internals alloc-decommit'
+77d5492dc28ddd481c814ed4767576c5434b144f8550df9daecbbd3a723d2ad2  judge_thp1
+a443a20054498766d8e5ba376c4049bed941d4b2fa5ae4f8913ad9dbf8512c82  judge_thp4
+19d3d01c4a67e69b48a4a7b540dc1c02ba083abc85adcd8ce3a5bcc764df60cc  judge_diag1
+d9281954b7a3c2c5e34bf1d69aac3a296a90019dcf28032c63cc1a78739d2187  judge_diag4
