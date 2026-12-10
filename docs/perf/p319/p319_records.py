@@ -26,6 +26,12 @@ Schema (one JSON object per line, keys written sorted):
                basename(argv0) == bin)
   bin_sha256   sha256 of the launched binary file
   child_stdout the child's stdout, stripped
+  thp_req_applies (new schema) strict bool: False for every g1/p313/empty
+               arm (those families consume NO THP evidence and carry
+               thp_req/thp_res == null); True ONLY for the `config` family
+               (its command explicitly runs sefer_pool and is the only P319
+               path using WJ_THP), where thp_req/thp_res are equal
+               non-negative ints.
 """
 import hashlib
 import itertools
@@ -97,6 +103,17 @@ def validate_stdout(family, stdout):
 
     Returns (json_obj, thp_req_or_None, thp_res_or_None).
     Raises ValueError on any violation.
+
+    Zero-trust `thp_req_applies` handling in the CHILD stdout: a PRESENT
+    flag is never conflated with an ABSENT one. g1/p313/empty share one
+    common strict block (checked immediately after parsing, before the
+    family-specific checks): a present flag MUST be the strict bool False
+    AND thp_req/thp_res must BOTH be present JSON null; absent flag keeps
+    the legacy accepted numeric schema with NO applicability inference.
+    An explicit JSON null is rejected exactly like any other non-false
+    value (presence != absence, null is never legacy). config: a present
+    flag MUST be the strict bool True. An explicit JSON null on
+    g1/config is rejected.
     """
     lines = [l for l in (stdout or "").splitlines() if l.strip()]
     if family in ("g1", "p313", "empty"):
@@ -109,6 +126,22 @@ def validate_stdout(family, stdout):
         except json.JSONDecodeError as e:
             raise ValueError(f"{family}: stdout is not valid JSON: {e}")
         where = family
+        # Zero-trust stdout flag (common for g1/p313/empty): presence !=
+        # absence; null is never legacy. A PRESENT flag MUST be the strict
+        # bool false AND requires thp_req/thp_res BOTH present JSON null —
+        # uniformly across the three families. An explicit JSON null (or
+        # true/1/"yes"/anything else) is rejected.
+        if "thp_req_applies" in j:
+            if j["thp_req_applies"] is not False:
+                raise ValueError(
+                    f"{where}: stdout thp_req_applies must be the strict bool "
+                    f"false when present, got {j['thp_req_applies']!r}")
+            for k in ("thp_req", "thp_res"):
+                if k not in j or j[k] is not None:
+                    raise ValueError(
+                        f"{where}: stdout thp_req_applies false "
+                        f"requires thp_req/thp_res both PRESENT null, "
+                        f"got {k}={j.get(k)!r}")
         if family == "g1":
             for k in ("scenario", "arm"):
                 _require(j, k, "str", where)
@@ -206,10 +239,118 @@ def validate_stdout(family, stdout):
             j = json.loads(json_lines[0])
         except json.JSONDecodeError as e:
             raise ValueError(f"config: JSON line is not valid JSON: {e}")
-        _require(j, "thp_req", "num", "config")
-        _require(j, "thp_res", "num", "config")
+        # New-schema config stdout: if the flag is present it MUST be true;
+        # an explicit null (or false) fails strict-bool validation.
+        if "thp_req_applies" in j:
+            if j["thp_req_applies"] is not True:
+                raise ValueError(
+                    f"config: stdout thp_req_applies must be true, got "
+                    f"{j['thp_req_applies']!r}")
+            # New schema: raw req/res must be NON-NEGATIVE INTEGERS (bools
+            # and floats fail closed) — validated here BEFORE any int()
+            # conversion so 1.5 can never truncate to 1 downstream.
+            for k in ("thp_req", "thp_res"):
+                v = j[k]
+                if not isinstance(v, int) or isinstance(v, bool) or v < 0:
+                    raise ValueError(
+                        f"config: stdout {k} must be a non-negative int "
+                        f"(new schema), got {v!r}")
+        else:
+            # Legacy config stdout (flag ABSENT): the prior schema accepts
+            # any numeric req/res (no applicability inferred).
+            _require(j, "thp_req", "num", "config")
+            _require(j, "thp_res", "num", "config")
         return j, j["thp_req"], j["thp_res"]
     raise ValueError(f"unknown family {family!r}")
+
+
+# Unique sentinels for ABSENT fields. `LEGACY_APPLIES` marks a record whose
+# `thp_req_applies` field is ABSENT (legacy schema). `MISSING_FIELD` marks a
+# record whose `thp_req`/`thp_res` is ABSENT — distinct from JSON null: an
+# explicitly PRESENT null is a valid new-schema false/applies-null value,
+# whereas absence under the new schema (applies false/true) FAILS closed.
+LEGACY_APPLIES = object()
+MISSING_FIELD = object()
+
+
+def thp_fields(rec):
+    """(applies, req, res) pulled from a raw record dict. `applies` is the
+    record's `thp_req_applies` — the LEGACY_APPLIES sentinel when the field
+    is ABSENT (legacy record). JSON null present is returned as None and
+    must FAIL strict-bool validation; absence and null are never conflated.
+    `req`/`res` are the MISSING_FIELD sentinel when thp_req/thp_res are
+    ABSENT from the record (distinct from a PRESENT JSON null, returned as
+    None) so the new-schema validator can fail-closed on missing req/res
+    while the legacy branch keeps ignoring them."""
+    applies = rec["thp_req_applies"] if "thp_req_applies" in rec \
+        else LEGACY_APPLIES
+    return (applies,
+            rec["thp_req"] if "thp_req" in rec else MISSING_FIELD,
+            rec["thp_res"] if "thp_res" in rec else MISSING_FIELD)
+
+
+def validate_thp_evidence(family, applies, req, res):
+    """THP evidence rule for the consumer/validator phase (FAIL-CLOSED).
+
+    `applies` is the record's `thp_req_applies` field, or the
+    LEGACY_APPLIES sentinel when the field is ABSENT (callers pass the
+    `thp_fields` result; JSON null present is passed through as None and an
+    ABSENT thp_req/thp_res is passed through as the MISSING_FIELD sentinel):
+      * LEGACY_APPLIES -> LEGACY record (field absent): accepted ONLY under the prior
+                 schema — g1/p313/empty never consume THP evidence (req/res
+                 are ignored/None and their old expected numeric schema is
+                 unchanged); legacy config REQUIRES numeric thp_req/thp_res
+                 with req == res.
+      * bool  -> NEW schema: `thp_req_applies` MUST be a strict bool.
+                 False (the only legal value for g1/p313/empty) requires
+                 req/res to be EXACTLY JSON null — the MISSING_FIELD
+                 sentinel (field absent) fails closed; null is only legal
+                 when the flag is false. `config` is special — its command
+                 explicitly runs sefer_pool and it is the only P319 path
+                 using WJ_THP — so applies MUST be True with req/res
+                 non-negative ints and req == res.
+    Raises ValueError on any violation.
+    """
+    if applies is LEGACY_APPLIES:  # field ABSENT: legacy (null != absent)
+        if family == "config":
+            if not _is_num(req) or not _is_num(res):
+                raise ValueError(
+                    "config legacy record: thp_req/thp_res must be numeric")
+            if req != res:
+                raise ValueError(
+                    f"config legacy record: thp_req {req!r} != thp_res "
+                    f"{res!r}")
+        return
+    if not isinstance(applies, bool):
+        raise ValueError(
+            f"{family}: thp_req_applies must be a strict bool, got "
+            f"{applies!r}")
+    if family != "config":
+        if applies:
+            raise ValueError(
+                f"{family}: thp_req_applies must be false (this family "
+                f"consumes no THP evidence)")
+        if req is MISSING_FIELD or res is MISSING_FIELD \
+                or req is not None or res is not None:
+            raise ValueError(
+                f"{family}: thp_req_applies false requires thp_req/thp_res "
+                f"both PRESENT JSON null, got "
+                f"{'missing' if req is MISSING_FIELD else req!r}/"
+                f"{'missing' if res is MISSING_FIELD else res!r}")
+        return
+    if not applies:
+        raise ValueError(
+            "config: thp_req_applies must be true (the only P319 path "
+            "using WJ_THP)")
+    for name, v in (("thp_req", req), ("thp_res", res)):
+        if v is MISSING_FIELD or isinstance(v, bool) \
+                or not isinstance(v, int) or v < 0:
+            raise ValueError(
+                f"config: {name} must be a non-negative int, got "
+                f"{'missing' if v is MISSING_FIELD else v!r}")
+    if req != res:
+        raise ValueError(
+            f"config: thp_req {req!r} != thp_res {res!r} (fail-closed)")
 
 
 ARMS = ("base", "lever", "mi")

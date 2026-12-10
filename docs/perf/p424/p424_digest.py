@@ -48,8 +48,30 @@ for sc in order:
     breach = rss_ratio > 1.10 and delta > 64
     fl = {k: statistics.median(by[sc][r][k]['faults'] for r in reps) for k in ('t1', 't4')}
     ahp = {k: statistics.median(by[sc][r][k].get('anon_huge_peak', 0) for r in reps) / (1 << 20) for k in ('t1', 't4')}
+    def is_nonneg_int(v):
+        return isinstance(v, int) and not isinstance(v, bool) and v >= 0
+
     for k in ('t1', 't4'):
-        assert all(by[sc][r][k].get('thp_req') == EXPECT_THP[k] for r in reps), f'{sc} {k}: thp_req differs from the label'
+        for r in reps:
+            rec = by[sc][r][k]
+            if 'thp_req_applies' in rec:
+                assert rec['thp_req_applies'] is True, f'{sc} {k}: thp_req_applies must be true'
+                assert is_nonneg_int(rec['thp_req']), f'{sc} {k}: thp_req must be a nonnegative integer'
+                assert rec['thp_req'] == EXPECT_THP[k], f'{sc} {k}: thp_req differs from the label'
+                # Fail closed: the readback field itself must be explicitly
+                # present (missing key is distinct from JSON null). It MAY
+                # be null when this timing binary has no bench-internals
+                # readback even though the request applies (explicit source
+                # code does this for sefer_pool on cfg paths without
+                # readback). If numeric, it must be a non-negative integer
+                # exactly equal to thp_req.
+                assert 'thp_res' in rec, f'{sc} {k}: thp_res key must be present when thp_req_applies'
+                res = rec['thp_res']
+                if res is not None:
+                    assert is_nonneg_int(res), f'{sc} {k}: thp_res must be null or a nonnegative integer, got {res!r}'
+                    assert res == rec['thp_req'], f'{sc} {k}: thp_res differs from thp_req'
+            else:
+                assert rec.get('thp_req') == EXPECT_THP[k], f'{sc} {k}: thp_req differs from the label'
     assert len({by[sc][r][k]['checksum'] for r in reps for k in ('t1', 't4', 'mi')}) == 1, f'{sc}: checksum differs between arms'
     lines.append(f'| {sc} | {n} | {f(g41[0])} [{f(g41[1])}; {f(g41[2])}] | {f(g1m[0])} [{f(g1m[1])}; {f(g1m[2])}] | {f(g4m[0])} [{f(g4m[1])}; {f(g4m[2])}] | {f(rss_ratio)} | {delta:.1f} | {"VIOLATION" if breach else "ok"} | {fl["t4"] / fl["t1"]:.4f} | {fl["t1"]:.0f} | {fl["t4"]:.0f} | {ahp["t4"] - ahp["t1"]:.1f} | 1 / 4 |')
     csv_rows.append({'scenario': sc, 'pairs': n, 't4_over_t1': g41[0], 't4_over_t1_lo': g41[1], 't4_over_t1_hi': g41[2],
@@ -63,8 +85,15 @@ if smoke_path:
               '| scenario | label | thp_req | thp_res (resolved read-back) | hinted small segments | config conflicts | faults | huge-page-backed peak MiB |',
               '|---|---|---:|---:|---:|---:|---:|---:|']
     for r in smoke:
+        # Diagnostic/smoke evidence: readback is REQUIRED (fail closed).
+        if 'thp_req_applies' in r:
+            assert r['thp_req_applies'] is True, 'thp_req_applies must be true'
+            assert is_nonneg_int(r['thp_req']), 'thp_req must be a nonnegative integer'
+            assert is_nonneg_int(r['thp_res']), 'thp_res must be a nonnegative integer'
+            assert r['thp_res'] == r['thp_req'], 'resolved value differs from the requested one'
+        else:
+            assert r['thp_res'] == r['thp_req'], 'resolved value differs from the requested one'
         label = 't1' if r['thp_req'] == 1 else 't4'
-        assert r['thp_res'] == r['thp_req'], 'resolved value differs from the requested one'
         lines.append(f"| {r['scenario']} | {label} | {r['thp_req']} | {r['thp_res']} | {r['thp_hinted']} | {r['config_conflicts']} | {r['faults']} | {r['anon_huge_peak'] / (1 << 20):.1f} |")
 open(md_path, 'w', encoding='utf-8', newline='\n').write('\n'.join(lines) + '\n')
 with open(csv_path, 'w', newline='', encoding='utf-8') as fh:
