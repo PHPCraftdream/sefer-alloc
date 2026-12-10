@@ -26,11 +26,11 @@
   ],
   "mutant": {
     "file": "crates/core/sefer-alloc-core/src/alloc_core/alloc_core/sidecar_drain.rs",
-    "find": "SIDECAR_INGRESS_RECORDS_CONSUMED.fetch_add(1, core::sync::atomic::Ordering::Relaxed);\n    }\n\n    fn finish",
-    "replace": "SIDECAR_INGRESS_RECORDS_CONSUMED.fetch_add(2, core::sync::atomic::Ordering::Relaxed);\n    }\n\n    fn finish",
+    "find": "                        SIDECAR_INGRESS_RECORDS_CONSUMED\n                            .fetch_add(1, core::sync::atomic::Ordering::Relaxed);",
+    "replace": "                        SIDECAR_INGRESS_RECORDS_CONSUMED\n                            .fetch_add(2, core::sync::atomic::Ordering::Relaxed);",
     "steps": [
       {
-        "name": "compile Ph4c records-consumed double count mutant",
+        "name": "compile Ph4c Large records-consumed double count mutant",
         "env": {},
         "argv": [
           "cargo",
@@ -50,7 +50,7 @@
         }
       },
       {
-        "name": "Ph4c records-consumed double count mutant runtime",
+        "name": "Ph4c Large records-consumed double count mutant runtime",
         "env": {},
         "argv": [
           "cargo",
