@@ -561,6 +561,43 @@ names, and it makes no GO/NO-GO claim. **The slot is non-runnable as written if 
 not emit the needed per-phase deltas** (§4 item 6b: per-boundary minflt/majflt and
 user/sys deltas; see §3 for why today's fields cannot supply them). Key design decisions:
 
+> **Update (2026-12-10, task #389 / P421 — slot made runnable; judge diagnostic implemented, docs part added):** the
+> claims above describe the P418 draft and are superseded on the slot itself. The per-phase
+> deltas now come from the judge diagnostic implemented in `examples/g1_wild_judge/`
+> (`phase_diag.rs`, wired in `enabled.rs` and `scenarios.rs`): gated at BUILD TIME on
+> `WJ_PHASE_DIAG` being present when the binary is compiled
+> (`PHASE_DIAG = option_env!("WJ_PHASE_DIAG").is_some()`, the `WJ_THP` idiom) plus an
+> active scenario, it reads cumulative `getrusage(RUSAGE_SELF)`
+> counters (raw FFI, Linux only) at real phase boundaries and emits the `phase_deltas` field;
+> a binary built without `WJ_PHASE_DIAG` compiles every hook away and its JSON carries NO
+> extra key. *(Earlier wording of this note described a runtime `G1_PHASE_DIAG=1`
+> environment gate; corrected 2026-12-10, task #389 slot-review repair — the gate is
+> build-time `WJ_PHASE_DIAG`.)*
+> The slot in `docs/perf/p418/p418_slot.yml` was revised in place into a runnable
+> manual-only `workflow_dispatch` slot that harvests that capture by the P415-proven
+> rep-first external pipeline (raw stdout preserved; `grep -a '^{'` ->
+> `sed "s/^{/{\"rep\":$rep,/"` injecting ONLY the slot `rep` as the FIRST key — the judge
+> RESULT JSON carries no `rep` key of its own, so no duplicate JSON keys and no
+> last-wins reliance; no `label`/`capture`/`order` fields are injected ->
+> `jq -e` verdict discarded to /dev/null -> the exact record written via
+> `printf '%s\n' "$rec" >>`). TWO DISTINCT builds (P404/P410 lesson) in separate
+> target dirs: a clean build (`production internals`, `WJ_PHASE_DIAG` unset at build
+> time) supplies the entire clean paired series with no diagnostic env, and a diag
+> build (built with `WJ_PHASE_DIAG=1` plus `production internals bench-internals
+> alloc-decommit`) supplies the separate, non-paired diagnostic runs with rotated
+> arms (2 reps, each arm leading exactly once). One dispatch = a matrix over all five
+> small scenarios = one JOB PER SCENARIO, one scenario/job/host, no pooling;
+> exactly 20 clean paired sefer/mi rows per scenario on the same host; the smoke in
+> every job loops over all five scenarios, both binaries and both arms;
+> `perf stat` runs only when the operator explicitly asserts a PMU-capable host and
+> fails closed per event. A fail-closed validator/reducer lives in
+> `docs/perf/p421/p421_slot_tools.py` and separately validates the REAL legacy
+> P380/P410 record trees, whose schema carries no phase deltas (no claim that it
+> does). Design report: `docs/perf/P421_SMALL_G1_PHASE_DIAGNOSTIC_DESIGN.md`.
+> The remaining items 6b boundaries below describe what judge-side
+> instrumentation could add beyond the implemented capture; this
+> documentation task adds no further judge edits.
+
 1. **One job per host** (dispatched per pinned hosted runner), same clean timing binary
    rotated `sefer`/`mi` with a **base-as-control** arm (sefer-vs-sefer) — diagnostic-only
    posture; no candidate code.
@@ -638,7 +675,15 @@ user/sys deltas; see §3 for why today's fields cannot supply them). Key design 
 9. **Not pretending to be runnable**: the slot text states explicitly which steps depend
    on the not-yet-authorized phase-marker instrumentation and would be implemented either
    as a separate judge addition or as an external `/proc` sampler wrapper; nothing runs
-   now.
+   now. *(Updated 2026-12-10, task #389 / P421: superseded — the revised slot is runnable
+   as a manual-only dispatch using the judge diagnostic now implemented in
+   `examples/g1_wild_judge` (build-time `WJ_PHASE_DIAG` gate,
+   `getrusage(RUSAGE_SELF)` boundary reads, `phase_deltas` output) and the external
+   P415 rep-first grep/sed/jq pipeline; corrected 2026-12-10 in the #389 slot-review
+   repair — an earlier version of this annotation said the runtime env gate
+   `G1_PHASE_DIAG=1`, which does not match the implemented build-time gate; see the
+   update note at the top of this section. This documentation task adds no further
+   judge edits.)*
 
 Full YAML draft: `docs/perf/p418/p418_slot.yml`.
 
