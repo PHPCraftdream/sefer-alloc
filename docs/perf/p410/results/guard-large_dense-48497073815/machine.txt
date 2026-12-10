@@ -1,0 +1,13 @@
+kind: guard
+scenario: large_dense
+git HEAD: d560d26a47bb81b3ce7ecde916b12fa4d3ca3c69
+rustc: rustc 1.100.1 (20ddd0171 2026-11-25)
+cpu: Intel(R) Xeon(R) 6975P-C (4 logical cores)
+THP enabled: always [madvise] never
+THP defrag: always defer defer+madvise [madvise] never
+MemTotal: MemTotal:       16077524 kB
+Cargo.lock SHA-256: d597de5f6af6a93a327f9b7b1ff633fcf2ca409684a1ae94872fd8511ea673f4  Cargo.lock
+libmimalloc-sys v0.1.49
+[2m└──[0m mimalloc v0.1.52
+[2m [0m   [96m[1m[dev-dependencies][39m[22m
+[2m [0m   [1m[36m└──[0m sefer-alloc v0.3.0 (/home/runner/work/sefer-alloc/sefer-alloc)
