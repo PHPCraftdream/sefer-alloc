@@ -1,0 +1,412 @@
+name: p418-small-gap-diagnostic
+
+# P418 (task #386): MANUAL-ONLY PREREGISTRATION DRAFT — NOT DISPATCHED, NOT
+# WORKFLOW-LINKED.
+#
+# This file is documentation. It is intentionally placed under docs/perf/p418/
+# and is NOT referenced by any file under .github/workflows. Dispatching it is
+# forbidden without separate owner authorization. It also is NOT runnable as
+# written: the per-phase minor-fault markers it specifies for the small
+# scenarios do not exist in the judge today (P404's `tail_phase_minflt` is
+# large_dense-only; see docs/perf/P418_SMALL_G1_TIME_GAP_RESEARCH.md §3), and
+# implementing them requires a SEPARATELY AUTHORIZED judge addition or an
+# external wrapper. No GO/NO-GO claim is made here; no candidate code is
+# included; no behavior changes.
+#
+# Design (docs/perf/P418_SMALL_G1_TIME_GAP_RESEARCH.md §4-5):
+#   - One job per dispatched host; all arms on the same host, TWO builds per
+#     job (clean timing + diagnostic, identities recorded for both).
+#   - Same binary, rotated launch order; three arms: sefer, mi, and base
+#     (sefer-as-control) — for attribution, base/mi rotation with a control.
+#   - Scenario matrix: the small five only (grow64, growmix, regrow, wild,
+#     phase). large_dense is out of scope.
+#   - CLEAN PAIRED TIMING IS SEPARATED FROM DIAGNOSTIC RUNS: the paired clean
+#     arms run with NO diagnostic env vars and NO external wrapper; diagnostic
+#     and profile arms (phase-minflt markers, perf stat, Callgrind) run in
+#     separate, labeled, non-paired steps so paired-time records are never
+#     contaminated.
+#   - TWO SEPARATE BUILDS per job, identities recorded for both: a CLEAN TIMING
+#     binary built with --features "production internals" only (the sole source
+#     of paired timing), and a DIAGNOSTIC binary built with
+#     --features "production internals bench-internals alloc-decommit" (the
+#     sole source of counters). This mirrors the P380 clean-vs-diagnostic split.
+#   - INVOCATION (enabled.rs:262-279): the judge takes positional CLI args
+#     `g1_wild_judge <scenario> <arm> <seed> [scale]`. No WJ_ARM/WJ_SCENARIO/
+#     WJ_SEED/WJ_REPS environment variables are passed or consumed.
+#   - STDOUT CAPTURE: the program's stdout contains RESULT lines plus exactly
+#     one JSON record; raw stdout is preserved per run, and the single JSON
+#     record is reduced separately (no verdict JSON appended, no re-emit).
+#     A dedicated parser for this capture is a FUTURE, separately authorized
+#     item; until then the reduction step is a documented extraction, and the
+#     slot is NOT runnable as written.
+#   - Records kept per host; never pooled across hosts.
+#   - GROW64 PHASE BOUNDARIES (definition): the measured window starts immediately
+#     BEFORE the measured allocation fill; the FILL phase ends after the LAST
+#     allocation; the TEARDOWN phase ends after the FINAL free. These boundaries
+#     apply to the diagnostic phases only; the paired clean-time series is separate
+#     from all diagnostics.
+#   - DIAGNOSTIC ARM ORDERING: the diagnostic sefer/mi arms INTERLEAVE/ROTATE on the
+#     same host (rotated per scenario/repetition, as in the clean series); they must
+#     NOT run all Sefer arms and then all mi arms (that would confound host drift
+#     with arm).
+#   - PER-PHASE COUNTERS WANTED (currently MISSING; require separately authorized
+#     judge/wrapper work — the judge is forbidden to change in task #386):
+#       * per-boundary minflt delta   (fill: pre→post-last-alloc; teardown:
+#         post-last-alloc→post-final-free)
+#       * per-boundary majflt delta   (the judge records NO major faults at all)
+#       * per-boundary user/sys deltas (utime/stime at the same boundaries)
+#     Today's `faults`/`user_ms`/`kernel_ms` are cumulative process counters sampled
+#     once after the timer stop — no per-boundary deltas exist; P404's
+#     `tail_phase_minflt` is large_dense-only. Until these fields exist the slot is
+#     NOT runnable as written.
+#   - Fail closed: any missing event/field is recorded as missing; no value is
+#     fabricated; no multiplexed perf counters accepted as clean values.
+#
+# Record fields available TODAY (verified from examples/g1_wild_judge, which
+# is FORBIDDEN to change in task #386): `user_ms`, `kernel_ms`, `faults` (Linux
+# /proc/self/stat minflt = MINOR faults only; Windows PageFaultCount; no major
+# split), `ns_per_op`, `peak_rss`, `end_rss`, plus P380-lookup fields with
+# their stated scopes (`discovery_scans` is the U31 counter, not total find
+# calls; diag.rs reserved/released are OS segment counters and small decommit
+# wrapper attempts are not actual syscalls). IMPORTANT: `cpu_and_faults()` is
+# called only after the timer stop (enabled.rs:751-753) and reads cumulative
+# process counters from process start (metrics.rs:33-35,85-102) — these fields
+# are recordable but CANNOT by themselves attribute exact timed-window
+# user/kernel/fault work; a pre/post wrapper or instrumentation would be needed.
+
+on:
+  workflow_dispatch:
+    inputs:
+      runner:
+        description: "Host label to dispatch on (one job per host, unpooled)"
+        required: true
+        default: "ubuntu-latest"
+      seeds:
+        description: "Comma-separated seeds (rotated per arm)"
+        required: false
+        default: "1"
+      reps:
+        description: "Repetitions per arm (clean paired series)"
+        required: false
+        default: "8"
+
+permissions:
+  contents: read
+
+jobs:
+  p418-diagnostic:
+    name: P418 small-gap diagnostic (manual-only draft, one host)
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 90
+    env:
+      OUT: target/p418-slot
+      SCENARIOS: "grow64 growmix regrow wild phase"
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+
+      # ------------------------------------------------------------------
+      # Identity (P404/P410 lessons: record host identity, record BOTH build
+      # identities (clean timing + diagnostic), smoke before the series,
+      # preserve raw stdout and reduce exactly the one JSON record per run
+      # separately (never append verdict JSON), validate real fields).
+      # ------------------------------------------------------------------
+      - name: Record host and build identity
+        run: |
+          set -euo pipefail
+          mkdir -p "$OUT/bin"
+          {
+            echo "git HEAD: $(git rev-parse HEAD)"
+            echo "rustc: $(rustc --version)"
+            echo "cpu: $(grep -m1 'model name' /proc/cpuinfo | cut -d: -f2- | sed 's/^ *//') ($(nproc) logical cores)"
+            echo "MemTotal: $(grep -m1 MemTotal /proc/meminfo)"
+            echo "THP enabled: $(cat /sys/kernel/mm/transparent_hugepage/enabled || true)"
+            echo "THP defrag: $(cat /sys/kernel/mm/transparent_hugepage/defrag || true)"
+            echo "khugepaged pages_to_scan: $(cat /sys/kernel/mm/transparent_hugepage/khugepaged/pages_to_scan || true)"
+            echo "Cargo.lock SHA-256: $(sha256sum Cargo.lock)"
+            cargo tree -i libmimalloc-sys || true
+          } | tee "$OUT/machine.txt"
+          # CLEAN TIMING build — production internals only. The ONLY binary that
+          # may supply paired timing.
+          cargo build --release --example g1_wild_judge \
+            --features "production internals"
+          cp target/release/examples/g1_wild_judge "$OUT/bin/vj_clean"
+          sha256sum "$OUT/bin/vj_clean" | tee "$OUT/bin_clean.sha256"
+          # DIAGNOSTIC build — production internals + bench-internals +
+          # alloc-decommit. Supplies counters only; NEVER used for timing.
+          cargo build --release --example g1_wild_judge \
+            --features "production internals bench-internals alloc-decommit"
+          cp target/release/examples/g1_wild_judge "$OUT/bin/vj_diag"
+          sha256sum "$OUT/bin/vj_diag" | tee "$OUT/bin_diag.sha256"
+          {
+            echo "clean binary: $(cat "$OUT/bin_clean.sha256")"
+            echo "diag binary: $(cat "$OUT/bin_diag.sha256")"
+          } >> "$OUT/machine.txt"
+
+      # P410 lesson: smoke labels BEFORE the series, strict. STRICT SMOKE: runs BOTH
+      # binaries (clean + diagnostic) and validates the JSON: exactly ONE JSON object
+      # on stdout, carrying `arm`, `scenario`, and a POSITIVE `peak_rss`. Any
+      # deviation fails the smoke before the series starts.
+      - name: Smoke labels (strict, both binaries, JSON-validated, before the series)
+        run: |
+          set -euo pipefail
+          validate_json () {
+            local f="$1" want_arm="$2" want_scenario="$3"
+            # exactly one JSON object in the file
+            [ "$(grep -c '^{.*}$' "$f")" -eq 1 ] || { echo "FAIL: not exactly one JSON object in $f"; exit 1; }
+            python3 - "$f" "$want_arm" "$want_scenario" <<'PY'
+          import json, sys
+          f, want_arm, want_scenario = sys.argv[1], sys.argv[2], sys.argv[3]
+          d = json.loads([l for l in open(f) if l.startswith('{')][0])
+          if d.get('arm') != want_arm:
+              print(f"FAIL: arm mismatch in {f}: expected {want_arm!r}, got {d.get('arm')!r}"); sys.exit(1)
+          if d.get('scenario') != want_scenario:
+              print(f"FAIL: scenario mismatch in {f}: expected {want_scenario!r}, got {d.get('scenario')!r}"); sys.exit(1)
+          peak = d.get('peak_rss')
+          try:
+              ok = float(peak) > 0
+          except (TypeError, ValueError):
+              ok = False
+          if not ok:
+              print(f"FAIL: peak_rss not positive in {f}"); sys.exit(1)
+          PY
+          }
+          for s in $SCENARIOS; do
+            for arm in sefer mi; do
+              "$OUT/bin/vj_clean" "$s" "$arm" 1 1 \
+                | tee "$OUT/smoke_clean_${s}_${arm}.txt"
+              validate_json "$OUT/smoke_clean_${s}_${arm}.txt" "$arm" "$s"
+              "$OUT/bin/vj_diag" "$s" "$arm" 1 1 \
+                | tee "$OUT/smoke_diag_${s}_${arm}.txt"
+              validate_json "$OUT/smoke_diag_${s}_${arm}.txt" "$arm" "$s"
+            done
+          done
+
+      # ------------------------------------------------------------------
+      # CLEAN PAIRED SERIES (no diagnostics, no wrapper, no perf): the three
+      # labels sefer / mi / base(sefer control) per scenario, per seed, per
+      # repetition, with DETERMINISTIC ROTATION of the launch order per
+      # repetition and scenario. NOTE: sefer and base are NOT independent
+      # builds — they are the same binary and the same arm (sefer) under a
+      # control label; only mi differs. These records are the only source of
+      # any paired-time statement. Each run invokes the judge with its actual
+      # positional CLI args `g1_wild_judge <scenario> <arm> <seed> [scale]`
+      # (enabled.rs:262-279) at scale 1, using the CLEAN binary only. Raw
+      # stdout (RESULT lines plus exactly one JSON record) is preserved per
+      # run in a separate file; no verdict JSON is appended anywhere, and the
+      # reduction step must parse EXACTLY ONE JSON record per run file — a
+      # small future parser/extraction script, recorded as such. No WJ_* env
+      # vars are passed: the judge does not consume them (WJ_REPS in
+      # particular is not a judge input); repetitions come from the reps
+      # input driving the loop count only.
+      #
+      # RATIO DEFINITION (reducer contract): clean timing ratios are defined
+      # WITHIN a (rep, scenario) cell of the same seed and host: sefer/mi is
+      # the clean timing ratio, and base/sefer is the sefer-as-control ratio
+      # (a same-arm sanity ratio, since base runs the identical binary/arm as
+      # sefer). All ratios are per-host, unpooled; records are never pooled
+      # across hosts.
+      # ------------------------------------------------------------------
+      - name: Clean paired series (sefer / mi / base control, rotated per rep/scenario)
+        run: |
+          set -euo pipefail
+          labels=(sefer mi base)
+          reps=${{ inputs.reps }}
+          for seed in $(echo "${{ inputs.seeds }}" | tr ',' ' '); do
+            for s in $SCENARIOS; do
+              for rep in $(seq 1 "$reps"); do
+                # Deterministic rotation of launch order: the offset advances
+                # with (scenario index + rep index) so each (rep, scenario)
+                # cell has a fixed, reproducible order; all three labels are
+                # always emitted exactly once per cell. The rotation is over
+                # LABELS only; each label maps to its ACTUAL judge arm
+                # (label=base -> actual arm=sefer), since the judge accepts
+                # only `sefer`/`mi` (enabled.rs:262-279) and `base` is solely
+                # the reducer label/filename. `base` and `sefer` therefore run
+                # the same binary and the same arm; each (seed, scenario, rep)
+                # cell launches exactly three runs with actual arms sefer, mi,
+                # sefer in the rotated label order. Within-cell ratio
+                # definitions are unchanged: sefer/mi uses the sefer and mi
+                # runs; base/sefer is the same-arm control ratio.
+                n=${#labels[@]}
+                off=$(( ( $(echo "$SCENARIOS" | tr ' ' '\n' | grep -nx "$s" | cut -d: -f1) + rep - 1 ) % n ))
+                for i in $(seq 0 $(( n - 1 ))); do
+                  j=$(( (i + off) % n ))
+                  label=${labels[$j]}
+                  case "$label" in
+                    base) arm=sefer ;;   # label=base -> actual arm=sefer
+                    *)    arm="$label" ;;
+                  esac
+                  "$OUT/bin/vj_clean" "$s" "$arm" "$seed" 1 \
+                    > "$OUT/raw_clean_${s}_${label}_seed${seed}_rep${rep}.txt"
+                done
+              done
+            done
+          done
+
+      # ------------------------------------------------------------------
+      # DIAGNOSTIC RUN 1 — user/kernel split + fault counts + RSS at final
+      # sample. Uses ONLY the existing record fields (`user_ms`, `kernel_ms`,
+      # `faults` minor-only on Linux, `peak_rss`, `end_rss`). Non-paired,
+      # clearly labeled `diag`. Arms INTERLEAVE/ROTATE per scenario/rep on the
+      # same host — never all sefer then all mi. LIMITATION RECORDED: major
+      # faults are NOT available from any current field; per-boundary minflt /
+      # majflt / user-sys DELTAS (fill: pre→post-last-alloc; teardown:
+      # post-last-alloc→post-final-free; window starts immediately before the
+      # fill) are NOT available for the small scenarios (P404 tail_phase_minflt
+      # is large_dense-only; the judge reads cumulative counters only after the
+      # timer stop). These exact missing fields (per-boundary minflt delta,
+      # majflt delta, utime/stime delta) require a SEPARATELY AUTHORIZED
+      # judge/wrapper addition; without them this slot is NOT runnable as
+      # written. Any pre/post /proc read below is a placeholder boundary spec,
+      # not an implementation.
+      # ------------------------------------------------------------------
+      - name: Diagnostic run — final user/sys, minor faults, RSS, segment counters
+        run: |
+          set -euo pipefail
+          # Uses the DIAG binary; CLI args per enabled.rs:262-279, scale 1.
+          # ROTATED launch order over arms (alternating sefer/mi per scenario
+          # index), so host drift is not confounded with arm.
+          # Two repetitions: the leading arm alternates with (scenario index + rep),
+          # so in every scenario (grow64 included) each arm runs first exactly once.
+          arms=(sefer mi)
+          si=0
+          for s in $SCENARIOS; do
+            for rep in 1 2; do
+              off=$(( (si + rep) % 2 ))
+              for i in 0 1; do
+                arm=${arms[$(( (i + off) % 2 ))]}
+                "$OUT/bin/vj_diag" "$s" "$arm" 1 1 \
+                  > "$OUT/raw_diag_${s}_${arm}_rep${rep}.txt"
+              done
+            done
+            si=$(( si + 1 ))
+          done
+          # any pre/post /proc read would be a FUTURE, SEPARATELY AUTHORIZED
+          # addition (judge edit forbidden now) or an external wrapper;
+          # nothing below may silently pretend to exist.
+          # The diag binary's fields share the cumulative-counter caveat of
+          # §3: user_ms/kernel_ms/faults cannot by themselves attribute exact
+          # timed-window user/kernel/fault work.
+
+      # ------------------------------------------------------------------
+      # DIAGNOSTIC RUN 2 — perf stat on a capable host ONLY. Fail closed:
+      # the validator FAILS if the perf stat exit status is nonzero OR any
+      # requested event is ABSENT, MULTIPLEXED, or has ZERO ACTIVITY — a
+      # per-event nonzero-activity check, not just an exit-status check.
+      # Any failed event is recorded "missing" and no value is emitted.
+      # Non-paired, labeled `perf`.
+      # ------------------------------------------------------------------
+      - name: Diagnostic run — perf stat (cycles, instructions, branches, cache, dTLB)
+        continue-on-error: false
+        run: |
+          set -euo pipefail
+          EVENTS="cycles,instructions,branches,branch-misses,cache-misses,cache-references,dTLB-load-misses,dTLB-loads"
+          validate_perf () {
+            local f="$1" s="$2" arm="$3"
+            grep -q "Performance counter stats for" "$f" || { echo "FAIL: no perf stats in $f"; return 1; }
+            grep -q 'not counted\|not supported\|<not supported>\|unsupported' "$f" && { echo "FAIL: unsupported event in $f"; return 1; }
+            # each requested event must appear with a nonzero raw count. perf prints a
+            # trailing "(NN.NN%)" only when an event was counted for less than the whole
+            # run (multiplexed): a percentage below 100 FAILS, an absent percentage means
+            # the event was counted the whole time and is accepted.
+            python3 - "$f" "$EVENTS" <<'PY'
+          import re, sys
+          f, events = sys.argv[1], sys.argv[2].split(',')
+          text = open(f, errors='replace').read()
+          for ev in events:
+              m = re.search(r'^\s*([\d,]+)\s+' + re.escape(ev) + r'\b.*?(?:\((\d+(?:\.\d+)?)%\))?\s*$', text, re.M)
+              if not m:
+                  print(f"FAIL: event {ev} absent/unsupported in {f}"); sys.exit(1)
+              raw = m.group(1).replace(',', '')
+              if not raw.isdigit() or int(raw) == 0:
+                  print(f"FAIL: event {ev} zero activity in {f}"); sys.exit(1)
+              pct = m.group(2)
+              if pct is not None and float(pct) < 100.00:
+                  print(f"FAIL: event {ev} multiplexed (counted {pct}%) in {f}"); sys.exit(1)
+          PY
+          }
+          perf_fail () {
+            echo "perf failed/exit!=0/event absent or multiplexed or zero activity for $1/$2 — recorded missing (fail closed)"
+            echo "missing $1 $2" >> "$OUT/perf_missing.txt"
+            # fail-closed: a missing/multiplexed/zero/failing perf cell must fail the slot/job
+            return 1
+          }
+          arms=(sefer mi)
+          si=0
+          for s in $SCENARIOS; do
+            for rep in 1 2; do
+              off=$(( (si + rep) % 2 ))
+              for i in 0 1; do
+                arm=${arms[$(( (i + off) % 2 ))]}
+                if perf stat -e "$EVENTS" \
+                    "$OUT/bin/vj_diag" "$s" "$arm" 1 1 \
+                    > "$OUT/perf_${s}_${arm}_rep${rep}.txt" 2>&1 \
+                    && validate_perf "$OUT/perf_${s}_${arm}_rep${rep}.txt" "$s" "$arm"; then :;
+                else
+                  perf_fail "$s" "$arm"
+                fi
+              done
+            done
+            si=$(( si + 1 ))
+          done
+
+      # ------------------------------------------------------------------
+      # DIAGNOSTIC RUN 3 — Callgrind Ir/calls ONLY, separate diagnostic,
+      # never a timing claim. One run/cell, whole-process caveat recorded.
+      # ------------------------------------------------------------------
+      - name: Diagnostic run — Callgrind (Ir and calls only, separate)
+        continue-on-error: false
+        run: |
+          set -euo pipefail
+          if command -v valgrind >/dev/null; then
+            # Callgrind Ir and call counts are deterministic, so the launch order does not
+            # change the result; the same alternating order is used anyway for uniformity.
+            arms=(sefer mi)
+            si=0
+            for s in $SCENARIOS; do
+              off=$(( si % 2 ))
+              for i in 0 1; do
+                arm=${arms[$(( (i + off) % 2 ))]}
+                # Same CLI args as every other invocation; one run/cell.
+                valgrind --tool=callgrind --callgrind-out-file="$OUT/cg_${s}_${arm}.out" \
+                  "$OUT/bin/vj_diag" "$s" "$arm" 1 1 \
+                  > "$OUT/cg_${s}_${arm}_stdout.txt" 2> "$OUT/cg_${s}_${arm}_stderr.txt" || \
+                  echo "callgrind failed $s $arm (fail closed)" >> "$OUT/cg_missing.txt"
+              done
+              si=$(( si + 1 ))
+            done
+          else
+            echo "valgrind absent — Callgrind diagnostic recorded missing (fail closed)" \
+              | tee "$OUT/cg_missing.txt"
+          fi
+
+      - name: Upload records
+        uses: actions/upload-artifact@v4
+        with:
+          name: p418-records
+          path: ${{ env.OUT }}
+
+# Reducer contract (to be implemented only when/if this slot is authorized):
+# per-host unpooled; clean series only for paired-time statements; diagnostic
+# and perf/callgrind outputs never mixed with timing; missing events/fields
+# reported as missing. HYPOTHESIS-DECISION RULE (conservative): candidate
+# hypotheses (e.g. first-touch/fault-time versus search Ir/call cost) are
+# distinguished by comparing the per-phase fault/time deltas at the defined
+# boundaries (fill: pre→post-last-alloc; teardown: post-last-alloc→post-final-free)
+# against each hypothesis's predicted search Ir/call counts and PMU signatures.
+# DECISION TABLE (proposed; thresholds are to be frozen before any dispatch; "gap" is
+# sefer minus mi inside one cell on one host, median over repetitions, per phase):
+#   first-touch / fault-cost hypothesis SUPPORTED only if, in the fill phase, the minflt
+#     gap is positive AND the sys-time gap is at least half of the phase's user+sys gap;
+#     CONTRADICTED if the fill-phase minflt gap is positive but the sys-time gap is below
+#     a tenth of the phase gap (faults present, not costly).
+#   search-cost hypothesis SUPPORTED only if the fill-phase user-time gap is at least half
+#     of the phase gap AND the Callgrind self-Ir of the discovery function is a positive
+#     share of the Ir gap; CONTRADICTED if the user-time gap is below a tenth of the phase gap.
+#   Both can hold at once (shares reported separately); if neither threshold is met, or the
+#   phase gaps disagree with the paired clean-series gap in sign, the outcome is "Declaration: none".
+# NO mechanism is declared unless the phase deltas reconcile the final counters
+# AND the PMU/hypothesis predictions; if they do not reconcile — or the required
+# per-boundary deltas (minflt, majflt, utime/stime) are unavailable — the outcome
+# is explicitly "Declaration: none" (conservative no-declaration).
