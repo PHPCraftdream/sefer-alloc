@@ -89,12 +89,20 @@ jobs:
                   print(f'judge failed rc={p.returncode}: {p.stderr[-2000:]}',
                         file=sys.stderr)
                   sys.exit(2)
-              line = p.stdout.strip().splitlines()[-1]
+              # Exactly one stdout line may start with '{' (the judge JSON);
+              # zero or several JSON lines is a fail-closed abort.
+              json_lines = [l for l in p.stdout.strip().splitlines()
+                            if l.startswith('{')]
+              if len(json_lines) != 1:
+                  print(f'expected exactly one JSON stdout line, got '
+                        f'{len(json_lines)}', file=sys.stderr)
+                  sys.exit(2)
               try:
-                  rec = json.loads(line)
+                  rec = json.loads(json_lines[0])
               except Exception as e:
                   print(f'unparsable judge JSON: {e}', file=sys.stderr)
                   sys.exit(2)
+              rec['rep'] = rep  # rep is 0-based
               spc = rec.get('slow_path_counters')
               keys = ['slow_find_segment_calls', 'slow_cursor_hits',
                       'slow_cursor_misses', 'slow_cursor_hit_alloc_completed',
