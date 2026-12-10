@@ -58,6 +58,12 @@ mod realloc_diag;
 #[path = "slow_path_diag.rs"]
 mod slow_path_diag;
 
+/// Task #395 `sefer_pool` THP-request JSON serialization (clean transfer from
+/// this file, emitted bytes identical).
+#[path = "thp_request.rs"]
+mod thp_request;
+use thp_request::thp_request_json;
+
 /// Scenario helpers and workloads (existing ones extracted verbatim; new
 /// `large_dense` / `vecgrow` of task #353). See the module docs there.
 #[path = "scenarios.rs"]
@@ -670,20 +676,7 @@ pub(super) fn run_main() {
     let reuse_delta = SEFER
         .dbg_current_small_pool_reuses()
         .saturating_sub(_reuse_before);
-    #[cfg(all(feature = "bench-internals", not(feature = "numa-aware")))]
-    let (thp_res, thp_hinted) = if matches!(arm, Arm::SeferPool) {
-        (
-            sefer_alloc::alloc_core::AllocCore::dbg_huge_page_after_segments(),
-            sefer_alloc::alloc_core::AllocCore::dbg_thp_hinted_small_segments(),
-        )
-    } else {
-        (0, 0)
-    };
-    #[cfg(not(all(feature = "bench-internals", not(feature = "numa-aware"))))]
-    let (thp_res, thp_hinted) = (0u64, 0u64);
-    let os = format!(
-            "{os},\"pool_req\":{pool_req},\"pool_res\":{pool_res},\"thp_req\":{THP_N},\"thp_res\":{thp_res},\"thp_hinted\":{thp_hinted}"
-        );
+    let os = thp_request_json(os, arm, pool_req, pool_res, THP_N);
     #[cfg(all(feature = "internals", feature = "bench-internals", feature = "alloc-decommit"))]
         let os = format!(
             "{os},\"p222_pool_req\":4,\"p222_pool_res\":{p222_pool_res},\"p222_adaptive_ceiling_req\":{p222_adaptive_ceiling_req},\"p222_adaptive_ceiling_resolved\":{p222_adaptive_ceiling_resolved}"

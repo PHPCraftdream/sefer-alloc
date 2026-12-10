@@ -58,7 +58,7 @@ const rowsFor = () => {
               ns_per_op: NS[arm] * jitter(b, rep),
               peak_rss: 1000000 + b, end_rss: 900000 + b, checksum,
               seg_reserved: 10, seg_released: arm === 'x' ? 1 : 5, config_conflicts: 0,
-              pool_req: 0, pool_res: 0, thp_req: 0, thp_res: 0, thp_hinted: 0,
+              pool_req: 0, pool_res: 0, thp_req: null, thp_res: null, thp_req_applies: false, thp_hinted: 0,
               anon_huge_peak: 0, anon_huge_end: 0, user_ms: 10, kernel_ms: 1, faults: 100,
             },
           });

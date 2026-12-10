@@ -18,6 +18,11 @@ checksum (extra keys allowed). The driver parses the LAST JSON object of
 stdout (never the first) and stores the FULL stdout verbatim, losslessly —
 a failed judge still yields a complete record with its exit code and stdout.
 
+THP fields (#395): for all P322 arms (`sefer`, `mi`, `sys` — none is
+`sefer_pool`), the new producer emits `thp_req_applies=false` with
+`thp_req=null, thp_res=null`. Legacy records may carry numeric
+`thp_req`/`thp_res`, but such values are not used as evidence.
+
 Effective seed: the judge XORs the seed with 1 (enabled.rs:612 `Rng(seed | 1)`),
 so only ODD seeds give distinct streams. The schedule uses exactly the 16 odd
 seeds 1,3,...,31 (legacy 1 included); even aliases are rejected upstream of
@@ -461,6 +466,41 @@ def validate_record(rec, where="record"):
         if k not in j:
             raise SystemExit(f"{where}: judge JSON missing key {k!r} "
                              f"(required: {JUDGE_KEYS}; extras allowed)")
+    # #395 thp-source truthing: a P322 launch (thp_req_applies present) must
+    # declare applies=false with req/res JSON null. Legacy records without
+    # the flag keep their numeric thp_req/thp_res as legacy values only —
+    # their presence is NOT proof THP was actually applied.
+    if "thp_req_applies" in j:
+        if not isinstance(j["thp_req_applies"], bool):
+            raise SystemExit(f"{where}: thp_req_applies must be a strict "
+                             f"bool, got {j['thp_req_applies']!r}")
+        if j["thp_req_applies"]:
+            raise SystemExit(f"{where}: thp_req_applies must be false for a "
+                             "P322 launch")
+        if "thp_req" not in j or "thp_res" not in j:
+            raise SystemExit(f"{where}: with thp_req_applies=false, BOTH "
+                             f"thp_req and thp_res keys must be PRESENT and "
+                             f"JSON null (missing keys are NOT null; got "
+                             f"thp_req {'absent' if 'thp_req' not in j else j['thp_req']!r}, "
+                             f"thp_res {'absent' if 'thp_res' not in j else j['thp_res']!r})")
+        if j["thp_req"] is not None or j["thp_res"] is not None:
+            raise SystemExit(f"{where}: with thp_req_applies=false, thp_req "
+                             f"and thp_res must both be JSON null (got "
+                             f"{j['thp_req']!r}, {j['thp_res']!r})")
+    else:
+        for k in ("thp_req", "thp_res"):
+            if k not in j:
+                continue  # absent stays optional (prior subset schema)
+            v = j[k]
+            if isinstance(v, bool) or not isinstance(v, int) or v < 0:
+                raise SystemExit(f"{where}: legacy {k} must be a non-negative "
+                                 f"int when present, got {v!r} (explicit "
+                                 "null is NOT a legacy value)")
+    if "thp_hinted" in j:
+        hv = j["thp_hinted"]
+        if isinstance(hv, bool) or not isinstance(hv, int) or hv < 0:
+            raise SystemExit(f"{where}: thp_hinted must be a non-negative "
+                             f"int when present, got {hv!r}")
     if j["scenario"] != sc or j["arm"] != arm:
         raise SystemExit(f"{where}: judge scenario/arm echo mismatch")
     if j["seed"] != seed:
@@ -597,6 +637,62 @@ def selftest():
         lambda r: (r["judge"].update(ns_per_op=float("inf")),
                    r.update(stdout=json.dumps(r["judge"]) + "\n")))
     neg("stderr_tail on success", lambda r: r.update(stderr_tail="x"))
+
+    print("p322_driver selftest: thp_req_applies validation (#395)")
+    # positive: legacy numeric thp_req/thp_res without the flag stays accepted
+    # (fixture is legacy 2/2); those values are legacy only, never proof
+    validate_record(selftest_record(), "selftest legacy numeric")
+    def mutate_judge(rec, callback):
+        """IN PLACE: modify rec['judge'] via callback, then synchronize
+        rec['stdout'] so the last non-empty stdout line still parses to the
+        nested judge record (the RESULT prefix, if present, is preserved)."""
+        callback(rec["judge"])
+        lines = [l for l in rec["stdout"].split("\n") if l.strip()]
+        keep = [l for l in lines if l.lstrip().startswith("RESULT")]
+        if not keep:
+            keep = lines[:-1]  # preserve any non-final legal prefix lines
+        rec["stdout"] = "\n".join(keep + [json.dumps(rec["judge"])]) + "\n"
+        return rec
+    def with_judge(mut):
+        return mutate_judge(selftest_record(), mut)
+    def new_style():
+        def mut(j):
+            j.pop("thp_req"), j.pop("thp_res"), j.pop("thp_hinted")
+            j.update(thp_req_applies=False, thp_req=None, thp_res=None)
+        return with_judge(mut)
+    validate_record(new_style(), "selftest applies=false/null")
+    # the mutated record's stdout must still parse back to the nested judge
+    pj, pw = parse_judge_stdout(new_style()["stdout"])
+    assert pw is None and pj == new_style()["judge"], pw
+    print("p322_driver selftest ok: legacy numeric 2/2 and "
+          "thp_req_applies=false with null req/res both accepted")
+    neg("applies=false with numeric req",
+        lambda r: mutate_judge(r, lambda j: j.update(thp_req_applies=False)))
+    neg("applies=false with thp_req key missing",
+        lambda r: mutate_judge(r, lambda j: (j.update(thp_req_applies=False,
+                                                      thp_res=None),
+                                             j.pop("thp_req"))))
+    neg("applies=false with thp_res key missing",
+        lambda r: mutate_judge(r, lambda j: (j.update(thp_req_applies=False,
+                                                      thp_req=None),
+                                             j.pop("thp_res"))))
+    neg("thp_req_applies null",
+        lambda r: mutate_judge(r, lambda j: j.update(thp_req_applies=None,
+                                                      thp_req=None,
+                                                      thp_res=None)))
+    neg("thp_req_applies=true",
+        lambda r: mutate_judge(r, lambda j: j.update(thp_req_applies=True,
+                                                      thp_req=None,
+                                                      thp_res=None)))
+    neg("thp_req_applies wrong bool type",
+        lambda r: mutate_judge(r, lambda j: j.update(thp_req_applies="false")))
+    neg("legacy thp_req null without flag",
+        lambda r: mutate_judge(r, lambda j: j.update(thp_req=None)))
+    neg("legacy thp_res non-numeric",
+        lambda r: mutate_judge(r, lambda j: j.update(thp_res="2")))
+    neg("bad thp_hinted",
+        lambda r: mutate_judge(r, lambda j: j.update(thp_hinted=-1)))
+    print("p322_driver selftest ok: thp_req_applies negative cases rejected")
     print("p322_driver selftest: CLI mode validation (no spawn)")
     # the exact workflow preflight argv: --probe-only WITHOUT --out must be
     # accepted (this used to fail before any spawn)

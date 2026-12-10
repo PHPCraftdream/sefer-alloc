@@ -28,7 +28,36 @@ const raw = lines(rawPath);
 const ev = lines(evPath);
 const mech = lines(mechPath);
 
+// Pure helper validating the thp_req/thp_res/thp_req_applies field shape per arm/record.
+// New producer rows carry thp_req_applies: pool threshold arms true with a numeric
+// request (and a null response only where no bench-internals readback exists), non-pool
+// arms false with both fields null. Legacy rows lack the flag: applicability is never
+// inferred from its absence — only the pre-existing numeric/equality gates run there.
+const checkThp = (scope, id, { applies, req, res, evidence = false }) => {
+  const at = (m) => `cf3_report: ${scope} ${id}: ${m}`;
+  if (applies !== undefined) {
+    if (typeof applies !== 'boolean') throw new Error(at(`thp_req_applies must be a strict boolean when present, got ${String(applies)}`));
+    if (applies === false && !(req === null && res === null)) throw new Error(at('thp_req_applies false requires thp_req and thp_res both null'));
+    if (applies === true) {
+      if (!Number.isInteger(req) || req < 0) throw new Error(at(`thp_req_applies true requires a nonnegative integer thp_req, got ${String(req)}`));
+      if (res === null) { if (evidence) throw new Error(at('threshold evidence requires a numeric thp_res; a missing readback is not accepted here')); }
+      else {
+        if (!Number.isInteger(res) || res < 0) throw new Error(at(`thp_res must be null or a nonnegative integer, got ${String(res)}`));
+        if (res !== req) throw new Error(at(`request/response mismatch: thp_res ${res} differs from thp_req ${req}`));
+      }
+      return;
+    }
+  }
+  // legacy row (flag absent): no applicability inference, existing gates only
+  if (evidence) {
+    if (!(Number.isInteger(req) && req >= 0)) throw new Error(at(`threshold evidence requires a nonnegative integer thp_req, got ${String(req)}`));
+    if (!(Number.isInteger(res) && res >= 0)) throw new Error(at(`threshold evidence requires a nonnegative integer thp_res, got ${String(res)}`));
+    if (req !== res) throw new Error(at(`request/response mismatch: thp_res ${res} differs from thp_req ${req}`));
+  }
+};
+
 for (const e of ev) {
+  checkThp('threshold evidence', `want ${e.want}`, { applies: e.out.thp_req_applies, req: e.out.thp_req, res: e.out.thp_res, evidence: true });
   if (e.out.thp_req !== e.want || e.out.thp_res !== e.want) throw new Error(`threshold evidence: want ${e.want}, req ${e.out.thp_req}, res ${e.out.thp_res}`);
   if (e.out.pool_req !== 4 || e.out.pool_res !== 4) throw new Error(`pool must stay at the default 4, got ${e.out.pool_req}/${e.out.pool_res}`);
   if (e.out.config_conflicts !== 0) throw new Error('config conflicts');
@@ -80,7 +109,10 @@ for (const sc of SCEN) {
   for (const n of NS) {
     const v = mech.filter((m) => m.run.scenario === sc && m.want === n);
     if (!v.length) throw new Error(`mech ${sc} ${n}: no runs`);
-    for (const m of v) if (m.run.thp_req !== n || m.run.thp_res !== n || m.run.config_conflicts !== 0) throw new Error(`mech ${sc} ${n}: config evidence`);
+    for (const m of v) {
+      checkThp(`mech ${sc}`, `want ${m.want}`, { applies: m.run.thp_req_applies, req: m.run.thp_req, res: m.run.thp_res, evidence: true });
+      if (m.run.thp_req !== n || m.run.thp_res !== n || m.run.config_conflicts !== 0) throw new Error(`mech ${sc} ${n}: config evidence`);
+    }
     const hinted = median(v.map((m) => m.run.thp_hinted));
     if (n === 0 && hinted !== 0) throw new Error(`${sc}: threshold 0 hinted ${hinted}`);
     if (n >= 1 && prev !== null && hinted > prev) throw new Error(`${sc}: hinted not ordered by threshold (${n})`);

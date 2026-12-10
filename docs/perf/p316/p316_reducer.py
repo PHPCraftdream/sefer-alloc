@@ -123,6 +123,13 @@ Validates (all strict; bools never accepted as ints; no reliance on `assert`):
     appear with very high probability). `phase` (max 1 MiB), `grow64` (64 B)
     and `growmix` (16 B..4 KiB) have no THP-eligible allocations. Basis:
     examples/g1_wild_judge/enabled.rs, seed=1 scale=1.
+  - `thp_req`/`thp_res` are NOT unconditional numeric values for P316: the
+    new producer emits `thp_req=null, thp_res=null` with
+    `thp_req_applies=false` on every P316 arm (sefer/sefer_thp2/sefer_thp4/mi
+    — no `sefer_pool` arm exists). These nulls are schema fields, not O2
+    (threshold) evidence; legacy records may carry numeric values, but they
+    are not used as P316 evidence either. The nested `thp_config` tuple
+    (oracle above) remains the P316 THP config evidence.
 
 Statistics (computed in code, never hand-written): per (mode, scenario),
 per rep paired log ratios of ns_per_op for the pairs sefer_thp2/sefer,
@@ -180,6 +187,7 @@ ACTUAL_KEY_RE = re.compile(r"^THP actual (madvise|always): (.+)$")
 MISMATCH_KEY_RE = re.compile(r"^THP mismatch (madvise|always): (true|false)$")
 BASE_JSON_FIELDS = frozenset(( "scenario", "arm", "seed", "scale", "ops", "ns_per_op", "peak_rss", "end_rss", "checksum", "pool_req", "pool_res", "thp_req", "thp_res", "thp_hinted", "anon_huge_peak", "anon_huge_end", "user_ms", "kernel_ms", "faults", "smaps_errors"))
 OPTIONAL_JSON_FIELDS = frozenset((
+    "thp_req_applies",
     "seg_reserved", "seg_released", "config_conflicts", "p222_pool_req",
     "p222_pool_res", "p222_adaptive_ceiling_req", "p222_adaptive_ceiling_resolved",
     "p222_reuse_delta", "p222_pool_after_partial_shrink",
@@ -480,8 +488,45 @@ def reduce_records(recs, id_):
         nspo = d["ns_per_op"]
         if not _num(nspo) or not math.isfinite(nspo) or nspo <= 0:
             raise AssertionError(f"{where}: ns_per_op must be finite positive, got {nspo!r}")
+        # ── thp_req/thp_res/thp_req_applies schema (strict, fail-closed) ──
+        # g1_wild_judge compatibility: key order is legacy-retained and
+        # thp_req/thp_res/thp_hinted are always emitted; the appended
+        # thp_req_applies flag discriminates legacy vs new schema.
+        if "thp_req_applies" not in d:
+            # Legacy schema (flag ABSENT): thp_req/thp_res must both be
+            # non-negative ints. These fields are NOT P316 scoring inputs.
+            if not (_nonneg_int(d["thp_req"]) and _nonneg_int(d["thp_res"])):
+                raise AssertionError(f"{where}: legacy thp_req={d['thp_req']!r}/"
+                                     f"thp_res={d['thp_res']!r} must be non-negative ints (no bool)")
+        else:
+            # New schema (flag present): must be a strict bool.
+            applies = d["thp_req_applies"]
+            if not isinstance(applies, bool):
+                raise AssertionError(f"{where}: thp_req_applies={applies!r} must be a bool")
+            # Explicit membership checks: applies=false requires thp_req/
+            # thp_res to be PRESENT keys (absence is never JSON null).
+            for k in ("thp_req", "thp_res"):
+                if k not in d:
+                    raise AssertionError(f"{where}: thp_req_applies present "
+                                         f"requires {k} to be a PRESENT key "
+                                         f"(missing keys are never JSON null)")
+            req, res = d["thp_req"], d["thp_res"]
+            if applies is False:
+                # Not applied: req/res must both be JSON null.
+                if req is not None or res is not None:
+                    raise AssertionError(f"{where}: thp_req_applies=false requires "
+                                         f"thp_req/thp_res null, got {req!r}/{res!r}")
+            else:
+                # P316 judge arms are ONLY sefer/sefer_thp2/sefer_thp4/mi —
+                # never sefer_pool — so thp_req_applies=true is IMPOSSIBLE
+                # here and must be rejected outright (fail closed, before
+                # any req/res matching is even considered).
+                raise AssertionError(f"{where}: thp_req_applies=true is "
+                                     f"impossible for P316 arms (no "
+                                     f"sefer_pool arm exists); got "
+                                     f"{applies!r}")
         for k in ("peak_rss", "end_rss", "anon_huge_peak", "anon_huge_end",
-                  "checksum", "pool_req", "pool_res", "thp_req", "thp_res",
+                  "checksum", "pool_req", "pool_res",
                   "thp_hinted", "user_ms", "kernel_ms", "faults",
                   "smaps_errors"):
             if not _nonneg_int(d[k]):

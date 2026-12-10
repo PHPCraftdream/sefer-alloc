@@ -58,8 +58,8 @@ examples/g1_wild_judge/enabled.rs lines 814-836/980 — the ACTUAL shape,
 NOT a closed nine-key schema): MANDATORY base keys
   {scenario, arm, seed, scale, ops, ns_per_op, peak_rss, end_rss, checksum}
 with the production build's UNCONDITIONAL extras pool_req, pool_res,
-thp_req, thp_res, thp_hinted, anon_huge_peak, anon_huge_end, user_ms,
-kernel_ms, faults — plus any cfg-gated extras (p222_*, lane_second_chance,
+thp_req, thp_res, thp_hinted, thp_req_applies, anon_huge_peak, anon_huge_end,
+user_ms, kernel_ms, faults — plus any cfg-gated extras (p222_*, lane_second_chance,
 tier1_*, wall_ns, prof, seg metrics, …) that the build emits. Validation
 enforces the mandatory subset with types (seed/scale echo, finite positive
 ns_per_op, non-negative integers for the integer keys) and PRESERVES the
@@ -99,7 +99,7 @@ PERF_FREQ = "1999"          # cpu-clock sampling frequency for the profiled pass
                             # (owner-requested range 997-1999 Hz; 1999 Hz is the top)
 # MANDATORY judge JSON base keys (enabled.rs lines 814-836/980 emit these
 # PLUS unconditional extras pool_req/pool_res/thp_req/thp_res/thp_hinted/
-# anon_huge_peak/anon_huge_end/user_ms/kernel_ms/faults and cfg-gated
+# thp_req_applies/anon_huge_peak/anon_huge_end/user_ms/kernel_ms/faults and cfg-gated
 # extras; extras are ALLOWED and preserved, never stripped).
 JUDGE_BASE_KEYS = ("scenario", "arm", "seed", "scale", "ops", "ns_per_op",
                    "peak_rss", "end_rss", "checksum")
@@ -107,10 +107,14 @@ JUDGE_INT_KEYS = ("ops", "peak_rss", "end_rss", "checksum")
 # KNOWN unconditional extras emitted by enabled.rs lines 814-836/980: their
 # types are validated WHEN PRESENT (integer counters vs numeric ms values),
 # but they are NOT mandatory and UNKNOWN future extras are never constrained.
-JUDGE_EXTRA_INT_KEYS = ("pool_req", "pool_res", "thp_req", "thp_res",
-                        "thp_hinted", "anon_huge_peak", "anon_huge_end",
-                        "faults")
+# thp_req/thp_res are NOT in the generic list: they carry the special
+# cross-field THP rule below (see _validate_thp_fields).
+JUDGE_EXTRA_INT_KEYS = ("pool_req", "pool_res", "thp_hinted",
+                        "anon_huge_peak", "anon_huge_end", "faults")
 JUDGE_EXTRA_NUM_KEYS = ("user_ms", "kernel_ms")
+# Appended unconditional THP flag (enabled.rs line 698): validated STRICTLY
+# as a bool when present, with the cross-field rule in _validate_thp_fields.
+JUDGE_EXTRA_BOOL_KEYS = ("thp_req_applies",)
 
 
 def sha256_file(path):
@@ -155,6 +159,63 @@ def _num_pos(v):
 
 def _nonneg_int(v):
     return isinstance(v, int) and not isinstance(v, bool) and v >= 0
+
+
+def _validate_thp_fields(data, where):
+    """Special cross-field rule for the THP judge fields (NOT the generic
+    extra typing). P320 arms are ONLY `sefer` and `mi` (ARMS — never
+    `sefer_pool`), and the source (enabled.rs lines 673-698) sets
+    thp_req_applies = matches!(arm, Arm::SeferPool), so on every P320
+    record the flag, when present, is FALSE and thp_req/thp_res are JSON
+    null:
+
+    * thp_req_applies PRESENT (membership, never `.get`): must be a STRICT
+      bool — an explicit JSON null is rejected here, NOT silently treated
+      as a legacy/absent flag. True is invalid for P320 arms (the source
+      usage knows no pool arm). False requires BOTH thp_req and thp_res
+      keys to be PRESENT and exactly None (JSON null; missing keys or any
+      other value are rejected).
+    * thp_req_applies ABSENT (HISTORICAL legacy records): numeric
+      thp_req/thp_res (sometimes 0 in fixtures) remain accepted, but they
+      are NOT interpreted as a threshold application — this validator only
+      type-checks them. Legacy req/res null is rejected (only the flag
+      distinguishes the new false/null shape).
+    * thp_hinted must always be a non-negative integer when present.
+
+    Unknown extras stay unconstrained; the complete JSON object is
+    preserved by the caller either way."""
+    if "thp_hinted" in data and not _nonneg_int(data["thp_hinted"]):
+        raise SystemExit(f"{where}: thp_hinted must be a non-negative "
+                         f"integer when present, got {data['thp_hinted']!r}")
+    # Membership test, not `.get`: an explicit JSON null must be rejected
+    # as a bad flag, not conflated with the flag-absent legacy shape.
+    if "thp_req_applies" in data:
+        applies = data["thp_req_applies"]
+        if not isinstance(applies, bool):
+            raise SystemExit(f"{where}: thp_req_applies must be a strict "
+                             f"bool when present (JSON null is rejected, "
+                             f"not treated as absent), got {applies!r}")
+        if applies:
+            raise SystemExit(f"{where}: thp_req_applies must be false for "
+                             f"P320 arms {ARMS} (no pool arm exists in this "
+                             f"source usage), got true")
+        for k in ("thp_req", "thp_res"):
+            if k not in data:
+                raise SystemExit(f"{where}: thp_req_applies false requires "
+                                 f"{k} to be PRESENT and JSON null, got "
+                                 f"missing key")
+            if data[k] is not None:
+                raise SystemExit(f"{where}: thp_req_applies false requires "
+                                 f"{k} to be exactly None (JSON null), got "
+                                 f"{data[k]!r}")
+    else:
+        # Legacy records: flag absent, numeric counters (never read as a
+        # threshold application here — pure type check).
+        for k in ("thp_req", "thp_res"):
+            if k in data and not _nonneg_int(data[k]):
+                raise SystemExit(f"{where}: legacy {k} must be a "
+                                 f"non-negative integer when present (flag "
+                                 f"absent), got {data[k]!r}")
 
 
 def build_record(bin_base, bin_sha, scenario, arm, rep, pos, order, argv,
@@ -260,7 +321,12 @@ def validate_judge_data(data, rec, where):
             raise SystemExit(f"{where}: {k} must be a non-negative integer, "
                              f"got {data[k]!r}")
     # Known extras are type-checked only when present; unknown extras are
-    # allowed and never constrained (future-proof).
+    # allowed and never constrained (future-proof). thp_req_applies is a
+    # known OPTIONAL key validated as a strict bool when present.
+    for k in JUDGE_EXTRA_BOOL_KEYS:
+        if k in data and not isinstance(data[k], bool):
+            raise SystemExit(f"{where}: extra {k} must be a strict bool "
+                             f"when present, got {data[k]!r}")
     for k in JUDGE_EXTRA_INT_KEYS:
         if k in data and not _nonneg_int(data[k]):
             raise SystemExit(f"{where}: extra {k} must be a non-negative "
@@ -269,6 +335,9 @@ def validate_judge_data(data, rec, where):
         if k in data and not _num_pos(data[k]):
             raise SystemExit(f"{where}: extra {k} must be finite and "
                              f"positive when present, got {data[k]!r}")
+    # Special cross-field THP rule (thp_req/thp_res/thp_req_applies),
+    # mirror-checked by p320_reducer.py's child record path.
+    _validate_thp_fields(data, where)
 
 
 def launch(judge_argv, executed_argv, perf_data, bin_base, bin_sha, scenario,
@@ -452,8 +521,9 @@ def selftest():
     data = {"scenario": "grow64", "arm": "sefer", "seed": SEED,
             "scale": 1.0, "ops": 1000, "ns_per_op": 12.5,
             "peak_rss": 8, "end_rss": 4, "checksum": 7,
-            "pool_req": 4, "pool_res": 4, "thp_req": 0, "thp_res": 0,
-            "thp_hinted": 0, "anon_huge_peak": 0, "anon_huge_end": 0,
+            "pool_req": 4, "pool_res": 4, "thp_req": None,
+            "thp_res": None, "thp_hinted": 0, "thp_req_applies": False,
+            "anon_huge_peak": 0, "anon_huge_end": 0,
             "user_ms": 1.5, "kernel_ms": 0.25, "faults": 100,
             "a_future_extra": {"nested": True}}
     argv = [bin_abs, "grow64", "sefer", str(SEED), scale_token(1.0)]
@@ -499,6 +569,16 @@ def selftest():
            lambda r: r["perf_argv"].__setitem__(
                r["perf_argv"].index("-F") + 1, "997"))
 
+    # LEGACY acceptance: flag absent + numeric thp_req/thp_res (fixture
+    # zeros included) still pass — but are NOT a threshold application.
+    legacy = dict(data)
+    legacy["thp_req"] = 0
+    legacy["thp_res"] = 0
+    del legacy["thp_req_applies"]
+    validate_judge_data(legacy, rec, "selftest-legacy-thp")
+    print("p320_driver selftest ok: legacy THP record (flag absent, "
+          "numeric req/res incl. zeros) accepted")
+
     def negdata(name, data2):
         try:
             validate_judge_data(data2, rec, name)
@@ -519,6 +599,48 @@ def selftest():
     validate_judge_data(d4, rec, "selftest-unknown-extra")
     print("p320_driver selftest ok: validate_judge_data mandatory-subset "
           "+ known-extra typing enforced, unknown extras unconstrained")
+    # THP cross-field negatives:
+    #  1) applies=false but numeric req/res (must be null) -> rejected
+    d5 = dict(data)
+    d5["thp_req"], d5["thp_res"] = 0, 0
+    negdata("thp applies=false with numeric req/res", d5)
+    #  2) applies=true -> rejected for P320 arms (no pool arm)
+    d6 = dict(data)
+    d6["thp_req_applies"] = True
+    negdata("thp applies=true on P320 arm", d6)
+    #  3) wrong bool (1 is not a strict bool) -> rejected
+    d7 = dict(data)
+    d7["thp_req_applies"] = 1
+    negdata("thp applies=1 (not strict bool)", d7)
+    #  4) applies=false with only ONE null -> rejected
+    d8 = dict(data)
+    d8["thp_res"] = 1
+    negdata("thp applies=false with non-null thp_res", d8)
+    #  5) legacy flag absent + non-numeric req/res -> rejected
+    d9 = dict(legacy)
+    d9["thp_req"] = None
+    negdata("legacy thp_req null with flag absent", d9)
+    #  5b) legacy flag absent + MISSING req/res -> still accepted
+    d9b = dict(legacy)
+    del d9b["thp_req"]
+    del d9b["thp_res"]
+    validate_judge_data(d9b, rec, "selftest-legacy-missing-req-res")
+    print("p320_driver selftest ok: legacy THP record (flag absent, req/res "
+          "keys missing entirely) accepted")
+    #  5c) explicit present-null flag -> rejected (never conflated with
+    #      the legacy flag-absent shape)
+    d11 = dict(data)
+    d11["thp_req_applies"] = None
+    negdata("thp applies=null (explicit JSON null flag)", d11)
+    #  5d) applies=false with a req/res key MISSING -> rejected (both keys
+    #      must be PRESENT and exactly None)
+    d12 = dict(data)
+    del d12["thp_req"]
+    negdata("thp applies=false with thp_req key missing", d12)
+    #  6) thp_hinted negative -> rejected
+    d10 = dict(data)
+    d10["thp_hinted"] = -1
+    negdata("negative thp_hinted", d10)
 
 
 def main():
