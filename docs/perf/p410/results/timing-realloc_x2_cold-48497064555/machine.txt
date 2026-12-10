@@ -1,0 +1,10 @@
+kind: timing
+scenario: realloc_x2_cold
+git HEAD: d560d26a47bb81b3ce7ecde916b12fa4d3ca3c69
+rustc: rustc 1.100.1 (20ddd0171 2026-11-25)
+kernel: Linux 7.0.0-1020-azure x86_64 GNU/Linux
+cpu: AMD EPYC 9V74 80-Core Processor (4 logical cores)
+MemTotal: MemTotal:       16366632 kB
+THP enabled: always [madvise] never
+THP defrag: always defer defer+madvise [madvise] never
+Cargo.lock SHA-256: d597de5f6af6a93a327f9b7b1ff633fcf2ca409684a1ae94872fd8511ea673f4  Cargo.lock

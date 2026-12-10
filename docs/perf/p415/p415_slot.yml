@@ -1,0 +1,187 @@
+name: p415-huge-page-size-thresholds
+
+# P415 manual-only draft. Keep this file under docs/perf/p415/; it is not a
+# repository workflow and must never be copied into .github on this task.
+# This is a preregistration, not a dispatch request. No P415 measurements exist.
+# Evidence question: compare the existing 2/4 MiB global-minimum arms with the
+# 8 MiB baseline on large_dense and sparse large; this does NOT test a max knob.
+#
+# Exactly one matrix job per scenario, one build and one binary per job/host;
+# all four arms rotate on that same host. Each job has 20 paired reps x 4 arms
+# = 80 measured records (plus four smoke launches). Do not pool the two hosts.
+# Arms are exactly those present in the judge: sefer, sefer_thp4, sefer_thp2, mi.
+# thp2/thp4 are Always at requested-size minima 2/4 MiB (PayloadPrefix/Both);
+# no new judge arm or API is introduced.
+#
+# Analysis contract, per scenario and arm: report paired geometric-mean time
+# ratios against both sefer and mi using root ns_per_op; report median peak_rss
+# ratio and delta in MiB versus sefer. Memory breach iff BOTH ratio > 1.10 AND
+# delta > 64 MiB. This is an RSS rule, not an advised-byte budget.
+# Keep raw records and machine identity. jq verdict output goes only to
+# /dev/null; raw.jsonl gets the actual JSON record, never true/false.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  p415:
+    name: "P415 ${{ matrix.scenario }} (draft; 20 paired reps; 4 arms)"
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        scenario: [large_dense, large]
+    env:
+      OUT: target/p415-${{ matrix.scenario }}
+      SCENARIO: ${{ matrix.scenario }}
+      REPS: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Record host and source identity
+        run: |
+          set -euo pipefail
+          mkdir -p "$OUT/bin"
+          {
+            echo "scenario: $SCENARIO"
+            echo "git HEAD: $(git rev-parse HEAD)"
+            echo "rustc: $(rustc --version)"
+            echo "kernel: $(uname -srmo)"
+            echo "cpu: $(grep -m1 'model name' /proc/cpuinfo | cut -d: -f2- | sed 's/^ *//') ($(nproc) logical cores)"
+            echo "MemTotal: $(grep -m1 MemTotal /proc/meminfo)"
+            echo "THP enabled: $(cat /sys/kernel/mm/transparent_hugepage/enabled || true)"
+            echo "THP defrag: $(cat /sys/kernel/mm/transparent_hugepage/defrag || true)"
+            echo "Cargo.lock SHA-256: $(sha256sum Cargo.lock)"
+          } | tee "$OUT/machine.txt"
+      - name: Build once; same binary for every arm
+        run: |
+          set -euo pipefail
+          cargo build --release --example g1_wild_judge --features "production internals bench-internals alloc-decommit"
+          cp target/release/examples/g1_wild_judge "$OUT/bin/judge"
+          sha256sum "$OUT/bin/judge" | tee "$OUT/bin.sha256"
+          git status --short > "$OUT/status.txt"
+      - name: Smoke all arms (strict real-key checks)
+        run: |
+          set -euo pipefail
+          B="$OUT/bin/judge"
+          arms=(sefer sefer_thp4 sefer_thp2 mi)
+          for arm in "${arms[@]}"; do
+            "$B" "$SCENARIO" "$arm" 1 1 > "$OUT/smoke-one.out" 2> "$OUT/smoke-one.err"
+            [ "$(grep -ac '^{' "$OUT/smoke-one.out")" -eq 1 ] || { echo "expected one JSON record for $arm" >&2; exit 1; }
+            grep -a '^{' "$OUT/smoke-one.out" | tee -a "$OUT/smoke.jsonl" \
+              | jq -e --arg scenario "$SCENARIO" --arg arm "$arm" '
+                .scenario == $scenario and .arm == $arm and .seed == 1 and .scale == 1 and
+                ((.ops|type)=="number") and .ops > 0 and
+                ((.ns_per_op|type)=="number") and .ns_per_op > 0 and
+                ((.peak_rss|type)=="number") and .peak_rss > 0 and .checksum != null
+              ' >/dev/null
+          done
+      - name: Paired rotation (20 reps x 4 arms, one host/binary)
+        run: |
+          set -uo pipefail
+          B="$OUT/bin/judge"
+          arms=(sefer sefer_thp4 sefer_thp2 mi)
+          case "$SCENARIO" in
+            large_dense) si=0 ;;
+            large) si=1 ;;
+            *) echo "unknown scenario=$SCENARIO" >&2; exit 2 ;;
+          esac
+          fails=0
+          : > "$OUT/raw.jsonl"
+          : > "$OUT/failures.txt"
+          for rep in $(seq 1 "$REPS"); do
+            for k in 0 1 2 3; do
+              arm=${arms[$(( (rep + si + k) % 4 ))]}
+              if ! "$B" "$SCENARIO" "$arm" 1 1 > "$OUT/one.out" 2> "$OUT/one.err"; then
+                fails=$((fails + 1))
+                echo "launch failed: rep=$rep scenario=$SCENARIO arm=$arm" | tee -a "$OUT/failures.txt"
+                head -c 1000 "$OUT/one.err" | tee -a "$OUT/failures.txt"
+                continue
+              fi
+              if [ "$(grep -ac '^{' "$OUT/one.out")" -ne 1 ]; then
+                fails=$((fails + 1))
+                echo "expected one JSON record: rep=$rep scenario=$SCENARIO arm=$arm" | tee -a "$OUT/failures.txt"
+                continue
+              fi
+              rec=$(grep -a '^{' "$OUT/one.out" | sed "s/^{/{\"rep\":$rep,/")
+              if printf '%s\n' "$rec" | jq -e --arg scenario "$SCENARIO" --arg arm "$arm" '
+                .scenario == $scenario and .arm == $arm and .seed == 1 and .scale == 1 and
+                ((.rep|type)=="number") and .rep >= 1 and .rep <= 20 and
+                ((.ops|type)=="number") and .ops > 0 and
+                ((.ns_per_op|type)=="number") and .ns_per_op > 0 and
+                ((.peak_rss|type)=="number") and .peak_rss > 0 and .checksum != null
+              ' >/dev/null; then
+                printf '%s\n' "$rec" >> "$OUT/raw.jsonl"
+              else
+                fails=$((fails + 1))
+                echo "invalid judge record: rep=$rep scenario=$SCENARIO arm=$arm" | tee -a "$OUT/failures.txt"
+              fi
+            done
+            echo "scenario=$SCENARIO rep=$rep records=$(wc -l < "$OUT/raw.jsonl") failures=$fails"
+          done
+          [ "$fails" -eq 0 ] || { echo "$fails launches/records failed" >&2; exit 1; }
+      - name: Validate real keys, reps, checksum and ops (fail closed)
+        run: |
+          set -euo pipefail
+          out="$OUT/raw.jsonl"
+          arms=(sefer sefer_thp4 sefer_thp2 mi)
+          total=$((REPS * 4))
+          [ "$(wc -l < "$out")" -eq "$total" ] || { echo "expected $total records" >&2; exit 1; }
+          for rep in $(seq 1 "$REPS"); do
+            for arm in "${arms[@]}"; do
+              n=$(jq -erc --argjson rep "$rep" --arg scenario "$SCENARIO" --arg arm "$arm" \
+                'select(.rep==$rep and .scenario==$scenario and .arm==$arm)' "$out" | wc -l)
+              [ "$n" -eq 1 ] || { echo "rep=$rep arm=$arm: expected one record, got $n" >&2; exit 1; }
+            done
+          done
+          checksums=$(jq -r '.checksum' "$out" | sort -u | wc -l)
+          [ "$checksums" -eq 1 ] || { echo "checksum mismatch in $SCENARIO" >&2; exit 1; }
+          ops_values=$(jq -r '.ops' "$out" | sort -u | wc -l)
+          [ "$ops_values" -eq 1 ] || { echo "ops mismatch in $SCENARIO" >&2; exit 1; }
+          echo "validation ok: $total records, scenario=$SCENARIO, 20 complete paired reps, one checksum and ops value"
+      - name: Paired time ratios and dual RSS guard
+        run: |
+          set -euo pipefail
+          python3 -B -I - "$OUT/raw.jsonl" "$SCENARIO" > "$OUT/p415_summary.md" <<'PY'
+          import json, math, statistics, sys
+          path, scenario = sys.argv[1:]
+          with open(path, encoding="utf-8") as f:
+              rows = [json.loads(line) for line in f if line.strip()]
+          by = {(r["rep"], r["arm"]): r for r in rows}
+          arms = ("sefer", "sefer_thp4", "sefer_thp2", "mi")
+          print(f"# P415 summary: {scenario} (20 paired repetitions; one host)")
+          print("Time ratios are paired geometric means of root ns_per_op; memory uses medians of root peak_rss.")
+          print("RSS breach iff ratio > 1.10 AND delta > 64 MiB; this is not the advised-byte budget.")
+          print("| arm | time / sefer | time / mi | peak RSS / sefer | peak delta MiB | dual-guard breach |")
+          print("|---|---:|---:|---:|---:|---|")
+          base_rss = statistics.median(by[(rep, "sefer")]["peak_rss"] for rep in range(1, 21))
+          for arm in arms:
+              ratios_sefer = [by[(rep, arm)]["ns_per_op"] / by[(rep, "sefer")]["ns_per_op"] for rep in range(1, 21)]
+              ratios_mi = [by[(rep, arm)]["ns_per_op"] / by[(rep, "mi")]["ns_per_op"] for rep in range(1, 21)]
+              gm_sefer = math.exp(statistics.mean(math.log(x) for x in ratios_sefer))
+              gm_mi = math.exp(statistics.mean(math.log(x) for x in ratios_mi))
+              rss = statistics.median(by[(rep, arm)]["peak_rss"] for rep in range(1, 21))
+              rss_ratio = rss / base_rss
+              delta_mib = (rss - base_rss) / (1024 * 1024)
+              breach = rss_ratio > 1.10 and delta_mib > 64
+              print(f"| {arm} | {gm_sefer:.6f} | {gm_mi:.6f} | {rss_ratio:.6f} | {delta_mib:.3f} | {'YES' if breach else 'no'} |")
+          PY
+          cat "$OUT/p415_summary.md" >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload raw evidence and summary
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: p415-${{ matrix.scenario }}-${{ github.run_id }}
+          path: |
+            target/p415-${{ matrix.scenario }}/raw.jsonl
+            target/p415-${{ matrix.scenario }}/p415_summary.md
+            target/p415-${{ matrix.scenario }}/machine.txt
+            target/p415-${{ matrix.scenario }}/bin.sha256
+            target/p415-${{ matrix.scenario }}/status.txt
+            target/p415-${{ matrix.scenario }}/smoke.jsonl
+            target/p415-${{ matrix.scenario }}/failures.txt
+          retention-days: 30
