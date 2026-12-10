@@ -1,4 +1,6 @@
 name: p410-realloc-move-thp-min-slot
+# P410 run history (measurement-only evidence; this slot remains manual-dispatch-only): A/B were captured from source commit d560d26a47bb81b3ce7ecde916b12fa4d3ca3c69 (A cold-x2/x1p25 timing plus a failed warm attempt; B five guard scenarios); C was the successful warm-x2-only follow-up at b47bee5076d0a3f6d53230b0148f8862f0d71e8b. A's warm attempt exposed the P371 activation-oracle defect that required cursor events in every scenario, even when the warmed measured portion did not refill; a separate oracle-fix PR corrected the scope, limited to grow64/growmix/regrow/wild/phase. No code/default decision is implied.
+#
 
 # Task #364 DRAFT preregistration slot — manual dispatch only. Throwaway slot
 # file living under docs/perf/p410/ (NOT .github, NOT a merged CI gate, NOT
