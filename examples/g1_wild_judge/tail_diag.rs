@@ -790,7 +790,7 @@ pub(crate) fn finish_json() -> String {
             die("live_peak record has no rollup");
         };
         let census_json = {
-            let mut s = format!("{{\"label\":\"live_peak\",\"bins\":{{");
+            let mut s = "{\"label\":\"live_peak\",\"bins\":{".to_string();
             for (b, name) in BIN_LABELS.iter().enumerate() {
                 if b > 0 {
                     s.push(',');
@@ -807,7 +807,7 @@ pub(crate) fn finish_json() -> String {
                     e.mappings, e.rss_kib
                 )
             };
-            s.push_str("}");
+            s.push('}');
             s.push_str(&excluded("named_special", &census.named_special));
             s.push_str(&excluded("file_backed", &census.file_backed));
             s.push('}');
