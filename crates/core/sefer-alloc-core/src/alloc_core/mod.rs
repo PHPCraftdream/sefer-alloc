@@ -261,6 +261,17 @@ pub use alloc_core::{
     B4_U31_DEFERRED_SCANS, B4_U31_DISCOVERY_SCANS, B4_U31_SCAN_HOLDERS_BASE,
     B4_U31_SCAN_NO_PENDING, B4_U31_SCAN_SEGMENTS,
 };
+/// P371 slow-path diagnostic event counters (P395 §5.1), re-exported for
+/// their increment sites and `SeferAlloc::dbg_slow_path_counters`.
+#[cfg(feature = "bench-internals")]
+#[doc(hidden)]
+pub use alloc_core::{
+    P371_CURSOR_HIT_ALLOC_COMPLETED, P371_CURSOR_HIT_FOLLOWED_BY_DISCOVERY,
+    P371_CURSOR_HIT_REFILL_COMPLETED, P371_CURSOR_MISS_SCALAR_ERROR_PROPAGATED,
+    P371_CURSOR_MISS_SHORT_REFILL, P371_CURSOR_MISS_THEN_DISCOVERY_MAGAZINE,
+    P371_CURSOR_MISS_THEN_DISCOVERY_SCALAR, P371_FIND_IMPL_FORCED_RESCUE_CALLS,
+    P371_NO_CURSOR_THEN_DISCOVERY_MAGAZINE, P371_NO_CURSOR_THEN_DISCOVERY_SCALAR,
+};
 medium_promotion_reachable! {
     /// R29-5 (task #436) re-export seam: the medium→Large promotion-frequency /
     /// copied-byte-distribution diagnostic statics, re-exported crate-wide so

@@ -119,6 +119,8 @@ pub(crate) use sefer_alloc_core::alloc_core::{
     B4_U31_DEFERRED_SCANS, B4_U31_DISCOVERY_SCANS, B4_U31_SCAN_HOLDERS_BASE,
     B4_U31_SCAN_NO_PENDING, B4_U31_SCAN_SEGMENTS,
 };
+// Task #371: P371 slow-path diagnostic event counters for
+// `SeferAlloc::dbg_slow_path_counters`; not stable public API.
 #[cfg(feature = "alloc-core")]
 #[cfg(all(
     feature = "alloc-global",
@@ -127,6 +129,15 @@ pub(crate) use sefer_alloc_core::alloc_core::{
 ))]
 pub(crate) use sefer_alloc_core::alloc_core::{
     BACKGROUND_INGRESS_STEP_CALLS, SIDECAR_INGRESS_DRAIN_CALLS, SIDECAR_INGRESS_RECORDS_CONSUMED,
+};
+#[cfg(feature = "alloc-core")]
+#[cfg(all(feature = "alloc-global", feature = "bench-internals"))]
+pub(crate) use sefer_alloc_core::alloc_core::{
+    P371_CURSOR_HIT_ALLOC_COMPLETED, P371_CURSOR_HIT_FOLLOWED_BY_DISCOVERY,
+    P371_CURSOR_HIT_REFILL_COMPLETED, P371_CURSOR_MISS_SCALAR_ERROR_PROPAGATED,
+    P371_CURSOR_MISS_SHORT_REFILL, P371_CURSOR_MISS_THEN_DISCOVERY_MAGAZINE,
+    P371_CURSOR_MISS_THEN_DISCOVERY_SCALAR, P371_FIND_IMPL_FORCED_RESCUE_CALLS,
+    P371_NO_CURSOR_THEN_DISCOVERY_MAGAZINE, P371_NO_CURSOR_THEN_DISCOVERY_SCALAR,
 };
 
 // Task #366: realloc observability statics + increment helpers for the

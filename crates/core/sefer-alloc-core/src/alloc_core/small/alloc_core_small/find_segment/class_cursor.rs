@@ -5,6 +5,8 @@
 use crate::alloc_core::segment_header::{SegmentKind, FREE_LIST_NULL};
 
 use crate::alloc_core::alloc_core::{AllocCore, CLASS_CURSOR_NONE};
+#[cfg(feature = "bench-internals")]
+use crate::alloc_core::state_byte::StateByte;
 
 impl AllocCore {
     /// Is `base` a non-null small/primordial segment whose header slot id is
@@ -155,53 +157,128 @@ impl AllocCore {
     /// class-spill OOM propagated to the caller (same as discovery's pop).
     #[inline]
     fn pop_from_class_cursor(&mut self, class_idx: usize) -> Result<Option<*mut u8>, ()> {
-        // Fast path: no cursor recorded — no call into the probe.
+        // Fast path: no cursor recorded — no call into the probe. Discovery
+        // always follows in `alloc_small_via_discovery`.
         if self.small_class_cursor[class_idx] == CLASS_CURSOR_NONE {
+            #[cfg(feature = "bench-internals")]
+            crate::alloc_core::P371_NO_CURSOR_THEN_DISCOVERY_SCALAR
+                .fetch_add(1, core::sync::atomic::Ordering::Relaxed);
             return Ok(None);
         }
         let Some(base) = self.cursor_probe_base(class_idx) else {
+            // Cursor-present probe miss (stale/cleared/empty bin): discovery
+            // follows below.
+            #[cfg(feature = "bench-internals")]
+            crate::alloc_core::P371_CURSOR_MISS_THEN_DISCOVERY_SCALAR
+                .fetch_add(1, core::sync::atomic::Ordering::Relaxed);
             return Ok(None);
         };
         let popped = self.pop_free(base, class_idx);
+        // P371 §5.1: a scalar hit serves the alloc with NO discovery; an
+        // `Ok(None)` falls into discovery; an `Err(())` propagates with NO
+        // discovery call.
         #[cfg(feature = "bench-internals")]
-        if matches!(popped, Ok(Some(_))) {
-            self.cursor_hit();
-        } else {
-            self.cursor_miss();
+        match &popped {
+            Ok(Some(_)) => {
+                self.cursor_hit();
+                crate::alloc_core::P371_CURSOR_HIT_ALLOC_COMPLETED
+                    .fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+            }
+            Ok(None) => {
+                self.cursor_miss();
+                crate::alloc_core::P371_CURSOR_MISS_THEN_DISCOVERY_SCALAR
+                    .fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+            }
+            Err(()) => {
+                self.cursor_miss();
+                crate::alloc_core::P371_CURSOR_MISS_SCALAR_ERROR_PROPAGATED
+                    .fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+            }
         }
         popped
     }
 
     /// B4 §11: batch-drain this class's cursor segment's bin into `out`.
     /// Same semantics as [`pop_from_class_cursor`](Self::pop_from_class_cursor);
-    /// `Err(())` is a class-spill OOM propagated to the caller.
+    /// `Err(())` is a class-spill OOM propagated to the caller. The P371
+    /// pending hit/miss EVENT COUNTS (u64) in `window` ACCUMULATE across MAG
+    /// refill iterations ONLY (`issue_state == StateByte::MAG`; the batch-API
+    /// LIVE refill arm never creates a P371 magazine event): every hit bumps
+    /// `.0`, every cursor-present miss/empty drain bumps `.1` (a hit is NOT
+    /// erased by a later miss), so the discovery point fetch_add's BOTH
+    /// pending counts and the refill-exit `Drop` still sees hits with no
+    /// later discovery.
     #[inline]
     pub(in crate::alloc_core) fn batch_drain_from_class_cursor(
         &mut self,
         class_idx: usize,
         out: &mut [*mut u8],
         issue_state: u8,
+        #[cfg(feature = "bench-internals")]
+        window: &mut crate::alloc_core::alloc_core::counters::P371MagCursorWindow,
     ) -> Result<usize, ()> {
-        // Fast path: no cursor recorded — no call into the probe.
+        // Fast path: no cursor recorded — no call into the probe. Discovery
+        // always follows in the same refill iteration.
         if self.small_class_cursor[class_idx] == CLASS_CURSOR_NONE {
+            #[cfg(feature = "bench-internals")]
+            if issue_state == StateByte::MAG {
+                crate::alloc_core::P371_NO_CURSOR_THEN_DISCOVERY_MAGAZINE
+                    .fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+            }
             return Ok(0);
         }
         let Some(base) = self.cursor_probe_base(class_idx) else {
+            // Cursor-present probe miss; discovery follows. ACCUMULATIVE: each
+            // miss is its own event; a pending hit from an earlier iteration
+            // is preserved. MAG-issue_state refills ONLY — the LIVE batch-API
+            // refill arm never updates the window.
+            #[cfg(feature = "bench-internals")]
+            if issue_state == StateByte::MAG {
+                window.1 += 1;
+            }
             return Ok(0);
         };
         match self.try_drain_freelist_batch(base, class_idx, out, issue_state) {
             Ok(n) => {
                 #[cfg(feature = "bench-internals")]
-                if n != 0 {
-                    self.cursor_hit();
-                } else {
-                    self.cursor_miss();
+                {
+                    // B4: the probe outcome is counted for ALL callers.
+                    if n != 0 {
+                        self.cursor_hit();
+                    } else {
+                        self.cursor_miss();
+                    }
+                    // P371: hit (bin served) or miss (empty drain → discovery);
+                    // each event accumulates, neither clears the other. MAG-
+                    // issue_state refills ONLY — the LIVE batch-API refill arm
+                    // never updates the window.
+                    if issue_state == StateByte::MAG {
+                        if n != 0 {
+                            window.0 += 1;
+                        } else {
+                            window.1 += 1;
+                        }
+                    }
                 }
                 Ok(n)
             }
             Err(()) => {
                 #[cfg(feature = "bench-internals")]
-                self.cursor_miss();
+                {
+                    // B4: counted for ALL callers.
+                    self.cursor_miss();
+                    // P371: short refill — `return filled` upstream, NO scan.
+                    // MAG-issue_state refills ONLY: clears the pending MISS
+                    // events; pending HIT events stay so the refill-exit Drop
+                    // still counts hit_refill_completed (no discovery
+                    // followed). The LIVE batch-API refill arm never updates
+                    // the window.
+                    if issue_state == StateByte::MAG {
+                        crate::alloc_core::P371_CURSOR_MISS_SHORT_REFILL
+                            .fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+                        window.1 = 0;
+                    }
+                }
                 Err(())
             }
         }
