@@ -82,14 +82,17 @@ jobs:
                ((.tail_census.bins|type)=="object") and
                ((.tail_census.bins|keys_unsorted|sort) == (["2_4mib","4_8mib","8_16mib","ge_16mib","lt_2mib"]|sort)) and
                (all(.tail_census.bins[]; ((.mappings|type)=="number") and (.mappings>=0) and ((.rss_kib|type)=="number") and (.rss_kib>=0) and ((.anon_huge_kib|type)=="number") and (.anon_huge_kib>=0) and ((.vmflags_hg|type)=="number") and (.vmflags_hg>=0) and ((.vmflags_nh|type)=="number") and (.vmflags_nh>=0))) and
+               ((.tail_census.named_special|type)=="object") and ((.tail_census.named_special.mappings|type)=="number") and (.tail_census.named_special.mappings>=0) and ((.tail_census.named_special.rss_kib|type)=="number") and (.tail_census.named_special.rss_kib>=0) and
+               ((.tail_census.file_backed|type)=="object") and ((.tail_census.file_backed.mappings|type)=="number") and (.tail_census.file_backed.mappings>=0) and ((.tail_census.file_backed.rss_kib|type)=="number") and (.tail_census.file_backed.rss_kib>=0) and
                ((.tail_rollup|type)=="object") and (.tail_rollup.label=="live_peak") and
                ((.tail_rollup.rss_kib|type)=="number") and (.tail_rollup.rss_kib>=0) and ((.tail_rollup.anon_huge_kib|type)=="number") and (.tail_rollup.anon_huge_kib>=0) and
+               ((.tail_rollup.rss_gap_pct|type)=="number") and ((.tail_rollup.rss_gap_over_5pct|type)=="boolean") and
                ((.tail_host_thp|type)=="object") and ((.tail_host_thp.begin|type)=="object") and ((.tail_host_thp.end|type)=="object") and
                ((.tail_host_thp.begin|has("enabled")) and (.tail_host_thp.begin|has("defrag")) and (.tail_host_thp.begin|has("khugepaged"))) and
                ((.tail_host_thp.end|has("enabled")) and (.tail_host_thp.end|has("defrag")) and (.tail_host_thp.end|has("khugepaged"))) and
                ((.tail_host_thp.begin.khugepaged|type)=="object") and ((.tail_host_thp.end.khugepaged|type)=="object") and
-               ((.tail_host_thp.begin.khugepaged|has("pages_collapsed")) and (.tail_host_thp.begin.khugepaged|has("full_scans")) and (.tail_host_thp.begin.khugepaged|has("pages_to_scan"))) and
-               ((.tail_host_thp.end.khugepaged|has("pages_collapsed")) and (.tail_host_thp.end.khugepaged|has("full_scans")) and (.tail_host_thp.end.khugepaged|has("pages_to_scan"))))' >/dev/null
+               ((.tail_host_thp.begin.khugepaged|has("pages_collapsed")) and (.tail_host_thp.begin.khugepaged|has("full_scans")) and (.tail_host_thp.begin.khugepaged|has("pages_to_scan")) and (.tail_host_thp.begin.khugepaged|has("collapse_failed"))) and
+               ((.tail_host_thp.end.khugepaged|has("pages_collapsed")) and (.tail_host_thp.end.khugepaged|has("full_scans")) and (.tail_host_thp.end.khugepaged|has("pages_to_scan")) and (.tail_host_thp.end.khugepaged|has("collapse_failed"))))' >/dev/null
           done
       - name: Rotated tail-diagnostic series (ten repetitions)
         run: |
@@ -158,17 +161,21 @@ jobs:
               ((.tail_census|type)=="object") and (.tail_census.label=="live_peak") and ((.tail_census.bins|type)=="object") and
               ((.tail_census.bins|keys_unsorted|sort) == (["2_4mib","4_8mib","8_16mib","ge_16mib","lt_2mib"]|sort)) and
               (all(.tail_census.bins[]; ((.mappings|type)=="number") and (.mappings>=0) and ((.rss_kib|type)=="number") and (.rss_kib>=0) and ((.anon_huge_kib|type)=="number") and (.anon_huge_kib>=0) and ((.vmflags_hg|type)=="number") and (.vmflags_hg>=0) and ((.vmflags_nh|type)=="number") and (.vmflags_nh>=0))) and
+              ((.tail_census.named_special|type)=="object") and ((.tail_census.named_special.mappings|type)=="number") and (.tail_census.named_special.mappings>=0) and ((.tail_census.named_special.rss_kib|type)=="number") and (.tail_census.named_special.rss_kib>=0) and
+              ((.tail_census.file_backed|type)=="object") and ((.tail_census.file_backed.mappings|type)=="number") and (.tail_census.file_backed.mappings>=0) and ((.tail_census.file_backed.rss_kib|type)=="number") and (.tail_census.file_backed.rss_kib>=0) and
               ((.tail_rollup|type)=="object") and (.tail_rollup.label=="live_peak") and ((.tail_rollup.rss_kib|type)=="number") and (.tail_rollup.rss_kib>=0) and ((.tail_rollup.anon_huge_kib|type)=="number") and (.tail_rollup.anon_huge_kib>=0) and
+              ((.tail_rollup.rss_gap_pct|type)=="number") and ((.tail_rollup.rss_gap_over_5pct|type)=="boolean") and
               ((.tail_host_thp|type)=="object") and ((.tail_host_thp.begin|type)=="object") and ((.tail_host_thp.end|type)=="object") and
               (all(.tail_host_thp.begin, .tail_host_thp.end;
                 (has("enabled") and has("defrag") and has("khugepaged")) and
                 ((.enabled|type)=="string" or .enabled==null) and
                 ((.defrag|type)=="string" or .defrag==null) and
                 ((.khugepaged|type)=="object") and
-                ((.khugepaged|has("pages_collapsed")) and (.khugepaged|has("full_scans")) and (.khugepaged|has("pages_to_scan"))) and
+                ((.khugepaged|has("pages_collapsed")) and (.khugepaged|has("full_scans")) and (.khugepaged|has("pages_to_scan")) and (.khugepaged|has("collapse_failed"))) and
                 ((.khugepaged.pages_collapsed|type)=="number" or .khugepaged.pages_collapsed==null) and
                 ((.khugepaged.full_scans|type)=="number" or .khugepaged.full_scans==null) and
-                ((.khugepaged.pages_to_scan|type)=="number" or .khugepaged.pages_to_scan==null)))' >/dev/null
+                ((.khugepaged.pages_to_scan|type)=="number" or .khugepaged.pages_to_scan==null) and
+                ((.khugepaged.collapse_failed|type)=="number" or .khugepaged.collapse_failed==null)))' >/dev/null
             label=$(echo "$row" | jq -r '.label')
             case "$label" in
               b) arm=sefer ;;
@@ -241,8 +248,12 @@ jobs:
                   out.append(f"| {name} | " + " | ".join(f"{v:.0f}" for v in vals) + " |")
               rollup_rss = statistics.median(r["tail_rollup"]["rss_kib"] for r in recs_lb)
               rollup_ah = statistics.median(r["tail_rollup"]["anon_huge_kib"] for r in recs_lb)
+              gap = statistics.median(r["tail_rollup"]["rss_gap_pct"] for r in recs_lb)
+              gap_any_over = any(r["tail_rollup"]["rss_gap_over_5pct"] for r in recs_lb)
               out.append("")
               out.append(f"D5 rollup at `live_peak` (medians): rss_kib {rollup_rss:.0f}, anon_huge_kib {rollup_ah:.0f}.")
+              out.append(f"Excluded mapping categories at `live_peak` (medians over 10 reps): named_special mappings {statistics.median(r['tail_census']['named_special']['mappings'] for r in recs_lb):.0f}, rss_kib {statistics.median(r['tail_census']['named_special']['rss_kib'] for r in recs_lb):.0f}; file_backed mappings {statistics.median(r['tail_census']['file_backed']['mappings'] for r in recs_lb):.0f}, rss_kib {statistics.median(r['tail_census']['file_backed']['rss_kib'] for r in recs_lb):.0f}.")
+              out.append(f"RSS consistency: median rss_gap_pct {gap:.3f} (abs(census_total_rss - rollup_rss)*100/rollup_rss; 0.0 when both are zero, 100.0 when the rollup is zero and the census is not). rss_gap_over_5pct true in >=1 of 10 reps: {gap_any_over}. A gap above 5% is REPORTED and is NOT a failure: smaps Rss is a point-in-time sample while the rollup read is a separate instant, so small non-atomicity gaps are expected.")
               out.append("")
               out.append(f"### Arm `{lb}` host THP (begin of run 1 / end of run 10)")
               begin = recs_lb[0]["tail_host_thp"]["begin"]
@@ -251,7 +262,7 @@ jobs:
               out.append(f"- begin: enabled={begin.get('enabled')!r} defrag={begin.get('defrag')!r} khugepaged={begin.get('khugepaged')}")
               out.append(f"- end: enabled={end.get('enabled')!r} defrag={end.get('defrag')!r} khugepaged={end.get('khugepaged')}")
               out.append("")
-          out.append("Declaration: **none** — the +/-25% phase-split+census identification rule is evaluated by the owner against the raw records; this reducer does not declare a mechanism.")
+          out.append("Declaration: **none** — nothing is identified from this slot's evidence. P404 implements only the P400 D1/D5 subset at the single `live_peak` point; it omits D2/D4 (no allocator advice-ledger or cache counters), so the P400 prerequisite of an exact-policy cache trajectory with oracle-matched hits/releases is NOT available here, and the whole-process minflt comparator is not established; therefore no H1/H2/H3 hypothesis may be declared identified from this slot's reduced evidence, regardless of any +/-25% arithmetic the owner may compute on the raw records. The +/-25% rule is evaluated by the owner against the raw records; this reducer does not declare a mechanism.")
           text = "\n".join(out) + "\n"
           open(outp, "w", encoding="utf8", newline="\n").write(text)
           print(text)

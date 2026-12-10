@@ -7,25 +7,57 @@ wiring edits) and this directory; `src/`, `crates/` and `.github/` are
 untouched, and the slot `docs/perf/p404/p404_slot.yml` is manual-only
 (`workflow_dispatch`) and intentionally not linked from any workflow.
 
-## 0. Availability limitation of the P400 source (stated up front)
+## 0. P400 sync (read and honored; supersedes the earlier "P400 absent" note)
 
-This design was specified against the research document
-`docs/perf/P400_LARGE_DENSE_THP_TAIL_RESEARCH.md`. **That file is NOT present
-in this checkout** (`docs/perf/P400*` does not exist; no `docs/perf/p400/`
-directory; no tracked file or available worktree copy references
-`P400_LARGE_DENSE_THP_TAIL_RESEARCH`; the tracked tree contains no P400
-report at all), although the task states it was merged. Consequences, kept
-honest here rather than papered over:
+The P400 research document IS present in this tree after the main merge
+(`docs/perf/P400_LARGE_DENSE_THP_TAIL_RESEARCH.md`, rev F, §§0–8 were re-read
+before this revision). This design previously stated that P400 was absent;
+that claim is REMOVED — it was true of the earlier checkout only.
+What P404 takes from P400, verbatim in substance:
 
-- No H1/H2/H3 **wording, ordering, or preregistered thresholds from P400 are
-  reproduced or paraphrased in this document**, because they cannot be
-  verified against a source. Inventing them would be fabrication.
-- Section 5 therefore maps only three **generic, clearly-labelled candidate
-  hypotheses** (H1/H2/H3 as labels only), derived from the already-measured
-  P353/P381 context present in this tree. Their exact formulation, any
-  numbers, and any decision thresholds attributed to them remain **unresolved
-  until the P400 document is available**; the slot and the reducer make no
-  declaration either way (see §6).
+- **P400 §0 verdict: NOT DECIDABLE.** The measured `faults` counter is the
+  process-wide `/proc/self/stat` field 10 `minflt` — it includes startup,
+  the Small free-list route and the final frees, none of which P400's
+  Large-route model covers. All H1/H2/H3 model-vs-measured ratios are
+  cache-affected (P400 §2.2/§3) and are EXCLUDED from the ±25% arithmetic;
+  P400 §3 states the comparisons are cache-affected and excluded, and §6
+  contains lever ceilings only — **no prototype is recommended**.
+- **H1 ("madvise-mode pole", P400 §2.1):** advised windows intersecting the
+  touched range fault as ONE huge event each; every touched page outside the
+  advised ranges faults as 4 KiB (including pages of fully-touched unadvised
+  windows).
+- **H2 ("always-mode pole"):** every touched 2 MiB window fully inside the
+  mapping's anon VMA faults as one huge event; sub-8 MiB Large mappings are
+  MADV_NOHUGEPAGE-pinned and stay per-page.
+- **H3 ("idealized geometry pole"):** the H2 accounting with the payload at
+  the span root / ideal window geometry; H3 − H2 isolates the root+4096
+  offset and is NOT a measured benefit of anything.
+- Cache hits preserve the historical advice/pinning state; the cache path
+  policy is HISTORY-DEPENDENT and no model variant is the exact production
+  cache (P400 §2.1/§3).
+- **P400 §5 prereg measurement prerequisite:** the mechanism is identified
+  only if the phase split + census reconstruct the whole-process count
+  within ±25% under exactly one hypothesis WITH an exact-policy cache
+  trajectory (oracle-matched hits/releases); otherwise the D3 counter
+  semantics must be pinned first. P400 §5's D1/D5 sample at EVERY existing
+  `sample_smaps` point; **P404 intentionally scopes D1/D5 to the single
+  `live_peak` point only** (an explicit cost-scope difference: no additional
+  expensive timed smaps/rollup reads inside the replacement wave; the
+  user's P404 `live_peak` specification is retained).
+- **P404 implements a SUBSET of P400 §5: D1, D3, D5, D6 only.** D2 (advice
+  ledger) and D4 (cache/adaptive counters) are NOT implemented — P404 has
+  no allocator counters — so the P400 prerequisite exact-policy cache
+  trajectory (oracle-matched hits/releases) is NOT available from this
+  slot, and the whole-process comparator is not established. P404
+  therefore **must not and does not declare H1/H2/H3 identified** from its
+  reduced evidence (see §6).
+- P400 §5 D6 names `khugepaged/collapse_failed`; the P404 user spec names
+  `pages_to_scan`. P404 reports BOTH (`pages_collapsed`, `full_scans`,
+  `pages_to_scan`, `collapse_failed`, all nullable), so D6 aligns with
+  P400 while preserving the user's request.
+- P400 §6 lever ceilings are out of scope here: nothing in this design
+  implies D1/D3/D5/D6 alone distinguish full hypothesis/cache behavior, and
+  no prototype or lever is recommended.
 
 ## 1. Question
 
@@ -121,19 +153,33 @@ preserved for every pre-existing consumer.
   4 KiB-PTE mappings), so running it at every D3 mark would add heavy
   syscalls inside the timed replacement wave. No smaps read exists at any
   replacement mark, and no new sampler point was created.
-- Census unit: anonymous VMAs only. Anonymity criterion: a VMA header line
-  with no pathname token (exactly five header fields). Named specials
-  (`[stack]`, `[heap]`, `[anon:*]`) and file-backed VMAs are excluded by
-  design — the census targets allocator mappings, which carry no name.
-  (Caveat, stated here because the kernel does not label it: a file-backed
-  private mapping of a deleted file also has no name field only when the
-  path is absent, which the five-field test treats as anonymous; in this
-  judge the process maps no files during the run, so the practical exposure
-  is loader/library mappings, which always carry a path.)
+- Census unit: anonymous ALLOCATOR VMAs. Classification is PREFIX-based on
+  the VMA header pathname, where the pathname is the ENTIRE remainder of
+  the header line after the inode field, parsed WITHOUT splitting on its
+  internal spaces (the kernel does not quote it, so e.g.
+  `[anon:name with space]` keeps its space; only line-boundary whitespace is
+  trimmed). A VMA is counted as anonymous when its pathname is ABSENT, or
+  starts exactly `[anon:` or `[anon_shmem:` (this includes e.g.
+  `[anon:mimalloc]`, `[anon_shmem:...]`, `[anon:name with space]`). Named
+  specials (`[heap]`, `[stack]`, `[vdso]`, `[vvar]`, `[vsyscall]`,
+  `[stack:...]` — any other bracketed name) are counted in the EXCLUDED
+  `named_special` category; ordinary pathname mappings are counted in the
+  EXCLUDED `file_backed` category. Both excluded categories report mapping
+  counts and summed `Rss` (fail-closed on a missing `Rss`), so the census
+  total RSS is comparable with the D5 rollup (below).
 - Bins by VMA size: `<2`, `2–4`, `4–8`, `8–16`, `>=16` MiB. Per bin:
   `mappings`, `rss_kib` (summed `Rss`), `anon_huge_kib` (summed
   `AnonHugePages`), `vmflags_hg` and `vmflags_nh` (counts of VMAs whose
   `VmFlags` line contains `hg` / `nh`).
+- RSS consistency (parse-level, NOT a mechanism claim):
+  `rss_gap_pct = abs(sum(bins rss_kib) + named_special.rss_kib +
+  file_backed.rss_kib − tail_rollup.rss_kib) * 100 / tail_rollup.rss_kib`
+  (0.0 when both are zero; 100.0 when the rollup is zero but the census is
+  not). It is emitted as a number in `tail_rollup` together with the boolean
+  `rss_gap_over_5pct` (`true` iff `rss_gap_pct > 5.0`). A gap above 5% is
+  REPORTED and is NOT a failure (non-atomicity between the smaps snapshot
+  and the separate rollup instant makes small gaps expected); the value is
+  still fail-closed VALIDATED as numeric/boolean by the slot.
 - Same arms: the census runs identically for `sefer` (`b`),
   `sefer_cache2g` and `mi`; the slot reduces per-arm medians.
 - Failure policy: mandatory, fail closed (exit 2 before JSON).
@@ -141,10 +187,13 @@ preserved for every pre-existing consumer.
 ### D5 — rollup (`tail_rollup`)
 
 `Rss` and `AnonHugePages` from `/proc/self/smaps_rollup` at the SAME single
-`live_peak` boundary as the census (mandatory, fail closed). This gives the
-process totals the census bins should approximately add up to, as a
-parse-consistency check. Like D1, no rollup read exists at any replacement
-mark.
+`live_peak` boundary as the census (mandatory, fail closed), plus the
+`rss_gap_pct` / `rss_gap_over_5pct` consistency fields defined under D1.
+This gives the process totals the census bins plus the excluded categories
+should approximately add up to. Like D1, no rollup read exists at any
+replacement mark. This is a DELIBERATE cost-scope difference from P400 §5
+(there: D1/D5 at every existing sample point); the single `live_peak` scope
+avoids additional expensive timed smaps/rollup reads inside the wave.
 
 ### D6 — host THP (`tail_host_thp`)
 
@@ -154,8 +203,11 @@ BRACKET-SELECTED mode — the kernel prints e.g. `always [madvise] never`, the
 value here is `madvise` — with a safe fallback to the full trimmed line when
 no brackets are present; unavailable files stay `null`) and
 `/sys/kernel/mm/transparent_hugepage/khugepaged/{pages_collapsed,
-full_scans,pages_to_scan}` (integers). D6 is OPTIONAL: an unavailable entry
-is JSON `null` and never fails the run.
+full_scans,pages_to_scan,collapse_failed}` (integers). `pages_to_scan` is
+the user's P404 specification; `collapse_failed` is added as a P400-D6
+alignment EXTENSION — both are reported, both nullable, so this D6 aligns
+with P400 §5's D6 while preserving the requested `pages_to_scan`. D6 is
+OPTIONAL: an unavailable entry is JSON `null` and never fails the run.
 
 ### JSON shape
 
@@ -164,14 +216,29 @@ Appended keys only, in one block produced by one formatter
 
 ```
 ,"tail_phase_minflt":[{"label":..,"minflt_delta":N},...]
-,"tail_census":{"label":"live_peak","bins":{"lt_2mib":{...},...}}
-,"tail_rollup":{"label":"live_peak","rss_kib":N,"anon_huge_kib":N}
+,"tail_census":{"label":"live_peak","bins":{"lt_2mib":{...},...},"named_special":{"mappings":N,"rss_kib":N},"file_backed":{"mappings":N,"rss_kib":N}}
+,"tail_rollup":{"label":"live_peak","rss_kib":N,"anon_huge_kib":N,"rss_gap_pct":F,"rss_gap_over_5pct":B}
 ,"tail_host_thp":{"begin":{...},"end":{...}}
 ```
 
 Off Linux (`cfg(target_os = "linux")` gates every reader; no unsafe, no new
 dependency) all four values are JSON `null`. On Linux with the diagnostic
 off, no keys are appended at all.
+
+### Parser mirror check (not a Rust test)
+
+`docs/perf/p404/p404_smaps_parse_check.py` is an INDEPENDENT PYTHON MIRROR
+of the pure Rust parser `parse_smaps(&str)` (the Linux `census_now()` only
+reads `/proc/self/smaps` and calls it). The script states in its header that
+it is NOT a Rust test; it pins the algorithm with hand-specified synthetic
+smaps fragments (anonymous without pathname, `[anon:mimalloc]`,
+`[anon_shmem:...]`, `[anon:name with space]`, named specials `[heap]` /
+`[stack]` / `[vdso]` / `[stack:...]`, file-backed paths including one with
+an internal space, `hg`/`nh`/none flag sets) and asserts hand-calculated
+expected bins and excluded counts/RSS. It is executed ONLY as
+`python -B -I docs/perf/p404/p404_smaps_parse_check.py` (no pycache). Its
+passing does NOT constitute a Rust-parser test; it documents the shared
+algorithm.
 
 ## 4. Overhead and non-distortion rationale
 
@@ -219,40 +286,54 @@ off, no keys are appended at all.
   allocate through the allocator under test, does not bind a heap, and adds
   no allocation-side call.
 
-## 5. Hypotheses — CAUTIOUS, P400-dependent (see §0)
+## 5. Hypotheses — exactly as defined in P400 §2.1 (NOT identified here)
 
-The referenced P400 document is absent from this checkout, so no hypothesis
-wording, ordering or threshold from it is reproduced. Only generic candidate
-labels are listed, derived from the P353/P381 context in this tree; their
-resolution requires the P400 source:
+P400 §0's verdict is **NOT DECIDABLE**: the measured counter is the
+process-wide `/proc/self/stat` `minflt` (startup + Small route + frees
+included), and P400's Large-route model excludes the Small route; ALL
+model-vs-measured comparisons are cache-affected (P400 §3) and excluded from
+the ±25% arithmetic. The hypotheses, verbatim in substance from P400 §2.1:
 
-- **H1 (label only, unresolved):** the dense gap is dominated by fault
-  traffic during the replacement wave rather than the initial fill — to be
-  judged by whether `replacement_*` deltas carry the bulk of `minflt_delta`
-  for Sefer but not `mi`.
-- **H2 (label only, unresolved):** the traffic concentrates in specific
-  anonymous-VMA size bins (e.g. the <2 MiB eligibility band recorded as a
-  hypothesis-only explanation in item 162) — judged by the D1 bin columns,
-  including `vmflags_hg`/`vmflags_nh`.
-- **H3 (label only, unresolved):** teardown/final-free behaviour differs
-  (release vs retention) — judged by the `final_frees` delta and the
-  end-state census.
+- **H1 ("madvise-mode pole"):** advised windows intersecting the touched
+  range fault as ONE huge event each; every touched page outside the advised
+  ranges faults as 4 KiB, INCLUDING pages of fully-touched unadvised windows.
+- **H2 ("always-mode pole"):** every touched 2 MiB window fully inside the
+  mapping's anon VMA faults as one huge event; sub-8 MiB Large mappings are
+  NOHUGEPAGE-pinned per page. Pinned sub-8 MiB per page.
+- **H3 ("idealized geometry pole"):** the H2 accounting with the payload at
+  the span root / ideal window geometry; isolates the root+4096 offset. It
+  is NOT a measured benefit.
 
-No hypothesis is confirmed, weighted or excluded here.
+Cache hits preserve the historical advice/pinning (HISTORY-DEPENDENT cache
+path policy; no model is the exact production cache; P400 §3: comparisons
+are cache-affected and excluded from ±25%).
 
-## 6. Preregistered identification rule (slot)
+**P404 does NOT identify any of H1/H2/H3.** Its measurable fields map to
+P400's diagnostics only partially and with limitations: D1/D5 run at ONE
+point (`live_peak`) instead of every sample point (cost scope), and D2/D4
+(advice ledger, cache/adaptive counters) are NOT implemented, so the P400
+§5 prerequisite — an exact-policy cache trajectory with oracle-matched
+hits/releases plus a whole-process comparator — is not available from this
+slot. No hypothesis is confirmed, weighted or excluded here, and no
+prototype is recommended (P400 §5/§6).
+
+## 6. Preregistered identification rule (slot; conservative)
 
 `docs/perf/p404/p404_slot.yml`: one job, one scenario `large_dense`, one
 host, three arms (`b`/`sefer`, `sefer_cache2g`, `mi`), rotated launch order,
 10 repetitions, one build, binary identity re-checked after the series,
 strict per-label smoke with the diagnostic on, fail-closed raw-record
-validation, and a reducer that prints ONLY per-arm medians: D3 phase deltas,
-the D1 table (bin × mappings/Rss/AnonHugePages/hg/nh at `live_peak`, the
-peak live set), and the host THP state. Rule: a mechanism is identified only
-if, under ONE single hypothesis, the phase split plus the census together
-reproduce the full `minflt` within ±25%; otherwise the slot makes **no
-declaration**. The reducer prints `Declaration: none` unconditionally; no
-measured/GO claims exist in this directory.
+validation (including the excluded categories, `rss_gap_pct` numeric and
+`rss_gap_over_5pct` boolean, and the `collapse_failed` D6 extension), and a
+reducer that prints per-arm medians: D3 phase deltas, the D1 bin table at
+`live_peak`, the excluded mapping categories, `rss_gap_pct` (median) with
+the over-5% flag, the D5 rollup, and the host THP state. The reducer prints
+`Declaration: none` and states that nothing is identified whenever the
+cache-policy/whole-process comparator is not established — which is ALWAYS
+the case for this slot (no D2/D4 counters, no oracle-matched trajectory).
+The Python parse check (`python -B -I docs/perf/p404/p404_smaps_parse_check.py`)
+is part of the design text and was run during drafting; no measured/GO
+claims exist in this directory.
 
 ## 7. Non-measurements
 

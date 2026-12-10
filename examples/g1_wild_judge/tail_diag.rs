@@ -75,19 +75,35 @@
 //!   parentheses of `comm` cannot shift the field). A DECREASING counter is
 //!   a parse/regression error and fails closed.
 //! - D1 `tail_census`: ONE snapshot at the `live_peak` boundary: anonymous
-//!   VMAs of `/proc/self/smaps` binned by VMA size (`<2`, `2-4`, `4-8`,
-//!   `8-16`, `>=16` MiB); each bin reports the mapping count, summed `Rss`,
-//!   summed `AnonHugePages`, and the counts of VMAs whose `VmFlags` include
-//!   `hg` and `nh`. Anonymity criterion: a VMA header with NO pathname
-//!   token (exactly five header fields). Parsing allocates nothing per line
-//!   (borrowed `split_whitespace` tokens only).
+//!   allocator VMAs of `/proc/self/smaps` binned by VMA size (`<2`, `2-4`,
+//!   `4-8`, `8-16`, `>=16` MiB); each bin reports the mapping count, summed
+//!   `Rss`, summed `AnonHugePages`, and the counts of VMAs whose `VmFlags`
+//!   include `hg` and `nh`. Anonymity criterion: the VMA header pathname (the
+//!   ENTIRE remainder of the header line after the inode field, spaces
+//!   preserved — the kernel does not quote it) is absent, or starts exactly
+//!   `[anon:` or `[anon_shmem:`. Named specials (`[heap]`, `[stack]`,
+//!   `[vdso]`, `[vvar]`, `[vsyscall]`, `[stack:...]` — any other bracketed
+//!   name too) are counted in `named_special`; ordinary pathname mappings are
+//!   counted in `file_backed` (both with mapping counts and summed `Rss`, so
+//!   the census plus the excluded totals can be compared with the D5 rollup
+//!   RSS via `rss_gap_pct`). Parsing is a PURE function
+//!   (`parse_smaps(&str)`); the Linux reader only reads the file and calls
+//!   it. P400 §5 specifies D1 at EVERY existing sample point; P404 scopes
+//!   D1/D5 to the single `live_peak` point — an intentional cost-scope
+//!   difference (no extra timed smaps reads), documented in the design.
 //! - D5 `tail_rollup`: ONE snapshot at the same `live_peak` boundary:
-//!   `Rss`/`AnonHugePages` from `/proc/self/smaps_rollup`.
+//!   `Rss`/`AnonHugePages` from `/proc/self/smaps_rollup`, plus
+//!   `rss_gap_pct` = `abs(census_total_rss - rollup_rss) * 100 /
+//!   rollup_rss` (0.0 when both are zero; 100.0 when the rollup is zero but
+//!   the census is not) and the boolean `rss_gap_over_5pct`. A gap above 5%
+//!   is REPORTED, not a failure.
 //! - D6 `tail_host_thp`: host THP state at the baseline (begin) and after
 //!   the run (end): `/sys/kernel/mm/transparent_hugepage/{enabled,defrag}`
 //!   and `/sys/kernel/mm/transparent_hugepage/khugepaged/{pages_collapsed,
-//!   full_scans,pages_to_scan}`. D6 is OPTIONAL: an unavailable entry is
-//!   JSON `null` and NEVER fails the run.
+//!   full_scans,pages_to_scan,collapse_failed}`. `collapse_failed` is a
+//!   P400-D6 alignment extension (P400 names it; the P404 user spec names
+//!   `pages_to_scan`; BOTH are reported, both nullable). D6 is OPTIONAL: an
+//!   unavailable entry is JSON `null` and NEVER fails the run.
 //!
 //! Failure policy (fail closed): D3/D1/D5 are MANDATORY on Linux while the
 //! diagnostic is active — any read or parse error (including a decreasing
@@ -107,10 +123,12 @@
 //! `,"tail_phase_minflt":[..],"tail_census":{..},"tail_rollup":{..},
 //!  "tail_host_thp":{..}` — the D3 phases are labelled per boundary;
 //! `tail_census` is a single labelled object at the live-set peak
-//! (`{"label":"live_peak","bins":{..}}`), and `tail_rollup` is the matching
+//! (`{"label":"live_peak","bins":{..},"named_special":{..},
+//! "file_backed":{..}}`), and `tail_rollup` is the matching
 //! single labelled object (`{"label":"live_peak","rss_kib":N,
-//! "anon_huge_kib":N}`). The D1 comparison point is the peak live set
-//! (`live_peak`), never the post-free state.
+//! "anon_huge_kib":N,"rss_gap_pct":F,"rss_gap_over_5pct":B}`). The D1
+//! comparison point is the peak live set (`live_peak`), never the post-free
+//! state.
 
 // Off Linux every reader and the Linux JSON body are compiled out, so the
 // record/state structures are constructed but never read; Linux builds use
@@ -151,9 +169,211 @@ impl Bin {
     }
 }
 
-/// One D1 census snapshot.
+/// One EXCLUDED mapping category (named specials / file-backed): mapping
+/// count and summed `Rss` only (fail-closed on a missing `Rss` line;
+/// `AnonHugePages`/`VmFlags` are not required for these categories).
+struct Excluded {
+    mappings: u64,
+    rss_kib: u64,
+}
+
+impl Excluded {
+    const fn new() -> Self {
+        Self {
+            mappings: 0,
+            rss_kib: 0,
+        }
+    }
+}
+
+/// One D1 census snapshot: the anonymous-allocator bins plus the two
+/// excluded categories, so the total census RSS is comparable with the D5
+/// rollup RSS (`rss_gap_pct`).
 struct Census {
     bins: [Bin; 5],
+    named_special: Excluded,
+    file_backed: Excluded,
+}
+
+impl Census {
+    fn total_rss_kib(&self) -> u64 {
+        self.bins.iter().map(|b| b.rss_kib).sum::<u64>()
+            + self.named_special.rss_kib
+            + self.file_backed.rss_kib
+    }
+}
+
+/// Classification of a VMA header pathname (the ENTIRE remainder of the
+/// header line after the inode field; the kernel does not quote it, so an
+/// internal space is part of the name — classification is PREFIX-based
+/// only). ANONYMOUS (`true`) when the pathname is absent, or starts exactly
+/// `[anon:` or `[anon_shmem:` (this includes e.g. `[anon:name with space]`).
+/// Any other bracketed name (`[heap]`, `[stack]`, `[vdso]`, `[vvar]`,
+/// `[vsyscall]`, `[stack:...]` and unknown bracketed specials) is a named
+/// special; every other pathname is file-backed.
+fn is_anon_pathname(pathname: Option<&str>) -> bool {
+    match pathname {
+        None => true,
+        Some(p) => p.starts_with("[anon:") || p.starts_with("[anon_shmem:"),
+    }
+}
+
+/// Parse one smaps VMA header line WITHOUT splitting on the pathname's
+/// internal spaces: the first five header fields (range/perms/offset/dev/
+/// inode) are whitespace-separated, and the ENTIRE remainder after the inode
+/// is the pathname (boundary-trimmed only). Returns `Some((start, end,
+/// pathname))` when the line is a VMA header; `pathname` is `None` when the
+/// remainder is empty.
+fn parse_vma_header(line: &str) -> Option<(u64, u64, Option<&str>)> {
+    // splitn(6) keeps the 6th part byte-exact (including internal spaces);
+    // fewer than 6 parts means the line is a key-value line, not a header.
+    let mut parts = line.splitn(6, char::is_whitespace);
+    let range = parts.next()?;
+    let perms = parts.next()?;
+    let offset = parts.next()?;
+    let dev = parts.next()?;
+    let inode = parts.next()?;
+    // CRITICAL: a no-pathname anonymous VMA header ends right after the
+    // inode, so splitn(6) yields exactly FIVE parts (splitn never emits a
+    // trailing empty part); default the pathname to "" in that case — the
+    // empty string classifies as anonymous. For a header WITH a pathname,
+    // the 6th part is the ENTIRE remainder, byte-exact (internal spaces
+    // preserved); only leading separator whitespace is trimmed.
+    let rest = parts.next().unwrap_or("");
+    // Header plausibility: perms is the classic 4-char rwxp/s form, the
+    // file offset is hex, the inode is decimal, and the range is two hex
+    // numbers. Anything else is a key-value line.
+    if perms.len() != 4 || u64::from_str_radix(offset, 16).is_err() || inode.parse::<u64>().is_err()
+    {
+        return None;
+    }
+    if !dev.contains(':') {
+        return None;
+    }
+    let (s, e) = range.split_once('-')?;
+    let s = u64::from_str_radix(s, 16).ok()?;
+    let e = u64::from_str_radix(e, 16).ok()?;
+    let pathname = rest.trim_start();
+    Some((
+        s,
+        e,
+        if pathname.is_empty() {
+            None
+        } else {
+            Some(pathname)
+        },
+    ))
+}
+
+/// Bin index of a VMA size (bytes edges: 2/4/8/16 MiB).
+fn size_bin(size: u64) -> usize {
+    let mut b = 4;
+    for (i, edge) in BIN_EDGES.iter().enumerate().rev() {
+        if size >= *edge {
+            b = i;
+            break;
+        }
+    }
+    b
+}
+
+/// PURE D1 parser (no I/O, no cfg gate): parse the full text of
+/// `/proc/self/smaps` into a [`Census`]. Anonymous-allocator VMAs are binned
+/// by size; named specials and file-backed VMAs are counted in their
+/// excluded categories. Fail-closed: an anonymous VMA block without ALL of
+/// `Rss`/`AnonHugePages`/`VmFlags` is an error; an excluded block without
+/// `Rss` is an error. No per-line heap allocation for the binning itself.
+fn parse_smaps(text: &str) -> Result<Census, String> {
+    let mut bins = [Bin::new(), Bin::new(), Bin::new(), Bin::new(), Bin::new()];
+    let mut named_special = Excluded::new();
+    let mut file_backed = Excluded::new();
+    // Current VMA under accumulation. excluded_category: 0 = named
+    // special, 1 = file-backed.
+    type Acc = (bool, u8, usize, u64, u64, bool, bool, bool);
+    let mut cur: Option<Acc> = None;
+    macro_rules! finish_cur {
+        () => {
+            if let Some((anon, ex, b, rss, ah, has_rss, has_ah, has_vf)) = cur.take() {
+                if anon {
+                    if !(has_rss && has_ah && has_vf) {
+                        return Err(
+                            "smaps: anonymous VMA missing mandatory Rss/AnonHugePages/VmFlags"
+                                .to_string(),
+                        );
+                    }
+                    bins[b].mappings += 1;
+                    bins[b].rss_kib += rss;
+                    bins[b].anon_huge_kib += ah;
+                } else {
+                    if !has_rss {
+                        return Err("smaps: excluded VMA missing mandatory Rss".to_string());
+                    }
+                    let slot = if ex == 0 {
+                        &mut named_special
+                    } else {
+                        &mut file_backed
+                    };
+                    slot.mappings += 1;
+                    slot.rss_kib += rss;
+                }
+            }
+        };
+    }
+    for line in text.lines() {
+        if let Some((s, e, pathname)) = parse_vma_header(line) {
+            finish_cur!();
+            let anon = is_anon_pathname(pathname);
+            // Excluded category of a non-anonymous VMA: any bracketed name
+            // (named special) is 0; a plain path is file-backed (1).
+            let ex = if anon || pathname.is_some_and(|p| p.starts_with('[')) {
+                0
+            } else {
+                1
+            };
+            let b = size_bin(e.saturating_sub(s));
+            cur = Some((anon, ex, b, 0, 0, false, false, false));
+            continue;
+        }
+        let Some(v) = cur.as_mut() else { continue };
+        let mut it = line.split_whitespace();
+        let first = it.next().unwrap_or("");
+        let mut val = || {
+            it.next()
+                .and_then(|t| t.parse::<u64>().ok())
+                .ok_or_else(|| format!("smaps: bad {first} line"))
+        };
+        match first {
+            "Rss:" => {
+                v.3 = val()?;
+                v.5 = true;
+            }
+            "AnonHugePages:" => {
+                v.4 = val()?;
+                v.6 = true;
+            }
+            "VmFlags:" => {
+                let (anon, ..) = *v;
+                if anon {
+                    let b = v.2;
+                    for f in it {
+                        if f == "hg" {
+                            bins[b].hg += 1;
+                        } else if f == "nh" {
+                            bins[b].nh += 1;
+                        }
+                    }
+                }
+                v.7 = true;
+            }
+            _ => {}
+        }
+    }
+    finish_cur!();
+    Ok(Census {
+        bins,
+        named_special,
+        file_backed,
+    })
 }
 
 /// Boundary tag (explicit, set before the existing sampler call).
@@ -197,6 +417,9 @@ struct HostThp {
     pages_collapsed: Option<u64>,
     full_scans: Option<u64>,
     pages_to_scan: Option<u64>,
+    /// P400-D6 alignment extension: both `collapse_failed` (P400 wording)
+    /// and `pages_to_scan` (P404 user spec) are reported, both nullable.
+    collapse_failed: Option<u64>,
 }
 
 impl HostThp {
@@ -207,6 +430,7 @@ impl HostThp {
             pages_collapsed: None,
             full_scans: None,
             pages_to_scan: None,
+            collapse_failed: None,
         }
     }
 }
@@ -256,98 +480,12 @@ fn minflt_now() -> Result<u64, String> {
         .map_err(|e| format!("/proc/self/stat minflt parse: {e}"))
 }
 
-/// D1 census: anonymous VMAs of `/proc/self/smaps` binned by VMA size.
-/// No per-line heap allocation: tokens are borrowed `split_whitespace`
-/// slices.
+/// D1 census: read `/proc/self/smaps` and run the PURE [`parse_smaps`].
 #[cfg(target_os = "linux")]
 fn census_now() -> Result<Census, String> {
     let text = std::fs::read_to_string("/proc/self/smaps")
         .map_err(|e| format!("/proc/self/smaps: {e}"))?;
-    let mut bins = [Bin::new(), Bin::new(), Bin::new(), Bin::new(), Bin::new()];
-    // Current anonymous VMA: (bin, rss_kib, anon_huge_kib, seen_Rss,
-    // seen_AnonHugePages, seen_VmFlags). A block missing any mandatory
-    // field fails closed instead of defaulting to zero.
-    let mut cur: Option<(usize, u64, u64, bool, bool, bool)> = None;
-    for line in text.lines() {
-        let mut it = line.split_whitespace();
-        let Some(first) = it.next() else { continue };
-        // VMA header: "start-end perms offset dev inode [pathname]".
-        if let Some((s, e)) = first.split_once('-') {
-            if let (Ok(s), Ok(e)) = (u64::from_str_radix(s, 16), u64::from_str_radix(e, 16)) {
-                if let Some((b, rss, ah, has_rss, has_ah, has_vf)) = cur.take() {
-                    if !(has_rss && has_ah && has_vf) {
-                        return Err(
-                            "smaps: anonymous VMA missing mandatory Rss/AnonHugePages/VmFlags"
-                                .to_string(),
-                        );
-                    }
-                    bins[b].mappings += 1;
-                    bins[b].rss_kib += rss;
-                    bins[b].anon_huge_kib += ah;
-                }
-                // Header iff the four fields perms/offset/dev/inode exist.
-                let is_header = it.next().is_some()
-                    && it.next().is_some()
-                    && it.next().is_some()
-                    && it.next().is_some();
-                if is_header && it.next().is_none() {
-                    // Anonymous: no pathname token. File-backed VMAs and
-                    // named specials ([stack], [heap], [anon:*]) always
-                    // carry a 6th token; allocator mappings do not.
-                    let size = e.saturating_sub(s);
-                    let mut b = 4;
-                    for (i, edge) in BIN_EDGES.iter().enumerate().rev() {
-                        if size >= *edge {
-                            b = i;
-                            break;
-                        }
-                    }
-                    cur = Some((b, 0, 0, false, false, false));
-                }
-                continue;
-            }
-        }
-        let Some(v) = cur.as_mut() else { continue };
-        match first {
-            "Rss:" => {
-                v.1 = it
-                    .next()
-                    .and_then(|t| t.parse::<u64>().ok())
-                    .ok_or("smaps: bad Rss line")?;
-                v.3 = true;
-            }
-            "AnonHugePages:" => {
-                v.2 = it
-                    .next()
-                    .and_then(|t| t.parse::<u64>().ok())
-                    .ok_or("smaps: bad AnonHugePages line")?;
-                v.4 = true;
-            }
-            "VmFlags:" => {
-                let (b, ..) = *v;
-                for f in it {
-                    if f == "hg" {
-                        bins[b].hg += 1;
-                    } else if f == "nh" {
-                        bins[b].nh += 1;
-                    }
-                }
-                v.5 = true;
-            }
-            _ => {}
-        }
-    }
-    if let Some((b, rss, ah, has_rss, has_ah, has_vf)) = cur.take() {
-        if !(has_rss && has_ah && has_vf) {
-            return Err(
-                "smaps: anonymous VMA missing mandatory Rss/AnonHugePages/VmFlags".to_string(),
-            );
-        }
-        bins[b].mappings += 1;
-        bins[b].rss_kib += rss;
-        bins[b].anon_huge_kib += ah;
-    }
-    Ok(Census { bins })
+    parse_smaps(&text)
 }
 
 /// D5 rollup: `(Rss_kib, AnonHugePages_kib)` from `/proc/self/smaps_rollup`.
@@ -410,6 +548,7 @@ fn host_thp_now() -> HostThp {
         pages_collapsed: u("/sys/kernel/mm/transparent_hugepage/khugepaged/pages_collapsed"),
         full_scans: u("/sys/kernel/mm/transparent_hugepage/khugepaged/full_scans"),
         pages_to_scan: u("/sys/kernel/mm/transparent_hugepage/khugepaged/pages_to_scan"),
+        collapse_failed: u("/sys/kernel/mm/transparent_hugepage/khugepaged/collapse_failed"),
     }
 }
 
@@ -662,12 +801,38 @@ pub(crate) fn finish_json() -> String {
                     bin.mappings, bin.rss_kib, bin.anon_huge_kib, bin.hg, bin.nh
                 ));
             }
-            s.push_str("}}");
+            let excluded = |name: &str, e: &Excluded| {
+                format!(
+                    ",\"{name}\":{{\"mappings\":{},\"rss_kib\":{}}}",
+                    e.mappings, e.rss_kib
+                )
+            };
+            s.push_str("}");
+            s.push_str(&excluded("named_special", &census.named_special));
+            s.push_str(&excluded("file_backed", &census.file_backed));
+            s.push('}');
             s
         };
+        // rss_gap_pct: absolute percent gap between the census total RSS
+        // (bins + excluded categories) and the D5 rollup RSS. Zero
+        // denominator defined safely: 0.0 when both are zero, 100.0 when
+        // the rollup is zero but the census is not. A gap above 5% sets the
+        // boolean flag and is REPORTED, never a failure.
+        let census_total_rss = census.total_rss_kib();
+        let rss_gap_pct = if rollup.0 == 0 {
+            if census_total_rss == 0 {
+                0.0
+            } else {
+                100.0
+            }
+        } else {
+            (census_total_rss as f64 - rollup.0 as f64).abs() * 100.0 / rollup.0 as f64
+        };
         let rollup = format!(
-            "{{\"label\":\"live_peak\",\"rss_kib\":{},\"anon_huge_kib\":{}}}",
-            rollup.0, rollup.1
+            "{{\"label\":\"live_peak\",\"rss_kib\":{},\"anon_huge_kib\":{},\"rss_gap_pct\":{rss_gap_pct:.3},\"rss_gap_over_5pct\":{}}}",
+            rollup.0,
+            rollup.1,
+            rss_gap_pct > 5.0
         );
         let host = |h: &HostThp| -> String {
             let s = |v: &Option<String>| match v {
@@ -676,12 +841,13 @@ pub(crate) fn finish_json() -> String {
             };
             let u = |v: &Option<u64>| v.map_or_else(|| "null".to_string(), |x| x.to_string());
             format!(
-                "{{\"enabled\":{},\"defrag\":{},\"khugepaged\":{{\"pages_collapsed\":{},\"full_scans\":{},\"pages_to_scan\":{}}}}}",
+                "{{\"enabled\":{},\"defrag\":{},\"khugepaged\":{{\"pages_collapsed\":{},\"full_scans\":{},\"pages_to_scan\":{},\"collapse_failed\":{}}}}}",
                 s(&h.enabled),
                 s(&h.defrag),
                 u(&h.pages_collapsed),
                 u(&h.full_scans),
-                u(&h.pages_to_scan)
+                u(&h.pages_to_scan),
+                u(&h.collapse_failed)
             )
         };
         format!(
