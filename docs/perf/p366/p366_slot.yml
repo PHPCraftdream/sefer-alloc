@@ -30,6 +30,24 @@ name: p366-realloc-counters-slot
 # Arms: `sefer` (default config), `sefer_rm1` (P337 rm1 config: Always @ min
 # 1 MiB, PayloadPrefix extent, ReallocMoveOnly origins) and `mi` (mimalloc).
 #
+# DRAFT-RUN FACTS (run 48414519130, 2026-12-09): ALL NINE reducer (summary)
+# jobs in that run failed on mixed stdout: this slot appended the judge's raw
+# stdout (RESULT key=value lines) to records.jsonl unfiltered, so the reducer
+# parsed non-JSON lines and the JSON read failed — that mixed stdout was the
+# cause of the reducer failures. A separate draft defect — injecting
+# "scenario"/"arm" fields the judge already prints (duplicate JSON keys) —
+# also existed in the draft, but it was NOT the cause of the invalid-JSON
+# failure; it is a distinct defect corrected in this proposed slot.
+# The MEASUREMENTS all
+# completed (each cell's smoke launch and all five measured launches passed;
+# the rm1 x2 fail-closed oracle passed inside the judge on every launch) and
+# were reduced OFFLINE from the raw artifacts (task #366 report). The matrix
+# jobs run on SEPARATE runners, so no paired time comparisons are possible;
+# the deterministic realloc counters ARE comparable. A future TIME
+# measurement design (one job per scenario, all arms in one job, rotating
+# paired schedule, >=10 reps, one host) lives ONLY in the report; do NOT
+# alter this slot design to implement it.
+#
 # Fail-closed activation oracle: on the `sefer_rm1` x2 cold/warm cells, a
 # successful Large ReallocMove-origin move (realloc_counters[3] delta) AND a
 # realloc_move fresh-advice attempt must BOTH be > 0; if either is zero the
@@ -120,8 +138,12 @@ jobs:
               cat "$OUT/one.err" >&2
               exit 1
             fi
-            sed "s/^{/{\"rep\":$rep,\"scenario\":\"${{ matrix.scenario }}\",\"arm\":\"${{ matrix.arm }}\",/" \
-              "$OUT/one.json" >> "$out"
+            # The judge prints "scenario" and "arm" fields itself; inject
+            # ONLY "rep". Filter to JSON lines: the judge's stdout also
+            # carries RESULT key=value lines (the mixed stdout that broke
+            # the run-48414519130 reducers).
+            grep '^{' "$OUT/one.json" \
+              | sed "s/^{/{\"rep\":$rep,/" >> "$out"
           done
           cat "$out"
       - name: Summarize the cell (markdown table, fail-closed validation)
