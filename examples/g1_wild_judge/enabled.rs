@@ -27,6 +27,12 @@ mod metrics;
 
 use metrics::{anon_huge_bytes, cpu_and_faults, SegModel, ANON_HUGE_PEAK};
 
+/// P404 `large_dense` tail diagnostic (`G1_TAIL_DIAG=1`): D3 minflt phase
+/// deltas, D1 anonymous-VMA census, D5 smaps_rollup, D6 host THP — all at
+/// the existing sample_smaps cadence, see the module docs.
+#[path = "tail_diag.rs"]
+mod tail_diag;
+
 /// Per-run diagnostics and large-cache config evidence live in diag.rs.
 #[path = "diag.rs"]
 mod diag;
@@ -34,6 +40,9 @@ mod diag;
 /// Task #366 realloc-observability helpers (see module docs in realloc_diag.rs).
 #[path = "realloc_diag.rs"]
 mod realloc_diag;
+/// Task #371 P371 slow-path diagnostic helpers (see slow_path_diag.rs).
+#[path = "slow_path_diag.rs"]
+mod slow_path_diag;
 
 /// Scenario helpers and workloads (existing ones extracted verbatim; new
 /// `large_dense` / `vecgrow` of task #353). See the module docs there.
@@ -56,46 +65,6 @@ const THP_ARMS_AVAILABLE: bool = true;
     feature = "numa-aware"
 ))]
 const THP_ARMS_AVAILABLE: bool = false;
-/// Large-cache budget arm selection is delegated to diag.rs (along with
-/// the guarded arm-config evidence).
-fn select_arm(name: &str) -> Arm {
-    if let Some(cache_arm) = diag::select_cache_arm(name) {
-        return cache_arm;
-    }
-    match name {
-        "sefer" => Arm::Sefer,
-        "sefer_pool" => Arm::SeferPool,
-        "mi" => Arm::Mi,
-        "sys" => Arm::Sys,
-        "sefer_rm1" | "sefer_rm4" if !THP_ARMS_AVAILABLE => thp_die(
-            "arm sefer_rm1/sefer_rm4 requires internals + alloc-decommit and not numa-aware",
-        ),
-        "sefer_rm1" => Arm::SeferRm1,
-        "sefer_rm4" => Arm::SeferRm4,
-        "sefer_rmmin1" if !THP_ARMS_AVAILABLE => thp_die(
-            "arm sefer_rmmin1 requires internals + alloc-decommit and not numa-aware",
-        ),
-        "sefer_rmmin1" => Arm::SeferRmmin1,
-        "sefer_thp2" | "sefer_thp4" if !THP_ARMS_AVAILABLE => thp_die(
-            "arm sefer_thp2/sefer_thp4 requires internals + alloc-decommit and not numa-aware",
-        ),
-        "sefer_thp2" => Arm::SeferThp2,
-        "sefer_thp4" => Arm::SeferThp4,
-        "sefer_noadv" | "sefer_off" if !THP_ARMS_AVAILABLE => thp_die(
-            "arm sefer_noadv/sefer_off requires internals + alloc-decommit and not numa-aware",
-        ),
-        "sefer_noadv" => Arm::SeferNoadv,
-        "sefer_off" => Arm::SeferOff,
-        "sefer_auto2" | "sefer_auto4" | "sefer_usable8" if !THP_ARMS_AVAILABLE => thp_die(
-            "arm sefer_auto2/sefer_auto4/sefer_usable8 requires internals + alloc-decommit and not numa-aware",
-        ),
-        "sefer_auto2" => Arm::SeferAuto2,
-        "sefer_auto4" => Arm::SeferAuto4,
-        "sefer_usable8" => Arm::SeferUsable8,
-        other => panic!("unknown arm {other}"),
-    }
-}
-
 /// Explicit exit code 2 for THP-arm unavailability / verification failure
 /// (never a fallback or an unverified run).
 fn thp_die(msg: &str) -> ! {
@@ -295,7 +264,7 @@ pub(super) fn run_main() {
         a.len() >= 4,
         "usage: g1_wild_judge <scenario> <sefer|sefer_pool|sefer_cache512m|sefer_cache1g|sefer_cache2g|mi|sys> <seed> [scale]"
     );
-    let arm = select_arm(&a[2]);
+    let arm = arm::select_arm(&a[2]);
     // P316: counter baseline BEFORE the first allocator call of the run (the
     // workload below materializes the heap and publishes the requested THP
     // config; read-back + strict verification happen after the run, outside
@@ -414,6 +383,18 @@ pub(super) fn run_main() {
     }
     // Task #366: passive process-wide counter window — see realloc_diag.rs.
     let realloc_counters_pre = realloc_diag::counters_now();
+    // Task #371: passive slow-path counter snapshot right before the timer
+    // (zero placeholder for mi/sys; see slow_path_diag.rs).
+    let slow_path_pre = slow_path_diag::begin(arm);
+    // P404: tail-diagnostic baseline (D3 minflt + D6 host THP begin) taken
+    // here — AFTER the existing pre-run snapshots/counter baselines above,
+    // so the baseline minflt is not charged with any preparatory
+    // diagnostics — and immediately BEFORE the timer and the workload;
+    // no-op unless large_dense and G1_TAIL_DIAG=1. Mandatory Linux reads
+    // fail closed (exit 2). The returned flag is captured HERE, before the
+    // timer, so the post-timer sample placement below needs no state access
+    // after wall_ns (no lock that could contribute minflt to `final_frees`).
+    let p404_active = tail_diag::begin(&a[1]);
     let t = Instant::now();
     match a[1].as_str() {
         "grow64" => scenarios::grow_fixed(&mut run, 64, GIB * scale),
@@ -473,12 +454,34 @@ pub(super) fn run_main() {
     // readback/verification or diagnostics, so `wall_ns` measures only the
     // measured region.
     let wall_ns = t.elapsed().as_nanos();
+    // P316/P404: exactly ONE final sample AFTER the timer stops, at a
+    // location chosen by the flag captured BEFORE the timer from
+    // `tail_diag::begin` (no state access, no lock after wall_ns):
+    // - diagnostic ACTIVE (p404_active): the sample is taken IMMEDIATELY
+    //   here, before every other post-run diagnostic read, so the
+    //   `final_frees` D3 delta spans the teardown frees plus the post-timer
+    //   wall_ns/timer-stop bookkeeping and this immediately placed existing
+    //   P316 sample (including that sample's probe work); the stat read's
+    //   own self-effects at the D3 endpoint are not separately attributable;
+    //   no uniformity claim is made. It excludes the unrelated
+    //   realloc/lookup/large-cache/THP post-run diagnostics below;
+    // - diagnostic OFF: the sample stays at its EXACT original late
+    //   location (below, after `smaps::per_op`), so every pre-existing run
+    //   without `G1_TAIL_DIAG=1` keeps byte-identical sampled
+    //   `anon_huge_peak`/sampler behavior (zero-change baseline).
+    // No second sample exists in either case.
+    if p404_active {
+        scenarios::sample_smaps(&mut run);
+    }
     // Task #366: realloc-counter delta over [timer start, timer stop), fail-closed; non-Sefer arms report `null` — full semantics in realloc_diag.rs docs.
     let realloc_delta = if matches!(arm, Arm::Mi | Arm::Sys) {
         None
     } else {
         realloc_diag::delta_window(realloc_counters_pre)
     };
+    // Task #371: slow-path counter delta over the same window plus the
+    // fail-closed activation oracle (slow_path_diag.rs).
+    let slow_delta = slow_path_diag::finish(arm, &a[1], slow_path_pre);
     // Task #362: stop the diagnostic together with the timer, then take the
     // per-thread snapshot (read only after the timed run is stopped).
     #[cfg(feature = "bench-internals")]
@@ -530,10 +533,14 @@ pub(super) fn run_main() {
     )))]
     let auto_telemetry_json = String::new();
     let (ns, ns_raw, sampling_in_timer_ns) = smaps::per_op(wall_ns, run.ops);
-    // P316: one final sample AFTER the timer stops (the end state can be the
-    // peak, e.g. scenarios whose teardown is only the `free_all` above already
-    // sampled; this covers scenarios ending without a sampled teardown).
-    scenarios::sample_smaps(&mut run);
+    // P316: diagnostic-OFF runs keep the EXACT original late final-sample
+    // location (the end state can be the peak, e.g. scenarios whose teardown
+    // is only the `free_all` above already sampled; this covers scenarios
+    // ending without a sampled teardown). Diagnostic-ACTIVE runs already
+    // sampled immediately after the timer above; no second sample exists.
+    if !p404_active {
+        scenarios::sample_smaps(&mut run);
+    }
     // P316 THP verification is also strictly post-timer; mismatches fail closed.
     #[cfg(all(
         feature = "internals",
@@ -735,6 +742,11 @@ pub(super) fn run_main() {
             realloc_advice_applicable,
             wall_ns
         )
+    );
+    // Task #371: appended `slow_path_counters` object (one shared formatter).
+    let os = format!(
+        "{os},\"slow_path_counters\":{}",
+        slow_path_diag::counters_json(slow_delta)
     );
     let (user_ms, kernel_ms, faults) = cpu_and_faults();
     // Process CPU split and page faults at the end of the run (RET-1 / WG-1 fair axis).
@@ -939,8 +951,11 @@ pub(super) fn run_main() {
         feature = "alloc-decommit"
     ))]
     println!("RESULT faults={faults}");
+    // P404: appended tail_* keys only (empty string = diagnostic off, JSON
+    // bytes unchanged); the four tail_* fields are JSON null off Linux.
+    let tail_json = tail_diag::finish_json();
     println!(
-        "{{\"scenario\":\"{}\",\"arm\":\"{}\",\"seed\":{seed},\"scale\":{scale},\"ops\":{},\"ns_per_op\":{ns:.3},\"peak_rss\":{},\"end_rss\":{},\"checksum\":{},\"smaps_errors\":{},\"sampling_ns\":{sampling_in_timer_ns},\"ns_per_op_raw\":{ns_raw:.3}{os}}}",
+        "{{\"scenario\":\"{}\",\"arm\":\"{}\",\"seed\":{seed},\"scale\":{scale},\"ops\":{},\"ns_per_op\":{ns:.3},\"peak_rss\":{},\"end_rss\":{},\"checksum\":{},\"smaps_errors\":{},\"sampling_ns\":{sampling_in_timer_ns},\"ns_per_op_raw\":{ns_raw:.3}{os}{tail_json}}}",
         a[1],
         a[2],
         run.ops,

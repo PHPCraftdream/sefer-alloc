@@ -7,26 +7,26 @@ blanked, braces give the item path); G1's `crates/verify/ghost-lint` on `syn` re
 
 ## 1. Ordering sites
 
-896 calls that carry a memory ordering (atomic methods, fences, and wrappers such as
+920 calls that carry a memory ordering (atomic methods, fences, and wrappers such as
 `HeapSlot::cas_state` whose arguments name an ordering) in 111 files of `src/**` and
-`crates/**/src/**`; each is claimed by exactly one of 71 scopes.
+`crates/**/src/**`; each is claimed by exactly one of 72 scopes.
 
 | class | sites | of all sites |
 |---|---:|---:|
-| S | 13 | 13/896 |
-| cache | 10 | 10/896 |
-| counter | 322 | 322/896 |
-| ghost | 24 | 24/896 |
-| id | 9 | 9/896 |
-| kani | 1 | 1/896 |
-| lock-local | 40 | 40/896 |
-| non-atomic | 3 | 3/896 |
-| protocol | 254 | 254/896 |
-| test-hook | 213 | 213/896 |
-| twin | 7 | 7/896 |
-| **claimed** | **896** | 896/896 |
-| unclaimed | 0 | 0/896 |
-| claimed twice | 0 | 0/896 |
+| S | 13 | 13/920 |
+| cache | 10 | 10/920 |
+| counter | 333 | 333/920 |
+| ghost | 24 | 24/920 |
+| id | 9 | 9/920 |
+| kani | 1 | 1/920 |
+| lock-local | 40 | 40/920 |
+| non-atomic | 3 | 3/920 |
+| protocol | 254 | 254/920 |
+| test-hook | 226 | 226/920 |
+| twin | 7 | 7/920 |
+| **claimed** | **920** | 920/920 |
+| unclaimed | 0 | 0/920 |
+| claimed twice | 0 | 0/920 |
 
 Classes: `protocol` — the ordering is part of a cross-thread protocol (P-id in §2); `lock-local` —
 Relaxed under a lock, an owned pin or `&mut`; `counter` — statistics nobody synchronises on;
@@ -69,9 +69,10 @@ harness; `non-atomic` — named scanner false positives.
 | P25 | large-THP budget ledger (advised bytes, bounded CAS reserve) | none | 5 | 1 | 0 | — | yes: tests/loom_thp_ledger.rs compiles the production thp_budget_ledger.rs (#[path]) onto the concurrency atomics; oracles: racing 6 MiB reserves against an 8 MiB budget never hand out more than the budget (an unconditional fetch_add reserve fails this), grants are exact granule multiples, and the ledger is empty after every thread returns exactly its own grant | rules + actual-source model + integration tests | J13b |
 | P26 | large-THP deterministic control ordinal and diagnostic telemetry | none | 18 | 0 | 0 | — | no: this runtime uses process-wide core atomics; the deterministic selector is separately pure-tested, and no runtime model is claimed | rules + pure selector tests | J13b |
 | P343 | Stage B v1 runtime huge-page policy (two-bank seqlock, versioned snapshot) | none | 29 | 1 | 0 | — | yes: tests/loom_thp_policy_bank.rs compiles the production thp_policy_cell.rs (#[path]) onto the concurrency atomics; oracles: a reader never observes a hybrid (Words always matches its own version's words), a stale reader over a reused bank recovers a coherent older snapshot or reports Contended, versions are consecutive and never wrap, and the model terminates under every interleaving | rules + actual-source model + integration tests | StageB |
+| P395 | P371 small slow-path callsite-event diagnostics (P395 §5.1 L2 cursor event-rate measurement) | none | 11 | 0 | 0 | — | no Loom model: independent wrapping Relaxed diagnostics with no cross-word protocol; the scalar event matrix is exercised by tests/p371_slow_path_counters.rs, not by a whole-runtime model | rules + integration-test pinning of the positional counter matrix; measurement-only (P395 §5.1), no performance acceptance claimed | P371 |
 
-Shadow-model protocols (class contains S): 14 of 31, each with a decision.
-Protocols with neither a loom nor a shadow model: P332, P28, P20, P26 (4 of 31).
+Shadow-model protocols (class contains S): 14 of 32, each with a decision.
+Protocols with neither a loom nor a shadow model: P332, P28, P20, P26, P395 (5 of 32).
 
 ## 3. Invariants and prod places
 
@@ -417,6 +418,17 @@ Prod: `crates/core/sefer-policy/src/policy/large_thp_runtime/state/runtime_polic
 
 Decision: **rules + actual-source model + integration tests** — Task #343 Stage B v1: R1 pins all ordering/count sites, including the writer Release fence. R1 cannot assert relative source order between distinct operations; descriptor-after-complete-bank is asserted by the actual-source Loom no-hybrid oracle, not a false R1 mutant. The no-callback rule holds by construction. Behaviour is covered by tests/huge_page_policy_runtime.rs and tests/loom_thp_policy_bank.rs
 
+### P395 — P371 small slow-path callsite-event diagnostics (P395 §5.1 L2 cursor event-rate measurement)
+
+Prod: `crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small/find_segment/class_cursor.rs::pop_from_class_cursor`, `crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small/find_segment/class_cursor.rs::batch_drain_from_class_cursor`, `crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small_magazine.rs::refill_class_bump_impl`, `crates/core/sefer-alloc-core/src/alloc_core/alloc_core/counters.rs::note_p371_forced_rescue`, `src/global/sefer_alloc/realloc_diag.rs::dbg_slow_path_counters`.
+
+- I1 every P371 counter is an independent wrapping Relaxed AtomicU64 event population: exactly one fetch_add per decision-graph edge crossing, never gating allocator behavior and never read by production logic
+- I2 the scalar events are mutually exclusive per probe (hit_alloc_completed | miss_then_discovery_scalar | miss_scalar_error_propagated | no_cursor_then_discovery_scalar); the magazine counters are SEPARATE event populations counted per OCCURRENCE, not per refill, and fire ONLY for MAG-issue_state refills (issue_state == StateByte::MAG; the batch-API LIVE refill arm never creates a P371 magazine event): the refill window ACCUMULATES pending hit and miss EVENT COUNTS, so hit_followed_by_discovery and miss_then_discovery_magazine can BOTH fire in one refill and count EVERY cursor hit/miss that precedes the discovery tally (hit → later cursor-present miss → discovery); miss_short_refill (Err, no discovery) can co-occur with hit_refill_completed via the refill-exit Drop (which adds every still-pending hit; pending misses without a discovery tally are discarded); no_cursor_then_discovery_magazine excludes the cursor-present cohorts; no fraction is derivable and none is computed
+- I3 the forced-rescue counter is bumped at the production direct callsites via note_p371_forced_rescue, OUTSIDE the counted find_segment_with_free wrapper, and never at the directory_diag test hook
+- I4 the accessor dbg_slow_path_counters is a passive read of the process-global atomics (13 Relaxed loads, positional order pinned by tests/p371_slow_path_counters.rs); no TLS, no heap binding, no reset API
+
+Decision: **rules + integration-test pinning of the positional counter matrix; measurement-only (P395 §5.1), no performance acceptance claimed** — Task #371 instruments the P395 §5.1 small slow-path decision points with bench-internals-only Relaxed event counters; Relaxed because the counters publish nothing and never gate allocator behavior.
+
 ## 4. Scopes
 
 | scope | class | protocol | sites | reason |
@@ -467,7 +479,7 @@ Decision: **rules + actual-source model + integration tests** — Task #343 Stag
 | `P20/maintenance-service` | protocol | P20 | 6 | service state + pass counter used as a wait condition |
 | `P21/exact-shard` | protocol | P21 | 7 | shard lock + live hint |
 | `hook/maintenance-service` | test-hook | — | 7 | fault/pause injection and test observers (FAIL_START swap is armed only by fail_next_start_for_test) |
-| `hook/test-fns` | test-hook | — | 186 | dbg_*/for_test/internals-only hooks |
+| `hook/test-fns` | test-hook | — | 199 | dbg_*/for_test/internals-only hooks |
 | `hook/inject-flags` | test-hook | — | 16 | fault-injection / test-control flags |
 | `cache/page-size` | cache | — | 4 | idempotent cache of a process constant; Relaxed: every writer stores the same value |
 | `cache/process-exit` | cache | — | 2 | resolved function pointer cache (windows); Relaxed: idempotent |
@@ -492,3 +504,4 @@ Decision: **rules + actual-source model + integration tests** — Task #343 Stag
 | `P343/policy-cell` | protocol | P343 | 26 | Stage B v1 runtime policy cell: writer-lock CAS/unlock, odd/even seq Release window, Relaxed words/version, Release descriptor publish, Acquire descriptor read, Acquire seq read, Relaxed revalidation, Acquire fence |
 | `P343/version-probe` | protocol | P343 | 1 | one Relaxed probe of the published version for the Auto stale-observation check; a stale version only over-declines (conservative), never admits |
 | `P343/stale-diagnostics` | protocol | P343 | 2 | independent wrapping diagnostic counter for Auto observations declined because their saved policy version differs from the current one; never gates allocator behavior |
+| `P395/slow-path-diag-counters` | counter | P395 | 11 | task #371 P371 small slow-path event counters (P395 §5.1): one Relaxed fetch_add per decision-graph edge at its callsite plus the passive Relaxed accessor loads; never gate allocator behavior, publish nothing, no coherent snapshot; P395 owns them so counter/statics excludes P371_* |

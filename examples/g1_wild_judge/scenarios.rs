@@ -15,6 +15,10 @@ pub(super) fn sample_smaps(run: &mut Run) {
     if super::smaps::sample() {
         run.smaps_errors += 1;
     }
+    // P404: consumes a pending boundary tag at EXACTLY this existing call
+    // site (no new sampling points); a strict no-op unless the diagnostic
+    // is active (large_dense + G1_TAIL_DIAG=1) and a tag was armed.
+    super::tail_diag::on_boundary();
 }
 
 /// 4 KiB page step of `large_dense` and `vecgrow` (one deterministic byte per
@@ -258,10 +262,19 @@ pub(super) fn large_dense(run: &mut Run, r: &mut Rng, scale: f64) {
         touch_pages(run, p, 0, s);
         v.push((p, s));
     }
+    // P404: arm the `initial_wave` tag for the EXISTING post-fill sampler
+    // call (no new sampling point).
+    super::tail_diag::tag_next_initial_wave();
     sample_smaps(run);
     for k in 0..(5_000.0 * scale) as usize {
-        // P316: sample every 1000 replacements of the large wave.
+        // P316: sample every 1000 replacements of the large wave. P404 arms
+        // a `replacement_{k}` tag only for positive multiples of 1000 — the
+        // k=0 sampler call consumes NO tag and NO diagnostic read happens
+        // there (the P316 sample itself remains).
         if k % 1000 == 0 {
+            if k > 0 {
+                super::tail_diag::tag_next_replacement(k as u64);
+            }
             sample_smaps(run);
         }
         let k2 = r.below(v.len());
@@ -271,6 +284,9 @@ pub(super) fn large_dense(run: &mut Run, r: &mut Rng, scale: f64) {
         touch_pages(run, p, 0, s);
         v[k2] = (p, s);
     }
+    // P404: arm the `live_peak` tag for the `free_all` sampler call, which
+    // runs BEFORE any free — the peak-live-set census point.
+    super::tail_diag::tag_next_live_peak();
     free_all(run, v);
 }
 
