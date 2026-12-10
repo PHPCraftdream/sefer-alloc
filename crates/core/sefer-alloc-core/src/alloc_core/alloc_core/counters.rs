@@ -121,6 +121,64 @@ pub static B4_CURSOR_HITS: core::sync::atomic::AtomicU64 = core::sync::atomic::A
 #[doc(hidden)]
 pub static B4_CURSOR_MISSES: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
 
+// ── P371 slow-path decision-point events (P395 §5.1; Relaxed, bench-only) ──
+/// P371: scalar cursor probe served the alloc with no discovery call.
+#[cfg(feature = "bench-internals")]
+pub static P371_CURSOR_HIT_ALLOC_COMPLETED: core::sync::atomic::AtomicU64 =
+    core::sync::atomic::AtomicU64::new(0);
+/// P371: magazine cursor hit and the refill finished with no later discovery.
+#[cfg(feature = "bench-internals")]
+pub static P371_CURSOR_HIT_REFILL_COMPLETED: core::sync::atomic::AtomicU64 =
+    core::sync::atomic::AtomicU64::new(0);
+/// P371: magazine cursor hit, discovery still invoked later in the SAME refill.
+#[cfg(feature = "bench-internals")]
+pub static P371_CURSOR_HIT_FOLLOWED_BY_DISCOVERY: core::sync::atomic::AtomicU64 =
+    core::sync::atomic::AtomicU64::new(0);
+/// P371: scalar cursor-present miss whose `Ok(None)` fell into discovery.
+#[cfg(feature = "bench-internals")]
+pub static P371_CURSOR_MISS_THEN_DISCOVERY_SCALAR: core::sync::atomic::AtomicU64 =
+    core::sync::atomic::AtomicU64::new(0);
+/// P371: magazine cursor-present miss whose empty drain fell into discovery.
+#[cfg(feature = "bench-internals")]
+pub static P371_CURSOR_MISS_THEN_DISCOVERY_MAGAZINE: core::sync::atomic::AtomicU64 =
+    core::sync::atomic::AtomicU64::new(0);
+/// P371: magazine `Err(())` short refill (`return filled`, no scan).
+#[cfg(feature = "bench-internals")]
+pub static P371_CURSOR_MISS_SHORT_REFILL: core::sync::atomic::AtomicU64 =
+    core::sync::atomic::AtomicU64::new(0);
+/// P371: scalar `Err(())` propagated with NO discovery call (not the magazine short refill).
+#[cfg(feature = "bench-internals")]
+pub static P371_CURSOR_MISS_SCALAR_ERROR_PROPAGATED: core::sync::atomic::AtomicU64 =
+    core::sync::atomic::AtomicU64::new(0);
+/// P371: scalar no-cursor fast path (not counted by hits or misses).
+#[cfg(feature = "bench-internals")]
+pub static P371_NO_CURSOR_THEN_DISCOVERY_SCALAR: core::sync::atomic::AtomicU64 =
+    core::sync::atomic::AtomicU64::new(0);
+/// P371: magazine no-cursor fast path (not counted by hits or misses).
+#[cfg(feature = "bench-internals")]
+pub static P371_NO_CURSOR_THEN_DISCOVERY_MAGAZINE: core::sync::atomic::AtomicU64 =
+    core::sync::atomic::AtomicU64::new(0);
+/// P371: direct `find_segment_with_free_forced` rescue calls outside the counted wrapper.
+#[cfg(feature = "bench-internals")]
+pub static P371_FIND_IMPL_FORCED_RESCUE_CALLS: core::sync::atomic::AtomicU64 =
+    core::sync::atomic::AtomicU64::new(0);
+
+/// P371 refill cursor-event window: pending hit/miss EVENT COUNTS (u64), ACCUMULATIVE across
+/// refill iterations (field writes only). Each counter is bounded by the arbitrary-`out`-slice
+/// length of the refill paths (incl. test/internals callers; `<= isize::MAX` on supported
+/// <=64-bit targets), so `u64` cannot overflow; the exit Drop adds pending hits (misses are
+/// discarded); Err short-refill keeps hits; discovery adds EACH pending count.
+#[doc(hidden)]
+#[derive(Default)]
+#[cfg(feature = "bench-internals")]
+pub struct P371MagCursorWindow(pub u64, pub u64);
+
+/// P371: one direct forced-rescue call at a production callsite, outside the counted wrapper.
+#[cfg(feature = "bench-internals")]
+pub fn note_p371_forced_rescue() {
+    P371_FIND_IMPL_FORCED_RESCUE_CALLS.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+}
+
 /// Completed Large terminal obligations, including cache admission or release.
 /// Cross-crate boundary (P2.2): read by the root crate's
 /// `global/sefer_alloc/diag.rs` aggregator through the re-exported module tree.

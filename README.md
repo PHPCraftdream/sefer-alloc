@@ -879,7 +879,7 @@ safe protocol and re-export layer over `proc-memstat`.
 | [`crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small/find_segment/scan_directory.rs`](crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small/find_segment/scan_directory.rs) | 1 | `scan_directory_candidates` — calls the `unsafe fn`s `os::read_directory_node_bucket` / `os::read_directory_class_words` (R17-2, task #319) and reads only the initialised, high-water-bounded prefix of the by-value word copy (P265, task #229). |
 | [`crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small/reserve.rs`](crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small/reserve.rs) | 5 | Small reservation metadata access, including terminal initialization before any block is issued or either word is exposed. |
 | [`crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small_diag.rs`](crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small_diag.rs) | 9 | `dbg_corrupt_freelist_head_next` / `dbg_drain_freelist_batch` / `dbg_state_bytes_for` / `dbg_payload_start_for` — `unsafe fn` declarations (the two former bitmap-dump hooks were removed with the B4 dead bitmaps; `dbg_state_bytes_for` is the state-byte successor) Direct Small metadata and state-array probes. |
-| [`crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small_magazine.rs`](crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small_magazine.rs) | 8 | `flush_class` test boundary and `flush_class_internal` crate-private production implementation; both are `unsafe fn` boundaries with caller-pointer contracts. Direct refill/flush metadata and state updates. |
+| [`crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small_magazine.rs`](crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small_magazine.rs) | 8 | `flush_class` test boundary and `flush_class_internal` crate-private production implementation; both are `unsafe fn` boundaries with caller-pointer contracts. Direct refill/flush metadata and state updates. Task #371 adds the same facade-removal attribute on the single `refill_class_bump_impl` refill fn (no diagnostic split; the P371 window state is cfg `bench-internals`-only). |
 | [`crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small_pool/alloc_core_small_pool_impl.rs`](crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small_pool/alloc_core_small_pool_impl.rs) | 28 | Small pool and reclaim metadata, including exclusive link repair and mapped neighbor access. |
 | [`crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small_pool/adaptive.rs`](crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small_pool/adaptive.rs) | 1 | Adaptive small-pool metadata and policy; scoped unsafe access. |
 | [`crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small_pool/decommit.rs`](crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small_pool/decommit.rs) | 3 | `dbg_force_decommit_retain_for` (R29-8, task #439, gated `bench-internals`) — `unsafe fn` boundary: decommits a caller-pointer's segment payload via `decommit_empty_segment_impl` with NO `live_count` check, so the `live_count == 0` precondition lives in the `# Safety` contract, not the body Direct mapped decommit-status probe. Task #256 follow-up: the §4.7 retained-leg call to the now-`unsafe fn` `SegmentTable::reset_small_sidecar_for_decommit` carries a localized `#[allow(unsafe_code)]` + `// SAFETY:` proof (hook owner-root / live base / `live_count == 0`). |
@@ -1666,7 +1666,7 @@ acceptance; the historical throughput tables above are not a fresh GO verdict.
 ## Verification evidence
 
 This is a verification-first project, but the terminal-sidecar snapshot still
-needs its acceptance run. The present tree contains **541 integration test files**,
+needs its acceptance run. The present tree contains **542 integration test files**,
 **113 example binaries**, **35 benches**, and **29 root Loom models**
 in `tests/`, plus two member-crate
 real-type suites; **3 libFuzzer targets** in `fuzz/`
@@ -1676,7 +1676,7 @@ and support modules. Nested helpers and fixtures are not separate integration ta
 
 | Tool | What it proves | Where in repo |
 |---|---|---|
-| Unit / integration tests | Construction, edge cases, end-to-end behaviour | `tests/*.rs` (541 files) |
+| Unit / integration tests | Construction, edge cases, end-to-end behaviour | `tests/*.rs` (542 files) |
 | Examples | Executable soak, burn-in, RSS, and macro verification harnesses | `examples/*.rs` (113 files) |
 | Benches | Reproducible performance and gate harnesses | `benches/*.rs` (35 files) |
 | `proptest` differential | Op-stream agreement with a reference model (M1–M4) | `tests/alloc_core_differential.rs`, `tests/differential.rs` |

@@ -159,15 +159,16 @@ impl AllocCore {
                 // R9-8 (task #230): rescue scan before surfacing OOM. The
                 // directory-trust fast path (R8-2) may have wrongly cleared a
                 // bit for `class_idx`, hiding a real free block and leading us
-                // here to a spurious carve that just OOM'd (table full or OS
-                // reservation failure). Run ONE forced O(S) scan ignoring the
-                // directory-trust: if it finds a segment the directory missed,
-                // self-heal the bit (inside the scan) and serve that block
-                // instead of OOMing. Gated on the directory feature + a
-                // materialised sidecar (otherwise there was no directory-trust
-                // hazard to begin with — the normal path already scanned).
+                // here to a spurious carve that just OOM'd. Run ONE forced O(S)
+                // scan ignoring the directory-trust: if it finds a segment the
+                // directory missed, self-heal the bit (inside the scan) and
+                // serve that block instead of OOMing. Gated on the directory
+                // feature + a materialised sidecar (otherwise there was no
+                // directory-trust hazard — the normal path already scanned).
                 #[cfg(all(feature = "alloc-segment-directory", not(feature = "numa-aware")))]
                 if !self.directory_sidecar.is_null() || self.ingress_armed() {
+                    #[cfg(feature = "bench-internals")]
+                    crate::alloc_core::alloc_core::counters::note_p371_forced_rescue();
                     if let Some(seg) = self.find_segment_with_free_forced(class_idx) {
                         #[cfg(feature = "alloc-stats")]
                         directory_stats::directory_rescue_oom_avoided()
@@ -264,10 +265,11 @@ impl AllocCore {
             }
             None => {
                 // R9-8 rescue scan (mirrors `alloc_small`'s identical arm):
-                // any block served here comes from a free-list pop — never
-                // virgin.
+                // any block served here comes from a free-list pop — never virgin.
                 #[cfg(all(feature = "alloc-segment-directory", not(feature = "numa-aware")))]
                 if !self.directory_sidecar.is_null() || self.ingress_armed() {
+                    #[cfg(feature = "bench-internals")]
+                    crate::alloc_core::alloc_core::counters::note_p371_forced_rescue();
                     if let Some(seg) = self.find_segment_with_free_forced(class_idx) {
                         #[cfg(feature = "alloc-stats")]
                         directory_stats::directory_rescue_oom_avoided()
