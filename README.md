@@ -295,6 +295,59 @@ not a free lunch on any one of them:
   explicitly per heap if that total is more than your deployment can
   afford.
 
+**P381 Large-cache treatments (judge recipes, not profiles).** `cache512m`,
+`cache1g`, and `cache2g` are judge configuration recipes, not added `Profile`
+enum values. Each sets budget = headroom to 512 MiB, 1 GiB, or 2 GiB per heap;
+`budget_bytes` is the hard per-heap admission ceiling and `headroom_bytes` is
+the decay target/floor. Decay is 1000 bp / 1000 ms, reuse is 2, and all other
+settings are unchanged. Configure one with
+`LargeCacheConfig::new().budget_bytes(cap).headroom_bytes(cap)` and
+`SeferAlloc::with_config(CONFIG)`. This snippet changes only the Large-cache
+configuration; it does NOT recreate the P381 judge's Small-pool configuration,
+which is separately set in `examples/g1_wild_judge/arm.rs:44-85`. Cache config
+composes independently with THP controls; choosing a profile alone does not
+change THP settings (see
+[How to choose a threshold for your workload](#how-to-choose-a-threshold-for-your-workload)
+— a section being added by a
+parallel documentation change).
+
+P381 readback: adaptive base `b` had effective budget null, saved budget
+256 MiB, resolved headroom 256 MiB, and 56 total slots. Treatment totals were
+`cache512m` 56 (8+48), `cache1g` 104 (8+96), and `cache2g` 192 (8+184);
+these readbacks are observed in both P381 `large` and `large_dense` records; they are not a universal slot-count guarantee.
+For `large_dense` time (n=10), each ratio is treatment ns/op (numerator)
+divided by baseline (`b` or `mi`) ns/op (denominator): `cache1g/b` 0.850913
+[0.811337, 0.892421], `cache2g/b` 0.800963 [0.755395, 0.849280];
+`cache512m/b` was 1.007497 [0.982801, 1.032814], no dense gain. Against
+mimalloc, `cache1g/mi` was 2.457663 [2.253461, 2.680370] and `cache2g/mi`
+2.313393 [2.126073, 2.517218] — still not parity.
+
+The P381 `large` scenario also showed local timing passes for `cache1g` and
+`cache2g`: treatment ns/op (numerator) divided by `b` ns/op (denominator) was
+0.882972 and 0.817549, respectively (n=10); these results are scenario-local,
+not general (see [`P381_DENSE_LARGE_PARITY_RESULTS.md`](docs/perf/P381_DENSE_LARGE_PARITY_RESULTS.md)).
+
+For `large_dense`, `b` median peak/end RSS was 1944.170/567.670 MiB;
+`cache512m` median peak/end RSS was 1908.260/491.861 MiB, lower than `b`:
+peak/b ratio = 0.981529 (1908.260/1944.170), delta −35.910 MiB;
+end/b ratio = 0.866457 (491.861/567.670), delta −75.809 MiB.
+`cache1g` was 1961.498/1012.234 MiB (peak ratio 1.008913 =
+1961.498/1944.170, +17.328 MiB; end ratio 1.783139 = 1012.234/567.670,
++444.564 MiB); `cache2g` was 1961.570/1961.570 MiB (peak ratio 1.008950 =
+1961.570/1944.170, +17.400 MiB; end ratio 3.455477 =
+1961.570/567.670, +1393.900 MiB). Neither breaches the peak rule
+(ratio >1.10 AND delta >64 MiB); end RSS is separate retention, not that
+peak guard.
+
+Owner perspective, not a P381 causal finding: the biggest time losses can
+come from getting memory from the OS and returning it. Retaining an appropriate
+cache working set can avoid repeated OS round trips and help repeated dense
+Large turnover, at a memory cost; choose the balance for your own program.
+P381 is direct-call (not `#[global_allocator]`), Linux hosted, one host per
+scenario, scale 1 / seed 1, n=10; it supports no generalization or causal
+claims. See [`P381_DENSE_LARGE_PARITY_RESULTS.md`](docs/perf/P381_DENSE_LARGE_PARITY_RESULTS.md)
+and its generated tables.
+
 Full evidence trail: `docs/perf/OPEN_ITEMS.md` item 30.
 
 Every number above is cited, not invented — see the linked gate reports for
