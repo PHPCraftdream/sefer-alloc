@@ -115,10 +115,12 @@ jobs:
                 echo "expected exactly 1 JSON object: rep=$rep arm=$arm" | tee -a "$OUT/failures.txt"
                 continue
               fi
-              if ! grep -a '^{' "$OUT/one.out" \
-                   | sed "s/^{/{\"rep\":$rep,/" \
-                   | jq -e -c '(.peak_rss|type)=="number" and .peak_rss>0 and ((.realloc_counters|type)=="object" or .realloc_counters==null)' \
-                   >> "$OUT/raw.jsonl"; then
+              rec=$(grep -a '^{' "$OUT/one.out" | sed "s/^{/{\"rep\":$rep,/")
+              if printf '%s\n' "$rec" \
+                   | jq -e '(.peak_rss|type)=="number" and .peak_rss>0 and ((.realloc_counters|type)=="object" or .realloc_counters==null)' \
+                   >/dev/null; then
+                printf '%s\n' "$rec" >> "$OUT/raw.jsonl"
+              else
                 fails=$((fails + 1))
                 echo "invalid JSON record: rep=$rep arm=$arm" | tee -a "$OUT/failures.txt"
               fi
