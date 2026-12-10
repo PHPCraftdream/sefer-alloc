@@ -8,8 +8,8 @@ name: p405-realloc-time-slot
 # the same features for all arms ("production internals bench-internals" —
 # times include instrumentation overhead; nothing here is uninstrumented
 # performance), ONE binary used for all three arms in rotation on the same
-# host. Arms: sefer (default, no flag), sefer_rm1, mi. 30 paired repetitions
-# per job (90 measured records) plus one smoke per arm (3 smokes).
+# host. Arms: sefer (default, no flag), sefer_rm1, mi. 40 paired repetitions
+# per job (120 measured records) plus one smoke per arm (3 smokes).
 #
 # Owner criteria (numbers and flags only; the decision is the owner's):
 #   - sefer/mi paired 95% interval upper bound <= 1.10 on realloc_x2_warm and
@@ -22,10 +22,12 @@ name: p405-realloc-time-slot
 # Fail closed everywhere: wrong record counts, missing arms, JSON schema
 # violations, or any deterministic-oracle mismatch fails the job.
 #
-# Repeat count 30 is decision-oriented and NOT claimed validated powered:
-# the P366 per-cell raw records (5/cell) needed for the log-SD power
-# evaluation are not available in this checkout, so no power number is
-# claimed anywhere.
+# Repeat count 40 is chosen from the merged P366 raw records' planning
+# power estimate (docs/perf/p405/p405_power_estimate.py): on the
+# decision-critical realloc_x2_warm sefer/mi pair h30 = 0.1005 exceeds
+# ln(1.10) = 0.0953 while h40 = 0.0861 falls below it (df 39,
+# tcrit 2.022691). Rough planning estimate only (5 records per cell, each
+# cell on a different host); the n=40 slot evaluation is authoritative.
 
 on:
   workflow_dispatch:
@@ -35,7 +37,7 @@ permissions:
 
 jobs:
   p405:
-    name: "P405 ${{ matrix.scenario }} (draft, 30 paired reps, 3 arms)"
+    name: "P405 ${{ matrix.scenario }} (draft, 40 paired reps, 3 arms)"
     runs-on: ubuntu-latest
     timeout-minutes: 120
     strategy:
@@ -84,7 +86,7 @@ jobs:
             grep -a '^{' "$OUT/smoke-one.out" | tee -a "$OUT/smoke.jsonl" \
               | jq -e --arg arm "$arm" '(.arm == $arm) and (.scenario == env.SCENARIO) and ((.peak_rss|type)=="number") and (.peak_rss>0)' >/dev/null
           done
-      - name: Paired rotation (30 repetitions x 3 arms, one binary)
+      - name: Paired rotation (40 repetitions x 3 arms, one binary)
         run: |
           set -uo pipefail
           B="$OUT/bin/judge"
@@ -97,7 +99,7 @@ jobs:
           esac
           fails=0
           : > "$OUT/raw.jsonl"
-          for rep in $(seq 1 30); do
+          for rep in $(seq 1 40); do
             for k in 0 1 2; do
               arm=${arms[$(( (rep + si + k) % 3 ))]}
               if ! "$B" "$SCENARIO" "$arm" "$((rep * 7 + 3))" 1 > "$OUT/one.out" 2> "$OUT/one.err"; then
@@ -144,15 +146,15 @@ jobs:
 
           with open(raw, encoding="utf-8") as f:
               recs = [json.loads(ln) for ln in f if ln.strip()]
-          if len(recs) != 90:
-              die(f"expected exactly 90 records, got {len(recs)}")
+          if len(recs) != 120:
+              die(f"expected exactly 120 records, got {len(recs)}")
           by = {}
           for r in recs:
               key = (r.get("rep"), r.get("arm"))
               if key in by:
                   die(f"duplicate record rep={key[0]} arm={key[1]}")
               by[key] = r
-              if not isinstance(r.get("rep"), int) or not 1 <= r["rep"] <= 30:
+              if not isinstance(r.get("rep"), int) or not 1 <= r["rep"] <= 40:
                   die(f"bad rep field: {r.get('rep')!r}")
               if r.get("arm") not in ARMS:
                   die(f"bad arm field: {r.get('arm')!r}")
@@ -198,12 +200,14 @@ jobs:
               else:
                   # Sefer arms: the eight call/move counters are always
                   # numeric/nonnegative; realloc_advice_attempts is NULLABLE
-                  # (null when advice is not applicable/unavailable —
-                  # ordinary sefer in every scenario and sefer_rm1 on
-                  # realloc_x1p25), but when present it must be a
-                  # nonnegative number. The attempts KEY itself is required
-                  # even when its value is null (the compiled template emits
-                  # it explicitly; a missing key is a schema violation).
+                  # only on ordinary sefer (all scenarios, null per the
+                  # merged P366 records). On sefer_rm1 over realloc_x1p25 the
+                  # merged P366 records carry the NUMBER 0 (advice not
+                  # applicable, zero attempts, non-evidential), NOT null.
+                  # When present the value must be a nonnegative number. The
+                  # attempts KEY itself is always required (the compiled
+                  # template emits it explicitly; a missing key is a schema
+                  # violation).
                   for k in COUNTERS:
                       v = rc.get(k)
                       if v is None or not isinstance(v, (int, float)) or isinstance(v, bool) or v < 0:
@@ -236,22 +240,25 @@ jobs:
                       if rc["realloc_advice_applicable"] is not True or rc["realloc_advice_attempts"] != 1:
                           die(f"rep={r['rep']}: sefer_rm1 x2 oracle expects applicable advice with exactly 1 attempt")
                   else:
-                      # Ordinary sefer (all scenarios) and sefer_rm1 on the
-                      # x1.25 chain sit below the advice minimum: the judge
-                      # emits applicable=false AND advice attempts null there
-                      # (realloc_diag.rs returns null attempts whenever advice
-                      # is not applicable/unavailable).
+                      # Ordinary sefer (all scenarios) sits below the advice
+                      # minimum: applicable=false AND attempts null. sefer_rm1
+                      # on the x1.25 chain: applicable=false AND attempts
+                      # EXACTLY 0 (number, per the merged P366 records — not
+                      # null, and not activation evidence either way).
                       if rc["realloc_advice_applicable"] is not False:
                           die(f"rep={r['rep']} arm={r['arm']}: realloc_advice_applicable must be false for {scenario}")
-                      if rc.get("realloc_advice_attempts") is not None:
-                          die(f"rep={r['rep']} arm={r['arm']}: realloc_advice_attempts must be null when advice is not applicable, got {rc['realloc_advice_attempts']!r}")
-          for rep in range(1, 31):
+                      if r["arm"] == "sefer_rm1" and scenario == "realloc_x1p25":
+                          if rc["realloc_advice_attempts"] != 0:
+                              die(f"rep={r['rep']}: sefer_rm1 x1p25 oracle expects realloc_advice_attempts exactly 0 (merged P366 value), got {rc['realloc_advice_attempts']!r}")
+                      elif rc.get("realloc_advice_attempts") is not None:
+                          die(f"rep={r['rep']} arm={r['arm']}: realloc_advice_attempts must be null on ordinary sefer, got {rc['realloc_advice_attempts']!r}")
+          for rep in range(1, 41):
               for arm in ARMS:
                   if (rep, arm) not in by:
                       die(f"missing record rep={rep} arm={arm}")
-          print(f"validation ok: 90 records, scenario={scenario}, all arms/reps present, oracle passed")
+          print(f"validation ok: 120 records, scenario={scenario}, all arms/reps present, oracle passed")
           PYVAL
-      - name: Reduce (paired geometric-mean ratios, t 95% df29, medians, RSS guard)
+      - name: Reduce (paired geometric-mean ratios, t 95% df39, medians, RSS guard)
         run: |
           set -euo pipefail
           python3 -B -I - "$OUT/raw.jsonl" "$OUT/p405_summary.md" "$SCENARIO" <<'PYRED'
@@ -259,7 +266,7 @@ jobs:
 
           raw, outp, scenario = sys.argv[1], sys.argv[2], sys.argv[3]
           ARMS = ["sefer", "sefer_rm1", "mi"]
-          TCRIT = 2.045230  # two-sided 95% Student-t, df = 29 (n = 30 pairs)
+          TCRIT = 2.022691  # two-sided 95% Student-t, df = 39 (n = 40 pairs)
           MIB = 1024 * 1024
 
           recs = [json.loads(ln) for ln in open(raw, encoding="utf-8") if ln.strip()]
@@ -268,7 +275,7 @@ jobs:
           for r in recs:
               by[(r["rep"], r["arm"])] = r
           n = len(reps)
-          assert n == 30 and len(recs) == 90, (n, len(recs))
+          assert n == 40 and len(recs) == 120, (n, len(recs))
 
           def wall(arm):
               # realloc_wall_ns is present for every arm: one bench-internals
@@ -292,9 +299,9 @@ jobs:
 
           sefer_rss = med("sefer", "peak_rss")
           lines = [
-              f"# P405 job summary: scenario `{scenario}` (30 paired repetitions, one host, one binary)",
+              f"# P405 job summary: scenario `{scenario}` (40 paired repetitions, one host, one binary)",
               "",
-              "Paired per-rep log-ratio geometric mean with Student-t 95% interval (df = 29, tcrit = 2.045230).",
+              "Paired per-rep log-ratio geometric mean with Student-t 95% interval (df = 39, tcrit = 2.022691).",
               "Times include bench-internals instrumentation overhead; not uninstrumented performance.",
               "The reducer prints numbers and flags only; the decision is the owner's.",
               "",
