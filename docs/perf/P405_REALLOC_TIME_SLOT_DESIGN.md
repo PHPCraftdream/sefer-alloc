@@ -1,6 +1,29 @@
 # P405 — Realloc-time slot design (docs-only preregistration)
 
-Status: **DRAFT preregistration; no P405 measurements yet.** The P366 raw
+Status: **executed preregistration** — the P405 slot ran. Run 1
+(`48441308927`, slot commit `2da4f1c03feabd9469e3111f725aec6182978d56`) was
+defective and produced no preserved artifacts (capture defect; see the
+defect log in the results report). Run 2 (`48442638932`, slot commit
+`0377bfb91e4cb9b2dbbb7e6f6e766ca0d23fbcc8`, main base
+`b44038df9c647745af34aedd2d73b398cd998c4e`, manual dispatch on a temporary
+branch as supplied) is the completed run; its results are reported in
+`docs/perf/P405_REALLOC_TIME_SLOT_RESULTS.md` (the current result report).
+The design text below is the preregistered content and is kept as-written.
+**Reading rule: every pre-run status statement below ("no P405 measurements
+yet", "no P405 slot run exists", "preregisters procedures and criteria
+only", "DRAFT", and similar) is FROZEN HISTORICAL PREREGISTRATION LANGUAGE
+— the state as of dispatch — and is NOT the current state.** The slot has
+since run (run 2, `48442638932`); the current state is the results report
+`docs/perf/P405_REALLOC_TIME_SLOT_RESULTS.md` and card 161 of
+`docs/perf/OPEN_ITEMS.md`. The text below also carries the design's
+schema note naming a nonexistent root `elapsed_ns` — that was an
+ERRONEOUS preregistration schema requirement (the executed records carry
+no such field); the slot validator was fixed post-run (see the results
+report's defect log), and the preregistered embedded reducer, extracted
+verbatim and run unchanged, passes on the real records. For historical
+context, before the slot was
+dispatched this document read: **DRAFT preregistration; no P405 measurements
+yet.** The P366 raw
 records (5 per cell, 9 cells) are merged and support the planning power
 estimate in §2b, but no P405 slot run exists. This document and
 `docs/perf/p405/p405_slot.yml` preregister procedures and criteria only; the
