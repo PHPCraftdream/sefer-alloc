@@ -1,0 +1,50 @@
+metric,H1_fresh,H1_bceiling,H1_cache1g,H1_cache2g,H1U_fresh,H1U_bceiling,H1U_cache1g,H1U_cache2g,H2_fresh,H2_bceiling,H2_cache1g,H2_cache2g,H3_fresh,H3_bceiling,H3_cache1g,H3_cache2g
+large_allocations_modeled,4040,4040,4040,4040,4040,4040,4040,4040,4040,4040,4040,4040,4040,4040,4040,4040
+small_requests_unmodeled,1147,1147,1147,1147,1147,1147,1147,1147,1147,1147,1147,1147,1147,1147,1147,1147
+small_touched_bytes_unmodeled,163213312,163213312,163213312,163213312,163213312,163213312,163213312,163213312,163213312,163213312,163213312,163213312,163213312,163213312,163213312,163213312
+wave_blocks_N,187,187,187,187,187,187,187,187,187,187,187,187,187,187,187,187
+ops,10374,10374,10374,10374,10374,10374,10374,10374,10374,10374,10374,10374,10374,10374,10374,10374
+fault_events_idealized_large_route,1931939,182475,182475,182475,1643317,136564,136564,136564,1643317,136564,136564,136564,1643313,136528,136528,136528
+fresh_reservation_faults,1931939,87383,87383,87383,1643317,71982,71982,71982,1643317,71982,71982,71982,1643313,71981,71981,71981
+cache_hits,0,3852,3852,3852,0,3852,3852,3852,0,3852,3852,3852,0,3852,3852,3852
+cache_deposits,0,4040,4040,4040,0,4040,4040,4040,0,4040,4040,4040,0,4040,4040,4040
+cache_evictions,0,0,87,0,0,0,87,0,0,0,87,0,0,0,87,0
+cache_budget_refusals,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+cache_used_bytes_final,0,2109734912,1069547520,2109734912,0,2109734912,1069547520,2109734912,0,2109734912,1069547520,2109734912,0,2109734912,1069547520,2109734912
+cache_used_bytes_peak,0,2109734912,1073741824,2109734912,0,2109734912,1073741824,2109734912,0,2109734912,1073741824,2109734912,0,2109734912,1073741824,2109734912
+cache_reuse_faults,0,95092,95092,95092,0,64582,64582,64582,0,64582,64582,64582,0,64547,64547,64547
+cache_policy_divergent_hits,0,707,707,707,0,53,53,53,0,53,53,53,0,220,220,220
+cache_extent_limited_hits,0,215,215,215,0,0,0,0,0,0,0,0,0,0,0,0
+advised_bytes_fresh_only,19769851904,1287651328,1287651328,1287651328,19769851904,1287651328,1287651328,1287651328,19769851904,1287651328,1287651328,1287651328,19769851904,1287651328,1287651328,1287651328
+usable_span_bytes_fresh,37954256896,2109734912,2109734912,2109734912,37954256896,2109734912,2109734912,2109734912,37954256896,2109734912,2109734912,2109734912,37954256896,2109734912,2109734912,2109734912
+touched_bytes_all_routes,27802947584,27802947584,27802947584,27802947584,27802947584,27802947584,27802947584,27802947584,27802947584,27802947584,27802947584,27802947584,27802947584,27802947584,27802947584,27802947584
+measured_provenance,"P381 raw.jsonl judge records, scenario large_dense, run 48385401982, 10 reps/arm, whole-run counters (not perf-sampled); transcribed, no external path",,,,,,,
+measured_sefer_faults_min_median_max,203909/203913.0/203916,,,,,,,
+measured_sefer_anon_huge_peak,1291845632,,,,,,,
+measured_sefer_peak_rss_median,2038609920.0,,,,,,,
+measured_sefer_anon_huge_peak_fraction,1291845632/2038609920.0,,,,,,,
+measured_mi_faults_min_median_max,1127/1130.0/1133,,,,,,,
+measured_mi_anon_huge_peak,1893728256,,,,,,,
+measured_mi_peak_rss_median,1898166272.0,,,,,,,
+measured_mi_anon_huge_peak_fraction,1893728256/1898166272.0,,,,,,,
+measured_sefer_cache1g_faults_min_median_max,190083/190086.5/190089,,,,,,,
+measured_sefer_cache1g_anon_huge_peak,1287651328,,,,,,,
+measured_sefer_cache1g_peak_rss_median,2056798208.0,,,,,,,
+measured_sefer_cache1g_anon_huge_peak_fraction,1287651328/2056798208.0,,,,,,,
+oracle_sefer_cache_hits_releases_used_post_advice_delta,3819/165/591396864/1841299456,,,,,,,
+oracle_sefer_cache1g_cache_hits_releases_used_post_advice_delta,3847/94/1069547520/1348468736,,,,,,,
+oracle_sefer_cache2g_cache_hits_releases_used_post_advice_delta,3847/5/2097152000/1348468736,,,,,,,
+oracle_compare_sefer_bceiling_hits_releases_usedfinal,3819/3852/165/0/591396864/2109734912,no pass/fail (idealized bounds),,,,
+oracle_compare_sefer_cache1g_cache1g_hits_releases_usedfinal,3847/3852/94/87/1069547520/1069547520,no pass/fail (idealized bounds),,,,
+oracle_compare_sefer_cache2g_cache2g_hits_releases_usedfinal,3847/3852/5/0/2097152000/2109734912,no pass/fail (idealized bounds),,,,
+comparator_sefer_H1_bceiling_model_vs_median,182475/203913.0,excluded_cache_affected_no_full_minflt_comparator,,,,
+comparator_sefer_H2_bceiling_model_vs_median,136564/203913.0,excluded_cache_affected_no_full_minflt_comparator,,,,
+comparator_sefer_H3_bceiling_model_vs_median,136528/203913.0,excluded_cache_affected_no_full_minflt_comparator,,,,
+comparator_sefer_cache1g_H1_cache1g_model_vs_median,182475/190086.5,excluded_cache_affected_no_full_minflt_comparator,,,,
+comparator_sefer_cache1g_H2_cache1g_model_vs_median,136564/190086.5,excluded_cache_affected_no_full_minflt_comparator,,,,
+comparator_sefer_cache1g_H3_cache1g_model_vs_median,136528/190086.5,excluded_cache_affected_no_full_minflt_comparator,,,,
+comparator_mi_context_no_model,1127/1130.0/1133,context only,,,,
+p380_sampled_faults_context_not_comparator,1266,,,289,,
+lever_ceiling_usable_prefix_events_delta_frac,0.1494,,,,,,,
+fault_tolerance_predeclared,0.25,,,,,,,
+hypotheses_verdict,NOT_DECIDABLE_conditional_bounds_only,,,,,,,

@@ -61,6 +61,26 @@ pub(super) fn delta_window(_arm: Arm, _pre: [u64; 13]) -> Option<[u64; 13]> {
     None
 }
 
+/// Snapshot before the timer: the Sefer arms read the counters, `mi`/`sys`
+/// NEVER do (zero placeholder, `delta_window` returns `None` for them).
+pub(super) fn begin(arm: Arm) -> [u64; 13] {
+    if matches!(arm, Arm::Mi | Arm::Sys) {
+        [0; 13]
+    } else {
+        counters_now()
+    }
+}
+
+/// Delta over the window plus the fail-closed activation oracle (exit code 2
+/// before any JSON); `None` for `mi`/`sys` and builds without `bench-internals`.
+pub(super) fn finish(arm: Arm, scenario: &str, pre: [u64; 13]) -> Option<[u64; 13]> {
+    let d = delta_window(arm, pre);
+    if let Some(v) = d {
+        activation_oracle(arm, scenario, v);
+    }
+    d
+}
+
 /// P371 fail-closed activation oracle for the Sefer arms: every magazine
 /// refill whose current-segment freelist is empty probes the per-class
 /// discovery cursor exactly once and is tallied in exactly ONE of the five

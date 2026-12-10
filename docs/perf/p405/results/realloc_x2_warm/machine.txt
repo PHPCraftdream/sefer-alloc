@@ -1,0 +1,9 @@
+scenario: realloc_x2_warm
+git HEAD: 0377bfb91e4cb9b2dbbb7e6f6e766ca0d23fbcc8
+rustc: rustc 1.100.1 (20ddd0171 2026-11-25)
+kernel: Linux 7.0.0-1018-aws x86_64 GNU/Linux
+cpu: Intel(R) Xeon(R) 6975P-C (4 logical cores)
+MemTotal: MemTotal:       16077528 kB
+THP enabled: always [madvise] never
+THP defrag: always defer defer+madvise [madvise] never
+Cargo.lock SHA-256: d597de5f6af6a93a327f9b7b1ff633fcf2ca409684a1ae94872fd8511ea673f4  Cargo.lock
