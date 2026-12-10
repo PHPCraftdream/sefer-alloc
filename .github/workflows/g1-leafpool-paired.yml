@@ -1,13 +1,40 @@
-name: g1-leafpool-paired
+# P371 slow-path diagnostic slot (task #371; P395 §5.1 L2 measurement).
+#
+# This file is a MEASUREMENT SLOT DRAFT. It must NEVER be added to
+# .github/workflows as a live workflow: on a measurement branch it is copied
+# to `.github/workflows/p371-slot.yml` (same discipline as the p316/p380
+# slot families). Measurement only — no gate, no product change.
+#
+# Design:
+# - ONE binary per cell arm: the judge example built
+#   `--release --features production,internals,bench-internals`
+#   (`production` already includes alloc-decommit; the diagnostic
+#   bench-internals build's times INCLUDE the instrumentation overhead by
+#   construction — nothing here claims uninstrumented performance).
+# - 5 scenarios (grow64, growmix, regrow, wild, phase — the P380 small-gap
+#   set) × 2 arms (sefer, mi) = 10 cells × 10 repetitions, ONE process per
+#   run, one scenario per process.
+# - The judge itself reports the P371 `slow_path_counters` deltas over
+#   [timer start, timer stop) (fail-closed monotone deltas, exit 2 before
+#   any JSON on a decreased counter) and runs the fail-closed activation
+#   oracle (`slow_path_diag.rs::activation_oracle`): any Sefer cell whose
+#   timed region performed magazine refills must show a nonzero magazine
+#   cursor-event total; the growth scenarios must additionally show a
+#   nonzero discovery count. Cells whose workload cannot guarantee a path
+#   (wild/phase discovery, every scalar/hit population) report measured
+#   values, possibly zero — never fabricated.
+# - The driver (inline python3) validates every JSON line fail-closed:
+#   parse errors, missing keys, missing/non-null `slow_` counters on the
+#   sefer arm, missing/non-null `slow_` counters (must be null VALUES inside
+#   the object, scalar `slow_counter_scope` metadata preserved) on the mi
+#   arm, and the oracle conditions above all abort the slot with exit code 2
+#   BEFORE the summary table.
+# - The reducer prints the per-cell median/mean table of the numeric slow_
+#   fields over a FIXED key list (null counters — the mi arm — are printed
+#   as null) and raw.jsonl. No GO/NO-GO acceptance:
+#   this slot only RECORDS the event populations for the P395 §5.1 decision.
 
-# Sidecar leaf chunks on a hosted Linux runner (#238, source A): the class-code tables of the G1 growth scenarios were
-# taken from glibc malloc in 4 KiB chunks and first touched at 4 KiB (docs/perf/P237_G1_LINUX_ATTRIBUTION.md section
-# 3.1). Leaf chunks with index `POOL_FROM_CHUNK` or higher now come from a process-wide pool of 2 MiB slabs advised
-# MADV_HUGEPAGE. This workflow builds the judge once per value of that constant (rewritten in the runner's working
-# copy only): `b` = usize::MAX (pool off), `p16` and `p4` (the shipped value). Arms `b`, `p16`, `p4`, `ctl` (the `b`
-# binary again: the noise floor) and `mi` (mimalloc) run in a rotated order per scenario and repetition, one process per
-# run. Manual only (`workflow_dispatch`); no source change is committed; the raw JSON lines are uploaded. The measured
-# run of docs/perf/P253_G1_LEAFPOOL_LINUX.md used this file's steps from the branch that introduced the pool.
+name: p371-slow-path-slot
 
 on:
   workflow_dispatch:
@@ -17,9 +44,14 @@ permissions:
 
 jobs:
   sweep:
-    name: G1 leaf pool, paired rotation (Linux)
+    name: P371 slow-path counters, 10 cells x 10 reps
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        scenario: [grow64, growmix, regrow, wild, phase]
+        arm: [sefer, mi]
     steps:
       - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@stable
@@ -29,52 +61,131 @@ jobs:
           nproc
           grep -m1 'model name' /proc/cpuinfo
           grep -E 'MemTotal|MemAvailable' /proc/meminfo
-          cat /sys/kernel/mm/transparent_hugepage/enabled || true
-          cat /sys/kernel/mm/transparent_hugepage/defrag || true
-          git rev-parse HEAD
-      - name: Build one binary per pool threshold
+      - name: Build the judge (production internals bench-internals)
         run: |
-          mkdir -p target/g1-leafpool-paired/bin
-          C=crates/core/sefer-segment/src/segment/remote_bitmap/sidecar_bitmap/leaf_classes.rs
-          grep -n 'POOL_FROM_CHUNK: usize = 4; // SWEEP' "$C"
-          for spec in "b:usize::MAX" "p16:16" "p4:4"; do
-            label=${spec%%:*}; val=${spec#*:}
-            sed -i "s/POOL_FROM_CHUNK: usize = [A-Za-z0-9:_]*; \/\/ SWEEP/POOL_FROM_CHUNK: usize = $val; \/\/ SWEEP/" "$C"
-            grep -n '// SWEEP' "$C" | tee "target/g1-leafpool-paired/value-$label.txt"
-            grep -q "POOL_FROM_CHUNK: usize = $val; // SWEEP" "$C"
-            cargo build --release --example g1_wild_judge --features production
-            cp target/release/examples/g1_wild_judge "target/g1-leafpool-paired/bin/v$label"
-          done
-          git status --short
-          sha256sum target/g1-leafpool-paired/bin/* | tee target/g1-leafpool-paired/bin.sha256
-      - name: Paired rotation
+          set -euo pipefail
+          cargo build --release --example g1_wild_judge \
+            --features production,internals,bench-internals
+          BIN=target/release/examples/g1_wild_judge
+          test -x "$BIN"
+          mkdir -p target/p371
+          sha256sum "$BIN" | tee target/p371/binary.sha256
+      - name: Run 10 repetitions of this cell
         run: |
-          out=target/g1-leafpool-paired/raw.jsonl
-          B=target/g1-leafpool-paired/bin
-          scs=(grow64 grow1k growmix regrow wild phase)
-          labels=(b p16 p4 ctl mi)
-          for rep in 1 2 3 4 5 6 7 8 9; do
-            for si in 0 1 2 3 4 5; do
-              sc=${scs[$si]}
-              for k in 0 1 2 3 4; do
-                label=${labels[$(( (rep + si + k) % 5 ))]}
-                case "$label" in
-                  b|p16|p4) cmd="$B/v$label $sc sefer 1 1" ;;
-                  ctl) cmd="$B/vb $sc sefer 1 1" ;;
-                  mi) cmd="$B/vb $sc mi 1 1" ;;
-                esac
-                $cmd | sed "s/^{/{\"rep\":$rep,\"label\":\"$label\",/" >> "$out"
-              done
-            done
-            echo "repetition $rep done: $(wc -l < "$out") lines"
-          done
+          set -euo pipefail
+          BIN="$PWD/target/release/examples/g1_wild_judge"
+          mkdir -p target/p371
+          python3 -I - "$BIN" "${{ matrix.scenario }}" "${{ matrix.arm }}" <<'PY'
+          import json, subprocess, sys
+          bin_, scenario, arm = sys.argv[1], sys.argv[2], sys.argv[3]
+          raw = open('target/p371/raw.jsonl', 'a')
+          rows = []
+          for rep in range(10):
+              p = subprocess.run([bin_, scenario, arm, str(1), '1'],
+                                 capture_output=True, text=True, timeout=1800)
+              if p.returncode != 0:
+                  # The judge's own fail-closed gates (activation oracle,
+                  # monotone counters, RSS limit) exit 2 BEFORE any JSON.
+                  print(f'judge failed rc={p.returncode}: {p.stderr[-2000:]}',
+                        file=sys.stderr)
+                  sys.exit(2)
+              jl = [l for l in p.stdout.splitlines() if l.startswith('{')]
+              if len(jl) != 1:
+                  print(f'expected exactly 1 JSON line, got {len(jl)}: '
+                        f'{p.stdout[-2000:]}', file=sys.stderr)
+                  sys.exit(2)
+              line = jl[0]
+              try:
+                  rec = json.loads(line)
+                  rec['rep'] = rep
+              except Exception as e:
+                  print(f'unparsable judge JSON: {e}', file=sys.stderr)
+                  sys.exit(2)
+              spc = rec.get('slow_path_counters')
+              keys = ['slow_find_segment_calls', 'slow_cursor_hits',
+                      'slow_cursor_misses', 'slow_cursor_hit_alloc_completed',
+                      'slow_cursor_hit_refill_completed',
+                      'slow_cursor_hit_followed_by_discovery',
+                      'slow_cursor_miss_then_discovery_scalar',
+                      'slow_cursor_miss_then_discovery_magazine',
+                      'slow_cursor_miss_short_refill',
+                      'slow_cursor_miss_scalar_error_propagated',
+                      'slow_no_cursor_then_discovery_scalar',
+                      'slow_no_cursor_then_discovery_magazine',
+                      'slow_find_impl_forced_rescue_calls']
+              if arm == 'sefer':
+                  # Fail-closed record validation: numeric deltas only.
+                  if not isinstance(spc, dict) or any(
+                          not isinstance(spc.get(k), int) for k in keys):
+                      print(f'non-numeric slow_path_counters on sefer cell: {spc}',
+                            file=sys.stderr)
+                      sys.exit(2)
+                  # P371 activation oracle, pre-registered (see
+                  # docs/perf/P371_SLOW_PATH_DIAGNOSTIC.md § Activation):
+                  mag = sum(spc[k] for k in
+                            ['slow_cursor_hit_refill_completed',
+                             'slow_cursor_hit_followed_by_discovery',
+                             'slow_cursor_miss_then_discovery_magazine',
+                             'slow_cursor_miss_short_refill',
+                             'slow_no_cursor_then_discovery_magazine'])
+                  if mag == 0:
+                      print('activation oracle failed: 0 magazine cursor events',
+                            file=sys.stderr)
+                      sys.exit(2)
+                  if scenario in ('grow64', 'growmix', 'regrow') and \
+                          spc['slow_find_segment_calls'] == 0:
+                      print('activation oracle failed: 0 discovery in a growth '
+                            'scenario', file=sys.stderr)
+                      sys.exit(2)
+                  rec['_oracle'] = {'magazine_total': mag}
+              else:
+                  # mi: the judge reports null VALUES for every `slow_` counter
+                  # inside the `slow_path_counters` OBJECT plus a scalar
+                  # `slow_counter_scope` metadata note (see
+                  # `slow_path_diag.rs::counters_json`). Fail-closed: a null
+                  # OBJECT, a missing counter key, or a non-null counter value
+                  # on the mi arm aborts the slot.
+                  if not isinstance(spc, dict):
+                      print(f'mi cell must embed a slow_path_counters object: {spc}',
+                            file=sys.stderr)
+                      sys.exit(2)
+                  for k in keys:
+                      if k not in spc:
+                          print(f'mi cell missing slow_ key {k}: {spc}',
+                                file=sys.stderr)
+                          sys.exit(2)
+                      if spc[k] is not None:
+                          print(f'mi cell must report null for {k}: {spc[k]}',
+                                file=sys.stderr)
+                          sys.exit(2)
+                  if not isinstance(spc.get('slow_counter_scope'), str):
+                      print(f'mi cell missing scalar slow_counter_scope metadata: {spc}',
+                            file=sys.stderr)
+                      sys.exit(2)
+                  rec['_mi_null'] = True
+              raw.write(json.dumps(rec) + '\n')
+              raw.flush()
+              rows.append(rec)
+          # Reducer: print the cell table over the FIXED counter-key list
+          # (never rows[0]'s dict, whose `slow_counter_scope` metadata is not
+          # a counter). Null counters (the mi arm) are represented as null in
+          # the table; the sefer arm keeps its median/mean.
+          def med(v):
+              s = sorted(v); n = len(s)
+              return s[n // 2] if n % 2 else (s[n // 2 - 1] + s[n // 2]) / 2
+          print(f"cell {scenario}/{arm}: reps={len(rows)}")
+          for k in keys:
+              vals = [r['slow_path_counters'].get(k) for r in rows]
+              if all(isinstance(v, int) for v in vals):
+                  mean = sum(vals) / len(vals)
+                  print(f"  {k}: median={med(vals)} mean={mean:.1f}")
+              else:
+                  print(f"  {k}: null")
+          PY
       - name: Upload the raw evidence
         if: always()
         uses: actions/upload-artifact@v6
         with:
-          name: g1-leafpool-paired-${{ github.run_id }}
-          path: |
-            target/g1-leafpool-paired/raw.jsonl
-            target/g1-leafpool-paired/value-*.txt
-            target/g1-leafpool-paired/bin.sha256
+          name: p371-${{ matrix.scenario }}-${{ matrix.arm }}-${{ github.run_id }}
+          path: target/p371/
           retention-days: 30
