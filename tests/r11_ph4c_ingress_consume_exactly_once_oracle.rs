@@ -37,7 +37,7 @@
 ))]
 
 use std::alloc::{GlobalAlloc, Layout};
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{mpsc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -48,6 +48,17 @@ static ORACLE_LOCK: Mutex<()> = Mutex::new(());
 
 /// Number of oracle bodies that have bound their thread and reached the rendezvous.
 static BOUND_ORACLES: AtomicUsize = AtomicUsize::new(0);
+
+/// Set when the reclaim oracle body ends, also by unwinding.
+static RECLAIM_DONE: AtomicBool = AtomicBool::new(false);
+
+struct ReclaimDone;
+
+impl Drop for ReclaimDone {
+    fn drop(&mut self) {
+        RECLAIM_DONE.store(true, Ordering::SeqCst);
+    }
+}
 
 use sefer_alloc::registry::bootstrap;
 use sefer_alloc::SeferAlloc;
@@ -104,8 +115,25 @@ fn bind_and_rendezvous() {
     }
 }
 
+/// Task #393: the reclaim oracle claims the hinted slot of the thread it has
+/// just retired, and the exit of a finished sibling harness thread releases its
+/// slot and moves that hint at an arbitrary moment (25 failures in 12000 runs
+/// when the sweep oracle ran first, none the other way round). The sweep oracle
+/// is insensitive to such a release, so when the sibling is present it runs
+/// after the reclaim oracle. A sibling that never comes costs nothing.
+fn wait_for_reclaim_oracle() {
+    if BOUND_ORACLES.load(Ordering::SeqCst) < 2 {
+        return;
+    }
+    let deadline = Instant::now() + Duration::from_secs(120);
+    while !RECLAIM_DONE.load(Ordering::SeqCst) && Instant::now() < deadline {
+        std::thread::sleep(Duration::from_millis(1));
+    }
+}
+
 #[test]
 fn reclaim_trim_consumes_ingress_exactly_once() {
+    let _reclaim_done = ReclaimDone;
     bind_and_rendezvous();
     let _guard = ORACLE_LOCK
         .lock()
@@ -275,6 +303,7 @@ fn maintenance_pass_ingress_step_runs_exactly_once_per_maintained_slot() {
     use sefer_alloc::registry::HeapRegistry;
 
     bind_and_rendezvous();
+    wait_for_reclaim_oracle();
     let _guard = ORACLE_LOCK
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
