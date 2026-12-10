@@ -105,6 +105,10 @@ pub(super) fn activation_oracle(arm: Arm, scenario: &str, d: [u64; 13]) {
     if matches!(arm, Arm::Mi | Arm::Sys) {
         return;
     }
+    // P371 slot scenarios only: a realloc chain after a warm-up has no refill to count.
+    if !matches!(scenario, "grow64" | "growmix" | "regrow" | "wild" | "phase") {
+        return;
+    }
     let magazine_total = d[4] + d[5] + d[7] + d[8] + d[11];
     if magazine_total == 0 {
         super::thp_die(
