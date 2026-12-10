@@ -1,6 +1,6 @@
 # P415 — Large-THP request-size thresholds and an upper-bound API
 
-Status: documentation review plus manual-only slot draft. No P415 measurements have been run; `docs/perf/p415/p415_slot.yml` is outside `.github` and undispatched. This review uses committed source and P353/P381/P404 evidence only.
+Status: documentation review plus manual-only slot draft. No P415 measurements have been run; `docs/perf/p415/p415_slot.yml` is outside `.github` and undispatched. This review uses committed source, P353/P381/P404 evidence, and the separate P410 realloc-minimum results.
 
 ## Decision
 
@@ -20,6 +20,8 @@ The first config explicitly setting any THP knob publishes its whole tuple once.
 - **P381 retention context:** on dense `large_dense`, `cache2g` released 5 segments versus 165 for baseline `b` and had +1393.900 MiB end-RSS delta. This is consistent with retaining reusable mappings limiting OS returns, but does not prove that mechanism; end RSS is not the peak-RSS guard.
 
 The VMA mapping bins cannot substitute for requested-size histograms. A maximum might affect a subset of requests, but the current evidence cannot establish a sparse-memory benefit. Keep the no-max API until a preregistered experiment varies an upper bound and demonstrates lower sparse RSS without losing dense benefit.
+
+**Separate realloc-minimum evidence (P410):** the [P410 result report](P410_REALLOC_MOVE_THP_MIN_RESULTS.md) summarizes an instrumented synthetic direct-call G1 judge of the realloc-specific minimum, not a global minimum or upper-bound/range knob. Its timing arms are paired within jobs and the jobs use different hosts; these results change neither the recommendation to defer a global maximum/range nor P415's evidence gap. Only the 1 MiB candidate was tested, so it cannot establish an upper bound or global threshold. The default remains `None`.
 
 ## Manual slot draft contract
 
