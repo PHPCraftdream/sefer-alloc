@@ -789,7 +789,7 @@ pub(crate) fn finish_json() -> String {
         let Some(rollup) = peak.rollup else {
             die("live_peak record has no rollup");
         };
-        let census = {
+        let census_json = {
             let mut s = format!("{{\"label\":\"live_peak\",\"bins\":{{");
             for (b, name) in BIN_LABELS.iter().enumerate() {
                 if b > 0 {
@@ -851,7 +851,7 @@ pub(crate) fn finish_json() -> String {
             )
         };
         format!(
-            ",\"tail_phase_minflt\":{phases},\"tail_census\":{census},\"tail_rollup\":{rollup},\"tail_host_thp\":{{\"begin\":{},\"end\":{}}}",
+            ",\"tail_phase_minflt\":{phases},\"tail_census\":{census_json},\"tail_rollup\":{rollup},\"tail_host_thp\":{{\"begin\":{},\"end\":{}}}",
             host(&st.host_begin),
             host(&host_end)
         )
