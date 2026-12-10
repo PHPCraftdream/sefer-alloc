@@ -27,12 +27,14 @@ static POLICY: ThpPolicyCell = ThpPolicyCell {
                 super::AtomicU64::new(0),
                 super::AtomicU64::new(0),
                 super::AtomicU64::new(0),
+                super::AtomicU64::new(0),
             ],
         },
         super::thp_policy_cell::ThpPolicyBank {
             seq: super::AtomicU64::new(0),
             version: super::AtomicU64::new(0),
             w: [
+                super::AtomicU64::new(0),
                 super::AtomicU64::new(0),
                 super::AtomicU64::new(0),
                 super::AtomicU64::new(0),

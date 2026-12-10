@@ -1,7 +1,7 @@
 //! `ThpPolicyCell` — the process-wide two-bank seqlock cell of the runtime
 //! huge-page policy (task #343 Stage B v1).
 //!
-//! Layout: two snapshot banks, each holding five packed [`ThpTuple`]-words,
+//! Layout: two snapshot banks, each holding six packed [`ThpTuple`]-words,
 //! a bank-local `version` and a bank-local seqlock `seq`; plus a CAS writer
 //! lock and a process descriptor `AtomicU64` packing `(version << 1) | bank`.
 //! A descriptor of `0` means the runtime setter has never published: readers
@@ -10,7 +10,7 @@
 //! Writer protocol (serialized by the CAS lock, Acquire/Release):
 //! 1. read the descriptor, take the NON-current bank;
 //! 2. store an odd `seq` (Release), then a Release fence;
-//! 3. store the five words and bank `version` (all Relaxed);
+//! 3. store the six words and bank `version` (all Relaxed);
 //! 4. store an even `seq` (Release) — the bank is now a complete snapshot;
 //! 5. store the descriptor `(next_version << 1) | bank` (Release) — the
 //!    publication point.
@@ -38,7 +38,7 @@ use super::{fence, spin_loop, AtomicU64, Ordering};
 const LOCK_FREE: u64 = 0;
 const LOCK_HELD: u64 = 1;
 
-/// One snapshot bank: five packed words, the bank's version and its seqlock.
+/// One snapshot bank: six packed words, the bank's version and its seqlock.
 /// Module-internal: it exists only inside [`ThpPolicyCell`].
 pub(super) struct ThpPolicyBank {
     /// Seqlock sequence: odd = being written, even = stable.
@@ -46,8 +46,8 @@ pub(super) struct ThpPolicyBank {
     /// The version this bank's words belong to (Relaxed; coherence comes
     /// from the seqlock pair and the descriptor).
     pub(super) version: AtomicU64,
-    /// The packed five-word policy payload (see [`ThpTuple::pack`]).
-    pub(super) w: [AtomicU64; 5],
+    /// The packed six-word policy payload (see [`ThpTuple::pack`]).
+    pub(super) w: [AtomicU64; 6],
 }
 
 /// The two-bank seqlock cell; see the module doc for the protocol.
@@ -63,7 +63,7 @@ pub struct ThpPolicyCell {
 /// Internal read state of a bounded reader attempt; see the module doc.
 pub(super) enum BankRead {
     /// A coherent `(version, words)` snapshot of the descriptor's version.
-    Words(u64, [u64; 5]),
+    Words(u64, [u64; 6]),
     /// Descriptor 0: the runtime setter has never published.
     Unpublished,
     /// Bounded retries exhausted: no coherent snapshot was obtained. The
@@ -96,12 +96,14 @@ impl ThpPolicyCell {
                         AtomicU64::new(0),
                         AtomicU64::new(0),
                         AtomicU64::new(0),
+                        AtomicU64::new(0),
                     ],
                 },
                 ThpPolicyBank {
                     seq: AtomicU64::new(0),
                     version: AtomicU64::new(0),
                     w: [
+                        AtomicU64::new(0),
                         AtomicU64::new(0),
                         AtomicU64::new(0),
                         AtomicU64::new(0),
@@ -136,7 +138,7 @@ impl ThpPolicyCell {
     /// exhaustion signal; the public setter maps it onto
     /// `HugePagePolicyError::VersionExhausted`.
     #[allow(clippy::result_unit_err)]
-    pub(super) fn publish(&self, words: [u64; 5]) -> Result<u64, ()> {
+    pub(super) fn publish(&self, words: [u64; 6]) -> Result<u64, ()> {
         // I1: exactly one writer at a time; Acquire on success joins any
         // prior writer's Release, Release on unlock publishes our stores.
         while self
@@ -152,7 +154,7 @@ impl ThpPolicyCell {
         r
     }
 
-    fn publish_locked(&self, words: [u64; 5]) -> Result<u64, ()> {
+    fn publish_locked(&self, words: [u64; 6]) -> Result<u64, ()> {
         // The lock makes this Relaxed read a private view of the descriptor.
         let current = self.descriptor.load(Ordering::Relaxed);
         let version = match Self::plan_version(current >> 1) {
@@ -177,6 +179,7 @@ impl ThpPolicyCell {
         b.w[2].store(words[2], Ordering::Relaxed);
         b.w[3].store(words[3], Ordering::Relaxed);
         b.w[4].store(words[4], Ordering::Relaxed);
+        b.w[5].store(words[5], Ordering::Relaxed);
         b.version.store(version, Ordering::Relaxed);
         // Even seq: the bank is complete and stable for readers.
         b.seq.store(seq + 2, Ordering::Release);
@@ -195,7 +198,7 @@ impl ThpPolicyCell {
 
     /// Validate one bank snapshot against a previously acquired descriptor.
     /// `None` means the bank is stale, being written, or otherwise invalid.
-    pub(super) fn read_bank_snapshot(&self, descriptor: u64) -> Option<(u64, [u64; 5])> {
+    pub(super) fn read_bank_snapshot(&self, descriptor: u64) -> Option<(u64, [u64; 6])> {
         if descriptor == 0 {
             return None;
         }
@@ -213,6 +216,7 @@ impl ThpPolicyCell {
             bank.w[2].load(Ordering::Relaxed),
             bank.w[3].load(Ordering::Relaxed),
             bank.w[4].load(Ordering::Relaxed),
+            bank.w[5].load(Ordering::Relaxed),
         ];
         let bank_version = bank.version.load(Ordering::Relaxed);
         // Acquire fence: the words/version loads above must not be
@@ -258,7 +262,7 @@ impl ThpPolicyCell {
     /// Public test-facing read: the coherent `(version, words)` snapshot of
     /// the descriptor's version, or `None` when the setter has never
     /// published or the bounded retries were exhausted. No allocation.
-    pub fn read(&self) -> Option<(u64, [u64; 5])> {
+    pub fn read(&self) -> Option<(u64, [u64; 6])> {
         match self.read_state() {
             BankRead::Words(version, words) => Some((version, words)),
             _ => None,

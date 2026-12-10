@@ -20,7 +20,8 @@
 //! applicable or unavailable); `realloc_advice_applicable` is false —
 //! documented NOT-APPLICABLE — whenever the workload cannot advise
 //! (non-RM arms, and the x1.25 chain, whose whole geometry 64 B → 96,256 B
-//! stays BELOW the rm1 1 MiB advice minimum). `realloc_wall_ns` is the
+//! stays BELOW the 1 MiB advice minimum — rm1's explicit one AND rmmin1's,
+//! which inherits it on the shipped defaults). `realloc_wall_ns` is the
 //! numeric measured `wall_ns` of the run (P366 slot requires per-record
 //! time). Instrumentation note: the slot binary is built WITH
 //! `bench-internals`, so the reported times INCLUDE the instrumentation
@@ -104,23 +105,29 @@ pub(super) fn advice_attempts(_pre: Option<()>) -> Option<u64> {
 
 /// Advice applicability. NOT-APPLICABLE (false — documented, never evidence
 /// of activation or its absence) whenever the workload cannot advise:
-/// non-RM arms (no ReallocMoveOnly publication), and the x1.25 chain, whose
-/// whole geometry (64 B → 96,256 B) stays BELOW the rm1 1 MiB advice
-/// minimum. True only for the RM arms on chains that reach the minimum
+/// non-RM arms (no ReallocMove publication), and the x1.25 chain, whose
+/// whole geometry (64 B → 96,256 B) stays BELOW the 1 MiB advice minimum
+/// (rm1's explicit minimum AND rmmin1's, which inherits it on the shipped
+/// defaults). True only for the RM arms on chains that reach the minimum
 /// (the x2 chains).
 pub(super) fn advice_applicable(arm: Arm, scenario: &str) -> bool {
-    matches!(arm, Arm::SeferRm1 | Arm::SeferRm4) && scenario != "realloc_x1p25"
+    matches!(arm, Arm::SeferRm1 | Arm::SeferRm4 | Arm::SeferRmmin1) && scenario != "realloc_x1p25"
 }
 
-/// Task #366 fail-closed `sefer_rm1` activation oracle (P337 rm1 arm config:
-/// Always @ min 1 MiB, PayloadPrefix extent, ReallocMoveOnly origins),
-/// enforced on the x2 cold/warm chains ONLY (the gate below filters the
-/// scenario): a successful Large ReallocMove-origin move
-/// (`realloc_counters[3]` delta) AND a realloc_move fresh-advice attempt must
-/// BOTH be > 0; if either is zero the caller exits with code 2 BEFORE any
-/// JSON — never a fallback, never an unverified run. The x1.25 chain is
-/// explicitly NOT oracle-covered: advice is not applicable below the 1 MiB
-/// minimum (see the x1.25 docs in `scenarios.rs`).
+/// Task #366 fail-closed activation oracle (P337 rm1 arm config:
+/// Always @ min 1 MiB, PayloadPrefix extent, ReallocMoveOnly origins; P410
+/// rmmin1: ONLY `huge_page_realloc_min_bytes(1 << 20)` at the shipped
+/// defaults), enforced on the x2 cold/warm chains ONLY (the gate below
+/// filters the scenario): a successful Large ReallocMove-origin move
+/// (`realloc_counters[3]` delta) AND a realloc_move fresh-advice attempt
+/// must BOTH be nonzero; for `sefer_rmmin1` the attempt count must be EXACTLY 1
+/// (its shipped 8 MiB Alloc minimum means the sole 4 MiB ReallocMove
+/// destination of the chain's two Large moves — 256 KiB and 4 MiB —
+/// clears the 1 MiB rmmin setting and can advise). If any check fails the
+/// caller exits with code 2 BEFORE any JSON — never a fallback, never an
+/// unverified run. The x1.25 chain is explicitly NOT oracle-covered: advice
+/// is not applicable below the 1 MiB minimum (see the x1.25 docs in
+/// `scenarios.rs`).
 #[cfg(all(
     feature = "internals",
     feature = "alloc-decommit",
@@ -128,37 +135,47 @@ pub(super) fn advice_applicable(arm: Arm, scenario: &str) -> bool {
     feature = "bench-internals"
 ))]
 fn rm1_activation_oracle(
+    arm: Arm,
     move_dest_large_realloc_move: u64,
     realloc_move_advice_attempts: Option<u64>,
 ) -> Result<(), String> {
+    let arm_name = if matches!(arm, Arm::SeferRmmin1) {
+        "sefer_rmmin1"
+    } else {
+        "sefer_rm1"
+    };
     if move_dest_large_realloc_move == 0 {
-        return Err(
-            "sefer_rm1 x2 activation oracle failed: 0 Large ReallocMove-origin moves".into(),
-        );
+        return Err(format!(
+            "{arm_name} x2 activation oracle failed: 0 Large ReallocMove-origin moves"
+        ));
     }
     match realloc_move_advice_attempts {
-        None => Err(
-            "sefer_rm1 x2 activation oracle failed: realloc_move advice telemetry unavailable"
-                .to_string(),
-        ),
-        Some(0) => {
-            Err("sefer_rm1 x2 activation oracle failed: 0 realloc_move advice attempts".into())
-        }
-        Some(_) => Ok(()),
+        None => Err(format!(
+            "{arm_name} x2 activation oracle failed: realloc_move advice telemetry unavailable"
+        )),
+        Some(0) => Err(format!(
+            "{arm_name} x2 activation oracle failed: 0 realloc_move advice attempts"
+        )),
+        Some(1) => Ok(()),
+        Some(_) if matches!(arm, Arm::SeferRm1 | Arm::SeferRm4) => Ok(()),
+        Some(n) => Err(format!(
+            "{arm_name} x2 activation oracle failed: expected exactly 1 realloc_move advice attempt, got {n}"
+        )),
     }
 }
 
 /// Oracle gate, called AFTER the timer stops and BEFORE any JSON output.
-/// Under the oracle's build conjunction an rm1 x2 run runs the oracle; an
-/// rm1 x2 run WITHOUT the conjunction is never silently unverified — it dies
-/// fail-closed with exit code 2.
+/// Under the oracle's build conjunction an rm1 or rmmin1 x2 run runs the
+/// oracle; such a run WITHOUT the conjunction is never silently unverified —
+/// it dies fail-closed with exit code 2.
 pub(super) fn rm1_oracle_gate(
     arm: Arm,
     scenario: &str,
     delta: Option<[u64; 8]>,
     advice_attempts: Option<u64>,
 ) {
-    if !(matches!(arm, Arm::SeferRm1) && matches!(scenario, "realloc_x2_cold" | "realloc_x2_warm"))
+    if !(matches!(arm, Arm::SeferRm1 | Arm::SeferRmmin1)
+        && matches!(scenario, "realloc_x2_cold" | "realloc_x2_warm"))
     {
         return;
     }
@@ -170,7 +187,7 @@ pub(super) fn rm1_oracle_gate(
     ))]
     {
         let move_delta = delta.map_or(0, |d| d[3]);
-        if let Err(e) = rm1_activation_oracle(move_delta, advice_attempts) {
+        if let Err(e) = rm1_activation_oracle(arm, move_delta, advice_attempts) {
             super::thp_die(&e);
         }
     }
@@ -183,7 +200,7 @@ pub(super) fn rm1_oracle_gate(
     {
         let _ = (delta, advice_attempts);
         super::thp_die(
-            "sefer_rm1 x2 activation oracle requires internals + alloc-decommit + bench-internals",
+            "sefer_rm1/sefer_rmmin1 x2 activation oracle requires internals + alloc-decommit + bench-internals",
         );
     }
 }

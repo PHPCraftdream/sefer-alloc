@@ -4,7 +4,7 @@
 //!
 //! Bounded-model note: each publisher call has a fixed, small atomic footprint
 //! (one writer-lock CAS attempt, bounded bank/descriptor loads and stores, and
-//! five payload stores); each snapshot attempt has bounded descriptor/sequence
+//! six payload stores); each snapshot attempt has bounded descriptor/sequence
 //!/payload loads. The two-publication cases use at most two publisher calls
 //! per writer and preemption_bound <= 2. This keeps schedules small enough for
 //! the Loom CI timeout; the bound is about explored preemption, not runtime
@@ -24,18 +24,19 @@ mod thp_policy_cell;
 use thp_policy_cell::ThpPolicyCell;
 
 /// Each field derives from a payload tag, not from its publication version.
-fn payload_for_tag(tag: u64) -> [u64; 5] {
+fn payload_for_tag(tag: u64) -> [u64; 6] {
     [
         0xA700 + tag,
         0x1111_1111 + tag * 3,
         0x2222_2222 + tag * 5,
         8 * 1024 * 1024 + tag * 7,
         tag * 1024 * 1024,
+        tag * 4096,
     ]
 }
 
 /// Decode only the bounded set of tags used in this model.
-fn decode_payload(payload: [u64; 5]) -> Option<u64> {
+fn decode_payload(payload: [u64; 6]) -> Option<u64> {
     [101, 201, 202, 203, 301, 302, 401, 402, 403, 501, 502]
         .into_iter()
         .find(|tag| payload == payload_for_tag(*tag))
@@ -43,7 +44,7 @@ fn decode_payload(payload: [u64; 5]) -> Option<u64> {
 
 const VERSIONS: u64 = 3;
 
-fn read_snapshot(cell: &ThpPolicyCell) -> Option<(u64, [u64; 5])> {
+fn read_snapshot(cell: &ThpPolicyCell) -> Option<(u64, [u64; 6])> {
     let read = cell.read();
     if let Some((version, payload)) = &read {
         assert!((1..=VERSIONS).contains(version));

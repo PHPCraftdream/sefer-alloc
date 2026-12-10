@@ -27,13 +27,14 @@ impl ThpTupleCell {
         }
     }
 
-    fn load_words(&self) -> [u64; 5] {
+    fn load_words(&self) -> [u64; 6] {
         [
             self.w[0].load(Ordering::Relaxed),
             self.w[1].load(Ordering::Relaxed),
             self.w[2].load(Ordering::Relaxed),
             self.w[3].load(Ordering::Relaxed),
             self.w[4].load(Ordering::Relaxed),
+            self.w[5].load(Ordering::Relaxed),
         ]
     }
 }

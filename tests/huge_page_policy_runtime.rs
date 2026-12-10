@@ -90,7 +90,9 @@ fn runtime_policy_versions_snapshot_budget_and_fresh_path() {
         gradient: LargeThpGradient::EAGER,
         extent: ThpExtent::PayloadPrefix,
         origins: ThpOrigins::Both,
+        huge_page_realloc_min_bytes: None,
     };
+
     assert!(
         ThpRuntime::publish(&config_tuple),
         "the first-config tuple publishes without conflict"

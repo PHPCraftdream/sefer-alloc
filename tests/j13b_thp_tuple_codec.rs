@@ -1,4 +1,4 @@
-//! J13b C1: `ThpTuple` five-word pack/unpack codec.
+//! J13b C1: `ThpTuple` six-word pack/unpack codec (format v2).
 #![cfg(all(feature = "internals", feature = "alloc-decommit"))]
 
 use sefer_alloc::alloc_core::policy::large_thp_runtime::ThpTuple;
@@ -21,6 +21,7 @@ fn tuple(mode: LargeThpMode, min: usize, budget: usize, g: LargeThpGradient) -> 
         gradient: g,
         extent: ThpExtent::PayloadPrefix,
         origins: ThpOrigins::Both,
+        huge_page_realloc_min_bytes: None,
     }
 }
 
@@ -42,7 +43,12 @@ fn default_tuple_roundtrips() {
     assert_eq!(d.min_bytes, 8 * MIB);
     assert_eq!(d.budget_bytes, 0);
     assert_eq!(d.gradient, LargeThpGradient::CAUTIOUS);
+    assert_eq!(d.huge_page_realloc_min_bytes, None);
     roundtrip(d);
+    // Format v2: an unset knob packs with a zero presence flag and a zero w5.
+    let w = d.pack();
+    assert_eq!((w[0] >> 22) & 1, 0);
+    assert_eq!(w[5], 0);
 }
 
 #[test]
@@ -57,6 +63,25 @@ fn always_min_zero_with_budget_roundtrips() {
     let w = t.pack();
     assert_eq!(w[3], 0);
     assert_eq!(w[4], (96 * MIB) as u64);
+    assert_eq!(w[5], 0);
+    // Some(0) is a valid zero minimum: presence flag set, value word zero,
+    // full roundtrip with no validation error.
+    let mut z = t;
+    z.huge_page_realloc_min_bytes = Some(0);
+    roundtrip(z);
+    let wz = z.pack();
+    assert_eq!((wz[0] >> 22) & 1, 1);
+    assert_eq!(wz[5], 0);
+    // A nonzero minimum roundtrips through the value word with the same
+    // usize->u64/saturating conversion as min/budget.
+    let mut s = t;
+    s.huge_page_realloc_min_bytes = Some(4 * MIB);
+    roundtrip(s);
+    assert_eq!(s.pack()[5], (4 * MIB) as u64);
+    let mut m = t;
+    m.huge_page_realloc_min_bytes = Some(usize::MAX);
+    roundtrip(m);
+    assert_eq!(m.pack()[5], usize::MAX as u64);
 }
 
 #[test]
@@ -120,8 +145,15 @@ fn corrupted_tag_mode_curve_decode_to_default() {
     assert_eq!(ThpTuple::try_unpack(bad), None);
     assert_eq!(ThpTuple::unpack(bad), ThpTuple::DEFAULT);
 
-    assert_eq!(ThpTuple::unpack([0; 5]), ThpTuple::DEFAULT);
-    assert_eq!(ThpTuple::try_unpack([0; 5]), None);
+    assert_eq!(ThpTuple::unpack([0; 6]), ThpTuple::DEFAULT);
+    assert_eq!(ThpTuple::try_unpack([0; 6]), None);
+    // A set presence flag without the strict-zero reserved bits intact still
+    // decodes: flipping a bit ABOVE the policy fields (23..56) is rejected.
+    let t = tuple(LargeThpMode::Always, MIB, 4 * MIB, LargeThpGradient::EAGER);
+    let mut bad = t.pack();
+    bad[0] |= 1 << 24;
+    assert_eq!(ThpTuple::try_unpack(bad), None);
+    assert_eq!(ThpTuple::unpack(bad), ThpTuple::DEFAULT);
 }
 
 #[test]

@@ -13,6 +13,9 @@ pub(super) enum Arm {
     SeferRm1,
     /// G1 RM4: `sefer` config + Always @ 4 MiB, PayloadPrefix, ReallocMoveOnly.
     SeferRm4,
+    /// Task #410: `sefer` config + ONLY `huge_page_realloc_min_bytes(1 << 20)`
+    /// (mode/min/extent/origins stay the shipped defaults).
+    SeferRmmin1,
     /// Task #353: `sefer` config + ONLY `huge_page_origins(ReallocMoveOnly)`
     /// (every other knob at the shipped default).
     SeferNoadv,

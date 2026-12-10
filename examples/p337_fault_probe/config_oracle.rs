@@ -66,6 +66,7 @@ pub const REQUESTED_USABLE_PREFIX: ThpTuple = ThpTuple {
     gradient: LargeThpGradient::CAUTIOUS,
     extent: ThpExtent::UsablePrefix,
     origins: ThpOrigins::Both,
+    huge_page_realloc_min_bytes: None,
 };
 pub const REQUESTED_REALLOC_MOVE: ThpTuple = ThpTuple {
     mode: LargeThpMode::Always,
@@ -74,6 +75,7 @@ pub const REQUESTED_REALLOC_MOVE: ThpTuple = ThpTuple {
     gradient: LargeThpGradient::CAUTIOUS,
     extent: ThpExtent::PayloadPrefix,
     origins: ThpOrigins::ReallocMoveOnly,
+    huge_page_realloc_min_bytes: None,
 };
 pub const REQUESTED_ALLOC_ONLY: ThpTuple = ThpTuple {
     mode: LargeThpMode::Always,
@@ -82,6 +84,7 @@ pub const REQUESTED_ALLOC_ONLY: ThpTuple = ThpTuple {
     gradient: LargeThpGradient::CAUTIOUS,
     extent: ThpExtent::UsablePrefix,
     origins: ThpOrigins::AllocOnly,
+    huge_page_realloc_min_bytes: None,
 };
 
 /// Counter baseline taken BEFORE the shared validation allocation.

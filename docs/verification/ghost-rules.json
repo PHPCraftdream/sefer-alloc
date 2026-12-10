@@ -677,7 +677,7 @@
       ],
       "invariants": [
         "I1 single winner: one strong compare_exchange(UNSET, PUBLISHING, AcqRel, Acquire) elects the only writer",
-        "I2 the five words are Relaxed-stored by the winner before the state store(PUBLISHED, Release)",
+        "I2 the six words are Relaxed-stored by the winner before the state store(PUBLISHED, Release)",
         "I3 the words are never written after PUBLISHED (publish is the only writer, after the claiming CAS)",
         "I4 the loser path, read and load_words have no loop, no spin and no weak-CAS retry: a loser that meets PUBLISHING reports a conflict",
         "I5 readers decode the words only after an Acquire load observing PUBLISHED; unpublished or PUBLISHING gives the default tuple"
@@ -756,7 +756,7 @@
       ],
       "invariants": [
         "I1 single writer: a compare_exchange(0,1,AcqRel,Acquire) writer lock serializes all setters; the unlock is store(0,Release)",
-        "I2 the writer fills only the NON-current bank: odd seq (Release), a Release fence, five Relaxed word stores + Relaxed bank version, even seq (Release), then the descriptor store((v<<1)|bank, Release) as the publication point; the fence is required because a Release store does not order later Relaxed stores before it on weak-memory targets",
+        "I2 the writer fills only the NON-current bank: odd seq (Release), a Release fence, six Relaxed word stores + Relaxed bank version, even seq (Release), then the descriptor store((v<<1)|bank, Release) as the publication point; the fence is required because a Release store does not order later Relaxed stores before it on weak-memory targets",
         "I3 the descriptor store happens only AFTER the bank is complete (odd seq -> words -> even seq); a publication-order mutant is caught by the Loom reader no-hybrid oracle",
         "I4 the reader loads the descriptor Acquire, the bank seq Acquire, the words and version Relaxed, an Acquire fence, then the seq again Relaxed; a snapshot is coherent only when both seq loads agree, are even, and the bank version equals the descriptor version",
         "I5 the reader is bounded (constant retries): exhaustion reports Contended, which the fresh path maps to conservative SkipAdvice with NO side effects (no VMA advice, no MADV_NOHUGEPAGE, no ledger or telemetry); the version never wraps (exhaustion, not wrap)"
@@ -7846,7 +7846,7 @@
         "store",
         "publish"
       ],
-      "reason": "I2: the PUBLISHED state store is the only Release store of the cell; it publishes the five Relaxed word stores to an Acquire reader, and no other state store may exist in publish",
+      "reason": "I2: the PUBLISHED state store is the only Release store of the cell; it publishes the six Relaxed word stores to an Acquire reader, and no other state store may exist in publish",
       "tests": [
         "tests/j13b_thp_publish_first_wins.rs",
         "tests/j13b_thp_publish_concurrent.rs",
@@ -7891,14 +7891,14 @@
       "orderings": [
         "Relaxed"
       ],
-      "count": 5,
+      "count": 6,
       "terms": [
-        "five words",
+        "six words",
         "Relaxed",
         "store",
         "publish"
       ],
-      "reason": "I2: exactly five Relaxed word stores precede the Release store; Release on a word would be dead weight and a missing word would publish a torn tuple",
+      "reason": "I2: exactly six Relaxed word stores precede the Release store; Release on a word would be dead weight and a missing word would publish a torn tuple",
       "tests": [
         "tests/j13b_thp_publish_first_wins.rs",
         "tests/j13b_thp_publish_concurrent.rs",
@@ -8045,6 +8045,13 @@
         },
         {
           "name": "store",
+          "receiver": "^self\\.w\\[",
+          "orderings": [
+            "Relaxed"
+          ]
+        },
+        {
+          "name": "store",
           "receiver": "state$",
           "orderings": [
             "Release"
@@ -8057,7 +8064,7 @@
         "no loop",
         "loser"
       ],
-      "reason": "I4: the ordered operations of publish are exactly one claiming CAS, five Relaxed word stores and one Release store; any other atomic access (a spin on the state, a weak CAS retry) is a wait in the loser path",
+      "reason": "I4: the ordered operations of publish are exactly one claiming CAS, six Relaxed word stores and one Release store; any other atomic access (a spin on the state, a weak CAS retry) is a wait in the loser path",
       "tests": [
         "tests/j13b_thp_publish_first_wins.rs",
         "tests/j13b_thp_publish_concurrent.rs",
@@ -8181,14 +8188,14 @@
       "orderings": [
         "Relaxed"
       ],
-      "count": 5,
+      "count": 6,
       "terms": [
-        "five words",
+        "six words",
         "Relaxed",
         "load",
         "load_words"
       ],
-      "reason": "I5: the word loader performs exactly five Relaxed loads, ordered only by the caller Acquire load of PUBLISHED or by the failed-CAS Acquire; no state access and no loop live here",
+      "reason": "I5: the word loader performs exactly six Relaxed loads, ordered only by the caller Acquire load of PUBLISHED or by the failed-CAS Acquire; no state access and no loop live here",
       "tests": [
         "tests/j13b_thp_publish_first_wins.rs",
         "tests/j13b_thp_publish_concurrent.rs",
@@ -9268,14 +9275,14 @@
       "orderings": [
         "Relaxed"
       ],
-      "count": 5,
+      "count": 6,
       "terms": [
-        "five words",
+        "six words",
         "Relaxed",
         "store",
         "publish"
       ],
-      "reason": "I2: exactly five Relaxed word stores sit inside the seq window; Release on a word would be dead weight inside the window and a missing word would publish a torn policy",
+      "reason": "I2: exactly six Relaxed word stores sit inside the seq window; Release on a word would be dead weight inside the window and a missing word would publish a torn policy",
       "tests": [
         "tests/huge_page_policy_runtime.rs",
         "tests/loom_thp_policy_bank.rs"
@@ -9444,14 +9451,14 @@
       "orderings": [
         "Relaxed"
       ],
-      "count": 5,
+      "count": 6,
       "terms": [
-        "five words",
+        "six words",
         "reader",
         "Relaxed",
         "seqlock"
       ],
-      "reason": "I4: exactly five Relaxed word loads sit between the Acquire seq load and the Acquire fence; the fence before the seq revalidation makes them coherent with the validated window",
+      "reason": "I4: exactly six Relaxed word loads sit between the Acquire seq load and the Acquire fence; the fence before the seq revalidation makes them coherent with the validated window",
       "tests": [
         "tests/huge_page_policy_runtime.rs",
         "tests/loom_thp_policy_bank.rs"

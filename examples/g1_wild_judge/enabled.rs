@@ -1,6 +1,7 @@
 use std::time::Instant;
 
-// P316 `sefer_thp2` / `sefer_thp4` and G1 `sefer_rm1` / `sefer_rm4` runtime arms (see thp.rs): compiled ONLY under `all(internals,
+// P316 `sefer_thp2` / `sefer_thp4`, G1 `sefer_rm1` / `sefer_rm4` (see thp.rs)
+// and the task-#410 `sefer_rmmin1` arm: compiled ONLY under `all(internals,
 // alloc-decommit, not(numa-aware))` — the exact availability conjunction of `dbg_resolved_thp_tuple`
 // (internals) and the `large_thp_runtime::ThpRuntime` API (alloc-decommit, not numa-aware). Under
 // any other feature combination (including `--all-features`, which enables `numa-aware`) the arms
@@ -71,6 +72,10 @@ fn select_arm(name: &str) -> Arm {
         ),
         "sefer_rm1" => Arm::SeferRm1,
         "sefer_rm4" => Arm::SeferRm4,
+        "sefer_rmmin1" if !THP_ARMS_AVAILABLE => thp_die(
+            "arm sefer_rmmin1 requires internals + alloc-decommit and not numa-aware",
+        ),
+        "sefer_rmmin1" => Arm::SeferRmmin1,
         "sefer_thp2" | "sefer_thp4" if !THP_ARMS_AVAILABLE => thp_die(
             "arm sefer_thp2/sefer_thp4 requires internals + alloc-decommit and not numa-aware",
         ),
@@ -510,7 +515,7 @@ pub(super) fn run_main() {
     )))]
     let fresh_advice_json = if matches!(
         arm,
-        Arm::SeferRm1 | Arm::SeferRm4 | Arm::SeferNoadv | Arm::SeferOff
+        Arm::SeferRm1 | Arm::SeferRm4 | Arm::SeferRmmin1 | Arm::SeferNoadv | Arm::SeferOff
     ) {
         "null".to_string()
     } else {
@@ -690,7 +695,7 @@ pub(super) fn run_main() {
     };
     let os = if matches!(
         arm,
-        Arm::SeferRm1 | Arm::SeferRm4 | Arm::SeferNoadv | Arm::SeferOff
+        Arm::SeferRm1 | Arm::SeferRm4 | Arm::SeferRmmin1 | Arm::SeferNoadv | Arm::SeferOff
     ) {
         format!("{os},\"fresh_advice_telemetry\":{fresh_advice_json}")
     } else {

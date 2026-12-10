@@ -31,9 +31,10 @@
 //!
 //! ## Large-THP handles (task #355 overview)
 //!
-//! Six knobs — `huge_page_mode`, `huge_page_block_min_bytes`,
+//! Six pre-existing knobs — `huge_page_mode`, `huge_page_block_min_bytes`,
 //! `huge_page_budget_bytes`, `huge_page_gradient`, `huge_page_extent`,
-//! `huge_page_origins` — configure THP advice on fresh ordinary Large
+//! `huge_page_origins` — plus the task #364 opt-in
+//! `huge_page_realloc_min_bytes` configure THP advice on fresh ordinary Large
 //! reservations; unset knobs resolve to `ThpTuple::DEFAULT` (`thp_tuple.rs`):
 //! Linux `Always` only under `alloc-decommit`, without `numa-aware`; Android
 //! defaults `Off` (code-supported, unmeasured; the runtime setter may submit
@@ -74,7 +75,12 @@
 // and is re-exported by `alloc_core::mod.rs`.
 use crate::large_cache_mode::LargeCacheMode;
 use crate::policy::large_thp::{LargeThpGradient, LargeThpMode};
-use crate::policy::large_thp_runtime::{ThpExtent, ThpOrigins, ThpTuple};
+use crate::policy::large_thp_runtime::{ThpExtent, ThpOrigins};
+// `ThpTuple` is only referenced by the `internals`-gated dbg hook below;
+// an unconditional import would be an unused-import warning in a
+// production-only build (task #364).
+#[cfg(feature = "internals")]
+use crate::policy::large_thp_runtime::ThpTuple;
 // `SmallSegmentPoolConfig` (Mechanism 2, task #51) lives in the sibling
 // sub-module `alloc_core::small_segment_pool_config`. It is carried as a field
 // here — both are `alloc-decommit`-gated construction-time knobs threaded
@@ -82,6 +88,9 @@ use crate::policy::large_thp_runtime::{ThpExtent, ThpOrigins, ThpTuple};
 // second config parameter through four API layers (see that type's module
 // docs for the wiring rationale).
 use crate::small_segment_pool_config::SmallSegmentPoolConfig;
+
+#[cfg(feature = "alloc-decommit")]
+mod thp;
 
 // ── Default constants (kept in sync with the old env-parser defaults) ─────────
 
@@ -215,9 +224,10 @@ pub const DEFAULT_EXTENDED_BUDGET_BYTES: usize = DEFAULT_HEADROOM_BYTES;
 /// `SeferAlloc::with_config` produces
 /// byte-identical behaviour to `SeferAlloc::new` (same effective settings).
 ///
-/// # Source compatibility note (task #332 stage A)
+/// # Source compatibility note (task #332 stage A; extended by task #410)
 ///
-/// The new fields `huge_page_extent` and `huge_page_origins` are a
+/// The new fields `huge_page_extent`, `huge_page_origins` (task #332)
+/// and `huge_page_realloc_min_bytes` (task #410, `Option<usize>`) are a
 /// **source-breaking change** for exhaustive struct literals (naming every
 /// field): adding fields to a struct with public fields necessarily breaks
 /// them, and the alternatives are worse — encoding the knobs into an
@@ -322,6 +332,9 @@ pub struct LargeCacheConfig {
     /// field (source-breaking for exhaustive struct literals — see the
     /// struct-level note above).
     pub huge_page_origins: Option<ThpOrigins>,
+
+    #[doc = include_str!("large_cache_config/p410_realloc_min_bytes_field.md")]
+    pub huge_page_realloc_min_bytes: Option<usize>,
 }
 
 /// Default of [`LargeCacheConfig::huge_page_after_segments`]: the very first
@@ -400,6 +413,7 @@ impl LargeCacheConfig {
             huge_page_gradient: None,
             huge_page_extent: None,
             huge_page_origins: None,
+            huge_page_realloc_min_bytes: None,
         }
     }
 
@@ -689,154 +703,12 @@ impl LargeCacheConfig {
         self
     }
 
-    /// Large-allocation THP mode; mechanism, defaults, publication rules and
-    /// measured guidance: the module "Large-THP handles" section.
-    ///
-    /// - `Always`: `madvise(MADV_HUGEPAGE)` on the `huge_page_extent` range
-    ///   of every eligible fresh Large reservation; default on supported
-    ///   Linux (code-derived from `advise_fresh_large.rs`, module docs).
-    /// - `Off`: Linux attempts `madvise(MADV_NOHUGEPAGE)` on eligible blocks
-    ///   instead; P353 arm timings: report, generated verdict lines /
-    ///   `vecgrow` paragraph, `p353_board.md` (figures in module docs).
-    /// - `Auto`: learned per-size-group advice share; explicit opt-in; P358:
-    ///   sparse `large` win, no dense gain (Auto headline, `p358_board.md`).
-    ///
-    /// **First explicit config wins whole**: the first heap materialised with any of the
-    /// six large-THP knobs publishes the whole resolved tuple; setting none publishes
-    /// nothing; later configs are ignored. Linux/Android only (Android default `Off`,
-    /// unmeasured; Linux measured); no-op on other non-Linux targets; `numa-aware`
-    /// excludes the mechanism (`SeferAlloc` setter/getter APIs are absent under it).
-    #[must_use]
-    #[inline]
-    pub const fn huge_page_mode(mut self, mode: LargeThpMode) -> Self {
-        self.huge_page_mode = Some(mode);
-        self
-    }
-
-    /// Smallest fresh Large block, in bytes, eligible for THP advice — the
-    /// requested-size minimum gate applied after the origin filter
-    /// (code-derived from `advise_fresh_large.rs`, module docs). Minimum:
-    /// 8 MiB. **`0` makes every fresh Large block eligible; it is NOT an
-    /// alias for "never"** (use `LargeThpMode::Off`); an otherwise-eligible
-    /// below-minimum block is pinned `madvise(MADV_NOHUGEPAGE)` only on Linux (not Android) when
-    /// neither cache-compatible usable geometry nor reserved capacity can
-    /// serve it.
-    /// Lowering the gate to 2/4 MiB improved dense `large_dense` (thp2/b,
-    /// thp4/b wholly below 1 every run) but violated the RSS owner rule on
-    /// sparse `large` (thp2/b median 1.2896–1.2898, thp4/b 1.1874–1.1876,
-    /// thp2 on `wild`) (P353, guard-outcome paragraph, `p353_board.md`); rules
-    /// as `huge_page_mode`.
-    #[must_use]
-    #[inline]
-    pub const fn huge_page_block_min_bytes(mut self, bytes: usize) -> Self {
-        self.huge_page_block_min_bytes = Some(bytes);
-        self
-    }
-
-    /// Bound on the bytes **advised** for huge pages — new outstanding
-    /// positive-advice charges, NOT resident RSS; it does not bound lifetime
-    /// submissions, does not reset the running ledger, and `0` bypasses the
-    /// ledger. Default and explicit `0` both mean unlimited. Distinct from
-    /// the cache `budget_bytes`. Platform rules as `huge_page_mode`.
-    #[must_use]
-    #[inline]
-    pub const fn huge_page_budget_bytes(mut self, bytes: usize) -> Self {
-        self.huge_page_budget_bytes = Some(bytes);
-        self
-    }
-
-    /// Learning parameters for `LargeThpMode::Auto`: asymmetric-EMA estimator
-    /// over per-request-size-group advice shares (presets on
-    /// `LargeThpGradient`). Default `CAUTIOUS`; unused by `Always`/`Off`.
-    /// P358: sparse `large` win, no dense gain, RSS shrinking (Auto headline,
-    /// `p358_board.md`); rules as `huge_page_mode`.
-    #[must_use]
-    #[inline]
-    pub const fn huge_page_gradient(mut self, gradient: LargeThpGradient) -> Self {
-        self.huge_page_gradient = Some(gradient);
-        self
-    }
-
-    /// Which byte range of a fresh Large mapping the THP advice covers
-    /// (task #332 stage A). Default `ThpExtent::PayloadPrefix`: mapping base
-    /// through `min(payload_end, usable span)`, then 2 MiB granule/budget
-    /// clamps; `UsablePrefix` uses the usable span as upper bound (not
-    /// guaranteed coverage); rules as `huge_page_mode`.
-    #[must_use]
-    #[inline]
-    pub const fn huge_page_extent(mut self, extent: ThpExtent) -> Self {
-        self.huge_page_extent = Some(extent);
-        self
-    }
-
-    /// Which allocator paths may apply THP advice (task #332 stage A):
-    /// fresh allocations, realloc moves, or both. Default `Both`; the filter
-    /// runs before any advice, so a disallowed origin never advises
-    /// (code-derived from `advise_fresh_large.rs`, module docs). Measured
-    /// realloc-move origin (`ReallocMoveOnly`, `PayloadPrefix`, 1 MiB min):
-    /// 4 MiB-endpoint ratio 0.554–0.580 cold, 0.503–0.532 warm (P337 report,
-    /// Verdict section, `p337_board.md`); zero fresh-advice attempts in all
-    /// 504 realloc-move records, moves unknown (P350, `p350_board.md`); rules
-    /// as `huge_page_mode`.
-    #[must_use]
-    #[inline]
-    pub const fn huge_page_origins(mut self, origins: ThpOrigins) -> Self {
-        self.huge_page_origins = Some(origins);
-        self
-    }
-
-    /// `true` when any of the six large-THP knobs was set explicitly.
-    #[must_use]
-    // Sole caller is the lifecycle tuple publication, itself compiled out
-    // under numa-aware; the internals dbg hook reads the tuple directly.
-    #[cfg_attr(feature = "numa-aware", allow(dead_code))]
-    #[inline]
-    pub const fn has_explicit_thp_knob(&self) -> bool {
-        self.huge_page_mode.is_some()
-            || self.huge_page_block_min_bytes.is_some()
-            || self.huge_page_budget_bytes.is_some()
-            || self.huge_page_gradient.is_some()
-            || self.huge_page_extent.is_some()
-            || self.huge_page_origins.is_some()
-    }
-
-    /// Resolve the six large-THP knobs into one tuple (unset => default).
-    #[must_use]
-    // Callers: the lifecycle publication (non-NUMA) and the internals
-    // dbg_resolved_thp_tuple; the attribute covers rows with neither.
-    #[cfg_attr(
-        all(feature = "numa-aware", not(feature = "internals")),
-        allow(dead_code)
-    )]
-    #[inline]
-    pub const fn resolved_thp_tuple(&self) -> ThpTuple {
-        ThpTuple {
-            mode: match self.huge_page_mode {
-                Some(m) => m,
-                None => ThpTuple::DEFAULT.mode,
-            },
-            min_bytes: match self.huge_page_block_min_bytes {
-                Some(n) => n,
-                None => ThpTuple::DEFAULT.min_bytes,
-            },
-            budget_bytes: match self.huge_page_budget_bytes {
-                Some(n) => n,
-                None => ThpTuple::DEFAULT.budget_bytes,
-            },
-            gradient: match self.huge_page_gradient {
-                Some(g) => g,
-                None => ThpTuple::DEFAULT.gradient,
-            },
-            extent: match self.huge_page_extent {
-                Some(e) => e,
-                None => ThpTuple::DEFAULT.extent,
-            },
-            origins: match self.huge_page_origins {
-                Some(o) => o,
-                None => ThpTuple::DEFAULT.origins,
-            },
-        }
-    }
+    // (task #364) The large-THP knob builders, the explicit-knob detector and
+    // the tuple resolver live in the child module `thp` below; their
+    // documentation moved verbatim to keep this file under the 1000-line
+    // code-file guard. Public paths are unchanged (inherent impl, same
+    // crate). `dbg_resolved_thp_tuple` stays here: its reviewed dbg-hook
+    // path is pinned in `scripts/dbg-hook-reviewed-surface.mjs`.
 
     /// TEST-ONLY: the resolved large-THP tuple of this config.
     #[doc(hidden)]

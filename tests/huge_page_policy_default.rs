@@ -44,7 +44,9 @@ fn getter_reports_effective_first_config_before_any_setter() {
         gradient: LargeThpGradient::EAGER,
         extent: ThpExtent::PayloadPrefix,
         origins: ThpOrigins::Both,
+        huge_page_realloc_min_bytes: None,
     };
+
     assert!(ThpRuntime::publish(&config_tuple));
 
     let snapshot = SeferAlloc::huge_page_policy();
