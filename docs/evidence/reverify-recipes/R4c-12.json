@@ -1,0 +1,80 @@
+{
+  "id": "R4c-12",
+  "registryActivationHash": "c56cc09deccfaaa2a914587b5dd8431f3df4e54f24d9dbd1695fa37f72387a42",
+  "steps": [
+    {
+      "name": "ph4c ingress consume exactly once oracle baseline",
+      "env": {},
+      "argv": [
+        "cargo",
+        "test",
+        "--locked",
+        "--features",
+        "production internals bench-internals",
+        "--test",
+        "r11_ph4c_ingress_consume_exactly_once_oracle"
+      ],
+      "expect": {
+        "exit": 0,
+        "stdoutRegex": [
+          "test reclaim_trim_consumes_ingress_exactly_once \\.\\.\\. ok",
+          "test maintenance_pass_ingress_step_runs_exactly_once_per_maintained_slot \\.\\.\\. ok",
+          "test result: ok\\. 2 passed; 0 failed"
+        ]
+      }
+    }
+  ],
+  "mutant": {
+    "file": "crates/core/sefer-registry/src/registry/heap_registry/claim.rs",
+    "find": "unsafe { (*slot.heap.get().cast::<HeapCore>()).trim_for_recycle() };",
+    "replace": "let _ = slot;",
+    "steps": [
+      {
+        "name": "compile Ph4c mutant 4 re-claim trim removed",
+        "env": {},
+        "argv": [
+          "cargo",
+          "test",
+          "--locked",
+          "--features",
+          "production internals bench-internals",
+          "--test",
+          "r11_ph4c_ingress_consume_exactly_once_oracle",
+          "--no-run"
+        ],
+        "expect": {
+          "exit": 0,
+          "stdoutRegex": [
+            "Finished"
+          ]
+        }
+      },
+      {
+        "name": "Ph4c mutant 4 re-claim trim removed runtime",
+        "env": {},
+        "argv": [
+          "cargo",
+          "test",
+          "--locked",
+          "--features",
+          "production internals bench-internals",
+          "--test",
+          "r11_ph4c_ingress_consume_exactly_once_oracle"
+        ],
+        "expect": {
+          "exitNonZero": true,
+          "stdoutRegex": [
+            "test reclaim_trim_consumes_ingress_exactly_once \\.\\.\\. FAILED",
+            "test result: FAILED\\. [0-9]+ passed; [1-9][0-9]* failed"
+          ]
+        }
+      }
+    ],
+    "expect": {
+      "exitNonZero": true,
+      "stdoutRegex": [
+        "test reclaim_trim_consumes_ingress_exactly_once \\.\\.\\. FAILED"
+      ]
+    }
+  }
+}

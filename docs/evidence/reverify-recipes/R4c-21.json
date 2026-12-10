@@ -1,0 +1,80 @@
+{
+  "id": "R4c-21",
+  "registryActivationHash": "46da380cdabce8a293f48dc50b8d9c40b362c5ce3b7106179586ac3bffc70885",
+  "steps": [
+    {
+      "name": "ph4c ingress consume exactly once oracle baseline",
+      "env": {},
+      "argv": [
+        "cargo",
+        "test",
+        "--locked",
+        "--features",
+        "production internals bench-internals",
+        "--test",
+        "r11_ph4c_ingress_consume_exactly_once_oracle"
+      ],
+      "expect": {
+        "exit": 0,
+        "stdoutRegex": [
+          "test reclaim_trim_consumes_ingress_exactly_once \\.\\.\\. ok",
+          "test maintenance_pass_ingress_step_runs_exactly_once_per_maintained_slot \\.\\.\\. ok",
+          "test result: ok\\. 2 passed; 0 failed"
+        ]
+      }
+    }
+  ],
+  "mutant": {
+    "file": "crates/core/sefer-alloc-core/src/alloc_core/alloc_core/sidecar_drain.rs",
+    "find": "        SIDECAR_INGRESS_DRAIN_CALLS.fetch_add(1, core::sync::atomic::Ordering::Relaxed);\n        if !self.table.is_routed() {",
+    "replace": "        SIDECAR_INGRESS_DRAIN_CALLS.fetch_add(1, core::sync::atomic::Ordering::Relaxed);\n        if true {\n            return 0;\n        }\n        if !self.table.is_routed() {",
+    "steps": [
+      {
+        "name": "compile Ph4c mutant 13 drain early return",
+        "env": {},
+        "argv": [
+          "cargo",
+          "test",
+          "--locked",
+          "--features",
+          "production internals bench-internals",
+          "--test",
+          "r11_ph4c_ingress_consume_exactly_once_oracle",
+          "--no-run"
+        ],
+        "expect": {
+          "exit": 0,
+          "stdoutRegex": [
+            "Finished"
+          ]
+        }
+      },
+      {
+        "name": "Ph4c mutant 13 drain early return runtime",
+        "env": {},
+        "argv": [
+          "cargo",
+          "test",
+          "--locked",
+          "--features",
+          "production internals bench-internals",
+          "--test",
+          "r11_ph4c_ingress_consume_exactly_once_oracle"
+        ],
+        "expect": {
+          "exitNonZero": true,
+          "stdoutRegex": [
+            "test reclaim_trim_consumes_ingress_exactly_once \\.\\.\\. FAILED",
+            "test result: FAILED\\. [0-9]+ passed; [1-9][0-9]* failed"
+          ]
+        }
+      }
+    ],
+    "expect": {
+      "exitNonZero": true,
+      "stdoutRegex": [
+        "test reclaim_trim_consumes_ingress_exactly_once \\.\\.\\. FAILED"
+      ]
+    }
+  }
+}

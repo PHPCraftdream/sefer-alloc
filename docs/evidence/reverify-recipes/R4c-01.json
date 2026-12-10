@@ -1,0 +1,80 @@
+{
+  "id": "R4c-01",
+  "registryActivationHash": "d27e19c0b0f78c6046778f1691077be23f61a6240d61abd03739a9a39a05975e",
+  "steps": [
+    {
+      "name": "ph4c ingress consume exactly once oracle baseline",
+      "env": {},
+      "argv": [
+        "cargo",
+        "test",
+        "--locked",
+        "--features",
+        "production internals bench-internals",
+        "--test",
+        "r11_ph4c_ingress_consume_exactly_once_oracle"
+      ],
+      "expect": {
+        "exit": 0,
+        "stdoutRegex": [
+          "test reclaim_trim_consumes_ingress_exactly_once \\.\\.\\. ok",
+          "test maintenance_pass_ingress_step_runs_exactly_once_per_maintained_slot \\.\\.\\. ok",
+          "test result: ok\\. 2 passed; 0 failed"
+        ]
+      }
+    }
+  ],
+  "mutant": {
+    "file": "crates/core/sefer-alloc-core/src/alloc_core/alloc_core/sidecar_drain.rs",
+    "find": "SIDECAR_INGRESS_RECORDS_CONSUMED.fetch_add(1, core::sync::atomic::Ordering::Relaxed);\n    }\n\n    fn finish",
+    "replace": "SIDECAR_INGRESS_RECORDS_CONSUMED.fetch_add(2, core::sync::atomic::Ordering::Relaxed);\n    }\n\n    fn finish",
+    "steps": [
+      {
+        "name": "compile Ph4c records-consumed double count mutant",
+        "env": {},
+        "argv": [
+          "cargo",
+          "test",
+          "--locked",
+          "--features",
+          "production internals bench-internals",
+          "--test",
+          "r11_ph4c_ingress_consume_exactly_once_oracle",
+          "--no-run"
+        ],
+        "expect": {
+          "exit": 0,
+          "stdoutRegex": [
+            "Finished"
+          ]
+        }
+      },
+      {
+        "name": "Ph4c records-consumed double count mutant runtime",
+        "env": {},
+        "argv": [
+          "cargo",
+          "test",
+          "--locked",
+          "--features",
+          "production internals bench-internals",
+          "--test",
+          "r11_ph4c_ingress_consume_exactly_once_oracle"
+        ],
+        "expect": {
+          "exitNonZero": true,
+          "stdoutRegex": [
+            "test reclaim_trim_consumes_ingress_exactly_once \\.\\.\\. FAILED",
+            "test result: FAILED\\. [0-9]+ passed; [1-9][0-9]* failed"
+          ]
+        }
+      }
+    ],
+    "expect": {
+      "exitNonZero": true,
+      "stdoutRegex": [
+        "test reclaim_trim_consumes_ingress_exactly_once \\.\\.\\. FAILED"
+      ]
+    }
+  }
+}
