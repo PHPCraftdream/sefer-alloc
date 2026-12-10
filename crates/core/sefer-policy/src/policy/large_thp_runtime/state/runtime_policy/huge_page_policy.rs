@@ -22,13 +22,15 @@ use crate::policy::large_thp_runtime::{ThpExtent, ThpOrigins, ThpTuple};
 /// runtime version and can override a nondefault first-config tuple for
 /// subsequent fresh reservations — publication is not a no-op.
 ///
-/// # Fields (seven knobs, in one tuple: six legacy + the task #364 opt-in)
+/// # Fields (seven knobs, published as one coherent tuple)
 ///
 /// - `mode`: the advice policy (`LargeThpMode`). Default `Always` on
 ///   supported Linux (with the mechanism's feature gate), `Off` elsewhere.
-/// - `min_bytes`: smallest fresh Large request (bytes) eligible for advice;
-///   default 8 MiB (`ThpTuple::DEFAULT_MIN_BYTES`). Only fresh Large
-///   reservations consult this; existing mappings are never revisited.
+/// - `min_bytes`: minimum **requested** size of a fresh Large reservation that
+///   may receive positive advice (8 MiB by default); this is not RSS. The
+///   origin filter runs first, `Off` suppresses positive advice, and the
+///   advised-byte budget is not an RSS cap. Its advised extent is separately
+///   floored to 2 MiB. Lower thresholds can increase sparse-workload memory.
 /// - `budget_bytes`: bound on ADVISED bytes, not RSS; `0` = unlimited
 ///   (the default). It is an admission ceiling for new advice, never a
 ///   reset of the running budget ledger.
@@ -37,19 +39,23 @@ use crate::policy::large_thp_runtime::{ThpExtent, ThpOrigins, ThpTuple};
 /// - `extent`: which byte range of a mapping the advice covers; default
 ///   `PayloadPrefix`.
 /// - `origins`: which allocator origins may advise; default `Both`.
+/// - `huge_page_realloc_min_bytes`: optional requested-size minimum only for
+///   fresh `ReallocMove` destinations; `None` inherits `min_bytes`, `Some(0)`
+///   is valid, and ordinary `Alloc` keeps `min_bytes`. An origin filter that
+///   excludes moves makes it inactive.
 ///
-/// Task #364 adds the opt-in `huge_page_realloc_min_bytes` knob
-/// (`Option<usize>`, default `None`): it travels in the same tuple, the same
-/// builder/accessor surface and the same versioned publication as the six
-/// knobs above; `Some(0)` is a valid zero minimum (no validation error —
-/// deliberate), and conversion/truncation follow the tuple codec.
+/// The first explicit config publishes its whole tuple once; later configs
+/// are ignored. A runtime policy publication supersedes that tuple for
+/// subsequent fresh reservations; later runtime publications update the
+/// runtime policy. The `ThpTuple` codec packs `usize` as `u64` and saturates on
+/// decode: values are exact without threshold rounding on <=64-bit `usize`
+/// targets; a hypothetical wider `usize` cannot round-trip values above
+/// `u64::MAX`.
 ///
-/// All seven travel together in one versioned publication: a snapshot is
-/// coherent across the whole tuple, so a reader never observes a partial
-/// update. Interplay in brief — a fresh Large reservation is advised only
-/// when `origins` includes its path, its size meets `min_bytes`, and the
-/// advised-byte budget still admits it; `Auto` additionally steers via
-/// `gradient`.
+/// A fresh Large reservation is eligible for positive advice only when its
+/// origin passes the filter, its requested size meets the applicable minimum
+/// (global, or realloc-specific for a move), positive advice is enabled, and
+/// the advised-byte budget admits bytes. `Auto` also uses `gradient`.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub struct HugePagePolicy {
     tuple: ThpTuple,
@@ -83,7 +89,14 @@ impl HugePagePolicy {
         self
     }
 
-    /// Builder: set the minimum eligible fresh Large request size in bytes.
+    /// Builder: set the global requested-size minimum (default 8 MiB). It is
+    /// stored without validation or rounding and does not bound RSS. Lower
+    /// values may increase sparse memory; origin filtering, `Off`, and the
+    /// advised-byte budget (not RSS) constrain advice. First config publishes
+    /// the whole tuple once; runtime policy publication supersedes it for fresh
+    /// reservations, and later runtime publications update that policy. The
+    /// codec preserves values on <=64-bit `usize` targets; wider values above
+    /// `u64::MAX` cannot round-trip.
     pub const fn min_bytes(mut self, min_bytes: usize) -> Self {
         self.tuple.min_bytes = min_bytes;
         self
@@ -113,13 +126,15 @@ impl HugePagePolicy {
         self
     }
 
-    /// Builder: set the task #364 realloc-move minimum in bytes. Stores
-    /// `Some(bytes)` — including `Some(0)`, a valid zero minimum with no
-    /// validation error; there is deliberately no builder for `None` (do not
-    /// call this to leave the knob unset). First-wins semantics: a setter
-    /// publication carries this value in the versioned seqlock snapshot and
-    /// supersedes the first-config tuple wholesale for subsequent fresh
-    /// reservations.
+    /// `None` inherits the global minimum; this builder stores `Some(bytes)`
+    /// without validation or rounding, including valid `Some(0)`. Applies only
+    /// to fresh `ReallocMove` destinations; ordinary Alloc keeps the global
+    /// minimum, and an origin filter excluding moves makes this inactive. `Off`
+    /// suppresses positive advice; the advised-byte budget is not an RSS cap.
+    /// Lower values may increase sparse memory. Runtime publication supersedes
+    /// the first-config tuple for fresh reservations; later runtime publications
+    /// update that policy. Codec values are exact on <=64-bit `usize` targets;
+    /// wider values above `u64::MAX` cannot round-trip.
     pub const fn huge_page_realloc_min_bytes(mut self, bytes: usize) -> Self {
         self.tuple.huge_page_realloc_min_bytes = Some(bytes);
         self
@@ -130,7 +145,9 @@ impl HugePagePolicy {
         self.tuple.mode
     }
 
-    /// The minimum eligible fresh Large request size in bytes.
+    /// The global minimum requested size for fresh Large reservations (not
+    /// RSS); see [`min_bytes`](Self::min_bytes) for interactions and codec
+    /// limits.
     pub const fn min_bytes_value(&self) -> usize {
         self.tuple.min_bytes
     }
@@ -155,13 +172,14 @@ impl HugePagePolicy {
         self.tuple.origins
     }
 
-    /// The task #364 realloc-move minimum: `None` when the knob was never
-    /// set, `Some(bytes)` otherwise (`Some(0)` = valid zero minimum). Exact
-    /// codec readback: the value is returned as stored in the tuple — when a
-    /// snapshot reached this policy through the `ThpTuple`
-    /// `pack`/`try_unpack` codec, it is the saturating `to_usize` decode of
-    /// packed word `w5` guarded by the word-0 presence flag, which is exact
-    /// wherever `usize` fits in 64 bits.
+    /// `None` inherits the global requested-size minimum; `Some(0)` is valid. Applies only to fresh `ReallocMove` destinations; Alloc
+    /// keeps the global minimum, and an excluding origin filter makes the
+    /// override inactive. `Off` suppresses positive advice; the budget is not
+    /// an RSS cap. Lower thresholds may increase sparse memory. A runtime
+    /// publication supersedes the first-config tuple for fresh reservations;
+    /// later runtime publications update the policy. Codec values are exact
+    /// on <=64-bit `usize` targets; wider values above `u64::MAX` cannot
+    /// round-trip.
     pub const fn huge_page_realloc_min_bytes_value(&self) -> Option<usize> {
         self.tuple.huge_page_realloc_min_bytes
     }
