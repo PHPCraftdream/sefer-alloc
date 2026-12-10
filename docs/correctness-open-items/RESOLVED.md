@@ -22,6 +22,19 @@ same-day item-number-range split. The split reversed item 86's
 
 ## Recently resolved (closure trail — do not re-list as open)
 
+### 298 — CLOSED (2026-12-10)
+
+298. **[T] Flaky ph4c ingress oracles (`tests/r11_ph4c_ingress_consume_exactly_once_oracle.rs`): the harness thread of the sibling test claimed the hinted FREE slot of the scenario in progress, and the exit of a finished sibling thread moved the claim hint.** (Filed and closed 2026-12-10, task #393; first seen as `the maintenance sweep never reached slot A` in the check-matrix row `fastbin internals bench-internals misuse-checks` of one pull request, the rerun was green; reproduced on demand by a stress loop of the test binary on CI.)
+
+    > **Current state**
+    > - **Status:** CLOSED (2026-12-10). Test-only change, no product change.
+    > - **Reproduction:** the test binary run 3000 times per series with 8 concurrent processes failed 72 times (row `fastbin internals bench-internals misuse-checks`) and 61 times (row `production internals bench-internals`); the same binary run alone, filtered to one test, or with `--test-threads=1` failed 0 times in 3000 runs per series.
+    > - **Mechanism A (sweep oracle):** the failure-only snapshots of the registry slots showed slot A FREE (generation 1) after the producer joined and claimed (Live, generation 2) before the first-half consumer was joined, while the sibling test body had not yet entered. The first allocation of the second harness thread, delayed by the CPU contention, took the hinted FREE slot; the sweep then found no FREE slot and maintained nothing.
+    > - **Mechanism B (reclaim oracle):** after mechanism A was removed, 26 failures in 12 000 runs (`records consumed 0`, one `drain calls 0`) remained, all with the sweep oracle having run first: the exit of the finished sweep harness thread releases its slot and moves the claim hint at an arbitrary moment, so the claimant of the reclaim oracle trimmed a slot without pending publications. The sweep oracle is insensitive to such a release.
+    > - **Fix:** each oracle binds its own thread first and waits, bounded to 2 s, until the sibling has done the same; only then does either take the lock (a sibling that never comes, as in a serial or filtered run, costs the bound once); and with both oracles present the sweep oracle waits for the end of the reclaim oracle (a drop guard, also on unwinding). The oracles and their counters are unchanged; the registry rows R4c-01, R4c-12, R4c-20 and R4c-21 were re-verified (EV-1) with new recipes that run the oracle baseline and the original mutant of each row.
+    > - **Verification:** the same stress loop on the fixed revision: 0 failures in 6000 runs per row with 8 concurrent processes (after only the first part of the fix: 17 and 9 failures, all reclaim oracle).
+    > - **Evidence:** CI stress runs `48596747584` (reproduction), `48598391537` (phase snapshots), `48608826612` (after the first part of the fix), `48610905195` (fixed revision, clean); `tests/r11_ph4c_ingress_consume_exactly_once_oracle.rs`; `docs/evidence/reverify-recipes/R4c-01.json`, `R4c-12.json`, `R4c-20.json`, `R4c-21.json`.
+
 ### 296 — CLOSED (2026-12-07)
 
 296. **[T] Two flaky tests of `tests/b4_r1_pin_cache.rs`: `unlinked_cached_pin_never_publishes_and_releases` read a process-global counter as a thread-local oracle, and `foreign_free_cyclic_over_many_bases_hits` needed a number of slot-distinct segment bases that the segment layout of some hosts does not offer.** (Filed and closed 2026-12-07, task #309; found by a stress loop of the test binary of the check-matrix row `fastbin internals bench-internals misuse-checks` on CI, 17 000 runs per job: the first mode failed 5 times and the second 4 times in two jobs on an Intel Xeon 6975P-C host, the second also 4 times on an AMD EPYC 9V74 host and once on an AMD EPYC 7763 host.)
