@@ -20,8 +20,9 @@
 //! the linear scan is the only discovery mechanism and
 //! `find_segment_with_free` is counted exactly once per discovery call):
 //!
-//! 1. FILL until a second non-primordial segment base holds ≥ 3 live blocks;
-//!    FREE exactly 3 of its live blocks — its `BinTable` bin now holds
+//! 1. FILL until a second non-primordial segment base (the victim) holds ≥ 3
+//!    live blocks AND a later segment has taken over the carve (so the victim
+//!    is not `small_cur`); FREE exactly 3 of the victim's live blocks — its `BinTable` bin now holds
 //!    exactly 3 blocks; every other bin holds only `small_cur` refill
 //!    leftovers.
 //! 2. DRAIN: repeat `{ invalidate all cursors; alloc }` until an alloc
@@ -91,29 +92,35 @@ fn p371_slow_path_counters_scalar_event_matrix_is_exact() {
         std::collections::HashMap::new();
     let mut live: Vec<*mut u8> = Vec::new();
     let mut first_base: Option<usize> = None;
-    let victim;
+    let mut victim_opt: Option<usize> = None;
     loop {
         let ptr = core.alloc(layout);
         assert!(!ptr.is_null(), "fill alloc must not OOM");
         live.push(ptr);
+        let cur_base = SegmentLayout::segment_base_of(ptr as usize);
         if first_base.is_none() {
-            first_base = Some(SegmentLayout::segment_base_of(ptr as usize));
+            first_base = Some(cur_base);
         }
-        by_base
-            .entry(SegmentLayout::segment_base_of(ptr as usize))
-            .or_default()
-            .push(ptr);
-        let second = by_base
-            .keys()
-            .copied()
-            .filter(|b| Some(*b) != first_base)
-            .find(|b| by_base[b].len() >= 3);
-        if let Some(v) = second {
-            victim = v;
-            break;
+        by_base.entry(cur_base).or_default().push(ptr);
+        if victim_opt.is_none() {
+            victim_opt = by_base
+                .keys()
+                .copied()
+                .filter(|b| Some(*b) != first_base)
+                .find(|b| by_base[b].len() >= 3);
         }
-        assert!(live.len() < 4000, "fill must produce a second segment");
+        // The victim must NOT be `small_cur`: keep filling until a LATER
+        // segment has taken over the carve (its first block lies in a base
+        // other than the victim), so freed victim blocks sit in a bin that
+        // only discovery can reach.
+        if let Some(v) = victim_opt {
+            if cur_base != v {
+                break;
+            }
+        }
+        assert!(live.len() < 4000, "fill must produce a third segment");
     }
+    let victim = victim_opt.expect("a victim segment must exist");
 
     // ── FREE: exactly 3 blocks of the victim base ─────────────────────────
     let mut freed: Vec<*mut u8> = Vec::new();
