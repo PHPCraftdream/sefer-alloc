@@ -47,8 +47,8 @@
 //! Hand-computed expected deltas per window step (indices are the
 //! `dbg_slow_path_counters` positions):
 //! - after alloc #1: `[0]`=+1, `[10]`=+1, every other counter = 0;
-//! - after alloc #2: `[3]`=+1, every other counter = 0;
-//! - after alloc #3: `[0]`=+1, `[6]`=+1, every other counter = 0;
+//! - after alloc #2: `[1]`=+1 (coarse B4 hit cohort) and `[3]`=+1, every other counter = 0;
+//! - after alloc #3: `[0]`=+1, `[2]`=+1 (coarse B4 miss cohort) and `[6]`=+1, every other counter = 0;
 //! - after alloc #4: all 13 counters = 0.
 //! The magazine events (`[4]`,`[5]`,`[7]`,`[8]`,`[11]`) and the
 //! forced-rescue counter (`[12]`) are zero over the WHOLE window: the
@@ -189,7 +189,12 @@ fn p371_slow_path_counters_scalar_event_matrix_is_exact() {
     let e = |i: usize| d2[i] - d1[i];
     assert_eq!(e(3), 1, "alloc #2: scalar cursor hit completes the alloc");
     assert_eq!(e(0), 0, "alloc #2: a hit must NOT call discovery");
-    for i in [1usize, 2, 4, 5, 6, 7, 8, 9, 10, 11, 12] {
+    assert_eq!(
+        e(1),
+        1,
+        "alloc #2: the coarse B4 hit cohort counts the same hit"
+    );
+    for i in [2usize, 4, 5, 6, 7, 8, 9, 10, 11, 12] {
         assert_eq!(e(i), 0, "alloc #2: counter {i} must stay flat");
     }
 
@@ -213,13 +218,18 @@ fn p371_slow_path_counters_scalar_event_matrix_is_exact() {
         1,
         "alloc #3: the miss runs exactly one discovery call"
     );
+    assert_eq!(
+        e(2),
+        1,
+        "alloc #3: the coarse B4 miss cohort counts the same miss"
+    );
     assert_eq!(e(3), 0, "alloc #3: not a hit");
     assert_eq!(
         e(9),
         0,
         "alloc #3: the miss is Ok(None), not an Err propagation"
     );
-    for i in [1usize, 2, 4, 5, 7, 8, 10, 11, 12] {
+    for i in [1usize, 4, 5, 7, 8, 10, 11, 12] {
         assert_eq!(e(i), 0, "alloc #3: counter {i} must stay flat");
     }
 
