@@ -1,4 +1,4 @@
-// expect: expected 5 matching site(s), found 4
+// expect: expected 6 matching site(s), found 5
 impl ThpTupleCell {
     pub(crate) fn publish(&self, t: &ThpTuple) -> bool {
         match self
@@ -12,6 +12,7 @@ impl ThpTupleCell {
                 self.w[2].store(packed[2], Ordering::Relaxed);
                 self.w[3].store(packed[3], Ordering::Relaxed);
                 self.w[4].store(packed[4], Ordering::Relaxed);
+                self.w[5].store(packed[5], Ordering::Relaxed);
                 self.state.store(PUBLISHED, Ordering::Release);
                 true
             }
@@ -28,12 +29,13 @@ impl ThpTupleCell {
         }
     }
 
-    fn load_words(&self) -> [u64; 5] {
+    fn load_words(&self) -> [u64; 6] {
         [
             self.w[0].load(Ordering::Relaxed),
             self.w[1].load(Ordering::Relaxed),
             self.w[2].load(Ordering::Relaxed),
             self.w[3].load(Ordering::Relaxed),
+            self.w[4].load(Ordering::Relaxed),
         ]
     }
 }

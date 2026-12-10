@@ -333,8 +333,8 @@ runs:
         grep -F '[j13b-advice-capture] case=static matched-controls-and-lifetime PASS' .rush/j13b-static-capture-native.log
         grep -F 'test result: ok. 1 passed; 0 failed;' .rush/j13b-static-capture-native.log
         sha256sum -c <(printf '%s\n' \
-          '66c0dc936dbf03bcf94ea5db2d6be36b6361cfbd69c9ef45dec6e8646f734d65  crates/core/sefer-alloc-core/src/alloc_core/alloc_core/mem/advise_fresh_large.rs' \
-          'c29974cd8eaeeddd74078a37b5a77affd0c52cb98a34bb4973311c0d62d5b66e  crates/core/sefer-policy/src/policy/large_thp_runtime/thp_runtime.rs')
+          '18359bfba2dab2538613be0e201547d271b00a21e51122186322ba7bdf1d5ef3  crates/core/sefer-alloc-core/src/alloc_core/alloc_core/mem/advise_fresh_large.rs' \
+          'cbbe24d94d9e320069d7ae6abb537a2a18a7ee1c91df154cfe7c565c75556193  crates/core/sefer-policy/src/policy/large_thp_runtime/thp_runtime.rs')
 
 # CI-T1 stage 3 (docs/CI_TIERS.md "Test-impact map"): which integration tests the diff can affect, from
 # the nightly test-impact map. Never fails: any problem yields "all". The selection is only REPORTED

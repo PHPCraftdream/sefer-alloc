@@ -166,9 +166,16 @@ pub(crate) fn advise_fresh_large(
         disable_thp_best_effort(segment);
         return (0, 0);
     }
-    if cfg!(target_os = "linux") && request_size < tuple.min_bytes {
+    // Task #410: a moving realloc may carry a separate minimum. Only a
+    // `ReallocMove` origin honors `tuple.huge_page_realloc_min_bytes`; Alloc
+    // (and any ReallocMove without the setting) keep `tuple.min_bytes`.
+    let effective_min_bytes = match (origin, tuple.huge_page_realloc_min_bytes) {
+        (ReservationOrigin::ReallocMove, Some(huge_page_realloc_min)) => huge_page_realloc_min,
+        _ => tuple.min_bytes,
+    };
+    if cfg!(target_os = "linux") && request_size < effective_min_bytes {
         let can_serve_minimum = minimum_large_payload_offset()
-            .and_then(|min_offset| minimum_eligible_span(min_offset, tuple.min_bytes))
+            .and_then(|min_offset| minimum_eligible_span(min_offset, effective_min_bytes))
             .is_some_and(|minimum_span| {
                 minimum_span <= usable_span || minimum_span <= reserved_capacity
             });
@@ -182,7 +189,7 @@ pub(crate) fn advise_fresh_large(
         disable_thp_best_effort(segment);
         return (0, 0);
     }
-    if !ThpAdvice::eligible(tuple.mode, tuple.min_bytes, request_size) {
+    if !ThpAdvice::eligible(tuple.mode, effective_min_bytes, request_size) {
         return (0, 0);
     }
     if tuple.mode == LargeThpMode::Auto {

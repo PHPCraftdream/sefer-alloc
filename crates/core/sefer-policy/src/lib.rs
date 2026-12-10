@@ -27,7 +27,7 @@
 //!   two `#[cfg]`-generator macros).
 //! - [`policy::large_thp`], [`policy::large_thp_observation`],
 //!   [`policy::large_thp_runtime`] — the Large-THP policy runtime: the
-//!   packed five-word [`ThpTuple`](policy::large_thp_runtime::ThpTuple)
+//!   packed six-word [`ThpTuple`](policy::large_thp_runtime::ThpTuple)
 //!   codec, share/gradient/curve estimators, the observation control
 //!   selector and residency planner, and the publication cell, cadence and
 //!   budget ledger of the adaptive Auto mechanism.

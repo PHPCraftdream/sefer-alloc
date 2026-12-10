@@ -99,6 +99,7 @@ pub fn verify_and_json(config: &LargeCacheConfig, pre: ThpBaseline) -> Result<St
         gradient: REQUESTED_GRADIENT,
         extent: ThpExtent::PayloadPrefix,
         origins: ThpOrigins::Both,
+        huge_page_realloc_min_bytes: None,
     };
     let resolved = config.dbg_resolved_thp_tuple();
     let process = ThpRuntime::current();

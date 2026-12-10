@@ -21,7 +21,7 @@ const CONTROL_SEED: u64 = 0x4a13_b7d2_96c5_e80f;
 // modelable atomic alias has no const constructor.
 static TUPLE: ThpTupleCell = ThpTupleCell {
     state: AtomicU8::new(UNSET),
-    w: [const { AtomicU64::new(0) }; 5],
+    w: [const { AtomicU64::new(0) }; 6],
 };
 
 static LEDGER: ThpBudgetLedger = ThpBudgetLedger {

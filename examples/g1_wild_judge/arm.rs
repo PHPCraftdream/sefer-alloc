@@ -13,6 +13,9 @@ pub(super) enum Arm {
     SeferRm1,
     /// G1 RM4: `sefer` config + Always @ 4 MiB, PayloadPrefix, ReallocMoveOnly.
     SeferRm4,
+    /// Task #410: `sefer` config + ONLY `huge_page_realloc_min_bytes(1 << 20)`
+    /// (mode/min/extent/origins stay the shipped defaults).
+    SeferRmmin1,
     /// Task #353: `sefer` config + ONLY `huge_page_origins(ReallocMoveOnly)`
     /// (every other knob at the shipped default).
     SeferNoadv,
@@ -147,6 +150,10 @@ pub(super) fn select_arm(name: &str) -> Arm {
         ),
         "sefer_rm1" => Arm::SeferRm1,
         "sefer_rm4" => Arm::SeferRm4,
+        "sefer_rmmin1" if !super::THP_ARMS_AVAILABLE => super::thp_die(
+            "arm sefer_rmmin1 requires internals + alloc-decommit and not numa-aware",
+        ),
+        "sefer_rmmin1" => Arm::SeferRmmin1,
         "sefer_thp2" | "sefer_thp4" if !super::THP_ARMS_AVAILABLE => super::thp_die(
             "arm sefer_thp2/sefer_thp4 requires internals + alloc-decommit and not numa-aware",
         ),

@@ -12,7 +12,7 @@ pub(crate) enum WindowExecution {
         payload_stats: RunStats,
         /// Actor startup/setup, live probes, payload operations and joined shutdown.
         executor_wall_ns: u64,
-        resolved_tuple_words: [u64; 5],
+        resolved_tuple_words: [u64; 6],
         cache_budgets: [usize; 2],
         actor_threads: [ThreadId; 2],
         before: ControlSnapshot,

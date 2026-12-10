@@ -1,13 +1,27 @@
 //! `ThpTuple` — the resolved large-THP configuration (mode, minimum block,
-//! advised-byte budget, gradient) and its exact 5-word packed form.
+//! advised-byte budget, gradient, realloc-move minimum) and its exact 6-word
+//! packed form (format v2).
 //!
 //! Packed layout (`pack`/`try_unpack`):
 //! - `w0` = `FORMAT_TAG` (bits 56..64, never zero) | mode (bits 0..2) |
 //!   curve (2..4) | down shift (4..9) | up shift (9..14) | mean shift (14..19)
-//!   | extent (bit 19) | inverted origin-presence flags (bits 20..22)
+//!   | extent (bit 19) | inverted origin-presence flags (bits 20 and 21 —
+//!   the half-open 20..22 range) | realloc-min presence flag (bit 22; see
+//!   `REALLOC_MIN_PRESENT_SHIFT`)
 //! - `w1` = anchor (high 32) | floor (low 32)
 //! - `w2` = gain numerator (high 32) | gain denominator (low 32)
 //! - `w3` = minimum block bytes, `w4` = budget bytes (0 = unlimited)
+//! - `w5` = realloc-move minimum bytes; meaningful only when the `w0`
+//!   presence flag is set (task #364 plumbing; the allocator call sites are
+//!   a later chunk)
+//!
+//! Format v2 vs v1 (the original five-word form): the external
+//! `pack`/`try_unpack`/`unpack` API now takes and returns SIX words — there
+//! is no five-word entry point anymore. The only word-0 change is the
+//! previously reserved bit 22, plus the new `w5`; therefore a v1 five-word
+//! packed tuple encoded as a SIX-element array with `w5 == 0` decodes to the
+//! identical tuple (its bit 22 was required zero and `w5 == 0` means the
+//! knob is absent). The `FORMAT_TAG` value is therefore unchanged.
 //!
 //! Decoding rebuilds the gradient through the normalising
 //! [`LargeThpGradient::custom`], so a decoded tuple is always valid.
@@ -51,6 +65,14 @@ pub struct ThpTuple {
     pub extent: ThpExtent,
     /// Which allocator paths may advise (default `Both`).
     pub origins: ThpOrigins,
+    /// Task #364 plumbing: the explicit `huge_page_realloc_min_bytes` config
+    /// knob, carried resolved-but-unapplied until the allocator call sites
+    /// land. `None` = the knob was not set (the default); `Some(0)` is a
+    /// valid zero minimum, NOT "unset" — there is no validation error for it
+    /// by design. Conversion/truncation follow the existing codec exactly:
+    /// `usize` -> `u64` on `pack` (lossless wherever `usize <= u64`) and the
+    /// saturating `to_usize` decode on unpack.
+    pub huge_page_realloc_min_bytes: Option<usize>,
 }
 
 // Live under the decommit non-NUMA mechanism gate (publication cell, config
@@ -80,7 +102,10 @@ impl ThpTuple {
     /// target, including Android (supported by cfg, unmeasured). Other
     /// fields: minimum 8 MiB (`DEFAULT_MIN_BYTES`), advised-byte budget
     /// `0` = unlimited, `LargeThpGradient::CAUTIOUS` (used only by explicit
-    /// `Auto`), `ThpExtent::PayloadPrefix`, `ThpOrigins::Both`.
+    /// `Auto`), `ThpExtent::PayloadPrefix`, `ThpOrigins::Both`; the
+    /// `huge_page_realloc_min_bytes` knob is `None` (unset), so the default
+    /// tuple's behavior is byte- and decision-identical to the pre-#364
+    /// five-word default.
     ///
     /// Publication: before any publication, reads use this default tuple. A
     /// config with at least one explicit large-THP knob publishes the whole
@@ -102,19 +127,26 @@ impl ThpTuple {
         gradient: LargeThpGradient::CAUTIOUS,
         extent: ThpExtent::PayloadPrefix,
         origins: ThpOrigins::Both,
+        huge_page_realloc_min_bytes: None,
     };
 
     const TAG_SHIFT: u32 = 56;
 
     /// Word-0 extent field: `w0` bit 19, `0` = `PayloadPrefix`.
     const EXTENT_SHIFT: u32 = 19;
-    /// Word-0 origin field: `w0` bits 20..22, INVERTED presence flags —
+    /// Word-0 origin field: `w0` bits 20 and 21 (the half-open 20..22
+    /// range), INVERTED presence flags —
     /// bit 0 set = fresh-allocation origin ABSENT, bit 1 set = realloc-move
     /// origin ABSENT; zero bits mean `Both`. `0b11` (no origin at all) is
     /// invalid and rejected on decode.
     const ORIGINS_SHIFT: u32 = 20;
+    /// Word-0 realloc-min presence flag: `w0` bit 22, `0` = knob absent
+    /// (`None`), `1` = knob present (`Some`, value in `w5`). This reuses the
+    /// first reserved bit after the origin field (format v2; see the module
+    /// doc for v1 compatibility).
+    const REALLOC_MIN_PRESENT_SHIFT: u32 = 22;
     /// Inclusive-exclusive upper bound of the word-0 policy fields.
-    const POLICY_END_SHIFT: u32 = 22;
+    const POLICY_END_SHIFT: u32 = 23;
 
     const fn extent_code(extent: ThpExtent) -> u64 {
         match extent {
@@ -182,11 +214,11 @@ impl ThpTuple {
         }
     }
 
-    /// Pack into the five-word form (exact for every valid tuple).
+    /// Pack into the six-word form (exact for every valid tuple).
     #[must_use]
-    pub const fn pack(&self) -> [u64; 5] {
+    pub const fn pack(&self) -> [u64; 6] {
         let g = self.gradient;
-        let w0 = (Self::FORMAT_TAG << Self::TAG_SHIFT)
+        let mut w0 = (Self::FORMAT_TAG << Self::TAG_SHIFT)
             | Self::mode_code(self.mode)
             | (Self::curve_code(g.curve()) << 2)
             | ((g.down_shift() as u64) << 4)
@@ -194,15 +226,30 @@ impl ThpTuple {
             | ((g.mean_shift() as u64) << 14)
             | (Self::extent_code(self.extent) << Self::EXTENT_SHIFT)
             | (Self::origins_code(self.origins) << Self::ORIGINS_SHIFT);
+        let w5 = match self.huge_page_realloc_min_bytes {
+            Some(v) => {
+                w0 |= 1 << Self::REALLOC_MIN_PRESENT_SHIFT;
+                v as u64
+            }
+            None => 0,
+        };
         let w1 = ((g.anchor_raw() as u64) << 32) | g.floor_raw() as u64;
         let w2 = ((g.gain_num() as u64) << 32) | g.gain_den() as u64;
-        [w0, w1, w2, self.min_bytes as u64, self.budget_bytes as u64]
+        [
+            w0,
+            w1,
+            w2,
+            self.min_bytes as u64,
+            self.budget_bytes as u64,
+            w5,
+        ]
     }
 
     /// Decode a packed tuple; `None` for an unknown format tag, mode or curve.
-    /// Min/budget saturate to `usize::MAX` on targets narrower than 64 bits.
+    /// Min/budget/realloc-min saturate to `usize::MAX` on targets narrower
+    /// than 64 bits.
     #[must_use]
-    pub const fn try_unpack(w: [u64; 5]) -> Option<Self> {
+    pub const fn try_unpack(w: [u64; 6]) -> Option<Self> {
         let w0 = w[0];
         if (w0 >> Self::TAG_SHIFT) != Self::FORMAT_TAG {
             return None;
@@ -223,7 +270,12 @@ impl ThpTuple {
             Some(o) => o,
             None => return None,
         };
-        // Strict: the remaining reserved policy bits (22..56) must be zero.
+        let realloc_min = if (w0 >> Self::REALLOC_MIN_PRESENT_SHIFT) & 1 == 1 {
+            Some(Self::to_usize(w[5]))
+        } else {
+            None
+        };
+        // Strict: the remaining reserved policy bits (23..56) must be zero.
         if (w0 >> Self::POLICY_END_SHIFT) & ((1 << (Self::TAG_SHIFT - Self::POLICY_END_SHIFT)) - 1)
             != 0
         {
@@ -246,13 +298,14 @@ impl ThpTuple {
             gradient,
             extent,
             origins,
+            huge_page_realloc_min_bytes: realloc_min,
         })
     }
 
     /// Decode a packed tuple, returning [`DEFAULT`](Self::DEFAULT) when
     /// [`try_unpack`](Self::try_unpack) rejects it.
     #[must_use]
-    pub const fn unpack(w: [u64; 5]) -> Self {
+    pub const fn unpack(w: [u64; 6]) -> Self {
         match Self::try_unpack(w) {
             Some(t) => t,
             None => Self::DEFAULT,

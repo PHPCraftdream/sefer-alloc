@@ -13,6 +13,7 @@ impl ThpTupleCell {
                 self.w[3].store(packed[3], Ordering::Relaxed);
                 self.state.store(PUBLISHED, Ordering::Release);
                 self.w[4].store(packed[4], Ordering::Relaxed);
+                self.w[5].store(packed[5], Ordering::Relaxed);
                 true
             }
             Err(PUBLISHED) => ThpTuple::try_unpack(self.load_words()) == Some(*t),
@@ -28,13 +29,14 @@ impl ThpTupleCell {
         }
     }
 
-    fn load_words(&self) -> [u64; 5] {
+    fn load_words(&self) -> [u64; 6] {
         [
             self.w[0].load(Ordering::Relaxed),
             self.w[1].load(Ordering::Relaxed),
             self.w[2].load(Ordering::Relaxed),
             self.w[3].load(Ordering::Relaxed),
             self.w[4].load(Ordering::Relaxed),
+            self.w[5].load(Ordering::Relaxed),
         ]
     }
 }

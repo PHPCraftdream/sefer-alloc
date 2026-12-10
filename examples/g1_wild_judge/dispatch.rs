@@ -32,6 +32,7 @@ pub(super) fn a_alloc(arm: Arm, size: usize) -> *mut u8 {
             | Arm::SeferThp4
             | Arm::SeferRm1
             | Arm::SeferRm4
+            | Arm::SeferRmmin1
             | Arm::SeferNoadv
             | Arm::SeferOff
             | Arm::SeferAuto2
@@ -46,6 +47,7 @@ pub(super) fn a_alloc(arm: Arm, size: usize) -> *mut u8 {
             | Arm::SeferThp4
             | Arm::SeferRm1
             | Arm::SeferRm4
+            | Arm::SeferRmmin1
             | Arm::SeferNoadv
             | Arm::SeferOff
             | Arm::SeferAuto2
@@ -84,6 +86,7 @@ pub(super) fn a_dealloc(arm: Arm, p: *mut u8, size: usize) {
             | Arm::SeferThp4
             | Arm::SeferRm1
             | Arm::SeferRm4
+            | Arm::SeferRmmin1
             | Arm::SeferNoadv
             | Arm::SeferOff
             | Arm::SeferAuto2
@@ -98,6 +101,7 @@ pub(super) fn a_dealloc(arm: Arm, p: *mut u8, size: usize) {
             | Arm::SeferThp4
             | Arm::SeferRm1
             | Arm::SeferRm4
+            | Arm::SeferRmmin1
             | Arm::SeferNoadv
             | Arm::SeferOff
             | Arm::SeferAuto2
@@ -136,6 +140,7 @@ pub(super) fn a_realloc(arm: Arm, p: *mut u8, old: usize, new: usize) -> *mut u8
             | Arm::SeferThp4
             | Arm::SeferRm1
             | Arm::SeferRm4
+            | Arm::SeferRmmin1
             | Arm::SeferNoadv
             | Arm::SeferOff
             | Arm::SeferAuto2
@@ -150,6 +155,7 @@ pub(super) fn a_realloc(arm: Arm, p: *mut u8, old: usize, new: usize) -> *mut u8
             | Arm::SeferThp4
             | Arm::SeferRm1
             | Arm::SeferRm4
+            | Arm::SeferRmmin1
             | Arm::SeferNoadv
             | Arm::SeferOff
             | Arm::SeferAuto2

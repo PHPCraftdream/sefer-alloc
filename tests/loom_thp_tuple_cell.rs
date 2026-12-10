@@ -102,6 +102,7 @@ fn tuple_a() -> ThpTuple {
         // defaults, so the packed-word invariants below are unchanged.
         extent: ThpExtent::PayloadPrefix,
         origins: ThpOrigins::Both,
+        huge_page_realloc_min_bytes: None,
     }
 }
 
@@ -113,6 +114,7 @@ fn tuple_b() -> ThpTuple {
         gradient: LargeThpGradient::EAGER,
         extent: ThpExtent::PayloadPrefix,
         origins: ThpOrigins::Both,
+        huge_page_realloc_min_bytes: None,
     }
 }
 

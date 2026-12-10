@@ -9,7 +9,7 @@ pub(crate) struct TrainingRun {
     pub requested_bytes: usize,
     pub shape: Shape,
     pub group: usize,
-    pub resolved_tuple_words: [u64; 5],
+    pub resolved_tuple_words: [u64; 6],
     pub cache_budgets: [usize; 2],
     pub state: TrainingState,
     pub setup_stats: RunStats,

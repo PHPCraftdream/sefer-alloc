@@ -20,7 +20,7 @@ impl ThpPolicyCell {
     /// Publish `words` as the next version. Serialized by the CAS writer
     /// lock; returns the published version, or an error when the version
     /// range is exhausted (never wraps).
-    pub fn publish(&self, words: [u64; 5]) -> Result<u64, ()> {
+    pub fn publish(&self, words: [u64; 6]) -> Result<u64, ()> {
         // I1: exactly one writer at a time; Acquire on success joins any
         // prior writer's Release, Release on unlock publishes our stores.
         while self
@@ -33,7 +33,7 @@ impl ThpPolicyCell {
         r
     }
 
-    fn publish_locked(&self, words: [u64; 5]) -> Result<u64, ()> {
+    fn publish_locked(&self, words: [u64; 6]) -> Result<u64, ()> {
         // The lock makes this Relaxed read a private view of the descriptor.
         let current = self.descriptor.load(Ordering::Relaxed);
         let version = match Self::plan_version(current >> 1) {
@@ -89,6 +89,7 @@ impl ThpPolicyCell {
                 bank.w[2].load(Ordering::Relaxed),
                 bank.w[3].load(Ordering::Relaxed),
                 bank.w[4].load(Ordering::Relaxed),
+                bank.w[5].load(Ordering::Relaxed),
             ];
             let bank_version = bank.version.load(Ordering::Relaxed);
             // Acquire fence: the words/version loads above must not be

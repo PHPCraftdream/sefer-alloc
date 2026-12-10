@@ -7,26 +7,26 @@ blanked, braces give the item path); G1's `crates/verify/ghost-lint` on `syn` re
 
 ## 1. Ordering sites
 
-916 calls that carry a memory ordering (atomic methods, fences, and wrappers such as
+920 calls that carry a memory ordering (atomic methods, fences, and wrappers such as
 `HeapSlot::cas_state` whose arguments name an ordering) in 111 files of `src/**` and
 `crates/**/src/**`; each is claimed by exactly one of 72 scopes.
 
 | class | sites | of all sites |
 |---|---:|---:|
-| S | 13 | 13/916 |
-| cache | 10 | 10/916 |
-| counter | 333 | 333/916 |
-| ghost | 24 | 24/916 |
-| id | 9 | 9/916 |
-| kani | 1 | 1/916 |
-| lock-local | 40 | 40/916 |
-| non-atomic | 3 | 3/916 |
-| protocol | 250 | 250/916 |
-| test-hook | 226 | 226/916 |
-| twin | 7 | 7/916 |
-| **claimed** | **916** | 916/916 |
-| unclaimed | 0 | 0/916 |
-| claimed twice | 0 | 0/916 |
+| S | 13 | 13/920 |
+| cache | 10 | 10/920 |
+| counter | 333 | 333/920 |
+| ghost | 24 | 24/920 |
+| id | 9 | 9/920 |
+| kani | 1 | 1/920 |
+| lock-local | 40 | 40/920 |
+| non-atomic | 3 | 3/920 |
+| protocol | 254 | 254/920 |
+| test-hook | 226 | 226/920 |
+| twin | 7 | 7/920 |
+| **claimed** | **920** | 920/920 |
+| unclaimed | 0 | 0/920 |
+| claimed twice | 0 | 0/920 |
 
 Classes: `protocol` — the ordering is part of a cross-thread protocol (P-id in §2); `lock-local` —
 Relaxed under a lock, an owned pin or `&mut`; `counter` — statistics nobody synchronises on;
@@ -65,10 +65,10 @@ harness; `non-atomic` — named scanner false positives.
 | P21 | exact-object shard lock + live hint | A | 7 | 1 | 0 | — | yes: tests/loom_exact_shard_actual.rs compiles exact_shard.rs onto loom primitives (sync names through super) | ghost | G6 |
 | P22 | route ShardLock (spin lock over the directory shard) | S | 5 | 1 | 0 | — | yes: one AtomicBool | translate (with P5) | G2 |
 | P23 | remote-free ingress: producer notify \|\| owner take/arm/full drain (SC-6 A-exact) | A | 11 | 1 | 0 | — | yes: tests/loom_g1_ingress_exact.rs includes ingress.rs and sidecar_bitmap.rs | ghost | SC-6 |
-| P24 | large-THP tuple cell (write-once publication) | none | 13 | 1 | 0 | — | yes: tests/loom_thp_tuple_cell.rs compiles the production thp_tuple_cell.rs (#[path]) onto the concurrency atomics; oracles: a reader never sees a torn tuple (result is exactly one candidate or the default), exactly one distinct-tuple publisher wins, a same-tuple race follows the over-count contract, and the model terminates under every interleaving (no spin) | rules + actual-source model + integration tests | J13b |
+| P24 | large-THP tuple cell (write-once publication) | none | 15 | 1 | 0 | — | yes: tests/loom_thp_tuple_cell.rs compiles the production thp_tuple_cell.rs (#[path]) onto the concurrency atomics; oracles: a reader never sees a torn tuple (result is exactly one candidate or the default), exactly one distinct-tuple publisher wins, a same-tuple race follows the over-count contract, and the model terminates under every interleaving (no spin) | rules + actual-source model + integration tests | J13b |
 | P25 | large-THP budget ledger (advised bytes, bounded CAS reserve) | none | 5 | 1 | 0 | — | yes: tests/loom_thp_ledger.rs compiles the production thp_budget_ledger.rs (#[path]) onto the concurrency atomics; oracles: racing 6 MiB reserves against an 8 MiB budget never hand out more than the budget (an unconditional fetch_add reserve fails this), grants are exact granule multiples, and the ledger is empty after every thread returns exactly its own grant | rules + actual-source model + integration tests | J13b |
 | P26 | large-THP deterministic control ordinal and diagnostic telemetry | none | 18 | 0 | 0 | — | no: this runtime uses process-wide core atomics; the deterministic selector is separately pure-tested, and no runtime model is claimed | rules + pure selector tests | J13b |
-| P343 | Stage B v1 runtime huge-page policy (two-bank seqlock, versioned snapshot) | none | 27 | 1 | 0 | — | yes: tests/loom_thp_policy_bank.rs compiles the production thp_policy_cell.rs (#[path]) onto the concurrency atomics; oracles: a reader never observes a hybrid (Words always matches its own version's words), a stale reader over a reused bank recovers a coherent older snapshot or reports Contended, versions are consecutive and never wrap, and the model terminates under every interleaving | rules + actual-source model + integration tests | StageB |
+| P343 | Stage B v1 runtime huge-page policy (two-bank seqlock, versioned snapshot) | none | 29 | 1 | 0 | — | yes: tests/loom_thp_policy_bank.rs compiles the production thp_policy_cell.rs (#[path]) onto the concurrency atomics; oracles: a reader never observes a hybrid (Words always matches its own version's words), a stale reader over a reused bank recovers a coherent older snapshot or reports Contended, versions are consecutive and never wrap, and the model terminates under every interleaving | rules + actual-source model + integration tests | StageB |
 | P395 | P371 small slow-path callsite-event diagnostics (P395 §5.1 L2 cursor event-rate measurement) | none | 11 | 0 | 0 | — | no Loom model: independent wrapping Relaxed diagnostics with no cross-word protocol; the scalar event matrix is exercised by tests/p371_slow_path_counters.rs, not by a whole-runtime model | rules + integration-test pinning of the positional counter matrix; measurement-only (P395 §5.1), no performance acceptance claimed | P371 |
 
 Shadow-model protocols (class contains S): 14 of 32, each with a decision.
@@ -372,7 +372,7 @@ Decision: **ghost** — SC-6 A-exact (docs/perf/g1_scan/SC6_ORACLE.md, .rush spe
 Prod: `crates/core/sefer-policy/src/policy/large_thp_runtime/thp_tuple_cell.rs`.
 
 - I1 single winner: one strong compare_exchange(UNSET, PUBLISHING, AcqRel, Acquire) elects the only writer
-- I2 the five words are Relaxed-stored by the winner before the state store(PUBLISHED, Release)
+- I2 the six words are Relaxed-stored by the winner before the state store(PUBLISHED, Release)
 - I3 the words are never written after PUBLISHED (publish is the only writer, after the claiming CAS)
 - I4 the loser path, read and load_words have no loop, no spin and no weak-CAS retry: a loser that meets PUBLISHING reports a conflict
 - I5 readers decode the words only after an Acquire load observing PUBLISHED; unpublished or PUBLISHING gives the default tuple
@@ -410,7 +410,7 @@ Decision: **rules + pure selector tests** — P26 rules pin the single Relaxed o
 Prod: `crates/core/sefer-policy/src/policy/large_thp_runtime/state/runtime_policy/thp_policy_cell.rs::publish`, `crates/core/sefer-policy/src/policy/large_thp_runtime/state/runtime_policy/thp_policy_cell.rs::read_state`, `crates/core/sefer-policy/src/policy/large_thp_runtime/state/runtime_policy/thp_policy_cell.rs::read_descriptor`, `crates/core/sefer-policy/src/policy/large_thp_runtime/state/runtime_policy/thp_policy_cell.rs::read_bank_snapshot`, `crates/core/sefer-policy/src/policy/large_thp_runtime/state/runtime_policy/thp_policy_cell.rs::version_relaxed`, `crates/core/sefer-policy/src/policy/large_thp_runtime/state/runtime_policy/thp_policy_runtime.rs::set`, `crates/core/sefer-policy/src/policy/large_thp_runtime/state/runtime_policy/thp_policy_runtime.rs::snapshot`, `crates/core/sefer-policy/src/policy/large_thp_runtime/state/runtime_policy/thp_policy_runtime.rs::fresh_load`.
 
 - I1 single writer: a compare_exchange(0,1,AcqRel,Acquire) writer lock serializes all setters; the unlock is store(0,Release)
-- I2 the writer fills only the NON-current bank: odd seq (Release), a Release fence, five Relaxed word stores + Relaxed bank version, even seq (Release), then the descriptor store((v<<1)|bank, Release) as the publication point; the fence is required because a Release store does not order later Relaxed stores before it on weak-memory targets
+- I2 the writer fills only the NON-current bank: odd seq (Release), a Release fence, six Relaxed word stores + Relaxed bank version, even seq (Release), then the descriptor store((v<<1)|bank, Release) as the publication point; the fence is required because a Release store does not order later Relaxed stores before it on weak-memory targets
 - I3 the descriptor store happens only AFTER the bank is complete (odd seq -> words -> even seq); a publication-order mutant is caught by the Loom reader no-hybrid oracle
 - I4 the reader loads the descriptor Acquire, the bank seq Acquire, the words and version Relaxed, an Acquire fence, then the seq again Relaxed; a snapshot is coherent only when both seq loads agree, are even, and the bank version equals the descriptor version
 - I5 the reader is bounded (constant retries): exhaustion reports Contended, which the fresh path maps to conservative SkipAdvice with NO side effects (no VMA advice, no MADV_NOHUGEPAGE, no ledger or telemetry); the version never wraps (exhaustion, not wrap)
@@ -496,12 +496,12 @@ Decision: **rules + integration-test pinning of the positional counter matrix; m
 | `id/region-id` | id | — | 1 | region id minting: Relaxed fetch_update gives uniqueness |
 | `counter/registry-high-water` | counter | — | 1 | stats read of the registry count: Relaxed is enough for a high-water report |
 | `ghost/shadow` | ghost | — | 24 | ghost side table (checking builds only): core atomics, Release/Acquire slot publication, invisible to loom by design (plan §3.1) |
-| `P24/thp-tuple-cell` | protocol | P24 | 13 | write-once tuple cell: claiming CAS, Relaxed words, Release PUBLISHED, Acquire reader |
+| `P24/thp-tuple-cell` | protocol | P24 | 15 | write-once tuple cell: claiming CAS, Relaxed words, Release PUBLISHED, Acquire reader |
 | `P25/thp-ledger` | protocol | P25 | 5 | budget ledger: Relaxed load, bounded CAS reserve, checked Relaxed CAS subtraction on give-back; no publication |
 | `P26/control-ordinal` | protocol | P26 | 2 | one wrapping ordinal ticket per control decision; Relaxed because the value is only a selector input and publishes nothing; the bench-internals probe adds one Relaxed diagnostic load that mutates nothing |
 | `P26/control-diagnostics` | counter | P26 | 9 | diagnostic-only wrapping counter RMWs and independent telemetry loads; no publication or coherent snapshot |
 | `P26/control-ticket-log` | counter | P26 | 7 | bench-internals diagnostic ticket log and its parallel candidate-level log: exactly one bounded cursor/store/load inventory per helper so tests can observe actual consumed tickets and levels; publishes nothing |
-| `P343/policy-cell` | protocol | P343 | 24 | Stage B v1 runtime policy cell: writer-lock CAS/unlock, odd/even seq Release window, Relaxed words/version, Release descriptor publish, Acquire descriptor read, Acquire seq read, Relaxed revalidation, Acquire fence |
+| `P343/policy-cell` | protocol | P343 | 26 | Stage B v1 runtime policy cell: writer-lock CAS/unlock, odd/even seq Release window, Relaxed words/version, Release descriptor publish, Acquire descriptor read, Acquire seq read, Relaxed revalidation, Acquire fence |
 | `P343/version-probe` | protocol | P343 | 1 | one Relaxed probe of the published version for the Auto stale-observation check; a stale version only over-declines (conservative), never admits |
 | `P343/stale-diagnostics` | protocol | P343 | 2 | independent wrapping diagnostic counter for Auto observations declined because their saved policy version differs from the current one; never gates allocator behavior |
 | `P395/slow-path-diag-counters` | counter | P395 | 11 | task #371 P371 small slow-path event counters (P395 §5.1): one Relaxed fetch_add per decision-graph edge at its callsite plus the passive Relaxed accessor loads; never gate allocator behavior, publish nothing, no coherent snapshot; P395 owns them so counter/statics excludes P371_* |

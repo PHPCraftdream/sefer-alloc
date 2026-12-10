@@ -2,7 +2,7 @@
 //! resolved large-THP tuple.
 //!
 //! One `compare_exchange(UNSET, PUBLISHING)` elects the single writer, which
-//! stores the five packed words and then releases `PUBLISHED`; the words are
+//! stores the six packed words and then releases `PUBLISHED`; the words are
 //! never written again, so a reader that observes `PUBLISHED` sees the
 //! winner's whole tuple and never a mix of two. Nothing here loops: a loser
 //! that meets `PUBLISHING` cannot read the words yet and reports a conflict
@@ -21,7 +21,7 @@ const PUBLISHED: u8 = 2;
 /// Write-once cell holding a packed [`ThpTuple`]; see the module doc.
 pub struct ThpTupleCell {
     pub state: AtomicU8,
-    pub w: [AtomicU64; 5],
+    pub w: [AtomicU64; 6],
 }
 
 impl ThpTupleCell {
@@ -36,6 +36,7 @@ impl ThpTupleCell {
         Self {
             state: AtomicU8::new(UNSET),
             w: [
+                AtomicU64::new(0),
                 AtomicU64::new(0),
                 AtomicU64::new(0),
                 AtomicU64::new(0),
@@ -61,6 +62,7 @@ impl ThpTupleCell {
                 self.w[2].store(packed[2], Ordering::Relaxed);
                 self.w[3].store(packed[3], Ordering::Relaxed);
                 self.w[4].store(packed[4], Ordering::Relaxed);
+                self.w[5].store(packed[5], Ordering::Relaxed);
                 self.state.store(PUBLISHED, Ordering::Release);
                 true
             }
@@ -79,13 +81,14 @@ impl ThpTupleCell {
         }
     }
 
-    fn load_words(&self) -> [u64; 5] {
+    fn load_words(&self) -> [u64; 6] {
         [
             self.w[0].load(Ordering::Relaxed),
             self.w[1].load(Ordering::Relaxed),
             self.w[2].load(Ordering::Relaxed),
             self.w[3].load(Ordering::Relaxed),
             self.w[4].load(Ordering::Relaxed),
+            self.w[5].load(Ordering::Relaxed),
         ]
     }
 }

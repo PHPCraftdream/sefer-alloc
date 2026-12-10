@@ -22,7 +22,7 @@ use crate::policy::large_thp_runtime::{ThpExtent, ThpOrigins, ThpTuple};
 /// runtime version and can override a nondefault first-config tuple for
 /// subsequent fresh reservations — publication is not a no-op.
 ///
-/// # Fields (six knobs, in one tuple)
+/// # Fields (seven knobs, in one tuple: six legacy + the task #364 opt-in)
 ///
 /// - `mode`: the advice policy (`LargeThpMode`). Default `Always` on
 ///   supported Linux (with the mechanism's feature gate), `Off` elsewhere.
@@ -38,7 +38,13 @@ use crate::policy::large_thp_runtime::{ThpExtent, ThpOrigins, ThpTuple};
 ///   `PayloadPrefix`.
 /// - `origins`: which allocator origins may advise; default `Both`.
 ///
-/// All six travel together in one versioned publication: a snapshot is
+/// Task #364 adds the opt-in `huge_page_realloc_min_bytes` knob
+/// (`Option<usize>`, default `None`): it travels in the same tuple, the same
+/// builder/accessor surface and the same versioned publication as the six
+/// knobs above; `Some(0)` is a valid zero minimum (no validation error —
+/// deliberate), and conversion/truncation follow the tuple codec.
+///
+/// All seven travel together in one versioned publication: a snapshot is
 /// coherent across the whole tuple, so a reader never observes a partial
 /// update. Interplay in brief — a fresh Large reservation is advised only
 /// when `origins` includes its path, its size meets `min_bytes`, and the
@@ -107,6 +113,18 @@ impl HugePagePolicy {
         self
     }
 
+    /// Builder: set the task #364 realloc-move minimum in bytes. Stores
+    /// `Some(bytes)` — including `Some(0)`, a valid zero minimum with no
+    /// validation error; there is deliberately no builder for `None` (do not
+    /// call this to leave the knob unset). First-wins semantics: a setter
+    /// publication carries this value in the versioned seqlock snapshot and
+    /// supersedes the first-config tuple wholesale for subsequent fresh
+    /// reservations.
+    pub const fn huge_page_realloc_min_bytes(mut self, bytes: usize) -> Self {
+        self.tuple.huge_page_realloc_min_bytes = Some(bytes);
+        self
+    }
+
     /// The advice mode.
     pub const fn mode_value(&self) -> LargeThpMode {
         self.tuple.mode
@@ -135,6 +153,17 @@ impl HugePagePolicy {
     /// The origin filter.
     pub const fn origins_value(&self) -> ThpOrigins {
         self.tuple.origins
+    }
+
+    /// The task #364 realloc-move minimum: `None` when the knob was never
+    /// set, `Some(bytes)` otherwise (`Some(0)` = valid zero minimum). Exact
+    /// codec readback: the value is returned as stored in the tuple — when a
+    /// snapshot reached this policy through the `ThpTuple`
+    /// `pack`/`try_unpack` codec, it is the saturating `to_usize` decode of
+    /// packed word `w5` guarded by the word-0 presence flag, which is exact
+    /// wherever `usize` fits in 64 bits.
+    pub const fn huge_page_realloc_min_bytes_value(&self) -> Option<usize> {
+        self.tuple.huge_page_realloc_min_bytes
     }
 
     /// The equivalent resolved tuple, consumed by the fresh Large advice

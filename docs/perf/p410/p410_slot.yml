@@ -1,0 +1,347 @@
+name: p410-realloc-move-thp-min-slot
+
+# Task #364 DRAFT preregistration slot — manual dispatch only. Throwaway slot
+# file living under docs/perf/p410/ (NOT .github, NOT a merged CI gate, NOT
+# for merging as-is). Design: docs/perf/P410_REALLOC_MOVE_THP_MIN_DESIGN.md.
+#
+# Two slot kinds (separate dispatches; never pooled across jobs or hosts):
+#
+# KIND "timing" — three matrix jobs, one per realloc scenario
+#   (realloc_x2_cold, realloc_x2_warm, realloc_x1p25). Per job: ONE build of
+#   the judge with the same features for all arms (production internals
+#   bench-internals — times include instrumentation overhead; nothing here is
+#   uninstrumented performance), ONE binary used for all four arms in
+#   rotation on the same host. Arms: sefer (default, no flag),
+#   sefer_rmmin1 (P410 realloc-move-only 1 MiB THP minimum; fresh
+#   allocations stay at the shipped 8 MiB / Both-origins default),
+#   sefer_rm1 (P337/P353 rm1: ReallocMoveOnly origins @ 1 MiB —
+#   flag-choice evidence only, NEVER a criterion), mi. 40 paired
+#   repetitions per job (160 measured records) plus one smoke per arm
+#   (4 smokes). Criterion pairs: sefer_rmmin1/sefer (primary, no-regression
+#   upper <= 1.00 on realloc_x2_warm) and sefer_rmmin1/mi (context;
+#   informational — P405 already measured plain sefer/mi warm at 1.1399
+#   upper, so parity is NOT re-asked here). sefer_rm1/sefer is
+#   evidence-only.
+#
+# KIND "guard" — five matrix jobs, exactly one per scenario
+#   (large, large_dense, wild, phase, vecgrow). Per job: ONE build, 10
+#   paired repetitions x 3 arms (sefer, sefer_rmmin1, mi; 30 measured
+#   records) + one smoke per arm. No-regression criterion:
+#   sefer_rmmin1/sefer 95% interval upper <= 1.00 on EVERY scenario, except
+#   a scenario whose header below preregisters an explicit <= 1.02 bound
+#   with a written justification BEFORE dispatch (policy in the design doc
+#   §6; as committed this file keeps 1.00 everywhere — no scenario is
+#   currently preregistered at 1.02). large_dense additionally reports
+#   sefer_rmmin1/mi (item-162 gap context). Memory rule in EVERY job, both
+#   conditions required: median peak-RSS ratio vs sefer > 1.10 AND median
+#   delta > 64 MiB (dual RSS rule; a timing win with a breach is escalated
+#   to the owner, not a GO).
+#
+# Owner criteria (numbers and flags only; the decision is the owner's).
+# Fail closed everywhere: wrong record counts, missing arms, JSON schema
+# violations, or any deterministic-oracle mismatch fails the job.
+#
+# Capture-pipeline corrections carried over from the P405 defect log
+# (docs/perf/p405/p405_slot.yml header):
+#   - run 1 (of P405) appended the `jq -e -c` VERDICT output into raw.jsonl;
+#     here the verdict is always discarded (>/dev/null) and the RECORD is
+#     appended. The step is modeled on the saved fixture
+#     docs/perf/p410/fixture/one.out (derived from the committed P405 warm-x2
+#     records); see docs/perf/p410/fixture/README.md.
+#   - run 2 (of P405) required a nonexistent root elapsed_ns and all three
+#     jobs failed at validation. The committed records
+#     (docs/perf/p405/results/*/raw.jsonl.gz, 120 records per scenario;
+#     docs/perf/p381/results/*/raw.jsonl, 50 records per scenario) carry the
+#     root metrics ns_per_op and peak_rss and the timed-region timer
+#     realloc_counters.realloc_wall_ns (present for EVERY arm on the single
+#     bench-internals build, including mi). There is NO root elapsed_ns on
+#     any committed record. This slot validates exactly those keys; the
+#     standalone validator/reducer (docs/perf/p410/p410_slot_validator.py,
+#     p410_slot_reducer.py) uses the same keys.
+#
+# NOTE (task #410): the P410 knob IS implemented in the allocator —
+# `LargeCacheConfig::huge_page_realloc_min_bytes` (first-wins tuple), the
+# ThpTuple six-word format v2 codec (word-0 bit 22 presence flag + `w5`),
+# `HugePagePolicy` and the versioned runtime setter, and the advice call site
+# (`advise_fresh_large` resolves it after the origin filter, ReallocMove only;
+# `None` unset inherits the existing tuple.min_bytes; `Some(0)` valid). The
+# judge also implements the `sefer_rmmin1` arm (1 MiB; fresh advice telemetry
+# + x2 activation oracle active for it). This file REMAINS a
+# manual-dispatch-only preregistration draft (not linked from .github, not a
+# merged CI gate); it makes no measurements by itself and dispatches nothing
+# without a manual workflow_dispatch. NO rmmin measurement exists yet.
+
+on:
+  workflow_dispatch:
+    inputs:
+      kind:
+        description: "Slot kind: timing (3 realloc jobs) or guard (5 scenario jobs)"
+        required: true
+        default: "guard"
+
+permissions:
+  contents: read
+
+jobs:
+  p410-timing:
+    if: ${{ inputs.kind == 'timing' }}
+    name: "P410 timing ${{ matrix.scenario }} (draft, 40 paired reps, 4 arms)"
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        scenario: [realloc_x2_cold, realloc_x2_warm, realloc_x1p25]
+    env:
+      OUT: target/p410-timing-${{ matrix.scenario }}
+      SCENARIO: ${{ matrix.scenario }}
+      KIND: timing
+      REPS: 40
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Record machine and dependency identity
+        run: |
+          set -euo pipefail
+          mkdir -p "$OUT/bin"
+          {
+            echo "kind: $KIND"
+            echo "scenario: $SCENARIO"
+            echo "git HEAD: $(git rev-parse HEAD)"
+            echo "rustc: $(rustc --version)"
+            echo "kernel: $(uname -srmo)"
+            echo "cpu: $(grep -m1 'model name' /proc/cpuinfo | cut -d: -f2- | sed 's/^ *//') ($(nproc) logical cores)"
+            echo "MemTotal: $(grep -m1 MemTotal /proc/meminfo)"
+            echo "THP enabled: $(cat /sys/kernel/mm/transparent_hugepage/enabled || true)"
+            echo "THP defrag: $(cat /sys/kernel/mm/transparent_hugepage/defrag || true)"
+            echo "Cargo.lock SHA-256: $(sha256sum Cargo.lock)"
+          } | tee "$OUT/machine.txt"
+      - name: Build the judge once (same binary for every arm)
+        run: |
+          set -euo pipefail
+          cargo build --release --example g1_wild_judge --features "production internals bench-internals"
+          cp target/release/examples/g1_wild_judge "$OUT/bin/judge"
+          sha256sum "$OUT/bin/judge" | tee "$OUT/bin.sha256"
+          git status --short > "$OUT/status.txt"
+      - name: Smoke every arm (strict JSON, fail closed)
+        run: |
+          set -euo pipefail
+          B="$OUT/bin/judge"
+          arms=(sefer sefer_rmmin1 sefer_rm1 mi)
+          for arm in "${arms[@]}"; do
+            "$B" "$SCENARIO" "$arm" 1 1 > "$OUT/smoke-one.out" 2> "$OUT/smoke-one.err"
+            # Exactly ONE JSON object per smoke (RESULT lines are not JSON);
+            # arm matches, peak_rss a real positive number. The jq verdict
+            # goes to /dev/null — NEVER into a raw file (P405 run-1 defect).
+            [ "$(grep -ac '^{' "$OUT/smoke-one.out")" -eq 1 ] || { echo "smoke: expected 1 JSON object for $arm" >&2; exit 1; }
+            grep -a '^{' "$OUT/smoke-one.out" | tee -a "$OUT/smoke.jsonl" \
+              | jq -e --arg arm "$arm" '(.arm == $arm) and (.scenario == env.SCENARIO) and ((.peak_rss|type)=="number") and (.peak_rss>0)' >/dev/null
+          done
+      - name: Paired rotation (40 reps x 4 arms, one binary)
+        run: |
+          set -uo pipefail
+          B="$OUT/bin/judge"
+          arms=(sefer sefer_rmmin1 sefer_rm1 mi)
+          case "$SCENARIO" in
+            realloc_x2_cold) si=0 ;;
+            realloc_x2_warm) si=1 ;;
+            realloc_x1p25)   si=2 ;;
+            *) echo "unknown scenario=$SCENARIO" >&2; exit 2 ;;
+          esac
+          fails=0
+          : > "$OUT/raw.jsonl"
+          for rep in $(seq 1 "$REPS"); do
+            for k in 0 1 2 3; do
+              arm=${arms[$(( (rep + si + k) % 4 ))]}
+              if ! "$B" "$SCENARIO" "$arm" "$((rep * 7 + 3))" 1 > "$OUT/one.out" 2> "$OUT/one.err"; then
+                fails=$((fails + 1))
+                echo "launch failed: rep=$rep scenario=$SCENARIO arm=$arm" | tee -a "$OUT/failures.txt"
+                head -c 1000 "$OUT/one.err" | tee -a "$OUT/failures.txt"
+                continue
+              fi
+              if [ "$(grep -ac '^{' "$OUT/one.out")" -ne 1 ]; then
+                fails=$((fails + 1))
+                echo "expected exactly 1 JSON object: rep=$rep arm=$arm" | tee -a "$OUT/failures.txt"
+                continue
+              fi
+              # Capture: grep the record, inject rep with sed, VALIDATE with
+              # the verdict to /dev/null, then append THE RECORD ITSELF
+              # (never the jq verdict — P405 run-1 defect).
+              rec=$(grep -a '^{' "$OUT/one.out" | sed "s/^{/{\"rep\":$rep,/")
+              if printf '%s\n' "$rec" \
+                   | jq -e '(.peak_rss|type)=="number" and .peak_rss>0 and ((.realloc_counters|type)=="object")' \
+                   >/dev/null; then
+                printf '%s\n' "$rec" >> "$OUT/raw.jsonl"
+              else
+                fails=$((fails + 1))
+                echo "invalid JSON record: rep=$rep arm=$arm" | tee -a "$OUT/failures.txt"
+              fi
+            done
+            echo "kind=$KIND scenario=$SCENARIO rep=$rep records=$(wc -l < "$OUT/raw.jsonl") failures=$fails"
+          done
+          if [ "$fails" -ne 0 ]; then echo "$fails launches/records failed" >&2; exit 1; fi
+      - name: "Validate records (fail closed: counts, arms, schema on the REAL keys)"
+        run: |
+          set -euo pipefail
+          python3 -B -I - "$OUT/raw.jsonl" "$SCENARIO" timing 40 <<'PYVAL'
+          import json, sys
+          sys.path.insert(0, "docs/perf/p410")
+          from p410_slot_validator import validate
+          validate(*sys.argv[1:])
+          PYVAL
+      - name: Reduce (paired geometric-mean ratios, t 95%, medians, dual RSS rule)
+        run: |
+          set -euo pipefail
+          python3 -B -I - "$OUT/raw.jsonl" "$OUT/p410_summary.md" "$SCENARIO" timing <<'PYRED'
+          import sys
+          sys.path.insert(0, "docs/perf/p410")
+          from p410_slot_reducer import reduce_timing
+          reduce_timing(*sys.argv[1:])
+          PYRED
+          cat "$OUT/p410_summary.md" >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload raw evidence (always)
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: p410-timing-${{ matrix.scenario }}-${{ github.run_id }}
+          path: |
+            target/p410-timing-${{ matrix.scenario }}/raw.jsonl
+            target/p410-timing-${{ matrix.scenario }}/p410_summary.md
+            target/p410-timing-${{ matrix.scenario }}/machine.txt
+            target/p410-timing-${{ matrix.scenario }}/bin.sha256
+            target/p410-timing-${{ matrix.scenario }}/status.txt
+            target/p410-timing-${{ matrix.scenario }}/smoke.jsonl
+            target/p410-timing-${{ matrix.scenario }}/failures.txt
+          retention-days: 30
+
+  p410-guard:
+    if: ${{ inputs.kind == 'guard' }}
+    name: "P410 guard ${{ matrix.scenario }} (draft, 10 paired reps, 3 arms)"
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        # Exactly ONE job per guard scenario (guard matrix, design §4).
+        scenario: [large, large_dense, wild, phase, vecgrow]
+    env:
+      OUT: target/p410-guard-${{ matrix.scenario }}
+      SCENARIO: ${{ matrix.scenario }}
+      KIND: guard
+      REPS: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Record machine and dependency identity
+        run: |
+          set -euo pipefail
+          mkdir -p "$OUT/bin"
+          cargo tree -i libmimalloc-sys | tee "$OUT/libmimalloc-sys.txt"
+          {
+            echo "kind: $KIND"
+            echo "scenario: $SCENARIO"
+            echo "git HEAD: $(git rev-parse HEAD)"
+            echo "rustc: $(rustc --version)"
+            echo "cpu: $(grep -m1 'model name' /proc/cpuinfo | cut -d: -f2- | sed 's/^ *//') ($(nproc) logical cores)"
+            echo "THP enabled: $(cat /sys/kernel/mm/transparent_hugepage/enabled || true)"
+            echo "THP defrag: $(cat /sys/kernel/mm/transparent_hugepage/defrag || true)"
+            echo "MemTotal: $(grep -m1 MemTotal /proc/meminfo)"
+            echo "Cargo.lock SHA-256: $(sha256sum Cargo.lock)"
+            cat "$OUT/libmimalloc-sys.txt"
+          } | tee "$OUT/machine.txt"
+      - name: Build the judge once
+        run: |
+          set -euo pipefail
+          cargo build --release --example g1_wild_judge --features "production internals bench-internals alloc-decommit"
+          cp target/release/examples/g1_wild_judge "$OUT/bin/vj"
+          git status --short | tee "$OUT/status.txt"
+          sha256sum "$OUT/bin/vj" | tee "$OUT/bin.sha256"
+      - name: Smoke every arm (strict JSON, fail closed)
+        run: |
+          set -euo pipefail
+          B="$OUT/bin"
+          arms=(sefer sefer_rmmin1 mi)
+          for arm in "${arms[@]}"; do
+            "$B/vj" "$SCENARIO" "$arm" 1 1 > "$OUT/smoke-one.out"
+            [ "$(grep -ac '^{' "$OUT/smoke-one.out")" -eq 1 ] || { echo "smoke: expected 1 JSON object for $arm" >&2; exit 1; }
+            grep -a '^{' "$OUT/smoke-one.out" | tee -a "$OUT/smoke.txt" \
+              | jq -e --arg arm "$arm" '((.arm == $arm) and ((.peak_rss|type)=="number") and (.peak_rss>0))' >/dev/null
+          done
+      - name: Paired rotation (ten repetitions x 3 arms, one binary)
+        run: |
+          set -uo pipefail
+          out="$OUT/raw.jsonl"
+          B="$OUT/bin"
+          arms=(sefer sefer_rmmin1 mi)
+          case "$SCENARIO" in
+            large) si=0 ;;
+            large_dense) si=1 ;;
+            wild) si=2 ;;
+            phase) si=3 ;;
+            vecgrow) si=4 ;;
+            *) echo "unknown scenario=$SCENARIO" >&2; exit 2 ;;
+          esac
+          fails=0
+          : > "$out"
+          for rep in $(seq 1 "$REPS"); do
+            for k in 0 1 2; do
+              arm=${arms[$(( (rep + si + k) % 3 ))]}
+              if ! "$B/vj" "$SCENARIO" "$arm" 1 1 > "$OUT/one.out" 2> "$OUT/one.err"; then
+                fails=$((fails + 1))
+                echo "launch failed: rep=$rep scenario=$SCENARIO arm=$arm" | tee -a "$OUT/failures.txt"
+                head -c 1000 "$OUT/one.err" | tee -a "$OUT/failures.txt"
+                continue
+              fi
+              if [ "$(grep -ac '^{' "$OUT/one.out")" -ne 1 ]; then
+                fails=$((fails + 1))
+                echo "expected exactly 1 JSON object: rep=$rep scenario=$SCENARIO arm=$arm" | tee -a "$OUT/failures.txt"
+                continue
+              fi
+              # Verdict to /dev/null; append the RECORD (never the verdict).
+              rec=$(grep -a '^{' "$OUT/one.out" | sed "s/^{/{\"rep\":$rep,/")
+              if printf '%s\n' "$rec" \
+                   | jq -e '(.ns_per_op|type)=="number" and .ns_per_op>0 and ((.peak_rss|type)=="number") and .peak_rss>0' \
+                   >/dev/null; then
+                printf '%s\n' "$rec" >> "$out"
+              else
+                fails=$((fails + 1))
+                echo "invalid JSON record: rep=$rep arm=$arm" | tee -a "$OUT/failures.txt"
+              fi
+            done
+            echo "kind=$KIND scenario=$SCENARIO rep=$rep records=$(wc -l < "$out") failures=$fails"
+          done
+          if [ "$fails" -ne 0 ]; then echo "$fails launches/records failed" >&2; exit 1; fi
+      - name: "Validate records (fail closed: counts, arms, schema on the REAL keys)"
+        run: |
+          set -euo pipefail
+          python3 -B -I - "$OUT/raw.jsonl" "$SCENARIO" guard 10 <<'PYVAL'
+          import sys
+          sys.path.insert(0, "docs/perf/p410")
+          from p410_slot_validator import validate
+          validate(*sys.argv[1:])
+          PYVAL
+      - name: Reduce (paired intervals, guard criteria, dual RSS rule)
+        run: |
+          set -euo pipefail
+          python3 -B -I - "$OUT/raw.jsonl" "$OUT/p410_summary.md" "$SCENARIO" guard <<'PYRED'
+          import sys
+          sys.path.insert(0, "docs/perf/p410")
+          from p410_slot_reducer import reduce_guard
+          reduce_guard(*sys.argv[1:])
+          PYRED
+          cat "$OUT/p410_summary.md" >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload raw evidence (always)
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: p410-guard-${{ matrix.scenario }}-${{ github.run_id }}
+          path: |
+            target/p410-guard-${{ matrix.scenario }}/raw.jsonl
+            target/p410-guard-${{ matrix.scenario }}/p410_summary.md
+            target/p410-guard-${{ matrix.scenario }}/machine.txt
+            target/p410-guard-${{ matrix.scenario }}/libmimalloc-sys.txt
+            target/p410-guard-${{ matrix.scenario }}/bin.sha256
+            target/p410-guard-${{ matrix.scenario }}/status.txt
+            target/p410-guard-${{ matrix.scenario }}/smoke.txt
+            target/p410-guard-${{ matrix.scenario }}/failures.txt
+          retention-days: 30

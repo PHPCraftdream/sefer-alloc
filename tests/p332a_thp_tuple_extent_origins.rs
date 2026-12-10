@@ -25,7 +25,7 @@ fn default_tuple_packed_word_has_zero_policy_bits() {
     );
 }
 
-/// The pre-#332 five-word encoding of `ThpTuple::DEFAULT`, derived
+/// The pre-#332 core of the `ThpTuple::DEFAULT` encoding, derived
 /// independently of `pack`: word-0 fields 0..19 (mode/curve/shifts) from the
 /// cfg-resolved default mode and `LargeThpGradient::CAUTIOUS`, words 1..4
 /// from the CAUTIOUS gradient raws and the default min/budget. The new
@@ -62,8 +62,10 @@ fn default_pack_is_byte_identical_to_legacy_pre332_encoding() {
         expected_w2,
         ThpTuple::DEFAULT_MIN_BYTES as u64,
         0, // unlimited budget
+        0, // realloc-min knob absent (task #364): presence flag zero, w5 zero
     ];
-    // Full five-word equality, not just zero policy bits / tag preservation.
+    // Full six-word equality (word-0 bits 0..19 identical to the pre-#332
+    // encoding; the default contributes no policy bits and no presence flag).
     assert_eq!(ThpTuple::DEFAULT.pack(), expected);
 }
 
@@ -131,7 +133,8 @@ fn invalid_policy_codes_are_rejected() {
     assert_eq!(ThpTuple::unpack(w), ThpTuple::DEFAULT);
 
     let mut w = ThpTuple::DEFAULT.pack();
-    w[0] |= 1 << 22; // reserved policy band must stay zero
+    w[0] |= 1 << 23; // reserved policy band (23..56) must stay zero; bit 22
+                     // is the task-#364 realloc-min presence flag and decodes as Some(0).
     assert_eq!(ThpTuple::try_unpack(w), None);
 
     let mut w = ThpTuple::DEFAULT.pack();
@@ -173,6 +176,11 @@ fn new_knobs_count_as_explicit_thp_knob() {
         .has_explicit_thp_knob());
     assert!(LargeCacheConfig::new()
         .huge_page_origins(ThpOrigins::AllocOnly)
+        .has_explicit_thp_knob());
+    // Task #364: the opt-in realloc-move minimum counts too, `Some(0)`
+    // included (a valid zero minimum, distinct from unset).
+    assert!(LargeCacheConfig::new()
+        .huge_page_realloc_min_bytes(0)
         .has_explicit_thp_knob());
     // Sanity: the pre-existing knobs still count.
     assert!(LargeCacheConfig::new()

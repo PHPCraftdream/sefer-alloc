@@ -8,6 +8,10 @@
 //! - `sefer_thp4`: `huge_page_mode(Always).huge_page_block_min_bytes(4 << 20)`
 //! - `sefer_rm1` / `sefer_rm4`: matching minimum, plus PayloadPrefix and
 //!   ReallocMoveOnly origins.
+//! - `sefer_rmmin1` (task #410): ONLY `huge_page_realloc_min_bytes(1 << 20)`
+//!   — mode/min/extent/origins stay the shipped defaults; it is NOT a
+//!   ReallocMoveOnly arm, so it carries no `thp_config` verification tuple
+//!   and no `fresh_advice_telemetry`.
 //! - `sefer_noadv` (task #353): ONLY `huge_page_origins(ReallocMoveOnly)`.
 //! - `sefer_off` (task #353): ONLY `huge_page_mode(Off)`.
 //! - `sefer_auto2` / `sefer_auto4` (task #358): ONLY
@@ -272,6 +276,19 @@ pub static SEFER_THP4: sefer_alloc::SeferAlloc = sefer_alloc::SeferAlloc::with_c
 pub static SEFER_RM1: sefer_alloc::SeferAlloc = sefer_alloc::SeferAlloc::with_config(RM1_CONFIG);
 pub static SEFER_RM4: sefer_alloc::SeferAlloc = sefer_alloc::SeferAlloc::with_config(RM4_CONFIG);
 
+/// `sefer_rmmin1` (task #410): `sefer` config + ONLY
+/// `huge_page_realloc_min_bytes(1 << 20)` — every other THP knob stays at its
+/// shipped default (platform-default mode, 8 MiB `min_bytes`, PayloadPrefix
+/// extent, Both origins). Because nothing about the published tuple changes,
+/// this arm publishes no `thp_config` entry in [`config_json`], but IS a
+/// `fresh_advice_telemetry` arm (see `telemetry_arm`): its rmmin minimum is
+/// a first-config field, so its fresh-advice attempts are real measured
+/// traffic.
+pub const RMMIN1_CONFIG: LargeCacheConfig = BASE_CONFIG.huge_page_realloc_min_bytes(1 << 20);
+
+pub static SEFER_RMMIN1: sefer_alloc::SeferAlloc =
+    sefer_alloc::SeferAlloc::with_config(RMMIN1_CONFIG);
+
 /// Requested gradient parameter set (the shipped default, as in P315).
 pub const REQUESTED_GRADIENT: LargeThpGradient = LargeThpGradient::CAUTIOUS;
 /// Requested budget: the default (unlimited) — no extra knob is set.
@@ -310,6 +327,10 @@ pub(super) unsafe fn alloc(arm: super::Arm, layout: std::alloc::Layout) -> *mut 
         super::Arm::SeferRm4 => {
             // SAFETY: forwarded from this function's caller.
             unsafe { SEFER_RM4.alloc(layout) }
+        }
+        super::Arm::SeferRmmin1 => {
+            // SAFETY: forwarded from this function's caller.
+            unsafe { SEFER_RMMIN1.alloc(layout) }
         }
         super::Arm::SeferNoadv => {
             // SAFETY: forwarded from this function's caller.
@@ -357,6 +378,10 @@ pub(super) unsafe fn dealloc(arm: super::Arm, ptr: *mut u8, layout: std::alloc::
         super::Arm::SeferRm4 => {
             // SAFETY: guaranteed by this function's caller.
             unsafe { SEFER_RM4.dealloc(ptr, layout) }
+        }
+        super::Arm::SeferRmmin1 => {
+            // SAFETY: guaranteed by this function's caller.
+            unsafe { SEFER_RMMIN1.dealloc(ptr, layout) }
         }
         super::Arm::SeferNoadv => {
             // SAFETY: guaranteed by this function's caller.
@@ -411,6 +436,10 @@ pub(super) unsafe fn realloc(
             // SAFETY: guaranteed by this function's caller.
             unsafe { SEFER_RM4.realloc(ptr, layout, new_size) }
         }
+        super::Arm::SeferRmmin1 => {
+            // SAFETY: guaranteed by this function's caller.
+            unsafe { SEFER_RMMIN1.realloc(ptr, layout, new_size) }
+        }
         super::Arm::SeferNoadv => {
             // SAFETY: guaranteed by this function's caller.
             unsafe { SEFER_NOADV.realloc(ptr, layout, new_size) }
@@ -443,7 +472,8 @@ pub fn fresh_advice_snapshot() -> FreshAdviceSnapshot {
 }
 
 /// Capture the pre-workload telemetry snapshot immediately before timing
-/// (RM arms and the task-#353 `sefer_noadv` / `sefer_off` arms).
+/// (RM arms, the task-#353 `sefer_noadv` / `sefer_off` arms and the
+/// task-#410 `sefer_rmmin1` arm).
 pub fn fresh_advice_start(arm: super::Arm) -> Option<FreshAdviceSnapshot> {
     #[cfg(feature = "bench-internals")]
     {
@@ -456,28 +486,47 @@ pub fn fresh_advice_start(arm: super::Arm) -> Option<FreshAdviceSnapshot> {
 }
 
 /// The arms that append `fresh_advice_telemetry` (null without
-/// `bench-internals`).
+/// `bench-internals`): the RM arms, the task-#353 `sefer_noadv` /
+/// `sefer_off` arms and the task-#410 `sefer_rmmin1` arm (rmmin IS
+/// telemetry-covered; it deliberately carries NO `thp_config`).
 fn telemetry_arm(arm: super::Arm) -> bool {
     matches!(
         arm,
-        super::Arm::SeferRm1 | super::Arm::SeferRm4 | super::Arm::SeferNoadv | super::Arm::SeferOff
+        super::Arm::SeferRm1
+            | super::Arm::SeferRm4
+            | super::Arm::SeferRmmin1
+            | super::Arm::SeferNoadv
+            | super::Arm::SeferOff
     )
 }
 
-/// Produce the telemetry value after the scenario timer has stopped. The
-/// `sefer_off` oracle additionally requires the realloc_move attempt count to
-/// be 0 (Off never advises); the RM and noadv arms keep the original
-/// alloc-only requirement, unchanged.
+/// Produce the telemetry value after the scenario timer has stopped.
+/// Per-arm oracle, see [`FreshAdviceOracle`].
 pub fn fresh_advice_finish(arm: super::Arm, pre: Option<FreshAdviceSnapshot>) -> String {
     if !telemetry_arm(arm) {
         return String::new();
     }
-    let strict_realloc_move = matches!(arm, super::Arm::SeferOff);
+    // Fail-closed arm mapping: every telemetry arm is matched explicitly and
+    // the default (any arm we forgot to reason about) falls back to the
+    // STRICTEST oracle (`Off`), never to a permissive one.
+    let oracle = match arm {
+        super::Arm::SeferOff => FreshAdviceOracle::Off,
+        // rmmin1 keeps the shipped `Both` origins + 8 MiB global Alloc
+        // minimum, so Alloc-origin advice is legitimate on its guard runs.
+        super::Arm::SeferRmmin1 => FreshAdviceOracle::BothOrigins,
+        // rm1/rm4/noadv are ReallocMove-only origin filters: the historical
+        // oracle (alloc attempts == 0) is preserved exactly.
+        super::Arm::SeferRm1 | super::Arm::SeferRm4 | super::Arm::SeferNoadv => {
+            FreshAdviceOracle::AllocForbidden
+        }
+        // Telemetry arms are exhausted above; anything else fails closed.
+        _ => FreshAdviceOracle::Off,
+    };
     #[cfg(feature = "bench-internals")]
     {
         let post = fresh_advice_snapshot();
         match pre {
-            Some(before) => match fresh_advice_json(before, post, strict_realloc_move) {
+            Some(before) => match fresh_advice_json(before, post, oracle) {
                 Ok(json) => json,
                 Err(error) => super::thp_die(&error),
             },
@@ -486,16 +535,41 @@ pub fn fresh_advice_finish(arm: super::Arm, pre: Option<FreshAdviceSnapshot>) ->
     }
     #[cfg(not(feature = "bench-internals"))]
     {
-        let _ = (pre, strict_realloc_move);
+        let _ = (pre, oracle);
         "null".to_string()
     }
 }
 
+/// Per-arm fresh-advice attempt oracle. Attempt-count rules only; every
+/// variant still requires per-counter monotonicity (checked subtraction in
+/// [`fresh_advice_json`]).
+enum FreshAdviceOracle {
+    /// rm1/rm4/noadv: ReallocMove-only origins, Alloc-origin advice must never
+    /// fire (alloc attempts == 0). This is the P350/P353-era oracle,
+    /// byte-for-byte unchanged.
+    AllocForbidden,
+    /// `sefer_off`: Large-THP off — nothing may advise at all (alloc and
+    /// realloc_move attempts both == 0).
+    Off,
+    /// `sefer_rmmin1`: the arm only overrides
+    /// `huge_page_realloc_min_bytes`; mode/extent/origins stay the shipped
+    /// defaults (`Both`, 8 MiB global Alloc minimum). G1 guard scenarios
+    /// `large` / `large_dense` can therefore allocate eligible Alloc-origin
+    /// blocks inside the timed window; forbidding alloc attempts here would
+    /// wrongly die before the JSON is emitted. Alloc attempts are REPORTED,
+    /// not forbidden. Deliberately NO realloc_move attempt-count rule in this
+    /// function: the x2 exact-1 ReallocMove activation oracle lives in
+    /// `realloc_diag::rm1_activation_oracle` (chain-specific; a
+    /// realloc_move-count rule here would misfire on the guard scenarios,
+    /// where a fresh-advice activation count is not deterministic).
+    BothOrigins,
+}
+
 #[cfg(feature = "bench-internals")]
-pub fn fresh_advice_json(
+fn fresh_advice_json(
     pre: FreshAdviceSnapshot,
     post: FreshAdviceSnapshot,
-    strict_realloc_move: bool,
+    oracle: FreshAdviceOracle,
 ) -> Result<String, String> {
     let delta = |origin: usize, field: usize, label: &str| {
         post[origin][field]
@@ -506,12 +580,18 @@ pub fn fresh_advice_json(
     let alloc_bytes = delta(0, 1, "alloc.submitted_bytes")?;
     let move_attempts = delta(1, 0, "realloc_move.attempts")?;
     let move_bytes = delta(1, 1, "realloc_move.submitted_bytes")?;
-    if alloc_attempts != 0 {
+    // Old RM/noadv/off oracle (alloc_attempts == 0) is kept for the arms
+    // whose origin filter excludes Alloc; rmmin1 is exempted above.
+    if matches!(
+        oracle,
+        FreshAdviceOracle::AllocForbidden | FreshAdviceOracle::Off
+    ) && alloc_attempts != 0
+    {
         return Err(format!(
             "fresh_advice_telemetry: alloc attempts must be 0, got {alloc_attempts}"
         ));
     }
-    if strict_realloc_move && move_attempts != 0 {
+    if matches!(oracle, FreshAdviceOracle::Off) && move_attempts != 0 {
         return Err(format!(
             "fresh_advice_telemetry: realloc_move attempts must be 0, got {move_attempts}"
         ));
@@ -729,6 +809,7 @@ pub(super) fn config_json(arm: super::Arm, baseline: ThpBaseline) -> Result<Stri
                 gradient: REQUESTED_GRADIENT,
                 extent: ThpExtent::PayloadPrefix,
                 origins: ThpOrigins::Both,
+                huge_page_realloc_min_bytes: None,
             },
             false,
         ),
@@ -741,6 +822,7 @@ pub(super) fn config_json(arm: super::Arm, baseline: ThpBaseline) -> Result<Stri
                 gradient: REQUESTED_GRADIENT,
                 extent: ThpExtent::PayloadPrefix,
                 origins: ThpOrigins::Both,
+                huge_page_realloc_min_bytes: None,
             },
             false,
         ),
@@ -753,6 +835,7 @@ pub(super) fn config_json(arm: super::Arm, baseline: ThpBaseline) -> Result<Stri
                 gradient: REQUESTED_GRADIENT,
                 extent: ThpExtent::PayloadPrefix,
                 origins: ThpOrigins::ReallocMoveOnly,
+                huge_page_realloc_min_bytes: None,
             },
             true,
         ),
@@ -765,6 +848,7 @@ pub(super) fn config_json(arm: super::Arm, baseline: ThpBaseline) -> Result<Stri
                 gradient: REQUESTED_GRADIENT,
                 extent: ThpExtent::PayloadPrefix,
                 origins: ThpOrigins::ReallocMoveOnly,
+                huge_page_realloc_min_bytes: None,
             },
             true,
         ),
