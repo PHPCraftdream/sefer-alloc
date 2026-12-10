@@ -1,0 +1,8 @@
+scenario: regrow
+git HEAD: 54c32a5da58d4f6b22431a8eb6c92da8e0683e9e
+runner host: ip-10-0-137-68
+rustc: rustc 1.100.1 (20ddd0171 2026-11-25)
+cpu: Intel(R) Xeon(R) 6975P-C (4 logical cores)
+MemTotal: MemTotal:       16077496 kB
+THP enabled: always [madvise] never
+Cargo.lock SHA-256: d597de5f6af6a93a327f9b7b1ff633fcf2ca409684a1ae94872fd8511ea673f4  Cargo.lock
