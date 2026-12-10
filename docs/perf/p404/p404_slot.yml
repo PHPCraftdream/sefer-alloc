@@ -1,0 +1,274 @@
+name: p404-large-dense-tail-diag
+
+# P404 (task #363): manual-only preregistration for the `large_dense` tail
+# diagnostic. ONE job / ONE scenario (`large_dense`), pinned to one hosted
+# Linux runner; three arms (`sefer` = label `b`, `sefer_cache2g`, `mi`), same
+# host, rotated launch order, 10 repetitions. Per job: one build, 30 measured
+# runs, all with `G1_TAIL_DIAG=1` so each record carries the appended
+# `tail_phase_minflt` / `tail_census` / `tail_rollup` / `tail_host_thp`
+# fields (see docs/perf/P404_LARGE_DENSE_TAIL_DIAGNOSTIC_DESIGN.md).
+# This file is intentionally not linked from .github/workflows and makes no
+# measurements and no GO/NO-GO claim. The reducer prints per-arm medians of
+# the D3 phase deltas, the D1 census table and the host THP state only.
+# Preregistered rule: a mechanism is IDENTIFIED only if, under one single
+# hypothesis, the phase split plus the census together reproduce the full
+# `minflt` total within +/-25%; otherwise this slot makes NO declaration.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  sweep:
+    name: P404 large_dense tail diagnostic (Linux)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      OUT: target/p404-slot
+      SCENARIO: large_dense
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Record machine and dependency identity
+        run: |
+          set -euo pipefail
+          mkdir -p "$OUT/bin"
+          cargo tree -i libmimalloc-sys | tee "$OUT/libmimalloc-sys.txt"
+          {
+            echo "scenario: $SCENARIO"
+            echo "git HEAD: $(git rev-parse HEAD)"
+            echo "rustc: $(rustc --version)"
+            echo "cpu: $(grep -m1 'model name' /proc/cpuinfo | cut -d: -f2- | sed 's/^ *//') ($(nproc) logical cores)"
+            echo "THP enabled: $(cat /sys/kernel/mm/transparent_hugepage/enabled || true)"
+            echo "THP defrag: $(cat /sys/kernel/mm/transparent_hugepage/defrag || true)"
+            echo "khugepaged pages_to_scan: $(cat /sys/kernel/mm/transparent_hugepage/khugepaged/pages_to_scan || true)"
+            echo "MemTotal: $(grep -m1 MemTotal /proc/meminfo)"
+            echo "Cargo.lock SHA-256: $(sha256sum Cargo.lock)"
+            cat "$OUT/libmimalloc-sys.txt"
+          } | tee "$OUT/machine.txt"
+      - name: Build the judge once
+        run: |
+          set -euo pipefail
+          cargo build --release --example g1_wild_judge --features "production internals bench-internals alloc-decommit"
+          cp target/release/examples/g1_wild_judge "$OUT/bin/vj"
+          git status --short | tee "$OUT/status.txt"
+          sha256sum "$OUT/bin/vj" | tee "$OUT/bin.sha256"
+      - name: Smoke labels with the tail diagnostic on (strict, before the series)
+        run: |
+          set -euo pipefail
+          B="$OUT/bin"
+          labels=(b cache2g mi)
+          for label in "${labels[@]}"; do
+            case "$label" in
+              b) arm=sefer ;;
+              cache2g) arm=sefer_cache2g ;;
+              mi) arm=mi ;;
+            esac
+            G1_TAIL_DIAG=1 "$B/vj" "$SCENARIO" "$arm" 1 0.03125 > "$OUT/smoke-one.out"
+            # Strict smoke for EVERY label: exactly ONE JSON object, the arm
+            # must match the rotation label, peak_rss must be a real positive
+            # number, and the four tail_* fields must be present in their
+            # diagnosed shapes (phases/census/rollup arrays, host THP object
+            # with begin+end). Anything else fails closed.
+            [ "$(grep -ac '^{' "$OUT/smoke-one.out")" -eq 1 ] || { echo "smoke: expected 1 JSON object for $label" >&2; exit 1; }
+            grep -a '^{' "$OUT/smoke-one.out" | tee -a "$OUT/smoke.txt" | jq -e --arg arm "$arm" '
+              ((.arm == $arm) and ((.peak_rss|type)=="number") and (.peak_rss>0) and
+               ((.tail_phase_minflt|type)=="array") and (.tail_phase_minflt|length>=3) and
+               ([.tail_phase_minflt[].label] | .[0]=="initial_wave" and .[-1]=="final_frees" and (index("live_peak")!=null)) and
+               (all(.tail_phase_minflt[]; ((.label|type)=="string") and ((.minflt_delta|type)=="number"))) and
+               ((.tail_census|type)=="object") and (.tail_census.label=="live_peak") and
+               ((.tail_census.bins|type)=="object") and
+               ((.tail_census.bins|keys_unsorted|sort) == (["2_4mib","4_8mib","8_16mib","ge_16mib","lt_2mib"]|sort)) and
+               (all(.tail_census.bins[]; ((.mappings|type)=="number") and (.mappings>=0) and ((.rss_kib|type)=="number") and (.rss_kib>=0) and ((.anon_huge_kib|type)=="number") and (.anon_huge_kib>=0) and ((.vmflags_hg|type)=="number") and (.vmflags_hg>=0) and ((.vmflags_nh|type)=="number") and (.vmflags_nh>=0))) and
+               ((.tail_rollup|type)=="object") and (.tail_rollup.label=="live_peak") and
+               ((.tail_rollup.rss_kib|type)=="number") and (.tail_rollup.rss_kib>=0) and ((.tail_rollup.anon_huge_kib|type)=="number") and (.tail_rollup.anon_huge_kib>=0) and
+               ((.tail_host_thp|type)=="object") and ((.tail_host_thp.begin|type)=="object") and ((.tail_host_thp.end|type)=="object") and
+               ((.tail_host_thp.begin|has("enabled")) and (.tail_host_thp.begin|has("defrag")) and (.tail_host_thp.begin|has("khugepaged"))) and
+               ((.tail_host_thp.end|has("enabled")) and (.tail_host_thp.end|has("defrag")) and (.tail_host_thp.end|has("khugepaged"))) and
+               ((.tail_host_thp.begin.khugepaged|type)=="object") and ((.tail_host_thp.end.khugepaged|type)=="object") and
+               ((.tail_host_thp.begin.khugepaged|has("pages_collapsed")) and (.tail_host_thp.begin.khugepaged|has("full_scans")) and (.tail_host_thp.begin.khugepaged|has("pages_to_scan"))) and
+               ((.tail_host_thp.end.khugepaged|has("pages_collapsed")) and (.tail_host_thp.end.khugepaged|has("full_scans")) and (.tail_host_thp.end.khugepaged|has("pages_to_scan"))))' >/dev/null
+          done
+      - name: Rotated tail-diagnostic series (ten repetitions)
+        run: |
+          set -uo pipefail
+          out="$OUT/raw.jsonl"
+          B="$OUT/bin"
+          labels=(b cache2g mi)
+          fails=0
+          for rep in $(seq 1 10); do
+            for k in 0 1 2; do
+              label=${labels[$(( (rep + k) % 3 ))]}
+              case "$label" in
+                b) arm=sefer ;;
+                cache2g) arm=sefer_cache2g ;;
+                mi) arm=mi ;;
+              esac
+              if ! G1_TAIL_DIAG=1 "$B/vj" "$SCENARIO" "$arm" 1 1 > "$OUT/one.out" 2> "$OUT/one.err"; then
+                fails=$((fails + 1))
+                echo "launch failed: rep=$rep scenario=$SCENARIO label=$label arm=$arm" | tee -a "$OUT/failures.txt"
+                head -c 1000 "$OUT/one.err" | tee -a "$OUT/failures.txt"
+                continue
+              fi
+              # Exactly ONE JSON object per run (same strictness as the smoke),
+              # real positive peak_rss; anything else is a counted failure.
+              if [ "$(grep -ac '^{' "$OUT/one.out")" -ne 1 ]; then
+                fails=$((fails + 1))
+                echo "expected exactly 1 JSON object: rep=$rep scenario=$SCENARIO label=$label arm=$arm" | tee -a "$OUT/failures.txt"
+                continue
+              fi
+              if ! grep -a '^{' "$OUT/one.out" | jq -e -c --argjson rep "$rep" --arg label "$label" 'select((((.peak_rss|type)=="number") and (.peak_rss>0))) | . + {rep:$rep,label:$label}' >> "$out"; then
+                fails=$((fails + 1))
+                echo "missing/invalid JSON: rep=$rep scenario=$SCENARIO label=$label arm=$arm" | tee -a "$OUT/failures.txt"
+              fi
+            done
+            echo "scenario=$SCENARIO repetition=$rep records=$(wc -l < "$out") failures=$fails"
+          done
+          # Binary identity: the SAME built binary must have produced every
+          # record (hash re-checked after the series).
+          sha256sum -c "$OUT/bin.sha256" || { echo "binary identity check failed" >&2; exit 1; }
+          if [ "$fails" -ne 0 ]; then echo "$fails launches/records failed" >&2; exit 1; fi
+      - name: Validate records (fail closed)
+        run: |
+          set -euo pipefail
+          out="$OUT/raw.jsonl"
+          labels=(b cache2g mi)
+          total=$((10 * 3))
+          lines=$(wc -l < "$out")
+          [ "$lines" -eq "$total" ] || { echo "expected $total records, got $lines" >&2; exit 1; }
+          for rep in $(seq 1 10); do
+            for label in "${labels[@]}"; do
+              n=$(jq -erc --argjson rep "$rep" --arg label "$label" 'select(.rep==$rep and .scenario==env.SCENARIO and .label==$label)' "$out" | wc -l)
+              [ "$n" -eq 1 ] || { echo "rep=$rep scenario=$SCENARIO label=$label: $n records (want 1)" >&2; exit 1; }
+            done
+          done
+          while IFS= read -r row; do
+            echo "$row" | jq -e '
+              (.scenario|type=="string") and (.arm|type=="string") and (.seed==1) and
+              (.ns_per_op|type=="number") and ((.peak_rss|type=="number") and .peak_rss>0) and
+              (.end_rss|type=="number") and (.checksum!=null) and
+              ((.tail_phase_minflt|type)=="array") and (.tail_phase_minflt|length>=3) and
+              (all(.tail_phase_minflt[]; ((.label|type)=="string") and ((.minflt_delta|type)=="number") and (.minflt_delta>=0))) and
+              (.tail_phase_minflt[0].label=="initial_wave") and
+              (.tail_phase_minflt[-1].label=="final_frees") and
+              ([.tail_phase_minflt[].label] | index("live_peak")!=null) and
+              (all(.tail_phase_minflt[]; (.label=="initial_wave" or (.label=="live_peak") or (.label=="final_frees") or ((.label|startswith("replacement_")) and ((.label|ltrimstr("replacement_")|tonumber) > 0) and ((.label|ltrimstr("replacement_")|tonumber) % 1000 == 0))))) and
+              ((.tail_census|type)=="object") and (.tail_census.label=="live_peak") and ((.tail_census.bins|type)=="object") and
+              ((.tail_census.bins|keys_unsorted|sort) == (["2_4mib","4_8mib","8_16mib","ge_16mib","lt_2mib"]|sort)) and
+              (all(.tail_census.bins[]; ((.mappings|type)=="number") and (.mappings>=0) and ((.rss_kib|type)=="number") and (.rss_kib>=0) and ((.anon_huge_kib|type)=="number") and (.anon_huge_kib>=0) and ((.vmflags_hg|type)=="number") and (.vmflags_hg>=0) and ((.vmflags_nh|type)=="number") and (.vmflags_nh>=0))) and
+              ((.tail_rollup|type)=="object") and (.tail_rollup.label=="live_peak") and ((.tail_rollup.rss_kib|type)=="number") and (.tail_rollup.rss_kib>=0) and ((.tail_rollup.anon_huge_kib|type)=="number") and (.tail_rollup.anon_huge_kib>=0) and
+              ((.tail_host_thp|type)=="object") and ((.tail_host_thp.begin|type)=="object") and ((.tail_host_thp.end|type)=="object") and
+              (all(.tail_host_thp.begin, .tail_host_thp.end;
+                (has("enabled") and has("defrag") and has("khugepaged")) and
+                ((.enabled|type)=="string" or .enabled==null) and
+                ((.defrag|type)=="string" or .defrag==null) and
+                ((.khugepaged|type)=="object") and
+                ((.khugepaged|has("pages_collapsed")) and (.khugepaged|has("full_scans")) and (.khugepaged|has("pages_to_scan"))) and
+                ((.khugepaged.pages_collapsed|type)=="number" or .khugepaged.pages_collapsed==null) and
+                ((.khugepaged.full_scans|type)=="number" or .khugepaged.full_scans==null) and
+                ((.khugepaged.pages_to_scan|type)=="number" or .khugepaged.pages_to_scan==null)))' >/dev/null
+            label=$(echo "$row" | jq -r '.label')
+            case "$label" in
+              b) arm=sefer ;;
+              cache2g) arm=sefer_cache2g ;;
+              mi) arm=mi ;;
+              *) echo "unexpected label=$label" >&2; exit 1 ;;
+            esac
+            echo "$row" | jq -e --arg arm "$arm" '.arm==$arm' >/dev/null
+          done < "$out"
+          sums=$(jq -r '.checksum' "$out" | sort -u | wc -l)
+          [ "$sums" -eq 1 ] || { echo "checksum mismatch within scenario=$SCENARIO" >&2; exit 1; }
+          echo "validation ok: $total records, scenario=$SCENARIO, all labels/tail fields/checksums verified"
+      - name: Reduce D3 phase deltas, D1 census and host THP (medians only; the decision is the parent's)
+        run: |
+          set -euo pipefail
+          python3 -B -I - "$OUT/raw.jsonl" "$OUT/p404_summary.md" <<'PYEOF'
+          import json
+          import statistics
+          import sys
+
+          raw, outp = sys.argv[1], sys.argv[2]
+          recs = [json.loads(ln) for ln in open(raw, encoding="utf8") if ln.strip()]
+          LABELS = ["b", "cache2g", "mi"]
+          ARMS = {"b": "sefer", "cache2g": "sefer_cache2g", "mi": "mi"}
+          assert len(recs) == 30, len(recs)
+          by = {}
+          for r in recs:
+              key = (r["rep"], r["label"])
+              assert key not in by, key
+              assert r["arm"] == ARMS[r["label"]], r
+              by[key] = r
+          reps = sorted({r["rep"] for r in recs})
+          assert len(reps) == 10 and len(by) == 30
+          for rep in reps:
+              for lb in LABELS:
+                  assert (rep, lb) in by, (rep, lb)
+
+          out = []
+          out.append("# P404 job summary: scenario `large_dense` (10 repetitions, one hosted runner; G1_TAIL_DIAG=1 on every run)")
+          out.append("")
+          out.append("Medians only; nothing here is a GO/NO-GO or a mechanism claim. Phase semantics: `replacement_{k}` is the interval between consecutive marks (at scale 1 the marks are 1000..4000; there is NO k=5000 sampler); `live_peak` is the free_all sample (all replacements done, before any free; its delta covers the FINAL replacement chunk — up to the last 1000 replacements — plus the probe overhead, so it is NOT empty); `final_frees` spans the teardown frees AND the post-timer wall_ns/timer-stop bookkeeping plus the immediately placed existing P316 sample at that boundary — that sample's probe work is part of the boundary's possible minflt contribution, while the stat read's own self-effects are not separable, and no uniformity claim is made. The D1 census and D5 rollup are taken ONLY at `live_peak` (the peak live set); no smaps/rollup reads exist at any replacement mark. Preregistered rule: a mechanism is identified only if, under one single hypothesis, the phase split plus the census together reproduce the full `minflt` within +/-25%; otherwise this slot makes NO declaration.")
+          out.append("")
+          for lb in LABELS:
+              recs_lb = [by[(rep, lb)] for rep in reps]
+              nphase = len(recs_lb[0]["tail_phase_minflt"])
+              assert all(len(r["tail_phase_minflt"]) == nphase for r in recs_lb)
+              labels = [p["label"] for p in recs_lb[0]["tail_phase_minflt"]]
+              assert all([p["label"] for p in r["tail_phase_minflt"]] == labels for r in recs_lb), "phase labels differ across reps"
+              out.append(f"## Arm `{lb}` ({ARMS[lb]}): median D3 minor-fault phase deltas")
+              out.append("")
+              out.append("| phase | median minflt_delta |")
+              out.append("|---|---:|")
+              for i, lab in enumerate(labels):
+                  med = statistics.median(r["tail_phase_minflt"][i]["minflt_delta"] for r in recs_lb)
+                  out.append(f"| {lab} | {med:.0f} |")
+              out.append("")
+              census = recs_lb[0]["tail_census"]
+              assert census["label"] == "live_peak"
+              assert all(r["tail_census"]["label"] == "live_peak" for r in recs_lb)
+              assert all(r["tail_rollup"]["label"] == "live_peak" for r in recs_lb)
+              bins = census["bins"]
+              names = sorted(bins.keys())
+              out.append(f"### Arm `{lb}` D1 census at `live_peak` (peak live set, taken before any free; medians over 10 reps)")
+              out.append("")
+              out.append("| bin | mappings | rss_kib | anon_huge_kib | vmflags_hg | vmflags_nh |")
+              out.append("|---|---:|---:|---:|---:|---:|")
+              for name in names:
+                  vals = [statistics.median(r["tail_census"]["bins"][name][k] for r in recs_lb)
+                          for k in ("mappings", "rss_kib", "anon_huge_kib", "vmflags_hg", "vmflags_nh")]
+                  out.append(f"| {name} | " + " | ".join(f"{v:.0f}" for v in vals) + " |")
+              rollup_rss = statistics.median(r["tail_rollup"]["rss_kib"] for r in recs_lb)
+              rollup_ah = statistics.median(r["tail_rollup"]["anon_huge_kib"] for r in recs_lb)
+              out.append("")
+              out.append(f"D5 rollup at `live_peak` (medians): rss_kib {rollup_rss:.0f}, anon_huge_kib {rollup_ah:.0f}.")
+              out.append("")
+              out.append(f"### Arm `{lb}` host THP (begin of run 1 / end of run 10)")
+              begin = recs_lb[0]["tail_host_thp"]["begin"]
+              end = recs_lb[-1]["tail_host_thp"]["end"]
+              out.append("")
+              out.append(f"- begin: enabled={begin.get('enabled')!r} defrag={begin.get('defrag')!r} khugepaged={begin.get('khugepaged')}")
+              out.append(f"- end: enabled={end.get('enabled')!r} defrag={end.get('defrag')!r} khugepaged={end.get('khugepaged')}")
+              out.append("")
+          out.append("Declaration: **none** — the +/-25% phase-split+census identification rule is evaluated by the owner against the raw records; this reducer does not declare a mechanism.")
+          text = "\n".join(out) + "\n"
+          open(outp, "w", encoding="utf8", newline="\n").write(text)
+          print(text)
+          PYEOF
+          cat "$OUT/p404_summary.md" >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload raw evidence
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: p404-${{ github.run_id }}
+          path: |
+            target/p404-slot/raw.jsonl
+            target/p404-slot/p404_summary.md
+            target/p404-slot/machine.txt
+            target/p404-slot/libmimalloc-sys.txt
+            target/p404-slot/bin.sha256
+            target/p404-slot/status.txt
+            target/p404-slot/smoke.txt
+            target/p404-slot/failures.txt
+          retention-days: 30
