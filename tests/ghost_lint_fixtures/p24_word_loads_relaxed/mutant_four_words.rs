@@ -35,6 +35,7 @@ impl ThpTupleCell {
             self.w[1].load(Ordering::Relaxed),
             self.w[2].load(Ordering::Relaxed),
             self.w[3].load(Ordering::Relaxed),
+            self.w[4].load(Ordering::Relaxed),
         ]
     }
 }

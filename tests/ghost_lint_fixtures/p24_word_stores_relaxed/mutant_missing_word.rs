@@ -11,6 +11,7 @@ impl ThpTupleCell {
                 self.w[1].store(packed[1], Ordering::Relaxed);
                 self.w[2].store(packed[2], Ordering::Relaxed);
                 self.w[3].store(packed[3], Ordering::Relaxed);
+                self.w[4].store(packed[4], Ordering::Relaxed);
                 self.state.store(PUBLISHED, Ordering::Release);
                 true
             }

@@ -71,7 +71,7 @@ pub struct ThpTuple {
     /// valid zero minimum, NOT "unset" — there is no validation error for it
     /// by design. Conversion/truncation follow the existing codec exactly:
     /// `usize` -> `u64` on `pack` (lossless wherever `usize <= u64`) and the
-    /// saturating [`Self::to_usize`] on unpack.
+    /// saturating `to_usize` decode on unpack.
     pub huge_page_realloc_min_bytes: Option<usize>,
 }
 
