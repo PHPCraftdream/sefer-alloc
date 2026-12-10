@@ -44,19 +44,16 @@ impl LargeCacheConfig {
         self
     }
 
-    /// Smallest fresh Large block, in bytes, eligible for THP advice — the
-    /// requested-size minimum gate applied after the origin filter
-    /// (code-derived from `advise_fresh_large.rs`, module docs). Minimum:
-    /// 8 MiB. **`0` makes every fresh Large block eligible; it is NOT an
-    /// alias for "never"** (use `LargeThpMode::Off`); an otherwise-eligible
-    /// below-minimum block is pinned `madvise(MADV_NOHUGEPAGE)` only on Linux (not Android) when
-    /// neither cache-compatible usable geometry nor reserved capacity can
-    /// serve it.
-    /// Lowering the gate to 2/4 MiB improved dense `large_dense` (thp2/b,
-    /// thp4/b wholly below 1 every run) but violated the RSS owner rule on
-    /// sparse `large` (thp2/b median 1.2896–1.2898, thp4/b 1.1874–1.1876,
-    /// thp2 on `wild`) (P353, guard-outcome paragraph, `p353_board.md`); rules
-    /// as `huge_page_mode`.
+    /// Smallest requested fresh Large payload size (default 8 MiB), eligible
+    /// for positive advice. Stored without validation/rounding; `0` admits all
+    /// supported fresh requests. The advised extent is separately floored to
+    /// 2 MiB. `Off` and the origin filter can suppress advice; the outstanding
+    /// advised-byte budget is not an RSS cap. Lower thresholds may raise
+    /// sparse-workload memory. First config publishes the tuple once; a runtime
+    /// publication supersedes it for subsequent fresh reservations, and later
+    /// runtime publications update that policy. The six-word `u64` codec is
+    /// exact on <=64-bit `usize` targets; wider values above `u64::MAX` cannot
+    /// round-trip.
     #[must_use]
     #[inline]
     pub const fn huge_page_block_min_bytes(mut self, bytes: usize) -> Self {
@@ -116,10 +113,15 @@ impl LargeCacheConfig {
         self
     }
 
-    /// Task #364: opt-in realloc-move minimum in bytes; carried in the
-    /// resolved tuple (see the field doc for defaults, the deliberate
-    /// absence of any validation error for `0`, and the first-wins
-    /// publication semantics). Rules as `huge_page_mode`.
+    /// Set an optional minimum for fresh `ReallocMove` destinations. Stores
+    /// `Some(bytes)` without validation/rounding, including valid `Some(0)`;
+    /// `None` inherits the global requested-size minimum and Alloc keeps that
+    /// minimum. The origin filter can make this inert. `Off` suppresses advice;
+    /// the advised-byte budget is not an RSS cap. Lower thresholds may increase
+    /// sparse memory. First config publishes the whole tuple once; a runtime
+    /// publication supersedes it for fresh reservations, and subsequent runtime
+    /// publications update that policy. Codec values are exact on <=64-bit
+    /// `usize` targets; wider values above `u64::MAX` cannot round-trip.
     #[must_use]
     #[inline]
     pub const fn huge_page_realloc_min_bytes(mut self, bytes: usize) -> Self {
