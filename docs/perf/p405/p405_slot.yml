@@ -1,0 +1,360 @@
+name: p405-realloc-time-slot
+
+# Task #364 DRAFT preregistration slot — manual dispatch only. Throwaway slot
+# file living under docs/perf/ (NOT .github, NOT a merged CI gate, NOT for
+# merging as-is). Design: docs/perf/P405_REALLOC_TIME_SLOT_DESIGN.md.
+#
+# Three matrix jobs, one per scenario. Per job: ONE build of the judge with
+# the same features for all arms ("production internals bench-internals" —
+# times include instrumentation overhead; nothing here is uninstrumented
+# performance), ONE binary used for all three arms in rotation on the same
+# host. Arms: sefer (default, no flag), sefer_rm1, mi. 40 paired repetitions
+# per job (120 measured records) plus one smoke per arm (3 smokes).
+#
+# Owner criteria (numbers and flags only; the decision is the owner's):
+#   - sefer/mi paired 95% interval upper bound <= 1.10 on realloc_x2_warm and
+#     realloc_x1p25; realloc_x2_cold is informational;
+#   - sefer_rm1/sefer is separate row/flag-choice evidence, never a
+#     substitute;
+#   - memory breach iff median peak-RSS ratio vs sefer > 1.10 AND median
+#     delta > 64 MiB; a performance win with a breach is an owner question.
+#
+# Fail closed everywhere: wrong record counts, missing arms, JSON schema
+# violations, or any deterministic-oracle mismatch fails the job.
+#
+# Repeat count 40 is chosen from the merged P366 raw records' planning
+# power estimate (docs/perf/p405/p405_power_estimate.py): on the
+# decision-critical realloc_x2_warm sefer/mi pair h30 = 0.1005 exceeds
+# ln(1.10) = 0.0953 while h40 = 0.0861 falls below it (df 39,
+# tcrit 2.022691). Rough planning estimate only (5 records per cell, each
+# cell on a different host); the n=40 slot evaluation is authoritative.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  p405:
+    name: "P405 ${{ matrix.scenario }} (draft, 40 paired reps, 3 arms)"
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        scenario: [realloc_x2_cold, realloc_x2_warm, realloc_x1p25]
+    env:
+      OUT: target/p405-slot-${{ matrix.scenario }}
+      SCENARIO: ${{ matrix.scenario }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Record machine and dependency identity
+        run: |
+          set -euo pipefail
+          mkdir -p "$OUT/bin"
+          {
+            echo "scenario: $SCENARIO"
+            echo "git HEAD: $(git rev-parse HEAD)"
+            echo "rustc: $(rustc --version)"
+            echo "kernel: $(uname -srmo)"
+            echo "cpu: $(grep -m1 'model name' /proc/cpuinfo | cut -d: -f2- | sed 's/^ *//') ($(nproc) logical cores)"
+            echo "MemTotal: $(grep -m1 MemTotal /proc/meminfo)"
+            echo "THP enabled: $(cat /sys/kernel/mm/transparent_hugepage/enabled || true)"
+            echo "THP defrag: $(cat /sys/kernel/mm/transparent_hugepage/defrag || true)"
+            echo "Cargo.lock SHA-256: $(sha256sum Cargo.lock)"
+          } | tee "$OUT/machine.txt"
+      - name: Build the judge once (same binary for every arm)
+        run: |
+          set -euo pipefail
+          cargo build --release --example g1_wild_judge --features "production internals bench-internals"
+          cp target/release/examples/g1_wild_judge "$OUT/bin/judge"
+          sha256sum "$OUT/bin/judge" | tee "$OUT/bin.sha256"
+          git status --short > "$OUT/status.txt"
+      - name: Smoke every arm (strict JSON, fail closed)
+        run: |
+          set -euo pipefail
+          B="$OUT/bin/judge"
+          arms=(sefer sefer_rm1 mi)
+          for arm in "${arms[@]}"; do
+            "$B" "$SCENARIO" "$arm" 1 1 > "$OUT/smoke-one.out" 2> "$OUT/smoke-one.err"
+            # Exactly ONE JSON object (the process also prints RESULT lines;
+            # only lines starting with '{' are JSON), arm matches, peak_rss a
+            # real positive number.
+            [ "$(grep -ac '^{' "$OUT/smoke-one.out")" -eq 1 ] || { echo "smoke: expected 1 JSON object for $arm" >&2; exit 1; }
+            grep -a '^{' "$OUT/smoke-one.out" | tee -a "$OUT/smoke.jsonl" \
+              | jq -e --arg arm "$arm" '(.arm == $arm) and (.scenario == env.SCENARIO) and ((.peak_rss|type)=="number") and (.peak_rss>0)' >/dev/null
+          done
+      - name: Paired rotation (40 repetitions x 3 arms, one binary)
+        run: |
+          set -uo pipefail
+          B="$OUT/bin/judge"
+          arms=(sefer sefer_rm1 mi)
+          case "$SCENARIO" in
+            realloc_x2_cold) si=0 ;;
+            realloc_x2_warm) si=1 ;;
+            realloc_x1p25)   si=2 ;;
+            *) echo "unknown scenario=$SCENARIO" >&2; exit 2 ;;
+          esac
+          fails=0
+          : > "$OUT/raw.jsonl"
+          for rep in $(seq 1 40); do
+            for k in 0 1 2; do
+              arm=${arms[$(( (rep + si + k) % 3 ))]}
+              if ! "$B" "$SCENARIO" "$arm" "$((rep * 7 + 3))" 1 > "$OUT/one.out" 2> "$OUT/one.err"; then
+                fails=$((fails + 1))
+                echo "launch failed: rep=$rep scenario=$SCENARIO arm=$arm" | tee -a "$OUT/failures.txt"
+                head -c 1000 "$OUT/one.err" | tee -a "$OUT/failures.txt"
+                continue
+              fi
+              # The process prints RESULT ... then the JSON record; capture
+              # ONLY lines starting with '{' into raw.jsonl.
+              if [ "$(grep -ac '^{' "$OUT/one.out")" -ne 1 ]; then
+                fails=$((fails + 1))
+                echo "expected exactly 1 JSON object: rep=$rep arm=$arm" | tee -a "$OUT/failures.txt"
+                continue
+              fi
+              rec=$(grep -a '^{' "$OUT/one.out" | sed "s/^{/{\"rep\":$rep,/")
+              if printf '%s\n' "$rec" \
+                   | jq -e '(.peak_rss|type)=="number" and .peak_rss>0 and ((.realloc_counters|type)=="object" or .realloc_counters==null)' \
+                   >/dev/null; then
+                printf '%s\n' "$rec" >> "$OUT/raw.jsonl"
+              else
+                fails=$((fails + 1))
+                echo "invalid JSON record: rep=$rep arm=$arm" | tee -a "$OUT/failures.txt"
+              fi
+            done
+            echo "scenario=$SCENARIO rep=$rep records=$(wc -l < "$OUT/raw.jsonl") failures=$fails"
+          done
+          if [ "$fails" -ne 0 ]; then echo "$fails launches/records failed" >&2; exit 1; fi
+      - name: "Validate records (fail closed: counts, arms, schema, deterministic oracle)"
+        run: |
+          set -euo pipefail
+          python3 -B -I - "$OUT/raw.jsonl" "$SCENARIO" <<'PYVAL'
+          import json, sys
+
+          raw, scenario = sys.argv[1], sys.argv[2]
+          ARMS = ["sefer", "sefer_rm1", "mi"]
+          COUNTERS = [
+              "realloc_calls", "realloc_inplace", "realloc_move_dest_small",
+              "realloc_move_dest_large_realloc_move", "realloc_move_dest_large_alloc",
+              "realloc_move_bytes", "realloc_move_origin_realloc_move",
+              "realloc_move_origin_alloc",
+          ]
+
+          def die(msg):
+              sys.exit(f"p405 validation: {msg}")
+
+          with open(raw, encoding="utf-8") as f:
+              recs = [json.loads(ln) for ln in f if ln.strip()]
+          if len(recs) != 120:
+              die(f"expected exactly 120 records, got {len(recs)}")
+          by = {}
+          for r in recs:
+              key = (r.get("rep"), r.get("arm"))
+              if key in by:
+                  die(f"duplicate record rep={key[0]} arm={key[1]}")
+              by[key] = r
+              if not isinstance(r.get("rep"), int) or not 1 <= r["rep"] <= 40:
+                  die(f"bad rep field: {r.get('rep')!r}")
+              if r.get("arm") not in ARMS:
+                  die(f"bad arm field: {r.get('arm')!r}")
+              if r.get("scenario") != scenario:
+                  die(f"bad scenario field: {r.get('scenario')!r}")
+              for k in ("elapsed_ns", "peak_rss", "ops"):
+                  v = r.get(k)
+                  if not isinstance(v, (int, float)) or isinstance(v, bool) or v < 0:
+                      die(f"rep={r['rep']} arm={r['arm']}: {k} must be a nonnegative number, got {v!r}")
+              if r["ops"] <= 0:
+                  die(f"rep={r['rep']} arm={r['arm']}: ops must be positive")
+              rc = r.get("realloc_counters")
+              if not isinstance(rc, dict):
+                  die(f"rep={r['rep']} arm={r['arm']}: missing realloc_counters")
+              wall = rc.get("realloc_wall_ns")
+              if wall is None or not isinstance(wall, (int, float)) or isinstance(wall, bool) or wall <= 0:
+                  die(f"rep={r['rep']} arm={r['arm']}: realloc_wall_ns must be a positive number, got {wall!r}")
+              if r["arm"] == "mi":
+                  # mi carries no Sefer counters: every allocator counter
+                  # field except realloc_wall_ns must be null. This is the
+                  # SAME bench-internals-ON record shape as every other arm
+                  # (realloc_diag.rs line 227 template is compiled with the
+                  # feature); the fields are null because mimalloc carries no
+                  # Sefer telemetry, not because of a separate off build.
+                  # realloc_wall_ns is validated as a positive number above.
+                  # Missing keys are NOT treated as null: the compiled judge
+                  # template (realloc_diag.rs:227) emits every key explicitly,
+                  # so an absent key is a schema violation and fails closed.
+                  for k in COUNTERS + ["realloc_advice_attempts", "realloc_advice_applicable"]:
+                      if k not in rc:
+                          die(f"rep={r['rep']}: mi record missing required key realloc_counters.{k}")
+                  for k in COUNTERS:
+                      if rc[k] is not None:
+                          die(f"rep={r['rep']}: mi record must have {k} null")
+                  if not isinstance(rc["realloc_advice_applicable"], bool):
+                      die(f"rep={r['rep']}: realloc_advice_applicable must be boolean")
+                  # The mi path is not advice-applicable and its record
+                  # template hardcodes advice attempts to null.
+                  if rc["realloc_advice_applicable"] is not False:
+                      die(f"rep={r['rep']}: mi record must have realloc_advice_applicable false")
+                  if rc["realloc_advice_attempts"] is not None:
+                      die(f"rep={r['rep']}: mi record must have realloc_advice_attempts null")
+              else:
+                  # Sefer arms: the eight call/move counters are always
+                  # numeric/nonnegative; realloc_advice_attempts is NULLABLE
+                  # only on ordinary sefer (all scenarios, null per the
+                  # merged P366 records). On sefer_rm1 over realloc_x1p25 the
+                  # merged P366 records carry the NUMBER 0 (advice not
+                  # applicable, zero attempts, non-evidential), NOT null.
+                  # When present the value must be a nonnegative number. The
+                  # attempts KEY itself is always required (the compiled
+                  # template emits it explicitly; a missing key is a schema
+                  # violation).
+                  for k in COUNTERS:
+                      v = rc.get(k)
+                      if v is None or not isinstance(v, (int, float)) or isinstance(v, bool) or v < 0:
+                          die(f"rep={r['rep']}: realloc_counters.{k} must be a nonnegative number, got {v!r}")
+                  if "realloc_advice_attempts" not in rc:
+                      die(f"rep={r['rep']}: sefer record missing required key realloc_counters.realloc_advice_attempts")
+                  attempts = rc["realloc_advice_attempts"]
+                  if attempts is not None and (not isinstance(attempts, (int, float)) or isinstance(attempts, bool) or attempts < 0):
+                      die(f"rep={r['rep']}: realloc_advice_attempts must be null or a nonnegative number, got {attempts!r}")
+                  if not isinstance(rc.get("realloc_advice_applicable"), bool):
+                      die(f"rep={r['rep']}: realloc_advice_applicable must be boolean")
+                  # Deterministic oracle (host-independent counters).
+                  moves = rc["realloc_move_dest_small"] + rc["realloc_move_dest_large_realloc_move"] + rc["realloc_move_dest_large_alloc"]
+                  if scenario in ("realloc_x2_cold", "realloc_x2_warm"):
+                      expect = {"realloc_calls": 16, "realloc_inplace": 3, "realloc_move_dest_small": 11,
+                                "realloc_move_dest_large_realloc_move": 2, "realloc_move_bytes": 2359232}
+                      expect_moves = 13
+                  elif scenario == "realloc_x1p25":
+                      expect = {"realloc_calls": 32, "realloc_inplace": 0, "realloc_move_dest_small": 32,
+                                "realloc_move_dest_large_realloc_move": 0, "realloc_move_bytes": 384352}
+                      expect_moves = 32
+                  else:
+                      die(f"unknown scenario {scenario}")
+                  for k, want in expect.items():
+                      if rc[k] != want:
+                          die(f"rep={r['rep']} oracle mismatch: {k}={rc[k]} want {want}")
+                  if moves != expect_moves:
+                      die(f"rep={r['rep']} oracle mismatch: total moves={moves} want {expect_moves}")
+                  if r["arm"] == "sefer_rm1" and scenario in ("realloc_x2_cold", "realloc_x2_warm"):
+                      if rc["realloc_advice_applicable"] is not True or rc["realloc_advice_attempts"] != 1:
+                          die(f"rep={r['rep']}: sefer_rm1 x2 oracle expects applicable advice with exactly 1 attempt")
+                  else:
+                      # Ordinary sefer (all scenarios) sits below the advice
+                      # minimum: applicable=false AND attempts null. sefer_rm1
+                      # on the x1.25 chain: applicable=false AND attempts
+                      # EXACTLY 0 (number, per the merged P366 records — not
+                      # null, and not activation evidence either way).
+                      if rc["realloc_advice_applicable"] is not False:
+                          die(f"rep={r['rep']} arm={r['arm']}: realloc_advice_applicable must be false for {scenario}")
+                      if r["arm"] == "sefer_rm1" and scenario == "realloc_x1p25":
+                          if rc["realloc_advice_attempts"] != 0:
+                              die(f"rep={r['rep']}: sefer_rm1 x1p25 oracle expects realloc_advice_attempts exactly 0 (merged P366 value), got {rc['realloc_advice_attempts']!r}")
+                      elif rc.get("realloc_advice_attempts") is not None:
+                          die(f"rep={r['rep']} arm={r['arm']}: realloc_advice_attempts must be null on ordinary sefer, got {rc['realloc_advice_attempts']!r}")
+          for rep in range(1, 41):
+              for arm in ARMS:
+                  if (rep, arm) not in by:
+                      die(f"missing record rep={rep} arm={arm}")
+          print(f"validation ok: 120 records, scenario={scenario}, all arms/reps present, oracle passed")
+          PYVAL
+      - name: Reduce (paired geometric-mean ratios, t 95% df39, medians, RSS guard)
+        run: |
+          set -euo pipefail
+          python3 -B -I - "$OUT/raw.jsonl" "$OUT/p405_summary.md" "$SCENARIO" <<'PYRED'
+          import json, math, statistics, sys
+
+          raw, outp, scenario = sys.argv[1], sys.argv[2], sys.argv[3]
+          ARMS = ["sefer", "sefer_rm1", "mi"]
+          TCRIT = 2.022691  # two-sided 95% Student-t, df = 39 (n = 40 pairs)
+          MIB = 1024 * 1024
+
+          recs = [json.loads(ln) for ln in open(raw, encoding="utf-8") if ln.strip()]
+          reps = sorted({r["rep"] for r in recs})
+          by = {}
+          for r in recs:
+              by[(r["rep"], r["arm"])] = r
+          n = len(reps)
+          assert n == 40 and len(recs) == 120, (n, len(recs))
+
+          def wall(arm):
+              # realloc_wall_ns is present for every arm: one bench-internals
+              # build, one record template for all arms. It is the judge's own
+              # measured timed-region time.
+              return [by[(rep, arm)]["realloc_counters"]["realloc_wall_ns"] for rep in reps]
+
+          def ns_per_op(arm):
+              return [v / by[(rep, arm)]["ops"] for v, rep in zip(wall(arm), reps)]
+
+          def ratio_ci(num, den):
+              lr = [math.log(a / b) for a, b in zip(ns_per_op(num), ns_per_op(den))]
+              m = statistics.fmean(lr)
+              half = TCRIT * statistics.stdev(lr) / math.sqrt(n)
+              return math.exp(m), math.exp(m - half), math.exp(m + half)
+
+          def med(arm, key):
+              if key == "realloc_wall_ns":
+                  return statistics.median(wall(arm))
+              return statistics.median(by[(rep, arm)][key] for rep in reps)
+
+          sefer_rss = med("sefer", "peak_rss")
+          lines = [
+              f"# P405 job summary: scenario `{scenario}` (40 paired repetitions, one host, one binary)",
+              "",
+              "Paired per-rep log-ratio geometric mean with Student-t 95% interval (df = 39, tcrit = 2.022691).",
+              "Times include bench-internals instrumentation overhead; not uninstrumented performance.",
+              "The reducer prints numbers and flags only; the decision is the owner's.",
+              "",
+              "| ratio | point (95% interval) | criterion flag |",
+              "|---|---|---|",
+          ]
+          crit = {}
+          # ratio_ci returns (point, lower, upper).
+          for num, den in (("sefer", "mi"), ("sefer_rm1", "mi"), ("sefer_rm1", "sefer")):
+              pt, lo, hi = ratio_ci(num, den)
+              if num == "sefer" and den == "mi":
+                  if scenario == "realloc_x2_cold":
+                      flag = "informational only"
+                  else:
+                      flag = "yes" if hi <= 1.10 else "no"
+                      crit[num] = hi <= 1.10
+              else:
+                  # rm1 rows are row/flag-choice evidence, never criteria.
+                  flag = "not an owner criterion"
+              lines.append(f"| {num}/{den} | {pt:.4f} [{lo:.4f}; {hi:.4f}] | {flag} |")
+          lines += ["", "| arm | median realloc_wall_ns | median ns_per_op | median peak RSS (MiB) | RSS ratio vs sefer | RSS delta vs sefer (MiB) | breach (ratio>1.10 AND delta>64 MiB) |",
+                    "|---|---:|---:|---:|---:|---:|---|"]
+          for arm in ARMS:
+              w = med(arm, "realloc_wall_ns")
+              mns = statistics.median(ns_per_op(arm))
+              rss = med(arm, "peak_rss")
+              ratio, delta = rss / sefer_rss, (rss - sefer_rss) / MIB
+              breach = "YES" if (ratio > 1.10 and delta > 64.0) else "no"
+              lines.append(f"| {arm} | {w:.0f} | {mns:.1f} | {rss / MIB:.1f} | {ratio:.4f} | {delta:.1f} | {breach} |")
+          lines += ["",
+                    f"Owner criterion (sefer/mi upper <= 1.10): realloc_x2_warm and realloc_x1p25 are decision-relevant; "
+                    + (f"scenario {scenario} is informational only (no owner timing criterion)." if scenario == "realloc_x2_cold"
+                       else f"this scenario ({scenario}) {'MEETS' if crit.get('sefer') else 'does not meet'} it."),
+                    "Memory breach (ratio > 1.10 AND delta > 64 MiB) is escalated to the owner with these numbers; "
+                    "a performance win with a breach is an owner question."]
+          text = "\n".join(lines) + "\n"
+          open(outp, "w", encoding="utf-8", newline="\n").write(text)
+          print(text)
+          PYRED
+          cat "$OUT/p405_summary.md" >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload raw evidence (always)
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: p405-slot-${{ matrix.scenario }}-${{ github.run_id }}
+          path: |
+            target/p405-slot-${{ matrix.scenario }}/raw.jsonl
+            target/p405-slot-${{ matrix.scenario }}/p405_summary.md
+            target/p405-slot-${{ matrix.scenario }}/machine.txt
+            target/p405-slot-${{ matrix.scenario }}/bin.sha256
+            target/p405-slot-${{ matrix.scenario }}/status.txt
+            target/p405-slot-${{ matrix.scenario }}/smoke.jsonl
+            target/p405-slot-${{ matrix.scenario }}/failures.txt
+          retention-days: 30
