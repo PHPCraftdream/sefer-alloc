@@ -2,6 +2,9 @@
 
 Task #363 / item 162 of `docs/perf/OPEN_ITEMS.md`. This report is **measurement-only**: runtime code, shipped defaults, and the entry path are unchanged; the slot ran an instrumented judge behind `G1_TAIL_DIAG=1`. All generated numbers below are copied verbatim from the script output block in `docs/perf/p404/p404_tables.generated.md` (produced by `docs/perf/p404/p404_results_digest.py`) and are reproduced between the explicit markers in the [generated tables](#generated-tables-verbatim) section; no number in this report's prose was computed by hand.
 
+> **Correction (2026-12-10, task #394, P425 unit fix).** An external review found that the digest converted non-THP Rss to page equivalents as `KiB x 1024 / page_KiB`, although the values are already KiB; its own self-test pinned the wrong value (200 KiB was asserted to be 51,200 pages of 4 KiB instead of 50). Every page-equivalent figure published here was therefore 1024 times too large: for `b` the 4-8 MiB bin was 104,252,928 instead of **101,809.5**, the 8-16 MiB bin 81,613,824 instead of **79,701**, and the 2 MiB bound 363,020 instead of **354.5**. The digest, its self-test, the generated block below and the summary CSV are corrected (`docs/perf/p404/p404_results_digest.py`, check-report PASS). NOT affected: Rss, AnonHugePages, VmFlags counts, mapping counts and the measured minflt phase deltas. Corrected reading (compatibility, not attribution, because no counter ties a fault to a mapping range): the non-THP Rss of `b` equals **181,621** pages of 4 KiB, i.e. **89.02%** of its full-record fault median (204,021.5); for `cache2g` 187,085 = 98.36% of 190,198; for `mi` 78 = 6.85% of 1,139. If the 4-16 MiB non-THP Rss of `b` (726,040 KiB) were huge-backed it would be about 354.5 faults of 2 MiB instead of up to 181,510 of 4 KiB. The previous ceiling ratios in the thousands of percent carried no information; with the fix, the resident non-THP volume is of the same order as the measured fault count, which is compatible with the reading that most of the `large_dense` fault debt of `sefer` is 4 KiB faults on the mid-size mappings without huge pages. The pole statements of section 5 did not use these figures and are unchanged.
+
+
 ## 1. Source identity
 
 - CI run **48452659707**, a single job/scenario (`large_dense`) on one hosted runner; **ten repetitions** per label.
@@ -21,7 +24,7 @@ The diagnostic itself reads `/proc` files (`/proc/self/stat`, `/proc/self/smaps`
 - **`b` anon census**: the 4–8 MiB bin has an **exact median mapping count of 241.5** (10 reps, even split — the digest script displays exact fractional medians rather than rounding half counts to whole numbers; the same applies to the `b` census-total mappings median **403.5**). That bin: Rss **425,670 KiB**, AnonHugePages **18,432 KiB**, flags hg **5** / nh **91**. The 8–16 MiB bin: Rss **585,044 KiB**, AnonHugePages **266,240 KiB**, hg **26** / nh **25**. The ≥16 MiB bin: Rss = AnonHugePages = **976,896 KiB**, **41** mappings, hg **41** / nh **0** (fully huge-backed).
 - The **sum of the census Rss bins** is **1,988,048 KiB**; this sums all five bins **including** the `<2 MiB` and `2–4 MiB` bins and is a bins-only rollup (the excluded named-special and file-backed categories are reported separately and are part of the FULL-census gap check, see below).
 - **Overall AnonHuge share** from all process census data (rollup): **1,261,568 / 1,991,040 = 63.4%**.
-- `b` **non-THP Rss** explicitly: 4–8 MiB bin **407,238 KiB**, 8–16 MiB bin **318,804 KiB** (shares 55.83% and 43.70% of the 729,472 KiB total non-THP Rss); the 4-KiB fault equivalents for these bins are the generated values **104,252,928** and **81,613,824** (4 KiB equivalents computed as non-THP Rss × 1024 / 4, i.e. the KiB→4-KiB-page ceiling).
+- `b` **non-THP Rss** explicitly: 4–8 MiB bin **407,238 KiB**, 8–16 MiB bin **318,804 KiB** (shares 55.83% and 43.70% of the 729,472 KiB total non-THP Rss); the 4-KiB fault equivalents for these bins are the generated values **101,809.5** and **79,701** (corrected: non-THP Rss in KiB / 4; the originally published 104,252,928 and 81,613,824 were 1024 times too large, see the correction note).
 - **`cache2g` vs `b`** (exact generated metrics): census mappings median **399**, Rss rollup **2,008,806 KiB**, AnonHugePages **1,257,472 KiB** (62.60%), hg **74** / nh **122**, non-THP Rss **751,334 KiB**, 4–8 MiB bin median mappings **256**, Rss **427,888 KiB**, AH **18,432 KiB**, hg **5** / nh **95**; 8–16 MiB bin **91** mappings, Rss **621,080 KiB**, AH **282,624 KiB**, hg **28** / nh **25**; ≥16 MiB **40** mappings, Rss = AH = **956,416 KiB**. Its **larger non-THP RSS** (751,334 vs 729,472 KiB) and its **different fault-phase profile** (below) are the two exact-comparison facts; no causal reading is attached.
 - **`mi`**: **two ≥16 MiB mappings** with Rss = AnonHugePages = **1,849,344 KiB**; THP fraction 99.76%.
 - **Phase splits** (median minflt deltas, as generated): `b` = 73006 / 68849 / 29799 / 13556 / 13375 / 5278 / 0 (initial_wave → final_frees); `cache2g` = 73006(.5) / 66546(.5) / 23200 / 8837 / 10944 / 7504 / 0; `mi` = 595 / 258 / 4 / 43 / 70 / 9 / 0. (Two `cache2g` medians are fractional per the script output; the generated block is authoritative.)
@@ -45,7 +48,7 @@ The hypotheses used here are **exactly the P400 §2 definitions** (see `docs/per
 
 ## 6. Ceilings and the memory trade-off (generated numbers only)
 
-- The 4-KiB fault equivalents in the tables are computed from **non-THP Rss** (KiB × 1024 / 4) and the bound lines from the mid-bin non-THP Rss and fault-delta sums. The D1 tables' `eq4k over phase sum` column is likewise a **VOLUME-DERIVED CEILING, not attribution of actual minflt** (numerator = median-of-bin non-THP 4-KiB equivalents, denominator = the label's phase-sum median of each record's own seven phase deltas; a computed ceiling proxy only). They are **not true counter attribution** — no theorem states that non-THP Rss equals faults; these are **upper-counterfactual estimates** for the question "what if all non-THP Rss in the 4–8 and 8–16 MiB bins were huge-backed". For `b`: those bins hold **726,040 KiB** of non-THP Rss → **363,020** 2-MiB fault equivalents (lower bound) vs **185,866,240** 4-KiB equivalents (upper bound), against the measured `b` phase sum **203,863** and the `mi` phase sum **979.5** (`mi`'s figure is its own measured phase count only, not a causal guarantee).
+- The 4-KiB fault equivalents in the tables are computed from **non-THP Rss** (KiB / 4; corrected, see the correction note) and the bound lines from the mid-bin non-THP Rss and fault-delta sums. The D1 tables' `eq4k over phase sum` column is likewise a **VOLUME-DERIVED CEILING, not attribution of actual minflt** (numerator = median-of-bin non-THP 4-KiB equivalents, denominator = the label's phase-sum median of each record's own seven phase deltas; a computed ceiling proxy only). They are **not true counter attribution** — no theorem states that non-THP Rss equals faults; these are **upper-counterfactual estimates** for the question "what if all non-THP Rss in the 4–8 and 8–16 MiB bins were huge-backed". For `b`: those bins hold **726,040 KiB** of non-THP Rss → **363,020** 2-MiB fault equivalents (lower bound) vs **185,866,240** 4-KiB equivalents (upper bound), against the measured `b` phase sum **203,863** and the `mi` phase sum **979.5** (`mi`'s figure is its own measured phase count only, not a causal guarantee).
 
 - **Memory cost** (P381 generated rows, `docs/perf/p381/p381_tables.generated.md`, "RSS medians" table): on the sparse `large` scenario the P381 slot measured peak RSS **sefer `b` ≈ 527.828 MiB vs `mi` ≈ 1228.240 MiB** — mimalloc costs **≈ +700 MiB** there. **This P404 slot does NOT measure any time gain from making the sefer 4–16 MiB groups globally huge-backed** — no such arm exists here; the trade-off below is motivated by (i) the cited P381 sparse-RSS measurement and (ii) the dense mid-bin fault-debt observation above (the 4–16 MiB bins hold essentially all of `b`'s non-THP residency). A global huge-page policy for these groups **could be faster on dense workloads but would violate the sparse memory budget** that the P381 measurement shows is the wrong regime for sparse `large`. The candidate options are an **opt-in flag** or an **adaptive touch-density policy**; the interim recommendation is **opt-in only**, until an adaptive design is specified and measured. Nothing here changes a default.
 
@@ -90,7 +93,7 @@ The second command regenerates the deterministic outputs and then verifies the e
 
 ## 10. Generated tables (verbatim)
 
-Copied verbatim from the script output block in `docs/perf/p404/p404_tables.generated.md`. Units: `rss_kib`/`anon_huge_kib`/`non-THP rss_kib` are **KiB** (kernel smaps units); `minflt_delta` and `faults` are **minor page-fault counts** (`/proc/self/stat` field 10 deltas); "4-KiB fault equivalents" is a derived **count of 4-KiB pages** (KiB × 1024 / 4), not a measured counter; `mappings`, `hg`, `nh` are **counts of VMAs / VmFlags entries**. The `eq4k over phase sum` column in each D1 table is a **VOLUME-DERIVED CEILING, not attribution of actual minflt**: its numerator is the bin's non-THP Rss converted to 4-KiB equivalents (median-of-bin non-THP KiB × 1024 / 4) and its denominator is that label's phase-sum median (the median of each record's own seven phase deltas); medians make it a computed ceiling proxy only, never a row-by-row attributed fault count. Medians over 10 reps; fractional medians appear where an even split occurs.
+Copied verbatim from the script output block in `docs/perf/p404/p404_tables.generated.md`. Units: `rss_kib`/`anon_huge_kib`/`non-THP rss_kib` are **KiB** (kernel smaps units); `minflt_delta` and `faults` are **minor page-fault counts** (`/proc/self/stat` field 10 deltas); "4-KiB fault equivalents" is a derived **count of 4-KiB pages** (KiB / 4), not a measured counter; `mappings`, `hg`, `nh` are **counts of VMAs / VmFlags entries**. The `eq4k over phase sum` column in each D1 table is a **VOLUME-DERIVED CEILING, not attribution of actual minflt**: its numerator is the bin's non-THP Rss converted to 4-KiB equivalents (median-of-bin non-THP KiB × 1024 / 4) and its denominator is that label's phase-sum median (the median of each record's own seven phase deltas); medians make it a computed ceiling proxy only, never a row-by-row attributed fault count. Medians over 10 reps; fractional medians appear where an even split occurs.
 
 
 <!-- GENERATED BLOCK BEGIN (verbatim copy of docs/perf/p404/p404_tables.generated.md) -->
@@ -115,14 +118,14 @@ All percentages are given as explicit numerator/denominator. Evidence: `docs/per
 
 ### D1 census at `live_peak` (medians; shares of total non-THP Rss; 4-KiB fault equivalents; ceiling-vs-phase-sum ratios)
 
-WARNING: the `eq4k over phase sum` column is a VOLUME-DERIVED CEILING — the bin's non-THP Rss converted to 4-KiB equivalents (median-of-bin non-THP KiB x 1024 / 4) divided by the label's phase-sum median (median of each record's own seven phase deltas). Medians make this a computed ceiling PROXY only: it is NOT attribution of actual minflt to any bin or row-by-row fault count.
+WARNING: the `eq4k over phase sum` column is a VOLUME-DERIVED CEILING — the bin's non-THP Rss converted to 4-KiB equivalents (median-of-bin non-THP KiB / 4, since the values are already KiB) divided by the label's phase-sum median (median of each record's own seven phase deltas). Medians make this a computed ceiling PROXY only: it is NOT attribution of actual minflt to any bin or row-by-row fault count.
 
 | bin | mappings | rss_kib | anon_huge_kib | hg | nh | non-THP rss_kib | share of non-THP Rss | 4-KiB fault equivalents | eq4k over phase sum (VOLUME-DERIVED CEILING, not attribution) |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| lt_2mib | 9 | 418 | 0 | 0 | 2 | 418 | 418.0/729472.0 = 0.06% | 107008 | 107008/203863 = 52.49% |
-| 2_4mib | 27 | 24 | 0 | 1 | 0 | 24 | 24.0/729472.0 = 0.00% | 6144 | 6144/203863 = 3.01% |
-| 4_8mib | 241.5 | 425670 | 18432 | 5 | 91 | 407238 | 407238.0/729472.0 = 55.83% | 104252928 | 104252928/203863 = 51138.72% |
-| 8_16mib | 85 | 585044 | 266240 | 26 | 25 | 318804 | 318804.0/729472.0 = 43.70% | 81613824 | 81613824/203863 = 40033.66% |
+| lt_2mib | 9 | 418 | 0 | 0 | 2 | 418 | 418.0/729472.0 = 0.06% | 104.5 | 104.5/203863 = 0.05% |
+| 2_4mib | 27 | 24 | 0 | 1 | 0 | 24 | 24.0/729472.0 = 0.00% | 6 | 6/203863 = 0.00% |
+| 4_8mib | 241.5 | 425670 | 18432 | 5 | 91 | 407238 | 407238.0/729472.0 = 55.83% | 101809.5 | 101809.5/203863 = 49.94% |
+| 8_16mib | 85 | 585044 | 266240 | 26 | 25 | 318804 | 318804.0/729472.0 = 43.70% | 79701 | 79701/203863 = 39.10% |
 | ge_16mib | 41 | 976896 | 976896 | 41 | 0 | 0 | 0.0/729472.0 = 0.00% | 0 | 0/203863 = 0.00% |
 
 ### D3 phase split (medians; faults and shares)
@@ -138,8 +141,8 @@ WARNING: the `eq4k over phase sum` column is a VOLUME-DERIVED CEILING — the bi
 | final_frees | 0 | 0.0/203863.0 = 0.00% | 0.0/204021.5 = 0.00% |
 
 - Phase sum (median of each record's own phase sum): 203863; phase-sum vs full-record `faults` (204021.5): 203863.0/204021.5 = 99.92%
-- Total non-THP Rss as 4-KiB fault equivalents: 185979904 vs full-record faults 204021.5 -> 185979904.0/204021.5 = 91157.01%
-- Explicit bound: if ALL non-THP Rss in the 4-8 and 8-16 MiB bins (726040 KiB) were huge-backed, those bins would fault as 2-MiB pages = 363020 fault equivalents (lower); if all were 4-KiB-backed, 185866240 (upper). Comparison: `mi` label's phase fault sum = 979.5 (both P404 labels only; no external measurement).
+- Total non-THP Rss as 4-KiB fault equivalents: 181621 vs full-record faults 204021.5 -> 181621.0/204021.5 = 89.02%
+- Explicit bound: if ALL non-THP Rss in the 4-8 and 8-16 MiB bins (726040 KiB) were huge-backed, those bins would fault as 2-MiB pages = 354.51171875 fault equivalents (lower); if all were 4-KiB-backed, 181510 (upper). Comparison: `mi` label's phase fault sum = 979.5 (both P404 labels only; no external measurement).
 
 
 ## Label `cache2g` (arm sefer_cache2g)
@@ -156,14 +159,14 @@ WARNING: the `eq4k over phase sum` column is a VOLUME-DERIVED CEILING — the bi
 
 ### D1 census at `live_peak` (medians; shares of total non-THP Rss; 4-KiB fault equivalents; ceiling-vs-phase-sum ratios)
 
-WARNING: the `eq4k over phase sum` column is a VOLUME-DERIVED CEILING — the bin's non-THP Rss converted to 4-KiB equivalents (median-of-bin non-THP KiB x 1024 / 4) divided by the label's phase-sum median (median of each record's own seven phase deltas). Medians make this a computed ceiling PROXY only: it is NOT attribution of actual minflt to any bin or row-by-row fault count.
+WARNING: the `eq4k over phase sum` column is a VOLUME-DERIVED CEILING — the bin's non-THP Rss converted to 4-KiB equivalents (median-of-bin non-THP KiB / 4, since the values are already KiB) divided by the label's phase-sum median (median of each record's own seven phase deltas). Medians make this a computed ceiling PROXY only: it is NOT attribution of actual minflt to any bin or row-by-row fault count.
 
 | bin | mappings | rss_kib | anon_huge_kib | hg | nh | non-THP rss_kib | share of non-THP Rss | 4-KiB fault equivalents | eq4k over phase sum (VOLUME-DERIVED CEILING, not attribution) |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| lt_2mib | 9 | 404 | 0 | 0 | 2 | 404 | 404.0/751334.0 = 0.05% | 103424 | 103424/190038 = 54.42% |
-| 2_4mib | 3 | 24 | 0 | 1 | 0 | 24 | 24.0/751334.0 = 0.00% | 6144 | 6144/190038 = 3.23% |
-| 4_8mib | 256 | 427888 | 18432 | 5 | 95 | 409456 | 409456.0/751334.0 = 54.50% | 104820736 | 104820736/190038 = 55157.78% |
-| 8_16mib | 91 | 621080 | 282624 | 28 | 25 | 338456 | 338456.0/751334.0 = 45.05% | 86644736 | 86644736/190038 = 45593.37% |
+| lt_2mib | 9 | 404 | 0 | 0 | 2 | 404 | 404.0/751334.0 = 0.05% | 101 | 101/190038 = 0.05% |
+| 2_4mib | 3 | 24 | 0 | 1 | 0 | 24 | 24.0/751334.0 = 0.00% | 6 | 6/190038 = 0.00% |
+| 4_8mib | 256 | 427888 | 18432 | 5 | 95 | 409456 | 409456.0/751334.0 = 54.50% | 102364 | 102364/190038 = 53.87% |
+| 8_16mib | 91 | 621080 | 282624 | 28 | 25 | 338456 | 338456.0/751334.0 = 45.05% | 84614 | 84614/190038 = 44.52% |
 | ge_16mib | 40 | 956416 | 956416 | 40 | 0 | 0 | 0.0/751334.0 = 0.00% | 0 | 0/190038 = 0.00% |
 
 ### D3 phase split (medians; faults and shares)
@@ -179,8 +182,8 @@ WARNING: the `eq4k over phase sum` column is a VOLUME-DERIVED CEILING — the bi
 | final_frees | 0 | 0.0/190038.0 = 0.00% | 0.0/190198.0 = 0.00% |
 
 - Phase sum (median of each record's own phase sum): 190038; phase-sum vs full-record `faults` (190198): 190038.0/190198.0 = 99.92%
-- Total non-THP Rss as 4-KiB fault equivalents: 191575040 vs full-record faults 190198 -> 191575040.0/190198.0 = 100724.00%
-- Explicit bound: if ALL non-THP Rss in the 4-8 and 8-16 MiB bins (747912 KiB) were huge-backed, those bins would fault as 2-MiB pages = 373956 fault equivalents (lower); if all were 4-KiB-backed, 191465472 (upper). Comparison: `mi` label's phase fault sum = 979.5 (both P404 labels only; no external measurement).
+- Total non-THP Rss as 4-KiB fault equivalents: 187085 vs full-record faults 190198 -> 187085.0/190198.0 = 98.36%
+- Explicit bound: if ALL non-THP Rss in the 4-8 and 8-16 MiB bins (747912 KiB) were huge-backed, those bins would fault as 2-MiB pages = 365.19140625 fault equivalents (lower); if all were 4-KiB-backed, 186978 (upper). Comparison: `mi` label's phase fault sum = 979.5 (both P404 labels only; no external measurement).
 
 
 ## Label `mi` (arm mi)
@@ -197,13 +200,13 @@ WARNING: the `eq4k over phase sum` column is a VOLUME-DERIVED CEILING — the bi
 
 ### D1 census at `live_peak` (medians; shares of total non-THP Rss; 4-KiB fault equivalents; ceiling-vs-phase-sum ratios)
 
-WARNING: the `eq4k over phase sum` column is a VOLUME-DERIVED CEILING — the bin's non-THP Rss converted to 4-KiB equivalents (median-of-bin non-THP KiB x 1024 / 4) divided by the label's phase-sum median (median of each record's own seven phase deltas). Medians make this a computed ceiling PROXY only: it is NOT attribution of actual minflt to any bin or row-by-row fault count.
+WARNING: the `eq4k over phase sum` column is a VOLUME-DERIVED CEILING — the bin's non-THP Rss converted to 4-KiB equivalents (median-of-bin non-THP KiB / 4, since the values are already KiB) divided by the label's phase-sum median (median of each record's own seven phase deltas). Medians make this a computed ceiling PROXY only: it is NOT attribution of actual minflt to any bin or row-by-row fault count.
 
 | bin | mappings | rss_kib | anon_huge_kib | hg | nh | non-THP rss_kib | share of non-THP Rss | 4-KiB fault equivalents | eq4k over phase sum (VOLUME-DERIVED CEILING, not attribution) |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| lt_2mib | 7 | 280 | 0 | 0 | 2 | 280 | 280.0/4394.0 = 6.37% | 71680 | 71680/979.5 = 7318.02% |
-| 2_4mib | 1 | 8 | 0 | 0 | 0 | 8 | 8.0/4394.0 = 0.18% | 2048 | 2048/979.5 = 209.09% |
-| 4_8mib | 1 | 24 | 0 | 0 | 0 | 24 | 24.0/4394.0 = 0.55% | 6144 | 6144/979.5 = 627.26% |
+| lt_2mib | 7 | 280 | 0 | 0 | 2 | 280 | 280.0/4394.0 = 6.37% | 70 | 70/979.5 = 7.15% |
+| 2_4mib | 1 | 8 | 0 | 0 | 0 | 8 | 8.0/4394.0 = 0.18% | 2 | 2/979.5 = 0.20% |
+| 4_8mib | 1 | 24 | 0 | 0 | 0 | 24 | 24.0/4394.0 = 0.55% | 6 | 6/979.5 = 0.61% |
 | 8_16mib | 0 | 0 | 0 | 0 | 0 | 0 | 0.0/4394.0 = 0.00% | 0 | 0/979.5 = 0.00% |
 | ge_16mib | 2 | 1849344 | 1849344 | 2 | 0 | 0 | 0.0/4394.0 = 0.00% | 0 | 0/979.5 = 0.00% |
 
@@ -220,8 +223,8 @@ WARNING: the `eq4k over phase sum` column is a VOLUME-DERIVED CEILING — the bi
 | final_frees | 0 | 0.0/979.5 = 0.00% | 0.0/1139.0 = 0.00% |
 
 - Phase sum (median of each record's own phase sum): 979.5; phase-sum vs full-record `faults` (1139): 979.5/1139.0 = 86.00%
-- Total non-THP Rss as 4-KiB fault equivalents: 79872 vs full-record faults 1139 -> 79872.0/1139.0 = 7012.47%
-- Explicit bound: if ALL non-THP Rss in the 4-8 and 8-16 MiB bins (24 KiB) were huge-backed, those bins would fault as 2-MiB pages = 12 fault equivalents (lower); if all were 4-KiB-backed, 6144 (upper). Comparison: `mi` label's phase fault sum = 979.5 (both P404 labels only; no external measurement).
+- Total non-THP Rss as 4-KiB fault equivalents: 78 vs full-record faults 1139 -> 78.0/1139.0 = 6.85%
+- Explicit bound: if ALL non-THP Rss in the 4-8 and 8-16 MiB bins (24 KiB) were huge-backed, those bins would fault as 2-MiB pages = 0.01171875 fault equivalents (lower); if all were 4-KiB-backed, 6 (upper). Comparison: `mi` label's phase fault sum = 979.5 (both P404 labels only; no external measurement).
 
 
 ## Declaration
