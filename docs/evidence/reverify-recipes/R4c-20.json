@@ -1,0 +1,80 @@
+{
+  "id": "R4c-20",
+  "registryActivationHash": "be0927daf44a9e0d0c9f8af8bb76b9d25aa7ce9ce08aee84a2522bc6cbfc3fa5",
+  "steps": [
+    {
+      "name": "ph4c ingress consume exactly once oracle baseline",
+      "env": {},
+      "argv": [
+        "cargo",
+        "test",
+        "--locked",
+        "--features",
+        "production internals bench-internals",
+        "--test",
+        "r11_ph4c_ingress_consume_exactly_once_oracle"
+      ],
+      "expect": {
+        "exit": 0,
+        "stdoutRegex": [
+          "test reclaim_trim_consumes_ingress_exactly_once \\.\\.\\. ok",
+          "test maintenance_pass_ingress_step_runs_exactly_once_per_maintained_slot \\.\\.\\. ok",
+          "test result: ok\\. 2 passed; 0 failed"
+        ]
+      }
+    }
+  ],
+  "mutant": {
+    "file": "crates/core/sefer-registry/src/registry/heap_registry/maintenance.rs",
+    "find": "            lease.with_core(|core| {\n                core.background_maintenance_step(HeapCore::BACKGROUND_INGRESS_BUDGET)\n            });",
+    "replace": "            lease.with_core(|core| {\n                core.background_maintenance_step(HeapCore::BACKGROUND_INGRESS_BUDGET);\n                core.background_maintenance_step(HeapCore::BACKGROUND_INGRESS_BUDGET)\n            });",
+    "steps": [
+      {
+        "name": "compile Ph4c mutant 12 duplicate maintenance step",
+        "env": {},
+        "argv": [
+          "cargo",
+          "test",
+          "--locked",
+          "--features",
+          "production internals bench-internals",
+          "--test",
+          "r11_ph4c_ingress_consume_exactly_once_oracle",
+          "--no-run"
+        ],
+        "expect": {
+          "exit": 0,
+          "stdoutRegex": [
+            "Finished"
+          ]
+        }
+      },
+      {
+        "name": "Ph4c mutant 12 duplicate maintenance step runtime",
+        "env": {},
+        "argv": [
+          "cargo",
+          "test",
+          "--locked",
+          "--features",
+          "production internals bench-internals",
+          "--test",
+          "r11_ph4c_ingress_consume_exactly_once_oracle"
+        ],
+        "expect": {
+          "exitNonZero": true,
+          "stdoutRegex": [
+            "test maintenance_pass_ingress_step_runs_exactly_once_per_maintained_slot \\.\\.\\. FAILED",
+            "test result: FAILED\\. [0-9]+ passed; [1-9][0-9]* failed"
+          ]
+        }
+      }
+    ],
+    "expect": {
+      "exitNonZero": true,
+      "stdoutRegex": [
+        "test maintenance_pass_ingress_step_runs_exactly_once_per_maintained_slot \\.\\.\\. FAILED"
+      ]
+    }
+  }
+}

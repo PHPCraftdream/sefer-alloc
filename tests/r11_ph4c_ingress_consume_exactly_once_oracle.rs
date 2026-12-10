@@ -44,7 +44,25 @@ use std::sync::{mpsc, Mutex};
 /// each test's counter window exclusive.
 static ORACLE_LOCK: Mutex<()> = Mutex::new(());
 
+use sefer_alloc::registry::bootstrap;
 use sefer_alloc::SeferAlloc;
+
+/// Task #393: read-only (index, materialised, state, generation) of every
+/// slot below `count`; an unmaterialised slot is reported, never materialised.
+fn slot_snapshot(count: usize) -> Vec<(usize, bool, u8, u64)> {
+    (0..count)
+        .map(|index| {
+            let materialised = bootstrap::dbg_slot_or_none(index);
+            let (state, generation) = if materialised {
+                let reg = bootstrap::ensure();
+                (reg.dbg_slot_state(index), reg.dbg_slot_generation(index))
+            } else {
+                (u8::MAX, 0)
+            };
+            (index, materialised, state, generation)
+        })
+        .collect()
+}
 
 #[global_allocator]
 static GLOBAL: SeferAlloc = SeferAlloc::new();
@@ -59,7 +77,9 @@ fn layout() -> Layout {
 
 #[test]
 fn reclaim_trim_consumes_ingress_exactly_once() {
-    let _guard = ORACLE_LOCK.lock().expect("oracle mutex");
+    let _guard = ORACLE_LOCK
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
 
     // Bounded pre-drain: the sibling oracle on this ORACLE_LOCK may leave
     // residual pending publications on the sidecar of a previously used
@@ -224,7 +244,9 @@ fn reclaim_trim_consumes_ingress_exactly_once() {
 fn maintenance_pass_ingress_step_runs_exactly_once_per_maintained_slot() {
     use sefer_alloc::registry::HeapRegistry;
 
-    let _guard = ORACLE_LOCK.lock().expect("oracle mutex");
+    let _guard = ORACLE_LOCK
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     let layout = layout();
 
     // 1. Blocker: binds a slot and holds it (contended — must be skipped).
@@ -276,6 +298,12 @@ fn maintenance_pass_ingress_step_runs_exactly_once_per_maintained_slot() {
     .join()
     .expect("half-1 consumer exited normally");
 
+    // Task #393 flake diagnostics: read-only registry snapshot before the
+    // sweep and a per-pass trace, printed only if the sweep maintains nothing.
+    let count_before = bootstrap::count_for_test() as usize;
+    let slots_before = slot_snapshot(count_before);
+    let mut trace: Vec<(usize, usize, u64)> = Vec::with_capacity(8 * COUNT);
+
     // 4. Round-robin maintenance passes of budget 1. Every pass must run
     //    EXACTLY as many bounded ingress steps as it maintained slots (≤ 1);
     //    the pending publications must each be retired exactly once in
@@ -286,6 +314,7 @@ fn maintenance_pass_ingress_step_runs_exactly_once_per_maintained_slot() {
     let mut retired_seen = GLOBAL.stats().large_xthread_reclaimed;
     for _ in 0..(8 * COUNT) {
         let steps_before = GLOBAL.dbg_background_ingress_step_calls();
+        let cursor_before = cursor;
         let maintained = HeapRegistry::maintenance_pass_for_test(&mut cursor, 1);
         let steps_delta = GLOBAL.dbg_background_ingress_step_calls() - steps_before;
 
@@ -296,6 +325,7 @@ fn maintenance_pass_ingress_step_runs_exactly_once_per_maintained_slot() {
              double with_core / double ingress step per maintained slot"
         );
         let retired_now = GLOBAL.stats().large_xthread_reclaimed - retired_seen;
+        trace.push((cursor_before, maintained, retired_now));
         retired_seen += retired_now;
         retired_total += retired_now;
         maintained_visits += usize::from(maintained > 0);
@@ -308,10 +338,18 @@ fn maintenance_pass_ingress_step_runs_exactly_once_per_maintained_slot() {
     drop(blocker_hold_tx);
     blocker.join().expect("blocker exited normally");
 
-    assert!(
-        maintained_visits > 0,
-        "the maintenance sweep never reached slot A — scenario broken"
-    );
+    if maintained_visits == 0 {
+        let count_after = bootstrap::count_for_test() as usize;
+        panic!(
+            "the maintenance sweep never reached slot A — scenario broken\n\
+             [flake diagnostics #393] count_before={count_before} count_after={count_after} \
+             passes={} retired_total={retired_total} (index, materialised, state, generation) \
+             before={slots_before:?} after={:?} first passes (cursor, maintained, retired)={:?}",
+            trace.len(),
+            slot_snapshot(count_after),
+            &trace[..trace.len().min(64)]
+        );
+    }
     // The pending publications were consumed (each EXACTLY once — bounded by
     // cursor/CAS idempotence; the re-claim trim may also retire routes of the
     // never-freed half, so only a lower bound is pinned here).
