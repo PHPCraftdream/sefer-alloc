@@ -37,12 +37,17 @@
 ))]
 
 use std::alloc::{GlobalAlloc, Layout};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{mpsc, Mutex};
+use std::time::{Duration, Instant};
 
 /// Both oracles share the process-wide allocator and its global numeric
 /// counters; the harness runs them in parallel, so serialize them to keep
 /// each test's counter window exclusive.
 static ORACLE_LOCK: Mutex<()> = Mutex::new(());
+
+/// Number of oracle bodies that have bound their thread and reached the rendezvous.
+static BOUND_ORACLES: AtomicUsize = AtomicUsize::new(0);
 
 use sefer_alloc::registry::bootstrap;
 use sefer_alloc::SeferAlloc;
@@ -75,8 +80,33 @@ fn layout() -> Layout {
     Layout::from_size_align(BLOCK, 16).expect("valid layout")
 }
 
+/// Task #393: both oracles stage claim-order scenarios on the process-wide
+/// registry (a FREE slot A hinted for the next claimant). The harness runs them
+/// on two threads, and a harness thread's first allocation claims a slot at an
+/// arbitrary moment: under CPU contention that was the hinted slot A of the
+/// scenario in progress, leaving the sweep no FREE slot (22 of 3000 runs with 8
+/// concurrent processes; 0 of 3000 when the oracles ran alone or serialised).
+/// Every oracle therefore binds its own thread first and waits, bounded, until
+/// the sibling has done the same; only then does either take the lock. A sibling
+/// that never comes (serial or filtered run) costs the bound once.
+fn bind_and_rendezvous() {
+    let warm_layout = Layout::from_size_align(64, 8).expect("valid");
+    // SAFETY: valid non-zero layout; the block is freed with the same layout.
+    unsafe {
+        let warm = GLOBAL.alloc(warm_layout);
+        assert!(!warm.is_null(), "bind alloc returned null");
+        GLOBAL.dealloc(warm, warm_layout);
+    }
+    BOUND_ORACLES.fetch_add(1, Ordering::SeqCst);
+    let deadline = Instant::now() + Duration::from_secs(2);
+    while BOUND_ORACLES.load(Ordering::SeqCst) < 2 && Instant::now() < deadline {
+        std::thread::sleep(Duration::from_millis(1));
+    }
+}
+
 #[test]
 fn reclaim_trim_consumes_ingress_exactly_once() {
+    bind_and_rendezvous();
     let _guard = ORACLE_LOCK
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
@@ -244,6 +274,7 @@ fn reclaim_trim_consumes_ingress_exactly_once() {
 fn maintenance_pass_ingress_step_runs_exactly_once_per_maintained_slot() {
     use sefer_alloc::registry::HeapRegistry;
 
+    bind_and_rendezvous();
     let _guard = ORACLE_LOCK
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
