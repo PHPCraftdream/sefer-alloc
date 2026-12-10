@@ -771,6 +771,31 @@
       "decision": "rules + actual-source model + integration tests",
       "phase": "StageB",
       "reason": "Task #343 Stage B v1: R1 pins all ordering/count sites, including the writer Release fence. R1 cannot assert relative source order between distinct operations; descriptor-after-complete-bank is asserted by the actual-source Loom no-hybrid oracle, not a false R1 mutant. The no-callback rule holds by construction. Behaviour is covered by tests/huge_page_policy_runtime.rs and tests/loom_thp_policy_bank.rs"
+    },
+    {
+      "id": "P395",
+      "name": "P371 small slow-path callsite-event diagnostics (P395 \u00a75.1 L2 cursor event-rate measurement)",
+      "prod": [
+        "crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small/find_segment/class_cursor.rs::pop_from_class_cursor",
+        "crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small/find_segment/class_cursor.rs::batch_drain_from_class_cursor",
+        "crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small_magazine.rs::refill_class_bump_impl",
+        "crates/core/sefer-alloc-core/src/alloc_core/alloc_core/counters.rs::note_p371_forced_rescue",
+        "src/global/sefer_alloc/realloc_diag.rs::dbg_slow_path_counters"
+      ],
+      "invariants": [
+        "I1 every P371 counter is an independent wrapping Relaxed AtomicU64 event population: exactly one fetch_add per decision-graph edge crossing, never gating allocator behavior and never read by production logic",
+        "I2 the scalar events are mutually exclusive per probe (hit_alloc_completed | miss_then_discovery_scalar | miss_scalar_error_propagated | no_cursor_then_discovery_scalar); the magazine counters are SEPARATE event populations counted per OCCURRENCE, not per refill, and fire ONLY for MAG-issue_state refills (issue_state == StateByte::MAG; the batch-API LIVE refill arm never creates a P371 magazine event): the refill window ACCUMULATES pending hit and miss EVENT COUNTS, so hit_followed_by_discovery and miss_then_discovery_magazine can BOTH fire in one refill and count EVERY cursor hit/miss that precedes the discovery tally (hit → later cursor-present miss → discovery); miss_short_refill (Err, no discovery) can co-occur with hit_refill_completed via the refill-exit Drop (which adds every still-pending hit; pending misses without a discovery tally are discarded); no_cursor_then_discovery_magazine excludes the cursor-present cohorts; no fraction is derivable and none is computed",
+        "I3 the forced-rescue counter is bumped at the production direct callsites via note_p371_forced_rescue, OUTSIDE the counted find_segment_with_free wrapper, and never at the directory_diag test hook",
+        "I4 the accessor dbg_slow_path_counters is a passive read of the process-global atomics (13 Relaxed loads, positional order pinned by tests/p371_slow_path_counters.rs); no TLS, no heap binding, no reset API"
+      ],
+      "class": "none",
+      "loom": [],
+      "pins": [],
+      "registry": [],
+      "real_under_loom": "no Loom model: independent wrapping Relaxed diagnostics with no cross-word protocol; the scalar event matrix is exercised by tests/p371_slow_path_counters.rs, not by a whole-runtime model",
+      "decision": "rules + integration-test pinning of the positional counter matrix; measurement-only (P395 \u00a75.1), no performance acceptance claimed",
+      "phase": "P371",
+      "reason": "Task #371 instruments the P395 \u00a75.1 small slow-path decision points with bench-internals-only Relaxed event counters; Relaxed because the counters publish nothing and never gate allocator behavior."
     }
   ],
   "scopes": [
@@ -1440,7 +1465,7 @@
         "crates/**/src/**"
       ],
       "receiver": "^(.*::)?[A-Z][A-Z0-9_]*(\\[.*\\])?$",
-      "receiver_not": "^(.*::)?(INIT_STATE|LOCK|STATE|PASSES|PAGE_SIZE_CACHE|SLAB_ADVICE_REFUSED|QUERY|NEXT_[A-Z_]+|DBG_INJECT_[A-Z_]+|DBG_HOLD_[A-Z_]+|FAIL_NEXT[A-Z_]*|FAIL_START|FAIL_WORKER|START_PAUSE|START_PAUSED|FALLBACK_VISITS|FORCE_DECAY_CLOCK_READ|EARLY_FREE|QUERY_OVERRIDE|DBG_RESERVATION_OWNER_ID_COUNTER|TOKEN_BACKING_DEATHS|LIVE_TOKEN_BLOCKS|TARGET|CONTROL_ORDINAL|CONTROL_SELECTIONS|CONTROL_PREMISE_FAILURES|CONTROL_VALID_OBSERVATIONS|CONTROL_INVALIDATED_OBSERVATIONS|CONTROL_INVALIDATED_REALLOC|CONTROL_OBSERVATION_ERRORS|CONTROL_RESIDENT_PAGES|CONTROL_SAMPLED_PAGES|CONTROL_TICKET_CURSOR|CONTROL_TICKET_LOG|LEARNING_APPLIED|LEARNING_DROPPED|STALE_POLICY_OBSERVATIONS|CONTROL_LEVEL_LOG|CADENCE_(ELIGIBLE|AGREED|RESETS|AGREE_DROPPED)|FRESH_ADVICE_(ATTEMPTS|SUBMITTED_BYTES)|REALLOC_MOVE_LEG_LARGE_DRAIN_CALLS)(\\[.*\\])?$",
+      "receiver_not": "^(.*::)?(INIT_STATE|LOCK|STATE|PASSES|PAGE_SIZE_CACHE|SLAB_ADVICE_REFUSED|QUERY|NEXT_[A-Z_]+|DBG_INJECT_[A-Z_]+|DBG_HOLD_[A-Z_]+|FAIL_NEXT[A-Z_]*|FAIL_START|FAIL_WORKER|START_PAUSE|START_PAUSED|FALLBACK_VISITS|FORCE_DECAY_CLOCK_READ|EARLY_FREE|QUERY_OVERRIDE|DBG_RESERVATION_OWNER_ID_COUNTER|TOKEN_BACKING_DEATHS|LIVE_TOKEN_BLOCKS|TARGET|CONTROL_ORDINAL|CONTROL_SELECTIONS|CONTROL_PREMISE_FAILURES|CONTROL_VALID_OBSERVATIONS|CONTROL_INVALIDATED_OBSERVATIONS|CONTROL_INVALIDATED_REALLOC|CONTROL_OBSERVATION_ERRORS|CONTROL_RESIDENT_PAGES|CONTROL_SAMPLED_PAGES|CONTROL_TICKET_CURSOR|CONTROL_TICKET_LOG|LEARNING_APPLIED|LEARNING_DROPPED|STALE_POLICY_OBSERVATIONS|CONTROL_LEVEL_LOG|CADENCE_(ELIGIBLE|AGREED|RESETS|AGREE_DROPPED)|FRESH_ADVICE_(ATTEMPTS|SUBMITTED_BYTES)|REALLOC_MOVE_LEG_LARGE_DRAIN_CALLS|P371_[A-Z0-9_]+)(\\[.*\\])?$",
       "orderings": [
         "Relaxed"
       ],
@@ -1672,6 +1697,26 @@
         "Relaxed"
       ],
       "reason": "independent wrapping diagnostic counter for Auto observations declined because their saved policy version differs from the current one; never gates allocator behavior"
+    },
+    {
+      "id": "P395/slow-path-diag-counters",
+      "class": "counter",
+      "protocol": "P395",
+      "files": [
+        "crates/core/sefer-alloc-core/src/alloc_core/alloc_core/counters.rs",
+        "crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small/find_segment/class_cursor.rs",
+        "crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small_magazine.rs",
+        "src/global/sefer_alloc/realloc_diag.rs"
+      ],
+      "receiver": "^(.*::)?P371_[A-Z0-9_]+$",
+      "ops": [
+        "fetch_add",
+        "load"
+      ],
+      "orderings": [
+        "Relaxed"
+      ],
+      "reason": "task #371 P371 small slow-path event counters (P395 \u00a75.1): one Relaxed fetch_add per decision-graph edge at its callsite plus the passive Relaxed accessor loads; never gate allocator behavior, publish nothing, no coherent snapshot; P395 owns them so counter/statics excludes P371_*"
     }
   ],
   "rules": [
@@ -9366,12 +9411,24 @@
       "protocol": "P343",
       "file": "crates/core/sefer-policy/src/policy/large_thp_runtime/state/runtime_policy/thp_policy_cell.rs",
       "fn": "ThpPolicyCell::publish_locked",
-      "site": { "name": "fence", "receiver": "" },
-      "orderings": ["Release"],
+      "site": {
+        "name": "fence",
+        "receiver": ""
+      },
+      "orderings": [
+        "Release"
+      ],
       "count": 1,
-      "terms": ["writer fence", "Release", "odd seq", "payload stores"],
+      "terms": [
+        "writer fence",
+        "Release",
+        "odd seq",
+        "payload stores"
+      ],
       "reason": "The Release fence orders the odd-sequence store before the following Relaxed payload stores on weak-memory targets.",
-      "tests": ["tests/loom_thp_policy_bank.rs"],
+      "tests": [
+        "tests/loom_thp_policy_bank.rs"
+      ],
       "fixtures": "tests/ghost_lint_fixtures/p343_writer_fence_release"
     },
     {
@@ -9592,6 +9649,317 @@
         "tests/loom_thp_policy_bank.rs"
       ],
       "fixtures": "tests/ghost_lint_fixtures/p343_stale_counter_relaxed"
+    },
+    {
+      "id": "p371/scalar-pop-inventory",
+      "kind": "R2",
+      "protocol": "P395",
+      "file": "crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small/find_segment/class_cursor.rs",
+      "fn": "AllocCore::pop_from_class_cursor",
+      "sites": [
+        {
+          "name": "fetch_add",
+          "receiver": "^(.*::)?P371_NO_CURSOR_THEN_DISCOVERY_SCALAR$",
+          "orderings": [
+            "Relaxed"
+          ]
+        },
+        {
+          "name": "fetch_add",
+          "receiver": "^(.*::)?P371_CURSOR_MISS_THEN_DISCOVERY_SCALAR$",
+          "orderings": [
+            "Relaxed"
+          ]
+        },
+        {
+          "name": "fetch_add",
+          "receiver": "^(.*::)?P371_CURSOR_HIT_ALLOC_COMPLETED$",
+          "orderings": [
+            "Relaxed"
+          ]
+        },
+        {
+          "name": "fetch_add",
+          "receiver": "^(.*::)?P371_CURSOR_MISS_THEN_DISCOVERY_SCALAR$",
+          "orderings": [
+            "Relaxed"
+          ]
+        },
+        {
+          "name": "fetch_add",
+          "receiver": "^(.*::)?P371_CURSOR_MISS_SCALAR_ERROR_PROPAGATED$",
+          "orderings": [
+            "Relaxed"
+          ]
+        }
+      ],
+      "terms": [
+        "scalar",
+        "cursor",
+        "inventory",
+        "no-cursor",
+        "miss",
+        "hit"
+      ],
+      "reason": "P395 \u00a75.1 scalar callsite matrix: the no-cursor fast path, the probe-miss and empty-pop Ok(None) edges into discovery (two MISS_THEN_DISCOVERY_SCALAR sites), the hit that completes the alloc with no discovery, and the Err(()) propagation with no discovery call; one Relaxed fetch_add each, never gating allocator behavior",
+      "tests": [
+        "tests/p371_slow_path_counters.rs",
+        "tests/b4_class_cursor_discovery_burst.rs"
+      ],
+      "fixtures": "tests/ghost_lint_fixtures/p371_scalar_pop"
+    },
+    {
+      "id": "p371/mag-batch-drain-inventory",
+      "kind": "R2",
+      "protocol": "P395",
+      "file": "crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small/find_segment/class_cursor.rs",
+      "fn": "AllocCore::batch_drain_from_class_cursor",
+      "sites": [
+        {
+          "name": "fetch_add",
+          "receiver": "^(.*::)?P371_NO_CURSOR_THEN_DISCOVERY_MAGAZINE$",
+          "orderings": [
+            "Relaxed"
+          ]
+        },
+        {
+          "name": "fetch_add",
+          "receiver": "^(.*::)?P371_CURSOR_MISS_SHORT_REFILL$",
+          "orderings": [
+            "Relaxed"
+          ]
+        }
+      ],
+      "terms": [
+        "magazine",
+        "batch",
+        "inventory",
+        "no-cursor",
+        "short-refill"
+      ],
+      "reason": "P395 \u00a75.1 magazine batch-drain edges: the no-cursor fast path (discovery follows in the same refill iteration) and the Err(()) short refill that returns filled with NO scan; one Relaxed fetch_add each; MAG-issue_state refills ONLY (issue_state == StateByte::MAG \u2014 the batch-API LIVE refill arm never creates a P371 magazine event or touches the window); every hit/miss EVENT accumulates in the P371MagCursorWindow u64 counts (a hit is never erased by a later cursor-present miss; the Err arm clears only the pending miss count), never through atomics",
+      "tests": [
+        "tests/p371_slow_path_counters.rs",
+        "tests/b4_class_cursor_discovery_burst.rs"
+      ],
+      "fixtures": "tests/ghost_lint_fixtures/p371_mag_batch_drain"
+    },
+    {
+      "id": "p371/mag-refill-diag-inventory",
+      "kind": "R2",
+      "protocol": "P395",
+      "file": "crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small_magazine.rs",
+      "fn": "AllocCore::refill_class_bump_impl",
+      "sites": [
+        {
+          "name": "fetch_add",
+          "receiver": "^(.*::)?S1_REFILL_EVENTS$",
+          "orderings": [
+            "Relaxed"
+          ]
+        },
+        {
+          "name": "fetch_add",
+          "receiver": "^(.*::)?P371_CURSOR_HIT_FOLLOWED_BY_DISCOVERY$",
+          "orderings": [
+            "Relaxed"
+          ]
+        },
+        {
+          "name": "fetch_add",
+          "receiver": "^(.*::)?P371_CURSOR_MISS_THEN_DISCOVERY_MAGAZINE$",
+          "orderings": [
+            "Relaxed"
+          ]
+        },
+        {
+          "name": "fetch_add",
+          "receiver": "^directory_stats::directory_rescue_oom_avoided\\(\\)$",
+          "orderings": [
+            "Relaxed"
+          ]
+        }
+      ],
+      "terms": [
+        "magazine",
+        "refill",
+        "inventory",
+        "discovery"
+      ],
+      "reason": "P395 \u00a75.1 magazine refill edges resolved at the discovery point of the SAME refill (single unsplit refill_class_bump_impl fn; MAG-issue_state refills ONLY \u2014 issue_state == StateByte::MAG, the batch-API LIVE refill arm never creates a P371 magazine event or updates the window): each pending cohort is tallied INDEPENDENTLY at the discovery point — the fetch_add carries the ACCUMULATED pending per-cohort EVENT COUNT (a refill can be BOTH hit_followed_by_discovery and miss_then_discovery_magazine, and several cursor hits/misses precede one discovery tally) — then both pending counts clear; the pre-existing S1_REFILL_EVENTS bench tally and the pre-existing alloc-stats directory_rescue_oom_avoided tally share the fn; one Relaxed fetch_add each",
+      "tests": [
+        "tests/p371_slow_path_counters.rs",
+        "tests/b4_class_cursor_discovery_burst.rs"
+      ],
+      "fixtures": "tests/ghost_lint_fixtures/p371_mag_refill_diag"
+    },
+    {
+      "id": "p371/mag-refill-completion-inventory",
+      "kind": "R2",
+      "protocol": "P395",
+      "file": "crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small_magazine.rs",
+      "fn": "P371MagCursorWindow::drop",
+      "sites": [
+        {
+          "name": "fetch_add",
+          "receiver": "^(.*::)?P371_CURSOR_HIT_REFILL_COMPLETED$",
+          "orderings": [
+            "Relaxed"
+          ]
+        }
+      ],
+      "terms": [
+        "magazine",
+        "refill",
+        "inventory",
+        "completion"
+      ],
+      "reason": "P395 \u00a75.1 refill-boundary classification (MAG-issue_state refills ONLY \u2014 issue_state == StateByte::MAG; the batch-API LIVE refill arm never accumulates, so its Drop adds zero events): hits whose refill loop finished WITHOUT a later discovery tally are cursor_hit_refill_completed — the cfg(bench-internals)-gated Drop impl at the refill exit fetch_add's the ACCUMULATED pending hit count (return filled / error; the Err short-refill arm clears only the pending miss count, so hit + short-refill co-occur; pending misses without a discovery tally are discarded); one Relaxed fetch_add, never gating allocator behavior",
+      "tests": [
+        "tests/p371_slow_path_counters.rs",
+        "tests/b4_class_cursor_discovery_burst.rs"
+      ],
+      "fixtures": "tests/ghost_lint_fixtures/p371_mag_refill_completion"
+    },
+    {
+      "id": "p371/forced-rescue-counter-inventory",
+      "kind": "R2",
+      "protocol": "P395",
+      "file": "crates/core/sefer-alloc-core/src/alloc_core/alloc_core/counters.rs",
+      "fn": "note_p371_forced_rescue",
+      "sites": [
+        {
+          "name": "fetch_add",
+          "receiver": "^(.*::)?P371_FIND_IMPL_FORCED_RESCUE_CALLS$",
+          "orderings": [
+            "Relaxed"
+          ]
+        }
+      ],
+      "terms": [
+        "forced",
+        "rescue",
+        "inventory",
+        "fetch_add",
+        "Relaxed"
+      ],
+      "reason": "P395 \u00a75.1 forced-rescue counter: the production direct find_segment_with_free_forced callers (alloc_small, alloc_small_with_virgin, the magazine refill rescue arm) bump this cfg(bench-internals)-gated helper so the rescue impl calls stay OUTSIDE the counted B4_FIND_SEGMENT_CALLS wrapper; the directory_diag test hook never reaches it; one Relaxed fetch_add",
+      "tests": [
+        "tests/p371_slow_path_counters.rs"
+      ],
+      "fixtures": "tests/ghost_lint_fixtures/p371_forced_rescue"
+    },
+    {
+      "id": "p371/slow-path-accessor-inventory",
+      "kind": "R2",
+      "protocol": "P395",
+      "file": "src/global/sefer_alloc/realloc_diag.rs",
+      "fn": "SeferAlloc::dbg_slow_path_counters",
+      "sites": [
+        {
+          "name": "load",
+          "receiver": "^(.*::)?B4_FIND_SEGMENT_CALLS$",
+          "orderings": [
+            "Relaxed"
+          ]
+        },
+        {
+          "name": "load",
+          "receiver": "^(.*::)?B4_CURSOR_HITS$",
+          "orderings": [
+            "Relaxed"
+          ]
+        },
+        {
+          "name": "load",
+          "receiver": "^(.*::)?B4_CURSOR_MISSES$",
+          "orderings": [
+            "Relaxed"
+          ]
+        },
+        {
+          "name": "load",
+          "receiver": "^(.*::)?P371_CURSOR_HIT_ALLOC_COMPLETED$",
+          "orderings": [
+            "Relaxed"
+          ]
+        },
+        {
+          "name": "load",
+          "receiver": "^(.*::)?P371_CURSOR_HIT_REFILL_COMPLETED$",
+          "orderings": [
+            "Relaxed"
+          ]
+        },
+        {
+          "name": "load",
+          "receiver": "^(.*::)?P371_CURSOR_HIT_FOLLOWED_BY_DISCOVERY$",
+          "orderings": [
+            "Relaxed"
+          ]
+        },
+        {
+          "name": "load",
+          "receiver": "^(.*::)?P371_CURSOR_MISS_THEN_DISCOVERY_SCALAR$",
+          "orderings": [
+            "Relaxed"
+          ]
+        },
+        {
+          "name": "load",
+          "receiver": "^(.*::)?P371_CURSOR_MISS_THEN_DISCOVERY_MAGAZINE$",
+          "orderings": [
+            "Relaxed"
+          ]
+        },
+        {
+          "name": "load",
+          "receiver": "^(.*::)?P371_CURSOR_MISS_SHORT_REFILL$",
+          "orderings": [
+            "Relaxed"
+          ]
+        },
+        {
+          "name": "load",
+          "receiver": "^(.*::)?P371_CURSOR_MISS_SCALAR_ERROR_PROPAGATED$",
+          "orderings": [
+            "Relaxed"
+          ]
+        },
+        {
+          "name": "load",
+          "receiver": "^(.*::)?P371_NO_CURSOR_THEN_DISCOVERY_SCALAR$",
+          "orderings": [
+            "Relaxed"
+          ]
+        },
+        {
+          "name": "load",
+          "receiver": "^(.*::)?P371_NO_CURSOR_THEN_DISCOVERY_MAGAZINE$",
+          "orderings": [
+            "Relaxed"
+          ]
+        },
+        {
+          "name": "load",
+          "receiver": "^(.*::)?P371_FIND_IMPL_FORCED_RESCUE_CALLS$",
+          "orderings": [
+            "Relaxed"
+          ]
+        }
+      ],
+      "terms": [
+        "snapshot",
+        "accessor",
+        "inventory",
+        "Relaxed",
+        "passive"
+      ],
+      "reason": "task #371 passive accessor: exactly thirteen independent Relaxed loads of the process-global event counters in the pinned positional order; no TLS, no heap binding, no reset API, no coherent snapshot",
+      "tests": [
+        "tests/p371_slow_path_counters.rs"
+      ],
+      "fixtures": "tests/ghost_lint_fixtures/p371_slow_path_accessor"
     }
   ],
   "test_fn": "^dbg_|_for_tests?$|^count_for_test$|^mixed_count$",

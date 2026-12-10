@@ -22,6 +22,11 @@ export const PURE_OBSERVERS = [
   "src/global/sefer_alloc/diag.rs::dbg_b4_collapse_counters",
   // B4 §11: static snapshot of 2 Relaxed cursor counters; impl gated on internals+bench-internals, no instance/pointer use.
   "src/global/sefer_alloc/diag.rs::dbg_b4_cursor_counters",
+  // Task #371: passive static snapshot of 13 Relaxed process-global P371/B4
+  // slow-path counters (P395 §5.1); impl gated on bench-internals; the body
+  // is atomic loads only — no TLS, no current_for_alloc, no heap binding or
+  // materialization, no unsafe, no reset.
+  "src/global/sefer_alloc/realloc_diag.rs::dbg_slow_path_counters",
   // B4 §11 test-only: read-only cursor slot of the current thread's heap; no pointer/mutation.
   "src/global/sefer_alloc/diag.rs::dbg_class_cursor_slot_for_current_thread",
   // B4 §11 test-only: read-only cursor slot of this AllocCore.

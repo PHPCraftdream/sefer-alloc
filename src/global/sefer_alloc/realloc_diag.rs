@@ -69,4 +69,67 @@ impl SeferAlloc {
             REALLOC_MOVE_ORIGIN_ALLOC.load(Ordering::Relaxed),
         ]
     }
+
+    /// Task #371: snapshot of the P371 small slow-path counters (P395 §5.1
+    /// callsite matrix). Passive read of the process-global atomics ONLY —
+    /// no TLS, no `current_for_alloc`, no heap binding or materialization.
+    /// Order is positional and pinned by `tests/p371_slow_path_counters.rs`;
+    /// see the `P371_*` statics in `alloc_core::alloc_core::counters`:
+    ///
+    /// - `[0]` `B4_FIND_SEGMENT_CALLS` — discovery wrapper entries (existing
+    ///   cohort, unchanged);
+    /// - `[1]` / `[2]` `B4_CURSOR_HITS` / `B4_CURSOR_MISSES` — coarse
+    ///   cursor-present outcome tallies (existing cohorts, unchanged; the
+    ///   no-cursor fast path increments neither);
+    /// - `[3]` `P371_CURSOR_HIT_ALLOC_COMPLETED` — scalar: cursor hit serves
+    ///   the alloc with NO discovery call;
+    /// - `[4]` `P371_CURSOR_HIT_REFILL_COMPLETED` — magazine: hit and the
+    ///   refill loop finished with no later discovery in the SAME refill;
+    /// - `[5]` `P371_CURSOR_HIT_FOLLOWED_BY_DISCOVERY` — magazine: hit,
+    ///   discovery still invoked later in the SAME refill (no scalar analog);
+    /// - `[6]` `P371_CURSOR_MISS_THEN_DISCOVERY_SCALAR` — scalar `Ok(None)`
+    ///   (probe miss or empty pop) falling into the wrapper find;
+    /// - `[7]` `P371_CURSOR_MISS_THEN_DISCOVERY_MAGAZINE` — magazine empty
+    ///   batch drain falling into discovery;
+    /// - `[8]` `P371_CURSOR_MISS_SHORT_REFILL` — magazine `Err(())` short
+    ///   refill (`return filled`, NO scan);
+    /// - `[9]` `P371_CURSOR_MISS_SCALAR_ERROR_PROPAGATED` — scalar `Err(())`
+    ///   propagated with NO discovery call;
+    /// - `[10]` / `[11]` `P371_NO_CURSOR_THEN_DISCOVERY_{SCALAR,MAGAZINE}` —
+    ///   the no-cursor fast path per path (counted by neither hits nor
+    ///   misses);
+    /// - `[12]` `P371_FIND_IMPL_FORCED_RESCUE_CALLS` — direct forced-rescue
+    ///   calls at the production callsites, OUTSIDE the counted wrapper.
+    ///
+    /// Event populations, never fractions (P395 §5.1: no
+    /// `hits/(hits+find_calls)` or `hits/(hits+misses)` identity exists).
+    /// Diagnostic only (Relaxed).
+    #[doc(hidden)]
+    #[must_use]
+    pub fn dbg_slow_path_counters() -> [u64; 13] {
+        use crate::alloc_core::{
+            B4_CURSOR_HITS, B4_CURSOR_MISSES, B4_FIND_SEGMENT_CALLS,
+            P371_CURSOR_HIT_ALLOC_COMPLETED, P371_CURSOR_HIT_FOLLOWED_BY_DISCOVERY,
+            P371_CURSOR_HIT_REFILL_COMPLETED, P371_CURSOR_MISS_SCALAR_ERROR_PROPAGATED,
+            P371_CURSOR_MISS_SHORT_REFILL, P371_CURSOR_MISS_THEN_DISCOVERY_MAGAZINE,
+            P371_CURSOR_MISS_THEN_DISCOVERY_SCALAR, P371_FIND_IMPL_FORCED_RESCUE_CALLS,
+            P371_NO_CURSOR_THEN_DISCOVERY_MAGAZINE, P371_NO_CURSOR_THEN_DISCOVERY_SCALAR,
+        };
+        use core::sync::atomic::Ordering;
+        [
+            B4_FIND_SEGMENT_CALLS.load(Ordering::Relaxed),
+            B4_CURSOR_HITS.load(Ordering::Relaxed),
+            B4_CURSOR_MISSES.load(Ordering::Relaxed),
+            P371_CURSOR_HIT_ALLOC_COMPLETED.load(Ordering::Relaxed),
+            P371_CURSOR_HIT_REFILL_COMPLETED.load(Ordering::Relaxed),
+            P371_CURSOR_HIT_FOLLOWED_BY_DISCOVERY.load(Ordering::Relaxed),
+            P371_CURSOR_MISS_THEN_DISCOVERY_SCALAR.load(Ordering::Relaxed),
+            P371_CURSOR_MISS_THEN_DISCOVERY_MAGAZINE.load(Ordering::Relaxed),
+            P371_CURSOR_MISS_SHORT_REFILL.load(Ordering::Relaxed),
+            P371_CURSOR_MISS_SCALAR_ERROR_PROPAGATED.load(Ordering::Relaxed),
+            P371_NO_CURSOR_THEN_DISCOVERY_SCALAR.load(Ordering::Relaxed),
+            P371_NO_CURSOR_THEN_DISCOVERY_MAGAZINE.load(Ordering::Relaxed),
+            P371_FIND_IMPL_FORCED_RESCUE_CALLS.load(Ordering::Relaxed),
+        ]
+    }
 }

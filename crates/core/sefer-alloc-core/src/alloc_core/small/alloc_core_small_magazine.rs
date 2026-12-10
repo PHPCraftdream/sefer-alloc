@@ -26,6 +26,8 @@ use crate::alloc_core::state_byte::StateByte;
 ))]
 use sefer_segment::support::directory_counters as directory_stats;
 
+#[cfg(feature = "bench-internals")]
+use crate::alloc_core::alloc_core::counters::P371MagCursorWindow;
 use crate::alloc_core::alloc_core::AllocCore;
 #[cfg(all(
     feature = "alloc-xthread",
@@ -323,6 +325,16 @@ impl AllocCore {
         // `refill_class_bump_state_internal`).
         issue_state: u8,
     ) -> usize {
+        // P371: resolve the pending cursor-event classification at the refill
+        // boundary. The window exists ONLY under `bench-internals`; its
+        // hit/miss EVENT COUNTS ACCUMULATE across MAG refill iterations ONLY
+        // (`issue_state == StateByte::MAG`; the batch-API LIVE refill arm
+        // never accumulates, so its window stays empty and its Drop is a
+        // no-op), and the `Drop` adds every still-pending hit to
+        // `P371_CURSOR_HIT_REFILL_COMPLETED` on EVERY MAG-refill exit (return
+        // filled / error / break), while pending misses are discarded.
+        #[cfg(feature = "bench-internals")]
+        let mut window = P371MagCursorWindow::default();
         // B4-M (P1-2): count only magazine refills (batch-API callers pass
         // LIVE and are not counted).
         #[cfg(feature = "bench-internals")]
@@ -385,6 +397,8 @@ impl AllocCore {
                     class_idx,
                     &mut out[filled..],
                     issue_state,
+                    #[cfg(feature = "bench-internals")]
+                    &mut window,
                 ) {
                     Ok(n) => n,
                     Err(()) => return filled,
@@ -398,6 +412,25 @@ impl AllocCore {
                 // only after discovery's pool/release decision.
                 // All discovery paths use the owner primitive's physical
                 // free/magazine guards; no caller closure or output scan is needed.
+                // P371: hit + discovery vs miss + discovery are INDEPENDENT
+                // event populations; EACH pending hit/miss EVENT is tallied
+                // (fetch_add of the pending count, not 1), then both clear for
+                // the refill-exit Drop. MAG-issue_state refills ONLY — the
+                // LIVE batch-API refill arm never creates a P371 magazine
+                // event.
+                #[cfg(feature = "bench-internals")]
+                if issue_state == StateByte::MAG {
+                    if window.0 != 0 {
+                        crate::alloc_core::P371_CURSOR_HIT_FOLLOWED_BY_DISCOVERY
+                            .fetch_add(window.0, core::sync::atomic::Ordering::Relaxed);
+                    }
+                    if window.1 != 0 {
+                        crate::alloc_core::P371_CURSOR_MISS_THEN_DISCOVERY_MAGAZINE
+                            .fetch_add(window.1, core::sync::atomic::Ordering::Relaxed);
+                    }
+                    window.0 = 0;
+                    window.1 = 0;
+                }
                 let found_seg = self.find_segment_with_free(class_idx);
                 if let Some(seg) = found_seg {
                     let n = match self.try_drain_freelist_batch(
@@ -512,6 +545,8 @@ impl AllocCore {
                     // metadata guards apply equally to ordinary and rescue scans.
                     #[cfg(all(feature = "alloc-segment-directory", not(feature = "numa-aware")))]
                     if !self.directory_sidecar.is_null() || self.ingress_armed() {
+                        #[cfg(feature = "bench-internals")]
+                        crate::alloc_core::alloc_core::counters::note_p371_forced_rescue();
                         let seg = self.find_segment_with_free_forced(class_idx);
                         if let Some(seg) = seg {
                             #[cfg(feature = "alloc-stats")]
@@ -940,5 +975,23 @@ impl AllocCore {
             }
         }
         (end, false)
+    }
+}
+
+// P371: the refill's pending cursor-EVENT counts live in this window;
+// dropping it at the `refill_class_bump_impl` exit (return filled / error /
+// break) adds EVERY still-pending hit with NO later discovery to
+// REFILL_COMPLETED; pending misses are discarded (not followed by discovery).
+// MAG-issue_state refills ONLY: the batch-API LIVE refill arm never
+// accumulates, so its Drop adds zero events.
+#[cfg(feature = "bench-internals")]
+impl Drop for crate::alloc_core::alloc_core::counters::P371MagCursorWindow {
+    fn drop(&mut self) {
+        // Guard: LIVE batch refills never accumulate and empty MAG windows
+        // must not issue a diagnostic atomic RMW at all.
+        if self.0 != 0 {
+            crate::alloc_core::P371_CURSOR_HIT_REFILL_COMPLETED
+                .fetch_add(self.0, core::sync::atomic::Ordering::Relaxed);
+        }
     }
 }

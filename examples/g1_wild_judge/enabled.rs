@@ -33,6 +33,9 @@ mod diag;
 /// Task #366 realloc-observability helpers (see module docs in realloc_diag.rs).
 #[path = "realloc_diag.rs"]
 mod realloc_diag;
+/// Task #371 P371 slow-path diagnostic helpers (see slow_path_diag.rs).
+#[path = "slow_path_diag.rs"]
+mod slow_path_diag;
 
 /// Scenario helpers and workloads (existing ones extracted verbatim; new
 /// `large_dense` / `vecgrow` of task #353). See the module docs there.
@@ -409,6 +412,15 @@ pub(super) fn run_main() {
     }
     // Task #366: passive process-wide counter window — see realloc_diag.rs.
     let realloc_counters_pre = realloc_diag::counters_now();
+    // Task #371: passive process-wide P371 slow-path window — snapshot taken
+    // immediately BEFORE the timer; delta computed strictly after it stops.
+    // The mi/sys arms NEVER read (or publish) the Sefer counters: a zero
+    // placeholder stands in and `delta_window` returns None for them.
+    let slow_path_pre = if matches!(arm, Arm::Mi | Arm::Sys) {
+        [0; 13]
+    } else {
+        slow_path_diag::counters_now()
+    };
     let t = Instant::now();
     match a[1].as_str() {
         "grow64" => scenarios::grow_fixed(&mut run, 64, GIB * scale),
@@ -474,6 +486,13 @@ pub(super) fn run_main() {
     } else {
         realloc_diag::delta_window(realloc_counters_pre)
     };
+    // Task #371: slow-path counter delta over the SAME window, fail-closed
+    // (checked_subtraction; a decreased counter dies before any JSON), plus
+    // the activation oracle (fail-closed; full semantics in slow_path_diag.rs).
+    let slow_delta = slow_path_diag::delta_window(arm, slow_path_pre);
+    if let Some(d) = slow_delta {
+        slow_path_diag::activation_oracle(arm, &a[1], d);
+    }
     // Task #362: stop the diagnostic together with the timer, then take the
     // per-thread snapshot (read only after the timed run is stopped).
     #[cfg(feature = "bench-internals")]
@@ -730,6 +749,13 @@ pub(super) fn run_main() {
             realloc_advice_applicable,
             wall_ns
         )
+    );
+    // Task #371: appended keys only (`slow_` prefix); every previous JSON key
+    // and shape preserved. Sefer arms: numeric deltas; `mi`/`sys` and builds
+    // without `bench-internals`: nulls (ONE shared formatter in slow_path_diag.rs).
+    let os = format!(
+        "{os},\"slow_path_counters\":{}",
+        slow_path_diag::counters_json(slow_delta)
     );
     let (user_ms, kernel_ms, faults) = cpu_and_faults();
     // Process CPU split and page faults at the end of the run (RET-1 / WG-1 fair axis).
