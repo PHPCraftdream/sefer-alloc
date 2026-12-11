@@ -13,6 +13,14 @@
 //! - the live segment count after warm-up grows by at most a small slack: a remote
 //!   free that is lost is never recycled and keeps the owner reserving segments.
 //!
+//! The inboxes are bounded (`sync_channel`, sized so that a send never blocks): the unbounded
+//! list flavor of `std::sync::mpsc` frees its blocks as by-value `Box`es on the receiving
+//! thread, and Miri's aliasing models protect such an argument for the whole call, so the
+//! owner's intrusive free-list write into the freed block while the dropping frame is still
+//! live is reported as undefined behavior (known accepted defect `P1-box`,
+//! `docs/CORRECTNESS_OPEN_ITEMS.md` item 164). The array flavor allocates its slots once and
+//! never drops a `Box<Block>` on the hot path, so the buffers under test stay the subject.
+//!
 //! Excluded under `numa-aware` for the reason given in `g1_ingress_remote_free_reuse`.
 #![cfg(all(
     feature = "alloc-global",
@@ -21,7 +29,7 @@
 ))]
 
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::mpsc::{channel, Receiver, Sender};
+use std::sync::mpsc::{sync_channel, Receiver, SyncSender};
 use std::thread;
 
 use sefer_alloc::SeferAlloc;
@@ -146,7 +154,12 @@ fn live_segments() -> i64 {
     s.segments_reserved_total as i64 - s.segments_released_total as i64
 }
 
-fn worker(tid: usize, seed: u64, peers: Vec<Sender<Item>>, inbox: Receiver<Item>) -> (i64, i64) {
+fn worker(
+    tid: usize,
+    seed: u64,
+    peers: Vec<SyncSender<Item>>,
+    inbox: Receiver<Item>,
+) -> (i64, i64) {
     let mut rng = Rng(seed ^ ((tid as u64 + 1) << 32) | 1);
     let mut pool: Vec<Item> = Vec::new();
     let mut next_id = (tid as u64) << 40;
@@ -203,14 +216,16 @@ fn worker(tid: usize, seed: u64, peers: Vec<Sender<Item>>, inbox: Receiver<Item>
 fn run(seed: u64) -> (i64, i64) {
     let mut senders = Vec::new();
     let mut receivers = Vec::new();
+    // At most `iters()` sends per thread, so this capacity can never be exceeded.
+    let capacity = iters() * THREADS;
     for _ in 0..THREADS {
-        let (tx, rx) = channel::<Item>();
+        let (tx, rx) = sync_channel::<Item>(capacity);
         senders.push(tx);
         receivers.push(rx);
     }
     let mut handles = Vec::new();
     for (tid, inbox) in receivers.into_iter().enumerate() {
-        let peers: Vec<Sender<Item>> = senders
+        let peers: Vec<SyncSender<Item>> = senders
             .iter()
             .enumerate()
             .filter(|&(j, _)| j != tid)
