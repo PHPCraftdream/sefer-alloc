@@ -85,3 +85,7 @@
 
 # Extra Cargo target directories (e.g. integrated worktree builds)
 /target-*/
+
+# Python bytecode of the committed measurement scripts
+__pycache__/
+*.pyc
