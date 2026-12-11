@@ -22,6 +22,18 @@ same-day item-number-range split. The split reversed item 86's
 
 ## Recently resolved (closure trail — do not re-list as open)
 
+### 299 — CLOSED (2026-12-11)
+
+299. **[T] Miri reports Undefined Behavior in `tests/nl3_safe_xthread_churn_integrity.rs` (row `miri (fastbin, integrity rest)`): the owner's free-list write into a remotely freed `std::sync::mpmc::list::Block` while the freeing thread is still inside the by-value `Box` drop — a second manifestation of the accepted defect of item 164.** (Filed and closed 2026-12-11, task #396; first seen on PR 496 although that change does not compile into the row; reproduced on `main`.)
+
+    > **Current state**
+    > - **Status:** CLOSED (2026-12-11). Test-only change, no product change; the defect of item 164 itself stays an accepted known defect.
+    > - **Reproduction:** the same row on `main`: 2 of 3 runs with the default Miri seed and seed 0 failed, seeds 1 to 15 passed; every failing run shows identical tag numbers, so the execution is deterministic up to one real-time decision (`-Zmiri-disable-isolation`). A bisection over main commits (two runs each) passed before PR 479 and failed from its merge on: that change (THP policy only, no Small-path code) shifted the schedule and exposed the window, it is not the cause.
+    > - **Mechanism (tracked with `-Zmiri-track-pointer-tag`, three identical runs):** the protected tag is a `Unique` created at `drop::<Box<mpmc::list::Block<Item>>>` called from `Block::destroy` in `Channel::read` on the receiving worker thread; the segment owner, another worker, then drains its sidecar during a refill (`reclaim_sidecar_record`, `Node::write_next`) and writes the free-list link into the body of that very block while the receiver is still inside the `Box` drop frame. On hardware nothing is wrong (the block is already published as free); Stacked Borrows protects a `Box` argument for the whole call and rejects the write. This is exactly the shape recorded in item 164 (an intrusive link written into a freed Small block while the by-value `Box` frame of the freeing thread is alive).
+    > - **Fix:** the test moves its inboxes to `sync_channel` sized so that a send never blocks (`iters() * THREADS` slots): the array flavor allocates its slots once and never drops a `Box<Block>` on the hot path, so the churned buffers (`Vec<u8>` handed between threads, grown in place, freed by whichever thread holds them) stay the subject, with the same oracles. No allocator code, default or cost changed; the off-body bookkeeping that would remove the item 164 class stays rejected by its performance gates.
+    > - **Verification:** see the pull request of this item (Miri seed matrix on the fixed revision).
+    > - **Evidence:** CI runs `48665661143` (seed matrix on main), `48669482233` (bisection), `48685583484` (tag tracking); `tests/nl3_safe_xthread_churn_integrity.rs`; `docs/correctness-open-items/TRACKED_correctness_residuals.md` item 164.
+
 ### 298 — CLOSED (2026-12-10)
 
 298. **[T] Flaky ph4c ingress oracles (`tests/r11_ph4c_ingress_consume_exactly_once_oracle.rs`): the harness thread of the sibling test claimed the hinted FREE slot of the scenario in progress, and the exit of a finished sibling thread moved the claim hint.** (Filed and closed 2026-12-10, task #393; first seen as `the maintenance sweep never reached slot A` in the check-matrix row `fastbin internals bench-internals misuse-checks` of one pull request, the rerun was green; reproduced on demand by a stress loop of the test binary on CI.)
