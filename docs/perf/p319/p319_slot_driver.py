@@ -22,9 +22,12 @@ Families (raw JSONL, one record per launch, file order == launch order):
            (`AllocCore::dbg_huge_page_after_segments()`; the config path that
            PUBLISHES the process-wide threshold only exists under
            `alloc-decommit`, lifecycle_parts/lifecycle.rs `new_with_config_and_owner`)
-           are ACTUAL counters, not the literal zeros the plain `production`
-           judge prints. Only the `sefer_pool` arm prints a real `thp_res`;
-           `sefer`/`mi` outputs print literal 0 and are NOT config evidence.
+           are ACTUAL counters, not literal zeros; with the new producer the
+           `sefer`/`mi` arms print `thp_req=null, thp_res=null,
+           thp_req_applies=false`, not literal zeros and not config
+           evidence. Only the `sefer_pool` config arm applies the THP
+           request: it prints `thp_req_applies=true` with numeric
+           `thp_req`/`thp_res` — the config evidence.
   empty  — `p319_first_alloc` (runner-side example, p319_first_alloc.rs.txt):
            one small allocation then exit, 50 launches per arm via an
            INDEPENDENT ordinal schedule (not the 9-rep paired grid): 50
@@ -77,9 +80,10 @@ import tempfile
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from p319_records import (ARMS, PERMUTATIONS, assert_record_contract,
-                          build_record, dumps, empty_perm_schedule,
-                          load_manifest, sha256_file, validate_stdout)
+from p319_records import (ARMS, PERMUTATIONS,
+                          assert_record_contract, build_record, dumps,
+                          empty_perm_schedule, load_manifest, sha256_file,
+                          validate_stdout, validate_thp_evidence)
 
 G1_SCENARIOS = ["wild", "phase", "grow64", "growmix", "large"]
 
@@ -126,7 +130,14 @@ def spawn(cmd, arm, family, cell, rep, perm, pos, bin_path, bin_sha, out):
         cap.seek(0)
         child_stdout = cap.read().strip()
     rec = build_record(family, arm, cell, rep, perm, pos, bin_path, bin_sha,
-                       wall_ns, status, ru=ru, child_stdout=child_stdout)
+                       wall_ns, status, ru=ru, child_stdout=child_stdout,
+                       # New schema: g1/p313/empty consume NO THP evidence —
+                       # applies false (wrapper records flagged false) with
+                       # EXPLICIT outer thp_req/thp_res JSON null (null is
+                       # only legal when the flag is false). validate_stdout
+                       # below also rejects a PRESENT null stdout flag.
+                       extra={"thp_req_applies": False,
+                              "thp_req": None, "thp_res": None})
     if status != 0:
         raise DriverError(
             f"{family} {cell} rep{rep} perm{perm} {arm}: child exited with "
@@ -138,6 +149,7 @@ def spawn(cmd, arm, family, cell, rep, perm, pos, bin_path, bin_sha, out):
     # record contract. Malformed evidence is never recorded.
     if family in ("g1", "p313", "empty"):
         validate_stdout(family, rec["child_stdout"])
+        validate_thp_evidence(family, rec["thp_req_applies"], None, None)
     assert_record_contract(rec)
     out.write(dumps(rec) + "\n")
     out.flush()
@@ -263,10 +275,39 @@ def config_probe(out, manifest, base, lever):
         # record, but the JSON line is parsed specifically and thp_req/
         # thp_res come from IT (never from a regex over prose).
         j, req, res = validate_stdout("config", stdout)
+        # Zero-trust, fail-closed: the CURRENT producer emits the new schema
+        # only — the child stdout MUST carry thp_req_applies == True (the
+        # only P319 path that actually runs sefer_pool). A legacy child
+        # (flag ABSENT) would force the driver to write an outer
+        # applies=true NEW-schema record over a LEGACY child (record/JSON
+        # schema drift, and the req/res equality would only be checked via
+        # the outer copy) — rejected here instead. validate_stdout already
+        # enforces strict True and non-negative integer req/res on the raw
+        # values before any int() conversion.
+        if "thp_req_applies" not in j:
+            raise DriverError(
+                f"config {arm}: child stdout carries NO thp_req_applies "
+                f"flag (legacy schema child) — the current config judge "
+                f"must emit thp_req_applies=true; refusing to write an "
+                f"outer applies=true record over a legacy child "
+                f"(fail-closed schema-drift rejection)")
+        validate_thp_evidence("config", True, req, res)
+        req_i, res_i = int(req), int(res)
+        # New-schema THP evidence: config is the ONLY P319 family that
+        # actually runs sefer_pool and uses WJ_THP — applies true, equal
+        # non-negative req/res (O2 oracle req=res=1 is unchanged). The
+        # record/child-JSON agreement check for `thp_req_applies` is done
+        # in the reducer's O2 (outer true must match the child stdout flag
+        # true; outer legacy absence must match a legacy child — schema
+        # drift is flagged, never accepted). The raw req/res were already
+        # validated pre-conversion above; the int record fields repeat the
+        # (now proven integral) evidence.
+        validate_thp_evidence("config", True, req_i, res_i)
         rec = build_record(
             "config", arm, "config-probe", 1, 0, 0, bin_, sha, 0, status,
             ru=ru, child_stdout=stdout,
-            extra={"thp_req": int(req), "thp_res": int(res)})
+            extra={"thp_req_applies": True,
+                   "thp_req": req_i, "thp_res": res_i})
         assert_record_contract(rec)
         out.write(dumps(rec) + "\n")
         out.flush()

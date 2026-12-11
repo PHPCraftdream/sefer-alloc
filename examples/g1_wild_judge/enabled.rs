@@ -33,9 +33,23 @@ use metrics::{anon_huge_bytes, cpu_and_faults, SegModel, ANON_HUGE_PEAK};
 #[path = "tail_diag.rs"]
 mod tail_diag;
 
+/// Task #389 phase diagnostic (build-time `WJ_PHASE_DIAG`, the `WJ_THP`
+/// idiom): getrusage-based
+/// minflt/majflt/utime/stime boundary deltas for grow64 / growmix / regrow
+/// and null-with-reason intervals for the mixed wild/phase streams (see the
+/// module docs in phase_diag.rs).
+#[path = "phase_diag.rs"]
+mod phase_diag;
+
 /// Per-run diagnostics and large-cache config evidence live in diag.rs.
 #[path = "diag.rs"]
 mod diag;
+
+/// `WJ_PROF=1` buckets (WILD-1), extracted verbatim from this file (code
+/// transfer only, no behavior change).
+#[path = "prof.rs"]
+mod prof;
+use prof::Prof;
 
 /// Task #366 realloc-observability helpers (see module docs in realloc_diag.rs).
 #[path = "realloc_diag.rs"]
@@ -55,6 +69,12 @@ mod idle_diag;
 /// sites there.
 #[path = "idle_config.rs"]
 mod idle_config;
+
+/// Task #395 `sefer_pool` THP-request JSON serialization (clean transfer from
+/// this file, emitted bytes identical).
+#[path = "thp_request.rs"]
+mod thp_request;
+use thp_request::thp_request_json;
 
 /// Scenario helpers and workloads (existing ones extracted verbatim; new
 /// `large_dense` / `vecgrow` of task #353). See the module docs there.
@@ -142,20 +162,6 @@ const RSS_LIMIT: u64 = 4 << 30;
 #[path = "dispatch.rs"]
 mod dispatch;
 use dispatch::{a_alloc, a_dealloc, a_realloc};
-
-/// `WJ_PROF=1` buckets (WILD-1): (ns, count[, moved]). Per-op timers only for blocks
-/// above 256 KiB and for realloc; bursts are timed as units (a per-op timer costs about
-/// as much as a small alloc); `rest` is the run's wall time minus all buckets.
-#[derive(Default, Clone, Copy)]
-struct Prof {
-    burst_alloc: (u64, u64),
-    burst_free: (u64, u64),
-    large_alloc: (u64, u64),
-    large_free: (u64, u64),
-    large_realloc: (u64, u64, u64),
-    small_realloc: (u64, u64, u64),
-    teardown: (u64, u64),
-}
 
 struct Run {
     arm: Arm,
@@ -388,6 +394,18 @@ pub(super) fn run_main() {
     // timer, so the post-timer sample placement below needs no state access
     // after wall_ns (no lock that could contribute minflt to `final_frees`).
     let p404_active = tail_diag::begin(&a[1]);
+    // Task #389: phase-diagnostic baseline (cumulative getrusage counters)
+    // taken here, immediately before the timer; compile-time gated by
+    // PHASE_DIAG (build-time `WJ_PHASE_DIAG`, the `WJ_THP` idiom) — clean
+    // builds without it contain no STATE read, lock or allocation here. When
+    // active the scenario gate applies (grow64/growmix/regrow/wild/phase;
+    // fail-closed on Linux; off Linux the appended JSON is null). The flag is
+    // captured BEFORE the timer like p404_active above.
+    let p389_active = if phase_diag::PHASE_DIAG {
+        phase_diag::begin(&a[1])
+    } else {
+        false
+    };
     let t = Instant::now();
     match a[1].as_str() {
         "grow64" => scenarios::grow_fixed(&mut run, 64, GIB * scale),
@@ -409,6 +427,12 @@ pub(super) fn run_main() {
                 } else {
                     keep.push(b);
                 }
+            }
+            // Task #389: partial-free boundary (a real regrow milestone:
+            // even-index blocks freed, keepers retained); compile-time gated
+            // by PHASE_DIAG (build-time `WJ_PHASE_DIAG`).
+            if phase_diag::PHASE_DIAG {
+                phase_diag::mark_partial_free();
             }
             #[cfg(all(
                 feature = "internals",
@@ -462,6 +486,13 @@ pub(super) fn run_main() {
         Some(ns) => ns,
         None => t.elapsed().as_nanos(),
     };
+    // Task #389: window-end phase boundary, ONLY when the phase diagnostic
+    // is active — a real getrusage read immediately after the timer stop,
+    // so it never enters ns_per_op. Closes the terminal `window_end`
+    // interval for every active scenario (baseline→…→last free→window_end).
+    if phase_diag::PHASE_DIAG && p389_active {
+        phase_diag::mark_window_end();
+    }
     // P316/P404: exactly ONE final sample AFTER the timer stops, at a
     // location chosen by the flag captured BEFORE the timer from
     // `tail_diag::begin` (no state access, no lock after wall_ns):
@@ -653,20 +684,7 @@ pub(super) fn run_main() {
     let reuse_delta = SEFER
         .dbg_current_small_pool_reuses()
         .saturating_sub(_reuse_before);
-    #[cfg(all(feature = "bench-internals", not(feature = "numa-aware")))]
-    let (thp_res, thp_hinted) = if matches!(arm, Arm::SeferPool) {
-        (
-            sefer_alloc::alloc_core::AllocCore::dbg_huge_page_after_segments(),
-            sefer_alloc::alloc_core::AllocCore::dbg_thp_hinted_small_segments(),
-        )
-    } else {
-        (0, 0)
-    };
-    #[cfg(not(all(feature = "bench-internals", not(feature = "numa-aware"))))]
-    let (thp_res, thp_hinted) = (0u64, 0u64);
-    let os = format!(
-            "{os},\"pool_req\":{pool_req},\"pool_res\":{pool_res},\"thp_req\":{THP_N},\"thp_res\":{thp_res},\"thp_hinted\":{thp_hinted}"
-        );
+    let os = thp_request_json(os, arm, pool_req, pool_res, THP_N);
     #[cfg(all(feature = "internals", feature = "bench-internals", feature = "alloc-decommit"))]
         let os = format!(
             "{os},\"p222_pool_req\":4,\"p222_pool_res\":{p222_pool_res},\"p222_adaptive_ceiling_req\":{p222_adaptive_ceiling_req},\"p222_adaptive_ceiling_resolved\":{p222_adaptive_ceiling_resolved}"
@@ -820,29 +838,14 @@ pub(super) fn run_main() {
     );
     // WILD-1 (`WJ_PROF=1`): preserve base profiler output independently of P222.
     let os = match run.prof {
-            Some(f) => format!(
-                "{os},\"wall_ns\":{},\"prof\":{{\"burst_alloc\":[{},{}],\"burst_free\":[{},{}],\"large_alloc\":[{},{}],\"large_free\":[{},{}],\"large_realloc\":[{},{},{}],\"small_realloc\":[{},{},{}],\"teardown\":[{},{}]}}",
-                wall_ns,
-                f.burst_alloc.0,
-                f.burst_alloc.1,
-                f.burst_free.0,
-                f.burst_free.1,
-                f.large_alloc.0,
-                f.large_alloc.1,
-                f.large_free.0,
-                f.large_free.1,
-                f.large_realloc.0,
-                f.large_realloc.1,
-                f.large_realloc.2,
-                f.small_realloc.0,
-                f.small_realloc.1,
-                f.small_realloc.2,
-                f.teardown.0,
-                f.teardown.1
-            ),
-            None => os,
-        };
-    #[cfg(all(feature = "internals", feature = "bench-internals", feature = "alloc-decommit"))]
+        Some(f) => format!("{os}{}", f.json(wall_ns)),
+        None => os,
+    };
+    #[cfg(all(
+            feature = "internals",
+            feature = "bench-internals",
+            feature = "alloc-decommit"
+        ))]
         let os = format!(
             "{os},\"p222_seg_reserved_delta\":{p222_seg_reserved_delta},\"p222_seg_released_delta\":{p222_seg_released_delta},\"p222_reuse_delta\":{reuse_delta},\"p222_pool_after_partial_shrink\":{partial_pool},\"p222_post_shrink_rss_kib\":{post_shrink_rss}"
         );
@@ -962,8 +965,17 @@ pub(super) fn run_main() {
     // P404: appended tail_* keys only (empty string = diagnostic off, JSON
     // bytes unchanged); the four tail_* fields are JSON null off Linux.
     let tail_json = tail_diag::finish_json();
+    // Task #389: appended phase_deltas key only (empty string = diagnostic
+    // off, JSON bytes unchanged); null off Linux when explicitly enabled.
+    // Compile-time gated by PHASE_DIAG: off builds never call into the
+    // module at all.
+    let phase_json = if phase_diag::PHASE_DIAG {
+        phase_diag::finish_json(p389_active)
+    } else {
+        String::new()
+    };
     println!(
-        "{{\"scenario\":\"{}\",\"arm\":\"{}\",\"seed\":{seed},\"scale\":{scale},\"ops\":{},\"ns_per_op\":{ns:.3},\"peak_rss\":{},\"end_rss\":{},\"checksum\":{},\"smaps_errors\":{},\"sampling_ns\":{sampling_in_timer_ns},\"ns_per_op_raw\":{ns_raw:.3}{os}{tail_json}}}",
+        "{{\"scenario\":\"{}\",\"arm\":\"{}\",\"seed\":{seed},\"scale\":{scale},\"ops\":{},\"ns_per_op\":{ns:.3},\"peak_rss\":{},\"end_rss\":{},\"checksum\":{},\"smaps_errors\":{},\"sampling_ns\":{sampling_in_timer_ns},\"ns_per_op_raw\":{ns_raw:.3}{os}{tail_json}{phase_json}}}",
         a[1],
         a[2],
         run.ops,

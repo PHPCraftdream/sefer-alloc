@@ -130,7 +130,7 @@ def label_tables(by):
                 "bin": b, "mappings": bm, "rss_kib": br, "anon_huge_kib": ba,
                 "vmflags_hg": bh, "vmflags_nh": bn, "nonthp_rss_kib": bnt,
                 "share": (bnt * 100.0 / nonthp) if nonthp > 0 else 0.0,
-                "eq4k": bnt * 1024.0 / PAGE_KIB,
+                "eq4k": bnt / PAGE_KIB,
             })
         census_rss = statistics.median(sum(r["tail_census"]["bins"][b]["rss_kib"] for b in BINS) for r in rl)
         census_anon = statistics.median(sum(r["tail_census"]["bins"][b]["anon_huge_kib"] for b in BINS) for r in rl)
@@ -170,8 +170,8 @@ def label_tables(by):
         mid_nonthp = statistics.median(
             sum(r["tail_census"]["bins"][b]["rss_kib"] - r["tail_census"]["bins"][b]["anon_huge_kib"]
                 for b in ("4_8mib", "8_16mib")) for r in rl)
-        upper_eq4k = mid_nonthp * 1024.0 / PAGE_KIB       # every such page faults as 4 KiB
-        lower_eqthp = mid_nonthp * 1024.0 / THP_KIB       # every such page faults as 2 MiB THP
+        upper_eq4k = mid_nonthp / PAGE_KIB       # every such page faults as 4 KiB
+        lower_eqthp = mid_nonthp / THP_KIB       # every such page faults as 2 MiB THP
         tables[lb] = {
             "mappings": mappings, "rss": rss, "anon": anon, "hg": hg, "nh": nh,
             "nonthp": nonthp, "binrows": binrows, "census_rss": census_rss,
@@ -195,7 +195,7 @@ EXPECTED = {
         "gap_recomp": 0.007935592034400713, "gap_stored": 0.008,
         "peak_rss": 2038999040, "anon_peak": 1291845632, "faults": 204021.5,
         "psum": 203863, "named_m": 6, "named_r": 124, "file_m": 24, "file_r": 3020,
-        "mid_nonthp": 726040, "upper_eq4k": 185866240, "lower_eqthp": 363020,
+        "mid_nonthp": 726040, "upper_eq4k": 181510, "lower_eqthp": 354.51171875,
         "binrows": [
             {"bin": "lt_2mib", "mappings": 9, "rss_kib": 418, "anon_huge_kib": 0, "vmflags_hg": 0, "vmflags_nh": 2},
             {"bin": "2_4mib", "mappings": 27, "rss_kib": 24, "anon_huge_kib": 0, "vmflags_hg": 1, "vmflags_nh": 0},
@@ -213,7 +213,7 @@ EXPECTED = {
         "gap_recomp": 0.007168501604065928, "gap_stored": 0.007,
         "peak_rss": 2057189376, "anon_peak": 1287651328, "faults": 190198,
         "psum": 190038, "named_m": 6, "named_r": 132, "file_m": 24, "file_r": 3008,
-        "mid_nonthp": 747912, "upper_eq4k": 191465472, "lower_eqthp": 373956,
+        "mid_nonthp": 747912, "upper_eq4k": 186978, "lower_eqthp": 365.19140625,
         "binrows": [
             {"bin": "lt_2mib", "mappings": 9, "rss_kib": 404, "anon_huge_kib": 0, "vmflags_hg": 0, "vmflags_nh": 2},
             {"bin": "2_4mib", "mappings": 3, "rss_kib": 24, "anon_huge_kib": 0, "vmflags_hg": 1, "vmflags_nh": 0},
@@ -231,7 +231,7 @@ EXPECTED = {
         "gap_recomp": 0.0012946813411980774, "gap_stored": 0.001,
         "peak_rss": 1898227712, "anon_peak": 1893728256, "faults": 1139,
         "psum": 979.5, "named_m": 6, "named_r": 58, "file_m": 24, "file_r": 3998,
-        "mid_nonthp": 24, "upper_eq4k": 6144, "lower_eqthp": 12,
+        "mid_nonthp": 24, "upper_eq4k": 6, "lower_eqthp": 0.01171875,
         "binrows": [
             {"bin": "lt_2mib", "mappings": 7, "rss_kib": 280, "anon_huge_kib": 0, "vmflags_hg": 0, "vmflags_nh": 2},
             {"bin": "2_4mib", "mappings": 1, "rss_kib": 8, "anon_huge_kib": 0, "vmflags_hg": 0, "vmflags_nh": 0},
@@ -274,10 +274,10 @@ def assert_expected(t):
             assert brow["nonthp_rss_kib"] == brow["rss_kib"] - brow["anon_huge_kib"], (lb, brow)
             # Ceiling ratio: numerator is the bin's non-THP 4-KiB equivalents,
             # denominator is the label's phase-sum median, both from raw.
-            assert brow["eq4k"] == brow["nonthp_rss_kib"] * 1024.0 / PAGE_KIB, (lb, "eq4k", brow)
+            assert brow["eq4k"] == brow["nonthp_rss_kib"] / PAGE_KIB, (lb, "eq4k", brow)
             assert brow["ceiling_eq4k_over_psum"] == brow["eq4k"] * 100.0 / d["psum"], (lb, "ceiling", brow)
-        assert d["upper_eq4k"] == d["mid_nonthp"] * 1024.0 / PAGE_KIB, (lb, "upper_eq4k")
-        assert d["lower_eqthp"] == d["mid_nonthp"] * 1024.0 / THP_KIB, (lb, "lower_eqthp")
+        assert d["upper_eq4k"] == d["mid_nonthp"] / PAGE_KIB, (lb, "upper_eq4k")
+        assert d["lower_eqthp"] == d["mid_nonthp"] / THP_KIB, (lb, "lower_eqthp")
     return True
 
 
@@ -319,7 +319,7 @@ def self_test():
     assert b["psum"] == 1000
     assert b["psum"] * 100.0 / b["faults"] == 100.0
     assert b["census_rss"] == 1000 and b["gap_recomp"] == 0.0
-    assert b["binrows"][0]["eq4k"] == 200 * 1024 / 4  # manual: 51200
+    assert b["binrows"][0]["eq4k"] == 200 / 4  # manual: 200 KiB of 4-KiB pages = 50 (P425 unit fix: values are already KiB)
     assert b["binrows"][0]["share"] == 20.0           # manual: 200/1000 = 20%
     # Adversarial counterexample: a record with a WRONG phase list must fail.
     bad = mk(4, "b", [1, 2, 3, 4, 5, 6, 7], {bb: 1 for bb in BINS}, 7, 28)
@@ -428,7 +428,7 @@ def _run(args):
         md.append("")
         md.append("### D1 census at `live_peak` (medians; shares of total non-THP Rss; 4-KiB fault equivalents; ceiling-vs-phase-sum ratios)\n\n"
                   "WARNING: the `eq4k over phase sum` column is a VOLUME-DERIVED CEILING — the bin's "
-                  "non-THP Rss converted to 4-KiB equivalents (median-of-bin non-THP KiB x 1024 / 4) divided by the "
+                  "non-THP Rss converted to 4-KiB equivalents (median-of-bin non-THP KiB / 4, since the values are already KiB) divided by the "
                   "label's phase-sum median (median of each record's own seven phase deltas). Medians make this a "
                   "computed ceiling PROXY only: it is NOT attribution of actual minflt to any bin or row-by-row "
                   "fault count.")

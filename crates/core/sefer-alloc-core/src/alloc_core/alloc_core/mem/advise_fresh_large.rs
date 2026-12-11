@@ -149,13 +149,18 @@ pub(crate) fn advise_fresh_large(
         LargeThpMode::Auto => 2,
     };
     #[cfg(feature = "bench-internals")]
+    let diag_min_bytes = match (origin, tuple.huge_page_realloc_min_bytes) {
+        (ReservationOrigin::ReallocMove, Some(huge_page_realloc_min)) => huge_page_realloc_min,
+        _ => tuple.min_bytes,
+    };
+    #[cfg(feature = "bench-internals")]
     aligned_vmem::AdviceCapture::record(aligned_vmem::AdviceEvent::fresh(
         capture_geometry.0,
         capture_geometry.1,
         capture_geometry.2,
         usable_span,
         request_size,
-        tuple.min_bytes,
+        diag_min_bytes,
         capture_mode,
     ));
     if cfg!(target_os = "linux") && tuple.mode == LargeThpMode::Off {

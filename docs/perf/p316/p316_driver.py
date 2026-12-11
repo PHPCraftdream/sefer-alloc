@@ -103,6 +103,13 @@ policy_version; no other keys are permitted.
 (sefer_thp2: Always @ 2 MiB, sefer_thp4: Always @ 4 MiB, budget 0).
 Non-THP arms must NOT carry the `thp_config` key at all.
 
+Top-level `thp_req`/`thp_res` are NOT unconditional numeric values for P316:
+the new producer emits `thp_req=null, thp_res=null` together with
+`thp_req_applies=false` on EVERY P316 arm (sefer, sefer_thp2, sefer_thp4,
+mi — none of them is `sefer_pool`, so the THP request never applies). Those
+nulls are schema fields, not O2 (threshold) evidence; the nested `thp_config`
+tuple above remains the P316 THP config evidence.
+
 Activation oracle (mirror of the reducer's `ACTIVATION_ARMS`): for cells
 where the workload is guaranteed to produce fresh THP-eligible allocations
 at seed=1 scale=1 (`large`: both THP arms; `wild`: `sefer_thp2` only, since
@@ -180,7 +187,8 @@ BASE_JSON_FIELDS = ("scenario", "arm", "seed", "scale", "ops", "ns_per_op",
                     "smaps_errors")
 # Build-feature-gated extras: whichever subset appears must be IDENTICAL in
 # every record of the run (single binary, one feature set).
-OPTIONAL_JSON_FIELDS = ("seg_reserved", "seg_released", "config_conflicts",
+OPTIONAL_JSON_FIELDS = ("thp_req_applies",
+                        "seg_reserved", "seg_released", "config_conflicts",
                         "p222_pool_req", "p222_pool_res",
                         "p222_adaptive_ceiling_req",
                         "p222_adaptive_ceiling_resolved",
@@ -509,8 +517,43 @@ def validate_child(rec, where):
     if not (isinstance(nspo, (int, float)) and not isinstance(nspo, bool)
             and nspo > 0 and nspo != float("inf") and nspo == nspo):
         die(f"{where}: ns_per_op {nspo!r} must be finite and positive")
+    # ── thp_req/thp_res/thp_req_applies schema (strict, fail-closed) ──
+    # g1_wild_judge compatibility: key order is legacy-retained and
+    # thp_req/thp_res/thp_hinted are always emitted; the appended
+    # thp_req_applies flag discriminates legacy vs new schema. These
+    # fields are generic schema checks, NOT the thp_config O2 oracle and
+    # NOT P316 scoring inputs.
+    if "thp_req_applies" not in data:
+        # Legacy schema (flag ABSENT): thp_req/thp_res must both be
+        # non-negative ints; no applicability is inferred.
+        if not (_nonneg_int(data["thp_req"]) and _nonneg_int(data["thp_res"])):
+            die(f"{where}: legacy thp_req={data['thp_req']!r}/thp_res={data['thp_res']!r} "
+                f"must be non-negative integers (bools excluded)")
+    else:
+        applies = data["thp_req_applies"]
+        if not isinstance(applies, bool):
+            die(f"{where}: thp_req_applies={applies!r} must be a bool")
+        # Explicit membership checks: applies=false requires thp_req/thp_res
+        # to be PRESENT keys (a missing key is absence, never JSON null).
+        for k in ("thp_req", "thp_res"):
+            if k not in data:
+                die(f"{where}: thp_req_applies present requires {k} to be "
+                    f"a PRESENT key (missing keys are never JSON null)")
+        req, res = data["thp_req"], data["thp_res"]
+        if applies is False:
+            # Not applied: req/res must both be JSON null.
+            if req is not None or res is not None:
+                die(f"{where}: thp_req_applies=false requires thp_req/thp_res "
+                    f"null, got {req!r}/{res!r}")
+        else:
+            # P316 judge arms are ONLY sefer/sefer_thp2/sefer_thp4/mi —
+            # never sefer_pool — so thp_req_applies=true is IMPOSSIBLE here
+            # and must be rejected outright (fail closed, before any
+            # req/res matching is even considered).
+            die(f"{where}: thp_req_applies=true is impossible for P316 arms "
+                f"(no sefer_pool arm exists); got {applies!r}")
     for k in ("peak_rss", "end_rss", "anon_huge_peak", "anon_huge_end",
-              "checksum", "pool_req", "pool_res", "thp_req", "thp_res",
+              "checksum", "pool_req", "pool_res",
               "thp_hinted", "user_ms", "kernel_ms", "faults"):
         if not _nonneg_int(data[k]):
             die(f"{where}: {k}={data[k]!r} must be a non-negative integer "

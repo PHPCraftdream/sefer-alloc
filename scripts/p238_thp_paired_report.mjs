@@ -21,6 +21,48 @@ const assert = (ok, message) => { if (!ok) throw new Error(`p238_thp_paired_repo
 const fmt = (n, d = 0) => n.toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d });
 const median = (xs) => { const s = [...xs].sort((a, b) => a - b); const m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
 const MiB = 1048576;
+// Pure helper validating the thp_req/thp_res/thp_req_applies field shape per arm/record.
+// New producer rows carry thp_req_applies: pool threshold arms true with a numeric
+// request (and a null response where no bench-internals readback exists; a numeric
+// response must equal the request), non-pool arms false with both fields null.
+// Legacy rows lack the flag: applicability is never inferred from its absence — only
+// the pre-existing numeric/request-label/equality gates are enforced there.
+const checkThp = (scope, id, { applies, req, res, expectReq = null, evidence = false }) => {
+  const at = (m) => `p238_thp_paired_report: ${scope} ${id}: ${m}`;
+  if (applies !== undefined) {
+    if (typeof applies !== 'boolean') throw new Error(at(`thp_req_applies must be a strict boolean when present, got ${String(applies)}`));
+    if (applies === false) {
+      if (!(req === null && res === null)) throw new Error(at('thp_req_applies false requires thp_req and thp_res both null'));
+      // a t1/t4/... threshold row must not pass as valid with a null request:
+      // no-numa threshold lack cannot be reported as a requested sweep
+      if (expectReq !== null) throw new Error(at(`thp_req_applies false cannot satisfy the requested threshold ${expectReq} (expected numeric thp_req)`));
+    }
+    if (applies === true) {
+      if (!Number.isInteger(req) || req < 0) throw new Error(at(`thp_req_applies true requires a nonnegative integer thp_req, got ${String(req)}`));
+      if (expectReq !== null && req !== expectReq) throw new Error(at(`thp_req ${req} differs from the expected threshold ${expectReq}`));
+      if (res === null) { if (evidence) throw new Error(at('threshold evidence requires a numeric thp_res; a missing readback is not accepted here')); }
+      else {
+        if (!Number.isInteger(res) || res < 0) throw new Error(at(`thp_res must be null or a nonnegative integer, got ${String(res)}`));
+        if (res !== req) throw new Error(at(`thp_res ${res} differs from thp_req ${req}`));
+      }
+      return;
+    }
+  }
+  // legacy row (flag absent): no applicability inference, existing gates only
+  if (evidence) {
+    if (!(Number.isInteger(req) && req >= 0)) throw new Error(at(`threshold evidence requires a nonnegative integer thp_req, got ${String(req)}`));
+    if (!(Number.isInteger(res) && res >= 0)) throw new Error(at(`threshold evidence requires a nonnegative integer thp_res, got ${String(res)}`));
+    if (req !== res) throw new Error(at(`thp_res ${res} differs from thp_req ${req}`));
+  } else {
+    if (req !== null && req !== undefined && !(Number.isInteger(req) && req >= 0)) throw new Error(at(`thp_req must be a nonnegative integer when present, got ${String(req)}`));
+    if (expectReq !== null && !(Number.isInteger(req) && req === expectReq)) throw new Error(at(`thp_req ${String(req)} differs from the expected threshold ${expectReq}`));
+    if (res !== null && res !== undefined) {
+      if (!Number.isInteger(res) || res < 0) throw new Error(at(`thp_res must be null or a nonnegative integer, got ${String(res)}`));
+      // archived legacy timing rows may carry thp_req = label with a placeholder
+      // thp_res = 0 (no readback); equality is not asserted for these rows.
+    }
+  }
+};
 const jsonl = (text) => text.split('\n').filter((l) => l.startsWith('{')).map((l) => JSON.parse(l));
 const gz = (name) => gunzipSync(readFileSync(new URL(name, perf))).toString('utf8');
 
@@ -36,6 +78,7 @@ for (const sc of SC) {
     assert(c.length === REPS && new Set(c.map((r) => r.rep)).size === REPS, `${sc} ${l}: expected ${REPS} distinct repetitions`);
     assert(c.every((r) => r.checksum === ck && r.seed === 1 && r.scale === 1 && r.ops === c[0].ops), `${sc} ${l}: workload identity differs`);
     assert(l === 'mi' ? c.every((r) => r.arm === 'mi') : l === 'ctl' ? c.every((r) => r.arm === 'sefer') : c.every((r) => r.arm === 'sefer_pool'), `${sc} ${l}: arm does not follow the label`);
+    for (const r of c) checkThp(sc, `${l} rep ${r.rep}`, { applies: r.thp_req_applies, req: r.thp_req, res: r.thp_res, expectReq: l.startsWith('t') && l !== 'mi' && /^t\d+$/.test(l) ? Number(l.slice(1)) : null });
   }
 }
 const quant = raw.every((r) => r.user_ms % 10 === 0 && r.kernel_ms % 10 === 0);
@@ -61,6 +104,7 @@ for (const sc of SC) {
 // mechanism evidence (R30-8): the counters build resolved the threshold and hinted the segments the policy says
 const E = {};
 for (const e of ev) {
+  checkThp(e.scenario, `${e.label} evidence`, { applies: e.thp_req_applies, req: e.thp_req, res: e.thp_res, expectReq: /^t\d+$/.test(e.label) ? Number(e.label.slice(1)) : null, evidence: true });
   assert(e.config_conflicts === 0, `${e.scenario} ${e.label}: config conflict`);
   assert(e.thp_res === Number(e.label.slice(1)) && e.thp_req === e.thp_res, `${e.scenario} ${e.label}: resolved threshold differs from the request`);
   (E[e.scenario] ??= {})[e.label] = e;

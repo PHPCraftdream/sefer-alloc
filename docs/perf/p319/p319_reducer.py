@@ -38,6 +38,16 @@ decision, they are never silently absorbed):
      line whose `thp_req`/`thp_res` are the parsed evidence), and every
      record's wait4 `ru_maxrss_kb` must be NONZERO (zero or missing means
      the rusage was never filled in — wait4 always reports a real peak).
+  E7 THP evidence (shared `p319_records.validate_thp_evidence`; fail-closed):
+     new-schema records carry a strict-bool `thp_req_applies` — False for
+     every g1/p313/empty record (those families consume NO THP evidence and
+     must carry thp_req/thp_res == null) and True ONLY for `config` (the only
+     P319 path using WJ_THP), with equal non-negative int thp_req/thp_res.
+     Legacy records with the field ABSENT are accepted ONLY under the prior
+     schema (g1/p313/empty unchanged; legacy config requires numeric
+     req/res with req == res). An explicitly PRESENT JSON null is NOT
+     legacy: it fails strict-bool validation, and the outer req/res of
+     every family are validated (never zeroed for non-config records).
 
 Statistics: per (family, cell) paired per-REPETITION observations. Within a
 rep, an arm's value is the mean over ALL six permutation slots of that rep
@@ -105,8 +115,9 @@ import re
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from p319_records import (ARMS, PERMUTATIONS, build_record, dumps,  # noqa: E402
-                          empty_perm_schedule, validate_stdout)
+from p319_records import (ARMS, LEGACY_APPLIES, PERMUTATIONS, build_record,  # noqa: E402
+                          dumps, empty_perm_schedule, thp_fields,
+                          validate_stdout, validate_thp_evidence)
 
 # ── hard-coded criteria ─────────────────────────────────────────────────────
 X125_AMD = 0.80
@@ -428,6 +439,19 @@ def enforce(raw_recs, idx, expect_map, manifest):
         except ValueError as e:
             problems.append(("stdout-schema", ln, rec.get("family"),
                              str(e)))
+        # THP evidence rule (new schema: strict `thp_req_applies`; legacy
+        # records with the field ABSENT are accepted only under the prior
+        # schema; an explicitly PRESENT JSON null fails strict-bool). The
+        # outer req/res are validated for EVERY family: for config they are
+        # the duplicated oracle fields, for g1/p313/empty the new schema
+        # requires them null — a non-null outer req/res on a non-config
+        # record is NOT zeroed away before validation (fail-closed).
+        fam_thp = rec.get("family")
+        applies, req_e, res_e = thp_fields(rec)
+        try:
+            validate_thp_evidence(fam_thp, applies, req_e, res_e)
+        except ValueError as e:
+            problems.append(("thp-evidence", ln, fam_thp, str(e)))
         # g1: the judge-reported peak_rss in the child JSON is the RSS
         # evidence for C4 — zero/missing is invalid EVEN when the driver's
         # wait4 ru_maxrss is positive (the two are independent sources).
@@ -713,6 +737,45 @@ def decide(raw_path, vendor, machine_path=None, manifest_path=None,
                         f"config {arm}: record thp_req={m[4]} "
                         f"thp_res={m[5]} != child JSON thp_req={jreq} "
                         f"thp_res={jres} (record/JSON drift)")
+                # THP evidence rule (new schema strict applies; legacy
+                # accepted only with numeric req==res; PRESENT null fails
+                # strict-bool — absence vs null are never conflated)
+                # — fail-closed.
+                applies = thp_fields(rec)[0]
+                try:
+                    validate_thp_evidence("config", applies, m[4], m[5])
+                except ValueError as e:
+                    o2_ok = False
+                    o2_notes.append(f"config {arm}: thp evidence invalid: "
+                                    f"{e}")
+                    continue
+                # Zero-trust flag agreement: the OUTER record's
+                # thp_req_applies and the CHILD stdout's flag must describe
+                # the SAME schema — outer true requires the child flag to
+                # be strictly present-and-true, and a legacy outer record
+                # (flag ABSENT) requires the child stdout to be legacy too
+                # (flag ABSENT). Any present/null/false child flag under a
+                # true outer flag, or a new-schema child flag under a
+                # legacy outer record, is record/JSON schema drift —
+                # flagged, never accepted. (A PRESENT null/false child flag
+                # is already rejected by validate_stdout above; the check
+                # below closes the outer-vs-child drift hole.)
+                cj_flag = cj["thp_req_applies"] \
+                    if "thp_req_applies" in cj else LEGACY_APPLIES
+                if applies is True and cj_flag is not True:
+                    o2_ok = False
+                    o2_notes.append(
+                        f"config {arm}: outer thp_req_applies=true but "
+                        f"child stdout flag is "
+                        f"{'ABSENT (legacy child)' if cj_flag is LEGACY_APPLIES else cj_flag!r} "
+                        f"(record/JSON schema drift)")
+                elif applies is LEGACY_APPLIES \
+                        and cj_flag is not LEGACY_APPLIES:
+                    o2_ok = False
+                    o2_notes.append(
+                        f"config {arm}: legacy outer record (no "
+                        f"thp_req_applies) but child stdout carries flag "
+                        f"{cj_flag!r} (record/JSON schema drift)")
                 seen_arms[arm] = (m[4], m[5])
     for arm in ("base", "lever"):
         req, res = seen_arms.get(arm, (None, None))
@@ -801,6 +864,7 @@ def selftest():
         "config_base": SHA_B, "config_lever": SHA_L}
 
     from types import SimpleNamespace
+    _OMIT = object()  # "field not written" — distinct from JSON null
 
     def mk_ru(rss_kb):
         """A wait4 rusage stand-in with REAL nonzero magnitudes — the
@@ -811,7 +875,12 @@ def selftest():
 
     def perf_row(family, cell, rep, perm, arm, ns, ah, cs, sha, rss=12000,
                  bad_thp=False, extra_line=False, zero_peak=False,
-                 wall_ns=1000, null_sefer=False):
+                 wall_ns=1000, null_sefer=False, applies=False,
+                 applies_extra=None, stdout_applies=_OMIT, stdout_thp=_OMIT):
+        # `stdout_applies`/`stdout_thp`: when stdout_applies is _OMIT the
+        # child stdout carries NO thp_req_applies flag (legacy stdout);
+        # otherwise the flag is embedded and thp_req/thp_res are written
+        # as `stdout_thp` (None = JSON null, the compliant new g1 shape).
         # pos mirrors the REAL driver: the arm's index inside the permutation
         pos = PERMUTATIONS[perm].index(arm)
         bins = {"base": "/x/judge_base", "lever": "/x/judge_lever",
@@ -825,6 +894,17 @@ def selftest():
                 "scale": 1, "ops": 1000000, "ns_per_op": ns,
                 "peak_rss": 0 if zero_peak else rss, "end_rss": rss - 128,
                 "checksum": cs, "anon_huge_peak": ah, "anon_huge_end": ah})
+            if stdout_applies is not _OMIT:
+                # New-schema g1 stdout: flag present + req/res (null or the
+                # explicitly supplied `stdout_thp` pair).
+                stdout = json.dumps({
+                    "scenario": cell.split("@", 1)[0], "arm": arm, "seed": 1,
+                    "scale": 1, "ops": 1000000, "ns_per_op": ns,
+                    "peak_rss": 0 if zero_peak else rss, "end_rss": rss - 128,
+                    "checksum": cs, "anon_huge_peak": ah, "anon_huge_end": ah,
+                    "thp_req_applies": stdout_applies,
+                    "thp_req": stdout_thp if stdout_thp is not _OMIT else None,
+                    "thp_res": stdout_thp if stdout_thp is not _OMIT else None})
             if extra_line:
                 stdout += "\nSECOND LINE: must be rejected"
         else:
@@ -878,7 +958,14 @@ def selftest():
                 "thp_config": "always [madvise] never" if bad_thp else None})
         return build_record(
             family, arm, cell, rep, perm, pos, bins[arm], sha, wall_ns, 0,
-            ru=mk_ru(rss), child_stdout=stdout)
+            ru=mk_ru(rss), child_stdout=stdout,
+            extra=dict(applies_extra) if applies_extra
+            else ({"thp_req_applies": applies}
+                  if applies
+                  # New schema (matches the real driver): nonconfig rows carry
+                  # applies false WITH explicit outer thp_req/thp_res null.
+                  else {"thp_req_applies": applies,
+                        "thp_req": None, "thp_res": None}))
 
     def fixture(violate=False, oracle_fail=False, checksum_flip=False,
                 drop_perm=False, duplicate=False, drop_arm=False,
@@ -886,7 +973,12 @@ def selftest():
                 bad_thp=False, zero_ru=False, extra_line=False,
                 zero_peak=False, zero_ns=False, no_wall=False,
                 no_wall_one=False, json_thp_drift=False,
-                null_sefer=False):
+                null_sefer=False, bad_applies=False, g1_applies_true=False,
+                config_applies_false=False, null_applies=False,
+                g1_stdout_new=False, g1_stdout_thp_numeric=False,
+                config_applies_null=False,
+                config_child_flag_absent=False, config_child_flag_null=False,
+                config_child_flag_false=False):
         rows = []
         cells = [("g1", f"{c}@1", c) for c in G1_CELLS] \
             + [("p313", c, c) for c in P313_TIMED_CELLS]
@@ -924,7 +1016,26 @@ def selftest():
                             rss=rss, bad_thp=bad_thp,
                             extra_line=extra_line, zero_peak=zero_peak,
                             wall_ns=None if no_wall else 1000,
-                            null_sefer=null_sefer)))
+                            null_sefer=null_sefer,
+                            # zero-trust negatives: PRESENT null applies on
+                            # one g1 row (fails strict bool, unlike absence)
+                            applies_extra={"thp_req_applies": None}
+                            if (null_applies and family == "g1" and rep == 1
+                                and perm == 0 and arm == "base")
+                            else {"thp_req_applies": "yes"}
+                            if (bad_applies and family == "g1" and rep == 1
+                                and perm == 0 and arm == "base") else None,
+                            # new-schema g1 stdout flag: false + null req/res
+                            # (accepted) or false + numeric req/res (rejected)
+                            stdout_applies=False
+                            if (family == "g1" and rep == 1 and perm == 0
+                                and arm == "base"
+                                and (g1_stdout_new or g1_stdout_thp_numeric))
+                            else _OMIT,
+                            stdout_thp=1 if g1_stdout_thp_numeric else _OMIT,
+                            applies=True if (g1_applies_true and family == "g1"
+                                             and rep == 1 and perm == 0
+                                             and arm == "base") else False)))
                         if duplicate and arm == "base" and perm == 0 \
                                 and rep == 1:
                             rows.append(rows[-1])
@@ -956,20 +1067,48 @@ def selftest():
                 # around the single JSON line; thp_req/thp_res are parsed
                 # from the JSON line specifically.
                 json_res = 0 if (json_thp_drift and arm == "lever") else res
+                # Zero-trust child flag (new schema): the COMPLIANT fixture
+                # child carries thp_req_applies=true (matching the outer
+                # true). The negative-control kwargs below put the lever
+                # arm's child into a flag state that must be flagged by O2
+                # (schema drift) or rejected by validate_stdout (null/false
+                # are never legal child-flag values on config).
+                child_flag = True
+                child_flag_present = True
+                if arm == "lever":
+                    if config_child_flag_absent:
+                        child_flag_present = False
+                    elif config_child_flag_null:
+                        child_flag = None
+                    elif config_child_flag_false:
+                        child_flag = False
+                cj_obj = {"scenario": "grow1k", "arm": "sefer_pool",
+                          "seed": 1, "scale": 1, "ops": 1000,
+                          "ns_per_op": 1.0, "peak_rss": 9000,
+                          "end_rss": 8800, "checksum": 1,
+                          "thp_req": 1, "thp_res": json_res}
+                if child_flag_present:
+                    cj_obj["thp_req_applies"] = child_flag
                 stdout = (
                     "RESULT pool_req=4\nRESULT pool_res=16384\n"
-                    + json.dumps({
-                        "scenario": "grow1k", "arm": "sefer_pool", "seed": 1,
-                        "scale": 1, "ops": 1000, "ns_per_op": 1.0,
-                        "peak_rss": 9000, "end_rss": 8800, "checksum": 1,
-                        "thp_req": 1, "thp_res": json_res})
+                    + json.dumps(cj_obj)
                     + "\nRESULT user_ms=0\nRESULT faults=0")
                 # json_thp_drift: the RECORD still claims thp_res == res
                 # while the child JSON says 0 — O2 must flag the drift.
+                cfg_extra = {"thp_req_applies": True,
+                             "thp_req": 1, "thp_res": res}
+                if config_applies_false and arm == "lever":
+                    # negative control: config must carry applies TRUE
+                    cfg_extra["thp_req_applies"] = False
+                    cfg_extra["thp_req"] = None
+                    cfg_extra["thp_res"] = None
+                if config_applies_null and arm == "lever":
+                    # zero-trust negative control: PRESENT JSON null is not
+                    # legacy absence — it must fail strict bool
+                    cfg_extra["thp_req_applies"] = None
                 rows.append(dumps(build_record(
                     "config", arm, "config-probe", 1, 0, 0, bin_, sha, 0, 0,
-                    ru=mk_ru(9000), child_stdout=stdout,
-                    extra={"thp_req": 1, "thp_res": res})))
+                    ru=mk_ru(9000), child_stdout=stdout, extra=cfg_extra)))
         return "\n".join(rows) + "\n"
 
     def run(text, expect=EXPECT, manifest=None):
@@ -1333,6 +1472,224 @@ def selftest():
         check("mi-arm null sefer_stats accepted",
               not any(p[0] == "stdout-schema" and "sefer_stats" in str(p)
                       for p in probs_ok))
+        # ── THP evidence (thp_req_applies) positive/negative fixtures ──
+        # positive: the compliant fixture IS the new schema (strict bool
+        # applies false on g1/p313/empty, true + equal ints on config).
+        check("new-schema compliant fixture: zero thp-evidence problems",
+              not any(p[0] == "thp-evidence" for p in probs_ok))
+        check("non-bool thp_req_applies rejected",
+              any(p[0] == "thp-evidence" and "strict bool" in str(p)
+                  for p in run(fixture(bad_applies=True))))
+        check("g1 thp_req_applies=true rejected",
+              any(p[0] == "thp-evidence" and "must be false" in str(p)
+                  for p in run(fixture(g1_applies_true=True))))
+        probs_caf = run(fixture(config_applies_false=True))
+        check("config thp_req_applies=false rejected (enforcement)",
+              any(p[0] == "thp-evidence" and "must be true" in str(p)
+                  for p in probs_caf))
+        _, viol_caf, _, _ = decide(write_fix(fixture(config_applies_false=True)),
+                                   "amd", expect_spec=EXPECT,
+                                   manifest_path=man)
+        check("config thp_req_applies=false flagged (O2)",
+              any(v.startswith("O2") for v in viol_caf))
+        # legacy record (field absent): g1/p313/empty accepted with the old
+        # schema; legacy config accepted with numeric req==res. The config
+        # CHILD stdout is made legacy too — the thp_req_applies flag is
+        # removed from its JSON line — so the outer record flag and the
+        # child JSON flag describe the SAME (legacy) schema; a stripped
+        # outer flag over a new-schema child stdout is separately proven
+        # to be O2 schema drift ("legacy outer with new-schema child").
+        legacy_rows = []
+        for l in fixture().splitlines():
+            r = json.loads(l)
+            r.pop("thp_req_applies", None)  # legacy: field absent
+            if r.get("family") == "config":
+                lines_ = [x for x in (r.get("child_stdout") or "").splitlines()
+                          if x.strip()]
+                for i, x in enumerate(lines_):
+                    xs = x.strip()
+                    if xs.startswith("{"):
+                        cj = json.loads(xs)
+                        cj.pop("thp_req_applies", None)  # legacy: child too
+                        lines_[i] = json.dumps(cj)
+                r["child_stdout"] = "\n".join(lines_)
+            legacy_rows.append(dumps(r))
+        check("legacy records (field absent) accepted under prior schema",
+              not any(p[0] == "thp-evidence"
+                      for p in run("\n".join(legacy_rows) + "\n")))
+        # legacy config with UNequal req/res must fail closed.
+        legacy_bad = []
+        for l in legacy_rows:
+            r = json.loads(l)
+            if r.get("family") == "config" and r.get("arm") == "lever":
+                r["thp_res"] = 0
+            legacy_bad.append(dumps(r))
+        check("legacy config req != res rejected",
+              any(p[0] == "thp-evidence" and "!=" in str(p)
+                  for p in run("\n".join(legacy_bad) + "\n")))
+        # a non-config record that wrongly carries THP req/res with applies
+        # false must be rejected (applies false => req/res both null).
+        thp_on_g1 = [json.loads(l) for l in fixture().splitlines()]
+        for r in thp_on_g1:
+            if r.get("family") == "g1" and r.get("arm") == "base":
+                r["thp_req"] = 1
+                r["thp_res"] = 1
+                break
+        check("g1 thp_req/thp_res with applies=false rejected",
+              any(p[0] == "thp-evidence" and "null" in str(p)
+                  for p in run("\n".join(dumps(r) for r in thp_on_g1)
+                               + "\n")))
+        # new-schema nonconfig wrappers MUST carry explicit outer
+        # thp_req/thp_res JSON null alongside applies false — a record whose
+        # req/res are ABSENT (MISSING_FIELD sentinel) fails closed, while
+        # the compliant false/null/null wrapper passes through the FULL
+        # reducer (parse + enforce + no thp-evidence problems).
+        absent_req = []
+        for l in fixture().splitlines():
+            r = json.loads(l)
+            if r.get("family") == "g1" and r.get("arm") == "base" \
+                    and r.get("thp_req_applies") is False:
+                del r["thp_req"]
+                del r["thp_res"]
+            absent_req.append(dumps(r))
+        check("nonconfig applies=false with ABSENT req/res rejected",
+              any(p[0] == "thp-evidence" and "PRESENT JSON null" in str(p)
+                  for p in run("\n".join(absent_req) + "\n")))
+        check("new-schema false/null/null wrapper accepted end-to-end",
+              all("thp_req" in r and "thp_res" in r
+                  and r["thp_req"] is None and r["thp_res"] is None
+                  and r["thp_req_applies"] is False
+                  for r in (json.loads(l)
+                            for l in fixture().splitlines()
+                            if json.loads(l).get("family") != "config"
+                            and json.loads(l).get("family") != "empty"))
+              and not any(p[0] == "thp-evidence" for p in probs_ok))
+        # ── zero-trust: field PRESENCE vs JSON null are distinct ──
+        # 1. an explicitly PRESENT null thp_req_applies is NOT legacy: it
+        #    must fail strict-bool validation.
+        check("present-null thp_req_applies rejected (strict bool)",
+              any(p[0] == "thp-evidence" and "strict bool" in str(p)
+                  for p in run(fixture(null_applies=True))))
+        # 2. field ABSENT (the sentinel, not null) is still accepted as
+        #    legacy — already proven by "legacy records (field absent)
+        #    accepted under prior schema" above, re-asserted here against
+        #    the null fixture for contrast.
+        check("field absence (not null) accepted as legacy",
+              not any(p[0] == "thp-evidence" for p in probs_ok)
+              and "thp_req_applies" not in json.loads(legacy_rows[0]))
+        # explicit new-schema presence on a fresh fixture: the g1/base
+        # record must still carry a strict-bool thp_req_applies (absence
+        # above applies ONLY to the stripped legacy_rows).
+        fresh_g1 = next(json.loads(l) for l in fixture().splitlines()
+                        if json.loads(l).get("family") == "g1"
+                        and json.loads(l).get("arm") == "base")
+        check("fresh fixture g1/base carries thp_req_applies",
+              fresh_g1.get("thp_req_applies") is False)
+        # 3. config flag false AND null are both rejected (false existing
+        #    check above; null here — enforcement + O2).
+        probs_cnull = run(fixture(config_applies_null=True))
+        check("config thp_req_applies=null rejected (strict bool)",
+              any(p[0] == "thp-evidence" and "strict bool" in str(p)
+                  for p in probs_cnull))
+        _, viol_cnull, _, _ = decide(write_fix(fixture(config_applies_null=True)),
+                                     "amd", expect_spec=EXPECT,
+                                     manifest_path=man)
+        check("config thp_req_applies=null flagged (O2)",
+              any(v.startswith("O2") for v in viol_cnull))
+        # 3b. record/JSON schema-drift controls (O2 flag agreement): the
+        #     OUTER record flag and the CHILD stdout flag must describe the
+        #     SAME schema — outer true requires the child flag strictly
+        #     present-and-true; a legacy outer record requires a legacy
+        #     child (flag absent). Drift is flagged, never accepted.
+        _, viol_cna, _, _ = decide(
+            write_fix(fixture(config_child_flag_absent=True)), "amd",
+            expect_spec=EXPECT, manifest_path=man)
+        check("outer true with LEGACY child (flag absent) flagged (O2 drift)",
+              any(v.startswith("O2") for v in viol_cna))
+        probs_csn = run(fixture(config_child_flag_null=True))
+        check("config child PRESENT-null thp_req_applies rejected (strict bool)",
+              any(p[0] == "stdout-schema" and "thp_req_applies" in str(p)
+                  for p in probs_csn))
+        _, viol_csn, _, _ = decide(
+            write_fix(fixture(config_child_flag_null=True)), "amd",
+            expect_spec=EXPECT, manifest_path=man)
+        check("config child present-null flag flagged (O2)",
+              any(v.startswith("O2") for v in viol_csn))
+        probs_csf = run(fixture(config_child_flag_false=True))
+        check("config child flag=false rejected (outer true, must be true)",
+              any(p[0] == "stdout-schema" and "must be true" in str(p)
+                  for p in probs_csf))
+        # absent-vs-present mismatch the OTHER way: a LEGACY outer config
+        # record (field absent) over a NEW-schema child stdout (flag true)
+        # is the same drift mirrored — flagged by O2, never accepted.
+        legacy_outer_new_child = []
+        for l in fixture().splitlines():
+            r = json.loads(l)
+            if r.get("family") == "config":
+                r.pop("thp_req_applies", None)  # legacy outer record
+                legacy_outer_new_child.append(dumps(r))
+            else:
+                legacy_outer_new_child.append(l)
+        _, viol_lonc, _, _ = decide(
+            write_fix("\n".join(legacy_outer_new_child) + "\n"), "amd",
+            expect_spec=EXPECT, manifest_path=man)
+        check("legacy outer with new-schema child flagged (O2 drift)",
+              any(v.startswith("O2") for v in viol_lonc))
+        # 4. new-schema g1 stdout: flag false + PRESENT null thp_req/thp_res
+        #    accepted; flag false + numeric req/res rejected (fail-closed).
+        probs_gnew = run(fixture(g1_stdout_new=True))
+        check("new g1 stdout (flag false + null req/res) accepted",
+              not any(p[0] in ("stdout-schema", "thp-evidence")
+                      for p in probs_gnew))
+        check("new g1 stdout (flag false + numeric req/res) rejected",
+              any(p[0] == "stdout-schema" and "thp_req" in str(p)
+                  for p in run(fixture(g1_stdout_thp_numeric=True))))
+        # 5. explicit JSON null thp_req_applies on p313/empty stdout is
+        #    rejected: presence requires the STRICT bool false (never null)
+        #    — the g1-branch strict rule covers all three families.
+        for nfam in ("p313", "empty"):
+            nrec = next(json.loads(l) for l in fixture().splitlines()
+                        if json.loads(l).get("family") == nfam)
+            nout = json.loads(nrec["child_stdout"])
+            nout["thp_req_applies"] = None
+            try:
+                validate_stdout(nfam, json.dumps(nout))
+                nnull_ok = False
+            except ValueError:
+                nnull_ok = True
+            check(f"{nfam} stdout explicit-null thp_req_applies rejected",
+                  nnull_ok)
+        # 6. common strict block for g1/p313/empty: a PRESENT flag false
+        #    requires thp_req/thp_res BOTH PRESENT JSON null — positive
+        #    (false + null/null accepted) and negative (one field missing,
+        #    or one field numeric, rejected) fixtures for p313/empty.
+        for nfam in ("p313", "empty"):
+            nrec = next(json.loads(l) for l in fixture().splitlines()
+                        if json.loads(l).get("family") == nfam)
+            nout = json.loads(nrec["child_stdout"])
+            nout["thp_req_applies"] = False
+            nout["thp_req"] = None
+            nout["thp_res"] = None
+            try:
+                validate_stdout(nfam, json.dumps(nout))
+                pos_ok = True
+            except ValueError:
+                pos_ok = False
+            check(f"{nfam} stdout present false + null req/res accepted",
+                  pos_ok)
+            for bad_mode in ("missing", "numeric"):
+                bout = json.loads(json.dumps(nout))
+                if bad_mode == "missing":
+                    del bout["thp_res"]
+                else:
+                    bout["thp_res"] = 0
+                try:
+                    validate_stdout(nfam, json.dumps(bout))
+                    neg_ok = False
+                except ValueError:
+                    neg_ok = True
+                check(f"{nfam} stdout false + {bad_mode} thp_res rejected",
+                      neg_ok)
         # a hash required by --expect but absent from the manifest: error
         probs_hm = run(fixture(), manifest={"judge_base": SHA_B,
                                             "empty_mi": SHA_M})

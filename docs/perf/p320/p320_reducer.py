@@ -1161,31 +1161,56 @@ def check(timed_path, profile_path, folded_dir, reports_dir, report_path,
 # extras) — the selftest positive fixture carries ALL of these so the
 # nine-key toy fixture is gone for good.
 FIXTURE_JUDGE_EXTRAS = {
-    "pool_req": 4, "pool_res": 4, "thp_req": 0, "thp_res": 0,
-    "thp_hinted": 0, "anon_huge_peak": 0, "anon_huge_end": 0,
+    "pool_req": 4, "pool_res": 4,
+    # New-format THP fields (enabled.rs line 698): applies=false and
+    # req/res JSON null on ALL P320 records (sefer/mi arms only).
+    "thp_req": None, "thp_res": None, "thp_hinted": 0,
+    "thp_req_applies": False,
+    "anon_huge_peak": 0, "anon_huge_end": 0,
     "user_ms": 1.5, "kernel_ms": 0.25, "faults": 100,
     "lane_second_chance": 7,       # cfg-gated extra: allowed, preserved
     "wall_ns": 12345678,           # cfg-gated extra (WJ_PROF)
 }
-# Repo-root source of truth for the reusable full-source fixture validation.
-JUDGE_SOURCE_REL = os.path.join("..", "..", "..", "examples",
-                                "g1_wild_judge", "enabled.rs")
+# Repo-root source of truth for the reusable full-source fixture validation:
+# the judge entry module PLUS every producer module it pulls in with
+# `#[path = "file.rs"]` (currently thp_request.rs, which emits pool_req,
+# pool_res, thp_req, thp_res, thp_hinted and thp_req_applies — keys that
+# enabled.rs itself does NOT emit), discovered transitively so the module
+# set is derived from the source, never hand-listed.
+JUDGE_SOURCE_DIR_REL = os.path.join("..", "..", "..", "examples",
+                                    "g1_wild_judge")
+JUDGE_SOURCE_ENTRY = "enabled.rs"
+_PATH_MOD_RE = re.compile(r'#\[path\s*=\s*"([^"]+)"\]')
 _JUDGE_SRC_KEY_RE = re.compile(r'\\"([A-Za-z0-9_]+)\\":')
 
 
-def judge_source_keys(src_path=None):
-    """Reusable full-source fixture validation: read the ACTUAL emit in
-    examples/g1_wild_judge/enabled.rs (the format-string lines 814-836 and
-    the final println! at line 980) and return every `\"key\":` it can
-    emit. The selftest asserts the mandatory subset and every fixture
-    fixture key appear in the real source, so the fixture can never drift
-    away from the judge's stdout contract."""
-    if src_path is None:
-        src_path = os.path.normpath(os.path.join(
-            os.path.dirname(os.path.abspath(__file__)), JUDGE_SOURCE_REL))
-    with open(src_path, "r", encoding="utf8") as f:
-        text = f.read()
-    return set(_JUDGE_SRC_KEY_RE.findall(text))
+def judge_source_keys(src_dir=None):
+    """Reusable full-source fixture validation: read the ACTUAL emit of the
+    judge producer sources — examples/g1_wild_judge/enabled.rs (entry;
+    format-string lines ~814-836 and the final println!) PLUS every module
+    included via `#[path = "file.rs"] mod ...;`, transitively (currently
+    thp_request.rs). Return every `\"key\":` any of them can emit. The
+    selftest asserts the mandatory subset and every fixture key appear in
+    the union, so the fixture can never drift away from the judge's stdout
+    contract — and deleting a mandatory key from EITHER producer file turns
+    the selftest red."""
+    if src_dir is None:
+        src_dir = os.path.normpath(os.path.join(
+            os.path.dirname(os.path.abspath(__file__)), JUDGE_SOURCE_DIR_REL))
+    texts = {}
+    queue = [JUDGE_SOURCE_ENTRY]
+    while queue:
+        name = queue.pop()
+        if name in texts:
+            continue
+        with open(os.path.join(src_dir, name), "r", encoding="utf8") as f:
+            text = f.read()
+        texts[name] = text
+        queue.extend(_PATH_MOD_RE.findall(text))
+    keys = set()
+    for text in texts.values():
+        keys.update(_JUDGE_SRC_KEY_RE.findall(text))
+    return keys
 
 
 def _fixture_machine(sampling="yes"):
@@ -1393,15 +1418,80 @@ def selftest():
         "mandatory judge keys must appear in the real emit source"
     assert set(FIXTURE_JUDGE_EXTRAS) <= src_keys, \
         "fixture extras must appear in the real emit source (enabled.rs " \
-        "lines 814-836/980)"
+        "plus its #[path] producer modules, e.g. thp_request.rs)"
     assert {"scenario", "arm", "seed", "scale", "ops", "ns_per_op",
             "peak_rss", "end_rss", "checksum", "pool_req", "pool_res",
-            "thp_req", "thp_res", "thp_hinted", "anon_huge_peak",
-            "anon_huge_end", "user_ms", "kernel_ms", "faults",
-            "lane_second_chance", "wall_ns"} <= src_keys
+            "thp_req", "thp_res", "thp_hinted", "thp_req_applies",
+            "anon_huge_peak", "anon_huge_end", "user_ms", "kernel_ms",
+            "faults", "lane_second_chance", "wall_ns"} <= src_keys
+    assert "thp_req_applies" in src_keys, \
+        "the key-extraction census must see thp_req_applies as emitted " \
+        "from the actual source (thp_request.rs)"
+    # Negative control: deleting a mandatory key from BOTH producer files
+    # (simulated by stripping it from the thp_request.rs AND enabled.rs
+    # texts and re-running the same regex pipeline) must leave the
+    # mandatory subset unmet — i.e. the selftest would go red.
+    def _strip_key(txt, key):
+        # Simulated deletion: applied to EVERY producer text. A file that
+        # never emitted the key simply stays a no-op contributor.
+        out = txt.replace(f'\\"{key}\\":', '\\"_removed\\":')
+        assert key not in _JUDGE_SRC_KEY_RE.findall(out), \
+            f"key {key} survived the simulated deletion"
+        return out
+    thp_txt = open(os.path.normpath(os.path.join(
+        os.path.dirname(os.path.abspath(__file__)), JUDGE_SOURCE_DIR_REL,
+        "thp_request.rs")), "r", encoding="utf8").read()
+    enabled_txt = open(os.path.normpath(os.path.join(
+        os.path.dirname(os.path.abspath(__file__)), JUDGE_SOURCE_DIR_REL,
+        "enabled.rs")), "r", encoding="utf8").read()
+    stripped_keys = set(_JUDGE_SRC_KEY_RE.findall(
+        _strip_key(thp_txt, "thp_req_applies"))) | set(
+        _JUDGE_SRC_KEY_RE.findall(_strip_key(enabled_txt, "thp_req_applies")))
+    assert "thp_req_applies" not in stripped_keys and \
+        {"thp_req", "pool_req", "pool_res"} <= stripped_keys, \
+        "deleting thp_req_applies from BOTH thp_request.rs and " \
+        "enabled.rs must leave the mandatory key subset unmet " \
+        "(selftest must be red)"
     print("p320_reducer selftest ok: fixture keys validated against the "
-          "actual emit source examples/g1_wild_judge/enabled.rs "
-          f"({len(src_keys)} emit keys read)")
+          "actual emit source examples/g1_wild_judge/enabled.rs + "
+          "#[path] modules (thp_request.rs); "
+          f"{len(src_keys)} emit keys read, incl. thp_req_applies; "
+          "simulated deletion from BOTH thp_request.rs and enabled.rs "
+          "breaks the subset")
+
+    # ── shared THP cross-field rule on the ACTUAL child record path ────────
+    # validate_records (the reducer's child record path) calls
+    # p320_driver.validate_judge_data, so the same rule is exercised here.
+    thp_rec = {"scenario": "grow64", "arm": "sefer", "seed": 1,
+               "scale": 1.0, "ops": 1000, "ns_per_op": 10.0,
+               "peak_rss": 8, "end_rss": 4, "checksum": 7}
+    thp_new = dict(thp_rec, thp_req=None, thp_res=None,
+                   thp_hinted=0, thp_req_applies=False)
+    p320_driver.validate_judge_data(thp_new, thp_rec, "selftest-thp-new")
+    print("p320_reducer selftest ok: new-format THP record (applies=false, "
+          "req/res JSON null) accepted")
+    thp_legacy = dict(thp_rec, thp_req=0, thp_res=0, thp_hinted=0)
+    p320_driver.validate_judge_data(thp_legacy, thp_rec,
+                                    "selftest-thp-legacy")
+    print("p320_reducer selftest ok: legacy THP record (flag absent, "
+          "numeric req/res incl. zeros) accepted, not a threshold "
+          "application")
+
+    def thp_neg(name, data2):
+        try:
+            p320_driver.validate_judge_data(data2, thp_rec, name)
+        except SystemExit as e:
+            print(f"p320_reducer selftest ok: {name} rejected "
+                  f"({str(e).splitlines()[0][:60]})")
+            return
+        raise SystemExit(f"p320_reducer selftest: {name} was NOT rejected")
+
+    thp_neg("thp applies=false with numeric req/res",
+            dict(thp_new, thp_req=0, thp_res=0))
+    thp_neg("thp applies=true on P320 arm",
+            dict(thp_new, thp_req_applies=True))
+    thp_neg("thp applies=1 (not strict bool)",
+            dict(thp_new, thp_req_applies=1))
 
     # ── FULL positive pipeline: identity + validation + checksums + reduce ──
     d = tempfile.mkdtemp(prefix="p320_selftest_")
