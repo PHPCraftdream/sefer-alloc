@@ -46,9 +46,8 @@ impl AdviceEvent {
     /// `large-cache-idle-release` mirror feature: with the feature off these
     /// constants, the tagged constructors and the tagged decoder branch do
     /// not exist, and the encoding is the original version-1 layout.
-    /// Only causes `0..=4` (`AdviceReleaseCause::UNSPECIFIED..=TRIM`) are
-    /// valid; reserved tags `5..=7` are rejected by the constructors and the
-    /// decoder alike.
+    /// Only the five `AdviceReleaseCause` values `0..=4` are valid; reserved
+    /// tags `5..=7` are rejected by the constructors and the decoder alike.
     #[cfg(feature = "large-cache-idle-release")]
     pub const RELEASE_CAUSE_SHIFT: u32 = 12;
     #[cfg(feature = "large-cache-idle-release")]
