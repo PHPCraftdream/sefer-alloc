@@ -9,16 +9,16 @@
     feature = "alloc-decommit",
     not(feature = "numa-aware")
 ))]
-const THP_ARMS_AVAILABLE: bool = true;
+pub(super) const THP_ARMS_AVAILABLE: bool = true;
 #[cfg(any(
     not(feature = "internals"),
     not(feature = "alloc-decommit"),
     feature = "numa-aware"
 ))]
-const THP_ARMS_AVAILABLE: bool = false;
+pub(super) const THP_ARMS_AVAILABLE: bool = false;
 /// Explicit exit code 2 for THP-arm unavailability / verification failure
 /// (never a fallback or an unverified run).
-fn thp_die(msg: &str) -> ! {
+pub(super) fn thp_die(msg: &str) -> ! {
     eprintln!("g1_wild_judge: error: {msg}");
     std::process::exit(2);
 }
@@ -27,7 +27,7 @@ fn thp_die(msg: &str) -> ! {
 /// see `idle_diag.rs`. A plain `cfg!` value so every row compiles; the
 /// arm (in `arm.rs`) and both idle scenarios (in `idle_diag::begin`) fail
 /// closed with exit code 2 BEFORE the workload when it does not hold.
-const IDLE_ARMS_AVAILABLE: bool = cfg!(all(
+pub(super) const IDLE_ARMS_AVAILABLE: bool = cfg!(all(
     feature = "internals",
     feature = "bench-internals",
     feature = "alloc-decommit",
