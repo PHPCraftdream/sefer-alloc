@@ -1,0 +1,8 @@
+kind: small
+scenario: regrow
+git HEAD: 11a212aac2da092eb70724e5d06e8e1f4ce132b9
+rustc: rustc 1.100.1 (20ddd0171 2026-11-25)
+kernel: Linux 7.0.0-1020-azure x86_64 GNU/Linux
+cpu: AMD EPYC 9V45 96-Core Processor (4 logical cores)
+MemTotal: MemTotal:       16366636 kB
+Cargo.lock SHA-256: d597de5f6af6a93a327f9b7b1ff633fcf2ca409684a1ae94872fd8511ea673f4  Cargo.lock
