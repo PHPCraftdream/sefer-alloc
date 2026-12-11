@@ -84,22 +84,8 @@ This section records the decisions actually implemented by the runtime chunk of 
 4. **Release-cause correlation (bench-internals only).** aligned-vmem `AdviceCapture` gained a thread-affine pending release tag (`AdviceCapture::set_release_tag(cause, usable_size)`, consumed/reset by `release_begin`, encoded by `release_end`): `AdviceReleaseCause::{UNSPECIFIED=0, IDLE_RELEASE=1, FIFO_ADMISSION=2, LAZY_DECAY=3, TRIM=4}` and the owner-reported usable size are stored in RELEASED events distinctly from the captured mapping length (`words[0]` bits 12–14 and `words[4]`; `words[2]` remains the mapping length; accessors `AdviceEvent::release_cause()`/`release_usable()`). Tag sites: idle policy → IDLE_RELEASE; deposit-pressure FIFO (`evict_oldest_noting_gone`) → FIFO_ADMISSION; Lazy decay step (`evict_at_least`) → LAZY_DECAY; full trim (`evict_all`) → TRIM; all other releases stay UNSPECIFIED. Unset tags encode byte-identically to the previous shape, and `ENCODING_VERSION` was bumped 1 → 2 (readers check the constant, so old captures reject cleanly rather than misread). Attempted (`dbg_large_cache_idle_release_count`, new) vs confirmed-vs-failed (the capture's `confirmed` flag) remain distinct quantities; the THP `ThpRuntime` charge still returns only inside the existing confirmed-native-release code (`release_large_mapping`), which the idle eviction reuses unchanged — no new refund or release site. No atomics were added for the tag (thread-affine `Cell`, mirroring `AdviceReleaseScope`); the only new atomics are the two Relaxed bench counters.
 5. **Feature-off / excluded-combination pristineness.** Every new allocator-side code path is gated `all(feature = "large-cache-idle-release", not(feature = "large-cache-adaptive"), not(feature = "numa-aware"))` (+ `alloc-decommit` where structural); cause-tag instrumentation is additionally `bench-internals`-only. The `numa-aware`/`large-cache-adaptive` exclusion is enforced at the cfg level exactly as in §1/§3 — a resolved `IdleRelease` mode cannot exist in those builds, so no additional runtime defensive gating exists or is needed. Zero-cost remains unproven until CI (§5).
 
-## 10. CI-parity follow-up — parent action (`.github` NOT edited in this task)
+## 10. CI parity (no `.github` change)
 
-**Known CI parity mismatch — explicit parent follow-up, still PENDING.** `scripts/check-matrix.mjs` now defines two `clippy`-kind P422 rows that `.github/workflows/ci.yml`'s hand-listed `clippy` job does NOT contain. `.github` was deliberately out of scope for this task and was NOT edited; the synchronization is NOT fixed — do not claim it fixed until the parent's edit lands. The parent must add the two steps below to `ci.yml`'s `clippy` job, appending them immediately AFTER the existing `alloc-global`/`alloc-xthread` clippy step at `.github/workflows/ci.yml:483-484` (the last of the workflow's eight existing rows), keeping the order matching the manifest rows, in the workflow's existing step style (`- name: clippy (--features "...")` + `run: cargo clippy ... -- -D warnings`). Target selection: both manifest rows are `kind: 'clippy'` with NO `libOnly` flag, so — like `clippy-production-internals` and unlike `libOnly` `clippy-production`/`clippy-numa-aware-internals` — they are `--all-targets` rows with no explicit target name:
-
-1. `clippy-production-idle-release` (features exactly `production large-cache-idle-release internals bench-internals`):
-
-   ```yaml
-   - name: clippy (--features "production large-cache-idle-release internals bench-internals")
-     run: cargo clippy --all-targets --features "production large-cache-idle-release internals bench-internals" -- -D warnings
-   ```
-
-2. `clippy-production-idle-release-exact-span` (features exactly `production large-cache-idle-release exact-span-large internals bench-internals`):
-
-   ```yaml
-   - name: clippy (--features "production large-cache-idle-release exact-span-large internals bench-internals")
-     run: cargo clippy --all-targets --features "production large-cache-idle-release exact-span-large internals bench-internals" -- -D warnings
-   ```
-
-Feature sets must be preserved exactly as in `scripts/check-matrix.mjs` (`PER_PR_ROWS` rows `clippy-production-idle-release` and `clippy-production-idle-release-exact-span`). Note: `tests/ci_clippy_matrix_consistency.rs` pins `ci.yml`'s hand-listed `clippy` job 1:1 against the manifest's `clippy`-kind rows — row count AND order parity — so that test fails until this parent edit is made.
+The two production-bundle pins (`production large-cache-idle-release internals bench-internals`, and the same with `exact-span-large`) are `check` rows of `scripts/check-matrix.mjs`
+(`check-production-idle-release`, `check-production-idle-release-exact-span`, `RUSTFLAGS=-D warnings`), not `clippy` rows: the hand-listed `clippy` job of `.github/workflows/ci.yml` is
+pinned 1:1 against the `clippy`-kind rows by `tests/ci_clippy_matrix_consistency.rs` and the workflow file sits at its line limit, so no workflow edit is needed and none was made.

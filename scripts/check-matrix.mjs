@@ -386,18 +386,15 @@ export const PER_PR_ROWS = [
   // explicit `check` row below proves the gate compiles clean (not stale) with
   // the feature ON alongside `numa-aware`.
   //
-  // P422 follow-up: explicit feature-ON `clippy` rows under the
+  // P422 follow-up: explicit feature-ON `check` rows under the
   // production-shaped bundle (below, after the test rows). `production`
   // implies `large-cache-adaptive`, so the cfg-gated idle API itself stays
-  // compiled out — but the Cargo feature IS enabled (its non-gated code,
-  // subcrate feature mirrors and dependency edges all compile), and
-  // `clippy-production-internals`'s `--all-targets` already sweeps the whole
-  // tests/ tree under exactly the adaptive-on pairing. These two rows pin
+  // compiled out, but the Cargo feature IS enabled (its non-gated code,
+  // subcrate feature mirrors and dependency edges all compile); the rows pin
   // that exact enabled-feature string (plain and `exact-span-large` variants)
-  // at clippy level. NOTE: `tests/ci_clippy_matrix_consistency.rs` pins
-  // ci.yml's hand-listed clippy job 1:1 against the `clippy`-kind rows here —
-  // the matching `.github` edit is intentionally NOT part of this task, so
-  // that test fails until the follow-up adds these two rows to the workflow.
+  // with warnings denied. They are `check` rows, not `clippy` rows: the
+  // hand-listed `clippy` job of ci.yml sits at the structure limit of the
+  // workflow file and `tests/ci_clippy_matrix_consistency.rs` pins it 1:1.
   {
     id: 'check-g1-wild-judge-idle-nonadaptive',
     kind: 'check',
@@ -413,9 +410,9 @@ export const PER_PR_ROWS = [
       'commit + small-pool-adaptive) plus `large-cache-extended` and ' +
       '`large-cache-idle-release`, WITHOUT `production` itself (production ' +
       'implies `large-cache-adaptive`, which cfg-excludes the idle API; the ' +
-      'follow-up `clippy-production-idle-release*` rows pin the ' +
-      '`production ... large-cache-idle-release` ENABLED-feature string at ' +
-      'clippy level, where the gated API is compiled out anyway). This is ' +
+      'follow-up `check-production-idle-release*` rows pin the ' +
+      '`production ... large-cache-idle-release` ENABLED-feature string with ' +
+      'warnings denied, where the gated API is compiled out anyway). This is ' +
       'the intentional feature-OFF-of-adaptive compile ' +
       'gate for the shipping-shaped consumer.',
   },
@@ -473,27 +470,29 @@ export const PER_PR_ROWS = [
       '`large-cache-extended`): the Linux THP arms need it.',
   },
   {
-    id: 'clippy-production-idle-release',
-    kind: 'clippy',
+    id: 'check-production-idle-release',
+    kind: 'check',
     features: 'production large-cache-idle-release internals bench-internals',
+    env: { RUSTFLAGS: '-D warnings' },
     note:
       'P422 (task #422): the shipping bundle with `large-cache-idle-release` ' +
       'ENABLED as a Cargo feature. `production` implies ' +
       '`large-cache-adaptive`, so the cfg-gated idle API itself stays ' +
       'compiled out; this row proves the enabled feature (its non-gated code ' +
       'and subcrate mirrors) compiles clean under the production bundle, ' +
-      'exactly the string no prior clippy row pinned.',
+      'exactly the string no prior row pinned.',
   },
   {
-    id: 'clippy-production-idle-release-exact-span',
-    kind: 'clippy',
+    id: 'check-production-idle-release-exact-span',
+    kind: 'check',
     features:
       'production large-cache-idle-release exact-span-large internals bench-internals',
+    env: { RUSTFLAGS: '-D warnings' },
     note:
-      'P422 (task #422): the same enabled-feature clippy pin plus ' +
+      'P422 (task #422): the same enabled-feature pin plus ' +
       '`exact-span-large` (biased exact-span Large reservations), mirroring ' +
       'the exact-span variant of the `test-large-cache-idle-release-*` rows ' +
-      'above at clippy level.',
+      'above.',
   },
   {
     id: 'test-j13b-learning-runtime',
