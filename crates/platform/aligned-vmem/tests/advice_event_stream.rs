@@ -139,9 +139,22 @@ fn malformed_reserved_and_false_labels_reject_without_normalization() {
     for words in [
         [2563, 4096, 4096, 0, 0, 0, 0], // Large flag without a release marker.
         [3587, 4096, 4096, 65537, 0, 0, 0], // Marker beyond capture capacity.
-        [3587, 4096, 4096, 2, 1, 0, 0], // Nonzero unused release field.
+        [3587, 4096, 4096, 2, 0, 1, 0], // Nonzero unused release field (word 5).
+        [3587, 4096, 4096, 2, 0, 0, 1], // Nonzero unused release field (word 6).
     ] {
         assert!(Event::from_words(words).is_err(), "{words:?}");
+    }
+    // Word 4 of a RELEASED event is unused in encoding version 1 and the owner-reported
+    // usable size in the tagged version 2 (feature `large-cache-idle-release`).
+    #[cfg(not(feature = "large-cache-idle-release"))]
+    assert!(Event::from_words([3587, 4096, 4096, 2, 1, 0, 0]).is_err());
+    #[cfg(feature = "large-cache-idle-release")]
+    {
+        assert!(Event::from_words([3587, 4096, 4096, 2, 1, 0, 0]).is_ok());
+        // Cause tags 5 to 7 are reserved and rejected, not normalized.
+        for cause in 5u64..=7 {
+            assert!(Event::from_words([3587 | (cause << 12), 4096, 4096, 2, 0, 0, 0]).is_err());
+        }
     }
     assert!(Event::accepted(4096, 4096, 4224, 2048, 1024, 512, 0).is_err());
     assert!(Event::unknown_advice(4096, 4096, 4224, 2048, 1024, 0, 2).is_err());
