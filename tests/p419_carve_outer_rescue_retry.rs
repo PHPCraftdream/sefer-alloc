@@ -198,6 +198,16 @@ const SAT_LARGE_ALIGN: usize = 16;
 /// for the primordial + small segments. If the cap is hit without a null,
 /// the table did NOT saturate — the child fails honestly.
 const SAT_CAP: usize = 6000;
+/// "Each live Large block consumes one SegmentTable slot" is the premise of the saturation
+/// child. It does not hold when the build changes how a Large block maps to a slot (exact
+/// spans, NUMA-eager reservation, reserved capacity): 6000 live blocks then never fill the
+/// table. In such builds the child reports a SKIP (stdout) instead of failing; in every
+/// other build (the dedicated check-matrix row) a missing saturation still fails by design.
+const SATURATION_PREMISE_HOLDS: bool = !cfg!(any(
+    feature = "exact-span-large",
+    feature = "numa-aware",
+    feature = "large-reserved-capacity"
+));
 
 fn child_reserve_fail_rollback() {
     let alloc = Arc::new(SeferAlloc::with_sefer_config(
@@ -221,6 +231,14 @@ fn child_reserve_fail_rollback() {
             break;
         }
         sat.push(p);
+    }
+    if !saturated && !SATURATION_PREMISE_HOLDS {
+        for &p in &sat {
+            // SAFETY: live allocation of exactly `sat_layout`.
+            unsafe { alloc.dealloc(p, sat_layout) };
+        }
+        println!("P419_ORR_SKIP mode=reserve_fail_rollback reason=large-layout-feature");
+        return;
     }
     assert!(
         saturated,
@@ -504,7 +522,8 @@ fn p419_outer_rescue_retry_child() {
             output.status.code()
         );
         assert!(
-            stdout.contains(&format!("P419_ORR_OK mode={mode}")),
+            stdout.contains(&format!("P419_ORR_OK mode={mode}"))
+                || stdout.contains(&format!("P419_ORR_SKIP mode={mode}")),
             "{mode} child did not report OK:\nstdout:\n{stdout}\nstderr:\n{stderr}"
         );
     }

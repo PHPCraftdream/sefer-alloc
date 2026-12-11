@@ -65,6 +65,10 @@ const CLASS_SIZE: usize = 4096;
 const CLASS_ALIGN: usize = 8;
 /// A much smaller class: proves a clean miss consumed nothing.
 const TINY_SIZE: usize = 64;
+/// A class whose block size does not divide the 4 MiB segment (6144 = 6 KiB): the exhausted
+/// cursor leaves a NON-ZERO tail, so "a smaller class still carves" is a real check. A
+/// power-of-two class (4096) tiles the segment exactly and leaves a tail of zero bytes.
+const ODD_SIZE: usize = 6144;
 
 fn probe(core: &mut AllocCore, class_idx: usize, len: usize) -> (CarveFirstOutcome, Vec<*mut u8>) {
     let mut out = vec![core::ptr::null_mut(); len];
@@ -217,7 +221,7 @@ fn served_prefix_is_short_success() {
 
 #[test]
 fn capacity_miss_is_clean_and_repeatable() {
-    let class_idx = SizeClasses::class_for(CLASS_SIZE, CLASS_ALIGN).unwrap();
+    let class_idx = SizeClasses::class_for(ODD_SIZE, CLASS_ALIGN).unwrap();
     let tiny_idx = SizeClasses::class_for(TINY_SIZE, CLASS_ALIGN).unwrap();
     let mut core = AllocCore::new().expect("standalone primordial reservation");
 
@@ -232,11 +236,27 @@ fn capacity_miss_is_clean_and_repeatable() {
     // tiny carve.
     let (again, _) = probe(&mut core, class_idx, 64);
     assert_eq!(again, CarveFirstOutcome::CapacityMiss);
+    // Exact tail arithmetic: the bump sits right after the highest carved block, and the
+    // tail is what remains of the segment. The smaller class must carve exactly what the
+    // tail holds (at most the 4 requested), proving the miss consumed nothing.
+    let big_block = SizeClasses::block_size(class_idx);
+    let tiny_block = SizeClasses::block_size(tiny_idx);
+    let highest = carved
+        .iter()
+        .map(|&p| p as usize % SegmentLayout::SEGMENT)
+        .max()
+        .unwrap();
+    let tail = SegmentLayout::SEGMENT - (highest + big_block);
+    let fits = tail / tiny_block;
+    assert!(
+        fits >= 4,
+        "premise: the exhausted {big_block}-byte cursor must leave room for 4 blocks of {tiny_block} bytes (tail {tail} bytes)"
+    );
     let (tiny_outcome, tiny) = probe(&mut core, tiny_idx, 4);
     assert_eq!(
         tiny_outcome,
         CarveFirstOutcome::Served(4),
-        "a clean capacity miss for one class must leave room carveable for a smaller class"
+        "a clean capacity miss for one class must leave room carveable for a smaller class (tail {tail} bytes)"
     );
     for &p in &tiny {
         for &q in &carved {

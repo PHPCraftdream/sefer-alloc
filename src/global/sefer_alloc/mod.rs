@@ -231,9 +231,9 @@ mod config {
     //! build without the feature has an identical public API surface to
     //! pre-#388.
 
-    /// Additive, opt-in configuration for [`SeferAlloc::with_sefer_config`]
+    /// Additive, opt-in configuration for `SeferAlloc::with_sefer_config`
     /// (task #388). The smallest additive wrapper: the existing
-    /// [`LargeCacheConfig`] plus one new bool, `carve_first`, default `false`.
+    /// `LargeCacheConfig` plus one new bool, `carve_first`, default `false`.
     ///
     /// The `carve_first` bool is a **process-level, first-config-wins** switch
     /// for the carve-first small-segment refill prototype (P336): whichever
