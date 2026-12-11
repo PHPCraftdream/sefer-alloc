@@ -32,6 +32,12 @@ alloc-xthread = ["alloc-core", "sefer-segment/alloc-xthread"]
 # forwards `batch-api` weakly (`sefer-alloc-core?/batch-api`). Root-only
 # gating semantics (`experimental`) stay at the root.
 batch-api = ["alloc-core"]
+# Task #388 leaf feature: mirrors the root manifest's `carve-first` (forwarded
+# weakly via `sefer-alloc-core?/carve-first`). Requires the runtime magazine
+# refill substrate — `alloc-decommit` (slot recycling) and `fastbin` (the
+# magazine cache refilled chunks feed; itself implies `alloc-global` +
+# `alloc-xthread`). Root-only gating semantics stay at the root.
+carve-first = ["alloc-decommit", "fastbin"]
 bench-internals = ["dep:aligned-vmem", "aligned-vmem/bench-internals", "aligned-vmem/lazy-commit", "sefer-policy/bench-internals", "sefer-platform/bench-internals", "sefer-segment/bench-internals"]
 exact-span-large = ["alloc-core", "sefer-policy/exact-span-large", "sefer-platform/exact-span-large", "sefer-segment/exact-span-large"]
 fastbin = ["alloc-global", "alloc-xthread", "sefer-platform/fastbin", "sefer-segment/fastbin"]

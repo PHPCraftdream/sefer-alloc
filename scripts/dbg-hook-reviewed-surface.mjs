@@ -392,7 +392,7 @@ export const SAFE_MUTATORS = [
     "sets a plain AtomicBool test-injection flag only; no allocator metadata, no raw pointers, no soundness relevance — the flag makes heap_ptr panic before HeapCore::new, simulating an unwind out of the InitStateGuard'd region (R34-17/task #536)"
   ],
   [
-    "crates/core/sefer-registry/src/fallback.rs::dbg_panic_in_fallback_init_rolls_back",
+    "crates/core/sefer-registry/src/fallback/fallback_dbg.rs::dbg_panic_in_fallback_init_rolls_back",
     "drives a real panic through the production heap_ptr/InitStateGuard RAII path then re-calls heap_ptr to prove the state rolled back; exercises, does not bypass, existing safe machinery (R34-17/task #536)"
   ],
   [
@@ -400,15 +400,15 @@ export const SAFE_MUTATORS = [
     "sets a plain AtomicBool test-injection flag only; no allocator metadata, no raw pointers, no soundness relevance — the flag makes claim_impl's materialise call return None early, simulating an already-handled production OOM path (R6-T03)"
   ],
   [
-    "crates/core/sefer-alloc-core/src/alloc_core/reservation_hooks.rs::dbg_set_inject_large_alloc_oom",
+    "crates/core/sefer-alloc-core/src/alloc_core/config/reservation_hooks.rs::dbg_set_inject_large_alloc_oom",
     "sets a plain AtomicBool test-injection flag only; alloc_large then returns null before touching metadata, the already-handled production OOM result (R6-T29)"
   ],
   [
-    "crates/core/sefer-alloc-core/src/alloc_core/reservation_hooks.rs::dbg_set_inject_biased_reserve_fail",
+    "crates/core/sefer-alloc-core/src/alloc_core/config/reservation_hooks.rs::dbg_set_inject_biased_reserve_fail",
     "sets a plain AtomicBool test-injection flag only; the first non-NUMA biased reserve reports None, the already-handled production reserve-failure result; the retry stays real (R6-T34)"
   ],
   [
-    "crates/core/sefer-alloc-core/src/alloc_core/reservation_hooks.rs::dbg_set_inject_large_register_fail",
+    "crates/core/sefer-alloc-core/src/alloc_core/config/reservation_hooks.rs::dbg_set_inject_large_register_fail",
     "sets a plain AtomicBool test-injection flag only; the fresh-path Large registration reports failure, the already-handled production table-full result; the reservation is released through the terminal funnel (J13b)"
   ]
 ];
@@ -448,9 +448,20 @@ export const REVIEWED_SURFACE = [
   // non-zero power of two (no runtime guard on the hot path); `size` may be
   // ANY `usize` — every arithmetic step there is checked, so overflow-inducing
   // sizes return null, which is what the r6_t30 test drives (R6-T30).
-  { id: 'crates/core/sefer-alloc-core/src/alloc_core/reservation_hooks.rs::dbg_alloc_large_for_test', kind: 'unsafe', reason: 'test-only forwarder into the real unsafe AllocCore::alloc_large with its identical caller contract (# Safety at the definition): align a non-zero power of two, size any usize (checked arithmetic returns null); takes no pointer argument, returns a fresh allocation or null', gates: ['internals'] },
+  { id: 'crates/core/sefer-alloc-core/src/alloc_core/config/reservation_hooks.rs::dbg_alloc_large_for_test', kind: 'unsafe', reason: 'test-only forwarder into the real unsafe AllocCore::alloc_large with its identical caller contract (# Safety at the definition): align a non-zero power of two, size any usize (checked arithmetic returns null); takes no pointer argument, returns a fresh allocation or null', gates: ['internals'] },
   { id: 'crates/platform/sefer-platform/src/os.rs::commit_pages_for_measurement', kind: 'unsafe', reason: 'measurement-side twin of commit_pages: same caller contract (# Safety at the definition) over an allocator-owned segment reservation; bench-internals+internals gated', gates: ['bench-internals', 'internals', 'alloc-decommit'] },
   { id: 'crates/core/sefer-registry/src/registry/heap_core/diag/queries.rs::dbg_reservation_for_test', kind: 'unsafe', reason: 'read-only reservation observer: resolves the canonical owner-table root before reading the header; caller guarantees an exact live allocation start in this heap with no conflicting borrow or segment retirement (# Safety at the definition)', gates: ['internals', 'bench-internals'] },
+  // #388/P420: the carve-first Stage-0 MAG attempt was converted from an
+  // unenforceable safe signature to a reviewed production unsafe fn: the
+  // LIVE/MAG ownership/publication obligation on the caller (every filled
+  // slot either handed straight to users as LIVE, or parked in the caller's
+  // own magazine with the issued block flipped MAG → LIVE before any user
+  // access — finish_magazine_refill does) cannot be expressed by a safe
+  // signature over raw-pointer output slots plus a caller-controlled
+  // issue_state byte, so it is enforced at the boundary as the definition's
+  // `# Safety` contract. The two production MAG callers and every direct
+  // test caller uphold it at explicit unsafe call sites.
+  { id: 'crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small/alloc_core_small_carve_first.rs::carve_first_magazine_attempt', kind: 'unsafe', reason: '#388 Stage-0 MAG carve-first attempt over the production try_carve_batch; caller guarantees the LIVE/MAG publication contract on issue_state and the raw-pointer output slots (# Safety at the definition): issue_state exactly LIVE (caller hands every filled slot straight to users) or MAG (caller parks the slots in its own magazine and flips the issued block MAG→LIVE before any user access — finish_magazine_refill does), class_idx a valid class index, out fresh writable scratch with only out[0..n] initialised on Served(n)', gates: ['carve-first'] },
   { id: 'crates/core/sefer-registry/src/registry/heap_core/diag/queries.rs::dbg_sidecar_scan_measurement', kind: 'mutator', reason: 'thread-local optional diagnostic counts and original-versus-prefilter scan mode only; no pointers or allocator metadata access', gates: ['bench-internals', 'r18_sidecar_scan_bench'] },
   ...[
     ['crates/core/sefer-segment/src/segment/support/segment_directory/segment_layout.rs', ['small_decommit_start', 'primordial_decommit_start', 'small_lazy_initial_commit', 'primordial_lazy_initial_commit'], 'observer', 'pure geometry forwarders'],

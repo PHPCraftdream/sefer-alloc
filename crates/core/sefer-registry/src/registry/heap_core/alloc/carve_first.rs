@@ -1,0 +1,385 @@
+//! Task #388 (P336) — the HeapCore-side **carve-first** magazine-refill
+//! prototype (Stages 1–2), compiled ONLY under
+//! `all(feature = "alloc-global", feature = "fastbin", feature =
+//! "carve-first")` (the manifest makes `carve-first` imply the other two).
+//!
+//! Selection discipline: these helpers are reached ONLY from
+//! `refill_magazine_slow` / `refill_magazine_slow_virgin`, which call them
+//! ONLY when
+//!
+//! 1. the process-level first-config-wins `carve_first` bool is true (the
+//!    `registry::carve_first_flag` readback — outside `HeapCore`, which never
+//!    grows), and
+//! 2. the refill is a **MAG refill** (`issue_state == StateByte::MAG`, which
+//!    both miss siblings hardcode) — the scalar batch-API LIVE refill arm and
+//!    every magazine HIT are untouched: not one extra instruction or branch.
+//!
+//! The selection sits BEFORE the miss path's first discovery
+//! (`drain_large_sidecar_ingress_hot_bounded`), after the depot-reload arm.
+//!
+//! # Stage 0 → outer helper protocol (P419 §1/§2)
+//!
+//! The Stage-0 probe (`AllocCore::carve_first_magazine_attempt`) and the
+//! tagged legacy refill wrappers (`AllocCore::refill_class_bump[_virgin]_
+//! state_tagged`) classify every refill step into exactly three outcomes;
+//! the outer helpers map them:
+//!
+//! - `Served(n)` — **short success** (this includes a non-empty prefix that
+//!   a later resource failure interrupted: the prefix is kept, never
+//!   re-filled): mark/finish the magazine; NO rescue, NO retry.
+//! - `CapacityMiss` — a CLEAN, nothing-mutated miss ("no room"). For the
+//!   Stage-0 carve this means the previous order (the ordinary legacy
+//!   free-before-bump refill) runs next; for the legacy refill itself it
+//!   arms the §1.4 outer rescue-retry predicate below. CapacityMiss ALSO
+//!   covers the clean reserve route: a failed small-segment reservation
+//!   (reserve exhaustion / reservation-table / reservation-OOM) with a zero
+//!   prefix is a capacity miss — the rescue drain runs and a single retry
+//!   is allowed — NOT a resource failure.
+//! - `ResourceFailure` — **rollback**: return null immediately. The implicit
+//!   second refill is prevented EVERYWHERE on this path. Stage 0's exact
+//!   definition: a resource failure is a commit / recommit / sidecar-prepare
+//!   failure ONLY (a prepare failure may be a partial prepare — none of
+//!   these is proven retry-idempotent; silently re-running one would repeat
+//!   a carve after a partial sidecar prepare, the #342 review blocker). A
+//!   reservation failure is NOT in this class.
+//!
+//! # Exact outer rescue-retry predicate (P419 §1.4)
+//!
+//! The ONE allowed retry fires only when **all** of: (a) the first refill
+//! outcome is `CapacityMiss` — never `ResourceFailure`; (b) the rescue drain
+//! made progress (`drain_large_sidecar_ingress_rescue()` returns `usize`,
+//! progress means `> 0`); (c) no prefix is held (the first refill served
+//! zero blocks, so the retry starts from a clean request — the magazine
+//! count/prefix is still zero); (d) it is the first and only retry in this
+//! call. The retry is itself the tagged refill, so a resource failure inside
+//! it can never loop: it rolls back to null. Ordinary free-before-bump
+//! ordering is preserved — the tagged refill runs the UNCHANGED legacy loop.
+//!
+//! With the runtime bool false (including the whole `carve-first`-enabled
+//! build running with the flag unpublished), the miss siblings keep their
+//! existing `refill_with_large_rescue` refill/retry behavior and count — the
+//! pre-#388 codegen for the flag-false path is unchanged.
+
+use crate::alloc_core::state_byte::StateByte;
+use crate::alloc_core::CarveFirstOutcome;
+use crate::registry::carve_first_flag;
+use crate::registry::heap_core::state::tcache::FREE_PARK_CAP;
+use crate::registry::heap_core::HeapCore;
+
+#[cfg(all(feature = "alloc-global", feature = "fastbin", feature = "carve-first"))]
+impl HeapCore {
+    /// Carve-first plain MAG refill (task #388): the selection target of
+    /// `refill_magazine_slow` when the runtime bool is true. Depot reload has
+    /// already been tried by the caller; this helper is the pre-discovery
+    /// carve attempt plus the three-outcome outer protocol (module doc).
+    ///
+    /// # Safety
+    ///
+    /// The nested `unsafe` call into `AllocCore::carve_first_magazine_attempt`
+    /// is made with `issue_state == StateByte::MAG`: every served slot stays
+    /// parked in THIS heap's own tcache magazine (`cur.slots`), and the
+    /// `finish_magazine_refill` tail (below, with the same `n`) flips the
+    /// single issued block MAG → LIVE before it reaches any user — the MAG
+    /// arm of the attempt's `# Safety` contract. `c` is a valid class index
+    /// from the caller's class table and `cur.slots[0..want]` are fresh,
+    /// unwritten magazine slots (empty-magazine refill invariant).
+    #[cold]
+    #[inline(never)]
+    #[allow(unsafe_code)] // P2.2: nested unsafe MAG call into the substrate attempt.
+    pub(super) fn refill_magazine_slow_carve_first(&mut self, c: usize) -> *mut u8 {
+        let want = FREE_PARK_CAP[c] as usize;
+        carve_first_flag::note_attempt();
+        // Stage 0: carve against the CURRENT segment's bump cursor BEFORE any
+        // discovery (no bounded sidecar drain has run on this miss).
+        let outcome = {
+            let cur = &mut self.tcache.classes[c];
+            // SAFETY: (P2.2) the MAG arm of the substrate attempt's `# Safety`
+            // contract is upheld exactly: `issue_state` is `StateByte::MAG`;
+            // every served slot stays parked in THIS heap's own tcache
+            // magazine (`cur.slots`), and `finish_magazine_refill` (below,
+            // with the same `n`) flips the single issued block MAG → LIVE
+            // before it reaches any user. `c` is a valid class index from the
+            // caller's class table and `cur.slots[0..want]` are fresh,
+            // unwritten magazine slots (empty-magazine refill invariant).
+            unsafe {
+                self.core.carve_first_magazine_attempt(
+                    c,
+                    &mut cur.slots[0..want],
+                    StateByte::MAG,
+                    // The plain refill carries no virgin mask; the parameter
+                    // itself exists only under `virgin-zero-skip`.
+                    #[cfg(feature = "virgin-zero-skip")]
+                    None,
+                )
+            }
+        };
+        match outcome {
+            CarveFirstOutcome::Served(n) => {
+                carve_first_flag::note_issue(n);
+                // Short success: the same mark/count tail the ordinary
+                // refill uses for its served prefix.
+                self.finish_magazine_refill(c, n)
+            }
+            CarveFirstOutcome::ResourceFailure => {
+                // Rollback: no blocks, NO legacy re-run, NO implicit second
+                // refill (possibly-partial prepare / honest OOM is not
+                // proven retry-idempotent).
+                carve_first_flag::note_rollback();
+                ::core::ptr::null_mut()
+            }
+            CarveFirstOutcome::CapacityMiss => {
+                // Clean miss (nothing mutated): previous order — the ordinary
+                // legacy free-before-bump refill under the exact §1.4 retry
+                // predicate (see `refill_magazine_slow_legacy_tail`).
+                carve_first_flag::note_rescue_fallback();
+                self.refill_magazine_slow_legacy_tail(c)
+            }
+        }
+    }
+
+    /// The feature-enabled **legacy refill with the exact tagged contract**:
+    /// the ordinary free-before-bump refill order (bounded Large-only drain
+    /// → the UNCHANGED legacy loop via the tagged wrapper → tail), where the
+    /// single allowed rescue-retry fires only under the full P419 §1.4
+    /// predicate: first result `CapacityMiss`, rescue drain progress `> 0`,
+    /// zero prefix, exactly once. A resource failure anywhere — including a
+    /// post-reserve carve commit/prepare failure inside the legacy loop —
+    /// surfaces as `ResourceFailure` and NEVER triggers the retry (the
+    /// pre-#388 `refill_with_large_rescue` retried on ANY zero, which is
+    /// exactly the defect this tagged path fixes for the enabled flag; the
+    /// bool=false path keeps the unchanged legacy helper).
+    #[cold]
+    #[inline(never)]
+    pub(super) fn refill_magazine_slow_legacy_tail(&mut self, c: usize) -> *mut u8 {
+        // Bounded Large-only probe; Small discovery occurs in the refill.
+        // (The depot-reload / depot-tick arms already ran in the caller and
+        // did not reload — identical to the legacy body's position.)
+        self.drain_large_sidecar_ingress_hot_bounded();
+        // PF-7: `FREE_PARK_CAP[c]` equals `refill_n_for_class(block_size(c))`
+        // by construction; read the table instead of dividing.
+        let want = FREE_PARK_CAP[c] as usize;
+        // First refill, tagged all the way through (free-before-bump order
+        // preserved by the unchanged legacy loop).
+        let outcome = {
+            let cur = &mut self.tcache.classes[c];
+            // SAFETY (P2.2): the MAG arm of the tagged refill's contract —
+            // identical to the closure `refill_magazine_slow` runs: MAG issue
+            // state, slots parked in THIS heap's own magazine,
+            // `finish_magazine_refill` flips the issued block before any user
+            // sees it, `c` a valid class index, `cur.slots[0..want]` fresh
+            // magazine slots (empty-magazine refill invariant).
+            #[allow(unsafe_code)]
+            // P2.2: MAG arm of the tagged refill's LIVE/MAG publication contract (documented above).
+            unsafe {
+                self.core
+                    .refill_class_bump_state_tagged(c, &mut cur.slots[0..want], StateByte::MAG)
+            }
+        };
+        match outcome {
+            CarveFirstOutcome::Served(n) => return self.finish_magazine_refill(c, n),
+            CarveFirstOutcome::ResourceFailure => {
+                carve_first_flag::note_rollback();
+                return ::core::ptr::null_mut();
+            }
+            CarveFirstOutcome::CapacityMiss => {}
+        }
+        // §1.4 predicate: rescue drain progress, zero prefix, one retry.
+        let progress = self.drain_large_sidecar_ingress_rescue();
+        if progress == 0 {
+            carve_first_flag::note_rollback();
+            return ::core::ptr::null_mut();
+        }
+        carve_first_flag::note_rescue_fallback();
+        // The ONE retry — itself tagged, so a resource failure inside it can
+        // never loop.
+        let retry = {
+            let cur = &mut self.tcache.classes[c];
+            // SAFETY (P2.2): the MAG arm of the tagged refill's contract, as
+            // above (the magazine is still empty — the first refill served
+            // nothing — so `cur.slots[0..want]` are still fresh slots).
+            #[allow(unsafe_code)]
+            // P2.2: MAG arm of the tagged refill's LIVE/MAG publication contract (documented above).
+            unsafe {
+                self.core
+                    .refill_class_bump_state_tagged(c, &mut cur.slots[0..want], StateByte::MAG)
+            }
+        };
+        match retry {
+            CarveFirstOutcome::Served(n) => self.finish_magazine_refill(c, n),
+            // A capacity miss on the retry is a final miss; a resource
+            // failure rolls back. Either way: no second retry exists.
+            _ => {
+                carve_first_flag::note_rollback();
+                ::core::ptr::null_mut()
+            }
+        }
+    }
+
+    /// Carve-first virgin MAG refill (task #388): the selection target of
+    /// `refill_magazine_slow_virgin` when the runtime bool is true. Preserves
+    /// the per-slot virgin mask protocol: carved bits flow from the Stage-0
+    /// probe, the legacy refill's bits from the tagged virgin wrapper, and
+    /// the retained-mask / issued-bit tail is byte-identical to the pre-#388
+    /// sibling's zeroing discipline.
+    ///
+    /// # Safety
+    ///
+    /// Same MAG contract as `refill_magazine_slow_carve_first` (documented
+    /// at its `# Safety` section): the nested `unsafe` call into
+    /// `AllocCore::carve_first_magazine_attempt` upholds the MAG arm of the
+    /// attempt's `# Safety` contract; the `virgin_out` mask is cleared inside
+    /// the probe and only bits below a Served prefix may be set (R2-15), and
+    /// the virgin-tracking finish tail flips the issued block MAG → LIVE
+    /// before it reaches any user.
+    #[cfg(feature = "virgin-zero-skip")]
+    #[cold]
+    #[inline(never)]
+    #[allow(unsafe_code)] // P2.2: nested unsafe MAG call into the substrate attempt.
+    pub(super) fn refill_magazine_slow_carve_first_virgin(&mut self, c: usize) -> (*mut u8, bool) {
+        let want = FREE_PARK_CAP[c] as usize;
+        carve_first_flag::note_attempt();
+        let mut virgin_mask: u16 = 0;
+        // Stage 0: virgin-tracking carve attempt BEFORE any discovery.
+        let outcome = {
+            let cur = &mut self.tcache.classes[c];
+            // SAFETY: (P2.2) the MAG arm of the substrate attempt's `# Safety`
+            // contract (see the plain helper); the `virgin_out` mask is
+            // cleared inside the probe and only bits below a Served prefix
+            // may be set (R2-15).
+            unsafe {
+                self.core.carve_first_magazine_attempt(
+                    c,
+                    &mut cur.slots[0..want],
+                    StateByte::MAG,
+                    Some(&mut virgin_mask),
+                )
+            }
+        };
+        match outcome {
+            CarveFirstOutcome::Served(n) => {
+                carve_first_flag::note_issue(n);
+                self.finish_magazine_refill_virgin_mask(c, n, virgin_mask)
+            }
+            CarveFirstOutcome::ResourceFailure => {
+                // Rollback: NO legacy re-run, NO implicit second refill.
+                carve_first_flag::note_rollback();
+                (::core::ptr::null_mut(), false)
+            }
+            CarveFirstOutcome::CapacityMiss => {
+                // Clean miss: previous order — the ordinary legacy
+                // virgin-tracking refill under the exact §1.4 predicate.
+                carve_first_flag::note_rescue_fallback();
+                self.refill_magazine_slow_legacy_tail_virgin(c)
+            }
+        }
+    }
+
+    /// Feature-enabled legacy virgin-tracking refill with the exact tagged
+    /// contract — the virgin sibling of
+    /// [`Self::refill_magazine_slow_legacy_tail`] (same §1.4 predicate, same
+    /// no-retry-after-resource-failure rule, free-before-bump order and
+    /// virgin-mask/zeroing behavior preserved by the unchanged legacy loop).
+    /// (`alloc-xthread` is implied here by `alloc-global`, which gates the
+    /// whole module.)
+    #[cfg(feature = "virgin-zero-skip")]
+    #[cold]
+    #[inline(never)]
+    pub(super) fn refill_magazine_slow_legacy_tail_virgin(&mut self, c: usize) -> (*mut u8, bool) {
+        // Bounded Large-only probe; Small discovery occurs in the refill.
+        self.drain_large_sidecar_ingress_hot_bounded();
+        let want = FREE_PARK_CAP[c] as usize;
+        let mut virgin_mask: u16 = 0;
+        // First refill, tagged, virgin mask threaded like the sibling's
+        // closure.
+        let outcome = {
+            let cur = &mut self.tcache.classes[c];
+            // SAFETY (P2.2): the MAG arm of the tagged virgin refill's
+            // contract — identical to the closure in
+            // `refill_magazine_slow_virgin`, including the empty-magazine
+            // fresh-slot invariant.
+            #[allow(unsafe_code)]
+            // P2.2: MAG arm of the tagged virgin refill's LIVE/MAG publication contract (documented above).
+            unsafe {
+                self.core.refill_class_bump_virgin_state_tagged(
+                    c,
+                    &mut cur.slots[0..want],
+                    &mut virgin_mask,
+                    StateByte::MAG,
+                )
+            }
+        };
+        match outcome {
+            CarveFirstOutcome::Served(n) => {
+                return self.finish_magazine_refill_virgin_mask(c, n, virgin_mask)
+            }
+            CarveFirstOutcome::ResourceFailure => {
+                carve_first_flag::note_rollback();
+                return (::core::ptr::null_mut(), false);
+            }
+            CarveFirstOutcome::CapacityMiss => {}
+        }
+        // §1.4 predicate: rescue drain progress, zero prefix, one retry.
+        let progress = self.drain_large_sidecar_ingress_rescue();
+        if progress == 0 {
+            carve_first_flag::note_rollback();
+            return (::core::ptr::null_mut(), false);
+        }
+        carve_first_flag::note_rescue_fallback();
+        // The ONE retry — itself tagged.
+        let retry = {
+            let cur = &mut self.tcache.classes[c];
+            // SAFETY (P2.2): the MAG arm of the tagged virgin refill's
+            // contract, as above (the magazine is still empty — the first
+            // refill served nothing — and the mask was left cleared by the
+            // wrapper on the zero outcome, so the retry re-threads it
+            // exactly like the sibling's closure).
+            #[allow(unsafe_code)]
+            // P2.2: MAG arm of the tagged virgin refill's LIVE/MAG publication contract (documented above).
+            unsafe {
+                self.core.refill_class_bump_virgin_state_tagged(
+                    c,
+                    &mut cur.slots[0..want],
+                    &mut virgin_mask,
+                    StateByte::MAG,
+                )
+            }
+        };
+        match retry {
+            CarveFirstOutcome::Served(n) => {
+                self.finish_magazine_refill_virgin_mask(c, n, virgin_mask)
+            }
+            _ => {
+                carve_first_flag::note_rollback();
+                (::core::ptr::null_mut(), false)
+            }
+        }
+    }
+
+    /// Virgin-mask tail shared by the carve-first virgin helper and its
+    /// legacy fallback: stores the retained blocks' virgin bits (indices
+    /// `0..new_cnt`), reports the issued bit, then runs the mark/count tail —
+    /// byte-identical to the post-refill tail of the pre-#388
+    /// `refill_magazine_slow_virgin` ("bits >= count are 0" invariant
+    /// maintained at every mutation site).
+    #[cfg(feature = "virgin-zero-skip")]
+    #[inline]
+    fn finish_magazine_refill_virgin_mask(
+        &mut self,
+        c: usize,
+        n: usize,
+        virgin_mask: u16,
+    ) -> (*mut u8, bool) {
+        debug_assert!(n >= 1, "carve-first virgin tail requires n >= 1");
+        let new_cnt = n - 1;
+        let retained_bits_mask: u16 = if new_cnt >= 16 {
+            u16::MAX
+        } else {
+            (1u16 << new_cnt) - 1
+        };
+        self.tcache.classes[c].virgin_mask = virgin_mask & retained_bits_mask;
+        let issued_bit = 1u16 << new_cnt;
+        let is_virgin = (virgin_mask & issued_bit) != 0;
+        let issued = self.finish_magazine_refill(c, n);
+        (issued, is_virgin)
+    }
+}

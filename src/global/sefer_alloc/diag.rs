@@ -305,7 +305,15 @@ impl SeferAlloc {
         not(feature = "numa-aware")
     ))]
     #[must_use]
-    pub fn dbg_current_large_cache_mode(&self) -> Option<crate::LargeCacheMode> {
+    // Resolved directly through the core crate (not `crate::LargeCacheMode`):
+    // the root re-export in `lib.rs` is gated `alloc-core` + `alloc-decommit`,
+    // but this observer's cfg (idle + non-adaptive) is a strict subset of
+    // rows where the root name is otherwise consistent — the core path keeps
+    // the diagnostic compiling in idle-enabled non-adaptive configs without
+    // widening the stable public surface.
+    pub fn dbg_current_large_cache_mode(
+        &self,
+    ) -> Option<sefer_alloc_core::alloc_core::large_cache_mode::LargeCacheMode> {
         let heap = current_for_trim()?;
         // SAFETY: same single-writer invariant as
         // `dbg_current_large_cache_runtime_config` — `heap` is non-null and

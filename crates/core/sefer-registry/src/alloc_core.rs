@@ -30,6 +30,10 @@ pub(crate) use sefer_alloc_core::alloc_core::{large_cache_config, LargeCacheConf
 pub(crate) use sefer_alloc_core::alloc_core::{
     medium_promotion_reachable, medium_promotion_unreachable,
 };
+// Task #388 (P336): carve-first Stage-0 outcome type, reachable only under
+// the feature (pre-#388 builds do not compile this import).
+#[cfg(feature = "carve-first")]
+pub(crate) use sefer_alloc_core::alloc_core::CarveFirstOutcome;
 pub use sefer_alloc_core::alloc_core::{record_exit_lock_giveup, segment_route};
 #[cfg(all(feature = "alloc-decommit", feature = "bench-internals"))]
 pub(crate) use sefer_alloc_core::alloc_core::{ReservedSmallSegment, SegmentStateReconciliation};

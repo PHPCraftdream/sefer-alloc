@@ -45,6 +45,10 @@ mod phase_diag;
 #[path = "diag.rs"]
 mod diag;
 
+/// Task #388 `sefer_carve1` diagnostics (see module docs in carve_first_diag.rs).
+#[path = "carve_first_diag.rs"]
+mod carve_first_diag;
+
 /// `WJ_PROF=1` buckets (WILD-1), extracted verbatim from this file (code
 /// transfer only, no behavior change).
 #[path = "prof.rs"]
@@ -85,37 +89,15 @@ mod scenarios;
 mod arm;
 use arm::Arm;
 
-#[cfg(all(
-    feature = "internals",
-    feature = "alloc-decommit",
-    not(feature = "numa-aware")
-))]
-const THP_ARMS_AVAILABLE: bool = true;
-#[cfg(any(
-    not(feature = "internals"),
-    not(feature = "alloc-decommit"),
-    feature = "numa-aware"
-))]
-const THP_ARMS_AVAILABLE: bool = false;
-/// Explicit exit code 2 for THP-arm unavailability / verification failure
-/// (never a fallback or an unverified run).
-fn thp_die(msg: &str) -> ! {
-    eprintln!("g1_wild_judge: error: {msg}");
-    std::process::exit(2);
-}
-
-/// P422/task #391: idle-protocol arm/scenario availability conjunction —
-/// see `idle_diag.rs`. A plain `cfg!` value so every row compiles; the
-/// arm (in `arm.rs`) and both idle scenarios (in `idle_diag::begin`) fail
-/// closed with exit code 2 BEFORE the workload when it does not hold.
-const IDLE_ARMS_AVAILABLE: bool = cfg!(all(
-    feature = "internals",
-    feature = "bench-internals",
-    feature = "alloc-decommit",
-    feature = "large-cache-idle-release",
-    not(feature = "large-cache-adaptive"),
-    not(feature = "numa-aware")
-));
+/// THP/idle arm availability gates and the THP failure exit — moved
+/// verbatim into `arm_gates.rs` (structure-limit split); identical cfg
+/// gates, docs, and `super::` reachability for every sibling module.
+#[path = "arm_gates.rs"]
+mod arm_gates;
+// `allow(unused_imports)`: the availability consts are consumed only by the
+// sibling diagnostic modules via `super::`, never in this file directly.
+#[allow(unused_imports)]
+use arm_gates::{thp_die, IDLE_ARMS_AVAILABLE, THP_ARMS_AVAILABLE};
 
 /// Build-time OFF arm for the task #222 paired judge
 /// (`WJ_SMALL_POOL_ADAPTIVE_OFF=1`): keeps the explicit 4 / 16 MiB baseline
@@ -163,99 +145,21 @@ const RSS_LIMIT: u64 = 4 << 30;
 mod dispatch;
 use dispatch::{a_alloc, a_dealloc, a_realloc};
 
-struct Run {
-    arm: Arm,
-    ops: u64,
-    sum: u64,
-    live: usize,
-    /// `WJ_SEGMODEL=1`: see [`SegModel`].
-    seg: Option<SegModel>,
-    /// `WJ_SPLIT=1`: ns and count per (alloc|free) x (block <= 256 KiB | larger).
-    split: Option<[[(u64, u64); 2]; 2]>,
-    /// `WJ_PROF=1`: see [`Prof`].
-    prof: Option<Prof>,
-    /// Inside `free_all`: frees count towards `Prof::teardown` only.
-    teardown: bool,
-    /// P316: number of sampler call sites whose capture-mode
-    /// `/proc/self/smaps` read/parse failed (each such sampling point is
-    /// skipped for BOTH the peak and the snapshot — no rollup fallback).
-    smaps_errors: u64,
-}
-
-impl Run {
-    fn note(&mut self, op: usize, size: usize, t: Option<Instant>) {
-        if let (Some(s), Some(t)) = (self.split.as_mut(), t) {
-            let e = &mut s[op][usize::from(size > 256 << 10)];
-            e.0 += t.elapsed().as_nanos() as u64;
-            e.1 += 1;
-        }
-    }
-    fn alloc(&mut self, size: usize) -> *mut u8 {
-        let t = self.split.map(|_| Instant::now());
-        let tp = (self.prof.is_some() && size > 256 << 10).then(Instant::now);
-        let p = a_alloc(self.arm, size);
-        self.note(0, size, t);
-        assert!(!p.is_null(), "allocation of {size} bytes failed");
-        // SAFETY: `p` is a fresh block of `size` >= 1 bytes.
-        unsafe {
-            p.write(size as u8);
-            p.add(size - 1).write(1);
-        }
-        if let (Some(f), Some(tp)) = (self.prof.as_mut(), tp) {
-            f.large_alloc.0 += tp.elapsed().as_nanos() as u64;
-            f.large_alloc.1 += 1;
-        }
-        self.ops += 1;
-        self.live += size;
-        self.sum = self.sum.wrapping_add(size as u64);
-        p
-    }
-    fn free(&mut self, p: *mut u8, size: usize) {
-        // SAFETY: `p` is a live block of `size` bytes written by `alloc`.
-        self.sum = self.sum.wrapping_add(unsafe { p.read() } as u64);
-        let t = self.split.map(|_| Instant::now());
-        let tp = (self.prof.is_some() && !self.teardown && size > 256 << 10).then(Instant::now);
-        if let Some(m) = self.seg.as_mut() {
-            m.on_free(p, size);
-        }
-        a_dealloc(self.arm, p, size);
-        self.note(1, size, t);
-        if let (Some(f), Some(tp)) = (self.prof.as_mut(), tp) {
-            f.large_free.0 += tp.elapsed().as_nanos() as u64;
-            f.large_free.1 += 1;
-        }
-        self.ops += 1;
-        self.live -= size;
-    }
-    fn realloc(&mut self, p: *mut u8, old: usize, new: usize) -> *mut u8 {
-        let tp = self.prof.is_some().then(Instant::now);
-        let q = a_realloc(self.arm, p, old, new);
-        assert!(!q.is_null(), "reallocation to {new} bytes failed");
-        // SAFETY: `q` holds `new` >= 1 bytes.
-        unsafe { q.add(new - 1).write(2) };
-        if let (Some(f), Some(tp)) = (self.prof.as_mut(), tp) {
-            let e = if old.max(new) > 256 << 10 {
-                &mut f.large_realloc
-            } else {
-                &mut f.small_realloc
-            };
-            e.0 += tp.elapsed().as_nanos() as u64;
-            e.1 += 1;
-            e.2 += u64::from(q != p);
-        }
-        self.ops += 1;
-        self.live = self.live - old + new;
-        q
-    }
-}
-
-type Blocks = Vec<(*mut u8, usize)>;
+/// Per-run workload state (`Run`) and the `Blocks` handle list — moved
+/// verbatim into `run.rs` (file-length limit); the sibling scenario/diagnostic
+/// modules keep reaching it through `super::` exactly as before.
+#[path = "run.rs"]
+mod run;
+// `allow(unused_imports)`: `Blocks` is consumed only by the sibling scenario
+// modules via `super::`, never in this file directly.
+#[allow(unused_imports)]
+use run::{Blocks, Run};
 
 pub(super) fn run_main() {
     let a: Vec<String> = std::env::args().collect();
     assert!(
         a.len() >= 4,
-        "usage: g1_wild_judge <scenario> <sefer|sefer_pool|sefer_cache512m|sefer_cache1g|sefer_cache2g|sefer_idle1|sefer_cache1g_idle1|sefer_cache2g_idle1|mi|sys> <seed> [scale]"
+        "usage: g1_wild_judge <scenario> <sefer|sefer_pool|sefer_cache512m|sefer_cache1g|sefer_cache2g|sefer_carve0|sefer_carve1|sefer_idle1|sefer_cache1g_idle1|sefer_cache2g_idle1|mi|sys> <seed> [scale]"
     );
     let arm = arm::select_arm(&a[2]);
     // P422: idle-scenario gate + AdviceCapture arming BEFORE the scenario
@@ -382,6 +286,9 @@ pub(super) fn run_main() {
     }
     // Task #366: passive process-wide counter window — see realloc_diag.rs.
     let realloc_counters_pre = realloc_diag::counters_now();
+    // Task #388: carve-first counter snapshot BEFORE the timer (same point
+    // as the realloc window above; oracle consumes it only for `sefer_carve1`).
+    let carve_first_pre = carve_first_diag::counters_now();
     // Task #371: passive slow-path counter snapshot right before the timer
     // (zero placeholder for mi/sys; see slow_path_diag.rs).
     let slow_path_pre = slow_path_diag::begin(arm);
@@ -518,6 +425,12 @@ pub(super) fn run_main() {
     } else {
         realloc_diag::delta_window(realloc_counters_pre)
     };
+    // Task #388: carve-first counter delta over [timer start, timer stop),
+    // then the P419 fail-closed activation oracle (small scenarios only).
+    let carve_first_delta = carve_first_diag::finish_window(carve_first_pre, arm, &a[1]);
+    // Task #388 slot repair: fail-closed requested/resolved carve-first
+    // readback gate (n/a off-feature); dies BEFORE any JSON on a mismatch.
+    carve_first_diag::readback_gate(arm);
     // Task #371: slow-path counter delta over the same window plus the
     // fail-closed activation oracle (slow_path_diag.rs).
     let slow_delta = slow_path_diag::finish(arm, &a[1], slow_path_pre);
@@ -774,6 +687,16 @@ pub(super) fn run_main() {
         "{os},\"slow_path_counters\":{}",
         slow_path_diag::counters_json(slow_delta)
     );
+    // Task #388 slot repair: build identity (`binary_mode`) and the
+    // requested/resolved carve-first readback fields, printed for EVERY arm
+    // (n/a nulls where not applicable).
+    let os = format!(
+        "{os},\"binary_mode\":\"{}\",{}",
+        carve_first_diag::BINARY_MODE,
+        carve_first_diag::readback_json(arm)
+    );
+    // Task #388: appended `carve_first_counters` object, `sefer_carve1` arm only.
+    let os = carve_first_diag::telemetry_os(os, arm, carve_first_delta);
     let (user_ms, kernel_ms, faults) = cpu_and_faults();
     // Process CPU split and page faults at the end of the run (RET-1 / WG-1 fair axis).
     let os = format!("{os},\"user_ms\":{user_ms},\"kernel_ms\":{kernel_ms},\"faults\":{faults}");

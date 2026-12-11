@@ -27,6 +27,12 @@ alloc-segment-directory = ["alloc-core", "sefer-alloc-core?/alloc-segment-direct
 alloc-stats = ["alloc-core", "sefer-alloc-core?/alloc-stats"]
 alloc-xthread = ["alloc-core", "sefer-alloc-core?/alloc-xthread"]
 batch-api = ["alloc-core", "sefer-alloc-core?/batch-api"]
+# Task #388 leaf feature: mirrors the root manifest's `carve-first` (forwarded
+# weakly via `sefer-registry?/carve-first`). Requires the runtime magazine
+# refill substrate — `alloc-decommit` + `fastbin` (itself implying
+# `alloc-global` + `alloc-xthread`) — and forwards weakly to the substrate
+# crate's own leaf feature.
+carve-first = ["alloc-decommit", "fastbin", "sefer-alloc-core?/carve-first"]
 bench-internals = ["sefer-alloc-core?/bench-internals"]
 exact-span-large = ["alloc-core", "sefer-alloc-core?/exact-span-large"]
 fastbin = ["alloc-global", "alloc-xthread", "sefer-alloc-core?/fastbin"]

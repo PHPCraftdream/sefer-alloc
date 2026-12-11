@@ -405,6 +405,10 @@ pub use size_classes::InvalidAlign;
 
 #[cfg(feature = "alloc-global")]
 pub use global::{AllocStats, MaintenanceStartError, SeferAlloc};
+// Task #388 (P336): additive public config wrapper; default-off feature, not
+// in `production` — the pre-#388 export set is unchanged without it.
+#[cfg(all(feature = "alloc-global", feature = "carve-first"))]
+pub use global::SeferConfig;
 
 // Ghost checks (docs/GHOST_CHECKS_PLAN.md §3): `ghost_assert!` / `ghost_event!`
 // exist only in checking builds (loom, miri, kani, `--cfg sefer_ghost`) and expand
