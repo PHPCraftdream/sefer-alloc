@@ -586,8 +586,8 @@
       "prod": [
         "crates/core/sefer-registry/src/fallback.rs::heap_ptr_impl",
         "crates/core/sefer-registry/src/fallback.rs::try_with_heap",
-        "crates/core/sefer-registry/src/fallback.rs::acquire",
-        "crates/core/sefer-registry/src/fallback.rs::drop"
+        "crates/core/sefer-registry/src/fallback/fallback_locks.rs::acquire",
+        "crates/core/sefer-registry/src/fallback/fallback_locks.rs::drop"
       ],
       "invariants": [
         "I1 INIT_STATE: exactly one initialiser wins the CAS (Acquire/Relaxed); the heap is published with a Release store, readers load Acquire; a panicking init rolls back with Release",
@@ -803,7 +803,7 @@
       "prod": [
         "crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small/find_segment/class_cursor.rs::pop_from_class_cursor",
         "crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small/find_segment/class_cursor.rs::batch_drain_from_class_cursor",
-        "crates/core/sefer-alloc-core/src/alloc_core/alloc_core_small_refill_impl.rs::refill_class_bump_impl",
+        "crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small_aux/alloc_core_small_refill_impl.rs::refill_class_bump_impl",
         "crates/core/sefer-alloc-core/src/alloc_core/alloc_core/counters.rs::note_p371_forced_rescue",
         "src/global/sefer_alloc/realloc_diag.rs::dbg_slow_path_counters"
       ],
@@ -1370,7 +1370,8 @@
       "class": "protocol",
       "protocol": "P19",
       "files": [
-        "crates/core/sefer-registry/src/fallback.rs"
+        "crates/core/sefer-registry/src/fallback.rs",
+        "crates/core/sefer-registry/src/fallback/fallback_locks.rs"
       ],
       "receiver": "^(INIT_STATE|LOCK)$",
       "reason": "fallback init + lock"
@@ -1504,7 +1505,7 @@
       "class": "counter",
       "files": [
         "crates/core/sefer-alloc-core/src/alloc_core/small/**",
-        "crates/core/sefer-alloc-core/src/alloc_core/alloc_core_small_refill_impl.rs"
+        "crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small_aux/alloc_core_small_refill_impl.rs"
       ],
       "receiver": "^(.*::)?directory_stats::[a-z_]+\\(\\)$",
       "ops": [
@@ -1733,7 +1734,7 @@
         "crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small/find_segment/class_cursor.rs",
         "crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small_magazine.rs",
         "src/global/sefer_alloc/realloc_diag.rs",
-        "crates/core/sefer-alloc-core/src/alloc_core/alloc_core_small_refill_impl.rs"
+        "crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small_aux/alloc_core_small_refill_impl.rs"
       ],
       "receiver": "^(.*::)?P371_[A-Z0-9_]+$",
       "ops": [
@@ -6684,7 +6685,7 @@
       "id": "fallback/rollback-release",
       "kind": "R1",
       "protocol": "P19",
-      "file": "crates/core/sefer-registry/src/fallback.rs",
+      "file": "crates/core/sefer-registry/src/fallback/fallback_locks.rs",
       "fn": "InitStateGuard::drop",
       "site": {
         "name": "store",
@@ -6710,7 +6711,7 @@
       "id": "fallback/lock-acquire",
       "kind": "R1",
       "protocol": "P19",
-      "file": "crates/core/sefer-registry/src/fallback.rs",
+      "file": "crates/core/sefer-registry/src/fallback/fallback_locks.rs",
       "fn": "LockGuard::acquire",
       "site": {
         "name": "compare_exchange",
@@ -6734,7 +6735,7 @@
       "mutants": [
         {
           "id": "relaxed-lock",
-          "file": "crates/core/sefer-registry/src/fallback.rs",
+          "file": "crates/core/sefer-registry/src/fallback/fallback_locks.rs",
           "from": "            if LOCK\n                .compare_exchange(false, true, Ordering::Acquire, Ordering::Relaxed)",
           "to": "            if LOCK\n                .compare_exchange(false, true, Ordering::Relaxed, Ordering::Relaxed)",
           "checker": {
@@ -6761,7 +6762,7 @@
       "id": "fallback/lock-try",
       "kind": "R1",
       "protocol": "P19",
-      "file": "crates/core/sefer-registry/src/fallback.rs",
+      "file": "crates/core/sefer-registry/src/fallback/fallback_locks.rs",
       "fn": "LockGuard::try_acquire",
       "site": {
         "name": "compare_exchange",
@@ -6788,7 +6789,7 @@
       "id": "fallback/unlock-release",
       "kind": "R1",
       "protocol": "P19",
-      "file": "crates/core/sefer-registry/src/fallback.rs",
+      "file": "crates/core/sefer-registry/src/fallback/fallback_locks.rs",
       "fn": "LockGuard::drop",
       "site": {
         "name": "store",
@@ -6811,7 +6812,7 @@
       "mutants": [
         {
           "id": "relaxed-unlock",
-          "file": "crates/core/sefer-registry/src/fallback.rs",
+          "file": "crates/core/sefer-registry/src/fallback/fallback_locks.rs",
           "from": "        LOCK.store(false, Ordering::Release);\n",
           "to": "        LOCK.store(false, Ordering::Relaxed);\n",
           "checker": {
@@ -6907,7 +6908,7 @@
       "id": "fallback/ghost-acquired",
       "kind": "R6",
       "protocol": "P19",
-      "file": "crates/core/sefer-registry/src/fallback.rs",
+      "file": "crates/core/sefer-registry/src/fallback/fallback_locks.rs",
       "fn": "LockGuard::acquired",
       "ghost": "fallback/held",
       "count": 1,
@@ -6927,7 +6928,7 @@
       "id": "fallback/ghost-release",
       "kind": "R6",
       "protocol": "P19",
-      "file": "crates/core/sefer-registry/src/fallback.rs",
+      "file": "crates/core/sefer-registry/src/fallback/fallback_locks.rs",
       "fn": "LockGuard::drop",
       "ghost": "fallback/held",
       "count": 1,
@@ -6944,7 +6945,7 @@
       "mutants": [
         {
           "id": "release-without-ghost-event",
-          "file": "crates/core/sefer-registry/src/fallback.rs",
+          "file": "crates/core/sefer-registry/src/fallback/fallback_locks.rs",
           "from": "        crate::ghost::ghost_event!(\"fallback/held\", 0, -1);\n",
           "to": "",
           "checker": {
@@ -9798,7 +9799,7 @@
       "id": "p371/mag-refill-diag-inventory",
       "kind": "R2",
       "protocol": "P395",
-      "file": "crates/core/sefer-alloc-core/src/alloc_core/alloc_core_small_refill_impl.rs",
+      "file": "crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small_aux/alloc_core_small_refill_impl.rs",
       "fn": "AllocCore::refill_class_bump_impl",
       "sites": [
         {

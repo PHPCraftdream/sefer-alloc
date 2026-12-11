@@ -163,6 +163,20 @@ fault-injection = ["lazy-commit"]
 # zero cost when disabled (increments compiled out entirely).
 bench-internals = []
 
+# Task #391 (P416/P422) stage 2: EMPTY mirror of the root crate's opt-in
+# `large-cache-idle-release` feature. This crate has no cfg gate of its own
+# to evaluate — the feature exists ONLY as a forwarding target so the
+# root crate and sefer-alloc-core can switch the release-cause attribution
+# (`AdviceReleaseCause`, the pending-tag thread-local, the version-2 tagged
+# RELEASED event encoding) on exactly when the owner's idle-release feature
+# is enabled. Forwarded with `?` (`aligned-vmem?/large-cache-idle-release`)
+# from the root crate's and sefer-alloc-core's own `large-cache-idle-release`
+# features ONLY — never from `production` or any other bundle. With this
+# feature off (the default), the bench event stream stays at
+# `ENCODING_VERSION == 1` and the untagged legacy `AdviceCapture` path is
+# code-identical to before this task.
+large-cache-idle-release = []
+
 # `aligned_vmem_mock` and `aligned_vmem_page_size_override` are build-time
 # cfgs (set via `RUSTFLAGS="--cfg aligned_vmem_mock"` /
 # `RUSTFLAGS="--cfg aligned_vmem_page_size_override"`), NOT Cargo features

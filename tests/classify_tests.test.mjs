@@ -715,16 +715,33 @@ test('CLI --json: counts match today\'s pinned values and structure holds', () =
   assert.equal(r.status, 0, `exit 0 (stderr: ${r.stderr})`);
   const data = JSON.parse(r.stdout);
   const c = data.counts;
-  // --- data-pinned (updated for #388/#420: +7 integration test files:
-  // p388_carve_first_flag + the six p419_carve_* files) ---
-  assert.equal(c.targets, 551);
+  // --- data-pinned (updated for the #388/#420 merge; parent classifier run
+  // with CLASSIFY_TESTS_ALLOW_DIRTY=1 is ground truth) ---
+  // Stage values at this merge: base 544 targets, carve branch 551, main
+  // 546. Main's 546 = its prior 544 + the two new root test targets from PRs
+  // 497/498; the seven carve-first test targets (p388_carve_first_flag + the
+  // six p419_carve_* files) bring the merged total to 546 + 7 = 553.
+  assert.equal(c.targets, 553);
   assert.equal(c.targetsTestFalse, 11);
+  // declaredExplicit: main's 30 + the seven carve-first test targets, each
+  // declared with an explicit [[test]] section = 37.
   assert.equal(c.declaredExplicit, 37);
   assert.equal(c.harnessFalse, 13);
-  assert.equal(c.file_level_cfg, 498);
+  // file_level_cfg: main's 493 (its prior 491 + 2 from PRs 497/498) + the
+  // seven carve-first test files, each with a pre-item #![cfg(...)
+  // (p388_carve_first_flag.rs:1 and each p419_carve_*.rs) = 500.
+  assert.equal(c.file_level_cfg, 500);
   assert.equal(c.global_allocator, 63);
-  assert.equal(c.first_config_wins, 93);
-  assert.equal(c.process_spawn, 36);
+  // first_config_wins: main's 95 (its prior 93 + 4 from PRs 497/498); the
+  // carve-first tests mention
+  // `config_conflicts` only inside //! doc comments (stripped zone a) and use
+  // `with_sefer_config`, which is not a marker candidate — no delta.
+  assert.equal(c.first_config_wins, 95);
+  // process_spawn: main's 35 (its prior 34 + 1 from PRs 497/498) + the two
+  // carve tests that re-exec the binary
+  // via Command::new(current_exe()) (p419_carve_free_before_bump.rs,
+  // p419_carve_outer_rescue_retry.rs) = 37.
+  assert.equal(c.process_spawn, 37);
   // --- internal consistency (holds regardless of data changes) ---
   assert.equal(c.totalEntries, c.targets + c.nonTargets,
     'targets+nonTargets coverage invariant');

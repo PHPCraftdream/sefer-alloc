@@ -39,6 +39,14 @@ fastbin = ["alloc-global", "alloc-xthread", "sefer-alloc-core?/fastbin"]
 hardened = ["fastbin", "misuse-checks", "sefer-alloc-core?/hardened"]
 internals = ["sefer-alloc-core?/internals"]
 large-cache-extended = ["alloc-decommit", "sefer-alloc-core?/large-cache-extended"]
+# Task #391 (P416/P422) stage 1: pure forwarding mirror of the root crate's
+# `large-cache-idle-release` (default off, NOT part of `production`); the cfg
+# gate itself lives in sefer-policy (`LargeCacheMode::IdleRelease` /
+# `release_after_idle()`). Not selectable together with
+# `large-cache-adaptive` or `numa-aware` at the source level — the gated
+# items use
+# `all(feature = "large-cache-idle-release", not(feature = "large-cache-adaptive"), not(feature = "numa-aware"))`.
+large-cache-idle-release = ["alloc-decommit", "sefer-alloc-core?/large-cache-idle-release"]
 large-cache-adaptive = ["large-cache-extended", "sefer-alloc-core?/large-cache-adaptive"]
 small-pool-adaptive = ["alloc-decommit", "sefer-alloc-core?/small-pool-adaptive"]
 large-reserved-capacity = ["exact-span-large", "sefer-alloc-core?/large-reserved-capacity"]

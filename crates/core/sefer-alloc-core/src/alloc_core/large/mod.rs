@@ -16,6 +16,21 @@ pub(super) mod alloc_core_large;
 pub(super) mod alloc_core_large_cache;
 #[cfg(feature = "alloc-decommit")]
 mod alloc_core_large_cache_eviction;
+/// P422/task #391: the opt-in `LargeCacheMode::IdleRelease` runtime (one
+/// FIFO-oldest whole-span release per qualifying owner event after a full
+/// quiet interval). Compiled only when the idle feature is on AND neither
+/// `large-cache-adaptive` nor `numa-aware` is — the same predicate as the
+/// `IdleRelease` variant itself; with the feature off this module (and the
+/// dispatch into it) does not exist at all, keeping the `Lazy` machine code
+/// unchanged. Private like its sibling eviction module: reachable only
+/// through the `impl AllocCore` method it contributes.
+#[cfg(all(
+    feature = "alloc-decommit",
+    feature = "large-cache-idle-release",
+    not(feature = "large-cache-adaptive"),
+    not(feature = "numa-aware")
+))]
+mod alloc_core_large_idle;
 /// J14: the learned Large-cache retention policy (`large-cache-adaptive`);
 /// empty inline hooks without the feature.
 #[cfg(feature = "alloc-decommit")]
@@ -28,6 +43,6 @@ pub(crate) mod large_cache_adaptive;
 /// `OncePtrCell` needed).
 #[cfg(feature = "large-cache-extended")]
 pub(crate) mod large_cache_extended;
-#[path = "reservation_hooks.rs"]
+#[path = "../config/reservation_hooks.rs"]
 pub mod reservation_state;
 // `reservation_state` takes its atomics from here (a loom model binds loom ones).

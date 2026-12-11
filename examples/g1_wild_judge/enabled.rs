@@ -33,6 +33,14 @@ use metrics::{anon_huge_bytes, cpu_and_faults, SegModel, ANON_HUGE_PEAK};
 #[path = "tail_diag.rs"]
 mod tail_diag;
 
+/// Task #389 phase diagnostic (build-time `WJ_PHASE_DIAG`, the `WJ_THP`
+/// idiom): getrusage-based
+/// minflt/majflt/utime/stime boundary deltas for grow64 / growmix / regrow
+/// and null-with-reason intervals for the mixed wild/phase streams (see the
+/// module docs in phase_diag.rs).
+#[path = "phase_diag.rs"]
+mod phase_diag;
+
 /// Per-run diagnostics and large-cache config evidence live in diag.rs.
 #[path = "diag.rs"]
 mod diag;
@@ -40,12 +48,37 @@ mod diag;
 /// Task #388 `sefer_carve1` diagnostics (see module docs in carve_first_diag.rs).
 #[path = "carve_first_diag.rs"]
 mod carve_first_diag;
+
+/// `WJ_PROF=1` buckets (WILD-1), extracted verbatim from this file (code
+/// transfer only, no behavior change).
+#[path = "prof.rs"]
+mod prof;
+use prof::Prof;
+
 /// Task #366 realloc-observability helpers (see module docs in realloc_diag.rs).
 #[path = "realloc_diag.rs"]
 mod realloc_diag;
 /// Task #371 P371 slow-path diagnostic helpers (see slow_path_diag.rs).
 #[path = "slow_path_diag.rs"]
 mod slow_path_diag;
+
+/// P422/task #391 G1 idle measurement protocol (large_dense + fixed pause
+/// + ONE Large op, three checkpoints, fail-closed AdviceCapture cause-tag
+/// oracle). See the module docs there.
+#[path = "idle_diag.rs"]
+mod idle_diag;
+
+/// Request-config/readback helpers split verbatim out of `idle_diag.rs`
+/// (structure limit); same exact availability conjunction as their call
+/// sites there.
+#[path = "idle_config.rs"]
+mod idle_config;
+
+/// Task #395 `sefer_pool` THP-request JSON serialization (clean transfer from
+/// this file, emitted bytes identical).
+#[path = "thp_request.rs"]
+mod thp_request;
+use thp_request::thp_request_json;
 
 /// Scenario helpers and workloads (existing ones extracted verbatim; new
 /// `large_dense` / `vecgrow` of task #353). See the module docs there.
@@ -56,24 +89,15 @@ mod scenarios;
 mod arm;
 use arm::Arm;
 
-#[cfg(all(
-    feature = "internals",
-    feature = "alloc-decommit",
-    not(feature = "numa-aware")
-))]
-const THP_ARMS_AVAILABLE: bool = true;
-#[cfg(any(
-    not(feature = "internals"),
-    not(feature = "alloc-decommit"),
-    feature = "numa-aware"
-))]
-const THP_ARMS_AVAILABLE: bool = false;
-/// Explicit exit code 2 for THP-arm unavailability / verification failure
-/// (never a fallback or an unverified run).
-fn thp_die(msg: &str) -> ! {
-    eprintln!("g1_wild_judge: error: {msg}");
-    std::process::exit(2);
-}
+/// THP/idle arm availability gates and the THP failure exit — moved
+/// verbatim into `arm_gates.rs` (structure-limit split); identical cfg
+/// gates, docs, and `super::` reachability for every sibling module.
+#[path = "arm_gates.rs"]
+mod arm_gates;
+// `allow(unused_imports)`: the availability consts are consumed only by the
+// sibling diagnostic modules via `super::`, never in this file directly.
+#[allow(unused_imports)]
+use arm_gates::{thp_die, IDLE_ARMS_AVAILABLE, THP_ARMS_AVAILABLE};
 
 /// Build-time OFF arm for the task #222 paired judge
 /// (`WJ_SMALL_POOL_ADAPTIVE_OFF=1`): keeps the explicit 4 / 16 MiB baseline
@@ -101,51 +125,13 @@ static SEFER: sefer_alloc::SeferAlloc = sefer_alloc::SeferAlloc::with_config(
 );
 #[cfg(not(feature = "small-pool-adaptive"))]
 static SEFER: sefer_alloc::SeferAlloc = sefer_alloc::SeferAlloc::new();
-/// Pool size of the `sefer_pool` arm in segments: `WJ_POOL=<n>` at build time
-/// (CF-1 sweep), default 1024 (the WG-M0 ceiling). The byte cap is `n` x 4 MiB so
-/// the cap resolves to `n` (both knobs move together).
-const POOL_N: usize = match option_env!("WJ_POOL") {
-    Some(v) => parse_usize(v),
-    None => 1024,
-};
+/// `SEFER_POOL` is only referenced under production internals benchmarking.
+#[cfg(all(feature = "internals", feature = "bench-internals"))]
+use dispatch::SEFER_POOL;
+/// Pool-size / THP knobs: split verbatim out of this file (file-length
+/// limit); see `dispatch.rs`.
+use dispatch::{POOL_N, THP_N};
 
-/// Huge-page threshold of the `sefer_pool` arm in small segments: `WJ_THP=<n>` at build time
-/// (CF-3 sweep), default 1 (the shipped default; the first small-segment
-/// reservation is hinted); 0 = never hint.
-const THP_N: usize = match option_env!("WJ_THP") {
-    Some(v) => parse_usize(v),
-    None => 1,
-};
-
-const fn parse_usize(v: &str) -> usize {
-    let b = v.as_bytes();
-    let mut i = 0;
-    let mut n = 0;
-    while i < b.len() {
-        n = n * 10 + (b[i] - b'0') as usize;
-        i += 1;
-    }
-    n
-}
-
-// WG-M0 diagnostic ceiling (default `WJ_POOL` = 1024): empty small segments are retained instead of released, so no release happens inside `free`; CF-1 sweeps the pool size through the same arm.
-static SEFER_POOL: sefer_alloc::SeferAlloc = sefer_alloc::SeferAlloc::with_config(
-    // Fixed-ceiling diagnostic arm: explicit adaptive values equal to the resolved baseline cap
-    // (POOL_N segments / POOL_N x 4 MiB bytes) keep the adaptive default ceiling of 64 from
-    // re-capping the 1024-segment baseline pool now that `production` enables `small-pool-adaptive`.
-    sefer_alloc::LargeCacheConfig::DEFAULT
-        .pool({
-            let pool = sefer_alloc::SmallSegmentPoolConfig::new()
-                .pool_segments(POOL_N)
-                .pool_byte_cap(POOL_N << 22);
-            #[cfg(feature = "small-pool-adaptive")]
-            let pool = pool
-                .adaptive_pool_segments(POOL_N)
-                .adaptive_pool_byte_cap(POOL_N << 22);
-            pool
-        })
-        .huge_page_after_segments(THP_N),
-);
 static MI: mimalloc::MiMalloc = mimalloc::MiMalloc;
 
 const ALIGN: usize = 8;
@@ -159,115 +145,29 @@ const RSS_LIMIT: u64 = 4 << 30;
 mod dispatch;
 use dispatch::{a_alloc, a_dealloc, a_realloc};
 
-/// `WJ_PROF=1` buckets (WILD-1): (ns, count[, moved]). Per-op timers only for blocks
-/// above 256 KiB and for realloc; bursts are timed as units (a per-op timer costs about
-/// as much as a small alloc); `rest` is the run's wall time minus all buckets.
-#[derive(Default, Clone, Copy)]
-struct Prof {
-    burst_alloc: (u64, u64),
-    burst_free: (u64, u64),
-    large_alloc: (u64, u64),
-    large_free: (u64, u64),
-    large_realloc: (u64, u64, u64),
-    small_realloc: (u64, u64, u64),
-    teardown: (u64, u64),
-}
-
-struct Run {
-    arm: Arm,
-    ops: u64,
-    sum: u64,
-    live: usize,
-    /// `WJ_SEGMODEL=1`: see [`SegModel`].
-    seg: Option<SegModel>,
-    /// `WJ_SPLIT=1`: ns and count per (alloc|free) x (block <= 256 KiB | larger).
-    split: Option<[[(u64, u64); 2]; 2]>,
-    /// `WJ_PROF=1`: see [`Prof`].
-    prof: Option<Prof>,
-    /// Inside `free_all`: frees count towards `Prof::teardown` only.
-    teardown: bool,
-    /// P316: number of sampler call sites whose capture-mode
-    /// `/proc/self/smaps` read/parse failed (each such sampling point is
-    /// skipped for BOTH the peak and the snapshot — no rollup fallback).
-    smaps_errors: u64,
-}
-
-impl Run {
-    fn note(&mut self, op: usize, size: usize, t: Option<Instant>) {
-        if let (Some(s), Some(t)) = (self.split.as_mut(), t) {
-            let e = &mut s[op][usize::from(size > 256 << 10)];
-            e.0 += t.elapsed().as_nanos() as u64;
-            e.1 += 1;
-        }
-    }
-    fn alloc(&mut self, size: usize) -> *mut u8 {
-        let t = self.split.map(|_| Instant::now());
-        let tp = (self.prof.is_some() && size > 256 << 10).then(Instant::now);
-        let p = a_alloc(self.arm, size);
-        self.note(0, size, t);
-        assert!(!p.is_null(), "allocation of {size} bytes failed");
-        // SAFETY: `p` is a fresh block of `size` >= 1 bytes.
-        unsafe {
-            p.write(size as u8);
-            p.add(size - 1).write(1);
-        }
-        if let (Some(f), Some(tp)) = (self.prof.as_mut(), tp) {
-            f.large_alloc.0 += tp.elapsed().as_nanos() as u64;
-            f.large_alloc.1 += 1;
-        }
-        self.ops += 1;
-        self.live += size;
-        self.sum = self.sum.wrapping_add(size as u64);
-        p
-    }
-    fn free(&mut self, p: *mut u8, size: usize) {
-        // SAFETY: `p` is a live block of `size` bytes written by `alloc`.
-        self.sum = self.sum.wrapping_add(unsafe { p.read() } as u64);
-        let t = self.split.map(|_| Instant::now());
-        let tp = (self.prof.is_some() && !self.teardown && size > 256 << 10).then(Instant::now);
-        if let Some(m) = self.seg.as_mut() {
-            m.on_free(p, size);
-        }
-        a_dealloc(self.arm, p, size);
-        self.note(1, size, t);
-        if let (Some(f), Some(tp)) = (self.prof.as_mut(), tp) {
-            f.large_free.0 += tp.elapsed().as_nanos() as u64;
-            f.large_free.1 += 1;
-        }
-        self.ops += 1;
-        self.live -= size;
-    }
-    fn realloc(&mut self, p: *mut u8, old: usize, new: usize) -> *mut u8 {
-        let tp = self.prof.is_some().then(Instant::now);
-        let q = a_realloc(self.arm, p, old, new);
-        assert!(!q.is_null(), "reallocation to {new} bytes failed");
-        // SAFETY: `q` holds `new` >= 1 bytes.
-        unsafe { q.add(new - 1).write(2) };
-        if let (Some(f), Some(tp)) = (self.prof.as_mut(), tp) {
-            let e = if old.max(new) > 256 << 10 {
-                &mut f.large_realloc
-            } else {
-                &mut f.small_realloc
-            };
-            e.0 += tp.elapsed().as_nanos() as u64;
-            e.1 += 1;
-            e.2 += u64::from(q != p);
-        }
-        self.ops += 1;
-        self.live = self.live - old + new;
-        q
-    }
-}
-
-type Blocks = Vec<(*mut u8, usize)>;
+/// Per-run workload state (`Run`) and the `Blocks` handle list — moved
+/// verbatim into `run.rs` (file-length limit); the sibling scenario/diagnostic
+/// modules keep reaching it through `super::` exactly as before.
+#[path = "run.rs"]
+mod run;
+// `allow(unused_imports)`: `Blocks` is consumed only by the sibling scenario
+// modules via `super::`, never in this file directly.
+#[allow(unused_imports)]
+use run::{Blocks, Run};
 
 pub(super) fn run_main() {
     let a: Vec<String> = std::env::args().collect();
     assert!(
         a.len() >= 4,
-        "usage: g1_wild_judge <scenario> <sefer|sefer_pool|sefer_cache512m|sefer_cache1g|sefer_cache2g|sefer_carve0|sefer_carve1|mi|sys> <seed> [scale]"
+        "usage: g1_wild_judge <scenario> <sefer|sefer_pool|sefer_cache512m|sefer_cache1g|sefer_cache2g|sefer_carve0|sefer_carve1|sefer_idle1|sefer_cache1g_idle1|sefer_cache2g_idle1|mi|sys> <seed> [scale]"
     );
     let arm = arm::select_arm(&a[2]);
+    // P422: idle-scenario gate + AdviceCapture arming BEFORE the scenario
+    // (exit 2 before the workload/JSON on any unavailability or error).
+    let idle_pre = idle_diag::begin(&a[1], arm);
+    // P422: idle rows publish the dense-phase timer instead of the outer
+    // protocol-spanning one (see idle_diag.rs); None everywhere else.
+    let mut idle_wall_ns: Option<u128> = None;
     // P316: counter baseline BEFORE the first allocator call of the run (the
     // workload below materializes the heap and publishes the requested THP
     // config; read-back + strict verification happen after the run, outside
@@ -401,6 +301,18 @@ pub(super) fn run_main() {
     // timer, so the post-timer sample placement below needs no state access
     // after wall_ns (no lock that could contribute minflt to `final_frees`).
     let p404_active = tail_diag::begin(&a[1]);
+    // Task #389: phase-diagnostic baseline (cumulative getrusage counters)
+    // taken here, immediately before the timer; compile-time gated by
+    // PHASE_DIAG (build-time `WJ_PHASE_DIAG`, the `WJ_THP` idiom) — clean
+    // builds without it contain no STATE read, lock or allocation here. When
+    // active the scenario gate applies (grow64/growmix/regrow/wild/phase;
+    // fail-closed on Linux; off Linux the appended JSON is null). The flag is
+    // captured BEFORE the timer like p404_active above.
+    let p389_active = if phase_diag::PHASE_DIAG {
+        phase_diag::begin(&a[1])
+    } else {
+        false
+    };
     let t = Instant::now();
     match a[1].as_str() {
         "grow64" => scenarios::grow_fixed(&mut run, 64, GIB * scale),
@@ -422,6 +334,12 @@ pub(super) fn run_main() {
                 } else {
                     keep.push(b);
                 }
+            }
+            // Task #389: partial-free boundary (a real regrow milestone:
+            // even-index blocks freed, keepers retained); compile-time gated
+            // by PHASE_DIAG (build-time `WJ_PHASE_DIAG`).
+            if phase_diag::PHASE_DIAG {
+                phase_diag::mark_partial_free();
             }
             #[cfg(all(
                 feature = "internals",
@@ -449,6 +367,17 @@ pub(super) fn run_main() {
         "wild" => scenarios::wild(&mut run, &mut r, scale, false),
         "phase" => scenarios::wild(&mut run, &mut r, scale, true),
         "large_dense" => scenarios::large_dense(&mut run, &mut r, scale),
+        // P422 idle protocol: the EXACT unchanged `large_dense` body, then
+        // (checkpoint) pause / no-pause, ONE Large op, checkpoints, free.
+        // The published wall_ns covers ONLY the dense phase; see idle_diag.rs.
+        "large_dense_idle1" | "large_dense_idle1_nopause" => {
+            let dense_t = Instant::now();
+            scenarios::large_dense(&mut run, &mut r, scale);
+            let dense_ns = dense_t.elapsed().as_nanos();
+            idle_wall_ns = Some(idle_diag::idle_tail(
+                &mut run, arm, &a[1], &idle_pre, dense_ns,
+            ));
+        }
         "vecgrow" => scenarios::vecgrow(&mut run, scale),
         // Task #366: P337 realloc-chain scenarios (warm-up chain already ran
         // before the timer, outside the counter/advice window).
@@ -458,8 +387,19 @@ pub(super) fn run_main() {
     }
     // Stop the timer immediately after the scenario workload, BEFORE any THP
     // readback/verification or diagnostics, so `wall_ns` measures only the
-    // measured region.
-    let wall_ns = t.elapsed().as_nanos();
+    // measured region. Idle rows substitute the dense-phase timer (the outer
+    // timer spans the pause and is deliberately discarded).
+    let wall_ns = match idle_wall_ns {
+        Some(ns) => ns,
+        None => t.elapsed().as_nanos(),
+    };
+    // Task #389: window-end phase boundary, ONLY when the phase diagnostic
+    // is active — a real getrusage read immediately after the timer stop,
+    // so it never enters ns_per_op. Closes the terminal `window_end`
+    // interval for every active scenario (baseline→…→last free→window_end).
+    if phase_diag::PHASE_DIAG && p389_active {
+        phase_diag::mark_window_end();
+    }
     // P316/P404: exactly ONE final sample AFTER the timer stops, at a
     // location chosen by the flag captured BEFORE the timer from
     // `tail_diag::begin` (no state access, no lock after wall_ns):
@@ -657,20 +597,7 @@ pub(super) fn run_main() {
     let reuse_delta = SEFER
         .dbg_current_small_pool_reuses()
         .saturating_sub(_reuse_before);
-    #[cfg(all(feature = "bench-internals", not(feature = "numa-aware")))]
-    let (thp_res, thp_hinted) = if matches!(arm, Arm::SeferPool) {
-        (
-            sefer_alloc::alloc_core::AllocCore::dbg_huge_page_after_segments(),
-            sefer_alloc::alloc_core::AllocCore::dbg_thp_hinted_small_segments(),
-        )
-    } else {
-        (0, 0)
-    };
-    #[cfg(not(all(feature = "bench-internals", not(feature = "numa-aware"))))]
-    let (thp_res, thp_hinted) = (0u64, 0u64);
-    let os = format!(
-            "{os},\"pool_req\":{pool_req},\"pool_res\":{pool_res},\"thp_req\":{THP_N},\"thp_res\":{thp_res},\"thp_hinted\":{thp_hinted}"
-        );
+    let os = thp_request_json(os, arm, pool_req, pool_res, THP_N);
     #[cfg(all(feature = "internals", feature = "bench-internals", feature = "alloc-decommit"))]
         let os = format!(
             "{os},\"p222_pool_req\":4,\"p222_pool_res\":{p222_pool_res},\"p222_adaptive_ceiling_req\":{p222_adaptive_ceiling_req},\"p222_adaptive_ceiling_resolved\":{p222_adaptive_ceiling_resolved}"
@@ -834,28 +761,9 @@ pub(super) fn run_main() {
     );
     // WILD-1 (`WJ_PROF=1`): preserve base profiler output independently of P222.
     let os = match run.prof {
-            Some(f) => format!(
-                "{os},\"wall_ns\":{},\"prof\":{{\"burst_alloc\":[{},{}],\"burst_free\":[{},{}],\"large_alloc\":[{},{}],\"large_free\":[{},{}],\"large_realloc\":[{},{},{}],\"small_realloc\":[{},{},{}],\"teardown\":[{},{}]}}",
-                wall_ns,
-                f.burst_alloc.0,
-                f.burst_alloc.1,
-                f.burst_free.0,
-                f.burst_free.1,
-                f.large_alloc.0,
-                f.large_alloc.1,
-                f.large_free.0,
-                f.large_free.1,
-                f.large_realloc.0,
-                f.large_realloc.1,
-                f.large_realloc.2,
-                f.small_realloc.0,
-                f.small_realloc.1,
-                f.small_realloc.2,
-                f.teardown.0,
-                f.teardown.1
-            ),
-            None => os,
-        };
+        Some(f) => format!("{os}{}", f.json(wall_ns)),
+        None => os,
+    };
     #[cfg(all(
             feature = "internals",
             feature = "bench-internals",
@@ -866,6 +774,10 @@ pub(super) fn run_main() {
         );
     // Append post-run diagnostic JSON, including strict large-cache config evidence.
     let os = format!("{os}{large_cache_json}");
+    // P422: idle rows append the `idle_protocol` object (empty otherwise —
+    // every existing row keeps byte-identical JSON). Fail-closed: an idle
+    // row (`idle_wall_ns.is_some()`) with no stored record dies exit 2.
+    let os = idle_diag::json_suffix(os, idle_wall_ns.is_some());
     #[cfg(all(
         feature = "internals",
         feature = "bench-internals",
@@ -976,8 +888,17 @@ pub(super) fn run_main() {
     // P404: appended tail_* keys only (empty string = diagnostic off, JSON
     // bytes unchanged); the four tail_* fields are JSON null off Linux.
     let tail_json = tail_diag::finish_json();
+    // Task #389: appended phase_deltas key only (empty string = diagnostic
+    // off, JSON bytes unchanged); null off Linux when explicitly enabled.
+    // Compile-time gated by PHASE_DIAG: off builds never call into the
+    // module at all.
+    let phase_json = if phase_diag::PHASE_DIAG {
+        phase_diag::finish_json(p389_active)
+    } else {
+        String::new()
+    };
     println!(
-        "{{\"scenario\":\"{}\",\"arm\":\"{}\",\"seed\":{seed},\"scale\":{scale},\"ops\":{},\"ns_per_op\":{ns:.3},\"peak_rss\":{},\"end_rss\":{},\"checksum\":{},\"smaps_errors\":{},\"sampling_ns\":{sampling_in_timer_ns},\"ns_per_op_raw\":{ns_raw:.3}{os}{tail_json}}}",
+        "{{\"scenario\":\"{}\",\"arm\":\"{}\",\"seed\":{seed},\"scale\":{scale},\"ops\":{},\"ns_per_op\":{ns:.3},\"peak_rss\":{},\"end_rss\":{},\"checksum\":{},\"smaps_errors\":{},\"sampling_ns\":{sampling_in_timer_ns},\"ns_per_op_raw\":{ns_raw:.3}{os}{tail_json}{phase_json}}}",
         a[1],
         a[2],
         run.ops,

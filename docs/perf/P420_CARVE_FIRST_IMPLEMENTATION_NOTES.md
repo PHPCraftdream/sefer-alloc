@@ -1060,7 +1060,7 @@ the prior snapshot was stale): the grep list of plain
 `cfg(feature = "carve-first")` sites in this worktree — the audit list
 (line numbers are the CURRENT text):
 
-- `crates/core/sefer-alloc-core/src/alloc_core/alloc_core_small_refill_impl.rs`
+- `crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small_aux/alloc_core_small_refill_impl.rs`
   (lines 37, 84 — the `carve_first_selected: bool` param —, 93 — the
   `tag` out-param —, 110, 176, 203, 251, 302, **313** and **381** — the
   two `if n == 0 && carve_first_selected` guards of §14.2 —, 370, 427,

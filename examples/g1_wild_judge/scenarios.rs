@@ -31,7 +31,9 @@ const PAGE: usize = 4 << 10;
 /// pattern; the values are WRITTEN constants, never read-back memory, and are
 /// therefore identical across arms). The tail start `from` must be a page
 /// boundary or the offset one past the end of the previously touched prefix.
-fn touch_pages(run: &mut Run, p: *mut u8, from: usize, to: usize) {
+/// P422: also the payload-touch helper of the idle protocol's post-pause op
+/// (called inside the op timer; see `idle_diag.rs`).
+pub(super) fn touch_pages(run: &mut Run, p: *mut u8, from: usize, to: usize) {
     let first = from.div_ceil(PAGE);
     let last = to.div_ceil(PAGE);
     for j in first..last {
@@ -91,6 +93,11 @@ pub(super) fn grow_fixed(run: &mut Run, size: usize, target: f64) {
     for _ in 0..n {
         v.push(run.alloc(size));
     }
+    // Task #389: phase boundary IMMEDIATELY after the LAST allocation
+    // (compile-time gated by PHASE_DIAG, build-time `WJ_PHASE_DIAG`).
+    if super::phase_diag::PHASE_DIAG {
+        super::phase_diag::mark_post_last_allocation();
+    }
     // AO-1 path-activation oracle (`WJ_ORDER=1`, off in timed runs): the share of consecutive allocations whose address step is `+size`.
     if std::env::var_os("WJ_ORDER").is_some() {
         let up = v
@@ -107,6 +114,11 @@ pub(super) fn grow_fixed(run: &mut Run, size: usize, target: f64) {
     for p in v {
         run.free(p, size);
     }
+    // Task #389: phase boundary IMMEDIATELY after the LAST free (compile-time
+    // gated by PHASE_DIAG, build-time `WJ_PHASE_DIAG`).
+    if super::phase_diag::PHASE_DIAG {
+        super::phase_diag::mark_post_last_free();
+    }
 }
 
 pub(super) fn shuffle<T>(r: &mut Rng, v: &mut [T]) {
@@ -119,6 +131,13 @@ pub(super) fn grow_mix(run: &mut Run, r: &mut Rng, target: f64, v: &mut Blocks) 
     while (run.live as f64) < target {
         let s = r.log_size(16, 4096);
         v.push((run.alloc(s), s));
+    }
+    // Task #389: phase boundary at ACTUAL fill completion (compile-time gated
+    // by PHASE_DIAG, build-time `WJ_PHASE_DIAG`); labelled
+    // initial_fill/second_fill/fill_complete by
+    // the diagnostic.
+    if super::phase_diag::PHASE_DIAG {
+        super::phase_diag::mark_fill_complete();
     }
 }
 
@@ -136,6 +155,12 @@ pub(super) fn free_all(run: &mut Run, v: Blocks) {
         f.teardown.0 += t.elapsed().as_nanos() as u64;
         f.teardown.1 += n;
     }
+    // Task #389: phase boundary at ACTUAL free completion (compile-time gated
+    // by PHASE_DIAG, build-time `WJ_PHASE_DIAG`); labelled
+    // free_complete/final_free/final_free_all by the diagnostic.
+    if super::phase_diag::PHASE_DIAG {
+        super::phase_diag::mark_free_complete();
+    }
 }
 
 pub(super) fn wild(run: &mut Run, r: &mut Rng, scale: f64, phased: bool) {
@@ -146,7 +171,17 @@ pub(super) fn wild(run: &mut Run, r: &mut Rng, scale: f64, phased: bool) {
     for i in 0..ops {
         let phase = i / 100_000;
         // P316: sample at workload phase boundaries (every 100k ops) — a sampled AnonHugePages peak, never per-op (see the smaps module docs).
+        // Task #389: the same 100k-op cadence closes a MIXED-operation
+        // interval of the phase diagnostic (a real boundary: `phase`'s size
+        // distribution changes here; compile-time gated by PHASE_DIAG,
+        // build-time `WJ_PHASE_DIAG`). The mark
+        // precedes the sampler, so the sampler's work falls into the
+        // FOLLOWING interval; op 0 coincides with the baseline and is not
+        // marked.
         if i % 100_000 == 0 {
+            if i > 0 && super::phase_diag::PHASE_DIAG {
+                super::phase_diag::mark_mixed_ops(i - 100_000, i);
+            }
             sample_smaps(run);
         }
         let size = |r: &mut Rng| {

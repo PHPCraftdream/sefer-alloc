@@ -250,6 +250,32 @@ def selftest():
             x["stdout"] = json.dumps(x["data"]) + "\n"
     _run_pipeline(versioned, machine)
 
+    # Positive compatibility coverage (NEW schema): appended thp_req_applies
+    # flag — every actual P316 timing arm (sefer/sefer_thp2/sefer_thp4/mi)
+    # is NOT sefer_pool, so all rows carry applies=false with null req/res.
+    # Legacy fixture (flag absent) above stays valid; applies=true is
+    # IMPOSSIBLE for every P316 arm (no sefer_pool exists in the judge grid)
+    # and must be REJECTED — covered by the driver-side negative controls
+    # below and the pipeline control (`driver: applies=true rejected`).
+    def _to_new_thp_fields(x):
+        d = x["data"]
+        d["thp_req"], d["thp_res"], d["thp_req_applies"] = None, None, False
+    new_recs = copy.deepcopy(recs)
+    for x in new_recs:
+        _to_new_thp_fields(x)
+        x["stdout"] = json.dumps(x["data"]) + "\n"
+    _run_pipeline(new_recs, machine)
+    # And an explicit PRESENT-null flag (thp_req_applies: null) must be
+    # rejected too — distinct from the flag being absent (legacy schema).
+    null_flag_recs = copy.deepcopy(recs)
+    for x in null_flag_recs:
+        x["data"]["thp_req"], x["data"]["thp_res"] = None, None
+        x["data"]["thp_req_applies"] = None
+        x["stdout"] = json.dumps(x["data"]) + "\n"
+
+    def _null_flag_pipeline():
+        _run_pipeline(null_flag_recs, machine)
+
     # Driver-side validator (`validate_child`) on the same formats: legacy four-key, six-key, six-key + policy_version
     # must pass; the all-tuples mutations below must be rejected by it as well.
     driver = _get_driver()
@@ -281,6 +307,19 @@ def selftest():
         ("driver: policy_version bool", drv(lambda x: setitem(x["data"]["thp_config"], "policy_version", True))),
         ("driver: policy_version negative", drv(lambda x: setitem(x["data"]["thp_config"], "policy_version", -1))),
         ("driver: policy_version fractional", drv(lambda x: setitem(x["data"]["thp_config"], "policy_version", 1.5))),
+        # New-schema thp_req_applies controls (base_child is sefer_thp2,
+        # legacy numeric req/res; the mutations must each fail closed).
+        ("driver: thp_req_applies non-bool", drv(lambda x: setitem(x["data"], "thp_req_applies", 1))),
+        ("driver: applies=false with numeric req/res", drv(lambda x: setitem(x["data"], "thp_req_applies", False))),
+        ("driver: applies=false with thp_req key missing", drv(lambda x: (setitem(x["data"], "thp_req_applies", False), x["data"].pop("thp_req")))),
+        ("driver: applies=false with thp_res key missing", drv(lambda x: (setitem(x["data"], "thp_req_applies", False), x["data"].pop("thp_res")))),
+        # P316 arms are never sefer_pool: applies=true is IMPOSSIBLE and
+        # must be rejected outright (with equal integer req/res or not).
+        ("driver: applies=true rejected (equal ints)", drv(lambda x: (setitem(x["data"], "thp_req_applies", True), setitem(x["data"], "thp_req", 2097152), setitem(x["data"], "thp_res", 2097152)))),
+        ("driver: applies=true rejected (null req)", drv(lambda x: (setitem(x["data"], "thp_req_applies", True), setitem(x["data"], "thp_req", None)))),
+        ("driver: applies=true rejected (null res)", drv(lambda x: (setitem(x["data"], "thp_req_applies", True), setitem(x["data"], "thp_res", None)))),
+        ("driver: explicit null flag rejected", drv(lambda x: (setitem(x["data"], "thp_req_applies", None), setitem(x["data"], "thp_req", None), setitem(x["data"], "thp_res", None)))),
+        ("driver: legacy null thp_res", drv(lambda x: setitem(x["data"], "thp_res", None))),
     )
 
     # ── negative controls: every mutation below must be REJECTED ──
@@ -502,8 +541,20 @@ def selftest():
         # Zero advised bytes on the REQUIRED wild sefer_thp2 cell.
         ("missing advised bytes on wild/sefer_thp2", rr(first( lambda x: x["arm"] == "sefer_thp2" and x["scenario"] == "wild", lambda x: setitem(x["data"]["thp_config"], "advised_bytes_delta", 0)))),
         ("thp_config on mi", rr(first( lambda x: x["arm"] == "mi", lambda x: x["data"].__setitem__( "thp_config", copy.deepcopy(next(y["data"]["thp_config"] for y in recs if y["arm"] == "sefer_thp2")))))),
+        # New-schema thp_req_applies controls (sefer_thp2 fixture record is
+        # legacy; each mutation must be rejected).
+        ("thp_req_applies non-bool", rr(first(_is_thp2, lambda x: setitem(x["data"], "thp_req_applies", 1)))),
+        ("applies=false with numeric req/res", rr(first(_is_thp2, lambda x: setitem(x["data"], "thp_req_applies", False)))),
+        ("applies=false with thp_req key missing", rr(first(_is_thp2, lambda x: (setitem(x["data"], "thp_req_applies", False), x["data"].pop("thp_req"))))),
+        ("applies=false with thp_res key missing", rr(first(_is_thp2, lambda x: (setitem(x["data"], "thp_req_applies", False), x["data"].pop("thp_res"))))),
+        ("applies=true with null req", rr(first(_is_thp2, lambda x: (setitem(x["data"], "thp_req_applies", True), setitem(x["data"], "thp_req", None))))),
+        ("applies=true with null res", rr(first(_is_thp2, lambda x: (setitem(x["data"], "thp_req_applies", True), setitem(x["data"], "thp_res", None))))),
+        ("applies=true req/res mismatch", rr(first(_is_thp2, lambda x: (setitem(x["data"], "thp_req_applies", True), setitem(x["data"], "thp_res", x["data"]["thp_req"] + 1))))),
+        ("legacy null thp_res", rr(first(_is_thp2, lambda x: setitem(x["data"], "thp_res", None)))),
         ("malformed stdout JSON", rr(lambda r: setitem(r[3], "stdout", "{not json}\n"))),
         ("corrupted report --check", corrupted_report_check),
+        ("explicit present null thp_req_applies flag rejected (distinct from absent)",
+         _null_flag_pipeline),
     )
     for name, fn in controls + driver_controls:
         _expect_reject(fn, name, failures)

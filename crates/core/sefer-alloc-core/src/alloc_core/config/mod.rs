@@ -32,7 +32,7 @@ pub use sefer_policy::{large_cache_config, large_cache_mode, policy, small_segme
 /// Task #332 stage A (review correction): doc-hidden `alloc_core::policy`
 /// mirror for `alloc-core` builds WITHOUT `alloc-decommit`. The ungated Large
 /// arms (`large/alloc_core_large.rs`, `alloc_core/mem/mem_impl.rs`,
-/// `large/reservation_hooks.rs`) and the registry's ungated
+/// `config/reservation_hooks.rs` (declared as `large::reservation_state`)) and the registry's ungated
 /// `HeapCore::alloc_zeroed` / realloc-move legs name the exact path
 /// `crate::alloc_core::policy::large_thp_runtime::ReservationOrigin` there,
 /// but the real `policy` tree is `alloc-decommit`-gated (its `profile.rs`

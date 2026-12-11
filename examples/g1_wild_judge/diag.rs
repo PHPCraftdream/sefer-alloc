@@ -107,10 +107,13 @@ pub(super) fn large_cache_config_json(arm: Arm, conflicts_before: u64) -> Result
         Arm::SeferCache2g => (Some(2usize << 30), Some(2usize << 30)),
         _ => return Ok(String::new()),
     };
-    // EXPECTED decay defaults (the allocator's own defaults — no decay knob is
-    // requested anywhere) and the allocator's FIXED reuse factor; these are
-    // not raw configuration requests.
-    let (expected_decay_rate_bp, expected_decay_interval_ms) = (1000u32, 1000u64);
+    // EXPECTED decay defaults and the allocator's FIXED reuse factor —
+    // computed from the config RESOLVERS (not hardcoded numbers), so a
+    // resolver-default change is caught here instead of silently passing.
+    // These are not raw configuration requests.
+    let default_cfg = sefer_alloc::LargeCacheConfig::DEFAULT;
+    let expected_decay_rate_bp: u32 = default_cfg.resolved_decay_rate_bp();
+    let expected_decay_interval_ms: u64 = default_cfg.resolved_decay_interval().as_millis() as u64;
     let expected_reuse_factor: usize = LARGE_CACHE_REUSE_FACTOR_EXPECTED;
     let allocator = match arm {
         Arm::Sefer => &super::SEFER,
@@ -127,29 +130,29 @@ pub(super) fn large_cache_config_json(arm: Arm, conflicts_before: u64) -> Result
         .ok_or_else(|| {
             "large_cache_config: workload did not bind an owned Sefer heap".to_owned()
         })?;
-    // Expected SAVED budget, asserted individually from EFFECTIVE: the
-    // baseline arm saves the allocator's own 256 MiB default; each treatment
-    // arm saves exactly the explicit budget it requested.
-    let expected_saved = match arm {
-        Arm::Sefer => Some(256usize << 20),
-        Arm::SeferCache512m => Some(512usize << 20),
-        Arm::SeferCache1g => Some(1usize << 30),
-        Arm::SeferCache2g => Some(2usize << 30),
-        _ => unreachable!("non-cache arm filtered above"),
-    };
+    // Expected SAVED budget, computed from the config RESOLVER, not
+    // hardcoded: an explicit budget request wins; a caller-unset budget
+    // resolves via `resolved_budget_bytes` (the `large-cache-extended`
+    // default, Some(256 MiB), under that feature; `None` without it).
+    let expected_saved =
+        raw_requested_budget.map_or_else(|| default_cfg.resolved_budget_bytes(), Some);
     if cfg.saved_budget != expected_saved {
         return Err(format!(
             "large_cache_config: saved_budget {:?} disagrees with expected {expected_saved:?}",
             cfg.saved_budget
         ));
     }
-    // Expected EFFECTIVE admission budget: identical to the raw request for
-    // the treatment arms (explicit budget wins over the adaptive policy);
-    // `None` for the baseline arm (adaptive policy owns admission — saved
-    // Some(256 MiB) but effective None). This is the no-None-RSS-style fix
-    // for budgets: requested-raw, saved, and effective are three distinct
-    // values and are recorded/asserted as such.
+    // Expected EFFECTIVE admission budget, computed from the RUNTIME
+    // GATING (never assumed): mirroring the core's
+    // `large_cache_effective_budget` — under `large-cache-adaptive` a
+    // caller-unset budget delegates admission to the adaptive policy
+    // (`None` effective while saved stays Some(default)); WITHOUT adaptive
+    // (the P422 idle build) the effective budget EQUALS the saved one, so
+    // the baseline `sefer` arm expects Some(256 MiB), not None.
+    #[cfg(feature = "large-cache-adaptive")]
     let expected_effective = raw_requested_budget;
+    #[cfg(not(feature = "large-cache-adaptive"))]
+    let expected_effective = expected_saved;
     if cfg.effective_budget != expected_effective {
         return Err(format!(
             "large_cache_config: effective_budget {:?} disagrees with expected {expected_effective:?}",
@@ -157,9 +160,10 @@ pub(super) fn large_cache_config_json(arm: Arm, conflicts_before: u64) -> Result
         ));
     }
     // Expected resolved headroom: for the baseline arm the raw headroom is
-    // `None` and the allocator's own default (256 MiB) is expected; treatment
+    // `None` and the RESOLVER default (256 MiB) is expected; treatment
     // arms expect exactly the explicit headroom cap they requested.
-    let expected_headroom = raw_requested_headroom.unwrap_or(256usize << 20);
+    let expected_headroom =
+        raw_requested_headroom.unwrap_or_else(|| default_cfg.resolved_headroom_bytes());
     if cfg.headroom_bytes != expected_headroom
         || cfg.decay_rate_bp != expected_decay_rate_bp
         || cfg.decay_interval_ms != expected_decay_interval_ms
@@ -232,6 +236,19 @@ pub(super) fn large_cache_config_json(_arm: Arm, _conflicts_before: u64) -> Resu
     feature = "alloc-decommit"
 ))]
 const LARGE_CACHE_REUSE_FACTOR_EXPECTED: usize = 2;
+
+/// Re-export for the idle protocol module (same fixed reuse factor).
+/// Gated to the full idle availability conjunction: only the gated idle
+/// protocol readback in `idle_diag.rs` consumes it.
+#[cfg(all(
+    feature = "internals",
+    feature = "bench-internals",
+    feature = "alloc-decommit",
+    feature = "large-cache-idle-release",
+    not(feature = "large-cache-adaptive"),
+    not(feature = "numa-aware")
+))]
+pub(super) const IDLE_REUSE_FACTOR_EXPECTED: usize = LARGE_CACHE_REUSE_FACTOR_EXPECTED;
 
 pub(super) fn post_run_json(
     run_diag: &Pre,
@@ -364,6 +381,8 @@ impl Pre {
                 Arm::SeferCache512m => SEFER_CACHE512M.dbg_current_large_cache_runtime_config(),
                 Arm::SeferCache1g => SEFER_CACHE1G.dbg_current_large_cache_runtime_config(),
                 Arm::SeferCache2g => SEFER_CACHE2G.dbg_current_large_cache_runtime_config(),
+                // P422: the idle arm reports its gauges in the `idle_protocol`
+                // object (idle_diag.rs) at the three protocol checkpoints.
                 _ => None,
             };
             let (used_post_json, used_delta_json) = match runtime_cfg.map(|c| c.cached_used) {

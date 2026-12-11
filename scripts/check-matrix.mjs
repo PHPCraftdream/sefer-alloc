@@ -379,6 +379,128 @@ export const PER_PR_ROWS = [
     target: { flag: '--test', name: 'j13b_learning_contention_bound' },
     note: 'Forces the actual cell CAS seam to reject all eight attempts; proves bounded termination, rejection and unchanged estimator state.',
   },
+  // --- P422 (task #391, `large-cache-idle-release`): feature-ON coverage. ---
+  //
+  // `large-cache-idle-release` is cfg-gated to
+  // `all(large-cache-idle-release, not(large-cache-adaptive), not(numa-aware))`
+  // (Cargo.toml's feature comment, P422 §3/§8), while `production` implies
+  // `large-cache-adaptive` — so NO `production`-based row can ever compile the
+  // idle API. Deliberately NO `clippy`-kind rows here: ci.yml's hand-listed
+  // clippy job cannot be edited in this task, and
+  // `tests/ci_clippy_matrix_consistency.rs` would fail 1:1 count parity; the
+  // compiled-out-under-adaptive/numa cfg gate is instead exercised by the
+  // existing `clippy-all-features` row (adaptive + numa both ON there) and the
+  // explicit `check` row below proves the gate compiles clean (not stale) with
+  // the feature ON alongside `numa-aware`.
+  //
+  // P422 follow-up: explicit feature-ON `check` rows under the
+  // production-shaped bundle (below, after the test rows). `production`
+  // implies `large-cache-adaptive`, so the cfg-gated idle API itself stays
+  // compiled out, but the Cargo feature IS enabled (its non-gated code,
+  // subcrate feature mirrors and dependency edges all compile); the rows pin
+  // that exact enabled-feature string (plain and `exact-span-large` variants)
+  // with warnings denied. They are `check` rows, not `clippy` rows: the
+  // hand-listed `clippy` job of ci.yml sits at the structure limit of the
+  // workflow file and `tests/ci_clippy_matrix_consistency.rs` pins it 1:1.
+  {
+    id: 'check-g1-wild-judge-idle-nonadaptive',
+    kind: 'check',
+    features:
+      'alloc-global alloc-xthread alloc-decommit fastbin ' +
+      'alloc-segment-directory primordial-lazy-commit small-pool-adaptive ' +
+      'large-cache-extended large-cache-idle-release internals bench-internals',
+    target: { flag: '--example', name: 'g1_wild_judge' },
+    note:
+      'P422 (task #422): the judge/example target built with the idle feature ' +
+      'ON and large-cache-adaptive OFF — i.e. the production-shaped bundle ' +
+      '(global + xthread + decommit + fastbin + directory + primordial lazy ' +
+      'commit + small-pool-adaptive) plus `large-cache-extended` and ' +
+      '`large-cache-idle-release`, WITHOUT `production` itself (production ' +
+      'implies `large-cache-adaptive`, which cfg-excludes the idle API; the ' +
+      'follow-up `check-production-idle-release*` rows pin the ' +
+      '`production ... large-cache-idle-release` ENABLED-feature string with ' +
+      'warnings denied, where the gated API is compiled out anyway). This is ' +
+      'the intentional feature-OFF-of-adaptive compile ' +
+      'gate for the shipping-shaped consumer.',
+  },
+  {
+    id: 'check-idle-release-cfg-gate-numa',
+    kind: 'check',
+    features:
+      'alloc-core large-cache-extended large-cache-idle-release numa-aware',
+    env: { RUSTFLAGS: '-D warnings' },
+    note:
+      'P422 (task #422): proves the idle cfg gate stays COMPILE-CLEAN (not ' +
+      'merely absent) when `large-cache-idle-release` is turned ON together ' +
+      'with `numa-aware` — every idle-gated item must cfg-out without leaving ' +
+      'an unused-import/dead-code warning, exactly the R1-08 class of escape ' +
+      'the `-D warnings` env catches. (`large-cache-adaptive` + idle is the ' +
+      'other excluded pairing and needs no row: `clippy-all-features` already ' +
+      'builds that pairing via `--all-features`.)',
+  },
+  {
+    id: 'test-large-cache-idle-release-nonadaptive',
+    kind: 'test',
+    features:
+      'alloc-core large-cache-idle-release internals bench-internals ' +
+      'lazy-commit-fault-injection',
+    target: { flag: '--test', name: 'large_cache_idle_release' },
+    note:
+      'P422 (task #422): the ONLY row compiling/running the idle-release ' +
+      'autotest in its base (non-exact-span) configuration — config-preservation, ' +
+      'mode selection, release-count accounting and the zero-interval conflict ' +
+      'test, all gated on `all(large-cache-idle-release, not(large-cache-adaptive), ' +
+      'not(numa-aware))`, plus the `internals`/`bench-internals`-gated white-box ' +
+      'tests. Deliberately minimal (no `exact-span-large`, no adaptive, no numa) ' +
+      'so every cfg arm of the file that does not require exact spans runs here. ' +
+      '`lazy-commit-fault-injection` (implying `alloc-lazy-commit`) is required ' +
+      'IDENTICALLY on both rows of this target: the Linux THP charge-retention ' +
+      'arms (`aligned_vmem::fault_injection`) are cfg-gated on it, and the ' +
+      'companion success-once charge-return case lives in the same arm.',
+  },
+  {
+    id: 'test-large-cache-idle-release-exact-span',
+    kind: 'test',
+    features:
+      'alloc-core large-cache-extended large-cache-idle-release ' +
+      'exact-span-large internals bench-internals ' +
+      'lazy-commit-fault-injection',
+    target: { flag: '--test', name: 'large_cache_idle_release' },
+    note:
+      'P422 (task #422): the same autotest target under `exact-span-large` (+' +
+      '`large-cache-extended`), covering the file\'s one exact-span-gated arm ' +
+      '(released byte delta equals the recorded span). Kept as a separate row ' +
+      'rather than folding `exact-span-large` into the row above so the base ' +
+      'row stays exactly the non-exact-span configuration the file documents. ' +
+      '`lazy-commit-fault-injection` added IDENTICALLY to the base row (no ' +
+      'feature difference between the two rows beyond `exact-span-large` + ' +
+      '`large-cache-extended`): the Linux THP arms need it.',
+  },
+  {
+    id: 'check-production-idle-release',
+    kind: 'check',
+    features: 'production large-cache-idle-release internals bench-internals',
+    env: { RUSTFLAGS: '-D warnings' },
+    note:
+      'P422 (task #422): the shipping bundle with `large-cache-idle-release` ' +
+      'ENABLED as a Cargo feature. `production` implies ' +
+      '`large-cache-adaptive`, so the cfg-gated idle API itself stays ' +
+      'compiled out; this row proves the enabled feature (its non-gated code ' +
+      'and subcrate mirrors) compiles clean under the production bundle, ' +
+      'exactly the string no prior row pinned.',
+  },
+  {
+    id: 'check-production-idle-release-exact-span',
+    kind: 'check',
+    features:
+      'production large-cache-idle-release exact-span-large internals bench-internals',
+    env: { RUSTFLAGS: '-D warnings' },
+    note:
+      'P422 (task #422): the same enabled-feature pin plus ' +
+      '`exact-span-large` (biased exact-span Large reservations), mirroring ' +
+      'the exact-span variant of the `test-large-cache-idle-release-*` rows ' +
+      'above.',
+  },
   {
     id: 'test-j13b-learning-runtime',
     kind: 'test',
@@ -558,142 +680,29 @@ export const PER_PR_ROWS = [
   },
 ];
 
-/** Sentinel used in `features` to mean "--all-features" rather than a literal
- * feature-string value (there is no single feature named "__all__"). */
-export const ALL_FEATURES_SENTINEL = '__all__';
-
-/**
- * Resolve one row's cargo args for a given `kind`-appropriate subcommand.
- * Centralizes the "how do --features / --bench / target flags get built"
- * logic so `check-all.mjs` and `run-check-matrix.mjs` build byte-identical
- * argv from the same row.
- */
-export function rowToCargoArgs(row) {
-  const args = [];
-  if (row.kind === 'clippy') {
-    args.push('clippy');
-    if (row.target) {
-      args.push(row.target.flag, row.target.name);
-    } else if (row.libOnly) {
-      // R34-3 (task #522): `--lib` (not `--all-targets`) scopes this row to
-      // the actual shipped-library semver surface — used for the plain
-      // `production` (no `internals`) row, since `tests/`'s ~106 files that
-      // reach `alloc_core`/`global`/`registry` directly cannot compile
-      // without `internals` and `--all-targets` would therefore fail for a
-      // reason unrelated to what this row exists to check (whether the
-      // LIBRARY compiles clean under the actual shipping default).
-      args.push('--lib');
-    } else {
-      args.push('--all-targets');
-    }
-  } else if (row.kind === 'check') {
-    args.push('check');
-    if (row.target) {
-      args.push(row.target.flag, row.target.name);
-    }
-  } else if (row.kind === 'test') {
-    args.push('test');
-    if (row.target) {
-      args.push(row.target.flag, row.target.name);
-    }
-  } else {
-    throw new Error(`unknown check kind: ${row.kind}`);
-  }
-
-  if (row.features === ALL_FEATURES_SENTINEL) {
-    args.push('--all-features');
-  } else if (row.features) {
-    args.push('--features', row.features);
-  }
-
-  // Validated extraArgs (e.g. `--tests` on the broad carve-first check row):
-  // appended after the normal subcommand/target/features flags and BEFORE
-  // any clippy `--` passthrough. Items must be nonempty strings and become
-  // literal argv entries — no shell strings are built here.
-  if (row.extraArgs !== undefined) {
-    if (
-      !Array.isArray(row.extraArgs) ||
-      row.extraArgs.some((a) => typeof a !== 'string' || a === '')
-    ) {
-      throw new Error(
-        `extraArgs must be an array of nonempty strings (row ${row.id ?? '?'})`,
-      );
-    }
-    args.push(...row.extraArgs);
-  }
-
-  if (row.kind === 'clippy') {
-    args.push('--', '-D', 'warnings');
-  }
-
-  return args;
-}
-
-/** Human-readable label for a row, used in log headers. */
-export function rowLabel(row) {
-  const feat =
-    row.features === ALL_FEATURES_SENTINEL
-      ? '--all-features'
-      : row.features
-        ? `--features "${row.features}"`
-        : '(default features)';
-  const target = row.target ? ` ${row.target.flag} ${row.target.name}` : '';
-  const env = row.env
-    ? ` [env: ${Object.entries(row.env)
-        .map(([k, v]) => `${k}="${v}"`)
-        .join(' ')}]`
-    : '';
-  return `${row.kind}${target} ${feat}${env}`;
-}
-
-// --- Shard distribution inputs ---
-//
-// Measured wall-clock seconds (including cleanup) for the NON-clippy
-// PER_PR_ROWS, in manifest order, from CI job 135087709698 (run
-// 44385142496), in ms. Clippy rows are hand-run named CI steps (R31-11) and
-// are never sharded, so they carry no entry. Looked up via Object.hasOwn /
-// Map only — no ordering constraints on this map.
-export const ROW_COST_MS = {
-  'check-perf-gate-iai-default': 37861,
-  'test-internals-boundary-no-internals': 10920,
-  'test-alloc-global-minimal-r5-01': 1496,
-  'check-alloc-core-decommit-internals-warnings': 704,
-  'test-r8-minimal-global': 220549,
-  'test-r8-fastbin-no-decommit': 215629,
-  'test-r8-production': 256037,
-  'test-production-misuse-checks': 260200,
-  'test-r8-hardened-numa-directory': 228098,
-  'test-r8-large-geometry-policies': 255478,
-  'test-r6-t40-sidecar-system-alloc': 175,
-  'test-r8-large-commit-failure': 849,
-  'test-j13b-thp-injected-pre-syscall': 1694,
-  'test-j13b-thp-release-failure-retention': 192,
-  'test-j13b-control-premise-recovery': 215,
-  'test-j13b-control-sampler-recovery': 200,
-  'test-j13b-control-concurrent-ordinal': 225,
-  'test-j13b-control-reserved-capacity-invalidation': 304,
-  'test-j13b-control-oom-shrink-invalidation': 227,
-  'test-j13b-control-ticket-log-capture-bounds': 214,
-  'test-j13b-learning-cell-native': 221,
-  'test-j13b-learning-contention-bound': 162,
-  'test-j13b-learning-runtime': 239,
-  'test-j13b-cadence-pure': 280,
-  'test-j13b-cadence-cell-native': 256,
-  'test-j13b-cadence-contention-bound': 180,
-  'test-j13b-cadence-native': 271,
-};
-export const MIN_SHARDS = 1;
-export const MAX_SHARDS = 6;
-// Shard 1's CI job also runs the one-time guard scripts, so its greedy
-// placement starts with this preloaded cost.
-export const SEED_SHARD_1_MS = 4000;
-// Conservative fallbacks for rows added after this table was measured: an
-// untargeted `test` row compiles and runs the whole `tests/` tree for its
-// feature set (minutes); everything else is assumed small. Both positive.
-export const UNMEASURED_UNTARGETED_TEST_COST_MS = 260000;
-export const UNMEASURED_SMALL_COST_MS = 5000;
-
-const ROW_COST = new Map(Object.entries(ROW_COST_MS));
+// Task structure-limit split: the argv-building helpers (`ALL_FEATURES_SENTINEL`,
+// `rowToCargoArgs`, `rowLabel`) moved verbatim to `cargo_argv.mjs`; the CI-shard
+// cost table and LPT distribution (`ROW_COST_MS`, shard constants, `rowCostMs`,
+// `distributeShards`) moved verbatim to `shards.mjs`. The re-exports keep every
+// import path (`check-all.mjs`, `run-check-matrix.mjs`, `selftest.mjs`, tests)
+// byte-identical. `PER_PR_ROWS` and every row-set-derived shard helper
+// (`shardableRows`, `maxShardCount`, `selectShards`, `parseShardSpec`,
+// `selectShardRows`) stay HERE: `tests/ci_clippy_matrix_consistency.rs` parses
+// this file's `PER_PR_ROWS` array as text, and keeping the row-set helpers here
+// avoids a circular import (shards.mjs depends only on its own constants).
+export { ALL_FEATURES_SENTINEL, rowLabel, rowToCargoArgs } from './cargo_argv.mjs';
+import { ALL_FEATURES_SENTINEL, rowToCargoArgs } from './cargo_argv.mjs';
+export {
+  MAX_SHARDS,
+  MIN_SHARDS,
+  ROW_COST_MS,
+  SEED_SHARD_1_MS,
+  UNMEASURED_SMALL_COST_MS,
+  UNMEASURED_UNTARGETED_TEST_COST_MS,
+  distributeShards,
+  rowCostMs,
+} from './shards.mjs';
+import { MAX_SHARDS, MIN_SHARDS, distributeShards } from './shards.mjs';
 
 /** Rows eligible for sharding: exactly the check- and test-kind rows. */
 export function shardableRows() {
@@ -703,71 +712,6 @@ export function shardableRows() {
 /** Highest admissible shard count for the current manifest. */
 export function maxShardCount() {
   return Math.min(MAX_SHARDS, shardableRows().length);
-}
-
-/** Measured cost of a row, or its documented positive fallback. */
-export function rowCostMs(row) {
-  const measured = ROW_COST.get(row.id);
-  if (measured !== undefined) {
-    if (!Number.isSafeInteger(measured) || measured <= 0) {
-      throw new Error(`shard weights: non-positive weight for ${row.id}`);
-    }
-    return measured;
-  }
-  return row.kind === 'test' && !row.target
-    ? UNMEASURED_UNTARGETED_TEST_COST_MS
-    : UNMEASURED_SMALL_COST_MS;
-}
-
-/**
- * Deterministic LPT (largest-cost-first) distribution: rows are placed in
- * decreasing cost (ties by manifest order) into the bin with the lowest
- * estimated load (ties by lowest shard index). One safeguard for a future
- * all-tiny row set: an empty bin is forced exactly when the unassigned
- * entries equal the number of still-empty bins, so no shard can end up
- * empty. Each shard's rows are returned in manifest order.
- */
-export function distributeShards(rows, n) {
-  if (!Array.isArray(rows) || rows.length === 0) {
-    throw new Error('shard input: row set is empty');
-  }
-  const seen = new Set();
-  for (const row of rows) {
-    if (typeof row?.id !== 'string' || !row.id) {
-      throw new Error('shard input: row without a string id');
-    }
-    if (seen.has(row.id)) {
-      throw new Error(`shard input: duplicate row id: ${row.id}`);
-    }
-    seen.add(row.id);
-  }
-  const maxN = Math.min(MAX_SHARDS, rows.length);
-  if (!Number.isInteger(n) || n < MIN_SHARDS || n > maxN) {
-    throw new Error(`shard count ${n} out of range 1..${maxN}`);
-  }
-  const order = rows
-    .map((row, i) => ({ i, cost: rowCostMs(row) }))
-    .sort((a, b) => b.cost - a.cost || a.i - b.i);
-  const bins = Array.from({ length: n }, () => ({ load: 0, idx: [] }));
-  bins[0].load = SEED_SHARD_1_MS;
-  let unassigned = order.length;
-  for (const e of order) {
-    const emptyBins = bins.filter((b) => b.idx.length === 0);
-    let best;
-    if (emptyBins.length > 0 && unassigned === emptyBins.length) {
-      // Only-empty-left safeguard: every remaining entry must seed a bin.
-      best = bins.indexOf(emptyBins[0]);
-    } else {
-      best = 0;
-      for (let s = 1; s < n; s++) {
-        if (bins[s].load < bins[best].load) best = s;
-      }
-    }
-    bins[best].idx.push(e.i);
-    bins[best].load += e.cost;
-    unassigned--;
-  }
-  return bins.map((b) => b.idx.sort((a, z) => a - z).map((i) => rows[i]));
 }
 
 /** Distribute the real manifest's shardable rows into n shards. */
@@ -822,7 +766,7 @@ export function rowListEntry(row) {
 // --- Manifest selftest and read-only CLI (--selftest / --list). This module
 // is imported by the runner and check-all.mjs, so nothing here runs at
 // import time; only when this file is the entry point. Never invokes cargo.
-import { ok, deepStrictEqual, throws } from 'node:assert/strict';
+import { runSelftest } from './selftest.mjs';
 import { resolve as pathResolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
@@ -831,92 +775,6 @@ function isMain() {
     Boolean(process.argv[1]) &&
     import.meta.url === pathToFileURL(pathResolve(process.argv[1])).href
   );
-}
-
-function runSelftest() {
-  const rows = shardableRows();
-  const max = maxShardCount();
-  ok(max >= MIN_SHARDS && max <= MAX_SHARDS, `admissible count ${max}`);
-  const known = new Set(rows.map((r) => r.id));
-  ok(known.size === rows.length, 'unique shardable row ids');
-  for (const [id, v] of Object.entries(ROW_COST_MS)) {
-    ok(known.has(id), `weight key is a real row: ${id}`);
-    ok(Number.isSafeInteger(v) && v > 0, `positive integer weight: ${id}`);
-  }
-  for (let n = 1; n <= max; n++) {
-    const a = selectShards(n);
-    deepStrictEqual(a, selectShards(n), `n=${n} stable across calls`);
-    ok(a.length === n, `n=${n} returned exactly ${n} shards`);
-    ok(a.every((s) => s.length > 0), `n=${n} no empty shard`);
-    const pos = new Map(rows.map((r, i) => [r.id, i]));
-    for (const shard of a) {
-      for (let i = 1; i < shard.length; i++) {
-        ok(
-          pos.get(shard[i - 1].id) < pos.get(shard[i].id),
-          `n=${n} shard rows follow manifest order`,
-        );
-      }
-    }
-    const flat = a.flat().map((r) => r.id);
-    deepStrictEqual(
-      [...flat].sort(),
-      rows.map((r) => r.id).sort(),
-      `n=${n} exact partition (set equality, disjoint)`,
-    );
-    // The shared runner path: same selection, reached via the spec string.
-    deepStrictEqual(
-      selectShardRows(`${n}/${n}`),
-      a[n - 1],
-      `n=${n} selectShardRows agrees with selectShards`,
-    );
-  }
-  throws(() => distributeShards([], 1), 'empty row set');
-  throws(() => distributeShards([...rows, rows[0]], 1), 'duplicate row id');
-  throws(() => distributeShards(rows, 0), 'n below range');
-  throws(() => distributeShards(rows, rows.length + 1), 'n above rows');
-  throws(() => distributeShards(rows, MAX_SHARDS + 1), 'n above max');
-  throws(() => distributeShards(rows, 1.5), 'non-integer n');
-  ok(rowCostMs({ id: 'zz', kind: 'test' }) === UNMEASURED_UNTARGETED_TEST_COST_MS, 'untargeted test fallback');
-  ok(rowCostMs({ id: 'zz', kind: 'test', target: { flag: '--test', name: 'x' } }) === UNMEASURED_SMALL_COST_MS, 'targeted test fallback');
-  ok(rowCostMs({ id: 'zz', kind: 'check' }) === UNMEASURED_SMALL_COST_MS, 'check fallback');
-  const bad = ['0/3', '4/3', '2', '01/3', '2/03', '2/0', 'a/b', '2/3/4', '', '2/9'];
-  for (const spec of bad) throws(() => parseShardSpec(spec), `malformed spec ${JSON.stringify(spec)}`);
-  throws(() => parseShardSpec(`${max + 1}/${max + 1}`), 'total above range');
-  deepStrictEqual(parseShardSpec('2/3'), { index: 2, total: 3 }, 'canonical spec parses');
-
-  // #420: the broad carve-first check row must expose a standalone `--tests`
-  // (compiles the integration test targets), and NO row's argv may ever
-  // contain an undefined-derived value.
-  const broad = PER_PR_ROWS.find((r) => r.id === 'check-carve-first-tests');
-  ok(broad, 'broad row exists');
-  ok(
-    cargoArgv(broad).includes('--tests'),
-    'broad row argv carries standalone --tests',
-  );
-  for (const row of PER_PR_ROWS) {
-    ok(
-      cargoArgv(row).every((a) => typeof a === 'string' && a !== ''),
-      `no undefined/non-string arg in ${row.id}`,
-    );
-  }
-  // All rows except the broad one keep their previous argv (extraArgs is a
-  // no-op for them): spot-check the exact canonical sequences.
-  deepStrictEqual(
-    cargoArgv(PER_PR_ROWS.find((r) => r.id === 'test-p388-carve-first-flag')),
-    ['test', '--test', 'p388_carve_first_flag', '--features', 'carve-first internals bench-internals'],
-    'per-test row argv unchanged',
-  );
-  deepStrictEqual(
-    cargoArgv(PER_PR_ROWS.find((r) => r.id === 'clippy-production')),
-    ['clippy', '--lib', '--features', 'production', '--', '-D', 'warnings'],
-    'clippy row argv unchanged (-- passthrough last)',
-  );
-  // extraArgs validation: non-array, non-string, and empty-string members throw.
-  throws(() => rowToCargoArgs({ kind: 'check', features: '', extraArgs: '--tests' }), 'extraArgs non-array');
-  throws(() => rowToCargoArgs({ kind: 'check', features: '', extraArgs: [42] }), 'extraArgs non-string member');
-  throws(() => rowToCargoArgs({ kind: 'check', features: '', extraArgs: [''] }), 'extraArgs empty member');
-
-  console.log(`[check-matrix] selftest OK — shard counts 1..${max} (${rows.length} shardable rows)`);
 }
 
 function main(argvRest) {

@@ -3,6 +3,13 @@
 
 // Pure observers: read-only, no allocator-state mutation.
 export const PURE_OBSERVERS = [
+  // P422/task #391: process-wide Relaxed load of the IdleRelease attempted-release
+  // counter; internals+bench-internals+alloc-decommit+idle-feature gated, no
+  // pointer, no mutation.
+  "crates/core/sefer-alloc-core/src/alloc_core/large/alloc_core_large_idle.rs::dbg_large_cache_idle_release_count",
+  // P422/task #391: process-wide Relaxed load of the idle × interval-zero
+  // conflict diagnostic; same gates, no pointer, no mutation.
+  "crates/core/sefer-alloc-core/src/alloc_core/large/alloc_core_large_idle.rs::dbg_large_cache_idle_interval_zero_conflicts",
   // #362: bench-internals-only diagnostic helper; runs the caller's read-only bank probe closure when the per-thread
   // diagnostic is active and returns whether it hit; no allocator-state mutation, no pointer dereference.
   "crates/core/sefer-segment/src/support/facade/lookup_diag.rs::classify_bank_probe",
@@ -18,6 +25,14 @@ export const PURE_OBSERVERS = [
   // only (no raw pointer in the signature, pointer never stored/bound), no
   // mutation. alloc-decommit + bench-internals + internals gated.
   "src/global/sefer_alloc/diag.rs::dbg_current_large_cache_runtime_config",
+  // P422/task #391: passive resolved large-cache MODE readback (Lazy /
+  // IdleRelease) of the calling thread's own live heap; same current_for_trim
+  // no-binding contract as the runtime-config observer above — one transient
+  // shared read of one read-only &self accessor, plain enum by value, no
+  // pointer exposed/stored, no mutation. Narrowly gated alloc-decommit +
+  // internals + bench-internals + large-cache-idle-release + not adaptive +
+  // not numa-aware (idle-protocol readback only).
+  "src/global/sefer_alloc/diag.rs::dbg_current_large_cache_mode",
   // B4: static snapshot of 7 Relaxed counters; impl gated on internals+bench-internals, no instance/pointer use.
   "src/global/sefer_alloc/diag.rs::dbg_b4_collapse_counters",
   // B4 §11: static snapshot of 2 Relaxed cursor counters; impl gated on internals+bench-internals, no instance/pointer use.
@@ -377,7 +392,7 @@ export const SAFE_MUTATORS = [
     "sets a plain AtomicBool test-injection flag only; no allocator metadata, no raw pointers, no soundness relevance — the flag makes heap_ptr panic before HeapCore::new, simulating an unwind out of the InitStateGuard'd region (R34-17/task #536)"
   ],
   [
-    "crates/core/sefer-registry/src/fallback.rs::dbg_panic_in_fallback_init_rolls_back",
+    "crates/core/sefer-registry/src/fallback/fallback_dbg.rs::dbg_panic_in_fallback_init_rolls_back",
     "drives a real panic through the production heap_ptr/InitStateGuard RAII path then re-calls heap_ptr to prove the state rolled back; exercises, does not bypass, existing safe machinery (R34-17/task #536)"
   ],
   [
@@ -385,15 +400,15 @@ export const SAFE_MUTATORS = [
     "sets a plain AtomicBool test-injection flag only; no allocator metadata, no raw pointers, no soundness relevance — the flag makes claim_impl's materialise call return None early, simulating an already-handled production OOM path (R6-T03)"
   ],
   [
-    "crates/core/sefer-alloc-core/src/alloc_core/large/reservation_hooks.rs::dbg_set_inject_large_alloc_oom",
+    "crates/core/sefer-alloc-core/src/alloc_core/config/reservation_hooks.rs::dbg_set_inject_large_alloc_oom",
     "sets a plain AtomicBool test-injection flag only; alloc_large then returns null before touching metadata, the already-handled production OOM result (R6-T29)"
   ],
   [
-    "crates/core/sefer-alloc-core/src/alloc_core/large/reservation_hooks.rs::dbg_set_inject_biased_reserve_fail",
+    "crates/core/sefer-alloc-core/src/alloc_core/config/reservation_hooks.rs::dbg_set_inject_biased_reserve_fail",
     "sets a plain AtomicBool test-injection flag only; the first non-NUMA biased reserve reports None, the already-handled production reserve-failure result; the retry stays real (R6-T34)"
   ],
   [
-    "crates/core/sefer-alloc-core/src/alloc_core/large/reservation_hooks.rs::dbg_set_inject_large_register_fail",
+    "crates/core/sefer-alloc-core/src/alloc_core/config/reservation_hooks.rs::dbg_set_inject_large_register_fail",
     "sets a plain AtomicBool test-injection flag only; the fresh-path Large registration reports failure, the already-handled production table-full result; the reservation is released through the terminal funnel (J13b)"
   ]
 ];
@@ -433,7 +448,7 @@ export const REVIEWED_SURFACE = [
   // non-zero power of two (no runtime guard on the hot path); `size` may be
   // ANY `usize` — every arithmetic step there is checked, so overflow-inducing
   // sizes return null, which is what the r6_t30 test drives (R6-T30).
-  { id: 'crates/core/sefer-alloc-core/src/alloc_core/large/reservation_hooks.rs::dbg_alloc_large_for_test', kind: 'unsafe', reason: 'test-only forwarder into the real unsafe AllocCore::alloc_large with its identical caller contract (# Safety at the definition): align a non-zero power of two, size any usize (checked arithmetic returns null); takes no pointer argument, returns a fresh allocation or null', gates: ['internals'] },
+  { id: 'crates/core/sefer-alloc-core/src/alloc_core/config/reservation_hooks.rs::dbg_alloc_large_for_test', kind: 'unsafe', reason: 'test-only forwarder into the real unsafe AllocCore::alloc_large with its identical caller contract (# Safety at the definition): align a non-zero power of two, size any usize (checked arithmetic returns null); takes no pointer argument, returns a fresh allocation or null', gates: ['internals'] },
   { id: 'crates/platform/sefer-platform/src/os.rs::commit_pages_for_measurement', kind: 'unsafe', reason: 'measurement-side twin of commit_pages: same caller contract (# Safety at the definition) over an allocator-owned segment reservation; bench-internals+internals gated', gates: ['bench-internals', 'internals', 'alloc-decommit'] },
   { id: 'crates/core/sefer-registry/src/registry/heap_core/diag/queries.rs::dbg_reservation_for_test', kind: 'unsafe', reason: 'read-only reservation observer: resolves the canonical owner-table root before reading the header; caller guarantees an exact live allocation start in this heap with no conflicting borrow or segment retirement (# Safety at the definition)', gates: ['internals', 'bench-internals'] },
   // #388/P420: the carve-first Stage-0 MAG attempt was converted from an

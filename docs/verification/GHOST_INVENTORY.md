@@ -7,26 +7,26 @@ blanked, braces give the item path); G1's `crates/verify/ghost-lint` on `syn` re
 
 ## 1. Ordering sites
 
-942 calls that carry a memory ordering (atomic methods, fences, and wrappers such as
-`HeapSlot::cas_state` whose arguments name an ordering) in 113 files of `src/**` and
+946 calls that carry a memory ordering (atomic methods, fences, and wrappers such as
+`HeapSlot::cas_state` whose arguments name an ordering) in 117 files of `src/**` and
 `crates/**/src/**`; each is claimed by exactly one of 73 scopes.
 
 | class | sites | of all sites |
 |---|---:|---:|
-| S | 13 | 13/942 |
-| cache | 10 | 10/942 |
-| counter | 335 | 335/942 |
-| ghost | 24 | 24/942 |
-| id | 9 | 9/942 |
-| kani | 1 | 1/942 |
-| lock-local | 40 | 40/942 |
-| non-atomic | 3 | 3/942 |
-| protocol | 268 | 268/942 |
-| test-hook | 232 | 232/942 |
-| twin | 7 | 7/942 |
-| **claimed** | **942** | 942/942 |
-| unclaimed | 0 | 0/942 |
-| claimed twice | 0 | 0/942 |
+| S | 13 | 13/946 |
+| cache | 10 | 10/946 |
+| counter | 337 | 337/946 |
+| ghost | 24 | 24/946 |
+| id | 9 | 9/946 |
+| kani | 1 | 1/946 |
+| lock-local | 40 | 40/946 |
+| non-atomic | 3 | 3/946 |
+| protocol | 268 | 268/946 |
+| test-hook | 234 | 234/946 |
+| twin | 7 | 7/946 |
+| **claimed** | **946** | 946/946 |
+| unclaimed | 0 | 0/946 |
+| claimed twice | 0 | 0/946 |
 
 Classes: `protocol` — the ordering is part of a cross-thread protocol (P-id in §2); `lock-local` —
 Relaxed under a lock, an owned pin or `&mut`; `counter` — statistics nobody synchronises on;
@@ -330,7 +330,7 @@ Decision: **R7** — G7: the crate twins are import-level (core vs loom atomics)
 
 ### P19 — fallback heap one-time init + fallback lock (crates/core/sefer-registry/src/fallback.rs)
 
-Prod: `crates/core/sefer-registry/src/fallback.rs::heap_ptr_impl`, `crates/core/sefer-registry/src/fallback.rs::try_with_heap`, `crates/core/sefer-registry/src/fallback.rs::acquire`, `crates/core/sefer-registry/src/fallback.rs::drop`.
+Prod: `crates/core/sefer-registry/src/fallback.rs::heap_ptr_impl`, `crates/core/sefer-registry/src/fallback.rs::try_with_heap`, `crates/core/sefer-registry/src/fallback/fallback_locks.rs::acquire`, `crates/core/sefer-registry/src/fallback/fallback_locks.rs::drop`.
 
 - I1 INIT_STATE: exactly one initialiser wins the CAS (Acquire/Relaxed); the heap is published with a Release store, readers load Acquire; a panicking init rolls back with Release
 - I2 LOCK: test-and-set spin lock, CAS Acquire on acquire, Release store on drop
@@ -433,7 +433,7 @@ Decision: **rules + actual-source model + integration tests** — Task #343 Stag
 
 ### P395 — P371 small slow-path callsite-event diagnostics (P395 §5.1 L2 cursor event-rate measurement)
 
-Prod: `crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small/find_segment/class_cursor.rs::pop_from_class_cursor`, `crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small/find_segment/class_cursor.rs::batch_drain_from_class_cursor`, `crates/core/sefer-alloc-core/src/alloc_core/alloc_core_small_refill_impl.rs::refill_class_bump_impl`, `crates/core/sefer-alloc-core/src/alloc_core/alloc_core/counters.rs::note_p371_forced_rescue`, `src/global/sefer_alloc/realloc_diag.rs::dbg_slow_path_counters`.
+Prod: `crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small/find_segment/class_cursor.rs::pop_from_class_cursor`, `crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small/find_segment/class_cursor.rs::batch_drain_from_class_cursor`, `crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small_aux/alloc_core_small_refill_impl.rs::refill_class_bump_impl`, `crates/core/sefer-alloc-core/src/alloc_core/alloc_core/counters.rs::note_p371_forced_rescue`, `src/global/sefer_alloc/realloc_diag.rs::dbg_slow_path_counters`.
 
 - I1 every P371 counter is an independent wrapping Relaxed AtomicU64 event population: exactly one fetch_add per decision-graph edge crossing, never gating allocator behavior and never read by production logic
 - I2 the scalar events are mutually exclusive per probe (hit_alloc_completed | miss_then_discovery_scalar | miss_scalar_error_propagated | no_cursor_then_discovery_scalar); the magazine counters are SEPARATE event populations counted per OCCURRENCE, not per refill, and fire ONLY for MAG-issue_state refills (issue_state == StateByte::MAG; the batch-API LIVE refill arm never creates a P371 magazine event): the refill window ACCUMULATES pending hit and miss EVENT COUNTS, so hit_followed_by_discovery and miss_then_discovery_magazine can BOTH fire in one refill and count EVERY cursor hit/miss that precedes the discovery tally (hit → later cursor-present miss → discovery); miss_short_refill (Err, no discovery) can co-occur with hit_refill_completed via the refill-exit Drop (which adds every still-pending hit; pending misses without a discovery tally are discarded); no_cursor_then_discovery_magazine excludes the cursor-present cohorts; no fraction is derivable and none is computed
@@ -492,13 +492,13 @@ Decision: **rules + integration-test pinning of the positional counter matrix; m
 | `P20/maintenance-service` | protocol | P20 | 6 | service state + pass counter used as a wait condition |
 | `P21/exact-shard` | protocol | P21 | 7 | shard lock + live hint |
 | `hook/maintenance-service` | test-hook | — | 7 | fault/pause injection and test observers (FAIL_START swap is armed only by fail_next_start_for_test) |
-| `hook/test-fns` | test-hook | — | 205 | dbg_*/for_test/internals-only hooks |
+| `hook/test-fns` | test-hook | — | 207 | dbg_*/for_test/internals-only hooks |
 | `hook/inject-flags` | test-hook | — | 16 | fault-injection / test-control flags |
 | `cache/page-size` | cache | — | 4 | idempotent cache of a process constant; Relaxed: every writer stores the same value |
 | `cache/process-exit` | cache | — | 2 | resolved function pointer cache (windows); Relaxed: idempotent |
 | `id/generators` | id | — | 7 | unique-id / incarnation generators: Relaxed RMW gives uniqueness, no ordering needed |
 | `cache/slab-advice-refusal` | cache | — | 4 | process-lifetime monotone slab-pool-disabled capability cache; Relaxed because no payload publication depends on it |
-| `counter/statics` | counter | — | 254 | statistics / diagnostic counters: Relaxed, no protocol reads them; P332's FRESH_ADVICE_(ATTEMPTS\|SUBMITTED_BYTES) and REALLOC_MOVE_LEG_LARGE_DRAIN_CALLS are excluded here because protocol P332 owns them (P332/fresh-advice-origin-counters, P332/realloc-move-leg-drain-entry-counter); task #343's STALE_POLICY_OBSERVATIONS is excluded because protocol P343 owns it (P343/stale-diagnostics); task #388's CARVE_FIRST_[A-Z0-9_]+ flag/diagnostic sites are excluded because protocol P388 owns them (P388/carve-first-flag) |
+| `counter/statics` | counter | — | 256 | statistics / diagnostic counters: Relaxed, no protocol reads them; P332's FRESH_ADVICE_(ATTEMPTS\|SUBMITTED_BYTES) and REALLOC_MOVE_LEG_LARGE_DRAIN_CALLS are excluded here because protocol P332 owns them (P332/fresh-advice-origin-counters, P332/realloc-move-leg-drain-entry-counter); task #343's STALE_POLICY_OBSERVATIONS is excluded because protocol P343 owns it (P343/stale-diagnostics); task #388's CARVE_FIRST_[A-Z0-9_]+ flag/diagnostic sites are excluded because protocol P388 owns them (P388/carve-first-flag) |
 | `counter/directory-stats` | counter | — | 18 | directory statistics counters accessed via root_compat::directory_stats const-fn accessors: Relaxed, no protocol reads them (P2.1 moved the statics behind accessors; same semantics as counter/statics) |
 | `counter/per-heap` | counter | — | 13 | per-heap hit counters published Relaxed (owner-written, read by stats) |
 | `counter/pin-cache-macro` | counter | — | 1 | macro_rules! count bumps a static counter |

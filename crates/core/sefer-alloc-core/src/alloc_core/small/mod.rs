@@ -35,11 +35,15 @@ pub(super) mod alloc_core_small_reclaim;
 // (`refill_class_bump_impl`, moved verbatim from
 // `alloc_core_small_magazine.rs`) plus the cfg(carve-first) tagged refill
 // wrappers. Feature-independent content: no cfg on the declaration.
-// The FILE lives one directory up (`alloc_core/`) so `small/` stays within
-// the 7-entries-per-src-directory structural limit; the `#[path]` keeps the
-// module path `alloc_core::small::alloc_core_small_refill_impl` (and thus
-// every item path / codegen) exactly as before the move.
-#[path = "../alloc_core_small_refill_impl.rs"]
+// Post-#420 structure-limit cleanup: the FILE now lives here in `small/`
+// (the parent `alloc_core/` directory was over the 7-entries-per-src-directory
+// limit); the `#[path]` keeps the module path
+// `alloc_core::small::alloc_core_small_refill_impl` (and thus
+// every item path / codegen) exactly as before the move. A second
+// structure-limit pass (the merge with the idle-release feature made `small/`
+// 8 entries) moved this file and `reserved_small_segment.rs` into the
+// `alloc_core_small_aux/` subdirectory, again through `#[path]`.
+#[path = "alloc_core_small_aux/alloc_core_small_refill_impl.rs"]
 pub(super) mod alloc_core_small_refill_impl;
 /// RAD-5 (plan Phase 5-E4), verdict GO — the typed, non-forgeable,
 /// move-consumed handle for the `dbg_decomp_reserve_and_keep`/
@@ -48,4 +52,5 @@ pub(super) mod alloc_core_small_refill_impl;
 /// `pub` (not `pub(crate)`) for the root's `pub use` (E0365); the module's
 /// own items keep their gates, and the root re-export carries the original
 /// `all(alloc-decommit, bench-internals)` cfg.
+#[path = "alloc_core_small_aux/reserved_small_segment.rs"]
 pub mod reserved_small_segment;

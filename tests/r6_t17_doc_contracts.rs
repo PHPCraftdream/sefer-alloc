@@ -23,7 +23,7 @@ const IN_SCOPE: &[&str] = &[
     "crates/core/sefer-segment/src/segment/segment_header/segment_header_impl/layout_asserts.rs",
     "crates/core/sefer-registry/src/registry/bootstrap/ensure.rs",
     "crates/core/sefer-segment/src/segment/segment_header/segment_header_layout.rs",
-    "crates/core/sefer-alloc-core/src/alloc_core/small/reserved_small_segment.rs",
+    "crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small_aux/reserved_small_segment.rs",
     "crates/core/sefer-registry/src/registry/heap_core/free/realloc.rs",
     "crates/core/sefer-alloc-core/src/alloc_core/large/alloc_core_large.rs",
 ];

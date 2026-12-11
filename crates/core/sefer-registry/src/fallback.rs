@@ -456,6 +456,43 @@ where
 /// Pre-#388 body, VERBATIM, under `not(carve-first)` so the default-linked
 /// `.text` is byte-identical (the carve-first feature has its own cfg-split
 /// sibling below; NO shared/extracted body exists between the two).
+///
+/// # IdleRelease (`LargeCacheMode::IdleRelease`, feature
+/// `large-cache-idle-release`) — documentation only, no behaviour change
+///
+/// The fallback heap follows the same first-wins materialisation semantics
+/// as a registry slot: the FIRST request that wins the init race
+/// (`heap_ptr_with_config` → `HeapCore::new_with_config`) fixes the policy
+/// (mode included; `live_config_matches` compares
+/// `resolved_mode()`/`resolved_decay_interval()` among the resolved knobs),
+/// and a later request with a different resolved policy does NOT fail — it
+/// keeps the first policy and increments `config_conflicts_total` (the
+/// mismatch branch below). Construction-time conflicts are therefore
+/// deliberately NOT rejected here: configuration is infallible by contract
+/// (the `LargeCacheConfig` builder — `new`, the setters and
+/// `release_after_idle` — is `const`, but not all resolvers are:
+/// `resolved_decay_interval()` is an ordinary, non-`const`, infallible
+/// function that clamps an explicit zero for `IdleRelease`; there is no
+/// config `Result`), and this counter's contract is re-claim/fallback
+/// policy mismatch only (P422 §8, item 3) — it cannot and must not be
+/// repurposed for the IdleRelease × `decay_interval_ms == 0` construction
+/// conflict.
+///
+/// An explicit `decay_interval_ms == 0` under `IdleRelease` is clamped at
+/// CONFIG RESOLUTION — `resolved_decay_interval()` resolves it to the default
+/// interval — so no ordinary builder config produces an interval-zero
+/// conflict, and `Lazy` keeps its own zero semantics. A defensive-only
+/// runtime guard/counter covers direct internal/debug overrides, identically
+/// for the fallback heap and every registry slot: under such an override the
+/// idle policy never evicts — it only primes/refreshes the activity timer per
+/// owner event and increments the separate bench-internals diagnostic
+/// `LARGE_CACHE_IDLE_INTERVAL_ZERO_CONFLICTS`
+/// (`AllocCore::dbg_large_cache_idle_interval_zero_conflicts`; P422 §2
+/// rule 5, §9 decision 3). Nothing in this init path materialises a
+/// conflicting `IdleRelease` mode outside those gated builds: the
+/// `IdleRelease` variant and the whole idle runtime are `#[cfg]`-excluded
+/// under `large-cache-adaptive`/`numa-aware`, so those combinations cannot
+/// resolve to `IdleRelease` here at all.
 #[cfg(all(feature = "alloc-decommit", not(feature = "carve-first")))]
 #[doc(hidden)]
 pub fn with_heap_config<F, R>(config: crate::alloc_core::LargeCacheConfig, f: F) -> Option<R>
@@ -484,6 +521,22 @@ where
 /// (`publish_carve_first_if_unset` — a no-op that never counts a conflict
 /// after any settle). The alloc/magazine-hit fast path never touches the
 /// flag.
+///
+/// # IdleRelease (`LargeCacheMode::IdleRelease`, feature
+/// `large-cache-idle-release`) — documentation only, no behaviour change
+///
+/// Same first-wins materialisation semantics as the `not(carve-first)`
+/// sibling above: the FIRST request that wins the init race fixes the
+/// resolved policy; a later request with a different resolved policy keeps
+/// the first policy and increments `config_conflicts_total`. Construction
+/// remains infallible; the IdleRelease × `decay_interval_ms == 0` case is
+/// clamped at config resolution and covered by the separate bench-internals
+/// `LARGE_CACHE_IDLE_INTERVAL_ZERO_CONFLICTS` guard, never by this counter.
+/// The `IdleRelease` variant and the whole idle runtime are `#[cfg]`-excluded
+/// under `large-cache-adaptive`/`numa-aware`, so those combinations cannot
+/// resolve to `IdleRelease` here at all — independent of `carve-first`,
+/// which gates only the `carve_candidate` publication and does not interact
+/// with the idle policy.
 #[cfg(all(feature = "alloc-decommit", feature = "carve-first"))]
 #[doc(hidden)]
 pub fn with_heap_config<F, R>(config: crate::alloc_core::LargeCacheConfig, f: F) -> Option<R>
@@ -557,38 +610,16 @@ impl HeapCore {
     }
 }
 
-/// RAII guard over the fallback `LOCK` spinlock (task L4). Acquiring it spins
-/// `false → true`; dropping it stores `false`. The `Drop` guarantees the lock
-/// is released even if the closure passed to [`with_heap`] panics — turning a
-/// would-be permanent deadlock into a clean unwind (or process abort under
-/// `panic = "abort"`), without which a single panic in the fallback would wedge
-/// all later pre-TLS / teardown allocations forever.
-struct LockGuard;
-
-/// R1-06 (src review round 1): number of tight `core::hint::spin_loop()`
-/// iterations `LockGuard::acquire` spends before backing off to a real
-/// scheduler yield. Contention on the fallback lock is still "essentially
-/// impossible" per this module's doc comment — this budget exists purely so
-/// a genuinely-contended waiter (however rare) does not spin CPU-only for the
-/// whole wait; it is not calibrated against any measured workload. Kept
-/// small and a plain constant (not configurable) — this lock is not a hot
-/// path.
-const LOCK_TIGHT_SPINS: u32 = 64;
-
-/// The exit probe (`process_exit_in_progress`, an FFI call on Windows) runs
-/// only once per `EXIT_PROBE_YIELD_ROUNDS` yield rounds, never on every wait
-/// iteration; refusal is delayed by at most that many scheduler yields.
-const EXIT_PROBE_YIELD_ROUNDS: u32 = 64;
-
-#[inline(always)]
-fn lock_tight_spin(spins: &mut u32) -> bool {
-    if *spins < LOCK_TIGHT_SPINS {
-        *spins += 1;
-        true
-    } else {
-        false
-    }
-}
+// Structure-limit split: the RAII guards over the fallback spinlock (`LOCK`,
+// task L4) and the init-state bootstrap word (`InitStateGuard`,
+// F-8/R34-17/task #536), plus the shared tight-spin helper and its tuning
+// constants, moved verbatim into the child module `fallback_locks.rs` —
+// identical behavior and docs; items the parent consumes are `pub(super)`,
+// re-imported here privately so descendant modules (e.g. `fallback_carve`)
+// keep resolving `super::LockGuard` unchanged.
+#[path = "fallback/fallback_locks.rs"]
+mod fallback_locks;
+use fallback_locks::{lock_tight_spin, InitStateGuard, LockGuard};
 
 #[cfg(all(feature = "internals", feature = "bench-internals"))]
 #[doc(hidden)]
@@ -596,154 +627,6 @@ fn lock_tight_spin(spins: &mut u32) -> bool {
 pub fn dbg_fallback_lock_spin_transition(mut spins: u32) -> (u32, bool) {
     let tight_spin = lock_tight_spin(&mut spins);
     (spins, tight_spin)
-}
-
-impl LockGuard {
-    fn acquired() -> Self {
-        // Ghost: one holder of LOCK at a time; every acquire is released once.
-        crate::ghost::ghost_event!("fallback/held", 0, 1);
-        LOCK_ACQUISITIONS.fetch_add(1, Ordering::Relaxed);
-        LockGuard
-    }
-
-    /// Acquire without waiting; a busy lock may be held by this thread.
-    fn try_acquire() -> Option<Self> {
-        LOCK.compare_exchange(false, true, Ordering::Acquire, Ordering::Relaxed)
-            .ok()?;
-        Some(Self::acquired())
-    }
-
-    /// Acquire the fallback spinlock, returning the guard that will release it.
-    ///
-    /// R1-06: past `LOCK_TIGHT_SPINS` failed attempts, back off to
-    /// `std::thread::yield_now()` (a real scheduler yield) instead of
-    /// continuing to spin on `core::hint::spin_loop()` alone — that hint is a
-    /// CPU-level pause (e.g. `PAUSE`), not an OS-level yield, so it never
-    /// gives the scheduler a chance to run whichever thread currently holds
-    /// the lock. TTAS + bounded
-    /// exponential backoff keep failed attempts off the RMW line; the exit
-    /// probe is thinned to once per `EXIT_PROBE_YIELD_ROUNDS` yields.
-    fn acquire() -> Option<Self> {
-        let mut spins: u32 = 0;
-        let mut yield_rounds: u32 = 0;
-        let mut backoff: u32 = 0;
-        loop {
-            // Fast path and retry: a single CAS; no read precedes the first
-            // attempt, so the uncontended path is unchanged.
-            if LOCK
-                .compare_exchange(false, true, Ordering::Acquire, Ordering::Relaxed)
-                .is_ok()
-            {
-                return Some(Self::acquired());
-            }
-            // TTAS: read-only spin while the lock looks held — the cache line
-            // stays shared instead of ping-ponging RMW between waiters.
-            while LOCK.load(Ordering::Relaxed) {
-                if lock_tight_spin(&mut spins) {
-                    // Exponential pause, doubling to a small ceiling.
-                    for _ in 0..(1u32 << backoff.min(6)) {
-                        spin_loop();
-                    }
-                    backoff = backoff.saturating_add(1);
-                } else {
-                    yield_rounds = yield_rounds.wrapping_add(1);
-                    if yield_rounds & (EXIT_PROBE_YIELD_ROUNDS - 1) == 0
-                        && super::process_exit_in_progress()
-                    {
-                        record_exit_lock_giveup();
-                        return None;
-                    }
-                    yield_now();
-                }
-            }
-        }
-    }
-}
-
-impl Drop for LockGuard {
-    fn drop(&mut self) {
-        crate::ghost::ghost_event!("fallback/held", 0, -1);
-        LOCK.store(false, Ordering::Release);
-    }
-}
-
-/// F-8 (R34-17/task #536) — RAII guard over the fallback `INIT_STATE` bootstrap
-/// word. Arming it declares "I have won the UNINIT→INITIALIZING CAS and am about
-/// to do fallible init"; its [`Drop`] rolls `INIT_STATE` back to `UNINIT` IF it
-/// is still armed when the guard goes out of scope (the unwind path), so loser
-/// threads observing `INITIALIZING` stop spinning and re-race the CAS themselves
-/// instead of livelocking forever. On both normal exit paths (READY published, or
-/// primordial-OOM rollback to UNINIT) the winner calls [`disarm`](Self::disarm)
-/// so the guard's `Drop` is a no-op — it must NOT clobber a just-published READY.
-///
-/// Mirrors the panic-safety form of [`LockGuard`] (one function down, for the
-/// spinlock): same shape, applied to the bootstrap state-machine one level
-/// above where `LockGuard` already guards the spinlock. Before this guard, an
-/// unwind out of `HeapCore::new` / the in-place `write` / the hit-counter binds
-/// left `INIT_STATE` stuck at `INITIALIZING` permanently — every subsequent
-/// `heap_ptr` loser spun unbounded in the `while ... == FallbackInitState::Initializing as u8`
-/// loop (process-wide livelock). No-panic is a project invariant (`HeapCore`
-/// never panics in production), but the guard's zero-cost happy path
-/// (`disarm` is a plain bool store; the armed `Drop` runs only on unwind)
-/// prevents that PERMANENT `INITIALIZING` deadlock on any unwind out of the
-/// guarded region.
-///
-/// ## What this guard does NOT guarantee (Sol-F6, independent release review,
-/// task #568)
-///
-/// The guard's `Drop` unconditionally rolls `INIT_STATE` back to `UNINIT` on
-/// an armed unwind — it does not distinguish an unwind BEFORE the in-place
-/// `write(hc)` (nothing to clean up) from one AFTER it (a live `HeapCore` is
-/// already sitting in `FALLBACK`). In the latter case, rolling back to
-/// `UNINIT` lets the next CAS winner `write` a fresh `HeapCore` on top of the
-/// old one WITHOUT running the old value's `Drop`. The `impl Drop for AllocCore`
-/// (`crates/core/sefer-alloc-core/src/alloc_core/alloc_core/lifecycle_parts/lifecycle.rs:501`)
-/// releases the heap's segment reservations. This guard therefore guarantees "no
-/// permanent `INITIALIZING` livelock", NOT "`Drop` always runs for an
-/// already-written `HeapCore`". As of this writing, the only unwind source in
-/// the guarded region is
-/// the `internals`-gated test-injection panic below, deliberately
-/// placed BEFORE `HeapCore::new`; the post-write steps — the in-place
-/// `write(hc)` and the plain reference-store hit-counter binds — cannot
-/// panic, so the post-write window is not currently reachable by any
-/// known panic source in the initialization path. It is, however, not
-/// structurally closed: a future change that adds fallible code between
-/// `write(hc)` and the `READY` store would silently reopen it. Closing it
-/// structurally (making the guard aware of whether `HeapCore` was written, so
-/// an armed unwind after that point drops the stale value or poisons the
-/// slot instead of just rolling back) is tracked as a follow-up, not done
-/// here — see `docs/CORRECTNESS_OPEN_ITEMS.md` item 23 (task #575/H5).
-struct InitStateGuard {
-    armed: bool,
-}
-
-impl InitStateGuard {
-    /// Construct an armed guard. The caller MUST have just won the
-    /// `UNINIT → INITIALIZING` CAS on `INIT_STATE`.
-    fn armed() -> Self {
-        InitStateGuard { armed: true }
-    }
-
-    /// Disarm the guard so its `Drop` does NOT roll `INIT_STATE` back. Called on
-    /// BOTH normal exit paths after the winner has itself published the final
-    /// state (READY on success, UNINIT on primordial OOM).
-    fn disarm(&mut self) {
-        self.armed = false;
-    }
-}
-
-impl Drop for InitStateGuard {
-    fn drop(&mut self) {
-        if self.armed {
-            // Unwind path: we never published READY (nor rolled back to UNINIT
-            // ourselves). Restore UNINIT so losers re-race the CAS instead of
-            // spinning forever on a READY that will never come. We are the sole
-            // INITIALIZING holder (single CAS winner), so this store cannot
-            // race another writer. Release mirrors the explicit OOM-rollback
-            // store's ordering.
-            INIT_STATE.store(FallbackInitState::Uninit as u8, Ordering::Release);
-        }
-    }
 }
 
 /// `#[doc(hidden)]` test hook (task L4) — not part of the public API. Exercises
@@ -865,66 +748,6 @@ pub fn dbg_init_state() -> u8 {
     INIT_STATE.load(Ordering::Acquire)
 }
 
-/// `#[doc(hidden)]` test hook (R34-17/task #536) — not part of the public API.
-/// Exercises the panic-safety of the fallback init-state guard: it arms the
-/// injection flag, invokes `heap_ptr` (which panics inside the guarded
-/// region, caught here via `catch_unwind`), then — with the flag CLEARED —
-/// invokes `heap_ptr` a SECOND time and reports whether that second call
-/// completed. Before the `InitStateGuard`, the panicking first call left
-/// `INIT_STATE` stuck at `INITIALIZING` forever, so the second `heap_ptr` would
-/// spin in the loser loop indefinitely (process-wide livelock); the test
-/// verifies that instead it returns promptly (guard rolled the state back to
-/// `UNINIT` while unwinding). Returns `true` iff the second `heap_ptr` returned
-/// a non-null pointer — i.e. the init state was NOT wedged and re-init succeeded.
-///
-/// ## Precondition
-///
-/// The hook REQUIRES `INIT_STATE` to be `UNINIT` on entry (the fallback must
-/// not already be initialised — otherwise `heap_ptr`'s fast path returns before
-/// the guarded region and the injection is never reached, making the test
-/// vacuous). In a dedicated test binary that does NOT install `SeferAlloc` as
-/// the global allocator, the fallback is never hit by the harness, so this holds
-/// trivially. If it does not hold, the hook returns `true` vacuously (the test
-/// should additionally assert the precondition via [`dbg_init_state`] to catch a
-/// vacuous run).
-///
-/// The whole call runs on the current thread with no `sleep`/polling: if the
-/// state were wedged the second `heap_ptr` would hang here (the test wraps this
-/// in its own bounded watchdog thread, so a regression surfaces as a timeout
-/// rather than a literal forever-hang) — exactly mirroring
-/// [`dbg_panic_in_with_heap_releases_lock`]'s structure one function above.
-#[cfg(feature = "internals")]
-#[doc(hidden)]
-#[must_use]
-pub fn dbg_panic_in_fallback_init_rolls_back() -> bool {
-    // Precondition: the fallback must not already be initialised, or the
-    // injection is unreachable (the fast path returns before the CAS).
-    if INIT_STATE.load(Ordering::Acquire) != FallbackInitState::Uninit as u8 {
-        // Vacuously "ok" — the test should independently assert the
-        // precondition via `dbg_init_state()` so a vacuous run is caught.
-        return true;
-    }
-    // Arm the injection: the next `heap_ptr` winner panics inside the guard.
-    DBG_INJECT_FALLBACK_INIT_PANIC.store(true, Ordering::SeqCst);
-    let panicked = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        // Discard the pointer — we only care that the call panics (and that the
-        // guard rolls the state back). The pointer is never dereferenced.
-        let _ = heap_ptr();
-    }))
-    .is_err();
-    // Clear the injection BEFORE the second call so the re-init can succeed.
-    DBG_INJECT_FALLBACK_INIT_PANIC.store(false, Ordering::SeqCst);
-    if !panicked {
-        // The init was expected to panic; if it did not, the hook is broken.
-        return false;
-    }
-    // Second call: if the guard rolled `INIT_STATE` back to `UNINIT` (the fix),
-    // this re-races the CAS and completes (non-null). If the state is wedged at
-    // `INITIALIZING` (regression), this spins forever — the test's watchdog
-    // aborts the process after a timeout.
-    !heap_ptr().is_null()
-}
-
 /// R12-04: test-only hold of the fallback-init winner inside `INITIALIZING`.
 #[cfg(all(feature = "internals", feature = "bench-internals"))]
 static DBG_HOLD_FALLBACK_INIT: AtomicBool = AtomicBool::new(false);
@@ -934,64 +757,22 @@ static DBG_HOLD_FALLBACK_INIT: AtomicBool = AtomicBool::new(false);
 static DBG_FALLBACK_INIT_WAIT_YIELDS: core::sync::atomic::AtomicU64 =
     core::sync::atomic::AtomicU64::new(0);
 
-/// `#[doc(hidden)]` test hook (R12-04) — not part of the public API. While set,
-/// the fallback-init winner stays inside `INITIALIZING` (after the CAS, before
-/// `HeapCore::new`). Process-global; the setter MUST clear it before returning.
-#[cfg(all(feature = "internals", feature = "bench-internals"))]
-#[doc(hidden)]
-pub fn dbg_set_hold_fallback_init(on: bool) {
-    DBG_HOLD_FALLBACK_INIT.store(on, Ordering::SeqCst);
-}
-
-/// `#[doc(hidden)]` test hook (R12-04) — not part of the public API. Number of
-/// `yield_now` calls losers made while waiting for the init winner: non-zero
-/// proves the wait loop yields to the scheduler past its tight-spin budget.
-#[cfg(all(feature = "internals", feature = "bench-internals"))]
-#[doc(hidden)]
-#[must_use]
-pub fn dbg_fallback_init_wait_yields() -> u64 {
-    DBG_FALLBACK_INIT_WAIT_YIELDS.load(Ordering::Relaxed)
-}
-
-/// Task #388 (P336): carve-first sibling of [`with_heap_config`] — carries
-/// the EXPLICIT `carve_first` candidate (`carve_candidate: Some(explicit)`)
-/// through the fallback chain: the winning cold initializer settles it after
-/// a successful `HeapCore` materialization and before READY (so an explicit
-/// candidate during initial construction is published by the winner itself,
-/// and a default false can never race ahead of it), and on an ALREADY-READY
-/// fallback this entry settles it here ONLY after a non-null heap pointer
-/// (`publish_carve_first` — a conflicting settled value is absorbed and
-/// counted, never reconfigured; the same value is an idempotent no-op). The
-/// fallback materialisation itself, its policy comparison and its conflict
-/// counter are untouched.
+// Structure-limit split: the Task #388 (P336) carve-first sibling, the
+// R34-17/task #536 + R12-04 `#[doc(hidden)]` init dbg hooks, and the RAII
+// lock/init-state guards (task L4 + F-8) moved verbatim into the child
+// modules `fallback_carve.rs` / `fallback_dbg.rs` / `fallback_locks.rs`
+// above — identical cfg gates, visibility, docs, and public paths
+// (re-exported here).
+#[cfg(all(feature = "alloc-decommit", feature = "carve-first"))]
+#[path = "fallback/fallback_carve.rs"]
+mod fallback_carve;
 #[cfg(all(feature = "alloc-decommit", feature = "carve-first"))]
 #[doc(hidden)]
-pub fn with_heap_config_carve<F, R>(
-    config: crate::alloc_core::LargeCacheConfig,
-    carve_first: bool,
-    f: F,
-) -> Option<R>
-where
-    F: FnOnce(&mut HeapCore) -> R,
-{
-    let heap = heap_ptr_impl(FallbackInitContext {
-        config: Some(config),
-        carve_candidate: Some(carve_first),
-    });
-    if heap.is_null() {
-        return None;
-    }
-    // Successful fallback resolution (fresh materialisation was settled by
-    // the winning initializer; this covers the ALREADY-READY fast path).
-    // Same-value republication is an idempotent no-op; a conflicting settled
-    // value is absorbed and counted, never reconfigured.
-    crate::registry::carve_first_flag::publish_carve_first(carve_first);
-    let _guard = LockGuard::acquire()?;
-    // SAFETY: READY published the process-lifetime heap and the fallback
-    // lock grants exclusive access for both policy comparison and `f`.
-    let heap = unsafe { &mut *heap };
-    if !heap.live_config_matches(&config) {
-        CONFIG_CONFLICTS.fetch_add(1, Ordering::Relaxed);
-    }
-    Some(f(heap))
-}
+pub use fallback_carve::with_heap_config_carve;
+#[cfg(feature = "internals")]
+#[path = "fallback/fallback_dbg.rs"]
+mod fallback_dbg;
+#[cfg(feature = "internals")]
+pub use fallback_dbg::dbg_panic_in_fallback_init_rolls_back;
+#[cfg(all(feature = "internals", feature = "bench-internals"))]
+pub use fallback_dbg::{dbg_fallback_init_wait_yields, dbg_set_hold_fallback_init};

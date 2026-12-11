@@ -333,7 +333,7 @@ runs:
         grep -F '[j13b-advice-capture] case=static matched-controls-and-lifetime PASS' .rush/j13b-static-capture-native.log
         grep -F 'test result: ok. 1 passed; 0 failed;' .rush/j13b-static-capture-native.log
         sha256sum -c <(printf '%s\n' \
-          '18359bfba2dab2538613be0e201547d271b00a21e51122186322ba7bdf1d5ef3  crates/core/sefer-alloc-core/src/alloc_core/alloc_core/mem/advise_fresh_large.rs' \
+          '52fec2360321f0db4f8d6e169403f6d653de48ce8a20261ffed1b4d8007a8c89  crates/core/sefer-alloc-core/src/alloc_core/alloc_core/mem/advise_fresh_large.rs' \
           'cbbe24d94d9e320069d7ae6abb537a2a18a7ee1c91df154cfe7c565c75556193  crates/core/sefer-policy/src/policy/large_thp_runtime/thp_runtime.rs')
 
 # CI-T1 stage 3 (docs/CI_TIERS.md "Test-impact map"): which integration tests the diff can affect, from
