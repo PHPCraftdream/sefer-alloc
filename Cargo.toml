@@ -446,7 +446,41 @@ large-cache-extended = ["alloc-decommit", "sefer-policy?/large-cache-extended", 
 # by half of its excess over the base each quiet decay interval, and never
 # exceeds the heap's recent peak of live Large bytes; the extension grows to
 # 248 slots (256 in total). Included in `production`.
-large-cache-adaptive = ["large-cache-extended", "sefer-segment?/large-cache-adaptive", "sefer-alloc-core?/large-cache-adaptive", "sefer-registry?/large-cache-adaptive"]
+large-cache-adaptive = ["large-cache-extended", "sefer-policy?/large-cache-adaptive", "sefer-segment?/large-cache-adaptive", "sefer-alloc-core?/large-cache-adaptive", "sefer-registry?/large-cache-adaptive"]
+# Task #391 (P416/P422): opt-in owner-idle-release mode for the Large cache
+# (`LargeCacheConfig::new().release_after_idle()` /
+# `LargeCacheMode::IdleRelease`). DEFAULT OFF and NOT part of `production` or
+# any other bundle — `production` keeps implying `large-cache-adaptive`, under
+# which the idle API is deliberately NOT selectable (see the cfg predicate on
+# the gated items in `crates/core/sefer-policy/src/large_cache_mode.rs` /
+# `large_cache_config.rs`; P422 §3/§8). Requires `alloc-decommit`: the idle
+# policy lives at the existing `maybe_decay_large_cache` decision point, which
+# is compiled only under `alloc-decommit` (P416 §3). Excluded under
+# `numa-aware` (distinct reservation path, THP release ledger cfg-excluded
+# there — P416 §6) at the cfg level: the gated items in sefer-policy use
+# `all(feature = "large-cache-idle-release", not(feature = "large-cache-adaptive"), not(feature = "numa-aware"))`
+# (a Cargo `not(feature)` dependency edge is not expressible, but this crate
+# forwards `numa-aware` into `sefer-policy`, so the gate's third arm
+# evaluates identically here). Forwards weakly to the subcrate mirrors: the cfg gate itself
+# lives in `sefer-policy` (where `LargeCacheMode` is defined), so
+# `sefer-policy/large-cache-idle-release` (and its `large-cache-adaptive`
+# mirror) is REQUIRED for the gate to evaluate identically inside the policy
+# crate; `sefer-alloc-core` mirrors the same pair for standalone builds of the
+# core crate. Stage 2 (runtime chunk) is implemented under this enabled
+# feature: the `large_cache_mode` dispatch routes a resolved `IdleRelease`
+# mode to `maybe_idle_release_large_cache` at the existing
+# `maybe_decay_large_cache` decision point, so the whole-span floor override
+# and release accounting specified in P416 §4/P422 §2 (implementation
+# decisions recorded in P422 §9) are active when the feature is on;
+# ordinary configs clamp an explicit zero interval to the default at
+# resolution time, and the runtime interval-zero guard/counter is defensive
+# only for direct internal/debug override, unreachable via normal builder
+# config; with the feature OFF the branch and
+# runtime module do not compile. Stage 2 also
+# forwards weakly to `aligned-vmem`'s EMPTY mirror: that switch arms the
+# bench-internals release-cause attribution (tagged version-2 RELEASED
+# events); with the idle feature OFF the capture encoding stays version 1.
+large-cache-idle-release = ["alloc-decommit", "aligned-vmem?/large-cache-idle-release", "sefer-policy?/large-cache-idle-release", "sefer-alloc-core?/large-cache-idle-release", "sefer-registry?/large-cache-idle-release"]
 small-pool-adaptive = ["alloc-decommit", "sefer-policy?/small-pool-adaptive", "sefer-segment?/small-pool-adaptive", "sefer-alloc-core?/small-pool-adaptive", "sefer-registry?/small-pool-adaptive"]
 # Task #282: under `small-pool-adaptive`, the small-pool retention target
 # ceiling adapts up to the adaptive defaults of 64 segments / 256 MiB; the
@@ -2869,7 +2903,19 @@ required-features = ["production"]
 # workloads, one allocator arm per process; driver scripts/g1_wild_judge.mjs.
 [[example]]
 name = "g1_wild_judge"
-required-features = ["production"]
+# P422: the idle slot builds the judge WITHOUT `production` (production
+# implies the excluded `large-cache-adaptive`), so the required set may not
+# mention `production`. It is the intersection enabled by EVERY supported
+# judge row — the prior production rows (`production`, `production
+# internals`, `production internals bench-internals`) AND the P422 idle
+# slot FEATURES (docs/perf/p422/p422_slot.yml) — so `internals` and
+# `bench-internals` are NOT required: `production` alone lacks both, and
+# requiring them would break the older rows. The example itself is
+# cfg-gated on `alloc-global`; the cache-mode features
+# (`large-cache-extended`, `large-cache-idle-release`) and `internals`/
+# `bench-internals` stay OUT of this gate — arms are runtime-gated in the
+# judge (`IDLE_ARMS_AVAILABLE` / `THP_ARMS_AVAILABLE`, exit 2 when absent).
+required-features = ["alloc-global", "alloc-xthread", "alloc-decommit", "fastbin", "alloc-segment-directory", "primordial-lazy-commit", "small-pool-adaptive"]
 
 # G1 big-block judge (measurement only): single blocks from 1 MiB to several GiB, one allocator
 # arm per process (J11).

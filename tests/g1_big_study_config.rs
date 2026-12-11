@@ -129,7 +129,7 @@ fn byte_override_coherence_and_repetition_contract_are_exact() {
 
 fn capture(records: Vec<aligned_vmem::AdviceEvent>) -> aligned_vmem::AdviceCaptureSnapshot {
     aligned_vmem::AdviceCaptureSnapshot {
-        encoding_version: 1,
+        encoding_version: aligned_vmem::AdviceEvent::ENCODING_VERSION,
         boundary: u64::try_from(records.len()).unwrap(),
         records,
         slot_storage_bytes: 0,

@@ -1,7 +1,7 @@
 #[cfg(all(feature = "internals", feature = "alloc-decommit"))]
 use std::alloc::GlobalAlloc;
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 pub(super) enum Arm {
     Sefer,
     SeferPool,
@@ -37,6 +37,31 @@ pub(super) enum Arm {
     SeferCache1g,
     /// #381: `sefer` config + a 2 GiB large-cache budget and headroom.
     SeferCache2g,
+    /// P422: the EXACT [`Arm::SeferCache1g`] cache profile config (same
+    /// budget/headroom/pool knobs) plus ONLY `release_after_idle()`. P381
+    /// caveat: the idle build excludes `large-cache-adaptive`, so this uses
+    /// the `large-cache-extended` idle slot layout: 8 base slots + up to 32
+    /// sidecar slots (40 total when materialized), not the adaptive 8 + 248
+    /// = 256-slot layout with learned activation — exact P381 adaptive slot
+    /// geometry is NOT reproduced. Compiled only under the idle conjunction.
+    SeferCache1gIdle1,
+    /// P422: the EXACT [`Arm::SeferCache2g`] cache profile config plus ONLY
+    /// `release_after_idle()`; same caveat as [`Arm::SeferCache1gIdle1`].
+    SeferCache2gIdle1,
+    /// P422/task #391 G1 idle protocol treatment arm B: the `sefer`
+    /// configuration (every knob and default preserved, NO adaptive feature
+    /// active in this build — the idle feature excludes it) plus EXACTLY
+    /// `release_after_idle()`. Compiled only under the idle conjunction;
+    /// any other row rejects the arm with exit 2 BEFORE the workload
+    /// (see `idle_diag.rs` and the `IDLE_ARMS_AVAILABLE` gate).
+    ///
+    /// `#[allow(dead_code)]`: under the all-features build this variant is
+    /// INTENTIONALLY unconstructable — the fail-closed availability gate
+    /// (`IDLE_ARMS_AVAILABLE`) rejects `sefer_idle1` before any static or
+    /// config for it is built, so the variant itself is never constructed in
+    /// that row even though its name is matched by arm parsing/dispatch.
+    #[allow(dead_code)]
+    SeferIdle1,
     Mi,
     Sys,
 }
@@ -94,9 +119,127 @@ pub static SEFER_CACHE1G: sefer_alloc::SeferAlloc =
 pub static SEFER_CACHE2G: sefer_alloc::SeferAlloc =
     sefer_alloc::SeferAlloc::with_config(SEFER_CACHE2G_CONFIG);
 
+/// P422 P381-profile idle REQUEST configs: EXACTLY the corresponding P381
+/// cache profile config (`SEFER_CACHE1G_CONFIG` / `SEFER_CACHE2G_CONFIG`)
+/// plus ONLY `.release_after_idle()`. Exposed as consts so the statics below
+/// and the idle_diag expectations read the SAME config object (single source
+/// of truth — the request fields an idle row publishes are read from these,
+/// the very configs the statics pass to `SeferAlloc::with_config`).
+#[cfg(all(
+    feature = "internals",
+    feature = "alloc-decommit",
+    feature = "large-cache-idle-release",
+    not(feature = "large-cache-adaptive"),
+    not(feature = "numa-aware")
+))]
+pub const SEFER_CACHE1G_IDLE1_CONFIG: sefer_alloc::LargeCacheConfig =
+    SEFER_CACHE1G_CONFIG.release_after_idle();
+#[cfg(all(
+    feature = "internals",
+    feature = "alloc-decommit",
+    feature = "large-cache-idle-release",
+    not(feature = "large-cache-adaptive"),
+    not(feature = "numa-aware")
+))]
+pub const SEFER_CACHE2G_IDLE1_CONFIG: sefer_alloc::LargeCacheConfig =
+    SEFER_CACHE2G_CONFIG.release_after_idle();
+
+/// P422 treatment-B P381-profile arms: EXACTLY the corresponding P381 cache
+/// profile config (`SEFER_CACHE1G_CONFIG` / `SEFER_CACHE2G_CONFIG`) plus
+/// ONLY `.release_after_idle()` — no other knob differs from the P381
+/// `sefer_cache1g` / `sefer_cache2g` judge profiles. Compiled only under the
+/// idle conjunction; note again: the idle feature excludes
+/// `large-cache-adaptive`, so these arms use the `large-cache-extended` idle
+/// slot layout (8 base slots + up to 32 sidecar slots, 40 total when
+/// materialized), not the adaptive 8 + 248 = 256-slot layout with learned
+/// activation — exact P381 adaptive slot geometry is not reproduced.
+#[cfg(all(
+    feature = "internals",
+    feature = "alloc-decommit",
+    feature = "large-cache-idle-release",
+    not(feature = "large-cache-adaptive"),
+    not(feature = "numa-aware")
+))]
+pub static SEFER_CACHE1G_IDLE1: sefer_alloc::SeferAlloc =
+    sefer_alloc::SeferAlloc::with_config(SEFER_CACHE1G_IDLE1_CONFIG);
+#[cfg(all(
+    feature = "internals",
+    feature = "alloc-decommit",
+    feature = "large-cache-idle-release",
+    not(feature = "large-cache-adaptive"),
+    not(feature = "numa-aware")
+))]
+pub static SEFER_CACHE2G_IDLE1: sefer_alloc::SeferAlloc =
+    sefer_alloc::SeferAlloc::with_config(SEFER_CACHE2G_IDLE1_CONFIG);
+
+/// P422 treatment-B REQUEST config: identical base config to the `sefer`
+/// arm (same pool knobs, same `WJ_SMALL_POOL_ADAPTIVE_OFF` pin, all other
+/// defaults preserved) plus EXACTLY `.release_after_idle()`. Exposed as a
+/// const for the same single-source-of-truth reason as the P381-profile idle
+/// configs above.
+#[cfg(all(
+    feature = "internals",
+    feature = "alloc-decommit",
+    feature = "large-cache-idle-release",
+    not(feature = "large-cache-adaptive"),
+    not(feature = "numa-aware")
+))]
+#[cfg(feature = "small-pool-adaptive")]
+pub const SEFER_IDLE1_CONFIG: sefer_alloc::LargeCacheConfig =
+    match option_env!("WJ_SMALL_POOL_ADAPTIVE_OFF") {
+        Some(_) => sefer_alloc::LargeCacheConfig::DEFAULT.pool(
+            sefer_alloc::SmallSegmentPoolConfig::new()
+                .pool_segments(4)
+                .pool_byte_cap(4 << 22)
+                .adaptive_pool_segments(4)
+                .adaptive_pool_byte_cap(4 << 22),
+        ),
+        None => sefer_alloc::LargeCacheConfig::DEFAULT.pool(
+            sefer_alloc::SmallSegmentPoolConfig::new()
+                .pool_segments(4)
+                .pool_byte_cap(4 << 22)
+                .adaptive_pool_segments(32)
+                .adaptive_pool_byte_cap(32 << 22),
+        ),
+    }
+    .release_after_idle();
+#[cfg(all(
+    feature = "internals",
+    feature = "alloc-decommit",
+    feature = "large-cache-idle-release",
+    not(feature = "large-cache-adaptive"),
+    not(feature = "numa-aware")
+))]
+#[cfg(not(feature = "small-pool-adaptive"))]
+pub const SEFER_IDLE1_CONFIG: sefer_alloc::LargeCacheConfig =
+    sefer_alloc::LargeCacheConfig::DEFAULT.release_after_idle();
+
+/// P422 treatment arm B static: built from [`SEFER_IDLE1_CONFIG`].
+#[cfg(all(
+    feature = "internals",
+    feature = "alloc-decommit",
+    feature = "large-cache-idle-release",
+    not(feature = "large-cache-adaptive"),
+    not(feature = "numa-aware")
+))]
+#[cfg(feature = "small-pool-adaptive")]
+pub static SEFER_IDLE1: sefer_alloc::SeferAlloc =
+    sefer_alloc::SeferAlloc::with_config(SEFER_IDLE1_CONFIG);
+#[cfg(all(
+    feature = "internals",
+    feature = "alloc-decommit",
+    feature = "large-cache-idle-release",
+    not(feature = "large-cache-adaptive"),
+    not(feature = "numa-aware")
+))]
+#[cfg(not(feature = "small-pool-adaptive"))]
+pub static SEFER_IDLE1: sefer_alloc::SeferAlloc =
+    sefer_alloc::SeferAlloc::with_config(SEFER_IDLE1_CONFIG);
+
 /// Cache-arm dispatch helpers (`enabled.rs` a_alloc/a_dealloc/a_realloc):
 /// one place maps a cache `Arm` to its static allocator. The budget arms
 /// share the same base segment-pool config; only budget and headroom differ.
+/// The P422 idle arm has its own three helpers below (same discipline).
 #[cfg(all(feature = "internals", feature = "alloc-decommit"))]
 pub(super) unsafe fn cache_alloc(arm: Arm, l: std::alloc::Layout) -> *mut u8 {
     // SAFETY: nonzero size, power-of-two align (caller's invariant).
@@ -134,9 +277,115 @@ pub(super) fn cache_realloc(arm: Arm, p: *mut u8, l: std::alloc::Layout, new: us
     }
 }
 
+/// P422 idle-arm dispatch helpers: direct routes to [`SEFER_IDLE1`],
+/// compiled only under the idle conjunction.
+#[cfg(all(
+    feature = "internals",
+    feature = "alloc-decommit",
+    feature = "large-cache-idle-release",
+    not(feature = "large-cache-adaptive"),
+    not(feature = "numa-aware")
+))]
+pub(super) unsafe fn idle1_alloc(l: std::alloc::Layout) -> *mut u8 {
+    // SAFETY: nonzero size, power-of-two align (caller's invariant).
+    unsafe { SEFER_IDLE1.alloc(l) }
+}
+#[cfg(all(
+    feature = "internals",
+    feature = "alloc-decommit",
+    feature = "large-cache-idle-release",
+    not(feature = "large-cache-adaptive"),
+    not(feature = "numa-aware")
+))]
+pub(super) unsafe fn idle1_dealloc(p: *mut u8, l: std::alloc::Layout) {
+    // SAFETY: `p` came from this arm with `l` bytes and is freed once.
+    unsafe { SEFER_IDLE1.dealloc(p, l) }
+}
+#[cfg(all(
+    feature = "internals",
+    feature = "alloc-decommit",
+    feature = "large-cache-idle-release",
+    not(feature = "large-cache-adaptive"),
+    not(feature = "numa-aware")
+))]
+pub(super) fn idle1_realloc(p: *mut u8, l: std::alloc::Layout, new: usize) -> *mut u8 {
+    // SAFETY: `p` is a live block of `l` bytes from this arm; `new` > 0.
+    unsafe { SEFER_IDLE1.realloc(p, l, new) }
+}
+
+/// P422 P381-profile idle-arm dispatch helpers: routes to the two
+/// P381-profile + idle statics above, compiled only under the idle
+/// conjunction (the same discipline as the `idle1_*` helpers).
+#[cfg(all(
+    feature = "internals",
+    feature = "alloc-decommit",
+    feature = "large-cache-idle-release",
+    not(feature = "large-cache-adaptive"),
+    not(feature = "numa-aware")
+))]
+pub(super) unsafe fn idle_cache_alloc(arm: Arm, l: std::alloc::Layout) -> *mut u8 {
+    // SAFETY: nonzero size, power-of-two align (caller's invariant).
+    unsafe {
+        match arm {
+            Arm::SeferCache1gIdle1 => SEFER_CACHE1G_IDLE1.alloc(l),
+            Arm::SeferCache2gIdle1 => SEFER_CACHE2G_IDLE1.alloc(l),
+            _ => unreachable!("idle_cache_alloc called with non-idle-cache arm"),
+        }
+    }
+}
+#[cfg(all(
+    feature = "internals",
+    feature = "alloc-decommit",
+    feature = "large-cache-idle-release",
+    not(feature = "large-cache-adaptive"),
+    not(feature = "numa-aware")
+))]
+pub(super) unsafe fn idle_cache_dealloc(arm: Arm, p: *mut u8, l: std::alloc::Layout) {
+    // SAFETY: `p` came from this arm with `l` bytes and is freed once.
+    unsafe {
+        match arm {
+            Arm::SeferCache1gIdle1 => SEFER_CACHE1G_IDLE1.dealloc(p, l),
+            Arm::SeferCache2gIdle1 => SEFER_CACHE2G_IDLE1.dealloc(p, l),
+            _ => unreachable!("idle_cache_dealloc called with non-idle-cache arm"),
+        }
+    }
+}
+#[cfg(all(
+    feature = "internals",
+    feature = "alloc-decommit",
+    feature = "large-cache-idle-release",
+    not(feature = "large-cache-adaptive"),
+    not(feature = "numa-aware")
+))]
+pub(super) fn idle_cache_realloc(
+    arm: Arm,
+    p: *mut u8,
+    l: std::alloc::Layout,
+    new: usize,
+) -> *mut u8 {
+    // SAFETY: `p` is a live block of `l` bytes from this arm; `new` > 0.
+    unsafe {
+        match arm {
+            Arm::SeferCache1gIdle1 => SEFER_CACHE1G_IDLE1.realloc(p, l, new),
+            Arm::SeferCache2gIdle1 => SEFER_CACHE2G_IDLE1.realloc(p, l, new),
+            _ => unreachable!("idle_cache_realloc called with non-idle-cache arm"),
+        }
+    }
+}
+
 /// Large-cache budget arm selection is delegated to diag.rs (along with
 /// the guarded arm-config evidence).
 pub(super) fn select_arm(name: &str) -> Arm {
+    if !super::IDLE_ARMS_AVAILABLE
+        && matches!(
+            name,
+            "sefer_idle1" | "sefer_cache1g_idle1" | "sefer_cache2g_idle1"
+        )
+    {
+        super::thp_die(
+            "idle arms sefer_idle1/sefer_cache1g_idle1/sefer_cache2g_idle1 require internals + bench-internals + alloc-decommit + large-cache-idle-release and not large-cache-adaptive and not numa-aware",
+        );
+    }
     if let Some(cache_arm) = super::diag::select_cache_arm(name) {
         return cache_arm;
     }
@@ -170,6 +419,9 @@ pub(super) fn select_arm(name: &str) -> Arm {
         "sefer_auto2" => Arm::SeferAuto2,
         "sefer_auto4" => Arm::SeferAuto4,
         "sefer_usable8" => Arm::SeferUsable8,
+        "sefer_idle1" => Arm::SeferIdle1,
+        "sefer_cache1g_idle1" => Arm::SeferCache1gIdle1,
+        "sefer_cache2g_idle1" => Arm::SeferCache2gIdle1,
         other => panic!("unknown arm {other}"),
     }
 }

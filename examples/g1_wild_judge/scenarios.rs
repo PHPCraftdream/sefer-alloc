@@ -31,7 +31,9 @@ const PAGE: usize = 4 << 10;
 /// pattern; the values are WRITTEN constants, never read-back memory, and are
 /// therefore identical across arms). The tail start `from` must be a page
 /// boundary or the offset one past the end of the previously touched prefix.
-fn touch_pages(run: &mut Run, p: *mut u8, from: usize, to: usize) {
+/// P422: also the payload-touch helper of the idle protocol's post-pause op
+/// (called inside the op timer; see `idle_diag.rs`).
+pub(super) fn touch_pages(run: &mut Run, p: *mut u8, from: usize, to: usize) {
     let first = from.div_ceil(PAGE);
     let last = to.div_ceil(PAGE);
     for j in first..last {

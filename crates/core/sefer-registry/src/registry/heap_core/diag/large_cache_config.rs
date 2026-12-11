@@ -47,4 +47,31 @@ impl HeapCore {
     pub fn dbg_large_cache_adaptive(&self) -> Option<(usize, usize, usize, u64, usize)> {
         self.core.dbg_large_cache_adaptive()
     }
+
+    /// P422 (task #391) MEASUREMENT-ONLY: thin delegation to
+    /// `AllocCore::dbg_large_cache_mode` — exposed at the `HeapCore` level
+    /// (same delegation pattern as the siblings above) so the P422
+    /// idle-protocol passive read-back can verify the RESOLVED large-cache
+    /// operating mode (`Lazy` / `IdleRelease`) of the calling thread's own
+    /// live heap through the real `#[global_allocator]` (`SeferAlloc` has no
+    /// heap pointer of its own and resolves via `current_for_trim`). Returns
+    /// the enum by value; read-only `&self`; does NOT mutate allocator
+    /// state. Narrowly gated `bench-internals` + `internals` +
+    /// `alloc-decommit` + `large-cache-idle-release` +
+    /// `not(large-cache-adaptive)` + `not(numa-aware)` (the idle-protocol
+    /// read-back only; outside that conjunction the resolved mode is always
+    /// `Lazy` and no feature-off runtime surface changes).
+    #[doc(hidden)]
+    #[cfg(all(
+        feature = "alloc-decommit",
+        feature = "bench-internals",
+        feature = "internals",
+        feature = "large-cache-idle-release",
+        not(feature = "large-cache-adaptive"),
+        not(feature = "numa-aware")
+    ))]
+    #[must_use]
+    pub fn dbg_large_cache_mode(&self) -> sefer_alloc_core::alloc_core::LargeCacheMode {
+        self.core.dbg_large_cache_mode()
+    }
 }

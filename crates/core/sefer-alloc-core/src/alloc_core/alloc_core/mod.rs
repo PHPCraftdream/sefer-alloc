@@ -52,9 +52,41 @@ mod bootstrap;
 // definitions are unchanged.
 #[doc(hidden)]
 pub mod counters;
+
+/// P422 structure-limit fix (pure move of `counters.rs` over the
+/// `verify-structure-limits` 1000-line budget): the two task-#391 IdleRelease
+/// diagnostic statics, mechanically split into their own module (under
+/// `lifecycle_parts/`, matching the existing `bootstrap`/`lifecycle`
+/// convention — the parent directory is at the 7-entry cap). Re-exported
+/// at the pre-split path below so all consumers are unchanged.
+#[cfg(all(
+    feature = "alloc-decommit",
+    feature = "bench-internals",
+    feature = "large-cache-idle-release",
+    not(feature = "large-cache-adaptive"),
+    not(feature = "numa-aware")
+))]
+#[path = "lifecycle_parts/idle_release_counters.rs"]
+mod idle_release_counters;
 #[cfg(feature = "alloc-global")]
 #[doc(hidden)]
 pub use counters::LARGE_REMOTE_RETIREMENTS;
+// P422/task #391: IdleRelease bench-internals path-activation/conflict
+// counters, mirrored here at the pre-split path (same shape as
+// `LARGE_REMOTE_RETIREMENTS` above) so the idle module (a sibling subtree)
+// can import them; cfg-matched to the statics' own predicate.
+// P422 structure-limit fix: the definitions now live in
+// `idle_release_counters.rs` (pure move out of `counters.rs`).
+#[cfg(all(
+    feature = "alloc-decommit",
+    feature = "bench-internals",
+    feature = "large-cache-idle-release",
+    not(feature = "large-cache-adaptive"),
+    not(feature = "numa-aware")
+))]
+pub(in crate::alloc_core) use idle_release_counters::{
+    LARGE_CACHE_IDLE_INTERVAL_ZERO_CONFLICTS, LARGE_CACHE_IDLE_RELEASES,
+};
 
 /// M-C oracle (Ph4c, receipt open question M-C) numeric observers of the
 /// strict trim-path sidecar ingress drain — see `sidecar_drain.rs` and

@@ -372,6 +372,128 @@ export const PER_PR_ROWS = [
     target: { flag: '--test', name: 'j13b_learning_contention_bound' },
     note: 'Forces the actual cell CAS seam to reject all eight attempts; proves bounded termination, rejection and unchanged estimator state.',
   },
+  // --- P422 (task #391, `large-cache-idle-release`): feature-ON coverage. ---
+  //
+  // `large-cache-idle-release` is cfg-gated to
+  // `all(large-cache-idle-release, not(large-cache-adaptive), not(numa-aware))`
+  // (Cargo.toml's feature comment, P422 §3/§8), while `production` implies
+  // `large-cache-adaptive` — so NO `production`-based row can ever compile the
+  // idle API. Deliberately NO `clippy`-kind rows here: ci.yml's hand-listed
+  // clippy job cannot be edited in this task, and
+  // `tests/ci_clippy_matrix_consistency.rs` would fail 1:1 count parity; the
+  // compiled-out-under-adaptive/numa cfg gate is instead exercised by the
+  // existing `clippy-all-features` row (adaptive + numa both ON there) and the
+  // explicit `check` row below proves the gate compiles clean (not stale) with
+  // the feature ON alongside `numa-aware`.
+  //
+  // P422 follow-up: explicit feature-ON `check` rows under the
+  // production-shaped bundle (below, after the test rows). `production`
+  // implies `large-cache-adaptive`, so the cfg-gated idle API itself stays
+  // compiled out, but the Cargo feature IS enabled (its non-gated code,
+  // subcrate feature mirrors and dependency edges all compile); the rows pin
+  // that exact enabled-feature string (plain and `exact-span-large` variants)
+  // with warnings denied. They are `check` rows, not `clippy` rows: the
+  // hand-listed `clippy` job of ci.yml sits at the structure limit of the
+  // workflow file and `tests/ci_clippy_matrix_consistency.rs` pins it 1:1.
+  {
+    id: 'check-g1-wild-judge-idle-nonadaptive',
+    kind: 'check',
+    features:
+      'alloc-global alloc-xthread alloc-decommit fastbin ' +
+      'alloc-segment-directory primordial-lazy-commit small-pool-adaptive ' +
+      'large-cache-extended large-cache-idle-release internals bench-internals',
+    target: { flag: '--example', name: 'g1_wild_judge' },
+    note:
+      'P422 (task #422): the judge/example target built with the idle feature ' +
+      'ON and large-cache-adaptive OFF — i.e. the production-shaped bundle ' +
+      '(global + xthread + decommit + fastbin + directory + primordial lazy ' +
+      'commit + small-pool-adaptive) plus `large-cache-extended` and ' +
+      '`large-cache-idle-release`, WITHOUT `production` itself (production ' +
+      'implies `large-cache-adaptive`, which cfg-excludes the idle API; the ' +
+      'follow-up `check-production-idle-release*` rows pin the ' +
+      '`production ... large-cache-idle-release` ENABLED-feature string with ' +
+      'warnings denied, where the gated API is compiled out anyway). This is ' +
+      'the intentional feature-OFF-of-adaptive compile ' +
+      'gate for the shipping-shaped consumer.',
+  },
+  {
+    id: 'check-idle-release-cfg-gate-numa',
+    kind: 'check',
+    features:
+      'alloc-core large-cache-extended large-cache-idle-release numa-aware',
+    env: { RUSTFLAGS: '-D warnings' },
+    note:
+      'P422 (task #422): proves the idle cfg gate stays COMPILE-CLEAN (not ' +
+      'merely absent) when `large-cache-idle-release` is turned ON together ' +
+      'with `numa-aware` — every idle-gated item must cfg-out without leaving ' +
+      'an unused-import/dead-code warning, exactly the R1-08 class of escape ' +
+      'the `-D warnings` env catches. (`large-cache-adaptive` + idle is the ' +
+      'other excluded pairing and needs no row: `clippy-all-features` already ' +
+      'builds that pairing via `--all-features`.)',
+  },
+  {
+    id: 'test-large-cache-idle-release-nonadaptive',
+    kind: 'test',
+    features:
+      'alloc-core large-cache-idle-release internals bench-internals ' +
+      'lazy-commit-fault-injection',
+    target: { flag: '--test', name: 'large_cache_idle_release' },
+    note:
+      'P422 (task #422): the ONLY row compiling/running the idle-release ' +
+      'autotest in its base (non-exact-span) configuration — config-preservation, ' +
+      'mode selection, release-count accounting and the zero-interval conflict ' +
+      'test, all gated on `all(large-cache-idle-release, not(large-cache-adaptive), ' +
+      'not(numa-aware))`, plus the `internals`/`bench-internals`-gated white-box ' +
+      'tests. Deliberately minimal (no `exact-span-large`, no adaptive, no numa) ' +
+      'so every cfg arm of the file that does not require exact spans runs here. ' +
+      '`lazy-commit-fault-injection` (implying `alloc-lazy-commit`) is required ' +
+      'IDENTICALLY on both rows of this target: the Linux THP charge-retention ' +
+      'arms (`aligned_vmem::fault_injection`) are cfg-gated on it, and the ' +
+      'companion success-once charge-return case lives in the same arm.',
+  },
+  {
+    id: 'test-large-cache-idle-release-exact-span',
+    kind: 'test',
+    features:
+      'alloc-core large-cache-extended large-cache-idle-release ' +
+      'exact-span-large internals bench-internals ' +
+      'lazy-commit-fault-injection',
+    target: { flag: '--test', name: 'large_cache_idle_release' },
+    note:
+      'P422 (task #422): the same autotest target under `exact-span-large` (+' +
+      '`large-cache-extended`), covering the file\'s one exact-span-gated arm ' +
+      '(released byte delta equals the recorded span). Kept as a separate row ' +
+      'rather than folding `exact-span-large` into the row above so the base ' +
+      'row stays exactly the non-exact-span configuration the file documents. ' +
+      '`lazy-commit-fault-injection` added IDENTICALLY to the base row (no ' +
+      'feature difference between the two rows beyond `exact-span-large` + ' +
+      '`large-cache-extended`): the Linux THP arms need it.',
+  },
+  {
+    id: 'check-production-idle-release',
+    kind: 'check',
+    features: 'production large-cache-idle-release internals bench-internals',
+    env: { RUSTFLAGS: '-D warnings' },
+    note:
+      'P422 (task #422): the shipping bundle with `large-cache-idle-release` ' +
+      'ENABLED as a Cargo feature. `production` implies ' +
+      '`large-cache-adaptive`, so the cfg-gated idle API itself stays ' +
+      'compiled out; this row proves the enabled feature (its non-gated code ' +
+      'and subcrate mirrors) compiles clean under the production bundle, ' +
+      'exactly the string no prior row pinned.',
+  },
+  {
+    id: 'check-production-idle-release-exact-span',
+    kind: 'check',
+    features:
+      'production large-cache-idle-release exact-span-large internals bench-internals',
+    env: { RUSTFLAGS: '-D warnings' },
+    note:
+      'P422 (task #422): the same enabled-feature pin plus ' +
+      '`exact-span-large` (biased exact-span Large reservations), mirroring ' +
+      'the exact-span variant of the `test-large-cache-idle-release-*` rows ' +
+      'above.',
+  },
   {
     id: 'test-j13b-learning-runtime',
     kind: 'test',
@@ -516,6 +638,20 @@ export const ROW_COST_MS = {
   'test-j13b-cadence-cell-native': 256,
   'test-j13b-cadence-contention-bound': 180,
   'test-j13b-cadence-native': 271,
+  // P422 (task #391) rows — PREREGISTERED STATIC ESTIMATES, not measurements
+  // (no CI run had executed these rows at the time they were added; the
+  // comment contract for this map says "Measured ... from CI job" and these
+  // entries deliberately break that contract until a first measured value
+  // replaces them). The `check` rows compile one example / the lib only —
+  // pinned at the `UNMEASURED_SMALL_COST_MS` conservative default. The
+  // `test` rows compile exactly one autotest target each
+  // (`tests/large_cache_idle_release.rs`, one #[test] per cfg arm), so they
+  // are NOT whole-`tests/`-tree untargeted rows and do NOT warrant
+  // `UNMEASURED_UNTARGETED_TEST_COST_MS`; also pinned at the small default.
+  'check-g1-wild-judge-idle-nonadaptive': 5000,
+  'check-idle-release-cfg-gate-numa': 5000,
+  'test-large-cache-idle-release-nonadaptive': 5000,
+  'test-large-cache-idle-release-exact-span': 5000,
 };
 export const MIN_SHARDS = 1;
 export const MAX_SHARDS = 6;

@@ -271,6 +271,53 @@ impl SeferAlloc {
         registry::heap_core::dbg_r1_01_cap_route_frees()
     }
 
+    /// P422 (task #391) MEASUREMENT-ONLY passive read-back of the RESOLVED
+    /// large-cache operating mode of the CALLING thread's own already-bound
+    /// heap; `None` when the thread has no live heap. Fills the gap recorded
+    /// in `examples/g1_wild_judge/idle_diag.rs`'s module docs: the passive
+    /// [`LargeCacheRuntimeConfig`] carries budget/headroom/decay gauges but
+    /// no mode field, so an idle-protocol run could previously verify the
+    /// resolved `IdleRelease` mode only indirectly (through the release-cause
+    /// oracle). `AllocCore::dbg_large_cache_mode` exists on the core but is
+    /// not reachable from `SeferAlloc` without a heap pointer; this observer
+    /// resolves through the SAME `current_for_trim` no-binding contract as
+    /// [`Self::dbg_current_large_cache_runtime_config`] and returns the enum
+    /// by value.
+    ///
+    /// PURE OBSERVER / reviewed-surface rationale (registered in
+    /// `scripts/dbg-hook-reviewed-surface.mjs`'s `PURE_OBSERVERS`): identical
+    /// shape to the sibling runtime-config observer — one transient shared
+    /// read of the core through the pointer `current_for_trim` already
+    /// returned, one read-only `&self` accessor, plain enum return, no
+    /// pointer stored/bound/exposed, no mutation. Narrowly gated
+    /// `alloc-decommit` + `internals` + `bench-internals` +
+    /// `large-cache-idle-release` + `not(large-cache-adaptive)` +
+    /// `not(numa-aware)`: it exists only for the idle-protocol read-back
+    /// (outside that conjunction the resolved mode is always `Lazy` and the
+    /// feature-off runtime surface stays untouched).
+    #[doc(hidden)]
+    #[cfg(all(
+        feature = "alloc-decommit",
+        feature = "internals",
+        feature = "bench-internals",
+        feature = "large-cache-idle-release",
+        not(feature = "large-cache-adaptive"),
+        not(feature = "numa-aware")
+    ))]
+    #[must_use]
+    pub fn dbg_current_large_cache_mode(&self) -> Option<crate::LargeCacheMode> {
+        let heap = current_for_trim()?;
+        // SAFETY: same single-writer invariant as
+        // `dbg_current_large_cache_runtime_config` — `heap` is non-null and
+        // points to a live `HeapCore` in a registry slot owned by THIS
+        // thread; the read below is a read-only `&self` diagnostic accessor
+        // and the pointer is used transiently, never stored or handed out.
+        #[allow(unsafe_code)]
+        unsafe {
+            Some((*heap).dbg_large_cache_mode())
+        }
+    }
+
     /// P381 (task continuation) MEASUREMENT-ONLY passive observer: runtime
     /// large-cache configuration + gauges snapshot of the CALLING thread's
     /// own already-bound heap; `None` when the thread has no live heap.

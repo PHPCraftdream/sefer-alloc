@@ -20,6 +20,37 @@ use super::alloc_core_large_cache::CombinedSlot;
 use super::alloc_core_large_cache::DECAY_CLOCK_CHECK_STRIDE;
 
 impl AllocCore {
+    /// P422/task #391: bench-internals-only cause-tagged twin of
+    /// [`evict_one_oldest`](Self::evict_one_oldest). Identical eviction
+    /// semantics; additionally arms the aligned-vmem `AdviceCapture`
+    /// pending release tag (`cause`, victim `usable_size`) so the next
+    /// RELEASED capture event records WHY this whole reservation was
+    /// released. The tag is consumed exactly once by the native
+    /// `release_begin` inside `release_large_mapping`'s existing capture
+    /// path; mapping length remains the capture's own recorded geometry —
+    /// cause and usable size are tracked distinctly. Diagnostic only: no
+    /// release outcome or policy depends on it. Compiled out entirely
+    /// without `bench-internals` AND without the crate's own
+    /// `large-cache-idle-release` mirror feature (requirement #391: ALL
+    /// cause-related code — including this helper's callers' tag sites — is
+    /// hidden when the idle feature is off, so untagged bench builds keep the
+    /// original `evict_one_oldest` path code-identical).
+    #[cfg(all(
+        feature = "alloc-decommit",
+        feature = "bench-internals",
+        feature = "large-cache-idle-release"
+    ))]
+    #[allow(unsafe_code)] // P2.1 pass 11: same contract as `evict_one_oldest`.
+    pub(in crate::alloc_core) fn evict_one_oldest_tagged(&mut self, cause: u8) -> bool {
+        let Some(victim_idx) = self.oldest_occupied_slot() else {
+            return false;
+        };
+        if let Some(victim) = self.large_cache_slot_get(victim_idx) {
+            aligned_vmem::AdviceCapture::set_release_tag(cause, victim.usable_size);
+        }
+        self.evict_one_at(victim_idx)
+    }
+
     /// Test-only snapshot of the oldest cached Large reservation.
     #[cfg(all(feature = "internals", feature = "bench-internals"))]
     #[doc(hidden)]
@@ -48,10 +79,28 @@ impl AllocCore {
         #[cfg(feature = "large-cache-adaptive")]
         if let Some(victim_idx) = self.oldest_occupied_slot() {
             if let Some(victim) = self.large_cache_slot_get(victim_idx) {
-                self.large_cache_note_gone(victim.usable_size);
+                let victim_size = victim.usable_size;
+                self.large_cache_note_gone(victim_size);
+                // P422/task #391: deposit-pressure eviction is an
+                // admission-pressure FIFO release, NOT a Lazy-decay or idle
+                // release — tag it so the judge can attribute the captured
+                // RELEASED event correctly (bench-internals + idle-release
+                // features only; idle OFF → no tag, no new code).
+                #[cfg(all(feature = "bench-internals", feature = "large-cache-idle-release"))]
+                aligned_vmem::AdviceCapture::set_release_tag(
+                    aligned_vmem::AdviceReleaseCause::FIFO_ADMISSION,
+                    victim_size,
+                );
                 return self.evict_one_at(victim_idx);
             }
         }
+        #[cfg(all(feature = "bench-internals", feature = "large-cache-idle-release"))]
+        {
+            self.evict_one_oldest_tagged(aligned_vmem::AdviceReleaseCause::FIFO_ADMISSION)
+        }
+        // Untagged fallback covers bench-internals WITHOUT the idle feature
+        // too: the legacy path is code-identical there.
+        #[cfg(not(all(feature = "bench-internals", feature = "large-cache-idle-release")))]
         self.evict_one_oldest()
     }
 
@@ -81,6 +130,15 @@ impl AllocCore {
             let charge = unsafe {
                 crate::alloc_core::segment_header::SegmentHeader::thp_charge_at(victim.base)
             };
+            // P422/task #391: Lazy-decay step release cause tag (bench-internals
+            // + idle-release features only). Distinct from idle/FIFO/trim so the
+            // AdviceCapture RELEASED event is attributable; mapping
+            // length/usable size unchanged. Idle OFF → no tag, no new code.
+            #[cfg(all(feature = "bench-internals", feature = "large-cache-idle-release"))]
+            aligned_vmem::AdviceCapture::set_release_tag(
+                aligned_vmem::AdviceReleaseCause::LAZY_DECAY,
+                victim.usable_size,
+            );
             release_large_mapping(charge, victim.reservation, victim.reservation_len);
             released += victim.usable_size;
         }
@@ -100,6 +158,16 @@ impl AllocCore {
     #[cfg(all(feature = "alloc-decommit", feature = "alloc-global"))]
     #[doc(hidden)]
     pub fn evict_all(&mut self) {
+        // P422/task #391: trim evictions are tagged `TRIM` (bench-internals
+        // + idle-release features only) so judges can attribute every captured
+        // RELEASED event of a full trim; behavior is otherwise identical to
+        // the untagged loop. In IdleRelease mode the reset below doubles as
+        // the idle-state reset (P422 §2 rule 6): `last_decay_tick = None`
+        // re-arms the idle policy, so the first post-trim eligible owner
+        // event only primes.
+        #[cfg(all(feature = "bench-internals", feature = "large-cache-idle-release"))]
+        while self.evict_one_oldest_tagged(aligned_vmem::AdviceReleaseCause::TRIM) {}
+        #[cfg(not(all(feature = "bench-internals", feature = "large-cache-idle-release")))]
         while self.evict_one_oldest() {}
         // An emptied cache restarts accounting like a fresh heap.
         self.last_decay_tick = None;
@@ -300,6 +368,17 @@ impl AllocCore {
     /// deposit, so this function only releases the OS reservation and
     /// updates the byte-budget counter.
     #[cfg(feature = "alloc-decommit")]
+    // P422/task #391: with `bench-internals` AND `large-cache-idle-release`
+    // both on, every former direct caller (trim loop, deposit-pressure
+    // fallback, idle release) goes through the cause-tagged twin
+    // `evict_one_oldest_tagged` instead, so this fn is intentionally without
+    // a caller in exactly that configuration — in every other configuration
+    // (idle feature off, including bench-internals-only builds) it keeps its
+    // original live callers and its original code.
+    #[cfg_attr(
+        all(feature = "bench-internals", feature = "large-cache-idle-release"),
+        allow(dead_code)
+    )]
     #[allow(unsafe_code)] // P2.1 pass 11: facade removal — direct crate unsafe accessors under documented owner-root contracts.
     pub(in crate::alloc_core) fn evict_one_oldest(&mut self) -> bool {
         let Some(victim_idx) = self.oldest_occupied_slot() else {

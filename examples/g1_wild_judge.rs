@@ -1,7 +1,7 @@
 //! G1 wild judge (measurement only): GiB-scale heaps and seeded random mixed
 //! workloads, one allocator arm per process.
 //!
-//! Usage: g1_wild_judge <scenario> <sefer|sefer_pool|sefer_thp2|sefer_thp4|sefer_rm1|sefer_rm4|sefer_noadv|sefer_off|sefer_auto2|sefer_auto4|sefer_usable8|mi|sys> <seed> [scale]
+//! Usage: g1_wild_judge <scenario> <sefer|sefer_pool|sefer_thp2|sefer_thp4|sefer_rm1|sefer_rm4|sefer_noadv|sefer_off|sefer_auto2|sefer_auto4|sefer_usable8|sefer_cache512m|sefer_cache1g|sefer_cache2g|sefer_idle1|mi|sys> <seed> [scale]
 //! Prints one JSON line: scenario, arm, seed, scale, ops, ns_per_op,
 //! peak_rss, end_rss, checksum, anon_huge_peak, anon_huge_end (Linux THP bytes), user_ms, kernel_ms, faults (process CPU split and page faults at the end).
 //!
@@ -176,22 +176,45 @@
 //! - `phase`: `wild` whose size distribution switches every 100 000 ops
 //!   between tiny, medium and big.
 //!
+//! P422 idle protocol (task #391, P416 §8; see `g1_wild_judge/idle_diag.rs`):
+//! scenario `large_dense_idle1` (treatment B / control A) and
+//! `large_dense_idle1_nopause` (control C) run the EXACT unchanged
+//! `large_dense` body, then a fixed 1500 ms pause (control C: no wait), then
+//! EXACTLY ONE 8 MiB Large allocation (freed only after the third
+//! checkpoint). Three checkpoints record the cache gauge + fresh RSS; the
+//! pause is timed separately and never charged to any op time; `wall_ns`/
+//! `ns_per_op` cover ONLY the dense phase; the `idle_protocol` object
+//! appends release-oracle, gauge, RSS and mapping-length evidence. Arm
+//! `sefer_idle1` = the `sefer` config plus ONLY `release_after_idle()`.
+//! Both the arm and the scenarios require `internals` + `bench-internals` +
+//! `alloc-decommit` + `large-cache-idle-release` and NOT
+//! `large-cache-adaptive`/`numa-aware`, and fail closed with exit code 2
+//! BEFORE the workload (and before any JSON) in every other row.
+//!
 //! Bounds at scale 1: at most 1 GiB live (GiB scenarios and `large`/
 //! `large_dense`) or 256 MiB live (`wild`, `phase`: over the cap
 //! every op frees; `vecgrow`: the oldest chain is freed before the next
 //! starts, bounded at 8 x 32 MiB = 256 MiB, never over the cap); a run takes about a second.
 //! The machine is shared: `scale` is capped at 2 and a run whose peak RSS
 //! exceeds [`RSS_LIMIT`] (4 GiB) exits with status 2.
-#[cfg(feature = "production")]
+// P422: the enabled implementation is gated on `alloc-global` (present in
+// both the P381-style `production` rows and the P422 idle slot, which
+// deliberately omits `production` because it implies the excluded
+// `large-cache-adaptive`). The idle arms/scenarios remain runtime-gated by
+// `IDLE_ARMS_AVAILABLE` and fail closed with exit code 2 under `production`
+// (which enables `large-cache-adaptive`).
+#[cfg(feature = "alloc-global")]
 #[path = "g1_wild_judge/enabled.rs"]
 mod enabled;
-#[cfg(feature = "production")]
+#[cfg(feature = "alloc-global")]
 fn main() {
     enabled::run_main();
 }
 
-#[cfg(not(feature = "production"))]
+// Safe fallback: without `alloc-global` there is no judge; fail closed
+// BEFORE the workload (and before any JSON).
+#[cfg(not(feature = "alloc-global"))]
 fn main() {
-    eprintln!("g1_wild_judge requires feature: production");
+    eprintln!("g1_wild_judge requires feature: alloc-global");
     std::process::exit(2);
 }

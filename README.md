@@ -350,6 +350,83 @@ and its generated tables.
 
 Full evidence trail: `docs/perf/OPEN_ITEMS.md` item 30.
 
+**Owner-idle-release mode (opt-in, task #391; `large-cache-idle-release`).**
+`LargeCacheConfig::new().release_after_idle()` selects
+`LargeCacheMode::IdleRelease`. The feature is **off by default and is NOT in
+`production` or any other bundle** — `production` implies
+`large-cache-adaptive`, under which the idle API is deliberately NOT
+selectable (the API is cfg-compiled only under
+`all(feature = "large-cache-idle-release", not(feature =
+"large-cache-adaptive"), not(feature = "numa-aware"))`, so it is unavailable
+under both excluded combinations: `large-cache-idle-release` +
+`large-cache-adaptive`, and `large-cache-idle-release` + `numa-aware`; the
+adaptive learned-target decay timer reuses the same
+`last_decay_tick`/mode-dispatch state this mode reinterprets, and
+`numa-aware` uses a distinct reservation path with a cfg-excluded THP
+release ledger). Selecting the mode changes **no other knob**: `budget_bytes`
+unset, `headroom_bytes` 256 MiB, `decay_interval_ms` 1000 ms,
+`decay_rate_percent` 10 % all keep their existing defaults; chain further
+setters to override individual knobs. The constructor is `const` and
+infallible (no config `Result` is introduced).
+
+Semantics (design [`P416_LARGE_CACHE_GRADUAL_RELEASE_DESIGN.md`](docs/perf/P416_LARGE_CACHE_GRADUAL_RELEASE_DESIGN.md),
+implementation notes [`P422_IDLE_RELEASE_IMPLEMENTATION_NOTES.md`](docs/perf/P422_IDLE_RELEASE_IMPLEMENTATION_NOTES.md)):
+release is **idle-triggered but owner-event-driven, per-heap only** — there
+is no background thread, worker, or poll hook, and the registry maintenance
+pass never takes over a live owner's private `AllocCore` Large cache. The
+**first qualifying Large owner event** (alloc/free/reclaim on the owning
+thread) after a full quiet interval (the existing `decay_interval_ms`,
+default 1000 ms) releases **at most one FIFO-oldest cached span as a whole
+reservation** — never a partial unmap/decommit — even when cached bytes are
+at or below the `headroom_bytes`/budget floor (a deliberate floor override;
+idle alone reclaims 0 KiB under `Lazy` — R29-13). The activity timestamp
+refreshes whether a victim existed or not, so another release needs a fresh
+full quiet interval plus a later owner event; the policy never loops or
+drains, and admission-pressure FIFO eviction and `Lazy` decay keep their
+separate behaviour. An explicitly **zero `decay_interval_ms`** is NOT
+rejected and does NOT panic (configuration is infallible by contract, no
+`Result`): at **config resolution**,
+[`resolved_decay_interval`](crates/core/sefer-policy/src/large_cache_config.rs)
+clamps it to the default 1000 ms when the resolved mode is `IdleRelease`, so
+it does NOT inherit `Lazy`'s "tick on every operation" meaning; `Lazy` keeps
+its zero semantics. No runtime conflict is reachable from an ordinary
+builder — the runtime interval-zero guard/counter is defensive only,
+reachable solely through direct internal/debug overrides that bypass
+config resolution (e.g. the `dbg_set_decay_config` debug seam), not
+through ordinary builder configuration (diagnostic).
+Specified in P416 §4.1 / P422 §2 rule 5. For a known phase
+boundary, the existing explicit `trim_current_thread()` full trim is the
+simpler alternative. THP budget semantics are unchanged: a mapping's
+`ThpRuntime` charge returns **only after a confirmed successful whole native
+release** (success-only ledger refund; failed or unknown releases keep the
+charge and are reported separately from confirmed releases). Eviction uses
+the recorded whole-reservation geometry (`reservation`, `reservation_len`,
+`usable_size`, `reserved_capacity`) without recomputing from a stale
+`large_size`, so `exact-span-large` builds (page-rounded spans) release
+exactly what was cached.
+
+The honest price: lower retention after quiet intervals, but the next Large
+request that would have hit the released span instead takes a **fresh
+reservation** — native reserve/commit plus page-fault cost on first touch —
+which can slow that next operation and partially reverse the `Lazy`-mode
+reuse-time benefit. Whole-span granularity can release more or less than any
+byte target, and draining a large retained cache takes many qualifying
+events/intervals. A favorable `Lazy` timing ratio does not prove this mode
+is beneficial.
+
+Cost honesty, both directions: in an **enabled-mode `Lazy` build**, the
+`LargeCacheMode` dispatch adds one comparison on the existing
+`maybe_decay_large_cache` Large decision point — real but **unmeasured**
+(P416 §7). With the feature **on**, IdleRelease clocks every eligible
+Large event — that per-event work is **not free**. The **feature-off**
+default build's zero-cost claim is **not yet proven**: it requires a real
+`scripts/ghost_zero_cost.mjs --require-ir` run ending in
+`[ghost-zero-cost] OK ... Ir delta 0` (exit code alone proves nothing, and
+`--allow-declared-runtime` can make the script skip with exit 0); **no such
+run has happened for this chunk, and no zero-cost claim may be made until
+CI**. Nothing above is measured performance evidence; item 162 in
+`docs/perf/OPEN_ITEMS.md` remains open.
+
 Every number above is cited, not invented — see the linked gate reports for
 full methodology, raw logs, and honest scope caveats (every row is a
 workload-shape-specific result, not a general "N % faster" claim).
@@ -462,7 +539,7 @@ static GLOBAL: SeferAlloc = SeferAlloc::with_config(CONFIG);
 |---|---|---|
 | `.budget_bytes(N)` | `None` (unbounded) | Per-shard hard ceiling on total cached bytes. Set to your container's RSS limit. FIFO eviction fires before admitting a new span that would exceed the limit. `0` ⇒ cache disabled (nothing is cached). |
 | `.headroom_bytes(N)` | `256 MiB` | Anti-thrash floor — the decay step does NOT release bytes below this level. Higher headroom = more memory retained between ticks (less aggressive trimming). |
-| `.decay_interval_ms(N)` | `1000` ms | Monotonic elapsed-time period for counting due decay steps, not minimum spacing between invocations. Each eligible clock check processes up to eight due intervals; the timer advances by `due × interval`, retaining the remainder and excess whole-interval debt for later invocations. A step computes the current excess and FIFO-evicts whole spans toward `excess × rate`. |
+| `.decay_interval_ms(N)` | `1000` ms | Monotonic elapsed-time period for counting due decay steps, not minimum spacing between invocations. Each eligible clock check processes up to eight due intervals; the timer advances by `due × interval`, retaining the remainder and excess whole-interval debt for later invocations. A step computes the current excess and FIFO-evicts whole spans toward `excess × rate`. A zero interval means "one step per eligible event" under `Lazy` only; under the feature-gated `IdleRelease` mode (`release_after_idle()`) an explicit zero is clamped at config resolution to the default 1000 ms interval. |
 | `.decay_rate_percent(N)` | `10` % | Fraction of the excess released per tick, integer percent in `[1, 100]` (clamped). `10` ⇒ release 10 % per tick (self-damping exponential decay); `100` ⇒ flush all excess in one tick. |
 | `.depot_budget_bytes(N)` | `1 MiB` | Per-heap (per-thread) byte budget for full small-class magazines parked **above** the fixed depot floor, so a free burst larger than one magazine refills from parked magazines instead of round-tripping through segment free lists. `0` turns the overflow off. Rounded down to 256 B, capped at 16,774,912 B. Needs `fastbin` + `alloc-decommit` (ignored otherwise). See [Depot overflow budget](#depot-overflow-budget-fastbin--alloc-decommit). |
 | `.route_pin_cache_slots(N)` | `32` | Slots of the per-thread cache of route descriptors used when a block is freed on a thread other than the one that allocated it (`alloc-xthread`). Rounded down to a power of two, clamped to `4..=64`. More slots keep a producer that frees into more owner segments off the shared directory lookup, and raise the worst-case memory held by an idle producer thread (≈ 0.29 MiB per slot). Process-wide, first config wins. See [Foreign-free route pin cache](#foreign-free-route-pin-cache-alloc-xthread--alloc-decommit). |
@@ -474,7 +551,7 @@ static GLOBAL: SeferAlloc = SeferAlloc::with_config(CONFIG);
 | `.huge_page_extent(E)` | `ThpExtent::PayloadPrefix` | Which byte range of an eligible fresh Large mapping the positive advice covers (task #332 stage A): `PayloadPrefix` ends at the 2 MiB floor of the requested block's end (the last huge page's rounding slack is left alone); `UsablePrefix` covers the whole usable (rounded-up) prefix, slack included. The advised range always clamps to the usable span, rounds down to the 2 MiB granule and never extends into `reserved_capacity`. Ignored by `Off`. See [Large-block THP advice](#large-block-thp-advice-linux-default-explicit-overrides). |
 | `.huge_page_origins(O)` | `ThpOrigins::Both` | Which allocator origins may apply Large-THP policy on the supported path (task #332 stage A): `Both` (default), `AllocOnly` (fresh allocations only — `alloc`, `alloc_zeroed`, batch, aligned) or `ReallocMoveOnly` (only mappings born of a realloc move: the allocator's own move leg, a foreign move leg, or a Small/medium→Large promotion). A denied origin receives neither positive advice nor a `MADV_NOHUGEPAGE` pin and has no accounting effect. Cache hits and in-place growth never advise regardless. See [Large-block THP advice](#large-block-thp-advice-linux-default-explicit-overrides). |
 | `.huge_page_realloc_min_bytes(N)` (**implemented; measured in P410; still opt-in, default `None`) | `None` (inherit `.huge_page_block_min_bytes`) | Stores a ReallocMove-destination requested-size minimum without validation or rounding; `Some(0)` is valid. Ordinary Alloc uses the global minimum. The origin filter runs first and can make this inactive. The first explicit config publishes the whole tuple, while runtime publications supersede/update runtime policy for subsequent fresh reservations. Values pack as `u64` and saturate on decode (same >64-bit `usize` caveat as above). In the P410 synthetic direct-call G1 judge, `sefer_rmmin1` changed only this handle to 1 MiB; primary `realloc_wall_ns/ops` timing included `bench-internals` instrumentation, with paired ratios vs `sefer` 0.5748 [0.5624; 0.5876] cold x2 and 0.5550 [0.5385; 0.5721] warm x2. Arms are paired within jobs; jobs used different hosts. [P410 results](docs/perf/P410_REALLOC_MOVE_THP_MIN_RESULTS.md). |
-| `.mode(M)` | `Lazy` | Decay trigger. **`Lazy`** — the only mode — event-driven: above headroom, the first eligible call primes a nonzero-interval timer; subsequent clock checks occur every 64th eligible large alloc/free and process bounded catch-up inline. A zero interval bypasses the stride and runs one step per eligible call, including the first. No background thread, idle process pays nothing. `LargeCacheMode` is `#[non_exhaustive]`, leaving room for a future background-scavenger mode as a non-breaking addition. |
+| `.mode(M)` | `Lazy` | Decay trigger. **`Lazy`** is event-driven: above headroom, the first eligible call primes a nonzero-interval timer; subsequent clock checks occur every 64th eligible large alloc/free and process bounded catch-up inline. A zero interval bypasses the stride and runs one step per eligible call, including the first — **Lazy semantics only**: under the feature-gated `IdleRelease` mode an explicit zero instead resolves to the default 1000 ms interval (clamped at config resolution). No background thread, idle process pays nothing. `LargeCacheMode` is `#[non_exhaustive]`, leaving room for a future background-scavenger mode as a non-breaking addition. |
 
 The table lists the `LargeCacheConfig` methods that set a number directly. The empty-segment pool is set through
 `.pool(SmallSegmentPoolConfig::new().pool_segments(N).pool_byte_cap(B))` (baseline default **4 segments / 16 MiB**; under
@@ -906,7 +983,7 @@ safe protocol and re-export layer over `proc-memstat`.
 | [`crates/core/sefer-alloc-api/src/lib.rs`](crates/core/sefer-alloc-api/src/lib.rs) | 9 | `GlobalAlloc` callback function pointer and non-unwind trampoline; `Allocator` implementation for SeferAlloc. Each raw pointer dereference/call, `realloc` call and resize copy or tail clear carries a local `// SAFETY:` proof. |
 | [`crates/core/sefer-alloc-api/tests/contract.rs`](crates/core/sefer-alloc-api/tests/contract.rs) | 6 | Contract integration tests: direct byte access/deallocation and observing allocated buffers. |
 | [`crates/core/sefer-alloc-api/tests/miri_zst.rs`](crates/core/sefer-alloc-api/tests/miri_zst.rs) | 1 | Isolated zero-sized layout/no-op deallocation Miri test. |
-| [`src/global/sefer_alloc/diag.rs`](src/global/sefer_alloc/diag.rs) | 16 | Exclusive current-heap trim and diagnostic delegation sites, including Task #222's pool reuse, occupancy, and adaptive-ceiling observers. |
+| [`src/global/sefer_alloc/diag.rs`](src/global/sefer_alloc/diag.rs) | 17 | Exclusive current-heap trim and diagnostic delegation sites, including Task #222's pool reuse, occupancy, and adaptive-ceiling observers, plus the P0-3 cache-mode diagnostic accessor `dbg_current_large_cache_mode` (call-site block into `dbg_large_cache_mode`, mirroring `dbg_current_large_cache_runtime_config`). |
 | [`src/global/tls_heap.rs`](src/global/tls_heap.rs) | 1 | `dbg_restore_local_for_test` (R29-7/task #438, gated `bench-internals`) — `unsafe fn` boundary: installs a caller-supplied raw pointer as THIS thread's live TLS `LOCAL` binding; the single-writer contract lives in its `# Safety` doc. R6-T37 moved the file out of tier 1. |
 | [`crates/core/sefer-alloc-core/src/alloc_core/alloc_core/alloc_core_core_diag/directory_diag.rs`](crates/core/sefer-alloc-core/src/alloc_core/alloc_core/alloc_core_core_diag/directory_diag.rs) | 2 | `dbg_rebuild_directory` — internal call-site block into `sidecar::deref_mut` (R14-9, task #294) |
 | [`crates/core/sefer-alloc-core/src/alloc_core/alloc_core/alloc_core_core_diag/header_diag.rs`](crates/core/sefer-alloc-core/src/alloc_core/alloc_core/alloc_core_core_diag/header_diag.rs) | 8 | `dbg_stamp_kind_byte` (raw metadata write) — `unsafe fn` boundary Direct Large geometry, terminal and header metadata diagnostics. |
@@ -921,9 +998,9 @@ safe protocol and re-export layer over `proc-memstat`.
 | [`crates/core/sefer-alloc-core/src/alloc_core/config/continuation_bounds.rs`](crates/core/sefer-alloc-core/src/alloc_core/config/continuation_bounds.rs) | 1 | Adapts the canonical segment continuation geometry for alloc-core callers. |
 | [`crates/core/sefer-alloc-core/src/alloc_core/large/alloc_core_large.rs`](crates/core/sefer-alloc-core/src/alloc_core/large/alloc_core_large.rs) | 10 | Large allocation, validation and reclaim, including direct cached-header access and fresh terminal initialization before payload issue. |
 | [`crates/core/sefer-alloc-core/src/alloc_core/large/alloc_core_large_cache.rs`](crates/core/sefer-alloc-core/src/alloc_core/large/alloc_core_large_cache.rs) | 6 | Internal call-site blocks into `deref_large_cache_extension[_mut]` in `large_cache_scan_bound` / `large_cache_slot_get` / `large_cache_slot_take` / `large_cache_slot_set` / `large_cache_occ_words` / `dbg_large_cache_extended_slot_sizes` (R14-1, task #286; J14 moved the free-slot search onto the occupancy words and added the active-bound and high-word reads) |
-| [`crates/core/sefer-alloc-core/src/alloc_core/large/alloc_core_large_cache_eviction.rs`](crates/core/sefer-alloc-core/src/alloc_core/large/alloc_core_large_cache_eviction.rs) | 4 | Cached Large metadata observation and exclusive eviction access. |
+| [`crates/core/sefer-alloc-core/src/alloc_core/large/alloc_core_large_cache_eviction.rs`](crates/core/sefer-alloc-core/src/alloc_core/large/alloc_core_large_cache_eviction.rs) | 5 | Cached Large metadata observation and exclusive eviction access. |
 | [`crates/core/sefer-alloc-core/src/alloc_core/large/large_cache_adaptive.rs`](crates/core/sefer-alloc-core/src/alloc_core/large/large_cache_adaptive.rs) | 2 | J14 (`large-cache-adaptive`): `adaptive_ext` / `adaptive_ref` — the two call-site blocks into `deref_large_cache_extension[_mut]` through which every learned-retention hook reaches the sidecar state |
-| [`crates/core/sefer-alloc-core/src/alloc_core/large/reservation_hooks.rs`](crates/core/sefer-alloc-core/src/alloc_core/large/reservation_hooks.rs) | 1 | Test-only raw large allocation boundary. |
+| [`crates/core/sefer-alloc-core/src/alloc_core/reservation_hooks.rs`](crates/core/sefer-alloc-core/src/alloc_core/reservation_hooks.rs) | 1 | Test-only raw large allocation boundary. |
 | [`crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small/alloc_core_small_impl.rs`](crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small/alloc_core_small_impl.rs) | 14 | Small allocation metadata and state-array access during freelist and bump issue. |
 | [`crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small/dealloc.rs`](crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small/dealloc.rs) | 2 | Small free state transition and test-only issue-state probe. |
 | [`crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small/directory.rs`](crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small/directory.rs) | 6 | `maybe_materialize_directory` / `directory` / `directory_mut` — internal call-site blocks into `sidecar::deref[_mut]` (R14-9, task #294) Direct header reads for directory node and class synchronization. |
@@ -1721,7 +1798,7 @@ acceptance; the historical throughput tables above are not a fresh GO verdict.
 ## Verification evidence
 
 This is a verification-first project, but the terminal-sidecar snapshot still
-needs its acceptance run. The present tree contains **545 integration test files**,
+needs its acceptance run. The present tree contains **546 integration test files**,
 **113 example binaries**, **35 benches**, and **29 root Loom models**
 in `tests/`, plus two member-crate
 real-type suites; **3 libFuzzer targets** in `fuzz/`
@@ -1731,7 +1808,7 @@ and support modules. Nested helpers and fixtures are not separate integration ta
 
 | Tool | What it proves | Where in repo |
 |---|---|---|
-| Unit / integration tests | Construction, edge cases, end-to-end behaviour | `tests/*.rs` (545 files) |
+| Unit / integration tests | Construction, edge cases, end-to-end behaviour | `tests/*.rs` (546 files) |
 | Examples | Executable soak, burn-in, RSS, and macro verification harnesses | `examples/*.rs` (113 files) |
 | Benches | Reproducible performance and gate harnesses | `benches/*.rs` (35 files) |
 | `proptest` differential | Op-stream agreement with a reference model (M1–M4) | `tests/alloc_core_differential.rs`, `tests/differential.rs` |
@@ -1774,6 +1851,7 @@ The full safety stack and the relationship between layers is documented in
 | `fastbin` | `alloc-global + alloc-xthread` | Per-thread magazine (tcache) fast path — array-based per-class pop/push, M2 protected by hot-metadata oracles (no block-body touch) | off (on under `production`) | server-churn / mixed-size multi-threaded workloads |
 | **`production`** | `alloc-global + alloc-xthread + alloc-decommit + fastbin + alloc-segment-directory + primordial-lazy-commit + large-cache-adaptive + small-pool-adaptive` | Intended long-running bundle; terminal-sidecar acceptance and new performance gates are still pending. Explicit `start_maintenance()` is required for autonomous ownerless progress. | off | Evaluate with the current release-readiness gates before deployment. |
 | `large-cache-adaptive` | `large-cache-extended` | Learns Large-cache retention from reuse; up to 256 total slots within learned target | off (on under `production`) | default long-running bundle; omit `large-cache-adaptive` and `large-cache-extended` for fixed 8-slot behavior |
+| `large-cache-idle-release` | `alloc-decommit` | Opt-in owner-idle-release Large-cache mode: `LargeCacheConfig::new().release_after_idle()` selects `LargeCacheMode::IdleRelease` — on the first eligible Large owner event after a full quiet interval (`decay_interval_ms`, default 1000 ms) release at most one FIFO-oldest cached span as a whole reservation, even at or below the `headroom_bytes` floor (deliberate override). No background thread: an owner that receives no calls releases nothing. Full semantics in the Large-cache axis / P381 section above ("Owner-idle-release mode") | off; **NOT in `production`** or any bundle — `production` implies `large-cache-adaptive`, under which the idle API is deliberately unselectable; also cfg-excluded under `numa-aware`; `--all-features` pulls it; the per-PR check matrix pins the enabled-feature clippy strings `production large-cache-idle-release internals bench-internals` and its `exact-span-large` variant (under which the cfg-gated idle API is compiled out, but the feature's non-gated code and subcrate mirrors compile) | releasing retained Large spans after idle intervals when RSS matters more than post-idle reuse latency; **implemented but UNMEASURED** — the feature/API, runtime, tests, G1 idle protocol, per-PR check-matrix rows and the manual `docs/perf/p422/` slot preregistration (undispatched, no `.github` link) are present; the feature-off zero-Ir proof requires a real `ghost-zero-cost --require-ir` run that has not happened (see OPEN_ITEMS item 162) |
 | `small-pool-adaptive` | `alloc-decommit` | Lets the empty-small-segment pool grow its retention target adaptively, up to a 64 segments / 256 MiB ceiling, when a heap actually empties and regrows segments (task #282); the baseline 4 / 16 MiB config knobs stay unchanged | off (on under `production`) | long-running bundle; workload evidence is G1-shape-specific (see `docs/perf/OPEN_ITEMS.md` item 159) — the mechanism is NOT exercised by G1 `regrow` |
 | `alloc-stats` | `alloc-core` | Per-hit **diagnostic** counters: bumps `stats().tcache_hits` (magazine) and `stats().large_cache_hits` (large cache) on each hit. Default OFF and **NOT** in `production` — the per-hit increment is compiled out of the churn/large-cache hot paths, and without it those two `stats()` fields read `0` (all other `stats()` fields are unaffected). The counter storage lives in the shared registry slot, so toggling this never changes layout/ABI. | off | you poll `stats().tcache_hits` / `.large_cache_hits` and want the real hit counts (add alongside `production`) |
 | `hardened` | `fastbin` | Opt-in own-thread interior-pointer guard, rejecting non-block starts; detected Small free-list corruption (bad head or continuation, cycle) aborts the process after a stderr line instead of returning null. It does not make duplicate or invalid foreign frees legal; the old X7 ring generation path was removed with the ring. | off | Extra misuse detection, subject to current acceptance gates. |
@@ -1800,15 +1878,15 @@ The full safety stack and the relationship between layers is documented in
 | `lazy-commit-fault-injection` | `alloc-lazy-commit` + `aligned-vmem/fault-injection` | TEST-ONLY fixture: the ONLY manifest edge compiling aligned-vmem's commit fault-injection hooks, armed by the R7-B2/B4 grow-on-carve rollback tests to force a REAL commit to fail at an exact point in a live allocation sequence | off; only `--all-features` and fault-arming test configurations enable it — no production or opt-in bundle turns it on | Not application API. Cost caveat even when nothing is armed: one uncontended mutex acquire per commit; `production` deliberately never compiles the hook (`tests/release_graph_no_fault_injection.rs` asserts the split). |
 
 **Feature-inventory note (docs-only audit, task #355).** The root
-`Cargo.toml` `[features]` section defines **exactly 33 keys, including
-`default`**, and the table above now has **exactly 33 rows, one per key
+`Cargo.toml` `[features]` section defines **exactly 34 keys, including
+`default`**, and the table above now has **exactly 34 rows, one per key
 (the `default` alias included)** — **0 row-less matrix keys**; every
 manifest key appears exactly once. Categories: `default` is the
 default-on alias (`["std"]`); **`production`** bundles the eight
 production features; **consumer-relevant opt-in** features
 (`alloc-core`, `alloc-xthread`, `alloc-global`, `alloc-decommit`,
 `alloc-segment-directory`, `fastbin`, `primordial-lazy-commit`,
-`large-cache-extended`, `large-cache-adaptive`, `small-pool-adaptive`,
+`large-cache-extended`, `large-cache-adaptive`, `large-cache-idle-release`, `small-pool-adaptive`,
 `numa-aware`, `hardened`, `misuse-checks`, `alloc-stats`,
 `experimental`, `pinning`, `batch-api`, the lazy-commit variants and the
 Large-span sizing pair) each carry a row stating meaning, default /
@@ -1824,11 +1902,11 @@ for the all-combinations build tier. The default is `std`; the exact
 alloc-segment-directory + primordial-lazy-commit + large-cache-adaptive +
 small-pool-adaptive` (eight features, no diagnostics — `alloc-stats`,
 `internals`, `bench-internals` are deliberately excluded). The manifest is
-the source of truth; a full per-feature audit (each of the 33 keys with
+the source of truth; a full per-feature audit (each of the 34 keys with
 its README coverage status) lives in
 [`docs/USER_FLAGS_AUDIT.md`](docs/USER_FLAGS_AUDIT.md).
-[Code-derived: `Cargo.toml` `[features]` — 33 keys counted; README matrix
-rows now 33, matching the manifest one-for-one]
+[Code-derived: `Cargo.toml` `[features]` — 34 keys counted (33 before task #391 added `large-cache-idle-release`); README matrix
+rows now 34, matching the manifest one-for-one]
 
 **NUMA policy — eager reservation, no forced Small rescue.** `numa-aware`
 selects eager reservation for both primordial and ordinary Small segments,
@@ -1864,9 +1942,9 @@ runtime parse errors.
 |---|---|---|
 | `budget_bytes(n)` | `None` | Per-shard ceiling on total cached bytes. `0` = cache disabled (every span released to the OS immediately). With the `production` default (adaptive retention), unset means no hard byte admission limit: extension slots grow only under the learned target; without adaptive retention but with `large-cache-extended`, unset resolves to the 256 MiB default, and with neither feature it is unbounded. An explicit `.budget_bytes(n)` always wins as a hard cap. |
 | `decay_rate_percent(n)` | `10` (10 %/tick) | Integer percent of `excess = cached − decay target` to release back to the OS per tick; the target is the headroom floor plus learned adaptive extra when adaptive retention is active; after a quiet interval adaptive retention releases at least 75 %. Range `[1, 100]`, clamped. |
-| `decay_interval_ms(n)` | `1000` (1 s) | Monotonic elapsed-time period for due steps, not minimum spacing between batches. A clock check processes up to eight due intervals and advances the timer by `due × interval`; excess debt remains for later invocations. See the bounded catch-up policy in [Parameters](#parameters). Idle processes pay nothing. |
+| `decay_interval_ms(n)` | `1000` (1 s) | Monotonic elapsed-time period for due steps, not minimum spacing between batches. A clock check processes up to eight due intervals and advances the timer by `due × interval`; excess debt remains for later invocations. See the bounded catch-up policy in [Parameters](#parameters). Idle processes pay nothing. A zero interval's "one step per eligible event" meaning applies to `Lazy` only; under `IdleRelease` an explicit zero resolves to the default interval at config resolution (see [Owner-idle-release mode](#owner-idle-release-mode-opt-in-task-391-large-cache-idle-release)). |
 | `headroom_bytes(n)` | `256 MiB` | Floor of the decay target; below it, decay is a no-op (anti-thrashing pad). |
-| `mode(m)` | `LargeCacheMode::Lazy` | `LargeCacheMode::Lazy` is the default and only variant. The enum is `#[non_exhaustive]`, reserved for a future background-scavenger mode as a non-breaking addition. |
+| `mode(m)` | `LargeCacheMode::Lazy` | `LargeCacheMode::Lazy` is the default. `LargeCacheMode::IdleRelease` is available **only** with the `large-cache-idle-release` feature (default off, NOT in `production`, excluded under `large-cache-adaptive` and `numa-aware`) — see [Owner-idle-release mode](#owner-idle-release-mode-opt-in-task-391-large-cache-idle-release) above. The enum is `#[non_exhaustive]` (future modes may be added as non-breaking variants). Implemented today: `Lazy` (default) and the feature-gated `IdleRelease`, whose restrictions above are enforced — the idle API is cfg-compiled only under `all(feature = "large-cache-idle-release", not(feature = "large-cache-adaptive"), not(feature = "numa-aware"))`, so a resolved `IdleRelease` mode cannot exist in those builds. |
 
 The model is "**allocate fast, release slowly**": on a large `free`, the
 span is admitted to the cache (subject to budget); subsequent eligible large

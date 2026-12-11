@@ -37,7 +37,27 @@ exact-span-large = ["alloc-core", "sefer-policy/exact-span-large", "sefer-platfo
 fastbin = ["alloc-global", "alloc-xthread", "sefer-platform/fastbin", "sefer-segment/fastbin"]
 hardened = ["fastbin", "misuse-checks", "sefer-segment/hardened"]
 internals = ["sefer-policy/internals", "sefer-platform/internals", "sefer-segment/internals"]
-large-cache-adaptive = ["large-cache-extended", "sefer-segment/large-cache-adaptive"]
+large-cache-adaptive = ["large-cache-extended", "sefer-policy/large-cache-adaptive", "sefer-segment/large-cache-adaptive"]
+# Task #391 (P416/P422) stage 2: mirror of the root crate's
+# `large-cache-idle-release` (default off, NOT part of `production`). Under
+# the enabled feature the stage-2 runtime idle policy
+# (`maybe_idle_release_large_cache`, dispatched from
+# `maybe_decay_large_cache`; P422 §9) is active and mirrors the root
+# crate's runtime/cause-attribution behaviour; with the feature OFF the
+# branch and module do not compile. The
+# IdleRelease cfg gate lives in sefer-policy, so this forwards there so a
+# standalone `sefer-alloc-core` build with the feature evaluates the gate
+# identically to the root crate. The adaptive mirror below is REQUIRED by
+# that gate's `not(feature = "large-cache-adaptive")` arm (P422 §3/§8:
+# adaptive excluded until its timer interaction is reviewed). The gate also
+# carries `not(feature = "numa-aware")` (P416 §6); no explicit forwarding of
+# `numa-aware` is needed for the gate because the existing `numa-aware`
+# feature below already forwards `sefer-policy/numa-aware`. Stage 2: also
+# forwards weakly to `aligned-vmem`'s EMPTY mirror (`?` — aligned-vmem is an
+# optional dep enabled by `alloc-core`, which `alloc-decommit` implies), so
+# the bench release-cause attribution activates exactly when the idle feature
+# does; idle OFF → version-1 capture encoding, untagged path.
+large-cache-idle-release = ["alloc-decommit", "aligned-vmem?/large-cache-idle-release", "sefer-policy/large-cache-idle-release"]
 small-pool-adaptive = ["alloc-decommit", "sefer-policy/small-pool-adaptive", "sefer-segment/small-pool-adaptive"]
 large-cache-extended = ["alloc-decommit", "sefer-policy/large-cache-extended", "sefer-segment/large-cache-extended"]
 large-reserved-capacity = ["exact-span-large", "dep:aligned-vmem", "aligned-vmem/lazy-commit", "sefer-policy/large-reserved-capacity", "sefer-platform/large-reserved-capacity", "sefer-segment/large-reserved-capacity"]

@@ -58,6 +58,18 @@ mod realloc_diag;
 #[path = "slow_path_diag.rs"]
 mod slow_path_diag;
 
+/// P422/task #391 G1 idle measurement protocol (large_dense + fixed pause
+/// + ONE Large op, three checkpoints, fail-closed AdviceCapture cause-tag
+/// oracle). See the module docs there.
+#[path = "idle_diag.rs"]
+mod idle_diag;
+
+/// Request-config/readback helpers split verbatim out of `idle_diag.rs`
+/// (structure limit); same exact availability conjunction as their call
+/// sites there.
+#[path = "idle_config.rs"]
+mod idle_config;
+
 /// Task #395 `sefer_pool` THP-request JSON serialization (clean transfer from
 /// this file, emitted bytes identical).
 #[path = "thp_request.rs"]
@@ -92,6 +104,19 @@ fn thp_die(msg: &str) -> ! {
     std::process::exit(2);
 }
 
+/// P422/task #391: idle-protocol arm/scenario availability conjunction —
+/// see `idle_diag.rs`. A plain `cfg!` value so every row compiles; the
+/// arm (in `arm.rs`) and both idle scenarios (in `idle_diag::begin`) fail
+/// closed with exit code 2 BEFORE the workload when it does not hold.
+const IDLE_ARMS_AVAILABLE: bool = cfg!(all(
+    feature = "internals",
+    feature = "bench-internals",
+    feature = "alloc-decommit",
+    feature = "large-cache-idle-release",
+    not(feature = "large-cache-adaptive"),
+    not(feature = "numa-aware")
+));
+
 /// Build-time OFF arm for the task #222 paired judge
 /// (`WJ_SMALL_POOL_ADAPTIVE_OFF=1`): keeps the explicit 4 / 16 MiB baseline
 /// pool with BOTH adaptive ceilings pinned to that same resolved baseline
@@ -118,51 +143,13 @@ static SEFER: sefer_alloc::SeferAlloc = sefer_alloc::SeferAlloc::with_config(
 );
 #[cfg(not(feature = "small-pool-adaptive"))]
 static SEFER: sefer_alloc::SeferAlloc = sefer_alloc::SeferAlloc::new();
-/// Pool size of the `sefer_pool` arm in segments: `WJ_POOL=<n>` at build time
-/// (CF-1 sweep), default 1024 (the WG-M0 ceiling). The byte cap is `n` x 4 MiB so
-/// the cap resolves to `n` (both knobs move together).
-const POOL_N: usize = match option_env!("WJ_POOL") {
-    Some(v) => parse_usize(v),
-    None => 1024,
-};
+/// `SEFER_POOL` is only referenced under production internals benchmarking.
+#[cfg(all(feature = "internals", feature = "bench-internals"))]
+use dispatch::SEFER_POOL;
+/// Pool-size / THP knobs: split verbatim out of this file (file-length
+/// limit); see `dispatch.rs`.
+use dispatch::{POOL_N, THP_N};
 
-/// Huge-page threshold of the `sefer_pool` arm in small segments: `WJ_THP=<n>` at build time
-/// (CF-3 sweep), default 1 (the shipped default; the first small-segment
-/// reservation is hinted); 0 = never hint.
-const THP_N: usize = match option_env!("WJ_THP") {
-    Some(v) => parse_usize(v),
-    None => 1,
-};
-
-const fn parse_usize(v: &str) -> usize {
-    let b = v.as_bytes();
-    let mut i = 0;
-    let mut n = 0;
-    while i < b.len() {
-        n = n * 10 + (b[i] - b'0') as usize;
-        i += 1;
-    }
-    n
-}
-
-// WG-M0 diagnostic ceiling (default `WJ_POOL` = 1024): empty small segments are retained instead of released, so no release happens inside `free`; CF-1 sweeps the pool size through the same arm.
-static SEFER_POOL: sefer_alloc::SeferAlloc = sefer_alloc::SeferAlloc::with_config(
-    // Fixed-ceiling diagnostic arm: explicit adaptive values equal to the resolved baseline cap
-    // (POOL_N segments / POOL_N x 4 MiB bytes) keep the adaptive default ceiling of 64 from
-    // re-capping the 1024-segment baseline pool now that `production` enables `small-pool-adaptive`.
-    sefer_alloc::LargeCacheConfig::DEFAULT
-        .pool({
-            let pool = sefer_alloc::SmallSegmentPoolConfig::new()
-                .pool_segments(POOL_N)
-                .pool_byte_cap(POOL_N << 22);
-            #[cfg(feature = "small-pool-adaptive")]
-            let pool = pool
-                .adaptive_pool_segments(POOL_N)
-                .adaptive_pool_byte_cap(POOL_N << 22);
-            pool
-        })
-        .huge_page_after_segments(THP_N),
-);
 static MI: mimalloc::MiMalloc = mimalloc::MiMalloc;
 
 const ALIGN: usize = 8;
@@ -268,9 +255,15 @@ pub(super) fn run_main() {
     let a: Vec<String> = std::env::args().collect();
     assert!(
         a.len() >= 4,
-        "usage: g1_wild_judge <scenario> <sefer|sefer_pool|sefer_cache512m|sefer_cache1g|sefer_cache2g|mi|sys> <seed> [scale]"
+        "usage: g1_wild_judge <scenario> <sefer|sefer_pool|sefer_cache512m|sefer_cache1g|sefer_cache2g|sefer_idle1|sefer_cache1g_idle1|sefer_cache2g_idle1|mi|sys> <seed> [scale]"
     );
     let arm = arm::select_arm(&a[2]);
+    // P422: idle-scenario gate + AdviceCapture arming BEFORE the scenario
+    // (exit 2 before the workload/JSON on any unavailability or error).
+    let idle_pre = idle_diag::begin(&a[1], arm);
+    // P422: idle rows publish the dense-phase timer instead of the outer
+    // protocol-spanning one (see idle_diag.rs); None everywhere else.
+    let mut idle_wall_ns: Option<u128> = None;
     // P316: counter baseline BEFORE the first allocator call of the run (the
     // workload below materializes the heap and publishes the requested THP
     // config; read-back + strict verification happen after the run, outside
@@ -467,6 +460,17 @@ pub(super) fn run_main() {
         "wild" => scenarios::wild(&mut run, &mut r, scale, false),
         "phase" => scenarios::wild(&mut run, &mut r, scale, true),
         "large_dense" => scenarios::large_dense(&mut run, &mut r, scale),
+        // P422 idle protocol: the EXACT unchanged `large_dense` body, then
+        // (checkpoint) pause / no-pause, ONE Large op, checkpoints, free.
+        // The published wall_ns covers ONLY the dense phase; see idle_diag.rs.
+        "large_dense_idle1" | "large_dense_idle1_nopause" => {
+            let dense_t = Instant::now();
+            scenarios::large_dense(&mut run, &mut r, scale);
+            let dense_ns = dense_t.elapsed().as_nanos();
+            idle_wall_ns = Some(idle_diag::idle_tail(
+                &mut run, arm, &a[1], &idle_pre, dense_ns,
+            ));
+        }
         "vecgrow" => scenarios::vecgrow(&mut run, scale),
         // Task #366: P337 realloc-chain scenarios (warm-up chain already ran
         // before the timer, outside the counter/advice window).
@@ -476,8 +480,12 @@ pub(super) fn run_main() {
     }
     // Stop the timer immediately after the scenario workload, BEFORE any THP
     // readback/verification or diagnostics, so `wall_ns` measures only the
-    // measured region.
-    let wall_ns = t.elapsed().as_nanos();
+    // measured region. Idle rows substitute the dense-phase timer (the outer
+    // timer spans the pause and is deliberately discarded).
+    let wall_ns = match idle_wall_ns {
+        Some(ns) => ns,
+        None => t.elapsed().as_nanos(),
+    };
     // Task #389: window-end phase boundary, ONLY when the phase diagnostic
     // is active — a real getrusage read immediately after the timer stop,
     // so it never enters ns_per_op. Closes the terminal `window_end`
@@ -843,6 +851,10 @@ pub(super) fn run_main() {
         );
     // Append post-run diagnostic JSON, including strict large-cache config evidence.
     let os = format!("{os}{large_cache_json}");
+    // P422: idle rows append the `idle_protocol` object (empty otherwise —
+    // every existing row keeps byte-identical JSON). Fail-closed: an idle
+    // row (`idle_wall_ns.is_some()`) with no stored record dies exit 2.
+    let os = idle_diag::json_suffix(os, idle_wall_ns.is_some());
     #[cfg(all(
         feature = "internals",
         feature = "bench-internals",
