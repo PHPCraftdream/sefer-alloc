@@ -50,10 +50,10 @@
 //! - after alloc #2: `[1]`=+1 (coarse B4 hit cohort) and `[3]`=+1, every other counter = 0;
 //! - after alloc #3: `[0]`=+1, `[2]`=+1 (coarse B4 miss cohort) and `[6]`=+1, every other counter = 0;
 //! - after alloc #4: all 13 counters = 0.
-//! The magazine events (`[4]`,`[5]`,`[7]`,`[8]`,`[11]`) and the
-//! forced-rescue counter (`[12]`) are zero over the WHOLE window: the
-//! direct `AllocCore` scalar path cannot reach the magazine refill or the
-//! OOM rescue, which is exactly the cohort separation P395 §5.1 requires.
+//!   The magazine events (`[4]`,`[5]`,`[7]`,`[8]`,`[11]`) and the
+//!   forced-rescue counter (`[12]`) are zero over the WHOLE window: the
+//!   direct `AllocCore` scalar path cannot reach the magazine refill or the
+//!   OOM rescue, which is exactly the cohort separation P395 §5.1 requires.
 
 use core::alloc::Layout;
 

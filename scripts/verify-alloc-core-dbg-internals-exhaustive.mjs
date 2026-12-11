@@ -30,6 +30,8 @@ const ALLOWLIST = [
     'diag counter seam: forwarded by crates/core/sefer-registry/src/registry/heap_core_xthread/sidecar_drain.rs dbg_large_hot_budget() — diagnostics (bench-internals) consumption'],
   ['crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small_magazine.rs::refill_class_bump_internal',
     'internal forwarding seam: called cross-crate by crates/core/sefer-registry/src/registry/heap_core/alloc/batch.rs batch refill — production hot-path consumption'],
+  ['crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small/alloc_core_small_carve_first.rs::carve_first_magazine_attempt',
+    '#388/P420: reviewed PRODUCTION unsafe fn of the opt-in carve-first feature (cfg carve-first, not a test hook); its LIVE/MAG publication contract is the # Safety section at the definition, enforced at the two magazine-refill call sites in crates/core/sefer-registry/src/registry/heap_core/alloc/carve_first.rs and at every direct test call site'],
 ];
 // Mirror the hook scanner's surface: named hooks + safe raw-pointer fns are the hidden-API surface;
 // unsafe raw-pointer fns outside the gates are the documented unsafe API (gated ones like flush_class are named anyway).

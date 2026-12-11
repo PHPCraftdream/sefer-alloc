@@ -154,6 +154,10 @@ use small::alloc_core_small_pool;
 use small::alloc_core_small_reclaim;
 #[cfg(all(feature = "alloc-decommit", feature = "bench-internals"))]
 pub use small::reserved_small_segment;
+// Task #388 (P336): carve-first Stage-0 outcome type, publicly reachable only
+// under the feature so the pre-#388 export set is unchanged.
+#[cfg(feature = "carve-first")]
+pub use small::alloc_core_small::CarveFirstOutcome;
 // The four former flat large-path child modules now live in the `large/`
 // group module and are re-exported here (at their original visibility/cfg/
 // doc-hidden parity) so every one stays reachable at its existing

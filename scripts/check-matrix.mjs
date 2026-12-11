@@ -77,6 +77,13 @@
  *                                    '-D' found`). Both `run-check-matrix.mjs`
  *                                    and `check-all.mjs` merge this onto
  *                                    `process.env` before spawning.
+ * @property {string[]} [extraArgs] - additional cargo args appended (in
+ *                                    order) after the subcommand/target/
+ *                                    features flags and before any clippy
+ *                                    `--` passthrough. Validated in
+ *                                    `rowToCargoArgs`: must be an array of
+ *                                    nonempty strings (no special shell
+ *                                    quoting — items become literal argv).
  * @property {string} note         - one-line rationale (why this row exists)
  */
 
@@ -529,142 +536,173 @@ export const PER_PR_ROWS = [
     target: { flag: '--test', name: 'j13b_cadence_native' },
     note: 'Actual Auto controls: the level rises under agreeing dense controls, thins real selections to one per 16 ordinals at level 1 (oracle-checked ticket by ticket) and resets to level 0 on the first disagreeing control; other groups stay untouched.',
   },
+  // Task #388/#420 (carve-first flag): the `carve-first`-gated test files
+  // compile only under `carve-first` (+ `internals`; + `bench-internals` for
+  // the p388/p419 oracle files; + `virgin-zero-skip` for
+  // `p419_carve_virgin_zeroed`). No pre-existing row turned the feature on,
+  // so without these rows the entire carve-first test set had ZERO per-PR
+  // coverage — the exact escape class of R29-16's missing
+  // `virgin-zero-skip` stub. All rows are check/test kind on purpose: CI
+  // runs the check/test rows via the sharded runner, while `clippy`-kind
+  // rows are hand-transcribed into ci.yml and checked by
+  // `tests/ci_clippy_matrix_consistency.rs` (the proposed ci.yml clippy row
+  // is recorded in docs/perf/P420_CARVE_FIRST_IMPLEMENTATION_NOTES.md §9a).
+  {
+    id: 'check-carve-first-tests',
+    kind: 'check',
+    features: 'carve-first internals bench-internals virgin-zero-skip lazy-commit-fault-injection',
+    // #420 (follow-up): `--tests` makes this broad row actually COMPILE the
+    // integration test targets (not just lib/bins); without it the broad row
+    // never reaches tests/p388_carve_first_flag.rs / tests/p419_carve_*.rs.
+    extraArgs: ['--tests'],
+    note:
+      '#388/#420: broad feature-conjunction row — `cargo check --tests` with ' +
+      'this feature string checks the lib/bins targets AND compiles the ' +
+      'integration test targets (tests/p388_carve_first_flag.rs + ' +
+      'tests/p419_carve_*.rs) via the `--tests` extraArg. The explicit ' +
+      'per-test `--test <name>` rows below REMAIN: each RUNS its file and ' +
+      'carries that file\'s exact cfg conjunction. ' +
+      '`virgin-zero-skip` member: p419_carve_virgin_zeroed cfg-gates on it; ' +
+      'without a row carrying the exact string, a missing stub/feature edge ' +
+      'ships undetected (the R29-16 escape class). ' +
+      '`lazy-commit-fault-injection` member: the lazy-commit fault tests in ' +
+      'the p419 carve files are cfg-gated on it, so this row must carry it to ' +
+      'compile those genuine fault cases where cfg allows.',
+  },
+  {
+    id: 'test-p388-carve-first-flag',
+    kind: 'test',
+    features: 'carve-first internals bench-internals',
+    target: { flag: '--test', name: 'p388_carve_first_flag' },
+    note:
+      '#388/#420: the only row that runs tests/p388_carve_first_flag.rs — ' +
+      'the public-face pin of the process-level first-config-wins ' +
+      '`carve_first` switch (SeferAlloc::with_sefer_config + the passive ' +
+      'readback/counters diagnostics). One #[test] per file by design ' +
+      '(process-global atomics require serialization).',
+  },
+  {
+    id: 'test-p419-carve-result-contract',
+    kind: 'test',
+    features: 'carve-first internals lazy-commit-fault-injection',
+    target: { flag: '--test', name: 'p419_carve_result_contract' },
+    note:
+      '#388/#420: the only row that runs tests/p419_carve_result_contract.rs ' +
+      '— the three-outcome refill contract (carved / capacity-miss / ' +
+      'resource-failure) behind the carve-first MAG refill selection. ' +
+      '`lazy-commit-fault-injection` member: the ' +
+      'commit_charge_failure_is_resource_failure_not_capacity_miss test ' +
+      'cfg-gates on it (plus Windows/non-NUMA), so this row must carry it to ' +
+      'run that genuine lazy-commit fault case where cfg allows.',
+  },
+  {
+    id: 'test-p419-carve-virgin-zeroed',
+    kind: 'test',
+    features: 'carve-first internals virgin-zero-skip bench-internals',
+    target: { flag: '--test', name: 'p419_carve_virgin_zeroed' },
+    note:
+      '#388/#420: the only row that runs tests/p419_carve_virgin_zeroed.rs — ' +
+      'carve-first refilled blocks must satisfy the alloc_zeroed zeroing ' +
+      'guarantee even when the virgin-zero-skip fill elision is compiled in. ' +
+      '`bench-internals` member: the file crate-level cfg requires it, and ' +
+      'the MAG-path test reads dbg_carve_first_readback/counters (both ' +
+      'bench-internals-gated) — without it the MAG test is compiled out and ' +
+      'the row runs an empty binary.',
+  },
+  // Task #388/#420: per-test rows for the four remaining carve-first test
+  // files, each matching that file's crate-level `#![cfg(feature = ...)]`
+  // conjunction; `bench-internals` is added where a bench-internals-gated
+  // test inside the file must NOT be compiled out by its row.
+  {
+    id: 'test-p419-carve-free-before-bump',
+    kind: 'test',
+    features: 'carve-first bench-internals',
+    target: { flag: '--test', name: 'p419_carve_free_before_bump' },
+    note:
+      '#388/#420: the only row that runs tests/p419_carve_free_before_bump.rs ' +
+      '— free-before-bump order OFF vs ON as a real address postcondition ' +
+      'counterfactual (OFF reuses the freed block via discovery; ON serves ' +
+      'bump-fresh blocks). Features = the file crate-level cfg: carve-first ' +
+      '+ bench-internals.',
+  },
+  {
+    id: 'test-p419-carve-sidecar-prepare-retry',
+    kind: 'test',
+    features: 'carve-first internals bench-internals lazy-commit-fault-injection',
+    target: { flag: '--test', name: 'p419_carve_sidecar_prepare_retry' },
+    note:
+      '#388/#420: the only row that runs tests/p419_carve_sidecar_prepare_retry.rs ' +
+      '— sidecar prepare / retained-leaf acceptance and the no-retry rule ' +
+      'after a carve-first attempt (partial prepare is not proven ' +
+      'retry-idempotent). Features = the file crate-level cfg (carve-first ' +
+      '+ internals) plus `bench-internals`: the Stage-2 MAG-refill ' +
+      'instrumented test (dbg_carve_first_counters + the fault hook) is ' +
+      'bench-internals-gated and must not be compiled out by its row, and ' +
+      '`lazy-commit-fault-injection`: the ' +
+      'failure_outcome_leaves_no_new_issued_blocks test cfg-gates on it ' +
+      '(plus Windows), so this row runs that genuine lazy-commit fault case ' +
+      'where cfg allows.',
+  },
+  {
+    id: 'test-p419-carve-outer-rescue-retry',
+    kind: 'test',
+    features: 'carve-first internals bench-internals lazy-commit-fault-injection',
+    target: { flag: '--test', name: 'p419_carve_outer_rescue_retry' },
+    note:
+      '#388/#420: the only row that runs tests/p419_carve_outer_rescue_retry.rs ' +
+      '— the outer rescue/retry protocol driven to real outcomes through the ' +
+      'production GlobalAlloc face. COVERAGE IS PARTIAL, NOT A FULL PIN: what ' +
+      'the file covers is the reserve-failure rollback arm (progress-zero / ' +
+      'no-progress rescue drains: rollback with no retry) and the no-ingress ' +
+      'success and resource-failure arms (rollback counted, no retry). The ' +
+      'POSITIVE-PROGRESS rescue-retry arm (retry ONLY on capacity miss after a ' +
+      'progress-making rescue drain, exactly once) is NOT exercised by the ' +
+      'tests and its reachability is NOT established — this row pins the file ' +
+      'compile/run, not that behavior. Features = the file crate-level cfg: ' +
+      'carve-first + bench-internals, plus `internals`: the resource_no_retry ' +
+      'test cfg-gates on `internals` (alongside ' +
+      'lazy-commit-fault-injection + windows + not(miri)), so without this ' +
+      'member that test is compiled out of the row. Windows-only fault test ' +
+      'caveat: `child_resource_no_retry` is `windows`-gated, so it is NOT ' +
+      'exercised when this matrix runs on Ubuntu — running that fault case ' +
+      'must be assigned to a Windows runner by the owner.',
+  },
+  {
+    id: 'test-p419-carve-config',
+    kind: 'test',
+    features: 'carve-first bench-internals',
+    target: { flag: '--test', name: 'p419_carve_config' },
+    note:
+      '#388/#420: the only row that runs tests/p419_carve_config.rs — the ' +
+      'Stage-1 `carve_first` config switch: default OFF, true readback ' +
+      'through the cold chain, first-config-wins conflict absorption. ' +
+      'Features = the file crate-level cfg: carve-first + bench-internals.',
+  },
 ];
 
-/** Sentinel used in `features` to mean "--all-features" rather than a literal
- * feature-string value (there is no single feature named "__all__"). */
-export const ALL_FEATURES_SENTINEL = '__all__';
-
-/**
- * Resolve one row's cargo args for a given `kind`-appropriate subcommand.
- * Centralizes the "how do --features / --bench / target flags get built"
- * logic so `check-all.mjs` and `run-check-matrix.mjs` build byte-identical
- * argv from the same row.
- */
-export function rowToCargoArgs(row) {
-  const args = [];
-  if (row.kind === 'clippy') {
-    args.push('clippy');
-    if (row.target) {
-      args.push(row.target.flag, row.target.name);
-    } else if (row.libOnly) {
-      // R34-3 (task #522): `--lib` (not `--all-targets`) scopes this row to
-      // the actual shipped-library semver surface — used for the plain
-      // `production` (no `internals`) row, since `tests/`'s ~106 files that
-      // reach `alloc_core`/`global`/`registry` directly cannot compile
-      // without `internals` and `--all-targets` would therefore fail for a
-      // reason unrelated to what this row exists to check (whether the
-      // LIBRARY compiles clean under the actual shipping default).
-      args.push('--lib');
-    } else {
-      args.push('--all-targets');
-    }
-  } else if (row.kind === 'check') {
-    args.push('check');
-    if (row.target) {
-      args.push(row.target.flag, row.target.name);
-    }
-  } else if (row.kind === 'test') {
-    args.push('test');
-    if (row.target) {
-      args.push(row.target.flag, row.target.name);
-    }
-  } else {
-    throw new Error(`unknown check kind: ${row.kind}`);
-  }
-
-  if (row.features === ALL_FEATURES_SENTINEL) {
-    args.push('--all-features');
-  } else if (row.features) {
-    args.push('--features', row.features);
-  }
-
-  if (row.kind === 'clippy') {
-    args.push('--', '-D', 'warnings');
-  }
-
-  return args;
-}
-
-/** Human-readable label for a row, used in log headers. */
-export function rowLabel(row) {
-  const feat =
-    row.features === ALL_FEATURES_SENTINEL
-      ? '--all-features'
-      : row.features
-        ? `--features "${row.features}"`
-        : '(default features)';
-  const target = row.target ? ` ${row.target.flag} ${row.target.name}` : '';
-  const env = row.env
-    ? ` [env: ${Object.entries(row.env)
-        .map(([k, v]) => `${k}="${v}"`)
-        .join(' ')}]`
-    : '';
-  return `${row.kind}${target} ${feat}${env}`;
-}
-
-// --- Shard distribution inputs ---
-//
-// Measured wall-clock seconds (including cleanup) for the NON-clippy
-// PER_PR_ROWS, in manifest order, from CI job 135087709698 (run
-// 44385142496), in ms. Clippy rows are hand-run named CI steps (R31-11) and
-// are never sharded, so they carry no entry. Looked up via Object.hasOwn /
-// Map only — no ordering constraints on this map.
-export const ROW_COST_MS = {
-  'check-perf-gate-iai-default': 37861,
-  'test-internals-boundary-no-internals': 10920,
-  'test-alloc-global-minimal-r5-01': 1496,
-  'check-alloc-core-decommit-internals-warnings': 704,
-  'test-r8-minimal-global': 220549,
-  'test-r8-fastbin-no-decommit': 215629,
-  'test-r8-production': 256037,
-  'test-production-misuse-checks': 260200,
-  'test-r8-hardened-numa-directory': 228098,
-  'test-r8-large-geometry-policies': 255478,
-  'test-r6-t40-sidecar-system-alloc': 175,
-  'test-r8-large-commit-failure': 849,
-  'test-j13b-thp-injected-pre-syscall': 1694,
-  'test-j13b-thp-release-failure-retention': 192,
-  'test-j13b-control-premise-recovery': 215,
-  'test-j13b-control-sampler-recovery': 200,
-  'test-j13b-control-concurrent-ordinal': 225,
-  'test-j13b-control-reserved-capacity-invalidation': 304,
-  'test-j13b-control-oom-shrink-invalidation': 227,
-  'test-j13b-control-ticket-log-capture-bounds': 214,
-  'test-j13b-learning-cell-native': 221,
-  'test-j13b-learning-contention-bound': 162,
-  'test-j13b-learning-runtime': 239,
-  'test-j13b-cadence-pure': 280,
-  'test-j13b-cadence-cell-native': 256,
-  'test-j13b-cadence-contention-bound': 180,
-  'test-j13b-cadence-native': 271,
-  // P422 (task #391) rows — PREREGISTERED STATIC ESTIMATES, not measurements
-  // (no CI run had executed these rows at the time they were added; the
-  // comment contract for this map says "Measured ... from CI job" and these
-  // entries deliberately break that contract until a first measured value
-  // replaces them). The `check` rows compile one example / the lib only —
-  // pinned at the `UNMEASURED_SMALL_COST_MS` conservative default. The
-  // `test` rows compile exactly one autotest target each
-  // (`tests/large_cache_idle_release.rs`, one #[test] per cfg arm), so they
-  // are NOT whole-`tests/`-tree untargeted rows and do NOT warrant
-  // `UNMEASURED_UNTARGETED_TEST_COST_MS`; also pinned at the small default.
-  'check-g1-wild-judge-idle-nonadaptive': 5000,
-  'check-idle-release-cfg-gate-numa': 5000,
-  'test-large-cache-idle-release-nonadaptive': 5000,
-  'test-large-cache-idle-release-exact-span': 5000,
-};
-export const MIN_SHARDS = 1;
-export const MAX_SHARDS = 6;
-// Shard 1's CI job also runs the one-time guard scripts, so its greedy
-// placement starts with this preloaded cost.
-export const SEED_SHARD_1_MS = 4000;
-// Conservative fallbacks for rows added after this table was measured: an
-// untargeted `test` row compiles and runs the whole `tests/` tree for its
-// feature set (minutes); everything else is assumed small. Both positive.
-export const UNMEASURED_UNTARGETED_TEST_COST_MS = 260000;
-export const UNMEASURED_SMALL_COST_MS = 5000;
-
-const ROW_COST = new Map(Object.entries(ROW_COST_MS));
+// Task structure-limit split: the argv-building helpers (`ALL_FEATURES_SENTINEL`,
+// `rowToCargoArgs`, `rowLabel`) moved verbatim to `cargo_argv.mjs`; the CI-shard
+// cost table and LPT distribution (`ROW_COST_MS`, shard constants, `rowCostMs`,
+// `distributeShards`) moved verbatim to `shards.mjs`. The re-exports keep every
+// import path (`check-all.mjs`, `run-check-matrix.mjs`, `selftest.mjs`, tests)
+// byte-identical. `PER_PR_ROWS` and every row-set-derived shard helper
+// (`shardableRows`, `maxShardCount`, `selectShards`, `parseShardSpec`,
+// `selectShardRows`) stay HERE: `tests/ci_clippy_matrix_consistency.rs` parses
+// this file's `PER_PR_ROWS` array as text, and keeping the row-set helpers here
+// avoids a circular import (shards.mjs depends only on its own constants).
+export { ALL_FEATURES_SENTINEL, rowLabel, rowToCargoArgs } from './cargo_argv.mjs';
+import { ALL_FEATURES_SENTINEL, rowToCargoArgs } from './cargo_argv.mjs';
+export {
+  MAX_SHARDS,
+  MIN_SHARDS,
+  ROW_COST_MS,
+  SEED_SHARD_1_MS,
+  UNMEASURED_SMALL_COST_MS,
+  UNMEASURED_UNTARGETED_TEST_COST_MS,
+  distributeShards,
+  rowCostMs,
+} from './shards.mjs';
+import { MAX_SHARDS, MIN_SHARDS, distributeShards } from './shards.mjs';
 
 /** Rows eligible for sharding: exactly the check- and test-kind rows. */
 export function shardableRows() {
@@ -674,71 +712,6 @@ export function shardableRows() {
 /** Highest admissible shard count for the current manifest. */
 export function maxShardCount() {
   return Math.min(MAX_SHARDS, shardableRows().length);
-}
-
-/** Measured cost of a row, or its documented positive fallback. */
-export function rowCostMs(row) {
-  const measured = ROW_COST.get(row.id);
-  if (measured !== undefined) {
-    if (!Number.isSafeInteger(measured) || measured <= 0) {
-      throw new Error(`shard weights: non-positive weight for ${row.id}`);
-    }
-    return measured;
-  }
-  return row.kind === 'test' && !row.target
-    ? UNMEASURED_UNTARGETED_TEST_COST_MS
-    : UNMEASURED_SMALL_COST_MS;
-}
-
-/**
- * Deterministic LPT (largest-cost-first) distribution: rows are placed in
- * decreasing cost (ties by manifest order) into the bin with the lowest
- * estimated load (ties by lowest shard index). One safeguard for a future
- * all-tiny row set: an empty bin is forced exactly when the unassigned
- * entries equal the number of still-empty bins, so no shard can end up
- * empty. Each shard's rows are returned in manifest order.
- */
-export function distributeShards(rows, n) {
-  if (!Array.isArray(rows) || rows.length === 0) {
-    throw new Error('shard input: row set is empty');
-  }
-  const seen = new Set();
-  for (const row of rows) {
-    if (typeof row?.id !== 'string' || !row.id) {
-      throw new Error('shard input: row without a string id');
-    }
-    if (seen.has(row.id)) {
-      throw new Error(`shard input: duplicate row id: ${row.id}`);
-    }
-    seen.add(row.id);
-  }
-  const maxN = Math.min(MAX_SHARDS, rows.length);
-  if (!Number.isInteger(n) || n < MIN_SHARDS || n > maxN) {
-    throw new Error(`shard count ${n} out of range 1..${maxN}`);
-  }
-  const order = rows
-    .map((row, i) => ({ i, cost: rowCostMs(row) }))
-    .sort((a, b) => b.cost - a.cost || a.i - b.i);
-  const bins = Array.from({ length: n }, () => ({ load: 0, idx: [] }));
-  bins[0].load = SEED_SHARD_1_MS;
-  let unassigned = order.length;
-  for (const e of order) {
-    const emptyBins = bins.filter((b) => b.idx.length === 0);
-    let best;
-    if (emptyBins.length > 0 && unassigned === emptyBins.length) {
-      // Only-empty-left safeguard: every remaining entry must seed a bin.
-      best = bins.indexOf(emptyBins[0]);
-    } else {
-      best = 0;
-      for (let s = 1; s < n; s++) {
-        if (bins[s].load < bins[best].load) best = s;
-      }
-    }
-    bins[best].idx.push(e.i);
-    bins[best].load += e.cost;
-    unassigned--;
-  }
-  return bins.map((b) => b.idx.sort((a, z) => a - z).map((i) => rows[i]));
 }
 
 /** Distribute the real manifest's shardable rows into n shards. */
@@ -793,7 +766,7 @@ export function rowListEntry(row) {
 // --- Manifest selftest and read-only CLI (--selftest / --list). This module
 // is imported by the runner and check-all.mjs, so nothing here runs at
 // import time; only when this file is the entry point. Never invokes cargo.
-import { ok, deepStrictEqual, throws } from 'node:assert/strict';
+import { runSelftest } from './selftest.mjs';
 import { resolve as pathResolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
@@ -802,59 +775,6 @@ function isMain() {
     Boolean(process.argv[1]) &&
     import.meta.url === pathToFileURL(pathResolve(process.argv[1])).href
   );
-}
-
-function runSelftest() {
-  const rows = shardableRows();
-  const max = maxShardCount();
-  ok(max >= MIN_SHARDS && max <= MAX_SHARDS, `admissible count ${max}`);
-  const known = new Set(rows.map((r) => r.id));
-  ok(known.size === rows.length, 'unique shardable row ids');
-  for (const [id, v] of Object.entries(ROW_COST_MS)) {
-    ok(known.has(id), `weight key is a real row: ${id}`);
-    ok(Number.isSafeInteger(v) && v > 0, `positive integer weight: ${id}`);
-  }
-  for (let n = 1; n <= max; n++) {
-    const a = selectShards(n);
-    deepStrictEqual(a, selectShards(n), `n=${n} stable across calls`);
-    ok(a.length === n, `n=${n} returned exactly ${n} shards`);
-    ok(a.every((s) => s.length > 0), `n=${n} no empty shard`);
-    const pos = new Map(rows.map((r, i) => [r.id, i]));
-    for (const shard of a) {
-      for (let i = 1; i < shard.length; i++) {
-        ok(
-          pos.get(shard[i - 1].id) < pos.get(shard[i].id),
-          `n=${n} shard rows follow manifest order`,
-        );
-      }
-    }
-    const flat = a.flat().map((r) => r.id);
-    deepStrictEqual(
-      [...flat].sort(),
-      rows.map((r) => r.id).sort(),
-      `n=${n} exact partition (set equality, disjoint)`,
-    );
-    // The shared runner path: same selection, reached via the spec string.
-    deepStrictEqual(
-      selectShardRows(`${n}/${n}`),
-      a[n - 1],
-      `n=${n} selectShardRows agrees with selectShards`,
-    );
-  }
-  throws(() => distributeShards([], 1), 'empty row set');
-  throws(() => distributeShards([...rows, rows[0]], 1), 'duplicate row id');
-  throws(() => distributeShards(rows, 0), 'n below range');
-  throws(() => distributeShards(rows, rows.length + 1), 'n above rows');
-  throws(() => distributeShards(rows, MAX_SHARDS + 1), 'n above max');
-  throws(() => distributeShards(rows, 1.5), 'non-integer n');
-  ok(rowCostMs({ id: 'zz', kind: 'test' }) === UNMEASURED_UNTARGETED_TEST_COST_MS, 'untargeted test fallback');
-  ok(rowCostMs({ id: 'zz', kind: 'test', target: { flag: '--test', name: 'x' } }) === UNMEASURED_SMALL_COST_MS, 'targeted test fallback');
-  ok(rowCostMs({ id: 'zz', kind: 'check' }) === UNMEASURED_SMALL_COST_MS, 'check fallback');
-  const bad = ['0/3', '4/3', '2', '01/3', '2/03', '2/0', 'a/b', '2/3/4', '', '2/9'];
-  for (const spec of bad) throws(() => parseShardSpec(spec), `malformed spec ${JSON.stringify(spec)}`);
-  throws(() => parseShardSpec(`${max + 1}/${max + 1}`), 'total above range');
-  deepStrictEqual(parseShardSpec('2/3'), { index: 2, total: 3 }, 'canonical spec parses');
-  console.log(`[check-matrix] selftest OK — shard counts 1..${max} (${rows.length} shardable rows)`);
 }
 
 function main(argvRest) {

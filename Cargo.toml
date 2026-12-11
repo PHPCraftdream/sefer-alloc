@@ -510,6 +510,18 @@ fastbin = ["alloc-global", "alloc-xthread", "sefer-platform?/fastbin", "sefer-se
 # it), and such a call is undefined behaviour, as the contract allows. Off in
 # `production`; included in `hardened`.
 misuse-checks = ["sefer-segment?/misuse-checks", "sefer-alloc-core?/misuse-checks", "sefer-registry?/misuse-checks"]
+# Task #388: opt-in carve-first small-segment refill prototype. Default OFF and
+# NOT part of `production`. With this feature off the opt-in code is
+# cfg-excluded under `feature = "carve-first"` — a source observation, not a
+# measured zero-effect proof: the strict CI `ghost_zero_cost --require-ir`
+# gate (without `--allow-declared-runtime`) has not yet run, so no
+# byte-identity claim is established. Requires the production-like
+# runtime substrate a magazine-refill carve path needs: `alloc-global` (the
+# GlobalAlloc face + registry), `alloc-decommit` (empty-segment slot recycling
+# the refiller returns decommissioned pages through), and `fastbin` (the
+# per-thread magazine cache the refilled chunks feed). Forwards weakly to the
+# moved modules' leaf features, per the established `?/` convention.
+carve-first = ["alloc-global", "alloc-decommit", "fastbin", "sefer-alloc-core?/carve-first", "sefer-registry?/carve-first"]
 production = ["alloc-global", "alloc-xthread", "alloc-decommit", "fastbin", "alloc-segment-directory", "primordial-lazy-commit", "large-cache-adaptive", "small-pool-adaptive"]
 
 # R34-3 (task #522, release-stabilization audit finding B1): a REAL semver
@@ -3012,3 +3024,102 @@ required-features = ["production"]
 [[example]]
 name = "rp2_owner_phase_judge"
 required-features = ["production"]
+
+# P420 (tasks #388/#419/#420): explicit `[[test]]` targets for the
+# carve-first-gated test files. Every `required-features` list below mirrors
+# the `features` string of the row with the same `--test <name>` target in
+# `scripts/check-matrix.mjs` (`PER_PR_ROWS`), which is the single source of
+# truth for CI's per-PR check/test invocations. These declarations make the
+# targets skippable (not silently-empty) under any invocation that lacks the
+# gate features, and pin the file-level cfg gates:
+#   * `p388_carve_first_flag.rs`      — crate-level cfg: carve-first +
+#                                       internals + bench-internals
+#   * `p419_carve_config.rs`,
+#     `p419_carve_free_before_bump.rs`,
+#     `p419_carve_outer_rescue_retry.rs` — required-features = the matrix
+#                                       row's full set (carve-first +
+#                                       internals + bench-internals +
+#                                       lazy-commit-fault-injection); the
+#                                       resource_no_retry fault child
+#                                       additionally cfg-gates on
+#                                       Windows/non-NUMA/miri
+#   * `p419_carve_result_contract.rs`,
+#     `p419_carve_sidecar_prepare_retry.rs` — crate-level cfg: carve-first +
+#                                       internals (inner cfgs add
+#                                       virgin-zero-skip and
+#                                       lazy-commit-fault-injection cases)
+#   * `p419_carve_virgin_zeroed.rs`   — crate-level cfg: carve-first +
+#                                       virgin-zero-skip + bench-internals
+# `lazy-commit-fault-injection` is listed for the targets whose matrix rows
+# carry it so a `--test <name>` invocation with that feature always compiles
+# the genuine fault-injection cases, and the target is skipped (rather than
+# compiled feature-less) when the feature is absent.
+# NOTE: `check-matrix.mjs` supports `row.extraArgs`, so the broad
+# `check-carve-first-tests` row carries `extraArgs: ['--tests']` and emits
+# `cargo check --features ... --tests`: it compiles the package targets plus
+# the integration test targets. The explicit per-test rows remain for
+# per-target exact cfg coverage and test execution.
+[[test]]
+name = "p388_carve_first_flag"
+path = "tests/p388_carve_first_flag.rs"
+required-features = ["carve-first", "internals", "bench-internals"]
+
+[[test]]
+name = "p419_carve_config"
+path = "tests/p419_carve_config.rs"
+required-features = ["carve-first", "bench-internals"]
+
+[[test]]
+name = "p419_carve_free_before_bump"
+path = "tests/p419_carve_free_before_bump.rs"
+required-features = ["carve-first", "bench-internals"]
+
+[[test]]
+name = "p419_carve_outer_rescue_retry"
+path = "tests/p419_carve_outer_rescue_retry.rs"
+required-features = ["carve-first", "internals", "bench-internals", "lazy-commit-fault-injection"]
+
+[[test]]
+name = "p419_carve_result_contract"
+path = "tests/p419_carve_result_contract.rs"
+required-features = ["carve-first", "internals", "lazy-commit-fault-injection"]
+
+[[test]]
+name = "p419_carve_sidecar_prepare_retry"
+path = "tests/p419_carve_sidecar_prepare_retry.rs"
+required-features = ["carve-first", "internals", "bench-internals", "lazy-commit-fault-injection"]
+
+[[test]]
+name = "p419_carve_virgin_zeroed"
+path = "tests/p419_carve_virgin_zeroed.rs"
+required-features = ["carve-first", "internals", "virgin-zero-skip", "bench-internals"]
+
+# --- P420 notes: Что должен сделать родитель в .github ---------------------
+# Родительская ветка/PR обязана сверить `.github/workflows/ci.yml`; в ЭТОМ
+# дереве править `.github` запрещено, поэтому ниже — точный список требуемых
+# обновлений (они ещё НЕ выполнены и здесь НЕ заявляются как выполненные).
+#
+# 1. check/test: правки ci.yml НЕ требуются. ci.yml вызывает
+#    `scripts/run-check-matrix.mjs`, который читает `PER_PR_ROWS` из
+#    `scripts/check-matrix.mjs` напрямую; новые check/test-строки
+#    (`check-carve-first-tests`, `test-p388-carve-first-flag`,
+#    `test-p419-carve-*`) подхватятся механически без изменения ci.yml.
+# 2. clippy: НИКАКИХ правок ci.yml — в `PER_PR_ROWS` намеренно НЕ добавлена
+#    новая clippy-строка для carve-first. `tests/ci_clippy_matrix_consistency.rs`
+#    требует строгого 1:1 (те же строки, тот же порядок, те же feature-строки)
+#    между hand-listed шагами job'а `clippy` в ci.yml и clippy-строками
+#    манифеста; добавление clippy-строки только в манифест сломало бы тест,
+#    а правка ci.yml в этом дереве запрещена. Если родитель решит добавить
+#    carve-first clippy-покрытие, он должен добавить ОДНОВРЕМЕННО строку
+#    `kind: 'clippy'` в `PER_PR_ROWS` и соответствующий шаг `cargo clippy
+#    --all-targets --features "<...>" -- -D warnings` в job `clippy` ci.yml.
+# 3. `check-carve-first-tests`: эта broad-строка компилирует package и
+#    интеграционные тесты — `rowToCargoArgs` для `check` без `target`
+#    emits `cargo check --features ...` и затем аппендит `row.extraArgs`
+#    (`['--tests']` для этой строки, см. `scripts/check-matrix.mjs`),
+#    т.е. broad-строка emits `cargo check --features ... --tests` и
+#    компилирует package targets плюс интеграционные тесты. Явные
+#    per-test строки (`cargo check/test --test <name>`) сохранены для
+#    точного per-target cfg-покрытия и запуска тестов, как настроено
+#    в их конфигурации. Формулировка note этой строки в
+#    `scripts/check-matrix.mjs` соответствует этому поведению.

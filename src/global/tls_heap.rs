@@ -405,8 +405,12 @@ pub(crate) fn current_for_dealloc() -> CurrentHeapForDealloc {
 /// branch, where it is amortised across the thread's lifetime.
 ///
 /// Only present under `alloc-decommit` — without that feature the config
-/// concept does not exist and [`current_for_alloc`] is used directly.
-#[cfg(feature = "alloc-decommit")]
+/// concept does not exist and [`current_for_alloc`] is used directly. Under
+/// `carve-first` the sefer-config sibling
+/// [`current_for_alloc_with_sefer_config`] replaces this resolver (task
+/// #388: core.rs `current_heap` routes through it), so this is compiled
+/// only when the carve sibling is absent.
+#[cfg(all(feature = "alloc-decommit", not(feature = "carve-first")))]
 #[inline(always)]
 pub(crate) fn current_for_alloc_with_config(
     config: &crate::alloc_core::LargeCacheConfig,
@@ -485,8 +489,9 @@ fn bind_slow_tagged() -> CurrentHeap {
 /// so the newly materialised `HeapCore` is configured with `config`. On a
 /// re-claim the existing `HeapCore` is reused as-is.
 ///
-/// Only present under `alloc-decommit`.
-#[cfg(feature = "alloc-decommit")]
+/// Only present under `alloc-decommit` (without `carve-first`: byte-identical
+/// to the pre-#388 body).
+#[cfg(all(feature = "alloc-decommit", not(feature = "carve-first")))]
 #[cold]
 fn bind_slow_tagged_with_config(config: crate::alloc_core::LargeCacheConfig) -> CurrentHeap {
     if super::process_exit_in_progress() {
@@ -498,7 +503,12 @@ fn bind_slow_tagged_with_config(config: crate::alloc_core::LargeCacheConfig) -> 
     finish_bind(HeapRegistry::claim_lease_with_config(config))
 }
 
-/// Shared post-claim logic: store the [`HeapLease`] into the `LeaseReleaseGuard`,
+// Task #388 (P336): under `carve-first` the non-carve twin
+// `bind_slow_tagged_with_config` is NOT compiled — the carve chain routes
+// through [`bind_slow_tagged_with_sefer_config`], whose publication path
+// supersedes the default-false settle of the (removed) carve twin of
+// `bind_slow_tagged_with_config`.
+// Shared post-claim logic: store the [`HeapLease`] into the `LeaseReleaseGuard`,
 /// publish the pointer into `LOCAL`, and return the tagged result. Called
 /// from both [`bind_slow_tagged`] and [`bind_slow_tagged_with_config`].
 ///
@@ -711,4 +721,59 @@ pub fn dbg_mark_local_torn_for_test() -> *mut HeapCore {
 #[cfg(feature = "bench-internals")]
 pub unsafe fn dbg_restore_local_for_test(saved: *mut HeapCore) {
     let _ = LOCAL.try_with(|c| c.set(saved));
+}
+
+/// Task #388 (P336): carve-first sibling of
+/// [`current_for_alloc_with_config`] — identical shape, and on the cold bind
+/// arm it publishes the process-level first-config-wins `carve_first` bool
+/// before claiming. The TLS fast path (`Own`) performs NO flag load and NO
+/// branch: publication and readback live only on the cold chain and the
+/// refill-miss route, outside `HeapCore`.
+///
+/// Only present under `alloc-decommit` + `carve-first` (the manifest makes
+/// `carve-first` imply `alloc-decommit`).
+#[cfg(all(feature = "alloc-decommit", feature = "carve-first"))]
+#[inline(always)]
+pub(crate) fn current_for_alloc_with_sefer_config(
+    config: &crate::alloc_core::LargeCacheConfig,
+    carve_first: bool,
+) -> CurrentHeap {
+    match LOCAL.try_with(|c| c.get()) {
+        // See `current_for_alloc` — same Э2 (task #145) one-branch collapse.
+        // Byte-identical #129 mapping.
+        Ok(p) if p.addr() > TORN.addr() => CurrentHeap::Own(p),
+        Ok(p) if p.is_null() => bind_slow_tagged_with_sefer_config(*config, carve_first),
+        Ok(_) => CurrentHeap::Fallback, // p == TORN
+        Err(_) => CurrentHeap::Fallback,
+    }
+}
+
+/// Like [`bind_slow_tagged_with_config`] (the non-carve twin) but publishes the EXPLICIT
+/// process-level `carve_first` choice (first-config-wins; later conflicting
+/// values are absorbed and counted, never reconfigure) AFTER a bind that
+/// actually MATERIALIZED a registry slot (`CurrentHeap::Own`). A failed or
+/// contending candidate publishes NOTHING here — the fallback-resolved arm
+/// settles through the config-aware fallback route
+/// (`fallback::with_heap_config_carve`), whose winning initializer publishes
+/// the explicit candidate only after a successful `HeapCore`
+/// materialization, so the config whose heap actually succeeds first
+/// settles. Only present under `alloc-decommit` + `carve-first`.
+#[cfg(all(feature = "alloc-decommit", feature = "carve-first"))]
+#[cold]
+fn bind_slow_tagged_with_sefer_config(
+    config: crate::alloc_core::LargeCacheConfig,
+    carve_first: bool,
+) -> CurrentHeap {
+    let bound = if super::process_exit_in_progress() || !saturation_retry_allowed() {
+        CurrentHeap::Fallback
+    } else {
+        finish_bind(HeapRegistry::claim_lease_with_config(config))
+    };
+    if matches!(bound, CurrentHeap::Own(_)) {
+        // Successful materialization: publish the explicit candidate
+        // (first-config-wins; a conflicting settled value is absorbed and
+        // counted, never reconfigured).
+        sefer_registry::registry::carve_first_flag::publish_carve_first(carve_first);
+    }
+    bound
 }

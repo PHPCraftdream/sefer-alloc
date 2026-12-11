@@ -39,7 +39,8 @@ const ids = rows.map((r) => r.id);
 const expected = new Map(rows.map((r) => {
   const argv = [r.kind, ...(r.kind === 'test' ? ['--no-fail-fast'] : []),
     ...(r.target ? [r.target.flag, r.target.name] : []),
-    ...(r.features === '__all__' ? ['--all-features'] : r.features ? ['--features', r.features] : [])];
+    ...(r.features === '__all__' ? ['--all-features'] : r.features ? ['--features', r.features] : []),
+    ...(r.extraArgs ?? [])];
   return [r.id, { id: r.id, argv, env: r.env ?? {} }];
 }));
 /** Exact stdout-JSON listing; no banners on stdout, no tolerant transform. */

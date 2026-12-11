@@ -22,6 +22,12 @@ mod directory;
 
 mod find_segment;
 
+// The FILE lives in `find_segment/` (its only consumers —
+// `ingress_discovery.rs` / `scan.rs` — are there) so this directory stays
+// within the 7-entries-per-src-directory structural limit; the `#[path]`
+// keeps the module path `alloc_core_small::sidecar_drain_outcome` (and thus
+// every item path / codegen) exactly as before the move.
+#[path = "find_segment/sidecar_drain_outcome.rs"]
 #[cfg(all(feature = "alloc-global", feature = "alloc-xthread"))]
 mod sidecar_drain_outcome;
 
@@ -34,3 +40,10 @@ pub(crate) use reserve::{huge_page_after, SMALL_SEGMENTS_RESERVED, THP_HINTED_SM
 mod alloc_core_small_impl;
 #[allow(unused_imports)]
 pub(crate) use alloc_core_small_impl::*;
+
+// Task #388 (P336): the carve-first Stage-0 probe. Whole-file `cfg` gate so a
+// build without the feature compiles an identical file set to pre-#388.
+#[cfg(feature = "carve-first")]
+mod alloc_core_small_carve_first;
+#[cfg(feature = "carve-first")]
+pub use alloc_core_small_carve_first::CarveFirstOutcome;
