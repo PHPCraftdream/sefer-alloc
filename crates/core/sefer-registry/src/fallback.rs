@@ -407,6 +407,43 @@ where
 
 /// Initialise with the requesting allocator's policy. A later incompatible
 /// request keeps the first policy and increments a diagnostic counter.
+///
+/// # IdleRelease (`LargeCacheMode::IdleRelease`, feature
+/// `large-cache-idle-release`) — documentation only, no behaviour change
+///
+/// The fallback heap follows the same first-wins materialisation semantics
+/// as a registry slot: the FIRST request that wins the init race
+/// (`heap_ptr_with_config` → `HeapCore::new_with_config`) fixes the policy
+/// (mode included; `live_config_matches` compares
+/// `resolved_mode()`/`resolved_decay_interval()` among the resolved knobs),
+/// and a later request with a different resolved policy does NOT fail — it
+/// keeps the first policy and increments `config_conflicts_total` (the
+/// mismatch branch below). Construction-time conflicts are therefore
+/// deliberately NOT rejected here: configuration is infallible by contract
+/// (the `LargeCacheConfig` builder — `new`, the setters and
+/// `release_after_idle` — is `const`, but not all resolvers are:
+/// `resolved_decay_interval()` is an ordinary, non-`const`, infallible
+/// function that clamps an explicit zero for `IdleRelease`; there is no
+/// config `Result`), and this counter's contract is re-claim/fallback
+/// policy mismatch only (P422 §8, item 3) — it cannot and must not be
+/// repurposed for the IdleRelease × `decay_interval_ms == 0` construction
+/// conflict.
+///
+/// An explicit `decay_interval_ms == 0` under `IdleRelease` is clamped at
+/// CONFIG RESOLUTION — `resolved_decay_interval()` resolves it to the default
+/// interval — so no ordinary builder config produces an interval-zero
+/// conflict, and `Lazy` keeps its own zero semantics. A defensive-only
+/// runtime guard/counter covers direct internal/debug overrides, identically
+/// for the fallback heap and every registry slot: under such an override the
+/// idle policy never evicts — it only primes/refreshes the activity timer per
+/// owner event and increments the separate bench-internals diagnostic
+/// `LARGE_CACHE_IDLE_INTERVAL_ZERO_CONFLICTS`
+/// (`AllocCore::dbg_large_cache_idle_interval_zero_conflicts`; P422 §2
+/// rule 5, §9 decision 3). Nothing in this init path materialises a
+/// conflicting `IdleRelease` mode outside those gated builds: the
+/// `IdleRelease` variant and the whole idle runtime are `#[cfg]`-excluded
+/// under `large-cache-adaptive`/`numa-aware`, so those combinations cannot
+/// resolve to `IdleRelease` here at all.
 #[cfg(feature = "alloc-decommit")]
 #[doc(hidden)]
 pub fn with_heap_config<F, R>(config: crate::alloc_core::LargeCacheConfig, f: F) -> Option<R>

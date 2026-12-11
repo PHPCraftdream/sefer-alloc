@@ -484,10 +484,14 @@ impl LargeCacheConfig {
     /// above its headroom floor decays in that same call — the first eligible
     /// event included (no timer-priming pass) — and the clock-read stride
     /// throttle described on [`LargeCacheMode::Lazy`] is bypassed entirely.
-    /// Higher values mean fewer due intervals for the same elapsed time;
-    /// they do not change the clock-read stride.
-    ///
-    /// Default: 1000 ms (1 second).
+    /// This "tick on every event" zero semantics is a **`Lazy`-only**
+    /// behavior: when the resolved mode is `IdleRelease`, an explicit `0` is
+    /// clamped to the default interval at config resolution (see the shared
+    /// P422 clamp note below and `resolved_decay_interval`), so the resolved
+    /// interval is never zero under `IdleRelease`. Higher values mean fewer
+    /// due intervals for the same elapsed time;
+    /// they do not change the clock-read stride. Default: 1000 ms (1 second).
+    #[doc = include_str!("large_cache_config/p422_interval_zero_clamp.md")]
     #[must_use]
     #[inline]
     pub const fn decay_interval_ms(mut self, ms: u32) -> Self {
@@ -513,27 +517,48 @@ impl LargeCacheConfig {
 
     /// Set the cache operating mode.
     ///
-    /// - `LargeCacheMode::Lazy` (default and currently the only variant):
-    ///   event-driven — due decay steps run inline on a large alloc/free.
-    ///   To limit clock reads, once the cache is above headroom and the timer
-    ///   is primed, the clock is consulted every 64th such event; each check
-    ///   processes up to eight due intervals using the bounded catch-up policy
-    ///   described on [`decay_interval_ms`](Self::decay_interval_ms), and
-    ///   remaining debt can trigger another batch while excess remains. A
-    ///   batch reaching headroom discards debt; full trim resets the timer.
-    ///   A zero `decay_interval_ms` bypasses the stride and runs one step on
-    ///   every eligible event, the first included. No background thread;
-    ///   idle processes pay nothing.
+    /// - `LargeCacheMode::Lazy` (default): event-driven — due decay steps
+    ///   run inline on a large alloc/free. To limit clock reads, once the
+    ///   cache is above headroom and the timer is primed, the clock is
+    ///   consulted every 64th such event; each check processes up to eight
+    ///   due intervals using the bounded catch-up policy described on
+    ///   [`decay_interval_ms`](Self::decay_interval_ms), and remaining debt
+    ///   can trigger another batch while excess remains. A batch reaching
+    ///   headroom discards debt; full trim resets the timer. A zero
+    ///   `decay_interval_ms` bypasses the stride and runs one step on every
+    ///   eligible event, the first included. No background thread; idle
+    ///   processes pay nothing.
     ///
-    /// `LargeCacheMode` is `#[non_exhaustive]`, leaving room for a future
-    /// background-scavenger mode to be added as a non-breaking change; today
-    /// only `Lazy` exists and is constructible.
+    /// `LargeCacheMode` is `#[non_exhaustive]`, leaving room for future modes
+    /// to be added as a non-breaking change. Today `Lazy` is always
+    /// constructible; the cfg-gated `IdleRelease` variant (feature
+    /// `large-cache-idle-release`, and only without `large-cache-adaptive`
+    /// or `numa-aware`)
+    /// is selectable through the cfg-gated builder method
+    /// `release_after_idle()`, which is the
+    /// preferred (and reviewed) spelling; the stage-2 runtime behaviour
+    /// (dispatch to `maybe_idle_release_large_cache`, P422 §9) is
+    /// implemented under the enabled feature and the branch does not compile
+    /// when the feature is off (see the method's docs).
     ///
     /// Default: `LargeCacheMode::Lazy`.
     #[must_use]
     #[inline]
     pub const fn mode(mut self, m: LargeCacheMode) -> Self {
         self.mode = Some(m);
+        self
+    }
+
+    #[doc = include_str!("large_cache_config/p422_release_after_idle.md")]
+    #[must_use]
+    #[inline]
+    #[cfg(all(
+        feature = "large-cache-idle-release",
+        not(feature = "large-cache-adaptive"),
+        not(feature = "numa-aware")
+    ))]
+    pub const fn release_after_idle(mut self) -> Self {
+        self.mode = Some(LargeCacheMode::IdleRelease);
         self
     }
 
@@ -820,14 +845,25 @@ impl LargeCacheConfig {
         }
     }
 
-    /// Resolve the decay interval as a `Duration`. Falls back to the default
-    /// (1 000 ms) when unset.
+    /// Resolve the decay interval as a `Duration` (default 1 000 ms when unset;
+    /// `Duration::ZERO` keeps its Lazy per-event meaning unless the P422 clamp below applies).
+    #[doc = include_str!("large_cache_config/p422_interval_zero_clamp.md")]
     #[must_use]
     #[inline]
     pub fn resolved_decay_interval(&self) -> core::time::Duration {
         let ms = match self.decay_interval_ms {
             Some(v) => v as u64,
             None => DEFAULT_DECAY_INTERVAL_MS,
+        };
+        #[cfg(all(
+            feature = "large-cache-idle-release",
+            not(feature = "large-cache-adaptive"),
+            not(feature = "numa-aware")
+        ))]
+        let ms = if ms == 0 && self.resolved_mode() == LargeCacheMode::IdleRelease {
+            DEFAULT_DECAY_INTERVAL_MS
+        } else {
+            ms
         };
         core::time::Duration::from_millis(ms)
     }

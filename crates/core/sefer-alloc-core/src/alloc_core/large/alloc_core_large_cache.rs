@@ -14,6 +14,14 @@ use crate::alloc_core::alloc_core::{AllocCore, CachedLarge, LARGE_CACHE_SLOTS};
 #[cfg(all(feature = "alloc-decommit", feature = "bench-internals"))]
 use crate::alloc_core::alloc_core::{FORCE_DECAY_CLOCK_READ, MAYBE_DECAY_GUARD_PASSED};
 use crate::alloc_core::fatal::fatal;
+// P422/task #391: mode dispatch in `maybe_decay_large_cache`; cfg-matched to
+// that dispatch (compiled out with the idle feature off).
+#[cfg(all(
+    feature = "large-cache-idle-release",
+    not(feature = "large-cache-adaptive"),
+    not(feature = "numa-aware")
+))]
+use crate::alloc_core::large_cache_mode::LargeCacheMode;
 
 /// R32-8 (task #499, F9): once `maybe_decay_large_cache`'s headroom fast-exit
 /// no longer applies (`used > headroom`), only actually consult the clock
@@ -620,6 +628,29 @@ impl AllocCore {
     ///
     #[cfg(feature = "alloc-decommit")]
     pub(in crate::alloc_core) fn maybe_decay_large_cache(&mut self) {
+        // P422/task #391: IdleRelease mode dispatch. The whole branch is
+        // cfg-excluded unless the opt-in feature is on (and neither excluded
+        // feature is), so with `large-cache-idle-release` OFF the `Lazy`
+        // machine code below is byte-for-byte unchanged (strict zero-cost
+        // obligation). With the feature ON but the resolved mode `Lazy`,
+        // this adds exactly one enum-discriminant compare on the existing
+        // Large alloc/free/reclaim decision point — the documented
+        // enabled-mode cost (P416 §7; measured separately, not claimed zero).
+        // The idle policy deliberately bypasses EVERYTHING below it: its own
+        // rules read the clock on every eligible event, must release even at
+        // or below the headroom floor (so the fast-exit guard would wrongly
+        // suppress them), and never use the stride/catch-up decay-debt
+        // machinery (`last_decay_tick` is mode-exclusively reinterpreted as
+        // the last-activity timestamp).
+        #[cfg(all(
+            feature = "large-cache-idle-release",
+            not(feature = "large-cache-adaptive"),
+            not(feature = "numa-aware")
+        ))]
+        if matches!(self.large_cache_mode, LargeCacheMode::IdleRelease) {
+            self.maybe_idle_release_large_cache();
+            return;
+        }
         // FAST-PATH EARLY EXIT — avoid touching the clock-read throttle at
         // all when there is provably no work to do. The decay can only ever
         // release bytes when `cached > headroom`. If the cache is at or

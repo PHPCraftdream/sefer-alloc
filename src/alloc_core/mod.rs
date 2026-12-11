@@ -34,6 +34,28 @@ pub use sefer_alloc_core::alloc_core::large_cache_mode;
 pub use sefer_alloc_core::alloc_core::large_cache_mode::LargeCacheMode;
 #[cfg(feature = "alloc-core")]
 #[cfg(feature = "alloc-decommit")]
+// The bare `policy` module re-export has no consumers under `numa-aware`: the
+// only in-crate uses of the `alloc_core::policy::...` path are
+// `global/sefer_alloc/diag.rs` (`thp_tuple_conflicts`, gated
+// `alloc-decommit` + `not(numa-aware)`) and `global/sefer_alloc/core.rs`
+// (`ThpPolicyRuntime::set`/`snapshot`, absent under `numa-aware` — the whole
+// fresh-Large advice mechanism is excluded there, same predicate as the
+// `HugePagePolicy` re-export below). Individual items keep the module used in
+// every other configuration via their own re-exports; the only configuration
+// where nothing resolves through this name is `large-cache-idle-release` +
+// `numa-aware`, so in the `pub(crate)` (non-`internals`) module that exact
+// build row trips `unused_imports` under `-D warnings` — suppressed with a
+// narrow `cfg_attr` while the re-export itself keeps its original
+// unconditional (`alloc-core` + `alloc-decommit`) gating.
+#[cfg(feature = "alloc-core")]
+#[cfg(feature = "alloc-decommit")]
+#[cfg_attr(
+    all(
+        feature = "large-cache-idle-release",
+        any(feature = "large-cache-adaptive", feature = "numa-aware"),
+    ),
+    allow(unused_imports)
+)]
 pub use sefer_alloc_core::alloc_core::policy;
 #[cfg(feature = "alloc-core")]
 #[cfg(feature = "alloc-decommit")]
