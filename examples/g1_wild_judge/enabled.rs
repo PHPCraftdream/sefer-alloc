@@ -37,6 +37,9 @@ mod tail_diag;
 #[path = "diag.rs"]
 mod diag;
 
+/// Task #388 `sefer_carve1` diagnostics (see module docs in carve_first_diag.rs).
+#[path = "carve_first_diag.rs"]
+mod carve_first_diag;
 /// Task #366 realloc-observability helpers (see module docs in realloc_diag.rs).
 #[path = "realloc_diag.rs"]
 mod realloc_diag;
@@ -262,7 +265,7 @@ pub(super) fn run_main() {
     let a: Vec<String> = std::env::args().collect();
     assert!(
         a.len() >= 4,
-        "usage: g1_wild_judge <scenario> <sefer|sefer_pool|sefer_cache512m|sefer_cache1g|sefer_cache2g|mi|sys> <seed> [scale]"
+        "usage: g1_wild_judge <scenario> <sefer|sefer_pool|sefer_cache512m|sefer_cache1g|sefer_cache2g|sefer_carve0|sefer_carve1|mi|sys> <seed> [scale]"
     );
     let arm = arm::select_arm(&a[2]);
     // P316: counter baseline BEFORE the first allocator call of the run (the
@@ -383,6 +386,9 @@ pub(super) fn run_main() {
     }
     // Task #366: passive process-wide counter window — see realloc_diag.rs.
     let realloc_counters_pre = realloc_diag::counters_now();
+    // Task #388: carve-first counter snapshot BEFORE the timer (same point
+    // as the realloc window above; oracle consumes it only for `sefer_carve1`).
+    let carve_first_pre = carve_first_diag::counters_now();
     // Task #371: passive slow-path counter snapshot right before the timer
     // (zero placeholder for mi/sys; see slow_path_diag.rs).
     let slow_path_pre = slow_path_diag::begin(arm);
@@ -479,6 +485,12 @@ pub(super) fn run_main() {
     } else {
         realloc_diag::delta_window(realloc_counters_pre)
     };
+    // Task #388: carve-first counter delta over [timer start, timer stop),
+    // then the P419 fail-closed activation oracle (small scenarios only).
+    let carve_first_delta = carve_first_diag::finish_window(carve_first_pre, arm, &a[1]);
+    // Task #388 slot repair: fail-closed requested/resolved carve-first
+    // readback gate (n/a off-feature); dies BEFORE any JSON on a mismatch.
+    carve_first_diag::readback_gate(arm);
     // Task #371: slow-path counter delta over the same window plus the
     // fail-closed activation oracle (slow_path_diag.rs).
     let slow_delta = slow_path_diag::finish(arm, &a[1], slow_path_pre);
@@ -748,6 +760,16 @@ pub(super) fn run_main() {
         "{os},\"slow_path_counters\":{}",
         slow_path_diag::counters_json(slow_delta)
     );
+    // Task #388 slot repair: build identity (`binary_mode`) and the
+    // requested/resolved carve-first readback fields, printed for EVERY arm
+    // (n/a nulls where not applicable).
+    let os = format!(
+        "{os},\"binary_mode\":\"{}\",{}",
+        carve_first_diag::BINARY_MODE,
+        carve_first_diag::readback_json(arm)
+    );
+    // Task #388: appended `carve_first_counters` object, `sefer_carve1` arm only.
+    let os = carve_first_diag::telemetry_os(os, arm, carve_first_delta);
     let (user_ms, kernel_ms, faults) = cpu_and_faults();
     // Process CPU split and page faults at the end of the run (RET-1 / WG-1 fair axis).
     let os = format!("{os},\"user_ms\":{user_ms},\"kernel_ms\":{kernel_ms},\"faults\":{faults}");

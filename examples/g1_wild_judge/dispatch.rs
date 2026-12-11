@@ -6,6 +6,8 @@ use std::alloc::{GlobalAlloc, Layout, System};
 #[cfg(all(feature = "internals", feature = "alloc-decommit"))]
 use super::arm;
 use super::arm::Arm;
+#[cfg(feature = "carve-first")]
+use super::arm::{SEFER_CARVE0, SEFER_CARVE1};
 #[cfg(all(
     feature = "internals",
     feature = "alloc-decommit",
@@ -23,6 +25,14 @@ pub(super) fn a_alloc(arm: Arm, size: usize) -> *mut u8 {
         match arm {
             Arm::Sefer => SEFER.alloc(l),
             Arm::SeferPool => SEFER_POOL.alloc(l),
+            #[cfg(feature = "carve-first")]
+            Arm::SeferCarve0 => SEFER_CARVE0.alloc(l),
+            #[cfg(feature = "carve-first")]
+            Arm::SeferCarve1 => SEFER_CARVE1.alloc(l),
+            #[cfg(not(feature = "carve-first"))]
+            Arm::SeferCarve0 | Arm::SeferCarve1 => {
+                unreachable!("carve-first arm rejected before workload")
+            }
             #[cfg(all(
                 feature = "internals",
                 feature = "alloc-decommit",
@@ -77,6 +87,14 @@ pub(super) fn a_dealloc(arm: Arm, p: *mut u8, size: usize) {
         match arm {
             Arm::Sefer => SEFER.dealloc(p, l),
             Arm::SeferPool => SEFER_POOL.dealloc(p, l),
+            #[cfg(feature = "carve-first")]
+            Arm::SeferCarve0 => SEFER_CARVE0.dealloc(p, l),
+            #[cfg(feature = "carve-first")]
+            Arm::SeferCarve1 => SEFER_CARVE1.dealloc(p, l),
+            #[cfg(not(feature = "carve-first"))]
+            Arm::SeferCarve0 | Arm::SeferCarve1 => {
+                unreachable!("carve-first arm rejected before workload")
+            }
             #[cfg(all(
                 feature = "internals",
                 feature = "alloc-decommit",
@@ -131,6 +149,14 @@ pub(super) fn a_realloc(arm: Arm, p: *mut u8, old: usize, new: usize) -> *mut u8
         match arm {
             Arm::Sefer => SEFER.realloc(p, l, new),
             Arm::SeferPool => SEFER_POOL.realloc(p, l, new),
+            #[cfg(feature = "carve-first")]
+            Arm::SeferCarve0 => SEFER_CARVE0.realloc(p, l, new),
+            #[cfg(feature = "carve-first")]
+            Arm::SeferCarve1 => SEFER_CARVE1.realloc(p, l, new),
+            #[cfg(not(feature = "carve-first"))]
+            Arm::SeferCarve0 | Arm::SeferCarve1 => {
+                unreachable!("carve-first arm rejected before workload")
+            }
             #[cfg(all(
                 feature = "internals",
                 feature = "alloc-decommit",

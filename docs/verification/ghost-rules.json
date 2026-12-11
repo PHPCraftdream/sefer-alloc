@@ -1,7 +1,32 @@
 {
   "version": 1,
-  "doc": "Ghost-checks catalog (docs/GHOST_CHECKS_PLAN.md). `protocols` \u2014 G0 inventory to invariant level; `scopes` \u2014 every atomic/ordering site in src/** and crates/**/src/** claimed by exactly one scope (scripts/ghost_inventory.mjs --check); `rules` \u2014 per-site lint rules, filled from G1 on.",
+  "doc": "Ghost-checks catalog (docs/GHOST_CHECKS_PLAN.md). `protocols` — G0 inventory to invariant level; `scopes` — every atomic/ordering site in src/** and crates/**/src/** claimed by exactly one scope (scripts/ghost_inventory.mjs --check); `rules` — per-site lint rules, filled from G1 on.",
   "protocols": [
+    {
+      "id": "P388",
+      "name": "carve-first process-level first-config-wins switch + bench diagnostics (task #388, P336)",
+      "prod": [
+        "crates/core/sefer-registry/src/registry/mod.rs::publish_carve_first",
+        "crates/core/sefer-registry/src/registry/mod.rs::carve_first_enabled",
+        "crates/core/sefer-registry/src/registry/mod.rs::carve_first_readback",
+        "crates/core/sefer-registry/src/registry/mod.rs::publish_carve_first_if_unset"
+      ],
+      "invariants": [
+        "I1 first-config-wins: the cell is a 3-state byte (UNSET/SET_FALSE/SET_TRUE); exactly one compare_exchange(UNSET, v, AcqRel, Relaxed) ever settles it (AcqRel success publishes and joins any prior winner; Relaxed failure is valid because the loser only re-enters the settled fast path) and later publications with a different value are absorbed (counted, never reconfigure)",
+        "I2 the settlement fast path reads Relaxed (publishers only need to know that SOME value settled); the miss-path query and the passive readback load Acquire so a concurrent first publication is observed coherently",
+        "I3 no allocator fast path (alloc/magazine hit) loads or branches on the flag: publication sites live ONLY on the cold TLS bind and fallback chains AND fire only after a SUCCESSFUL materialization/bind (the TLS resolvers publish after a CurrentHeap::Own bind; the fallback winning initializer publishes its chain candidate after HeapCore::new succeeded and before READY; the already-READY fallback callers publish only after a non-null heap pointer), so a failed or contending candidate settles nothing and the config whose heap actually succeeds first wins; the query site is the refill-miss route only, and the flag lives outside every heap struct (HeapCore does not grow)",
+        "I4 every CARVE_FIRST_* counter is an independent wrapping Relaxed AtomicU64 diagnostic population with no protocol reads; the increment helpers vanish without bench-internals (no non-bench statics)",
+        "I5 the DEFAULT config chains publish Some(false) via publish_carve_first_if_unset ONLY after a successful materialization/bind: an if-unset Relaxed fast-path read plus the same AcqRel/Relaxed settle CAS, with NO conflict counting — after any settle it is a no-op, so default chains can neither settle ahead of a successful explicit candidate, nor spam nor double-count conflicts; the explicit path keeps publish_carve_first's counting (same-value republication after a successful fallback resolution is an idempotent no-op)"
+      ],
+      "class": "none",
+      "loom": [],
+      "pins": [],
+      "registry": [],
+      "real_under_loom": "no Loom model: one-shot first-config-wins byte with Release/Acquire publication and Relaxed diagnostics; first-config-wins and readback are exercised by tests/p388_carve_first_flag.rs, not by a whole-runtime model",
+      "decision": "rules + integration test of first-config-wins/readback; measurement-only prototype (P336 NO-GO documented), no performance acceptance claimed",
+      "phase": "P388",
+      "reason": "Task #388 Stage 1: the publish CAS is the only cross-thread ordering site, settled only after a successful materialization/bind; the diagnostics are Relaxed-only. R1/R2 pin them; behavior (first-config-wins, conflict absorption, readback) is pinned by tests/p388_carve_first_flag.rs and the ghost-lint fixture p388_carve_first_flag"
+    },
     {
       "id": "P332",
       "name": "fresh-advice origin attribution (task #332 stage A)",
@@ -774,11 +799,11 @@
     },
     {
       "id": "P395",
-      "name": "P371 small slow-path callsite-event diagnostics (P395 \u00a75.1 L2 cursor event-rate measurement)",
+      "name": "P371 small slow-path callsite-event diagnostics (P395 §5.1 L2 cursor event-rate measurement)",
       "prod": [
         "crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small/find_segment/class_cursor.rs::pop_from_class_cursor",
         "crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small/find_segment/class_cursor.rs::batch_drain_from_class_cursor",
-        "crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small_magazine.rs::refill_class_bump_impl",
+        "crates/core/sefer-alloc-core/src/alloc_core/alloc_core_small_refill_impl.rs::refill_class_bump_impl",
         "crates/core/sefer-alloc-core/src/alloc_core/alloc_core/counters.rs::note_p371_forced_rescue",
         "src/global/sefer_alloc/realloc_diag.rs::dbg_slow_path_counters"
       ],
@@ -793,9 +818,9 @@
       "pins": [],
       "registry": [],
       "real_under_loom": "no Loom model: independent wrapping Relaxed diagnostics with no cross-word protocol; the scalar event matrix is exercised by tests/p371_slow_path_counters.rs, not by a whole-runtime model",
-      "decision": "rules + integration-test pinning of the positional counter matrix; measurement-only (P395 \u00a75.1), no performance acceptance claimed",
+      "decision": "rules + integration-test pinning of the positional counter matrix; measurement-only (P395 §5.1), no performance acceptance claimed",
       "phase": "P371",
-      "reason": "Task #371 instruments the P395 \u00a75.1 small slow-path decision points with bench-internals-only Relaxed event counters; Relaxed because the counters publish nothing and never gate allocator behavior."
+      "reason": "Task #371 instruments the P395 §5.1 small slow-path decision points with bench-internals-only Relaxed event counters; Relaxed because the counters publish nothing and never gate allocator behavior."
     }
   ],
   "scopes": [
@@ -1221,7 +1246,7 @@
         "Relaxed",
         "Release"
       ],
-      "reason": "the retained-decommit reset is exactly two owner-only Relaxed loads (presence inventory, mixed leaf pointer) plus per-slot Release clear stores (256 per-leaf slots of every promoted leaf FIRST \u2014 \u00a74.7 step 2; 4,096 tile slots SECOND \u2014 \u00a74.7 step 3); the cross-loop leaf-before-tile order is pinned by the R3 rule class-leaves/reset-leaf-before-tile-clear"
+      "reason": "the retained-decommit reset is exactly two owner-only Relaxed loads (presence inventory, mixed leaf pointer) plus per-slot Release clear stores (256 per-leaf slots of every promoted leaf FIRST — §4.7 step 2; 4,096 tile slots SECOND — §4.7 step 3); the cross-loop leaf-before-tile order is pinned by the R3 rule class-leaves/reset-leaf-before-tile-clear"
     },
     {
       "id": "P8/leaf-classes-drop",
@@ -1465,11 +1490,11 @@
         "crates/**/src/**"
       ],
       "receiver": "^(.*::)?[A-Z][A-Z0-9_]*(\\[.*\\])?$",
-      "receiver_not": "^(.*::)?(INIT_STATE|LOCK|STATE|PASSES|PAGE_SIZE_CACHE|SLAB_ADVICE_REFUSED|QUERY|NEXT_[A-Z_]+|DBG_INJECT_[A-Z_]+|DBG_HOLD_[A-Z_]+|FAIL_NEXT[A-Z_]*|FAIL_START|FAIL_WORKER|START_PAUSE|START_PAUSED|FALLBACK_VISITS|FORCE_DECAY_CLOCK_READ|EARLY_FREE|QUERY_OVERRIDE|DBG_RESERVATION_OWNER_ID_COUNTER|TOKEN_BACKING_DEATHS|LIVE_TOKEN_BLOCKS|TARGET|CONTROL_ORDINAL|CONTROL_SELECTIONS|CONTROL_PREMISE_FAILURES|CONTROL_VALID_OBSERVATIONS|CONTROL_INVALIDATED_OBSERVATIONS|CONTROL_INVALIDATED_REALLOC|CONTROL_OBSERVATION_ERRORS|CONTROL_RESIDENT_PAGES|CONTROL_SAMPLED_PAGES|CONTROL_TICKET_CURSOR|CONTROL_TICKET_LOG|LEARNING_APPLIED|LEARNING_DROPPED|STALE_POLICY_OBSERVATIONS|CONTROL_LEVEL_LOG|CADENCE_(ELIGIBLE|AGREED|RESETS|AGREE_DROPPED)|FRESH_ADVICE_(ATTEMPTS|SUBMITTED_BYTES)|REALLOC_MOVE_LEG_LARGE_DRAIN_CALLS|P371_[A-Z0-9_]+)(\\[.*\\])?$",
+      "receiver_not": "^(.*::)?(INIT_STATE|LOCK|STATE|PASSES|PAGE_SIZE_CACHE|SLAB_ADVICE_REFUSED|QUERY|NEXT_[A-Z_]+|DBG_INJECT_[A-Z_]+|DBG_HOLD_[A-Z_]+|FAIL_NEXT[A-Z_]*|FAIL_START|FAIL_WORKER|START_PAUSE|START_PAUSED|FALLBACK_VISITS|FORCE_DECAY_CLOCK_READ|EARLY_FREE|QUERY_OVERRIDE|DBG_RESERVATION_OWNER_ID_COUNTER|TOKEN_BACKING_DEATHS|LIVE_TOKEN_BLOCKS|TARGET|CONTROL_ORDINAL|CONTROL_SELECTIONS|CONTROL_PREMISE_FAILURES|CONTROL_VALID_OBSERVATIONS|CONTROL_INVALIDATED_OBSERVATIONS|CONTROL_INVALIDATED_REALLOC|CONTROL_OBSERVATION_ERRORS|CONTROL_RESIDENT_PAGES|CONTROL_SAMPLED_PAGES|CONTROL_TICKET_CURSOR|CONTROL_TICKET_LOG|LEARNING_APPLIED|LEARNING_DROPPED|STALE_POLICY_OBSERVATIONS|CONTROL_LEVEL_LOG|CADENCE_(ELIGIBLE|AGREED|RESETS|AGREE_DROPPED)|FRESH_ADVICE_(ATTEMPTS|SUBMITTED_BYTES)|REALLOC_MOVE_LEG_LARGE_DRAIN_CALLS|P371_[A-Z0-9_]+|CARVE_FIRST_[A-Z0-9_]+)(\\[.*\\])?$",
       "orderings": [
         "Relaxed"
       ],
-      "reason": "statistics / diagnostic counters: Relaxed, no protocol reads them; P332's FRESH_ADVICE_(ATTEMPTS|SUBMITTED_BYTES) and REALLOC_MOVE_LEG_LARGE_DRAIN_CALLS are excluded here because protocol P332 owns them (P332/fresh-advice-origin-counters, P332/realloc-move-leg-drain-entry-counter); task #343's STALE_POLICY_OBSERVATIONS is excluded because protocol P343 owns it (P343/stale-diagnostics)",
+      "reason": "statistics / diagnostic counters: Relaxed, no protocol reads them; P332's FRESH_ADVICE_(ATTEMPTS|SUBMITTED_BYTES) and REALLOC_MOVE_LEG_LARGE_DRAIN_CALLS are excluded here because protocol P332 owns them (P332/fresh-advice-origin-counters, P332/realloc-move-leg-drain-entry-counter); task #343's STALE_POLICY_OBSERVATIONS is excluded because protocol P343 owns it (P343/stale-diagnostics); task #388's CARVE_FIRST_[A-Z0-9_]+ flag/diagnostic sites are excluded because protocol P388 owns them (P388/carve-first-flag)",
       "exclude": [
         "crates/primitives/sefer-ghost/src/ghost/**"
       ]
@@ -1478,7 +1503,8 @@
       "id": "counter/directory-stats",
       "class": "counter",
       "files": [
-        "crates/core/sefer-alloc-core/src/alloc_core/small/**"
+        "crates/core/sefer-alloc-core/src/alloc_core/small/**",
+        "crates/core/sefer-alloc-core/src/alloc_core/alloc_core_small_refill_impl.rs"
       ],
       "receiver": "^(.*::)?directory_stats::[a-z_]+\\(\\)$",
       "ops": [
@@ -1553,7 +1579,7 @@
         "crates/platform/aligned-vmem/src/reservation.rs"
       ],
       "receiver": "mock$",
-      "reason": "false positive: mock::record(Op::Release ...) \u2014 Release is an enum variant, not an ordering"
+      "reason": "false positive: mock::record(Op::Release ...) — Release is an enum variant, not an ordering"
     },
     {
       "id": "id/region-id",
@@ -1579,7 +1605,7 @@
       "files": [
         "crates/primitives/sefer-ghost/src/ghost/**"
       ],
-      "reason": "ghost side table (checking builds only): core atomics, Release/Acquire slot publication, invisible to loom by design (plan \u00a73.1)"
+      "reason": "ghost side table (checking builds only): core atomics, Release/Acquire slot publication, invisible to loom by design (plan §3.1)"
     },
     {
       "id": "P24/thp-tuple-cell",
@@ -1706,7 +1732,8 @@
         "crates/core/sefer-alloc-core/src/alloc_core/alloc_core/counters.rs",
         "crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small/find_segment/class_cursor.rs",
         "crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small_magazine.rs",
-        "src/global/sefer_alloc/realloc_diag.rs"
+        "src/global/sefer_alloc/realloc_diag.rs",
+        "crates/core/sefer-alloc-core/src/alloc_core/alloc_core_small_refill_impl.rs"
       ],
       "receiver": "^(.*::)?P371_[A-Z0-9_]+$",
       "ops": [
@@ -1716,7 +1743,23 @@
       "orderings": [
         "Relaxed"
       ],
-      "reason": "task #371 P371 small slow-path event counters (P395 \u00a75.1): one Relaxed fetch_add per decision-graph edge at its callsite plus the passive Relaxed accessor loads; never gate allocator behavior, publish nothing, no coherent snapshot; P395 owns them so counter/statics excludes P371_*"
+      "reason": "task #371 P371 small slow-path event counters (P395 §5.1): one Relaxed fetch_add per decision-graph edge at its callsite plus the passive Relaxed accessor loads; never gate allocator behavior, publish nothing, no coherent snapshot; P395 owns them so counter/statics excludes P371_*"
+    },
+    {
+      "id": "P388/carve-first-flag",
+      "class": "protocol",
+      "protocol": "P388",
+      "files": [
+        "crates/core/sefer-registry/src/registry/mod.rs"
+      ],
+      "receiver": "^(.*::)?CARVE_FIRST_[A-Z0-9_]+(\\[.*\\])?$",
+      "orderings": [
+        "Relaxed",
+        "Acquire",
+        "Release",
+        "AcqRel"
+      ],
+      "reason": "Task #388 (P336): the process-level first-config-wins carve_first cell (Release publish CAS, Relaxed settlement fast-path read, Acquire readback/miss-path query) plus its bench-internals Relaxed wrapping diagnostic counters (attempts, issues, blocks_before_first_discovery, rescue fallbacks, rollbacks, config conflicts); the counters never gate allocator behavior and there are no non-bench statics"
     }
   ],
   "rules": [
@@ -2387,7 +2430,7 @@
         "src/**",
         "crates/**/src/**"
       ],
-      "reason": "plan \u00a73.1/\u00a74.2 R9: no ghost fields in prod structs, ghost macro arguments never write, ghost:: paths outside the macros only under a ghost cfg",
+      "reason": "plan §3.1/§4.2 R9: no ghost fields in prod structs, ghost macro arguments never write, ghost:: paths outside the macros only under a ghost cfg",
       "fixtures": "tests/ghost_lint_fixtures/r9_hygiene",
       "terms": [
         "ghost",
@@ -3569,7 +3612,7 @@
         "depot_segment_tick",
         "park_overflow"
       ],
-      "reason": "G1-K7: the overflow decay runs only on the owner's cold events \u2014 an armed class's segment refill (depot_segment_tick), an overflow park and an overflow reload made for a refill \u2014 never inside the teardown drain (flush_all_tcache / depot_reload / reload_overflow), so the drain alone empties the depot",
+      "reason": "G1-K7: the overflow decay runs only on the owner's cold events — an armed class's segment refill (depot_segment_tick), an overflow park and an overflow reload made for a refill — never inside the teardown drain (flush_all_tcache / depot_reload / reload_overflow), so the drain alone empties the depot",
       "tests": [
         "tests/g1_k7_depot_overflow.rs",
         "tests/g1_k7_depot_overflow_order.rs",
@@ -3625,7 +3668,7 @@
         "teardown",
         "tick"
       ],
-      "reason": "WB-3: the overflow fast lane counts a decay event exactly as park_overflow's depot_tick does, so it may run only where the generic overflow park runs \u2014 the own-thread free that found a full magazine (free_magazine_park) \u2014 never from the teardown drain, which must count no decay event",
+      "reason": "WB-3: the overflow fast lane counts a decay event exactly as park_overflow's depot_tick does, so it may run only where the generic overflow park runs — the own-thread free that found a full magazine (free_magazine_park) — never from the teardown drain, which must count no decay event",
       "tests": [
         "tests/wb3_depot_fast_lane_model.rs",
         "tests/g1_k7_depot_overflow.rs"
@@ -3652,7 +3695,7 @@
         "teardown",
         "refill"
       ],
-      "reason": "WB-3: the overflow fast reload counts a decay event exactly as reload_overflow_tick does, so it may run only on the refill's magazine miss (refill_magazine_miss) \u2014 never from the teardown drain (flush_all_tcache / depot_reload), so the drain alone empties the depot",
+      "reason": "WB-3: the overflow fast reload counts a decay event exactly as reload_overflow_tick does, so it may run only on the refill's magazine miss (refill_magazine_miss) — never from the teardown drain (flush_all_tcache / depot_reload), so the drain alone empties the depot",
       "tests": [
         "tests/wb3_depot_fast_lane_model.rs",
         "tests/g1_k7_depot_overflow.rs"
@@ -4687,7 +4730,7 @@
         "guarded",
         "scalar"
       ],
-      "reason": "The guarded scalar ClassLeaves::issue (free-list/nonmonotonic reissue) is one of the two fns allowed to call the same-start stale-record clear helper; the R5 rule class-leaves/issue-local-no-tile-clear forbids the helper call everywhere else, so this call-presence rule closes the loop by requiring the allowed path to retain exactly one self.clear_tile_if_this_start call \u2014 deleting it would silently drop the same-start clear while passing every atomicity inventory, since the helper call itself is a non-atomic method event.",
+      "reason": "The guarded scalar ClassLeaves::issue (free-list/nonmonotonic reissue) is one of the two fns allowed to call the same-start stale-record clear helper; the R5 rule class-leaves/issue-local-no-tile-clear forbids the helper call everywhere else, so this call-presence rule closes the loop by requiring the allowed path to retain exactly one self.clear_tile_if_this_start call — deleting it would silently drop the same-start clear while passing every atomicity inventory, since the helper call itself is a non-atomic method event.",
       "tests": [
         "tests/class_code_tile_records.rs",
         "tests/class_leaves_publication_miri.rs"
@@ -4851,7 +4894,7 @@
         "clear",
         "leaf-first"
       ],
-      "reason": "The retained-decommit reset publishes its invalidation through exactly two per-slot Release clear-store sites and two owner-only Relaxed loads (the R2 multiset of the whole reset walk): every promoted leaf's 256 class-byte slots cleared FIRST (design-note \u00a74.7 step 2), then every tile slot (4,096) SECOND (\u00a74.7 step 3). A Relaxed or missing store would let a recommitted segment serve a stale class code; tile-first would let the Acquire tile-first `encoded` reader miss the record and fall back to a stale overlaid leaf byte (the WRONG old small class) until the leaf clear landed. The cross-loop leaf-before-tile order itself is pinned by the R3 rule class-leaves/reset-leaf-before-tile-clear. No whole-array bulk clear is permitted: every clear store is an individually inventoried Release site.",
+      "reason": "The retained-decommit reset publishes its invalidation through exactly two per-slot Release clear-store sites and two owner-only Relaxed loads (the R2 multiset of the whole reset walk): every promoted leaf's 256 class-byte slots cleared FIRST (design-note §4.7 step 2), then every tile slot (4,096) SECOND (§4.7 step 3). A Relaxed or missing store would let a recommitted segment serve a stale class code; tile-first would let the Acquire tile-first `encoded` reader miss the record and fall back to a stale overlaid leaf byte (the WRONG old small class) until the leaf clear landed. The cross-loop leaf-before-tile order itself is pinned by the R3 rule class-leaves/reset-leaf-before-tile-clear. No whole-array bulk clear is permitted: every clear store is an individually inventoried Release site.",
       "tests": [
         "tests/class_code_tile_records.rs"
       ],
@@ -4905,11 +4948,11 @@
         "leaf",
         "tile",
         "before",
-        "\u00a74.7",
+        "§4.7",
         "stale",
         "leaf-first"
       ],
-      "reason": "Design-note \u00a74.7 order: step 2 (the presence walk whose per-slot Release stores clear every promoted leaf's class bytes) must dominate step 3 (the tile-record Release clears). On a prior large reissue a tile-mode start can overlay a stale < 1 KiB leaf byte at the exact tile-local start (tile-mode issue writes no leaf byte), so clearing tile records first makes the Acquire tile-first `encoded` reader miss the record and fall back to the stale leaf byte - the WRONG old small class - until the leaf clear. Leaf-clear-first keeps the reader on tile-class-or-0 for the whole walk. The R2 inventory rules do not assert cross-loop order; this R3 rule does (the presence-walk iter is the dominating anchor of the leaf clears).",
+      "reason": "Design-note §4.7 order: step 2 (the presence walk whose per-slot Release stores clear every promoted leaf's class bytes) must dominate step 3 (the tile-record Release clears). On a prior large reissue a tile-mode start can overlay a stale < 1 KiB leaf byte at the exact tile-local start (tile-mode issue writes no leaf byte), so clearing tile records first makes the Acquire tile-first `encoded` reader miss the record and fall back to the stale leaf byte - the WRONG old small class - until the leaf clear. Leaf-clear-first keeps the reader on tile-class-or-0 for the whole walk. The R2 inventory rules do not assert cross-loop order; this R3 rule does (the presence-walk iter is the dominating anchor of the leaf clears).",
       "tests": [
         "tests/class_code_tile_records.rs",
         "tests/loom_class_tile_issue_actual.rs"
@@ -9708,7 +9751,7 @@
         "miss",
         "hit"
       ],
-      "reason": "P395 \u00a75.1 scalar callsite matrix: the no-cursor fast path, the probe-miss and empty-pop Ok(None) edges into discovery (two MISS_THEN_DISCOVERY_SCALAR sites), the hit that completes the alloc with no discovery, and the Err(()) propagation with no discovery call; one Relaxed fetch_add each, never gating allocator behavior",
+      "reason": "P395 §5.1 scalar callsite matrix: the no-cursor fast path, the probe-miss and empty-pop Ok(None) edges into discovery (two MISS_THEN_DISCOVERY_SCALAR sites), the hit that completes the alloc with no discovery, and the Err(()) propagation with no discovery call; one Relaxed fetch_add each, never gating allocator behavior",
       "tests": [
         "tests/p371_slow_path_counters.rs",
         "tests/b4_class_cursor_discovery_burst.rs"
@@ -9744,7 +9787,7 @@
         "no-cursor",
         "short-refill"
       ],
-      "reason": "P395 \u00a75.1 magazine batch-drain edges: the no-cursor fast path (discovery follows in the same refill iteration) and the Err(()) short refill that returns filled with NO scan; one Relaxed fetch_add each; MAG-issue_state refills ONLY (issue_state == StateByte::MAG \u2014 the batch-API LIVE refill arm never creates a P371 magazine event or touches the window); every hit/miss EVENT accumulates in the P371MagCursorWindow u64 counts (a hit is never erased by a later cursor-present miss; the Err arm clears only the pending miss count), never through atomics",
+      "reason": "P395 §5.1 magazine batch-drain edges: the no-cursor fast path (discovery follows in the same refill iteration) and the Err(()) short refill that returns filled with NO scan; one Relaxed fetch_add each; MAG-issue_state refills ONLY (issue_state == StateByte::MAG — the batch-API LIVE refill arm never creates a P371 magazine event or touches the window); every hit/miss EVENT accumulates in the P371MagCursorWindow u64 counts (a hit is never erased by a later cursor-present miss; the Err arm clears only the pending miss count), never through atomics",
       "tests": [
         "tests/p371_slow_path_counters.rs",
         "tests/b4_class_cursor_discovery_burst.rs"
@@ -9755,7 +9798,7 @@
       "id": "p371/mag-refill-diag-inventory",
       "kind": "R2",
       "protocol": "P395",
-      "file": "crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small_magazine.rs",
+      "file": "crates/core/sefer-alloc-core/src/alloc_core/alloc_core_small_refill_impl.rs",
       "fn": "AllocCore::refill_class_bump_impl",
       "sites": [
         {
@@ -9793,7 +9836,7 @@
         "inventory",
         "discovery"
       ],
-      "reason": "P395 \u00a75.1 magazine refill edges resolved at the discovery point of the SAME refill (single unsplit refill_class_bump_impl fn; MAG-issue_state refills ONLY \u2014 issue_state == StateByte::MAG, the batch-API LIVE refill arm never creates a P371 magazine event or updates the window): each pending cohort is tallied INDEPENDENTLY at the discovery point — the fetch_add carries the ACCUMULATED pending per-cohort EVENT COUNT (a refill can be BOTH hit_followed_by_discovery and miss_then_discovery_magazine, and several cursor hits/misses precede one discovery tally) — then both pending counts clear; the pre-existing S1_REFILL_EVENTS bench tally and the pre-existing alloc-stats directory_rescue_oom_avoided tally share the fn; one Relaxed fetch_add each",
+      "reason": "P395 §5.1 magazine refill edges resolved at the discovery point of the SAME refill (single unsplit refill_class_bump_impl fn; MAG-issue_state refills ONLY — issue_state == StateByte::MAG, the batch-API LIVE refill arm never creates a P371 magazine event or updates the window): each pending cohort is tallied INDEPENDENTLY at the discovery point — the fetch_add carries the ACCUMULATED pending per-cohort EVENT COUNT (a refill can be BOTH hit_followed_by_discovery and miss_then_discovery_magazine, and several cursor hits/misses precede one discovery tally) — then both pending counts clear; the pre-existing S1_REFILL_EVENTS bench tally and the pre-existing alloc-stats directory_rescue_oom_avoided tally share the fn; one Relaxed fetch_add each",
       "tests": [
         "tests/p371_slow_path_counters.rs",
         "tests/b4_class_cursor_discovery_burst.rs"
@@ -9821,7 +9864,7 @@
         "inventory",
         "completion"
       ],
-      "reason": "P395 \u00a75.1 refill-boundary classification (MAG-issue_state refills ONLY \u2014 issue_state == StateByte::MAG; the batch-API LIVE refill arm never accumulates, so its Drop adds zero events): hits whose refill loop finished WITHOUT a later discovery tally are cursor_hit_refill_completed — the cfg(bench-internals)-gated Drop impl at the refill exit fetch_add's the ACCUMULATED pending hit count (return filled / error; the Err short-refill arm clears only the pending miss count, so hit + short-refill co-occur; pending misses without a discovery tally are discarded); one Relaxed fetch_add, never gating allocator behavior",
+      "reason": "P395 §5.1 refill-boundary classification (MAG-issue_state refills ONLY — issue_state == StateByte::MAG; the batch-API LIVE refill arm never accumulates, so its Drop adds zero events): hits whose refill loop finished WITHOUT a later discovery tally are cursor_hit_refill_completed — the cfg(bench-internals)-gated Drop impl at the refill exit fetch_add's the ACCUMULATED pending hit count (return filled / error; the Err short-refill arm clears only the pending miss count, so hit + short-refill co-occur; pending misses without a discovery tally are discarded); one Relaxed fetch_add, never gating allocator behavior",
       "tests": [
         "tests/p371_slow_path_counters.rs",
         "tests/b4_class_cursor_discovery_burst.rs"
@@ -9850,7 +9893,7 @@
         "fetch_add",
         "Relaxed"
       ],
-      "reason": "P395 \u00a75.1 forced-rescue counter: the production direct find_segment_with_free_forced callers (alloc_small, alloc_small_with_virgin, the magazine refill rescue arm) bump this cfg(bench-internals)-gated helper so the rescue impl calls stay OUTSIDE the counted B4_FIND_SEGMENT_CALLS wrapper; the directory_diag test hook never reaches it; one Relaxed fetch_add",
+      "reason": "P395 §5.1 forced-rescue counter: the production direct find_segment_with_free_forced callers (alloc_small, alloc_small_with_virgin, the magazine refill rescue arm) bump this cfg(bench-internals)-gated helper so the rescue impl calls stay OUTSIDE the counted B4_FIND_SEGMENT_CALLS wrapper; the directory_diag test hook never reaches it; one Relaxed fetch_add",
       "tests": [
         "tests/p371_slow_path_counters.rs"
       ],
@@ -9967,6 +10010,324 @@
         "tests/p371_slow_path_counters.rs"
       ],
       "fixtures": "tests/ghost_lint_fixtures/p371_slow_path_accessor"
+    },
+    {
+      "id": "p388/first-config-publish",
+      "kind": "R2",
+      "protocol": "P388",
+      "file": "crates/core/sefer-registry/src/registry/mod.rs",
+      "fn": "publish_carve_first",
+      "sites": [
+        {
+          "name": "load",
+          "receiver": "^(.*::)?CARVE_FIRST_FLAG$",
+          "orderings": [
+            "Relaxed"
+          ]
+        },
+        {
+          "name": "compare_exchange",
+          "receiver": "^(.*::)?CARVE_FIRST_FLAG$",
+          "orderings": [
+            "AcqRel",
+            "Relaxed"
+          ]
+        },
+        {
+          "name": "load",
+          "receiver": "^(.*::)?CARVE_FIRST_FLAG$",
+          "orderings": [
+            "Relaxed"
+          ]
+        },
+        {
+          "name": "fetch_add",
+          "receiver": "^(.*::)?CARVE_FIRST_CONFIG_CONFLICTS$",
+          "orderings": [
+            "Relaxed"
+          ]
+        },
+        {
+          "name": "fetch_add",
+          "receiver": "^(.*::)?CARVE_FIRST_CONFIG_CONFLICTS$",
+          "orderings": [
+            "Relaxed"
+          ]
+        }
+      ],
+      "terms": [
+        "task-388",
+        "ghost",
+        "scope"
+      ],
+      "reason": "R2 ordered-op inventory of publish_carve_first: exactly two Relaxed CARVE_FIRST_FLAG loads (the settled fast path and the bench conflict read), one compare_exchange(UNSET, v, AcqRel success, Relaxed failure) settle, and exactly two Relaxed CARVE_FIRST_CONFIG_CONFLICTS fetch_adds (one in the settled fast-path branch, one in the losing-CAS branch); a Relaxed-success CAS, a weakened load or a missing/duplicated accounting site must turn red",
+      "tests": [
+        "tests/p388_carve_first_flag.rs"
+      ],
+      "fixtures": "tests/ghost_lint_fixtures/p388_carve_first_flag"
+    },
+    {
+      "id": "p388/default-false-if-unset",
+      "kind": "R2",
+      "protocol": "P388",
+      "file": "crates/core/sefer-registry/src/registry/mod.rs",
+      "fn": "publish_carve_first_if_unset",
+      "sites": [
+        {
+          "name": "load",
+          "receiver": "^(.*::)?CARVE_FIRST_FLAG$",
+          "orderings": [
+            "Relaxed"
+          ]
+        },
+        {
+          "name": "compare_exchange",
+          "receiver": "^(.*::)?CARVE_FIRST_FLAG$",
+          "orderings": [
+            "AcqRel",
+            "Relaxed"
+          ]
+        }
+      ],
+      "terms": [
+        "default",
+        "if-unset",
+        "readback",
+        "relaxed"
+      ],
+      "reason": "I5: the DEFAULT config chains publish only while the cell is unset (Relaxed fast-path read, then the same AcqRel-success/Relaxed-failure settle CAS) and count NOTHING — after any settle the helper is a no-op, so default chains can neither spam nor double-count first-config conflicts; a Relaxed-CAS mutant must turn red",
+      "tests": [
+        "tests/p388_carve_first_flag.rs"
+      ],
+      "fixtures": "tests/ghost_lint_fixtures/p388_default_false_if_unset"
+    },
+    {
+      "id": "p388/miss-path-query",
+      "kind": "R2",
+      "protocol": "P388",
+      "file": "crates/core/sefer-registry/src/registry/mod.rs",
+      "fn": "carve_first_enabled",
+      "sites": [
+        {
+          "name": "load",
+          "receiver": "^(.*::)?CARVE_FIRST_FLAG$",
+          "orderings": [
+            "Acquire"
+          ]
+        }
+      ],
+      "terms": [
+        "task-388",
+        "ghost",
+        "scope"
+      ],
+      "reason": "I2: the refill-miss query loads Acquire so the winner's Release publication is observed coherently; a Relaxed-load mutant must turn red",
+      "tests": [
+        "tests/p388_carve_first_flag.rs"
+      ],
+      "fixtures": "tests/ghost_lint_fixtures/p388_miss_path_query"
+    },
+    {
+      "id": "p388/passive-readback",
+      "kind": "R2",
+      "protocol": "P388",
+      "file": "crates/core/sefer-registry/src/registry/mod.rs",
+      "fn": "carve_first_readback",
+      "sites": [
+        {
+          "name": "load",
+          "receiver": "^(.*::)?CARVE_FIRST_FLAG$",
+          "orderings": [
+            "Acquire"
+          ]
+        }
+      ],
+      "terms": [
+        "task-388",
+        "ghost",
+        "scope"
+      ],
+      "reason": "I2: the passive judge/test readback loads Acquire for the same publication-coherence reason; a Relaxed-load mutant must turn red",
+      "tests": [
+        "tests/p388_carve_first_flag.rs"
+      ],
+      "fixtures": "tests/ghost_lint_fixtures/p388_passive_readback"
+    },
+    {
+      "id": "p388/counter-attempt",
+      "kind": "R2",
+      "protocol": "P388",
+      "file": "crates/core/sefer-registry/src/registry/mod.rs",
+      "fn": "note_attempt",
+      "cfg": "feature\\s*=\\s*\"carve-first\"\\s*,\\s*feature\\s*=\\s*\"bench-internals\"",
+      "sites": [
+        {
+          "name": "fetch_add",
+          "receiver": "^(.*::)?CARVE_FIRST_ATTEMPTS$",
+          "orderings": [
+            "Relaxed"
+          ]
+        }
+      ],
+      "terms": [
+        "task-388",
+        "ghost",
+        "scope"
+      ],
+      "reason": "I4: the bench-internals note_attempt twin does exactly one Relaxed CARVE_FIRST_ATTEMPTS fetch_add per carve attempt (the cfg selector isolates it from the no-op stub twin, which has no events); a weakened or extra RMW must turn red",
+      "tests": [
+        "tests/p388_carve_first_flag.rs"
+      ],
+      "fixtures": "tests/ghost_lint_fixtures/p388_counter_attempt"
+    },
+    {
+      "id": "p388/counter-issue",
+      "kind": "R2",
+      "protocol": "P388",
+      "file": "crates/core/sefer-registry/src/registry/mod.rs",
+      "fn": "note_issue",
+      "cfg": "feature\\s*=\\s*\"carve-first\"\\s*,\\s*feature\\s*=\\s*\"bench-internals\"",
+      "sites": [
+        {
+          "name": "fetch_add",
+          "receiver": "^(.*::)?CARVE_FIRST_ISSUES$",
+          "orderings": [
+            "Relaxed"
+          ]
+        },
+        {
+          "name": "fetch_add",
+          "receiver": "^(.*::)?CARVE_FIRST_BLOCKS_BEFORE_FIRST_DISCOVERY$",
+          "orderings": [
+            "Relaxed"
+          ]
+        }
+      ],
+      "terms": [
+        "task-388",
+        "ghost",
+        "scope"
+      ],
+      "reason": "I4: the bench-internals note_issue twin is one Relaxed CARVE_FIRST_ISSUES fetch_add plus the Relaxed CARVE_FIRST_BLOCKS_BEFORE_FIRST_DISCOVERY payload fetch_add (the latter under the blocks != 0 guard), nothing else; a weakened, guarded-away or extra RMW must turn red",
+      "tests": [
+        "tests/p388_carve_first_flag.rs"
+      ],
+      "fixtures": "tests/ghost_lint_fixtures/p388_counter_issue"
+    },
+    {
+      "id": "p388/counter-rescue-fallback",
+      "kind": "R2",
+      "protocol": "P388",
+      "file": "crates/core/sefer-registry/src/registry/mod.rs",
+      "fn": "note_rescue_fallback",
+      "cfg": "feature\\s*=\\s*\"carve-first\"\\s*,\\s*feature\\s*=\\s*\"bench-internals\"",
+      "sites": [
+        {
+          "name": "fetch_add",
+          "receiver": "^(.*::)?CARVE_FIRST_RESCUE_FALLBACKS$",
+          "orderings": [
+            "Relaxed"
+          ]
+        }
+      ],
+      "terms": [
+        "task-388",
+        "ghost",
+        "scope"
+      ],
+      "reason": "I4: the bench-internals note_rescue_fallback twin does exactly one Relaxed CARVE_FIRST_RESCUE_FALLBACKS fetch_add per forced rescue; a weakened or extra RMW must turn red",
+      "tests": [
+        "tests/p388_carve_first_flag.rs"
+      ],
+      "fixtures": "tests/ghost_lint_fixtures/p388_counter_rescue_fallback"
+    },
+    {
+      "id": "p388/counter-rollback",
+      "kind": "R2",
+      "protocol": "P388",
+      "file": "crates/core/sefer-registry/src/registry/mod.rs",
+      "fn": "note_rollback",
+      "cfg": "feature\\s*=\\s*\"carve-first\"\\s*,\\s*feature\\s*=\\s*\"bench-internals\"",
+      "sites": [
+        {
+          "name": "fetch_add",
+          "receiver": "^(.*::)?CARVE_FIRST_ROLLBACKS$",
+          "orderings": [
+            "Relaxed"
+          ]
+        }
+      ],
+      "terms": [
+        "task-388",
+        "ghost",
+        "scope"
+      ],
+      "reason": "I4: the bench-internals note_rollback twin does exactly one Relaxed CARVE_FIRST_ROLLBACKS fetch_add per rollback; a weakened or extra RMW must turn red",
+      "tests": [
+        "tests/p388_carve_first_flag.rs"
+      ],
+      "fixtures": "tests/ghost_lint_fixtures/p388_counter_rollback"
+    },
+    {
+      "id": "p388/counter-snapshot",
+      "kind": "R2",
+      "protocol": "P388",
+      "file": "crates/core/sefer-registry/src/registry/mod.rs",
+      "fn": "dbg_counter_snapshot",
+      "sites": [
+        {
+          "name": "load",
+          "receiver": "^(.*::)?CARVE_FIRST_ATTEMPTS$",
+          "orderings": [
+            "Relaxed"
+          ]
+        },
+        {
+          "name": "load",
+          "receiver": "^(.*::)?CARVE_FIRST_ISSUES$",
+          "orderings": [
+            "Relaxed"
+          ]
+        },
+        {
+          "name": "load",
+          "receiver": "^(.*::)?CARVE_FIRST_BLOCKS_BEFORE_FIRST_DISCOVERY$",
+          "orderings": [
+            "Relaxed"
+          ]
+        },
+        {
+          "name": "load",
+          "receiver": "^(.*::)?CARVE_FIRST_RESCUE_FALLBACKS$",
+          "orderings": [
+            "Relaxed"
+          ]
+        },
+        {
+          "name": "load",
+          "receiver": "^(.*::)?CARVE_FIRST_ROLLBACKS$",
+          "orderings": [
+            "Relaxed"
+          ]
+        },
+        {
+          "name": "load",
+          "receiver": "^(.*::)?CARVE_FIRST_CONFIG_CONFLICTS$",
+          "orderings": [
+            "Relaxed"
+          ]
+        }
+      ],
+      "terms": [
+        "task-388",
+        "ghost",
+        "scope"
+      ],
+      "reason": "I4: the passive judge/test snapshot is six Relaxed loads, co-located in the P388 scope's file so no diagnostic site escapes the scope",
+      "tests": [
+        "tests/p388_carve_first_flag.rs"
+      ],
+      "fixtures": "tests/ghost_lint_fixtures/p388_counter_snapshot"
     }
   ],
   "test_fn": "^dbg_|_for_tests?$|^count_for_test$|^mixed_count$",

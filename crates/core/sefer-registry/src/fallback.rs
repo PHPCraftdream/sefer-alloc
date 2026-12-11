@@ -171,7 +171,11 @@ static LOCK: AtomicBool = AtomicBool::new(false);
 #[must_use]
 #[cfg(feature = "alloc-decommit")]
 pub(crate) fn heap_ptr() -> *mut HeapCore {
-    heap_ptr_impl(FallbackInitContext { config: None })
+    heap_ptr_impl(FallbackInitContext {
+        config: None,
+        #[cfg(feature = "carve-first")]
+        carve_candidate: None,
+    })
 }
 
 #[must_use]
@@ -180,10 +184,24 @@ pub(crate) fn heap_ptr() -> *mut HeapCore {
     heap_ptr_impl(FallbackInitContext::default())
 }
 
-#[cfg(feature = "alloc-decommit")]
+/// Pre-#388 config-chain entry (VERBATIM), used only by the `not(carve-first)`
+/// `with_heap_config` body so the default-linked `.text` is unchanged.
+#[cfg(all(feature = "alloc-decommit", not(feature = "carve-first")))]
 fn heap_ptr_with_config(config: crate::alloc_core::LargeCacheConfig) -> *mut HeapCore {
     heap_ptr_impl(FallbackInitContext {
         config: Some(config),
+    })
+}
+
+/// Task #388 (P336): carve-first default-chain entry — identical to
+/// [`heap_ptr_with_config`] plus the `carve_candidate: Some(false)` marker:
+/// the winning cold materialisation settles the default FALSE (via the
+/// if-unset helper, never counted) ONLY after the `HeapCore` succeeded.
+#[cfg(all(feature = "alloc-decommit", feature = "carve-first"))]
+fn heap_ptr_with_config_default(config: crate::alloc_core::LargeCacheConfig) -> *mut HeapCore {
+    heap_ptr_impl(FallbackInitContext {
+        config: Some(config),
+        carve_candidate: Some(false),
     })
 }
 
@@ -191,6 +209,17 @@ fn heap_ptr_with_config(config: crate::alloc_core::LargeCacheConfig) -> *mut Hea
 struct FallbackInitContext {
     #[cfg(feature = "alloc-decommit")]
     config: Option<crate::alloc_core::LargeCacheConfig>,
+    /// Task #388 (P336): the config-chain's `carve_first` publication CANDIDATE
+    /// (`Some(false)` for the default `new()`/`with_config()` chains,
+    /// `Some(explicit)` for the `SeferConfig` chains, `None` for the
+    /// config-less probes). The winning initializer publishes it ONLY after
+    /// `HeapCore::new_with_config` SUCCEEDED and before READY — a failed or
+    /// contending candidate publishes nothing, so the config whose heap
+    /// materialization actually succeeds first settles the process-level
+    /// first-config-wins cell. The already-READY fast path publishes through
+    /// the caller (only after a non-null heap pointer).
+    #[cfg(all(feature = "alloc-decommit", feature = "carve-first"))]
+    carve_candidate: Option<bool>,
 }
 
 fn heap_ptr_impl(_context: FallbackInitContext) -> *mut HeapCore {
@@ -281,6 +310,22 @@ fn heap_ptr_impl(_context: FallbackInitContext) -> *mut HeapCore {
                     HeapCore::new(crate::alloc_core::segment_header::OWNER_ID_FALLBACK)
                 }
             };
+            // Task #388 (P336): the winning initializer settles the chain's
+            // `carve_candidate` (Some(false) for the default
+            // `new()`/`with_config()` chains, Some(explicit) for the
+            // `SeferConfig` chains) ONLY after a SUCCESSFUL `HeapCore`
+            // materialisation and BEFORE the READY publish — a failed (OOM)
+            // or contending candidate publishes nothing, so the config whose
+            // heap actually succeeds first settles the process-level
+            // first-config-wins cell. If-unset helper: a racing loser (or
+            // the caller's post-non-null publication of the same candidate)
+            // never double-counts; the explicit candidate during initial
+            // construction is published by THIS winner, so a default false
+            // can never race ahead of it.
+            #[cfg(all(feature = "alloc-decommit", feature = "carve-first"))]
+            if let (true, Some(candidate)) = (new_heap.is_some(), _context.carve_candidate) {
+                crate::registry::carve_first_flag::publish_carve_first_if_unset(candidate);
+            }
             match new_heap {
                 Some(hc) => {
                     // SAFETY: we won the init race (the Initializing state); no
@@ -407,7 +452,11 @@ where
 
 /// Initialise with the requesting allocator's policy. A later incompatible
 /// request keeps the first policy and increments a diagnostic counter.
-#[cfg(feature = "alloc-decommit")]
+///
+/// Pre-#388 body, VERBATIM, under `not(carve-first)` so the default-linked
+/// `.text` is byte-identical (the carve-first feature has its own cfg-split
+/// sibling below; NO shared/extracted body exists between the two).
+#[cfg(all(feature = "alloc-decommit", not(feature = "carve-first")))]
 #[doc(hidden)]
 pub fn with_heap_config<F, R>(config: crate::alloc_core::LargeCacheConfig, f: F) -> Option<R>
 where
@@ -417,6 +466,38 @@ where
     if heap.is_null() {
         return None;
     }
+    let _guard = LockGuard::acquire()?;
+    // SAFETY: READY published the process-lifetime heap and the fallback
+    // lock grants exclusive access for both policy comparison and `f`.
+    let heap = unsafe { &mut *heap };
+    if !heap.live_config_matches(&config) {
+        CONFIG_CONFLICTS.fetch_add(1, Ordering::Relaxed);
+    }
+    Some(f(heap))
+}
+
+/// Task #388 (P336): carve-first sibling of the body above — SAME body plus
+/// the default `carve_candidate: Some(false)`, settled ONLY after a
+/// successful fallback resolution: the winning cold initializer publishes it
+/// (after `HeapCore` succeeded, before READY); on an ALREADY-READY fallback
+/// this entry publishes it only after a non-null heap pointer
+/// (`publish_carve_first_if_unset` — a no-op that never counts a conflict
+/// after any settle). The alloc/magazine-hit fast path never touches the
+/// flag.
+#[cfg(all(feature = "alloc-decommit", feature = "carve-first"))]
+#[doc(hidden)]
+pub fn with_heap_config<F, R>(config: crate::alloc_core::LargeCacheConfig, f: F) -> Option<R>
+where
+    F: FnOnce(&mut HeapCore) -> R,
+{
+    let heap = heap_ptr_with_config_default(config);
+    if heap.is_null() {
+        return None;
+    }
+    // Successful fallback resolution (fresh materialisation was settled by
+    // the winning initializer; this covers the ALREADY-READY fast path):
+    // settle the default candidate now.
+    crate::registry::carve_first_flag::publish_carve_first_if_unset(false);
     let _guard = LockGuard::acquire()?;
     // SAFETY: READY published the process-lifetime heap and the fallback
     // lock grants exclusive access for both policy comparison and `f`.
@@ -870,4 +951,47 @@ pub fn dbg_set_hold_fallback_init(on: bool) {
 #[must_use]
 pub fn dbg_fallback_init_wait_yields() -> u64 {
     DBG_FALLBACK_INIT_WAIT_YIELDS.load(Ordering::Relaxed)
+}
+
+/// Task #388 (P336): carve-first sibling of [`with_heap_config`] — carries
+/// the EXPLICIT `carve_first` candidate (`carve_candidate: Some(explicit)`)
+/// through the fallback chain: the winning cold initializer settles it after
+/// a successful `HeapCore` materialization and before READY (so an explicit
+/// candidate during initial construction is published by the winner itself,
+/// and a default false can never race ahead of it), and on an ALREADY-READY
+/// fallback this entry settles it here ONLY after a non-null heap pointer
+/// (`publish_carve_first` — a conflicting settled value is absorbed and
+/// counted, never reconfigured; the same value is an idempotent no-op). The
+/// fallback materialisation itself, its policy comparison and its conflict
+/// counter are untouched.
+#[cfg(all(feature = "alloc-decommit", feature = "carve-first"))]
+#[doc(hidden)]
+pub fn with_heap_config_carve<F, R>(
+    config: crate::alloc_core::LargeCacheConfig,
+    carve_first: bool,
+    f: F,
+) -> Option<R>
+where
+    F: FnOnce(&mut HeapCore) -> R,
+{
+    let heap = heap_ptr_impl(FallbackInitContext {
+        config: Some(config),
+        carve_candidate: Some(carve_first),
+    });
+    if heap.is_null() {
+        return None;
+    }
+    // Successful fallback resolution (fresh materialisation was settled by
+    // the winning initializer; this covers the ALREADY-READY fast path).
+    // Same-value republication is an idempotent no-op; a conflicting settled
+    // value is absorbed and counted, never reconfigured.
+    crate::registry::carve_first_flag::publish_carve_first(carve_first);
+    let _guard = LockGuard::acquire()?;
+    // SAFETY: READY published the process-lifetime heap and the fallback
+    // lock grants exclusive access for both policy comparison and `f`.
+    let heap = unsafe { &mut *heap };
+    if !heap.live_config_matches(&config) {
+        CONFIG_CONFLICTS.fetch_add(1, Ordering::Relaxed);
+    }
+    Some(f(heap))
 }

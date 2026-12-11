@@ -865,12 +865,14 @@ safe protocol and re-export layer over `proc-memstat`.
 | [`crates/core/sefer-alloc-core/src/alloc_core/alloc_core/mem/mem_impl.rs`](crates/core/sefer-alloc-core/src/alloc_core/alloc_core/mem/mem_impl.rs) | 15 | `dealloc` / `realloc` — `unsafe fn` boundaries (caller-pointer contract); plus `dealloc_at_base` (the shared `kind_at`-onward tail both `dealloc` and the non-fastbin `dealloc_with_base` call) and `dealloc_with_base` itself (xxs-r5-01c: already-proven-`base` sibling entry, non-fastbin only) Direct header and state accesses for block classification and free. |
 | [`crates/core/sefer-alloc-core/src/alloc_core/alloc_core/mem/realloc_fastpath.rs`](crates/core/sefer-alloc-core/src/alloc_core/alloc_core/mem/realloc_fastpath.rs) | 13 | Direct owner-root metadata reads and writes, including Large in-place grow. |
 | [`crates/core/sefer-alloc-core/src/alloc_core/alloc_core/sidecar_drain.rs`](crates/core/sefer-alloc-core/src/alloc_core/alloc_core/sidecar_drain.rs) | 8 | Raw metadata inspection and owner-side reclaim/retirement after routed publication. |
+| [`crates/core/sefer-alloc-core/src/alloc_core/alloc_core_small_refill_impl.rs`](crates/core/sefer-alloc-core/src/alloc_core/alloc_core_small_refill_impl.rs) | 3 | Task #388: the shared small-segment refill loop — facade-removal crate unsafe accessor plus the two LIVE/MAG publication-contract refill fns (file lives in `alloc_core/`; module path unchanged). |
 | [`crates/core/sefer-alloc-core/src/alloc_core/config/continuation_bounds.rs`](crates/core/sefer-alloc-core/src/alloc_core/config/continuation_bounds.rs) | 1 | Adapts the canonical segment continuation geometry for alloc-core callers. |
 | [`crates/core/sefer-alloc-core/src/alloc_core/large/alloc_core_large.rs`](crates/core/sefer-alloc-core/src/alloc_core/large/alloc_core_large.rs) | 10 | Large allocation, validation and reclaim, including direct cached-header access and fresh terminal initialization before payload issue. |
 | [`crates/core/sefer-alloc-core/src/alloc_core/large/alloc_core_large_cache.rs`](crates/core/sefer-alloc-core/src/alloc_core/large/alloc_core_large_cache.rs) | 6 | Internal call-site blocks into `deref_large_cache_extension[_mut]` in `large_cache_scan_bound` / `large_cache_slot_get` / `large_cache_slot_take` / `large_cache_slot_set` / `large_cache_occ_words` / `dbg_large_cache_extended_slot_sizes` (R14-1, task #286; J14 moved the free-slot search onto the occupancy words and added the active-bound and high-word reads) |
 | [`crates/core/sefer-alloc-core/src/alloc_core/large/alloc_core_large_cache_eviction.rs`](crates/core/sefer-alloc-core/src/alloc_core/large/alloc_core_large_cache_eviction.rs) | 4 | Cached Large metadata observation and exclusive eviction access. |
 | [`crates/core/sefer-alloc-core/src/alloc_core/large/large_cache_adaptive.rs`](crates/core/sefer-alloc-core/src/alloc_core/large/large_cache_adaptive.rs) | 2 | J14 (`large-cache-adaptive`): `adaptive_ext` / `adaptive_ref` — the two call-site blocks into `deref_large_cache_extension[_mut]` through which every learned-retention hook reaches the sidecar state |
 | [`crates/core/sefer-alloc-core/src/alloc_core/large/reservation_hooks.rs`](crates/core/sefer-alloc-core/src/alloc_core/large/reservation_hooks.rs) | 1 | Test-only raw large allocation boundary. |
+| [`crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small/alloc_core_small_carve_first.rs`](crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small/alloc_core_small_carve_first.rs) | 4 | Task #388: the cfg(carve-first) Stage-0 probe — scoped SegmentMeta head/virgin reads and one carve boundary block under the documented owner-root contracts. |
 | [`crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small/alloc_core_small_impl.rs`](crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small/alloc_core_small_impl.rs) | 14 | Small allocation metadata and state-array access during freelist and bump issue. |
 | [`crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small/dealloc.rs`](crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small/dealloc.rs) | 2 | Small free state transition and test-only issue-state probe. |
 | [`crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small/directory.rs`](crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small/directory.rs) | 6 | `maybe_materialize_directory` / `directory` / `directory_mut` — internal call-site blocks into `sidecar::deref[_mut]` (R14-9, task #294) Direct header reads for directory node and class synchronization. |
@@ -881,7 +883,7 @@ safe protocol and re-export layer over `proc-memstat`.
 | [`crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small/find_segment/scan_directory.rs`](crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small/find_segment/scan_directory.rs) | 1 | `scan_directory_candidates` — calls the `unsafe fn`s `os::read_directory_node_bucket` / `os::read_directory_class_words` (R17-2, task #319) and reads only the initialised, high-water-bounded prefix of the by-value word copy (P265, task #229). |
 | [`crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small/reserve.rs`](crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small/reserve.rs) | 5 | Small reservation metadata access, including terminal initialization before any block is issued or either word is exposed. |
 | [`crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small_diag.rs`](crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small_diag.rs) | 9 | `dbg_corrupt_freelist_head_next` / `dbg_drain_freelist_batch` / `dbg_state_bytes_for` / `dbg_payload_start_for` — `unsafe fn` declarations (the two former bitmap-dump hooks were removed with the B4 dead bitmaps; `dbg_state_bytes_for` is the state-byte successor) Direct Small metadata and state-array probes. |
-| [`crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small_magazine.rs`](crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small_magazine.rs) | 8 | `flush_class` test boundary and `flush_class_internal` crate-private production implementation; both are `unsafe fn` boundaries with caller-pointer contracts. Direct refill/flush metadata and state updates. Task #371 adds the same facade-removal attribute on the single `refill_class_bump_impl` refill fn (no diagnostic split; the P371 window state is cfg `bench-internals`-only). |
+| [`crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small_magazine.rs`](crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small_magazine.rs) | 7 | `flush_class` test boundary and `flush_class_internal` crate-private production implementation; both are `unsafe fn` boundaries with caller-pointer contracts. Direct refill/flush metadata and state updates. Task #371 adds the same facade-removal attribute on the single `refill_class_bump_impl` refill fn (no diagnostic split; the P371 window state is cfg `bench-internals`-only). Task #388 moves `refill_class_bump_impl` (and its attribute) verbatim into `alloc_core_small_refill_impl.rs`. |
 | [`crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small_pool/alloc_core_small_pool_impl.rs`](crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small_pool/alloc_core_small_pool_impl.rs) | 28 | Small pool and reclaim metadata, including exclusive link repair and mapped neighbor access. |
 | [`crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small_pool/adaptive.rs`](crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small_pool/adaptive.rs) | 1 | Adaptive small-pool metadata and policy; scoped unsafe access. |
 | [`crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small_pool/decommit.rs`](crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small_pool/decommit.rs) | 3 | `dbg_force_decommit_retain_for` (R29-8, task #439, gated `bench-internals`) — `unsafe fn` boundary: decommits a caller-pointer's segment payload via `decommit_empty_segment_impl` with NO `live_count` check, so the `live_count == 0` precondition lives in the `# Safety` contract, not the body Direct mapped decommit-status probe. Task #256 follow-up: the §4.7 retained-leg call to the now-`unsafe fn` `SegmentTable::reset_small_sidecar_for_decommit` carries a localized `#[allow(unsafe_code)]` + `// SAFETY:` proof (hook owner-root / live base / `live_count == 0`). |
@@ -889,6 +891,7 @@ safe protocol and re-export layer over `proc-memstat`.
 | [`crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small_reclaim.rs`](crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small_reclaim.rs) | 1 | Owner-side reclaim of a detached Small sidecar record. |
 | [`crates/core/sefer-registry/src/proofs/depot_overflow_proofs.rs`](crates/core/sefer-registry/src/proofs/depot_overflow_proofs.rs) | 3 | Kani-only overflow ring and fast park/reload equivalence harnesses. |
 | [`crates/core/sefer-registry/src/registry/heap_core/alloc/batch.rs`](crates/core/sefer-registry/src/registry/heap_core/alloc/batch.rs) | 1 | Class allocation under the derived-class contract. |
+| [`crates/core/sefer-registry/src/registry/heap_core/alloc/carve_first.rs`](crates/core/sefer-registry/src/registry/heap_core/alloc/carve_first.rs) | 6 | Task #388: the cfg(carve-first) MAG refill arms — each tagged refill publication under the LIVE/MAG publication contract. |
 | [`crates/core/sefer-registry/src/registry/heap_core/alloc/hot.rs`](crates/core/sefer-registry/src/registry/heap_core/alloc/hot.rs) | 7 | Owner state-byte transitions on magazine issue and refill; scoped class allocation, refill calls, large metadata access, and large allocation. |
 | [`crates/core/sefer-registry/src/registry/heap_core/core.rs`](crates/core/sefer-registry/src/registry/heap_core/core.rs) | 4 | Owner-aware `AllocCore` construction under the caller-lease contract, by value (`new`, `new_with_config`) and in place (`init_in`, `init_in_with_config`). |
 | [`crates/core/sefer-registry/src/registry/heap_core/diag/diag_probes.rs`](crates/core/sefer-registry/src/registry/heap_core/diag/diag_probes.rs) | 8 | `dbg_dealloc_own_thread_with_base` (R23-3, task #372, gated `bench-internals`) / `dbg_flush_class_only` (R28-1, task #430, gated `bench-internals`) / `dbg_clear_magazine_on_hit` (R29-10, task #441, gated `bench-internals`) — `unsafe fn` boundaries (delegation to the unsafe producer / documented raw-pointer contract) — plus the R29-3 `dbg_decomp_decommit_payload`/`dbg_decomp_recommit_payload` (R31-6, task #469) delegations (gated `bench-internals`); see the R24-6/R25-1 note below the table. (`dbg_decomp_release`'s delegation is `unsafe fn` again as of R31-15/task #486 — forwards the identical `# Safety` contract; see the `alloc_core_small_pool/decomp_hooks.rs` row above for why.) Plus two task #504 (F11 step 2) delegations, `dbg_decomp_win_commit_only`/`dbg_decomp_win_release_only` (gated `bench-internals`), forwarding their identical `# Safety` contracts from the `alloc_core_small_pool/decomp_hooks.rs` originals. |
@@ -1668,7 +1671,7 @@ acceptance; the historical throughput tables above are not a fresh GO verdict.
 ## Verification evidence
 
 This is a verification-first project, but the terminal-sidecar snapshot still
-needs its acceptance run. The present tree contains **544 integration test files**,
+needs its acceptance run. The present tree contains **551 integration test files**,
 **113 example binaries**, **35 benches**, and **29 root Loom models**
 in `tests/`, plus two member-crate
 real-type suites; **3 libFuzzer targets** in `fuzz/`
@@ -1678,7 +1681,7 @@ and support modules. Nested helpers and fixtures are not separate integration ta
 
 | Tool | What it proves | Where in repo |
 |---|---|---|
-| Unit / integration tests | Construction, edge cases, end-to-end behaviour | `tests/*.rs` (544 files) |
+| Unit / integration tests | Construction, edge cases, end-to-end behaviour | `tests/*.rs` (551 files) |
 | Examples | Executable soak, burn-in, RSS, and macro verification harnesses | `examples/*.rs` (113 files) |
 | Benches | Reproducible performance and gate harnesses | `benches/*.rs` (35 files) |
 | `proptest` differential | Op-stream agreement with a reference model (M1–M4) | `tests/alloc_core_differential.rs`, `tests/differential.rs` |
@@ -1743,12 +1746,13 @@ The full safety stack and the relationship between layers is documented in
 | `exact-object-proto` | `alloc-global + std` | Opt-in prototype (Ph1b): exact System object + out-of-object descriptor for narrow requests | off; **NOT in `production`**; `--all-features` pulls it | Prototype only, not promoted; not application API. |
 | `page-map-diag` | `alloc-core` | Diagnostic-only per-page class bookkeeping (`PageMap` write sites); the load-bearing test oracle for the §13 dealloc-layout-class regression gates | off; **NOT in `production`**; `--all-features` pulls it | Diagnostic/test-only, not application API. The `PageMap` bytes are unconditional in every build (layout never shifts); with it OFF the carve/reset hot paths save the class read/write and `dbg_page_map_class_for` is not meaningful. |
 | `virgin-zero-skip` | `alloc-decommit` | Skips `alloc_zeroed`'s explicit zero pass for genuinely first-touch ("virgin") small-carve blocks, which the OS already zero-fills; reused blocks are always zeroed explicitly as before | off; **NOT in `production`** (promotion is a separate, explicit decision); `--all-features` pulls it | Requires `alloc-decommit`; withheld unconditionally under miri; design-verified CONDITIONAL GO twice — the realised win is not re-measured in this README. |
+| `carve-first` | `alloc-global + alloc-decommit + fastbin` | Opt-in **carve-first small-segment magazine refill** prototype (task #388; P336/P419 design): on a MAG refill miss — and only there — the heap attempts a fresh bump-carve **before** draining free lists, selected by a process-level, first-config-wins `carve_first` bool published through the additive `SeferConfig` / `SeferAlloc::with_sefer_config` constructor (§ below). Ordinary magazine hits and scalar calls are never dispatched by the flag (no extra instruction or branch there). With the bool false, the enabled build's refill/retry behavior and count are exactly the pre-#388 default path; the only refill-path residue is one cold `carve_first_enabled()` branch per magazine-miss sibling (paid once at the refill miss) in carve-first-enabled builds. With the feature OFF the code is cfg-excluded, so there is nothing to branch on; no byte-identical `.text`/Ir claim is made for any configuration until the strict CI `ghost-zero-cost --require-ir` gate (without `--allow-declared-runtime`) has been run. Separately, on the fallback heap chain (feature on) each fallback allocation's `with_heap_config_carve` lookup calls `publish_carve_first`, whose already-settled cost is one Relaxed atomic load of the flag cell (bench-internals adds a second Relaxed load plus a compare and a possible Relaxed counter increment only on a conflicting explicit value; the unset first-settle runs the AcqRel/Relaxed CAS). | off; experimental, **NOT in `production`**; `--all-features` pulls it | Growth-with-few-frees workloads only, **after** reading the mandatory [carve-first warning](#carve-first-magazine-refill-carve-first-opt-in-experimental): P336 measured **+86.4 MiB peak RSS (×1.72)** on `wild` and `wild` **3–8% slower**; verify your own workload against both the default and mimalloc before relying on it. |
 | `numa-aware-mock` | `numa-aware` | TEST-ONLY marker/gate for the NUMA mock integration tests; the mock backend itself is activated only by the build-time `RUSTFLAGS="--cfg numa_shim_mock"` flag, never by a Cargo feature | off; **NOT in `production`**; `--all-features` pulling it is harmless (it does not activate the mock) | Test-only, not application API; under plain `--all-features` (no cfg) the mock-using test files skip cleanly. |
 | `lazy-commit-fault-injection` | `alloc-lazy-commit` + `aligned-vmem/fault-injection` | TEST-ONLY fixture: the ONLY manifest edge compiling aligned-vmem's commit fault-injection hooks, armed by the R7-B2/B4 grow-on-carve rollback tests to force a REAL commit to fail at an exact point in a live allocation sequence | off; only `--all-features` and fault-arming test configurations enable it — no production or opt-in bundle turns it on | Not application API. Cost caveat even when nothing is armed: one uncontended mutex acquire per commit; `production` deliberately never compiles the hook (`tests/release_graph_no_fault_injection.rs` asserts the split). |
 
 **Feature-inventory note (docs-only audit, task #355).** The root
-`Cargo.toml` `[features]` section defines **exactly 33 keys, including
-`default`**, and the table above now has **exactly 33 rows, one per key
+`Cargo.toml` `[features]` section defines **exactly 34 keys, including
+`default`**, and the table above now has **exactly 34 rows, one per key
 (the `default` alias included)** — **0 row-less matrix keys**; every
 manifest key appears exactly once. Categories: `default` is the
 default-on alias (`["std"]`); **`production`** bundles the eight
@@ -1761,7 +1765,8 @@ production features; **consumer-relevant opt-in** features
 Large-span sizing pair) each carry a row stating meaning, default /
 `production` / `--all-features` status and their cost or platform
 caveats (several are Windows-gated-effect or unmeasured — stated per
-row); **internal/diagnostic** features (`internals`, `bench-internals`,
+row); the **opt-in experimental `carve-first`** prototype row (task #388)
+carries the mandatory P336 memory warning; **internal/diagnostic** features (`internals`, `bench-internals`,
 `page-map-diag`) and **test-only** features (`numa-aware-mock`,
 `lazy-commit-fault-injection`) are gated rows explicitly marked not
 application API. `--all-features` pulls every opt-in key, as intended
@@ -1771,11 +1776,127 @@ for the all-combinations build tier. The default is `std`; the exact
 alloc-segment-directory + primordial-lazy-commit + large-cache-adaptive +
 small-pool-adaptive` (eight features, no diagnostics — `alloc-stats`,
 `internals`, `bench-internals` are deliberately excluded). The manifest is
-the source of truth; a full per-feature audit (each of the 33 keys with
+the source of truth; a full per-feature audit (each of the 34 keys with
 its README coverage status) lives in
 [`docs/USER_FLAGS_AUDIT.md`](docs/USER_FLAGS_AUDIT.md).
-[Code-derived: `Cargo.toml` `[features]` — 33 keys counted; README matrix
-rows now 33, matching the manifest one-for-one]
+[Code-derived: `Cargo.toml` `[features]` — 34 keys counted; README matrix
+rows now 34, matching the manifest one-for-one]
+
+### Carve-first magazine refill (`carve-first`, opt-in experimental)
+
+**⚠ Warning — read before enabling.** In the P336 prototype
+([`docs/perf/P336_CARVE_FIRST_PROTOTYPE.md`](docs/perf/P336_CARVE_FIRST_PROTOTYPE.md))
+carve-first made the `grow64` workload about **7–11% faster** (x/b ratio
+**0.892–0.934**), but that is a prototype result, not a guarantee. The `wild`
+workload was **3–8% SLOWER**, and **peak RSS grew from 119.1–119.3 MiB to
+205.5–205.7 MiB (+86.4 MiB, ×1.72)**. Enable it only for growth-with-few-frees
+workloads where that memory headroom is acceptable. Do not enable it for mixed
+workloads, high-churn workloads, containers with memory limits, or any process
+where peak RSS is tight. If you enable it, verify your own workload: compare
+peak RSS and time against both the default configuration and mimalloc (`mi`),
+measuring warm, cold, and production-shaped runs, and guard on both memory
+limits. Opting in does not waive automatic reporting: memory-limit violations
+are still reported. The P336 measurement context: the G1 judge layer measured
+is direct `GlobalAlloc` calls — not `#[global_allocator]` integration and not
+`Box` drops. In that harness the carve-first readback evidence costs two
+Acquire atomic loads per applicable record, taken after the timer stops
+(never on the measured path).
+
+**What it is and how to enable it.** The `carve-first` Cargo feature (task
+#388) ships the P419-designed opt-in refill mode: on a MAG magazine refill
+miss — and only there, before the first discovery/free-drain — the heap
+attempts a fresh bump-carve of the refill batch. Everything else is default
+behavior: ordinary magazine hits and scalar calls (including the scalar batch
+API refill and `alloc_zeroed`'s virgin-skip logic) are not dispatched by the
+flag, with no extra instruction or branch on those paths.
+
+The API is the additive wrapper designed in P419 §3 — **no field was added to
+`LargeCacheConfig`** (avoiding the literal-compatibility break documented by
+P395 §6). `SeferConfig` bundles the existing `LargeCacheConfig` defaults plus
+one bool, `.carve_first(bool)`, default `false`; it is consumed only by the
+new sibling constructor:
+
+```text
+use sefer_alloc::{SeferAlloc, SeferConfig};
+
+#[global_allocator]
+static GLOBAL: SeferAlloc = SeferAlloc::with_sefer_config(
+    SeferConfig::new().carve_first(true),
+);
+```
+
+`SeferConfig::default()`/`SeferConfig::new()` is byte-identical allocator
+behavior to `SeferAlloc::new()` /
+`SeferAlloc::with_config(LargeCacheConfig::DEFAULT)`.
+
+**Binding semantics: process-level, first-config-wins.** Whichever
+`SeferConfig` publishes first on the cold initialization chain fixes the
+process-wide `carve_first` value; later instances with a different value are
+absorbed without reconfiguring anything (counted under `bench-internals`).
+This matches the existing binding semantics of the per-process small-path
+knobs: a registry slot's config is fixed at its first materialization and
+survives slot recycling; the config is consulted only on the cold first bind.
+
+**Cost when disabled — be precise about the levels.** The owner decision is
+two-level:
+
+- **Feature level (compile-time):** with the `carve-first` feature OFF, the
+  crate code is cfg-excluded — there is no flag read, no branch, and no
+  carve-first body in the build at all. The feature is default-off and **NOT
+  in `production`**; this is not a production-mode promotion. Byte-identical
+  `.text`/Ir for any configuration is **not claimed** until the strict CI
+  `node scripts/ghost_zero_cost.mjs --base origin/main --head <head>
+  --require-ir` gate (without `--allow-declared-runtime`) has actually run
+  and passed.
+- **Runtime-bool level:** in a carve-first-enabled build the runtime bool is
+  real, not a compile-time const, so a build with the feature on but the flag
+  still **false** keeps the pre-#388 refill/retry behavior and count exactly,
+  but the magazine-miss siblings each carry **one cold
+  `carve_first_enabled()` branch**, evaluated once per refill miss (the flag
+  is never stored in or read by
+  `HeapCore`/`AllocCore`/`PerClass`/`Tcache` — its readback lives in the
+  registry crate outside every heap struct, so `HeapCore`'s static pin
+  (`assert!(size_of::<HeapCore>() <= 9472)`) stays satisfiable; pin <=9472
+  only — no new measured size has been performed). The fast paths (magazine
+  hits, scalar calls) never load or branch on it.
+- **Fallback-chain lookup (feature on):** the one-time cell publication on a
+  successful cold TLS/fallback bind is not per-allocation, but the fallback
+  helper `with_heap_config_carve` runs on **every fallback allocation** and
+  calls `publish_carve_first` (`crates/core/sefer-registry/src/fallback.rs`)
+  before taking the fallback lock. On an already-settled cell that call is
+  exactly **one Relaxed atomic load** of the flag
+  (`crates/core/sefer-registry/src/registry/mod.rs`); under
+  `bench-internals` an already-settled cell additionally takes a second
+  Relaxed load plus a compare, and a conflicting explicit value adds one
+  Relaxed `fetch_add`; without `bench-internals` the settled path is the
+  single Relaxed load only. An unset cell runs the settle
+  `compare_exchange(UNSET, v, AcqRel, Relaxed)` once. This is not "one
+  branch" — it is the atomic accounting above, on the fallback path only
+  (TLS-cached heaps never touch it).
+- **G1 judge reader diagnostics (measurement only):** the
+  `g1_wild_judge` readback/counters APIs exist only under the full
+  `carve-first` + `bench-internals` conjunction
+  (`src/global/sefer_alloc/core.rs:487,498`). In a FULL-CONJUNCTION build,
+  each applicable record (sefer-config arms) performs **two Acquire atomic
+  loads** of the flag after the timer stops — one from
+  `carve_first_diag::readback_gate(arm)` (`enabled.rs:506`) and one from
+  `carve_first_diag::readback_json(arm)` (`enabled.rs:782`), each calling
+  `SeferAlloc::dbg_carve_first_readback()`. In a carve-first-only build
+  WITHOUT `bench-internals` the readback is unavailable: the fail-closed
+  gate check is silently skipped and the JSON emits
+  `carve_first_resolved: null` with
+  `carve_first_readback_scope: "unavailable_without_bench_internals"`; for
+  `mi`/feature-off the scope is `"not_applicable_binary_or_arm"`, with no
+  flag load. These are post-timer diagnostics, never on the measured
+  allocation path.
+
+**Feature interactions are listed in the feature matrix and are not claims.**
+`carve-first` requires `alloc-global + alloc-decommit + fastbin` (the
+magazine-refill carve path's runtime substrate). See
+`docs/perf/P419_CARVE_FIRST_FLAG_DESIGN.md` and the
+P420 implementation notes
+([`docs/perf/P420_CARVE_FIRST_IMPLEMENTATION_NOTES.md`](docs/perf/P420_CARVE_FIRST_IMPLEMENTATION_NOTES.md))
+for the design and stage/authorization context.
 
 **NUMA policy — eager reservation, no forced Small rescue.** `numa-aware`
 selects eager reservation for both primordial and ordinary Small segments,

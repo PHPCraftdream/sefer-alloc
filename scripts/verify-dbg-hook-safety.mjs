@@ -92,6 +92,14 @@ const ROOT_FORWARDERS = [
   // Keep the production pool-link writers and their safety contracts inventoried.
   'crates/core/sefer-segment/src/segment/segment_header/segment_header_impl/segment_header_meta_fields.rs::set_pool_prev',
   'crates/core/sefer-segment/src/segment/segment_header/segment_header_impl/segment_header_meta_fields.rs::set_pool_next',
+  // #388/P420: keep the production carve-first Stage-0 attempt inventoried:
+  // its name carries no dbg_/_for_test marker and it is not internals- or
+  // bench-internals-gated (carve-first only), so without this registration
+  // the production-unsafe-API tier skip would silently drop it from the
+  // reviewed surface. Its REVIEWED_SURFACE unsafe row (in
+  // dbg-hook-reviewed-surface.mjs) carries the reviewed LIVE/MAG `# Safety`
+  // contract and the carve-first gate.
+  'crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small/alloc_core_small_carve_first.rs::carve_first_magazine_attempt',
 ];
 
 export function rustMask(text) {

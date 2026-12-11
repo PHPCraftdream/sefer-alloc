@@ -77,6 +77,13 @@
  *                                    '-D' found`). Both `run-check-matrix.mjs`
  *                                    and `check-all.mjs` merge this onto
  *                                    `process.env` before spawning.
+ * @property {string[]} [extraArgs] - additional cargo args appended (in
+ *                                    order) after the subcommand/target/
+ *                                    features flags and before any clippy
+ *                                    `--` passthrough. Validated in
+ *                                    `rowToCargoArgs`: must be an array of
+ *                                    nonempty strings (no special shell
+ *                                    quoting — items become literal argv).
  * @property {string} note         - one-line rationale (why this row exists)
  */
 
@@ -407,6 +414,148 @@ export const PER_PR_ROWS = [
     target: { flag: '--test', name: 'j13b_cadence_native' },
     note: 'Actual Auto controls: the level rises under agreeing dense controls, thins real selections to one per 16 ordinals at level 1 (oracle-checked ticket by ticket) and resets to level 0 on the first disagreeing control; other groups stay untouched.',
   },
+  // Task #388/#420 (carve-first flag): the `carve-first`-gated test files
+  // compile only under `carve-first` (+ `internals`; + `bench-internals` for
+  // the p388/p419 oracle files; + `virgin-zero-skip` for
+  // `p419_carve_virgin_zeroed`). No pre-existing row turned the feature on,
+  // so without these rows the entire carve-first test set had ZERO per-PR
+  // coverage — the exact escape class of R29-16's missing
+  // `virgin-zero-skip` stub. All rows are check/test kind on purpose: CI
+  // runs the check/test rows via the sharded runner, while `clippy`-kind
+  // rows are hand-transcribed into ci.yml and checked by
+  // `tests/ci_clippy_matrix_consistency.rs` (the proposed ci.yml clippy row
+  // is recorded in docs/perf/P420_CARVE_FIRST_IMPLEMENTATION_NOTES.md §9a).
+  {
+    id: 'check-carve-first-tests',
+    kind: 'check',
+    features: 'carve-first internals bench-internals virgin-zero-skip lazy-commit-fault-injection',
+    // #420 (follow-up): `--tests` makes this broad row actually COMPILE the
+    // integration test targets (not just lib/bins); without it the broad row
+    // never reaches tests/p388_carve_first_flag.rs / tests/p419_carve_*.rs.
+    extraArgs: ['--tests'],
+    note:
+      '#388/#420: broad feature-conjunction row — `cargo check --tests` with ' +
+      'this feature string checks the lib/bins targets AND compiles the ' +
+      'integration test targets (tests/p388_carve_first_flag.rs + ' +
+      'tests/p419_carve_*.rs) via the `--tests` extraArg. The explicit ' +
+      'per-test `--test <name>` rows below REMAIN: each RUNS its file and ' +
+      'carries that file\'s exact cfg conjunction. ' +
+      '`virgin-zero-skip` member: p419_carve_virgin_zeroed cfg-gates on it; ' +
+      'without a row carrying the exact string, a missing stub/feature edge ' +
+      'ships undetected (the R29-16 escape class). ' +
+      '`lazy-commit-fault-injection` member: the lazy-commit fault tests in ' +
+      'the p419 carve files are cfg-gated on it, so this row must carry it to ' +
+      'compile those genuine fault cases where cfg allows.',
+  },
+  {
+    id: 'test-p388-carve-first-flag',
+    kind: 'test',
+    features: 'carve-first internals bench-internals',
+    target: { flag: '--test', name: 'p388_carve_first_flag' },
+    note:
+      '#388/#420: the only row that runs tests/p388_carve_first_flag.rs — ' +
+      'the public-face pin of the process-level first-config-wins ' +
+      '`carve_first` switch (SeferAlloc::with_sefer_config + the passive ' +
+      'readback/counters diagnostics). One #[test] per file by design ' +
+      '(process-global atomics require serialization).',
+  },
+  {
+    id: 'test-p419-carve-result-contract',
+    kind: 'test',
+    features: 'carve-first internals lazy-commit-fault-injection',
+    target: { flag: '--test', name: 'p419_carve_result_contract' },
+    note:
+      '#388/#420: the only row that runs tests/p419_carve_result_contract.rs ' +
+      '— the three-outcome refill contract (carved / capacity-miss / ' +
+      'resource-failure) behind the carve-first MAG refill selection. ' +
+      '`lazy-commit-fault-injection` member: the ' +
+      'commit_charge_failure_is_resource_failure_not_capacity_miss test ' +
+      'cfg-gates on it (plus Windows/non-NUMA), so this row must carry it to ' +
+      'run that genuine lazy-commit fault case where cfg allows.',
+  },
+  {
+    id: 'test-p419-carve-virgin-zeroed',
+    kind: 'test',
+    features: 'carve-first internals virgin-zero-skip bench-internals',
+    target: { flag: '--test', name: 'p419_carve_virgin_zeroed' },
+    note:
+      '#388/#420: the only row that runs tests/p419_carve_virgin_zeroed.rs — ' +
+      'carve-first refilled blocks must satisfy the alloc_zeroed zeroing ' +
+      'guarantee even when the virgin-zero-skip fill elision is compiled in. ' +
+      '`bench-internals` member: the file crate-level cfg requires it, and ' +
+      'the MAG-path test reads dbg_carve_first_readback/counters (both ' +
+      'bench-internals-gated) — without it the MAG test is compiled out and ' +
+      'the row runs an empty binary.',
+  },
+  // Task #388/#420: per-test rows for the four remaining carve-first test
+  // files, each matching that file's crate-level `#![cfg(feature = ...)]`
+  // conjunction; `bench-internals` is added where a bench-internals-gated
+  // test inside the file must NOT be compiled out by its row.
+  {
+    id: 'test-p419-carve-free-before-bump',
+    kind: 'test',
+    features: 'carve-first bench-internals',
+    target: { flag: '--test', name: 'p419_carve_free_before_bump' },
+    note:
+      '#388/#420: the only row that runs tests/p419_carve_free_before_bump.rs ' +
+      '— free-before-bump order OFF vs ON as a real address postcondition ' +
+      'counterfactual (OFF reuses the freed block via discovery; ON serves ' +
+      'bump-fresh blocks). Features = the file crate-level cfg: carve-first ' +
+      '+ bench-internals.',
+  },
+  {
+    id: 'test-p419-carve-sidecar-prepare-retry',
+    kind: 'test',
+    features: 'carve-first internals bench-internals lazy-commit-fault-injection',
+    target: { flag: '--test', name: 'p419_carve_sidecar_prepare_retry' },
+    note:
+      '#388/#420: the only row that runs tests/p419_carve_sidecar_prepare_retry.rs ' +
+      '— sidecar prepare / retained-leaf acceptance and the no-retry rule ' +
+      'after a carve-first attempt (partial prepare is not proven ' +
+      'retry-idempotent). Features = the file crate-level cfg (carve-first ' +
+      '+ internals) plus `bench-internals`: the Stage-2 MAG-refill ' +
+      'instrumented test (dbg_carve_first_counters + the fault hook) is ' +
+      'bench-internals-gated and must not be compiled out by its row, and ' +
+      '`lazy-commit-fault-injection`: the ' +
+      'failure_outcome_leaves_no_new_issued_blocks test cfg-gates on it ' +
+      '(plus Windows), so this row runs that genuine lazy-commit fault case ' +
+      'where cfg allows.',
+  },
+  {
+    id: 'test-p419-carve-outer-rescue-retry',
+    kind: 'test',
+    features: 'carve-first internals bench-internals lazy-commit-fault-injection',
+    target: { flag: '--test', name: 'p419_carve_outer_rescue_retry' },
+    note:
+      '#388/#420: the only row that runs tests/p419_carve_outer_rescue_retry.rs ' +
+      '— the outer rescue/retry protocol driven to real outcomes through the ' +
+      'production GlobalAlloc face. COVERAGE IS PARTIAL, NOT A FULL PIN: what ' +
+      'the file covers is the reserve-failure rollback arm (progress-zero / ' +
+      'no-progress rescue drains: rollback with no retry) and the no-ingress ' +
+      'success and resource-failure arms (rollback counted, no retry). The ' +
+      'POSITIVE-PROGRESS rescue-retry arm (retry ONLY on capacity miss after a ' +
+      'progress-making rescue drain, exactly once) is NOT exercised by the ' +
+      'tests and its reachability is NOT established — this row pins the file ' +
+      'compile/run, not that behavior. Features = the file crate-level cfg: ' +
+      'carve-first + bench-internals, plus `internals`: the resource_no_retry ' +
+      'test cfg-gates on `internals` (alongside ' +
+      'lazy-commit-fault-injection + windows + not(miri)), so without this ' +
+      'member that test is compiled out of the row. Windows-only fault test ' +
+      'caveat: `child_resource_no_retry` is `windows`-gated, so it is NOT ' +
+      'exercised when this matrix runs on Ubuntu — running that fault case ' +
+      'must be assigned to a Windows runner by the owner.',
+  },
+  {
+    id: 'test-p419-carve-config',
+    kind: 'test',
+    features: 'carve-first bench-internals',
+    target: { flag: '--test', name: 'p419_carve_config' },
+    note:
+      '#388/#420: the only row that runs tests/p419_carve_config.rs — the ' +
+      'Stage-1 `carve_first` config switch: default OFF, true readback ' +
+      'through the cold chain, first-config-wins conflict absorption. ' +
+      'Features = the file crate-level cfg: carve-first + bench-internals.',
+  },
 ];
 
 /** Sentinel used in `features` to mean "--all-features" rather than a literal
@@ -455,6 +604,22 @@ export function rowToCargoArgs(row) {
     args.push('--all-features');
   } else if (row.features) {
     args.push('--features', row.features);
+  }
+
+  // Validated extraArgs (e.g. `--tests` on the broad carve-first check row):
+  // appended after the normal subcommand/target/features flags and BEFORE
+  // any clippy `--` passthrough. Items must be nonempty strings and become
+  // literal argv entries — no shell strings are built here.
+  if (row.extraArgs !== undefined) {
+    if (
+      !Array.isArray(row.extraArgs) ||
+      row.extraArgs.some((a) => typeof a !== 'string' || a === '')
+    ) {
+      throw new Error(
+        `extraArgs must be an array of nonempty strings (row ${row.id ?? '?'})`,
+      );
+    }
+    args.push(...row.extraArgs);
   }
 
   if (row.kind === 'clippy') {
@@ -718,6 +883,39 @@ function runSelftest() {
   for (const spec of bad) throws(() => parseShardSpec(spec), `malformed spec ${JSON.stringify(spec)}`);
   throws(() => parseShardSpec(`${max + 1}/${max + 1}`), 'total above range');
   deepStrictEqual(parseShardSpec('2/3'), { index: 2, total: 3 }, 'canonical spec parses');
+
+  // #420: the broad carve-first check row must expose a standalone `--tests`
+  // (compiles the integration test targets), and NO row's argv may ever
+  // contain an undefined-derived value.
+  const broad = PER_PR_ROWS.find((r) => r.id === 'check-carve-first-tests');
+  ok(broad, 'broad row exists');
+  ok(
+    cargoArgv(broad).includes('--tests'),
+    'broad row argv carries standalone --tests',
+  );
+  for (const row of PER_PR_ROWS) {
+    ok(
+      cargoArgv(row).every((a) => typeof a === 'string' && a !== ''),
+      `no undefined/non-string arg in ${row.id}`,
+    );
+  }
+  // All rows except the broad one keep their previous argv (extraArgs is a
+  // no-op for them): spot-check the exact canonical sequences.
+  deepStrictEqual(
+    cargoArgv(PER_PR_ROWS.find((r) => r.id === 'test-p388-carve-first-flag')),
+    ['test', '--test', 'p388_carve_first_flag', '--features', 'carve-first internals bench-internals'],
+    'per-test row argv unchanged',
+  );
+  deepStrictEqual(
+    cargoArgv(PER_PR_ROWS.find((r) => r.id === 'clippy-production')),
+    ['clippy', '--lib', '--features', 'production', '--', '-D', 'warnings'],
+    'clippy row argv unchanged (-- passthrough last)',
+  );
+  // extraArgs validation: non-array, non-string, and empty-string members throw.
+  throws(() => rowToCargoArgs({ kind: 'check', features: '', extraArgs: '--tests' }), 'extraArgs non-array');
+  throws(() => rowToCargoArgs({ kind: 'check', features: '', extraArgs: [42] }), 'extraArgs non-string member');
+  throws(() => rowToCargoArgs({ kind: 'check', features: '', extraArgs: [''] }), 'extraArgs empty member');
+
   console.log(`[check-matrix] selftest OK — shard counts 1..${max} (${rows.length} shardable rows)`);
 }
 

@@ -1,7 +1,12 @@
 #[cfg(not(feature = "alloc-decommit"))]
 use crate::global::tls_heap::current_for_alloc;
-#[cfg(feature = "alloc-decommit")]
+// Task #388: under `carve-first` the sefer-config sibling replaces this
+// import (same cold chain, plus the bool), so it is only imported when the
+// carve sibling is absent.
+#[cfg(all(feature = "alloc-decommit", not(feature = "carve-first")))]
 use crate::global::tls_heap::current_for_alloc_with_config;
+#[cfg(all(feature = "alloc-decommit", feature = "carve-first"))]
+use crate::global::tls_heap::current_for_alloc_with_sefer_config;
 use crate::global::tls_heap::CurrentHeap;
 
 /// The drop-in `GlobalAlloc` face over the `sefer-alloc` segment substrate,
@@ -138,6 +143,14 @@ pub struct SeferAlloc {
     /// remains a ZST.
     #[cfg(feature = "alloc-decommit")]
     config: crate::alloc_core::LargeCacheConfig,
+    /// Task #388 (P336): the opt-in carve-first prototype switch, stored at
+    /// static-init time and published process-wide (first-config-wins) on the
+    /// cold TLS/fallback initialization chain. NEVER stored in or read by
+    /// `HeapCore`/`AllocCore`/`PerClass`/`Tcache` — the readback lives in the
+    /// registry crate outside every heap struct, so `HeapCore`'s pinned size
+    /// (9464/9472) does not grow. Only present under `carve-first`.
+    #[cfg(feature = "carve-first")]
+    carve_first: bool,
 }
 
 impl SeferAlloc {
@@ -192,6 +205,11 @@ impl SeferAlloc {
         {
             Self {
                 config: crate::alloc_core::LargeCacheConfig::DEFAULT,
+                // Task #388: `SeferAlloc::new` keeps the pre-#388 behavior
+                // exactly — the carve-first prototype is opt-in via
+                // `with_sefer_config` only.
+                #[cfg(feature = "carve-first")]
+                carve_first: false,
             }
         }
         #[cfg(not(feature = "alloc-decommit"))]
@@ -276,7 +294,71 @@ impl SeferAlloc {
     #[cfg(feature = "alloc-decommit")]
     #[must_use]
     pub const fn with_config(config: crate::alloc_core::LargeCacheConfig) -> Self {
-        Self { config }
+        // Task #388: `with_config` keeps the pre-#388 behavior exactly
+        // (carve_first defaults to false under `carve-first`).
+        Self {
+            config,
+            #[cfg(feature = "carve-first")]
+            carve_first: false,
+        }
+    }
+
+    /// Task #388 (P336): construct the allocator with the additive public
+    /// [`SeferConfig`](crate::SeferConfig) wrapper — the existing
+    /// [`LargeCacheConfig`](crate::alloc_core::LargeCacheConfig) plus the
+    /// opt-in `carve_first` bool (default `false`).
+    ///
+    /// ```text
+    /// use sefer_alloc::{SeferAlloc, SeferConfig};
+    ///
+    /// #[global_allocator]
+    /// static GLOBAL: SeferAlloc = SeferAlloc::with_sefer_config(
+    ///     SeferConfig::new().carve_first(true),
+    /// );
+    /// ```
+    ///
+    /// # WARNING — exact P336 price (read before enabling `carve_first`)
+    ///
+    /// `carve_first: true` opts this process into the **carve-first**
+    /// magazine-refill prototype measured in
+    /// `docs/perf/P336_CARVE_FIRST_PROTOTYPE.md`, which is a **NO-GO as a
+    /// knob or a default**. Its exact measured price (task #342, three G1
+    /// runs on AMD EPYC 9V74 / 7763 and Intel Xeon 6975P-C, 12 repetitions
+    /// each): time `x / b` **1.030 to 1.082 in `wild`** (3–8% slower; above
+    /// the 0.991–1.007 noise floor) and **`wild` peak RSS 1.724 to 1.726×
+    /// base — the headline exact price is +86.4 MiB, a ×1.72 memory
+    /// multiplier** (numerator `vx`, denominator `vb`) — failing the
+    /// project's usual +10% / +64 MiB memory band by a wide margin on
+    /// every host. The mechanism: the carve runs BEFORE the discovery pass
+    /// that also re-uses freed blocks, so blocks a discovery scan would have
+    /// handed back are left dead and fresh ones carved (the growth-scenario
+    /// time gains — `grow64` 0.892–0.934, i.e. 7–11% faster, `grow1k`
+    /// 0.965–0.980 — do NOT compensate).
+    /// Unlike the #342 prototype, this implementation applies the knob
+    /// fixes P336 demanded: capacity-miss vs resource-failure distinction,
+    /// no implicit second refill after a resource failure, and a single
+    /// progress-gated rescue retry. No RSS, time or performance acceptance
+    /// is claimed; this is an opt-in prototype behind a default-off,
+    /// non-production feature.
+    ///
+    /// # Binding semantics
+    ///
+    /// Same as [`with_config`](Self::with_config)'s (per-slot / per-thread /
+    /// fallback "first to materialise wins"): the large-cache portion threads
+    /// through the unchanged cold TLS/fallback chain, and the `carve_first`
+    /// bool publishes once, process-wide, first-config-wins (later instances
+    /// with a different value are absorbed, and counted under
+    /// `bench-internals`, without reconfiguring anything). `new()` and
+    /// `with_config()` keep `carve_first == false` and the pre-#388 behavior
+    /// exactly. Only present under `carve-first` (which implies
+    /// `alloc-global` + `alloc-decommit` + `fastbin`).
+    #[cfg(feature = "carve-first")]
+    #[must_use]
+    pub const fn with_sefer_config(config: crate::global::sefer_alloc::SeferConfig) -> Self {
+        Self {
+            config: config.large_cache,
+            carve_first: config.carve_first,
+        }
     }
 
     /// Construct the allocator with a [`Profile`](crate::alloc_core::Profile)
@@ -396,6 +478,34 @@ impl SeferAlloc {
     }
 }
 
+impl SeferAlloc {
+    /// Task #388 (P336): passive readback of the process-level
+    /// first-config-wins `carve_first` switch — `Some(settled)` once any
+    /// config has published, `None` while no publication has happened yet.
+    /// Never allocates and never touches the allocation path; for the
+    /// judge/tests only.
+    #[cfg(all(feature = "carve-first", feature = "bench-internals"))]
+    #[doc(hidden)]
+    #[must_use]
+    pub fn dbg_carve_first_readback() -> Option<bool> {
+        sefer_registry::registry::carve_first_flag::carve_first_readback()
+    }
+
+    /// Task #388 (P336): passive snapshot of the bench-internals carve-first
+    /// diagnostic counters: `(attempts, issues, blocks_before_first_discovery,
+    /// rescue_fallbacks, rollbacks, config_conflicts)`. All Relaxed wrapping
+    /// diagnostics; never gating allocator behavior.
+    #[cfg(all(feature = "carve-first", feature = "bench-internals"))]
+    #[doc(hidden)]
+    #[must_use]
+    pub fn dbg_carve_first_counters() -> (u64, u64, u64, u64, u64, u64) {
+        // The Relaxed loads live inside the registry flag module so every
+        // atomic site of the carve-first diagnostics stays claimed by
+        // exactly one ghost scope (P388/carve-first-flag).
+        sefer_registry::registry::carve_first_flag::dbg_counter_snapshot()
+    }
+}
+
 impl Default for SeferAlloc {
     fn default() -> Self {
         Self::new()
@@ -414,7 +524,15 @@ impl SeferAlloc {
     /// happens only on the cold `bind_slow_tagged_with_config` branch.
     #[inline(always)]
     pub(super) fn current_heap(&self) -> CurrentHeap {
-        #[cfg(feature = "alloc-decommit")]
+        // Task #388 (P336): under `carve-first` the bool rides the SAME
+        // config-reference path; the TLS fast path still performs no flag
+        // load and no branch (publication/readback are cold-chain and
+        // refill-miss-only, outside `HeapCore`).
+        #[cfg(all(feature = "alloc-decommit", feature = "carve-first"))]
+        {
+            current_for_alloc_with_sefer_config(&self.config, self.carve_first)
+        }
+        #[cfg(all(feature = "alloc-decommit", not(feature = "carve-first")))]
         {
             current_for_alloc_with_config(&self.config)
         }
@@ -430,7 +548,14 @@ impl SeferAlloc {
     where
         F: FnOnce(&mut sefer_registry::registry::HeapCore) -> R,
     {
-        #[cfg(feature = "alloc-decommit")]
+        // Task #388 (P336): under `carve-first` the bool publishes on the
+        // cold fallback chain via the carve sibling; the fallback heap
+        // materialisation and its policy conflict counter are unchanged.
+        #[cfg(all(feature = "alloc-decommit", feature = "carve-first"))]
+        {
+            crate::global::fallback::with_heap_config_carve(self.config, self.carve_first, f)
+        }
+        #[cfg(all(feature = "alloc-decommit", not(feature = "carve-first")))]
         {
             crate::global::fallback::with_heap_config(self.config, f)
         }

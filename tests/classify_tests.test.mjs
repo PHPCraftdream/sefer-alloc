@@ -715,15 +715,16 @@ test('CLI --json: counts match today\'s pinned values and structure holds', () =
   assert.equal(r.status, 0, `exit 0 (stderr: ${r.stderr})`);
   const data = JSON.parse(r.stdout);
   const c = data.counts;
-  // --- data-pinned (2026-11-15) ---
-  assert.equal(c.targets, 544);
+  // --- data-pinned (updated for #388/#420: +7 integration test files:
+  // p388_carve_first_flag + the six p419_carve_* files) ---
+  assert.equal(c.targets, 551);
   assert.equal(c.targetsTestFalse, 11);
-  assert.equal(c.declaredExplicit, 30);
+  assert.equal(c.declaredExplicit, 37);
   assert.equal(c.harnessFalse, 13);
-  assert.equal(c.file_level_cfg, 491);
+  assert.equal(c.file_level_cfg, 498);
   assert.equal(c.global_allocator, 63);
   assert.equal(c.first_config_wins, 93);
-  assert.equal(c.process_spawn, 34);
+  assert.equal(c.process_spawn, 36);
   // --- internal consistency (holds regardless of data changes) ---
   assert.equal(c.totalEntries, c.targets + c.nonTargets,
     'targets+nonTargets coverage invariant');

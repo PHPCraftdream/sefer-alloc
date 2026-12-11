@@ -37,6 +37,19 @@ pub(super) enum Arm {
     SeferCache1g,
     /// #381: `sefer` config + a 2 GiB large-cache budget and headroom.
     SeferCache2g,
+    /// Task #388 (P336): the baseline `sefer` config with ONLY the
+    /// process-level first-config-wins `carve_first(true)` switch enabled
+    /// (published via `SeferConfig` / `with_sefer_config`). Compiled only
+    /// under `feature = "carve-first"`; the arm name is `sefer_carve1`.
+    SeferCarve1,
+    /// Task #388 slot repair (P419 §6 two-binary/four-arm comparison): the
+    /// EXACT `sefer_carve1` baseline config with `carve_first(false)` — the
+    /// explicit feature-on FALSE arm, so the feature-on `sefer` default
+    /// never has to double as the false candidate and stays distinctly
+    /// identifiable from the feature-off baseline via the record's
+    /// `binary_mode` field. Compiled only under `feature = "carve-first"`;
+    /// the arm name is `sefer_carve0`.
+    SeferCarve0,
     Mi,
     Sys,
 }
@@ -134,6 +147,72 @@ pub(super) fn cache_realloc(arm: Arm, p: *mut u8, l: std::alloc::Layout, new: us
     }
 }
 
+/// Task #388 (P336) `sefer_carve1` config: the EXACT baseline `sefer`
+/// configuration (the same pool baseline [`CACHE_BASE_CONFIG`] documents —
+/// 4 segments / 4 MiB cap with the adaptive ceilings as resolved by
+/// `WJ_SMALL_POOL_ADAPTIVE_OFF`, and the plain default without
+/// `small-pool-adaptive`) with ONLY `carve_first(true)` layered on top
+/// through [`sefer_alloc::SeferConfig`]. Duplicated (not aliased to
+/// [`CACHE_BASE_CONFIG`]) because that constant is gated on
+/// `all(internals, alloc-decommit)` while this arm needs only `carve-first`.
+#[cfg(feature = "carve-first")]
+#[cfg(feature = "small-pool-adaptive")]
+const CARVE1_BASE_CONFIG: sefer_alloc::LargeCacheConfig =
+    match option_env!("WJ_SMALL_POOL_ADAPTIVE_OFF") {
+        Some(_) => sefer_alloc::LargeCacheConfig::DEFAULT.pool(
+            sefer_alloc::SmallSegmentPoolConfig::new()
+                .pool_segments(4)
+                .pool_byte_cap(4 << 22)
+                .adaptive_pool_segments(4)
+                .adaptive_pool_byte_cap(4 << 22),
+        ),
+        None => sefer_alloc::LargeCacheConfig::DEFAULT.pool(
+            sefer_alloc::SmallSegmentPoolConfig::new()
+                .pool_segments(4)
+                .pool_byte_cap(4 << 22)
+                .adaptive_pool_segments(32)
+                .adaptive_pool_byte_cap(32 << 22),
+        ),
+    };
+#[cfg(feature = "carve-first")]
+#[cfg(not(feature = "small-pool-adaptive"))]
+const CARVE1_BASE_CONFIG: sefer_alloc::LargeCacheConfig = sefer_alloc::LargeCacheConfig::new();
+/// Task #388 (P336): the `sefer_carve1` allocator — baseline `sefer` config
+/// + `carve_first(true)` via `SeferAlloc::with_sefer_config`, nothing else.
+#[cfg(feature = "carve-first")]
+pub static SEFER_CARVE1: sefer_alloc::SeferAlloc = sefer_alloc::SeferAlloc::with_sefer_config(
+    sefer_alloc::SeferConfig::new()
+        .large_cache(CARVE1_BASE_CONFIG)
+        .carve_first(true),
+);
+
+/// Task #388 slot repair: the `sefer_carve0` allocator — the EXACT
+/// `sefer_carve1` config with ONLY the carve-first switch set to `false`
+/// (the explicit feature-on FALSE arm). One knob differs between the two
+/// carve arms; everything else is byte-identical.
+#[cfg(feature = "carve-first")]
+pub static SEFER_CARVE0: sefer_alloc::SeferAlloc = sefer_alloc::SeferAlloc::with_sefer_config(
+    sefer_alloc::SeferConfig::new()
+        .large_cache(CARVE1_BASE_CONFIG)
+        .carve_first(false),
+);
+
+/// Task #388 slot repair: the carve-first switch the arm's config REQUESTS,
+/// for the requested/resolved fail-closed readback. `Some` only for arms
+/// whose config goes through the carve-first `SeferConfig` surface in THIS
+/// build (`sefer_carve0` / `sefer_carve1` always; the plain `sefer` arm
+/// requests the shipped default `false` only in the feature-on build). In
+/// the feature-off build no arm requests anything: `None` everywhere, and
+/// the readback is `n/a`.
+#[cfg(feature = "carve-first")]
+pub(super) fn carve_first_requested(arm: Arm) -> Option<bool> {
+    match arm {
+        Arm::Sefer | Arm::SeferCarve0 => Some(false),
+        Arm::SeferCarve1 => Some(true),
+        _ => None,
+    }
+}
+
 /// Large-cache budget arm selection is delegated to diag.rs (along with
 /// the guarded arm-config evidence).
 pub(super) fn select_arm(name: &str) -> Arm {
@@ -170,6 +249,11 @@ pub(super) fn select_arm(name: &str) -> Arm {
         "sefer_auto2" => Arm::SeferAuto2,
         "sefer_auto4" => Arm::SeferAuto4,
         "sefer_usable8" => Arm::SeferUsable8,
+        "sefer_carve0" | "sefer_carve1" if !super::carve_first_diag::CARVE_ARMS_AVAILABLE => {
+            super::thp_die("arm sefer_carve0/sefer_carve1 requires feature carve-first")
+        }
+        "sefer_carve0" => Arm::SeferCarve0,
+        "sefer_carve1" => Arm::SeferCarve1,
         other => panic!("unknown arm {other}"),
     }
 }

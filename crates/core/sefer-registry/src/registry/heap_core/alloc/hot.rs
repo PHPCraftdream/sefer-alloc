@@ -55,7 +55,7 @@ impl HeapCore {
     /// Task #2002: the shared tail of `refill_magazine_slow`
     /// and `refill_magazine_slow_virgin` —
     /// they call two DIFFERENT `AllocCore` substrate refills (plain vs
-    /// virgin-mask-tracking) and (the virgin sibling only) do extra
+    /// virgin-tracking) and (the virgin sibling only) do extra
     /// virgin-mask bookkeeping before this point, but from here on the two
     /// were byte-for-byte identical: given `n` freshly-refilled blocks now
     /// resident in `tcache.classes[c].slots[0..n]`, mark the first `n-1` as
@@ -68,10 +68,13 @@ impl HeapCore {
     /// BEFORE calling this, so this function never sees that case. `n` must
     /// be the exact count the caller's own substrate refill call just wrote
     /// into `tcache.classes[c].slots[0..n]`.
+    // Task #388 (P336): `pub(super)` (was private) so the sibling
+    // `alloc::carve_first` module's refill helpers reuse the SAME tail; the
+    // parent is `alloc` either way, so no codegen or inlining change results.
     #[cfg(all(feature = "alloc-global", feature = "fastbin"))]
     #[inline(always)]
     #[allow(unsafe_code)] // P2.1 pass 11: facade removal — direct crate unsafe accessors under documented owner-root contracts.
-    fn finish_magazine_refill(&mut self, c: usize, n: usize) -> *mut u8 {
+    pub(super) fn finish_magazine_refill(&mut self, c: usize, n: usize) -> *mut u8 {
         debug_assert!(
             n >= 1,
             "finish_magazine_refill requires n >= 1 (OOM is the caller's job)"
@@ -535,6 +538,19 @@ impl HeapCore {
         if self.depot_may_tick(c) {
             self.depot_segment_tick(c);
         }
+        // Task #388 (P336): carve-first selection before the first discovery —
+        // the virgin-tracking sibling of the plain hook above (same predicate:
+        // runtime bool true + this MAG refill; masks/zeroing preserved by the
+        // carve-first virgin helper).
+        #[cfg(all(
+            feature = "alloc-global",
+            feature = "fastbin",
+            feature = "carve-first",
+            feature = "virgin-zero-skip"
+        ))]
+        if crate::registry::carve_first_flag::carve_first_enabled() {
+            return self.refill_magazine_slow_carve_first_virgin(c);
+        }
         // UBFIX-10 / RAD-4b (see `refill_magazine_slow`'s doc for the full
         // rationale — identical placement, identical cheap-when-empty shape).
         self.drain_large_sidecar_ingress_hot_bounded();
@@ -826,6 +842,17 @@ impl HeapCore {
         #[cfg(feature = "alloc-decommit")]
         if self.depot_may_tick(c) {
             self.depot_segment_tick(c);
+        }
+        // Task #388 (P336) — carve-first selection, BEFORE the first
+        // discovery (`drain_large_sidecar_ingress_hot_bounded` below). Fires
+        // only when the process-level first-config-wins `carve_first` bool is
+        // true; this refill is a MAG refill (`StateByte::MAG` is hardcoded in
+        // the closure below), satisfying the MAG-only selection predicate.
+        // With the bool false — and in every build without the feature — the
+        // pre-#388 refill/retry behavior and count are retained verbatim.
+        #[cfg(all(feature = "alloc-global", feature = "fastbin", feature = "carve-first"))]
+        if crate::registry::carve_first_flag::carve_first_enabled() {
+            return self.refill_magazine_slow_carve_first(c);
         }
         // Bounded Large-only probe; Small discovery occurs in the refill.
         self.drain_large_sidecar_ingress_hot_bounded();
