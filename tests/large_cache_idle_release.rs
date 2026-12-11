@@ -20,12 +20,13 @@
 //! THP charge while a real, non-injected idle release (`munmap` of a live
 //! mapping — deterministically successful) refunds the charge exactly once
 //! with the ledger dropping to 0. All timing is deterministic via `dbg_backdate_decay_timer` — no
-//! sleeps. White-box seams are `internals`-gated; global diagnostic counters
-//! are additionally `bench-internals`-gated, so a plain idle-feature run
-//! compiles without either.
+//! sleeps. The whole file is `internals`-gated (every hidden hook it calls
+//! needs that feature, as the exhaustive hook gate requires of a test crate);
+//! global diagnostic counters are additionally `bench-internals`-gated.
 
 #![cfg(all(
     feature = "large-cache-idle-release",
+    feature = "internals",
     not(feature = "large-cache-adaptive"),
     not(feature = "numa-aware")
 ))]
