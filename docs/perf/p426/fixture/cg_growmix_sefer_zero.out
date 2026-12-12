@@ -1,0 +1,45 @@
+# p426 synthetic fixture — growmix / sefer / ZERO-identity positive control
+# (SYNTHETIC FORMAT FIXTURE, selftest only; NOT a measurement). P395 §5.1.1
+# zero identity: slow_find_segment_calls=0, rescue=0 and NO `calls=` record
+# for the impl symbol anywhere in the profile (absence maps to zero) — must
+# PASS when the window oracle (marker uniqueness, explicit calls=1,
+# containment, sums) is green.
+# Accounting exact: self-Ir sum == totals/summary == marker inclusive == 1700.
+version: 1
+creator: callgrind-3.22-synthetic-fixture
+pid: 424262
+cmd: synthetic-selftest-judge --scenario growmix --arm sefer --rep 1
+part: 1
+positions: line
+events: Ir
+
+ob= Cxx
+fl=g1_wild_judge.rs
+
+fn=(1) g1_judge_main
+cob=(7) synthetic_target_binary_no_machine_path
+0 0
+fi=g1_other.rs
++10 0
+fe=g1_wild_judge.rs
+event: Ir
+cfi=g1_wild_judge.rs
+cfn=(12) callgrind_free_growmix_interval
+calls=1 8
+40 1700
+
+ob=(7) synthetic_target_binary_no_machine_path
+fn=(12) callgrind_free_growmix_interval
+12 1000
+cfn=(14) flush_class_internal
+calls=1 40
+12 700
+
+fn=(13) find_segment_with_free_impl
+40 0
+
+fn=(14) flush_class_internal
+40 700
+
+totals: 1700
+summary: 1700
