@@ -1,0 +1,5 @@
+{"rep":1,"arm":"mi","scenario":"growmix","scale":0.125,"ops":6400,"checksum":12345,
+"phase_deltas":{"scenario":"growmix","phases":[{"label":"fill_complete"},{"label":"free_complete"},{"label":"window_end"}]},
+"free_interval_counters":{"slow_path":{"slow_find_segment_calls":null,"slow_cursor_hits":null,"slow_cursor_misses":null,"slow_cursor_hit_alloc_completed":null,"slow_cursor_hit_refill_completed":null,"slow_cursor_hit_followed_by_discovery":null,"slow_cursor_miss_then_discovery_scalar":null,"slow_cursor_miss_then_discovery_magazine":null,"slow_cursor_miss_short_refill":null,"slow_cursor_miss_scalar_error_propagated":null,"slow_no_cursor_then_discovery_scalar":null,"slow_no_cursor_then_discovery_magazine":null,"slow_find_impl_forced_rescue_calls":null},
+"flush_lookup":{"flush_canonical_calls":null,"flush_memo_misses":null,"flush_own_cache_misses":null,"flush_bank_probe_calls":null,"flush_bank_probe_hits":null,"flush_hash_find_bank_probe":null,"flush_hash_find_fallback":null},
+"scope":"within_callgrind_free_marker_after_p421_start_boundary_mark"}}

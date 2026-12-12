@@ -1,0 +1,383 @@
+name: p426-free-interval-callgrind
+
+# ============================================================================
+# ACTIVATION (owner/parent only — read this first)
+#
+# DOCS-TREE FILE, intentionally NOT referenced by anything under
+# `.github/workflows`. To activate, an OWNER, on a ONE-SHOT BRANCH created
+# for the single run:
+#   1. create a one-shot branch (never merged back),
+#   2. ON THAT BRANCH copy this file over
+#      `.github/workflows/g1-leafpool-paired.yml` (the file this slot is
+#      designed to replace; the copy lives only on the one-shot branch),
+#   3. dispatch it via the `workflow_dispatch` button (the `inputs` below
+#      are the dispatch form),
+#   4. NEVER merge that branch; the .github tree on main is not touched.
+# Dispatching remains subject to the usual owner authorization for
+# measurement slots (P426 design doc §4).
+#
+# ============================================================================
+# WHAT THIS SLOT IS (task #401 / P426; structure derived from p418/p421)
+#
+# - MANUAL workflow_dispatch ONLY; no PR trigger, no PR `if:`.
+# - MATRIX: `scenario: [growmix, grow64]` — ONE job per scenario, each on
+#   ONE selected Linux host (`runner` input). Records are per-job,
+#   host-tagged, NEVER pooled across jobs or hosts.
+# - TWO DISTINCT BUILDS, separate CARGO_TARGET_DIRs (P404/P410 lesson):
+#     * CLEAN binary: `production internals`, WJ_PHASE_DIAG explicitly
+#       UNSET at build time. Clean timed series only.
+#     * DIAG binary : WJ_PHASE_DIAG=1 AT BUILD TIME +
+#       `production internals bench-internals alloc-decommit`
+#       (matching P418/P421). Callgrind series and diagnostic JSON only.
+# - CLEAN PAIRED SERIES (separate from everything else): exactly 20 rotated
+#   sefer/mi reps at scale 1, ONLY the clean binary, NO diagnostic env.
+#   Only these records may support any paired-time statement.
+# - CALLGRIND SERIES (never a time source): diag binary ONLY, scale 0.125
+#   (the P380 profile scale), 2 reps per arm, arms rotated so each arm leads
+#   exactly once (leader map written to diag_order.txt; tools read it from
+#   THAT file / filename parity, never from record fields). FOUR Callgrind
+#   outputs per job (2 arms x 2 reps), one `callgrind.out.<arm>.<rep>` each,
+#   with:
+#       --collect-atstart=no
+#       --compress-pos=no            (explicit; the parser also supports
+#                                     relative +N/-N/* position tokens, so
+#                                     real default compression stays safe)
+#       --toggle-collect='*callgrind_free_growmix_interval*'   (growmix job)
+#       --toggle-collect='*callgrind_free_grow64_interval*'    (grow64 job)
+#   The toggle patterns match unique mangled-symbol substrings of the
+#   `#[inline(never)]` judge markers (exact names in the P426 design §2);
+#   no FFI/no_mangle required. Symbol identity, toggle behavior, calls=1
+#   accounting and inclusion/exit semantics remain UNVERIFIED until this
+#   slot actually runs (P284 is historical precedent only, not proof for
+#   this binary/build — P426 design §2.1/§11).
+# - MARKERS: growmix job profiles `callgrind_free_growmix_interval`
+#   (shuffle + teardown), grow64 job `callgrind_free_grow64_interval`
+#   (P421 post_last_allocation -> post_last_free work). Marker boundaries
+#   sit strictly inside the P421 start boundary and EXCLUDE the P421
+#   end-boundary hook (getrusage/smaps boundary work outside the window).
+# - SMOKE: one Callgrind smoke per arm per scenario BEFORE the series,
+#   reduced by the strict parser; the smoke asserts marker present exactly
+#   once with calls=1 and nonzero window Ir, failing closed. Also one clean
+#   JSON smoke per arm.
+# - ACCEPTANCE (per scenario/arm/rep; P426 design §5, fail closed): the
+#   judge JSON's free_interval_counters is the ACTUAL nested shape
+#   {slow_path: {13 P371 keys}, flush_lookup: {7 keys}, exact scope}, every
+#   counter a non-bool non-negative integer (all null for mi), scenario/
+#   arm/rep/scale all present (scale never omitted) and matching, the exact
+#   P421 phase_deltas source shape {scenario, phases: [{label}, ...]} with
+#   the embedded scenario matching the record and the exact label sequence
+#   per scenario (growmix fill_complete /
+#   free_complete / window_end; grow64 post_last_allocation /
+#   post_last_free / window_end), exact marker found once, marker calls=1
+#   counted from EXPLICIT successfully parsed `calls=<n> <exact-position-list>`
+#   records only (the exact target position list is REQUIRED on every explicit
+#   `calls=` record; a bare
+#   cfn= with no calls= line contributes nothing; records aggregate across
+#   parent contexts; malformed `calls=` — including `calls=<n>` with no
+#   target positions or a token-count mismatch — is a hard parse failure) with
+#   Ir > 0, Ir event units (no ns/time inference), sefer same-window
+#   identity find_calls_delta + rescue_delta == cg_impl_calls, where
+#   cg_impl_calls counts ONLY marker-window EXPLICIT `calls=` records and
+#   ABSENCE MAPS
+#   TO ZERO (no explicit `calls=` record for the impl symbol inside the
+#   confirmed window — including a bare `cfn=` with no `calls=` line, whose
+#   implicit 1 is a general call-graph concept only —
+#   means cg_impl_calls = 0 — no mandatory-presence requirement; a
+#   record from a parent outside the marker context never contributes;
+#   P395 §5.1.1, zero case 0+0==0 passes), mi counters null and zero impl
+#   calls;
+#   absent/duplicate marker, marker explicit calls 0/>1, zero Ir, missing
+#   diagnostic
+#   fields, wrong/unknown scope, identity mismatch, unit errors, wrong
+#   scenario/arm/repetition/scale, or duplicate JSON keys all fail.
+# - REPORTING (P426 design §6): all observed self-Ir by function inside the
+#   window across arms/reps, total Ir, per-window ratio sefer/mi (unitless);
+#   units Ir/calls preserved explicitly (the root judge `ops` field is the
+#   scenario's TOTAL alloc/free/realloc op count, context only — NOT a
+#   free-window op count); Callgrind values are NEVER
+#   time. No GO/NO-GO numeric threshold is introduced (design §8/§9).
+# - Reducer: docs/perf/p426/p426_slot_tools.py (parse / digest / selftest),
+#   stdlib-only, run with `python3 -B -I`; the strict raw-Callgrind parser
+#   and the INDEPENDENT toggle-window oracle live in the sibling module
+#   docs/perf/p426/p426_callgrind.py imported by the entry point: call graph
+#   call graph from cfn=/calls= (reachability ONLY via calls>0 records),
+#   marker unique per (object, fn name) with aggregated EXPLICIT calls=1,
+#   self-Ir sum == summary:/totals:
+#   (required, non-conflicting, no duplicates), marker inclusive == total,
+#   full nested inclusive/call reconciliation, EXACT token widths with
+#   plain NON-NEGATIVE decimal event tokens (signed tokens never events),
+#   hex absolute / relative / plain-name support, and a sanity Ir bound
+#   (<= 10^12 always; >= 10^5 for real profiles; the ONLY exception is the
+#   EXACT reserved creator constant `callgrind-3.22-synthetic-fixture`
+#   passed explicitly as allow_synthetic=True by the SELFTEST — there is NO
+#   user-controlled substring opt-out, and parse/digest of user files never
+#   pass it). Impl-call counts are MARKER-WINDOW-ONLY and ABSENCE MAPS TO
+#   ZERO: a record from a parent outside the marker context never
+#   contributes calls, never proves presence, and never proves a zero
+#   identity; a lack of an explicit impl `calls=` record inside the confirmed
+#   window (a bare `cfn=` with no `calls=` line counts nothing — implicit
+#   records are call-graph-only)
+#   means cg_impl_calls = 0 (P395 §5.1.1 zero case 0+0==0 passes). The
+#   digest self-Ir table is keyed by (object, function name) — the same
+#   name in two objects is never overwritten — and the table sum is
+#   asserted equal to the collected total Ir for every profiled arm/rep.
+#   The clean reducer (P418
+#   precedent) enforces equal judge checksum inside each paired sefer/mi
+#   rep and an EXACT record set (20 pairs, no extras), no GO thresholds.
+#
+# Metric warning: Callgrind Ir is an instruction count of an INSTRUMENTED
+# diagnostic build at scale 0.125. It is not elapsed time, not hardware
+# cycles/cache/TLB, and differs in build and scale from the clean scale-1
+# series; the two are reported side by side and never compared as one
+# metric (P426 design §7).
+
+on:
+  workflow_dispatch:
+    inputs:
+      runner:
+        description: "Runner label; each matrix job stays on this host, never pooled"
+        required: true
+        default: "ubuntu-latest"
+
+permissions:
+  contents: read
+
+jobs:
+  p426-free-interval:
+    name: "P426 (${{ matrix.scenario }}): one scenario, one job, one host, unpooled"
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 240
+    strategy:
+      fail-fast: false
+      matrix:
+        scenario: [growmix, grow64]
+    env:
+      OUT: target/p426-slot-${{ matrix.scenario }}
+      SCENARIO: ${{ matrix.scenario }}
+      # Exact toggle symbol substrings (wildcards; unique mangled substring
+      # of the #[inline(never)] markers — no no_mangle required).
+      TOGGLE: ${{ matrix.scenario == 'growmix' && '*callgrind_free_growmix_interval*' || '*callgrind_free_grow64_interval*' }}
+
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Install valgrind (Callgrind runner only; fail if absent)
+        run: |
+          set -euo pipefail
+          mkdir -p target
+          command -v valgrind >/dev/null || sudo apt-get install -y valgrind
+          valgrind --version | tee "$OUT_VERSION_FILE"
+        env:
+          OUT_VERSION_FILE: target/p426-valgrind-version.txt
+
+      # ------------------------------------------------------------------
+      # Host identity + the TWO distinct builds (separate target dirs so the
+      # build-time WJ_PHASE_DIAG gate cannot be satisfied by cached
+      # artifacts of the other build).
+      # ------------------------------------------------------------------
+      - name: Host identity and builds (clean without WJ_PHASE_DIAG; diag with it)
+        run: |
+          set -euo pipefail
+          unset WJ_PHASE_DIAG || true
+          mkdir -p "$OUT"
+          {
+            echo "scenario: $SCENARIO"
+            echo "toggle: $TOGGLE"
+            echo "git HEAD: $(git rev-parse HEAD)"
+            echo "runner host: $(hostname)"
+            echo "rustc: $(rustc --version)"
+            echo "valgrind: $(valgrind --version)"
+            echo "cpu: $(grep -m1 'model name' /proc/cpuinfo | cut -d: -f2- | sed 's/^ *//') ($(nproc) logical cores)"
+            echo "MemTotal: $(grep -m1 MemTotal /proc/meminfo)"
+            echo "THP enabled: $(cat /sys/kernel/mm/transparent_hugepage/enabled || true)"
+            echo "Cargo.lock SHA-256: $(sha256sum Cargo.lock)"
+          } | tee "$OUT/machine.txt"
+          # CLEAN build: production internals, WJ_PHASE_DIAG absent at build
+          # time, own target dir. Supplies the whole clean paired series.
+          env -u WJ_PHASE_DIAG CARGO_TARGET_DIR=target/p426-clean \
+            cargo build --release --example g1_wild_judge \
+            --features "production internals"
+          cp target/p426-clean/release/examples/g1_wild_judge "$OUT/vj-clean"
+          # DIAG build: WJ_PHASE_DIAG=1 AT BUILD TIME plus bench-internals /
+          # alloc-decommit (P418/P421 feature set), own target dir. Only
+          # this build emits free_interval_counters and carries the markers.
+          CARGO_TARGET_DIR=target/p426-diag \
+            env WJ_PHASE_DIAG=1 \
+            cargo build --release --example g1_wild_judge \
+            --features "production internals bench-internals alloc-decommit"
+          cp target/p426-diag/release/examples/g1_wild_judge "$OUT/vj-diag"
+          # Symbol audit BEFORE any series: the toggle substring must match
+          # exactly ONE symbol in the diag binary (thin LTO / one codegen
+          # unit make this unverified until checked; P426 design §2.1).
+          sym_base=$(printf '%s' "$TOGGLE" | sed 's/^\*//; s/\*$//')
+          nm "$OUT/vj-diag" 2>/dev/null | grep -i "$sym_base" > "$OUT/marker_symbols.txt" || true
+          [ "$(grep -c "$sym_base" "$OUT/marker_symbols.txt")" -eq 1 ] \
+            || { echo "FAIL: marker substring not exactly once in diag binary symbols"; exit 1; }
+          sha256sum "$OUT/vj-clean" "$OUT/vj-diag" | tee "$OUT/bin.sha256"
+
+      # ------------------------------------------------------------------
+      # SMOKE — one Callgrind run per arm under the toggle, plus one clean
+      # JSON run per arm; strict parser on the Callgrind smoke (marker
+      # exactly once, calls=1, Ir>0) and the record validator on the clean
+      # smoke. Raw smoke outputs need not enter the digest.
+      # ------------------------------------------------------------------
+      - name: Smoke (Callgrind toggle per arm; clean JSON per arm)
+        run: |
+          set -euo pipefail
+          for arm in sefer mi; do
+            valgrind --tool=callgrind --collect-atstart=no \
+              --compress-pos=no --toggle-collect="$TOGGLE" \
+              --callgrind-out-file="$OUT/smoke_callgrind_${arm}.out" \
+              "$OUT/vj-diag" "$SCENARIO" "$arm" 1 0.125 \
+              > "$OUT/raw_smoke_diag_${arm}.txt" 2> "$OUT/smoke_valgrind_${arm}.log"
+            python3 -B -I docs/perf/p426/p426_slot_tools.py parse \
+              --marker "callgrind_free_${SCENARIO}_interval" \
+              "$OUT/smoke_callgrind_${arm}.out" > /dev/null \
+              || { echo "FAIL: smoke parser ($SCENARIO/$arm)"; exit 1; }
+            "$OUT/vj-clean" "$SCENARIO" "$arm" 1 1 \
+              > "$OUT/raw_smoke_clean_${arm}.txt"
+            grep -c '^{' "$OUT/raw_smoke_clean_${arm}.txt" | grep -qx 1 \
+              || { echo "FAIL: clean smoke not exactly one JSON ($arm)"; exit 1; }
+          done
+          echo "smoke OK"
+
+      # ------------------------------------------------------------------
+      # CLEAN PAIRED SERIES — exactly 20 pairs for THIS job's scenario, this
+      # host, rotated launch order, ONLY the clean binary, NO diagnostic env.
+      # ------------------------------------------------------------------
+      - name: Clean paired series (20 pairs, rotated, clean binary only)
+        run: |
+          set -euo pipefail
+          capture () {
+            local raw="$1" recf="$2" rep="$3" arm="$4" scen="$5"
+            grep -c '^{' "$raw" | grep -qx 1 || { echo "FAIL: not exactly one JSON object in $raw"; return 1; }
+            local rec
+            rec=$(grep -a '^{' "$raw" | sed "s/^{/{\"rep\":$rep,/")
+            jq -e '.rep == '"$rep"' and .peak_rss > 0 and .arm == "'"$arm"'" and .scenario == "'"$scen"'"' \
+              >/dev/null <<<"$rec" || { echo "FAIL: record guard failed for $raw"; return 1; }
+            printf '%s\n' "$rec" >> "$recf"
+          }
+          for rep in $(seq 1 20); do
+            if [ $(( rep % 2 )) -eq 1 ]; then order_seq=(sefer mi); else order_seq=(mi sefer); fi
+            for arm in "${order_seq[@]}"; do
+              raw="$OUT/raw_clean_${SCENARIO}_${arm}_rep${rep}.txt"
+              "$OUT/vj-clean" "$SCENARIO" "$arm" 1 1 > "$raw"
+              capture "$raw" "$OUT/rec_clean_${SCENARIO}_${arm}_rep${rep}.json" "$rep" "$arm" "$SCENARIO"
+            done
+          done
+          ls "$OUT"/rec_clean_*.json | wc -l | grep -qx 40 \
+            || { echo "FAIL: expected exactly 40 clean records (20 pairs)"; exit 1; }
+
+      # ------------------------------------------------------------------
+      # CALLGRIND SERIES — diag binary ONLY, scale 0.125 (P380 profile
+      # scale), 2 reps per arm, arms rotated so each arm leads exactly once.
+      # Four callgrind outputs per job. Leader map in diag_order.txt; never
+      # a time source.
+      # ------------------------------------------------------------------
+      - name: Callgrind series (diag binary only, scale 0.125, 2 reps per arm, rotated)
+        run: |
+          set -euo pipefail
+          printf '1 sefer\n2 mi\n' > "$OUT/diag_order.txt"
+          for rep in 1 2; do
+            if [ "$rep" -eq 1 ]; then order_seq=(sefer mi); else order_seq=(mi sefer); fi
+            for arm in "${order_seq[@]}"; do
+              valgrind --tool=callgrind --collect-atstart=no \
+                --compress-pos=no --toggle-collect="$TOGGLE" \
+                --callgrind-out-file="$OUT/callgrind_${SCENARIO}_${arm}_rep${rep}.out" \
+                "$OUT/vj-diag" "$SCENARIO" "$arm" 1 0.125 \
+                > "$OUT/raw_diag_${SCENARIO}_${arm}_rep${rep}.txt" \
+                2> "$OUT/valgrind_${SCENARIO}_${arm}_rep${rep}.log"
+              # Capture exactly ONE JSON object from the diag stdout as the
+              # judge record (g1_wild_judge emits no root `rep` key and its
+              # stdout carries non-JSON lines like RESULT ...; load_judge
+              # strict-parses a single object and REQUIRES `rep`), injecting
+              # the slot rep as the FIRST key per the P418/P421 pattern.
+              grep -ac '^{' "$OUT/raw_diag_${SCENARIO}_${arm}_rep${rep}.txt" | grep -qx 1 \
+                || { echo "FAIL: not exactly one JSON object (diag $arm rep$rep)"; exit 1; }
+              grep -a '^{' "$OUT/raw_diag_${SCENARIO}_${arm}_rep${rep}.txt" \
+                | sed "s/^{/{\"rep\":$rep,/" \
+                > "$OUT/judge_${SCENARIO}_${arm}_rep${rep}.json"
+              # Validate the ACTUAL injected record, never a jq verdict.
+              jq -e '.rep == '"$rep"' and .scenario == "'"$SCENARIO"'" and .arm == "'"$arm"'"' \
+                >/dev/null "$OUT/judge_${SCENARIO}_${arm}_rep${rep}.json" \
+                || { echo "FAIL: injected judge record guard failed ($arm rep$rep)"; exit 1; }
+            done
+          done
+          ls "$OUT"/callgrind_${SCENARIO}_*.out | wc -l | grep -qx 4 \
+            || { echo "FAIL: expected exactly 4 Callgrind outputs"; exit 1; }
+
+      # ------------------------------------------------------------------
+      # DIGEST — strict parser + fail-closed acceptance on every Callgrind
+      # output and its same-window judge JSON (P426 design §5/§6/§9).
+      # The judge diagnostic JSON (free_interval_counters) is captured from
+      # the diag raw stdout exactly once per invocation; the digest enforces
+      # the sefer same-window identity and the mi null/zero rules and
+      # reports self-Ir by function, total Ir, and the unitless sefer/mi
+      # per-window ratio. The validator reads the ACTUAL nested judge JSON
+      # (free_interval_counters.slow_path 13 P371 keys / .flush_lookup 7
+      # keys / exact .scope), requires scenario/arm/rep/scale (scale never
+      # omitted), the exact P421 phase_deltas source shape
+      # {scenario, phases: [{label}, ...]} with the exact label sequence per
+      # scenario, non-bool integer counters (nulls for mi) and the sefer
+      # sefer same-window identity (find + rescue == cg_impl_calls, where
+      # cg_impl_calls counts ONLY marker-window records and ABSENCE MAPS TO
+      # ZERO — no mandatory-presence requirement; an impl record outside
+      # the marker context never contributes). No per-op (Ir/op) normalization is
+      # reported (root `ops` is a context value, not a free-window op count).
+      # Introduces NO new GO/NO-GO threshold.
+      # ------------------------------------------------------------------
+      - name: Digest and validate (fail closed; no time inference; no new thresholds)
+        run: |
+          set -euo pipefail
+          for rep in 1 2; do
+            for arm in sefer mi; do
+              # Digest reads judge_<scenario>_<arm>_rep<rep>.json captured in
+              # the Callgrind step; assert presence and exactly one JSON
+              # object here (the copy-from-raw behavior is removed — raw
+              # stdout was never a valid judge record: no root `rep` key and
+              # non-JSON RESULT lines).
+              test -f "$OUT/judge_${SCENARIO}_${arm}_rep${rep}.json" \
+                || { echo "FAIL: missing judge_${SCENARIO}_${arm}_rep${rep}.json"; exit 1; }
+              grep -ac '^{' "$OUT/judge_${SCENARIO}_${arm}_rep${rep}.json" | grep -qx 1 \
+                || { echo "FAIL: judge_${SCENARIO}_${arm}_rep${rep}.json is not exactly one JSON object"; exit 1; }
+            done
+          done
+          python3 -B -I docs/perf/p426/p426_slot_tools.py digest \
+            --scenario "$SCENARIO" \
+            --scale 0.125 \
+            --order "$OUT/diag_order.txt" \
+            --out-dir "$OUT" \
+            | tee "$OUT/digest.txt"
+
+      - name: Reduce clean series (fail closed, this job only)
+        run: |
+          set -euo pipefail
+          python3 -B -I docs/perf/p426/p426_slot_tools.py reduce-clean \
+            --scenario "$SCENARIO" --out-dir "$OUT" | tee "$OUT/reduce_clean.txt"
+
+      - name: Upload records
+        uses: actions/upload-artifact@v4
+        with:
+          name: p426-records-${{ matrix.scenario }}
+          path: ${{ env.OUT }}
+
+# ----------------------------------------------------------------------
+# REPORTING NOTE (binding). The digest prints, per (arm, rep): total
+# collected Ir, and self-Ir for EVERY (object, function) seen inside the
+# collection
+# window, with `Ir` (instruction count) units. NO per-op (Ir/op)
+# normalization is computed or claimed: the root judge `ops` field is the
+# scenario's TOTAL alloc/free/realloc operation count, NOT a count of free
+# operations inside the Callgrind toggle window; it is printed as a
+# separately labeled CONTEXT value only (cross-rep agreement enforced as a
+# consistency check), and the number of free operations inside the window
+# is NOT measured or inferred. The sefer/mi per-window ratio is printed
+# UNITLESS. All
+# values are instruction counts of an instrumented scale-0.125 diagnostic
+# build — NEVER time, never hardware counters, never comparable to the
+# clean scale-1 paired series. Values from different jobs/hosts are never
+# pooled or summed. No GO/NO-GO numeric threshold is applied here; the
+# inherited P425 §10 / P380 §7 bounds govern a LATER runtime candidate only
+# (P426 design §7/§8).
+# ----------------------------------------------------------------------
