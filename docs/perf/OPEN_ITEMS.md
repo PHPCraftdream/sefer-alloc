@@ -121,6 +121,14 @@ stays as an `[L]` revisit item; no runtime change shipped for it. Evidence:
 
 **Round-start reading record (2026-11-10).** The earlier worker fully read the perf index, correctness index, `ACTIVE.md`, and all nine tracked tier files. Unrelated items remain out of scope and unchanged.
 
+164. **[A] P419 — small-scenario peak-RSS rule breach of sefer vs mimalloc in `grow64` / `growmix` / `regrow` (ratio > 1.10 AND delta > 64 MiB); the owner's 2026-12-12 decision extends the dual memory rule to sefer-vs-mimalloc comparisons.** (Filed 2026-12-12; `P419_CARVE_FIRST_SLOT_RESULTS.md` + the P421 standing series.)
+
+   > **Current state**
+   > - **Status:** OPEN — owner decision 2026-12-12: the dual peak-RSS rule (median ratio > 1.10 AND median delta > 64 MiB; defaults) applies to sefer vs mimalloc, not only to candidate vs feature-off sefer; no runtime code changed and no default moved; the follow-up is a separate task on the cause (segment structure / sidecar residency).
+   > - **Current number:** per single job (one host each), median peak RSS in MiB of feature-off `sefer` against `mi` (P419, CI run `48762551961`, 12 paired repetitions; ratio = median sefer / median mi, delta = median sefer − median mi): `grow64` 1303.9180 / 1162.0488 = ×1.1221, +141.8692 MiB; `growmix` 1306.9082 / 1162.4121 = ×1.1243, +144.4961 MiB; `regrow` 660.9551 / 588.7656 = ×1.1226, +72.1895 MiB — all three exceed both parts of the dual rule (ratio > 1.10 AND delta > 64 MiB). P421 `grow64` (CI run `48570213359`, 20 pairs): median peaks 1303.9 / 1161.9 MiB = ×1.1222, +142.0 MiB (the published 1.122 there is the median of paired ratios, a different estimator). In the other P419 scenarios sefer is below `mi` (`wild` 121.0781 against 422.9434, `phase` 312.5742 against 544.9062, `large` 527.8613 against 1228.2891, `vecgrow` 289.2148 against 302.0234 MiB). The opt-in `carve-first` candidate does not move the growth-scenario figures (candidate minus feature-off sefer: `grow64` +0.0625, `growmix` −1.8398, `regrow` +4.5547 MiB).
+   > - **Next trigger:** the separate owner-approved task establishing the cause of the sefer-vs-mimalloc resident-set excess in `grow64` / `growmix` / `regrow` (segment structure / sidecar residency), measured per single job under the dual rule; no default or code change is authorized by this item.
+   > - **Evidence:** `docs/perf/p419/results/{grow64,growmix,regrow}/raw.jsonl.gz` and `docs/perf/P419_CARVE_FIRST_SLOT_RESULTS_summary.csv` (matching columns: `sefer_feature_off_median_peak_rss_MiB`, `mi_feature_on_median_peak_rss_MiB`); `docs/perf/p421/results/grow64-48570213359/raw_clean.jsonl.gz` and `docs/perf/P421_SMALL_G1_PHASE_DIAGNOSTIC_RESULTS.md` (published 1.122 = median of paired ratios, `docs/perf/p421/p421_results_digest.py`).
+
 158. **[A] P224 — remaining cold Small alloc/free Ir gap after merged #223 + #225.** (Filed 2026-11-29; `P224_COMBINED_MEASUREMENT_REPORT.md`.)
 
    > **Current state**

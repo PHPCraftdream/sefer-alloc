@@ -167,3 +167,52 @@ Config resolution is not path activation: require both, per `CLAUDE.md:772-844`.
 - **Documentation:** link to the README memory-policy size section; do not duplicate its explanation or promise the proposed mode. Any future API docs must state per-heap scope, owner-event limitation, whole-span behavior, enabled-mode costs, and next-burst consequences.
 
 **Owner decision:** approve or decline a measurement-only prototype under the exact zero-default-Ir gate, choose whether `numa-aware` and adaptive builds are initially excluded, and preregister useful retained-byte/end-RSS plus time bounds. P381 is evidence for motivation and an exposed floor limitation—not evidence that this proposed mechanism will improve time, memory, or parity.
+
+## Correction note (2026-12-12, part #403 A-B; documentation only, no design change)
+
+This note corrects the design text above against the implemented code and the
+P422 measurements; it changes no obligations or defaults.
+
+- IdleRelease dispatches via an early return at the top of
+  `maybe_decay_large_cache` BEFORE the sole `run_decay_step`
+  (`crates/core/sefer-alloc-core/src/alloc_core/large/alloc_core_large_cache.rs`
+  and `.../large/alloc_core_large_idle.rs`), so `headroom_bytes` and
+  `decay_rate_percent` do NOT govern the timed release; the deliberate floor
+  override (`§2`) is implemented as that early return, not as a parameter of
+  the decay step. FIFO eviction under budget pressure is a separate mechanism.
+  Both fields remain saved and participate in config comparison on
+  reclaim/fallback (`live_config_matches`), so changing them still affects
+  policy matching; they are inert only for this mode's timed release.
+- The mode is opt-in and stays strictly opt-in; P422 measured the full
+  preregistered pause protocol (dense phase + 1500 ms pause + one 8 MiB
+  post-pause operation, instrumented G1 judge without
+  `#[global_allocator]`), NOT the isolated effect of disabling `Lazy`
+  decay on other workloads.
+- Measured, judge-scoped (not production): first post-pause 8 MiB operation
+  0.63-0.98 ms/op across the three treatments vs 0.13-0.14 ms/op for their
+  same-profile `Lazy` controls; benefit 4-8 MiB usable cache bytes returned
+  per confirmed idle release and paired whole-operation RSS change
+  -3.80/-7.56/-7.56 MiB = -1.63/-1.71/-1.71% (the RSS change of the whole
+  operation, not a released-byte count). The 12 MiB gauge decrease
+  remaining after subtracting the idle-released usable bytes from each
+  treatment's ck2→ck3 decline (treatment: default 228→212 MiB, a 16 MiB
+  drop with 4 MiB idle release; cache1g/cache2g 432→412, a 20 MiB drop
+  with 8 MiB idle release; controls: 228→216 and 432→420, 12 MiB drops
+  with zero idle release; `total_slots` unchanged) is consistent with,
+  and strongly supports, a cache hit in both treatment
+  and control; the whole-run `run_seg_reserved_delta` totals are identical
+  between paired arms (default 348, cache1g/2g 204) and the treatments'
+  `run_seg_released_delta` is exactly one greater (324 vs 323 / 160 vs
+  159), matching the pairs without an extra reservation — but those are
+  whole-run totals, not operation-window counters, so a fresh reserve
+  during the post-pause operation is not isolated and is not definitively
+  excluded; the latency difference is compatible with the synchronous
+  whole-span release happening inside the same instrumented
+  allocate+touch operation (the Linux release path reaches `munmap`); no
+  syscall share or causal time decomposition is asserted, and `p381_large_cache_hits_delta = 0`
+  for idle-arm records is NOT hit evidence
+  (`examples/g1_wild_judge/diag.rs:396-402` maps the idle arms via
+  `_ => 0`; the treatment `sefer_large_cache_used_post/delta` is null).
+  See `docs/perf/P422_IDLE_RELEASE_RESULTS.md`. (`§9` "Reuse and phase
+  cost" remains the principal trade); no default
+  conclusion is drawn.
