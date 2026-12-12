@@ -16,7 +16,7 @@
 /// measured as P358's `usable8` arm (Always at the 8 MiB minimum): dense
 /// `large_dense` time win but a per-cell RSS owner-rule violation on sparse
 /// `large` in every run (P358 report, fixed-minimum references and
-/// `p358_board.md`). P358 figures [Measured]: `usable8/b` paired time
+/// `p358_board.md`). P358 figures (Measured): `usable8/b` paired time
 /// 0.8515 [0.8472; 0.8558] to 0.9410 [0.9176; 0.9650] on `large_dense`
 /// (5.9-14.9% less time across the three runs) with peak RSS essentially
 /// unchanged (1966.0 vs 1944.1 MiB); on sparse `large`, time

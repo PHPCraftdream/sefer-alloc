@@ -2666,7 +2666,7 @@ open: its next trigger is RESEARCH into a medium-Large pool/arena evaluated
 under the owner RSS guard — it is not a choice between already-measured
 recommendations, and the shipped defaults are unchanged.
 
-[Measured] evidence files: `docs/perf/P353_G1_HUGE_PAGE_CONTROLS.md`
+(Measured) evidence files: `docs/perf/P353_G1_HUGE_PAGE_CONTROLS.md`
 (generated `docs/perf/p353/p353_board.md`/`.csv`),
 `docs/perf/P358_G1_AUTO_USABLE_PREFIX.md` (`docs/perf/p358/`),
 `docs/perf/P350_G1_REALLOC_MOVE_ARMS.md` (`docs/perf/p350/`),

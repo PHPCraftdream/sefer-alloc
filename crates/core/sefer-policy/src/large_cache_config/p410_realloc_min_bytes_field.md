@@ -23,7 +23,7 @@ field-complete literals and full destructuring patterns (no `..`) break
 for it the same way.
 
 **Measured price (P410, `docs/perf/P410_REALLOC_MOVE_THP_MIN_RESULTS.md`)**
-[Measured]: at a 1 MiB minimum the bench peak RSS is 7.3 MiB versus 5.3 MiB
+(Measured): at a 1 MiB minimum the bench peak RSS is 7.3 MiB versus 5.3 MiB
 for the default arm (+2.0 MiB, ratios 1.3740-1.3768) in both `realloc_x2`
 timing jobs (cold and warm); neither breaches the dual RSS rule
 (ratio above 1.10 AND delta above 64 MiB). Guard-job timing is near zero:

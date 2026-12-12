@@ -103,7 +103,7 @@ impl HugePagePolicy {
     /// codec preserves values on <=64-bit `usize` targets; wider values above
     /// `u64::MAX` cannot round-trip. P415
     /// (`docs/perf/P415_HUGE_PAGE_SIZE_THRESHOLDS_RESULTS.md`, one AMD EPYC
-    /// 7763 host per scenario) [Measured]: 2/4 MiB minima were about 13%/8%
+    /// 7763 host per scenario) (Measured): 2/4 MiB minima were about 13%/8%
     /// faster on `large_dense` at unchanged peak RSS, but about 17%/12%
     /// slower on sparse `large` with +153/+99 MiB peak RSS (both arms
     /// violate the memory rule there); pick the threshold from the workload.
@@ -145,7 +145,7 @@ impl HugePagePolicy {
     /// the first-config tuple for fresh reservations; later runtime publications
     /// update that policy. Codec values are exact on <=64-bit `usize` targets;
     /// wider values above `u64::MAX` cannot round-trip. Measured price (P410,
-    /// `docs/perf/P410_REALLOC_MOVE_THP_MIN_RESULTS.md`) [Measured]: at a
+    /// `docs/perf/P410_REALLOC_MOVE_THP_MIN_RESULTS.md`) (Measured): at a
     /// 1 MiB minimum, bench peak RSS is 7.3 MiB versus 5.3 MiB for the
     /// default arm (+2.0 MiB) in both `realloc_x2` timing jobs (cold and
     /// warm), with no dual-rule breach and near-zero guard timing; the

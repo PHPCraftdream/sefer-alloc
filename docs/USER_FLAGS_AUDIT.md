@@ -5,7 +5,7 @@ where it is defined in code, how well `README.md` and rustdoc cover it, what
 gap remains, and what was done here or proposed next. **No executable code
 was changed; source comments in the touched files were edited.** Manifest,
 tests and scripts were not touched. Evidence tags: `[Code-derived]` (read
-from the source tree), `[Measured]` (a linked perf report/board value),
+from the source tree), `(Measured)` (a linked perf report/board value),
 `[Not measured]`.
 
 Where this file refers to code locations it names the file and symbol

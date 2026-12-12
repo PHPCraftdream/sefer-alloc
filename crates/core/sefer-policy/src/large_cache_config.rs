@@ -315,7 +315,7 @@ pub struct LargeCacheConfig {
     /// geometry nor reserved capacity can serve it. Lowering to 2/4 MiB
     /// violated the RSS owner rule on sparse `large` (P353, `p353_board.md`).
     /// P415 (`docs/perf/P415_HUGE_PAGE_SIZE_THRESHOLDS_RESULTS.md`, one AMD
-    /// EPYC 7763 host per scenario) [Measured]: at 2/4 MiB minima
+    /// EPYC 7763 host per scenario) (Measured): at 2/4 MiB minima
     /// `large_dense` ran about 13%/8% faster than the default at unchanged
     /// peak RSS, but sparse `large` ran about 17%/12% slower with +153/+99
     /// MiB peak RSS — both arms violate the memory rule there, so no default
