@@ -37,28 +37,7 @@
 ))]
 
 use std::alloc::{GlobalAlloc, Layout};
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::sync::{mpsc, Mutex};
-use std::time::{Duration, Instant};
-
-/// Both oracles share the process-wide allocator and its global numeric
-/// counters; the harness runs them in parallel, so serialize them to keep
-/// each test's counter window exclusive.
-static ORACLE_LOCK: Mutex<()> = Mutex::new(());
-
-/// Number of oracle bodies that have bound their thread and reached the rendezvous.
-static BOUND_ORACLES: AtomicUsize = AtomicUsize::new(0);
-
-/// Set when the reclaim oracle body ends, also by unwinding.
-static RECLAIM_DONE: AtomicBool = AtomicBool::new(false);
-
-struct ReclaimDone;
-
-impl Drop for ReclaimDone {
-    fn drop(&mut self) {
-        RECLAIM_DONE.store(true, Ordering::SeqCst);
-    }
-}
+use std::sync::mpsc;
 
 use sefer_alloc::registry::bootstrap;
 use sefer_alloc::SeferAlloc;
@@ -91,16 +70,9 @@ fn layout() -> Layout {
     Layout::from_size_align(BLOCK, 16).expect("valid layout")
 }
 
-/// Task #393: both oracles stage claim-order scenarios on the process-wide
-/// registry (a FREE slot A hinted for the next claimant). The harness runs them
-/// on two threads, and a harness thread's first allocation claims a slot at an
-/// arbitrary moment: under CPU contention that was the hinted slot A of the
-/// scenario in progress, leaving the sweep no FREE slot (22 of 3000 runs with 8
-/// concurrent processes; 0 of 3000 when the oracles ran alone or serialised).
-/// Every oracle therefore binds its own thread first and waits, bounded, until
-/// the sibling has done the same; only then does either take the lock. A sibling
-/// that never comes (serial or filtered run) costs the bound once.
-fn bind_and_rendezvous() {
+/// Bind and warm the libtest worker's allocator slot before scenario threads
+/// are created, so its first allocator use cannot claim a scenario's hint.
+fn bind_test_worker() {
     let warm_layout = Layout::from_size_align(64, 8).expect("valid");
     // SAFETY: valid non-zero layout; the block is freed with the same layout.
     unsafe {
@@ -108,43 +80,22 @@ fn bind_and_rendezvous() {
         assert!(!warm.is_null(), "bind alloc returned null");
         GLOBAL.dealloc(warm, warm_layout);
     }
-    BOUND_ORACLES.fetch_add(1, Ordering::SeqCst);
-    let deadline = Instant::now() + Duration::from_secs(2);
-    while BOUND_ORACLES.load(Ordering::SeqCst) < 2 && Instant::now() < deadline {
-        std::thread::sleep(Duration::from_millis(1));
-    }
-}
-
-/// Task #393: the reclaim oracle claims the hinted slot of the thread it has
-/// just retired, and the exit of a finished sibling harness thread releases its
-/// slot and moves that hint at an arbitrary moment (25 failures in 12000 runs
-/// when the sweep oracle ran first, none the other way round). The sweep oracle
-/// is insensitive to such a release, so when the sibling is present it runs
-/// after the reclaim oracle. A sibling that never comes costs nothing.
-fn wait_for_reclaim_oracle() {
-    if BOUND_ORACLES.load(Ordering::SeqCst) < 2 {
-        return;
-    }
-    let deadline = Instant::now() + Duration::from_secs(120);
-    while !RECLAIM_DONE.load(Ordering::SeqCst) && Instant::now() < deadline {
-        std::thread::sleep(Duration::from_millis(1));
-    }
 }
 
 #[test]
 fn reclaim_trim_consumes_ingress_exactly_once() {
-    let _reclaim_done = ReclaimDone;
-    bind_and_rendezvous();
-    let _guard = ORACLE_LOCK
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    bind_test_worker();
+    reclaim_scenario();
+    sweep_scenario();
+}
 
-    // Bounded pre-drain: the sibling oracle on this ORACLE_LOCK may leave
-    // residual pending publications on the sidecar of a previously used
-    // (hinted) slot; without this they land inside the exactly-once window
-    // below and inflate `records_delta` by +1 (flake 2026-10-05 ph6a: 17
-    // instead of 16). Warm a fresh thread, trim, and repeat until the
-    // consumed-records delta settles at 0 — the window is then exclusive.
+fn reclaim_scenario() {
+    // Bounded pre-drain: previous allocator activity may leave residual
+    // pending publications on the sidecar of a previously used (hinted) slot;
+    // without this they land inside the exactly-once window below and inflate
+    // `records_delta` by +1 (flake 2026-10-05 ph6a: 17 instead of 16). Warm a
+    // fresh thread, trim, and repeat until the consumed-records delta settles
+    // at 0 — the window is then exclusive.
     for attempt in 0..64 {
         let records_before = GLOBAL.dbg_sidecar_ingress_stats().1;
         std::thread::spawn(|| {
@@ -298,15 +249,9 @@ fn reclaim_trim_consumes_ingress_exactly_once() {
 /// (budget 1 → at most one maintained slot → exactly one step). A mutant
 /// that runs `with_core` twice per maintained slot yields 2 and goes red.
 /// A suppressed step yields 0 and goes red.
-#[test]
-fn maintenance_pass_ingress_step_runs_exactly_once_per_maintained_slot() {
+fn sweep_scenario() {
     use sefer_alloc::registry::HeapRegistry;
 
-    bind_and_rendezvous();
-    wait_for_reclaim_oracle();
-    let _guard = ORACLE_LOCK
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner);
     let layout = layout();
 
     // 1. Blocker: binds a slot and holds it (contended — must be skipped).
