@@ -405,14 +405,43 @@ the recorded whole-reservation geometry (`reservation`, `reservation_len`,
 `large_size`, so `exact-span-large` builds (page-rounded spans) release
 exactly what was cached.
 
-The honest price: lower retention after quiet intervals, but the next Large
-request that would have hit the released span instead takes a **fresh
-reservation** — native reserve/commit plus page-fault cost on first touch —
-which can slow that next operation and partially reverse the `Lazy`-mode
-reuse-time benefit. Whole-span granularity can release more or less than any
-byte target, and draining a large retained cache takes many qualifying
-events/intervals. A favorable `Lazy` timing ratio does not prove this mode
-is beneficial.
+The honest price, as measured in P422: releasing a span returns committed
+memory to the OS after quiet intervals, and the first post-pause 8 MiB
+operation then cost **0.63–0.98 ms/op across the three treatments vs
+0.13–0.14 ms/op for their same-profile `Lazy` controls** in P422's
+instrumented judge (the G1 idle judge WITHOUT `#[global_allocator]`, not a
+production measurement). The 12 MiB gauge decrease remaining after
+subtracting the idle-released usable bytes from each treatment's
+ck2→ck3 decline (treatment: default 228→212 MiB, a 16 MiB drop with
+4 MiB idle release; cache1g/cache2g 432→412, a 20 MiB drop with 8 MiB
+idle release; controls: 228→216 and 432→420, 12 MiB drops with zero
+idle release; `total_slots` unchanged) is consistent with, and
+strongly supports, a cache hit in both treatment and control; the
+whole-run `run_seg_reserved_delta` totals are identical between paired
+arms and the treatments' `run_seg_released_delta` is exactly one greater,
+matching the pairs without an extra reservation — but those are whole-run
+totals, not operation-window counters, so a fresh reserve during the
+post-pause operation is not isolated and is not definitively excluded.
+The latency difference is compatible with the
+synchronous whole-span release happening inside the same instrumented
+allocate+touch operation (the Linux release path reaches `munmap`); no
+syscall share or causal
+time decomposition is asserted, and `p381_large_cache_hits_delta = 0`
+for idle-arm records is NOT hit evidence
+(`examples/g1_wild_judge/diag.rs:396-402` maps the idle arms via
+`_ => 0`). The
+measured benefit in the same job: 4–8 MiB of usable cache bytes returned
+per confirmed idle release and a lower net RSS change of the whole paired
+operation (−3.80/−7.56/−7.56 MiB = −1.63/−1.71/−1.71% — the RSS change of
+the whole operation, not a released-byte count). See
+[`P422_IDLE_RELEASE_RESULTS.md`](docs/perf/P422_IDLE_RELEASE_RESULTS.md).
+Code-verified dispatch shape: under this mode `maybe_decay_large_cache`
+early-returns before the sole `run_decay_step`, so `headroom_bytes` and
+`decay_rate_percent` do NOT govern the timed release (FIFO eviction under
+budget pressure is a separate mechanism); both fields stay saved and
+participate in config comparison on reclaim/fallback. Whole-span
+granularity can release more or less than any byte target, and draining a
+large retained cache takes many qualifying events/intervals.
 
 Cost honesty, both directions: in an **enabled-mode `Lazy` build**, the
 `LargeCacheMode` dispatch adds one comparison on the existing
@@ -424,8 +453,8 @@ default build's zero-cost claim is **not yet proven**: it requires a real
 `[ghost-zero-cost] OK ... Ir delta 0` (exit code alone proves nothing, and
 `--allow-declared-runtime` can make the script skip with exit 0); **no such
 run has happened for this chunk, and no zero-cost claim may be made until
-CI**. Nothing above is measured performance evidence; item 162 in
-`docs/perf/OPEN_ITEMS.md` remains open.
+CI**. The feature-off zero-Ir obligation is separate from P422's opt-in
+measurements and remains open: item 162 in `docs/perf/OPEN_ITEMS.md`.
 
 Every number above is cited, not invented — see the linked gate reports for
 full methodology, raw logs, and honest scope caveats (every row is a
@@ -1857,7 +1886,7 @@ The full safety stack and the relationship between layers is documented in
 | `fastbin` | `alloc-global + alloc-xthread` | Per-thread magazine (tcache) fast path — array-based per-class pop/push, M2 protected by hot-metadata oracles (no block-body touch) | off (on under `production`) | server-churn / mixed-size multi-threaded workloads |
 | **`production`** | `alloc-global + alloc-xthread + alloc-decommit + fastbin + alloc-segment-directory + primordial-lazy-commit + large-cache-adaptive + small-pool-adaptive` | Intended long-running bundle; terminal-sidecar acceptance and new performance gates are still pending. Explicit `start_maintenance()` is required for autonomous ownerless progress. | off | Evaluate with the current release-readiness gates before deployment. |
 | `large-cache-adaptive` | `large-cache-extended` | Learns Large-cache retention from reuse; up to 256 total slots within learned target | off (on under `production`) | default long-running bundle; omit `large-cache-adaptive` and `large-cache-extended` for fixed 8-slot behavior |
-| `large-cache-idle-release` | `alloc-decommit` | Opt-in owner-idle-release Large-cache mode: `LargeCacheConfig::new().release_after_idle()` selects `LargeCacheMode::IdleRelease` — on the first eligible Large owner event after a full quiet interval (`decay_interval_ms`, default 1000 ms) release at most one FIFO-oldest cached span as a whole reservation, even at or below the `headroom_bytes` floor (deliberate override). No background thread: an owner that receives no calls releases nothing. Full semantics in the Large-cache axis / P381 section above ("Owner-idle-release mode") | off; **NOT in `production`** or any bundle — `production` implies `large-cache-adaptive`, under which the idle API is deliberately unselectable; also cfg-excluded under `numa-aware`; `--all-features` pulls it; the per-PR check matrix pins the enabled-feature clippy strings `production large-cache-idle-release internals bench-internals` and its `exact-span-large` variant (under which the cfg-gated idle API is compiled out, but the feature's non-gated code and subcrate mirrors compile) | releasing retained Large spans after idle intervals when RSS matters more than post-idle reuse latency; **implemented but UNMEASURED** — the feature/API, runtime, tests, G1 idle protocol, per-PR check-matrix rows and the manual `docs/perf/p422/` slot preregistration (undispatched, no `.github` link) are present; the feature-off zero-Ir proof requires a real `ghost-zero-cost --require-ir` run that has not happened (see OPEN_ITEMS item 162) |
+| `large-cache-idle-release` | `alloc-decommit` | Opt-in owner-idle-release Large-cache mode: `LargeCacheConfig::new().release_after_idle()` selects `LargeCacheMode::IdleRelease` — on the first eligible Large owner event after a full quiet interval (`decay_interval_ms`, default 1000 ms) release at most one FIFO-oldest cached span as a whole reservation, even at or below the `headroom_bytes` floor (deliberate override). No background thread: an owner that receives no calls releases nothing. Full semantics in the Large-cache axis / P381 section above ("Owner-idle-release mode") | off; **NOT in `production`** or any bundle — `production` implies `large-cache-adaptive`, under which the idle API is deliberately unselectable; also cfg-excluded under `numa-aware`; `--all-features` pulls it; the per-PR check matrix pins the enabled-feature clippy strings `production large-cache-idle-release internals bench-internals` and its `exact-span-large` variant (under which the cfg-gated idle API is compiled out, but the feature's non-gated code and subcrate mirrors compile) | releasing retained Large spans after idle intervals when RSS matters more than post-idle reuse latency; P422 measured the opt-in pause protocol (instrumented G1 idle judge WITHOUT `#[global_allocator]`, not production): first post-pause 8 MiB operation 0.63–0.98 ms/op vs 0.13–0.14 ms/op same-profile controls, benefit 4–8 MiB usable returned per confirmed idle release and paired whole-operation RSS change −3.80/−7.56/−7.56 MiB (−1.63/−1.71/−1.71%, the RSS change of the whole operation, not released bytes) — see `docs/perf/P422_IDLE_RELEASE_RESULTS.md`; the feature-off zero-Ir proof still requires a real `ghost-zero-cost --require-ir` run that has not happened (see OPEN_ITEMS item 162) |
 | `small-pool-adaptive` | `alloc-decommit` | Lets the empty-small-segment pool grow its retention target adaptively, up to a 64 segments / 256 MiB ceiling, when a heap actually empties and regrows segments (task #282); the baseline 4 / 16 MiB config knobs stay unchanged | off (on under `production`) | long-running bundle; workload evidence is G1-shape-specific (see `docs/perf/OPEN_ITEMS.md` item 159) — the mechanism is NOT exercised by G1 `regrow` |
 | `alloc-stats` | `alloc-core` | Per-hit **diagnostic** counters: bumps `stats().tcache_hits` (magazine) and `stats().large_cache_hits` (large cache) on each hit. Default OFF and **NOT** in `production` — the per-hit increment is compiled out of the churn/large-cache hot paths, and without it those two `stats()` fields read `0` (all other `stats()` fields are unaffected). The counter storage lives in the shared registry slot, so toggling this never changes layout/ABI. | off | you poll `stats().tcache_hits` / `.large_cache_hits` and want the real hit counts (add alongside `production`) |
 | `hardened` | `fastbin` | Opt-in own-thread interior-pointer guard, rejecting non-block starts; detected Small free-list corruption (bad head or continuation, cycle) aborts the process after a stderr line instead of returning null. It does not make duplicate or invalid foreign frees legal; the old X7 ring generation path was removed with the ring. | off | Extra misuse detection, subject to current acceptance gates. |
@@ -2637,7 +2666,7 @@ open: its next trigger is RESEARCH into a medium-Large pool/arena evaluated
 under the owner RSS guard — it is not a choice between already-measured
 recommendations, and the shipped defaults are unchanged.
 
-[Measured] evidence files: `docs/perf/P353_G1_HUGE_PAGE_CONTROLS.md`
+(Measured) evidence files: `docs/perf/P353_G1_HUGE_PAGE_CONTROLS.md`
 (generated `docs/perf/p353/p353_board.md`/`.csv`),
 `docs/perf/P358_G1_AUTO_USABLE_PREFIX.md` (`docs/perf/p358/`),
 `docs/perf/P350_G1_REALLOC_MOVE_ARMS.md` (`docs/perf/p350/`),

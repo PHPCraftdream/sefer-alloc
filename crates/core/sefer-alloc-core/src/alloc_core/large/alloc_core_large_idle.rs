@@ -49,6 +49,13 @@
 //!    owner event observed under the zero interval increments the bench-
 //!    internals diagnostic `LARGE_CACHE_IDLE_INTERVAL_ZERO_CONFLICTS` (never
 //!    a shared production counter, never a panic).
+//! 6. Dispatch shape (code-verified): the caller
+//!    (`maybe_decay_large_cache`) early-returns into this policy BEFORE the
+//!    sole `run_decay_step`, so `headroom_bytes` and `decay_rate_percent`
+//!    do NOT govern the timed release below (deliberate floor override;
+//!    rule 3). FIFO eviction under budget pressure is a separate mechanism;
+//!    the two config fields stay saved and participate in config comparison
+//!    on reclaim/fallback (`live_config_matches`).
 
 // Bench-internals counters: cfg-matched to the statics' own predicate (they
 // do not exist without `bench-internals`).
