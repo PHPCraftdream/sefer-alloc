@@ -147,7 +147,7 @@ Large-маршрутизацию (на churn-плече Large-frees нет); ab0
   `XNULL_NULL_TAIL_GUARD`/`B4_FOREIGN_PUBLISH_OK`/`FOREIGN_OR_UNROUTABLE_FREES`
   (под `bench-internals`/диагностику, cold-ветки foreign);
 - `src/registry/heap_core_xthread/route_pin_cache.rs:71,119` — счётчики pin-cache (cold);
-- `src/registry/heap_registry/stack.rs:100` и `src/registry/heap_slot.rs:293` — CAS
+- `src/registry/heap_registry/stack.rs:100` и `crates/core/sefer-registry/src/registry/heap_registry/heap_slot.rs:293` — CAS
   claim/generation слота (не на own churn-паре);
 - `src/registry/heap_registry/claim.rs:397` — `generation.fetch_add` (claim, cold).
 

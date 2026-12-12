@@ -16,7 +16,7 @@
 //! reads `2`, `2 == 1` is false, and the pre-fix code would skip
 //! materialisation entirely — handing out a `*mut HeapCore` that still points
 //! at `MaybeUninit::uninit()` bytes. `HeapSlot::initialised` (see its doc
-//! comment in `src/registry/heap_slot.rs`) is the field explicitly designed
+//! comment in `crates/core/sefer-registry/src/registry/heap_registry/heap_slot.rs`) is the field explicitly designed
 //! to answer "has this slot's `HeapCore` actually been written", independent
 //! of how many times `generation` has been bumped; gating on it instead is
 //! the fix.

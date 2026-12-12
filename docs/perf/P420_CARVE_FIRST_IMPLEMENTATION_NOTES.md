@@ -832,7 +832,7 @@ each:
   `crates/core/sefer-registry/src/registry/heap_core/alloc/carve_first.rs`
   exists (first cfg site at its line 69).
 - **`SeferConfig` derives unsupported equality** — OBSERVED fixed:
-  `src/global/sefer_alloc/mod.rs:260` derives `#[derive(Debug, Clone,
+  `src/global/sefer_alloc/sefer_config.rs:33` derives `#[derive(Debug, Clone,
   Copy)]` on `SeferConfig` — NO `PartialEq`/`Eq` is derived today (the
   review's "unsupported equality" derive is not present in current text;
   whether the derives present are well-formed is NOT ESTABLISHED without
@@ -1077,9 +1077,12 @@ the prior snapshot was stale): the grep list of plain
 - `crates/core/sefer-registry/src/fallback.rs:176`;
 - `crates/core/sefer-registry/src/registry/heap_core/alloc/mod.rs:6`
   (`mod carve_first;`);
-- `crates/core/sefer-registry/src/registry/mod.rs:45`;
+- `crates/core/sefer-registry/src/registry/mod.rs:41` (the `carve-first` gate of
+  the `carve_first_flag` module declaration);
 - `src/global/sefer_alloc/core.rs` (lines 152, 211, 301, 355);
-- `src/global/sefer_alloc/mod.rs` (lines 226, 259, 270, 298, 311);
+- `src/global/sefer_alloc/sefer_config.rs` (lines 33, 44, 75; path held by
+  `#[path = "sefer_config.rs"] mod config;` in
+  `src/global/sefer_alloc/mod.rs`);
 - `examples/g1_wild_judge/arm.rs` (lines 158, 177, 182, 193, 207);
 - `examples/g1_wild_judge/carve_first_diag.rs` (lines 74, 91, 113);
 - `examples/g1_wild_judge/dispatch.rs` (lines 16, 28, 30, 90, 92, 152,
@@ -1092,8 +1095,8 @@ the prior snapshot was stale): the grep list of plain
   `tests/p419_carve_virgin_zeroed.rs:1`.
 
 The plain list is NOT exhaustive: COMBINED and negated cfg sites also
-exist — e.g. `crates/core/sefer-registry/src/registry/mod.rs` (many
-`carve-first` + `bench-internals` cfgs, lines 95–317),
+exist — e.g. `crates/core/sefer-registry/src/registry/carve_first_flag.rs` (many
+`carve-first` + `bench-internals` cfgs, lines 44–295),
 `crates/core/sefer-registry/src/registry/heap_core/alloc/carve_first.rs:69`
 and `.../alloc/hot.rs:853` (carve-first + alloc-global + fastbin),
 `crates/core/sefer-registry/src/fallback.rs` (alloc-decommit ±
@@ -1268,14 +1271,14 @@ the enabled-build residue as "one branch". The accurate statements:
    `with_heap_config_carve` runs on **every fallback allocation** and calls
    `publish_carve_first` (`crates/core/sefer-registry/src/fallback.rs:990`)
    before taking the fallback lock. Per
-   `crates/core/sefer-registry/src/registry/mod.rs:157-165`:
-   - always: one **Relaxed load** of the flag cell (line 157);
+   `crates/core/sefer-registry/src/registry/carve_first_flag.rs:106-166`:
+   - always: one **Relaxed load** of the flag cell (line 116);
    - cell UNSET: the settle `compare_exchange(UNSET, v, AcqRel, Relaxed)`
      runs once (publication, not repeated per call);
    - cell settled, `bench-internals` ON: a **second Relaxed load** plus a
      compare, and — only when the settled value differs from the publishing
      value — one Relaxed `fetch_add` on `CARVE_FIRST_CONFIG_CONFLICTS`
-     (lines 161–165);
+     (lines 120–123);
    - cell settled, `bench-internals` OFF: only the single first Relaxed
      load.
    This lookup exists only on the fallback heap chain (TLS-cached heaps

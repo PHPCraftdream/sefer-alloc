@@ -1,4 +1,4 @@
-// excerpt of carve_first_flag (registry/mod.rs) for the ghost lint fixture
+// excerpt of carve_first_flag (registry/carve_first_flag.rs) for the ghost lint fixture
 // (task #388): dbg_counter_snapshot — six Relaxed diagnostic loads.
 #[cfg(feature = "carve-first")]
 mod carve_first_flag {
