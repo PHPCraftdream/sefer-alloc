@@ -127,6 +127,14 @@ Independent double memory guard vs SAME-PROFILE control medians; breach iff rati
 | sefer_cache1g_idle1 | sefer_cache1g | 1926.7 | 1926.7 | 1.0000 | 0.0 | no | 441.6 | 441.6 | 1.0000 | 0.0 | no |
 | sefer_cache2g_idle1 | sefer_cache2g | 1926.7 | 1926.7 | 1.0000 | -0.0 | no | 441.6 | 441.6 | 1.0000 | 0.0 | no |
 
+Paused-job operation RSS comparison from the `large_dense_idle1` job only. Checkpoints are ck1 before pause, ck2 after pause before the first operation, and ck3 after that operation before free. Each RSS checkpoint value is validated within 10 MiB..64 GiB. The paired delta is (ck3 - ck2) treatment minus (ck3 - ck2) control; negative means lower net RSS change in treatment. The ck3 statistic is the treatment ck3 median minus the control ck3 median, not the median of paired ck3 differences. Percentage is 100 x signed median paired delta / control ck2 median RSS (explicit numerator / denominator).
+
+| treatment | control | treatment median ck1 RSS (MiB) | control median ck1 RSS (MiB) | treatment median ck2 RSS (MiB) | control median ck2 RSS (MiB) | treatment median ck3 RSS (MiB) | control median ck3 RSS (MiB) | paired (ck3-ck2) treatment-control median (MiB) | min (MiB) | max (MiB) | negative pairs / 10 | difference of ck3 medians: treatment - control (MiB) | signed median paired delta / control ck2 median (numerator / denominator) = percent |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| sefer_idle1 | sefer | 232.9 | 232.9 | 232.9 | 232.9 | 225.1 | 228.9 | -3.8 | -3.8 | -3.8 | 10 / 10 | -3.8 | -3.80 / 232.93 = -1.63% |
+| sefer_cache1g_idle1 | sefer_cache1g | 441.6 | 441.6 | 441.6 | 441.6 | 430.1 | 437.6 | -7.6 | -7.6 | -7.6 | 10 / 10 | -7.6 | -7.56 / 441.62 = -1.71% |
+| sefer_cache2g_idle1 | sefer_cache2g | 441.6 | 441.6 | 441.6 | 441.6 | 430.1 | 437.6 | -7.6 | -7.6 | -7.6 | 10 / 10 | -7.5 | -7.56 / 441.62 = -1.71% |
+
 Release oracle, OP-WINDOW population only: confirmed native idle releases in the single-op window [b2, b3) (idle_confirmed_single_op_window), and attempted usable bytes over ALL op-window events INCLUDING unconfirmed ones — each cell is usable bytes / attempted op-window events (idle_release_usable_single_op_window_total / idle_events_single_op_window; denominator retained in the cell). Whole-run ATTEMPTED population (idle_tagged_events / idle_release_usable_whole_run_total) is a DIFFERENT population, reported in its own table, never summed or presented beside the op-window counts as one number.
 
 | treatment | confirmed releases, op window [b2,b3) (total over 10 reps) | attempted usable, op window = bytes / attempted events | attempted op-window events |
@@ -195,6 +203,39 @@ Summary boolean flags (computed above, not inserted by hand):
 | large_dense_idle1 | sefer_idle1 | yes | no | no | no | yes |
 <!-- END GENERATED P422 RESULTS -->
 
+### Interpreting the paused-job RSS comparison
+
+The generated ck1/ck2/ck3 table uses only the paused `large_dense_idle1` job:
+ck1 is before pause, ck2 is after pause but before the first operation, and ck3
+is after that operation but before free. **ck2 is only the pre-operation pause
+boundary; it is not evidence by itself of an IdleRelease memory benefit.** The
+operation-change comparison that distinguishes treatment from control is the
+paired per-repetition `(ck3 - ck2)_treatment - (ck3 - ck2)_control` value.
+Its median is -3.8 MiB for `sefer_idle1` and -7.6 MiB for both cache profiles;
+all 10/10 paired differences are negative for every profile. Relative to each
+profile's control ck2 median, the generated signed ratios are -3.80 / 232.93 =
+-1.63%, -7.56 / 441.62 = -1.71%, and -7.56 / 441.62 = -1.71%. Thus the observed
+effect is about 4–8 MiB lower net RSS change per one operation/release event,
+or about 1–2% of the control ck2 RSS. It is a paired whole-operation RSS
+difference, **not a direct measurement of bytes released**: the operation
+itself allocates and writes 8 MiB, so each arm's ck3−ck2 is the net RSS change
+of that complete operation. A clean preregistered memory-guard result (no
+breach) does not mean there is no memory benefit; the guard and the paired
+operation-change estimate answer different questions.
+
+The paused-job comparison has 10 paired repetitions on one host. The oracle
+records one confirmed native OS release in each treatment repetition and zero
+in controls. Limits remain: one operation per repetition, one host for the
+paused job, an instrumented direct-call judge without `#[global_allocator]`,
+and a non-production build that excludes `large-cache-adaptive`; this is not
+production evidence. The preregistered first-operation timing results remain
+4.26x / 7.42x / 6.96x vs same-profile controls; upper <= 2.00 was not passed
+for any treatment. No conclusion about defaults is made; the owner decides.
+The owner questions are: (1) is paying that first-operation price worth about
+4–8 MiB lower net RSS change per event? (2) should IdleRelease stay strictly
+opt-in? Pending that owner decision, keeping it strictly opt-in is recommended;
+this recommendation is not an owner decision.
+
 ## 5. Config identity (observed fields, as the judge records them)
 
 Every record carries `idle_protocol` with the requested and resolved config
@@ -235,15 +276,19 @@ checkpoints on every sefer arm record.
    section: the whole-run idle-cause release event count across ALL arms = 0,
    satisfying the judge's fail-closed oracle. No comparison of times between
    the paused and no-pause jobs is made or supportable.
-4. **Memory guard: no breach.** The generated table's output-rounded RSS
-   medians are 1.0000 / 0.0 MiB for every pair (the table prints ratios at 4
-   decimals and deltas at 0.1 MiB; this is output rounding, not exact
-   equality — the raw paired medians carry tiny nonzero deltas, e.g. peak
-   medians differing by 0.029 and 0.033 MiB and cache2g at -0.020 MiB);
-   `peak_rss_breach` = no and `post_pause_rss_breach` = no for all treatments.
+4. **Memory guard and paired operation RSS are distinct.** No treatment breached
+   the preregistered median memory guard. That does not show absence of a memory
+   benefit: the paused-job ck2 checkpoint is only the after-pause/pre-operation
+   boundary, while the paired treatment-minus-control `(ck3 - ck2)` median is
+   -3.8 MiB (default budget), -7.6 MiB (cache1g), and -7.6 MiB (cache2g), with
+   10/10 negative paired differences in every profile. The generated table
+   prints the explicit signed ratios against control ck2 medians (-3.80 / 232.93
+   = -1.63%; -7.56 / 441.62 = -1.71%; -7.56 / 441.62 = -1.71%). The 8 MiB
+   allocate/write operation means these are whole-operation net RSS changes,
+   not released-byte counts.
 5. **Release oracle: path activation confirmed.** Each treatment has exactly
-   one confirmed native idle-cause release in the single-op window in each of
-   the 10 reps (10/10 per treatment). Whole-run attempted populations equal
+   one confirmed native OS release in the single-op window in each of the
+   10 reps (10/10 per treatment). Whole-run attempted populations equal
    the op-window ones here (no idle events outside the window in this
    protocol); the two populations are still reported separately and never
    combined. Attempted usable bytes over op-window attempts: 41,943,040 bytes
@@ -291,32 +336,23 @@ checkpoints on every sefer arm record.
 
 ## 8. Consequences and owner options
 
-**No default decision is made by this report.** The dense-phase criterion
-passes and the memory guard is clean, but the post-pause single-op criterion
-(upper <= 2.00) fails on all three treatments (4.26x / 7.42x / 6.96x), which
-per the preregistration is an ESCALATION, not a GO. Owner options:
+**No default conclusion is made by this report; the owner decides.** The dense-phase criterion passes, the preregistered memory guard has no breach, and the paired ck3−ck2 operation-change comparison shows about 4–8 MiB lower net RSS change per event (not released-byte counts); the first-op single-op criterion (upper <= 2.00) fails on all three treatments (4.26x / 7.42x / 6.96x), which the preregistration defines as an ESCALATION, not a GO. The owner questions are: whether paying that first-operation price is worth ~4–8 MiB lower net RSS change per event, and whether IdleRelease should stay strictly opt-in. **Recommendation: keep it strictly opt-in pending the owner's decision.** This is a recommendation, not a default decision.
 
-1. Accept the post-pause first-op cost as bounded by the digest-emitted
-   paired medians on this host (treatments ~0.63-0.98 ms/op vs same-profile
-   controls ~0.13-0.14 ms/op per release event in the judge protocol; see the
-   generated table) and preregister
-   a workload-shaped criterion (e.g. amortized over N post-idle ops) before
-   any further decision; this is a NEW bound and must be set by the owner
-   before measurement.
-2. Keep the feature strictly opt-in (current shipped state) and document the
-   measured first-op-after-idle cost for users who enable it.
+1. The owner decides whether paying the first-operation cost is worth the
+   observed ~4–8 MiB lower net RSS change per event.
+2. The owner decides whether IdleRelease should stay strictly opt-in. Pending
+   that decision, this report recommends keeping it strictly opt-in.
 3. Investigate reducing the fresh-reserve cost (e.g. partial-span retention,
    resume-on-next-burst policy) in a separate design task; nothing here
    selects or excludes a design.
 4. Close nothing: this slot does not close the P416/P422 item, the #383 card,
    or the feature-off zero-Ir obligation.
 
-Cost-benefit note: the release benefit (post-pause cached usable below
-headroom; whole-span releases of 4/8 MiB confirmed natively) and the time cost
-(post-pause op) are both measured in the SAME arm, SAME job, SAME regime
-(dense + 1500 ms pause + one op) as preregistered; the dense-phase time is
-unchanged in the same regime. No memory benefit from one regime is mixed with
-a time cost from another.
+Cost-benefit note: the generated paired ck3−ck2 estimate and the first-op
+cost are both measured in the SAME arm, SAME job, SAME regime (dense + 1500 ms
+pause + one 8 MiB allocate/write operation) as preregistered. ck3−ck2 measures
+the net RSS change for the whole operation; neither it nor the oracle's usable
+bytes is presented as direct released-byte measurement.
 
 ## 9. Whether this closes any part of the `large_dense` gap to mimalloc (#363)
 

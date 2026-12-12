@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""P422 results digest — recomputes every reported figure from the committed
-raw records (docs/perf/p422/results/<scenario>/raw.jsonl.gz). Never reads
-p422_summary.md. Stdlib only; run as `python -B -I`.
+"""P422 results digest — recomputes every reported figure from exclusively
+committed `raw.jsonl.gz` records in docs/perf/p422/results. Never reads
+`p422_summary.md`. Stdlib only; run as `python -B -I` and creates no cache.
 
 Usage:
   python -B -I docs/perf/p422/p422_results_digest.py
@@ -25,8 +25,20 @@ per-rep log-ratio geometric mean, two-sided 95% Student-t, df = n - 1
 (TCRIT_DF9 = 2.262157 for n = 10). Memory guards: median treatment vs median
 same-profile control, breach iff ratio > 1.10 AND delta > 64 MiB, applied
 independently to root peak_rss and idle_protocol.rss_bytes[1] (post-pause).
-Guard-table ratios are explicitly unitless (median treatment / median control)
-and both medians are printed in explicit MiB columns. Absolute paired medians (treatment and its SAME-PROFILE
+Checkpoint comparison for the paused `large_dense_idle1` job uses `rss_bytes`
+indices [0, 1, 2] as ck1 before pause, ck2 after pause before the operation,
+and ck3 after operation before free; every value used must be within 10 MiB
+through 64 GiB. It reports median treatment/control RSS at all checkpoints, paired
+(ck3-ck2) treatment-minus-control median/min/max, negative pair count, the ck3
+difference of group medians (treatment median minus control median), not the
+median of paired ck3 differences, and the signed median paired delta divided by
+control ck2 median with numerator and denominator explicit. The operation is
+an 8 MiB allocate/write, so the paired RSS delta is whole-operation net RSS,
+not released bytes. Self-check asserts fixed-scale synthetic medians/deltas to
+catch byte/MiB scaling and ck2/ck3 index substitutions. Percent output always
+prints numerator and denominator. Guard-table ratios are explicitly unitless
+(median treatment / median control) and both medians are printed in explicit
+MiB columns. Absolute paired medians (treatment and its SAME-PROFILE
 control, within one job) are emitted in explicit units: dense medians in ns/op,
 post-pause op medians in ms/op. Ratio table column headers are explicitly unitless.
 """
@@ -66,6 +78,8 @@ OS_PROVENANCE = ("inferred: slot yml runs-on ubuntu-latest + /proc,/sys-based "
 TCRIT_DF9 = 2.262157  # two-sided 95% Student-t, df = 9 (n = 10 pairs)
 MIB = 1024 * 1024
 REPS = 10
+MIN_CHECKPOINT_RSS = 10 * MIB
+MAX_CHECKPOINT_RSS = 64 * 1024 * MIB
 DENSE_TIME_BOUND = 1.10
 POST_PAUSE_TIME_BOUND = 2.00
 GUARD_RATIO_BOUND = 1.10
@@ -134,7 +148,18 @@ CSV_FIELDS = ["job", "kind", "slot_commit", "base_commit", "ci_run", "reps",
               "guard_delta_mib", "guard_breach", "release_ok",
               "confirmed_op_window_total", "attempted_op_window_events",
               "usable_op_window_bytes", "whole_run_attempted_events",
-              "whole_run_usable_bytes"]
+              "whole_run_usable_bytes",
+              "ck1_median_treatment_mib", "ck1_median_control_mib",
+              "ck2_median_treatment_mib", "ck2_median_control_mib",
+              "ck3_median_treatment_mib", "ck3_median_control_mib",
+              "paired_ck3_minus_ck2_delta_median_mib",
+              "paired_ck3_minus_ck2_delta_min_mib",
+              "paired_ck3_minus_ck2_delta_max_mib",
+              "paired_ck3_minus_ck2_negative_count",
+              "ck3_treatment_median_minus_control_median_mib",
+              "paired_delta_over_control_ck2_median_percent",
+              "paired_delta_percent_numerator_mib",
+              "paired_delta_percent_denominator_control_ck2_mib"]
 """
 The summary CSV additionally carries constant `features` and `os_provenance`
 columns: features is the exact slot feature string; os_provenance states the
@@ -394,6 +419,62 @@ def guard(treat_vals, ctrl_vals):
     return ratio, delta, ratio > GUARD_RATIO_BOUND and delta > GUARD_DELTA_MIB_BOUND
 
 
+def checkpoint_rss_summary(by, reps, treatment, control):
+    """Summarize the paused-job checkpoints and paired operation RSS change."""
+    def values(arm, checkpoint):
+        out = []
+        for rep in reps:
+            arr = by[(rep, arm)]["idle_protocol"]["rss_bytes"]
+            if not isinstance(arr, list) or len(arr) != 3:
+                die(f"rep={rep} arm={arm}: rss_bytes must have ck1/ck2/ck3")
+            for index, value in enumerate(arr):
+                if not _u64(value) or not MIN_CHECKPOINT_RSS <= value <= MAX_CHECKPOINT_RSS:
+                    die(f"rep={rep} arm={arm}: rss_bytes ck{index + 1} {value!r} "
+                        "outside 10 MiB..64 GiB")
+            out.append(arr[checkpoint])
+        return out
+
+    t_checkpoints = [values(treatment, ck) for ck in range(3)]
+    c_checkpoints = [values(control, ck) for ck in range(3)]
+    paired_deltas = [((t_checkpoints[2][i] - t_checkpoints[1][i]) -
+                      (c_checkpoints[2][i] - c_checkpoints[1][i])) / MIB
+                     for i in range(len(reps))]
+    return {
+        "treatment_medians_mib": [statistics.median(v) / MIB for v in t_checkpoints],
+        "control_medians_mib": [statistics.median(v) / MIB for v in c_checkpoints],
+        "paired_deltas_mib": paired_deltas,
+        "paired_delta_median_mib": statistics.median(paired_deltas),
+        "paired_delta_min_mib": min(paired_deltas),
+        "paired_delta_max_mib": max(paired_deltas),
+        "negative_count": sum(delta < 0 for delta in paired_deltas),
+        "ck3_treatment_median_minus_control_median_mib": (
+            statistics.median(t_checkpoints[2]) -
+            statistics.median(c_checkpoints[2])) / MIB,
+        "control_ck2_median_mib": statistics.median(c_checkpoints[1]) / MIB,
+    }
+
+
+def self_check_checkpoint_rss():
+    """Catch byte/MiB scale, checkpoint-index, and accidental pairing errors."""
+    mb = 1024 * 1024  # fixed fixture scale, deliberately independent of MIB
+    synthetic = {
+        (1, "t"): {"idle_protocol": {"rss_bytes": [20 * mb, 22 * mb, 26 * mb]}},
+        (1, "c"): {"idle_protocol": {"rss_bytes": [20 * mb, 21 * mb, 29 * mb]}},
+        (2, "t"): {"idle_protocol": {"rss_bytes": [22 * mb, 24 * mb, 28 * mb]}},
+        (2, "c"): {"idle_protocol": {"rss_bytes": [22 * mb, 23 * mb, 23 * mb]}},
+        (3, "t"): {"idle_protocol": {"rss_bytes": [24 * mb, 26 * mb, 30 * mb]}},
+        (3, "c"): {"idle_protocol": {"rss_bytes": [24 * mb, 25 * mb, 25 * mb]}},
+    }
+    got = checkpoint_rss_summary(synthetic, [1, 2, 3], "t", "c")
+    assert got["treatment_medians_mib"] == [22.0, 24.0, 28.0]
+    assert got["control_medians_mib"] == [22.0, 23.0, 25.0]
+    assert got["paired_delta_median_mib"] == 4.0
+    # Group-median difference is 28 - 25 = 3 MiB; pairing these ck3 values
+    # would instead yield median(-3, 5, 5) = 5 MiB, so accidental pairing fails.
+    assert got["ck3_treatment_median_minus_control_median_mib"] == 3.0
+    assert got["control_ck2_median_mib"] == 23.0
+
+
 def f4(x):
     return f"{x:.4f}"
 
@@ -411,6 +492,7 @@ def main(argv):
         if args[0] != "--check-report" or len(args) != 2:
             die("usage: p422_results_digest.py [--check-report REPORT.md]")
         check_report = args[1]
+    self_check_checkpoint_rss()
 
     block, csv_rows = [], []
     treat_flags = {}
@@ -563,6 +645,52 @@ def main(argv):
                             usable_op_window_bytes="",
                             whole_run_attempted_events="",
                             whole_run_usable_bytes=""))
+                block.append("")
+                block.append("Paused-job operation RSS comparison from the `large_dense_idle1` "
+                             "job only. Checkpoints are ck1 before pause, ck2 after pause "
+                             "before the first operation, and ck3 after that operation before "
+                             "free. Each RSS checkpoint value is validated within 10 MiB..64 GiB. "
+                             "The paired delta is (ck3 - ck2) treatment minus (ck3 - ck2) "
+                             "control; negative means lower net RSS change in treatment. "
+                             "The ck3 statistic is the treatment ck3 median minus "
+                             "the control ck3 median, not the median of paired ck3 differences. "
+                             "Percentage is 100 x signed median paired delta / control ck2 "
+                             "median RSS (explicit numerator / denominator).")
+                block.append("")
+                block.append("| treatment | control | treatment median ck1 RSS (MiB) | control median ck1 RSS (MiB) | treatment median ck2 RSS (MiB) | control median ck2 RSS (MiB) | treatment median ck3 RSS (MiB) | control median ck3 RSS (MiB) | paired (ck3-ck2) treatment-control median (MiB) | min (MiB) | max (MiB) | negative pairs / 10 | difference of ck3 medians: treatment - control (MiB) | signed median paired delta / control ck2 median (numerator / denominator) = percent |")
+                block.append("|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|")
+                for t in treatments:
+                    c = PAIRED_CONTROL[t]
+                    rss = checkpoint_rss_summary(by, reps, t, c)
+                    tm, cm = rss["treatment_medians_mib"], rss["control_medians_mib"]
+                    pct = 100 * rss["paired_delta_median_mib"] / rss["control_ck2_median_mib"]
+                    block.append(f"| {t} | {c} | {tm[0]:.1f} | {cm[0]:.1f} "
+                                 f"| {tm[1]:.1f} | {cm[1]:.1f} | {tm[2]:.1f} | {cm[2]:.1f} "
+                                 f"| {rss['paired_delta_median_mib']:.1f} "
+                                 f"| {rss['paired_delta_min_mib']:.1f} "
+                                 f"| {rss['paired_delta_max_mib']:.1f} "
+                                 f"| {rss['negative_count']} / {REPS} "
+                                 f"| {rss['ck3_treatment_median_minus_control_median_mib']:.1f} "
+                                 f"| {rss['paired_delta_median_mib']:.2f} / "
+                                 f"{rss['control_ck2_median_mib']:.2f} = {pct:.2f}% |")
+                    csv_rows.append(dict(
+                        job=scenario, kind=kind, slot_commit=SLOT_COMMIT,
+                        base_commit=BASE_COMMIT, ci_run=RUN_ID, reps=REPS,
+                        cpu=cpu, os=os_label, binary_sha256=binary_sha,
+                        comparison=f"{t}/{c} paused operation checkpoints and paired RSS delta",
+                        flag_name="paired_operation_rss",
+                        ck1_median_treatment_mib=tm[0], ck1_median_control_mib=cm[0],
+                        ck2_median_treatment_mib=tm[1], ck2_median_control_mib=cm[1],
+                        ck3_median_treatment_mib=tm[2], ck3_median_control_mib=cm[2],
+                        paired_ck3_minus_ck2_delta_median_mib=rss["paired_delta_median_mib"],
+                        paired_ck3_minus_ck2_delta_min_mib=rss["paired_delta_min_mib"],
+                        paired_ck3_minus_ck2_delta_max_mib=rss["paired_delta_max_mib"],
+                        paired_ck3_minus_ck2_negative_count=rss["negative_count"],
+                        ck3_treatment_median_minus_control_median_mib=(
+                            rss["ck3_treatment_median_minus_control_median_mib"]),
+                        paired_delta_over_control_ck2_median_percent=pct,
+                        paired_delta_percent_numerator_mib=rss["paired_delta_median_mib"],
+                        paired_delta_percent_denominator_control_ck2_mib=rss["control_ck2_median_mib"]))
                 block.append("")
                 block.append("Release oracle, OP-WINDOW population only: confirmed "
                              "native idle releases in the single-op window "
