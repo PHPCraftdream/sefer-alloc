@@ -12,8 +12,8 @@
 //! - `w2` = gain numerator (high 32) | gain denominator (low 32)
 //! - `w3` = minimum block bytes, `w4` = budget bytes (0 = unlimited)
 //! - `w5` = realloc-move minimum bytes; meaningful only when the `w0`
-//!   presence flag is set (task #364 plumbing; the allocator call sites are
-//!   a later chunk)
+//!   presence flag is set (task #364; consumed by the allocator's fresh
+//!   Large reservation path in `advise_fresh_large.rs`)
 //!
 //! Format v2 vs v1 (the original five-word form): the external
 //! `pack`/`try_unpack`/`unpack` API now takes and returns SIX words — there

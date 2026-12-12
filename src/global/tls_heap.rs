@@ -508,9 +508,19 @@ fn bind_slow_tagged_with_config(config: crate::alloc_core::LargeCacheConfig) -> 
 // through [`bind_slow_tagged_with_sefer_config`], whose publication path
 // supersedes the default-false settle of the (removed) carve twin of
 // `bind_slow_tagged_with_config`.
-// Shared post-claim logic: store the [`HeapLease`] into the `LeaseReleaseGuard`,
+// Invariant-Check: teardown/rollback-unpublish-first (ghost R3/P3, finish_bind)
+//   Change: docs-only edit — the intra-doc link to `bind_slow_tagged_with_config`
+//     (absent under carve-first) became a plain code span; no atomic site,
+//     ordering, or control flow changed.
+//   Why: when GUARD arming fails, the rollback nulls the published LOCAL
+//     BEFORE drop(lease), so no stale published pointer ever outlives the
+//     released slot.
+//   Covered-by: tests/regression_r4_3_teardown_trim.rs, ghost:teardown/rollback-unpublish-first,
+//     fixture:tests/ghost_lint_fixtures/p3_rollback_unpublish_first
+/// Shared post-claim logic: store the [`HeapLease`] into the `LeaseReleaseGuard`,
 /// publish the pointer into `LOCAL`, and return the tagged result. Called
-/// from both [`bind_slow_tagged`] and [`bind_slow_tagged_with_config`].
+/// from both [`bind_slow_tagged`] and `bind_slow_tagged_with_config` (the
+/// latter is absent under `carve-first`, hence a plain code span, not a link).
 ///
 /// Binding only stores the lease and publishes the pointer in `LOCAL`; foreign
 /// frees resolve through the route directory and publish to pinned sidecars.

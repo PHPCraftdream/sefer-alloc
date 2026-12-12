@@ -195,12 +195,6 @@ pub use alloc_core::AllocCore;
 // R6-T16: consumed by the fastbin-gated own-free/realloc paths (`fastbin`
 // implies `alloc-global`) and by the medium promotion path in `realloc.rs`,
 // which `medium-classes` compiles without `fastbin`.
-/// R6-T55: the local-reject counter, re-exported crate-wide so the
-/// `dealloc_large_at_base` reject branch and the `small_free_guard` consumers
-/// can bump it (same pattern as `FOREIGN_OR_UNROUTABLE_FREES` above). Read via
-/// `AllocCore::dbg_local_reject_frees`. Not public API; the increment sites
-/// are `internals`/`bench-internals`-gated, so the re-export carries the same
-/// predicate.
 #[cfg(all(
     feature = "alloc-global",
     any(feature = "fastbin", feature = "medium-classes")
@@ -229,6 +223,12 @@ pub use alloc_core::LARGE_REMOTE_RETIREMENTS;
 #[cfg(feature = "alloc-stats")]
 #[doc(hidden)]
 pub use alloc_core::LARGE_ZERO_PASS_CALLS;
+/// R6-T55: the local-reject counter, re-exported crate-wide so the
+/// `dealloc_large_at_base` reject branch and the `small_free_guard` consumers
+/// can bump it (same pattern as `FOREIGN_OR_UNROUTABLE_FREES` above). Read via
+/// `AllocCore::dbg_local_reject_frees`. Not public API; the increment sites
+/// are `internals`/`bench-internals`-gated, so the re-export carries the same
+/// predicate.
 #[cfg(any(feature = "internals", feature = "bench-internals"))]
 #[doc(hidden)]
 pub use alloc_core::LOCAL_REJECT_FREES;

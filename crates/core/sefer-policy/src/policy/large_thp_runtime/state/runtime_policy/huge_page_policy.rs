@@ -11,6 +11,11 @@
 //! `Off`, unmeasured), and is a no-op on other non-Linux targets; under
 //! `numa-aware` the mechanism is excluded (code-derived from `thp_tuple.rs`
 //! `ThpTuple::DEFAULT` mode selection).
+//!
+//! Measurement evidence class: the performance claims attached to these
+//! knobs come from the named Linux studies above; the cost of publishing
+//! via the runtime setter (`set_huge_page_policy`) and of the versioned
+//! publication mechanism itself is NOT measured (task #367) [Not measured].
 
 use crate::large_cache_config::LargeCacheConfig;
 use crate::policy::large_thp::{LargeThpGradient, LargeThpMode};
@@ -96,7 +101,12 @@ impl HugePagePolicy {
     /// the whole tuple once; runtime policy publication supersedes it for fresh
     /// reservations, and later runtime publications update that policy. The
     /// codec preserves values on <=64-bit `usize` targets; wider values above
-    /// `u64::MAX` cannot round-trip.
+    /// `u64::MAX` cannot round-trip. P415
+    /// (`docs/perf/P415_HUGE_PAGE_SIZE_THRESHOLDS_RESULTS.md`, one AMD EPYC
+    /// 7763 host per scenario) [Measured]: 2/4 MiB minima were about 13%/8%
+    /// faster on `large_dense` at unchanged peak RSS, but about 17%/12%
+    /// slower on sparse `large` with +153/+99 MiB peak RSS (both arms
+    /// violate the memory rule there); pick the threshold from the workload.
     pub const fn min_bytes(mut self, min_bytes: usize) -> Self {
         self.tuple.min_bytes = min_bytes;
         self
@@ -134,7 +144,12 @@ impl HugePagePolicy {
     /// Lower values may increase sparse memory. Runtime publication supersedes
     /// the first-config tuple for fresh reservations; later runtime publications
     /// update that policy. Codec values are exact on <=64-bit `usize` targets;
-    /// wider values above `u64::MAX` cannot round-trip.
+    /// wider values above `u64::MAX` cannot round-trip. Measured price (P410,
+    /// `docs/perf/P410_REALLOC_MOVE_THP_MIN_RESULTS.md`) [Measured]: at a
+    /// 1 MiB minimum, bench peak RSS is 7.3 MiB versus 5.3 MiB for the
+    /// default arm (+2.0 MiB) in both `realloc_x2` timing jobs (cold and
+    /// warm), with no dual-rule breach and near-zero guard timing; the
+    /// setter publication cost itself is not measured (task #367).
     pub const fn huge_page_realloc_min_bytes(mut self, bytes: usize) -> Self {
         self.tuple.huge_page_realloc_min_bytes = Some(bytes);
         self

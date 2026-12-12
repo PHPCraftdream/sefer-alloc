@@ -67,8 +67,8 @@ rather than "docs unchanged".
 | `SmallPoolPolicy` axis | same file (via Profile) | README named-profiles table (Default 4/16, Throughput 8/32 with full measured-cost disclosure) | none | docs unchanged |
 | `LargeCachePolicy` axis | same file (via Profile) | README named-profiles table (LowHeadroom / Trimmed64MiB / Default / DiverseTurnover with per-row measured costs) | none | docs unchanged |
 | First-config-wins semantics | large-cache/pool per-heap "first claim wins"; THP tuple write-once; route-cache process-wide | README memory-sits paragraph + THP "Process-wide, first config wins as a whole" bullet | none | docs unchanged |
-| Runtime THP policy setter `SeferAlloc::set_huge_page_policy` / `huge_page_policy()` (task #343 stage B) | `crates/core/sefer-policy/src/policy/large_thp_runtime/` (`HugePagePolicy`, `HugePagePolicySnapshot`) | README Large-block THP section (Stage B paragraph) + new summary subsection | cost/performance effect of the runtime setter and the Auto learner is unmeasured — recorded in README, and the README now explicitly separates "no dense Auto time GAIN" (measured) from "Auto/setter overhead" (unmeasured), plus the P358 short-lived-program caveat: the learner's valid evidence path is the owner-free release of pinned controls, so shorter-lived programs may not learn enough | **updated this task**: rustdoc of `SeferAlloc::set_huge_page_policy` / `SeferAlloc::huge_page_policy()` (`src/global/sefer_alloc/core.rs`) and of the runtime policy types `HugePagePolicy`, `HugePagePolicySnapshot` and `HugePagePolicyError` (`crates/core/sefer-policy/src/policy/large_thp_runtime/`) refreshed; README Stage B paragraph + new summary subsection carry the unmeasured-overhead and short-lived-program caveats. Next step stays measurement (owner decision, OPEN_ITEMS item 163) |
-| `HugePagePolicy` / `HugePagePolicySnapshot` / `HugePagePolicyError` (public runtime policy types, task #343 stage B) | `crates/core/sefer-policy/src/policy/large_thp_runtime/` (`thp_runtime.rs`, `mod.rs`; error type alongside), re-exported from the crate root | README Stage B paragraph + new summary subsection name the types and the versioned-snapshot semantics; type-level rustdoc present | none | **updated this task**: type-level rustdoc refreshed; README unchanged beyond the Stage B paragraph and new summary subsection already covering them |
+| Runtime THP policy setter `SeferAlloc::set_huge_page_policy` / `huge_page_policy()` (task #343 stage B) | `crates/core/sefer-policy/src/policy/large_thp_runtime/` (`HugePagePolicy`, `HugePagePolicySnapshot`) | README Large-block THP section (Stage B paragraph) + new summary subsection | cost/performance effect of the runtime setter and the Auto learner is unmeasured — recorded in README, and the README now explicitly separates "no dense Auto time GAIN" (measured) from "Auto/setter overhead" (unmeasured), plus the P358 short-lived-program caveat: the learner's valid evidence path is the owner-free release of pinned controls, so shorter-lived programs may not learn enough | **updated this task**: rustdoc of the runtime policy type `HugePagePolicy` (`crates/core/sefer-policy/src/policy/large_thp_runtime/`) refreshed to explicitly mark the setter/versioned-publication cost NOT measured (#367); the `HugePagePolicySnapshot` and `HugePagePolicyError` rustdoc is unchanged by this task; README says the same. The wrapper methods `SeferAlloc::set_huge_page_policy` / `SeferAlloc::huge_page_policy()` in `src/global/sefer_alloc/core.rs` remain unchanged, that file being protected under task #404 scope (task #403 excludes it); any direct wrapper-doc update needs that separate task. README Stage B paragraph + new summary subsection carry the unmeasured-overhead and short-lived-program caveats. Next step stays measurement (owner decision, OPEN_ITEMS item 163) |
+| `HugePagePolicy` / `HugePagePolicySnapshot` / `HugePagePolicyError` (public runtime policy types, task #343 stage B) | `crates/core/sefer-policy/src/policy/large_thp_runtime/` (`thp_runtime.rs`, `mod.rs`; error type alongside), re-exported from the crate root | README Stage B paragraph + new summary subsection name the types and the versioned-snapshot semantics; type-level rustdoc present | none | **updated this task**: `HugePagePolicy` rustdoc refreshed (`HugePagePolicySnapshot` and `HugePagePolicyError` unchanged); README unchanged beyond the Stage B paragraph and new summary subsection already covering them |
 | `ThpTuple` (write-once first-config tuple) | `crates/core/sefer-policy/src/policy/large_thp_runtime/thp_tuple.rs` | README THP "Process-wide, first config wins as a whole" bullet + new summary subsection; type rustdoc present incl. the task #332 stage-A source-break note | none | **updated this task**: `ThpTuple` rustdoc refreshed; README coverage existing and adequate |
 | `ThpExtent` / `ThpOrigins` (task #332 stage A) | `crates/core/sefer-policy/src/policy/large_thp_runtime/state/origin_config/thp_extent.rs` and `.../origin_config/thp_origins.rs`, re-exported from the crate root | README extent/origins bullets + Parameters rows + new summary subsection; enum rustdoc present | none | **updated this task**: both enums' rustdoc refreshed; README new summary subsection restates their semantics |
 | `LargeThpMode` | `crates/core/sefer-policy/src/policy/large_thp/large_thp_mode.rs`, re-exported from the crate root | README "Large-block THP advice" section + new summary subsection; enum rustdoc present | none | **updated this task**: rustdoc refreshed; README cross-referenced via the advice section |
@@ -89,9 +89,10 @@ rather than "docs unchanged".
 
 Source of truth: root `Cargo.toml` `[features]` (read for this audit; the
 manifest was not modified). `[Code-derived]` throughout this section. There
-are **exactly 33 root feature keys, including `default`**.
+are **exactly 33 root feature keys, including `default`** (as counted at
+the time of this audit; **now 35** — see §3.3 below).
 
-### 3.1 Feature inventory table (all 33 keys)
+### 3.1 Feature inventory table (33 keys at audit time; 35 now — see §3.3)
 
 README status vocabulary: **row** = dedicated row in the README Features
 matrix; **note** = named in the README Feature-inventory note;
@@ -135,8 +136,9 @@ matrix; **note** = named in the README Feature-inventory note;
 | `lazy-commit-fault-injection` | yes | row (test fixture; not application API) | none |
 | `virgin-zero-skip` | yes | row (experimental; miri-withheld; requires `alloc-decommit`) | none |
 
-Counting: the matrix now has **33 dedicated rows, one per manifest key,
-including `default`** — **0 row-less keys**. The 15 rows added by this
+Counting: the matrix had **33 dedicated rows, one per manifest key,
+including `default`** — **0 row-less keys** at the time of this audit
+(**now 35 rows against 35 keys**, still 0 row-less; see §3.3). The 15 rows added by this
 docs-only update (18 pre-existing rows kept unchanged) are `default`,
 `exact-object-proto`, `page-map-diag`, `exact-span-large`,
 `large-reserved-capacity`, `large-cache-extended`, `medium-classes`,
@@ -179,14 +181,49 @@ small-pool-adaptive` (eight features; diagnostics `alloc-stats`,
   as internal / test-only and not application API. [Code-derived]
 
 **Inventory status (was a discrepancy, now resolved):** the README
-"Features matrix" has **33 rows against 33 manifest keys** (`default`
-included) — **0 row-less keys**. The former "Feature-inventory note"
-now states the exact counts (33 keys / 33 rows incl. the `default`
-alias / 0 row-less keys) and categorises the keys (default alias,
+"Features matrix" had **33 rows against 33 manifest keys** (`default`
+included) — **0 row-less keys** at the time of this audit (**now 35
+rows against 35 keys**; see §3.3). The former "Feature-inventory note"
+now states the exact counts — **33 keys / 33 rows incl. the `default`
+alias / 0 row-less keys** at audit time (historical figure; the current
+README note reads **35 keys / 35 rows / 0 row-less** after tasks
+#388/#391 added keys — see §3.3) — and categorises the keys (default alias,
 production bundle, consumer-relevant opt-in, internal/diagnostic,
 test-only) instead of listing row-less gaps. The full per-key table is
 in §3.1 above. The script/manifest was deliberately not changed.
 [Code-derived]
+
+### 3.3 Mirror features in subcrates (added by task #403, docs-only)
+
+Note on the §3.1 counts: the "exactly 33 root feature keys" figure and the
+§3.1 table predate tasks #388 and #391 — the root manifest now has **35
+keys** (`carve-first` and `large-cache-idle-release` were added later) and
+the README matrix has since been extended to match: **35 rows against 35
+keys, 0 row-less** (verified 2026-12-12; the `production` bundle row is
+bold-formatted rather than backticked). [Code-derived]
+
+The root features `carve-first`, `large-cache-idle-release` and
+`large-cache-adaptive` are mirrored 1:1 into the subcrate manifests
+that actually need them (a cfg gate in moved sources or a forwarding
+target) — **mirror rows exist only where needed, not in every
+subcrate** (e.g. `sefer-policy` has no `carve-first` feature; see the
+table below). Each listed mirror keeps every
+`#[cfg(feature = ...)]` inside the moved sources evaluating identically to
+when they lived in the root crate. None of these mirrors is on by default;
+`large-cache-idle-release` and `carve-first` are never part of
+`production`; `large-cache-adaptive` is a `production` member only via the
+root bundle. [Code-derived]
+
+| subcrate feature | mirrors | purpose |
+|---|---|---|
+| `sefer-policy/large-cache-idle-release` | root `large-cache-idle-release` | gates `LargeCacheMode::IdleRelease` and `LargeCacheConfig::release_after_idle()` inside sefer-policy exactly as the root feature gates them there (tasks #391/#422, P416/P422); deliberately not selectable under `large-cache-adaptive` or `numa-aware` (unreviewed state interaction / distinct reservation path) |
+| `sefer-policy/large-cache-adaptive` | root `large-cache-adaptive` (weak forward) | no code gate of its own in sefer-policy; exists so the idle-release cfg predicate `all(feature = "large-cache-idle-release", not(feature = "large-cache-adaptive"), not(feature = "numa-aware"))` is decidable there |
+| `sefer-registry/carve-first` | root `carve-first` (weak forward `sefer-registry?/carve-first`) | task #388 leaf feature: gates the registry-side carve-first flag plumbing; requires `alloc-decommit` + `fastbin` |
+| `sefer-registry/large-cache-idle-release` | root `large-cache-idle-release` | same idle-release gate for the registry sources; requires `alloc-decommit` |
+| `sefer-registry/large-cache-adaptive` | root `large-cache-adaptive` | feature-mesh mirror of the adaptive gate (implies the registry `large-cache-extended` mirror) |
+| `sefer-alloc-core/carve-first`, `sefer-alloc-core/large-cache-idle-release`, `sefer-alloc-core/large-cache-adaptive`, `sefer-segment/large-cache-adaptive` | root, forwarded 1:1 | same gates in the moved core/segment sources; the core idle-release mirror also forwards `aligned-vmem?/large-cache-idle-release` |
+| `sefer-policy/carve-first` — **absent, not required** | none — root `carve-first` does not forward it (root forwards only `sefer-alloc-core?/carve-first` and `sefer-registry?/carve-first`) | no `carve-first` cfg source exists anywhere in sefer-policy sources, so no mirror is needed; deliberately not added |
+| `aligned-vmem/large-cache-idle-release` (diagnostic) | root (direct weak forward `aligned-vmem?/large-cache-idle-release`) and via sefer-alloc-core | task #391 stage 2 diagnostic mirror: it carries no allocator logic, only a `#[cfg(feature = "large-cache-idle-release")]` switch in the bench event stream (`crates/platform/aligned-vmem/src/bench_internals/advice/stream/event.rs`) that selects release-cause attribution (`AdviceReleaseCause`, pending-tag thread-local, version-2 tagged RELEASED encoding, `ENCODING_VERSION == 2`) on exactly when the owner's idle-release feature is enabled; off = legacy untagged `ENCODING_VERSION == 1` path |
 
 ## 4. Remaining gaps and proposed next steps
 
@@ -219,8 +256,9 @@ in §3.1 above. The script/manifest was deliberately not changed.
    not learn enough. **Next step:** owner decisions on the documentation
    stance (now taken here) and the RSS guard.
 4. **Feature matrix completeness (CLOSED here):** the matrix now covers
-   all 33 manifest keys exactly once (33 rows incl. `default`; 0 row-less
-   keys), and the README inventory note states the exact counts and
+   all 33 manifest keys exactly once at the time of this audit (33 rows
+   incl. `default`; 0 row-less keys; since grown to **35 rows against 35
+   keys**, see §3.3), and the README inventory note states the exact counts and
    categories. A future mechanical cross-check (script asserting README
    row keys == `Cargo.toml` `[features]` keys, out of scope for this
    docs-only task) could keep the matrix in sync with the manifest going
