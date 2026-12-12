@@ -1,0 +1,60 @@
+# p426 synthetic fixture — growmix / sefer / rep1 / FUNCTION-NAME COLLISION
+# regression control (SYNTHETIC FORMAT FIXTURE, selftest only; NOT a
+# measurement). The SAME function name (flush_class_internal) appears in TWO
+# DISTINCT objects; the digest self-Ir table must key by (object, name) so
+# the two entries are accounted separately and the table sum equals the
+# collected total (positive control). The second object is reachable from
+# the marker through a calls>0 record, so toggle-collect containment holds.
+# Accounting is exact: self-Ir sum == totals/summary == marker inclusive
+# cost == 42680.
+version: 1
+creator: callgrind-3.22-synthetic-fixture
+pid: 424252
+cmd: synthetic-selftest-judge --scenario growmix --arm sefer --rep 1
+part: 1
+positions: line
+events: Ir
+
+ob= Cxx
+fl=g1_wild_judge.rs
+
+fn=(1) g1_judge_main
+cob=(7) synthetic_target_binary_no_machine_path
+0 0
+cfi=g1_wild_judge.rs
+cfn=(12) callgrind_free_growmix_interval
+calls=1 8
+40 42680
+
+ob=(7) synthetic_target_binary_no_machine_path
+fn=(12) callgrind_free_growmix_interval
+12 1500
+cfn=(13) find_segment_with_free_impl
+calls=1 0
+12 39820
+cfn=(14) flush_class_internal
+calls=1 40
+12 860
+cob=(8) second_synthetic_object_no_machine_path
+cfn=(14) flush_class_internal
+calls=1 40
+12 500
+
+fn=(13) find_segment_with_free_impl
+40 39500
+cfn=(15) hash_find
+calls=2 700
+40 320
+
+fn=(14) flush_class_internal
+40 860
+
+fn=(15) hash_find
+700 320
+
+ob=(8) second_synthetic_object_no_machine_path
+fn=(14) flush_class_internal
+40 500
+
+totals: 42680
+summary: 42680

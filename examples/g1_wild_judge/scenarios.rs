@@ -87,7 +87,44 @@ fn phase_size(r: &mut Rng, phase: usize) -> usize {
     }
 }
 
-pub(super) fn grow_fixed(run: &mut Run, size: usize, target: f64) {
+/// Task #401: `#[inline(never)]` Callgrind toggle-collect marker wrapping
+/// EXACTLY the `grow64` free interval — just after `mark_post_last_allocation`
+/// through `mark_post_last_free` — for the targeted diagnostic builds only
+/// (`slow_path_diag::callgrind_free_gate`, i.e. `WJ_PHASE_DIAG` AND
+/// `bench-internals`; `grow1k` never routes here). The body contains ONLY the
+/// existing interval workload and phase marks in the existing instruction
+/// order (the AO-1 `WJ_ORDER` check, `sample_smaps`, the frees) — no counter
+/// snapshot calls, so the Sefer and `mi`
+/// profiled bodies are symmetric and the counters add no Callgrind Ir. The
+/// P421 END boundary hook (`mark_post_last_free`) is NOT inside the marker:
+/// the caller runs it as the FIRST action after the marker returns (outside
+/// collection), BEFORE the post-marker counter snapshot in
+/// `free_interval_end`, so the P421 `phase_deltas` window still closes at the
+/// original boundary and the getrusage END mark is not charged with counter
+/// snapshot work; see `grow_fixed` below. The
+/// stable, unique symbol name is chosen for
+/// `--toggle-collect='*callgrind_free_grow64_interval*'`.
+#[inline(never)]
+fn callgrind_free_grow64_interval(run: &mut Run, v: &[*mut u8], size: usize) {
+    // AO-1 path-activation oracle (`WJ_ORDER=1`, off in timed runs): the share of consecutive allocations whose address step is `+size`.
+    if std::env::var_os("WJ_ORDER").is_some() {
+        let up = v
+            .windows(2)
+            .filter(|w| w[1] as usize == w[0] as usize + size)
+            .count();
+        eprintln!(
+            "order: {up} of {} steps are +{size} B",
+            v.len().saturating_sub(1)
+        );
+    }
+    // P316: unified sample at the grow/fill peak (live maximum of the phase); `smaps::sample` also updates `ANON_HUGE_PEAK` from the same observed value.
+    sample_smaps(run);
+    for &p in v {
+        run.free(p, size);
+    }
+}
+
+pub(super) fn grow_fixed(run: &mut Run, size: usize, target: f64, callgrind_free_interval: bool) {
     let n = (target / size as f64) as usize;
     let mut v = Vec::with_capacity(n);
     for _ in 0..n {
@@ -97,6 +134,26 @@ pub(super) fn grow_fixed(run: &mut Run, size: usize, target: f64) {
     // (compile-time gated by PHASE_DIAG, build-time `WJ_PHASE_DIAG`).
     if super::phase_diag::PHASE_DIAG {
         super::phase_diag::mark_post_last_allocation();
+    }
+    // Task #401: targeted free-window Callgrind diagnostic — `grow64` only
+    // (`grow1k` passes `callgrind_free_interval == false` and keeps the exact
+    // original tail below; the gate is false in every ordinary build, so
+    // ordinary behavior is unchanged). Counter snapshots happen strictly
+    // OUTSIDE the marker call; the marker body itself is counter-free.
+    if callgrind_free_interval && super::slow_path_diag::callgrind_free_gate() {
+        let pre = super::slow_path_diag::free_interval_begin(run.arm);
+        callgrind_free_grow64_interval(run, &v, size);
+        // P421 END boundary hook runs as the FIRST action after the marker
+        // returns (outside Callgrind collection), BEFORE the post-marker
+        // counter snapshot below — the boundary label is unchanged and the
+        // P421 getrusage END mark is not charged with counter snapshot work.
+        if super::phase_diag::PHASE_DIAG {
+            super::phase_diag::mark_post_last_free();
+        }
+        // Post-marker counter snapshot (outside the marker; after the P421
+        // END mark, which performs no allocator activity for the counters).
+        super::slow_path_diag::free_interval_end(run.arm, &pre);
+        return;
     }
     // AO-1 path-activation oracle (`WJ_ORDER=1`, off in timed runs): the share of consecutive allocations whose address step is `+size`.
     if std::env::var_os("WJ_ORDER").is_some() {
@@ -127,6 +184,25 @@ pub(super) fn shuffle<T>(r: &mut Rng, v: &mut [T]) {
     }
 }
 
+/// Task #401: `#[inline(never)]` Callgrind toggle-collect marker wrapping
+/// EXACTLY the `growmix` free interval — just after `mark_fill_complete`
+/// (the shuffle, then the `free_all` workload teardown including its existing
+/// sampler) — for the targeted diagnostic builds only
+/// (`slow_path_diag::callgrind_free_gate`); every other scenario using
+/// `shuffle`/`free_all` keeps its direct calls. The body contains ONLY the
+/// existing interval workload — no counter snapshot calls and NO P421 END
+/// boundary hook (`mark_free_complete` is run by the caller as the FIRST
+/// action after the marker returns, outside collection and before the
+/// post-marker counter snapshot; label unchanged).
+/// The stable, unique symbol
+/// name is chosen for
+/// `--toggle-collect='*callgrind_free_growmix_interval*'`.
+#[inline(never)]
+pub(super) fn callgrind_free_growmix_interval(run: &mut Run, r: &mut Rng, v: &mut Blocks) {
+    shuffle(r, v);
+    free_all_body(run, core::mem::take(v));
+}
+
 pub(super) fn grow_mix(run: &mut Run, r: &mut Rng, target: f64, v: &mut Blocks) {
     while (run.live as f64) < target {
         let s = r.log_size(16, 4096);
@@ -141,7 +217,9 @@ pub(super) fn grow_mix(run: &mut Run, r: &mut Rng, target: f64, v: &mut Blocks) 
     }
 }
 
-pub(super) fn free_all(run: &mut Run, v: Blocks) {
+/// The `free_all` workload body WITHOUT the P421 end boundary hook (task #401
+/// split): the sampler, teardown timing and frees only.
+fn free_all_body(run: &mut Run, v: Blocks) {
     // P316: unified sample at the live peak (before any free of the teardown); `smaps::sample` also updates `ANON_HUGE_PEAK`.
     sample_smaps(run);
     let t = run.prof.is_some().then(Instant::now);
@@ -155,6 +233,12 @@ pub(super) fn free_all(run: &mut Run, v: Blocks) {
         f.teardown.0 += t.elapsed().as_nanos() as u64;
         f.teardown.1 += n;
     }
+}
+
+/// Existing `free_all` wrapper: the workload body plus the P421 end boundary
+/// hook (unchanged behavior for every existing caller).
+pub(super) fn free_all(run: &mut Run, v: Blocks) {
+    free_all_body(run, v);
     // Task #389: phase boundary at ACTUAL free completion (compile-time gated
     // by PHASE_DIAG, build-time `WJ_PHASE_DIAG`); labelled
     // free_complete/final_free/final_free_all by the diagnostic.

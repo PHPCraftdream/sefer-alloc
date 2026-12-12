@@ -1,0 +1,39 @@
+# p426 synthetic fixture — growmix / mi / rep2 (SYNTHETIC FORMAT FIXTURE,
+# selftest only; NOT a measurement). Distinct from mi rep1 on purpose; the
+# impl symbol is absent (mi never calls the Sefer impl); accounting exact:
+# self-Ir sum == totals/summary == marker inclusive cost == 2180.
+version: 1
+creator: callgrind-3.22-synthetic-fixture
+pid: 424253
+cmd: synthetic-selftest-judge --scenario growmix --arm mi --rep 2
+part: 1
+positions: line
+events: Ir
+
+ob= Cxx
+fl=g1_wild_judge.rs
+
+fn=(1) g1_judge_main
+cob=(7) synthetic_target_binary_no_machine_path
+0 0
+fi=g1_other.rs
++10 0
+fe=g1_wild_judge.rs
+event: Ir
+cfi=g1_wild_judge.rs
+cfn=(12) callgrind_free_growmix_interval
+calls=1 8
+40 2180
+
+ob=(7) synthetic_target_binary_no_machine_path
+fn=(12) callgrind_free_growmix_interval
+12 1300
+cfn=(14) flush_class_internal
+calls=1 40
+12 880
+
+fn=(14) flush_class_internal
+40 880
+
+totals: 2180
+summary: 2180

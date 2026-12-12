@@ -315,13 +315,39 @@ pub(super) fn run_main() {
     };
     let t = Instant::now();
     match a[1].as_str() {
-        "grow64" => scenarios::grow_fixed(&mut run, 64, GIB * scale),
-        "grow1k" => scenarios::grow_fixed(&mut run, 1024, GIB * scale),
+        // Task #401: `grow64` routes through the free-window Callgrind marker
+        // (targeted diagnostic builds only; `grow1k` below passes `false`).
+        "grow64" => scenarios::grow_fixed(&mut run, 64, GIB * scale, true),
+        "grow1k" => scenarios::grow_fixed(&mut run, 1024, GIB * scale, false),
         "growmix" => {
             let mut v = Vec::new();
             scenarios::grow_mix(&mut run, &mut r, GIB * scale, &mut v);
-            scenarios::shuffle(&mut r, &mut v);
-            scenarios::free_all(&mut run, v);
+            // Task #401: targeted free-window Callgrind diagnostic — the
+            // marker wraps EXACTLY the interval just after `fill_complete`
+            // (marked inside `grow_mix` above) up to (excluding) the P421
+            // end hook `free_complete`, which runs as the FIRST action after
+            // the marker returns, outside collection and BEFORE the
+            // post-marker counter snapshot: shuffle, then the `free_all`
+            // workload teardown. Counter snapshots sit strictly OUTSIDE the
+            // marker call. Untargeted builds (gate
+            // false) keep the exact original direct calls below.
+            if slow_path_diag::callgrind_free_gate() {
+                let pre = slow_path_diag::free_interval_begin(arm);
+                scenarios::callgrind_free_growmix_interval(&mut run, &mut r, &mut v);
+                // P421 END boundary hook runs as the FIRST action after the
+                // marker returns (outside Callgrind collection), BEFORE the
+                // post-marker counter snapshot below; label unchanged.
+                if phase_diag::PHASE_DIAG {
+                    phase_diag::mark_free_complete();
+                }
+                // Post-marker counter snapshot (outside the marker; after the
+                // P421 END mark, which performs no allocator activity for the
+                // counters).
+                slow_path_diag::free_interval_end(arm, &pre);
+            } else {
+                scenarios::shuffle(&mut r, &mut v);
+                scenarios::free_all(&mut run, v);
+            }
         }
         "regrow" => {
             let half = GIB * scale / 2.0;
@@ -687,6 +713,21 @@ pub(super) fn run_main() {
         "{os},\"slow_path_counters\":{}",
         slow_path_diag::counters_json(slow_delta)
     );
+    // Task #401: appended `free_interval_counters` object — ONLY the targeted
+    // diagnostic builds (`WJ_PHASE_DIAG` AND `bench-internals`) for the two
+    // targeted scenarios; raw within-marker deltas plus an explicit scope
+    // string. `mi` reports null for the Sefer-only counter deltas (the marker
+    // itself still ran exactly once). Every untargeted scenario and every
+    // clean build keeps the field absent — no new keys in clean builds.
+    let os =
+        if slow_path_diag::callgrind_free_gate() && matches!(a[1].as_str(), "grow64" | "growmix") {
+            format!(
+                "{os},\"free_interval_counters\":{}",
+                slow_path_diag::free_interval_json()
+            )
+        } else {
+            os
+        };
     // Task #388 slot repair: build identity (`binary_mode`) and the
     // requested/resolved carve-first readback fields, printed for EVERY arm
     // (n/a nulls where not applicable).

@@ -1,0 +1,57 @@
+# p426 synthetic fixture — growmix / sefer / rep1 (SYNTHETIC FORMAT FIXTURE,
+# selftest only; NOT a measurement, never produced by a real run or a real
+# binary). Exercises real Callgrind output shapes: header
+# version/creator/pid/cmd/part/positions/events/totals/summary; body ob=,
+# fl=/fi=/fe=, cob=, cfi=, cfl=, fn=/cfn= with compressed (id) names,
+# `calls=<n> <target>` + following INCLUSIVE cost line, relative (+N)
+# position tokens, and a caller whose self cost is ZERO outside the toggle
+# window (toggle-collect containment). Accounting is exact: self-Ir sum ==
+# totals/summary == marker inclusive cost == 42180.
+version: 1
+creator: callgrind-3.22-synthetic-fixture
+pid: 424242
+cmd: synthetic-selftest-judge --scenario growmix --arm sefer --rep 1
+part: 1
+positions: line
+events: Ir
+
+ob= Cxx
+fl=g1_wild_judge.rs
+
+fn=(1) g1_judge_main
+cob=(7) synthetic_target_binary_no_machine_path
+0 0
+fi=g1_other.rs
++10 0
+fe=g1_wild_judge.rs
+event: Ir
+cfi=g1_wild_judge.rs
+cfn=(12) callgrind_free_growmix_interval
+calls=1 8
+40 42180
+
+ob=(7) synthetic_target_binary_no_machine_path
+fn=(12) callgrind_free_growmix_interval
+12 1500
+cfn=(13) find_segment_with_free_impl
+calls=1 0
+12 39820
+cfn=(14) flush_class_internal
+calls=1 40
+12 860
+
+fn=(13) find_segment_with_free_impl
+40 39500
+cfl=g1_hash.rs
+cfn=(15) hash_find
+calls=2 700
+40 320
+
+fn=(14) flush_class_internal
+40 860
+
+fn=(15) hash_find
+700 320
+
+totals: 42180
+summary: 42180
