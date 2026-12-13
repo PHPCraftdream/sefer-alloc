@@ -79,7 +79,7 @@ Protocols with neither a loom nor a shadow model: P388, P332, P28, P20, P26, P39
 
 ### P388 — carve-first process-level first-config-wins switch + bench diagnostics (task #388, P336)
 
-Prod: `crates/core/sefer-registry/src/registry/mod.rs::publish_carve_first`, `crates/core/sefer-registry/src/registry/mod.rs::carve_first_enabled`, `crates/core/sefer-registry/src/registry/mod.rs::carve_first_readback`, `crates/core/sefer-registry/src/registry/mod.rs::publish_carve_first_if_unset`.
+Prod: `crates/core/sefer-registry/src/registry/carve_first_flag.rs::publish_carve_first`, `crates/core/sefer-registry/src/registry/carve_first_flag.rs::carve_first_enabled`, `crates/core/sefer-registry/src/registry/carve_first_flag.rs::carve_first_readback`, `crates/core/sefer-registry/src/registry/carve_first_flag.rs::publish_carve_first_if_unset`.
 
 - I1 first-config-wins: the cell is a 3-state byte (UNSET/SET_FALSE/SET_TRUE); exactly one compare_exchange(UNSET, v, AcqRel, Relaxed) ever settles it (AcqRel success publishes and joins any prior winner; Relaxed failure is valid because the loser only re-enters the settled fast path) and later publications with a different value are absorbed (counted, never reconfigure)
 - I2 the settlement fast path reads Relaxed (publishers only need to know that SOME value settled); the miss-path query and the passive readback load Acquire so a concurrent first publication is observed coherently
@@ -146,7 +146,7 @@ Decision: **rules + actual-source model + deterministic forced-CAS rejection tes
 
 ### P1 — HeapLease FREE->LIVE claim / LIVE->FREE Release drop
 
-Prod: `crates/core/sefer-registry/src/registry/heap_registry/claim.rs::claim_impl`, `crates/core/sefer-registry/src/registry/heap_registry/claim.rs::drop`, `crates/core/sefer-registry/src/registry/heap_slot.rs::cas_state`.
+Prod: `crates/core/sefer-registry/src/registry/heap_registry/claim.rs::claim_impl`, `crates/core/sefer-registry/src/registry/heap_registry/claim.rs::drop`, `crates/core/sefer-registry/src/registry/heap_registry/heap_slot.rs::cas_state`.
 
 - I1 exactly one thread wins FREE->LIVE for a slot; a losing CAS performs no metadata write, no drain and no drop
 - I2 every owner write to slot metadata happens-before the next claimant's first read: LIVE->FREE is a Release CAS paired with the claimant's Acquire success ordering
@@ -433,7 +433,7 @@ Decision: **rules + actual-source model + integration tests** — Task #343 Stag
 
 ### P395 — P371 small slow-path callsite-event diagnostics (P395 §5.1 L2 cursor event-rate measurement)
 
-Prod: `crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small/find_segment/class_cursor.rs::pop_from_class_cursor`, `crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small/find_segment/class_cursor.rs::batch_drain_from_class_cursor`, `crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small_aux/alloc_core_small_refill_impl.rs::refill_class_bump_impl`, `crates/core/sefer-alloc-core/src/alloc_core/alloc_core/counters.rs::note_p371_forced_rescue`, `src/global/sefer_alloc/realloc_diag.rs::dbg_slow_path_counters`.
+Prod: `crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small/find_segment/class_cursor.rs::pop_from_class_cursor`, `crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small/find_segment/class_cursor.rs::batch_drain_from_class_cursor`, `crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small_aux/alloc_core_small_refill_impl.rs::refill_class_bump_impl`, `crates/core/sefer-alloc-core/src/alloc_core/alloc_core/counters.rs::note_p371_forced_rescue`, `src/global/sefer_alloc/maintenance/realloc_diag.rs::dbg_slow_path_counters`.
 
 - I1 every P371 counter is an independent wrapping Relaxed AtomicU64 event population: exactly one fetch_add per decision-graph edge crossing, never gating allocator behavior and never read by production logic
 - I2 the scalar events are mutually exclusive per probe (hit_alloc_completed | miss_then_discovery_scalar | miss_scalar_error_propagated | no_cursor_then_discovery_scalar); the magazine counters are SEPARATE event populations counted per OCCURRENCE, not per refill, and fire ONLY for MAG-issue_state refills (issue_state == StateByte::MAG; the batch-API LIVE refill arm never creates a P371 magazine event): the refill window ACCUMULATES pending hit and miss EVENT COUNTS, so hit_followed_by_discovery and miss_then_discovery_magazine can BOTH fire in one refill and count EVERY cursor hit/miss that precedes the discovery tally (hit → later cursor-present miss → discovery); miss_short_refill (Err, no discovery) can co-occur with hit_refill_completed via the refill-exit Drop (which adds every still-pending hit; pending misses without a discovery tally are discarded); no_cursor_then_discovery_magazine excludes the cursor-present cohorts; no fraction is derivable and none is computed

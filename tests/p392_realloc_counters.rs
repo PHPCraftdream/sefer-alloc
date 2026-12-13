@@ -2,7 +2,7 @@
 //! Task #366: realloc observability regression test.
 //!
 //! One focused test over the documented `SeferAlloc::dbg_realloc_counters`
-//! positional order (see `src/global/sefer_alloc/realloc_diag.rs`), driving
+//! positional order (see `src/global/sefer_alloc/maintenance/realloc_diag.rs`), driving
 //! the `GlobalAlloc::realloc` face directly (no `#[global_allocator]`
 //! install — the alloc face works uninstalled, as
 //! `tests/regression_realloc_xthread_stamp.rs` already relies on) and

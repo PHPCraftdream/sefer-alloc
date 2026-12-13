@@ -342,9 +342,47 @@ checkpoints on every sefer arm record.
    observed ~4–8 MiB lower net RSS change per event.
 2. The owner decides whether IdleRelease should stay strictly opt-in. Pending
    that decision, this report recommends keeping it strictly opt-in.
-3. Investigate reducing the fresh-reserve cost (e.g. partial-span retention,
-   resume-on-next-burst policy) in a separate design task; nothing here
-   selects or excludes a design.
+3. The confirmed cost is a whole-operation, judge-scoped time price, and the
+   P422 raw fields now characterize the post-pause path: for each of the 10 reps
+   in each pair, the treatment `cache_usable_bytes` drops ck2→ck3
+   (default-budget 228→212 MiB, with `idle_release_usable_single_op_window_total`
+   4 MiB, so the remaining −12 MiB is compatible with the 8 MiB operation
+   consuming the cached span — the reserve-rounded usable size is 12 MiB;
+   cache1g/cache2g 432→412, idle release 8, remaining −12 MiB) while the
+   `Lazy` controls drop 228→216 and 432→420 with idle release 0
+   (`total_slots` stays 40 in every arm). The whole-run totals also match
+   the pairs: treatment and control `run_seg_reserved_delta` are identical
+   (default 348, cache1g/2g 204) and the treatments' `run_seg_released_delta`
+   is exactly one greater (324 vs 323, 160 vs 159), so no extra reservation
+   appears at run level — but those fields are whole-run totals, not a
+   ck2→ck3 boundary delta and not operation-window counters, so a fresh
+   reserve during the operation itself is not isolated and is not
+   definitively excluded. The 12 MiB gauge decrease that remains after
+   subtracting the idle-released usable bytes from each treatment's
+   ck2→ck3 decline (treatment: default 228→212 MiB, a 16 MiB drop with
+   4 MiB idle release; cache1g/cache2g 432→412, a 20 MiB drop with 8 MiB
+   idle release; controls: 228→216 and 432→420, 12 MiB drops with zero
+   idle release) is therefore consistent with the operation extracting one cached slot in BOTH
+   treatment and control; it does not distinguish a successful cache hit
+   from a slot extraction followed by a fresh reservation; the latency
+   difference (an instrumented judge — the G1 idle judge without
+   `#[global_allocator]`, not a production measurement — shows the first
+   post-pause 8 MiB operation at 0.63–0.98 ms/op across the three
+   treatments vs 0.13–0.14 ms/op for their same-profile controls, medians
+   from the generated table above) is compatible with the synchronous
+   whole-span release happening inside the same instrumented
+   allocate+touch operation (the Linux release path reaches `munmap`). No syscall share or causal
+   time decomposition is asserted, and `p381_large_cache_hits_delta = 0`
+   for idle-arm records is NOT hit evidence
+   (`examples/g1_wild_judge/diag.rs:396-402` maps the idle arms via
+   `_ => 0`; the treatment `sefer_large_cache_used_post/delta` is null).
+   The confirmed benefit is 4–8 MiB of
+   usable cache bytes returned per confirmed idle release plus a lower net
+   RSS change of the whole paired operation (−3.80/−7.56/−7.56 MiB =
+   −1.63/−1.71/−1.71%); that delta is the RSS change of the whole
+   operation, not a released-byte count. Reducing this cost (e.g.
+   partial-span retention, resume-on-next-burst policy) belongs in a
+   separate design task; nothing here selects or excludes a design.
 4. Close nothing: this slot does not close the P416/P422 item, the #383 card,
    or the feature-off zero-Ir obligation.
 

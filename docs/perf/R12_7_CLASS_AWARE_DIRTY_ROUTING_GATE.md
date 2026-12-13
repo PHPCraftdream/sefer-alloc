@@ -173,7 +173,7 @@ counterfactual_partial_drain_loses_other_class_entry`, `#[should_panic]`).
   handle-binding discipline).
 - `src/alloc_core/small/alloc_core_small/mod.rs` — `drain_dirty_segments` gains the
   class-scoped scan-source selection (see §3.1); doc comment extended.
-- `src/registry/heap_slot.rs` — `HeapSlotRemote::dirty_by_class:
+- `crates/core/sefer-registry/src/registry/heap_registry/heap_slot.rs` — `HeapSlotRemote::dirty_by_class:
   RacyPtrCell<PerClassDirty>` field.
 - `src/registry/heap_core_ownership.rs` — `HeapCore::bind_dirty_by_class`
   (mirrors `bind_dirty_segments`).

@@ -115,7 +115,7 @@ So enabling `medium-classes` grows EVERY `HeapCore` by **816 bytes** in its
 `#[cfg(all(feature = "alloc-global", feature = "fastbin"))] tcache` field
 (`src/registry/heap_core.rs:442`). The per-`HeapCore` delta is small in absolute
 terms (~10% of the ~7.5 KiB production `HeapCore`), but it lands INLINE in every
-registry `HeapSlot` (`#[repr(C, align(64))]`, `src/registry/heap_slot.rs:267`),
+registry `HeapSlot` (`#[repr(C, align(64))]`, `crates/core/sefer-registry/src/registry/heap_registry/heap_slot.rs:267`),
 and the registry has `MAX_HEAPS = 4096` slots — so the THEORETICAL
 fully-materialized registry commit ceiling grows by
 `4096 × 816 B ≈ 3.25 MiB` (commit, not RSS — these pages are demand-zero until

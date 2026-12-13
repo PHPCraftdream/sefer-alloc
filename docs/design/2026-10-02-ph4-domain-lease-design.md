@@ -13,7 +13,7 @@
 
 ### 1.1 Переходы состояния слота registry
 
-Состояния слота: `STATE_EMPTY=0`, `STATE_OWNED(=STATE_LIVE)=1`, `STATE_INITIALIZING=2`, `STATE_FREE=3`, `STATE_MAINTENANCE=4` — `src/registry/heap_slot.rs:89`–`src/registry/heap_slot.rs:99`. Единственная точка перехода — `HeapSlot::cas_state` (`src/registry/heap_slot.rs:250`–`src/registry/heap_slot.rs:258`); diagnostic-ридеры и хинты (`reuse_hint`, `scan_cursor`, `saturation`) права не дают.
+Состояния слота: `STATE_EMPTY=0`, `STATE_OWNED(=STATE_LIVE)=1`, `STATE_INITIALIZING=2`, `STATE_FREE=3`, `STATE_MAINTENANCE=4` — `crates/core/sefer-registry/src/registry/heap_registry/heap_slot.rs:89`–`crates/core/sefer-registry/src/registry/heap_registry/heap_slot.rs:99`. Единственная точка перехода — `HeapSlot::cas_state` (`crates/core/sefer-registry/src/registry/heap_registry/heap_slot.rs:292`–`crates/core/sefer-registry/src/registry/heap_registry/heap_slot.rs:301`); diagnostic-ридеры и хинты (`reuse_hint`, `scan_cursor`, `saturation`) права не дают.
 
 | Переход | Кто выполняет сегодня | Гарантия / механизм | Файл:строка |
 |---|---|---|---|
@@ -30,11 +30,11 @@
 | fallback `INITIALIZING → UNINIT` | OOM резервации (`fallback.rs:288`) или unwind (Drop `InitStateGuard`, `fallback.rs:540`–`fallback.rs:551`) | возврат `UNINIT` вместо залипания: проигравшие пере-гоняют CAS, а не крутятся вечно | `fallback.rs:288`, `fallback.rs:540`–`fallback.rs:551` |
 | chunk registry `UNINIT → INITIALIZING → READY` | победитель CAS в `OncePtrCell` | reserve-OS-pages → Release-publish; loser спин под Acquire; OOM → откат sentinel | `src/registry/bootstrap/mod.rs:69`–`mod.rs:102`, `src/registry/bootstrap/ensure.rs:41`–`ensure.rs:60` |
 
-Дополнительно: `generation` слота бампается на каждом успешном (re)claim (`claim.rs:247`) и в production **не читается** никем, кроме диагностических аксессоров (`src/registry/heap_slot.rs:160`–`heap_slot.rs:198`); ключом owner-identity сегмента служит `pack_owner`/`OWNER_ID_FALLBACK` (`src/registry/heap_core/core.rs:365`–`core.rs:367`, `src/global/fallback.rs:196`–`fallback.rs:202`).
+Дополнительно: `generation` слота бампается на каждом успешном (re)claim (`claim.rs:247`) и в production **не читается** никем, кроме диагностических аксессоров (`crates/core/sefer-registry/src/registry/heap_registry/heap_slot.rs:160`–`crates/core/sefer-registry/src/registry/heap_registry/heap_slot.rs:198`); ключом owner-identity сегмента служит `pack_owner`/`OWNER_ID_FALLBACK` (`src/registry/heap_core/core.rs:365`–`core.rs:367`, `src/global/fallback.rs:196`–`fallback.rs:202`).
 
 ### 1.2 Кто владеет `&mut HeapCore`
 
-`HeapSlot` синхронизируется только атомарным `state` и single-writer протоколом: `unsafe impl Sync` с доказательством «не более одного писателя — CAS-winner» — `src/registry/heap_slot.rs:261`–`heap_slot.rs:283`. Намеренно **нет** `unsafe impl Send` — by-value перемещение слота с живым ядром не доказано и не нужно (`heap_slot.rs:285`–`heap_slot.rs:304`).
+`HeapSlot` синхронизируется только атомарным `state` и single-writer протоколом: `unsafe impl Sync` с доказательством «не более одного писателя — CAS-winner» — `crates/core/sefer-registry/src/registry/heap_registry/heap_slot.rs:261`–`crates/core/sefer-registry/src/registry/heap_registry/heap_slot.rs:283`. Намеренно **нет** `unsafe impl Send` — by-value перемещение слота с живым ядром не доказано и не нужно (`crates/core/sefer-registry/src/registry/heap_registry/heap_slot.rs:285`–`crates/core/sefer-registry/src/registry/heap_registry/heap_slot.rs:304`).
 
 | Носитель `&mut HeapCore` | Как получается | Границы | Файл:строка |
 |---|---|---|---|
@@ -59,7 +59,7 @@
 5. Резолверы после recycle: `current_for_alloc` → `Fallback` (`tls_heap.rs:261`–`tls_heap.rs:272`); `current_for_dealloc` → `ForeignNoBind` без fallback-lock (`tls_heap.rs:313`–`tls_heap.rs:328`); `current_for_trim` → `None` (`tls_heap.rs:378`–`tls_heap.rs:393`).
 6. Re-claim переиспользует тот же `HeapCore`: перед выдачей вызывается `trim_for_recycle()` (`claim.rs:298`; реализация `src/registry/heap_core/state/ownership.rs:107`–`ownership.rs:110`), плюс инвалидация NUMA-кэша при `numa-aware` (`claim.rs:301`–`claim.rs:316`).
 
-Чистота same-thread: `TORN` — это «poison-then-check в своём же TLS», а не межпоточное сравнение generation (`src/registry/heap_slot.rs:17`–`heap_slot.rs:26`). Реальный порядок разрушения TLS не предполагается: LOCAL — `const`-Cell без `Drop`, доступность TLS монотонна в program order (`tls_heap.rs:48`–`tls_heap.rs:68`).
+Чистота same-thread: `TORN` — это «poison-then-check в своём же TLS», а не межпоточное сравнение generation (`crates/core/sefer-registry/src/registry/heap_registry/heap_slot.rs:17`–`crates/core/sefer-registry/src/registry/heap_registry/heap_slot.rs:26`). Реальный порядок разрушения TLS не предполагается: LOCAL — `const`-Cell без `Drop`, доступность TLS монотонна в program order (`tls_heap.rs:48`–`tls_heap.rs:68`).
 
 ### 1.5 TLS-teardown vs foreign free
 
@@ -67,7 +67,7 @@
 
 ### 1.6 start_maintenance и maintenance_pass
 
-- Активация: `start_maintenance()` идемпотентна после `RUNNING`, параллельный старт даёт `InProgress`, ошибка spawn — `Spawn` и **ретраебельна**; на время старта стоит `StartingGuard` (откат в `IDLE` при любой ошибке) — `src/global/maintenance_service.rs:71`–`service.rs:107`, `service.rs:54`–`service.rs:59`; тип ошибки `src/global/maintenance_start_error.rs:11`–`maintenance_start_error.rs:15`. Публичная обёртка — `src/global/sefer_alloc/maintenance.rs:36`–`maintenance.rs:38`.
+- Активация: `start_maintenance()` идемпотентна после `RUNNING`, параллельный старт даёт `InProgress`, ошибка spawn — `Spawn` и **ретраебельна**; на время старта стоит `StartingGuard` (откат в `IDLE` при любой ошибке) — `src/global/maintenance_service.rs:71`–`service.rs:107`, `service.rs:54`–`service.rs:59`; тип ошибки `src/global/maintenance_start_error.rs:11`–`maintenance_start_error.rs:15`. Публичная обёртка — `src/global/sefer_alloc/maintenance/maintenance.rs:36`–`maintenance.rs:38`.
 - Lock-order сервиса зафиксирован в шапке модуля: `CONTROL` (std `Mutex`) только для startup/тест-ack, никогда вокруг registry lease, fallback-lock и spawn'а (`maintenance_service.rs:3`–`service.rs:8`); poisoned `Mutex` → abort (`service.rs:123`–`service.rs:127`).
 - Worker: круговая попытка lease'ов по `SLOT_BUDGET = 32` индексов за проход (`service.rs:29`), период `park_timeout(10 мс)` (`service.rs:30`, `service.rs:167`), на каждый слот — один `background_maintenance_step(BACKGROUND_INGRESS_BUDGET = 64)` (`src/registry/heap_registry/maintenance.rs:20`–`maintenance.rs:53`, `src/registry/heap_core/state/ownership.rs:14`, `ownership.rs:118`–`ownership.rs:127`); один неблокирующий `try_with_heap` на проход (`service.rs:144`–`service.rs:150`). Любой неожиданный выход/unwind worker'а — терминальный abort (`service.rs:63`–`service.rs:68`, `service.rs:130`).
 - Вывод прохода/посещение fallback считаются только после освобождения всех lease и lock'ов (`service.rs:151`–`service.rs:161`) — тест-ack не создаёт ложного «прогресса».
@@ -87,7 +87,7 @@
 | 1 | модульный док tls_heap | «single-writer invariant: the ONLY mutator of a heap's bins is its **owning thread**»; «Every resolver in this module is called only on the owning thread (it reads its own TLS)» | `src/global/tls_heap.rs:24`–`tls_heap.rs:35` |
 | 2 | `LOCAL: Cell<*mut HeapCore>` | кэш права живёт в TLS конкретного потока; `null` = «поток ещё не связан» | `src/global/tls_heap.rs:141` |
 | 3 | `GUARD: AbandonGuard` | recycle по выходе **потока**, `AbandonGuard::drop` | `src/global/tls_heap.rs:149`, `tls_heap.rs:187`–`tls_heap.rs:217` |
-| 4 | `TORN` sentinel | защита от устаревшего кэша **этого же** потока после recycle; «same-thread poison-then-check» | `src/global/tls_heap.rs:124`, `src/registry/heap_slot.rs:17`–`heap_slot.rs:26` |
+| 4 | `TORN` sentinel | защита от устаревшего кэша **этого же** потока после recycle; «same-thread poison-then-check» | `src/global/tls_heap.rs:124`, `crates/core/sefer-registry/src/registry/heap_registry/heap_slot.rs:17`–`crates/core/sefer-registry/src/registry/heap_registry/heap_slot.rs:26` |
 | 5 | `HeapRegistry::claim()` | возвращает сырой `*mut HeapCore`, названный в доке «legacy TLS handoff», требуемый заменить на типизированную capability в «stage 4» | `src/registry/heap_registry/claim.rs:75`–`claim.rs:87` |
 | 6 | `HeapRegistry::recycle` (unsafe fn) | право на free-слота выводится из «pointer previously returned by claim» — то есть из TLS-кэша потока; все production-вызовы идут из `tls_heap` | `src/registry/heap_registry/claim.rs:336`–`claim.rs:386` |
 | 7 | вызовы recycle | 3 production-места: `AbandonGuard::drop` и два rollback-отката `finish_bind` | `src/global/tls_heap.rs:216`, `tls_heap.rs:483`, `tls_heap.rs:491` |
@@ -97,7 +97,7 @@
 | 11 | alloc/dealloc fast path | `CurrentHeap::Own` трактуется как own-thread lock-free путь; SAFETY-комментарий апеллирует к single-writer потока | `src/global/sefer_alloc/global_alloc.rs:44`–`global_alloc.rs:55`, `global_alloc.rs:65`–`global_alloc.rs:77` |
 | 12 | `trim_current_thread` | публичный API триммит **текущий** поток через `CurrentHeapForTrim` | `src/global/sefer_alloc/diag.rs:195`–`diag.rs:210` |
 | 13 | fallback `with_heap` | право выдается через process-global spinlock, а не через домен; «fallback» — не домен, а аварийный режим | `src/global/fallback.rs:316`–`fallback.rs:337` |
-| 14 | `HeapSlot` без `Send` | by-value перемещение ядра между потоками не доказано (осознанно) | `src/registry/heap_slot.rs:285`–`heap_slot.rs:304` |
+| 14 | `HeapSlot` без `Send` | by-value перемещение ядра между потоками не доказано (осознанно) | `crates/core/sefer-registry/src/registry/heap_registry/heap_slot.rs:285`–`crates/core/sefer-registry/src/registry/heap_registry/heap_slot.rs:304` |
 | 15 | `trim_for_recycle` | док прямо привязан к «thread exit» и к «this thread is still the slot's sole owner» | `src/registry/heap_core/state/ownership.rs:92`–`ownership.rs:99` |
 | 16 | тестовый хук `dbg_restore_local_for_test` | контракт: «HEAP THIS **EXACT THREAD** legitimately owns … NEVER be sent across threads» | `src/global/tls_heap.rs:584`–`tls_heap.rs:596` |
 | 17 | `dbg_mark_local_torn_for_test` | poison применим только к текущему потоку | `src/global/tls_heap.rs:566`–`tls_heap.rs:578` |
@@ -361,7 +361,7 @@ Scope по плану: `src/global/{tls_heap,fallback,sefer_alloc/maintenance}/`
 | Потерянный wakeup / проход без reclaim | `service.rs:194` `wait_after_for_test`, `tests/r8_autonomous_maintenance.rs` (ack, не sleep) |
 | Unwind в инициализации fallback → livelock | `regression_fallback_init_unwind_guard.rs` |
 | Fallback-lock взят dealloc-only путём | `dealloc_only_no_bind_torn.rs` + `LOCK_ACQUISITIONS` |
-| Fork/unload при активированном worker'е | **не покрыто**: ADR/доки объявляют unsupported (`maintenance_service.rs:12`–`service.rs:13`, `sefer_alloc/maintenance.rs:34`–`maintenance.rs:35`) |
+| Fork/unload при активированном worker'е | **не покрыто**: ADR/доки объявляют unsupported (`maintenance_service.rs:12`–`service.rs:13`, `sefer_alloc/maintenance/maintenance.rs:34`–`maintenance.rs:35`) |
 
 ---
 
@@ -417,7 +417,7 @@ Scope по плану: `src/global/{tls_heap,fallback,sefer_alloc/maintenance}/`
 5. **Конфликт fresh-first vs G3+.** `pick_with_saturation` сегодня mint'ит новый индекс раньше скана старых FREE (`stack.rs:116`–`stack.rs:134`, ADR `:24`). G3+ требует противоположного при росте. Переключать порядок (reclaim-first) или делать выбор по политике/конфигу?
 6. **Существующий `pub`- unsafe контур.** `HeapRegistry::claim` — `pub fn` (возвращает сырой указатель), `HeapRegistry::recycle` — `pub unsafe fn`, `MaintenanceLease::with_core` — `pub unsafe fn` (`claim.rs:83`, `claim.rs:354`, `claim.rs:406`). На них опираются 69+72 файла тестов. Можно ли в Ph4a сузить их до `pub(crate)`, мигрировав тесты на lease/наблюдатели, или это отдельное решение о тест- поверхности?
 7. **Что такое domain в публичной модели.** Нужен ли публичный/приватный `DomainId` (main/worker-pool/назначенный), и связывается ли он с `Profile`/`LargeCacheConfig` (config-conflict на re-claim, `claim.rs:96`–`claim.rs:144`)? Иначе «transfer» некорректно сочетать с политикой кэша.
-8. **Fork и unload.** Активированный worker делает fork/unload неподдерживаемыми (`maintenance_service.rs:12`–`service.rs:13`, `sefer_alloc/maintenance.rs:34`–`maintenance.rs:35`). Меняется ли это в Ph4b, если worker стартует лениво/по домену?
+8. **Fork и unload.** Активированный worker делает fork/unload неподдерживаемыми (`maintenance_service.rs:12`–`service.rs:13`, `sefer_alloc/maintenance/maintenance.rs:34`–`maintenance.rs:35`). Меняется ли это в Ph4b, если worker стартует лениво/по домену?
 9. **Perf/RSS-база и идентичность.** ADR требует неизменяемых SHA для B/C (`...adr...:61`). Записка не фиксирует SHA'ы — их нужно привязать до первого runtime-коммита Ph4a/Ph4b.
 10. **Отказ spawn в G4-модели.** ADR: «`Err` — гарантия не активна» (`...adr...:44`). Если приложение не ретраит, память остаётся — публикуется ли это как «условная» гарантия в README, или G4 вообще не объявляется без worker?
 
@@ -435,4 +435,4 @@ Scope по плану: `src/global/{tls_heap,fallback,sefer_alloc/maintenance}/`
 
 ## 7. Поправки 2026-10-02 (сводка)
 
-Расхождения записки с кодом (addendum Ph4 §1) внесены в §3.2, §3.6, §3.5 (A3), §4.2, §4.5 (B2), §4.6. Дополнительно: счёт тестов — `HeapRegistry::claim()` в 69 файлах, `recycle(` в 70, `claim_with_config` в 20 (всего `HeapRegistry` упоминают 114 файлов tests/benches/examples) — масштаб миграции Ph4c; `generation` в production нигде не читается (`heap_slot.rs:12-15`, `:163-169`) — в lease только числовой наблюдатель, без проверок на горячем пути. Порядок фаз после эскалации Ph3c: runtime-код Ph4a — после вердикта интегрированного спайка B3 (`docs/design/2026-10-02-adr-addendum-ph3c-escalation.md` §6); если Ph3c отменяется (путь (б)), Ph4a стартует сразу на текущем API drain sidecar.
+Расхождения записки с кодом (addendum Ph4 §1) внесены в §3.2, §3.6, §3.5 (A3), §4.2, §4.5 (B2), §4.6. Дополнительно: счёт тестов — `HeapRegistry::claim()` в 69 файлах, `recycle(` в 70, `claim_with_config` в 20 (всего `HeapRegistry` упоминают 114 файлов tests/benches/examples) — масштаб миграции Ph4c; `generation` в production нигде не читается (`crates/core/sefer-registry/src/registry/heap_registry/heap_slot.rs:12-15`, `:163-169`) — в lease только числовой наблюдатель, без проверок на горячем пути. Порядок фаз после эскалации Ph3c: runtime-код Ph4a — после вердикта интегрированного спайка B3 (`docs/design/2026-10-02-adr-addendum-ph3c-escalation.md` §6); если Ph3c отменяется (путь (б)), Ph4a стартует сразу на текущем API drain sidecar.

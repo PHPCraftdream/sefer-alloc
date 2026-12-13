@@ -35,7 +35,7 @@ The design targets existing ownership and release mechanisms; it does not assume
 - `release_large_mapping` returns a charged `ThpRuntime` budget only after confirmed successful native release; a failed/unknown charged release consumes ownership and conservatively keeps the charge (`crates/core/sefer-alloc-core/src/alloc_core/alloc_core/mem/release_large_mapping.rs:7-27`). Do not refund the THP budget on cache deposit, cache-slot removal, an attempted release, or a partial physical release.
 - The optional adaptive cache state is lazily materialized inside the extension sidecar (`crates/core/sefer-alloc-core/src/alloc_core/large/large_cache_extended.rs:116-141`; `crates/core/sefer-alloc-core/src/alloc_core/large/large_cache_adaptive.rs:1-23,55-79`). It is not a general-purpose state area available in every build. `HeapCore` has a compile-time size cap of 9472 bytes and all-features use 9464 bytes, leaving only 8 bytes (`crates/core/sefer-registry/src/registry/heap_core/core.rs:252-271`). Do not add an inline `Instant`, array, or field that enlarges `HeapCore`.
 - `numa-aware` follows a distinct reservation path; the THP runtime release ledger is cfg-excluded there (`crates/core/sefer-alloc-core/src/alloc_core/large/alloc_core_large.rs:560-615`; `crates/core/sefer-alloc-core/src/alloc_core/alloc_core/mem/release_large_mapping.rs:4-5,20-27`; `crates/core/sefer-alloc-core/src/alloc_core/large/alloc_core_large.rs:32,898`). Initial support must explicitly exclude `numa-aware`, not imply parity with its fresh reservation behavior.
-- Existing explicit maintenance is not a live-owner scavenger for private caches. Worker startup is explicit, process-lifetime, and has no shutdown (`src/global/sefer_alloc/maintenance.rs:6-47`). The registry maintenance pass itself skips live/contended owner heaps rather than taking them over (`crates/core/sefer-registry/src/registry/heap_registry/maintenance.rs:12-40`). However, the maintenance **service** additionally performs a full trim on the shared fallback heap after idle tracking (`src/global/maintenance_service.rs:214-240`), and that fallback heap is initialized and config-matched from the requesting `SeferAlloc` `LargeCacheConfig` (`src/global/sefer_alloc/core.rs:427-439`; `crates/core/sefer-registry/src/fallback.rs:408-427`). So the service is not strictly "ownerless-only": do not characterize it as operating solely on ownerless state. It still cannot take over or trim a live owner's private TLS cache, and worker maintenance of ownerless FREE slots is not a solution to a live but idle owner.
+- Existing explicit maintenance is not a live-owner scavenger for private caches. Worker startup is explicit, process-lifetime, and has no shutdown (`src/global/sefer_alloc/maintenance/maintenance.rs:6-47`). The registry maintenance pass itself skips live/contended owner heaps rather than taking them over (`crates/core/sefer-registry/src/registry/heap_registry/maintenance.rs:12-40`). However, the maintenance **service** additionally performs a full trim on the shared fallback heap after idle tracking (`src/global/maintenance_service.rs:214-240`), and that fallback heap is initialized and config-matched from the requesting `SeferAlloc` `LargeCacheConfig` (`src/global/sefer_alloc/core.rs:427-439`; `crates/core/sefer-registry/src/fallback.rs:408-427`). So the service is not strictly "ownerless-only": do not characterize it as operating solely on ownerless state. It still cannot take over or trim a live owner's private TLS cache, and worker maintenance of ownerless FREE slots is not a solution to a live but idle owner.
 
 
 - `alloc-decommit` gates Large-cache decay and empty-Small-segment pool/decommit paths (`crates/core/sefer-alloc-core/src/alloc_core/large/alloc_core_large.rs:261-267`; `crates/core/sefer-alloc-core/src/alloc_core/large/alloc_core_large_cache.rs:621-622`; `crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small_pool/alloc_core_small_pool_impl.rs:556-560,621-626`). `small-pool-adaptive` adjusts retention of empty `SegmentKind::Small` segments, not cached Large spans (`crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small_pool/adaptive.rs:5-35`; `crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small_pool/alloc_core_small_pool_impl.rs:139-162,224-268`). Small-pool decay releases one FIFO-oldest pooled segment per due owner call; `drain_small_pool` empties the pool (`crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small_pool/alloc_core_small_pool_impl.rs:541-555,581-618,815-857`).
@@ -91,8 +91,8 @@ Do not impose `SEGMENT`-multiple assumptions. Existing `CachedLarge` carries `re
 - **Whole span only:** no partial mappings, subspan release, or partial huge-page promises. Whole reservation release can surrender all committed pages and incurs native release + later reserve/commit/page-fault costs on reuse. Expect a phase trade: lower retained bytes after quiet intervals versus potentially colder next large allocation. A favorable P381 timing ratio does not prove the idle policy is beneficial.
 - **THP budget:** keep the mapping's original THP charge attached until full native release is confirmed. Only then may `ThpRuntime` return the charge. Do not return a charge for a cache hit, a partial release, an attempted release, or a failed OS release (`crates/core/sefer-alloc-core/src/alloc_core/alloc_core/mem/release_large_mapping.rs:7-27`).
 - **`numa-aware`:** initial support must explicitly exclude it unless a separate review establishes its fresh reservation, NUMA placement, full-span release, and THP accounting contracts. The current THP runtime release ledger is compiled out under `numa-aware`; a generic statement that the new mechanism preserves THP accounting would be false there (`crates/core/sefer-alloc-core/src/alloc_core/alloc_core/mem/release_large_mapping.rs:4-5,20-27`).
-- **No worker:** do not add a background thread, reuse the maintenance service to seize live owners, add a process-global scheduler, or imply that maintenance gives an idle-live-owner RSS guarantee. Existing service is opt-in and process-lifetime (`src/global/sefer_alloc/maintenance.rs:6-47`); the registry pass does not take over live leases (`crates/core/sefer-registry/src/registry/heap_registry/maintenance.rs:12-40`), and its fallback-heap trim (`src/global/maintenance_service.rs:214-240`) reaches only the shared fallback, not a live owner's private cache.
-- **Teardown trim is conditional, not unconditional:** an ordinary live TLS heap drop evicts the complete cache and resets decay/idle state while the exiting thread still owns the slot (`crates/core/sefer-registry/src/registry/heap_core/state/ownership.rs:9-35,77-93`; `crates/core/sefer-alloc-core/src/alloc_core/large/alloc_core_large_cache_eviction.rs:89-107`) — but only when process exit is not in progress; during process exit the TLS heap drops its lease and returns without trimming (`src/global/tls_heap.rs:268-284`), while the shared fallback heap is a separate path: it is trimmed only by the maintenance service after a series of idle checks, so process exit does not guarantee that trim (`src/global/maintenance_service.rs:198-240`; `src/global/sefer_alloc/maintenance.rs:44-47`). Explicit `trim_current_thread()` stays an immediate full trim, not a partial idle tick (`src/global/sefer_alloc/diag.rs:469-509`).
+- **No worker:** do not add a background thread, reuse the maintenance service to seize live owners, add a process-global scheduler, or imply that maintenance gives an idle-live-owner RSS guarantee. Existing service is opt-in and process-lifetime (`src/global/sefer_alloc/maintenance/maintenance.rs:6-47`); the registry pass does not take over live leases (`crates/core/sefer-registry/src/registry/heap_registry/maintenance.rs:12-40`), and its fallback-heap trim (`src/global/maintenance_service.rs:214-240`) reaches only the shared fallback, not a live owner's private cache.
+- **Teardown trim is conditional, not unconditional:** an ordinary live TLS heap drop evicts the complete cache and resets decay/idle state while the exiting thread still owns the slot (`crates/core/sefer-registry/src/registry/heap_core/state/ownership.rs:9-35,77-93`; `crates/core/sefer-alloc-core/src/alloc_core/large/alloc_core_large_cache_eviction.rs:89-107`) — but only when process exit is not in progress; during process exit the TLS heap drops its lease and returns without trimming (`src/global/tls_heap.rs:268-284`), while the shared fallback heap is a separate path: it is trimmed only by the maintenance service after a series of idle checks, so process exit does not guarantee that trim (`src/global/maintenance_service.rs:198-240`; `src/global/sefer_alloc/maintenance/maintenance.rs:44-47`). Explicit `trim_current_thread()` stays an immediate full trim, not a partial idle tick (`src/global/sefer_alloc/diag.rs:469-509`).
 
 ## 7. Performance and zero-cost proof obligations
 
@@ -167,3 +167,52 @@ Config resolution is not path activation: require both, per `CLAUDE.md:772-844`.
 - **Documentation:** link to the README memory-policy size section; do not duplicate its explanation or promise the proposed mode. Any future API docs must state per-heap scope, owner-event limitation, whole-span behavior, enabled-mode costs, and next-burst consequences.
 
 **Owner decision:** approve or decline a measurement-only prototype under the exact zero-default-Ir gate, choose whether `numa-aware` and adaptive builds are initially excluded, and preregister useful retained-byte/end-RSS plus time bounds. P381 is evidence for motivation and an exposed floor limitation—not evidence that this proposed mechanism will improve time, memory, or parity.
+
+## Correction note (2026-12-12, part #403 A-B; documentation only, no design change)
+
+This note corrects the design text above against the implemented code and the
+P422 measurements; it changes no obligations or defaults.
+
+- IdleRelease dispatches via an early return at the top of
+  `maybe_decay_large_cache` BEFORE the sole `run_decay_step`
+  (`crates/core/sefer-alloc-core/src/alloc_core/large/alloc_core_large_cache.rs`
+  and `.../large/alloc_core_large_idle.rs`), so `headroom_bytes` and
+  `decay_rate_percent` do NOT govern the timed release; the deliberate floor
+  override (`§2`) is implemented as that early return, not as a parameter of
+  the decay step. FIFO eviction under budget pressure is a separate mechanism.
+  Both fields remain saved and participate in config comparison on
+  reclaim/fallback (`live_config_matches`), so changing them still affects
+  policy matching; they are inert only for this mode's timed release.
+- The mode is opt-in and stays strictly opt-in; P422 measured the full
+  preregistered pause protocol (dense phase + 1500 ms pause + one 8 MiB
+  post-pause operation, instrumented G1 judge without
+  `#[global_allocator]`), NOT the isolated effect of disabling `Lazy`
+  decay on other workloads.
+- Measured, judge-scoped (not production): first post-pause 8 MiB operation
+  0.63-0.98 ms/op across the three treatments vs 0.13-0.14 ms/op for their
+  same-profile `Lazy` controls; benefit 4-8 MiB usable cache bytes returned
+  per confirmed idle release and paired whole-operation RSS change
+  -3.80/-7.56/-7.56 MiB = -1.63/-1.71/-1.71% (the RSS change of the whole
+  operation, not a released-byte count). The 12 MiB gauge decrease
+  remaining after subtracting the idle-released usable bytes from each
+  treatment's ck2→ck3 decline (treatment: default 228→212 MiB, a 16 MiB
+  drop with 4 MiB idle release; cache1g/cache2g 432→412, a 20 MiB drop
+  with 8 MiB idle release; controls: 228→216 and 432→420, 12 MiB drops
+  with zero idle release; `total_slots` unchanged) is consistent with,
+  and strongly supports, a cache hit in both treatment
+  and control; the whole-run `run_seg_reserved_delta` totals are identical
+  between paired arms (default 348, cache1g/2g 204) and the treatments'
+  `run_seg_released_delta` is exactly one greater (324 vs 323 / 160 vs
+  159), matching the pairs without an extra reservation — but those are
+  whole-run totals, not operation-window counters, so a fresh reserve
+  during the post-pause operation is not isolated and is not definitively
+  excluded; the latency difference is compatible with the synchronous
+  whole-span release happening inside the same instrumented
+  allocate+touch operation (the Linux release path reaches `munmap`); no
+  syscall share or causal time decomposition is asserted, and `p381_large_cache_hits_delta = 0`
+  for idle-arm records is NOT hit evidence
+  (`examples/g1_wild_judge/diag.rs:396-402` maps the idle arms via
+  `_ => 0`; the treatment `sefer_large_cache_used_post/delta` is null).
+  See `docs/perf/P422_IDLE_RELEASE_RESULTS.md`. (`§9` "Reuse and phase
+  cost" remains the principal trade); no default
+  conclusion is drawn.

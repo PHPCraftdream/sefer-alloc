@@ -97,7 +97,7 @@ XA intrusive inbox — reference-прототип: маленькая control me
 | Стадия | Эксклюзивный write set | Gate |
 |---|---|---|
 | 0 Contract | этот документ | BLOCKER и oracle перечислены; никаких Rust-правок |
-| 1 Lease | `src/registry/heap_slot.rs`, `src/registry/heap_registry/**`, `src/registry/bootstrap/**` | typed lease, только `Ok` CAS; FREE scan не materializes |
+| 1 Lease | `crates/core/sefer-registry/src/registry/heap_registry/heap_slot.rs`, `crates/core/sefer-registry/src/registry/heap_registry/**`, `crates/core/sefer-registry/src/registry/bootstrap/**` | typed lease, только `Ok` CAS; FREE scan не materializes |
 | 1 Layout/lifetime API | `crates/core/sefer-segment/src/segment/segment_header/**`, `crates/core/sefer-alloc-core/src/alloc_core/small/**`, `crates/core/sefer-alloc-core/src/alloc_core/alloc_core/**`, нужные low-level pointer seams | atomics физически отделены; ledger transitions для всех путей |
 | 2 Small primitive | новый `src/alloc_core/segment/remote_inbox/**` и собственные primitive tests | relative prepend/detach, last-access proof; без редактирования shared `mod.rs` |
 | 2 Large primitive | `crates/core/sefer-alloc-core/src/alloc_core/large/**` и собственные Large tests | phase/generation/cache/release |

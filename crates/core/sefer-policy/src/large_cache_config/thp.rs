@@ -54,6 +54,12 @@ impl LargeCacheConfig {
     /// runtime publications update that policy. The six-word `u64` codec is
     /// exact on <=64-bit `usize` targets; wider values above `u64::MAX` cannot
     /// round-trip.
+    ///
+    /// Measured memory price (P415, single AMD EPYC 7763 host per scenario):
+    /// at 2/4 MiB thresholds, `large_dense` ran ~13%/~8% faster at unchanged
+    /// peak RSS, but sparse `large` ran ~17%/~12% slower with +153/+99 MiB
+    /// peak RSS (both violating the memory rule). See
+    /// `docs/perf/P415_HUGE_PAGE_SIZE_THRESHOLDS_RESULTS.md`.
     #[must_use]
     #[inline]
     pub const fn huge_page_block_min_bytes(mut self, bytes: usize) -> Self {
@@ -122,6 +128,11 @@ impl LargeCacheConfig {
     /// publication supersedes it for fresh reservations, and subsequent runtime
     /// publications update that policy. Codec values are exact on <=64-bit
     /// `usize` targets; wider values above `u64::MAX` cannot round-trip.
+    ///
+    /// Memory price (P410): peak RSS 7.3 vs 5.3 MiB (+2 MiB) in the cold and
+    /// warm x2 timing jobs, with guards near zero; single host per job,
+    /// direct-call/instrumented limitation. See
+    /// `docs/perf/P410_REALLOC_MOVE_THP_MIN_RESULTS.md`.
     #[must_use]
     #[inline]
     pub const fn huge_page_realloc_min_bytes(mut self, bytes: usize) -> Self {

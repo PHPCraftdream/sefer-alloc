@@ -16,7 +16,13 @@
 /// measured as P358's `usable8` arm (Always at the 8 MiB minimum): dense
 /// `large_dense` time win but a per-cell RSS owner-rule violation on sparse
 /// `large` in every run (P358 report, fixed-minimum references and
-/// `p358_board.md`). See the "Large-THP handles" section in
+/// `p358_board.md`). P358 figures (Measured): `usable8/b` paired time
+/// 0.8515 [0.8472; 0.8558] to 0.9410 [0.9176; 0.9650] on `large_dense`
+/// (5.9-14.9% less time across the three runs) with peak RSS essentially
+/// unchanged (1966.0 vs 1944.1 MiB); on sparse `large`, time
+/// 1.2773-1.3390 with peak-RSS ratio 1.3776 and median delta
+/// +199.29..+199.30 MiB — the guard is violated in every run. See the
+/// "Large-THP handles" section in
 /// `LargeCacheConfig` for the full picture.
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Default)]
 pub enum ThpExtent {

@@ -1,0 +1,53 @@
+# p426 synthetic fixture — growmix / sefer / rep2 (SYNTHETIC FORMAT FIXTURE,
+# selftest only; NOT a measurement). A DELIBERATELY DIFFERENT repetition from
+# rep1 (the selftest must not copy one profile to both sides): different
+# self-Ir numbers, same exact accounting — self-Ir sum == totals/summary ==
+# marker inclusive cost == 43850.
+version: 1
+creator: callgrind-3.22-synthetic-fixture
+pid: 424252
+cmd: synthetic-selftest-judge --scenario growmix --arm sefer --rep 2
+part: 1
+positions: line
+events: Ir
+
+ob= Cxx
+fl=g1_wild_judge.rs
+
+fn=(1) g1_judge_main
+cob=(7) synthetic_target_binary_no_machine_path
+0 0
+fi=g1_other.rs
++10 0
+fe=g1_wild_judge.rs
+event: Ir
+cfi=g1_wild_judge.rs
+cfn=(12) callgrind_free_growmix_interval
+calls=1 8
+40 43850
+
+ob=(7) synthetic_target_binary_no_machine_path
+fn=(12) callgrind_free_growmix_interval
+12 1600
+cfn=(13) find_segment_with_free_impl
+calls=1 0
+12 41350
+cfn=(14) flush_class_internal
+calls=1 40
+12 900
+
+fn=(13) find_segment_with_free_impl
+40 41000
+cfl=g1_hash.rs
+cfn=(15) hash_find
+calls=2 700
+40 350
+
+fn=(14) flush_class_internal
+40 900
+
+fn=(15) hash_find
+700 350
+
+totals: 43850
+summary: 43850

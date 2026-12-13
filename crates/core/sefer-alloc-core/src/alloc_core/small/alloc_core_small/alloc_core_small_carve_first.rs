@@ -157,6 +157,7 @@ impl AllocCore {
     /// `out.len()` beyond the `u16` mask capacity is fatal — the identical
     /// guard `refill_class_bump_virgin_state_internal` enforces.
     #[allow(unsafe_code)] // #388: `unsafe fn` boundary (LIVE/MAG publication contract — see `# Safety` above).
+    #[doc(hidden)]
     pub unsafe fn carve_first_magazine_attempt(
         &mut self,
         class_idx: usize,

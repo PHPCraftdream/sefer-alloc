@@ -403,7 +403,7 @@ shifts). Phases 1–5 need no human policy input; 6–8 are gated.
   Steps are separately committable.
 - **Files:** `src/registry/bootstrap.rs`, `src/registry/heap_registry.rs`
   (slot accessor + count/free-stack/abandoned iteration), possibly
-  `src/registry/heap_slot.rs` (no layout change intended).
+  `crates/core/sefer-registry/src/registry/heap_registry/heap_slot.rs` (no layout change intended).
 - **Expected impact (audit's numbers, verified plausible):** first chunk
   ~440 KiB vs 27.5 MiB reservation; ~64x less bootstrap init work; RSS
   proportional to live heaps. Invisible to iai (may drop the bootstrap

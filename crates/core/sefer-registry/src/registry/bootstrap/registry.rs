@@ -297,7 +297,7 @@ impl Registry {
 // `Registry` is shared across threads via `&'static Registry`. All mutable
 // access to its fields goes through atomics (`chunks`, `count`, `scan_cursor`)
 // or the slot-level single-writer protocol inside a materialised chunk (see
-// `HeapSlot`'s own `Sync` proof in `heap_slot.rs`). Every field is `Atomic*`,
+// `HeapSlot`'s own `Sync` proof in `heap_registry/heap_slot.rs`). Every field is `Atomic*`,
 // so `Registry` AUTO-derives `Sync`; no `unsafe impl` is needed (task #21 /
 // review L1 — carried forward from the pre-chunking design). This
 // compile-time assert documents the intent AND enforces it: adding a `!Sync`

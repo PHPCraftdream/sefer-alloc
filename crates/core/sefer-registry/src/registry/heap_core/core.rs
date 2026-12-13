@@ -81,7 +81,7 @@ pub(crate) type TcacheHitCounter = ::core::sync::atomic::AtomicU64;
 ///
 /// ## Field-addition checklist (R6-T52 / R6-MS-5)
 ///
-/// `HeapSlot: Sync` (`heap_slot.rs`) hands `&mut HeapCore` across threads
+/// `HeapSlot: Sync` (`heap_registry/heap_slot.rs`) hands `&mut HeapCore` across threads
 /// (`HeapLease`, `MaintenanceLease`); that proof rests on `HeapCore` being
 /// semantically `Send`. The compile-time audit there destructures `&HeapCore`
 /// with no `..`, so adding a field fails E0027 until this checklist is

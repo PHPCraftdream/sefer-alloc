@@ -99,58 +99,58 @@ increment.
 
 ## Whole-span policy
 
-Each qualifying event releases **at most one** FIFO-oldest cached
+Code-verified dispatch shape: under this mode `maybe_decay_large_cache`
+takes an early return into the idle policy BEFORE the sole `run_decay_step`,
+so `headroom_bytes` and `decay_rate_percent` do NOT govern the timed
+release. Each qualifying event releases **at most one** FIFO-oldest cached
 span as a whole reservation — never a partial unmap/decommit — even
 when cached bytes are at or below the `headroom_bytes`/budget floor
 (the deliberate floor override; idle alone reclaims 0 KiB under
-`Lazy`, R29-13). The activity timestamp refreshes whether a victim
+`Lazy`, R29-13). FIFO eviction under budget pressure is a separate
+mechanism, not this timed release. Both fields remain saved and
+participate in config comparison on reclaim/fallback
+(`live_config_matches`); they are inert only for this mode's timed
+release. The activity timestamp refreshes whether a victim
 existed or not, so another release needs a fresh full quiet interval
 plus a later owner event; the policy never loops or drains, and
 admission-pressure FIFO eviction and `Lazy` decay keep their separate
 behaviour.
 
-Shared P422 (idle-release) documentation for the `decay_interval_ms == 0`
-clamp at config resolution, included by `decay_interval_ms`,
-`release_after_idle`, and `resolved_decay_interval`.
+## Measured cost and benefit (P422; opt-in, no default conclusion)
 
-## `decay_interval_ms == 0` resolution-time clamp semantics
-
-An explicitly zero interval is **NOT rejected and does NOT panic** —
-configuration is infallible by contract (the builder is `const` and this
-crate has no config `Result`; the resolver
-`resolved_decay_interval` is an ordinary,
-infallible function). Under `LargeCacheMode::IdleRelease` a `0` must
-**NOT** inherit Lazy's "tick on every event" meaning and accidentally return
-every cached span; instead of a runtime-only conflict treatment it is
-clamped FAIL-CLOSED at config resolution:
-`resolved_decay_interval` replaces the
-explicit `0` with [`DEFAULT_DECAY_INTERVAL_MS`] when the resolved mode is
-`IdleRelease` — no panic, no `Result`, and no `config_conflicts_total`
-increment.
-
-- Configuration itself stays infallible: the builder is `const` and accepts
-  `0`; the resolution-time clamp never mutates the shared
-  `config_conflicts_total` counter (whose contract is re-claim/fallback
-  policy mismatch only).
-- The clamp happens inside the resolver — an ordinary, infallible
-  `Duration`-returning function — so a normal config never reaches the
-  runtime defensive interval-zero guard/counter, which is kept only for
-  internal/test override (e.g. the `dbg_set_decay_config` debug seam),
-  unreachable from a normal resolved config.
-- Zero clamping is accurate for `LargeCacheMode::IdleRelease` only:
-  `LargeCacheMode::Lazy` keeps its existing zero semantics unchanged
-  (a resolved `Duration::ZERO` means "one step per eligible event").
-
-## Memory/latency tradeoff and the next Large allocation
-
-Releasing a span returns committed memory to the OS after quiet
-intervals, trading post-idle cache reuse for a **fresh reservation**
-on the next Large allocation that misses the cache: native
-reserve/commit plus page-fault cost on first touch (P416 §9 — the
-principal trade). Whole-span granularity can release more or less
-than any byte target; draining a large retained cache takes many
-qualifying events/intervals. A favorable `Lazy` timing ratio does not
-prove this mode is beneficial.
+Releasing a span returns committed memory to the OS after quiet intervals.
+P422 measured this trade with an instrumented judge (the G1 idle judge
+WITHOUT `#[global_allocator]`, not a production measurement): the first
+post-pause 8 MiB operation cost 0.63–0.98 ms/op across the three treatments
+vs 0.13–0.14 ms/op for their same-profile `Lazy` controls, while the
+confirmed benefit was 4–8 MiB of usable cache bytes returned per confirmed
+idle release and a lower net RSS change of the whole paired operation
+(−3.80/−7.56/−7.56 MiB = −1.63/−1.71/−1.71%; that delta is the RSS change
+of the whole operation, not a released-byte count). The 12 MiB gauge
+decrease remaining after subtracting the idle-released usable bytes from
+each treatment's ck2→ck3 decline (treatment: default 228→212 MiB, a
+16 MiB drop with 4 MiB idle release; cache1g/cache2g 432→412, a 20 MiB
+drop with 8 MiB idle release; controls: 228→216 and 432→420, 12 MiB
+drops with zero idle release; `total_slots` unchanged) is consistent
+with, and strongly supports, a cache hit in both treatment
+and control; the whole-run `run_seg_reserved_delta` totals are identical
+between paired arms and the treatments' `run_seg_released_delta` is
+exactly one greater, matching the pairs without an extra reservation —
+but those are whole-run totals, not operation-window counters, so a
+fresh reserve during the post-pause operation is not isolated and is
+not definitively excluded; the latency difference is compatible with
+the synchronous whole-span release happening inside the same instrumented
+allocate+touch operation (the Linux release path reaches `munmap`); no
+syscall share or causal
+time decomposition is asserted, and `p381_large_cache_hits_delta = 0` for
+idle-arm records is NOT hit evidence
+(`examples/g1_wild_judge/diag.rs:396-402` maps the idle arms via
+`_ => 0`). (P416 §9 — the principal trade). Whole-span
+granularity can release more or less than any byte target; draining a large
+retained cache takes many qualifying events/intervals. A favorable `Lazy`
+timing ratio does not prove this mode is beneficial. Full paired evidence:
+`docs/perf/P422_IDLE_RELEASE_RESULTS.md` (no default conclusion; the mode
+stays strictly opt-in).
 
 ## Exclusions and stage-2 status
 
