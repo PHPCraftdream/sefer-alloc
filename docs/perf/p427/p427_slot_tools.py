@@ -691,7 +691,7 @@ def run_reduce(scenario: str, outdir: str) -> dict:
         on_rss = win["sefer_on"][rep]["peak_rss"]
         off_rss = win["sefer_off"][rep]["peak_rss"]
         ratio = max(off_rss, on_rss) / min(off_rss, on_rss)
-        delta_mib = abs(off_rss - on_rss) / 1024.0  # peak_rss in KiB
+        delta_mib = abs(off_rss - on_rss) / 1048576.0  # peak_rss is BYTES (real judge field)
         direction = ("OFF>ON" if off_rss > on_rss else
                      "ON>OFF" if on_rss > off_rss else "equal")
         rss_ratios.append(ratio)
@@ -789,7 +789,7 @@ def cmd_reduce(args) -> int:
           "> 1.10 AND |OFF-ON| > 64 MiB — the ON arm allocates a large "
           "arm-time Vec (~256 MiB at grow64 scale 1), so ON > OFF is a "
           "real risk direction too; RISK flag feeding UNKNOWN, never a "
-          "closure; peak_rss in KiB, delta in MiB) ===")
+          "closure; peak_rss in bytes, delta in MiB) ===")
     geo_rss = math.exp(statistics.fmean(math.log(r) for r in res["rss_ratios"]))
     for rep, (r, d, dirn) in enumerate(zip(res["rss_ratios"],
                                            res["rss_deltas"],
@@ -798,9 +798,9 @@ def cmd_reduce(args) -> int:
         on_rss = res["win"]["sefer_on"][rep]["peak_rss"]
         num, den = max(off_rss, on_rss), min(off_rss, on_rss)
         flag = "RISK" if (r > RSS_RATIO_RULE and d > RSS_DELTA_MIB) else "ok"
-        print(f"  rep{rep}: direction {dirn} (OFF {off_rss} KiB, ON "
-              f"{on_rss} KiB); max/min peak_rss ratio = {r:.6f} (numerator "
-              f"{num} KiB, denominator {den} KiB); |OFF-ON| delta = "
+        print(f"  rep{rep}: direction {dirn} (OFF {off_rss} bytes, ON "
+              f"{on_rss} bytes); max/min peak_rss ratio = {r:.6f} (numerator "
+              f"{num} bytes, denominator {den} bytes); |OFF-ON| delta = "
               f"{d:.1f} MiB -> {flag}")
     print(f"  geomean max/min peak_rss ratio = {geo_rss:.6f}; max delta = "
           f"{max(res['rss_deltas']):.1f} MiB; reps tripping BOTH halves = "
@@ -898,7 +898,7 @@ def _synthetic_win_record(scenario, label, rep, free_window_ns, peak_rss_kib,
     return {
         "scenario": scenario, "slot_arm": label, "arm": BASE_ARM[label],
         "rep": rep, "seed": seed, "scale": 1.0,
-        "free_window_ns": free_window_ns, "peak_rss": peak_rss_kib,
+        "free_window_ns": free_window_ns, "peak_rss": peak_rss_kib * 1024,  # fixture arg is KiB; the record carries BYTES like the real judge
         "faults": 400 + rep, "checksum": checksum, "ops": ops,
         "free_interval_counters": {"slow_path": slow, "flush_lookup": flush,
                                    "scope": "within_callgrind_free_marker_after_p421_start_boundary_mark"},
@@ -1133,7 +1133,7 @@ def run_selftest(workdir: str | None) -> int:
         out4 = buf.getvalue()
         assert "verdict: UNKNOWN" in out4, out4[-400:]
         assert "direction ON>OFF" in out4
-        assert f"numerator 262144 KiB, denominator 131072 KiB" in out4
+        assert "numerator 268435456 bytes, denominator 134217728 bytes" in out4
         oks.append(f"ON>OFF fixture: ON peak_rss = 256 MiB vs OFF = "
                    f"128 MiB -> all {REPS}/{REPS} reps flagged RISK "
                    "direction ON>OFF (missed by the old OFF/ON-directional "
