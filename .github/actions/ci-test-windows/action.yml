@@ -200,3 +200,95 @@ runs:
         if grep -q "skipping: node not on PATH" "$RUNNER_TEMP/tis-ab-scratch-guard.log"; then echo "FATAL: scratch-guard tests skipped (node not on PATH) - green is vacuous"; exit 1; fi
         if grep -q "skipping: directory symlinks/junctions unavailable" "$RUNNER_TEMP/tis-ab-scratch-guard.log"; then echo "FATAL: junction-branch tests skipped - the Windows branch this row exists for did not run"; exit 1; fi
       shell: bash
+    # Task #406: the carve-first lazy-commit fault-injection rows. The matrix
+    # rows test-p419-carve-{result-contract,sidecar-prepare-retry,
+    # outer-rescue-retry} run on Ubuntu, where every `windows`-gated fault
+    # test in these files compiles out (the matrix notes record this
+    # caveat); this step runs the exact named fault scenarios on Windows so
+    # a green run is not vacuous. No `numa-aware` member (the fault tests
+    # cfg it out) and no miri (each gate is `not(miri)`). The fault hook
+    # injects failures ONLY into the LAZY backend's `commit_pages` growth
+    # path (`small-segment-lazy-commit`); the eager `try_recommit` leg is
+    # never faulted by these tests.
+    #
+    # Task #406 sentinel fix: every scenario is invoked EXACTLY, one cargo
+    # invocation per test, and `--show-output` (NOT `--nocapture`) makes
+    # libtest print each passing test's captured stdout — which contains the
+    # wrapper's literal `println!` marker — so each invocation is verified by
+    # BOTH its harness line (`test <name> ... ok`, the name resolving
+    # directly to the tests/<target>.rs file, no #[path] module qualifier)
+    # AND its literal marker line. Nocapture is never combined with the
+    # harness grep. Markers are literal printlns in the direct target files.
+    - name: p419 carve-first lazy-commit fault scenarios (Windows)
+      if: ${{ !cancelled() }}
+      run: |
+        set -euo pipefail
+        RUSTC_WRAPPER='' cargo test --locked -j 1 --features "carve-first internals bench-internals lazy-commit-fault-injection" --test p419_carve_result_contract -- --exact commit_charge_failure_is_prepared_commit_miss_not_capacity_miss --test-threads=1 --show-output 2>&1 | tee "$RUNNER_TEMP/p419-result-contract-windows.log"
+        grep -F "test commit_charge_failure_is_prepared_commit_miss_not_capacity_miss ... ok" "$RUNNER_TEMP/p419-result-contract-windows.log"
+        grep -F "P419_CRC_OK mode=commit_charge_failure" "$RUNNER_TEMP/p419-result-contract-windows.log"
+        # virgin-zero-skip included so the stage0 oracle's conditional
+        # virgin-mask assertions (cfg'd on that feature) compile in.
+        RUSTC_WRAPPER='' cargo test --locked -j 1 --features "carve-first internals virgin-zero-skip bench-internals lazy-commit-fault-injection" --test p419_carve_sidecar_prepare_retry -- --exact commit_miss_outcome_leaves_no_new_issued_blocks --test-threads=1 --show-output 2>&1 | tee "$RUNNER_TEMP/p419-sidecar-commit-miss-windows.log"
+        grep -F "test commit_miss_outcome_leaves_no_new_issued_blocks ... ok" "$RUNNER_TEMP/p419-sidecar-commit-miss-windows.log"
+        grep -F "P419_CSP_OK mode=commit_miss_no_new_issued_blocks" "$RUNNER_TEMP/p419-sidecar-commit-miss-windows.log"
+        # Task #406 sentinel fix: the Stage-0 wrapper now lives in the parent
+        # target, so the harness name is the plain (unqualified) test name.
+        RUSTC_WRAPPER='' cargo test --locked -j 1 --features "carve-first internals virgin-zero-skip bench-internals lazy-commit-fault-injection" --test p419_carve_sidecar_prepare_retry -- --exact stage0_prepared_sidecar_survives_commit_miss_and_retries_in_place --test-threads=1 --show-output 2>&1 | tee "$RUNNER_TEMP/p419-sidecar-stage0-windows.log"
+        grep -F "test stage0_prepared_sidecar_survives_commit_miss_and_retries_in_place ... ok" "$RUNNER_TEMP/p419-sidecar-stage0-windows.log"
+        grep -F "P419_CSP_OK mode=stage0_prepared_sidecar_survives_commit_miss_and_retries_in_place" "$RUNNER_TEMP/p419-sidecar-stage0-windows.log"
+        RUSTC_WRAPPER='' cargo test --locked -j 1 --features "carve-first internals virgin-zero-skip bench-internals lazy-commit-fault-injection" --test p419_carve_sidecar_prepare_retry -- --exact stage2_mag_refill_partial_prepare_failure_no_issue_no_retry --test-threads=1 --show-output 2>&1 | tee "$RUNNER_TEMP/p419-sidecar-stage2-windows.log"
+        grep -F "test stage2_mag_refill_partial_prepare_failure_no_issue_no_retry ... ok" "$RUNNER_TEMP/p419-sidecar-stage2-windows.log"
+        # The parent test spawns each child scenario as a separate process and
+        # captures the child's stdout internally via `Command::output()`, so
+        # the child sentinels (P419_ORR_OK mode=...) are never observable in
+        # the parent's own tee'd output — the parent only asserts them
+        # in-process. Each mode therefore executes EXACTLY ONCE, directly:
+        # the P419_ORR_MODE env var makes the test binary run that one
+        # scenario in-process (five independent commands, five independent
+        # processes), and `--show-output` lets the sentinel literal println
+        # reach the tee'd log where BOTH the harness line and the mode's own
+        # marker are grepped after EACH invocation.
+        P419_ORR_MODE=reserve_fail_rollback RUSTC_WRAPPER='' cargo test --locked -j 1 --features "carve-first internals bench-internals lazy-commit-fault-injection" --test p419_carve_outer_rescue_retry -- --exact p419_outer_rescue_retry_child --test-threads=1 --show-output 2>&1 | tee "$RUNNER_TEMP/p419-orr-reserve-fail-rollback-windows.log"
+        grep -F "test p419_outer_rescue_retry_child ... ok" "$RUNNER_TEMP/p419-orr-reserve-fail-rollback-windows.log"
+        grep -F "P419_ORR_OK mode=reserve_fail_rollback" "$RUNNER_TEMP/p419-orr-reserve-fail-rollback-windows.log"
+        P419_ORR_MODE=capacity_no_ingress RUSTC_WRAPPER='' cargo test --locked -j 1 --features "carve-first internals bench-internals lazy-commit-fault-injection" --test p419_carve_outer_rescue_retry -- --exact p419_outer_rescue_retry_child --test-threads=1 --show-output 2>&1 | tee "$RUNNER_TEMP/p419-orr-capacity-no-ingress-windows.log"
+        grep -F "test p419_outer_rescue_retry_child ... ok" "$RUNNER_TEMP/p419-orr-capacity-no-ingress-windows.log"
+        grep -F "P419_ORR_OK mode=capacity_no_ingress" "$RUNNER_TEMP/p419-orr-capacity-no-ingress-windows.log"
+        P419_ORR_MODE=resource_no_retry RUSTC_WRAPPER='' cargo test --locked -j 1 --features "carve-first internals bench-internals lazy-commit-fault-injection" --test p419_carve_outer_rescue_retry -- --exact p419_outer_rescue_retry_child --test-threads=1 --show-output 2>&1 | tee "$RUNNER_TEMP/p419-orr-resource-no-retry-windows.log"
+        grep -F "test p419_outer_rescue_retry_child ... ok" "$RUNNER_TEMP/p419-orr-resource-no-retry-windows.log"
+        grep -F "P419_ORR_OK mode=resource_no_retry" "$RUNNER_TEMP/p419-orr-resource-no-retry-windows.log"
+        P419_ORR_MODE=commit_miss_free_before_bump RUSTC_WRAPPER='' cargo test --locked -j 1 --features "carve-first internals bench-internals lazy-commit-fault-injection" --test p419_carve_outer_rescue_retry -- --exact p419_outer_rescue_retry_child --test-threads=1 --show-output 2>&1 | tee "$RUNNER_TEMP/p419-orr-commit-miss-free-before-bump-windows.log"
+        grep -F "test p419_outer_rescue_retry_child ... ok" "$RUNNER_TEMP/p419-orr-commit-miss-free-before-bump-windows.log"
+        grep -F "P419_ORR_OK mode=commit_miss_free_before_bump" "$RUNNER_TEMP/p419-orr-commit-miss-free-before-bump-windows.log"
+        P419_ORR_MODE=commit_miss_no_free_two_failures RUSTC_WRAPPER='' cargo test --locked -j 1 --features "carve-first internals bench-internals lazy-commit-fault-injection" --test p419_carve_outer_rescue_retry -- --exact p419_outer_rescue_retry_child --test-threads=1 --show-output 2>&1 | tee "$RUNNER_TEMP/p419-orr-commit-miss-no-free-two-failures-windows.log"
+        grep -F "test p419_outer_rescue_retry_child ... ok" "$RUNNER_TEMP/p419-orr-commit-miss-no-free-two-failures-windows.log"
+        grep -F "P419_ORR_OK mode=commit_miss_no_free_two_failures" "$RUNNER_TEMP/p419-orr-commit-miss-no-free-two-failures-windows.log"
+      shell: bash
+    # Task #406: the virgin-zero-skip carve-first row — without the
+    # `virgin-zero-skip` member the whole file crate-level cfg compiles out
+    # and a green run would be vacuous. The
+    # `lazy-commit-fault-injection` member is required by the Windows-gated
+    # commit-miss fault oracle `mag_commit_miss_fallback_serves_zeroed_
+    # virgin_blocks`; `lazy-commit-fault-injection` does NOT imply
+    # `alloc-global`, so both members are listed explicitly. Sentinel fix
+    # shape: one EXACT cargo invocation per test, `--show-output` (never
+    # `--nocapture`), each invocation verified by harness line AND — for the
+    # re-exec wrapper — its literal `println!` marker.
+    - name: p419 carve-first virgin-zeroed (Windows)
+      if: ${{ !cancelled() }}
+      run: |
+        set -euo pipefail
+        RUSTC_WRAPPER='' cargo test --locked -j 1 --features "carve-first internals virgin-zero-skip bench-internals alloc-global lazy-commit-fault-injection" --test p419_carve_virgin_zeroed -- --exact virgin_mask_marks_only_the_served_fresh_prefix --test-threads=1 --show-output 2>&1 | tee "$RUNNER_TEMP/p419-virgin-mask-windows.log"
+        grep -F "test virgin_mask_marks_only_the_served_fresh_prefix ... ok" "$RUNNER_TEMP/p419-virgin-mask-windows.log"
+        RUSTC_WRAPPER='' cargo test --locked -j 1 --features "carve-first internals virgin-zero-skip bench-internals alloc-global lazy-commit-fault-injection" --test p419_carve_virgin_zeroed -- --exact capacity_miss_leaves_virgin_mask_zero --test-threads=1 --show-output 2>&1 | tee "$RUNNER_TEMP/p419-virgin-capacity-miss-windows.log"
+        grep -F "test capacity_miss_leaves_virgin_mask_zero ... ok" "$RUNNER_TEMP/p419-virgin-capacity-miss-windows.log"
+        RUSTC_WRAPPER='' cargo test --locked -j 1 --features "carve-first internals virgin-zero-skip bench-internals alloc-global lazy-commit-fault-injection" --test p419_carve_virgin_zeroed -- --exact alloc_zeroed_zeroes_reused_dirty_blocks --test-threads=1 --show-output 2>&1 | tee "$RUNNER_TEMP/p419-virgin-alloc-zeroed-windows.log"
+        grep -F "test alloc_zeroed_zeroes_reused_dirty_blocks ... ok" "$RUNNER_TEMP/p419-virgin-alloc-zeroed-windows.log"
+        # Task #406 process-isolation audit: the fault hook is PROCESS-WIDE,
+        # so the armed body runs alone in a fresh child process via the
+        # P419_CVZ_MODE re-exec pattern; `--show-output` lets the parent's
+        # literal marker println reach the tee'd log.
+        RUSTC_WRAPPER='' cargo test --locked -j 1 --features "carve-first internals virgin-zero-skip bench-internals alloc-global lazy-commit-fault-injection" --test p419_carve_virgin_zeroed -- --exact mag_commit_miss_fallback_serves_zeroed_virgin_blocks --test-threads=1 --show-output 2>&1 | tee "$RUNNER_TEMP/p419-virgin-zeroed-windows.log"
+        grep -F "test mag_commit_miss_fallback_serves_zeroed_virgin_blocks ... ok" "$RUNNER_TEMP/p419-virgin-zeroed-windows.log"
+        grep -F "P419_CVZ_OK mode=mag_commit_miss_fallback" "$RUNNER_TEMP/p419-virgin-zeroed-windows.log"
+      shell: bash

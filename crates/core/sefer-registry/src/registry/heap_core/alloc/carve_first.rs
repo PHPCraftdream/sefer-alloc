@@ -21,7 +21,7 @@
 //!
 //! The Stage-0 probe (`AllocCore::carve_first_magazine_attempt`) and the
 //! tagged legacy refill wrappers (`AllocCore::refill_class_bump[_virgin]_
-//! state_tagged`) classify every refill step into exactly three outcomes;
+//! state_tagged`) classify every refill step into exactly four outcomes;
 //! the outer helpers map them:
 //!
 //! - `Served(n)` — **short success** (this includes a non-empty prefix that
@@ -35,18 +35,55 @@
 //!   (reserve exhaustion / reservation-table / reservation-OOM) with a zero
 //!   prefix is a capacity miss — the rescue drain runs and a single retry
 //!   is allowed — NOT a resource failure.
+//! - `PreparedCommitMiss` (task #406) — a grow-commit / recommit
+//!   (commit-charge) `Ok(0)` after the room check passed: no block was
+//!   carved or issued and no block issue-state, class code, mask, `out`
+//!   slot, bump, live, head or committed-frontier state changed (the carve
+//!   run's prepared sidecar leaves are retained, accepted state; no
+//!   partial-prepare hazard). Task #406 (verified against
+//!   `try_carve_batch`): this is NOT universally "nothing mutated" — under
+//!   `small-segment-lazy-commit` the conservative `decommitted` flag can
+//!   clear (`true → false`) BEFORE the failing `commit_pages`, so on the
+//!   commit-fault production path this flag may change (the eager
+//!   `try_recommit` failure arm is not injected by the test hook). The
+//!   caller's fall-through to the ordinary legacy refill is safe with no
+//!   rollback: the Stage-0 plain/virgin matches route it through the SAME
+//!   single existing fallback counter and legacy plain/virgin tail as
+//!   `CapacityMiss` (never a rollback at Stage 0); inside the legacy tail's
+//!   tagged matches it is treated DEFENSIVELY as a final stop/rollback —
+//!   never a rescue.
 //! - `ResourceFailure` — **rollback**: return null immediately. The implicit
-//!   second refill is prevented EVERYWHERE on this path. Stage 0's exact
-//!   definition: a resource failure is a commit / recommit / sidecar-prepare
-//!   failure ONLY (a prepare failure may be a partial prepare — none of
-//!   these is proven retry-idempotent; silently re-running one would repeat
-//!   a carve after a partial sidecar prepare, the #342 review blocker). A
-//!   reservation failure is NOT in this class.
+//!   second refill is prevented EVERYWHERE on this path. The definition is
+//!   outcome-source-specific:
+//!   - Stage 0 (`carve_first_magazine_attempt`): a sidecar-prepare failure
+//!     ONLY (`Err(())`, possibly a partial prepare — not proven
+//!     retry-idempotent; silently re-running one would repeat a carve after
+//!     a partial sidecar prepare, the #342 review blocker). A bare
+//!     commit-charge `Ok(0)` is `PreparedCommitMiss` above. A reservation
+//!     failure is NOT in this class.
+//!   - The tagged legacy refill helpers (`refill_class_bump[_virgin]_
+//!     state_tagged`): ANY terminal tagged-refill resource failure —
+//!     INCLUDING a room-present commit/recommit `Ok(0)` after the room
+//!     check passed, which the tagged loop (`try_carve_batch` via
+//!     `alloc_core_small_refill_impl.rs:330-347,400-418`) labels
+//!     `ResourceFailure` and stops on, in addition to a sidecar `Err(())`
+//!     prepare refusal. Only the Stage-0 probe alone labels a room-present
+//!     `Ok(0)` as `PreparedCommitMiss`.
+//!     `PreparedCommitMiss` is produced ONLY by the Stage-0 probe; the tagged
+//!     wrapper does not generate it today (the tagged matches keep a
+//!     DEFENSIVE arm for it against future/source changes).
 //!
 //! # Exact outer rescue-retry predicate (P419 §1.4)
 //!
 //! The ONE allowed retry fires only when **all** of: (a) the first refill
-//! outcome is `CapacityMiss` — never `ResourceFailure`; (b) the rescue drain
+//! outcome is a CLEAN miss — `CapacityMiss` ONLY (P420 §1.4, task #406: the
+//! tagged rescue-retry gate is strictly CapacityMiss; `PreparedCommitMiss` is
+//! NOT admitted here — Stage 0 folds a first-refill `PreparedCommitMiss` into
+//! the same single fallback counter + legacy tail as `CapacityMiss`, but that
+//! folding happens at the Stage-0 caller only, and inside the legacy tail's
+//! tagged matches a `PreparedCommitMiss` is defensively a final
+//! stop/rollback to null, never a rescue or a §1.4 retry) — never
+//! `ResourceFailure`; (b) the rescue drain
 //! made progress (`drain_large_sidecar_ingress_rescue()` returns `usize`,
 //! progress means `> 0`); (c) no prefix is held (the first refill served
 //! zero blocks, so the retry starts from a clean request — the magazine
@@ -87,6 +124,20 @@ impl HeapCore {
     #[inline(never)]
     #[allow(unsafe_code)] // P2.2: nested unsafe MAG call into the substrate attempt.
     pub(super) fn refill_magazine_slow_carve_first(&mut self, c: usize) -> *mut u8 {
+        // TEST-ONLY (P419 MAG oracle): record the PRE-OP state of THIS
+        // candidate refill from the owned `&mut self`, immediately at
+        // Stage-0 entry — before any discovery or carve mutates
+        // bump/frontier/magazine/depot. Thread-local write; see
+        // `HeapCore::dbg_record_carve_first_state_for_test` (no unsafe). Gated
+        // to the oracle features so the flag-false / non-oracle codegen is
+        // untouched.
+        #[cfg(all(
+            feature = "internals",
+            feature = "bench-internals",
+            feature = "alloc-global",
+            feature = "fastbin"
+        ))]
+        self.dbg_record_carve_first_state_for_test(c);
         let want = FREE_PARK_CAP[c] as usize;
         carve_first_flag::note_attempt();
         // Stage 0: carve against the CURRENT segment's bump cursor BEFORE any
@@ -127,10 +178,14 @@ impl HeapCore {
                 carve_first_flag::note_rollback();
                 ::core::ptr::null_mut()
             }
-            CarveFirstOutcome::CapacityMiss => {
-                // Clean miss (nothing mutated): previous order — the ordinary
-                // legacy free-before-bump refill under the exact §1.4 retry
-                // predicate (see `refill_magazine_slow_legacy_tail`).
+            CarveFirstOutcome::PreparedCommitMiss | CarveFirstOutcome::CapacityMiss => {
+                // Clean fall-through (task #406: a PreparedCommitMiss — a
+                // commit-charge `Ok(0)` with room present, nothing carved
+                // or mutated — rides the SAME single existing fallback
+                // counter and legacy tail as a CapacityMiss; it is NOT a
+                // rollback at Stage 0): the ordinary legacy free-before-bump
+                // refill under the exact §1.4 retry predicate (see
+                // `refill_magazine_slow_legacy_tail`).
                 carve_first_flag::note_rescue_fallback();
                 self.refill_magazine_slow_legacy_tail(c)
             }
@@ -141,10 +196,23 @@ impl HeapCore {
     /// the ordinary free-before-bump refill order (bounded Large-only drain
     /// → the UNCHANGED legacy loop via the tagged wrapper → tail), where the
     /// single allowed rescue-retry fires only under the full P419 §1.4
-    /// predicate: first result `CapacityMiss`, rescue drain progress `> 0`,
-    /// zero prefix, exactly once. A resource failure anywhere — including a
-    /// post-reserve carve commit/prepare failure inside the legacy loop —
-    /// surfaces as `ResourceFailure` and NEVER triggers the retry (the
+    /// predicate: first result `CapacityMiss` ONLY (P420 §1.4 / task #406:
+    /// the tagged retry match admits no other outcome — a `PreparedCommitMiss`
+    /// is folded into the same fallback counter + legacy tail by the Stage-0
+    /// caller BEFORE this predicate ever sees it, and if one ever surfaced in
+    /// the tagged matches it is DEFENSIVELY a final stop/rollback, never a
+    /// rescue or a retry), rescue drain progress `> 0`,
+    /// zero prefix, exactly once. A `ResourceFailure` anywhere — the
+    /// Stage-0 sidecar-prepare refusal, or inside the tagged legacy loop
+    /// any terminal resource failure (a sidecar `Err(())` prepare refusal,
+    /// or a room-present commit/recommit `Ok(0)` after the room check,
+    /// which the tagged loop labels `ResourceFailure`, NOT
+    /// `PreparedCommitMiss`) — NEVER triggers the retry.
+    /// `PreparedCommitMiss` (a room-present commit-charge `Ok(0)`) is
+    /// classified by the Stage-0 probe ONLY; it is folded by the Stage-0
+    /// caller into the fallback + legacy tail and, were one ever to surface
+    /// in the tagged matches, it is DEFENSIVELY a final stop/rollback (the
+    /// tagged wrapper generates none today) — also never a retry (the
     /// pre-#388 `refill_with_large_rescue` retried on ANY zero, which is
     /// exactly the defect this tagged path fixes for the enabled flag; the
     /// bool=false path keeps the unchanged legacy helper).
@@ -181,6 +249,14 @@ impl HeapCore {
                 carve_first_flag::note_rollback();
                 return ::core::ptr::null_mut();
             }
+            // Defensive (task #406): the tagged legacy refill itself never
+            // produces `PreparedCommitMiss` today, but if it ever surfaces
+            // here it must be a final stop/rollback — NEVER a rescue or a
+            // §1.4 retry.
+            CarveFirstOutcome::PreparedCommitMiss => {
+                carve_first_flag::note_rollback();
+                return ::core::ptr::null_mut();
+            }
             CarveFirstOutcome::CapacityMiss => {}
         }
         // §1.4 predicate: rescue drain progress, zero prefix, one retry.
@@ -207,8 +283,16 @@ impl HeapCore {
         match retry {
             CarveFirstOutcome::Served(n) => self.finish_magazine_refill(c, n),
             // A capacity miss on the retry is a final miss; a resource
-            // failure rolls back. Either way: no second retry exists.
-            _ => {
+            // failure rolls back — this is the outcome the tagged loop
+            // actually yields today for a persistent commit/recommit
+            // `Ok(0)` (the room-present stop, see the module doc); a
+            // `PreparedCommitMiss` is treated DEFENSIVELY as the same final
+            // stop/rollback (task #406 — never generated by the tagged
+            // wrapper today, never a rescue, and no second retry exists).
+            // Exhaustive: every non-Served outcome stops here.
+            CarveFirstOutcome::PreparedCommitMiss
+            | CarveFirstOutcome::CapacityMiss
+            | CarveFirstOutcome::ResourceFailure => {
                 carve_first_flag::note_rollback();
                 ::core::ptr::null_mut()
             }
@@ -236,6 +320,16 @@ impl HeapCore {
     #[inline(never)]
     #[allow(unsafe_code)] // P2.2: nested unsafe MAG call into the substrate attempt.
     pub(super) fn refill_magazine_slow_carve_first_virgin(&mut self, c: usize) -> (*mut u8, bool) {
+        // TEST-ONLY (P419 MAG oracle): pre-op snapshot of THIS candidate
+        // refill, immediately at Stage-0 entry (same protocol as the plain
+        // sibling above; see `HeapCore::dbg_record_carve_first_state_for_test`).
+        #[cfg(all(
+            feature = "internals",
+            feature = "bench-internals",
+            feature = "alloc-global",
+            feature = "fastbin"
+        ))]
+        self.dbg_record_carve_first_state_for_test(c);
         let want = FREE_PARK_CAP[c] as usize;
         carve_first_flag::note_attempt();
         let mut virgin_mask: u16 = 0;
@@ -265,9 +359,12 @@ impl HeapCore {
                 carve_first_flag::note_rollback();
                 (::core::ptr::null_mut(), false)
             }
-            CarveFirstOutcome::CapacityMiss => {
-                // Clean miss: previous order — the ordinary legacy
-                // virgin-tracking refill under the exact §1.4 predicate.
+            CarveFirstOutcome::PreparedCommitMiss | CarveFirstOutcome::CapacityMiss => {
+                // Clean miss (task #406: a PreparedCommitMiss rides the
+                // SAME single fallback counter and legacy virgin tail as a
+                // clean miss — never a Stage-0 rollback): the ordinary
+                // legacy virgin-tracking refill under the exact §1.4
+                // predicate.
                 carve_first_flag::note_rescue_fallback();
                 self.refill_magazine_slow_legacy_tail_virgin(c)
             }
@@ -310,9 +407,14 @@ impl HeapCore {
         };
         match outcome {
             CarveFirstOutcome::Served(n) => {
-                return self.finish_magazine_refill_virgin_mask(c, n, virgin_mask)
+                return self.finish_magazine_refill_virgin_mask(c, n, virgin_mask);
             }
             CarveFirstOutcome::ResourceFailure => {
+                carve_first_flag::note_rollback();
+                return (::core::ptr::null_mut(), false);
+            }
+            // Defensive (task #406): final stop/rollback, never a rescue.
+            CarveFirstOutcome::PreparedCommitMiss => {
                 carve_first_flag::note_rollback();
                 return (::core::ptr::null_mut(), false);
             }
@@ -348,7 +450,12 @@ impl HeapCore {
             CarveFirstOutcome::Served(n) => {
                 self.finish_magazine_refill_virgin_mask(c, n, virgin_mask)
             }
-            _ => {
+            // Exhaustive (task #406): every non-Served outcome — including
+            // a defensively-handled `PreparedCommitMiss` — is a final
+            // stop/rollback, never a rescue and never a second retry.
+            CarveFirstOutcome::PreparedCommitMiss
+            | CarveFirstOutcome::CapacityMiss
+            | CarveFirstOutcome::ResourceFailure => {
                 carve_first_flag::note_rollback();
                 (::core::ptr::null_mut(), false)
             }

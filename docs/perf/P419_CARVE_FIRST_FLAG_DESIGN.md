@@ -1,8 +1,19 @@
 # P419 — Carve-First Magazine Refill Behind an Explicit Flag: Design (task #387)
 
 Status: design document, English. Evidence-honest: OBSERVATION vs INFERENCE is marked
-explicitly. No code change, no measurement, and no verification run is part of this
-document; every test mentioned here is a future test.
+explicitly. No code change and no measurement is performed by this document; every
+measurement it cites is either the historical P336 prototype run or the recorded
+P419 §7.1 slot figures (no new measurements were taken for this reconciliation).
+Historical-status note (task #406, 2026-12-12): the §2 outcome contract and the
+§1/§6 Stage-0/1/2 plan were subsequently IMPLEMENTED under the `carve-first`
+feature (tasks #388/#406) — implementation and test status is recorded in P420
+(`docs/perf/P420_CARVE_FIRST_IMPLEMENTATION_NOTES.md`) and in its amendments
+companion ("P420-A", `docs/perf/P420_CARVE_FIRST_IMPLEMENTATION_AMENDMENTS.md`):
+P420 §§11–17 (all amendment/review rounds, incl. §12.3, §13/§14, §16, §17) live
+in P420-A after the 1000-line file split; references below to "P420 §11–§17"
+resolve to P420-A. Passages below that
+say "future", "to be implemented later", or "proposed" are kept as the
+historical design-time record, not as pending work.
 
 Source materials (all pre-established, cited in place):
 
@@ -57,7 +68,8 @@ prototype and were NOT measured. Stage 1 scope is therefore:
 - Magazine refill with issue state `MAG` (opt-in, carve-first): exactly the
   P336 ordering — try `try_carve_batch` FIRST, before any free-list drain or
   discovery; if the carve returns `n > 0`, return immediately (even if the
-  batch is partial). If the carve returns no room or a resource failure, the
+  batch is partial). If the carve returns no room, a commit-charge miss
+  (an `Ok(0)` with room at the bump cursor), or a resource failure, the
   follow-up behavior follows the new outcome contract in §2. This is an
   explicit, opt-in BEHAVIORAL CHANGE: enabled MAG mode intentionally does NOT
   preserve free-before-bump, and it is also the memory-cost mechanism (more
@@ -170,45 +182,91 @@ OBSERVATION — the function does not advance bump or issue any block before the
 full prepare succeeds, so a failure leaves issued-block state untouched, but
 promoted sidecar leaf state from the partial prepare remains.
 
-OBSERVATION — prototype consequence: because the prototype merges the capacity
+OBSERVATION — prototype consequence (historical, prototype only): because the
+prototype merges the capacity
 and failure cases and simply resumes the refill loop, it may re-attempt the
 carve after partial preparations, repeating work and relying on implicit
-idempotency that was never proven.
+idempotency that was never proven. The shipped contract below prevents this
+(no retry after a prepare refusal); the prototype behavior is not the shipped
+behavior.
 
-Repair contract (design, to be implemented later):
+Repair contract (design at the time of writing; IMPLEMENTED under the
+`carve-first` feature — the shipped implementation is documented in P420 §1.3, P420-A §12.3 and P420-A §17):
 
-1. Three distinct outcomes from the carve attempt:
-   - carved N > 0 (success, possibly partial batch);
-   - capacity exhausted / no room (clean, nothing mutated);
-   - resource failure (commit / recommit / sidecar prepare).
-   The caller's follow-up behavior is defined per outcome: success ends the
-   round; capacity/no-room may reserve/retry per a defined route; resource
-   failure is a defined stop, not an implicit retry.
+1. FOUR distinct outcomes from the carve attempt — the implemented
+   `CarveFirstOutcome` enum (task #406 finalized the shape):
+   - `Served(n > 0)` — carved N > 0 (success, possibly a partial batch);
+   - `CapacityMiss` — capacity exhausted / no room (clean, nothing mutated);
+   - `PreparedCommitMiss` (task #406) — room existed and the run prepared,
+     but the grow-commit / commit-charge step returned `Ok(0)`: nothing
+     carved, issued or issued-state mutated, prepared sidecar leaves retained.
+     Caveat (exact, per `alloc_core_small_impl.rs:863-901`): under
+     `small-segment-lazy-commit`, the decommitted marker is cleared
+     (`meta.set_decommitted(false)`) BEFORE the `commit_pages` charge step,
+     so on a commit miss the segment is NOT restored to its prior
+     decommitted state — the miss is a Stage-0 no-issued-state fallthrough,
+     not a byte-identical rollback; the retained sidecar leaf's backing
+     memory persists until the segment's normal reset/teardown path.
+   - `ResourceFailure` — a sidecar `prepare_range` refusal (`Err(())`); a
+     retry is NOT proven idempotent and must be prevented.
 
-OBSERVATION — outer retry behavior. The current outer function that calls the
-refill sees `n == 0`, runs `drain_large_sidecar_ingress_rescue()`, and calls
-refill a second time (`crates/core/sefer-registry/src/registry/heap_core/alloc/hot.rs:869-880`).
+   The caller's follow-up behavior is defined per outcome, as THREE outward
+   response buckets (the enum has the four variants above):
+   - **Served** — the round ends with the (possibly partial) serve;
+   - **clean fallthrough** — BOTH `CapacityMiss` and `PreparedCommitMiss`
+     fall through to ONE ordinary legacy free-before-bump refill (the
+     Stage-0 fallback). This is the FIRST legacy refill after the failed
+     carve only: the contract does NOT guarantee a second refill after
+     that (a sticky OOM inside the legacy tail surfaces as null, and the
+     tail's own rescue-retry predicate still admits only a `CapacityMiss`
+     first result — see §1.4 below);
+   - **`Err(())` prepare failure** — `ResourceFailure` returns the failure
+     to the caller immediately as a failed allocation (null): NO
+     fallthrough, NO rescue, NO retry, NO rollback loop.
 
-Repair requirement (error-outcome contract propagated through the WHOLE
-refill closure and `refill_with_large_rescue`): the explicit outcome/status
-must propagate from `try_carve_batch` through every intermediate closure —
-not stop at `try_carve_batch`. OBSERVATION: the current refill closure
-signature is `FnMut -> usize`, which ERASES the failure reason; the outer
-helper (`hot.rs:869-880`) sees only `n == 0` and cannot distinguish a clean
-capacity miss from a resource failure. Proposed shape (design): a tagged
-result carried through the closure (e.g. a small enum: carved / capacity-miss
-/ resource-failure) so the outer helper can distinguish `ResourceFailure` and
-SKIP the second refill entirely, while a `CapacityMiss` can follow the
+OBSERVATION (historical, pre-#388 helper) — outer retry behavior at design
+time. The then-current outer function that calls the refill saw `n == 0`, ran
+`drain_large_sidecar_ingress_rescue()`, and called refill a second time
+unconditionally
+(`crates/core/sefer-registry/src/registry/heap_core/alloc/hot.rs:869-880`).
+The enabled carve-first path no longer uses that helper: the shipped tagged
+refill/tail is documented in P420-A §12.3 (`refill_magazine_slow_legacy_tail`
+in `carve_first.rs`, which never calls `refill_with_large_rescue`).
+
+Repair requirement (implemented as described: the explicit outcome/status
+propagates from `try_carve_batch` through every intermediate closure — the
+tagged `CarveFirstOutcome`, per P420-A §12.3). Historical design-time
+observation: the pre-#388 refill closure
+signature was `FnMut -> usize`, which ERASED the failure reason; the outer
+helper (`hot.rs:869-880`) saw only `n == 0` and could not distinguish a clean
+capacity miss from a resource failure. The proposed tagged result was
+implemented as the small enum `CarveFirstOutcome`: `ResourceFailure` SKIPS
+any second refill entirely, while a `CapacityMiss` follows the
 explicit reserve/rescue policy. Any retry after a rescue must be explicitly
 designated, individually justified, and must be idempotent (safe against the
 partial sidecar preparation above) or have rollback.
 
-Exact rescue-retry predicate (design; today the helper retries on ANY zero result). The outer helper may
+Exact rescue-retry predicate (design at the time of writing; the pre-#388 helper
+retried on ANY zero result — the shipped tagged tail in `carve_first.rs`
+implements exactly this predicate, per P420-A §12.3). The outer helper may
 call refill a second time only when ALL of these hold: (a) the first refill outcome is `CapacityMiss`,
-never `ResourceFailure`; (b) the rescue drain made progress (design requirement: the drain must report
+never `ResourceFailure` and never `PreparedCommitMiss` — the tagged rescue retry stays CapacityMiss-only;
+`PreparedCommitMiss` gets the ONE Stage-0 fallback legacy refill (the clean fallthrough above) but never
+triggers the post-rescue second refill; (b) the rescue drain made progress (design requirement: the drain must report
 whether it did; the current closure return type does not say); (c) no prefix of the request is already
 held, i.e. the first refill returned zero blocks, so the retry starts from a clean request; (d) it is the
 first and only retry in this call. Anything else returns the outcome to the caller as a failed allocation.
+(The positive-progress rescue-retry arm — predicate part (b) with an actual
+progress-making drain — remains UNTESTED in the shipped test set; see P420-A
+§14.3 and §16, and `docs/CORRECTNESS_OPEN_ITEMS.md` item 302.)
+
+Prepared-leaf retention cost (task #406, OBSERVED contract): a retained (accepted) published sidecar
+leaf persists after the failed carve — its freshly promoted backing memory stays allocated until the
+ordinary sidecar leaf protocol resets or tears it down (leaf unpromote / segment retirement), and the
+reset/teardown of that retained state is part of the ordinary sidecar lifecycle, not a carve-path
+rollback. This is an accepted price of `PreparedCommitMiss` (and of any partial prepare): zero issued
+blocks, but real backing memory held for the retained leaves. No performance win is claimed for any
+of this; the P336/P419 prices of §7/§8 are carried unchanged.
 
 Prefix handling (design): if a fallback step inside one refill call already filled part of the request
 before the failure (the prototype returns on any `n > 0`), that prefix is RETURNED as a short success
@@ -231,7 +289,10 @@ Evidence gap: OBSERVATION — `tests/r11_ph3a_magazine_refill_partial.rs:208-275
 covers partial refill/retry state, and P336 never ran against it; the prototype
 was validated only by the G1 judge measurements.
 
-Future tests (named, not written here):
+Tests (named at design time; the carve-first list below was subsequently
+implemented under tasks #388/#406 — implementation, CI-row and coverage
+status, including the untested positive-progress arm, is recorded in P420-A
+§9a/§14/§16, not here. No test result is claimed by this document):
 
 - Update/extend `tests/r11_ph3a_magazine_refill_partial.rs` with exact state
   invariants under the p336 (carve-first) mode.
@@ -306,8 +367,12 @@ API shape (recommendation):
   consistent with P395 and with the user's single-handle requirement.
 - No second user control: a shutoff bool/mode only. No cadence parameter; if a
   fallback cadence is ever needed it must be fixed/internal, not user-facing.
-- NOTE (honesty): the exact plumbing described here is unverified design, not
-  established implementation.
+- NOTE (honesty, task #406 status): at design time this plumbing was unverified
+  design; it has SINCE BEEN IMPLEMENTED — the runtime process-level
+  first-config-wins plumbing exists in tree (see P420 §1.3 and P420-A §12.3,
+  and the README
+  carve-first section). The passage above is kept as the historical design-time
+  description.
 
 Config binding semantics:
 
@@ -321,7 +386,10 @@ Config binding semantics:
   detection and config readback (so tests/judge can verify which mode is
   actually active) must be designed as part of Stage 1.
 
-Draft README paragraph (English, to be inserted into README when implemented):
+Draft README paragraph (HISTORICAL design-time draft, citing the P336
+PROTOTYPE figures only; superseded for users — the shipped README warning
+carries the P419 §7.1 slot figures instead, per P420-A §16; do not use this
+draft):
 
 > **Carve-first magazine refill (opt-in, experimental).** Sefer can optionally
 > refill its small-allocation magazine by carving fresh blocks FIRST, before
@@ -356,8 +424,9 @@ Reasoning (must be stated accurately):
 - OBSERVATION: P336 behavior lives only on the refill miss path — a miss/cold
   path, not the ordinary allocation-hit hot path.
 
-Mode selection point (design statement, resolves the previous
-"cold-dispatch" assertion into a placement): the user-visible flag affects
+Implementation selection point (HISTORICAL design statement, retained; the
+"cold-dispatch" placement was subsequently implemented — see P420-A §12.3): the
+user-visible flag affects
 Stage 1 ONLY the MAG magazine refill. Select the default vs opt-in refill
 implementation on the magazine refill miss — before the first possible
 discovery/free-drain and before entering `refill_class_bump_state_internal`
@@ -366,17 +435,25 @@ this flag. INFERENCE, honestly labeled NOT ESTABLISHED: the exact plumbing
 site through `HeapCore`/config is not established; it is an implementation
 decision and a Stage-1 gate. Placement constraints: a check placed AFTER
 discovery cannot make the refill carve-first (so no post-discovery check); no
-check is added to the current free-list-hit path.
+check is added to the current free-list-hit path. (Task #406 status: the
+runtime process-first-config plumbing IS implemented; the passage above was
+the design-time placement reasoning.)
 - A constructor-selected function pointer is NOT recommended: it adds an
   indirect call and may grow `HeapCore`.
 - Compile-time specialization (monomorphized per-allocator path) would be the
   strongest guarantee, but a runtime config object is not a generic const, so
-  full const specialization may not be achievable given shared code. INFERENCE:
-  wiring a runtime-config choice through may be impossible without
-  restructuring; if the mandatory exact-zero (default-off) proof cannot be
-  achieved, the design must be rejected.
+  full const specialization may not be achievable given shared code.
+  (HISTORICAL design-time INFERENCE, superseded: the concern that wiring a
+  runtime-config choice might be impossible without restructuring was resolved
+  by implementation — the shipped carve-first path works behind the runtime
+  flag without restructuring, per P420-A §12.3.)
 
-OFF-path proof (mandatory gate, not claimed achieved): with the flag off, all
+OFF-path proof (mandatory gate per the design; task #406 status: the gate
+remains UNEXECUTED — no `.text`-identity or zero-Ir claim is made, and no
+identity proof exists; a user-recorded task #406 direction authorized
+Stage-0 PreparedCommitMiss → first ordinary legacy refill with no rollback —
+this is a recorded direction, NOT a test or static-review receipt, and it is
+independent of this gate): with the flag off, all
 free-list/magazine hits are byte-identical; show exact normalized production
 `.text` equality and exactly zero Ir in every default IAI cell, using the
 non-SKIP `ghost_zero_cost --require-ir` command described below. If this
@@ -391,7 +468,7 @@ refill path. Prove exact no-change
 WITHOUT `--allow-declared-runtime`; every IAI default cell must have exactly
 zero Ir growth, plus a separate normalized default-production `.text` equality
 check, as specified in P395 §7 (`docs/perf/P395_SMALL_SLOWPATH_RESEARCH.md:1185-1229`).
-Do not claim these have been run.
+(Task #406 status: still NOT RUN — do not claim these have been executed.)
 
 State storage: OBSERVATION — `HeapCore` is pinned at
 `crates/core/sefer-registry/src/registry/heap_core/core.rs:252-271` to size
@@ -434,13 +511,27 @@ Rules for this task:
 
 ## 6. Implementation stages, tests, judge arm, and slot protocol
 
-All stages and tests below are FUTURE work; no code and no execution is part of
-this document. No claim of test execution is made.
+The stages and tests below were written as a FUTURE-work design plan when
+this document was authored; this section is now retained as a HISTORICAL
+design plan. Current status (task #406, docs-only correction):
+
+- Stage 0 / Stage 1 / Stage 2 are IMPLEMENTED in tree (see P420 §1.3 and
+  P420-A §12.3,
+  P420-A §17 and the README carve-first section).
+- The listed test files exist in tree with the new named tests, but NONE of
+  them ran as part of the present task; no claim of test execution is made.
+- The positive-progress rescue retry remains an untested OPEN item (OPEN
+  ITEMS entry 302).
+- A Windows CI row has been ADDED but has NOT yet been executed.
+- The flag remains default off / non-production, and NO new measurements
+  were taken in this task.
 
 Stages (each with expected tests, none run):
 
 - Stage 0 — correctness contract + instrumented activation diagnostic.
-  Deliverable: the three-outcome carve contract of §2 and a diagnostic that
+  Deliverable: the four-outcome carve contract of §2 (`Served` /
+  `CapacityMiss` / `PreparedCommitMiss` / `ResourceFailure`, three outward
+  response buckets) and a diagnostic that
   reports activation (carve attempts/hits/fallbacks) without behavior change.
 - Stage 1 — API plumbing + default identity. Tests:
   `tests/sefer_alloc_with_config.rs` (extend), new `tests/p419_carve_config.rs`,
@@ -530,31 +621,81 @@ Evidence summary (OBSERVATION, `docs/perf/P336_CARVE_FIRST_PROTOTYPE.md`):
   AND delta > 64 MiB. P336 wild breaches both, hence: explicit user opt-in
   only, with a detailed warning, and no default change.
 
+### 7.1 P419 slot measurements (recorded exactly; task #406 documentation)
+
+The P419 slot ran with the §6 plan (12 pairs, four arms, one host per
+scenario job). Exact figures, recorded as OBSERVATIONS — no performance win
+and no GO/slot acceptance is claimed here:
+
+- `grow64` candidate/sefer time ratio **0.9267**, CI **[0.9018; 0.9523]**.
+- `wild` peak RSS candidate/sefer **×1.5996**, delta **+72.6 MiB** vs the
+  sefer no-flag arm — the owner memory rule (ratio > 1.10 AND delta
+  > 64 MiB) is still breached by the enabled flag.
+- Absolute candidate `wild` peak RSS **193.7 MiB** vs mimalloc **422.9 MiB**
+  on the same host/protocol (context, not a win claim).
+- Parity with mimalloc was NOT observed in ANY small scenario.
+- `grow64` candidate/mimalloc time ratio **1.1312**, CI **[1.1011; 1.1620]**
+  (slower than mimalloc).
+
+Interpretation boundary: these are instrumented-judge figures per §6's
+timing-honesty note; the enabled-flag memory regression persists, so the
+P336-derived disposition (explicit opt-in, warning, no default change)
+stands. The contract these measurements qualify is §2's four-variant
+`CarveFirstOutcome` enum collapsed into three outward response buckets, as
+implemented and documented in P420 and the README
+carve-first section.
+
 Risks / unknowns:
 
 - The RSS regression mechanism is inferred, not measured; the activation
   oracle and per-scenario counters may falsify or refine it.
 - The §2 repair contract (rollback vs idempotent retry of partial sidecar
-  prepare) is undecided until a feasibility probe; both options need explicit
-  proof.
+  prepare) is PARTIALLY DECIDED after this risk was written: the bounded
+  commit-miss fallthrough (Stage-0 `PreparedCommitMiss` → exactly one ordinary
+  legacy refill, no rollback) was authorized by a user-recorded task #406
+  direction, and prepared leaves are retained through the ordinary sidecar
+  lifecycle (accepted cost, noted above); but a partial prepare refusal
+  (`Err(())`) remains terminal with NO retry, and upper-layer repeat-prepare
+  idempotency remains unproven (P420 §2.3 and P420-A §12.3, §17).
+  The bullet is kept as the historical design-time statement.
 - Exact zero-cost for the default build may be unachievable without
-  restructuring; the gate rejects the design in that case.
+  restructuring; the gate rejects the design in that case. (Historical
+  design-time statement. Current: the exact zero-cost gate remains UNEXECUTED
+  and no `.text`/Ir identity claim exists; P420 §6.3 is the feature/
+  runtime-bool cost disposition (two-level owner decision superseding the
+  exact-zero gate), NOT a static-review receipt for Stage-0/1/2. The Stage-0
+  `PreparedCommitMiss` → exactly-one-first-legacy-refill / no-rollback
+  semantics were authorized only by the user-recorded task #406 direction
+  (P420-A §17), not by an independent owner code review; partial `Err(())`
+  prepare remains terminal with NO retry, and whole-path upper-layer
+  repeat-prepare idempotency is NOT ESTABLISHED (P420 §2.3, P420-A §12.3, §17).)
 - Runtime plumbing of the config into the refill dispatch is unverified design.
-- Loom/Miri coverage is planned, never claimed as passed.
+  (Historical design-time statement; SUPERSEDED — the runtime process-level
+  first-config-wins plumbing IS implemented in tree, per P420 §1.3 and P420-A §12.3.)
+- Loom/Miri coverage is planned, never claimed as passed. (Still current as to
+  non-claim: Loom and Miri remain UNRUN and no acceptance is claimed on their
+  basis.)
 
-Recommendation: proceed with the additive `SeferConfig`/`CarveFirstConfig`
+Recommendation (historical design-time recommendation; superseded in its
+gate/contract details by the implemented decisions — see the §8 current-status
+block): proceed with the additive `SeferConfig`/`CarveFirstConfig`
 wrapper, process-level first-config-wins, cold-dispatch specialized enabled
-path with a mandatory exact-zero `.text` gate, three-outcome carve contract,
-and the staged plan of §6. The FIRST implementation candidate is Stage 1,
-MAG-only, with the §6 exact activation oracle and fail-closed gate; scalar
-paths (normal and virgin) are NOT authorized by this recommendation. This is
-consistent with P336, which measured only the MAG path. Only explicit user
-opt-in, with the README warning; no default change; slot only after Stage 5.
+path, the four-variant `CarveFirstOutcome` enum with THREE outward response
+buckets (§2),
+and the staged plan of §6. Stage 1 (MAG-only) was implemented under the
+two-level owner decision of P420 §6.3, which superseded the exact-zero
+`.text` gate; scalar
+paths (normal and virgin) are NOT authorized. Only explicit user
+opt-in, with the README warning carrying the P419 §7.1 figures; no default
+change.
 
-## 8. Owner questions
+## 8. Owner questions (HISTORICAL — P336/P419 design-time questions; all
+answered, see the current-status block below)
 
 (Each in simple English — numbered, with findings, options, and a
-recommendation; no answers are invented here.)
+recommendation. KEPT VERBATIM as the historical record; the questions were
+design-time open items and MUST NOT be read as pending — dispositions are in
+the current-status block below.)
 
 1. (Memory price) Do you accept the price: +86.4 MiB and ×1.72 peak RSS on
    `wild`, together with `wild` being 3–8% slower, in exchange for `grow64`
@@ -579,3 +720,26 @@ recommendation; no answers are invented here.)
    stages (Stage 0–2 of §6) and the slot plan (five small scenarios + two
    guards, one job per scenario, four arms, rotation on one host)? Launch
    now: no.
+
+Current status (task #406, 2026-12-12 — dispositions, no new acceptance
+claimed):
+
+- Q1 (memory price): answered — explicit opt-in only, with the mandatory
+  warning and no default change. The user-facing warning now carries the
+  P419 §7.1 figures (wild peak RSS ×1.5996, +72.6 MiB — the memory rule is
+  still breached) instead of the P336 prototype figures (P420-A §16).
+- Q2 (API shape): answered — additive `SeferConfig` wrapper with
+  `.carve_first(bool)`; no new `LargeCacheConfig` field (P420 §3.2/§6.3).
+- Q3 (config scope): answered — process-level first-config-wins with
+  conflict absorption/counting (P420-A §13/§14).
+- Q4 (zero cost): answered — the mandatory exact-zero `.text`/Ir gate was
+  superseded by the two-level owner decision (compile-time `carve-first`
+  Cargo feature, default OFF and excluded from `production`; runtime bool
+  inside enabled builds, default false), with the disclosed one-cold-branch
+  residue (P420 §6.3 and P420-A §15).
+- Q5 (authorization): answered — Stage 0–2 were implemented and the P419
+  slot was executed per the §6 plan (figures recorded in §7.1); no
+  GO/slot acceptance or performance win is claimed.
+
+The questions above are therefore historical P336/P419 design-time items;
+nothing in §8 is pending.

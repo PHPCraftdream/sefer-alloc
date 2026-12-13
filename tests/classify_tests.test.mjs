@@ -740,8 +740,11 @@ test('CLI --json: counts match today\'s pinned values and structure holds', () =
   // process_spawn: main's 35 (its prior 34 + 1 from PRs 497/498) + the two
   // carve tests that re-exec the binary
   // via Command::new(current_exe()) (p419_carve_free_before_bump.rs,
-  // p419_carve_outer_rescue_retry.rs) = 37.
-  assert.equal(c.process_spawn, 37);
+  // p419_carve_outer_rescue_retry.rs) = 37; task #406 adds three more
+  // re-exec wrappers for the process-wide commit-failure hook
+  // (p419_carve_result_contract.rs, p419_carve_sidecar_prepare_retry.rs,
+  // p419_carve_virgin_zeroed.rs) = 40.
+  assert.equal(c.process_spawn, 40);
   // --- internal consistency (holds regardless of data changes) ---
   assert.equal(c.totalEntries, c.targets + c.nonTargets,
     'targets+nonTargets coverage invariant');

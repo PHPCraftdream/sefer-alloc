@@ -9,6 +9,10 @@
 #[cfg(feature = "bench-internals")]
 mod counters;
 mod diag_probes;
+// Task #406 / P419 MAG oracle carve-first pre-op state snapshot helpers,
+// pure-move split out of `queries.rs` to keep it under the 1000-line
+// structure limit (all items inside are cfg-gated; nothing re-exported).
+mod carve_first_state_oracle;
 mod queries;
 
 #[cfg(all(feature = "bench-internals", feature = "fastbin"))]

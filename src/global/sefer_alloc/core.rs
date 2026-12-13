@@ -317,29 +317,60 @@ impl SeferAlloc {
     /// );
     /// ```
     ///
-    /// # WARNING — exact P336 price (read before enabling `carve_first`)
+    /// # WARNING — exact P419 price (read before enabling `carve_first`)
     ///
     /// `carve_first: true` opts this process into the **carve-first**
-    /// magazine-refill prototype measured in
-    /// `docs/perf/P336_CARVE_FIRST_PROTOTYPE.md`, which is a **NO-GO as a
-    /// knob or a default**. Its exact measured price (task #342, three G1
-    /// runs on AMD EPYC 9V74 / 7763 and Intel Xeon 6975P-C, 12 repetitions
-    /// each): time `x / b` **1.030 to 1.082 in `wild`** (3–8% slower; above
-    /// the 0.991–1.007 noise floor) and **`wild` peak RSS 1.724 to 1.726×
-    /// base — the headline exact price is +86.4 MiB, a ×1.72 memory
-    /// multiplier** (numerator `vx`, denominator `vb`) — failing the
-    /// project's usual +10% / +64 MiB memory band by a wide margin on
-    /// every host. The mechanism: the carve runs BEFORE the discovery pass
-    /// that also re-uses freed blocks, so blocks a discovery scan would have
-    /// handed back are left dead and fresh ones carved (the growth-scenario
-    /// time gains — `grow64` 0.892–0.934, i.e. 7–11% faster, `grow1k`
-    /// 0.965–0.980 — do NOT compensate).
-    /// Unlike the #342 prototype, this implementation applies the knob
-    /// fixes P336 demanded: capacity-miss vs resource-failure distinction,
-    /// no implicit second refill after a resource failure, and a single
-    /// progress-gated rescue retry. No RSS, time or performance acceptance
-    /// is claimed; this is an opt-in prototype behind a default-off,
-    /// non-production feature.
+    /// magazine-refill mode designed in
+    /// `docs/perf/P419_CARVE_FIRST_FLAG_DESIGN.md` (P336, the prototype it
+    /// supersedes, is a **NO-GO as a knob or a default**). The implemented
+    /// flag's exact measured price (P419 slot, 12 pairs, four arms, one
+    /// host per scenario job; P419 §7.1): **`wild` peak RSS ×1.5996 base,
+    /// +72.6 MiB** vs the sefer no-flag arm — still failing the project's
+    /// usual +10% / +64 MiB memory band. Absolute candidate `wild` peak
+    /// RSS 193.7 MiB vs mimalloc 422.9 MiB (context, not a win claim);
+    /// parity with mimalloc was not observed in any small scenario.
+    /// `grow64` time vs the default build 0.9267 [0.9018; 0.9523], but
+    /// against mimalloc 1.1312 [1.1011; 1.1620] (slower) — no performance
+    /// win is claimed for any configuration. The mechanism: the carve runs
+    /// BEFORE the discovery pass that also re-uses freed blocks, so blocks
+    /// a discovery scan would have handed back are left dead and fresh
+    /// ones carved.
+    /// This implementation applies the knob fixes P336 demanded:
+    /// capacity-miss vs resource-failure distinction, no implicit second
+    /// refill after a resource failure, and a single progress-gated rescue
+    /// retry. No RSS, time or performance acceptance is claimed; this is
+    /// an opt-in prototype behind a default-off, non-production feature.
+    ///
+    /// # Failure / fallback contract (task #406)
+    ///
+    /// The internal `CarveFirstOutcome` enum (named as
+    /// `sefer_alloc_core::alloc_core::CarveFirstOutcome`) has FOUR variants
+    /// mapped to THREE outward response buckets:
+    /// `Served(filled)` is a success; `CapacityMiss` (no space in the current
+    /// segment) and `PreparedCommitMiss` (room existed, the sidecar prepare
+    /// succeeded, but the commit charge failed) both share exactly ONE
+    /// ordinary free-before-bump legacy refill — the FIRST legacy refill
+    /// after the carve miss, not a guaranteed second refill and not a
+    /// guaranteed success: the tagged rescue-retry predicate admits only a
+    /// first `CapacityMiss` result, and a sticky commit failure (OOM) in the
+    /// tagged legacy tail surfaces to the caller as a null return;
+    /// `ResourceFailure` (the sidecar `prepare_range` refused, `Err(())`)
+    /// returns null to the caller immediately — no fallthrough, no rescue,
+    /// no retry. Two non-rollback caveats: a partial prepare may leave the
+    /// prepared sidecar leaf published (zero issued blocks) with its backing
+    /// memory held until the ordinary sidecar reset/teardown — an accepted
+    /// cost, never rolled back; and `PreparedCommitMiss` is not a literal
+    /// no-mutation rollback either — the lazy carve path sets
+    /// `decommitted = false` BEFORE the failing `commit_pages`, so the
+    /// decommitted flag may conservatively clear (asserted unchanged: no
+    /// output, no issued block, no bump, no live/head, no page map, no
+    /// committed frontier).
+    ///
+    /// Scope: the flag is default-off (`new()` / `with_config()` keep
+    /// `carve_first == false`), the `production` feature set excludes it, the
+    /// genuine lazy-commit fault tests are Windows-only (CI fault rows run on
+    /// a windows-latest runner), and the implementation is not Miri-tested
+    /// and does not cover NUMA topologies.
     ///
     /// # Binding semantics
     ///
