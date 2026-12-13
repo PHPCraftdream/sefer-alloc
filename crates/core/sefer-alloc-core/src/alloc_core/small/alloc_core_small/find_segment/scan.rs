@@ -110,14 +110,6 @@ impl AllocCore {
         self.find_segment_with_free_impl(class_idx, FindSegmentScanContext::default())
     }
 
-    /// Test-only entry to the real canonical-root discovery path.
-    #[cfg(all(feature = "alloc-xthread", feature = "bench-internals"))]
-    #[cfg(feature = "internals")]
-    #[doc(hidden)]
-    pub fn dbg_find_segment_with_free_for_test(&mut self, class_idx: usize) -> Option<*mut u8> {
-        self.find_segment_with_free(class_idx)
-    }
-
     /// R9-8 (task #230): forced "rescue scan" — full O(S) linear scan
     /// BYPASSING the R8-2 directory-trust fast path (a stale-negative bit
     /// cannot hide a real free block) and self-healing wrongly cleared bits.
