@@ -1,0 +1,10 @@
+scenario: growmix
+toggle: *callgrind_free_growmix_interval*
+git HEAD: 45437eb28ba98c43814e63bedd14bbbdeae88877
+runner host: runnervm5g69j
+rustc: rustc 1.100.1 (20ddd0171 2026-11-25)
+valgrind: valgrind-3.26.0
+cpu: AMD EPYC 9V74 80-Core Processor (4 logical cores)
+MemTotal: MemTotal:       16366632 kB
+THP enabled: always [madvise] never
+Cargo.lock SHA-256: d597de5f6af6a93a327f9b7b1ff633fcf2ca409684a1ae94872fd8511ea673f4  Cargo.lock
