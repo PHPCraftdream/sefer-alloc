@@ -1,4 +1,4 @@
-// excerpt of carve_first_flag (registry/mod.rs) for the ghost lint fixture
+// excerpt of carve_first_flag (registry/carve_first_flag.rs) for the ghost lint fixture
 // (task #388): note_issue — the bench-internals twin (the cfg attributes
 // reproduce the real cfg context the catalog rule's cfg selector matches).
 #[cfg(feature = "carve-first")]

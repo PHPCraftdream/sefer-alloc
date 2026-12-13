@@ -56,7 +56,7 @@
 ставит значение по умолчанию; сравнение добавляется в
 `HeapCore::live_config_matches` (под `all(alloc-decommit, alloc-global,
 fastbin)`), не в `AllocCore`. Поле входит в деструктуризацию R6-T52
-(`heap_slot.rs`). Правило слота реестра — **первый claim побеждает**:
+(`heap_registry/heap_slot.rs`). Правило слота реестра — **первый claim побеждает**:
 повторный claim слота с другим E оставляет прежнее значение и увеличивает
 `config_conflicts_total`; README говорит это прямо.
 

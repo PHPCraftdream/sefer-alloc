@@ -18,7 +18,7 @@ reset API), re-exported through
 `crates/core/sefer-alloc-core/src/alloc_core/mod.rs`,
 `src/alloc_core/mod.rs`, and read by
 `SeferAlloc::dbg_slow_path_counters()` in
-`src/global/sefer_alloc/realloc_diag.rs:L109-L133` (passive: 13 Relaxed
+`src/global/sefer_alloc/maintenance/realloc_diag.rs:L109-L133` (passive: 13 Relaxed
 loads, positional order; process-global atomics only, no TLS, no
 `current_for_alloc`, no heap binding).
 

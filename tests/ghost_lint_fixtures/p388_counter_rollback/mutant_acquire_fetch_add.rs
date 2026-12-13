@@ -1,5 +1,5 @@
 // expect: not in the catalog table
-// excerpt of carve_first_flag (registry/mod.rs) for the ghost lint fixture
+// excerpt of carve_first_flag (registry/carve_first_flag.rs) for the ghost lint fixture
 // (task #388): note_rollback.
 // MUTANT: the rollback RMW weakened Relaxed -> Acquire.
 #[cfg(feature = "carve-first")]
