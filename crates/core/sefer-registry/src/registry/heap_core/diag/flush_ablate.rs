@@ -212,24 +212,37 @@ thread_local! {
 /// `1` = on (`1`), `2` = invalid → fail closed.
 static ENV_DECISION: OnceLock<u8> = OnceLock::new();
 
-/// Pure classifier for one raw `WJ_FLUSH_ABLATE` value (`None` = absent).
-/// Exposed (through the facade) for the fail-closed unit oracle; the
-/// process-once resolution below is exactly `classify(value)` on the
-/// `std::env::var` result.
+/// Pure classifier for one raw `WJ_FLUSH_ABLATE` value (`None` = absent),
+/// Unicode-`str` convenience form delegating to [`classify_env_os`]. Kept as
+/// the existing facade surface (`dbg_flush_ablation_env_parse`); the
+/// process-once resolution below uses the raw [`classify_env_os`] form so a
+/// non-Unicode environment value can never silently round-trip to absent.
 pub fn classify_env(value: Option<&str>) -> u8 {
+    classify_env_os(value.map(std::ffi::OsStr::new))
+}
+
+/// Pure classifier of one RAW `WJ_FLUSH_ABLATE` value as an `OsStr` (`None` =
+/// absent): absent or exactly `0` → `0` (off), exactly `1` → `1` (on),
+/// anything else → `2` (INVALID → fail closed). This is the classifier the
+/// process-once resolution applies to `std::env::var_os` output, so a
+/// non-Unicode raw value (which `std::env::var` would silently drop to
+/// `Err`/absent on the `.ok()` path) classifies INVALID instead — fail-closed,
+/// never silently OFF-via-absent.
+pub fn classify_env_os(value: Option<&std::ffi::OsStr>) -> u8 {
     match value {
         None => 0,
-        Some("0") => 0,
-        Some("1") => 1,
+        Some(v) if v == std::ffi::OsStr::new("0") => 0,
+        Some(v) if v == std::ffi::OsStr::new("1") => 1,
         Some(_) => 2,
     }
 }
 
 fn env_decision() -> u8 {
     *ENV_DECISION.get_or_init(|| {
-        // `std::env::var` can fail on non-Unicode (or broken environ); both
-        // are INVALID → fail closed, per the module contract.
-        classify_env(std::env::var("WJ_FLUSH_ABLATE").ok().as_deref())
+        // `var_os` — NOT `var(...).ok()`: a non-Unicode value (or broken
+        // environ) must classify INVALID → fail closed, never silently map to
+        // the absent (OFF) case.
+        classify_env_os(std::env::var_os("WJ_FLUSH_ABLATE").as_deref())
     })
 }
 
@@ -237,6 +250,26 @@ fn env_decision() -> u8 {
 /// for the judge's activation oracle. Never mutates anything.
 pub fn env_decision_readback() -> u8 {
     env_decision()
+}
+
+/// P428 (task #413): total byte size of the arm-time ablation buffer
+/// currently held by this thread's window state
+/// (`capacity * size_of::<AblateEntry>()`), `None` when no arm-time buffer
+/// is allocated (never armed, or released after the replay). Safe read-only
+/// getter: a `RefCell` borrow of this thread's own state, no allocation, no
+/// lock, no raw pointer. The judge reads it right AFTER arming (while the
+/// buffer is certainly allocated) and reports the captured value in the
+/// Sefer `flush_ablation` report.
+#[must_use]
+pub fn buffer_bytes() -> Option<usize> {
+    ABLATE.with(|s| {
+        let buf = s.buf.borrow();
+        if buf.capacity() == 0 {
+            None
+        } else {
+            Some(buf.capacity() * core::mem::size_of::<AblateEntry>())
+        }
+    })
 }
 
 /// Cumulative TLS counter snapshot `[diverted, replayed, overflow,

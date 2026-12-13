@@ -11,6 +11,10 @@ export const PURE_OBSERVERS = [
   // P461/task #410: cumulative per-thread TLS Cell snapshot [diverted, replayed,
   // overflow, replay_failed]; no pointer, no mutation.
   "src/global/exact_object/flush_ablate_diag.rs::dbg_flush_ablation_take_state",
+  // P428/task #413: safe read-only byte-size readback of the calling thread's
+  // arm-time flush-ablation buffer (capacity * entry size via a RefCell borrow of
+  // the thread's own TLS state); no pointer, no mutation, no env, no allocation.
+  "src/global/exact_object/flush_ablate_diag.rs::dbg_flush_ablation_buffer_bytes",
   // P422/task #391: process-wide Relaxed load of the IdleRelease attempted-release
   // counter; internals+bench-internals+alloc-decommit+idle-feature gated, no
   // pointer, no mutation.

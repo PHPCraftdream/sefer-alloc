@@ -149,6 +149,126 @@ fn env_parse_is_fail_closed() {
     }
 }
 
+/// P428: regression for the RAW `OsStr` classifier
+/// (`dbg_flush_ablation_env_parse_os`, the exact mapping the process-once
+/// `var_os` resolution applies): absent/`0` → off, `1` → on, anything else —
+/// INCLUDING non-Unicode raw bytes on Unix, which `std::env::var(...).ok()`
+/// would have silently mapped to absent (OFF) — is INVALID (fail closed).
+#[test]
+fn env_parse_os_is_fail_closed_on_non_unicode() {
+    use std::ffi::OsStr;
+    let c = sefer_alloc::SeferAlloc::dbg_flush_ablation_env_parse_os;
+    // Existing valid/invalid cases, through the pure classifier path.
+    assert_eq!(c(None), 0, "absent WJ_FLUSH_ABLATE must classify off");
+    assert_eq!(c(Some(OsStr::new("0"))), 0, "`0` must classify off");
+    assert_eq!(c(Some(OsStr::new("1"))), 1, "`1` must classify on");
+    for bad in ["", "yes", "true", "2", "ON", "01", " "] {
+        assert_eq!(
+            c(Some(OsStr::new(bad))),
+            2,
+            "value {bad:?} must classify invalid"
+        );
+    }
+    // Non-Unicode raw bytes are INVALID too — the reason the resolution reads
+    // `var_os` instead of `var(...).ok()`.
+    #[cfg(unix)]
+    {
+        use std::os::unix::ffi::OsStrExt;
+        let non_unicode = OsStr::from_bytes(&[0xFF]);
+        assert_eq!(
+            c(Some(non_unicode)),
+            2,
+            "non-Unicode WJ_FLUSH_ABLATE must classify invalid (fail closed)"
+        );
+    }
+}
+
+/// P428 (task #413): the judge-only `WJ_FREE_ORDER_FOLD` classifier (the
+/// SAME source the judge's startup resolution `include!`s —
+/// `examples/_shared/p428_fold_env.rs`) is fail-closed: absent/`1` → ON,
+/// exactly `0` → OFF, everything else (including non-Unicode bytes on Unix)
+/// → INVALID.
+mod p428_fold_env {
+    include!("../examples/_shared/p428_fold_env.rs");
+}
+
+#[test]
+fn fold_env_parse_is_fail_closed() {
+    use std::ffi::OsStr;
+    let c = p428_fold_env::classify_free_order_fold_env;
+    // ABSENT = ON (task #413: absent/1 fold on all arms).
+    assert_eq!(c(None), 1, "absent WJ_FREE_ORDER_FOLD must default ON");
+    assert_eq!(c(Some(OsStr::new("1"))), 1, "`1` must classify ON");
+    assert_eq!(c(Some(OsStr::new("0"))), 0, "`0` must classify OFF");
+    // Invalid values fail closed (exit 2 at the judge startup gate, before
+    // any measurement).
+    for bad in ["", "yes", "true", "2", "ON", "01", " "] {
+        assert_eq!(
+            c(Some(OsStr::new(bad))),
+            2,
+            "value {bad:?} must classify invalid"
+        );
+    }
+    // Non-Unicode raw bytes are INVALID too — the classifier takes `&OsStr`
+    // precisely so they cannot silently fall back to the absent (ON) case.
+    #[cfg(unix)]
+    {
+        use std::os::unix::ffi::OsStrExt;
+        let non_unicode = OsStr::from_bytes(&[0xFF]);
+        assert_eq!(c(Some(non_unicode)), 2, "non-Unicode must classify invalid");
+    }
+}
+
+/// P428 (task #413): the safe `buffer_bytes` getter tracks the arm-time
+/// ablation buffer exactly — `None` before any arming, a positive byte size
+/// right after arming, unchanged by a repeated arm (no reallocation), and
+/// `None` again once the window ended and the buffer was released.
+#[test]
+fn buffer_bytes_tracks_arm_time_buffer() {
+    let _serial = SerialGuard::acquire();
+    let _ = bootstrap::ensure();
+    let mut lease = HeapRegistry::dbg_claim_lease().expect("claim");
+    let heap = lease.core();
+    heap.dbg_flush_all();
+    // No window armed on this fresh thread state: no arm-time buffer.
+    assert_eq!(
+        sefer_alloc::SeferAlloc::dbg_flush_ablation_buffer_bytes(),
+        None,
+        "no armed window: no arm-time buffer bytes"
+    );
+    // Arm with a caller capacity (the same route the judge uses via
+    // `dbg_flush_ablation_arm`); the buffer is allocated + touched here,
+    // strictly outside any measured window.
+    assert!(sefer_alloc::SeferAlloc::dbg_flush_ablation_arm_for_test(
+        1024
+    ));
+    let Some(bytes) = sefer_alloc::SeferAlloc::dbg_flush_ablation_buffer_bytes() else {
+        panic!("armed window must report a positive arm-time buffer byte size");
+    };
+    assert!(bytes > 0, "buffer byte size must be positive, got {bytes}");
+    // Repeated arming is a no-op: the same buffer survives, so the byte
+    // size (capacity * entry size) is unchanged.
+    assert!(sefer_alloc::SeferAlloc::dbg_flush_ablation_arm_for_test(
+        4096
+    ));
+    assert_eq!(
+        sefer_alloc::SeferAlloc::dbg_flush_ablation_buffer_bytes(),
+        Some(bytes),
+        "repeated arm must not reallocate or grow the arm-time buffer"
+    );
+    // Ending the window releases the arm-time buffer: the getter reports
+    // None again (fail-safe, never a fabricated size).
+    let state = heap.dbg_flush_ablation_end_and_replay();
+    assert_eq!(
+        sefer_alloc::SeferAlloc::dbg_flush_ablation_buffer_bytes(),
+        None,
+        "after the replay the arm-time buffer must be released"
+    );
+    // Nothing was diverted (no frees while armed), so the replay is an
+    // exact no-op on the counters.
+    assert_eq!(state[0], 0, "nothing diverted in this test");
+}
+
 #[test]
 fn diag_window_counts_real_flushes_per_marker_window() {
     let _serial = SerialGuard::acquire();
