@@ -144,6 +144,7 @@ jobs:
   p428-window-diag:
     runs-on: ${{ inputs.runner }}
     strategy:
+      fail-fast: false
       matrix:
         scenario: [growmix, grow64]
     env:
@@ -307,7 +308,7 @@ jobs:
         run: |
           set -euo pipefail
           command -v valgrind >/dev/null 2>&1 || {
-            apt-get update -qq && apt-get install -y -qq valgrind; }
+            sudo apt-get update -qq && sudo apt-get install -y -qq valgrind; }
           DIAG=target-diag/release/examples/g1_wild_judge
           TOOLS=docs/perf/p428/p428_slot_tools.py
           # judge_json ENV-SPEC CMD ARGS...: the env spec (VAR=0|1 or
@@ -358,8 +359,10 @@ jobs:
             --scenario "$SCENARIO" --out-dir .
 
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: p428-${{ matrix.scenario }}
+          if-no-files-found: warn
           path: |
             rec_win_*.json
             rec_clean_*.json
