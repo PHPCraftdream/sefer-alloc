@@ -21,9 +21,9 @@
 //!   blocks (`n > 0`). This is a **short success**: the caller issues the
 //!   prefix and finishes the refill; no rescue, no retry.
 //! - [`CarveFirstOutcome::CapacityMiss`] — the current segment cannot fit even
-//!   one block of this class at its bump cursor (`aligned_start + block_size >
-//!   SEGMENT`, the same head check `try_carve_batch` performs). NOTHING was
-//!   mutated: the miss is a clean fall-through to the previous refill order —
+//!   one block of this class at its bump cursor: `try_carve_batch`'s own
+//!   head (room) check, which runs BEFORE any prepare or mutation, returned
+//!   `CarveBatchOutcome::NoRoom`. NOTHING was mutated: the miss is a clean fall-through to the previous refill order —
 //!   the ordinary free-drain → cursor → discovery walk (plus reserve + retry
 //!   carve) proceeds exactly as in the pre-#388 scalar path. The caller does
 //!   NOT rescue the carve directly; it simply resumes the standard refill.
@@ -48,12 +48,14 @@
 //!   is NOT proven idempotent). The caller must NOT trigger an implicit
 //!   second refill.
 //!
-//! The classification is exact because the probe replicates
-//! `try_carve_batch`'s own head (room check) BEFORE calling it: with room
-//! guaranteed and `out` non-empty, an `Ok(0)` can only come from the
+//! The classification is exact because `try_carve_batch` performs its own
+//! head (room) check BEFORE any prepare or mutation and reports
+//! `CarveBatchOutcome::NoRoom` for it: once `NoRoom` is routed to
+//! `CapacityMiss`, a non-empty-`out` `CommitMiss` can only come from the
 //! recommit / grow-commit failure arms (classified
-//! `PreparedCommitMiss`), and `Err(())` only from
-//! `prepare_range` (classified `ResourceFailure`).
+//! `PreparedCommitMiss`), and `PrepareRefused` only from the
+//! `prepare_range` refusal inside `try_carve_batch` (classified
+//! `ResourceFailure`).
 //!
 //! # No scalar path changes
 //!
@@ -69,9 +71,10 @@
 use crate::alloc_core::alloc_core::AllocCore;
 #[cfg(feature = "virgin-zero-skip")]
 use crate::alloc_core::fatal::fatal;
-use crate::alloc_core::os::SEGMENT;
-use crate::alloc_core::segment_header::{align_up, SegmentMeta};
+#[cfg(feature = "virgin-zero-skip")]
+use crate::alloc_core::segment_header::SegmentMeta;
 use crate::alloc_core::size_classes::SizeClasses;
+use crate::alloc_core::small::alloc_core_small_refill_impl::CarveBatchOutcome;
 
 /// Stage-0 outcome of one carve-first magazine-refill attempt (task #388).
 ///
@@ -94,8 +97,8 @@ pub enum CarveFirstOutcome {
     /// rescue of the carve attempt.
     CapacityMiss,
     /// The attempt failed on a resource after room existed: the issue-run
-    /// prepare refused (`try_carve_batch`'s `Err(())` — possibly a partial
-    /// prepare). The caller must prevent any retry. A bare commit-charge
+    /// prepare refused (`CarveBatchOutcome::PrepareRefused` — possibly a
+    /// partial prepare). The caller must prevent any retry. A bare commit-charge
     /// `Ok(0)` is NOT this variant (see [`CarveFirstOutcome::
     /// PreparedCommitMiss`]).
     ResourceFailure,
@@ -189,30 +192,20 @@ impl AllocCore {
         }
         let block_size = SizeClasses::block_size(class_idx);
         debug_assert!(block_size >= crate::alloc_core::node::NODE_SIZE);
-        // SAFETY: `base` is the canonical registered segment root resolved
-        // under the allocator's table/route ownership protocol; the header
-        // stays mapped and live for this read (`SegmentHeader::kind_at`
-        // # Safety) — the identical read `try_carve_batch` performs itself.
-        #[allow(unsafe_code)] // P2.2: scoped to the SegmentMeta head read.
-        let bump = unsafe { SegmentMeta::new(self.small_cur) }.bump_of();
-        let aligned_start = align_up(bump, block_size);
-        if aligned_start + block_size > SEGMENT {
-            // Not room for even one block: the exact capacity-miss predicate
-            // `try_carve_batch`'s head uses. Nothing was mutated.
-            return CarveFirstOutcome::CapacityMiss;
-        }
-        // Room exists: from here the only results are Served(n),
-        // PreparedCommitMiss or a resource failure — exactly the Stage-0
-        // contract.
-        //
         // SAFETY: `try_carve_batch` is a safe owner-root primitive: `self` is
         // the owning core, `small_cur` is table-registered and owned, and
-        // `out[0..room]` is fresh writable scratch (`&mut [*mut u8]`); the
+        // `out[0..]` is fresh writable scratch (`&mut [*mut u8]`); the
         // caller's LIVE/MAG publication contract on `issue_state` was
-        // validated above and is forwarded unchanged.
+        // validated above and is forwarded unchanged. `try_carve_batch`'s own
+        // head (room) check runs BEFORE any prepare or mutation, so a
+        // `NoRoom` result is a clean, mutation-free capacity miss.
         let carved = self.try_carve_batch(class_idx, block_size, out, issue_state);
         match carved {
-            // Room was guaranteed and `out` was non-empty, so `Ok(0)` can
+            // `try_carve_batch`'s head check found no room: nothing was
+            // mutated, so this is the exact capacity-miss classification.
+            CarveBatchOutcome::NoRoom => CarveFirstOutcome::CapacityMiss,
+            // `out` was non-empty and `try_carve_batch` performed its room
+            // check before any prepare or mutation, so `CommitMiss` can
             // only be a recommit / grow-commit (commit-charge) failure.
             // Task #406: this is a DISTINCT `PreparedCommitMiss` — nothing
             // was carved, issued or mutated (the carve run's prepared
@@ -223,12 +216,12 @@ impl AllocCore {
             // flag may have been cleared (`true → false`) before the
             // failing `commit_pages` — the caller's ordinary-refill
             // fallback stays safe without rollback.
-            Ok(0) => CarveFirstOutcome::PreparedCommitMiss,
+            CarveBatchOutcome::CommitMiss => CarveFirstOutcome::PreparedCommitMiss,
             // `prepare_range` refused: possibly a partial prepare, so the
             // "complete relevant chain" is NOT proven and a retry must be
             // prevented (resource failure).
-            Err(()) => CarveFirstOutcome::ResourceFailure,
-            Ok(n) => {
+            CarveBatchOutcome::PrepareRefused => CarveFirstOutcome::ResourceFailure,
+            CarveBatchOutcome::Served(n) => {
                 #[cfg(feature = "virgin-zero-skip")]
                 if let Some(mask) = virgin_out.as_mut() {
                     // The whole carve run shares ONE virgin signal
@@ -238,7 +231,10 @@ impl AllocCore {
                     // ("carve never mutates it"; reading immediately before
                     // or after a successful carve on the SAME segment
                     // observes the same value).
-                    // SAFETY: header read as above.
+                    // SAFETY: `small_cur` is the canonical registered segment root
+                    // under the allocator's table/route ownership; the header stays
+                    // mapped and live for this read (`SegmentHeader::kind_at`
+                    // # Safety) — the same read `try_carve_batch` performs itself.
                     #[allow(unsafe_code)] // P2.2: scoped to the SegmentMeta virgin read.
                     let virgin = unsafe { SegmentMeta::new(self.small_cur) }.payload_virgin_of();
                     if virgin && cfg!(not(miri)) {
@@ -249,32 +245,5 @@ impl AllocCore {
                 CarveFirstOutcome::Served(n)
             }
         }
-    }
-}
-
-#[cfg(feature = "carve-first")]
-impl AllocCore {
-    /// Task #388 (P336): room probe used ONLY by the tagged refill's
-    /// `Ok(0)`-carve classification in
-    /// `alloc_core_small_refill_impl.rs`. Replicates `try_carve_batch`'s own
-    /// head check — "is there room for at least one `class_idx` block at the
-    /// current bump cursor?" — WITHOUT mutating anything, so a zero carve can
-    /// be classified as a clean capacity miss (no room) versus a
-    /// prepared-commit miss (task #406: room existed but the recommit /
-    /// commit-charge step returned `Ok(0)`).
-    ///
-    /// Pure read; safe (the `SegmentMeta` read carries the same
-    /// owner-root/header-liveness contract as `try_carve_batch`'s own head).
-    pub(in crate::alloc_core) fn carve_first_room_probe(&self, class_idx: usize) -> bool {
-        let block_size = crate::alloc_core::size_classes::SizeClasses::block_size(class_idx);
-        // SAFETY: `base` is the canonical registered segment root resolved
-        // under the allocator's table/route ownership protocol; the header
-        // stays mapped and live for this read (`SegmentHeader::kind_at`
-        // # Safety) — the identical read `try_carve_batch` performs itself.
-        #[allow(unsafe_code)]
-        let bump = unsafe { crate::alloc_core::segment_header::SegmentMeta::new(self.small_cur) }
-            .bump_of();
-        let aligned_start = crate::alloc_core::segment_header::align_up(bump, block_size);
-        aligned_start + block_size <= crate::alloc_core::os::SEGMENT
     }
 }

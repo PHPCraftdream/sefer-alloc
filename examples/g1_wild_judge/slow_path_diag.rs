@@ -433,12 +433,14 @@ pub(super) fn free_interval_json() -> String {
 // `real_flush_calls == 0` and a zero within-window `flush_lookup`
 // canonical-call delta. The JSON also carries per-class flush call counts
 // and summed block lengths plus an ordered (class, batch_len) event
-// fingerprint (allocator side) and a per-marker free-operation count +
+// fingerprint (allocator side); the per-marker free-operation count +
 // deterministic digest of the ordered requested free sizes (judge side, no
-// pointers — ASLR differs across runs), so a reducer can verify the logical
-// free order and compare OFF vs ON by class. Everything here is
-// bench-internals gated; every clean build folds it out and keeps the JSON
-// absent.
+// pointers — ASLR differs across runs) is published SOLELY by the root
+// `free_order_fold` object appended by the same fragment (P428 below —
+// symmetric across all arms, `buffer_bytes` in the Sefer report), so a
+// reducer can verify the logical free order and compare OFF vs ON by class.
+// Everything here is bench-internals gated; every clean build folds it out
+// and keeps the JSON absent.
 
 #[cfg(all(
     feature = "alloc-global",
@@ -494,6 +496,11 @@ mod flush_ablate_window {
         /// Cumulative TLS ablation counters at marker entry, for the
         /// window-delta report.
         pub static PRE_STATE: Cell<[u64; 4]> = const { Cell::new([0; 4]) };
+        /// P428: byte size of the arm-time ablation buffer, captured right
+        /// AFTER arming (while the buffer is certainly allocated, strictly
+        /// outside the measured interval) — `None` when no window was armed.
+        /// Reported as `buffer_bytes` in the Sefer `flush_ablation` report.
+        pub static BUFFER_BYTES: Cell<Option<usize>> = const { Cell::new(None) };
     }
 }
 
@@ -514,6 +521,11 @@ pub(super) fn flush_ablate_startup() {
     if decision == 2 {
         super::thp_die("P461: WJ_FLUSH_ABLATE is invalid (not absent/0/1) — fail closed");
     }
+    // P428 (task #413): settle the symmetric free-order fold decision ONCE
+    // at the same startup point (still strictly before the first workload
+    // allocation and before any measurement). Invalid `WJ_FREE_ORDER_FOLD`
+    // values fail closed here (exit 2, BEFORE any measurement).
+    free_order_fold_startup();
 }
 
 /// Marker-ENTRY hook (called strictly OUTSIDE the marker, immediately before
@@ -530,7 +542,19 @@ pub(super) fn flush_ablate_startup() {
     feature = "internals"
 ))]
 pub(super) fn flush_ablate_begin(arm: Arm, capacity: usize) -> bool {
-    use flush_ablate_window::{ARMED, PRE_STATE};
+    use flush_ablate_window::{ARMED, BUFFER_BYTES, PRE_STATE};
+    // P428 (task #413): the free-order fold window rides the flush-ablation
+    // marker window — the SINGLE source of truth for the marker-window
+    // lifecycle — and is SYMMETRIC: opened/reset for EVERY arm (including
+    // `mi`/`sys`) exactly when the fold mode is ON, so the fold work inside
+    // the profiled marker body is identical on all arms. When the mode is
+    // OFF the recording is the all-arm fast read-flag-and-return path
+    // (`flush_diag_record_free_size` reads the flag and returns) and the
+    // fold values report as JSON null.
+    free_order_fold_begin();
+    // P428: reset the captured buffer-byte size BEFORE the arm branch so a
+    // `mi`/`sys` marker window can never report a stale Sefer buffer size.
+    BUFFER_BYTES.set(None);
     if matches!(arm, Arm::Mi | Arm::Sys) {
         return false;
     }
@@ -538,7 +562,11 @@ pub(super) fn flush_ablate_begin(arm: Arm, capacity: usize) -> bool {
     sefer_alloc::SeferAlloc::dbg_flush_ablation_diag_window_begin();
     let armed = sefer_alloc::SeferAlloc::dbg_flush_ablation_arm(capacity);
     ARMED.set(armed);
-    FREE_ORDER_ACTIVE.with(|a| a.set(true));
+    BUFFER_BYTES.set(if armed {
+        sefer_alloc::SeferAlloc::dbg_flush_ablation_buffer_bytes()
+    } else {
+        None
+    });
     armed
 }
 
@@ -577,9 +605,15 @@ pub(super) fn flush_ablate_time_stop(t0: Option<std::time::Instant>) {
 // deterministic FNV-1a digest of the ORDERED REQUESTED FREE SIZES. No
 // pointers (ASLR differs across runs); the digest makes the logical free
 // order verifiable across OFF and ON windows. Plain `Cell` TLS — no
-// atomics. Recording is active only between [`flush_ablate_begin`] and the
-// post-marker finish and is a no-op in every build without
+// atomics. Recording is active only between [`free_order_fold_begin`] and
+// the post-marker finish and is a no-op in every build without
 // `bench-internals` (the call sites compile to nothing).
+//
+// P428 (task #413) — the fold is SYMMETRIC across all arms: the recording
+// decision comes from the process-once `WJ_FREE_ORDER_FOLD` startup
+// resolution below, not from the arm. On the `mi`/`sys` arms the
+// flush-ablation report stays null (Sefer-only counters), but the root
+// `free_order_fold` object is published for every arm.
 #[cfg(feature = "bench-internals")]
 thread_local! {
     static FREE_ORDER_ACTIVE: core::cell::Cell<bool> = const { core::cell::Cell::new(false) };
@@ -589,8 +623,11 @@ thread_local! {
 }
 
 /// Record one requested free size for the marker-window free-order digest.
-/// Called from the marker bodies (`scenarios.rs`); a no-op unless a P461
-/// marker window is open, and compiled out without `bench-internals`.
+/// Called from the fold-ON loop variants ONLY (see the P467 call structure in
+/// `scenarios.rs`: the fold-enabled decision is read ONCE outside the marker
+/// and the measured free loop is branched on it — the fold helper is invoked
+/// per free exclusively in the ON/F1 path, never on F0). Compiled out without
+/// `bench-internals`.
 #[cfg(feature = "bench-internals")]
 #[inline]
 pub(super) fn flush_diag_record_free_size(size: usize) {
@@ -607,6 +644,158 @@ pub(super) fn flush_diag_record_free_size(size: usize) {
     });
     FREE_ORDER_COUNT.with(|c| c.set(c.get() + 1));
 }
+
+/// P428 (task #413): the symmetric free-order fold knob (`WJ_FREE_ORDER_FOLD`).
+///
+/// The process-once env decision stored here enables/disables the fold work
+/// defined by the TLS cells above (per-marker free-operation count +
+/// FNV-1a digest of the ordered requested free sizes).
+///
+/// # Purpose — work enabled and disabled
+///
+/// Fold ON: every arm (including `mi`/`sys`) pays the identical per-free
+/// fold work inside the profiled marker body and the root
+/// `free_order_fold` object carries real per-window values. Fold OFF: the
+/// recording (`flush_diag_record_free_size`) is the all-arm fast
+/// read-flag-and-return path (a single TLS bool read) and the fold values
+/// report as JSON null — the F0 series' near-zero symmetric baseline.
+///
+/// # Accepted values and default
+///
+/// Read ONCE by [`free_order_fold_startup`] via the pure classifier
+/// `classify_free_order_fold_env`, defined ONCE in
+/// `examples/_shared/p428_fold_env.rs` and `include!`d below AND by
+/// `tests/p461_flush_ablation.rs`, so the judge and its parsing oracle
+/// exercise the same mapping (the allocator never reads this env). EXACT
+/// semantics: ABSENT or exactly `1` → ON (absent defaults ON, same as `1`);
+/// exactly `0` → OFF; ANY other value — including non-Unicode raw bytes,
+/// which is why the raw input is `&OsStr` (`var_os`, never `var`, so a
+/// non-Unicode value cannot silently map to the absent default) → INVALID.
+///
+/// # One-time timing and gates
+///
+/// The env is read exactly once, at JUDGE STARTUP, only when
+/// `WJ_PHASE_DIAG` is compiled active AND `bench-internals` is enabled (the
+/// startup call sits inside `flush_ablate_startup`, which `run_main` gates
+/// on `callgrind_free_gate()`, and the whole P428 block is
+/// `bench-internals`-cfg'd) — strictly before the first workload
+/// allocation, so no lazy env read can land at marker entry. Every clean
+/// build never touches the env and folds the whole surface out.
+///
+/// # JSON impact
+///
+/// The root `free_order_fold` object (`{mode, free_op_count,
+/// free_order_fingerprint}`) is the SOLE source of the logical-free fields;
+/// it is emitted for every arm of the two targeted marker scenarios
+/// (`grow64`/`growmix`, emission gate in `enabled.rs`) inside the same JSON
+/// fragment as `free_window_ns`/`flush_ablation`. ON → `mode=="on"` with
+/// real values; OFF → `mode=="off"` with both value fields null. The Sefer
+/// `flush_ablation` object never duplicates fold fields.
+///
+/// # Risks and interpretation
+///
+/// A stray/typo'd value fails closed (exit 2, BEFORE any measurement) —
+/// never silently OFF, so an accidental "OFF when ON intended" mismatch is
+/// impossible. The fold describes ONLY the marker window (it is opened/
+/// reset per window by [`free_order_fold_begin`] and closed exactly once by
+/// [`free_order_fold_json`]); there is no second, independent fold window.
+/// The digest folds sizes only, never pointers (ASLR differs across runs).
+/// Location of the knob logic: [`free_order_fold_startup`] (settle),
+/// [`free_order_fold_mode`] (read), [`free_order_fold_begin`] (open),
+/// [`free_order_fold_json`] (readback/close) — all in this module.
+#[cfg(feature = "bench-internals")]
+static FOLD_DECISION: std::sync::OnceLock<u8> = std::sync::OnceLock::new();
+
+#[cfg(feature = "bench-internals")]
+include!("../_shared/p428_fold_env.rs");
+
+/// Settle the process-once `WJ_FREE_ORDER_FOLD` decision (called from
+/// [`flush_ablate_startup`], i.e. at judge startup under the diagnostic
+/// gate, strictly before the first workload allocation and before any
+/// measurement). One env read, one classifier call; invalid values die
+/// fail-closed BEFORE any measurement.
+#[cfg(all(
+    feature = "alloc-global",
+    feature = "fastbin",
+    feature = "bench-internals",
+    feature = "internals"
+))]
+pub(super) fn free_order_fold_startup() {
+    // One env read, here and nowhere else (judge-only env; the allocator
+    // never reads `WJ_FREE_ORDER_FOLD`). `var_os` — NOT `var`: a non-Unicode
+    // value must classify INVALID (fail closed), not silently map to absent
+    // (which would default the fold ON).
+    let decision = classify_free_order_fold_env(std::env::var_os("WJ_FREE_ORDER_FOLD").as_deref());
+    if decision == 2 {
+        super::thp_die("P428: WJ_FREE_ORDER_FOLD is invalid (not absent/0/1) — fail closed");
+    }
+    let _ = FOLD_DECISION.set(decision);
+}
+
+/// The settled fold mode (`1` = on, `0` = off). If startup never ran, the
+/// task default (ABSENT = ON) applies — no window can open before the
+/// startup hook settled the decision anyway (`flush_ablate_begin` and
+/// `free_order_fold_startup` share the same feature gate and the startup
+/// runs strictly before the first workload allocation).
+#[cfg(feature = "bench-internals")]
+fn free_order_fold_mode() -> u8 {
+    FOLD_DECISION.get().copied().unwrap_or(1)
+}
+
+/// P467: the settled fold-enabled decision, read ONCE outside the measured
+/// marker windows (`scenarios.rs` / `enabled.rs`) and passed INTO the marker
+/// bodies, so the per-free fold helper is never reached on the F0 path —
+/// no per-free flag/counter read at all there (F0 runs the no-fold loop; F1
+/// keeps `run.free` + [`flush_diag_record_free_size`]).
+#[cfg(feature = "bench-internals")]
+pub(super) fn free_order_fold_enabled() -> bool {
+    free_order_fold_mode() == 1
+}
+
+/// Open/reset the fold window (called from [`flush_ablate_begin`], for
+/// EVERY arm — the flush-ablation marker window is the single source of
+/// truth for the fold window lifecycle): recording active exactly when the
+/// fold mode is ON, fingerprint and count reset so the readback covers
+/// exactly one marker window.
+#[cfg(feature = "bench-internals")]
+fn free_order_fold_begin() {
+    let on = free_order_fold_mode() == 1;
+    FREE_ORDER_ACTIVE.with(|a| a.set(on));
+    FREE_ORDER_FP.with(|f| f.set(0xcbf2_9ce4_8422_2325));
+    FREE_ORDER_COUNT.with(|c| c.set(0));
+}
+
+/// Read and CLOSE the fold window exactly once (called from
+/// [`flush_ablation_json`], the same finish that closes the ablation
+/// window, for EVERY arm): recording stops, and the appended root
+/// `free_order_fold` object is returned. Fold ON → the real per-window
+/// values; fold OFF → explicit nulls.
+#[cfg(feature = "bench-internals")]
+pub(super) fn free_order_fold_json() -> String {
+    FREE_ORDER_ACTIVE.with(|a| a.set(false));
+    if free_order_fold_mode() != 1 {
+        return "{\"mode\":\"off\",\"free_op_count\":null,\"free_order_fingerprint\":null}"
+            .to_string();
+    }
+    let count = FREE_ORDER_COUNT.with(|c| c.get());
+    let fp = FREE_ORDER_FP.with(|f| f.get());
+    format!(
+        "{{\"mode\":\"on\",\"free_op_count\":{count},\"free_order_fingerprint\":\"{fp:#018x}\"}}"
+    )
+}
+
+#[cfg(feature = "bench-internals")]
+use super::window_split;
+
+// P428 window-split / order-digest implementation moved VERBATIM to
+// `window_split.rs` (file-length limit); re-exported here so every
+// `slow_path_diag::` caller path is unchanged.
+#[cfg(feature = "bench-internals")]
+pub(super) use super::window_split::{
+    order_id_digest_of, order_id_digest_set, window_split_begin, window_split_free_begin,
+    window_split_free_done, window_split_sample_begin, window_split_sample_done,
+    window_split_shuffle_done,
+};
 
 /// Post-timer finish (called AFTER the wall timer stopped, from
 /// `enabled.rs`): replays the diverted flushes
@@ -625,8 +814,18 @@ pub(super) fn flush_diag_record_free_size(size: usize) {
 ///   `real_flush_calls != 0` (a true flush ran despite the window), or a
 ///   nonzero within-window `flush_lookup` canonical-call delta.
 ///
+/// P428: the root `free_order_fold` object is the SINGLE source of truth
+/// for the fold values (`free_op_count` / `free_order_fingerprint`): they
+/// are published ONLY there — real on every arm when the fold mode is ON,
+/// JSON null when OFF — and the Sefer `flush_ablation` report no longer
+/// carries duplicate fold fields. The fragment now ends with the root
+/// `free_order_fold` object; the emission gate is the existing P461 gate
+/// in `enabled.rs` (the diagnostic gate AND the two P428 targeted marker
+/// scenarios `grow64`/`growmix`), so every targeted diagnostic record —
+/// Sefer AND `mi`/`sys` arms alike — carries `free_order_fold`.
+///
 /// `mi`/`sys` arms (and never-armed windows) report `"flush_ablation":null`
-/// while still reporting `free_window_ns`.
+/// while still reporting `free_window_ns` and `free_order_fold`.
 #[cfg(all(
     feature = "alloc-global",
     feature = "fastbin",
@@ -634,22 +833,57 @@ pub(super) fn flush_diag_record_free_size(size: usize) {
     feature = "internals"
 ))]
 pub(super) fn flush_ablation_json(arm: Arm) -> String {
-    use flush_ablate_window::{ARMED, PRE_STATE, WINDOW_NS};
+    use flush_ablate_window::{ARMED, BUFFER_BYTES, PRE_STATE, WINDOW_NS};
+    use window_split::{FREE_ONLY_NS, ORDER_DIGEST, REPLAY_NS, SAMPLE_NS, SHUFFLE_NS};
+    // P428: read and CLOSE the free-order fold exactly once (the fold window
+    // rides this flush-ablation window) BEFORE any arm branch, so the mi/sys
+    // path publishes the symmetric root `free_order_fold` object too, with
+    // no Sefer call.
+    let fold_json = free_order_fold_json();
+    // P428 (task #414): the split of the marker window into its existing
+    // body components (identical markers on every arm) plus the full window
+    // duration, derived from the ALREADY-STORED `WINDOW_NS` (the exact value
+    // reported as `free_window_ns`) — never re-measured here.
+    let ns_json = |v: Option<u128>| match v {
+        Some(ns) => ns.to_string(),
+        None => "null".to_string(),
+    };
+    let window_split_json = format!(
+        "{{\"shuffle_ns\":{},\"sample_ns\":{},\"free_only_ns\":{},\"full_window_ns\":{}}}",
+        ns_json(SHUFFLE_NS.get()),
+        ns_json(SAMPLE_NS.get()),
+        ns_json(FREE_ONLY_NS.get()),
+        ns_json(WINDOW_NS.get()),
+    );
+    // P428 (task #414): precomputed logical-order ID digest (null for
+    // non-target diagnostic records and whenever no permutation was prepared).
+    let digest_json = match ORDER_DIGEST.get() {
+        Some(d) => format!("\"0x{d:016x}\""),
+        None => "null".to_string(),
+    };
     // mi/sys arms never touch Sefer: no replay, no Sefer diagnostic read —
-    // only the marker interval is reported and the Sefer-only ablation
-    // report is null. This early return must run BEFORE any Sefer call so
-    // the null/no-Sefer-counter path holds for the non-Sefer allocators.
+    // only the marker interval, its split, the null Sefer-only ablation
+    // report, the symmetric free-order fold and the null replay timing are
+    // reported. This early return must run BEFORE any Sefer call so the
+    // null/no-Sefer-counter path holds for the non-Sefer allocators.
     if matches!(arm, Arm::Mi | Arm::Sys) {
-        FREE_ORDER_ACTIVE.with(|a| a.set(false));
-        let window_json = match WINDOW_NS.get() {
-            Some(ns) => ns.to_string(),
-            None => "null".to_string(),
-        };
-        return format!("\"free_window_ns\":{window_json},\"flush_ablation\":null");
+        let window_json = ns_json(WINDOW_NS.get());
+        return format!(
+            "\"free_window_ns\":{window_json},\"window_split\":{window_split_json},\"replay_ns\":null,\"flush_ablation\":null,\"free_order_fold\":{fold_json},\"order_id_digest\":{digest_json}"
+        );
     }
+    // P428 (task #414): `replay_ns` times ONLY the diverted-flush replay —
+    // strictly OUTSIDE the full marker window (that closed right after the
+    // marker returned). The replay itself ALWAYS runs (unchanged semantics);
+    // the duration is published ONLY for an ARMED (Sefer ON) window — OFF
+    // (and any never-armed window) reports null.
+    let p428_replay_t0 = std::time::Instant::now();
     let post = sefer_alloc::SeferAlloc::dbg_flush_ablation_end_and_replay();
+    if ARMED.get() {
+        REPLAY_NS.set(Some(p428_replay_t0.elapsed().as_nanos()));
+    }
+    let replay_json = ns_json(REPLAY_NS.get());
     let diag = sefer_alloc::SeferAlloc::dbg_flush_ablation_diag_window_state();
-    FREE_ORDER_ACTIVE.with(|a| a.set(false));
     let pre = PRE_STATE.get();
     let delta = |i: usize| post[i].saturating_sub(pre[i]);
     let armed = ARMED.get();
@@ -736,10 +970,16 @@ pub(super) fn flush_ablation_json(arm: Arm) -> String {
         .map(|v| v.to_string())
         .collect::<Vec<_>>()
         .join(",");
-    let free_fp = FREE_ORDER_FP.with(|f| f.get());
-    let free_count = FREE_ORDER_COUNT.with(|c| c.get());
+    // P428: byte size of the arm-time ablation buffer, captured at arming
+    // (outside every measured window) — `null` when no window was armed.
+    // (The fold values are NOT duplicated here: the root `free_order_fold`
+    // object below is their single source of truth.)
+    let buffer_bytes_json = match BUFFER_BYTES.get() {
+        Some(b) => b.to_string(),
+        None => "null".to_string(),
+    };
     let report = format!(
-        "{{\"env_decision\":{decision},\"ablate_mode\":\"{mode}\",\"window_armed\":{armed},\"diverted_calls\":{},\"diverted_blocks\":{},\"real_flush_calls\":{},\"real_flush_blocks\":{},\"flush_calls_by_class\":[{class_calls}],\"flush_blocks_by_class\":[{class_blocks}],\"flush_event_fingerprint\":\"{:#018x}\",\"flush_events\":{},\"free_op_count\":{free_count},\"free_order_fingerprint\":\"{free_fp:#018x}\",\"replayed\":{},\"overflow\":{},\"replay_failed\":{},\"counter_scope\":\"per_marker_window\"}}",
+        "{{\"env_decision\":{decision},\"ablate_mode\":\"{mode}\",\"window_armed\":{armed},\"diverted_calls\":{},\"diverted_blocks\":{},\"real_flush_calls\":{},\"real_flush_blocks\":{},\"flush_calls_by_class\":[{class_calls}],\"flush_blocks_by_class\":[{class_blocks}],\"flush_event_fingerprint\":\"{:#018x}\",\"flush_events\":{},\"replayed\":{},\"overflow\":{},\"replay_failed\":{},\"buffer_bytes\":{buffer_bytes_json},\"counter_scope\":\"per_marker_window\"}}",
         diag.diverted_calls,
         diag.diverted_blocks,
         diag.real_calls,
@@ -750,5 +990,10 @@ pub(super) fn flush_ablation_json(arm: Arm) -> String {
         delta(2),
         delta(3),
     );
-    format!("\"free_window_ns\":{window_json},\"flush_ablation\":{report}")
+    // P428: the symmetric root `free_order_fold` object and the new split /
+    // replay / digest fields close the fragment for every arm (real values
+    // when the fold mode is ON, nulls when OFF; `replay_ns` is Sefer-only).
+    format!(
+        "\"free_window_ns\":{window_json},\"window_split\":{window_split_json},\"replay_ns\":{replay_json},\"flush_ablation\":{report},\"free_order_fold\":{fold_json},\"order_id_digest\":{digest_json}"
+    )
 }

@@ -681,9 +681,10 @@ export const PER_PR_ROWS = [
       'the commit-miss fault scenarios commit_miss_free_before_bump and ' +
       'commit_miss_no_free_two_failures (Windows-gated fault children). The ' +
       'POSITIVE-PROGRESS rescue-retry arm (retry ONLY on capacity miss after a ' +
-      'progress-making rescue drain, exactly once) remains UNTESTED — it is ' +
-      'statically reachable in the code but no test or action claims to run ' +
-      'it; this row pins the file ' +
+      'progress-making rescue drain, exactly once): this p419 row itself ' +
+      'covers no positive-progress scenario; the dedicated test is now wired ' +
+      'separately as test-p302-positive-rescue-retry, pending its Ubuntu CI ' +
+      'receipt (no executed runtime claim yet). This p419 row pins the file ' +
       'compile/run, not that behavior. Features = the file crate-level cfg: ' +
       'carve-first + bench-internals, plus `internals`: the resource_no_retry ' +
       'test cfg-gates on `internals` (alongside ' +
@@ -700,8 +701,35 @@ export const PER_PR_ROWS = [
       '`child_resource_no_retry` fault child ' +
       'is exercised on Windows and this row runs on Ubuntu with that case ' +
       'compiled out, as recorded above. This does not change the ' +
-      'POSITIVE-PROGRESS boundary: the action still covers no ' +
-      'positive-progress rescue-retry scenario.',
+      'POSITIVE-PROGRESS boundary: this p419 row itself covers no ' +
+      'positive-progress scenario. The dedicated test is now wired separately ' +
+      'as test-p302-positive-rescue-retry, pending its Ubuntu CI receipt (no ' +
+      'executed runtime claim yet).',
+  },
+  {
+    id: 'test-p302-positive-rescue-retry',
+    kind: 'test',
+    features: 'carve-first internals bench-internals',
+    target: { flag: '--test', name: 'p302_positive_rescue_retry' },
+    note:
+      '#302 (task #423 test work): the only row that runs ' +
+      'tests/p302_positive_rescue_retry.rs — the POSITIVE-PROGRESS rescue-retry ' +
+      'arm of the carve-first MAG refill (the arm the p419 outer-rescue row ' +
+      'above records as statically reachable but previously untested): a ' +
+      'saturated SegmentTable plus pending remote Large ingress at HIGHER ' +
+      'table indices than the four lowest-index live blockers, the bounded ' +
+      '4-slot hot probe made deterministic by the scalar-only ' +
+      '`HeapCore::dbg_set_large_hot_cursor(0)` steering hook (SAFE_MUTATORS ' +
+      'row in scripts/dbg-hook-reviewed-surface.mjs), and the full rescue ' +
+      'drain retiring the pending set so the single tagged retry serves ' +
+      'nonnull (rescue_fallbacks delta == 2, rollbacks delta == 0). Features ' +
+      '= the file crate-level cfg: carve-first + internals + bench-internals ' +
+      '(carve-first implies fastbin/alloc-global/alloc-decommit, which the ' +
+      'hook and the drain wrappers need). Cross-platform by design: the table ' +
+      'saturation route is the REAL `table.register` failure (no ' +
+      'fault-injection, no Windows-only lazy-commit hook), so no Windows ' +
+      'action row is needed; `miri` is excluded by the file cfg (full-heap ' +
+      'saturation is far beyond Miri). Runs on Ubuntu in this dedicated row.',
   },
   {
     id: 'test-p419-carve-config',

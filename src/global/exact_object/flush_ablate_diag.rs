@@ -57,6 +57,28 @@ impl SeferAlloc {
         sefer_registry::registry::heap_core::flush_ablate::classify_env(value)
     }
 
+    /// P428: pure classifier of one RAW `WJ_FLUSH_ABLATE` value as an `OsStr`
+    /// (`None` = absent) — the exact mapping the process-once resolution
+    /// applies to `std::env::var_os` output, so a non-Unicode raw value
+    /// classifies INVALID (`2`, fail closed) instead of silently falling back
+    /// to absent (`0`). `#[doc(hidden)]` — not public API.
+    #[doc(hidden)]
+    #[must_use]
+    pub fn dbg_flush_ablation_env_parse_os(value: Option<&std::ffi::OsStr>) -> u8 {
+        sefer_registry::registry::heap_core::flush_ablate::classify_env_os(value)
+    }
+
+    /// P428: total byte size of the calling thread's arm-time flush-ablation
+    /// buffer (`None` when none is allocated — never armed, or released
+    /// after the replay). Safe read-only getter; the judge captures it
+    /// right after arming, strictly outside every measured window, and
+    /// reports it as `buffer_bytes` in the Sefer `flush_ablation` report.
+    #[doc(hidden)]
+    #[must_use]
+    pub fn dbg_flush_ablation_buffer_bytes() -> Option<usize> {
+        sefer_registry::registry::heap_core::flush_ablate::buffer_bytes()
+    }
+
     /// Env-gated arming of the flush-ablation window on the calling thread.
     /// Arms only when the process-once decision is ON; allocates and page-
     /// touches the arm-time diagnostic buffer (heap `Vec`, capacity passed

@@ -56,6 +56,99 @@ use crate::alloc_core::state_byte::StateByte;
 ))]
 use sefer_segment::support::directory_counters as directory_stats;
 
+/// Task #418: carve-first-only owner classification of one
+/// [`AllocCore::try_carve_batch`] attempt (small Copy enum; only under
+/// `carve-first` — feature-off builds keep the old `Result<usize, ()>`
+/// return via `CarveBatchResult`). `Served(n)` is the carved prefix.
+/// `NoRoom` covers the empty-`out` / no-room-for-even-one-block head —
+/// nothing mutated, the clean capacity miss. `PrepareRefused` is the
+/// issue-run prepare refusal (the old `Err(())`, possibly a partial
+/// prepare — never re-run). `CommitMiss` is a room-present recommit /
+/// grow-commit (commit-charge) `Ok(0)`. The owner path maps `CommitMiss`:
+/// Stage-0 → `PreparedCommitMiss`, tagged refill → `ResourceFailure`
+/// (defined stop); the legacy `carve_batch` wrapper maps every
+/// non-`Served` outcome to 0.
+#[cfg(feature = "carve-first")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(in crate::alloc_core) enum CarveBatchOutcome {
+    Served(usize),
+    NoRoom,
+    PrepareRefused,
+    CommitMiss,
+}
+
+/// `try_carve_batch`'s return shape: the enum above under `carve-first`,
+/// the original `Result<usize, ()>` in every other build (type alias —
+/// zero runtime difference).
+#[cfg(feature = "carve-first")]
+pub(in crate::alloc_core) type CarveBatchResult = CarveBatchOutcome;
+#[cfg(not(feature = "carve-first"))]
+pub(in crate::alloc_core) type CarveBatchResult = Result<usize, ()>;
+
+/// Dual-shape constructors for [`AllocCore::try_carve_batch`] (task #418):
+/// one body, cfg-selected return representation; all `#[inline(always)]`, so the
+/// feature-off expansions are exactly the old `Ok(n)`/`Err(())`/`Ok(0)`
+/// expressions — no new discriminant branch in any build.
+#[cfg(feature = "carve-first")]
+#[inline(always)]
+pub(in crate::alloc_core) fn cb_served(n: usize) -> CarveBatchOutcome {
+    CarveBatchOutcome::Served(n)
+}
+#[cfg(not(feature = "carve-first"))]
+#[inline(always)]
+pub(in crate::alloc_core) fn cb_served(n: usize) -> Result<usize, ()> {
+    Ok(n)
+}
+#[cfg(feature = "carve-first")]
+#[inline(always)]
+pub(in crate::alloc_core) fn cb_no_room() -> CarveBatchOutcome {
+    CarveBatchOutcome::NoRoom
+}
+#[cfg(not(feature = "carve-first"))]
+#[inline(always)]
+pub(in crate::alloc_core) fn cb_no_room() -> Result<usize, ()> {
+    Ok(0)
+}
+#[cfg(feature = "carve-first")]
+#[inline(always)]
+pub(in crate::alloc_core) fn cb_prepare_refused() -> CarveBatchOutcome {
+    CarveBatchOutcome::PrepareRefused
+}
+#[cfg(not(feature = "carve-first"))]
+#[inline(always)]
+pub(in crate::alloc_core) fn cb_prepare_refused() -> Result<usize, ()> {
+    Err(())
+}
+#[cfg(feature = "carve-first")]
+#[inline(always)]
+#[allow(dead_code)] // used only under alloc-decommit / internals respectively
+pub(in crate::alloc_core) fn cb_commit_miss() -> CarveBatchOutcome {
+    CarveBatchOutcome::CommitMiss
+}
+#[cfg(not(feature = "carve-first"))]
+#[inline(always)]
+#[allow(dead_code)] // used only under alloc-decommit / internals respectively
+pub(in crate::alloc_core) fn cb_commit_miss() -> Result<usize, ()> {
+    Ok(0)
+}
+/// Legacy `carve_batch` compatibility tail: non-Served is 0 (the old
+/// `.unwrap_or(0)`); identity-on-Result feature-off.
+#[cfg(feature = "carve-first")]
+#[inline(always)]
+#[allow(dead_code)] // used only under alloc-decommit / internals respectively
+pub(in crate::alloc_core) fn cb_served_or_zero(outcome: CarveBatchOutcome) -> usize {
+    match outcome {
+        CarveBatchOutcome::Served(n) => n,
+        _ => 0,
+    }
+}
+#[cfg(not(feature = "carve-first"))]
+#[inline(always)]
+#[allow(dead_code)] // used only under alloc-decommit / internals respectively
+pub(in crate::alloc_core) fn cb_served_or_zero(outcome: Result<usize, ()>) -> usize {
+    outcome.unwrap_or(0)
+}
+
 impl AllocCore {
     // R6-T16: call sites compile only under feature-gated arms; internals
     // probes reach these directly.
@@ -104,9 +197,9 @@ impl AllocCore {
         // tag (which the untagged wrapper ignores) but NEVER alters control
         // flow — no early return before the reserve/retry, exactly the
         // pre-#388 path. With `true`, P419 §2 applies: a resource failure is
-        // a defined stop, so the room+`Ok(0)` probe returns immediately
-        // (before and after the fresh-segment reserve — no retry after a
-        // resource failure).
+        // a defined stop, so the owner-classified room-present
+        // `CommitMiss`/prepare refusal returns immediately (before and after
+        // the fresh-segment reserve — no retry after a resource failure).
     ) -> usize {
         // Task #388 (P336): default outcome — the legacy order running to
         // completion with nothing served is the clean capacity/exhaustion
@@ -301,6 +394,51 @@ impl AllocCore {
                     unsafe { crate::alloc_core::segment_header::SegmentMeta::new(self.small_cur) }
                         .payload_virgin_of()
                 });
+            #[cfg(feature = "carve-first")]
+            let n = match self.try_carve_batch(
+                class_idx,
+                block_size,
+                &mut out[filled..],
+                issue_state,
+            ) {
+                CarveBatchOutcome::Served(n) => n,
+                CarveBatchOutcome::PrepareRefused => {
+                    // Task #388 (P336): a prepare refusal is a resource failure
+                    // (sidecar/issue-run prepare — possibly a PARTIAL prepare
+                    // that must never be re-run), never a capacity miss; the
+                    // tagged outcome must prevent any retry. Task #420:
+                    // only a carve-first-selected attempt writes the tag.
+                    if carve_first_selected {
+                        *tag = CarveFirstOutcome::ResourceFailure;
+                    }
+
+                    return filled;
+                }
+                // Task #418: the owner classifies the old `Ok(0)` split, so
+                // no room probe is needed here. A room-present recommit /
+                // commit-charge failure is the tagged DEFINED STOP (P419 §2:
+                // no implicit retry — return immediately; do NOT fall through
+                // to `reserve_small_segment` + a second carve in the same
+                // refill); a no-room miss is the clean `CapacityMiss` tag.
+                // Task #420: with `carve_first_selected == false` the legacy
+                // loop shape is preserved — no tag write, and both outcomes
+                // fall through to the reserve/retry below exactly as before
+                // #388.
+                CarveBatchOutcome::CommitMiss => {
+                    if carve_first_selected {
+                        *tag = CarveFirstOutcome::ResourceFailure;
+                        return filled;
+                    }
+                    0
+                }
+                CarveBatchOutcome::NoRoom => {
+                    if carve_first_selected {
+                        *tag = CarveFirstOutcome::CapacityMiss;
+                    }
+                    0
+                }
+            };
+            #[cfg(not(feature = "carve-first"))]
             let n = match self.try_carve_batch(
                 class_idx,
                 block_size,
@@ -311,42 +449,10 @@ impl AllocCore {
                 Err(()) => {
                     // Task #388 (P336): an `Err(())` here is a resource failure
                     // (sidecar/issue-run prepare — for a carve, possibly a PARTIAL
-                    // prepare that must never be re-run), never a capacity miss; the
-                    // tagged outcome must prevent any retry. Task #420:
-                    // only a carve-first-selected attempt writes the tag.
-                    #[cfg(feature = "carve-first")]
-                    if carve_first_selected {
-                        *tag = CarveFirstOutcome::ResourceFailure;
-                    }
-
+                    // prepare that must never be re-run), never a capacity miss.
                     return filled;
                 }
             };
-            // Task #388 (P336): classify a zero carve. With room at the bump
-            // cursor, `try_carve_batch`'s `Ok(0)` can only be an honest
-            // recommit / commit-charge failure (resource failure); without
-            // room it is the expected clean capacity miss. A later successful
-            // fill overrides the tag (short success wins).
-            #[cfg(feature = "carve-first")]
-            if n == 0 && carve_first_selected {
-                if self.carve_first_room_probe(class_idx) {
-                    // P419 §2: resource failure is a DEFINED STOP — no
-                    // implicit retry, a partial prepare must never be
-                    // re-run. Return immediately; do NOT fall through to
-                    // `reserve_small_segment` + a second carve in the same
-                    // refill. (`filled == 0` here; a `filled > 0` prefix is
-                    // returned by the wrapper as a short success.)
-                    // Task #420: the defined stop applies ONLY to the
-                    // carve-first-selected attempt; with `carve_first_selected
-                    // == false` the legacy loop shape is preserved — no probe,
-                    // no tag write, and control falls through to the
-                    // reserve/retry below exactly as before #388.
-                    *tag = CarveFirstOutcome::ResourceFailure;
-                    return filled;
-                } else {
-                    *tag = CarveFirstOutcome::CapacityMiss;
-                }
-            }
             if n != 0 {
                 #[cfg(feature = "virgin-zero-skip")]
                 if let (Some(mask), Some(true)) = (virgin_out.as_deref_mut(), cur_virgin) {
@@ -372,6 +478,51 @@ impl AllocCore {
                             }
                             .payload_virgin_of()
                         });
+                    #[cfg(feature = "carve-first")]
+                    let n = match self.try_carve_batch(
+                        class_idx,
+                        block_size,
+                        &mut out[filled..],
+                        issue_state,
+                    ) {
+                        CarveBatchOutcome::Served(n) => n,
+                        CarveBatchOutcome::PrepareRefused => {
+                            // Task #388 (P336): a prepare refusal is a resource
+                            // failure (sidecar/issue-run prepare — possibly a
+                            // PARTIAL prepare that must never be re-run), never
+                            // a capacity miss; the tagged outcome must prevent
+                            // any retry. Task #420: only a carve-first-selected
+                            // attempt writes the tag.
+                            if carve_first_selected {
+                                *tag = CarveFirstOutcome::ResourceFailure;
+                            }
+
+                            return filled;
+                        }
+                        // Task #418: owner classification as at the
+                        // pre-reserve site — a room-present recommit /
+                        // commit-charge failure is the tagged DEFINED STOP
+                        // (return immediately instead of continuing the
+                        // refill loop); a no-room miss is the clean
+                        // `CapacityMiss` tag. `carve_first_selected == false`
+                        // runs no stop and writes no tag, falling through to
+                        // the legacy fresh-segment `break` below,
+                        // byte-identical control flow.
+                        CarveBatchOutcome::CommitMiss => {
+                            if carve_first_selected {
+                                *tag = CarveFirstOutcome::ResourceFailure;
+                                return filled;
+                            }
+                            0
+                        }
+                        CarveBatchOutcome::NoRoom => {
+                            if carve_first_selected {
+                                *tag = CarveFirstOutcome::CapacityMiss;
+                            }
+                            0
+                        }
+                    };
+                    #[cfg(not(feature = "carve-first"))]
                     let n = match self.try_carve_batch(
                         class_idx,
                         block_size,
@@ -382,41 +533,10 @@ impl AllocCore {
                         Err(()) => {
                             // Task #388 (P336): an `Err(())` here is a resource failure
                             // (sidecar/issue-run prepare — for a carve, possibly a PARTIAL
-                            // prepare that must never be re-run), never a capacity miss; the
-                            // tagged outcome must prevent any retry.
-                            #[cfg(feature = "carve-first")]
-                            if carve_first_selected {
-                                *tag = CarveFirstOutcome::ResourceFailure;
-                            }
-
+                            // prepare that must never be re-run), never a capacity miss.
                             return filled;
                         }
                     };
-                    // Task #388 (P336): classify a zero carve. With room at the bump
-                    // cursor, `try_carve_batch`'s `Ok(0)` can only be an honest
-                    // recommit / commit-charge failure (resource failure); without
-                    // room it is the expected clean capacity miss. A later successful
-                    // fill overrides the tag (short success wins).
-                    #[cfg(feature = "carve-first")]
-                    if n == 0 && carve_first_selected {
-                        if self.carve_first_room_probe(class_idx) {
-                            // P419 §2: resource failure is a DEFINED STOP —
-                            // no implicit retry, a partial prepare must
-                            // never be re-run. Return immediately instead
-                            // of continuing the refill loop.
-                            // Task #420: same selected-gating as the
-                            // pre-reserve probe — `carve_first_selected`
-                            // stops here (no retry after a resource
-                            // failure); `false` runs no probe and writes
-                            // no tag, falling through to the legacy
-                            // fresh-segment `break` below, byte-identical
-                            // control flow.
-                            *tag = CarveFirstOutcome::ResourceFailure;
-                            return filled;
-                        } else {
-                            *tag = CarveFirstOutcome::CapacityMiss;
-                        }
-                    }
                     if n != 0 {
                         #[cfg(feature = "virgin-zero-skip")]
                         if let (Some(mask), Some(true)) = (virgin_out.as_deref_mut(), fresh_virgin)

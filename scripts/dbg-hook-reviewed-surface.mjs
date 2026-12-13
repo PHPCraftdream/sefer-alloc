@@ -11,6 +11,10 @@ export const PURE_OBSERVERS = [
   // P461/task #410: cumulative per-thread TLS Cell snapshot [diverted, replayed,
   // overflow, replay_failed]; no pointer, no mutation.
   "src/global/exact_object/flush_ablate_diag.rs::dbg_flush_ablation_take_state",
+  // P428/task #413: safe read-only byte-size readback of the calling thread's
+  // arm-time flush-ablation buffer (capacity * entry size via a RefCell borrow of
+  // the thread's own TLS state); no pointer, no mutation, no env, no allocation.
+  "src/global/exact_object/flush_ablate_diag.rs::dbg_flush_ablation_buffer_bytes",
   // P422/task #391: process-wide Relaxed load of the IdleRelease attempted-release
   // counter; internals+bench-internals+alloc-decommit+idle-feature gated, no
   // pointer, no mutation.
@@ -434,6 +438,12 @@ export const SAFE_MUTATORS = [
   [
     "crates/core/sefer-alloc-core/src/alloc_core/config/reservation_hooks.rs::dbg_set_inject_large_register_fail",
     "sets a plain AtomicBool test-injection flag only; the fresh-path Large registration reports failure, the already-handled production table-full result; the reservation is released through the terminal funnel (J13b)"
+  ],
+  // Card 302 (task #423 test work): scalar-only steering of the bounded
+  // Large-ingress hot cursor.
+  [
+    "crates/core/sefer-registry/src/registry/heap_core/diag/carve_first_state_oracle.rs::dbg_set_large_hot_cursor",
+    "stores one usize into the advisory `large_hot_cursor` scan hint only; the bounded drain consumer (AllocCore::drain_large_sidecar_ingress_hot_bounded) clamps it (`*cursor >= end` -> 0) and advances it itself, so any value (including out-of-range) only re-orders which live Large routes the next bounded probe inspects first — slot selection and retirement still go through table.next_active + retire_large_route's claim/abort route protocol; no pointer parameter, no unsafe, no allocator metadata write; the full rescue drain is cursor-independent"
   ]
 ];
 

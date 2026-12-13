@@ -58,9 +58,21 @@ use prof::Prof;
 /// Task #366 realloc-observability helpers (see module docs in realloc_diag.rs).
 #[path = "realloc_diag.rs"]
 mod realloc_diag;
+
+/// P428/task-#414 targeted free-window marker setup (structure-limit split
+/// from `enabled.rs`); verbatim transfer, see the module docs there.
+#[path = "p428_targeted.rs"]
+mod p428_targeted;
+
 /// Task #371 P371 slow-path diagnostic helpers (see slow_path_diag.rs).
 #[path = "slow_path_diag.rs"]
 mod slow_path_diag;
+
+/// P428 window-split / order-ID digest state (structure-limit split from
+/// `slow_path_diag.rs`); re-exported through `slow_path_diag`.
+#[cfg(feature = "bench-internals")]
+#[path = "window_split.rs"]
+mod window_split;
 
 /// P422/task #391 G1 idle measurement protocol (large_dense + fixed pause
 /// + ONE Large op, three checkpoints, fail-closed AdviceCapture cause-tag
@@ -326,57 +338,26 @@ pub(super) fn run_main() {
     match a[1].as_str() {
         // Task #401: `grow64` routes through the free-window Callgrind marker
         // (targeted diagnostic builds only; `grow1k` below passes `false`).
-        "grow64" => scenarios::grow_fixed(&mut run, 64, GIB * scale, true),
-        "grow1k" => scenarios::grow_fixed(&mut run, 1024, GIB * scale, false),
+        "grow64" => {
+            // P467 fix: the ID vector is created ONLY under the targeted
+            // diag runtime gate; see `p428_targeted::target_ids` (the
+            // `Option` is reborrowed via `as_mut`, never moved).
+            let mut p428_ids = p428_targeted::target_ids();
+            scenarios::grow_fixed(&mut run, 64, GIB * scale, true, p428_ids.as_mut());
+        }
+        "grow1k" => {
+            // Untargeted scenario: NO ID vector (never allocated, no pushes).
+            scenarios::grow_fixed(&mut run, 1024, GIB * scale, false, None);
+        }
         "growmix" => {
-            let mut v = Vec::new();
-            scenarios::grow_mix(&mut run, &mut r, GIB * scale, &mut v);
-            // Task #401: targeted free-window Callgrind diagnostic — the
-            // marker wraps EXACTLY the interval just after `fill_complete`
-            // (marked inside `grow_mix` above) up to (excluding) the P421
-            // end hook `free_complete`, which runs as the FIRST action after
-            // the marker returns, outside collection and BEFORE the
-            // post-marker counter snapshot: shuffle, then the `free_all`
-            // workload teardown. Counter snapshots sit strictly OUTSIDE the
-            // marker call. Untargeted builds (gate
-            // false) keep the exact original direct calls below.
-            if slow_path_diag::callgrind_free_gate() {
-                let pre = slow_path_diag::free_interval_begin(arm);
-                // P461 (task #410): arm the flush-ablation window BEFORE the marker; capacity = `v.len()` + fixed slack (`slow_path_diag`).
-                #[cfg(feature = "bench-internals")]
-                let _ = slow_path_diag::flush_ablate_begin(
-                    arm,
-                    v.len() + slow_path_diag::FLUSH_ABLATE_CAP_SLACK,
-                );
-                // P461: `free_window_ns` times ONLY the marker body — the
-                // P421 hook and the counter snapshots below stay OUTSIDE.
-                #[cfg(feature = "bench-internals")]
-                let p461_t0 = slow_path_diag::flush_ablate_time_start();
-                scenarios::callgrind_free_growmix_interval(&mut run, &mut r, &mut v);
-                #[cfg(feature = "bench-internals")]
-                slow_path_diag::flush_ablate_time_stop(p461_t0);
-                // P421 END boundary hook runs as the FIRST action after the
-                // marker returns (outside Callgrind collection), BEFORE the
-                // post-marker counter snapshot below; label unchanged.
-                if phase_diag::PHASE_DIAG {
-                    phase_diag::mark_free_complete();
-                }
-                // Post-marker counter snapshot (outside the marker; after the
-                // P421 END mark, which performs no allocator activity for the
-                // counters).
-                slow_path_diag::free_interval_end(arm, &pre);
-                // P461: `free_window_ns` was closed immediately after the
-                // marker above; the diverted-flush replay runs strictly
-                // post-timer in `flush_ablation_json`.
-            } else {
-                scenarios::shuffle(&mut r, &mut v);
-                scenarios::free_all(&mut run, v);
-            }
+            // Task #401/P428: ID-vector collection plus the targeted
+            // free-window marker; body moved verbatim (see p428_targeted.rs).
+            p428_targeted::growmix_marker(&mut run, &mut r, arm, GIB * scale);
         }
         "regrow" => {
             let half = GIB * scale / 2.0;
             let mut v = Vec::new();
-            scenarios::grow_mix(&mut run, &mut r, half, &mut v);
+            scenarios::grow_mix(&mut run, &mut r, half, &mut v, &mut None);
             let mut keep = Vec::with_capacity(v.len());
             for (i, b) in v.into_iter().enumerate() {
                 if i % 2 == 1 {
@@ -402,7 +383,7 @@ pub(super) fn run_main() {
                     partial_pool = SEFER.dbg_current_pooled_count();
                 }
             }
-            scenarios::grow_mix(&mut run, &mut r, half, &mut keep);
+            scenarios::grow_mix(&mut run, &mut r, half, &mut keep, &mut None);
             scenarios::free_all(&mut run, keep);
         }
         // The pre-existing `large` body moved to scenarios.rs (duplicated into

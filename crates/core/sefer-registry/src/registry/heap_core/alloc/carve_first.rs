@@ -103,8 +103,105 @@ use crate::registry::carve_first_flag;
 use crate::registry::heap_core::state::tcache::FREE_PARK_CAP;
 use crate::registry::heap_core::HeapCore;
 
+/// Static plain/virgin tail dispatch for the carve-first outcome decision
+/// (task #418): the plain/virgin difference is ONLY the threaded virgin mask
+/// and the corresponding finish — no dyn, static monomorphized dispatch.
+trait CarveFirstTail {
+    type Out;
+    fn serve(heap: &mut HeapCore, c: usize, n: usize, mask: u16) -> Self::Out;
+    fn rollback() -> Self::Out;
+}
+
+struct CarveFirstTailPlain;
+#[cfg(feature = "virgin-zero-skip")]
+struct CarveFirstTailVirgin;
+
+impl CarveFirstTail for CarveFirstTailPlain {
+    type Out = *mut u8;
+    #[inline(always)]
+    fn serve(heap: &mut HeapCore, c: usize, n: usize, _mask: u16) -> *mut u8 {
+        heap.finish_magazine_refill(c, n)
+    }
+    #[inline(always)]
+    fn rollback() -> *mut u8 {
+        ::core::ptr::null_mut()
+    }
+}
+
+#[cfg(feature = "virgin-zero-skip")]
+impl CarveFirstTail for CarveFirstTailVirgin {
+    type Out = (*mut u8, bool);
+    #[inline(always)]
+    fn serve(heap: &mut HeapCore, c: usize, n: usize, mask: u16) -> (*mut u8, bool) {
+        heap.finish_magazine_refill_virgin_mask(c, n, mask)
+    }
+    #[inline(always)]
+    fn rollback() -> (*mut u8, bool) {
+        (::core::ptr::null_mut(), false)
+    }
+}
+
 #[cfg(all(feature = "alloc-global", feature = "fastbin", feature = "carve-first"))]
 impl HeapCore {
+    /// The ONE outcome decision shared by every carve-first match (task
+    /// #418, collapsing the four plain/virgin Stage-0 and legacy-tail
+    /// matches), statically specialized per call shape: `STAGE0` notes the
+    /// issue count and folds `PreparedCommitMiss` into the clean-miss
+    /// fallback; `RETRY` (the single §1.4 retry) treats every non-Served
+    /// outcome as the same final rollback. `Ok` is a terminal value;
+    /// `Err(())` is the clean-miss continue — the §1.4 predicate at the
+    /// legacy-tail caller, the fallback-counter + legacy-tail route at the
+    /// Stage-0 caller. `#[inline(always)]`: every call site is a `#[cold]`
+    /// `#[inline(never)]` entry point, so each monomorphized decision folds
+    /// fully into its caller — no added call or branch in the hot HIT path.
+    #[inline(always)]
+    fn carve_first_outcome_tail<T: CarveFirstTail, const STAGE0: bool, const RETRY: bool>(
+        &mut self,
+        outcome: CarveFirstOutcome,
+        c: usize,
+        mask: u16,
+    ) -> Result<T::Out, ()> {
+        match outcome {
+            CarveFirstOutcome::Served(n) => {
+                if STAGE0 {
+                    carve_first_flag::note_issue(n);
+                }
+                Ok(T::serve(self, c, n, mask))
+            }
+            CarveFirstOutcome::ResourceFailure => {
+                // Rollback: no blocks, NO legacy re-run, NO implicit second
+                // refill (possibly-partial prepare / honest OOM is not
+                // proven retry-idempotent).
+                carve_first_flag::note_rollback();
+                Ok(T::rollback())
+            }
+            CarveFirstOutcome::PreparedCommitMiss => {
+                if STAGE0 {
+                    // Clean fall-through (task #406: rides the SAME single
+                    // fallback counter and legacy tail as a CapacityMiss —
+                    // never a rollback at Stage 0).
+                    Err(())
+                } else {
+                    // Defensive (task #406): the tagged legacy refill itself
+                    // never produces `PreparedCommitMiss` today, but if it
+                    // ever surfaces here it must be a final stop/rollback —
+                    // NEVER a rescue or a §1.4 retry.
+                    carve_first_flag::note_rollback();
+                    Ok(T::rollback())
+                }
+            }
+            CarveFirstOutcome::CapacityMiss => {
+                if RETRY {
+                    // A capacity miss on the retry is a final miss; no
+                    // second retry exists.
+                    carve_first_flag::note_rollback();
+                    Ok(T::rollback())
+                } else {
+                    Err(())
+                }
+            }
+        }
+    }
     /// Carve-first plain MAG refill (task #388): the selection target of
     /// `refill_magazine_slow` when the runtime bool is true. Depot reload has
     /// already been tried by the caller; this helper is the pre-discovery
@@ -164,28 +261,11 @@ impl HeapCore {
                 )
             }
         };
-        match outcome {
-            CarveFirstOutcome::Served(n) => {
-                carve_first_flag::note_issue(n);
-                // Short success: the same mark/count tail the ordinary
-                // refill uses for its served prefix.
-                self.finish_magazine_refill(c, n)
-            }
-            CarveFirstOutcome::ResourceFailure => {
-                // Rollback: no blocks, NO legacy re-run, NO implicit second
-                // refill (possibly-partial prepare / honest OOM is not
-                // proven retry-idempotent).
-                carve_first_flag::note_rollback();
-                ::core::ptr::null_mut()
-            }
-            CarveFirstOutcome::PreparedCommitMiss | CarveFirstOutcome::CapacityMiss => {
-                // Clean fall-through (task #406: a PreparedCommitMiss — a
-                // commit-charge `Ok(0)` with room present, nothing carved
-                // or mutated — rides the SAME single existing fallback
-                // counter and legacy tail as a CapacityMiss; it is NOT a
-                // rollback at Stage 0): the ordinary legacy free-before-bump
-                // refill under the exact §1.4 retry predicate (see
-                // `refill_magazine_slow_legacy_tail`).
+        // Stage 0 decision (task #418): the outcome match is the shared,
+        // statically specialized `carve_first_outcome_tail` below.
+        match self.carve_first_outcome_tail::<CarveFirstTailPlain, true, false>(outcome, c, 0) {
+            Ok(ptr) => ptr,
+            Err(()) => {
                 carve_first_flag::note_rescue_fallback();
                 self.refill_magazine_slow_legacy_tail(c)
             }
@@ -243,21 +323,13 @@ impl HeapCore {
                     .refill_class_bump_state_tagged(c, &mut cur.slots[0..want], StateByte::MAG)
             }
         };
-        match outcome {
-            CarveFirstOutcome::Served(n) => return self.finish_magazine_refill(c, n),
-            CarveFirstOutcome::ResourceFailure => {
-                carve_first_flag::note_rollback();
-                return ::core::ptr::null_mut();
-            }
-            // Defensive (task #406): the tagged legacy refill itself never
-            // produces `PreparedCommitMiss` today, but if it ever surfaces
-            // here it must be a final stop/rollback — NEVER a rescue or a
-            // §1.4 retry.
-            CarveFirstOutcome::PreparedCommitMiss => {
-                carve_first_flag::note_rollback();
-                return ::core::ptr::null_mut();
-            }
-            CarveFirstOutcome::CapacityMiss => {}
+        // First-refill decision (task #418): the shared statically
+        // specialized `carve_first_outcome_tail`; `Err(())` (a clean
+        // `CapacityMiss` only) falls into the §1.4 predicate below.
+        if let Ok(ptr) =
+            self.carve_first_outcome_tail::<CarveFirstTailPlain, false, false>(outcome, c, 0)
+        {
+            return ptr;
         }
         // §1.4 predicate: rescue drain progress, zero prefix, one retry.
         let progress = self.drain_large_sidecar_ingress_rescue();
@@ -280,22 +352,12 @@ impl HeapCore {
                     .refill_class_bump_state_tagged(c, &mut cur.slots[0..want], StateByte::MAG)
             }
         };
-        match retry {
-            CarveFirstOutcome::Served(n) => self.finish_magazine_refill(c, n),
-            // A capacity miss on the retry is a final miss; a resource
-            // failure rolls back — this is the outcome the tagged loop
-            // actually yields today for a persistent commit/recommit
-            // `Ok(0)` (the room-present stop, see the module doc); a
-            // `PreparedCommitMiss` is treated DEFENSIVELY as the same final
-            // stop/rollback (task #406 — never generated by the tagged
-            // wrapper today, never a rescue, and no second retry exists).
-            // Exhaustive: every non-Served outcome stops here.
-            CarveFirstOutcome::PreparedCommitMiss
-            | CarveFirstOutcome::CapacityMiss
-            | CarveFirstOutcome::ResourceFailure => {
-                carve_first_flag::note_rollback();
-                ::core::ptr::null_mut()
-            }
+        // Retry decision (task #418): the shared statically specialized
+        // `carve_first_outcome_tail`; with `RETRY` every non-Served outcome
+        // is already the same final rollback, so `Err(())` is unreachable.
+        match self.carve_first_outcome_tail::<CarveFirstTailPlain, false, true>(retry, c, 0) {
+            Ok(ptr) => ptr,
+            Err(()) => ::core::ptr::null_mut(),
         }
     }
 
@@ -349,22 +411,15 @@ impl HeapCore {
                 )
             }
         };
-        match outcome {
-            CarveFirstOutcome::Served(n) => {
-                carve_first_flag::note_issue(n);
-                self.finish_magazine_refill_virgin_mask(c, n, virgin_mask)
-            }
-            CarveFirstOutcome::ResourceFailure => {
-                // Rollback: NO legacy re-run, NO implicit second refill.
-                carve_first_flag::note_rollback();
-                (::core::ptr::null_mut(), false)
-            }
-            CarveFirstOutcome::PreparedCommitMiss | CarveFirstOutcome::CapacityMiss => {
-                // Clean miss (task #406: a PreparedCommitMiss rides the
-                // SAME single fallback counter and legacy virgin tail as a
-                // clean miss — never a Stage-0 rollback): the ordinary
-                // legacy virgin-tracking refill under the exact §1.4
-                // predicate.
+        // Stage 0 decision (task #418): the shared statically specialized
+        // `carve_first_outcome_tail` (virgin mask threaded to the finish).
+        match self.carve_first_outcome_tail::<CarveFirstTailVirgin, true, false>(
+            outcome,
+            c,
+            virgin_mask,
+        ) {
+            Ok(pair) => pair,
+            Err(()) => {
                 carve_first_flag::note_rescue_fallback();
                 self.refill_magazine_slow_legacy_tail_virgin(c)
             }
@@ -405,20 +460,15 @@ impl HeapCore {
                 )
             }
         };
-        match outcome {
-            CarveFirstOutcome::Served(n) => {
-                return self.finish_magazine_refill_virgin_mask(c, n, virgin_mask);
-            }
-            CarveFirstOutcome::ResourceFailure => {
-                carve_first_flag::note_rollback();
-                return (::core::ptr::null_mut(), false);
-            }
-            // Defensive (task #406): final stop/rollback, never a rescue.
-            CarveFirstOutcome::PreparedCommitMiss => {
-                carve_first_flag::note_rollback();
-                return (::core::ptr::null_mut(), false);
-            }
-            CarveFirstOutcome::CapacityMiss => {}
+        // First-refill decision (task #418): the shared statically
+        // specialized `carve_first_outcome_tail`; `Err(())` (a clean
+        // `CapacityMiss` only) falls into the §1.4 predicate below.
+        if let Ok(pair) = self.carve_first_outcome_tail::<CarveFirstTailVirgin, false, false>(
+            outcome,
+            c,
+            virgin_mask,
+        ) {
+            return pair;
         }
         // §1.4 predicate: rescue drain progress, zero prefix, one retry.
         let progress = self.drain_large_sidecar_ingress_rescue();
@@ -446,19 +496,16 @@ impl HeapCore {
                 )
             }
         };
-        match retry {
-            CarveFirstOutcome::Served(n) => {
-                self.finish_magazine_refill_virgin_mask(c, n, virgin_mask)
-            }
-            // Exhaustive (task #406): every non-Served outcome — including
-            // a defensively-handled `PreparedCommitMiss` — is a final
-            // stop/rollback, never a rescue and never a second retry.
-            CarveFirstOutcome::PreparedCommitMiss
-            | CarveFirstOutcome::CapacityMiss
-            | CarveFirstOutcome::ResourceFailure => {
-                carve_first_flag::note_rollback();
-                (::core::ptr::null_mut(), false)
-            }
+        // Retry decision (task #418): the shared statically specialized
+        // `carve_first_outcome_tail`; with `RETRY` every non-Served outcome
+        // is already the same final rollback, so `Err(())` is unreachable.
+        match self.carve_first_outcome_tail::<CarveFirstTailVirgin, false, true>(
+            retry,
+            c,
+            virgin_mask,
+        ) {
+            Ok(pair) => pair,
+            Err(()) => (::core::ptr::null_mut(), false),
         }
     }
 
