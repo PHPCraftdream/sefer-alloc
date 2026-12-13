@@ -102,18 +102,19 @@ proptest! {
         prop_assert_eq!(region.shard_count(), n_shards);
         prop_assert!(region.is_empty());
 
-        // Deterministic multi-shard coverage from a SINGLE thread: we reset
-        // the TLS shard binding before each insert so the round-robin advances
-        // and successive inserts claim shards 0,1,2,...,n-1,0,1,... in order.
-        // This is the only way to drive multiple shards from one thread (the
-        // router caches its binding per thread otherwise).
+        // Deterministic multi-shard coverage from a SINGLE thread: the router
+        // RECOVERS an already-held claim on a cache miss, so a TLS reset alone
+        // would re-route every insert to the same shard. An explicit `bind`
+        // overrides the routing instead (a thread may hold several shard
+        // bindings, and bind records its request even when the token CAS
+        // loses to this thread's own earlier claim).
         let mut expected_next_shard: u16 = 0;
 
         for op in ops {
             match op {
                 Op::InsertInto(_shard_hint, v) => {
-                    // Force the router to claim a fresh shard this insert.
-                    ShardedRegion::<Payload>::_reset_my_shard_binding_for_tests();
+                    // Route this insert to the expected shard explicitly.
+                    assert!(region.bind_current_thread_to_shard(expected_next_shard));
                     let p = Payload { id: v, drops: Arc::clone(&drops) };
                     total_constructed += 1;
                     match region.insert(p) {
@@ -122,7 +123,7 @@ proptest! {
                             prop_assert_eq!(
                                 h.shard(),
                                 expected_next_shard,
-                                "round-robin must claim shards in order after a TLS reset"
+                                "explicit bind must route to the requested shard"
                             );
                             // I1: a fresh handle resolves to its value through
                             // the shard router (which uses h.shard()).
@@ -395,17 +396,41 @@ fn worker(tid: usize, region: &ShardedRegion<Tagged>) -> usize {
 fn router_uses_handle_shard_and_handles_from_distinct_shards_are_distinct() {
     let region = ShardedRegion::<u64>::with_shards(3, 8);
 
-    // Claim shard 0 and shard 1 in turn (reset TLS binding between inserts so
-    // the round-robin advances from this single thread).
+    // First insert claims shard 0.
     let h0 = region.insert(111).expect("insert into shard 0");
     assert_eq!(
         h0.shard(),
         0,
         "first insert from this thread claims shard 0"
     );
+    // #425: clearing the TLS cache (diagnostics hook) must NOT cost the
+    // thread its shard — the cold path recovers the already-held exclusive
+    // shard-0 claim instead of claiming a second shard, and the claim count
+    // stays at exactly one.
     ShardedRegion::<u64>::_reset_my_shard_binding_for_tests();
+    let h0b = region.insert(333).expect("post-reset insert");
+    assert_eq!(
+        h0b.shard(),
+        0,
+        "after a TLS reset the router RECOVERS the held shard 0"
+    );
+    assert_eq!(
+        ShardedRegion::<u64>::_tls_claim_count_for_tests(),
+        1,
+        "recovery keeps exactly one exclusive claim for this region"
+    );
+    assert_eq!(region.get_cloned(h0b), Some(333));
+    assert!(region.remove(h0b), "remove the extra shard-0 value");
+    assert_eq!(region.get_cloned(h0b), None, "h0b removed");
+    // An explicit `bind` still permits separate-shard coverage (a thread may
+    // hold several shard bindings).
+    assert!(region.bind_current_thread_to_shard(1), "bind shard 1");
     let h1 = region.insert(222).expect("insert into shard 1");
-    assert_eq!(h1.shard(), 1, "after reset, next insert claims shard 1");
+    assert_eq!(
+        h1.shard(),
+        1,
+        "after the explicit bind, insert routes to shard 1"
+    );
 
     // Each handle resolves in its OWN shard via the router.
     assert_eq!(region.get_cloned(h0), Some(111));

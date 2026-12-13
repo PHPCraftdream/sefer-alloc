@@ -38,14 +38,21 @@
 //! The table holds at most `MAX_REMEMBERED_REGIONS` (8) entries per thread;
 //! when full, the OLDEST entry is evicted (FIFO) to admit a new region. A
 //! thread that drives more live regions than that loses the evicted region's
-//! cached binding: its next insert there re-runs the claim scan (a fresh
-//! exclusive claim if one is free, otherwise modulo sharing), and until then
-//! its removals in that region take the remote path. The evicted claim's
+//! cached binding: its next insert there RECOVERS the claim instead of
+//! claiming a second shard — before running the claim scan, the cold path
+//! checks the thread's [`ErasedGuard`] for an existing exclusive claim on
+//! THIS region's backing (compared by `Weak` pointer identity, no refcount
+//! traffic) and re-caches `(region_id, shard)` from it. Only a thread's own
+//! proven exclusive guard claims are recovered this way; a cache eviction
+//! alone proves nothing about ownership. (A thread that degraded to modulo
+//! sharing has no guard claim and stays modulo.) The evicted claim's
 //! `occupied` token is NOT released early — it stays held until thread exit
-//! (the [`ErasedGuard`]) — so such a thread may hold more than one shard of
-//! one region; this is a throughput loss, never a correctness one. Entries of
-//! dropped regions are never matched again (ids are not reused) and age out
-//! by the same FIFO eviction.
+//! (the [`ErasedGuard`]) — so recovery preserves the original shard instead
+//! of accumulating a second claim. Explicit
+//! [`bind_current_thread_to_shard`](ShardedRegion::bind_current_thread_to_shard)
+//! may still hold several shard claims per region: it is recorded
+//! unconditionally, bypassing recovery. Entries of dropped regions are never
+//! matched again (ids are not reused) and age out by the same FIFO eviction.
 //!
 //! ### Dead-region token retention (R13-02)
 //!
@@ -458,9 +465,14 @@ impl<T> ShardedRegion<T> {
     /// its id. Subsequent calls return the cached binding from TLS.
     ///
     /// **7b claim protocol:**
-    /// 1. Scan the `occupied` tokens for a FREE shard; atomically claim it via
+    /// 1. Recover: on a cache miss, look for an existing exclusive claim of
+    ///    THIS region's backing in the [`ErasedGuard`] (matched by `Weak`
+    ///    pointer identity against `Arc::as_ptr`, without touching refcounts)
+    ///    and re-cache its shard — a FIFO cache eviction must not cost the
+    ///    thread its already-held shard.
+    /// 2. Scan the `occupied` tokens for a FREE shard; atomically claim it via
     ///    `compare_exchange(false → true)`. The first free shard wins.
-    /// 2. If NO shard is free, fall back to modulo round-robin (graceful
+    /// 3. If NO shard is free, fall back to modulo round-robin (graceful
     ///    degradation: share a shard, still correct); no exclusive claim is
     ///    recorded — nothing to release on thread exit.
     ///
@@ -484,7 +496,11 @@ impl<T> ShardedRegion<T> {
         let router_intact =
             MY_SHARDS.try_with(|_| ()).is_ok() && ERASED_GUARD.try_with(|_| ()).is_ok();
         let mut claimed_exclusively: Option<u16> = None;
+        let mut recovered: Option<u16> = None;
         if router_intact {
+            // Run the cold-point dead-claim sweep FIRST — exactly as before
+            // recovery existed — so the recovery early return below cannot
+            // skip the Acquire death-hint access (R13-02/R14-02).
             ERASED_GUARD.with(|slot| {
                 let mut slot = slot.borrow_mut();
                 let guard = slot.get_or_insert_with(|| ErasedGuard {
@@ -492,6 +508,26 @@ impl<T> ShardedRegion<T> {
                     last_death_epoch_seen: TOKEN_BACKING_DEATHS.load(Ordering::Acquire),
                 });
                 prune_dead_claims(guard);
+                // Recover before the CAS scan: an already-held exclusive
+                // claim of THIS region's backing (e.g. its cache entry was
+                // FIFO-evicted) must be restored, not duplicated.
+                // `Weak::as_ptr` compares the allocation address without
+                // incrementing the weak count.
+                let want = Arc::as_ptr(&self.tokens);
+                if let Some(claim) = guard
+                    .claims
+                    .iter()
+                    .find(|claim| std::ptr::eq(Weak::as_ptr(&claim.tokens), want))
+                {
+                    let shard = claim.shard;
+                    // The claim is still exclusively held by this thread's
+                    // guard; re-cache it so the owner-removal fast path
+                    // matches again. `remember_shard` touches MY_SHARDS, a
+                    // different TLS cell, so the guard borrow stays held.
+                    remember_shard(self.id, shard);
+                    recovered = Some(shard);
+                    return;
+                }
                 // Claim and append before leaving the guard borrow.
                 // Held tokens cannot be won twice; Acquire pairs with exit Release.
                 for (i, occupied) in self.tokens.slots.iter().enumerate() {
@@ -509,6 +545,9 @@ impl<T> ShardedRegion<T> {
                     }
                 }
             });
+            if let Some(shard) = recovered {
+                return shard;
+            }
         }
         // 2. Graceful degradation: no free shard (or no intact router TLS) →
         //    modulo round-robin. The ticket is monotonic; modulo spreads
@@ -708,7 +747,11 @@ impl<T> ShardedRegion<T> {
     }
 
     /// Clears the calling thread's TLS shard bindings (for every region), so
-    /// its *next* [`insert`](Self::insert) in each region claims a fresh shard.
+    /// its *next* [`insert`](Self::insert) in each region re-resolves its
+    /// binding from scratch: if the thread still holds its own
+    /// [`ErasedGuard`] claim on that region, the cold path RECOVERS that
+    /// existing claim; only otherwise does it follow the cold-claim
+    /// scan/modulo path. No fresh shard is promised.
     ///
     /// **Diagnostics/testing only.** This does NOT release the previously
     /// claimed shard's `occupied` token (that happens on thread exit via the
