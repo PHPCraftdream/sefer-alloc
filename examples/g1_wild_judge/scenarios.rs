@@ -121,6 +121,11 @@ fn callgrind_free_grow64_interval(run: &mut Run, v: &[*mut u8], size: usize) {
     sample_smaps(run);
     for &p in v {
         run.free(p, size);
+        // P461 (task #410): record the requested free size for the marker
+        // free-order digest; no-op unless a P461 marker window is open and
+        // compiled out without `bench-internals`.
+        #[cfg(feature = "bench-internals")]
+        super::slow_path_diag::flush_diag_record_free_size(size);
     }
 }
 
@@ -142,7 +147,29 @@ pub(super) fn grow_fixed(run: &mut Run, size: usize, target: f64, callgrind_free
     // OUTSIDE the marker call; the marker body itself is counter-free.
     if callgrind_free_interval && super::slow_path_diag::callgrind_free_gate() {
         let pre = super::slow_path_diag::free_interval_begin(run.arm);
+        // P461 (task #410): open the marker-window flush diagnostic and arm
+        // the flush-ablation window strictly BEFORE the marker (the env
+        // decision was resolved at judge startup, and the arm-time buffer
+        // allocation + page touch happen here, outside the measured
+        // interval); while armed, the marker's owner-magazine flushes are
+        // diverted into the arm-time buffer and replayed post-timer (see
+        // `enabled.rs`). Capacity: `v.len()` (every freed block can enter a
+        // flush at most once — a flushed block lands in the substrate and
+        // cannot be flushed again without a re-alloc) plus the fixed slack
+        // for evictions of already-resident blocks.
+        #[cfg(feature = "bench-internals")]
+        let _ = super::slow_path_diag::flush_ablate_begin(
+            run.arm,
+            v.len() + super::slow_path_diag::FLUSH_ABLATE_CAP_SLACK,
+        );
+        // P461: `free_window_ns` times ONLY the marker body — start
+        // immediately before the call, stop immediately after it returns;
+        // the P421 hook and counter snapshots below stay OUTSIDE.
+        #[cfg(feature = "bench-internals")]
+        let p461_t0 = super::slow_path_diag::flush_ablate_time_start();
         callgrind_free_grow64_interval(run, &v, size);
+        #[cfg(feature = "bench-internals")]
+        super::slow_path_diag::flush_ablate_time_stop(p461_t0);
         // P421 END boundary hook runs as the FIRST action after the marker
         // returns (outside Callgrind collection), BEFORE the post-marker
         // counter snapshot below — the boundary label is unchanged and the
@@ -153,6 +180,9 @@ pub(super) fn grow_fixed(run: &mut Run, size: usize, target: f64, callgrind_free
         // Post-marker counter snapshot (outside the marker; after the P421
         // END mark, which performs no allocator activity for the counters).
         super::slow_path_diag::free_interval_end(run.arm, &pre);
+        // P461: `free_window_ns` was closed immediately after the marker
+        // above; the diverted-flush REPLAY happens strictly post-timer in
+        // `enabled.rs` (`flush_ablation_json`), never inside this interval.
         return;
     }
     // AO-1 path-activation oracle (`WJ_ORDER=1`, off in timed runs): the share of consecutive allocations whose address step is `+size`.
@@ -227,6 +257,10 @@ fn free_all_body(run: &mut Run, v: Blocks) {
     let n = v.len() as u64;
     for (p, s) in v {
         run.free(p, s);
+        // P461 (task #410): marker free-order digest (see `grow64` above);
+        // no-op unless a P461 marker window is open.
+        #[cfg(feature = "bench-internals")]
+        super::slow_path_diag::flush_diag_record_free_size(s);
     }
     run.teardown = false;
     if let (Some(f), Some(t)) = (run.prof.as_mut(), t) {

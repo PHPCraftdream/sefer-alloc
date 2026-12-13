@@ -162,6 +162,15 @@ pub(super) fn run_main() {
         "usage: g1_wild_judge <scenario> <sefer|sefer_pool|sefer_cache512m|sefer_cache1g|sefer_cache2g|sefer_carve0|sefer_carve1|sefer_idle1|sefer_cache1g_idle1|sefer_cache2g_idle1|mi|sys> <seed> [scale]"
     );
     let arm = arm::select_arm(&a[2]);
+    // P461 (task #410): resolve the process-once `WJ_FLUSH_ABLATE` decision
+    // ONCE at judge startup, under the diagnostic gate, strictly BEFORE the
+    // first workload allocation — never lazily at marker entry. Invalid
+    // values fail closed here (exit 2); absent/0 = OFF (real flush route),
+    // 1 = ON (diverted route, true flush replayed post-timer).
+    #[cfg(feature = "bench-internals")]
+    if slow_path_diag::callgrind_free_gate() {
+        slow_path_diag::flush_ablate_startup();
+    }
     // P422: idle-scenario gate + AdviceCapture arming BEFORE the scenario
     // (exit 2 before the workload/JSON on any unavailability or error).
     let idle_pre = idle_diag::begin(&a[1], arm);
@@ -333,7 +342,19 @@ pub(super) fn run_main() {
             // false) keep the exact original direct calls below.
             if slow_path_diag::callgrind_free_gate() {
                 let pre = slow_path_diag::free_interval_begin(arm);
+                // P461 (task #410): arm the flush-ablation window BEFORE the marker; capacity = `v.len()` + fixed slack (`slow_path_diag`).
+                #[cfg(feature = "bench-internals")]
+                let _ = slow_path_diag::flush_ablate_begin(
+                    arm,
+                    v.len() + slow_path_diag::FLUSH_ABLATE_CAP_SLACK,
+                );
+                // P461: `free_window_ns` times ONLY the marker body — the
+                // P421 hook and the counter snapshots below stay OUTSIDE.
+                #[cfg(feature = "bench-internals")]
+                let p461_t0 = slow_path_diag::flush_ablate_time_start();
                 scenarios::callgrind_free_growmix_interval(&mut run, &mut r, &mut v);
+                #[cfg(feature = "bench-internals")]
+                slow_path_diag::flush_ablate_time_stop(p461_t0);
                 // P421 END boundary hook runs as the FIRST action after the
                 // marker returns (outside Callgrind collection), BEFORE the
                 // post-marker counter snapshot below; label unchanged.
@@ -344,6 +365,9 @@ pub(super) fn run_main() {
                 // P421 END mark, which performs no allocator activity for the
                 // counters).
                 slow_path_diag::free_interval_end(arm, &pre);
+                // P461: `free_window_ns` was closed immediately after the
+                // marker above; the diverted-flush replay runs strictly
+                // post-timer in `flush_ablation_json`.
             } else {
                 scenarios::shuffle(&mut r, &mut v);
                 scenarios::free_all(&mut run, v);
@@ -725,6 +749,20 @@ pub(super) fn run_main() {
                 "{os},\"free_interval_counters\":{}",
                 slow_path_diag::free_interval_json()
             )
+        } else {
+            os
+        };
+    // P461 (task #410): `free_window_ns` (the timed marker interval, never
+    // the replay) plus the fail-closed flush-ablation report, for the two
+    // targeted free-window scenarios under the diagnostic gate. The
+    // diverted-flush REPLAY runs INSIDE `flush_ablation_json` — strictly
+    // AFTER the wall timer stopped above — so every timed region ends with
+    // the exact allocator state the un-ablated run would have. Appended
+    // keys only; every clean build keeps the field absent.
+    #[cfg(feature = "bench-internals")]
+    let os =
+        if slow_path_diag::callgrind_free_gate() && matches!(a[1].as_str(), "grow64" | "growmix") {
+            format!("{os},{}", slow_path_diag::flush_ablation_json(arm))
         } else {
             os
         };

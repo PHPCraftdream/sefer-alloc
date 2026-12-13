@@ -766,17 +766,59 @@ impl HeapCore {
                 Some(crate::alloc_core::os::segment_base_of_ptr(evicted)),
                 "evicted magazine block must map to its segment base"
             );
-            // SAFETY (R6-MS-3): `evicted` is a valid,
-            // currently-live small-class-`c` allocation owned by
-            // this heap's magazine (parked there by an earlier
-            // free; its state byte reads MAG) — freed exactly
-            // once here via a one-element batch, same guarantee
-            // as the overflow path's flush of resident slots
-            // below.
-            #[allow(unsafe_code)] // R6-MS-3: unsafe call into `AllocCore::flush_class`.
-            unsafe {
-                self.core
-                    .flush_class_internal(c, core::slice::from_ref(&evicted));
+            // ── P461 flush-ablation interception (bench-internals ONLY) ──
+            // While an ablation window is armed on this thread, this ONE-
+            // ELEMENT owner magazine flush is diverted into the arm-time
+            // diagnostic buffer (heap Vec, caller-passed capacity, allocated
+            // before the window opened) instead of reaching the substrate;
+            // the diverted block is replayed (original order,
+            // exactly once, same `flush_class_internal` call contract) by
+            // `end_window_and_replay` AFTER the caller's timing stopped.
+            // The window's divert may still answer `false` (buffer overflow
+            // fail-closed): the batch then really flushes HERE, at its
+            // original position, and the overflow is counted — no block is
+            // ever dropped or double-flushed. With `bench-internals` absent
+            // this whole preamble compiles out and the flush below is the
+            // byte-identical production call.
+            #[cfg(feature = "bench-internals")]
+            let flush_ablated = crate::registry::heap_core::diag::flush_ablate::ablate_active()
+                && crate::registry::heap_core::diag::flush_ablate::divert(
+                    c,
+                    core::slice::from_ref(&evicted),
+                    self,
+                );
+            #[cfg(feature = "bench-internals")]
+            if !flush_ablated {
+                // P461: window-local real-flush diagnostic (OFF route);
+                // no-op unless a marker diagnostic window is open.
+                crate::registry::heap_core::diag::flush_ablate::record_real_flush(c, 1);
+                // SAFETY (R6-MS-3): `evicted` is a valid,
+                // currently-live small-class-`c` allocation owned by
+                // this heap's magazine (parked there by an earlier
+                // free; its state byte reads MAG) — freed exactly
+                // once here via a one-element batch, same guarantee
+                // as the overflow path's flush of resident slots
+                // below.
+                #[allow(unsafe_code)] // R6-MS-3: unsafe call into `AllocCore::flush_class`.
+                unsafe {
+                    self.core
+                        .flush_class_internal(c, core::slice::from_ref(&evicted));
+                }
+            }
+            #[cfg(not(feature = "bench-internals"))]
+            {
+                // SAFETY (R6-MS-3): `evicted` is a valid,
+                // currently-live small-class-`c` allocation owned by
+                // this heap's magazine (parked there by an earlier
+                // free; its state byte reads MAG) — freed exactly
+                // once here via a one-element batch, same guarantee
+                // as the overflow path's flush of resident slots
+                // below.
+                #[allow(unsafe_code)] // R6-MS-3: unsafe call into `AllocCore::flush_class`.
+                unsafe {
+                    self.core
+                        .flush_class_internal(c, core::slice::from_ref(&evicted));
+                }
             }
             // The current block takes the evicted slot; `count`
             // is unchanged — the magazine still holds exactly
@@ -823,15 +865,48 @@ impl HeapCore {
         // clear pre-pass is gone — `flush_class` itself commits
         // the LIVE/MAG → FREE transition via the state byte.
         // Normal overflow: half-flush, then push.
-        // SAFETY (R6-MS-3): every slot in `slots[0..FLUSH_N]` is a
-        // valid live small-class-`c` allocation owned by this core's
-        // magazine (just freed into it under the alloc-xthread/fastbin
-        // path); each is returned to the substrate exactly once here.
-        #[allow(unsafe_code)] // R6-MS-3: unsafe call into `AllocCore::flush_class`.
-        unsafe {
-            self.core
-                .flush_class_internal(c, &self.tcache.classes[c].slots[0..FLUSH_N])
-        };
+        // ── P461 flush-ablation interception (bench-internals ONLY) ──
+        // Same contract as the R1-01 eviction site above: while an ablation
+        // window is armed, this HALF-FLUSH of the magazine's resident low
+        // half is diverted (the slice is COPIED into the arm-time buffer
+        // before the compaction below shifts the slots), replayed in
+        // original order exactly once post-timing; overflow answers `false`
+        // and really flushes here, fail-closed. Compiles out entirely
+        // without `bench-internals`.
+        #[cfg(feature = "bench-internals")]
+        let flush_ablated = crate::registry::heap_core::diag::flush_ablate::ablate_active()
+            && crate::registry::heap_core::diag::flush_ablate::divert(
+                c,
+                &self.tcache.classes[c].slots[0..FLUSH_N],
+                self,
+            );
+        #[cfg(feature = "bench-internals")]
+        if !flush_ablated {
+            // P461: window-local real-flush diagnostic (OFF route); see the
+            // eviction site above.
+            crate::registry::heap_core::diag::flush_ablate::record_real_flush(c, FLUSH_N);
+            // SAFETY (R6-MS-3): every slot in `slots[0..FLUSH_N]` is a
+            // valid live small-class-`c` allocation owned by this core's
+            // magazine (just freed into it under the alloc-xthread/fastbin
+            // path); each is returned to the substrate exactly once here.
+            #[allow(unsafe_code)] // R6-MS-3: unsafe call into `AllocCore::flush_class`.
+            unsafe {
+                self.core
+                    .flush_class_internal(c, &self.tcache.classes[c].slots[0..FLUSH_N])
+            };
+        }
+        #[cfg(not(feature = "bench-internals"))]
+        {
+            // SAFETY (R6-MS-3): every slot in `slots[0..FLUSH_N]` is a
+            // valid live small-class-`c` allocation owned by this core's
+            // magazine (just freed into it under the alloc-xthread/fastbin
+            // path); each is returned to the substrate exactly once here.
+            #[allow(unsafe_code)] // R6-MS-3: unsafe call into `AllocCore::flush_class`.
+            unsafe {
+                self.core
+                    .flush_class_internal(c, &self.tcache.classes[c].slots[0..FLUSH_N])
+            };
+        }
         // Compact: shift entries [FLUSH_N..CAP] down to [0..CAP-FLUSH_N].
         let remaining = TCACHE_CAP - FLUSH_N;
         for i in 0..remaining {
