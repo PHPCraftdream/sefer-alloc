@@ -13,7 +13,8 @@
 //! walks the free-drain → cursor → discovery order before any bump-carve. The
 //! carve-first prototype instead probes the CURRENT segment's bump cursor
 //! FIRST (before any sidecar discovery), and classifies the attempt into one
-//! of exactly three outcomes — the three distinguishable results a
+//! of exactly four outcomes (task #406 split the commit-charge `Ok(0)`
+//! arm into its own variant) — the distinguishable results a
 //! `try_carve_batch`-shaped attempt can produce:
 //!
 //! - [`CarveFirstOutcome::Served`] — the carve committed a non-empty prefix of
@@ -26,17 +27,33 @@
 //!   the ordinary free-drain → cursor → discovery walk (plus reserve + retry
 //!   carve) proceeds exactly as in the pre-#388 scalar path. The caller does
 //!   NOT rescue the carve directly; it simply resumes the standard refill.
-//! - [`CarveFirstOutcome::ResourceFailure`] — the room existed but the attempt
-//!   failed on a resource: the issue-run prepare failed (`try_carve_batch`'s
-//!   `Err(())` — possibly a partial prepare, so a retry is NOT proven
-//!   idempotent) or a recommit/commit-charge failure returned `Ok(0)` despite
-//!   available room. The caller must NOT trigger an implicit second refill.
+//! - [`CarveFirstOutcome::PreparedCommitMiss`] (task #406) — room existed
+//!   (the head check passed) and the carve run's issue-run prepare
+//!   succeeded, but the grow-commit / recommit (commit-charge) step returned
+//!   `Ok(0)`: nothing was carved or issued, and no block issue-state, class
+//!   code, mask, out slot, bump, live, head or frontier state was mutated.
+//!   Task #406 (verified against `try_carve_batch`): the "nothing mutated"
+//!   claim is NOT universal — under `small-segment-lazy-commit`
+//!   `try_carve_batch` clears the conservative `decommitted` flag
+//!   (`true → false`) BEFORE the failing `commit_pages`, so on the
+//!   commit-fault production path that flag may change (the eager
+//!   `try_recommit` failure arm is not injected by the test hook). Because
+//!   it carries NO partial-prepare hazard, the caller's fall-through to the
+//!   ordinary refill is safe without rollback, and the Stage-0 caller
+//!   routes it through the SAME one-existing-fallback-counter + legacy tail
+//!   as `CapacityMiss`.
+//! - [`CarveFirstOutcome::ResourceFailure`] — the room existed but the
+//!   attempt failed on a resource: the issue-run prepare failed
+//!   (`try_carve_batch`'s `Err(())` — possibly a partial prepare, so a retry
+//!   is NOT proven idempotent). The caller must NOT trigger an implicit
+//!   second refill.
 //!
 //! The classification is exact because the probe replicates
 //! `try_carve_batch`'s own head (room check) BEFORE calling it: with room
 //! guaranteed and `out` non-empty, an `Ok(0)` can only come from the
-//! recommit / grow-commit failure arms, and `Err(())` only from
-//! `prepare_range`.
+//! recommit / grow-commit failure arms (classified
+//! `PreparedCommitMiss`), and `Err(())` only from
+//! `prepare_range` (classified `ResourceFailure`).
 //!
 //! # No scalar path changes
 //!
@@ -59,8 +76,12 @@ use crate::alloc_core::size_classes::SizeClasses;
 /// Stage-0 outcome of one carve-first magazine-refill attempt (task #388).
 ///
 /// See the module doc for the exact predicate each variant carries. The
-/// three outcomes are the ONLY results the attempt can produce; the
-/// HeapCore-side outer helper maps them onto serve / rescue-retry / rollback.
+/// four outcomes are the ONLY results the attempt can produce; the
+/// HeapCore-side outer helper maps them onto serve / fallback+
+/// rescue-retry / rollback. Task #406 split the old commit-charge
+/// `Ok(0)` arm out of `ResourceFailure` into [`CarveFirstOutcome::
+/// PreparedCommitMiss`]; `Err(())` stays `ResourceFailure` and the
+/// empty-`out` / no-room cases stay `CapacityMiss`.
 #[cfg(feature = "carve-first")]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CarveFirstOutcome {
@@ -72,10 +93,30 @@ pub enum CarveFirstOutcome {
     /// previous refill order (free-drain → cursor → discovery), not a direct
     /// rescue of the carve attempt.
     CapacityMiss,
-    /// The attempt failed on a resource after room existed (issue-run
-    /// prepare failure — possibly a partial prepare — or a recommit /
-    /// commit-charge failure). The caller must prevent any retry.
+    /// The attempt failed on a resource after room existed: the issue-run
+    /// prepare refused (`try_carve_batch`'s `Err(())` — possibly a partial
+    /// prepare). The caller must prevent any retry. A bare commit-charge
+    /// `Ok(0)` is NOT this variant (see [`CarveFirstOutcome::
+    /// PreparedCommitMiss`]).
     ResourceFailure,
+    /// Task #406: room existed (the head check passed and `out` was
+    /// non-empty) and the carve ran, but the grow-commit / recommit
+    /// (commit-charge) step returned `Ok(0)`: NOTHING was carved, issued or
+    /// mutated — no block issue-state, class code, mask, `out` slot, bump,
+    /// live, head or committed-frontier change (the carve run's prepared
+    /// sidecar leaves are RETAINED, accepted state). CAVEAT (task #406,
+    /// verified against `try_carve_batch`): not universally "nothing
+    /// mutated" — under `small-segment-lazy-commit` the conservative
+    /// `decommitted` flag is cleared (`true → false`) BEFORE the failing
+    /// `commit_pages`, so on the commit-fault production path that flag may
+    /// change (the eager `try_recommit` failure arm is not injected by the
+    /// test hook). Unlike a prepare refusal this is NOT a partial-prepare
+    /// hazard: the caller's fallback to the ordinary refill is safe with no
+    /// rollback, and the Stage-0 caller routes it through the same single
+    /// fallback counter + legacy tail as `CapacityMiss`; tagged retry
+    /// matches treat it defensively as a final stop/rollback, never a
+    /// rescue.
+    PreparedCommitMiss,
 }
 
 #[cfg(feature = "carve-first")]
@@ -159,8 +200,9 @@ impl AllocCore {
             // `try_carve_batch`'s head uses. Nothing was mutated.
             return CarveFirstOutcome::CapacityMiss;
         }
-        // Room exists: from here the only results are Served(n) or a
-        // resource failure — exactly the Stage-0 contract.
+        // Room exists: from here the only results are Served(n),
+        // PreparedCommitMiss or a resource failure — exactly the Stage-0
+        // contract.
         //
         // SAFETY: `try_carve_batch` is a safe owner-root primitive: `self` is
         // the owning core, `small_cur` is table-registered and owned, and
@@ -170,9 +212,17 @@ impl AllocCore {
         let carved = self.try_carve_batch(class_idx, block_size, out, issue_state);
         match carved {
             // Room was guaranteed and `out` was non-empty, so `Ok(0)` can
-            // only be a recommit / grow-commit (commit-charge) failure — a
-            // resource failure, NOT a capacity miss. Nothing was carved.
-            Ok(0) => CarveFirstOutcome::ResourceFailure,
+            // only be a recommit / grow-commit (commit-charge) failure.
+            // Task #406: this is a DISTINCT `PreparedCommitMiss` — nothing
+            // was carved, issued or mutated (the carve run's prepared
+            // sidecar leaves are retained, accepted state) and it carries
+            // no partial-prepare hazard, so it is NOT the
+            // `ResourceFailure` rollback class. CAVEAT: under
+            // `small-segment-lazy-commit` the conservative `decommitted`
+            // flag may have been cleared (`true → false`) before the
+            // failing `commit_pages` — the caller's ordinary-refill
+            // fallback stays safe without rollback.
+            Ok(0) => CarveFirstOutcome::PreparedCommitMiss,
             // `prepare_range` refused: possibly a partial prepare, so the
             // "complete relevant chain" is NOT proven and a retry must be
             // prevented (resource failure).
@@ -208,8 +258,9 @@ impl AllocCore {
     /// `alloc_core_small_refill_impl.rs`. Replicates `try_carve_batch`'s own
     /// head check — "is there room for at least one `class_idx` block at the
     /// current bump cursor?" — WITHOUT mutating anything, so a zero carve can
-    /// be classified as a clean capacity miss (no room) versus a resource
-    /// failure (room existed but recommit/commit-charge failed).
+    /// be classified as a clean capacity miss (no room) versus a
+    /// prepared-commit miss (task #406: room existed but the recommit /
+    /// commit-charge step returned `Ok(0)`).
     ///
     /// Pure read; safe (the `SegmentMeta` read carries the same
     /// owner-root/header-liveness contract as `try_carve_batch`'s own head).

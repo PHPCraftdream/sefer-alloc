@@ -1880,7 +1880,7 @@ The full safety stack and the relationship between layers is documented in
 | `exact-object-proto` | `alloc-global + std` | Opt-in prototype (Ph1b): exact System object + out-of-object descriptor for narrow requests | off; **NOT in `production`**; `--all-features` pulls it | Prototype only, not promoted; not application API. |
 | `page-map-diag` | `alloc-core` | Diagnostic-only per-page class bookkeeping (`PageMap` write sites); the load-bearing test oracle for the §13 dealloc-layout-class regression gates | off; **NOT in `production`**; `--all-features` pulls it | Diagnostic/test-only, not application API. The `PageMap` bytes are unconditional in every build (layout never shifts); with it OFF the carve/reset hot paths save the class read/write and `dbg_page_map_class_for` is not meaningful. |
 | `virgin-zero-skip` | `alloc-decommit` | Skips `alloc_zeroed`'s explicit zero pass for genuinely first-touch ("virgin") small-carve blocks, which the OS already zero-fills; reused blocks are always zeroed explicitly as before | off; **NOT in `production`** (promotion is a separate, explicit decision); `--all-features` pulls it | Requires `alloc-decommit`; withheld unconditionally under miri; design-verified CONDITIONAL GO twice — the realised win is not re-measured in this README. |
-| `carve-first` | `alloc-global + alloc-decommit + fastbin` | Opt-in **carve-first small-segment magazine refill** prototype (task #388; P336/P419 design): on a MAG refill miss — and only there — the heap attempts a fresh bump-carve **before** draining free lists, selected by a process-level, first-config-wins `carve_first` bool published through the additive `SeferConfig` / `SeferAlloc::with_sefer_config` constructor (§ below). Ordinary magazine hits and scalar calls are never dispatched by the flag (no extra instruction or branch there). With the bool false, the enabled build's refill/retry behavior and count are exactly the pre-#388 default path; the only refill-path residue is one cold `carve_first_enabled()` branch per magazine-miss sibling (paid once at the refill miss) in carve-first-enabled builds. With the feature OFF the code is cfg-excluded, so there is nothing to branch on; no byte-identical `.text`/Ir claim is made for any configuration until the strict CI `ghost-zero-cost --require-ir` gate (without `--allow-declared-runtime`) has been run. Separately, on the fallback heap chain (feature on) each fallback allocation's `with_heap_config_carve` lookup calls `publish_carve_first`, whose already-settled cost is one Relaxed atomic load of the flag cell (bench-internals adds a second Relaxed load plus a compare and a possible Relaxed counter increment only on a conflicting explicit value; the unset first-settle runs the AcqRel/Relaxed CAS). | off; experimental, **NOT in `production`**; `--all-features` pulls it | Growth-with-few-frees workloads only, **after** reading the mandatory [carve-first warning](#carve-first-magazine-refill-carve-first-opt-in-experimental): P336 measured **+86.4 MiB peak RSS (×1.72)** on `wild` and `wild` **3–8% slower**; verify your own workload against both the default and mimalloc before relying on it. |
+| `carve-first` | `alloc-global + alloc-decommit + fastbin` | Opt-in **carve-first small-segment magazine refill** prototype (task #388; P336/P419 design): on a MAG refill miss — and only there — the heap attempts a fresh bump-carve **before** draining free lists, selected by a process-level, first-config-wins `carve_first` bool published through the additive `SeferConfig` / `SeferAlloc::with_sefer_config` constructor (§ below). Ordinary magazine hits and scalar calls are never dispatched by the flag (no extra instruction or branch there). With the bool false, the enabled build's refill/retry behavior and count are exactly the pre-#388 default path; the only refill-path residue is one cold `carve_first_enabled()` branch per magazine-miss sibling (paid once at the refill miss) in carve-first-enabled builds. With the feature OFF the code is cfg-excluded, so there is nothing to branch on; no byte-identical `.text`/Ir claim is made for any configuration until the strict CI `ghost-zero-cost --require-ir` gate (without `--allow-declared-runtime`) has been run. Separately, on the fallback heap chain (feature on) each fallback allocation's `with_heap_config_carve` lookup calls `publish_carve_first`, whose already-settled cost is one Relaxed atomic load of the flag cell (bench-internals adds a second Relaxed load plus a compare and a possible Relaxed counter increment only on a conflicting explicit value; the unset first-settle runs the AcqRel/Relaxed CAS). | off; experimental, **NOT in `production`**; `--all-features` pulls it | Growth-with-few-frees workloads only, **after** reading the mandatory [carve-first warning](#carve-first-magazine-refill-carve-first-opt-in-experimental): the P419 slot measured **`wild` peak RSS ×1.5996 (+72.6 MiB)** vs the sefer no-flag build (memory rule still breached; candidate absolute 193.7 MiB vs mimalloc 422.9 MiB, with no mimalloc parity in any small scenario and `grow64` vs mimalloc 1.1312 [1.1011; 1.1620]); verify your own workload against both the default and mimalloc before relying on it. |
 | `numa-aware-mock` | `numa-aware` | TEST-ONLY marker/gate for the NUMA mock integration tests; the mock backend itself is activated only by the build-time `RUSTFLAGS="--cfg numa_shim_mock"` flag, never by a Cargo feature | off; **NOT in `production`**; `--all-features` pulling it is harmless (it does not activate the mock) | Test-only, not application API; under plain `--all-features` (no cfg) the mock-using test files skip cleanly. |
 | `lazy-commit-fault-injection` | `alloc-lazy-commit` + `aligned-vmem/fault-injection` | TEST-ONLY fixture: the ONLY manifest edge compiling aligned-vmem's commit fault-injection hooks, armed by the R7-B2/B4 grow-on-carve rollback tests to force a REAL commit to fail at an exact point in a live allocation sequence | off; only `--all-features` and fault-arming test configurations enable it — no production or opt-in bundle turns it on | Not application API. Cost caveat even when nothing is armed: one uncontended mutex acquire per commit; `production` deliberately never compiles the hook (`tests/release_graph_no_fault_injection.rs` asserts the split). |
 
@@ -1920,20 +1920,83 @@ its README coverage status) lives in
 **⚠ Warning — read before enabling.** In the P336 prototype
 ([`docs/perf/P336_CARVE_FIRST_PROTOTYPE.md`](docs/perf/P336_CARVE_FIRST_PROTOTYPE.md))
 carve-first made the `grow64` workload about **7–11% faster** (x/b ratio
-**0.892–0.934**), but that is a prototype result, not a guarantee. The `wild`
-workload was **3–8% SLOWER**, and **peak RSS grew from 119.1–119.3 MiB to
-205.5–205.7 MiB (+86.4 MiB, ×1.72)**. Enable it only for growth-with-few-frees
+**0.892–0.934**), but that is a prototype result, not a guarantee. The
+implemented flag was subsequently measured in the P419 slot
+([`docs/perf/P419_CARVE_FIRST_FLAG_DESIGN.md`](docs/perf/P419_CARVE_FIRST_FLAG_DESIGN.md)
+§7.1): `grow64` time vs the default build **0.9267** [**0.9018; 0.9523**],
+but `wild` **peak RSS ×1.5996 (+72.6 MiB)** vs the sefer no-flag arm —
+still breaching the project memory rule (ratio > 1.10 AND delta > 64 MiB).
+Absolute candidate `wild` peak RSS was **193.7 MiB** vs mimalloc's
+**422.9 MiB** on the same protocol, but **parity with mimalloc was not
+observed in any small scenario**, and `grow64` against mimalloc was
+**1.1312** [**1.1011; 1.1620**] (slower). No performance win is claimed for
+any configuration. Enable it only for growth-with-few-frees
 workloads where that memory headroom is acceptable. Do not enable it for mixed
 workloads, high-churn workloads, containers with memory limits, or any process
 where peak RSS is tight. If you enable it, verify your own workload: compare
 peak RSS and time against both the default configuration and mimalloc (`mi`),
 measuring warm, cold, and production-shaped runs, and guard on both memory
 limits. Opting in does not waive automatic reporting: memory-limit violations
-are still reported. The P336 measurement context: the G1 judge layer measured
+are still reported. The measurement context: the G1 judge layer measured
 is direct `GlobalAlloc` calls — not `#[global_allocator]` integration and not
 `Box` drops. In that harness the carve-first readback evidence costs two
 Acquire atomic loads per applicable record, taken after the timer stops
 (never on the measured path).
+
+**Result contract (implemented; P419 §2 / P420 §1, task #406).** Internally
+the tagged refill paths classify every refill step into exactly **FOUR
+`CarveFirstOutcome` tags** — `Served`, `CapacityMiss`,
+`PreparedCommitMiss`, `ResourceFailure` — but the caller observes exactly
+**THREE outward response buckets**, because a `PreparedCommitMiss` is
+folded by the Stage-0 caller into the same bucket as a `CapacityMiss`:
+
+- **Served** (`CarveFirstOutcome::Served`) — a nonzero prefix of fresh
+  blocks was carved and issued.
+- **Clean fallthrough (Stage-0 no-issued-state fallthrough)** — the union
+  of TWO internal tags, `CarveFirstOutcome::CapacityMiss` (the plain
+  **no-space capacity miss** at the bump position) and
+  `CarveFirstOutcome::PreparedCommitMiss` (a **commit-charge miss after a
+  successful sidecar prepare**): nothing was carved, issued or
+  issued-state mutated and the pre-#388 refill continues. On the miss the
+  prepared leaves are retained accepted state, a single existing fallback
+  counter records the miss (one counter serves both tags), and the
+  ordinary legacy free-before-bump refill runs. **Distinguish the two
+  tagged-refill shapes:** this folding applies ONLY to the FIRST Stage-0
+  tagged refill, where a first-refill `PreparedCommitMiss` rides the same
+  single fallback counter + legacy tail as a `CapacityMiss`. It is a
+  different mechanism from the outer **rescue-retry**: the P420 §1.4
+  retry predicate admits ONLY a first `CapacityMiss` (with rescue-drain
+  progress > 0) for its single retry, and any `PreparedCommitMiss` that
+  ever surfaced inside the legacy tail's tagged refills is treated
+  defensively as a final stop, never a rescue. Caveat: under
+  `small-segment-lazy-commit`, the decommitted marker can be cleared
+  before the failing `commit_pages` and is not restored on the miss
+  return, so "nothing mutated" means no issued state, not a
+  byte-identical segment; the retained sidecar leaf's backing memory
+  persists until the normal reset/teardown path reclaims it.
+- **Prepare failure** (`CarveFirstOutcome::ResourceFailure`) — the sidecar
+  prepare itself refused mid-range (possibly a partial prepare): the
+  request returns **null**, counts exactly one rollback, moves no issue
+  counter, and starts the next refill from the same bump.
+
+Additional behavior when the flag is enabled: a **partial prepare** (some
+leaf groups promoted, then a refusal) returns null with no retry; a
+**persistent OOM on the tagged-tail retry** likewise surfaces as null. The
+retained **sidecar leaf may stay prepared with zero issued blocks** — be
+precise about what reclamation means: an ordinary owner reset **clears the
+leaf's class codes** (so no stale class code survives a reset) but does
+**NOT free the leaf's backing memory**; the backing persists until the
+segment's teardown path releases it, so a zero-issued prepared leaf keeps
+paying its backing-memory footprint (the memory cost named in the warning
+above) across resets and until teardown. Configuration is
+**process-level, first-config-wins**: the first successful cold bind
+publishes the `carve_first` value; later conflicting instances are
+absorbed (counted under `bench-internals`, never reconfiguring). Platform
+scope: the genuine lazy-commit fault legs (and the tests pinning them) are
+**Windows-only** (`windows`, `not(miri)`, no `numa-aware`); on other
+platforms the flag compiles but its lazy-commit fault rows have no
+executed coverage. `production` **excludes** the flag: it is default-off,
+opt-in via `SeferConfig` only.
 
 **What it is and how to enable it.** The `carve-first` Cargo feature (task
 #388) ships the P419-designed opt-in refill mode: on a MAG magazine refill

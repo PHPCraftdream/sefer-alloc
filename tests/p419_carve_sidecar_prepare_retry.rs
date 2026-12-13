@@ -25,10 +25,21 @@
 //!    deferral of discovery/ingress does not strand the allocator. Catches a
 //!    mutant that lets carve-first consume or corrupt the discovery/ingress
 //!    route.
-//! 3. `failure_outcome_leaves_no_new_issued_blocks` — a `ResourceFailure`
-//!    probe (armed commit-charge failure, genuine lazy leg) leaves live
-//!    block count unchanged and a subsequent ordinary allocation still
+//! 3. `commit_miss_outcome_leaves_no_new_issued_blocks` — a
+//!    `PreparedCommitMiss` probe (armed commit-charge failure, genuine lazy
+//!    leg; task #406 renamed the old resource-failure expectation) leaves
+//!    live block count unchanged and a subsequent ordinary allocation still
 //!    works: the retained leaves never masquerade as issued blocks.
+//! 4. `stage0_prepared_sidecar_survives_commit_miss_and_retries_in_place`
+//!    (task #406 Stage-0 mechanism oracle) — a grow-commit failure leaves
+//!    the carve run's PREPARED sidecar leaf state intact (retained,
+//!    accepted) while no bump/live/head (owner state), committed frontier
+//!    or issued block appears — every class code in the failed range stays
+//!    absent (`RouteRegistration::class_at_global_address_for_test`), every
+//!    `out` slot stays null, and (under `virgin-zero-skip`) the caller's
+//!    virgin mask stays 0; the SAME-range retry then succeeds with the
+//!    already-prepared leaves reused (no extra promotion: every leaf was
+//!    already prepared before the retry).
 //!
 //! SEAM NOTE: `CarveFirstOutcome` / `StateByte` / `SizeClasses` are named
 //! through `sefer_alloc_core` (direct dependency enabled by `alloc-core`,
@@ -139,8 +150,8 @@ fn capacity_miss_deferred_ingress_is_not_stranded() {
         match outcome {
             CarveFirstOutcome::Served(_) => pinned.extend(got),
             CarveFirstOutcome::CapacityMiss => break,
-            CarveFirstOutcome::ResourceFailure => {
-                panic!("unexpected resource failure on an unarmed carve")
+            CarveFirstOutcome::PreparedCommitMiss | CarveFirstOutcome::ResourceFailure => {
+                panic!("unexpected commit/prepare failure on an unarmed carve")
             }
         }
     }
@@ -170,19 +181,29 @@ fn capacity_miss_deferred_ingress_is_not_stranded() {
     }
 }
 
-/// The resource-failure half of the acceptance contract: a commit-charge
-/// failure leaves NO new issued blocks (retained/leaf state never masquerades
-/// as issued) and the core keeps working. Genuine lazy leg only (R2-19).
+/// The commit-miss half of the acceptance contract (task #406): an armed
+/// grow-commit failure classifies as `PreparedCommitMiss` (NOT
+/// `ResourceFailure` — that is now reserved for `Err(())` prepare refusals),
+/// leaves NO new issued blocks (retained/leaf state never masquerades as
+/// issued) and the core keeps working.
+///
+/// PLATFORM / COMMIT-FAILURE LEG: gated `windows`, NOT `numa-aware`, NOT
+/// `miri`; the fault hook injects failures ONLY into the lazy backend's
+/// `commit_pages` growth path, never the eager `try_recommit` path.
+/// Genuine lazy leg only (R2-19).
 #[cfg(all(
     feature = "lazy-commit-fault-injection",
     not(feature = "numa-aware"),
     windows,
     not(miri)
 ))]
-#[test]
-fn failure_outcome_leaves_no_new_issued_blocks() {
+fn commit_miss_outcome_leaves_no_new_issued_blocks_child_body() {
     let class_idx = SizeClasses::class_for(CLASS_SIZE, CLASS_ALIGN).unwrap();
     let layout = block_layout(class_idx);
+    // Recover the exact target block size from the class table (the child
+    // body's positioning arithmetic below runs on `block`, not `CLASS_SIZE`).
+    let block = SizeClasses::block_size(class_idx);
+    assert_eq!(block, CLASS_SIZE);
 
     let mut core = AllocCore::new().expect("standalone primordial reservation");
     let mut pin = core.alloc(Layout::from_size_align(16, 8).unwrap());
@@ -195,16 +216,66 @@ fn failure_outcome_leaves_no_new_issued_blocks() {
         assert!(hops < 200_000, "never left the primordial segment");
     }
 
-    // Baseline live-block count before the faulted probe.
+    // Baseline live-block count before the faulted probe, and a live carved
+    // `pin` of the target class in this (lazy, non-primordial) segment.
     let (_, baseline) = probe(&mut core, class_idx, 1);
     assert_eq!(baseline.len(), 1);
+    let mut pin = baseline[0];
+
+    // Positioning (task #406 deterministic test geometry): carve single
+    // blocks WITHOUT ever crossing the committed frontier (a crossing would
+    // extend it by a grow chunk and the armed run below would then sit
+    // inside committed bytes and never call `commit_pages`).
+    //
+    // Arithmetic: `rel_bump = pin % SEGMENT + block` is where the next
+    // carve starts; `gap = frontier - rel_bump` is the committed room past
+    // it. While `gap >= 64 * block >= block` a single carve's end stays at
+    // or before the frontier, so positioning never commits. Stop at the
+    // first state where a 64-block run must cross (`gap < 64 * block`) yet
+    // still fits the segment's capacity — exactly the geometry that forces
+    // a grow commit (and thus the faulted `commit_pages`) on the armed run.
+    const RUN_BLOCKS: usize = 64;
+    let mut positioned = Vec::new();
+    loop {
+        let frontier = core.dbg_committed_payload_end_for(pin).unwrap();
+        let rel_bump = pin as usize % SegmentLayout::SEGMENT + block;
+        let gap = frontier.saturating_sub(rel_bump);
+        assert!(hops < 200_000, "frontier never approached");
+        if gap < RUN_BLOCKS * block {
+            break;
+        }
+        let (_, got) = probe(&mut core, class_idx, 1);
+        assert_eq!(got.len(), 1);
+        pin = got[0];
+        positioned.push(got[0]);
+        hops += 1;
+    }
+    // Fault geometry: the armed run starts strictly inside the committed
+    // range and ends strictly past the frontier (commit_pages must run)
+    // while fitting the segment (never a capacity miss).
+    let frontier_before = core.dbg_committed_payload_end_for(pin).unwrap();
+    let bump_before = pin as usize % SegmentLayout::SEGMENT + block;
+    assert!(
+        frontier_before.saturating_sub(bump_before) < RUN_BLOCKS * block,
+        "the armed run must cross the committed frontier (gap {} < {})",
+        frontier_before.saturating_sub(bump_before),
+        RUN_BLOCKS * block
+    );
+    assert!(
+        bump_before + RUN_BLOCKS * block <= SegmentLayout::SEGMENT,
+        "the armed run must still fit the segment (no capacity miss)"
+    );
 
     core.dbg_arm_commit_fail(1);
     let (outcome, served) = probe(&mut core, class_idx, 64);
-    assert_eq!(outcome, CarveFirstOutcome::ResourceFailure);
+    assert_eq!(
+        outcome,
+        CarveFirstOutcome::PreparedCommitMiss,
+        "armed commit-charge failure with room present must classify as PreparedCommitMiss (task #406), not CapacityMiss and not ResourceFailure"
+    );
     assert!(
         served.is_empty(),
-        "a resource failure must issue zero blocks: retained sidecar leaf state from a partial prepare is NOT an issue publication"
+        "a prepared-commit miss must issue zero blocks: retained sidecar leaf state from the prepare is NOT an issue publication"
     );
 
     // The core still allocates normally afterwards.
@@ -215,6 +286,54 @@ fn failure_outcome_leaves_no_new_issued_blocks() {
     unsafe { core.dealloc(next, layout) };
     // SAFETY: baseline block is live with exactly `layout`.
     unsafe { core.dealloc(baseline[0], layout) };
+    // SAFETY: every positioning single-carve is a live block with exactly
+    // `layout`, freed exactly once here.
+    for &p in &positioned {
+        unsafe { core.dealloc(p, layout) };
+    }
+}
+
+/// The `dbg_arm_commit_fail` hook is PROCESS-WIDE (aligned_vmem fault
+/// injection), so the hook-armed body above must run ALONE in a fresh
+/// child process: this wrapper re-executes this same test binary with
+/// `--exact` + the mode env var, and the child (env match) runs the body
+/// directly — no recursive spawning, no cross-test hook races when libtest
+/// runs both Windows commit-miss wrappers concurrently. The parent prints
+/// the verified marker itself (child stdout is captured) so the CI log
+/// can grep it.
+#[cfg(all(
+    feature = "lazy-commit-fault-injection",
+    not(feature = "numa-aware"),
+    windows,
+    not(miri)
+))]
+#[test]
+fn commit_miss_outcome_leaves_no_new_issued_blocks() {
+    const TEST_NAME: &str = "commit_miss_outcome_leaves_no_new_issued_blocks";
+    const MODE: &str = "commit_miss_no_new_issued_blocks";
+    const MARKER: &str = "P419_CSP_OK mode=commit_miss_no_new_issued_blocks";
+    if std::env::var("P419_CSP_MODE").as_deref() == Ok(MODE) {
+        commit_miss_outcome_leaves_no_new_issued_blocks_child_body();
+        println!("P419_CSP_OK mode=commit_miss_no_new_issued_blocks");
+        return;
+    }
+    let output = std::process::Command::new(std::env::current_exe().unwrap())
+        .args(["--exact", TEST_NAME, "--nocapture"])
+        .env("P419_CSP_MODE", MODE)
+        .output()
+        .expect("spawn child test process");
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        output.status.success(),
+        "child failed (status {:?}):\nstdout:\n{stdout}\nstderr:\n{stderr}",
+        output.status.code()
+    );
+    assert!(
+        stdout.contains(MARKER),
+        "child did not report OK:\nstdout:\n{stdout}\nstderr:\n{stderr}"
+    );
+    println!("P419_CSP_OK mode=commit_miss_no_new_issued_blocks");
 }
 
 /// P419 §2, Stage 2 — the REAL MAG refill path: with `carve_first(true)`
@@ -270,9 +389,10 @@ fn stage2_mag_refill_partial_prepare_failure_no_issue_no_retry() {
     // NOTE: `with_sefer_config` is a `const fn` constructor
     // (src/global/sefer_alloc/core.rs:357) and publishes NOTHING; the process
     // readback is settled only by the winning initializer inside the fallback
-    // chain during the first real allocation/bind
-    // (crates/core/sefer-registry/src/fallback.rs:329 / :990 via
-    // `with_heap_config_carve`). The readback assertion therefore sits AFTER
+    // chain during the first real allocation/bind via `with_heap_config_carve`
+    // (crates/core/sefer-registry/src/fallback/fallback_carve.rs:28-47; the
+    // re-export lives in `crates/core/sefer-registry/src/fallback.rs:771`).
+    // The readback assertion therefore sits AFTER
     // the cold-bind Large allocation below, never directly after construction.
 
     // Cold-bind with a LIVE Large allocation (Large in every profile). This
@@ -453,4 +573,58 @@ fn stage2_mag_refill_partial_prepare_failure_no_issue_no_retry() {
     }
     // SAFETY: the Large block is live with exactly `large_layout`.
     unsafe { alloc.dealloc(large, large_layout) };
+}
+
+/// Task #406 line-limit follow-up (amended by the #406 sentinel fix): the
+/// Stage-0 mechanism oracle BODY lives in the `#[path]`-included nested
+/// module below; the re-exec wrapper `#[test]` lives HERE in the parent
+/// target so the libtest harness name resolves directly to the target file
+/// (`stage0_prepared_sidecar_survives_commit_miss_and_retries_in_place`,
+/// no module-qualified path in the CI harness grep).
+#[path = "p419_carve_sidecar_prepare_retry/stage0_prepared_sidecar.rs"]
+mod stage0_prepared_sidecar;
+
+/// Task #406 sentinel fix: PROCESS-WIDE hook isolation wrapper for the
+/// Stage-0 oracle — same re-exec pattern as
+/// `commit_miss_outcome_leaves_no_new_issued_blocks` above. The armed body
+/// (in the `stage0_prepared_sidecar` module) runs alone in a fresh child
+/// process keyed by `P419_CSP_MODE`, and the parent re-prints the verified
+/// marker (a literal `println!`, so the CI log grep cannot be satisfied by
+/// a format variable) so the CI log can grep it.
+#[cfg(all(
+    feature = "lazy-commit-fault-injection",
+    feature = "bench-internals",
+    not(feature = "numa-aware"),
+    windows,
+    not(miri)
+))]
+#[test]
+#[rustfmt::skip]
+fn stage0_prepared_sidecar_survives_commit_miss_and_retries_in_place() {
+    const TEST_NAME: &str = "stage0_prepared_sidecar_survives_commit_miss_and_retries_in_place";
+    const MODE: &str = "stage0_prepared_sidecar_survives_commit_miss_and_retries_in_place";
+    const MARKER: &str =
+        "P419_CSP_OK mode=stage0_prepared_sidecar_survives_commit_miss_and_retries_in_place";
+    if std::env::var("P419_CSP_MODE").as_deref() == Ok(MODE) {
+        stage0_prepared_sidecar::stage0_prepared_sidecar_survives_commit_miss_and_retries_in_place_child_body();
+        println!("P419_CSP_OK mode=stage0_prepared_sidecar_survives_commit_miss_and_retries_in_place");
+        return;
+    }
+    let output = std::process::Command::new(std::env::current_exe().unwrap())
+        .args(["--exact", TEST_NAME, "--nocapture"])
+        .env("P419_CSP_MODE", MODE)
+        .output()
+        .expect("spawn child test process");
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        output.status.success(),
+        "child failed (status {:?}):\nstdout:\n{stdout}\nstderr:\n{stderr}",
+        output.status.code()
+    );
+    assert!(
+        stdout.contains(MARKER),
+        "child did not report OK:\nstdout:\n{stdout}\nstderr:\n{stderr}"
+    );
+    println!("P419_CSP_OK mode=stage0_prepared_sidecar_survives_commit_miss_and_retries_in_place");
 }

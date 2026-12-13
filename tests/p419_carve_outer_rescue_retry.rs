@@ -24,11 +24,22 @@
 //!   Large allocations (no reserve-failure fault hook exists in
 //!   aligned_vmem's `fault_injection`; see the honest-gap note on why the
 //!   PROGRESS arm with pending ingress is not exercised here).
-//! - A `ResourceFailure` (armed commit-charge failure with room present),
-//!   at Stage-0 or inside the legacy loop, counts `note_rollback` and
-//!   returns null with NO rescue_fallback and NO retry. ResourceFailure is
-//!   commit / recommit / sidecar-prepare failure ONLY; a failed RESERVE is
-//!   CapacityMiss (rescue-eligible), never a resource failure.
+//! - A `ResourceFailure` counts `note_rollback` and returns null with NO
+//!   rescue_fallback and NO retry, but its trigger set is outcome-source-
+//!   specific. At Stage-0 it is a sidecar-prepare `Err(())` refusal with
+//!   room present ONLY. Inside the tagged legacy loop it is ANY terminal
+//!   tagged-refill resource failure: a sidecar `Err(())` refusal, or a
+//!   room-present commit/recommit `Ok(0)` after the room check, which the
+//!   tagged loop (`alloc_core_small_refill_impl.rs:330-347,400-418`)
+//!   labels `ResourceFailure` — NOT `PreparedCommitMiss`. Task #406: a
+//!   bare commit-charge `Ok(0)` with room present is classified as
+//!   `PreparedCommitMiss` by the STAGE-0 probe only; it rides the SAME
+//!   single fallback counter and legacy tail as a clean `CapacityMiss`
+//!   (one `note_rescue_fallback`, then the legacy refill; inside the
+//!   legacy tail the tagged wrapper never generates a `PreparedCommitMiss`
+//!   — the defensive match arm remains for future/source changes).
+//!   A failed RESERVE is CapacityMiss (rescue-eligible), never a resource
+//!   failure.
 //!
 //! Both mode children re-exec this same binary (`current_exe()`,
 //! `--exact`, mode env var — the established
@@ -53,12 +64,12 @@
 //!    `rescue_fallbacks`, exactly +1 `rollbacks`; allocation recovers once
 //!    the saturating Large blocks are released (their slots recycle).
 //!
-//!    HONEST GAP (scope statement, not a reachability proof — see also the
-//!    DOCUMENTED GAP below): the §1.4 PROGRESS arm (tagged-refill
+//!    HONEST GAP (scope statement — see also the DOCUMENTED GAP below): the
+//!    §1.4 PROGRESS arm (tagged-refill
 //!    `CapacityMiss` → `drain_large_sidecar_ingress_rescue() > 0` →
 //!    rescue_fallback #2 → single retry, delta(rescue_fallbacks) == 2) is
-//!    NOT exercised by this test; production reachability is NOT established
-//!    here either way. The arm fires when the first tagged refill hits a
+//!    NOT exercised by this test, but it IS statically reachable: it fires
+//!    when the first tagged refill hits a
 //!    `CapacityMiss` (reserve failure) while pending ingress SURVIVES the
 //!    bounded probe that runs at the TOP of the legacy tail
 //!    (`drain_large_sidecar_ingress_hot_bounded`, LARGE_HOT_BUDGET == 4
@@ -75,8 +86,8 @@
 //!    deterministically through the production face (the cursor position at
 //!    the first exhausted miss is an internal artifact of prior Large-miss
 //!    traffic, and re-steering it would need a new seam), so the delta == 2
-//!    progress arm is simply not exercised here; no claim is made that it is
-//!    reachable OR unreachable in production.
+//!    progress arm is simply not exercised here, even though its static
+//!    reachability is established.
 //! 2. `capacity_no_ingress` child: same flood with NO pending ingress and an
 //!    unsaturated table: every fresh-segment reservation
 //!    SUCCEEDS, so the exhausted-cursor miss falls through to the legacy
@@ -88,12 +99,35 @@
 //! 3. `resource_no_retry` child (feature `lazy-commit-fault-injection`,
 //!    genuine lazy leg): after a real exhausted-cursor fall-through
 //!    establishes a fresh LAZY segment, arm the commit-failure hook
-//!    (process-wide `AllocCore::dbg_arm_commit_fail`): the next carve
-//!    grow-commits fail → `ResourceFailure` → rollback → null, and the
-//!    child asserts `rescue_fallbacks` NEVER moves in the armed window (no
-//!    retry and no fall-through counting after a resource failure —
-//!    predicate (a)) and that allocation recovers once the one-shot hook
-//!    discharges.
+//!    (process-wide `AllocCore::dbg_arm_commit_fail`, MANY failures): the
+//!    next carve grow-commit fails → Stage-0 `PreparedCommitMiss` (task
+//!    #406) → ONE rescue_fallback (the Stage-0 fall-through) → the legacy
+//!    tail's tagged refill re-attempts the grow commit, fails again →
+//!    `ResourceFailure` (the room-present stop the tagged loop labels
+//!    `ResourceFailure`, not `PreparedCommitMiss`) → null. EVERY armed null
+//!    therefore costs exactly +1 `rescue_fallbacks` AND +1 `rollbacks` — and
+//!    NEVER the
+//!    delta == 2 progress-rescue shape — and allocation recovers once the
+//!    hook discharges.
+//! 4. `commit_miss_free_before_bump` child (task #406, same cfg): REAL
+//!    free-before-bump oracle — with known remote-freed small blocks parked
+//!    in ingress and a ONE-SHOT commit failure armed, the failing refill
+//!    yields one of the remote-freed addresses with EXACT deltas
+//!    attempts/issues/blocks/rescue_fallbacks/rollbacks == 1/0/0/1/0
+//!    (Stage-0 `PreparedCommitMiss` → one fallback → the legacy refill
+//!    serves the whole batch from the free drain — no second commit, no
+//!    rollback, no loop). The FULL-WANT oracle: every address served until
+//!    ALL known remote-freed addresses have appeared is a known freed
+//!    address (free-before-bump covers the whole want, refills included,
+//!    while freed stock remains).
+//! 5. `commit_miss_no_free_two_failures` child (task #406, same cfg):
+//!    negative control — NO freed stock and TWO armed grow-commit
+//!    failures: Stage-0 `PreparedCommitMiss` → one tail transition (ONE
+//!    rescue_fallback) → the legacy tail's free drain/scan finds nothing
+//!    and its carve consumes the second failure → `ResourceFailure` (the
+//!    tagged loop's room-present stop) → the existing `ResourceFailure` arm
+//!    nulls it → exactly ONE null, then recovery with NO further rollbacks
+//!    (no loop).
 //!
 //! DOCUMENTED GAP: the per-call "exactly one retry" is enforced inside the
 //! `pub(super)` legacy tail; it is observed here through the exact counter
@@ -101,12 +135,12 @@
 //! reserve-failure rollback arm; 0 rescue_fallbacks + 1 rollback on the
 //! resource arm), plus every allocation surviving on the unsaturated arms
 //! — the observable consequences of predicates (a)–(d). The delta == 2
-//! PROGRESS-rescue arm is NOT exercised by this file; production
-//! reachability is not established in either direction (see the honest-gap
-//! note on child 1: it fires only when a pending ingress survives the
-//! bounded 4-slot probe into the full rescue drain while the table stays
-//! saturated at the first tagged refill — a geometry this test cannot force
-//! deterministically through the production face). The virgin sibling
+//! PROGRESS-rescue arm is NOT exercised by this file, but it IS statically
+//! reachable (see the honest-gap note on child 1: it fires only when a
+//! pending ingress survives the bounded 4-slot probe into the full rescue
+//! drain while the table stays saturated at the first tagged refill — a
+//! geometry this test cannot force deterministically through the production
+//! face). The virgin sibling
 //! (`refill_magazine_slow_carve_first_virgin`) is not separately driven;
 //! it shares the same outer protocol.
 //!
@@ -329,6 +363,10 @@ fn child_capacity_no_ingress() {
     // reservation SUCCEEDS, so the refill serves a full batch: NO progress
     // rescue, NO rollback, NO user-visible null over the whole flood.
     let layout = Layout::from_size_align(CLASS_SIZE, CLASS_ALIGN).unwrap();
+    // Natural-path discriminator: the whole flood must be CapacityMiss
+    // routed — the commit hook must inject NOTHING anywhere in it.
+    #[cfg(feature = "lazy-commit-fault-injection")]
+    let hook0 = aligned_vmem::fault_injection::dbg_commit_failure_count();
     let mut held = Vec::new();
     for i in 0..FLOOD_CAP {
         // SAFETY: sound `GlobalAlloc` face.
@@ -348,6 +386,12 @@ fn child_capacity_no_ingress() {
         r1 > r0,
         "capacity_no_ingress: the exhausted-cursor capacity miss must have fallen through to the legacy refill at least once (rescue_fallback counted)"
     );
+    #[cfg(feature = "lazy-commit-fault-injection")]
+    assert_eq!(
+        aligned_vmem::fault_injection::dbg_commit_failure_count(),
+        hook0,
+        "capacity_no_ingress: the natural CapacityMiss fall-throughs must inject ZERO commit-failure hook hits (distinguishes CapacityMiss from PreparedCommitMiss)"
+    );
 
     // Release: every held block is a live allocation of exactly `layout`;
     // handing them back exercises the free-list/magazine return path.
@@ -365,6 +409,30 @@ fn child_capacity_no_ingress() {
     println!("P419_ORR_OK mode=capacity_no_ingress");
 }
 
+/// Task #406 carve-first PRE-OP state observer module (`#[path]`-included;
+/// see the module doc in
+/// `p419_carve_outer_rescue_retry/carve_state_obs.rs`). The gating cfg that
+/// used to sit on the nested `mod b4_obs` moved here unchanged; the module
+/// was split out purely to keep this direct test target under the
+/// 1000-line structure cap.
+#[cfg(all(
+    feature = "lazy-commit-fault-injection",
+    feature = "internals",
+    not(feature = "numa-aware"),
+    windows,
+    not(miri)
+))]
+#[path = "p419_carve_outer_rescue_retry/carve_state_obs.rs"]
+mod b4_obs;
+
+/// Task #406 commit-miss oracle child bodies (`#[path]`-included; see the
+/// module doc in
+/// `p419_carve_outer_rescue_retry/commit_miss_children.rs`). The
+/// CI-sentinel marker printlns stay at their DIRECT test-target sites:
+/// `run_child` calls these bodies and then prints the mode marker itself.
+#[path = "p419_carve_outer_rescue_retry/commit_miss_children.rs"]
+mod commit_miss_children;
+
 #[cfg(all(
     feature = "lazy-commit-fault-injection",
     feature = "internals",
@@ -374,12 +442,14 @@ fn child_capacity_no_ingress() {
 ))]
 fn child_resource_no_retry() {
     use sefer_alloc::AllocCore;
+    use sefer_alloc_core::alloc_core::size_classes::SizeClasses;
 
     let alloc = Arc::new(SeferAlloc::with_sefer_config(
         SeferConfig::new().carve_first(true),
     ));
     let layout = Layout::from_size_align(CLASS_SIZE, CLASS_ALIGN).unwrap();
     let large_layout = Layout::from_size_align(LARGE_SIZE, 1 << 16).unwrap();
+    let class_idx = SizeClasses::class_for(CLASS_SIZE, CLASS_ALIGN).unwrap();
 
     // Phase 1: drive ONE real exhausted-cursor fall-through whose legacy
     // refill RESERVES a fresh (lazy-frontier) segment. Note: the counter
@@ -395,6 +465,8 @@ fn child_resource_no_retry() {
     remote_free(&alloc, &larges);
 
     let (_a0, _i0, _b0, r_before, _rb0, _c0) = SeferAlloc::dbg_carve_first_counters();
+    // Natural-path discriminator: CapacityMiss injects NOTHING.
+    let hook_natural0 = aligned_vmem::fault_injection::dbg_commit_failure_count();
     let mut held = Vec::new();
     let mut rescued = false;
     for i in 0..FLOOD_CAP {
@@ -405,12 +477,26 @@ fn child_resource_no_retry() {
             "resource: unexpected null before arming (iteration {i})"
         );
         held.push(p);
-        if i % 128 == 0 {
-            let (_a, _i, _b, r1, _rb1, _c) = SeferAlloc::dbg_carve_first_counters();
-            if r1 > r_before {
-                rescued = true;
-                break;
-            }
+        let (_a, _i, _b, r1, _rb1, _c) = SeferAlloc::dbg_carve_first_counters();
+        if r1 > r_before {
+            rescued = true;
+            assert_eq!(
+                aligned_vmem::fault_injection::dbg_commit_failure_count() - hook_natural0,
+                0,
+                "resource: the natural exhausted-cursor fallback op must be a CapacityMiss — the commit hook must inject NOTHING into it"
+            );
+            // The rescued op's candidate-refill PRE-OP snapshot (recorded at
+            // Stage-0 entry of exactly that refill; read consumed here).
+            // Phase 1 is a NATURAL Stage-0 CapacityMiss at segment end, so
+            // the NATURAL capacity-miss precondition applies — NOT the
+            // faultable crossing precondition (bump+want <= segment is
+            // exactly what fails at segment end).
+            let pre = b4_obs::carve_state(class_idx);
+            b4_obs::assert_natural_capacity_miss_preconditions(
+                pre,
+                "resource: the natural CapacityMiss fallback candidate",
+            );
+            break;
         }
     }
     assert!(
@@ -419,11 +505,20 @@ fn child_resource_no_retry() {
     );
     let (_a1, _i1, _b1, r1, rb1, _c1) = SeferAlloc::dbg_carve_first_counters();
 
-    // Phase 2: arm the process-wide commit-failure hook (the one-shot B2
-    // injector fails the next 64 commit_pages calls, then discharges). The
-    // fresh segment established by the fall-through refill has a lazy frontier, so the
-    // very next carve beyond it grow-commits → the armed failure surfaces
-    // as `ResourceFailure` (room existed) → rollback → null, NO rescue.
+    // Phase 2: arm the process-wide commit-failure hook (the B2 injector
+    // fails the next 64 commit_pages calls, then discharges). The fresh
+    // segment established by the fall-through refill has a lazy frontier,
+    // so the very next carve beyond it grow-commits. Task #406: the STAGE-0
+    // carve's failed grow commit classifies `PreparedCommitMiss` → ONE
+    // rescue_fallback (the fall-through) → the legacy tail's tagged refill
+    // re-attempts the same grow commit, fails AGAIN → `ResourceFailure` —
+    // the room-present stop the tagged loop labels ResourceFailure (NOT
+    // `PreparedCommitMiss`; only the Stage-0 probe classifies that) — its
+    // existing ResourceFailure arm → final stop/rollback → null. Each
+    // armed null costs exactly +1
+    // rescue_fallback +
+    // +1 rollback — never the delta == 2 progress-rescue shape, never a
+    // §1.4 retry.
     {
         // Any `AllocCore` reaches the same process-wide fault hook.
         let arm_core = AllocCore::new().expect("arming core");
@@ -431,22 +526,42 @@ fn child_resource_no_retry() {
     }
 
     let mut saw_null = false;
+    let mut nulls = 0u64;
     let mut recovered = false;
+    let hook_armed0 = aligned_vmem::fault_injection::dbg_commit_failure_count();
     for _ in 0..FLOOD_CAP {
         // SAFETY: sound `GlobalAlloc` face.
         let p = unsafe { alloc.alloc(layout) };
         let (_a, _i, _b, r2, rb2, _c) = SeferAlloc::dbg_carve_first_counters();
-        // Predicate (a): a resource failure must NEVER take the rescue arm.
-        assert_eq!(
-            r2, r1,
-            "resource: a rescue/retry was attempted after a commit-charge ResourceFailure — forbidden by P419 §2 (a)"
-        );
         if p.is_null() {
             saw_null = true;
-            assert!(
-                rb2 > rb1,
-                "resource: the null must come from the ResourceFailure rollback arm"
+            nulls += 1;
+            // Task #406: every armed null = the Stage-0 PreparedCommitMiss
+            // fall-through (exactly ONE rescue_fallback) plus the legacy
+            // tail's ResourceFailure rollback (exactly ONE rollback) —
+            // and NEVER the delta == 2 progress-rescue shape.
+            assert_eq!(
+                r2 - r1,
+                nulls,
+                "resource: each armed null must cost exactly ONE Stage-0 fallback (got {r2} - {r1} after {nulls} nulls)"
             );
+            assert_eq!(
+                rb2 - rb1,
+                nulls,
+                "resource: each armed null must come from exactly ONE rollback (got {rb2} - {rb1} after {nulls} nulls)"
+            );
+            // Each armed null costs exactly TWO hook-injected commit
+            // failures (Stage-0 PreparedCommitMiss + legacy-tail
+            // re-attempt) — never a CapacityMiss (zero injections).
+            assert_eq!(
+                aligned_vmem::fault_injection::dbg_commit_failure_count() - hook_armed0,
+                2 * nulls,
+                "resource: each armed null must cost exactly TWO hook-injected commit failures (Stage-0 PreparedCommitMiss + legacy-tail re-attempt), never a CapacityMiss reserve failure"
+            );
+            // The armed null's candidate-refill PRE-OP snapshot (Stage-0
+            // entry of exactly that refill; read consumed here).
+            let pre = b4_obs::carve_state(class_idx);
+            b4_obs::assert_faultable_preconditions(pre, "resource: the armed faultable candidate");
             continue;
         }
         if saw_null {
@@ -485,6 +600,34 @@ fn run_child(mode: &str) {
             not(miri)
         ))]
         "resource_no_retry" => child_resource_no_retry(),
+        #[cfg(all(
+            feature = "lazy-commit-fault-injection",
+            feature = "internals",
+            not(feature = "numa-aware"),
+            windows,
+            not(miri)
+        ))]
+        "commit_miss_free_before_bump" => {
+            assert!(
+                commit_miss_children::child_commit_miss_free_before_bump(),
+                "free-before-bump commit-miss oracle did not run to completion"
+            );
+            println!("P419_ORR_OK mode=commit_miss_free_before_bump");
+        }
+        #[cfg(all(
+            feature = "lazy-commit-fault-injection",
+            feature = "internals",
+            not(feature = "numa-aware"),
+            windows,
+            not(miri)
+        ))]
+        "commit_miss_no_free_two_failures" => {
+            assert!(
+                commit_miss_children::child_commit_miss_no_free_two_failures(),
+                "two-failure commit-miss oracle did not run to completion"
+            );
+            println!("P419_ORR_OK mode=commit_miss_no_free_two_failures");
+        }
         other => panic!("unknown or unavailable child mode {other}"),
     }
 }
@@ -506,7 +649,11 @@ fn p419_outer_rescue_retry_child() {
         windows,
         not(miri)
     ))]
-    modes.push("resource_no_retry");
+    {
+        modes.push("resource_no_retry");
+        modes.push("commit_miss_free_before_bump");
+        modes.push("commit_miss_no_free_two_failures");
+    }
 
     for mode in modes {
         let output = Command::new(std::env::current_exe().unwrap())
