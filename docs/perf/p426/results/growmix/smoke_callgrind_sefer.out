@@ -1,0 +1,817 @@
+# callgrind format
+version: 1
+creator: callgrind-3.26.0
+pid: 6529
+cmd:  target/p426-slot-growmix/vj-diag growmix sefer 1 0.125
+part: 1
+
+
+desc: I1 cache: 
+desc: D1 cache: 
+desc: LL cache: 
+
+desc: Timerange: Basic block 0 - 17746519
+desc: Trigger: Program termination
+
+positions: line
+events: Ir
+summary: 57339493
+
+
+ob=(3) ???
+fl=(152) ???
+fn=(892) 0x00000000050bd4e0
+0 2
+cob=(2) /usr/lib/x86_64-linux-gnu/libc.so.6
+cfi=(216) ./string/../sysdeps/x86_64/multiarch/strlen-avx2.S
+cfn=(894) __strlen_avx2
+calls=56 52 
+0 14
+
+fn=(1122) 0x00000000050bd5d0
+0 94
+cob=(2)
+cfi=(244) ./string/../sysdeps/x86_64/multiarch/strcmp-avx2.S
+cfn=(1124) __strncmp_avx2
+calls=141 206 
+0 1418
+
+ob=(7) /home/runner/work/sefer-alloc/sefer-alloc/target/p426-slot-growmix/vj-diag
+fl=(165) ???
+fn=(996) <core::ffi::c_str::CStr>::from_bytes_with_nul
+0 48
+
+fn=(1012) <std::sys::pal::unix::time::Timespec>::now
+0 12
+cob=(2)
+cfi=(169) ./time/../sysdeps/unix/sysv/linux/clock_gettime.c
+cfn=(644) clock_gettime@@GLIBC_2.17
+calls=43 30 
+0 22
+0 20
+
+fn=(1092) <alloc::raw_vec::RawVecInner>::finish_grow
+0 173
+cob=(2)
+cfi=(155) ./malloc/./malloc/malloc.c
+cfn=(868) realloc
+calls=25 3380 
+0 635
+0 12
+cob=(2)
+cfi=(155)
+cfn=(798) malloc
+calls=5 3283 
+0 186
+0 86
+
+fn=(1134) std::sys::fs::unix::try_statx
+0 37
+cob=(2)
+cfi=(246) ./io/../sysdeps/unix/sysv/linux/statx.c
+cfn=(1136) statx
+calls=5 27 
+0 11
+0 77
+
+fn=(766) main
+cfn=(768) std::rt::lang_start_internal
+calls=1 0 
+0 57339493
+
+fn=(984) g1_wild_judge::main
+cfn=(986) g1_wild_judge::enabled::run_main
+calls=1 0 
+0 57339493
+
+fn=(1116) g1_wild_judge::enabled::scenarios::callgrind_free_growmix_interval
+0 5475297
+cfn=(1118) g1_wild_judge::enabled::scenarios::free_all_body
+calls=1 0 
+0 51864191
+0 5
+
+fn=(1120) g1_wild_judge::enabled::scenarios::sample_smaps
+0 10
+cfn=(1012)
+calls=2 0 
+0 27
+0 9
+cfn=(996)
+calls=2 0 
+0 48
+0 6
+cfn=(998) std::sys::env::unix::getenv::{closure#0}
+calls=2 0 
+0 2735
+0 7
+cfn=(1126) g1_wild_judge::enabled::metrics::anon_huge_bytes
+calls=2 0 
+0 5950
+0 10
+cfn=(1012)
+calls=2 0 
+0 27
+0 8
+cfn=(1150) <std::sys::pal::unix::time::Timespec>::sub_timespec
+calls=2 0 
+0 36
+0 18
+
+fn=(1130) <std::sys::fs::unix::File>::open_c
+0 39
+cob=(2)
+cfi=(245) ./io/../sysdeps/unix/sysv/linux/open64.c
+cfn=(1132) open
+calls=5 30 
+0 46
+0 24
+
+fn=(1156) sefer_registry::registry::heap_core::free::dealloc_fast::lane_second_chance
+0 2133096
+cfn=(1158) sefer_registry::registry::heap_core::free::dealloc_fast::lane_bank_chance
+calls=55807 0 
+0 13240589
+0 4085986
+cfn=(1160) <sefer_registry::registry::heap_core::core::HeapCore>::free_magazine_full_fast
+calls=15087 0 
+0 17506923
+
+fn=(1158)
+0 5379414
+cfn=(1160)
+calls=6773 0 
+0 7861175
+
+fn=(1126)
+0 11
+cfn=(1128) std::fs::read_to_string::inner
+calls=3 0 
+0 2708
+0 2562
+cob=(2)
+cfi=(155)
+cfn=(910) free
+calls=3 3319 
+0 33
+0 27
+cfn=(1148) <core::str::iter::Split<core::str::IsWhitespace> as core::iter::traits::iterator::Iterator>::try_fold::<(), core::iter::traits::iterator::Iterator::find::check<&str, &mut core::str::IsNotEmpty>::{closure#0}, core::ops::control_flow::ControlFlow<&str>>
+calls=3 0 
+0 279
+0 6
+cfn=(1148)
+calls=3 0 
+0 232
+0 92
+
+fn=(986)
+cfn=(1116)
+calls=1 0 
+0 57339493
+
+fn=(990) core::str::converts::from_utf8
+0 390
+
+fn=(998)
+0 17
+cob=(2)
+cfi=(235) ./stdlib/./stdlib/getenv.c
+cfn=(1000) getenv
+calls=6 25 
+0 2700
+0 18
+
+fn=(1140) alloc::io::read::default_read_to_end::small_probe_read::<std::fs::File>
+0 21
+cob=(2)
+cfi=(247) ./io/../sysdeps/unix/sysv/linux/read.c
+cfn=(1142) read
+calls=5 25 
+0 29
+0 16
+cob=(2)
+cfi=(211) ./string/../sysdeps/x86_64/multiarch/memmove-vec-unaligned-erms.S
+cfn=(876) __memcpy_avx_unaligned_erms
+calls=5 255 
+0 12
+0 19
+cfn=(1144) <alloc::raw_vec::RawVecInner<_>>::reserve::do_reserve_and_handle::<alloc::alloc::Global>
+calls=5 0 
+0 267
+0 2
+
+fn=(1148)
+0 511
+
+fn=(1150)
+0 36
+
+fn=(1154) g1_wild_judge::enabled::dispatch::a_dealloc
+0 3945948
+cfn=(1156)
+calls=177758 0 
+0 36966594
+0 3708
+cfn=(1160)
+calls=618 0 
+0 718363
+
+fn=(1166) <sefer_alloc_core::alloc_core::alloc_core::alloc_core_impl::AllocCore>::flush_class_internal
+0 12813638
+cfn=(1168) <sefer_segment::segment::segment_table::segment_table_impl::SegmentTable>::hash_find_after_bank_probe_hit
+calls=52825 0 
+0 1743225
+0 9850427
+
+fn=(574) (below main)
+cob=(2)
+cfi=(166) ./csu/../csu/libc-start.c
+cfn=(576) __libc_start_main@@GLIBC_2.34
+calls=1 242 
+0 57339493
+
+fn=(1032) aligned_vmem::os::unix::reserve_aligned_raw
+0 22
+cob=(2)
+cfi=(176) ./misc/../sysdeps/unix/sysv/linux/mmap64.c
+cfn=(698) mmap
+calls=49 47 
+0 26
+0 28
+
+fn=(1118)
+0 10
+cfn=(1120)
+calls=1 0 
+0 8891
+0 18
+cfn=(1152) <g1_wild_judge::enabled::run::Run>::free
+calls=1 0 
+0 179
+0 730036
+cfn=(1152)
+calls=182509 0 
+0 50577424
+0 547534
+cob=(2)
+cfi=(155)
+cfn=(910)
+calls=1 3319 
+0 85
+0 14
+
+fn=(1128)
+0 19
+cob=(2)
+cfi=(211)
+cfn=(876)
+calls=4 255 
+0 11
+0 75
+cfn=(1130)
+calls=4 0 
+0 109
+0 9
+cfn=(1134)
+calls=4 0 
+0 125
+0 17
+cfn=(1138) alloc::io::read::default_read_to_end::<std::fs::File>
+calls=4 0 
+0 1895
+0 7
+cfn=(990)
+calls=4 0 
+0 390
+0 11
+cob=(2)
+cfi=(248) ./io/../sysdeps/unix/sysv/linux/close.c
+cfn=(1146) close
+calls=4 26 
+0 31
+0 9
+
+fn=(1162) <sefer_registry::registry::heap_core::core::HeapCore>::free_magazine_park
+0 517348
+cfn=(1164) <sefer_registry::registry::heap_core::core::HeapCore>::free_magazine_full
+calls=22187 0 
+0 25389289
+
+fn=(1152)
+0 5110280
+cfn=(1154)
+calls=182510 0 
+0 41634613
+0 3832710
+
+fn=(768)
+cfn=(980) std::rt::lang_start::<()>::{closure#0}
+calls=1 0 
+0 57339493
+
+fn=(982) std::sys::backtrace::__rust_begin_short_backtrace::<fn(), ()>
+cfn=(984)
+calls=1 0 
+0 57339493
+
+fn=(1144)
+0 25
+cfn=(1092)
+calls=5 0 
+0 232
+0 10
+
+fn=(1164)
+0 598859
+cfn=(1166)
+calls=22168 0 
+0 24407290
+0 377137
+cfn=(1170) <sefer_registry::registry::heap_core::core::HeapCore>::depot_park
+calls=37 0 
+0 5723
+0 280
+
+fn=(980)
+cfn=(982)
+calls=1 0 
+0 57339493
+
+fn=(1138)
+0 43
+cfn=(1140)
+calls=5 0 
+0 366
+0 128
+cfn=(1092)
+calls=25 0 
+0 860
+0 79
+cob=(2)
+cfi=(247)
+cfn=(1142)
+calls=5 25 
+0 29
+0 85
+cob=(2)
+cfi=(247)
+cfn=(1142)
+calls=25 25 
+0 145
+0 160
+
+fn=(1168)
+0 1743225
+
+fn=(1170)
+0 703
+cfn=(1172) <sefer_registry::registry::heap_core::core::HeapCore>::park_overflow
+calls=37 0 
+0 5020
+
+fn=(1172)
+0 4928
+cfn=(1032)
+calls=1 0 
+0 76
+0 16
+
+fn=(1160)
+0 179824
+cfn=(1162)
+calls=22478 0 
+0 25906637
+
+ob=(2)
+fl=(246)
+fn=(1136)
+27 2
+28 5
+32 2
+38 2
+
+fl=(247)
+fn=(1142)
+25 14
+26 28
+25 7
+26 21
+cfi=(185) ./nptl/./nptl/cancellation.c
+cfn=(772) __syscall_cancel
+calls=35 74 
+26 119
+27 14
+
+fl=(248)
+fn=(1146)
+26 2
+27 6
+26 1
+27 3
+cfi=(185)
+cfn=(772)
+calls=5 74 
+27 17
+28 2
+
+fl=(169)
+fn=(644)
+30 2
+38 4
+40 4
+68 4
+69 4
+44 4
+
+fl=(155)
+fn=(868)
+3380 10
+3387 10
+3380 45
+3391 10
+4837 5
+4838 5
+4837 5
+4838 5
+4837 10
+4839 15
+3425 5
+3403 5
+3425 25
+3429 10
+1288 30
+3436 10
+fi=(154) ./malloc/./malloc/arena.c
+151 15
+fe=(155)
+3469 10
+4840 5
+3411 10
+3501 45
+3471 20
+cfn=(872) _int_realloc
+calls=149 4559 
+3471 270
+3471 5
+3472 25
+fi=(154)
+151 15
+fe=(155)
+3472 10
+
+fn=(872)
+4559 20
+4570 60
+4578 10
+4580 5
+4581 15
+4582 20
+4586 10
+4675 20
+4596 10
+4597 5
+4598 5
+4596 10
+4600 20
+4602 5
+4600 5
+4602 5
+4600 20
+4601 10
+4602 5
+4604 10
+
+fn=(798)
+3283 1
+1269 2
+1288 1
+3287 1
+1288 3
+3287 2
+3289 3
+3291 2
+3293 6
+3306 1
+cfn=(800) __libc_malloc2
+calls=287 3247 
+3306 164
+
+fn=(800)
+3247 6
+3251 2
+3279 5
+3253 3
+cfn=(802) _int_malloc
+calls=288 3790 
+3253 141
+3254 5
+fi=(154)
+151 2
+fe=(155)
+
+fn=(878) _int_free_chunk
+4351 4
+4359 1
+4356 1
+4359 1
+4356 2
+4386 3
+4396 2
+cfn=(1176) munmap_chunk
+calls=1 2799 
+4396 36
+4373 2
+4400 3
+4388 4
+4390 1
+4391 1
+4390 1
+4391 1
+4392 2
+
+fn=(802)
+3790 9
+3822 2
+1288 6
+3831 2
+3847 2
+3919 1
+3918 1
+3930 2
+3919 2
+3918 3
+3930 2
+3850 1
+3852 1
+3850 1
+3852 2
+4340 9
+3901 1
+3849 6
+4124 1
+4122 2
+4195 1
+4196 1
+4197 1
+4196 1
+4197 1
+4198 2
+4199 3
+4204 7
+4220 1
+4222 2
+4218 4
+4226 1
+4229 2
+4231 2
+4232 1
+4233 1
+4231 1
+4204 1
+4208 3
+4211 4
+4208 3
+4211 4
+4208 3
+4211 4
+4208 2
+4308 2
+4309 3
+4311 2
+4314 4
+4319 1
+4317 1
+4319 2
+4317 1
+4324 1
+4316 1
+4319 1
+4321 1
+4318 1
+4319 4
+4321 1
+1888 3
+
+fn=(910)
+3319 2
+3322 4
+3337 4
+3333 6
+3341 6
+3347 3
+3353 1
+3350 2
+3353 1
+3350 1
+3351 2
+3353 3
+3007 1
+3015 1
+3003 1
+3007 3
+3008 1
+3015 1
+3354 1
+3330 1
+3370 2
+fi=(154)
+151 3
+fe=(155)
+3374 3
+cfn=(878)
+calls=202 4351 
+3374 65
+
+fn=(1176)
+2799 1
+2802 1
+2799 1
+2802 2
+1426 1
+1433 1
+1440 1
+2804 1
+1426 1
+1433 1
+1440 1
+2800 1
+1440 1
+2812 4
+2813 1
+2812 1
+2813 3
+2816 1
+2817 3
+2823 1
+2822 2
+cfi=(174) ./misc/../sysdeps/unix/syscall-template.S
+cfn=(1178) munmap
+calls=1 117 
+2822 6
+
+fl=(245)
+fn=(1132)
+30 9
+33 7
+41 8
+cfi=(185)
+cfn=(772)
+calls=5 74 
+41 17
+43 5
+
+fl=(244)
+fn=(1124)
+206 47
+230 47
+235 47
+249 47
+274 47
+275 47
+276 47
+278 47
+279 47
+283 47
+287 47
+289 47
+291 47
+294 47
+296 47
+297 47
+308 47
+318 47
+319 47
+322 47
+326 94
+331 47
+332 47
+333 47
+957 27
+958 27
+959 27
+960 27
+962 27
+965 27
+966 27
+970 21
+971 21
+1076 6
+1077 6
+
+fl=(180) ./csu/../sysdeps/nptl/libc_start_call_main.h
+fn=(758) (below main)
+cob=(7)
+cfi=(165)
+cfn=(766)
+calls=1 0 
+59 57339493
+
+fl=(211)
+fn=(876)
+255 2
+256 2
+262 2
+263 2
+265 1
+266 1
+267 1
+270 1
+271 1
+272 1
+275 2
+305 1
+306 1
+342 1
+343 1
+344 1
+345 1
+347 1
+
+fl=(235)
+fn=(1000)
+25 10
+29 1
+42 2
+43 4
+46 2
+cob=(3)
+cfi=(152)
+cfn=(892)
+calls=6 0 
+46 16
+46 1
+47 123
+49 122
+50 244
+49 1
+50 2
+55 366
+56 188
+cob=(3)
+cfi=(152)
+cfn=(1122)
+calls=141 0 
+56 1512
+56 94
+69 3
+154 1
+44 1
+154 7
+
+fl=(216)
+fn=(894)
+52 1
+65 1
+66 1
+67 1
+70 1
+72 1
+73 1
+76 1
+77 1
+85 1
+86 1
+87 1
+92 2
+
+fl=(174)
+fn=(1178)
+117 5
+122 1
+
+fl=(176)
+fn=(698)
+47 1
+50 2
+47 6
+53 2
+58 6
+60 4
+53 5
+
+fl=(185)
+fn=(772)
+74 45
+37 18
+38 18
+40 27
+79 18
+80 27
+
+fl=(166)
+fn=(576)
+cfi=(180)
+cfn=(758)
+calls=1 30 
+360 57339493
+
+ob=(1) /usr/lib/x86_64-linux-gnu/ld-linux-x86-64.so.2
+fl=(1) ???
+fn=(0) 0x0000000000023dc0
+cob=(7)
+cfi=(165)
+cfn=(574)
+calls=1 0 
+0 57339493
+
+totals: 57339493
