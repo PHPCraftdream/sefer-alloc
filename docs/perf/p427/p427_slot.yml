@@ -228,7 +228,7 @@ jobs:
               || { echo "FAIL: diag smoke not exactly one JSON ($label)"; exit 1; }
             grep -a '^{' "$raw" | sed "s/^{/{\"rep\":1,\"slot_arm\":\"$label\",/" \
               > "$OUT/smoke_diag_${label}.json"
-            jq -e '.slot_arm == "'"$label"'" and .arm == "'"$base"'" and \
+            jq -e '.slot_arm == "'"$label"'" and .arm == "'"$base"'" and
                    .scenario == "'"$SCENARIO"'" and .phase_diag == true' \
               >/dev/null "$OUT/smoke_diag_${label}.json" \
               || { echo "FAIL: diag smoke record guard ($label)"; exit 1; }
@@ -280,8 +280,8 @@ jobs:
                 || { echo "FAIL: not exactly one JSON object (win $label rep$rep)"; exit 1; }
               grep -a '^{' "$raw" | sed "s/^{/{\"rep\":$rep,\"slot_arm\":\"$label\",/" \
                 > "$OUT/rec_win_${SCENARIO}_${label}_rep${rep}.json"
-              jq -e '.rep == '"$rep"' and .slot_arm == "'"$label"'" \
-                     and .arm == "'"${base}"'" and .scenario == "'"$SCENARIO"'" \
+              jq -e '.rep == '"$rep"' and .slot_arm == "'"$label"'"
+                     and .arm == "'"${base}"'" and .scenario == "'"$SCENARIO"'"
                      and .phase_diag == true and .peak_rss > 0' \
                 >/dev/null "$OUT/rec_win_${SCENARIO}_${label}_rep${rep}.json" \
                 || { echo "FAIL: window record guard ($label rep$rep)"; exit 1; }
@@ -347,7 +347,7 @@ jobs:
                 || { echo "FAIL: not exactly one JSON object (diag $label rep$rep)"; exit 1; }
               grep -a '^{' "$raw" | sed "s/^{/{\"rep\":$rep,\"slot_arm\":\"$label\",/" \
                 > "$OUT/judge_${SCENARIO}_${label}_rep${rep}.json"
-              jq -e '.rep == '"$rep"' and .slot_arm == "'"$label"'" \
+              jq -e '.rep == '"$rep"' and .slot_arm == "'"$label"'"
                      and .arm == "sefer" and .scenario == "'"$SCENARIO"'"' \
                 >/dev/null "$OUT/judge_${SCENARIO}_${label}_rep${rep}.json" \
                 || { echo "FAIL: injected judge record guard failed ($label rep$rep)"; exit 1; }
