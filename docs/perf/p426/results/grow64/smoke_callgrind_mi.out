@@ -1,0 +1,1198 @@
+# callgrind format
+version: 1
+creator: callgrind-3.26.0
+pid: 6682
+cmd:  target/p426-slot-grow64/vj-diag grow64 mi 1 0.125
+part: 1
+
+
+desc: I1 cache: 
+desc: D1 cache: 
+desc: LL cache: 
+
+desc: Timerange: Basic block 0 - 86119007
+desc: Trigger: Program termination
+
+positions: line
+events: Ir
+summary: 182713105
+
+
+ob=(3) ???
+fl=(152) ???
+fn=(874) 0x00000000050bd680
+0 2
+cob=(2) /usr/lib/x86_64-linux-gnu/libc.so.6
+cfi=(211) ./string/../sysdeps/x86_64/multiarch/memmove-vec-unaligned-erms.S
+cfn=(876) __memcpy_avx_unaligned_erms
+calls=119 255 
+0 12
+
+fn=(1180) 0x00000000050bd5d0
+0 94
+cob=(2)
+cfi=(238) ./string/../sysdeps/x86_64/multiarch/strcmp-avx2.S
+cfn=(1182) __strncmp_avx2
+calls=141 206 
+0 1283
+
+fn=(892) 0x00000000050bd4e0
+0 4
+cob=(2)
+cfi=(216) ./string/../sysdeps/x86_64/multiarch/strlen-avx2.S
+cfn=(894) __strlen_avx2
+calls=57 52 
+0 28
+
+ob=(7) /home/runner/work/sefer-alloc/sefer-alloc/target/p426-slot-grow64/vj-diag
+fl=(165) ???
+fn=(574) (below main)
+cob=(2)
+cfi=(166) ./csu/../csu/libc-start.c
+cfn=(576) __libc_start_main@@GLIBC_2.34
+calls=1 242 
+0 182713105
+
+fn=(1146) _mi_page_free_collect
+0 88064
+
+fn=(1192) std::sys::fs::unix::try_statx
+0 37
+cob=(2)
+cfi=(240) ./io/../sysdeps/unix/sysv/linux/statx.c
+cfn=(1194) statx
+calls=5 27 
+0 11
+0 77
+
+fn=(1224) _mi_arenas_page_unabandon
+0 24576
+cfn=(720) mi_heap_main
+calls=2048 0 
+0 38912
+0 34816
+cfn=(1226) __mi_stat_decrease
+calls=2048 0 
+0 22528
+
+fn=(1256) mi_arena_try_purge_visitor
+0 448
+cfn=(1258) mi_bbitmap_try_clearNC
+calls=34 0 
+0 1944
+0 192
+cfn=(1260) mi_arena_purge.isra.0
+calls=34 0 
+0 10848
+0 128
+cfn=(1244) mi_bbitmap_setN
+calls=34 0 
+0 5344
+0 288
+
+fn=(706) __mi_stat_counter_increase_mt
+0 195
+
+fn=(768) std::rt::lang_start_internal
+cfn=(980) std::rt::lang_start::<()>::{closure#0}
+calls=1 0 
+0 182713105
+
+fn=(984) g1_wild_judge::main
+cfn=(986) g1_wild_judge::enabled::run_main
+calls=1 0 
+0 182713105
+
+fn=(998) std::sys::env::unix::getenv::{closure#0}
+0 34
+cob=(2)
+cfi=(235) ./stdlib/./stdlib/getenv.c
+cfn=(1000) getenv
+calls=7 25 
+0 3471
+0 36
+
+fn=(1012) <std::sys::pal::unix::time::Timespec>::now
+0 12
+cob=(2)
+cfi=(169) ./time/../sysdeps/unix/sysv/linux/clock_gettime.c
+cfn=(644) clock_gettime@@GLIBC_2.17
+calls=6 30 
+0 22
+0 20
+
+fn=(1176) g1_wild_judge::enabled::scenarios::callgrind_free_grow64_interval
+0 20
+cfn=(996) <core::ffi::c_str::CStr>::from_bytes_with_nul
+calls=1 0 
+0 59
+0 6
+cfn=(998)
+calls=1 0 
+0 941
+0 8
+cfn=(1178) g1_wild_judge::enabled::scenarios::sample_smaps
+calls=1 0 
+0 8865
+0 9
+cfn=(1212) <g1_wild_judge::enabled::run::Run>::free
+calls=1 0 
+0 376
+0 8388604
+cfn=(1212)
+calls=2097151 0 
+0 168022753
+0 6291464
+
+fn=(1178)
+0 10
+cfn=(1012)
+calls=2 0 
+0 27
+0 9
+cfn=(996)
+calls=2 0 
+0 48
+0 6
+cfn=(998)
+calls=2 0 
+0 2600
+0 7
+cfn=(1184) g1_wild_judge::enabled::metrics::anon_huge_bytes
+calls=2 0 
+0 6059
+0 10
+cfn=(1012)
+calls=2 0 
+0 27
+0 8
+cfn=(1210) <std::sys::pal::unix::time::Timespec>::sub_timespec
+calls=2 0 
+0 36
+0 18
+
+fn=(1188) <std::sys::fs::unix::File>::open_c
+0 39
+cob=(2)
+cfi=(239) ./io/../sysdeps/unix/sysv/linux/open64.c
+cfn=(1190) open
+calls=5 30 
+0 46
+0 24
+
+fn=(1204) <alloc::raw_vec::RawVecInner>::finish_grow
+0 173
+cob=(2)
+cfi=(155) ./malloc/./malloc/malloc.c
+cfn=(868) realloc
+calls=25 3380 
+0 900
+0 12
+cob=(2)
+cfi=(155)
+cfn=(798) malloc
+calls=5 3283 
+0 30
+0 86
+
+fn=(1220) _mi_page_free_collect_partly
+0 20480
+
+fn=(680) _mi_os_page_size
+0 195
+
+fn=(718) _mi_subproc_heap_main
+0 20490
+
+fn=(990) core::str::converts::from_utf8
+0 390
+
+fn=(1184)
+0 11
+cfn=(1186) std::fs::read_to_string::inner
+calls=3 0 
+0 2817
+0 2562
+cob=(2)
+cfi=(155)
+cfn=(910) free
+calls=3 3319 
+0 33
+0 27
+cfn=(1208) <core::str::iter::Split<core::str::IsWhitespace> as core::iter::traits::iterator::Iterator>::try_fold::<(), core::iter::traits::iterator::Iterator::find::check<&str, &mut core::str::IsNotEmpty>::{closure#0}, core::ops::control_flow::ControlFlow<&str>>
+calls=3 0 
+0 279
+0 6
+cfn=(1208)
+calls=3 0 
+0 232
+0 92
+
+fn=(1218) mi_free_try_collect_mt
+0 16384
+cfn=(1220)
+calls=2048 0 
+0 20480
+0 4096
+cfn=(1148) _mi_option_get_fast
+calls=2048 0 
+0 12288
+0 28672
+cfn=(1222) mi_abandoned_page_try_reclaim
+calls=2048 0 
+0 499712
+0 4096
+
+fn=(1250) _mi_os_minimal_purge_size
+0 4
+cfn=(1056) mi_option_get_size
+calls=2 0 
+0 47
+0 6
+cfn=(612) mi_option_get
+calls=2 0 
+0 29
+0 4
+cfn=(680)
+calls=2 0 
+0 3
+
+fn=(1254) _mi_bitmap_forall_setc_ranges
+0 557
+cfn=(1256)
+calls=34 0 
+0 19192
+0 471
+
+fn=(986)
+cfn=(1176)
+calls=1 0 
+0 182713105
+
+fn=(1198) alloc::io::read::default_read_to_end::small_probe_read::<std::fs::File>
+0 21
+cob=(2)
+cfi=(241) ./io/../sysdeps/unix/sysv/linux/read.c
+cfn=(1200) read
+calls=5 25 
+0 29
+0 16
+cob=(2)
+cfi=(211)
+cfn=(876)
+calls=5 255 
+0 12
+0 19
+cfn=(1202) <alloc::raw_vec::RawVecInner<_>>::reserve::do_reserve_and_handle::<alloc::alloc::Global>
+calls=5 0 
+0 111
+0 2
+
+fn=(1214) g1_wild_judge::enabled::dispatch::a_dealloc
+0 18874368
+cfn=(1216) mi_free
+calls=2097152 0 
+0 46388313
+
+fn=(1238) mi_bitmap_clear
+0 6150
+cfn=(1240) mi_bitmap_clearN
+calls=2051 0 
+0 136832
+
+fn=(1252) _mi_bitmap_forall_setc_rangesn
+0 25
+cfn=(1254)
+calls=2 0 
+0 20220
+
+fn=(1258)
+0 1536
+cfn=(1162) mi_bbitmap_chunkmap_try_clear.isra.0
+calls=32 0 
+0 376
+0 32
+
+fn=(1262) _mi_os_purge_ex
+0 576
+cfn=(612)
+calls=34 0 
+0 928
+0 96
+cfn=(704) _mi_subproc
+calls=34 0 
+0 256
+0 96
+cfn=(706)
+calls=34 0 
+0 96
+0 32
+cfn=(704)
+calls=34 0 
+0 256
+0 96
+cfn=(706)
+calls=34 0 
+0 96
+0 128
+cfn=(610) mi_option_is_enabled
+calls=34 0 
+0 1152
+0 96
+cfn=(630) _mi_preloading
+calls=34 0 
+0 96
+0 704
+cfn=(680)
+calls=34 0 
+0 96
+0 256
+cfn=(680)
+calls=34 0 
+0 96
+0 448
+cfn=(1264) _mi_prim_decommit
+calls=34 0 
+0 544
+0 160
+
+fn=(720)
+0 12294
+cfn=(704)
+calls=6149 0 
+0 32784
+0 12294
+cfn=(718)
+calls=6149 0 
+0 20490
+
+fn=(1044) __mi_stat_counter_increase
+0 6144
+
+fn=(1108) mi_arena_from_index
+0 160
+
+fn=(1158) _mi_arenas_collect
+0 36900
+cfn=(612)
+calls=4103 0 
+0 59450
+0 6150
+cfn=(612)
+calls=4103 0 
+0 59450
+0 4100
+cfn=(630)
+calls=4103 0 
+0 6150
+0 32800
+cfn=(638) _mi_clock_now
+calls=4103 0 
+0 69700
+0 20580
+cfn=(1062) mi_arenas_get_count
+calls=41 0 
+0 120
+0 920
+cfn=(1108)
+calls=41 0 
+0 160
+0 406
+cfn=(706)
+calls=1 0 
+0 3
+0 5
+cfn=(612)
+calls=1 0 
+0 29
+0 3
+cfn=(612)
+calls=1 0 
+0 29
+0 5
+cfn=(1250)
+calls=1 0 
+0 93
+0 7
+cfn=(1252)
+calls=1 0 
+0 20245
+0 359
+
+fn=(1186)
+0 19
+cob=(2)
+cfi=(211)
+cfn=(876)
+calls=4 255 
+0 11
+0 75
+cfn=(1188)
+calls=4 0 
+0 109
+0 9
+cfn=(1192)
+calls=4 0 
+0 125
+0 17
+cfn=(1196) alloc::io::read::default_read_to_end::<std::fs::File>
+calls=4 0 
+0 2004
+0 7
+cfn=(990)
+calls=4 0 
+0 390
+0 11
+cob=(2)
+cfi=(242) ./io/../sysdeps/unix/sysv/linux/close.c
+cfn=(1206) close
+calls=4 26 
+0 31
+0 9
+
+fn=(1216)
+0 44032006
+cfn=(1230) _mi_page_retire
+calls=2051 0 
+0 1735763
+0 34816
+cfn=(1218)
+calls=2048 0 
+0 585728
+
+fn=(1244)
+0 117635
+cfn=(1164) mi_bbitmap_set_chunk_bin
+calls=22 0 
+0 1794
+0 62174
+
+fn=(612)
+0 239772
+
+fn=(766) main
+cfn=(768)
+calls=1 0 
+0 182713105
+
+fn=(1030) mi_bin
+0 67639
+
+fn=(1212)
+0 58720256
+cfn=(1214)
+calls=2097152 0 
+0 65262681
+0 44040192
+
+fn=(1228) _mi_theap_page_reclaim
+0 49152
+cfn=(1146)
+calls=2048 0 
+0 88064
+0 14336
+cfn=(1030)
+calls=2048 0 
+0 22528
+0 77824
+
+fn=(1232) _mi_page_free
+0 82000
+cfn=(1234) _mi_arenas_page_free
+calls=2051 0 
+0 1221245
+0 22550
+cfn=(1158)
+calls=2051 0 
+0 317664
+0 8200
+
+fn=(1234)
+0 18450
+cfn=(1138) _mi_page_stats_bin
+calls=2051 0 
+0 34850
+0 8200
+cfn=(1226)
+calls=2051 0 
+0 22550
+0 6150
+cfn=(1226)
+calls=2051 0 
+0 22550
+0 4100
+cfn=(1236) _mi_page_map_unregister
+calls=2051 0 
+0 143500
+0 18450
+cfn=(1242) _mi_arenas_free
+calls=2051 0 
+0 694913
+0 24600
+cfn=(720)
+calls=2051 0 
+0 38950
+0 12300
+cfn=(1238)
+calls=2051 0 
+0 142982
+0 28700
+
+fn=(1236)
+0 51250
+cfn=(1130) mi_page_map_set_range_prim
+calls=2051 0 
+0 92250
+
+fn=(1240)
+0 77932
+cfn=(1246) mi_bitmap_chunkmap_try_clear.isra.0
+calls=33 0 
+0 1436
+0 57464
+
+fn=(704)
+0 33320
+
+fn=(982) std::sys::backtrace::__rust_begin_short_backtrace::<fn(), ()>
+cfn=(984)
+calls=1 0 
+0 182713105
+
+fn=(1114) mi_arena_slice_start
+0 128
+
+fn=(1116) mi_bitmap_setN
+0 162908
+
+fn=(1164)
+0 1713
+cfn=(704)
+calls=4 0 
+0 24
+0 9
+cfn=(1248) __mi_stat_decrease_mt
+calls=4 0 
+0 45
+0 3
+
+fn=(1202)
+0 25
+cfn=(1204)
+calls=5 0 
+0 76
+0 10
+
+fn=(1226)
+0 67628
+
+fn=(1260)
+0 384
+cfn=(1114)
+calls=34 0 
+0 128
+0 192
+cfn=(1116)
+calls=34 0 
+0 3008
+0 384
+cfn=(1262)
+calls=34 0 
+0 6304
+0 448
+
+fn=(610)
+0 96
+cfn=(612)
+calls=2101 0 
+0 928
+0 128
+
+fn=(638)
+0 8200
+cfn=(640) _mi_prim_clock_now
+calls=6157 0 
+0 131200
+
+fn=(980)
+cfn=(982)
+calls=1 0 
+0 182713105
+
+fn=(996)
+0 107
+
+fn=(1062)
+0 120
+
+fn=(1130)
+0 92250
+
+fn=(1138)
+0 12300
+cfn=(1030)
+calls=4102 0 
+0 22550
+
+fn=(1162)
+0 376
+
+fn=(1196)
+0 43
+cfn=(1198)
+calls=5 0 
+0 210
+0 128
+cfn=(1204)
+calls=25 0 
+0 1125
+0 79
+cob=(2)
+cfi=(241)
+cfn=(1200)
+calls=5 25 
+0 29
+0 85
+cob=(2)
+cfi=(241)
+cfn=(1200)
+calls=25 25 
+0 145
+0 160
+
+fn=(1208)
+0 511
+
+fn=(1210)
+0 36
+
+fn=(1242)
+0 71750
+cfn=(1244)
+calls=2051 0 
+0 176259
+0 12300
+cfn=(612)
+calls=2051 0 
+0 59450
+0 6150
+cfn=(612)
+calls=2051 0 
+0 59450
+0 20500
+cfn=(630)
+calls=2051 0 
+0 6150
+0 18450
+cfn=(638)
+calls=2051 0 
+0 69700
+0 14368
+cfn=(1116)
+calls=2 0 
+0 156
+0 14336
+cfn=(1116)
+calls=2049 0 
+0 159744
+0 6150
+
+fn=(1246)
+0 1436
+
+fn=(1248)
+0 45
+
+fn=(630)
+0 12396
+
+fn=(640)
+0 28700
+cob=(2)
+cfi=(169)
+cfn=(644)
+calls=6157 30 
+0 45100
+0 4100
+0 53300
+
+fn=(1056)
+0 4
+cfn=(612)
+calls=2054 0 
+0 29
+0 14
+
+fn=(1148)
+0 24576
+
+fn=(1222)
+0 57344
+cfn=(1148)
+calls=2048 0 
+0 12288
+0 24576
+cfn=(1224)
+calls=2048 0 
+0 120832
+0 10240
+cfn=(1228)
+calls=2048 0 
+0 251904
+0 8192
+cfn=(1044)
+calls=2048 0 
+0 6144
+0 8192
+
+fn=(1230)
+0 30765
+cfn=(1030)
+calls=2051 0 
+0 22561
+0 26660
+cfn=(1232)
+calls=2050 0 
+0 1651659
+0 4118
+
+fn=(1264)
+0 160
+cob=(2)
+cfi=(174) ./misc/../sysdeps/unix/syscall-template.S
+cfn=(1080) madvise
+calls=34 117 
+0 192
+0 32
+0 160
+
+ob=(2)
+fl=(216)
+fn=(894)
+52 2
+65 2
+66 2
+67 2
+70 2
+72 2
+73 2
+76 2
+77 2
+85 2
+86 2
+87 2
+92 4
+
+fl=(174)
+fn=(1080)
+117 160
+122 32
+
+fl=(235)
+fn=(1000)
+25 20
+29 2
+42 4
+43 8
+46 4
+cob=(3)
+cfi=(152)
+cfn=(892)
+calls=7 0 
+46 32
+46 2
+47 246
+49 244
+50 488
+49 2
+50 4
+55 732
+56 188
+cob=(3)
+cfi=(152)
+cfn=(1180)
+calls=141 0 
+56 1377
+56 94
+69 6
+154 2
+44 2
+154 14
+
+fl=(185) ./nptl/./nptl/cancellation.c
+fn=(772) __syscall_cancel
+74 45
+37 18
+38 18
+40 27
+79 18
+80 27
+
+fl=(240)
+fn=(1194)
+27 2
+28 5
+32 2
+38 2
+
+fl=(241)
+fn=(1200)
+25 14
+26 28
+25 7
+26 21
+cfi=(185)
+cfn=(772)
+calls=35 74 
+26 119
+27 14
+
+fl=(166)
+fn=(576)
+cfi=(180) ./csu/../sysdeps/nptl/libc_start_call_main.h
+cfn=(758) (below main)
+calls=1 30 
+360 182713105
+
+fl=(242)
+fn=(1206)
+26 2
+27 6
+26 1
+27 3
+cfi=(185)
+cfn=(772)
+calls=5 74 
+27 17
+28 2
+
+fl=(169)
+fn=(644)
+30 4102
+38 8204
+40 8204
+68 8204
+69 8204
+44 8204
+
+fl=(239)
+fn=(1190)
+30 9
+33 7
+41 8
+cfi=(185)
+cfn=(772)
+calls=5 74 
+41 17
+43 5
+
+fl=(238)
+fn=(1182)
+206 47
+230 47
+235 47
+249 47
+274 47
+275 47
+276 47
+278 47
+279 47
+283 47
+287 47
+289 47
+291 47
+294 47
+296 47
+297 47
+308 47
+318 47
+319 47
+322 47
+326 94
+331 47
+332 47
+333 47
+957 12
+958 12
+959 12
+960 12
+962 12
+965 12
+966 12
+970 9
+971 9
+1076 3
+1077 3
+
+fl=(155)
+fn=(798)
+3283 1
+1269 2
+1288 1
+3287 1
+1288 3
+3287 2
+3289 3
+3291 2
+3293 6
+3030 2
+3034 4
+3038 1
+3039 1
+3294 1
+
+fn=(878) _int_free_chunk
+4351 4
+4359 1
+4356 1
+4359 1
+4356 2
+4362 2
+4368 1
+cfn=(880) _int_free_merge_chunk
+calls=85 4407 
+4368 100
+4373 2
+4400 3
+
+fn=(802) _int_malloc
+3790 9
+3822 2
+1288 6
+3831 2
+3847 2
+3919 1
+3918 1
+3930 2
+3919 2
+3918 3
+3930 2
+3850 1
+3852 1
+3850 1
+3852 2
+4340 9
+3901 1
+3849 6
+4124 1
+4122 2
+4195 1
+4196 1
+4197 1
+4196 1
+4197 1
+4198 2
+4199 3
+4204 4
+4208 3
+4211 4
+4208 3
+4211 4
+4208 3
+4211 4
+4208 2
+4308 2
+4309 3
+4311 2
+4314 4
+4319 1
+4317 1
+4319 2
+4317 1
+4324 1
+4316 1
+4319 1
+4321 1
+4318 1
+4319 4
+4321 1
+1888 3
+
+fn=(880)
+4407 8
+4414 5
+4408 1
+4417 3
+4422 3
+4426 2
+4425 2
+4426 2
+1895 3
+4433 2
+4458 2
+4464 2
+4468 1
+4472 2
+4491 2
+4492 4
+4493 1
+4495 2
+4498 6
+4502 1
+4501 1
+4503 1
+4504 1
+4506 3
+4507 1
+4446 1
+4445 2
+4446 6
+4445 1
+cfn=(882) _int_free_maybe_trim
+calls=69 4528 
+4445 24
+4417 5
+
+fn=(882)
+4528 11
+4531 2
+4550 11
+
+fn=(868)
+3380 10
+3387 10
+3380 45
+3391 10
+4837 5
+4838 5
+4837 5
+4838 5
+4837 10
+4839 15
+3425 5
+3403 5
+3425 25
+3429 10
+1288 30
+3436 10
+fi=(154) ./malloc/./malloc/arena.c
+151 15
+fe=(155)
+3469 10
+4840 5
+3411 10
+3501 45
+3471 20
+cfn=(872) _int_realloc
+calls=140 4559 
+3471 535
+3471 5
+3472 25
+fi=(154)
+151 15
+fe=(155)
+3472 10
+
+fn=(872)
+4559 20
+4570 60
+4578 10
+4580 5
+4581 15
+4582 20
+4586 10
+4675 20
+4596 10
+4608 2
+4620 7
+cfn=(802)
+calls=64 3790 
+4620 122
+4620 1
+4621 2
+4624 1
+4630 3
+4638 1
+fi=(222) ./malloc/../string/bits/string_fortified.h
+29 1
+fe=(155)
+4637 1
+fi=(222)
+29 2
+fe=(155)
+4638 2
+fi=(222)
+29 1
+cob=(3)
+cfi=(152)
+cfn=(874)
+calls=64 0 
+29 14
+fe=(155)
+4642 6
+cfn=(878)
+calls=64 4351 
+4642 117
+4644 2
+4597 4
+4598 4
+4596 8
+4600 16
+4602 4
+4600 4
+4602 4
+4600 16
+4601 8
+4602 4
+4604 8
+
+fn=(910)
+3319 1
+3322 2
+3337 2
+3333 3
+3341 3
+3347 3
+3353 1
+3350 2
+3353 1
+3350 1
+3351 2
+3353 3
+3007 1
+3015 1
+3003 1
+3007 3
+3008 1
+3015 1
+3354 1
+
+fl=(180)
+fn=(758)
+cob=(7)
+cfi=(165)
+cfn=(766)
+calls=1 0 
+59 182713105
+
+fl=(211)
+fn=(876)
+255 3
+256 3
+262 3
+263 3
+265 2
+266 2
+267 2
+270 2
+271 2
+272 2
+275 4
+305 1
+306 1
+342 1
+343 1
+344 1
+345 1
+347 1
+
+ob=(1) /usr/lib/x86_64-linux-gnu/ld-linux-x86-64.so.2
+fl=(1) ???
+fn=(0) 0x0000000000023dc0
+cob=(7)
+cfi=(165)
+cfn=(574)
+calls=1 0 
+0 182713105
+
+totals: 182713105

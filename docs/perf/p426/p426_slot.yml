@@ -166,7 +166,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p target
-          command -v valgrind >/dev/null || sudo apt-get install -y valgrind
+          command -v valgrind >/dev/null || { sudo apt-get update -qq || sudo apt-get update -qq; sudo apt-get install -y valgrind || { sudo apt-get update -qq; sudo apt-get install -y valgrind; }; }
           valgrind --version | tee "$OUT_VERSION_FILE"
         env:
           OUT_VERSION_FILE: target/p426-valgrind-version.txt
