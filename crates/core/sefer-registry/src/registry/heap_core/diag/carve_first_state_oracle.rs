@@ -50,7 +50,15 @@ impl HeapCore {
         let class = &self.tcache.classes[class_idx];
         let parked = class.parked as usize;
         #[cfg(feature = "alloc-decommit")]
-        let depot_len = self.depot.as_deref().map_or(parked, |d| parked + d.ovf.len(class_idx));
+        // The overflow depot exists only for the first `DEPOT_CLASSES` classes;
+        // the recorder runs for every class at Stage-0 entry.
+        let depot_len = self.depot.as_deref().map_or(parked, |d| {
+            if class_idx < crate::registry::heap_core::state::depot::DEPOT_CLASSES {
+                parked + d.ovf.len(class_idx)
+            } else {
+                parked
+            }
+        });
         #[cfg(not(feature = "alloc-decommit"))]
         let depot_len = parked;
         Some((state, class.count as u16, depot_len))
