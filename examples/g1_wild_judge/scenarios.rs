@@ -105,7 +105,7 @@ fn phase_size(r: &mut Rng, phase: usize) -> usize {
 /// stable, unique symbol name is chosen for
 /// `--toggle-collect='*callgrind_free_grow64_interval*'`.
 #[inline(never)]
-fn callgrind_free_grow64_interval(run: &mut Run, v: &[*mut u8], size: usize) {
+fn callgrind_free_grow64_interval(run: &mut Run, v: &[*mut u8], size: usize, fold_on: bool) {
     // AO-1 path-activation oracle (`WJ_ORDER=1`, off in timed runs): the share of consecutive allocations whose address step is `+size`.
     if std::env::var_os("WJ_ORDER").is_some() {
         let up = v
@@ -117,23 +117,72 @@ fn callgrind_free_grow64_interval(run: &mut Run, v: &[*mut u8], size: usize) {
             v.len().saturating_sub(1)
         );
     }
+    // P428 (task #414): grow64 has NO shuffle stage — open the split with
+    // `with_shuffle == false` (`shuffle_ns` stays null) and chain the sample
+    // and free-only stage boundaries around the EXISTING body components;
+    // no-op without `bench-internals`.
+    #[cfg(feature = "bench-internals")]
+    let _ = super::slow_path_diag::window_split_begin(false);
+    #[cfg(feature = "bench-internals")]
+    let p428_sample = super::slow_path_diag::window_split_sample_begin();
     // P316: unified sample at the grow/fill peak (live maximum of the phase); `smaps::sample` also updates `ANON_HUGE_PEAK` from the same observed value.
     sample_smaps(run);
+    #[cfg(feature = "bench-internals")]
+    super::slow_path_diag::window_split_sample_done(p428_sample);
+    // P467 fix: the FRESH `p428_free` clock read now happens INSIDE each
+    // branch, immediately before its loop, so the measured `free_only_ns`
+    // window excludes the fold branch test itself; both branches keep the
+    // SAME timing boundaries (fresh clock read before the loop,
+    // `window_split_free_done` closes the stage identically below).
+    #[cfg(feature = "bench-internals")]
+    let p428_free = if fold_on {
+        let t = super::slow_path_diag::window_split_free_begin();
+        for &p in v {
+            run.free(p, size);
+            super::slow_path_diag::flush_diag_record_free_size(size);
+        }
+        t
+    } else {
+        let t = super::slow_path_diag::window_split_free_begin();
+        for &p in v {
+            run.free(p, size);
+        }
+        t
+    };
+    #[cfg(not(feature = "bench-internals"))]
+    let _ = fold_on; // no fold code is compiled in this cfg; fold_on is false
+    #[cfg(not(feature = "bench-internals"))]
     for &p in v {
         run.free(p, size);
-        // P461 (task #410): record the requested free size for the marker
-        // free-order digest; no-op unless a P461 marker window is open and
-        // compiled out without `bench-internals`.
-        #[cfg(feature = "bench-internals")]
-        super::slow_path_diag::flush_diag_record_free_size(size);
     }
+    #[cfg(feature = "bench-internals")]
+    super::slow_path_diag::window_split_free_done(p428_free);
 }
 
-pub(super) fn grow_fixed(run: &mut Run, size: usize, target: f64, callgrind_free_interval: bool) {
+pub(super) fn grow_fixed(
+    run: &mut Run,
+    size: usize,
+    target: f64,
+    callgrind_free_interval: bool,
+    mut ids: Option<&mut Vec<u32>>,
+) {
     let n = (target / size as f64) as usize;
     let mut v = Vec::with_capacity(n);
-    for _ in 0..n {
+    for i in 0..n {
         v.push(run.alloc(size));
+        // P428 (task #414): stable sequential ID, allocated in the SAME order
+        // as the block, in a separate `Vec<u32>` parallel to the target block
+        // list (`Blocks` itself is untouched). ONLY the targeted diagnostic
+        // `grow64` arm captures the ID vector (`grow1k` and every clean build
+        // pass `None`: no allocation, no pushes, workload unchanged). At
+        // scale 1 the ~16.8m existing blocks' ID array IS the required
+        // 64 MiB (16,777,216 * 4 B), symmetric on every arm. Safe checked
+        // conversion; a count exceeding the u32 ID space dies fail-closed.
+        if let Some(ids) = ids.as_mut() {
+            ids.push(u32::try_from(i).unwrap_or_else(|_| {
+                super::thp_die("P428: grow64 block count exceeds the u32 ID space")
+            }));
+        }
     }
     // Task #389: phase boundary IMMEDIATELY after the LAST allocation
     // (compile-time gated by PHASE_DIAG, build-time `WJ_PHASE_DIAG`).
@@ -146,6 +195,16 @@ pub(super) fn grow_fixed(run: &mut Run, size: usize, target: f64, callgrind_free
     // ordinary behavior is unchanged). Counter snapshots happen strictly
     // OUTSIDE the marker call; the marker body itself is counter-free.
     if callgrind_free_interval && super::slow_path_diag::callgrind_free_gate() {
+        // P428 (task #414): the logical-order digest is PRECOMPUTED here,
+        // strictly OUTSIDE the timed marker — grow64 frees in allocation
+        // order, so the digest is over the allocation-order IDs (0..n) as
+        // stored; no digest arithmetic happens per free inside the window.
+        #[cfg(feature = "bench-internals")]
+        if let Some(ids) = ids.as_ref() {
+            super::slow_path_diag::order_id_digest_set(super::slow_path_diag::order_id_digest_of(
+                ids,
+            ));
+        }
         let pre = super::slow_path_diag::free_interval_begin(run.arm);
         // P461 (task #410): open the marker-window flush diagnostic and arm
         // the flush-ablation window strictly BEFORE the marker (the env
@@ -162,12 +221,20 @@ pub(super) fn grow_fixed(run: &mut Run, size: usize, target: f64, callgrind_free
             run.arm,
             v.len() + super::slow_path_diag::FLUSH_ABLATE_CAP_SLACK,
         );
+        // P467: fold decision read ONCE, OUTSIDE the marker and BEFORE the
+        // `flush_ablate_time_start` timer, so the process-once env read never
+        // lands in `free_window_ns`/`full_window_ns` or the marker's outer
+        // boundaries.
+        #[cfg(feature = "bench-internals")]
+        let p467_fold_on = super::slow_path_diag::free_order_fold_enabled();
+        #[cfg(not(feature = "bench-internals"))]
+        let p467_fold_on = false;
         // P461: `free_window_ns` times ONLY the marker body — start
         // immediately before the call, stop immediately after it returns;
         // the P421 hook and counter snapshots below stay OUTSIDE.
         #[cfg(feature = "bench-internals")]
         let p461_t0 = super::slow_path_diag::flush_ablate_time_start();
-        callgrind_free_grow64_interval(run, &v, size);
+        callgrind_free_grow64_interval(run, &v, size, p467_fold_on);
         #[cfg(feature = "bench-internals")]
         super::slow_path_diag::flush_ablate_time_stop(p461_t0);
         // P421 END boundary hook runs as the FIRST action after the marker
@@ -228,15 +295,48 @@ pub(super) fn shuffle<T>(r: &mut Rng, v: &mut [T]) {
 /// name is chosen for
 /// `--toggle-collect='*callgrind_free_growmix_interval*'`.
 #[inline(never)]
-pub(super) fn callgrind_free_growmix_interval(run: &mut Run, r: &mut Rng, v: &mut Blocks) {
+pub(super) fn callgrind_free_growmix_interval(
+    run: &mut Run,
+    r: &mut Rng,
+    v: &mut Blocks,
+    fold_on: bool,
+) {
+    // P428 (task #414): split stage 0 — shuffle start (chained boundaries;
+    // the stop instant below becomes the `sample_smaps` start inside
+    // `free_all_body`); no-op without `bench-internals`.
+    #[cfg(feature = "bench-internals")]
+    let p428_shuffle = super::slow_path_diag::window_split_begin(true);
     shuffle(r, v);
-    free_all_body(run, core::mem::take(v));
+    #[cfg(feature = "bench-internals")]
+    super::slow_path_diag::window_split_shuffle_done(p428_shuffle);
+    // P467: `fold_on` was resolved ONCE outside the marker (enabled.rs) and
+    // is forwarded into the body unchanged.
+    free_all_body(run, core::mem::take(v), fold_on);
 }
 
-pub(super) fn grow_mix(run: &mut Run, r: &mut Rng, target: f64, v: &mut Blocks) {
+pub(super) fn grow_mix(
+    run: &mut Run,
+    r: &mut Rng,
+    target: f64,
+    v: &mut Blocks,
+    ids: &mut Option<&mut Vec<u32>>,
+) {
     while (run.live as f64) < target {
         let s = r.log_size(16, 4096);
         v.push((run.alloc(s), s));
+        // P428 (task #414): stable sequential ID in allocation order,
+        // parallel to `v` (shared `Blocks` untouched). ONLY the targeted
+        // diagnostic `growmix` arm captures the ID vector (`regrow` and every
+        // clean build pass `None`: no allocation, no pushes, RNG draw order
+        // and workload unchanged). Safe checked conversion; overflows of the
+        // u32 ID space die fail-closed.
+        // (`as_mut` reborrow through `&mut Option` — avoids moving the
+        // caller's binding and clippy's `needless_option_as_deref`.)
+        if let Some(ids) = ids.as_mut() {
+            ids.push(u32::try_from(ids.len()).unwrap_or_else(|_| {
+                super::thp_die("P428: growmix block count exceeds the u32 ID space")
+            }));
+        }
     }
     // Task #389: phase boundary at ACTUAL fill completion (compile-time gated
     // by PHASE_DIAG, build-time `WJ_PHASE_DIAG`); labelled
@@ -249,19 +349,68 @@ pub(super) fn grow_mix(run: &mut Run, r: &mut Rng, target: f64, v: &mut Blocks) 
 
 /// The `free_all` workload body WITHOUT the P421 end boundary hook (task #401
 /// split): the sampler, teardown timing and frees only.
-fn free_all_body(run: &mut Run, v: Blocks) {
-    // P316: unified sample at the live peak (before any free of the teardown); `smaps::sample` also updates `ANON_HUGE_PEAK`.
-    sample_smaps(run);
-    let t = run.prof.is_some().then(Instant::now);
+fn free_all_body(run: &mut Run, v: Blocks, fold_on: bool) {
+    // P428 (task #414): the `free_all` prologue is hoisted BEFORE the sample
+    // so nothing but the loop below can land in `free_only_ns`. SAFE: setting
+    // `run.teardown` here is behavior-identical — the flag gates ONLY
+    // `Run::free`, and no free runs between this point and the loop;
+    // `sample_smaps` (the smaps reader + `tail_diag::on_boundary`) never
+    // consults `teardown`; `n` is `v.len()` and unchanged. The teardown-prof
+    // timer origin stays exactly at sample completion (immediately after
+    // `sample_smaps`, as before), so the `run.prof` teardown interval is
+    // unchanged.
     run.teardown = true;
     let n = v.len() as u64;
+    // P428 (task #414): split stage — `sample_smaps` start (chained from the
+    // growmix shuffle stop inside the targeted marker; a no-op returning
+    // `None` for every non-marker `free_all` caller).
+    #[cfg(feature = "bench-internals")]
+    let p428_sample = super::slow_path_diag::window_split_sample_begin();
+    // P316: unified sample at the live peak (before any free of the teardown); `smaps::sample` also updates `ANON_HUGE_PEAK`.
+    sample_smaps(run);
+    // P428 (task #414): sample stop — closes the sample stage at its
+    // endpoint instant; the free-loop start below re-reads the clock fresh,
+    // so the profiler-timer construction between the two boundaries is
+    // charged to neither stage.
+    #[cfg(feature = "bench-internals")]
+    super::slow_path_diag::window_split_sample_done(p428_sample);
+    // P428 (task #414): the teardown-prof timer origin stays exactly at
+    // sample completion (immediately after `sample_smaps`, as before) — the
+    // `run.prof` teardown interval is unchanged.
+    let t = run.prof.is_some().then(Instant::now);
+    // P428 (task #414): free-loop start — a FRESH clock read immediately
+    // before the loop (NOT the sample-stop instant), so `free_only_ns`
+    // excludes the profiler-timer construction above and covers ONLY the
+    // loop below (`run.free` + the fold record).
+    // P467 fix: the FRESH `p428_free` clock read now happens INSIDE each
+    // branch, immediately before its loop, so the measured `free_only_ns`
+    // window excludes the fold branch test itself; both branches keep the
+    // SAME timing boundaries (fresh clock read before the loop,
+    // `window_split_free_done` closes the stage identically below).
+    #[cfg(feature = "bench-internals")]
+    let p428_free = if fold_on {
+        let t = super::slow_path_diag::window_split_free_begin();
+        for (p, s) in v {
+            run.free(p, s);
+            super::slow_path_diag::flush_diag_record_free_size(s);
+        }
+        t
+    } else {
+        let t = super::slow_path_diag::window_split_free_begin();
+        for (p, s) in v {
+            run.free(p, s);
+        }
+        t
+    };
+    #[cfg(not(feature = "bench-internals"))]
+    let _ = fold_on; // no fold code is compiled in this cfg; fold_on is false
+    #[cfg(not(feature = "bench-internals"))]
     for (p, s) in v {
         run.free(p, s);
-        // P461 (task #410): marker free-order digest (see `grow64` above);
-        // no-op unless a P461 marker window is open.
-        #[cfg(feature = "bench-internals")]
-        super::slow_path_diag::flush_diag_record_free_size(s);
     }
+    // P428 (task #414): free-only stage stop (chained boundaries close here).
+    #[cfg(feature = "bench-internals")]
+    super::slow_path_diag::window_split_free_done(p428_free);
     run.teardown = false;
     if let (Some(f), Some(t)) = (run.prof.as_mut(), t) {
         f.teardown.0 += t.elapsed().as_nanos() as u64;
@@ -272,7 +421,13 @@ fn free_all_body(run: &mut Run, v: Blocks) {
 /// Existing `free_all` wrapper: the workload body plus the P421 end boundary
 /// hook (unchanged behavior for every existing caller).
 pub(super) fn free_all(run: &mut Run, v: Blocks) {
-    free_all_body(run, v);
+    // P467 fix: non-target `free_all` callers (regrow/large/large_dense/wild/
+    // phase teardowns) NEVER enable the P461 fold — the fold loop is a
+    // targeted growmix-only behavior, and the generic wrapper must not read
+    // the fold-enabled decision (or any fold helper) at all, regardless of
+    // the `WJ_FREE_ORDER_FOLD` default. The targeted marker calls
+    // `free_all_body` directly with its resolved `fold_on`.
+    free_all_body(run, v, false);
     // Task #389: phase boundary at ACTUAL free completion (compile-time gated
     // by PHASE_DIAG, build-time `WJ_PHASE_DIAG`); labelled
     // free_complete/final_free/final_free_all by the diagnostic.
