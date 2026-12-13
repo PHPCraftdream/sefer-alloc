@@ -721,7 +721,8 @@ test('CLI --json: counts match today\'s pinned values and structure holds', () =
   // 546. Main's 546 = its prior 544 + the two new root test targets from PRs
   // 497/498; the seven carve-first test targets (p388_carve_first_flag + the
   // six p419_carve_* files) bring the merged total to 546 + 7 = 553.
-  assert.equal(c.targets, 553);
+  // Task #410 adds one root test target (tests/p461_flush_ablation.rs) = 554.
+  assert.equal(c.targets, 554);
   assert.equal(c.targetsTestFalse, 11);
   // declaredExplicit: main's 30 + the seven carve-first test targets, each
   // declared with an explicit [[test]] section = 37.
@@ -730,7 +731,8 @@ test('CLI --json: counts match today\'s pinned values and structure holds', () =
   // file_level_cfg: main's 493 (its prior 491 + 2 from PRs 497/498) + the
   // seven carve-first test files, each with a pre-item #![cfg(...)
   // (p388_carve_first_flag.rs:1 and each p419_carve_*.rs) = 500.
-  assert.equal(c.file_level_cfg, 500);
+  // Task #410: p461_flush_ablation.rs carries a pre-item #![cfg(...)] = 501.
+  assert.equal(c.file_level_cfg, 501);
   assert.equal(c.global_allocator, 63);
   // first_config_wins: main's 95 (its prior 93 + 4 from PRs 497/498); the
   // carve-first tests mention
