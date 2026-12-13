@@ -121,11 +121,13 @@ pub(in crate::alloc_core) fn cb_prepare_refused() -> Result<usize, ()> {
 }
 #[cfg(feature = "carve-first")]
 #[inline(always)]
+#[allow(dead_code)] // used only under alloc-decommit / internals respectively
 pub(in crate::alloc_core) fn cb_commit_miss() -> CarveBatchOutcome {
     CarveBatchOutcome::CommitMiss
 }
 #[cfg(not(feature = "carve-first"))]
 #[inline(always)]
+#[allow(dead_code)] // used only under alloc-decommit / internals respectively
 pub(in crate::alloc_core) fn cb_commit_miss() -> Result<usize, ()> {
     Ok(0)
 }
@@ -133,6 +135,7 @@ pub(in crate::alloc_core) fn cb_commit_miss() -> Result<usize, ()> {
 /// `.unwrap_or(0)`); identity-on-Result feature-off.
 #[cfg(feature = "carve-first")]
 #[inline(always)]
+#[allow(dead_code)] // used only under alloc-decommit / internals respectively
 pub(in crate::alloc_core) fn cb_served_or_zero(outcome: CarveBatchOutcome) -> usize {
     match outcome {
         CarveBatchOutcome::Served(n) => n,
@@ -141,6 +144,7 @@ pub(in crate::alloc_core) fn cb_served_or_zero(outcome: CarveBatchOutcome) -> us
 }
 #[cfg(not(feature = "carve-first"))]
 #[inline(always)]
+#[allow(dead_code)] // used only under alloc-decommit / internals respectively
 pub(in crate::alloc_core) fn cb_served_or_zero(outcome: Result<usize, ()>) -> usize {
     outcome.unwrap_or(0)
 }

@@ -20,6 +20,7 @@ use crate::alloc_core::size_classes::{SizeClasses, MIN_BLOCK};
 use sefer_segment::support::directory_counters as directory_stats;
 
 use crate::alloc_core::alloc_core::AllocCore;
+#[allow(unused_imports)]
 use crate::alloc_core::small::alloc_core_small_refill_impl::{
     cb_commit_miss, cb_no_room, cb_prepare_refused, cb_served, cb_served_or_zero, CarveBatchResult,
 };

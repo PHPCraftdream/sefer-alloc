@@ -71,6 +71,7 @@
 use crate::alloc_core::alloc_core::AllocCore;
 #[cfg(feature = "virgin-zero-skip")]
 use crate::alloc_core::fatal::fatal;
+#[cfg(feature = "virgin-zero-skip")]
 use crate::alloc_core::segment_header::SegmentMeta;
 use crate::alloc_core::size_classes::SizeClasses;
 use crate::alloc_core::small::alloc_core_small_refill_impl::CarveBatchOutcome;
