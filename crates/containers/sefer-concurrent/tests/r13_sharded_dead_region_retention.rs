@@ -25,9 +25,10 @@
 //!    not merely a failed `Weak::upgrade`.
 //! 2. `live_region_claims_survive_fifo_churn` — 12 concurrently live regions
 //!    (> the 8-entry FIFO cache) keep every claim and every handle
-//!    resolvable; a cold re-insert into the cache-evicted region claims a
-//!    SECOND shard of that same live region; routing for the cached-out
-//!    first claim takes the documented remote path.
+//!    resolvable; a cold re-insert into the cache-evicted region RECOVERS the
+//!    already-held shard-0 claim (no second claim is created), and routing
+//!    for the original shard-0 handle still takes the documented remote path
+//!    once the thread explicitly re-binds to shard 1.
 //! 3. `thread_exit_release_and_reclaim` — X binds shards 0 and 1 of a live
 //!    3-shard region, removes its values, exits and is joined; E claims
 //!    shard 0, reports it and PARKS while holding it; main (as G) claims
@@ -181,38 +182,71 @@ fn live_region_claims_survive_fifo_churn() {
         );
 
         // Region 0's cache entry was FIFO-evicted by regions 4..=11, so this
-        // insert is a COLD claim: shard 0 is occupied by this very thread and
-        // must be kept, so the scan claims the free shard 1 — a SECOND live
-        // claim on the same region, never an eviction of the first.
-        let h_second = regions[0].insert(100).expect("second insert into region 0");
+        // insert is a COLD cache miss — but the guard still holds this
+        // thread's exclusive shard-0 claim of region 0's backing, and the
+        // cold path must RECOVER it instead of claiming a second shard.
+        let h_recovered = regions[0]
+            .insert(100)
+            .expect("re-entry insert into region 0");
         assert_eq!(
-            shard_of(h_second),
-            1,
-            "cold re-entry claims the second free shard; the first claim of \
-             the live region is retained (multi-claim preserved)"
+            shard_of(h_recovered),
+            0,
+            "cold re-entry must recover the already-held shard 0"
+        );
+        assert_eq!(
+            ShardedRegion::<u32>::_tls_claim_count_for_tests(),
+            12,
+            "recovery must not create a 13th claim; region 0 keeps exactly one"
         );
 
         // Every claim of every live region still resolves (I1).
         for (i, r) in regions.iter().enumerate() {
             assert_eq!(r.get_cloned(handles[i]), Some(i as u32), "region {i}");
         }
-        assert_eq!(regions[0].get_cloned(h_second), Some(100));
+        assert_eq!(regions[0].get_cloned(h_recovered), Some(100));
 
-        // Routing for the cached-out first claim follows the documented
-        // semantics: its shard (0) is no longer the cached binding (1), so
-        // the removal takes the REMOTE path (frees into shard 0's remote
-        // queue); the owner-path removal of the second claim leaves shard 1's
-        // queue untouched.
+        // Owner-path check: with the recovered shard-0 binding restored, the
+        // removal of the recovered handle routes OWNER (pushes nothing into
+        // any remote-free queue).
+        let q0_before = queue_len(&regions[0], 0);
+        assert!(regions[0].remove(h_recovered));
+        assert_eq!(
+            queue_len(&regions[0], 0),
+            q0_before,
+            "recovered-claim removal routes owner"
+        );
+
+        // Remote-removal-path assertion, made deterministic WITHOUT relying
+        // on cache eviction: an explicit bind to shard 1 (a thread may hold
+        // several shard claims) re-routes this thread, so the ORIGINAL
+        // shard-0 handle now routes remote.
+        assert!(
+            regions[0].bind_current_thread_to_shard(1),
+            "explicit bind to shard 1"
+        );
         let q0_before = queue_len(&regions[0], 0);
         assert!(regions[0].remove(handles[0]));
         assert_eq!(
             queue_len(&regions[0], 0) - q0_before,
             1,
-            "removing the cached-out claim routes remote"
+            "removing the foreign-shard (0 vs bound 1) handle routes remote"
         );
         assert!(!regions[0].remove(handles[0]), "second remove is a no-op");
+
+        // Owner-path check for shard 1: insert a FRESH value into region 0 —
+        // it routes to the just-bound shard 1 — then remove it and assert
+        // shard 1's remote-free queue is unchanged (owner removal pushes
+        // nothing).
+        let h_shard1 = regions[0]
+            .insert(101)
+            .expect("shard-1 insert into region 0");
+        assert_eq!(
+            shard_of(h_shard1),
+            1,
+            "the inserted value routes to the explicitly bound shard 1"
+        );
         let q1_before = queue_len(&regions[0], 1);
-        assert!(regions[0].remove(h_second));
+        assert!(regions[0].remove(h_shard1));
         assert_eq!(
             queue_len(&regions[0], 1),
             q1_before,
