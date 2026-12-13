@@ -121,6 +121,17 @@ const SAT_LARGE_ALIGN: usize = 16;
 /// primordial + small segments). A cap hit without saturation fails by
 /// design.
 const SAT_CAP: usize = 6000;
+/// "Each live Large block consumes one SegmentTable slot" is the premise of the
+/// saturation. It does not hold when the build changes how a Large block maps
+/// to a slot (exact spans, NUMA-eager reservation, reserved capacity): 6000
+/// live blocks then never fill the table. Such builds report a SKIP instead of
+/// failing, as in `p419_carve_outer_rescue_retry.rs`; every other build still
+/// fails when the table does not saturate.
+const SATURATION_PREMISE_HOLDS: bool = !cfg!(any(
+    feature = "exact-span-large",
+    feature = "numa-aware",
+    feature = "large-reserved-capacity"
+));
 
 /// Channel wrapper for remotely-freed pointers (`*mut u8` is not `Send`;
 /// one-time ownership hand-off, receiver frees exactly once — the
@@ -216,6 +227,14 @@ fn child_rescue_progress() {
             break;
         }
         sat.push(p);
+    }
+    if !saturated && !SATURATION_PREMISE_HOLDS {
+        for &p in sat.iter().chain(pending.iter()).chain(blockers.iter()) {
+            // SAFETY: live allocation of exactly `large_layout` from this heap.
+            unsafe { heap.dealloc(p, large_layout) };
+        }
+        println!("P302_ORR_SKIP mode=rescue_progress reason=large-layout-feature");
+        return;
     }
     assert!(
         saturated,
@@ -500,7 +519,8 @@ fn p302_positive_rescue_child() {
         output.status.code()
     );
     assert!(
-        stdout.contains("P302_ORR_OK mode=rescue_progress"),
+        stdout.contains("P302_ORR_OK mode=rescue_progress")
+            || stdout.contains("P302_ORR_SKIP mode=rescue_progress"),
         "child did not report OK:\nstdout:\n{stdout}\nstderr:\n{stderr}"
     );
 }
