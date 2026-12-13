@@ -398,3 +398,357 @@ pub(super) fn free_interval_json() -> String {
 pub(super) fn free_interval_json() -> String {
     "null".to_string()
 }
+
+// ── P461 (task #410): `WJ_FLUSH_ABLATE` flush-ablation window ───────────────
+//
+// Env-gated diagnostic for the two targeted free-window Callgrind scenarios:
+// the process-once `WJ_FLUSH_ABLATE` decision is resolved at JUDGE STARTUP
+// ([`flush_ablate_startup`], before the first workload allocation — not
+// lazily at marker entry) and the marker's owner-magazine flushes are either
+// diverted into the allocator's arm-time buffer (env = `1`,
+// "ON": a true flush is absent from the window and replayed post-timer) or
+// run through the real production flush route (env absent/`0`, "OFF").
+// INVALID env values fail closed at the allocator (arming refuses, i.e.
+// behaves exactly like OFF) and are labelled `"invalid"` in the JSON.
+//
+// ARM SEMANTICS: there is NO third env/control mode. `sefer_off` and
+// `sefer_off_control` are BOTH the base `sefer` arm with ablation OFF —
+// `sefer_off_control` is a SECOND OFF repetition that estimates run-to-run
+// noise, not a different control variable — and `sefer_on` is the same base
+// `sefer` arm with `WJ_FLUSH_ABLATE=1`. The judge arm parser keeps only the
+// existing `sefer`/`mi`-family names; the perf slot attaches the
+// `sefer_off` / `sefer_off_control` / `sefer_on` record labels.
+//
+// `free_window_ns` times ONLY the marker body: the start instant is taken
+// immediately before the marker call and the stop instant immediately after
+// it returns ([`flush_ablate_time_start`] / [`flush_ablate_time_stop`]) —
+// the P421 boundary hooks, counter snapshots, replay and JSON work are all
+// OUTSIDE the interval, and it is emitted for the `sefer` AND `mi` arms
+// alike (bench-internals diagnostic builds). Replay runs strictly AFTER the
+// outer wall timer and the post-marker work ([`flush_ablation_json`]).
+//
+// Fail-closed path-activation/equivalence validation (per MARKER WINDOW,
+// never process lifetime): OFF requires `real_flush_calls > 0` and
+// `diverted_calls == 0`; ON requires `diverted_calls > 0`,
+// `real_flush_calls == 0` and a zero within-window `flush_lookup`
+// canonical-call delta. The JSON also carries per-class flush call counts
+// and summed block lengths plus an ordered (class, batch_len) event
+// fingerprint (allocator side) and a per-marker free-operation count +
+// deterministic digest of the ordered requested free sizes (judge side, no
+// pointers — ASLR differs across runs), so a reducer can verify the logical
+// free order and compare OFF vs ON by class. Everything here is
+// bench-internals gated; every clean build folds it out and keeps the JSON
+// absent.
+
+#[cfg(all(
+    feature = "alloc-global",
+    feature = "fastbin",
+    feature = "bench-internals",
+    feature = "internals"
+))]
+/// Fixed slack ADDED to the marker's free-population count (`v.len()`)
+/// to derive the ablation buffer capacity passed to [`flush_ablate_begin`].
+/// Rationale (P426 evidence, see `docs/perf/P427_FLUSH_ABLATION_DESIGN.md`
+/// §4): every block freed inside the marker window can enter a flush AT
+/// MOST ONCE (a flushed block lands in the substrate and cannot be flushed
+/// again without a re-alloc), so the diverted entry demand is bounded by
+/// `v.len()`; the slack covers evictions of blocks that were already
+/// magazine-resident when the window opened: the maximum starting magazine
+/// population is at most `SMALL_CLASS_COUNT * TCACHE_CAP <= 55 * 16 = 880`
+/// entries (feature-dependent class count 49/55, `TCACHE_CAP = 16`), so a
+/// fixed 1024 slack covers every pre-window resident block that can be
+/// evicted/diverted, while each marker-freed block can be flushed at most
+/// once — `v.len() + 1024` is sufficient. Capacity
+/// BELOW the real demand is fail-closed anyway (overflow counted, batch
+/// really flushed in place, ON oracle fails the run), so a modest slack
+/// trades nothing for correctness.
+#[cfg(all(
+    feature = "alloc-global",
+    feature = "fastbin",
+    feature = "bench-internals",
+    feature = "internals"
+))]
+pub(super) const FLUSH_ABLATE_CAP_SLACK: usize = 1024;
+
+#[cfg(all(
+    feature = "alloc-global",
+    feature = "fastbin",
+    feature = "bench-internals",
+    feature = "internals"
+))]
+mod flush_ablate_window {
+    use core::cell::Cell;
+    use std::time::Instant;
+
+    thread_local! {
+        /// Marker-interval start instant, set by
+        /// [`super::flush_ablate_time_start`] for EVERY arm (sefer AND mi);
+        /// `None` outside a marker window.
+        pub static T0: Cell<Option<Instant>> = const { Cell::new(None) };
+        /// Wall duration of the marker interval (`free_window_ns`), set by
+        /// [`super::flush_ablate_time_stop`] — ONLY the marker body.
+        pub static WINDOW_NS: Cell<Option<u128>> = const { Cell::new(None) };
+        /// Whether the last marker entry armed an ablation window (sefer
+        /// arms only, env-gated inside the allocator).
+        pub static ARMED: Cell<bool> = const { Cell::new(false) };
+        /// Cumulative TLS ablation counters at marker entry, for the
+        /// window-delta report.
+        pub static PRE_STATE: Cell<[u64; 4]> = const { Cell::new([0; 4]) };
+    }
+}
+
+/// Judge STARTUP hook (called from `run_main` under the diagnostic gate,
+/// strictly BEFORE the first workload allocation): settles the process-once
+/// `WJ_FLUSH_ABLATE` decision once, outside every window, so no lazy env
+/// read can land at marker entry.
+#[cfg(all(
+    feature = "alloc-global",
+    feature = "fastbin",
+    feature = "bench-internals",
+    feature = "internals"
+))]
+pub(super) fn flush_ablate_startup() {
+    let decision = sefer_alloc::SeferAlloc::dbg_flush_ablation_env_decision();
+    // Fail closed: an INVALID env value can never arm (the allocator's
+    // arming route refuses), i.e. the run measures the real flush route.
+    if decision == 2 {
+        super::thp_die("P461: WJ_FLUSH_ABLATE is invalid (not absent/0/1) — fail closed");
+    }
+}
+
+/// Marker-ENTRY hook (called strictly OUTSIDE the marker, immediately before
+/// it): opens the marker-window flush diagnostic (sefer arms — it counts
+/// real flushes for OFF and diverted flushes for ON) and arms the
+/// env-gated ablation window with `capacity` entries (the arm-time heap
+/// buffer allocation + page touch happen inside the allocator's arming,
+/// strictly before the interval). Does NOT start the timer — see
+/// [`flush_ablate_time_start`].
+#[cfg(all(
+    feature = "alloc-global",
+    feature = "fastbin",
+    feature = "bench-internals",
+    feature = "internals"
+))]
+pub(super) fn flush_ablate_begin(arm: Arm, capacity: usize) -> bool {
+    use flush_ablate_window::{ARMED, PRE_STATE};
+    if matches!(arm, Arm::Mi | Arm::Sys) {
+        return false;
+    }
+    PRE_STATE.set(sefer_alloc::SeferAlloc::dbg_flush_ablation_take_state());
+    sefer_alloc::SeferAlloc::dbg_flush_ablation_diag_window_begin();
+    let armed = sefer_alloc::SeferAlloc::dbg_flush_ablation_arm(capacity);
+    ARMED.set(armed);
+    FREE_ORDER_ACTIVE.with(|a| a.set(true));
+    armed
+}
+
+/// Start the marker-interval timer (immediately before the marker call, for
+/// EVERY arm — `free_window_ns` is reported for sefer AND mi).
+#[cfg(all(
+    feature = "alloc-global",
+    feature = "fastbin",
+    feature = "bench-internals",
+    feature = "internals"
+))]
+pub(super) fn flush_ablate_time_start() -> Option<std::time::Instant> {
+    let now = std::time::Instant::now();
+    flush_ablate_window::T0.set(Some(now));
+    Some(now)
+}
+
+/// Stop the marker-interval timer (immediately after the marker call
+/// returns; the P421 boundary hook and the counter snapshots follow AFTER
+/// this, outside the interval).
+#[cfg(all(
+    feature = "alloc-global",
+    feature = "fastbin",
+    feature = "bench-internals",
+    feature = "internals"
+))]
+pub(super) fn flush_ablate_time_stop(t0: Option<std::time::Instant>) {
+    if let Some(t0) = t0 {
+        flush_ablate_window::WINDOW_NS.set(Some(t0.elapsed().as_nanos()));
+        flush_ablate_window::T0.set(None);
+        sefer_alloc::SeferAlloc::dbg_flush_ablation_diag_window_end();
+    }
+}
+
+// ── Free-order digest (judge side): per-marker free-operation count plus a
+// deterministic FNV-1a digest of the ORDERED REQUESTED FREE SIZES. No
+// pointers (ASLR differs across runs); the digest makes the logical free
+// order verifiable across OFF and ON windows. Plain `Cell` TLS — no
+// atomics. Recording is active only between [`flush_ablate_begin`] and the
+// post-marker finish and is a no-op in every build without
+// `bench-internals` (the call sites compile to nothing).
+#[cfg(feature = "bench-internals")]
+thread_local! {
+    static FREE_ORDER_ACTIVE: core::cell::Cell<bool> = const { core::cell::Cell::new(false) };
+    static FREE_ORDER_FP: core::cell::Cell<u64> =
+        const { core::cell::Cell::new(0xcbf2_9ce4_8422_2325) };
+    static FREE_ORDER_COUNT: core::cell::Cell<u64> = const { core::cell::Cell::new(0) };
+}
+
+/// Record one requested free size for the marker-window free-order digest.
+/// Called from the marker bodies (`scenarios.rs`); a no-op unless a P461
+/// marker window is open, and compiled out without `bench-internals`.
+#[cfg(feature = "bench-internals")]
+#[inline]
+pub(super) fn flush_diag_record_free_size(size: usize) {
+    if !FREE_ORDER_ACTIVE.with(|a| a.get()) {
+        return;
+    }
+    FREE_ORDER_FP.with(|f| {
+        let mut h = f.get();
+        for b in (size as u64).to_le_bytes() {
+            h ^= b as u64;
+            h = h.wrapping_mul(0x1000_0000_01b3);
+        }
+        f.set(h);
+    });
+    FREE_ORDER_COUNT.with(|c| c.set(c.get() + 1));
+}
+
+/// Post-timer finish (called AFTER the wall timer stopped, from
+/// `enabled.rs`): replays the diverted flushes
+/// (`SeferAlloc::dbg_flush_ablation_end_and_replay`), reads back the
+/// marker-window flush diagnostics and returns the appended JSON fragment
+/// starting with a comma:
+/// `"free_window_ns":<marker interval|null>,"flush_ablation":<report|null>`.
+///
+/// Fail-closed (exit 2 BEFORE any JSON), all per MARKER WINDOW:
+/// - an armed window with `overflow > 0`, `replay_failed > 0`, or
+///   `replayed != diverted` (the ablation run did not return every diverted
+///   block exactly once),
+/// - OFF mode: `real_flush_calls == 0` (the real flush route never
+///   activated) or `diverted_calls != 0`,
+/// - ON mode: `diverted_calls == 0` (diversion never activated),
+///   `real_flush_calls != 0` (a true flush ran despite the window), or a
+///   nonzero within-window `flush_lookup` canonical-call delta.
+///
+/// `mi`/`sys` arms (and never-armed windows) report `"flush_ablation":null`
+/// while still reporting `free_window_ns`.
+#[cfg(all(
+    feature = "alloc-global",
+    feature = "fastbin",
+    feature = "bench-internals",
+    feature = "internals"
+))]
+pub(super) fn flush_ablation_json(arm: Arm) -> String {
+    use flush_ablate_window::{ARMED, PRE_STATE, WINDOW_NS};
+    // mi/sys arms never touch Sefer: no replay, no Sefer diagnostic read —
+    // only the marker interval is reported and the Sefer-only ablation
+    // report is null. This early return must run BEFORE any Sefer call so
+    // the null/no-Sefer-counter path holds for the non-Sefer allocators.
+    if matches!(arm, Arm::Mi | Arm::Sys) {
+        FREE_ORDER_ACTIVE.with(|a| a.set(false));
+        let window_json = match WINDOW_NS.get() {
+            Some(ns) => ns.to_string(),
+            None => "null".to_string(),
+        };
+        return format!("\"free_window_ns\":{window_json},\"flush_ablation\":null");
+    }
+    let post = sefer_alloc::SeferAlloc::dbg_flush_ablation_end_and_replay();
+    let diag = sefer_alloc::SeferAlloc::dbg_flush_ablation_diag_window_state();
+    FREE_ORDER_ACTIVE.with(|a| a.set(false));
+    let pre = PRE_STATE.get();
+    let delta = |i: usize| post[i].saturating_sub(pre[i]);
+    let armed = ARMED.get();
+    let window = WINDOW_NS.get();
+    let window_json = match window {
+        Some(ns) => ns.to_string(),
+        None => "null".to_string(),
+    };
+    if armed {
+        // Fail-closed activation/equivalence oracles.
+        if window.is_none() {
+            super::thp_die(
+                "P461 flush-ablation window armed but the marker interval was never timed",
+            );
+        }
+        if post[2] != pre[2] {
+            super::thp_die(
+                "P461 flush-ablation buffer overflowed during the free window (fail closed)",
+            );
+        }
+        if post[3] != pre[3] {
+            super::thp_die("P461 flush-ablation replay failed (no live owner heap) — fail closed");
+        }
+        if delta(1) != delta(0) {
+            super::thp_die(
+                "P461 flush-ablation replay did not return every diverted block exactly once",
+            );
+        }
+    }
+    let decision = sefer_alloc::SeferAlloc::dbg_flush_ablation_env_decision();
+    let mode = match decision {
+        0 => "off",
+        1 => "on",
+        _ => "invalid",
+    };
+    // The within-window `flush_lookup` canonical-call delta (existing P461
+    // free-interval snapshot; `flush[0]` = canonical_calls). `None` for
+    // builds/arms where the snapshot never ran — treated as 0 there only
+    // because the diagnostic gate guarantees it ran for sefer arms.
+    let canonical_delta = FREE_INTERVAL.with(|c| {
+        c.borrow()
+            .as_ref()
+            .and_then(|d| d.flush)
+            .map(|f| f[0])
+            .unwrap_or(0)
+    });
+    // Path-activation/equivalence validation (fail closed, per window).
+    if decision == 1 {
+        if diag.diverted_calls == 0 {
+            super::thp_die(
+                "P461 ON activation oracle failed: 0 diverted flush calls in the marker window",
+            );
+        }
+        if diag.real_calls != 0 {
+            super::thp_die(
+                "P461 ON equivalence oracle failed: a real production flush ran inside the window",
+            );
+        }
+        if canonical_delta != 0 {
+            super::thp_die(
+                "P461 ON equivalence oracle failed: nonzero flush_lookup canonical calls inside the window",
+            );
+        }
+    } else {
+        // OFF (and INVALID, which fails closed to the real flush route).
+        if diag.real_calls == 0 {
+            super::thp_die(
+                "P461 OFF activation oracle failed: 0 real flush calls in the marker window",
+            );
+        }
+        if diag.diverted_calls != 0 {
+            super::thp_die("P461 OFF oracle failed: diverted flush calls in an un-armed window");
+        }
+    }
+    let class_calls = diag
+        .class_calls
+        .iter()
+        .map(|v| v.to_string())
+        .collect::<Vec<_>>()
+        .join(",");
+    let class_blocks = diag
+        .class_blocks
+        .iter()
+        .map(|v| v.to_string())
+        .collect::<Vec<_>>()
+        .join(",");
+    let free_fp = FREE_ORDER_FP.with(|f| f.get());
+    let free_count = FREE_ORDER_COUNT.with(|c| c.get());
+    let report = format!(
+        "{{\"env_decision\":{decision},\"ablate_mode\":\"{mode}\",\"window_armed\":{armed},\"diverted_calls\":{},\"diverted_blocks\":{},\"real_flush_calls\":{},\"real_flush_blocks\":{},\"flush_calls_by_class\":[{class_calls}],\"flush_blocks_by_class\":[{class_blocks}],\"flush_event_fingerprint\":\"{:#018x}\",\"flush_events\":{},\"free_op_count\":{free_count},\"free_order_fingerprint\":\"{free_fp:#018x}\",\"replayed\":{},\"overflow\":{},\"replay_failed\":{},\"counter_scope\":\"per_marker_window\"}}",
+        diag.diverted_calls,
+        diag.diverted_blocks,
+        diag.real_calls,
+        diag.real_blocks,
+        diag.fingerprint,
+        diag.events,
+        delta(1),
+        delta(2),
+        delta(3),
+    );
+    format!("\"free_window_ns\":{window_json},\"flush_ablation\":{report}")
+}

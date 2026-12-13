@@ -20,6 +20,16 @@ pub use self::core::HeapCore;
 #[doc(hidden)]
 pub use self::diag::dbg_r1_01_cap_route_frees;
 
+// P461 flush-ablation diagnostic: hidden facade re-export of the gated
+// ``diag::flush_ablate`` module so the global facade and the integration tests
+// can arm/replay/read back the per-thread window. Nothing here widens any
+// production item (the module and
+// ``HeapCore::dbg_flush_ablation_end_and_replay`` only, both bench-internals +
+// fastbin gated).
+#[cfg(all(feature = "bench-internals", feature = "fastbin"))]
+#[doc(hidden)]
+pub use self::diag::flush_ablate;
+
 // 0.3.x (task C1 → #133 → W3): the per-heap magazine-hit counter type,
 // cfg'd exactly like its definition in `core` (consumed by
 // `state::tcache_flush`).

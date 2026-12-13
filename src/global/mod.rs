@@ -29,6 +29,19 @@ mod maintenance_start_error;
 mod process_exit;
 pub(crate) use process_exit::process_exit_in_progress;
 mod sefer_alloc;
+// P461 flush-ablation diagnostic (task #410): the safe public `SeferAlloc`
+// hook surface for the `bench-internals` per-thread flush-ablation window.
+// A separate gated module (not `sefer_alloc/diag.rs`, which sits at the
+// 1000-line source cap) so nothing prohibited is touched and the file cap
+// holds. See `flush_ablate_diag.rs` for the full gate/comment block.
+#[cfg(all(
+    feature = "alloc-global",
+    feature = "fastbin",
+    feature = "bench-internals",
+    feature = "internals"
+))]
+#[path = "exact_object/flush_ablate_diag.rs"]
+mod flush_ablate_diag;
 // `pub` (not private) so the task #129 teardown-ordering test can reach the
 // `#[doc(hidden)]` test hook `tls_heap::dbg_teardown_then_resolve_is_fallback`
 // through `sefer_alloc::global::tls_heap` (this module itself is already

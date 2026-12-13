@@ -9,6 +9,13 @@
 #[cfg(feature = "bench-internals")]
 mod counters;
 mod diag_probes;
+// P461 flush-ablation diagnostic: `bench-internals` + `fastbin` gated (the
+// owner-magazine flush sites it instruments only compile under `fastbin`).
+// Exposed as a hidden facade route so the global facade (`src/global`) and
+// the integration tests can arm/replay/read back without widening anything.
+#[cfg(all(feature = "bench-internals", feature = "fastbin"))]
+#[doc(hidden)]
+pub mod flush_ablate;
 mod queries;
 
 #[cfg(all(feature = "bench-internals", feature = "fastbin"))]
