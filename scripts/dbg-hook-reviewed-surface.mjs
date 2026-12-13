@@ -438,7 +438,7 @@ export const SAFE_MUTATORS = [
   // Card 302 (task #423 test work): scalar-only steering of the bounded
   // Large-ingress hot cursor.
   [
-    "crates/core/sefer-registry/src/registry/heap_core_xthread/sidecar_drain.rs::dbg_set_large_hot_cursor",
+    "crates/core/sefer-registry/src/registry/heap_core/diag/carve_first_state_oracle.rs::dbg_set_large_hot_cursor",
     "stores one usize into the advisory `large_hot_cursor` scan hint only; the bounded drain consumer (AllocCore::drain_large_sidecar_ingress_hot_bounded) clamps it (`*cursor >= end` -> 0) and advances it itself, so any value (including out-of-range) only re-orders which live Large routes the next bounded probe inspects first — slot selection and retirement still go through table.next_active + retire_large_route's claim/abort route protocol; no pointer parameter, no unsafe, no allocator metadata write; the full rescue drain is cursor-independent"
   ]
 ];

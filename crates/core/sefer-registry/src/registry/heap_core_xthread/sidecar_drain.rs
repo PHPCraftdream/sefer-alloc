@@ -38,21 +38,6 @@ impl HeapCore {
         crate::alloc_core::AllocCore::dbg_large_sidecar_full_rescues()
     }
 
-    /// Steers the advisory hot cursor of the bounded Large-ingress probe
-    /// (card 302 test). The consumer clamps it (`*cursor >= end` -> 0) and
-    /// advances it itself, so any value only changes which route is probed
-    /// first. `usize` in, no pointers, no `unsafe`.
-    #[cfg(all(
-        feature = "internals",
-        feature = "bench-internals",
-        feature = "fastbin"
-    ))]
-    #[doc(hidden)]
-    #[inline]
-    pub fn dbg_set_large_hot_cursor(&mut self, slot: usize) {
-        self.large_hot_cursor = slot;
-    }
-
     #[cfg(all(
         feature = "fastbin",
         feature = "bench-internals",
