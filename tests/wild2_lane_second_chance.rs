@@ -46,30 +46,34 @@ fn base_of(p: *mut u8) -> usize {
 fn two_segments(n: usize) -> (Vec<*mut u8>, Vec<*mut u8>, Vec<*mut u8>) {
     let mut all = Vec::new();
     // SAFETY: nonzero size; every block is freed by the caller.
+    // `first` is the base of the first block, `second` the first differing
+    // base, and the two counters track the blocks in each.
+    let mut first = None;
+    let mut second = None;
+    let mut in_first = 0;
+    let mut in_second = 0;
     for _ in 0..40_000 {
         let p = unsafe { A.alloc(layout(BLOCK)) };
         assert!(!p.is_null());
-        all.push(p);
-        let first = base_of(all[0]);
-        let other: Vec<usize> = all
-            .iter()
-            .map(|q| base_of(*q))
-            .filter(|b| *b != first)
-            .collect();
-        if let Some(&second) = other.first() {
-            let in_first = all.iter().filter(|q| base_of(**q) == first).count();
-            let in_second = all.iter().filter(|q| base_of(**q) == second).count();
-            if in_first >= n && in_second >= n {
-                break;
+        let b = base_of(p);
+        let first = *first.get_or_insert(b);
+        if b == first {
+            in_first += 1;
+        } else {
+            if second.is_none() {
+                second = Some(b);
+            }
+            if second == Some(b) {
+                in_second += 1;
             }
         }
+        all.push(p);
+        if second.is_some() && in_first >= n && in_second >= n {
+            break;
+        }
     }
-    let first = base_of(all[0]);
-    let second = all
-        .iter()
-        .map(|q| base_of(*q))
-        .find(|b| *b != first)
-        .expect("40 000 blocks of 2 KiB must span two segments");
+    let first = first.expect("at least one block was allocated");
+    let second = second.expect("40 000 blocks of 2 KiB must span two segments");
     let (mut x, mut y, mut rest) = (Vec::new(), Vec::new(), Vec::new());
     for p in all {
         let b = base_of(p);
