@@ -1,80 +1,364 @@
-name: g1-leafpool-paired
-
-# Sidecar leaf chunks on a hosted Linux runner (#238, source A): the class-code tables of the G1 growth scenarios were
-# taken from glibc malloc in 4 KiB chunks and first touched at 4 KiB (docs/perf/P237_G1_LINUX_ATTRIBUTION.md section
-# 3.1). Leaf chunks with index `POOL_FROM_CHUNK` or higher now come from a process-wide pool of 2 MiB slabs advised
-# MADV_HUGEPAGE. This workflow builds the judge once per value of that constant (rewritten in the runner's working
-# copy only): `b` = usize::MAX (pool off), `p16` and `p4` (the shipped value). Arms `b`, `p16`, `p4`, `ctl` (the `b`
-# binary again: the noise floor) and `mi` (mimalloc) run in a rotated order per scenario and repetition, one process per
-# run. Manual only (`workflow_dispatch`); no source change is committed; the raw JSON lines are uploaded. The measured
-# run of docs/perf/P253_G1_LEAFPOOL_LINUX.md used this file's steps from the branch that introduced the pool.
+name: p419-carve-first-flag-slot
+# P419 DRAFT preregistration slot — manual dispatch only. Throwaway slot file
+# living under docs/perf/p419/ (NOT .github, NOT a merged CI gate, NOT for
+# merging as-is). Design: docs/perf/P419_CARVE_FIRST_FLAG_DESIGN.md §6
+# (slot protocol); measured evidence baseline: P336 (7–11% grow64 win,
+# 3–8% wild regression, peak RSS +119 to +205 MiB), timing-honesty
+# precedent: P410 (instrumented bench-internals builds only).
+#
+# WHAT IS MEASURED: the opt-in `carve-first` flag (Stage 1 = MAG-only,
+# default OFF, not part of `production`) through the judge arm
+# `sefer_carve1` (exact baseline `sefer` config + carve_first(true),
+# feature-gated on `carve-first`; the arm dies before any JSON without
+# the feature, examples/g1_wild_judge/arm.rs:217-220).
+#
+# Scenario set (P419 §6): five SMALL scenarios grow64, growmix, regrow,
+# wild, phase — each its own matrix job (one CI job per scenario; the job
+# never rotates a scenario across hosts) — plus GUARDS large, vecgrow.
+# Arms (P419 §6 two-binary/four-arm comparison): FOUR required arms keyed
+# on the (binary_mode, arm) pair — (feature_off, sefer) baseline,
+# (feature_on, sefer_carve0) explicit false, (feature_on, sefer_carve1)
+# true, (feature_on, mi) control — 12 paired repetitions (P336 baseline)
+# in rotation on the SAME host inside each job, TWO judge binaries (the
+# feature-off binary serves only the sefer baseline; mi runs on the
+# feature-on binary). The feature-on `sefer` default is NEVER used as the
+# false candidate: the explicit `sefer_carve0` arm is, so the feature-off
+# baseline stays distinctly identifiable via the record's `binary_mode`
+# field.
+#
+# Timing honesty: TWO instrumented builds per job
+# (`production internals bench-internals alloc-decommit`, plus
+# `carve-first` on the feature-on binary only); both binaries are
+# identified by SHA-256 (`bins.sha256`) and every record carries the
+# build-identity field `binary_mode` plus the requested/resolved
+# carve_first readback (n/a nulls on the feature-off binary and mi);
+# every reported time INCLUDES instrumentation overhead and is not a
+# production-speed claim. The judge's fail-closed activation oracle
+# (examples/g1_wild_judge/carve_first_diag.rs) dies with exit code 2
+# BEFORE any JSON unless the post-run carve_first readback is Some(true)
+# AND the timed-window carve_first_blocks_before_first_discovery delta is
+# > 0 on every SMALL scenario; guard scenarios impose no activation
+# requirement (mechanism may not apply there). The standalone validator
+# (docs/perf/p419/p419_slot_validator.py) re-checks the same oracle on the
+# appended records — fail closed.
+#
+# Capture pipeline (P405/P410 corrections carried over): grep the record
+# from judge stdout, inject the rep with sed, validate with jq with the
+# VERDICT to /dev/null (never appended into raw.jsonl — P405 run-1
+# defect), then append THE RECORD ITSELF. The whole pipeline —
+# grep -> sed -> jq -> append — has been verified end to end on REAL
+# saved records (P410 timing-realloc_x2_warm-48498280226, P381 wild) by
+# docs/perf/p419/p419_slot_extraction_selftest.py, transcript:
+# docs/perf/p419/p419_slot_extraction_selftest.log.md. NOTE: P410/P381
+# records satisfy the generic capture gates but CANNOT qualify under the
+# P419 schema (different arms; P381 carries no realloc_counters) — the
+# P419 validator rejects them closed, no false positive is forced.
+#
+# Owner criteria (numbers and flags only; the decision is the owner's):
+# - sefer_carve1/feature-off-sefer (primary candidate vs baseline),
+#   sefer_carve1/sefer_carve0 (feature-on internal A/B) and
+#   sefer_carve1/mi (context) paired ratios with Student-t 95% intervals;
+#   per host, never pooled.
+# - Growth target claimable ONLY if the candidate-vs-baseline interval is
+#   entirely < 1 AND the control (feature-off sefer/mi) interval includes 1.
+# - Memory rule in EVERY job, BOTH conditions required: median peak-RSS
+#   ratio vs sefer > 1.10 AND median delta > 64 MiB (dual RSS rule; a
+#   timing win with a breach is escalated to the owner, not a GO).
+# - Fail closed everywhere: missing required arms, wrong record counts,
+#   JSON schema violations, a requested/resolved carve_first readback
+#   mismatch, or a zero activation delta on a SMALL scenario fails the
+#   job. No owner decision auto-GO. No launch now.
 
 on:
   workflow_dispatch:
+    inputs:
+      kind:
+        description: "Slot kind: small (5 scenario jobs) or guard (2 scenario jobs)"
+        required: true
+        default: "small"
 
 permissions:
   contents: read
 
 jobs:
-  sweep:
-    name: G1 leaf pool, paired rotation (Linux)
+  p419-small:
+    if: ${{ inputs.kind == 'small' }}
+    name: "P419 small ${{ matrix.scenario }} (draft, 12 paired reps, 4 arms / 2 binaries, instrumented)"
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        # Exactly ONE job per SMALL scenario (P419 §6).
+        scenario: [grow64, growmix, regrow, wild, phase]
+    env:
+      OUT: target/p419-small-${{ matrix.scenario }}
+      SCENARIO: ${{ matrix.scenario }}
+      KIND: small
+      REPS: 12
     steps:
       - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@stable
-      - name: Record the machine
+      - name: Record machine and dependency identity
         run: |
-          uname -a
-          nproc
-          grep -m1 'model name' /proc/cpuinfo
-          grep -E 'MemTotal|MemAvailable' /proc/meminfo
-          cat /sys/kernel/mm/transparent_hugepage/enabled || true
-          cat /sys/kernel/mm/transparent_hugepage/defrag || true
-          git rev-parse HEAD
-      - name: Build one binary per pool threshold
+          set -euo pipefail
+          mkdir -p "$OUT/bin"
+          {
+            echo "kind: $KIND"
+            echo "scenario: $SCENARIO"
+            echo "git HEAD: $(git rev-parse HEAD)"
+            echo "rustc: $(rustc --version)"
+            echo "kernel: $(uname -srmo)"
+            echo "cpu: $(grep -m1 'model name' /proc/cpuinfo | cut -d: -f2- | sed 's/^ *//') ($(nproc) logical cores)"
+            echo "MemTotal: $(grep -m1 MemTotal /proc/meminfo)"
+            echo "Cargo.lock SHA-256: $(sha256sum Cargo.lock)"
+          } | tee "$OUT/machine.txt"
+      - name: Build the judge TWICE (instrumented; feature-off and feature-on binaries, identified by SHA-256)
         run: |
-          mkdir -p target/g1-leafpool-paired/bin
-          C=crates/core/sefer-segment/src/segment/remote_bitmap/sidecar_bitmap/leaf_classes.rs
-          grep -n 'POOL_FROM_CHUNK: usize = 4; // SWEEP' "$C"
-          for spec in "b:usize::MAX" "p16:16" "p4:4"; do
-            label=${spec%%:*}; val=${spec#*:}
-            sed -i "s/POOL_FROM_CHUNK: usize = [A-Za-z0-9:_]*; \/\/ SWEEP/POOL_FROM_CHUNK: usize = $val; \/\/ SWEEP/" "$C"
-            grep -n '// SWEEP' "$C" | tee "target/g1-leafpool-paired/value-$label.txt"
-            grep -q "POOL_FROM_CHUNK: usize = $val; // SWEEP" "$C"
-            cargo build --release --example g1_wild_judge --features production
-            cp target/release/examples/g1_wild_judge "target/g1-leafpool-paired/bin/v$label"
+          set -euo pipefail
+          # Feature-OFF binary: no carve-first feature — serves the sefer
+          # baseline arm; its records carry binary_mode=feature_off.
+          cargo build --release --example g1_wild_judge --features "production internals bench-internals alloc-decommit"
+          cp target/release/examples/g1_wild_judge "$OUT/bin/judge_off"
+          # Feature-ON binary: carve-first feature on — serves the
+          # sefer_carve0 / sefer_carve1 / mi arms; binary_mode=feature_on.
+          cargo build --release --example g1_wild_judge --features "production internals bench-internals carve-first alloc-decommit"
+          cp target/release/examples/g1_wild_judge "$OUT/bin/judge_on"
+          sha256sum "$OUT/bin/judge_off" "$OUT/bin/judge_on" | tee "$OUT/bins.sha256"
+          { echo "binary_mode judge_off=feature_off"
+            echo "binary_mode judge_on=feature_on"
+          } | tee "$OUT/build_identity.txt"
+          git status --short > "$OUT/status.txt"
+      - name: Smoke every arm on its required binary (strict JSON, fail closed)
+        run: |
+          set -euo pipefail
+          # Required (binary, arm, mode) triples; exactly four records per rep.
+          bins=(judge_off judge_on judge_on judge_on)
+          arms=(sefer sefer_carve0 sefer_carve1 mi)
+          modes=(feature_off feature_on feature_on feature_on)
+          for i in 0 1 2 3; do
+            B="$OUT/bin/${bins[$i]}"; arm=${arms[$i]}; mode=${modes[$i]}
+            "$B" "$SCENARIO" "$arm" 1 1 > "$OUT/smoke-one.out" 2> "$OUT/smoke-one.err"
+            [ "$(grep -ac '^{' "$OUT/smoke-one.out")" -eq 1 ] || { echo "smoke: expected 1 JSON object for $arm" >&2; exit 1; }
+            # jq verdict to /dev/null — NEVER into a raw file (P405 run-1 defect).
+            grep -a '^{' "$OUT/smoke-one.out" | tee -a "$OUT/smoke.jsonl" \
+              | jq -e --arg arm "$arm" --arg mode "$mode" '(.arm == $arm) and (.binary_mode == $mode) and (.scenario == env.SCENARIO) and ((.peak_rss|type)=="number") and (.peak_rss>0)' >/dev/null
           done
-          git status --short
-          sha256sum target/g1-leafpool-paired/bin/* | tee target/g1-leafpool-paired/bin.sha256
-      - name: Paired rotation
+      - name: Paired rotation (12 reps x 4 arms, two binaries, one host)
         run: |
-          out=target/g1-leafpool-paired/raw.jsonl
-          B=target/g1-leafpool-paired/bin
-          scs=(grow64 grow1k growmix regrow wild phase)
-          labels=(b p16 p4 ctl mi)
-          for rep in 1 2 3 4 5 6 7 8 9; do
-            for si in 0 1 2 3 4 5; do
-              sc=${scs[$si]}
-              for k in 0 1 2 3 4; do
-                label=${labels[$(( (rep + si + k) % 5 ))]}
-                case "$label" in
-                  b|p16|p4) cmd="$B/v$label $sc sefer 1 1" ;;
-                  ctl) cmd="$B/vb $sc sefer 1 1" ;;
-                  mi) cmd="$B/vb $sc mi 1 1" ;;
-                esac
-                $cmd | sed "s/^{/{\"rep\":$rep,\"label\":\"$label\",/" >> "$out"
-              done
+          set -uo pipefail
+          bins=(judge_off judge_on judge_on judge_on)
+          arms=(sefer sefer_carve0 sefer_carve1 mi)
+          modes=(feature_off feature_on feature_on feature_on)
+          case "$SCENARIO" in
+            grow64) si=0 ;;
+            growmix) si=1 ;;
+            regrow) si=2 ;;
+            wild) si=3 ;;
+            phase) si=4 ;;
+            *) echo "unknown scenario=$SCENARIO" >&2; exit 2 ;;
+          esac
+          fails=0
+          : > "$OUT/raw.jsonl"
+          for rep in $(seq 1 "$REPS"); do
+            for k in 0 1 2 3; do
+              i=$(( (rep + si + k) % 4 ))
+              B="$OUT/bin/${bins[$i]}"; arm=${arms[$i]}; mode=${modes[$i]}
+              if ! "$B" "$SCENARIO" "$arm" "$((rep * 7 + 3))" 1 > "$OUT/one.out" 2> "$OUT/one.err"; then
+                fails=$((fails + 1))
+                echo "launch failed: rep=$rep scenario=$SCENARIO binary=$B arm=$arm" | tee -a "$OUT/failures.txt"
+                head -c 1000 "$OUT/one.err" | tee -a "$OUT/failures.txt"
+                continue
+              fi
+              if [ "$(grep -ac '^{' "$OUT/one.out")" -ne 1 ]; then
+                fails=$((fails + 1))
+                echo "expected exactly 1 JSON object: rep=$rep arm=$arm" | tee -a "$OUT/failures.txt"
+                continue
+              fi
+              # Capture: grep the record, inject rep with sed, VALIDATE with
+              # the verdict to /dev/null, then append THE RECORD ITSELF
+              # (never the jq verdict — P405 run-1 defect). The gate pins
+              # the build identity too (binary_mode must match the binary).
+              rec=$(grep -a '^{' "$OUT/one.out" | sed "s/^{/{\"rep\":$rep,/")
+              if printf '%s\n' "$rec" \
+                   | jq -e --arg arm "$arm" --arg mode "$mode" '(.arm == $arm) and (.binary_mode == $mode) and (.ns_per_op|type)=="number" and .ns_per_op>0 and ((.peak_rss|type)=="number") and .peak_rss>0 and ((.realloc_counters|type)=="object")' \
+                   >/dev/null; then
+                printf '%s\n' "$rec" >> "$OUT/raw.jsonl"
+              else
+                fails=$((fails + 1))
+                echo "invalid JSON record: rep=$rep arm=$arm binary_mode=$mode" | tee -a "$OUT/failures.txt"
+              fi
             done
-            echo "repetition $rep done: $(wc -l < "$out") lines"
+            echo "kind=$KIND scenario=$SCENARIO rep=$rep records=$(wc -l < "$OUT/raw.jsonl") failures=$fails"
           done
-      - name: Upload the raw evidence
+          if [ "$fails" -ne 0 ]; then echo "$fails launches/records failed" >&2; exit 1; fi
+      - name: "Validate records (fail closed: required arms, build identity, readback, schema, activation oracle)"
+        run: |
+          set -euo pipefail
+          python3 -B -I - "$OUT/raw.jsonl" "$SCENARIO" "$KIND" "$REPS" <<'PYVAL'
+          import json, sys
+          sys.path.insert(0, "docs/perf/p419")
+          from p419_slot_validator import validate
+          validate(*sys.argv[1:])
+          PYVAL
+      - name: Reduce (paired intervals, growth/ctrl criteria, dual RSS rule)
+        run: |
+          set -euo pipefail
+          python3 -B -I - "$OUT/raw.jsonl" "$OUT/p419_summary.md" "$SCENARIO" <<'PYRED'
+          import sys
+          sys.path.insert(0, "docs/perf/p419")
+          from p419_slot_reducer import reduce
+          reduce(*sys.argv[1:])
+          PYRED
+          cat "$OUT/p419_summary.md" >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload raw evidence (always)
         if: always()
         uses: actions/upload-artifact@v6
         with:
-          name: g1-leafpool-paired-${{ github.run_id }}
+          name: p419-small-${{ matrix.scenario }}-${{ github.run_id }}
           path: |
-            target/g1-leafpool-paired/raw.jsonl
-            target/g1-leafpool-paired/value-*.txt
-            target/g1-leafpool-paired/bin.sha256
+            target/p419-small-${{ matrix.scenario }}/raw.jsonl
+            target/p419-small-${{ matrix.scenario }}/p419_summary.md
+            target/p419-small-${{ matrix.scenario }}/machine.txt
+            target/p419-small-${{ matrix.scenario }}/bins.sha256
+            target/p419-small-${{ matrix.scenario }}/build_identity.txt
+            target/p419-small-${{ matrix.scenario }}/status.txt
+            target/p419-small-${{ matrix.scenario }}/smoke.jsonl
+            target/p419-small-${{ matrix.scenario }}/failures.txt
+          retention-days: 30
+
+  p419-guard:
+    if: ${{ inputs.kind == 'guard' }}
+    name: "P419 guard ${{ matrix.scenario }} (draft, 12 paired reps, 4 arms / 2 binaries, no activation requirement)"
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        scenario: [large, vecgrow]
+    env:
+      OUT: target/p419-guard-${{ matrix.scenario }}
+      SCENARIO: ${{ matrix.scenario }}
+      KIND: guard
+      REPS: 12
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Record machine and dependency identity
+        run: |
+          set -euo pipefail
+          mkdir -p "$OUT/bin"
+          {
+            echo "kind: $KIND"
+            echo "scenario: $SCENARIO"
+            echo "git HEAD: $(git rev-parse HEAD)"
+            echo "rustc: $(rustc --version)"
+            echo "kernel: $(uname -srmo)"
+            echo "cpu: $(grep -m1 'model name' /proc/cpuinfo | cut -d: -f2- | sed 's/^ *//') ($(nproc) logical cores)"
+            echo "MemTotal: $(grep -m1 MemTotal /proc/meminfo)"
+            echo "Cargo.lock SHA-256: $(sha256sum Cargo.lock)"
+          } | tee "$OUT/machine.txt"
+      - name: Build the judge TWICE (instrumented; feature-off and feature-on binaries, identified by SHA-256)
+        run: |
+          set -euo pipefail
+          # Feature-OFF binary: no carve-first feature — serves the sefer
+          # baseline arm; its records carry binary_mode=feature_off.
+          cargo build --release --example g1_wild_judge --features "production internals bench-internals alloc-decommit"
+          cp target/release/examples/g1_wild_judge "$OUT/bin/judge_off"
+          # Feature-ON binary: carve-first feature on — serves the
+          # sefer_carve0 / sefer_carve1 / mi arms; binary_mode=feature_on.
+          cargo build --release --example g1_wild_judge --features "production internals bench-internals carve-first alloc-decommit"
+          cp target/release/examples/g1_wild_judge "$OUT/bin/judge_on"
+          sha256sum "$OUT/bin/judge_off" "$OUT/bin/judge_on" | tee "$OUT/bins.sha256"
+          { echo "binary_mode judge_off=feature_off"
+            echo "binary_mode judge_on=feature_on"
+          } | tee "$OUT/build_identity.txt"
+          git status --short > "$OUT/status.txt"
+      - name: Smoke every arm on its required binary (strict JSON, fail closed)
+        run: |
+          set -euo pipefail
+          bins=(judge_off judge_on judge_on judge_on)
+          arms=(sefer sefer_carve0 sefer_carve1 mi)
+          modes=(feature_off feature_on feature_on feature_on)
+          for i in 0 1 2 3; do
+            B="$OUT/bin/${bins[$i]}"; arm=${arms[$i]}; mode=${modes[$i]}
+            "$B" "$SCENARIO" "$arm" 1 1 > "$OUT/smoke-one.out" 2> "$OUT/smoke-one.err"
+            [ "$(grep -ac '^{' "$OUT/smoke-one.out")" -eq 1 ] || { echo "smoke: expected 1 JSON object for $arm" >&2; exit 1; }
+            grep -a '^{' "$OUT/smoke-one.out" | tee -a "$OUT/smoke.jsonl" \
+              | jq -e --arg arm "$arm" --arg mode "$mode" '(.arm == $arm) and (.binary_mode == $mode) and (.scenario == env.SCENARIO) and ((.peak_rss|type)=="number") and (.peak_rss>0)' >/dev/null
+          done
+      - name: Paired rotation (12 reps x 4 arms, two binaries, one host)
+        run: |
+          set -uo pipefail
+          bins=(judge_off judge_on judge_on judge_on)
+          arms=(sefer sefer_carve0 sefer_carve1 mi)
+          modes=(feature_off feature_on feature_on feature_on)
+          case "$SCENARIO" in
+            large) si=0 ;;
+            vecgrow) si=1 ;;
+            *) echo "unknown scenario=$SCENARIO" >&2; exit 2 ;;
+          esac
+          fails=0
+          : > "$OUT/raw.jsonl"
+          for rep in $(seq 1 "$REPS"); do
+            for k in 0 1 2 3; do
+              i=$(( (rep + si + k) % 4 ))
+              B="$OUT/bin/${bins[$i]}"; arm=${arms[$i]}; mode=${modes[$i]}
+              if ! "$B" "$SCENARIO" "$arm" 1 1 > "$OUT/one.out" 2> "$OUT/one.err"; then
+                fails=$((fails + 1))
+                echo "launch failed: rep=$rep scenario=$SCENARIO binary=$B arm=$arm" | tee -a "$OUT/failures.txt"
+                head -c 1000 "$OUT/one.err" | tee -a "$OUT/failures.txt"
+                continue
+              fi
+              if [ "$(grep -ac '^{' "$OUT/one.out")" -ne 1 ]; then
+                fails=$((fails + 1))
+                echo "expected exactly 1 JSON object: rep=$rep arm=$arm" | tee -a "$OUT/failures.txt"
+                continue
+              fi
+              rec=$(grep -a '^{' "$OUT/one.out" | sed "s/^{/{\"rep\":$rep,/")
+              if printf '%s\n' "$rec" \
+                   | jq -e --arg arm "$arm" --arg mode "$mode" '(.arm == $arm) and (.binary_mode == $mode) and (.ns_per_op|type)=="number" and .ns_per_op>0 and ((.peak_rss|type)=="number") and .peak_rss>0 and ((.realloc_counters|type)=="object")' \
+                   >/dev/null; then
+                printf '%s\n' "$rec" >> "$OUT/raw.jsonl"
+              else
+                fails=$((fails + 1))
+                echo "invalid JSON record: rep=$rep arm=$arm binary_mode=$mode" | tee -a "$OUT/failures.txt"
+              fi
+            done
+            echo "kind=$KIND scenario=$SCENARIO rep=$rep records=$(wc -l < "$OUT/raw.jsonl") failures=$fails"
+          done
+          if [ "$fails" -ne 0 ]; then echo "$fails launches/records failed" >&2; exit 1; fi
+      - name: "Validate records (fail closed: required arms, build identity, readback, schema; guard = NO activation requirement)"
+        run: |
+          set -euo pipefail
+          python3 -B -I - "$OUT/raw.jsonl" "$SCENARIO" "$KIND" "$REPS" <<'PYVAL'
+          import json, sys
+          sys.path.insert(0, "docs/perf/p419")
+          from p419_slot_validator import validate
+          validate(*sys.argv[1:])
+          PYVAL
+      - name: Reduce (paired intervals, growth/ctrl criteria, dual RSS rule)
+        run: |
+          set -euo pipefail
+          python3 -B -I - "$OUT/raw.jsonl" "$OUT/p419_summary.md" "$SCENARIO" <<'PYRED'
+          import sys
+          sys.path.insert(0, "docs/perf/p419")
+          from p419_slot_reducer import reduce
+          reduce(*sys.argv[1:])
+          PYRED
+          cat "$OUT/p419_summary.md" >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload raw evidence (always)
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: p419-guard-${{ matrix.scenario }}-${{ github.run_id }}
+          path: |
+            target/p419-guard-${{ matrix.scenario }}/raw.jsonl
+            target/p419-guard-${{ matrix.scenario }}/p419_summary.md
+            target/p419-guard-${{ matrix.scenario }}/machine.txt
+            target/p419-guard-${{ matrix.scenario }}/bins.sha256
+            target/p419-guard-${{ matrix.scenario }}/build_identity.txt
+            target/p419-guard-${{ matrix.scenario }}/status.txt
+            target/p419-guard-${{ matrix.scenario }}/smoke.jsonl
+            target/p419-guard-${{ matrix.scenario }}/failures.txt
           retention-days: 30
