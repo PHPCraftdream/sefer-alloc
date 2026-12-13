@@ -87,10 +87,18 @@ pub enum LargeCacheMode {
     ///
     /// Each qualifying event releases **at most one** FIFO-oldest cached
     /// span, as a **whole reservation** — never a partial unmap/decommit.
-    /// The headroom target is deliberately overridden for this release: the
-    /// eviction runs even when cached bytes are at or below the configured
+    /// Code-verified dispatch shape: under this mode
+    /// `maybe_decay_large_cache` takes an early return into the idle policy
+    /// BEFORE the sole `run_decay_step`, so `headroom_bytes` and
+    /// `decay_rate_percent` do NOT govern the timed release: the headroom
+    /// target is deliberately overridden and the eviction runs even when
+    /// cached bytes are at or below the configured
     /// `headroom_bytes`/budget floor (P416 §2 "Important floor interaction";
-    /// idle alone reclaims 0 KiB under `Lazy` — R29-13). The timestamp is
+    /// idle alone reclaims 0 KiB under `Lazy` — R29-13). FIFO eviction under
+    /// budget pressure is a separate mechanism, not this timed release. The
+    /// two fields remain saved in the config and participate in config
+    /// comparison on reclaim/fallback (`live_config_matches`), they are only
+    /// inert for this mode's timed release. The timestamp is
     /// refreshed whether a victim existed or not, so another release needs a
     /// fresh full quiet interval plus a later owner event; the policy never
     /// loops or drains (admission-pressure FIFO eviction and `Lazy` decay
@@ -111,17 +119,46 @@ pub enum LargeCacheMode {
     /// primes/refreshes the timer per event. The mode retains its idle
     /// limitation: with no subsequent owner operation, nothing is released.
     ///
-    /// ## Memory/latency tradeoff and the next Large allocation
+    /// ## Measured cost and benefit (P422; opt-in, no default conclusion)
     ///
     /// Releasing a span returns committed memory to the OS (RSS retention
-    /// benefit after quiet intervals) at a real phase cost: the next Large
-    /// request that would have hit the cache instead takes a **fresh
-    /// reservation** — native reserve/commit plus page-fault cost on first
-    /// touch — which can reverse the `Lazy`-mode reuse-time benefit (P416 §9
-    /// "Reuse and phase cost" is the principal trade, not an implementation
-    /// detail). Whole-span granularity means the released amount can be more
-    /// or less than any byte target. Progress is bounded: draining a large
-    /// retained cache takes many qualifying events/intervals.
+    /// benefit after quiet intervals) at a measured post-idle phase cost:
+    /// P422's instrumented judge (the G1 idle judge WITHOUT
+    /// `#[global_allocator]`, not a production measurement) showed the first
+    /// post-pause 8 MiB operation at 0.63–0.98 ms/op across the three
+    /// treatments vs 0.13–0.14 ms/op for their same-profile `Lazy` controls,
+    /// alongside a confirmed benefit of 4–8 MiB of usable cache bytes
+    /// returned per confirmed idle release and a lower net RSS change of the
+    /// whole paired operation (−3.80/−7.56/−7.56 MiB =
+    /// −1.63/−1.71/−1.71%; that delta is the RSS change of the whole
+    /// operation, not a released-byte count). The 12 MiB gauge decrease
+    /// remaining after subtracting the idle-released usable bytes from
+    /// each treatment's ck2→ck3 decline (treatment: default 228→212 MiB,
+    /// a 16 MiB drop with 4 MiB idle release; cache1g/cache2g 432→412,
+    /// a 20 MiB drop with 8 MiB idle release; controls: 228→216 and
+    /// 432→420, 12 MiB drops with zero idle release; `total_slots`
+    /// unchanged) is consistent with, and strongly supports, a cache hit
+    /// in both treatment and control; the whole-run `run_seg_reserved_delta`
+    /// totals are identical between paired arms and the treatments'
+    /// `run_seg_released_delta` is exactly one greater, matching the pairs
+    /// without an extra reservation — but those are whole-run totals, not
+    /// operation-window counters, so a fresh reserve during the post-pause
+    /// operation is not isolated and is not definitively excluded; the
+    /// latency difference is compatible with the synchronous whole-span
+    /// release happening inside the same instrumented allocate+touch
+    /// operation (the Linux release path reaches `munmap`); no syscall
+    /// share or causal time decomposition is
+    /// asserted, and `p381_large_cache_hits_delta = 0` for idle-arm
+    /// records is NOT hit evidence (`examples/g1_wild_judge/diag.rs:396-402`
+    /// maps the idle arms via `_ => 0`). (P416 §9 "Reuse and phase cost"
+    /// is the principal trade,
+    /// not an implementation detail). Whole-span granularity means the
+    /// released amount can be more or less than any byte target. Progress is
+    /// bounded: draining a large retained cache takes many qualifying
+    /// events/intervals. See
+    /// `docs/perf/P422_IDLE_RELEASE_RESULTS.md`
+    /// for the full paired evidence; no default conclusion is drawn and the
+    /// mode stays strictly opt-in.
     ///
     /// ## Build-matrix exclusions and stage-2 status
     ///

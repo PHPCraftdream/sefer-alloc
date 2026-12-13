@@ -251,6 +251,10 @@ pub struct LargeCacheConfig {
 
     /// Anti-thrashing decay trigger/target, not a hard floor: whole-span FIFO
     /// eviction can release below this level. `None` uses the default (256 MiB).
+    ///
+    /// IdleRelease exception: this field does NOT govern the timed IdleRelease
+    /// release (that dispatches before the headroom check), but stays saved
+    /// and config-compared on reclaim/fallback.
     pub headroom_bytes: Option<usize>,
 
     /// Elapsed-time period used to count due decay steps, in milliseconds.
@@ -263,6 +267,10 @@ pub struct LargeCacheConfig {
     /// `[1, 100]`. `None` uses the default (10 %).
     ///
     /// Values outside `[1, 100]` are clamped at resolution time.
+    ///
+    /// IdleRelease exception: this field does NOT govern the timed IdleRelease
+    /// release (which fires once per quiet interval regardless of it), but
+    /// stays saved and config-compared on reclaim/fallback.
     pub decay_rate_percent: Option<u32>,
 
     /// Cache operating mode. `None` uses the default (`Lazy`).
@@ -306,6 +314,12 @@ pub struct LargeCacheConfig {
     /// `madvise(MADV_NOHUGEPAGE)` only when neither cache-compatible usable
     /// geometry nor reserved capacity can serve it. Lowering to 2/4 MiB
     /// violated the RSS owner rule on sparse `large` (P353, `p353_board.md`).
+    /// P415 (`docs/perf/P415_HUGE_PAGE_SIZE_THRESHOLDS_RESULTS.md`, one AMD
+    /// EPYC 7763 host per scenario) (Measured): at 2/4 MiB minima
+    /// `large_dense` ran about 13%/8% faster than the default at unchanged
+    /// peak RSS, but sparse `large` ran about 17%/12% slower with +153/+99
+    /// MiB peak RSS — both arms violate the memory rule there, so no default
+    /// changed; pick the threshold from the workload.
     pub huge_page_block_min_bytes: Option<usize>,
 
     /// Bound on ADVISED Large bytes, not on RSS; `None` resolves to `0`
@@ -456,6 +470,12 @@ impl LargeCacheConfig {
     /// still (a deposit that fails the budget check evicts to fit; teardown
     /// drains the cache entirely). Higher headroom = more retained memory.
     ///
+    /// IdleRelease exception: under the cfg-gated `LargeCacheMode::IdleRelease`
+    /// the dispatch early-returns before the sole `run_decay_step`, so this
+    /// field does NOT govern that mode's timed release (deliberate floor
+    /// override); it stays saved and participates in config comparison on
+    /// reclaim/fallback (`live_config_matches`). See `release_after_idle`.
+    ///
     /// Default: 256 MiB.
     #[must_use]
     #[inline]
@@ -506,6 +526,12 @@ impl LargeCacheConfig {
     /// at resolution time.
     /// - `10` → release 10 % of `(cached − headroom)` per tick (default).
     /// - `100` → flush all excess in a single tick.
+    ///
+    /// IdleRelease exception: under the cfg-gated `LargeCacheMode::IdleRelease`
+    /// the dispatch early-returns before the sole `run_decay_step`, so this
+    /// field does NOT govern that mode's timed release; it stays saved and
+    /// participates in config comparison on reclaim/fallback
+    /// (`live_config_matches`). See `release_after_idle`.
     ///
     /// Default: 10 %.
     #[must_use]
