@@ -6,10 +6,10 @@
       "id": "P388",
       "name": "carve-first process-level first-config-wins switch + bench diagnostics (task #388, P336)",
       "prod": [
-        "crates/core/sefer-registry/src/registry/mod.rs::publish_carve_first",
-        "crates/core/sefer-registry/src/registry/mod.rs::carve_first_enabled",
-        "crates/core/sefer-registry/src/registry/mod.rs::carve_first_readback",
-        "crates/core/sefer-registry/src/registry/mod.rs::publish_carve_first_if_unset"
+        "crates/core/sefer-registry/src/registry/carve_first_flag.rs::publish_carve_first",
+        "crates/core/sefer-registry/src/registry/carve_first_flag.rs::carve_first_enabled",
+        "crates/core/sefer-registry/src/registry/carve_first_flag.rs::carve_first_readback",
+        "crates/core/sefer-registry/src/registry/carve_first_flag.rs::publish_carve_first_if_unset"
       ],
       "invariants": [
         "I1 first-config-wins: the cell is a 3-state byte (UNSET/SET_FALSE/SET_TRUE); exactly one compare_exchange(UNSET, v, AcqRel, Relaxed) ever settles it (AcqRel success publishes and joins any prior winner; Relaxed failure is valid because the loser only re-enters the settled fast path) and later publications with a different value are absorbed (counted, never reconfigure)",
@@ -138,7 +138,7 @@
       "prod": [
         "crates/core/sefer-registry/src/registry/heap_registry/claim.rs::claim_impl",
         "crates/core/sefer-registry/src/registry/heap_registry/claim.rs::drop",
-        "crates/core/sefer-registry/src/registry/heap_slot.rs::cas_state"
+        "crates/core/sefer-registry/src/registry/heap_registry/heap_slot.rs::cas_state"
       ],
       "invariants": [
         "I1 exactly one thread wins FREE->LIVE for a slot; a losing CAS performs no metadata write, no drain and no drop",
@@ -805,7 +805,7 @@
         "crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small/find_segment/class_cursor.rs::batch_drain_from_class_cursor",
         "crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small_aux/alloc_core_small_refill_impl.rs::refill_class_bump_impl",
         "crates/core/sefer-alloc-core/src/alloc_core/alloc_core/counters.rs::note_p371_forced_rescue",
-        "src/global/sefer_alloc/realloc_diag.rs::dbg_slow_path_counters"
+        "src/global/sefer_alloc/maintenance/realloc_diag.rs::dbg_slow_path_counters"
       ],
       "invariants": [
         "I1 every P371 counter is an independent wrapping Relaxed AtomicU64 event population: exactly one fetch_add per decision-graph edge crossing, never gating allocator behavior and never read by production logic",
@@ -1032,7 +1032,7 @@
       "class": "protocol",
       "protocol": "P1",
       "files": [
-        "crates/core/sefer-registry/src/registry/heap_slot.rs"
+        "crates/core/sefer-registry/src/registry/heap_registry/heap_slot.rs"
       ],
       "fn": "^cas_state$",
       "reason": "the one CAS on HeapSlot::state; orderings come from call sites"
@@ -1733,7 +1733,7 @@
         "crates/core/sefer-alloc-core/src/alloc_core/alloc_core/counters.rs",
         "crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small/find_segment/class_cursor.rs",
         "crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small_magazine.rs",
-        "src/global/sefer_alloc/realloc_diag.rs",
+        "src/global/sefer_alloc/maintenance/realloc_diag.rs",
         "crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small_aux/alloc_core_small_refill_impl.rs"
       ],
       "receiver": "^(.*::)?P371_[A-Z0-9_]+$",
@@ -1751,7 +1751,7 @@
       "class": "protocol",
       "protocol": "P388",
       "files": [
-        "crates/core/sefer-registry/src/registry/mod.rs"
+        "crates/core/sefer-registry/src/registry/carve_first_flag.rs"
       ],
       "receiver": "^(.*::)?CARVE_FIRST_[A-Z0-9_]+(\\[.*\\])?$",
       "orderings": [
@@ -9904,7 +9904,7 @@
       "id": "p371/slow-path-accessor-inventory",
       "kind": "R2",
       "protocol": "P395",
-      "file": "src/global/sefer_alloc/realloc_diag.rs",
+      "file": "src/global/sefer_alloc/maintenance/realloc_diag.rs",
       "fn": "SeferAlloc::dbg_slow_path_counters",
       "sites": [
         {
@@ -10016,7 +10016,7 @@
       "id": "p388/first-config-publish",
       "kind": "R2",
       "protocol": "P388",
-      "file": "crates/core/sefer-registry/src/registry/mod.rs",
+      "file": "crates/core/sefer-registry/src/registry/carve_first_flag.rs",
       "fn": "publish_carve_first",
       "sites": [
         {
@@ -10071,7 +10071,7 @@
       "id": "p388/default-false-if-unset",
       "kind": "R2",
       "protocol": "P388",
-      "file": "crates/core/sefer-registry/src/registry/mod.rs",
+      "file": "crates/core/sefer-registry/src/registry/carve_first_flag.rs",
       "fn": "publish_carve_first_if_unset",
       "sites": [
         {
@@ -10106,7 +10106,7 @@
       "id": "p388/miss-path-query",
       "kind": "R2",
       "protocol": "P388",
-      "file": "crates/core/sefer-registry/src/registry/mod.rs",
+      "file": "crates/core/sefer-registry/src/registry/carve_first_flag.rs",
       "fn": "carve_first_enabled",
       "sites": [
         {
@@ -10132,7 +10132,7 @@
       "id": "p388/passive-readback",
       "kind": "R2",
       "protocol": "P388",
-      "file": "crates/core/sefer-registry/src/registry/mod.rs",
+      "file": "crates/core/sefer-registry/src/registry/carve_first_flag.rs",
       "fn": "carve_first_readback",
       "sites": [
         {
@@ -10158,7 +10158,7 @@
       "id": "p388/counter-attempt",
       "kind": "R2",
       "protocol": "P388",
-      "file": "crates/core/sefer-registry/src/registry/mod.rs",
+      "file": "crates/core/sefer-registry/src/registry/carve_first_flag.rs",
       "fn": "note_attempt",
       "cfg": "feature\\s*=\\s*\"carve-first\"\\s*,\\s*feature\\s*=\\s*\"bench-internals\"",
       "sites": [
@@ -10185,7 +10185,7 @@
       "id": "p388/counter-issue",
       "kind": "R2",
       "protocol": "P388",
-      "file": "crates/core/sefer-registry/src/registry/mod.rs",
+      "file": "crates/core/sefer-registry/src/registry/carve_first_flag.rs",
       "fn": "note_issue",
       "cfg": "feature\\s*=\\s*\"carve-first\"\\s*,\\s*feature\\s*=\\s*\"bench-internals\"",
       "sites": [
@@ -10219,7 +10219,7 @@
       "id": "p388/counter-rescue-fallback",
       "kind": "R2",
       "protocol": "P388",
-      "file": "crates/core/sefer-registry/src/registry/mod.rs",
+      "file": "crates/core/sefer-registry/src/registry/carve_first_flag.rs",
       "fn": "note_rescue_fallback",
       "cfg": "feature\\s*=\\s*\"carve-first\"\\s*,\\s*feature\\s*=\\s*\"bench-internals\"",
       "sites": [
@@ -10246,7 +10246,7 @@
       "id": "p388/counter-rollback",
       "kind": "R2",
       "protocol": "P388",
-      "file": "crates/core/sefer-registry/src/registry/mod.rs",
+      "file": "crates/core/sefer-registry/src/registry/carve_first_flag.rs",
       "fn": "note_rollback",
       "cfg": "feature\\s*=\\s*\"carve-first\"\\s*,\\s*feature\\s*=\\s*\"bench-internals\"",
       "sites": [
@@ -10273,7 +10273,7 @@
       "id": "p388/counter-snapshot",
       "kind": "R2",
       "protocol": "P388",
-      "file": "crates/core/sefer-registry/src/registry/mod.rs",
+      "file": "crates/core/sefer-registry/src/registry/carve_first_flag.rs",
       "fn": "dbg_counter_snapshot",
       "sites": [
         {

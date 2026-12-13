@@ -3,15 +3,25 @@
 //! Task #388 / P419 §2 — Stage-0 outcome contract
 //! (`AllocCore::carve_first_magazine_attempt`, public under `carve-first`).
 //!
-//! P419 §2 requires the three outcomes to be EXACTLY distinguishable:
+//! P419 §2 / task #406 requires the four outcomes to be EXACTLY
+//! distinguishable:
 //!
 //! - `Served(n)` — a non-empty prefix carved and committed (short success).
 //! - `CapacityMiss` — the current segment's bump cursor cannot fit even one
 //!   block of the class (`aligned_start + block_size > SEGMENT`); the miss is
 //!   CLEAN: nothing at all was mutated.
-//! - `ResourceFailure` — room existed, but the carve failed on a resource
-//!   (recommit / grow-commit charge failure, or a sidecar `prepare_range`
-//!   refusal). A retry is NOT proven idempotent and must be prevented.
+//! - `PreparedCommitMiss` (task #406) — room existed, the carve run
+//!   prepared, but the grow-commit / commit-charge step returned `Ok(0)`:
+//!   nothing carved, issued or mutated (no block issue-state, class code,
+//!   mask, `out` slot, bump, live, head or frontier change; prepared
+//!   sidecar leaves retained). Verified against `try_carve_batch`: NOT
+//!   universally "nothing mutated" — under `small-segment-lazy-commit` the
+//!   conservative `decommitted` flag may clear (`true → false`) BEFORE the
+//!   failing `commit_pages`, and the caller's fallback to the ordinary
+//!   refill is safe with no rollback.
+//! - `ResourceFailure` — room existed, but the carve failed on a resource:
+//!   a sidecar `prepare_range` refusal (`Err(())`). A retry is NOT proven
+//!   idempotent and must be prevented.
 //!
 //! Oracles / counterfactuals each test catches:
 //!
@@ -28,12 +38,13 @@
 //!    fails: the same probe repeated at the exhausted cursor yields
 //!    `CapacityMiss` again and a SMALLER class still carves from the
 //!    untouched cursor region.
-//! 3. `commit_charge_failure_is_resource_failure_not_capacity_miss` (feature
-//!    `lazy-commit-fault-injection`, genuine lazy-commit leg) — at the SAME
+//! 3. `commit_charge_failure_is_prepared_commit_miss_not_capacity_miss`
+//!    (feature `lazy-commit-fault-injection`, genuine lazy leg) — at the SAME
 //!    bump position, an unarmed crossing of the committed frontier carves
 //!    (`Served`), while an armed commit-charge failure returns
-//!    `ResourceFailure`. A mutant that collapses resource failure into
-//!    capacity miss (the P336 prototype bug P419 §2 calls out) fails.
+//!    `PreparedCommitMiss` (task #406). A mutant that collapses the commit
+//!    miss into a capacity miss (the P336 prototype bug P419 §2 calls out)
+//!    fails.
 //!
 //! SEAM NOTE: the root shim (`src/alloc_core/mod.rs`) does not forward
 //! `CarveFirstOutcome` / `StateByte` / `size_classes`, so these tests name
@@ -112,8 +123,8 @@ fn carve_until_capacity_miss(core: &mut AllocCore, class_idx: usize) -> Vec<*mut
                 carved.extend(got);
             }
             CarveFirstOutcome::CapacityMiss => return carved,
-            CarveFirstOutcome::ResourceFailure => {
-                panic!("unexpected resource failure on an unarmed carve")
+            CarveFirstOutcome::PreparedCommitMiss | CarveFirstOutcome::ResourceFailure => {
+                panic!("unexpected commit/prepare failure on an unarmed carve")
             }
         }
     }
@@ -276,19 +287,32 @@ fn capacity_miss_is_clean_and_repeatable() {
     }
 }
 
-/// Distinguish a commit-charge resource failure from a capacity miss at the
-/// same bump position (P419 §2 outcome exactness). Requires the TEST-ONLY
-/// `lazy-commit-fault-injection` fixture feature (R2-19) and the genuine
-/// lazy path; on the eager path the frontier is already `SEGMENT` and
-/// commit_pages is never called from carve, so the leg early-returns.
+/// Distinguish a commit-charge `PreparedCommitMiss` from a capacity miss at
+/// the same bump position (P419 §2 outcome exactness, task #406).
+///
+/// PLATFORM / COMMIT-FAILURE LEG: this test is gated `windows`, NOT
+/// `numa-aware`, NOT `miri`, and the fault hook injects failures ONLY into
+/// the LAZY backend's `commit_pages` growth path — the eager `try_recommit`
+/// path is never faulted here. On the eager path the frontier is already
+/// `SEGMENT` and commit_pages is never called from carve, so the leg
+/// early-returns by the cfg below. Requires the TEST-ONLY
+/// `lazy-commit-fault-injection` fixture feature (R2-19).
 #[cfg(all(
     feature = "lazy-commit-fault-injection",
     not(feature = "numa-aware"),
     windows,
     not(miri)
 ))]
-#[test]
-fn commit_charge_failure_is_resource_failure_not_capacity_miss() {
+/// BODY ONLY (not a `#[test]`): the `dbg_arm_commit_fail` hook is
+/// PROCESS-WIDE (aligned_vmem fault injection), so the armed body must run
+/// ALONE in a fresh child process — see the `#[test]` wrapper below.
+#[cfg(all(
+    feature = "lazy-commit-fault-injection",
+    not(feature = "numa-aware"),
+    windows,
+    not(miri)
+))]
+fn commit_charge_failure_is_prepared_commit_miss_not_capacity_miss_child_body() {
     let class_idx = SizeClasses::class_for(CLASS_SIZE, CLASS_ALIGN).unwrap();
     let block = SizeClasses::block_size(class_idx);
 
@@ -307,21 +331,48 @@ fn commit_charge_failure_is_resource_failure_not_capacity_miss() {
     }
 
     // Position the bump cursor just before the committed frontier by
-    // carving single blocks. Segments are SEGMENT-aligned, so
-    // `ptr as usize % SEGMENT` is the segment-relative offset; stop once a
-    // 64-block run would cross the frontier (i.e. require a grow commit).
+    // carving single blocks (task #406 deterministic test geometry).
+    //
+    // Arithmetic: segments are SEGMENT-aligned, so `pin as usize % SEGMENT`
+    // is the segment-relative offset of the last carved block and
+    // `rel_bump = pin % SEGMENT + block` is where the NEXT carve would
+    // start. `gap = frontier - rel_bump` is the committed room past that
+    // start. A single carve can never itself cross the frontier here: the
+    // loop only carves while `gap >= 64 * block >= block`, so the carve's
+    // end (`rel_bump + block`) stays at or before the frontier and no grow
+    // commit is triggered during positioning. We stop at the first state
+    // where a 64-block run would have to cross (`gap < 64 * block`) while
+    // still fitting the segment's capacity (so it is not a capacity miss)
+    // — exactly the geometry that forces `commit_pages` on the next run.
+    const RUN_BLOCKS: usize = 64;
     loop {
         let frontier = core.dbg_committed_payload_end_for(pin).unwrap();
+        let rel_bump = pin as usize % SegmentLayout::SEGMENT + block;
+        let gap = frontier.saturating_sub(rel_bump);
+        assert!(guard < 200_000, "frontier never approached");
+        if gap < RUN_BLOCKS * block {
+            break;
+        }
         let (_, got) = probe(&mut core, class_idx, 1);
         assert_eq!(got.len(), 1);
         pin = got[0];
-        let rel_bump = pin as usize % SegmentLayout::SEGMENT + block;
-        if frontier.saturating_sub(rel_bump) < 64 * block {
-            break;
-        }
-        assert!(guard < 200_000, "frontier never approached");
         guard += 1;
     }
+    // Fault geometry asserts: the next 64-block run starts strictly inside
+    // the committed range and ends strictly past it (commit_pages must run)
+    // while fitting the segment (never a capacity miss).
+    let frontier_before = core.dbg_committed_payload_end_for(pin).unwrap();
+    let bump_before = pin as usize % SegmentLayout::SEGMENT + block;
+    assert!(
+        frontier_before.saturating_sub(bump_before) < RUN_BLOCKS * block,
+        "positioning must leave the fault run crossing the frontier (gap {} < {})",
+        frontier_before.saturating_sub(bump_before),
+        RUN_BLOCKS * block
+    );
+    assert!(
+        bump_before + RUN_BLOCKS * block <= SegmentLayout::SEGMENT,
+        "the fault run must still fit the segment (no capacity miss)"
+    );
 
     // CONTROL (unarmed): a run crossing the frontier grows/commits and
     // SUCCEEDS — `Served`, not any failure.
@@ -333,19 +384,97 @@ fn commit_charge_failure_is_resource_failure_not_capacity_miss() {
     );
     assert_eq!(got.len(), 64);
 
-    // FAULT (armed): the very next commit charge fails. The probe had room
-    // (the control proved the same geometry carves), so `Ok(0)` here is a
-    // commit-charge `ResourceFailure` — never `CapacityMiss`, never a
-    // phantom success.
+    // The successful control itself extended the committed frontier by a
+    // grow chunk, so the previous geometry is stale. Re-seek the NEW
+    // frontier from the last control block with the same single-probe
+    // positioning (a single carve here again never crosses: it only runs
+    // while `gap >= 64 * block`), then assert the fault geometry before
+    // arming — otherwise the armed run could sit inside the freshly
+    // committed bytes and never invoke `commit_pages`.
+    pin = *got.last().unwrap();
+    loop {
+        let frontier = core.dbg_committed_payload_end_for(pin).unwrap();
+        let rel_bump = pin as usize % SegmentLayout::SEGMENT + block;
+        let gap = frontier.saturating_sub(rel_bump);
+        assert!(guard < 200_000, "second frontier never approached");
+        if gap < RUN_BLOCKS * block {
+            break;
+        }
+        let (_, got) = probe(&mut core, class_idx, 1);
+        assert_eq!(got.len(), 1);
+        pin = got[0];
+        guard += 1;
+    }
+    let frontier_before = core.dbg_committed_payload_end_for(pin).unwrap();
+    let bump_before = pin as usize % SegmentLayout::SEGMENT + block;
+    assert!(
+        frontier_before.saturating_sub(bump_before) < RUN_BLOCKS * block,
+        "the armed run must cross the current committed frontier"
+    );
+    assert!(
+        bump_before + RUN_BLOCKS * block <= SegmentLayout::SEGMENT,
+        "the armed run must still fit the segment (no capacity miss)"
+    );
+
+    // FAULT (armed): the very next commit charge fails. The re-positioning
+    // above proved room exists AND that this run must cross the current
+    // committed frontier, so `Ok(0)` here is a commit-charge `PreparedCommitMiss` (task #406) — never
+    // `CapacityMiss`, never `ResourceFailure` (an `Err(())` prepare refusal
+    // would be), and never a phantom success.
     core.dbg_arm_commit_fail(1);
     let (faulted, _none) = probe(&mut core, class_idx, 64);
     assert_eq!(
         faulted,
-        CarveFirstOutcome::ResourceFailure,
-        "armed commit-charge failure with room present must classify as ResourceFailure (P419 §2), not CapacityMiss"
+        CarveFirstOutcome::PreparedCommitMiss,
+        "armed commit-charge failure with room present must classify as PreparedCommitMiss (task #406), not CapacityMiss and not ResourceFailure"
     );
 
     // Recovery sanity: with the one-shot hook discharged, carving works again.
     let (recovered, _) = probe(&mut core, class_idx, 1);
     assert_eq!(recovered, CarveFirstOutcome::Served(1));
+}
+
+/// Process-isolation wrapper (task #406 audit, mirroring
+/// `p419_carve_sidecar_prepare_retry.rs`): the `dbg_arm_commit_fail` hook is
+/// PROCESS-WIDE (aligned_vmem fault injection), so the armed body above must
+/// run ALONE in a fresh child process — this wrapper re-executes this same
+/// test binary with `--exact` + the mode env var, and the child (env match)
+/// runs the body directly — no recursive spawning, no cross-test hook races
+/// when libtest runs Windows commit-miss wrappers concurrently. The parent
+/// prints the verified marker itself (child stdout is captured) so the CI
+/// log can grep it.
+#[cfg(all(
+    feature = "lazy-commit-fault-injection",
+    not(feature = "numa-aware"),
+    windows,
+    not(miri)
+))]
+#[test]
+fn commit_charge_failure_is_prepared_commit_miss_not_capacity_miss() {
+    const TEST_NAME: &str = "commit_charge_failure_is_prepared_commit_miss_not_capacity_miss";
+    const MODE_ENV: &str = "P419_CRC_MODE";
+    const MODE: &str = "commit_charge_failure";
+    const MARKER: &str = "P419_CRC_OK mode=commit_charge_failure";
+    if std::env::var(MODE_ENV).as_deref() == Ok(MODE) {
+        commit_charge_failure_is_prepared_commit_miss_not_capacity_miss_child_body();
+        println!("P419_CRC_OK mode=commit_charge_failure");
+        return;
+    }
+    let output = std::process::Command::new(std::env::current_exe().unwrap())
+        .args(["--exact", TEST_NAME, "--nocapture"])
+        .env(MODE_ENV, MODE)
+        .output()
+        .expect("spawn child test process");
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        output.status.success(),
+        "child failed (status {:?}):\nstdout:\n{stdout}\nstderr:\n{stderr}",
+        output.status.code()
+    );
+    assert!(
+        stdout.contains(MARKER),
+        "child did not report OK:\nstdout:\n{stdout}\nstderr:\n{stderr}"
+    );
+    println!("P419_CRC_OK mode=commit_charge_failure");
 }

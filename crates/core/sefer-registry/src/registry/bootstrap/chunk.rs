@@ -3,7 +3,7 @@
 //!
 //! ## Why chunk the slot array
 //!
-//! `HeapSlot` (`heap_slot.rs`) inline-holds a `MaybeUninit<HeapCore>` whose
+//! `HeapSlot` (`heap_registry/heap_slot.rs`) inline-holds a `MaybeUninit<HeapCore>` whose
 //! size is feature-dependent — from ~104 B (bare `alloc-global` +
 //! `alloc-xthread`) up to tens of KiB under `production` (the `fastbin`
 //! magazine + `alloc-decommit` large-cache state). `HeapSlot` itself contains

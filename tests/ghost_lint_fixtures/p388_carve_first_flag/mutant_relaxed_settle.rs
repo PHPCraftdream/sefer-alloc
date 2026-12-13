@@ -1,5 +1,5 @@
 // expect: not in the catalog table
-// excerpt of carve_first_flag (registry/mod.rs) for the ghost lint fixture
+// excerpt of carve_first_flag (registry/carve_first_flag.rs) for the ghost lint fixture
 // (task #388): the full ordered-op inventory of publish_carve_first.
 // MUTANT: the settle CAS success ordering weakened AcqRel -> Relaxed.
 static CARVE_FIRST_FLAG: core::sync::atomic::AtomicU8 = core::sync::atomic::AtomicU8::new(0);

@@ -1086,7 +1086,7 @@ empty-check on the SAME magazine-miss refill path M-9 already instrumented,
 now genuinely as cheap as that mechanism's own single-cached-value check.
 
 Files: `src/registry/heap_overflow.rs` (new), `src/registry/heap_core.rs`,
-`src/registry/heap_registry.rs`, `src/registry/heap_slot.rs`,
+`src/registry/heap_registry.rs`, `crates/core/sefer-registry/src/registry/heap_registry/heap_slot.rs`,
 `src/registry/mod.rs`, `src/alloc_core/alloc_core/mod.rs` (one `small_cur()`
 accessor), `tests/remote_fanin.rs` (harness 2 rewritten to assert
 `exhausted_delta == 0`), `tests/loom_heap_overflow.rs` (new),

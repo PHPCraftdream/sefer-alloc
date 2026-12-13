@@ -103,6 +103,29 @@ static FAULT_STATE: Mutex<FaultState> = Mutex::new(FaultState {
 /// decrements this counter. `0` disarms. See [`arm_fail_next`].
 static FAIL_NEXT: AtomicU32 = AtomicU32::new(0);
 
+/// TEST/DIAGNOSTIC (task #406 blocker 4): process-wide count of commit
+/// failures actually INJECTED by the commit hooks in [`should_fail_commit`]
+/// — i.e. one increment per call where either [`FAIL_NEXT`] or
+/// `FAULT_STATE.target` fired, never on normal (uninjected) commits. Lets a
+/// caller distinguish "the hook injected this commit failure" from "the real
+/// backend refused" (capacity miss) with an independent per-operation
+/// discriminator. Relaxed ordering — diagnostic counter only. Compiled only
+/// under `bench-internals` (test-only diagnostics; no production reader).
+#[cfg(feature = "bench-internals")]
+static COMMIT_FAILURE_INJECTIONS: core::sync::atomic::AtomicU64 =
+    core::sync::atomic::AtomicU64::new(0);
+
+/// TEST-ONLY (task #406 blocker 4): read
+/// [`COMMIT_FAILURE_INJECTIONS`] — the number of commit failures injected by
+/// the commit hooks so far. Relaxed load. `bench-internals`-gated like the
+/// counter, so production builds carry neither.
+#[doc(hidden)]
+#[cfg(feature = "bench-internals")]
+#[must_use]
+pub fn dbg_commit_failure_count() -> u64 {
+    COMMIT_FAILURE_INJECTIONS.load(Ordering::Relaxed)
+}
+
 /// Arm the "fail the next N real commits" hook. The next `n` calls to the
 /// real commit path ([`crate::try_commit_range`] / [`crate::commit_range`])
 /// return `Err`/`false` without touching the OS. `n == 0` disarms.
@@ -174,6 +197,10 @@ pub(crate) fn should_fail_commit() -> bool {
         })
         .is_ok();
     if fired {
+        // TEST-ONLY (task #406 blocker 4): count injected failures only —
+        // this branch is reached exactly when `FAIL_NEXT` injected.
+        #[cfg(feature = "bench-internals")]
+        COMMIT_FAILURE_INJECTIONS.fetch_add(1, Ordering::Relaxed);
         return true;
     }
 
@@ -191,6 +218,10 @@ pub(crate) fn should_fail_commit() -> bool {
             // mutex, so no concurrent arm can interleave and be lost.
             state.target = 0;
             state.counter = 0;
+            // TEST-ONLY (task #406 blocker 4): count injected failures only —
+            // reached exactly when `FAULT_STATE.target` fired.
+            #[cfg(feature = "bench-internals")]
+            COMMIT_FAILURE_INJECTIONS.fetch_add(1, Ordering::Relaxed);
             return true;
         }
     }

@@ -16,9 +16,9 @@ R4c-18,crates/core/sefer-registry/src/registry/heap_registry,,,Mutant of push_ba
 R-Ph3a-native,crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small;crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small_magazine.rs;crates/core/sefer-segment/src/segment/remote_bitmap,,,"Native issue-transaction witnesses (scalar, batch, partial refill, reserve-promotion fault); Small issue path, the magazine batch refill it drives, and the sidecar it publishes into"
 R-Ph3b,crates/core/sefer-registry/src/registry/heap_core/free;crates/core/sefer-registry/src/registry/heap_core/alloc;crates/core/sefer-segment/src/segment/segment_header;crates/core/sefer-alloc-core/src/alloc_core/alloc_core;crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small;crates/core/sefer-alloc-core/src/alloc_core/large/alloc_core_large.rs;crates/core/sefer-policy/src/medium_promotion.rs,,,"Kind-aware alloc/free entries keyed on kind_at (BlockKind decoder); heap_core alloc/free paths and the segment header kind word"
 R4a-10,crates/core/sefer-registry/src/registry/heap_registry/claim.rs,,crates/core/sefer-registry/src/registry/heap_registry/claim.rs::impl Drop for HeapLease,ghost-lint rules on the Release LIVE->FREE CAS in HeapLease::drop and its lost-CAS termination
-R4a-01,crates/core/sefer-registry/src/registry/heap_registry;crates/core/sefer-registry/src/registry/heap_slot.rs,,,Miri witness of the HeapLease claim/release protocol (strict provenance); registry lease sources
-R4a-02,crates/core/sefer-registry/src/registry/heap_registry;crates/core/sefer-registry/src/registry/heap_slot.rs,,,Miri witness of the HeapLease claim/release protocol (default flags); registry lease sources
-R4a-05,crates/core/sefer-registry/src/registry/heap_registry/claim.rs;crates/core/sefer-registry/src/registry/heap_slot.rs,,,Loom shadow model of the heap lease state machine; production sources it transcribes
+R4a-01,crates/core/sefer-registry/src/registry/heap_registry;crates/core/sefer-registry/src/registry/heap_registry/heap_slot.rs,,,Miri witness of the HeapLease claim/release protocol (strict provenance); registry lease sources
+R4a-02,crates/core/sefer-registry/src/registry/heap_registry;crates/core/sefer-registry/src/registry/heap_registry/heap_slot.rs,,,Miri witness of the HeapLease claim/release protocol (default flags); registry lease sources
+R4a-05,crates/core/sefer-registry/src/registry/heap_registry/claim.rs;crates/core/sefer-registry/src/registry/heap_registry/heap_slot.rs,,,Loom shadow model of the heap lease state machine; production sources it transcribes
 R4b-03,crates/core/sefer-registry/src/registry/heap_registry;src/global/tls_heap.rs,,,Loom shadow model of publish/recycle/drain around the TLS lease guard
 R4b-04,src/global/tls_heap.rs;crates/core/sefer-registry/src/registry/heap_registry,,,Miri witness of the TLS lease guard (strict provenance)
 R4b-05,src/global/tls_heap.rs;crates/core/sefer-registry/src/registry/heap_registry,,,Miri witness of the TLS lease guard (default flags)
@@ -26,18 +26,18 @@ R4b-07,src/global/maintenance_service.rs;crates/core/sefer-registry/src/registry
 R4b-09,src/global/tls_heap.rs,,,ghost-lint rule on the finish_bind rollback order
 R4b-12,src/global/tls_heap.rs,,,ghost-lint rules on the typed lease storage in the TLS guard
 R4b-15,crates/core/sefer-registry/src/registry/heap_registry;src/global/tls_heap.rs,,,Loom shadow model of publish/recycle/drain (second ordering cell)
-R4c-02,crates/core/sefer-registry/src/registry/heap_registry;crates/core/sefer-registry/src/registry/heap_slot.rs;src/global/tls_heap.rs,,,Loom lease/registry models bundle; production sources they transcribe
-R4c-03,crates/core/sefer-registry/src/registry/heap_registry;crates/core/sefer-registry/src/registry/heap_slot.rs,,,Miri HeapLease witness (strict provenance)
+R4c-02,crates/core/sefer-registry/src/registry/heap_registry;crates/core/sefer-registry/src/registry/heap_registry/heap_slot.rs;src/global/tls_heap.rs,,,Loom lease/registry models bundle; production sources they transcribe
+R4c-03,crates/core/sefer-registry/src/registry/heap_registry;crates/core/sefer-registry/src/registry/heap_registry/heap_slot.rs,,,Miri HeapLease witness (strict provenance)
 R4c-04,src/global/tls_heap.rs;crates/core/sefer-registry/src/registry/heap_registry,,,Miri TLS lease witness (strict provenance)
-R4c-09,crates/core/sefer-registry/src/registry/heap_registry/claim.rs;crates/core/sefer-registry/src/registry/heap_slot.rs,,,Loom shadow model of the heap lease (second cell)
+R4c-09,crates/core/sefer-registry/src/registry/heap_registry/claim.rs;crates/core/sefer-registry/src/registry/heap_registry/heap_slot.rs,,,Loom shadow model of the heap lease (second cell)
 R4c-16,crates/core/sefer-registry/src/registry/heap_registry,,,Maintenance registry scan over uninitialised/busy/absent slots
 R4c-17,crates/core/sefer-registry/src/registry/heap_registry,,,Maintenance pass budget and cursor
 R4c-19,crates/core/sefer-registry/src/registry/heap_registry,,,Loom shadow model of the maintenance lease
 R5b-18,crates/core/sefer-registry/src/fallback.rs,,,Fallback heap OOM behaviour
 R5b-19,crates/core/sefer-registry/src/fallback.rs,,,Fallback heap OOM injector bypass mutant
 R6a-M8,src/global/maintenance_service.rs;crates/core/sefer-registry/src/registry/heap_registry,,,StartingGuard rollback on spawn failure
-R4b-13,crates/core/sefer-registry/src/registry/heap_registry/claim.rs;crates/core/sefer-registry/src/registry/heap_slot.rs,,,"Loom shadow model of publish/recycle/drain, L1 drop ordering bound to claim.rs by ghost-lint R8"
-R4b-14,crates/core/sefer-registry/src/registry/heap_registry/claim.rs;crates/core/sefer-registry/src/registry/heap_slot.rs,,,"Loom shadow model of publish/recycle/drain, L2 claim ordering bound to claim.rs by ghost-lint R8"
+R4b-13,crates/core/sefer-registry/src/registry/heap_registry/claim.rs;crates/core/sefer-registry/src/registry/heap_registry/heap_slot.rs,,,"Loom shadow model of publish/recycle/drain, L1 drop ordering bound to claim.rs by ghost-lint R8"
+R4b-14,crates/core/sefer-registry/src/registry/heap_registry/claim.rs;crates/core/sefer-registry/src/registry/heap_registry/heap_slot.rs,,,"Loom shadow model of publish/recycle/drain, L2 claim ordering bound to claim.rs by ghost-lint R8"
 R0-22,crates/core/sefer-segment/src/segment/remote_bitmap;crates/core/sefer-segment/src/segment/segment_route/route_state/route_pin_cache.rs;crates/core/sefer-segment/src/segment/segment_route/directory,,,"Loom actual-source models of leaf pointer publication, pin-cache last-pin retention and early leaf release"
 R5b-10,crates/core/sefer-segment/src/segment/remote_bitmap;crates/core/sefer-segment/src/segment/segment_route/route_protocol/large_state.rs,,,"Loom model of owner-only credits against terminal bitmap cuts; its ghost-bind lines carry the production publish and cut orderings"
 R6a-M1,crates/core/sefer-alloc-core/src/alloc_core/platform/node.rs;crates/core/sefer-segment/src/support/node.rs,,,"Mutant of the free-list link write (write_next off by one); the canonical sefer-segment node seam it mutates and the alloc-core compat wrapper delegating to it"

@@ -49,7 +49,7 @@ export const PURE_OBSERVERS = [
   // slow-path counters (P395 §5.1); impl gated on bench-internals; the body
   // is atomic loads only — no TLS, no current_for_alloc, no heap binding or
   // materialization, no unsafe, no reset.
-  "src/global/sefer_alloc/realloc_diag.rs::dbg_slow_path_counters",
+  "src/global/sefer_alloc/maintenance/realloc_diag.rs::dbg_slow_path_counters",
   // B4 §11 test-only: read-only cursor slot of the current thread's heap; no pointer/mutation.
   "src/global/sefer_alloc/diag.rs::dbg_class_cursor_slot_for_current_thread",
   // B4 §11 test-only: read-only cursor slot of this AllocCore.

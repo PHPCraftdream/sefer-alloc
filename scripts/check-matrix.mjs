@@ -588,17 +588,27 @@ export const PER_PR_ROWS = [
     target: { flag: '--test', name: 'p419_carve_result_contract' },
     note:
       '#388/#420: the only row that runs tests/p419_carve_result_contract.rs ' +
-      '— the three-outcome refill contract (carved / capacity-miss / ' +
-      'resource-failure) behind the carve-first MAG refill selection. ' +
+      '— the refill contract behind the carve-first MAG refill selection: ' +
+      'the outcome enum has FOUR variants (Served / CapacityMiss / ' +
+      'PreparedCommitMiss / ResourceFailure) mapped to THREE outward ' +
+      'behavior buckets — Served; a clean Stage-0 fallthrough for either ' +
+      'CapacityMiss or PreparedCommitMiss into exactly one ordinary legacy ' +
+      'refill; and ResourceFailure/prepare refusal returning null ' +
+      'immediately. Note that PreparedCommitMiss is NOT a capacity miss ' +
+      'internally — it only shares the clean-fallthrough behavior, so the ' +
+      'old carved / capacity-miss / resource-failure mapping is stale. ' +
       '`lazy-commit-fault-injection` member: the ' +
-      'commit_charge_failure_is_resource_failure_not_capacity_miss test ' +
-      'cfg-gates on it (plus Windows/non-NUMA), so this row must carry it to ' +
-      'run that genuine lazy-commit fault case where cfg allows.',
+      'commit_charge_failure_is_prepared_commit_miss_not_capacity_miss test ' +
+      'cfg-gates on it (plus Windows/non-NUMA). ' +
+      'On Ubuntu this row therefore ' +
+      'does NOT run that fault case; it runs on Windows via the ' +
+      'ci-test-windows composite action (task #406), which executes the ' +
+      '--exact named fault test and greps its harness line.',
   },
   {
     id: 'test-p419-carve-virgin-zeroed',
     kind: 'test',
-    features: 'carve-first internals virgin-zero-skip bench-internals',
+    features: 'carve-first internals virgin-zero-skip bench-internals alloc-global lazy-commit-fault-injection',
     target: { flag: '--test', name: 'p419_carve_virgin_zeroed' },
     note:
       '#388/#420: the only row that runs tests/p419_carve_virgin_zeroed.rs — ' +
@@ -607,7 +617,15 @@ export const PER_PR_ROWS = [
       '`bench-internals` member: the file crate-level cfg requires it, and ' +
       'the MAG-path test reads dbg_carve_first_readback/counters (both ' +
       'bench-internals-gated) — without it the MAG test is compiled out and ' +
-      'the row runs an empty binary.',
+      'the row runs an empty binary. Task #406: `alloc-global` + ' +
+      '`lazy-commit-fault-injection` members added because the file\'s MAG ' +
+      'commit-fault leg (mag_commit_miss_fallback_serves_zeroed_' +
+      'virgin_blocks) is cfg-gated on exactly that conjunction (plus ' +
+      'windows + not(numa-aware) + not(miri)) — without them that test is ' +
+      'compiled out of the row. This row still runs on Ubuntu, where that ' +
+      'Windows-only fault oracle is compiled out and never executed; the ' +
+      'Windows ci-test-windows composite action (task #406) runs the exact ' +
+      'fault test on windows-latest.',
   },
   // Task #388/#420: per-test rows for the four remaining carve-first test
   // files, each matching that file's crate-level `#![cfg(feature = ...)]`
@@ -639,9 +657,14 @@ export const PER_PR_ROWS = [
       'instrumented test (dbg_carve_first_counters + the fault hook) is ' +
       'bench-internals-gated and must not be compiled out by its row, and ' +
       '`lazy-commit-fault-injection`: the ' +
-      'failure_outcome_leaves_no_new_issued_blocks test cfg-gates on it ' +
-      '(plus Windows), so this row runs that genuine lazy-commit fault case ' +
-      'where cfg allows.',
+      'commit_miss_outcome_leaves_no_new_issued_blocks test cfg-gates on it ' +
+      '(plus Windows), so on Ubuntu this row does NOT run that fault case; ' +
+      'it runs on Windows via the ci-test-windows composite action (task ' +
+      '#406), which runs the file and greps both named fault tests ' +
+      '(commit_miss_outcome_leaves_no_new_issued_blocks and ' +
+      'stage0_prepared_sidecar_survives_commit_miss_and_retries_in_place); ' +
+      'the Stage-2 partial-prepare coverage is unchanged (partial prepare ' +
+      'is still not proven retry-idempotent, no retry).',
   },
   {
     id: 'test-p419-carve-outer-rescue-retry',
@@ -654,18 +677,31 @@ export const PER_PR_ROWS = [
       'production GlobalAlloc face. COVERAGE IS PARTIAL, NOT A FULL PIN: what ' +
       'the file covers is the reserve-failure rollback arm (progress-zero / ' +
       'no-progress rescue drains: rollback with no retry) and the no-ingress ' +
-      'success and resource-failure arms (rollback counted, no retry). The ' +
+      'success and resource-failure arms (rollback counted, no retry), plus ' +
+      'the commit-miss fault scenarios commit_miss_free_before_bump and ' +
+      'commit_miss_no_free_two_failures (Windows-gated fault children). The ' +
       'POSITIVE-PROGRESS rescue-retry arm (retry ONLY on capacity miss after a ' +
-      'progress-making rescue drain, exactly once) is NOT exercised by the ' +
-      'tests and its reachability is NOT established — this row pins the file ' +
+      'progress-making rescue drain, exactly once) remains UNTESTED — it is ' +
+      'statically reachable in the code but no test or action claims to run ' +
+      'it; this row pins the file ' +
       'compile/run, not that behavior. Features = the file crate-level cfg: ' +
       'carve-first + bench-internals, plus `internals`: the resource_no_retry ' +
       'test cfg-gates on `internals` (alongside ' +
       'lazy-commit-fault-injection + windows + not(miri)), so without this ' +
-      'member that test is compiled out of the row. Windows-only fault test ' +
-      'caveat: `child_resource_no_retry` is `windows`-gated, so it is NOT ' +
-      'exercised when this matrix runs on Ubuntu — running that fault case ' +
-      'must be assigned to a Windows runner by the owner.',
+      'member that test is compiled out of the row. Windows action rows (task ' +
+      '#406): the ci-test-windows composite action now runs this file on a ' +
+      'windows-latest runner with the full feature string via five separate ' +
+      'direct child invocations (never the parent subtest as one all-modes ' +
+      'run): for each of the five P419_ORR_MODE values — reserve_fail_rollback, ' +
+      'capacity_no_ingress, resource_no_retry, commit_miss_free_before_bump, ' +
+      'commit_miss_no_free_two_failures — the parent libtest harness is run ' +
+      'once per mode with `--exact p419_outer_rescue_retry_child --show-output` ' +
+      'and the mode\'s own `P419_ORR_OK mode=...` marker is grepped — so the ' +
+      '`child_resource_no_retry` fault child ' +
+      'is exercised on Windows and this row runs on Ubuntu with that case ' +
+      'compiled out, as recorded above. This does not change the ' +
+      'POSITIVE-PROGRESS boundary: the action still covers no ' +
+      'positive-progress rescue-retry scenario.',
   },
   {
     id: 'test-p419-carve-config',

@@ -438,7 +438,7 @@ machinery, not production.
 
 The `SlotState` discriminants are `Empty = 0`, `Live = 1` (owned),
 `Initializing = 2`, `Free = 3`, and `Maintenance = 4`
-(`crates/core/sefer-registry/src/registry/heap_slot.rs`). A successful state CAS grants exclusive mutation
+(`crates/core/sefer-registry/src/registry/heap_registry/heap_slot.rs`). A successful state CAS grants exclusive mutation
 authority. In `crates/core/sefer-registry/src/registry/heap_registry/claim.rs`,
 `claim_impl` takes a recycled slot with `Free → Live` or initializes a
 fresh slot with `Empty → Initializing → Live`. Both return a typed
