@@ -1,80 +1,375 @@
-name: g1-leafpool-paired
+name: p428-symmetric-window-diag
 
-# Sidecar leaf chunks on a hosted Linux runner (#238, source A): the class-code tables of the G1 growth scenarios were
-# taken from glibc malloc in 4 KiB chunks and first touched at 4 KiB (docs/perf/P237_G1_LINUX_ATTRIBUTION.md section
-# 3.1). Leaf chunks with index `POOL_FROM_CHUNK` or higher now come from a process-wide pool of 2 MiB slabs advised
-# MADV_HUGEPAGE. This workflow builds the judge once per value of that constant (rewritten in the runner's working
-# copy only): `b` = usize::MAX (pool off), `p16` and `p4` (the shipped value). Arms `b`, `p16`, `p4`, `ctl` (the `b`
-# binary again: the noise floor) and `mi` (mimalloc) run in a rotated order per scenario and repetition, one process per
-# run. Manual only (`workflow_dispatch`); no source change is committed; the raw JSON lines are uploaded. The measured
-# run of docs/perf/P253_G1_LEAFPOOL_LINUX.md used this file's steps from the branch that introduced the pool.
+# ============================================================================
+# ACTIVATION (owner/parent only — read this first)
+#
+# DOCS-TREE FILE, intentionally NOT referenced by anything under
+# `.github/workflows`. To activate, an OWNER, on a ONE-SHOT BRANCH created
+# for the single run:
+#   1. create a one-shot branch (never merged back),
+#   2. ON THAT BRANCH copy this file over
+#      `.github/workflows/g1-leafpool-paired.yml` (the file the P426/P427
+#      slots used; the copy lives only on the one-shot branch),
+#   3. dispatch it via the `workflow_dispatch` button (the `inputs` below
+#      are the dispatch form),
+#   4. NEVER merge that branch; the .github tree on main is not touched.
+#
+# The shell emulator docs/perf/p428/p428_shell_emulate.sh EXTRACTS these step
+# blocks BY STEP NAME and runs them under bash with a FAKE judge (vj-diag /
+# vj-clean) and a fake valgrind, so the emulated flow is the slot's own flow:
+# smoke guard, F0 series, F1 series, clean series, Callgrind, provenance.
+# ============================================================================
+#
+# WHAT THIS SLOT IS (task #413 / P428; the symmetric free-order-fold code is
+# the LANDED implementation — examples/g1_wild_judge/slow_path_diag.rs
+# free_order_fold_* and flush_ablation_json, which appends the root fragment
+# `"free_window_ns":...,"flush_ablation":{...,"buffer_bytes":...},
+# "free_order_fold":{...}` for EVERY arm — and the P461 flush-ablation in
+# crates/core/sefer-registry/src/registry/heap_core/diag/flush_ablate.rs)
+#
+# - MANUAL workflow_dispatch ONLY; no PR trigger, no PR `if:`.
+# - MATRIX: `scenario: [growmix, grow64]`, ONE job per scenario, ONE selected
+#   Linux host (`runner` input). Records per-job, host-tagged, NEVER pooled.
+# - BASE ARMS ONLY `sefer`/`mi` (judge arm parser untouched). The slot attaches
+#   `slot_arm` and `rep` as NEW injected root keys via the reducer's own
+#   strict-JSON `inject` subcommand (duplicate-key rejecting; NEVER sed, NEVER
+#   jq). TWO SERIES with SEPARATE TRUE ROTATIONS:
+#     F0 — fold OFF (WJ_FREE_ORDER_FOLD=0 explicit, PRIMARY):
+#         f0_sefer_off / f0_sefer_off_control (WJ_FLUSH_ABLATE unset) /
+#         f0_sefer_on (WJ_FLUSH_ABLATE=1) / f0_mi (base arm mi).
+#     F1 — fold ON (WJ_FREE_ORDER_FOLD=1, equivalent-work cost family,
+#         descriptive): same four labels prefixed f1_; identical
+#         checksum/seed/ops for a rep ACROSS series.
+#   Rotation: TRUE FOUR-POSITION CYCLIC, labels[(rep - 1 + k) % 4] for
+#   k = 0..3. The journals `f{0,1}_win_order.txt` record EVERY ACTUAL
+#   INVOCATION ORDER, ONE COMPLETE SEQUENCE PER REP: `rep label1 label2
+#   label3 label4` (20 lines). The reducer rejects duplicate rep lines,
+#   missing reps, wrong arity, and any deviation from the exact expected
+#   cyclic sequence (an old leader-only 2-token record fails); filenames are
+#   NEVER trusted as proof of order. Callgrind keeps its own journal
+#   `callgrind_order.txt` (`rep label1 label2` per rep, exact 2-position
+#   alternating rotation, same fail-closed validation).
+#   The SAME seed (1000 + rep) is used for every label of a rep and both series.
+# - EVERY judge invocation (smoke, F0/F1, clean, Callgrind) captures RAW
+#   stdout and requires EXACTLY ONE line matching `^{` (the JSON object; the
+#   DIAG judge prints 23 `RESULT ...` progress lines first; the CLEAN
+#   production binary prints NO RESULT lines — stdout is ONLY the JSON);
+#   ONLY that JSON line
+#   is passed to the reducer's strict-JSON `inject` (duplicate-key
+#   rejecting; NEVER sed, NEVER jq). NO empty env values anywhere: when a
+#   variable is absent the call uses `env -u KEY`, when set it uses
+#   `env KEY=0|1` (empty or other values fail closed in the judge).
+# - Judge invocation (existing CLI, unchanged):
+#     g1_wild_judge <scenario> sefer|mi <seed> <scale>   # third arg = SEED
+#   g1_wild_judge is a Cargo EXAMPLE: build with `--example g1_wild_judge`,
+#   binary at target{,-clean,-diag}/release/examples/g1_wild_judge.
+# - Builds (two separate CARGO_TARGET_DIRs, P404/P410 lesson). The COMMAND
+#   ITSELF controls the diag gate and target dir (no step `env:` block, so
+#   there is no ambiguity about which layer sets the variable; the emulator
+#   adversarially inherits WJ_PHASE_DIAG and asserts the exact command text
+#   removes it):
+#     CLEAN: `env -u WJ_PHASE_DIAG CARGO_TARGET_DIR=target-clean cargo build
+#            --release --features production,internals --example
+#            g1_wild_judge` (production internals, WJ_PHASE_DIAG explicitly
+#            unset; clean fake stdout is ONLY raw JSON — no RESULT lines — and
+#            does NOT validate WJ_FLUSH_ABLATE/WJ_FREE_ORDER_FOLD; separate
+#            negative/positive checks prove the diag fake does).
+#     DIAG : `env WJ_PHASE_DIAG=1 CARGO_TARGET_DIR=target-diag cargo build
+#            --release --features production,internals,bench-internals,
+#            alloc-decommit --example g1_wild_judge`.
+# - SMOKE STEP FIRST: 2 diagnostic records (f0_sefer_off, f0_mi) are run
+#   through the injection wrapper and GUARDED by the reducer's `smoke-guard`
+#   subcommand against the real schema (root free_order_fold with the exact
+#   key set, F0 fold all null; flush_ablation null on mi and carrying
+#   buffer_bytes on sefer; positive integer free_window_ns; peak_rss bytes;
+#   phase_deltas and free_interval_counters present; mi free_order_fold.mode
+#   must equal the REQUESTED fold mode (values null when off). A schema mismatch
+#   aborts the job BEFORE the series run.
+# - CALLGRIND OFF/ON (never a time source): diag binary, scale 0.125,
+#   WJ_FREE_ORDER_FOLD=0, labels sefer_off/sefer_on, 2 reps each, valgrind
+#   installed if missing, P426 toggle discipline (--collect-atstart=no,
+#   --compress-pos=no, --toggle-collect='*callgrind_free_<scenario>_interval*').
+# - REDUCER: docs/perf/p428/p428_slot_tools.py `reduce` (stdlib-only,
+#   `python3 -B -I`); exact record sets; checksum/seed/ops equality across
+#   the 4 labels of every rep AND across F0/F1 for every rep; F0 fold all
+#   null / F1 fold equal across labels with free_op_count == ops/2 (root
+#   fold = SOLE source of those fields); window_split EXACTLY
+#   {shuffle_ns, sample_ns, free_only_ns, full_window_ns} with nonnegative
+#   integer ns, full_window_ns == free_window_ns, split sum vs full within a
+#   generous 100_000 ns marker-boundary/timing-call tolerance (observed
+#   difference reported), shuffle_ns null EXACTLY for grow64 / integer for
+#   growmix; replay_ns nonnegative int IFF the base label is sefer_on
+#   (incl. Callgrind sefer_on), null otherwise; order_id_digest (0x + 16
+#   lowercase hex) valid on every targeted record and EQUAL across all four
+#   labels of every rep in F0 and F1 AND across F0/F1 same rep/seed
+#   (same-seed label/cross-series equality ONLY — no cross-process
+#   addresses, no recomputation from seed for growmix); clean records must
+#   carry NONE of the diagnostic fields (incl. window_split/replay_ns/
+#   order_id_digest/free_window_ns); rotation journals validated as above.
+#   PRIMARY DECISION METRIC (pre-registration amendment, before any P428
+#   data): the F0 ON/mi rule consumes window_split.free_only_ns instead of
+#   free_window_ns; thresholds/CI/decision logic and the corrected RSS
+#   formula are UNCHANGED. WJ route-activation oracles incl. window_armed
+#   and buffer_bytes == (ops/2 + 1024) * 16 when armed, null when not;
+#   route-change accounting REPORTED (feeds UNKNOWN, never a rejection);
+#   corrected RSS corrected_ON = peak_rss(bytes) − buffer_bytes (POSITIVE
+#   required, underflow fails closed), RISK iff max(OFF, corrected)/min(OFF,
+#   corrected) > 1.10 AND |OFF − corrected| > 64 MiB; uncorrected comparison
+#   descriptive only; ±20%-of-median outliers reported per family (median
+#   with/without outliers, nothing excluded); every percentage with numerator
+#   and denominator; explicit units. Families (all paired log-t CI, no
+#   threshold except the rule): F0/F1 ON/mi, OFF/mi, OFF_control/OFF, ON/OFF
+#   (flush-share (OFF−ON)/OFF), F1/F0 per label, clean sefer/mi, PLUS
+#   descriptive amendment families full_window_ns / sample_ns / free_only_ns
+#   across the existing label pairs, shuffle_ns growmix only, replay_ns raw
+#   values + paired F1/F0 sefer_on replay (no thresholds).
+# - PREREGISTERED DECISION RULE (F0 ON/mi ONLY, consumed from
+#   window_split.free_only_ns per the pre-registration amendment): lower 95%
+#   CI bound > 1.10 with valid oracles + unchanged route + corrected RSS not
+#   tripped => INSUFFICIENT; CI crosses 1.10 OR F0 route divergence OR
+#   corrected-RSS trip => UNKNOWN (measurements kept); upper <= 1.10 =>
+#   HEADROOM ONLY. Measurement-only diagnostic; nothing here is a product
+#   claim.
+# ============================================================================
 
 on:
   workflow_dispatch:
-
-permissions:
-  contents: read
+    inputs:
+      runner:
+        description: "Selected Linux host label (ONE host per scenario job)"
+        required: true
+        type: string
 
 jobs:
-  sweep:
-    name: G1 leaf pool, paired rotation (Linux)
-    runs-on: ubuntu-latest
-    timeout-minutes: 90
+  p428-window-diag:
+    runs-on: ${{ inputs.runner }}
+    strategy:
+      matrix:
+        scenario: [growmix, grow64]
+    env:
+      SCENARIO: ${{ matrix.scenario }}
     steps:
-      - uses: actions/checkout@v5
-      - uses: dtolnay/rust-toolchain@stable
-      - name: Record the machine
+      - uses: actions/checkout@v4
+
+      - name: Build clean binary (command itself unsets WJ_PHASE_DIAG)
+        # NO step `env:` block: the command text is the single source of
+        # truth for the env and the target dir (emulator-asserted verbatim).
+        run: env -u WJ_PHASE_DIAG CARGO_TARGET_DIR=target-clean cargo build --release --features production,internals --example g1_wild_judge
+
+      - name: Build diag binary (command itself sets WJ_PHASE_DIAG=1)
+        run: env WJ_PHASE_DIAG=1 CARGO_TARGET_DIR=target-diag cargo build --release --features production,internals,bench-internals,alloc-decommit --example g1_wild_judge
+
+      # ---- SMOKE: 2 records through the injection wrapper, schema-guarded ----
+      - name: Smoke step (2 records, guarded against the real schema)
         run: |
-          uname -a
-          nproc
-          grep -m1 'model name' /proc/cpuinfo
-          grep -E 'MemTotal|MemAvailable' /proc/meminfo
-          cat /sys/kernel/mm/transparent_hugepage/enabled || true
-          cat /sys/kernel/mm/transparent_hugepage/defrag || true
-          git rev-parse HEAD
-      - name: Build one binary per pool threshold
+          set -euo pipefail
+          DIAG=target-diag/release/examples/g1_wild_judge
+          TOOLS=docs/perf/p428/p428_slot_tools.py
+          # RAW stdout capture: exactly one ^{ JSON line (the judge prints 23
+          # RESULT progress lines first); ONLY that line reaches inject.
+          # judge_json ENV-SPEC CMD ARGS...: the env spec (VAR=0|1 or
+          # -u VAR) is applied by `env` itself to the judge command; raw
+          # stdout is captured and ONLY the single ^{ JSON line is passed on.
+          judge_json() {
+            local raw n
+            raw=$(mktemp)
+            env "$@" > "$raw"
+            n=$(grep -ac '^{' "$raw" || true)
+            [ "$n" -eq 1 ] || { echo "expected EXACTLY ONE ^{ JSON object line, got $n" >&2; exit 4; }
+            grep -a '^{' "$raw"
+          }
+          judge_json WJ_FLUSH_ABLATE=0 WJ_FREE_ORDER_FOLD=0 \
+            "$DIAG" "$SCENARIO" sefer 1001 1 \
+            | python3 -B -I "$TOOLS" inject --out smoke_f0_sefer_off.json --slot-arm f0_sefer_off --rep 1001
+          judge_json -u WJ_FLUSH_ABLATE WJ_FREE_ORDER_FOLD=0 \
+            "$DIAG" "$SCENARIO" mi 1001 1 \
+            | python3 -B -I "$TOOLS" inject --out smoke_f0_mi.json --slot-arm f0_mi --rep 1001
+          python3 -B -I "$TOOLS" smoke-guard \
+            --sefer smoke_f0_sefer_off.json --mi smoke_f0_mi.json --fold-mode off
+
+      # ---- window series (TRUE rotation; ONE leader line per rep) ----
+      - name: Run F0 window series (fold OFF, PRIMARY)
+        env:
+          WJ_FREE_ORDER_FOLD: "0"
         run: |
-          mkdir -p target/g1-leafpool-paired/bin
-          C=crates/core/sefer-segment/src/segment/remote_bitmap/sidecar_bitmap/leaf_classes.rs
-          grep -n 'POOL_FROM_CHUNK: usize = 4; // SWEEP' "$C"
-          for spec in "b:usize::MAX" "p16:16" "p4:4"; do
-            label=${spec%%:*}; val=${spec#*:}
-            sed -i "s/POOL_FROM_CHUNK: usize = [A-Za-z0-9:_]*; \/\/ SWEEP/POOL_FROM_CHUNK: usize = $val; \/\/ SWEEP/" "$C"
-            grep -n '// SWEEP' "$C" | tee "target/g1-leafpool-paired/value-$label.txt"
-            grep -q "POOL_FROM_CHUNK: usize = $val; // SWEEP" "$C"
-            cargo build --release --example g1_wild_judge --features production
-            cp target/release/examples/g1_wild_judge "target/g1-leafpool-paired/bin/v$label"
-          done
-          git status --short
-          sha256sum target/g1-leafpool-paired/bin/* | tee target/g1-leafpool-paired/bin.sha256
-      - name: Paired rotation
-        run: |
-          out=target/g1-leafpool-paired/raw.jsonl
-          B=target/g1-leafpool-paired/bin
-          scs=(grow64 grow1k growmix regrow wild phase)
-          labels=(b p16 p4 ctl mi)
-          for rep in 1 2 3 4 5 6 7 8 9; do
-            for si in 0 1 2 3 4 5; do
-              sc=${scs[$si]}
-              for k in 0 1 2 3 4; do
-                label=${labels[$(( (rep + si + k) % 5 ))]}
-                case "$label" in
-                  b|p16|p4) cmd="$B/v$label $sc sefer 1 1" ;;
-                  ctl) cmd="$B/vb $sc sefer 1 1" ;;
-                  mi) cmd="$B/vb $sc mi 1 1" ;;
-                esac
-                $cmd | sed "s/^{/{\"rep\":$rep,\"label\":\"$label\",/" >> "$out"
-              done
+          set -euo pipefail
+          DIAG=target-diag/release/examples/g1_wild_judge
+          TOOLS=docs/perf/p428/p428_slot_tools.py
+          LBL=(sefer_off sefer_off_control sefer_on mi)
+          # judge_json ENV-SPEC CMD ARGS...: the env spec (VAR=0|1 or
+          # -u VAR) is applied by `env` itself to the judge command; raw
+          # stdout is captured and ONLY the single ^{ JSON line is passed on.
+          judge_json() {
+            local raw n
+            raw=$(mktemp)
+            env "$@" > "$raw"
+            n=$(grep -ac '^{' "$raw" || true)
+            [ "$n" -eq 1 ] || { echo "expected EXACTLY ONE ^{ JSON object line, got $n" >&2; exit 4; }
+            grep -a '^{' "$raw"
+          }
+          # TRUE four-position cyclic rotation: labels[(rep - 1 + k) % 4].
+          # The journal records EVERY actual invocation order, one complete
+          # sequence per rep (`rep label1 label2 label3 label4`).
+          for rep in $(seq 1 20); do
+            seed=$((1000 + rep))
+            i=$(( (rep - 1) % 4 ))
+            order=""
+            for k in 0 1 2 3; do order="$order f0_${LBL[$(( (i + k) % 4 ))]}"; done
+            echo "$rep$order" >> f0_win_order.txt
+            for k in 0 1 2 3; do
+              lab=${LBL[$(( (i + k) % 4 ))]}
+              case "$lab" in
+                sefer_off)         envrun=(WJ_FLUSH_ABLATE=0) ;;
+                sefer_off_control) envrun=(-u WJ_FLUSH_ABLATE) ;;
+                sefer_on)          envrun=(WJ_FLUSH_ABLATE=1) ;;
+                mi)                envrun=(-u WJ_FLUSH_ABLATE) ;;
+              esac
+              arm=${lab%%_*}; [ "$lab" = mi ] && arm=mi
+              judge_json "${envrun[@]}" WJ_FREE_ORDER_FOLD=0 \
+                "$DIAG" "$SCENARIO" "$arm" "$seed" 1 \
+                | python3 -B -I "$TOOLS" inject --out "rec_win_${SCENARIO}_f0_${lab}_rep${rep}.json" --slot-arm "f0_${lab}" --rep "$rep"
             done
-            echo "repetition $rep done: $(wc -l < "$out") lines"
           done
-      - name: Upload the raw evidence
-        if: always()
-        uses: actions/upload-artifact@v6
+
+      - name: Run F1 window series (fold ON, equivalent-work cost family)
+        env:
+          WJ_FREE_ORDER_FOLD: "1"
+        run: |
+          set -euo pipefail
+          DIAG=target-diag/release/examples/g1_wild_judge
+          TOOLS=docs/perf/p428/p428_slot_tools.py
+          LBL=(sefer_off sefer_off_control sefer_on mi)
+          # judge_json ENV-SPEC CMD ARGS...: the env spec (VAR=0|1 or
+          # -u VAR) is applied by `env` itself to the judge command; raw
+          # stdout is captured and ONLY the single ^{ JSON line is passed on.
+          judge_json() {
+            local raw n
+            raw=$(mktemp)
+            env "$@" > "$raw"
+            n=$(grep -ac '^{' "$raw" || true)
+            [ "$n" -eq 1 ] || { echo "expected EXACTLY ONE ^{ JSON object line, got $n" >&2; exit 4; }
+            grep -a '^{' "$raw"
+          }
+          # TRUE four-position cyclic rotation: labels[(rep - 1 + k) % 4].
+          # The journal records EVERY actual invocation order, one complete
+          # sequence per rep (`rep label1 label2 label3 label4`).
+          for rep in $(seq 1 20); do
+            seed=$((1000 + rep))
+            i=$(( (rep - 1) % 4 ))
+            order=""
+            for k in 0 1 2 3; do order="$order f1_${LBL[$(( (i + k) % 4 ))]}"; done
+            echo "$rep$order" >> f1_win_order.txt
+            for k in 0 1 2 3; do
+              lab=${LBL[$(( (i + k) % 4 ))]}
+              case "$lab" in
+                sefer_off)         envrun=(WJ_FLUSH_ABLATE=0) ;;
+                sefer_off_control) envrun=(-u WJ_FLUSH_ABLATE) ;;
+                sefer_on)          envrun=(WJ_FLUSH_ABLATE=1) ;;
+                mi)                envrun=(-u WJ_FLUSH_ABLATE) ;;
+              esac
+              arm=${lab%%_*}; [ "$lab" = mi ] && arm=mi
+              judge_json "${envrun[@]}" WJ_FREE_ORDER_FOLD=1 \
+                "$DIAG" "$SCENARIO" "$arm" "$seed" 1 \
+                | python3 -B -I "$TOOLS" inject --out "rec_win_${SCENARIO}_f1_${lab}_rep${rep}.json" --slot-arm "f1_${lab}" --rep "$rep"
+            done
+          done
+
+      - name: Run clean full-scenario series (CLEAN binary, distinct injection)
+        run: |
+          set -euo pipefail
+          CLEAN=target-clean/release/examples/g1_wild_judge
+          TOOLS=docs/perf/p428/p428_slot_tools.py
+          # judge_json ENV-SPEC CMD ARGS...: the env spec (VAR=0|1 or
+          # -u VAR) is applied by `env` itself to the judge command; raw
+          # stdout is captured and ONLY the single ^{ JSON line is passed on.
+          judge_json() {
+            local raw n
+            raw=$(mktemp)
+            env "$@" > "$raw"
+            n=$(grep -ac '^{' "$raw" || true)
+            [ "$n" -eq 1 ] || { echo "expected EXACTLY ONE ^{ JSON object line, got $n" >&2; exit 4; }
+            grep -a '^{' "$raw"
+          }
+          for rep in $(seq 1 20); do
+            seed=$((1000 + rep))
+            if [ $((rep % 2)) -eq 1 ]; then order="sefer mi"; else order="mi sefer"; fi
+            echo "$rep $order" >> clean_order.txt
+            for arm in $order; do
+              # Clean production binary: NO diagnostic envs at all (explicit
+              # `env -u`, never an empty value).
+              judge_json -u WJ_FLUSH_ABLATE -u WJ_FREE_ORDER_FOLD \
+                "$CLEAN" "$SCENARIO" "$arm" "$seed" 1 \
+                | python3 -B -I "$TOOLS" inject --out "rec_clean_${SCENARIO}_${arm}_rep${rep}.json" --slot-arm "$arm" --rep "$rep"
+            done
+          done
+
+      - name: Callgrind OFF/ON (scale 0.125, fold OFF, 2 reps/label)
+        run: |
+          set -euo pipefail
+          command -v valgrind >/dev/null 2>&1 || {
+            apt-get update -qq && apt-get install -y -qq valgrind; }
+          DIAG=target-diag/release/examples/g1_wild_judge
+          TOOLS=docs/perf/p428/p428_slot_tools.py
+          # judge_json ENV-SPEC CMD ARGS...: the env spec (VAR=0|1 or
+          # -u VAR) is applied by `env` itself to the judge command; raw
+          # stdout is captured and ONLY the single ^{ JSON line is passed on.
+          judge_json() {
+            local raw n
+            raw=$(mktemp)
+            env "$@" > "$raw"
+            n=$(grep -ac '^{' "$raw" || true)
+            [ "$n" -eq 1 ] || { echo "expected EXACTLY ONE ^{ JSON object line, got $n" >&2; exit 4; }
+            grep -a '^{' "$raw"
+          }
+          # Order ROTATES between reps (P427 discipline): rep 1 runs
+          # sefer_off first, rep 2 runs sefer_on first. The journal
+          # callgrind_order.txt records EVERY actual invocation order per rep
+          # (`rep label1 label2`; exact 2-position alternating rotation,
+          # validated fail-closed by the reducer).
+          for rep in 1 2; do
+            seed=$((1000 + rep))
+            if [ $((rep % 2)) -eq 1 ]; then order="sefer_off sefer_on"; else order="sefer_on sefer_off"; fi
+            echo "$rep $order" >> callgrind_order.txt
+            for lab in $order; do
+              case "$lab" in
+                sefer_off) envrun=(WJ_FREE_ORDER_FOLD=0 WJ_FLUSH_ABLATE=0) ;;
+                sefer_on)  envrun=(WJ_FREE_ORDER_FOLD=0 WJ_FLUSH_ABLATE=1) ;;
+              esac
+              judge_json "${envrun[@]}" \
+                valgrind --tool=callgrind \
+                --callgrind-out-file="callgrind_${SCENARIO}_${lab}_rep${rep}.out" \
+                --collect-atstart=no --compress-pos=no \
+                --toggle-collect='*callgrind_free_'"$SCENARIO"'_interval*' \
+                "$DIAG" "$SCENARIO" sefer "$seed" 0.125 \
+                | python3 -B -I "$TOOLS" inject --out "judge_${SCENARIO}_${lab}_rep${rep}.json" --slot-arm "${lab}" --rep "$rep"
+            done
+          done
+
+      - name: Provenance
+        run: |
+          uname -a > machine.txt; nproc >> machine.txt
+          sha256sum target-clean/release/examples/g1_wild_judge \
+                    target-diag/release/examples/g1_wild_judge > bin.sha256
+          printf 'diag build: WJ_PHASE_DIAG=1 bench-internals; fold 0=F0, 1=F1\n' > diag_order.txt
+
+      - name: Reduce (stdlib-only; ALL statistics from raw records)
+        run: |
+          python3 -B -I docs/perf/p428/p428_slot_tools.py reduce \
+            --scenario "$SCENARIO" --out-dir .
+
+      - uses: actions/upload-artifact@v4
         with:
-          name: g1-leafpool-paired-${{ github.run_id }}
+          name: p428-${{ matrix.scenario }}
           path: |
-            target/g1-leafpool-paired/raw.jsonl
-            target/g1-leafpool-paired/value-*.txt
-            target/g1-leafpool-paired/bin.sha256
-          retention-days: 30
+            rec_win_*.json
+            rec_clean_*.json
+            callgrind_*.out
+            judge_*.json
+            smoke_f0_*.json
+            machine.txt
+            bin.sha256
+            f0_win_order.txt
+            f1_win_order.txt
+            clean_order.txt
+            callgrind_order.txt
+            diag_order.txt
