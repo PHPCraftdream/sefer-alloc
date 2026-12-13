@@ -1,0 +1,733 @@
+# callgrind format
+version: 1
+creator: callgrind-3.26.0
+pid: 7270
+cmd:  target/p427-slot-grow64/vj-diag grow64 sefer 1 0.125
+part: 1
+
+
+desc: I1 cache: 
+desc: D1 cache: 
+desc: LL cache: 
+
+desc: Timerange: Basic block 0 - 130491902
+desc: Trigger: Program termination
+
+positions: line
+events: Ir
+summary: 347317603
+
+
+ob=(3) ???
+fl=(152) ???
+fn=(892) 0x00000000050c14e0
+0 4
+cob=(2) /usr/lib/x86_64-linux-gnu/libc.so.6
+cfi=(216) ./string/../sysdeps/x86_64/multiarch/strlen-avx2.S
+cfn=(894) __strlen_avx2
+calls=58 52 
+0 28
+
+fn=(1006) 0x00000000050c15d0
+0 96
+cob=(2)
+cfi=(236) ./string/../sysdeps/x86_64/multiarch/strcmp-avx2.S
+cfn=(1008) __strncmp_avx2
+calls=146 206 
+0 1380
+
+ob=(7) /home/runner/work/sefer-alloc/sefer-alloc/target/p427-slot-grow64/vj-diag
+fl=(165) ???
+fn=(1120) g1_wild_judge::enabled::metrics::anon_huge_bytes
+0 11
+cfn=(1122) std::fs::read_to_string::inner
+calls=3 0 
+0 2689
+0 2562
+cob=(2)
+cfi=(155) ./malloc/./malloc/malloc.c
+cfn=(910) free
+calls=3 3319 
+0 33
+0 27
+cfn=(1144) <core::str::iter::Split<core::str::IsWhitespace> as core::iter::traits::iterator::Iterator>::try_fold::<(), core::iter::traits::iterator::Iterator::find::check<&str, &mut core::str::IsNotEmpty>::{closure#0}, core::ops::control_flow::ControlFlow<&str>>
+calls=3 0 
+0 279
+0 6
+cfn=(1144)
+calls=3 0 
+0 232
+0 92
+
+fn=(1148) <g1_wild_judge::enabled::run::Run>::free
+0 58720256
+cfn=(1150) g1_wild_judge::enabled::dispatch::a_dealloc
+calls=2097152 0 
+0 148078259
+0 44040192
+
+fn=(1158) <sefer_registry::registry::heap_core::core::HeapCore>::free_magazine_park
+0 6598564
+cfn=(1160) <sefer_registry::registry::heap_core::core::HeapCore>::free_magazine_full
+calls=260113 0 
+0 43702982
+
+fn=(574) (below main)
+cob=(2)
+cfi=(166) ./csu/../csu/libc-start.c
+cfn=(576) __libc_start_main@@GLIBC_2.34
+calls=1 242 
+0 347317603
+
+fn=(986) g1_wild_judge::enabled::run_main
+cfn=(1116) g1_wild_judge::enabled::scenarios::callgrind_free_grow64_interval
+calls=1 0 
+0 347317603
+
+fn=(1002) std::sys::env::unix::getenv::{closure#0}
+0 34
+cob=(2)
+cfi=(235) ./stdlib/./stdlib/getenv.c
+cfn=(1004) getenv
+calls=8 25 
+0 3590
+0 36
+
+fn=(1134) alloc::io::read::default_read_to_end::small_probe_read::<std::fs::File>
+0 21
+cob=(2)
+cfi=(244) ./io/../sysdeps/unix/sysv/linux/read.c
+cfn=(1136) read
+calls=5 25 
+0 29
+0 16
+cob=(2)
+cfi=(211) ./string/../sysdeps/x86_64/multiarch/memmove-vec-unaligned-erms.S
+cfn=(876) __memcpy_avx_unaligned_erms
+calls=5 255 
+0 12
+0 19
+cfn=(1138) <alloc::raw_vec::RawVecInner<_>>::reserve::do_reserve_and_handle::<alloc::alloc::Global>
+calls=5 0 
+0 248
+0 2
+
+fn=(1014) <core::ffi::c_str::CStr>::from_bytes_with_nul
+0 107
+
+fn=(1042) aligned_vmem::os::unix::reserve_aligned_raw
+0 22
+cob=(2)
+cfi=(176) ./misc/../sysdeps/unix/sysv/linux/mmap64.c
+cfn=(698) mmap
+calls=47 47 
+0 26
+0 28
+
+fn=(1122)
+0 19
+cob=(2)
+cfi=(211)
+cfn=(876)
+calls=4 255 
+0 11
+0 75
+cfn=(1124) <std::sys::fs::unix::File>::open_c
+calls=4 0 
+0 109
+0 9
+cfn=(1128) std::sys::fs::unix::try_statx
+calls=4 0 
+0 125
+0 17
+cfn=(1132) alloc::io::read::default_read_to_end::<std::fs::File>
+calls=4 0 
+0 1876
+0 7
+cfn=(990) core::str::converts::from_utf8
+calls=4 0 
+0 390
+0 11
+cob=(2)
+cfi=(245) ./io/../sysdeps/unix/sysv/linux/close.c
+cfn=(1142) close
+calls=4 26 
+0 31
+0 9
+
+fn=(766) main
+cfn=(768) std::rt::lang_start_internal
+calls=1 0 
+0 347317603
+
+fn=(1166) <sefer_registry::registry::heap_core::core::HeapCore>::depot_decay
+0 1150
+
+fn=(982) std::sys::backtrace::__rust_begin_short_backtrace::<fn(), ()>
+cfn=(984) g1_wild_judge::main
+calls=1 0 
+0 347317603
+
+fn=(1138)
+0 25
+cfn=(1140) <alloc::raw_vec::RawVecInner>::finish_grow
+calls=5 0 
+0 213
+0 10
+
+fn=(1156) <sefer_registry::registry::heap_core::core::HeapCore>::free_magazine_full_fast
+0 2088880
+cfn=(1158)
+calls=261110 0 
+0 50301546
+
+fn=(1162) <sefer_registry::registry::heap_core::core::HeapCore>::depot_park
+0 665
+cfn=(1164) <sefer_registry::registry::heap_core::core::HeapCore>::park_overflow
+calls=35 0 
+0 7919
+
+fn=(1164)
+0 5773
+cfn=(1166)
+calls=2 0 
+0 1150
+0 904
+cfn=(1042)
+calls=1 0 
+0 76
+0 16
+
+fn=(980) std::rt::lang_start::<()>::{closure#0}
+cfn=(982)
+calls=1 0 
+0 347317603
+
+fn=(1024) <std::sys::pal::unix::time::Timespec>::now
+0 12
+cob=(2)
+cfi=(169) ./time/../sysdeps/unix/sysv/linux/clock_gettime.c
+cfn=(644) clock_gettime@@GLIBC_2.17
+calls=41 30 
+0 22
+0 20
+
+fn=(1132)
+0 43
+cfn=(1134)
+calls=5 0 
+0 347
+0 128
+cfn=(1140)
+calls=25 0 
+0 860
+0 79
+cob=(2)
+cfi=(244)
+cfn=(1136)
+calls=5 25 
+0 29
+0 85
+cob=(2)
+cfi=(244)
+cfn=(1136)
+calls=25 25 
+0 145
+0 160
+
+fn=(1144)
+0 511
+
+fn=(1146) <std::sys::pal::unix::time::Timespec>::sub_timespec
+0 36
+
+fn=(1152) sefer_registry::registry::heap_core::free::dealloc_fast::lane_second_chance
+0 420
+cfn=(1154) sefer_registry::registry::heap_core::free::dealloc_fast::lane_bank_chance
+calls=35 0 
+0 9358
+
+fn=(1154)
+0 2524
+cfn=(1156)
+calls=34 0 
+0 6834
+
+fn=(1168) sefer_registry::registry::heap_core::diag::flush_ablate::divert
+0 29388813
+
+fn=(990)
+0 390
+
+fn=(1160)
+0 8583274
+cfn=(1168)
+calls=260078 0 
+0 29388813
+0 5722066
+cfn=(1162)
+calls=35 0 
+0 8584
+0 245
+
+fn=(1128)
+0 37
+cob=(2)
+cfi=(243) ./io/../sysdeps/unix/sysv/linux/statx.c
+cfn=(1130) statx
+calls=5 27 
+0 11
+0 77
+
+fn=(1150)
+0 94118433
+cfn=(1152)
+calls=35 0 
+0 9778
+0 1566456
+cfn=(1156)
+calls=261076 0 
+0 52383592
+
+fn=(768)
+cfn=(980)
+calls=1 0 
+0 347317603
+
+fn=(984)
+cfn=(986)
+calls=1 0 
+0 347317603
+
+fn=(1116)
+0 20
+cfn=(1014)
+calls=1 0 
+0 59
+0 6
+cfn=(1002)
+calls=1 0 
+0 990
+0 8
+cfn=(1118) g1_wild_judge::enabled::scenarios::sample_smaps
+calls=1 0 
+0 8807
+0 14680070
+cfn=(1148)
+calls=2097152 0 
+0 250838707
+0 81788936
+
+fn=(1118)
+0 10
+cfn=(1024)
+calls=2 0 
+0 27
+0 9
+cfn=(1014)
+calls=2 0 
+0 48
+0 6
+cfn=(1002)
+calls=2 0 
+0 2670
+0 7
+cfn=(1120)
+calls=2 0 
+0 5931
+0 10
+cfn=(1024)
+calls=2 0 
+0 27
+0 8
+cfn=(1146)
+calls=2 0 
+0 36
+0 18
+
+fn=(1124)
+0 39
+cob=(2)
+cfi=(242) ./io/../sysdeps/unix/sysv/linux/open64.c
+cfn=(1126) open
+calls=5 30 
+0 46
+0 24
+
+fn=(1140)
+0 173
+cob=(2)
+cfi=(155)
+cfn=(868) realloc
+calls=25 3380 
+0 635
+0 12
+cob=(2)
+cfi=(155)
+cfn=(798) malloc
+calls=5 3283 
+0 167
+0 86
+
+ob=(1) /usr/lib/x86_64-linux-gnu/ld-linux-x86-64.so.2
+fl=(1) ???
+fn=(0) 0x0000000000023dc0
+cob=(7)
+cfi=(165)
+cfn=(574)
+calls=1 0 
+0 347317603
+
+ob=(2)
+fl=(176)
+fn=(698)
+47 1
+50 2
+47 6
+53 2
+58 6
+60 4
+53 5
+
+fl=(185) ./nptl/./nptl/cancellation.c
+fn=(772) __syscall_cancel
+74 45
+37 18
+38 18
+40 27
+79 18
+80 27
+
+fl=(243)
+fn=(1130)
+27 2
+28 5
+32 2
+38 2
+
+fl=(244)
+fn=(1136)
+25 14
+26 28
+25 7
+26 21
+cfi=(185)
+cfn=(772)
+calls=35 74 
+26 119
+27 14
+
+fl=(245)
+fn=(1142)
+26 2
+27 6
+26 1
+27 3
+cfi=(185)
+cfn=(772)
+calls=5 74 
+27 17
+28 2
+
+fl=(169)
+fn=(644)
+30 2
+38 4
+40 4
+68 4
+69 4
+44 4
+
+fl=(166)
+fn=(576)
+cfi=(180) ./csu/../sysdeps/nptl/libc_start_call_main.h
+cfn=(758) (below main)
+calls=1 30 
+360 347317603
+
+fl=(155)
+fn=(868)
+3380 10
+3387 10
+3380 45
+3391 10
+4837 5
+4838 5
+4837 5
+4838 5
+4837 10
+4839 15
+3425 5
+3403 5
+3425 25
+3429 10
+1288 30
+3436 10
+fi=(154) ./malloc/./malloc/arena.c
+151 15
+fe=(155)
+3469 10
+4840 5
+3411 10
+3501 45
+3471 20
+cfn=(872) _int_realloc
+calls=140 4559 
+3471 270
+3471 5
+3472 25
+fi=(154)
+151 15
+fe=(155)
+3472 10
+
+fn=(872)
+4559 20
+4570 60
+4578 10
+4580 5
+4581 15
+4582 20
+4586 10
+4675 20
+4596 10
+4597 5
+4598 5
+4596 10
+4600 20
+4602 5
+4600 5
+4602 5
+4600 20
+4601 10
+4602 5
+4604 10
+
+fn=(910)
+3319 1
+3322 2
+3337 2
+3333 3
+3341 3
+3347 3
+3353 1
+3350 2
+3353 1
+3350 1
+3351 2
+3353 3
+3007 1
+3015 1
+3003 1
+3007 3
+3008 1
+3015 1
+3354 1
+
+fn=(798)
+3283 1
+1269 2
+1288 1
+3287 1
+1288 3
+3287 2
+3289 3
+3291 2
+3293 6
+3306 1
+cfn=(800) __libc_malloc2
+calls=352 3247 
+3306 145
+
+fn=(800)
+3247 6
+3251 2
+3279 5
+3253 3
+cfn=(802) _int_malloc
+calls=353 3790 
+3253 122
+3254 5
+fi=(154)
+151 2
+fe=(155)
+
+fn=(802)
+3790 9
+3822 2
+1288 6
+3831 2
+3847 2
+3919 1
+3918 1
+3930 2
+3919 2
+3918 3
+3930 2
+3850 1
+3852 1
+3850 1
+3852 2
+4340 9
+3901 1
+3849 6
+4124 1
+4122 2
+4195 1
+4196 1
+4197 1
+4196 1
+4197 1
+4198 2
+4199 3
+4204 4
+4208 3
+4211 4
+4208 3
+4211 4
+4208 3
+4211 4
+4208 2
+4308 2
+4309 3
+4311 2
+4314 4
+4319 1
+4317 1
+4319 2
+4317 1
+4324 1
+4316 1
+4319 1
+4321 1
+4318 1
+4319 4
+4321 1
+1888 3
+
+fl=(235)
+fn=(1004)
+25 20
+29 2
+42 4
+43 8
+46 4
+cob=(3)
+cfi=(152)
+cfn=(892)
+calls=8 0 
+46 32
+46 2
+47 248
+49 246
+50 492
+49 2
+50 4
+55 738
+56 192
+cob=(3)
+cfi=(152)
+cfn=(1006)
+calls=146 0 
+56 1476
+56 96
+69 6
+154 2
+44 2
+154 14
+
+fl=(242)
+fn=(1126)
+30 9
+33 7
+41 8
+cfi=(185)
+cfn=(772)
+calls=5 74 
+41 17
+43 5
+
+fl=(180)
+fn=(758)
+cob=(7)
+cfi=(165)
+cfn=(766)
+calls=1 0 
+59 347317603
+
+fl=(211)
+fn=(876)
+255 2
+256 2
+262 2
+263 2
+265 1
+266 1
+267 1
+270 1
+271 1
+272 1
+275 2
+305 1
+306 1
+342 1
+343 1
+344 1
+345 1
+347 1
+
+fl=(236)
+fn=(1008)
+206 48
+230 48
+235 48
+249 48
+274 48
+275 48
+276 48
+278 48
+279 48
+283 48
+287 48
+289 48
+291 48
+294 48
+296 48
+297 48
+308 48
+318 48
+319 48
+322 48
+326 96
+331 48
+332 48
+333 48
+957 20
+958 20
+959 20
+960 20
+962 20
+965 20
+966 20
+970 8
+971 8
+1076 12
+1077 12
+
+fl=(216)
+fn=(894)
+52 2
+65 2
+66 2
+67 2
+70 2
+72 2
+73 2
+76 2
+77 2
+85 2
+86 2
+87 2
+92 4
+
+totals: 347317603
