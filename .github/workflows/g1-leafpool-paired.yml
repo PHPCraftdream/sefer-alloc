@@ -1,80 +1,414 @@
-name: g1-leafpool-paired
+name: p427-flush-ablation
 
-# Sidecar leaf chunks on a hosted Linux runner (#238, source A): the class-code tables of the G1 growth scenarios were
-# taken from glibc malloc in 4 KiB chunks and first touched at 4 KiB (docs/perf/P237_G1_LINUX_ATTRIBUTION.md section
-# 3.1). Leaf chunks with index `POOL_FROM_CHUNK` or higher now come from a process-wide pool of 2 MiB slabs advised
-# MADV_HUGEPAGE. This workflow builds the judge once per value of that constant (rewritten in the runner's working
-# copy only): `b` = usize::MAX (pool off), `p16` and `p4` (the shipped value). Arms `b`, `p16`, `p4`, `ctl` (the `b`
-# binary again: the noise floor) and `mi` (mimalloc) run in a rotated order per scenario and repetition, one process per
-# run. Manual only (`workflow_dispatch`); no source change is committed; the raw JSON lines are uploaded. The measured
-# run of docs/perf/P253_G1_LEAFPOOL_LINUX.md used this file's steps from the branch that introduced the pool.
+# ============================================================================
+# ACTIVATION (owner/parent only — read this first)
+#
+# DOCS-TREE FILE, intentionally NOT referenced by anything under
+# `.github/workflows`. To activate, an OWNER, on a ONE-SHOT BRANCH created
+# for the single run:
+#   1. create a one-shot branch (never merged back),
+#   2. ON THAT BRANCH copy this file over
+#      `.github/workflows/g1-leafpool-paired.yml` (the file the P426 slot
+#      used; the copy lives only on the one-shot branch),
+#   3. dispatch it via the `workflow_dispatch` button (the `inputs` below
+#      are the dispatch form),
+#   4. NEVER merge that branch; the .github tree on main is not touched.
+# Dispatching remains subject to the usual owner authorization for
+# measurement slots (P427 design doc §11 — precise activation/dispatch
+# command there).
+#
+# ============================================================================
+# WHAT THIS SLOT IS (task #410 continuation / P427; structure derived from
+# p426; the ablation code is the LANDED P461 implementation —
+# crates/core/sefer-registry/src/registry/heap_core/diag/flush_ablate.rs and
+# examples/g1_wild_judge/slow_path_diag.rs flush_ablation_json)
+#
+# - MANUAL workflow_dispatch ONLY; no PR trigger, no PR `if:`.
+# - MATRIX: `scenario: [growmix, grow64]` — TWO jobs/scenarios (the two
+#   scenarios with a P461 targeted marker window), ONE job per scenario,
+#   each on ONE selected Linux host (`runner` input). Records are per-job,
+#   host-tagged, NEVER pooled across jobs or hosts.
+# - BASE ARMS ARE ONLY `sefer` AND `mi` (the judge arm parser is untouched).
+#   The slot attaches a `slot_arm` LABEL as a NEW injected root key (never
+#   overwriting an existing judge key) to repeated records:
+#       sefer_off          `WJ_FLUSH_ABLATE=0` (explicit): real flush route
+#                          active in the marker window;
+#       sefer_off_control  env absent (the identical OFF condition): a
+#                          SECOND OFF repetition / control sample — there is
+#                          NO control env; OFF_control vs OFF is a
+#                          repeatability control only;
+#       sefer_on           `WJ_FLUSH_ABLATE=1`: flushes inside the marker
+#                          window are DIVERTED and replayed post-timer;
+#       mi                 base arm `mi`: `flush_ablation` is null.
+# - Judge invocation (existing CLI, unchanged):
+#     g1_wild_judge <scenario> sefer <seed> <scale>     # with the env above
+#     g1_wild_judge <scenario> mi    <seed> <scale>
+#   The third argument is the SEED, not an arm. The same seed is used for
+#   every label of a rep (workload identity is validated per rep by the
+#   reducer via checksum AND seed).
+# - TWO DISTINCT BUILDS, separate CARGO_TARGET_DIRs (P404/P410/P426 lesson):
+#     * CLEAN binary: `production internals`, WJ_PHASE_DIAG explicitly
+#       UNSET at build time. Supplies ONLY the clean full-scenario series.
+#     * DIAG binary : WJ_PHASE_DIAG=1 AT BUILD TIME +
+#       `production internals bench-internals alloc-decommit`
+#       (exactly the P418/P421/P426 diagnostic feature set; the P461 window
+#       gate requires the diagnostic build). Supplies the diagnostic native
+#       window series and the Callgrind cells. The diagnostic series/mode is
+#       NEVER called "clean"; clean is reserved for the clean production
+#       build.
+# - DIAGNOSTIC NATIVE WINDOW SERIES (the P427 primary series): exactly 20
+#   rotated reps; each rep runs THREE sefer conditions (OFF, OFF_CONTROL,
+#   ON) plus mi, in a rotation where each of the four labels leads exactly 5
+#   times (rep r leads LABELS[(r-1) % 4]); the leader map is win_order.txt
+#   and the reducer validates it. Scale 1. Metric: root `free_window_ns`
+#   (marker-body-only duration; reported for sefer AND mi; null only
+#   outside a targeted marker window). growmix/grow64 only.
+# - CLEAN FULL-SCENARIO SERIES (separate): exactly 20 rotated sefer/mi
+#   pairs, CLEAN binary, scale 1, full-scenario ns_per_op — the
+#   whole-scenario comparator, judged SEPARATELY by the owner. NO
+#   diagnostic env, NO WJ_FLUSH_ABLATE.
+# - CALLGRIND OFF/ON (never a time source): diag binary ONLY, scale 0.125,
+#   labels sefer_off (WJ_FLUSH_ABLATE=0) / sefer_on (WJ_FLUSH_ABLATE=1),
+#   base arm `sefer`, 2 reps each with rotated first arm, FOUR outputs per
+#   job, with the P426 toggle discipline:
+#       --collect-atstart=no
+#       --compress-pos=no
+#       --toggle-collect='*callgrind_free_growmix_interval*'   (growmix job)
+#       --toggle-collect='*callgrind_free_grow64_interval*'    (grow64 job)
+#   The judge JSON cell keeps root `arm: "sefer"` and injects `rep` and
+#   `slot_arm` (sefer_off/sefer_on). Each cell is validated by the REUSED
+#   P426 strict parser + independent window oracle (marker exactly once
+#   with explicit calls=1, reachability, self-Ir sum == summary/totals,
+#   marker inclusive == total, sanity Ir bound), the imported P426
+#   load_judge validator on the base arm, and the P395 §5.1.1 same-window
+#   identity find + rescue == window impl calls. OFF/ON window-Ir ratios
+#   are UNITLESS instruction-count ratios, NEVER time, INFORMATIONAL only.
+# - REDUCER: docs/perf/p427/p427_slot_tools.py `reduce` (stdlib-only, run
+#   with `python3 -B -I`), ONE script printing ALL decision statistics from
+#   the RAW records; NO hand-built analysis table exists. It validates the
+#   exact record sets (no extras), judge checksum AND seed equality across
+#   all four labels of every rep, and fail-closed OFF/ON equality of
+#   free_op_count and free_order_fingerprint. The OFF/ON route fields —
+#   flush_event_fingerprint, flush_events and BOTH per-class vectors — are
+#   compared per rep and REPORTED as a per-rep route_changed flag (raw
+#   differences printed), NOT rejected (class-array sums are still checked
+#   against the mode's own totals). Any materially changed route feeds the
+#   preregistered UNKNOWN branch; measurements are kept, not discarded.
+#   It also re-validates the full ON/OFF activation + equivalence oracles
+#   from raw JSON, and prints every per-rep paired ratio WITH its numerator
+#   and denominator, geometric means, two-sided Student t 95% CIs on the
+#   log ratios (df=19, tcrit computed from scratch), the clean comparator,
+#   the per-rep OFF/ON route-change accounting, and RSS/fault RISKS under
+#   the DIRECTION-AGNOSTIC dual memory rule (ratio = max(OFF,ON)/min(OFF,ON)
+#   > 1.10 AND |OFF-ON| > 64 MiB on OFF vs ON diagnostic peak_rss — the ON
+#   arm allocates a large arm-time Vec (~256 MiB at grow64 scale 1), so
+#   ON > OFF is a covered risk direction — a risk flag feeding UNKNOWN,
+#   never a closure).
+# - PREREGISTERED DECISION RULE (diagnostic window ns, ON/mi ONLY):
+#     * lower 95% CI bound > 1.10 (with valid oracles): whole flush removal
+#       is INSUFFICIENT for window parity;
+#     * CI crosses 1.10, or routes/RSS materially changed (direction-
+#       agnostic dual RSS-rule trip (max/min ratio > 1.10 AND |delta|
+#       > 64 MiB), or OFF/ON route-field divergence — event fingerprint/count
+#       or per-class vectors, incl. an exact batch fingerprint diff):
+#       UNKNOWN — measurements kept, not discarded;
+#     * upper 95% CI bound <= 1.10: headroom ONLY — NOT a product win
+#       (diverted blocks must be returned post-window).
+#   OFF/mi is REPORTED (geomean/CI) only — NO threshold, NO preregistered
+#   verdict for it. The whole-scenario CLEAN sefer/mi comparison is judged
+#   SEPARATELY by
+#   the owner; no threshold is applied here to it, to OFF/mi, to
+#   OFF_control/OFF, or to the Callgrind cells.
+# - METRIC WARNING: the diagnostic window series is an INSTRUMENTED build;
+#   Callgrind Ir is an instruction count of an instrumented scale-0.125
+#   build — neither is elapsed time of a production build, and the three
+#   series (diagnostic window / clean full-scenario / Callgrind Ir) are
+#   reported side by side and never compared or bridged as one metric.
 
 on:
   workflow_dispatch:
+    inputs:
+      runner:
+        description: "Runner label; each matrix job stays on this host, never pooled"
+        required: true
+        default: "ubuntu-latest"
 
 permissions:
   contents: read
 
 jobs:
-  sweep:
-    name: G1 leaf pool, paired rotation (Linux)
-    runs-on: ubuntu-latest
-    timeout-minutes: 90
+  p427-flush-ablation:
+    name: "P427 (${{ matrix.scenario }}): one scenario, one job, one host, unpooled"
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      matrix:
+        scenario: [growmix, grow64]
+    env:
+      OUT: target/p427-slot-${{ matrix.scenario }}
+      SCENARIO: ${{ matrix.scenario }}
+      TOGGLE: ${{ matrix.scenario == 'growmix' && '*callgrind_free_growmix_interval*' || '*callgrind_free_grow64_interval*' }}
+
     steps:
       - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@stable
-      - name: Record the machine
+
+      # ------------------------------------------------------------------
+      # P426 install step, PRESERVED VERBATIM (name, command, env block).
+      # ------------------------------------------------------------------
+      - name: Install valgrind (Callgrind runner only; fail if absent)
         run: |
-          uname -a
-          nproc
-          grep -m1 'model name' /proc/cpuinfo
-          grep -E 'MemTotal|MemAvailable' /proc/meminfo
-          cat /sys/kernel/mm/transparent_hugepage/enabled || true
-          cat /sys/kernel/mm/transparent_hugepage/defrag || true
-          git rev-parse HEAD
-      - name: Build one binary per pool threshold
+          set -euo pipefail
+          mkdir -p target
+          command -v valgrind >/dev/null || { sudo apt-get update -qq || sudo apt-get update -qq; sudo apt-get install -y valgrind || { sudo apt-get update -qq; sudo apt-get install -y valgrind; }; }
+          valgrind --version | tee "$OUT_VERSION_FILE"
+        env:
+          OUT_VERSION_FILE: target/p426-valgrind-version.txt
+
+      # ------------------------------------------------------------------
+      # Host identity + the TWO distinct builds (separate target dirs).
+      # CLEAN: `production internals`, WJ_PHASE_DIAG unset at build time.
+      # DIAG: WJ_PHASE_DIAG=1 at build time + the exact diagnostic feature
+      # set `production internals bench-internals alloc-decommit`.
+      # ------------------------------------------------------------------
+      - name: Host identity and builds (clean without WJ_PHASE_DIAG; diag with it)
         run: |
-          mkdir -p target/g1-leafpool-paired/bin
-          C=crates/core/sefer-segment/src/segment/remote_bitmap/sidecar_bitmap/leaf_classes.rs
-          grep -n 'POOL_FROM_CHUNK: usize = 4; // SWEEP' "$C"
-          for spec in "b:usize::MAX" "p16:16" "p4:4"; do
-            label=${spec%%:*}; val=${spec#*:}
-            sed -i "s/POOL_FROM_CHUNK: usize = [A-Za-z0-9:_]*; \/\/ SWEEP/POOL_FROM_CHUNK: usize = $val; \/\/ SWEEP/" "$C"
-            grep -n '// SWEEP' "$C" | tee "target/g1-leafpool-paired/value-$label.txt"
-            grep -q "POOL_FROM_CHUNK: usize = $val; // SWEEP" "$C"
-            cargo build --release --example g1_wild_judge --features production
-            cp target/release/examples/g1_wild_judge "target/g1-leafpool-paired/bin/v$label"
+          set -euo pipefail
+          unset WJ_PHASE_DIAG || true
+          unset WJ_FLUSH_ABLATE || true
+          mkdir -p "$OUT"
+          {
+            echo "scenario: $SCENARIO"
+            echo "toggle: $TOGGLE"
+            echo "git HEAD: $(git rev-parse HEAD)"
+            echo "runner host: $(hostname)"
+            echo "rustc: $(rustc --version)"
+            echo "valgrind: $(valgrind --version)"
+            echo "cpu: $(grep -m1 'model name' /proc/cpuinfo | cut -d: -f2- | sed 's/^ *//') ($(nproc) logical cores)"
+            echo "MemTotal: $(grep -m1 MemTotal /proc/meminfo)"
+            echo "THP enabled: $(cat /sys/kernel/mm/transparent_hugepage/enabled || true)"
+            echo "Cargo.lock SHA-256: $(sha256sum Cargo.lock)"
+          } | tee "$OUT/machine.txt"
+          # CLEAN build: production internals, WJ_PHASE_DIAG absent, own
+          # target dir. Supplies ONLY the clean full-scenario series.
+          env -u WJ_PHASE_DIAG CARGO_TARGET_DIR=target/p427-clean \
+            cargo build --release --example g1_wild_judge \
+            --features "production internals"
+          cp target/p427-clean/release/examples/g1_wild_judge "$OUT/vj-clean"
+          # DIAG build: WJ_PHASE_DIAG=1 AT BUILD TIME plus the EXACT
+          # diagnostic features `production internals bench-internals
+          # alloc-decommit`; own target dir. Supplies the diagnostic native
+          # window series (all four labels) and the Callgrind OFF/ON cells.
+          CARGO_TARGET_DIR=target/p427-diag \
+            env WJ_PHASE_DIAG=1 \
+            cargo build --release --example g1_wild_judge \
+            --features "production internals bench-internals alloc-decommit"
+          cp target/p427-diag/release/examples/g1_wild_judge "$OUT/vj-diag"
+          sha256sum "$OUT/vj-clean" "$OUT/vj-diag" | tee "$OUT/bin.sha256"
+
+      # ------------------------------------------------------------------
+      # SMOKE — one diag run per window label (record guard incl. the ON/OFF
+      # oracles the judge enforces) plus one clean run. Raw smoke outputs
+      # are NOT part of any series.
+      # ------------------------------------------------------------------
+      - name: Smoke (diagnostic per label; clean per base arm)
+        run: |
+          set -euo pipefail
+          # base-arm/label/env/arg table: <label> <base arm> <seed> <scale> <env>
+          run_diag () {  # run_diag <label> <base_arm> <seed> <scale> <env-value-or-absent>
+            local label="$1" base="$2" seed="$3" scale="$4" envval="$5"
+            local raw="$OUT/raw_smoke_diag_${label}.txt"
+            if [ "$envval" = absent ]; then
+              env -u WJ_FLUSH_ABLATE "$OUT/vj-diag" "$SCENARIO" "$base" "$seed" "$scale" > "$raw"
+            else
+              env WJ_FLUSH_ABLATE="$envval" "$OUT/vj-diag" "$SCENARIO" "$base" "$seed" "$scale" > "$raw"
+            fi
+            grep -ac '^{' "$raw" | grep -qx 1 \
+              || { echo "FAIL: diag smoke not exactly one JSON ($label)"; exit 1; }
+            grep -a '^{' "$raw" | sed "s/^{/{\"rep\":1,\"slot_arm\":\"$label\",/" \
+              > "$OUT/smoke_diag_${label}.json"
+            jq -e '.slot_arm == "'"$label"'" and .arm == "'"$base"'" and \
+                   .scenario == "'"$SCENARIO"'" and .phase_diag == true' \
+              >/dev/null "$OUT/smoke_diag_${label}.json" \
+              || { echo "FAIL: diag smoke record guard ($label)"; exit 1; }
+          }
+          run_diag sefer_off         sefer 1 1 0
+          run_diag sefer_off_control sefer 1 1 absent
+          run_diag sefer_on          sefer 1 1 1
+          run_diag mi                mi    1 1 absent
+          for base in sefer mi; do
+            raw="$OUT/raw_smoke_clean_${base}.txt"
+            env -u WJ_PHASE_DIAG -u WJ_FLUSH_ABLATE \
+              "$OUT/vj-clean" "$SCENARIO" "$base" 1 1 > "$raw"
+            grep -ac '^{' "$raw" | grep -qx 1 \
+              || { echo "FAIL: clean smoke not exactly one JSON ($base)"; exit 1; }
           done
-          git status --short
-          sha256sum target/g1-leafpool-paired/bin/* | tee target/g1-leafpool-paired/bin.sha256
-      - name: Paired rotation
+          echo "smoke OK"
+
+      # ------------------------------------------------------------------
+      # DIAGNOSTIC NATIVE WINDOW SERIES — exactly 20 rotated reps; each rep
+      # runs sefer OFF (WJ_FLUSH_ABLATE=0), sefer OFF_CONTROL (env absent,
+      # same OFF condition — a second control sample), sefer ON
+      # (WJ_FLUSH_ABLATE=1), and mi, on the DIAG build at scale 1. Rotation:
+      # rep r leads LABELS[(r-1)%4] (each label leads exactly 5 times);
+      # win_order.txt is the leader map the reducer validates. This series
+      # is the DIAGNOSTIC window series and is NEVER labeled clean.
+      # slot_arm is injected as a NEW root key (first key, judge keys kept
+      # stable); the same seed is used for all four labels of a rep.
+      # ------------------------------------------------------------------
+      - name: Diagnostic native window series (20 rotated reps x OFF/OFF_CONTROL/ON/mi, diag build)
         run: |
-          out=target/g1-leafpool-paired/raw.jsonl
-          B=target/g1-leafpool-paired/bin
-          scs=(grow64 grow1k growmix regrow wild phase)
-          labels=(b p16 p4 ctl mi)
-          for rep in 1 2 3 4 5 6 7 8 9; do
-            for si in 0 1 2 3 4 5; do
-              sc=${scs[$si]}
-              for k in 0 1 2 3 4; do
-                label=${labels[$(( (rep + si + k) % 5 ))]}
-                case "$label" in
-                  b|p16|p4) cmd="$B/v$label $sc sefer 1 1" ;;
-                  ctl) cmd="$B/vb $sc sefer 1 1" ;;
-                  mi) cmd="$B/vb $sc mi 1 1" ;;
-                esac
-                $cmd | sed "s/^{/{\"rep\":$rep,\"label\":\"$label\",/" >> "$out"
-              done
+          set -euo pipefail
+          labels=(sefer_off sefer_off_control sefer_on mi)
+          : > "$OUT/win_order.txt"
+          for rep in $(seq 1 20); do
+            lead=${labels[$(( (rep - 1) % 4 ))]}
+            echo "$rep $lead" >> "$OUT/win_order.txt"
+            seed="$rep"
+            for k in 0 1 2 3; do
+              label=${labels[$(( ((rep - 1) + k) % 4 ))]}
+              case "$label" in
+                sefer_off)         base=sefer envargs=(env WJ_FLUSH_ABLATE=0) ;;
+                sefer_off_control) base=sefer envargs=(env -u WJ_FLUSH_ABLATE) ;;
+                sefer_on)          base=sefer envargs=(env WJ_FLUSH_ABLATE=1) ;;
+                mi)                base=mi    envargs=(env -u WJ_FLUSH_ABLATE) ;;
+              esac
+              raw="$OUT/raw_win_${SCENARIO}_${label}_rep${rep}.txt"
+              "${envargs[@]}" "$OUT/vj-diag" "$SCENARIO" "$base" "$seed" 1 > "$raw"
+              grep -ac '^{' "$raw" | grep -qx 1 \
+                || { echo "FAIL: not exactly one JSON object (win $label rep$rep)"; exit 1; }
+              grep -a '^{' "$raw" | sed "s/^{/{\"rep\":$rep,\"slot_arm\":\"$label\",/" \
+                > "$OUT/rec_win_${SCENARIO}_${label}_rep${rep}.json"
+              jq -e '.rep == '"$rep"' and .slot_arm == "'"$label"'" \
+                     and .arm == "'"${base}"'" and .scenario == "'"$SCENARIO"'" \
+                     and .phase_diag == true and .peak_rss > 0' \
+                >/dev/null "$OUT/rec_win_${SCENARIO}_${label}_rep${rep}.json" \
+                || { echo "FAIL: window record guard ($label rep$rep)"; exit 1; }
             done
-            echo "repetition $rep done: $(wc -l < "$out") lines"
           done
-      - name: Upload the raw evidence
-        if: always()
-        uses: actions/upload-artifact@v6
+          ls "$OUT"/rec_win_${SCENARIO}_*.json | wc -l | grep -qx 80 \
+            || { echo "FAIL: expected exactly 80 diagnostic window records"; exit 1; }
+
+      # ------------------------------------------------------------------
+      # CLEAN FULL-SCENARIO SERIES — exactly 20 rotated sefer/mi pairs,
+      # CLEAN binary only, scale 1, NO diagnostic env, NO WJ_FLUSH_ABLATE.
+      # ------------------------------------------------------------------
+      - name: Clean full-scenario series (20 rotated sefer/mi pairs, clean binary only)
+        run: |
+          set -euo pipefail
+          capture () {
+            local raw="$1" recf="$2" rep="$3" arm="$4" scen="$5"
+            grep -c '^{' "$raw" | grep -qx 1 || { echo "FAIL: not exactly one JSON object in $raw"; return 1; }
+            local rec
+            rec=$(grep -a '^{' "$raw" | sed "s/^{/{\"rep\":$rep,\"slot_arm\":\"$arm\",/")
+            jq -e '.rep == '"$rep"' and .slot_arm == "'"$arm"'" and .peak_rss > 0 and .arm == "'"$arm"'" and .scenario == "'"$scen"'"' \
+              >/dev/null <<<"$rec" || { echo "FAIL: record guard failed for $raw"; return 1; }
+            printf '%s\n' "$rec" >> "$recf"
+          }
+          for rep in $(seq 1 20); do
+            if [ $(( rep % 2 )) -eq 1 ]; then order_seq=(sefer mi); else order_seq=(mi sefer); fi
+            for arm in "${order_seq[@]}"; do
+              raw="$OUT/raw_clean_${SCENARIO}_${arm}_rep${rep}.txt"
+              env -u WJ_PHASE_DIAG -u WJ_FLUSH_ABLATE \
+                "$OUT/vj-clean" "$SCENARIO" "$arm" "$rep" 1 > "$raw"
+              capture "$raw" "$OUT/rec_clean_${SCENARIO}_${arm}_rep${rep}.json" "$rep" "$arm" "$SCENARIO"
+            done
+          done
+          ls "$OUT"/rec_clean_*.json | wc -l | grep -qx 40 \
+            || { echo "FAIL: expected exactly 40 clean records (20 pairs)"; exit 1; }
+
+      # ------------------------------------------------------------------
+      # CALLGRIND OFF/ON — diag binary ONLY, scale 0.125, labels sefer_off
+      # (WJ_FLUSH_ABLATE=0) / sefer_on (WJ_FLUSH_ABLATE=1), base arm
+      # `sefer`, 2 reps with rotated first arm. FOUR outputs per job; never
+      # a time source. The judge cell keeps root `arm: "sefer"`; rep and
+      # slot_arm are injected as new keys.
+      # ------------------------------------------------------------------
+      - name: Callgrind OFF/ON series (diag binary only, scale 0.125, 2 reps per label, rotated)
+        run: |
+          set -euo pipefail
+          printf '1 sefer_off\n2 sefer_on\n' > "$OUT/diag_order.txt"
+          for rep in 1 2; do
+            if [ "$rep" -eq 1 ]; then order_seq=(sefer_off sefer_on); else order_seq=(sefer_on sefer_off); fi
+            for label in "${order_seq[@]}"; do
+              case "$label" in
+                sefer_off) envargs=(env WJ_FLUSH_ABLATE=0) ;;
+                sefer_on)  envargs=(env WJ_FLUSH_ABLATE=1) ;;
+              esac
+              raw="$OUT/raw_diag_${SCENARIO}_${label}_rep${rep}.txt"
+              "${envargs[@]}" valgrind --tool=callgrind --collect-atstart=no \
+                --compress-pos=no --toggle-collect="$TOGGLE" \
+                --callgrind-out-file="$OUT/callgrind_${SCENARIO}_${label}_rep${rep}.out" \
+                "$OUT/vj-diag" "$SCENARIO" sefer "$rep" 0.125 \
+                > "$raw" \
+                2> "$OUT/valgrind_${SCENARIO}_${label}_rep${rep}.log"
+              grep -ac '^{' "$raw" | grep -qx 1 \
+                || { echo "FAIL: not exactly one JSON object (diag $label rep$rep)"; exit 1; }
+              grep -a '^{' "$raw" | sed "s/^{/{\"rep\":$rep,\"slot_arm\":\"$label\",/" \
+                > "$OUT/judge_${SCENARIO}_${label}_rep${rep}.json"
+              jq -e '.rep == '"$rep"' and .slot_arm == "'"$label"'" \
+                     and .arm == "sefer" and .scenario == "'"$SCENARIO"'"' \
+                >/dev/null "$OUT/judge_${SCENARIO}_${label}_rep${rep}.json" \
+                || { echo "FAIL: injected judge record guard failed ($label rep$rep)"; exit 1; }
+            done
+          done
+          ls "$OUT"/callgrind_${SCENARIO}_*.out | wc -l | grep -qx 4 \
+            || { echo "FAIL: expected exactly 4 Callgrind outputs"; exit 1; }
+
+      # ------------------------------------------------------------------
+      # REDUCE — ONE script, ALL decision statistics from the RAW records,
+      # fail closed (exact sets; checksum AND seed equality across the four
+      # labels of each rep; fail-closed OFF/ON equality of free_op_count
+      # and free-order digest; per-mode class-array sums; ON/OFF
+      # activation + equivalence oracles re-validated from raw JSON;
+      # P426 window oracle + P395 §5.1.1 identity on every Callgrind cell;
+      # per-rep paired ratios printed WITH numerator and denominator;
+      # geomean + two-sided Student t 95% CI on log ratios df=19; clean
+      # comparator; per-rep OFF/ON route-change accounting (fingerprint/
+      # event count/class vectors REPORTED, not rejected) and RSS risks
+      # under the DIRECTION-AGNOSTIC dual rule (max/min ratio and |delta|,
+      # both directions covered). Preregistered rule:
+      # ON/mi ONLY — lower CI bound > 1.10 (valid oracles) => whole
+      # flush removal INSUFFICIENT for window parity; CI crosses 1.10 or
+      # routes/RSS materially changed (direction-agnostic dual RSS trip or
+      # OFF/ON route-field
+      # divergence, incl. an exact batch fingerprint diff) => UNKNOWN,
+      # measurements kept; upper <= 1.10 => headroom
+      # only, NOT a product win. OFF/mi is REPORTED (geomean/CI) only —
+      # NO threshold, NO insufficiency verdict for it. Whole-scenario
+      # clean sefer/mi is judged
+      # SEPARATELY by the owner; no threshold on OFF/mi, OFF_control/OFF,
+      # Callgrind, or the clean comparator.
+      # ------------------------------------------------------------------
+      - name: Reduce (fail closed; one script; all statistics from raw data)
+        run: |
+          set -euo pipefail
+          python3 -B -I docs/perf/p427/p427_slot_tools.py reduce \
+            --scenario "$SCENARIO" --out-dir "$OUT" | tee "$OUT/reduce.txt"
+
+      - name: Upload records
+        uses: actions/upload-artifact@v4
         with:
-          name: g1-leafpool-paired-${{ github.run_id }}
-          path: |
-            target/g1-leafpool-paired/raw.jsonl
-            target/g1-leafpool-paired/value-*.txt
-            target/g1-leafpool-paired/bin.sha256
-          retention-days: 30
+          name: p427-records-${{ matrix.scenario }}
+          path: ${{ env.OUT }}
+
+# ----------------------------------------------------------------------
+# REPORTING NOTE (binding). All percentages are printed by the reducer
+# WITH numerator and denominator. The three series (diagnostic native
+# window free_window_ns / clean full-scenario ns_per_op / Callgrind window
+# Ir) are NEVER pooled, bridged, or compared as one metric; Callgrind
+# values are instruction counts, not time. Values from the two jobs
+# (growmix/grow64) and the two hosts are NEVER pooled. The preregistered
+# rule is evaluated per scenario on its own host; a passing upper bound is
+# HEADROOM ONLY, not a product win. OFF/ON route-field divergences are
+# reported as route-change evidence and RSS findings as RISKS (direction-
+# agnostic dual rule: max(OFF,ON)/min(OFF,ON) > 1.10 AND |OFF-ON| > 64 MiB,
+# so an ON-arm peak_rss increase — e.g. the ~256 MiB ON arm-time Vec at
+# grow64 scale 1 — is covered too) — both feed the UNKNOWN branch,
+# keeping the measurements; neither is a closure or a rejection. No claim in this slot calls the diagnostic
+# native window series or the diagnostic build "clean" — clean refers ONLY
+# to the separate `production internals` build and its full-scenario
+# series. free_window_ns exists for growmix/grow64 (the two scenarios with
+# a targeted marker window).
+# ----------------------------------------------------------------------
