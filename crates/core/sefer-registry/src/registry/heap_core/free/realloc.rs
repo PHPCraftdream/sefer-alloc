@@ -945,15 +945,11 @@ impl HeapCore {
             let bucket = crate::alloc_core::promotion_byte_bucket(old_layout.size());
             crate::alloc_core::PROMOTION_BYTES_HIST[bucket].fetch_add(1, Ordering::Relaxed);
             // Task #366: a promotion IS a successful move to a fresh Large
-            // mapping carved with `ReservationOrigin::ReallocMove`; count it
-            // in the realloc-move destination/bytes totals with the
-            // promotion's ACTUAL copied size (`copied` above).
-            crate::alloc_core::REALLOC_MOVE_DEST_LARGE_REALLOC_MOVE
-                .fetch_add(1, Ordering::Relaxed);
-            // Task #392: the promotion is ReallocMove-origin by construction;
-            // count it in the cross-class origin total too.
-            crate::alloc_core::REALLOC_MOVE_ORIGIN_REALLOC_MOVE.fetch_add(1, Ordering::Relaxed);
-            crate::alloc_core::REALLOC_MOVE_BYTES.fetch_add(copied, Ordering::Relaxed);
+            // mapping carved with `ReservationOrigin::ReallocMove`; the
+            // shared helper counts it in the realloc-move
+            // destination/origin/bytes totals with the promotion's ACTUAL
+            // copied size (`copied` above).
+            crate::alloc_core::note_realloc_move(true, copied);
         }
         // F6 (task #494): `base` is already a parameter here (the caller in
         // `realloc` passed it in already proven ours & live via

@@ -22,10 +22,10 @@
       "loom": [],
       "pins": [],
       "registry": [],
-      "real_under_loom": "no Loom model: one-shot first-config-wins byte with Release/Acquire publication and Relaxed diagnostics; first-config-wins and readback are exercised by tests/p388_carve_first_flag.rs, not by a whole-runtime model",
+      "real_under_loom": "no Loom model: one-shot first-config-wins byte with Release/Acquire publication and Relaxed diagnostics; explicit first-config-wins and readback are exercised by tests/p388_carve_first_flag.rs, but no integration test executes the default-if-unset helper publish_carve_first_if_unset — that helper's ordered-op invariant is fixture-only (tests/ghost_lint_fixtures/p388_default_false_if_unset), not covered by a whole-runtime model",
       "decision": "rules + integration test of first-config-wins/readback; measurement-only prototype (P336 NO-GO documented), no performance acceptance claimed",
       "phase": "P388",
-      "reason": "Task #388 Stage 1: the publish CAS is the only cross-thread ordering site, settled only after a successful materialization/bind; the diagnostics are Relaxed-only. R1/R2 pin them; behavior (first-config-wins, conflict absorption, readback) is pinned by tests/p388_carve_first_flag.rs and the ghost-lint fixture p388_carve_first_flag"
+      "reason": "Task #388 Stage 1: the publish CAS is the only cross-thread ordering site, settled only after a successful materialization/bind; the diagnostics are Relaxed-only. R1/R2 pin them; behavior (first-config-wins, conflict absorption, readback) is pinned by tests/p388_carve_first_flag.rs and the ghost-lint fixture p388_carve_first_flag, while the default-if-unset helper has fixture-only coverage (fixture p388_default_false_if_unset) — no claim that any integration test covers that helper."
     },
     {
       "id": "P332",
@@ -10096,10 +10096,7 @@
         "readback",
         "relaxed"
       ],
-      "reason": "I5: the DEFAULT config chains publish only while the cell is unset (Relaxed fast-path read, then the same AcqRel-success/Relaxed-failure settle CAS) and count NOTHING — after any settle the helper is a no-op, so default chains can neither spam nor double-count first-config conflicts; a Relaxed-CAS mutant must turn red",
-      "tests": [
-        "tests/p388_carve_first_flag.rs"
-      ],
+      "reason": "I5: the DEFAULT config chains publish only while the cell is unset (Relaxed fast-path read, then the same AcqRel-success/Relaxed-failure settle CAS) and count NOTHING — after any settle the helper is a no-op, so default chains can neither spam nor double-count first-config conflicts; a Relaxed-CAS mutant must turn red. No listed integration test executes publish_carve_first_if_unset; the fixture tests/ghost_lint_fixtures/p388_default_false_if_unset is the sole Covered-by for the Relaxed load + AcqRel/Relaxed settle ordering of this if-unset default helper, with mutant_relaxed_settle as the red mutant.",
       "fixtures": "tests/ghost_lint_fixtures/p388_default_false_if_unset"
     },
     {
