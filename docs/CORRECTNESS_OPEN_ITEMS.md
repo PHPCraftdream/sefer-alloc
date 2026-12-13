@@ -1,5 +1,7 @@
 # Correctness / CI-debt open items — cross-round tracking index
 
+**Task #406 follow-up (2026-12-13).** Item 301 is CLOSED and moved to `RESOLVED.md`: PR 512's `test windows (production)` run executed every named carve-first fault scenario with its literal marker (run `49072112878`, job `150947979053`). Items 302 and 303 stay open.
+
 **Task #406 carve-first Windows CI + docs chunk (2026-12-12).** Items 301–303 are filed in `TRACKED_ci_gate_coverage.md`: item 301 records the new `.github/actions/ci-test-windows` fault-injection and virgin-zeroed rows for the carve-first named tests, OPEN until the PR's `test windows` job runs green; item 302 records the positive-progress rescue-retry arm as statically reachable (reserve failure + parked remote Large beyond the hot bounded 4 slots) but untested; item 303 is an observation that the `p388/default-false-if-unset` ghost rule's named test does not execute `publish_carve_first_if_unset` (rule text unchanged, filed for review). No card was closed; all other items remain unchanged. No local execution is claimed.
 
 **Miri sharding follow-up (2026-11-17).** Revision 4 of the workspace-restructure plan (`docs/plans/2026-11-15-workspace-restructure-plan.md`) files three new [T] CI-gate items 281–283 in `TRACKED_ci_gate_coverage.md`: enforce enablement by criterion, CI critical path, and Miri shard rebalance. Items 282–283 mirror perf items 155/156 in `docs/perf/OPEN_ITEMS.md`. Nothing was closed in the correctness index this session; unrelated items remain unchanged.
@@ -296,8 +298,8 @@ card. A reader or script citing a `[T]` item by number looks it up here (or grep
   are single confirmed platform-divergence bugs (Windows decommit crash;
   numa-shim macOS+miri fix unconfirmed on real macOS) of the identical
   shape.
-- **`docs/correctness-open-items/TRACKED_ci_gate_coverage.md`** (42
-  numbered records, including the retained CLOSED pointer for item 275; items 107, 175, 281 and 284 are in `RESOLVED.md`; items 301–303 filed 2026-12-12, task #406) — local/CI gate wiring & sentinel/guard-script coverage.
+- **`docs/correctness-open-items/TRACKED_ci_gate_coverage.md`** (41
+  numbered records, including the retained CLOSED pointer for item 275; items 107, 175, 281 and 284 are in `RESOLVED.md`; items 301–303 filed 2026-12-12, task #406; item 301 CLOSED 2026-12-13 and moved to `RESOLVED.md`) — local/CI gate wiring & sentinel/guard-script coverage.
   Criterion: whether an existing test, oracle, or guard script actually
   RUNS under some gate (`npm run check` and/or a CI job) — wiring, dead
   scripts, missing feature/profile rows, sentinel-guard scope — as opposed
@@ -688,7 +690,7 @@ grep -cE '^\| *[0-9]+[a-z]? *\| `TRACKED_[^`]+\.md` \|' docs/CORRECTNESS_OPEN_IT
 | 298 | `RESOLVED.md` |
 | 299 | `RESOLVED.md` |
 | 300 | `TRACKED_misc.md` |
-| 301 | `TRACKED_ci_gate_coverage.md` |
+| 301 | `RESOLVED.md` |
 | 302 | `TRACKED_ci_gate_coverage.md` |
 | 303 | `TRACKED_ci_gate_coverage.md` |
 
