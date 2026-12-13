@@ -458,9 +458,11 @@ def load_win_record(path: str, scenario: str, label: str, rep: int,
             raise Fail(f"{path}: {key} mismatch: {rec.get(key)!r} != {want!r}")
     if rec.get("scale") is None or float(rec.get("scale")) != scale:
         raise Fail(f"{path}: scale mismatch/missing (want {scale})")
-    if rec.get("phase_diag") is not True:
-        raise Fail(f"{path}: diagnostic record must carry phase_diag == true "
-                   "(DIAGNOSTIC window series; only the clean build series is clean)")
+    pd = rec.get("phase_deltas")
+    if not isinstance(pd, dict) or pd.get("scenario") != scenario:
+        raise Fail(f"{path}: diagnostic record must carry a phase_deltas object for scenario "
+                   f"{scenario!r} (the judge's diagnostic-build marker; DIAGNOSTIC window series; "
+                   "only the clean build series is clean)")
     seed = rec.get("seed")
     if isinstance(seed, bool) or not isinstance(seed, int):
         raise Fail(f"{path}: root seed must be an integer")
@@ -495,8 +497,8 @@ def load_clean_record(path: str, scenario: str, arm: str, rep: int) -> dict:
             raise Fail(f"{path}: {key} mismatch: {rec.get(key)!r} != {want!r}")
     if rec.get("scale") is None or float(rec.get("scale")) != 1.0:
         raise Fail(f"{path}: clean record must carry scale 1")
-    if rec.get("phase_diag"):
-        raise Fail(f"{path}: CLEAN full-scenario record must NOT carry phase_diag (clean production build)")
+    if "phase_deltas" in rec:
+        raise Fail(f"{path}: CLEAN full-scenario record must NOT carry phase_deltas (clean production build)")
     if "flush_ablation" in rec:
         raise Fail(f"{path}: CLEAN full-scenario record must NOT carry flush_ablation")
     ns = rec.get("ns_per_op")
@@ -895,7 +897,7 @@ def _synthetic_win_record(scenario, label, rep, free_window_ns, peak_rss_kib,
                          "window_end"]}[scenario]
     return {
         "scenario": scenario, "slot_arm": label, "arm": BASE_ARM[label],
-        "rep": rep, "seed": seed, "scale": 1.0, "phase_diag": True,
+        "rep": rep, "seed": seed, "scale": 1.0,
         "free_window_ns": free_window_ns, "peak_rss": peak_rss_kib,
         "faults": 400 + rep, "checksum": checksum, "ops": ops,
         "free_interval_counters": {"slow_path": slow, "flush_lookup": flush,
@@ -1209,6 +1211,12 @@ def run_selftest(workdir: str | None) -> int:
                .__setitem__("minflt", -1))
         tamper("neg-pdshape", f"{win}sefer_on_rep5.json",
                lambda r: r["phase_deltas"]["phases"][1].update(deltas="x"))
+        tamper("neg-nopd", f"{win}sefer_on_rep4.json",
+               lambda r: r.pop("phase_deltas"))
+        tamper("neg-pdscen", f"{win}mi_rep4.json",
+               lambda r: r["phase_deltas"].update(scenario="wild"))
+        tamper("neg-cleanpd", f"{clean}mi_rep3.json",
+               lambda r: r.update(phase_deltas={"scenario": scen, "phases": []}))
         # P395 §5.1.1 identity mismatch (checked in the Callgrind loop)
         d17 = tamper("neg-identity", f"{judge}sefer_off_rep1.json",
                      lambda r: r["free_interval_counters"]["slow_path"]

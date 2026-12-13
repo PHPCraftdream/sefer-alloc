@@ -202,11 +202,13 @@ The reducer (`docs/perf/p427/p427_slot_tools.py`) requires, per job:
      16-hex-digit strings), `flush_events`, `free_op_count`, `replayed`,
      `overflow`, `replay_failed`, `counter_scope` ==
      `'per_marker_window'`;
-   - diagnostic records carry `phase_diag == true` and the P426 nested
+   - diagnostic records carry the `phase_deltas` object (the judge's own
+     diagnostic-build marker; there is NO root `phase_diag` key) for the
+     slot's scenario and the P426 nested
      `free_interval_counters` (exact 13 P371 `slow_path` keys, exact 7
      `flush_lookup` keys, exact scope) and the exact P421 `phase_deltas`
      label sequence — validated by the IMPORTED P426 validator;
-   - clean records carry NO `phase_diag` and NO `flush_ablation`.
+   - clean records carry NO `phase_deltas` and NO `flush_ablation`.
 4. **ON/OFF activation + equivalence oracles, re-validated from raw JSON**
    (the judge already enforces them per window with exit 2 before JSON; the
    reducer re-checks as defense in depth): ON — `diverted_calls > 0`,
