@@ -172,7 +172,7 @@ fn child_rescue_progress() {
     //    `large_hot_cursor` the hook steers); its slot is separate from any
     //    TLS heap.
     let mut lease = HeapRegistry::dbg_claim_lease().expect("claim lease");
-    let mut heap = lease.core();
+    let heap = lease.core();
 
     // (B) Leak-oracle baseline, captured on the FRESH owned heap BEFORE any
     // test allocation: the (small, large, exact) active-kind census of an
