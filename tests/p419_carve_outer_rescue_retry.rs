@@ -430,6 +430,15 @@ mod b4_obs;
 /// `p419_carve_outer_rescue_retry/commit_miss_children.rs`). The
 /// CI-sentinel marker printlns stay at their DIRECT test-target sites:
 /// `run_child` calls these bodies and then prints the mode marker itself.
+/// Gated like every item inside (windows-only fault legs), so no other
+/// platform compiles an empty module with an unused import.
+#[cfg(all(
+    feature = "lazy-commit-fault-injection",
+    feature = "internals",
+    not(feature = "numa-aware"),
+    windows,
+    not(miri)
+))]
 #[path = "p419_carve_outer_rescue_retry/commit_miss_children.rs"]
 mod commit_miss_children;
 

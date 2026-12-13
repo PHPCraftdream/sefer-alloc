@@ -330,51 +330,7 @@ fn sefer_alloc_zeroed_zeroes_reused_dirty_blocks_mag_path() {
     );
 }
 
-/// Task #406 — zeroed-virgin MAG oracle for the commit-miss fallback, with a
-/// DIRTY remote-freed stock (the required repeated zeroed/virgin fallback
-/// consequence): with `carve_first(true)` published through the production
-/// `SeferAlloc` face, a held stock of `FREE_PARK_CAP` (16) known dirty 1024 B
-/// blocks (every byte 0xA5) is freed REMOTELY (cross-thread, channel + ack,
-/// no owner allocation between the free and the fault); a ONE-SHOT Stage-0
-/// grow-commit failure is then armed so the FIRST frontier-crossing commit
-/// fails, classifying `PreparedCommitMiss` and counting exactly ONE fallback
-/// (rescue_fallbacks delta 1) with ZERO rollbacks, ZERO Stage-0 issues/blocks,
-/// and exactly one Stage-0 attempt — and the qualifying operation must serve
-/// one of the known remote-freed dirty blocks, FULLY ZERO (`alloc_zeroed` may
-/// never trust a mask on a reused block, even through the fallback).
-///
-/// GEOMETRY (honest): the commit-fail hook fires only when a carve crosses a
-/// frontier, and an ordinary capacity-miss fallthrough (r delta 0) or a fresh
-/// (non-stock) serve may occur BEFORE the remote stock is drained. The loop
-/// therefore accepts only a QUALIFYING event, discriminated by the hook
-/// injection delta == 1 (NOT the rescue_fallback delta alone: a natural
-/// CapacityMiss counts the same r counter with ZERO injections): returned
-/// address ∈ the known
-/// freed stock AND per-operation deltas exactly (1, 0, 0, 1, 0) — attempts,
-/// issues, blocks_before_first_discovery, rescue_fallbacks, rollbacks — in
-/// the same operation; an unrelated capacity miss is skipped, never asserted.
-/// After the event the drain continues until ALL 16 known dirty addresses
-/// (including retained magazine slots popped from the parked batch) have
-/// returned exactly once and fully zero; a NEW carve address while freed
-/// stock remains is a failure. The first operation after a full refill
-/// returns one magazine slot; the next 15 pop the parked batch — all dirty
-/// known addresses, all zeroed.
-///
-/// PLATFORM / COMMIT-FAILURE LEG: gated `windows`, NOT `numa-aware`, NOT
-/// `miri`; the fault hook injects failures ONLY into the lazy backend's
-/// `commit_pages` growth path, never the eager `try_recommit` path.
-#[cfg(all(
-    feature = "alloc-global",
-    feature = "lazy-commit-fault-injection",
-    not(feature = "numa-aware"),
-    windows,
-    not(miri)
-))]
-/// BODY ONLY (not a `#[test]`): the `dbg_arm_commit_fail` hook is
-/// PROCESS-WIDE (aligned_vmem fault injection), so the armed body must run
-/// ALONE in a fresh child process — see the `#[test]` wrapper below.
-/// (`internals` gates the `HeapCore` observer re-export; it is in the test
-/// target's required-features, so no leg is skipped by it.)
+/// TEST-ONLY observer helpers for the commit-miss child body below (same gates).
 #[cfg(all(
     feature = "alloc-global",
     feature = "internals",
@@ -418,6 +374,52 @@ mod b4_obs {
     }
 }
 
+/// Task #406 — zeroed-virgin MAG oracle for the commit-miss fallback, with a
+/// DIRTY remote-freed stock (the required repeated zeroed/virgin fallback
+/// consequence): with `carve_first(true)` published through the production
+/// `SeferAlloc` face, a held stock of `FREE_PARK_CAP` (16) known dirty 1024 B
+/// blocks (every byte 0xA5) is freed REMOTELY (cross-thread, channel + ack,
+/// no owner allocation between the free and the fault); a ONE-SHOT Stage-0
+/// grow-commit failure is then armed so the FIRST frontier-crossing commit
+/// fails, classifying `PreparedCommitMiss` and counting exactly ONE fallback
+/// (rescue_fallbacks delta 1) with ZERO rollbacks, ZERO Stage-0 issues/blocks,
+/// and exactly one Stage-0 attempt — and the qualifying operation must serve
+/// one of the known remote-freed dirty blocks, FULLY ZERO (`alloc_zeroed` may
+/// never trust a mask on a reused block, even through the fallback).
+///
+/// GEOMETRY (honest): the commit-fail hook fires only when a carve crosses a
+/// frontier, and an ordinary capacity-miss fallthrough (r delta 0) or a fresh
+/// (non-stock) serve may occur BEFORE the remote stock is drained. The loop
+/// therefore accepts only a QUALIFYING event, discriminated by the hook
+/// injection delta == 1 (NOT the rescue_fallback delta alone: a natural
+/// CapacityMiss counts the same r counter with ZERO injections): returned
+/// address ∈ the known
+/// freed stock AND per-operation deltas exactly (1, 0, 0, 1, 0) — attempts,
+/// issues, blocks_before_first_discovery, rescue_fallbacks, rollbacks — in
+/// the same operation; an unrelated capacity miss is skipped, never asserted.
+/// After the event the drain continues until ALL 16 known dirty addresses
+/// (including retained magazine slots popped from the parked batch) have
+/// returned exactly once and fully zero; a NEW carve address while freed
+/// stock remains is a failure. The first operation after a full refill
+/// returns one magazine slot; the next 15 pop the parked batch — all dirty
+/// known addresses, all zeroed.
+///
+/// PLATFORM / COMMIT-FAILURE LEG: gated `windows`, NOT `numa-aware`, NOT
+/// `miri`; the fault hook injects failures ONLY into the lazy backend's
+/// `commit_pages` growth path, never the eager `try_recommit` path.
+/// BODY ONLY (not a `#[test]`): the `dbg_arm_commit_fail` hook is
+/// PROCESS-WIDE (aligned_vmem fault injection), so the armed body must run
+/// ALONE in a fresh child process — see the `#[test]` wrapper below.
+/// (`internals` gates the `HeapCore` observer re-export; it is in the test
+/// target's required-features, so no leg is skipped by it.)
+#[cfg(all(
+    feature = "alloc-global",
+    feature = "internals",
+    feature = "lazy-commit-fault-injection",
+    not(feature = "numa-aware"),
+    windows,
+    not(miri)
+))]
 fn mag_commit_miss_fallback_serves_zeroed_virgin_blocks_child_body() {
     use std::alloc::GlobalAlloc;
     use std::collections::HashSet;
