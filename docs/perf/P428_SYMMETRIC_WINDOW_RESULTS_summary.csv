@@ -1,0 +1,211 @@
+scenario,series,archive_run,slot_commit,repeats,metric,value,unit
+growmix,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,F0 ON/mi free_only_ns geomean [95% CI] (PRIMARY decision metric),"1.403990 [1.384562, 1.423691]","UNITLESS paired ratio (sefer_on window_split.free_only_ns / mi window_split.free_only_ns, ns)"
+growmix,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,F0 ON/mi preregistered verdict,"INSUFFICIENT: with valid oracles, unchanged route and non-tripped corrected RSS, whole flush removal does not reach window parity (lower 95% CI bound above 1.1)",reducer verdict (imported _print_decision_p428)
+growmix,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,f0 ON/mi geomean [95% CI],"1.403990 [1.384562, 1.423691]",UNITLESS paired ratio (window ns)
+growmix,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,f0 full_window_ns ON/mi geomean [95% CI],"1.332585 [1.307933, 1.357701]",UNITLESS paired ratio (full_window_ns ns)
+growmix,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,f0 sample_ns ON/mi geomean [95% CI],"1.740782 [1.633019, 1.855656]",UNITLESS paired ratio (sample_ns ns)
+growmix,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,f0 free_only_ns ON/mi geomean [95% CI],"1.403990 [1.384562, 1.423691]",UNITLESS paired ratio (free_only_ns ns)
+growmix,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,f0 OFF/mi geomean [95% CI],"1.556623 [1.512664, 1.601859]",UNITLESS paired ratio (window ns)
+growmix,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,f0 full_window_ns OFF/mi geomean [95% CI],"1.556623 [1.512664, 1.601859]",UNITLESS paired ratio (full_window_ns ns)
+growmix,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,f0 sample_ns OFF/mi geomean [95% CI],"1.262429 [1.199739, 1.328395]",UNITLESS paired ratio (sample_ns ns)
+growmix,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,f0 free_only_ns OFF/mi geomean [95% CI],"1.690409 [1.641223, 1.741069]",UNITLESS paired ratio (free_only_ns ns)
+growmix,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,f0 OFF_control/OFF geomean [95% CI],"0.995416 [0.970551, 1.020917]",UNITLESS paired ratio (window ns)
+growmix,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,f0 full_window_ns OFF_control/OFF geomean [95% CI],"0.995416 [0.970551, 1.020917]",UNITLESS paired ratio (full_window_ns ns)
+growmix,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,f0 sample_ns OFF_control/OFF geomean [95% CI],"1.004441 [0.992661, 1.016360]",UNITLESS paired ratio (sample_ns ns)
+growmix,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,f0 free_only_ns OFF_control/OFF geomean [95% CI],"0.991609 [0.964334, 1.019655]",UNITLESS paired ratio (free_only_ns ns)
+growmix,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,f0 ON/OFF geomean [95% CI],"0.856074 [0.834962, 0.877720]",UNITLESS paired ratio (window ns)
+growmix,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,f0 full_window_ns ON/OFF geomean [95% CI],"0.856074 [0.834962, 0.877720]",UNITLESS paired ratio (full_window_ns ns)
+growmix,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,f0 sample_ns ON/OFF geomean [95% CI],"1.378914 [1.336958, 1.422187]",UNITLESS paired ratio (sample_ns ns)
+growmix,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,f0 free_only_ns ON/OFF geomean [95% CI],"0.830562 [0.808525, 0.853200]",UNITLESS paired ratio (free_only_ns ns)
+growmix,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,f1 ON/mi geomean [95% CI],"1.405405 [1.367257, 1.444618]",UNITLESS paired ratio (window ns)
+growmix,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,f1 full_window_ns ON/mi geomean [95% CI],"1.405405 [1.367257, 1.444618]",UNITLESS paired ratio (full_window_ns ns)
+growmix,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,f1 sample_ns ON/mi geomean [95% CI],"1.762992 [1.740630, 1.785642]",UNITLESS paired ratio (sample_ns ns)
+growmix,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,f1 free_only_ns ON/mi geomean [95% CI],"1.474303 [1.430762, 1.519169]",UNITLESS paired ratio (free_only_ns ns)
+growmix,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,f1 OFF/mi geomean [95% CI],"1.572286 [1.560338, 1.584325]",UNITLESS paired ratio (window ns)
+growmix,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,f1 full_window_ns OFF/mi geomean [95% CI],"1.572286 [1.560338, 1.584325]",UNITLESS paired ratio (full_window_ns ns)
+growmix,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,f1 sample_ns OFF/mi geomean [95% CI],"1.293315 [1.282394, 1.304329]",UNITLESS paired ratio (sample_ns ns)
+growmix,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,f1 free_only_ns OFF/mi geomean [95% CI],"1.671808 [1.660032, 1.683669]",UNITLESS paired ratio (free_only_ns ns)
+growmix,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,f1 OFF_control/OFF geomean [95% CI],"1.011205 [0.986815, 1.036197]",UNITLESS paired ratio (window ns)
+growmix,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,f1 full_window_ns OFF_control/OFF geomean [95% CI],"1.011205 [0.986815, 1.036197]",UNITLESS paired ratio (full_window_ns ns)
+growmix,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,f1 sample_ns OFF_control/OFF geomean [95% CI],"1.009170 [0.999167, 1.019274]",UNITLESS paired ratio (sample_ns ns)
+growmix,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,f1 free_only_ns OFF_control/OFF geomean [95% CI],"1.010526 [0.984895, 1.036823]",UNITLESS paired ratio (free_only_ns ns)
+growmix,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,f1 ON/OFF geomean [95% CI],"0.893861 [0.870070, 0.918303]",UNITLESS paired ratio (window ns)
+growmix,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,f1 full_window_ns ON/OFF geomean [95% CI],"0.893861 [0.870070, 0.918303]",UNITLESS paired ratio (full_window_ns ns)
+growmix,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,f1 sample_ns ON/OFF geomean [95% CI],"1.363158 [1.345758, 1.380783]",UNITLESS paired ratio (sample_ns ns)
+growmix,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,f1 free_only_ns ON/OFF geomean [95% CI],"0.881861 [0.856227, 0.908263]",UNITLESS paired ratio (free_only_ns ns)
+growmix,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,f0 shuffle_ns ON/mi geomean [95% CI],"0.980840 [0.935493, 1.028385]",UNITLESS paired ratio (shuffle_ns ns; growmix only)
+growmix,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,f0 shuffle_ns OFF/mi geomean [95% CI],"0.972600 [0.937204, 1.009334]",UNITLESS paired ratio (shuffle_ns ns; growmix only)
+growmix,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,f0 shuffle_ns OFF_control/OFF geomean [95% CI],"1.025089 [0.993957, 1.057195]",UNITLESS paired ratio (shuffle_ns ns; growmix only)
+growmix,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,f0 shuffle_ns ON/OFF geomean [95% CI],"1.008471 [0.972782, 1.045471]",UNITLESS paired ratio (shuffle_ns ns; growmix only)
+growmix,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,f1 shuffle_ns ON/mi geomean [95% CI],"0.968696 [0.944510, 0.993502]",UNITLESS paired ratio (shuffle_ns ns; growmix only)
+growmix,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,f1 shuffle_ns OFF/mi geomean [95% CI],"1.001820 [0.976045, 1.028275]",UNITLESS paired ratio (shuffle_ns ns; growmix only)
+growmix,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,f1 shuffle_ns OFF_control/OFF geomean [95% CI],"1.016747 [0.983855, 1.050738]",UNITLESS paired ratio (shuffle_ns ns; growmix only)
+growmix,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,f1 shuffle_ns ON/OFF geomean [95% CI],"0.966937 [0.940061, 0.994581]",UNITLESS paired ratio (shuffle_ns ns; growmix only)
+growmix,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,median f0_sefer_off shuffle_ns,13783684.5,nanoseconds (median of 20 per-rep window_split values)
+growmix,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,median f0_sefer_off sample_ns,1273979.0,nanoseconds (median of 20 per-rep window_split values)
+growmix,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,median f0_sefer_off free_only_ns,106370869.5,nanoseconds (median of 20 per-rep window_split values)
+growmix,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,median f0_sefer_off full_window_ns,121637973.5,nanoseconds (median of 20 per-rep window_split values)
+growmix,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,median f0_sefer_off_control shuffle_ns,13968458.5,nanoseconds (median of 20 per-rep window_split values)
+growmix,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,median f0_sefer_off_control sample_ns,1278866.5,nanoseconds (median of 20 per-rep window_split values)
+growmix,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,median f0_sefer_off_control free_only_ns,106610207.5,nanoseconds (median of 20 per-rep window_split values)
+growmix,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,median f0_sefer_off_control full_window_ns,122526449.0,nanoseconds (median of 20 per-rep window_split values)
+growmix,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,median f0_sefer_on shuffle_ns,13421301.0,nanoseconds (median of 20 per-rep window_split values)
+growmix,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,median f0_sefer_on sample_ns,1738219.5,nanoseconds (median of 20 per-rep window_split values)
+growmix,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,median f0_sefer_on free_only_ns,89471072.0,nanoseconds (median of 20 per-rep window_split values)
+growmix,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,median f0_sefer_on full_window_ns,104960909.5,nanoseconds (median of 20 per-rep window_split values)
+growmix,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,median f0_mi shuffle_ns,13929050.5,nanoseconds (median of 20 per-rep window_split values)
+growmix,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,median f0_mi sample_ns,977767.5,nanoseconds (median of 20 per-rep window_split values)
+growmix,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,median f0_mi free_only_ns,63645958.5,nanoseconds (median of 20 per-rep window_split values)
+growmix,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,median f0_mi full_window_ns,78265738.5,nanoseconds (median of 20 per-rep window_split values)
+growmix,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,median f1_sefer_off shuffle_ns,13498693.0,nanoseconds (median of 20 per-rep window_split values)
+growmix,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,median f1_sefer_off sample_ns,1261715.0,nanoseconds (median of 20 per-rep window_split values)
+growmix,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,median f1_sefer_off free_only_ns,134363659.5,nanoseconds (median of 20 per-rep window_split values)
+growmix,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,median f1_sefer_off full_window_ns,149033710.0,nanoseconds (median of 20 per-rep window_split values)
+growmix,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,median f1_sefer_off_control shuffle_ns,13858972.0,nanoseconds (median of 20 per-rep window_split values)
+growmix,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,median f1_sefer_off_control sample_ns,1271371.0,nanoseconds (median of 20 per-rep window_split values)
+growmix,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,median f1_sefer_off_control free_only_ns,134459004.5,nanoseconds (median of 20 per-rep window_split values)
+growmix,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,median f1_sefer_off_control full_window_ns,150013084.0,nanoseconds (median of 20 per-rep window_split values)
+growmix,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,median f1_sefer_on shuffle_ns,12894399.0,nanoseconds (median of 20 per-rep window_split values)
+growmix,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,median f1_sefer_on sample_ns,1730653.5,nanoseconds (median of 20 per-rep window_split values)
+growmix,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,median f1_sefer_on free_only_ns,117077665.5,nanoseconds (median of 20 per-rep window_split values)
+growmix,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,median f1_sefer_on full_window_ns,131725342.0,nanoseconds (median of 20 per-rep window_split values)
+growmix,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,median f1_mi shuffle_ns,13520594.5,nanoseconds (median of 20 per-rep window_split values)
+growmix,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,median f1_mi sample_ns,974111.5,nanoseconds (median of 20 per-rep window_split values)
+growmix,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,median f1_mi free_only_ns,80680877.5,nanoseconds (median of 20 per-rep window_split values)
+growmix,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,median f1_mi full_window_ns,95188012.5,nanoseconds (median of 20 per-rep window_split values)
+growmix,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,F1/F0 sefer_off geomean [95% CI],"1.217610 [1.187654, 1.248322]","UNITLESS paired ratio (F1/F0 free_window_ns, same seed per rep)"
+growmix,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,F1/F0 sefer_off_control geomean [95% CI],"1.236924 [1.205661, 1.268997]","UNITLESS paired ratio (F1/F0 free_window_ns, same seed per rep)"
+growmix,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,F1/F0 sefer_on geomean [95% CI],"1.271356 [1.235492, 1.308260]","UNITLESS paired ratio (F1/F0 free_window_ns, same seed per rep)"
+growmix,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,F1/F0 mi geomean [95% CI],"1.205481 [1.180673, 1.230810]","UNITLESS paired ratio (F1/F0 free_window_ns, same seed per rep)"
+growmix,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,F1/F0 replay sefer_on geomean [95% CI],"1.000058 [0.984946, 1.015401]",UNITLESS paired ratio (replay_ns ns)
+growmix,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,"raw armed sefer_on replay_ns rep1 (F0, F1)","53190498, 53344779","nanoseconds (raw res['win'][series]['sefer_on'][rep]['replay_ns'], F0 value first)"
+growmix,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,"raw armed sefer_on replay_ns rep2 (F0, F1)","51569426, 50855127","nanoseconds (raw res['win'][series]['sefer_on'][rep]['replay_ns'], F0 value first)"
+growmix,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,"raw armed sefer_on replay_ns rep3 (F0, F1)","52933279, 51562200","nanoseconds (raw res['win'][series]['sefer_on'][rep]['replay_ns'], F0 value first)"
+growmix,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,"raw armed sefer_on replay_ns rep4 (F0, F1)","51685416, 53279520","nanoseconds (raw res['win'][series]['sefer_on'][rep]['replay_ns'], F0 value first)"
+growmix,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,"raw armed sefer_on replay_ns rep5 (F0, F1)","52523763, 52333516","nanoseconds (raw res['win'][series]['sefer_on'][rep]['replay_ns'], F0 value first)"
+growmix,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,"raw armed sefer_on replay_ns rep6 (F0, F1)","52076323, 52479431","nanoseconds (raw res['win'][series]['sefer_on'][rep]['replay_ns'], F0 value first)"
+growmix,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,"raw armed sefer_on replay_ns rep7 (F0, F1)","51534033, 52468645","nanoseconds (raw res['win'][series]['sefer_on'][rep]['replay_ns'], F0 value first)"
+growmix,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,"raw armed sefer_on replay_ns rep8 (F0, F1)","52472107, 52789942","nanoseconds (raw res['win'][series]['sefer_on'][rep]['replay_ns'], F0 value first)"
+growmix,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,"raw armed sefer_on replay_ns rep9 (F0, F1)","52959777, 52891131","nanoseconds (raw res['win'][series]['sefer_on'][rep]['replay_ns'], F0 value first)"
+growmix,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,"raw armed sefer_on replay_ns rep10 (F0, F1)","51815027, 51299534","nanoseconds (raw res['win'][series]['sefer_on'][rep]['replay_ns'], F0 value first)"
+growmix,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,"raw armed sefer_on replay_ns rep11 (F0, F1)","52381048, 59054845","nanoseconds (raw res['win'][series]['sefer_on'][rep]['replay_ns'], F0 value first)"
+growmix,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,"raw armed sefer_on replay_ns rep12 (F0, F1)","52891641, 52969960","nanoseconds (raw res['win'][series]['sefer_on'][rep]['replay_ns'], F0 value first)"
+growmix,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,"raw armed sefer_on replay_ns rep13 (F0, F1)","52387987, 51705614","nanoseconds (raw res['win'][series]['sefer_on'][rep]['replay_ns'], F0 value first)"
+growmix,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,"raw armed sefer_on replay_ns rep14 (F0, F1)","52384593, 52428121","nanoseconds (raw res['win'][series]['sefer_on'][rep]['replay_ns'], F0 value first)"
+growmix,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,"raw armed sefer_on replay_ns rep15 (F0, F1)","53278261, 52423184","nanoseconds (raw res['win'][series]['sefer_on'][rep]['replay_ns'], F0 value first)"
+growmix,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,"raw armed sefer_on replay_ns rep16 (F0, F1)","51930392, 51434575","nanoseconds (raw res['win'][series]['sefer_on'][rep]['replay_ns'], F0 value first)"
+growmix,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,"raw armed sefer_on replay_ns rep17 (F0, F1)","52742100, 51090617","nanoseconds (raw res['win'][series]['sefer_on'][rep]['replay_ns'], F0 value first)"
+growmix,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,"raw armed sefer_on replay_ns rep18 (F0, F1)","52760407, 51380535","nanoseconds (raw res['win'][series]['sefer_on'][rep]['replay_ns'], F0 value first)"
+growmix,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,"raw armed sefer_on replay_ns rep19 (F0, F1)","53239273, 51473664","nanoseconds (raw res['win'][series]['sefer_on'][rep]['replay_ns'], F0 value first)"
+growmix,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,"raw armed sefer_on replay_ns rep20 (F0, F1)","51962681, 51961073","nanoseconds (raw res['win'][series]['sefer_on'][rep]['replay_ns'], F0 value first)"
+growmix,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,clean sefer/mi ns_per_op geomean [95% CI],"1.161249 [1.152607, 1.169956]",UNITLESS ratio (clean sefer ns/op / clean mi ns/op)
+growmix,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,Callgrind OFF/ON window-Ir median (2 reps),1.687094,UNITLESS Ir/Ir instruction-count ratio (NOT time)
+growmix,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,f0 corrected RSS risk reps (both rule halves),0/20,count out of 20 reps
+growmix,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,f0 max per-rep corrected max/min peak_rss ratio (rep16),1.000127,"UNITLESS (max(OFF, corrected ON) / min, peak_rss bytes)"
+growmix,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,f0 max per-rep corrected |OFF-corrected ON| delta (rep16),0.2,MiB (source peak_rss bytes)
+growmix,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,f1 corrected RSS risk reps (both rule halves),0/20,count out of 20 reps
+growmix,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,f1 max per-rep corrected max/min peak_rss ratio (rep13),1.000157,"UNITLESS (max(OFF, corrected ON) / min, peak_rss bytes)"
+growmix,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,f1 max per-rep corrected |OFF-corrected ON| delta (rep13),0.2,MiB (source peak_rss bytes)
+growmix,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,F0 route_changed reps,0/20,"count out of 20 reps (reported, never rejected)"
+growmix,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,window_split maximum observed signed (sum - full),-801,nanoseconds (max signed (sum - full) across all diagnostic records; reducer tolerance 100000 ns)
+growmix,p427-reference,49086600434,45437eb28ba98c43814e63bedd14bbbdeae88877,20,P427 ON/mi free_window_ns geomean [95% CI],"1.704725 [1.694475, 1.715038]",UNITLESS paired ratio (P427 whole-window ns; ASYMMETRIC diagnostics)
+growmix,p427-reference,49086600434,45437eb28ba98c43814e63bedd14bbbdeae88877,20,P427 ON/mi preregistered verdict,"INSUFFICIENT: with valid oracles, whole flush removal does not reach window parity (lower 95% CI bound above 1.1)",reducer verdict (imported p427 _print_decision)
+growmix,p427-reference,49086600434,45437eb28ba98c43814e63bedd14bbbdeae88877,20,P427 clean sefer/mi ns_per_op geomean [95% CI],"1.166020 [1.150320, 1.181935]",UNITLESS ratio (clean sefer ns/op / clean mi ns/op)
+growmix,p427-reference,49086600434,45437eb28ba98c43814e63bedd14bbbdeae88877,20,P427 route_changed / rss risk reps,0/20 / 0/20,counts out of 20 reps
+grow64,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,F0 ON/mi free_only_ns geomean [95% CI] (PRIMARY decision metric),"1.270910 [1.249241, 1.292956]","UNITLESS paired ratio (sefer_on window_split.free_only_ns / mi window_split.free_only_ns, ns)"
+grow64,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,F0 ON/mi preregistered verdict,"INSUFFICIENT: with valid oracles, unchanged route and non-tripped corrected RSS, whole flush removal does not reach window parity (lower 95% CI bound above 1.1)",reducer verdict (imported _print_decision_p428)
+grow64,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,f0 ON/mi geomean [95% CI],"1.270910 [1.249241, 1.292956]",UNITLESS paired ratio (window ns)
+grow64,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,f0 full_window_ns ON/mi geomean [95% CI],"1.308240 [1.287355, 1.329464]",UNITLESS paired ratio (full_window_ns ns)
+grow64,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,f0 sample_ns ON/mi geomean [95% CI],"2.111041 [2.037642, 2.187084]",UNITLESS paired ratio (sample_ns ns)
+grow64,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,f0 free_only_ns ON/mi geomean [95% CI],"1.270910 [1.249241, 1.292956]",UNITLESS paired ratio (free_only_ns ns)
+grow64,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,f0 OFF/mi geomean [95% CI],"1.450634 [1.427039, 1.474620]",UNITLESS paired ratio (window ns)
+grow64,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,f0 full_window_ns OFF/mi geomean [95% CI],"1.450634 [1.427039, 1.474620]",UNITLESS paired ratio (full_window_ns ns)
+grow64,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,f0 sample_ns OFF/mi geomean [95% CI],"1.069064 [1.022835, 1.117382]",UNITLESS paired ratio (sample_ns ns)
+grow64,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,f0 free_only_ns OFF/mi geomean [95% CI],"1.468507 [1.443591, 1.493852]",UNITLESS paired ratio (free_only_ns ns)
+grow64,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,f0 OFF_control/OFF geomean [95% CI],"0.995377 [0.978006, 1.013056]",UNITLESS paired ratio (window ns)
+grow64,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,f0 full_window_ns OFF_control/OFF geomean [95% CI],"0.995377 [0.978006, 1.013056]",UNITLESS paired ratio (full_window_ns ns)
+grow64,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,f0 sample_ns OFF_control/OFF geomean [95% CI],"1.023184 [0.938381, 1.115651]",UNITLESS paired ratio (sample_ns ns)
+grow64,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,f0 free_only_ns OFF_control/OFF geomean [95% CI],"0.993990 [0.977251, 1.011015]",UNITLESS paired ratio (free_only_ns ns)
+grow64,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,f0 ON/OFF geomean [95% CI],"0.901840 [0.883808, 0.920239]",UNITLESS paired ratio (window ns)
+grow64,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,f0 full_window_ns ON/OFF geomean [95% CI],"0.901840 [0.883808, 0.920239]",UNITLESS paired ratio (full_window_ns ns)
+grow64,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,f0 sample_ns ON/OFF geomean [95% CI],"1.974663 [1.905408, 2.046436]",UNITLESS paired ratio (sample_ns ns)
+grow64,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,f0 free_only_ns ON/OFF geomean [95% CI],"0.865444 [0.847278, 0.884000]",UNITLESS paired ratio (free_only_ns ns)
+grow64,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,f1 ON/mi geomean [95% CI],"1.055833 [1.047040, 1.064700]",UNITLESS paired ratio (window ns)
+grow64,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,f1 full_window_ns ON/mi geomean [95% CI],"1.055833 [1.047040, 1.064700]",UNITLESS paired ratio (full_window_ns ns)
+grow64,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,f1 sample_ns ON/mi geomean [95% CI],"2.171321 [2.092730, 2.252863]",UNITLESS paired ratio (sample_ns ns)
+grow64,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,f1 free_only_ns ON/mi geomean [95% CI],"1.032417 [1.023226, 1.041690]",UNITLESS paired ratio (free_only_ns ns)
+grow64,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,f1 OFF/mi geomean [95% CI],"1.125000 [1.104170, 1.146224]",UNITLESS paired ratio (window ns)
+grow64,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,f1 full_window_ns OFF/mi geomean [95% CI],"1.125000 [1.104170, 1.146224]",UNITLESS paired ratio (full_window_ns ns)
+grow64,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,f1 sample_ns OFF/mi geomean [95% CI],"1.059657 [0.991108, 1.132947]",UNITLESS paired ratio (sample_ns ns)
+grow64,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,f1 free_only_ns OFF/mi geomean [95% CI],"1.126417 [1.105232, 1.148008]",UNITLESS paired ratio (free_only_ns ns)
+grow64,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,f1 OFF_control/OFF geomean [95% CI],"0.991034 [0.971143, 1.011333]",UNITLESS paired ratio (window ns)
+grow64,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,f1 full_window_ns OFF_control/OFF geomean [95% CI],"0.991034 [0.971143, 1.011333]",UNITLESS paired ratio (full_window_ns ns)
+grow64,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,f1 sample_ns OFF_control/OFF geomean [95% CI],"1.043782 [1.001343, 1.088021]",UNITLESS paired ratio (sample_ns ns)
+grow64,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,f1 free_only_ns OFF_control/OFF geomean [95% CI],"0.990037 [0.969922, 1.010569]",UNITLESS paired ratio (free_only_ns ns)
+grow64,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,f1 ON/OFF geomean [95% CI],"0.938518 [0.918704, 0.958760]",UNITLESS paired ratio (window ns)
+grow64,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,f1 full_window_ns ON/OFF geomean [95% CI],"0.938518 [0.918704, 0.958760]",UNITLESS paired ratio (full_window_ns ns)
+grow64,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,f1 sample_ns ON/OFF geomean [95% CI],"2.049079 [1.956838, 2.145668]",UNITLESS paired ratio (sample_ns ns)
+grow64,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,f1 free_only_ns ON/OFF geomean [95% CI],"0.916549 [0.896656, 0.936884]",UNITLESS paired ratio (free_only_ns ns)
+grow64,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,median f0_sefer_off sample_ns,4668147.5,nanoseconds (median of 20 per-rep window_split values)
+grow64,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,median f0_sefer_off free_only_ns,133558337.0,nanoseconds (median of 20 per-rep window_split values)
+grow64,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,median f0_sefer_off full_window_ns,138303250.0,nanoseconds (median of 20 per-rep window_split values)
+grow64,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,median f0_sefer_off_control sample_ns,4638340.0,nanoseconds (median of 20 per-rep window_split values)
+grow64,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,median f0_sefer_off_control free_only_ns,132838909.0,nanoseconds (median of 20 per-rep window_split values)
+grow64,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,median f0_sefer_off_control full_window_ns,137489509.0,nanoseconds (median of 20 per-rep window_split values)
+grow64,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,median f0_sefer_on sample_ns,9221865.5,nanoseconds (median of 20 per-rep window_split values)
+grow64,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,median f0_sefer_on free_only_ns,115365947.5,nanoseconds (median of 20 per-rep window_split values)
+grow64,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,median f0_sefer_on full_window_ns,124432590.5,nanoseconds (median of 20 per-rep window_split values)
+grow64,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,median f0_mi sample_ns,4390749.0,nanoseconds (median of 20 per-rep window_split values)
+grow64,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,median f0_mi free_only_ns,91123796.0,nanoseconds (median of 20 per-rep window_split values)
+grow64,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,median f0_mi full_window_ns,95526754.0,nanoseconds (median of 20 per-rep window_split values)
+grow64,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,median f1_sefer_off sample_ns,4533808.0,nanoseconds (median of 20 per-rep window_split values)
+grow64,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,median f1_sefer_off free_only_ns,223245759.5,nanoseconds (median of 20 per-rep window_split values)
+grow64,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,median f1_sefer_off full_window_ns,227853296.5,nanoseconds (median of 20 per-rep window_split values)
+grow64,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,median f1_sefer_off_control sample_ns,4652808.5,nanoseconds (median of 20 per-rep window_split values)
+grow64,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,median f1_sefer_off_control free_only_ns,222316974.0,nanoseconds (median of 20 per-rep window_split values)
+grow64,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,median f1_sefer_off_control full_window_ns,226986468.0,nanoseconds (median of 20 per-rep window_split values)
+grow64,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,median f1_sefer_on sample_ns,9123218.5,nanoseconds (median of 20 per-rep window_split values)
+grow64,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,median f1_sefer_on free_only_ns,205251858.0,nanoseconds (median of 20 per-rep window_split values)
+grow64,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,median f1_sefer_on full_window_ns,214819177.0,nanoseconds (median of 20 per-rep window_split values)
+grow64,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,median f1_mi sample_ns,4353510.0,nanoseconds (median of 20 per-rep window_split values)
+grow64,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,median f1_mi free_only_ns,200303104.0,nanoseconds (median of 20 per-rep window_split values)
+grow64,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,median f1_mi full_window_ns,204671296.5,nanoseconds (median of 20 per-rep window_split values)
+grow64,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,F1/F0 sefer_off geomean [95% CI],"1.649489 [1.613575, 1.686203]","UNITLESS paired ratio (F1/F0 free_window_ns, same seed per rep)"
+grow64,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,F1/F0 sefer_off_control geomean [95% CI],"1.642293 [1.622010, 1.662829]","UNITLESS paired ratio (F1/F0 free_window_ns, same seed per rep)"
+grow64,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,F1/F0 sefer_on geomean [95% CI],"1.716575 [1.687659, 1.745986]","UNITLESS paired ratio (F1/F0 free_window_ns, same seed per rep)"
+grow64,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,F1/F0 mi geomean [95% CI],"2.126938 [2.103334, 2.150807]","UNITLESS paired ratio (F1/F0 free_window_ns, same seed per rep)"
+grow64,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,F1/F0 replay sefer_on geomean [95% CI],"1.000583 [0.988658, 1.012653]",UNITLESS paired ratio (replay_ns ns)
+grow64,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,"raw armed sefer_on replay_ns rep1 (F0, F1)","79111290, 79465135","nanoseconds (raw res['win'][series]['sefer_on'][rep]['replay_ns'], F0 value first)"
+grow64,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,"raw armed sefer_on replay_ns rep2 (F0, F1)","78122745, 78105933","nanoseconds (raw res['win'][series]['sefer_on'][rep]['replay_ns'], F0 value first)"
+grow64,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,"raw armed sefer_on replay_ns rep3 (F0, F1)","78362127, 79230008","nanoseconds (raw res['win'][series]['sefer_on'][rep]['replay_ns'], F0 value first)"
+grow64,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,"raw armed sefer_on replay_ns rep4 (F0, F1)","80583366, 78536193","nanoseconds (raw res['win'][series]['sefer_on'][rep]['replay_ns'], F0 value first)"
+grow64,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,"raw armed sefer_on replay_ns rep5 (F0, F1)","79220651, 79806373","nanoseconds (raw res['win'][series]['sefer_on'][rep]['replay_ns'], F0 value first)"
+grow64,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,"raw armed sefer_on replay_ns rep6 (F0, F1)","79117081, 79025912","nanoseconds (raw res['win'][series]['sefer_on'][rep]['replay_ns'], F0 value first)"
+grow64,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,"raw armed sefer_on replay_ns rep7 (F0, F1)","77514741, 77904842","nanoseconds (raw res['win'][series]['sefer_on'][rep]['replay_ns'], F0 value first)"
+grow64,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,"raw armed sefer_on replay_ns rep8 (F0, F1)","76705539, 78614697","nanoseconds (raw res['win'][series]['sefer_on'][rep]['replay_ns'], F0 value first)"
+grow64,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,"raw armed sefer_on replay_ns rep9 (F0, F1)","79876258, 78164474","nanoseconds (raw res['win'][series]['sefer_on'][rep]['replay_ns'], F0 value first)"
+grow64,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,"raw armed sefer_on replay_ns rep10 (F0, F1)","78803849, 79001677","nanoseconds (raw res['win'][series]['sefer_on'][rep]['replay_ns'], F0 value first)"
+grow64,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,"raw armed sefer_on replay_ns rep11 (F0, F1)","80682864, 78325492","nanoseconds (raw res['win'][series]['sefer_on'][rep]['replay_ns'], F0 value first)"
+grow64,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,"raw armed sefer_on replay_ns rep12 (F0, F1)","78661024, 79561934","nanoseconds (raw res['win'][series]['sefer_on'][rep]['replay_ns'], F0 value first)"
+grow64,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,"raw armed sefer_on replay_ns rep13 (F0, F1)","77940307, 78155892","nanoseconds (raw res['win'][series]['sefer_on'][rep]['replay_ns'], F0 value first)"
+grow64,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,"raw armed sefer_on replay_ns rep14 (F0, F1)","75858140, 76174632","nanoseconds (raw res['win'][series]['sefer_on'][rep]['replay_ns'], F0 value first)"
+grow64,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,"raw armed sefer_on replay_ns rep15 (F0, F1)","77590131, 80326786","nanoseconds (raw res['win'][series]['sefer_on'][rep]['replay_ns'], F0 value first)"
+grow64,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,"raw armed sefer_on replay_ns rep16 (F0, F1)","78385091, 82163661","nanoseconds (raw res['win'][series]['sefer_on'][rep]['replay_ns'], F0 value first)"
+grow64,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,"raw armed sefer_on replay_ns rep17 (F0, F1)","82648896, 79257831","nanoseconds (raw res['win'][series]['sefer_on'][rep]['replay_ns'], F0 value first)"
+grow64,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,"raw armed sefer_on replay_ns rep18 (F0, F1)","81815498, 77176993","nanoseconds (raw res['win'][series]['sefer_on'][rep]['replay_ns'], F0 value first)"
+grow64,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,"raw armed sefer_on replay_ns rep19 (F0, F1)","79557289, 80029937","nanoseconds (raw res['win'][series]['sefer_on'][rep]['replay_ns'], F0 value first)"
+grow64,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,"raw armed sefer_on replay_ns rep20 (F0, F1)","78749412, 81099333","nanoseconds (raw res['win'][series]['sefer_on'][rep]['replay_ns'], F0 value first)"
+grow64,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,clean sefer/mi ns_per_op geomean [95% CI],"1.280028 [1.239474, 1.321908]",UNITLESS ratio (clean sefer ns/op / clean mi ns/op)
+grow64,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,Callgrind OFF/ON window-Ir median (2 reps),1.121526,UNITLESS Ir/Ir instruction-count ratio (NOT time)
+grow64,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,f0 corrected RSS risk reps (both rule halves),0/20,count out of 20 reps
+grow64,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,f0 max per-rep corrected max/min peak_rss ratio (rep4),1.000109,"UNITLESS (max(OFF, corrected ON) / min, peak_rss bytes)"
+grow64,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,f0 max per-rep corrected |OFF-corrected ON| delta (rep4),0.1,MiB (source peak_rss bytes)
+grow64,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,f1 corrected RSS risk reps (both rule halves),0/20,count out of 20 reps
+grow64,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,f1 max per-rep corrected max/min peak_rss ratio (rep17),1.000114,"UNITLESS (max(OFF, corrected ON) / min, peak_rss bytes)"
+grow64,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,f1 max per-rep corrected |OFF-corrected ON| delta (rep17),0.2,MiB (source peak_rss bytes)
+grow64,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,F0 route_changed reps,0/20,"count out of 20 reps (reported, never rejected)"
+grow64,p428,49182093981,11afda263e62fec423c321baa439502cd996988d,20,window_split maximum observed signed (sum - full),-2894,nanoseconds (max signed (sum - full) across all diagnostic records; reducer tolerance 100000 ns)
+grow64,p427-reference,49086600434,45437eb28ba98c43814e63bedd14bbbdeae88877,20,P427 ON/mi free_window_ns geomean [95% CI],"2.349217 [2.187905, 2.522421]",UNITLESS paired ratio (P427 whole-window ns; ASYMMETRIC diagnostics)
+grow64,p427-reference,49086600434,45437eb28ba98c43814e63bedd14bbbdeae88877,20,P427 ON/mi preregistered verdict,"UNKNOWN: routes/RSS materially changed (20/20 reps trip the dual RSS rule; 0/20 reps have OFF/ON route divergence); the measurements are kept, not discarded",reducer verdict (imported p427 _print_decision)
+grow64,p427-reference,49086600434,45437eb28ba98c43814e63bedd14bbbdeae88877,20,P427 clean sefer/mi ns_per_op geomean [95% CI],"1.214087 [1.167991, 1.262001]",UNITLESS ratio (clean sefer ns/op / clean mi ns/op)
+grow64,p427-reference,49086600434,45437eb28ba98c43814e63bedd14bbbdeae88877,20,P427 route_changed / rss risk reps,0/20 / 20/20,counts out of 20 reps
