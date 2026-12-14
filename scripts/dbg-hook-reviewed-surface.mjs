@@ -15,6 +15,11 @@ export const PURE_OBSERVERS = [
   // arm-time flush-ablation buffer (capacity * entry size via a RefCell borrow of
   // the thread's own TLS state); no pointer, no mutation, no env, no allocation.
   "src/global/exact_object/flush_ablate_diag.rs::dbg_flush_ablation_buffer_bytes",
+  // P481/task #427: process-level Acquire loads of the two default-off dense-handle
+  // cells (publication state / resolved values); read-only, no pointer, no mutation,
+  // no allocation; gated on large-dense-levers + alloc-decommit.
+  "src/global/sefer_alloc/core.rs::dbg_large_dense_publication",
+  "src/global/sefer_alloc/core.rs::dbg_large_dense_readback",
   // P422/task #391: process-wide Relaxed load of the IdleRelease attempted-release
   // counter; internals+bench-internals+alloc-decommit+idle-feature gated, no
   // pointer, no mutation.

@@ -75,6 +75,13 @@ pub(super) enum Arm {
     /// that row even though its name is matched by arm parsing/dispatch.
     #[allow(dead_code)]
     SeferIdle1,
+    /// P429/task #427 lever arms: the EXACT baseline `sefer` config plus
+    /// EXACTLY ONE new opt-in handle each (see `p429_lever_configs` below for
+    /// the temporary-API assumption and the fail-closed availability gate).
+    /// Compiled only under `all(internals, alloc-decommit)`; the arm names
+    /// are `sefer_prefault` / `sefer_prefer_prefix`.
+    SeferPrefault,
+    SeferPreferPrefix,
     Mi,
     Sys,
 }
@@ -452,6 +459,81 @@ pub(super) fn idle_cache_realloc(
     }
 }
 
+/// P429/task #427 (large-dense lever slot): baseline-`sefer`-plus-one-handle
+/// configs, built through the LANDED additive API
+/// `SeferAlloc::with_dense_config(sefer_alloc::SeferDenseConfig)` (see
+/// `src/global/sefer_alloc/sefer_dense_config.rs` and
+/// `with_dense_config` in `src/global/sefer_alloc/core.rs`; feature
+/// `large-dense-levers`, which implies `alloc-global` + `alloc-decommit`).
+/// Each arm adds EXACTLY ONE opt-in handle on top of the EXACT baseline
+/// `sefer` config ([`DENSE_BASE_CONFIG`], mirroring the `sefer` static's
+/// `WJ_SMALL_POOL_ADAPTIVE_OFF` pin): a config conflict or a missing
+/// feature fails closed via the `select_arm` availability gate below
+/// (exit 2 BEFORE the workload and before any JSON).
+#[cfg(feature = "large-dense-levers")]
+#[cfg(feature = "small-pool-adaptive")]
+const DENSE_BASE_CONFIG: sefer_alloc::LargeCacheConfig =
+    match option_env!("WJ_SMALL_POOL_ADAPTIVE_OFF") {
+        Some(_) => sefer_alloc::LargeCacheConfig::DEFAULT.pool(
+            sefer_alloc::SmallSegmentPoolConfig::new()
+                .pool_segments(4)
+                .pool_byte_cap(4 << 22)
+                .adaptive_pool_segments(4)
+                .adaptive_pool_byte_cap(4 << 22),
+        ),
+        None => sefer_alloc::LargeCacheConfig::DEFAULT.pool(
+            sefer_alloc::SmallSegmentPoolConfig::new()
+                .pool_segments(4)
+                .pool_byte_cap(4 << 22)
+                .adaptive_pool_segments(32)
+                .adaptive_pool_byte_cap(32 << 22),
+        ),
+    };
+#[cfg(feature = "large-dense-levers")]
+#[cfg(not(feature = "small-pool-adaptive"))]
+const DENSE_BASE_CONFIG: sefer_alloc::LargeCacheConfig = sefer_alloc::LargeCacheConfig::new();
+
+#[cfg(feature = "large-dense-levers")]
+pub static SEFER_PREFAULT: sefer_alloc::SeferAlloc = sefer_alloc::SeferAlloc::with_dense_config(
+    sefer_alloc::SeferDenseConfig::new()
+        .large_cache(DENSE_BASE_CONFIG)
+        .prefault_fresh_large(true),
+);
+#[cfg(feature = "large-dense-levers")]
+pub static SEFER_PREFER_PREFIX: sefer_alloc::SeferAlloc =
+    sefer_alloc::SeferAlloc::with_dense_config(
+        sefer_alloc::SeferDenseConfig::new()
+            .large_cache(DENSE_BASE_CONFIG)
+            .prefer_used_large_prefix(true),
+    );
+
+/// P429 fail-closed availability gate: the lever arms exist (and their
+/// counters are readable) only when `large-dense-levers` (the additive
+/// dense-handle API, implying `alloc-decommit`) AND `internals` +
+/// `bench-internals` (the `dbg_dense_counters` activation/refusal
+/// diagnostics the P429 reducer reads) are all enabled; otherwise
+/// `select_arm` exits 2 before the workload and before any JSON is printed.
+/// NOTE (fail-closed candidness): the P429 activation oracle needs the
+/// per-handle publication/activation diagnostic objects that only
+/// `enabled.rs`/`diag.rs` can expose (P468's area) — until those keys are
+/// emitted, the judge must not claim completed activation oracles even with
+/// this gate true; the current slot status remains documented ABSENT
+/// (`docs/perf/p429/`).
+#[cfg(all(
+    feature = "large-dense-levers",
+    feature = "alloc-decommit",
+    feature = "internals",
+    feature = "bench-internals"
+))]
+pub(super) const P429_LEVER_ARMS_AVAILABLE: bool = true;
+#[cfg(not(all(
+    feature = "large-dense-levers",
+    feature = "alloc-decommit",
+    feature = "internals",
+    feature = "bench-internals"
+)))]
+pub(super) const P429_LEVER_ARMS_AVAILABLE: bool = false;
+
 /// Large-cache budget arm selection is delegated to diag.rs (along with
 /// the guarded arm-config evidence).
 pub(super) fn select_arm(name: &str) -> Arm {
@@ -503,6 +585,13 @@ pub(super) fn select_arm(name: &str) -> Arm {
         }
         "sefer_carve0" => Arm::SeferCarve0,
         "sefer_carve1" => Arm::SeferCarve1,
+        "sefer_prefault" | "sefer_prefer_prefix" if !P429_LEVER_ARMS_AVAILABLE => {
+            super::thp_die(
+                "arm sefer_prefault/sefer_prefer_prefix requires feature large-dense-levers (P429)",
+            )
+        }
+        "sefer_prefault" => Arm::SeferPrefault,
+        "sefer_prefer_prefix" => Arm::SeferPreferPrefix,
         "sefer_idle1" => Arm::SeferIdle1,
         "sefer_cache1g_idle1" => Arm::SeferCache1gIdle1,
         "sefer_cache2g_idle1" => Arm::SeferCache2gIdle1,
