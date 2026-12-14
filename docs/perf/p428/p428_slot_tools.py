@@ -110,6 +110,10 @@ COUNTER_SCOPE = "per_marker_window"
 # P428 pre-registration amendment (B1/B2) diagnostic root fields.
 SPLIT_KEYS = ("shuffle_ns", "sample_ns", "free_only_ns", "full_window_ns")
 SPLIT_TOL_NS = 100_000  # generous marker-boundary/timing-call tolerance
+# Callgrind judge records only: every timing call runs under valgrind, so the
+# split sum differs from the window by ~0.5 ms there (native F0/F1 records: single-digit
+# microseconds). Callgrind is never a time source; a gross mismatch (>1% of the window) still fails.
+SPLIT_TOL_CG_REL = 0.01
 WIN_FIELDS = ("full_window_ns", "sample_ns", "free_only_ns")
 CG_ROTATION = ("sefer_off", "sefer_on")  # 2-position alternating rotation
 
@@ -135,7 +139,8 @@ def _check_hex_fp(v, path: str, what: str) -> str:
     if not isinstance(v, str) or not re.fullmatch(r"0x[0-9a-f]{16}", v): raise Fail(f"{path}: {what} must be a 0x-prefixed 16-hex-digit string, got {v!r}")
     return v
 
-def _check_diag_surface(rec: dict, scenario: str, base: str, path: str) -> None:
+def _check_diag_surface(rec: dict, scenario: str, base: str, path: str,
+                        callgrind: bool = False) -> None:
     """P428 pre-registration amendment diagnostic root fields (bench-internals
     targeted records ONLY): window_split {shuffle_ns, sample_ns, free_only_ns,
     full_window_ns} (nonnegative integer ns; shuffle_ns null EXACTLY for
@@ -166,10 +171,11 @@ def _check_diag_surface(rec: dict, scenario: str, base: str, path: str) -> None:
     parts = ((0 if ws["shuffle_ns"] is None else ws["shuffle_ns"])
              + ws["sample_ns"] + ws["free_only_ns"])
     diff = parts - full
-    if abs(diff) > SPLIT_TOL_NS:
+    tol = max(SPLIT_TOL_NS, int(SPLIT_TOL_CG_REL * full)) if callgrind else SPLIT_TOL_NS
+    if abs(diff) > tol:
         raise Fail(f"{path}: window_split sum {parts} ns differs from full_window_ns "
                    f"{full} ns by {diff} ns (observed difference; generous "
-                   f"marker-boundary/timing-call tolerance {SPLIT_TOL_NS} ns)")
+                   f"marker-boundary/timing-call tolerance {tol} ns)")
     rec["_split_diff"] = diff  # surfaced by reduce; never serialized back
     if base == "sefer_on":
         _req_int(rec, "replay_ns", path)  # armed label: nonnegative integer
@@ -288,7 +294,8 @@ def _check_flush_ablation(rec: dict, label: str, ops: int, path: str) -> dict | 
     return fa
 
 def load_win_record(path: str, scenario: str, label: str, rep: int,
-                    scale: float = 1.0) -> tuple[dict, dict | None, dict, int]:
+                    scale: float = 1.0,
+                    callgrind: bool = False) -> tuple[dict, dict | None, dict, int]:
     series = series_of(label)
     rec = _load(path, "diagnostic window record")
     for key, want in (("slot_arm", label),
@@ -313,7 +320,7 @@ def load_win_record(path: str, scenario: str, label: str, rep: int,
     ops = _req_int(rec, "ops", path, minimum=1)
     fa = _check_flush_ablation(rec, label, ops, path)
     fold = _check_fold(rec, series, ops, path)
-    _check_diag_surface(rec, scenario, base_of(label), path)
+    _check_diag_surface(rec, scenario, base_of(label), path, callgrind=callgrind)
     counters = rec.get("free_interval_counters")
     if not isinstance(counters, dict): raise Fail(f"{path}: missing free_interval_counters object")
     check_counters(rec, counters,
@@ -607,7 +614,7 @@ def run_reduce(scenario: str, outdir: str) -> dict:
             mkey = check_window(prof, marker, clabel, allow_synthetic=False)
             jpath = os.path.join(outdir, f"judge_{scenario}_{lab}_rep{rep}.json")
             rec, fa, _fold, _seed = load_win_record(jpath, scenario, lab, rep,
-                                                    scale=0.125)
+                                                    scale=0.125, callgrind=True)
             _rec2, counters, _ops = load_judge(jpath, scenario, "sefer", rep, "0.125")
             impl_n = _cg_identity_with_key(prof, mkey, counters, clabel)
             cells.append((prof.total_ir, impl_n, fa, rec))
@@ -1094,6 +1101,22 @@ def run_selftest(workdir: str | None) -> int:
         ]
         for name, fname, mut, want_sub in cases:
             _expect_fail(_tamper(tmp, name, d1, fname, mut=mut), name, want_sub, negs)
+
+        # Callgrind judge records: the split sum may differ from the window by up to
+        # SPLIT_TOL_CG_REL of it (valgrind-slowed timing calls); a gross mismatch fails.
+        def _cg_split(delta):
+            def mut(r):
+                full = 50_000_000
+                r["free_window_ns"] = full
+                r["window_split"] = {"shuffle_ns": 1_000_000, "sample_ns": 2_000_000,
+                                     "free_only_ns": full - 3_000_000 + delta,
+                                     "full_window_ns": full}
+            return mut
+        run_reduce("growmix", _tamper(tmp, "cg-split-relaxed", d1, "judge_growmix_sefer_off_rep1.json",
+                                      mut=_cg_split(-300_000)))
+        negs.append("cg-split-relaxed (-300 us on a 50 ms Callgrind window, inside 1%): OK (passes)")
+        _expect_fail(_tamper(tmp, "cg-split-gross", d1, "judge_growmix_sefer_off_rep1.json",
+                             mut=_cg_split(-1_000_000)), "cg-split-gross", "window_split sum", negs)
 
         # ROTATION JOURNAL negatives (the log records EVERY actual invocation
         # order; filenames are NOT proof of order).
