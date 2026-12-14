@@ -64,6 +64,9 @@ mod realloc_diag;
 #[path = "p428_targeted.rs"]
 mod p428_targeted;
 
+#[path = "p448_no_flush.rs"]
+mod p448_no_flush;
+
 /// Task #371 P371 slow-path diagnostic helpers (see slow_path_diag.rs).
 #[path = "slow_path_diag.rs"]
 mod slow_path_diag;
@@ -205,6 +208,8 @@ pub(super) fn run_main() {
         scale > 0.0 && scale <= 2.0,
         "scale {scale} outside (0, 2]: the machine is shared"
     );
+    p448_no_flush::begin(&a[1], arm, scale);
+    let p448_on = p448_no_flush::active();
     let mut r = scenarios::Rng(seed | 1);
     let mut run = Run {
         arm,
@@ -323,13 +328,12 @@ pub(super) fn run_main() {
     // after wall_ns (no lock that could contribute minflt to `final_frees`).
     let p404_active = tail_diag::begin(&a[1]);
     // Task #389: phase-diagnostic baseline (cumulative getrusage counters)
-    // taken here, immediately before the timer; compile-time gated by
-    // PHASE_DIAG (build-time `WJ_PHASE_DIAG`, the `WJ_THP` idiom) — clean
-    // builds without it contain no STATE read, lock or allocation here. When
-    // active the scenario gate applies (grow64/growmix/regrow/wild/phase;
-    // fail-closed on Linux; off Linux the appended JSON is null). The flag is
-    // captured BEFORE the timer like p404_active above.
-    let p389_active = if phase_diag::PHASE_DIAG {
+    // here, immediately before the timer; compile-time gated by PHASE_DIAG
+    // (build-time `WJ_PHASE_DIAG`, the `WJ_THP` idiom) — clean builds fold it
+    // out. Active scenario gate: grow64/growmix/regrow/wild/phase (fail-closed
+    // on Linux; null appended JSON off Linux). P448 suppresses P389 entirely
+    // (no baseline, `window_end` boundary read, or `phase_deltas` entry).
+    let p389_active = if phase_diag::PHASE_DIAG && !p448_on {
         phase_diag::begin(&a[1])
     } else {
         false
@@ -339,20 +343,25 @@ pub(super) fn run_main() {
         // Task #401: `grow64` routes through the free-window Callgrind marker
         // (targeted diagnostic builds only; `grow1k` below passes `false`).
         "grow64" => {
-            // P467 fix: the ID vector is created ONLY under the targeted
-            // diag runtime gate; see `p428_targeted::target_ids` (the
-            // `Option` is reborrowed via `as_mut`, never moved).
-            let mut p428_ids = p428_targeted::target_ids();
-            scenarios::grow_fixed(&mut run, 64, GIB * scale, true, p428_ids.as_mut());
+            if p448_on {
+                p448_no_flush::run_scenario(&mut run, &mut r, "grow64");
+            } else {
+                // P467 fix: ID vector created only under the targeted diag gate (see p428_targeted.rs).
+                let mut p428_ids = p428_targeted::target_ids();
+                scenarios::grow_fixed(&mut run, 64, GIB * scale, true, p428_ids.as_mut());
+            }
         }
         "grow1k" => {
             // Untargeted scenario: NO ID vector (never allocated, no pushes).
             scenarios::grow_fixed(&mut run, 1024, GIB * scale, false, None);
         }
         "growmix" => {
-            // Task #401/P428: ID-vector collection plus the targeted
-            // free-window marker; body moved verbatim (see p428_targeted.rs).
-            p428_targeted::growmix_marker(&mut run, &mut r, arm, GIB * scale);
+            if p448_on {
+                p448_no_flush::run_scenario(&mut run, &mut r, "growmix");
+            } else {
+                // Task #401/P428: ID-vector collection plus targeted free-window marker (p428_targeted.rs).
+                p428_targeted::growmix_marker(&mut run, &mut r, arm, GIB * scale);
+            }
         }
         "regrow" => {
             let half = GIB * scale / 2.0;
@@ -462,9 +471,13 @@ pub(super) fn run_main() {
     // Task #388 slot repair: fail-closed requested/resolved carve-first
     // readback gate (n/a off-feature); dies BEFORE any JSON on a mismatch.
     carve_first_diag::readback_gate(arm);
-    // Task #371: slow-path counter delta over the same window plus the
-    // fail-closed activation oracle (slow_path_diag.rs).
-    let slow_delta = slow_path_diag::finish(arm, &a[1], slow_path_pre);
+    // Task #371: slow-path counter delta + fail-closed activation oracle
+    // (slow_path_diag.rs); P448 skips it (no P371 population in bounded batch).
+    let slow_delta = if p448_on {
+        None
+    } else {
+        slow_path_diag::finish(arm, &a[1], slow_path_pre)
+    };
     // Task #362: stop the diagnostic together with the timer, then take the
     // per-thread snapshot (read only after the timed run is stopped).
     #[cfg(feature = "bench-internals")]
@@ -724,15 +737,17 @@ pub(super) fn run_main() {
     // string. `mi` reports null for the Sefer-only counter deltas (the marker
     // itself still ran exactly once). Every untargeted scenario and every
     // clean build keeps the field absent — no new keys in clean builds.
-    let os =
-        if slow_path_diag::callgrind_free_gate() && matches!(a[1].as_str(), "grow64" | "growmix") {
-            format!(
-                "{os},\"free_interval_counters\":{}",
-                slow_path_diag::free_interval_json()
-            )
-        } else {
-            os
-        };
+    let os = if !p448_on
+        && slow_path_diag::callgrind_free_gate()
+        && matches!(a[1].as_str(), "grow64" | "growmix")
+    {
+        format!(
+            "{os},\"free_interval_counters\":{}",
+            slow_path_diag::free_interval_json()
+        )
+    } else {
+        os
+    };
     // P461 (task #410): `free_window_ns` (the timed marker interval, never
     // the replay) plus the fail-closed flush-ablation report, for the two
     // targeted free-window scenarios under the diagnostic gate. The
@@ -741,12 +756,15 @@ pub(super) fn run_main() {
     // the exact allocator state the un-ablated run would have. Appended
     // keys only; every clean build keeps the field absent.
     #[cfg(feature = "bench-internals")]
-    let os =
-        if slow_path_diag::callgrind_free_gate() && matches!(a[1].as_str(), "grow64" | "growmix") {
-            format!("{os},{}", slow_path_diag::flush_ablation_json(arm))
-        } else {
-            os
-        };
+    let os = if !p448_on
+        && slow_path_diag::callgrind_free_gate()
+        && matches!(a[1].as_str(), "grow64" | "growmix")
+    {
+        format!("{os},{}", slow_path_diag::flush_ablation_json(arm))
+    } else {
+        os
+    };
+    let os = format!("{os}{}", p448_no_flush::json_suffix(&a[1], wall_ns));
     // Task #388 slot repair: build identity (`binary_mode`) and the
     // requested/resolved carve-first readback fields, printed for EVERY arm
     // (n/a nulls where not applicable).
@@ -952,7 +970,7 @@ pub(super) fn run_main() {
     // off, JSON bytes unchanged); null off Linux when explicitly enabled.
     // Compile-time gated by PHASE_DIAG: off builds never call into the
     // module at all.
-    let phase_json = if phase_diag::PHASE_DIAG {
+    let phase_json = if phase_diag::PHASE_DIAG && !p448_on {
         phase_diag::finish_json(p389_active)
     } else {
         String::new()
