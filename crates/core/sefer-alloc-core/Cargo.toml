@@ -38,6 +38,16 @@ batch-api = ["alloc-core"]
 # magazine cache refilled chunks feed; itself implies `alloc-global` +
 # `alloc-xthread`). Root-only gating semantics stay at the root.
 carve-first = ["alloc-decommit", "fastbin"]
+# Task #427 (P481) leaf feature: mirrors the root manifest's
+# `large-dense-levers` (forwarded weakly via
+# `sefer-alloc-core?/large-dense-levers`). Gates the two default-off
+# Large-cache handles: `prefault_fresh_large` (Handle A — `MADV_POPULATE_WRITE`
+# prefault of a fresh ordinary Large reservation after the normal THP advice)
+# and `prefer_used_large_prefix` (Handle B — dense-placement tie-break among
+# equal best-fit Large-cache candidates). Requires the Large-cache substrate
+# (`alloc-decommit`). Default OFF and NOT in `production`; with the feature
+# off every gated path compiles out entirely and behavior is byte-identical.
+large-dense-levers = ["alloc-decommit"]
 bench-internals = ["dep:aligned-vmem", "aligned-vmem/bench-internals", "aligned-vmem/lazy-commit", "sefer-policy/bench-internals", "sefer-platform/bench-internals", "sefer-segment/bench-internals"]
 exact-span-large = ["alloc-core", "sefer-policy/exact-span-large", "sefer-platform/exact-span-large", "sefer-segment/exact-span-large"]
 fastbin = ["alloc-global", "alloc-xthread", "sefer-platform/fastbin", "sefer-segment/fastbin"]

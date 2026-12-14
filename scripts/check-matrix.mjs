@@ -732,6 +732,54 @@ export const PER_PR_ROWS = [
       'saturation is far beyond Miri). Runs on Ubuntu in this dedicated row.',
   },
   {
+    id: 'test-p481-dense-defaults-off',
+    kind: 'test',
+    features: 'large-dense-levers internals bench-internals',
+    target: { flag: '--test', name: 'p481_dense_defaults_off' },
+    note:
+      '#427 (P481): the dedicated row that runs tests/p481_dense_defaults_off.rs — with both default-off Large-cache dense handles (prefault_fresh_large, prefer_used_large_prefix) unpublished/false the allocator issues no prefault call, no selector work and no tie-break deviation (zero counters; the first-slot tie-break is unchanged). Features = the file crate-level cfg; miri, carve-first, numa-aware and exact-span-large are excluded by it.',
+  },
+  {
+    id: 'test-p481-prefault-fresh-large',
+    kind: 'test',
+    features: 'large-dense-levers internals bench-internals',
+    target: { flag: '--test', name: 'p481_prefault_fresh_large' },
+    note:
+      '#427 (P481): the dedicated row that runs tests/p481_prefault_fresh_large.rs — Handle A (MADV_POPULATE_WRITE prefault of the full base pages of a fresh ordinary Large payload): eligible calls == kernel-accepted activations, refusals == 0 on a supported Linux kernel (the counters are the activation oracle).',
+  },
+  {
+    id: 'test-p481-prefer-used-large-prefix',
+    kind: 'test',
+    features: 'large-dense-levers internals bench-internals',
+    target: { flag: '--test', name: 'p481_prefer_used_large_prefix' },
+    note:
+      '#427 (P481): the dedicated row that runs tests/p481_prefer_used_large_prefix.rs — Handle B (dense-prefix tie-break among equal best-fit Large-cache candidates) on the plain Large cache: the greater payload-prefix slot wins the tie (one hit, one deviation), equal histories keep the first-slot tie.',
+  },
+  {
+    id: 'test-p481-dense-config-first-wins',
+    kind: 'test',
+    features: 'large-dense-levers internals bench-internals',
+    target: { flag: '--test', name: 'p481_dense_config_first_wins' },
+    note:
+      '#427 (P481): the dedicated row that runs tests/p481_dense_config_first_wins.rs — first-config-wins publication of the two dense handles (default chains settle false via the if-unset helpers without counting; a later conflicting explicit config is absorbed and counted).',
+  },
+  {
+    id: 'test-p481-prefer-used-prefix-production',
+    kind: 'test',
+    features: 'production large-dense-levers internals bench-internals',
+    target: { flag: '--test', name: 'p481_prefer_used_large_prefix' },
+    note:
+      '#427 (P481): the same Handle B test under `production`, whose large-cache-adaptive implies large-cache-extended: this is the build that scans the extended slot array with the exact-fit early exit, where a selector ON must still consider EVERY slot (the first review of the P481 diff found the scan skipped every slot while ON; this row pins the fix).',
+  },
+  {
+    id: 'test-p481-dense-defaults-off-production',
+    kind: 'test',
+    features: 'production large-dense-levers internals bench-internals',
+    target: { flag: '--test', name: 'p481_dense_defaults_off' },
+    note:
+      '#427 (P481): the default-off invariance test under `production` + the P481 feature: with both handles false the production scan path (extended slots, adaptive early exit) behaves as before — zero prefault attempts, zero prefix hits, zero deviations.',
+  },
+  {
     id: 'test-p419-carve-config',
     kind: 'test',
     features: 'carve-first bench-internals',
