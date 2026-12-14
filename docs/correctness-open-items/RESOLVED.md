@@ -22,6 +22,25 @@ same-day item-number-range split. The split reversed item 86's
 
 ## Recently resolved (closure trail — do not re-list as open)
 
+### 303 — CLOSED (2026-12-14, task #430)
+
+303. **[T, filed 2026-12-12, task #406; resolved 2026-12-13, task #424 via the drop-tests-entry option] The `p388/default-false-if-unset` rule listed `tests/p388_carve_first_flag.rs` as its test, but that test does not execute `publish_carve_first_if_unset`; the default-false settle behavior was covered only by the ghost-lint fixture plus the fallback-chain call sites.** (Origin: task #406's round-start read of `docs/verification/ghost-rules.json` and `docs/verification/GHOST_INVENTORY.md` P388.)
+
+    - **Status:** CLOSED (2026-12-14, task #430). Task #424 corrected the over-claim by dropping it: rule `p388/default-false-if-unset` no longer carries a `tests` property at all (not an emptied list), because `tests/p388_carve_first_flag.rs` covers explicit first-config-wins/readback only and does not call `publish_carve_first_if_unset`. The sole direct coverage of that helper's R2 ordered-op invariant is the ghost-lint fixture `tests/ghost_lint_fixtures/p388_default_false_if_unset` (with `mutant_relaxed_settle`). No integration test invokes the helper, and this closure claims no new integration-test execution.
+    - **CI confirmation:** PR 520 (merge `73888893d`) ran the ghost-guard and evidence-registry checks green (run `49126533547`: 42 checks pass, 0 fail); the ghost inventory was regenerated with the corrected rule.
+    - **Evidence:** `docs/verification/ghost-rules.json` (rule `p388/default-false-if-unset`, no `tests` property); `docs/verification/GHOST_INVENTORY.md` P388; `tests/ghost_lint_fixtures/p388_default_false_if_unset/`; `tests/p388_carve_first_flag.rs`; CI run `49126533547` (PR 520, merge `73888893d`).
+
+### 302 — CLOSED (2026-12-14, task #430)
+
+302. **[T, filed 2026-12-12, task #406; test implemented by task #423/card 302] The positive-progress rescue-retry arm of the carve-first outer rescue has a static reachability path; a dedicated test is implemented but had no runtime receipt.** (Origin: the `test-p419-carve-outer-rescue-retry` matrix note and `tests/p419_carve_outer_rescue_retry.rs`'s honest-gap note both recorded the arm as unexercised.)
+
+    - **Status:** CLOSED (2026-12-14, task #430). The dedicated test `tests/p302_positive_rescue_retry.rs` (check-matrix row `test-p302-positive-rescue-retry`, features `carve-first internals bench-internals`) saturates the segment table with live Large blocks, directs the bounded 4-slot pass with the scalar-only `HeapCore::dbg_set_large_hot_cursor(0)` steering hook, and exercises the reserve-failure + rescue-progress retry; it has now EXECUTED on CI with its receipt (below).
+    - **Test outcome (source-verified per-event counters):** attempts 1, issues 0, rescue_fallbacks 2, rollbacks 0, full rescue 1, nonnull retry result; the live-Large census is repaired, and the empty census after `trim_for_recycle` is asserted.
+    - **Feature-gated skip:** in `exact-span-large` / `numa-aware` / `large-reserved-capacity` builds the saturation premise does not hold for 6000 live Large blocks; the test correctly emits `P302_ORR_SKIP`, matching the P419 outer-rescue test's existing skip behavior.
+    - **CI receipt:** PR 526 head `14ebcc80d`, run `49177079472`, job `151281064477` (check-matrix): the log contains `test p302_positive_rescue_child ... ok` and `[check-matrix] OK: test-p302-positive-rescue-retry`. Merge commit `49c8f0ef5`.
+    - **Lesson (recorded, not a current failure):** the first `--all-features` attempt of the test failed because the saturation premise lacks a precondition guard; the guard was added and the test was fixed before the PR merged.
+    - **Evidence:** `tests/p302_positive_rescue_retry.rs`; `scripts/check-matrix.mjs` row `test-p302-positive-rescue-retry`; `crates/core/sefer-registry/src/registry/heap_core/alloc/carve_first.rs` (§1.4 retry predicate); CI run `49177079472` / job `151281064477` (PR 526, head `14ebcc80d`, merge `49c8f0ef5`).
+
 ### 301 — CLOSED (2026-12-13)
 
 301. **[T, filed 2026-12-12, task #406] Windows CI coverage for the carve-first lazy-commit-fault-injection and virgin-zero-skip named tests: the composite-action rows are wired, but no executed Windows receipt exists yet — CLOSED 2026-12-13 by the executed Windows run of PR 512.** (Origin: the check-matrix notes for `test-p419-carve-{result-contract,sidecar-prepare-retry,outer-rescue-retry}` recorded that every `windows`-gated fault test in these files compiles out on the Ubuntu matrix rows, leaving the genuine lazy-commit fault legs with zero executed coverage anywhere.)

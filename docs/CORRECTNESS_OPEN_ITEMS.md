@@ -1,5 +1,7 @@
 # Correctness / CI-debt open items — cross-round tracking index
 
+**Task #430 (2026-12-14).** Items 302 and 303 are CLOSED and moved to `RESOLVED.md`: item 302 by the PR 526 check-matrix receipt for `tests/p302_positive_rescue_retry.rs` (run `49177079472`, job `151281064477`, merge `49c8f0ef5`), item 303 by the PR 520 ghost-guard/evidence-registry CI confirmation of the corrected `p388/default-false-if-unset` rule (run `49126533547`, merge `73888893d`). No new integration-test execution is claimed for item 303.
+
 **Task #406 follow-up (2026-12-13).** Item 301 is CLOSED and moved to `RESOLVED.md`: PR 512's `test windows (production)` run executed every named carve-first fault scenario with its literal marker (run `49072112878`, job `150947979053`). Items 302 and 303 stay open.
 
 **Task #406 carve-first Windows CI + docs chunk (2026-12-12).** Items 301–303 are filed in `TRACKED_ci_gate_coverage.md`: item 301 records the new `.github/actions/ci-test-windows` fault-injection and virgin-zeroed rows for the carve-first named tests, OPEN until the PR's `test windows` job runs green; item 302 records the positive-progress rescue-retry arm as statically reachable (reserve failure + parked remote Large beyond the hot bounded 4 slots) but untested; item 303 is an observation that the `p388/default-false-if-unset` ghost rule's named test does not execute `publish_carve_first_if_unset` (rule text unchanged, filed for review). No card was closed; all other items remain unchanged. No local execution is claimed.
@@ -298,8 +300,8 @@ card. A reader or script citing a `[T]` item by number looks it up here (or grep
   are single confirmed platform-divergence bugs (Windows decommit crash;
   numa-shim macOS+miri fix unconfirmed on real macOS) of the identical
   shape.
-- **`docs/correctness-open-items/TRACKED_ci_gate_coverage.md`** (41
-  numbered records, including the retained CLOSED pointer for item 275; items 107, 175, 281 and 284 are in `RESOLVED.md`; items 301–303 filed 2026-12-12, task #406; item 301 CLOSED 2026-12-13 and moved to `RESOLVED.md`) — local/CI gate wiring & sentinel/guard-script coverage.
+- **`docs/correctness-open-items/TRACKED_ci_gate_coverage.md`** (39
+  numbered records, including the retained CLOSED pointer for item 275; items 107, 175, 281 and 284 are in `RESOLVED.md`; items 301–303 filed 2026-12-12, task #406; item 301 CLOSED 2026-12-13 and items 302–303 CLOSED 2026-12-14, all moved to `RESOLVED.md`) — local/CI gate wiring & sentinel/guard-script coverage.
   Criterion: whether an existing test, oracle, or guard script actually
   RUNS under some gate (`npm run check` and/or a CI job) — wiring, dead
   scripts, missing feature/profile rows, sentinel-guard scope — as opposed
@@ -691,8 +693,8 @@ grep -cE '^\| *[0-9]+[a-z]? *\| `TRACKED_[^`]+\.md` \|' docs/CORRECTNESS_OPEN_IT
 | 299 | `RESOLVED.md` |
 | 300 | `TRACKED_misc.md` |
 | 301 | `RESOLVED.md` |
-| 302 | `TRACKED_ci_gate_coverage.md` |
-| 303 | `TRACKED_ci_gate_coverage.md` |
+| 302 | `RESOLVED.md` |
+| 303 | `RESOLVED.md` |
 
 **P0.2 verdict round (2026-11-17).** The P0.2 test-merge pilot verdict is NO-GO (`docs/perf/P0_2_TEST_MERGE_PILOT.md` § Verdict (2026-11-17); perf item 157). The criterion-(c) README stale-path pin was filed as item 284. Current reconciliation (2026-11-21): item 284 is CLOSED in `RESOLVED.md`; the P2.3 path correction does not change the pilot verdict. Item 288 reconciliation (2026-11-21 historical status): this PR's sidecar EV-1 round covers only the eight affected scope rows of the doc-only `sidecar.rs` delta; deferred follow-ups (a)–(c), including item 286, remain for #211. Item 288 continuation (2026-11-22 historical status): follow-up (a) is done — the crate header points to the authoritative README; follow-up (b) is pending publication decision; follow-up (c) repair is implemented, but its R0-22 re-verification on the final head is still pending. Current update: (a) is done with its eight source-scope EV-1 receipts in `35f531d3`; (b) docs.rs metadata and CI are implemented, with only manifest-row receipts for R4a-03, R4b-01, R6a-E1, R6a-A10, R6a-E2, R6a-E3, and R6a-EX4 pending; (c) is done with its R0-22 EV-1 receipt in `35f531d3`. Item 288 remains OPEN pending the (b) receipts; parent closure follows afterward.
 
