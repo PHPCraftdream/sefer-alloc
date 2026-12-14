@@ -71,6 +71,10 @@ mod p448_no_flush;
 #[path = "slow_path_diag.rs"]
 mod slow_path_diag;
 
+/// P429 large-dense lever activation + per-phase windows (see p429_diag.rs).
+#[path = "p429_diag.rs"]
+mod p429_diag;
+
 /// P428 window-split / order-ID digest state (structure-limit split from
 /// `slow_path_diag.rs`); re-exported through `slow_path_diag`.
 #[cfg(feature = "bench-internals")]
@@ -177,6 +181,11 @@ pub(super) fn run_main() {
         "usage: g1_wild_judge <scenario> <sefer|sefer_pool|sefer_cache512m|sefer_cache1g|sefer_cache2g|sefer_carve0|sefer_carve1|sefer_idle1|sefer_cache1g_idle1|sefer_cache2g_idle1|mi|sys> <seed> [scale]"
     );
     let arm = arm::select_arm(&a[2]);
+    // P429: fail closed (exit 2) BEFORE `Run::new`/the timer when an active
+    // P429 diagnostic row carries `WJ_PROF` or `WJ_SPLIT` — those add
+    // per-op timers INSIDE the measured alloc/free windows. Non-P429 rows
+    // are untouched (see p429_diag.rs).
+    p429_diag::guard_instrumentation(&a[1]);
     // P461 (task #410): resolve the process-once `WJ_FLUSH_ABLATE` decision
     // ONCE at judge startup, under the diagnostic gate, strictly BEFORE the
     // first workload allocation — never lazily at marker entry. Invalid
@@ -211,17 +220,7 @@ pub(super) fn run_main() {
     p448_no_flush::begin(&a[1], arm, scale);
     let p448_on = p448_no_flush::active();
     let mut r = scenarios::Rng(seed | 1);
-    let mut run = Run {
-        arm,
-        ops: 0,
-        sum: 0,
-        live: 0,
-        seg: std::env::var_os("WJ_SEGMODEL").map(|_| SegModel::new()),
-        split: std::env::var_os("WJ_SPLIT").map(|_| [[(0, 0); 2]; 2]),
-        prof: std::env::var_os("WJ_PROF").map(|_| Prof::default()),
-        teardown: false,
-        smaps_errors: 0,
-    };
+    let mut run = Run::new(arm);
     #[cfg(all(feature = "internals", feature = "bench-internals"))]
     let _reuse_before = match arm {
         Arm::Sefer => SEFER.dbg_current_small_pool_reuses(),
@@ -338,6 +337,11 @@ pub(super) fn run_main() {
     } else {
         false
     };
+    // P429: install the per-phase accumulators and take the P481 counter
+    // baseline immediately before the timer; both are closed immediately
+    // after `wall_ns` (see p429_diag.rs). No-op outside the diagnostic row.
+    run.set_p429(&a[1]);
+    let p429_pre = p429_diag::begin(&a[1], arm);
     let t = Instant::now();
     match a[1].as_str() {
         // Task #401: `grow64` routes through the free-window Callgrind marker
@@ -433,6 +437,9 @@ pub(super) fn run_main() {
         Some(ns) => ns,
         None => t.elapsed().as_nanos(),
     };
+    // P429: close the phase accumulators and P481 delta window immediately
+    // after the timer stop (checked subtraction + readbacks, fail-closed).
+    let p429 = p429_diag::finish(&a[1], arm, p429_pre, run.take_p429());
     // Task #389: window-end phase boundary, ONLY when the phase diagnostic
     // is active — a real getrusage read immediately after the timer stop,
     // so it never enters ns_per_op. Closes the terminal `window_end`
@@ -856,6 +863,9 @@ pub(super) fn run_main() {
     // every existing row keeps byte-identical JSON). Fail-closed: an idle
     // row (`idle_wall_ns.is_some()`) with no stored record dies exit 2.
     let os = idle_diag::json_suffix(os, idle_wall_ns.is_some());
+    // P429: appended `p429_activation` / `p429_windows` (empty suffix on
+    // every non-P429 row, so those records keep byte-identical JSON).
+    let os = format!("{os}{}", p429.suffix());
     #[cfg(all(
         feature = "internals",
         feature = "bench-internals",
