@@ -3,6 +3,18 @@
 
 #![cfg_attr(not(feature = "internals"), allow(unused_imports))]
 
+// P496 (task #436): the safe, read-only route-outcome observer. A separate
+// file because `sefer_alloc/diag.rs` sits at the 1000-line source cap; a
+// private module is enough — the inherent `SeferAlloc` method is reachable
+// through the type path, exactly like the P461 `flush_ablate_diag` hooks.
+#[cfg(all(
+    feature = "alloc-global",
+    feature = "fastbin",
+    feature = "bench-internals",
+    not(feature = "hardened")
+))]
+mod p496_route_diag;
+
 #[doc(hidden)]
 pub mod bootstrap {
     #[cfg(feature = "internals")]

@@ -8,15 +8,93 @@
 //          [--scale 1] [--scenarios grow64,grow1k,...] [--bin PATH]
 // Writes DIR/raw.jsonl (one line per process), DIR/summary.csv, DIR/table.md.
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdirSync, writeFileSync, appendFileSync, existsSync } from 'node:fs';
+import { mkdirSync, writeFileSync, appendFileSync, existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { REPO_ROOT } from './lib.mjs';
 
 const SCENARIOS = ['grow64', 'grow1k', 'growmix', 'regrow', 'large', 'wild', 'phase'];
 const argv = process.argv.slice(2);
+
+// Strict fail-closed validation of one ordinary sefer/mi timing record. P496
+// route-diagnostic rows are not timing evidence: the route observer runs
+// INSIDE the timer and such rows publish explicit `p496_route` (object for
+// sefer, null for mi/sys), the ROOT marker `p496_diagnostic_only:true` on
+// every arm, and null latencies. Reject them BEFORE any record can reach
+// raw.jsonl or the timing reducer. The marker is refused on PRESENCE (any
+// value, any arm), so a renamed/lost `p496_route` key cannot smuggle a
+// diagnostic row into timing evidence. Extracted so the cargo-free
+// `--selftest` exercises the exact production predicate.
+function timingRecordError(rec, label) {
+  if (rec === null || typeof rec !== 'object' || Array.isArray(rec)) {
+    return `${label}: judge line is not a JSON object`;
+  }
+  if (Object.prototype.hasOwnProperty.call(rec, 'p496_diagnostic_only')) {
+    return `${label}: P496 diagnostic-only record (explicit p496_diagnostic_only root marker); this timing judge cannot reduce it`;
+  }
+  if (Object.prototype.hasOwnProperty.call(rec, 'p496_route')) {
+    return `${label}: P496 route-diagnostic record (explicit p496_route present); this timing judge cannot reduce it`;
+  }
+  if (!Number.isFinite(rec.ns_per_op)) {
+    return `${label}: published a non-finite ns_per_op (${JSON.stringify(rec.ns_per_op)}); refusing to reduce it`;
+  }
+  if (Object.prototype.hasOwnProperty.call(rec, 'ns_per_op_raw') && !Number.isFinite(rec.ns_per_op_raw)) {
+    return `${label}: published a non-finite ns_per_op_raw (${JSON.stringify(rec.ns_per_op_raw)}); refusing to reduce it`;
+  }
+  return null;
+}
+function assertTimingRecord(rec, label) {
+  const err = timingRecordError(rec, label);
+  if (err) throw new Error(err);
+}
+function selftest() {
+  let checks = 0;
+  const ok = (rec, label) => { if (timingRecordError(rec, label) !== null) throw new Error(`selftest: valid ${label} rejected`); checks++; };
+  const bad = (rec, label, needle) => {
+    const got = timingRecordError(rec, label);
+    if (got === null || !got.includes(needle)) throw new Error(`selftest: invalid ${label} not rejected (${got})`);
+    checks++;
+  };
+  ok({ scenario: 'grow64', arm: 'sefer', ns_per_op: 1.25, ns_per_op_raw: 1.5 }, 'ordinary timing row');
+  ok({ scenario: 'grow64', arm: 'sefer', ns_per_op: 1.25 }, 'ordinary timing row without ns_per_op_raw');
+  // Positive control: an actual legacy record from docs/perf/wg1/win_raw.jsonl
+  // (outer `{..., r:{...}}`) must be accepted with no ns_per_op_raw field.
+  const legacyLine = readFileSync(join(REPO_ROOT, 'docs', 'perf', 'wg1', 'win_raw.jsonl'), 'utf8').split(/\r?\n/).find((l) => l.trim() !== '');
+  const legacyOuter = JSON.parse(legacyLine);
+  if (legacyOuter === null || typeof legacyOuter !== 'object' || legacyOuter.r === null || typeof legacyOuter.r !== 'object') {
+    throw new Error('selftest: legacy win_raw.jsonl line lacks outer r object');
+  }
+  if (Object.prototype.hasOwnProperty.call(legacyOuter.r, 'ns_per_op_raw')) {
+    throw new Error('selftest: legacy win_raw.jsonl record unexpectedly has ns_per_op_raw');
+  }
+  ok(legacyOuter.r, 'legacy win_raw.jsonl r record without ns_per_op_raw');
+  bad({ scenario: 'grow64', arm: 'sefer', ns_per_op: null, ns_per_op_raw: null, p496_route: { applicable: true } }, 'p496 object', 'p496_route');
+  bad({ scenario: 'grow64', arm: 'mi', ns_per_op: null, ns_per_op_raw: null, p496_route: null }, 'p496 null', 'p496_route');
+  // Root `p496_diagnostic_only` marker: refused on presence, for every arm and
+  // every value (true/false/null), even when latencies look ordinary.
+  bad({ scenario: 'grow64', arm: 'sefer', ns_per_op: null, ns_per_op_raw: null, p496_route: { applicable: true }, p496_diagnostic_only: true }, 'p496 route + marker true', 'p496_diagnostic_only');
+  bad({ scenario: 'grow64', arm: 'mi', ns_per_op: null, ns_per_op_raw: null, p496_route: null, p496_diagnostic_only: true }, 'p496 route null + marker true', 'p496_diagnostic_only');
+  bad({ scenario: 'grow64', arm: 'sys', ns_per_op: 1.25, ns_per_op_raw: 1.5, p496_diagnostic_only: true }, 'marker true on ordinary-looking sys row', 'p496_diagnostic_only');
+  bad({ scenario: 'grow64', arm: 'sefer', ns_per_op: 1.25, ns_per_op_raw: 1.5, p496_diagnostic_only: false }, 'marker false', 'p496_diagnostic_only');
+  bad({ scenario: 'grow64', arm: 'sefer', ns_per_op: 1.25, ns_per_op_raw: 1.5, p496_diagnostic_only: null }, 'marker null', 'p496_diagnostic_only');
+  bad({ scenario: 'grow64', arm: 'sefer', ns_per_op: null, ns_per_op_raw: 1.5 }, 'null ns_per_op', 'ns_per_op');
+  bad({ scenario: 'grow64', arm: 'sefer', ns_per_op: 1.5, ns_per_op_raw: null }, 'null ns_per_op_raw', 'ns_per_op_raw');
+  bad({ scenario: 'grow64', arm: 'sefer', ns_per_op: 1.5, ns_per_op_raw: '1.5' }, 'string ns_per_op_raw', 'ns_per_op_raw');
+  bad({ scenario: 'grow64', arm: 'sefer', ns_per_op: Number.NaN, ns_per_op_raw: 1.5 }, 'NaN ns_per_op', 'ns_per_op');
+  bad({ scenario: 'grow64', arm: 'sefer', ns_per_op: 1.5, ns_per_op_raw: Number.POSITIVE_INFINITY }, 'infinite ns_per_op_raw', 'ns_per_op_raw');
+  bad(null, 'non-object', 'JSON object');
+  console.log(`g1_wild_judge selftest: ${checks} checks passed`);
+}
+if (argv.length === 1 && argv[0] === '--selftest') {
+  selftest();
+  process.exit(0);
+}
 const opt = (k, d) => { const i = argv.indexOf(k); return i >= 0 ? argv[i + 1] : d; };
 const out = opt('--out', null);
 if (!out) throw new Error('--out DIR is required');
+const p496Env = process.env.WJ_P496_ROUTE_DIAG;
+if (p496Env !== undefined && p496Env !== '0') {
+  throw new Error('WJ_P496_ROUTE_DIAG selects the P496 route-diagnostic mode; this ordinary timing judge cannot reduce those records (fail closed)');
+}
 const rounds = Number(opt('--rounds', '2'));
 const seed = opt('--seed', '1');
 const scale = opt('--scale', '1');
@@ -45,6 +123,7 @@ for (const sc of scenarios) {
       }
       const line = p.stdout.trim().split('\n').pop();
       const rec = { ...JSON.parse(line), round: r };
+      assertTimingRecord(rec, `${sc} ${arm}`);
       appendFileSync(raw, JSON.stringify(rec) + '\n');
       runs.push(rec);
       console.log(`${sc} r${r} ${arm} ${rec.ns_per_op} ns/op peak ${(rec.peak_rss / 2 ** 20).toFixed(0)} MiB`);

@@ -222,7 +222,11 @@ export const PURE_OBSERVERS = [
   "crates/core/sefer-alloc-core/src/alloc_core/alloc_core/mem/mem_impl.rs::canonical_root_for",
   // P2.2: read-only membership probe forwarded to SegmentTable::contains_base;
   // the pointer arg is a numeric key only, never dereferenced.
-  "crates/core/sefer-alloc-core/src/alloc_core/alloc_core/lifecycle_parts/state.rs::contains_base"
+  "crates/core/sefer-alloc-core/src/alloc_core/alloc_core/lifecycle_parts/state.rs::contains_base",
+  // P496/task #436: read-only own-heap memo/own_cache/bank probe; numeric addr never dereferenced, no fill/warming/counter/atomic.
+  "crates/core/sefer-registry/src/registry/heap_core/diag/diag_probes.rs::dbg_p496_route_probe",
+  // P496/task #436: safe wrapper over current_for_trim (no bind) returning three plain booleans; no pointer exposed/stored, no mutation.
+  "src/registry/p496_route_diag.rs::dbg_p496_route_observe"
 ];
 
 // Safe mutators: each retained reviewed invariant justification is authoritative.

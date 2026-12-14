@@ -195,6 +195,17 @@ pub(super) fn grow_fixed(
     // ordinary behavior is unchanged). Counter snapshots happen strictly
     // OUTSIDE the marker call; the marker body itself is counter-free.
     if callgrind_free_interval && super::slow_path_diag::callgrind_free_gate() {
+        // P496/task #436: a SEPARATE diagnostic-only marker (the P428 path
+        // below is never entered while this mode is active, so its decisive
+        // metrics cannot read a P496 run). One `active()` read per marker,
+        // before the timed region — no per-free overhead in ordinary mode.
+        if super::p496_route_diag::active() {
+            super::p496_route_diag::grow64_window(run, &v, size);
+            if super::phase_diag::PHASE_DIAG {
+                super::phase_diag::mark_post_last_free();
+            }
+            return;
+        }
         // P428 (task #414): the logical-order digest is PRECOMPUTED here,
         // strictly OUTSIDE the timed marker — grow64 frees in allocation
         // order, so the digest is over the allocation-order IDs (0..n) as

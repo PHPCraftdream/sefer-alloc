@@ -575,3 +575,30 @@ impl AllocCore {
         crate::alloc_core::segment_table::MAX_SEGMENTS
     }
 }
+
+/// P496 (task #436): PURE read-only route-outcome probes for the
+/// `bench-internals` own-heap observer (`HeapCore::dbg_p496_route_probe`).
+/// Both delegate to the segment table's counter-free exact-base reads; no
+/// memo/cache/bank write and no diagnostic counter traffic.
+#[cfg(all(
+    feature = "alloc-global",
+    feature = "fastbin",
+    feature = "bench-internals",
+    not(feature = "hardened")
+))]
+impl AllocCore {
+    /// Exact-base `own_cache` slot hit: `cached key == key` AND
+    /// `cached root address == key`.
+    #[doc(hidden)]
+    #[inline(always)]
+    pub fn tier1_own_cache_exact(&self, key: usize) -> bool {
+        self.table.own_cache_exact_read(key)
+    }
+
+    /// Exact-base bank slot hit: `stored == !key` AND `root address == key`.
+    #[doc(hidden)]
+    #[inline(always)]
+    pub fn tier1_bank_exact(&self, key: usize) -> bool {
+        self.table.bank_exact_read(key)
+    }
+}
