@@ -79,6 +79,7 @@ function selftest() {
   bad({ scenario: 'grow64', arm: 'sefer', ns_per_op: null, ns_per_op_raw: 1.5 }, 'null ns_per_op', 'ns_per_op');
   bad({ scenario: 'grow64', arm: 'sefer', ns_per_op: 1.5, ns_per_op_raw: null }, 'null ns_per_op_raw', 'ns_per_op_raw');
   bad({ scenario: 'grow64', arm: 'sefer', ns_per_op: 1.5, ns_per_op_raw: '1.5' }, 'string ns_per_op_raw', 'ns_per_op_raw');
+  bad({ scenario: 'grow64', arm: 'sefer', ns_per_op: 1.5, ns_per_op_raw: Number.NaN }, 'NaN ns_per_op_raw', 'ns_per_op_raw');
   bad({ scenario: 'grow64', arm: 'sefer', ns_per_op: Number.NaN, ns_per_op_raw: 1.5 }, 'NaN ns_per_op', 'ns_per_op');
   bad({ scenario: 'grow64', arm: 'sefer', ns_per_op: 1.5, ns_per_op_raw: Number.POSITIVE_INFINITY }, 'infinite ns_per_op_raw', 'ns_per_op_raw');
   bad(null, 'non-object', 'JSON object');

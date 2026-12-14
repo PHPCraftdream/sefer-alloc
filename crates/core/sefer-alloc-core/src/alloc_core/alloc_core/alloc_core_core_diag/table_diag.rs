@@ -1,12 +1,14 @@
 //! `internals`-gated segment-table/registry introspection of [`AllocCore`] —
 //! node-id/page-map probes, table counts, hash-diagnostic delegations, and
-//! the teardown test seams (`dbg_unregister`/`dbg_recycle`) (mechanical
+//! the teardown test seams (`dbg_unregister`/`dbg_recycle`); also home to the
+//! P496 read-only route probes under their own exact predicate (mechanical
 //! split of the former flat `alloc_core_core_diag.rs`; pure code movement,
 //! no behavior changed).
 
 use crate::alloc_core::alloc_core::AllocCore;
+#[cfg(feature = "internals")]
 use crate::alloc_core::os;
-#[cfg(feature = "page-map-diag")]
+#[cfg(all(feature = "internals", feature = "page-map-diag"))]
 use crate::alloc_core::segment_header::SegmentKind;
 #[cfg(any(feature = "numa-aware", feature = "page-map-diag"))]
 #[cfg(feature = "page-map-diag")]
