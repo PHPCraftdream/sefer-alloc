@@ -3648,15 +3648,3 @@ family clean sefer/mi (full scenario) (P427 clean sefer / mi ns_per_op (no diagn
 | route-changed reps / corrected-RSS risk reps | 0/20 / 0/20 | 0/20 / 20/20 | P428 counts are F0; P427 counts are its single series |
 
 <!-- END GENERATED P428 RESULTS -->
-
-
-
-
-
-
-
-
-
-
-
-

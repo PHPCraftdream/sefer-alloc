@@ -906,9 +906,14 @@ def splice_block(report_path: str, block: str, check_only: bool) -> None:
                  f"at offset {k}")
         print(f"OK: {REPORT_REL} generated block is byte-identical")
         return
-    new_text = (text[:i] + block.rstrip("\n") + "\n" + text[j:])
+    new_block = block.rstrip("\n")
+    if not new_block.endswith(END_MARK):
+        fail("generated block does not end with the END marker after "
+             "normalization; refusing to splice")
+    new_text = text[:i] + new_block + text[j:]
     with open(report_path, "w", encoding="utf-8", newline="\n") as fh:
         fh.write(new_text)
+
 
 def run_job(scen: str) -> dict:
     scendir = os.path.join(RESULTS_DIR, scen)
@@ -944,6 +949,21 @@ def main(argv: list[str] | None = None) -> int:
             if rc != 0:
                 fail(f"{name} selftest failed (rc={rc})")
             print(f"OK: {name} selftest passed")
+        # splice_block idempotence on a synthetic report (no committed paths).
+        with tempfile.TemporaryDirectory(prefix="p428_splice_selftest_") as tmp:
+            rep = os.path.join(tmp, "report.md")
+            block = BEGIN_MARK + "\n\nsynthetic generated block\n\n" + END_MARK + "\n"
+            with open(rep, "w", encoding="utf-8", newline="\n") as fh:
+                fh.write("before\n" + BEGIN_MARK + "\nOLD\n" + END_MARK + "\n\nafter\n")
+            splice_block(rep, block, check_only=False)
+            with open(rep, encoding="utf-8") as fh:
+                first = fh.read()
+            splice_block(rep, block, check_only=False)
+            with open(rep, encoding="utf-8") as fh:
+                second = fh.read()
+            if first != second:
+                fail("splice_block selftest failed: second splice changed the report")
+            print("OK: splice_block idempotence selftest passed")
         return 0
 
     present = sorted(d for d in os.listdir(RESULTS_DIR)
