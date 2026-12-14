@@ -1,0 +1,393 @@
+name: p454-p410-global-allocator-slot
+
+# ============================================================================
+# P454 (task #454) — manual-only preregistration slot for measuring the
+# P410 knob `LargeCacheConfig::huge_page_realloc_min_bytes` through the REAL
+# installed `#[global_allocator]` entry point.
+#
+# MANUAL-ONLY (manual-only): DOCS-TREE FILE intentionally NOT referenced from
+# `.github/workflows` and never auto-dispatched. Activation is a manual
+# `workflow_dispatch` by the owner on a one-shot branch (or by copying this
+# file over a workflow on a throwaway branch); it is not a merged CI gate.
+#
+# Design: docs/perf/P454_P410_GLOBAL_ALLOCATOR_DESIGN.md.
+# Tooling: docs/perf/p454/p454_slot_tools.py (stdlib only; `--selftest`).
+# Results: EMPTY. No P454 measurement exists; this file dispatches nothing by
+# itself and the table below is an empty placeholder only:
+#
+# | kind | scenario | ratio | point [95% interval] | owner criterion (upper <= 1.00) | RSS breach |
+# |---|---|---|---|---|---|
+#
+# ARMS / PROCESS ISOLATION: three structurally separate example binaries
+# because a `#[global_allocator]` static is fixed per process:
+#   sefer         -> p454_global_allocator_sefer         (SeferAlloc::new-like
+#                    default config; knob unset)
+#   sefer_rmmin1  -> p454_global_allocator_sefer_rmmin1  (SeferAlloc with
+#                    LargeCacheConfig::huge_page_realloc_min_bytes(1 MiB)
+#                    in the global static, fixed before all allocations;
+#                    pre-main/CLI allocations may occur before explicit
+#                    counter baselines and use that same fixed static)
+#   mi            -> p454_global_allocator_mimalloc      (mimalloc::MiMalloc)
+# One fresh OS process per (rep, arm, sample). Never share a process across
+# arms; never pool across jobs or hosts.
+#
+# WORKLOADS (shared module; all allocations through `std::alloc`, i.e. the
+# installed global allocator):
+#   timing (80 paired reps x 3 arms = 240 records/job):
+#     realloc_x2_cold  x2 chain 16 steps 64 B -> 4 MiB, no warm-up (18 ops)
+#     realloc_x2_warm  same timed chain after ONE untimed x2 warm-up chain
+#                      64 B -> 1 MiB run before timer and counter baselines
+#     realloc_x1p25    x1.25 chain 32 steps 64 B -> 96,256 B (34 ops)
+#   guard (80 paired reps x 3 arms = 240 records/job):
+#     phase            50k-slot phased mixed workload, 1M ops at scale 1,
+#                      100k-op size-family switches, System-backed harness
+#                      slot table allocated before the timer
+#
+# REPS: 80 for BOTH kinds (P410 timing used 40; guard used 10). Motivation
+# from P410 committed/recheck CI widths: warm x2 sefer_rmmin1/sefer
+# 0.5535 [0.5400; 0.5673] (4.93% relative width, n=40), sefer_rmmin1/mi
+# 1.1110 [1.0788; 1.1442] (5.89%, n=40), guard phase upper 1.1143 at n=10
+# with [0.9869; 1.1143] (12.15% relative width). Paired 95% t-interval width
+# scales ~ tcrit(n-1)/sqrt(n): 40 -> 80 cuts the timing widths to roughly
+# 3.5%/4.2%; 10 -> 80 cuts the phase width to roughly 3.8%. These are
+# planning heuristics, not measured P454 results: P410 phase used a SINGLE
+# fixed seed whereas P454 changes seed across paired reps (seed=rep*7+3),
+# adding seed-to-seed variance, so widths may not shrink as predicted and no
+# precision is promised.
+#
+# ARTIFACT: both jobs archive the three exact arm executables
+# (`bin/sefer`, `bin/sefer_rmmin1`, `bin/mimalloc`; runtime binaries are
+# moderate) alongside raw evidence and `bin.sha256` so hashes stay auditable;
+# artifacts retain for 30 days. Artifact names include scenario, run_id, and
+# run_attempt so a re-run never collides with a prior attempt's evidence.
+#
+# EVIDENCE CONTRACT (enforced fail-closed by p454_slot_tools.py validate):
+# - exact rep x arm grid, unique process pids, one JSON object per process;
+# - R26-4 per Sefer arm: independently expected `requested` tuple ==
+#   `LargeCacheConfig::dbg_resolved_thp_tuple()` resolved tuple ==
+#   `ThpRuntime::current()` process tuple, `config_conflicts_delta == 0` and
+#   `tuple_conflicts_delta == 0`; mi fields all null;
+# - R30-8 path telemetry: BOTH Sefer arms require bench-internals, so both
+#   carry observer_present=true and a numeric ReallocMove fresh-advice
+#   attempt delta over the same timed window; sefer_rmmin1 has the hard
+#   oracle (> 0 on x2 cold/warm, == 0 on x1p25); plain sefer is numeric with
+#   no asserted value; mi observer count is JSON null (never 0);
+# - deterministic same-rep seed/ops/checksum pairing across the three arms;
+# - capture appends the RECORD itself after injecting `"rep":N` as the first
+#   key; the jq verdict goes to /dev/null and never into raw.jsonl.
+#
+# OWNER CRITERIA (numbers and flags only): sefer_rmmin1/sefer paired 95% CI
+# upper <= 1.00 on realloc_x2_warm and guard phase; cold/x1p25 and
+# sefer_rmmin1/mi are informational; dual RSS rule breach iff median peak
+# RSS ratio vs sefer > 1.10 AND median delta > 64 MiB.
+# ============================================================================
+
+on:
+  workflow_dispatch:
+    inputs:
+      kind:
+        description: "Slot kind: timing (3 realloc jobs) or guard (phase job)"
+        required: true
+        default: "timing"
+
+permissions:
+  contents: read
+
+jobs:
+  p454-timing:
+    if: ${{ inputs.kind == 'timing' }}
+    name: "P454 timing ${{ matrix.scenario }} (draft, 80 paired reps, 3 process-isolated arms)"
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        scenario: [realloc_x2_cold, realloc_x2_warm, realloc_x1p25]
+    env:
+      OUT: target/p454-timing-${{ matrix.scenario }}
+      SCENARIO: ${{ matrix.scenario }}
+      KIND: timing
+      REPS: 80
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Record machine and dependency identity
+        run: |
+          set -euo pipefail
+          mkdir -p "$OUT/bin"
+          cargo tree -i libmimalloc-sys | tee "$OUT/libmimalloc-sys.txt"
+          {
+            echo "kind: $KIND"
+            echo "scenario: $SCENARIO"
+            echo "git HEAD: $(git rev-parse HEAD)"
+            echo "rustc: $(rustc --version)"
+            echo "kernel: $(uname -srmo)"
+            echo "cpu: $(grep -m1 'model name' /proc/cpuinfo | cut -d: -f2- | sed 's/^ *//') ($(nproc) logical cores)"
+            echo "MemTotal: $(grep -m1 MemTotal /proc/meminfo)"
+            echo "THP enabled: $(cat /sys/kernel/mm/transparent_hugepage/enabled || true)"
+            echo "THP defrag: $(cat /sys/kernel/mm/transparent_hugepage/defrag || true)"
+            echo "Cargo.lock SHA-256: $(sha256sum Cargo.lock)"
+            cat "$OUT/libmimalloc-sys.txt"
+          } | tee "$OUT/machine.txt"
+      - name: Build the three process-isolated arm binaries once
+        run: |
+          set -euo pipefail
+          CARGO_TARGET_DIR=target/p454-build cargo build --release --example p454_global_allocator_sefer --features "production internals bench-internals"
+          CARGO_TARGET_DIR=target/p454-build cargo build --release --example p454_global_allocator_sefer_rmmin1 --features "production internals bench-internals"
+          CARGO_TARGET_DIR=target/p454-build cargo build --release --example p454_global_allocator_mimalloc --features "production internals bench-internals"
+          cp target/p454-build/release/examples/p454_global_allocator_sefer "$OUT/bin/sefer"
+          cp target/p454-build/release/examples/p454_global_allocator_sefer_rmmin1 "$OUT/bin/sefer_rmmin1"
+          cp target/p454-build/release/examples/p454_global_allocator_mimalloc "$OUT/bin/mimalloc"
+          sha256sum "$OUT/bin/sefer" "$OUT/bin/sefer_rmmin1" "$OUT/bin/mimalloc" | tee "$OUT/bin.sha256"
+          git status --short > "$OUT/status.txt"
+      - name: Smoke every arm (strict JSON, fail closed; one process per launch)
+        run: |
+          set -euo pipefail
+          arms=(sefer sefer_rmmin1 mi)
+          for arm in "${arms[@]}"; do
+            case "$arm" in
+              sefer) B="$OUT/bin/sefer" ;;
+              sefer_rmmin1) B="$OUT/bin/sefer_rmmin1" ;;
+              mi) B="$OUT/bin/mimalloc" ;;
+            esac
+            "$B" "$SCENARIO" "$arm" 1 1 > "$OUT/smoke-$arm.out" 2> "$OUT/smoke-$arm.err"
+            [ "$(grep -ac '^{' "$OUT/smoke-$arm.out")" -eq 1 ] || { echo "smoke: expected 1 JSON object for $arm" >&2; exit 1; }
+            grep -a '^{' "$OUT/smoke-$arm.out" | tee -a "$OUT/smoke.jsonl" \
+              | jq -e --arg arm "$arm" --arg scenario "$SCENARIO" '
+                (.arm == $arm) and (.scenario == $scenario) and
+                (.entrypoint == "installed_global_allocator") and
+                ((.peak_rss|type)=="number") and (.peak_rss > 0) and
+                ((.ops|type)=="number") and (.ops > 0) and
+                ((.wall_ns|type)=="number") and (.wall_ns > 0)
+              ' >/dev/null
+          done
+      - name: Paired rotation (80 reps x 3 arms; one fresh process per arm/sample)
+        run: |
+          set -uo pipefail
+          arms=(sefer sefer_rmmin1 mi)
+          case "$SCENARIO" in
+            realloc_x2_cold) si=0 ;;
+            realloc_x2_warm) si=1 ;;
+            realloc_x1p25)   si=2 ;;
+            *) echo "unknown scenario=$SCENARIO" >&2; exit 2 ;;
+          esac
+          fails=0
+          : > "$OUT/raw.jsonl"
+          : > "$OUT/failures.txt"
+          for rep in $(seq 1 "$REPS"); do
+            for k in 0 1 2; do
+              arm=${arms[$(( (rep + si + k) % 3 ))]}
+              case "$arm" in
+                sefer) B="$OUT/bin/sefer" ;;
+                sefer_rmmin1) B="$OUT/bin/sefer_rmmin1" ;;
+                mi) B="$OUT/bin/mimalloc" ;;
+              esac
+              seed=$((rep * 7 + 3))
+              if ! "$B" "$SCENARIO" "$arm" "$seed" 1 > "$OUT/one.out" 2> "$OUT/one.err"; then
+                fails=$((fails + 1))
+                echo "launch failed: rep=$rep scenario=$SCENARIO arm=$arm" | tee -a "$OUT/failures.txt"
+                head -c 1000 "$OUT/one.err" | tee -a "$OUT/failures.txt"
+                continue
+              fi
+              if [ "$(grep -ac '^{' "$OUT/one.out")" -ne 1 ]; then
+                fails=$((fails + 1))
+                echo "expected exactly 1 JSON object: rep=$rep arm=$arm" | tee -a "$OUT/failures.txt"
+                continue
+              fi
+              rec=$(grep -a '^{' "$OUT/one.out" | sed "s/^{/{\"rep\":$rep,/")
+              if printf '%s\n' "$rec" | jq -e --arg arm "$arm" --arg scenario "$SCENARIO" '
+                (.arm == $arm) and (.scenario == $scenario) and
+                (.entrypoint == "installed_global_allocator") and
+                ((.peak_rss|type)=="number") and (.peak_rss > 0) and
+                ((.ops|type)=="number") and (.ops > 0) and
+                ((.wall_ns|type)=="number") and (.wall_ns > 0) and
+                ((.process.pid|type)=="number") and (.process.pid > 0)
+              ' >/dev/null; then
+                printf '%s\n' "$rec" >> "$OUT/raw.jsonl"
+              else
+                fails=$((fails + 1))
+                echo "invalid JSON record: rep=$rep arm=$arm" | tee -a "$OUT/failures.txt"
+              fi
+            done
+            echo "kind=$KIND scenario=$SCENARIO rep=$rep records=$(wc -l < "$OUT/raw.jsonl") failures=$fails"
+          done
+          if [ "$fails" -ne 0 ]; then echo "$fails launches/records failed" >&2; exit 1; fi
+      - name: "Validate records (fail closed: grid, pid isolation, R26-4 config, R30-8 oracle)"
+        run: |
+          set -euo pipefail
+          python3 -B -I docs/perf/p454/p454_slot_tools.py validate "$OUT/raw.jsonl" "$SCENARIO" "$KIND" "$REPS" | tee "$OUT/p454_validation.txt"
+      - name: Reduce (paired intervals, owner criterion flags, dual RSS rule)
+        run: |
+          set -euo pipefail
+          python3 -B -I docs/perf/p454/p454_slot_tools.py reduce "$OUT/raw.jsonl" "$SCENARIO" "$KIND" "$REPS" > "$OUT/p454_summary.md"
+          cat "$OUT/p454_summary.md" >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload raw evidence (always)
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: p454-timing-${{ matrix.scenario }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            target/p454-timing-${{ matrix.scenario }}/raw.jsonl
+            target/p454-timing-${{ matrix.scenario }}/p454_summary.md
+            target/p454-timing-${{ matrix.scenario }}/p454_validation.txt
+            target/p454-timing-${{ matrix.scenario }}/machine.txt
+            target/p454-timing-${{ matrix.scenario }}/libmimalloc-sys.txt
+            target/p454-timing-${{ matrix.scenario }}/bin.sha256
+            target/p454-timing-${{ matrix.scenario }}/bin/sefer
+            target/p454-timing-${{ matrix.scenario }}/bin/sefer_rmmin1
+            target/p454-timing-${{ matrix.scenario }}/bin/mimalloc
+            target/p454-timing-${{ matrix.scenario }}/status.txt
+            target/p454-timing-${{ matrix.scenario }}/smoke.jsonl
+            target/p454-timing-${{ matrix.scenario }}/smoke-sefer.out
+            target/p454-timing-${{ matrix.scenario }}/smoke-sefer_rmmin1.out
+            target/p454-timing-${{ matrix.scenario }}/smoke-mi.out
+            target/p454-timing-${{ matrix.scenario }}/failures.txt
+          retention-days: 30
+
+  p454-guard:
+    if: ${{ inputs.kind == 'guard' }}
+    name: "P454 guard ${{ matrix.scenario }} (draft, 80 paired reps, 3 process-isolated arms)"
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        scenario: [phase]
+    env:
+      OUT: target/p454-guard-${{ matrix.scenario }}
+      SCENARIO: ${{ matrix.scenario }}
+      KIND: guard
+      REPS: 80
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Record machine and dependency identity
+        run: |
+          set -euo pipefail
+          mkdir -p "$OUT/bin"
+          cargo tree -i libmimalloc-sys | tee "$OUT/libmimalloc-sys.txt"
+          {
+            echo "kind: $KIND"
+            echo "scenario: $SCENARIO"
+            echo "git HEAD: $(git rev-parse HEAD)"
+            echo "rustc: $(rustc --version)"
+            echo "kernel: $(uname -srmo)"
+            echo "cpu: $(grep -m1 'model name' /proc/cpuinfo | cut -d: -f2- | sed 's/^ *//') ($(nproc) logical cores)"
+            echo "MemTotal: $(grep -m1 MemTotal /proc/meminfo)"
+            echo "THP enabled: $(cat /sys/kernel/mm/transparent_hugepage/enabled || true)"
+            echo "THP defrag: $(cat /sys/kernel/mm/transparent_hugepage/defrag || true)"
+            echo "Cargo.lock SHA-256: $(sha256sum Cargo.lock)"
+            cat "$OUT/libmimalloc-sys.txt"
+          } | tee "$OUT/machine.txt"
+      - name: Build the three process-isolated arm binaries once
+        run: |
+          set -euo pipefail
+          CARGO_TARGET_DIR=target/p454-build cargo build --release --example p454_global_allocator_sefer --features "production internals bench-internals"
+          CARGO_TARGET_DIR=target/p454-build cargo build --release --example p454_global_allocator_sefer_rmmin1 --features "production internals bench-internals"
+          CARGO_TARGET_DIR=target/p454-build cargo build --release --example p454_global_allocator_mimalloc --features "production internals bench-internals"
+          cp target/p454-build/release/examples/p454_global_allocator_sefer "$OUT/bin/sefer"
+          cp target/p454-build/release/examples/p454_global_allocator_sefer_rmmin1 "$OUT/bin/sefer_rmmin1"
+          cp target/p454-build/release/examples/p454_global_allocator_mimalloc "$OUT/bin/mimalloc"
+          sha256sum "$OUT/bin/sefer" "$OUT/bin/sefer_rmmin1" "$OUT/bin/mimalloc" | tee "$OUT/bin.sha256"
+          git status --short > "$OUT/status.txt"
+      - name: Smoke every arm (strict JSON, fail closed; one process per launch)
+        run: |
+          set -euo pipefail
+          arms=(sefer sefer_rmmin1 mi)
+          for arm in "${arms[@]}"; do
+            case "$arm" in
+              sefer) B="$OUT/bin/sefer" ;;
+              sefer_rmmin1) B="$OUT/bin/sefer_rmmin1" ;;
+              mi) B="$OUT/bin/mimalloc" ;;
+            esac
+            "$B" "$SCENARIO" "$arm" 1 1 > "$OUT/smoke-$arm.out" 2> "$OUT/smoke-$arm.err"
+            [ "$(grep -ac '^{' "$OUT/smoke-$arm.out")" -eq 1 ] || { echo "smoke: expected 1 JSON object for $arm" >&2; exit 1; }
+            grep -a '^{' "$OUT/smoke-$arm.out" | tee -a "$OUT/smoke.jsonl" \
+              | jq -e --arg arm "$arm" --arg scenario "$SCENARIO" '
+                (.arm == $arm) and (.scenario == $scenario) and
+                (.entrypoint == "installed_global_allocator") and
+                ((.peak_rss|type)=="number") and (.peak_rss > 0) and
+                ((.ops|type)=="number") and (.ops > 0) and
+                ((.wall_ns|type)=="number") and (.wall_ns > 0)
+              ' >/dev/null
+          done
+      - name: Paired rotation (80 reps x 3 arms; one fresh process per arm/sample)
+        run: |
+          set -uo pipefail
+          arms=(sefer sefer_rmmin1 mi)
+          case "$SCENARIO" in
+            phase) si=0 ;;
+            *) echo "unknown scenario=$SCENARIO" >&2; exit 2 ;;
+          esac
+          fails=0
+          : > "$OUT/raw.jsonl"
+          : > "$OUT/failures.txt"
+          for rep in $(seq 1 "$REPS"); do
+            for k in 0 1 2; do
+              arm=${arms[$(( (rep + si + k) % 3 ))]}
+              case "$arm" in
+                sefer) B="$OUT/bin/sefer" ;;
+                sefer_rmmin1) B="$OUT/bin/sefer_rmmin1" ;;
+                mi) B="$OUT/bin/mimalloc" ;;
+              esac
+              seed=$((rep * 7 + 3))
+              if ! "$B" "$SCENARIO" "$arm" "$seed" 1 > "$OUT/one.out" 2> "$OUT/one.err"; then
+                fails=$((fails + 1))
+                echo "launch failed: rep=$rep scenario=$SCENARIO arm=$arm" | tee -a "$OUT/failures.txt"
+                head -c 1000 "$OUT/one.err" | tee -a "$OUT/failures.txt"
+                continue
+              fi
+              if [ "$(grep -ac '^{' "$OUT/one.out")" -ne 1 ]; then
+                fails=$((fails + 1))
+                echo "expected exactly 1 JSON object: rep=$rep arm=$arm" | tee -a "$OUT/failures.txt"
+                continue
+              fi
+              rec=$(grep -a '^{' "$OUT/one.out" | sed "s/^{/{\"rep\":$rep,/")
+              if printf '%s\n' "$rec" | jq -e --arg arm "$arm" --arg scenario "$SCENARIO" '
+                (.arm == $arm) and (.scenario == $scenario) and
+                (.entrypoint == "installed_global_allocator") and
+                ((.peak_rss|type)=="number") and (.peak_rss > 0) and
+                ((.ops|type)=="number") and (.ops > 0) and
+                ((.wall_ns|type)=="number") and (.wall_ns > 0) and
+                ((.process.pid|type)=="number") and (.process.pid > 0)
+              ' >/dev/null; then
+                printf '%s\n' "$rec" >> "$OUT/raw.jsonl"
+              else
+                fails=$((fails + 1))
+                echo "invalid JSON record: rep=$rep arm=$arm" | tee -a "$OUT/failures.txt"
+              fi
+            done
+            echo "kind=$KIND scenario=$SCENARIO rep=$rep records=$(wc -l < "$OUT/raw.jsonl") failures=$fails"
+          done
+          if [ "$fails" -ne 0 ]; then echo "$fails launches/records failed" >&2; exit 1; fi
+      - name: "Validate records (fail closed: grid, pid isolation, R26-4 config, R30-8 oracle)"
+        run: |
+          set -euo pipefail
+          python3 -B -I docs/perf/p454/p454_slot_tools.py validate "$OUT/raw.jsonl" "$SCENARIO" "$KIND" "$REPS" | tee "$OUT/p454_validation.txt"
+      - name: Reduce (paired intervals, owner criterion flags, dual RSS rule)
+        run: |
+          set -euo pipefail
+          python3 -B -I docs/perf/p454/p454_slot_tools.py reduce "$OUT/raw.jsonl" "$SCENARIO" "$KIND" "$REPS" > "$OUT/p454_summary.md"
+          cat "$OUT/p454_summary.md" >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload raw evidence (always)
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: p454-guard-${{ matrix.scenario }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            target/p454-guard-${{ matrix.scenario }}/raw.jsonl
+            target/p454-guard-${{ matrix.scenario }}/p454_summary.md
+            target/p454-guard-${{ matrix.scenario }}/p454_validation.txt
+            target/p454-guard-${{ matrix.scenario }}/machine.txt
+            target/p454-guard-${{ matrix.scenario }}/libmimalloc-sys.txt
+            target/p454-guard-${{ matrix.scenario }}/bin.sha256
+            target/p454-guard-${{ matrix.scenario }}/bin/sefer
+            target/p454-guard-${{ matrix.scenario }}/bin/sefer_rmmin1
+            target/p454-guard-${{ matrix.scenario }}/bin/mimalloc
+            target/p454-guard-${{ matrix.scenario }}/status.txt
+            target/p454-guard-${{ matrix.scenario }}/smoke.jsonl
+            target/p454-guard-${{ matrix.scenario }}/smoke-sefer.out
+            target/p454-guard-${{ matrix.scenario }}/smoke-sefer_rmmin1.out
+            target/p454-guard-${{ matrix.scenario }}/smoke-mi.out
+            target/p454-guard-${{ matrix.scenario }}/failures.txt
+          retention-days: 30
