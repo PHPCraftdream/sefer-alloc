@@ -29,6 +29,12 @@ rustdoc-args = ["--cfg", "docsrs"]
 # unconditionally on the dependency, matching the root's `alloc-core`
 # wiring (`dep:aligned-vmem`, `aligned-vmem/lazy-commit`).
 alloc-decommit = []
+# Task #427 (P481): empty toggle mirroring the root's `large-dense-levers`
+# (forwarded weakly via `sefer-platform?/large-dense-levers`). Gates only the
+# dead-code attr on `Segment::try_populate_write`, whose sole consumer is the
+# opt-in fresh-Large prefault path in sefer-alloc-core. Default OFF and NOT
+# in `production`.
+large-dense-levers = []
 numa-aware = []
 exact-span-large = []
 large-reserved-capacity = ["aligned-vmem/lazy-commit"]
