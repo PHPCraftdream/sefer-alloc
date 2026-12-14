@@ -70,7 +70,8 @@ fn release_cached_on_drop(cached: CachedLarge) {
     // terminal, and must never be followed by an OS release.
     {
         // SAFETY: `base` is a canonical registered root obtained under the allocator's table/route ownership protocol; the caller keeps the mapping live for every use of the returned metadata view (`SegmentMeta::new` # Safety).
-        let meta = unsafe { crate::alloc_core::segment_header::SegmentMeta::new(cached.base) };
+        let meta =
+            unsafe { crate::alloc_core::segment_header::SegmentMeta::new(cached.base.as_ptr()) };
         let generation = large_generation(meta.terminal_snapshot().large_state);
         if !LargeReservationState::new(meta.large_state_atomic()).release_cached(generation) {
             fatal(b"lifecycle: cached release failed\n");
@@ -78,8 +79,10 @@ fn release_cached_on_drop(cached: CachedLarge) {
     }
     release_large_mapping(
         // SAFETY: `base` is the aligned base of a live segment with an initialized header; the read follows the owner-only `thp_charge` field discipline.
-        unsafe { crate::alloc_core::segment_header::SegmentHeader::thp_charge_at(cached.base) },
-        cached.reservation,
+        unsafe {
+            crate::alloc_core::segment_header::SegmentHeader::thp_charge_at(cached.base.as_ptr())
+        },
+        cached.reservation(),
         cached.reservation_len,
     );
 }

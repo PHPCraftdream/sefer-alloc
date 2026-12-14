@@ -31,18 +31,17 @@ use crate::alloc_core::policy::large_thp_runtime::ReservationOrigin;
 use crate::alloc_core::segment_header::SegmentHeader;
 use crate::alloc_core::segment_header::{BlockKind, SegmentKind};
 use crate::alloc_core::size_classes::AllocKind;
+#[cfg(feature = "alloc-decommit")]
+use core::ptr::NonNull;
 
 impl AllocCore {
     /// Address-only read-only identity resolution; no cache or metadata write.
-    // R6-T16: consumers are the fastbin magazine/free debug-assert paths and
-    // the `alloc-global ∧ internals` diag accessors — nothing else.
+    // R6-T16: consumers are the fastbin magazine/free debug-assert paths and the `alloc-global ∧ internals` diag accessors — nothing else.
     #[cfg(any(
         feature = "fastbin",
         all(feature = "alloc-global", feature = "internals")
     ))]
-    // P2.2 cross-crate exposure: the root `sefer-alloc` crate's fastbin
-    // debug-assert paths and `internals` diag queries reach this through the
-    // `sefer_alloc_core::alloc_core::AllocCore` re-export.
+    // P2.2 cross-crate exposure: the root `sefer-alloc` crate's fastbin debug-assert paths and `internals` diag queries reach this through the `sefer_alloc_core::alloc_core::AllocCore` re-export.
     #[doc(hidden)]
     #[inline]
     pub fn canonical_root_for(&self, ptr: *mut u8) -> Option<*mut u8> {
@@ -461,7 +460,6 @@ impl AllocCore {
         // Large/huge: the segment is being freed. The full header read
         // here is on the cold Large path (one allocation per segment,
         // rare), so the dependent-load cost does not matter.
-        //
         // OPT-E (alloc-decommit): if the segment is small enough to
         // cache AND a free slot exists, decommit its payload pages and
         // deposit it into the large_cache so the next alloc_large of a
@@ -650,9 +648,10 @@ impl AllocCore {
                 self.large_cache_slot_set(
                     slot_idx,
                     CachedLarge {
-                        reservation: stale.reservation,
+                        base: NonNull::new(base)
+                            .unwrap_or_else(|| fatal(b"mem_impl: cached base null\n")),
+                        reservation_back: base.addr() - stale.reservation.addr(),
                         reservation_len: stale.reservation_len,
-                        base,
                         usable_size,
                         reserved_capacity,
                         seq,
@@ -920,7 +919,6 @@ impl AllocCore {
         }
         // In-place fast paths did not apply: alloc a fresh block, copy the
         // preserved prefix, and free the old block.
-        //
         // R2-1 (soundness, defence-in-depth under the `unsafe fn` contract /
         // R6-MS-1/2): the move leg copies `min(old_layout.size(), new_size)`
         // bytes OUT of `ptr`, but `contains_base(base)` proved only that the

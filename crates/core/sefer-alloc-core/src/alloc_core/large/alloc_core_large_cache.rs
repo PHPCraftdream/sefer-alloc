@@ -10,6 +10,7 @@
 use super::large_cache_extended;
 #[cfg(feature = "large-cache-extended")]
 use crate::alloc_core::alloc_core::LARGE_CACHE_OCC_WORDS;
+use crate::alloc_core::alloc_core::LARGE_CACHE_SIZE_FACTOR;
 use crate::alloc_core::alloc_core::{AllocCore, CachedLarge, LARGE_CACHE_SLOTS};
 #[cfg(all(feature = "alloc-decommit", feature = "bench-internals"))]
 use crate::alloc_core::alloc_core::{FORCE_DECAY_CLOCK_READ, MAYBE_DECAY_GUARD_PASSED};
@@ -88,6 +89,63 @@ impl Iterator for OccupiedSlots {
 }
 
 impl AllocCore {
+    /// Task #427 (P481): the historical G11 best-fit scan of the Large cache
+    /// (`alloc_core_large.rs`'s `alloc_large` cache arm), moved here VERBATIM
+    /// as a structure-limit split (that file sat at its 1000-line cap).
+    /// `#[inline]` so the feature-off production build keeps the loop bodies
+    /// inline at the single call site, as before the split. Compatibility:
+    /// `usable_size >= usable` (big enough) AND `usable_size <= usable *
+    /// LARGE_CACHE_SIZE_FACTOR` (not wastefully large); selection: the
+    /// SMALLEST `usable_size`, ties to the FIRST (lowest-index) slot — the
+    /// historical first-slot tie-break, preserved exactly.
+    #[cfg(feature = "alloc-decommit")]
+    #[inline]
+    pub(in crate::alloc_core) fn large_cache_best_fit(&self, usable: usize) -> Option<usize> {
+        let mut hit_idx: Option<usize> = None;
+        let mut best_usable: usize = usize::MAX;
+        // P1-3 (#1985): iterate only OCCUPIED slots via the R32-12
+        // occupancy bitmask (same invariant `large_cache_find_free_slot`
+        // relies on) instead of an `Option` discriminant load per slot
+        // across `large_cache_scan_bound()`.
+        #[cfg(not(feature = "large-cache-extended"))]
+        {
+            // The pre-J14 loop, unchanged: the production build keeps its code.
+            let mut occupied = self.large_cache_occupied_within_bound();
+            while occupied != 0 {
+                let i = occupied.trailing_zeros() as usize;
+                occupied &= occupied - 1; // clear the lowest set bit
+                if let Some(slot) = self.large_cache_slot_get(i) {
+                    if slot.usable_size >= usable
+                        && slot.usable_size <= usable.saturating_mul(LARGE_CACHE_SIZE_FACTOR)
+                        && slot.usable_size < best_usable
+                    {
+                        best_usable = slot.usable_size;
+                        hit_idx = Some(i);
+                    }
+                }
+            }
+        }
+        #[cfg(feature = "large-cache-extended")]
+        for i in self.large_cache_occupied_slots() {
+            if let Some(slot) = self.large_cache_slot_get(i) {
+                if slot.usable_size >= usable
+                    && slot.usable_size <= usable.saturating_mul(LARGE_CACHE_SIZE_FACTOR)
+                    && slot.usable_size < best_usable
+                {
+                    best_usable = slot.usable_size;
+                    hit_idx = Some(i);
+                    // J14: an exact fit cannot be beaten and the scan is
+                    // lowest-index first, so stopping keeps the result.
+                    #[cfg(feature = "large-cache-adaptive")]
+                    if best_usable == usable {
+                        break;
+                    }
+                }
+            }
+        }
+        hit_idx
+    }
+
     /// Total addressable slots in the combined base+extension index space:
     /// `LARGE_CACHE_SLOTS` (8) when the extension is not materialised (or
     /// the feature is off), `LARGE_CACHE_SLOTS + LARGE_CACHE_EXTENDED_SLOTS`
