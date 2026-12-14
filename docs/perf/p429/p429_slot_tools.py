@@ -229,7 +229,6 @@ def _neg_int(v, what: str, field: str) -> int:
 
 # --- Slot-label record loading ---------------------------------------------
 
-
 def parse_judge_stdout(text: str, what: str) -> dict:
     """Parse judge stdout where RESULT lines PRECEDE the single JSON line.
 
@@ -392,7 +391,6 @@ def load_clean_record(path: str, scenario: str, label: str, rep: int,
 
 # --- Activation contract validation ----------------------------------------
 
-
 def _config_map(obj, what: str, field: str) -> dict:
     if not isinstance(obj, dict):
         raise Fail(f"{what}: p429_activation.{field} must be an object, "
@@ -543,7 +541,6 @@ def activation_check(rec: dict, label: str, scenario: str,
 
 # --- Window contract validation --------------------------------------------
 
-
 def windows_check(rec: dict, scenario: str, what: str) -> dict:
     """Validate `p429_windows` exact shape/types; FAIL CLOSED.
 
@@ -614,7 +611,6 @@ def windows_check(rec: dict, scenario: str, what: str) -> dict:
 
 
 # --- Rotation journals (true rotation, modeled after P428) -----------------
-
 
 def _read_rotation(outdir: str, fname: str, reps: int,
                    what: str) -> dict[str, list[str]]:
@@ -810,7 +806,11 @@ def reduce_clean(outdir: str, scenario: str) -> dict:
     parity / sparse-harm fields are reported SEPARATELY from activation:
     the activation qualification is capped at ACTIVATION_CEILING and
     `activation_go` is ALWAYS false (BLOCKING populate-bytes limitation,
-    design §5.1).
+    design §5.1). `usable_for_decision` reports suitability of the wall-clock
+    evidence: it requires a valid OFF control and no unsupported prefault
+    family. The populate-bytes blocker blocks activation_go only, not this
+    wall-clock evidence suitability. OFF-invalid and unsupported-prefault
+    verdicts are UNKNOWN and named in `unusable_reasons`.
     """
     _read_rotation(outdir, "clean_order.txt", CLEAN_REPS, "clean")
     off = []
@@ -867,6 +867,7 @@ def reduce_clean(outdir: str, scenario: str) -> dict:
     # reported as GO for activation (see design §5.1).
     summary["activation_qualification"] = actq
     summary["activation_go"] = False
+    summary["activation_go_blockers"] = [POPULATE_BYTES_BLOCKER]
     summary["blockers"].append(POPULATE_BYTES_BLOCKER)
     if fams["sefer_prefault"]["prefault"] == "unknown_unsupported_kernel":
         summary["families"]["sefer_prefault"]["verdict_5pct"] = "unknown"
@@ -885,6 +886,8 @@ def reduce_clean(outdir: str, scenario: str) -> dict:
         for fam in summary["families"].values():
             fam["verdict_5pct"] = "unknown"
         summary["blockers"].append("OFF control CI outside [0.98, 1.02]")
+    # An unsupported prefault ON arm is an activation uncertainty and also
+    # makes the corresponding wall-clock family unsuitable for a decision.
     # Median peak RSS memory rule (bytes -> MiB once) vs OFF.
     on_med = {}
     off_med = None
@@ -902,7 +905,10 @@ def reduce_clean(outdir: str, scenario: str) -> dict:
                                "blocks_recommendation":
                                    rss_rule_blocked(m, off_med)}
                          for lab, m in on_med.items()}
-    summary["usable_for_decision"] = True
+    unusable_reasons = [reason for reason in summary["blockers"]
+                        if reason != POPULATE_BYTES_BLOCKER]
+    summary["usable_for_decision"] = not unusable_reasons
+    summary["unusable_reasons"] = unusable_reasons
     return summary
 
 
