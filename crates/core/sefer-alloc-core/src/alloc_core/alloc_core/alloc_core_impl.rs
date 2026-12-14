@@ -257,6 +257,21 @@ pub(in crate::alloc_core) struct CachedLarge {
     /// `docs/checkpoints` history). This field restores a correct FIFO
     /// ordering independent of slot count.
     pub(in crate::alloc_core) seq: u64,
+    /// Task #427 (P481, Handle B `prefer_used_large_prefix`): the requested
+    /// payload size of the allocation this cache reservation LAST served —
+    /// the dense-placement history used by the ON tie-break. Written at
+    /// deposit time from the request that ends the residency and read only
+    /// by `alloc_large`'s equal-`usable_size` tie-break while the
+    /// process-level handle is ON. The history BELONGS to this cache entry:
+    /// a hit removes the slot (the entry leaves the cache with its history),
+    /// and releasing the OS reservation destroys it, so every new cache
+    /// residency starts from that residency's own request. It is ONLY a
+    /// dense-placement hint: never a guarantee that the recorded prefix is
+    /// touched, resident, or zero. Field exists only under
+    /// `feature = "large-dense-levers"`; without the feature the struct is
+    /// 48 bytes, packed so `Option` niches off `base`.
+    #[cfg(feature = "large-dense-levers")]
+    pub(in crate::alloc_core) payload_prefix: u64,
 }
 
 #[cfg(feature = "alloc-decommit")]

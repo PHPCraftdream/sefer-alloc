@@ -723,21 +723,24 @@ test('CLI --json: counts match today\'s pinned values and structure holds', () =
   // six p419_carve_* files) bring the merged total to 546 + 7 = 553.
   // Task #410 adds one root test target (tests/p461_flush_ablation.rs) = 554.
   // Card 302 (task #423 test work) adds one root test target
-  // (tests/p302_positive_rescue_retry.rs) = 555.
-  assert.equal(c.targets, 555);
+  // (tests/p302_positive_rescue_retry.rs) = 555; task #427 (P481) adds four
+  // more (p481_dense_defaults_off, p481_prefault_fresh_large,
+  // p481_prefer_used_large_prefix, p481_dense_config_first_wins) = 559.
+  assert.equal(c.targets, 559);
   assert.equal(c.targetsTestFalse, 11);
-  // declaredExplicit: main's 30 + the seven carve-first test targets, each
-  // declared with an explicit [[test]] section = 37.
-  assert.equal(c.declaredExplicit, 37);
+  // declaredExplicit: main's 30 + the seven carve-first test targets + the
+  // four P481 test targets, each declared with an explicit [[test]] section
+  // = 41.
+  assert.equal(c.declaredExplicit, 41);
   assert.equal(c.harnessFalse, 13);
   // file_level_cfg: main's 493 (its prior 491 + 2 from PRs 497/498) + the
   // seven carve-first test files, each with a pre-item #![cfg(...)
   // (p388_carve_first_flag.rs:1 and each p419_carve_*.rs) = 500.
   // Task #410: p461_flush_ablation.rs carries a pre-item #![cfg(...)] = 501.
-  // Card 302 (task #423 test work): p302_positive_rescue_retry.rs carries a
-  // pre-item #![cfg(all(carve-first, internals, bench-internals, not(miri)))]
-  // = 502.
-  assert.equal(c.file_level_cfg, 502);
+  // Card 302 (task #423): p302_positive_rescue_retry.rs carries a pre-item
+  // #![cfg(...)] = 502; task #427: each of the four P481 test files carries a
+  // pre-item #![cfg(...)] = 506.
+  assert.equal(c.file_level_cfg, 506);
   assert.equal(c.global_allocator, 63);
   // first_config_wins: main's 95 (its prior 93 + 4 from PRs 497/498); the
   // carve-first tests mention

@@ -133,8 +133,17 @@ mod sidecar_test_hooks;
 mod mem;
 #[cfg(all(feature = "alloc-decommit", not(feature = "numa-aware")))]
 pub(crate) use mem::advise_fresh_large;
+// Task #427 (P481, Handle A, correction): the prefault seam lives in its own
+// module under `mem::large_control` and is called from the fresh-reservation
+// path AFTER `advise_fresh_large(...)`, while the `Segment` is alive.
 #[cfg(all(feature = "alloc-decommit", not(feature = "numa-aware")))]
 pub(crate) use mem::observe_large_control;
+#[cfg(all(
+    feature = "alloc-decommit",
+    not(feature = "numa-aware"),
+    feature = "large-dense-levers"
+))]
+pub(crate) use mem::prefault_fresh_large;
 pub(crate) use mem::release_large_mapping;
 // R6-T16: consumed by the fastbin-gated own-free/realloc paths and the
 // `medium-classes` promotion path via the `alloc_core::OwnedBlock` re-export.

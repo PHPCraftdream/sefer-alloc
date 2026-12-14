@@ -337,9 +337,17 @@ impl AllocCore {
             // fit. Keeps the tightest span for this request and leaves larger
             // spans for larger future requests — less RSS waste than first-fit.
             //
-            // Task #427: the G11 best-fit scan moved into `large_cache_best_fit`
-            // in `alloc_core_large_cache.rs` (structure-limit split of this file).
+            // Task #427 (P481): the scan moved into `large_cache_best_fit` /
+            // `large_cache_dense_best_fit` in `alloc_core_large_cache.rs`
+            // (structure-limit split); OFF twin `#[inline]`; `hit_prefix`
+            // is `Some(deviated)` only while the ON selector is active.
+            #[cfg(feature = "large-dense-levers")]
+            let (hit_idx, hit_prefix) = self.large_cache_dense_best_fit(usable);
+            #[cfg(not(feature = "large-dense-levers"))]
             let hit_idx = self.large_cache_best_fit(usable);
+            // Feature on, bench-internals off: no consumer; silence.
+            #[cfg(all(feature = "large-dense-levers", not(feature = "bench-internals")))]
+            let _ = hit_prefix;
             if let Some(idx) = hit_idx {
                 let slot = self.large_cache_slot_take(idx);
                 // SAFETY: `slot.base.as_ptr()` is the owner's live Large header root.
@@ -463,6 +471,15 @@ impl AllocCore {
                 #[cfg(all(feature = "alloc-decommit", feature = "bench-internals"))]
                 crate::alloc_core::alloc_core::counters::P381_LARGE_CACHE_HITS
                     .fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+                // P481 Handle B: hit counted ONLY for the ON selector.
+                #[cfg(all(
+                    feature = "alloc-decommit",
+                    feature = "large-dense-levers",
+                    feature = "bench-internals"
+                ))]
+                if let Some(deviated) = hit_prefix {
+                    crate::alloc_core::large_dense_flags::note_prefix_hit(deviated);
+                }
                 // Store the registry-derived segment id after registration;
                 // the header and legacy magic were established beforehand.
                 let segment_id_off = core::mem::offset_of!(SegmentHeader, segment_id);
@@ -711,6 +728,26 @@ impl AllocCore {
                 );
                 #[cfg(not(all(feature = "alloc-decommit", not(feature = "numa-aware"))))]
                 let (thp_charge, thp_observation) = (0usize, 0u64);
+                // Task #427 (P481, Handle A): opt-in `MADV_POPULATE_WRITE`
+                // prefault of exactly the full base pages inside the requested
+                // payload — ONLY fresh ordinary `Alloc`-origin reservations,
+                // AFTER the THP advice, `Segment` alive; empty range skips
+                // uncounted; refusals silently absorbed. Gate: the THP arm's
+                // own gate + `large-dense-levers`.
+                #[cfg(all(
+                    feature = "alloc-decommit",
+                    not(feature = "numa-aware"),
+                    feature = "large-dense-levers"
+                ))]
+                if origin == ReservationOrigin::Alloc
+                    && crate::alloc_core::large_dense_flags::prefault_fresh_large_enabled()
+                {
+                    crate::alloc_core::alloc_core::prefault_fresh_large(
+                        &segment,
+                        size,
+                        hdr_aligned + size,
+                    );
+                }
                 core::mem::forget(segment);
                 (
                     b,
@@ -938,6 +975,9 @@ impl AllocCore {
                         usable_size,
                         reserved_capacity,
                         seq,
+                        // P481 Handle B dense history (`payload_prefix`).
+                        #[cfg(feature = "large-dense-levers")]
+                        payload_prefix: hdr.large_size as u64,
                     },
                 );
                 self.large_cache_used_bytes += usable_size;

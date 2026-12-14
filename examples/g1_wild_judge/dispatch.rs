@@ -8,6 +8,8 @@ use super::arm;
 use super::arm::Arm;
 #[cfg(feature = "carve-first")]
 use super::arm::{SEFER_CARVE0, SEFER_CARVE1};
+#[cfg(feature = "large-dense-levers")]
+use super::arm::{SEFER_PREFAULT, SEFER_PREFER_PREFIX};
 #[cfg(all(
     feature = "internals",
     feature = "alloc-decommit",
@@ -79,6 +81,14 @@ pub(super) fn a_alloc(arm: Arm, size: usize) -> *mut u8 {
             #[cfg(not(feature = "carve-first"))]
             Arm::SeferCarve0 | Arm::SeferCarve1 => {
                 unreachable!("carve-first arm rejected before workload")
+            }
+            #[cfg(feature = "large-dense-levers")]
+            Arm::SeferPrefault => SEFER_PREFAULT.alloc(l),
+            #[cfg(feature = "large-dense-levers")]
+            Arm::SeferPreferPrefix => SEFER_PREFER_PREFIX.alloc(l),
+            #[cfg(not(feature = "large-dense-levers"))]
+            Arm::SeferPrefault | Arm::SeferPreferPrefix => {
+                unreachable!("P429 lever arm rejected before workload")
             }
             #[cfg(all(
                 feature = "internals",
@@ -180,6 +190,14 @@ pub(super) fn a_dealloc(arm: Arm, p: *mut u8, size: usize) {
             Arm::SeferCarve0 | Arm::SeferCarve1 => {
                 unreachable!("carve-first arm rejected before workload")
             }
+            #[cfg(feature = "large-dense-levers")]
+            Arm::SeferPrefault => SEFER_PREFAULT.dealloc(p, l),
+            #[cfg(feature = "large-dense-levers")]
+            Arm::SeferPreferPrefix => SEFER_PREFER_PREFIX.dealloc(p, l),
+            #[cfg(not(feature = "large-dense-levers"))]
+            Arm::SeferPrefault | Arm::SeferPreferPrefix => {
+                unreachable!("P429 lever arm rejected before workload")
+            }
             #[cfg(all(
                 feature = "internals",
                 feature = "alloc-decommit",
@@ -279,6 +297,14 @@ pub(super) fn a_realloc(arm: Arm, p: *mut u8, old: usize, new: usize) -> *mut u8
             #[cfg(not(feature = "carve-first"))]
             Arm::SeferCarve0 | Arm::SeferCarve1 => {
                 unreachable!("carve-first arm rejected before workload")
+            }
+            #[cfg(feature = "large-dense-levers")]
+            Arm::SeferPrefault => SEFER_PREFAULT.realloc(p, l, new),
+            #[cfg(feature = "large-dense-levers")]
+            Arm::SeferPreferPrefix => SEFER_PREFER_PREFIX.realloc(p, l, new),
+            #[cfg(not(feature = "large-dense-levers"))]
+            Arm::SeferPrefault | Arm::SeferPreferPrefix => {
+                unreachable!("P429 lever arm rejected before workload")
             }
             #[cfg(all(
                 feature = "internals",
