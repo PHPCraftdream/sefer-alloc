@@ -610,6 +610,23 @@ def family_lines(res: dict, key: str, note: str, outliers: bool = True) -> list[
         out += outlier_report(st)
     return out
 
+def window_split_lines(res: dict) -> list[str]:
+    scen = res["scenario"]
+    out = ["### Window-split descriptive families (amendment fields full_window_ns / sample_ns / free_only_ns"
+           + (", shuffle_ns" if scen == "growmix" else "") + "; paired across the same label pairs; NO threshold)", ""]
+    for s in SERIES:
+        for label in ("ON/mi", "OFF/mi", "OFF_control/OFF", "ON/OFF"):
+            for fld in WIN_FIELDS:
+                out += family_lines(res, f"{s} {fld} {label}",
+                                    f"{s} {fld} {label} (descriptive; no threshold)")
+        if scen == "growmix":
+            for label2 in ("ON/mi", "OFF/mi", "OFF_control/OFF", "ON/OFF"):
+                out += family_lines(res, f"{s} shuffle_ns {label2}",
+                                    f"{s} shuffle_ns {label2} (growmix only; "
+                                    "null for grow64; descriptive; no threshold)")
+    out.append("")
+    return out
+
 def job_section(res: dict, man: dict, binaries: list[dict]) -> list[str]:
     scen = res["scenario"]
     out: list[str] = []
@@ -665,19 +682,7 @@ def job_section(res: dict, man: dict, binaries: list[dict]) -> list[str]:
                            "eliminated-work claim"))
             out.append("")
 
-    out += ["### Window-split descriptive families (amendment fields full_window_ns / sample_ns / free_only_ns"
-            + (", shuffle_ns" if scen == "growmix" else "") + "; paired across the same label pairs; NO threshold)", ""]
-    for s in SERIES:
-        for label in ("ON/mi", "OFF/mi", "OFF_control/OFF", "ON/OFF"):
-            for fld in WIN_FIELDS:
-                out += family_lines(res, f"{s} {fld} {label}",
-                                    f"{s} {fld} {label} (descriptive; no threshold)")
-            if scen == "growmix":
-                for label2 in ("ON/mi", "OFF/mi", "OFF_control/OFF", "ON/OFF"):
-                    out += family_lines(res, f"{s} shuffle_ns {label2}",
-                                        f"{s} shuffle_ns {label2} (growmix only; "
-                                        "null for grow64; descriptive; no threshold)")
-    out.append("")
+    out += window_split_lines(res)
 
     out += ["### Per-arm window-split medians (ns; median over the 20 reps per label, computed from the reducer-returned raw records; descriptive, NO threshold)", ""]
     for arm, fld, med in arm_split_medians(res):
@@ -964,6 +969,31 @@ def main(argv: list[str] | None = None) -> int:
             if first != second:
                 fail("splice_block selftest failed: second splice changed the report")
             print("OK: splice_block idempotence selftest passed")
+        # window-split descriptive block shuffles: growmix must emit each
+        # shuffle group signature exactly once (four label pairs per series),
+        # grow64 none (regression for shuffle block inside the label loop).
+        labels = ("ON/mi", "OFF/mi", "OFF_control/OFF", "ON/OFF")
+        for scen in SCENARIOS:
+            fam = {}
+            def add_fam(label):
+                fam[label] = paired_stats([1.0] * REPS, [1.0] * REPS, label)
+            for s in SERIES:
+                for label in labels:
+                    for fld in WIN_FIELDS:
+                        add_fam(f"{s} {fld} {label}")
+                if scen == "growmix":
+                    for label in labels:
+                        add_fam(f"{s} shuffle_ns {label}")
+            block = "\n".join(window_split_lines({"scenario": scen, "fam": fam}))
+            for s in SERIES:
+                for label in labels:
+                    sig = f"family {s} shuffle_ns {label} ("
+                    n = sum(1 for ln in block.splitlines() if ln.startswith(sig))
+                    want = 1 if scen == "growmix" else 0
+                    if n != want:
+                        fail(f"window-split block selftest: {scen} {sig!r} "
+                             f"appeared {n} times, expected {want}")
+            print(f"OK: window-split shuffle-once selftest passed ({scen})")
         return 0
 
     present = sorted(d for d in os.listdir(RESULTS_DIR)
