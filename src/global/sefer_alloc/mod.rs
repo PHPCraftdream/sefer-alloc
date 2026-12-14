@@ -219,7 +219,10 @@
 mod batch;
 mod core;
 // Task #388 (P336): the additive public `SeferConfig` wrapper.
-#[cfg(feature = "carve-first")]
+// The additive public config wrappers: task #388's `SeferConfig`
+// (`carve-first`) and task #427's `SeferDenseConfig` (`large-dense-levers`).
+// The module is ungated (each type inside carries its own feature cfg), so
+// `src/global/sefer_alloc` stays within its 7-entry structure limit.
 #[path = "sefer_config.rs"]
 mod config;
 mod diag;
@@ -232,3 +235,6 @@ mod realloc_diag;
 #[cfg(feature = "carve-first")]
 pub use config::SeferConfig;
 pub use core::SeferAlloc;
+// Task #427 (P481): the additive public dense-handle config wrapper.
+#[cfg(feature = "large-dense-levers")]
+pub use config::SeferDenseConfig;

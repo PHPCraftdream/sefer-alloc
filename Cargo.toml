@@ -522,6 +522,22 @@ misuse-checks = ["sefer-segment?/misuse-checks", "sefer-alloc-core?/misuse-check
 # per-thread magazine cache the refilled chunks feed). Forwards weakly to the
 # moved modules' leaf features, per the established `?/` convention.
 carve-first = ["alloc-global", "alloc-decommit", "fastbin", "sefer-alloc-core?/carve-first", "sefer-registry?/carve-first"]
+# Task #427 (P481): the two default-off Large-cache dense-placement handles,
+# `prefault_fresh_large` (Handle A) and `prefer_used_large_prefix`
+# (Handle B), plus their additive `SeferDenseConfig` /
+# `SeferAlloc::with_dense_config` constructor. Default OFF and NOT part of
+# `production`. With this feature off every gated path (the prefault call
+# site, the cache tie-break arms, the flag module, the config type) is
+# cfg-excluded — a source observation, not a measured zero-effect proof.
+# Requires the production-like Large-cache runtime substrate:
+# `alloc-global` (the GlobalAlloc face + registry) and `alloc-decommit`
+# (the Large cache the handles act on). Forwards weakly to the moved
+# modules' leaf feature, per the established `?/` convention (including
+# `sefer-platform?/large-dense-levers`, whose empty toggle gates the
+# dead-code attr on `Segment::try_populate_write`). The
+# bench-internals diagnostics (`P481_*` counters) additionally need
+# `bench-internals`, mirroring the carve-first counter gating.
+large-dense-levers = ["alloc-global", "alloc-decommit", "sefer-alloc-core?/large-dense-levers", "sefer-registry?/large-dense-levers", "sefer-platform?/large-dense-levers"]
 production = ["alloc-global", "alloc-xthread", "alloc-decommit", "fastbin", "alloc-segment-directory", "primordial-lazy-commit", "large-cache-adaptive", "small-pool-adaptive"]
 
 # R34-3 (task #522, release-stabilization audit finding B1): a REAL semver
@@ -3033,6 +3049,26 @@ required-features = ["production"]
 name = "p388_carve_first_flag"
 path = "tests/p388_carve_first_flag.rs"
 required-features = ["carve-first", "internals", "bench-internals"]
+
+[[test]]
+name = "p481_dense_defaults_off"
+path = "tests/p481_dense_defaults_off.rs"
+required-features = ["large-dense-levers", "internals", "bench-internals"]
+
+[[test]]
+name = "p481_prefault_fresh_large"
+path = "tests/p481_prefault_fresh_large.rs"
+required-features = ["large-dense-levers", "internals", "bench-internals"]
+
+[[test]]
+name = "p481_prefer_used_large_prefix"
+path = "tests/p481_prefer_used_large_prefix.rs"
+required-features = ["large-dense-levers", "internals", "bench-internals"]
+
+[[test]]
+name = "p481_dense_config_first_wins"
+path = "tests/p481_dense_config_first_wins.rs"
+required-features = ["large-dense-levers", "internals", "bench-internals"]
 
 [[test]]
 name = "p419_carve_config"

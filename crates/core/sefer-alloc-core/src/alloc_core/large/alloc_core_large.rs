@@ -22,8 +22,6 @@ use crate::alloc_core::segment_header::{align_up, SegmentHeader, SegmentKind, Se
 use crate::alloc_core::alloc_core::advise_fresh_large;
 use crate::alloc_core::alloc_core::release_large_mapping;
 use crate::alloc_core::alloc_core::AllocCore;
-#[cfg(feature = "alloc-decommit")]
-use crate::alloc_core::alloc_core::LARGE_CACHE_SIZE_FACTOR;
 #[cfg(all(
     feature = "alloc-decommit",
     feature = "alloc-xthread",
@@ -33,11 +31,8 @@ use crate::alloc_core::config::policy::large_thp_runtime::ThpRuntime;
 use crate::alloc_core::policy::large_thp_runtime::ReservationOrigin;
 #[cfg(feature = "internals")]
 use core::sync::atomic::Ordering;
-// R1-08: `CachedLarge` is constructed only inside `reclaim_large_segment`,
-// which is itself `#[cfg(feature = "alloc-xthread")]` — narrower than the
-// `alloc-decommit` gate `LARGE_CACHE_SIZE_FACTOR` above needs, so it must
-// carry its own, tighter `cfg` or a build with `alloc-decommit` but no
-// `alloc-xthread` warns `unused_imports`.
+// R1-08: `CachedLarge` is constructed only in `reclaim_large_segment` (`#[cfg(feature = "alloc-xthread")]`, narrower than the `alloc-decommit` arm needs), so this import must carry its own tighter cfg or such builds warn `unused_imports`.
+// (Task #427 moved the G11 best-fit scan to `alloc_core_large_cache.rs`; `LARGE_CACHE_SIZE_FACTOR` is no longer imported here.)
 #[cfg(all(feature = "alloc-decommit", feature = "alloc-xthread"))]
 use crate::alloc_core::alloc_core::CachedLarge;
 
@@ -341,52 +336,22 @@ impl AllocCore {
             // above) and take the SMALLEST `usable_size` instead of the first
             // fit. Keeps the tightest span for this request and leaves larger
             // spans for larger future requests — less RSS waste than first-fit.
-            let mut hit_idx: Option<usize> = None;
-            let mut best_usable: usize = usize::MAX;
-            // P1-3 (#1985): iterate only OCCUPIED slots via the R32-12
-            // occupancy bitmask (same invariant `large_cache_find_free_slot`
-            // relies on) instead of an `Option` discriminant load per slot
-            // across `large_cache_scan_bound()`.
-            #[cfg(not(feature = "large-cache-extended"))]
-            {
-                // The pre-J14 loop, unchanged: the production build keeps its code.
-                let mut occupied = self.large_cache_occupied_within_bound();
-                while occupied != 0 {
-                    let i = occupied.trailing_zeros() as usize;
-                    occupied &= occupied - 1; // clear the lowest set bit
-                    if let Some(slot) = self.large_cache_slot_get(i) {
-                        if slot.usable_size >= usable
-                            && slot.usable_size <= usable.saturating_mul(LARGE_CACHE_SIZE_FACTOR)
-                            && slot.usable_size < best_usable
-                        {
-                            best_usable = slot.usable_size;
-                            hit_idx = Some(i);
-                        }
-                    }
-                }
-            }
-            #[cfg(feature = "large-cache-extended")]
-            for i in self.large_cache_occupied_slots() {
-                if let Some(slot) = self.large_cache_slot_get(i) {
-                    if slot.usable_size >= usable
-                        && slot.usable_size <= usable.saturating_mul(LARGE_CACHE_SIZE_FACTOR)
-                        && slot.usable_size < best_usable
-                    {
-                        best_usable = slot.usable_size;
-                        hit_idx = Some(i);
-                        // J14: an exact fit cannot be beaten and the scan is
-                        // lowest-index first, so stopping keeps the result.
-                        #[cfg(feature = "large-cache-adaptive")]
-                        if best_usable == usable {
-                            break;
-                        }
-                    }
-                }
-            }
+            //
+            // Task #427 (P481): the scan moved into `large_cache_best_fit` /
+            // `large_cache_dense_best_fit` in `alloc_core_large_cache.rs`
+            // (structure-limit split); OFF twin `#[inline]`; `hit_prefix`
+            // is `Some(deviated)` only while the ON selector is active.
+            #[cfg(feature = "large-dense-levers")]
+            let (hit_idx, hit_prefix) = self.large_cache_dense_best_fit(usable);
+            #[cfg(not(feature = "large-dense-levers"))]
+            let hit_idx = self.large_cache_best_fit(usable);
+            // Feature on, bench-internals off: no consumer; silence.
+            #[cfg(all(feature = "large-dense-levers", not(feature = "bench-internals")))]
+            let _ = hit_prefix;
             if let Some(idx) = hit_idx {
                 let slot = self.large_cache_slot_take(idx);
-                // SAFETY: `slot.base` is the owner's live Large header root.
-                let terminal_meta = unsafe { SegmentMeta::new(slot.base) };
+                // SAFETY: `slot.base.as_ptr()` is the owner's live Large header root.
+                let terminal_meta = unsafe { SegmentMeta::new(slot.base.as_ptr()) };
                 let generation = match terminal_meta.begin_large_reuse() {
                     Some(generation) => generation,
                     None => {
@@ -401,8 +366,8 @@ impl AllocCore {
                         }
                         release_large_mapping(
                             // SAFETY: the owner reads the charge from the live cached header.
-                            unsafe { SegmentHeader::thp_charge_at(slot.base) },
-                            slot.reservation,
+                            unsafe { SegmentHeader::thp_charge_at(slot.base.as_ptr()) },
+                            slot.reservation(),
                             slot.reservation_len,
                         );
                         return self.alloc_large_slow(size, align, usable, hdr_aligned, origin);
@@ -430,10 +395,10 @@ impl AllocCore {
                 // Debug assertions verify geometry before targeted header writes.
                 #[cfg(debug_assertions)]
                 {
-                    // SAFETY: `slot.base` is a live, table-registered large
+                    // SAFETY: `slot.base.as_ptr()` is a live, table-registered large
                     // segment owned by this AllocCore; debug read only.
                     #[allow(unsafe_code)]
-                    let pre = unsafe { SegmentHeader::read_at(slot.base) };
+                    let pre = unsafe { SegmentHeader::read_at(slot.base.as_ptr()) };
                     debug_assert_eq!(
                         pre.span_usable, slot.usable_size,
                         "F12: large-cache slot's in-memory span_usable diverged from slot.usable_size"
@@ -443,7 +408,7 @@ impl AllocCore {
                         "F12: large-cache slot's in-memory reserved_capacity diverged from slot.reserved_capacity"
                     );
                     debug_assert_eq!(
-                        pre.reservation, slot.reservation,
+                        pre.reservation, slot.reservation(),
                         "F12: large-cache slot's in-memory reservation diverged from slot.reservation"
                     );
                     debug_assert_eq!(
@@ -453,17 +418,17 @@ impl AllocCore {
                 }
                 #[cfg(debug_assertions)]
                 // SAFETY: the owner reads the charge from the live cached header.
-                let charge_before = unsafe { SegmentHeader::thp_charge_at(slot.base) };
+                let charge_before = unsafe { SegmentHeader::thp_charge_at(slot.base.as_ptr()) };
                 // SAFETY: the owner exclusively updates the live cached header before registration.
                 unsafe {
-                    SegmentHeader::set_magic_at(slot.base, SEGMENT_MAGIC);
-                    SegmentHeader::set_large_size_at(slot.base, size);
-                    SegmentHeader::set_large_align_at(slot.base, align);
-                    SegmentHeader::set_bump_at(slot.base, bump);
+                    SegmentHeader::set_magic_at(slot.base.as_ptr(), SEGMENT_MAGIC);
+                    SegmentHeader::set_large_size_at(slot.base.as_ptr(), size);
+                    SegmentHeader::set_large_align_at(slot.base.as_ptr(), align);
+                    SegmentHeader::set_bump_at(slot.base.as_ptr(), bump);
                 }
                 Node::write_usize(
                     Node::offset(
-                        slot.base,
+                        slot.base.as_ptr(),
                         core::mem::offset_of!(SegmentHeader, payload_offset),
                     ) as *mut usize,
                     hdr_aligned,
@@ -471,19 +436,19 @@ impl AllocCore {
                 #[cfg(debug_assertions)]
                 debug_assert_eq!(
                     // SAFETY: the owner reads the charge from the live cached header.
-                    unsafe { SegmentHeader::thp_charge_at(slot.base) },
+                    unsafe { SegmentHeader::thp_charge_at(slot.base.as_ptr()) },
                     charge_before,
                     "F12: large-cache hit's targeted header writes must not change thp_charge"
                 );
                 // Publish the prepared header; if the table is full, release and retry with a fresh mapping.
-                // SAFETY: `slot.base` is the owner's live cached root, not yet registered.
+                // SAFETY: `slot.base.as_ptr()` is the owner's live cached root, not yet registered.
                 #[allow(unsafe_code)]
                 let id = match unsafe {
                     self.table.register_payload(
-                        slot.base,
+                        slot.base.as_ptr(),
                         slot.reserved_capacity,
                         SegmentKind::Large,
-                        Node::offset(slot.base, hdr_aligned),
+                        Node::offset(slot.base.as_ptr(), hdr_aligned),
                     )
                 } {
                     Some(id) => id,
@@ -495,8 +460,8 @@ impl AllocCore {
                         }
                         release_large_mapping(
                             // SAFETY: the owner reads the charge from the live cached header.
-                            unsafe { SegmentHeader::thp_charge_at(slot.base) },
-                            slot.reservation,
+                            unsafe { SegmentHeader::thp_charge_at(slot.base.as_ptr()) },
+                            slot.reservation(),
                             slot.reservation_len,
                         );
                         return self.alloc_large_slow(size, align, usable, hdr_aligned, origin);
@@ -506,10 +471,22 @@ impl AllocCore {
                 #[cfg(all(feature = "alloc-decommit", feature = "bench-internals"))]
                 crate::alloc_core::alloc_core::counters::P381_LARGE_CACHE_HITS
                     .fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+                // P481 Handle B: hit counted ONLY for the ON selector.
+                #[cfg(all(
+                    feature = "alloc-decommit",
+                    feature = "large-dense-levers",
+                    feature = "bench-internals"
+                ))]
+                if let Some(deviated) = hit_prefix {
+                    crate::alloc_core::large_dense_flags::note_prefix_hit(deviated);
+                }
                 // Store the registry-derived segment id after registration;
                 // the header and legacy magic were established beforehand.
                 let segment_id_off = core::mem::offset_of!(SegmentHeader, segment_id);
-                Node::write_u32(Node::offset(slot.base, segment_id_off) as *mut u32, id);
+                Node::write_u32(
+                    Node::offset(slot.base.as_ptr(), segment_id_off) as *mut u32,
+                    id,
+                );
                 // Phase C (numa-aware): re-stamp with the CURRENT thread's NUMA
                 // node. The thread may have migrated since the segment was cached;
                 // updating the tag reflects the current physical binding. R11-5:
@@ -517,17 +494,16 @@ impl AllocCore {
                 #[cfg(feature = "numa-aware")]
                 {
                     let my_node = self.current_node_cached();
-                    // SAFETY: `slot.base` is the owner's live, initialized Large header root.
-                    (unsafe { crate::alloc_core::segment_header::SegmentMeta::new(slot.base) })
-                        .set_node_id(my_node);
+                    // SAFETY: `slot.base.as_ptr()` is the owner's live, initialized Large header root.
+                    (unsafe {
+                        crate::alloc_core::segment_header::SegmentMeta::new(slot.base.as_ptr())
+                    })
+                    .set_node_id(my_node);
                 }
                 terminal_meta.finish_large_reuse(generation);
-                // Э5 (task #145): load+store instead of `fetch_add` — no
-                // `lock xadd`. SOUND for the same single-writer reason as
-                // `HeapCore::tcache_hits`: the counter is per-heap and
-                // `alloc_large` (its only incrementer) runs solely on the
-                // owning thread, so splitting the RMW cannot drop a count;
-                // the cross-thread reader still does a Relaxed atomic load.
+                // Э5 (task #145): load+store instead of `fetch_add` — no `lock xadd`. SOUND for the same
+                // single-writer reason as `HeapCore::tcache_hits`: the counter is per-heap and `alloc_large`
+                // (its only incrementer) runs solely on the owning thread; the cross-thread reader still does a Relaxed load.
                 //
                 // W3: increment the SLOT's counter when this heap is bound
                 // (`large_cache_hits_sink`), else the owned fallback. W3 Part
@@ -543,7 +519,7 @@ impl AllocCore {
                         core::sync::atomic::Ordering::Relaxed,
                     );
                 }
-                return (Node::deref(slot.base, hdr_aligned), false);
+                return (Node::deref(slot.base.as_ptr(), hdr_aligned), false);
             }
             // J14: a cache miss — a mistake if a recently gone span would have served it.
             self.large_cache_note_miss(usable);
@@ -752,6 +728,26 @@ impl AllocCore {
                 );
                 #[cfg(not(all(feature = "alloc-decommit", not(feature = "numa-aware"))))]
                 let (thp_charge, thp_observation) = (0usize, 0u64);
+                // Task #427 (P481, Handle A): opt-in `MADV_POPULATE_WRITE`
+                // prefault of exactly the full base pages inside the requested
+                // payload — ONLY fresh ordinary `Alloc`-origin reservations,
+                // AFTER the THP advice, `Segment` alive; empty range skips
+                // uncounted; refusals silently absorbed. Gate: the THP arm's
+                // own gate + `large-dense-levers`.
+                #[cfg(all(
+                    feature = "alloc-decommit",
+                    not(feature = "numa-aware"),
+                    feature = "large-dense-levers"
+                ))]
+                if origin == ReservationOrigin::Alloc
+                    && crate::alloc_core::large_dense_flags::prefault_fresh_large_enabled()
+                {
+                    crate::alloc_core::alloc_core::prefault_fresh_large(
+                        &segment,
+                        size,
+                        hdr_aligned + size,
+                    );
+                }
                 core::mem::forget(segment);
                 (
                     b,
@@ -970,12 +966,18 @@ impl AllocCore {
                 self.large_cache_slot_set(
                     slot_idx,
                     CachedLarge {
-                        reservation: hdr.reservation,
+                        // A: `NonNull` root (null niche) + byte delta back
+                        // to the reservation start.
+                        base: core::ptr::NonNull::new(base)
+                            .unwrap_or_else(|| fatal(b"large: cached base null\n")),
+                        reservation_back: base.addr() - hdr.reservation.addr(),
                         reservation_len: hdr.reservation_len,
-                        base,
                         usable_size,
                         reserved_capacity,
                         seq,
+                        // P481 Handle B dense history (`payload_prefix`).
+                        #[cfg(feature = "large-dense-levers")]
+                        payload_prefix: hdr.large_size as u64,
                     },
                 );
                 self.large_cache_used_bytes += usable_size;

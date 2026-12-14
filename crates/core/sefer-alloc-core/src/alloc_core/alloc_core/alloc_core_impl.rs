@@ -1,3 +1,6 @@
+#[cfg(feature = "alloc-decommit")]
+use core::ptr::NonNull;
+
 use super::*;
 use crate::alloc_core::medium_promotion_reachable;
 use crate::alloc_core::segment_table::SegmentTable;
@@ -223,12 +226,17 @@ pub(in crate::alloc_core) struct LargeCacheDecayConfig {
 /// live, and return the allocator-derived pointer at its payload offset.
 #[cfg(feature = "alloc-decommit")]
 pub(in crate::alloc_core) struct CachedLarge {
-    /// Start of the original OS reservation.
-    pub(in crate::alloc_core) reservation: *mut u8,
+    /// Canonical usable root of the reservation, held as `NonNull<u8>` so
+    /// `Option<CachedLarge>` niches off the pointer's null discriminant.
+    pub(in crate::alloc_core) base: NonNull<u8>,
+    /// Byte delta from `base` back to the start of the original OS
+    /// reservation (`base - reservation`, always >= 0 because the canonical
+    /// usable root lies inside its own reservation). Keeping the delta
+    /// instead of a second pointer word leaves `base` the slot's only
+    /// pointer, preserving the niche.
+    pub(in crate::alloc_core) reservation_back: usize,
     /// Total size of the OS reservation.
     pub(in crate::alloc_core) reservation_len: usize,
-    /// Canonical usable root of the reservation.
-    pub(in crate::alloc_core) base: *mut u8,
     /// Committed usable bytes at deposit, used for matching and byte accounting.
     pub(in crate::alloc_core) usable_size: usize,
     /// R12-4 (feature `large-reserved-capacity`): the segment's total
@@ -249,8 +257,35 @@ pub(in crate::alloc_core) struct CachedLarge {
     /// `docs/checkpoints` history). This field restores a correct FIFO
     /// ordering independent of slot count.
     pub(in crate::alloc_core) seq: u64,
+    /// Task #427 (P481, Handle B `prefer_used_large_prefix`): the requested
+    /// payload size of the allocation this cache reservation LAST served —
+    /// the dense-placement history used by the ON tie-break. Written at
+    /// deposit time from the request that ends the residency and read only
+    /// by `alloc_large`'s equal-`usable_size` tie-break while the
+    /// process-level handle is ON. The history BELONGS to this cache entry:
+    /// a hit removes the slot (the entry leaves the cache with its history),
+    /// and releasing the OS reservation destroys it, so every new cache
+    /// residency starts from that residency's own request. It is ONLY a
+    /// dense-placement hint: never a guarantee that the recorded prefix is
+    /// touched, resident, or zero. Field exists only under
+    /// `feature = "large-dense-levers"`; without the feature the struct is
+    /// 48 bytes, packed so `Option` niches off `base`.
+    #[cfg(feature = "large-dense-levers")]
+    pub(in crate::alloc_core) payload_prefix: u64,
 }
 
+#[cfg(feature = "alloc-decommit")]
+impl CachedLarge {
+    /// Rebuild the start of the original OS reservation from the niched
+    /// `base` pointer and the stored base-relative delta, using
+    /// strict-provenance arithmetic. Always `<= base` (`reservation_back`
+    /// is the non-negative byte distance from `base` back to the
+    /// reservation start).
+    #[inline]
+    pub(in crate::alloc_core) fn reservation(&self) -> *mut u8 {
+        self.base.as_ptr().wrapping_sub(self.reservation_back)
+    }
+}
 /// B4 §11 (docs/perf/B4_MT_COLLAPSE_DIAGNOSIS.md): sentinel "no cursor" value
 /// for [`AllocCore::small_class_cursor`].
 pub(in crate::alloc_core) const CLASS_CURSOR_NONE: u16 = u16::MAX;
@@ -376,7 +411,7 @@ pub struct AllocCore {
     /// scan (`self.large_cache.iter().position(|s| s.is_none())`,
     /// `large_cache_find_free_slot`) with a `trailing_ones()` lookup: the
     /// index of the lowest CLEAR bit is the lowest free slot, found without
-    /// walking the 56-byte-per-slot `[Option<CachedLarge>; N]` array at all.
+    /// walking the 48-byte-per-slot `[Option<CachedLarge>; N]` array at all.
     ///
     /// The discriminant this bit mirrors is NOT duplicated data (a bit
     /// derived from `Option::is_some()` carries no independent value that
