@@ -811,3 +811,7 @@ to `docs/perf/p428/results/`. Never referenced by `.github/` on main.
 - Slot: `docs/perf/p428/p428_slot.yml`; reducer/helpers+selftest:
   `docs/perf/p428/p428_slot_tools.py` (`python -B -I docs/perf/p428/p428_slot_tools.py selftest`);
   shell emulator: `docs/perf/p428/p428_shell_emulate.sh`.
+
+## Amendment 2026-12-14: validity tolerance of the split-sum check for Callgrind records
+
+The first complete slot run (all four series and the Callgrind step green; only its Reduce step failed) showed that the window-split consistency check (sum of the stages against the full window, tolerance 100 us) holds for every native F0/F1 record (observed differences of a few microseconds) but not for the Callgrind judge records, where every timing call runs under valgrind (observed differences of about half a millisecond on windows of hundreds of milliseconds). Callgrind is never a time source. The reducer therefore applies a relative tolerance of 1% of the window to the Callgrind judge records only (`SPLIT_TOL_CG_REL`); a gross mismatch still fails closed, the native records keep the 100 us tolerance, and no decision threshold, confidence rule or RSS rule is touched. Recorded before any P428 result was reduced.
