@@ -133,6 +133,12 @@ mod sidecar_test_hooks;
 mod mem;
 #[cfg(all(feature = "alloc-decommit", not(feature = "numa-aware")))]
 pub(crate) use mem::advise_fresh_large;
+// Task #427 (P481, Handle A): the opt-in fresh-Large prefault seam
+// (`mem::advise_fresh_large::prefault_fresh_large`, only under
+// `large-dense-levers`, which implies `alloc-decommit`) has NO consumer
+// outside the `advise_fresh_large` module, so unlike `advise_fresh_large`
+// above it needs NO re-export here (an unconsumed `pub(crate) use` is an
+// `unused_imports` lint).
 #[cfg(all(feature = "alloc-decommit", not(feature = "numa-aware")))]
 pub(crate) use mem::observe_large_control;
 pub(crate) use mem::release_large_mapping;

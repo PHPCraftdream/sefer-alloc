@@ -500,7 +500,19 @@ fn bind_slow_tagged_with_config(config: crate::alloc_core::LargeCacheConfig) -> 
     if !saturation_retry_allowed() {
         return CurrentHeap::Fallback;
     }
-    finish_bind(HeapRegistry::claim_lease_with_config(config))
+    let bound = finish_bind(HeapRegistry::claim_lease_with_config(config));
+    // Task #427 (P481): the DEFAULT chain settles the process-level
+    // `(false, false)` dense-handle default via the if-unset publication
+    // (never counted) after a successful materialization — the first
+    // successfully materialized heap fixes the process default.
+    #[cfg(feature = "large-dense-levers")]
+    if matches!(bound, CurrentHeap::Own(_)) {
+        sefer_alloc_core::alloc_core::large_dense_flags::publish_prefault_if_unset(false);
+        sefer_alloc_core::alloc_core::large_dense_flags::publish_prefer_used_large_prefix_if_unset(
+            false,
+        );
+    }
+    bound
 }
 
 // Task #388 (P336): under `carve-first` the non-carve twin
@@ -784,6 +796,177 @@ fn bind_slow_tagged_with_sefer_config(
         // (first-config-wins; a conflicting settled value is absorbed and
         // counted, never reconfigured).
         sefer_registry::registry::carve_first_flag::publish_carve_first(carve_first);
+        // Task #427 (P481): the plain `SeferConfig` chain carries no dense
+        // bools — settle the `(false, false)` default via the if-unset
+        // publication (never counted), matching the fallback twin.
+        #[cfg(feature = "large-dense-levers")]
+        {
+            sefer_alloc_core::alloc_core::large_dense_flags::publish_prefault_if_unset(false);
+            sefer_alloc_core::alloc_core::large_dense_flags::publish_prefer_used_large_prefix_if_unset(
+                false,
+            );
+        }
+    }
+    bound
+}
+
+/// Task #427 (P481): dense-handle sibling of
+/// [`current_for_alloc_with_config`] — identical shape, and on the cold bind
+/// arm it publishes the two process-level first-config-wins dense-handle
+/// switches (`prefault_fresh_large`, `prefer_used_large_prefix`) before
+/// claiming. The TLS fast path (`Own`) performs NO flag load and NO branch:
+/// publication and readback live only on the cold chain, and the readers sit
+/// on the fresh-Large reservation path (Handle A) / the Large-cache best-fit
+/// scan (Handle B).
+///
+/// Only present under `alloc-decommit` + `large-dense-levers` +
+/// `not(carve-first)` (the dense resolvers replace the plain resolvers
+/// under the feature; with `carve-first` ALSO enabled the dense-carve
+/// siblings [`current_for_alloc_with_sefer_config_dense`] /
+/// `fallback::with_heap_config_carve_dense` thread the same flags instead).
+#[cfg(all(
+    feature = "alloc-decommit",
+    feature = "large-dense-levers",
+    not(feature = "carve-first")
+))]
+#[inline(always)]
+pub(crate) fn current_for_alloc_with_dense_config(
+    config: &crate::alloc_core::LargeCacheConfig,
+    prefault_fresh_large: bool,
+    prefer_used_large_prefix: bool,
+) -> CurrentHeap {
+    match LOCAL.try_with(|c| c.get()) {
+        // See `current_for_alloc` — same Э2 (task #145) one-branch collapse.
+        // Byte-identical #129 mapping.
+        Ok(p) if p.addr() > TORN.addr() => CurrentHeap::Own(p),
+        Ok(p) if p.is_null() => bind_slow_tagged_with_dense_config(
+            *config,
+            prefault_fresh_large,
+            prefer_used_large_prefix,
+        ),
+        Ok(_) => CurrentHeap::Fallback, // p == TORN
+        Err(_) => CurrentHeap::Fallback,
+    }
+}
+
+/// Like [`bind_slow_tagged_with_sefer_config`] but publishes the EXPLICIT
+/// process-level dense-handle choices (first-config-wins; later conflicting
+/// values are absorbed and counted, never reconfigure) AFTER a bind that
+/// actually MATERIALIZED a registry slot (`CurrentHeap::Own`). A failed or
+/// contending candidate publishes NOTHING here — the fallback-resolved arm
+/// settles through the dense fallback route
+/// (`fallback::with_heap_config_dense`), whose winning initializer publishes
+/// the explicit candidate only after a successful `HeapCore` materialization.
+/// Only present under `alloc-decommit` + `large-dense-levers` +
+/// `not(carve-first)`.
+#[cfg(all(
+    feature = "alloc-decommit",
+    feature = "large-dense-levers",
+    not(feature = "carve-first")
+))]
+#[cold]
+fn bind_slow_tagged_with_dense_config(
+    config: crate::alloc_core::LargeCacheConfig,
+    prefault_fresh_large: bool,
+    prefer_used_large_prefix: bool,
+) -> CurrentHeap {
+    let bound = if super::process_exit_in_progress() || !saturation_retry_allowed() {
+        CurrentHeap::Fallback
+    } else {
+        finish_bind(HeapRegistry::claim_lease_with_config(config))
+    };
+    if matches!(bound, CurrentHeap::Own(_)) {
+        // Successful materialization: publish the explicit candidates
+        // (first-config-wins; a conflicting settled value is absorbed and
+        // counted, never reconfigured).
+        sefer_alloc_core::alloc_core::large_dense_flags::publish_prefault_fresh_large(
+            prefault_fresh_large,
+        );
+        sefer_alloc_core::alloc_core::large_dense_flags::publish_prefer_used_large_prefix(
+            prefer_used_large_prefix,
+        );
+    }
+    bound
+}
+
+/// Task #427 (P481): dense-carve sibling of
+/// [`current_for_alloc_with_sefer_config`] — identical shape, and on the cold
+/// bind arm it publishes BOTH the process-level first-config-wins
+/// `carve_first` bool AND the two dense-handle switches
+/// (`prefault_fresh_large`, `prefer_used_large_prefix`) after a bind that
+/// actually MATERIALIZED a registry slot (`CurrentHeap::Own`). This is the
+/// publication path for `SeferAlloc::with_dense_config` under the
+/// `carve-first` + `large-dense-levers` feature combination — the
+/// combination is wired, not silently inert. The TLS fast path (`Own`)
+/// performs NO flag load and NO branch: publication and readback live only
+/// on the cold chain. A failed or contending candidate publishes NOTHING
+/// here — the fallback-resolved arm settles through
+/// (`fallback::with_heap_config_carve_dense`).
+///
+/// Only present under `alloc-decommit` + `carve-first` +
+/// `large-dense-levers`.
+#[cfg(all(
+    feature = "alloc-decommit",
+    feature = "carve-first",
+    feature = "large-dense-levers"
+))]
+#[inline(always)]
+pub(crate) fn current_for_alloc_with_sefer_config_dense(
+    config: &crate::alloc_core::LargeCacheConfig,
+    carve_first: bool,
+    prefault_fresh_large: bool,
+    prefer_used_large_prefix: bool,
+) -> CurrentHeap {
+    match LOCAL.try_with(|c| c.get()) {
+        // See `current_for_alloc` — same Э2 (task #145) one-branch collapse.
+        // Byte-identical #129 mapping.
+        Ok(p) if p.addr() > TORN.addr() => CurrentHeap::Own(p),
+        Ok(p) if p.is_null() => bind_slow_tagged_with_sefer_config_dense(
+            *config,
+            carve_first,
+            prefault_fresh_large,
+            prefer_used_large_prefix,
+        ),
+        Ok(_) => CurrentHeap::Fallback, // p == TORN
+        Err(_) => CurrentHeap::Fallback,
+    }
+}
+
+/// Cold-bind publication twin of [`bind_slow_tagged_with_sefer_config`]:
+/// publishes the explicit `carve_first` candidate AND the explicit
+/// `(prefault_fresh_large, prefer_used_large_prefix)` dense candidates
+/// (first-config-wins; later conflicting values are absorbed and counted,
+/// never reconfigure) AFTER a bind that actually MATERIALIZED a registry
+/// slot. Only present under `alloc-decommit` + `carve-first` +
+/// `large-dense-levers`.
+#[cfg(all(
+    feature = "alloc-decommit",
+    feature = "carve-first",
+    feature = "large-dense-levers"
+))]
+#[cold]
+fn bind_slow_tagged_with_sefer_config_dense(
+    config: crate::alloc_core::LargeCacheConfig,
+    carve_first: bool,
+    prefault_fresh_large: bool,
+    prefer_used_large_prefix: bool,
+) -> CurrentHeap {
+    let bound = if super::process_exit_in_progress() || !saturation_retry_allowed() {
+        CurrentHeap::Fallback
+    } else {
+        finish_bind(HeapRegistry::claim_lease_with_config(config))
+    };
+    if matches!(bound, CurrentHeap::Own(_)) {
+        // Successful materialization: publish the explicit candidates
+        // (first-config-wins; a conflicting settled value is absorbed and
+        // counted, never reconfigured).
+        sefer_registry::registry::carve_first_flag::publish_carve_first(carve_first);
+        sefer_alloc_core::alloc_core::large_dense_flags::publish_prefault_fresh_large(
+            prefault_fresh_large,
+        );
+        sefer_alloc_core::alloc_core::large_dense_flags::publish_prefer_used_large_prefix(
+            prefer_used_large_prefix,
+        );
     }
     bound
 }

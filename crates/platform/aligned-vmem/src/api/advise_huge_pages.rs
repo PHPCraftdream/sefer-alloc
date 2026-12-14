@@ -183,4 +183,98 @@ impl Reservation {
             Err(VmemError::os_refusal_unknown_code())
         }
     }
+
+    /// Range-limited write-prefault: Linux-only `madvise(2)` +
+    /// `MADV_POPULATE_WRITE` (advice 23) over `[offset, offset + length)` of
+    /// the usable span ([`as_ptr`](Reservation::as_ptr) .. +[`len`]
+    /// (Reservation::len)). Task #427 (P481) explicitly scopes the backend
+    /// to `target_os = "linux"` — Android is NOT claimed and NOT called
+    /// (it returns the unsupported-backend refusal like every other
+    /// non-Linux target). On success (`Ok(length)`) every base page of the
+    /// range has been faulted in for writing — the kernel guarantees full
+    /// population or an error, unlike a best-effort pre-touch loop. The
+    /// mapping's contents are unchanged (anonymous memory stays zeroed
+    /// until first write through the caller); the operation only changes
+    /// page residency/fault state.
+    ///
+    /// `MADV_POPULATE_WRITE` needs Linux 5.14+; older kernels (and kernels
+    /// built without it) reject the unknown advice with `EINVAL`. That
+    /// error surfaces as [`VmemError::last_os_error`] exactly like any
+    /// other refusal — callers must treat every error as "nothing was
+    /// prefaulted" and fall back to normal lazy touching; the operation
+    /// never fails a reservation and never changes its allocation
+    /// contract.
+    ///
+    /// Validation mirrors [`Reservation::try_advise_huge_pages_range`] and
+    /// runs on EVERY platform before any backend decision, in this order:
+    /// 1. a poisoned page-size query yields
+    ///    [`VmemError::os_refusal_unknown_code`] (fail-closed);
+    /// 2. `offset.checked_add(length)` overflow and
+    ///    `offset + length > len()` yield
+    ///    [`VmemError::invalid_argument`] — never clamped, never widened;
+    /// 3. both endpoints must be page-size aligned in ABSOLUTE address
+    ///    terms (`as_ptr().addr() + offset`, and `length` itself) so the
+    ///    kernel receives exactly the requested bytes;
+    /// 4. a well-formed `length == 0` is `Ok(0)` on every platform — a
+    ///    no-op that consults no backend.
+    ///
+    /// # Errors
+    ///
+    /// - [`VmemError::invalid_argument`] for the range violations in 2–3
+    ///   above;
+    /// - [`VmemError::os_refusal_unknown_code`] for the poisoned page-size
+    ///   query, on platforms without the backend (non-Linux — including
+    ///   Android, which this API deliberately does not claim — miri,
+    ///   `aligned_vmem_mock`). These are PRE-syscall: nothing was
+    ///   touched, the reservation unchanged;
+    /// - [`VmemError::last_os_error`] when the kernel refused the
+    ///   `madvise` call (captured immediately; no intervening FFI) —
+    ///   typically `EINVAL` on a kernel older than 5.14 that does not
+    ///   know advice 23.
+    pub fn try_populate_write(&self, offset: usize, length: usize) -> Result<usize, VmemError> {
+        let ps = page_size_or_poison();
+        if ps == PAGE_SIZE_QUERY_FAILED {
+            return Err(VmemError::os_refusal_unknown_code());
+        }
+        let Some(end) = offset.checked_add(length) else {
+            return Err(VmemError::invalid_argument());
+        };
+        if end > self.len() {
+            return Err(VmemError::invalid_argument());
+        }
+        let Some(start_abs) = self.as_ptr().addr().checked_add(offset) else {
+            return Err(VmemError::invalid_argument());
+        };
+        if !start_abs.is_multiple_of(ps) || !length.is_multiple_of(ps) {
+            return Err(VmemError::invalid_argument());
+        }
+        if length == 0 {
+            return Ok(0);
+        }
+        // Task #427 (P481): Linux ONLY. The task's platform scope names
+        // Linux explicitly; Android is deliberately outside the claimed
+        // (and called) surface, unlike `try_advise_huge_pages_range`.
+        #[cfg(all(target_os = "linux", not(miri), not(aligned_vmem_mock)))]
+        {
+            const MADV_POPULATE_WRITE: i32 = 23;
+            let ptr = self.as_ptr();
+            // SAFETY: `offset <= self.len()` was validated above, so
+            // `ptr.add(offset)` stays inside this reservation's live,
+            // exclusively owned usable span.
+            let start = unsafe { ptr.add(offset) };
+            // SAFETY: `[start, start + length)` lies within the live,
+            // exclusively owned, page-aligned mapping (validated above);
+            // MADV_POPULATE_WRITE only faults pages in for writing and
+            // changes no page contents.
+            if unsafe { crate::os::madvise(start.cast(), length, MADV_POPULATE_WRITE) } == 0 {
+                Ok(length)
+            } else {
+                Err(VmemError::last_os_error())
+            }
+        }
+        #[cfg(not(all(target_os = "linux", not(miri), not(aligned_vmem_mock))))]
+        {
+            Err(VmemError::os_refusal_unknown_code())
+        }
+    }
 }

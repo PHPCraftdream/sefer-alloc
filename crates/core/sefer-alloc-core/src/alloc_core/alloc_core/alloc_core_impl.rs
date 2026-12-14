@@ -221,14 +221,41 @@ pub(in crate::alloc_core) struct LargeCacheDecayConfig {
 /// On a hit, establish the new lifecycle generation, refresh allocation-
 /// specific header fields before registration, publish the reservation as
 /// live, and return the allocator-derived pointer at its payload offset.
+///
+/// P481 size fix (task #427 follow-up): the dense-history field must not
+/// grow `HeapCore` past its 9472-byte stack-pressure pin. The pre-P481
+/// struct had TWO raw-pointer fields (`reservation`, `base`), so `Option`
+/// could not niche off either one and paid a full extra 8-byte discriminant
+/// word (48 -> 56 bytes). This representation keeps exactly ONE nichable
+/// field (`base`) and stores the reservation start as its byte DELTA from
+/// `base` (`reservation_back = base as usize - reservation as usize`,
+/// always `>= 0`: the canonical usable root lies INSIDE the OS reservation
+/// it belongs to). With a single pointer field the `None` discriminant
+/// folds into `base`'s null niche, so `size_of::<Option<CachedLarge>>()`
+/// equals `size_of::<CachedLarge>()`: 48 bytes WITHOUT
+/// `large-dense-levers` (one word SMALLER than the pre-P481 56-byte
+/// `Option`) and 56 bytes WITH it — the feature adds ZERO bytes per base
+/// cache slot, so `HeapCore`'s all-features size returns to its pre-P481
+/// 9464-byte value, inside the unchanged 9472-byte pin.
 #[cfg(feature = "alloc-decommit")]
 pub(in crate::alloc_core) struct CachedLarge {
-    /// Start of the original OS reservation.
-    pub(in crate::alloc_core) reservation: *mut u8,
+    /// Canonical usable root of the reservation. The struct's ONLY pointer
+    /// field, held as `NonNull<u8>`: its non-null niche encodes `Option`'s
+    /// `None` (see the size note above). Invariant: `base` points INSIDE the
+    /// OS reservation described by [`CachedLarge::reservation_back`] +
+    /// [`CachedLarge::reservation_len`]. (It is deliberately `NonNull`, not
+    /// `*mut u8`: empirically this rustc does NOT fold an `Option`
+    /// discriminant into a raw-pointer field of a multi-field struct, but it
+    /// DOES into a `NonNull` one — and the niche is the whole point of the
+    /// representation.)
+    pub(in crate::alloc_core) base: core::ptr::NonNull<u8>,
+    /// Byte distance BACK from `base` to the start of the original OS
+    /// reservation (`base as usize - reservation as usize`; the usable root
+    /// is never before the reservation start). Recover the pointer only
+    /// through [`CachedLarge::reservation`]; never hand-roll the arithmetic.
+    pub(in crate::alloc_core) reservation_back: usize,
     /// Total size of the OS reservation.
     pub(in crate::alloc_core) reservation_len: usize,
-    /// Canonical usable root of the reservation.
-    pub(in crate::alloc_core) base: *mut u8,
     /// Committed usable bytes at deposit, used for matching and byte accounting.
     pub(in crate::alloc_core) usable_size: usize,
     /// R12-4 (feature `large-reserved-capacity`): the segment's total
@@ -249,6 +276,65 @@ pub(in crate::alloc_core) struct CachedLarge {
     /// `docs/checkpoints` history). This field restores a correct FIFO
     /// ordering independent of slot count.
     pub(in crate::alloc_core) seq: u64,
+    /// Task #427 (P481, Handle B `prefer_used_large_prefix`): the requested
+    /// payload size of the allocation this cache reservation LAST served —
+    /// the dense-placement history used by the ON tie-break. Written at
+    /// deposit time from the request that ends the residency and read only
+    /// by `alloc_large`'s equal-`usable_size` tie-break while the
+    /// process-level handle is ON. The history BELONGS to this cache entry:
+    /// a hit removes the slot (the entry leaves the cache with its history),
+    /// and releasing the OS reservation destroys it, so every new cache
+    /// residency starts from that residency's own request. It is ONLY a
+    /// dense-placement hint: never a guarantee that the recorded prefix is
+    /// touched, resident, or zero. Field exists only under
+    /// `feature = "large-dense-levers"`; without the feature the struct is
+    /// 48 bytes like the pre-P481 one, but packed so `Option` niches off
+    /// `base` (see the struct-level size note).
+    ///
+    /// Size note (checked, task #427): on 64-bit targets the pre-P481
+    /// `CachedLarge` is 48 bytes (six size-8/align-8 fields, fully packed —
+    /// no padding exists to reuse) and `Option<CachedLarge>` is 56 bytes
+    /// (two raw-pointer fields leave `Option` no usable niche, so it pays
+    /// a full 8-byte discriminant). No existing pre-P481 field could carry
+    /// the payload prefix instead (`usable_size`/`reserved_capacity` are
+    /// live cache-matching / carry-forward quantities; `seq` is the
+    /// monotonic FIFO order), and ADDING this `u64` as a seventh field
+    /// while keeping both pointers grew the base slots to 64 bytes per
+    /// `Option` and blew the `HeapCore` 9472-byte stack-pressure pin. The
+    /// fix is representational, not semantic: `reservation` is stored as a
+    /// base-relative byte delta (see `reservation_back`), leaving `base`
+    /// the struct's only nichable field, so the `Option` discriminant is
+    /// FREE. Result: 48/48 bytes without this feature, 56/56 bytes with it
+    /// (+0 per base slot, `HeapCore` back to 9464 B all-features), while
+    /// the exact `u64` history value, the FIFO `seq` semantics and the
+    /// `large-reserved-capacity` carry-forward are untouched. (The
+    /// `large-cache-extended` sidecar slots shrink by the same niche
+    /// effect; their sidecar backing is heap-allocated, not stack.)
+    #[cfg(feature = "large-dense-levers")]
+    pub(in crate::alloc_core) payload_prefix: u64,
+}
+
+#[cfg(feature = "alloc-decommit")]
+impl CachedLarge {
+    /// Start of the original OS reservation, reconstructed from the
+    /// canonical usable root and the stored base-relative delta.
+    ///
+    /// # Safety contract ( upheld by every deposit site)
+    /// `reservation_back` is stamped at deposit as
+    /// `base as usize - reservation as usize` with `base >= reservation`
+    /// (the usable root lies inside its own reservation), so the
+    /// subtraction below can never underflow and the result is exactly the
+    /// pointer the OS release call was given at reservation time.
+    #[inline]
+    pub(in crate::alloc_core) fn reservation(&self) -> *mut u8 {
+        debug_assert!(self.reservation_back <= self.base.as_ptr().addr());
+        // Strict-provenance, `unsafe`-free reconstruction: keep `base`'s
+        // provenance (which spans the whole reservation it was derived from)
+        // and only move the address back by the stored delta.
+        self.base
+            .as_ptr()
+            .with_addr(self.base.as_ptr().addr() - self.reservation_back)
+    }
 }
 
 /// B4 §11 (docs/perf/B4_MT_COLLAPSE_DIAGNOSIS.md): sentinel "no cursor" value

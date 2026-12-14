@@ -18,6 +18,12 @@ mod release_large_mapping;
 
 #[cfg(all(feature = "alloc-decommit", not(feature = "numa-aware")))]
 pub(crate) use advise_fresh_large::advise_fresh_large;
+// Task #427 (P481, Handle A): the opt-in fresh-Large prefault seam
+// (`advise_fresh_large::prefault_fresh_large`) is called only inside the
+// `advise_fresh_large` module (after the normal THP advice), so unlike
+// `advise_fresh_large` above it needs NO re-export here — a `pub(crate) use`
+// with no external consumer is an `unused_imports` lint under
+// `large-dense-levers`.
 #[cfg(all(feature = "alloc-decommit", not(feature = "numa-aware")))]
 pub(crate) use large_control::observe_large_control;
 #[cfg(feature = "alloc-global")]

@@ -28,6 +28,38 @@
       "reason": "Task #388 Stage 1: the publish CAS is the only cross-thread ordering site, settled only after a successful materialization/bind; the diagnostics are Relaxed-only. R1/R2 pin them; behavior (first-config-wins, conflict absorption, readback) is pinned by tests/p388_carve_first_flag.rs and the ghost-lint fixture p388_carve_first_flag, while the default-if-unset helper has fixture-only coverage (fixture p388_default_false_if_unset) — no claim that any integration test covers that helper."
     },
     {
+      "id": "P481",
+      "name": "Large-cache dense-placement handles: first-config-wins switches + bench diagnostics (task #427, P481)",
+      "prod": [
+        "crates/core/sefer-alloc-core/src/alloc_core/large_dense_flags.rs::publish_prefault_fresh_large",
+        "crates/core/sefer-alloc-core/src/alloc_core/large_dense_flags.rs::publish_prefer_used_large_prefix",
+        "crates/core/sefer-alloc-core/src/alloc_core/large_dense_flags.rs::publish_prefault_if_unset",
+        "crates/core/sefer-alloc-core/src/alloc_core/large_dense_flags.rs::publish_prefer_used_large_prefix_if_unset",
+        "crates/core/sefer-alloc-core/src/alloc_core/large_dense_flags.rs::prefault_fresh_large_enabled",
+        "crates/core/sefer-alloc-core/src/alloc_core/large_dense_flags.rs::prefer_used_large_prefix_enabled",
+        "crates/core/sefer-alloc-core/src/alloc_core/large_dense_flags.rs::dense_readback",
+        "crates/core/sefer-alloc-core/src/alloc_core/large_dense_flags.rs::dense_resolved",
+        "crates/core/sefer-alloc-core/src/alloc_core/large_dense_flags.rs::dbg_dense_counters",
+        "crates/core/sefer-alloc-core/src/alloc_core/large_dense_flags.rs::note_prefault_attempt",
+        "crates/core/sefer-alloc-core/src/alloc_core/large_dense_flags.rs::note_prefix_hit"
+      ],
+      "invariants": [
+        "I1 first-config-wins: each handle cell is a 3-state byte (UNSET/SET_FALSE/SET_TRUE); exactly one compare_exchange(UNSET, v, AcqRel, Relaxed) ever settles it (AcqRel success publishes and joins any prior winner; Relaxed failure is valid because the loser only re-enters the settled fast path) and later publications with a different value are absorbed (counted, never reconfigure)",
+        "I2 the settlement fast path reads Relaxed (publishers only need to know that SOME value settled); the readers and the passive readback load Acquire so a concurrent first publication is observed coherently",
+        "I3 no allocator fast path (alloc/magazine hit) publishes the flags: publication sites live ONLY on the cold TLS bind and fallback chains AND fire only after a SUCCESSFUL materialization/bind (the dense TLS resolvers publish after a CurrentHeap::Own bind; the fallback winning initializer publishes its chain candidate after HeapCore::new succeeded and before READY; the already-READY fallback caller publishes only after a non-null heap pointer), so a failed or contending candidate settles nothing; BOTH resolver wirings thread the flags — under not(carve-first) via the dense siblings, and with carve-first ALSO enabled via the dense-carve siblings (current_for_alloc_with_sefer_config_dense / fallback::with_heap_config_carve_dense), so the combination is wired, not silently inert; the readers sit on the fresh ordinary Large reservation path (Handle A, origin Alloc only) and the Large-cache best-fit scan (Handle B, read once per allocation, never per slot), and the flags live outside every heap struct (HeapCore and AllocCore do not grow)",
+        "I4 every P481_* counter is an independent wrapping Relaxed AtomicU64 diagnostic population with no protocol reads; the increment sites vanish without bench-internals (no non-bench statics); Handle A counts ELIGIBLE NON-EMPTY attempts (P481_PREFAULT_ATTEMPTS) split into kernel-accepted activations (P481_PREFAULT_ACTIVATIONS) and refusals (P481_PREFAULT_REFUSALS) — requests smaller than one base page skip BEFORE any OS call and are not counted; a refusal (unsupported platform/backend, kernel EINVAL, validation) is counted and SILENTLY absorbed — it never alters the allocation contract, THP policy, cache or free behavior",
+        "I5 the DEFAULT config chains (new()/with_config()/with_profile(), the carve default chain, and a SeferConfig chain — none carries dense bools) settle (false, false) via the if-unset helpers ONLY after a successful materialization/bind: an if-unset Relaxed fast-path read plus the same AcqRel/Relaxed settle CAS, with NO conflict counting — the FIRST successfully materialized heap fixes the process default and a later explicit dense config CONFLICTS against it instead of silently winning; after any settle the if-unset publication is a no-op; the explicit path keeps conflict counting (same-value republication is an idempotent no-op); the config-less probe publishes nothing"
+      ],
+      "class": "none",
+      "loom": [],
+      "pins": [],
+      "registry": [],
+      "real_under_loom": "no Loom model: two one-shot first-config-wins bytes with AcqRel/Acquire publication and Relaxed diagnostics; first-config-wins, readback and conflict counting are exercised by tests/p481_dense_config_first_wins.rs, not by a whole-runtime model",
+      "decision": "rules + integration tests of first-config-wins/readback/conflicts and of both handles' default-off consumption paths; no performance acceptance claimed (judge instrumentation only)",
+      "phase": "P481",
+      "reason": "Task #427 (P481): each publish CAS is the only cross-thread ordering site for its cell, settled only after a successful materialization/bind; the diagnostics are Relaxed-only. R1/R2 pin them; behavior (first-config-wins, conflict absorption, readback, default-off zero-work, silent prefault fallback, deterministic equal-slot choice) is pinned by the four tests/p481_* files"
+    },
+    {
       "id": "P332",
       "name": "fresh-advice origin attribution (task #332 stage A)",
       "prod": [
@@ -1491,11 +1523,11 @@
         "crates/**/src/**"
       ],
       "receiver": "^(.*::)?[A-Z][A-Z0-9_]*(\\[.*\\])?$",
-      "receiver_not": "^(.*::)?(INIT_STATE|LOCK|STATE|PASSES|PAGE_SIZE_CACHE|SLAB_ADVICE_REFUSED|QUERY|NEXT_[A-Z_]+|DBG_INJECT_[A-Z_]+|DBG_HOLD_[A-Z_]+|FAIL_NEXT[A-Z_]*|FAIL_START|FAIL_WORKER|START_PAUSE|START_PAUSED|FALLBACK_VISITS|FORCE_DECAY_CLOCK_READ|EARLY_FREE|QUERY_OVERRIDE|DBG_RESERVATION_OWNER_ID_COUNTER|TOKEN_BACKING_DEATHS|LIVE_TOKEN_BLOCKS|TARGET|CONTROL_ORDINAL|CONTROL_SELECTIONS|CONTROL_PREMISE_FAILURES|CONTROL_VALID_OBSERVATIONS|CONTROL_INVALIDATED_OBSERVATIONS|CONTROL_INVALIDATED_REALLOC|CONTROL_OBSERVATION_ERRORS|CONTROL_RESIDENT_PAGES|CONTROL_SAMPLED_PAGES|CONTROL_TICKET_CURSOR|CONTROL_TICKET_LOG|LEARNING_APPLIED|LEARNING_DROPPED|STALE_POLICY_OBSERVATIONS|CONTROL_LEVEL_LOG|CADENCE_(ELIGIBLE|AGREED|RESETS|AGREE_DROPPED)|FRESH_ADVICE_(ATTEMPTS|SUBMITTED_BYTES)|REALLOC_MOVE_LEG_LARGE_DRAIN_CALLS|P371_[A-Z0-9_]+|CARVE_FIRST_[A-Z0-9_]+)(\\[.*\\])?$",
+      "receiver_not": "^(.*::)?(INIT_STATE|LOCK|STATE|PASSES|PAGE_SIZE_CACHE|SLAB_ADVICE_REFUSED|QUERY|NEXT_[A-Z_]+|DBG_INJECT_[A-Z_]+|DBG_HOLD_[A-Z_]+|FAIL_NEXT[A-Z_]*|FAIL_START|FAIL_WORKER|START_PAUSE|START_PAUSED|FALLBACK_VISITS|FORCE_DECAY_CLOCK_READ|EARLY_FREE|QUERY_OVERRIDE|DBG_RESERVATION_OWNER_ID_COUNTER|TOKEN_BACKING_DEATHS|LIVE_TOKEN_BLOCKS|TARGET|CONTROL_ORDINAL|CONTROL_SELECTIONS|CONTROL_PREMISE_FAILURES|CONTROL_VALID_OBSERVATIONS|CONTROL_INVALIDATED_OBSERVATIONS|CONTROL_INVALIDATED_REALLOC|CONTROL_OBSERVATION_ERRORS|CONTROL_RESIDENT_PAGES|CONTROL_SAMPLED_PAGES|CONTROL_TICKET_CURSOR|CONTROL_TICKET_LOG|LEARNING_APPLIED|LEARNING_DROPPED|STALE_POLICY_OBSERVATIONS|CONTROL_LEVEL_LOG|CADENCE_(ELIGIBLE|AGREED|RESETS|AGREE_DROPPED)|FRESH_ADVICE_(ATTEMPTS|SUBMITTED_BYTES)|REALLOC_MOVE_LEG_LARGE_DRAIN_CALLS|P371_[A-Z0-9_]+|CARVE_FIRST_[A-Z0-9_]+|P481_[A-Z0-9_]+)(\\[.*\\])?$",
       "orderings": [
         "Relaxed"
       ],
-      "reason": "statistics / diagnostic counters: Relaxed, no protocol reads them; P332's FRESH_ADVICE_(ATTEMPTS|SUBMITTED_BYTES) and REALLOC_MOVE_LEG_LARGE_DRAIN_CALLS are excluded here because protocol P332 owns them (P332/fresh-advice-origin-counters, P332/realloc-move-leg-drain-entry-counter); task #343's STALE_POLICY_OBSERVATIONS is excluded because protocol P343 owns it (P343/stale-diagnostics); task #388's CARVE_FIRST_[A-Z0-9_]+ flag/diagnostic sites are excluded because protocol P388 owns them (P388/carve-first-flag)",
+      "reason": "statistics / diagnostic counters: Relaxed, no protocol reads them; P332's FRESH_ADVICE_(ATTEMPTS|SUBMITTED_BYTES) and REALLOC_MOVE_LEG_LARGE_DRAIN_CALLS are excluded here because protocol P332 owns them (P332/fresh-advice-origin-counters, P332/realloc-move-leg-drain-entry-counter); task #343's STALE_POLICY_OBSERVATIONS is excluded because protocol P343 owns it (P343/stale-diagnostics); task #388's CARVE_FIRST_[A-Z0-9_]+ flag/diagnostic sites are excluded because protocol P388 owns them (P388/carve-first-flag); task #427's P481_[A-Z0-9_]+ flag/diagnostic sites are excluded because protocol P481 owns them (P481/large-dense-flags)",
       "exclude": [
         "crates/primitives/sefer-ghost/src/ghost/**"
       ]
@@ -1761,6 +1793,22 @@
         "AcqRel"
       ],
       "reason": "Task #388 (P336): the process-level first-config-wins carve_first cell (Release publish CAS, Relaxed settlement fast-path read, Acquire readback/miss-path query) plus its bench-internals Relaxed wrapping diagnostic counters (attempts, issues, blocks_before_first_discovery, rescue fallbacks, rollbacks, config conflicts); the counters never gate allocator behavior and there are no non-bench statics"
+    },
+    {
+      "id": "P481/large-dense-flags",
+      "class": "protocol",
+      "protocol": "P481",
+      "files": [
+        "crates/core/sefer-alloc-core/src/alloc_core/large_dense_flags.rs"
+      ],
+      "receiver": "^(.*::)?P481_[A-Z0-9_]+(\\[.*\\])?$",
+      "orderings": [
+        "Relaxed",
+        "Acquire",
+        "Release",
+        "AcqRel"
+      ],
+      "reason": "Task #427 (P481): the two process-level first-config-wins dense-handle cells (AcqRel publish CAS with Relaxed failure, Relaxed settlement fast-path read, Acquire readers/readback) plus their bench-internals Relaxed wrapping diagnostic counters (prefault attempts/activations/refusals, prefix hits, tie deviations, config conflicts); the counters never gate allocator behavior and there are no non-bench statics"
     }
   ],
   "rules": [

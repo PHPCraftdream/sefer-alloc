@@ -1,8 +1,20 @@
-//! Task #388 (P336) — the additive public `SeferConfig` type and the
-//! `SeferAlloc::with_sefer_config` constructor. Compiled ONLY under
-//! `feature = "carve-first"` (default OFF and not in `production`), so a
-//! build without the feature has an identical public API surface to
-//! pre-#388.
+//! The additive public config wrappers for the `SeferAlloc::with_*_config`
+//! constructors: task #388 (P336)'s `SeferConfig` (feature `carve-first`)
+//! and task #427 (P481)'s `SeferDenseConfig` (feature `large-dense-levers`).
+//!
+//! One file carries BOTH wrappers deliberately: each is the same smallest
+//! additive shape (`LargeCacheConfig` by value + the new default-off bools)
+//! and they are one responsibility — the opt-in configuration wrappers over
+//! the GlobalAlloc face. A separate file per wrapper would push
+//! `src/global/sefer_alloc` past its 7-entry structure limit (the ratchet
+//! forbids growing it); this sibling-cluster exception is documented here
+//! per CLAUDE.md's one-file-one-export rule. Compiled per type under its own
+//! feature (both default OFF and not in `production`), so a build without
+//! either feature has an identical public API surface to pre-#427.
+//!
+//! Per P395 §6, NO field is added to the public `LargeCacheConfig` or to
+//! either wrapper (existing exhaustive struct literals must keep compiling);
+//! these are NEW additive wrapper types with NEW additive constructors.
 
 /// Additive, opt-in configuration for `SeferAlloc::with_sefer_config`
 /// (task #388). The smallest additive wrapper: the existing
@@ -70,6 +82,124 @@ impl SeferConfig {
 
 #[cfg(feature = "carve-first")]
 impl Default for SeferConfig {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+/// Additive, opt-in configuration for `SeferAlloc::with_dense_config`
+/// (task #427, P481): the existing `LargeCacheConfig` plus the two
+/// default-off Large-cache dense-placement handles, each a process-level,
+/// first-config-wins bool (whichever config publishes first on the cold
+/// initialization chain fixes the process-wide value; later instances with a
+/// different value are absorbed and, under `bench-internals`, counted as
+/// conflicts, without reconfiguring anything). The flags are never stored
+/// in, nor read by, `HeapCore`/`AllocCore` struct state — the cells live in
+/// `sefer_alloc_core::alloc_core::large_dense_flags` outside every heap
+/// struct, so no heap struct grows. The `carve-first` combination is fully
+/// wired, not silently inert: with both features enabled the dense flags
+/// publish through the dense-carve TLS-bind sibling and
+/// `fallback::with_heap_config_carve_dense` on the same cold chain.
+///
+/// Default (`SeferDenseConfig::default()`) gives allocator behavior identical
+/// to `SeferAlloc::new()` / `with_config(LargeCacheConfig::DEFAULT)`: the
+/// default chains settle both config cells to `false` via the if-unset
+/// publication after a successful cold bind/fallback materialisation
+/// (settling the defaults without counting conflicts), and with both values
+/// `false` the allocator issues no OS call and no selector work.
+///
+/// # The two handles (both default `false`)
+///
+/// - `prefault_fresh_large` (Handle A): after the normal THP advice, a fresh
+///   ORDINARY Large reservation (never a cache hit, never a `ReallocMove`
+///   destination) is prefaulted with `madvise(MADV_POPULATE_WRITE)` over
+///   EXACTLY the full base pages inside the requested payload — start at
+///   the payload offset `hdr_aligned`, length `floor(size / page) * page`;
+///   the header prefix before the payload is NOT prefaulted and a partial
+///   tail page is NOT widened; a request smaller than one base page skips
+///   with no OS call and no counter movement. Supported Linux ONLY —
+///   Android is NOT claimed and NOT called by this handle; ANY kernel or
+///   platform refusal — including `EINVAL` on pre-5.14 kernels — is
+///   silently absorbed and the mapping stays on normal lazy touching. The
+///   allocation contract, THP policy, cache and free behavior are unchanged.
+/// - `prefer_used_large_prefix` (Handle B): among EQUAL best-fit Large-cache
+///   candidates of one heap and the same `usable_size`, the slot with the
+///   GREATEST previously issued/requested payload prefix wins the tie
+///   (dense placement), instead of the historical first-slot tie-break.
+///   While the handle is ON the `large-cache-adaptive` exact-fit early
+///   break is suppressed so every equal candidate is considered; while it
+///   is OFF the historical first-slot tie-break and early exit are
+///   preserved byte-exactly. The history belongs to the cache reservation
+///   and resets when that reservation is released. This is ONLY a
+///   dense-placement hint: no guarantee that the recorded prefix is
+///   touched, resident, or zero. With the handle off, the current
+///   first-slot tie behavior is preserved
+///   exactly.
+///
+/// ```text
+/// use sefer_alloc::{SeferAlloc, SeferDenseConfig};
+///
+/// #[global_allocator]
+/// static GLOBAL: SeferAlloc = SeferAlloc::with_dense_config(
+///     SeferDenseConfig::new()
+///         .prefault_fresh_large(true)
+///         .prefer_used_large_prefix(true),
+/// );
+/// ```
+#[cfg(feature = "large-dense-levers")]
+#[derive(Debug, Clone, Copy)]
+pub struct SeferDenseConfig {
+    /// The existing large-cache configuration, threaded through the same
+    /// cold TLS/fallback chain `SeferAlloc::with_config` already uses.
+    pub large_cache: crate::alloc_core::LargeCacheConfig,
+    /// Handle A switch: `MADV_POPULATE_WRITE` prefault of fresh ordinary
+    /// Large reservations (see the type-level doc). `false` (the default)
+    /// retains the current lazy-touch behavior and counter counts exactly.
+    pub prefault_fresh_large: bool,
+    /// Handle B switch: dense-prefix tie-break among equal best-fit
+    /// Large-cache candidates (see the type-level doc). `false` (the
+    /// default) retains the current first-slot tie behavior exactly.
+    pub prefer_used_large_prefix: bool,
+}
+
+#[cfg(feature = "large-dense-levers")]
+impl SeferDenseConfig {
+    /// Defaults: `large_cache == LargeCacheConfig::DEFAULT`, both handles
+    /// `false`. `const` so a config can be built in a `#[global_allocator]`
+    /// static initialiser.
+    #[must_use]
+    pub const fn new() -> Self {
+        Self {
+            large_cache: crate::alloc_core::LargeCacheConfig::DEFAULT,
+            prefault_fresh_large: false,
+            prefer_used_large_prefix: false,
+        }
+    }
+
+    /// Override the large-cache portion (builder style, `const fn`).
+    #[must_use]
+    pub const fn large_cache(mut self, large_cache: crate::alloc_core::LargeCacheConfig) -> Self {
+        self.large_cache = large_cache;
+        self
+    }
+
+    /// Override the Handle A switch (builder style, `const fn`).
+    #[must_use]
+    pub const fn prefault_fresh_large(mut self, prefault_fresh_large: bool) -> Self {
+        self.prefault_fresh_large = prefault_fresh_large;
+        self
+    }
+
+    /// Override the Handle B switch (builder style, `const fn`).
+    #[must_use]
+    pub const fn prefer_used_large_prefix(mut self, prefer_used_large_prefix: bool) -> Self {
+        self.prefer_used_large_prefix = prefer_used_large_prefix;
+        self
+    }
+}
+
+#[cfg(feature = "large-dense-levers")]
+impl Default for SeferDenseConfig {
     fn default() -> Self {
         Self::new()
     }
