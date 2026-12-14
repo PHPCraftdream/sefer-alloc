@@ -1,0 +1,1 @@
+diag build: WJ_PHASE_DIAG=1 bench-internals; fold 0=F0, 1=F1

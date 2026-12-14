@@ -1,9 +1,9 @@
 # P428 — Symmetric Free-Order-Fold Window Diagnostic (design; measurement
 # tooling/documents half of task #413)
 
-Status: **DESIGN + MANUAL-ONLY SLOT DRAFT + REDUCER/SELFTEST/SHELL EMULATOR —
-NOTHING MEASURED, NOTHING DISPATCHED.** No threshold is reported as reached
-anywhere in this document; every number from prior campaigns is historical
+Status: **MEASURED — see [P428 results](docs/perf/P428_SYMMETRIC_WINDOW_RESULTS.md).**
+
+No threshold is reported as reached anywhere in this document; every number from prior campaigns is historical
 context from committed docs. This file, the slot draft
 `docs/perf/p428/p428_slot.yml`, the reducer/helpers
 `docs/perf/p428/p428_slot_tools.py`, and the cargo-free shell emulator
