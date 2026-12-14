@@ -457,9 +457,9 @@ fn activation_json(
     )
 }
 
-/// `MADV_POPULATE_WRITE` support fact: native Linux with kernel release
-/// >= 5.14. Android is explicitly not claimed by the product handle and is
-/// therefore reported unsupported.
+/// `MADV_POPULATE_WRITE` is supported on native Linux with kernel
+/// release 5.14 or newer. Android is explicitly not claimed by the product
+/// handle and is therefore reported unsupported.
 #[cfg(all(
     target_os = "linux",
     feature = "internals",
