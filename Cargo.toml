@@ -1344,6 +1344,11 @@ required-features = ["alloc-global"]
 # Phase 11: minimal example installing `SeferAlloc` as the `#[global_allocator]`.
 # Gated so the default build does not try to compile it without the feature.
 [[example]]
+name = "p451_sharded_region_recovery"
+path = "examples/p451_sharded_region_recovery/main.rs"
+required-features = ["experimental", "internals"]
+
+[[example]]
 name = "global_allocator"
 required-features = ["alloc-global"]
 
