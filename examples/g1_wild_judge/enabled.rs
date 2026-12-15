@@ -1,5 +1,8 @@
 use std::time::Instant;
 
+#[path = "p455_touch_diag.rs"]
+mod p455_touch_diag;
+
 // P316 `sefer_thp2` / `sefer_thp4`, G1 `sefer_rm1` / `sefer_rm4` (see thp.rs)
 // and the task-#410 `sefer_rmmin1` arm: compiled ONLY under `all(internals,
 // alloc-decommit, not(numa-aware))` — the exact availability conjunction of `dbg_resolved_thp_tuple`
@@ -225,11 +228,26 @@ pub(super) fn run_main() {
         "usage: g1_wild_judge <scenario> <sefer|sefer_pool|sefer_cache512m|sefer_cache1g|sefer_cache2g|sefer_carve0|sefer_carve1|sefer_idle1|sefer_cache1g_idle1|sefer_cache2g_idle1|mi|sys> <seed> [scale]"
     );
     let arm = arm::select_arm(&a[2]);
+    // Parse scale ONCE before diagnostic startup so P463 sees the actual
+    // scenario/scale and invalid scale still fails before `Run::new`.
+    let scale: f64 = a.get(4).map_or(1.0, |s| s.parse().expect("scale"));
+    // P463 preflight: fail closed before P429 guard, P461/callgrind startup,
+    // P422, THP, P448 begin and Run allocations; runtime env absent is only a
+    // compile-time constant + env lookup (no phase state or module effects).
+    p455_touch_diag::begin(
+        &a[1],
+        a.get(4).map(String::as_str),
+        scale,
+        p429_diag::active(&a[1]),
+    );
     // P429: fail closed (exit 2) BEFORE `Run::new`/the timer when an active
     // P429 diagnostic row carries `WJ_PROF` or `WJ_SPLIT` — those add
     // per-op timers INSIDE the measured alloc/free windows. Non-P429 rows
     // are untouched (see p429_diag.rs).
     p429_diag::guard_instrumentation(&a[1]);
+    // The P428 fold/callgrind path is gated by `callgrind_free_gate` and is
+    // routed only by grow64/growmix; P496 has no runtime or feature mechanism
+    // in this judge source. P463 preflight above runs before this startup.
     // P461 (task #410): resolve the process-once `WJ_FLUSH_ABLATE` decision
     // ONCE at judge startup, under the diagnostic gate, strictly BEFORE the
     // first workload allocation — never lazily at marker entry. Invalid
@@ -256,7 +274,6 @@ pub(super) fn run_main() {
     ))]
     let thp_baseline = thp::baseline();
     let seed: u64 = a[3].parse().expect("seed");
-    let scale: f64 = a.get(4).map_or(1.0, |s| s.parse().expect("scale"));
     assert!(
         scale > 0.0 && scale <= 2.0,
         "scale {scale} outside (0, 2]: the machine is shared"
@@ -291,6 +308,11 @@ pub(super) fn run_main() {
             ),
         ..
     } = pre_timer;
+    // P463: phase baseline snapshot immediately BEFORE the main wall timer
+    // (outside the timed region); P463 preflight excluded active P429.
+    if p455_touch_diag::is_active() {
+        p455_touch_diag::boundary("timer_start");
+    }
     let t = Instant::now();
     match a[1].as_str() {
         // Task #401: `grow64` routes through the free-window Callgrind marker
@@ -386,6 +408,7 @@ pub(super) fn run_main() {
         Some(ns) => ns,
         None => t.elapsed().as_nanos(),
     };
+    let p455_phase_json = p455_touch_diag::finish();
     // P429: close the phase accumulators and P481 delta window immediately
     // after the timer stop (checked subtraction + readbacks, fail-closed).
     let p429 = p429_diag::finish(&a[1], arm, p429_pre, run.take_p429());
@@ -937,7 +960,7 @@ pub(super) fn run_main() {
         String::new()
     };
     println!(
-        "{{\"scenario\":\"{}\",\"arm\":\"{}\",\"seed\":{seed},\"scale\":{scale},\"ops\":{},\"ns_per_op\":{ns:.3},\"peak_rss\":{},\"end_rss\":{},\"checksum\":{},\"smaps_errors\":{},\"sampling_ns\":{sampling_in_timer_ns},\"ns_per_op_raw\":{ns_raw:.3}{os}{tail_json}{phase_json}}}",
+        "{{\"scenario\":\"{}\",\"arm\":\"{}\",\"seed\":{seed},\"scale\":{scale},\"ops\":{},\"ns_per_op\":{ns:.3},\"peak_rss\":{},\"end_rss\":{},\"checksum\":{},\"smaps_errors\":{},\"sampling_ns\":{sampling_in_timer_ns},\"ns_per_op_raw\":{ns_raw:.3}{os}{tail_json}{phase_json}{p455_phase_json}}}",
         a[1],
         a[2],
         run.ops,
