@@ -811,4 +811,3 @@ fn ts1_reject_overflow_push_double_free() {
     release(heap, &warm);
     drop(lease);
 }
-
