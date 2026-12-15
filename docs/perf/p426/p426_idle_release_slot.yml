@@ -1,0 +1,116 @@
+# P426 narrow explicit Large-cache release — MANUAL ONLY / BLOCKED
+# This file is not referenced by workflows and must not be dispatched.
+# Blocker: release_idle_current_thread() does not exist. The nested example
+# measures only broader public trim_current_thread() semantics and is not
+# admissible evidence for the narrow API or a substitute for this slot.
+slot_id: p426-idle-release-explicit-call
+status: blocked_pending_narrow_api_implementation
+execution: manual_only
+workflow: null
+entrypoint: null
+reason_no_executable_stage: >-
+  The narrow owner-thread Large-cache release API is unimplemented. A
+  secondary manual example exists at examples/p426_idle_release_existing_api/main.rs,
+  but invokes broad trim_current_thread() and cannot fill this narrow-target slot.
+  Imported narrow-API JSON is checked by the reducer below.
+artifacts:
+  # Raw per-sample files are distinct from the reducer's aggregated validation envelope.
+  raw_sample_json_template: 'p426-idle-${scenario}-${arm}-rep${rep}-sample${ordinal}.json'
+  results_json: p426_idle_release_results.json
+  summary_json: p426_idle_release_summary.json
+  stdout_log: p426_idle_release_stdout.log
+  stderr_log: p426_idle_release_stderr.log
+protocol:
+  paired_repetitions: 10
+  rep_ids: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+  arm_order: odd_rep_treatment_then_control_even_rep_control_then_treatment
+  arms: [treatment, control]
+  subprocess_per_sample: true
+  workload: same seeded quiet-owner Large-cache workload in both arms
+  treatment: call narrow API after idle; then measure first subsequent Large operation
+  control: equal-duration no-op boundary; then measure same first Large operation
+  idle_policy: disable IdleRelease if explicit API is independently available; otherwise declare confound
+  required_oracle: >-
+    Every treatment sample must prove both observed cache decrease (cache bytes
+    available before/after, before > 0 and after < before) AND observed
+    confirmed_native_release_bytes > 0. The sample label is TREATMENT_ACTIVE
+    only with both proofs. Null native confirmation is UNKNOWN, even with an
+    observed cache decrease; known failed proof (native exactly 0 or complete
+    cache observation disproving decrease) is TREATMENT_NOT_ACTIVATED. Every
+    control with cache bytes observed not decreased (before/after available and
+    after >= before) AND confirmed native bytes exactly 0 is CONTROL_INACTIVE,
+    the expected valid control state. Any observed cache decrease or native
+    bytes > 0 is CONTROL_ACTIVATION_VIOLATION. Missing native confirmation is
+    UNKNOWN, including with unchanged cache; missing cache pair with native 0
+    is UNKNOWN. Series status NOT_ACTIVATED applies only for a failed treatment
+    proof or control violation. Cache decrease alone never proves native release.
+  rss_caveat: >-
+    P422's reported 4–8 MiB net RSS difference was for the whole subsequent
+    8 MiB operation, not bytes released. RSS is observational only.
+  peak_memory_guard: >-
+    Compute from treatment/control medians of peak_rss_bytes with exact arithmetic:
+    escalate only when treatment_peak_median * 10 > control_peak_median * 11 AND
+    peak delta > 64 MiB exactly (64*1024*1024 bytes). Ratio and delta outputs
+    are exact {numerator, denominator} rational objects, integral values use
+    denominator 1, and no float conversion is permitted for reduction/guard.
+    This dual guard is not a proven causal threshold. No preregistered latency
+    GO threshold; report first-operation latency only.
+json_contract:
+  encoding: UTF-8
+  top_level: {type: object, required: [schema_version, scenario, records], additional_properties: false}
+  schema_version: 1
+  records_count: exactly 20
+  record_fields:
+    required: [rep, arm, ordinal, cache_bytes_before, cache_bytes_after, confirmed_native_release_bytes, rss_before_bytes, rss_after_bytes, peak_rss_bytes, first_large_op_ns]
+    additional_properties: false
+    types:
+      rep: integer 1..10
+      arm: [treatment, control]
+      ordinal: integer 0..1
+      cache_bytes_before: u64 integer or null if unavailable
+      cache_bytes_after: u64 integer or null if unavailable
+      confirmed_native_release_bytes: u64 integer or null if unavailable
+      rss_before_bytes: positive u64 integer
+      rss_after_bytes: positive u64 integer
+      peak_rss_bytes: positive u64 integer
+      first_large_op_ns: positive u64 integer
+    activation: >-
+      Treatment label is TREATMENT_ACTIVE iff observed cache bytes decrease
+      (before > 0 and after < before) AND confirmed_native_release_bytes is
+      observed > 0. Null native confirmation is UNKNOWN even if cache decreased;
+      known failed proof (native exactly 0 or complete cache observation
+      disproving decrease) is TREATMENT_NOT_ACTIVATED. A control with observed
+      cache not decreased (before/after available and after >= before) AND
+      confirmed native bytes exactly 0 is CONTROL_INACTIVE, the expected valid
+      control state. Any control cache decrease or native > 0 is
+      CONTROL_ACTIVATION_VIOLATION; missing native confirmation is UNKNOWN,
+      including with unchanged cache. Missing cache pair with native 0 is
+      UNKNOWN. Booleans are not accepted as proof.
+    number_rules: reject_bool_numeric_values; reject_noninteger_numeric_values; reject_values_outside_u64; reject_duplicate_keys; reject_NaN_Infinity_huge_exponents
+  reducer: python -B -I docs/perf/p426/p426_idle_release_slot_tools.py --validate PATH
+  pairing: >-
+    Exactly ten complete pairs, rep 1..10. Odd reps treatment/control; even
+    reps control/treatment; ordinal 0 then 1. Any truncation or swapped order
+    is INVALID. Pair per-rep RSS-after-treatment/control ratio and signed
+    delta, and first-large-op latency ratio and signed delta; report medians.
+  status_and_exit: >-
+    VALID and rc 0 only if every treatment proves cache decrease AND confirmed
+    native bytes > 0 (TREATMENT_ACTIVE), every control is CONTROL_INACTIVE
+    (observed cache not decreased and confirmed native 0), all metrics/schema/order
+    complete, and peak-memory decision is allowable. Any treatment
+    TREATMENT_NOT_ACTIVATED or CONTROL_ACTIVATION_VIOLATION is NOT_ACTIVATED;
+    missing proof is UNKNOWN. Thus NOT_ACTIVATED is only for failed treatment
+    proof or control violation, never for expected CONTROL_INACTIVE. ESCALATE
+    (peak guard breach), and malformed/schema/order errors return nonzero. NOT_ACTIVATED/UNKNOWN/ESCALATE emit status JSON with affected
+    treatment_nonactivation_indices, control_activation_violation_indices,
+    unknown_indices and decision; format failures may print INVALID to stderr.
+p422_reference:
+  latency_point_estimates: [4.2553, 7.4240, 6.9569]
+  latency_95_percent_intervals: ['[3.7099, 4.8810]', '[6.6829, 8.2474]', '[6.1562, 7.8618]']
+  latency_95_percent_upper_bounds: [4.8810, 8.2474, 7.8618]
+  interpretation: >-
+    These are point estimates and 95% upper bounds, respectively. No upper bound
+    <= 2 passed; these are historical P422 references, not P426 predictions.
+results:
+  state: empty_not_run
+  rows: []
