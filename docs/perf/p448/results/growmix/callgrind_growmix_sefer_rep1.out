@@ -1,0 +1,123 @@
+# callgrind format
+version: 1
+creator: callgrind-3.26.0
+pid: 5384
+cmd:  target-p448-diag/release/examples/g1_wild_judge growmix sefer 1001 1
+part: 1
+
+
+desc: I1 cache: 
+desc: D1 cache: 
+desc: LL cache: 
+
+desc: Timerange: Basic block 0 - 245364
+desc: Trigger: Program termination
+
+positions: line
+events: Ir
+summary: 43341
+
+
+ob=(7) /home/runner/work/sefer-alloc/sefer-alloc/target-p448-diag/release/examples/g1_wild_judge
+fl=(165) ???
+fn=(982) std::sys::backtrace::__rust_begin_short_backtrace::<fn(), ()>
+cfn=(984) g1_wild_judge::main
+calls=1 0 
+0 43341
+
+fn=(1092) g1_wild_judge::enabled::p448_no_flush::callgrind_free_growmix_interval
+0 16
+cfn=(1094) <g1_wild_judge::enabled::run::Run>::free
+calls=1 0 
+0 158
+0 2490
+cfn=(1094)
+calls=415 0 
+0 39425
+0 1252
+
+fn=(980) std::rt::lang_start::<()>::{closure#0}
+cfn=(982)
+calls=1 0 
+0 43341
+
+fn=(1018) g1_wild_judge::enabled::p448_no_flush::run_scenario
+cfn=(1092)
+calls=1 0 
+0 43341
+
+fn=(1098) sefer_registry::registry::heap_core::free::dealloc_fast::lane_second_chance
+0 12
+cfn=(1100) sefer_registry::registry::heap_core::free::dealloc_fast::lane_bank_chance
+calls=1 0 
+0 76
+
+fn=(1100)
+0 76
+
+fn=(768) std::rt::lang_start_internal
+cfn=(980)
+calls=1 0 
+0 43341
+
+fn=(1096) g1_wild_judge::enabled::dispatch::a_dealloc
+0 19111
+cfn=(1098)
+calls=1 0 
+0 88
+
+fn=(574) (below main)
+cob=(2) /usr/lib/x86_64-linux-gnu/libc.so.6
+cfi=(166) ./csu/../csu/libc-start.c
+cfn=(576) __libc_start_main@@GLIBC_2.34
+calls=1 242 
+0 43341
+
+fn=(984)
+cfn=(986) g1_wild_judge::enabled::run_main
+calls=1 0 
+0 43341
+
+fn=(1094)
+0 11648
+cfn=(1096)
+calls=416 0 
+0 19199
+0 8736
+
+fn=(986)
+cfn=(1018)
+calls=1 0 
+0 43341
+
+fn=(766) main
+cfn=(768)
+calls=1 0 
+0 43341
+
+ob=(1) /usr/lib/x86_64-linux-gnu/ld-linux-x86-64.so.2
+fl=(1) ???
+fn=(0) 0x0000000000023dc0
+cob=(7)
+cfi=(165)
+cfn=(574)
+calls=1 0 
+0 43341
+
+ob=(2)
+fl=(166)
+fn=(576)
+cfi=(180) ./csu/../sysdeps/nptl/libc_start_call_main.h
+cfn=(758) (below main)
+calls=1 30 
+360 43341
+
+fl=(180)
+fn=(758)
+cob=(7)
+cfi=(165)
+cfn=(766)
+calls=1 0 
+59 43341
+
+totals: 43341

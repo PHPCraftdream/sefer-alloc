@@ -1,0 +1,1 @@
+diag build: WJ_PHASE_DIAG=1 production,internals,bench-internals,alloc-decommit (not exact-object-proto); runtime WJ_P448_NO_FLUSH_DIAG=1 WJ_FLUSH_ABLATE=0 WJ_SPLIT/WJ_SEGMODEL unset; scale=1 seed=1001
