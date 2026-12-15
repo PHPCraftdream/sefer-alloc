@@ -11,11 +11,7 @@ use crate::alloc_core::node::Node;
 use crate::alloc_core::segment_header::FREE_LIST_NULL;
 // `SegmentHeader`: the payload-start bound (not run by a release build without `misuse-checks`) and the
 // directory publication.
-#[cfg(any(
-    feature = "misuse-checks",
-    debug_assertions,
-    feature = "alloc-segment-directory"
-))]
+#[cfg(any(feature = "misuse-checks", debug_assertions))]
 use crate::alloc_core::segment_header::{Layout as SegLayout, SegmentKind};
 // H1 (task #167): `SizeClasses::block_size` is consulted only by the
 // `hardened`-gated interior-pointer guard below — gate the import
