@@ -606,6 +606,10 @@ pub(super) fn large_dense(run: &mut Run, r: &mut Rng, scale: f64) {
     }
     // P404: arm the `initial_wave` tag for the EXISTING post-fill sampler
     // call (no new sampling point).
+    // Boundary snapshot precedes this sample; sampler work belongs to next interval.
+    if super::p455_touch_diag::is_active() {
+        super::p455_touch_diag::boundary("initial_wave_end");
+    }
     super::tail_diag::tag_next_initial_wave();
     sample_smaps(run);
     for k in 0..(5_000.0 * scale) as usize {
@@ -615,6 +619,21 @@ pub(super) fn large_dense(run: &mut Run, r: &mut Rng, scale: f64) {
         // there (the P316 sample itself remains).
         if k % 1000 == 0 {
             if k > 0 {
+                if super::p455_touch_diag::is_active() {
+                    let event = match k {
+                        1000 => "replacement_1000_end",
+                        2000 => "replacement_2000_end",
+                        3000 => "replacement_3000_end",
+                        4000 => "replacement_4000_end",
+                        5000 => "replacement_5000_end",
+                        6000 => "replacement_6000_end",
+                        7000 => "replacement_7000_end",
+                        8000 => "replacement_8000_end",
+                        9000 => "replacement_9000_end",
+                        _ => "replacement_10000_end",
+                    };
+                    super::p455_touch_diag::boundary(event);
+                }
                 super::tail_diag::tag_next_replacement(k as u64);
             }
             sample_smaps(run);
@@ -626,10 +645,20 @@ pub(super) fn large_dense(run: &mut Run, r: &mut Rng, scale: f64) {
         touch_pages(run, p, 0, s);
         v[k2] = (p, s);
     }
-    // P404: arm the `live_peak` tag for the `free_all` sampler call, which
-    // runs BEFORE any free — the peak-live-set census point.
+    // Final replacement boundary follows the last replacement operation, before
+    // free_all's live-peak sampler; record exactly once for either active scale.
+    if super::p455_touch_diag::is_active() {
+        super::p455_touch_diag::boundary(if scale == 1.0 {
+            "replacement_5000_end"
+        } else {
+            "replacement_10000_end"
+        });
+    }
     super::tail_diag::tag_next_live_peak();
     free_all(run, v);
+    if super::p455_touch_diag::is_active() {
+        super::p455_touch_diag::boundary("final_free_end");
+    }
 }
 
 /// `vecgrow` chain geometry: reallocs growing powers of two from 64 KiB to
