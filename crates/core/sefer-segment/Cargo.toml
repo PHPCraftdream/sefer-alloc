@@ -26,6 +26,11 @@ alloc-stats = []
 alloc-xthread = []
 exact-span-large = ["sefer-policy/exact-span-large", "sefer-platform/exact-span-large"]
 bench-internals = ["alloc-core", "sefer-policy/bench-internals", "sefer-platform/bench-internals"]
+# P504 (task #444): opt-in compact small-segment prefix (default OFF, not in
+# `production`). Mirrors the root feature; layout code is cfg-gated on the
+# effective predicate (feature present AND no StateByte-reading configuration).
+# Incompatible configurations keep the original full StateByte layout.
+compact-segment-prefix = []
 fastbin = ["alloc-global", "alloc-xthread", "sefer-platform/fastbin"]
 hardened = ["fastbin", "misuse-checks"]
 internals = ["sefer-policy/internals", "sefer-platform/internals", "sefer-ghost/internals"]

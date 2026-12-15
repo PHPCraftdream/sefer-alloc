@@ -239,13 +239,17 @@ impl AllocCore {
                 // blocker, CI run 32083383999).
                 let initial_commit =
                     SegLayout::lazy_initial_commit(meta_end, aligned_vmem::page_size());
-                // `initial_commit <= SEGMENT` by construction: the tight sum is
-                // 270336 B (264 KiB) — IDENTICAL for the plain and hardened
-                // layouts under the B4 state-byte geometry (the removed dead
-                // bitmaps were the only plain/hardened difference) — and the
-                // round-up adds less than one MAX_REALISTIC_PAGE_SIZE
-                // (64 KiB) — the const-assert at the top of this file pins
-                // the sum PLUS that slack within SEGMENT.
+                // `initial_commit <= SEGMENT` by construction: in the
+                // default layout the tight sum is 270336 B (264 KiB) —
+                // IDENTICAL for the plain and hardened layouts under the B4
+                // state-byte geometry (the removed dead bitmaps were the only
+                // plain/hardened difference) — and the round-up adds less
+                // than one MAX_REALISTIC_PAGE_SIZE (64 KiB); the const-assert
+                // at the top of this file pins the sum PLUS that slack within
+                // SEGMENT. P504: under the opt-in `compact-segment-prefix` cfg
+                // the tight sum is 8192 B + LAZY_FIRST_CHUNK (the 256 KiB
+                // StateByte region is absent), so the same bound holds with
+                // more slack.
                 debug_assert!(initial_commit <= SEGMENT);
                 // oxx R2-05: `Segment::reserve_small_lazy` is the accounting
                 // seam (mirrors primordial's `Segment::reserve_lazy`) — it

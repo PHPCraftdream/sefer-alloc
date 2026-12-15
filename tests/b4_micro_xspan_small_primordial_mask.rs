@@ -33,6 +33,9 @@ const PER_SEG: usize = SEGMENT / BLOCK;
 /// Enough blocks to span several segments; the LAST block sits at the
 /// deepest offset (~4 MiB - 4 KiB) of its segment.
 const N: usize = 3 * PER_SEG + 7;
+/// Compact geometry places the payload at 8 KiB and has no StateByte region;
+/// inspect the public layout rather than inferring it from feature flags.
+const HAS_STATE_BYTE_REGION: bool = SegmentLayout::SMALL_META_END != 8 * 1024;
 
 fn layout4096() -> Layout {
     Layout::from_size_align(BLOCK, BLOCK).unwrap()
@@ -43,6 +46,9 @@ fn granule_of(p: *mut u8) -> usize {
 }
 
 fn dump(ac: &AllocCore, anchor: *mut u8) -> Vec<u8> {
+    if !HAS_STATE_BYTE_REGION {
+        return Vec::new();
+    }
     let mut v = vec![0u8; SEGMENT / 16];
     // SAFETY: `anchor` is a live allocation owned by `ac`.
     unsafe { ac.dbg_state_bytes_for(anchor, &mut v) };
@@ -101,21 +107,23 @@ fn xspan_small_and_primordial_deeps_free_exactly() {
         "every small free must stay own-routed"
     );
 
-    // State-byte oracle: sampled blocks across the Primordial segment, the
-    // first full Small segment after it, and the deepest offset read FREE.
-    let anchors = [first, primordial, deep];
-    for &a in &anchors {
-        // SAFETY: the block was freed above; the segment is still reserved.
-        let buf = dump(&ac, a);
-        let g = granule_of(a);
-        assert_ne!(buf[g], 0, "granule {g} must have a state byte");
-        assert_eq!(
-            buf[g] >> 6,
-            2,
-            "block at off {:#x} of segment {:#x} must read FREE after dealloc",
-            a.addr() & (SEGMENT - 1),
-            a.addr() & !(SEGMENT - 1),
-        );
+    if HAS_STATE_BYTE_REGION {
+        // State-byte oracle: sampled blocks across the Primordial segment, the
+        // first full Small segment after it, and the deepest offset read FREE.
+        let anchors = [first, primordial, deep];
+        for &a in &anchors {
+            // SAFETY: the block was freed above; the segment is still reserved.
+            let buf = dump(&ac, a);
+            let g = granule_of(a);
+            assert_ne!(buf[g], 0, "granule {g} must have a state byte");
+            assert_eq!(
+                buf[g] >> 6,
+                2,
+                "block at off {:#x} of segment {:#x} must read FREE after dealloc",
+                a.addr() & (SEGMENT - 1),
+                a.addr() & !(SEGMENT - 1),
+            );
+        }
     }
 
     // The freed memory is actually reusable.

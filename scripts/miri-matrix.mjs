@@ -177,4 +177,8 @@ export const MIRI_TARGETS = [
     expect: 'WAIVED', card: 190,
     reason: 'Local-only until Miri runtime is measured; under cfg(miri) zero-skip itself is disabled.',
   }),
+  green('local-only', 'p504_compact_prefix_off', 'production internals bench-internals', {
+    expect: 'WAIVED', card: 190,
+    reason: 'Compile-only layout/geometry control; cfg(miri) intentionally selects StateByte fallback, but this compact-prefix check is not a Miri witness and is not executed under Miri.',
+  }),
 ];

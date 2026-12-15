@@ -38,6 +38,12 @@ batch-api = ["alloc-core"]
 # magazine cache refilled chunks feed; itself implies `alloc-global` +
 # `alloc-xthread`). Root-only gating semantics stay at the root.
 carve-first = ["alloc-decommit", "fastbin"]
+# P504 (task #444): opt-in compact small-segment prefix (default OFF, not in
+# `production`). Forwards to `sefer-segment` so every crate sees the same
+# effective-layout predicate. In incompatible configurations (`misuse-checks`,
+# `hardened`, debug assertions, Miri, Kani) the feature is accepted and the
+# original full StateByte layout is selected; it is not a build error.
+compact-segment-prefix = ["alloc-core", "sefer-segment/compact-segment-prefix"]
 # Task #427 (P481) leaf feature: mirrors the root manifest's
 # `large-dense-levers` (forwarded weakly via
 # `sefer-alloc-core?/large-dense-levers`). Gates the two default-off

@@ -43,6 +43,10 @@ mod diag;
 #[path = "carve_first_diag.rs"]
 mod carve_first_diag;
 
+/// P504 (task #444): compact-prefix support/oracle.
+#[path = "compact_prefix_diag.rs"]
+mod compact_prefix_diag;
+
 /// `WJ_PROF=1` buckets (WILD-1), extracted verbatim (code transfer only, no behavior change).
 #[path = "prof.rs"]
 mod prof;
@@ -210,6 +214,8 @@ pub(super) fn run_main() {
         "usage: g1_wild_judge <scenario> <sefer|sefer_pool|sefer_cache512m|sefer_cache1g|sefer_cache2g|sefer_carve0|sefer_carve1|sefer_idle1|sefer_cache1g_idle1|sefer_cache2g_idle1|mi|sys> <seed> [scale]"
     );
     let arm = arm::select_arm(&a[2]);
+    // P504: path-activation oracle (exit 2 on mismatch) before workload allocation.
+    let compact_activation = compact_prefix_diag::activate();
     // P429 instrumentation guard must precede Run::new and the timer.
     p429_diag::guard_instrumentation(&a[1]);
     // P461 (task #410): resolve the process-once flush-ablation decision at startup,
@@ -302,6 +308,8 @@ pub(super) fn run_main() {
             let half = GIB * scale / 2.0;
             let mut v = Vec::new();
             scenarios::grow_mix(&mut run, &mut r, half, &mut v, &mut None);
+            // P504: first-fill count; lifetime seg_reserved includes the second phase.
+            compact_prefix_diag::record_fill_boundary();
             let mut keep = Vec::with_capacity(v.len());
             for (i, b) in v.into_iter().enumerate() {
                 if i % 2 == 1 {
@@ -718,6 +726,12 @@ pub(super) fn run_main() {
     );
     // Task #388: appended `carve_first_counters` object, `sefer_carve1` arm only.
     let os = carve_first_diag::telemetry_os(os, arm, carve_first_delta);
+    // P504: first-call-wins fill/peak snapshot (regrow already recorded).
+    compact_prefix_diag::record_fill_boundary();
+    let os = format!(
+        "{os},{}",
+        compact_prefix_diag::telemetry_json(compact_activation)
+    );
     let (user_ms, kernel_ms, faults) = cpu_and_faults();
     // Process CPU split and page faults at the end of the run (RET-1 / WG-1 fair axis).
     let os = format!("{os},\"user_ms\":{user_ms},\"kernel_ms\":{kernel_ms},\"faults\":{faults}");

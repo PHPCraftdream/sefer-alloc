@@ -120,9 +120,21 @@ fn t1_primordial_state_bytes_read_zero_before_any_traffic() {
     // must read LIVE with a nonzero class field. An `AllocCore` alone never
     // parks blocks in a magazine, so no MAG state can legitimately appear.
     const STATE_FOOTPRINT: usize = 256 * 1024; // StateByte::FOOTPRINT = SEGMENT / MIN_BLOCK
-    let mut state_buf = vec![0u8; STATE_FOOTPRINT];
+    let mut state_buf = vec![
+        0u8;
+        if sefer_alloc::SegmentLayout::SMALL_META_END == 8 * 1024 {
+            0
+        } else {
+            STATE_FOOTPRINT
+        }
+    ];
     // SAFETY: `p` is a live allocation owned by `ac`.
     unsafe { ac.dbg_state_bytes_for(p, &mut state_buf) };
+    if state_buf.is_empty() {
+        // Compact geometry has no state-byte region to inspect.
+        unsafe { ac.dealloc(p, layout) };
+        return;
+    }
     const REFILL_BATCH_MARGIN_GRANULES: usize = 32; // 1 requested + 31 refilled
     let issued_granule = off >> 4;
     let state_skip_to = issued_granule + REFILL_BATCH_MARGIN_GRANULES;
@@ -209,9 +221,22 @@ fn t2_fresh_small_segment_state_bytes_read_zero_for_untouched_classes() {
     // everything past it must read zero ("never issued"), the issued block
     // itself LIVE with a nonzero class field.
     const STATE_FOOTPRINT: usize = 256 * 1024; // StateByte::FOOTPRINT
-    let mut state_buf = vec![0u8; STATE_FOOTPRINT];
+    let mut state_buf = vec![
+        0u8;
+        if sefer_alloc::SegmentLayout::SMALL_META_END == 8 * 1024 {
+            0
+        } else {
+            STATE_FOOTPRINT
+        }
+    ];
     // SAFETY: `fresh_ptr` is a live allocation owned by `ac`.
     unsafe { ac.dbg_state_bytes_for(fresh_ptr, &mut state_buf) };
+    if state_buf.is_empty() {
+        for p in ptrs {
+            unsafe { ac.dealloc(p, layout) };
+        }
+        return;
+    }
     let base = (fresh_ptr as usize) & !((4 * 1024 * 1024) - 1);
     let off = (fresh_ptr as usize) - base;
     let issued_granule = off >> 4;

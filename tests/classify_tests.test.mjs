@@ -726,12 +726,12 @@ test('CLI --json: counts match today\'s pinned values and structure holds', () =
   // (tests/p302_positive_rescue_retry.rs) = 555; task #427 (P481) adds four
   // more (p481_dense_defaults_off, p481_prefault_fresh_large,
   // p481_prefer_used_large_prefix, p481_dense_config_first_wins) = 559.
-  assert.equal(c.targets, 559);
+  assert.equal(c.targets, 562); // +3: p504_compact_prefix_on/off and state_byte_heap_magazine_tail
   assert.equal(c.targetsTestFalse, 11);
   // declaredExplicit: main's 30 + the seven carve-first test targets + the
   // four P481 test targets, each declared with an explicit [[test]] section
   // = 41.
-  assert.equal(c.declaredExplicit, 41);
+  assert.equal(c.declaredExplicit, 43); // +2: p504_compact_prefix_on/off ([[test]] sections)
   assert.equal(c.harnessFalse, 13);
   // file_level_cfg: main's 493 (its prior 491 + 2 from PRs 497/498) + the
   // seven carve-first test files, each with a pre-item #![cfg(...)
@@ -740,7 +740,7 @@ test('CLI --json: counts match today\'s pinned values and structure holds', () =
   // Card 302 (task #423): p302_positive_rescue_retry.rs carries a pre-item
   // #![cfg(...)] = 502; task #427: each of the four P481 test files carries a
   // pre-item #![cfg(...)] = 506.
-  assert.equal(c.file_level_cfg, 506);
+  assert.equal(c.file_level_cfg, 509); // +3: the three new P504 test files carry a file-level cfg
   assert.equal(c.global_allocator, 63);
   // first_config_wins: main's 95 (its prior 93 + 4 from PRs 497/498); the
   // carve-first tests mention

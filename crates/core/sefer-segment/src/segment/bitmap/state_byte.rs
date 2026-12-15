@@ -6,6 +6,18 @@
 //! authoritative small-segment state record; the state-byte region occupies
 //! their slot in the metadata geometry (`Layout::state_byte_off()`, the former
 //! `alloc_bitmap_off()`).
+//!
+//! P504 (task #444): under the EFFECTIVE `compact-segment-prefix` layout the
+//! region is ABSENT (`FOOTPRINT == 0`), so `Layout::small_meta_end()` falls to
+//! the safe page/header/table minimum (8 KiB) and the ordinary Small payload
+//! begins there. The effective predicate is the feature AND the absence of
+//! `misuse-checks`, `hardened`, debug assertions, Miri and Kani. Requesting the
+//! feature in any of those configurations is accepted but selects the original
+//! full-StateByte fallback layout. `FOOTPRINT` is the single source of truth
+//! for state-byte presence: geometry and every other crate's clear/read
+//! decision derive from `StateByte::FOOTPRINT == 0`, never from a local crate
+//! feature cfg. `read`/`write` are no-ops in the effective build; the
+//! doc-hidden diagnostic readers below answer "no record" there.
 
 /// One byte of state per `MIN_BLOCK` granule of a small or primordial
 /// segment. Owner-private: only the segment owner thread reads/writes it;
@@ -69,7 +81,8 @@ const GRANULE_SHIFT: u32 = MIN_BLOCK.trailing_zeros();
 #[derive(Clone, Copy)]
 pub struct StateByte {
     /// First byte of the per-segment state array
-    /// (`base + Layout::state_byte_off()`).
+    /// (`base + Layout::state_byte_off()`). P504: the compact-prefix layout
+    /// has no array; the constructor still forms the (zero-length) address.
     bytes: *mut u8,
 }
 
@@ -86,9 +99,53 @@ impl StateByte {
     /// Granule is on a bin free list.
     pub const FREE: u8 = 2;
 
+    /// Effective compact-prefix predicate (single source of truth for the
+    /// feature/interaction decision). Every behavior or geometry decision reads
+    /// this through [`StateByte::FOOTPRINT`], which is zero exactly when this
+    /// is true.
+    #[doc(hidden)]
+    pub const EFFECTIVE_COMPACT: bool = cfg!(all(
+        feature = "compact-segment-prefix",
+        not(any(
+            feature = "misuse-checks",
+            feature = "hardened",
+            debug_assertions,
+            miri,
+            kani
+        ))
+    ));
     /// Byte footprint: one byte per `MIN_BLOCK` granule (256 KiB for the
-    /// default 4 MiB segment).
-    pub const FOOTPRINT: usize = SEGMENT / MIN_BLOCK;
+    /// default 4 MiB segment), or ZERO under the effective compact prefix
+    /// (P504, task #444): the region is omitted from the segment prefix, so
+    /// the payload start is the page/header/table minimum instead. `FOOTPRINT
+    /// == 0` is the canonical derived test for "no state-byte region".
+    pub const FOOTPRINT: usize = if Self::EFFECTIVE_COMPACT {
+        0
+    } else {
+        SEGMENT / MIN_BLOCK
+    };
+
+    /// Pure range oracle for the reset's state-byte clear. Returns the byte
+    /// interval only when this layout contains StateByte storage; a compact
+    /// zero-footprint layout cannot target payload through the reset path.
+    #[doc(hidden)]
+    pub const fn clear_range(
+        state_byte_off: usize,
+        payload_start: usize,
+        bump_before_reset: usize,
+    ) -> Option<(usize, usize)> {
+        if Self::FOOTPRINT == 0 {
+            None
+        } else {
+            let start = state_byte_off + (payload_start >> GRANULE_SHIFT);
+            let end = state_byte_off + (bump_before_reset >> GRANULE_SHIFT);
+            if end > start {
+                Some((start, end - start))
+            } else {
+                None
+            }
+        }
+    }
 
     /// Encode a full state byte for `class_idx` in `state`.
     /// This is arithmetic only; it does not validate an allocator transition.
@@ -135,7 +192,15 @@ impl StateByte {
     #[doc(hidden)]
     #[allow(unsafe_code)]
     pub unsafe fn read(&self, off: u32) -> u8 {
-        Node::read_u8(Node::offset(self.bytes, (off >> GRANULE_SHIFT) as usize))
+        // P504: no state-byte region exists when FOOTPRINT == 0. Every
+        // permitted (release, no-checks) caller is already compiled out; this
+        // guard keeps a stray diagnostic/test caller from reading payload.
+        if Self::FOOTPRINT == 0 {
+            let _ = (off, self.bytes);
+            0
+        } else {
+            Node::read_u8(Node::offset(self.bytes, (off >> GRANULE_SHIFT) as usize))
+        }
     }
 
     /// Write the state byte of the granule at payload offset `off`.
@@ -178,7 +243,15 @@ impl StateByte {
     #[doc(hidden)]
     #[allow(unsafe_code)]
     pub unsafe fn read_granule(&self, g: usize) -> u8 {
-        Node::read_u8(Node::offset(self.bytes, g))
+        // P504: no state-byte region exists when FOOTPRINT == 0; the only
+        // caller (the misuse compare) is compiled out in every permitted
+        // build, so answer "no record" instead of reading payload.
+        if Self::FOOTPRINT == 0 {
+            let _ = (g, self.bytes);
+            0
+        } else {
+            Node::read_u8(Node::offset(self.bytes, g))
+        }
     }
 
     /// Write a full state byte by granule index.
