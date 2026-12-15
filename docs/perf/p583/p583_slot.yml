@@ -1,0 +1,99 @@
+name: p583-standing-vs-system-slot
+
+# P583 manual standing comparison slot template. Only production is built and run.
+# never copy into .github/workflows on main and never merge the activation branch.
+on:
+  workflow_dispatch:
+    inputs:
+      runner:
+        description: GitHub-hosted runner label
+        required: true
+        default: ubuntu-latest
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  p583:
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Capture clean provenance and build production binary
+        shell: bash
+        run: |
+          set -euo pipefail
+          status=$(git status --porcelain)
+          test -z "$status" || { echo 'dirty checkout' >&2; exit 2; }
+          commit=$(git rev-parse HEAD)
+          tree=$(git rev-parse 'HEAD^{tree}')
+          if env | cut -d= -f1 | grep -qE '^(WJ_|G1_)'; then echo 'forbidden judge environment variable' >&2; exit 2; fi
+          mkdir -p target/p583
+          : > target/p583/status.txt
+          printf '%s\n' "$commit" > target/p583/commit.txt
+          printf '%s\n' "$tree" > target/p583/tree.txt
+          rustc -Vv > target/p583/rustc.txt
+          cargo -V > target/p583/cargo.txt
+          hostname > target/p583/host.txt
+          lscpu > target/p583/lscpu.txt
+          uname -a > target/p583/kernel.txt
+          cat /sys/kernel/mm/transparent_hugepage/enabled > target/p583/thp.txt
+          getconf GNU_LIBC_VERSION > target/p583/libc.txt
+          awk '/name = "mimalloc"/{f=1} f&&/version =/{print;exit}' Cargo.lock > target/p583/mimalloc-version.txt
+          sha256sum Cargo.lock > target/p583/cargo-lock.sha256
+          cargo build --release --example g1_wild_judge --features production
+          cp target/release/examples/g1_wild_judge target/p583/g1_wild_judge
+          sha256sum target/p583/g1_wild_judge > target/p583/binary.sha256
+          { echo 'tree_clean=true'; echo 'seed=1'; echo 'scale=1'; echo 'features=production'; echo "rustc=$(rustc -V)"; echo "cargo=$(cargo -V)"; echo "lscpu=$(lscpu | awk -F: '/Model name/{sub(/^ +/,"",$2);print $2;exit}')"; echo "kernel=$(uname -r)"; echo "thp=$(cat /sys/kernel/mm/transparent_hugepage/enabled)"; echo "libc=$(getconf GNU_LIBC_VERSION)"; echo "mimalloc=$(cat target/p583/mimalloc-version.txt)"; } > target/p583/passport.txt
+      - name: Serial collection and raw records
+        shell: bash
+        run: |
+          set -euo pipefail
+          if env | cut -d= -f1 | grep -qE '^(WJ_|G1_)'; then echo 'forbidden judge environment variable' >&2; exit 2; fi
+          out=target/p583
+          bin="$PWD/$out/g1_wild_judge"
+          : > "$out/journal.jsonl"
+          : > "$out/order.txt"
+          scenarios=(grow64 grow1k growmix regrow large wild phase)
+          for scenario in "${scenarios[@]}"; do
+            for round in 0 1 2 3 4 5 6; do
+              if (( round % 2 == 0 )); then blocks=(mi sys); else blocks=(sys mi); fi
+              for comparator in "${blocks[@]}"; do
+                arms=(sefer "$comparator" "$comparator" sefer)
+                index=0
+                for arm in "${arms[@]}"; do
+                  index=$((index + 1)); raw="$out/raw-${scenario}-r${round}-${comparator}-${index}.json"
+                  set +e; env -i PATH="$PATH" HOME="$HOME" "$bin" "$scenario" "$arm" 1 1 > "$raw" 2> "$raw.stderr"; rc=$?; set -e
+                  test "$rc" -eq 0 || { echo "judge failed rc=$rc" >&2; exit 2; }
+                  test "$(wc -l < "$raw")" -eq 1
+                  python3 -B -I -c '
+                    import json,sys
+                    def unique(pairs):
+                      out={}
+                      for key,value in pairs:
+                        if key in out: raise ValueError("duplicate JSON key: "+key)
+                        out[key]=value
+                      return out
+                    def reject(value): raise ValueError("non-finite JSON constant: "+value)
+                    with open(sys.argv[1],encoding="utf-8") as f: text=f.read()
+                    obj=json.loads(text,object_pairs_hook=unique,parse_constant=reject)
+                    assert isinstance(obj,dict) and text.endswith("\n") and text.count("\n")==1
+                  ' "$raw"
+                  printf '%s\t%s\t%s\t%s\n' "$comparator" "$round" "$index" "$arm" >> "$out/order.txt"
+                  python3 -B -I -c 'import json,sys; r=json.load(sys.stdin); r.update(round=int(sys.argv[1]),block=sys.argv[2],position=int(sys.argv[3])); print(json.dumps(r,separators=(",",":")))' "$round" "$comparator" "$index" < "$raw" >> "$out/journal.jsonl"
+                done
+              done
+            done
+          done
+          test "$(wc -l < "$out/journal.jsonl")" -eq 392
+      - name: Reduce after collection
+        shell: bash
+        run: python3 -B -I docs/perf/p583/p583_slot_tools.py reduce --records target/p583 --passport target/p583/passport.txt --commit target/p583/commit.txt --tree target/p583/tree.txt --binary target/p583/binary.sha256 --out-dir target/p583/reduced
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: p583-${{ github.run_id }}
+          path: target/p583/
+          if-no-files-found: error
