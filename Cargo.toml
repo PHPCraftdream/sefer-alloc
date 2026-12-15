@@ -538,6 +538,22 @@ misuse-checks = ["sefer-segment?/misuse-checks", "sefer-alloc-core?/misuse-check
 # per-thread magazine cache the refilled chunks feed). Forwards weakly to the
 # moved modules' leaf features, per the established `?/` convention.
 carve-first = ["alloc-global", "alloc-decommit", "fastbin", "sefer-alloc-core?/carve-first", "sefer-registry?/carve-first"]
+# Task #427 (P481): the two default-off Large-cache dense-placement handles,
+# `prefault_fresh_large` (Handle A) and `prefer_used_large_prefix`
+# (Handle B), plus their additive `SeferDenseConfig` /
+# `SeferAlloc::with_dense_config` constructor. Default OFF and NOT part of
+# `production`. With this feature off every gated path (the prefault call
+# site, the cache tie-break arms, the flag module, the config type) is
+# cfg-excluded — a source observation, not a measured zero-effect proof.
+# Requires the production-like Large-cache runtime substrate:
+# `alloc-global` (the GlobalAlloc face + registry) and `alloc-decommit`
+# (the Large cache the handles act on). Forwards weakly to the moved
+# modules' leaf feature, per the established `?/` convention (including
+# `sefer-platform?/large-dense-levers`, whose empty toggle gates the
+# dead-code attr on `Segment::try_populate_write`). The
+# bench-internals diagnostics (`P481_*` counters) additionally need
+# `bench-internals`, mirroring the carve-first counter gating.
+large-dense-levers = ["alloc-global", "alloc-decommit", "sefer-alloc-core?/large-dense-levers", "sefer-registry?/large-dense-levers", "sefer-platform?/large-dense-levers"]
 production = ["alloc-global", "alloc-xthread", "alloc-decommit", "fastbin", "alloc-segment-directory", "primordial-lazy-commit", "large-cache-adaptive", "small-pool-adaptive"]
 
 # R34-3 (task #522, release-stabilization audit finding B1): a REAL semver
@@ -1416,6 +1432,13 @@ required-features = ["production"]
 # `examples/*.rs` and `examples/*/main.rs`) does not try to build it as its
 # own binary target (it has no `main`) — each `paired_ab_*` binary pulls it in
 # via `include!`, not `mod`/`use`.
+# P367 measurement-only huge-page policy/snapshot cost judge. Bench-internals
+# diagnostics are required solely for the fresh-vs-cache activation oracle.
+[[example]]
+name = "p367_huge_policy_cost_judge"
+path = "examples/p367_huge_policy_cost_judge/main.rs"
+required-features = ["production", "internals", "bench-internals"]
+
 [[example]]
 name = "paired_ab_sefer"
 required-features = ["alloc-global"]
@@ -3041,6 +3064,35 @@ required-features = ["production"]
 name = "rp2_owner_phase_judge"
 required-features = ["production"]
 
+# P454 (task #454, design docs/perf/P454_P410_GLOBAL_ALLOCATOR_DESIGN.md):
+# installed-`#[global_allocator]` judge for the P410
+# `LargeCacheConfig::huge_page_realloc_min_bytes` knob. THREE structurally
+# separate process binaries because a `#[global_allocator]` static is fixed
+# per process: plain SeferAlloc (`sefer`), SeferAlloc configured with the
+# 1 MiB knob (`sefer_rmmin1`), and mimalloc's own global allocator (`mi`).
+# All arms measure the same shared workload through `std::alloc` (the
+# installed global allocator entry point); the slot is manual-dispatch only
+# (docs/perf/p454/p454_slot.yml) and no measurements exist. The Sefer arms
+# compile only under the THP observer conjunction
+# (alloc-global + alloc-decommit + internals + bench-internals and not
+# numa-aware); every other row, including `--all-features` (numa-aware on),
+# compiles a fail-closed exit-2 `main` so `clippy --all-targets
+# --all-features` stays green.
+[[example]]
+name = "p454_global_allocator_sefer"
+path = "examples/p454_global_allocator_sefer/main.rs"
+required-features = ["alloc-global", "alloc-decommit", "internals", "bench-internals"]
+
+[[example]]
+name = "p454_global_allocator_sefer_rmmin1"
+path = "examples/p454_global_allocator_sefer_rmmin1/main.rs"
+required-features = ["alloc-global", "alloc-decommit", "internals", "bench-internals"]
+
+[[example]]
+name = "p454_global_allocator_mimalloc"
+path = "examples/p454_global_allocator_mimalloc/main.rs"
+required-features = ["alloc-global"]
+
 # P420: explicit required-features mirror PER_PR_ROWS in scripts/check-matrix.mjs;
 # targets are skipped when gates are absent; platform/nested cfg predicates
 # (including windows/not(miri)) remain in test source.
@@ -3049,6 +3101,26 @@ required-features = ["production"]
 name = "p388_carve_first_flag"
 path = "tests/p388_carve_first_flag.rs"
 required-features = ["carve-first", "internals", "bench-internals"]
+
+[[test]]
+name = "p481_dense_defaults_off"
+path = "tests/p481_dense_defaults_off.rs"
+required-features = ["large-dense-levers", "internals", "bench-internals"]
+
+[[test]]
+name = "p481_prefault_fresh_large"
+path = "tests/p481_prefault_fresh_large.rs"
+required-features = ["large-dense-levers", "internals", "bench-internals"]
+
+[[test]]
+name = "p481_prefer_used_large_prefix"
+path = "tests/p481_prefer_used_large_prefix.rs"
+required-features = ["large-dense-levers", "internals", "bench-internals"]
+
+[[test]]
+name = "p481_dense_config_first_wins"
+path = "tests/p481_dense_config_first_wins.rs"
+required-features = ["large-dense-levers", "internals", "bench-internals"]
 
 [[test]]
 name = "p419_carve_config"

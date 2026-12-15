@@ -415,6 +415,11 @@ pub use global::{AllocStats, MaintenanceStartError, SeferAlloc};
 // in `production` — the pre-#388 export set is unchanged without it.
 #[cfg(all(feature = "alloc-global", feature = "carve-first"))]
 pub use global::SeferConfig;
+// Task #427 (P481): dense-levers config wrapper, same shape as `SeferConfig`
+// above — the P481 integration tests (`tests/p481_*.rs`) and P429 `arm.rs`
+// import it from the root, so it must be re-exported through the public API.
+#[cfg(all(feature = "alloc-global", feature = "large-dense-levers"))]
+pub use global::SeferDenseConfig;
 
 // Ghost checks (docs/GHOST_CHECKS_PLAN.md §3): `ghost_assert!` / `ghost_event!`
 // exist only in checking builds (loom, miri, kani, `--cfg sefer_ghost`) and expand

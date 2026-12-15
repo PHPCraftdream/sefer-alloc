@@ -175,6 +175,9 @@ pub(crate) fn heap_ptr() -> *mut HeapCore {
         config: None,
         #[cfg(feature = "carve-first")]
         carve_candidate: None,
+        // Task #427 (P481): the config-less probe publishes NO dense candidate.
+        #[cfg(all(feature = "alloc-decommit", feature = "large-dense-levers"))]
+        dense_candidate: None,
     })
 }
 
@@ -190,6 +193,34 @@ pub(crate) fn heap_ptr() -> *mut HeapCore {
 fn heap_ptr_with_config(config: crate::alloc_core::LargeCacheConfig) -> *mut HeapCore {
     heap_ptr_impl(FallbackInitContext {
         config: Some(config),
+        // Task #427 (P481): the default `with_config` chain carries NO
+        // explicit dense candidate; `heap_ptr_impl` settles `(false, false)`
+        // via the if-unset default publication for every CONFIG chain with
+        // no explicit candidate (see the dense publication block there).
+        #[cfg(all(feature = "alloc-decommit", feature = "large-dense-levers"))]
+        dense_candidate: None,
+    })
+}
+
+/// Task #427 (P481): dense-handle config-chain entry — identical to
+/// [`heap_ptr_with_config`] plus the explicit `(prefault_fresh_large,
+/// prefer_used_large_prefix)` candidate as `dense_candidate`. Used only by
+/// the dense sibling of `with_heap_config`
+/// (`fallback_dense::with_heap_config_dense`, feature `large-dense-levers`;
+/// under `carve-first` the dense-carve sibling
+/// `with_heap_config_carve_dense` threads the same candidates beside the
+/// explicit carve candidate instead).
+#[cfg(all(feature = "alloc-decommit", feature = "large-dense-levers"))]
+fn heap_ptr_with_config_dense(
+    config: crate::alloc_core::LargeCacheConfig,
+    prefault_fresh_large: bool,
+    prefer_used_large_prefix: bool,
+) -> *mut HeapCore {
+    heap_ptr_impl(FallbackInitContext {
+        config: Some(config),
+        #[cfg(feature = "carve-first")]
+        carve_candidate: None,
+        dense_candidate: Some((prefault_fresh_large, prefer_used_large_prefix)),
     })
 }
 
@@ -202,6 +233,12 @@ fn heap_ptr_with_config_default(config: crate::alloc_core::LargeCacheConfig) -> 
     heap_ptr_impl(FallbackInitContext {
         config: Some(config),
         carve_candidate: Some(false),
+        // Task #427 (P481): the carve default chain carries NO explicit dense
+        // candidate; `heap_ptr_impl` settles `(false, false)` via the
+        // if-unset default publication for every CONFIG chain with no
+        // explicit candidate (see the dense publication block below).
+        #[cfg(all(feature = "alloc-decommit", feature = "large-dense-levers"))]
+        dense_candidate: None,
     })
 }
 
@@ -220,6 +257,21 @@ struct FallbackInitContext {
     /// the caller (only after a non-null heap pointer).
     #[cfg(all(feature = "alloc-decommit", feature = "carve-first"))]
     carve_candidate: Option<bool>,
+    /// Task #427 (P481): the config-chain's dense-handle publication
+    /// CANDIDATE `(prefault_fresh_large, prefer_used_large_prefix)`
+    /// (`Some(explicit)` for the `SeferDenseConfig` chains, `None` for the
+    /// default chains). Same settle discipline as `carve_candidate`: the
+    /// winning initializer publishes it ONLY after `HeapCore::new_with_config`
+    /// SUCCEEDED and before READY, via the first-config-wins publish helpers
+    /// in `sefer_alloc_core::alloc_core::large_dense_flags` (a conflicting
+    /// settled value is absorbed and counted, never reconfigured). Wired for
+    /// BOTH chains under the feature: the plain dense sibling
+    /// (`not(carve-first)`) and the dense-carve sibling
+    /// (`carve-first` + `large-dense-levers`, beside the explicit carve
+    /// candidate), so an explicit `SeferDenseConfig` publishes its handles
+    /// regardless of which resolver the build compiled.
+    #[cfg(all(feature = "alloc-decommit", feature = "large-dense-levers"))]
+    dense_candidate: Option<(bool, bool)>,
 }
 
 fn heap_ptr_impl(_context: FallbackInitContext) -> *mut HeapCore {
@@ -325,6 +377,42 @@ fn heap_ptr_impl(_context: FallbackInitContext) -> *mut HeapCore {
             #[cfg(all(feature = "alloc-decommit", feature = "carve-first"))]
             if let (true, Some(candidate)) = (new_heap.is_some(), _context.carve_candidate) {
                 crate::registry::carve_first_flag::publish_carve_first_if_unset(candidate);
+            }
+            // Task #427 (P481): the winning initializer settles the chain's
+            // dense-handle choice ONLY after a SUCCESSFUL `HeapCore`
+            // materialisation and BEFORE the READY publish. An EXPLICIT
+            // candidate uses the conflict-counting publish helpers (a later
+            // conflicting explicit config is absorbed and counted, matching
+            // the TLS-bind publication path; same-value republication is an
+            // idempotent no-op). A CONFIG chain with NO explicit candidate
+            // (the `new()`/`with_config()`/`with_profile()` defaults, the
+            // carve default chain, and a `SeferConfig` chain — none carries
+            // dense bools) settles `(false, false)` via the IF-UNSET default
+            // publication (never counted): the FIRST successfully
+            // materialized heap fixes the process-level default, and a later
+            // explicit dense config CONFLICTS against it instead of silently
+            // winning. The config-less probe publishes nothing.
+            #[cfg(all(feature = "alloc-decommit", feature = "large-dense-levers"))]
+            if new_heap.is_some() {
+                match _context.dense_candidate {
+                    Some((prefault, prefer_prefix)) => {
+                        sefer_alloc_core::alloc_core::large_dense_flags::publish_prefault_fresh_large(
+                            prefault,
+                        );
+                        sefer_alloc_core::alloc_core::large_dense_flags::publish_prefer_used_large_prefix(
+                            prefer_prefix,
+                        );
+                    }
+                    None if _context.config.is_some() => {
+                        sefer_alloc_core::alloc_core::large_dense_flags::publish_prefault_if_unset(
+                            false,
+                        );
+                        sefer_alloc_core::alloc_core::large_dense_flags::publish_prefer_used_large_prefix_if_unset(
+                            false,
+                        );
+                    }
+                    None => {}
+                }
             }
             match new_heap {
                 Some(hc) => {
@@ -503,6 +591,18 @@ where
     if heap.is_null() {
         return None;
     }
+    // Task #427 (P481): an ALREADY-READY default fallback resolution still
+    // settles the process-level `(false, false)` default via the if-unset
+    // publication (never counted), matching the winning-initializer settle
+    // in `heap_ptr_impl` — the first successfully materialized heap fixes
+    // the process default, whether it came up through TLS or the fallback.
+    #[cfg(feature = "large-dense-levers")]
+    {
+        sefer_alloc_core::alloc_core::large_dense_flags::publish_prefault_if_unset(false);
+        sefer_alloc_core::alloc_core::large_dense_flags::publish_prefer_used_large_prefix_if_unset(
+            false,
+        );
+    }
     let _guard = LockGuard::acquire()?;
     // SAFETY: READY published the process-lifetime heap and the fallback
     // lock grants exclusive access for both policy comparison and `f`.
@@ -551,6 +651,17 @@ where
     // the winning initializer; this covers the ALREADY-READY fast path):
     // settle the default candidate now.
     crate::registry::carve_first_flag::publish_carve_first_if_unset(false);
+    // Task #427 (P481): the carve DEFAULT chain carries no explicit dense
+    // candidate — settle the `(false, false)` default via the if-unset
+    // publication (never counted), matching the winning-initializer settle
+    // in `heap_ptr_impl`.
+    #[cfg(feature = "large-dense-levers")]
+    {
+        sefer_alloc_core::alloc_core::large_dense_flags::publish_prefault_if_unset(false);
+        sefer_alloc_core::alloc_core::large_dense_flags::publish_prefer_used_large_prefix_if_unset(
+            false,
+        );
+    }
     let _guard = LockGuard::acquire()?;
     // SAFETY: READY published the process-lifetime heap and the fallback
     // lock grants exclusive access for both policy comparison and `f`.
@@ -769,6 +880,27 @@ mod fallback_carve;
 #[cfg(all(feature = "alloc-decommit", feature = "carve-first"))]
 #[doc(hidden)]
 pub use fallback_carve::with_heap_config_carve;
+// Structure-limit split: the Task #427 (P481) dense-handle sibling, moved
+// verbatim into the child module `fallback_dense.rs` — identical cfg gate,
+// visibility, docs, and public path (re-exported here). Compiled whenever the
+// feature is on (including the `carve-first` combination, where the dense-
+// carve sibling below is the one the resolver arms call).
+#[cfg(all(feature = "alloc-decommit", feature = "large-dense-levers"))]
+#[path = "fallback/fallback_dense.rs"]
+mod fallback_dense;
+#[cfg(all(feature = "alloc-decommit", feature = "large-dense-levers"))]
+#[doc(hidden)]
+pub use fallback_dense::with_heap_config_dense;
+// Task #427 (P481): the dense-CARVE sibling — explicit dense-handle
+// candidates threaded beside the explicit carve candidate, so a
+// `SeferDenseConfig` publishes under `carve-first` too.
+#[cfg(all(
+    feature = "alloc-decommit",
+    feature = "carve-first",
+    feature = "large-dense-levers"
+))]
+#[doc(hidden)]
+pub use fallback_carve::with_heap_config_carve_dense;
 #[cfg(feature = "internals")]
 #[path = "fallback/fallback_dbg.rs"]
 mod fallback_dbg;

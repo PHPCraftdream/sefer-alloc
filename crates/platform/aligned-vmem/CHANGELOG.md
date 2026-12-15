@@ -12,6 +12,7 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ### Added
 
+- **`Reservation::try_populate_write(offset, length)`** — range-limited Linux-only `MADV_POPULATE_WRITE` (advice 23) write-prefault over a prefix of the usable span: `Ok(length)` means the kernel faulted in every base page of the range (Linux 5.14+; older kernels refuse the unknown advice with `EINVAL`, returned as a typed OS error the caller must absorb — no success is ever pretended). No page contents change. Validation mirrors `try_advise_huge_pages_range` (poisoned page-size query, overflow/bounds, page alignment, `Ok(0)` for a well-formed empty range); unsupported targets, miri, and mock return the typed unsupported error. Task #427 (P481) `prefault_fresh_large` Handle A consumes it on the fresh ordinary Large reservation path.
 - **`Reservation::try_disable_transparent_huge_pages()`** — owning, whole-usable-span Linux/Android `MADV_NOHUGEPAGE` policy operation for a fresh mapping before payload faults. Success means the kernel accepted the VMA policy, including against THP `always`/mTHP; it does not prove already-faulted huge backing was split. Explicit huge mappings, unsupported targets, miri, mock, and injected pre-syscall failures return errors rather than success.
 - **Checked (fallible) release family** (task #56, J13b checked-release
   prerequisite) — `try_release(ptr, len, align)`, the typed twin

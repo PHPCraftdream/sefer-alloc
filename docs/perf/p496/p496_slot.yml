@@ -1,0 +1,128 @@
+name: p496-route-outcomes-diag
+
+# ============================================================================
+# ACTIVATION / DISPATCH POLICY (read this first)
+#
+# THIS SLOT MUST NOT BE DISPATCHED BY THIS TASK (task #436). It exists only as
+# the pre-registered, manual procedure for a FUTURE owner decision; this task
+# records the criteria and the tooling, not a run.
+#
+# DOCS-TREE FILE: intentionally NOT referenced by anything under
+# `.github/workflows`, and it must not be added there by this task. There is no
+# PR trigger, no schedule, no push trigger and no automatic linkage. If an
+# owner ever authorizes a run, the slot is copied to a one-shot branch by hand
+# (never merged back) and dispatched manually; see `docs/perf/p428/p428_slot.yml`
+# for the one-shot-branch precedent. Until then, DISPATCHING THIS TASK'S SLOT IS
+# FORBIDDEN.
+#
+# WHAT THIS SLOT IS (task #436 / P496):
+# - A SEPARATE, explicit diagnostic mode, not a change to the P428 hot cycle.
+# - Build-time gate: `WJ_PHASE_DIAG` (existing `phase_diag::PHASE_DIAG`) AND
+#   `bench-internals`; the observer method additionally needs the own-free
+#   lane (`fastbin`) and `not(hardened)` — an unavailable combination fails
+#   closed with exit 2 when the runtime opt-in is set.
+# - Runtime opt-in: `WJ_P496_ROUTE_DIAG`; absent or `0` = OFF, `1` = ON, any
+#   other value (including non-Unicode) = invalid -> exit 2 BEFORE the
+#   workload.
+# - Targeted scenarios ONLY: `grow64`, `growmix` (any other scenario with the
+#   mode ON exits 2). Every targeted scenario is measured at BOTH scales,
+#   `scale=1` AND `scale=0.125`; a record set missing either scale (or carrying
+#   any other scale) fails closed in the reducer.
+# - For the Sefer arms the judge calls the safe read-only observer
+#   `SeferAlloc::dbg_p496_route_observe(addr)` immediately BEFORE every free
+#   inside the targeted free window. `mi`/`sys` do not call it and publish
+#   `"p496_route":null` (not applicable, never fabricated zeros).
+# - Judge-side counters (`free_count`, `probes`, `memo_hits`, `memo_misses`,
+#   `own_only`, `bank_only`, `both`, `neither`) are plain non-atomic state in
+#   the judge, outside the allocator. Oracle: `probes == free_count > 0`,
+#   `memo_hits + memo_misses == free_count`, four outcomes sum to
+#   `memo_misses`, `observer_none == 0`; `grow64` memo misses must stay under
+#   the reducer's explicit conservative rarity bound. Violations exit 2.
+# - While this mode is ON the P428 decisive fields (`free_interval_counters`
+#   and the flush-ablation / `window_split` fragment) are suppressed, so no
+#   P428 decision can read a P496 run. Ordinary P428 runs are unchanged.
+# - EVERY record (`sefer`, `mi` and `sys`) additionally carries the explicit
+#   ROOT marker `"p496_diagnostic_only":true`. The ordinary G1 timing driver
+#   (`scripts/g1_wild_judge.mjs`) fails closed on any record that carries that
+#   marker (on presence, any value, in addition to its `p496_route` guard), and
+#   the reducer requires the marker to be exactly boolean true on every arm.
+#
+# REDUCER: `docs/perf/p496/p496_slot_tools.py` (stdlib only). It validates the
+# raw judge records (selftest covers positive and negative controls for the
+# oracle, the grow64 contrast, the mi/sys N/A rule, the root
+# `p496_diagnostic_only` marker and BOTH scales — including rejection of a
+# missing scale and of duplicate records), fail-closes unless the
+# exact scenario x scale x arm matrix is present, and generates the four-outcome
+# Markdown table (with a Scale column) in
+# `docs/perf/p496/P496_ROUTE_OUTCOMES.md`'s generated block.
+# ============================================================================
+
+on:
+  workflow_dispatch:
+    inputs:
+      runner:
+        description: "Selected Linux host label (ONE host per scenario job)"
+        required: true
+        type: string
+
+jobs:
+  p496-route-diag:
+    runs-on: ${{ inputs.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        scenario: [growmix, grow64]
+    env:
+      SCENARIO: ${{ matrix.scenario }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build diag binary (WJ_PHASE_DIAG + bench-internals)
+        run: env WJ_PHASE_DIAG=1 CARGO_TARGET_DIR=target-diag cargo build --release --features production,internals,bench-internals --example g1_wild_judge
+
+      - name: Run P496 records (scale 1 and 0.125; sefer + mi/sys control)
+        run: |
+          set -euo pipefail
+          DIAG=target-diag/release/examples/g1_wild_judge
+          # RAW stdout capture: exactly one ^{ JSON line reaches the record.
+          judge_json() {
+            local raw n
+            raw=$(mktemp)
+            env "$@" > "$raw"
+            n=$(grep -ac '^{' "$raw" || true)
+            [ "$n" -eq 1 ] || { echo "expected EXACTLY ONE ^{ JSON object line, got $n" >&2; exit 4; }
+            grep -a '^{' "$raw"
+          }
+          # Both pre-registered scales for every arm; the reducer rejects any
+          # missing/duplicate (scenario, arm, scale) cell.
+          for scale in 1 0.125; do
+            for arm in sefer mi sys; do
+              judge_json WJ_P496_ROUTE_DIAG=1 \
+                "$DIAG" "$SCENARIO" "$arm" 1001 "$scale" \
+                > "rec_p496_${SCENARIO}_${arm}_s${scale}.json"
+            done
+          done
+
+      - name: Reduce (stdlib-only; fail-closed scenario x scale coverage + oracle + grow64 contrast)
+        run: |
+          python3 -B -I docs/perf/p496/p496_slot_tools.py reduce \
+            --records-dir . --scenario "$SCENARIO" \
+            --report docs/perf/p496/P496_ROUTE_OUTCOMES.md
+
+      - name: Provenance
+        run: |
+          uname -a > machine.txt; nproc >> machine.txt
+          sha256sum target-diag/release/examples/g1_wild_judge > bin.sha256
+          printf 'diag build: WJ_PHASE_DIAG=1 bench-internals; mode WJ_P496_ROUTE_DIAG=1\n' > diag_order.txt
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: p496-${{ matrix.scenario }}
+          if-no-files-found: warn
+          path: |
+            rec_p496_*.json
+            docs/perf/p496/P496_ROUTE_OUTCOMES.md
+            machine.txt
+            bin.sha256
+            diag_order.txt

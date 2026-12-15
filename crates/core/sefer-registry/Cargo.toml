@@ -40,6 +40,13 @@ compact-segment-prefix = ["alloc-core", "sefer-alloc-core?/compact-segment-prefi
 # `alloc-global` + `alloc-xthread`) — and forwards weakly to the substrate
 # crate's own leaf feature.
 carve-first = ["alloc-decommit", "fastbin", "sefer-alloc-core?/carve-first"]
+# Task #427 (P481) leaf feature: mirrors the root manifest's
+# `large-dense-levers` (forwarded weakly via
+# `sefer-registry?/large-dense-levers`). Only the fallback chain's
+# publication plumbing is gated here (the readers live in sefer-alloc-core);
+# requires the Large-cache substrate and forwards weakly to its leaf
+# feature. Default OFF, not in `production`.
+large-dense-levers = ["alloc-decommit", "sefer-alloc-core?/large-dense-levers"]
 bench-internals = ["sefer-alloc-core?/bench-internals"]
 exact-span-large = ["alloc-core", "sefer-alloc-core?/exact-span-large"]
 fastbin = ["alloc-global", "alloc-xthread", "sefer-alloc-core?/fastbin"]

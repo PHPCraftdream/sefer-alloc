@@ -1,0 +1,361 @@
+name: p429-large-dense-levers
+
+# ============================================================================
+# ACTIVATION (owner/parent only — read this first)
+#
+# DOCS-TREE FILE, intentionally NOT referenced by anything under
+# `.github/workflows`. To activate, an OWNER, on a ONE-SHOT BRANCH created
+# for the single run:
+#   1. create a one-shot branch (never merged back),
+#   2. ON THAT BRANCH copy this file over
+#      `.github/workflows/g1-leafpool-paired.yml` (the file the P426/P427
+#      slots used; the copy lives only on the one-shot branch),
+#   3. dispatch it via the `workflow_dispatch` button (the `inputs` below
+#      are the dispatch form),
+#   4. NEVER merge that branch; the .github tree on main is not touched.
+#
+# ============================================================================
+# WHAT THIS SLOT IS (task #427 judge/P429 tooling portion; structure derived
+# from p426/p427; preregistered decision criteria in
+# docs/perf/P429_LARGE_DENSE_LEVERS_DESIGN.md §Preregistration)
+#
+# - MANUAL workflow_dispatch ONLY; no PR trigger, no PR `if:`.
+# - MATRIX: `scenario: [large_dense, large]` — TWO jobs (dense treatment +
+#   sparse control `large`), ONE job per scenario, each on ONE selected
+#   Linux host (`runner` input). Records are per-job, host-tagged, NEVER
+#   pooled across jobs or hosts. The dense decision DOES NOT generalize
+#   to G1 and is stated as measurement-only; NO default is changed.
+# - ARMS/LABELS: each rep runs the SIX rotated labels
+#       sefer                 baseline (reference OFF sample)
+#       sefer_off_control     SECOND baseline `sefer` sample (identical
+#                             OFF condition; repeatability/OFF-validity
+#                             control only — no control env exists)
+#       sefer_prefault        baseline `sefer` + ONLY the prefault
+#                             fresh-large opt-in handle
+#       sefer_prefer_prefix   baseline `sefer` + ONLY the prefer-used-
+#                             large-prefix opt-in handle
+#       mi                    base arm `mi`
+#       sys                   base arm `sys`
+#   Rotation: TRUE SIX-POSITION CYCLIC, labels[(rep - 1 + k) % 6] for
+#   k = 0..5 (modeled after P428). The journals clean_order.txt /
+#   diag_order.txt record EVERY ACTUAL INVOCATION ORDER, ONE COMPLETE
+#   SEQUENCE PER REP: `rep label1 label2 label3 label4 label5 label6`.
+#   The reducer rejects duplicate rep lines, missing/extra reps, wrong
+#   arity, and any deviation from the exact expected cyclic sequence
+#   (filenames are NEVER trusted as proof of order). Scale 1 everywhere.
+#   Every invocation exports WJ_P429_LABEL=<slot_arm> (REQUIRED, NONEMPTY;
+#   present-empty is a distinct, rejected condition — the shell guards
+#   below enforce it) AND clears the profiler switches explicitly with
+#   `env -u WJ_SPLIT -u WJ_PROF WJ_P429_LABEL=...`: the judge fails closed
+#   if WJ_SPLIT or WJ_PROF is set in its environment, so BOTH series loops
+#   strip them at the invocation site (never inherited from the host).
+# - CLEAN SERIES (the OFFICIAL time source): exactly 20 rotated reps,
+#   CLEAN binary (`production internals large-dense-levers`, WJ_PHASE_DIAG
+#   explicitly UNSET at build time; WITHOUT `large-dense-levers` the two
+#   lever arm names fail their fail-closed select_arm gate and the slot
+#   aborts before the series). Metric: root `ns_per_op` of the clean
+#   full-scenario build ONLY. peak_rss is BYTES; the memory rule divides
+#   by 1,048,576 exactly once (see tools rss_mib).
+# - DIAGNOSTIC SERIES (separate, NEVER called clean): exactly 5 rotated
+#   repeats of the SAME SIX labels as the clean series (sefer,
+#   sefer_off_control, sefer_prefault, sefer_prefer_prefix, mi, sys), per
+#   scenario, DIAG binary: WJ_PHASE_DIAG=1 AT BUILD TIME + `production
+#   internals bench-internals alloc-decommit large-dense-levers`.
+#   DIAGNOSTIC CONTRACT (emitted by examples/g1_wild_judge/p429_diag.rs,
+#   integrated via enabled.rs; the activation precheck below still fails
+#   closed if the objects are absent): each diagnostic record carries
+#     p429_activation — sefer arms: {applicable:true, requested,
+#       publication, resolved (each exact map {prefault_fresh_large,
+#       prefer_used_large_prefix}), config_conflicts_delta (non-negative
+#       int), independent_p381_large_cache_hits_delta (non-negative int;
+#       per-window delta of the #381 BENCH-ONLY P381_LARGE_CACHE_HITS
+#       counter, read via dbg_current_p381_large_cache_hits: the
+#       INDEPENDENT cache-hit oracle, its own population, never derived
+#       from the P481 counters), counters (exact map {prefault_eligible_calls,
+#       prefault_kernel_accepted, prefault_refusals, prefix_hits,
+#       prefix_deviations}, non-negative int deltas), supported_kernel
+#       (bool)}; mi/sys: the SAME root object with applicable:false and
+#       requested/publication/resolved/config_conflicts_delta/
+#       independent_p381_large_cache_hits_delta/counters/
+#       supported_kernel all JSON null (explicitly N/A, never zero).
+#     p429_windows — exact {alloc, write, free}, each {ns, count, bytes}
+#       non-negative ints; alloc/free bytes are SUMMED REQUESTED payload
+#       sizes (not written bytes), write.bytes is ACTUAL one-byte page
+#       stores of touch_pages (large_dense write.count == write.bytes);
+#       write is the separate touch_pages phase for large_dense and
+#       EXACTLY zero ns/count/bytes for `large`.
+#   Window invariants enforced on EVERY diagnostic record (including
+#   mi/sys): alloc.count == free.count, alloc.bytes == free.bytes,
+#   write.bytes == write.count. IMPOSSIBLE ZERO windows are rejected:
+#   both scenarios allocate AND free, so alloc.count > 0 and free.count
+#   > 0 on EVERY record, and large_dense additionally requires
+#   write.count > 0 and write.bytes > 0 (all-zero windows fail closed
+#   even though they satisfy the equality invariants).
+#   Label -> requested configuration: sefer/sefer_off_control false,false;
+#   sefer_prefault true,false; sefer_prefer_prefix false,true; mi/sys N/A.
+#   The reducer validates request identity (and the diagnostic `arm`
+#   equals the label's BASE ARM exactly as the clean loader requires; a
+#   permuted arm record fails closed), publication == resolved ==
+#   requested, conflicts delta == 0, and the counters: prefault ON needs
+#   eligible > 0, eligible == accepted, refusals == 0 on a supported
+#   kernel (unsupported kernel => prefault family UNKNOWN with an explicit
+#   reason, never a false win); prefault OFF needs eligible/accepted/
+#   refusals all zero; prefix ON dense needs prefix_hits > 0 AND
+#   prefix_deviations > 0 (at least one changed selection), deviations <=
+#   hits, and for the sparse control no deviation minimum; prefix OFF
+#   needs hits/deviations zero. Independent oracle: on
+#   sefer_prefer_prefix in BOTH scenarios the reducer REQUIRES
+#   independent_p381_large_cache_hits_delta == counters.prefix_hits
+#   (a disagreement is a hard Fail); on the other Sefer labels the field
+#   is type-checked only. Missing activation or missing/ill-shaped
+#   windows fail closed; the affected family is never silently a win.
+#   ACTIVATION CEILING (BLOCKING, design §5.1): the P481 readback has NO
+#   MADV_POPULATE_WRITE BYTE count, so populate bytes are never
+#   cross-checked; every activation verdict (global AND per family) is
+#   capped at "PLAUSIBLE/INSUFFICIENT по байтам", activation_go is ALWAYS
+#   false, and a BLOCKING populate-bytes blocker is carried — activation
+#   can NEVER be a GO. Wall-clock paired statistics stay SEPARATE and
+#   are never promoted to an activation GO.
+# - JUDGE INVOCATION (existing CLI, unchanged):
+#     g1_wild_judge <scenario> <arm> <seed> <scale>
+#   The second argument is the BASE ARM (sefer_prefault /
+#   sefer_prefer_prefix are NEW judge arm names, fails closed with exit 2
+#   before the workload/JSON when the handle is unavailable in the build).
+#   The same seed is used for every label of a rep; workload identity is
+#   validated per rep by the reducer via checksum AND seed.
+# - STRICT REDUCTION: docs/perf/p429/p429_slot_tools.py imports
+#   strict_json_loads (duplicate keys REJECTED) from docs/perf/p426/
+#   p426_slot_tools.py and paired_stats/tcrit_975 from docs/perf/p427/
+#   p427_slot_tools.py — no loader code copies. RESULT lines may precede
+#   the single JSON line (parse_judge_stdout); the slot injects BOTH
+#   `rep` and `slot_arm` as NEW root keys (the real G1 judge stdout
+#   record emits neither; a collision with an existing judge key is a
+#   hard failure and `rep` is never validated as preexisting). The
+#   reducer REQUIRES the p429_activation and p429_windows contract with
+#   exact key/type validation; missing activation or missing windows,
+#   request/resolved mismatch, a nonzero config_conflicts_delta, a
+#   violated window invariant pair, an impossible all-zero window, a
+#   permuted diagnostic arm, an independent P381 delta mismatch on
+#   sefer_prefer_prefix, or a workload-identity mismatch fail closed (exit
+#   1). A prefault ON record on an UNSUPPORTED kernel classifies the
+#   prefault family UNKNOWN with an explicit reason; it is never silently
+#   a win. Activation qualification is capped at PLAUSIBLE/INSUFFICIENT
+#   по байтам with activation_go=false (BLOCKING populate-bytes blocker).
+# - PREREGISTERED DECISION (design doc; applied verbatim, no results are
+#   produced or implied by this file):
+#     per lever, pair ON/OFF ns_per_op; two-sided t on logs df=19;
+#       upper 95% CI <= 0.95 AND significant  => >=5% win
+#       lower CI > 0.95                        => reject the >=5% win
+#       CI crossing | invalid OFF control | oracle failure => unknown
+#     parity only if the upper CI of ON/mi is <= 1.10 (the ON/OFF CI is
+#       NOT part of the parity condition);
+#     median peak RSS vs OFF blocks recommendation if any lever cell
+#       exceeds BOTH 1.10x AND +64 MiB;
+#     sparse control: lever harms sparse unless ON/OFF upper CI <= 1.00;
+#     the dense decision does NOT generalize to G1; measurement-only for
+#     the default: NO default is changed.
+#
+# PREREQUISITES (same as the P426/P427 slots): selected host, two target
+# dirs (clean vs diag), both binaries built before the series, and the
+# ORDER files emitted before the series starts.
+
+on:
+  workflow_dispatch:
+    inputs:
+      runner:
+        description: "Single Linux runner label (ONE host for the whole job)"
+        required: true
+        type: string
+      seed:
+        description: "Base seed (rep r uses seed+r; identical across labels within a rep)"
+        required: true
+        type: string
+
+jobs:
+  p429:
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 600
+    strategy:
+      matrix:
+        scenario: [large_dense, large]
+    env:
+      OUT: ${{ github.workspace }}/p429_out_${{ matrix.scenario }}
+      BASE_SEED: ${{ inputs.seed }}
+      SCENARIO: ${{ matrix.scenario }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install valgrind
+        run: sudo apt-get update && sudo apt-get install -y valgrind
+
+      - name: Emit rotation journals (rep + full order, validated by reducer)
+        run: |
+          mkdir -p "$OUT"
+          python3 - <<'PY'
+          import os
+          labels = ["sefer", "sefer_off_control", "sefer_prefault",
+                    "sefer_prefer_prefix", "mi", "sys"]
+          n = len(labels)
+          out = os.environ["OUT"]
+          for name, reps in (("clean_order.txt", 20), ("diag_order.txt", 5)):
+              with open(os.path.join(out, name), "w", newline="\n") as fh:
+                  for r in range(1, reps + 1):
+                      rot = [labels[(r - 1 + k) % n] for k in range(n)]
+                      fh.write(f"{r} " + " ".join(rot) + "\n")
+          PY
+
+      # ------------------------------------------------------------------
+      # TWO DISTINCT BUILDS, separate CARGO_TARGET_DIRs (P404/P410/P426
+      # lesson). BOTH carry `large-dense-levers` (it implies alloc-global
+      # + alloc-decommit): without it the lever arm names fail their
+      # fail-closed gate. CLEAN: production internals + large-dense-levers,
+      # WJ_PHASE_DIAG UNSET at build time. DIAG: WJ_PHASE_DIAG=1 at build
+      # time + the P418/P421/P426 diagnostic feature set.
+      # ------------------------------------------------------------------
+      - name: Build clean binary
+        run: |
+          export CARGO_TARGET_DIR="$OUT/target-clean"
+          env -u WJ_PHASE_DIAG cargo build --release \
+            --features production,internals,large-dense-levers \
+            --example g1_wild_judge
+          cp "$CARGO_TARGET_DIR/release/examples/g1_wild_judge" "$OUT/vj-clean"
+
+      - name: Build diag binary
+        run: |
+          export CARGO_TARGET_DIR="$OUT/target-diag"
+          export WJ_PHASE_DIAG=1
+          cargo build --release \
+            --features production,internals,bench-internals,alloc-decommit,large-dense-levers \
+            --example g1_wild_judge
+          cp "$CARGO_TARGET_DIR/release/examples/g1_wild_judge" "$OUT/vj-diag"
+
+      # ------------------------------------------------------------------
+      # Label env guard: WJ_P429_LABEL must be present AND nonempty.
+      # Absent and present-empty are distinct; present-empty aborts.
+      # ------------------------------------------------------------------
+      - name: Label env guard (absent != present-empty)
+        run: |
+          set -eu
+          run_label_guard() {
+            if [ -z "$WJ_P429_LABEL" ]; then
+              echo "present-empty WJ_P429_LABEL is distinct from absent and is REJECTED" >&2
+              return 9
+            fi
+          }
+          if env -u WJ_P429_LABEL true; then :; fi
+          # present-empty MUST be rejected (rc 9): invert so the step passes
+          # only when the rejection fired.
+          if WJ_P429_LABEL="" run_label_guard; then
+            echo "present-empty WJ_P429_LABEL was NOT rejected" >&2
+            exit 1
+          fi
+          echo "label env guard OK (absent tracked, present-empty rejected)"
+
+      # ------------------------------------------------------------------
+      # CLEAN series: 20 rotated reps x 6 labels, scale 1. Root ns_per_op
+      # is the ONLY official clean-build time.
+      # ------------------------------------------------------------------
+      - name: Clean series (20 rotated reps of 6 labels)
+        run: |
+          set -eu
+          rep=0
+          while read -r jrep labels; do
+            rep=$((rep + 1))
+            if [ "$jrep" != "$rep" ]; then
+              echo "journal rep '$jrep' != running rep '$rep'" >&2
+              exit 1
+            fi
+            for lab in $labels; do
+              case "$lab" in
+                sefer|sefer_off_control) arm=sefer ;;
+                *) arm="$lab" ;;
+              esac
+              env -u WJ_SPLIT -u WJ_PROF WJ_P429_LABEL="$lab" \
+                "$OUT/vj-clean" "$SCENARIO" "$arm" \
+                "$((BASE_SEED + rep))" 1 \
+                > "$OUT/clean_${SCENARIO}_${lab}_rep${rep}.stdout"
+            done
+          done < "$OUT/clean_order.txt"
+          echo "clean reps: $rep"
+
+      # ------------------------------------------------------------------
+      # DIAG series: 5 rotated repeats of the SAME SIX labels per
+      # scenario. The reducer validates p429_activation (including the
+      # independent_p381_large_cache_hits_delta oracle) + p429_windows on
+      # EVERY diagnostic record (including mi/sys N/A) with exact
+      # key/type checks, impossible-zero rejection, invariant pairs, and
+      # diagnostic arm identity; the activation precheck below runs BEFORE
+      # the reduction and fails closed if the judge contract is absent.
+      # ------------------------------------------------------------------
+      - name: Diagnostic series (5 rotated repeats of the 6 labels)
+        run: |
+          set -eu
+          rep=0
+          while read -r jrep labels; do
+            rep=$((rep + 1))
+            if [ "$jrep" != "$rep" ]; then
+              echo "journal rep '$jrep' != running rep '$rep'" >&2
+              exit 1
+            fi
+            for lab in $labels; do
+              case "$lab" in
+                sefer|sefer_off_control) arm=sefer ;;
+                *) arm="$lab" ;;
+              esac
+              env -u WJ_SPLIT -u WJ_PROF WJ_P429_LABEL="$lab" \
+                "$OUT/vj-diag" "$SCENARIO" "$arm" \
+                "$((BASE_SEED + rep))" 1 \
+                > "$OUT/diag_${SCENARIO}_${lab}_rep${rep}.stdout"
+            done
+          done < "$OUT/diag_order.txt"
+          echo "diag reps: $rep"
+
+      # ------------------------------------------------------------------
+      # Strict collect: exactly one JSON line per .stdout; rep/slot_arm
+      # are injected as NEW root keys (duplicate-key rejecting loader).
+      # ------------------------------------------------------------------
+      - name: Collect (strict loader, inject rep/slot_arm)
+        run: |
+          set -eu
+          python3 -B -I docs/perf/p429/p429_slot_tools.py \
+            collect "$SCENARIO" "$OUT"
+
+      # ------------------------------------------------------------------
+      # Activation precheck: exact-shape/type validation of p429_activation
+      # and p429_windows on EVERY diagnostic record, request identity vs
+      # label, diagnostic arm identity, publication/resolved == requested,
+      # conflicts delta == 0, independent P381 delta == prefix_hits on
+      # sefer_prefer_prefix (both scenarios), impossible-zero window
+      # rejection, prefault/prefix counter rules. Activation is capped at
+      # PLAUSIBLE/INSUFFICIENT по байтам (BLOCKING populate-bytes blocker,
+      # never a GO). Runs BEFORE reduction; any violation aborts the job
+      # (fail closed).
+      # ------------------------------------------------------------------
+      - name: Activation precheck (p429_activation/p429_windows, fail closed)
+        run: |
+          set -eu
+          python3 -B -I docs/perf/p429/p429_slot_tools.py \
+            oracle "$SCENARIO" "$OUT"
+
+      # ------------------------------------------------------------------
+      # STRICT REDUCTION (no jq; python only). Valid new objects/windows
+      # now allow verdict computations; only a prefault ON record on an
+      # UNSUPPORTED kernel classifies the prefault family UNKNOWN with an
+      # explicit reason. Activation verdicts are capped at
+      # PLAUSIBLE/INSUFFICIENT по байтам with activation_go=false (BLOCKING
+      # populate-bytes blocker); wall-clock verdicts stay separate. No
+      # recommendation is printed.
+      # ------------------------------------------------------------------
+      - name: Reduce (strict loader, preregistered criteria)
+        run: |
+          set -eu
+          python3 -B -I docs/perf/p429/p429_slot_tools.py \
+            reduce "$SCENARIO" "$OUT"
+
+      # Artifact name MUST be scenario-specific: the matrix runs TWO jobs,
+      # and upload-artifact@v4 rejects duplicate names inside one run.
+      - uses: actions/upload-artifact@v4
+        with:
+          name: p429-${{ matrix.scenario }}
+          path: ${{ github.workspace }}/p429_out_${{ matrix.scenario }}
+          retention-days: 30

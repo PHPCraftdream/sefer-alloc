@@ -41,6 +41,16 @@ pub mod config;
 /// `pub` + doc(hidden): root consumers reach `alloc_core::large::…` cross-crate.
 #[doc(hidden)]
 pub mod large;
+/// Task #427 (P481): the process-level first-config-wins switches for the
+/// two default-off Large-cache dense-placement handles
+/// (`prefault_fresh_large` / `prefer_used_large_prefix`) plus their
+/// bench-internals diagnostics. Exists only under
+/// `feature = "large-dense-levers"`; `pub` + doc(hidden): the root crate's
+/// cold TLS-bind/fallback chains and the registry fallback reach it
+/// cross-crate.
+#[cfg(all(feature = "alloc-decommit", feature = "large-dense-levers"))]
+#[doc(hidden)]
+pub mod large_dense_flags;
 /// Group module: OS & platform shims (os, numa, size_classes) plus the confined raw-memory unsafe seams (node, sidecar).
 /// `pub` + doc(hidden): root consumers reach `alloc_core::platform::{os,node,sidecar,numa}` cross-crate.
 #[doc(hidden)]

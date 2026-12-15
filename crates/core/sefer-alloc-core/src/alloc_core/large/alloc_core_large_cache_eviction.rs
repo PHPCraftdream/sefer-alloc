@@ -60,7 +60,7 @@ impl AllocCore {
         let slot = self.large_cache_slot_get(idx)?;
         // SAFETY: `base` is the canonical registered segment root resolved under the allocator's table/route ownership protocol; the header stays mapped and live for this read (`SegmentHeader::kind_at` # Safety).
         Some(
-            unsafe { crate::alloc_core::segment_header::SegmentMeta::new(slot.base) }
+            unsafe { crate::alloc_core::segment_header::SegmentMeta::new(slot.base.as_ptr()) }
                 .terminal_snapshot()
                 .large_state,
         )
@@ -121,14 +121,18 @@ impl AllocCore {
             // table on deposit (same as `try_evict_to_fit`), so we release
             // directly without touching the table.
             // SAFETY: `base` is the canonical registered segment root resolved under the allocator's table/route ownership protocol; the header stays mapped and live for this read (`SegmentHeader::kind_at` # Safety).
-            let meta = unsafe { crate::alloc_core::segment_header::SegmentMeta::new(victim.base) };
+            let meta = unsafe {
+                crate::alloc_core::segment_header::SegmentMeta::new(victim.base.as_ptr())
+            };
             let generation = large_generation(meta.terminal_snapshot().large_state);
             if !LargeReservationState::new(meta.large_state_atomic()).release_cached(generation) {
                 fatal(b"large_cache_eviction: cached release failed\n");
             }
             // SAFETY: `base` is the aligned base of a live segment with an initialized header; the read follows the owner-only `thp_charge` field discipline.
             let charge = unsafe {
-                crate::alloc_core::segment_header::SegmentHeader::thp_charge_at(victim.base)
+                crate::alloc_core::segment_header::SegmentHeader::thp_charge_at(
+                    victim.base.as_ptr(),
+                )
             };
             // P422/task #391: Lazy-decay step release cause tag (bench-internals
             // + idle-release features only). Distinct from idle/FIFO/trim so the
@@ -139,7 +143,7 @@ impl AllocCore {
                 aligned_vmem::AdviceReleaseCause::LAZY_DECAY,
                 victim.usable_size,
             );
-            release_large_mapping(charge, victim.reservation, victim.reservation_len);
+            release_large_mapping(charge, victim.reservation(), victim.reservation_len);
             released += victim.usable_size;
         }
     }
@@ -395,15 +399,17 @@ impl AllocCore {
             .large_cache_used_bytes
             .saturating_sub(victim.usable_size);
         // SAFETY: `base` is the canonical registered segment root resolved under the allocator's table/route ownership protocol; the header stays mapped and live for this read (`SegmentHeader::kind_at` # Safety).
-        let meta = unsafe { crate::alloc_core::segment_header::SegmentMeta::new(victim.base) };
+        let meta =
+            unsafe { crate::alloc_core::segment_header::SegmentMeta::new(victim.base.as_ptr()) };
         let generation = large_generation(meta.terminal_snapshot().large_state);
         if !LargeReservationState::new(meta.large_state_atomic()).release_cached(generation) {
             fatal(b"large_cache_eviction: cached release failed\n");
         }
         // SAFETY: `base` is the aligned base of a live segment with an initialized header; the read follows the owner-only `thp_charge` field discipline.
-        let charge =
-            unsafe { crate::alloc_core::segment_header::SegmentHeader::thp_charge_at(victim.base) };
-        release_large_mapping(charge, victim.reservation, victim.reservation_len);
+        let charge = unsafe {
+            crate::alloc_core::segment_header::SegmentHeader::thp_charge_at(victim.base.as_ptr())
+        };
+        release_large_mapping(charge, victim.reservation(), victim.reservation_len);
         true
     }
 

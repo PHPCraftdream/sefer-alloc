@@ -1,0 +1,73 @@
+# P410 recheck archive manifest (SHA-256; one row per committed copy).
+# provenance: task #445 recheck of the P410 slot (measurement-only; no code/default change).
+# slot_commit c4571b7f5f78a2084a670667947b7fc9fae98035
+# base_commit dc52e4996754c077eb25d5c45d0d3ebaebf3f086
+# timing_run 49257910848 (jobs realloc_x2_cold, realloc_x2_warm, realloc_x1p25)
+# guard_run 49257918748 (jobs large, large_dense, wild, phase, vecgrow)
+# branch p410-slot-recheck-20261214
+# timing and guard were separate dispatches: the timing run holds only timing jobs, the guard run only guard jobs.
+# guard machine.txt and libmimalloc-sys.txt repository copies redact the CI workspace path to <ci-workspace>/sefer-alloc;
+# hashes below cover the stored (redacted) copies, so those two files are not byte-identical to the source artifacts.
+# format: sha256=<hex> bytes=<n> path=<dir/file> [decoded_sha256=<hex> decoded_bytes=<n>]
+# decoded_* rows: raw.jsonl.gz whose decoded payload is the source raw.jsonl; gzip is byte-reproducible (mtime 0, no name field, level 9).
+# job kind=timing scenario=realloc_x2_cold run=49257910848 dir=timing-realloc_x2_cold-49257910848
+sha256=7c4a2cf883ee1ede46c72e1e82309065d0e5b62d2ada744fcabb20d670112148 bytes=111 path=timing-realloc_x2_cold-49257910848/bin.sha256
+sha256=de885d7cdf18d2c360d995e076ec34badc2d04c3475e3157cf4d264c4aa22390 bytes=463 path=timing-realloc_x2_cold-49257910848/machine.txt
+sha256=d2a30a257cc6653a2917e32c3b98447ffb42eec7015672216d28f705d1107ecc bytes=1157 path=timing-realloc_x2_cold-49257910848/p410_summary.md
+sha256=9d9858ee8aa4682c31c833dd4b7d7b2e340122592df22c27ea38eede9cfe0e19 bytes=12290 path=timing-realloc_x2_cold-49257910848/raw.jsonl.gz decoded_sha256=6d82a9177abb200d31d0280db68dffb9b6ac3d2e89b57798f533c705f51e676e decoded_bytes=515648
+sha256=2d4751e128188ec75b208e23ae21c64bca735a7b46768cb5a455842b59c971b6 bytes=12850 path=timing-realloc_x2_cold-49257910848/smoke.jsonl
+sha256=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 bytes=0 path=timing-realloc_x2_cold-49257910848/status.txt
+# job kind=timing scenario=realloc_x2_warm run=49257910848 dir=timing-realloc_x2_warm-49257910848
+sha256=7a80f638e8eac751f5034498a41555d6ab0fd26a45c4ce46235fa7e3898a5973 bytes=111 path=timing-realloc_x2_warm-49257910848/bin.sha256
+sha256=51fb9c498c885b6500378c8ab6b0b025cbd1097c1968b1c8acd7b653963ab9c3 bytes=463 path=timing-realloc_x2_warm-49257910848/machine.txt
+sha256=8160471b7564a15a9233e5c087c28df03fc9f7fe1c0441bb19e393dbef18b7ad bytes=1157 path=timing-realloc_x2_warm-49257910848/p410_summary.md
+sha256=d944dc00b0e55049e6d4f7872b9f9047eb886b0ed3556f5dd682ca7c284e0caf bytes=12192 path=timing-realloc_x2_warm-49257910848/raw.jsonl.gz decoded_sha256=2991a3dbbc82692538e9197f7d549645cbe522498b5001a65dfbe0e24ba75094 decoded_bytes=515274
+sha256=7f4e81ffa9acccf62c5ad1172fab73e03e7664ba396dcaf1fe3cc13fe0ccdbb4 bytes=12840 path=timing-realloc_x2_warm-49257910848/smoke.jsonl
+sha256=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 bytes=0 path=timing-realloc_x2_warm-49257910848/status.txt
+# job kind=timing scenario=realloc_x1p25 run=49257910848 dir=timing-realloc_x1p25-49257910848
+sha256=675425e3271ed3199445006e045310dc55d619ca89e0d4d1d2fc45fbf7b7e4e0 bytes=109 path=timing-realloc_x1p25-49257910848/bin.sha256
+sha256=5c9538d603c6522fda11bf5011930ff59ea8ceba2c43fa6fe2fc158665d863f4 bytes=461 path=timing-realloc_x1p25-49257910848/machine.txt
+sha256=b8fa030964b3874ee3ab9d09594095a73ac5998098a66c474de85a7eaf1e9b93 bytes=1154 path=timing-realloc_x1p25-49257910848/p410_summary.md
+sha256=d1a09441e9becc10c64e46af3a90447dcd73b088a76cb9f5a2734400fd8711d5 bytes=11672 path=timing-realloc_x1p25-49257910848/raw.jsonl.gz decoded_sha256=a4cf27d032bd38f0e7de76ca1e1269dc6904fbb351134837e076e40e883483cb decoded_bytes=511653
+sha256=dac29f0d8d16167cfb56417480353fbae9221682ad9213e918f91d9cef8a89e4 bytes=12751 path=timing-realloc_x1p25-49257910848/smoke.jsonl
+sha256=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 bytes=0 path=timing-realloc_x1p25-49257910848/status.txt
+# job kind=guard scenario=large run=49257918748 dir=guard-large-49257918748
+sha256=20f7f9f261055b3714e036d7467ce3a822737f372936b2de7ebbb93be072fd1f bytes=97 path=guard-large-49257918748/bin.sha256
+sha256=b49dfa75f9ecb6835fe1f70a9743818477061b5a31251867bd47800dc42c41dc bytes=192 path=guard-large-49257918748/libmimalloc-sys.txt
+sha256=d6810031b975af184990f4ee93a18734565b93ffa519d24efcc3afa96725b562 bytes=596 path=guard-large-49257918748/machine.txt
+sha256=7a3f940440045f02c5355e408a2438a0367e51a6742fb3b33631e455301a32ab bytes=906 path=guard-large-49257918748/p410_summary.md
+sha256=24faceab65852877bb749bfe60eaa5e9e9989a5f9e9683f9ac294c903b731293 bytes=91629 path=guard-large-49257918748/raw.jsonl
+sha256=40834f945fdac6fa2998239edaca9c9301816353759d2a17ef7323d1ba44df9b bytes=9138 path=guard-large-49257918748/smoke.txt
+sha256=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 bytes=0 path=guard-large-49257918748/status.txt
+# job kind=guard scenario=large_dense run=49257918748 dir=guard-large_dense-49257918748
+sha256=3150e2c64f4425dadf475aa575a7c89898942ed8f516f4ea0c57477662e1be21 bytes=103 path=guard-large_dense-49257918748/bin.sha256
+sha256=b49dfa75f9ecb6835fe1f70a9743818477061b5a31251867bd47800dc42c41dc bytes=192 path=guard-large_dense-49257918748/libmimalloc-sys.txt
+sha256=850c633d72e5321ba93dccadc96f75d5790b9a8bbbf78eee59387ba412056394 bytes=602 path=guard-large_dense-49257918748/machine.txt
+sha256=4f69f28d188f28fde66a95a8c9f66d5c4df645b851e49f8b04afd401b3ab0b7c bytes=984 path=guard-large_dense-49257918748/p410_summary.md
+sha256=053024c653d9f1f147c4fd16d3a191a3c729aadf35f31e18d3ab1164b05e8f11 bytes=92039 path=guard-large_dense-49257918748/raw.jsonl
+sha256=2e2805a4ed767f7f32e7e9e9aa69cd812a6dcd961430b1beb2b377bab5f4986d bytes=9179 path=guard-large_dense-49257918748/smoke.txt
+sha256=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 bytes=0 path=guard-large_dense-49257918748/status.txt
+# job kind=guard scenario=wild run=49257918748 dir=guard-wild-49257918748
+sha256=6d6ed935c3b1a4f3f0cd8ea2a6b5dcdf71ac50be93c407f31ffb9ef651f627f2 bytes=96 path=guard-wild-49257918748/bin.sha256
+sha256=b49dfa75f9ecb6835fe1f70a9743818477061b5a31251867bd47800dc42c41dc bytes=192 path=guard-wild-49257918748/libmimalloc-sys.txt
+sha256=3c7b3d2459710accc60e14ef385d8271ba716b53552af61130fc9b3159adbfad bytes=595 path=guard-wild-49257918748/machine.txt
+sha256=9a0eee196db8fea52eacb3b61a5e37849ca1b940eb447e2f3cfbe558c09e6f6e bytes=903 path=guard-wild-49257918748/p410_summary.md
+sha256=fb134295ebafc368f8c4011ee46cf0f3b61709b6bf80be4a37ad98a611967e12 bytes=92393 path=guard-wild-49257918748/raw.jsonl
+sha256=20126755670bd301744bf0c3ad86352347604e32da346e77095f18576737b0f5 bytes=9215 path=guard-wild-49257918748/smoke.txt
+sha256=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 bytes=0 path=guard-wild-49257918748/status.txt
+# job kind=guard scenario=phase run=49257918748 dir=guard-phase-49257918748
+sha256=feb225536cd90773646be75728bb1d90bc4ef31225bdbd1713fc79b1e079372b bytes=97 path=guard-phase-49257918748/bin.sha256
+sha256=b49dfa75f9ecb6835fe1f70a9743818477061b5a31251867bd47800dc42c41dc bytes=192 path=guard-phase-49257918748/libmimalloc-sys.txt
+sha256=a814ce0d063642fd09e5540a62f7c5a3954ebc731f738f50e221bf8dca9b76d1 bytes=596 path=guard-phase-49257918748/machine.txt
+sha256=022fef6fab1b35879036b839bc8e254b64619cabbc0388163aa5b0d0ac5f962b bytes=905 path=guard-phase-49257918748/p410_summary.md
+sha256=f07678a1e2a81055ff1cb8f9d46ed32a1dbdd9d5a424d75bde8af4e95344a530 bytes=93023 path=guard-phase-49257918748/raw.jsonl
+sha256=ec263fbd61a6ac46f06ef4816507e13df66e32d430c158bdab56f5698572fde7 bytes=9278 path=guard-phase-49257918748/smoke.txt
+sha256=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 bytes=0 path=guard-phase-49257918748/status.txt
+# job kind=guard scenario=vecgrow run=49257918748 dir=guard-vecgrow-49257918748
+sha256=243f975f0c241f5deb46360bae192257cac0e088289fd45007391ae653113af1 bytes=99 path=guard-vecgrow-49257918748/bin.sha256
+sha256=b49dfa75f9ecb6835fe1f70a9743818477061b5a31251867bd47800dc42c41dc bytes=192 path=guard-vecgrow-49257918748/libmimalloc-sys.txt
+sha256=a1d4aba46ff4aaa767e0522b59655003c25ba98f0289c9b9bae0666679778ba5 bytes=598 path=guard-vecgrow-49257918748/machine.txt
+sha256=35871963a6ac6c75121575735545afafa717f2bfcc3beb5a56a5d992eb2448c4 bytes=904 path=guard-vecgrow-49257918748/p410_summary.md
+sha256=0f58e433eef4c84636ea831679a79c12c81568df08b903f315e10463c3e0f115 bytes=91263 path=guard-vecgrow-49257918748/raw.jsonl
+sha256=fefeeae3538f502d60ed7e65b060a38758266143094e681fdf2903e64f7fc9f6 bytes=9102 path=guard-vecgrow-49257918748/smoke.txt
+sha256=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 bytes=0 path=guard-vecgrow-49257918748/status.txt
