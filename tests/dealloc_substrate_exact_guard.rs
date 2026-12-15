@@ -29,7 +29,11 @@
 
 use core::alloc::Layout;
 
-use sefer_alloc::AllocCore;
+use sefer_alloc::{AllocCore, SegmentLayout};
+
+/// Compact geometry has no StateByte region; derive this from the public
+/// layout, since feature requests may select the full-layout fallback.
+const HAS_STATE_BYTE_REGION: bool = SegmentLayout::SMALL_META_END != 8 * 1024;
 
 fn l16() -> Layout {
     Layout::from_size_align(16, 16).unwrap()
@@ -56,20 +60,26 @@ fn f15_interior_free_is_a_noop() {
 
     let interior = unsafe { p.add(16) };
     let mut buf = [0u8; 1];
-    // SAFETY: `p`'s segment is owned by `ac`.
-    unsafe { ac.dbg_state_bytes_for(p, &mut buf) };
-    let byte_before = buf[0];
+    let byte_before = if HAS_STATE_BYTE_REGION {
+        // SAFETY: `p`'s segment is owned by `ac`.
+        unsafe { ac.dbg_state_bytes_for(p, &mut buf) };
+        Some(buf[0])
+    } else {
+        None
+    };
 
     // SAFETY (guard probe): `interior` is inside the live block `p`; the
     // strengthened guard must reject it as a no-op.
     unsafe { ac.dealloc(interior, l16()) };
 
-    // SAFETY: `p`'s segment is owned by `ac`.
-    unsafe { ac.dbg_state_bytes_for(p, &mut buf) };
-    assert_eq!(
-        buf[0], byte_before,
-        "interior free changed the block's state byte"
-    );
+    if let Some(byte_before) = byte_before {
+        // SAFETY: `p`'s segment is owned by `ac`.
+        unsafe { ac.dbg_state_bytes_for(p, &mut buf) };
+        assert_eq!(
+            buf[0], byte_before,
+            "interior free changed the block's state byte"
+        );
+    }
     // The interior address is never issued, and `p` (still live) is issued
     // at most once across a 16 B storm.
     let mut seen_interior = 0;
@@ -156,19 +166,25 @@ fn f15_wrong_class_free_is_a_noop() {
     assert!(!anchor.is_null());
 
     let mut buf = [0u8; 1];
-    // SAFETY: `p`'s segment is owned by `ac`.
-    unsafe { ac.dbg_state_bytes_for(p, &mut buf) };
-    let byte_before = buf[0];
+    let byte_before = if HAS_STATE_BYTE_REGION {
+        // SAFETY: `p`'s segment is owned by `ac`.
+        unsafe { ac.dbg_state_bytes_for(p, &mut buf) };
+        Some(buf[0])
+    } else {
+        None
+    };
 
     // SAFETY (guard probe): deliberate wrong-class no-op probe.
     unsafe { ac.dealloc(p, l32()) };
 
-    // SAFETY: `p`'s segment is owned by `ac`.
-    unsafe { ac.dbg_state_bytes_for(p, &mut buf) };
-    assert_eq!(
-        buf[0], byte_before,
-        "wrong-class free changed the state byte"
-    );
+    if let Some(byte_before) = byte_before {
+        // SAFETY: `p`'s segment is owned by `ac`.
+        unsafe { ac.dbg_state_bytes_for(p, &mut buf) };
+        assert_eq!(
+            buf[0], byte_before,
+            "wrong-class free changed the state byte"
+        );
+    }
     let mut storm = Vec::new();
     for _ in 0..64 {
         let q = ac.alloc(l32());

@@ -27,6 +27,13 @@ alloc-segment-directory = ["alloc-core", "sefer-alloc-core?/alloc-segment-direct
 alloc-stats = ["alloc-core", "sefer-alloc-core?/alloc-stats"]
 alloc-xthread = ["alloc-core", "sefer-alloc-core?/alloc-xthread"]
 batch-api = ["alloc-core", "sefer-alloc-core?/batch-api"]
+# P504 (task #444): opt-in compact small-segment prefix (default OFF, not in
+# `production`). Forwards to the substrate so the own-thread free lane and
+# guards see the same effective-layout predicate. In incompatible
+# configurations (`misuse-checks`, `hardened`, debug assertions, Miri, Kani)
+# the feature is accepted and the original full StateByte layout is selected;
+# it is not a build error.
+compact-segment-prefix = ["alloc-core", "sefer-alloc-core?/compact-segment-prefix"]
 # Task #388 leaf feature: mirrors the root manifest's `carve-first` (forwarded
 # weakly via `sefer-registry?/carve-first`). Requires the runtime magazine
 # refill substrate — `alloc-decommit` + `fastbin` (itself implying

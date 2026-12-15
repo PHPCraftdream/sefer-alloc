@@ -14,6 +14,9 @@
 use core::alloc::Layout;
 
 use sefer_alloc::registry::{bootstrap, HeapRegistry};
+use sefer_alloc::SegmentLayout;
+
+const HAS_STATE_BYTE_REGION: bool = SegmentLayout::SMALL_META_END != 8 * 1024;
 
 const N: usize = 100_000;
 const SMALL_N: usize = 512;
@@ -45,12 +48,14 @@ fn state_byte_matches_residency_full_coverage() {
         let free_ok = heap.dbg_live_count_for(p) == live_after_first
             && heap.dbg_tcache_count(0) == mag_before
             && heap.dbg_tcache_contains(0, p)
-            && heap.dbg_state_byte_state_for(p) == Some(STATE_MAG);
+            && (!HAS_STATE_BYTE_REGION || heap.dbg_state_byte_state_for(p) == Some(STATE_MAG));
         assert!(free_ok, "small[{i}]: MAG free guard altered state");
         p = heap.alloc(l16());
         assert!(!p.is_null());
         assert!(!heap.dbg_tcache_contains(0, p));
-        assert_eq!(heap.dbg_state_byte_state_for(p), Some(STATE_LIVE));
+        if HAS_STATE_BYTE_REGION {
+            assert_eq!(heap.dbg_state_byte_state_for(p), Some(STATE_LIVE));
+        }
     }
 
     let mut mismatches = 0u64;
@@ -67,11 +72,11 @@ fn state_byte_matches_residency_full_coverage() {
         let free_ok = heap.dbg_live_count_for(p) == live_after_first
             && heap.dbg_tcache_count(0) == mag_before
             && heap.dbg_tcache_contains(0, p)
-            && heap.dbg_state_byte_state_for(p) == Some(STATE_MAG);
+            && (!HAS_STATE_BYTE_REGION || heap.dbg_state_byte_state_for(p) == Some(STATE_MAG));
         p = heap.alloc(l16());
         assert!(!p.is_null());
-        let alloc_ok =
-            !heap.dbg_tcache_contains(0, p) && heap.dbg_state_byte_state_for(p) == Some(STATE_LIVE);
+        let alloc_ok = !heap.dbg_tcache_contains(0, p)
+            && (!HAS_STATE_BYTE_REGION || heap.dbg_state_byte_state_for(p) == Some(STATE_LIVE));
         if !(free_ok && alloc_ok) {
             mismatches += 1;
         }

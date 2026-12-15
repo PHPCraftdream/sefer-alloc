@@ -29,12 +29,18 @@
 use core::alloc::Layout;
 
 use sefer_alloc::alloc_core::AllocCore;
+use sefer_alloc::SegmentLayout;
 
 const BLOCK: usize = 16; // MIN_BLOCK for the default configuration
 const SEGMENT: usize = 4 * 1024 * 1024;
 const BLOCKS_PER_SEG: usize = SEGMENT / BLOCK; // 262_144
 /// State-byte region footprint: ONE BYTE per granule (not per bit).
 const FOOTPRINT: usize = BLOCKS_PER_SEG; // 256 KiB
+
+/// State bytes exist only when public segment geometry reserves the full region.
+fn state_bytes_present() -> bool {
+    SegmentLayout::SMALL_META_END == 264 * 1024
+}
 
 const STATE_LIVE: u8 = 0;
 const STATE_FREE: u8 = 2;
@@ -55,7 +61,7 @@ fn class_field(b: u8) -> u8 {
 
 /// Dump the first `len` state bytes of `anchor`'s segment.
 fn dump(ac: &AllocCore, anchor: *mut u8, len: usize) -> Vec<u8> {
-    let mut v = vec![0u8; len];
+    let mut v = vec![0u8; if state_bytes_present() { len } else { 0 }];
     // SAFETY: `anchor` is a live allocation owned by `ac`.
     unsafe { ac.dbg_state_bytes_for(anchor, &mut v) };
     v
@@ -76,6 +82,9 @@ fn alloc_blocks(ac: &mut AllocCore, n: usize) -> Vec<*mut u8> {
 
 #[test]
 fn state_byte_first_granule_mapping_and_live_state() {
+    if !state_bytes_present() {
+        return;
+    }
     let mut ac = AllocCore::new().expect("primordial");
     let blocks = alloc_blocks(&mut ac, 32);
     let g0 = granule_of(blocks[0]);
@@ -115,6 +124,9 @@ fn state_byte_first_granule_mapping_and_live_state() {
 
 #[test]
 fn state_byte_free_transition_and_byte_neighbour_preservation() {
+    if !state_bytes_present() {
+        return;
+    }
     let mut ac = AllocCore::new().expect("primordial");
     let blocks = alloc_blocks(&mut ac, 72);
     let g0 = granule_of(blocks[0]);
@@ -162,6 +174,9 @@ fn state_byte_free_transition_and_byte_neighbour_preservation() {
 
 #[test]
 fn state_byte_full_byte_form_equivalence_even_sweep() {
+    if !state_bytes_present() {
+        return;
+    }
     // Every-granule sweep of 128 granules: free ONLY the even ones, verify
     // the byte image equals the reference pattern (FREE-encoded even, LIVE
     // odd). A byte-index off-by-one moves even granules into odd slots and
@@ -199,6 +214,9 @@ fn state_byte_full_byte_form_equivalence_even_sweep() {
 
 #[test]
 fn state_byte_last_granule_maps_to_last_footprint_byte() {
+    if !state_bytes_present() {
+        return;
+    }
     let mut ac = AllocCore::new().expect("primordial");
     // Fill the FIRST segment with the 16 B class until the allocator crosses
     // into a second segment. (B4 (в): the state-byte region costs 256 KiB of

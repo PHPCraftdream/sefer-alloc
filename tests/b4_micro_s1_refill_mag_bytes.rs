@@ -45,7 +45,10 @@
 use std::alloc::Layout;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use sefer_alloc::registry::{bootstrap, HeapCore, HeapRegistry};
+use sefer_alloc::{
+    registry::{bootstrap, HeapCore, HeapRegistry},
+    SegmentLayout,
+};
 
 static SERIAL: AtomicBool = AtomicBool::new(false);
 
@@ -68,6 +71,7 @@ impl Drop for SerialGuard {
 }
 
 const LIVE: u8 = 0; // StateByte::LIVE (issued-to-user state, B4 encoding)
+const HAS_STATE_BYTE_REGION: bool = SegmentLayout::SMALL_META_END != 8 * 1024;
 
 fn l16() -> Layout {
     Layout::from_size_align(16, 8).unwrap()
@@ -164,11 +168,13 @@ fn s1_refill_issued_live_retained_parked() {
     // the binned addresses (the exact set the refill drains from the bins).
     let issued = heap.alloc(l16());
     assert!(!issued.is_null());
-    assert_eq!(
-        heap.dbg_state_byte_state_for(issued),
-        Some(LIVE),
-        "refill-issued block must be flipped MAG → LIVE exactly once"
-    );
+    if HAS_STATE_BYTE_REGION {
+        assert_eq!(
+            heap.dbg_state_byte_state_for(issued),
+            Some(LIVE),
+            "refill-issued block must be flipped MAG → LIVE exactly once"
+        );
+    }
 
     // Retained-set invariant over the freed set `ps` (the only blocks ever
     // freed on this heap, so the refill's bin drain draws from them): after
@@ -180,34 +186,36 @@ fn s1_refill_issued_live_retained_parked() {
         ps.contains(&issued),
         "the refill-issued block must be one of the freed bin blocks"
     );
-    let mut live_reads = 0usize;
-    let mut mag_reads = 0usize;
-    for &p in &ps {
-        if live.contains(&p) {
-            continue;
+    if HAS_STATE_BYTE_REGION {
+        let mut live_reads = 0usize;
+        let mut mag_reads = 0usize;
+        for &p in &ps {
+            if live.contains(&p) {
+                continue;
+            }
+            match heap.dbg_state_byte_state_for(p) {
+                Some(LIVE) => live_reads += 1,
+                Some(1) => mag_reads += 1,
+                Some(2) => {}
+                other => panic!("unexpected state byte {other:?} for freed block {p:?}"),
+            }
         }
-        match heap.dbg_state_byte_state_for(p) {
-            Some(LIVE) => live_reads += 1,
-            Some(1) => mag_reads += 1, // StateByte::MAG — parked by the refill
-            Some(2) => {}              // FREE — still in the bins
-            other => panic!("unexpected state byte {other:?} for freed block {p:?}"),
-        }
-    }
-    assert_eq!(
-        live_reads, 1,
-        "exactly one drained block (the issued one) may read LIVE"
-    );
-    assert_eq!(
-        mag_reads,
-        heap.dbg_tcache_count(0) as usize,
-        "every magazine-resident drained block must read MAG"
-    );
-    for &p in &live {
         assert_eq!(
-            heap.dbg_state_byte_state_for(p),
-            Some(LIVE),
-            "held blocks must stay LIVE"
+            live_reads, 1,
+            "exactly one drained block (the issued one) may read LIVE"
         );
+        assert_eq!(
+            mag_reads,
+            heap.dbg_tcache_count(0) as usize,
+            "every magazine-resident drained block must read MAG"
+        );
+        for &p in &live {
+            assert_eq!(
+                heap.dbg_state_byte_state_for(p),
+                Some(LIVE),
+                "held blocks must stay LIVE"
+            );
+        }
     }
 
     // Counter oracle: the substrate committed MAG itself, once per refilled
@@ -238,11 +246,13 @@ fn s1_refill_issued_live_retained_parked() {
     for _ in 0..hits {
         let p = heap.alloc(l16());
         assert!(!p.is_null());
-        assert_eq!(
-            heap.dbg_state_byte_state_for(p),
-            Some(LIVE),
-            "magazine HIT issue must commit MAG → LIVE"
-        );
+        if HAS_STATE_BYTE_REGION {
+            assert_eq!(
+                heap.dbg_state_byte_state_for(p),
+                Some(LIVE),
+                "magazine HIT issue must commit MAG → LIVE"
+            );
+        }
         extra.push(p);
     }
 
@@ -271,12 +281,14 @@ fn s1_batch_api_paths_stay_live() {
     let mut buf = [core::ptr::null_mut::<u8>(); 8];
     let n = core.dbg_carve_batch(c, &mut buf);
     assert!(n >= 1);
-    for &p in &buf[..n] {
-        assert_eq!(
-            core.dbg_state_byte_state_for(p),
-            Some(LIVE),
-            "batch-API carve must leave LIVE bytes"
-        );
+    if HAS_STATE_BYTE_REGION {
+        for &p in &buf[..n] {
+            assert_eq!(
+                core.dbg_state_byte_state_for(p),
+                Some(LIVE),
+                "batch-API carve must leave LIVE bytes"
+            );
+        }
     }
 
     // Free them all (→ bins), then a direct drain_freelist_batch → LIVE.
@@ -286,11 +298,13 @@ fn s1_batch_api_paths_stay_live() {
     let mut out = [core::ptr::null_mut::<u8>(); 8];
     let got = unsafe { core.dbg_drain_freelist_batch(buf[0], c, &mut out) };
     assert!(got >= 1, "drain must find the freed blocks");
-    for &p in &out[..got] {
-        assert_eq!(
-            core.dbg_state_byte_state_for(p),
-            Some(LIVE),
-            "batch-API drain must leave LIVE bytes"
-        );
+    if HAS_STATE_BYTE_REGION {
+        for &p in &out[..got] {
+            assert_eq!(
+                core.dbg_state_byte_state_for(p),
+                Some(LIVE),
+                "batch-API drain must leave LIVE bytes"
+            );
+        }
     }
 }
