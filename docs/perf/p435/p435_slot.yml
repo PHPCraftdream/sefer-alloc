@@ -1,0 +1,122 @@
+name: p435-free-route-bank-first-manual
+
+# DOCS-TREE FILE: manual-only `workflow_dispatch` template, intentionally NOT
+# referenced from `.github/workflows`. Do not dispatch without separate owner
+# authorization; this task does not dispatch it. `enabled.rs` is
+# forbidden/untouched.
+#
+# Feature identity comes from `pre_timer_diag.rs`, which emits
+# `RESULT p435_bank_first={cfg!(feature = "free-route-bank-first")}` before the
+# timer; `p435_slot_tools.py::judge_record` consumes that preamble and promotes
+# `p435_bank_first` into the reducer record.
+
+on:
+  workflow_dispatch:
+    inputs:
+      runner:
+        description: "One selected host label"
+        required: true
+        type: string
+
+jobs:
+  paired-route:
+    runs-on: ${{ inputs.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        scenario: [growmix, grow64, regrow, wild, phase, grow1k, large]
+    env:
+      SCENARIO: ${{ matrix.scenario }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Source identity (before any build output exists)
+        run: |
+          set -euo pipefail
+          status=$(git status --porcelain=v1)
+          git rev-parse HEAD > source-commit-sha.txt
+          git rev-parse 'HEAD^{tree}' > source-tree-sha.txt
+          printf '%s' "$status" > source-status.txt
+      - name: Build feature-off binary
+        run: env CARGO_TARGET_DIR=target-p435-off cargo build --release --features "production internals bench-internals" --example g1_wild_judge
+      - name: Build feature-on binary
+        run: env CARGO_TARGET_DIR=target-p435-on cargo build --release --features "production internals bench-internals free-route-bank-first" --example g1_wild_judge
+      - name: Run rotated paired records
+        shell: bash
+        run: |
+          set -euo pipefail
+          off=target-p435-off/release/examples/g1_wild_judge
+          on=target-p435-on/release/examples/g1_wild_judge
+          for rep in $(seq 1 12); do
+            seed=$((1001 + rep))
+            case $(( (rep - 1) % 6 )) in
+              0) order=(off on mi) ;;
+              1) order=(off mi on) ;;
+              2) order=(on off mi) ;;
+              3) order=(on mi off) ;;
+              4) order=(mi off on) ;;
+              5) order=(mi on off) ;;
+            esac
+            printf '%s %s %s %s\n' "$rep" "${order[0]}" "${order[1]}" "${order[2]}" >> order.txt
+            for arm in "${order[@]}"; do
+              bin=$off; judge_arm=sefer
+              [[ $arm == on ]] && bin=$on
+              [[ $arm == mi ]] && judge_arm=mi
+              WJ_P435_MARK=1 "$bin" "$SCENARIO" "$judge_arm" "$seed" 1 > raw.txt
+              python3 -B -I -c 'import sys; sys.path.insert(0,"docs/perf/p435"); import p435_slot_tools as p; s,a,r,seed=sys.argv[1:]; row=p.judge_record(open("raw.txt",encoding="utf-8").read(),s,a,int(r),int(seed)); print(p.json.dumps(row,separators=(",",":"),allow_nan=False))' "$SCENARIO" "$arm" "$rep" "$seed" > "rec_${SCENARIO}_${arm}_${rep}.json"
+            done
+          done
+      - name: Provenance
+        if: always()
+        run: |
+          set -euo pipefail
+          rustc -vV > rustc-vv.txt
+          rustc -vV | sed -n 's/^host: /target: /p' > target.txt
+          cargo --version > cargo-version.txt
+          off_bin=target-p435-off/release/examples/g1_wild_judge
+          on_bin=target-p435-on/release/examples/g1_wild_judge
+          off_sha=$(sha256sum "$off_bin" | cut -d' ' -f1)
+          on_sha=$(sha256sum "$on_bin" | cut -d' ' -f1)
+          if [ "$off_sha" = "$on_sha" ]; then
+            echo "feature-off and feature-on binary SHA256 values are equal: $off_sha" >&2
+            exit 1
+          fi
+          printf '%s  %s\n' "$off_sha" "$off_bin" > binary-off.sha256
+          printf '%s  %s\n' "$on_sha" "$on_bin" > binary-on.sha256
+          printf 'feature-off: production internals bench-internals; feature-on differs only by free-route-bank-first; mi reference uses off binary\n' > build-order.txt
+      - name: Validate provenance and reduce
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -B -I docs/perf/p435/p435_slot_tools.py reduce --records-dir . --scenario "$SCENARIO" | tee reduction.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: p435-${{ matrix.scenario }}-${{ github.run_id }}-${{ github.run_attempt }}
+          if-no-files-found: warn
+          path: |
+            rec_*.json
+            order.txt
+            reduction.json
+            rustc-vv.txt
+            target.txt
+            cargo-version.txt
+            source-commit-sha.txt
+            source-tree-sha.txt
+            source-status.txt
+            binary-off.sha256
+            binary-on.sha256
+            build-order.txt
+
+  verdict:
+    needs: paired-route
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: p435-*-${{ github.run_id }}-${{ github.run_attempt }}
+          path: reductions
+      - name: Overall verdict over all registered scenarios
+        run: python3 -B -I docs/perf/p435/p435_slot_tools.py aggregate --reductions-dir reductions
