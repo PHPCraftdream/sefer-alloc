@@ -523,7 +523,7 @@ impl AllocCore {
                         || self.table.canonical_base_of(candidate),
                     );
                 #[cfg(not(feature = "bench-internals"))]
-                let lookup = self.table.canonical_base_of(candidate);
+                let lookup = self.table.canonical_base_of_flush(candidate);
                 if let Some(base) = lookup {
                     let (run_end, recycled_now) =
                         self.flush_run::<false>(class_idx, base, candidate, blocks, i);

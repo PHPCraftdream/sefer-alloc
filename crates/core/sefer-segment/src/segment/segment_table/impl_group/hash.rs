@@ -466,6 +466,52 @@ impl SegmentTable {
         self.canonical_base_of(base).is_some()
     }
 
+    /// P591: the magazine flush's per-run root lookup. A scattered flush (the
+    /// G1 `growmix` shape: eight blocks in eight segments) misses the memo and
+    /// the 32-entry `own_cache` on almost every run, and
+    /// [`canonical_base_of`](Self::canonical_base_of) then pays a full
+    /// open-addressing `hash_find` (a 64 KiB table, two dependent loads). A
+    /// registered Small segment is entered in the bank (512 direct-mapped
+    /// exact-base entries, 8 KiB) at registration and removed in lockstep with
+    /// the hash entry, and the bank's stored root is the very pointer
+    /// `register` wrote into the slot array that `hash_find` resolves to. So
+    /// the bank answers first, after the one-compare memo, with the same
+    /// canonical root; any bank miss (a direct-map collision, a Primordial or
+    /// biased root) takes the unchanged `canonical_base_of` chain. Read-only
+    /// (`&self`), no fill: the result is exactly `canonical_base_of(key)`.
+    ///
+    /// Under `bench-internals` it IS `canonical_base_of`, whose per-lookup
+    /// diagnostics (memo / `own_cache` / bank classification) it must not
+    /// bypass.
+    #[inline(always)]
+    pub fn canonical_base_of_flush(&self, key: *mut u8) -> Option<*mut u8> {
+        #[cfg(feature = "bench-internals")]
+        {
+            self.canonical_base_of(key)
+        }
+        #[cfg(not(feature = "bench-internals"))]
+        {
+            if self.last_key == key.addr() {
+                return Some(self.last_root);
+            }
+            if let Some(root) = self.bank_find(key.addr()) {
+                return Some(root);
+            }
+            self.canonical_base_of_cold(key)
+        }
+    }
+
+    /// The bank-miss tail of [`canonical_base_of_flush`](Self::canonical_base_of_flush):
+    /// the unchanged `canonical_base_of` chain, out of line so the flush loop
+    /// does not keep its table-field loads (the `own_cache` / hash / slot
+    /// arrays) live across the hot memo-and-bank path.
+    #[cfg(not(feature = "bench-internals"))]
+    #[cold]
+    #[inline(never)]
+    fn canonical_base_of_cold(&self, key: *mut u8) -> Option<*mut u8> {
+        self.canonical_base_of(key)
+    }
+
     /// MEASUREMENT-ONLY (R23-3, task #372): call the Tier-2 open-addressing
     /// probe DIRECTLY, unconditionally skipping the Tier-1 `own_cache` check
     /// that `contains_base`/`contains_base_ro` always try first. This exists

@@ -240,6 +240,19 @@ impl SegmentHashHarness {
         self.table.canonical_base_of(key)
     }
 
+    /// P591: the table's flush-order lookup (memo, then the bank, then the
+    /// unchanged `canonical_base_of` chain), for the flush-lookup tests.
+    pub fn canonical_flush(&self, key: *mut u8) -> Option<*mut u8> {
+        self.table.canonical_base_of_flush(key)
+    }
+
+    /// P591: enter `root` in the bank under its own address, exactly as
+    /// `register` does for an exact-base Small segment (the hash is untouched).
+    /// The root is an address-only synthetic value, never dereferenced.
+    pub fn bank_fill_for_test(&mut self, root: *mut u8) {
+        self.table.bank_fill(root.addr(), root);
+    }
+
     /// A synthetic, distinct, nonzero, SEGMENT-aligned pointer VALUE whose
     /// `hash_index` is exactly `index` (mod `HASH_CAPACITY`). The value is
     /// never dereferenced — it is only stored/compared by the hash table.

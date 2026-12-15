@@ -589,6 +589,8 @@ export const REVIEWED_SURFACE = [
   { id: 'crates/core/sefer-segment/src/segment/segment_table/impl_group/harness.rs::contains', kind: 'observer', reason: 'isolated numeric SegmentTable harness; synthetic keys never dereferenced', gates: [] },
   { id: 'crates/core/sefer-segment/src/segment/segment_table/impl_group/harness.rs::contains_cached', kind: 'observer', reason: 'isolated numeric SegmentTable harness; synthetic keys never dereferenced', gates: [] },
   { id: 'crates/core/sefer-segment/src/segment/segment_table/impl_group/harness.rs::canonical', kind: 'observer', reason: 'isolated numeric SegmentTable harness; synthetic keys never dereferenced', gates: [] },
+  { id: 'crates/core/sefer-segment/src/segment/segment_table/impl_group/harness.rs::canonical_flush', kind: 'observer', reason: 'isolated numeric SegmentTable harness (P591 flush-order lookup); synthetic keys never dereferenced', gates: [] },
+  { id: 'crates/core/sefer-segment/src/segment/segment_table/impl_group/harness.rs::bank_fill_for_test', kind: 'mutator', reason: 'isolated numeric SegmentTable harness; writes one bank slot of the harness-owned backing store with a synthetic address-only root, never dereferenced', gates: [] },
   // P2.1 extraction: hooks moved verbatim into crates/core/sefer-segment;
   // these were previously private/invisible to this scanner at the old root paths.
   ...[
@@ -596,6 +598,7 @@ export const REVIEWED_SURFACE = [
     ['crates/core/sefer-segment/src/segment/segment_table/impl_group/segment_table_impl.rs', ['contains_base', 'canonical_base_of_mut'], 'mutator', 'owner lookup over allocator-owned metadata; pointer keys never dereferenced, cache retains only roots proven present'],
     ['crates/core/sefer-segment/src/segment/segment_table/impl_group/segment_table_impl.rs', ['canonical_base_of', 'memo_holds'], 'observer', 'pure membership/memo probes over the table own stored entries; pointer keys never dereferenced'],
     ['crates/core/sefer-segment/src/segment/segment_table/impl_group/hash.rs', ['dbg_hash_contains_only'], 'observer', 'hash-only membership probe; pointer keys never dereferenced'],
+    ['crates/core/sefer-segment/src/segment/segment_table/impl_group/hash.rs', ['canonical_base_of_flush'], 'observer', 'P591 flush lookup: memo, then bank, then the unchanged canonical_base_of chain; read-only (&self), pointer key never dereferenced, result identical to canonical_base_of'],
     ['crates/core/sefer-segment/src/segment/segment_table/impl_group/hash.rs', ['contains_base_ro'], 'observer', 'hash-only membership probe over the table own stored entries; pointer keys never dereferenced'],
   ].flatMap(([file, names, kind, reason]) => names.map(name => ({ id: `${file}::${name}`, kind, reason, gates: [] }))),
 
