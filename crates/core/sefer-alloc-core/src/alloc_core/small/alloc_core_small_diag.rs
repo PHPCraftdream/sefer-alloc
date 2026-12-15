@@ -132,13 +132,24 @@ impl AllocCore {
         // B4 (в): decode the state byte by STATE only (`byte != 0 &&
         // byte >> 6 == FREE`); class-field mismatches are not this probe's
         // concern.
-        // SAFETY: For a registered Small/Primordial segment the canonical root
-        // equals the rounded-down candidate, so off < SEGMENT. The owner sees
-        // initialized state metadata even for offsets outside carved blocks.
-        let byte = unsafe {
-            crate::alloc_core::segment_header::SegmentMeta::new(base)
-                .state_byte()
-                .read(off)
+        // P504 (task #444): derive state-byte presence from the geometry's
+        // single source `StateByte::FOOTPRINT` (never this crate's own feature
+        // cfg). With NO region (`FOOTPRINT == 0`) a per-granule answer cannot
+        // exist, so return "not free" (the documented zero-LIVE answer)
+        // instead of reading payload at `state_byte_off()`.
+        let byte = if crate::alloc_core::state_byte::StateByte::FOOTPRINT == 0 {
+            let _ = off;
+            0u8
+        } else {
+            // SAFETY: For a registered Small/Primordial segment the canonical
+            // root equals the rounded-down candidate, so off < SEGMENT. The
+            // owner sees initialized state metadata even for offsets outside
+            // carved blocks.
+            unsafe {
+                crate::alloc_core::segment_header::SegmentMeta::new(base)
+                    .state_byte()
+                    .read(off)
+            }
         };
         byte != 0 && (byte >> 6) == crate::alloc_core::state_byte::StateByte::FREE
     }
@@ -256,17 +267,35 @@ impl AllocCore {
     /// does not grant access. No conflicting metadata writes may occur
     /// during the copy, `out` must not alias that source, and the prefix
     /// must not exceed `StateByte::FOOTPRINT`.
+    ///
+    /// P504 (task #444): under `compact-segment-prefix` the region does not
+    /// exist (`FOOTPRINT == 0`), so only an EMPTY `out` is in contract; a
+    /// non-empty request aborts on the same assert, and an empty one is a
+    /// no-op. Callers that need state bytes must not run in that layout.
     #[doc(hidden)]
     #[allow(unsafe_code)] // task #101 / R4-MS-3: `unsafe fn` boundary.
     pub unsafe fn dbg_state_bytes_for(&self, ptr: *mut u8, out: &mut [u8]) {
-        assert!(
-            out.len() <= crate::alloc_core::state_byte::StateByte::FOOTPRINT,
-            "dbg_state_bytes_for: out.len() exceeds StateByte::FOOTPRINT"
-        );
-        let base = os::segment_base_of_ptr(ptr);
-        let state_base = Node::offset(base, SegLayout::state_byte_off());
-        for (i, byte) in out.iter_mut().enumerate() {
-            *byte = Node::read_u8(Node::offset(state_base, i));
+        // P504: `StateByte::FOOTPRINT == 0` is the single-source test for
+        // "no state-byte region". In that layout only an EMPTY `out` is in
+        // contract; otherwise enforce the original FOOTPRINT bound.
+        if crate::alloc_core::state_byte::StateByte::FOOTPRINT == 0 {
+            assert!(
+                out.is_empty(),
+                "dbg_state_bytes_for: the compact-prefix layout has no state-byte region"
+            );
+            let _ = ptr;
+        } else {
+            assert!(
+                out.len()
+                    .saturating_sub(crate::alloc_core::state_byte::StateByte::FOOTPRINT)
+                    == 0,
+                "dbg_state_bytes_for: out.len() exceeds StateByte::FOOTPRINT"
+            );
+            let base = os::segment_base_of_ptr(ptr);
+            let state_base = Node::offset(base, SegLayout::state_byte_off());
+            for (i, byte) in out.iter_mut().enumerate() {
+                *byte = Node::read_u8(Node::offset(state_base, i));
+            }
         }
     }
 
@@ -429,6 +458,10 @@ impl AllocCore {
     /// the `dbg_is_free_for` mold: resolves the segment through the table's
     /// STORED canonical root (never the caller-derived address) and reads
     /// ONE byte through the existing `Node::read_u8` seam.
+    ///
+    /// P504 (task #444): under `compact-segment-prefix` there is no state-byte
+    /// region, so this returns `None` for every in-layout pointer ("no state
+    /// record") instead of reading payload at `state_byte_off()`.
     #[doc(hidden)]
     #[must_use]
     #[allow(unsafe_code)] // P2.1 pass 11: facade removal — direct crate unsafe accessors under documented owner-root contracts.
@@ -443,6 +476,13 @@ impl AllocCore {
             return None;
         }
         let off = (ptr as usize - base as usize) as u32;
+        // P504: derive state-byte presence from `StateByte::FOOTPRINT`; with
+        // no region (`FOOTPRINT == 0`) answer "no state record" without
+        // reading payload at `state_byte_off()`.
+        if crate::alloc_core::state_byte::StateByte::FOOTPRINT == 0 {
+            let _ = (base, off);
+            return None;
+        }
         // SAFETY: For a registered Small/Primordial segment the canonical root
         // equals the rounded-down candidate, so off < SEGMENT. The owner sees
         // initialized state metadata even for offsets outside carved blocks.
@@ -452,5 +492,21 @@ impl AllocCore {
                 .read(off)
         };
         Some(byte >> 6)
+    }
+
+    /// MEASUREMENT-ONLY (P504, task #444): the effective ordinary-Small payload
+    /// start for THIS binary's segment layout, in bytes. Pure compile-time
+    /// geometry: `Layout::small_meta_end()` = 264 KiB in the default layout
+    /// and 8 KiB under the opt-in `compact-segment-prefix` cfg. Used by the
+    /// P504 path-activation oracle to prove which layout the measured binary
+    /// actually built, before any timing is trusted.
+    ///
+    /// Read-only associated function: no `AllocCore` receiver, no construction,
+    /// no reservation, no pointer access, no mutation.
+    #[doc(hidden)]
+    #[must_use]
+    #[cfg(feature = "bench-internals")]
+    pub fn dbg_small_payload_start() -> usize {
+        SegLayout::small_meta_end()
     }
 }

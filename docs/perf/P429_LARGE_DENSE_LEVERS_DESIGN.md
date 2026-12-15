@@ -280,6 +280,14 @@ Consequences, enforced in the reducer output:
 - the reducer carries a BLOCKING blocker
   (`активация: байты populate не сверяются: ...`) so a GO can never be
   assembled from the shape checks alone;
+- this blocker limits `activation_go` only; it does NOT make the clean
+  wall-clock evidence unsuitable for decision (`usable_for_decision`).
+  That field is computed after the mandatory checks and is false if the
+  OFF-control CI is not entirely within [0.98, 1.02] or the prefault ON
+  family is UNKNOWN on an unsupported kernel. In those cases the affected
+  wall-clock verdict(s) are UNKNOWN and `unusable_reasons` explains why.
+  An invalid OFF control therefore cannot coexist with a usable result or
+  a non-UNKNOWN verdict.
 - the wall-clock paired statistics (`verdict_5pct`, parity, sparse
   harm, RSS) remain a SEPARATE section: they are reported exactly as
   preregistered and are never promoted into an activation GO;

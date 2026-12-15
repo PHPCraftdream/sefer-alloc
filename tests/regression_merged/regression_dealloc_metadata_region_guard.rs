@@ -34,8 +34,10 @@
 //! region read back by `dbg_state_bytes_for`; B4 removed the dead bitmaps and
 //! their dump hook) no longer matched the pristine snapshot taken before the
 //! bogus frees. WITH the guard, all three bogus frees are unconditional
-//! no-ops: the metadata bytes are byte-for-byte identical before and after,
-//! and the allocator continues to hand out valid, distinct pointers.
+//! no-ops: where STATE-BYTE storage exists, metadata bytes are byte-for-byte
+//! identical before and after; in compact geometry that byte snapshot is
+//! unavailable, while the allocator continues to hand out valid, distinct
+//! pointers and the behavioral guard assertions below remain active.
 //!
 //! `AllocCore::dealloc` is the public face that routes to `dealloc_small` for
 //! a Small/Primordial segment (see `alloc_core.rs`'s `SegmentKind::Small |
@@ -105,7 +107,16 @@ fn dealloc_metadata_region_offsets_are_noop() {
     // offsets map to (0, PAGE>>4, 2·PAGE>>4 = 0/128/256 for PAGE = 4096).
     const STATE_LEN: usize = 1024;
 
-    let state_before = snapshot_state_bytes(&ac, anchor, STATE_LEN);
+    // `SMALL_META_END` is the effective public geometry, independent of which
+    // feature combination selected it. The compact 8 KiB prefix has no
+    // STATE-BYTE region; keep the diagnostic request empty in that layout.
+    let state_len = if SegmentLayout::SMALL_META_END == 8 * 1024 {
+        0
+    } else {
+        STATE_LEN
+    };
+
+    let state_before = snapshot_state_bytes(&ac, anchor, state_len);
 
     // Three block-size-aligned (16 B) offsets, all strictly inside the
     // metadata region (`< payload_start`), matching the task's counterfactual
@@ -129,21 +140,23 @@ fn dealloc_metadata_region_offsets_are_noop() {
         unsafe { ac.dealloc(bogus, layout) };
     }
 
-    // (i) The allocator's own metadata (the authoritative per-granule state
-    // bytes) is byte-for-byte unchanged — no `write_next`/state-store
-    // touched it.
-    let state_after = snapshot_state_bytes(&ac, anchor, STATE_LEN);
-    assert_eq!(
-        state_before, state_after,
-        "H-1 GUARD BROKEN: a metadata-region free mutated the STATE-BYTE \
-         region (payload lower-bound guard missing or ineffective)"
-    );
-    assert!(
-        state_after.iter().all(|&b| b == 0),
-        "STATE-BYTE region low end not all-zero after bogus metadata frees \
-         (first non-zero granule at {:?})",
-        state_after.iter().position(|&b| b != 0)
-    );
+    // (i) When this geometry has a STATE-BYTE region, its authoritative
+    // per-granule bytes are byte-for-byte unchanged. Empty requests in compact
+    // geometry are supported, but that layout has no byte snapshot to assert.
+    let state_after = snapshot_state_bytes(&ac, anchor, state_len);
+    if state_len != 0 {
+        assert_eq!(
+            state_before, state_after,
+            "H-1 GUARD BROKEN: a metadata-region free mutated the STATE-BYTE \
+             region (payload lower-bound guard missing or ineffective)"
+        );
+        assert!(
+            state_after.iter().all(|&b| b == 0),
+            "STATE-BYTE region low end not all-zero after bogus metadata frees \
+             (first non-zero granule at {:?})",
+            state_after.iter().position(|&b| b != 0)
+        );
+    }
 
     // (ii) The segment must still be healthy: further allocations succeed,
     // are non-null, and are distinct from both the anchor and every bogus

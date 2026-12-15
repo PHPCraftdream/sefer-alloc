@@ -42,6 +42,11 @@ use sefer_alloc::{AllocCore, SegmentLayout};
 const SEGMENT: usize = 4 * 1024 * 1024;
 const FOOTPRINT: usize = SEGMENT / 16;
 
+/// State bytes exist only when public segment geometry reserves the full region.
+fn state_bytes_present() -> bool {
+    SegmentLayout::SMALL_META_END == 264 * 1024
+}
+
 const LIVE: u8 = 0;
 const FREE: u8 = 2;
 
@@ -148,6 +153,9 @@ impl Model {
 
 /// Check the model against the raw state bytes of every dumpable segment.
 fn verify(ac: &AllocCore, model: &Model, ctx: &str) {
+    if !state_bytes_present() {
+        return;
+    }
     let mut seen_bases: BTreeSet<usize> = BTreeSet::new();
     for &base in &model.live_bases {
         // One LIVE block per base serves as the dump anchor.
@@ -215,6 +223,9 @@ fn verify(ac: &AllocCore, model: &Model, ctx: &str) {
 }
 
 fn run_property(seed: u64, ops: usize) {
+    if !state_bytes_present() {
+        return;
+    }
     let mut ac = AllocCore::new().expect("primordial");
     let mut model = Model::new();
     let mut rng = Lcg::new(seed);

@@ -10,6 +10,7 @@ impl ControlSnapshot {
     #[cfg(all(
         feature = "alloc-core",
         feature = "alloc-decommit",
+        feature = "internals",
         feature = "bench-internals",
         not(feature = "numa-aware")
     ))]

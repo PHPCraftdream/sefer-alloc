@@ -14,19 +14,20 @@ compile_error!("`hardened` must imply `misuse-checks`");
 
 use core::alloc::Layout;
 
-use sefer_alloc::AllocCore;
+use sefer_alloc::{AllocCore, SegmentLayout};
 
 const SEGMENT: usize = 4 * 1024 * 1024;
 const TRACKED: bool = cfg!(any(feature = "misuse-checks", debug_assertions));
+const FULL_STATE_BYTE_GEOMETRY: bool = SegmentLayout::SMALL_META_END == 264 * 1024;
 
 /// State byte of the granule that holds `p`.
 fn state_byte_of(ac: &AllocCore, p: *mut u8) -> u8 {
     let off = p as usize & (SEGMENT - 1);
     let g = off >> 4;
-    let mut prefix = vec![0u8; g + 1];
+    let mut prefix = vec![0u8; if FULL_STATE_BYTE_GEOMETRY { g + 1 } else { 0 }];
     // SAFETY: `p` was issued by `ac`; its segment is owned by `ac`.
     unsafe { ac.dbg_state_bytes_for(p, &mut prefix) };
-    prefix[g]
+    prefix.get(g).copied().unwrap_or(0)
 }
 
 #[test]
@@ -36,20 +37,24 @@ fn state_byte_is_written_and_cleared_iff_tracked() {
     let p = ac.alloc(layout);
     assert!(!p.is_null());
     let issued = state_byte_of(&ac, p);
-    assert_eq!(
-        issued != 0,
-        TRACKED,
-        "issued byte {issued:#x}, tracked {TRACKED}"
-    );
+    if FULL_STATE_BYTE_GEOMETRY {
+        assert_eq!(
+            issued != 0,
+            TRACKED,
+            "issued byte {issued:#x}, tracked {TRACKED}"
+        );
+    }
 
     // SAFETY: `p` is a live block of `layout`, freed once.
     unsafe { ac.dealloc(p, layout) };
-    assert_eq!(
-        ac.dbg_is_free_for(p),
-        TRACKED,
-        "free state visible iff tracked"
-    );
-    assert_eq!(state_byte_of(&ac, p) >> 6 == 2, TRACKED);
+    if FULL_STATE_BYTE_GEOMETRY {
+        assert_eq!(
+            ac.dbg_is_free_for(p),
+            TRACKED,
+            "free state visible iff tracked"
+        );
+        assert_eq!(state_byte_of(&ac, p) >> 6 == 2, TRACKED);
+    }
 
     // The freed block is reissued either way.
     let q = ac.alloc(layout);
