@@ -1,0 +1,53 @@
+{
+ "_archive_sha256": "7b778fb7b2898f50b38c69aa7c5d59cff424b707eedd9f9fa61f51bc87c18efd",
+ "_members": "each member is an individual deterministic gzip (mtime=0) of the source bytes",
+ "members": {
+  "aggregate-job.log.gz": {
+   "content": "canonical docs/perf/p504/p504_reducer.mjs stdout only, extracted from the CI aggregate job log (log wrapper, CI timestamps, ANSI escapes and stderr removed; the raw log itself is NOT archived; source_sha256 is the provenance hash of the full raw CI log, not of this member payload)",
+   "content_sha256": "2fb0c0a1bf8286773340a60838462d9e6072070fe6222b6ef913a11464f1c8fc",
+   "member_sha256": "622c6fc5ce65a514e23a41355f9ebc45c4e22498d138001117cea3d2a379593d",
+   "source_filename": "aggregate-job.log",
+   "source_sha256": "3e81a5626ad2f3856167d4d843d8e7ae5e4681a7334159b90346db8ee676cdfd"
+  },
+  "p504-grow1k-raw/p504-grow1k.ndjson.gz": {
+   "member_sha256": "df81b346e3d989db6986514641e4375820698612d0e1e345adebb4fdd2cb0011",
+   "source_filename": "49612174155/p504-grow1k-raw/p504-grow1k.ndjson",
+   "source_sha256": "ee5464386d67c7c303ea1be644a28d26a987dc2bee0028311932ccf23373187b"
+  },
+  "p504-grow64-raw/p504-grow64.ndjson.gz": {
+   "member_sha256": "d1a5ed0188bed0859c3cab000b95011c4acf97835d200672ee6eb890282a8dc9",
+   "source_filename": "49612174155/p504-grow64-raw/p504-grow64.ndjson",
+   "source_sha256": "6d06ea8ab425089a1802e46139d673ae3df61e60ac61584842e0206634a46247"
+  },
+  "p504-growmix-raw/p504-growmix.ndjson.gz": {
+   "member_sha256": "b49e4568145b1c58103c3d6d4faf8f877fe20e557f80d50d6de1564ac23ad296",
+   "source_filename": "49612174155/p504-growmix-raw/p504-growmix.ndjson",
+   "source_sha256": "8e99e4065af7682e9f895addaa6b24d125234bfdec4c4e22e6adc06ebc0312df"
+  },
+  "p504-large-raw/p504-large.ndjson.gz": {
+   "member_sha256": "a26b6894a77ff7b4552ff648acf5dea85a10b5c5dcbbfcdbdb2431be8d1f0e6e",
+   "source_filename": "49612174155/p504-large-raw/p504-large.ndjson",
+   "source_sha256": "d5452372a5bc0afa7dbe0c1acead820e972db49234bbb9d64752074356db0641"
+  },
+  "p504-large_dense-raw/p504-large_dense.ndjson.gz": {
+   "member_sha256": "52ca6020fca8bd4c74e0662409721ae816583bce3f212a13e8de75cada95b244",
+   "source_filename": "49612174155/p504-large_dense-raw/p504-large_dense.ndjson",
+   "source_sha256": "a3ff49004c1328ed4580dc08e240002c2348fefb44dc9d63d301570b14ea3368"
+  },
+  "p504-phase-raw/p504-phase.ndjson.gz": {
+   "member_sha256": "bf2e8f9a1ac41dd658f6464b03c8bc0865cea9be6dce06a52abb5c5e73b75a6c",
+   "source_filename": "49612174155/p504-phase-raw/p504-phase.ndjson",
+   "source_sha256": "f05e8ba60c4fa233b73d0b058ef607517fea48d2684096843711778e546620cd"
+  },
+  "p504-regrow-raw/p504-regrow.ndjson.gz": {
+   "member_sha256": "36df75744369a7e96d55c3c3f262da53a6febabb5917fdb9df91e947e12a1cfc",
+   "source_filename": "49612174155/p504-regrow-raw/p504-regrow.ndjson",
+   "source_sha256": "53ce21012c50b2ddc63c83e25c0ae1c98417c616d7258723f9496c51f5cc863d"
+  },
+  "p504-wild-raw/p504-wild.ndjson.gz": {
+   "member_sha256": "96b8dfd18a0bc52597d896c16a91a329e5ad1e8eb25de1b6ecbeb3a3a7b9d665",
+   "source_filename": "49612174155/p504-wild-raw/p504-wild.ndjson",
+   "source_sha256": "342410ee7400193988b77e2203706052cc3f540e6b7961d8c5296f434c77b3da"
+  }
+ }
+}
