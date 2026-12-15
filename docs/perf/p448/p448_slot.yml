@@ -1,0 +1,204 @@
+name: p448-small-free-no-flush-diag
+
+# ============================================================================
+# ACTIVATION / DISPATCH POLICY (read this first)
+#
+# THIS SLOT MUST NOT BE DISPATCHED BY TASK #448. It is a DOCS-TREE,
+# MANUAL-ONLY `workflow_dispatch` draft, intentionally NOT under
+# `.github/workflows` and not referenced by any workflow on main. There is no
+# PR/push/schedule trigger. If an owner later authorizes a run, the owner (and
+# only the owner) creates a one-shot branch, copies this file over a workflow
+# file on that one-shot branch, dispatches it manually and NEVER merges that
+# branch. Task #448 performs no measurement and no dispatch.
+#
+# WHAT THIS SLOT IS (P448 design: docs/perf/P448_SMALL_FREE_NO_FLUSH_DESIGN.md)
+# - Judge mode: `WJ_P448_NO_FLUSH_DIAG=1` (absent/0 = OFF, 1 = ON, anything
+#   else fails closed), diag build with `WJ_PHASE_DIAG=1`,
+#   `--features production,internals,bench-internals,alloc-decommit` (never
+#   `exact-object-proto`; the judge rejects that route), `WJ_FLUSH_ABLATE=0`
+#   (ablation must be off), and `WJ_SPLIT`/`WJ_SEGMODEL` UNSET on every judge
+#   call (any present value is rejected by the judge). New isolated mode in
+#   `examples/g1_wild_judge/p448_no_flush.rs`; ordinary G1 rows are unchanged.
+# - Bounded free-only window: grow64 = 16 blocks of the 64 B class;
+#   growmix = 16 blocks of each of the 26 existing size classes <= 4096
+#   (416 frees). The magazine cannot overflow by source proof, so Sefer must
+#   report `real_flush_calls == 0`, `diverted_calls == 0` (existing
+#   `dbg_flush_ablation_diag_window_*` per-window oracle) and the expected
+#   free count; `mi`/`sys` publish `p448_oracle: null`.
+# - Every record carries `p448_diagnostic_only: true`; the ordinary G1 timing
+#   driver refuses that marker and the P448 object keys.
+# - Arms sefer/mi/sys, 20 reps, seed 1001, scale 1, exact 3-position cyclic
+#   rotation journal `p448_win_order.txt` (`rep arm1 arm2 arm3`). The reducer
+#   validates the exact record set, journal order (swapped arm order fails),
+#   schema, independent expected counts/checksums/ops, and prints BOTH the
+#   free-window axis and the same-run full-round dual axis.
+# - Callgrind step (offline Ir table in P433 style; Ir is an instruction
+#   count, never time): sefer/mi, rep1/rep2, scale 1, exact alternating
+#   `callgrind_order.txt` (`rep arm1 arm2`), toggle-collect
+#   `*callgrind_free_<scenario>_interval*`. Every profile is archived beside
+#   its judge JSON `judge_p448_cg_<scenario>_<arm>_rep<r>.json`; the table
+#   generator requires the pair and checks the judge root arm/scenario against
+#   the cell label and the raw profile `cmd:` executable token plus scenario/arm
+#   arguments (fail closed on missing args/generic cmd; never a filename-only
+#   arm inference).
+# - ARTIFACT NAMES ARE GLOBALLY UNIQUE: scenario + matrix + run id + run
+#   attempt (`p448-small-free-no-flush-<scenario>-<run_id>-<run_attempt>`).
+# - REDUCER: docs/perf/p448/p448_slot_tools.py (stdlib only, `python -B -I`),
+#   selftest `python -B -I docs/perf/p448/p448_slot_tools.py --selftest`.
+# - PREREGISTERED RULE (free-window axis, sefer/mi, per scenario per host):
+#   valid oracles + lower 95% CI bound > 1.10 => INSUFFICIENT; CI crosses
+#   1.10 => UNKNOWN; upper 95% CI bound <= 1.10 => PARITY IN THE BOUNDED
+#   NO-FLUSH WINDOW ONLY (not a product win). Same-run full-round axis is
+#   reported beside it (no threshold). Measurement-only diagnostic.
+# ============================================================================
+
+on:
+  workflow_dispatch:
+    inputs:
+      runner:
+        description: "Selected Linux host label (ONE host per scenario job)"
+        required: true
+        type: string
+
+jobs:
+  p448-small-free-no-flush:
+    runs-on: ${{ inputs.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        scenario: [growmix, grow64]
+    env:
+      SCENARIO: ${{ matrix.scenario }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build P448 diag binary (WJ_PHASE_DIAG=1, command controls env)
+        run: env WJ_PHASE_DIAG=1 CARGO_TARGET_DIR=target-p448-diag cargo build --release --features production,internals,bench-internals,alloc-decommit --example g1_wild_judge
+
+      - name: Smoke step (sefer/mi/sys records, strict schema guard)
+        run: |
+          set -euo pipefail
+          DIAG=target-p448-diag/release/examples/g1_wild_judge
+          TOOLS=docs/perf/p448/p448_slot_tools.py
+          judge_json() {
+            local raw n
+            raw=$(mktemp)
+            env "$@" > "$raw"
+            n=$(grep -ac '^{' "$raw" || true)
+            [ "$n" -eq 1 ] || { echo "expected EXACTLY ONE ^{ JSON object line, got $n" >&2; exit 4; }
+            grep -a '^{' "$raw"
+          }
+          for arm in sefer mi sys; do
+            judge_json -u WJ_FREE_ORDER_FOLD -u WJ_SPLIT -u WJ_SEGMODEL WJ_FLUSH_ABLATE=0 WJ_P448_NO_FLUSH_DIAG=1 \
+              "$DIAG" "$SCENARIO" "$arm" 1001 1 \
+              | python3 -B -I "$TOOLS" inject --out "smoke_p448_${arm}.json" --slot-arm "$arm" --rep 0
+          done
+          python3 -B -I "$TOOLS" smoke-guard \
+            --sefer smoke_p448_sefer.json --mi smoke_p448_mi.json --sys smoke_p448_sys.json
+
+      - name: Run P448 native series (20 reps x exact 3-arm cyclic rotation)
+        run: |
+          set -euo pipefail
+          DIAG=target-p448-diag/release/examples/g1_wild_judge
+          TOOLS=docs/perf/p448/p448_slot_tools.py
+          judge_json() {
+            local raw n
+            raw=$(mktemp)
+            env "$@" > "$raw"
+            n=$(grep -ac '^{' "$raw" || true)
+            [ "$n" -eq 1 ] || { echo "expected EXACTLY ONE ^{ JSON object line, got $n" >&2; exit 4; }
+            grep -a '^{' "$raw"
+          }
+          ARMS=(sefer mi sys)
+          rm -f p448_win_order.txt
+          for rep in $(seq 1 20); do
+            i=$(( (rep - 1) % 3 ))
+            order=""
+            for k in 0 1 2; do order="$order ${ARMS[$(( (i + k) % 3 ))]}"; done
+            echo "$rep$order" >> p448_win_order.txt
+            for k in 0 1 2; do
+              arm=${ARMS[$(( (i + k) % 3 ))]}
+              judge_json -u WJ_FREE_ORDER_FOLD -u WJ_SPLIT -u WJ_SEGMODEL WJ_FLUSH_ABLATE=0 WJ_P448_NO_FLUSH_DIAG=1 \
+                "$DIAG" "$SCENARIO" "$arm" 1001 1 \
+                | python3 -B -I "$TOOLS" inject --out "rec_p448_${SCENARIO}_${arm}_rep${rep}.json" --slot-arm "$arm" --rep "$rep"
+            done
+          done
+
+      - name: Callgrind profiles (offline Ir table; never a time source)
+        run: |
+          set -euo pipefail
+          DIAG=target-p448-diag/release/examples/g1_wild_judge
+          if ! command -v valgrind >/dev/null 2>&1; then
+            sudo apt-get update
+            sudo apt-get install -y valgrind
+          fi
+          valgrind --version > valgrind_version.txt
+          LABELS=(sefer mi)
+          rm -f callgrind_order.txt callgrind_${SCENARIO}_*.out judge_p448_cg_${SCENARIO}_*.txt judge_p448_cg_${SCENARIO}_*.json
+          for rep in 1 2; do
+            i=$(( (rep - 1) % 2 ))
+            order=""
+            for k in 0 1; do order="$order ${LABELS[$(( (i + k) % 2 ))]}"; done
+            echo "$rep$order" >> callgrind_order.txt
+            for k in 0 1; do
+              arm=${LABELS[$(( (i + k) % 2 ))]}
+              raw=$(mktemp)
+              log="judge_p448_cg_${SCENARIO}_${arm}_rep${rep}.txt"
+              json="judge_p448_cg_${SCENARIO}_${arm}_rep${rep}.json"
+              env -u WJ_FREE_ORDER_FOLD -u WJ_SPLIT -u WJ_SEGMODEL WJ_FLUSH_ABLATE=0 WJ_P448_NO_FLUSH_DIAG=1 \
+                valgrind --tool=callgrind --collect-atstart=no --compress-pos=no \
+                  --toggle-collect="*callgrind_free_${SCENARIO}_interval*" \
+                  --callgrind-out-file="callgrind_${SCENARIO}_${arm}_rep${rep}.out" \
+                  "$DIAG" "$SCENARIO" "$arm" 1001 1 \
+                  > "$raw" 2>&1
+              cp "$raw" "$log"
+              n=$(grep -ac '^{' "$raw" || true)
+              [ "$n" -eq 1 ] || { echo "expected EXACTLY ONE ^{ JSON object line, got $n" >&2; exit 4; }
+              grep -a '^{' "$raw" > "$json"
+              rm -f "$raw"
+            done
+          done
+          python3 -B -I - "$SCENARIO" <<'PY'
+          import json, sys
+          scenario = sys.argv[1]
+          for arm in ("sefer", "mi"):
+              for rep in (1, 2):
+                  path = f"judge_p448_cg_{scenario}_{arm}_rep{rep}.json"
+                  with open(path, encoding="utf-8") as fh:
+                      rec = json.load(fh)
+                  if rec.get("arm") != arm or rec.get("scenario") != scenario:
+                      raise SystemExit(f"{path}: judge root arm/scenario {rec.get('arm')!r}/{rec.get('scenario')!r} != profile label {arm!r}/{scenario!r}")
+                  if rec.get("p448_diagnostic_only") is not True:
+                      raise SystemExit(f"{path}: judge record lacks p448_diagnostic_only true")
+          PY
+
+      - name: Reduce (strict validator + free-window and same-run full-round statistics)
+        run: |
+          python3 -B -I docs/perf/p448/p448_slot_tools.py reduce \
+            --scenario "$SCENARIO" --records-dir . \
+            --report docs/perf/P448_SMALL_FREE_NO_FLUSH_RESULTS.md
+
+      - name: Provenance
+        run: |
+          uname -a > machine.txt; nproc >> machine.txt
+          sha256sum target-p448-diag/release/examples/g1_wild_judge > bin.sha256
+          printf 'diag build: WJ_PHASE_DIAG=1 production,internals,bench-internals,alloc-decommit (not exact-object-proto); runtime WJ_P448_NO_FLUSH_DIAG=1 WJ_FLUSH_ABLATE=0 WJ_SPLIT/WJ_SEGMODEL unset; scale=1 seed=1001\n' > p448_build.txt
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: p448-small-free-no-flush-${{ matrix.scenario }}-${{ github.run_id }}-${{ github.run_attempt }}
+          if-no-files-found: warn
+          path: |
+            rec_p448_*.json
+            smoke_p448_*.json
+            p448_win_order.txt
+            callgrind_order.txt
+            callgrind_*.out
+            judge_p448_cg_*.json
+            judge_p448_cg_*.txt
+            docs/perf/P448_SMALL_FREE_NO_FLUSH_RESULTS.md
+            machine.txt
+            bin.sha256
+            valgrind_version.txt
+            p448_build.txt

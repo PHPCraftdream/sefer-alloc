@@ -17,6 +17,10 @@ const argv = process.argv.slice(2);
 const opt = (k, d) => { const i = argv.indexOf(k); return i >= 0 ? argv[i + 1] : d; };
 const out = opt('--out', null);
 if (!out) throw new Error('--out DIR is required');
+const p448Env = process.env.WJ_P448_NO_FLUSH_DIAG;
+if (p448Env !== undefined && p448Env !== '0') {
+  throw new Error('WJ_P448_NO_FLUSH_DIAG selects the P448 bounded no-flush diagnostic mode; this ordinary timing judge cannot reduce those records (fail closed)');
+}
 const rounds = Number(opt('--rounds', '2'));
 const seed = opt('--seed', '1');
 const scale = opt('--scale', '1');
@@ -44,7 +48,14 @@ for (const sc of scenarios) {
         throw new Error(`${sc} ${arm} failed (status ${p.status}): ${p.stderr.trim()}`);
       }
       const line = p.stdout.trim().split('\n').pop();
-      const rec = { ...JSON.parse(line), round: r };
+      const parsed = JSON.parse(line);
+      if (parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed)
+          && (Object.prototype.hasOwnProperty.call(parsed, 'p448_diagnostic_only')
+              || Object.prototype.hasOwnProperty.call(parsed, 'p448_no_flush')
+              || Object.prototype.hasOwnProperty.call(parsed, 'p448_oracle'))) {
+        throw new Error(`${sc} ${arm}: P448 diagnostic-only record (p448_diagnostic_only / p448_no_flush / p448_oracle present); this timing judge cannot reduce it`);
+      }
+      const rec = { ...parsed, round: r };
       appendFileSync(raw, JSON.stringify(rec) + '\n');
       runs.push(rec);
       console.log(`${sc} r${r} ${arm} ${rec.ns_per_op} ns/op peak ${(rec.peak_rss / 2 ** 20).toFixed(0)} MiB`);
