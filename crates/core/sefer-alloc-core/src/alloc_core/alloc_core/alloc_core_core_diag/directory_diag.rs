@@ -154,6 +154,19 @@ impl AllocCore {
         })
     }
 
+    /// P590 TEST-ONLY: read the per-class set-bit summary
+    /// (`SegmentDirectory::class_set_bits[class_idx]`) the empty-class
+    /// directory answer reads instead of walking the class words. Returns
+    /// `None` if the directory is not materialised. Lets a test check the
+    /// summary equals the popcount of the class's bits over every node
+    /// bucket after incremental updates, drift and a rebuild.
+    #[doc(hidden)]
+    #[cfg(feature = "alloc-segment-directory")]
+    #[must_use]
+    pub fn dbg_directory_class_set_bits(&self, class_idx: usize) -> Option<u32> {
+        self.directory().map(|dir| dir.class_set_bits[class_idx])
+    }
+
     /// R11-6 TEST-ONLY: directly invoke `find_segment_with_free(class_idx)`,
     /// BYPASSING `alloc_small`'s step-1 `pop_free(small_cur)` fast path. This
     /// forces the directory-driven lookup (or the linear scan fallback) to be
@@ -438,6 +451,9 @@ impl AllocCore {
             {
                 dir.active_bits_by_node = [0; crate::alloc_core::segment_directory::MAX_NODES];
             }
+            // P590: same lock-step reset for the per-class negative summary
+            // — `set_bit` re-derives it from the rebuilt bits below.
+            dir.class_set_bits = [0; crate::alloc_core::size_classes::SMALL_CLASS_COUNT];
             // R12-2: deliberately do NOT reset `node_ids` here. The dense
             // node-id -> bucket mapping is established ONCE, at first
             // materialisation (`maybe_materialize_directory`'s call to

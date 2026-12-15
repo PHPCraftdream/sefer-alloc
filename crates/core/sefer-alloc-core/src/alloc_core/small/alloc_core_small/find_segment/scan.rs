@@ -338,9 +338,18 @@ impl AllocCore {
             } else if !_context.rescue {
                 self.directory_miss_streak[class_idx] =
                     self.directory_miss_streak[class_idx].saturating_add(1);
-                if u32::from(self.directory_miss_streak[class_idx])
-                    < crate::alloc_core::segment_directory::DIRECTORY_MISS_FULL_SCAN_PERIOD
-                {
+                // P590: the re-validation period scales with the slot
+                // high-water count (an upper bound on the active Small
+                // segments one pass visits), floored at the R9-8 period and
+                // capped by the u8 streak, so a pass costs <= one header
+                // visit per trusted miss up to 255 slots instead of
+                // `S / 64` (see `DIRECTORY_MISS_FULL_SCAN_PERIOD`'s P590
+                // section). Exactly the R9-8 period for <= 64 slots.
+                let period = self.table.count().clamp(
+                    crate::alloc_core::segment_directory::DIRECTORY_MISS_FULL_SCAN_PERIOD,
+                    crate::alloc_core::segment_directory::DIRECTORY_MISS_FULL_SCAN_PERIOD_MAX,
+                );
+                if u32::from(self.directory_miss_streak[class_idx]) < period {
                     #[cfg(feature = "alloc-stats")]
                     directory_stats::directory_authoritative_miss()
                         .fetch_add(1, core::sync::atomic::Ordering::Relaxed);
@@ -390,6 +399,10 @@ impl AllocCore {
         found
     }
 
+    // P590: kept out of line so the directory-served and trusted-negative
+    // answers of `find_segment_with_free_impl` carry no frame for this O(S)
+    // loop (its registers and spills are paid only when a scan runs).
+    #[inline(never)]
     #[allow(unsafe_code)] // P2.1 pass 11: facade removal — direct crate unsafe accessors under documented owner-root contracts.
     fn linear_scan(
         &mut self,

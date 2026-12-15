@@ -1,7 +1,8 @@
 //! R11-6 / R12-1 candidate discovery over the materialised per-class
 //! directory sidecar — `scan_directory_candidates` (mechanical split of the
 //! former `find_segment/scan.rs`; pure code movement plus the P265
-//! high-water bound of task #229, no other behavior changed).
+//! high-water bound of task #229 and the P590 O(1) per-class negative
+//! summary in front of the walk, no other behavior changed).
 
 #[cfg(feature = "alloc-segment-directory")]
 use crate::alloc_core::os;
@@ -20,8 +21,57 @@ const _: () = assert!(
 
 #[cfg(feature = "alloc-segment-directory")]
 impl AllocCore {
-    #[allow(unsafe_code)] // Guarded, owner-only directory reads; both copy by value.
+    /// P590: the directory lookup's front door — the materialisation check
+    /// and the O(1) per-class negative summary stay inline in the discovery
+    /// fast path; only a class with at least one set bit pays for the
+    /// out-of-line candidate walk ([`Self::scan_directory_walk`]).
+    #[inline]
+    #[allow(unsafe_code)] // Guarded, owner-only by-value summary read.
     pub(super) fn scan_directory_candidates(
+        &mut self,
+        class_idx: usize,
+        #[cfg(feature = "numa-aware")] my_node: u32,
+        drain: bool,
+    ) -> Option<*mut u8> {
+        if self.directory_sidecar.is_null() {
+            return None;
+        }
+        // P590: O(1) negative summary. `class_set_bits[class_idx] == 0` is
+        // the same fact as "every in-bound word of the walk, in every node
+        // bucket, is zero", so the walk would return `None` without
+        // validating a single candidate — answer that directly, without the
+        // bounded word copy, the bucket list or the chunk folds. Under
+        // `alloc-stats` the in-bound window still counts as examined
+        // (`bound` words in each of the `NODE_BITMAPS` buckets the walk
+        // visits — exactly what the walk would have counted): the summary
+        // inspected the whole window in one step, like the J8 zero-chunk
+        // skip inspects a chunk.
+        // SAFETY: `self.directory_sidecar` is non-null (checked above) and
+        // was produced by `reserve_directory_sidecar`; `class_idx` is a valid
+        // small class (every caller indexes per-class state with it); the
+        // read is by value and no reference escapes.
+        if unsafe { os::read_directory_class_set_bits(self.directory_sidecar, class_idx) } == 0 {
+            #[cfg(feature = "alloc-stats")]
+            directory_stats::directory_words_examined().fetch_add(
+                ((self.table.count() as usize)
+                    .div_ceil(64)
+                    .min(crate::alloc_core::segment_directory::WORDS_PER_CLASS)
+                    * crate::alloc_core::segment_directory::NODE_BITMAPS) as u64,
+                core::sync::atomic::Ordering::Relaxed,
+            );
+            return None;
+        }
+        self.scan_directory_walk(
+            class_idx,
+            #[cfg(feature = "numa-aware")]
+            my_node,
+            drain,
+        )
+    }
+
+    #[inline(never)]
+    #[allow(unsafe_code)] // Guarded, owner-only directory reads; both copy by value.
+    fn scan_directory_walk(
         &mut self,
         class_idx: usize,
         #[cfg(feature = "numa-aware")] my_node: u32,

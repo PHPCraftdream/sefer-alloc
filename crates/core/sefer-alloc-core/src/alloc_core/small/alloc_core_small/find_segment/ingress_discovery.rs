@@ -93,11 +93,17 @@ impl AllocCore {
 
     /// SC-6 owner half: take every notified slot, re-arm it, fully drain it;
     /// the first segment whose bin for `class_idx` is then non-empty is the hit.
+    ///
+    /// P590: `#[inline]` so `take`'s nothing-notified exit (one load and a
+    /// branch, inside `take` itself) costs no call frame on every negative
+    /// discovery; the per-slot drain and the hit finalization stay out of
+    /// line.
     #[cfg(all(
         feature = "alloc-global",
         feature = "alloc-xthread",
         not(feature = "numa-aware")
     ))]
+    #[inline]
     pub(super) fn process_ingress(
         &mut self,
         class_idx: usize,
@@ -110,20 +116,31 @@ impl AllocCore {
             }
         });
         if let Some(base) = hit {
-            self.finalize_hit(
-                base,
-                class_idx,
-                DirectoryCandidateContext {
-                    #[cfg(feature = "alloc-stats")]
-                    routed_scan_was_nonempty: None,
-                    #[cfg(feature = "alloc-segment-directory")]
-                    periodic_revalidation_active: false,
-                    #[cfg(feature = "alloc-segment-directory")]
-                    rescue: false,
-                },
-            );
+            self.finalize_ingress_hit(base, class_idx);
         }
         hit
+    }
+
+    /// The hit tail of [`Self::process_ingress`] (out of line: see there).
+    #[cfg(all(
+        feature = "alloc-global",
+        feature = "alloc-xthread",
+        not(feature = "numa-aware")
+    ))]
+    #[inline(never)]
+    fn finalize_ingress_hit(&mut self, base: *mut u8, class_idx: usize) {
+        self.finalize_hit(
+            base,
+            class_idx,
+            DirectoryCandidateContext {
+                #[cfg(feature = "alloc-stats")]
+                routed_scan_was_nonempty: None,
+                #[cfg(feature = "alloc-segment-directory")]
+                periodic_revalidation_active: false,
+                #[cfg(feature = "alloc-segment-directory")]
+                rescue: false,
+            },
+        );
     }
 
     #[cfg(all(
@@ -134,6 +151,7 @@ impl AllocCore {
     // Only the kind and bin head reads need unsafe: the table owns the
     // registered segment root and keeps its header mapped for both reads.
     #[allow(unsafe_code)]
+    #[inline(never)]
     fn drain_notified_slot(&mut self, i: usize, class_idx: usize) -> Option<*mut u8> {
         if i >= self.table.count() as usize {
             return None;
