@@ -399,14 +399,14 @@ fn scalar_tile_issue_records_and_rejects_interior_starts() {
 
 /// Grouped tile class strictly [1024, 4096): the production refill batch
 /// path (`try_carve_batch` → `IssueRun::prepare_range` grouped preflight →
-/// `select_leaf` no-op → `issue_leaf_group` tile branch), driven through the
-/// public test hook `dbg_carve_batch` (`carve_batch` itself is private).
+/// `issue_fresh_run` tile branch), driven through the public test hook
+/// `dbg_carve_batch` (`carve_batch` itself is private).
 ///
 /// Counterfactual: on the pre-task code this class issued leaf bytes through
 /// the cursor path, so every start would promote its leaf and
 /// `leaf_prepared_for_test` would be TRUE and `mixed_leaves_for_test` > 0;
 /// both assertions below are red there, pinning the actual grouped tile
-/// branch (`issue_leaf_group`'s `tile_mode()` early return) rather than a
+/// branch (`issue_fresh_run`'s `tile_mode` early return) rather than a
 /// coincidental encoding.
 #[test]
 fn grouped_tile_class_batch_route_uses_tile_records() {
@@ -458,8 +458,9 @@ fn grouped_tile_class_batch_route_uses_tile_records() {
 }
 
 /// \>= 4 KiB per-block route control: `granule_stride >= 256` selects the
-/// `IssueRun::issue_per_block` preflight (`prepare_for` tautology) and the
-/// per-block `commit` → `issue_tile` Release store, via `dbg_carve_batch`.
+/// `IssueRun::prepare_range` per-block preflight (`prepare_for` tautology)
+/// and one `issue_tile` Release store per start (`issue_fresh_run`'s tile
+/// branch), via `dbg_carve_batch`.
 ///
 /// Counterfactual: pre-task, the per-block commit stored a leaf byte (leaf
 /// promotion TRUE at every start); the leaf-prepared negations below are red

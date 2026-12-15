@@ -32,6 +32,13 @@ impl SegmentLayout {
         crate::alloc_core::size_classes::SizeClasses::divisor(class_idx)
     }
 
+    /// Test-only numeric forwarder for the multiply-based `n / block_size`.
+    #[cfg(all(feature = "internals", feature = "alloc-core"))]
+    #[doc(hidden)]
+    pub fn dbg_size_class_div_block(class_idx: usize, n: u32) -> usize {
+        crate::alloc_core::size_classes::SizeClasses::div_block(class_idx, n)
+    }
+
     /// The segment size and alignment, in bytes (4 MiB). Every segment handed
     /// up by the OS aperture is aligned to a multiple of this value.
     pub const SEGMENT: usize = crate::alloc_core::os::SEGMENT;

@@ -331,6 +331,17 @@ impl SizeClasses {
         (off as u64).wrapping_mul(inv).rotate_right(shift) <= limit
     }
 
+    /// `n / block_size(idx)` by one widening multiply instead of a `div` (P590
+    /// carve hot path). Exact for every `u32` `n` (Lemire–Kaser–Kurz 2019,
+    /// "Faster remainder by direct computation": `floor(n / d) ==
+    /// (ceil(2^64 / d) * n) >> 64` for 32-bit `n` and `d`); the table's
+    /// `u64::MAX / d` plus one is exactly `ceil(2^64 / d)` for every `d >= 2`.
+    #[inline(always)]
+    pub const fn div_block(idx: usize, n: u32) -> usize {
+        let ceil_inv = DIVISIBILITY[idx].1 + 1;
+        ((ceil_inv as u128 * n as u128) >> 64) as usize
+    }
+
     // Shared R6-T12 entry; continuation walks consume this predicate with cached parameters.
     // Outside internals and non-hardened fastbin, no in-tree caller uses it.
     #[cfg_attr(not(feature = "internals"), allow(dead_code))]

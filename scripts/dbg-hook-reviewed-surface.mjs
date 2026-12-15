@@ -217,6 +217,8 @@ export const PURE_OBSERVERS = [
   // Pure numeric size-class divisibility forwarders (no pointer, no state).
   "crates/core/sefer-segment/src/segment/support/segment_directory/segment_layout.rs::dbg_size_class_divides",
   "crates/core/sefer-segment/src/segment/support/segment_directory/segment_layout.rs::dbg_size_class_divisor",
+  // P590: pure numeric `n / block_size` forwarder (by-value u32, no state).
+  "crates/core/sefer-segment/src/segment/support/segment_directory/segment_layout.rs::dbg_size_class_div_block",
   // Non-panicking SegmentTable membership probe (canonical_root_for); read-only.
   "crates/core/sefer-registry/src/registry/heap_core/diag/queries.rs::dbg_segment_registered_for",
   "crates/core/sefer-registry/src/registry/heap_core/diag/queries.rs::dbg_table_count",

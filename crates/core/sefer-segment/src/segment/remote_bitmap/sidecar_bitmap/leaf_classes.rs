@@ -494,9 +494,13 @@ impl ClassLeaves {
             return true;
         }
         let limit = LEAVES * LEAF_GRANULES;
+        // P590: both bounds are div-free (`a > b / s` ⟺ `a * s > b`, `s > 0`;
+        // overflow is `>` too), so a run inside one leaf runs no `div`.
         if start_granule >= limit
             || stride_granules == 0
-            || count - 1 > (limit - 1 - start_granule) / stride_granules
+            || (count - 1)
+                .checked_mul(stride_granules)
+                .is_none_or(|span| span > limit - 1 - start_granule)
             || usize::from(class) >= SMALL_CLASS_COUNT
         {
             return false;
@@ -504,8 +508,14 @@ impl ClassLeaves {
         let mut granule = start_granule;
         let mut remaining = count;
         while remaining != 0 {
-            let in_leaf = granule % LEAF_GRANULES;
-            let group = remaining.min((LEAF_GRANULES - 1 - in_leaf) / stride_granules + 1);
+            let leaf_room = LEAF_GRANULES - 1 - granule % LEAF_GRANULES;
+            // `min(remaining, leaf_room / stride + 1)`; the bound above makes
+            // `(remaining - 1) * stride` overflow-free.
+            let group = if (remaining - 1) * stride_granules <= leaf_room {
+                remaining
+            } else {
+                leaf_room / stride_granules + 1
+            };
             if !self.prepare_leaf_only(granule) {
                 return false;
             }
@@ -531,7 +541,7 @@ impl ClassLeaves {
     /// Fresh-monotonic grouped bump-carve issue ONLY (task #256 grow64 hot
     /// path): the body is the original leaf Release store and NOTHING else —
     /// no tile-record load and no `clear_tile_if_this_start`. Soundness: the
-    /// grouped caller (`RoutedIssueRun::issue_leaf_group`) issues only
+    /// grouped caller (`RoutedIssueRun::issue_fresh_run`) issues only
     /// freshly carved, never-previously-issued bump starts in ascending run
     /// strides, so no stale >= 1 KiB record can name them (newly carved
     /// slots are not prior starts); when a segment bump is reused after

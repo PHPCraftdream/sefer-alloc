@@ -1111,7 +1111,7 @@ safe protocol and re-export layer over `proc-memstat`.
 | [`crates/core/sefer-segment/src/segment/segment_table/impl_group/active_kind/active_kind_impl/active_kind_ops.rs`](crates/core/sefer-segment/src/segment/segment_table/impl_group/active_kind/active_kind_impl/active_kind_ops.rs) | 1 | Reads the active-kind index for its diagnostic census. |
 | [`crates/core/sefer-segment/src/segment/segment_table/impl_group/harness.rs`](crates/core/sefer-segment/src/segment/segment_table/impl_group/harness.rs) | 6 | Test harness for route attachment, registration, and table insertion. |
 | [`crates/core/sefer-segment/src/segment/segment_table/impl_group/hash.rs`](crates/core/sefer-segment/src/segment/segment_table/impl_group/hash.rs) | 1 | Inserts mapped segment bases into the table hash index. |
-| [`crates/core/sefer-segment/src/segment/segment_table/impl_group/issue_transaction.rs`](crates/core/sefer-segment/src/segment/segment_table/impl_group/issue_transaction.rs) | 7 | Prepares and commits single-block and run issue transactions, including leaf-grouped and per-block run issue. |
+| [`crates/core/sefer-segment/src/segment/segment_table/impl_group/issue_transaction.rs`](crates/core/sefer-segment/src/segment/segment_table/impl_group/issue_transaction.rs) | 6 | Prepares and commits single-block and run issue transactions, including the whole fresh-run issue. |
 | [`crates/core/sefer-segment/src/segment/segment_table/impl_group/segment_table_impl.rs`](crates/core/sefer-segment/src/segment/segment_table/impl_group/segment_table_impl.rs) | 14 | Segment table initialization, registration, issue, recycle, and raw base iteration. Audit note (task #256 follow-up): `reset_small_sidecar_for_decommit` is now `pub unsafe fn` — the raw-`base` owner contract (`base` is a canonical live registered Small root, header readable, table owner-exclusive, retain-reset caller has established `live_count == 0`; only the retained-decommit reset path invokes it) lives in its `# Safety` doc; the item allow covers the `SegmentHeader::segment_id_at` header read. |
 | [`crates/core/sefer-segment/src/segment/support/segment_directory/segment_directory_impl.rs`](crates/core/sefer-segment/src/segment/support/segment_directory/segment_directory_impl.rs) | 3 | `init_node_ids_raw` variants — raw fixup of not-yet-valid sidecar storage. |
 | [`crates/core/sefer-segment/src/support/facade/platform.rs`](crates/core/sefer-segment/src/support/facade/platform.rs) | 1 | Forwards segment release to the platform implementation. |
@@ -1862,7 +1862,7 @@ acceptance; the historical throughput tables above are not a fresh GO verdict.
 ## Verification evidence
 
 This is a verification-first project, but the terminal-sidecar snapshot still
-needs its acceptance run. The present tree contains **564 integration test files**
+needs its acceptance run. The present tree contains **565 integration test files**
 (count basis: root `tests/*.rs` targets as reported by `classify-tests --json`,
 confirmed by a direct file inventory),
 **113 example binaries**, **35 benches**, and **29 root Loom models**
@@ -1874,7 +1874,7 @@ and support modules. Nested helpers and fixtures are not separate integration ta
 
 | Tool | What it proves | Where in repo |
 |---|---|---|
-| Unit / integration tests | Construction, edge cases, end-to-end behaviour | `tests/*.rs` (564 files) |
+| Unit / integration tests | Construction, edge cases, end-to-end behaviour | `tests/*.rs` (565 files) |
 | Examples | Executable soak, burn-in, RSS, and macro verification harnesses | `examples/*.rs` (113 files) |
 | Benches | Reproducible performance and gate harnesses | `benches/*.rs` (35 files) |
 | `proptest` differential | Op-stream agreement with a reference model (M1–M4) | `tests/alloc_core_differential.rs`, `tests/differential.rs` |

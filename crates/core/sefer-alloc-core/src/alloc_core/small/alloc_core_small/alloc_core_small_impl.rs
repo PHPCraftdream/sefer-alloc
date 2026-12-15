@@ -11,7 +11,7 @@ use crate::alloc_core::os::SEGMENT;
 #[cfg(all(feature = "alloc-decommit", not(feature = "small-segment-lazy-commit")))]
 use crate::alloc_core::segment_header::Layout as SegLayout;
 use crate::alloc_core::segment_header::{align_up, FREE_LIST_NULL};
-use crate::alloc_core::size_classes::{SizeClasses, MIN_BLOCK};
+use crate::alloc_core::size_classes::SizeClasses;
 #[cfg(all(
     feature = "alloc-stats",
     feature = "alloc-segment-directory",
@@ -844,11 +844,19 @@ impl AllocCore {
         // SAFETY: `base` is the canonical registered segment root resolved under the allocator's table/route ownership protocol; the header stays mapped and live for this read (`SegmentHeader::kind_at` # Safety).
         let mut meta = unsafe { crate::alloc_core::segment_header::SegmentMeta::new(segment) };
         let bump = meta.bump_of();
-        let aligned_start = align_up(bump, block_size);
+        // P590: `align_up` and the room bound by one exact widening multiply
+        // each (`SizeClasses::div_block`; offsets <= SEGMENT fit `u32`), no `div`.
+        debug_assert!(block_size == SizeClasses::block_size(class_idx) && bump <= SEGMENT);
+        let below = SizeClasses::div_block(class_idx, bump as u32) * block_size;
+        let aligned_start = if below == bump {
+            bump
+        } else {
+            below + block_size
+        };
         if aligned_start + block_size > SEGMENT {
             return cb_no_room(); // not room for even one block
         }
-        let room = (SEGMENT - aligned_start) / block_size;
+        let room = SizeClasses::div_block(class_idx, (SEGMENT - aligned_start) as u32);
         let n = out.len().min(room);
         // Prepare each start leaf before recommit or any carve mutation.
         // SAFETY: `segment` is live, table-registered, and owned by this allocator's owner table.
@@ -904,90 +912,52 @@ impl AllocCore {
         meta.set_bump(aligned_start + n * block_size);
         // Batched live increment (D1): exactly `n` blocks handed out.
         meta.add_live(n as u32);
-        // Page-map "first class wins" once per distinct entered page, as `carve_block`.
-        // R12-11 (task #262): diagnostic only (`PageMap` is not load-bearing for
-        // routing, see its struct doc); `page-map-diag`-gated, absent in production.
+        // Page-map "first class wins" once per distinct entered page, in
+        // ascending block order, as `carve_block`. R12-11 (task #262):
+        // diagnostic only (`PageMap` is not load-bearing for routing, see its
+        // struct doc); `page-map-diag`-gated, absent in production.
         #[cfg(feature = "page-map-diag")]
-        let mut pm = meta.page_map();
-        #[cfg(feature = "page-map-diag")]
-        let mut prev_page = usize::MAX;
-        // AO-1: a magazine refill (MAG) fills its slots top-down (block `i` to
-        // slot `n - 1 - i`; `commit` order stays ascending), so the top-first
-        // pops issue the run in ascending addresses; LIVE batches stay ascending.
-        let reverse_slots = issue_state == StateByte::MAG;
-        let slots = &mut out[..n];
-        let mut off = aligned_start;
-        let mut granule = aligned_start / MIN_BLOCK;
-        let granule_stride = block_size / MIN_BLOCK;
-        // Leaf-filling classes: one group of all n, issued per block.
-        let per_block = granule_stride >= 256;
-        let mut issued = 0;
-        while issued < n {
-            let leaf_start = granule % 256;
-            let leaf_count = if per_block {
-                n - issued
-            } else {
-                (n - issued).min((255 - leaf_start) / granule_stride + 1)
-            };
-            let group_slots = if reverse_slots {
-                &mut slots[n - issued - leaf_count..n - issued]
-            } else {
-                &mut slots[issued..issued + leaf_count]
-            };
-            // Page ownership follows ascending block order, not MAG slot order.
-            #[cfg(feature = "page-map-diag")]
-            {
-                let mut block_off = off;
-                for _ in 0..leaf_count {
-                    let page = block_off / crate::alloc_core::os::PAGE;
-                    if page != prev_page {
-                        if pm.class_of(page).is_none() {
-                            pm.set_class(page, class_idx);
-                        }
-                        prev_page = page;
+        {
+            let mut pm = meta.page_map();
+            let (mut prev_page, mut block_off) = (usize::MAX, aligned_start);
+            for _ in 0..n {
+                let page = block_off / crate::alloc_core::os::PAGE;
+                if page != prev_page {
+                    if pm.class_of(page).is_none() {
+                        pm.set_class(page, class_idx);
                     }
-                    block_off += block_size;
+                    prev_page = page;
                 }
-            }
-            // SAFETY: aligned_start/room bound the ascending block range inside the
-            // owned live segment; prepare_range prepared every start leaf; for the
-            // grouped path leaf_count/leaf_start bound it to the selected leaf. The
-            // output slice has one writable slot per block (MAG sub-slice reversed).
-            if per_block {
-                unsafe {
-                    run.issue_per_block(
-                        segment,
-                        off as u32,
-                        block_size as u32,
-                        group_slots,
-                        reverse_slots,
-                    )
-                };
-            } else {
-                run.select_leaf(off as u32);
-                unsafe {
-                    run.issue_leaf_group(
-                        segment,
-                        off as u32,
-                        block_size as u32,
-                        group_slots,
-                        reverse_slots,
-                    )
-                };
-            }
-            // StateByte's feature-gated bookkeeping, per block after the issue.
-            let mut block_off = off;
-            for _ in 0..leaf_count {
-                // SAFETY: The owner’s room check bounds each class start in SEGMENT.
-                unsafe {
-                    meta.state_byte()
-                        .write(block_off as u32, class_idx, issue_state)
-                };
                 block_off += block_size;
             }
-            off += leaf_count * block_size;
-            granule += leaf_count * granule_stride;
-            issued += leaf_count;
+        }
+        // AO-1: a magazine refill (MAG) fills its slots top-down (block `i` to
+        // slot `n - 1 - i`; issue order stays ascending), so the top-first
+        // pops issue the run in ascending addresses; LIVE batches stay ascending.
+        let reverse_slots = issue_state == StateByte::MAG;
+        // SAFETY: aligned_start/room bound the ascending, fresh (bump-monotonic,
+        // never issued) block range inside the owned live segment;
+        // prepare_range prepared every start leaf; `out[..n]` has one writable
+        // slot per block. P590: one call issues the whole run (leaf groups and
+        // tile-mode starts included), with the same stores in the same order.
+        unsafe {
+            run.issue_fresh_run(
+                segment,
+                aligned_start as u32,
+                block_size as u32,
+                &mut out[..n],
+                reverse_slots,
+            )
+        };
+        // StateByte's feature-gated bookkeeping, per block after the issue.
+        let mut block_off = aligned_start;
+        for _ in 0..n {
+            // SAFETY: The owner’s room check bounds each class start in SEGMENT.
+            unsafe {
+                meta.state_byte()
+                    .write(block_off as u32, class_idx, issue_state)
+            };
+            block_off += block_size;
         }
         // B4-M (P1-2): MAG state-byte writes of this carve, one add per batch.
         #[cfg(feature = "bench-internals")]

@@ -241,18 +241,6 @@ impl<'a> IssueRun<'a> {
         true
     }
 
-    /// Select an already-prepared leaf at a grouped-issue boundary.
-    #[cfg_attr(not(debug_assertions), inline(always))]
-    #[doc(hidden)]
-    pub fn select_leaf(&mut self, offset: u32) {
-        #[cfg(feature = "alloc-global")]
-        if let Some(inner) = &mut self.routed {
-            inner.select_leaf(offset);
-        }
-        #[cfg(not(feature = "alloc-global"))]
-        let _ = offset;
-    }
-
     /// # Safety
     /// `granule_in_leaf` is in the leaf selected for the current group.
     ///
@@ -277,19 +265,30 @@ impl<'a> IssueRun<'a> {
         let _ = granule_in_leaf;
     }
 
-    /// Per-block issue for runs whose blocks each fill a whole leaf: one
-    /// [`commit`](Self::commit) per block in ascending order; MAG slots fill
-    /// in reverse.
+    /// Issue a whole fresh bump-carved run (P590: one call per carve, every
+    /// leaf group and tile-mode start included) and write block `i`'s pointer
+    /// to `slots[i]`, or `slots[n - 1 - i]` when `reverse_slots` (MAG).
+    /// Unrouted: the pointers only (commit is a documented no-op there).
     ///
     /// # Safety
     /// `base` must be the live segment base owned by this run; `start` and
-    /// `stride` must describe aligned block starts wholly within that segment,
-    /// each in a leaf this run prepared. `slots` must contain one writable
-    /// pointer slot per block, and the caller must own those blocks.
+    /// `stride` must describe `slots.len()` aligned block starts wholly within
+    /// that segment, every start leaf prepared by
+    /// [`prepare_range`](Self::prepare_range). `slots` must contain one
+    /// writable pointer slot per block. The caller must retain exclusive
+    /// ownership of those blocks and of the run for the call.
+    ///
+    /// Freshness: ALL starts must be fresh monotonic bump-carved starts that
+    /// have never been issued at those offsets before; callers must not route
+    /// a prior-issued free-list node through this path. A reissued
+    /// (free-list/nonmonotonic) start can carry a same-offset stale tile record
+    /// which this path does not clear; such reissues must use the scalar
+    /// guarded `issue` or the per-block guarded `issue_in`, which clear a
+    /// same-start stale tile record.
     #[allow(unsafe_code)]
     #[cfg_attr(not(debug_assertions), inline(always))]
     #[doc(hidden)]
-    pub unsafe fn issue_per_block(
+    pub unsafe fn issue_fresh_run(
         &mut self,
         base: *mut u8,
         start: u32,
@@ -297,54 +296,13 @@ impl<'a> IssueRun<'a> {
         slots: &mut [*mut u8],
         reverse_slots: bool,
     ) {
-        let mut off = start as usize;
-        let mut one = |slot: &mut *mut u8| {
-            *slot = crate::support::node::Node::deref(base, off);
-            self.commit(off as u32);
-            off += stride as usize;
-        };
-        if reverse_slots {
-            slots.iter_mut().rev().for_each(&mut one);
-        } else {
-            slots.iter_mut().for_each(&mut one);
-        }
-    }
-
-    /// Issue one selected leaf group and write its block pointers to `slots`.
-    ///
-    /// # Safety
-    /// `base` must be the live segment base owned by this run; `start_offset`
-    /// and `stride` must describe aligned block starts wholly within that
-    /// segment and within the currently selected, prepared leaf. `slots` must
-    /// contain one writable pointer slot per block. The caller must retain
-    /// exclusive ownership of those blocks and the selected leaf for the call.
-    ///
-    /// Freshness: ALL starts in the supplied group must be fresh monotonic
-    /// bump-carved starts (within the selected prepared leaf) that have never
-    /// been issued at those offsets before; callers must not route a
-    /// prior-issued free-list node through this grouped path. A reissued
-    /// (free-list/nonmonotonic) start can carry a same-offset stale tile record
-    /// which this grouped path does not clear; such reissues must use the
-    /// scalar guarded `issue` or the per-block guarded `issue_in`, which clear
-    /// a same-start stale tile record.
-    #[allow(unsafe_code)]
-    #[cfg_attr(not(debug_assertions), inline(always))]
-    #[doc(hidden)]
-    pub unsafe fn issue_leaf_group(
-        &mut self,
-        base: *mut u8,
-        start_offset: u32,
-        stride: u32,
-        slots: &mut [*mut u8],
-        reverse_slots: bool,
-    ) {
         #[cfg(feature = "alloc-global")]
         if let Some(inner) = &mut self.routed {
             // SAFETY: forwarded from this method's caller.
-            unsafe { inner.issue_leaf_group(base, start_offset, stride, slots, reverse_slots) };
+            unsafe { inner.issue_fresh_run(base, start, stride, slots, reverse_slots) };
             return;
         }
-        let mut offset = start_offset as usize;
+        let mut offset = start as usize;
         if reverse_slots {
             for slot in slots.iter_mut().rev() {
                 *slot = crate::support::node::Node::deref(base, offset);
