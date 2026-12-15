@@ -1,0 +1,302 @@
+# callgrind format
+version: 1
+creator: callgrind-3.26.0
+pid: 5399
+cmd:  target-p448-diag/release/examples/g1_wild_judge growmix mi 1001 1
+part: 1
+
+
+desc: I1 cache: 
+desc: D1 cache: 
+desc: LL cache: 
+
+desc: Timerange: Basic block 0 - 259335
+desc: Trigger: Program termination
+
+positions: line
+events: Ir
+summary: 38631
+
+
+ob=(7) /home/runner/work/sefer-alloc/sefer-alloc/target-p448-diag/release/examples/g1_wild_judge
+fl=(165) ???
+fn=(704) _mi_subproc
+0 8
+
+fn=(1182) mi_bbitmap_setN
+0 70
+
+fn=(1184) _mi_arenas_collect
+0 18
+cfn=(612) mi_option_get
+calls=22 0 
+0 29
+0 3
+cfn=(612)
+calls=22 0 
+0 29
+0 2
+cfn=(630) _mi_preloading
+calls=22 0 
+0 3
+0 16
+cfn=(638) _mi_clock_now
+calls=22 0 
+0 34
+0 10
+
+fn=(638)
+0 4
+cfn=(640) _mi_prim_clock_now
+calls=46 0 
+0 64
+
+fn=(982) std::sys::backtrace::__rust_begin_short_backtrace::<fn(), ()>
+cfn=(984) g1_wild_judge::main
+calls=1 0 
+0 38631
+
+fn=(1174) _mi_page_map_unregister
+0 25
+cfn=(1130) mi_page_map_set_range_prim
+calls=21 0 
+0 45
+
+fn=(1178) mi_bitmap_clearN
+0 66
+
+fn=(630)
+0 6
+
+fn=(640)
+0 14
+cob=(2) /usr/lib/x86_64-linux-gnu/libc.so.6
+cfi=(169) ./time/../sysdeps/unix/sysv/linux/clock_gettime.c
+cfn=(644) clock_gettime@@GLIBC_2.17
+calls=46 30 
+0 22
+0 2
+0 26
+
+fn=(980) std::rt::lang_start::<()>::{closure#0}
+cfn=(982)
+calls=1 0 
+0 38631
+
+fn=(1030) mi_bin
+0 337
+
+fn=(1162) g1_wild_judge::enabled::dispatch::a_dealloc
+0 3744
+cfn=(1164) mi_free
+calls=416 0 
+0 10745
+
+fn=(1166) _mi_page_retire
+0 315
+cfn=(1030)
+calls=21 0 
+0 321
+0 213
+cfn=(1168) _mi_page_free
+calls=1 0 
+0 785
+0 333
+
+fn=(1116) mi_bitmap_setN
+0 78
+
+fn=(1164)
+0 8778
+cfn=(1166)
+calls=21 0 
+0 1967
+
+fn=(1180) _mi_arenas_free
+0 35
+cfn=(1182)
+calls=21 0 
+0 70
+0 6
+cfn=(612)
+calls=21 0 
+0 29
+0 3
+cfn=(612)
+calls=21 0 
+0 29
+0 10
+cfn=(630)
+calls=21 0 
+0 3
+0 9
+cfn=(638)
+calls=21 0 
+0 34
+0 16
+cfn=(1116)
+calls=1 0 
+0 78
+0 3
+
+fn=(768) std::rt::lang_start_internal
+cfn=(980)
+calls=1 0 
+0 38631
+
+fn=(1130)
+0 45
+
+fn=(1138) _mi_page_stats_bin
+0 6
+cfn=(1030)
+calls=42 0 
+0 16
+
+fn=(1160) <g1_wild_judge::enabled::run::Run>::free
+0 11648
+cfn=(1162)
+calls=416 0 
+0 14489
+0 8736
+
+fn=(1168)
+0 40
+cfn=(1170) _mi_arenas_page_free
+calls=21 0 
+0 586
+0 11
+cfn=(1184)
+calls=21 0 
+0 144
+0 4
+
+fn=(1170)
+0 9
+cfn=(1138)
+calls=21 0 
+0 22
+0 4
+cfn=(1172) __mi_stat_decrease
+calls=21 0 
+0 11
+0 3
+cfn=(1172)
+calls=21 0 
+0 11
+0 2
+cfn=(1174)
+calls=21 0 
+0 70
+0 9
+cfn=(1180)
+calls=21 0 
+0 325
+0 12
+cfn=(720) mi_heap_main
+calls=21 0 
+0 19
+0 6
+cfn=(1176) mi_bitmap_clear
+calls=21 0 
+0 69
+0 14
+
+fn=(1172)
+0 22
+
+fn=(574) (below main)
+cob=(2)
+cfi=(166) ./csu/../csu/libc-start.c
+cfn=(576) __libc_start_main@@GLIBC_2.34
+calls=1 242 
+0 38631
+
+fn=(718) _mi_subproc_heap_main
+0 5
+
+fn=(984)
+cfn=(986) g1_wild_judge::enabled::run_main
+calls=1 0 
+0 38631
+
+fn=(720)
+0 3
+cfn=(704)
+calls=23 0 
+0 8
+0 3
+cfn=(718)
+calls=23 0 
+0 5
+
+fn=(986)
+cfn=(1018) g1_wild_judge::enabled::p448_no_flush::run_scenario
+calls=1 0 
+0 38631
+
+fn=(612)
+0 116
+
+fn=(766) main
+cfn=(768)
+calls=1 0 
+0 38631
+
+fn=(1018)
+cfn=(1158) g1_wild_judge::enabled::p448_no_flush::callgrind_free_growmix_interval
+calls=1 0 
+0 38631
+
+fn=(1158)
+0 16
+cfn=(1160)
+calls=1 0 
+0 79
+0 2490
+cfn=(1160)
+calls=415 0 
+0 34794
+0 1252
+
+fn=(1176)
+0 3
+cfn=(1178)
+calls=21 0 
+0 66
+
+ob=(1) /usr/lib/x86_64-linux-gnu/ld-linux-x86-64.so.2
+fl=(1) ???
+fn=(0) 0x0000000000023dc0
+cob=(7)
+cfi=(165)
+cfn=(574)
+calls=1 0 
+0 38631
+
+ob=(2)
+fl=(166)
+fn=(576)
+cfi=(180) ./csu/../sysdeps/nptl/libc_start_call_main.h
+cfn=(758) (below main)
+calls=1 30 
+360 38631
+
+fl=(169)
+fn=(644)
+30 2
+38 4
+40 4
+68 4
+69 4
+44 4
+
+fl=(180)
+fn=(758)
+cob=(7)
+cfi=(165)
+cfn=(766)
+calls=1 0 
+59 38631
+
+totals: 38631

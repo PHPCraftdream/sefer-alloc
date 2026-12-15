@@ -47,13 +47,23 @@
 // `#[cfg(feature = "internals")]` on its `impl AllocCore` block that the
 // single gated block carried here, and its `mod` declaration carries the
 // same gate so non-`internals` builds do not parse the (fully gated) file.
+// `table_diag` also carries the P496 read-only route probes and is therefore
+// additionally compiled for the exact P496 predicate when `internals` is off.
 #[cfg(feature = "internals")]
 mod directory_diag;
 #[cfg(feature = "internals")]
 mod header_diag;
 #[cfg(feature = "internals")]
 mod perf_diag;
-#[cfg(feature = "internals")]
+#[cfg(any(
+    feature = "internals",
+    all(
+        feature = "alloc-global",
+        feature = "fastbin",
+        feature = "bench-internals",
+        not(feature = "hardened")
+    )
+))]
 mod table_diag;
 /// The always-compiled `AllocStats` accessors — NOT `internals`-gated.
 mod totals;
