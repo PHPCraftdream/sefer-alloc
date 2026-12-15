@@ -1,12 +1,14 @@
 //! `internals`-gated segment-table/registry introspection of [`AllocCore`] —
 //! node-id/page-map probes, table counts, hash-diagnostic delegations, and
-//! the teardown test seams (`dbg_unregister`/`dbg_recycle`) (mechanical
+//! the teardown test seams (`dbg_unregister`/`dbg_recycle`); also home to the
+//! P496 read-only route probes under their own exact predicate (mechanical
 //! split of the former flat `alloc_core_core_diag.rs`; pure code movement,
 //! no behavior changed).
 
 use crate::alloc_core::alloc_core::AllocCore;
+#[cfg(feature = "internals")]
 use crate::alloc_core::os;
-#[cfg(feature = "page-map-diag")]
+#[cfg(all(feature = "internals", feature = "page-map-diag"))]
 use crate::alloc_core::segment_header::SegmentKind;
 #[cfg(any(feature = "numa-aware", feature = "page-map-diag"))]
 #[cfg(feature = "page-map-diag")]
@@ -573,5 +575,32 @@ impl AllocCore {
     #[must_use]
     pub fn dbg_max_segments() -> usize {
         crate::alloc_core::segment_table::MAX_SEGMENTS
+    }
+}
+
+/// P496 (task #436): PURE read-only route-outcome probes for the
+/// `bench-internals` own-heap observer (`HeapCore::dbg_p496_route_probe`).
+/// Both delegate to the segment table's counter-free exact-base reads; no
+/// memo/cache/bank write and no diagnostic counter traffic.
+#[cfg(all(
+    feature = "alloc-global",
+    feature = "fastbin",
+    feature = "bench-internals",
+    not(feature = "hardened")
+))]
+impl AllocCore {
+    /// Exact-base `own_cache` slot hit: `cached key == key` AND
+    /// `cached root address == key`.
+    #[doc(hidden)]
+    #[inline(always)]
+    pub fn tier1_own_cache_exact(&self, key: usize) -> bool {
+        self.table.own_cache_exact_read(key)
+    }
+
+    /// Exact-base bank slot hit: `stored == !key` AND `root address == key`.
+    #[doc(hidden)]
+    #[inline(always)]
+    pub fn tier1_bank_exact(&self, key: usize) -> bool {
+        self.table.bank_exact_read(key)
     }
 }
