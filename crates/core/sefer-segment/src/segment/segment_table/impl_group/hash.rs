@@ -44,6 +44,24 @@ impl SegmentTable {
         }
     }
 
+    /// P496 (task #436): PURE read-only exact-base `own_cache` probe. Same
+    /// predicate `probe_arm` accepts (`cached_key == key` AND
+    /// `cached_root.addr() == key`) but with NO write, no memo arming and no
+    /// Tier-1 counters — the diagnostic observer must not perturb the state
+    /// it reports. `bench-internals` only: this exists solely for the
+    /// route-outcome observer.
+    #[cfg(all(
+        feature = "alloc-global",
+        feature = "fastbin",
+        feature = "bench-internals",
+        not(feature = "hardened")
+    ))]
+    #[inline(always)]
+    pub fn own_cache_exact_read(&self, key: usize) -> bool {
+        let (cached_key, cached_root) = self.own_cache[Self::index_of(key)];
+        cached_key == key && cached_root.addr() == key
+    }
+
     /// Task #247: the own-free lane's third chance, after an `own_cache` miss. An exact
     /// bank hit enters `own_cache`, as a won hash probe does, so that the segment's next
     /// free is an `own_cache` hit again, arms the memo and returns the stored root;
@@ -107,6 +125,25 @@ impl SegmentTable {
         } else {
             None
         }
+    }
+
+    /// P496 (task #436): PURE read-only exact-base bank probe. Identical
+    /// predicate to `bank_find` (`stored == !key` AND `root.addr() == key`)
+    /// but WITHOUT the Task #362 `bench-internals` call/hit bumps — a
+    /// diagnostic observer must not add counter traffic to the path it
+    /// measures. `bench-internals` only.
+    #[cfg(all(
+        feature = "alloc-global",
+        feature = "fastbin",
+        feature = "bench-internals",
+        not(feature = "hardened")
+    ))]
+    #[inline(always)]
+    pub fn bank_exact_read(&self, key: usize) -> bool {
+        let (stored, root) = crate::alloc_core::node::Node::read_struct::<(usize, *mut u8)>(
+            self.bank_slot_ptr(Self::bank_index_of(key)),
+        );
+        stored == !key && root.addr() == key
     }
 
     /// Record a won exact-base probe (`root.addr() == key`) in the bank.

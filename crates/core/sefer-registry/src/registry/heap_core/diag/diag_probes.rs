@@ -163,6 +163,43 @@ impl HeapCore {
         self.core.dbg_hash_contains_only(base)
     }
 
+    /// P496 (task #436) MEASUREMENT-ONLY: passive, read-only route-outcome
+    /// probe for the OWN heap. Takes a numeric address (`addr`) and NEVER
+    /// dereferences it: the segment key is the same
+    /// `addr & !(SEGMENT - 1)` mask `dealloc_fast` uses, and all reads hit
+    /// only the owned `SegmentTable` (memo `last_key`, exact `own_cache`
+    /// slot, exact bank slot). Returns `(memo_hit, own_cache_hit,
+    /// bank_hit)`:
+    /// - `memo_hit` — `last_key == key` (the lane's first chance);
+    /// - `own_cache_hit` — cached key `== key` AND cached root address
+    ///   `== key` (the exact-base second chance);
+    /// - `bank_hit` — stored word `== !key` AND stored root address
+    ///   `== key` (the exact-base third chance).
+    ///
+    /// PURE OBSERVER: no cache/memo fill, no warming, no counter bumps (it
+    /// deliberately does NOT call the Task #362-instrumented `bank_find` /
+    /// `probe_arm`), no atomic and no write of any kind. `bench-internals`
+    /// only; the observer must be called by the same thread that owns the
+    /// heap (the `&self` borrow is the owner-only contract every other
+    /// `dbg_*` probe relies on).
+    #[doc(hidden)]
+    #[cfg(all(
+        feature = "alloc-global",
+        feature = "fastbin",
+        feature = "bench-internals",
+        not(feature = "hardened")
+    ))]
+    #[must_use]
+    pub fn dbg_p496_route_probe(&self, addr: usize) -> (bool, bool, bool) {
+        let key = addr & !(crate::alloc_core::os::SEGMENT - 1);
+        let (memo_key, _memo_root) = self.core.tier1_memo();
+        (
+            memo_key == key,
+            self.core.tier1_own_cache_exact(key),
+            self.core.tier1_bank_exact(key),
+        )
+    }
+
     /// MEASUREMENT-ONLY (R32-10, task #501, F2): thin delegation to
     /// `AllocCore::dbg_contains_base_tier1_hits` — exposed at the
     /// `HeapCore` level (mirroring `dbg_hash_contains_only`'s existing
