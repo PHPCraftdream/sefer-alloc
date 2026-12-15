@@ -21,12 +21,29 @@ const _: () = assert!(
 
 #[cfg(feature = "alloc-segment-directory")]
 impl AllocCore {
+    /// P590 follow-up: whether the materialised directory records no free
+    /// block of `class_idx` anywhere — the per-class summary word (a count
+    /// of the class's set bits across all node buckets) is zero. `false`
+    /// when no directory is materialised (nothing is known then). One
+    /// by-value load; this is the fact [`Self::scan_directory_candidates`]
+    /// answers its negative from, shared so the discovery front reads it
+    /// without a call frame.
+    #[inline(always)]
+    #[allow(unsafe_code)] // Guarded, owner-only by-value summary read.
+    pub(super) fn directory_class_summary_empty(&self, class_idx: usize) -> bool {
+        // SAFETY: `self.directory_sidecar` is checked non-null first and was
+        // produced by `reserve_directory_sidecar`; `class_idx` is a valid
+        // small class (every caller indexes per-class state with it); the
+        // read is by value and no reference escapes.
+        !self.directory_sidecar.is_null()
+            && unsafe { os::read_directory_class_set_bits(self.directory_sidecar, class_idx) } == 0
+    }
+
     /// P590: the directory lookup's front door — the materialisation check
     /// and the O(1) per-class negative summary stay inline in the discovery
     /// fast path; only a class with at least one set bit pays for the
     /// out-of-line candidate walk ([`Self::scan_directory_walk`]).
     #[inline]
-    #[allow(unsafe_code)] // Guarded, owner-only by-value summary read.
     pub(super) fn scan_directory_candidates(
         &mut self,
         class_idx: usize,
@@ -46,11 +63,7 @@ impl AllocCore {
         // visits — exactly what the walk would have counted): the summary
         // inspected the whole window in one step, like the J8 zero-chunk
         // skip inspects a chunk.
-        // SAFETY: `self.directory_sidecar` is non-null (checked above) and
-        // was produced by `reserve_directory_sidecar`; `class_idx` is a valid
-        // small class (every caller indexes per-class state with it); the
-        // read is by value and no reference escapes.
-        if unsafe { os::read_directory_class_set_bits(self.directory_sidecar, class_idx) } == 0 {
+        if self.directory_class_summary_empty(class_idx) {
             #[cfg(feature = "alloc-stats")]
             directory_stats::directory_words_examined().fetch_add(
                 ((self.table.count() as usize)

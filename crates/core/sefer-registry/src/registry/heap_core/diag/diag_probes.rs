@@ -798,4 +798,37 @@ impl HeapCore {
             .store(reserve, core::sync::atomic::Ordering::Relaxed);
         aligned_vmem::fault_injection::arm_fail_next(commit);
     }
+
+    /// P590 follow-up TEST-ONLY: thin delegation to
+    /// `AllocCore::dbg_directory_miss_streak_for_class` — exposed at the
+    /// `HeapCore` level so an integration test driving an OWNED registered
+    /// (armed) heap can watch the trusted-negative miss streak that the armed
+    /// empty-directory discovery front advances and the periodic
+    /// re-validation resets. Read-only `&self` accessor returning a `u32`; it
+    /// touches no allocator metadata through a pointer.
+    #[doc(hidden)]
+    #[cfg(all(feature = "alloc-global", feature = "internals"))]
+    #[must_use]
+    pub fn dbg_directory_miss_streak_for_class(&self, class_idx: usize) -> u32 {
+        self.core.dbg_directory_miss_streak_for_class(class_idx)
+    }
+
+    /// P590 follow-up TEST-ONLY: thin delegation to
+    /// `AllocCore::dbg_find_segment_with_free` — runs the real discovery
+    /// (armed-heap front included) for `class_idx` on THIS owned registered
+    /// heap, so a test can ask "is a free block of this class findable" with
+    /// the same ingress / directory / re-validation state a refill sees. It
+    /// advances the same per-class miss streak and consumes the same notified
+    /// slots a refill would. Returns a segment base pointer that is only
+    /// compared or fed to other observers, never dereferenced here; a class
+    /// outside the small classes panics before any directory read.
+    #[doc(hidden)]
+    #[cfg(all(feature = "alloc-global", feature = "internals"))]
+    pub fn dbg_find_segment_with_free(&mut self, class_idx: usize) -> Option<*mut u8> {
+        assert!(
+            class_idx < crate::alloc_core::size_classes::SMALL_CLASS_COUNT,
+            "dbg_find_segment_with_free: class {class_idx} is not a small class"
+        );
+        self.core.dbg_find_segment_with_free(class_idx)
+    }
 }

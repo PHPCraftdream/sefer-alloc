@@ -117,6 +117,16 @@ impl SegmentHashHarness {
         )
     }
 
+    /// `SegmentTable::any_active` (the summary-word answer the Small-miss
+    /// Large probe reads); must equal `active_next(0, large).is_some()`.
+    pub fn active_any(&self, large: bool) -> bool {
+        self.table.any_active(if large {
+            SegmentKind::Large
+        } else {
+            SegmentKind::Small
+        })
+    }
+
     /// Rejection occurs before a synthetic root could be dereferenced.
     #[allow(unsafe_code)]
     pub fn unknown_registration_is_unchanged(&mut self) -> bool {

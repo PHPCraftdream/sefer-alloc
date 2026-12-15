@@ -153,7 +153,7 @@ impl AllocCore {
     // R6-T16: call sites compile only under feature-gated arms; internals
     // probes reach these directly.
     #[cfg_attr(not(feature = "internals"), allow(dead_code))]
-    #[inline]
+    #[inline(always)]
     #[allow(unsafe_code)] // P2.1 pass 11: facade removal — direct crate unsafe accessors under documented owner-root contracts.
                           // Task #388 (P336): `pub(in crate::alloc_core)` (was private, then
                           // `pub(super)` during the mechanical split) — the same visibility as the

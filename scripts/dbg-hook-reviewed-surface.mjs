@@ -223,6 +223,8 @@ export const PURE_OBSERVERS = [
   // Non-panicking SegmentTable membership probe (canonical_root_for); read-only.
   "crates/core/sefer-registry/src/registry/heap_core/diag/queries.rs::dbg_segment_registered_for",
   "crates/core/sefer-registry/src/registry/heap_core/diag/queries.rs::dbg_table_count",
+  // P590 follow-up: read-only u32 forwarder of the per-class trusted-negative miss streak.
+  "crates/core/sefer-registry/src/registry/heap_core/diag/diag_probes.rs::dbg_directory_miss_streak_for_class",
   "crates/core/sefer-registry/src/registry/bootstrap/ensure.rs::dbg_slot_or_none",
   // P2.2: address-only canonical identity resolution (segment_base_of_ptr key
   // plus table-held canonical_base_of); pointer arg never dereferenced, no
@@ -318,6 +320,10 @@ export const SAFE_MUTATORS = [
   [
     "crates/core/sefer-alloc-core/src/alloc_core/alloc_core/alloc_core_core_diag/directory_diag.rs::dbg_find_segment_with_free",
     "calls the real production find_segment_with_free lookup directly; same invariant envelope as its normal caller"
+  ],
+  [
+    "crates/core/sefer-registry/src/registry/heap_core/diag/diag_probes.rs::dbg_find_segment_with_free",
+    "HeapCore forwarder of the entry above on the owned heap; asserts the class is a small class before delegating, returns a base pointer that is never dereferenced"
   ],
   [
     "crates/core/sefer-alloc-core/src/alloc_core/alloc_core/alloc_core_core_diag/directory_diag.rs::dbg_directory_force_clear_bit",

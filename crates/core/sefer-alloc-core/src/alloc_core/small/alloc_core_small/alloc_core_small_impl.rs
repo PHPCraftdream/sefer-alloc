@@ -510,7 +510,12 @@ impl AllocCore {
     /// S1: `issue_state` = state byte committed per popped block — LIVE for
     /// batch paths, MAG for the magazine refill (parks n−1 blocks; see
     /// `finish_magazine_refill`). Same as `alloc_batch`'s deferred-clear.
-    #[inline]
+    ///
+    /// P590 follow-up: this front is the empty-bin answer — one head read, no
+    /// call — so the dominant refill case of a growing heap (the current
+    /// segment's bin is empty, the next segment is carved) pays no frame for
+    /// [`Self::drain_nonempty_freelist_batch`], which holds the walk.
+    #[inline(always)]
     #[allow(unsafe_code)] // P2.1 pass 11: facade removal — direct crate unsafe accessors under documented owner-root contracts.
     pub(in crate::alloc_core) fn try_drain_freelist_batch(
         &mut self,
@@ -523,14 +528,34 @@ impl AllocCore {
             return Ok(0);
         }
         // SAFETY: `base` is the canonical registered segment root resolved under the allocator's table/route ownership protocol; the header stays mapped and live for this read (`SegmentHeader::kind_at` # Safety).
+        let head_off = unsafe { crate::alloc_core::segment_header::SegmentMeta::new(segment) }
+            .bin_table()
+            .head(class_idx);
+        if head_off == FREE_LIST_NULL {
+            return Ok(0);
+        }
+        self.drain_nonempty_freelist_batch(segment, class_idx, out, issue_state, head_off)
+    }
+
+    /// The walk of [`Self::try_drain_freelist_batch`]: `out` is non-empty and
+    /// `head_off` is the already-read, non-null head of the segment's bin for
+    /// `class_idx`.
+    #[inline(never)]
+    #[allow(unsafe_code)] // P2.1 pass 11: facade removal — direct crate unsafe accessors under documented owner-root contracts.
+    fn drain_nonempty_freelist_batch(
+        &mut self,
+        segment: *mut u8,
+        class_idx: usize,
+        out: &mut [*mut u8],
+        issue_state: u8,
+        head_off: u32,
+    ) -> Result<usize, ()> {
+        // SAFETY: `base` is the canonical registered segment root resolved under the allocator's table/route ownership protocol; the header stays mapped and live for this read (`SegmentHeader::kind_at` # Safety).
         let mut meta = unsafe { crate::alloc_core::segment_header::SegmentMeta::new(segment) };
         let mut bt = meta.bin_table();
         {
-            // Read the head ONCE.
-            let mut head_off = bt.head(class_idx);
-            if head_off == FREE_LIST_NULL {
-                return Ok(0);
-            }
+            // The head was read ONCE by the caller.
+            let mut head_off = head_off;
             // G1-K1: the run is built for its once-per-batch route guards only.
             // A bin-`c` block was issued as class `c` before it was freed, so
             // its start granule already holds class code `c + 1`; drain does

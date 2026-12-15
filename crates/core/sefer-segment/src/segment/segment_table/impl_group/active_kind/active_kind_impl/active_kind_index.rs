@@ -124,6 +124,16 @@ impl ActiveKindIndex {
         }
     }
 
+    /// Whether any slot of `kind` is set. Exact: `set` raises a summary bit
+    /// when a leaf word turns non-zero and `clear` lowers it when the word
+    /// turns zero, so the summary word is zero iff every leaf word is zero
+    /// (`next` already relies on the same invariant). One by-value load.
+    #[inline]
+    pub(super) fn any(ptr: *mut Self, kind: SegmentKind) -> bool {
+        let (_, summary_off) = Self::offsets(kind);
+        Self::read(ptr, summary_off) != 0
+    }
+
     /// Returns the least set slot at or above `from`; no borrow escapes.
     #[inline]
     pub(super) fn next(ptr: *mut Self, kind: SegmentKind, from: usize) -> Option<usize> {

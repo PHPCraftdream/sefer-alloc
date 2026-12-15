@@ -103,11 +103,71 @@ impl AllocCore {
     ///
     /// Each terminal route cut ends before this reservation can be finalized;
     /// logical retirement checks free/magazine state inside the owner primitive.
+    #[inline]
     pub(crate) fn find_segment_with_free(&mut self, class_idx: usize) -> Option<*mut u8> {
         #[cfg(feature = "bench-internals")]
         crate::alloc_core::B4_FIND_SEGMENT_CALLS
             .fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+        #[cfg(all(
+            feature = "alloc-global",
+            feature = "alloc-xthread",
+            feature = "alloc-segment-directory",
+            not(feature = "numa-aware"),
+            not(feature = "alloc-stats")
+        ))]
+        if let Some(answer) = self.armed_empty_directory_discovery(class_idx) {
+            return answer;
+        }
         self.find_segment_with_free_impl(class_idx, FindSegmentScanContext::default())
+    }
+
+    /// P590 follow-up: the armed-heap trusted negative, answered inline so the
+    /// common empty discovery of a growing heap pays no call frame of
+    /// [`Self::find_segment_with_free_impl`] (6 saved registers, the scan
+    /// context and the unused linear-scan setup). `Some(answer)` is the final
+    /// result of `find_segment_with_free_impl` for a non-rescue call with
+    /// every one of its effects applied; `None` means "not decided here" and
+    /// no effect is left behind that the full discovery would not repeat
+    /// identically (a quiet or already-taken ingress cell takes nothing the
+    /// second time, and the miss streak is only advanced when the answer is
+    /// final).
+    ///
+    /// Decided here exactly when the full discovery's own sequence would end
+    /// in its trusted-negative return: a materialised directory whose
+    /// per-class summary is zero (the candidate walk returns nothing), an
+    /// armed heap (`ingress` is `Some`, so `trust_negative` holds), no hit
+    /// from the notified-slot drain, and the miss streak below the
+    /// re-validation period. A streak that reaches the period, an unarmed
+    /// heap, an absent directory and a non-empty summary all go to the full
+    /// discovery. Compiled out under `alloc-stats` (the full path keeps the
+    /// outcome counters) and `numa-aware` (no ingress there).
+    #[cfg(all(
+        feature = "alloc-global",
+        feature = "alloc-xthread",
+        feature = "alloc-segment-directory",
+        not(feature = "numa-aware"),
+        not(feature = "alloc-stats")
+    ))]
+    #[inline(always)]
+    fn armed_empty_directory_discovery(&mut self, class_idx: usize) -> Option<Option<*mut u8>> {
+        if !self.directory_class_summary_empty(class_idx) {
+            return None;
+        }
+        let ingress = self.ingress()?;
+        if let Some(base) = self.process_ingress(class_idx, ingress) {
+            self.record_class_cursor(class_idx, base);
+            return Some(Some(base));
+        }
+        let streak = self.directory_miss_streak[class_idx].saturating_add(1);
+        let period = self.table.count().clamp(
+            crate::alloc_core::segment_directory::DIRECTORY_MISS_FULL_SCAN_PERIOD,
+            crate::alloc_core::segment_directory::DIRECTORY_MISS_FULL_SCAN_PERIOD_MAX,
+        );
+        if u32::from(streak) >= period {
+            return None;
+        }
+        self.directory_miss_streak[class_idx] = streak;
+        Some(None)
     }
 
     /// R9-8 (task #230): forced "rescue scan" — full O(S) linear scan
