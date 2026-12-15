@@ -1,0 +1,74 @@
+name: P451 manual sharded-region recovery measurement
+
+on:
+  workflow_dispatch:
+    inputs:
+      max_extra_ns_per_pair:
+        description: Owner-supplied maximum allowed extra latency over 8 regions, positive finite ns/pair decimal, no default
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  p451:
+    name: P451 on one Linux host
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Validate and preregister owner budget
+        env:
+          MAX_EXTRA_NS_PER_PAIR: ${{ inputs.max_extra_ns_per_pair }}
+        run: |
+          python3 -B -I docs/perf/p451/p451_slot_tools.py --validate-budget "$MAX_EXTRA_NS_PER_PAIR"
+          printf 'max_extra_ns_per_pair=%s\n' "$MAX_EXTRA_NS_PER_PAIR" | tee p451-budget-receipt.txt
+      - name: Build release measurement example
+        run: cargo build --release --example p451_sharded_region_recovery --features experimental,internals
+      - name: Run all scenarios on this host
+        run: ./target/release/examples/p451_sharded_region_recovery --output-dir p451-raw > p451-raw-mixed.jsonl
+      - name: Reduce with preregistered budget
+        env:
+          MAX_EXTRA_NS_PER_PAIR: ${{ inputs.max_extra_ns_per_pair }}
+        run: |
+          python3 -B -I docs/perf/p451/p451_slot_tools.py \
+            --max-extra-ns-per-pair "$MAX_EXTRA_NS_PER_PAIR" \
+            p451-raw/regions-8.jsonl p451-raw/regions-9.jsonl p451-raw/regions-16.jsonl \
+            > p451-reduction.json
+          python3 -B -I docs/perf/p451/p451_slot_tools.py --reduction-json p451-reduction.json > p451-reduction-rendered.json
+      - name: Upload per-scenario raw data
+        uses: actions/upload-artifact@v4
+        with:
+          name: p451-regions-8-run-${{ github.run_id }}-attempt-${{ github.run_attempt }}
+          path: p451-raw/regions-8.jsonl
+          if-no-files-found: error
+          retention-days: 30
+      - name: Upload per-scenario raw data
+        uses: actions/upload-artifact@v4
+        with:
+          name: p451-regions-9-run-${{ github.run_id }}-attempt-${{ github.run_attempt }}
+          path: p451-raw/regions-9.jsonl
+          if-no-files-found: error
+          retention-days: 30
+      - name: Upload per-scenario raw data
+        uses: actions/upload-artifact@v4
+        with:
+          name: p451-regions-16-run-${{ github.run_id }}-attempt-${{ github.run_attempt }}
+          path: p451-raw/regions-16.jsonl
+          if-no-files-found: error
+          retention-days: 30
+      - name: Upload aggregate reduction
+        uses: actions/upload-artifact@v4
+        with:
+          name: p451-regions-8-9-16-reduction-run-${{ github.run_id }}-attempt-${{ github.run_attempt }}
+          path: p451-reduction.json
+          if-no-files-found: error
+          retention-days: 30
+      - name: Upload preregistration receipt
+        uses: actions/upload-artifact@v4
+        with:
+          name: p451-budget-run-${{ github.run_id }}-attempt-${{ github.run_attempt }}
+          path: p451-budget-receipt.txt
+          if-no-files-found: error
+          retention-days: 30
