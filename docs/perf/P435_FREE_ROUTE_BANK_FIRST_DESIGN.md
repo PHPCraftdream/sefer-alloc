@@ -1,6 +1,6 @@
 # P435 — free-route bank-first design and preregistration
 
-Status: implementation is opt-in and unmeasured. `free-route-bank-first` defaults OFF and is excluded from `production` and every production composition. The P435 slot is manual-only; this task does not dispatch it. No timing, activation, memory, or safety result is claimed from a run.
+Status: implementation is opt-in and the archived instrumented measurement is NO-GO. `free-route-bank-first` defaults OFF and is excluded from `production` and every production composition. The task #460 run is instrumented A/B, not clean production A/B; see `docs/perf/P435_FREE_ROUTE_BANK_FIRST_RESULTS.md`. No causal or production-suitability conclusion is claimed.
 
 The current slot is instrumented A/B, not clean production A/B. The judge's `bench-internals` build activates P362 canonical/bank lookup diagnostics inside `pre_timer_diag::begin` (source lines 70–81), before `Instant::now()` in `enabled.rs` (around line 276); their counters then run during the timed region. Therefore any result from this slot includes instrumentation exposure and must not be described as clean production timing. If this instrumented stage is promising, obtain separate authorization for a second clean A/B with lookup diagnostics absent and verify equivalent route activation through evidence from this first stage.
 
@@ -52,22 +52,24 @@ P496's supplied 2026-12-15 single-host, scale-1 run recorded `growmix`: 1,455,05
 
 `pre_timer_diag::begin` (called before the timer from `enabled.rs`) emits `RESULT p435_bank_first={true|false}` from `cfg!(feature = "free-route-bank-first")` outside the timed region. `docs/perf/p435/p435_slot_tools.py::judge_record` requires exactly one such RESULT line and exactly one judge JSON record, parses the literal `true`/`false`, rejects absent/duplicate/invalid values, and promotes the judge-emitted value into the reducer JSON record as `row["p435_bank_first"]`; the reducer validates it against the slot arm. This is collector promotion of a RESULT preamble, not a new JSON property emitted by `enabled.rs`: `enabled.rs` is unchanged and the judge's root JSON does not add a `p435_bank_first` property. The selftest includes a swapped-binary treatment control that mutates the promoted `p435_bank_first` field while leaving the shoulder `slot_arm` unchanged and must be rejected. This catches swapped binaries from real feature-derived output, not a source-inferred label.
 
-## Preregistered manual-only experiment
+## Preregistered manual-only experiment (historical criteria)
 
-Compare paired OFF/ON binaries built from the same source identity, distinct `CARGO_TARGET_DIR`s, clean release builds, same baseline `production internals bench-internals` features, with ON differing only by `free-route-bank-first`; record source/tree identity, rustc, target, machine, feature list and binary hashes. The six arm orders (`off,on,mi`; `off,mi,on`; `on,off,mi`; `on,mi,off`; `mi,off,on`; `mi,on,off`) repeat cyclically twice over 12 repetitions, same scenario seed across all three arms per repetition. All other arm and source identity checks remain strict. Preregistered GO requires growmix ON/OFF paired upper Student-t 95% CI strictly < 1.0 AND ON/MI upper <= 1.10; each non-primary guard requires ON/OFF upper <= 1.05. Peak RSS stop rule: with twice-medians `on_twice` and `off_twice`, stop iff `on_twice*10 > off_twice*11 AND on_twice-off_twice > 2*64*1024*1024`. Valid evidence returns exit 0 for either GO or NO-GO; invalid/incomplete evidence exits 2; usage exits 64. Only invalid/non-allowable inputs should be nonzero. No run was performed.
+Compare paired OFF/ON binaries built from the same source identity, distinct `CARGO_TARGET_DIR`s, clean release builds, same baseline `production internals bench-internals` features, with ON differing only by `free-route-bank-first`; record source/tree identity, rustc, target, machine, feature list and binary hashes. The six arm orders (`off,on,mi`; `off,mi,on`; `on,off,mi`; `on,mi,off`; `mi,off,on`; `mi,on,off`) repeat cyclically twice over 12 repetitions, same scenario seed across all three arms per repetition. All other arm and source identity checks remain strict. Preregistered GO requires growmix ON/OFF paired upper Student-t 95% CI strictly < 1.0 AND ON/MI upper <= 1.10; each non-primary guard requires ON/OFF upper <= 1.05. Peak RSS stop rule: with twice-medians `on_twice` and `off_twice`, stop iff `on_twice*10 > off_twice*11 AND on_twice-off_twice > 2*64*1024*1024` (equivalent to median ratio >1.10 and signed median delta >64 MiB). Valid evidence returns exit 0 for either GO or NO-GO; invalid/incomplete evidence exits 2; usage exits 64. Only invalid/non-allowable inputs should be nonzero. Task #460 has since run the preregistered instrumented measurement; see the archived results below.
 
-## Results
+## Results (task #460 archived measurement)
+
+Results are archived in [`P435_FREE_ROUTE_BANK_FIRST_RESULTS.md`](P435_FREE_ROUTE_BANK_FIRST_RESULTS.md) and its summary CSV; the instrumented run's production reducer verdict is **NO-GO**. This replaces the preregistered placeholder table below; criteria above remain the preregistered criteria. No clean-production result is claimed.
 
 | Scenario | Pairs | ON/OFF geometric mean | Paired interval | Peak memory stop | Activation | Decision |
 |---|---:|---:|---|---|---|---|
-| growmix | — | — | — | — | unavailable | NOT MEASURED |
-| grow64 | — | — | — | — | unavailable | NOT MEASURED |
-| regrow | — | — | — | — | unavailable | NOT MEASURED |
-| wild | — | — | — | — | unavailable | NOT MEASURED |
-| phase | — | — | — | — | unavailable | NOT MEASURED |
-| grow1k | — | — | — | — | unavailable | NOT MEASURED |
-| large | — | — | — | — | unavailable | NOT MEASURED |
+| growmix | 12 | 1.022423 | [1.016758; 1.028120] | false | archived results | NO-GO |
+| grow64 | 12 | 0.959569 | [0.905155; 1.017253] | false | archived results | GO |
+| regrow | 12 | 1.040374 | [1.028146; 1.052748] | false | archived results | NO-GO |
+| wild | 12 | 1.002539 | [0.978140; 1.027546] | false | archived results | GO |
+| phase | 12 | 1.006064 | [0.994907; 1.017346] | false | archived results | GO |
+| grow1k | 12 | 1.004512 | [0.988243; 1.021048] | false | archived results | GO |
+| large | 12 | 0.993486 | [0.984892; 1.002154] | false | archived results | GO |
 
 ## Explicit limitations
 
-P496 population observations are not a route activation oracle and are not timing/safety evidence. The paired experiment is preregistered but not run; no performance, memory, production suitability, or codegen identity is established. `docs/perf/p435/p435_slot.yml` is a docs-tree `workflow_dispatch` template only and must not be copied/dispatched without separate owner authorization.
+P496 population observations are not a route activation oracle and are not timing/safety evidence. The P435 paired experiment has now been run and archived in `docs/perf/P435_FREE_ROUTE_BANK_FIRST_RESULTS.md`; see its instrumented-only limits and NO-GO verdict. No clean-production comparison, causal explanation, or production suitability is established. `docs/perf/p435/p435_slot.yml` remains a manual-only `workflow_dispatch` template and was not dispatched for this archived run.
