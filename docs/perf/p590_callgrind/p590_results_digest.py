@@ -2,7 +2,7 @@
 """Pack, verify and reduce the archived P590 production Callgrind profiles (stdlib only).
 
 The archive holds the raw Callgrind outputs of GitHub Actions run 49584144241
-(`docs/perf/p590/p590_slot.yml`, scale 0.125, seed 1) with machine paths
+(`docs/perf/p590_callgrind/p590_slot.yml`, scale 0.125, seed 1) with machine paths
 normalised. Every table in the P590 report and its summary CSV is derived here
 from those raw `cg-*.out` files and `raw-*.json` records; nothing is typed by
 hand.
@@ -17,8 +17,8 @@ import argparse, gzip, hashlib, io, json, pathlib, re, shutil, sys, tarfile, tem
 
 ROOT = pathlib.Path(__file__).resolve().parents[3]
 RUN_ID = '49584144241'
-ARCH = ROOT / ('docs/perf/p590/results/p590-%s.tar.gz' % RUN_ID)
-MAN = ROOT / 'docs/perf/p590/results/manifest.sha256.json'
+ARCH = ROOT / ('docs/perf/p590_callgrind/results/p590-%s.tar.gz' % RUN_ID)
+MAN = ROOT / 'docs/perf/p590_callgrind/results/manifest.sha256.json'
 REPORT = ROOT / 'docs/perf/P590_PRODUCTION_CALLGRIND_PROFILE_RESULTS.md'
 CSV = ROOT / 'docs/perf/P590_PRODUCTION_CALLGRIND_PROFILE_RESULTS_summary.csv'
 START = '<!-- P590-GENERATED-START -->'

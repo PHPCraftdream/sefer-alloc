@@ -2,7 +2,7 @@
 
 ## Result and scope
 
-P590 is a completed measurement-only profiling run: GitHub Actions run `49584144241` of the manual slot `docs/perf/p590/p590_slot.yml`. It records whole-run Callgrind instruction counts (Ir) of the G1 judge for `grow64`, `growmix` and `regrow`, for the `sefer` and `mi` arms, in a clean `--features production` build: no `bench-internals`, no diagnostic counters. Earlier function tables (P426, P433, P448) came from diagnostic or instrumented builds; this one does not. Ir counts instructions, not time: it does not show cache misses, branch mispredictions or page faults. P284 found that time per instruction, not the instruction count, separates Sefer from mimalloc in the RP2 owner phase. This report states no timing result, no cause and no code or default decision.
+P590 is a completed measurement-only profiling run: GitHub Actions run `49584144241` of the manual slot `docs/perf/p590_callgrind/p590_slot.yml`. It records whole-run Callgrind instruction counts (Ir) of the G1 judge for `grow64`, `growmix` and `regrow`, for the `sefer` and `mi` arms, in a clean `--features production` build: no `bench-internals`, no diagnostic counters. Earlier function tables (P426, P433, P448) came from diagnostic or instrumented builds; this one does not. Ir counts instructions, not time: it does not show cache misses, branch mispredictions or page faults. P284 found that time per instruction, not the instruction count, separates Sefer from mimalloc in the RP2 owner phase. This report states no timing result, no cause and no code or default decision.
 
 ## Provenance and protocol
 
@@ -20,17 +20,17 @@ The `ns_per_op` values in the raw records were measured under Valgrind and are n
 
 ## Archive
 
-`docs/perf/p590/results/p590-49584144241.tar.gz` holds the artifact with three changes:
+`docs/perf/p590_callgrind/results/p590-49584144241.tar.gz` holds the artifact with three changes:
 
 1. Machine path prefixes are rewritten in every member. `/home/runner/work/sefer-alloc/sefer-alloc/` is removed, `/home/runner/.cargo/registry/` becomes `CARGO_REGISTRY/`, and `/home/runner/.rustup/` becomes `RUSTUP/`.
 2. The gzipped Callgrind outputs are stored decompressed inside the tar.gz.
 3. The annotate texts (`incl-*`, `self-*`, `lines-*`) are not kept: they are derived from the archived `cg-*.out` with `callgrind_annotate`, and they tripled the archive size. The CI's own checksum file is kept as `ci-SHA256SUMS.txt`; it covers the original, un-normalised files.
 
-The SHA-256 of the archive and of each normalised member is in `docs/perf/p590/results/manifest.sha256.json`. The archive never contained the judge binary.
+The SHA-256 of the archive and of each normalised member is in `docs/perf/p590_callgrind/results/manifest.sha256.json`. The archive never contained the judge binary.
 
 ## Method
 
-`docs/perf/p590/p590_results_digest.py` (Python stdlib only) parses each raw `cg-*.out` and derives every number below; nothing is transcribed by hand.
+`docs/perf/p590_callgrind/p590_results_digest.py` (Python stdlib only) parses each raw `cg-*.out` and derives every number below; nothing is transcribed by hand.
 
 - Inclusive Ir of a function: its self Ir plus the inclusive Ir of the calls it makes, without direct self-recursion. The parser checks that the self costs add up to the profile's `summary`.
 - Calls: the number of incoming calls recorded for the function.
@@ -164,11 +164,11 @@ The SHA-256 of the archive and of each normalised member is in `docs/perf/p590/r
 ## Reproduction and verification
 
 ```text
-python -B -I docs/perf/p590/p590_results_digest.py --selftest
-python -B -I docs/perf/p590/p590_results_digest.py --check-report docs/perf/P590_PRODUCTION_CALLGRIND_PROFILE_RESULTS.md
-python -B -I docs/perf/p590/p590_results_digest.py --print
-python -B -I docs/perf/p590/p590_results_digest.py --write
-python -B -I docs/perf/p590/p590_results_digest.py --pack <downloaded artifact directory>
+python -B -I docs/perf/p590_callgrind/p590_results_digest.py --selftest
+python -B -I docs/perf/p590_callgrind/p590_results_digest.py --check-report docs/perf/P590_PRODUCTION_CALLGRIND_PROFILE_RESULTS.md
+python -B -I docs/perf/p590_callgrind/p590_results_digest.py --print
+python -B -I docs/perf/p590_callgrind/p590_results_digest.py --write
+python -B -I docs/perf/p590_callgrind/p590_results_digest.py --pack <downloaded artifact directory>
 ```
 
 `--selftest` checks:
