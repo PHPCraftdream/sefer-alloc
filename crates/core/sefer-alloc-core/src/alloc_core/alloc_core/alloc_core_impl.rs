@@ -695,7 +695,7 @@ pub struct AllocCore {
 
     // ── R7-A1: per-class segment directory sidecar ──────────────────────────
     /// Lazily-materialised `SegmentDirectory` sidecar — null until
-    /// `table.count() >= DIRECTORY_MATERIALIZE_THRESHOLD` (32). Owner-only
+    /// `table.count() >= DIRECTORY_MATERIALIZE_THRESHOLD` (4 since P590). Owner-only
     /// (plain `*mut`, not `AtomicPtr`): only the owning thread reads/writes
     /// this pointer and the sidecar it points to.
     ///

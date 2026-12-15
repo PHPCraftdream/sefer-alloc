@@ -27,10 +27,11 @@ use crate::alloc_core::size_classes::SMALL_CLASS_COUNT;
 /// visits per refill miss (measured by CI run 49584144241: ~696 Ir per
 /// discovery in `grow64` at scale 0.125, where the fill stays near 32
 /// segments and the directory hardly materialised). At 4 the
-/// pre-directory scan is bounded by three segments for every heap size,
-/// while a heap that never leaves its first few segments (the primordial
-/// one included) still never reserves the sidecar (one ~28 KiB VM span per
-/// heap, pages touched only for classes in use).
+/// pre-directory scan is bounded by three segments for every heap size (the
+/// sidecar is materialised as soon as `table.count() >= 4`), while a heap
+/// that never reaches four segments (the primordial one included) never
+/// reserves the sidecar (one ~28 KiB VM span per heap, pages touched only
+/// for classes in use).
 pub const DIRECTORY_MATERIALIZE_THRESHOLD: u32 = 4;
 
 /// R8-2 (task #215) / R9-8 (task #230): once the directory is materialised, a

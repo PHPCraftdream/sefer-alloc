@@ -90,8 +90,8 @@
 //! `deref_directory_sidecar[_mut]`).
 //!
 //! The sidecar is materialised ONLY after `table.count() >=
-//! DIRECTORY_MATERIALIZE_THRESHOLD` (= 32, chosen from A0 data — see
-//! `docs/perf/R7_DIRECTORY_BASELINE.md` §3). Below the threshold the
+//! DIRECTORY_MATERIALIZE_THRESHOLD` (= 4 since P590, 32 before; the 32 was
+//! chosen from A0 data — see `docs/perf/R7_DIRECTORY_BASELINE.md` §3). Below the threshold the
 //! current linear scan is used unchanged — this is A1 scope only (storage +
 //! lazy materialisation + rebuild); the directory is NOT queried for lookups
 //! yet (that is A3).
