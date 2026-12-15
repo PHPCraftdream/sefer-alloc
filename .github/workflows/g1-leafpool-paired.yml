@@ -1,80 +1,122 @@
-name: g1-leafpool-paired
+name: p435-free-route-bank-first-manual
 
-# Sidecar leaf chunks on a hosted Linux runner (#238, source A): the class-code tables of the G1 growth scenarios were
-# taken from glibc malloc in 4 KiB chunks and first touched at 4 KiB (docs/perf/P237_G1_LINUX_ATTRIBUTION.md section
-# 3.1). Leaf chunks with index `POOL_FROM_CHUNK` or higher now come from a process-wide pool of 2 MiB slabs advised
-# MADV_HUGEPAGE. This workflow builds the judge once per value of that constant (rewritten in the runner's working
-# copy only): `b` = usize::MAX (pool off), `p16` and `p4` (the shipped value). Arms `b`, `p16`, `p4`, `ctl` (the `b`
-# binary again: the noise floor) and `mi` (mimalloc) run in a rotated order per scenario and repetition, one process per
-# run. Manual only (`workflow_dispatch`); no source change is committed; the raw JSON lines are uploaded. The measured
-# run of docs/perf/P253_G1_LEAFPOOL_LINUX.md used this file's steps from the branch that introduced the pool.
+# DOCS-TREE FILE: manual-only `workflow_dispatch` template, intentionally NOT
+# referenced from `.github/workflows`. Do not dispatch without separate owner
+# authorization; this task does not dispatch it. `enabled.rs` is
+# forbidden/untouched.
+#
+# Feature identity comes from `pre_timer_diag.rs`, which emits
+# `RESULT p435_bank_first={cfg!(feature = "free-route-bank-first")}` before the
+# timer; `p435_slot_tools.py::judge_record` consumes that preamble and promotes
+# `p435_bank_first` into the reducer record.
 
 on:
   workflow_dispatch:
-
-permissions:
-  contents: read
+    inputs:
+      runner:
+        description: "One selected host label"
+        required: true
+        type: string
 
 jobs:
-  sweep:
-    name: G1 leaf pool, paired rotation (Linux)
-    runs-on: ubuntu-latest
-    timeout-minutes: 90
+  paired-route:
+    runs-on: ${{ inputs.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        scenario: [growmix, grow64, regrow, wild, phase, grow1k, large]
+    env:
+      SCENARIO: ${{ matrix.scenario }}
     steps:
-      - uses: actions/checkout@v5
-      - uses: dtolnay/rust-toolchain@stable
-      - name: Record the machine
+      - uses: actions/checkout@v4
+      - name: Source identity (before any build output exists)
         run: |
-          uname -a
-          nproc
-          grep -m1 'model name' /proc/cpuinfo
-          grep -E 'MemTotal|MemAvailable' /proc/meminfo
-          cat /sys/kernel/mm/transparent_hugepage/enabled || true
-          cat /sys/kernel/mm/transparent_hugepage/defrag || true
-          git rev-parse HEAD
-      - name: Build one binary per pool threshold
+          set -euo pipefail
+          status=$(git status --porcelain=v1)
+          git rev-parse HEAD > source-commit-sha.txt
+          git rev-parse 'HEAD^{tree}' > source-tree-sha.txt
+          printf '%s' "$status" > source-status.txt
+      - name: Build feature-off binary
+        run: env CARGO_TARGET_DIR=target-p435-off cargo build --release --features "production internals bench-internals" --example g1_wild_judge
+      - name: Build feature-on binary
+        run: env CARGO_TARGET_DIR=target-p435-on cargo build --release --features "production internals bench-internals free-route-bank-first" --example g1_wild_judge
+      - name: Run rotated paired records
+        shell: bash
         run: |
-          mkdir -p target/g1-leafpool-paired/bin
-          C=crates/core/sefer-segment/src/segment/remote_bitmap/sidecar_bitmap/leaf_classes.rs
-          grep -n 'POOL_FROM_CHUNK: usize = 4; // SWEEP' "$C"
-          for spec in "b:usize::MAX" "p16:16" "p4:4"; do
-            label=${spec%%:*}; val=${spec#*:}
-            sed -i "s/POOL_FROM_CHUNK: usize = [A-Za-z0-9:_]*; \/\/ SWEEP/POOL_FROM_CHUNK: usize = $val; \/\/ SWEEP/" "$C"
-            grep -n '// SWEEP' "$C" | tee "target/g1-leafpool-paired/value-$label.txt"
-            grep -q "POOL_FROM_CHUNK: usize = $val; // SWEEP" "$C"
-            cargo build --release --example g1_wild_judge --features production
-            cp target/release/examples/g1_wild_judge "target/g1-leafpool-paired/bin/v$label"
-          done
-          git status --short
-          sha256sum target/g1-leafpool-paired/bin/* | tee target/g1-leafpool-paired/bin.sha256
-      - name: Paired rotation
-        run: |
-          out=target/g1-leafpool-paired/raw.jsonl
-          B=target/g1-leafpool-paired/bin
-          scs=(grow64 grow1k growmix regrow wild phase)
-          labels=(b p16 p4 ctl mi)
-          for rep in 1 2 3 4 5 6 7 8 9; do
-            for si in 0 1 2 3 4 5; do
-              sc=${scs[$si]}
-              for k in 0 1 2 3 4; do
-                label=${labels[$(( (rep + si + k) % 5 ))]}
-                case "$label" in
-                  b|p16|p4) cmd="$B/v$label $sc sefer 1 1" ;;
-                  ctl) cmd="$B/vb $sc sefer 1 1" ;;
-                  mi) cmd="$B/vb $sc mi 1 1" ;;
-                esac
-                $cmd | sed "s/^{/{\"rep\":$rep,\"label\":\"$label\",/" >> "$out"
-              done
+          set -euo pipefail
+          off=target-p435-off/release/examples/g1_wild_judge
+          on=target-p435-on/release/examples/g1_wild_judge
+          for rep in $(seq 1 12); do
+            seed=$((1001 + rep))
+            case $(( (rep - 1) % 6 )) in
+              0) order=(off on mi) ;;
+              1) order=(off mi on) ;;
+              2) order=(on off mi) ;;
+              3) order=(on mi off) ;;
+              4) order=(mi off on) ;;
+              5) order=(mi on off) ;;
+            esac
+            printf '%s %s %s %s\n' "$rep" "${order[0]}" "${order[1]}" "${order[2]}" >> order.txt
+            for arm in "${order[@]}"; do
+              bin=$off; judge_arm=sefer
+              [[ $arm == on ]] && bin=$on
+              [[ $arm == mi ]] && judge_arm=mi
+              WJ_P435_MARK=1 "$bin" "$SCENARIO" "$judge_arm" "$seed" 1 > raw.txt
+              python3 -B -I -c 'import sys; sys.path.insert(0,"docs/perf/p435"); import p435_slot_tools as p; s,a,r,seed=sys.argv[1:]; row=p.judge_record(open("raw.txt",encoding="utf-8").read(),s,a,int(r),int(seed)); print(p.json.dumps(row,separators=(",",":"),allow_nan=False))' "$SCENARIO" "$arm" "$rep" "$seed" > "rec_${SCENARIO}_${arm}_${rep}.json"
             done
-            echo "repetition $rep done: $(wc -l < "$out") lines"
           done
-      - name: Upload the raw evidence
+      - name: Provenance
         if: always()
-        uses: actions/upload-artifact@v6
+        run: |
+          set -euo pipefail
+          rustc -vV > rustc-vv.txt
+          rustc -vV | sed -n 's/^host: /target: /p' > target.txt
+          cargo --version > cargo-version.txt
+          off_bin=target-p435-off/release/examples/g1_wild_judge
+          on_bin=target-p435-on/release/examples/g1_wild_judge
+          off_sha=$(sha256sum "$off_bin" | cut -d' ' -f1)
+          on_sha=$(sha256sum "$on_bin" | cut -d' ' -f1)
+          if [ "$off_sha" = "$on_sha" ]; then
+            echo "feature-off and feature-on binary SHA256 values are equal: $off_sha" >&2
+            exit 1
+          fi
+          printf '%s  %s\n' "$off_sha" "$off_bin" > binary-off.sha256
+          printf '%s  %s\n' "$on_sha" "$on_bin" > binary-on.sha256
+          printf 'feature-off: production internals bench-internals; feature-on differs only by free-route-bank-first; mi reference uses off binary\n' > build-order.txt
+      - name: Validate provenance and reduce
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -B -I docs/perf/p435/p435_slot_tools.py reduce --records-dir . --scenario "$SCENARIO" | tee reduction.json
+      - uses: actions/upload-artifact@v4
+        if: always()
         with:
-          name: g1-leafpool-paired-${{ github.run_id }}
+          name: p435-${{ matrix.scenario }}-${{ github.run_id }}-${{ github.run_attempt }}
+          if-no-files-found: warn
           path: |
-            target/g1-leafpool-paired/raw.jsonl
-            target/g1-leafpool-paired/value-*.txt
-            target/g1-leafpool-paired/bin.sha256
-          retention-days: 30
+            rec_*.json
+            order.txt
+            reduction.json
+            rustc-vv.txt
+            target.txt
+            cargo-version.txt
+            source-commit-sha.txt
+            source-tree-sha.txt
+            source-status.txt
+            binary-off.sha256
+            binary-on.sha256
+            build-order.txt
+
+  verdict:
+    needs: paired-route
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: p435-*-${{ github.run_id }}-${{ github.run_attempt }}
+          path: reductions
+      - name: Overall verdict over all registered scenarios
+        run: python3 -B -I docs/perf/p435/p435_slot_tools.py aggregate --reductions-dir reductions
