@@ -1,0 +1,1 @@
+diag build: WJ_PHASE_DIAG=1 bench-internals; mode WJ_P496_ROUTE_DIAG=1
