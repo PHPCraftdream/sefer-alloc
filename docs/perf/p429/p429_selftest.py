@@ -203,6 +203,20 @@ def _mutated_file(tmp: str, name: str, base: str, fname: str, mut) -> str:
     return d
 
 
+def _mutated_clean_label(tmp: str, name: str, base: str, scenario: str,
+                         label: str, mut) -> str:
+    """Copy fixture tree and mutate that clean label across every rep."""
+    d = os.path.join(tmp, name)
+    shutil.copytree(base, d)
+    for rep in range(1, CLEAN_REPS + 1):
+        path = os.path.join(d, f"clean_{scenario}_{label}_rep{rep}.json")
+        rec = strict_json_loads(open(path, encoding="utf-8").read(), path)
+        mut(rec)
+        with open(path, "w", encoding="utf-8") as fh:
+            json.dump(rec, fh)
+    return d
+
+
 def _mutated_all(tmp: str, name: str, base: str, scenario: str, rep: int,
                  mut) -> str:
     """Copy the fixture tree and mutate the diagnostic record of `rep` for
@@ -228,6 +242,8 @@ def run_selftest(workdir: str | None) -> int:
         summary = reduce_clean(base, SELFTEST_SCENARIO)
         if summary.get("usable_for_decision") is not True:
             raise Fail("selftest valid: usable_for_decision is not True")
+        if summary.get("unusable_reasons") != []:
+            raise Fail("selftest valid: unusable_reasons must be empty")
         pf = summary["families"]["sefer_prefault"]
         px = summary["families"]["sefer_prefer_prefix"]
         if pf["verdict_5pct"] != "win_5pct":
@@ -265,6 +281,9 @@ def run_selftest(workdir: str | None) -> int:
         actq = summary["activation_qualification"]
         if summary.get("activation_go") is not False:
             raise Fail("selftest valid: activation_go must be False")
+        if summary.get("activation_go_blockers") != [_tools.POPULATE_BYTES_BLOCKER]:
+            raise Fail("selftest valid: populate-byte limitation must be "
+                       "explicitly scoped to activation_go")
         if actq["global"] != ACTIVATION_CEILING:
             raise Fail(f"selftest valid: activation ceiling "
                        f"{actq['global']!r} != {ACTIVATION_CEILING!r}")
@@ -283,6 +302,9 @@ def run_selftest(workdir: str | None) -> int:
         if expected_blocker not in summary["blockers"]:
             raise Fail("selftest valid: exact populate-bytes blocker missing: "
                        f"{summary['blockers']!r}")
+        if summary["usable_for_decision"] is not True:
+            raise Fail("selftest valid: populate-bytes blocker must not make "
+                       "wall-clock evidence unusable")
         oracle = _tools.reduce_diag(base, SELFTEST_SCENARIO)
         if (oracle.get("activation_go") is not False
                 or expected_blocker not in oracle["blockers"]):
@@ -363,8 +385,36 @@ def run_selftest(workdir: str | None) -> int:
         if fam["verdict_5pct"] != "unknown" or "invalidation" not in fam:
             raise Fail("selftest unsupported kernel: prefault family not "
                        f"classified UNKNOWN with reason ({fam})")
+        if (s["usable_for_decision"] is not False
+                or not any("unsupported kernel" in reason
+                           for reason in s["unusable_reasons"])):
+            raise Fail("selftest unsupported kernel: decision usability not "
+                       f"blocked with reason ({s['unusable_reasons']})")
         print("OK   selftest unsupported kernel: prefault family UNKNOWN "
               "with explicit reason (never a false win)")
+        # 6b. CONTRADICTORY SUMMARY negative: invalid OFF control must never
+        #      coexist with usable_for_decision:true or non-UNKNOWN verdicts.
+        d = _mutated_clean_label(
+            tmp, "off_invalid", base, SELFTEST_SCENARIO,
+            "sefer_off_control",
+            lambda r: r.update(ns_per_op=r["ns_per_op"] * 1.10))
+        s = reduce_clean(d, SELFTEST_SCENARIO)
+        if s["off_control"]["valid"] is not False:
+            raise Fail("selftest contradictory summary: off_control.valid "
+                       "must be False")
+        if s["usable_for_decision"] is not False:
+            raise Fail("selftest contradictory summary: OFF-invalid must "
+                       "not pair with usable_for_decision=True")
+        if not any("OFF control CI" in reason
+                   for reason in s["unusable_reasons"]):
+            raise Fail("selftest contradictory summary: OFF-invalid reason "
+                       f"missing ({s['unusable_reasons']})")
+        if any(f["verdict_5pct"] != "unknown"
+               for f in s["families"].values()):
+            raise Fail("selftest contradictory summary: OFF-invalid must not "
+                       "pair with non-UNKNOWN verdicts")
+        print("OK   selftest invalid OFF control: internally consistent "
+              "UNKNOWN verdicts and unusable reason")
         # 7. ABSENT WINDOWS fail closed.
         _mutated(tmp, "no_windows", base, "mi", 1, SELFTEST_SCENARIO,
                  lambda r: r.pop(P429_WINDOWS))
@@ -442,14 +492,28 @@ def run_selftest(workdir: str | None) -> int:
                   f"{str(e)[:120]}")
         else:
             raise Fail("selftest large all-zero windows was NOT rejected")
-        # 10c. PERMUTED ARM record: the diagnostic loader must verify the
-        #      ACTUAL arm equals BASE_ARM[label] (the clean loader already
-        #      does), so a label/arm permutation is a hard failure.
-        _mutated(tmp, "arm_permuted", base, "sefer_prefault", 1,
+        # 10c. Permuted actual arms: both loaders reject each mi/sys label
+        #      mismatch (label mi with sys arm and label sys with mi arm).
+        #      Retain the Sefer diagnostic-arm negative from #437 as well.
+        _mutated(tmp, "arm_permuted_sefer_diag", base, "sefer_prefault", 1,
                  SELFTEST_SCENARIO,
                  lambda r: r.update(arm="sefer_prefer_prefix"))
-        _expect_fail(os.path.join(tmp, "arm_permuted"),
-                     "permuted diag arm", "arm mismatch")
+        _expect_fail(os.path.join(tmp, "arm_permuted_sefer_diag"),
+                     "permuted Sefer diagnostic arm", "arm mismatch")
+        for series, loader in (("clean", "clean"), ("diag", "diag")):
+            for label, wrong_arm in (("mi", "sys"), ("sys", "mi")):
+                fname = f"{series}_{SELFTEST_SCENARIO}_{label}_rep1.json"
+                case = f"{series}_arm_{label}_{wrong_arm}"
+                if series == "clean":
+                    d = _mutated_clean_label(
+                        tmp, case, base, SELFTEST_SCENARIO, label,
+                        lambda r, arm=wrong_arm: r.update(arm=arm))
+                else:
+                    d = _mutated_file(
+                        tmp, case, base, fname,
+                        lambda r, arm=wrong_arm: r.update(arm=arm))
+                _expect_fail(d, f"{loader} {label} label with {wrong_arm} arm",
+                             "arm mismatch")
         # 10d. The independent P381 oracle must equal the P481
         #      prefix_hits on the prefix-enabled label.
         _mutated(tmp, "p381_mismatch", base, "sefer_prefer_prefix", 1,
