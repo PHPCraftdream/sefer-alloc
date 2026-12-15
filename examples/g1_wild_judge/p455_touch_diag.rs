@@ -234,7 +234,7 @@ pub(crate) fn finish() -> String {
                     }
                     Some(points)
                 }
-                State::RuntimeOff => return None,
+                State::RuntimeOff => None,
                 State::Dormant => fail("P455 finish called without begin"),
                 State::Finished => fail("P455 finish called more than once"),
             }
