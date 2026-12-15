@@ -1,0 +1,432 @@
+{
+  "compression": "gzip",
+  "format": "p435-source-archive-v1",
+  "members": [
+    {
+      "bytes": 118,
+      "compression": "gzip",
+      "path": "binary-off.sha256.gz",
+      "sha256": "0c2756b60f0c94a7ff4d48bb4015f02afcd767bd83e6e45ae1e1923e148007be",
+      "source_bytes": 113,
+      "source_name": "binary-off.sha256",
+      "source_sha256": "3eee1dcfd686abdab9b60271db66d7701704633f003a4e835a54d815a56c3960"
+    },
+    {
+      "bytes": 118,
+      "compression": "gzip",
+      "path": "binary-on.sha256.gz",
+      "sha256": "3ff63f5661ae75c5b6008d8a7a22d4e7ca920faf6845542997172f5e52f80bbf",
+      "source_bytes": 112,
+      "source_name": "binary-on.sha256",
+      "source_sha256": "9169dd95874fb7c3d9548efc22cca7f580237e90c0dca67421bb26518967a891"
+    },
+    {
+      "bytes": 115,
+      "compression": "gzip",
+      "path": "build-order.txt.gz",
+      "sha256": "eb4343a079af9a1cf65f5dd8aed3e4f7c7e46e728f1341d5cddc7adad7cd6bcb",
+      "source_bytes": 130,
+      "source_name": "build-order.txt",
+      "source_sha256": "b842eb294a403250b55f9fbb61e8aab2a0560876200f3317e7e2509036f01db5"
+    },
+    {
+      "bytes": 57,
+      "compression": "gzip",
+      "path": "cargo-version.txt.gz",
+      "sha256": "b5c883115f861a3b5fca80c3a89570e6bda55c9d23ba6383c92be59fcd201b5c",
+      "source_bytes": 37,
+      "source_name": "cargo-version.txt",
+      "source_sha256": "ebd7bb0145f6e359952d668b58f92ead8ac3544ae7f40bb44a417c951f6c4889"
+    },
+    {
+      "bytes": 83,
+      "compression": "gzip",
+      "path": "order.txt.gz",
+      "sha256": "73f676a86f3b0972c0657f7d9bf69a2dad24d04663688d6e949603279e081c63",
+      "source_bytes": 147,
+      "source_name": "order.txt",
+      "source_sha256": "589a00ae046aca2ec50cd8a6d26c6ad3507a2f9d50aae1efb6ec18156a30f28c"
+    },
+    {
+      "bytes": 1090,
+      "compression": "gzip",
+      "path": "rec_large_mi_1.json.gz",
+      "sha256": "bcd28760178f9662ebc1896ac3921468fd0bbb58e901d3aef72b5e38aa914a21",
+      "source_bytes": 3182,
+      "source_name": "rec_large_mi_1.json",
+      "source_sha256": "1e0532f9f71c120ce434ddbee231c42ffb4baa75711a384eb7c6c713dbbdf36d"
+    },
+    {
+      "bytes": 1095,
+      "compression": "gzip",
+      "path": "rec_large_mi_10.json.gz",
+      "sha256": "9c09f1940f79868d8028a28e218193e0a0f1a6e6980c63398ad9ff4ad8923367",
+      "source_bytes": 3183,
+      "source_name": "rec_large_mi_10.json",
+      "source_sha256": "22615ac9f72fc0c3e8f831bb52430f54103323745077ef7cf6b016406e3a2623"
+    },
+    {
+      "bytes": 1096,
+      "compression": "gzip",
+      "path": "rec_large_mi_11.json.gz",
+      "sha256": "c4ddc757cecdab3acdb1a2755071efa9ba606347db01186175646dc92f8a9787",
+      "source_bytes": 3183,
+      "source_name": "rec_large_mi_11.json",
+      "source_sha256": "18a2a3685e535bf0900d9dd6309d760495adc3a5f81ec08b83c94a130b463115"
+    },
+    {
+      "bytes": 1095,
+      "compression": "gzip",
+      "path": "rec_large_mi_12.json.gz",
+      "sha256": "ec2a322906ccc5fe8c5d137302ec88b44f6077ef87f90da266e667877a9227d4",
+      "source_bytes": 3183,
+      "source_name": "rec_large_mi_12.json",
+      "source_sha256": "8d66118ca9fe893ce9848b1a6a52305610ad934534832729cb74ffbcdc4c7cd4"
+    },
+    {
+      "bytes": 1094,
+      "compression": "gzip",
+      "path": "rec_large_mi_2.json.gz",
+      "sha256": "d6b0df75c11e7ad364969f02a009b52f6256a7e426cbeedab44fff96287828fc",
+      "source_bytes": 3182,
+      "source_name": "rec_large_mi_2.json",
+      "source_sha256": "fefd62a4a7dfd3dadc99daeb273df0523282ccad2e88b76e479c0203d38dfd7d"
+    },
+    {
+      "bytes": 1090,
+      "compression": "gzip",
+      "path": "rec_large_mi_3.json.gz",
+      "sha256": "7f7c8063d25cdbbf3f1262e7d0a8c9ab374040ef579292811d6e19f93ebe1acf",
+      "source_bytes": 3182,
+      "source_name": "rec_large_mi_3.json",
+      "source_sha256": "5e74410a89d3b0662f9e2d1b414de23000f9aea31cb0f328c24a89baa6ae84ae"
+    },
+    {
+      "bytes": 1092,
+      "compression": "gzip",
+      "path": "rec_large_mi_4.json.gz",
+      "sha256": "296366247c22c2f535b9ad4d15877d8b2e584a3f897636830825e3c6dcc11521",
+      "source_bytes": 3182,
+      "source_name": "rec_large_mi_4.json",
+      "source_sha256": "2e2fb4588a5e439112ce4b702ffd594464b56de96ef81066266f95e151f103bd"
+    },
+    {
+      "bytes": 1093,
+      "compression": "gzip",
+      "path": "rec_large_mi_5.json.gz",
+      "sha256": "888f82c10424f714df444ca509252cf8c41c9845aaf96907792dd1ac74c29000",
+      "source_bytes": 3182,
+      "source_name": "rec_large_mi_5.json",
+      "source_sha256": "223596c74aa1065b1d04afc441a11ff95be831d180521dec61e8f16b7cfb09c6"
+    },
+    {
+      "bytes": 1091,
+      "compression": "gzip",
+      "path": "rec_large_mi_6.json.gz",
+      "sha256": "5ecd272b30ec2be537de4b09515fa038914025eebe971d5bb41136402fccd575",
+      "source_bytes": 3182,
+      "source_name": "rec_large_mi_6.json",
+      "source_sha256": "8a4544f26e5cfff8f1bb0718c216e239ba3c1f7f9bd89f475d43ba64a0c02b0b"
+    },
+    {
+      "bytes": 1091,
+      "compression": "gzip",
+      "path": "rec_large_mi_7.json.gz",
+      "sha256": "1497094a3d92bd39dcbb8190c25715999e689691bf79304820e931cf023f34ee",
+      "source_bytes": 3181,
+      "source_name": "rec_large_mi_7.json",
+      "source_sha256": "64ceff4388941a561b459fc3ae8365037d7e7b58d6e79529ec8850d3aad0743f"
+    },
+    {
+      "bytes": 1088,
+      "compression": "gzip",
+      "path": "rec_large_mi_8.json.gz",
+      "sha256": "df9f4c9e93199760073d957272e6b6a5c3ba7cd00b31d357781f3587b4c25aa6",
+      "source_bytes": 3180,
+      "source_name": "rec_large_mi_8.json",
+      "source_sha256": "cf4483c096bf25175c3d7905453fb3b2d8997634c5fbcf3237f371585f179441"
+    },
+    {
+      "bytes": 1094,
+      "compression": "gzip",
+      "path": "rec_large_mi_9.json.gz",
+      "sha256": "8ab771f00932b98913a532ffec35b7d03ef399c0812d2431de465b061a96ba58",
+      "source_bytes": 3182,
+      "source_name": "rec_large_mi_9.json",
+      "source_sha256": "4cc89754149e5f3e89a2ff5d29c10d707cee7a25cd9befa7f5c5de83ef29570d"
+    },
+    {
+      "bytes": 1336,
+      "compression": "gzip",
+      "path": "rec_large_off_1.json.gz",
+      "sha256": "a31e74254f70ef09806ba5b19eacb4ee2d5691b243e3c5dd7a9b4930d90f4f16",
+      "source_bytes": 3666,
+      "source_name": "rec_large_off_1.json",
+      "source_sha256": "d92675a8a06c658d9e59e8fbb3f1b9ccb0e5c81f747830032322265625bb9d92"
+    },
+    {
+      "bytes": 1339,
+      "compression": "gzip",
+      "path": "rec_large_off_10.json.gz",
+      "sha256": "0c6fcb82d7341e306b8d3b4d9c910c9a3a88289969db349f8d534808d0d1edc5",
+      "source_bytes": 3667,
+      "source_name": "rec_large_off_10.json",
+      "source_sha256": "1cfaa20136de7ec0bcfbbad47171ce354fd5c0058192c5b5a12400ff63200307"
+    },
+    {
+      "bytes": 1330,
+      "compression": "gzip",
+      "path": "rec_large_off_11.json.gz",
+      "sha256": "c857207864f7a62199060360c19201c1afe7859ea0e52581c8392467c7e5df99",
+      "source_bytes": 3667,
+      "source_name": "rec_large_off_11.json",
+      "source_sha256": "520e6716ea2433be3bf000c079fab3982c91e425711b50b4ce9a11e9d3b3413a"
+    },
+    {
+      "bytes": 1331,
+      "compression": "gzip",
+      "path": "rec_large_off_12.json.gz",
+      "sha256": "aa8c0abcb9b6e3abe262bb4fcbdd2addaf1178a39d4d6fbd4de03262a5ce1526",
+      "source_bytes": 3667,
+      "source_name": "rec_large_off_12.json",
+      "source_sha256": "af77cd2ac3ec8ae17a3722c6d830e4a48f217b69cf760954a3080c11ec96c884"
+    },
+    {
+      "bytes": 1338,
+      "compression": "gzip",
+      "path": "rec_large_off_2.json.gz",
+      "sha256": "fbc8ff77553c24b9c6b573172f67a004e209d61bf9b644db1f75d735ef755fc7",
+      "source_bytes": 3666,
+      "source_name": "rec_large_off_2.json",
+      "source_sha256": "390e1fd0ff381c4b5e38aef5c5447ffc8ea2f45a276d15e30a12a79c8bc59018"
+    },
+    {
+      "bytes": 1340,
+      "compression": "gzip",
+      "path": "rec_large_off_3.json.gz",
+      "sha256": "93ebbc33b0b7da236de621960b0f983db6927ee52e5ec9756b28ac73e6ad76d3",
+      "source_bytes": 3672,
+      "source_name": "rec_large_off_3.json",
+      "source_sha256": "97a817309ad4992e2acc1eede07a608ed39164d54a245789af75e4581b12185d"
+    },
+    {
+      "bytes": 1339,
+      "compression": "gzip",
+      "path": "rec_large_off_4.json.gz",
+      "sha256": "eab0108daa165b2324de57b6b05d1650c54a5a4260ad342ee4fef2ca90866df2",
+      "source_bytes": 3671,
+      "source_name": "rec_large_off_4.json",
+      "source_sha256": "55be0ac18823cdab66e4ed08d314b18b56c8b834e74f0095c6136514653d001f"
+    },
+    {
+      "bytes": 1339,
+      "compression": "gzip",
+      "path": "rec_large_off_5.json.gz",
+      "sha256": "8683ff32c689114dc36c78ee01dade0742a2e23dc792836505158819a66169ea",
+      "source_bytes": 3672,
+      "source_name": "rec_large_off_5.json",
+      "source_sha256": "6a237ee694f4b9bce367fb94a9493a0ee73aaab5deb02e0ff3e91abbbfacd4eb"
+    },
+    {
+      "bytes": 1339,
+      "compression": "gzip",
+      "path": "rec_large_off_6.json.gz",
+      "sha256": "74b407a82125eb5692484ff332a8636202dcd5d8ce817b1c3ee4710a7e46e432",
+      "source_bytes": 3672,
+      "source_name": "rec_large_off_6.json",
+      "source_sha256": "f437edb8eb7b41ce9f836f8939552bf6a1d31fde8bc07840ccc4447425c8d40d"
+    },
+    {
+      "bytes": 1332,
+      "compression": "gzip",
+      "path": "rec_large_off_7.json.gz",
+      "sha256": "4084246edcc5a5ec12eb5f219461baef2c9356c7e6c3a887e8b626d6ac204012",
+      "source_bytes": 3666,
+      "source_name": "rec_large_off_7.json",
+      "source_sha256": "1134c2786dc51808211003169761a6e2a35d6a265e386198e5b807328dd75cb8"
+    },
+    {
+      "bytes": 1332,
+      "compression": "gzip",
+      "path": "rec_large_off_8.json.gz",
+      "sha256": "406488cf9b9f51df8affbf681803ac6a11520e57ee33c0dd19167ae3bfd79da6",
+      "source_bytes": 3666,
+      "source_name": "rec_large_off_8.json",
+      "source_sha256": "414749ed806d743f38fa12ac72474bbed8f485cba4799d89935fb9981626cafe"
+    },
+    {
+      "bytes": 1335,
+      "compression": "gzip",
+      "path": "rec_large_off_9.json.gz",
+      "sha256": "a7e60fabebb22a86eacee5fed4b79f79ce8001f06813c1fcbcc7e6838990dd9a",
+      "source_bytes": 3665,
+      "source_name": "rec_large_off_9.json",
+      "source_sha256": "b526bf1a217b95a9bd50f98c540b56d822f80935f0405b81b2e5b2dfe5971719"
+    },
+    {
+      "bytes": 1326,
+      "compression": "gzip",
+      "path": "rec_large_on_1.json.gz",
+      "sha256": "b98d1d2655498b4eaeba89279097fcc2dabee28c0245c993cab0ec36e9550245",
+      "source_bytes": 3663,
+      "source_name": "rec_large_on_1.json",
+      "source_sha256": "6a54b771ed1c5f92fe42e10c34c14b5d7e42009ddfb83d6174bae247e7874cd0"
+    },
+    {
+      "bytes": 1332,
+      "compression": "gzip",
+      "path": "rec_large_on_10.json.gz",
+      "sha256": "08ffb938dcf3c3094bda7bf93de7ff1d6f1ff7feb777b8322a8117c70032ff1a",
+      "source_bytes": 3665,
+      "source_name": "rec_large_on_10.json",
+      "source_sha256": "51490ac55d0f7eb286b415794074dc782045b2f235df59927a33822879cfb98a"
+    },
+    {
+      "bytes": 1330,
+      "compression": "gzip",
+      "path": "rec_large_on_11.json.gz",
+      "sha256": "8a7abe59f9af7a819321eeff4e4228314646c59d909e79fd28ecaedd6ed30cea",
+      "source_bytes": 3667,
+      "source_name": "rec_large_on_11.json",
+      "source_sha256": "e76aa229e1cd7917ff757efc97547a84d9539c8e246e3a04c41194d35bf9f5ca"
+    },
+    {
+      "bytes": 1330,
+      "compression": "gzip",
+      "path": "rec_large_on_12.json.gz",
+      "sha256": "ab6cfbaf6ba6f60d71ed447335475352055b691262e74ea7c0b737ccb0d09f33",
+      "source_bytes": 3666,
+      "source_name": "rec_large_on_12.json",
+      "source_sha256": "a3b5c22cab5c9d0c1bb83e0b146b58f084021dcfd37ac303c0186147ec27006e"
+    },
+    {
+      "bytes": 1332,
+      "compression": "gzip",
+      "path": "rec_large_on_2.json.gz",
+      "sha256": "628e130c90ae8304da42736ff37af62f312f353d32d355002c424cb029bb371f",
+      "source_bytes": 3663,
+      "source_name": "rec_large_on_2.json",
+      "source_sha256": "67c09df534851c4b184c3c629bbeeadb4a61e3726931d58db07c40d5b49ce894"
+    },
+    {
+      "bytes": 1334,
+      "compression": "gzip",
+      "path": "rec_large_on_3.json.gz",
+      "sha256": "086d630293e3aa6faa91d845585311226d24bff87420b426bcc95fa7caf47bb0",
+      "source_bytes": 3670,
+      "source_name": "rec_large_on_3.json",
+      "source_sha256": "dfdc20214a10531808bd4db93fe4c2f7924d5b2a6cedc88f0ec5ae06fd86ccfd"
+    },
+    {
+      "bytes": 1334,
+      "compression": "gzip",
+      "path": "rec_large_on_4.json.gz",
+      "sha256": "207947572870c9ccaf1cf1964d3276d7d4083a495367a6f60b6111c4693301c7",
+      "source_bytes": 3670,
+      "source_name": "rec_large_on_4.json",
+      "source_sha256": "f74565407b742a65e827c15993e94ae5a0d1b22c2bd3e8e46f478304f0619be9"
+    },
+    {
+      "bytes": 1336,
+      "compression": "gzip",
+      "path": "rec_large_on_5.json.gz",
+      "sha256": "48c72dca18690593589978e0ebb266419ba3561c26a71a95c45f7b65569e6586",
+      "source_bytes": 3670,
+      "source_name": "rec_large_on_5.json",
+      "source_sha256": "8d90a5a31dab076421464ecdcd487db9de8268003ea58e76a87120e6bab221c3"
+    },
+    {
+      "bytes": 1335,
+      "compression": "gzip",
+      "path": "rec_large_on_6.json.gz",
+      "sha256": "3a4da6ef28f6de34ffcc2a01a1bd66df91199e5f17520f20923fcfcdc922ea2e",
+      "source_bytes": 3670,
+      "source_name": "rec_large_on_6.json",
+      "source_sha256": "a3d1fa5238fbec9448428e2a7810720cfaebb1b655235f7e5bb1f25bf2ef7758"
+    },
+    {
+      "bytes": 1329,
+      "compression": "gzip",
+      "path": "rec_large_on_7.json.gz",
+      "sha256": "2d41d666bc55e5c6eb1e0f96f71b47355cecaba1e8aa6c7dce0d6f82d6c59bfb",
+      "source_bytes": 3664,
+      "source_name": "rec_large_on_7.json",
+      "source_sha256": "4605b41bc2f24d1441c349492b5977d94897fd74e48009d0979f0954ecd3ac4d"
+    },
+    {
+      "bytes": 1332,
+      "compression": "gzip",
+      "path": "rec_large_on_8.json.gz",
+      "sha256": "5e193415134637f7c6727d84506f60819ac0a8b4430eb86c5c07e58ff123d5ed",
+      "source_bytes": 3664,
+      "source_name": "rec_large_on_8.json",
+      "source_sha256": "a4507786337c49586b5507bbf81a7f4c4e1394ddac8d50cd494de8c9994e2668"
+    },
+    {
+      "bytes": 1336,
+      "compression": "gzip",
+      "path": "rec_large_on_9.json.gz",
+      "sha256": "5a234528fb73d6fcab08cb29739642d112785ad323962b205d8ff573cd339009",
+      "source_bytes": 3664,
+      "source_name": "rec_large_on_9.json",
+      "source_sha256": "65f92e3fba36d1893ccaec9a0dbb31fb01a53de83e2177802ad972f85e9e0bb9"
+    },
+    {
+      "bytes": 474,
+      "compression": "gzip",
+      "path": "reduction.json.gz",
+      "sha256": "28a3238db8f3c8964ceca4521dbaef2ce20e79ff719cf44e06062803b6c73bfb",
+      "source_bytes": 785,
+      "source_name": "reduction.json",
+      "source_sha256": "8ded9fadfb3e598133d0a206595879cd0b4810ed5ac5306bb3e08944b51eb475"
+    },
+    {
+      "bytes": 170,
+      "compression": "gzip",
+      "path": "rustc-vv.txt.gz",
+      "sha256": "c27d6e03c46ed61cb6f9dfa9edeb84ab36b6f158e7cdf6fbb9e07b0aad067f66",
+      "source_bytes": 198,
+      "source_name": "rustc-vv.txt",
+      "source_sha256": "fe42589528a60ccc76afa988855ba06100ffea2da4b0ca92661d100f42268b1d"
+    },
+    {
+      "bytes": 59,
+      "compression": "gzip",
+      "path": "source-commit-sha.txt.gz",
+      "sha256": "7292c46b90ed4de0333ff68558f68c4e5f23fb6e5c8a6ac1a3785d4e3fb8c82d",
+      "source_bytes": 41,
+      "source_name": "source-commit-sha.txt",
+      "source_sha256": "ab7f2a7c0f632cdf9d0f223c6493e8ec67731a36282d5d9a438e8785a68a60f2"
+    },
+    {
+      "bytes": 20,
+      "compression": "gzip",
+      "path": "source-status.txt.gz",
+      "sha256": "9ceffb7310338057cfe71a4ae1e2c98d2c485d81cdef906532a801f457a38d64",
+      "source_bytes": 0,
+      "source_name": "source-status.txt",
+      "source_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "bytes": 60,
+      "compression": "gzip",
+      "path": "source-tree-sha.txt.gz",
+      "sha256": "8ca9a76f2d4ee74df8fabcc0ae2d08e54bbe43d8dd09b6cf09ca641a4d0f2056",
+      "source_bytes": 41,
+      "source_name": "source-tree-sha.txt",
+      "source_sha256": "169f57a581e68a24cb5efb3031ed2f046b07700de4ded2097a37fd424464b1f3"
+    },
+    {
+      "bytes": 53,
+      "compression": "gzip",
+      "path": "target.txt.gz",
+      "sha256": "015125b533989b2c505688e18b3f4e2f69cf1e256c9f66a3c482c26c033dd4cf",
+      "source_bytes": 33,
+      "source_name": "target.txt",
+      "source_sha256": "1ee039906a2a29eee1d42c9d41a68e9bc29d6da2fa6fa7c1ebfc0565fcd61477"
+    }
+  ],
+  "run": "49561542035",
+  "scenario": "large",
+  "source_bytes": 127834
+}
