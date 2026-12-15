@@ -36,6 +36,17 @@ const PAGE: usize = 4 << 10;
 pub(super) fn touch_pages(run: &mut Run, p: *mut u8, from: usize, to: usize) {
     let first = from.div_ceil(PAGE);
     let last = to.div_ceil(PAGE);
+    // P429: the separate `large_dense` payload-write phase (one byte per
+    // touched page); `None` on every non-P429 row. The timer and the page
+    // count are compiled out of every other build: the clean page-write
+    // loop below is exactly the pre-P429 body (no per-page bookkeeping).
+    #[cfg(all(
+        feature = "internals",
+        feature = "bench-internals",
+        feature = "alloc-decommit",
+        feature = "large-dense-levers"
+    ))]
+    let p429 = run.p429.is_some().then(Instant::now);
     for j in first..last {
         let v = j as u8;
         // SAFETY: `j * PAGE < to` (loop bound), so the byte is inside the
@@ -44,6 +55,18 @@ pub(super) fn touch_pages(run: &mut Run, p: *mut u8, from: usize, to: usize) {
             p.add(j * PAGE).write_volatile(v);
         }
         run.sum = run.sum.wrapping_add(u64::from(v));
+    }
+    // One written byte per page, so `last - first` is both the touched-page
+    // count and the written-byte count; derived AFTER the loop from the
+    // already-computed bounds, never accumulated per page.
+    #[cfg(all(
+        feature = "internals",
+        feature = "bench-internals",
+        feature = "alloc-decommit",
+        feature = "large-dense-levers"
+    ))]
+    if let (Some(a), Some(t)) = (run.p429.as_mut(), p429) {
+        a.note_write(t, (last - first) as u64);
     }
 }
 

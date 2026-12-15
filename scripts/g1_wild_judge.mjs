@@ -96,6 +96,10 @@ const p496Env = process.env.WJ_P496_ROUTE_DIAG;
 if (p496Env !== undefined && p496Env !== '0') {
   throw new Error('WJ_P496_ROUTE_DIAG selects the P496 route-diagnostic mode; this ordinary timing judge cannot reduce those records (fail closed)');
 }
+const p448Env = process.env.WJ_P448_NO_FLUSH_DIAG;
+if (p448Env !== undefined && p448Env !== '0') {
+  throw new Error('WJ_P448_NO_FLUSH_DIAG selects the P448 bounded no-flush diagnostic mode; this ordinary timing judge cannot reduce those records (fail closed)');
+}
 const rounds = Number(opt('--rounds', '2'));
 const seed = opt('--seed', '1');
 const scale = opt('--scale', '1');
@@ -123,7 +127,14 @@ for (const sc of scenarios) {
         throw new Error(`${sc} ${arm} failed (status ${p.status}): ${p.stderr.trim()}`);
       }
       const line = p.stdout.trim().split('\n').pop();
-      const rec = { ...JSON.parse(line), round: r };
+      const parsed = JSON.parse(line);
+      if (parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed)
+          && (Object.prototype.hasOwnProperty.call(parsed, 'p448_diagnostic_only')
+              || Object.prototype.hasOwnProperty.call(parsed, 'p448_no_flush')
+              || Object.prototype.hasOwnProperty.call(parsed, 'p448_oracle'))) {
+        throw new Error(`${sc} ${arm}: P448 diagnostic-only record (p448_diagnostic_only / p448_no_flush / p448_oracle present); this timing judge cannot reduce it`);
+      }
+      const rec = { ...parsed, round: r };
       assertTimingRecord(rec, `${sc} ${arm}`);
       appendFileSync(raw, JSON.stringify(rec) + '\n');
       runs.push(rec);

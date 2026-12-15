@@ -59,11 +59,63 @@ mod p428_targeted;
 #[path = "p496_route_diag.rs"]
 mod p496_route_diag;
 
+#[path = "p448_no_flush.rs"]
+mod p448_no_flush;
+
+#[path = "pre_timer_diag.rs"]
+mod pre_timer_diag;
+#[cfg(all(
+    feature = "internals",
+    feature = "bench-internals",
+    feature = "alloc-decommit"
+))]
+type PreTimerP222 = (u64, u64, u64, usize);
+#[cfg(all(
+    feature = "internals",
+    feature = "alloc-decommit",
+    not(feature = "numa-aware")
+))]
+type PreTimerThp = (
+    Option<thp::FreshAdviceSnapshot>,
+    Option<thp::AutoTelemetrySnapshot>,
+);
+type PreTimerDiagnostics = (
+    u64,
+    [u64; 8],
+    carve_first_diag::Snap,
+    [u64; 13],
+    bool,
+    bool,
+    Option<p429_diag::Pre>,
+);
+struct PreTimer {
+    #[cfg(all(feature = "internals", feature = "bench-internals"))]
+    reuse_before: u64,
+    run_diag: diag::Pre,
+    #[cfg(all(
+        feature = "internals",
+        feature = "bench-internals",
+        feature = "alloc-decommit"
+    ))]
+    p222: PreTimerP222,
+    #[cfg(all(
+        feature = "internals",
+        feature = "alloc-decommit",
+        not(feature = "numa-aware")
+    ))]
+    thp: PreTimerThp,
+    diagnostics: PreTimerDiagnostics,
+}
 /// Task #371 P371 slow-path diagnostic helpers (see slow_path_diag.rs).
 #[path = "slow_path_diag.rs"]
 mod slow_path_diag;
 
-/// P428 window-split / order-ID digest state (split from `slow_path_diag.rs`); re-exported there.
+/// P429 large-dense lever activation + per-phase windows (see p429_diag.rs).
+#[path = "p429_diag.rs"]
+mod p429_diag;
+
+/// P428 window-split / order-ID digest state (structure-limit split from
+/// `slow_path_diag.rs`); re-exported through `slow_path_diag`.
 #[cfg(feature = "bench-internals")]
 #[path = "window_split.rs"]
 mod window_split;
@@ -158,9 +210,11 @@ pub(super) fn run_main() {
         "usage: g1_wild_judge <scenario> <sefer|sefer_pool|sefer_cache512m|sefer_cache1g|sefer_cache2g|sefer_carve0|sefer_carve1|sefer_idle1|sefer_cache1g_idle1|sefer_cache2g_idle1|mi|sys> <seed> [scale]"
     );
     let arm = arm::select_arm(&a[2]);
-    // P461 (task #410): resolve the process-once `WJ_FLUSH_ABLATE` decision ONCE at startup, under
-    // the diagnostic gate, strictly BEFORE the first workload allocation — never lazily at marker
-    // entry. Invalid values fail closed (exit 2); absent/0 = OFF (real flush), 1 = ON (diverted).
+    // P429 instrumentation guard must precede Run::new and the timer.
+    p429_diag::guard_instrumentation(&a[1]);
+    // P461 (task #410): resolve the process-once flush-ablation decision at startup,
+    // strictly before the first workload allocation.
+
     #[cfg(feature = "bench-internals")]
     if slow_path_diag::callgrind_free_gate() {
         slow_path_diag::flush_ablate_startup();
@@ -186,142 +240,63 @@ pub(super) fn run_main() {
         scale > 0.0 && scale <= 2.0,
         "scale {scale} outside (0, 2]: the machine is shared"
     );
-    let mut r = scenarios::Rng(seed | 1);
-    let mut run = Run {
-        arm,
-        ops: 0,
-        sum: 0,
-        live: 0,
-        seg: std::env::var_os("WJ_SEGMODEL").map(|_| SegModel::new()),
-        split: std::env::var_os("WJ_SPLIT").map(|_| [[(0, 0); 2]; 2]),
-        prof: std::env::var_os("WJ_PROF").map(|_| Prof::default()),
-        teardown: false,
-        smaps_errors: 0,
-    };
-    #[cfg(all(feature = "internals", feature = "bench-internals"))]
-    let _reuse_before = match arm {
-        Arm::Sefer => SEFER.dbg_current_small_pool_reuses(),
-        _ => 0,
-    };
-    #[cfg(not(all(feature = "internals", feature = "bench-internals")))]
-    let _reuse_before = 0u64;
-    // Per-run run-window diagnostics (see diag.rs): every snapshot BEFORE the first allocator call —
-    // the same point as the p222 baselines above; all deltas are computed after the timer stops.
-    // The segment counter baselines are shared with the legacy p222 window deltas below.
-    let run_diag = diag::Pre::snapshot(arm);
-    let (reserves_before_run, releases_before_run) = run_diag.seg_counters();
-    #[cfg(not(all(
-        feature = "internals",
-        feature = "bench-internals",
-        feature = "alloc-decommit"
-    )))]
-    let _ = (reserves_before_run, releases_before_run);
-    #[cfg(all(
-        feature = "internals",
-        feature = "bench-internals",
-        feature = "alloc-decommit"
-    ))]
-    let mut post_shrink_rss = 0u64;
-    #[cfg(all(
-        feature = "internals",
-        feature = "bench-internals",
-        feature = "alloc-decommit"
-    ))]
-    let mut partial_pool = 0usize;
-    scenarios::realloc_prepare(&mut run, &a[1]);
-    #[cfg(all(
-        feature = "internals",
-        feature = "alloc-decommit",
-        not(feature = "numa-aware")
-    ))]
-    let _fresh_advice_pre = thp::fresh_advice_start(arm);
-    #[cfg(not(all(
-        feature = "internals",
-        feature = "alloc-decommit",
-        not(feature = "numa-aware")
-    )))]
-    let _fresh_advice_pre: Option<()> = None;
-    // Task #358: Auto telemetry baseline for the Auto arms, also taken BEFORE the first allocator
-    // call (the same point as the fresh-advice baseline; read after the timer stops). Other arms
-    // (including `sefer_usable8`) take nothing.
-    #[cfg(all(
-        feature = "internals",
-        feature = "alloc-decommit",
-        not(feature = "numa-aware")
-    ))]
-    let _auto_pre = thp::auto_telemetry_start(arm);
-    #[cfg(not(all(
-        feature = "internals",
-        feature = "alloc-decommit",
-        not(feature = "numa-aware")
-    )))]
-    let _auto_pre: Option<()> = None;
-    // Snapshot the process-wide config-conflict counter just before timing (atomic; binds no heap).
-    #[cfg(all(
-        feature = "internals",
-        feature = "bench-internals",
-        feature = "alloc-decommit"
-    ))]
-    let large_cache_config_conflicts_before = sefer_alloc::registry::config_conflicts_total();
-    #[cfg(all(
-        feature = "internals",
-        feature = "bench-internals",
-        not(feature = "alloc-decommit")
-    ))]
-    let large_cache_config_conflicts_before = 0u64;
-    #[cfg(not(all(feature = "internals", feature = "bench-internals")))]
-    let large_cache_config_conflicts_before = 0u64;
-    // Task #362: activate the per-thread canonical/bank lookup diagnostic for the measured region
-    // only (`bench-internals` builds; no-op elsewhere — counters stay 0). Snapshot taken strictly
-    // AFTER the timer below is stopped.
-    #[cfg(feature = "bench-internals")]
-    {
-        sefer_alloc::alloc_core::AllocCore::dbg_lookup_diag_reset();
-        sefer_alloc::alloc_core::AllocCore::dbg_lookup_diag_enable();
-        // Task #362: the FLUSH-specific lookup window also starts from zero here — BEFORE the timer.
-        sefer_alloc::alloc_core::AllocCore::dbg_flush_lookup_reset();
+    p448_no_flush::begin(&a[1], arm, scale);
+    let p448_on = p448_no_flush::active();
+    if p448_on && p496_route_diag::active() {
+        thp_die("P448 and P496 diagnostic modes are mutually exclusive");
     }
-    // Task #366: passive process-wide counter window — see realloc_diag.rs.
-    let realloc_counters_pre = realloc_diag::counters_now();
-    // Task #388: carve-first counter snapshot BEFORE the timer (as above; oracle: `sefer_carve1`).
-    let carve_first_pre = carve_first_diag::counters_now();
-    // Task #371: passive slow-path counter snapshot just before the timer (zero for mi/sys).
-    let slow_path_pre = slow_path_diag::begin(arm);
-    // P404: tail-diagnostic baseline (D3 minflt + D6 host THP begin) taken here — AFTER the
-    // pre-run snapshots above, so the baseline minflt is not charged with preparatory diagnostics —
-    // and immediately BEFORE the timer and the workload; no-op unless large_dense and
-    // G1_TAIL_DIAG=1. Mandatory Linux reads fail closed (exit 2). The returned flag is captured HERE
-    // so the post-timer sample placement needs no state access after wall_ns (no lock/minflt skew).
-    let p404_active = tail_diag::begin(&a[1]);
-    // Task #389: phase-diagnostic baseline (cumulative getrusage counters) taken here, immediately
-    // before the timer; compile-time gated by PHASE_DIAG (build-time `WJ_PHASE_DIAG`, the `WJ_THP`
-    // idiom) — clean builds contain no STATE read, lock or allocation here. When active the scenario
-    // gate applies (grow64/growmix/regrow/wild/phase; fail-closed on Linux; off Linux JSON null).
-    // The flag is captured BEFORE the timer like p404_active above.
-    let p389_active = if phase_diag::PHASE_DIAG {
-        phase_diag::begin(&a[1])
-    } else {
-        false
-    };
+    let mut r = scenarios::Rng(seed | 1);
+    let mut run = Run::new(arm);
+    #[cfg(all(
+        feature = "internals",
+        feature = "bench-internals",
+        feature = "alloc-decommit"
+    ))]
+    let mut pre_timer = pre_timer_diag::begin(&a[1], arm, &mut run, p448_on);
+    #[cfg(not(all(
+        feature = "internals",
+        feature = "bench-internals",
+        feature = "alloc-decommit"
+    )))]
+    let pre_timer = pre_timer_diag::begin(&a[1], arm, &mut run, p448_on);
+    let PreTimer {
+        run_diag,
+        diagnostics:
+            (
+                large_cache_config_conflicts_before,
+                realloc_counters_pre,
+                carve_first_pre,
+                slow_path_pre,
+                p404_active,
+                p389_active,
+                p429_pre,
+            ),
+        ..
+    } = pre_timer;
     let t = Instant::now();
     match a[1].as_str() {
         // Task #401: `grow64` routes through the free-window Callgrind marker
         // (targeted diagnostic builds only; `grow1k` below passes `false`).
         "grow64" => {
-            // P467 fix: the ID vector is created ONLY under the targeted
-            // diag runtime gate; see `p428_targeted::target_ids` (the
-            // `Option` is reborrowed via `as_mut`, never moved).
-            let mut p428_ids = p428_targeted::target_ids();
-            scenarios::grow_fixed(&mut run, 64, GIB * scale, true, p428_ids.as_mut());
+            if p448_on {
+                p448_no_flush::run_scenario(&mut run, &mut r, "grow64");
+            } else {
+                // P467 fix: ID vector created only under the targeted diag gate (see p428_targeted.rs).
+                let mut p428_ids = p428_targeted::target_ids();
+                scenarios::grow_fixed(&mut run, 64, GIB * scale, true, p428_ids.as_mut());
+            }
         }
         "grow1k" => {
             // Untargeted scenario: NO ID vector (never allocated, no pushes).
             scenarios::grow_fixed(&mut run, 1024, GIB * scale, false, None);
         }
         "growmix" => {
-            // Task #401/P428: ID-vector collection plus the targeted
-            // free-window marker; body moved verbatim (see p428_targeted.rs).
-            p428_targeted::growmix_marker(&mut run, &mut r, arm, GIB * scale);
+            if p448_on {
+                p448_no_flush::run_scenario(&mut run, &mut r, "growmix");
+            } else {
+                // Task #401/P428: ID-vector collection plus targeted free-window marker (p428_targeted.rs).
+                p428_targeted::growmix_marker(&mut run, &mut r, arm, GIB * scale);
+            }
         }
         "regrow" => {
             let half = GIB * scale / 2.0;
@@ -347,9 +322,9 @@ pub(super) fn run_main() {
                 feature = "alloc-decommit"
             ))]
             {
-                post_shrink_rss = proc_memstat::snapshot().rss / 1024;
+                pre_timer.p222.2 = proc_memstat::snapshot().rss / 1024;
                 if matches!(arm, Arm::Sefer) {
-                    partial_pool = SEFER.dbg_current_pooled_count();
+                    pre_timer.p222.3 = SEFER.dbg_current_pooled_count();
                 }
             }
             scenarios::grow_mix(&mut run, &mut r, half, &mut keep, &mut None);
@@ -393,6 +368,9 @@ pub(super) fn run_main() {
         Some(ns) => ns,
         None => t.elapsed().as_nanos(),
     };
+    // P429: close the phase accumulators and P481 delta window immediately
+    // after the timer stop (checked subtraction + readbacks, fail-closed).
+    let p429 = p429_diag::finish(&a[1], arm, p429_pre, run.take_p429());
     // Task #389: window-end phase boundary, ONLY when the phase diagnostic
     // is active — a real getrusage read immediately after the timer stop,
     // so it never enters ns_per_op. Closes the terminal `window_end`
@@ -431,9 +409,13 @@ pub(super) fn run_main() {
     // Task #388 slot repair: fail-closed requested/resolved carve-first
     // readback gate (n/a off-feature); dies BEFORE any JSON on a mismatch.
     carve_first_diag::readback_gate(arm);
-    // Task #371: slow-path counter delta over the same window plus the
-    // fail-closed activation oracle (slow_path_diag.rs).
-    let slow_delta = slow_path_diag::finish(arm, &a[1], slow_path_pre);
+    // Task #371: slow-path counter delta + fail-closed activation oracle
+    // (slow_path_diag.rs); P448 skips it (no P371 population in bounded batch).
+    let slow_delta = if p448_on {
+        None
+    } else {
+        slow_path_diag::finish(arm, &a[1], slow_path_pre)
+    };
     // Task #362: stop the diagnostic together with the timer, then take the
     // per-thread snapshot (read only after the timed run is stopped).
     #[cfg(feature = "bench-internals")]
@@ -456,13 +438,13 @@ pub(super) fn run_main() {
         feature = "alloc-decommit",
         not(feature = "numa-aware")
     ))]
-    let fresh_advice_json = thp::fresh_advice_finish(arm, _fresh_advice_pre);
+    let fresh_advice_json = thp::fresh_advice_finish(arm, pre_timer.thp.0);
     #[cfg(all(
         feature = "internals",
         feature = "alloc-decommit",
         not(feature = "numa-aware")
     ))]
-    let auto_telemetry_json = thp::auto_telemetry_finish(arm, _auto_pre);
+    let auto_telemetry_json = thp::auto_telemetry_finish(arm, pre_timer.thp.1);
     #[cfg(not(all(
         feature = "internals",
         feature = "alloc-decommit",
@@ -527,13 +509,13 @@ pub(super) fn run_main() {
         feature = "bench-internals",
         feature = "alloc-decommit"
     ))]
-    let p222_seg_reserved_delta = seg_reserved.saturating_sub(reserves_before_run);
+    let p222_seg_reserved_delta = seg_reserved.saturating_sub(pre_timer.p222.0);
     #[cfg(all(
         feature = "internals",
         feature = "bench-internals",
         feature = "alloc-decommit"
     ))]
-    let p222_seg_released_delta = seg_released.saturating_sub(releases_before_run);
+    let p222_seg_released_delta = seg_released.saturating_sub(pre_timer.p222.1);
     // Under `internals`: SeferAlloc's process-wide segment reserve / release
     // counts (the OS traffic; 0 for the other arms).
     #[cfg(feature = "internals")]
@@ -596,7 +578,7 @@ pub(super) fn run_main() {
     ))]
     let reuse_delta = SEFER
         .dbg_current_small_pool_reuses()
-        .saturating_sub(_reuse_before);
+        .saturating_sub(pre_timer.reuse_before);
     let os = thp_request_json(os, arm, pool_req, pool_res, THP_N);
     #[cfg(all(feature = "internals", feature = "bench-internals", feature = "alloc-decommit"))]
         let os = format!(
@@ -663,7 +645,7 @@ pub(super) fn run_main() {
         feature = "bench-internals"
     ))]
     let realloc_advice_attempts =
-        realloc_diag::advice_attempts(_fresh_advice_pre.map(|snap| snap[1][0]));
+        realloc_diag::advice_attempts(pre_timer.thp.0.map(|snap| snap[1][0]));
     #[cfg(not(all(
         feature = "internals",
         feature = "alloc-decommit",
@@ -687,9 +669,7 @@ pub(super) fn run_main() {
         "{os},\"slow_path_counters\":{}",
         slow_path_diag::counters_json(slow_delta)
     );
-    // P496/task #436: the separate route-outcome mode suppresses BOTH P428
-    // diagnostic fragments below, so no P428 decisive metric can read a
-    // P496 run; ordinary (mode-off) runs keep the byte-identical P428 path.
+    // P496 suppresses decisive P428 fragments; ordinary mode is unchanged.
     let p496_on = p496_route_diag::active();
     // Task #401: appended `free_interval_counters` object — ONLY the targeted
     // diagnostic builds (`WJ_PHASE_DIAG` AND `bench-internals`) for the two
@@ -697,7 +677,8 @@ pub(super) fn run_main() {
     // string. `mi` reports null for the Sefer-only counter deltas (the marker
     // itself still ran exactly once). Every untargeted scenario and every
     // clean build keeps the field absent — no new keys in clean builds.
-    let os = if !p496_on
+    let os = if !p448_on
+        && !p496_on
         && slow_path_diag::callgrind_free_gate()
         && matches!(a[1].as_str(), "grow64" | "growmix")
     {
@@ -716,7 +697,8 @@ pub(super) fn run_main() {
     // the exact allocator state the un-ablated run would have. Appended
     // keys only; every clean build keeps the field absent.
     #[cfg(feature = "bench-internals")]
-    let os = if !p496_on
+    let os = if !p448_on
+        && !p496_on
         && slow_path_diag::callgrind_free_gate()
         && matches!(a[1].as_str(), "grow64" | "growmix")
     {
@@ -724,27 +706,8 @@ pub(super) fn run_main() {
     } else {
         os
     };
-    // P496/task #436: post-timer object (validated fail-closed inside); an
-    // explicit `p496_route`:null for `mi`/`sys`, an explicit object for the
-    // observing arms, absent when the mode is off. Strict acceptance: while
-    // the mode is active the emitted JSON must carry the explicit key.
-    let p496_json = p496_route_diag::json_suffix(&a[1]);
-    if p496_on && !p496_json.starts_with(",\"p496_route\":") {
-        thp_die("P496 diagnostic active but JSON lacks the explicit p496_route key");
-    }
-    // P496: every active record additionally carries the ROOT marker
-    // `"p496_diagnostic_only":true` on ALL arms (sefer/mi/sys), so the ordinary
-    // G1 timing driver/reducer can refuse a row on the marker alone even if the
-    // `p496_route` key were ever lost or renamed.
-    let p496_json = if p496_on {
-        format!("{p496_json},\"p496_diagnostic_only\":true")
-    } else {
-        p496_json
-    };
-    if p496_on && !p496_json.ends_with(",\"p496_diagnostic_only\":true") {
-        thp_die("P496 diagnostic active but JSON lacks the explicit p496_diagnostic_only marker");
-    }
-    let os = format!("{os}{p496_json}");
+    let os = format!("{os}{}", p448_no_flush::json_suffix(&a[1], wall_ns));
+
     // Task #388 slot repair: build identity (`binary_mode`) and the
     // requested/resolved carve-first readback fields, printed for EVERY arm
     // (n/a nulls where not applicable).
@@ -828,7 +791,9 @@ pub(super) fn run_main() {
             feature = "alloc-decommit"
         ))]
         let os = format!(
-            "{os},\"p222_seg_reserved_delta\":{p222_seg_reserved_delta},\"p222_seg_released_delta\":{p222_seg_released_delta},\"p222_reuse_delta\":{reuse_delta},\"p222_pool_after_partial_shrink\":{partial_pool},\"p222_post_shrink_rss_kib\":{post_shrink_rss}"
+            "{os},\"p222_seg_reserved_delta\":{p222_seg_reserved_delta},\"p222_seg_released_delta\":{p222_seg_released_delta},\"p222_reuse_delta\":{reuse_delta},\"p222_pool_after_partial_shrink\":{},\"p222_post_shrink_rss_kib\":{}",
+        pre_timer.p222.3,
+        pre_timer.p222.2
         );
     // Append post-run diagnostic JSON, including strict large-cache config evidence.
     let os = format!("{os}{large_cache_json}");
@@ -836,6 +801,9 @@ pub(super) fn run_main() {
     // every existing row keeps byte-identical JSON). Fail-closed: an idle
     // row (`idle_wall_ns.is_some()`) with no stored record dies exit 2.
     let os = idle_diag::json_suffix(os, idle_wall_ns.is_some());
+    // P429: appended `p429_activation` / `p429_windows` (empty suffix on
+    // every non-P429 row, so those records keep byte-identical JSON).
+    let os = format!("{os}{}", p429.suffix());
     #[cfg(all(
         feature = "internals",
         feature = "bench-internals",
@@ -893,13 +861,13 @@ pub(super) fn run_main() {
         feature = "bench-internals",
         feature = "alloc-decommit"
     ))]
-    println!("RESULT p222_pool_after_partial_shrink={partial_pool}");
+    println!("RESULT p222_pool_after_partial_shrink={}", pre_timer.p222.3);
     #[cfg(all(
         feature = "internals",
         feature = "bench-internals",
         feature = "alloc-decommit"
     ))]
-    println!("RESULT p222_post_shrink_rss_kib={post_shrink_rss}");
+    println!("RESULT p222_post_shrink_rss_kib={}", pre_timer.p222.2);
     #[cfg(all(
         feature = "internals",
         feature = "bench-internals",
@@ -947,14 +915,21 @@ pub(super) fn run_main() {
     let tail_json = tail_diag::finish_json();
     // Task #389: appended phase_deltas key only (empty string = diagnostic
     // off, JSON bytes unchanged); null off Linux when explicitly enabled.
-    // Compile-time gated by PHASE_DIAG: off builds never call into the
-    // module at all. P496 active suppresses the P428 diagnostic surface
-    // (including phase_deltas), so no P428 decision can consume the row.
-    let phase_json = if phase_diag::PHASE_DIAG && !p496_on {
+    // Task #389: phase_deltas is suppressed while P448 or P496 is active.
+    let phase_json = if phase_diag::PHASE_DIAG && !p448_on && !p496_on {
         phase_diag::finish_json(p389_active)
     } else {
         String::new()
     };
+    // P496 route and root marker are emitted once by json_suffix.
+    let p496_json = p496_route_diag::json_suffix(&a[1]);
+    if p496_on
+        && (!p496_json.contains("\"p496_route\":")
+            || !p496_json.contains("\"p496_diagnostic_only\":true"))
+    {
+        thp_die("P496 diagnostic active but finished suffix lacks route key or root marker");
+    }
+    let os = format!("{os}{p496_json}");
     // P496: the route observer runs INSIDE this timer -> latency is published
     // as explicit JSON null. The ordinary (mode-off) branch preserves the
     // exact original format string so its JSON bytes stay unchanged.
