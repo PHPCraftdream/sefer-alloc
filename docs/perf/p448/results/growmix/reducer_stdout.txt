@@ -1,0 +1,155 @@
+
+P448 scenario growmix: units free_window_ns/full_round_ns = ns (nanoseconds); Ir = instruction count (never time); ratios = UNITLESS; ns = nanoseconds.
+oracle: 60 validated records; every sefer record real_flush_calls=0, diverted_calls=0, free_count=expected; mi/sys oracle=null.
+
+family sefer/mi free_window_ns (PRIMARY free-window axis; preregistered parity reference 1.10):
+  rep1: ratio = 0.568608 (numerator 3485, denominator 6129) UNITLESS
+  rep2: ratio = 0.404056 (numerator 3666, denominator 9073) UNITLESS
+  rep3: ratio = 0.913840 (numerator 5738, denominator 6279) UNITLESS
+  rep4: ratio = 0.699621 (numerator 4246, denominator 6069) UNITLESS
+  rep5: ratio = 0.365815 (numerator 3495, denominator 9554) UNITLESS
+  rep6: ratio = 0.742210 (numerator 3144, denominator 4236) UNITLESS
+  rep7: ratio = 0.785124 (numerator 3515, denominator 4477) UNITLESS
+  rep8: ratio = 0.806259 (numerator 3375, denominator 4186) UNITLESS
+  rep9: ratio = 0.783790 (numerator 3375, denominator 4306) UNITLESS
+  rep10: ratio = 0.528001 (numerator 3215, denominator 6089) UNITLESS
+  rep11: ratio = 0.728993 (numerator 3314, denominator 4546) UNITLESS
+  rep12: ratio = 0.806523 (numerator 3635, denominator 4507) UNITLESS
+  rep13: ratio = 0.510305 (numerator 3516, denominator 6890) UNITLESS
+  rep14: ratio = 0.786249 (numerator 3465, denominator 4407) UNITLESS
+  rep15: ratio = 0.917179 (numerator 3876, denominator 4226) UNITLESS
+  rep16: ratio = 0.435824 (numerator 3365, denominator 7721) UNITLESS
+  rep17: ratio = 0.511161 (numerator 3435, denominator 6720) UNITLESS
+  rep18: ratio = 0.547750 (numerator 3275, denominator 5979) UNITLESS
+  rep19: ratio = 0.747126 (numerator 3315, denominator 4437) UNITLESS
+  rep20: ratio = 0.910924 (numerator 3886, denominator 4266) UNITLESS
+  geomean of the 20 per-rep paired ratios = 0.651144
+  median of the per-rep paired ratios = 0.735601
+  two-sided Student t 95% CI on the log ratios, df=19, tcrit(0.975,19)=2.093024: [0.570240, 0.743525]
+  preregistered P448 free-window rule (sefer/mi, reference 1.1): PARITY IN THE BOUNDED NO-FLUSH WINDOW ONLY: upper 95% CI bound 0.743525 <= 1.1 — not a product win and not full-scenario parity
+
+family sefer/mi full_round_ns (same-run full-round dual axis (fill+shuffle+free); no threshold, reported beside the primary axis):
+  rep1: ratio = 0.809620 (numerator 186245, denominator 230040) UNITLESS
+  rep2: ratio = 0.819310 (numerator 203982, denominator 248968) UNITLESS
+  rep3: ratio = 1.093802 (numerator 271731, denominator 248428) UNITLESS
+  rep4: ratio = 0.764645 (numerator 216991, denominator 283780) UNITLESS
+  rep5: ratio = 0.716523 (numerator 202538, denominator 282668) UNITLESS
+  rep6: ratio = 0.812492 (numerator 188729, denominator 232284) UNITLESS
+  rep7: ratio = 0.861493 (numerator 202811, denominator 235418) UNITLESS
+  rep8: ratio = 0.895402 (numerator 205664, denominator 229689) UNITLESS
+  rep9: ratio = 0.893699 (numerator 210071, denominator 235058) UNITLESS
+  rep10: ratio = 0.749855 (numerator 186465, denominator 248668) UNITLESS
+  rep11: ratio = 0.858621 (numerator 197852, denominator 230430) UNITLESS
+  rep12: ratio = 0.821295 (numerator 190041, denominator 231392) UNITLESS
+  rep13: ratio = 0.822519 (numerator 202449, denominator 246133) UNITLESS
+  rep14: ratio = 0.773490 (numerator 189871, denominator 245473) UNITLESS
+  rep15: ratio = 0.893410 (numerator 204482, denominator 228878) UNITLESS
+  rep16: ratio = 0.739731 (numerator 190682, denominator 257772) UNITLESS
+  rep17: ratio = 0.778659 (numerator 189440, denominator 243290) UNITLESS
+  rep18: ratio = 0.967672 (numerator 222070, denominator 229489) UNITLESS
+  rep19: ratio = 0.836412 (numerator 190021, denominator 227186) UNITLESS
+  rep20: ratio = 0.779419 (numerator 204112, denominator 261877) UNITLESS
+  geomean of the 20 per-rep paired ratios = 0.830415
+  median of the per-rep paired ratios = 0.820302
+  two-sided Student t 95% CI on the log ratios, df=19, tcrit(0.975,19)=2.093024: [0.792908, 0.869697]
+
+family sefer/sys free_window_ns (descriptive, no threshold) (descriptive; no threshold):
+  rep1: ratio = 0.577082 (numerator 3485, denominator 6039) UNITLESS
+  rep2: ratio = 0.390249 (numerator 3666, denominator 9394) UNITLESS
+  rep3: ratio = 0.943905 (numerator 5738, denominator 6079) UNITLESS
+  rep4: ratio = 0.673007 (numerator 4246, denominator 6309) UNITLESS
+  rep5: ratio = 0.562893 (numerator 3495, denominator 6209) UNITLESS
+  rep6: ratio = 0.503927 (numerator 3144, denominator 6239) UNITLESS
+  rep7: ratio = 0.588975 (numerator 3515, denominator 5968) UNITLESS
+  rep8: ratio = 0.542692 (numerator 3375, denominator 6219) UNITLESS
+  rep9: ratio = 0.566370 (numerator 3375, denominator 5959) UNITLESS
+  rep10: ratio = 0.502344 (numerator 3215, denominator 6400) UNITLESS
+  rep11: ratio = 0.511420 (numerator 3314, denominator 6480) UNITLESS
+  rep12: ratio = 0.596978 (numerator 3635, denominator 6089) UNITLESS
+  rep13: ratio = 0.580294 (numerator 3516, denominator 6059) UNITLESS
+  rep14: ratio = 0.573770 (numerator 3465, denominator 6039) UNITLESS
+  rep15: ratio = 0.642893 (numerator 3876, denominator 6029) UNITLESS
+  rep16: ratio = 0.545469 (numerator 3365, denominator 6169) UNITLESS
+  rep17: ratio = 0.561366 (numerator 3435, denominator 6119) UNITLESS
+  rep18: ratio = 0.546836 (numerator 3275, denominator 5989) UNITLESS
+  rep19: ratio = 0.518779 (numerator 3315, denominator 6390) UNITLESS
+  rep20: ratio = 0.635071 (numerator 3886, denominator 6119) UNITLESS
+  geomean of the 20 per-rep paired ratios = 0.570428
+  median of the per-rep paired ratios = 0.564631
+  two-sided Student t 95% CI on the log ratios, df=19, tcrit(0.975,19)=2.093024: [0.528177, 0.616057]
+
+family sefer/sys full_round_ns (descriptive, no threshold) (descriptive; no threshold):
+  rep1: ratio = 1.161512 (numerator 186245, denominator 160347) UNITLESS
+  rep2: ratio = 0.880436 (numerator 203982, denominator 231683) UNITLESS
+  rep3: ratio = 1.705824 (numerator 271731, denominator 159296) UNITLESS
+  rep4: ratio = 1.187034 (numerator 216991, denominator 182801) UNITLESS
+  rep5: ratio = 1.158764 (numerator 202538, denominator 174788) UNITLESS
+  rep6: ratio = 0.983507 (numerator 188729, denominator 191894) UNITLESS
+  rep7: ratio = 1.230769 (numerator 202811, denominator 164784) UNITLESS
+  rep8: ratio = 1.223106 (numerator 205664, denominator 168149) UNITLESS
+  rep9: ratio = 1.291473 (numerator 210071, denominator 162660) UNITLESS
+  rep10: ratio = 1.055436 (numerator 186465, denominator 176671) UNITLESS
+  rep11: ratio = 1.126207 (numerator 197852, denominator 175680) UNITLESS
+  rep12: ratio = 1.156650 (numerator 190041, denominator 164303) UNITLESS
+  rep13: ratio = 1.240565 (numerator 202449, denominator 163191) UNITLESS
+  rep14: ratio = 1.166212 (numerator 189871, denominator 162810) UNITLESS
+  rep15: ratio = 1.227331 (numerator 204482, denominator 166607) UNITLESS
+  rep16: ratio = 1.171042 (numerator 190682, denominator 162831) UNITLESS
+  rep17: ratio = 1.172212 (numerator 189440, denominator 161609) UNITLESS
+  rep18: ratio = 1.352164 (numerator 222070, denominator 164233) UNITLESS
+  rep19: ratio = 1.142880 (numerator 190021, denominator 166265) UNITLESS
+  rep20: ratio = 1.250211 (numerator 204112, denominator 163262) UNITLESS
+  geomean of the 20 per-rep paired ratios = 1.184789
+  median of the per-rep paired ratios = 1.171627
+  two-sided Student t 95% CI on the log ratios, df=19, tcrit(0.975,19)=2.093024: [1.116201, 1.257592]
+
+family mi/sys free_window_ns (descriptive, no threshold) (descriptive; no threshold):
+  rep1: ratio = 1.014903 (numerator 6129, denominator 6039) UNITLESS
+  rep2: ratio = 0.965829 (numerator 9073, denominator 9394) UNITLESS
+  rep3: ratio = 1.032900 (numerator 6279, denominator 6079) UNITLESS
+  rep4: ratio = 0.961959 (numerator 6069, denominator 6309) UNITLESS
+  rep5: ratio = 1.538734 (numerator 9554, denominator 6209) UNITLESS
+  rep6: ratio = 0.678955 (numerator 4236, denominator 6239) UNITLESS
+  rep7: ratio = 0.750168 (numerator 4477, denominator 5968) UNITLESS
+  rep8: ratio = 0.673099 (numerator 4186, denominator 6219) UNITLESS
+  rep9: ratio = 0.722604 (numerator 4306, denominator 5959) UNITLESS
+  rep10: ratio = 0.951406 (numerator 6089, denominator 6400) UNITLESS
+  rep11: ratio = 0.701543 (numerator 4546, denominator 6480) UNITLESS
+  rep12: ratio = 0.740187 (numerator 4507, denominator 6089) UNITLESS
+  rep13: ratio = 1.137151 (numerator 6890, denominator 6059) UNITLESS
+  rep14: ratio = 0.729757 (numerator 4407, denominator 6039) UNITLESS
+  rep15: ratio = 0.700945 (numerator 4226, denominator 6029) UNITLESS
+  rep16: ratio = 1.251580 (numerator 7721, denominator 6169) UNITLESS
+  rep17: ratio = 1.098219 (numerator 6720, denominator 6119) UNITLESS
+  rep18: ratio = 0.998330 (numerator 5979, denominator 5989) UNITLESS
+  rep19: ratio = 0.694366 (numerator 4437, denominator 6390) UNITLESS
+  rep20: ratio = 0.697173 (numerator 4266, denominator 6119) UNITLESS
+  geomean of the 20 per-rep paired ratios = 0.876040
+  median of the per-rep paired ratios = 0.850787
+  two-sided Student t 95% CI on the log ratios, df=19, tcrit(0.975,19)=2.093024: [0.782054, 0.981321]
+
+family mi/sys full_round_ns (descriptive, no threshold) (descriptive; no threshold):
+  rep1: ratio = 1.434639 (numerator 230040, denominator 160347) UNITLESS
+  rep2: ratio = 1.074606 (numerator 248968, denominator 231683) UNITLESS
+  rep3: ratio = 1.559537 (numerator 248428, denominator 159296) UNITLESS
+  rep4: ratio = 1.552399 (numerator 283780, denominator 182801) UNITLESS
+  rep5: ratio = 1.617205 (numerator 282668, denominator 174788) UNITLESS
+  rep6: ratio = 1.210481 (numerator 232284, denominator 191894) UNITLESS
+  rep7: ratio = 1.428646 (numerator 235418, denominator 164784) UNITLESS
+  rep8: ratio = 1.365985 (numerator 229689, denominator 168149) UNITLESS
+  rep9: ratio = 1.445088 (numerator 235058, denominator 162660) UNITLESS
+  rep10: ratio = 1.407520 (numerator 248668, denominator 176671) UNITLESS
+  rep11: ratio = 1.311646 (numerator 230430, denominator 175680) UNITLESS
+  rep12: ratio = 1.408325 (numerator 231392, denominator 164303) UNITLESS
+  rep13: ratio = 1.508251 (numerator 246133, denominator 163191) UNITLESS
+  rep14: ratio = 1.507727 (numerator 245473, denominator 162810) UNITLESS
+  rep15: ratio = 1.373760 (numerator 228878, denominator 166607) UNITLESS
+  rep16: ratio = 1.583065 (numerator 257772, denominator 162831) UNITLESS
+  rep17: ratio = 1.505424 (numerator 243290, denominator 161609) UNITLESS
+  rep18: ratio = 1.397338 (numerator 229489, denominator 164233) UNITLESS
+  rep19: ratio = 1.366409 (numerator 227186, denominator 166265) UNITLESS
+  rep20: ratio = 1.604029 (numerator 261877, denominator 163262) UNITLESS
+  geomean of the 20 per-rep paired ratios = 1.426742
+  median of the per-rep paired ratios = 1.431642
+  two-sided Student t 95% CI on the log ratios, df=19, tcrit(0.975,19)=2.093024: [1.362369, 1.494157]
+  tcrit(0.975, 19) = 2.093024 (computed from scratch by p427_slot_tools)

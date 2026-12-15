@@ -143,7 +143,11 @@ unexpected_cfgs = { level = "warn", check-cfg = ['cfg(loom)', 'cfg(kani)', 'cfg(
     # `examples/rp2_owner_phase_judge.rs` (set via
     # `RUSTFLAGS="--cfg rp2_mimalloc"` for the mimalloc binary; default build
     # is the SeferAlloc arm). See that file's module doc.
-    'cfg(rp2_mimalloc)', 'cfg(sefer_ghost)'] }
+    'cfg(rp2_mimalloc)', 'cfg(sefer_ghost)',
+    # P504 (task #444): the compact prefix is a real Cargo feature
+    # (`compact-segment-prefix`), so it needs no check-cfg entry. `cfg(miri)`
+    # is listed because the effective-layout predicate consults it.
+    'cfg(miri)'] }
 
 [lints]
 # Inherit the workspace-shared lint table above ([workspace.lints.rust]).
@@ -201,6 +205,18 @@ pinning = ["experimental", "sefer-concurrent?/pinning"]
 # on; `unsafe` outside those modules stays a hard error. Requires `std` (the OS
 # syscalls are std-gated). See `docs/ALLOC_PLAN.md` §5 P8 and §6.
 alloc-core = ["std", "dep:sefer-policy", "dep:sefer-segment", "sefer-segment?/alloc-core", "dep:sefer-alloc-core", "sefer-alloc-core?/alloc-core", "dep:aligned-vmem", "aligned-vmem/lazy-commit", "dep:once-ptr-cell", "dep:size-classes", "dep:sefer-platform", "sefer-registry?/alloc-core"]
+# P504 (task #444): opt-in COMPACT small-segment prefix. OFF BY DEFAULT and
+# NOT part of `production`. When EFFECTIVE, the ordinary Small segment omits
+# the per-granule owner StateByte region (256 KiB) and the payload starts at the
+# page/header/table minimum (8 KiB) instead of 264 KiB. The feature is an
+# effective-layout gate, not a build error: `misuse-checks`, `hardened`, debug
+# assertions, Miri and Kani all write/read the removed region (or model its
+# geometry), so in those configurations the feature is accepted but the
+# original full StateByte layout stays selected. `cargo --all-features` and
+# `cargo hack --feature-powerset` therefore compile; the ACTUAL compact layout
+# requires `--release` with none of those exclusions, e.g.
+# `--features "production internals,compact-segment-prefix" --release`.
+compact-segment-prefix = ["alloc-core", "sefer-segment?/compact-segment-prefix", "sefer-alloc-core?/compact-segment-prefix", "sefer-registry?/compact-segment-prefix"]
 # Cross-thread terminal publication and owner stamping. Global heaps consume
 # authoritative per-segment sidecar bits and maintain ownerless heaps through
 # the maintenance service. Requires alloc-core; implied by alloc-global.
@@ -1343,6 +1359,11 @@ required-features = ["alloc-global"]
 
 # Phase 11: minimal example installing `SeferAlloc` as the `#[global_allocator]`.
 # Gated so the default build does not try to compile it without the feature.
+[[example]]
+name = "p451_sharded_region_recovery"
+path = "examples/p451_sharded_region_recovery/main.rs"
+required-features = ["experimental", "internals"]
+
 [[example]]
 name = "global_allocator"
 required-features = ["alloc-global"]
@@ -3120,6 +3141,24 @@ required-features = ["carve-first", "bench-internals"]
 name = "p419_carve_outer_rescue_retry"
 path = "tests/p419_carve_outer_rescue_retry.rs"
 required-features = ["carve-first", "internals", "bench-internals", "lazy-commit-fault-injection"]
+
+# P504 (task #444): the opt-in compact small-segment prefix. The ACTUAL compact
+# layout is selected only by the real Cargo feature `compact-segment-prefix`
+# (OFF by default, not in `production`) AND a build with no StateByte-reading
+# configuration (release in CI). The ON file's crate cfg encodes that effective
+# predicate; the OFF file also compiles when the feature is requested in an
+# incompatible debug/checks configuration, where it asserts the fallback full
+# StateByte layout. Both are run by the dedicated
+# `check-`/`test-p504-compact-prefix-*` rows in `scripts/check-matrix.mjs`.
+[[test]]
+name = "p504_compact_prefix_on"
+path = "tests/p504_compact_prefix_on.rs"
+required-features = ["production", "internals", "bench-internals", "compact-segment-prefix", "small-segment-lazy-commit"]
+
+[[test]]
+name = "p504_compact_prefix_off"
+path = "tests/p504_compact_prefix_off.rs"
+required-features = ["production", "internals", "bench-internals"]
 
 [[test]]
 name = "p419_carve_result_contract"

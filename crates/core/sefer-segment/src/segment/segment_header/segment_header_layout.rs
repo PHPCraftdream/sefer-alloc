@@ -28,12 +28,18 @@ impl Layout {
     /// record. This offset is the former `alloc_bitmap_off()`: the two dead
     /// bitmaps (`AllocBitmap`/`MagazineBitmap`, removed with B4) are gone and
     /// the state-byte footprint occupies their slot in the geometry.
+    ///
+    /// P504: under `compact-segment-prefix` this is still the region's (now
+    /// zero-length) start at 5512, i.e. the end of the two bin-table
+    /// footprints; nothing occupies it and the payload starts at the next
+    /// page boundary (8 KiB).
     #[doc(hidden)]
     pub const fn state_byte_off() -> usize {
         align_up_const(Self::bin_table_off() + BinTable::FOOTPRINT * 2, 8)
     }
     /// End of mandatory owner-only small metadata. The per-granule STATE BYTE
-    /// region ends here (B4 variant (в)).
+    /// region ends here (B4 variant (в); zero-length under P504's compact
+    /// prefix).
     const fn owner_metadata_end() -> usize {
         Self::state_byte_off()
             + crate::alloc_core::segment::bitmap::state_byte::StateByte::FOOTPRINT
@@ -44,6 +50,16 @@ impl Layout {
     /// Owner metadata contains the header, page map, bins and the per-granule
     /// state-byte region. Remote ingress is an independently allocated sidecar,
     /// never in this window.
+    ///
+    /// P504 (task #444): when `compact-segment-prefix` is EFFECTIVE the
+    /// state-byte region is ABSENT (`StateByte::FOOTPRINT == 0`), so this
+    /// returns the safe page/header/table minimum — `align_up(4096 + 1024 +
+    /// 2 * 196, 4096)` = **8 KiB** — instead of the default 264 KiB. The
+    /// primordial registry (which starts at this offset) moves down with it;
+    /// the header, page map and both bin tables keep their offsets. Effective
+    /// means the feature is present AND `misuse-checks`, `hardened`, debug
+    /// assertions, Miri and Kani are absent; those configurations keep this
+    /// default 264 KiB layout. The actual compact layout is release-only.
     ///
     /// R8-6 (task #219): this is the **TIGHT** payload/metadata boundary —
     /// aligned only to `PAGE` (4 KiB), matching every other offset in this

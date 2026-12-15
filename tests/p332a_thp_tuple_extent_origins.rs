@@ -1,7 +1,11 @@
 //! Task #332 stage A chunk 1: `ThpExtent` / `ThpOrigins` policy types —
 //! tuple default exact packed word, codec round-trips, config setter
 //! resolution. No alloc-path behaviour (later chunks); pure policy surface.
-#![cfg(all(feature = "alloc-core", feature = "alloc-decommit"))]
+#![cfg(all(
+    feature = "alloc-core",
+    feature = "alloc-decommit",
+    feature = "internals"
+))]
 
 use sefer_alloc::alloc_core::policy::large_thp_runtime::ThpTuple;
 use sefer_alloc::{

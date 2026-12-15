@@ -19,6 +19,27 @@ pub const fn align_up_const(n: usize, a: usize) -> usize {
 // free-list node.
 const _: () = assert!(Layout::primordial_meta_end() + PAGE <= crate::alloc_core::os::SEGMENT);
 const _: () = assert!(Layout::small_meta_end() + PAGE <= crate::alloc_core::os::SEGMENT);
+// P504 (task #444): pin BOTH sides of the opt-in compact-prefix switch from
+// the single source `StateByte::FOOTPRINT` (no duplicated feature cfg).
+// Default: the state-byte region is exactly `SEGMENT / MIN_BLOCK` bytes and
+// the payload starts at 264 KiB. Compact: `FOOTPRINT == 0`, and the small
+// payload starts at the safe page/header/table minimum,
+// `align_up_const(PAGE + PageMap::FOOTPRINT + 2 * BinTable::FOOTPRINT, PAGE)`
+// = 2 pages = 8 KiB (4096 + 1024 + 392 = 5512 -> 8192). A future
+// header/page-map/bin-table growth fails HERE at compile time rather than
+// silently moving the compact payload start.
+const _: () = {
+    let footprint = crate::alloc_core::state_byte::StateByte::FOOTPRINT;
+    let payload_start = Layout::small_meta_end();
+    assert!(payload_start == align_up_const(Layout::state_byte_off() + footprint, PAGE));
+    assert!((footprint == 0) == (payload_start == 2 * PAGE));
+    if footprint == 0 {
+        assert!(payload_start == 2 * PAGE);
+    } else {
+        assert!(footprint == crate::alloc_core::os::SEGMENT / MIN_BLOCK);
+        assert!(payload_start == 264 * 1024);
+    }
+};
 const _: () = assert!(Layout::primordial_active_kind_off().is_multiple_of(8));
 const _: () =
     assert!(Layout::primordial_active_kind_off() >= Layout::primordial_free_top_off() + 4);

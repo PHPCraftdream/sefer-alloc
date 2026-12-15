@@ -276,6 +276,12 @@ compile_error!(
      \"Target support\"."
 );
 
+// P504 (task #444): `compact-segment-prefix` is an EFFECTIVE-layout gate,
+// not a build error. In incompatible configurations (`misuse-checks`,
+// `hardened`, debug assertions, Miri, Kani) the feature is accepted but the
+// original full StateByte layout stays selected; compact geometry is used
+// only when the feature AND none of those exclusions are present.
+
 // Phase 1: typed handle store, extracted to `sefer-region`. Re-exported here
 // for backward compatibility — existing users of `sefer_alloc::{Region, Handle,
 // SyncRegion}` continue to work unchanged. New consumers who want ONLY the

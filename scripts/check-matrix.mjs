@@ -790,6 +790,64 @@ export const PER_PR_ROWS = [
       'through the cold chain, first-config-wins conflict absorption. ' +
       'Features = the file crate-level cfg: carve-first + bench-internals.',
   },
+  // P504 (task #444): the opt-in compact small-segment prefix is the real
+  // Cargo feature `compact-segment-prefix` (OFF by default, NOT in
+  // `production`). The feature is an EFFECTIVE-layout gate: in
+  // `misuse-checks`/`hardened`/debug-assertion/Miri/Kani configurations the
+  // feature is accepted but the original full StateByte layout is selected.
+  // The actual compact rows therefore MUST use `--release`; the extra
+  // `--fallback` row proves the feature-on debug configuration compiles and
+  // still reports the original geometry. The `--off` row is the ordinary
+  // feature-absent control.
+  {
+    id: 'test-p504-compact-prefix-off',
+    kind: 'test',
+    features: 'production internals bench-internals',
+    target: { flag: '--test', name: 'p504_compact_prefix_off' },
+    note:
+      'P504 (task #444) CONTROL/FALLBACK: tests/p504_compact_prefix_off.rs ' +
+      'pins the unchanged 264 KiB payload start and present StateByte record ' +
+      'both without the feature and with it requested in an incompatible ' +
+      'debug/checks profile. Normal debug profile, no RUSTFLAGS.',
+  },
+  {
+    id: 'check-p504-compact-prefix-fallback',
+    kind: 'check',
+    features: 'production internals bench-internals compact-segment-prefix',
+    target: { flag: '--test', name: 'p504_compact_prefix_off' },
+    note:
+      'P504 (task #444) FALLBACK compile gate: the Cargo feature is requested ' +
+      'in the normal debug profile (debug_assertions present), so the effective ' +
+      'layout must remain the original 264 KiB StateByte layout. The off test ' +
+      'recognizes that fallback and asserts the original start/record.',
+  },
+  {
+    id: 'check-p504-compact-prefix-on',
+    kind: 'check',
+    features: 'production internals bench-internals compact-segment-prefix small-segment-lazy-commit',
+    target: { flag: '--test', name: 'p504_compact_prefix_on' },
+    extraArgs: ['--release'],
+    note:
+      'P504 (task #444) TARGET compile gate: the ACTUAL compact layout exists ' +
+      'only with the Cargo feature `compact-segment-prefix` AND a release ' +
+      'profile with no StateByte-reading configuration. This row type-checks ' +
+      'the lib plus the target test file under exactly that combination.',
+  },
+  {
+    id: 'test-p504-compact-prefix-on',
+    kind: 'test',
+    features: 'production internals bench-internals compact-segment-prefix small-segment-lazy-commit',
+    target: { flag: '--test', name: 'p504_compact_prefix_on' },
+    extraArgs: ['--release'],
+    note:
+      'P504 (task #444) TARGET: tests/p504_compact_prefix_on.rs pins the 8 KiB ' +
+      'payload start, the no-StateByte-record diagnostics answers, mixed-class ' +
+      'alloc/free/reuse and the exact retain-decommit segment being recommitted, ' +
+      'reissued and writable at both ends of a 64 B block. Release + ' +
+      '`small-segment-lazy-commit` retains the initial committed chunk; the ' +
+      'lifecycle sentinel detects the counterfactual old unconditional clear. ' +
+      'It does not claim survival for decommitted pages.',
+  },
 ];
 
 // Task structure-limit split: the argv-building helpers (`ALL_FEATURES_SENTINEL`,
