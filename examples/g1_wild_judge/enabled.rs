@@ -1,5 +1,8 @@
 use std::time::Instant;
 
+#[path = "p455_touch_diag.rs"]
+mod p455_touch_diag;
+
 // P316 `sefer_thp2` / `sefer_thp4`, G1 `sefer_rm1` / `sefer_rm4` (see thp.rs)
 // and the task-#410 `sefer_rmmin1` arm: compiled ONLY under `all(internals,
 // alloc-decommit, not(numa-aware))` — the exact availability conjunction of `dbg_resolved_thp_tuple`
@@ -214,13 +217,22 @@ pub(super) fn run_main() {
         "usage: g1_wild_judge <scenario> <sefer|sefer_pool|sefer_cache512m|sefer_cache1g|sefer_cache2g|sefer_carve0|sefer_carve1|sefer_idle1|sefer_cache1g_idle1|sefer_cache2g_idle1|mi|sys> <seed> [scale]"
     );
     let arm = arm::select_arm(&a[2]);
+    // Parse scale once, before diagnostic startup (an invalid scale still fails before `Run::new`).
+    let scale: f64 = a.get(4).map_or(1.0, |s| s.parse().expect("scale"));
+    // P463 preflight: fail closed before the P429/P461/P422/THP/P448 startup and Run allocations.
+    p455_touch_diag::begin(
+        &a[1],
+        a.get(4).map(String::as_str),
+        scale,
+        p429_diag::active(&a[1]),
+    );
     // P504: path-activation oracle (exit 2 on mismatch) before workload allocation.
     let compact_activation = compact_prefix_diag::activate();
-    // P429 instrumentation guard must precede Run::new and the timer.
+    // P429: exit 2 BEFORE `Run::new`/the timer when an active P429 row carries `WJ_PROF`/`WJ_SPLIT`
+    // (per-op timers inside the measured windows); non-P429 rows are untouched (p429_diag.rs).
     p429_diag::guard_instrumentation(&a[1]);
-    // P461 (task #410): resolve the process-once flush-ablation decision at startup,
-    // strictly before the first workload allocation.
-
+    // P461 (task #410): resolve the process-once `WJ_FLUSH_ABLATE` decision at startup, before the
+    // first workload allocation (invalid = exit 2; absent/0 = real flush route, 1 = diverted route).
     #[cfg(feature = "bench-internals")]
     if slow_path_diag::callgrind_free_gate() {
         slow_path_diag::flush_ablate_startup();
@@ -241,7 +253,6 @@ pub(super) fn run_main() {
     ))]
     let thp_baseline = thp::baseline();
     let seed: u64 = a[3].parse().expect("seed");
-    let scale: f64 = a.get(4).map_or(1.0, |s| s.parse().expect("scale"));
     assert!(
         scale > 0.0 && scale <= 2.0,
         "scale {scale} outside (0, 2]: the machine is shared"
@@ -279,6 +290,11 @@ pub(super) fn run_main() {
             ),
         ..
     } = pre_timer;
+    // P463: phase baseline snapshot immediately BEFORE the main wall timer
+    // (outside the timed region); P463 preflight excluded active P429.
+    if p455_touch_diag::is_active() {
+        p455_touch_diag::boundary("timer_start");
+    }
     let t = Instant::now();
     match a[1].as_str() {
         // Task #401: `grow64` routes through the free-window Callgrind marker
@@ -376,6 +392,7 @@ pub(super) fn run_main() {
         Some(ns) => ns,
         None => t.elapsed().as_nanos(),
     };
+    let p455_phase_json = p455_touch_diag::finish();
     // P429: close the phase accumulators and P481 delta window immediately
     // after the timer stop (checked subtraction + readbacks, fail-closed).
     let p429 = p429_diag::finish(&a[1], arm, p429_pre, run.take_p429());
@@ -944,32 +961,25 @@ pub(super) fn run_main() {
         thp_die("P496 diagnostic active but finished suffix lacks route key or root marker");
     }
     let os = format!("{os}{p496_json}");
-    // P496: the route observer runs INSIDE this timer -> latency is published
-    // as explicit JSON null. The ordinary (mode-off) branch preserves the
-    // exact original format string so its JSON bytes stay unchanged.
-    if p496_on {
-        println!(
-            "{{\"scenario\":\"{}\",\"arm\":\"{}\",\"seed\":{seed},\"scale\":{scale},\"ops\":{},\"ns_per_op\":null,\"peak_rss\":{},\"end_rss\":{},\"checksum\":{},\"smaps_errors\":{},\"sampling_ns\":{sampling_in_timer_ns},\"ns_per_op_raw\":null{os}{tail_json}{phase_json}}}",
-            a[1],
-            a[2],
-            run.ops,
-            peak_rss_json,
-            m.rss,
-            run.sum,
-            run.smaps_errors
-        );
+    // P496: the route observer runs inside this timer, so latency is JSON null (P463 is exclusive).
+    let (ns_json, ns_raw_json) = if p496_on {
+        if !p455_phase_json.is_empty() {
+            thp_die("P463 and P496 diagnostic modes are mutually exclusive");
+        }
+        ("null".to_string(), "null".to_string())
     } else {
-        println!(
-            "{{\"scenario\":\"{}\",\"arm\":\"{}\",\"seed\":{seed},\"scale\":{scale},\"ops\":{},\"ns_per_op\":{ns:.3},\"peak_rss\":{},\"end_rss\":{},\"checksum\":{},\"smaps_errors\":{},\"sampling_ns\":{sampling_in_timer_ns},\"ns_per_op_raw\":{ns_raw:.3}{os}{tail_json}{phase_json}}}",
-            a[1],
-            a[2],
-            run.ops,
-            peak_rss_json,
-            m.rss,
-            run.sum,
-            run.smaps_errors
-        );
-    }
+        (format!("{ns:.3}"), format!("{ns_raw:.3}"))
+    };
+    println!(
+        "{{\"scenario\":\"{}\",\"arm\":\"{}\",\"seed\":{seed},\"scale\":{scale},\"ops\":{},\"ns_per_op\":{ns_json},\"peak_rss\":{},\"end_rss\":{},\"checksum\":{},\"smaps_errors\":{},\"sampling_ns\":{sampling_in_timer_ns},\"ns_per_op_raw\":{ns_raw_json}{os}{tail_json}{phase_json}{p455_phase_json}}}",
+        a[1],
+        a[2],
+        run.ops,
+        peak_rss_json,
+        m.rss,
+        run.sum,
+        run.smaps_errors
+    );
     // P316: flush the best sampled smaps snapshot (timer already stopped);
     // no-op unless `G1_SMAPS_SNAPSHOT=1` (driver sets it on repetition 1 only).
     smaps::write_out();

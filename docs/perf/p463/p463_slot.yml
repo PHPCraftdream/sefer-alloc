@@ -1,0 +1,91 @@
+name: p463-large-dense-touch-diagnostic
+# Docs-only manual slot template; deliberately not registered or dispatched.
+on:
+  workflow_dispatch:
+    inputs:
+      runner:
+        description: Linux runner label
+        required: true
+        type: string
+jobs:
+  touch-diagnostic:
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Build opt-in judge
+        run: |
+          set -eu
+          mkdir -p p463-out
+          export CARGO_TARGET_DIR="$RUNNER_TEMP/p463-target"
+          G1_TOUCH_DIAG=1 cargo build --release --example g1_wild_judge --features "production internals"
+          cp "$CARGO_TARGET_DIR/release/examples/g1_wild_judge" p463-out/judge
+      - name: Record tools and run calibration controls
+        run: |
+          set +e
+          mkdir -p p463-out
+          printf 'perf=%s\nstrace=%s\n' "$(command -v perf || true)" "$(command -v strace || true)" > p463-out/tool-availability.txt
+          if command -v strace >/dev/null 2>&1; then
+            strace -V > p463-out/strace-version.stdout 2> p463-out/strace-version.stderr
+            printf 'availability=available\nloss_counters=unavailable; no completeness claim\n' > p463-out/trace-status.txt
+          else
+            printf 'availability=unavailable\nreason=strace-not-installed\nloss_counters=unavailable; reducers reject\n' > p463-out/trace-status.txt
+          fi
+          if command -v strace >/dev/null 2>&1; then
+            strace -f -qq -e trace=mmap,munmap,madvise,mprotect -o p463-out/calibration.syscalls.stdout python3 -B -I docs/perf/p463/p463_calibrate.py > p463-out/calibration.json 2> p463-out/calibration.syscalls.stderr
+          else
+            python3 -B -I docs/perf/p463/p463_calibrate.py > p463-out/calibration.json 2> p463-out/calibration.stderr
+          fi
+          printf '%s\n' "$?" > p463-out/calibration.status
+          for rep in $(seq 1 10); do
+            for arm in sefer mi; do
+              name="large_dense_${arm}_rep${rep}"
+              if command -v strace >/dev/null 2>&1; then
+                if command -v perf >/dev/null 2>&1; then
+                  G1_TOUCH_DIAG=1 strace -f -qq -e trace=mmap,munmap,madvise,mprotect -o "p463-out/${name}.syscalls.stdout" -- perf stat -x, -e page-faults,minor-faults,major-faults -o "p463-out/${name}.perf.csv" -- p463-out/judge large_dense "$arm" 1 1 >"p463-out/${name}.stdout" 2>"p463-out/${name}.syscalls.stderr"
+                else
+                  G1_TOUCH_DIAG=1 strace -f -qq -e trace=mmap,munmap,madvise,mprotect -o "p463-out/${name}.syscalls.stdout" p463-out/judge large_dense "$arm" 1 1 >"p463-out/${name}.stdout" 2>"p463-out/${name}.syscalls.stderr"
+                fi
+              else
+                printf 'unavailable\n' > "p463-out/${name}.strace-status"
+                if command -v perf >/dev/null 2>&1; then
+                  G1_TOUCH_DIAG=1 perf stat -x, -e page-faults,minor-faults,major-faults -o "p463-out/${name}.perf.csv" -- p463-out/judge large_dense "$arm" 1 1 >"p463-out/${name}.stdout" 2>"p463-out/${name}.stderr"
+                else
+                  G1_TOUCH_DIAG=1 p463-out/judge large_dense "$arm" 1 1 >"p463-out/${name}.stdout" 2>"p463-out/${name}.stderr"
+                fi
+              fi
+              status=$?
+              printf '%s\n' "$status" > "p463-out/${name}.perf-attempt.status"
+              if [ "$status" -ne 0 ] && command -v perf >/dev/null 2>&1; then
+                # perf may refuse to open counters: rerun once without it so phase evidence is still collected.
+                rm -f "p463-out/${name}.perf.csv"
+                if command -v strace >/dev/null 2>&1; then
+                  G1_TOUCH_DIAG=1 strace -f -qq -e trace=mmap,munmap,madvise,mprotect -o "p463-out/${name}.syscalls.stdout" p463-out/judge large_dense "$arm" 1 1 >"p463-out/${name}.stdout" 2>"p463-out/${name}.syscalls.stderr"
+                else
+                  G1_TOUCH_DIAG=1 p463-out/judge large_dense "$arm" 1 1 >"p463-out/${name}.stdout" 2>"p463-out/${name}.stderr"
+                fi
+                status=$?
+              fi
+              printf '%s\n' "$status" > "p463-out/${name}.status"
+              printf '%s\n' "$status" > "p463-out/${name}.syscalls.status"
+              # Never imply syscall journal completeness or zero loss.
+              printf 'loss_count=unavailable\nloss_unknown=true\n' > "p463-out/${name}.loss"
+            done
+          done
+      - name: Collect normalized records
+        if: always()
+        run: python -B -I docs/perf/p463/p463_slot_tools.py collect p463-out
+      - name: Report phase evidence
+        if: always()
+        run: python -B -I docs/perf/p463/p463_slot_tools.py reduce p463-out/records.jsonl
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: p463-touchdiag-${{ github.run_id }}-${{ github.run_attempt }}
+          path: p463-out/
+          if-no-files-found: warn
+          retention-days: 30
+      - name: Self-test reducer
+        if: always()
+        run: python -B -I docs/perf/p463/p463_slot_tools.py --selftest
