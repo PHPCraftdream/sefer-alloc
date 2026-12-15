@@ -1,0 +1,17 @@
+P470 archive manifest (GitHub Actions run 49464417575; checkout a47cdfcec2bb29f7d888015c78455c161d23f330)
+
+Files and SHA-256 (byte lengths are exact):
+- summary.csv: 617 bytes; c2b0006f7037deeef6b3678be5cf71ccdf1a6040c0f822eff0b5c4cba9f2c6f4
+- table.md: 829 bytes; 36ffa7140f760ec6210464e1cee12f9725683afcb58b66a9d22a4df264a05e36
+- raw.jsonl.gz: 9,883 bytes; 59f8486e653abde901b6a8abcb1fd454f3f236776fc899a61a128a0d615a8a3f
+- source raw.jsonl (uncompressed; not stored in git): 325,037 bytes; 6419e674b06686653ff1fbebebdd379b3cf91f67d21edda675a7442d4ff05fca
+
+Size-policy tier: source raw is 325,037 bytes (200 KiB–2 MiB). Under CLAUDE.md it is gzipped and retained; uncompressed raw is intentionally not committed. The required production outputs summary.csv and table.md are preserved alongside the compressed raw.
+
+Reproduction/archive commands (run from repository root; obtain the named run artifact's raw.jsonl as input, without running it):
+  node --input-type=module -e "import fs from 'node:fs';import zlib from 'node:zlib';const raw=fs.readFileSync('INPUT_ARTIFACT/raw.jsonl');fs.writeFileSync('docs/perf/p470/raw.jsonl.gz',zlib.gzipSync(raw,{level:9,mtime:0}));"
+  node docs/perf/p470/p470_standing_digest.mjs --selftest
+  node docs/perf/p470/p470_standing_digest.mjs --print
+  node docs/perf/p470/p470_standing_digest.mjs --check-report docs/perf/P470_G1_STANDING_20261215.md
+
+The gzip command is deterministic with the recorded Node zlib options. SHA-256 covers bytes of each named file, not the Actions zip container.
