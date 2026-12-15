@@ -1,0 +1,75 @@
+name: p590-production-callgrind-profile-slot
+
+# P590 manual profiling slot template (measurement only, Linux x86_64).
+# Builds the G1 judge ONCE with `--features production` (no bench-internals,
+# no diagnostic counters) and line-table debug info, then records whole-run
+# Callgrind profiles of grow64 / growmix / regrow for the sefer and mi arms.
+# Line-table debug info adds DWARF sections only; it is not a codegen knob.
+# Activation: copy onto `.github/workflows/g1-leafpool-paired.yml` of a
+# throwaway/working branch, push, collect, then revert the activation commit.
+# Never merge the activation into main.
+on:
+  workflow_dispatch:
+  push:
+    branches: [claude/admiring-einstein-mgkmza]
+    paths: ['.github/workflows/g1-leafpool-paired.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  p590:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Install valgrind
+        run: sudo apt-get update && sudo apt-get install -y valgrind
+      - name: Provenance and production build
+        shell: bash
+        env:
+          CARGO_PROFILE_RELEASE_DEBUG: line-tables-only
+        run: |
+          set -euo pipefail
+          test -z "$(git status --porcelain)" || { echo 'dirty checkout' >&2; exit 2; }
+          if env | cut -d= -f1 | grep -qE '^(WJ_|G1_)'; then echo 'forbidden judge environment variable' >&2; exit 2; fi
+          out=target/p590; mkdir -p "$out"
+          git rev-parse HEAD > "$out/commit.txt"
+          git rev-parse 'HEAD^{tree}' > "$out/tree.txt"
+          rustc -Vv > "$out/rustc.txt"; cargo -V > "$out/cargo.txt"
+          valgrind --version > "$out/valgrind.txt"
+          lscpu > "$out/lscpu.txt"; uname -a > "$out/kernel.txt"
+          cat /sys/kernel/mm/transparent_hugepage/enabled > "$out/thp.txt"
+          cargo build --release --example g1_wild_judge --features production
+          sha256sum target/release/examples/g1_wild_judge > "$out/binary.sha256"
+          echo 'features=production profile=release debug=line-tables-only' > "$out/build.txt"
+      - name: Callgrind whole-run profiles (scale 0.125, seed 1)
+        shell: bash
+        run: |
+          set -euo pipefail
+          out=target/p590; bin="$PWD/target/release/examples/g1_wild_judge"
+          for scenario in grow64 growmix regrow; do
+            for arm in sefer mi; do
+              set +e
+              env -i PATH="$PATH" HOME="$HOME" valgrind --tool=callgrind \
+                --callgrind-out-file="$out/cg-$scenario-$arm.out" \
+                "$bin" "$scenario" "$arm" 1 0.125 > "$out/raw-$scenario-$arm.json" 2> "$out/vg-$scenario-$arm.log"
+              rc=$?; set -e
+              test "$rc" -eq 0 || { echo "judge under callgrind failed rc=$rc ($scenario $arm)" >&2; tail -20 "$out/vg-$scenario-$arm.log" >&2; exit 2; }
+              callgrind_annotate --inclusive=no  --threshold=99.5 "$out/cg-$scenario-$arm.out" > "$out/self-$scenario-$arm.txt"
+              callgrind_annotate --inclusive=yes --threshold=99.5 "$out/cg-$scenario-$arm.out" > "$out/incl-$scenario-$arm.txt"
+              callgrind_annotate --auto=yes --context=1 --threshold=95 "$out/cg-$scenario-$arm.out" > "$out/lines-$scenario-$arm.txt" || true
+              gzip -9 "$out/cg-$scenario-$arm.out"
+            done
+          done
+          sed -i "s#$PWD/##g" "$out"/*.txt "$out"/*.log
+          ( cd "$out" && sha256sum * > SHA256SUMS.txt )
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: p590-${{ github.run_id }}
+          path: |
+            target/p590/
+            !target/p590/**/g1_wild_judge
+          if-no-files-found: error
