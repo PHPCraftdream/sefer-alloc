@@ -1,0 +1,124 @@
+# P367 manual-only workflow document. Never copy/register under .github/workflows.
+# This document is not dispatched as part of this change.
+name: p367-huge-policy-cost
+on:
+  workflow_dispatch:
+    inputs:
+      runner:
+        description: Single Linux x86_64 runner label
+        required: true
+        type: string
+jobs:
+  p367:
+    runs-on: ${{ inputs.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate host and create artifact directory and invocation order
+        shell: bash
+        run: |
+          set -eu
+          test "$(uname -s)" = Linux
+          test "$(uname -m)" = x86_64
+          export OUT="$RUNNER_TEMP/p367-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          mkdir -p "$OUT"
+          python3 - "$OUT/order.json" <<'PY'
+          import json,sys
+          arms=['default','off','always']
+          cells=[]
+          for size in (1048576,67108864):
+              for path in ('fresh','hit'):
+                  cells.extend({'scenario':'alloc','size_bytes':size,'path':path,'arm':arm} for arm in arms)
+              cells.append({'scenario':'alloc','size_bytes':size,'path':'reference','arm':'mimalloc'})
+          for scenario in ('setter','getter'):
+              cells.extend({'scenario':scenario,'size_bytes':0,'path':'public_api','arm':arm} for arm in arms)
+          cells.append({'scenario':'tuple_getter','size_bytes':0,'path':'public_api','arm':'default'})
+          cells.extend({'scenario':'fresh_load','size_bytes':0,'path':'published_always','arm':arm} for arm in ('fresh_load','control'))
+          order=[]
+          for sample in range(1,31):
+              shift=(sample-1)%len(cells)
+              for cell in cells[shift:]+cells[:shift]: order.append(dict(sample=sample,**cell))
+          with open(sys.argv[1],'w',encoding='utf8') as f: json.dump(order,f,separators=(',',':'))
+          PY
+      - name: Build disposable judge and preserve output/exit status
+        id: build
+        continue-on-error: true
+        shell: bash
+        run: |
+          set +e
+          OUT="$RUNNER_TEMP/p367-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          export CARGO_TARGET_DIR="$RUNNER_TEMP/p367-target-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          cargo build --release --features production,internals,bench-internals --example p367_huge_policy_cost_judge >"$OUT/build.stdout" 2>"$OUT/build.stderr"
+          rc=$?
+          printf '%s\n' "$rc" > "$OUT/build.rc"
+          printf 'build exit status: %s\n' "$rc" | tee "$OUT/build.status"
+          if [ "$rc" -eq 0 ]; then cp "$CARGO_TARGET_DIR/release/examples/p367_huge_policy_cost_judge" "$OUT/judge"; fi
+          exit "$rc"
+      - name: Serial journal-driven sample series
+        id: series
+        if: steps.build.outcome == 'success'
+        continue-on-error: true
+        shell: bash
+        run: |
+          set +e
+          OUT="$RUNNER_TEMP/p367-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          python3 - "$OUT/order.json" "$OUT/judge" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" "$OUT/series.jsonl" "$OUT" >"$OUT/runner.stdout" 2>"$OUT/runner.stderr" <<'PY'
+          import json,subprocess,sys,os
+          journal=json.load(open(sys.argv[1],encoding='utf8'))
+          binary,run_id,attempt,out,root=sys.argv[2:]
+          rc=0
+          with open(out,'w',encoding='utf8') as series:
+              for row in journal:
+                  cmd=[binary,row['scenario'],row['arm'],str(row['size_bytes']),row['path'],str(row['sample']),run_id,attempt]
+                  result=subprocess.run(cmd,text=True,capture_output=True)
+                  name=f"{row['sample']:02d}_{row['scenario']}_{row['size_bytes']}_{row['path']}_{row['arm']}"
+                  open(os.path.join(root,name+'.stdout'),'w',encoding='utf8').write(result.stdout)
+                  open(os.path.join(root,name+'.stderr'),'w',encoding='utf8').write(result.stderr)
+                  print(f"child {name} exit status: {result.returncode}",flush=True)
+                  if result.returncode:
+                      rc=result.returncode
+                      break
+                  series.write(result.stdout)
+          print(f"series exit status: {rc}")
+          sys.exit(rc)
+          PY
+          rc=$?
+          printf '%s\n' "$rc" > "$OUT/run.rc"
+          printf 'run exit status: %s\n' "$rc" | tee "$OUT/run.status"
+          exit "$rc"
+      - name: Reduce complete series and preserve reducer status
+        id: reduce
+        if: steps.build.outcome == 'success' && steps.series.outcome == 'success'
+        continue-on-error: true
+        shell: bash
+        run: |
+          set +e
+          OUT="$RUNNER_TEMP/p367-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          python3 -B -I docs/perf/p367/p367_slot_tools.py --order-journal "$OUT/order.json" "$OUT/series.jsonl" >"$OUT/reducer.stdout" 2>"$OUT/reducer.stderr"
+          rc=$?
+          printf '%s\n' "$rc" > "$OUT/reducer.rc"
+          printf 'reducer exit status: %s\n' "$rc" | tee "$OUT/reducer.status"
+          if [ "$rc" -eq 0 ]; then cp "$OUT/reducer.stdout" "$OUT/reduced.json"; fi
+          exit "$rc"
+      - name: Upload diagnostics, raw series and reductions
+        id: upload
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: p367-huge-policy-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/p367-${{ github.run_id }}-${{ github.run_attempt }}
+          if-no-files-found: error
+      - name: Fail unless every required stage succeeded
+        if: always()
+        shell: bash
+        env:
+          BUILD_OUTCOME: ${{ steps.build.outcome }}
+          SERIES_OUTCOME: ${{ steps.series.outcome }}
+          REDUCER_OUTCOME: ${{ steps.reduce.outcome }}
+          UPLOAD_OUTCOME: ${{ steps.upload.outcome }}
+        run: |
+          test "$BUILD_OUTCOME" = success && test "$SERIES_OUTCOME" = success && test "$REDUCER_OUTCOME" = success && test "$UPLOAD_OUTCOME" = success
+# Reducer expected_cells() includes tuple_getter/default (process tuple, not snapshot) and
+# fresh_load/{fresh_load,control}, size 0, published_always, 10,000 ops, checksum 20,000.
+# Future authorized workflow-build instruction: cargo build --release --features production,internals,bench-internals --example p367_huge_policy_cost_judge
+# Reducer invocation after artifact retrieval:
+# python -B -I docs/perf/p367/p367_slot_tools.py --order-journal order.json series.jsonl
