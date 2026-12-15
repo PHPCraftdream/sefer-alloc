@@ -1416,6 +1416,13 @@ required-features = ["production"]
 # `examples/*.rs` and `examples/*/main.rs`) does not try to build it as its
 # own binary target (it has no `main`) — each `paired_ab_*` binary pulls it in
 # via `include!`, not `mod`/`use`.
+# P367 measurement-only huge-page policy/snapshot cost judge. Bench-internals
+# diagnostics are required solely for the fresh-vs-cache activation oracle.
+[[example]]
+name = "p367_huge_policy_cost_judge"
+path = "examples/p367_huge_policy_cost_judge/main.rs"
+required-features = ["production", "internals", "bench-internals"]
+
 [[example]]
 name = "paired_ab_sefer"
 required-features = ["alloc-global"]
