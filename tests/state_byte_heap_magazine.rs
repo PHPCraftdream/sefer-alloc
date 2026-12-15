@@ -29,6 +29,11 @@ use core::alloc::Layout;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use sefer_alloc::registry::{bootstrap, HeapCore, HeapRegistry};
+use sefer_alloc::SegmentLayout;
+
+// Compact-prefix geometry omits the StateByte region; derive availability
+// from effective public geometry rather than feature flags.
+const HAS_STATE_BYTE_REGION: bool = SegmentLayout::SMALL_META_END != 8 * 1024;
 
 /// G1-K7: heaps in this binary run with the depot overflow off (budget 0),
 /// so a full magazine past the depot floor flushes to the substrate as these
@@ -141,23 +146,33 @@ fn ts1_own_free_push_mag_then_hit_live() {
     let mag_before = heap.dbg_tcache_count(0);
     let class = heap.dbg_class_for(l16()).expect("issued class") as u8;
     // SAFETY: p is live and mapped; first free places it in MAG for direct reclaim probe.
+    let mut state_after_free = None;
     unsafe {
         heap.dealloc(p, l16());
-        let state = heap.dbg_state_byte_state_for(p);
+        if HAS_STATE_BYTE_REGION {
+            state_after_free = Some(heap.dbg_state_byte_state_for(p));
+        }
         let live = heap.dbg_live_count_for(p);
         let count = heap.dbg_tcache_count(0);
         let resident = heap.dbg_tcache_contains(0, p);
         assert!(!heap.dbg_reclaim_sidecar_record_for_test(p, class));
-        assert_eq!(heap.dbg_state_byte_state_for(p), state);
+        if HAS_STATE_BYTE_REGION {
+            assert_eq!(
+                heap.dbg_state_byte_state_for(p),
+                state_after_free.expect("state geometry")
+            );
+        }
         assert_eq!(heap.dbg_live_count_for(p), live);
         assert_eq!(heap.dbg_tcache_count(0), count);
         assert_eq!(heap.dbg_tcache_contains(0, p), resident);
     }
-    assert_eq!(heap.dbg_state_byte_state_for(p), Some(1));
     assert_eq!(heap.dbg_live_count_for(p), live_before);
     assert_eq!(heap.dbg_tcache_count(0), mag_before + 1);
     assert!(heap.dbg_tcache_contains(0, p), "own free parks MAG");
-    assert!(!heap.dbg_is_free_for(p));
+    if HAS_STATE_BYTE_REGION {
+        assert_eq!(heap.dbg_state_byte_state_for(p), Some(1));
+        assert!(!heap.dbg_is_free_for(p));
+    }
 
     // alloc-hit → LIVE: the magazine hit reissues the same block and clears
     // its magazine residency.
@@ -167,7 +182,9 @@ fn ts1_own_free_push_mag_then_hit_live() {
         !heap.dbg_tcache_contains(0, q),
         "issued block left the magazine"
     );
-    assert!(!heap.dbg_is_free_for(q), "issued block must not read FREE");
+    if HAS_STATE_BYTE_REGION {
+        assert!(!heap.dbg_is_free_for(q), "issued block must not read FREE");
+    }
     // Mutant canary for `clear_magazine_on_issue`: with the MAG→LIVE flip
     // removed the byte stays MAG and the NEXT free of the block is wrongly
     // swallowed by the LIVE-exactness oracle — the block would never come
@@ -202,7 +219,9 @@ fn ts1_zeroed_hit_writes_live() {
     let q = heap.alloc_zeroed(l16());
     assert_eq!(q, p, "zeroed hit must reissue the parked block");
     assert!(!heap.dbg_tcache_contains(0, q));
-    assert!(!heap.dbg_is_free_for(q), "zeroed hit must commit LIVE");
+    if HAS_STATE_BYTE_REGION {
+        assert!(!heap.dbg_is_free_for(q), "zeroed hit must commit LIVE");
+    }
     // SAFETY: live.
     unsafe { heap.dealloc(q, l16()) };
     drop(lease);
@@ -238,22 +257,31 @@ fn ts1_overflow_flush_writes_free() {
     let mut free_n = 0;
     let mut mag_n = 0;
     for &p in &ps {
-        if heap.dbg_is_free_for(p) {
+        if HAS_STATE_BYTE_REGION && heap.dbg_is_free_for(p) {
             free_n += 1;
-        } else if heap.dbg_tcache_contains(0, p) {
+        }
+        if heap.dbg_tcache_contains(0, p) {
             mag_n += 1;
         }
     }
-    assert_eq!(free_n + mag_n, n, "every block is either FREE or MAG");
+    if HAS_STATE_BYTE_REGION {
+        assert_eq!(free_n + mag_n, n, "every block is either FREE or MAG");
+        assert!(
+            free_n >= 1,
+            "the overflow must have flushed to the bin (FREE)"
+        );
+    }
     assert_eq!(mag_n, count as usize, "MAG set == tcache residency");
-    assert!(
-        free_n >= 1,
-        "the overflow must have flushed to the bin (FREE)"
-    );
 
-    // Flushed blocks are re-issued exactly once (free-list pop → LIVE).
+    // Re-issue the known non-resident population and assert exclusive issue.
+    // In compact geometry, do not infer FREE from absence of a StateByte.
+    let reissue_n = if HAS_STATE_BYTE_REGION {
+        free_n + 1
+    } else {
+        n - mag_n
+    };
     let mut re = Vec::new();
-    for _ in 0..free_n + 1 {
+    for _ in 0..reissue_n {
         let p = heap.alloc(l16());
         assert!(!p.is_null());
         re.push(p);
@@ -266,7 +294,9 @@ fn ts1_overflow_flush_writes_free() {
     };
     assert_eq!(uniq, re.len(), "a flushed block was issued twice");
     for &p in &re {
-        assert!(!heap.dbg_is_free_for(p), "re-issued block must be LIVE");
+        if HAS_STATE_BYTE_REGION {
+            assert!(!heap.dbg_is_free_for(p), "re-issued block must be LIVE");
+        }
         // SAFETY: live, single free each.
         unsafe { heap.dealloc(p, l16()) };
     }
@@ -328,12 +358,16 @@ fn ts1_refill_retained_writes_mag() {
             "refill must retain refill_n - 1 blocks as MAG"
         );
     }
-    assert!(!heap.dbg_is_free_for(issued), "issued block must be LIVE");
+    if HAS_STATE_BYTE_REGION {
+        assert!(!heap.dbg_is_free_for(issued), "issued block must be LIVE");
+    }
     // Every subsequent alloc is a magazine HIT from the retained MAG set.
     for _ in 0..4 {
         let p = heap.alloc(l16());
         assert!(!p.is_null());
-        assert!(!heap.dbg_is_free_for(p));
+        if HAS_STATE_BYTE_REGION {
+            assert!(!heap.dbg_is_free_for(p));
+        }
         live.push(p);
     }
     for &p in &live {
@@ -369,16 +403,20 @@ fn ts1_batch_push_mag_then_deferred_clear_live() {
         // COUNTERFACTUAL: corrupt the carve-batch LIVE commit
         // (alloc_core_small_impl.rs try_carve_batch) to FREE -> RED here (the
         // issued blocks read FREE while the caller holds them).
-        assert!(!heap.dbg_is_free_for(p), "fresh batch blocks are LIVE");
+        if HAS_STATE_BYTE_REGION {
+            assert!(!heap.dbg_is_free_for(p), "fresh batch blocks are LIVE");
+        }
     }
 
     // SAFETY: live blocks, single batch free.
     unsafe { heap.dealloc_batch(l16(), &buf) };
     for &p in &buf {
-        assert!(
-            !heap.dbg_is_free_for(p),
-            "batch-pushed block must be MAG (deferred), not FREE"
-        );
+        if HAS_STATE_BYTE_REGION {
+            assert!(
+                !heap.dbg_is_free_for(p),
+                "batch-pushed block must be MAG (deferred), not FREE"
+            );
+        }
         assert!(
             heap.dbg_tcache_contains(0, p),
             "batch-pushed block must be magazine-resident"
@@ -392,12 +430,13 @@ fn ts1_batch_push_mag_then_deferred_clear_live() {
     assert_eq!(filled2, n);
     for &p in &buf2 {
         assert!(!p.is_null());
-        assert!(!heap.dbg_is_free_for(p), "re-issued batch blocks are LIVE");
+        if HAS_STATE_BYTE_REGION {
+            assert!(!heap.dbg_is_free_for(p), "re-issued batch blocks are LIVE");
+        }
         assert!(
             !heap.dbg_tcache_contains(0, p),
             "issued block left magazine"
         );
-        assert!(!heap.dbg_is_free_for(p), "issued block must be LIVE");
     }
     // SAFETY: live blocks, single batch free.
     unsafe { heap.dealloc_batch(l16(), &buf2) };
@@ -429,7 +468,9 @@ fn ts1_reject_in_magazine_double_free() {
     unsafe {
         assert!(!heap.dbg_reclaim_sidecar_record_for_test(p, class));
     }
-    assert_eq!(heap.dbg_state_byte_state_for(p), Some(1));
+    if HAS_STATE_BYTE_REGION {
+        assert_eq!(heap.dbg_state_byte_state_for(p), Some(1));
+    }
     assert_eq!(heap.dbg_live_count_for(p), live_before);
     assert_eq!(heap.dbg_tcache_count(0), mag_before);
     assert!(heap.dbg_tcache_contains(0, p));
@@ -483,6 +524,11 @@ fn ts1_reject_double_free_after_flush() {
         // SAFETY: live, single free each.
         unsafe { heap.dealloc(p, l16()) };
     }
+    if !HAS_STATE_BYTE_REGION {
+        release(heap, &warm);
+        drop(lease);
+        return;
+    }
     let flushed: Vec<*mut u8> = ps
         .iter()
         .copied()
@@ -493,10 +539,12 @@ fn ts1_reject_double_free_after_flush() {
     // Double free after flush — must be swallowed by the FREE-state oracle.
     // SAFETY: deliberate double-free probe on a flushed block.
     unsafe { heap.dealloc(f, l16()) };
-    assert!(
-        heap.dbg_is_free_for(f),
-        "flushed block must still read FREE"
-    );
+    if HAS_STATE_BYTE_REGION {
+        assert!(
+            heap.dbg_is_free_for(f),
+            "flushed block must still read FREE"
+        );
+    }
     // B4 depot: take the magazine and the depot out first (blocks stay LIVE),
     // so the storm below refills from the bin holding `f`, as before the depot.
     let mut drained = Vec::new();
@@ -552,10 +600,12 @@ fn ts1_reject_wrong_class_stays_live() {
     // Wrong-class free: 64B layout over a 16B block start.
     // SAFETY: deliberate reject probe.
     unsafe { heap.dealloc(p, l64) };
-    assert!(
-        !heap.dbg_is_free_for(p),
-        "wrong-class free must not commit FREE"
-    );
+    if HAS_STATE_BYTE_REGION {
+        assert!(
+            !heap.dbg_is_free_for(p),
+            "wrong-class free must not commit FREE"
+        );
+    }
     assert!(
         !heap.dbg_tcache_contains(0, p),
         "wrong-class free must not park the block in the class-0 magazine"
@@ -586,8 +636,10 @@ fn ts1_reject_unaligned_interior() {
     let interior = unsafe { p.add(8) };
     // SAFETY: deliberate reject probe.
     unsafe { heap.dealloc(interior, l16()) };
-    assert!(!heap.dbg_is_free_for(interior));
-    assert!(!heap.dbg_is_free_for(p), "real block must stay LIVE");
+    if HAS_STATE_BYTE_REGION {
+        assert!(!heap.dbg_is_free_for(interior));
+        assert!(!heap.dbg_is_free_for(p), "real block must stay LIVE");
+    }
     assert!(!heap.dbg_tcache_contains(0, p), "nothing was parked");
     // Reissue exclusivity: the next two allocs are distinct.
     let a = heap.alloc(l16());
@@ -621,10 +673,12 @@ fn ts1_reject_foreign_single_accounting() {
     // Foreign free into heap B.
     // SAFETY: deliberate foreign-free probe — `p` belongs to heap A.
     unsafe { hb.dealloc(p, l16()) };
-    assert!(
-        !hb.dbg_is_free_for(p),
-        "heap B must not own/report p as FREE"
-    );
+    if HAS_STATE_BYTE_REGION {
+        assert!(
+            !hb.dbg_is_free_for(p),
+            "heap B must not own/report p as FREE"
+        );
+    }
 
     // The owner's accounting is exact: in the following reissue storm `p`
     // appears AT MOST ONCE (zero times if the routed free was reclaimed,
@@ -694,33 +748,43 @@ fn ts1_reject_overflow_push_double_free() {
     // (half-flush + compact + push).
     let p = ps[TCACHE_CAP];
     let class = heap.dbg_class_for(l16()).expect("issued class") as u8;
-    let mag_state_after_free;
+    let mut mag_state_after_free = None;
     let live_after_first;
     let mag_count_after_first;
     // SAFETY: live p is freed into MAG, then the synthetic record probes it directly.
     unsafe {
         heap.dealloc(p, l16());
-        mag_state_after_free = heap.dbg_state_byte_state_for(p);
+        if HAS_STATE_BYTE_REGION {
+            mag_state_after_free = Some(heap.dbg_state_byte_state_for(p));
+        }
         live_after_first = heap.dbg_live_count_for(p);
         mag_count_after_first = heap.dbg_tcache_count(0);
-        let mag_state = heap.dbg_state_byte_state_for(p);
         let live = heap.dbg_live_count_for(p);
         let count = heap.dbg_tcache_count(0);
         let resident = heap.dbg_tcache_contains(0, p);
         assert!(!heap.dbg_reclaim_sidecar_record_for_test(p, class));
-        assert_eq!(heap.dbg_state_byte_state_for(p), mag_state);
+        if HAS_STATE_BYTE_REGION {
+            assert_eq!(
+                heap.dbg_state_byte_state_for(p),
+                mag_state_after_free.expect("state geometry")
+            );
+        }
         assert_eq!(heap.dbg_live_count_for(p), live);
         assert_eq!(heap.dbg_tcache_count(0), count);
         assert_eq!(heap.dbg_tcache_contains(0, p), resident);
     }
     assert_eq!(heap.dbg_live_count_for(p), live_after_first);
-    assert_eq!(heap.dbg_state_byte_state_for(p), mag_state_after_free);
+    if HAS_STATE_BYTE_REGION {
+        assert_eq!(heap.dbg_state_byte_state_for(p), Some(1));
+    }
     assert!(heap.dbg_tcache_contains(0, p));
     assert_eq!(heap.dbg_tcache_count(0), mag_count_after_first);
     // Duplicate scalar free while MAG must remain a no-op.
     // SAFETY: deliberate duplicate free of owner MAG block.
     unsafe { heap.dealloc(p, l16()) };
-    assert_eq!(heap.dbg_state_byte_state_for(p), Some(1));
+    if HAS_STATE_BYTE_REGION {
+        assert_eq!(heap.dbg_state_byte_state_for(p), Some(1));
+    }
     assert_eq!(heap.dbg_live_count_for(p), live_after_first);
     assert_eq!(heap.dbg_tcache_count(0), mag_count_after_first);
 
@@ -778,20 +842,30 @@ fn ts1_batch_push_duplicate_exactly_once() {
     );
     let mag_before = heap.dbg_tcache_count(0);
     let class = heap.dbg_class_for(l16()).expect("l16 class") as u8;
+    let mut mag_state = None;
     // SAFETY: live mapped block; batch free creates MAG before synthetic reclaim.
     unsafe {
         heap.dealloc_batch(l16(), &[p]);
-        let mag_state = heap.dbg_state_byte_state_for(p);
+        if HAS_STATE_BYTE_REGION {
+            mag_state = Some(heap.dbg_state_byte_state_for(p));
+        }
         let mag_count = heap.dbg_tcache_count(0);
         let resident = heap.dbg_tcache_contains(0, p);
         let live = heap.dbg_live_count_for(p);
         assert!(!heap.dbg_reclaim_sidecar_record_for_test(p, class));
-        assert_eq!(heap.dbg_state_byte_state_for(p), mag_state);
+        if HAS_STATE_BYTE_REGION {
+            assert_eq!(
+                heap.dbg_state_byte_state_for(p),
+                mag_state.expect("state geometry")
+            );
+        }
         assert_eq!(heap.dbg_tcache_count(0), mag_count);
         assert_eq!(heap.dbg_tcache_contains(0, p), resident);
         assert_eq!(heap.dbg_live_count_for(p), live);
     }
-    assert_eq!(heap.dbg_state_byte_state_for(p), Some(1));
+    if HAS_STATE_BYTE_REGION {
+        assert_eq!(heap.dbg_state_byte_state_for(p), Some(1));
+    }
     assert_eq!(heap.dbg_live_count_for(p), live_before);
     assert_eq!(heap.dbg_tcache_count(0), mag_before + 1);
     assert!(heap.dbg_tcache_contains(0, p));
@@ -887,17 +961,28 @@ fn ts1_refill_retained_stale_double_free() {
     let mag_before = heap.dbg_tcache_count(0);
     // SAFETY: q is an owner-MAG block in a mapped segment; probe real reclaim.
     unsafe {
-        let state = heap.dbg_state_byte_state_for(q);
+        let state_before = if HAS_STATE_BYTE_REGION {
+            Some(heap.dbg_state_byte_state_for(q))
+        } else {
+            None
+        };
         let live = heap.dbg_live_count_for(q);
         let count = heap.dbg_tcache_count(0);
         let is_resident = heap.dbg_tcache_contains(0, q);
         assert!(!heap.dbg_reclaim_sidecar_record_for_test(q, class));
-        assert_eq!(heap.dbg_state_byte_state_for(q), state);
+        if HAS_STATE_BYTE_REGION {
+            assert_eq!(
+                heap.dbg_state_byte_state_for(q),
+                state_before.expect("state geometry")
+            );
+        }
         assert_eq!(heap.dbg_live_count_for(q), live);
         assert_eq!(heap.dbg_tcache_count(0), count);
         assert_eq!(heap.dbg_tcache_contains(0, q), is_resident);
     }
-    assert_eq!(heap.dbg_state_byte_state_for(q), Some(1));
+    if HAS_STATE_BYTE_REGION {
+        assert_eq!(heap.dbg_state_byte_state_for(q), Some(1));
+    }
     assert_eq!(heap.dbg_live_count_for(q), live_before);
     assert_eq!(heap.dbg_tcache_count(0), mag_before);
     assert!(heap.dbg_tcache_contains(0, q));

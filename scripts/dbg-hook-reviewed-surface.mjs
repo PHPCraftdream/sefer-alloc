@@ -452,6 +452,14 @@ export const REVIEWED_SURFACE = [
   { id: 'crates/platform/aligned-vmem/src/api/release.rs::release_size_align_is_valid_for_test', kind: 'observer', reason: 'pure release geometry validation over integers; no pointers, mapped storage or OS access', gates: ['fault-injection'] },
   { id: 'crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small_pool/alloc_core_small_pool_impl.rs::dbg_small_payload_decommit_count', kind: 'observer', reason: 'process-wide retain-path wrapper-call snapshot immediately before os::decommit_pages; not a confirmed syscall count', gates: ['internals', 'bench-internals', 'alloc-decommit'] },
   { id: 'crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small_pool/alloc_core_small_pool_impl.rs::dbg_small_pool_reuses', kind: 'observer', reason: 'owner-local snapshot of the actual small-pool unlink/reuse count', gates: ['internals', 'bench-internals', 'alloc-decommit'] },
+  // P504 (task #444): path-activation oracle for the opt-in compact
+  // small-segment prefix. Pure compile-time geometry (`Layout::small_meta_end`)
+  // returned as a plain usize: no allocator instance state is read, no pointer,
+  // no allocation, no mutation, and no policy decision. It exists so a
+  // measurement can prove the binary it timed actually built the 8 KiB compact
+  // prefix (or the 264 KiB default) instead of inferring the layout from a flag
+  // name. internals + bench-internals gated, like its siblings in this file.
+  { id: 'crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small_diag.rs::dbg_small_payload_start', kind: 'observer', reason: 'associated function (no &self): pure compile-time payload-start geometry (Layout::small_meta_end) as a usize; no AllocCore construction/reservation, instance state, pointer, allocation, mutation or policy', gates: ['internals', 'bench-internals'] },
   { id: 'src/global/sefer_alloc/diag.rs::dbg_current_pool_cap', kind: 'observer', reason: 'passive current_for_trim lookup returns zero unless this thread already has an owner heap; it neither binds the thread nor claims a heap', gates: ['internals', 'bench-internals', 'alloc-decommit'] },
   ...[
     ['crates/core/sefer-registry/src/registry/heap_core/diag/queries.rs', ['dbg_pool_cap', 'dbg_small_pool_reuses'], 'alloc-decommit'],

@@ -5,6 +5,7 @@
 
 use crate::alloc_core::node::Node;
 use crate::alloc_core::os::{self, SEGMENT};
+use crate::alloc_core::segment::bitmap::state_byte::StateByte;
 use crate::alloc_core::segment_header::{Layout as SegLayout, SegmentMeta, FREE_LIST_NULL};
 // `SegmentHeader`/`SegmentKind` are consulted here only by the
 // `internals`-gated `dbg_*_for`/`dbg_force_decommit_retain_for` test hooks —
@@ -267,18 +268,31 @@ impl AllocCore {
         // reset because the bump only advanced. The state bytes live in
         // committed metadata pages, independent of payload decommit. Zero the
         // exact used interval through Node::zero; no full-array init is needed.
-        {
-            let start_byte = payload_start >> 4;
-            let end_byte = bump_before_reset >> 4;
+        //
+        // P504 (task #444): `StateByte::FOOTPRINT` (defined once in
+        // `sefer-segment`, together with the layout geometry) is the single
+        // source of truth for state-byte presence. Under the compact segment
+        // prefix `FOOTPRINT == 0`, so there is NO state-byte region and this
+        // range clear is skipped at runtime (the const condition folds out).
+        // Without this gate the range arithmetic below would zero
+        // `bump_before_reset/16 - payload_start/16` bytes of PAYLOAD at
+        // `state_byte_off()` (5512), corrupting user blocks. Deriving the gate
+        // from the segment footprint — never from this crate's own feature
+        // cfg — keeps the clear consistent even if the feature reaches
+        // `sefer-segment` through a different feature path than this crate.
+        // In the default layout FOOTPRINT is nonzero and the original
+        // expressions and constants below are unchanged.
+        if let Some((start_byte, len)) = StateByte::clear_range(
+            SegLayout::state_byte_off(),
+            payload_start,
+            bump_before_reset,
+        ) {
             debug_assert!(
-                end_byte <= crate::alloc_core::segment::bitmap::state_byte::StateByte::FOOTPRINT
+                (start_byte + len - SegLayout::state_byte_off())
+                    .saturating_sub(StateByte::FOOTPRINT)
+                    == 0
             );
-            if end_byte > start_byte {
-                Node::zero(
-                    Node::offset(base, SegLayout::state_byte_off() + start_byte),
-                    end_byte - start_byte,
-                );
-            }
+            Node::zero(Node::offset(base, start_byte), len);
         }
         // 2e. Task #256 §4.7: invalidate the route sidecar's class state (all
         //     tile records + every promoted leaf's class bytes) BEFORE the

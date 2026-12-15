@@ -50,6 +50,9 @@ pub mod platform;
 // the former implementation tree alongside the new crate. Production
 // foreign-free ingress uses the registry's pinned `segment_route` sidecars.
 pub(crate) mod segment {
+    // P504: the decommit-reset state-byte clear derives its gate from
+    // `StateByte::FOOTPRINT`, not from a local crate feature cfg; this
+    // re-export stays available whenever decommit can compile.
     #[cfg(feature = "alloc-decommit")]
     pub(crate) use sefer_segment::segment::bitmap;
 }
