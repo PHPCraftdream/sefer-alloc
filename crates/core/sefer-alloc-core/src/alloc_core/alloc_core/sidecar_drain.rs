@@ -603,10 +603,16 @@ impl AllocCore {
 
     /// Inspect at most four active Large routes on a Small magazine miss.
     /// The owner retains only a numeric next slot, across refills and churn.
+    ///
+    /// P590 follow-up: the front answers "nothing to inspect" inline — an
+    /// unrouted table, an empty table, or a heap with no active Large slot
+    /// (every Small-only churn). The walk the front skips would find no slot
+    /// twice (once per leg), inspect none and leave the cursor at the
+    /// normalised `start`; the kind's summary word answers that exactly (it
+    /// is zero iff no Large slot is set), so a miss pays a few loads and no
+    /// call frame. The walk is [`Self::drain_large_sidecar_hot_walk`].
     #[cfg(feature = "fastbin")]
-    #[allow(unsafe_code)]
-    // P2.1 pass 11: facade removal — direct crate unsafe accessors under documented owner-root contracts.
-    #[inline]
+    #[inline(always)]
     #[doc(hidden)] // P2.2 cross-crate boundary: called by the root crate's heap_core_xthread Large ingress drain wrappers.
     pub fn drain_large_sidecar_ingress_hot_bounded(&mut self, cursor: &mut usize) -> usize {
         if !self.table.is_routed() {
@@ -619,6 +625,20 @@ impl AllocCore {
         if *cursor >= end {
             *cursor = 0;
         }
+        if !self.table.any_active(SegmentKind::Large) {
+            return 0;
+        }
+        self.drain_large_sidecar_hot_walk(cursor, end)
+    }
+
+    /// The bounded walk of [`Self::drain_large_sidecar_ingress_hot_bounded`]:
+    /// `end` is the non-zero table count and `*cursor < end` (normalised by
+    /// the front), with at least one active Large slot.
+    #[cfg(feature = "fastbin")]
+    #[inline(never)]
+    #[allow(unsafe_code)]
+    // P2.1 pass 11: facade removal — direct crate unsafe accessors under documented owner-root contracts.
+    fn drain_large_sidecar_hot_walk(&mut self, cursor: &mut usize, end: usize) -> usize {
         let start = *cursor;
         let mut from = start;
         let mut wrapped = false;

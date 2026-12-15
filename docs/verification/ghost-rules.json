@@ -5520,6 +5520,7 @@
       "allowed": [
         "SegmentMeta::inc_live",
         "AllocCore::try_drain_freelist_batch",
+        "AllocCore::drain_nonempty_freelist_batch",
         "AllocCore::try_carve_batch"
       ],
       "terms": [

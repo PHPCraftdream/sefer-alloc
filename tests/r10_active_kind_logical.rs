@@ -3,6 +3,13 @@
 use sefer_alloc::alloc_core::SegmentHashHarness;
 
 fn check(h: &SegmentHashHarness, small: &[bool; 4096], large: &[bool; 4096]) {
+    // P590 follow-up: the O(1) `any_active` summary answer is exact — it must
+    // agree with the model's emptiness at every step (a summary bit that
+    // stayed raised after the last slot cleared, or fell while a slot
+    // remained, would make the Small-miss Large probe skip a live Large slot
+    // or walk for nothing).
+    assert_eq!(h.active_any(false), small.iter().any(|&b| b), "small any");
+    assert_eq!(h.active_any(true), large.iter().any(|&b| b), "large any");
     for from in [0, 1, 62, 63, 64, 65, 126, 127, 128, 4094, 4095, 4096] {
         assert_eq!(
             h.active_next(from, false),

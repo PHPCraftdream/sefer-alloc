@@ -7,15 +7,32 @@ use crate::alloc_core::segment_table::{SegmentTable, MAX_SEGMENTS};
 use crate::alloc_core::size_classes::SMALL_CLASS_COUNT;
 
 /// Threshold (in registered segment-table slots) at which the directory
-/// sidecar is materialised. Below this count, the linear scan is cheap
-/// enough (~442 ns worst-case at S=32 per A0 baseline data) that the
-/// directory's fixed overhead is not justified.
+/// sidecar is materialised. Below this count, the linear scan visits so few
+/// segments that the directory's fixed overhead is not justified.
 ///
-/// Chosen from `docs/perf/R7_DIRECTORY_BASELINE.md` §3: at S=32 the scan
-/// costs ~442 ns mean and the p99 touches 1 us — a clear win for a ~100 ns
-/// directory lookup. The A6 GO gate (`S <= 16 not worse than 2%`) is
-/// satisfied by definition: S < 32 keeps the current linear scan unchanged.
-pub const DIRECTORY_MATERIALIZE_THRESHOLD: u32 = 32;
+/// Originally 32, chosen from `docs/perf/R7_DIRECTORY_BASELINE.md` §3: at
+/// S=32 the scan costs ~442 ns mean and the p99 touches 1 us — a clear win
+/// for the then ~100 ns directory lookup, while the A6 GO gate (`S <= 16 not
+/// worse than 2%`) was satisfied by definition (S < 32 kept the linear scan).
+///
+/// ## Why 4 (P590)
+///
+/// The ~100 ns lookup cost that justified 32 was the word walk. With the
+/// O(1) per-class negative summary ([`SegmentDirectory::class_set_bits`])
+/// a negative directory lookup — the common case of a growing heap — is one
+/// owner load, cheaper than visiting even ONE segment header in the linear
+/// scan, and a positive lookup walks `ceil(count / 64)` words (one word
+/// below 64 slots). Below the threshold every refill miss scans every
+/// active Small segment: a heap holding S < 32 segments paid O(S) header
+/// visits per refill miss (measured by CI run 49584144241: ~696 Ir per
+/// discovery in `grow64` at scale 0.125, where the fill stays near 32
+/// segments and the directory hardly materialised). At 4 the
+/// pre-directory scan is bounded by three segments for every heap size (the
+/// sidecar is materialised as soon as `table.count() >= 4`), while a heap
+/// that never reaches four segments (the primordial one included) never
+/// reserves the sidecar (one ~28 KiB VM span per heap, pages touched only
+/// for classes in use).
+pub const DIRECTORY_MATERIALIZE_THRESHOLD: u32 = 4;
 
 /// R8-2 (task #215) / R9-8 (task #230): once the directory is materialised, a
 /// genuine directory MISS (no candidate validated) for a GIVEN class is trusted
@@ -60,14 +77,38 @@ pub const DIRECTORY_MATERIALIZE_THRESHOLD: u32 = 32;
 ///
 /// Must fit in a `u8` (the per-class streak storage); the const-assert in
 /// `AllocCore` pins this.
+///
+/// ## P590: the FLOOR of a segment-count-scaled period
+///
+/// A re-validation pass visits every active Small segment, so at a fixed
+/// period of 64 its amortised cost grows with the heap: `S / 64` header
+/// visits per trusted miss (about four per refill miss for a 1 GiB heap of
+/// ~260 segments — each visit a cache-cold header read at a 4 MiB stride).
+/// Since P590 the effective period is the slot high-water count clamped to
+/// `[DIRECTORY_MISS_FULL_SCAN_PERIOD, DIRECTORY_MISS_FULL_SCAN_PERIOD_MAX]`
+/// (`find_segment_with_free_impl`), which keeps the amortised re-validation
+/// cost at <= one header visit per trusted miss up to 255 slots (~1 GiB).
+/// For a table of at most 64 slots the period is exactly this constant — the
+/// R9-8 behaviour and analysis above are unchanged there. Above it the
+/// drift bound loosens in proportion to the heap: at most
+/// `DIRECTORY_MISS_FULL_SCAN_PERIOD_MAX` (255) refill misses of one drifted
+/// class before its re-validation, i.e. at most one refill batch per
+/// trusted miss and never more misses than the heap has segment slots
+/// (capped at 255), with the R9-8 OOM rescue scan still on top.
 pub const DIRECTORY_MISS_FULL_SCAN_PERIOD: u32 = 64;
+
+/// P590: the CEILING of the segment-count-scaled re-validation period (see
+/// [`DIRECTORY_MISS_FULL_SCAN_PERIOD`]'s P590 section) — the largest value
+/// the `u8` per-class streak can reach (`saturating_add`).
+pub const DIRECTORY_MISS_FULL_SCAN_PERIOD_MAX: u32 = u8::MAX as u32;
 
 // R9-8: the per-class streak is stored as `u8` (keeps it at
 // `SMALL_CLASS_COUNT` bytes total). Pin at compile time that the period never
 // exceeds `u8::MAX` so a future bump cannot silently wrap the per-class counter.
 const _: () = assert!(
-    DIRECTORY_MISS_FULL_SCAN_PERIOD <= u8::MAX as u32,
-    "DIRECTORY_MISS_FULL_SCAN_PERIOD must fit in the u8 per-class streak storage"
+    DIRECTORY_MISS_FULL_SCAN_PERIOD <= DIRECTORY_MISS_FULL_SCAN_PERIOD_MAX
+        && DIRECTORY_MISS_FULL_SCAN_PERIOD_MAX <= u8::MAX as u32,
+    "the scaled re-validation period must fit in the u8 per-class streak storage"
 );
 
 /// Number of `u64` words per class in the `class_nonempty` bitmap.
@@ -259,7 +300,35 @@ pub struct SegmentDirectory {
     /// `rebuild_from_table` (see that call site's R13-2 comment).
     #[cfg(feature = "numa-aware")]
     pub active_bits_by_node: [u32; MAX_NODES],
+
+    /// P590: per-class count of SET bits across EVERY node bucket's
+    /// `class_nonempty_by_node[..][class_idx]` word array — the O(1)
+    /// negative summary of the directory scan. `class_set_bits[c] == 0`
+    /// is the same fact as "every word of class `c`, in every bucket, is
+    /// zero", so a directory lookup that reads 0 here returns exactly what
+    /// the full word walk would have returned (no candidate) without
+    /// copying or folding a single word.
+    ///
+    /// Maintained in lock-step by every bit mutator (`set_bit`,
+    /// `clear_bit`, `clear_bit_all_nodes`, `clear_slot`) on an ACTUAL bit
+    /// change, checked against the previous value (never the caller's
+    /// claimed transition) — the same discipline as
+    /// [`active_bits_by_node`](Self::active_bits_by_node), so idempotent
+    /// re-sets (`rebuild_from_table`) and out-of-invariant clears
+    /// (`dbg_directory_force_clear_bit`) keep it exact. It summarises the
+    /// BITS, not the true bin state: bit drift is still caught only by the
+    /// periodic re-validation scan and the OOM rescue scan, exactly as
+    /// before. OS-zeroed pages are a valid initial state (all bits clear
+    /// => all counts 0). Appended after every pre-existing field so the
+    /// bitmap's offsets are unchanged. The bound (`MAX_SEGMENTS *
+    /// NODE_BITMAPS`) fits `u32`.
+    pub class_set_bits: [u32; SMALL_CLASS_COUNT],
 }
+
+const _: () = assert!(
+    MAX_SEGMENTS * NODE_BITMAPS <= u32::MAX as usize,
+    "class_set_bits must count every bit of one class across all buckets"
+);
 
 impl SegmentDirectory {
     /// R12-2: initialise the dense node-id registration table to "all slots
@@ -444,6 +513,10 @@ impl SegmentDirectory {
     /// already set — do not double-count), bumps `active_bits_by_node[nb]`
     /// for a real-node bucket (`nb < MAX_NODES`; the shared unknown bucket has
     /// no counter slot and is never reused, see the module-level R13-2 note).
+    ///
+    /// P590: in every configuration, an actual 0 -> 1 flip also bumps the
+    /// per-class summary `class_set_bits[class_idx]`; every clear path
+    /// decrements it on an actual 1 -> 0 flip.
     #[inline]
     pub fn set_bit(&mut self, node_id: u32, class_idx: usize, slot_idx: usize) {
         debug_assert!(class_idx < SMALL_CLASS_COUNT);
@@ -453,20 +526,19 @@ impl SegmentDirectory {
         let mask = 1u64 << bit;
         let cell = &mut self.class_nonempty_by_node[nb][class_idx][word];
         // R13-2: only `numa-aware` maintains the active-bit counter (there is
-        // no bucket-reuse concept under a single flat bucket), so the
-        // previous-value check that feeds it is itself gated — a plain OR
-        // under non-`numa-aware` avoids the extra read+compare.
-        #[cfg(feature = "numa-aware")]
-        {
-            let was_set = *cell & mask != 0;
-            *cell |= mask;
-            if !was_set && nb < MAX_NODES {
+        // no bucket-reuse concept under a single flat bucket). P590: the
+        // previous-value check now runs in every configuration because the
+        // per-class summary `class_set_bits` must count actual 0 -> 1 flips
+        // only (a re-set of an already-set bit is a no-op for it too).
+        let was_set = *cell & mask != 0;
+        *cell |= mask;
+        if !was_set {
+            // P590: the O(1) per-class negative summary counts actual flips.
+            self.class_set_bits[class_idx] += 1;
+            #[cfg(feature = "numa-aware")]
+            if nb < MAX_NODES {
                 self.active_bits_by_node[nb] += 1;
             }
-        }
-        #[cfg(not(feature = "numa-aware"))]
-        {
-            *cell |= mask;
         }
     }
 
@@ -498,11 +570,12 @@ impl SegmentDirectory {
         let (word, bit) = word_bit(slot_idx);
         let mask = 1u64 << bit;
         let cell = &mut self.class_nonempty_by_node[nb][class_idx][word];
-        #[cfg(feature = "numa-aware")]
-        {
-            let was_set = *cell & mask != 0;
-            *cell &= !mask;
-            if was_set && nb < MAX_NODES {
+        let was_set = *cell & mask != 0;
+        *cell &= !mask;
+        if was_set {
+            self.note_class_bit_cleared(class_idx);
+            #[cfg(feature = "numa-aware")]
+            if nb < MAX_NODES {
                 debug_assert!(
                     self.active_bits_by_node[nb] > 0,
                     "clear_bit: active_bits_by_node[{nb}] underflow — a bit was \
@@ -516,10 +589,18 @@ impl SegmentDirectory {
                 }
             }
         }
-        #[cfg(not(feature = "numa-aware"))]
-        {
-            *cell &= !mask;
-        }
+    }
+
+    /// P590: one set bit of `class_idx` was just observed flipping to 0 —
+    /// keep the O(1) per-class negative summary exact.
+    #[inline]
+    fn note_class_bit_cleared(&mut self, class_idx: usize) {
+        debug_assert!(
+            self.class_set_bits[class_idx] > 0,
+            "class_set_bits[{class_idx}] underflow — a bit was observed set \
+             but the class summary was already 0"
+        );
+        self.class_set_bits[class_idx] -= 1;
     }
 
     /// Read the bit for slot `slot_idx` in class `class_idx` in the bitmap for
@@ -562,25 +643,25 @@ impl SegmentDirectory {
         debug_assert!(slot_idx < MAX_SEGMENTS);
         let (word, bit) = word_bit(slot_idx);
         let mask = !(1u64 << bit);
-        #[cfg(feature = "numa-aware")]
         for nb in 0..NODE_BITMAPS {
             let cell = &mut self.class_nonempty_by_node[nb][class_idx][word];
             let was_set = *cell & !mask != 0;
             *cell &= mask;
-            if was_set && nb < MAX_NODES {
-                debug_assert!(
-                    self.active_bits_by_node[nb] > 0,
-                    "clear_bit_all_nodes: active_bits_by_node[{nb}] underflow"
-                );
-                self.active_bits_by_node[nb] -= 1;
-                if self.active_bits_by_node[nb] == 0 {
-                    self.node_ids[nb] = NODE_SLOT_EMPTY;
+            if was_set {
+                // P590: keep the per-class negative summary exact.
+                self.note_class_bit_cleared(class_idx);
+                #[cfg(feature = "numa-aware")]
+                if nb < MAX_NODES {
+                    debug_assert!(
+                        self.active_bits_by_node[nb] > 0,
+                        "clear_bit_all_nodes: active_bits_by_node[{nb}] underflow"
+                    );
+                    self.active_bits_by_node[nb] -= 1;
+                    if self.active_bits_by_node[nb] == 0 {
+                        self.node_ids[nb] = NODE_SLOT_EMPTY;
+                    }
                 }
             }
-        }
-        #[cfg(not(feature = "numa-aware"))]
-        for node in self.class_nonempty_by_node.iter_mut() {
-            node[class_idx][word] &= mask;
         }
     }
 
@@ -599,28 +680,26 @@ impl SegmentDirectory {
         debug_assert!(slot_idx < MAX_SEGMENTS);
         let (word, bit) = word_bit(slot_idx);
         let mask = !(1u64 << bit);
-        #[cfg(feature = "numa-aware")]
         for nb in 0..NODE_BITMAPS {
             for c in 0..SMALL_CLASS_COUNT {
                 let cell = &mut self.class_nonempty_by_node[nb][c][word];
                 let was_set = *cell & !mask != 0;
                 *cell &= mask;
-                if was_set && nb < MAX_NODES {
-                    debug_assert!(
-                        self.active_bits_by_node[nb] > 0,
-                        "clear_slot: active_bits_by_node[{nb}] underflow"
-                    );
-                    self.active_bits_by_node[nb] -= 1;
-                    if self.active_bits_by_node[nb] == 0 {
-                        self.node_ids[nb] = NODE_SLOT_EMPTY;
+                if was_set {
+                    // P590: keep the per-class negative summary exact.
+                    self.note_class_bit_cleared(c);
+                    #[cfg(feature = "numa-aware")]
+                    if nb < MAX_NODES {
+                        debug_assert!(
+                            self.active_bits_by_node[nb] > 0,
+                            "clear_slot: active_bits_by_node[{nb}] underflow"
+                        );
+                        self.active_bits_by_node[nb] -= 1;
+                        if self.active_bits_by_node[nb] == 0 {
+                            self.node_ids[nb] = NODE_SLOT_EMPTY;
+                        }
                     }
                 }
-            }
-        }
-        #[cfg(not(feature = "numa-aware"))]
-        for node in self.class_nonempty_by_node.iter_mut() {
-            for class in node.iter_mut() {
-                class[word] &= mask;
             }
         }
     }

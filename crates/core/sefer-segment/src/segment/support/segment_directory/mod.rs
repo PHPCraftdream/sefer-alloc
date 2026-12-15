@@ -31,6 +31,11 @@
 //!                    1 * 55 * 64 * 8 = 28,160 B = 27.5 KiB (medium-classes)
 //! Total (numa-aware, MAX_NODES=8):
 //!                    9 * 49 * 64 * 8 = 225,792 B = 220.5 KiB (default)
+//!
+//! class_set_bits: [u32; SMALL_CLASS_COUNT]   (P590, appended after the
+//!     NUMA fields: per-class popcount of the bitmap over every bucket,
+//!     49 * 4 = 196 B default; the empty-class discovery answer reads it
+//!     instead of walking the class words)
 //! ```
 //!
 //! ### R11-6 NUMA node-indexed variant
@@ -85,8 +90,8 @@
 //! `deref_directory_sidecar[_mut]`).
 //!
 //! The sidecar is materialised ONLY after `table.count() >=
-//! DIRECTORY_MATERIALIZE_THRESHOLD` (= 32, chosen from A0 data — see
-//! `docs/perf/R7_DIRECTORY_BASELINE.md` §3). Below the threshold the
+//! DIRECTORY_MATERIALIZE_THRESHOLD` (= 4 since P590, 32 before; the 32 was
+//! chosen from A0 data — see `docs/perf/R7_DIRECTORY_BASELINE.md` §3). Below the threshold the
 //! current linear scan is used unchanged — this is A1 scope only (storage +
 //! lazy materialisation + rebuild); the directory is NOT queried for lookups
 //! yet (that is A3).
@@ -111,5 +116,5 @@ pub(crate) use segment_directory_impl::*;
 pub use segment_directory_impl::MAX_NODES;
 pub use segment_directory_impl::{
     SegmentDirectory, DIRECTORY_MATERIALIZE_THRESHOLD, DIRECTORY_MISS_FULL_SCAN_PERIOD,
-    NODE_BITMAPS, WORDS_PER_CLASS,
+    DIRECTORY_MISS_FULL_SCAN_PERIOD_MAX, NODE_BITMAPS, WORDS_PER_CLASS,
 };

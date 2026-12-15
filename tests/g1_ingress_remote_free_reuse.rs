@@ -72,11 +72,16 @@ fn round_trip(segments: usize) {
 }
 
 /// Both regimes in one test: the live-segment counter is process-wide, so the
-/// two round trips must not overlap. Below the directory threshold (32
-/// segments) discovery is a bins-only scan then ingress; above it the
-/// directory miss is trusted.
+/// round trips must not overlap. Below the directory threshold (4 segments
+/// since P590, 32 before) discovery is a bins-only scan then ingress; above
+/// it the directory miss is trusted. The 3-segment trip runs first, on the
+/// fresh heap, and is sized to stay at or below the threshold (the table
+/// count is a high-water mark, so later trips cannot lower it); it still
+/// detects a broken notification, which would add ~3 segments against the
+/// slack of 2. The 8- and 48-segment trips run above the threshold.
 #[test]
 fn remote_frees_reach_the_owner() {
+    round_trip(3);
     round_trip(8);
     round_trip(48);
 }

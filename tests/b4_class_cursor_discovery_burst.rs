@@ -44,10 +44,15 @@
 //! serve (stale slot or drained bin) — the drained cursor bins supply the
 //! ≥ 1 miss.
 //!
-//! Segment count stays BELOW the directory materialisation threshold (32):
-//! ≥ 64 KiB blocks at ~64 blocks per 4 MiB segment mean ~12 segments — the
-//! per-class directory never materialises and the linear scan (not a
-//! directory bit hit) is the only discovery mechanism under test.
+//! Discovery mechanism: ≥ 64 KiB blocks at ~64 blocks per 4 MiB segment
+//! mean ~12 segments. Before P590 that stayed below the directory
+//! materialisation threshold (32), so the linear scan was the only discovery
+//! mechanism. P590 lowered the threshold to 4 segments, so this scenario now
+//! materialises the per-class directory and a discovery that a victim bin
+//! can serve is usually a validated directory bit hit (which records the
+//! cursor exactly like a scan hit). The counterfactual is unchanged: it
+//! counts discovery ENTRIES (`B4_FIND_SEGMENT_CALLS`), which the cursor
+//! probe avoids whatever mechanism the discovery then uses.
 
 use core::alloc::Layout;
 
@@ -215,12 +220,6 @@ fn b4_class_cursor_serves_bin_misses_without_full_discovery_scans() {
             .any(|p| core.dbg_segment_id_of(*p) as usize == cursor_slot),
         "cursor slot {cursor_slot} must equal the segment of a drain or \
          measured allocation (the last served segment)"
-    );
-
-    // The directory must never have materialised: ~12 segments < threshold.
-    assert!(
-        !core.dbg_directory_is_materialised(),
-        "this scenario must stay below DIRECTORY_MATERIALIZE_THRESHOLD (32)"
     );
 
     // ── Cleanup: free every remaining live pointer.

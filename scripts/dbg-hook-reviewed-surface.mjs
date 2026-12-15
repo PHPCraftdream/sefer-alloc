@@ -145,6 +145,7 @@ export const PURE_OBSERVERS = [
   "crates/core/sefer-alloc-core/src/alloc_core/alloc_core/alloc_core_core_diag/directory_diag.rs::dbg_directory_node_bucket_for",
   "crates/core/sefer-alloc-core/src/alloc_core/alloc_core/alloc_core_core_diag/directory_diag.rs::dbg_directory_active_bits_for_bucket",
   "crates/core/sefer-alloc-core/src/alloc_core/alloc_core/alloc_core_core_diag/directory_diag.rs::dbg_directory_get_bit_bucket",
+  "crates/core/sefer-alloc-core/src/alloc_core/alloc_core/alloc_core_core_diag/directory_diag.rs::dbg_directory_class_set_bits",
   "crates/core/sefer-alloc-core/src/alloc_core/alloc_core/alloc_core_core_diag/directory_diag.rs::dbg_directory_materialize_threshold",
   "crates/core/sefer-alloc-core/src/alloc_core/alloc_core/alloc_core_core_diag/table_diag.rs::dbg_max_segments",
   "crates/core/sefer-alloc-core/src/alloc_core/alloc_core/alloc_core_core_diag/directory_diag.rs::dbg_words_per_class",
@@ -217,9 +218,13 @@ export const PURE_OBSERVERS = [
   // Pure numeric size-class divisibility forwarders (no pointer, no state).
   "crates/core/sefer-segment/src/segment/support/segment_directory/segment_layout.rs::dbg_size_class_divides",
   "crates/core/sefer-segment/src/segment/support/segment_directory/segment_layout.rs::dbg_size_class_divisor",
+  // P590: pure numeric `n / block_size` forwarder (by-value u32, no state).
+  "crates/core/sefer-segment/src/segment/support/segment_directory/segment_layout.rs::dbg_size_class_div_block",
   // Non-panicking SegmentTable membership probe (canonical_root_for); read-only.
   "crates/core/sefer-registry/src/registry/heap_core/diag/queries.rs::dbg_segment_registered_for",
   "crates/core/sefer-registry/src/registry/heap_core/diag/queries.rs::dbg_table_count",
+  // P590 follow-up: read-only u32 forwarder of the per-class trusted-negative miss streak.
+  "crates/core/sefer-registry/src/registry/heap_core/diag/diag_probes.rs::dbg_directory_miss_streak_for_class",
   "crates/core/sefer-registry/src/registry/bootstrap/ensure.rs::dbg_slot_or_none",
   // P2.2: address-only canonical identity resolution (segment_base_of_ptr key
   // plus table-held canonical_base_of); pointer arg never dereferenced, no
@@ -315,6 +320,10 @@ export const SAFE_MUTATORS = [
   [
     "crates/core/sefer-alloc-core/src/alloc_core/alloc_core/alloc_core_core_diag/directory_diag.rs::dbg_find_segment_with_free",
     "calls the real production find_segment_with_free lookup directly; same invariant envelope as its normal caller"
+  ],
+  [
+    "crates/core/sefer-registry/src/registry/heap_core/diag/diag_probes.rs::dbg_find_segment_with_free",
+    "HeapCore forwarder of the entry above on the owned heap; asserts the class is a small class before delegating, returns a base pointer that is never dereferenced"
   ],
   [
     "crates/core/sefer-alloc-core/src/alloc_core/alloc_core/alloc_core_core_diag/directory_diag.rs::dbg_directory_force_clear_bit",
@@ -586,6 +595,8 @@ export const REVIEWED_SURFACE = [
   { id: 'crates/core/sefer-segment/src/segment/segment_table/impl_group/harness.rs::contains', kind: 'observer', reason: 'isolated numeric SegmentTable harness; synthetic keys never dereferenced', gates: [] },
   { id: 'crates/core/sefer-segment/src/segment/segment_table/impl_group/harness.rs::contains_cached', kind: 'observer', reason: 'isolated numeric SegmentTable harness; synthetic keys never dereferenced', gates: [] },
   { id: 'crates/core/sefer-segment/src/segment/segment_table/impl_group/harness.rs::canonical', kind: 'observer', reason: 'isolated numeric SegmentTable harness; synthetic keys never dereferenced', gates: [] },
+  { id: 'crates/core/sefer-segment/src/segment/segment_table/impl_group/harness.rs::canonical_flush', kind: 'observer', reason: 'isolated numeric SegmentTable harness (P591 flush-order lookup); synthetic keys never dereferenced', gates: [] },
+  { id: 'crates/core/sefer-segment/src/segment/segment_table/impl_group/harness.rs::bank_fill_for_test', kind: 'mutator', reason: 'isolated numeric SegmentTable harness; writes one bank slot of the harness-owned backing store with a synthetic address-only root, never dereferenced', gates: [] },
   // P2.1 extraction: hooks moved verbatim into crates/core/sefer-segment;
   // these were previously private/invisible to this scanner at the old root paths.
   ...[
@@ -593,6 +604,7 @@ export const REVIEWED_SURFACE = [
     ['crates/core/sefer-segment/src/segment/segment_table/impl_group/segment_table_impl.rs', ['contains_base', 'canonical_base_of_mut'], 'mutator', 'owner lookup over allocator-owned metadata; pointer keys never dereferenced, cache retains only roots proven present'],
     ['crates/core/sefer-segment/src/segment/segment_table/impl_group/segment_table_impl.rs', ['canonical_base_of', 'memo_holds'], 'observer', 'pure membership/memo probes over the table own stored entries; pointer keys never dereferenced'],
     ['crates/core/sefer-segment/src/segment/segment_table/impl_group/hash.rs', ['dbg_hash_contains_only'], 'observer', 'hash-only membership probe; pointer keys never dereferenced'],
+    ['crates/core/sefer-segment/src/segment/segment_table/impl_group/hash.rs', ['canonical_base_of_flush'], 'observer', 'P591 flush lookup: memo, then bank, then the unchanged canonical_base_of chain; read-only (&self), pointer key never dereferenced, result identical to canonical_base_of'],
     ['crates/core/sefer-segment/src/segment/segment_table/impl_group/hash.rs', ['contains_base_ro'], 'observer', 'hash-only membership probe over the table own stored entries; pointer keys never dereferenced'],
   ].flatMap(([file, names, kind, reason]) => names.map(name => ({ id: `${file}::${name}`, kind, reason, gates: [] }))),
 

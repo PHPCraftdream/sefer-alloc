@@ -19,6 +19,15 @@ impl SegmentTable {
         next
     }
 
+    /// Whether the table holds at least one active slot of `kind`: exactly
+    /// `next_active(kind, 0).is_some()`, answered from the kind's summary
+    /// word without walking a leaf (P590 follow-up: the Small-miss Large
+    /// probe pays one load on a heap with no Large slot).
+    #[inline]
+    pub fn any_active(&self, kind: SegmentKind) -> bool {
+        ActiveKindIndex::any(self.active_kind, kind)
+    }
+
     /// Cold test-only census; no mutation is performed.
     #[cfg(all(feature = "internals", feature = "bench-internals"))]
     #[allow(unsafe_code)]

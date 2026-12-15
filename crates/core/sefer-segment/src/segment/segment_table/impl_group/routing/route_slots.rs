@@ -419,7 +419,11 @@ impl RoutedIssueRun<'_> {
             || !(start as usize).is_multiple_of(MIN_BLOCK)
             || (stride as usize) < MIN_BLOCK
             || !(stride as usize).is_multiple_of(MIN_BLOCK)
-            || count - 1 > (SEGMENT - 1 - start as usize) / stride as usize
+            // `count - 1 > (SEGMENT - 1 - start) / stride`, div-free (P590):
+            // `a > b / s` ⟺ `a * s > b` for `s > 0`; overflow is `>` too.
+            || (count - 1)
+                .checked_mul(stride as usize)
+                .is_none_or(|span| span > SEGMENT - 1 - start as usize)
         {
             return false;
         }
@@ -436,28 +440,12 @@ impl RoutedIssueRun<'_> {
             .prepare_range(granule, stride, count, self.class)
     }
 
-    /// Resolve once at the start of each contiguous leaf group.
-    #[inline]
-    pub(super) fn select_leaf(&mut self, offset: u32) {
-        // Tile-mode grouped issue has no leaf to select; the per-block tile
-        // stores in `issue_leaf_group` need no cursor.
-        if self.tile_mode {
-            return;
-        }
-        let granule = offset as usize / MIN_BLOCK;
-        self.cursor = Some(
-            self.classes
-                .prepared_cursor(granule)
-                .unwrap_or_else(|| fatal(b"route_slots: batch issue commit on unprepared leaf\n")),
-        );
-    }
-
     /// # Safety
     /// `granule_in_leaf` is a valid start in the selected cursor's leaf.
     #[inline]
     pub(super) unsafe fn commit_leaf_local(&mut self, granule_in_leaf: usize) {
-        // Tile-mode runs never select a leaf cursor; their grouped issue goes
-        // through `issue_leaf_group`'s tile branch, so this leaf-local half is
+        // Tile-mode runs never select a leaf cursor; their run issue goes
+        // through `issue_fresh_run`'s tile branch, so this leaf-local half is
         // unreachable for them (a silent skip would drop the class record).
         if self.tile_mode {
             fatal(b"route_slots: commit_leaf_local on tile-mode run\n");
@@ -473,65 +461,114 @@ impl RoutedIssueRun<'_> {
         };
     }
 
+    /// Issue a whole FRESH bump-carved run in one call (P590; replaces the
+    /// caller's per-leaf `select_leaf` + `issue_leaf_group` loop with the same
+    /// stores in the same ascending block order). Block `i` goes to slot `i`,
+    /// or slot `n - 1 - i` under `reverse_slots` (the MAG contract).
+    ///
     /// # Safety
-    /// Every block start described by `start_offset` and `stride` is within
-    /// the selected, prepared leaf and the live segment; `slots` contains one
-    /// exclusively writable pointer slot per block. The caller owns the blocks
-    /// and route for this entire call.
+    /// `start`/`stride` describe `slots.len()` fresh monotonic bump-carved
+    /// starts (never issued at those offsets before; see
+    /// `ClassLeaves::issue_local`) wholly within the live segment `base`, each
+    /// start leaf prepared by [`Self::prepare_range`]; `slots` holds one
+    /// exclusively writable slot per block. The caller owns the blocks and the
+    /// route for this entire call.
     #[inline]
-    pub(super) unsafe fn issue_leaf_group(
+    pub(super) unsafe fn issue_fresh_run(
         &mut self,
         base: *mut u8,
-        start_offset: u32,
+        start: u32,
         stride: u32,
         slots: &mut [*mut u8],
         reverse_slots: bool,
     ) {
-        // Tile-mode grouped issue: one Release tile-record store per block
-        // start instead of a leaf byte (leaf promote bypassed entirely); the
-        // owner-only single-writer record store replaces the cursor's leaf
-        // store per start (task #256 §4.2.1). Slot-to-block mapping keeps the
-        // caller's MAG reverse contract. No cursor is needed (tile-mode
-        // `select_leaf` is a no-op), so this branch precedes the cursor
-        // resolution.
+        let stride = stride as usize;
+        let mut block_off = start as usize;
+        // Tile-mode run: one Release tile-record store per block start instead
+        // of a leaf byte (leaf promote bypassed entirely, task #256 §4.2.1).
+        // No leaf is involved, so the run is one pass, not a pass per leaf.
         if self.tile_mode {
-            let mut block_off = start_offset as usize;
             if reverse_slots {
                 for slot in slots.iter_mut().rev() {
                     *slot = Node::deref(base, block_off);
                     self.classes.issue_tile(block_off / MIN_BLOCK, self.class);
-                    block_off += stride as usize;
+                    block_off += stride;
                 }
             } else {
                 for slot in slots.iter_mut() {
                     *slot = Node::deref(base, block_off);
                     self.classes.issue_tile(block_off / MIN_BLOCK, self.class);
-                    block_off += stride as usize;
+                    block_off += stride;
                 }
             }
             return;
         }
-        let cursor = self
-            .cursor
-            .as_ref()
-            .unwrap_or_else(|| fatal(b"route_slots: batch issue without selected leaf\n"));
-        let mut block_off = start_offset as usize;
-        let mut local_granule = (start_offset as usize / MIN_BLOCK) % 256;
-        let local_stride = stride as usize / MIN_BLOCK;
+        let n = slots.len();
+        let local_stride = stride / MIN_BLOCK;
+        let mut issued = 0;
+        while issued < n {
+            let granule = block_off / MIN_BLOCK;
+            let local_granule = granule % 256;
+            // Starts left in this leaf, `min(rest, leaf_room / stride + 1)`:
+            // `(rest - 1) * stride <= leaf_room` is that bound without a `div`
+            // (exact), so a run inside one leaf divides nothing.
+            let (rest, leaf_room) = (n - issued, 255 - local_granule);
+            let count = if (rest - 1) * local_stride <= leaf_room {
+                rest
+            } else {
+                leaf_room / local_stride + 1
+            };
+            // Resolved once per leaf; an unprepared leaf traps, never stores.
+            let cursor = self
+                .classes
+                .prepared_cursor(granule)
+                .unwrap_or_else(|| fatal(b"route_slots: batch issue commit on unprepared leaf\n"));
+            let group = if reverse_slots {
+                &mut slots[n - issued - count..n - issued]
+            } else {
+                &mut slots[issued..issued + count]
+            };
+            // SAFETY: `count` keeps every start of the group in this cursor's leaf.
+            unsafe {
+                self.issue_leaf_group(&cursor, base, block_off, stride, group, reverse_slots)
+            };
+            block_off += count * stride;
+            issued += count;
+            self.cursor = Some(cursor);
+        }
+    }
+
+    /// # Safety
+    /// Every block start described by `start_offset` and `stride` is within
+    /// `cursor`'s prepared leaf and the live segment; `slots` contains one
+    /// exclusively writable pointer slot per block.
+    #[inline]
+    unsafe fn issue_leaf_group(
+        &self,
+        cursor: &LeafCursor,
+        base: *mut u8,
+        start_offset: usize,
+        stride: usize,
+        slots: &mut [*mut u8],
+        reverse_slots: bool,
+    ) {
+        let mut block_off = start_offset;
+        let mut local_granule = (start_offset / MIN_BLOCK) % 256;
+        let local_stride = stride / MIN_BLOCK;
         if reverse_slots {
             for slot in slots.iter_mut().rev() {
                 *slot = Node::deref(base, block_off);
-                // SAFETY: group geometry ensures every local granule is in the selected leaf.
+                // SAFETY: group geometry keeps every local granule in the leaf.
                 unsafe { self.classes.issue_local(cursor, local_granule, self.class) };
-                block_off += stride as usize;
+                block_off += stride;
                 local_granule += local_stride;
             }
         } else {
             for slot in slots.iter_mut() {
                 *slot = Node::deref(base, block_off);
-                // SAFETY: group geometry ensures every local granule is in the selected leaf.
+                // SAFETY: group geometry keeps every local granule in the leaf.
                 unsafe { self.classes.issue_local(cursor, local_granule, self.class) };
-                block_off += stride as usize;
+                block_off += stride;
                 local_granule += local_stride;
             }
         }
@@ -557,9 +594,9 @@ impl RoutedIssueRun<'_> {
             "batch issue commit offset not block aligned"
         );
         let granule = off / MIN_BLOCK;
-        // Tile-mode per-block commit (>= 4 KiB preflight route,
-        // `IssueRun::issue_per_block` -> here): one Release tile-record store,
-        // no leaf access, no cursor (task #256 §4.2.1).
+        // Tile-mode per-block commit (`IssueRun::commit` -> here; the fresh
+        // carve issues tiles in `issue_fresh_run`): one Release tile-record
+        // store, no leaf access, no cursor (task #256 §4.2.1).
         if self.tile_mode {
             self.classes.issue_tile(granule, self.class);
             return;

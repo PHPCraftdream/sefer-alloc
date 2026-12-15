@@ -117,6 +117,16 @@ impl SegmentHashHarness {
         )
     }
 
+    /// `SegmentTable::any_active` (the summary-word answer the Small-miss
+    /// Large probe reads); must equal `active_next(0, large).is_some()`.
+    pub fn active_any(&self, large: bool) -> bool {
+        self.table.any_active(if large {
+            SegmentKind::Large
+        } else {
+            SegmentKind::Small
+        })
+    }
+
     /// Rejection occurs before a synthetic root could be dereferenced.
     #[allow(unsafe_code)]
     pub fn unknown_registration_is_unchanged(&mut self) -> bool {
@@ -238,6 +248,19 @@ impl SegmentHashHarness {
     /// Return the table's canonical entry, including on a cache hit.
     pub fn canonical(&self, key: *mut u8) -> Option<*mut u8> {
         self.table.canonical_base_of(key)
+    }
+
+    /// P591: the table's flush-order lookup (memo, then the bank, then the
+    /// unchanged `canonical_base_of` chain), for the flush-lookup tests.
+    pub fn canonical_flush(&self, key: *mut u8) -> Option<*mut u8> {
+        self.table.canonical_base_of_flush(key)
+    }
+
+    /// P591: enter `root` in the bank under its own address, exactly as
+    /// `register` does for an exact-base Small segment (the hash is untouched).
+    /// The root is an address-only synthetic value, never dereferenced.
+    pub fn bank_fill_for_test(&mut self, root: *mut u8) {
+        self.table.bank_fill(root.addr(), root);
     }
 
     /// A synthetic, distinct, nonzero, SEGMENT-aligned pointer VALUE whose

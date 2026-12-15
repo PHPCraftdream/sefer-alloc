@@ -220,11 +220,15 @@ fn directory_bit_accessor_returns_some_when_materialised() {
     }
 }
 
-/// The materialisation threshold constant must be 32 (per A0 baseline
-/// recommendation).
+/// The materialisation threshold constant must be 4. It was 32 (the A0
+/// baseline recommendation) until P590 lowered it: below the threshold every
+/// small-refill discovery miss is an O(S) linear scan (~700 Ir per discovery
+/// at ~32 segments in the grow64 profile), while the directory answers an
+/// empty class in O(1); see `DIRECTORY_MATERIALIZE_THRESHOLD`'s "Why 4 (P590)"
+/// doc section.
 #[test]
-fn threshold_is_32() {
-    assert_eq!(AllocCore::dbg_directory_materialize_threshold(), 32);
+fn threshold_is_4() {
+    assert_eq!(AllocCore::dbg_directory_materialize_threshold(), 4);
 }
 
 /// When the feature is on but the directory is NOT materialised,

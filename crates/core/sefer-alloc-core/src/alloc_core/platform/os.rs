@@ -96,8 +96,9 @@ pub(crate) fn recommit_pages(base: *mut u8, start_offset: usize, end_offset: usi
 ///
 /// Uses [`crate::alloc_core::sidecar::reserve_zeroed_with`] rather than [`crate::alloc_core::sidecar::reserve`]:
 /// `SegmentDirectory`'s bitmap fields (`class_nonempty_by_node`,
-/// `active_bits_by_node`) are valid at all-zero (every bit/count clear is a
-/// real, intentional initial state), but under `numa-aware` the `node_ids`
+/// `active_bits_by_node`, and the P590 per-class summary `class_set_bits`)
+/// are valid at all-zero (every bit/count clear is a real, intentional
+/// initial state), but under `numa-aware` the `node_ids`
 /// table is NOT (`0` is a real OS node id, so leaving it OS-zeroed would
 /// misread as "node 0 already claimed bucket 0" — see that field's own doc
 /// comment); the fixup closure runs the same `init_node_ids_raw` repair the
@@ -126,13 +127,15 @@ pub(crate) fn reserve_directory_sidecar() -> Option<(
     #[cfg(not(feature = "numa-aware"))]
     let kind = crate::alloc_core::sidecar::SidecarKind::Directory;
     // SAFETY: `SegmentDirectory`'s bitmap fields (`class_nonempty_by_node`,
-    // `active_bits_by_node`) are the only fields `init_node_ids_raw` leaves
-    // untouched, and both are valid at all-zero (every bit/count clear is a
-    // real, intentional initial state — "no class non-empty yet" / "zero
-    // active bits yet"). The one field that is NOT valid at all-zero
-    // (`node_ids` under `numa-aware`: `0` is a real OS node id) is exactly
-    // the field `init_node_ids_raw` repairs, through raw-pointer writes only
-    // (never materialising a reference over the not-yet-valid value — see
+    // `active_bits_by_node`, P590's `class_set_bits`) are the only fields
+    // `init_node_ids_raw` leaves untouched, and all are valid at all-zero
+    // (every bit/count clear is a real, intentional initial state — "no
+    // class non-empty yet" / "zero active bits yet" / "zero set bits per
+    // class", which agrees with the all-zero bitmap). The one field that is
+    // NOT valid at all-zero (`node_ids` under `numa-aware`: `0` is a real OS
+    // node id) is exactly the field `init_node_ids_raw` repairs, through
+    // raw-pointer writes only (never materialising a reference over the
+    // not-yet-valid value — see
     // that function's own `# Safety` doc), before this function's caller can
     // observe the pointer. Same owner-only single-writer discipline as every
     // other sidecar in this module (the pointer is stored in
@@ -227,6 +230,38 @@ pub(crate) unsafe fn read_directory_class_words(
         let field = core::ptr::addr_of!((*p).class_nonempty_by_node[node_bucket][class_idx]);
         core::ptr::copy_nonoverlapping(field.cast::<u64>(), out.as_mut_ptr().cast::<u64>(), bound);
     }
+}
+
+/// P590: read `class_set_bits[class_idx]` — the directory's O(1) per-class
+/// negative summary (count of set bits of `class_idx` across every node
+/// bucket) — OUT OF the sidecar BY VALUE, without materialising any
+/// `&SegmentDirectory` reference: the same R12-1 discipline as
+/// [`read_directory_class_words`], because the caller goes on to the
+/// candidate walk whose `validate_directory_candidate` calls can materialise
+/// a `&mut SegmentDirectory` on the same allocation. A zero proves that no
+/// word of the class's bitmap, in any bucket, has a set bit.
+///
+/// # Safety (caller contract — upheld by `AllocCore` owner-only discipline)
+///
+/// `p` must be non-null and was returned by [`reserve_directory_sidecar`];
+/// `class_idx` must be `< SMALL_CLASS_COUNT` (the `addr_of!` projection
+/// indexes with unchecked raw-pointer arithmetic). The calling thread is the
+/// sole owner, so no writer races this read.
+#[cfg(feature = "alloc-segment-directory")]
+#[inline]
+pub(crate) unsafe fn read_directory_class_set_bits(
+    p: *const crate::alloc_core::segment_directory::SegmentDirectory,
+    class_idx: usize,
+) -> u32 {
+    debug_assert!(!p.is_null(), "read_directory_class_set_bits: null pointer");
+    debug_assert!(class_idx < crate::alloc_core::size_classes::SMALL_CLASS_COUNT);
+    // SAFETY: `p` is non-null, PAGE-aligned, valid for
+    // `size_of::<SegmentDirectory>()` bytes and alive until the owning
+    // `AllocCore` drops the sidecar's `AccountedSidecar` token (R2-12).
+    // `addr_of!` forms a raw pointer to the one `u32` WITHOUT creating any
+    // intermediate reference, and `.read()` copies that properly aligned
+    // plain integer into an owned local — no reference escapes.
+    unsafe { core::ptr::addr_of!((*p).class_set_bits[class_idx]).read() }
 }
 
 /// R12-2: read the calling thread's own directory bucket index for `node_id`
