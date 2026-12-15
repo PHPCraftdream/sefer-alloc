@@ -269,8 +269,20 @@ pub(super) fn growmix_window(run: &mut Run, r: &mut Rng, v: &mut Blocks) {
     end_window(real_frees);
 }
 
-/// Post-timer output: `""` when the mode is off, `,"p496_route":null` for
-/// `mi`/`sys`, and the validated Sefer object otherwise. Every oracle
+/// Validate and append the root marker for every active record.
+fn active_json_suffix(route: String) -> String {
+    if !route.starts_with(",\"p496_route\":") {
+        fail("active diagnostic JSON lacks the explicit p496_route key");
+    }
+    let suffix = format!("{route},\"p496_diagnostic_only\":true");
+    if !suffix.ends_with(",\"p496_diagnostic_only\":true") {
+        fail("active diagnostic JSON lacks the p496_diagnostic_only marker");
+    }
+    suffix
+}
+
+/// Post-timer output: `""` when the mode is off; active records append the
+/// validated route field plus the root diagnostic-only marker. Every oracle
 /// violation exits 2 BEFORE the JSON line is printed.
 pub(super) fn json_suffix(scenario: &str) -> String {
     let state = STATE.with(|cell| cell.get());
@@ -278,7 +290,7 @@ pub(super) fn json_suffix(scenario: &str) -> String {
         return String::new();
     }
     if !state.applicable {
-        return ",\"p496_route\":null".to_string();
+        return active_json_suffix(",\"p496_route\":null".to_string());
     }
     let c = state.counters;
     if c.window_mismatch {
@@ -310,7 +322,7 @@ pub(super) fn json_suffix(scenario: &str) -> String {
     {
         fail("grow64 memo misses exceed the conservative rarity threshold");
     }
-    format!(
+    let route = format!(
         ",\"p496_route\":{{\"applicable\":true,\"free_count\":{},\"probes\":{},\"memo_hits\":{},\"memo_misses\":{},\"own_only\":{},\"bank_only\":{},\"both\":{},\"neither\":{},\"observer_none\":{},\"scope\":\"own_heap_pure_readonly_before_every_free_in_targeted_free_window\"}}",
         c.free_count,
         c.probes,
@@ -321,5 +333,6 @@ pub(super) fn json_suffix(scenario: &str) -> String {
         c.both,
         c.neither,
         c.observer_none,
-    )
+    );
+    active_json_suffix(route)
 }
