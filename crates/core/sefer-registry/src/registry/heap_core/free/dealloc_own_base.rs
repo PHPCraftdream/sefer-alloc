@@ -698,9 +698,145 @@ impl HeapCore {
     #[cold]
     #[inline(never)]
     pub(super) fn free_magazine_full_fast(&mut self, c: usize, root: *mut u8, block: *mut u8) {
+        use crate::registry::heap_core::state::tcache::{FREE_PARK_CAP, TCACHE_CAP};
         let cnt = self.tcache.classes[c].count as usize;
         let off = block.addr().wrapping_sub(root.addr()) as u32;
+        // P590: with `parked >= limit` neither park arm of
+        // `free_magazine_park` runs (both need `depot_may_park`), so it would
+        // fall through to `free_magazine_full` unchanged; go there directly.
+        if !self.depot_may_park(c) {
+            // The overflow half-flush (`cnt == cap == TCACHE_CAP`) whose
+            // oldest slot shares the freed block's segment tries the
+            // same-segment flush at `root`; one load rejects a scattered half.
+            if cnt == TCACHE_CAP
+                && FREE_PARK_CAP[c] as usize == TCACHE_CAP
+                && (self.tcache.classes[c].slots[0].addr() ^ root.addr())
+                    < crate::alloc_core::os::SEGMENT
+            {
+                return self.free_magazine_half_at_root(c, off, root, block);
+            }
+            return self.free_magazine_full(c, cnt, off, root, block);
+        }
         self.free_magazine_park(c, cnt, off, root, block);
+    }
+
+    /// P590: `free_magazine_full`'s overflow arm (`cnt == cap == TCACHE_CAP`,
+    /// the depot declined) for a magazine whose oldest slot shares the freed
+    /// block's segment: when the whole half `slots[0..FLUSH_N]` does, it is
+    /// flushed at `root` with no lookup, then compacted and `block` pushed
+    /// exactly as there; otherwise the unchanged `free_magazine_full` runs.
+    #[cfg(not(feature = "hardened"))]
+    #[cold]
+    #[inline(never)]
+    fn free_magazine_half_at_root(&mut self, c: usize, off: u32, root: *mut u8, block: *mut u8) {
+        use crate::registry::heap_core::state::tcache::TCACHE_CAP;
+        if !self.flush_half_at_root(c, root) {
+            return self.free_magazine_full(c, TCACHE_CAP, off, root, block);
+        }
+        self.magazine_compact_push(c, off, root, block);
+    }
+
+    /// The overflow tail shared by `free_magazine_full` and (P590)
+    /// `free_magazine_half_at_root`, after `slots[0..FLUSH_N]` was flushed:
+    /// compact the upper half down and push `block` (class `c`, offset `off`
+    /// in the segment at `root`).
+    #[inline(always)]
+    #[allow(unsafe_code)] // P2.1 pass 11: facade removal — direct crate unsafe accessors under documented owner-root contracts.
+    fn magazine_compact_push(&mut self, c: usize, off: u32, root: *mut u8, block: *mut u8) {
+        use crate::registry::heap_core::state::tcache::{FLUSH_N, TCACHE_CAP};
+        // SAFETY: `base` is a canonical registered root obtained under the allocator's table/route ownership protocol; the caller keeps the mapping live for every use of the returned metadata view (`SegmentMeta::new` # Safety).
+        let meta = unsafe { crate::alloc_core::segment_header::SegmentMeta::new(root) };
+        // Compact: shift entries [FLUSH_N..CAP] down to [0..CAP-FLUSH_N].
+        let remaining = TCACHE_CAP - FLUSH_N;
+        for i in 0..remaining {
+            self.tcache.classes[c].slots[i] = self.tcache.classes[c].slots[i + FLUSH_N];
+        }
+        // R13-3 (task #273): the virgin mask must undergo the
+        // IDENTICAL shift as `slots` — bit `i` of the compacted
+        // mask is bit `i + FLUSH_N` of the pre-compaction mask
+        // (byte-identical to the `slots[i] = slots[i + FLUSH_N]`
+        // loop just above, just on the bitmask instead of the
+        // pointer array). The flushed low half (`slots[0..FLUSH_N]`,
+        // now returned to the substrate via `flush_class`) is
+        // dropped entirely, not merely cleared-and-kept.
+        #[cfg(feature = "virgin-zero-skip")]
+        {
+            self.tcache.classes[c].virgin_mask >>= FLUSH_N;
+        }
+        // Push (Э6: NO key stamp, NO block-body write). The oracles
+        // above already ran before this overflow branch, so a
+        // double-free is caught even when the magazine is full.
+        // RAD-5: mark the newly-pushed block magazine-resident.
+        // B4 (в): MAG in the state byte.
+        // SAFETY: The accepted aligned LIVE start and its class are unchanged;
+        // the owner push commits LIVE -> MAG.
+        unsafe {
+            meta.state_byte()
+                .write(off, c, crate::alloc_core::state_byte::StateByte::MAG)
+        };
+        self.tcache.classes[c].slots[remaining] = block;
+        self.tcache.classes[c].count = (remaining + 1) as u8;
+        // R13-3: the newly-pushed block is a freed (previously
+        // issued) block — never virgin (dispatch conjunct), same
+        // reasoning as the non-overflow push arm above. Clear bit
+        // `remaining` explicitly: after the `>>= FLUSH_N` shift
+        // above, that bit holds whatever was at pre-shift index
+        // `remaining + FLUSH_N` (`== TCACHE_CAP`, i.e. always 0 by
+        // the mask invariant since no valid slot index reaches
+        // `TCACHE_CAP`) — so this is defensive, not load-bearing,
+        // matching the non-overflow arm's identical comment.
+        #[cfg(feature = "virgin-zero-skip")]
+        {
+            self.tcache.classes[c].virgin_mask &= !(1u16 << remaining);
+        }
+    }
+
+    /// P590: flush `slots[0..FLUSH_N]` at `root` when every one of them lies
+    /// in the segment of the block being freed, whose canonical root `root`
+    /// the caller holds: the one same-segment run that `flush_class_internal`
+    /// would find, flushed with no lookup. Returns `false`, having written
+    /// nothing, when the half spans another segment (or, under
+    /// `bench-internals`, while a flush-ablation window is armed).
+    #[cfg(not(feature = "hardened"))]
+    #[inline(always)]
+    #[allow(unsafe_code)] // P2.1 pass 11: facade removal — direct crate unsafe accessors under documented owner-root contracts.
+    fn flush_half_at_root(&mut self, c: usize, root: *mut u8) -> bool {
+        use crate::registry::heap_core::state::tcache::FLUSH_N;
+        let k = root.addr();
+        debug_assert_eq!(k & (crate::alloc_core::os::SEGMENT - 1), 0);
+        // One OR over the half: zero bits above the segment mask iff every
+        // slot shares `root`'s SEGMENT-aligned window (a null slot cannot,
+        // since `k >= SEGMENT`).
+        let spread = self.tcache.classes[c].slots[..FLUSH_N]
+            .iter()
+            .fold(0usize, |acc, p| acc | (p.addr() ^ k));
+        if spread >= crate::alloc_core::os::SEGMENT {
+            return false;
+        }
+        #[cfg(feature = "bench-internals")]
+        {
+            if crate::registry::heap_core::diag::flush_ablate::ablate_active() {
+                return false;
+            }
+            crate::registry::heap_core::diag::flush_ablate::record_real_flush(c, FLUSH_N);
+        }
+        // SAFETY (R6-MS-3): every slot in `slots[0..FLUSH_N]` is a valid live
+        // small-class-`c` allocation owned by this core's magazine, returned
+        // once here, exactly as on the generic flush. The test above puts each
+        // in `root`'s segment; `root` is the table-derived canonical root of
+        // the block being freed, which this owner borrow keeps registered.
+        let recycled = unsafe {
+            self.core
+                .flush_class_at_root(c, root, &self.tcache.classes[c].slots[..FLUSH_N])
+        };
+        // The block being freed still holds its credit in this segment, so
+        // the flush cannot empty it.
+        debug_assert!(
+            !recycled,
+            "P590: same-segment half-flush emptied the segment"
+        );
+        let _ = recycled;
+        true
     }
 
     #[cold]
@@ -850,48 +986,6 @@ impl HeapCore {
         // magazine (just freed into it under the alloc-xthread/fastbin
         // path); each is returned to the substrate exactly once here.
         flush_class_internal!(&self.tcache.classes[c].slots[0..FLUSH_N], FLUSH_N);
-        // Compact: shift entries [FLUSH_N..CAP] down to [0..CAP-FLUSH_N].
-        let remaining = TCACHE_CAP - FLUSH_N;
-        for i in 0..remaining {
-            self.tcache.classes[c].slots[i] = self.tcache.classes[c].slots[i + FLUSH_N];
-        }
-        // R13-3 (task #273): the virgin mask must undergo the
-        // IDENTICAL shift as `slots` — bit `i` of the compacted
-        // mask is bit `i + FLUSH_N` of the pre-compaction mask
-        // (byte-identical to the `slots[i] = slots[i + FLUSH_N]`
-        // loop just above, just on the bitmask instead of the
-        // pointer array). The flushed low half (`slots[0..FLUSH_N]`,
-        // now returned to the substrate via `flush_class`) is
-        // dropped entirely, not merely cleared-and-kept.
-        #[cfg(feature = "virgin-zero-skip")]
-        {
-            self.tcache.classes[c].virgin_mask >>= FLUSH_N;
-        }
-        // Push (Э6: NO key stamp, NO block-body write). The oracles
-        // above already ran before this overflow branch, so a
-        // double-free is caught even when the magazine is full.
-        // RAD-5: mark the newly-pushed block magazine-resident.
-        // B4 (в): MAG in the state byte.
-        // SAFETY: The accepted aligned LIVE start and its class are unchanged;
-        // the owner push commits LIVE -> MAG.
-        unsafe {
-            meta.state_byte()
-                .write(off, c, crate::alloc_core::state_byte::StateByte::MAG)
-        };
-        self.tcache.classes[c].slots[remaining] = block;
-        self.tcache.classes[c].count = (remaining + 1) as u8;
-        // R13-3: the newly-pushed block is a freed (previously
-        // issued) block — never virgin (dispatch conjunct), same
-        // reasoning as the non-overflow push arm above. Clear bit
-        // `remaining` explicitly: after the `>>= FLUSH_N` shift
-        // above, that bit holds whatever was at pre-shift index
-        // `remaining + FLUSH_N` (`== TCACHE_CAP`, i.e. always 0 by
-        // the mask invariant since no valid slot index reaches
-        // `TCACHE_CAP`) — so this is defensive, not load-bearing,
-        // matching the non-overflow arm's identical comment.
-        #[cfg(feature = "virgin-zero-skip")]
-        {
-            self.tcache.classes[c].virgin_mask &= !(1u16 << remaining);
-        }
+        self.magazine_compact_push(c, off, root, block);
     }
 }

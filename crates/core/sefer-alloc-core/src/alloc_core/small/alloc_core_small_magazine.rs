@@ -526,7 +526,7 @@ impl AllocCore {
                 let lookup = self.table.canonical_base_of(candidate);
                 if let Some(base) = lookup {
                     let (run_end, recycled_now) =
-                        self.flush_run(class_idx, base, candidate, blocks, i);
+                        self.flush_run::<false>(class_idx, base, candidate, blocks, i);
                     if recycled_now && recycled_n < RECYCLED_CAP {
                         recycled_bases[recycled_n] = candidate;
                         recycled_n += 1;
@@ -545,6 +545,43 @@ impl AllocCore {
                 i += 1;
             }
         }
+    }
+
+    /// P590: the magazine flush of a batch that the caller has proven to be
+    /// ONE same-segment run whose canonical root it already holds (the owner
+    /// free path's table-derived `root` of the block being freed). It is the
+    /// single `flush_run` that `flush_class_internal` makes for such a batch,
+    /// minus the candidate lookup (whose result would be this same root), the
+    /// per-call recycled-base record (one run cannot meet its base twice) and
+    /// the per-block run-end test. Per-block guards, links, the head write,
+    /// the directory publish and the batched credit retirement are
+    /// `flush_run`'s, unchanged. Returns `flush_run`'s recycle flag: `true`
+    /// iff the run emptied the segment and handed it to pool/release policy.
+    ///
+    /// # Safety
+    ///
+    /// [`flush_class_internal`](Self::flush_class_internal)'s contract for
+    /// every entry, plus: `root` is the canonical registered root of a live
+    /// Small/Primordial segment of this core (SEGMENT-aligned), and every
+    /// entry is non-null with `os::segment_base_of_ptr(entry) == root`.
+    #[cfg_attr(not(feature = "internals"), allow(dead_code))]
+    #[inline(always)]
+    #[must_use]
+    #[allow(unsafe_code)] // Caller-pointer contract, as `flush_class_internal`.
+    #[doc(hidden)]
+    pub unsafe fn flush_class_at_root(
+        &mut self,
+        class_idx: usize,
+        root: *mut u8,
+        blocks: &[*mut u8],
+    ) -> bool {
+        debug_assert_eq!(self.table.canonical_base_of(root), Some(root));
+        debug_assert!(blocks
+            .iter()
+            .all(|&p| !p.is_null() && os::segment_base_of_ptr(p) == root));
+        let (_end, recycled) = self.flush_run::<true>(class_idx, root, root, blocks, 0);
+        debug_assert_eq!(_end, blocks.len());
+        recycled
     }
 
     /// Flush ONE run of blocks that all share segment `base` (Э8). See
@@ -567,7 +604,7 @@ impl AllocCore {
     #[inline]
     #[must_use]
     #[allow(unsafe_code)] // P2.1 pass 11: facade removal — direct crate unsafe accessors under documented owner-root contracts.
-    fn flush_run(
+    fn flush_run<const PROVEN: bool>(
         &mut self,
         class_idx: usize,
         base: *mut u8,
@@ -634,7 +671,9 @@ impl AllocCore {
         while end < blocks.len() {
             let ptr = blocks[end];
             // Run end: first null or other-segment entry (`blocks[start]` passes).
-            if ptr.is_null() || os::segment_base_of_ptr(ptr) != candidate {
+            // P590: a `PROVEN` caller (`flush_class_at_root`) has shown every
+            // entry non-null and in `candidate`'s segment: the run is the slice.
+            if !PROVEN && (ptr.is_null() || os::segment_base_of_ptr(ptr) != candidate) {
                 break;
             }
             end += 1;
