@@ -3048,6 +3048,35 @@ required-features = ["production"]
 name = "rp2_owner_phase_judge"
 required-features = ["production"]
 
+# P454 (task #454, design docs/perf/P454_P410_GLOBAL_ALLOCATOR_DESIGN.md):
+# installed-`#[global_allocator]` judge for the P410
+# `LargeCacheConfig::huge_page_realloc_min_bytes` knob. THREE structurally
+# separate process binaries because a `#[global_allocator]` static is fixed
+# per process: plain SeferAlloc (`sefer`), SeferAlloc configured with the
+# 1 MiB knob (`sefer_rmmin1`), and mimalloc's own global allocator (`mi`).
+# All arms measure the same shared workload through `std::alloc` (the
+# installed global allocator entry point); the slot is manual-dispatch only
+# (docs/perf/p454/p454_slot.yml) and no measurements exist. The Sefer arms
+# compile only under the THP observer conjunction
+# (alloc-global + alloc-decommit + internals + bench-internals and not
+# numa-aware); every other row, including `--all-features` (numa-aware on),
+# compiles a fail-closed exit-2 `main` so `clippy --all-targets
+# --all-features` stays green.
+[[example]]
+name = "p454_global_allocator_sefer"
+path = "examples/p454_global_allocator_sefer/main.rs"
+required-features = ["alloc-global", "alloc-decommit", "internals", "bench-internals"]
+
+[[example]]
+name = "p454_global_allocator_sefer_rmmin1"
+path = "examples/p454_global_allocator_sefer_rmmin1/main.rs"
+required-features = ["alloc-global", "alloc-decommit", "internals", "bench-internals"]
+
+[[example]]
+name = "p454_global_allocator_mimalloc"
+path = "examples/p454_global_allocator_mimalloc/main.rs"
+required-features = ["alloc-global"]
+
 # P420: explicit required-features mirror PER_PR_ROWS in scripts/check-matrix.mjs;
 # targets are skipped when gates are absent; platform/nested cfg predicates
 # (including windows/not(miri)) remain in test source.
