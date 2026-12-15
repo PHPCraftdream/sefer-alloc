@@ -1,0 +1,152 @@
+# P504 (task #444) — compact small-segment prefix slot. MANUAL DISPATCH ONLY.
+#
+# NOT referenced by .github/: this file is a DRAFT/prepared slot and was NOT
+# dispatched in the change that added it (nothing was measured). It exists so a
+# later owner decision can run the two-binary A/B without rebuilding the plan.
+#
+# The layout is the real Cargo feature `compact-segment-prefix` (OFF by
+# default, NOT in `production`). Two binaries of the SAME judge, same `sefer`
+# arm (no arm.rs/dispatch.rs change):
+#   b  : no compact feature, --release            -> 264 KiB payload start
+#   on : --features ...,compact-segment-prefix    -> 8 KiB payload start
+# Both are --release because the ACTUAL compact layout requires the absence of
+# debug assertions and StateByte-reading checks; neither passes
+# misuse-checks/hardened. The debug/checks fallback is not measured by this slot.
+#
+# One dispatch runs all eight scenario jobs; each is one job/host, never pooled. Scenarios:
+#   targets  grow64 / growmix / regrow
+#   controls wild / phase / large / large_dense / grow1k
+# Arms per rep: b (`sefer`, compact-off), b2 (the SAME `sefer` arm relabelled
+# only in the captured JSON: A/A on b), on (`sefer`, compact-on), mi.
+# Per-rep order is a deterministic cyclic rotation, not a fixed order:
+#   rep%4=0 -> b, b2, on, mi
+#   rep%4=1 -> b2, on, mi, b
+#   rep%4=2 -> on, mi, b, b2
+#   rep%4=3 -> mi, b, b2, on
+# This balances first-position/order effects across the 10 paired reps; b2
+# always uses the same baseline binary as b. Every arm and every repetition
+# uses the SAME fixed seed 10: the #443 mixed/regrow segment counts are model
+# outputs for that specific seed, and this is a fixed-workload repeated-process
+# design (same seed/checksum/ops across arms/reps; only process variance
+# repeats). Reducer:
+# docs/perf/p504/p504_reducer.mjs (selftest only today). The per-job output is
+# one scenario; the final `aggregate` job collects all eight target+control
+# scenario artifacts, runs the reducer once over the exact 0..9 rep sets, and
+# fails on any status other than 0/1: 0 is GO; 1 is a valid NO-GO verdict.
+name: p504-compact-prefix-slot
+on:
+  workflow_dispatch:
+    inputs:
+      reps:
+        description: 'paired repetitions (predeclared 10)'
+        required: true
+        default: '10'
+jobs:
+  measure:
+    strategy:
+      fail-fast: false
+      matrix:
+        scenario: [grow64, growmix, regrow, wild, phase, large, large_dense, grow1k]
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the baseline binary (compact feature OFF)
+        run: |
+          cargo build --release --example g1_wild_judge \
+            --features "production internals bench-internals"
+          cp target/release/examples/g1_wild_judge "$RUNNER_TEMP/vj-b"
+      - name: Build the compact binary (compact feature ON)
+        run: |
+          cargo build --release --example g1_wild_judge \
+            --features "production internals bench-internals compact-segment-prefix"
+          cp target/release/examples/g1_wild_judge "$RUNNER_TEMP/vj-on"
+      - name: Run the paired rotations
+        run: |
+          set -euo pipefail
+          if [ "${{ inputs.reps }}" != "10" ]; then
+            echo "P504 is predeclared at exactly 10 repetitions per hand/scenario; got '${{ inputs.reps }}'" >&2
+            exit 2
+          fi
+          out="$RUNNER_TEMP/p504-${{ matrix.scenario }}.ndjson"
+          : > "$out"
+          arms=(b b2 on mi)
+          for rep in $(seq 0 9); do
+            rot=$(( rep % 4 ))
+            for slot in 0 1 2 3; do
+              arm="${arms[$(( (slot + rot) % 4 ))]}"
+              case "$arm" in
+                b)
+                  # b: baseline arm.
+                  "$RUNNER_TEMP/vj-b" "${{ matrix.scenario }}" sefer "10" 1 \
+                    | sed "s/^{/{\"rep\":$rep,/" | grep '^{' >> "$out"
+                  ;;
+                b2)
+                  # b2: A/A on b — the SAME arm/binary, relabelled only in the record.
+                  "$RUNNER_TEMP/vj-b" "${{ matrix.scenario }}" sefer "10" 1 \
+                    | sed "s/^{/{\"rep\":$rep,/; s/\"arm\":\"sefer\",\"seed\"/\"arm\":\"sefer_b2\",\"seed\"/" \
+                    | grep '^{' >> "$out"
+                  ;;
+                on)
+                  # on: same arm name, compact binary (binary_mode says compact-on).
+                  "$RUNNER_TEMP/vj-on" "${{ matrix.scenario }}" sefer "10" 1 \
+                    | sed "s/^{/{\"rep\":$rep,/" | grep '^{' >> "$out"
+                  ;;
+                mi)
+                  "$RUNNER_TEMP/vj-b" "${{ matrix.scenario }}" mi "10" 1 \
+                    | sed "s/^{/{\"rep\":$rep,/" | grep '^{' >> "$out"
+                  ;;
+              esac
+            done
+          done
+      # The per-scenario job only captures raw NDJSON; the single final
+      # `aggregate` job reduces all eight scenario artifacts together (a
+      # per-scenario invocation would see seven required scenarios absent and
+      # legitimately report INSUFFICIENT).
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: p504-${{ matrix.scenario }}-raw
+          path: ${{ runner.temp }}/p504-${{ matrix.scenario }}.ndjson
+  aggregate:
+    needs: measure
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: p504-*-raw
+          merge-multiple: true
+          path: ${{ runner.temp }}/p504-artifacts
+      - name: Final aggregate over all eight scenario artifacts (fail on missing/INVALID/INSUFFICIENT; NO-GO is valid)
+        run: |
+          set -euo pipefail
+          dir="$RUNNER_TEMP/p504-artifacts"
+          files=()
+          missing=0
+          for s in grow64 growmix regrow wild phase large large_dense grow1k; do
+            f="$dir/p504-$s.ndjson"
+            if [ ! -s "$f" ]; then
+              echo "P504 aggregate: missing or empty scenario artifact: $f" >&2
+              missing=1
+            else
+              files+=("$f")
+            fi
+          done
+          if [ "$missing" -ne 0 ]; then
+            echo "P504 aggregate verdict: INSUFFICIENT (missing scenario artifact; slot FAILS)" >&2
+            exit 3
+          fi
+          set +e
+          node docs/perf/p504/p504_reducer.mjs --input "${files[@]}" > "$RUNNER_TEMP/p504-aggregate.txt"
+          rc=$?
+          set -e
+          cat "$RUNNER_TEMP/p504-aggregate.txt"
+          case "$rc" in
+            0) echo "P504 aggregate verdict: GO" ;;
+            1) echo "P504 aggregate verdict: NO-GO (valid collected-data result; slot PASSES)" ;;
+            2) echo "P504 aggregate verdict: INVALID (slot FAILS)" >&2; exit 2 ;;
+            *) echo "P504 aggregate reducer failed with exit $rc (only 0/1 are valid verdicts)" >&2; exit "$rc" ;;
+          esac

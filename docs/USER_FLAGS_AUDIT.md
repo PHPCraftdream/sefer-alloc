@@ -90,9 +90,9 @@ rather than "docs unchanged".
 Source of truth: root `Cargo.toml` `[features]` (read for this audit; the
 manifest was not modified). `[Code-derived]` throughout this section. There
 are **exactly 33 root feature keys, including `default`** (as counted at
-the time of this audit; **now 35** — see §3.3 below).
+the time of this audit; **now 36** — see §3.3 below).
 
-### 3.1 Feature inventory table (33 keys at audit time; 35 now — see §3.3)
+### 3.1 Feature inventory table (33 keys at audit time; 36 now — see §3.3)
 
 README status vocabulary: **row** = dedicated row in the README Features
 matrix; **note** = named in the README Feature-inventory note;
@@ -103,6 +103,7 @@ matrix; **note** = named in the README Feature-inventory note;
 | feature key | in root `[features]` | README status | remaining gap / action |
 |---|---|---|---|
 | `default` | yes (`= ["std"]`) | row (dedicated row explaining the alias) | none: alias documented |
+| `compact-segment-prefix` | yes | row (opt-in, NOT production; effective-layout gate: misuse-checks/hardened/debug/Miri/Kani keep the full StateByte fallback; actual compact layout release-only; no measurement) | none |
 | `std` | yes | row | none |
 | `experimental` | yes | row | none |
 | `pinning` | yes | row | none |
@@ -117,6 +118,8 @@ matrix; **note** = named in the README Feature-inventory note;
 | `large-reserved-capacity` | yes | row (same experimental pair as above; Windows-gated effect, overridden by `numa-aware`) | none |
 | `large-cache-extended` | yes | row (consumer-relevant: production member via `large-cache-adaptive`; bundle inclusion caveated in the row) | none |
 | `large-cache-adaptive` | yes | row | none |
+| `large-cache-idle-release` | yes | row (opt-in owner-idle Large-cache release; NOT production; P422 measurement, no GO) | none |
+| `carve-first` | yes | row (opt-in experimental prototype; NOT production; P419 memory warning carried) | none |
 | `small-pool-adaptive` | yes | row | none |
 | `fastbin` | yes | row | none |
 | `misuse-checks` | yes | row | none |
@@ -138,7 +141,7 @@ matrix; **note** = named in the README Feature-inventory note;
 
 Counting: the matrix had **33 dedicated rows, one per manifest key,
 including `default`** — **0 row-less keys** at the time of this audit
-(**now 35 rows against 35 keys**, still 0 row-less; see §3.3). The 15 rows added by this
+(**now 36 rows against 36 keys**, still 0 row-less; see §3.3). The 15 rows added by this
 docs-only update (18 pre-existing rows kept unchanged) are `default`,
 `exact-object-proto`, `page-map-diag`, `exact-span-large`,
 `large-reserved-capacity`, `large-cache-extended`, `medium-classes`,
@@ -182,12 +185,12 @@ small-pool-adaptive` (eight features; diagnostics `alloc-stats`,
 
 **Inventory status (was a discrepancy, now resolved):** the README
 "Features matrix" had **33 rows against 33 manifest keys** (`default`
-included) — **0 row-less keys** at the time of this audit (**now 35
-rows against 35 keys**; see §3.3). The former "Feature-inventory note"
+included) — **0 row-less keys** at the time of this audit (**now 36
+rows against 36 keys**; see §3.3). The former "Feature-inventory note"
 now states the exact counts — **33 keys / 33 rows incl. the `default`
 alias / 0 row-less keys** at audit time (historical figure; the current
-README note reads **35 keys / 35 rows / 0 row-less** after tasks
-#388/#391 added keys — see §3.3) — and categorises the keys (default alias,
+README note reads **36 keys / 36 rows / 0 row-less** after tasks
+#388/#391/#444 added keys — see §3.3) — and categorises the keys (default alias,
 production bundle, consumer-relevant opt-in, internal/diagnostic,
 test-only) instead of listing row-less gaps. The full per-key table is
 in §3.1 above. The script/manifest was deliberately not changed.
@@ -196,14 +199,15 @@ in §3.1 above. The script/manifest was deliberately not changed.
 ### 3.3 Mirror features in subcrates (added by task #403, docs-only)
 
 Note on the §3.1 counts: the "exactly 33 root feature keys" figure and the
-§3.1 table predate tasks #388 and #391 — the root manifest now has **35
-keys** (`carve-first` and `large-cache-idle-release` were added later) and
-the README matrix has since been extended to match: **35 rows against 35
-keys, 0 row-less** (verified 2026-12-12; the `production` bundle row is
+§3.1 table predate tasks #388 and #391 — the root manifest now has **36
+keys** (`carve-first`, `large-cache-idle-release` and
+`compact-segment-prefix` were added later) and the README matrix has since
+been extended to match: **36 rows against 36 keys, 0 row-less** (verified
+2026-12-14; the `production` bundle row is
 bold-formatted rather than backticked). [Code-derived]
 
-The root features `carve-first`, `large-cache-idle-release` and
-`large-cache-adaptive` are mirrored 1:1 into the subcrate manifests
+The root features `carve-first`, `large-cache-idle-release`,
+`compact-segment-prefix` and `large-cache-adaptive` are mirrored 1:1 into the subcrate manifests
 that actually need them (a cfg gate in moved sources or a forwarding
 target) — **mirror rows exist only where needed, not in every
 subcrate** (e.g. `sefer-policy` has no `carve-first` feature; see the
@@ -211,8 +215,10 @@ table below). Each listed mirror keeps every
 `#[cfg(feature = ...)]` inside the moved sources evaluating identically to
 when they lived in the root crate. None of these mirrors is on by default;
 `large-cache-idle-release` and `carve-first` are never part of
-`production`; `large-cache-adaptive` is a `production` member only via the
-root bundle. [Code-derived]
+`production`; `compact-segment-prefix` is never part of `production`, and its
+actual compact layout is release-only (incompatible profiles fall back to the
+full StateByte layout); `large-cache-adaptive` is a `production` member only
+via the root bundle. [Code-derived]
 
 | subcrate feature | mirrors | purpose |
 |---|---|---|
@@ -222,6 +228,7 @@ root bundle. [Code-derived]
 | `sefer-registry/large-cache-idle-release` | root `large-cache-idle-release` | same idle-release gate for the registry sources; requires `alloc-decommit` |
 | `sefer-registry/large-cache-adaptive` | root `large-cache-adaptive` | feature-mesh mirror of the adaptive gate (implies the registry `large-cache-extended` mirror) |
 | `sefer-alloc-core/carve-first`, `sefer-alloc-core/large-cache-idle-release`, `sefer-alloc-core/large-cache-adaptive`, `sefer-segment/large-cache-adaptive` | root, forwarded 1:1 | same gates in the moved core/segment sources; the core idle-release mirror also forwards `aligned-vmem?/large-cache-idle-release` |
+| `sefer-segment/compact-segment-prefix`, `sefer-alloc-core/compact-segment-prefix`, `sefer-registry/compact-segment-prefix` | root `compact-segment-prefix` (weak forwards) | task #444 effective-layout gate in the moved segment/core/registry sources; requires `alloc-core`; the actual compact layout is release-only, while `misuse-checks`/`hardened`/debug assertions/Miri/Kani are accepted and select the original full StateByte fallback |
 | `sefer-policy/carve-first` — **absent, not required** | none — root `carve-first` does not forward it (root forwards only `sefer-alloc-core?/carve-first` and `sefer-registry?/carve-first`) | no `carve-first` cfg source exists anywhere in sefer-policy sources, so no mirror is needed; deliberately not added |
 | `aligned-vmem/large-cache-idle-release` (diagnostic) | root (direct weak forward `aligned-vmem?/large-cache-idle-release`) and via sefer-alloc-core | task #391 stage 2 diagnostic mirror: it carries no allocator logic, only a `#[cfg(feature = "large-cache-idle-release")]` switch in the bench event stream (`crates/platform/aligned-vmem/src/bench_internals/advice/stream/event.rs`) that selects release-cause attribution (`AdviceReleaseCause`, pending-tag thread-local, version-2 tagged RELEASED encoding, `ENCODING_VERSION == 2`) on exactly when the owner's idle-release feature is enabled; off = legacy untagged `ENCODING_VERSION == 1` path |
 
@@ -257,7 +264,7 @@ root bundle. [Code-derived]
    stance (now taken here) and the RSS guard.
 4. **Feature matrix completeness (CLOSED here):** the matrix now covers
    all 33 manifest keys exactly once at the time of this audit (33 rows
-   incl. `default`; 0 row-less keys; since grown to **35 rows against 35
+   incl. `default`; 0 row-less keys; since grown to **36 rows against 36
    keys**, see §3.3), and the README inventory note states the exact counts and
    categories. A future mechanical cross-check (script asserting README
    row keys == `Cargo.toml` `[features]` keys, out of scope for this

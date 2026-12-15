@@ -338,7 +338,9 @@ impl AllocCore {
     /// `small_decommit_start()`, not the tight `small_meta_end()` — the same
     /// R8-6 (task #219) rule the production decommit call sites in this same
     /// file already follow. `small_meta_end()` is a `const fn` aligned only to
-    /// the compile-time `PAGE` (4 KiB; measured tight value 270336), and
+    /// the compile-time `PAGE` (4 KiB; measured tight value 270336 in the
+    /// DEFAULT layout — under P504's opt-in `compact-segment-prefix` it is
+    /// 8192), and
     /// `os::decommit_pages`'s contract ("offsets MUST be page-aligned", per
     /// `aligned_vmem::decommit`'s range-contract `debug_assert!`, task #1072)
     /// is checked against the RUNTIME `page_size()` — so on a 16/64 KiB-page

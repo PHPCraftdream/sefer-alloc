@@ -4,6 +4,12 @@
 #[cfg(all(feature = "alloc-core", not(target_pointer_width = "64")))]
 compile_error!("sefer-registry: allocator features require a 64-bit target (R2-17)");
 
+// P504 (task #444): `compact-segment-prefix` is an EFFECTIVE-layout gate,
+// not a build error. In incompatible configurations (`misuse-checks`,
+// `hardened`, debug assertions, Miri, Kani) the feature is accepted but the
+// original full StateByte layout stays selected; compact geometry is used
+// only when the feature AND none of those exclusions are present.
+
 #[cfg(feature = "alloc-global")]
 mod alloc_core;
 #[cfg(feature = "alloc-global")]

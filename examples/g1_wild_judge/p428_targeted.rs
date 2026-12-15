@@ -54,6 +54,16 @@ pub(super) fn growmix_marker(run: &mut Run, r: &mut scenarios::Rng, arm: Arm, si
     // marker call. Untargeted builds (gate
     // false) keep the exact original direct calls below.
     if slow_path_diag::callgrind_free_gate() {
+        // P496/task #436: a separate diagnostic-only marker; while it is
+        // active the P428 path below is not entered, so the P428 decisive
+        // metrics never read a P496 run. One `active()` read per marker.
+        if super::p496_route_diag::active() {
+            super::p496_route_diag::growmix_window(run, r, &mut v);
+            if phase_diag::PHASE_DIAG {
+                phase_diag::mark_free_complete();
+            }
+            return;
+        }
         let pre = slow_path_diag::free_interval_begin(arm);
         // P428 (task #414): prepare the ID permutation STRICTLY
         // BEFORE the ablation arming and the timed marker: copy the
