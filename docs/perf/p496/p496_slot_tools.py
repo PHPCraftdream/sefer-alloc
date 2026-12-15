@@ -30,6 +30,7 @@ import argparse
 import json
 import math
 import sys
+import tempfile
 from pathlib import Path
 
 # Conservative grow64 memo-miss contrast: memo_misses / free_count must stay
@@ -349,8 +350,9 @@ def _fmt_scale(scale):
 def render_table(rows):
     header = (
         "| Scenario | Scale | Arm | free_count | memo_hits | memo_misses | "
-        "own_only | bank_only | both | neither |\n"
-        "|---|---|---:|---:|---:|---:|---:|---:|---:|---:|\n"
+        "own_only (count/free; count/misses) | bank_only (count/free; count/misses) | "
+        "both (count/free; count/misses) | neither (count/free; count/misses) |\n"
+        "|---|---:|---:|---:|---:|---:|---|---|---|---|\n"
     )
     if not rows:
         return header + (
@@ -360,6 +362,11 @@ def render_table(rows):
     for row in rows:
         fmt = dict(row)
         fmt["scale"] = _fmt_scale(row["scale"])
+        for key in OUTCOME_KEYS:
+            fmt[key] = "%d (%d/%d; %d/%d)" % (
+                row[key], row[key], row["free_count"],
+                row[key], row["memo_misses"]
+            )
         body.append(
             "| {scenario} | {scale} | {arm} | {free_count} | {memo_hits} | "
             "{memo_misses} | {own_only} | {bank_only} | {both} | {neither} |\n".format(
@@ -383,6 +390,20 @@ def write_report(report_path, rows):
     report.write_text(splice_block(text, render_table(rows)), encoding="utf-8")
 
 
+def check_report(report_path, rows):
+    report = Path(report_path)
+    text = report.read_text(encoding="utf-8")
+    if text.count(BEGIN) != 1 or text.count(END) != 1:
+        raise RecordError("report must contain exactly one P496 generated-block marker pair")
+    start = text.find(BEGIN)
+    end = text.find(END)
+    if start < 0 or end < 0 or end < start:
+        raise RecordError("report is missing the P496 generated-block markers")
+    expected = splice_block(text, render_table(rows))
+    if text != expected:
+        raise RecordError("report generated block does not match reducer output")
+
+
 def reduce_cmd(args):
     paths = list(args.records or [])
     if args.records_dir:
@@ -390,7 +411,12 @@ def reduce_cmd(args):
     records = load_records(paths)
     validate_coverage(records, args.scenario)
     rows = [record for record in records if record["arm"] == "sefer"]
-    if args.report:
+    if args.check_report:
+        if not args.report:
+            raise RecordError("--check-report requires --report")
+        check_report(args.report, rows)
+        sys.stdout.write("P496 report generated block OK\n")
+    elif args.report:
         write_report(args.report, rows)
     else:
         sys.stdout.write(render_table(rows))
@@ -736,15 +762,48 @@ def selftest_cmd(args):
     assert "| 1 |" in table
     scaled = validate_record(_selftest_record(scale=0.125), "grow64 0.125")
     assert "| 0.125 |" in render_table([scaled])
-    empty = render_table([])
-    assert "no P496 records" in empty
+    assert "1 (1/%d; 1/1)" % row["free_count"] in table
+    assert "0 (0/%d; 0/1)" % row["free_count"] in table
+    zero_miss = dict(row)
+    zero_miss.update(memo_misses=0, memo_hits=row["free_count"],
+                     own_only=0, bank_only=0, both=0, neither=0)
+    zero_table = render_table([zero_miss])
+    assert "0/0" in zero_table
+    assert "no P496 records" in render_table([])
     cases += 3
 
     # Generated-block splice is idempotent (no duplicate blocks).
     doc = "# report\n" + BEGIN + "\nold\n" + END + "\n"
     spliced = splice_block(doc, table)
     assert spliced.count(BEGIN) == 1 and spliced.count(END) == 1
-    cases += 1
+    assert splice_block(spliced, table) == spliced
+    cwd_report = Path.cwd() / "p496-selftest-report.md"
+    cwd_report_existed = cwd_report.exists()
+    cwd_report_bytes = cwd_report.read_bytes() if cwd_report_existed else None
+    with tempfile.TemporaryDirectory() as temp_dir:
+        check_doc = Path(temp_dir) / "p496-selftest-report.md"
+        check_doc.write_text(spliced, encoding="utf-8")
+        check_report(check_doc, [row])
+        check_doc.write_text(spliced.replace(table, table.replace("1 (1/", "2 (2/", 1)), encoding="utf-8")
+        try:
+            check_report(check_doc, [row])
+        except RecordError:
+            pass
+        else:
+            raise AssertionError("selftest: --check-report accepted altered block")
+        check_doc.write_text(spliced + BEGIN + "\nold\n" + END + "\n", encoding="utf-8")
+        try:
+            check_report(check_doc, [row])
+        except RecordError:
+            pass
+        else:
+            raise AssertionError("selftest: --check-report accepted duplicate markers")
+    if cwd_report_existed:
+        assert cwd_report.exists() and cwd_report.read_bytes() == cwd_report_bytes, \
+            "selftest modified the pre-existing cwd report"
+    else:
+        assert not cwd_report.exists(), "selftest created a report in cwd"
+    cases += 2
 
     print("p496_slot_tools selftest OK (%d cases)" % cases)
     return 0
@@ -759,6 +818,8 @@ def main(argv=None):
     reduce_parser.add_argument("--records", nargs="*", default=[])
     reduce_parser.add_argument("--records-dir")
     reduce_parser.add_argument("--report")
+    reduce_parser.add_argument("--check-report", action="store_true",
+                               help="check the generated block without writing")
     reduce_parser.add_argument(
         "--scenario",
         action="append",
