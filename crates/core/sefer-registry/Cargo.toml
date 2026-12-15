@@ -40,6 +40,9 @@ carve-first = ["alloc-decommit", "fastbin", "sefer-alloc-core?/carve-first"]
 # requires the Large-cache substrate and forwards weakly to its leaf
 # feature. Default OFF, not in `production`.
 large-dense-levers = ["alloc-decommit", "sefer-alloc-core?/large-dense-levers"]
+# Task #435: experimental own-thread small-free memo-miss probe order. Default
+# OFF; kept out of production and all production compositions.
+free-route-bank-first = ["alloc-global", "fastbin"]
 bench-internals = ["sefer-alloc-core?/bench-internals"]
 exact-span-large = ["alloc-core", "sefer-alloc-core?/exact-span-large"]
 fastbin = ["alloc-global", "alloc-xthread", "sefer-alloc-core?/fastbin"]

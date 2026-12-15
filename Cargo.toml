@@ -538,6 +538,8 @@ carve-first = ["alloc-global", "alloc-decommit", "fastbin", "sefer-alloc-core?/c
 # bench-internals diagnostics (`P481_*` counters) additionally need
 # `bench-internals`, mirroring the carve-first counter gating.
 large-dense-levers = ["alloc-global", "alloc-decommit", "sefer-alloc-core?/large-dense-levers", "sefer-registry?/large-dense-levers", "sefer-platform?/large-dense-levers"]
+# Task #435: default-off own-thread small-free memo-miss probe order.
+free-route-bank-first = ["alloc-global", "fastbin", "sefer-registry?/free-route-bank-first"]
 production = ["alloc-global", "alloc-xthread", "alloc-decommit", "fastbin", "alloc-segment-directory", "primordial-lazy-commit", "large-cache-adaptive", "small-pool-adaptive"]
 
 # R34-3 (task #522, release-stabilization audit finding B1): a REAL semver
