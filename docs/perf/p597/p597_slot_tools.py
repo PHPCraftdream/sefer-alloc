@@ -9,6 +9,8 @@ Subcommands used by the workflow shell blocks (no inline Python in YAML):
   --selftest  run the digest selftest AND the offline shell emulation
 """
 import argparse
+import contextlib
+import io
 import json
 import math
 import os
@@ -73,13 +75,50 @@ MI_ROWS = (
     ("mi_free", ('mi_free',), True),
     ("mi_malloc_aligned", ('mi_malloc_aligned',), True),
 )
-PROFILE_ROWS = {"sefer": SEFER_ROWS, "sefer-fd": SEFER_ROWS, "mi": MI_ROWS}
+# FD-B (arm sefer-fd, cfg p597_fd) has NO magazine: the free-direct own-free
+# path removes the magazine store entirely, so the real FD-B raw Callgrind
+# profile (.rush/p625data/cg-grow64-sefer-fd-s0.125-cacheno.out, verified) does
+# NOT contain flush_class_internal / try_carve_batch / refill_magazine_miss
+# (it DOES contain run_alloc / run_free / a_alloc / a_dealloc with the exact
+# enabled::run / enabled::dispatch spellings above and
+# AllocCore::alloc_small_via_discovery, which the alloc_small label matches by
+# its substring rule). FD_ROWS therefore keeps the three magazine anchors with
+# the same spellings but OPTIONAL-for-FD: when absent they are emitted as
+# "absent from profile" rows with the dedicated FD_ABSENT_REASONS reason
+# (absence is NOT a failure for sefer-fd); if present they are recorded exact
+# as usual. For arm "sefer" and "mi" nothing changes: a missing mandatory
+# anchor there still hard-fails (SEFER_ROWS / MI_ROWS unchanged).
+FD_ROWS = (
+    ("run_alloc", ('<g1_wild_judge::Run>::alloc', '<g1_wild_judge::enabled::run::Run>::alloc'), True),
+    ("run_free", ('<g1_wild_judge::Run>::free', '<g1_wild_judge::enabled::run::Run>::free'), True),
+    ("a_alloc", ('g1_wild_judge::a_alloc', 'g1_wild_judge::enabled::dispatch::a_alloc'), True),
+    ("a_dealloc", ('g1_wild_judge::a_dealloc', 'g1_wild_judge::enabled::dispatch::a_dealloc'), True),
+    ("flush_class_internal", (AC + 'flush_class_internal', AC_OLD + 'flush_class_internal'), False),
+    ("try_carve_batch", (AC + 'try_carve_batch', AC_OLD + 'try_carve_batch'), False),
+    ("refill_magazine_miss", (HC + 'refill_magazine_miss', HC_OLD + 'refill_magazine_miss'), False),
+    ("flush_run", None, False),
+    ("carve_block_with_refill", None, False),
+    ("alloc_small", None, False),
+    ("pop_free", None, False),
+)
+PROFILE_ROWS = {"sefer": SEFER_ROWS, "sefer-fd": FD_ROWS, "mi": MI_ROWS}
 ABSENT_REASONS = {
     "flush_run": "source-level flush_run is not emitted: LLVM inlined/renamed it into the observed AllocCore::flush_class_internal; no fn=/cfn= named flush_run exists in the real Callgrind profile",
     "carve_block_with_refill": "source-level carve_block_with_refill is not emitted: LLVM inlined/renamed it into the observed AllocCore::try_carve_batch; no fn=/cfn= named carve_block_with_refill exists in the real Callgrind profile",
     "alloc_small": "no fn=/cfn= containing alloc_small exists in the real Callgrind profile (inlined / not emitted); never mapped to enclosing totals, proxies, or zero",
     "pop_free": "no fn=/cfn= containing pop_free exists in the real Callgrind profile (inlined / not emitted); never mapped to enclosing totals, proxies, or zero",
 }
+# Dedicated absent-from-profile reason for the three magazine anchors on the
+# sefer-fd (FD-B) arm, where absence is the VERIFIED real-profile state (FD-B
+# has no magazine store, so no fn=/cfn= for these symbols can exist). All other
+# FD-B absent rows keep the shared ABSENT_REASONS text.
+_FD_MAGAZINE_REASON = ("FD-B has no magazine: the free-direct own-free path removes the magazine store, "
+                       "so no fn=/cfn= for this magazine symbol exists in the real FD-B raw Callgrind "
+                       "profile (.rush/p625data/cg-grow64-sefer-fd-s0.125-cacheno.out)")
+FD_ABSENT_REASONS = dict(ABSENT_REASONS,
+    flush_class_internal=_FD_MAGAZINE_REASON,
+    try_carve_batch=_FD_MAGAZINE_REASON,
+    refill_magazine_miss=_FD_MAGAZINE_REASON)
 ACTIVATION = ("fd_frees", "own_small_frees", "registry_magazine_pushes", "fd_links", "fd_pending_hits", "fd_scalar_allocs", "directory_sets", "directory_clears", "own_small_free_share", "cfg_active", "compiled_marker")
 # NEW P597 activation-oracle JSON schema emitted by examples/g1_wild_judge/p597_diag.rs.
 ORACLE_KEYS = ("cfg_active", "compiled_marker", "arm_identity", "scenario", "own_small_frees", "fd_frees", "own_small_free_share", "registry_magazine_pushes", "fd_links", "fd_pending_hits", "fd_scalar_allocs", "directory_sets", "directory_clears", "slow_find_segment_calls", "magazine_cursor_events", "oracle_contract", "oracle_pass")
@@ -115,14 +154,52 @@ def fail(msg):
     raise SystemExit(2)
 
 
-def read_single_record(path):
-    text = Path(path).read_text(encoding="utf-8")
-    if not text.endswith("\n") or text.count("\n") != 1:
-        fail("expected exactly one JSON record ending in a single newline: " + str(path))
+def _parse_record_text(text):
+    """Shared JSON-record parse/validate path for both readers below."""
     r = load(text)
     if type(r) is not dict:
         fail("record is not a JSON object")
     return r
+
+
+def read_single_record(path):
+    """STRICT production reader: the file must be EXACTLY one JSON line.
+
+    Used by cmd_sample (and the callgrind --raw record): production timed
+    builds print pure JSON with a single trailing newline.
+    """
+    text = Path(path).read_text(encoding="utf-8")
+    if not text.endswith("\n") or text.count("\n") != 1:
+        fail("expected exactly one JSON record ending in a single newline: " + str(path))
+    return _parse_record_text(text)
+
+
+_RESULT_LINE = re.compile(r"^RESULT [A-Za-z_][A-Za-z0-9_]*=\S+$")
+
+
+def read_diagnostic_record(path):
+    """Reader for the REAL bench-internals diagnostic output (used by cmd_oracle).
+
+    The real diagnostic judge prints 23 `RESULT <ident>=<value>` lines and then
+    ONE JSON record as the last line (verified against the captured
+    .rush/p624data/oracle-sample.json; checked-in fixture
+    p597_oracle_fixture.json). Contract: the text ends with exactly one
+    trailing newline; the JSON record is the LAST NONEMPTY line; every other
+    NONEMPTY line must match ^RESULT [A-Za-z_][A-Za-z0-9_]*=\\S+$; empty or
+    whitespace-only lines before the record are tolerated; ANY other line
+    content fails with a message naming the offending line.
+    """
+    text = Path(path).read_text(encoding="utf-8")
+    if not text.endswith("\n") or text.endswith("\n\n"):
+        fail("expected diagnostic output ending in exactly one trailing newline: " + str(path))
+    lines = text.split("\n")[:-1]
+    nonempty = [(i, line) for i, line in enumerate(lines, 1) if line.strip()]
+    if not nonempty:
+        fail("no JSON record found in diagnostic output: " + str(path))
+    for i, line in nonempty[:-1]:
+        if not _RESULT_LINE.match(line):
+            fail("expected a 'RESULT ident=value' line before the JSON record, offending line %d: %r (%s)" % (i, line, path))
+    return _parse_record_text(nonempty[-1][1] + "\n")
 
 
 def require_number(r, key):
@@ -190,7 +267,9 @@ def validate_oracle(o, arm, scenario, raise_):
 
 def cmd_oracle(a):
     if a.arm not in ORACLE_ARM_IDENTITY: fail("oracle arm must be x or xa")
-    r = read_single_record(a.raw)
+    # The diagnostic build prints RESULT lines + the JSON record (real shape);
+    # only the timed sample path keeps the strict single-line reader.
+    r = read_diagnostic_record(a.raw)
     o = r.get("p597_activation_oracle")
     if not isinstance(o, dict): fail("missing P597 activation oracle")
     payload = validate_oracle(o, a.arm, a.scenario, fail)
@@ -326,6 +405,9 @@ def profile_rows(text, arm):
     """
     summary, self_ir, call_ir, calls_in = parse_callgrind(text)
     names = set(self_ir) | set(call_ir)
+    # sefer-fd (FD-B) absent rows use the dedicated magazine reasons; sefer/mi
+    # keep the shared ones.
+    reasons = FD_ABSENT_REASONS if arm == "sefer-fd" else ABSENT_REASONS
     rows = []
     missing = []
     ambiguous = []
@@ -341,7 +423,7 @@ def profile_rows(text, arm):
                 rows.append({"label": label, "symbol": None,
                              "presence": "absent from profile",
                              "self_ir": None, "inclusive_ir": None, "calls": None,
-                             "reason": ABSENT_REASONS[label]})
+                             "reason": reasons[label]})
                 continue
         else:
             hits = [n for n in names if any(n.endswith(s) for s in spellings)]
@@ -360,7 +442,7 @@ def profile_rows(text, arm):
             rows.append({"label": label, "symbol": None,
                          "presence": "absent from profile",
                          "self_ir": None, "inclusive_ir": None, "calls": None,
-                         "reason": ABSENT_REASONS[label]})
+                         "reason": reasons[label]})
     if missing:
         raise Invalid("mandatory profile anchors absent from raw Callgrind profile: "
                       + "; ".join(f"{l} -> any of {s}" for l, s in missing))
@@ -461,6 +543,40 @@ def selftest():
             pass
         else:
             raise AssertionError("parse_callgrind accepted invalid raw profile")
+
+    # A3 oracle-reader controls against the REAL captured bench-internals
+    # diagnostic output, checked in verbatim as p597_oracle_fixture.json (copy
+    # of the read-only .rush/p624data/oracle-sample.json; 23 RESULT lines + one
+    # JSON record). The NEW oracle reader must accept it, the OLD strict
+    # single-record reader (kept for the timed sample path) must reject it
+    # (the exact pre-fix CI failure), and a stray non-RESULT line must be
+    # rejected by the new reader.
+    fixture = HERE / "p597_oracle_fixture.json"
+    rec = read_diagnostic_record(fixture)
+    o = validate_oracle(rec["p597_activation_oracle"], "x", "grow64",
+                        lambda m: (_ for _ in ()).throw(Invalid(m)))
+    assert rec["checksum"] == 2147483648
+    err = io.StringIO()
+    try:
+        with contextlib.redirect_stderr(err):
+            read_single_record(fixture)
+    except SystemExit:
+        assert "expected exactly one JSON record" in err.getvalue(), err.getvalue()
+    else:
+        raise AssertionError("old strict single-record reader accepted multi-line diagnostic output")
+    with tempfile.TemporaryDirectory() as td:
+        stray = Path(td) / "stray.json"
+        stray.write_text(fixture.read_text(encoding="utf-8").replace(
+            "RESULT run_seg_reserved_delta=", "WARN something\nRESULT run_seg_reserved_delta=", 1),
+            encoding="utf-8")
+        err = io.StringIO()
+        try:
+            with contextlib.redirect_stderr(err):
+                read_diagnostic_record(stray)
+        except SystemExit:
+            assert "WARN something" in err.getvalue(), err.getvalue()
+        else:
+            raise AssertionError("new oracle reader accepted a stray non-RESULT line")
 
     bash = os.environ.get("P597_EMUL_BASH")
     if not bash:

@@ -27,9 +27,16 @@ MI_LABELS = ("run_alloc", "run_free", "a_alloc", "a_dealloc", "mi_free", "mi_mal
 PROFILE_LABELS = {"sefer": SEFER_LABELS, "sefer-fd": SEFER_LABELS, "mi": MI_LABELS}
 CALL_SYMBOLS = PROFILE_LABELS
 # Mandatory anchors: helper hard-fails if these are absent from the raw profile;
-# the reducer additionally rejects such rows recorded as absent.
+# the reducer additionally rejects such rows recorded as absent. For sefer-fd
+# (FD-B) ONLY the four judge/dispatch anchors are mandatory: FD-B has no
+# magazine (the free-direct own-free path removes the magazine store), so the
+# three magazine anchors flush_class_internal / try_carve_batch /
+# refill_magazine_miss are OPTIONAL there — a sefer-fd record with them recorded
+# as "absent from profile" rows (with the FD-B no-magazine reason) passes, and a
+# record with them present exact also passes. Arm "sefer" keeps all anchors
+# mandatory: a mandatory anchor recorded absent is still rejected there.
 MANDATORY = {"sefer": ("run_alloc", "run_free", "a_alloc", "a_dealloc", "flush_class_internal", "try_carve_batch", "refill_magazine_miss"),
-             "sefer-fd": ("run_alloc", "run_free", "a_alloc", "a_dealloc", "flush_class_internal", "try_carve_batch", "refill_magazine_miss"),
+             "sefer-fd": ("run_alloc", "run_free", "a_alloc", "a_dealloc"),
              "mi": ("run_alloc", "run_free", "a_alloc", "a_dealloc", "mi_free", "mi_malloc_aligned")}
 ACTIVATION = ("fd_frees", "own_small_frees", "registry_magazine_pushes", "fd_links", "fd_pending_hits", "fd_scalar_allocs", "directory_sets", "directory_clears", "own_small_free_share", "cfg_active", "compiled_marker")
 
@@ -344,6 +351,14 @@ def selftest():
     absent_ok[0]={**absent_ok[0],"rows":[{**row,"self_ir":None,"inclusive_ir":None,"calls":None,"symbol":None,"presence":"absent from profile","reason":"synthetic"} if row["label"]=="pop_free" else row for row in absent_ok[0]["rows"]]}
     try: reduce_call(absent_ok,prov)
     except Invalid: raise AssertionError("absent pop_free row rejected (should be accepted exactly)")
+    # FD-B (sefer-fd) magazine anchors are OPTIONAL: absent-from-profile rows
+    # with the FD-B no-magazine reason pass the reducer; arm sefer unchanged.
+    fd_absent=[dict(x) for x in call]
+    for rec in fd_absent:
+        if rec["arm"]=="sefer-fd":
+            rec["rows"]=[{**row,"symbol":None,"self_ir":None,"inclusive_ir":None,"calls":None,"presence":"absent from profile","reason":"FD-B has no magazine: the free-direct own-free path removes the magazine store"} if row["label"] in ("flush_class_internal","try_carve_batch","refill_magazine_miss") else row for row in rec["rows"]]
+            break
+    reduce_call(fd_absent,prov)
     broken=[dict(x) for x in call]; broken[1]={**broken[1],"checksum":6}
     try: reduce_call(broken,prov)
     except Invalid: pass

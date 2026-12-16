@@ -12,6 +12,8 @@ ever executed. Negative controls prove every listed failure mode is caught.
 
 usage: p597_shell_emul.py <repo_root> <scratch_dir> <bash>
 """
+import contextlib
+import io
 import json
 import os
 import stat
@@ -49,7 +51,12 @@ CG_SCEN = ("grow64", "growmix", "regrow", "wild", "phase", "large")
 # fake profiles emit ONLY these names; the logical source labels flush_run /
 # carve_block_with_refill and alloc_small / pop_free are deliberately NOT
 # emitted (matching the real profiles, where no fn=/cfn= carries them), so they
-# become "absent from profile" rows in the helper output.
+# become "absent from profile" rows in the helper output. For the sefer-fd (FD-B)
+# arm the fake profile additionally matches the REAL FD-B raw profile shape
+# (.rush/p625data/cg-grow64-sefer-fd-s0.125-cacheno.out): ONLY run_alloc /
+# run_free / a_alloc / a_dealloc plus AllocCore::alloc_small_via_discovery, and
+# NO magazine anchors — FD-B has no magazine, so the three magazine labels are
+# expected-absent rows in the helper output, not failures.
 HC = "<sefer_alloc::registry::heap_core::core::HeapCore>::"
 AC = "<sefer_alloc::alloc_core::alloc_core::alloc_core_impl::AllocCore>::"
 SEFER_SYMS = (  # (label, exact emitted symbol); label None-symbol rows absent
@@ -163,6 +170,22 @@ if LABEL.startswith("oracle"):
         "slow_find_segment_calls": 11,
         "magazine_cursor_events": 9 if identity == "fd-a" else 0,
         "oracle_contract": identity + ": p597-emul FULLY SYNTHETIC contract text (fake tools only)"}}
+    # REAL diagnostic output shape (bench-internals): N synthetic
+    # 'RESULT ident=value' lines, then the JSON record as the last line. Only
+    # oracle invocations print this; timed invocations keep printing pure JSON.
+    # The values are plausible and internally consistent but nothing parses
+    # them; the JSON record is identical to the pre-fix emul.
+    for _ident, _val in (("run_seg_reserved_delta", 257), ("run_seg_released_delta", 223),
+            ("sefer_large_cache_used_delta", 0), ("p381_large_cache_hits_delta", 0),
+            ("small_payload_decommit_wrapper_attempts_delta", 0), ("thp_advised_bytes_delta", 0),
+            ("elapsed_ns", 1004110863), ("pool_req", 1024), ("pool_res", 0),
+            ("p222_reuse_delta", 0), ("p222_pool_req", 4), ("p222_pool_res", 4),
+            ("p222_adaptive_ceiling_req", 32), ("p222_adaptive_ceiling_resolved", 32),
+            ("p222_pool_after_partial_shrink", 0), ("p222_post_shrink_rss_kib", 0),
+            ("seg_reserved", 257), ("seg_released", 223),
+            ("p222_seg_reserved_delta", 257), ("p222_seg_released_delta", 223),
+            ("faults", 318), ("user_ms", 1004), ("kernel_ms", 21)):
+        print("RESULT %s=%d" % (_ident, _val))
 print(json.dumps(r, separators=(",", ":"), allow_nan=False))
 ''')
 
@@ -288,6 +311,17 @@ if label == "mi":
             ("g1_wild_judge::a_dealloc", 500000),
             ("mi_free", 400000),
             ("mi_malloc_aligned", 300000))
+elif label == "sefer-fd":
+    # REAL FD-B raw profile shape (.rush/p625data/cg-grow64-sefer-fd-s0.125-
+    # cacheno.out, verified): ONLY the four judge/dispatch symbols (enabled::run
+    # / enabled::dispatch spellings) plus AllocCore::alloc_small_via_discovery;
+    # FD-B has NO magazine, so the three magazine anchors (flush_class_internal,
+    # try_carve_batch, refill_magazine_miss) and pop_free are genuinely absent.
+    syms = (("<g1_wild_judge::enabled::run::Run>::alloc", 800000),
+            ("<g1_wild_judge::enabled::run::Run>::free", 700000),
+            ("g1_wild_judge::enabled::dispatch::a_alloc", 600000),
+            ("g1_wild_judge::enabled::dispatch::a_dealloc", 500000),
+            ("<sefer_alloc_core::alloc_core::alloc_core::alloc_core_impl::AllocCore>::alloc_small_via_discovery", 450000))
 else:
     syms = (("<g1_wild_judge::Run>::alloc", 800000),
             ("<g1_wild_judge::Run>::free", 700000),
@@ -297,10 +331,12 @@ else:
             (AC + "try_carve_batch", 300000),
             (HC + "refill_magazine_miss", 200000))
 # Fully synthetic-only names (real profiles emit no such fn=/cfn=); present here
-# ONLY so the emulated positive control can prove an emitted curated-absent
-# label is recorded exact, and that they are NOT real P609 symbol evidence.
-extra = () if label == "mi" else (("p597-emul-synthetic-only::alloc_small", 90000),
-                                  ("p597-emul-synthetic-only::pop_free", 80000))
+# ONLY for the base sefer arm so the emulated positive control can prove an
+# emitted curated-absent label is recorded exact, and that they are NOT real
+# P609 symbol evidence. The sefer-fd profile stays exactly at the real FD-B
+# name set above (alloc_small there matches alloc_small_via_discovery).
+extra = () if label != "sefer" else (("p597-emul-synthetic-only::alloc_small", 90000),
+                                     ("p597-emul-synthetic-only::pop_free", 80000))
 bonus = 50000 if cache == "yes" else 0
 mul = 2 if float(scale) > 0.5 else 1
 # --cache-sim=yes passes emit the realistic multi-event cache-sim header with
@@ -562,6 +598,29 @@ oracle_neg("FD-A with zero magazine_cursor_events rejected by oracle helper",
 oracle_neg("FD-A with zero direct-path frees (share 0.0) rejected by oracle helper",
            dict(FD_A, fd_frees=0, own_small_free_share=0.0), arm="xa")
 
+# 8b. Reader counterfactual controls on the REAL checked-in diagnostic fixture
+# (docs/perf/p597/p597_oracle_fixture.json, verbatim copy of the captured
+# .rush/p624data/oracle-sample.json; the emul copies docs/perf/p597 into the
+# scratch tree). The OLD strict single-record reader must REJECT it (proving
+# the pre-fix CI failure on real bench-internals output) and the NEW oracle
+# reader must ACCEPT and validate it.
+sys.path.insert(0, os.path.join(repo, "docs", "perf", "p597"))
+import p597_slot_tools as slot_tools  # noqa: E402
+FIXTURE = os.path.join(scratch, "docs", "perf", "p597", "p597_oracle_fixture.json")
+err = io.StringIO()
+try:
+    with contextlib.redirect_stderr(err):
+        slot_tools.read_single_record(FIXTURE)
+except SystemExit:
+    assert "expected exactly one JSON record" in err.getvalue(), err.getvalue()
+else:
+    raise AssertionError("old strict single-record reader accepted the real diagnostic fixture")
+rec = slot_tools.read_diagnostic_record(FIXTURE)
+o = slot_tools.validate_oracle(rec["p597_activation_oracle"], "x", "grow64",
+                               lambda m: (_ for _ in ()).throw(digest.Invalid(m)))
+assert rec["checksum"] == 2147483648 and o["oracle_pass"] is True
+case("real diagnostic fixture: old strict reader rejects it (pre-fix CI failure), new oracle reader validates it (arm x, grow64, checksum 2147483648)")
+
 raw_ok = os.path.join(cg_out, "raw-grow64-sefer-s0.125-cacheno.json")
 
 # 9. NEGATIVE: a raw Callgrind .out whose summary disagrees with its self costs
@@ -656,6 +715,26 @@ for lab in ("alloc_small", "pop_free"):
     row = by_label[lab]
     assert row["presence"] == "exact" and row["symbol"].startswith("p597-emul-synthetic-only::"), row
 case("curated inventory: flush_run/carve_block_with_refill are absent-from-profile rows with nulls+reason; synthetic-only alloc_small/pop_free emissions are recorded exact (no real-P609 fabrication)")
+
+# 12a. sefer-fd (FD-B) inventory: the fake FD profile matches the REAL
+# cg-grow64-sefer-fd-s0.125-cacheno.out name set, so the three magazine anchors
+# MUST come out as "absent from profile" rows with the dedicated FD-B
+# no-magazine reason (absence is not a failure for this arm), pop_free keeps
+# its shared absent reason, and alloc_small is recorded exact against the real
+# AllocCore::alloc_small_via_discovery emission.
+fd_recs = [x for x in sefer_recs if x["arm"] == "sefer-fd"]
+assert fd_recs
+fd_by_label = {row["label"]: row for row in fd_recs[0]["rows"]}
+for lab in ("flush_class_internal", "try_carve_batch", "refill_magazine_miss"):
+    row = fd_by_label[lab]
+    assert row["presence"] == "absent from profile" and "magazine" in row["reason"] \
+        and row["symbol"] is None and row["self_ir"] is None and row["inclusive_ir"] is None \
+        and row["calls"] is None, row
+row = fd_by_label["alloc_small"]
+assert row["presence"] == "exact" and row["symbol"].endswith("alloc_small_via_discovery"), row
+row = fd_by_label["pop_free"]
+assert row["presence"] == "absent from profile" and row["reason"], row
+case("sefer-fd inventory: FD-B magazine anchors absent-from-profile with the no-magazine reason; alloc_small recorded exact as alloc_small_via_discovery")
 
 # 12b. REAL ARCHIVED PROFILE cross-check (read-only, unit level): parse the real
 # raw Callgrind profile archived from P590 (p590-49584144241.tar.gz, member

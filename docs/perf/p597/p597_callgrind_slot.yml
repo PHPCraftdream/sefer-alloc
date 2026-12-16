@@ -71,9 +71,17 @@ jobs:
                   # a_alloc/a_dealloc plus direct allocator anchors
                   # AllocCore::flush_class_internal, AllocCore::try_carve_batch,
                   # HeapCore::refill_magazine_miss (sefer arms) and mi_free /
-                  # mi_malloc_aligned (mi arm). These anchors are mandatory: the
-                  # helper hard-fails on invalid summary/totals/ops or missing
-                  # anchors. Logical source labels flush_run /
+                  # mi_malloc_aligned (mi arm). For the sefer-fd (FD-B) arm the
+                  # three magazine anchors are EXPECTED-ABSENT: FD-B has no
+                  # magazine (the free-direct own-free path removes the magazine
+                  # store), so no fn=/cfn= for these symbols exists in the real
+                  # FD-B raw profile; the helper records them as "absent from
+                  # profile" rows with the dedicated FD-B reason (absence is NOT
+                  # a failure for sefer-fd; base sefer/mi keep mandatory anchors
+                  # and hard-fail on a missing one). The anchors are mandatory
+                  # for sefer/mi: the helper hard-fails on invalid
+                  # summary/totals/ops or missing anchors there. Logical source
+                  # labels flush_run /
                   # carve_block_with_refill and alloc_small / pop_free have no
                   # fn=/cfn= in the real profiles (inlined / not emitted): the
                   # helper emits them as "absent from profile" rows with null
@@ -88,6 +96,10 @@ jobs:
               done
             done
             # Distinct, untimed activation run. Oracle counters never enter Callgrind.
+            # The oracle binary prints RESULT ident=value lines + the JSON record
+            # (real bench-internals diagnostic shape); the helper's oracle reader
+            # accepts exactly that. The only FD arm in this slot is sefer-fd =
+            # FD-B (arm x); FD-A/p597_fd_mag does not participate here (design §7.1).
             env -i PATH="$PATH" HOME="$HOME" "$out/judge-oracle" "$scenario" sefer 1 0.125 > "$out/oracle-raw.json"
             python -B -I "$tools" oracle --raw "$out/oracle-raw.json" --scenario "$scenario" --arm x >> "$out/oracle.jsonl"
           done

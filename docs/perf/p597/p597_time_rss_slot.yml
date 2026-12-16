@@ -82,6 +82,10 @@ jobs:
             done
           done
           # Untimed diagnostic executions only; both oracle binaries were prebuilt above.
+          # The bench-internals diagnostic build prints `RESULT ident=value` lines
+          # followed by the JSON record as the last line (real captured shape); the
+          # helper's oracle subcommand accepts exactly that diagnostic output (the
+          # timed sample path keeps the strict single-JSON-line reader).
           for scenario in "${scenarios[@]}"; do
             for arm in x xa; do
               env -i PATH="$PATH" HOME="$HOME" "$out/judge-oracle-$arm" "$scenario" sefer 1 1 > "$out/oracle-sample.json"
