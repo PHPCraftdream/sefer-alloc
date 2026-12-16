@@ -876,6 +876,15 @@ def selftest():
         pass
     else:
         raise Fail("injected-key collision accepted")
+    # Real-run fixture regression (run 49908764115): counterexample + fixed
+    # FORMAT + synthetic/real drift guard. Local import avoids the cycle
+    # (p601_fixture imports this module); register the running module so the
+    # fixture's Fail class is THIS module's Fail.
+    sys.modules.setdefault("p601_slot_tools", sys.modules[__name__])
+    if HERE not in sys.path:
+        sys.path.insert(0, HERE)
+    import p601_fixture  # noqa: E402
+    p601_fixture.selftest()
     print("P601 selftest: PASS (all 4 scenarios, strict collect, fail-closed schema/oracle/identity/ABBA, "
           "2 GiB cache contract, prefix P381 confirmation, additivity, collisions)")
 
