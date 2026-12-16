@@ -1,0 +1,85 @@
+# P601 — Dense `large_dense` round 2 without prefault: design and preregistration
+
+**Status: design + manual-only slot preregistration. NOT run; no measurements, no results.** This document prepares a measurement and does not claim that any measurement ran or will produce numbers. Every future result is a **RESULT UNDER FLAG**. **No allocator runtime, default, API, Cargo, or `.github` change is authorized, proposed, or performed**; the only additions in this work chunk are measurement-judge arms (judge-side synthetic-fixture and archived-format check code), and P601 has not been run. The slot remains a disposable file in the docs tree (`docs/perf/p601/p601_slot.yml`) and is never wired into `.github/workflows`. The paired reducer and offline emulator (`docs/perf/p601/p601_slot_tools.py`, `docs/perf/p601/p601_shell_emul.py`) exist: their synthetic-fixture selftest and archived-P600-format validation checks passed. However, **no P601 slot dispatch and no P601 measurement has occurred** — the slot is not dispatchable without manual owner action.
+
+## Allocator layer under test (observed)
+
+`g1_wild_judge` calls the arm's `SeferAlloc` methods directly through `examples/g1_wild_judge/dispatch.rs`; it is **not** installed as a process `#[global_allocator]`. Every P601 conclusion therefore applies to this judge's G1 whole-scenario direct `SeferAlloc` call path only, not to a universal global-allocator path.
+
+## Question
+
+Item 162 of `docs/perf/OPEN_ITEMS.md` measured (P600 slot, run `49799437616`) that every stack containing fresh-large **prefault** wins ≥5% on dense `large_dense` but none reaches parity with `mi`, and that prefault is heavily priced on the sparse `large` guard (time and the memory dual rule). P600's report names the next trigger: a **round 2 without prefault** — arms `sefer_cache2g`, `sefer_thp2_cache2g`, plus the used-prefix lever — designed separately and not reusing P600's host pairing. P601 asks exactly that question: **do the already-existing opt-in levers — the 2 MiB THP threshold, the explicit 2 GiB Large-cache budget/headroom, and the used-prefix preference — help `large_dense` without prefault, and is their combined effect additive**, while all guard scenarios (`large`, `wild`, `phase`) stay within their registered no-regression bounds.
+
+This is a measurement-only follow-up to the measured P600 slot. It does not supersede P429/P415/P381 evidence, asserts no root cause, and — per P455 §6 row 3's own caution — does not invent new thresholds: every criterion below is copied from the P429/P429-lineage preregistration family (also quoted in P455 §6 row 1) or is the P600 additivity form adapted to the P601 arms.
+
+## Exact configurations (arms, preregistered order)
+
+Eight arms, in exact preregistered order (the reducer must validate this order and the ABBA rotation against it):
+
+1. `sefer` — baseline, feature-off judge defaults.
+2. `sefer_control` — duplicates the baseline configuration exactly, for repeatability.
+3. `sefer_thp2` — the existing 2 MiB THP threshold lever (P415/P429 lineage).
+4. `sefer_cache2g` — explicit 2 GiB raw Large-cache budget and headroom (P381 `cache2g` lineage); no THP change.
+5. `sefer_thp2_cache2g` — the 2 MiB THP threshold plus the explicit 2 GiB cache budget/headroom.
+6. `sefer_thp2_cache2g_prefix` — adds the used-prefix preference (`prefer_used_large_prefix`, P481/P600 stack C's lever) on top of arm 5.
+7. `sefer_stack_b` — the P600 measured stack B configuration (THP2 + fresh-large prefault + 2 GiB cache), retained **unchanged** as a bridge arm so the round-2 slot can be compared against the P600 result on a common arm.
+8. `mi` — mimalloc parity reference.
+
+Scenarios: `large_dense` primary; `large`, `wild`, `phase` guards. Exactly one job and one host per scenario, never pooled; 20 clean repetitions and 5 separate diagnostic repetitions per arm; only clean `ns_per_op` supplies timing, diagnostic wall time is never used. ABBA order is the cyclic left shift by `floor((r−1)/2)` for one-based repeat `r`, reversed on even repeats, preserved and validated against the journals. `sefer_control` emits identical arm identity to `sefer` at the judge (`arm=sefer`) and is distinguished only by the injected `slot_arm` label (`WJ_P601_LABEL`); strict duplicate-key/collision JSON checks apply.
+
+Build protocol (identical to P600): clean `cargo build --release --example g1_wild_judge --features "production internals large-dense-levers"`; diagnostic adds `bench-internals alloc-decommit`; clean and diagnostic binaries are built in **separate `CARGO_TARGET_DIR`s outside the artifact output directory**.
+
+## Preregistered criteria
+
+Paired statistics as in P429/P600: numerator-arm observations divided by same-repetition denominator-arm observations, geometric mean, two-sided 95% Student-t interval on log ratios, n=20, df=19. Criteria are independent; each is evaluated, printed, and retained.
+
+- **Dense parity (`large_dense`, each Sefer arm vs `mi`):** parity iff the upper 95% CI ≤ **1.10**.
+- **Dense win (`large_dense`, each Sefer arm vs `sefer`):** ≥5% win iff the upper 95% CI ≤ **0.95**.
+- **Guards (`large`, `wild`, `phase`; each Sefer arm vs `sefer`):** within guard iff the upper 95% CI ≤ **1.00**; otherwise the verdict text is exactly **“price, remains flag”** — a cost statement, not a failure verdict.
+- **Memory dual rule (every scenario, every Sefer arm vs `mi`'s clean median peak RSS):** breach iff ratio > **1.10** **AND** absolute delta > **64 MiB**; bytes are compared exactly and MiB is display only; both parts must hold.
+- **Control validity (`sefer_control`/`sefer` per scenario):** the CI must lie entirely within **[0.98, 1.02]**; otherwise that scenario's timing conclusion is **UNKNOWN**.
+- **Additivity (`large_dense` primary, also reported for the guard scenarios):** paired per-repeat contrast `log(sefer_thp2_cache2g) − log(sefer_thp2) − log(sefer_cache2g) + log(sefer)`, mean with a two-sided 95% t CI (n=20, df=19). It tests additivity of THP2 and cache2g only; the prefix arm is reported descriptively, not folded into the contrast. No cause is asserted and no default change follows.
+- **THP advice requirement:** positive THP advice (`advised_bytes_delta` > 0) is **required** for every THP-enabled arm (`sefer_thp2`, `sefer_thp2_cache2g`, `sefer_thp2_cache2g_prefix`, `sefer_stack_b`) in `large_dense`, `large`, and `wild`; exactly **0** in `phase` (`phase` never exercises THP advice — the P600 workload property). A violation is a fail-closed validation error, not an interpretive result.
+
+## Activation oracles
+
+- P429 diagnostic activation (`p429_activation`) is validated only where the P429 diagnostic is active (`large_dense`, `large`); exact P429 key set; `mi` is explicit N/A (`applicable:false`, all other fields null); unexpected P429 objects in `wild`/`phase` are rejected, not ignored.
+- Cache-config oracle: `large_cache_config` is present for `sefer_cache2g`, `sefer_thp2_cache2g`, `sefer_thp2_cache2g_prefix`, and `sefer_stack_b` with explicit 2 GiB raw budget/headroom and resolved saved/effective/headroom values; `sefer`, `sefer_control`, and `sefer_thp2` use their registered defaults and must not be required to carry explicit cache config. Config-conflict deltas are zero.
+- Prefix oracle: for `sefer_thp2_cache2g_prefix`, prefix hits are positive, deviations ≤ hits, and the independent P381 hit delta equals the P481 prefix hits.
+- Retention is ACTIVE only when the arm's diagnostic `sefer_large_cache_used_post` exceeds the same repetition's baseline `sefer` `large_cache_config.resolved_headroom_bytes`; accounting oracle only, never physical residency; missing/null evidence reports UNKNOWN.
+- Prefault oracle applies to the bridge arm `sefer_stack_b` only (eligible == accepted, refusals == 0 on supported kernels; unsupported kernel is UNKNOWN, never a win). No prefault knob exists on any other P601 arm, and its absence must not be invented into clean records.
+- Clean records carry no P429 activation or windows; do not invent clean publication fields for non-bridge arms.
+
+## Judge vs reducer responsibility matrix (fail-closed per pair)
+
+The judge (per-launch, inside `g1_wild_judge`) enforces every condition that can be decided from a SINGLE process with its own per-run checked counter deltas, and it aborts BEFORE any JSON is emitted. The reducer (`p601_slot_tools.py`) additionally enforces everything that needs another record, another launch, or the full matrix. `phase` is never gated on cache hits or positive THP advice (the workload legitimately produces zero activity there); prefix-hit positivity is the ONE activation oracle the judge enforces in ALL four scenarios (the prefix counters must be quiet-zero when not requested and strictly positive when requested, regardless of scenario). "2 GiB readback" = `large_cache_config` raw requested AND resolved budget/headroom both equal 2 GiB with zero config conflicts (judge, diagnostic records). "Prefault activation" = P481 eligible == accepted, refusals == 0, nonzero eligible (judge, bridge arm only). "THP advice" = checked `advised_bytes_delta` from the same per-run baseline: > 0 in `large_dense`/`large`/`wild`, exactly 0 in `phase` (judge, THP arms only). "hits > 0" = checked per-run P381 large-cache hit delta (judge, cache-config arms, first three scenarios only).
+
+| arm \ scenario | `large_dense` | `large` | `wild` | `phase` |
+|---|---|---|---|---|
+| `sefer` | Judge: hits > 0; dense publication/resolution readback. Reducer: parity/dual-rule vs `mi`, paired guards, additivity term, control CI, retention (UNKNOWN — no 2 GiB config), ABBA order, identity. | Judge: hits > 0; publication/resolution readback. Reducer: same as `large_dense` (guard CI ≤ 1.00). | Judge: hits > 0; publication/resolution readback. Reducer: same as `large` (guard CI). | Judge: publication/resolution readback only (hits NOT gated). Reducer: control CI, guard CI, ABBA, identity; no P429 object. |
+| `sefer_control` | Judge: identical to `sefer` (`hits > 0`, readback; same enum arm). Reducer: control CI vs `sefer` `[0.98, 1.02]`, all paired statistics (judge cannot pair two launches). | Judge: identical to `sefer`. Reducer: control CI vs `sefer`, guard CI. | Judge: identical to `sefer`. Reducer: control CI, guard CI. | Judge: readback only. Reducer: control CI (P600 showed `phase` controls can fail → UNKNOWN), guard CI, ABBA. |
+| `sefer_thp2` | Judge: THP tuple config verification (requested/resolved/process, zero conflict deltas) + THP advice > 0. Reducer: parity/guards, additivity term, retention UNKNOWN, ABBA, identity; no cache-hits gate (default cache config). | Judge: THP config + advice > 0. Reducer: guard CI, additivity not defined here (contrast uses `large_dense` primarily). | Judge: THP config + advice > 0. Reducer: guard CI. | Judge: THP config + advice == 0 exactly. Reducer: guard CI, ABBA. |
+| `sefer_cache2g` | Judge: hits > 0; 2 GiB readback; publication/resolution readback. Reducer: parity/guards, additivity term, retention vs same-repetition `sefer` headroom, ABBA, identity. | Judge: hits > 0; 2 GiB readback; readback. Reducer: guard CI, retention, ABBA. | Judge: hits > 0; 2 GiB readback; readback. Reducer: guard CI, retention. | Judge: 2 GiB readback + readback (hits NOT gated). Reducer: guard CI, retention, ABBA. |
+| `sefer_thp2_cache2g` | Judge: hits > 0; THP config + advice > 0; 2 GiB readback; readback. Reducer: parity/guards, additivity (anchor of the contrast), retention, ABBA, identity. | Judge: hits > 0; THP config + advice > 0; 2 GiB readback. Reducer: guard CI, retention. | Judge: hits > 0; THP config + advice > 0; 2 GiB readback. Reducer: guard CI, retention. | Judge: THP config + advice == 0; 2 GiB readback (hits NOT gated). Reducer: guard CI, retention, ABBA. |
+| `sefer_thp2_cache2g_prefix` | Judge: hits > 0; prefix P481/P381 oracle (prefix hits > 0, deviations ≤ hits, P381 == P481 prefix hits) in ALL scenarios; THP config + advice > 0; 2 GiB readback. Reducer: parity/guards, retention, descriptive prefix report, ABBA, identity. | Judge: same set with advice > 0. Reducer: guard CI, retention. | Judge: same set with advice > 0. Reducer: guard CI, retention. | Judge: prefix oracle still enforced; THP advice == 0; 2 GiB readback (general hits gate NOT applied in `phase`). Reducer: guard CI, retention. |
+| `sefer_stack_b` | Judge: hits > 0; THP config + advice > 0; 2 GiB readback; prefault activation; publication/resolution readback. Reducer: parity/guards, retention (above baseline headroom → ACTIVE), ABBA, identity; bridge comparison vs P600 is manual. | Judge: same set with advice > 0. Reducer: guard CI, retention. | Judge: same set with advice > 0. Reducer: guard CI, retention. | Judge: THP advice == 0; prefault activation still enforced (counters quiet-consistent); 2 GiB readback (hits NOT gated). Reducer: guard CI, retention. |
+| `mi` | Judge: no sefer-side oracles (non-Sefer arm, not a P600 candidate). Reducer: parity + memory dual-rule denominator (clean median peak RSS), ABBA, identity, strict key set. | Judge: none. Reducer: guard CI denominator, dual rule. | Judge: none. Reducer: guard CI denominator, dual rule. | Judge: none. Reducer: guard CI, dual rule, ABBA. |
+
+### Why the remaining conditions are reducer-only
+
+- **Retention (ACTIVE/UNKNOWN):** the diagnostic record carries only this process's `sefer_large_cache_used_post`; the comparison target — the baseline `sefer` arm's `large_cache_config.resolved_headroom_bytes` — comes from a DIFFERENT launch (separate process, separate judge invocation). A single-process judge cannot read another launch's file, and inventing a cross-process channel would break the one-record-per-launch contract, so the pairing is reducer-only.
+- **Paired statistics (parity/win/guard), control validity, memory dual rule, additivity:** each compares two or more arms' observations from the same repetition (or the `mi` clean median across all 20 repetitions). The judge emits exactly one record for one arm in one launch; it has no access to the denominator records, so ratios, CIs, the `[0.98, 1.02]` control window, the dual-rule ratio AND delta against `mi`'s median, and the four-arm log contrast can only be computed at reduce time over the collected matrix.
+- **ABBA order / cohort validation:** correctness depends on the full launch journal (order across 20 × 8 launches, cyclic shift, even-repeat reversal). A single launch knows only its own position fields; detecting a swapped cohort requires the journal plus every other record — reducer-only.
+- **Clean/diag workload identity:** the checksum equality between a clean record and its diagnostic counterpart spans two separate launches (clean and diagnostic binaries even build in separate `CARGO_TARGET_DIR`s). The judge cannot see the sibling launch's record, so the identity check is enforced by the reducer over both collected series.
+- **Strict key sets / collisions / schema completeness across the matrix:** rejecting an extra or missing namespace requires knowing what every OTHER arm/scenario record contains (e.g. "no `p601_cache_stack` on `sefer_thp2`", "no P429 object in `wild`/`phase`"). Per-record the judge can enforce its own key set, but the cross-record matrix rules are reducer-only.
+
+
+## Risks and limits
+
+No measurements exist for P601. The P600 `large`/`phase` control UNKNOWNs show control windows can fail without any arm change; P601's control criterion may likewise yield UNKNOWN scenarios, in which case those scenarios have no timing conclusion. THP2 raised `large` time in P600 (upper > 1.00, "price, remains flag"); adding cache2g may not remove that price. Cache2g retention is accounting, not residency; 2 GiB budgets raise end-RSS (P381 informational +1393.9 MiB dense end-RSS for 2g) even where the peak-RSS dual rule passes. Counters do not establish page residency, address-level reuse, or fault causality; diagnostics perturb execution (their wall time is excluded); single-host outcomes do not generalize and P601 must not reuse P600's host pairing. Kernel THP support, runner variance, and flag interactions remain risks. **No default or runtime change** is authorized by any outcome; all evidence remains RESULT UNDER FLAG pending valid collection and owner review.
+
+## Provenance and references
+
+- Measured predecessor: `docs/perf/P600_STACKED_DENSE_LEVERS_RESULTS.md` (run `49799437616`; stacks win ≥5% dense but not `mi` parity; `large` memory breaches for prefault/stacks; `large`/`phase` controls UNKNOWN; additivity nonzero except `phase`) and its design `docs/perf/P600_STACKED_DENSE_LEVERS_DESIGN.md`.
+- Criteria lineage: `docs/perf/P429_LARGE_DENSE_LEVERS_DESIGN.md` (paired-log thresholds, dual RSS rule, control window, "price, remains flag" wording), echoed in `docs/perf/P455_LARGE_DENSE_REMAINING_LEVERS_RESEARCH.md` §6 rows 1 and 3; P381 per-cell RSS owner rule; P415 THP-threshold evidence; P481 used-prefix lever.
+- Item 162 of `docs/perf/OPEN_ITEMS.md` stays OPEN; this design only prepares the measurement.
