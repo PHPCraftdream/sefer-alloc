@@ -49,7 +49,7 @@ repository root. Code references are to `main` @ `3c16a95c4` (PR 566, `compact-s
 | 2 | Alloc side at mi level, free not; grow64 `a_dealloc` ~988M vs ~541M Ir | OPEN_ITEMS item 160, update "P590 follow-up, alloc-side refill plumbing" | matches; local Callgrind at scale 1, **not a CI artifact** |
 | 3 | growmix `a_dealloc` 162.4 vs 44.6 Ir/call; `flush_class_internal` 708.9 Ir/call | `P590_PRODUCTION_CALLGRIND_PROFILE_RESULTS.md` (run `49584144241`) | matches; that profile is of base `abac984f`, i.e. before `flush_class_at_root` and P591 |
 | 4 | growmix flush residual = two cold loads per block: `BinTable` head (base+0x1400) and header `live_count` (base+0x14) | OPEN_ITEMS item 160 (P590/P591 update); `segment_header_layout.rs:23` (`bin_table_off` = 4096 + 1024 = 0x1400, pinned in `layout_asserts.rs:22-41`); `SegmentHeader` is `repr(C)` with `bump`, `owner_state`, `magic`, then `live_count` (`segment_header_impl.rs:284-328`) → offset 20 = 0x14 | matches |
-| 5 | Micro-edits of the free path (#472) gave 0.28 and 0.125 Ir/free | searched `docs/` of this tree | **not found** in a committed report (task number #472 names an unrelated R31-8 rule here); cited as given, not verified |
+| 5 | Micro-edits of the free path (#472) gave 0.28 and 0.125 Ir/free | `docs/perf/P592_FREE_SIDE_CANDIDATES_NEGATIVE.md` (+#483 package, corrected 2026-12-16 against the raw profiles archived in `docs/perf/p592_callgrind/results/`) | corrected: the committed negative report gives C1 growmix ≈1.121 Ir/free (181,872 × 9 / 1,460,193) and C1 grow64 ≈0.000293 (546 × 9 / 16,777,216); C2 grow64 full-edge bound ≤0.124937 ≈0.125 Ir/free (2,096,088 = 2,095,845 + 243 incoming edges, over 16,777,216 frees; exact fraction 2096088/16777216 = 0.12493658…) and C2 growmix ≤0.111070 (published `free_magazine_full_fast` calls-in total 162,183 over 1,460,193 frees, ceiling of 162183/1460193 = 0.11106956…; all three edges are sourced from the raw profile — 575 `a_dealloc` frame + 143,367 (edge recorded under `lane_bank_chance`; the raw profile shows the chain a_dealloc → lane_second_chance → lane_bank_chance → free_magazine_full_fast; `lane_second_accept` appears only in the uncommitted annotation `incl-growmix-1-sefer.txt`, not derivable from committed data) + 18,241 `lane_second_chance` — = 162,183; only the 143,942 = 575 + 143,367 partial subset is annotation-confirmed, and the annotation is NOT committed, so that annotation-derived statement is not derivable from committed data). The task-given "0.28" was a misread (growmix C1 is ≈1.12, not 0.28); these are counterfactual codegen estimates, no measurement is claimed, and no runner-independence or cache-miss claim attaches to any of them |
 | 6 | Rejected levers (#275, FLUSH_N sweep, `flush_magazine_class` merge, P435 bank-first, P419 carve-first, P327 prefetch, flush run sorting, dense per-heap summary array, fresh-carve lane) | CLAUDE.md (`0465c97` FLUSH_N NO-GO, `e530a9f` merge NO-GO), OPEN_ITEMS 160 (P435 NO-GO via #460; "do not begin physical block sorting"), OPEN_ITEMS 164 (carve-first) | the ones listed are confirmed; the rest are taken as given. None is used as a base here |
 | 7 | Already in `main`: `flush_class_at_root`, div-free carve, directory summary bits, `canonical_base_of_flush`, inline empty refill fronts, `compact-segment-prefix` in `production` | `alloc_core_small_magazine.rs:526,572`; `find_segment/scan.rs:118,152`; `Cargo.toml:561` | matches |
 | 8 | Ghost rule "R1-01: the freed block body is not written; `next` only in older magazine blocks" in `docs/verification/ghost-rules.json` | `ghost-rules.json` (275 rules, 74 scopes) | **no rule with id or text R1-01 exists there.** R1-01 is a review id: the free-side byte budget (`dealloc_own_base.rs:554`) and the 2026-10-19 swap-top fix of card 164 (`docs/correctness-open-items/TRACKED_correctness_residuals.md` item 164), held by the Miri witness `tests/miri_r1_01_cap_frame.rs` (`scripts/miri-matrix.mjs` `r101` rows) and code comments — not by ghost-lint. §4 treats it accordingly |
@@ -542,7 +542,19 @@ installed `#[global_allocator]`; the same `SeferAlloc` → thread heap → `Heap
 8. **Ir is not time** (P284, P590 report). Only the paired slot decides.
 9. **Generality.** One host class (AMD EPYC), one seed, single-threaded judge; multithreaded and
    remote-free-heavy shapes are not covered by §7.
-10. **Numbers not verified here:** the #472 micro-edit results (fact 5).
+10. **Numbers corrected downstream (2026-12-16):** the #472 micro-edit results (fact 5) are corrected in
+   `docs/perf/P592_FREE_SIDE_CANDIDATES_NEGATIVE.md` (C2 grow64 uses the full 2,096,088-edge sum, bound
+   ≤0.124937 ≈0.125 Ir/free, exact 2096088/16777216 = 0.12493658…; C2 growmix the published calls-in total
+   162,183, bound ≤0.111070 (ceiling of 162183/1460193 = 0.11106956…), all three edges are sourced from the raw profile (575 + 143,367 + 18,241 =
+   162,183); only the 143,942 = 575 + 143,367 partial subset is annotation-confirmed —
+   the annotation `incl-growmix-1-sefer.txt` is NOT committed, so that annotation-derived
+   statement is not derivable from committed data (the raw profile records the 143,367 edge
+   under the `fn=(1718) lane_bank_chance` outline copy at raw line 13086, and shows the chain
+   a_dealloc → lane_second_chance → lane_bank_chance → free_magazine_full_fast;
+   `lane_second_accept` appears only in the uncommitted annotation);
+   C1 growmix ≈1.121,
+   C1 grow64 ≈0.000293); they remain counterfactual codegen estimates, micro-edits stay closed, no slot
+   is spent, and no runner or miss claims attach to them.
 
 ## 9. Owner questions
 

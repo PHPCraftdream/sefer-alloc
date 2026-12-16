@@ -1,0 +1,5 @@
+scenario,scale,source_call_counts,run_free_calls,program_total_ir,candidate,mechanism,ir_per_call_estimate,calls,saved_ir,ir_per_free,pct_numerator_saved_ir,pct_denominator_program_total_ir,pct_of_program_total_ir
+growmix,0.125,P590_PRODUCTION_CALLGRIND_PROFILE_RESULTS.md (sefer arm),182510,99308328,1-recycled-prefix,MaybeUninit prefix for recycled_bases in flush_class_internal (remove 16x8B zeroing),9,22504,202536,1.1097,202536,99308328,0.2039
+growmix,0.125,P590_PRODUCTION_CALLGRIND_PROFILE_RESULTS.md (sefer arm),182510,99308328,2-fullfast-redundant-count,remove redundant cnt==TCACHE_CAP conjunct in free_magazine_full_fast,<= 1,22478,22478,0.1232,22478,99308328,0.0227
+grow64,0.125,P590_PRODUCTION_CALLGRIND_PROFILE_RESULTS.md (sefer arm),2097152,662128571,1-recycled-prefix,MaybeUninit prefix for recycled_bases in flush_class_internal (remove 16x8B zeroing),9,261111,2349999,1.1206,2349999,662128571,0.3549
+grow64,0.125,P590_PRODUCTION_CALLGRIND_PROFILE_RESULTS.md (sefer arm),2097152,662128571,2-fullfast-redundant-count,remove redundant cnt==TCACHE_CAP conjunct in free_magazine_full_fast,<= 1,261110,261110,0.1246,261110,662128571,0.0395
