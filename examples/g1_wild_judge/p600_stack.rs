@@ -84,6 +84,15 @@ pub(super) fn needs_pre(arm: Arm) -> bool {
     is_candidate(arm)
 }
 
+/// Stack-arm predicate. Compiled only where a caller exists: the sole
+/// caller (`finish_p600`) is gated by the same cfg (dead_code under
+/// `--all-features`, which enables `numa-aware`).
+#[cfg(all(
+    feature = "large-dense-levers",
+    feature = "internals",
+    feature = "alloc-decommit",
+    not(feature = "numa-aware")
+))]
 pub(super) fn is_stack(arm: Arm) -> bool {
     matches!(arm, Arm::SeferStackA | Arm::SeferStackB | Arm::SeferStackC)
 }

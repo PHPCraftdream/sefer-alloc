@@ -29,6 +29,15 @@
 //! (`P601::...`). The two arm statics stay private at module scope and are
 //! reached only through the associated functions.
 
+/// Compiled only where a caller exists: every `Arm` user in this module is
+/// gated by the same cfg (dead_code under `--all-features`, which enables
+/// `numa-aware`).
+#[cfg(all(
+    feature = "large-dense-levers",
+    feature = "internals",
+    feature = "alloc-decommit",
+    not(feature = "numa-aware")
+))]
 use super::Arm;
 
 /// Single export of the P601 module: namespace for the stacked dense
@@ -101,7 +110,16 @@ impl P601 {
     pub(super) const CONFIG_THP2_CACHE2G_PREFIX: sefer_alloc::SeferDenseConfig =
         Self::CONFIG_THP2_CACHE2G.prefer_used_large_prefix(true);
 
-    /// The P601 arms (pure enum predicate, available unconditionally).
+    /// The P601 arms (pure enum predicate). Compiled only where a caller
+    /// exists: the sole caller (`p600_stack::finish_p600`) is gated by the
+    /// same cfg (dead_code under `--all-features`, which enables
+    /// `numa-aware`).
+    #[cfg(all(
+        feature = "large-dense-levers",
+        feature = "internals",
+        feature = "alloc-decommit",
+        not(feature = "numa-aware")
+    ))]
     pub(super) fn is_p601_cache(arm: Arm) -> bool {
         matches!(
             arm,
