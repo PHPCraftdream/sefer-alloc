@@ -39,6 +39,12 @@
 
 mod alloc_core_core_diag;
 
+#[cfg(all(any(p597_fd, p597_fd_mag), feature = "bench-internals"))]
+#[path = "lifecycle_parts/p597_counters.rs"]
+mod p597_counters;
+#[cfg(all(any(p597_fd, p597_fd_mag), feature = "bench-internals"))]
+pub use p597_counters::{P597_DIRECTORY_EMPTY, P597_DIRECTORY_NONEMPTY};
+
 #[path = "lifecycle_parts/bootstrap.rs"]
 mod bootstrap;
 

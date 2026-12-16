@@ -15,4 +15,4 @@ mod depot_paths;
 mod ownership;
 #[cfg(all(feature = "alloc-global", feature = "fastbin"))]
 pub(crate) mod tcache;
-mod tcache_flush;
+pub(crate) mod tcache_flush;

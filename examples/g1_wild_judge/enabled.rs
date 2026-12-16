@@ -65,7 +65,9 @@ mod p428_targeted;
 
 #[path = "p496_route_diag.rs"]
 mod p496_route_diag;
-
+#[cfg(any(p597_fd, p597_fd_mag))]
+#[path = "p597_diag.rs"]
+mod p597_diag;
 #[path = "p448_no_flush.rs"]
 mod p448_no_flush;
 
@@ -290,6 +292,8 @@ pub(super) fn run_main() {
             ),
         ..
     } = pre_timer;
+    #[cfg(any(p597_fd, p597_fd_mag))]
+    let p597_pre = p597_diag::begin(arm);
     // P463: phase baseline snapshot immediately BEFORE the main wall timer
     // (outside the timed region); P463 preflight excluded active P429.
     if p455_touch_diag::is_active() {
@@ -749,6 +753,8 @@ pub(super) fn run_main() {
         "{os},{}",
         compact_prefix_diag::telemetry_json(compact_activation)
     );
+    #[cfg(any(p597_fd, p597_fd_mag))]
+    let os = p597_diag::append(os, arm, p597_pre);
     let (user_ms, kernel_ms, faults) = cpu_and_faults();
     // Process CPU split and page faults at the end of the run (RET-1 / WG-1 fair axis).
     let os = format!("{os},\"user_ms\":{user_ms},\"kernel_ms\":{kernel_ms},\"faults\":{faults}");

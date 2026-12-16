@@ -551,6 +551,12 @@ impl HeapCore {
                         }
                     };
 
+                    #[cfg(all(any(p597_fd, p597_fd_mag), feature = "bench-internals"))]
+                    if self.depot.is_some() { crate::registry::heap_core::state::tcache_flush::P597_OWN_SMALL_FREES.fetch_add(1, core::sync::atomic::Ordering::Relaxed); }
+                    #[cfg(any(p597_fd, p597_fd_mag))]
+                    if self.depot.is_some() && self.p597_free_direct(c, root, block, off) { return; }
+                    #[cfg(all(any(p597_fd, p597_fd_mag), feature = "bench-internals"))]
+                    if self.depot.is_some() { crate::registry::heap_core::state::tcache_flush::P597_MAG_PUSHES.fetch_add(1, core::sync::atomic::Ordering::Relaxed); }
                     // R1-01: free-side byte budget. `cap` is `TCACHE_CAP` for
                     // small classes (unchanged behaviour) and smaller for
                     // large small-classes, mirroring D3's refill-side budget

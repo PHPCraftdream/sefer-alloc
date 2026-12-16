@@ -19,6 +19,9 @@ pub use self::core::HeapCore;
 #[cfg(feature = "bench-internals")]
 #[doc(hidden)]
 pub use self::diag::dbg_r1_01_cap_route_frees;
+#[cfg(all(any(p597_fd, p597_fd_mag), feature = "bench-internals"))]
+#[doc(hidden)]
+pub use self::state::tcache_flush::dbg_p597_fd_counts;
 
 // P461 flush-ablation diagnostic: hidden facade re-export of the gated
 // ``diag::flush_ablate`` module so the global facade and the integration tests

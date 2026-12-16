@@ -236,7 +236,7 @@ impl AllocCore {
     ///   `layout.size()`), and `layout` obeys the [`alloc`](Self::alloc)
     ///   size/align contract.
     /// P2.2 cross-crate exposure: root-crate `HeapCore::alloc`/batch paths.
-    #[cfg(all(feature = "alloc-global", not(feature = "fastbin")))]
+    #[cfg(any(all(feature = "alloc-global", not(feature = "fastbin")), p597_fd))]
     #[must_use]
     #[doc(hidden)]
     #[inline(always)]

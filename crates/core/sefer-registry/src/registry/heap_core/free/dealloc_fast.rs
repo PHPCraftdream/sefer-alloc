@@ -86,6 +86,21 @@ impl HeapCore {
         );
         #[cfg(feature = "bench-internals")]
         crate::alloc_core::AllocCore::note_tier1_hit();
+        #[cfg(all(any(p597_fd, p597_fd_mag), feature = "bench-internals"))]
+        if self.depot.is_some() {
+            crate::registry::heap_core::state::tcache_flush::P597_OWN_SMALL_FREES
+                .fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+        }
+        #[cfg(any(p597_fd, p597_fd_mag))]
+        if self.depot.is_some() && self.p597_free_direct(c, root, block, off) {
+            return;
+        }
+        #[cfg(any(p597_fd, p597_fd_mag))]
+        #[cfg(feature = "bench-internals")]
+        if self.depot.is_some() {
+            crate::registry::heap_core::state::tcache_flush::P597_MAG_PUSHES
+                .fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+        }
         let cnt = self.tcache.classes[c].count as usize;
         if cnt >= FREE_PARK_CAP[c] as usize {
             return self.free_magazine_full_fast(c, root, block);
@@ -209,6 +224,21 @@ fn lane_second_accept(
     );
     #[cfg(feature = "bench-internals")]
     crate::alloc_core::AllocCore::note_lane_second_chance();
+    #[cfg(all(any(p597_fd, p597_fd_mag), feature = "bench-internals"))]
+    if heap.depot.is_some() {
+        crate::registry::heap_core::state::tcache_flush::P597_OWN_SMALL_FREES
+            .fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+    }
+    #[cfg(any(p597_fd, p597_fd_mag))]
+    if heap.depot.is_some() && heap.p597_free_direct(c, root, block, off) {
+        return;
+    }
+    #[cfg(any(p597_fd, p597_fd_mag))]
+    #[cfg(feature = "bench-internals")]
+    if heap.depot.is_some() {
+        crate::registry::heap_core::state::tcache_flush::P597_MAG_PUSHES
+            .fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+    }
     let cnt = heap.tcache.classes[c].count as usize;
     if cnt >= FREE_PARK_CAP[c] as usize {
         return heap.free_magazine_full_fast(c, root, block);

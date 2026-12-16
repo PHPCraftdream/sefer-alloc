@@ -1,5 +1,9 @@
 //! Explicit activation of the ownerless maintenance guarantee.
 
+#[cfg(any(p597_fd, p597_fd_mag))]
+#[path = "p597_diag.rs"]
+mod p597_diag;
+
 use super::SeferAlloc;
 use crate::global::{MaintenanceService, MaintenanceStartError};
 

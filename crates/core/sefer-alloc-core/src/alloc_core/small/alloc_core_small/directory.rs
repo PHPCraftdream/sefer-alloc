@@ -193,7 +193,14 @@ impl AllocCore {
         slot_idx: usize,
     ) {
         if let Some(dir) = self.directory_mut() {
+            #[cfg(all(any(p597_fd, p597_fd_mag), feature = "bench-internals"))]
+            let before = dir.class_set_bits[class_idx];
             dir.set_bit(directory_node_id_of(base), class_idx, slot_idx);
+            #[cfg(all(any(p597_fd, p597_fd_mag), feature = "bench-internals"))]
+            if dir.class_set_bits[class_idx] != before {
+                crate::alloc_core::alloc_core::P597_DIRECTORY_NONEMPTY
+                    .fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+            }
         }
     }
 
@@ -219,7 +226,14 @@ impl AllocCore {
         slot_idx: usize,
     ) {
         if let Some(dir) = self.directory_mut() {
+            #[cfg(all(any(p597_fd, p597_fd_mag), feature = "bench-internals"))]
+            let before = dir.class_set_bits[class_idx];
             dir.clear_bit_all_nodes(class_idx, slot_idx);
+            #[cfg(all(any(p597_fd, p597_fd_mag), feature = "bench-internals"))]
+            if dir.class_set_bits[class_idx] != before {
+                crate::alloc_core::alloc_core::P597_DIRECTORY_EMPTY
+                    .fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+            }
         }
     }
 

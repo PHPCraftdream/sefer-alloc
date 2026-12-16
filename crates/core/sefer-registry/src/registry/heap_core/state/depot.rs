@@ -90,6 +90,8 @@ pub(crate) struct Depot {
     mags: [[Mag; DEPOT_K_MAX as usize]; DEPOT_CLASSES],
     #[cfg(feature = "alloc-decommit")]
     pub(crate) ovf: crate::registry::heap_core::state::depot_overflow::DepotOverflow,
+    #[cfg(any(p597_fd, p597_fd_mag))]
+    pub(crate) fd_pending: [(*mut u8, *mut u8); crate::alloc_core::size_classes::SMALL_CLASS_COUNT],
 }
 
 const _: () = assert!(::core::mem::offset_of!(Depot, mags) == 0);
@@ -115,6 +117,9 @@ impl Depot {
             mags: [[[core::ptr::null_mut(); TCACHE_CAP]; DEPOT_K_MAX as usize]; DEPOT_CLASSES],
             #[cfg(feature = "alloc-decommit")]
             ovf: crate::registry::heap_core::state::depot_overflow::DepotOverflow::empty(),
+            #[cfg(any(p597_fd, p597_fd_mag))]
+            fd_pending: [(core::ptr::null_mut(), core::ptr::null_mut());
+                crate::alloc_core::size_classes::SMALL_CLASS_COUNT],
         }
     }
 

@@ -10,10 +10,89 @@
 use ::core::sync::atomic::Ordering;
 
 use crate::registry::heap_core::HeapCore;
+
+#[cfg(all(any(p597_fd, p597_fd_mag), feature = "bench-internals"))]
+pub(crate) static P597_OWN_SMALL_FREES: ::core::sync::atomic::AtomicU64 =
+    ::core::sync::atomic::AtomicU64::new(0);
+#[cfg(all(any(p597_fd, p597_fd_mag), feature = "bench-internals"))]
+pub(crate) static P597_FREES: ::core::sync::atomic::AtomicU64 =
+    ::core::sync::atomic::AtomicU64::new(0);
+#[cfg(all(any(p597_fd, p597_fd_mag), feature = "bench-internals"))]
+pub(crate) static P597_LINKS: ::core::sync::atomic::AtomicU64 =
+    ::core::sync::atomic::AtomicU64::new(0);
+#[cfg(all(p597_fd, feature = "bench-internals"))]
+pub(crate) static P597_PENDING_HITS: ::core::sync::atomic::AtomicU64 =
+    ::core::sync::atomic::AtomicU64::new(0);
+#[cfg(all(p597_fd, feature = "bench-internals"))]
+pub(crate) static P597_SCALAR_ALLOCS: ::core::sync::atomic::AtomicU64 =
+    ::core::sync::atomic::AtomicU64::new(0);
+#[cfg(all(any(p597_fd, p597_fd_mag), feature = "bench-internals"))]
+pub(crate) static P597_MAG_PUSHES: ::core::sync::atomic::AtomicU64 =
+    ::core::sync::atomic::AtomicU64::new(0);
 #[cfg(all(feature = "alloc-global", feature = "fastbin"))]
 use crate::registry::heap_core::TcacheHitCounter;
 
+#[cfg(all(any(p597_fd, p597_fd_mag), feature = "bench-internals"))]
+#[doc(hidden)]
+pub fn dbg_p597_fd_counts() -> (u64, u64, u64, u64, u64, u64) {
+    (
+        P597_OWN_SMALL_FREES.load(Ordering::Relaxed),
+        P597_FREES.load(Ordering::Relaxed),
+        P597_LINKS.load(Ordering::Relaxed),
+        #[cfg(all(p597_fd, feature = "bench-internals"))]
+        P597_PENDING_HITS.load(Ordering::Relaxed),
+        #[cfg(not(all(p597_fd, feature = "bench-internals")))]
+        0,
+        #[cfg(all(p597_fd, feature = "bench-internals"))]
+        P597_SCALAR_ALLOCS.load(Ordering::Relaxed),
+        #[cfg(not(all(p597_fd, feature = "bench-internals")))]
+        0,
+        P597_MAG_PUSHES.load(Ordering::Relaxed),
+    )
+}
+
 impl HeapCore {
+    #[cfg(any(p597_fd, p597_fd_mag))]
+    pub(crate) fn p597_free_direct(
+        &mut self,
+        c: usize,
+        root: *mut u8,
+        block: *mut u8,
+        off: u32,
+    ) -> bool {
+        let Some(depot) = self.depot.as_deref_mut() else {
+            return false;
+        };
+        // SAFETY: caller passes the offset accepted by small_free_guard or the
+        // equivalent exact LIVE-granule validation in the fast-lane seams.
+        #[allow(unsafe_code)]
+        unsafe {
+            crate::alloc_core::segment_header::SegmentMeta::new(root)
+                .state_byte()
+                .write(off, c, crate::alloc_core::state_byte::StateByte::MAG);
+        }
+        #[cfg(all(any(p597_fd, p597_fd_mag), feature = "bench-internals"))]
+        {
+            P597_FREES.fetch_add(1, Ordering::Relaxed);
+        }
+        let slot = &mut depot.fd_pending[c];
+        let old = *slot;
+        *slot = (block, root);
+        if !old.0.is_null() {
+            #[cfg(all(any(p597_fd, p597_fd_mag), feature = "bench-internals"))]
+            P597_LINKS.fetch_add(1, Ordering::Relaxed);
+            // SAFETY: the owner-accepted free supplies the canonical segment root;
+            // the older pending block retains its live credit and that root stays mapped.
+            #[allow(unsafe_code)]
+            unsafe {
+                let _ = self
+                    .core
+                    .flush_class_at_root(c, old.1, core::slice::from_ref(&old.0));
+            };
+        }
+        true
+    }
+
     /// TEST/DIAGNOSTIC-ONLY (task #133): this heap's own magazine-hit count.
     /// Relaxed load of `tcache_hits` — sound for a
     /// cross-thread diagnostic read (see the field's doc comment). Used by
@@ -97,6 +176,26 @@ impl HeapCore {
     #[cfg(all(feature = "alloc-global", feature = "fastbin"))]
     pub(crate) fn flush_all_tcache(&mut self) {
         use crate::alloc_core::size_classes::SMALL_CLASS_COUNT;
+        #[cfg(any(p597_fd, p597_fd_mag))]
+        if let Some(depot) = self.depot.as_deref_mut() {
+            for c in 0..SMALL_CLASS_COUNT {
+                let pending = core::mem::replace(
+                    &mut depot.fd_pending[c],
+                    (core::ptr::null_mut(), core::ptr::null_mut()),
+                );
+                if !pending.0.is_null() {
+                    // SAFETY: the slot-bound table pairs each accepted block with its canonical root.
+                    #[allow(unsafe_code)]
+                    unsafe {
+                        let _ = self.core.flush_class_at_root(
+                            c,
+                            pending.1,
+                            core::slice::from_ref(&pending.0),
+                        );
+                    };
+                }
+            }
+        }
         for c in 0..SMALL_CLASS_COUNT {
             // B4 depot (DP-3): parked magazines are reloaded one by one into the
             // emptied magazine and flushed the same way.

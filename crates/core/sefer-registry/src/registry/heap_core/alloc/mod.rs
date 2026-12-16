@@ -6,3 +6,5 @@ mod batch;
 #[cfg(feature = "carve-first")]
 mod carve_first;
 mod hot;
+
+mod refill_slots;

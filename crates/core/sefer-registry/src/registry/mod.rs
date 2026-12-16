@@ -58,6 +58,9 @@ pub use crate::alloc_core::segment_route;
 
 #[doc(hidden)]
 pub use heap_core::HeapCore;
+#[cfg(all(any(p597_fd, p597_fd_mag), feature = "bench-internals"))]
+#[doc(hidden)]
+pub use heap_core::dbg_p597_fd_counts;
 // R6-T16: read by `stats()` under `alloc-decommit`; external diagnostics
 // reach it under `internals`. Suppress the unused-import lint elsewhere.
 #[cfg_attr(

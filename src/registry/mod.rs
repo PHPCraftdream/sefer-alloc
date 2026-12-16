@@ -28,6 +28,8 @@ pub mod bootstrap {
 #[doc(hidden)]
 pub mod heap_core {
     pub use sefer_registry::registry::heap_core::HeapCore;
+    #[cfg(all(any(p597_fd, p597_fd_mag), feature = "bench-internals"))]
+    pub use sefer_registry::registry::dbg_p597_fd_counts;
 }
 
 #[doc(hidden)]
