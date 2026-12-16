@@ -549,6 +549,8 @@ fn arm_name(arm: Arm) -> &'static str {
         Arm::SeferStackA => "sefer_stack_a",
         Arm::SeferStackB => "sefer_stack_b",
         Arm::SeferStackC => "sefer_stack_c",
+        Arm::SeferThp2Cache2g => "sefer_thp2_cache2g",
+        Arm::SeferThp2Cache2gPrefix => "sefer_thp2_cache2g_prefix",
         Arm::SeferPrefault => "sefer_prefault",
         Arm::SeferPreferPrefix => "sefer_prefer_prefix",
         Arm::Mi => "mi",

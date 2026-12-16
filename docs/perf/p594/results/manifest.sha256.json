@@ -1,0 +1,55 @@
+{
+ "_archive_format": "deterministic tar (mtime=0), gzip-compressed whole",
+ "_archive_sha256": "e51c3b687e1d29dd8d7b2fac0971d34c7ff68d1c026a7fc5f3f59cf80d291c28",
+ "_cargo_lock_sha256_at_slot_tag": "d597de5f6af6a93a327f9b7b1ff633fcf2ca409684a1ae94872fd8511ea673f4",
+ "identity": {
+  "cargo_lock_sha256": "d597de5f6af6a93a327f9b7b1ff633fcf2ca409684a1ae94872fd8511ea673f4",
+  "host": "not captured in the archived artifacts; the run is identified by run id + immutable slot tag archive/p594-p504-main-20261216 (commit 4589752e4a823f7cf64bbf3ca3f6276b4534ea75, tree c78bd2134c01ae36bf74ab695af832efa2e5c325)",
+  "package": "P594 P504-slot repeat prepared from then-current main before PR 566 merge (run 49699640972)",
+  "run_id": "49699640972",
+  "slot_commit": "4589752e4a823f7cf64bbf3ca3f6276b4534ea75",
+  "slot_tree": "c78bd2134c01ae36bf74ab695af832efa2e5c325"
+ },
+ "members": {
+  "p504-grow1k-raw/p504-grow1k.ndjson": {
+   "bytes": 138862,
+   "member_sha256": "e2a94c4b6d55c97fab328e5da2e15517b2f4a5d4136cf8ec43548622a2efda75",
+   "source_sha256": "e2a94c4b6d55c97fab328e5da2e15517b2f4a5d4136cf8ec43548622a2efda75"
+  },
+  "p504-grow64-raw/p504-grow64.ndjson": {
+   "bytes": 139240,
+   "member_sha256": "70a6713b16e32a80cdc8d27dc17f2778d696c945279b0b94d987a3f4eceea7b8",
+   "source_sha256": "70a6713b16e32a80cdc8d27dc17f2778d696c945279b0b94d987a3f4eceea7b8"
+  },
+  "p504-growmix-raw/p504-growmix.ndjson": {
+   "bytes": 141197,
+   "member_sha256": "e2f35c639f416b788dd6e8fe34152e46860371667723cb41f34329938cb9e2b1",
+   "source_sha256": "e2f35c639f416b788dd6e8fe34152e46860371667723cb41f34329938cb9e2b1"
+  },
+  "p504-large-raw/p504-large.ndjson": {
+   "bytes": 140191,
+   "member_sha256": "20f99faaed13477670b6f689c9405bdeda762c422f646f84373a07e98401cbaa",
+   "source_sha256": "20f99faaed13477670b6f689c9405bdeda762c422f646f84373a07e98401cbaa"
+  },
+  "p504-large_dense-raw/p504-large_dense.ndjson": {
+   "bytes": 140745,
+   "member_sha256": "6cc230056d7e4ae2462b343632b3d48ea13b7d3010512591038b8b9e23636560",
+   "source_sha256": "6cc230056d7e4ae2462b343632b3d48ea13b7d3010512591038b8b9e23636560"
+  },
+  "p504-phase-raw/p504-phase.ndjson": {
+   "bytes": 142405,
+   "member_sha256": "8709ab0adbe589b84dfa53c48f6c48d200cf9a7579a8c5fb542c5d7a5d08c7be",
+   "source_sha256": "8709ab0adbe589b84dfa53c48f6c48d200cf9a7579a8c5fb542c5d7a5d08c7be"
+  },
+  "p504-regrow-raw/p504-regrow.ndjson": {
+   "bytes": 139920,
+   "member_sha256": "f63da6974bfe486356712a9f9546a104432d940baab5c851dc51c667de78af3d",
+   "source_sha256": "f63da6974bfe486356712a9f9546a104432d940baab5c851dc51c667de78af3d"
+  },
+  "p504-wild-raw/p504-wild.ndjson": {
+   "bytes": 141525,
+   "member_sha256": "4c76d8cec1fc7324d3a4ea371662e5f8a62c9182cb6c970f16ecd9e4ff4bcd5f",
+   "source_sha256": "4c76d8cec1fc7324d3a4ea371662e5f8a62c9182cb6c970f16ecd9e4ff4bcd5f"
+  }
+ }
+}
