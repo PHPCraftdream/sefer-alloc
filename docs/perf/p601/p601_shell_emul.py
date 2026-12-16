@@ -68,6 +68,17 @@ helper_code = (
     'if os.environ.get("BASE_SEED") is None: raise SystemExit("BASE_SEED missing")\n'
     'with open(os.path.join(os.environ["OUT"],"invocations.log"),"a",encoding="utf-8") as f:\n'
     '    f.write(f"vj-{mode} {scenario} {label} {arm} {seed} {scale}\\n")\n'
+    '# Fixture mode: emit the REAL run-49908764115 rep-1 record verbatim-parsed.\n'
+    'if os.environ.get("P601_FIXTURE") is not None:\n'
+    '    import p601_fixture as fx\n'
+    '    recs=fx.real_fixture_records()\n'
+    '    rec=dict(recs[mode][label])\n'
+    '    for k in ("rep","slot_arm","host"): rec.pop(k)\n'
+    '    if os.environ.get("P601_FIXTURE_FIXED")=="1" and label in fx.RECONSTRUCTED_THP_ARMS:\n'
+    '        rec["thp_config"]=fx.reconstructed_thp_config(mode,recs[mode][label])\n'
+    '    print("RESULT fixture_judge=true")\n'
+    '    print(json.dumps(rec,separators=(",",":")))\n'
+    '    raise SystemExit(0)\n'
     '# Record emitted by the fake judge from the single shared fixture model.\n'
     'print("RESULT fake_judge=true")\n'
     'print(json.dumps(t.synthetic_record(scenario,label,int(seed),mode=="diag"),separators=(",",":")))\n'
@@ -232,13 +243,56 @@ def negative_scale_case():
     return len(nonzero)
 
 
+def fixture_case(fixed):
+    """Run the REAL extracted workflow blocks over the real run-49908764115
+    large_dense rep-1 records (fixture mode). With P601_FIXTURE_FIXED=1 the
+    reconstructed fixed-judge FORMAT passes the whole pipeline including the
+    real reduce; with 0 the judge emits the records exactly as CI run
+    49908764115 produced them (thp_config dropped from the two new THP arms):
+    "Normalize collect" still passes (collect does not validate thp_config)
+    and the real "Reduce clean-only timing" block must FAIL with
+    `missing thp_config` — the exact CI symptom, as a counterexample."""
+    tag = "fixed" if fixed else "counterexample"
+    out = os.path.join(scratch, "p601_fixture_" + tag)
+    shutil.rmtree(out, ignore_errors=True)
+    os.makedirs(out, exist_ok=True)
+    for name in FAKES:
+        dst = os.path.join(out, name)
+        open(dst, "wb").write(open(os.path.join(scratch, name), "rb").read())
+        os.chmod(dst, os.stat(dst).st_mode | stat.S_IEXEC)
+    env = dict(base, OUT=out.replace("\\", "/"), SCENARIO="large_dense",
+               P601_FIXTURE="1", P601_FIXTURE_FIXED="1" if fixed else "0")
+    for name in STEPS[:5]:
+        r = run(name, env)
+        assert r.returncode == 0, (tag, name, r.returncode, r.stdout[-500:], r.stderr[-1000:])
+        print(f"fixture {tag}: {name}: rc=0")
+    r = run("Reduce clean-only timing", env)
+    reducer = open(os.path.join(out, "reducer.txt"), encoding="utf-8").read()
+    if fixed:
+        assert r.returncode == 0, (tag, r.returncode, reducer[-1500:])
+        assert "RESULT UNDER FLAG" in reducer and "control CI=" in reducer, tag
+        print(f"fixture case A (post-fix): real reduce block rc=0; reducer transcript carries "
+              f"RESULT UNDER FLAG and control CI (records: real run-49908764115 large_dense "
+              f"rep-1, thp_config reconstructed for {', '.join(__import__('p601_fixture').RECONSTRUCTED_THP_ARMS)})")
+    else:
+        assert r.returncode != 0, (tag, "reduce accepted records without thp_config", reducer[-800:])
+        assert "missing thp_config" in reducer, (tag, reducer[-800:])
+        print(f"fixture case B (counterexample): Normalize collect rc=0 (collect does not "
+              f"validate thp_config); real reduce block FAILED rc={r.returncode} with "
+              f"'missing thp_config' — the exact CI run 49908764115 symptom")
+    return r.returncode
+
+
 def main():
     results = []
     for scenario in tools.SCENARIOS:
         results.append((scenario, *emulate_scenario(scenario)))
     neg = negative_scale_case()
+    fixture_case(True)
+    fixture_case(False)
     print(f"P601 shell emulation: PASS (real extracted shell blocks under bash={bash}; "
-          f"fake vj-clean/vj-diag shims; records via p601_slot_tools.synthetic_record)")
+          f"fake vj-clean/vj-diag shims; records via p601_slot_tools.synthetic_record "
+          f"and fixture mode via p601_fixture for run 49908764115)")
     for scenario, c, d in results:
         print(f"scenario={scenario}: clean=20x8=160 -> {c} clean.jsonl rows; "
               f"diag=5x8=40 -> {d} diag.jsonl rows; invocations match journal order, "
@@ -247,6 +301,12 @@ def main():
     print(f"negative counterexample: mutated scale=2 launch block -> {neg}/160 nonzero "
           f"statuses with 'scale must be 1, got 2' diagnostic; the real Normalize collect "
           f"step then rejected the run on the nonzero status; YAML scale mutation detected")
+    print("fixture case A (P601_FIXTURE_FIXED=1): real large_dense pipeline over the real "
+          "run-49908764115 rep-1 records with reconstructed fixed-judge thp_config — "
+          "every step rc=0 including the real reduce")
+    print("fixture case B (P601_FIXTURE_FIXED=0): same records verbatim (thp_config missing "
+          "on sefer_thp2_cache2g/sefer_thp2_cache2g_prefix) — Normalize collect passes, "
+          "real reduce fails with 'missing thp_config' (CI 49908764115 counterexample)")
     print(f"outputs under: {scratch}")
     return 0
 

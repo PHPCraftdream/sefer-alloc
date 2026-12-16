@@ -611,10 +611,9 @@ pub(super) fn run_main() {
         let os = format!(
             "{os},\"p222_pool_req\":4,\"p222_pool_res\":{p222_pool_res},\"p222_adaptive_ceiling_req\":{p222_adaptive_ceiling_req},\"p222_adaptive_ceiling_resolved\":{p222_adaptive_ceiling_resolved}"
         );
-    // Path activation of TH-1 (Linux): huge-page-backed bytes at the last
-    // unified sample peak (`ANON_HUGE_PEAK` is only written by
-    // `smaps::sample`, whose final call already happened after the timer) and
-    // at the end of the run (separate terminal observation, not a peak).
+    // Path activation of TH-1 (Linux): huge-page-backed bytes at the last unified sample peak
+    // (`ANON_HUGE_PEAK` is only written by `smaps::sample`, whose final call already happened
+    // after the timer) and at the end of the run (separate terminal observation, not a peak).
     let os = format!(
         "{os},\"anon_huge_peak\":{},\"anon_huge_end\":{}",
         ANON_HUGE_PEAK.load(std::sync::atomic::Ordering::Relaxed),
@@ -624,9 +623,8 @@ pub(super) fn run_main() {
         Some(m) => format!("{os}{}", m.json()),
         None => os,
     };
-    // P316: the strict requested/resolved/process + conflicts + bytes JSON
-    // is attached to EVERY run of the THP arms (other arms keep their exact
-    // previous JSON shape — no new field).
+    // P316: the strict requested/resolved/process + conflicts + bytes JSON is attached
+    // to EVERY run of the THP arms (other arms keep their exact previous JSON shape — no new field).
     #[cfg(all(
         feature = "internals",
         feature = "alloc-decommit",
@@ -638,6 +636,8 @@ pub(super) fn run_main() {
             | Arm::SeferStackB
             | Arm::SeferStackC
             | Arm::SeferThp2
+            | Arm::SeferThp2Cache2g
+            | Arm::SeferThp2Cache2gPrefix
             | Arm::SeferThp4
             | Arm::SeferRm1
             | Arm::SeferRm4
