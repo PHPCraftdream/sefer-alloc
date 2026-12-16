@@ -1,80 +1,116 @@
-name: g1-leafpool-paired
+name: p597-callgrind-slot-template
 
-# Sidecar leaf chunks on a hosted Linux runner (#238, source A): the class-code tables of the G1 growth scenarios were
-# taken from glibc malloc in 4 KiB chunks and first touched at 4 KiB (docs/perf/P237_G1_LINUX_ATTRIBUTION.md section
-# 3.1). Leaf chunks with index `POOL_FROM_CHUNK` or higher now come from a process-wide pool of 2 MiB slabs advised
-# MADV_HUGEPAGE. This workflow builds the judge once per value of that constant (rewritten in the runner's working
-# copy only): `b` = usize::MAX (pool off), `p16` and `p4` (the shipped value). Arms `b`, `p16`, `p4`, `ctl` (the `b`
-# binary again: the noise floor) and `mi` (mimalloc) run in a rotated order per scenario and repetition, one process per
-# run. Manual only (`workflow_dispatch`); no source change is committed; the raw JSON lines are uploaded. The measured
-# run of docs/perf/P253_G1_LEAFPOOL_LINUX.md used this file's steps from the branch that introduced the pool.
-
+# Template only; not CI activation. Apply measurement.patch on a disposable branch.
+# Requires Linux with valgrind/callgrind_annotate and stable Rust.
+# All binaries (profiled arms and the diagnostic oracle) are prebuilt in their own
+# target directories with cfg passed through RUSTFLAGS only; the profiling loop
+# performs no builds. No inline Python/heredocs: extraction and validation live in
+# docs/perf/p597/p597_slot_tools.py subcommands.
 on:
   workflow_dispatch:
-
 permissions:
   contents: read
-
 jobs:
-  sweep:
-    name: G1 leaf pool, paired rotation (Linux)
+  p597-callgrind:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 180
     steps:
       - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@stable
-      - name: Record the machine
+      - name: Install and capture provenance
         run: |
-          uname -a
-          nproc
-          grep -m1 'model name' /proc/cpuinfo
-          grep -E 'MemTotal|MemAvailable' /proc/meminfo
-          cat /sys/kernel/mm/transparent_hugepage/enabled || true
-          cat /sys/kernel/mm/transparent_hugepage/defrag || true
-          git rev-parse HEAD
-      - name: Build one binary per pool threshold
+          set -euo pipefail
+          sudo apt-get update && sudo apt-get install -y valgrind
+          test -z "$(git status --porcelain)"
+          out=target/p597-callgrind; mkdir -p "$out"
+          git rev-parse HEAD > "$out/commit.txt"; git rev-parse 'HEAD^{tree}' > "$out/tree.txt"
+          rustc -Vv > "$out/rustc.txt"; cargo -V > "$out/cargo.txt"; valgrind --version > "$out/valgrind.txt"
+          uname -a > "$out/kernel.txt"
+          python -B -I docs/perf/p597/p597_slot_tools.py provenance --dir "$out"
+      - name: Build isolated production binaries and separate diagnostic oracle
+        shell: bash
+        env:
+          CARGO_PROFILE_RELEASE_DEBUG: line-tables-only
         run: |
-          mkdir -p target/g1-leafpool-paired/bin
-          C=crates/core/sefer-segment/src/segment/remote_bitmap/sidecar_bitmap/leaf_classes.rs
-          grep -n 'POOL_FROM_CHUNK: usize = 4; // SWEEP' "$C"
-          for spec in "b:usize::MAX" "p16:16" "p4:4"; do
-            label=${spec%%:*}; val=${spec#*:}
-            sed -i "s/POOL_FROM_CHUNK: usize = [A-Za-z0-9:_]*; \/\/ SWEEP/POOL_FROM_CHUNK: usize = $val; \/\/ SWEEP/" "$C"
-            grep -n '// SWEEP' "$C" | tee "target/g1-leafpool-paired/value-$label.txt"
-            grep -q "POOL_FROM_CHUNK: usize = $val; // SWEEP" "$C"
-            cargo build --release --example g1_wild_judge --features production
-            cp target/release/examples/g1_wild_judge "target/g1-leafpool-paired/bin/v$label"
-          done
-          git status --short
-          sha256sum target/g1-leafpool-paired/bin/* | tee target/g1-leafpool-paired/bin.sha256
-      - name: Paired rotation
+          set -euo pipefail
+          base='--check-cfg=cfg(p597_fd) --check-cfg=cfg(p597_fd_mag)'
+          RUSTFLAGS="$base" cargo build --release --target-dir target/p597-cg-prod --example g1_wild_judge --features production
+          RUSTFLAGS="$base --cfg p597_fd" cargo build --release --target-dir target/p597-cg-fd --example g1_wild_judge --features production
+          RUSTFLAGS="$base" cargo build --release --target-dir target/p597-cg-mi --example g1_wild_judge --features production
+          RUSTFLAGS="$base --cfg p597_fd" cargo build --release --target-dir target/p597-cg-oracle --example g1_wild_judge --features 'production internals bench-internals'
+          out=target/p597-callgrind
+          cp target/p597-cg-prod/release/examples/g1_wild_judge "$out/judge-sefer"
+          cp target/p597-cg-fd/release/examples/g1_wild_judge "$out/judge-sefer-fd"
+          cp target/p597-cg-mi/release/examples/g1_wild_judge "$out/judge-mi"
+          cp target/p597-cg-oracle/release/examples/g1_wild_judge "$out/judge-oracle"
+          sha256sum "$out"/judge-* > "$out/binaries.sha256"
+          echo 'Diagnostic oracle build has instrumentation and is not profiled; profiling builds are production-only.' > "$out/build.txt"
+      - name: Whole-run profiles, machine Ir records, and untimed oracle
+        shell: bash
         run: |
-          out=target/g1-leafpool-paired/raw.jsonl
-          B=target/g1-leafpool-paired/bin
-          scs=(grow64 grow1k growmix regrow wild phase)
-          labels=(b p16 p4 ctl mi)
-          for rep in 1 2 3 4 5 6 7 8 9; do
-            for si in 0 1 2 3 4 5; do
-              sc=${scs[$si]}
-              for k in 0 1 2 3 4; do
-                label=${labels[$(( (rep + si + k) % 5 ))]}
-                case "$label" in
-                  b|p16|p4) cmd="$B/v$label $sc sefer 1 1" ;;
-                  ctl) cmd="$B/vb $sc sefer 1 1" ;;
-                  mi) cmd="$B/vb $sc mi 1 1" ;;
-                esac
-                $cmd | sed "s/^{/{\"rep\":$rep,\"label\":\"$label\",/" >> "$out"
+          set -euo pipefail
+          out=target/p597-callgrind; : > "$out/callgrind.jsonl"; : > "$out/oracle.jsonl"; : > "$out/order.txt"
+          tools=docs/perf/p597/p597_slot_tools.py
+          scenarios=(grow64 growmix regrow wild phase large)
+          for scenario in "${scenarios[@]}"; do
+            scales=(0.125); [[ "$scenario" == grow64 || "$scenario" == growmix ]] && scales+=(1)
+            for scale in "${scales[@]}"; do
+              passes=(no); [[ "$scenario" == wild || "$scenario" == phase ]] && passes+=(yes)
+              for cache in "${passes[@]}"; do
+                for arm in sefer sefer-fd mi; do
+                  bin="$out/judge-sefer"; [[ "$arm" == sefer-fd ]] && bin="$out/judge-sefer-fd"; [[ "$arm" == mi ]] && bin="$out/judge-mi"
+                  suffix="$scenario-$arm-s$scale-cache$cache"; vg=(--tool=callgrind --callgrind-out-file="$out/cg-$suffix.out"); [[ "$cache" == yes ]] && vg+=(--cache-sim=yes)
+                  judge_arm=sefer; [[ "$arm" == mi ]] && judge_arm=mi
+                  env -i PATH="$PATH" HOME="$HOME" valgrind "${vg[@]}" "$bin" "$scenario" "$judge_arm" 1 "$scale" > "$out/raw-$suffix.json" 2> "$out/vg-$suffix.log"
+                  # The helper parses the RAW Callgrind .out BEFORE gzip, using the
+                  # P590 reference semantics (single Ir event; summary, self and
+                  # inclusive Ir and calls per exact demangled fn=/cfn= symbol).
+                  # Curated per-arm inventory, verified against the real profiles
+                  # docs/perf/j7/raw/grow64.sefer.lines.out.gz and
+                  # docs/perf/j7/raw/ir.grow64.mi.txt: Run alloc/free and dispatch
+                  # a_alloc/a_dealloc plus direct allocator anchors
+                  # AllocCore::flush_class_internal, AllocCore::try_carve_batch,
+                  # HeapCore::refill_magazine_miss (sefer arms) and mi_free /
+                  # mi_malloc_aligned (mi arm). For the sefer-fd (FD-B) arm the
+                  # three magazine anchors are EXPECTED-ABSENT: FD-B has no
+                  # magazine (the free-direct own-free path removes the magazine
+                  # store), so no fn=/cfn= for these symbols exists in the real
+                  # FD-B raw profile; the helper records them as "absent from
+                  # profile" rows with the dedicated FD-B reason (absence is NOT
+                  # a failure for sefer-fd; base sefer/mi keep mandatory anchors
+                  # and hard-fail on a missing one). The anchors are mandatory
+                  # for sefer/mi: the helper hard-fails on invalid
+                  # summary/totals/ops or missing anchors there. Logical source
+                  # labels flush_run /
+                  # carve_block_with_refill and alloc_small / pop_free have no
+                  # fn=/cfn= in the real profiles (inlined / not emitted): the
+                  # helper emits them as "absent from profile" rows with null
+                  # costs and a reason — never zero, never an enclosing total,
+                  # never a proxy row. The observed emitted functions
+                  # flush_class_internal / try_carve_batch are recorded as their
+                  # own rows, NOT as replacements for the source labels.
+                  python -B -I "$tools" callgrind --arm "$arm" --scenario "$scenario" --scale "$scale" --cache "$cache" --profile "$out/cg-$suffix.out" --raw "$out/raw-$suffix.json" >> "$out/callgrind.jsonl"
+                  printf '%s\t%s\t%s\t%s\t%s\n' "$scenario" "$scale" "$cache" "$arm" "$judge_arm" >> "$out/order.txt"
+                  gzip -9 "$out/cg-$suffix.out"
+                done
               done
             done
-            echo "repetition $rep done: $(wc -l < "$out") lines"
+            # Distinct, untimed activation run. Oracle counters never enter Callgrind.
+            # The oracle binary prints RESULT ident=value lines + the JSON record
+            # (real bench-internals diagnostic shape); the helper's oracle reader
+            # accepts exactly that. The only FD arm in this slot is sefer-fd =
+            # FD-B (arm x); FD-A/p597_fd_mag does not participate here (design §7.1).
+            env -i PATH="$PATH" HOME="$HOME" "$out/judge-oracle" "$scenario" sefer 1 0.125 > "$out/oracle-raw.json"
+            python -B -I "$tools" oracle --raw "$out/oracle-raw.json" --scenario "$scenario" --arm x >> "$out/oracle.jsonl"
           done
-      - name: Upload the raw evidence
+          (cd "$out" && sha256sum * > SHA256SUMS.txt)
+      - name: Strict digest
+        shell: bash
+        run: |
+          python -B -I docs/perf/p597/p597_results_digest.py callgrind --input target/p597-callgrind/callgrind.jsonl --provenance target/p597-callgrind/provenance.json --out target/p597-callgrind/result.json
+      - uses: actions/upload-artifact@v4
         if: always()
-        uses: actions/upload-artifact@v6
         with:
-          name: g1-leafpool-paired-${{ github.run_id }}
-          path: |
-            target/g1-leafpool-paired/raw.jsonl
-            target/g1-leafpool-paired/value-*.txt
-            target/g1-leafpool-paired/bin.sha256
-          retention-days: 30
+          name: p597-callgrind-${{ github.run_id }}
+          path: target/p597-callgrind/
+          if-no-files-found: error
