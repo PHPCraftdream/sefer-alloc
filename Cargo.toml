@@ -205,8 +205,10 @@ pinning = ["experimental", "sefer-concurrent?/pinning"]
 # on; `unsafe` outside those modules stays a hard error. Requires `std` (the OS
 # syscalls are std-gated). See `docs/ALLOC_PLAN.md` §5 P8 and §6.
 alloc-core = ["std", "dep:sefer-policy", "dep:sefer-segment", "sefer-segment?/alloc-core", "dep:sefer-alloc-core", "sefer-alloc-core?/alloc-core", "dep:aligned-vmem", "aligned-vmem/lazy-commit", "dep:once-ptr-cell", "dep:size-classes", "dep:sefer-platform", "sefer-registry?/alloc-core"]
-# P504 (task #444): opt-in COMPACT small-segment prefix. OFF BY DEFAULT and
-# NOT part of `production`. When EFFECTIVE, the ordinary Small segment omits
+# P504 (task #444): COMPACT small-segment prefix, part of `production` since
+# task #473 (same-job and per-scenario slot evidence: peak RSS against mimalloc
+# no longer breaches the dual rule in any G1 scenario, time neutral or better).
+# Not part of the bare default feature set. When EFFECTIVE, the ordinary Small segment omits
 # the per-granule owner StateByte region (256 KiB) and the payload starts at the
 # page/header/table minimum (8 KiB) instead of 264 KiB. The feature is an
 # effective-layout gate, not a build error: `misuse-checks`, `hardened`, debug
@@ -215,7 +217,7 @@ alloc-core = ["std", "dep:sefer-policy", "dep:sefer-segment", "sefer-segment?/al
 # original full StateByte layout stays selected. `cargo --all-features` and
 # `cargo hack --feature-powerset` therefore compile; the ACTUAL compact layout
 # requires `--release` with none of those exclusions, e.g.
-# `--features "production internals,compact-segment-prefix" --release`.
+# `--features "production internals" --release` (the feature is in `production`).
 compact-segment-prefix = ["alloc-core", "sefer-segment?/compact-segment-prefix", "sefer-alloc-core?/compact-segment-prefix", "sefer-registry?/compact-segment-prefix"]
 # Cross-thread terminal publication and owner stamping. Global heaps consume
 # authoritative per-segment sidecar bits and maintain ownerless heaps through
@@ -556,7 +558,7 @@ carve-first = ["alloc-global", "alloc-decommit", "fastbin", "sefer-alloc-core?/c
 large-dense-levers = ["alloc-global", "alloc-decommit", "sefer-alloc-core?/large-dense-levers", "sefer-registry?/large-dense-levers", "sefer-platform?/large-dense-levers"]
 # Task #435: default-off own-thread small-free memo-miss probe order.
 free-route-bank-first = ["alloc-global", "fastbin", "sefer-registry?/free-route-bank-first"]
-production = ["alloc-global", "alloc-xthread", "alloc-decommit", "fastbin", "alloc-segment-directory", "primordial-lazy-commit", "large-cache-adaptive", "small-pool-adaptive"]
+production = ["alloc-global", "alloc-xthread", "alloc-decommit", "fastbin", "alloc-segment-directory", "primordial-lazy-commit", "large-cache-adaptive", "small-pool-adaptive", "compact-segment-prefix"]
 
 # R34-3 (task #522, release-stabilization audit finding B1): a REAL semver
 # boundary for the `alloc_core` / `global` / `registry` modules, replacing
