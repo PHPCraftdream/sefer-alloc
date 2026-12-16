@@ -1,0 +1,76 @@
+diff --git a/README.md b/README.md
+index b691b1a32..dec9df644 100644
+--- a/README.md
++++ b/README.md
+@@ -1071,7 +1071,7 @@ safe protocol and re-export layer over `proc-memstat`.
+ | [`crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small/find_segment/scan_directory.rs`](crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small/find_segment/scan_directory.rs) | 2 | `scan_directory_candidates` — calls the `unsafe fn` `os::read_directory_class_set_bits` (P590 O(1) per-class negative summary); `scan_directory_walk` calls the `unsafe fn`s `os::read_directory_node_bucket` / `os::read_directory_class_words` (R17-2, task #319) and reads only the initialised, high-water-bounded prefix of the by-value word copy (P265, task #229). |
+ | [`crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small/reserve.rs`](crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small/reserve.rs) | 5 | Small reservation metadata access, including terminal initialization before any block is issued or either word is exposed. |
+ | [`crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small_diag.rs`](crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small_diag.rs) | 9 | `dbg_corrupt_freelist_head_next` / `dbg_drain_freelist_batch` / `dbg_state_bytes_for` / `dbg_payload_start_for` — `unsafe fn` declarations (the two former bitmap-dump hooks were removed with the B4 dead bitmaps; `dbg_state_bytes_for` is the state-byte successor) Direct Small metadata and state-array probes. |
+-| [`crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small_magazine.rs`](crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small_magazine.rs) | 8 | `flush_class` test boundary and `flush_class_internal` crate-private production implementation; both are `unsafe fn` boundaries with caller-pointer contracts. Direct refill/flush metadata and state updates. Task #371 adds the same facade-removal attribute on the single `refill_class_bump_impl` refill fn (no diagnostic split; the P371 window state is cfg `bench-internals`-only). Task #388 moves `refill_class_bump_impl` (and its attribute) verbatim into `alloc_core_small_refill_impl.rs`. P590 adds `flush_class_at_root`, an `unsafe fn` boundary with `flush_class_internal`'s caller-pointer contract plus a caller-proven canonical root that every block shares (one same-segment run, no segment lookup). |
++| [`crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small_magazine.rs`](crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small_magazine.rs) | 8 | `flush_class` test boundary and `flush_class_internal` crate-private production implementation; both are `unsafe fn` boundaries with caller-pointer contracts. Direct refill/flush metadata and state updates. Task #371 adds the same facade-removal attribute on the single `refill_class_bump_impl` refill fn (no diagnostic split; the P371 window state is cfg `bench-internals`-only). Task #388 moves `refill_class_bump_impl` (and its attribute) verbatim into `alloc_core_small_refill_impl.rs`. P590 adds `flush_class_at_root`, an `unsafe fn` boundary with `flush_class_internal`'s caller-pointer contract plus a caller-proven canonical root that every block shares (one same-segment run, no segment lookup). Task #592 candidate 1 adds one interior `unsafe { }` block inside `flush_class_internal` (covered by that fn's `#[allow(unsafe_code)]` seam attribute, so the per-file count stays 8): the MaybeUninit-prefix read of the per-call recycled-base record (`recycled_n`-prefix-initialized `[MaybeUninit<*mut u8>; 16]`, eliminating the old unconditional 128-byte zeroing). |
+ | [`crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small_pool/alloc_core_small_pool_impl.rs`](crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small_pool/alloc_core_small_pool_impl.rs) | 28 | Small pool and reclaim metadata, including exclusive link repair and mapped neighbor access. |
+ | [`crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small_pool/adaptive.rs`](crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small_pool/adaptive.rs) | 1 | Adaptive small-pool metadata and policy; scoped unsafe access. |
+ | [`crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small_pool/decommit.rs`](crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small_pool/decommit.rs) | 3 | `dbg_force_decommit_retain_for` (R29-8, task #439, gated `bench-internals`) — `unsafe fn` boundary: decommits a caller-pointer's segment payload via `decommit_empty_segment_impl` with NO `live_count` check, so the `live_count == 0` precondition lives in the `# Safety` contract, not the body Direct mapped decommit-status probe. Task #256 follow-up: the §4.7 retained-leg call to the now-`unsafe fn` `SegmentTable::reset_small_sidecar_for_decommit` carries a localized `#[allow(unsafe_code)]` + `// SAFETY:` proof (hook owner-root / live base / `live_count == 0`). |
+diff --git a/crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small_magazine.rs b/crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small_magazine.rs
+index 70aab98e8..2d412739d 100644
+--- a/crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small_magazine.rs
++++ b/crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small_magazine.rs
+@@ -481,7 +481,15 @@ impl AllocCore {
+         // just loses the double-free containment for anything beyond the
+         // 16th distinct recycled base, it does not corrupt anything.
+         const RECYCLED_CAP: usize = 16;
+-        let mut recycled_bases: [*mut u8; RECYCLED_CAP] = [core::ptr::null_mut(); RECYCLED_CAP];
++        // MaybeUninit prefix record (task #592 candidate 1): only the first
++        // `recycled_n` slots hold meaningful values; the remaining capacity is
++        // never read, so the old unconditional zero/null initialization of the
++        // whole 128-byte array (`[*mut u8; 16]` = 16 × 8 bytes on 64-bit) is
++        // pure dead work on the hot flush path and is eliminated here. The
++        // `MaybeUninit` wrapper is a compile-time type-level marker only —
++        // `*mut u8` needs no drop glue and the array of 16 of them occupies
++        // exactly the same layout, so nothing else changes.
++        let mut recycled_bases = [core::mem::MaybeUninit::<*mut u8>::uninit(); RECYCLED_CAP];
+         let mut recycled_n: usize = 0;
+ 
+         let mut i = 0;
+@@ -505,7 +513,31 @@ impl AllocCore {
+             // state); the batched run path must do it explicitly because it
+             // hoists metadata reads ONCE per run, before any per-block guard
+             // could observe the segment having vanished mid-batch.
+-            let already_recycled = recycled_bases[..recycled_n].contains(&candidate);
++            let already_recycled = {
++                // SAFETY: `recycled_bases` is `recycled_n`-prefix-initialized
++                // — the loop below writes slot `k` with `MaybeUninit::write`
++                // strictly after checking `recycled_n == k < RECYCLED_CAP` and
++                // then increments `recycled_n`, so every slot index below
++                // `recycled_n` holds a written, initialized `*mut u8` and the
++                // cast below only ever forms a `&[*mut u8]` over that
++                // prefix. Capacity: the write guard `recycled_n < RECYCLED_CAP`
++                // keeps writes in bounds, so the prefix is always
++                // `<= RECYCLED_CAP` (16) and the reconstructed slice is a
++                // sub-slice of the same 16-element backing array. Alignment
++                // and extent: `*mut u8` is a `Copy` raw pointer with no drop
++                // glue, the backing array is `[MaybeUninit<*mut u8>; 16]`,
++                // which has the identical size (128 bytes on 64-bit) and
++                // alignment (8) as `[*mut u8; 16]`, and the shared reference
++                // produced here lives only for this `contains` call — no
++                // mutable borrow coexists with it and the local stack storage
++                // is live for the whole function. The element values are
++                // plain raw pointers that were written via `MaybeUninit::write`
++                // (guaranteed full initialization, no padding concerns).
++                let init_prefix = unsafe {
++                    core::slice::from_raw_parts(recycled_bases.as_ptr().cast(), recycled_n)
++                };
++                init_prefix.contains(&candidate)
++            };
+             if !already_recycled {
+                 // Task #362: instrument EXACTLY THIS flush candidate lookup
+                 // (`bench-internals` only). The mechanism-wide per-thread
+@@ -528,7 +560,7 @@ impl AllocCore {
+                     let (run_end, recycled_now) =
+                         self.flush_run::<false>(class_idx, base, candidate, blocks, i);
+                     if recycled_now && recycled_n < RECYCLED_CAP {
+-                        recycled_bases[recycled_n] = candidate;
++                        recycled_bases[recycled_n].write(candidate);
+                         recycled_n += 1;
+                     }
+                     i = run_end;

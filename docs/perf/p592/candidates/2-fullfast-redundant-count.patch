@@ -1,0 +1,25 @@
+diff --git a/crates/core/sefer-registry/src/registry/heap_core/free/dealloc_own_base.rs b/crates/core/sefer-registry/src/registry/heap_core/free/dealloc_own_base.rs
+index c4c6c41f1..e99bb2cb4 100644
+--- a/crates/core/sefer-registry/src/registry/heap_core/free/dealloc_own_base.rs
++++ b/crates/core/sefer-registry/src/registry/heap_core/free/dealloc_own_base.rs
+@@ -705,11 +705,15 @@ impl HeapCore {
+         // `free_magazine_park` runs (both need `depot_may_park`), so it would
+         // fall through to `free_magazine_full` unchanged; go there directly.
+         if !self.depot_may_park(c) {
+-            // The overflow half-flush (`cnt == cap == TCACHE_CAP`) whose
+-            // oldest slot shares the freed block's segment tries the
+-            // same-segment flush at `root`; one load rejects a scattered half.
+-            if cnt == TCACHE_CAP
+-                && FREE_PARK_CAP[c] as usize == TCACHE_CAP
++            // The overflow half-flush whose oldest slot shares the freed
++            // block's segment tries the same-segment flush at `root`; one
++            // load rejects a scattered half. Task #472: the old
++            // `cnt == TCACHE_CAP` conjunct was redundant — both call sites
++            // gate on `cnt >= FREE_PARK_CAP[c]` (cnt re-read here unchanged),
++            // the magazine holds `count <= TCACHE_CAP`, and the retained
++            // `FREE_PARK_CAP[c] == TCACHE_CAP` conjunct forces
++            // `cnt == TCACHE_CAP` exactly when it holds.
++            if FREE_PARK_CAP[c] as usize == TCACHE_CAP
+                 && (self.tcache.classes[c].slots[0].addr() ^ root.addr())
+                     < crate::alloc_core::os::SEGMENT
+             {
