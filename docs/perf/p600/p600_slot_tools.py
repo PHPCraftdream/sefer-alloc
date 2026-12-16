@@ -57,7 +57,12 @@ def inject_record(text, rep, arm, host, what="record"):
     return rec
 
 def expected_thp(arm):
-    base = {"mode":"Always", "min_bytes": 8 << 20, "budget_bytes":0, "gradient":"Cautious", "extent":"PayloadPrefix", "origins":"Both"}
+    # THP2 gradient is CAUTIOUS (crates/core/sefer-policy/src/policy/large_thp/large_thp_gradient.rs:92,
+    # custom(2,5,5,0,214748365,5,4,Linear)); thp.rs:795+ serializes it via Debug, not "Cautious".
+    # Exact string emitted by the judge:
+    gradient = "LargeThpGradient { down_shift: 2, up_shift: 5, mean_shift: 5, anchor_raw: 0, floor_raw: 214748365, gain_num: 5, gain_den: 4, curve: Linear }"
+    # Judge emits exactly these four request fields (no extent/origins); see thp.rs serialization.
+    base = {"mode":"Always", "min_bytes": 8 << 20, "budget_bytes":0, "gradient":gradient}
     thp2 = {**base, "min_bytes":2 << 20}
     if arm == "sefer_thp2": return thp2
     if arm in STACK_LABELS: return thp2
@@ -69,12 +74,13 @@ def validate_thp(rec, arm, what):
     exact(thp, THP_KEYS, f"{what}.thp_config")
     for name in ("requested", "resolved", "process"):
         need(isinstance(thp[name], dict), f"{what}.thp_config.{name}: expected object")
-    need(thp["requested"] == thp["resolved"] == thp["process"], f"{what}: THP tuple mismatch")
     for k in ("config_conflicts_delta", "tuple_conflicts_delta", "advised_bytes_delta", "charged_bytes_delta"):
         integer(thp[k], f"{what}.thp_config.{k}")
     need(thp["config_conflicts_delta"] == thp["tuple_conflicts_delta"] == 0, f"{what}: THP config conflict")
-    for key, value in expected_thp(arm).items():
-        need(thp["requested"].get(key) == value, f"{what}: THP request mismatch at {key}")
+    # Exact inner tuple key set and values: the judge emits exactly
+    # {mode,min_bytes,budget_bytes,gradient}; loose per-key matching would accept
+    # legacy extent/origins or "Cautious" schema drift.
+    need(thp["requested"] == thp["resolved"] == thp["process"] == expected_thp(arm), f"{what}: THP request mismatch")
     return thp
 
 def validate_p429(act, arm, what):
@@ -117,7 +123,7 @@ def validate_cache(cfg, arm, what):
         if v is not None: integer(v, f"{what}.large_cache_config.slots")
     need(cfg["config_conflicts_delta"] == 0, f"{what}: cache config conflict")
     expected_raw = (2 << 30) if arm in {"sefer_stack_b", "sefer_stack_c"} else None
-    if arm in {"sefer", *STACK_LABELS}:
+    if arm in {"sefer", "sefer_control", *STACK_LABELS}:
         need(cfg["raw_requested_budget_bytes"] == expected_raw and cfg["raw_requested_headroom_bytes"] == expected_raw, f"{what}: cache raw request mismatch")
     if arm in {"sefer_stack_b", "sefer_stack_c"}:
         need(cfg["saved_budget_bytes"] == cfg["effective_budget_bytes"] == cfg["resolved_headroom_bytes"] == (2 << 30), f"{what}: 2 GiB cache config mismatch")
@@ -137,9 +143,12 @@ def validate_stack(obj, arm, what, diag):
         for v in ds: integer(v, f"{what}.p481_deltas")
         need(ds[5] == 0, f"{what}: P481 conflict delta nonzero")
         need(ds[0] > 0 and ds[1] == ds[0] and ds[2] == 0, f"{what}: prefault activation invalid")
-        need(ds[3] == obj["p381_large_cache_hits_delta"], f"{what}: P381/P481 prefix mismatch")
-        if request["prefer_used_large_prefix"]: need(ds[3] > 0 and ds[4] > 0 and ds[4] <= ds[3], f"{what}: prefix activation missing")
-        else: need(ds[3] == ds[4] == 0, f"{what}: prefix counters unexpectedly active")
+        if request["prefer_used_large_prefix"]:
+            # With the prefix phase enabled, the P481 prefix slot mirrors the root P381 counter;
+            # prefix-off arms carry root hits from the prefault phase only, so ds[3] stays 0.
+            need(ds[3] == obj["p381_large_cache_hits_delta"], f"{what}: P381/P481 prefix mismatch")
+        else:
+            need(ds[3] == ds[4] == 0, f"{what}: prefix counters unexpectedly active")
     return obj
 
 def validate_diag(rec, arm, what, scenario):
@@ -162,13 +171,15 @@ def validate_diag(rec, arm, what, scenario):
     if arm in STACK_LABELS: validate_stack(rec.get("p600_stack"), arm, what, True)
     elif "p600_stack" in rec: raise Fail(f"{what}: unexpected p600_stack")
     cache = rec.get("large_cache_config")
-    if arm in {"sefer", *STACK_LABELS}: validate_cache(cache, arm, what)
+    if arm in {"sefer", "sefer_control", *STACK_LABELS}: validate_cache(cache, arm, what)
     else: need("large_cache_config" not in rec, f"{what}: unexpected large_cache_config")
     # Root counters are emitted in the diagnostic build; mi has no Sefer cache gauge.
     integer(rec.get("p381_large_cache_hits_delta"), f"{what}.p381_large_cache_hits_delta")
     used_post = rec.get("sefer_large_cache_used_post")
-    if arm == "mi": need(used_post is None, f"{what}: mi sefer_large_cache_used_post must be null")
-    else: integer(used_post, f"{what}.sefer_large_cache_used_post")
+    # The root used gauge is only live where a P600 cache config exists; other arms emit null.
+    if arm in {"sefer", "sefer_control", *STACK_LABELS}:
+        integer(used_post, f"{what}.sefer_large_cache_used_post")
+    else: need(used_post is None, f"{what}: {arm} sefer_large_cache_used_post must be null")
     integer(rec.get("thp_advised_bytes_delta"), f"{what}.thp_advised_bytes_delta")
     if arm in THP_LABELS:
         thp = validate_thp(rec, arm, what)
@@ -297,6 +308,18 @@ def selftest():
     else: raise Fail("P429 request mismatch accepted")
     stack={"requested":{"prefault_fresh_large":True,"prefer_used_large_prefix":False},"publication":{"prefault_fresh_large":True,"prefer_used_large_prefix":False},"resolved":{"prefault_fresh_large":True,"prefer_used_large_prefix":False}}
     validate_stack(stack,"sefer_stack_a","selftest",False)
+    # THP2 gradient regression: judge emits the Debug form of LargeThpGradient::CAUTIOUS
+    # (large_thp_gradient.rs:92, thp.rs:795+); the legacy "Cautious" string must be rejected.
+    CAUTIOUS_DEBUG = "LargeThpGradient { down_shift: 2, up_shift: 5, mean_shift: 5, anchor_raw: 0, floor_raw: 214748365, gain_num: 5, gain_den: 4, curve: Linear }"
+    def thp_fixture(arm, gradient):
+        req={"mode":"Always","min_bytes":2<<20,"budget_bytes":0,"gradient":gradient}
+        return {"requested":dict(req),"resolved":dict(req),"process":dict(req),"config_conflicts_delta":0,"tuple_conflicts_delta":0,"advised_bytes_delta":1,"charged_bytes_delta":0}
+    for arm in ("sefer_thp2", "sefer_stack_a"):
+        validate_thp({"thp_config":thp_fixture(arm,CAUTIOUS_DEBUG)},arm,"selftest")
+        legacy_tuple=thp_fixture(arm,"Cautious")
+        try: validate_thp({"thp_config":legacy_tuple},arm,"counterfactual")
+        except Fail: pass
+        else: raise Fail(f"{arm}: legacy 'Cautious' gradient string accepted")
     values=[float(i) for i in range(1,21)]
     st=stats(values,values,"selftest ratio")
     need(st["ci_lo"]<=1<=st["ci_hi"] and math.isclose(st["geomean"],1.0),"paired stats identity")
@@ -320,9 +343,9 @@ def selftest():
     def record(rep, arm, diag):
         rec={"scenario":"large_dense","arm":"sefer" if arm=="sefer_control" else arm,"seed":rep,"scale":1,"ops":1000,"checksum":f"ck{rep}","ns_per_op":1000.0+rep+(0 if arm=="sefer" else 1),"peak_rss":200000000+rep}
         if diag:
-            rec.update(p381_large_cache_hits_delta=0 if arm in {"mi", "sefer"} else (3 if arm=="sefer_stack_c" else 0),sefer_large_cache_used_post=None if arm=="mi" else 10,thp_advised_bytes_delta=0 if arm=="mi" else (1 if arm=="sefer_stack_a" else 0))
+            rec.update(p381_large_cache_hits_delta=0 if arm in {"mi", "sefer"} else (3 if arm=="sefer_stack_c" else 0),sefer_large_cache_used_post=10 if arm in {"sefer", "sefer_control", *STACK_LABELS} else None,thp_advised_bytes_delta=0 if arm=="mi" else (1 if arm=="sefer_stack_a" else 0))
             if arm in THP_LABELS: rec["thp_config"]=thp(arm)
-            if arm in {"sefer",*STACK_LABELS}: rec["large_cache_config"]=cache(arm)
+            if arm in {"sefer", "sefer_control", *STACK_LABELS}: rec["large_cache_config"]=cache(arm)
             if arm in STACK_LABELS:
                 pf=7; px=arm=="sefer_stack_c"; hits=3 if px else 0
                 rec["p600_stack"]={"requested":{"prefault_fresh_large":True,"prefer_used_large_prefix":px},"publication":{"prefault_fresh_large":True,"prefer_used_large_prefix":px},"resolved":{"prefault_fresh_large":True,"prefer_used_large_prefix":px},"p381_large_cache_hits_delta":hits,"sefer_large_cache_used_post":10,"p481_deltas":[pf,pf,0,hits,1 if px else 0,0]}
