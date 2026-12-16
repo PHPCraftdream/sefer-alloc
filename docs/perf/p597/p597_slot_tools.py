@@ -313,19 +313,26 @@ NAME_SPACE = {'fn': 'fn', 'cfn': 'fn', 'ob': 'ob', 'cob': 'ob',
 _COMPRESSED = re.compile(r"^\((\d+)\)(?: (.*))?$")
 
 
-def parse_callgrind(text):
+def parse_callgrind(text, check_summary=True):
     """Parse a RAW Callgrind `.out` (positions: line) with an Ir event column.
 
     Accepts single-event Ir profiles and multi-event (e.g. --cache-sim=yes)
     profiles: the `events:` header is read, the exact Ir column index is used
-    for all self/call/summary costs, and every cost/summary line must carry
-    exactly one value per declared event. Returns (summary, self_ir, call_ir,
+    for all self/call/summary costs, and the summary line must carry exactly
+    one value per declared event. Cost lines (self and call costs) with
+    omitted TRAILING zero event columns are accepted and zero-padded to the
+    declared width (real --cache-sim=yes profiles truncate trailing zeros;
+    per the P592 reference parser p592_callgrind/p592_results_digest.py); a
+    line with MORE columns than declared events is still rejected. Returns (summary, self_ir, call_ir,
     calls_in) keyed by full demangled function name, per the P590 reference
     semantics (p590_callgrind/p590_results_digest.py): inclusive Ir of a
     function = its self Ir + the inclusive Ir of calls it makes (i.e. call
     costs attributed away from the caller), excluding direct self-recursion;
     calls_in counts incoming calls. Profiles without an Ir column are
-    rejected; all records stay Ir-only.
+    rejected; all records stay Ir-only. check_summary=False skips the final
+    body-vs-summary comparison (for HEAD-fragment fixtures whose body is a
+    strict subset of the whole-run costs); the production CLI path always
+    uses the default True.
     """
     names = {}
     self_ir, call_ir, calls_in = {}, {}, {}
@@ -338,8 +345,9 @@ def parse_callgrind(text):
         line = raw.strip()
         if pending is not None:
             parts = line.split()
-            if len(parts) != 1 + len(events):
+            if len(parts) > 1 + len(events):
                 raise Invalid("bad call cost line: " + raw)
+            parts += ["0"] * (1 + len(events) - len(parts))
             target, count = pending
             calls_in[target] = calls_in.get(target, 0) + count
             if target != fn:
@@ -382,15 +390,23 @@ def parse_callgrind(text):
             continue
         if line[0].isdigit() or line[0] in '+-*':
             parts = line.split()
-            if len(parts) == 1 + len(events):
-                if fn is None:
-                    raise Invalid("cost line outside a function")
-                self_ir[fn] = self_ir.get(fn, 0) + int(parts[1 + ir_idx])
-            else:
+            if len(parts) > 1 + len(events):
                 raise Invalid("cost line column count does not match events: " + raw)
+            if fn is None:
+                raise Invalid("cost line outside a function")
+            parts += ["0"] * (1 + len(events) - len(parts))
+            self_ir[fn] = self_ir.get(fn, 0) + int(parts[1 + ir_idx])
     if events is None:
         raise Invalid("profile has no events header")
-    if summary is None or sum(self_ir.values()) != summary:
+    # P592-reference reconciliation (p592_callgrind/p592_results_digest.py
+    # checks body <= total, never strict equality): real profiles may under-run
+    # their own summary. Observed evidence, run 49925549959 cache-sim profile
+    # (.rush/p628data/cg-wild-sefer-s0.125-cacheyes.out): summary Ir 35158590
+    # vs body/totals: 35158588 (Delta=2, ~5.7e-8 of total; only the Ir column
+    # diverges). Body ABOVE summary stays invalid; summary must never exceed
+    # body by more than 1e-6 relative.
+    body = sum(self_ir.values())
+    if check_summary and (summary is None or body > summary or summary - body > 1e-6 * summary):
         raise Invalid("self costs do not add up to the summary")
     return summary, self_ir, call_ir, calls_in
 
@@ -535,7 +551,9 @@ def selftest():
     for broken in (good.replace("summary: 30", "summary: 31"),
                    good.replace("events: Ir", "events: Dr"),
                    good.replace("events: Ir", "events: Dr Ir"),
-                   multi.replace("0 10 1 1 1 1 1 1 1 1", "0 10 1 1"),
+                   # a short cost line whose omitted columns break the totals
+                   # (short lines with reconciling sums are VALID now):
+                   multi.replace("0 10 1 1 1 1 1 1 1 1", "0 1 1"),
                    multi.replace("summary: 30 1 2 3 4 5 6 7 8", "summary: 30 1")):
         try:
             parse_callgrind(broken)
@@ -543,6 +561,42 @@ def selftest():
             pass
         else:
             raise AssertionError("parse_callgrind accepted invalid raw profile")
+    # A2 real cache-sim fragment: real --cache-sim=yes profiles omit TRAILING
+    # zero event columns, so pre-fix strict column-count parsing failed on
+    # exactly such lines ("P597 slot tools: raw Callgrind profile
+    # target/p597-callgrind/cg-wild-sefer-s0.125-cacheyes.out: cost line column
+    # count does not match events: 0 9 3 2 1 3 0 1" — CI run 49925549959). The
+    # fixture below is the verbatim head (first 200 lines) of the real profile
+    # (.rush/p628data/cg-wild-sefer-s0.125-cacheyes.out, read-only evidence,
+    # not committed run data). It must parse, totals must add up, and it must
+    # really contain the pre-fix failure shape (a short cost line: more than
+    # the position column but fewer than 1+9 tokens).
+    cs = (HERE / "p597_cachesim_fixture.out").read_text(encoding="utf-8", errors="replace")
+    cs_summary, cs_self, cs_call, cs_calls = parse_callgrind(cs, check_summary=False)
+    # The head fragment's body is a strict subset of the real run's whole-run
+    # costs (the full file's body/totals is 35158588), so it can never equal
+    # the whole-run summary 35158590; the real whole-file summary tolerance is
+    # proven separately by the production CLI runs on the real profile.
+    b = sum(cs_self.values())
+    assert cs_summary == 35158590 and 0 < b < cs_summary, (cs_summary, b)
+    short_lines = [l for l in cs.splitlines()
+                   if l[:1].isdigit() and 1 < len(l.split()) < 1 + 9]
+    assert short_lines, "fixture lacks a short (omitted-trailing-zero) cost line"
+    # Extra-column strictness retained: MORE columns than declared events is
+    # still rejected, exactly as before.
+    ten_cols = ("# callgrind format\nevents: " + ev + "\nsummary: 1 1 1 1 1 1 1 1 1\n"
+                "fn=f\n0 1 1 1 1 1 1 1 1 1 1\n")
+    try:
+        parse_callgrind(ten_cols)
+    except Invalid:
+        pass
+    else:
+        raise AssertionError("parse_callgrind accepted a cost line with more columns than events")
+    # Short-line Ir column correctness: a line whose ONLY value column is Ir
+    # (trailing cache columns omitted as zeros) still lands in the Ir column.
+    ir_only = ("# callgrind format\nevents: " + ev + "\nsummary: 5 0 0 0 0 0 0 0 0\n"
+               "fn=f\n0 5\n")
+    assert parse_callgrind(ir_only) == (5, {"f": 5}, {}, {})
 
     # A3 oracle-reader controls against the REAL captured bench-internals
     # diagnostic output, checked in verbatim as p597_oracle_fixture.json (copy

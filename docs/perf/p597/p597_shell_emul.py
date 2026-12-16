@@ -344,7 +344,23 @@ mul = 2 if float(scale) > 0.5 else 1
 # cache=no generator (same arithmetic, bonus included) so the curated Ir
 # record is unaffected. Extras are small plausible synthetic figures only.
 EV = "Ir Dr Dw I1mr D1mr D1mw ILmr DLmr DLmw"
-cols = (lambda v, i: "%d" % v) if cache != "yes" else (lambda v, i: "%d %d %d %d %d %d %d %d %d" % (v, (97 * i) % 1000 + 1, (89 * i) % 900 + 1, (83 * i) % 500 + 1, (79 * i) % 700 + 1, (73 * i) % 600 + 1, (71 * i) % 200 + 1, (67 * i) % 300 + 1, (61 * i) % 300 + 1))
+if cache != "yes":
+    cols = lambda v, i: "%d" % v
+else:
+    def cols(v, i):
+        # Real --cache-sim=yes profiles (run 49925549959,
+        # .rush/p628data/cg-wild-sefer-s0.125-cacheyes.out) omit TRAILING zero
+        # cache columns; the pre-fix strict parser rejected exactly such lines
+        # with "cost line column count does not match events". DLmr/DLmw are
+        # forced to 0 for every symbol and trailing " 0" tokens are
+        # right-trimmed, so cost lines carry fewer than 9 value columns. Ir
+        # stays first with identical arithmetic; the summary: line below stays
+        # FULL width via cols_sum.
+        parts = ["%d" % v, "%d" % ((97 * i) % 1000 + 1), "%d" % ((89 * i) % 900 + 1), "%d" % ((83 * i) % 500 + 1), "%d" % ((79 * i) % 700 + 1), "%d" % ((73 * i) % 600 + 1), "%d" % ((67 * i) % 300 + 1), "0", "0"]
+        while parts and parts[-1] == "0":
+            parts.pop()
+        return " ".join(parts)
+cols_sum = (lambda v, i: "%d" % v) if cache != "yes" else (lambda v, i: cols(v, i) + " 0 0")
 lines = ["# callgrind format", "# p597-emul FULLY SYNTHETIC profile (not real P609 evidence)",
          "positions: line", "events: " + ("Ir" if cache != "yes" else EV)]
 total = 0
@@ -361,7 +377,7 @@ for j, (fn, _self) in enumerate(syms):
     lines.append("cfn=" + fn)
     lines.append("calls=3 0")
     lines.append("0 " + cols(1, j + 1))
-lines.append("summary: " + cols(total, 0))
+lines.append("summary: " + cols_sum(total, 0))
 with open(out, "w", encoding="utf-8", newline="\\n") as f:
     f.write("\\n".join(lines) + "\\n")
 ''')
@@ -735,6 +751,48 @@ assert row["presence"] == "exact" and row["symbol"].endswith("alloc_small_via_di
 row = fd_by_label["pop_free"]
 assert row["presence"] == "absent from profile" and row["reason"], row
 case("sefer-fd inventory: FD-B magazine anchors absent-from-profile with the no-magazine reason; alloc_small recorded exact as alloc_small_via_discovery")
+
+# 12a-bis. Real cache-sim omitted-trailing-zero columns: the pre-fix strict
+# parser rejected real --cache-sim=yes profiles (run 49925549959,
+# .rush/p628data/cg-wild-sefer-s0.125-cacheyes.out) with "cost line column
+# count does not match events: 0 9 3 2 1 3 0 1". The fixture (verbatim head of
+# the real profile) is copied into the scratch docs tree by the emul, so
+# counterfactually parse it here; then a CLI negative with an extra-column cost
+# line (strictness retained) and a CLI positive on the emulated REAL-SHAPE
+# cache-sim profile (generator now emits the omitted-trailing-zero shape).
+sys.path.insert(0, os.path.join(repo, "docs", "perf", "p597"))
+import p597_slot_tools as slot_tools  # noqa: E402
+FIXTURE_CS = os.path.join(scratch, "docs", "perf", "p597", "p597_cachesim_fixture.out")
+cs_summary, cs_self, cs_call, cs_calls = slot_tools.parse_callgrind(
+    open(FIXTURE_CS, encoding="utf-8", errors="replace").read(), check_summary=False)
+# The head fragment's body is a strict subset of the real run's whole-run
+# costs (the full file's body/totals is 35158588), so it can never equal the
+# whole-run summary 35158590.
+assert cs_summary == 35158590 and 0 < sum(cs_self.values()) < cs_summary, (cs_summary, sum(cs_self.values()))
+assert any(l[:1].isdigit() and 1 < len(l.split()) < 10
+           for l in open(FIXTURE_CS, encoding="utf-8", errors="replace")), \
+    "fixture lacks the pre-fix short cost-line shape"
+case("real cache-sim fragment: omitted trailing zero columns parse (pre-fix: cost line column count does not match events)")
+
+negprof = os.path.join(negdir, "cg-extracol.out")
+with open(negprof, "w", encoding="utf-8", newline="\n") as f:
+    f.write("# callgrind format\nevents: Ir Dr Dw I1mr D1mr D1mw ILmr DLmr DLmw\n"
+            "summary: 1 1 1 1 1 1 1 1 1\nfn=f\n0 1 1 1 1 1 1 1 1 1 1\n")
+r = subprocess.run([bash, "-c", 'export PATH="' + to_posix(bin_dir) + ':$PATH"; "python" -B -I "' + TOOLSPOSIX + '" callgrind --arm sefer --scenario grow64 --scale 0.125 --cache no --profile "' + fwd(negprof) + '" --raw "' + fwd(raw_ok) + '"'], cwd=scratch, env=base_env, text=True, capture_output=True)
+if r.returncode == 0:
+    raise AssertionError("callgrind helper accepted a cost line with more columns than declared events")
+assert "cost line column count does not match events" in r.stderr, r.stderr[-1500:]
+case("cost line with MORE columns than declared events rejected by helper CLI (strictness retained)")
+
+prof_wild = os.path.join(negdir, "cg-wild-sefer-s0.125-cacheyes.out")
+with gzip.open(os.path.join(cg_out, "cg-wild-sefer-s0.125-cacheyes.out.gz"), "rb") as src, open(prof_wild, "wb") as dst:
+    shutil.copyfileobj(src, dst)
+raw_wild = os.path.join(cg_out, "raw-wild-sefer-s0.125-cacheyes.json")
+r = subprocess.run([bash, "-c", 'export PATH="' + to_posix(bin_dir) + ':$PATH"; "python" -B -I "' + TOOLSPOSIX + '" callgrind --arm sefer --scenario wild --scale 0.125 --cache yes --profile "' + fwd(prof_wild) + '" --raw "' + fwd(raw_wild) + '"'], cwd=scratch, env=base_env, text=True, capture_output=True)
+assert r.returncode == 0, (r.returncode, r.stderr[-1500:])
+wild_rec = json.loads(r.stdout)
+assert wild_rec["total_ir"] > 0 and abs(wild_rec["ir_per_op"] - wild_rec["total_ir"] / wild_rec["ops"]) < 1e-9
+case("emulated cache-sim profile with the real omitted-trailing-zero shape parses end-to-end via the helper CLI (arm sefer, wild, 0.125, cache yes)")
 
 # 12b. REAL ARCHIVED PROFILE cross-check (read-only, unit level): parse the real
 # raw Callgrind profile archived from P590 (p590-49584144241.tar.gz, member
