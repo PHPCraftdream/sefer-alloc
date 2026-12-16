@@ -147,6 +147,9 @@ use thp_request::thp_request_json;
 #[path = "scenarios.rs"]
 mod scenarios;
 
+#[path = "p600_stack.rs"]
+mod p600_stack;
+
 #[path = "arm.rs"]
 mod arm;
 use arm::Arm;
@@ -290,11 +293,11 @@ pub(super) fn run_main() {
             ),
         ..
     } = pre_timer;
-    // P463: phase baseline snapshot immediately BEFORE the main wall timer
-    // (outside the timed region); P463 preflight excluded active P429.
+    // P463: phase baseline snapshot immediately before the main wall timer (outside timed region); preflight excluded active P429.
     if p455_touch_diag::is_active() {
         p455_touch_diag::boundary("timer_start");
     }
+    let p600_pre = p600_stack::begin(arm);
     let t = Instant::now();
     match a[1].as_str() {
         // Task #401: `grow64` routes through the free-window Callgrind marker
@@ -384,10 +387,8 @@ pub(super) fn run_main() {
         "realloc_x1p25" => scenarios::realloc_chain_x1p25(&mut run),
         x => panic!("unknown scenario {x}"),
     }
-    // Stop the timer immediately after the scenario workload, BEFORE any THP
-    // readback/verification or diagnostics, so `wall_ns` measures only the
-    // measured region. Idle rows substitute the dense-phase timer (the outer
-    // timer spans the pause and is deliberately discarded).
+    // Stop the timer immediately after the scenario workload, before readback/diagnostics, so `wall_ns` measures only the measured region.
+    // Idle rows substitute the dense-phase timer; the outer timer spans the pause and is deliberately discarded.
     let wall_ns = match idle_wall_ns {
         Some(ns) => ns,
         None => t.elapsed().as_nanos(),
@@ -395,11 +396,10 @@ pub(super) fn run_main() {
     let p455_phase_json = p455_touch_diag::finish();
     // P429: close the phase accumulators and P481 delta window immediately
     // after the timer stop (checked subtraction + readbacks, fail-closed).
+    let p600_json = p600_stack::finish(arm, p600_pre);
     let p429 = p429_diag::finish(&a[1], arm, p429_pre, run.take_p429());
-    // Task #389: window-end phase boundary, ONLY when the phase diagnostic
-    // is active — a real getrusage read immediately after the timer stop,
-    // so it never enters ns_per_op. Closes the terminal `window_end`
-    // interval for every active scenario (baseline→…→last free→window_end).
+    // Task #389: window-end phase boundary only when active — real getrusage immediately after timer stop, so it never enters ns_per_op.
+    // Closes the terminal `window_end` interval for every active scenario (baseline→…→last free→window_end).
     if phase_diag::PHASE_DIAG && p389_active {
         phase_diag::mark_window_end();
     }
@@ -632,7 +632,10 @@ pub(super) fn run_main() {
     ))]
     let os = if matches!(
         arm,
-        Arm::SeferThp2
+        Arm::SeferStackA
+            | Arm::SeferStackB
+            | Arm::SeferStackC
+            | Arm::SeferThp2
             | Arm::SeferThp4
             | Arm::SeferRm1
             | Arm::SeferRm4
@@ -834,6 +837,7 @@ pub(super) fn run_main() {
     let os = idle_diag::json_suffix(os, idle_wall_ns.is_some());
     // P429: appended `p429_activation` / `p429_windows` (empty suffix on
     // every non-P429 row, so those records keep byte-identical JSON).
+    let os = format!("{os}{p600_json}");
     let os = format!("{os}{}", p429.suffix());
     #[cfg(all(
         feature = "internals",

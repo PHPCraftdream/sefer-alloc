@@ -82,6 +82,24 @@ pub(super) fn a_alloc(arm: Arm, size: usize) -> *mut u8 {
             Arm::SeferCarve0 | Arm::SeferCarve1 => {
                 unreachable!("carve-first arm rejected before workload")
             }
+            #[cfg(all(
+                feature = "large-dense-levers",
+                feature = "internals",
+                feature = "alloc-decommit",
+                not(feature = "numa-aware")
+            ))]
+            arm @ (Arm::SeferStackA | Arm::SeferStackB | Arm::SeferStackC) => {
+                super::p600_stack::allocator_for_diag(arm).alloc(l)
+            }
+            #[cfg(not(all(
+                feature = "large-dense-levers",
+                feature = "internals",
+                feature = "alloc-decommit",
+                not(feature = "numa-aware")
+            )))]
+            Arm::SeferStackA | Arm::SeferStackB | Arm::SeferStackC => {
+                unreachable!("P600 arm rejected before workload")
+            }
             #[cfg(feature = "large-dense-levers")]
             Arm::SeferPrefault => SEFER_PREFAULT.alloc(l),
             #[cfg(feature = "large-dense-levers")]
@@ -190,6 +208,24 @@ pub(super) fn a_dealloc(arm: Arm, p: *mut u8, size: usize) {
             Arm::SeferCarve0 | Arm::SeferCarve1 => {
                 unreachable!("carve-first arm rejected before workload")
             }
+            #[cfg(all(
+                feature = "large-dense-levers",
+                feature = "internals",
+                feature = "alloc-decommit",
+                not(feature = "numa-aware")
+            ))]
+            arm @ (Arm::SeferStackA | Arm::SeferStackB | Arm::SeferStackC) => {
+                super::p600_stack::allocator_for_diag(arm).dealloc(p, l)
+            }
+            #[cfg(not(all(
+                feature = "large-dense-levers",
+                feature = "internals",
+                feature = "alloc-decommit",
+                not(feature = "numa-aware")
+            )))]
+            Arm::SeferStackA | Arm::SeferStackB | Arm::SeferStackC => {
+                unreachable!("P600 arm rejected before workload")
+            }
             #[cfg(feature = "large-dense-levers")]
             Arm::SeferPrefault => SEFER_PREFAULT.dealloc(p, l),
             #[cfg(feature = "large-dense-levers")]
@@ -297,6 +333,24 @@ pub(super) fn a_realloc(arm: Arm, p: *mut u8, old: usize, new: usize) -> *mut u8
             #[cfg(not(feature = "carve-first"))]
             Arm::SeferCarve0 | Arm::SeferCarve1 => {
                 unreachable!("carve-first arm rejected before workload")
+            }
+            #[cfg(all(
+                feature = "large-dense-levers",
+                feature = "internals",
+                feature = "alloc-decommit",
+                not(feature = "numa-aware")
+            ))]
+            arm @ (Arm::SeferStackA | Arm::SeferStackB | Arm::SeferStackC) => {
+                super::p600_stack::allocator_for_diag(arm).realloc(p, l, new)
+            }
+            #[cfg(not(all(
+                feature = "large-dense-levers",
+                feature = "internals",
+                feature = "alloc-decommit",
+                not(feature = "numa-aware")
+            )))]
+            Arm::SeferStackA | Arm::SeferStackB | Arm::SeferStackC => {
+                unreachable!("P600 arm rejected before workload")
             }
             #[cfg(feature = "large-dense-levers")]
             Arm::SeferPrefault => SEFER_PREFAULT.realloc(p, l, new),
