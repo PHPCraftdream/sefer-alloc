@@ -184,7 +184,18 @@ def validate_diag(rec, arm, what, scenario):
     if arm in THP_LABELS:
         thp = validate_thp(rec, arm, what)
         need(rec["thp_advised_bytes_delta"] == thp["advised_bytes_delta"], f"{what}: THP advice delta mismatch")
-    if arm == "sefer_stack_a": need(rec["thp_advised_bytes_delta"] > 0, f"{what}: stack A needs THP advice")
+    # Scenario-aware THP advice oracle (P604 data): large/large_dense/wild exercise
+    # madvise — every THP-enabled arm (sefer_thp2 and stacks A/B/C) must report
+    # strictly positive advice with the root counter matching the config delta
+    # (consistency enforced above); baseline/prefault legitimately stay zero.
+    # Phase never issues advice — every arm reports zero there
+    # (see .rush/p604data/phase/diag.jsonl).
+    if scenario == "phase":
+        need(rec["thp_advised_bytes_delta"] == 0, f"{what}: phase THP advice must be zero for all arms")
+        if arm in THP_LABELS:
+            need(thp["advised_bytes_delta"] == 0, f"{what}: phase THP config advised_bytes_delta must be zero")
+    elif scenario in {"large_dense", "large", "wild"} and arm in THP_LABELS:
+        need(rec["thp_advised_bytes_delta"] > 0, f"{what}: {arm} needs positive THP advice in {scenario}")
     if arm in STACK_LABELS:
         stack = rec["p600_stack"]
         need(stack["p381_large_cache_hits_delta"] == rec["p381_large_cache_hits_delta"], f"{what}: P600/root P381 mismatch")
@@ -292,6 +303,8 @@ def reduce(clean_path, diag_path, scenario, host_path):
     logs,mean,lo,hi=additivity(times["sefer"],times["sefer_thp2"],times["sefer_prefault"],times["sefer_stack_a"])
     print(f"additivity log(stack_a)-log(thp2)-log(prefault)+log(sefer): contrasts={logs} mean={mean:.9g} 95% CI=[{lo:.9g},{hi:.9g}]")
     print("mechanism[stack retention]: " + json.dumps({f"rep{rep}/{arm}": value for (rep, arm), value in retention.items()}, sort_keys=True))
+    if scenario == "phase":
+        for arm in ARMS: print(f"THP advice not exercised in this scenario: arm={arm}")
     for arm in ARMS:
         print(f"mechanism[{arm}]: {json.dumps([diag[r,arm] for r in range(1,6)],sort_keys=True)}")
     print("RESULT UNDER FLAG; no default change")
@@ -329,9 +342,10 @@ def selftest():
     def cache(arm):
         raw=(2<<30) if arm in {"sefer_stack_b","sefer_stack_c"} else None
         return {"raw_requested_budget_bytes":raw,"raw_requested_headroom_bytes":raw,"expected_decay_rate_bp":None,"expected_decay_interval_ms":None,"fixed_reuse_factor":None,"saved_budget_bytes":raw,"effective_budget_bytes":raw,"resolved_headroom_bytes":raw or 0,"resolved_decay_rate_bp":None,"resolved_decay_interval_ms":None,"resolved_reuse_factor":None,"slots":{"active_extension":None,"total":None},"cached_used_bytes":None,"config_conflicts_delta":0}
-    def thp(arm):
+    def thp(arm, advised=None):
         req=expected_thp(arm)
-        return {"requested":dict(req),"resolved":dict(req),"process":dict(req),"config_conflicts_delta":0,"tuple_conflicts_delta":0,"advised_bytes_delta":1 if arm=="sefer_stack_a" else 0,"charged_bytes_delta":0}
+        if advised is None: advised=1 if arm in THP_LABELS else 0
+        return {"requested":dict(req),"resolved":dict(req),"process":dict(req),"config_conflicts_delta":0,"tuple_conflicts_delta":0,"advised_bytes_delta":advised,"charged_bytes_delta":0}
     def activation(arm):
         if arm=="mi": return {"applicable":False,"requested":None,"publication":None,"resolved":None,"independent_p381_large_cache_hits_delta":None,"config_conflicts_delta":None,"counters":None,"supported_kernel":None}
         pf=arm in {"sefer_prefault",*STACK_LABELS}; px=arm=="sefer_stack_c"
@@ -340,19 +354,21 @@ def selftest():
         if px: c.update(prefix_hits=3,prefix_deviations=1)
         cfg={"prefault_fresh_large":pf,"prefer_used_large_prefix":px}
         return {"applicable":True,"requested":dict(cfg),"publication":dict(cfg),"resolved":dict(cfg),"independent_p381_large_cache_hits_delta":3 if px else 0,"config_conflicts_delta":0,"counters":c,"supported_kernel":True}
-    def record(rep, arm, diag):
-        rec={"scenario":"large_dense","arm":"sefer" if arm=="sefer_control" else arm,"seed":rep,"scale":1,"ops":1000,"checksum":f"ck{rep}","ns_per_op":1000.0+rep+(0 if arm=="sefer" else 1),"peak_rss":200000000+rep}
+    def record(rep, arm, diag, phase=False, scenario=None):
+        if scenario is None: scenario="phase" if phase else "large_dense"
+        rec={"scenario":scenario,"arm":"sefer" if arm=="sefer_control" else arm,"seed":rep,"scale":1,"ops":1000,"checksum":f"ck{rep}","ns_per_op":1000.0+rep+(0 if arm=="sefer" else 1),"peak_rss":200000000+rep}
         if diag:
-            rec.update(p381_large_cache_hits_delta=0 if arm in {"mi", "sefer"} else (3 if arm=="sefer_stack_c" else 0),sefer_large_cache_used_post=10 if arm in {"sefer", "sefer_control", *STACK_LABELS} else None,thp_advised_bytes_delta=0 if arm=="mi" else (1 if arm=="sefer_stack_a" else 0))
-            if arm in THP_LABELS: rec["thp_config"]=thp(arm)
+            rec.update(p381_large_cache_hits_delta=0 if arm in {"mi", "sefer"} else (3 if arm=="sefer_stack_c" else 0),sefer_large_cache_used_post=10 if arm in {"sefer", "sefer_control", *STACK_LABELS} else None,thp_advised_bytes_delta=0 if (phase or arm=="mi") else (1 if arm in THP_LABELS else 0))
+            if arm in THP_LABELS: rec["thp_config"]=thp(arm,0 if phase else None)
             if arm in {"sefer", "sefer_control", *STACK_LABELS}: rec["large_cache_config"]=cache(arm)
             if arm in STACK_LABELS:
                 pf=7; px=arm=="sefer_stack_c"; hits=3 if px else 0
                 rec["p600_stack"]={"requested":{"prefault_fresh_large":True,"prefer_used_large_prefix":px},"publication":{"prefault_fresh_large":True,"prefer_used_large_prefix":px},"resolved":{"prefault_fresh_large":True,"prefer_used_large_prefix":px},"p381_large_cache_hits_delta":hits,"sefer_large_cache_used_post":10,"p481_deltas":[pf,pf,0,hits,1 if px else 0,0]}
-            rec["p429_activation"]=activation(arm)
-            rec["p429_windows"]={"alloc":{"ns":100,"count":10,"bytes":4096},"write":{"ns":200,"count":5,"bytes":5},"free":{"ns":50,"count":10,"bytes":4096}}
+            if scenario in {"large", "large_dense"}:
+                rec["p429_activation"]=activation(arm)
+                rec["p429_windows"]={"alloc":{"ns":100,"count":10,"bytes":4096},"write":{"ns":200,"count":5,"bytes":5 if scenario=="large_dense" else 0},"free":{"ns":50,"count":10,"bytes":4096}}
         else:
-            if arm in THP_LABELS: rec["thp_config"]=thp(arm)
+            if arm in THP_LABELS: rec["thp_config"]=thp(arm,0 if phase else None)
             if arm in STACK_LABELS:
                 px=arm=="sefer_stack_c"
                 req={"prefault_fresh_large":True,"prefer_used_large_prefix":px}
@@ -392,6 +408,41 @@ def selftest():
         try: reduce(clean_path,diag_path,"large_dense",host_path)
         except Fail: pass
         else: raise Fail("full reducer accepted identity mismatch")
+        # Scenario-aware THP advice regression (P604): phase emits zero advice for
+        # every arm; large/large_dense/wild must see positive stack A advice.
+        def write_fixture(root, phase=False, stack_a_positive=False, scenario=None, zero_arm=None):
+            os.makedirs(root,exist_ok=True); clean_path=os.path.join(root,"clean.jsonl"); diag_path=os.path.join(root,"diag.jsonl"); host_path=os.path.join(root,"host")
+            with open(host_path,"w",encoding="utf-8") as f: f.write("synthetic-host\n")
+            for path,reps,is_diag in ((clean_path,CLEAN_REPS,False),(diag_path,DIAG_REPS,True)):
+                with open(path,"w",encoding="utf-8") as f:
+                    for rep in range(1,reps+1):
+                        for arm in order_for(rep):
+                            rec=record(rep,arm,is_diag,phase=phase,scenario=scenario)
+                            if is_diag and stack_a_positive and arm=="sefer_stack_a":
+                                rec["thp_advised_bytes_delta"]=1; rec["thp_config"]["advised_bytes_delta"]=1
+                            if is_diag and zero_arm==arm and arm in THP_LABELS:
+                                rec["thp_advised_bytes_delta"]=0; rec["thp_config"]["advised_bytes_delta"]=0
+                            f.write(json.dumps(rec,separators=(",",":"))+"\n")
+            return clean_path,diag_path,host_path
+        with tempfile.TemporaryDirectory(prefix="p600-selftest-thp-") as td2:
+            paths=write_fixture(os.path.join(td2,"zero"),phase=True,scenario="phase")
+            buf=StringIO()
+            with redirect_stdout(buf): reduce(paths[0],paths[1],"phase",paths[2])
+            emitted=buf.getvalue()
+            need(all(f"THP advice not exercised in this scenario: arm={arm}" in emitted for arm in ARMS),"phase per-arm advice log missing")
+            for scenario in ("wild","large_dense","large"):
+                same=write_fixture(os.path.join(td2,"zero_"+scenario),phase=True,scenario=scenario)
+                try: reduce(same[0],same[1],scenario,same[2])
+                except Fail: pass
+                else: raise Fail(f"all-zero phase advice accepted in {scenario}")
+            pos_paths=write_fixture(os.path.join(td2,"phase_positive"),phase=True,stack_a_positive=True)
+            try: reduce(pos_paths[0],pos_paths[1],"phase",pos_paths[2])
+            except Fail: pass
+            else: raise Fail("positive phase advice accepted")
+            mut=write_fixture(os.path.join(td2,"zero_thp2"),scenario="large_dense",zero_arm="sefer_thp2")
+            try: reduce(mut[0],mut[1],"large_dense",mut[2])
+            except Fail: pass
+            else: raise Fail("large_dense accepted zero sefer_thp2 advice despite positive stack A")
     bad_rows=[{"seed":1,"scale":1,"checksum":"x","ops":1,"scenario":"large_dense","arm":"sefer","ns_per_op":1,"peak_rss":1,"thp_config":{}}]
     try: check_series(bad_rows,"large_dense",1,True,"host")
     except Fail: pass
