@@ -103,7 +103,7 @@ matrix; **note** = named in the README Feature-inventory note;
 | feature key | in root `[features]` | README status | remaining gap / action |
 |---|---|---|---|
 | `default` | yes (`= ["std"]`) | row (dedicated row explaining the alias) | none: alias documented |
-| `compact-segment-prefix` | yes | row (opt-in, NOT production; effective-layout gate: misuse-checks/hardened/debug/Miri/Kani keep the full StateByte fallback; actual compact layout release-only; no measurement) | none |
+| `compact-segment-prefix` | yes | row (in `production` since task #473; effective-layout gate: misuse-checks/hardened/debug/Miri/Kani keep the full StateByte fallback; actual compact layout release-only; measured by P504 and the same-job slots of task #473) | none |
 | `std` | yes | row | none |
 | `experimental` | yes | row | none |
 | `pinning` | yes | row | none |
@@ -215,7 +215,7 @@ table below). Each listed mirror keeps every
 `#[cfg(feature = ...)]` inside the moved sources evaluating identically to
 when they lived in the root crate. None of these mirrors is on by default;
 `large-cache-idle-release` and `carve-first` are never part of
-`production`; `compact-segment-prefix` is never part of `production`, and its
+`production`; `compact-segment-prefix` is part of `production` since task #473, and its
 actual compact layout is release-only (incompatible profiles fall back to the
 full StateByte layout); `large-cache-adaptive` is a `production` member only
 via the root bundle. [Code-derived]
