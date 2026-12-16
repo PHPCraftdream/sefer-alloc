@@ -85,6 +85,9 @@ pub(super) enum Arm {
     /// `sefer_prefault` / `sefer_prefer_prefix`.
     SeferPrefault,
     SeferPreferPrefix,
+    SeferStackA,
+    SeferStackB,
+    SeferStackC,
     Mi,
     Sys,
 }
@@ -535,12 +538,43 @@ pub(super) const DENSE_BASELINE_REQUEST: sefer_alloc::SeferDenseConfig =
     feature = "alloc-decommit"
 ))]
 impl Arm {
-    /// P429 requested dense-handle pair `(prefault_fresh_large,
-    /// prefer_used_large_prefix)`, read from the same config objects the
-    /// arm's static passes to `SeferAlloc` (`None` for `mi`/`sys`).
     pub(super) fn dense_request(self) -> Option<(bool, bool)> {
         match self {
             Arm::Mi | Arm::Sys => None,
+            #[cfg(all(
+                feature = "large-dense-levers",
+                feature = "internals",
+                feature = "alloc-decommit",
+                not(feature = "numa-aware")
+            ))]
+            Arm::SeferStackA => Some((
+                super::p600_stack::CONFIG_A.prefault_fresh_large,
+                super::p600_stack::CONFIG_A.prefer_used_large_prefix,
+            )),
+            #[cfg(all(
+                feature = "large-dense-levers",
+                feature = "internals",
+                feature = "alloc-decommit",
+                not(feature = "numa-aware")
+            ))]
+            Arm::SeferStackB => Some((
+                super::p600_stack::CONFIG_B.prefault_fresh_large,
+                super::p600_stack::CONFIG_B.prefer_used_large_prefix,
+            )),
+            #[cfg(all(
+                feature = "large-dense-levers",
+                feature = "internals",
+                feature = "alloc-decommit",
+                not(feature = "numa-aware")
+            ))]
+            Arm::SeferStackC => Some((
+                super::p600_stack::CONFIG_C.prefault_fresh_large,
+                super::p600_stack::CONFIG_C.prefer_used_large_prefix,
+            )),
+            #[cfg(any(not(feature = "large-dense-levers"), feature = "numa-aware"))]
+            Arm::SeferStackA | Arm::SeferStackB | Arm::SeferStackC => {
+                unreachable!("P600 unavailable")
+            }
             Arm::SeferPrefault => Some((
                 SEFER_PREFAULT_CONFIG.prefault_fresh_large,
                 SEFER_PREFAULT_CONFIG.prefer_used_large_prefix,
@@ -624,6 +658,12 @@ pub(super) fn select_arm(name: &str) -> Arm {
         "sefer_auto2" => Arm::SeferAuto2,
         "sefer_auto4" => Arm::SeferAuto4,
         "sefer_usable8" => Arm::SeferUsable8,
+        "sefer_stack_a" | "sefer_stack_b" | "sefer_stack_c" if !super::p600_stack::AVAILABLE => super::thp_die(
+            "P600 stack arms require large-dense-levers + internals + alloc-decommit and not numa-aware",
+        ),
+        "sefer_stack_a" => Arm::SeferStackA,
+        "sefer_stack_b" => Arm::SeferStackB,
+        "sefer_stack_c" => Arm::SeferStackC,
         "sefer_carve0" | "sefer_carve1" if !super::carve_first_diag::CARVE_ARMS_AVAILABLE => {
             super::thp_die("arm sefer_carve0/sefer_carve1 requires feature carve-first")
         }
