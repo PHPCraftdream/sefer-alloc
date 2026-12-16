@@ -88,6 +88,13 @@ pub(super) enum Arm {
     SeferStackA,
     SeferStackB,
     SeferStackC,
+    /// P601: the EXACT `sefer_thp2` THP profile plus ONLY the 2 GiB
+    /// large-cache budget/headroom (prefault false, prefix false); see
+    /// `p601_stack.rs`.
+    SeferThp2Cache2g,
+    /// P601: the [`Arm::SeferThp2Cache2g`] profile plus ONLY
+    /// `prefer_used_large_prefix(true)`.
+    SeferThp2Cache2gPrefix,
     Mi,
     Sys,
 }
@@ -575,6 +582,26 @@ impl Arm {
             Arm::SeferStackA | Arm::SeferStackB | Arm::SeferStackC => {
                 unreachable!("P600 unavailable")
             }
+            #[cfg(all(
+                feature = "large-dense-levers",
+                feature = "internals",
+                feature = "alloc-decommit",
+                not(feature = "numa-aware")
+            ))]
+            Arm::SeferThp2Cache2g => Some((
+                super::p601_stack::P601::CONFIG_THP2_CACHE2G.prefault_fresh_large,
+                super::p601_stack::P601::CONFIG_THP2_CACHE2G.prefer_used_large_prefix,
+            )),
+            #[cfg(all(
+                feature = "large-dense-levers",
+                feature = "internals",
+                feature = "alloc-decommit",
+                not(feature = "numa-aware")
+            ))]
+            Arm::SeferThp2Cache2gPrefix => Some((
+                super::p601_stack::P601::CONFIG_THP2_CACHE2G_PREFIX.prefault_fresh_large,
+                super::p601_stack::P601::CONFIG_THP2_CACHE2G_PREFIX.prefer_used_large_prefix,
+            )),
             Arm::SeferPrefault => Some((
                 SEFER_PREFAULT_CONFIG.prefault_fresh_large,
                 SEFER_PREFAULT_CONFIG.prefer_used_large_prefix,
@@ -664,6 +691,13 @@ pub(super) fn select_arm(name: &str) -> Arm {
         "sefer_stack_a" => Arm::SeferStackA,
         "sefer_stack_b" => Arm::SeferStackB,
         "sefer_stack_c" => Arm::SeferStackC,
+        "sefer_thp2_cache2g" | "sefer_thp2_cache2g_prefix" if !super::p601_stack::P601::AVAILABLE => {
+            super::thp_die(
+                "P601 arms sefer_thp2_cache2g/sefer_thp2_cache2g_prefix require large-dense-levers + internals + alloc-decommit and not numa-aware",
+            )
+        }
+        "sefer_thp2_cache2g" => Arm::SeferThp2Cache2g,
+        "sefer_thp2_cache2g_prefix" => Arm::SeferThp2Cache2gPrefix,
         "sefer_carve0" | "sefer_carve1" if !super::carve_first_diag::CARVE_ARMS_AVAILABLE => {
             super::thp_die("arm sefer_carve0/sefer_carve1 requires feature carve-first")
         }

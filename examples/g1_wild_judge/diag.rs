@@ -63,7 +63,7 @@ pub(super) fn select_cache_arm(name: &str) -> Option<Arm> {
         && matches!(name, "sefer_cache512m" | "sefer_cache1g" | "sefer_cache2g")
     {
         eprintln!(
-            "g1_wild_judge: error: large-cache budget arms require internals + bench-internals + alloc-decommit"
+            "g1_wild_judge: error: large-cache budget arms require internals + alloc-decommit and (bench-internals or large-dense-levers)"
         );
         std::process::exit(2);
     }
@@ -75,16 +75,20 @@ pub(super) fn select_cache_arm(name: &str) -> Option<Arm> {
     }
 }
 
+// P601: the clean `production internals large-dense-levers` row must be able
+// to run the cache arms too, so `large-dense-levers` (which implies
+// `alloc-decommit`) joins `bench-internals` in the availability conjunction —
+// purely additive: every previously available row stays available.
 #[cfg(all(
     feature = "internals",
-    feature = "bench-internals",
-    feature = "alloc-decommit"
+    feature = "alloc-decommit",
+    any(feature = "bench-internals", feature = "large-dense-levers")
 ))]
 const CACHE_ARMS_AVAILABLE: bool = true;
 #[cfg(not(all(
     feature = "internals",
-    feature = "bench-internals",
-    feature = "alloc-decommit"
+    feature = "alloc-decommit",
+    any(feature = "bench-internals", feature = "large-dense-levers")
 )))]
 const CACHE_ARMS_AVAILABLE: bool = false;
 
@@ -107,6 +111,9 @@ pub(super) fn large_cache_config_json(arm: Arm, conflicts_before: u64) -> Result
         Arm::SeferCache512m => (Some(512usize << 20), Some(512usize << 20)),
         Arm::SeferCache1g => (Some(1usize << 30), Some(1usize << 30)),
         Arm::SeferCache2g => (Some(2usize << 30), Some(2usize << 30)),
+        Arm::SeferThp2Cache2g | Arm::SeferThp2Cache2gPrefix => {
+            (Some(2usize << 30), Some(2usize << 30))
+        }
         _ => return Ok(String::new()),
     };
     // EXPECTED decay defaults and the allocator's FIXED reuse factor —
@@ -148,6 +155,24 @@ pub(super) fn large_cache_config_json(arm: Arm, conflicts_before: u64) -> Result
         )))]
         Arm::SeferStackA | Arm::SeferStackB | Arm::SeferStackC => {
             unreachable!("P600 arm unavailable")
+        }
+        #[cfg(all(
+            feature = "large-dense-levers",
+            feature = "internals",
+            feature = "alloc-decommit",
+            not(feature = "numa-aware")
+        ))]
+        Arm::SeferThp2Cache2g | Arm::SeferThp2Cache2gPrefix => {
+            super::p601_stack::P601::allocator_for_diag(arm)
+        }
+        #[cfg(not(all(
+            feature = "large-dense-levers",
+            feature = "internals",
+            feature = "alloc-decommit",
+            not(feature = "numa-aware")
+        )))]
+        Arm::SeferThp2Cache2g | Arm::SeferThp2Cache2gPrefix => {
+            unreachable!("P601 arm unavailable")
         }
         Arm::SeferCache512m => &super::arm::SEFER_CACHE512M,
         Arm::SeferCache1g => &super::arm::SEFER_CACHE1G,
@@ -420,6 +445,16 @@ impl Pre {
                     super::p600_stack::allocator_for_diag(arm)
                         .dbg_current_large_cache_runtime_config()
                 }
+                #[cfg(all(
+                    feature = "large-dense-levers",
+                    feature = "internals",
+                    feature = "alloc-decommit",
+                    not(feature = "numa-aware")
+                ))]
+                Arm::SeferThp2Cache2g | Arm::SeferThp2Cache2gPrefix => {
+                    super::p601_stack::P601::allocator_for_diag(arm)
+                        .dbg_current_large_cache_runtime_config()
+                }
                 Arm::SeferCache512m => SEFER_CACHE512M.dbg_current_large_cache_runtime_config(),
                 Arm::SeferCache1g => SEFER_CACHE1G.dbg_current_large_cache_runtime_config(),
                 Arm::SeferCache2g => SEFER_CACHE2G.dbg_current_large_cache_runtime_config(),
@@ -445,6 +480,16 @@ impl Pre {
                 ))]
                 Arm::SeferStackA | Arm::SeferStackB | Arm::SeferStackC => {
                     super::p600_stack::allocator_for_diag(arm).dbg_current_p381_large_cache_hits()
+                }
+                #[cfg(all(
+                    feature = "large-dense-levers",
+                    feature = "internals",
+                    feature = "alloc-decommit",
+                    not(feature = "numa-aware")
+                ))]
+                Arm::SeferThp2Cache2g | Arm::SeferThp2Cache2gPrefix => {
+                    super::p601_stack::P601::allocator_for_diag(arm)
+                        .dbg_current_p381_large_cache_hits()
                 }
                 Arm::SeferCache512m => SEFER_CACHE512M.dbg_current_p381_large_cache_hits(),
                 Arm::SeferCache1g => SEFER_CACHE1G.dbg_current_p381_large_cache_hits(),

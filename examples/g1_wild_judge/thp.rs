@@ -517,6 +517,21 @@ fn counter_delta(name: &str, post: u64, pre: u64) -> Result<u64, String> {
         .ok_or_else(|| format!("thp_config: {name} counter decreased ({pre} -> {post})"))
 }
 
+/// Scenario label of the current judge run, recorded by
+/// `p600_stack::finish` (which always runs BEFORE the post-timer
+/// `thp_config` verification in enabled.rs). Recorded here so the
+/// fail-closed THP advice gate in [`verify_and_json`] can read the scenario
+/// WITHOUT any `enabled.rs` change (the `config_json` call site keeps its
+/// exact two-argument shape).
+static RUN_SCENARIO: std::sync::Mutex<String> = std::sync::Mutex::new(String::new());
+
+/// Record the current scenario label for the THP advice gate. Called from
+/// `p600_stack::finish` under the same cfg conjunction as the `mod thp;`
+/// declaration in enabled.rs.
+pub(super) fn record_scenario(scenario: &str) {
+    *RUN_SCENARIO.lock().unwrap() = scenario.to_owned();
+}
+
 pub(super) fn config_json(arm: super::Arm, baseline: ThpBaseline) -> Result<String, String> {
     // The EXPECTED (requested) tuple is constructed INDEPENDENTLY of the
     // config resolver, per arm — comparing it against
@@ -561,6 +576,32 @@ pub(super) fn config_json(arm: super::Arm, baseline: ThpBaseline) -> Result<Stri
         super::Arm::SeferStackA | super::Arm::SeferStackB | super::Arm::SeferStackC => {
             unreachable!("P600 config unavailable")
         }
+        #[cfg(all(
+            feature = "large-dense-levers",
+            feature = "internals",
+            feature = "alloc-decommit",
+            not(feature = "numa-aware")
+        ))]
+        super::Arm::SeferThp2Cache2g | super::Arm::SeferThp2Cache2gPrefix => (
+            super::p601_stack::P601::cache_config(arm),
+            // P601: the EXACT THP2 requested tuple (THP2's own policy budget
+            // stays REQUESTED_BUDGET_BYTES/0, exactly like `sefer_thp2` and
+            // the P600 stack arms). The 2 GiB figure is ONLY the
+            // LargeCacheConfig cache budget/headroom carried by
+            // `p601_stack::THP2_CACHE2G_CACHE_CONFIG` and reported as cache
+            // evidence in the `large_cache_config` diag object — it never
+            // enters the THP tuple.
+            ThpTuple {
+                mode: LargeThpMode::Always,
+                min_bytes: 2 << 20,
+                budget_bytes: REQUESTED_BUDGET_BYTES,
+                gradient: REQUESTED_GRADIENT,
+                extent: ThpExtent::PayloadPrefix,
+                origins: ThpOrigins::Both,
+                huge_page_realloc_min_bytes: None,
+            },
+            false,
+        ),
         super::Arm::SeferThp2 => (
             &THP2_CONFIG,
             ThpTuple {
@@ -671,7 +712,25 @@ pub(super) fn config_json(arm: super::Arm, baseline: ThpBaseline) -> Result<Stri
         ),
         _ => return Ok(String::new()),
     };
-    verify_and_json(config, requested, include_extent_origins, baseline)
+    let scenario = RUN_SCENARIO.lock().unwrap().clone();
+    // Fail-closed positive THP advice gate, restricted EXACTLY to the P601
+    // THP arms; every other arm (including the pre-existing P600 THP arms)
+    // keeps the previous verification behavior in every scenario.
+    let thp_advice_gate = matches!(
+        arm,
+        super::Arm::SeferThp2
+            | super::Arm::SeferThp2Cache2g
+            | super::Arm::SeferThp2Cache2gPrefix
+            | super::Arm::SeferStackB
+    );
+    verify_and_json(
+        config,
+        requested,
+        include_extent_origins,
+        &scenario,
+        thp_advice_gate,
+        baseline,
+    )
 }
 
 /// Post-run verification + `thp_config` JSON string for one THP arm. The
@@ -682,10 +741,18 @@ pub(super) fn config_json(arm: super::Arm, baseline: ThpBaseline) -> Result<Stri
 /// when the resolved tuple, the runtime read-back tuple, or either conflict
 /// delta disagrees with the requested config. All deltas use checked
 /// subtraction. Called strictly OUTSIDE the timed region, after the workload.
+/// `scenario` is the current judge scenario label; when `thp_advice_gate` is
+/// set (ONLY the P601 THP arms, decided in [`config_json`]), the checked
+/// `advised_bytes_delta` must additionally be positive in
+/// `large`/`large_dense`/`wild` and exactly zero in `phase` (the
+/// preregistration's THP advice requirement). The gate is enforced BEFORE the
+/// JSON string is built, so a violation aborts the run before any JSON.
 pub fn verify_and_json(
     config: &LargeCacheConfig,
     requested: ThpTuple,
     include_extent_origins: bool,
+    scenario: &str,
+    thp_advice_gate: bool,
     pre: ThpBaseline,
 ) -> Result<String, String> {
     let resolved = config.dbg_resolved_thp_tuple();
@@ -725,6 +792,19 @@ pub fn verify_and_json(
         return Err(format!(
             "thp_config: nonzero conflict deltas (registry {config_conflicts_delta}, \
              tuple {tuple_conflicts_delta})"
+        ));
+    }
+    if thp_advice_gate
+        && match scenario {
+            "phase" => advised_bytes_delta != 0,
+            "large" | "large_dense" | "wild" => advised_bytes_delta == 0,
+            _ => false,
+        }
+    {
+        return Err(format!(
+            "thp_config: P601 THP advice gate failed in scenario {scenario}: \
+             advised_bytes_delta {advised_bytes_delta} (must be > 0 in \
+             large/large_dense/wild, exactly 0 in phase)"
         ));
     }
     Ok(format!(

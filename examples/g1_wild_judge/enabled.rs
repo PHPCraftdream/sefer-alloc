@@ -149,6 +149,8 @@ mod scenarios;
 
 #[path = "p600_stack.rs"]
 mod p600_stack;
+#[path = "p601_stack.rs"]
+mod p601_stack;
 
 #[path = "arm.rs"]
 mod arm;
@@ -396,7 +398,7 @@ pub(super) fn run_main() {
     let p455_phase_json = p455_touch_diag::finish();
     // P429: close the phase accumulators and P481 delta window immediately
     // after the timer stop (checked subtraction + readbacks, fail-closed).
-    let p600_json = p600_stack::finish(arm, p600_pre);
+    let p600_json = p600_stack::finish(&a[1], arm, p600_pre);
     let p429 = p429_diag::finish(&a[1], arm, p429_pre, run.take_p429());
     // Task #389: window-end phase boundary only when active — real getrusage immediately after timer stop, so it never enters ns_per_op.
     // Closes the terminal `window_end` interval for every active scenario (baseline→…→last free→window_end).
