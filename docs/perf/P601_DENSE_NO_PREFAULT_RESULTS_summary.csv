@@ -1,0 +1,33 @@
+scenario,arm,host_cpu,sefer_median_ns,arm_median_ns,ratio,interval_lo,interval_hi,verdict,memory_delta_bytes,memory_verdict,control_status
+large_dense,sefer,AMD EPYC 7763 64-Core Processor,52007.223500,52007.223500,1.000000,1.000000,1.000000,baseline,107270144.000000,no breach,PASS
+large_dense,sefer_control,AMD EPYC 7763 64-Core Processor,52007.223500,51616.305000,0.993160,0.987156,0.999201,PASS,107237376.000000,no breach,PASS
+large_dense,sefer_thp2,AMD EPYC 7763 64-Core Processor,52007.223500,43976.408500,0.840339,0.830791,0.849997,win >=5%,107249664.000000,no breach,PASS
+large_dense,sefer_cache2g,AMD EPYC 7763 64-Core Processor,52007.223500,44851.297000,0.883814,0.871027,0.896789,win >=5%,149362688.000000,no breach,PASS
+large_dense,sefer_thp2_cache2g,AMD EPYC 7763 64-Core Processor,52007.223500,38155.320500,0.749627,0.739706,0.759682,win >=5%,149383168.000000,no breach,PASS
+large_dense,sefer_thp2_cache2g_prefix,AMD EPYC 7763 64-Core Processor,52007.223500,37279.331500,0.744857,0.732481,0.757443,win >=5%,135659520.000000,no breach,PASS
+large_dense,sefer_stack_b,AMD EPYC 7763 64-Core Processor,52007.223500,37424.552000,0.738311,0.726858,0.749945,win >=5%,149385216.000000,no breach,PASS
+large_dense,mi,AMD EPYC 7763 64-Core Processor,52007.223500,15751.549000,0.315212,0.308597,0.321968,reference,0.000000,no breach,PASS
+large,sefer,Intel(R) Xeon(R) 6975P-C,6763.294000,6763.294000,1.000000,1.000000,1.000000,baseline,-791977984.000000,no breach,PASS
+large,sefer_control,Intel(R) Xeon(R) 6975P-C,6763.294000,6721.357500,0.998210,0.992601,1.003850,PASS,-792051712.000000,no breach,PASS
+large,sefer_thp2,Intel(R) Xeon(R) 6975P-C,6763.294000,7973.136500,1.226380,1.208975,1.244036,"price, remains flag",-643244032.000000,no breach,PASS
+large,sefer_cache2g,Intel(R) Xeon(R) 6975P-C,6763.294000,5931.572500,0.887269,0.863562,0.911627,within guard,-777512960.000000,no breach,PASS
+large,sefer_thp2_cache2g,Intel(R) Xeon(R) 6975P-C,6763.294000,7222.954500,1.105780,1.075399,1.137018,"price, remains flag",-631934976.000000,no breach,PASS
+large,sefer_thp2_cache2g_prefix,Intel(R) Xeon(R) 6975P-C,6763.294000,7402.278500,1.131950,1.103475,1.161159,"price, remains flag",-620455936.000000,no breach,PASS
+large,sefer_stack_b,Intel(R) Xeon(R) 6975P-C,6763.294000,18690.564000,2.849438,2.728270,2.975986,"price, remains flag",351854592.000000,breach,PASS
+large,mi,Intel(R) Xeon(R) 6975P-C,6763.294000,12976.107500,1.951819,1.877597,2.028976,reference,0.000000,no breach,PASS
+wild,sefer,Intel(R) Xeon(R) 6975P-C,16.027500,16.027500,1.000000,1.000000,1.000000,baseline,-325017600.000000,no breach,PASS
+wild,sefer_control,Intel(R) Xeon(R) 6975P-C,16.027500,16.033500,1.000714,0.994361,1.007107,PASS,-325056512.000000,no breach,PASS
+wild,sefer_thp2,Intel(R) Xeon(R) 6975P-C,16.027500,16.675000,1.043778,1.031847,1.055847,"price, remains flag",-266424320.000000,no breach,PASS
+wild,sefer_cache2g,Intel(R) Xeon(R) 6975P-C,16.027500,15.834000,0.993331,0.985178,1.001552,"price, remains flag",-325095424.000000,no breach,PASS
+wild,sefer_thp2_cache2g,Intel(R) Xeon(R) 6975P-C,16.027500,16.457000,1.028119,1.018625,1.037702,"price, remains flag",-266436608.000000,no breach,PASS
+wild,sefer_thp2_cache2g_prefix,Intel(R) Xeon(R) 6975P-C,16.027500,16.547000,1.033432,1.025199,1.041731,"price, remains flag",-264460288.000000,no breach,PASS
+wild,sefer_stack_b,Intel(R) Xeon(R) 6975P-C,16.027500,20.743000,1.301765,1.288393,1.315275,"price, remains flag",-78725120.000000,no breach,PASS
+wild,mi,Intel(R) Xeon(R) 6975P-C,16.027500,15.210500,0.955857,0.942282,0.969627,reference,0.000000,no breach,PASS
+phase,sefer,AMD EPYC 9V45 96-Core Processor,10.463500,10.463500,1.000000,1.000000,1.000000,baseline,-262793216.000000,no breach,UNKNOWN
+phase,sefer_control,AMD EPYC 9V45 96-Core Processor,10.463500,10.463500,1.019082,0.978665,1.061167,UNKNOWN,-262797312.000000,no breach,UNKNOWN
+phase,sefer_thp2,AMD EPYC 9V45 96-Core Processor,10.463500,10.385000,1.000933,0.975768,1.026747,UNKNOWN,-262821888.000000,no breach,UNKNOWN
+phase,sefer_cache2g,AMD EPYC 9V45 96-Core Processor,10.463500,10.421500,1.004370,0.983181,1.026015,UNKNOWN,-262756352.000000,no breach,UNKNOWN
+phase,sefer_thp2_cache2g,AMD EPYC 9V45 96-Core Processor,10.463500,10.474000,1.003328,0.991058,1.015751,UNKNOWN,-262780928.000000,no breach,UNKNOWN
+phase,sefer_thp2_cache2g_prefix,AMD EPYC 9V45 96-Core Processor,10.463500,10.412500,0.995081,0.984466,1.005810,UNKNOWN,-262617088.000000,no breach,UNKNOWN
+phase,sefer_stack_b,AMD EPYC 9V45 96-Core Processor,10.463500,13.814500,1.325143,1.303871,1.346761,UNKNOWN,-81813504.000000,no breach,UNKNOWN
+phase,mi,AMD EPYC 9V45 96-Core Processor,10.463500,9.981000,0.969441,0.940777,0.998977,reference,0.000000,no breach,UNKNOWN
