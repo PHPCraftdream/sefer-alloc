@@ -1,0 +1,56 @@
+{
+  "package": "p592-472-free-side-candidate-archival",
+  "task": "#472 (candidates supplied under #592)",
+  "base_commit_of_candidates": "431515103",
+  "nature": "archival only; counterfactual codegen estimates; NO measurements, NO slots spent",
+  "historical_verification": "cargo check/clippy only at authoring time in the p592 worktree; no measurement then or now",
+  "inputs": {
+    "call_counts": "docs/perf/P590_PRODUCTION_CALLGRIND_PROFILE_RESULTS.md (scale 0.125, sefer arms)",
+    "free_counts_scale1": "docs/perf/p496/P496_ROUTE_OUTCOMES.md",
+    "scale1_raw_call_edges": "docs/perf/p592_callgrind/results/p592-callgrind-49661249197-49662576270.tar.gz + manifest.sha256.json (committed raw cg-*.out profiles of run 49662576270)",
+    "supplied_evidence_report": "supplied candidate-estimates REPORT (NOT a committed artifact; its scale-1 call-edge counts are corrected against the archived raw profiles — see scale1_verified_numbers — and its numbers are used in no published-counter calculation)"
+  },
+  "scale1_verified_numbers": {
+    "provenance": "incoming call edges parsed from the raw cg-{growmix,grow64}-1-sefer.out members of the committed docs/perf/p592_callgrind archive on 2026-12-16. C2 growmix 162,183 = the SUM of the three incoming edges in raw profile member p592-49662576270/cg-growmix-1-sefer.out: 575 (raw lines 16249-16250, cfn=(1742), raw enclosing frame a_dealloc; the uncommitted annotation incl-growmix-1-sefer.txt lines 1677-1678 shows it inside dealloc_fast, defined at annotation line 1629 — the annotation is NOT committed, so annotation-derived statements are not derivable from committed data) + 143,367 (raw lines 13129-13130; the raw profile records it under the fn=(1718) lane_bank_chance outline copy at raw line 13086 — the raw profile shows the chain a_dealloc -> lane_second_chance -> lane_bank_chance -> free_magazine_full_fast; lane_second_accept appears only in the uncommitted annotation lines 1788-1789, not derivable from committed data) + 18,241 (raw lines 13174-13175, caller dealloc_fast::lane_second_chance, cfn=(1742); present ONLY in the raw profile, absent from the uncommitted annotation, omitted by callgrind_annotate's inclusion threshold) = 162,183. The directly-accounted partial sum per the uncommitted annotation (annotation NOT committed) is 575 + 143,367 = 143,942; it is a partial bound, NOT the total. C2 grow64 2,096,088 = 2,095,845 + 243: BOTH incoming edges are recorded in the raw profile and confirmed by the NOT-committed annotation (the lane_bank_chance edge was omitted by the supplied REPORT subset), so the partial-confirmed sum equals the corrected total; both edges are recorded in the RAW profile member p592-49662576270/cg-grow64-1-sefer.out of the committed archive (a_dealloc edge raw line 15285, calls=2095845 at raw lines 15287-15288; lane_bank_chance edge raw line 12845, calls=243 at raw lines 12847-12848); the annotation incl-grow64-1-sefer.txt is NOT committed",
+    "not_used_in_estimates": true,
+    "values": {
+      "growmix": {
+        "c1_flush_class_internal_calls": 181872,
+        "c2_free_magazine_full_fast_calls": 162183,
+        "c2_free_magazine_full_fast_calls_partial_confirmed": 143942,
+        "frees_published": 1460193
+      },
+      "grow64": {
+        "c1_flush_class_internal_calls": 546,
+        "c2_free_magazine_full_fast_calls": 2096088,
+        "c2_free_magazine_full_fast_calls_partial_confirmed": 2096088,
+        "frees_published": 16777216
+      }
+    }
+  },
+  "p590_vs_p592_baseline": {
+    "p590_profile_source": "abac984f (PR561 head)",
+    "p592_source_baseline": "431515103 (PR565 head)",
+    "relation": "distinct commits; abac984f is a verified git ancestor of 431515103, so the P590 profile source is older",
+    "intervening_structural_change": "commit ee7b7a72d introduced flush_class_at_root / free_magazine_half_at_root (absent at abac984f)",
+    "observation": "P590 grow64 generic flush_class_internal 261,111 vs P592 grow64-0.125 1,101, while growmix is identical (22,504 in both); scale is the same (0.125, 2,097,152 grow64 frees) so scale does not explain it",
+    "attribution": "UNRESOLVED beyond distinct baselines: no run isolates the cause; ee7b7a72d is the only structural candidate identified; scale excluded"
+  },
+  "model": {
+    "c1_ir_per_generic_flush_class_internal_call": 9,
+    "c2_ir_per_free_magazine_full_fast_call_max": 1,
+    "pct_denominator": "P590 program-total Ir, same scenario/sefer arm/scale 0.125",
+    "per_free_denominator": "P590 Run::free calls, same profile"
+  },
+  "patches": {
+    "1-recycled-prefix": {
+      "path": "candidates/1-recycled-prefix.patch",
+      "sha256": "ecf88298ab4a1de52854c48c729dcf21aeae22e36f2915c3addf38487adc1558"
+    },
+    "2-fullfast-redundant-count": {
+      "path": "candidates/2-fullfast-redundant-count.patch",
+      "sha256": "eb3a605b587b63ecd57c4afb05928a52a214e8edf096ea8219bbd4901052bca5"
+    }
+  },
+  "do_not_repeat_revisit_trigger": "Do not rerun these same micro-edits or spend slots on them absent a structural free-path design change; reopen only if the structural free path changes, especially per docs/perf/P597_FREE_DIRECT_DESIGN.md."
+}
