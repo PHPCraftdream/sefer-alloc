@@ -2,8 +2,9 @@
 """Offline shell emulation for the P597 slots (Task #478).
 
 Extracts every actual `run: |` block from both p597 slot YAMLs, executes them
-with bash against fake cargo/rustc/git/valgrind/callgrind_annotate and a fake
-judge that generates records from the ACTUAL argv/env of each invocation, then
+with bash against fake cargo/rustc/git/valgrind (writing real callgrind-format
+.out files) and a fake judge that generates records from the ACTUAL argv/env of
+each invocation, then
 strictly validates journals, ABBA order/cardinality (exactly seven rounds),
 checksum equality, oracle keys/FD activation, Callgrind symbols, and both
 digest reducers. No real binary, cargo, build, test, bench, run, or doc is
@@ -43,7 +44,29 @@ TIME_STEPS = ("Provenance", "Build each timed arm in its own target directory", 
 CG_STEPS = ("Install and capture provenance", "Build isolated production binaries and separate diagnostic oracle", "Whole-run profiles, machine Ir records, and untimed oracle", "Strict digest")
 SCEN7 = ("grow64", "grow1k", "growmix", "regrow", "large", "wild", "phase")
 CG_SCEN = ("grow64", "growmix", "regrow", "wild", "phase", "large")
-SEFER_SYMS = ("a_dealloc", "a_alloc", "flush_run", "alloc_small", "pop_free", "find_segment_with_free_impl", "carve_block_with_refill")
+# Curated profile inventory mirrors p597_slot_tools.py PROFILE_ROWS: exact full
+# demangled names verified against real raw profiles (docs/perf/j7/raw). The
+# fake profiles emit ONLY these names; the logical source labels flush_run /
+# carve_block_with_refill and alloc_small / pop_free are deliberately NOT
+# emitted (matching the real profiles, where no fn=/cfn= carries them), so they
+# become "absent from profile" rows in the helper output.
+HC = "<sefer_alloc::registry::heap_core::core::HeapCore>::"
+AC = "<sefer_alloc::alloc_core::alloc_core::alloc_core_impl::AllocCore>::"
+SEFER_SYMS = (  # (label, exact emitted symbol); label None-symbol rows absent
+    ("run_alloc", "<g1_wild_judge::Run>::alloc"),
+    ("run_free", "<g1_wild_judge::Run>::free"),
+    ("a_alloc", "g1_wild_judge::a_alloc"),
+    ("a_dealloc", "g1_wild_judge::a_dealloc"),
+    ("flush_class_internal", AC + "flush_class_internal"),
+    ("try_carve_batch", AC + "try_carve_batch"),
+    ("refill_magazine_miss", HC + "refill_magazine_miss"))
+SEFER_ABSENT = ("flush_run", "carve_block_with_refill", "alloc_small", "pop_free")
+MI_SYMS = (("run_alloc", "<g1_wild_judge::Run>::alloc"),
+           ("run_free", "<g1_wild_judge::Run>::free"),
+           ("a_alloc", "g1_wild_judge::a_alloc"),
+           ("a_dealloc", "g1_wild_judge::a_dealloc"),
+           ("mi_free", "mi_free"),
+           ("mi_malloc_aligned", "mi_malloc_aligned"))
 CASES = []
 
 # ---------------------------------------------------------------- extraction
@@ -131,9 +154,15 @@ checksum = int(hashlib.sha256((scenario + "@" + scale).encode()).hexdigest()[:8]
 r = {{"scenario": scenario, "arm": want, "seed": int(seed), "scale": float(scale), "ops": 1000,
       "checksum": checksum, "ns_per_op": 100.0, "peak_rss": 1048576}}
 if LABEL.startswith("oracle"):
-    r["p597_activation_oracle"] = {{"fd_frees": 99, "own_small_frees": 100, "registry_magazine_pushes": 0,
-        "fd_links": 20, "fd_pending_hits": 2, "fd_scalar_allocs": 3, "directory_sets": 1, "directory_clears": 1,
-        "own_small_free_share": 0.995, "cfg_active": True, "compiled_marker": True}}
+    identity = "fd-a" if LABEL.endswith("xa") else "fd-b"
+    r["p597_activation_oracle"] = {{"cfg_active": True, "compiled_marker": True, "oracle_pass": True,
+        "arm_identity": identity, "scenario": scenario, "own_small_frees": 100, "fd_frees": 99,
+        "own_small_free_share": 0.99, "registry_magazine_pushes": 0,
+        "fd_links": 20, "fd_pending_hits": 2, "fd_scalar_allocs": 3,
+        "directory_sets": 1, "directory_clears": 1,
+        "slow_find_segment_calls": 11,
+        "magazine_cursor_events": 9 if identity == "fd-a" else 0,
+        "oracle_contract": identity + ": p597-emul FULLY SYNTHETIC contract text (fake tools only)"}}
 print(json.dumps(r, separators=(",", ":"), allow_nan=False))
 ''')
 
@@ -220,7 +249,11 @@ write_script("python", f'#!/usr/bin/env bash\nexec "{PYB}" "$@"\n')
 write_script("python3", f'#!/usr/bin/env bash\nexec "{PYB}" "$@"\n')
 
 # Fake valgrind: executes the given binary (the fake judge) with its actual argv,
-# then writes a pseudo callgrind out file carrying per-symbol Ir totals.
+# then writes a REAL callgrind-format out file (Ir-only for cache=no; the
+# realistic multi-event cache-sim header for --cache-sim=yes, Ir values
+# unchanged, summary equal to the sum of self costs, fn=/cfn= blocks with
+# calls= lines) carrying per-symbol self/inclusive Ir for the curated
+# inventory only. Fully synthetic figures.
 write_script("valgrind", f'''#!/usr/bin/env bash
 set -euo pipefail
 if [[ "${{1:-}}" == "--version" ]]; then echo "valgrind-3.22.0-p597-emul"; exit 0; fi
@@ -246,36 +279,55 @@ out, bin_path, cache = sys.argv[1], sys.argv[2], sys.argv[3]
 scenario, arm_arg, seed, scale = sys.argv[4:8]
 base = bin_path.replace("\\\\", "/").rsplit("/", 1)[-1]
 label = {"judge-sefer": "sefer", "judge-sefer-fd": "sefer-fd", "judge-mi": "mi"}[base]
-symbols = ("mi_free", "mi_malloc_aligned") if label == "mi" else ("a_dealloc", "a_alloc", "flush_run", "alloc_small", "pop_free", "find_segment_with_free_impl", "carve_block_with_refill")
-bonus = 500000 if cache == "yes" else 0
+HC = "<sefer_alloc::registry::heap_core::core::HeapCore>::"
+AC = "<sefer_alloc::alloc_core::alloc_core::alloc_core_impl::AllocCore>::"
+if label == "mi":
+    syms = (("<g1_wild_judge::Run>::alloc", 800000),
+            ("<g1_wild_judge::Run>::free", 700000),
+            ("g1_wild_judge::a_alloc", 600000),
+            ("g1_wild_judge::a_dealloc", 500000),
+            ("mi_free", 400000),
+            ("mi_malloc_aligned", 300000))
+else:
+    syms = (("<g1_wild_judge::Run>::alloc", 800000),
+            ("<g1_wild_judge::Run>::free", 700000),
+            ("g1_wild_judge::a_alloc", 600000),
+            ("g1_wild_judge::a_dealloc", 500000),
+            (AC + "flush_class_internal", 400000),
+            (AC + "try_carve_batch", 300000),
+            (HC + "refill_magazine_miss", 200000))
+# Fully synthetic-only names (real profiles emit no such fn=/cfn=); present here
+# ONLY so the emulated positive control can prove an emitted curated-absent
+# label is recorded exact, and that they are NOT real P609 symbol evidence.
+extra = () if label == "mi" else (("p597-emul-synthetic-only::alloc_small", 90000),
+                                  ("p597-emul-synthetic-only::pop_free", 80000))
+bonus = 50000 if cache == "yes" else 0
 mul = 2 if float(scale) > 0.5 else 1
-lines = ["# p597-emul pseudo callgrind profile", "arm=" + label, "scenario=" + scenario, "scale=" + scale, "cache=" + cache]
-for i, sym in enumerate(symbols):
-    lines.append(f"{sym} {(1000000 + 7919 * i) * mul + bonus}")
+# --cache-sim=yes passes emit the realistic multi-event cache-sim header with
+# one cost column per event (Ir first); the Ir values are IDENTICAL to the
+# cache=no generator (same arithmetic, bonus included) so the curated Ir
+# record is unaffected. Extras are small plausible synthetic figures only.
+EV = "Ir Dr Dw I1mr D1mr D1mw ILmr DLmr DLmw"
+cols = (lambda v, i: "%d" % v) if cache != "yes" else (lambda v, i: "%d %d %d %d %d %d %d %d %d" % (v, (97 * i) % 1000 + 1, (89 * i) % 900 + 1, (83 * i) % 500 + 1, (79 * i) % 700 + 1, (73 * i) % 600 + 1, (71 * i) % 200 + 1, (67 * i) % 300 + 1, (61 * i) % 300 + 1))
+lines = ["# callgrind format", "# p597-emul FULLY SYNTHETIC profile (not real P609 evidence)",
+         "positions: line", "events: " + ("Ir" if cache != "yes" else EV)]
+total = 0
+for i, (fn, self_ir) in enumerate(syms + extra):
+    s = (self_ir + 7919 * i) * mul + bonus
+    total += s
+    lines.append("fn=" + fn)
+    lines.append("0 " + cols(s, i + 1))
+lines.append("fn=g1_wild_judge::main")
+main_self = 100 * mul + bonus
+total += main_self
+lines.append("0 " + cols(main_self, 0))
+for j, (fn, _self) in enumerate(syms):
+    lines.append("cfn=" + fn)
+    lines.append("calls=3 0")
+    lines.append("0 " + cols(1, j + 1))
+lines.append("summary: " + cols(total, 0))
 with open(out, "w", encoding="utf-8", newline="\\n") as f:
     f.write("\\n".join(lines) + "\\n")
-''')
-
-# Fake callgrind_annotate: converts the pseudo profile into annotate-shaped rows.
-write_script("callgrind_annotate", f'''#!/usr/bin/env bash
-set -euo pipefail
-[[ "${{1:-}}" == "--inclusive=no" && "${{2:-}}" == "--threshold=0" && $# -eq 3 ]] \\
-  || {{ echo "unexpected callgrind_annotate args: $*" >&2; exit 2; }}
-exec "{PYB}" "{S_WIN}/bin/_p597_fake_annotate.py" "$3"
-''')
-write_script("_p597_fake_annotate.py", '''import sys
-path = sys.argv[1]
-text = open(path, encoding="utf-8").read()
-if not text.startswith("# p597-emul pseudo callgrind profile"):
-    sys.exit("not a p597-emul pseudo callgrind profile")
-for line in text.splitlines():
-    if line.startswith("#"):
-        continue
-    if "=" in line:
-        print(line)
-        continue
-    sym, ir = line.split()
-    print(f"  {int(ir):,d}  {sym}")
 ''')
 
 # ---------------------------------------------------------------- environment
@@ -467,16 +519,24 @@ expect_invalid("missing diagnostic oracle key rejected by reducer", lambda: dige
 
 # 7/8. FD activation below .99 and nonzero magazine pushes, via the oracle helper.
 TOOLS = os.path.join(scratch, "docs", "perf", "p597", "p597_slot_tools.py")
-def oracle_neg(desc, override):
-    o = {"fd_frees": 99, "own_small_frees": 100, "registry_magazine_pushes": 0, "fd_links": 20,
-         "fd_pending_hits": 2, "fd_scalar_allocs": 3, "directory_sets": 1, "directory_clears": 1,
-         "own_small_free_share": 0.995, "cfg_active": True, "compiled_marker": True}
+# All paths handed to the emulated bash/WSL/python toolchain must be spelled in
+# the bash-resolvable form (to_posix), never raw Windows drive paths.
+TOOLSPOSIX = TOOLS.replace(chr(92), "/")
+def fwd(p):  # Windows-interpreter spelling for file arguments
+    return p.replace(chr(92), "/")
+def oracle_neg(desc, override, arm="x"):
+    o = {"cfg_active": True, "compiled_marker": True, "oracle_pass": True, "arm_identity": "fd-b",
+         "scenario": "grow64", "own_small_frees": 100, "fd_frees": 99, "own_small_free_share": 0.99,
+         "registry_magazine_pushes": 0, "fd_links": 20, "fd_pending_hits": 2, "fd_scalar_allocs": 3,
+         "directory_sets": 1, "directory_clears": 1, "slow_find_segment_calls": 11,
+         "magazine_cursor_events": 0,
+         "oracle_contract": "fd-b: p597-emul FULLY SYNTHETIC contract text (fake tools only)"}
     o.update(override)
     raw = {"checksum": 1, "ns_per_op": 1.0, "peak_rss": 1.0, "p597_activation_oracle": o}
     rawp = os.path.join(negdir, desc.replace(" ", "-") + ".json")
     with open(rawp, "w", encoding="utf-8") as f:
         f.write(json.dumps(raw, separators=(",", ":")) + "\n")
-    r = subprocess.run([bash, "-c", 'export PATH="' + to_posix(bin_dir) + ':$PATH"; ' + f'"python" -B -I "{TOOLS.replace(chr(92), '/')}" oracle --raw "{rawp.replace(chr(92), '/')}" --scenario grow64 --arm x'], cwd=scratch, env=base_env, text=True, capture_output=True)
+    r = subprocess.run([bash, "-c", 'export PATH="' + to_posix(bin_dir) + ':$PATH"; ' + f'"python" -B -I "{TOOLSPOSIX}" oracle --raw "{fwd(rawp)}" --scenario grow64 --arm {arm}'], cwd=scratch, env=base_env, text=True, capture_output=True)
     if r.returncode == 0:
         raise AssertionError("oracle helper accepted invalid activation: " + desc)
     case(desc)
@@ -485,24 +545,147 @@ oracle_neg("FD activation below .99 rejected by oracle helper", {"fd_frees": 98}
 oracle_neg("nonzero registry magazine pushes rejected by oracle helper", {"registry_magazine_pushes": 1})
 oracle_neg("oracle cfg_active marker absent rejected by oracle helper", {"cfg_active": False})
 
-# 9. missing Callgrind symbol via the callgrind helper.
-ann = os.path.join(cg_out, "annotate-grow64-sefer-s0.125-cacheno.txt")
-lines = [x for x in open(ann, encoding="utf-8").read().splitlines() if "carve_block_with_refill" not in x]
-ann_bad = os.path.join(negdir, "annotate-missing.txt")
-open(ann_bad, "w", encoding="utf-8", newline="\n").write("\n".join(lines) + "\n")
-raw_ok = os.path.join(cg_out, "raw-grow64-sefer-s0.125-cacheno.json")
-r = subprocess.run([bash, "-c", 'export PATH="' + to_posix(bin_dir) + ':$PATH"; ' + f'"python" -B -I "{TOOLS.replace(chr(92), '/')}" callgrind --arm sefer --scenario grow64 --scale 0.125 --cache no --annotate "{ann_bad.replace(chr(92), '/')}" --raw "{raw_ok.replace(chr(92), '/')}"'], cwd=scratch, env=base_env, text=True, capture_output=True)
-if r.returncode == 0:
-    raise AssertionError("callgrind helper accepted a profile with missing symbols")
-case("missing Callgrind symbols rejected by callgrind helper")
+# FD-A (`--arm xa`, cfg(p597_fd_mag)) negatives: same fail-closed contract as
+# examples/g1_wild_judge/p597_diag.rs finish() under #[cfg(p597_fd_mag)]
+# (p597_diag.rs:81-88 dies on magazine_cursor_events == 0). The emul's fake
+# oracle JSON builder sets magazine_cursor_events = 9 only for identity fd-a
+# (p597_shell_emul.py ~163/531 in the pre-edit numbering); both controls keep
+# every other FD-A gate passing and break exactly one.
+FD_A = {"arm_identity": "fd-a", "oracle_contract": "fd-a: p597-emul FULLY SYNTHETIC contract text (fake tools only)"}
+# FD-A oracle requires magazine_cursor_events > 0 (slot helper gates at
+# p597_slot_tools.py:184-185); zero magazine store/cursor events must fail.
+oracle_neg("FD-A with zero magazine_cursor_events rejected by oracle helper",
+           dict(FD_A, magazine_cursor_events=0), arm="xa")
+# FD-A also requires the direct free path to carry >=99% of own_small_frees
+# (p597_slot_tools.py:173); direct_frees == 0 (share consistently 0.0, so the
+# consistency check at :172 passes) must fail cleanly on the share gate only.
+oracle_neg("FD-A with zero direct-path frees (share 0.0) rejected by oracle helper",
+           dict(FD_A, fd_frees=0, own_small_free_share=0.0), arm="xa")
 
-# 10. wrong checksum across the Callgrind arm group.
+raw_ok = os.path.join(cg_out, "raw-grow64-sefer-s0.125-cacheno.json")
+
+# 9. NEGATIVE: a raw Callgrind .out whose summary disagrees with its self costs
+# must make the helper fail loudly (P590 reference semantics: totals invalid).
+def synth_raw_out(path, syms, calls=True, summary_delta=0, header=True):
+    lines = []
+    if header:
+        lines += ["# callgrind format", "# p597-emul FULLY SYNTHETIC profile (not real P609 evidence)",
+                  "positions: line", "events: Ir"]
+    total = 0
+    for i, (fn, self_ir) in enumerate(syms):
+        s = self_ir + 7919 * i
+        total += s
+        lines += ["fn=" + fn, "0 %d" % s]
+    if calls:
+        lines += ["fn=g1_wild_judge::main", "0 100"]
+        total += 100
+        for fn, _s in syms:
+            lines += ["cfn=" + fn, "calls=2 0", "0 1"]
+    lines.append("summary: %d" % (total + summary_delta))
+    with open(path, "w", encoding="utf-8", newline="\n") as f:
+        f.write("\n".join(lines) + "\n")
+    return total
+
+prof = os.path.join(negdir, "cg-badsummary.out")
+synth_raw_out(prof, [(fn, 100000) for _l, fn in SEFER_SYMS], summary_delta=7)
+r = subprocess.run([bash, "-c", 'export PATH="' + to_posix(bin_dir) + ':$PATH"; "python" -B -I "' + TOOLSPOSIX + '" callgrind --arm sefer --scenario grow64 --scale 0.125 --cache no --profile "' + fwd(prof) + '" --raw "' + fwd(raw_ok) + '"'], cwd=scratch, env=base_env, text=True, capture_output=True)
+if r.returncode == 0:
+    raise AssertionError("callgrind helper accepted a raw profile whose self costs contradict the summary")
+assert "self costs do not add up" in r.stderr, r.stderr[-1500:]
+case("raw .out with invalid summary/totals causes loud helper failure")
+
+# Inclusive-cost lines in the raw .out selftest: p597_slot_tools.parse_callgrind
+# DOES consume inclusive Ir — it accumulates call_ir[fn] from each cost line
+# following `calls=` under cfn= (p597_slot_tools.py:260-269, esp. :267), and
+# profile_rows reports inclusive_ir = self_ir + call_ir and calls per symbol
+# (:352-356). This slot therefore genuinely uses inclusive Ir, and the emulated
+# .out generator already exercises it: for every curated symbol it emits a
+# cfn= + calls= + cost block (p597_shell_emul.py:324-327), and case 11 asserts
+# inclusive_ir > 0 and calls > 0 on the parsed MI record (:606). The `[binary]`
+# suffix is a callgrind_annotate-row construct only (annotate_rows strips it,
+# p597_slot_tools.py:209-229; covered by slot_tools.selftest A1 against the real
+# ir.grow64.mi.txt): raw Callgrind .out fn=/cfn= lines never carry it, so it
+# deliberately does NOT appear in this emulated .out selftest.
+
+# 10. NEGATIVE: a raw profile missing one MANDATORY anchor function (the
+# compiler-emitted AllocCore::try_carve_batch) must fail loudly naming the label
+# and the exact requested symbol; never zero, never a proxy.
+prof = os.path.join(negdir, "cg-missing-anchor.out")
+missing_sym = AC + "try_carve_batch"
+synth_raw_out(prof, [(fn, 100000) for _l, fn in SEFER_SYMS if fn != missing_sym])
+r = subprocess.run([bash, "-c", 'export PATH="' + to_posix(bin_dir) + ':$PATH"; "python" -B -I "' + TOOLSPOSIX + '" callgrind --arm sefer --scenario grow64 --scale 0.125 --cache no --profile "' + fwd(prof) + '" --raw "' + fwd(raw_ok) + '"'], cwd=scratch, env=base_env, text=True, capture_output=True)
+if r.returncode == 0:
+    raise AssertionError("callgrind helper accepted a profile with a missing mandatory anchor")
+assert "mandatory profile anchors absent" in r.stderr and "try_carve_batch" in r.stderr, r.stderr[-2000:]
+case("raw .out missing mandatory anchor (emitted AllocCore::try_carve_batch) rejected by callgrind helper with exact label/symbol")
+
+# 11. POSITIVE synthetic MI sample: the fake mi raw profile parses into a strict
+# record with the curated MI rows and consistent Ir/op arithmetic. The workflow
+# gzips each .out right after the helper call, so decompress the stored .out.gz
+# into the negative dir first (helper input stays a RAW .out, never gzip).
+import gzip  # noqa: E402
+prof_mi = os.path.join(negdir, "cg-grow64-mi-s0.125-cacheno.out")
+with gzip.open(os.path.join(cg_out, "cg-grow64-mi-s0.125-cacheno.out.gz"), "rb") as src, open(prof_mi, "wb") as dst:
+    shutil.copyfileobj(src, dst)
+raw_mi = os.path.join(cg_out, "raw-grow64-mi-s0.125-cacheno.json")
+r = subprocess.run([bash, "-c", 'export PATH="' + to_posix(bin_dir) + ':$PATH"; "python" -B -I "' + TOOLSPOSIX + '" callgrind --arm mi --scenario grow64 --scale 0.125 --cache no --profile "' + fwd(prof_mi) + '" --raw "' + fwd(raw_mi) + '"'], cwd=scratch, env=base_env, text=True, capture_output=True)
+assert r.returncode == 0, (r.returncode, r.stderr[-1500:])
+mi_rec = json.loads(r.stdout)
+mi_labels = [row["label"] for row in mi_rec["rows"]]
+assert mi_labels == ["run_alloc", "run_free", "a_alloc", "a_dealloc", "mi_free", "mi_malloc_aligned"], mi_labels
+assert all(row["presence"] == "exact" and row["inclusive_ir"] > 0 and row["calls"] > 0 for row in mi_rec["rows"])
+assert abs(mi_rec["ir_per_op"] - mi_rec["total_ir"] / mi_rec["ops"]) < 1e-9
+case("synthetic MI sample: raw .out parses into curated rows (run/a_alloc/a_dealloc/mi_free/mi_malloc_aligned) with exact Ir and Ir/op")
+
+# 12. Curated-absent labels and synthetic-only emission: in every sefer record
+# of the emulated run the logical source labels flush_run /
+# carve_block_with_refill and (matching the fake profile) alloc_small /
+# pop_free-free profiles produce "absent from profile" rows with NULL costs and
+# a reason; the sefer fake profile DOES emit synthetic-only alloc_small/pop_free
+# names, so those appear as exact rows in the run records — proving the dynamic
+# absent/exact handling without any real-P609 fabrication.
+sefer_recs = [json.loads(x) for x in open(os.path.join(cg_out, "callgrind.jsonl"), encoding="utf-8") if '"sefer"' in x or '"sefer-fd"' in x]
+sefer_recs = [x for x in sefer_recs if x["arm"] in ("sefer", "sefer-fd")]
+assert sefer_recs
+by_label = {row["label"]: row for row in sefer_recs[0]["rows"]}
+for lab in ("flush_run", "carve_block_with_refill"):
+    row = by_label[lab]
+    assert row["presence"] == "absent from profile" and row["symbol"] is None \
+        and row["self_ir"] is None and row["inclusive_ir"] is None and row["calls"] is None and row["reason"], row
+for lab in ("alloc_small", "pop_free"):
+    row = by_label[lab]
+    assert row["presence"] == "exact" and row["symbol"].startswith("p597-emul-synthetic-only::"), row
+case("curated inventory: flush_run/carve_block_with_refill are absent-from-profile rows with nulls+reason; synthetic-only alloc_small/pop_free emissions are recorded exact (no real-P609 fabrication)")
+
+# 12b. REAL ARCHIVED PROFILE cross-check (read-only, unit level): parse the real
+# raw Callgrind profile archived from P590 (p590-49584144241.tar.gz, member
+# cg-grow64-sefer.out) with the same parse_callgrind the helper uses. Only the
+# real name set / summary consistency are checked here; no Ir figure is
+# fabricated into any emulated record. Evidence: the real profile emits
+# flush_class_internal / try_carve_batch / refill_magazine_miss and does NOT
+# contain alloc_small / pop_free / flush_run / carve_block_with_refill.
+sys.path.insert(0, os.path.join(repo, "docs", "perf", "p597"))
+import tarfile
+import p597_slot_tools as slot_tools
+P609_TAR = os.path.join(repo, "docs", "perf", "p590_callgrind", "results", "p590-49584144241.tar.gz")
+with tarfile.open(P609_TAR, "r:gz") as tf:
+    real_raw = tf.extractfile("cg-grow64-sefer.out").read().decode("utf-8", "replace")
+summary, self_ir, call_ir, calls_in = slot_tools.parse_callgrind(real_raw)
+assert summary > 0 and sum(self_ir.values()) == summary
+real_names = set(self_ir) | set(call_ir)
+for present in ("flush_class_internal", "try_carve_batch", "refill_magazine_miss", "a_alloc", "a_dealloc"):
+    assert any(present in n for n in real_names), present
+for absent in ("alloc_small", "pop_free", "flush_run", "carve_block_with_refill"):
+    assert not any(absent in n for n in real_names), absent
+case("real archived P590 raw profile: parse_callgrind validates it; anchors present, alloc_small/pop_free/flush_run/carve_block_with_refill genuinely absent from the real name set")
+
+# 13. wrong checksum across the Callgrind arm group.
 bad_cg = [dict(x) for x in cg_rows]; bad_cg[1]["checksum"] = 999999
 badcgf = os.path.join(negdir, "bad-cg.jsonl")
 open(badcgf, "w", encoding="utf-8").write("\n".join(json.dumps(x, separators=(",", ":")) for x in bad_cg) + "\n")
 expect_invalid("wrong Callgrind arm-group checksum rejected by reducer", lambda: digest.reduce_call(load_jsonl(badcgf), prov))
 
-# 11. malformed/reordered workflow step sequence must be rejected: the YAML
+# 14. malformed/reordered workflow step sequence must be rejected: the YAML
 # order check (check_order) fails when the extracted block sequence is not
 # exactly the expected workflow order.
 for desc, mutated in (

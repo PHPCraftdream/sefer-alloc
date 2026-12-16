@@ -62,8 +62,26 @@ jobs:
                   suffix="$scenario-$arm-s$scale-cache$cache"; vg=(--tool=callgrind --callgrind-out-file="$out/cg-$suffix.out"); [[ "$cache" == yes ]] && vg+=(--cache-sim=yes)
                   judge_arm=sefer; [[ "$arm" == mi ]] && judge_arm=mi
                   env -i PATH="$PATH" HOME="$HOME" valgrind "${vg[@]}" "$bin" "$scenario" "$judge_arm" 1 "$scale" > "$out/raw-$suffix.json" 2> "$out/vg-$suffix.log"
-                  callgrind_annotate --inclusive=no --threshold=0 "$out/cg-$suffix.out" > "$out/annotate-$suffix.txt"
-                  python -B -I "$tools" callgrind --arm "$arm" --scenario "$scenario" --scale "$scale" --cache "$cache" --annotate "$out/annotate-$suffix.txt" --raw "$out/raw-$suffix.json" >> "$out/callgrind.jsonl"
+                  # The helper parses the RAW Callgrind .out BEFORE gzip, using the
+                  # P590 reference semantics (single Ir event; summary, self and
+                  # inclusive Ir and calls per exact demangled fn=/cfn= symbol).
+                  # Curated per-arm inventory, verified against the real profiles
+                  # docs/perf/j7/raw/grow64.sefer.lines.out.gz and
+                  # docs/perf/j7/raw/ir.grow64.mi.txt: Run alloc/free and dispatch
+                  # a_alloc/a_dealloc plus direct allocator anchors
+                  # AllocCore::flush_class_internal, AllocCore::try_carve_batch,
+                  # HeapCore::refill_magazine_miss (sefer arms) and mi_free /
+                  # mi_malloc_aligned (mi arm). These anchors are mandatory: the
+                  # helper hard-fails on invalid summary/totals/ops or missing
+                  # anchors. Logical source labels flush_run /
+                  # carve_block_with_refill and alloc_small / pop_free have no
+                  # fn=/cfn= in the real profiles (inlined / not emitted): the
+                  # helper emits them as "absent from profile" rows with null
+                  # costs and a reason — never zero, never an enclosing total,
+                  # never a proxy row. The observed emitted functions
+                  # flush_class_internal / try_carve_batch are recorded as their
+                  # own rows, NOT as replacements for the source labels.
+                  python -B -I "$tools" callgrind --arm "$arm" --scenario "$scenario" --scale "$scale" --cache "$cache" --profile "$out/cg-$suffix.out" --raw "$out/raw-$suffix.json" >> "$out/callgrind.jsonl"
                   printf '%s\t%s\t%s\t%s\t%s\n' "$scenario" "$scale" "$cache" "$arm" "$judge_arm" >> "$out/order.txt"
                   gzip -9 "$out/cg-$suffix.out"
                 done

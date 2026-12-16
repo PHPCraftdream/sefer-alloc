@@ -63,13 +63,13 @@ mod realloc_diag;
 #[path = "p428_targeted.rs"]
 mod p428_targeted;
 
+#[path = "p448_no_flush.rs"]
+mod p448_no_flush;
 #[path = "p496_route_diag.rs"]
 mod p496_route_diag;
 #[cfg(any(p597_fd, p597_fd_mag))]
 #[path = "p597_diag.rs"]
 mod p597_diag;
-#[path = "p448_no_flush.rs"]
-mod p448_no_flush;
 
 #[path = "pre_timer_diag.rs"]
 mod pre_timer_diag;
@@ -754,7 +754,7 @@ pub(super) fn run_main() {
         compact_prefix_diag::telemetry_json(compact_activation)
     );
     #[cfg(any(p597_fd, p597_fd_mag))]
-    let os = p597_diag::append(os, arm, p597_pre);
+    let os = p597_diag::append(os, arm, &a[1], p597_pre, slow_delta);
     let (user_ms, kernel_ms, faults) = cpu_and_faults();
     // Process CPU split and page faults at the end of the run (RET-1 / WG-1 fair axis).
     let os = format!("{os},\"user_ms\":{user_ms},\"kernel_ms\":{kernel_ms},\"faults\":{faults}");

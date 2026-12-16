@@ -506,6 +506,20 @@ installed `#[global_allocator]`; the same `SeferAlloc` → thread heap → `Heap
    `FD_FREES / own small frees` ≥ 0.99, magazine pushes of the registry heap = 0, `FD_LINKS`,
    `FD_PENDING_HITS`, `FD_SCALAR_ALLOCS`, directory set/clear counts; the binary prints whether
    `free-direct` is compiled in.
+   - FD-B (`--cfg p597_fd`) P371 growth-scenario gate (`slow_find_segment_calls` > 0 in
+     `grow64`/`growmix`/`regrow`) is KEPT: FD-B still reaches `find_segment`. Evidence chain
+     (read from source): the FD-B special branch in `HeapCore::alloc`
+     (`crates/core/sefer-registry/src/registry/heap_core/alloc/hot.rs:262-307`) serves pending
+     hits and tcache pops but falls through to scalar `core.alloc_with_class(layout, Some(c))`
+     (hot.rs:307) → `alloc_small` (the `Some(class)` arm of
+     `AllocCore::alloc_with_class`, `crates/core/sefer-alloc-core/src/alloc_core/alloc_core/mem/mem_impl.rs:250`)
+     → `alloc_small_via_discovery` (`alloc_core_small/alloc_core_small_impl.rs:125`) →
+     `find_segment_with_free` (`find_segment/class_cursor.rs:297`) → `B4_FIND_SEGMENT_CALLS`
+     increment (`find_segment/scan.rs:109`); the OOM rescue scan
+     (`alloc_core_small_impl.rs:176`, `find_segment_with_free_forced`) reaches the same counter.
+     Growth workloads drain the pending entry and the tcache (`count == 0`, hot.rs:278-291) on
+     fresh fill/refill phases, so both `FD_PENDING_HITS + FD_SCALAR_ALLOCS > 0` (the other
+     active fd-b gate) and `slow_find_segment_calls > 0` are reachable; no gate change.
 3. **Time and RSS slot** (template `docs/perf/p583/p583_slot.yml`): seven scenarios (`grow64`, `grow1k`,
    `growmix`, `regrow`, `large`, `wild`, `phase`), seven ABBA rounds, arms `b` (production), `x`
    (production + `free-direct`), `b2` (A/A control), `mi`; seed 1, scale 1; corrected paired geometric

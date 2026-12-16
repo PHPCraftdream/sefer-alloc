@@ -81,25 +81,21 @@ pub(super) fn finish(arm: Arm, scenario: &str, pre: [u64; 13]) -> Option<[u64; 1
     d
 }
 
-/// P371 fail-closed activation oracle for the Sefer arms: every magazine
-/// refill whose current-segment freelist is empty probes the per-class
-/// discovery cursor exactly once and is tallied in exactly ONE of the five
-/// magazine outcome events, so a timed region that performs magazine
-/// refills MUST show a nonzero magazine cursor-event total. P380 T7
-/// established nonzero timed-region refill entries for all five scenarios.
-/// A zero total means the measurement window saw no magazine slow path at
-/// all — an anomaly, exit code 2 BEFORE any JSON.
+/// P371 fail-closed activation oracle: a timed region that performs magazine
+/// refills MUST show a nonzero magazine cursor-event total (P380 T7 set the
+/// nonzero baselines); zero means no magazine slow path in the window — exit
+/// code 2 BEFORE any JSON. Growth scenarios also require nonzero
+/// `slow_find_segment_calls`. The `wild`/`phase` cells are NOT gated on
+/// discovery (their refill rate is ~1/1000 ops, so an all-cursor-hits window
+/// is possible); the magazine-total gate is the only guaranteed condition
+/// there. No other counter is gated: the rest stay observable, never forced.
 ///
-/// For the three GROWTH scenarios (`grow64`, `growmix`, `regrow`) the live
-/// set grows monotonically, so every cursor bin drains out and discovery
-/// must re-run: `slow_find_segment_calls` must also be nonzero. The
-/// `wild`/`phase` cells are deliberately NOT gated on discovery: their
-/// refill-entry rate is ~1/1000 ops (P380 T7), so a window whose refills are
-/// all cursor hits is possible in principle — the magazine-total gate above
-/// is the only condition the mechanism guarantees there. No counter outside
-/// these conditions is gated: the scalar/no-cursor/hit populations are
-/// workload-geometry dependent and must stay observable as (possibly zero)
-/// measurements, never forced.
+/// FD-B exception (cfg `p597_fd` only): the FD-B `HeapCore::alloc` special
+/// branch consumes pending entries + residual magazine and scalar-allocs, so
+/// no magazine refills occur and the magazine-total gate is compiled out; all
+/// other fail-closed checks stay active. FD-A (`p597_fd_mag`) and the base
+/// arm keep every P371 check.
+/// FD-B growth gate (`d[0] == 0`) is KEPT — see docs/perf/P597_FREE_DIRECT_DESIGN.md §7.2.
 #[cfg(all(feature = "bench-internals", not(any(feature = "numa-aware"))))]
 pub(super) fn activation_oracle(arm: Arm, scenario: &str, d: [u64; 13]) {
     if matches!(arm, Arm::Mi | Arm::Sys) {
@@ -109,11 +105,16 @@ pub(super) fn activation_oracle(arm: Arm, scenario: &str, d: [u64; 13]) {
     if !matches!(scenario, "grow64" | "growmix" | "regrow" | "wild" | "phase") {
         return;
     }
-    let magazine_total = d[4] + d[5] + d[7] + d[8] + d[11];
-    if magazine_total == 0 {
-        super::thp_die(
-            "P371 activation oracle failed: 0 magazine cursor events over the timed region",
-        );
+    // FD-B (`p597_fd`): no magazine refill events exist on the special branch
+    // — skip the magazine-total gate; FD-A and the base arm keep it.
+    #[cfg(not(p597_fd))]
+    {
+        let magazine_total = d[4] + d[5] + d[7] + d[8] + d[11];
+        if magazine_total == 0 {
+            super::thp_die(
+                "P371 activation oracle failed: 0 magazine cursor events over the timed region",
+            );
+        }
     }
     if matches!(scenario, "grow64" | "growmix" | "regrow") && d[0] == 0 {
         super::thp_die("P371 activation oracle failed: 0 discovery calls in a growth scenario");

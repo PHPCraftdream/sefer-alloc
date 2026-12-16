@@ -11,13 +11,31 @@ SCENARIOS = ("grow64", "grow1k", "growmix", "regrow", "large", "wild", "phase")
 COMPARATORS = ("x", "xa", "b2", "mi")
 ARMS = ("b", "x", "xa", "b2", "mi")
 CALL_SCENARIOS = ("grow64", "growmix", "regrow", "wild", "phase", "large")
-CALL_SYMBOLS = {a: ("a_dealloc", "a_alloc", "flush_run", "alloc_small", "pop_free", "find_segment_with_free_impl", "carve_block_with_refill") for a in ("sefer", "sefer-fd")}
-CALL_SYMBOLS["mi"] = ("mi_free", "mi_malloc_aligned")
-T95_DF6 = 2.446912
-MIB = 1024 * 1024
+# P371 slow-path guard (examples/g1_wild_judge/slow_path_diag.rs line 131:
+# matches!(scenario, "grow64" | "growmix" | "regrow")) — grow1k is NOT subject
+# to the old nonzero slow_find condition.
+GROWTH_SCENARIOS = ("grow64", "growmix", "regrow")
+# NEW P597 activation-oracle JSON schema emitted by examples/g1_wild_judge/p597_diag.rs;
+# mirrors docs/perf/p597/p597_slot_tools.py (x=fd-b, xa=fd-a).
+ORACLE_KEYS = ("cfg_active", "compiled_marker", "arm_identity", "scenario", "own_small_frees", "fd_frees", "own_small_free_share", "registry_magazine_pushes", "fd_links", "fd_pending_hits", "fd_scalar_allocs", "directory_sets", "directory_clears", "slow_find_segment_calls", "magazine_cursor_events", "oracle_contract", "oracle_pass")
+ORACLE_ARM_IDENTITY = {"x": "fd-b", "xa": "fd-a"}
+FD_COUNTERS = ("fd_frees", "fd_links", "fd_pending_hits", "fd_scalar_allocs", "directory_sets", "directory_clears")
+# Curated per-arm Callgrind inventory labels (see p597_slot_tools.py; rows carry
+# presence/reason; absent rows are nulls, never zero).
+SEFER_LABELS = ("run_alloc", "run_free", "a_alloc", "a_dealloc", "flush_class_internal", "try_carve_batch", "refill_magazine_miss", "flush_run", "carve_block_with_refill", "alloc_small", "pop_free")
+MI_LABELS = ("run_alloc", "run_free", "a_alloc", "a_dealloc", "mi_free", "mi_malloc_aligned")
+PROFILE_LABELS = {"sefer": SEFER_LABELS, "sefer-fd": SEFER_LABELS, "mi": MI_LABELS}
+CALL_SYMBOLS = PROFILE_LABELS
+# Mandatory anchors: helper hard-fails if these are absent from the raw profile;
+# the reducer additionally rejects such rows recorded as absent.
+MANDATORY = {"sefer": ("run_alloc", "run_free", "a_alloc", "a_dealloc", "flush_class_internal", "try_carve_batch", "refill_magazine_miss"),
+             "sefer-fd": ("run_alloc", "run_free", "a_alloc", "a_dealloc", "flush_class_internal", "try_carve_batch", "refill_magazine_miss"),
+             "mi": ("run_alloc", "run_free", "a_alloc", "a_dealloc", "mi_free", "mi_malloc_aligned")}
 ACTIVATION = ("fd_frees", "own_small_frees", "registry_magazine_pushes", "fd_links", "fd_pending_hits", "fd_scalar_allocs", "directory_sets", "directory_clears", "own_small_free_share", "cfg_active", "compiled_marker")
 
 class Invalid(ValueError): pass
+T95_DF6 = 2.446912
+MIB = 1024 * 1024
 
 def unique(pairs):
     d = {}
@@ -64,15 +82,11 @@ def reduce_time(rows, oracle, prov):
     oi={}
     if len(oracle)!=len(SCENARIOS)*2: raise Invalid("expected oracle record for each scenario and cfg")
     for o in oracle:
-        if type(o) is not dict or any(k not in o for k in ("scenario","arm","checksum",*ACTIVATION)): raise Invalid("missing oracle field")
+        if type(o) is not dict or any(k not in o for k in ("scenario","arm","checksum",*ORACLE_KEYS)): raise Invalid("missing oracle field")
         s,a=o["scenario"],o["arm"]
         if s not in SCENARIOS or a not in ("x","xa") or (s,a) in oi: raise Invalid("invalid oracle identity")
-        if type(o["checksum"]) is not int or o["cfg_active"] is not True or o["compiled_marker"] is not True: raise Invalid("cfg/oracle marker absent")
-        for k in ACTIVATION[:8]:
-            if type(o[k]) is not int or o[k]<0: raise Invalid("invalid counter " + k)
-        num(o["own_small_free_share"],"own_small_free_share",False)
-        if o["own_small_frees"]<=0 or o["fd_frees"]/o["own_small_frees"]<.99 or o["own_small_free_share"]<.99: raise Invalid("FD own-small free share below .99")
-        if o["registry_magazine_pushes"]!=0: raise Invalid("registry magazine pushes nonzero")
+        if type(o["checksum"]) is not int: raise Invalid("checksum is not integer")
+        validate_oracle(o,a,s)
         oi[s,a]=o
     results=[]; b2_ok=0
     for s in SCENARIOS:
@@ -103,23 +117,75 @@ def reduce_time(rows, oracle, prov):
     trade=any(r["x_vs_b"]["ci95_high"]<1 for r in results) and any(r["x_vs_b"]["ci95_low"]>1 for r in results)
     return {"protocol":"P597-time-rss","provenance":prov,"results":results,"b2_control_scenarios_containing_one":b2_ok,"candidate_for_production":cand,"opt_in_tradeoff":trade,"no_go":not any(r["x_vs_b"]["ci95_high"]<1 for r in results),"x_vs_mi_g1_upper_bound_le_1_10_by_scenario":{r["scenario"]:r["x_vs_mi"]["ci95_high"]<=1.10 for r in results}}
 
+def validate_oracle(o, arm, scenario):
+    """Validate the NEW p597_diag.rs oracle schema (shared with the helper)."""
+    if any(k not in o for k in ORACLE_KEYS): raise Invalid("missing oracle field")
+    if o["cfg_active"] is not True or o["compiled_marker"] is not True or o["oracle_pass"] is not True: raise Invalid("cfg/oracle marker absent")
+    if o["arm_identity"] != ORACLE_ARM_IDENTITY[arm]: raise Invalid("oracle arm_identity mismatch: " + str(o["arm_identity"]))
+    if o["scenario"] != scenario: raise Invalid("oracle scenario mismatch")
+    own = o["own_small_frees"]
+    if type(own) is not int or own <= 0: raise Invalid("invalid own_small_frees denominator")
+    for k in FD_COUNTERS:
+        if type(o[k]) is not int or o[k] < 0: raise Invalid("invalid counter " + k)
+    if o["registry_magazine_pushes"] != 0: raise Invalid("registry magazine pushes nonzero")
+    if o["fd_frees"] > own: raise Invalid("fd_frees exceeds own_small_frees denominator")
+    share = o["own_small_free_share"]
+    num(share, "own_small_free_share", False)
+    if abs(share - o["fd_frees"] / own) > 1e-9: raise Invalid("own_small_free_share inconsistent with fd_frees/own_small_frees")
+    if o["fd_frees"] / own < .99 or share < .99: raise Invalid("FD own-small free share below .99")
+    slow = o["slow_find_segment_calls"]
+    if slow is not None and (type(slow) is not int or slow < 0): raise Invalid("invalid slow_find_segment_calls")
+    if scenario in GROWTH_SCENARIOS and (slow is None or slow <= 0): raise Invalid("growth scenario requires slow_find_segment_calls > 0")
+    cur = o["magazine_cursor_events"]
+    if cur is not None and (type(cur) is not int or cur < 0): raise Invalid("invalid magazine_cursor_events")
+    if arm == "x":
+        if o["fd_pending_hits"] + o["fd_scalar_allocs"] <= 0: raise Invalid("fd-b requires fd_pending_hits + fd_scalar_allocs > 0")
+    else:
+        if cur is None or cur <= 0: raise Invalid("fd-a requires magazine_cursor_events > 0")
+    if not isinstance(o["oracle_contract"], str) or not o["oracle_contract"]: raise Invalid("oracle_contract text absent")
+
+ROW_KEYS = {"label", "symbol", "presence", "self_ir", "inclusive_ir", "calls", "reason"}
+
+def check_profile_row(row, arm):
+    if type(row) is not dict or set(row) != ROW_KEYS: raise Invalid("profile row schema invalid")
+    label, sym, presence = row["label"], row["symbol"], row["presence"]
+    if label not in PROFILE_LABELS[arm]: raise Invalid("unexpected profile label " + str(label))
+    if presence == "exact":
+        if not isinstance(sym, str) or not sym: raise Invalid("exact row lacks emitted symbol: " + str(label))
+        for k in ("self_ir", "inclusive_ir", "calls"):
+            if type(row[k]) is not int or row[k] < 0: raise Invalid("exact row " + str(label) + " has invalid " + k)
+        if row["self_ir"] > row["inclusive_ir"]: raise Invalid("self Ir exceeds inclusive Ir: " + str(label))
+        if row["reason"] is not None: raise Invalid("exact row carries a reason: " + str(label))
+    elif presence == "absent from profile":
+        if label in MANDATORY[arm]: raise Invalid("mandatory anchor recorded as absent: " + str(label))
+        if sym is not None or row["self_ir"] is not None or row["inclusive_ir"] is not None or row["calls"] is not None:
+            raise Invalid("absent row must be all null: " + str(label))
+        if not isinstance(row["reason"], str) or not row["reason"]: raise Invalid("absent row lacks reason: " + str(label))
+    else:
+        raise Invalid("invalid profile presence: " + str(presence))
+
 def reduce_call(rows, prov):
     expected={(s,a,scale,cache) for s in CALL_SCENARIOS for scale in ((.125,1) if s in ("grow64","growmix") else (.125,)) for a in CALL_SYMBOLS for cache in ((False,True) if s in ("wild","phase") else (False,))}
     seen=set()
     groups={}
     for r in rows:
-        if type(r) is not dict or set(r)!={"scenario","arm","scale","cache_sim","checksum","ir"}: raise Invalid("callgrind record schema invalid")
+        if type(r) is not dict or set(r)!={"scenario","arm","scale","cache_sim","checksum","total_ir","ops","ir_per_op","rows"}: raise Invalid("callgrind record schema invalid")
         key=(r["scenario"],r["arm"],r["scale"],r["cache_sim"])
         if key not in expected or key in seen: raise Invalid("unexpected/duplicate Callgrind profile")
+        a=r["arm"]
         if type(r["checksum"]) is not int: raise Invalid("Callgrind checksum is not integer")
-        if type(r["ir"]) is not dict or set(r["ir"])!=set(CALL_SYMBOLS[r["arm"]]): raise Invalid("missing symbol Ir total")
-        for k,v in r["ir"].items(): num(v,k,False)
+        if type(r["total_ir"]) is not int or r["total_ir"]<=0: raise Invalid("invalid program total Ir")
+        if type(r["ops"]) is not int or r["ops"]<=0: raise Invalid("invalid ops")
+        irpo=r["ir_per_op"]
+        if type(irpo) not in (int,float) or not math.isfinite(irpo) or irpo<=0 or abs(irpo-r["total_ir"]/r["ops"])>1e-9*r["total_ir"]/r["ops"]: raise Invalid("ir_per_op inconsistent with total_ir/ops")
+        if type(r["rows"]) is not list or [x.get("label") for x in r["rows"]]!=list(PROFILE_LABELS[a]): raise Invalid("profile rows missing/misordered for arm "+a)
+        for row in r["rows"]: check_profile_row(row,a)
         seen.add(key)
-        groups.setdefault((r["scenario"],r["scale"],r["cache_sim"]),{})[r["arm"]]=r["checksum"]
+        groups.setdefault((r["scenario"],r["scale"],r["cache_sim"]),{})[a]=r["checksum"]
     if seen!=expected: raise Invalid("incomplete Callgrind matrix")
     for key,checksums in groups.items():
         if set(checksums)!=set(CALL_SYMBOLS) or len(set(checksums.values()))!=1: raise Invalid("Callgrind arm checksum mismatch: "+str(key))
-    return {"protocol":"P597-callgrind","provenance":prov,"records":rows,"note":"Whole-run Ir totals only; not time."}
+    return {"protocol":"P597-callgrind","provenance":prov,"records":rows,"note":"Whole-run Ir totals from RAW Callgrind .out profiles (P590 reference semantics); curated inventory with exact and absent-from-profile rows; not time."}
 
 def selftest():
     prov={"clean":True,"commit":"synthetic","tree":"synthetic"}
@@ -135,7 +201,12 @@ def selftest():
                         factor=x_factors[s] if arm=="x" else 1.0
                         rows.append({"scenario":s,"arm":arm,"round":n,"comparator":c,"block_position":p,"seed":1,"scale":1,"ns_per_op":100*factor,"peak_rss":x_rss if arm=="x" else mi_rss if arm=="mi" else MIB,"checksum":5})
             for a in ("x","xa"):
-                o={"scenario":s,"arm":a,"checksum":5,"fd_frees":99,"own_small_frees":100,"registry_magazine_pushes":0,"fd_links":20,"fd_pending_hits":2,"fd_scalar_allocs":3,"directory_sets":1,"directory_clears":1,"own_small_free_share":.99,"cfg_active":True,"compiled_marker":True}
+                o={"scenario":s,"arm":a,"checksum":5,"cfg_active":True,"compiled_marker":True,"oracle_pass":True,
+                   "arm_identity":"fd-b" if a=="x" else "fd-a","own_small_frees":100,"fd_frees":99,
+                   "own_small_free_share":.99,"registry_magazine_pushes":0,"fd_links":20,"fd_pending_hits":2,
+                   "fd_scalar_allocs":3,"directory_sets":1,"directory_clears":1,
+                   "slow_find_segment_calls":7,"magazine_cursor_events":0 if a=="x" else 5,
+                   "oracle_contract":"synthetic selftest contract text"}
                 if oracle_changes and (s,a) in oracle_changes: oracle_changes[s,a](o)
                 oracle.append(o)
         return rows,oracle
@@ -183,6 +254,50 @@ def selftest():
         rejects_time(rows,bad_oracle,"invalid activation accepted: "+key)
     bad_oracle=[dict(x) for x in oracle]; bad_oracle[1]["arm"]="x"
     rejects_time(rows,bad_oracle,"duplicate oracle identity accepted")
+    # Arm identity contract: x=fd-b, xa=fd-a.
+    bad_oracle=[dict(x) for x in oracle]; bad_oracle[0]["arm_identity"]="fd-a"
+    rejects_time(rows,bad_oracle,"wrong arm_identity accepted")
+    bad_oracle=[dict(x) for x in oracle]; bad_oracle[0]["scenario"]="grow1k"
+    rejects_time(rows,bad_oracle,"oracle scenario mismatch accepted")
+    bad_oracle=[dict(x) for x in oracle]; bad_oracle[0]["oracle_pass"]=False
+    rejects_time(rows,bad_oracle,"oracle_pass false accepted")
+    bad_oracle=[dict(x) for x in oracle]; bad_oracle[0]["own_small_free_share"]=.9905
+    rejects_time(rows,bad_oracle,"share inconsistent with fd_frees/own_small_frees accepted")
+    # FD-B (x) with ZERO magazine cursor events is ACCEPTED: fixture carries 0.
+    x_rows=[o for o in oracle if o["arm"]=="x"]
+    assert all(o["magazine_cursor_events"]==0 for o in x_rows)
+    reduce_time(rows,oracle,prov)
+    # FD-B rejected when the direct activation/path counters are both zero.
+    bad_oracle=[dict(x) for x in oracle]; bad_oracle[0]["fd_pending_hits"]=0; bad_oracle[0]["fd_scalar_allocs"]=0
+    rejects_time(rows,bad_oracle,"fd-b with zero pending+scalar path counters accepted")
+    bad_oracle=[dict(x) for x in oracle]; bad_oracle[0]["fd_frees"]=0
+    rejects_time(rows,bad_oracle,"fd-b with zero direct frees accepted")
+    bad_oracle=[dict(x) for x in oracle]; bad_oracle[0]["own_small_frees"]=0
+    rejects_time(rows,bad_oracle,"zero own-small-free denominator accepted")
+    # FD-A (xa) requires magazine_cursor_events > 0.
+    for cursor in (0,None):
+        bad_oracle=[dict(x) for x in oracle]; bad_oracle[1]["magazine_cursor_events"]=cursor
+        rejects_time(rows,bad_oracle,"fd-a without magazine cursor events accepted: "+repr(cursor))
+    bad_oracle=[dict(x) for x in oracle]; bad_oracle[1]["magazine_cursor_events"]=-1
+    rejects_time(rows,bad_oracle,"negative magazine_cursor_events accepted")
+    # Guarded growth scenarios (grow64/growmix/regrow, per the preserved P371
+    # slow-path guard in slow_path_diag.rs) keep the slow-find guard (both arms).
+    for arm_i in (0, 1):
+        for slow in (0, None):
+            bad_oracle=[dict(x) for x in oracle]
+            bad_oracle[[i for i,o in enumerate(bad_oracle) if o["scenario"]=="grow64" and o["arm"]==("x" if arm_i==0 else "xa")][0]]["slow_find_segment_calls"]=slow
+            rejects_time(rows,bad_oracle,"guarded growth scenario without slow_find_segment_calls accepted: "+repr(slow))
+    # grow1k is NOT P371-guarded: null/zero slow_find_segment_calls is accepted.
+    for slow in (0, None):
+        ok_grow1k=[dict(x) for x in oracle]
+        for o in ok_grow1k:
+            if o["scenario"]=="grow1k": o["slow_find_segment_calls"]=slow
+        reduce_time(rows,ok_grow1k,prov)
+    # Non-growth scenarios have no slow-find requirement (None accepted).
+    ok_oracle=[dict(x) for x in oracle]
+    for o in ok_oracle:
+        if o["scenario"] in ("large","wild","phase"): o["slow_find_segment_calls"]=None
+    reduce_time(rows,ok_oracle,prov)
 
     # Decision classes: candidate, opt-in tradeoff, and no-go.
     improved={s:.98 for s in SCENARIOS}
@@ -202,12 +317,33 @@ def selftest():
     rs,os=fixture(x_rss=704*MIB+1,mi_rss=640*MIB)
     assert reduce_time(rs,os,prov)["results"][0]["rss_dual_breach_vs_mi"] is True
 
-    call=[{"scenario":s,"arm":a,"scale":z,"cache_sim":c,"checksum":5,"ir":{k:1 for k in CALL_SYMBOLS[a]}} for s in CALL_SCENARIOS for z in ((.125,1) if s in ("grow64","growmix") else (.125,)) for a in CALL_SYMBOLS for c in ((False,True) if s in ("wild","phase") else (False,))]
+    def synth_rows(a):
+        out=[]
+        for lab in PROFILE_LABELS[a]:
+            if lab in ("flush_run","carve_block_with_refill","alloc_small","pop_free"):
+                out.append({"label":lab,"symbol":None,"presence":"absent from profile","self_ir":None,"inclusive_ir":None,"calls":None,"reason":"synthetic selftest absence reason"})
+            else:
+                out.append({"label":lab,"symbol":"synthetic::"+lab,"presence":"exact","self_ir":3,"inclusive_ir":4,"calls":2,"reason":None})
+        return out
+    call=[{"scenario":s,"arm":a,"scale":z,"cache_sim":c,"checksum":5,"total_ir":9,"ops":3,"ir_per_op":3.0,"rows":synth_rows(a)} for s in CALL_SCENARIOS for z in ((.125,1) if s in ("grow64","growmix") else (.125,)) for a in CALL_SYMBOLS for c in ((False,True) if s in ("wild","phase") else (False,))]
     reduce_call(call,prov)
-    broken=[dict(x) for x in call]; broken[0]={**broken[0],"ir":{}}
+    broken=[dict(x) for x in call]; broken[0]={**broken[0],"rows":[]}
     try: reduce_call(broken,prov)
     except Invalid: pass
-    else: raise AssertionError("missing Callgrind symbol accepted")
+    else: raise AssertionError("missing Callgrind profile rows accepted")
+    broken=[dict(x) for x in call]; broken[0]={**broken[0],"total_ir":10}
+    try: reduce_call(broken,prov)
+    except Invalid: pass
+    else: raise AssertionError("inconsistent ir_per_op accepted")
+    broken=[dict(x) for x in call]
+    broken[0]={**broken[0],"rows":[{**row,"self_ir":None,"inclusive_ir":None,"calls":None,"symbol":None,"presence":"absent from profile","reason":"x"} if row["label"]=="a_alloc" else row for row in broken[0]["rows"]]}
+    try: reduce_call(broken,prov)
+    except Invalid: pass
+    else: raise AssertionError("mandatory anchor recorded as absent accepted")
+    absent_ok=[dict(x) for x in call]
+    absent_ok[0]={**absent_ok[0],"rows":[{**row,"self_ir":None,"inclusive_ir":None,"calls":None,"symbol":None,"presence":"absent from profile","reason":"synthetic"} if row["label"]=="pop_free" else row for row in absent_ok[0]["rows"]]}
+    try: reduce_call(absent_ok,prov)
+    except Invalid: raise AssertionError("absent pop_free row rejected (should be accepted exactly)")
     broken=[dict(x) for x in call]; broken[1]={**broken[1],"checksum":6}
     try: reduce_call(broken,prov)
     except Invalid: pass
