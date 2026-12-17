@@ -1,80 +1,131 @@
-name: g1-leafpool-paired
-
-# Sidecar leaf chunks on a hosted Linux runner (#238, source A): the class-code tables of the G1 growth scenarios were
-# taken from glibc malloc in 4 KiB chunks and first touched at 4 KiB (docs/perf/P237_G1_LINUX_ATTRIBUTION.md section
-# 3.1). Leaf chunks with index `POOL_FROM_CHUNK` or higher now come from a process-wide pool of 2 MiB slabs advised
-# MADV_HUGEPAGE. This workflow builds the judge once per value of that constant (rewritten in the runner's working
-# copy only): `b` = usize::MAX (pool off), `p16` and `p4` (the shipped value). Arms `b`, `p16`, `p4`, `ctl` (the `b`
-# binary again: the noise floor) and `mi` (mimalloc) run in a rotated order per scenario and repetition, one process per
-# run. Manual only (`workflow_dispatch`); no source change is committed; the raw JSON lines are uploaded. The measured
-# run of docs/perf/P253_G1_LEAFPOOL_LINUX.md used this file's steps from the branch that introduced the pool.
+# DOCS-TREE ONLY; manual-only disposable slot. An owner must copy this exact
+# file to a disposable workflow path on a one-shot branch and dispatch it
+# manually. Never merge the workflow copy or branch. No pull_request or push
+# trigger is defined; this file is not wired into `.github/` and stays in the
+# docs tree only.
+#
+# P604 — per-VMA cross-table diagnostic slot
+# (docs/perf/P604_DENSE_THP_VMA_DETAIL_DESIGN.md SS5-SS6). ONE job
+# (`large_dense`), one host, diagnostic launches ONLY: no clean series, no
+# `sefer_control`, no timing claim of any kind. SIX arms in the fixed
+# preregistered order emitted by docs/perf/p604/p604_slot_tools.py journal
+# (pure cyclic rotation by (rep-1)):
+# sefer, sefer_thp2, sefer_thp2_cache2g, sefer_thp2_cache2g_prefix,
+# sefer_stack_b, mi — 5 diagnostic reps each, 30 judge runs total, every run
+# with G1_TAIL_DIAG=1 (D1 census / D3 phases / D5 rollup / D6 host THP PLUS
+# the P604 per-VMA cross-table `tail_xtable` + `tail_klist`, SS5).
+# Run order: first 5 rows of the 6x6 cyclic Latin square (6th row unused —
+# not a full Latin square; diag-only, NO timing claim).
+# Host THP belt-and-braces: the record/log step also cats
+# /sys/kernel/mm/transparent_hugepage/enabled and .../defrag (D6 SS8 item 3).
+# Python lives only in committed scripts (journal/collect/selftest invoke
+# docs/perf/p604/p604_slot_tools.py); NO nested heredoc Python anywhere.
+#
+# Judge invocation form (same P601-positional + P404 G1_TAIL_DIAG=1 shape as
+# the P603 slot):
+#   G1_TAIL_DIAG=1 WJ_P601_LABEL=p604_<arm>_rep<k> <vj-diag> large_dense <arm> <seed> 1
+# the label is p604-specific (p604_<arm>_rep<k>), never sefer_control.
+#
+# Digest contract (coordinated with the digest worker): this slot collects
+# raw judge outputs under $OUT, slot_tools collect writes diag.jsonl +
+# manifest.json, and docs/perf/p604/p604_results_digest.py is invoked as
+#   python3 -B -I -X utf8 docs/perf/p604/p604_results_digest.py --collect "$OUT"
+# UNCONDITIONALLY inside the slot (never gated on the presence of any
+# results/ archive). It writes $OUT/digest.txt and is fail-closed on record
+# shape: a malformed record aborts the step, it is never tolerated/skipped.
+# The invocation is kept --collect <dir> style on purpose; the digest worker
+# accepts exactly this form.
+#
+# Gates and build features (same superset as the P603 slot): the CI build
+# feature set (production internals bench-internals alloc-decommit
+# large-dense-levers) is a superset covering all six arms.
+name: p604-dense-thp-vma-detail-manual
 
 on:
   workflow_dispatch:
-
-permissions:
-  contents: read
+    inputs:
+      runner:
+        description: One Linux host for the single large_dense job
+        required: true
+        type: string
+      seed:
+        description: Base seed; rep k uses BASE_SEED+k
+        required: true
+        type: string
 
 jobs:
-  sweep:
-    name: G1 leaf pool, paired rotation (Linux)
-    runs-on: ubuntu-latest
-    timeout-minutes: 90
+  large_dense:
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 600
+    env:
+      OUT: ${{ github.workspace }}/p604_out_large_dense
+      BASE_SEED: ${{ inputs.seed }}
+      SCENARIO: large_dense
     steps:
-      - uses: actions/checkout@v5
-      - uses: dtolnay/rust-toolchain@stable
-      - name: Record the machine
+      - uses: actions/checkout@v4
+      - name: Source identity and host
         run: |
-          uname -a
-          nproc
-          grep -m1 'model name' /proc/cpuinfo
-          grep -E 'MemTotal|MemAvailable' /proc/meminfo
-          cat /sys/kernel/mm/transparent_hugepage/enabled || true
-          cat /sys/kernel/mm/transparent_hugepage/defrag || true
-          git rev-parse HEAD
-      - name: Build one binary per pool threshold
+          set -eu
+          mkdir -p "$OUT"
+          { echo "slot_commit=$(git rev-parse HEAD)"; echo "tree=$(git rev-parse HEAD^{tree})"; echo "cargo_lock_sha256=$(sha256sum Cargo.lock | cut -d' ' -f1)"; } > "$OUT/source_identity.txt"
+          # Host identification without fragile awk constructions: grep/sed only.
+          cpu=$(grep -m1 -E 'model name|Hardware' /proc/cpuinfo | sed 's/^[^:]*: *//')
+          printf 'host=%s; cpu=%s; kernel=%s; rustc=%s; cargo=%s\n' "$(hostname)" "$cpu" "$(uname -sr)" "$(rustc --version)" "$(cargo --version)" > "$OUT/host.txt"
+          # D6 belt-and-braces: host THP mode into the record/log as well
+          # (the in-record tail_host_thp fields are validated by collect).
+          {
+            echo "THP enabled: $(cat /sys/kernel/mm/transparent_hugepage/enabled || true)"
+            echo "THP defrag: $(cat /sys/kernel/mm/transparent_hugepage/defrag || true)"
+          } | tee -a "$OUT/host_thp.txt"
+      - name: Emit journal
         run: |
-          mkdir -p target/g1-leafpool-paired/bin
-          C=crates/core/sefer-segment/src/segment/remote_bitmap/sidecar_bitmap/leaf_classes.rs
-          grep -n 'POOL_FROM_CHUNK: usize = 4; // SWEEP' "$C"
-          for spec in "b:usize::MAX" "p16:16" "p4:4"; do
-            label=${spec%%:*}; val=${spec#*:}
-            sed -i "s/POOL_FROM_CHUNK: usize = [A-Za-z0-9:_]*; \/\/ SWEEP/POOL_FROM_CHUNK: usize = $val; \/\/ SWEEP/" "$C"
-            grep -n '// SWEEP' "$C" | tee "target/g1-leafpool-paired/value-$label.txt"
-            grep -q "POOL_FROM_CHUNK: usize = $val; // SWEEP" "$C"
-            cargo build --release --example g1_wild_judge --features production
-            cp target/release/examples/g1_wild_judge "target/g1-leafpool-paired/bin/v$label"
-          done
-          git status --short
-          sha256sum target/g1-leafpool-paired/bin/* | tee target/g1-leafpool-paired/bin.sha256
-      - name: Paired rotation
+          set -eu
+          python3 -B -I -X utf8 docs/perf/p604/p604_slot_tools.py journal --out "$OUT"
+      - name: Diag build
         run: |
-          out=target/g1-leafpool-paired/raw.jsonl
-          B=target/g1-leafpool-paired/bin
-          scs=(grow64 grow1k growmix regrow wild phase)
-          labels=(b p16 p4 ctl mi)
-          for rep in 1 2 3 4 5 6 7 8 9; do
-            for si in 0 1 2 3 4 5; do
-              sc=${scs[$si]}
-              for k in 0 1 2 3 4; do
-                label=${labels[$(( (rep + si + k) % 5 ))]}
-                case "$label" in
-                  b|p16|p4) cmd="$B/v$label $sc sefer 1 1" ;;
-                  ctl) cmd="$B/vb $sc sefer 1 1" ;;
-                  mi) cmd="$B/vb $sc mi 1 1" ;;
-                esac
-                $cmd | sed "s/^{/{\"rep\":$rep,\"label\":\"$label\",/" >> "$out"
-              done
+          set -eu
+          # One diagnostic build only (no clean series in P604). Same feature
+          # superset as the P603 slot; it covers all six arms' gates.
+          echo 'CARGO_TARGET_DIR=$RUNNER_TEMP/p604-target-diag' >> "$OUT/commands.txt"
+          echo 'cargo build --release --example g1_wild_judge --features "production internals bench-internals alloc-decommit large-dense-levers"' >> "$OUT/commands.txt"
+          export CARGO_TARGET_DIR="$RUNNER_TEMP/p604-target-diag"
+          cargo build --release --example g1_wild_judge --features "production internals bench-internals alloc-decommit large-dense-levers"
+          cp "$CARGO_TARGET_DIR/release/examples/g1_wild_judge" "$OUT/vj-diag"
+          sha256sum "$OUT/vj-diag" > "$OUT/vj-diag.sha256"
+      - name: Diag launches
+        run: |
+          set -eu
+          rep=0
+          while read -r jrep arm1 arm2 arm3 arm4 arm5 arm6; do
+            rep=$((rep + 1)); [ "$jrep" = "$rep" ] || exit 1
+            for arm in "$arm1" "$arm2" "$arm3" "$arm4" "$arm5" "$arm6"; do
+              lab="p604_${arm}_rep${rep}"
+              seed=$((BASE_SEED + rep))
+              echo "env -u WJ_SPLIT -u WJ_PROF G1_TAIL_DIAG=1 WJ_P601_LABEL=\"$lab\" \"$OUT/vj-diag\" \"$SCENARIO\" \"$arm\" \"$seed\" 1 > \"$OUT/diag_${SCENARIO}_${arm}_rep${rep}.stdout\" 2> \"$OUT/diag_${SCENARIO}_${arm}_rep${rep}.stderr\"" >> "$OUT/commands.txt"
+              if env -u WJ_SPLIT -u WJ_PROF G1_TAIL_DIAG=1 WJ_P601_LABEL="$lab" "$OUT/vj-diag" "$SCENARIO" "$arm" "$seed" 1 > "$OUT/diag_${SCENARIO}_${arm}_rep${rep}.stdout" 2> "$OUT/diag_${SCENARIO}_${arm}_rep${rep}.stderr"; then rc=0; else rc=$?; fi
+              echo "$rc" > "$OUT/diag_${SCENARIO}_${arm}_rep${rep}.status"
             done
-            echo "repetition $rep done: $(wc -l < "$out") lines"
-          done
-      - name: Upload the raw evidence
+          done < "$OUT/diag_order.txt"
+      - name: Normalize collect
+        run: |
+          set -eu
+          python3 -B -I -X utf8 docs/perf/p604/p604_slot_tools.py collect "$OUT"
+      - name: Reducer selftest
+        run: |
+          set -eu
+          python3 -B -I -X utf8 docs/perf/p604/p604_slot_tools.py --selftest > "$OUT/selftest.txt" 2>&1
+      - name: Digest
+        run: |
+          set -eu
+          # Digest contract: invoked as `--collect <dir>`, UNCONDITIONALLY —
+          # never gated on the presence of any results/ archive. It reads the
+          # collected diag.jsonl + manifest.json written by slot_tools
+          # collect, writes $OUT/digest.txt, and is fail-closed on record
+          # shape (the digest worker accepts exactly this invocation).
+          python3 -B -I -X utf8 docs/perf/p604/p604_results_digest.py --collect "$OUT" > "$OUT/digest.txt" 2>&1
+      - uses: actions/upload-artifact@v4
         if: always()
-        uses: actions/upload-artifact@v6
         with:
-          name: g1-leafpool-paired-${{ github.run_id }}
-          path: |
-            target/g1-leafpool-paired/raw.jsonl
-            target/g1-leafpool-paired/value-*.txt
-            target/g1-leafpool-paired/bin.sha256
+          name: p604-large_dense
+          path: ${{ github.workspace }}/p604_out_large_dense
           retention-days: 30
