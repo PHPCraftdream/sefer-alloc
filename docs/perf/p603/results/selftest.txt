@@ -1,0 +1,3 @@
+PASS order invariants: pure cyclic rotation, per-rep permutations, and every arm at both position parities across the 5 reps {'sefer': {0, 1}, 'sefer_thp2': {0, 1}, 'sefer_thp2_cache2g': {0, 1}, 'sefer_thp2_cache2g_prefix': {0, 1}, 'sefer_stack_b': {0, 1}, 'mi': {0, 1}}
+PASS pack: archive+manifest built in schema verify_archives accepts (diag.jsonl + 30 stdout members, identity carried)
+p603_slot_tools selftest: OK (6 arms x 5 reps, diag-only, order+collect+negative all pass)

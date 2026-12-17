@@ -1,0 +1,169 @@
+{
+  "arms": [
+    "sefer",
+    "sefer_thp2",
+    "sefer_thp2_cache2g",
+    "sefer_thp2_cache2g_prefix",
+    "sefer_stack_b",
+    "mi"
+  ],
+  "diag_repeats": 5,
+  "identity": {
+    "cargo_lock_sha256": "d597de5f6af6a93a327f9b7b1ff633fcf2ca409684a1ae94872fd8511ea673f4",
+    "carrier": "p656-p603-run1-20261217",
+    "carrier_archive_tag": "archive/p656-p603-run1-20261217",
+    "ci_run_id": "50117621614",
+    "cpu": "AMD EPYC 7763 64-Core Processor",
+    "features": "production internals bench-internals alloc-decommit large-dense-levers",
+    "host": "runnervmee2he",
+    "kernel": "Linux 7.0.0-1024-azure",
+    "n_reps": 5,
+    "runner": "ubuntu-latest",
+    "base_seed": "0",
+    "seed_note": "rep k uses seed k (BASE_SEED + rep)",
+    "slot_commit": "56a2a445a6df610449c1e363d6d278d0005fef36",
+    "source_commit": "origin/main 72fa3ac5d",
+    "slot_commit_tree": "6c1f34034e46830415100eaae4b1891fe4ee05a8",
+    "thp_defrag_bracket": "madvise",
+    "thp_enabled_bracket": "madvise",
+    "vj_diag_binary_committed": false,
+    "vj_diag_sha256": "b24d1ff6d5cd9b1dd4e1dec5e90b5136d0e83b565fc9983b66fd3e346909d7a7"
+  },
+  "identity_note": "identity block: keys slot_commit, features, host, cpu, n_reps came through --pack (p603_results_digest.py --pack, the five keys written by p603_slot_tools.py read_identity); all other keys were added manually post-pack (a re- --pack would drop them): slot_commit_tree, cargo_lock_sha256, kernel and thp_enabled_bracket/thp_defrag_bracket and vj_diag_sha256 taken from the byte-sidecars docs/perf/p603/results/{source_identity.txt,host.txt,host_thp.txt,vj-diag.sha256}; source_commit, ci_run_id, carrier, carrier_archive_tag and runner are external CI facts recorded only here (they appear in no sidecar); base_seed/seed_note state the seed rule (base seed 0, rep k uses seed k). The tree recorded in-slot is the SLOT-COMMIT tree (6c1f34034e46830415100eaae4b1891fe4ee05a8), not the origin/main tree.",
+  "scenario": "large_dense",
+  "scenarios": {
+    "large_dense": {
+      "archive": "p603-large_dense.tar.gz",
+      "archive_bytes": 21969,
+      "archive_sha256": "3586a0fdca2ee2ffb858c15404670fff432d85d03441f97ecee9ecc0b20025c2",
+      "member_count": 31,
+      "members": {
+        "diag.jsonl": {
+          "bytes": 193038,
+          "sha256": "9f8b9b6e829d7687b21a8b74832259eca8ddf351240b6ac351f27840701ed753"
+        },
+        "diag_large_dense_mi_rep1.stdout": {
+          "bytes": 5545,
+          "sha256": "d2c58f914b62bc2822c9f447a90ed09227b0af55afb355a3f8f960dc6f5dc985"
+        },
+        "diag_large_dense_mi_rep2.stdout": {
+          "bytes": 5545,
+          "sha256": "dd7d65b945e626f8ce78bc215582eee0259acb17c54b80e8cfbeb6e626e510b2"
+        },
+        "diag_large_dense_mi_rep3.stdout": {
+          "bytes": 5545,
+          "sha256": "8b57fe5f38b0301b6f2234ff25c7c50c36ddb1f4fb3880841d0b1245f9c71435"
+        },
+        "diag_large_dense_mi_rep4.stdout": {
+          "bytes": 5545,
+          "sha256": "faaa20577b458ef72cc884c51821ed4d78a43491c5784f0499a45464d2d408c8"
+        },
+        "diag_large_dense_mi_rep5.stdout": {
+          "bytes": 5545,
+          "sha256": "8b9c3541cad18a5fddfbe757c4d7cbb597dd83cda03edcaecaf26fdcfd598131"
+        },
+        "diag_large_dense_sefer_rep1.stdout": {
+          "bytes": 6395,
+          "sha256": "0f59ed5e56c81ef8f6eaa5d228d4c60469d0d9fd7ba70a39d462b76a3e6869c3"
+        },
+        "diag_large_dense_sefer_rep2.stdout": {
+          "bytes": 6395,
+          "sha256": "0c29be631ae57e133de6f1fe3f52bc6b33f084437388a8e18730522e243719d8"
+        },
+        "diag_large_dense_sefer_rep3.stdout": {
+          "bytes": 6399,
+          "sha256": "81986e2fccdd6b760c78e280f3153a3f06c690d489f60ebcf8f3398f341b3235"
+        },
+        "diag_large_dense_sefer_rep4.stdout": {
+          "bytes": 6396,
+          "sha256": "b6b8ec0d78319031a969beb2d3deea9283d212ebc24421e4880f372f6110eb9c"
+        },
+        "diag_large_dense_sefer_rep5.stdout": {
+          "bytes": 6394,
+          "sha256": "b02b3cfd46d4cd5d2e4004f95c0563b1a555a03602c9c48c89b03073d5e276bd"
+        },
+        "diag_large_dense_sefer_stack_b_rep1.stdout": {
+          "bytes": 7562,
+          "sha256": "0c76f031af406e1e05f40cabe7768d0bce388fb5c8f32e16704510a8318d18ff"
+        },
+        "diag_large_dense_sefer_stack_b_rep2.stdout": {
+          "bytes": 7567,
+          "sha256": "422bb27ec88364f65d3cef5bc5cfb9dee1356b1f69e5f4babea4b1951d555629"
+        },
+        "diag_large_dense_sefer_stack_b_rep3.stdout": {
+          "bytes": 7567,
+          "sha256": "cb4e6b00b49e13d3cfde661fa3bcc58479b866a0e125d7911d3985436a921e39"
+        },
+        "diag_large_dense_sefer_stack_b_rep4.stdout": {
+          "bytes": 7560,
+          "sha256": "6a5572c778b4e340a6ee146d94b28f394faa547c2dbf3e1ffe6ffc6e6e993b18"
+        },
+        "diag_large_dense_sefer_stack_b_rep5.stdout": {
+          "bytes": 7559,
+          "sha256": "9ef6afac46ce52e3b0c44d75ded93b8f6b79b36fb24aea3e0c11ee0e016736ae"
+        },
+        "diag_large_dense_sefer_thp2_cache2g_prefix_rep1.stdout": {
+          "bytes": 7587,
+          "sha256": "06fb8b66f4dc41a549b171933676aadb5767280c5264f11858caf2e4a141026e"
+        },
+        "diag_large_dense_sefer_thp2_cache2g_prefix_rep2.stdout": {
+          "bytes": 7589,
+          "sha256": "3f9b41c2cc298ab33b36ac18e58206d8b2d2a2dd23734b449ef92b76d3c627a6"
+        },
+        "diag_large_dense_sefer_thp2_cache2g_prefix_rep3.stdout": {
+          "bytes": 7587,
+          "sha256": "32290ced2347beaadfb97ba8ef9cfd01c0827ac8d824333135f2c1729ef56d4d"
+        },
+        "diag_large_dense_sefer_thp2_cache2g_prefix_rep4.stdout": {
+          "bytes": 7580,
+          "sha256": "ca5b3fa79fc6d306430c0db2fc191215846633c6315c65af4e478e5ca7727717"
+        },
+        "diag_large_dense_sefer_thp2_cache2g_prefix_rep5.stdout": {
+          "bytes": 7580,
+          "sha256": "36a9e26974f75d91bca252df1f34cc376224292b73bb61146b41a51975522bfb"
+        },
+        "diag_large_dense_sefer_thp2_cache2g_rep1.stdout": {
+          "bytes": 7568,
+          "sha256": "e36fe97c9a038d223083fdde6942470f0641338af7ce855220b2e221232feda8"
+        },
+        "diag_large_dense_sefer_thp2_cache2g_rep2.stdout": {
+          "bytes": 7575,
+          "sha256": "c7fb25317424572e158862c7edf22a3332df804bc15d56a3e7d3d787d5141c52"
+        },
+        "diag_large_dense_sefer_thp2_cache2g_rep3.stdout": {
+          "bytes": 7577,
+          "sha256": "395a1cb912724c6bacdaf8ce7c19afb6cc2845eaf6bd3d9e672ab6d0493e4bdb"
+        },
+        "diag_large_dense_sefer_thp2_cache2g_rep4.stdout": {
+          "bytes": 7567,
+          "sha256": "f0c42fc415000f4d411eb25c03db536f9eccbd59bb271734f56474a6356cbc6e"
+        },
+        "diag_large_dense_sefer_thp2_cache2g_rep5.stdout": {
+          "bytes": 7568,
+          "sha256": "7b1743a8c0290ddccd002d6be1359ef3c67ab67110e31ca93dff5678f58fb6e8"
+        },
+        "diag_large_dense_sefer_thp2_rep1.stdout": {
+          "bytes": 6705,
+          "sha256": "883e7f6f8457d1c1b6df924c1bd2e3951e1321a8b35e594dc83d97cf63b64af6"
+        },
+        "diag_large_dense_sefer_thp2_rep2.stdout": {
+          "bytes": 6705,
+          "sha256": "7113bbec1a25920610a9fa17a1b5c623beba28a49f86828e9ef1e9162befd972"
+        },
+        "diag_large_dense_sefer_thp2_rep3.stdout": {
+          "bytes": 6705,
+          "sha256": "a2c390c96035470f24dfc7ebf93df01576ae8625910c92e91a504974d0940d69"
+        },
+        "diag_large_dense_sefer_thp2_rep4.stdout": {
+          "bytes": 6707,
+          "sha256": "47d9599779fab841bcd5753faded51b21830f6ac57a26ed70c37755d8f14162b"
+        },
+        "diag_large_dense_sefer_thp2_rep5.stdout": {
+          "bytes": 6704,
+          "sha256": "6f36486f51cc662725c94fedabb3c2cd37766a1953ac39353b93ac0a641ca15a"
+        }
+      }
+    }
+  },
+  "slot": "p603"
+}
