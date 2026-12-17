@@ -40,14 +40,22 @@ pub(super) fn cell(d: &VmaDetail, b: usize, cl: usize, el: usize) -> &CellSums {
 
 /// K example VMA (§5.2): (start_B, size_B, class, elig, rss_kib, ah_kib,
 /// prev_hg) — start/size BYTES, rss/ah KiB (D1 units, design §5.2).
-struct VmaExample(u64, u64, usize, usize, u64, u64, bool);
+pub(super) struct VmaExample(
+    pub(super) u64,
+    pub(super) u64,
+    pub(super) usize,
+    pub(super) usize,
+    pub(super) u64,
+    pub(super) u64,
+    pub(super) bool,
+);
 
 /// P604 Variant-B detail accumulated alongside the D1 bins (§5).
 pub(super) struct VmaDetail {
     cells: [CellSums; CELLS],
     /// VMAs carrying BOTH `hg` and `nh` (scalar; classified `nh`).
     pub(super) double_flag_vmas: u64,
-    examples: Vec<VmaExample>,
+    pub(super) examples: Vec<VmaExample>,
 }
 
 /// Oracle (§7.1): per-bin cell sums (mappings, Rss, AnonHugePages) must
@@ -69,8 +77,8 @@ pub(super) struct Bin {
     pub(super) mappings: u64,
     pub(super) rss_kib: u64,
     pub(super) anon_huge_kib: u64,
-    hg: u64,
-    nh: u64,
+    pub(super) hg: u64,
+    pub(super) nh: u64,
 }
 
 impl Bin {
@@ -214,7 +222,7 @@ pub(super) fn parse_smaps(text: &str) -> Result<Census, String> {
     let mut prev_class_hg = false;
     // excluded_category: 0 = named special, 1 = file-backed; thp_eligible:
     // 0/1 parsed, 2 = unknown (init 2 at the header so a MISSING
-    // `THPeligible:` line emits "unknown", never 0 — review issue 3).
+    // `THPeligible:` line emits "unknown", never 0).
     #[derive(Default)]
     struct Acc {
         anon: bool,
@@ -263,14 +271,14 @@ pub(super) fn parse_smaps(text: &str) -> Result<Census, String> {
                         prev_class_hg,
                     ));
                     // prev_is_hg = the IMMEDIATE address predecessor is a hg
-                    // anonymous VMA (issue 4); set here, RESET below for
+                    // anonymous VMA; set here, RESET below for
                     // non-anonymous VMAs (every header restarts the state).
                     prev_class_hg = class == 1;
                 } else {
                     if a.has & 1 == 0 {
                         return Err("smaps: excluded VMA missing mandatory Rss".to_string());
                     }
-                    // Non-anonymous VMAs also reset the bit (issue 4).
+                    // Non-anonymous VMAs also reset the bit.
                     prev_class_hg = false;
                     let slot = if a.ex == 0 {
                         &mut named_special
@@ -357,7 +365,8 @@ pub(super) fn parse_smaps(text: &str) -> Result<Census, String> {
     }
     finish_cur!();
     let _ = prev_class_hg; // reads the final write (unused_assignments)
-    // Top-K by non-THP Rss DESCENDING (issue 1); ties = asc smaps order.
+
+    // Top-K by non-THP Rss DESCENDING; ties = asc smaps order.
     examples.sort_by(|x, y| {
         y.4.saturating_sub(y.5)
             .cmp(&x.4.saturating_sub(x.5))

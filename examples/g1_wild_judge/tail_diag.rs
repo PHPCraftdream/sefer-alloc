@@ -172,8 +172,7 @@ mod tail_smaps;
 use tail_smaps::Census;
 #[cfg(target_os = "linux")]
 use tail_smaps::{
-    BIN_LABELS, CELL_CLASSES, CELL_ELIGS, CLASS_LABELS, ELIG_LABELS, TWO_MIB, cell,
-    cells_match_bins, parse_smaps,
+    cell, cells_match_bins, parse_smaps, Excluded, BIN_LABELS, CLASS_LABELS, ELIG_LABELS, TWO_MIB,
 };
 
 /// Preallocated record capacity: maximum boundaries at `scale <= 2`
@@ -620,19 +619,21 @@ pub(crate) fn finish_json() -> String {
         // P604 emission (§5): sparse tail_xtable cells + tail_klist examples.
         let xtable_json = {
             let mut cells = Vec::new();
-            for b in 0..BIN_LABELS.len() {
-                for cl in 0..CELL_CLASSES {
-                    for el in 0..CELL_ELIGS {
+            for (b, bin_label) in BIN_LABELS.iter().enumerate() {
+                for (cl, class_label) in CLASS_LABELS.iter().enumerate() {
+                    for (el, elig_label) in ELIG_LABELS.iter().enumerate() {
                         let c = cell(&census.detail, b, cl, el);
                         if c[0] == 0 {
                             continue;
                         }
-                        let ah0 = (cl == 1)
-                            .then(|| format!(",\"hg_zero_ah\":{}", c[3]))
-                            .unwrap_or_default();
+                        let ah0 = if cl == 1 {
+                            format!(",\"hg_zero_ah\":{}", c[3])
+                        } else {
+                            String::new()
+                        };
                         cells.push(format!(
                             "\"{}|{}|{}\":{{\"vmas\":{},\"rss_kib\":{},\"anon_huge_kib\":{}{}}}",
-                            BIN_LABELS[b], CLASS_LABELS[cl], ELIG_LABELS[el], c[0], c[1], c[2], ah0
+                            bin_label, class_label, elig_label, c[0], c[1], c[2], ah0
                         ));
                     }
                 }
@@ -651,7 +652,7 @@ pub(crate) fn finish_json() -> String {
         for ex in &census.detail.examples {
             examples.push(format!(
                 "{{\"start\":{},\"size\":{},\"start_mod_2mib\":{},\"size_mod_2mib\":{},\"class\":\"{}\",\"thp_eligible\":\"{}\",\"rss_kib\":{},\"anon_huge_kib\":{},\"prev_is_hg\":{}}}",
-                // K-list units (issue 2): start/size BYTES; mods % TWO_MIB.
+                // K-list units: start/size BYTES; mods % TWO_MIB.
                 ex.0, ex.1, ex.0 % TWO_MIB, ex.1 % TWO_MIB,
                 CLASS_LABELS[ex.2], ELIG_LABELS[ex.3], ex.4, ex.5, ex.6
             ));
@@ -663,7 +664,11 @@ pub(crate) fn finish_json() -> String {
         // boolean flag and is REPORTED, never a failure.
         let census_total_rss = census.total_rss_kib();
         let rss_gap_pct = if rollup.0 == 0 {
-            if census_total_rss == 0 { 0.0 } else { 100.0 }
+            if census_total_rss == 0 {
+                0.0
+            } else {
+                100.0
+            }
         } else {
             (census_total_rss as f64 - rollup.0 as f64).abs() * 100.0 / rollup.0 as f64
         };
@@ -689,8 +694,9 @@ pub(crate) fn finish_json() -> String {
                 u(&h.collapse_failed)
             )
         };
+        let examples_joined = examples.join(",");
         format!(
-            ",\"tail_phase_minflt\":{phases},\"tail_census\":{census_json},\"tail_xtable\":{xtable_json},\"tail_klist\":{{\"label\":\"live_peak\",\"examples\":[{examples}]}},\"tail_rollup\":{rollup},\"tail_host_thp\":{{\"begin\":{},\"end\":{}}}",
+            ",\"tail_phase_minflt\":{phases},\"tail_census\":{census_json},\"tail_xtable\":{xtable_json},\"tail_klist\":{{\"label\":\"live_peak\",\"examples\":[{examples_joined}]}},\"tail_rollup\":{rollup},\"tail_host_thp\":{{\"begin\":{},\"end\":{}}}",
             host(&st.host_begin),
             host(&host_end)
         )

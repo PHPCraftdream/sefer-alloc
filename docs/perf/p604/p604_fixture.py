@@ -104,15 +104,15 @@ def parse_smaps_reference(text):
     end − start. Each VMA needs a header line (`start-end perms offset dev
     inode [path]`), `Rss:` and `AnonHugePages:`; `THPeligible:` and
     `VmFlags:` are optional — a missing THPeligible line yields
-    thp_eligible='unknown' (design §4 operational assumption; review issue
-    3: unknown is emitted, never 0). A VMA record is finished at the NEXT
-    header line, not at VmFlags (review issue 6). Anonymity (as in the
+    thp_eligible='unknown' (design §4 operational assumption: unknown is
+    emitted, never 0). A VMA record is finished at the NEXT
+    header line, not at VmFlags. Anonymity (as in the
     judge): a header with NO pathname, or a pathname starting `[anon:` /
     `[anon_shmem:`, is anonymous; any other bracketed name ([heap], [stack],
     [vsyscall], ...) is a NAMED SPECIAL; any other pathname is FILE-BACKED —
     excluded categories get separate counters and are NOT folded into cells
     (D1). prev_is_hg = the IMMEDIATE address predecessor is an anonymous
-    hg-class VMA: reset on EVERY header (review issue 4). FAILS CLOSED on a
+    hg-class VMA: reset on EVERY header. FAILS CLOSED on a
     VMA whose start < previous VMA's end (design §5.3e: smaps order is a
     kernel property; the implementation is REQUIRED to check
     start >= prev_end, else the rep is INVALID)."""
@@ -143,7 +143,7 @@ def parse_smaps_reference(text):
             v["excl"]["mappings"] += 1
             v["excl"]["rss_kib"] += v["rss_kib"]
         # Immediate-predecessor carry: anonymous hg sets it, everything else
-        # (incl. excluded categories) RESETS it (review issue 4).
+        # (incl. excluded categories) RESETS it.
         prev_class_hg = v["anon"] and class_of(v) == "hg"
 
     for ln in text.splitlines():
@@ -172,7 +172,7 @@ def parse_smaps_reference(text):
             cur["thp_eligible"] = "unknown"  # unknown unless a line appears
             cur["vmflags"] = []
             cur["prev_is_hg"] = prev_class_hg if cur["anon"] else False
-            prev_class_hg = False            # reset on EVERY header (issue 4)
+            prev_class_hg = False            # reset on EVERY header
             if prev_end is not None and cur["start"] < prev_end:
                 raise ValueError(
                     f"smaps: address order violated: start {cur['start']} B "
@@ -288,8 +288,8 @@ def synthetic_xtable_for(arm, census_bins, rep):
                 v["mappings"] if v["anon_huge_kib"] == 0 else 0)
             c.setdefault("hg_zero_ah", 0)
     # klist: one synthetic example per non-empty bin, in the K-list
-    # convention (review issue 1): sorted by non-THP Rss DESCENDING, ties by
-    # ascending start. Units (review issue 2): start/size are BYTES; the
+    # convention: sorted by non-THP Rss DESCENDING, ties by
+    # ascending start. Units: start/size are BYTES; the
     # rss fields stay KiB. Descriptive; fixture only.
     sizes_kib = {"lt_2mib": 128, "2_4mib": 2048, "4_8mib": 4096,
                  "8_16mib": 8192, "ge_16mib": 20480}
@@ -361,7 +361,7 @@ def expected_example_xtable():
     AnonHugePages = 0 (TH11), an hg+nh double-flagged VMA (priority nh +
     dual scalar) and no-flag (none-class) VMAs; the file-backed VMA and the
     [heap]/[stack] named specials are EXCLUDED from cells and carry their
-    own counters (D1, review issue 6). Anonymous sizes: 8 KiB, 5 MiB, 1 MiB,
+    own counters (D1). Anonymous sizes: 8 KiB, 5 MiB, 1 MiB,
     3 MiB, 6 MiB, 100 KiB, 16 MiB; excluded: 1 MiB file-backed (Rss 64),
     256 KiB [heap] (Rss 96), 256 KiB [stack] (Rss 16)."""
     return {
@@ -394,7 +394,7 @@ def selftest():
     got_all = {**xt, "named_special": special, "file_backed": file_backed}
     if got_all != want:
         raise SystemExit(f"reference smaps parse mismatch:\n got {got_all}\nwant {want}")
-    # prev_is_hg = IMMEDIATE predecessor (review issue 4): the 1-MiB anon
+    # prev_is_hg = IMMEDIATE predecessor: the 1-MiB anon
     # none VMA at 0x7f0001800000 follows the FILE-BACKED VMA, so its bit is
     # False even though an hg VMA precedes the file-backed one.
     v1mib = next(v for v in vmas if v["start"] == 0x7F0001800000)
@@ -408,7 +408,7 @@ def selftest():
           "flags, THPeligible {0,1,unknown}, hg_zero_ah counter, dual-flagged "
           "scalar, prev_is_hg reset across the file-backed VMA)")
     # (1b) sums: cells == anonymous totals; cells + excluded == ALL VMAs
-    #      (review issue 6: the split is exhaustive incl. the categories).
+    #      (the split is exhaustive incl. the categories).
     anon = [v for v in vmas if v["anon"]]
     if sum(c["rss_kib"] for c in xt["cells"].values()) != sum(
             v["rss_kib"] for v in anon):
@@ -422,7 +422,7 @@ def selftest():
         raise SystemExit("reference: cells + excluded categories != all VMA rss")
     print("PASS reference sums: Σ cells == Σ anonymous VMAs and "
           "Σ cells + named_special + file_backed == Σ ALL VMAs (exhaustive)")
-    # (1c) units (review issue 2): start/size BYTES; Size cross-check in
+    # (1c) units: start/size BYTES; Size cross-check in
     #      bytes; mods are byte values % 2 MiB.
     v16 = next(v for v in vmas if v["start"] == 0x7F0013000000)
     if (v16["start"], v16["size"], v16["start_mod_2mib"], v16["size_mod_2mib"]) \
@@ -430,7 +430,7 @@ def selftest():
         raise SystemExit(f"reference units wrong (bytes/2MiB mods): {v16!r}")
     print("PASS reference units: klist start/size BYTES, Size cross-check "
           "kB->bytes, mods = byte value % 2 MiB; rss fields stay KiB")
-    # (1d) review issue 3: NO THPeligible line anywhere -> every cell unknown.
+    # (1d) NO THPeligible line anywhere -> every cell unknown.
     no_elig = ("7f0000000000-7f0000200000 rw-p 00000000 00:00 0 \n"
                "Size:               2048 kB\nRss:                128 kB\n"
                "AnonHugePages:        0 kB\nVmFlags: rd mr mw me ac\n"
@@ -460,7 +460,7 @@ def selftest():
     else:
         raise SystemExit("descending-address smaps accepted (order check broken)")
     print("PASS order negative: descending smaps addresses fail closed (§5.3e)")
-    # (1f) review issue 3 (negatives): ANY THPeligible token other than the
+    # (1f) negatives: ANY THPeligible token other than the
     #      literal `0`/`1` maps to `unknown` — no crash, only '|unknown' cells.
     for tok in ("9", "abc", "2", "-1"):
         t = ("7f0000000000-7f0000200000 rw-p 00000000 00:00 0 \n"

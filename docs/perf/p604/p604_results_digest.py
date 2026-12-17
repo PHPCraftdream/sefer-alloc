@@ -806,7 +806,7 @@ def selftest_mode():
 
     neg(_klist_sort, "klist-rss-sort-violation")
     print("PASS klist convention: Rss-DESCENDING fixture K-list passes; "
-          "reversed (Rss-ascending) K-list fails closed (issue 1)")
+          "reversed (Rss-ascending) K-list fails closed")
 
     # --- D5 gap failure path ----------------------------------------------
     gap_rows = [json.loads(json.dumps(r)) for r in rows]
@@ -1022,7 +1022,7 @@ def selftest_mode():
     want = fx.expected_example_xtable()
     need({**xt, "named_special": special, "file_backed": file_backed} == want,
          f"reference smaps parse mismatch: {xt} != {want}")
-    # excluded categories: cells + excluded == ALL VMAs (review issue 6).
+    # excluded categories: cells + excluded == ALL VMAs.
     need(sum(c["rss_kib"] for c in xt["cells"].values()) + special["rss_kib"]
          + file_backed["rss_kib"] == sum(v["rss_kib"] for v in vmas),
          "reference smaps: cells + excluded categories != all VMA rss")

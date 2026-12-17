@@ -185,12 +185,12 @@ def check_xtable_shape(xt, where):
 
 def check_klist(kl, where):
     """Fail-closed shape check of the K example list (§5 item 2).
-    Convention (fixed with review issue 1): examples are sorted by non-THP
+    Convention: examples are sorted by non-THP
     Rss (rss_kib − anon_huge_kib) DESCENDING, ties by ascending start; the
     validator must NOT require address order for the K list (address order
     start >= prev_end is mandatory ONLY for the per-VMA fold, checked
     fail-closed in the judge) but MUST fail closed when the Rss-descending
-    sort invariant is violated. Units (review issue 2): start/size are
+    sort invariant is violated. Units: start/size are
     BYTES; rss_kib/anon_huge_kib are KiB (D1)."""
     need(isinstance(kl, dict) and kl.get("label") == "live_peak",
          f"{where}: tail_klist must exist at live_peak")
