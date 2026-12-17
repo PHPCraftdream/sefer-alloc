@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [0.3.0] (unreleased)
 
+### Docs: README recipes for dense Large workloads from P601 measurements, task #484 (2026-12-17)
+
+- [docs] README: new "Dense Large workloads: measured recipes" subsection presenting two OPT-IN recipes backed by the P601 dense judge data (`docs/perf/P601_DENSE_NO_PREFAULT_RESULTS.md`, run 49927553310): the 2 GiB per-heap cache budget/headroom recipe (`cache2g`, `large_dense` 0.883814 vs `sefer`) and its THP-forced addition (`cache2g` + `thp2`, `large_dense` 0.749627, paid on the `large`/`wild` price scenarios). Documentation only — defaults unchanged, no default-speedup claim, both recipes remain user flags.
+
 ### Default: `production` now includes `compact-segment-prefix` (task #473, 2026-12-16)
 
 - [perf(runtime)] `compact-segment-prefix` joins the `production` feature set (nine features). In release builds without `misuse-checks`, `hardened`, debug assertions, Miri or Kani the ordinary Small segment omits the 256 KiB per-granule `StateByte` region, so the payload starts at 8 KiB instead of 264 KiB; the excluded configurations keep the full layout. Evidence: the P504 slot (`docs/perf/P504_COMPACT_PREFIX_RESULTS.md`, run `49612174155`): no peak-RSS breach against mimalloc (ratio above 1.10 and delta above 64 MiB) in any of the eight scenarios, compact/default time point estimates below 1.00 in all eight with five upper bounds above 1.00; and the same-job production slots of 2026-12-16 (default against compact on one VM): the peak-RSS delta against mimalloc in grow64 / growmix / regrow is +75.9 / +64.5 / +34.3 MiB instead of +142.0 / +142.5 / +72.2 MiB, and compact/default time is 0.9852 [0.9752; 0.9953] in growmix, 0.9798 [0.9652; 0.9947] in regrow and 0.9555 [0.9458; 0.9652] in grow1k, with the intervals of the other cells including 1.00. This change alone does NOT meet the G1 time goal against mimalloc (grow64, growmix, wild and phase stay above the 1.10 upper-bound rule on the measured hosts). To opt out, list the other eight `production` members individually instead of `production`.
