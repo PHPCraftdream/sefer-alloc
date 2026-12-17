@@ -1,0 +1,5 @@
+PASS order invariants: pure cyclic rotation, per-rep permutations, and every arm at both position parities across the 5 reps {'sefer': {0, 1}, 'sefer_thp2': {0, 1}, 'sefer_thp2_cache2g': {0, 1}, 'sefer_thp2_cache2g_prefix': {0, 1}, 'sefer_stack_b': {0, 1}, 'mi': {0, 1}}
+PASS collect round-trip on synthetic fixtures (30 records, labels p604_<arm>_rep<k>, identity carried)
+PASS pack: archive+manifest built in schema verify_archives accepts (diag.jsonl + 30 stdout members, identity carried)
+PASS klist convention: judge-shaped Rss-DESCENDING K-list (non-ascending addresses) passes check_klist
+p604_slot_tools selftest: OK (6 arms x 5 reps, diag-only, order+collect+xtable+pack+negative all pass)

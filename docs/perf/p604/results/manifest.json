@@ -1,0 +1,170 @@
+{
+  "arms": [
+    "sefer",
+    "sefer_thp2",
+    "sefer_thp2_cache2g",
+    "sefer_thp2_cache2g_prefix",
+    "sefer_stack_b",
+    "mi"
+  ],
+  "diag_repeats": 5,
+  "identity": {
+    "base_seed": "0",
+    "cargo_lock_sha256": "d597de5f6af6a93a327f9b7b1ff633fcf2ca409684a1ae94872fd8511ea673f4",
+    "carrier": "p669-p604-run1-20261218",
+    "carrier_archive_tag": "archive/p669-p604-run1-20261218",
+    "ci_run_id": "50183747233",
+    "cpu": "Intel(R) Xeon(R) 6975P-C",
+    "features": "production internals bench-internals alloc-decommit large-dense-levers",
+    "host": "ip-10-0-143-181",
+    "kernel": "Linux 7.0.0-1021-aws",
+    "n_reps": 5,
+    "runner": "ubuntu-latest",
+    "seed_note": "rep k uses seed k (BASE_SEED + rep)",
+    "slot_commit": "a6c0f34a71bf14e40e317db956bdded1726660cd",
+    "slot_commit_tree": "138c101f32cd4fbe2fab8f861e485a2f5298efe8",
+    "source_commit": "origin/main a614529bc",
+    "source_commit_tree": "9ca9c60ca4fb2cb201b06938589ae745ec815e2c",
+    "thp_defrag_bracket": "madvise",
+    "thp_enabled_bracket": "madvise",
+    "vj_diag_binary_committed": false,
+    "vj_diag_sha256": "d243da665282ad33e70fd08c0ced95ad7536b3744875e2be3a34e7bec9e3f299"
+  },
+  "identity_note": "identity block: keys slot_commit, features, host, cpu, n_reps came through --pack (p604_results_digest.py --pack, the five keys written by p604_slot_tools.py collect); all other keys were added manually post-pack (a re-pack would drop them): slot_commit_tree and cargo_lock_sha256 taken from the byte-sidecar docs/perf/p604/results/source_identity.txt; source_commit_tree is the ORIGIN/MAIN tree (9ca9c60ca4fb2cb201b06938589ae745ec815e2c, git rev-parse-verified), distinct from the SLOT-COMMIT tree recorded in-slot (source_identity.txt tree=138c101f32cd4fbe2fab8f861e485a2f5298efe8); kernel and thp_enabled_bracket/thp_defrag_bracket and vj_diag_sha256 taken from the byte-sidecars docs/perf/p604/results/{host.txt,host_thp.txt,vj-diag.sha256}; source_commit, ci_run_id, carrier, carrier_archive_tag and runner are external CI facts recorded only here (they appear in no sidecar, except carrier/carrier_archive_tag are the operator's slot record); base_seed/seed_note state the seed rule (base seed 0, rep k uses seed k).",
+  "scenario": "large_dense",
+  "scenarios": {
+    "large_dense": {
+      "archive": "p604-large_dense.tar.gz",
+      "archive_bytes": 35904,
+      "archive_sha256": "b14b27112a0c37d3098ef7012e338968f98868eed6982acdf0fa3c3662a74ec5",
+      "member_count": 31,
+      "members": {
+        "diag.jsonl": {
+          "bytes": 256698,
+          "sha256": "efea73b35d04518a3831ec9407736f767bb9e6a8e43915b44468412d9633ab65"
+        },
+        "diag_large_dense_mi_rep1.stdout": {
+          "bytes": 7394,
+          "sha256": "ae17b18a25af817bb0eb4c33d397439919789e7a98f7ff41e803ff0ffdb89adb"
+        },
+        "diag_large_dense_mi_rep2.stdout": {
+          "bytes": 7390,
+          "sha256": "3f91c3af0da757cd955efd51a8bd7c8f9d4fcc581e23fea3972092bec8ccb7e5"
+        },
+        "diag_large_dense_mi_rep3.stdout": {
+          "bytes": 7395,
+          "sha256": "be74c60490ae02763dfaa90e0a4570be3c7cf5b138389cc71af564fff6a434f3"
+        },
+        "diag_large_dense_mi_rep4.stdout": {
+          "bytes": 7385,
+          "sha256": "6c334ebc404773571debe7faf18e8321086e7ea4396806385222066235382eac"
+        },
+        "diag_large_dense_mi_rep5.stdout": {
+          "bytes": 7390,
+          "sha256": "dfe27887bf5ac72ace9a8f29e43665506c831c27cccdd7624e1d674bb524e955"
+        },
+        "diag_large_dense_sefer_rep1.stdout": {
+          "bytes": 8599,
+          "sha256": "c70a3945dbef53bba03be0b9a056f509109c1e15c53eec2f5a88b29678f544e2"
+        },
+        "diag_large_dense_sefer_rep2.stdout": {
+          "bytes": 8604,
+          "sha256": "396b205136c50b39fbda3ea7961a900420cc1f269ca3733dd7b90390c4bebd95"
+        },
+        "diag_large_dense_sefer_rep3.stdout": {
+          "bytes": 8601,
+          "sha256": "a8efde4386060ebec5ee698be354b31406fa5ef4e7d596e4896c2dc2361127c1"
+        },
+        "diag_large_dense_sefer_rep4.stdout": {
+          "bytes": 8599,
+          "sha256": "39b8b8dcb0aebec07c44ea8b31309de6c9e5627eb729261ea2e44f7d46fffe32"
+        },
+        "diag_large_dense_sefer_rep5.stdout": {
+          "bytes": 8599,
+          "sha256": "08b556625f60f24393b109ee98317738921ccc5e953c5ddd618bcc591189b701"
+        },
+        "diag_large_dense_sefer_stack_b_rep1.stdout": {
+          "bytes": 9741,
+          "sha256": "30219339f2f955e93a0ec87d797869e09518c20669b43d31f5eaf4555fc241e4"
+        },
+        "diag_large_dense_sefer_stack_b_rep2.stdout": {
+          "bytes": 9749,
+          "sha256": "695760eb0afd7cd8d6b18f96e56a0183eb8fa0546bd9e2bfda31c0d175474e80"
+        },
+        "diag_large_dense_sefer_stack_b_rep3.stdout": {
+          "bytes": 9749,
+          "sha256": "242679367c30e3a914f618e8ad9478d51aba6a7fe3725c349906dc79cf2905eb"
+        },
+        "diag_large_dense_sefer_stack_b_rep4.stdout": {
+          "bytes": 9744,
+          "sha256": "11401be1b562a298d0327596372e144d2076d675ae217c5a50cfd88c7866ff48"
+        },
+        "diag_large_dense_sefer_stack_b_rep5.stdout": {
+          "bytes": 9743,
+          "sha256": "e17284173e146ab598169e867b5fac660624943d5dc8531d400b238bf2544cbe"
+        },
+        "diag_large_dense_sefer_thp2_cache2g_prefix_rep1.stdout": {
+          "bytes": 9769,
+          "sha256": "a85c0d702e9c5cbf058a18e2332e074f07ed46ff5ac52facd6c8847a0d70f794"
+        },
+        "diag_large_dense_sefer_thp2_cache2g_prefix_rep2.stdout": {
+          "bytes": 9769,
+          "sha256": "17e8011703782c00795bdb3a524391397aed598191eff25ca29fc18710c80855"
+        },
+        "diag_large_dense_sefer_thp2_cache2g_prefix_rep3.stdout": {
+          "bytes": 9769,
+          "sha256": "5c4f6ee69e54f413d5f9e72991eaa0f85b1760de60d7d26d4c9f3221307c19ec"
+        },
+        "diag_large_dense_sefer_thp2_cache2g_prefix_rep4.stdout": {
+          "bytes": 9761,
+          "sha256": "86af5b558a85e454a794979b8378c8e8c1e39cef0a1c4475bd2eb691b8baba53"
+        },
+        "diag_large_dense_sefer_thp2_cache2g_prefix_rep5.stdout": {
+          "bytes": 9761,
+          "sha256": "518bdcbd36a7aa8a1dbc16ea3c113df7fd1b9029fee2ffa0dd23d2db59decbdf"
+        },
+        "diag_large_dense_sefer_thp2_cache2g_rep1.stdout": {
+          "bytes": 9749,
+          "sha256": "2674bcf0191c89a2e2425a28c9cd91d9697d3d09deb42142eb1ae2a7a6ef8198"
+        },
+        "diag_large_dense_sefer_thp2_cache2g_rep2.stdout": {
+          "bytes": 9757,
+          "sha256": "c8aff73f38718db2e7b132c58dcf06a432cfc257cfce8b24995e00c43ff540c0"
+        },
+        "diag_large_dense_sefer_thp2_cache2g_rep3.stdout": {
+          "bytes": 9756,
+          "sha256": "a28b4290e0c4ea953ecbd9227ba4b713effe8134b20c35481923890aa91e57ff"
+        },
+        "diag_large_dense_sefer_thp2_cache2g_rep4.stdout": {
+          "bytes": 9750,
+          "sha256": "4c27e575b4dd76aa9786107a0a4d90170a88631b6f157d178aac0953716ba856"
+        },
+        "diag_large_dense_sefer_thp2_cache2g_rep5.stdout": {
+          "bytes": 9752,
+          "sha256": "7a2b58f08a2d8c7920823960671ce3faa7db6244759f79a873ac78ab518057a6"
+        },
+        "diag_large_dense_sefer_thp2_rep1.stdout": {
+          "bytes": 8889,
+          "sha256": "9eb4cfd10917bc3b083592df4cd379b0982b6ee92103a3929a529d7be6a01484"
+        },
+        "diag_large_dense_sefer_thp2_rep2.stdout": {
+          "bytes": 8887,
+          "sha256": "9183f56d3be1d5f7e76605ae1147b229572c4ee85ec4d848ec5820b6726fed04"
+        },
+        "diag_large_dense_sefer_thp2_rep3.stdout": {
+          "bytes": 8886,
+          "sha256": "ec3d7111dca8a105f3a6d43d6f487240eff250604d29eb75029bb66ead6bdf4e"
+        },
+        "diag_large_dense_sefer_thp2_rep4.stdout": {
+          "bytes": 8890,
+          "sha256": "a8202b380d3b84480facfc934b4614057c76f0fe520a3bbd3e0f3a56f861ab0d"
+        },
+        "diag_large_dense_sefer_thp2_rep5.stdout": {
+          "bytes": 8890,
+          "sha256": "f20d4062646592b61ec4a2237d28badefadc646150969e5c8fe9c6c8d42e0ce3"
+        }
+      }
+    }
+  },
+  "slot": "p604"
+}
