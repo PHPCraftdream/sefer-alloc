@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Docs: README recipes for dense Large workloads from P601 measurements, task #484 (2026-12-17)
 
 - [docs] README: new "Dense Large workloads: measured recipes" subsection presenting two OPT-IN recipes backed by the P601 dense judge data (`docs/perf/P601_DENSE_NO_PREFAULT_RESULTS.md`, run 49927553310): the 2 GiB per-heap cache budget/headroom recipe (`cache2g`, `large_dense` 0.883814 vs `sefer`) and its THP-forced addition (`cache2g` + `thp2`, `large_dense` 0.749627, paid on the `large`/`wild` price scenarios). Documentation only — defaults unchanged, no default-speedup claim, both recipes remain user flags.
+- [docs] README: the dense Large recipes subsection notes the P601 replicate run (`docs/perf/P601_REPLICATE_RESULTS.md`, run 49977963216): the five dense ≥5 % wins and the `large` `cache2g` within-guard protection were confirmed on a second, different set of hosts (`wild`/`phase` replicate timings UNKNOWN — controls out of tolerance), and an observation from two UNPAIRED single hosts (cause not established): direct paired arm/`mi` CI uppers 1.387735–1.558390 on Intel Xeon Platinum 8573C vs 2.382975–2.859457 on AMD EPYC 7763 (the replicate report's GENERATED `arm_vs_mi` block tabulates the per-arm ratio of those upper bounds; no parity with mimalloc in either run). Documentation only — defaults unchanged.
 
 ### Default: `production` now includes `compact-segment-prefix` (task #473, 2026-12-16)
 

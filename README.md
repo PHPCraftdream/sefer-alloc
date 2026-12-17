@@ -365,6 +365,21 @@ models — four different hosts in total, so no cross-scenario comparison is
 valid; every ratio below is paired against the `sefer` arm of the same
 scenario.
 
+These recipes were confirmed on a second, independent run on a different set of
+hosts ([`P601_REPLICATE_RESULTS.md`](docs/perf/P601_REPLICATE_RESULTS.md),
+CI run 49977963216, package `docs/perf/p601/results_run2/`): all five dense
+≥5 % wins reproduced on Intel Xeon Platinum 8573C after being first measured on
+AMD EPYC 7763, and `cache2g` stayed within guard on `large` on both CPU
+classes (`wild` and `phase` replicate timings are UNKNOWN — their controls
+were out of tolerance — so nothing about their timing is confirmed by the
+replicate). Observation from two UNPAIRED single hosts, cause not
+established: the direct paired arm/`mi` CI uppers were 1.387735–1.558390 on
+Intel Xeon Platinum 8573C (replicate) vs 2.382975–2.859457 on AMD EPYC 7763
+(first run); the replicate report's GENERATED `arm_vs_mi` block tabulates the
+per-arm ratio of those upper bounds; no parity in either run (the first-run
+report also publishes derived context-only bounds 2.430–2.906, a different
+quantity).
+
 **Recipe 1 — bigger Large cache (`cache2g`).**
 `LargeCacheConfig::new().budget_bytes(2 << 30).headroom_bytes(2 << 30)` used via
 [`SeferAlloc::with_config(CONFIG)`](#basic-usage) — the same knob pair the P381
