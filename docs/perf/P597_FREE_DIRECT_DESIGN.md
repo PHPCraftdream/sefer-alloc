@@ -506,6 +506,27 @@ installed `#[global_allocator]`; the same `SeferAlloc` → thread heap → `Heap
    `FD_FREES / own small frees` ≥ 0.99, magazine pushes of the registry heap = 0, `FD_LINKS`,
    `FD_PENDING_HITS`, `FD_SCALAR_ALLOCS`, directory set/clear counts; the binary prints whether
    `free-direct` is compiled in.
+   - FD-B (`--cfg p597_fd`) P371 growth-scenario gate (`slow_find_segment_calls` > 0 in
+     `grow64`/`growmix`/`regrow`) is KEPT: FD-B still reaches `find_segment`. Evidence chain
+     (read from source): the FD-B special branch in `HeapCore::alloc`
+     (`crates/core/sefer-registry/src/registry/heap_core/alloc/hot.rs:262-290`) serves pending
+     hits and tcache pops but falls through to scalar `core.alloc_with_class(layout, Some(c))`
+     (hot.rs:289) → `alloc_small` (the `Some(class_idx)` arm of
+     `AllocCore::alloc_with_class`, `crates/core/sefer-alloc-core/src/alloc_core/alloc_core/mem/mem_impl.rs:246`)
+     → `alloc_small_via_discovery` (`alloc_core_small/alloc_core_small_impl.rs:125`) →
+     `find_segment_with_free` (`find_segment/class_cursor.rs:297`) → `B4_FIND_SEGMENT_CALLS`
+     increment (`find_segment/scan.rs:109`; the `hot.rs` line numbers in this block — 262-290,
+     289, 276-283 — are PROTOTYPE-TREE numbers: the prototype patch hunk over `hot.rs` is
+     `@@ -259,6 +259,35 @@`, so they do not match current `main`). The OOM rescue scan
+     (`alloc_core_small_impl.rs:176`, `find_segment_with_free_forced`) BYPASSES the counter:
+     `find_segment_with_free_forced` (`find_segment/scan.rs:179`) calls
+     `find_segment_with_free_impl` directly and never increments
+     `B4_FIND_SEGMENT_CALLS` — the only increment site is `find_segment/scan.rs:109`,
+     inside `find_segment_with_free` — so `B4_FIND_SEGMENT_CALLS` does not cover
+     OOM-rescue scans.
+     Growth workloads drain the pending entry and the tcache (`count == 0`, hot.rs:276-283) on
+     fresh fill/refill phases, so both `FD_PENDING_HITS + FD_SCALAR_ALLOCS > 0` (the other
+     active fd-b gate) and `slow_find_segment_calls > 0` are reachable; no gate change.
 3. **Time and RSS slot** (template `docs/perf/p583/p583_slot.yml`): seven scenarios (`grow64`, `grow1k`,
    `growmix`, `regrow`, `large`, `wild`, `phase`), seven ABBA rounds, arms `b` (production), `x`
    (production + `free-direct`), `b2` (A/A control), `mi`; seed 1, scale 1; corrected paired geometric
@@ -573,3 +594,29 @@ installed `#[global_allocator]`; the same `SeferAlloc` → thread heap → `Heap
 5. **Feature combinations.** Found: `carve-first` has no effect in an FD heap; `batch-api` needs the
    magazine fallback of alloc step 2. Options: allow all combinations (recommended), or reject them at
    compile time (complicates the weekly `cargo hack` powerset).
+
+
+## 10. Stage 0 result (appended 2026-12-17, task #478)
+
+Stage 0 (§6.1) ran and is a **NO-GO**: run `49925483675` (time/RSS, slot commit
+`d143fc3f47a7965b128d236cf4a3a591e71249ef`, carrier tag `archive/p627-p597-time-20261216`) and
+run `49935137347` (Callgrind, slot commit `3bd00639bc645909d8c0794a18dc12210f2b311b`, carrier tag
+`archive/p632-p597-cg-20261217`). The preregistered decision rule (§6.1 go rule; §7 item 5) fails: 0 of 7 scenarios has
+x/b upper bound < 1.00 and 6 of 7 have lower bound > 1.05; `no_go = True`,
+`candidate_for_production = False`, `opt_in_tradeoff = False` — there is no winning parameter
+worth a flag (RSS −7.4 % in `wild` and −6.8 % in `phase` with +67–73 % time there). Stage 1 (task
+#479) is NOT built; `free-direct` stays a documented rejected experiment. FD-B's alloc side in
+the prototype is always-scalar IN THE GROWTH SCENARIOS (`fd_pending_hits` = 0 of 16,777,216 in
+`grow64`, 0 of 1,048,576 in `grow1k`, 26 of 1,095,765 = 0.002 % in `regrow`; in `large` the
+pending path serves 583 of 1,147 alloc-side events = 50.8 %, so the restriction is real, not
+global), so the verdict applies to the measured configuration: Stage 1's `alloc_direct` (§3.5 steps 4–5)
+is the SAME scalar `alloc_small` with carve-with-refill, differing only by the byte-budgeted
+carve batch (`refill_n_for_class(block_size) − 1`, 64 KiB) and the bounded Large-probe, so the
+measured alloc-side loss (`a_alloc` ~511 Ir/call through `carve_block_with_refill`) would REMAIN
+in Stage 1 unless those two differences change it; the reopen conditions and the full evidence
+package (archives, manifest, digest, summary CSV) are in
+`docs/perf/P597_STAGE0_RESULTS.md` (+ `docs/perf/P597_STAGE0_RESULTS_summary.csv`,
+`docs/perf/p597/p597_stage0_digest.py`, `docs/perf/p597/results/`). The §7.2 correction above
+(`find_segment_with_free_forced` bypassing the `B4_FIND_SEGMENT_CALLS` increment) is taken
+from the prototype carrier tree `archive/p602-fd-stage0-20261216` with one added note — its
+`hot.rs` line numbers are prototype-tree numbers (see the note in §7.2); every number in this section is cited from the Stage 0 report, not re-derived here.

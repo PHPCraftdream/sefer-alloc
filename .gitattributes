@@ -10,3 +10,8 @@
 docs/perf/_raw_*.log -whitespace
 docs/evidence/*.csv text eol=lf
 docs/evidence/REGISTRY.md text eol=lf
+
+# P597 Stage 0 (task #478): measurement.patch is a verbatim archived prototype
+# patch (evidence, never merged, never applied in this tree); same raw-log
+# rationale as docs/perf/_raw_*.log above.
+docs/perf/p597/measurement.patch -whitespace

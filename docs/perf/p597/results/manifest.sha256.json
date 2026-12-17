@@ -1,0 +1,856 @@
+{
+ "callgrind_slot": {
+  "archive": {
+   "bytes": 24408,
+   "members": {
+    "SHA256SUMS.txt": {
+     "bytes": 10473,
+     "sha256": "47832b4023bb4caf86cde9589ed423469272f86ac655da14a2cec4c351f4e0fb"
+    },
+    "binaries.sha256": {
+     "bytes": 401,
+     "sha256": "ac4c7e21fb444f0ad16a560a6403afea07911a5350346a47466ad59ad3662a1b"
+    },
+    "build.txt": {
+     "bytes": 103,
+     "sha256": "5400bf1f7f1cbfcfd563bf9fc40d9d850d9f12d253992df7c6abf6bc44bc879c"
+    },
+    "callgrind.jsonl": {
+     "bytes": 67006,
+     "sha256": "bb5082efb446c803545ee5d58b5209b1f4605dd03bb6ca62dda48e9218bc0969"
+    },
+    "cargo.txt": {
+     "bytes": 37,
+     "sha256": "ebd7bb0145f6e359952d668b58f92ead8ac3544ae7f40bb44a417c951f6c4889"
+    },
+    "commit.txt": {
+     "bytes": 41,
+     "sha256": "284a9bce90b7c5a35f2ca3128e21f36e80de2917dd1ac061797d1a36697b0e4e"
+    },
+    "kernel.txt": {
+     "bytes": 106,
+     "sha256": "06f25083b05db3a69bcf2bc118f00a44bb06ffca2a63780e9d3720a7d5e9576a"
+    },
+    "oracle-raw.json": {
+     "bytes": 5087,
+     "sha256": "cc51f2faeae1c6358665e65619eb0f40713532421ad664828f200b506f281629"
+    },
+    "oracle.jsonl": {
+     "bytes": 5054,
+     "sha256": "60d1bd9080a2e0433dd34bc9cf40de3226a2e0c93911a04383e11885f57933da"
+    },
+    "order.txt": {
+     "bytes": 777,
+     "sha256": "52e6d4362e9e19ccaf6496ae1f7578026e9df01ca7ecd8c0fdc06a4f705ead3f"
+    },
+    "provenance.json": {
+     "bytes": 117,
+     "sha256": "4263745515239f3c4fd72344ecbe8ad15d782e635b10c5b2f2e39382e565999b"
+    },
+    "raw-grow64-mi-s0.125-cacheno.json": {
+     "bytes": 1942,
+     "sha256": "8bf321220f25631608ee9fd886bab805af0a6cce613b928d67be9021482bf055"
+    },
+    "raw-grow64-mi-s1-cacheno.json": {
+     "bytes": 1943,
+     "sha256": "a3aaf77e9d8edc8e981d0df02461fe7760abe22ec3fda456da57c47cf50d9b53"
+    },
+    "raw-grow64-sefer-fd-s0.125-cacheno.json": {
+     "bytes": 1947,
+     "sha256": "64d9836f371f16158887243cc0cb72ee1821c3cdfb2108c20b31c2f3d16ab0be"
+    },
+    "raw-grow64-sefer-fd-s1-cacheno.json": {
+     "bytes": 1951,
+     "sha256": "46e6f36b6164bc75273479f70c16b1472f14f86139190c4d01a2bb435ec2e5ff"
+    },
+    "raw-grow64-sefer-s0.125-cacheno.json": {
+     "bytes": 1945,
+     "sha256": "cdcb060cc0477e53534c41c5073a0907cc74eebbbe05223fc3e11dfced592515"
+    },
+    "raw-grow64-sefer-s1-cacheno.json": {
+     "bytes": 1948,
+     "sha256": "22cdef935809fd4e6ad645cf33997a1b3593dbf7ad5432bffa9cf9c5ee2c4ffd"
+    },
+    "raw-growmix-mi-s0.125-cacheno.json": {
+     "bytes": 1942,
+     "sha256": "7b3bab89d9e5ee50583e0efe706766a68247db86ce798ef808c7de969cf97857"
+    },
+    "raw-growmix-mi-s1-cacheno.json": {
+     "bytes": 1947,
+     "sha256": "b8d6d4f7cf68cb0cfcb7631a654e6fa17287ae88f4fccc9cf88f06a34c5b16ed"
+    },
+    "raw-growmix-sefer-fd-s0.125-cacheno.json": {
+     "bytes": 1945,
+     "sha256": "69ee707bf239f8dbb73933915e3d5d5eb14d6c268f845c74f10ea30fc0dd1850"
+    },
+    "raw-growmix-sefer-fd-s1-cacheno.json": {
+     "bytes": 1948,
+     "sha256": "8660d55cd3000c6b390d7c4c5a612718fa9e2f177ba136b230f1b0b1e9bb1f5f"
+    },
+    "raw-growmix-sefer-s0.125-cacheno.json": {
+     "bytes": 1945,
+     "sha256": "9c2498bd4f128e4f19dce451d8b10d17c3651967229f37a5cecb26f4109012a1"
+    },
+    "raw-growmix-sefer-s1-cacheno.json": {
+     "bytes": 1947,
+     "sha256": "3e0d975a519259e13861c1d2499902f273aef486a0da6c9a7aa7faa8a4a03f02"
+    },
+    "raw-large-mi-s0.125-cacheno.json": {
+     "bytes": 1940,
+     "sha256": "2751330fdb9a9f0a87f02581a80890344116643b16d287d0864570f0417fcd4a"
+    },
+    "raw-large-sefer-fd-s0.125-cacheno.json": {
+     "bytes": 1943,
+     "sha256": "832fbe4361c2af43608778c63714a4e12cddc3ce60c215b064817f59af28e7be"
+    },
+    "raw-large-sefer-s0.125-cacheno.json": {
+     "bytes": 1942,
+     "sha256": "d0190062d3cdfd9c25caa94075e3967a303758293323632f583e3045674015ce"
+    },
+    "raw-phase-mi-s0.125-cacheno.json": {
+     "bytes": 1937,
+     "sha256": "fe9f428feefc17cee64c8c6b84b68c08fe9538d1568249b6d682505b17ad10ff"
+    },
+    "raw-phase-mi-s0.125-cacheyes.json": {
+     "bytes": 1942,
+     "sha256": "453ec88fa2c2f9585708e1d80381aac6bd43607de7197985b5b964c2ba2b44de"
+    },
+    "raw-phase-sefer-fd-s0.125-cacheno.json": {
+     "bytes": 1942,
+     "sha256": "71a756fb88c0f94f37350074d9c5448d80b7273127876b05b948de36298c72f6"
+    },
+    "raw-phase-sefer-fd-s0.125-cacheyes.json": {
+     "bytes": 1947,
+     "sha256": "c1eee1eb4213b0ef6f685b47ed9b8413685919885fdd357cc19c5424c1b4d041"
+    },
+    "raw-phase-sefer-s0.125-cacheno.json": {
+     "bytes": 1940,
+     "sha256": "2dcd39cb87c9a777c7268039ffbd893cbae30cf6fa8ea003ab7d29919f3a7c3a"
+    },
+    "raw-phase-sefer-s0.125-cacheyes.json": {
+     "bytes": 1945,
+     "sha256": "f160b65e663b044ea5e7c25436dc66b7d63a6dec175e82fce112ac67dac229ba"
+    },
+    "raw-regrow-mi-s0.125-cacheno.json": {
+     "bytes": 1939,
+     "sha256": "01935edc5f6351a965142b0b001af70f3814fbb38283d88cf7ab07857ae90d4d"
+    },
+    "raw-regrow-sefer-fd-s0.125-cacheno.json": {
+     "bytes": 1942,
+     "sha256": "45857f78eed01a647bbf5ee3bc589a4e983b386700ff83f4e28174d9edd39ad0"
+    },
+    "raw-regrow-sefer-s0.125-cacheno.json": {
+     "bytes": 1940,
+     "sha256": "685e7be56ab4aa4b8e410e884408a5efd842e7e52cc28e33d876a0726c80b65c"
+    },
+    "raw-wild-mi-s0.125-cacheno.json": {
+     "bytes": 1935,
+     "sha256": "141facb55a8da9871221a09dda2a09392ee389789d0e7da1ca85e0a7e46ddb2b"
+    },
+    "raw-wild-mi-s0.125-cacheyes.json": {
+     "bytes": 1938,
+     "sha256": "604c3e7df858787adda72e318a4f5b2ea29ce5e79d32ff30cfafb19aac378fdd"
+    },
+    "raw-wild-sefer-fd-s0.125-cacheno.json": {
+     "bytes": 1938,
+     "sha256": "6fe6125503d1e0f796f45f1c06d1540af1310192e43e994cf1c04474ad71c9f2"
+    },
+    "raw-wild-sefer-fd-s0.125-cacheyes.json": {
+     "bytes": 1939,
+     "sha256": "57f6612e19f2a724dd6b3944550e0172ead9c62a18e635f4ccadd5de27a40280"
+    },
+    "raw-wild-sefer-s0.125-cacheno.json": {
+     "bytes": 1936,
+     "sha256": "49c92284e2c50a2617ece5ff8959cd24f32f6b802cd1520d27e3a0614c296650"
+    },
+    "raw-wild-sefer-s0.125-cacheyes.json": {
+     "bytes": 1939,
+     "sha256": "522ef386a1d9d200a34d0520f6ca0f396f96132656397e051a11809b0f251900"
+    },
+    "result.json": {
+     "bytes": 98608,
+     "sha256": "8849348f74dd30c116dd7c92c1df1cc2414b4d96724d2da30bda690b109dbb4f"
+    },
+    "rustc.txt": {
+     "bytes": 198,
+     "sha256": "fe42589528a60ccc76afa988855ba06100ffea2da4b0ca92661d100f42268b1d"
+    },
+    "tree.txt": {
+     "bytes": 41,
+     "sha256": "d5f1835816e64b910cea50dc2b63eba7836a789c122844fca639e23e80a152f6"
+    },
+    "valgrind.txt": {
+     "bytes": 16,
+     "sha256": "1addda0552a762aeb4f66ce400cabfbf1e6f144f8070c1e3abf0561c685b1767"
+    },
+    "vg-grow64-mi-s0.125-cacheno.log": {
+     "bytes": 463,
+     "sha256": "fd1c1da27fff3d6b9a370d34a21293248b1b6e771d90db1d3fd3bf3aa6b91ed0"
+    },
+    "vg-grow64-mi-s1-cacheno.log": {
+     "bytes": 462,
+     "sha256": "96602d0366721b605037ddb19563111e614b755dabd175a7f7ac9fd7fe27f238"
+    },
+    "vg-grow64-sefer-fd-s0.125-cacheno.log": {
+     "bytes": 475,
+     "sha256": "2bc18848eeab08fdaab586b07e05bcc177dc38d6a9c7a384e14efedcc2f55a0d"
+    },
+    "vg-grow64-sefer-fd-s1-cacheno.log": {
+     "bytes": 473,
+     "sha256": "a61f54f21050c2acf603f6ba918e871a32f1488ef99460bf3981e416af4a6a21"
+    },
+    "vg-grow64-sefer-s0.125-cacheno.log": {
+     "bytes": 469,
+     "sha256": "6b2219e61a38ba511660d439d06d644ce3105ecf78de5c100154282afdcb4cb6"
+    },
+    "vg-grow64-sefer-s1-cacheno.log": {
+     "bytes": 468,
+     "sha256": "25c9682719f02b4f8619844adb77569ba64a9197c2faa72f4f5703365299fb24"
+    },
+    "vg-growmix-mi-s0.125-cacheno.log": {
+     "bytes": 462,
+     "sha256": "30999608e2f77e5b538002cd01e95ad2488a70332d63f52622e84c69ad11942f"
+    },
+    "vg-growmix-mi-s1-cacheno.log": {
+     "bytes": 460,
+     "sha256": "fdf17d41c883c7db98095eac8f14b5a4f22c0d8b59d4c8f1005fda0f72506d5f"
+    },
+    "vg-growmix-sefer-fd-s0.125-cacheno.log": {
+     "bytes": 473,
+     "sha256": "91e56ef39c93ae35215fc3c62ba391f16e5f7a1541a20c480d7e9dfacd18ec44"
+    },
+    "vg-growmix-sefer-fd-s1-cacheno.log": {
+     "bytes": 472,
+     "sha256": "81f75c4da11226ea4a2e4f2fe70b72b8c78d9f0d87436ac4401e9dbdd37971a6"
+    },
+    "vg-growmix-sefer-s0.125-cacheno.log": {
+     "bytes": 468,
+     "sha256": "4bf7abe679f603aa710f3510866a88f16794a43a1d653fe7f9c8e5521965b959"
+    },
+    "vg-growmix-sefer-s1-cacheno.log": {
+     "bytes": 466,
+     "sha256": "e770b7c6547a2c834b1e2b2ecb5f6d160b57436d6b8d94896fc8fe4c910c9f02"
+    },
+    "vg-large-mi-s0.125-cacheno.log": {
+     "bytes": 458,
+     "sha256": "a4c4663b5ee0ae6e4fed96a08751564a54bd90971b4ff1286e6e3e5c507543b8"
+    },
+    "vg-large-sefer-fd-s0.125-cacheno.log": {
+     "bytes": 467,
+     "sha256": "ade9efeea0e012ee916849fcd0d890f9172667c9e0328bf932ac31812d3983d9"
+    },
+    "vg-large-sefer-s0.125-cacheno.log": {
+     "bytes": 464,
+     "sha256": "7c5be55a8bedb9fe05131bcabe2de252c6706524065421667588e83edaa4d695"
+    },
+    "vg-phase-mi-s0.125-cacheno.log": {
+     "bytes": 462,
+     "sha256": "7ebaeb7ec7a5247b85dc39fa985015cc17d6d2c7425b19f584988c9623104e87"
+    },
+    "vg-phase-mi-s0.125-cacheyes.log": {
+     "bytes": 1531,
+     "sha256": "55d5f1a8575979bba586e1aef7a2922a95021588ce72d61dceb747f0f30405a0"
+    },
+    "vg-phase-sefer-fd-s0.125-cacheno.log": {
+     "bytes": 474,
+     "sha256": "4a20a3c7ee777771924954e50ca00aa81af40432ce3d55e5b16eeb7ced7f0ce0"
+    },
+    "vg-phase-sefer-fd-s0.125-cacheyes.log": {
+     "bytes": 1566,
+     "sha256": "c2a1c19b9cf965fa6306f9fb42ee5b00c3244840aa73afed96cfc594693a65fc"
+    },
+    "vg-phase-sefer-s0.125-cacheno.log": {
+     "bytes": 468,
+     "sha256": "2476f7efb5dd5a7ca35cc047598c76cc9a6d4437002b7d8685bb8ab1de60c1bc"
+    },
+    "vg-phase-sefer-s0.125-cacheyes.log": {
+     "bytes": 1536,
+     "sha256": "941cea5ea5ed2ccbbf36c96d883cc816a9bf47bfa06adc14ac9f297f18315b14"
+    },
+    "vg-regrow-mi-s0.125-cacheno.log": {
+     "bytes": 461,
+     "sha256": "1d1f1604432c1a4541b57a62065292068f30f83c65ea242f2b0a6b97f9d5ef36"
+    },
+    "vg-regrow-sefer-fd-s0.125-cacheno.log": {
+     "bytes": 472,
+     "sha256": "6651220734e4830fa21dabfdcf0fd4ad4da0a2487839104843fba5c79d029f9e"
+    },
+    "vg-regrow-sefer-s0.125-cacheno.log": {
+     "bytes": 467,
+     "sha256": "b32cc8ab2f23308780104256f4cbad3c3518e365b53af56d4bf6777108590b1e"
+    },
+    "vg-wild-mi-s0.125-cacheno.log": {
+     "bytes": 459,
+     "sha256": "3977e794b5f335731c7c04a5fa1a130954f2d9f693da4a1187f45185948c6d5e"
+    },
+    "vg-wild-mi-s0.125-cacheyes.log": {
+     "bytes": 1475,
+     "sha256": "d061c0802ba5c52c6ba6c3fff7a1b4efee1c607fb41d0d2455a9cdf3f5f85e05"
+    },
+    "vg-wild-sefer-fd-s0.125-cacheno.log": {
+     "bytes": 468,
+     "sha256": "aa8f0955993ec28a42137e64d90e628639e5a6334e5a739de13f828f9b638ba0"
+    },
+    "vg-wild-sefer-fd-s0.125-cacheyes.log": {
+     "bytes": 1493,
+     "sha256": "27260b5b559cfb14ae0a638d6ba51879729da964ef1ac3409840d4823bb769ac"
+    },
+    "vg-wild-sefer-s0.125-cacheno.log": {
+     "bytes": 465,
+     "sha256": "895d891a304faf114eeaaed731af36d310f877bc34f09071914ec661a235b420"
+    },
+    "vg-wild-sefer-s0.125-cacheyes.log": {
+     "bytes": 1481,
+     "sha256": "7be8668688b539e2911a5d6b86c3953a53076cb9ca05807c8c0f76ab6cd37e7b"
+    }
+   },
+   "name": "p597-stage0-callgrind-49935137347.tar.gz",
+   "sha256": "ad8b528aee3240688de425d09b8d96eb662942ec81803fbedc6eca32365cfc13"
+  },
+  "carrier_tag": "archive/p632-p597-cg-20261217",
+  "host": "runnervmee2he",
+  "host_note": "NO separate host.txt file exists in the archived Callgrind-slot artifact; the hostname is read from kernel.txt (kernel.txt begins 'Linux runnervmee2he ...'), so the host identity rests on that record alone",
+  "kernel": "Linux runnervmee2he 7.0.0-1024-azure #25-Ubuntu SMP PREEMPT Wed Dec  2 14:21:04 UTC 2026 x86_64 GNU/Linux",
+  "raw_profile_listing_source": "SHA256SUMS.txt (callgrind-slot archive member), cross-checked against every profile before packaging",
+  "raw_profiles": {
+   "archive": {
+    "bytes": 1935360,
+    "members": {
+     "cg-grow64-mi-s0.125-cacheno.out.gz": {
+      "bytes": 54109,
+      "sha256": "7b12f28abd0ec94b6eaea015b76af592e4976f23f52c548b63ede0b394bde0e5"
+     },
+     "cg-grow64-mi-s1-cacheno.out.gz": {
+      "bytes": 53920,
+      "sha256": "2315130e139201b1970e3b9dfbdcab05e2b57375d1f9b6109f68d663dc2c7342"
+     },
+     "cg-grow64-sefer-fd-s0.125-cacheno.out.gz": {
+      "bytes": 56564,
+      "sha256": "8ae30d7bc83daa2c3afe903cd3bb16deeb7fbb0982beced4098d615bdb427335"
+     },
+     "cg-grow64-sefer-fd-s1-cacheno.out.gz": {
+      "bytes": 58465,
+      "sha256": "0d5786ccaf97a7aa7bfc0e16fb6368571c1cb3324e6a2a54a6fc9899fd1265a4"
+     },
+     "cg-grow64-sefer-s0.125-cacheno.out.gz": {
+      "bytes": 57073,
+      "sha256": "0fafcf422cc134d34ce89efe2c59e3258051ed6ca6834ba52994bb9e67f4e0d2"
+     },
+     "cg-grow64-sefer-s1-cacheno.out.gz": {
+      "bytes": 58440,
+      "sha256": "67012da154cdf52295dc1a0de3bc44ac58e7a11e7836c0d8775a12d2b0732f58"
+     },
+     "cg-growmix-mi-s0.125-cacheno.out.gz": {
+      "bytes": 54378,
+      "sha256": "d0787cd2731ba5a90c0460a16468f2c96d8bcbdd3c7190e7f29d8d22e90a4cf7"
+     },
+     "cg-growmix-mi-s1-cacheno.out.gz": {
+      "bytes": 54784,
+      "sha256": "bc2c4a231ae2c27a8e7f320420e6afe714e29ed51e85bb5b401c72c1abf9e0d5"
+     },
+     "cg-growmix-sefer-fd-s0.125-cacheno.out.gz": {
+      "bytes": 58645,
+      "sha256": "405c7b7b1be92456268e5cf141cfa9bb2fa8ee669e604bbe78263be8d8d9bd37"
+     },
+     "cg-growmix-sefer-fd-s1-cacheno.out.gz": {
+      "bytes": 60238,
+      "sha256": "06c0f21bf2986feae7b5fffed67a7a62e4323267e3491a37f4079f954fb46306"
+     },
+     "cg-growmix-sefer-s0.125-cacheno.out.gz": {
+      "bytes": 58470,
+      "sha256": "83034a5de89c521b02010362ed63a65a83b1d11c0b4b2da0b8365e436696958f"
+     },
+     "cg-growmix-sefer-s1-cacheno.out.gz": {
+      "bytes": 59680,
+      "sha256": "dd62eac8c40117a68dbd375f723799f913eea4f7b96c1763e20abfbc5687ddb6"
+     },
+     "cg-large-mi-s0.125-cacheno.out.gz": {
+      "bytes": 54745,
+      "sha256": "58938cdbb340568cc3cabef7398547a70b2280eba8a32c178e97e7b848e95edc"
+     },
+     "cg-large-sefer-fd-s0.125-cacheno.out.gz": {
+      "bytes": 62540,
+      "sha256": "58f10a1e860c83c1a3242d54d714d7afadbd58a0aa4dfe46bcb751bd9d881e10"
+     },
+     "cg-large-sefer-s0.125-cacheno.out.gz": {
+      "bytes": 60487,
+      "sha256": "c781fc33f10d54c2ba317c91ad17b102b3ad9ba0e09b1febe9e637264f0dd01e"
+     },
+     "cg-phase-mi-s0.125-cacheno.out.gz": {
+      "bytes": 57033,
+      "sha256": "c1b81557150e62c99d0b136a8dc7bca0c473e5a8ef8d830fdca254b1e3b7f68b"
+     },
+     "cg-phase-mi-s0.125-cacheyes.out.gz": {
+      "bytes": 80984,
+      "sha256": "d876376a21ddc8054e1aa9957164a3b445f4646a270d8350e45d55f4e115d894"
+     },
+     "cg-phase-sefer-fd-s0.125-cacheno.out.gz": {
+      "bytes": 60696,
+      "sha256": "6d09e74ff8e896e960322d8630a2a2e23ef90e06ba3cca183a370552f42f044b"
+     },
+     "cg-phase-sefer-fd-s0.125-cacheyes.out.gz": {
+      "bytes": 82670,
+      "sha256": "476ebf7d36bfcddaf39a2285dcd2a48a57ed1e45b8807bc02c63a246952274ba"
+     },
+     "cg-phase-sefer-s0.125-cacheno.out.gz": {
+      "bytes": 60774,
+      "sha256": "7a386f04d1f627ddcc58edc921bd0f1100344a26c3b98645dd6562184bbedeab"
+     },
+     "cg-phase-sefer-s0.125-cacheyes.out.gz": {
+      "bytes": 85717,
+      "sha256": "98859369bb356a8e85ce5f9288720fe7dfe573722cfd1ad3ad4b8c3b92e55ee6"
+     },
+     "cg-regrow-mi-s0.125-cacheno.out.gz": {
+      "bytes": 54218,
+      "sha256": "06eacb25f2011fa1ef864e855fc580cf67b22290862cff7067fb054f7bfa583f"
+     },
+     "cg-regrow-sefer-fd-s0.125-cacheno.out.gz": {
+      "bytes": 59474,
+      "sha256": "e5099966fc5e16b414a361432e4eefbbdb6adb90edc50fe677573dca0a759bfd"
+     },
+     "cg-regrow-sefer-s0.125-cacheno.out.gz": {
+      "bytes": 59989,
+      "sha256": "1f67a4e63f85977a6ad23601ff7a80ec2d1a8c1ab395fe1af36b54ad0ae09821"
+     },
+     "cg-wild-mi-s0.125-cacheno.out.gz": {
+      "bytes": 56220,
+      "sha256": "bc4619d16ee5c7cf1fa239cba32ffd49cde8da92279460bcb4e6cf8909fffcdb"
+     },
+     "cg-wild-mi-s0.125-cacheyes.out.gz": {
+      "bytes": 78528,
+      "sha256": "0254875d05b68982ba5963dad5745fd235bda4aeb9dcd6b95350c018b28f0620"
+     },
+     "cg-wild-sefer-fd-s0.125-cacheno.out.gz": {
+      "bytes": 64552,
+      "sha256": "d35b85c21b8ab5e44f38ccb90f8d4feb0c6ce4d9f2adfd0c38a0005a2325accb"
+     },
+     "cg-wild-sefer-fd-s0.125-cacheyes.out.gz": {
+      "bytes": 89060,
+      "sha256": "aa346220bf8e63f5c95be71708d4730511ab724505d5391f9af2f710fa9caf81"
+     },
+     "cg-wild-sefer-s0.125-cacheno.out.gz": {
+      "bytes": 63840,
+      "sha256": "025906ff1f839fa1e301ef950a5b795b50e56ac61817e96bf45650e775e01011"
+     },
+     "cg-wild-sefer-s0.125-cacheyes.out.gz": {
+      "bytes": 89479,
+      "sha256": "ff721ef982d4b8f421d2b2bb67860cdff927dd44ded1a4b56ec4b5c3017707ec"
+     }
+    },
+    "name": "p597-stage0-callgrind-profiles-49935137347.tar",
+    "sha256": "919850abda243ca01de3b2cbfed49c3eaa25e22c8d562597b1fbac8d3d5e0d89"
+   },
+   "note": "the 30 raw Callgrind .out.gz profiles (1,905,772 bytes total), committed verbatim as one UNCOMPRESSED tar (members are already gzip-compressed; 1,935,360 bytes < 2,097,152). CI artifacts are temporary, so the profiles live in-repo. summary_ir is parsed from each profile's 'summary:' line by the digest and cross-checked against the callgrind.jsonl total_ir of the same scenario/arm/scale cell (30/30 match). Also listed in the callgrind slot archive member SHA256SUMS.txt.",
+   "profiles": {
+    "cg-grow64-mi-s0.125-cacheno.out.gz": {
+     "bytes": 54109,
+     "sha256": "7b12f28abd0ec94b6eaea015b76af592e4976f23f52c548b63ede0b394bde0e5",
+     "summary_ir": 461397544
+    },
+    "cg-grow64-mi-s1-cacheno.out.gz": {
+     "bytes": 53920,
+     "sha256": "2315130e139201b1970e3b9dfbdcab05e2b57375d1f9b6109f68d663dc2c7342",
+     "summary_ir": 3688710725
+    },
+    "cg-grow64-sefer-fd-s0.125-cacheno.out.gz": {
+     "bytes": 56564,
+     "sha256": "8ae30d7bc83daa2c3afe903cd3bb16deeb7fbb0982beced4098d615bdb427335",
+     "summary_ir": 1510265958
+    },
+    "cg-grow64-sefer-fd-s1-cacheno.out.gz": {
+     "bytes": 58465,
+     "sha256": "0d5786ccaf97a7aa7bfc0e16fb6368571c1cb3324e6a2a54a6fc9899fd1265a4",
+     "summary_ir": 12075075228
+    },
+    "cg-grow64-sefer-s0.125-cacheno.out.gz": {
+     "bytes": 57073,
+     "sha256": "0fafcf422cc134d34ce89efe2c59e3258051ed6ca6834ba52994bb9e67f4e0d2",
+     "summary_ir": 518299564
+    },
+    "cg-grow64-sefer-s1-cacheno.out.gz": {
+     "bytes": 58440,
+     "sha256": "67012da154cdf52295dc1a0de3bc44ac58e7a11e7836c0d8775a12d2b0732f58",
+     "summary_ir": 4137630880
+    },
+    "cg-growmix-mi-s0.125-cacheno.out.gz": {
+     "bytes": 54378,
+     "sha256": "d0787cd2731ba5a90c0460a16468f2c96d8bcbdd3c7190e7f29d8d22e90a4cf7",
+     "summary_ir": 88620084
+    },
+    "cg-growmix-mi-s1-cacheno.out.gz": {
+     "bytes": 54784,
+     "sha256": "bc2c4a231ae2c27a8e7f320420e6afe714e29ed51e85bb5b401c72c1abf9e0d5",
+     "summary_ir": 705163186
+    },
+    "cg-growmix-sefer-fd-s0.125-cacheno.out.gz": {
+     "bytes": 58645,
+     "sha256": "405c7b7b1be92456268e5cf141cfa9bb2fa8ee669e604bbe78263be8d8d9bd37",
+     "summary_ir": 161925431
+    },
+    "cg-growmix-sefer-fd-s1-cacheno.out.gz": {
+     "bytes": 60238,
+     "sha256": "06c0f21bf2986feae7b5fffed67a7a62e4323267e3491a37f4079f954fb46306",
+     "summary_ir": 1322869556
+    },
+    "cg-growmix-sefer-s0.125-cacheno.out.gz": {
+     "bytes": 58470,
+     "sha256": "83034a5de89c521b02010362ed63a65a83b1d11c0b4b2da0b8365e436696958f",
+     "summary_ir": 87465983
+    },
+    "cg-growmix-sefer-s1-cacheno.out.gz": {
+     "bytes": 59680,
+     "sha256": "dd62eac8c40117a68dbd375f723799f913eea4f7b96c1763e20abfbc5687ddb6",
+     "summary_ir": 722782047
+    },
+    "cg-large-mi-s0.125-cacheno.out.gz": {
+     "bytes": 54745,
+     "sha256": "58938cdbb340568cc3cabef7398547a70b2280eba8a32c178e97e7b848e95edc",
+     "summary_ir": 2671397
+    },
+    "cg-large-sefer-fd-s0.125-cacheno.out.gz": {
+     "bytes": 62540,
+     "sha256": "58f10a1e860c83c1a3242d54d714d7afadbd58a0aa4dfe46bcb751bd9d881e10",
+     "summary_ir": 2261480
+    },
+    "cg-large-sefer-s0.125-cacheno.out.gz": {
+     "bytes": 60487,
+     "sha256": "c781fc33f10d54c2ba317c91ad17b102b3ad9ba0e09b1febe9e637264f0dd01e",
+     "summary_ir": 1888122
+    },
+    "cg-phase-mi-s0.125-cacheno.out.gz": {
+     "bytes": 57033,
+     "sha256": "c1b81557150e62c99d0b136a8dc7bca0c473e5a8ef8d830fdca254b1e3b7f68b",
+     "summary_ir": 870500904
+    },
+    "cg-phase-mi-s0.125-cacheyes.out.gz": {
+     "bytes": 80984,
+     "sha256": "d876376a21ddc8054e1aa9957164a3b445f4646a270d8350e45d55f4e115d894",
+     "summary_ir": 870510322
+    },
+    "cg-phase-sefer-fd-s0.125-cacheno.out.gz": {
+     "bytes": 60696,
+     "sha256": "6d09e74ff8e896e960322d8630a2a2e23ef90e06ba3cca183a370552f42f044b",
+     "summary_ir": 1645483046
+    },
+    "cg-phase-sefer-fd-s0.125-cacheyes.out.gz": {
+     "bytes": 82670,
+     "sha256": "476ebf7d36bfcddaf39a2285dcd2a48a57ed1e45b8807bc02c63a246952274ba",
+     "summary_ir": 1645481491
+    },
+    "cg-phase-sefer-s0.125-cacheno.out.gz": {
+     "bytes": 60774,
+     "sha256": "7a386f04d1f627ddcc58edc921bd0f1100344a26c3b98645dd6562184bbedeab",
+     "summary_ir": 868997077
+    },
+    "cg-phase-sefer-s0.125-cacheyes.out.gz": {
+     "bytes": 85717,
+     "sha256": "98859369bb356a8e85ce5f9288720fe7dfe573722cfd1ad3ad4b8c3b92e55ee6",
+     "summary_ir": 868998878
+    },
+    "cg-regrow-mi-s0.125-cacheno.out.gz": {
+     "bytes": 54218,
+     "sha256": "06eacb25f2011fa1ef864e855fc580cf67b22290862cff7067fb054f7bfa583f",
+     "summary_ir": 59576198
+    },
+    "cg-regrow-sefer-fd-s0.125-cacheno.out.gz": {
+     "bytes": 59474,
+     "sha256": "e5099966fc5e16b414a361432e4eefbbdb6adb90edc50fe677573dca0a759bfd",
+     "summary_ir": 104893398
+    },
+    "cg-regrow-sefer-s0.125-cacheno.out.gz": {
+     "bytes": 59989,
+     "sha256": "1f67a4e63f85977a6ad23601ff7a80ec2d1a8c1ab395fe1af36b54ad0ae09821",
+     "summary_ir": 50275168
+    },
+    "cg-wild-mi-s0.125-cacheno.out.gz": {
+     "bytes": 56220,
+     "sha256": "bc4619d16ee5c7cf1fa239cba32ffd49cde8da92279460bcb4e6cf8909fffcdb",
+     "summary_ir": 34099214
+    },
+    "cg-wild-mi-s0.125-cacheyes.out.gz": {
+     "bytes": 78528,
+     "sha256": "0254875d05b68982ba5963dad5745fd235bda4aeb9dcd6b95350c018b28f0620",
+     "summary_ir": 34099330
+    },
+    "cg-wild-sefer-fd-s0.125-cacheno.out.gz": {
+     "bytes": 64552,
+     "sha256": "d35b85c21b8ab5e44f38ccb90f8d4feb0c6ce4d9f2adfd0c38a0005a2325accb",
+     "summary_ir": 64198776
+    },
+    "cg-wild-sefer-fd-s0.125-cacheyes.out.gz": {
+     "bytes": 89060,
+     "sha256": "aa346220bf8e63f5c95be71708d4730511ab724505d5391f9af2f710fa9caf81",
+     "summary_ir": 64198850
+    },
+    "cg-wild-sefer-s0.125-cacheno.out.gz": {
+     "bytes": 63840,
+     "sha256": "025906ff1f839fa1e301ef950a5b795b50e56ac61817e96bf45650e775e01011",
+     "summary_ir": 35158676
+    },
+    "cg-wild-sefer-s0.125-cacheyes.out.gz": {
+     "bytes": 89479,
+     "sha256": "ff721ef982d4b8f421d2b2bb67860cdff927dd44ded1a4b56ec4b5c3017707ec",
+     "summary_ir": 35160352
+    }
+   }
+  },
+  "run": "49935137347",
+  "runner_label": "ubuntu-latest",
+  "slot_commit": "3bd00639bc645909d8c0794a18dc12210f2b311b",
+  "slot_tree_from_tree_txt": "d60fd1173c820a754af9d0314a9c332362d7e6c4",
+  "source_commit": "6c0bd8cff7cf9d1f3d824ec319982584aead3fdd",
+  "source_tree": "5dc2022ccb341de633519adb2ec7fbb7d6dd825e",
+  "source_tree_note": "prototype tree: git rev-parse 6c0bd8cff...^{tree}; the slot commit 3bd00639b adds only the workflow carrier and has tree d60fd1173c820a754af9d0314a9c332362d7e6c4 (archived tree.txt)",
+  "valgrind": "valgrind-3.26.0"
+ },
+ "cargo_lock_sha256": "d597de5f6af6a93a327f9b7b1ff633fcf2ca409684a1ae94872fd8511ea673f4",
+ "date": "2026-12-17",
+ "digest_sha256": "95c9f0ecdde1820bc1f224609833c50631ef979ff8ca1420c2921dfb0354402a",
+ "first_attempts": [
+  {
+   "carrier_tag": "archive/p608-p597-time-20261216",
+   "outcome": "failed: activation-oracle step rejected by the old P371 magazine-cursor gate ('0 magazine cursor events'); FD-B bypasses the magazine by construction. raw.jsonl archived separately as the replica archive, used only as a replicate-without-oracle replica, never mixed with the main run",
+   "run": "49821425769",
+   "slot": "time-rss",
+   "slot_commit": "9a8febaba210c8a2cbc975e7f58f6e3b5d1556ec"
+  },
+  {
+   "carrier_tag": "archive/p609-p597-cg-20261216",
+   "outcome": "failed: callgrind_annotate --threshold=0 prints no functions",
+   "run": "49821497691",
+   "slot": "callgrind",
+   "slot_commit": "017b53937b22edacf6c4ab0c1e5dd0d05f1b592c"
+  },
+  {
+   "carrier_tag": "archive/p624-p597-time-20261216",
+   "outcome": "failed: helper expected exactly one JSON line, the diagnostic build prints 23 RESULT lines plus the JSON",
+   "run": "49912589550",
+   "slot": "time-rss",
+   "slot_commit": "9679088429e490b627468391132ec0b12d705461"
+  },
+  {
+   "carrier_tag": "archive/p625-p597-cg-20261216",
+   "outcome": "failed: magazine anchors required for the FD arm, which has no magazine",
+   "run": "49912684682",
+   "slot": "callgrind",
+   "slot_commit": "16bd74041bcdf7c4eee68d6c2d6a7632216c1f68"
+  },
+  {
+   "carrier_tag": "archive/p628-p597-cg-20261216",
+   "outcome": "failed: cache-sim profile with omitted trailing zeros (parser fix landed as 6c0bd8cff)",
+   "run": "49925549959",
+   "slot": "callgrind",
+   "slot_commit": "76ce10d6e8cf022dce8c1aac7cbea7be12876c42"
+  },
+  {
+   "note": "Timed-arm build error E0061 (arity of the fallback append) was found before any run and fixed in prototype commit 460a994c2; no run id exists for it."
+  }
+ ],
+ "measurement_patch": {
+  "base_commit": "396892b428e8aba44d69af8f4e5a751b503b59e2",
+  "base_note": "merge of PR 569 (2026-12-16); the patch applies on this base and was carried forward by the prototype commits",
+  "path": "docs/perf/p597/measurement.patch",
+  "sha256": "72f2b17f3dd6dffaa84fdd970d8aae97c209ff472ec8f091cc0b565908b1ac33",
+  "tag_head": "6c0bd8cff7cf9d1f3d824ec319982584aead3fdd",
+  "transferred_from_tag": "archive/p602-fd-stage0-20261216"
+ },
+ "package": "P597 Stage 0 free-direct measurement evidence package (task #478)",
+ "package_files": {
+  "report": {
+   "path": "docs/perf/P597_STAGE0_RESULTS.md",
+   "sha256": "98c0cb67c58dea2356cf1c269e5af444f2d9bb12936600d00b2c5db5ee06e601"
+  },
+  "summary_csv": {
+   "path": "docs/perf/P597_STAGE0_RESULTS_summary.csv",
+   "sha256": "562e4ecb58185480a6824c1405c68f7674be63011cae510d8a6bf707bbf8b922"
+  }
+ },
+ "prototype_files": {
+  "p597_cachesim_fixture.out": {
+   "path": "docs/perf/p597/p597_cachesim_fixture.out",
+   "sha256": "4fb0b0359d8040ddd97e6d4d933429c93521542dc4fcc7032e60f612d644fbff",
+   "tag": "archive/p602-fd-stage0-20261216"
+  },
+  "p597_callgrind_slot.yml": {
+   "path": "docs/perf/p597/p597_callgrind_slot.yml",
+   "sha256": "b04f1aacf5851a2cbd2d5133f62bdee019ec57793118e308e1e8aa54041ce0c7",
+   "tag": "archive/p602-fd-stage0-20261216"
+  },
+  "p597_oracle_fixture.json": {
+   "path": "docs/perf/p597/p597_oracle_fixture.json",
+   "sha256": "2a029a42bcadacf6ddcaacee3f2136644cfb2e4ed7627c6cd590b253e4977b19",
+   "tag": "archive/p602-fd-stage0-20261216"
+  },
+  "p597_results_digest.py": {
+   "path": "docs/perf/p597/p597_results_digest.py",
+   "sha256": "32e41e53b5815a08740ba85f301cd86a9f5c653955e80251af7e85a16c3783e9",
+   "tag": "archive/p602-fd-stage0-20261216"
+  },
+  "p597_shell_emul.py": {
+   "path": "docs/perf/p597/p597_shell_emul.py",
+   "sha256": "15a390b6e012dd4e92ee31c8fb695be48c6ad7efb8135f91731e2e14b28cb003",
+   "tag": "archive/p602-fd-stage0-20261216"
+  },
+  "p597_slot_tools.py": {
+   "path": "docs/perf/p597/p597_slot_tools.py",
+   "sha256": "0246a8d54b77931947f27c1f84ca87e8c56eccdaf318aeeff5a0eae0cabac92e",
+   "tag": "archive/p602-fd-stage0-20261216"
+  },
+  "p597_time_rss_slot.yml": {
+   "path": "docs/perf/p597/p597_time_rss_slot.yml",
+   "sha256": "d1d94f8aacf3c00f7e65e25408d710f5d1bc61e2f056ceec9394324f72018a18",
+   "tag": "archive/p602-fd-stage0-20261216"
+  }
+ },
+ "replica_slot": {
+  "archive": {
+   "bytes": 43368,
+   "members": {
+    "binaries.sha256": {
+     "bytes": 683,
+     "sha256": "ea79d3e7be608dc8c852ac7042e7233cc423319a6b45a7bb40390f1ae569d9bf"
+    },
+    "cargo.txt": {
+     "bytes": 37,
+     "sha256": "ebd7bb0145f6e359952d668b58f92ead8ac3544ae7f40bb44a417c951f6c4889"
+    },
+    "commit.txt": {
+     "bytes": 41,
+     "sha256": "3c539ac62729c43c5bef6a3c3634d4873c15f100fd734052606b2c9d899783f7"
+    },
+    "host.txt": {
+     "bytes": 14,
+     "sha256": "212dce0ab1e489e32da1358508625f098117f5a16ba4afeb6750cda073a9e507"
+    },
+    "kernel.txt": {
+     "bytes": 106,
+     "sha256": "92968561000466b49b2d30186114058005f3e1c44f768e04aa1af78e694331ad"
+    },
+    "oracle-build.txt": {
+     "bytes": 84,
+     "sha256": "c54cfefb931079f88b0de9a42bf9c3fffd8fa0aab152a1051d7d660ec0d7d2a3"
+    },
+    "oracle-sample.json": {
+     "bytes": 0,
+     "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "oracle.jsonl": {
+     "bytes": 0,
+     "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "order.txt": {
+     "bytes": 12306,
+     "sha256": "46d72cd0e8103f50921b31d46a3615f6f8edcd64d8ee0eb392465b8704acda13"
+    },
+    "provenance.json": {
+     "bytes": 117,
+     "sha256": "cd1c3af8ecacefb90aa721710814845bda5929260b61ac2391848fc645a1b9f7"
+    },
+    "raw.jsonl": {
+     "bytes": 1552707,
+     "sha256": "9b113f9c0da8db91dd4decddb61ea3fe9f3fc52dbcd7e61e0d4b7ee8f5e28096"
+    },
+    "rustc.txt": {
+     "bytes": 198,
+     "sha256": "fe42589528a60ccc76afa988855ba06100ffea2da4b0ca92661d100f42268b1d"
+    },
+    "sample.json": {
+     "bytes": 1938,
+     "sha256": "85ea53cb0bd4b07e84349761911487961116953077e0d708b531d992d94c9dae"
+    },
+    "tree.txt": {
+     "bytes": 41,
+     "sha256": "dd16e06f3805766070a129b7ef7c7f4bcd6fdacdfdace4ba8899fe7e7ff80718"
+    }
+   },
+   "name": "p597-stage0-replica-time-49821425769.tar.gz",
+   "sha256": "ddf4537a812973727620a9efa90931d1e1e4cb5713a85769b6203d9a39897c9c"
+  },
+  "carrier_tag": "archive/p608-p597-time-20261216",
+  "host": "runnervm5g69j",
+  "host_note": "first time-slot attempt; the archived host.txt/kernel.txt are byte-identical (sha256-verified by the digest) to the main run's host.txt/kernel.txt, so the HOSTNAME is the same runnervm5g69j; the identity of the physical VM is NOT established - neither equality with nor difference from the main run's machine is proven (identical hostname does not prove the same machine, P590 precedent); earlier prototype revision",
+  "kernel": "Linux runnervm5g69j 7.0.0-1020-azure #21-Ubuntu SMP PREEMPT Tue Oct 27 22:34:38 UTC 2026 x86_64 GNU/Linux",
+  "note": "replicate WITHOUT activation oracle (oracle step failed on the old P371 magazine-cursor gate); NEVER combined with the main run",
+  "run": "49821425769",
+  "slot_commit": "9a8febaba210c8a2cbc975e7f58f6e3b5d1556ec"
+ },
+ "time_slot": {
+  "archive": {
+   "bytes": 52816,
+   "members": {
+    "binaries.sha256": {
+     "bytes": 683,
+     "sha256": "8970ea50b33a1c121b4589d480360088f464eaf30a3a509d2730b923b5a30be2"
+    },
+    "cargo.txt": {
+     "bytes": 37,
+     "sha256": "ebd7bb0145f6e359952d668b58f92ead8ac3544ae7f40bb44a417c951f6c4889"
+    },
+    "commit.txt": {
+     "bytes": 41,
+     "sha256": "930baddc13c027782c2fd7622f105283baf1e27b88db05600c92c5e41366336f"
+    },
+    "host.txt": {
+     "bytes": 14,
+     "sha256": "212dce0ab1e489e32da1358508625f098117f5a16ba4afeb6750cda073a9e507"
+    },
+    "kernel.txt": {
+     "bytes": 106,
+     "sha256": "92968561000466b49b2d30186114058005f3e1c44f768e04aa1af78e694331ad"
+    },
+    "oracle-build.txt": {
+     "bytes": 84,
+     "sha256": "c54cfefb931079f88b0de9a42bf9c3fffd8fa0aab152a1051d7d660ec0d7d2a3"
+    },
+    "oracle-sample.json": {
+     "bytes": 5073,
+     "sha256": "0d8665263d3e5cac0f1db1f05920fbf2cd53602b0bb759e66abed7558102ecb5"
+    },
+    "oracle.jsonl": {
+     "bytes": 10933,
+     "sha256": "1e51f498ebda4ccd6fc873d9a4c6e22df49a6958153aafe165e07271ed210972"
+    },
+    "order.txt": {
+     "bytes": 12306,
+     "sha256": "46d72cd0e8103f50921b31d46a3615f6f8edcd64d8ee0eb392465b8704acda13"
+    },
+    "provenance.json": {
+     "bytes": 117,
+     "sha256": "15ee03e0555a649421b1db04d653507542c15ca35e9feab80a748c798d65a7d6"
+    },
+    "raw.jsonl": {
+     "bytes": 1552748,
+     "sha256": "42d308ead2a0daa9972e72577e5dd4ed04b70c8777b5c14bece7b242acafd24e"
+    },
+    "result.json": {
+     "bytes": 31991,
+     "sha256": "4657ab71729604597eede601b234222365f20c43c96cd271d66436039b6b157a"
+    },
+    "rustc.txt": {
+     "bytes": 198,
+     "sha256": "fe42589528a60ccc76afa988855ba06100ffea2da4b0ca92661d100f42268b1d"
+    },
+    "sample.json": {
+     "bytes": 1938,
+     "sha256": "3453467612e3743638401809e97b6fb7188292c5879c1d4fc3d27bc4acfd4ad7"
+    },
+    "tree.txt": {
+     "bytes": 41,
+     "sha256": "e7110062a05acf9e6d15d151350ccde13f322396886d2e7aceeb463b178f1e91"
+    }
+   },
+   "name": "p597-stage0-time-49925483675.tar.gz",
+   "sha256": "d169f2c61b1b7e87a0a511cec75a3b50a48ef88d450ca4903f821cc2a1b80f71"
+  },
+  "carrier_tag": "archive/p627-p597-time-20261216",
+  "host": "runnervm5g69j",
+  "kernel": "Linux runnervm5g69j 7.0.0-1020-azure #21-Ubuntu SMP PREEMPT Tue Oct 27 22:34:38 UTC 2026 x86_64 GNU/Linux",
+  "run": "49925483675",
+  "runner_label": "ubuntu-latest",
+  "slot_commit": "d143fc3f47a7965b128d236cf4a3a591e71249ef",
+  "slot_tree_from_tree_txt": "087f2e4afa60360b367cbc4b7b337a614822f78e",
+  "source_commit": "e013290369d0eaf9cc4fe1a56c3d97fa0ac69d0d",
+  "source_tree": "155817e11ee4074a9fdc7924017eadebc08e4e5c",
+  "source_tree_note": "prototype tree: git rev-parse e013290369d0...^{tree} (the measured prototype revision); the slot commit d143fc3f4 adds only the workflow carrier and has tree 087f2e4afa60360b367cbc4b7b337a614822f78e (archived tree.txt)"
+ }
+}

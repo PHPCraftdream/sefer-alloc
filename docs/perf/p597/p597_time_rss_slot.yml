@@ -1,0 +1,104 @@
+name: p597-time-rss-slot-template
+
+# Manual measurement template only. Not active CI; copy to a disposable branch
+# for workflow_dispatch, apply measurement.patch first, then discard that branch.
+# Requires Linux, Rust stable, the repository's declared feature graph and judge.
+# No inline Python/heredocs: normalization and oracle validation are done by
+# docs/perf/p597/p597_slot_tools.py subcommands. cfg selection happens strictly
+# through RUSTFLAGS; every timed arm and the diagnostic oracles are prebuilt in
+# their own target directory BEFORE the timed step, so no build ever runs inside
+# or after the timed loop.
+on:
+  workflow_dispatch:
+    inputs:
+      runner:
+        description: Linux runner label (recorded measurement host)
+        required: true
+        default: ubuntu-latest
+        type: string
+permissions:
+  contents: read
+jobs:
+  p597-time-rss:
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Provenance
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -z "$(git status --porcelain)" || { echo 'dirty checkout' >&2; exit 2; }
+          if env | cut -d= -f1 | grep -qE '^(WJ_|G1_)'; then exit 2; fi
+          out=target/p597-time-rss; mkdir -p "$out"
+          git rev-parse HEAD > "$out/commit.txt"; git rev-parse 'HEAD^{tree}' > "$out/tree.txt"
+          rustc -Vv > "$out/rustc.txt"; cargo -V > "$out/cargo.txt"
+          hostname > "$out/host.txt"; uname -a > "$out/kernel.txt"
+          python -B -I docs/perf/p597/p597_slot_tools.py provenance --dir "$out"
+      - name: Build each timed arm in its own target directory
+        shell: bash
+        run: |
+          set -euo pipefail
+          out=target/p597-time-rss; mkdir -p "$out"
+          base='--check-cfg=cfg(p597_fd) --check-cfg=cfg(p597_fd_mag)'
+          # Every arm, including both diagnostic oracles, is prebuilt here with its
+          # own isolated target directory and its cfg passed through RUSTFLAGS only.
+          # Nothing is ever built again once the timed step below has started.
+          RUSTFLAGS="$base" cargo build --release --target-dir target/p597-build-b --example g1_wild_judge --features production
+          RUSTFLAGS="$base --cfg p597_fd" cargo build --release --target-dir target/p597-build-x --example g1_wild_judge --features production
+          RUSTFLAGS="$base --cfg p597_fd_mag" cargo build --release --target-dir target/p597-build-xa --example g1_wild_judge --features production
+          RUSTFLAGS="$base" cargo build --release --target-dir target/p597-build-b2 --example g1_wild_judge --features production
+          RUSTFLAGS="$base" cargo build --release --target-dir target/p597-build-mi --example g1_wild_judge --features production
+          RUSTFLAGS="$base --cfg p597_fd" cargo build --release --target-dir target/p597-build-oracle-x --example g1_wild_judge --features 'production internals bench-internals'
+          RUSTFLAGS="$base --cfg p597_fd_mag" cargo build --release --target-dir target/p597-build-oracle-xa --example g1_wild_judge --features 'production internals bench-internals'
+          for arm in b x xa b2 mi; do cp "target/p597-build-$arm/release/examples/g1_wild_judge" "$out/judge-$arm"; done
+          cp target/p597-build-oracle-x/release/examples/g1_wild_judge "$out/judge-oracle-x"
+          cp target/p597-build-oracle-xa/release/examples/g1_wild_judge "$out/judge-oracle-xa"
+          sha256sum "$out"/judge-* > "$out/binaries.sha256"
+          echo 'Oracle diagnostics are untimed; only these separate builds have counters/internals.' > "$out/oracle-build.txt"
+      - name: Timed ABBA samples
+        shell: bash
+        env:
+          RUSTFLAGS: --check-cfg=cfg(p597_fd) --check-cfg=cfg(p597_fd_mag)
+        run: |
+          set -euo pipefail
+          out=target/p597-time-rss; : > "$out/raw.jsonl"; : > "$out/order.txt"; : > "$out/oracle.jsonl"
+          tools=docs/perf/p597/p597_slot_tools.py
+          scenarios=(grow64 grow1k growmix regrow large wild phase)
+          for scenario in "${scenarios[@]}"; do
+            for round in 0 1 2 3 4 5 6; do
+              comps=(x xa b2 mi); (( round % 2 )) && comps=(mi b2 xa x)
+              for comp in "${comps[@]}"; do
+                arms=(b "$comp" "$comp" b)
+                for pos in 1 2 3 4; do
+                  arm=${arms[$((pos-1))]}; raw="$out/sample.json"
+                  arm_arg=sefer; [[ "$arm" == mi ]] && arm_arg=mi
+                  env -i PATH="$PATH" HOME="$HOME" "$out/judge-$arm" "$scenario" "$arm_arg" 1 1 > "$raw"
+                  python -B -I "$tools" sample --raw "$raw" --scenario "$scenario" --round "$round" --comparator "$comp" --position "$pos" --arm "$arm" >> "$out/raw.jsonl"
+                  printf '%s\t%s\t%s\t%s\t%s\n' "$scenario" "$round" "$comp" "$pos" "$arm" >> "$out/order.txt"
+                done
+              done
+            done
+          done
+          # Untimed diagnostic executions only; both oracle binaries were prebuilt above.
+          # The bench-internals diagnostic build prints `RESULT ident=value` lines
+          # followed by the JSON record as the last line (real captured shape); the
+          # helper's oracle subcommand accepts exactly that diagnostic output (the
+          # timed sample path keeps the strict single-JSON-line reader).
+          for scenario in "${scenarios[@]}"; do
+            for arm in x xa; do
+              env -i PATH="$PATH" HOME="$HOME" "$out/judge-oracle-$arm" "$scenario" sefer 1 1 > "$out/oracle-sample.json"
+              python -B -I "$tools" oracle --raw "$out/oracle-sample.json" --scenario "$scenario" --arm "$arm" >> "$out/oracle.jsonl"
+            done
+          done
+      - name: Digest and assert
+        shell: bash
+        run: |
+          python -B -I docs/perf/p597/p597_results_digest.py time --input target/p597-time-rss/raw.jsonl --oracle target/p597-time-rss/oracle.jsonl --provenance target/p597-time-rss/provenance.json --out target/p597-time-rss/result.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: p597-time-rss-${{ github.run_id }}
+          path: target/p597-time-rss/
+          if-no-files-found: error

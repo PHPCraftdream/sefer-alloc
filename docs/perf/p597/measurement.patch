@@ -1,0 +1,881 @@
+diff --git a/crates/core/sefer-alloc-core/src/alloc_core/alloc_core/lifecycle_parts/p597_counters.rs b/crates/core/sefer-alloc-core/src/alloc_core/alloc_core/lifecycle_parts/p597_counters.rs
+new file mode 100644
+index 000000000..8836d29e1
+--- /dev/null
++++ b/crates/core/sefer-alloc-core/src/alloc_core/alloc_core/lifecycle_parts/p597_counters.rs
+@@ -0,0 +1,10 @@
++/// P597: actual directory bitmap empty-to-nonempty transitions.
++#[cfg(all(any(p597_fd, p597_fd_mag), feature = "bench-internals"))]
++#[doc(hidden)]
++pub static P597_DIRECTORY_NONEMPTY: core::sync::atomic::AtomicU64 =
++    core::sync::atomic::AtomicU64::new(0);
++/// P597: actual directory bitmap nonempty-to-empty transitions.
++#[cfg(all(any(p597_fd, p597_fd_mag), feature = "bench-internals"))]
++#[doc(hidden)]
++pub static P597_DIRECTORY_EMPTY: core::sync::atomic::AtomicU64 =
++    core::sync::atomic::AtomicU64::new(0);
+diff --git a/crates/core/sefer-alloc-core/src/alloc_core/alloc_core/mem/mem_impl.rs b/crates/core/sefer-alloc-core/src/alloc_core/alloc_core/mem/mem_impl.rs
+index 8ce82556c..d411fbf0b 100644
+--- a/crates/core/sefer-alloc-core/src/alloc_core/alloc_core/mem/mem_impl.rs
++++ b/crates/core/sefer-alloc-core/src/alloc_core/alloc_core/mem/mem_impl.rs
+@@ -236,7 +236,7 @@ impl AllocCore {
+     ///   `layout.size()`), and `layout` obeys the [`alloc`](Self::alloc)
+     ///   size/align contract.
+     /// P2.2 cross-crate exposure: root-crate `HeapCore::alloc`/batch paths.
+-    #[cfg(all(feature = "alloc-global", not(feature = "fastbin")))]
++    #[cfg(any(all(feature = "alloc-global", not(feature = "fastbin")), p597_fd))]
+     #[must_use]
+     #[doc(hidden)]
+     #[inline(always)]
+diff --git a/crates/core/sefer-alloc-core/src/alloc_core/alloc_core/mod.rs b/crates/core/sefer-alloc-core/src/alloc_core/alloc_core/mod.rs
+index fa30241fb..4a1d4aa3e 100644
+--- a/crates/core/sefer-alloc-core/src/alloc_core/alloc_core/mod.rs
++++ b/crates/core/sefer-alloc-core/src/alloc_core/alloc_core/mod.rs
+@@ -39,6 +39,12 @@
+ 
+ mod alloc_core_core_diag;
+ 
++#[cfg(all(any(p597_fd, p597_fd_mag), feature = "bench-internals"))]
++#[path = "lifecycle_parts/p597_counters.rs"]
++mod p597_counters;
++#[cfg(all(any(p597_fd, p597_fd_mag), feature = "bench-internals"))]
++pub use p597_counters::{P597_DIRECTORY_EMPTY, P597_DIRECTORY_NONEMPTY};
++
+ #[path = "lifecycle_parts/bootstrap.rs"]
+ mod bootstrap;
+ 
+diff --git a/crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small/directory.rs b/crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small/directory.rs
+index 50699c4ea..288d72a72 100644
+--- a/crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small/directory.rs
++++ b/crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small/directory.rs
+@@ -193,7 +193,14 @@ impl AllocCore {
+         slot_idx: usize,
+     ) {
+         if let Some(dir) = self.directory_mut() {
++            #[cfg(all(any(p597_fd, p597_fd_mag), feature = "bench-internals"))]
++            let before = dir.class_set_bits[class_idx];
+             dir.set_bit(directory_node_id_of(base), class_idx, slot_idx);
++            #[cfg(all(any(p597_fd, p597_fd_mag), feature = "bench-internals"))]
++            if dir.class_set_bits[class_idx] != before {
++                crate::alloc_core::alloc_core::P597_DIRECTORY_NONEMPTY
++                    .fetch_add(1, core::sync::atomic::Ordering::Relaxed);
++            }
+         }
+     }
+ 
+@@ -219,7 +226,14 @@ impl AllocCore {
+         slot_idx: usize,
+     ) {
+         if let Some(dir) = self.directory_mut() {
++            #[cfg(all(any(p597_fd, p597_fd_mag), feature = "bench-internals"))]
++            let before = dir.class_set_bits[class_idx];
+             dir.clear_bit_all_nodes(class_idx, slot_idx);
++            #[cfg(all(any(p597_fd, p597_fd_mag), feature = "bench-internals"))]
++            if dir.class_set_bits[class_idx] != before {
++                crate::alloc_core::alloc_core::P597_DIRECTORY_EMPTY
++                    .fetch_add(1, core::sync::atomic::Ordering::Relaxed);
++            }
+         }
+     }
+ 
+diff --git a/crates/core/sefer-registry/src/registry/heap_core/alloc/hot.rs b/crates/core/sefer-registry/src/registry/heap_core/alloc/hot.rs
+index d057e03d7..4be880aa2 100644
+--- a/crates/core/sefer-registry/src/registry/heap_core/alloc/hot.rs
++++ b/crates/core/sefer-registry/src/registry/heap_core/alloc/hot.rs
+@@ -259,6 +259,35 @@ impl HeapCore {
+             // ownership BEFORE reaching `dealloc_own_thread`/the magazine).
+             {
+                 if let Some(c) = class {
++                    #[cfg(p597_fd)]
++                    if self.depot.is_some() {
++                        if let Some(depot) = self.depot.as_deref_mut() {
++                            let pending = &mut depot.fd_pending[c];
++                            if !pending.0.is_null() {
++                                let ptr = pending.0;
++                                *pending = (core::ptr::null_mut(), core::ptr::null_mut());
++                                #[cfg(feature = "bench-internals")]
++                                crate::registry::heap_core::state::tcache_flush::P597_PENDING_HITS
++                                    .fetch_add(1, core::sync::atomic::Ordering::Relaxed);
++                                self.clear_magazine_on_issue(ptr);
++                                return ptr;
++                            }
++                        }
++                        let count = self.tcache.classes[c].count as usize;
++                        if count != 0 {
++                            let new_count = count - 1;
++                            self.tcache.classes[c].count = new_count as u8;
++                            let ptr = self.tcache.classes[c].slots[new_count & (TCACHE_CAP - 1)];
++                            self.clear_magazine_on_issue(ptr);
++                            return ptr;
++                        }
++                        #[cfg(feature = "bench-internals")]
++                        crate::registry::heap_core::state::tcache_flush::P597_SCALAR_ALLOCS
++                            .fetch_add(1, core::sync::atomic::Ordering::Relaxed);
++                        // SAFETY: class was derived from this request's layout.
++                        #[allow(unsafe_code)]
++                        return unsafe { self.core.alloc_with_class(layout, Some(c)) };
++                    }
+                     let cnt = self.tcache.classes[c].count as usize;
+                     if cnt > 0 {
+                         // Magazine hit: pop from the top of the stack.
+@@ -887,86 +916,5 @@ impl HeapCore {
+         self.finish_magazine_refill(c, n)
+     }
+ 
+-    /// One MAG refill attempt of class `c` straight into its empty magazine:
+-    /// the body `refill_magazine_slow` used to pass to
+-    /// `refill_with_large_rescue` as a closure.
+-    #[cfg(all(feature = "alloc-global", feature = "fastbin"))]
+-    #[inline(always)]
+-    fn refill_magazine_slots(&mut self, c: usize, want: usize) -> usize {
+-        let cur = &mut self.tcache.classes[c];
+-        // SAFETY (P2.2): the MAG arm of
+-        // `refill_class_bump_state_internal`'s contract is upheld exactly:
+-        // `issue_state` is `StateByte::MAG`; every filled slot stays
+-        // parked in THIS heap's own tcache magazine (`cur.slots`),
+-        // `finish_magazine_refill` (called by the caller with the same `n`)
+-        // flips the single issued block MAG → LIVE before it reaches any
+-        // user, and no MAG block is ever handed out unsafely (reclaim
+-        // rejects MAG under deferred-clear). `c` is a valid class index from
+-        // the caller's class table and `cur.slots[0..want]` are fresh,
+-        // unwritten magazine slots (empty-magazine refill invariant).
+-        #[allow(unsafe_code)]
+-        unsafe {
+-            self.core.refill_class_bump_state_internal(
+-                c,
+-                &mut cur.slots[0..want],
+-                crate::alloc_core::state_byte::StateByte::MAG,
+-            )
+-        }
+-    }
+-
+-    /// The retry half of `refill_with_large_rescue` for a MAG refill that
+-    /// yielded nothing: the full Large rescue drain, then one more attempt.
+-    /// Cold: reached only when a refill found no block at all.
+-    #[cfg(all(feature = "alloc-global", feature = "fastbin"))]
+-    #[cold]
+-    #[inline(never)]
+-    fn refill_magazine_slots_after_rescue(&mut self, c: usize, want: usize) -> usize {
+-        self.drain_large_sidecar_ingress_rescue();
+-        self.refill_magazine_slots(c, want)
+-    }
+-
+-    // P590 follow-up: the plain MAG refill (`refill_magazine_slow`) no longer
+-    // goes through this closure wrapper (it calls `refill_magazine_slots` /
+-    // `refill_magazine_slots_after_rescue` directly); the remaining callers
+-    // are the virgin MAG refill, `alloc_batch` and the full-rescue model hook.
+-    #[cfg(all(
+-        feature = "alloc-global",
+-        feature = "fastbin",
+-        any(
+-            feature = "batch-api",
+-            feature = "virgin-zero-skip",
+-            all(feature = "internals", feature = "bench-internals")
+-        )
+-    ))]
+-    #[cold]
+-    pub(super) fn refill_with_large_rescue(
+-        &mut self,
+-        mut refill: impl FnMut(&mut Self) -> usize,
+-    ) -> usize {
+-        let n = refill(self);
+-        if n != 0 {
+-            return n;
+-        }
+-        self.drain_large_sidecar_ingress_rescue();
+-        refill(self)
+-    }
+ 
+-    /// Logical full-table model: a refill succeeds only after an active Large
+-    /// route retires. The sweep and retry are the production helper above.
+-    #[cfg(all(
+-        feature = "alloc-global",
+-        feature = "fastbin",
+-        feature = "internals",
+-        feature = "bench-internals"
+-    ))]
+-    #[doc(hidden)]
+-    pub fn dbg_large_rescue_refill_model(&mut self) -> (usize, usize) {
+-        let live_before = self.core.dbg_active_kind_census().1;
+-        let mut attempts = 0;
+-        let n = self.refill_with_large_rescue(|heap| {
+-            attempts += 1;
+-            usize::from(heap.core.dbg_active_kind_census().1 < live_before)
+-        });
+-        (n, attempts)
+-    }
+ }
+diff --git a/crates/core/sefer-registry/src/registry/heap_core/alloc/mod.rs b/crates/core/sefer-registry/src/registry/heap_core/alloc/mod.rs
+index 8a87d9404..b6c267784 100644
+--- a/crates/core/sefer-registry/src/registry/heap_core/alloc/mod.rs
++++ b/crates/core/sefer-registry/src/registry/heap_core/alloc/mod.rs
+@@ -6,3 +6,5 @@ mod batch;
+ #[cfg(feature = "carve-first")]
+ mod carve_first;
+ mod hot;
++
++mod refill_slots;
+diff --git a/crates/core/sefer-registry/src/registry/heap_core/alloc/refill_slots.rs b/crates/core/sefer-registry/src/registry/heap_core/alloc/refill_slots.rs
+new file mode 100644
+index 000000000..77a7a38eb
+--- /dev/null
++++ b/crates/core/sefer-registry/src/registry/heap_core/alloc/refill_slots.rs
+@@ -0,0 +1,86 @@
++use crate::registry::heap_core::HeapCore;
++
++impl HeapCore {
++    /// One MAG refill attempt of class `c` straight into its empty magazine:
++    /// the body `refill_magazine_slow` used to pass to
++    /// `refill_with_large_rescue` as a closure.
++    #[cfg(all(feature = "alloc-global", feature = "fastbin"))]
++    #[inline(always)]
++    pub(super) fn refill_magazine_slots(&mut self, c: usize, want: usize) -> usize {
++        let cur = &mut self.tcache.classes[c];
++        // SAFETY (P2.2): the MAG arm of
++        // `refill_class_bump_state_internal`'s contract is upheld exactly:
++        // `issue_state` is `StateByte::MAG`; every filled slot stays
++        // parked in THIS heap's own tcache magazine (`cur.slots`),
++        // `finish_magazine_refill` (called by the caller with the same `n`)
++        // flips the single issued block MAG → LIVE before it reaches any
++        // user, and no MAG block is ever handed out unsafely (reclaim
++        // rejects MAG under deferred-clear). `c` is a valid class index from
++        // the caller's class table and `cur.slots[0..want]` are fresh,
++        // unwritten magazine slots (empty-magazine refill invariant).
++        #[allow(unsafe_code)]
++        unsafe {
++            self.core.refill_class_bump_state_internal(
++                c,
++                &mut cur.slots[0..want],
++                crate::alloc_core::state_byte::StateByte::MAG,
++            )
++        }
++    }
++
++    /// The retry half of `refill_with_large_rescue` for a MAG refill that
++    /// yielded nothing: the full Large rescue drain, then one more attempt.
++    /// Cold: reached only when a refill found no block at all.
++    #[cfg(all(feature = "alloc-global", feature = "fastbin"))]
++    #[cold]
++    #[inline(never)]
++    pub(super) fn refill_magazine_slots_after_rescue(&mut self, c: usize, want: usize) -> usize {
++        self.drain_large_sidecar_ingress_rescue();
++        self.refill_magazine_slots(c, want)
++    }
++
++    // P590 follow-up: the plain MAG refill (`refill_magazine_slow`) no longer
++    // goes through this closure wrapper (it calls `refill_magazine_slots` /
++    // `refill_magazine_slots_after_rescue` directly); the remaining callers
++    // are the virgin MAG refill, `alloc_batch` and the full-rescue model hook.
++    #[cfg(all(
++        feature = "alloc-global",
++        feature = "fastbin",
++        any(
++            feature = "batch-api",
++            feature = "virgin-zero-skip",
++            all(feature = "internals", feature = "bench-internals")
++        )
++    ))]
++    #[cold]
++    pub(super) fn refill_with_large_rescue(
++        &mut self,
++        mut refill: impl FnMut(&mut Self) -> usize,
++    ) -> usize {
++        let n = refill(self);
++        if n != 0 {
++            return n;
++        }
++        self.drain_large_sidecar_ingress_rescue();
++        refill(self)
++    }
++
++    /// Logical full-table model: a refill succeeds only after an active Large
++    /// route retires. The sweep and retry are the production helper above.
++    #[cfg(all(
++        feature = "alloc-global",
++        feature = "fastbin",
++        feature = "internals",
++        feature = "bench-internals"
++    ))]
++    #[doc(hidden)]
++    pub fn dbg_large_rescue_refill_model(&mut self) -> (usize, usize) {
++        let live_before = self.core.dbg_active_kind_census().1;
++        let mut attempts = 0;
++        let n = self.refill_with_large_rescue(|heap| {
++            attempts += 1;
++            usize::from(heap.core.dbg_active_kind_census().1 < live_before)
++        });
++        (n, attempts)
++    }
++}
+diff --git a/crates/core/sefer-registry/src/registry/heap_core/free/dealloc_fast.rs b/crates/core/sefer-registry/src/registry/heap_core/free/dealloc_fast.rs
+index 2df8c055d..fb2ed6f10 100644
+--- a/crates/core/sefer-registry/src/registry/heap_core/free/dealloc_fast.rs
++++ b/crates/core/sefer-registry/src/registry/heap_core/free/dealloc_fast.rs
+@@ -86,6 +86,21 @@ impl HeapCore {
+         );
+         #[cfg(feature = "bench-internals")]
+         crate::alloc_core::AllocCore::note_tier1_hit();
++        #[cfg(all(any(p597_fd, p597_fd_mag), feature = "bench-internals"))]
++        if self.depot.is_some() {
++            crate::registry::heap_core::state::tcache_flush::P597_OWN_SMALL_FREES
++                .fetch_add(1, core::sync::atomic::Ordering::Relaxed);
++        }
++        #[cfg(any(p597_fd, p597_fd_mag))]
++        if self.depot.is_some() && self.p597_free_direct(c, root, block, off) {
++            return;
++        }
++        #[cfg(any(p597_fd, p597_fd_mag))]
++        #[cfg(feature = "bench-internals")]
++        if self.depot.is_some() {
++            crate::registry::heap_core::state::tcache_flush::P597_MAG_PUSHES
++                .fetch_add(1, core::sync::atomic::Ordering::Relaxed);
++        }
+         let cnt = self.tcache.classes[c].count as usize;
+         if cnt >= FREE_PARK_CAP[c] as usize {
+             return self.free_magazine_full_fast(c, root, block);
+@@ -209,6 +224,21 @@ fn lane_second_accept(
+     );
+     #[cfg(feature = "bench-internals")]
+     crate::alloc_core::AllocCore::note_lane_second_chance();
++    #[cfg(all(any(p597_fd, p597_fd_mag), feature = "bench-internals"))]
++    if heap.depot.is_some() {
++        crate::registry::heap_core::state::tcache_flush::P597_OWN_SMALL_FREES
++            .fetch_add(1, core::sync::atomic::Ordering::Relaxed);
++    }
++    #[cfg(any(p597_fd, p597_fd_mag))]
++    if heap.depot.is_some() && heap.p597_free_direct(c, root, block, off) {
++        return;
++    }
++    #[cfg(any(p597_fd, p597_fd_mag))]
++    #[cfg(feature = "bench-internals")]
++    if heap.depot.is_some() {
++        crate::registry::heap_core::state::tcache_flush::P597_MAG_PUSHES
++            .fetch_add(1, core::sync::atomic::Ordering::Relaxed);
++    }
+     let cnt = heap.tcache.classes[c].count as usize;
+     if cnt >= FREE_PARK_CAP[c] as usize {
+         return heap.free_magazine_full_fast(c, root, block);
+diff --git a/crates/core/sefer-registry/src/registry/heap_core/free/dealloc_own_base.rs b/crates/core/sefer-registry/src/registry/heap_core/free/dealloc_own_base.rs
+index c4c6c41f1..33f1f2ad4 100644
+--- a/crates/core/sefer-registry/src/registry/heap_core/free/dealloc_own_base.rs
++++ b/crates/core/sefer-registry/src/registry/heap_core/free/dealloc_own_base.rs
+@@ -551,6 +551,12 @@ impl HeapCore {
+                         }
+                     };
+ 
++                    #[cfg(all(any(p597_fd, p597_fd_mag), feature = "bench-internals"))]
++                    if self.depot.is_some() { crate::registry::heap_core::state::tcache_flush::P597_OWN_SMALL_FREES.fetch_add(1, core::sync::atomic::Ordering::Relaxed); }
++                    #[cfg(any(p597_fd, p597_fd_mag))]
++                    if self.depot.is_some() && self.p597_free_direct(c, root, block, off) { return; }
++                    #[cfg(all(any(p597_fd, p597_fd_mag), feature = "bench-internals"))]
++                    if self.depot.is_some() { crate::registry::heap_core::state::tcache_flush::P597_MAG_PUSHES.fetch_add(1, core::sync::atomic::Ordering::Relaxed); }
+                     // R1-01: free-side byte budget. `cap` is `TCACHE_CAP` for
+                     // small classes (unchanged behaviour) and smaller for
+                     // large small-classes, mirroring D3's refill-side budget
+diff --git a/crates/core/sefer-registry/src/registry/heap_core/mod.rs b/crates/core/sefer-registry/src/registry/heap_core/mod.rs
+index 733f4c3f1..9b750214d 100644
+--- a/crates/core/sefer-registry/src/registry/heap_core/mod.rs
++++ b/crates/core/sefer-registry/src/registry/heap_core/mod.rs
+@@ -19,6 +19,9 @@ pub use self::core::HeapCore;
+ #[cfg(feature = "bench-internals")]
+ #[doc(hidden)]
+ pub use self::diag::dbg_r1_01_cap_route_frees;
++#[cfg(all(any(p597_fd, p597_fd_mag), feature = "bench-internals"))]
++#[doc(hidden)]
++pub use self::state::tcache_flush::dbg_p597_fd_counts;
+ 
+ // P461 flush-ablation diagnostic: hidden facade re-export of the gated
+ // ``diag::flush_ablate`` module so the global facade and the integration tests
+diff --git a/crates/core/sefer-registry/src/registry/heap_core/state/depot.rs b/crates/core/sefer-registry/src/registry/heap_core/state/depot.rs
+index 43e3c9772..9553fa4e3 100644
+--- a/crates/core/sefer-registry/src/registry/heap_core/state/depot.rs
++++ b/crates/core/sefer-registry/src/registry/heap_core/state/depot.rs
+@@ -90,6 +90,8 @@ pub(crate) struct Depot {
+     mags: [[Mag; DEPOT_K_MAX as usize]; DEPOT_CLASSES],
+     #[cfg(feature = "alloc-decommit")]
+     pub(crate) ovf: crate::registry::heap_core::state::depot_overflow::DepotOverflow,
++    #[cfg(any(p597_fd, p597_fd_mag))]
++    pub(crate) fd_pending: [(*mut u8, *mut u8); crate::alloc_core::size_classes::SMALL_CLASS_COUNT],
+ }
+ 
+ const _: () = assert!(::core::mem::offset_of!(Depot, mags) == 0);
+@@ -115,6 +117,9 @@ impl Depot {
+             mags: [[[core::ptr::null_mut(); TCACHE_CAP]; DEPOT_K_MAX as usize]; DEPOT_CLASSES],
+             #[cfg(feature = "alloc-decommit")]
+             ovf: crate::registry::heap_core::state::depot_overflow::DepotOverflow::empty(),
++            #[cfg(any(p597_fd, p597_fd_mag))]
++            fd_pending: [(core::ptr::null_mut(), core::ptr::null_mut());
++                crate::alloc_core::size_classes::SMALL_CLASS_COUNT],
+         }
+     }
+ 
+diff --git a/crates/core/sefer-registry/src/registry/heap_core/state/mod.rs b/crates/core/sefer-registry/src/registry/heap_core/state/mod.rs
+index d84e9419c..5fab1a657 100644
+--- a/crates/core/sefer-registry/src/registry/heap_core/state/mod.rs
++++ b/crates/core/sefer-registry/src/registry/heap_core/state/mod.rs
+@@ -15,4 +15,4 @@ mod depot_paths;
+ mod ownership;
+ #[cfg(all(feature = "alloc-global", feature = "fastbin"))]
+ pub(crate) mod tcache;
+-mod tcache_flush;
++pub(crate) mod tcache_flush;
+diff --git a/crates/core/sefer-registry/src/registry/heap_core/state/tcache_flush.rs b/crates/core/sefer-registry/src/registry/heap_core/state/tcache_flush.rs
+index 919135f57..4b4d1d701 100644
+--- a/crates/core/sefer-registry/src/registry/heap_core/state/tcache_flush.rs
++++ b/crates/core/sefer-registry/src/registry/heap_core/state/tcache_flush.rs
+@@ -10,10 +10,89 @@
+ use ::core::sync::atomic::Ordering;
+ 
+ use crate::registry::heap_core::HeapCore;
++
++#[cfg(all(any(p597_fd, p597_fd_mag), feature = "bench-internals"))]
++pub(crate) static P597_OWN_SMALL_FREES: ::core::sync::atomic::AtomicU64 =
++    ::core::sync::atomic::AtomicU64::new(0);
++#[cfg(all(any(p597_fd, p597_fd_mag), feature = "bench-internals"))]
++pub(crate) static P597_FREES: ::core::sync::atomic::AtomicU64 =
++    ::core::sync::atomic::AtomicU64::new(0);
++#[cfg(all(any(p597_fd, p597_fd_mag), feature = "bench-internals"))]
++pub(crate) static P597_LINKS: ::core::sync::atomic::AtomicU64 =
++    ::core::sync::atomic::AtomicU64::new(0);
++#[cfg(all(p597_fd, feature = "bench-internals"))]
++pub(crate) static P597_PENDING_HITS: ::core::sync::atomic::AtomicU64 =
++    ::core::sync::atomic::AtomicU64::new(0);
++#[cfg(all(p597_fd, feature = "bench-internals"))]
++pub(crate) static P597_SCALAR_ALLOCS: ::core::sync::atomic::AtomicU64 =
++    ::core::sync::atomic::AtomicU64::new(0);
++#[cfg(all(any(p597_fd, p597_fd_mag), feature = "bench-internals"))]
++pub(crate) static P597_MAG_PUSHES: ::core::sync::atomic::AtomicU64 =
++    ::core::sync::atomic::AtomicU64::new(0);
+ #[cfg(all(feature = "alloc-global", feature = "fastbin"))]
+ use crate::registry::heap_core::TcacheHitCounter;
+ 
++#[cfg(all(any(p597_fd, p597_fd_mag), feature = "bench-internals"))]
++#[doc(hidden)]
++pub fn dbg_p597_fd_counts() -> (u64, u64, u64, u64, u64, u64) {
++    (
++        P597_OWN_SMALL_FREES.load(Ordering::Relaxed),
++        P597_FREES.load(Ordering::Relaxed),
++        P597_LINKS.load(Ordering::Relaxed),
++        #[cfg(all(p597_fd, feature = "bench-internals"))]
++        P597_PENDING_HITS.load(Ordering::Relaxed),
++        #[cfg(not(all(p597_fd, feature = "bench-internals")))]
++        0,
++        #[cfg(all(p597_fd, feature = "bench-internals"))]
++        P597_SCALAR_ALLOCS.load(Ordering::Relaxed),
++        #[cfg(not(all(p597_fd, feature = "bench-internals")))]
++        0,
++        P597_MAG_PUSHES.load(Ordering::Relaxed),
++    )
++}
++
+ impl HeapCore {
++    #[cfg(any(p597_fd, p597_fd_mag))]
++    pub(crate) fn p597_free_direct(
++        &mut self,
++        c: usize,
++        root: *mut u8,
++        block: *mut u8,
++        off: u32,
++    ) -> bool {
++        let Some(depot) = self.depot.as_deref_mut() else {
++            return false;
++        };
++        // SAFETY: caller passes the offset accepted by small_free_guard or the
++        // equivalent exact LIVE-granule validation in the fast-lane seams.
++        #[allow(unsafe_code)]
++        unsafe {
++            crate::alloc_core::segment_header::SegmentMeta::new(root)
++                .state_byte()
++                .write(off, c, crate::alloc_core::state_byte::StateByte::MAG);
++        }
++        #[cfg(all(any(p597_fd, p597_fd_mag), feature = "bench-internals"))]
++        {
++            P597_FREES.fetch_add(1, Ordering::Relaxed);
++        }
++        let slot = &mut depot.fd_pending[c];
++        let old = *slot;
++        *slot = (block, root);
++        if !old.0.is_null() {
++            #[cfg(all(any(p597_fd, p597_fd_mag), feature = "bench-internals"))]
++            P597_LINKS.fetch_add(1, Ordering::Relaxed);
++            // SAFETY: the owner-accepted free supplies the canonical segment root;
++            // the older pending block retains its live credit and that root stays mapped.
++            #[allow(unsafe_code)]
++            unsafe {
++                let _ = self
++                    .core
++                    .flush_class_at_root(c, old.1, core::slice::from_ref(&old.0));
++            };
++        }
++        true
++    }
++
+     /// TEST/DIAGNOSTIC-ONLY (task #133): this heap's own magazine-hit count.
+     /// Relaxed load of `tcache_hits` — sound for a
+     /// cross-thread diagnostic read (see the field's doc comment). Used by
+@@ -97,6 +176,26 @@ impl HeapCore {
+     #[cfg(all(feature = "alloc-global", feature = "fastbin"))]
+     pub(crate) fn flush_all_tcache(&mut self) {
+         use crate::alloc_core::size_classes::SMALL_CLASS_COUNT;
++        #[cfg(any(p597_fd, p597_fd_mag))]
++        if let Some(depot) = self.depot.as_deref_mut() {
++            for c in 0..SMALL_CLASS_COUNT {
++                let pending = core::mem::replace(
++                    &mut depot.fd_pending[c],
++                    (core::ptr::null_mut(), core::ptr::null_mut()),
++                );
++                if !pending.0.is_null() {
++                    // SAFETY: the slot-bound table pairs each accepted block with its canonical root.
++                    #[allow(unsafe_code)]
++                    unsafe {
++                        let _ = self.core.flush_class_at_root(
++                            c,
++                            pending.1,
++                            core::slice::from_ref(&pending.0),
++                        );
++                    };
++                }
++            }
++        }
+         for c in 0..SMALL_CLASS_COUNT {
+             // B4 depot (DP-3): parked magazines are reloaded one by one into the
+             // emptied magazine and flushed the same way.
+diff --git a/crates/core/sefer-registry/src/registry/mod.rs b/crates/core/sefer-registry/src/registry/mod.rs
+index 2ed22ade8..5c35fc343 100644
+--- a/crates/core/sefer-registry/src/registry/mod.rs
++++ b/crates/core/sefer-registry/src/registry/mod.rs
+@@ -58,6 +58,9 @@ pub use crate::alloc_core::segment_route;
+ 
+ #[doc(hidden)]
+ pub use heap_core::HeapCore;
++#[cfg(all(any(p597_fd, p597_fd_mag), feature = "bench-internals"))]
++#[doc(hidden)]
++pub use heap_core::dbg_p597_fd_counts;
+ // R6-T16: read by `stats()` under `alloc-decommit`; external diagnostics
+ // reach it under `internals`. Suppress the unused-import lint elsewhere.
+ #[cfg_attr(
+diff --git a/examples/g1_wild_judge/enabled.rs b/examples/g1_wild_judge/enabled.rs
+index 44aba62d0..7730c2e9b 100644
+--- a/examples/g1_wild_judge/enabled.rs
++++ b/examples/g1_wild_judge/enabled.rs
+@@ -63,11 +63,13 @@ mod realloc_diag;
+ #[path = "p428_targeted.rs"]
+ mod p428_targeted;
+ 
+-#[path = "p496_route_diag.rs"]
+-mod p496_route_diag;
+-
+ #[path = "p448_no_flush.rs"]
+ mod p448_no_flush;
++#[path = "p496_route_diag.rs"]
++mod p496_route_diag;
++#[cfg(any(p597_fd, p597_fd_mag))]
++#[path = "p597_diag.rs"]
++mod p597_diag;
+ 
+ #[path = "pre_timer_diag.rs"]
+ mod pre_timer_diag;
+@@ -290,6 +292,8 @@ pub(super) fn run_main() {
+             ),
+         ..
+     } = pre_timer;
++    #[cfg(any(p597_fd, p597_fd_mag))]
++    let p597_pre = p597_diag::begin(arm);
+     // P463: phase baseline snapshot immediately BEFORE the main wall timer
+     // (outside the timed region); P463 preflight excluded active P429.
+     if p455_touch_diag::is_active() {
+@@ -749,6 +753,8 @@ pub(super) fn run_main() {
+         "{os},{}",
+         compact_prefix_diag::telemetry_json(compact_activation)
+     );
++    #[cfg(any(p597_fd, p597_fd_mag))]
++    let os = p597_diag::append(os, arm, &a[1], p597_pre, slow_delta);
+     let (user_ms, kernel_ms, faults) = cpu_and_faults();
+     // Process CPU split and page faults at the end of the run (RET-1 / WG-1 fair axis).
+     let os = format!("{os},\"user_ms\":{user_ms},\"kernel_ms\":{kernel_ms},\"faults\":{faults}");
+diff --git a/examples/g1_wild_judge/p597_diag.rs b/examples/g1_wild_judge/p597_diag.rs
+new file mode 100644
+index 000000000..b769023d4
+--- /dev/null
++++ b/examples/g1_wild_judge/p597_diag.rs
+@@ -0,0 +1,155 @@
++//! P597 Stage-0 diagnostic snapshots for the G1 wild judge.
++#[cfg(all(
++    any(p597_fd, p597_fd_mag),
++    feature = "internals",
++    feature = "bench-internals"
++))]
++use super::{Arm, SEFER};
++
++#[cfg(all(
++    any(p597_fd, p597_fd_mag),
++    feature = "internals",
++    feature = "bench-internals"
++))]
++pub type Snapshot = (u64, u64, u64, u64, u64, u64, u64, u64);
++
++#[cfg(all(
++    any(p597_fd, p597_fd_mag),
++    feature = "internals",
++    feature = "bench-internals"
++))]
++pub fn begin(arm: Arm) -> Option<Snapshot> {
++    matches!(arm, Arm::Sefer).then(|| SEFER.dbg_p597_fd_counts())
++}
++
++#[cfg(all(
++    any(p597_fd, p597_fd_mag),
++    feature = "internals",
++    feature = "bench-internals"
++))]
++/// P371 slow-path delta for the P597 activation oracle (`enabled.rs` passes
++/// the same `slow_path_diag::finish` result the report publishes).
++pub fn finish(
++    _arm: Arm,
++    scenario: &str,
++    pre: Option<Snapshot>,
++    slow_delta: Option<[u64; 13]>,
++) -> String {
++    let Some(before) = pre else {
++        return String::new();
++    };
++    let after = SEFER.dbg_p597_fd_counts();
++    let die = |what: &str| {
++        eprintln!("P597 activation oracle failed: {what}");
++        std::process::exit(2);
++    };
++    let sub = |what: u64, b: u64| -> u64 {
++        what.checked_sub(b).unwrap_or_else(|| {
++            eprintln!("P597 oracle counter decreased");
++            std::process::exit(2)
++        })
++    };
++    let own_small_frees = sub(after.0, before.0);
++    let direct_frees = sub(after.1, before.1);
++    let fd_links = sub(after.2, before.2);
++    let fd_pending_hits = sub(after.3, before.3);
++    let fd_scalar_allocs = sub(after.4, before.4);
++    let registry_magazine_pushes = sub(after.5, before.5);
++    let directory_sets = sub(after.6, before.6);
++    let directory_clears = sub(after.7, before.7);
++    if direct_frees > own_small_frees {
++        die("P597 oracle numerator exceeds own-small-free denominator");
++    }
++    let own_small_free_share = direct_frees as f64 / own_small_frees as f64;
++    // Fail-closed P597 activation conditions (all scenarios, incl. `large`).
++    if own_small_frees == 0 {
++        die("own_small_frees == 0 (large included: no own-small frees is a failure, never faked)");
++    }
++    if direct_frees == 0 {
++        die("fd_frees == 0");
++    }
++    if own_small_free_share < 0.99 {
++        die("fd_frees/own_small_frees < 0.99");
++    }
++    if registry_magazine_pushes != 0 {
++        die("registry_magazine_pushes != 0");
++    }
++    #[cfg(p597_fd)]
++    if fd_pending_hits + fd_scalar_allocs == 0 {
++        die("fd-b requires fd_pending_hits + fd_scalar_allocs > 0");
++    }
++    #[cfg(p597_fd_mag)]
++    {
++        let magazine_cursor_events = slow_delta
++            .map(|d| d[4] + d[5] + d[7] + d[8] + d[11])
++            .unwrap_or(0);
++        if magazine_cursor_events == 0 {
++            die("fd-a requires magazine_cursor_events > 0");
++        }
++    }
++    let (slow_find_segment_calls, magazine_cursor_events) = match slow_delta {
++        Some(d) => (
++            d[0].to_string(),
++            (d[4] + d[5] + d[7] + d[8] + d[11]).to_string(),
++        ),
++        None => ("null".to_string(), "null".to_string()),
++    };
++    #[cfg(p597_fd)]
++    let arm_identity = "fd-b";
++    #[cfg(p597_fd_mag)]
++    let arm_identity = "fd-a";
++    #[cfg(p597_fd)]
++    let oracle_contract = "fd-b: HeapCore::alloc special branch consumes P597 pending entries and residual magazine, then scalar alloc_with_class; requires fd_frees >= 99% of own_small_frees, zero registry_magazine_pushes, and fd_pending_hits + fd_scalar_allocs > 0; the P371 magazine-total gate is skipped under fd-b (the special branch does not refill magazines) while the growth slow-find guard and all counter-delta fail-closed checks stay active";
++    #[cfg(p597_fd_mag)]
++    let oracle_contract = "fd-a: ordinary magazine allocation/refill with direct free path recording P597 frees; requires fd_frees >= 99% of own_small_frees, zero registry_magazine_pushes, and magazine_cursor_events (slow counters 4+5+7+8+11) > 0; all P371 checks and counter-delta fail-closed checks stay active";
++    format!(
++        ",\"p597_activation_oracle\":{{\"cfg_active\":true,\"compiled_marker\":true,\"arm_identity\":\"{arm_identity}\",\"scenario\":\"{scenario}\",\"own_small_frees\":{own_small_frees},\"fd_frees\":{direct_frees},\"own_small_free_share\":{own_small_free_share},\"registry_magazine_pushes\":{registry_magazine_pushes},\"fd_links\":{fd_links},\"fd_pending_hits\":{fd_pending_hits},\"fd_scalar_allocs\":{fd_scalar_allocs},\"directory_sets\":{directory_sets},\"directory_clears\":{directory_clears},\"slow_find_segment_calls\":{slow_find_segment_calls},\"magazine_cursor_events\":{magazine_cursor_events},\"oracle_contract\":{oracle_contract:?},\"oracle_pass\":true}}"
++    )
++}
++
++#[cfg(all(
++    any(p597_fd, p597_fd_mag),
++    feature = "internals",
++    feature = "bench-internals"
++))]
++pub fn append(
++    os: String,
++    arm: Arm,
++    scenario: &str,
++    pre: Option<Snapshot>,
++    slow_delta: Option<[u64; 13]>,
++) -> String {
++    format!("{os}{}", finish(arm, scenario, pre, slow_delta))
++}
++
++#[cfg(not(all(
++    any(p597_fd, p597_fd_mag),
++    feature = "internals",
++    feature = "bench-internals"
++)))]
++pub fn append(
++    os: String,
++    arm: super::Arm,
++    _scenario: &str,
++    pre: Option<()>,
++    _slow_delta: Option<[u64; 13]>,
++) -> String {
++    format!("{os}{}", finish(arm, pre))
++}
++
++#[cfg(not(all(
++    any(p597_fd, p597_fd_mag),
++    feature = "internals",
++    feature = "bench-internals"
++)))]
++pub fn begin(_: super::Arm) -> Option<()> {
++    None
++}
++#[cfg(not(all(
++    any(p597_fd, p597_fd_mag),
++    feature = "internals",
++    feature = "bench-internals"
++)))]
++pub fn finish(_: super::Arm, _: Option<()>) -> String {
++    String::new()
++}
+diff --git a/examples/g1_wild_judge/slow_path_diag.rs b/examples/g1_wild_judge/slow_path_diag.rs
+index b606208ee..d6602bd5d 100644
+--- a/examples/g1_wild_judge/slow_path_diag.rs
++++ b/examples/g1_wild_judge/slow_path_diag.rs
+@@ -81,25 +81,21 @@ pub(super) fn finish(arm: Arm, scenario: &str, pre: [u64; 13]) -> Option<[u64; 1
+     d
+ }
+ 
+-/// P371 fail-closed activation oracle for the Sefer arms: every magazine
+-/// refill whose current-segment freelist is empty probes the per-class
+-/// discovery cursor exactly once and is tallied in exactly ONE of the five
+-/// magazine outcome events, so a timed region that performs magazine
+-/// refills MUST show a nonzero magazine cursor-event total. P380 T7
+-/// established nonzero timed-region refill entries for all five scenarios.
+-/// A zero total means the measurement window saw no magazine slow path at
+-/// all — an anomaly, exit code 2 BEFORE any JSON.
++/// P371 fail-closed activation oracle: a timed region that performs magazine
++/// refills MUST show a nonzero magazine cursor-event total (P380 T7 set the
++/// nonzero baselines); zero means no magazine slow path in the window — exit
++/// code 2 BEFORE any JSON. Growth scenarios also require nonzero
++/// `slow_find_segment_calls`. The `wild`/`phase` cells are NOT gated on
++/// discovery (their refill rate is ~1/1000 ops, so an all-cursor-hits window
++/// is possible); the magazine-total gate is the only guaranteed condition
++/// there. No other counter is gated: the rest stay observable, never forced.
+ ///
+-/// For the three GROWTH scenarios (`grow64`, `growmix`, `regrow`) the live
+-/// set grows monotonically, so every cursor bin drains out and discovery
+-/// must re-run: `slow_find_segment_calls` must also be nonzero. The
+-/// `wild`/`phase` cells are deliberately NOT gated on discovery: their
+-/// refill-entry rate is ~1/1000 ops (P380 T7), so a window whose refills are
+-/// all cursor hits is possible in principle — the magazine-total gate above
+-/// is the only condition the mechanism guarantees there. No counter outside
+-/// these conditions is gated: the scalar/no-cursor/hit populations are
+-/// workload-geometry dependent and must stay observable as (possibly zero)
+-/// measurements, never forced.
++/// FD-B exception (cfg `p597_fd` only): the FD-B `HeapCore::alloc` special
++/// branch consumes pending entries + residual magazine and scalar-allocs, so
++/// no magazine refills occur and the magazine-total gate is compiled out; all
++/// other fail-closed checks stay active. FD-A (`p597_fd_mag`) and the base
++/// arm keep every P371 check.
++/// FD-B growth gate (`d[0] == 0`) is KEPT — see docs/perf/P597_FREE_DIRECT_DESIGN.md §7.2.
+ #[cfg(all(feature = "bench-internals", not(any(feature = "numa-aware"))))]
+ pub(super) fn activation_oracle(arm: Arm, scenario: &str, d: [u64; 13]) {
+     if matches!(arm, Arm::Mi | Arm::Sys) {
+@@ -109,11 +105,16 @@ pub(super) fn activation_oracle(arm: Arm, scenario: &str, d: [u64; 13]) {
+     if !matches!(scenario, "grow64" | "growmix" | "regrow" | "wild" | "phase") {
+         return;
+     }
+-    let magazine_total = d[4] + d[5] + d[7] + d[8] + d[11];
+-    if magazine_total == 0 {
+-        super::thp_die(
+-            "P371 activation oracle failed: 0 magazine cursor events over the timed region",
+-        );
++    // FD-B (`p597_fd`): no magazine refill events exist on the special branch
++    // — skip the magazine-total gate; FD-A and the base arm keep it.
++    #[cfg(not(p597_fd))]
++    {
++        let magazine_total = d[4] + d[5] + d[7] + d[8] + d[11];
++        if magazine_total == 0 {
++            super::thp_die(
++                "P371 activation oracle failed: 0 magazine cursor events over the timed region",
++            );
++        }
+     }
+     if matches!(scenario, "grow64" | "growmix" | "regrow") && d[0] == 0 {
+         super::thp_die("P371 activation oracle failed: 0 discovery calls in a growth scenario");
+diff --git a/src/global/sefer_alloc/maintenance/maintenance.rs b/src/global/sefer_alloc/maintenance/maintenance.rs
+index d576a7bda..128eb8d60 100644
+--- a/src/global/sefer_alloc/maintenance/maintenance.rs
++++ b/src/global/sefer_alloc/maintenance/maintenance.rs
+@@ -1,5 +1,9 @@
+ //! Explicit activation of the ownerless maintenance guarantee.
+ 
++#[cfg(any(p597_fd, p597_fd_mag))]
++#[path = "p597_diag.rs"]
++mod p597_diag;
++
+ use super::SeferAlloc;
+ use crate::global::{MaintenanceService, MaintenanceStartError};
+ 
+diff --git a/src/global/sefer_alloc/maintenance/p597_diag.rs b/src/global/sefer_alloc/maintenance/p597_diag.rs
+new file mode 100644
+index 000000000..73a7a0514
+--- /dev/null
++++ b/src/global/sefer_alloc/maintenance/p597_diag.rs
+@@ -0,0 +1,26 @@
++use super::SeferAlloc;
++
++impl SeferAlloc {
++    #[cfg(all(
++        any(p597_fd, p597_fd_mag),
++        feature = "bench-internals",
++        feature = "internals"
++    ))]
++    #[doc(hidden)]
++    #[must_use]
++    pub fn dbg_p597_fd_counts(&self) -> (u64, u64, u64, u64, u64, u64, u64, u64) {
++        let fd = crate::registry::heap_core::dbg_p597_fd_counts();
++        (
++            fd.0,
++            fd.1,
++            fd.2,
++            fd.3,
++            fd.4,
++            fd.5,
++            sefer_alloc_core::alloc_core::alloc_core::P597_DIRECTORY_NONEMPTY
++                .load(core::sync::atomic::Ordering::Relaxed),
++            sefer_alloc_core::alloc_core::alloc_core::P597_DIRECTORY_EMPTY
++                .load(core::sync::atomic::Ordering::Relaxed),
++        )
++    }
++}
+diff --git a/src/registry/mod.rs b/src/registry/mod.rs
+index db015a8fa..d16b8ae54 100644
+--- a/src/registry/mod.rs
++++ b/src/registry/mod.rs
+@@ -28,6 +28,8 @@ pub mod bootstrap {
+ #[doc(hidden)]
+ pub mod heap_core {
+     pub use sefer_registry::registry::heap_core::HeapCore;
++    #[cfg(all(any(p597_fd, p597_fd_mag), feature = "bench-internals"))]
++    pub use sefer_registry::registry::dbg_p597_fd_counts;
+ }
+ 
+ #[doc(hidden)]
