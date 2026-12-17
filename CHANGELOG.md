@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [0.3.0] (unreleased)
 
+### Docs: P603 dense THP-backing design (tail diagnostics on the P601 THP arms), task #487 (2026-12-17)
+
+- [docs] New design document `docs/perf/P603_DENSE_THP_BACKING_DESIGN.md` (task #487; design only — no measurement run, no runtime/default change): preregisters running the judge's existing tail diagnostics (D1 `tail_census` + D6 host-THP reader via `G1_TAIL_DIAG=1`, `examples/g1_wild_judge/tail_diag.rs`) on `large_dense` with the fixed in-slot arm set `sefer`, `sefer_thp2`, `sefer_thp2_cache2g`, `sefer_thp2_cache2g_prefix`, `sefer_stack_b`, `mi` (6 arms × 5 diagnostic reps; intra-run comparisons), a preregistered `rss_gap_pct` oracle and a host-THP-mode-parameterized decision table; a minimal D1 flag-conditional-Rss extension is the registered fallback. Card 162 of `docs/perf/OPEN_ITEMS.md` keeps one Update line; Status stays OPEN.
+
 ### Docs: P602 archive-only attribution of the residual large_dense sefer-vs-mimalloc gap, task #486 (2026-12-17)
 
 - [docs] New measurement-analysis report `docs/perf/P602_DENSE_RESIDUAL_GAP_ATTRIBUTION.md` with companion `docs/perf/P602_DENSE_RESIDUAL_GAP_ATTRIBUTION_summary.csv` and fail-closed digest `docs/perf/p602/p602_attribution_digest.py`: attributes the residual `large_dense` sefer-vs-mimalloc gap from the two EXISTING P601 archive packages (runs 49927553310 / 49977963216; no new measurements, no CI run, no runtime change). Observation (whole-process diagnostics, n=5, hosts unpaired, CPU-time clock-tick granularity on `user_ms`/`kernel_ms`): the residual cost is kernel/page-fault dominated on BOTH hosts — the kernel share of the arm-vs-`mi` whole-process delta exceeds the user share for every sefer-family arm (exact min–max per run and per arm group — five lever arms vs the base arms `sefer`/`sefer_control`, each with named numerator/denominator — in the report's GENERATED `ranges` block; per-arm values in the GENERATED `q1`/`q2`/`q3` blocks); no lever experiment is chosen (UNKNOWN) and the OPEN_ITEMS card 162 trigger is unchanged. Documentation only - defaults unchanged.
