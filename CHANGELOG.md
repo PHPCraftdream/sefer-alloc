@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [0.3.0] (unreleased)
 
+### Docs: P602 archive-only attribution of the residual large_dense sefer-vs-mimalloc gap, task #486 (2026-12-17)
+
+- [docs] New measurement-analysis report `docs/perf/P602_DENSE_RESIDUAL_GAP_ATTRIBUTION.md` with companion `docs/perf/P602_DENSE_RESIDUAL_GAP_ATTRIBUTION_summary.csv` and fail-closed digest `docs/perf/p602/p602_attribution_digest.py`: attributes the residual `large_dense` sefer-vs-mimalloc gap from the two EXISTING P601 archive packages (runs 49927553310 / 49977963216; no new measurements, no CI run, no runtime change). Observation (whole-process diagnostics, n=5, hosts unpaired, CPU-time clock-tick granularity on `user_ms`/`kernel_ms`): the residual cost is kernel/page-fault dominated on BOTH hosts — the kernel share of the arm-vs-`mi` whole-process delta exceeds the user share for every sefer-family arm (exact min–max per run and per arm group — five lever arms vs the base arms `sefer`/`sefer_control`, each with named numerator/denominator — in the report's GENERATED `ranges` block; per-arm values in the GENERATED `q1`/`q2`/`q3` blocks); no lever experiment is chosen (UNKNOWN) and the OPEN_ITEMS card 162 trigger is unchanged. Documentation only - defaults unchanged.
+
 ### Docs: README recipes for dense Large workloads from P601 measurements, task #484 (2026-12-17)
 
 - [docs] README: new "Dense Large workloads: measured recipes" subsection presenting two OPT-IN recipes backed by the P601 dense judge data (`docs/perf/P601_DENSE_NO_PREFAULT_RESULTS.md`, run 49927553310): the 2 GiB per-heap cache budget/headroom recipe (`cache2g`, `large_dense` 0.883814 vs `sefer`) and its THP-forced addition (`cache2g` + `thp2`, `large_dense` 0.749627, paid on the `large`/`wild` price scenarios). Documentation only — defaults unchanged, no default-speedup claim, both recipes remain user flags.
