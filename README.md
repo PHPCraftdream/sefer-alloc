@@ -350,6 +350,115 @@ and its generated tables.
 
 Full evidence trail: `docs/perf/OPEN_ITEMS.md` item 30.
 
+### Dense Large workloads: measured recipes
+
+For dense Large workloads (many fresh Large allocations per heap, measured by the
+P601 judge), two opt-in recipes are backed by measured data
+([`P601_DENSE_NO_PREFAULT_RESULTS.md`](docs/perf/P601_DENSE_NO_PREFAULT_RESULTS.md)
+and its generated tables
+[`P601_DENSE_NO_PREFAULT_RESULTS_summary.csv`](docs/perf/P601_DENSE_NO_PREFAULT_RESULTS_summary.csv),
+CI run 49927553310, measured 2026-12-17; 20 clean pairs per cell, 95 % CI).
+Each scenario ran on its own host (no pooling): `large` and `wild` used the
+same CPU model (Intel Xeon 6975P-C) on different VMs (AWS), while `large_dense`
+(AMD EPYC 7763, Azure) and `phase` (AMD EPYC 9V45, Azure) are different AMD
+models — four different hosts in total, so no cross-scenario comparison is
+valid; every ratio below is paired against the `sefer` arm of the same
+scenario.
+
+**Recipe 1 — bigger Large cache (`cache2g`).**
+`LargeCacheConfig::new().budget_bytes(2 << 30).headroom_bytes(2 << 30)` used via
+[`SeferAlloc::with_config(CONFIG)`](#basic-usage) — the same knob pair the P381
+section above describes (`budget_bytes` is the hard per-heap admission ceiling,
+`headroom_bytes` is the decay target/floor; per-heap, not process-wide).
+
+```rust
+use sefer_alloc::{SeferAlloc, LargeCacheConfig};
+
+const CONFIG: LargeCacheConfig =
+    LargeCacheConfig::new().budget_bytes(2 << 30).headroom_bytes(2 << 30);
+
+#[global_allocator]
+static GLOBAL: SeferAlloc = SeferAlloc::with_config(CONFIG);
+```
+
+On `large_dense` this measured 0.883814 [0.871027, 0.896789] vs `sefer` — a
+win at the >=5 % rule. On the `large` guard scenario it measured 0.887269
+[0.863562, 0.911627] — within guard (also a win locally, but the scenario is a
+guard, not a headline). On `wild` it measured 0.993331 [0.985178, 1.001552] —
+the price scenario: essentially neutral, but the upper bound exceeds 1.00 by
+0.001552, so it remains a flag, not a default. Memory: no dual-rule breach
+(ratio >1.10 AND delta >64 MiB) in any scenario; on `large` peak RSS was far
+below `mi`'s (ratio 0.419468 vs `mi`, delta −777512960 bytes). The cost is
+retained cache: up to the 2 GiB budget/headroom per heap.
+
+**Recipe 2 — Recipe 1 plus forced THP (`cache2g` + `thp2`, arm
+`sefer_thp2_cache2g`).** Add
+`.huge_page_mode(LargeThpMode::Always).huge_page_block_min_bytes(2 << 20)`
+(see [Huge pages: settings and when to enable them](#huge-pages-settings-and-when-to-enable-them)):
+
+```rust
+use sefer_alloc::{SeferAlloc, LargeCacheConfig, LargeThpMode};
+
+const CONFIG: LargeCacheConfig = LargeCacheConfig::new()
+    .budget_bytes(2 << 30)
+    .headroom_bytes(2 << 30)
+    .huge_page_mode(LargeThpMode::Always)
+    .huge_page_block_min_bytes(2 << 20);
+
+#[global_allocator]
+static GLOBAL: SeferAlloc = SeferAlloc::with_config(CONFIG);
+```
+
+On `large_dense` this measured 0.749627 [0.739706, 0.759682] vs `sefer` — the
+best among the round's arms that carry neither the prefault lever nor the
+prefix lever, and better than either lever alone (thp2 alone 0.840339
+[0.830791, 0.849997], cache2g alone 0.883814 [0.871027, 0.896789]). The
+price: `large` 1.105780 [1.075399, 1.137018] and `wild` 1.028119
+[1.018625, 1.037702] — both price cells, so it also remains a flag. No memory breach in any scenario.
+
+Note on fidelity: what the snippet above reproduces is the Large-cache/THP
+knobs only. The measured judge arms are not plain `LargeCacheConfig::new()`
+defaults plus these knobs: they are built on the judge's base config, which
+pins the P381 small-pool profile (`CACHE_BASE_CONFIG` in
+`examples/g1_wild_judge/arm.rs`: `LargeCacheConfig::DEFAULT.pool(
+SmallSegmentPoolConfig::new().pool_segments(4).pool_byte_cap(4 << 22)
+.adaptive_pool_segments(32).adaptive_pool_byte_cap(32 << 22))`; judge compiled
+with `production`, `WJ_SMALL_POOL_ADAPTIVE_OFF` unset in the slot), and the
+P601 Recipe-2 arm is published via
+`SeferAlloc::with_dense_config(SeferDenseConfig::new().large_cache(..))` with
+both dense handles false (`examples/g1_wild_judge/p601_stack.rs`). That
+`with_dense_config` path is equivalent to plain `with_config` when both dense
+bools are false per code reading (`sefer_config.rs`, `core.rs`), but that
+equivalence was NOT measured.
+
+Caveats, all of them:
+
+- These results are for the G1 judge calling `SeferAlloc` directly. They are
+  NOT results for the universal `#[global_allocator]` /
+  production-default configuration, and they make no default-speedup claim.
+- Defaults are unchanged. Both recipes stay opt-in user flags (owner rule
+  2026-12-16: a setting that wins one parameter and loses another stays a user
+  flag — Recipe 1 is neutral-to-1.0016 on `wild`, Recipe 2 pays `large`
+  1.105780 [1.075399, 1.137018] and `wild` 1.028119 [1.018625, 1.037702] on
+  the guard/price scenarios).
+- The memory cost of Recipe 1 is retained cache up to the 2 GiB per-heap
+  budget/headroom (`budget_bytes` = hard per-heap admission ceiling,
+  `headroom_bytes` = decay target/floor; per-heap, not process-wide).
+- The prefault lever (P600 stacked levers,
+  [`P600_STACKED_DENSE_LEVERS_RESULTS.md`](docs/perf/P600_STACKED_DENSE_LEVERS_RESULTS.md))
+  is deliberately EXCLUDED from these recipes: in P600 the `large` timing
+  control fell outside [0.98, 1.02], so `large` timing conclusions are
+  UNKNOWN — no `large` timing claim is made here. The measured timing price
+  of the prefault lever is on `wild` (sefer_prefault/sefer 1.391117
+  [1.338497, 1.445806]), and the memory dual rule breaches on sparse
+  `large` (sefer_prefault: ratio 1.235107, delta +314871808 bytes; stacks
+  up to ratio 1.264139).
+- In the `phase` scenario the control fell outside [0.98, 1.02], so ALL phase
+  timing verdicts are UNKNOWN (phase memory checks stayed valid). There is NO
+  mimalloc parity on dense: the derived arm/mi upper bounds are ≈2.43–2.91,
+  far above the 1.10 rule — the gap remains (see
+  [`OPEN_ITEMS.md`](docs/perf/OPEN_ITEMS.md) card 162).
+
 **Owner-idle-release mode (opt-in, task #391; `large-cache-idle-release`).**
 `LargeCacheConfig::new().release_after_idle()` selects
 `LargeCacheMode::IdleRelease`. The feature is **off by default and is NOT in
