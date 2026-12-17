@@ -1,0 +1,200 @@
+# callgrind format
+version: 1
+creator: callgrind-3.26.0
+pid: 9503
+cmd:  target/p597-callgrind/judge-sefer wild sefer 1 0.125
+part: 1
+
+
+desc: I1 cache: 32768 B, 64 B, 8-way associative
+desc: D1 cache: 32768 B, 64 B, 8-way associative
+desc: LL cache: 268435456 B, 64 B, direct-mapped
+
+desc: Timerange: Basic block 0 - 4761727
+desc: Trigger: Program termination
+
+positions: line
+events: Ir Dr Dw I1mr D1mr D1mw ILmr DLmr DLmw
+summary: 35158590 8107243 4210820 5935 219700 92125 3336 16873 5964
+
+
+ob=(6) /usr/lib/x86_64-linux-gnu/libgcc_s.so.1
+fl=(164) ???
+fn=(2784) 0x0000000000005c80
+0 9 3 2 1 3 0 1
+cob=(3) ???
+cfi=(152) ???
+cfn=(2790) 0x0000000004d9c3a0
+calls=1 0 
+0 78 19 12 1 0 0 1
+0 1 0 1
+cfn=(2794) 0x0000000000005c10
+calls=1 0 
+0 5 1 0 1 0 0 1
+0 3 2 1
+
+fn=(564) __cpu_indicator_init
+0 368 15 45 38 1 1 38
+
+fn=(566) 0x0000000000005cc0
+0 12 1 0 2 0 0 2
+
+fn=(2772) 0x0000000000004970
+0 5 0 2 2 0 0 1
+cfn=(2774) 0x0000000000004920
+calls=1 0 
+0 16 6 4 1 1 0 1
+0 2 0 1
+cfn=(2774)
+calls=1 0 
+0 16 6 4 0 1
+0 3 2 1
+
+fn=(2794)
+0 5 1 0 1 0 0 1
+
+fn=(2774)
+0 32 12 8 1 2 0 1
+
+ob=(2) /usr/lib/x86_64-linux-gnu/libc.so.6
+fl=(238) ./libio/./libio/strops.c
+fn=(936) _IO_str_init_static_internal
+36 520 0 260 1 0 0 1
++4 104
++1 104 0 52
+cob=(3)
+cfi=(152)
+cfn=(938) 0x0000000004b9a4e0
+calls=52 -41 
+* 1540 281 0 4 1 0 4
+* 52
++5 260 0 52 1 0 0 1
+cfi=(222) ./libio/./libio/genops.c
+cfn=(900) _IO_setb
+calls=52 355 
+* 988 208 208
++5 104
+-3 52 0 52
++3 156
+-2 52 0 52
++1 52 0 52
++3 52 0 52
++1 52 0 52
++1 52 0 52
++9 52 0 52 1 0 0 1
++1 312 312
+
+fl=(92) ./wcsmbs/../sysdeps/x86_64/multiarch/wcsnlen.c
+fn=(320) wcsnlen
+30 1 0 0 1 0 0 1
+fi=(93) ./wcsmbs/../sysdeps/x86_64/multiarch/ifunc-wcslen.h
++15 2 2 0 1 0 0 1
++1 4
++3 5 1
+fe=(92)
+
+fl=(182) ./misc/../sysdeps/unix/sysv/linux/getpagesize.c
+fn=(660) getpagesize
+27 4 0 0 2 0 0 1
++1 16 8
++2 4 4
+
+fl=(190) ./misc/../sysdeps/unix/sysv/linux/mmap64.c
+fn=(716) mmap
+47 53 0 0 3 0 0 1
++3 106
+-3 318 0 159
++6 106
++5 318 0 0 3 0 0 1
++2 212 212
+-7 265 0 0 7 0 0 1
+
+fl=(215) ./nptl/./nptl/pthread_getattr_np.c
+fn=(834) pthread_getattr_np@@GLIBC_2.32
+33 5 0 2 1 0 0 1
++4 1
+-4 8 1 5
++4 1 0 1
+cfi=(216) ./nptl/./nptl/pthread_attr_init.c
+cfn=(836) pthread_attr_init@@GLIBC_2.2.5
+calls=1 -5 
+* 23 6 6 2 0 0 2
+* 1 0 0 1 0 0 1
++1 2
++5 7 0 2
+fi=(217) ./nptl/../string/bits/string_fortified.h
+-14 2 1 1
+fe=(215)
++20 2 1 1
++3 2 1 1 1 0 0 1
++3 3 1
++4 2 1 1 0 1
++3 3 1
++50 5 0 1 1 0 0 1
++66 1
++2 4 0 1 1 0 0 1
+cob=(3)
+cfi=(152)
+cfn=(912) 0x0000000004b9a3f0
+calls=1 0 
+* 214 39 26 8 0 0 8
+* 1
++1 2
++7 4 0 1
+cfi=(249) ./nptl/./nptl/pthread_getaffinity.c
+cfn=(990) pthread_getaffinity_np@@GLIBC_2.32
+calls=1 30 
+* 34 5 4 6 0 0 6
++3 2
++2 5 1
++14 12 9 0 1 0 0 1
+-13 6 0 3 2 0 0 2
+cfi=(251) ./nptl/./nptl/pthread_attr_setaffinity.c
+cfn=(996) pthread_attr_setaffinity_np@@GLIBC_2.32
+calls=1 29 
+* 581 108 77 24 0 3 24 0 3
++4 1
+-4 1
++4 1 0 1
+cob=(3)
+cfi=(152)
+cfn=(954) 0x0000000004b9a3c0
+calls=1 0 
+* 35 10 4
++3 6 4 1
++2 2
+85 4 0 2 1 0 0 1
+cfi=(218) ./libio/./libio/iofopen.c
+cfn=(840) fopen@@GLIBC_2.2.5
+calls=1 * 
+* 831 182 147 99 13 8 99 9 7
++1 2 1
+-1 1
++1 1
++5 4 0 2
+cfi=(149) ./resource/../sysdeps/unix/sysv/linux/getrlimit64.c
+cfn=(494) getrlimit
+calls=1 -53 
+* 10 1 0 1
+* 3 1 0 1 0 0 1
++74 4 0 3
+cfi=(246) ./libio/./libio/iofclose.c
+cfn=(962) fclose@@GLIBC_2.2.5
+calls=1 34 
+* 472 132 73 48 0 0 48
+* 2 2
++4 1 0 1
++2 2
+-68 1 1 0 1 0 0 1
++5 1 1
+-5 1 1
+-1 2 2
++6 3 0 1
++6 1 0 1
++1 1 0 1 1 0 0 1
++5 9 0 5
++7 312 52 52
+cfi=(236) ./stdio-common/./stdio-common/isoc23_sscanf.c
+cfn=(932) __isoc23_sscanf
+calls=52 24 
+* 99376 22635 13516 81 20 10 81 13
