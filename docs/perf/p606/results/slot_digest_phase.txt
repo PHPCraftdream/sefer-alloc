@@ -1,0 +1,75 @@
+<!-- GENERATED:P606-S1:identity BEGIN -->
+- Data source: collected slot /home/runner/work/sefer-alloc/sefer-alloc/p606_s1_out_phase (manifest + per-file sha256 verified)
+- Arm list (design §7.1 WITH the P601-machinery sefer_control anchor — reported design gap): sefer, sefer_control, sefer_stack_b, mi, p606_u2, p606_u1m, p606_u256k, p606_p256k
+- clean n=20, diag n=5; paired 95% t intervals on same-repetition log ratios (P601 machinery, one implementation); diagnostic wall time NEVER used.
+- Frozen rules (p606_digest_rules.py, preregistered before data): parity upper <= 1.10; dense-win upper <= 0.95; guard upper <= 1.00 else 'price, remains flag'; control window [0.98, 1.02] else UNKNOWN; memory breach = ratio > 1.10 AND delta > 64 MiB (both parts).
+- Mechanism (rule c) and H1 (rule d) are SLOT 2; only outcomes 1-3 and the 4/5 time-part decision strings are computed here.
+<!-- GENERATED:P606-S1:identity END -->
+
+<!-- GENERATED:P606-S1:time BEGIN -->
+### Paired time ratios vs sefer (geomean ratio; interval = two-sided 95% t on paired log ratios, n=20, df=19)
+
+| Scenario | Arm | Arm median ns | Sefer median ns | Geomean ratio | Interval 95% | Verdict |
+|---|---|---:|---:|---:|---|---|
+| phase | sefer | 16.437 | 16.437 | ratio = 1.000000 | [1.000000, 1.000000] | baseline |
+| phase | sefer_control | 16.355 | 16.437 | ratio = 0.999903 | [0.982980, 1.017117] | PASS |
+| phase | sefer_stack_b | 19.422 | 16.437 | ratio = 1.182406 | [1.168640, 1.196335] | price, remains flag |
+| phase | mi | 15.837 | 16.437 | ratio = 0.961936 | [0.952116, 0.971857] | within guard |
+| phase | p606_u2 | 16.380 | 16.437 | ratio = 0.996719 | [0.982744, 1.010893] | price, remains flag |
+| phase | p606_u1m | 16.345 | 16.437 | ratio = 0.992814 | [0.985568, 1.000114] | price, remains flag |
+| phase | p606_u256k | 21.625 | 16.437 | ratio = 1.313595 | [1.300395, 1.326929] | price, remains flag |
+| phase | p606_p256k | 16.298 | 16.437 | ratio = 0.990598 | [0.983796, 0.997448] | within guard |
+<!-- GENERATED:P606-S1:time END -->
+
+<!-- GENERATED:P606-S1:verdicts BEGIN -->
+### Preregistered verdicts (frozen rules)
+
+| Scenario | Arm | Verdict |
+|---|---|---|
+| phase | sefer | baseline |
+| phase | sefer_control | PASS |
+| phase | sefer_stack_b | price, remains flag |
+| phase | mi | within guard |
+| phase | p606_u2 | price, remains flag |
+| phase | p606_u1m | price, remains flag |
+| phase | p606_u256k | price, remains flag |
+| phase | p606_p256k | within guard |
+<!-- GENERATED:P606-S1:verdicts END -->
+
+<!-- GENERATED:P606-S1:memory BEGIN -->
+### Clean median peak RSS and the memory dual rule (breach iff ratio > 1.10 AND delta > 64 MiB; bytes exact, MiB display only)
+
+| Scenario | Arm | Median bytes | Ratio vs mi | Delta bytes | Delta MiB | Breach |
+|---|---|---:|---:|---:|---:|---|
+| phase | sefer | 310607872.0 | ratio = 0.541800 | -262680576.0 | -250.511719 | False |
+| phase | sefer_control | 310609920.0 | ratio = 0.541804 | -262678528.0 | -250.509766 | False |
+| phase | sefer_stack_b | 491524096.0 | ratio = 0.857377 | -81764352.0 | -77.976562 | False |
+| phase | mi | 573288448.0 | ratio = 1.000000 | 0.0 | 0.000000 | False |
+| phase | p606_u2 | 310571008.0 | ratio = 0.541736 | -262717440.0 | -250.546875 | False |
+| phase | p606_u1m | 310571008.0 | ratio = 0.541736 | -262717440.0 | -250.546875 | False |
+| phase | p606_u256k | 1041381376.0 | ratio = 1.816505 | 468092928.0 | 446.408203 | True |
+| phase | p606_p256k | 310659072.0 | ratio = 0.541890 | -262629376.0 | -250.462891 | False |
+<!-- GENERATED:P606-S1:memory END -->
+
+<!-- GENERATED:P606-S1:decision BEGIN -->
+### Decision table (design §9 outcomes; time part only)
+
+| Scenario | Arm | Parity upper | Win upper | Memory breach | Decision |
+|---|---|---:|---:|---|---|
+| phase | sefer | n/a | n/a | False | n/a (guard scenario / baseline / reference / control anchor) |
+| phase | sefer_control | n/a | n/a | False | n/a (guard scenario / baseline / reference / control anchor) |
+| phase | sefer_stack_b | n/a | n/a | False | n/a (guard scenario / baseline / reference / control anchor) |
+| phase | mi | n/a | n/a | False | n/a (guard scenario / baseline / reference / control anchor) |
+| phase | p606_u2 | n/a | n/a | False | n/a (guard scenario / baseline / reference / control anchor) |
+| phase | p606_u1m | n/a | n/a | False | n/a (guard scenario / baseline / reference / control anchor) |
+| phase | p606_u256k | n/a | n/a | True | n/a (guard scenario / baseline / reference / control anchor) |
+| phase | p606_p256k | n/a | n/a | False | guard scenario only; negative-control decision is large_dense time part + slot 2 |
+<!-- GENERATED:P606-S1:decision END -->
+
+<!-- GENERATED:P606-S1:oracles BEGIN -->
+### Oracles (diagnostic records only; never timing evidence)
+
+- phase cache retention: rep1/sefer_stack_b=ACTIVE, rep2/sefer_stack_b=ACTIVE, rep3/sefer_stack_b=ACTIVE, rep4/sefer_stack_b=ACTIVE, rep5/sefer_stack_b=ACTIVE
+- phase phase thp_advised_bytes_delta (p606_* arms; DESCRIPTIVE only — no threshold, no prediction for u2/u1m): rep1/p606_p256k=0, rep1/p606_u1m=0, rep1/p606_u2=0, rep1/p606_u256k=3179282432, rep2/p606_p256k=0, rep2/p606_u1m=0, rep2/p606_u2=0, rep2/p606_u256k=3254779904, rep3/p606_p256k=0, rep3/p606_u1m=0, rep3/p606_u2=0, rep3/p606_u256k=3254779904, rep4/p606_p256k=0, rep4/p606_u1m=0, rep4/p606_u2=0, rep4/p606_u256k=3250585600, rep5/p606_p256k=0, rep5/p606_u1m=0, rep5/p606_u2=0, rep5/p606_u256k=3250585600
+<!-- GENERATED:P606-S1:oracles END -->
+collect digest PASS (no CSV written in --collect mode; pack via --pack)

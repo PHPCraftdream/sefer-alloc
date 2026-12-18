@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [0.3.0] (unreleased)
 
+### Measurement: P606 slot 1 coverage arms results, task #496 (2026-12-18)
+
+- [measurement] P606 slot 1 re-run results (CI run `50232980973`, one host class per scenario, 8 arms × 20 clean + 5 diag reps; runtime/defaults unchanged, RESULT UNDER FLAG): NO parity anywhere — `large_dense` parity uppers `p606_u2` 1.2522409179432428 / `p606_u1m` 1.2109355939890685 / `p606_u256k` 1.1427556064440232 (closest, still > 1.10) / `p606_p256k` 1.4166536741489912; every arm wins ≥5% vs `sefer` on `large_dense` (win upper for `p606_u256k` 0.704503).
+- [measurement] Memory dual-rule breaches (ratio > 1.10 AND delta > 64 MiB): `large_dense` `p606_u1m` 1.105276 and `p606_u256k` 1.116363; `large` `sefer_stack_b` 1.262628; `wild` `p606_u256k` 2.621634; `phase` `p606_u256k` 1.816505. `large`/`wild` timing verdicts UNKNOWN — their `sefer_control` windows fall outside the frozen [0.98, 1.02].
+- [docs] Report `docs/perf/P606_SLOT1_COVERAGE_ARMS_RESULTS.md` (canonical; thin shim `docs/perf/P606_SLOT1_RESULTS.md` per the frozen digest's REPORT constant) with the six GENERATED digest blocks, CSV `docs/perf/P606_SLOT1_RESULTS_summary.csv` + byte-identical mirror `docs/perf/P606_SLOT1_COVERAGE_ARMS_RESULTS_summary.csv`, digest `docs/perf/p606/p606_s1_digest.py`, archives + manifest `docs/perf/p606/results/`. Mechanism is slot 2's question (run `50233738663`, pending); card 162 stays OPEN.
+
 ### Measurement: P606 slot 1 attempt 1 (infrastructure failure), fixes, task #495 (2026-12-18)
 
 - [measurement] Slot-1 P606 attempt 1 (CI run `50216147589`) failed on infrastructure only: the slot-1 reducer failed closed on the real P606 arm record shape (no `p600_stack`), and the judge's phase "exactly 0" THP-activation oracle fired on `p606_u256k`, whose lowered minimum legitimately places THP advice in phase. Errata E7–E9 appended to `docs/perf/P606_COVERAGE_LEVER_ARMS_DESIGN.md`; validators/synthetic generator/fixtures/emulator aligned to the real record shape. No measurement recorded; re-dispatch of slot 1 follows the fixes.

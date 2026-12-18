@@ -1,0 +1,1 @@
+P606 slot-1 selftest: PASS (8-arm ABBA, strict collect, real p606 arm form [no p600_stack/thp_config], control anchor gating, frozen-rule verdicts, memory both-parts controls, fail-closed negatives)
