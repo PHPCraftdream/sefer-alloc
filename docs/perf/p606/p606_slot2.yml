@@ -1,0 +1,140 @@
+# DOCS-TREE ONLY; manual-only disposable slot. An owner must copy this exact
+# file to a disposable workflow path on a one-shot branch and dispatch it
+# manually. Never merge the workflow copy or branch. No pull_request or push
+# trigger is defined; this file is not wired into `.github/` and stays in the
+# docs tree only.
+#
+# P606 slot 2 — mechanism diagnostic cross-table (P604 machinery)
+# (docs/perf/P606_COVERAGE_LEVER_ARMS_DESIGN.md SS7.2, SS8(c),(d)). ONE job
+# (`large_dense`), one host, diagnostic launches ONLY: no clean series, no
+# `sefer_control`, no timing claim of any kind. FOUR arms in the fixed
+# preregistered order (cyclic rotation by (rep-1), same pattern as the P604
+# journal):
+# sefer_stack_b, p606_u256k, p606_p256k, mi — 5 diagnostic reps each,
+# 20 judge runs total, every run with G1_TAIL_DIAG=1 (D1 census / D3 phases /
+# D5 rollup / D6 host THP PLUS the P604 per-VMA cross-table `tail_xtable` +
+# `tail_klist`).
+# Run order: first 5 rows of the 4x4 cyclic Latin square (not a full Latin
+# square; diag-only, NO timing claim).
+# NOTE: the arms p606_u256k and p606_p256k are DEFINED in
+# examples/g1_wild_judge by the parallel slot-1 work (PR 588); this slot only
+# NAMES them. This file is a one-shot carrier and is never wired into
+# `.github`.
+# Host THP belt-and-braces: the record/log step also cats
+# /sys/kernel/mm/transparent_hugepage/enabled and .../defrag (D6 item 3).
+# Python lives only in committed scripts; NO nested heredoc Python anywhere.
+#
+# Judge invocation form (same P601-positional + P404 G1_TAIL_DIAG=1 shape as
+# the P603/P604 slots):
+#   G1_TAIL_DIAG=1 WJ_P601_LABEL=p606s2_<arm>_rep<k> <vj-diag> large_dense <arm> <seed> 1
+# the label is slot-2-specific (p606s2_<arm>_rep<k>), never sefer_control.
+#
+# Digest contract (coordinated with the digest worker): this slot collects
+# raw judge outputs under $OUT and docs/perf/p606/p606_s2_digest.py (written
+# by a later chunk; referenced here by path only) is invoked as
+#   python3 -B -I -X utf8 docs/perf/p606/p606_s2_digest.py --collect "$OUT"
+# UNCONDITIONALLY inside the slot (never gated on the presence of any
+# results/ archive). It writes $OUT/digest.txt and is fail-closed on record
+# shape: a malformed record aborts the step, it is never tolerated/skipped.
+# The invocation is kept --collect <dir> style on purpose.
+#
+# Gates and build features (same superset as the P603/P604 slots): the CI
+# build feature set (production internals bench-internals alloc-decommit
+# large-dense-levers) is a superset covering all four arms.
+name: p606-slot2-mechanism-cross-table-manual
+
+on:
+  workflow_dispatch:
+    inputs:
+      runner:
+        description: One Linux host for the single large_dense job
+        required: true
+        type: string
+      seed:
+        description: Base seed; rep k uses BASE_SEED+k
+        required: true
+        type: string
+
+jobs:
+  large_dense:
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 600
+    env:
+      OUT: ${{ github.workspace }}/p606s2_out_large_dense
+      BASE_SEED: ${{ inputs.seed }}
+      SCENARIO: large_dense
+    steps:
+      - uses: actions/checkout@v4
+      - name: Source identity and host
+        run: |
+          set -eu
+          mkdir -p "$OUT"
+          { echo "slot_commit=$(git rev-parse HEAD)"; echo "tree=$(git rev-parse HEAD^{tree})"; echo "cargo_lock_sha256=$(sha256sum Cargo.lock | cut -d' ' -f1)"; } > "$OUT/source_identity.txt"
+          # Host identification without fragile awk constructions: grep/sed only.
+          cpu=$(grep -m1 -E 'model name|Hardware' /proc/cpuinfo | sed 's/^[^:]*: *//')
+          printf 'host=%s; cpu=%s; kernel=%s; rustc=%s; cargo=%s\n' "$(hostname)" "$cpu" "$(uname -sr)" "$(rustc --version)" "$(cargo --version)" > "$OUT/host.txt"
+          # D6 belt-and-braces: host THP mode into the record/log as well.
+          {
+            echo "THP enabled: $(cat /sys/kernel/mm/transparent_hugepage/enabled || true)"
+            echo "THP defrag: $(cat /sys/kernel/mm/transparent_hugepage/defrag || true)"
+          } | tee -a "$OUT/host_thp.txt"
+      - name: Diag build
+        run: |
+          set -eu
+          # One diagnostic build only (no clean series in slot 2). Same feature
+          # superset as the P603/P604 slots; it covers all four arms' gates.
+          echo 'CARGO_TARGET_DIR=$RUNNER_TEMP/p606s2-target-diag' >> "$OUT/commands.txt"
+          echo 'cargo build --release --example g1_wild_judge --features "production internals bench-internals alloc-decommit large-dense-levers"' >> "$OUT/commands.txt"
+          export CARGO_TARGET_DIR="$RUNNER_TEMP/p606s2-target-diag"
+          cargo build --release --example g1_wild_judge --features "production internals bench-internals alloc-decommit large-dense-levers"
+          cp "$CARGO_TARGET_DIR/release/examples/g1_wild_judge" "$OUT/vj-diag"
+          sha256sum "$OUT/vj-diag" > "$OUT/vj-diag.sha256"
+      - name: Diag launches
+        run: |
+          set -eu
+          # Fixed preregistered arm order, cyclic rotation by (rep-1) — the
+          # same journal pattern as the P604 slot:
+          #   rep1: sefer_stack_b p606_u256k p606_p256k mi
+          #   rep2: p606_u256k p606_p256k mi sefer_stack_b
+          #   rep3: p606_p256k mi sefer_stack_b p606_u256k
+          #   rep4: mi sefer_stack_b p606_u256k p606_p256k
+          #   rep5: sefer_stack_b p606_u256k p606_p256k mi
+          ARMS="sefer_stack_b p606_u256k p606_p256k mi"
+          NARMS=$(echo $ARMS | wc -w)
+          : > "$OUT/diag_order.txt"
+          for rep in 1 2 3 4 5; do
+            line=""
+            for i in 0 1 2 3; do
+              a=$(( (i + rep - 1) % NARMS ))
+              line="$line $(echo $ARMS | cut -d' ' -f$((a + 1)))"
+            done
+            echo "$rep$line" >> "$OUT/diag_order.txt"
+          done
+          rep=0
+          while read -r jrep arm1 arm2 arm3 arm4; do
+            rep=$((rep + 1)); [ "$jrep" = "$rep" ] || exit 1
+            for arm in "$arm1" "$arm2" "$arm3" "$arm4"; do
+              lab="p606s2_${arm}_rep${rep}"
+              seed=$((BASE_SEED + rep))
+              echo "env -u WJ_SPLIT -u WJ_PROF G1_TAIL_DIAG=1 WJ_P601_LABEL=\"$lab\" \"$OUT/vj-diag\" \"$SCENARIO\" \"$arm\" \"$seed\" 1 > \"$OUT/diag_${SCENARIO}_${arm}_rep${rep}.stdout\" 2> \"$OUT/diag_${SCENARIO}_${arm}_rep${rep}.stderr\"" >> "$OUT/commands.txt"
+              if env -u WJ_SPLIT -u WJ_PROF G1_TAIL_DIAG=1 WJ_P601_LABEL="$lab" "$OUT/vj-diag" "$SCENARIO" "$arm" "$seed" 1 > "$OUT/diag_${SCENARIO}_${arm}_rep${rep}.stdout" 2> "$OUT/diag_${SCENARIO}_${arm}_rep${rep}.stderr"; then rc=0; else rc=$?; fi
+              echo "$rc" > "$OUT/diag_${SCENARIO}_${arm}_rep${rep}.status"
+            done
+          done < "$OUT/diag_order.txt"
+      - name: Digest
+        run: |
+          set -eu
+          # Digest contract: invoked as `--collect <dir>`, UNCONDITIONALLY —
+          # runs even if the launch step failed; never gated on the presence
+          # of any results/ archive. The digest script is written by a later
+          # chunk; referenced here by path only. It reads the raw judge
+          # outputs under $OUT, writes $OUT/digest.txt, and is fail-closed on
+          # record shape (a malformed record aborts the step, never
+          # tolerated/skipped).
+          python3 -B -I -X utf8 docs/perf/p606/p606_s2_digest.py --collect "$OUT" > "$OUT/digest.txt" 2>&1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: p606s2-large_dense
+          path: ${{ github.workspace }}/p606s2_out_large_dense
+          retention-days: 30
