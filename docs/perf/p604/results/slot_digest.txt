@@ -1,0 +1,192 @@
+<!-- GENERATED:P604-DIGEST:identity BEGIN -->
+- Data source: collected slot /home/runner/work/sefer-alloc/sefer-alloc/p604_out_large_dense (diag.jsonl + manifest.json sha256-verified)
+- Arm set (design SS6): sefer, sefer_thp2, sefer_thp2_cache2g, sefer_thp2_cache2g_prefix, sefer_stack_b, mi; diagnostic reps n=5; one host, one scenario (`large_dense`); `sefer` and `mi` are IN-SLOT so every comparison below is intra-run.
+- No timing oracle (SS7.6): no `ns_per_op`, no clean/diag comparison, no cross-host ratio is computed or published.
+- Oracles (SS7): Σ cells == Σ D1 bins (nh>hg priority), rss_gap_pct <= 5% in every rep, D6 enabled/defrag non-null, VMA address order start >= prev_end, dual_flagged_vmas published in every rep.
+- FIXTURE reminder: when the source is the fixture jsonl, everything below is fixture, not data; fixtures NEVER enter reports.
+<!-- GENERATED:P604-DIGEST:identity END -->
+
+<!-- GENERATED:P604-DIGEST:oracle_d5 BEGIN -->
+### D5 census-self-consistency oracle (SS7.2): rss_gap_pct <= 5% in EVERY rep, else that rep is INVALID and the slot's attribution is UNDECIDABLE
+
+| arm | gap_pct per rep | median (min-max) | all reps <= 5% |
+|---|---|---|---|
+| sefer | rep1=0.008, rep2=0.01, rep3=0.01, rep4=0.008, rep5=0.008 | 0.008 (0.008–0.01) | YES |
+| sefer_thp2 | rep1=0.005, rep2=0.005, rep3=0.004, rep4=0.003, rep5=0.003 | 0.004 (0.003–0.005) | YES |
+| sefer_thp2_cache2g | rep1=0.004, rep2=0.005, rep3=0.004, rep4=0.004, rep5=0.002 | 0.004 (0.002–0.005) | YES |
+| sefer_thp2_cache2g_prefix | rep1=0.004, rep2=0.004, rep3=0.004, rep4=0.004, rep5=0.004 | 0.004 (0.004–0.004) | YES |
+| sefer_stack_b | rep1=0.003, rep2=0.004, rep3=0.005, rep4=0.002, rep5=0.002 | 0.003 (0.002–0.005) | YES |
+| mi | rep1=0.001, rep2=0.001, rep3=0.001, rep4=0.001, rep5=0.001 | 0.001 (0.001–0.001) | YES |
+<!-- GENERATED:P604-DIGEST:oracle_d5 END -->
+
+<!-- GENERATED:P604-DIGEST:d6_host_mode BEGIN -->
+### D6 host THP mode (SS7.3: enabled/defrag non-null in EVERY diagnostic record)
+
+- bracket-selected mode `enabled=madvise`, `defrag=madvise` (identical in every record's begin and end, else the digest failed closed above).
+- Address-order oracle (SS7.4): vma_order_valid is true in every record, else the record failed closed at validation.
+<!-- GENERATED:P604-DIGEST:d6_host_mode END -->
+
+<!-- GENERATED:P604-DIGEST:xtable BEGIN -->
+### Per-VMA cross-table at `live_peak` per arm (medians over 5 diagnostic reps with min–max; non-THP Rss = Rss − AnonHugePages, KiB; key = D1 bin × class {hg, nh, none} × THPeligible {0, 1, unknown}, priority nh > hg; sparse cells)
+
+#### sefer (dominant class: nh; total non-THP Rss median 726732 KiB; dual-flagged hg+nh VMAs med 0 (0–0); cells med 11; K examples med 8)
+
+| class | non-THP Rss med (min-max) KiB | share of non-THP Rss |
+|---|---:|---|
+| hg | 20 (12–20) | 20/726732 = 0.00% |
+| nh | 539108 (516964–614716) | 539108/726732 = 74.18% |
+| none | 187604 (179140–201816) | 187604/726732 = 25.81% |
+
+- TH11 descriptor (hg cells with THPeligible=0; NO threshold, design SS4): 0 KiB = 0/726732 = 0.00% of non-THP Rss
+
+#### sefer_thp2 (dominant class: none; total non-THP Rss median 542568 KiB; dual-flagged hg+nh VMAs med 0 (0–0); cells med 10; K examples med 8)
+
+| class | non-THP Rss med (min-max) KiB | share of non-THP Rss |
+|---|---:|---|
+| hg | 20 (12–20) | 20/542568 = 0.00% |
+| nh | 0 (0–0) | 0/542568 = 0.00% |
+| none | 542548 (542324–603300) | 542548/542568 = 100.00% |
+
+- TH11 descriptor (hg cells with THPeligible=0; NO threshold, design SS4): 0 KiB = 0/542568 = 0.00% of non-THP Rss
+
+#### sefer_thp2_cache2g (dominant class: none; total non-THP Rss median 562160 KiB; dual-flagged hg+nh VMAs med 0 (0–0); cells med 10; K examples med 8)
+
+| class | non-THP Rss med (min-max) KiB | share of non-THP Rss |
+|---|---:|---|
+| hg | 20 (12–20) | 20/562160 = 0.00% |
+| nh | 0 (0–0) | 0/562160 = 0.00% |
+| none | 562140 (554216–613244) | 562140/562160 = 100.00% |
+
+- TH11 descriptor (hg cells with THPeligible=0; NO threshold, design SS4): 0 KiB = 0/562160 = 0.00% of non-THP Rss
+
+#### sefer_thp2_cache2g_prefix (dominant class: none; total non-THP Rss median 544940 KiB; dual-flagged hg+nh VMAs med 0 (0–0); cells med 10; K examples med 8)
+
+| class | non-THP Rss med (min-max) KiB | share of non-THP Rss |
+|---|---:|---|
+| hg | 20 (12–20) | 20/544940 = 0.00% |
+| nh | 0 (0–0) | 0/544940 = 0.00% |
+| none | 544920 (537680–599688) | 544920/544940 = 100.00% |
+
+- TH11 descriptor (hg cells with THPeligible=0; NO threshold, design SS4): 0 KiB = 0/544940 = 0.00% of non-THP Rss
+
+#### sefer_stack_b (dominant class: none; total non-THP Rss median 562144 KiB; dual-flagged hg+nh VMAs med 0 (0–0); cells med 10; K examples med 8)
+
+| class | non-THP Rss med (min-max) KiB | share of non-THP Rss |
+|---|---:|---|
+| hg | 20 (12–20) | 20/562144 = 0.00% |
+| nh | 0 (0–0) | 0/562144 = 0.00% |
+| none | 562124 (554216–613248) | 562124/562144 = 100.00% |
+
+- TH11 descriptor (hg cells with THPeligible=0; NO threshold, design SS4): 0 KiB = 0/562144 = 0.00% of non-THP Rss
+
+#### mi (dominant class: none; total non-THP Rss median 320 KiB; dual-flagged hg+nh VMAs med 0 (0–0); cells med 5; K examples med 8)
+
+| class | non-THP Rss med (min-max) KiB | share of non-THP Rss |
+|---|---:|---|
+| hg | 0 (0–0) | 0/320 = 0.00% |
+| nh | 0 (0–0) | 0/320 = 0.00% |
+| none | 320 (300–328) | 320/320 = 100.00% |
+
+- TH11 descriptor (hg cells with THPeligible=0; NO threshold, design SS4): 0 KiB = 0/320 = 0.00% of non-THP Rss
+
+<!-- GENERATED:P604-DIGEST:xtable END -->
+
+<!-- GENERATED:P604-DIGEST:klist BEGIN -->
+### K example list (SS5 item 2: up to 16 largest non-THP VMAs per rep; sorted by non-THP Rss DESCENDING, ties by ascending start; start/size in BYTES, rss fields KiB; start/size % 2 MiB shown)
+
+- sefer: examples med 8 (8–8) per rep; rows of the median rep (rep 3):
+
+  | start (B) | size (B) | start % 2 MiB | size % 2 MiB | class | THPeligible | rss KiB | AH KiB | prev hg |
+  |---|---:|---:|---:|---|---|---:|---:|---|
+  | 140530369429504 | 8388608 | 0 | 0 | nh | 0 | 8176 | 0 | False |
+  | 140530834997248 | 8388608 | 0 | 0 | nh | 0 | 8120 | 0 | False |
+  | 140528796565504 | 8388608 | 0 | 0 | nh | 0 | 8108 | 0 | False |
+  | 140528511352832 | 8388608 | 0 | 0 | nh | 0 | 8104 | 0 | False |
+  | 140529681563648 | 8388608 | 0 | 0 | nh | 0 | 8084 | 0 | False |
+  | 140530944049152 | 8388608 | 0 | 0 | nh | 0 | 8064 | 0 | False |
+  | 140529945804800 | 8388608 | 0 | 0 | nh | 0 | 8020 | 0 | False |
+  | 140528674930688 | 8388608 | 0 | 0 | nh | 0 | 8004 | 0 | False |
+
+- sefer_thp2: examples med 8 (8–8) per rep; rows of the median rep (rep 3):
+
+  | start (B) | size (B) | start % 2 MiB | size % 2 MiB | class | THPeligible | rss KiB | AH KiB | prev hg |
+  |---|---:|---:|---:|---|---|---:|---:|---|
+  | 140250804387840 | 48234496 | 0 | 0 | none | 0 | 18860 | 0 | True |
+  | 140250020052992 | 39845888 | 0 | 0 | none | 0 | 16796 | 0 | True |
+  | 140249579651072 | 39845888 | 0 | 0 | none | 0 | 16512 | 0 | True |
+  | 140251217526784 | 33554432 | 0 | 0 | none | 0 | 15632 | 0 | True |
+  | 140249959235584 | 33554432 | 0 | 0 | none | 0 | 14920 | 0 | True |
+  | 140250412220416 | 33554432 | 0 | 0 | none | 0 | 14080 | 0 | True |
+  | 140250489815040 | 31457280 | 0 | 0 | none | 0 | 13252 | 0 | True |
+  | 140250355597312 | 31457280 | 0 | 0 | none | 0 | 12964 | 0 | True |
+
+- sefer_thp2_cache2g: examples med 8 (8–8) per rep; rows of the median rep (rep 3):
+
+  | start (B) | size (B) | start % 2 MiB | size % 2 MiB | class | THPeligible | rss KiB | AH KiB | prev hg |
+  |---|---:|---:|---:|---|---|---:|---:|---|
+  | 140455679361024 | 48234496 | 0 | 0 | none | 0 | 19916 | 0 | True |
+  | 140453169070080 | 50331648 | 0 | 0 | none | 0 | 18480 | 0 | True |
+  | 140454895026176 | 39845888 | 0 | 0 | none | 0 | 16872 | 0 | True |
+  | 140454454624256 | 39845888 | 0 | 0 | none | 0 | 16568 | 0 | True |
+  | 140456092499968 | 33554432 | 0 | 0 | none | 0 | 15140 | 0 | True |
+  | 140455287193600 | 33554432 | 0 | 0 | none | 0 | 14428 | 0 | True |
+  | 140454834208768 | 33554432 | 0 | 0 | none | 0 | 14420 | 0 | True |
+  | 140455159267328 | 31457280 | 0 | 0 | none | 0 | 13768 | 0 | True |
+
+- sefer_thp2_cache2g_prefix: examples med 8 (8–8) per rep; rows of the median rep (rep 3):
+
+  | start (B) | size (B) | start % 2 MiB | size % 2 MiB | class | THPeligible | rss KiB | AH KiB | prev hg |
+  |---|---:|---:|---:|---|---|---:|---:|---|
+  | 140612953178112 | 48234496 | 0 | 0 | none | 0 | 20296 | 0 | True |
+  | 140611728441344 | 39845888 | 0 | 0 | none | 0 | 16640 | 0 | True |
+  | 140610438692864 | 50331648 | 0 | 0 | none | 0 | 16292 | 0 | True |
+  | 140613366317056 | 33554432 | 0 | 0 | none | 0 | 15136 | 0 | True |
+  | 140612108025856 | 33554432 | 0 | 0 | none | 0 | 15132 | 0 | True |
+  | 140612561010688 | 33554432 | 0 | 0 | none | 0 | 14104 | 0 | True |
+  | 140612504387584 | 31457280 | 0 | 0 | none | 0 | 12720 | 0 | True |
+  | 140612638605312 | 31457280 | 0 | 0 | none | 0 | 12672 | 0 | True |
+
+- sefer_stack_b: examples med 8 (8–8) per rep; rows of the median rep (rep 3):
+
+  | start (B) | size (B) | start % 2 MiB | size % 2 MiB | class | THPeligible | rss KiB | AH KiB | prev hg |
+  |---|---:|---:|---:|---|---|---:|---:|---|
+  | 139893244166144 | 48234496 | 0 | 0 | none | 0 | 19916 | 0 | True |
+  | 139890733875200 | 50331648 | 0 | 0 | none | 0 | 18480 | 0 | True |
+  | 139892459831296 | 39845888 | 0 | 0 | none | 0 | 16872 | 0 | True |
+  | 139892019429376 | 39845888 | 0 | 0 | none | 0 | 16568 | 0 | True |
+  | 139893657305088 | 33554432 | 0 | 0 | none | 0 | 15140 | 0 | True |
+  | 139892851998720 | 31457280 | 0 | 0 | none | 0 | 14428 | 0 | True |
+  | 139892399013888 | 33554432 | 0 | 0 | none | 0 | 14420 | 0 | True |
+  | 139892724072448 | 31457280 | 0 | 0 | none | 0 | 13768 | 0 | True |
+
+- mi: examples med 8 (8–8) per rep; rows of the median rep (rep 3):
+
+  | start (B) | size (B) | start % 2 MiB | size % 2 MiB | class | THPeligible | rss KiB | AH KiB | prev hg |
+  |---|---:|---:|---:|---|---|---:|---:|---|
+  | 140451559170048 | 2555904 | 712704 | 458752 | none | 0 | 168 | 0 | False |
+  | 140451564937216 | 131072 | 188416 | 131072 | none | 0 | 84 | 0 | False |
+  | 94639740403712 | 6598656 | 1818624 | 307200 | none | 0 | 28 | 0 | False |
+  | 140451564851200 | 53248 | 102400 | 53248 | none | 0 | 20 | 0 | False |
+  | 140451565068288 | 20480 | 319488 | 20480 | none | 0 | 16 | 0 | False |
+  | 140451565318144 | 8192 | 569344 | 8192 | none | 0 | 8 | 0 | False |
+  | 140451565608960 | 4096 | 860160 | 4096 | none | 0 | 4 | 0 | False |
+  | 5985418608640 | 1073741824 | 0 | 0 | hg | 1 | 1021952 | 1021952 | False |
+
+
+The K list is descriptive evidence for the tie/diffuse outcome (design SS8: attribution UNDECIDABLE -> read the per-arm top class and the K list descriptively; the threshold is NOT lowered post-hoc).
+<!-- GENERATED:P604-DIGEST:klist END -->
+
+<!-- GENERATED:P604-DIGEST:decision_table BEGIN -->
+### Pre-registered decision table (design SS8, applied AUTOMATICALLY; rules preregistered at implementation, before any P604 data)
+
+| outcome | registered condition | verdict | computed condition detail |
+|---|---|---|---|
+| none-dominant | none >= 0.50 of non-THP Rss (median KiB/KiB) on >= 2 of 4 thp arms | TRIGGERED: none-dominant (none supports on 4/4 thp arms, >= MIN_ARMS = 2) | sefer_thp2: dominant class none (100.0% >= 50%); sefer_thp2_cache2g: dominant class none (100.0% >= 50%); sefer_thp2_cache2g_prefix: dominant class none (100.0% >= 50%); sefer_stack_b: dominant class none (100.0% >= 50%) | next step: candidate lever: cover no-flag extents with advice; price estimate per P316/P415 (P415:35: `large` RSS price sefer_thp2 +153.0 MiB VIOLATION) and card-162 memory rule; H8/H10 separation is a separate future step (K list, none-VMA size vs the {2, 4} MiB suffix set of §4.1, advice-telemetry slot) |
+| hg-dominant | hg >= 0.50 of non-THP Rss (median KiB/KiB) on >= 2 of 4 thp arms | NOT TRIGGERED (hg supports on 0/4 thp arms, < MIN_ARMS = 2) | sefer_thp2: dominant class none (100.0% >= 50%); sefer_thp2_cache2g: dominant class none (100.0% >= 50%); sefer_thp2_cache2g_prefix: dominant class none (100.0% >= 50%); sefer_stack_b: dominant class none (100.0% >= 50%) | next step: host/defrag/khugepaged step; re-run the slot with host THP always (P603 design §9 row a2); THPeligible=0 share printed descriptively |
+| nh-dominant | nh >= 0.50 of non-THP Rss (median KiB/KiB) on >= 2 of 4 thp arms | NOT TRIGGERED (nh supports on 0/4 thp arms, < MIN_ARMS = 2) | sefer_thp2: dominant class none (100.0% >= 50%); sefer_thp2_cache2g: dominant class none (100.0% >= 50%); sefer_thp2_cache2g_prefix: dominant class none (100.0% >= 50%); sefer_stack_b: dominant class none (100.0% >= 50%) | next step: residual-pin step (audit the sources of the MADV_NOHUGEPAGE pin) |
+| tie-diffuse | no class >= DOMINANT_SHARE on >= MIN_ARMS thp arms (includes the 0.50/0.50 tie branch) | NOT TRIGGERED (class none reached MIN_ARMS; see the class rows above) | sefer_thp2: dominant class none (100.0% >= 50%); sefer_thp2_cache2g: dominant class none (100.0% >= 50%); sefer_thp2_cache2g_prefix: dominant class none (100.0% >= 50%); sefer_stack_b: dominant class none (100.0% >= 50%) | next step: attribution UNDECIDABLE at this resolution; read the per-arm top class and the K list descriptively; the threshold is NOT lowered post-hoc |
+
+Host mode for this evaluation: `madvise` (D6). D5 oracle (SS7.2): PASS in every rep. Registered thresholds: DOMINANT_SHARE = 0.5, MIN_ARMS = 2 (majority rule; the exhaustive split gives an argmax floor of 1/3, so 0.5 is not trivially true).
+
+Liveness confound applies to every row (cached/non-live mappings counted; whole-process smaps pass).
+<!-- GENERATED:P604-DIGEST:decision_table END -->
