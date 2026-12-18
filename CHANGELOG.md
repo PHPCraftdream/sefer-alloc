@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [0.3.0] (unreleased)
 
+### Measurement: P606 slot 2 mechanism results (H1 confirmed), task #497 (2026-12-18)
+
+- [measurement] P606 slot 2 diagnostic (CI run `50233738663`, one AMD EPYC 9V45 host, host THP `madvise`/`madvise`, 4 arms × 5 diagnostic reps, no timing of any kind; runtime/defaults unchanged): rule (c) pass for `p606_u256k` (class-none median 3264 KiB, share 0.0016) against fail for the base `sefer_stack_b` and the `p606_p256k` negative control (`in_band` around the base); the frozen-rules verdict is H1 CONFIRMED — the coverage lever removed the flagless residue, the negative control stayed in band.
+- [measurement] Not established: the producer split (below-minimum flagless mappings vs un-advised tails), other hosts, THP=`always`, any timing — the slot computes no timing and nothing in it supports or refutes a parity claim; slot 1's `p606_u256k` timing residual against `mi` is not attributable to the non-THP residue by this slot's data (different host class, cross-slot comparison context only).
+- [docs] Report `docs/perf/P606_SLOT2_MECHANISM_RESULTS.md` (all tables in GENERATED digest markers), CSV `docs/perf/p606/P606_S2_MECH_summary.csv`, digest `docs/perf/p606/p606_s2_digest.py`. Card 162 of `docs/perf/OPEN_ITEMS.md` keeps one Update line; Status stays OPEN; the next step is the P607 design (u256k × cache-budget/stack combinations, rush).
+
 ### Measurement: P606 slot 1 coverage arms results, task #496 (2026-12-18)
 
 - [measurement] P606 slot 1 re-run results (CI run `50232980973`, one host class per scenario, 8 arms × 20 clean + 5 diag reps; runtime/defaults unchanged, RESULT UNDER FLAG): NO parity anywhere — `large_dense` parity uppers `p606_u2` 1.2522409179432428 / `p606_u1m` 1.2109355939890685 / `p606_u256k` 1.1427556064440232 (closest, still > 1.10) / `p606_p256k` 1.4166536741489912; every arm wins ≥5% vs `sefer` on `large_dense` (win upper for `p606_u256k` 0.704503).
