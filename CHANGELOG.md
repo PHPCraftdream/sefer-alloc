@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [0.3.0] (unreleased)
 
+### Docs: P607 coverage lever x cache-budget combinations design, task #498 (2026-12-18)
+
+- [docs] New design document `docs/perf/P607_COVERAGE_CACHE_COMBINATIONS_DESIGN.md` (task #498; design/docs only — no measurements, no dispatch, no runtime/default change): preregisters ONE slot re-using the P606 slot-1 machinery with a new arm list — base judges `sefer`, `sefer_control`, `p606_u256k` (re-run in-slot), `mi`, plus six new arms on the u256k base (cache budgets 1 GiB / 512 MiB / 256 MiB, headroom 512 MiB, a THP advised-bytes cap of 1 GiB, one two-factor budget+cap arm) on `large_dense` with `large`/`wild`/`phase` guards; decision rules fixed before data: parity = paired 95% arm/`mi` upper <= 1.10, memory violation = ratio > 1.10 AND delta > 64 MiB, control window [0.98, 1.02] with up to two repeats then UNKNOWN, winner = parity AND no memory violation on `large_dense`.
+- [docs] Nothing is established or measured here: predictions are derived from archived P606 records and marked derived, not measured; decay/`release_after_idle` arms are dropped as empty-by-construction; hypotheses HA/HB/HC are marked derived, not measured. No runtime/defaults change. Next step: implement the P607 arms and slot package (rush), then dispatch.
+
 ### Measurement: P606 slot 2 mechanism results (H1 confirmed), task #497 (2026-12-18)
 
 - [measurement] P606 slot 2 diagnostic (CI run `50233738663`, one AMD EPYC 9V45 host, host THP `madvise`/`madvise`, 4 arms × 5 diagnostic reps, no timing of any kind; runtime/defaults unchanged): rule (c) pass for `p606_u256k` (class-none median 3264 KiB, share 0.0016) against fail for the base `sefer_stack_b` and the `p606_p256k` negative control (`in_band` around the base); the frozen-rules verdict is H1 CONFIRMED — the coverage lever removed the flagless residue, the negative control stayed in band.
