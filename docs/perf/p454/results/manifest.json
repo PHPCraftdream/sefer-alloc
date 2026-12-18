@@ -1,0 +1,210 @@
+{
+  "archive_tag": "archive/p698-p454-slot-run1-20261218",
+  "arms": [
+    "sefer",
+    "sefer_rmmin1",
+    "mi"
+  ],
+  "cargo_lock_sha256": "d597de5f6af6a93a327f9b7b1ff633fcf2ca409684a1ae94872fd8511ea673f4",
+  "carrier": "p698-p454-slot-run1-20261218",
+  "files": {
+    "bin-phase.sha256": {
+      "bytes": 310,
+      "sha256": "cb7980edaf9915ae37996ed79847f590bfda130636574526f2e7787707c43243"
+    },
+    "bin-realloc_x1p25.sha256": {
+      "bytes": 337,
+      "sha256": "b6a2900455c395eb75b155e1340d6666cb9fbc1a7327b656b21efcd0c5906c2b"
+    },
+    "bin-realloc_x2_cold.sha256": {
+      "bytes": 343,
+      "sha256": "05c2e338fd4836cf8b140b8416dbb468ff1a49cd855b5a7fe6b0716e1f5d3e1b"
+    },
+    "bin-realloc_x2_warm.sha256": {
+      "bytes": 343,
+      "sha256": "3912f3d433a53a6e5e409efb6bc2896746306ef5b2e896261f03388bf1618e06"
+    },
+    "machine-phase.txt": {
+      "bytes": 659,
+      "sha256": "bc71cd25555d2a6fc133c1f7771fd4828be2d65332067ec2f2b26198434774a3"
+    },
+    "machine-realloc_x1p25.txt": {
+      "bytes": 668,
+      "sha256": "6ba2cb74726461fe712591f6dbe642f0f54057b35b77c02431088edb23001516"
+    },
+    "machine-realloc_x2_cold.txt": {
+      "bytes": 670,
+      "sha256": "99010d895c4973be14b755d96438cf05b938cb55f7504d2e86adde36e6d89154"
+    },
+    "machine-realloc_x2_warm.txt": {
+      "bytes": 670,
+      "sha256": "3f6db8ddd5e62ca642fab35630a4e2a523cd27d6625e5c5c7ae1480aa9db45a8"
+    },
+    "raw-phase.jsonl.gz": {
+      "bytes": 15186,
+      "sha256": "11f990eae39855f0d702af4352b40d1672b243a52093f57a3419b7f6d1222a8d"
+    },
+    "raw-realloc_x1p25.jsonl.gz": {
+      "bytes": 11289,
+      "sha256": "00941c44a670f6445bdbbba2920ff54b88b6e28724c1dcfad0aed22dbadf539f"
+    },
+    "raw-realloc_x2_cold.jsonl.gz": {
+      "bytes": 11612,
+      "sha256": "70859d46e69c2737d8a0f3e98dba0d05465dbc8ec02f0370462a66e3820cbbc5"
+    },
+    "raw-realloc_x2_warm.jsonl.gz": {
+      "bytes": 11452,
+      "sha256": "1c244efb82fddf2d231d7d6f56fedc27800a0c973449fb11a7aa6912d6e9a1eb"
+    },
+    "sidecars.sha256": {
+      "bytes": 425,
+      "sha256": "d86e82353f20a313ebc4cb97eba02491742e75b24f8513386c15b0ef8be02723"
+    },
+    "slot_summary-phase.md": {
+      "bytes": 1051,
+      "sha256": "51b4bc631bc3395436ba8b9f6154840334a3db5871de289e213e265e464e42ec"
+    },
+    "slot_summary-realloc_x1p25.md": {
+      "bytes": 1078,
+      "sha256": "823a2e4aa3ed96825f37f352afedaff547cbac6538cbb0adf1da158eb348bb27"
+    },
+    "slot_summary-realloc_x2_cold.md": {
+      "bytes": 1080,
+      "sha256": "0dff074c0fc79e545d2b5ec6004e289ceed2f0c79f39ac6e359c6d689d1acecf"
+    },
+    "slot_summary-realloc_x2_warm.md": {
+      "bytes": 1055,
+      "sha256": "64f7ac79db5d973f015fa9f3c5f5d2be589958487bf33003aa45f49a1d7e5dc8"
+    },
+    "status-phase.txt": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "status-realloc_x1p25.txt": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "status-realloc_x2_cold.txt": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "status-realloc_x2_warm.txt": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "validation-phase.txt": {
+      "bytes": 59,
+      "sha256": "fe99216f2c9e36342b60fdc224ef7a104a192a450bd134386a9f4b437c41923f"
+    },
+    "validation-realloc_x1p25.txt": {
+      "bytes": 68,
+      "sha256": "9bdb5b95dc3a4e1817d48ae0219a1052c5e674a33a11ce7041c0771c3fa4ed7a"
+    },
+    "validation-realloc_x2_cold.txt": {
+      "bytes": 70,
+      "sha256": "5b11d77758b5c50a54f712d02b93f50da628a82567cdc41b2f990e635d192c87"
+    },
+    "validation-realloc_x2_warm.txt": {
+      "bytes": 70,
+      "sha256": "18e7af9ae12b8da16cc79008798934f1eb4be7b55032cf872f7779d8666ccc36"
+    }
+  },
+  "guard_run_id": "50249795581",
+  "jobs": {
+    "phase": {
+      "bins": {
+        "mimalloc": "9ba0dc6e8e219c576460028143bbbd12eac595f0a604d86a7028021ee8de8422",
+        "sefer": "6a6c7ed0e431f4016d0f45dd6a2e6296b6d86d8b1c31a9815ec2b4e380e2cddc",
+        "sefer_rmmin1": "2171d95d1f005f31ea3fbbcbe0460f1806cad545e0f3f43269d055f421b78124"
+      },
+      "host_cpu": "AMD EPYC 7763 64-Core Processor (4 logical cores)",
+      "kernel": "Linux 7.0.0-1024-azure x86_64 GNU/Linux",
+      "kind": "guard",
+      "memtotal": "16366600 kB",
+      "records": 240,
+      "run_id": "50249795581",
+      "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+      "thp_defrag": "madvise",
+      "thp_enabled": "madvise"
+    },
+    "realloc_x1p25": {
+      "bins": {
+        "mimalloc": "364dcb0c883967c86524da13558595da9194d51e0c44bb6fb0fb45d3ee0eff92",
+        "sefer": "6a6c7ed0e431f4016d0f45dd6a2e6296b6d86d8b1c31a9815ec2b4e380e2cddc",
+        "sefer_rmmin1": "2171d95d1f005f31ea3fbbcbe0460f1806cad545e0f3f43269d055f421b78124"
+      },
+      "host_cpu": "AMD EPYC 9V74 80-Core Processor (4 logical cores)",
+      "kernel": "Linux 7.0.0-1024-azure x86_64 GNU/Linux",
+      "kind": "timing",
+      "memtotal": "16366604 kB",
+      "records": 240,
+      "run_id": "50249790312",
+      "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+      "thp_defrag": "madvise",
+      "thp_enabled": "madvise"
+    },
+    "realloc_x2_cold": {
+      "bins": {
+        "mimalloc": "fd58bf622ec67bd2fa141024c4705deda9c56a430a1b57dba3fc74deffb19351",
+        "sefer": "6a6c7ed0e431f4016d0f45dd6a2e6296b6d86d8b1c31a9815ec2b4e380e2cddc",
+        "sefer_rmmin1": "2171d95d1f005f31ea3fbbcbe0460f1806cad545e0f3f43269d055f421b78124"
+      },
+      "host_cpu": "INTEL(R) XEON(R) PLATINUM 8573C (4 logical cores)",
+      "kernel": "Linux 7.0.0-1024-azure x86_64 GNU/Linux",
+      "kind": "timing",
+      "memtotal": "16365584 kB",
+      "records": 240,
+      "run_id": "50249790312",
+      "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+      "thp_defrag": "madvise",
+      "thp_enabled": "madvise"
+    },
+    "realloc_x2_warm": {
+      "bins": {
+        "mimalloc": "5e33cd11dbaf0e0288cf688ad5cf6470d50e37a291c1e49b3891286cafe39d02",
+        "sefer": "6a6c7ed0e431f4016d0f45dd6a2e6296b6d86d8b1c31a9815ec2b4e380e2cddc",
+        "sefer_rmmin1": "2171d95d1f005f31ea3fbbcbe0460f1806cad545e0f3f43269d055f421b78124"
+      },
+      "host_cpu": "AMD EPYC 9V74 80-Core Processor (4 logical cores)",
+      "kernel": "Linux 7.0.0-1024-azure x86_64 GNU/Linux",
+      "kind": "timing",
+      "memtotal": "16366600 kB",
+      "records": 240,
+      "run_id": "50249790312",
+      "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+      "thp_defrag": "madvise",
+      "thp_enabled": "madvise"
+    }
+  },
+  "note": "bin/*, .status/.stderr, smoke*, failures.txt, libmimalloc-sys.txt are deliberately NOT archived; CI-runner paths inside machine-*.txt sidecars are data, not build-machine paths",
+  "raw_gz": {
+    "raw-phase.jsonl.gz": {
+      "bytes_gz": 15186,
+      "records": 240,
+      "sha256": "3b41bc7aa1172372150e0c967fa3dcdfa8e15a8517d7843fc3f05fdbab8aab88"
+    },
+    "raw-realloc_x1p25.jsonl.gz": {
+      "bytes_gz": 11289,
+      "records": 240,
+      "sha256": "6e105281cb02afe36b7c5ba7f605329f74147c2c22341c2c7411d323ce44d381"
+    },
+    "raw-realloc_x2_cold.jsonl.gz": {
+      "bytes_gz": 11612,
+      "records": 240,
+      "sha256": "c7e187e08151860982e1ea373336d1fc1e9cb5073260e86421b4cdff924da6bc"
+    },
+    "raw-realloc_x2_warm.jsonl.gz": {
+      "bytes_gz": 11452,
+      "records": 240,
+      "sha256": "681f311abde3b08fac2187647aa1357ec2f320c3d749b71c9679e7bb8564ef5c"
+    }
+  },
+  "reps": 80,
+  "runner_label": "ubuntu-latest",
+  "slot": "docs/perf/p454/p454_slot.yml",
+  "slot_commit": "c613a3b19ae2993a632b235201a8fa8996947414",
+  "slot_tree": "42e9021ade99e3497a3bc9965cc2bac74dcd7ffb",
+  "source_commit": "4ae307623807b7f4e642ab2c7bb262d950f0c48e",
+  "source_tree": "8231c739584ba7e3e51da3167184b4b84a61affb",
+  "timing_run_id": "50249790312"
+}
