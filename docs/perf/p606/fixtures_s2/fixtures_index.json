@@ -1,0 +1,69 @@
+{
+  "arms": [
+    "sefer_stack_b",
+    "p606_u256k",
+    "p606_p256k",
+    "mi"
+  ],
+  "banner": "fixture, not data",
+  "control_banner": "synthetic control, not data",
+  "files": {
+    "p606s2_fixture_mi.jsonl": "mi",
+    "p606s2_fixture_p606_p256k_in_band.jsonl": "p606_p256k_in_band",
+    "p606s2_fixture_p606_p256k_out_of_band.jsonl": "p606_p256k_out_of_band",
+    "p606s2_fixture_p606_u256k_fail.jsonl": "p606_u256k_fail",
+    "p606s2_fixture_p606_u256k_pass.jsonl": "p606_u256k_pass",
+    "p606s2_fixture_sefer_stack_b.jsonl": "sefer_stack_b"
+  },
+  "fixture_only_keys": [
+    "fixture_banner",
+    "fixture_variant",
+    "fixture_note"
+  ],
+  "none_kib": {
+    "mi": [
+      300,
+      310,
+      320,
+      322,
+      328
+    ],
+    "p606_p256k_in_band": [
+      555000,
+      559000,
+      562144,
+      570000,
+      612000
+    ],
+    "p606_p256k_out_of_band": [
+      395000,
+      398000,
+      400000,
+      402000,
+      405000
+    ],
+    "p606_u256k_fail": [
+      541000,
+      542000,
+      542568,
+      543000,
+      544000
+    ],
+    "p606_u256k_pass": [
+      32400,
+      32600,
+      32768,
+      32900,
+      33100
+    ],
+    "sefer_stack_b": [
+      554216,
+      558180,
+      562144,
+      587696,
+      613248
+    ]
+  },
+  "reps": 5,
+  "schema": "fixtures_s2/README.md"
+}
