@@ -6,10 +6,12 @@ Source: the REAL run-49908764115 large_dense rep-1 records
 (docs/perf/p601/fixtures/p601_run_49908764115_large_dense.jsonl, verbatim
 lines). The shared P601/P606 arms (`sefer`, `sefer_control`, `sefer_stack_b`,
 `mi`) keep their REAL records; the four coverage arms are cloned from the
-REAL `sefer_stack_b` records (same series) with only the arm identity and
-the §6.2 THP minimum changed (u2 keeps 2 MiB — only the extent differs,
-which the judge serialization cannot express; u1m = 1 MiB; u256k/p256k =
-256 KiB). FIXTURE, NOT DATA: fixtures NEVER enter reports and are never
+real `sefer_stack_b` records (same series) with only the arm identity
+changed and the stack_b-only keys REMOVED: the REAL P606 records carry NO
+`p600_stack` and NO `thp_config` (enabled.rs frozen emission list, ERRATA
+E5; the THP config is verified judge-internally, so the former §6.2
+min_bytes relabel edits are gone — the extent lever is not observable in
+slot-1 records). FIXTURE, NOT DATA: fixtures NEVER enter reports and are never
 cited as measurements.
 
 Additionally carries SYNTHETIC controls ("synthetic control, not data") for
@@ -48,12 +50,13 @@ BANNER = "fixture, not data"
 HOST_STR = "host=p606-fixture-host; cpu=fake-xeon-fixture; kernel=fake-kernel"
 SHARED_ARMS = ("sefer", "sefer_control", "sefer_stack_b", "mi")
 CLONE_SOURCE = "sefer_stack_b"
-# provenance: P606 arm -> source arm (real P601 record) + THP min override
+# provenance: P606 arm -> source arm (real P601 record). No THP min override:
+# real p606_* records carry no thp_config (enabled.rs frozen emission list).
 PROVENANCE = {a: (a, None) for a in SHARED_ARMS}
-PROVENANCE["p606_u2"] = (CLONE_SOURCE, None)          # extent-only delta; serialization identical
-PROVENANCE["p606_u1m"] = (CLONE_SOURCE, 1 << 20)
-PROVENANCE["p606_u256k"] = (CLONE_SOURCE, 256 << 10)
-PROVENANCE["p606_p256k"] = (CLONE_SOURCE, 256 << 10)
+PROVENANCE["p606_u2"] = (CLONE_SOURCE, None)
+PROVENANCE["p606_u1m"] = (CLONE_SOURCE, None)
+PROVENANCE["p606_u256k"] = (CLONE_SOURCE, None)
+PROVENANCE["p606_p256k"] = (CLONE_SOURCE, None)
 
 
 def load_real_records():
@@ -80,17 +83,34 @@ def load_real_records():
 def relabel(real):
     """Build the P606 rep-1 templates: shared arms verbatim (real values,
     real schema), coverage arms cloned from the real stack_b records with
-    the arm identity and the preregistered minimum changed."""
+    the arm identity changed and the REAL p606 form enforced: `p600_stack`
+    and `thp_config` are REMOVED (not inherited from stack_b) — real p606_*
+    records carry neither (enabled.rs frozen emission list, judge-internal
+    THP config verification)."""
     templates = {"clean": {}, "diag": {}}
     for series in ("clean", "diag"):
-        for arm, (src_arm, min_bytes) in PROVENANCE.items():
+        for arm, (src_arm, _min_bytes) in PROVENANCE.items():
             rec = copy.deepcopy(real[series][src_arm])
             for k in ("rep", "slot_arm", "host"):
                 rec.pop(k, None)
             rec["arm"] = "sefer" if arm == "sefer_control" else arm
-            if min_bytes is not None:
-                for side in ("requested", "resolved", "process"):
-                    rec["thp_config"][side]["min_bytes"] = min_bytes
+            if arm in tools.NEW_ARMS:
+                rec.pop("p600_stack", None)
+                rec.pop("thp_config", None)
+                if series == "diag":
+                    # Real p606 diag form: no large_cache_config, hits=0,
+                    # used_post=null, both P429 levers OFF with zero counters.
+                    rec.pop("large_cache_config", None)
+                    rec["p381_large_cache_hits_delta"] = 0
+                    rec["sefer_large_cache_used_post"] = None
+                    act = rec.get("p429_activation")
+                    if isinstance(act, dict):
+                        off = {"prefault_fresh_large": False,
+                               "prefer_used_large_prefix": False}
+                        act["requested"] = dict(off)
+                        act["publication"] = dict(off)
+                        act["resolved"] = dict(off)
+                        act["counters"] = {k: 0 for k in p601.P429_COUNTER_KEYS}
             templates[series][arm] = rec
     return templates
 
@@ -130,7 +150,7 @@ def write_fixture():
     print(f"wrote fixtures_s1/{os.path.basename(FIXTURE_PATH)} "
           f"({len(lines)} rep-1 template records, real run-49908764115 P601 "
           f"records relabeled; shared arms verbatim, coverage arms cloned from "
-          f"{CLONE_SOURCE} with the section 6.2 minima; {BANNER})")
+          f"{CLONE_SOURCE} in the real p606 form [no p600_stack/thp_config]; {BANNER})")
 
 
 def fixture_rows():
@@ -231,33 +251,39 @@ def selftest():
                "fixture reduce parity line count")
     print("PASS fixture full reduce (clean 20x8, diag 5x8, ABBA) completes "
           "with control anchor and per-arm verdict lines")
-    # (3) Counterexample: a relabeled coverage arm with the WRONG minimum
-    #     (stack_b's 2 MiB instead of the preregistered 256 KiB) must be
-    #     rejected by the unchanged validators — the relabel discipline is
-    #     load-bearing, not cosmetic.
-    bad = copy.deepcopy(recs)
-    for rec in bad:
-        if rec["slot_arm"] == "p606_u256k":
-            for side in ("requested", "resolved", "process"):
-                rec["thp_config"][side]["min_bytes"] = 2 << 20
+    # (3) Counterexamples: a coverage arm that (a) inherits stack_b's
+    #     p600_stack or (b) carries a thp_config must be rejected by the
+    #     validators — the real p606 form is load-bearing, not cosmetic.
+    def p606_u256k_clean():
+        return copy.deepcopy(next(r for r in recs
+                                  if r["slot_arm"] == "p606_u256k"
+                                  and "p429_activation" not in r))
+    bad = p606_u256k_clean()
+    bad["p600_stack"] = {"requested": {}, "publication": {}, "resolved": {}}
     try:
-        tools.validate_clean(next(r for r in bad if r["slot_arm"] == "p606_u256k"),
-                             "p606_u256k", "counterexample")
+        tools.validate_clean(bad, "p606_u256k", "counterexample")
     except tools.Fail as e:
-        tools.need("THP request mismatch" in str(e), f"wrong counterexample symptom: {e}")
+        tools.need("unexpected p600_stack" in str(e), f"wrong counterexample symptom: {e}")
     else:
-        raise tools.Fail("counterexample accepted: wrong p606_u256k minimum passed validate_clean")
-    print("PASS counterexample: wrong p606_u256k minimum rejected with "
-          "'THP request mismatch'")
-    # (4) Drift guard: synthetic model thp_config FORMAT vs the fixture
-    #     records (keys and gradient string; values are fixture-specific).
+        raise tools.Fail("counterexample accepted: p600_stack on a p606 arm passed validate_clean")
+    bad = p606_u256k_clean()
+    bad["thp_config"] = {"requested": {}, "resolved": {}, "process": {}}
+    try:
+        tools.validate_clean(bad, "p606_u256k", "counterexample")
+    except tools.Fail as e:
+        tools.need("unexpected thp_config" in str(e), f"wrong counterexample symptom: {e}")
+    else:
+        raise tools.Fail("counterexample accepted: thp_config on a p606 arm passed validate_clean")
+    print("PASS counterexamples: p600_stack and thp_config on a p606 arm "
+          "rejected as unexpected (real p606 form)")
+    # (4) Drift guard: the synthetic model and the fixture records agree on
+    #     the REAL p606 form — neither carries p600_stack/thp_config.
     syn = tools.synthetic_record(FIXTURE_SCENARIO, "p606_u1m", 1, True)
     fix = next(r for r in recs if r["slot_arm"] == "p606_u1m" and "p429_activation" in r)
-    tools.need(set(syn["thp_config"]) == set(fix["thp_config"]), "thp_config key drift")
-    tools.need(syn["thp_config"]["requested"] == fix["thp_config"]["requested"],
-               "synthetic/fixture thp_config tuple drift")
-    print("PASS drift guard: synthetic model vs real-record fixture "
-          "thp_config identical (per-arm minimum included)")
+    for k in ("p600_stack", "thp_config"):
+        tools.need(k not in syn and k not in fix, f"p606 real-form drift: {k}")
+    print("PASS drift guard: synthetic model and real-record fixture both "
+          "carry NO p600_stack/thp_config on the p606 arms (real form)")
     # (5) SYNTHETIC threshold controls (synthetic control, not data).
     synthetic_controls()
     print("PASS synthetic threshold controls: parity 1.10 pass/fail, "

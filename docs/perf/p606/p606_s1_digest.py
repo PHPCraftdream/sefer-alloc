@@ -45,9 +45,13 @@ emission list (enabled.rs:646-655) that excludes the four p606_* arms, so
 real slot-1 records for p606_u2/p606_u1m/p606_u256k/p606_p256k carry NO
 `thp_config` external readback. Config correctness is enforced
 judge-internally: thp::config_json fails closed via thp_die (exit 2)
-BEFORE a record is written. The validators therefore accept a MISSING
-thp_config only on p606_* arms and validate any PRESENT thp_config
-strictly (per-arm min_bytes included); legacy arms are unchanged.
+BEFORE a record is written. The validators therefore accept the REAL p606
+form only: a p606_* arm carries NO `thp_config` AND NO `p600_stack` — a
+PRESENT thp_config/p600_stack on a p606_* arm is UNEXPECTED (fail closed);
+the strict presence checks for the legacy arms are unchanged. In `phase`
+the p606_* root `thp_advised_bytes_delta` (when present) is recorded
+DESCRIPTIVELY in the GENERATED oracles section — no ==0 gate, no
+prediction for u2/u1m.
 """
 from __future__ import annotations
 import argparse
@@ -265,6 +269,15 @@ def compute(m, blobs, source_note):
         orc_b += [f"- {s} cache retention: " + ", ".join(
             f"rep{r}/{a}={retention[r, a].split(':')[0]}"
             for r in range(1, tools.DIAG_REPS + 1) for a in sorted(tools.STACK_ARMS))]
+        if s == "phase":
+            # p606_* arms in phase: descriptive only (no ==0 gate, no
+            # prediction for u2/u1m; THP config is verified judge-internally).
+            orc_b.append(
+                f"- {s} phase thp_advised_bytes_delta (p606_* arms; DESCRIPTIVE only — "
+                "no threshold, no prediction for u2/u1m): " + ", ".join(
+                    f"rep{r}/{a}={diag[r, a].get('thp_advised_bytes_delta', 'absent')}"
+                    for r in range(1, tools.DIAG_REPS + 1)
+                    for a in sorted(tools.NEW_ARMS)))
         for arm in rules.ARMS:
             if arm == rules.BASE_ARM:
                 ratio, lo, hi, verdict = 1.0, 1.0, 1.0, "baseline"

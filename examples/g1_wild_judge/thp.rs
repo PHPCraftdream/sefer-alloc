@@ -782,12 +782,24 @@ pub(super) fn config_json(arm: super::Arm, baseline: ThpBaseline) -> Result<Stri
             | super::Arm::SeferP606U256K
             | super::Arm::SeferP606P256K
     );
+    // The p606 arms can lower the THP minimum far below 2 MiB and DO place
+    // THP advice even in `phase`, so the "exactly 0 in phase" requirement
+    // does not apply to them (the observed delta stays in the record as a
+    // plain observation). Every other gated arm keeps the strict rule.
+    let phase_advice_free = matches!(
+        arm,
+        super::Arm::SeferP606U2
+            | super::Arm::SeferP606U1M
+            | super::Arm::SeferP606U256K
+            | super::Arm::SeferP606P256K
+    );
     verify_and_json(
         config,
         requested,
         include_extent_origins,
         &scenario,
         thp_advice_gate,
+        phase_advice_free,
         baseline,
     )
 }
@@ -804,7 +816,11 @@ pub(super) fn config_json(arm: super::Arm, baseline: ThpBaseline) -> Result<Stri
 /// set (ONLY the P601 THP arms, decided in [`config_json`]), the checked
 /// `advised_bytes_delta` must additionally be positive in
 /// `large`/`large_dense`/`wild` and exactly zero in `phase` (the
-/// preregistration's THP advice requirement). The gate is enforced BEFORE the
+/// preregistration's THP advice requirement), EXCEPT when
+/// `phase_advice_free` is set (ONLY the p606 arms with the reduced THP
+/// minimum, decided in [`config_json`]): for those, the `phase` scenario
+/// imposes no constraint on `advised_bytes_delta` (the value is recorded
+/// as an observation). The gate is enforced BEFORE the
 /// JSON string is built, so a violation aborts the run before any JSON.
 pub fn verify_and_json(
     config: &LargeCacheConfig,
@@ -812,6 +828,7 @@ pub fn verify_and_json(
     include_extent_origins: bool,
     scenario: &str,
     thp_advice_gate: bool,
+    phase_advice_free: bool,
     pre: ThpBaseline,
 ) -> Result<String, String> {
     let resolved = config.dbg_resolved_thp_tuple();
@@ -855,7 +872,7 @@ pub fn verify_and_json(
     }
     if thp_advice_gate
         && match scenario {
-            "phase" => advised_bytes_delta != 0,
+            "phase" => !phase_advice_free && advised_bytes_delta != 0,
             "large" | "large_dense" | "wild" => advised_bytes_delta == 0,
             _ => false,
         }

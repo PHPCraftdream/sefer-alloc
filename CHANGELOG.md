@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [0.3.0] (unreleased)
 
+### Measurement: P606 slot 1 attempt 1 (infrastructure failure), fixes, task #495 (2026-12-18)
+
+- [measurement] Slot-1 P606 attempt 1 (CI run `50216147589`) failed on infrastructure only: the slot-1 reducer failed closed on the real P606 arm record shape (no `p600_stack`), and the judge's phase "exactly 0" THP-activation oracle fired on `p606_u256k`, whose lowered minimum legitimately places THP advice in phase. Errata E7–E9 appended to `docs/perf/P606_COVERAGE_LEVER_ARMS_DESIGN.md`; validators/synthetic generator/fixtures/emulator aligned to the real record shape. No measurement recorded; re-dispatch of slot 1 follows the fixes.
+
 ### Measurement: P606 judge arms and slots, tasks #493/#494 (2026-12-18)
 
 - [measurement-prep] Implementation of the P606 judge arms (`p606_u2`/`p606_u1m`/`p606_u256k`/`p606_p256k` on the `sefer_stack_b` base) and the two frozen slot packages (slot 1 P601-machinery judge, slot 2 P604-machinery cross-table) with preregistered/frozen digest rules, fixtures and emulator under `docs/perf/p606/`; errata to the design text in its new Appendix D. No runtime/defaults change, no `enabled.rs`/Cargo.toml/`.github` change; no runs dispatched.
