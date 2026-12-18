@@ -1,0 +1,74 @@
+<!-- GENERATED:P606-S1:identity BEGIN -->
+- Data source: collected slot /home/runner/work/sefer-alloc/sefer-alloc/p606_s1_out_large_dense (manifest + per-file sha256 verified)
+- Arm list (design §7.1 WITH the P601-machinery sefer_control anchor — reported design gap): sefer, sefer_control, sefer_stack_b, mi, p606_u2, p606_u1m, p606_u256k, p606_p256k
+- clean n=20, diag n=5; paired 95% t intervals on same-repetition log ratios (P601 machinery, one implementation); diagnostic wall time NEVER used.
+- Frozen rules (p606_digest_rules.py, preregistered before data): parity upper <= 1.10; dense-win upper <= 0.95; guard upper <= 1.00 else 'price, remains flag'; control window [0.98, 1.02] else UNKNOWN; memory breach = ratio > 1.10 AND delta > 64 MiB (both parts).
+- Mechanism (rule c) and H1 (rule d) are SLOT 2; only outcomes 1-3 and the 4/5 time-part decision strings are computed here.
+<!-- GENERATED:P606-S1:identity END -->
+
+<!-- GENERATED:P606-S1:time BEGIN -->
+### Paired time ratios vs sefer (geomean ratio; interval = two-sided 95% t on paired log ratios, n=20, df=19)
+
+| Scenario | Arm | Arm median ns | Sefer median ns | Geomean ratio | Interval 95% | Verdict |
+|---|---|---:|---:|---:|---|---|
+| large_dense | sefer | 49740.360 | 49740.360 | ratio = 1.000000 | [1.000000, 1.000000] | baseline |
+| large_dense | sefer_control | 49435.420 | 49740.360 | ratio = 0.999445 | [0.995778, 1.003125] | PASS |
+| large_dense | sefer_stack_b | 40691.345 | 49740.360 | ratio = 0.835873 | [0.822782, 0.849173] | win >=5% |
+| large_dense | mi | 30723.551 | 49740.360 | ratio = 0.617051 | [0.604635, 0.629723] | win >=5% |
+| large_dense | p606_u2 | 37551.070 | 49740.360 | ratio = 0.762489 | [0.751930, 0.773195] | win >=5% |
+| large_dense | p606_u1m | 36120.945 | 49740.360 | ratio = 0.736054 | [0.724647, 0.747641] | win >=5% |
+| large_dense | p606_u256k | 33823.443 | 49740.360 | ratio = 0.693418 | [0.682507, 0.704503] | win >=5% |
+| large_dense | p606_p256k | 42567.439 | 49740.360 | ratio = 0.862021 | [0.850281, 0.873924] | win >=5% |
+<!-- GENERATED:P606-S1:time END -->
+
+<!-- GENERATED:P606-S1:verdicts BEGIN -->
+### Preregistered verdicts (frozen rules)
+
+| Scenario | Arm | Verdict |
+|---|---|---|
+| large_dense | sefer | baseline |
+| large_dense | sefer_control | PASS |
+| large_dense | sefer_stack_b | win >=5% |
+| large_dense | mi | win >=5% |
+| large_dense | p606_u2 | win >=5% |
+| large_dense | p606_u1m | win >=5% |
+| large_dense | p606_u256k | win >=5% |
+| large_dense | p606_p256k | win >=5% |
+<!-- GENERATED:P606-S1:verdicts END -->
+
+<!-- GENERATED:P606-S1:memory BEGIN -->
+### Clean median peak RSS and the memory dual rule (breach iff ratio > 1.10 AND delta > 64 MiB; bytes exact, MiB display only)
+
+| Scenario | Arm | Median bytes | Ratio vs mi | Delta bytes | Delta MiB | Breach |
+|---|---|---:|---:|---:|---:|---|
+| large_dense | sefer | 2055931904.0 | ratio = 1.055114 | 107390976.0 | 102.416016 | False |
+| large_dense | sefer_control | 2056044544.0 | ratio = 1.055171 | 107503616.0 | 102.523438 | False |
+| large_dense | sefer_stack_b | 2098063360.0 | ratio = 1.076736 | 149522432.0 | 142.595703 | False |
+| large_dense | mi | 1948540928.0 | ratio = 1.000000 | 0.0 | 0.000000 | False |
+| large_dense | p606_u2 | 2139934720.0 | ratio = 1.098224 | 191393792.0 | 182.527344 | False |
+| large_dense | p606_u1m | 2153674752.0 | ratio = 1.105276 | 205133824.0 | 195.630859 | True |
+| large_dense | p606_u256k | 2175279104.0 | ratio = 1.116363 | 226738176.0 | 216.234375 | True |
+| large_dense | p606_p256k | 2098057216.0 | ratio = 1.076732 | 149516288.0 | 142.589844 | False |
+<!-- GENERATED:P606-S1:memory END -->
+
+<!-- GENERATED:P606-S1:decision BEGIN -->
+### Decision table (design §9 outcomes; time part only)
+
+| Scenario | Arm | Parity upper | Win upper | Memory breach | Decision |
+|---|---|---:|---:|---|---|
+| large_dense | sefer | n/a | n/a | False | n/a (guard scenario / baseline / reference / control anchor) |
+| large_dense | sefer_control | n/a | n/a | False | n/a (guard scenario / baseline / reference / control anchor) |
+| large_dense | sefer_stack_b | 1.3745216229140007 | 0.849173 | False | OUTCOME 3: time improves vs base (upper <= 0.95) but no parity -> combine the winning coverage arm with the remaining P601 stack deltas; rerun in a new preregistered slot |
+| large_dense | mi | n/a | n/a | False | n/a (guard scenario / baseline / reference / control anchor) |
+| large_dense | p606_u2 | 1.2522409179432428 | 0.773195 | False | OUTCOME 3: time improves vs base (upper <= 0.95) but no parity -> combine the winning coverage arm with the remaining P601 stack deltas; rerun in a new preregistered slot |
+| large_dense | p606_u1m | 1.2109355939890685 | 0.747641 | True | OUTCOME 3: time improves vs base (upper <= 0.95) but no parity -> combine the winning coverage arm with the remaining P601 stack deltas; rerun in a new preregistered slot |
+| large_dense | p606_u256k | 1.1427556064440232 | 0.704503 | True | OUTCOME 3: time improves vs base (upper <= 0.95) but no parity -> combine the winning coverage arm with the remaining P601 stack deltas; rerun in a new preregistered slot |
+| large_dense | p606_p256k | 1.4166536741489912 | 0.873924 | False | OUTCOME 3: time improves vs base (upper <= 0.95) but no parity -> combine the winning coverage arm with the remaining P601 stack deltas; rerun in a new preregistered slot |
+<!-- GENERATED:P606-S1:decision END -->
+
+<!-- GENERATED:P606-S1:oracles BEGIN -->
+### Oracles (diagnostic records only; never timing evidence)
+
+- large_dense cache retention: rep1/sefer_stack_b=ACTIVE, rep2/sefer_stack_b=ACTIVE, rep3/sefer_stack_b=ACTIVE, rep4/sefer_stack_b=ACTIVE, rep5/sefer_stack_b=ACTIVE
+<!-- GENERATED:P606-S1:oracles END -->
+collect digest PASS (no CSV written in --collect mode; pack via --pack)
