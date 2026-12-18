@@ -1,0 +1,1 @@
+host=runnervmee2he; cpu=AMD EPYC 7763 64-Core Processor; kernel=Linux 7.0.0-1024-azure; rustc=rustc 1.100.1 (20ddd0171 2026-11-25); cargo=cargo 1.100.1 (3acc79c0c 2026-11-05)

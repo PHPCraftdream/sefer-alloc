@@ -1,0 +1,74 @@
+<!-- GENERATED:P606-S1:identity BEGIN -->
+- Data source: collected slot /home/runner/work/sefer-alloc/sefer-alloc/p606_s1_out_wild (manifest + per-file sha256 verified)
+- Arm list (design §7.1 WITH the P601-machinery sefer_control anchor — reported design gap): sefer, sefer_control, sefer_stack_b, mi, p606_u2, p606_u1m, p606_u256k, p606_p256k
+- clean n=20, diag n=5; paired 95% t intervals on same-repetition log ratios (P601 machinery, one implementation); diagnostic wall time NEVER used.
+- Frozen rules (p606_digest_rules.py, preregistered before data): parity upper <= 1.10; dense-win upper <= 0.95; guard upper <= 1.00 else 'price, remains flag'; control window [0.98, 1.02] else UNKNOWN; memory breach = ratio > 1.10 AND delta > 64 MiB (both parts).
+- Mechanism (rule c) and H1 (rule d) are SLOT 2; only outcomes 1-3 and the 4/5 time-part decision strings are computed here.
+<!-- GENERATED:P606-S1:identity END -->
+
+<!-- GENERATED:P606-S1:time BEGIN -->
+### Paired time ratios vs sefer (geomean ratio; interval = two-sided 95% t on paired log ratios, n=20, df=19)
+
+| Scenario | Arm | Arm median ns | Sefer median ns | Geomean ratio | Interval 95% | Verdict |
+|---|---|---:|---:|---:|---|---|
+| wild | sefer | 23.998 | 23.998 | ratio = 1.000000 | [1.000000, 1.000000] | baseline |
+| wild | sefer_control | 24.299 | 23.998 | ratio = 1.005784 | [0.986494, 1.025451] | UNKNOWN |
+| wild | sefer_stack_b | 32.614 | 23.998 | ratio = 1.357547 | [1.329303, 1.386391] | UNKNOWN |
+| wild | mi | 19.709 | 23.998 | ratio = 0.816091 | [0.803337, 0.829049] | UNKNOWN |
+| wild | p606_u2 | 23.828 | 23.998 | ratio = 0.986787 | [0.970702, 1.003139] | UNKNOWN |
+| wild | p606_u1m | 24.975 | 23.998 | ratio = 1.033352 | [1.015726, 1.051284] | UNKNOWN |
+| wild | p606_u256k | 29.159 | 23.998 | ratio = 1.209671 | [1.190059, 1.229607] | UNKNOWN |
+| wild | p606_p256k | 23.817 | 23.998 | ratio = 0.989930 | [0.973043, 1.007111] | UNKNOWN |
+<!-- GENERATED:P606-S1:time END -->
+
+<!-- GENERATED:P606-S1:verdicts BEGIN -->
+### Preregistered verdicts (frozen rules)
+
+| Scenario | Arm | Verdict |
+|---|---|---|
+| wild | sefer | baseline |
+| wild | sefer_control | UNKNOWN |
+| wild | sefer_stack_b | UNKNOWN |
+| wild | mi | UNKNOWN |
+| wild | p606_u2 | UNKNOWN |
+| wild | p606_u1m | UNKNOWN |
+| wild | p606_u256k | UNKNOWN |
+| wild | p606_p256k | UNKNOWN |
+<!-- GENERATED:P606-S1:verdicts END -->
+
+<!-- GENERATED:P606-S1:memory BEGIN -->
+### Clean median peak RSS and the memory dual rule (breach iff ratio > 1.10 AND delta > 64 MiB; bytes exact, MiB display only)
+
+| Scenario | Arm | Median bytes | Ratio vs mi | Delta bytes | Delta MiB | Breach |
+|---|---|---:|---:|---:|---:|---|
+| wild | sefer | 119181312.0 | ratio = 0.268166 | -325249024.0 | -310.181641 | False |
+| wild | sefer_control | 119197696.0 | ratio = 0.268203 | -325232640.0 | -310.166016 | False |
+| wild | sefer_stack_b | 365531136.0 | ratio = 0.822471 | -78899200.0 | -75.244141 | False |
+| wild | mi | 444430336.0 | ratio = 1.000000 | 0.0 | 0.000000 | False |
+| wild | p606_u2 | 240521216.0 | ratio = 0.541190 | -203909120.0 | -194.462891 | False |
+| wild | p606_u1m | 356974592.0 | ratio = 0.803218 | -87455744.0 | -83.404297 | False |
+| wild | p606_u256k | 1165133824.0 | ratio = 2.621634 | 720703488.0 | 687.316406 | True |
+| wild | p606_p256k | 179906560.0 | ratio = 0.404803 | -264523776.0 | -252.269531 | False |
+<!-- GENERATED:P606-S1:memory END -->
+
+<!-- GENERATED:P606-S1:decision BEGIN -->
+### Decision table (design §9 outcomes; time part only)
+
+| Scenario | Arm | Parity upper | Win upper | Memory breach | Decision |
+|---|---|---:|---:|---|---|
+| wild | sefer | n/a | n/a | False | n/a (guard scenario / baseline / reference / control anchor) |
+| wild | sefer_control | n/a | n/a | False | n/a (guard scenario / baseline / reference / control anchor) |
+| wild | sefer_stack_b | n/a | n/a | False | n/a (guard scenario / baseline / reference / control anchor) |
+| wild | mi | n/a | n/a | False | n/a (guard scenario / baseline / reference / control anchor) |
+| wild | p606_u2 | n/a | n/a | False | n/a (guard scenario / baseline / reference / control anchor) |
+| wild | p606_u1m | n/a | n/a | False | n/a (guard scenario / baseline / reference / control anchor) |
+| wild | p606_u256k | n/a | n/a | True | n/a (guard scenario / baseline / reference / control anchor) |
+| wild | p606_p256k | n/a | n/a | False | guard scenario only; negative-control decision is large_dense time part + slot 2 |
+<!-- GENERATED:P606-S1:decision END -->
+
+<!-- GENERATED:P606-S1:oracles BEGIN -->
+### Oracles (diagnostic records only; never timing evidence)
+
+- wild cache retention: rep1/sefer_stack_b=ACTIVE, rep2/sefer_stack_b=ACTIVE, rep3/sefer_stack_b=ACTIVE, rep4/sefer_stack_b=ACTIVE, rep5/sefer_stack_b=ACTIVE
+<!-- GENERATED:P606-S1:oracles END -->
+collect digest PASS (no CSV written in --collect mode; pack via --pack)
