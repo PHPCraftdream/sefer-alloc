@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [0.3.0] (unreleased)
 
+### Measurement: P606 judge arms and slots, tasks #493/#494 (2026-12-18)
+
+- [measurement-prep] Implementation of the P606 judge arms (`p606_u2`/`p606_u1m`/`p606_u256k`/`p606_p256k` on the `sefer_stack_b` base) and the two frozen slot packages (slot 1 P601-machinery judge, slot 2 P604-machinery cross-table) with preregistered/frozen digest rules, fixtures and emulator under `docs/perf/p606/`; errata to the design text in its new Appendix D. No runtime/defaults change, no `enabled.rs`/Cargo.toml/`.github` change; no runs dispatched.
+
 ### Docs: P606 coverage-lever arms design (fresh-Large advice coverage on large_dense), task #492 (2026-12-18)
 
 - [docs] New design document `docs/perf/P606_COVERAGE_LEVER_ARMS_DESIGN.md` (task #492; design only — no measurements, no code/default change): preregisters the "cover no-flag extents with advice" experiment named by the P604 next-step line and the P605 §5 lever candidate. Four arms (`p606_u2`/`p606_u1m`/`p606_u256k` plus the PayloadPrefix negative control `p606_p256k`) as minimal deltas on `sefer_stack_b`, using only existing user handles (`huge_page_block_min_bytes` + `huge_page_extent(UsablePrefix)`); two sequential slots — the P601-machinery paired judge (n=20; time/parity/memory) and the P604-machinery smaps cross-table (n=5; mechanism/H1); decision rules fixed before data (time parity upper ≤ 1.10; memory breach ratio > 1.10 AND delta > 64 MiB; "residual disappeared" = class `none` ≤ 64 MiB AND share ≤ 0.10). Card 162 of `docs/perf/OPEN_ITEMS.md` keeps one Update line; Status stays OPEN.
