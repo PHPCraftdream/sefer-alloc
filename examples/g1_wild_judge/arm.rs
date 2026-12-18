@@ -95,6 +95,21 @@ pub(super) enum Arm {
     /// P601: the [`Arm::SeferThp2Cache2g`] profile plus ONLY
     /// `prefer_used_large_prefix(true)`.
     SeferThp2Cache2gPrefix,
+    /// P606: the EXACT `sefer_stack_b` cache profile (THP2 + 2 GiB
+    /// budget/headroom) plus ONLY `huge_page_extent(UsablePrefix)`; the
+    /// minimum stays 2 MiB (tail coverage). See `p606_stack.rs`.
+    SeferP606U2,
+    /// P606: the [`Arm::SeferP606U2`] profile plus ONLY
+    /// `huge_page_block_min_bytes(1 MiB)`.
+    SeferP606U1M,
+    /// P606: the [`Arm::SeferP606U2`] profile with the minimum at 256 KiB —
+    /// maximal coverage with existing handles (every Large-path request
+    /// eligible, every span advised whole).
+    SeferP606U256K,
+    /// P606 negative control: stack_b + ONLY `huge_page_block_min_bytes`
+    /// (256 KiB); the extent stays `PayloadPrefix` (eligible-but-blind:
+    /// sub-2 MiB payloads pass the gate but the geometry advises nothing).
+    SeferP606P256K,
     Mi,
     Sys,
 }
@@ -639,6 +654,27 @@ pub(super) const P429_LEVER_ARMS_AVAILABLE: bool = true;
 #[cfg(not(all(feature = "large-dense-levers", feature = "alloc-decommit")))]
 pub(super) const P429_LEVER_ARMS_AVAILABLE: bool = false;
 
+/// P606 fail-closed availability gate for the four coverage arms
+/// (`p606_u2` / `p606_u1m` / `p606_u256k` / `p606_p256k`): the SAME
+/// conjunction the P600/P601 stack arms use. The true arm is delegated to
+/// `thp::p606_stack::P606::AVAILABLE` (the module that owns the configs);
+/// under any other feature combination the arms die with exit code 2 BEFORE
+/// the workload and before any JSON.
+#[cfg(all(
+    feature = "large-dense-levers",
+    feature = "internals",
+    feature = "alloc-decommit",
+    not(feature = "numa-aware")
+))]
+pub(super) const P606_ARMS_AVAILABLE: bool = super::thp::p606_stack::P606::AVAILABLE;
+#[cfg(not(all(
+    feature = "large-dense-levers",
+    feature = "internals",
+    feature = "alloc-decommit",
+    not(feature = "numa-aware")
+)))]
+pub(super) const P606_ARMS_AVAILABLE: bool = false;
+
 /// Large-cache budget arm selection is delegated to diag.rs (along with
 /// the guarded arm-config evidence).
 pub(super) fn select_arm(name: &str) -> Arm {
@@ -698,6 +734,15 @@ pub(super) fn select_arm(name: &str) -> Arm {
         }
         "sefer_thp2_cache2g" => Arm::SeferThp2Cache2g,
         "sefer_thp2_cache2g_prefix" => Arm::SeferThp2Cache2gPrefix,
+        "p606_u2" | "p606_u1m" | "p606_u256k" | "p606_p256k" if !P606_ARMS_AVAILABLE => {
+            super::thp_die(
+                "P606 arms p606_u2/p606_u1m/p606_u256k/p606_p256k require large-dense-levers + internals + alloc-decommit and not numa-aware",
+            )
+        }
+        "p606_u2" => Arm::SeferP606U2,
+        "p606_u1m" => Arm::SeferP606U1M,
+        "p606_u256k" => Arm::SeferP606U256K,
+        "p606_p256k" => Arm::SeferP606P256K,
         "sefer_carve0" | "sefer_carve1" if !super::carve_first_diag::CARVE_ARMS_AVAILABLE => {
             super::thp_die("arm sefer_carve0/sefer_carve1 requires feature carve-first")
         }

@@ -153,6 +153,21 @@ use super::Arm;
 
 #[path = "thp_telemetry.rs"]
 mod telemetry;
+
+/// P606 coverage lever arms (`p606_u2` / `p606_u1m` / `p606_u256k` /
+/// `p606_p256k`): stack_b cache profile + preregistered extent/minimum
+/// deltas. Wired here (NOT from `enabled.rs`, which must stay exactly 1000
+/// lines) with the same cfg idiom as the `tail_smaps` wiring in
+/// `tail_diag.rs`; the conjunction mirrors the P600/P601 stack-arm
+/// availability gate exactly.
+#[cfg(all(
+    feature = "large-dense-levers",
+    feature = "internals",
+    feature = "alloc-decommit",
+    not(feature = "numa-aware")
+))]
+#[path = "p606_stack.rs"]
+pub(super) mod p606_stack;
 #[cfg(feature = "bench-internals")]
 pub use telemetry::fresh_advice_snapshot;
 pub use telemetry::{
@@ -602,6 +617,46 @@ pub(super) fn config_json(arm: super::Arm, baseline: ThpBaseline) -> Result<Stri
             },
             false,
         ),
+        #[cfg(all(
+            feature = "large-dense-levers",
+            feature = "internals",
+            feature = "alloc-decommit",
+            not(feature = "numa-aware")
+        ))]
+        super::Arm::SeferP606U2
+        | super::Arm::SeferP606U1M
+        | super::Arm::SeferP606U256K
+        | super::Arm::SeferP606P256K => {
+            let extent = match arm {
+                super::Arm::SeferP606P256K => ThpExtent::PayloadPrefix,
+                _ => ThpExtent::UsablePrefix,
+            };
+            let min_bytes = match arm {
+                super::Arm::SeferP606U2 => 2 << 20,
+                super::Arm::SeferP606U1M => 1 << 20,
+                super::Arm::SeferP606U256K | super::Arm::SeferP606P256K => 256 << 10,
+                _ => unreachable!("not a P606 arm"),
+            };
+            (
+                p606_stack::P606::cache_config(arm),
+                // P606: the requested tuple is the stack_b THP tuple (THP2's
+                // own policy budget stays REQUESTED_BUDGET_BYTES/0, gradient
+                // CAUTIOUS, origins Both) with EXACTLY the preregistered
+                // extent/minimum delta per arm. The 2 GiB figure is ONLY the
+                // LargeCacheConfig cache budget/headroom inherited from
+                // `sefer_stack_b` — it never enters the THP tuple.
+                ThpTuple {
+                    mode: LargeThpMode::Always,
+                    min_bytes,
+                    budget_bytes: REQUESTED_BUDGET_BYTES,
+                    gradient: REQUESTED_GRADIENT,
+                    extent,
+                    origins: ThpOrigins::Both,
+                    huge_page_realloc_min_bytes: None,
+                },
+                true,
+            )
+        }
         super::Arm::SeferThp2 => (
             &THP2_CONFIG,
             ThpTuple {
@@ -722,6 +777,10 @@ pub(super) fn config_json(arm: super::Arm, baseline: ThpBaseline) -> Result<Stri
             | super::Arm::SeferThp2Cache2g
             | super::Arm::SeferThp2Cache2gPrefix
             | super::Arm::SeferStackB
+            | super::Arm::SeferP606U2
+            | super::Arm::SeferP606U1M
+            | super::Arm::SeferP606U256K
+            | super::Arm::SeferP606P256K
     );
     verify_and_json(
         config,
