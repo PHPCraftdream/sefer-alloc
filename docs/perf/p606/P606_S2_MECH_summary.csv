@@ -1,0 +1,5 @@
+scenario,arm,slot_commit,features,host,cpu,n_reps,d5_all_reps_ok,d6_enabled,d6_defrag,none_median_kib,none_share,rule_c,p256k_band,h1_verdict
+large_dense,sefer_stack_b,2f5bd5d9eec8f4dfaafbfd59d624a27987919b62,production internals bench-internals alloc-decommit large-dense-levers,runnervmee2he,AMD EPYC 9V45 96-Core Processor,5,True,madvise,madvise,562132,0.2829,fail,,
+large_dense,p606_u256k,2f5bd5d9eec8f4dfaafbfd59d624a27987919b62,production internals bench-internals alloc-decommit large-dense-levers,runnervmee2he,AMD EPYC 9V45 96-Core Processor,5,True,madvise,madvise,3264,0.0016,pass,,H1_CONFIRMED
+large_dense,p606_p256k,2f5bd5d9eec8f4dfaafbfd59d624a27987919b62,production internals bench-internals alloc-decommit large-dense-levers,runnervmee2he,AMD EPYC 9V45 96-Core Processor,5,True,madvise,madvise,562128,0.2829,fail,in_band,
+large_dense,mi,2f5bd5d9eec8f4dfaafbfd59d624a27987919b62,production internals bench-internals alloc-decommit large-dense-levers,runnervmee2he,AMD EPYC 9V45 96-Core Processor,5,True,madvise,madvise,320,0.0002,pass,,

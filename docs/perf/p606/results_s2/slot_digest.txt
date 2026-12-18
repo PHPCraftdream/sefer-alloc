@@ -1,0 +1,161 @@
+<!-- GENERATED:P606-S2:identity BEGIN -->
+- Data source: collected slot OUT dir /home/runner/work/sefer-alloc/sefer-alloc/p606s2_out_large_dense (journal order + record sha256s verified via p606_s2_tools)
+- slot_commit: 2f5bd5d9eec8f4dfaafbfd59d624a27987919b62; features: production internals bench-internals alloc-decommit large-dense-levers; host: runnervmee2he; cpu: AMD EPYC 9V45 96-Core Processor
+- Arm set (design SS7.2, frozen in p606_mech_rules.SLOT2_ARMS): sefer_stack_b, p606_u256k, p606_p256k, mi; diagnostic reps n=5; one host, one scenario (`large_dense`); journal order = cyclic rotation by (rep-1) (p606_mech_rules.journal_order), labels p606s2_<arm>_rep<k>.
+- Diag-only slot: no timing oracle — no ns_per_op claim, no clean/diag comparison, no cross-host ratio is computed or published.
+- Oracles: 20-run journal order, D5 rss_gap_pct <= 5% in every rep, D6 enabled/defrag non-null in every record, SS7.1 Sigma cells == Sigma census bins per record, VMA order flag literally true in every record.
+- Rule constants are imported from p606_mech_rules.py (frozen before data); this digest never restates them.
+<!-- GENERATED:P606-S2:identity END -->
+
+<!-- GENERATED:P606-S2:oracles BEGIN -->
+### Oracles (all fail-closed; any failure aborts the digest)
+
+#### D5 census-self-consistency (rss_gap_pct <= 5% in EVERY rep)
+
+| arm | gap_pct per rep | median (min-max) | all reps <= 5% |
+|---|---|---|---|
+| sefer_stack_b | rep1=0.004, rep2=0.003, rep3=0.003, rep4=0.003, rep5=0.003 | 0.003 (0.003-0.004) | YES |
+| p606_u256k | rep1=0.007, rep2=0.008, rep3=0.008, rep4=0.007, rep5=0.005 | 0.007 (0.005-0.008) | YES |
+| p606_p256k | rep1=0.003, rep2=0.003, rep3=0.003, rep4=0.003, rep5=0.003 | 0.003 (0.003-0.003) | YES |
+| mi | rep1=0.001, rep2=0.001, rep3=0.001, rep4=0.001, rep5=0.001 | 0.001 (0.001-0.001) | YES |
+
+#### D6 host THP mode (enabled/defrag non-null in every record)
+
+- bracket-selected mode `enabled=madvise`, `defrag=madvise` (identical in every record's begin and end, else the digest failed closed).
+- VMA-order oracle: vma_order_valid literally true in every record, else the record failed closed at validation.
+- SS7.1 Sigma-cells oracle: per-record Sum(cross-table cells) == Sum(census bins) for vmas/rss_kib/anon_huge_kib, verified for all 20 records.
+- Run-order oracle: the 20 records match p606_mech_rules.journal_order() exactly (cyclic rotation by (rep-1), labels p606s2_<arm>_rep<k>).
+
+<!-- GENERATED:P606-S2:oracles END -->
+
+<!-- GENERATED:P606-S2:xtable BEGIN -->
+### Per-VMA cross-table at `live_peak` per arm (medians over 5 diagnostic reps with min-max; non-THP Rss = Rss - AnonHugePages, KiB; groups = class {hg, nh, none} x THPeligible {0, 1, unknown}; sparse groups absent in a rep count 0)
+
+#### sefer_stack_b (total non-THP Rss median 562144 KiB (554260-613248); dual-flagged hg+nh VMAs med 0; K examples med 8)
+
+| group (class|elig) | non-THP Rss med (min-max) KiB |
+|---|---:|
+| hg|1 | 20 (12-20) |
+| nh|0 | 0 (0-0) |
+| none|0 | 562132 (554240-613228) |
+
+- class-none non-THP Rss median 562132 KiB (554240-613228); none share of the Rss pool median 0.2829 (0.2805-0.2937) — the rule-(c) inputs.
+
+#### p606_u256k (total non-THP Rss median 3276 KiB (2916-6292); dual-flagged hg+nh VMAs med 0; K examples med 8)
+
+| group (class|elig) | non-THP Rss med (min-max) KiB |
+|---|---:|
+| hg|1 | 20 (12-20) |
+| nh|0 | 0 (0-0) |
+| none|0 | 3264 (2896-6272) |
+
+- class-none non-THP Rss median 3264 KiB (2896-6272); none share of the Rss pool median 0.0016 (0.0014-0.0029) — the rule-(c) inputs.
+
+#### p606_p256k (total non-THP Rss median 562140 KiB (554256-613244); dual-flagged hg+nh VMAs med 0; K examples med 8)
+
+| group (class|elig) | non-THP Rss med (min-max) KiB |
+|---|---:|
+| hg|1 | 20 (12-20) |
+| nh|0 | 0 (0-0) |
+| none|0 | 562128 (554236-613224) |
+
+- class-none non-THP Rss median 562128 KiB (554236-613224); none share of the Rss pool median 0.2829 (0.2805-0.2937) — the rule-(c) inputs.
+
+#### mi (total non-THP Rss median 320 KiB (296-324); dual-flagged hg+nh VMAs med 0; K examples med 8)
+
+| group (class|elig) | non-THP Rss med (min-max) KiB |
+|---|---:|
+| hg|1 | 0 (0-0) |
+| nh|0 | 0 (0-0) |
+| none|0 | 320 (296-324) |
+
+- class-none non-THP Rss median 320 KiB (296-324); none share of the Rss pool median 0.0002 (0.0002-0.0002) — the rule-(c) inputs.
+
+<!-- GENERATED:P606-S2:xtable END -->
+
+<!-- GENERATED:P606-S2:klist BEGIN -->
+### K example list (up to 16 largest non-THP VMAs per rep; sorted by non-THP Rss DESCENDING, ties by ascending start; start/size in BYTES, rss fields KiB; rows of the median rep, rep 3)
+
+- sefer_stack_b: examples med 8 (8-8) per rep:
+
+  | start (B) | size (B) | start % 2 MiB | size % 2 MiB | class | THPeligible | rss KiB | AH KiB | prev hg |
+  |---|---:|---:|---:|---|---|---:|---:|---|
+  | 139890933104640 | 48234496 | 0 | 0 | none | 0 | 19916 | 0 | True |
+  | 139888422813696 | 50331648 | 0 | 0 | none | 0 | 18480 | 0 | True |
+  | 139890148769792 | 39845888 | 0 | 0 | none | 0 | 16872 | 0 | True |
+  | 139889708367872 | 39845888 | 0 | 0 | none | 0 | 16568 | 0 | True |
+  | 139891346243584 | 33554432 | 0 | 0 | none | 0 | 15140 | 0 | True |
+  | 139890540937216 | 31457280 | 0 | 0 | none | 0 | 14428 | 0 | True |
+  | 139890087952384 | 33554432 | 0 | 0 | none | 0 | 14420 | 0 | True |
+  | 139890413010944 | 31457280 | 0 | 0 | none | 0 | 13768 | 0 | True |
+
+- p606_u256k: examples med 8 (8-8) per rep:
+
+  | start (B) | size (B) | start % 2 MiB | size % 2 MiB | class | THPeligible | rss KiB | AH KiB | prev hg |
+  |---|---:|---:|---:|---|---|---:|---:|---|
+  | 140182670016512 | 12582912 | 0 | 0 | none | 0 | 2976 | 0 | True |
+  | 140183940890624 | 10485760 | 0 | 0 | none | 0 | 2816 | 0 | True |
+  | 140183858307072 | 528384 | 1302528 | 528384 | none | 0 | 304 | 0 | False |
+  | 140183957852160 | 159744 | 184320 | 159744 | none | 0 | 60 | 0 | False |
+  | 94307717423104 | 6598656 | 2039808 | 307200 | none | 0 | 32 | 0 | False |
+  | 140183951409152 | 1802240 | 32768 | 1802240 | none | 0 | 28 | 0 | False |
+  | 140183859101696 | 2097152 | 0 | 0 | hg | 1 | 20 | 0 | False |
+  | 140183957770240 | 53248 | 102400 | 53248 | none | 0 | 20 | 0 | False |
+
+- p606_p256k: examples med 8 (8-8) per rep:
+
+  | start (B) | size (B) | start % 2 MiB | size % 2 MiB | class | THPeligible | rss KiB | AH KiB | prev hg |
+  |---|---:|---:|---:|---|---|---:|---:|---|
+  | 139943353516032 | 48234496 | 0 | 0 | none | 0 | 19916 | 0 | True |
+  | 139940843225088 | 50331648 | 0 | 0 | none | 0 | 18480 | 0 | True |
+  | 139942569181184 | 39845888 | 0 | 0 | none | 0 | 16872 | 0 | True |
+  | 139942128779264 | 39845888 | 0 | 0 | none | 0 | 16568 | 0 | True |
+  | 139943766654976 | 33554432 | 0 | 0 | none | 0 | 15140 | 0 | True |
+  | 139942961348608 | 33554432 | 0 | 0 | none | 0 | 14428 | 0 | True |
+  | 139942508363776 | 33554432 | 0 | 0 | none | 0 | 14420 | 0 | True |
+  | 139942833422336 | 31457280 | 0 | 0 | none | 0 | 13768 | 0 | True |
+
+- mi: examples med 8 (8-8) per rep:
+
+  | start (B) | size (B) | start % 2 MiB | size % 2 MiB | class | THPeligible | rss KiB | AH KiB | prev hg |
+  |---|---:|---:|---:|---|---|---:|---:|---|
+  | 140432879874048 | 262144 | 749568 | 262144 | none | 0 | 244 | 0 | False |
+  | 94022942064640 | 6598656 | 1048576 | 307200 | none | 0 | 24 | 0 | False |
+  | 140432879226880 | 53248 | 102400 | 53248 | none | 0 | 20 | 0 | False |
+  | 140432880136192 | 20480 | 1011712 | 20480 | none | 0 | 16 | 0 | False |
+  | 140432873742336 | 2359296 | 909312 | 262144 | none | 0 | 8 | 0 | False |
+  | 140432880386048 | 8192 | 1261568 | 8192 | none | 0 | 8 | 0 | False |
+  | 140432880676864 | 4096 | 1552384 | 4096 | none | 0 | 4 | 0 | False |
+  | 2862058831872 | 1073741824 | 0 | 0 | hg | 1 | 1021952 | 1021952 | False |
+
+The K list is descriptive evidence only; thresholds are never lowered post-hoc (design SS8).
+<!-- GENERATED:P606-S2:klist END -->
+
+<!-- GENERATED:P606-S2:decision_table BEGIN -->
+### Pre-registered decision table (design SS8(c)/(d), applied AUTOMATICALLY; thresholds imported from p606_mech_rules)
+
+Rule (c) constants: NONE_MED_MAX_KIB = 65536 KiB (64 MiB), NONE_SHARE_MAX = 0.10 — both must hold for `pass`.
+Rule (d) constants: BASE_NONE_MEDIAN_KIB = 562144, P256K_BAND_REL = 0.1 (band = +/-56214 KiB = +/-10% of the base median; edges 505930-618358 KiB; rep min-max ranges must OVERLAP), REFUTED_FLOOR_KIB = 281072 (REFUTED_MARGIN_REL = 0.50 of the base median).
+
+| arm | none median KiB (min-max) | none share | median <= 65536 KiB | share <= 0.1 | rule (c) |
+|---|---:|---:|---|---|---|
+| sefer_stack_b | 562132 (554240-613228) | 0.2829 | NO | NO | fail |
+| p606_u256k | 3264 (2896-6272) | 0.0016 | YES | YES | pass |
+| p606_p256k | 562128 (554236-613224) | 0.2829 | NO | NO | fail |
+| mi | 320 (296-324) | 0.0002 | YES | YES | pass |
+
+Rule (d) p256k geometry band: median 562128 KiB vs base median 562132 KiB, ranges 554236-613224 vs 554240-613228 -> **in_band** (p606_mech_rules.classify_p256k).
+H1 verdict (p606_mech_rules.h1_verdict; OUTCOME_5_GEOMETRY_WRONG takes PRIORITY over any H1 verdict whenever p256k is out_of_band — design SS9 outcome 5): **H1_CONFIRMED**
+Outcome mapping (design SS9): H1_CONFIRMED -> outcome 1/2 follow-up (promote/flag); H1_REFUTED -> outcome 4 (advice telemetry diagnostic next); INTERMEDIATE -> partial shrink reported descriptively, no post-hoc threshold; OUTCOME_5_GEOMETRY_WRONG -> outcome 5 (stop all measurement, re-read the code).
+
+<!-- GENERATED:P606-S2:decision_table END -->
+
+<!-- GENERATED:P606-S2:csv BEGIN -->
+```
+scenario,arm,slot_commit,features,host,cpu,n_reps,d5_all_reps_ok,d6_enabled,d6_defrag,none_median_kib,none_share,rule_c,p256k_band,h1_verdict
+large_dense,sefer_stack_b,2f5bd5d9eec8f4dfaafbfd59d624a27987919b62,production internals bench-internals alloc-decommit large-dense-levers,runnervmee2he,AMD EPYC 9V45 96-Core Processor,5,True,madvise,madvise,562132,0.2829,fail,,
+large_dense,p606_u256k,2f5bd5d9eec8f4dfaafbfd59d624a27987919b62,production internals bench-internals alloc-decommit large-dense-levers,runnervmee2he,AMD EPYC 9V45 96-Core Processor,5,True,madvise,madvise,3264,0.0016,pass,,H1_CONFIRMED
+large_dense,p606_p256k,2f5bd5d9eec8f4dfaafbfd59d624a27987919b62,production internals bench-internals alloc-decommit large-dense-levers,runnervmee2he,AMD EPYC 9V45 96-Core Processor,5,True,madvise,madvise,562128,0.2829,fail,in_band,
+large_dense,mi,2f5bd5d9eec8f4dfaafbfd59d624a27987919b62,production internals bench-internals alloc-decommit large-dense-levers,runnervmee2he,AMD EPYC 9V45 96-Core Processor,5,True,madvise,madvise,320,0.0002,pass,,
+```
+<!-- GENERATED:P606-S2:csv END -->
