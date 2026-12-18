@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [0.3.0] (unreleased)
 
+### Docs: P606 coverage-lever arms design (fresh-Large advice coverage on large_dense), task #492 (2026-12-18)
+
+- [docs] New design document `docs/perf/P606_COVERAGE_LEVER_ARMS_DESIGN.md` (task #492; design only — no measurements, no code/default change): preregisters the "cover no-flag extents with advice" experiment named by the P604 next-step line and the P605 §5 lever candidate. Four arms (`p606_u2`/`p606_u1m`/`p606_u256k` plus the PayloadPrefix negative control `p606_p256k`) as minimal deltas on `sefer_stack_b`, using only existing user handles (`huge_page_block_min_bytes` + `huge_page_extent(UsablePrefix)`); two sequential slots — the P601-machinery paired judge (n=20; time/parity/memory) and the P604-machinery smaps cross-table (n=5; mechanism/H1); decision rules fixed before data (time parity upper ≤ 1.10; memory breach ratio > 1.10 AND delta > 64 MiB; "residual disappeared" = class `none` ≤ 64 MiB AND share ≤ 0.10). Card 162 of `docs/perf/OPEN_ITEMS.md` keeps one Update line; Status stays OPEN.
+
 ### Docs: P605 Large advice-coverage code reading, task #491 (2026-12-18)
 
 - [docs] New code-reading study `docs/perf/P605_LARGE_ADVICE_COVERAGE_CODE_READING.md` (task #491; pure code read that reuses the already-collected P604 archive — no measurements, no runs, no code/default change): maps every Large-span path with exact file:line (OBSERVED) — MADV_HUGEPAGE covers only `[0, given)` of a fresh Large reservation at `align < SEGMENT` (given = floor-to-2-MiB), below-minimum requests (2 MiB on the thp arms) early-return without advice and without the nh pin, biased/NUMA paths apply no advice (unreachable in `large_dense`), cache reuse changes no advice. Dominant hypothesis H1 — the P604 no-flag residual is kernel-merged flag-less below-minimum 4 MiB mappings plus flag-less `[given, usable)` tails — is explicitly HYPOTHESIS, unrefuted by (not confirmed against) the P604 K-list. Card 162 of `docs/perf/OPEN_ITEMS.md` keeps one Update line; Status stays OPEN; the next step is named P606 (design not yet written).
