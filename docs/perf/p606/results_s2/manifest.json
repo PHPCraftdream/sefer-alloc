@@ -1,0 +1,128 @@
+{
+  "arms": [
+    "sefer_stack_b",
+    "p606_u256k",
+    "p606_p256k",
+    "mi"
+  ],
+  "diag_repeats": 5,
+  "identity": {
+    "base_seed": "0",
+    "cargo_lock_sha256": "d597de5f6af6a93a327f9b7b1ff633fcf2ca409684a1ae94872fd8511ea673f4",
+    "carrier": "p690-p606-s2-run1-20261218",
+    "carrier_archive_tag": "archive/p690-p606-s2-run1-20261218",
+    "ci_run_id": "50233738663",
+    "cpu": "AMD EPYC 9V45 96-Core Processor",
+    "features": "production internals bench-internals alloc-decommit large-dense-levers",
+    "host": "runnervmee2he",
+    "kernel": "Linux 7.0.0-1024-azure",
+    "n_reps": 5,
+    "runner": "ubuntu-latest",
+    "seed_note": "rep k uses seed k (BASE_SEED 0 + rep; verified against diag.jsonl seed field 1..5)",
+    "slot_commit": "2f5bd5d9eec8f4dfaafbfd59d624a27987919b62",
+    "slot_commit_tree": "ef917a79ae221fe12e0fb36a14ba958140232bba",
+    "source_commit": "origin/main da6734625",
+    "source_commit_tree": "e2bda95de59a43e02e784a58ac051a8bac347cee",
+    "thp_defrag_bracket": "always",
+    "thp_enabled_bracket": "always",
+    "vj_diag_binary_committed": false,
+    "vj_diag_sha256": "84c599b19679f38635e0d2f5271baba1b8855dfe857e6cf3dd3540484d65df1f"
+  },
+  "identity_note": "identity block: keys slot_commit, features, host, cpu, n_reps came through --pack (p606_s2_digest.py --pack .rush/p693run/p606s2-large_dense, the five keys written by p606_s2_tools.py collect); all other keys were added manually post-pack (a re-pack would drop them): slot_commit_tree and cargo_lock_sha256 taken from the byte-sidecar docs/perf/p606/results_s2/source_identity.txt (slot-commit tree ef917a79..., git rev-parse-verified, DISTINCT from the SOURCE origin/main da6734625 tree e2bda95d... also git rev-parse-verified); kernel and thp_enabled_bracket/thp_defrag_bracket and vj_diag_sha256 taken from the byte-sidecars docs/perf/p606/results_s2/{host.txt,host_thp.txt,vj-diag.sha256} (the vj-diag binary itself is NOT committed); source_commit, ci_run_id, carrier, carrier_archive_tag and runner are external CI facts recorded only here; base_seed/seed_note state the seed rule (seed 0 per commands.txt). Host is AMD EPYC 9V45 (Azure) - DIFFERENT from slot 1 large_dense (Intel Xeon 6975P-C, AWS); cross-slot comparisons are context only.",
+  "scenario": "large_dense",
+  "scenarios": {
+    "large_dense": {
+      "archive": "p606s2-large_dense.tar.gz",
+      "archive_bytes": 22467,
+      "archive_sha256": "795894084b1f28c524894bd565d2b1f157e9d5a8aadce7e32fdcfbcbfe64acd5",
+      "member_count": 21,
+      "members": {
+        "diag.jsonl": {
+          "bytes": 157085,
+          "sha256": "162cd48d8e8bbbf85389601da921d2e7617f25f1a05b5f4f5fae7c20febcb603"
+        },
+        "diag_large_dense_mi_rep1.stdout": {
+          "bytes": 7391,
+          "sha256": "79282de84b9614c2b504095c46409083fcdcb01fc1d8a20e40e1e85ae44122a7"
+        },
+        "diag_large_dense_mi_rep2.stdout": {
+          "bytes": 7389,
+          "sha256": "290f2347c197a609f18b59bb43303c180fcf5e0ca1327020027891837cdf4207"
+        },
+        "diag_large_dense_mi_rep3.stdout": {
+          "bytes": 7389,
+          "sha256": "c1aab092539eb27f5a76ae3e2067ad1316a743fce0348c468e23db72b5fa298d"
+        },
+        "diag_large_dense_mi_rep4.stdout": {
+          "bytes": 7387,
+          "sha256": "9bf4208dee3a4b7630633033bc71ca25f97b8c660d425cf60b410697fe8de6fe"
+        },
+        "diag_large_dense_mi_rep5.stdout": {
+          "bytes": 7388,
+          "sha256": "e546912026edb65d9a07a12b1c4f5392bb89bfa4dc058f478a7bd190ad921376"
+        },
+        "diag_large_dense_p606_p256k_rep1.stdout": {
+          "bytes": 8086,
+          "sha256": "74e7dea4ee6faca4428889e4107265525e6da1f560982f1ab029f5f04b493242"
+        },
+        "diag_large_dense_p606_p256k_rep2.stdout": {
+          "bytes": 8095,
+          "sha256": "7b0851b9910a1765f36af9bf4d12e2bf41283cd367a2fc2d82c4367fdf8aa2a3"
+        },
+        "diag_large_dense_p606_p256k_rep3.stdout": {
+          "bytes": 8095,
+          "sha256": "e6b494abd6732fa15824993b221d4335fbc8d6dd905ac67e2b81b71210697d33"
+        },
+        "diag_large_dense_p606_p256k_rep4.stdout": {
+          "bytes": 8087,
+          "sha256": "7206ea5c090f8a66fe43a4a286527973b6d87bc0cd41eea767abd81ab42acbf4"
+        },
+        "diag_large_dense_p606_p256k_rep5.stdout": {
+          "bytes": 8087,
+          "sha256": "2cea192e98fe52679ed91828b6385876858e757c51b3868b29bba6598989d13b"
+        },
+        "diag_large_dense_p606_u256k_rep1.stdout": {
+          "bytes": 8015,
+          "sha256": "8e7480b3c9883712440df17a273a395f8158c6b45394724c3dfacf541e194d5e"
+        },
+        "diag_large_dense_p606_u256k_rep2.stdout": {
+          "bytes": 8022,
+          "sha256": "aee46edc831f92752eb4264e3ffe7f25009b57cda4f994443d13c918a5214292"
+        },
+        "diag_large_dense_p606_u256k_rep3.stdout": {
+          "bytes": 8025,
+          "sha256": "74a216b8b0320e01b3f8788b6db8ebecefb0eb470bf204c6b892aa09545be405"
+        },
+        "diag_large_dense_p606_u256k_rep4.stdout": {
+          "bytes": 8018,
+          "sha256": "aff83a303707a4486ce420724730608524ebc60a79de9841c2c68ff71a1d8853"
+        },
+        "diag_large_dense_p606_u256k_rep5.stdout": {
+          "bytes": 8033,
+          "sha256": "d6b6fab3b59ea11de92d38d57312c378dd8e13aed9271e394efeb4df03065d72"
+        },
+        "diag_large_dense_sefer_stack_b_rep1.stdout": {
+          "bytes": 9739,
+          "sha256": "cf71f52d202c68ad8cc28d380b58d0f8b524e14d889bbfcdf0dcc0390fd1ba92"
+        },
+        "diag_large_dense_sefer_stack_b_rep2.stdout": {
+          "bytes": 9746,
+          "sha256": "f7c5af27e6120e0fcc0be5c9d67b5a3090ddb265593a619eaf0c74a4c09ad623"
+        },
+        "diag_large_dense_sefer_stack_b_rep3.stdout": {
+          "bytes": 9747,
+          "sha256": "9efba7241b52eb56ded39b2a125bae16f4c4f5dba79b3728c6861f6508751841"
+        },
+        "diag_large_dense_sefer_stack_b_rep4.stdout": {
+          "bytes": 9742,
+          "sha256": "52ef162a58f58a2da2d348c247893c0f2f1cdf5cd6ba8312c7ba7aa4eef1c616"
+        },
+        "diag_large_dense_sefer_stack_b_rep5.stdout": {
+          "bytes": 9740,
+          "sha256": "e07fd142227e9318262cef659acb455661d43bc55bfe2a0d9cfddd4ed91475c6"
+        }
+      }
+    }
+  },
+  "slot": "p606s2"
+}
