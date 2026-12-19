@@ -1,0 +1,1 @@
+p609 validation ok: 320 records, kind=timing scenario=realloc_x2_warm
