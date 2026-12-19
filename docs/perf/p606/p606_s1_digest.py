@@ -83,7 +83,7 @@ CANONICAL = ("clean.jsonl", "diag.jsonl", "host.txt", "reducer.txt",
              "source_identity.txt", "commands.txt", "selftest.txt")
 SECTION_ORDER = ("identity", "time", "verdicts", "memory", "decision", "oracles")
 MARK = "<!-- GENERATED:P606-S1:%s %s -->"
-REPORT = PERF / "P606_SLOT1_RESULTS.md"
+REPORT = PERF / "P606_SLOT1_COVERAGE_ARMS_RESULTS.md"
 CSV_OUT = PERF / "P606_SLOT1_RESULTS_summary.csv"
 CSV_HEADER = ("scenario", "arm", "host_cpu", "base_median_ns", "arm_median_ns",
               "ratio", "interval_lo", "interval_hi", "verdict",
