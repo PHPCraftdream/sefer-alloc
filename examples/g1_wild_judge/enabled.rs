@@ -71,48 +71,28 @@ mod p448_no_flush;
 
 #[path = "pre_timer_diag.rs"]
 mod pre_timer_diag;
-#[cfg(all(
-    feature = "internals",
-    feature = "bench-internals",
-    feature = "alloc-decommit"
-))]
-type PreTimerP222 = (u64, u64, u64, usize);
-#[cfg(all(
-    feature = "internals",
-    feature = "alloc-decommit",
-    not(feature = "numa-aware")
-))]
-type PreTimerThp = (
-    Option<thp::FreshAdviceSnapshot>,
-    Option<thp::AutoTelemetrySnapshot>,
-);
-type PreTimerDiagnostics = (
-    u64,
-    [u64; 8],
-    carve_first_diag::Snap,
-    [u64; 13],
-    bool,
-    bool,
-    Option<p429_diag::Pre>,
-);
-struct PreTimer {
-    #[cfg(all(feature = "internals", feature = "bench-internals"))]
-    reuse_before: u64,
-    run_diag: diag::Pre,
-    #[cfg(all(
-        feature = "internals",
-        feature = "bench-internals",
-        feature = "alloc-decommit"
-    ))]
-    p222: PreTimerP222,
-    #[cfg(all(
-        feature = "internals",
-        feature = "alloc-decommit",
-        not(feature = "numa-aware")
-    ))]
-    thp: PreTimerThp,
-    diagnostics: PreTimerDiagnostics,
-}
+
+/// Pre-timer diagnostic bundle (`PreTimer`) — moved verbatim into `pre_timer.rs`
+/// (structure-limit split); identical cfg gates, `pub(super)` visibility added.
+#[path = "pre_timer.rs"]
+mod pre_timer;
+use pre_timer::PreTimer;
+
+/// Scenario dispatch (`match` on the scenario name) — moved verbatim into
+/// `workloads.rs` (structure-limit split); returns the idle dense-phase timer.
+#[path = "workloads.rs"]
+mod workloads;
+
+/// `RESULT key=value` stdout lines moved verbatim into `result_lines.rs`
+/// (structure-limit split); identical cfg gates, byte-identical output.
+#[path = "result_lines.rs"]
+mod result_lines;
+
+/// Final record emission (diagnostic suffixes, RESULT JSON line, smaps flush,
+/// peak-RSS gate) — moved verbatim into `record_tail.rs` (structure-limit split).
+#[path = "record_tail.rs"]
+mod record_tail;
+
 /// Task #371 P371 slow-path diagnostic helpers (see slow_path_diag.rs).
 #[path = "slow_path_diag.rs"]
 mod slow_path_diag;
@@ -246,8 +226,6 @@ pub(super) fn run_main() {
     let idle_pre = idle_diag::begin(&a[1], arm);
     // P496/task #436: resolve the runtime opt-in ONCE, before timer/workload.
     p496_route_diag::begin(&a[1], arm);
-    // P422: idle rows publish the dense-phase timer, not the protocol-spanning one (idle_diag.rs).
-    let mut idle_wall_ns: Option<u128> = None;
     // P316: counter baseline BEFORE the first allocator call (the workload materializes the heap
     // and publishes the requested THP config; read-back + strict verification happen after the run,
     // outside the timed region). Non-THP arms also snapshot (no observable effect).
@@ -267,7 +245,7 @@ pub(super) fn run_main() {
     if p448_on && p496_route_diag::active() {
         thp_die("P448 and P496 diagnostic modes are mutually exclusive");
     }
-    let mut r = scenarios::Rng(seed | 1);
+    let r = scenarios::Rng(seed | 1);
     let mut run = Run::new(arm);
     #[cfg(all(
         feature = "internals",
@@ -280,7 +258,29 @@ pub(super) fn run_main() {
         feature = "bench-internals",
         feature = "alloc-decommit"
     )))]
-    let pre_timer = pre_timer_diag::begin(&a[1], arm, &mut run, p448_on);
+    let mut pre_timer = pre_timer_diag::begin(&a[1], arm, &mut run, p448_on);
+    // P463: phase baseline snapshot immediately before the main wall timer (outside timed region); preflight excluded active P429.
+    if p455_touch_diag::is_active() {
+        p455_touch_diag::boundary("timer_start");
+    }
+    let p600_pre = p600_stack::begin(arm);
+    let t = Instant::now();
+    let idle_wall_ns = workloads::run_workload(
+        &a,
+        arm,
+        p448_on,
+        scale,
+        r,
+        &mut run,
+        &mut pre_timer,
+        &idle_pre,
+    );
+    // Stop the timer immediately after the scenario workload, before readback/diagnostics, so `wall_ns` measures only the measured region.
+    // Idle rows substitute the dense-phase timer; the outer timer spans the pause and is deliberately discarded.
+    let wall_ns = match idle_wall_ns {
+        Some(ns) => ns,
+        None => t.elapsed().as_nanos(),
+    };
     let PreTimer {
         run_diag,
         diagnostics:
@@ -295,106 +295,6 @@ pub(super) fn run_main() {
             ),
         ..
     } = pre_timer;
-    // P463: phase baseline snapshot immediately before the main wall timer (outside timed region); preflight excluded active P429.
-    if p455_touch_diag::is_active() {
-        p455_touch_diag::boundary("timer_start");
-    }
-    let p600_pre = p600_stack::begin(arm);
-    let t = Instant::now();
-    match a[1].as_str() {
-        // Task #401: `grow64` routes through the free-window Callgrind marker
-        // (targeted diagnostic builds only; `grow1k` below passes `false`).
-        "grow64" => {
-            if p448_on {
-                p448_no_flush::run_scenario(&mut run, &mut r, "grow64");
-            } else {
-                // P467 fix: ID vector created only under the targeted diag gate (see p428_targeted.rs).
-                let mut p428_ids = p428_targeted::target_ids();
-                scenarios::grow_fixed(&mut run, 64, GIB * scale, true, p428_ids.as_mut());
-            }
-        }
-        "grow1k" => {
-            // Untargeted scenario: NO ID vector (never allocated, no pushes).
-            scenarios::grow_fixed(&mut run, 1024, GIB * scale, false, None);
-        }
-        "growmix" => {
-            if p448_on {
-                p448_no_flush::run_scenario(&mut run, &mut r, "growmix");
-            } else {
-                // Task #401/P428: ID-vector collection plus targeted free-window marker (p428_targeted.rs).
-                p428_targeted::growmix_marker(&mut run, &mut r, arm, GIB * scale);
-            }
-        }
-        "regrow" => {
-            let half = GIB * scale / 2.0;
-            let mut v = Vec::new();
-            scenarios::grow_mix(&mut run, &mut r, half, &mut v, &mut None);
-            // P504: first-fill count; lifetime seg_reserved includes the second phase.
-            compact_prefix_diag::record_fill_boundary();
-            let mut keep = Vec::with_capacity(v.len());
-            for (i, b) in v.into_iter().enumerate() {
-                if i % 2 == 1 {
-                    run.free(b.0, b.1);
-                } else {
-                    keep.push(b);
-                }
-            }
-            // Task #389: partial-free boundary (a real regrow milestone:
-            // even-index blocks freed, keepers retained); compile-time gated
-            // by PHASE_DIAG (build-time `WJ_PHASE_DIAG`).
-            if phase_diag::PHASE_DIAG {
-                phase_diag::mark_partial_free();
-            }
-            #[cfg(all(
-                feature = "internals",
-                feature = "bench-internals",
-                feature = "alloc-decommit"
-            ))]
-            {
-                pre_timer.p222.2 = proc_memstat::snapshot().rss / 1024;
-                if matches!(arm, Arm::Sefer) {
-                    pre_timer.p222.3 = SEFER.dbg_current_pooled_count();
-                }
-            }
-            scenarios::grow_mix(&mut run, &mut r, half, &mut keep, &mut None);
-            scenarios::free_all(&mut run, keep);
-        }
-        // The pre-existing `large` body moved to scenarios.rs (duplicated into
-        // `large_dense` with page touches added); identical RNG order, alloc/
-        // free/replacement counts, sampling points and output bytes.
-        "large" => scenarios::large(&mut run, &mut r, scale),
-        "burst" => {
-            for _ in 0..(6_000.0 * scale) as usize {
-                scenarios::burst(&mut run, &mut r);
-            }
-        }
-        "wild" => scenarios::wild(&mut run, &mut r, scale, false),
-        "phase" => scenarios::wild(&mut run, &mut r, scale, true),
-        "large_dense" => scenarios::large_dense(&mut run, &mut r, scale),
-        // P422 idle protocol: the EXACT unchanged `large_dense` body, then
-        // (checkpoint) pause / no-pause, ONE Large op, checkpoints, free.
-        // The published wall_ns covers ONLY the dense phase; see idle_diag.rs.
-        "large_dense_idle1" | "large_dense_idle1_nopause" => {
-            let dense_t = Instant::now();
-            scenarios::large_dense(&mut run, &mut r, scale);
-            let dense_ns = dense_t.elapsed().as_nanos();
-            idle_wall_ns = Some(idle_diag::idle_tail(
-                &mut run, arm, &a[1], &idle_pre, dense_ns,
-            ));
-        }
-        "vecgrow" => scenarios::vecgrow(&mut run, scale),
-        // Task #366: P337 realloc-chain scenarios (warm-up chain already ran
-        // before the timer, outside the counter/advice window).
-        "realloc_x2_cold" | "realloc_x2_warm" => scenarios::realloc_chain_x2(&mut run),
-        "realloc_x1p25" => scenarios::realloc_chain_x1p25(&mut run),
-        x => panic!("unknown scenario {x}"),
-    }
-    // Stop the timer immediately after the scenario workload, before readback/diagnostics, so `wall_ns` measures only the measured region.
-    // Idle rows substitute the dense-phase timer; the outer timer spans the pause and is deliberately discarded.
-    let wall_ns = match idle_wall_ns {
-        Some(ns) => ns,
-        None => t.elapsed().as_nanos(),
-    };
     let p455_phase_json = p455_touch_diag::finish();
     // P429: close the phase accumulators and P481 delta window immediately
     // after the timer stop (checked subtraction + readbacks, fail-closed).
@@ -846,155 +746,42 @@ pub(super) fn run_main() {
         feature = "bench-internals",
         feature = "alloc-decommit"
     ))]
-    println!("RESULT elapsed_ns={wall_ns}");
+    result_lines::print_result_lines(
+        wall_ns,
+        pool_req,
+        pool_res,
+        reuse_delta,
+        p222_pool_res,
+        p222_adaptive_ceiling_req,
+        p222_adaptive_ceiling_resolved,
+        pre_timer.p222.3,
+        pre_timer.p222.2,
+        seg_reserved,
+        seg_released,
+        p222_seg_reserved_delta,
+        p222_seg_released_delta,
+        user_ms,
+        kernel_ms,
+        faults,
+    );
     // Preserve the Option: a missing sample is JSON `null`, never a fabricated 0.
     let peak_rss_json = m
         .peak_rss
         .map_or_else(|| "null".to_owned(), |v| v.to_string());
-    #[cfg(all(
-        feature = "internals",
-        feature = "bench-internals",
-        feature = "alloc-decommit"
-    ))]
-    println!("RESULT pool_req={pool_req}");
-    #[cfg(all(
-        feature = "internals",
-        feature = "bench-internals",
-        feature = "alloc-decommit"
-    ))]
-    println!("RESULT pool_res={pool_res}");
-    #[cfg(all(
-        feature = "internals",
-        feature = "bench-internals",
-        feature = "alloc-decommit"
-    ))]
-    println!("RESULT p222_reuse_delta={reuse_delta}");
-    #[cfg(all(
-        feature = "internals",
-        feature = "bench-internals",
-        feature = "alloc-decommit"
-    ))]
-    println!("RESULT p222_pool_req=4");
-    #[cfg(all(
-        feature = "internals",
-        feature = "bench-internals",
-        feature = "alloc-decommit"
-    ))]
-    println!("RESULT p222_pool_res={p222_pool_res}");
-    #[cfg(all(
-        feature = "internals",
-        feature = "bench-internals",
-        feature = "alloc-decommit"
-    ))]
-    println!("RESULT p222_adaptive_ceiling_req={p222_adaptive_ceiling_req}");
-    #[cfg(all(
-        feature = "internals",
-        feature = "bench-internals",
-        feature = "alloc-decommit"
-    ))]
-    println!("RESULT p222_adaptive_ceiling_resolved={p222_adaptive_ceiling_resolved}");
-    #[cfg(all(
-        feature = "internals",
-        feature = "bench-internals",
-        feature = "alloc-decommit"
-    ))]
-    println!("RESULT p222_pool_after_partial_shrink={}", pre_timer.p222.3);
-    #[cfg(all(
-        feature = "internals",
-        feature = "bench-internals",
-        feature = "alloc-decommit"
-    ))]
-    println!("RESULT p222_post_shrink_rss_kib={}", pre_timer.p222.2);
-    #[cfg(all(
-        feature = "internals",
-        feature = "bench-internals",
-        feature = "alloc-decommit"
-    ))]
-    println!("RESULT seg_reserved={seg_reserved}");
-    #[cfg(all(
-        feature = "internals",
-        feature = "bench-internals",
-        feature = "alloc-decommit"
-    ))]
-    println!("RESULT seg_released={seg_released}");
-    #[cfg(all(
-        feature = "internals",
-        feature = "bench-internals",
-        feature = "alloc-decommit"
-    ))]
-    println!("RESULT p222_seg_reserved_delta={p222_seg_reserved_delta}");
-    #[cfg(all(
-        feature = "internals",
-        feature = "bench-internals",
-        feature = "alloc-decommit"
-    ))]
-    println!("RESULT p222_seg_released_delta={p222_seg_released_delta}");
-    #[cfg(all(
-        feature = "internals",
-        feature = "bench-internals",
-        feature = "alloc-decommit"
-    ))]
-    println!("RESULT user_ms={user_ms}");
-    #[cfg(all(
-        feature = "internals",
-        feature = "bench-internals",
-        feature = "alloc-decommit"
-    ))]
-    println!("RESULT kernel_ms={kernel_ms}");
-    #[cfg(all(
-        feature = "internals",
-        feature = "bench-internals",
-        feature = "alloc-decommit"
-    ))]
-    println!("RESULT faults={faults}");
-    // P404: appended tail_* keys only (empty string = diagnostic off, JSON
-    // bytes unchanged); the four tail_* fields are JSON null off Linux.
-    let tail_json = tail_diag::finish_json();
-    // Task #389: appended phase_deltas key only (empty string = diagnostic
-    // off, JSON bytes unchanged); null off Linux when explicitly enabled.
-    // Task #389: phase_deltas is suppressed while P448 or P496 is active.
-    let phase_json = if phase_diag::PHASE_DIAG && !p448_on && !p496_on {
-        phase_diag::finish_json(p389_active)
-    } else {
-        String::new()
-    };
-    // P496 route and root marker are emitted once by json_suffix.
-    let p496_json = p496_route_diag::json_suffix(&a[1]);
-    if p496_on
-        && (!p496_json.contains("\"p496_route\":")
-            || !p496_json.contains("\"p496_diagnostic_only\":true"))
-    {
-        thp_die("P496 diagnostic active but finished suffix lacks route key or root marker");
-    }
-    let os = format!("{os}{p496_json}");
-    // P496: the route observer runs inside this timer, so latency is JSON null (P463 is exclusive).
-    let (ns_json, ns_raw_json) = if p496_on {
-        if !p455_phase_json.is_empty() {
-            thp_die("P463 and P496 diagnostic modes are mutually exclusive");
-        }
-        ("null".to_string(), "null".to_string())
-    } else {
-        (format!("{ns:.3}"), format!("{ns_raw:.3}"))
-    };
-    println!(
-        "{{\"scenario\":\"{}\",\"arm\":\"{}\",\"seed\":{seed},\"scale\":{scale},\"ops\":{},\"ns_per_op\":{ns_json},\"peak_rss\":{},\"end_rss\":{},\"checksum\":{},\"smaps_errors\":{},\"sampling_ns\":{sampling_in_timer_ns},\"ns_per_op_raw\":{ns_raw_json}{os}{tail_json}{phase_json}{p455_phase_json}}}",
-        a[1],
-        a[2],
-        run.ops,
+    record_tail::print_record(
+        os,
+        &a,
+        seed,
+        scale,
+        &run,
+        m,
+        ns,
+        ns_raw,
+        sampling_in_timer_ns,
+        p389_active,
+        p448_on,
+        p496_on,
+        p455_phase_json,
         peak_rss_json,
-        m.rss,
-        run.sum,
-        run.smaps_errors
     );
-    // P316: flush the best sampled smaps snapshot (timer already stopped);
-    // no-op unless `G1_SMAPS_SNAPSHOT=1` (driver sets it on repetition 1 only).
-    smaps::write_out();
-    // RSS-limit safety gate only when a sample EXISTS: `None` must not map
-    // to 0 and pass.
-    if let Some(peak_rss) = m.peak_rss {
-        if peak_rss > RSS_LIMIT {
-            eprintln!("peak RSS {peak_rss} exceeds limit {RSS_LIMIT}");
-            std::process::exit(2);
-        }
-    }
 }
