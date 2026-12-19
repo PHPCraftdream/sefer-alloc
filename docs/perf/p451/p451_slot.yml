@@ -4,8 +4,14 @@ on:
   workflow_dispatch:
     inputs:
       max_extra_ns_per_pair:
-        description: Owner-supplied maximum allowed extra latency over 8 regions, positive finite ns/pair decimal, no default
-        required: true
+        description: >-
+          Maximum allowed extra latency per insert/remove pair in ns over the
+          8-region baseline (positive finite decimal). Default '50' (owner
+          decision 2026-12-19; proposed value, not a measurement). Recorded in
+          the preregistration receipt as source=default or source=override
+          before any measurement runs.
+        required: false
+        default: '50'
         type: string
 
 permissions:
@@ -23,7 +29,12 @@ jobs:
           MAX_EXTRA_NS_PER_PAIR: ${{ inputs.max_extra_ns_per_pair }}
         run: |
           python3 -B -I docs/perf/p451/p451_slot_tools.py --validate-budget "$MAX_EXTRA_NS_PER_PAIR"
-          printf 'max_extra_ns_per_pair=%s\n' "$MAX_EXTRA_NS_PER_PAIR" | tee p451-budget-receipt.txt
+          if [ "$MAX_EXTRA_NS_PER_PAIR" = "50" ]; then
+            SOURCE=default
+          else
+            SOURCE=override
+          fi
+          printf 'max_extra_ns_per_pair=%s\nsource=%s\n' "$MAX_EXTRA_NS_PER_PAIR" "$SOURCE" | tee p451-budget-receipt.txt
       - name: Build release measurement example
         run: cargo build --release --example p451_sharded_region_recovery --features experimental,internals
       - name: Run all scenarios on this host
@@ -32,8 +43,12 @@ jobs:
         env:
           MAX_EXTRA_NS_PER_PAIR: ${{ inputs.max_extra_ns_per_pair }}
         run: |
+          BUDGET_ARGS=()
+          if [ "$MAX_EXTRA_NS_PER_PAIR" != "50" ]; then
+            BUDGET_ARGS=(--max-extra-ns-per-pair "$MAX_EXTRA_NS_PER_PAIR")
+          fi
           python3 -B -I docs/perf/p451/p451_slot_tools.py \
-            --max-extra-ns-per-pair "$MAX_EXTRA_NS_PER_PAIR" \
+            "${BUDGET_ARGS[@]}" \
             p451-raw/regions-8.jsonl p451-raw/regions-9.jsonl p451-raw/regions-16.jsonl \
             > p451-reduction.json
           python3 -B -I docs/perf/p451/p451_slot_tools.py --reduction-json p451-reduction.json > p451-reduction-rendered.json
