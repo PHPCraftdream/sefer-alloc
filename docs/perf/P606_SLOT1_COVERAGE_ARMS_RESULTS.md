@@ -6,7 +6,7 @@
 - **Companion CSV:** `docs/perf/P606_SLOT1_RESULTS_summary.csv` (written by the digest; mirrored byte-identically as `docs/perf/P606_SLOT1_COVERAGE_ARMS_RESULTS_summary.csv` to satisfy the companion-CSV naming convention for this report's basename).
 - **Archives:** `docs/perf/p606/results/` (`p606-slot1-large_dense.tar.gz`, `p606-slot1-large.tar.gz`, `p606-slot1-wild.tar.gz`, `p606-slot1-phase.tar.gz`, `manifest.json`; sha256-verified).
 - **Digest:** `docs/perf/p606/p606_s1_digest.py` (frozen; this report's GENERATED blocks are its output, `--check`-verified).
-- **Thin shim:** `docs/perf/P606_SLOT1_RESULTS.md` (the frozen digest's REPORT constant points there; it carries the same six GENERATED blocks byte-identically and points here for the prose).
+- **REPORT constant:** the digest `docs/perf/p606/p606_s1_digest.py` points its REPORT constant at THIS file (2026-12-19: the former thin shim `docs/perf/P606_SLOT1_RESULTS.md` — a byte-identical duplicate of the six GENERATED blocks — was removed; this file is the sole carrier of the slot-1 report).
 
 ## 1. Scope
 
