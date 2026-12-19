@@ -18,10 +18,14 @@ Exits 0 only if every assertion passes (fail-closed).
 # ---------------------------------------------------------------------------
 
 #: Rule (c), condition 1: "residual disappeared" requires the median class-none
-#: non-THP Rss to be at most 64 MiB = 65536 KiB. The 64 MiB threshold is ~12%
-#: of the base arm's 542568 KiB median — deliberately NOT near-edge (P603
-#: "honest but useless" near-edge lesson): full coverage predicts near-0 and
-#: H1-refutation predicts ~543 MiB, an order of magnitude apart.
+#: non-THP Rss to be at most 64 MiB = 65536 KiB. The 64 MiB threshold is ~11.7%
+#: of the base arm's 562144 KiB median (BASE_NONE_MEDIAN_KIB below; slot 2
+#: measured the base class-none median at 562132 KiB) — deliberately NOT
+#: near-edge (P603 "honest but useless" near-edge lesson): the slot-2 run
+#: confirmed the order-of-magnitude separation (base 562132 KiB vs
+#: p606_u256k 3264 KiB, H1 CONFIRMED; no refutation occurred, so the former
+#: pre-data "~543 MiB refutation" prediction stayed unused) —
+#: docs/perf/P606_SLOT2_MECHANISM_RESULTS.md.
 NONE_MED_MAX_KIB = 65536
 
 #: Rule (c), condition 2: the class-none share of non-THP Rss must be at most
