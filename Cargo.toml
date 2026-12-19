@@ -3102,27 +3102,6 @@ name = "p454_global_allocator_mimalloc"
 path = "examples/p454_global_allocator_mimalloc/main.rs"
 required-features = ["alloc-global"]
 
-# P609 (task #516): the slot's three Sefer arms share the p609 judge copy
-# (examples/p609_global_allocator_shared/sefer_judge.rs, minimal copy of the
-# frozen P454 judge with the deltas listed in its header) and reuse the FROZEN
-# p454_global_allocator_shared workload via #[path]; the `mi` arm reuses the
-# frozen p454_global_allocator_mimalloc binary unchanged. Same THP observer
-# conjunction / fail-closed exit-2 fallback shape as the P454 arm examples.
-[[example]]
-name = "p609_global_allocator_sefer"
-path = "examples/p609_global_allocator_sefer/main.rs"
-required-features = ["alloc-global", "alloc-decommit", "internals", "bench-internals"]
-
-[[example]]
-name = "p609_global_allocator_sefer_rmmin1"
-path = "examples/p609_global_allocator_sefer_rmmin1/main.rs"
-required-features = ["alloc-global", "alloc-decommit", "internals", "bench-internals"]
-
-[[example]]
-name = "p609_global_allocator_sefer_hpbmin1"
-path = "examples/p609_global_allocator_sefer_hpbmin1/main.rs"
-required-features = ["alloc-global", "alloc-decommit", "internals", "bench-internals"]
-
 # P420: explicit required-features mirror PER_PR_ROWS in scripts/check-matrix.mjs;
 # targets are skipped when gates are absent; platform/nested cfg predicates
 # (including windows/not(miri)) remain in test source.
