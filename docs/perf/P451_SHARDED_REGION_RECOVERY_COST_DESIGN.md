@@ -41,7 +41,64 @@ Raw output rows are emitted first on stdout, without an aggregate preamble, and 
 
 ## Decision criteria
 
+> **Superseded 2026-12-19:** the "no default" rule in this section is replaced
+> by the amendment below. The rest of the decision rule (paired deltas, medians,
+> comparisons) is unchanged.
+
 Before measurement, the owner supplies `max_extra_ns_per_pair`, a positive finite representable number in ns/pair with no default. It is the maximum allowed additional latency per insert/remove pair relative to the 8-region baseline; it is not supplied by this design. The reducer pairs samples by cycle and computes the ns/pair delta for 9 minus 8 and 16 minus 8 within each cycle, then reports each set of paired deltas and its median. If both median deltas are less than or equal to the supplied budget, linear scan is acceptable for these workloads. If either median exceeds the budget and the activation oracle is valid, indexing is warranted for evaluation. Invalid or insufficient data yields no decision. This is a workload-specific decision rule, not a universal threshold. The reducer's aggregate result records the input budget, paired deltas, medians, and decision.
+
+### Amendment 2026-12-19: configurable threshold with a default (owner decision)
+
+**What the threshold means.** `max_extra_ns_per_pair` is the maximum allowed
+additional latency, in nanoseconds, of one insert/remove pair against 9 or 16
+live regions relative to the 8-region baseline measured in the same cycle. The
+reducer computes it per cycle as `elapsed_ns / pair_count` of the scenario
+minus the same quantity for the 8-region scenario of that cycle
+(`docs/perf/p451/p451_slot_tools.py:177-179`), pairs the deltas by cycle, and
+compares the **median** of the paired deltas for 9-8 and for 16-8 against the
+threshold (`docs/perf/p451/p451_slot_tools.py:180-181`). Both medians must be
+less than or equal to the threshold for `linear_scan_acceptable_for_these_workloads`;
+if either median exceeds it (and the activation oracle holds), the decision is
+`indexing_warranted_for_evaluation`. Units: ns/pair. It is a workload-specific
+decision rule, not a universal latency threshold.
+
+**Default value: 50 ns/pair.** Owner decision 2026-12-19: the threshold is
+configurable with a default of **50** ns/pair (`DEFAULT_MAX_EXTRA_NS_PER_PAIR`
+in `docs/perf/p451/p451_slot_tools.py`). The 50 figure was **proposed by the
+parent round and accepted as the default; it is NOT a measured quantity** — no
+P451 measurement existed when it was chosen, and it is selected before any
+data, exactly so the decision rule stays preregistered.
+
+**How to override.** Either (a) the `max_extra_ns_per_pair` workflow_dispatch
+input of `docs/perf/p451/p451_slot.yml` (default `'50'`), or (b) the explicit
+`--max-extra-ns-per-pair` CLI flag of `p451_slot_tools.py` when reducing
+locally. The default passes through the same strict validator
+(`--validate-budget` / `parse_budget`: positive, finite, float-representable)
+as any override.
+
+**Preregistration and the receipt.** The workflow validates the value and
+writes it to `p451-budget-receipt.txt` **before** build, run, and reduction.
+The receipt records both the value and its source: `source=default` when the
+input equals the default literal `'50'`, `source=override` otherwise (GitHub
+Actions makes an explicit dispatch indistinguishable from the default when the
+entered value happens to equal the default literal; recording such a dispatch
+as `source=default` is harmless because the identical value is enforced either
+way). The reducer mirrors the same convention: omitting
+`--max-extra-ns-per-pair` yields `max_extra_ns_per_pair_source: "default"`;
+an explicit flag — even one equal to the default — yields `"override"`
+(`p451_slot_tools.py:main`). **The threshold must be fixed in the receipt
+before the result is computed** and must not be changed after inspecting the
+data: choosing the acceptance criterion after seeing the medians would make the
+PASS/FAIL line arbitrary post-hoc rather than a preregistered decision
+(p-hacking in miniature). A reduction JSON whose threshold was altered after a
+peek is not evidence.
+
+**Interpreting PASS/FAIL under a different value.** An override is legitimate
+only when declared before measurement (in the dispatch input or receipt). A
+PASS at a larger override is a weaker claim (the data tolerate a bigger
+recovery surcharge); a FAIL at a smaller override is a stronger call for
+indexing. Comparisons across runs with different thresholds must always quote
+the medians themselves and each run's receipt, never bare verdicts.
 
 ## Exclusions
 

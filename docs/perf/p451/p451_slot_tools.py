@@ -15,6 +15,13 @@ EXPECTED_KEYS = {
 }
 MIN_CYCLES = 12
 
+# Owner decision 2026-12-19: the P451 budget threshold is configurable with a
+# default of 50 ns per pair. This is NOT a measured quantity: it was proposed by
+# the parent round and accepted as the default before any P451 measurement
+# exists, precisely so that the threshold stays preregistered. Any dispatch can
+# override it via the workflow input; an explicit CLI flag overrides it locally.
+DEFAULT_MAX_EXTRA_NS_PER_PAIR = 50.0
+
 
 class Invalid(ValueError):
     pass
@@ -256,7 +263,7 @@ def selftest():
         expected_budget = {
             "1e3": True, "+5": True, "05": True, "5": True, ".5": True,
             "": False, "0": False, "-1": False, "NaN": False, "Infinity": False,
-            "-Infinity": False, "1e9999": False,
+            "-Infinity": False, "1e9999": False, "abc": False,
         }
         for value, expected in expected_budget.items():
             try:
@@ -284,6 +291,26 @@ def selftest():
             raise AssertionError("median of paired deltas differs from synthetic expectations")
         if result["decision"] != "indexing_warranted_for_evaluation":
             raise AssertionError("synthetic budget decision mismatch")
+        if result["max_extra_ns_per_pair"] != 6.0 or result["max_extra_ns_per_pair_source"] != "override":
+            raise AssertionError("explicit budget value or source mismatch")
+        no_flag = subprocess.run(args + region_paths, capture_output=True, text=True)
+        if no_flag.returncode != 0:
+            raise AssertionError(f"default-budget reduction failed: {no_flag.stderr}")
+        default_result = json.loads(no_flag.stdout)
+        if default_result["max_extra_ns_per_pair"] != DEFAULT_MAX_EXTRA_NS_PER_PAIR:
+            raise AssertionError("default budget value mismatch")
+        if default_result["max_extra_ns_per_pair_source"] != "default":
+            raise AssertionError("omitted flag was not reported as source=default")
+        explicit_default = subprocess.run(
+            args + ["--max-extra-ns-per-pair", str(int(DEFAULT_MAX_EXTRA_NS_PER_PAIR))] + region_paths,
+            capture_output=True, text=True)
+        if explicit_default.returncode != 0 or json.loads(explicit_default.stdout)["max_extra_ns_per_pair_source"] != "override":
+            raise AssertionError("explicit default-valued flag was not reported as source=override")
+        default_validate = subprocess.run(
+            args + ["--validate-budget", str(int(DEFAULT_MAX_EXTRA_NS_PER_PAIR))],
+            capture_output=True, text=True)
+        if default_validate.returncode != 0:
+            raise AssertionError(f"default budget failed --validate-budget: {default_validate.stderr}")
         mixed = root / "mixed.jsonl"
         mixed.write_text("\n".join(encoded[:-1]) + "\n", encoding="utf-8")
         truncated = subprocess.run(args + ["--max-extra-ns-per-pair", "1", str(mixed)], capture_output=True, text=True)
@@ -307,7 +334,7 @@ def selftest():
         status, _ = reduce_text_fixture_files(root)
         if status != "INSUFFICIENT":
             raise AssertionError("final-cycle missing position 34 with later position 35 was not insufficient")
-    print("P451 reducer selftest: PASS (12-cycle per-region CLI medians/decision, budget preflight parity, truncation CLI exit, malformed CLI exit, NaN, Infinity, -Infinity, duplicate key, missing oracle, reordered labels, final-cycle hole with later position, per-file truncation)")
+    print("P451 reducer selftest: PASS (12-cycle per-region CLI medians/decision, budget default and override sources, default passes --validate-budget, budget preflight parity incl. non-numeric rejection, truncation CLI exit, malformed CLI exit, NaN, Infinity, -Infinity, duplicate key, missing oracle, reordered labels, final-cycle hole with later position, per-file truncation)")
 
 
 def reduce_text_fixture(lines):
@@ -348,7 +375,11 @@ def main():
     parser = argparse.ArgumentParser(description="Strict P451 JSONL reducer")
     parser.add_argument("paths", nargs="*", type=pathlib.Path)
     parser.add_argument("--selftest", action="store_true")
-    parser.add_argument("--max-extra-ns-per-pair", type=parse_budget)
+    parser.add_argument(
+        "--max-extra-ns-per-pair", type=parse_budget, default=None,
+        help="maximum allowed extra latency per insert/remove pair in ns "
+             "over the 8-region baseline (positive finite number); "
+             "defaults to %g" % DEFAULT_MAX_EXTRA_NS_PER_PAIR)
     parser.add_argument("--validate-budget", type=parse_budget, metavar="VALUE")
     parser.add_argument("--reduction-json", type=pathlib.Path)
     args = parser.parse_args()
@@ -369,14 +400,20 @@ def main():
         selftest()
         return 0
     if args.max_extra_ns_per_pair is None:
-        parser.error("--max-extra-ns-per-pair is required")
+        budget = DEFAULT_MAX_EXTRA_NS_PER_PAIR
+        budget_source = "default"
+    else:
+        budget = args.max_extra_ns_per_pair
+        budget_source = "override"
     if not args.paths:
         parser.error("provide JSONL paths or --selftest")
     try:
-        status, result = reduce(args.paths, args.max_extra_ns_per_pair)
+        status, result = reduce(args.paths, budget)
     except Invalid as error:
         print(json.dumps({"status": "INVALID", "reason": str(error)}, sort_keys=True, allow_nan=False))
         return 2
+    result["max_extra_ns_per_pair"] = budget
+    result["max_extra_ns_per_pair_source"] = budget_source
     result["status"] = status
     print(json.dumps(result, sort_keys=True, allow_nan=False))
     return 0 if status == "VALID" else 2
