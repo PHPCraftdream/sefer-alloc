@@ -3748,6 +3748,7 @@ stays as an `[L]` revisit item; no runtime change shipped for it. Evidence:
 
 ## Recently resolved (closure trail — do not re-list as open)
 
+- **Item 166 (task #501) — P451 sharded-region recovery cost CLOSED (2026-12-19):** decision `linear_scan_acceptable_for_these_workloads`, threshold `max_extra_ns_per_pair` 50.0 (`source=default`), one CI job on one runner (`ubuntu-24.04`); report `docs/perf/P451_SHARDED_REGION_RECOVERY_COST_RESULTS.md`; full narrative: `docs/perf/OPEN_ITEMS_ARCHIVE.md` § A166.
 - **Item 161 (task #475) — large-realloc-copy default decision CLOSED (2026-12-16):** default unchanged, `huge_page_realloc_min_bytes` stays an opt-in user control under the owner rule of 2026-12-16. Full narrative: `docs/perf/OPEN_ITEMS_ARCHIVE.md` § 161.
 - **P336 (task #342) — carve-first magazine refill: NO-GO as a knob or a default (2026-12-08).** Item 160 stays OPEN. Report: `docs/perf/P336_CARVE_FIRST_PROTOTYPE.md`; data: `docs/perf/p336x/`.
 - **P344 (task #344) — uniform huge-page advice over the whole raw reservation: NO-GO as an acceleration, VMA hypothesis closed negatively (2026-12-08).** Item 160 stays OPEN. Report: `docs/perf/P344_VMA_UNIFORM_ADVICE_NO_GO.md`; data: `docs/perf/p344x/`.
