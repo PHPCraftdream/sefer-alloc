@@ -1,80 +1,265 @@
-name: g1-leafpool-paired
+name: p609-realloc-warm-gap-slot
 
-# Sidecar leaf chunks on a hosted Linux runner (#238, source A): the class-code tables of the G1 growth scenarios were
-# taken from glibc malloc in 4 KiB chunks and first touched at 4 KiB (docs/perf/P237_G1_LINUX_ATTRIBUTION.md section
-# 3.1). Leaf chunks with index `POOL_FROM_CHUNK` or higher now come from a process-wide pool of 2 MiB slabs advised
-# MADV_HUGEPAGE. This workflow builds the judge once per value of that constant (rewritten in the runner's working
-# copy only): `b` = usize::MAX (pool off), `p16` and `p4` (the shipped value). Arms `b`, `p16`, `p4`, `ctl` (the `b`
-# binary again: the noise floor) and `mi` (mimalloc) run in a rotated order per scenario and repetition, one process per
-# run. Manual only (`workflow_dispatch`); no source change is committed; the raw JSON lines are uploaded. The measured
-# run of docs/perf/P253_G1_LEAFPOOL_LINUX.md used this file's steps from the branch that introduced the pool.
+# ============================================================================
+# P609 (task #516) - manual-only preregistration slot for the P609 design
+# `docs/perf/P609_REALLOC_X2_WARM_GAP_DIAGNOSIS_DESIGN.md` (task #506).
+#
+# MANUAL-ONLY (docs-tree file): DO NOT reference from .github/workflows on
+# main and never merge the activation branch. An owner copies this exact file
+# over a workflow on a one-shot branch and dispatches it manually; it is not
+# a merged CI gate. Each matrix scenario is ONE job on ONE host; hosts are
+# never pooled; absolute times are never compared across jobs.
+#
+# QUESTION (preregistered): which mechanism makes sefer ~2.9x slower than
+# mimalloc on the warm x2 realloc chain while ~1.7x faster on cold x2 (H1
+# destination-span THP policy vs H1b/H2/H3, ranked in the design)?
+#
+# ARMS / PROCESS ISOLATION (4 structurally separate example binaries; a
+# `#[global_allocator]` static is fixed per process; one fresh OS process per
+# (rep, arm)):
+#   sefer         -> p609_global_allocator_sefer         (shipped defaults)
+#   sefer_rmmin1  -> p609_global_allocator_sefer_rmmin1  (P410 knob
+#                    huge_page_realloc_min_bytes(1 MiB); P454's lever)
+#   sefer_hpbmin1 -> p609_global_allocator_sefer_hpbmin1 (NEW: ONLY
+#                    huge_page_block_min_bytes(1 MiB); realloc knob unset;
+#                    H1's decisive discriminator)
+#   mi            -> p454_global_allocator_mimalloc      (FROZEN P454 binary,
+#                    reused unchanged; emits the frozen p454 record schema;
+#                    the p609_slot_tools.py validator accepts both schemas)
+# The three Sefer arms share the p609 judge copy
+# (examples/p609_global_allocator_shared/sefer_judge.rs; the ONLY deltas from
+# the frozen P454 judge are listed in its header) and the FROZEN
+# p454_global_allocator_shared workload, reused via #[path], never copied.
+# One record schema per Sefer arm (p609-global-allocator-record).
+#
+# SCENARIOS (identical definitions, frozen workload): realloc_x2_warm is the
+# PRIMARY scenario; realloc_x2_cold and realloc_x1p25 run as controls.
+# `phase` is NOT rerun (P454 do-not-repeat; rmmin1 never activated there).
+#
+# REPS / PAIRING: 80 paired reps per arm per job (320 processes per job),
+# per-rep seed == rep * 7 + 3 (the P454 pairing), rotating arm order per rep.
+#
+# METRICS per rep per arm: root ns_per_op (paired geometric mean of per-rep
+# log ratios, Student-t 95% interval - the P454 reduce, imported by
+# p609_slot_tools.py); peak RSS; per-rep DELTAS of dbg_realloc_counters()
+# fields; per-rep delta of the ReallocMove fresh-advice observer
+# (ThpRuntime::dbg_fresh_advice_telemetry()[1][0]); post-timed-region
+# AnonHugePages from /proc/self/smaps_rollup (coverage proxy, NOT a fault
+# count; read strictly AFTER the timed region). Counter reads never happen
+# inside the timed region. A separate counters-only binary is NOT used:
+# times include bench-internals overhead exactly as P454 reported.
+#
+# ORACLES (fail-closed, enforced by docs/perf/p609/p609_slot_tools.py
+# validate; a violation VOIDs the job):
+# - O1 config (R26-4), every Sefer arm: requested == resolved == process
+#   tuple, config_conflicts_delta == 0, tuple_conflicts_delta == 0; the
+#   sefer_hpbmin1 resolved tuple must show min_bytes == 1048576 and
+#   huge_page_realloc_min_bytes == null.
+# - O2 rmmin1 activation: ReallocMove fresh-advice attempts > 0 per rep on
+#   the x2 chains, == 0 on x1p25.
+# - O3 path census per rep, DERIVED from the scenario definition (never
+#   hardcoded): realloc_calls == the chain_sizes step count (16 for both x2
+#   scenarios, 32 for x1p25); realloc_inplace + realloc_move_dest_large_
+#   realloc_move == the number of steps whose destination classifies Large
+#   under SizeClasses::class_for (size > SMALL_MAX of the 49-entry derived
+#   table; 5 for x2, 0 for x1p25 in this build); move-destination identity.
+# - anon_huge_pages_kib: integer >= 0 on Linux, JSON null off Linux (never a
+#   fabricated zero).
+# - identity oracle (post-dispatch VOID): p609_slot_tools.py identity DIR
+#   requires bin.sha256 to list exactly the four binaries and machine.txt to
+#   carry the build string, git HEAD, Cargo.lock sha256 and THP state.
+#
+# PREREGISTERED DECISION CRITERIA (frozen BEFORE any data; the exact
+# constants implemented in p609_slot_tools.py):
+#   C1_UPPER_MAX = 0.60          # C1: hpbmin1/sefer warm upper CI <= 0.60,
+#                                #     hpbmin1/rmmin1 warm CI covers 1.0,
+#                                #     median anon_huge_pages_kib sefer == 0
+#                                #     and hpbmin1 > 0        (cause = H1)
+#   C2: median warm sefer fresh-advice census < cold census median
+#       (reduce argument COLD_CENSUS_MEDIAN)                  (cause = H1b)
+#   C3_INPLACE_ZERO_SHARE = 0.95 # C3: >= 95% of warm sefer reps have
+#                                #     realloc_inplace == 0 AND derived
+#                                #     Large steps >= 1      (cause = H2)
+#   C4_CENSUS_MIN = 1            # C4: median warm sefer census > 1 AND
+#                                #     sefer/rmmin1 warm lower CI > 1.0
+#                                                      (cause = H3)
+#   C5 residual: none of C1-C4 fires -> the cause is NOT in the sefer-side
+#   mechanisms enumerated by the design. Priority C1 > C2 > C3 > C4; NO
+#   default change is authorized by ANY outcome; both THP knobs stay opt-in.
+#
+# Results: EMPTY. No P609 measurement exists; this file dispatches nothing by
+# itself:
+#
+# | kind | scenario | ratio | point [95% interval] | criterion fired |
+# |---|---|---|---|---|
+# ============================================================================
 
 on:
   workflow_dispatch:
+    inputs:
+      scenario:
+        description: "Timing scenario for this one-host job"
+        required: true
+        default: "realloc_x2_warm"
+        type: choice
+        options:
+          - realloc_x2_warm
+          - realloc_x2_cold
+          - realloc_x1p25
 
 permissions:
   contents: read
 
 jobs:
-  sweep:
-    name: G1 leaf pool, paired rotation (Linux)
+  p609:
+    name: "P609 ${{ inputs.scenario }} (80 paired reps, 4 process-isolated arms)"
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 180
+    env:
+      OUT: target/p609-${{ inputs.scenario }}
+      SCENARIO: ${{ inputs.scenario }}
+      REPS: 80
     steps:
       - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@stable
-      - name: Record the machine
+      - name: Record machine and dependency identity
         run: |
-          uname -a
-          nproc
-          grep -m1 'model name' /proc/cpuinfo
-          grep -E 'MemTotal|MemAvailable' /proc/meminfo
-          cat /sys/kernel/mm/transparent_hugepage/enabled || true
-          cat /sys/kernel/mm/transparent_hugepage/defrag || true
-          git rev-parse HEAD
-      - name: Build one binary per pool threshold
+          set -euo pipefail
+          mkdir -p "$OUT/bin"
+          cargo tree -i libmimalloc-sys | tee "$OUT/libmimalloc-sys.txt"
+          {
+            echo "scenario: $SCENARIO"
+            echo "features: production internals bench-internals"
+            echo "git HEAD: $(git rev-parse HEAD)"
+            echo "rustc: $(rustc --version)"
+            echo "kernel: $(uname -srmo)"
+            echo "cpu: $(grep -m1 'model name' /proc/cpuinfo | cut -d: -f2- | sed 's/^ *//') ($(nproc) logical cores)"
+            echo "MemTotal: $(grep -m1 MemTotal /proc/meminfo)"
+            echo "THP enabled: $(cat /sys/kernel/mm/transparent_hugepage/enabled || true)"
+            echo "THP defrag: $(cat /sys/kernel/mm/transparent_hugepage/defrag || true)"
+            echo "Cargo.lock SHA-256: $(sha256sum Cargo.lock)"
+            cat "$OUT/libmimalloc-sys.txt"
+          } | tee "$OUT/machine.txt"
+      - name: Build the four process-isolated arm binaries once
         run: |
-          mkdir -p target/g1-leafpool-paired/bin
-          C=crates/core/sefer-segment/src/segment/remote_bitmap/sidecar_bitmap/leaf_classes.rs
-          grep -n 'POOL_FROM_CHUNK: usize = 4; // SWEEP' "$C"
-          for spec in "b:usize::MAX" "p16:16" "p4:4"; do
-            label=${spec%%:*}; val=${spec#*:}
-            sed -i "s/POOL_FROM_CHUNK: usize = [A-Za-z0-9:_]*; \/\/ SWEEP/POOL_FROM_CHUNK: usize = $val; \/\/ SWEEP/" "$C"
-            grep -n '// SWEEP' "$C" | tee "target/g1-leafpool-paired/value-$label.txt"
-            grep -q "POOL_FROM_CHUNK: usize = $val; // SWEEP" "$C"
-            cargo build --release --example g1_wild_judge --features production
-            cp target/release/examples/g1_wild_judge "target/g1-leafpool-paired/bin/v$label"
+          set -euo pipefail
+          for ex in p609_global_allocator_sefer p609_global_allocator_sefer_rmmin1 p609_global_allocator_sefer_hpbmin1 p454_global_allocator_mimalloc; do
+            CARGO_TARGET_DIR=target/p609-build cargo build --release --example "$ex" --features "production internals bench-internals"
           done
-          git status --short
-          sha256sum target/g1-leafpool-paired/bin/* | tee target/g1-leafpool-paired/bin.sha256
-      - name: Paired rotation
+          cp target/p609-build/release/examples/p609_global_allocator_sefer "$OUT/bin/sefer"
+          cp target/p609-build/release/examples/p609_global_allocator_sefer_rmmin1 "$OUT/bin/sefer_rmmin1"
+          cp target/p609-build/release/examples/p609_global_allocator_sefer_hpbmin1 "$OUT/bin/sefer_hpbmin1"
+          cp target/p609-build/release/examples/p454_global_allocator_mimalloc "$OUT/bin/mimalloc"
+          sha256sum "$OUT/bin/sefer" "$OUT/bin/sefer_rmmin1" "$OUT/bin/sefer_hpbmin1" "$OUT/bin/mimalloc" | tee "$OUT/bin.sha256"
+          git status --short > "$OUT/status.txt"
+      - name: Smoke every arm (strict JSON, fail closed; one process per launch)
         run: |
-          out=target/g1-leafpool-paired/raw.jsonl
-          B=target/g1-leafpool-paired/bin
-          scs=(grow64 grow1k growmix regrow wild phase)
-          labels=(b p16 p4 ctl mi)
-          for rep in 1 2 3 4 5 6 7 8 9; do
-            for si in 0 1 2 3 4 5; do
-              sc=${scs[$si]}
-              for k in 0 1 2 3 4; do
-                label=${labels[$(( (rep + si + k) % 5 ))]}
-                case "$label" in
-                  b|p16|p4) cmd="$B/v$label $sc sefer 1 1" ;;
-                  ctl) cmd="$B/vb $sc sefer 1 1" ;;
-                  mi) cmd="$B/vb $sc mi 1 1" ;;
-                esac
-                $cmd | sed "s/^{/{\"rep\":$rep,\"label\":\"$label\",/" >> "$out"
-              done
+          set -euo pipefail
+          arms=(sefer sefer_rmmin1 sefer_hpbmin1 mi)
+          for arm in "${arms[@]}"; do
+            case "$arm" in
+              sefer) B="$OUT/bin/sefer" ;;
+              sefer_rmmin1) B="$OUT/bin/sefer_rmmin1" ;;
+              sefer_hpbmin1) B="$OUT/bin/sefer_hpbmin1" ;;
+              mi) B="$OUT/bin/mimalloc" ;;
+            esac
+            "$B" "$SCENARIO" "$arm" 1 1 > "$OUT/smoke-$arm.out" 2> "$OUT/smoke-$arm.err"
+            [ "$(grep -ac '^{' "$OUT/smoke-$arm.out")" -eq 1 ] || { echo "smoke: expected 1 JSON object for $arm" >&2; exit 1; }
+            grep -a '^{' "$OUT/smoke-$arm.out" | tee -a "$OUT/smoke.jsonl" \
+              | jq -e --arg arm "$arm" --arg scenario "$SCENARIO" '
+                (.arm == $arm) and (.scenario == $scenario) and
+                (.entrypoint == "installed_global_allocator") and
+                ((.peak_rss|type)=="number") and (.peak_rss > 0) and
+                ((.ops|type)=="number") and (.ops > 0) and
+                ((.wall_ns|type)=="number") and (.wall_ns > 0)
+              ' >/dev/null
+          done
+      - name: Paired rotation (80 reps x 4 arms; one fresh process per arm/sample; seed == rep * 7 + 3)
+        run: |
+          set -uo pipefail
+          arms=(sefer sefer_rmmin1 sefer_hpbmin1 mi)
+          case "$SCENARIO" in
+            realloc_x2_warm) si=0 ;;
+            realloc_x2_cold) si=1 ;;
+            realloc_x1p25)   si=2 ;;
+            *) echo "unknown scenario=$SCENARIO" >&2; exit 2 ;;
+          esac
+          fails=0
+          : > "$OUT/raw.jsonl"
+          : > "$OUT/failures.txt"
+          for rep in $(seq 1 "$REPS"); do
+            for k in 0 1 2 3; do
+              arm=${arms[$(( (rep + si + k) % 4 ))]}
+              case "$arm" in
+                sefer) B="$OUT/bin/sefer" ;;
+                sefer_rmmin1) B="$OUT/bin/sefer_rmmin1" ;;
+                sefer_hpbmin1) B="$OUT/bin/sefer_hpbmin1" ;;
+                mi) B="$OUT/bin/mimalloc" ;;
+              esac
+              seed=$((rep * 7 + 3))
+              if ! "$B" "$SCENARIO" "$arm" "$seed" 1 > "$OUT/one.out" 2> "$OUT/one.err"; then
+                fails=$((fails + 1))
+                echo "launch failed: rep=$rep scenario=$SCENARIO arm=$arm" | tee -a "$OUT/failures.txt"
+                head -c 1000 "$OUT/one.err" | tee -a "$OUT/failures.txt"
+                continue
+              fi
+              if [ "$(grep -ac '^{' "$OUT/one.out")" -ne 1 ]; then
+                fails=$((fails + 1))
+                echo "expected exactly 1 JSON object: rep=$rep arm=$arm" | tee -a "$OUT/failures.txt"
+                continue
+              fi
+              rec=$(grep -a '^{' "$OUT/one.out" | sed "s/^{/{\"rep\":$rep,/")
+              if printf '%s\n' "$rec" | jq -e --arg arm "$arm" --arg scenario "$SCENARIO" '
+                (.arm == $arm) and (.scenario == $scenario) and
+                (.entrypoint == "installed_global_allocator") and
+                ((.peak_rss|type)=="number") and (.peak_rss > 0) and
+                ((.ops|type)=="number") and (.ops > 0) and
+                ((.wall_ns|type)=="number") and (.wall_ns > 0) and
+                ((.process.pid|type)=="number") and (.process.pid > 0)
+              ' >/dev/null; then
+                printf '%s\n' "$rec" >> "$OUT/raw.jsonl"
+              else
+                fails=$((fails + 1))
+                echo "invalid JSON record: rep=$rep arm=$arm" | tee -a "$OUT/failures.txt"
+              fi
             done
-            echo "repetition $rep done: $(wc -l < "$out") lines"
+            echo "scenario=$SCENARIO rep=$rep records=$(wc -l < "$OUT/raw.jsonl") failures=$fails"
           done
-      - name: Upload the raw evidence
+          if [ "$fails" -ne 0 ]; then echo "$fails launches/records failed" >&2; exit 1; fi
+      - name: "Validate records (fail closed: grid, pid isolation, O1 config, O2 activation, O3 census, anon field)"
+        run: |
+          set -euo pipefail
+          python3 -B -I -X utf8 docs/perf/p609/p609_slot_tools.py validate "$OUT/raw.jsonl" "$SCENARIO" timing "$REPS" | tee "$OUT/p609_validation.txt"
+      - name: Reduce (paired intervals, census tables, C1-C5 decision table)
+        run: |
+          set -euo pipefail
+          # C2's cold-census argument is supplied by the owner when reducing
+          # the warm job locally against the cold job's summary (one-host
+          # jobs cannot read each other's artifacts here): see README step 3.
+          python3 -B -I -X utf8 docs/perf/p609/p609_slot_tools.py reduce "$OUT/raw.jsonl" "$SCENARIO" timing "$REPS" > "$OUT/p609_summary.md"
+          cat "$OUT/p609_summary.md" >> "$GITHUB_STEP_SUMMARY"
+      - name: Identity oracle (post-dispatch VOID check)
+        run: |
+          set -euo pipefail
+          python3 -B -I -X utf8 docs/perf/p609/p609_slot_tools.py identity "$OUT" | tee "$OUT/p609_identity.txt"
+      - name: Upload raw evidence (always)
         if: always()
         uses: actions/upload-artifact@v6
         with:
-          name: g1-leafpool-paired-${{ github.run_id }}
+          name: p609-${{ inputs.scenario }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
-            target/g1-leafpool-paired/raw.jsonl
-            target/g1-leafpool-paired/value-*.txt
-            target/g1-leafpool-paired/bin.sha256
+            target/p609-${{ inputs.scenario }}/raw.jsonl
+            target/p609-${{ inputs.scenario }}/p609_summary.md
+            target/p609-${{ inputs.scenario }}/p609_validation.txt
+            target/p609-${{ inputs.scenario }}/p609_identity.txt
+            target/p609-${{ inputs.scenario }}/machine.txt
+            target/p609-${{ inputs.scenario }}/libmimalloc-sys.txt
+            target/p609-${{ inputs.scenario }}/bin.sha256
+            target/p609-${{ inputs.scenario }}/bin/sefer
+            target/p609-${{ inputs.scenario }}/bin/sefer_rmmin1
+            target/p609-${{ inputs.scenario }}/bin/sefer_hpbmin1
+            target/p609-${{ inputs.scenario }}/bin/mimalloc
+            target/p609-${{ inputs.scenario }}/status.txt
+            target/p609-${{ inputs.scenario }}/smoke.jsonl
+            target/p609-${{ inputs.scenario }}/failures.txt
           retention-days: 30
