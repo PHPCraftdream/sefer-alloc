@@ -56,10 +56,13 @@ Modes:
   --check         verify a committed results_s2 archive end-to-end (sha256,
                   manifest membership, journal order, oracles) WITHOUT
                   emitting the full digest; report PASS/FAIL.
-  --selftest      self-contained (runs with NO results_s2 present): fixture
-                  round-trip through the SAME production pipeline, synthetic
-                  controls, decision-table selftests via p606_mech_rules,
-                  archive negatives, record-shape negatives.
+  --selftest      self-contained, writes ONLY into a tempfile directory:
+                  fixture round-trip through the SAME production pipeline,
+                  synthetic controls, decision-table selftests via
+                  p606_mech_rules, archive negatives, record-shape negatives;
+                  verifies at the end that the real results_s2 files and the
+                  summary CSV are sha256-identical before/after (a selftest
+                  must never write into real results).
 
 Fixture/synthetic content NEVER appears in the GENERATED data sections or
 the CSV: those sections are rendered from numbers only, and the selftest
@@ -548,11 +551,17 @@ def _no_banner(sec, csvt):
 
 
 def selftest_mode():
-    need(not os.path.isdir(RESULTS_DIR) or
-         not (os.path.isfile(os.path.join(RESULTS_DIR, ARCHIVE_NAME))
-              and os.path.isfile(os.path.join(RESULTS_DIR, MANIFEST_NAME))),
-         "--selftest must run with NO committed results_s2 present (it is "
-         "self-contained; move the results dir away first)")
+    # Temp-only discipline: snapshot every real artifact the selftest must
+    # never touch (packed results_s2 contour + the summary CSV); re-verify the
+    # hashes at the END of the selftest (fail-closed).
+    def _real_snapshot():
+        names = (ARCHIVE_NAME, MANIFEST_NAME, "sidecars.sha256",
+                 "slot_digest.txt", "source_identity.txt")
+        paths = [os.path.join(RESULTS_DIR, n) for n in names] + [CSV_OUT]
+        return {p: sha_hex(open(p, "rb").read())
+                for p in paths if os.path.isfile(p)}
+
+    real_before = _real_snapshot()
     need(os.path.isdir(FIXTURES_DIR) and tools.FIXTURE_FILES,
          "fixtures_s2 missing")
 
@@ -806,9 +815,13 @@ def selftest_mode():
         need(all(sec_b[k] == sec[k] for k in SECTIONS if k != "identity"),
              "digest must be deterministic (non-identity sections)")
         print("  PASS determinism: all non-identity sections byte-identical")
+    need(_real_snapshot() == real_before,
+         "selftest wrote into real results_s2/CSV (sha256 changed)")
+    print(f"  PASS real files untouched: {len(real_before)} file(s) "
+          "sha256-identical before/after")
     print("p606_s2_digest selftest: PASS (fixtures + synthetic controls + "
           "decision table + archive negatives + record-shape negatives; "
-          "fixture, not data; synthetic control, not data)")
+          "fixture, not data; synthetic control, not data; temp-only)")
 
 
 # ---------------------------------------------------------------------------
