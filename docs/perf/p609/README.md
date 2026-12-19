@@ -4,8 +4,9 @@ Manual-only preregistration slot implementing
 `docs/perf/P609_REALLOC_X2_WARM_GAP_DIAGNOSIS_DESIGN.md` ("Proposed slot",
 "Implementation checklist"): the realloc x2 warm sefer-vs-mi gap, diagnosed
 through the REAL installed `#[global_allocator]`, 4 arms x 3 timing
-scenarios, preregistered BEFORE any data. Nothing here has been dispatched;
-`results/` does not exist yet and no measurement exists.
+scenarios, preregistered BEFORE any data. Nothing here has been dispatched; the run happened from the one-shot carrier
+`p726-p609-slot-run1-20261219` and its results are packaged in `results/`
+(task #516; report `../P609_REALLOC_X2_WARM_GAP_DIAGNOSIS_RESULTS.md`).
 
 ## Layout
 
