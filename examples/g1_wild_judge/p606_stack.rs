@@ -142,16 +142,19 @@ impl P606 {
         .huge_page_extent(ThpExtent::UsablePrefix);
 
     /// `p606_u256k`: stack_b + UsablePrefix + `huge_page_block_min_bytes`
-    /// (256 KiB).
+    /// (256 KiB). Shared read-only base of the P607 budget/headroom/THP-cap
+    /// deltas (p607_stack.rs) — visibility widened from private to
+    /// `pub(in super::super)` with zero value/behavior change.
     #[cfg(all(
         feature = "large-dense-levers",
         feature = "internals",
         feature = "alloc-decommit",
         not(feature = "numa-aware")
     ))]
-    const U256K_CACHE_CONFIG: sefer_alloc::LargeCacheConfig = Self::STACK_B_CACHE_CONFIG
-        .huge_page_block_min_bytes(256 << 10)
-        .huge_page_extent(ThpExtent::UsablePrefix);
+    pub(in super::super) const U256K_CACHE_CONFIG: sefer_alloc::LargeCacheConfig =
+        Self::STACK_B_CACHE_CONFIG
+            .huge_page_block_min_bytes(256 << 10)
+            .huge_page_extent(ThpExtent::UsablePrefix);
 
     /// `p606_p256k`: stack_b + ONLY `huge_page_block_min_bytes` (256 KiB);
     /// the extent stays the base `PayloadPrefix` (negative control).

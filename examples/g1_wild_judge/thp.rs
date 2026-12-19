@@ -168,6 +168,20 @@ mod telemetry;
 ))]
 #[path = "p606_stack.rs"]
 pub(super) mod p606_stack;
+/// P607 coverage + cache-budget combination arms (`p607_b1g` / `p607_b512m` /
+/// `p607_b256m` / `p607_h512m` / `p607_thp_cap` / `p607_b1g_cap`): one-or-two
+/// setter deltas on `p606_stack::P606::U256K_CACHE_CONFIG` (design
+/// docs/perf/P607_COVERAGE_CACHE_COMBINATIONS_DESIGN.md §7), gated by the
+/// SAME conjunction as the P600/P601/P606 stack arms; wired here with the
+/// same cfg idiom so `enabled.rs` stays untouched.
+#[cfg(all(
+    feature = "large-dense-levers",
+    feature = "internals",
+    feature = "alloc-decommit",
+    not(feature = "numa-aware")
+))]
+#[path = "p607_stack.rs"]
+pub(super) mod p607_stack;
 #[cfg(feature = "bench-internals")]
 pub use telemetry::fresh_advice_snapshot;
 pub use telemetry::{
@@ -657,6 +671,45 @@ pub(super) fn config_json(arm: super::Arm, baseline: ThpBaseline) -> Result<Stri
                 true,
             )
         }
+        #[cfg(all(
+            feature = "large-dense-levers",
+            feature = "internals",
+            feature = "alloc-decommit",
+            not(feature = "numa-aware")
+        ))]
+        super::Arm::SeferP607B1G
+        | super::Arm::SeferP607B512M
+        | super::Arm::SeferP607B256M
+        | super::Arm::SeferP607H512M
+        | super::Arm::SeferP607ThpCap
+        | super::Arm::SeferP607B1GCap => (
+            p607_stack::P607::cache_config(arm),
+            // P607: the requested tuple is the p606_u256k THP tuple (mode
+            // Always, minimum 256 KiB, policy budget 0, gradient CAUTIOUS,
+            // origins Both) with EXACTLY the design §7 THP-cap delta: the
+            // two cap arms set `huge_page_budget_bytes(1 GiB)` (advised
+            // bytes, previously unlimited/0), every other P607 arm leaves
+            // the u256k tuple untouched — the cache budget/headroom deltas
+            // live ONLY in the `LargeCacheConfig` half and never enter the
+            // THP tuple.
+            ThpTuple {
+                mode: LargeThpMode::Always,
+                min_bytes: 256 << 10,
+                budget_bytes: if matches!(
+                    arm,
+                    super::Arm::SeferP607ThpCap | super::Arm::SeferP607B1GCap
+                ) {
+                    1 << 30
+                } else {
+                    REQUESTED_BUDGET_BYTES
+                },
+                gradient: REQUESTED_GRADIENT,
+                extent: ThpExtent::UsablePrefix,
+                origins: ThpOrigins::Both,
+                huge_page_realloc_min_bytes: None,
+            },
+            true,
+        ),
         super::Arm::SeferThp2 => (
             &THP2_CONFIG,
             ThpTuple {
@@ -781,8 +834,14 @@ pub(super) fn config_json(arm: super::Arm, baseline: ThpBaseline) -> Result<Stri
             | super::Arm::SeferP606U1M
             | super::Arm::SeferP606U256K
             | super::Arm::SeferP606P256K
+            | super::Arm::SeferP607B1G
+            | super::Arm::SeferP607B512M
+            | super::Arm::SeferP607B256M
+            | super::Arm::SeferP607H512M
+            | super::Arm::SeferP607ThpCap
+            | super::Arm::SeferP607B1GCap
     );
-    // The p606 arms can lower the THP minimum far below 2 MiB and DO place
+    // The p606/p607 arms can lower the THP minimum far below 2 MiB and DO place
     // THP advice even in `phase`, so the "exactly 0 in phase" requirement
     // does not apply to them (the observed delta stays in the record as a
     // plain observation). Every other gated arm keeps the strict rule.
@@ -792,6 +851,12 @@ pub(super) fn config_json(arm: super::Arm, baseline: ThpBaseline) -> Result<Stri
             | super::Arm::SeferP606U1M
             | super::Arm::SeferP606U256K
             | super::Arm::SeferP606P256K
+            | super::Arm::SeferP607B1G
+            | super::Arm::SeferP607B512M
+            | super::Arm::SeferP607B256M
+            | super::Arm::SeferP607H512M
+            | super::Arm::SeferP607ThpCap
+            | super::Arm::SeferP607B1GCap
     );
     verify_and_json(
         config,

@@ -1,0 +1,139 @@
+# DOCS-TREE ONLY; manual-only disposable slot. An owner must copy this exact
+# file to a disposable workflow path on a one-shot branch and dispatch it
+# manually. Never merge the workflow copy or branch. No pull_request or push
+# trigger is defined; this file is not wired into `.github/` and stays in the
+# docs tree only.
+#
+# P607 — ONE slot re-using the P606 slot-1 machinery unchanged except the
+# arm list (design docs/perf/P607_COVERAGE_CACHE_COMBINATIONS_DESIGN.md §9):
+# one job and one host per scenario (large_dense primary; large, wild, phase
+# guards), fail-fast false, never pooled across hosts. Arms in exact
+# preregistered order (design §7): base judges sefer / sefer_control /
+# p606_u256k (re-run in the same slot) / mi, plus the six u256k-delta arms.
+# CONFIRMED DEVIATION carried over from P606 (diff 3b): enabled.rs is FROZEN
+# with a hardcoded thp_config emission list that excludes the p606_*/p607_*
+# arms, so real records for those arms carry NO external thp_config
+# readback; correctness is guaranteed judge-internally (thp::config_json
+# thp_die, exit 2, before any record is written) and any PRESENT thp_config
+# is rejected fail-closed by the reducer. Python lives only in committed
+# scripts: ABBA journal emission, collection, selftest, reduction and
+# manifest all invoke docs/perf/p607/p607_slot_tools.py (which imports the
+# P601 machinery and the frozen P606/P607 rule functions). No nested heredoc
+# Python is allowed in this workflow.
+#
+# §8(a) control procedure: if a scenario's sefer_control CI falls outside
+# [0.98, 1.02], re-dispatch THIS SAME slot definition up to two additional
+# repeats (same commit, same arm list) before any verdict is written; if
+# the control still fails, report UNKNOWN and let the memory rule decide.
+name: p607-coverage-cache-combinations-slot-manual
+
+on:
+  workflow_dispatch:
+    inputs:
+      runner:
+        description: One Linux host per scenario job
+        required: true
+        type: string
+      seed:
+        description: Base seed; repeat r uses BASE_SEED+r
+        required: true
+        type: string
+
+jobs:
+  p607-slot:
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 600
+    strategy:
+      fail-fast: false
+      matrix:
+        scenario: [large_dense, large, wild, phase]
+    env:
+      OUT: ${{ github.workspace }}/p607_out_${{ matrix.scenario }}
+      BASE_SEED: ${{ inputs.seed }}
+      SCENARIO: ${{ matrix.scenario }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Source identity and host
+        run: |
+          set -eu
+          mkdir -p "$OUT"
+          { echo "slot_commit=$(git rev-parse HEAD)"; echo "tree=$(git rev-parse HEAD^{tree})"; echo "cargo_lock_sha256=$(sha256sum Cargo.lock | cut -d' ' -f1)"; } > "$OUT/source_identity.txt"
+          # Host identification without fragile awk constructions: grep/sed only.
+          cpu=$(grep -m1 -E 'model name|Hardware' /proc/cpuinfo | sed 's/^[^:]*: *//')
+          printf 'host=%s; cpu=%s; kernel=%s; rustc=%s; cargo=%s\n' "$(hostname)" "$cpu" "$(uname -sr)" "$(rustc --version)" "$(cargo --version)" > "$OUT/host.txt"
+      - name: Emit ABBA journals
+        run: |
+          set -eu
+          python3 -B -I docs/perf/p607/p607_slot_tools.py journal --out "$OUT" --arms "sefer,sefer_control,p606_u256k,mi,p607_b1g,p607_b512m,p607_b256m,p607_h512m,p607_thp_cap,p607_b1g_cap" --clean-reps 20 --diag-reps 5
+      - name: Clean build
+        run: |
+          set -eu
+          # Clean and diagnostic builds live in SEPARATE CARGO_TARGET_DIRs
+          # outside the artifact OUT directory (P601 machinery).
+          echo 'CARGO_TARGET_DIR=$RUNNER_TEMP/p607-target-clean' >> "$OUT/commands.txt"
+          echo 'cargo build --release --example g1_wild_judge --features "production internals large-dense-levers"' >> "$OUT/commands.txt"
+          export CARGO_TARGET_DIR="$RUNNER_TEMP/p607-target-clean"
+          cargo build --release --example g1_wild_judge --features "production internals large-dense-levers"
+          cp "$CARGO_TARGET_DIR/release/examples/g1_wild_judge" "$OUT/vj-clean"
+          sha256sum "$OUT/vj-clean" > "$OUT/vj-clean.sha256"
+      - name: Diag build
+        run: |
+          set -eu
+          echo 'CARGO_TARGET_DIR=$RUNNER_TEMP/p607-target-diag' >> "$OUT/commands.txt"
+          echo 'cargo build --release --example g1_wild_judge --features "production internals bench-internals alloc-decommit large-dense-levers"' >> "$OUT/commands.txt"
+          export CARGO_TARGET_DIR="$RUNNER_TEMP/p607-target-diag"
+          cargo build --release --example g1_wild_judge --features "production internals bench-internals alloc-decommit large-dense-levers"
+          cp "$CARGO_TARGET_DIR/release/examples/g1_wild_judge" "$OUT/vj-diag"
+          sha256sum "$OUT/vj-diag" > "$OUT/vj-diag.sha256"
+      - name: Clean launches
+        run: |
+          set -eu
+          rep=0
+          while read -r jrep labels; do
+            rep=$((rep + 1)); [ "$jrep" = "$rep" ] || exit 1
+            for lab in $labels; do
+              case "$lab" in sefer_control) arm=sefer ;; *) arm="$lab" ;; esac
+              seed=$((BASE_SEED + rep))
+              echo "env -u WJ_SPLIT -u WJ_PROF WJ_P607_LABEL=\"$lab\" \"$OUT/vj-clean\" \"$SCENARIO\" \"$arm\" \"$seed\" 1 > \"$OUT/clean_${SCENARIO}_${lab}_rep${rep}.stdout\" 2> \"$OUT/clean_${SCENARIO}_${lab}_rep${rep}.stderr\"" >> "$OUT/commands.txt"
+              if env -u WJ_SPLIT -u WJ_PROF WJ_P607_LABEL="$lab" "$OUT/vj-clean" "$SCENARIO" "$arm" "$seed" 1 > "$OUT/clean_${SCENARIO}_${lab}_rep${rep}.stdout" 2> "$OUT/clean_${SCENARIO}_${lab}_rep${rep}.stderr"; then rc=0; else rc=$?; fi
+              echo "$rc" > "$OUT/clean_${SCENARIO}_${lab}_rep${rep}.status"
+            done
+          done < "$OUT/clean_order.txt"
+      - name: Diag launches
+        run: |
+          set -eu
+          rep=0
+          while read -r jrep labels; do
+            rep=$((rep + 1)); [ "$jrep" = "$rep" ] || exit 1
+            for lab in $labels; do
+              case "$lab" in sefer_control) arm=sefer ;; *) arm="$lab" ;; esac
+              seed=$((BASE_SEED + rep))
+              echo "env -u WJ_SPLIT -u WJ_PROF WJ_P607_LABEL=\"$lab\" \"$OUT/vj-diag\" \"$SCENARIO\" \"$arm\" \"$seed\" 1 > \"$OUT/diag_${SCENARIO}_${lab}_rep${rep}.stdout\" 2> \"$OUT/diag_${SCENARIO}_${lab}_rep${rep}.stderr\"" >> "$OUT/commands.txt"
+              if env -u WJ_SPLIT -u WJ_PROF WJ_P607_LABEL="$lab" "$OUT/vj-diag" "$SCENARIO" "$arm" "$seed" 1 > "$OUT/diag_${SCENARIO}_${lab}_rep${rep}.stdout" 2> "$OUT/diag_${SCENARIO}_${lab}_rep${rep}.stderr"; then rc=0; else rc=$?; fi
+              echo "$rc" > "$OUT/diag_${SCENARIO}_${lab}_rep${rep}.status"
+            done
+          done < "$OUT/diag_order.txt"
+      - name: Normalize collect
+        run: |
+          set -eu
+          python3 -B -I docs/perf/p607/p607_slot_tools.py collect "$SCENARIO" "$OUT"
+      - name: Reducer selftest
+        run: |
+          set -eu
+          python3 -B -I docs/perf/p607/p607_slot_tools.py --selftest > "$OUT/selftest.txt" 2>&1
+      - name: Reduce clean-only timing
+        run: |
+          set -eu
+          python3 -B -I docs/perf/p607/p607_slot_tools.py reduce --clean "$OUT/clean.jsonl" --diag "$OUT/diag.jsonl" --scenario "$SCENARIO" --host-file "$OUT/host.txt" > "$OUT/reducer.txt" 2>&1
+      - name: Collect manifest
+        run: |
+          set -eu
+          # Written AFTER reducer.txt/selftest.txt exist; per-file bytes +
+          # sha256 for the parent task's fail-closed results digest.
+          python3 -B -I docs/perf/p607/p607_slot_tools.py manifest "$OUT" >> "$OUT/commands_manifest.txt"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: p607-slot-${{ matrix.scenario }}
+          path: ${{ github.workspace }}/p607_out_${{ matrix.scenario }}
+          retention-days: 30

@@ -110,6 +110,26 @@ pub(super) enum Arm {
     /// (256 KiB); the extent stays `PayloadPrefix` (eligible-but-blind:
     /// sub-2 MiB payloads pass the gate but the geometry advises nothing).
     SeferP606P256K,
+    /// P607: the EXACT `p606_u256k` cache profile (stack_b + UsablePrefix +
+    /// 256 KiB minimum + 2 GiB budget/headroom) plus ONLY
+    /// `budget_bytes(1 GiB)`; the headroom stays 2 GiB. See `p607_stack.rs`.
+    SeferP607B1G,
+    /// P607: the [`Arm::SeferP607B1G`] base with ONLY
+    /// `budget_bytes(512 MiB)`.
+    SeferP607B512M,
+    /// P607: the [`Arm::SeferP607B1G`] base with ONLY
+    /// `budget_bytes(256 MiB)`.
+    SeferP607B256M,
+    /// P607: the EXACT `p606_u256k` profile with ONLY
+    /// `headroom_bytes(512 MiB)`; the budget stays 2 GiB.
+    SeferP607H512M,
+    /// P607 guard-oriented arm: the EXACT `p606_u256k` profile with ONLY
+    /// `huge_page_budget_bytes(1 GiB)` — the THP advised-bytes cap (was
+    /// unlimited/0).
+    SeferP607ThpCap,
+    /// P607 two-factor arm: `budget_bytes(1 GiB)` +
+    /// `huge_page_budget_bytes(1 GiB)` on the `p606_u256k` profile.
+    SeferP607B1GCap,
     Mi,
     Sys,
 }
@@ -675,6 +695,28 @@ pub(super) const P606_ARMS_AVAILABLE: bool = super::thp::p606_stack::P606::AVAIL
 )))]
 pub(super) const P606_ARMS_AVAILABLE: bool = false;
 
+/// P607 fail-closed availability gate for the six coverage + cache-budget
+/// combination arms (`p607_b1g` / `p607_b512m` / `p607_b256m` / `p607_h512m` /
+/// `p607_thp_cap` / `p607_b1g_cap`): the SAME conjunction the P600/P601/P606
+/// stack arms use. The true arm is delegated to
+/// `thp::p607_stack::P607::AVAILABLE` (the module that owns the configs);
+/// under any other feature combination the arms die with exit code 2 BEFORE
+/// the workload and before any JSON.
+#[cfg(all(
+    feature = "large-dense-levers",
+    feature = "internals",
+    feature = "alloc-decommit",
+    not(feature = "numa-aware")
+))]
+pub(super) const P607_ARMS_AVAILABLE: bool = super::thp::p607_stack::P607::AVAILABLE;
+#[cfg(not(all(
+    feature = "large-dense-levers",
+    feature = "internals",
+    feature = "alloc-decommit",
+    not(feature = "numa-aware")
+)))]
+pub(super) const P607_ARMS_AVAILABLE: bool = false;
+
 /// Large-cache budget arm selection is delegated to diag.rs (along with
 /// the guarded arm-config evidence).
 pub(super) fn select_arm(name: &str) -> Arm {
@@ -743,6 +785,18 @@ pub(super) fn select_arm(name: &str) -> Arm {
         "p606_u1m" => Arm::SeferP606U1M,
         "p606_u256k" => Arm::SeferP606U256K,
         "p606_p256k" => Arm::SeferP606P256K,
+        "p607_b1g" | "p607_b512m" | "p607_b256m" | "p607_h512m" | "p607_thp_cap"
+        | "p607_b1g_cap" if !P607_ARMS_AVAILABLE => {
+            super::thp_die(
+                "P607 arms p607_b1g/p607_b512m/p607_b256m/p607_h512m/p607_thp_cap/p607_b1g_cap require large-dense-levers + internals + alloc-decommit and not numa-aware",
+            )
+        }
+        "p607_b1g" => Arm::SeferP607B1G,
+        "p607_b512m" => Arm::SeferP607B512M,
+        "p607_b256m" => Arm::SeferP607B256M,
+        "p607_h512m" => Arm::SeferP607H512M,
+        "p607_thp_cap" => Arm::SeferP607ThpCap,
+        "p607_b1g_cap" => Arm::SeferP607B1GCap,
         "sefer_carve0" | "sefer_carve1" if !super::carve_first_diag::CARVE_ARMS_AVAILABLE => {
             super::thp_die("arm sefer_carve0/sefer_carve1 requires feature carve-first")
         }
