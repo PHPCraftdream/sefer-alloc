@@ -514,11 +514,17 @@ def _decision_table(by, reps: int, tcrit: float, scenario: str,
           and census_sefer < cold_census_median)
     c3 = inplace_zero_share >= C3_INPLACE_ZERO_SHARE and n_large_steps(scenario) >= 1
     c4 = (census_sefer > C4_CENSUS_MIN and low_sr > 1.0)
+    # The coverage phrase is conditional (2026-12-19 run defect: the text used
+    # to print "covers 1.0" unconditionally while the criterion LOGIC above
+    # (`low_hr <= 1.0 <= high_hr`) always checked it correctly; print-only fix,
+    # thresholds and verdicts untouched).
+    covers_hr = low_hr <= 1.0 <= high_hr
     lines = [
         f"- C1 (H1, destination-span THP): hpbmin1/sefer point {point_hs:.4f} "
         f"upper {high_hs:.4f} <= {C1_UPPER_MAX}; hpbmin1/rmmin1 "
-        f"[{low_hr:.4f}; {high_hr:.4f}] covers 1.0; median AnonHugePages "
-        f"sefer {ahp_sefer} KiB, hpbmin1 {ahp_hpb} KiB -> "
+        f"[{low_hr:.4f}; {high_hr:.4f}] "
+        + ("covers 1.0" if covers_hr else "does NOT cover 1.0")
+        + f"; median AnonHugePages sefer {ahp_sefer} KiB, hpbmin1 {ahp_hpb} KiB -> "
         + ("FIRES" if c1 else "does not fire"),
         f"- C2 (H1b, cache-inherited policy): median warm sefer census "
         f"{census_sefer} vs cold census median "
@@ -661,14 +667,22 @@ def identity(dir_path: str) -> None:
     for path in (bin_sha, machine):
         if not path.is_file():
             fail(f"identity oracle: missing {path}")
+    # bin.sha256 is `sha256sum` format: the second field may be a full path
+    # (`target/p609-<scenario>/bin/<name>`, what the slot yml's sha256sum
+    # writes) or a bare binary name; both are accepted, compared by BASENAME.
+    # Everything else stays fail-closed: malformed lines, non-hex digests,
+    # duplicate names, duplicate digests and any extra/missing binary.
     entries = {}
     for line in bin_sha.read_text(encoding="utf-8").splitlines():
         parts = line.split()
         if len(parts) != 2:
             fail(f"identity oracle: malformed bin.sha256 line {line!r}")
-        digest, name = parts
+        digest, raw_name = parts
         if len(digest) != 64 or any(ch not in "0123456789abcdef" for ch in digest):
-            fail(f"identity oracle: malformed sha256 digest for {name!r}")
+            fail(f"identity oracle: malformed sha256 digest for {raw_name!r}")
+        name = raw_name.replace("\\", "/").rsplit("/", 1)[-1]
+        if not name or name in (".", ".."):
+            fail(f"identity oracle: empty binary name in line {line!r}")
         if name in entries:
             fail(f"identity oracle: duplicate sha256 entry for {name!r}")
         entries[name] = digest
@@ -1124,6 +1138,66 @@ def selftest() -> None:
             return
         fail("void.jsonl was accepted (O2 void oracle)")
 
+    def _identity_dir(bin_sha_text):
+        import tempfile
+        with tempfile.TemporaryDirectory(prefix="p609_identity_selftest_") as td:
+            d = Path(td)
+            (d / "bin.sha256").write_text(bin_sha_text, encoding="utf-8",
+                                          newline="\n")
+            (d / "machine.txt").write_text(
+                "scenario: realloc_x2_warm\n"
+                "features: production internals bench-internals\n"
+                "git HEAD: " + "0" * 40 + "\n"
+                "Cargo.lock SHA-256: " + "0" * 64 + "  Cargo.lock\n"
+                "THP enabled: always [madvise] never\n"
+                "THP defrag: always defer defer+madvise [madvise] never\n",
+                encoding="utf-8", newline="\n")
+            try:
+                identity(str(d))
+            except Fail:
+                return False
+            return True
+
+    REAL_CI_LINE = (
+        "%s  target/p609-realloc_x2_warm/bin/sefer\n"
+        "%s  target/p609-realloc_x2_warm/bin/sefer_rmmin1\n"
+        "%s  target/p609-realloc_x2_warm/bin/sefer_hpbmin1\n"
+        "%s  target/p609-realloc_x2_warm/bin/mimalloc\n"
+    ) % ("d" * 64, "a" * 64, "b" * 64, "c" * 64)
+
+    def pos_identity_path_form():
+        # the real CI bin.sha256 shape (full sha256sum paths) must be accepted
+        if not _identity_dir(REAL_CI_LINE):
+            fail("identity: real CI path-form bin.sha256 was rejected")
+
+    def pos_identity_bare_names():
+        bare = "".join("%s  %s\n" % (("d", "a", "b", "c")[i] * 64, name)
+                       for i, name in enumerate(
+                           ("sefer", "sefer_rmmin1", "sefer_hpbmin1", "mimalloc")))
+        if not _identity_dir(bare):
+            fail("identity: bare-name bin.sha256 was rejected")
+
+    def neg_identity_extra_name():
+        bad = REAL_CI_LINE + ("e" * 64) + "  target/p609-realloc_x2_warm/bin/extra\n"
+        if _identity_dir(bad):
+            fail("identity: extra binary name was accepted")
+
+    def neg_identity_missing_name():
+        bad = "".join(line for line in REAL_CI_LINE.splitlines(True)
+                      if "hpbmin1" not in line)
+        if _identity_dir(bad):
+            fail("identity: missing binary name was accepted")
+
+    def neg_identity_duplicate_name():
+        bad = REAL_CI_LINE + ("d" * 64) + "  target/p609-realloc_x2_warm/bin/sefer\n"
+        if _identity_dir(bad):
+            fail("identity: duplicate binary name was accepted")
+
+    def neg_identity_non_hex():
+        bad = REAL_CI_LINE.replace("d" * 64, "z" * 64, 1)
+        if _identity_dir(bad):
+            fail("identity: non-hex digest was accepted")
+
     def pos_slot_contract():
         check_slot_contract()
 
@@ -1156,6 +1230,12 @@ def selftest() -> None:
     check("positive cold control-job note", pos_cold_control_note)
     check("positive committed fixtures (pass ok, void rejected)", pos_committed_fixtures)
     check("positive slot yml contract", pos_slot_contract)
+    check("positive identity path-form bin.sha256 (real CI shape)", pos_identity_path_form)
+    check("positive identity bare-name bin.sha256", pos_identity_bare_names)
+    check("negative identity extra binary name", neg_identity_extra_name)
+    check("negative identity missing binary name", neg_identity_missing_name)
+    check("negative identity duplicate binary name", neg_identity_duplicate_name)
+    check("negative identity non-hex digest", neg_identity_non_hex)
 
     if failures:
         for item in failures:

@@ -1,0 +1,14 @@
+scenario: realloc_x2_cold
+features: production internals bench-internals
+git HEAD: e2e47b8cc5da8e247054a7d8e3ca12abf10e5e06
+rustc: rustc 1.100.1 (20ddd0171 2026-11-25)
+kernel: Linux 7.0.0-1024-azure x86_64 GNU/Linux
+cpu: AMD EPYC 7763 64-Core Processor (4 logical cores)
+MemTotal: MemTotal:       16366600 kB
+THP enabled: always [madvise] never
+THP defrag: always defer defer+madvise [madvise] never
+Cargo.lock SHA-256: d597de5f6af6a93a327f9b7b1ff633fcf2ca409684a1ae94872fd8511ea673f4  Cargo.lock
+libmimalloc-sys v0.1.49
+[2m└──[0m mimalloc v0.1.52
+[2m [0m   [96m[1m[dev-dependencies][39m[22m
+[2m [0m   [1m[36m└──[0m sefer-alloc v0.3.0 (/home/runner/work/sefer-alloc/sefer-alloc)

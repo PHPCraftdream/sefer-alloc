@@ -1,0 +1,237 @@
+{
+  "archive_tag": "archive/p726-p609-slot-run1-20261219",
+  "cargo_lock_sha256": "d597de5f6af6a93a327f9b7b1ff633fcf2ca409684a1ae94872fd8511ea673f4",
+  "carrier": "p726-p609-slot-run1-20261219",
+  "carrier_note": "the carrier differs from the source ONLY in .github/workflows/g1-leafpool-paired.yml (git diff --stat: 1 file changed, 241 insertions(+), 56 deletions(-)); the TWO trees are DISTINCT and recorded as distinct",
+  "ci_conclusion": "failure for all three jobs (identity-step bin.sha256 parse defect in the frozen slot tool; fixed and re-evaluated offline on these bytes)",
+  "files": {
+    "bin-realloc_x1p25.sha256": {
+      "bytes": 426,
+      "sha256": "de65eabbb4874fbeb00192176e39589efb05378b038ea3b073d328db797b8e2f"
+    },
+    "bin-realloc_x2_cold.sha256": {
+      "bytes": 434,
+      "sha256": "c2ecc04792c5a5d2979831be3622d7e2575aae0e357f22ad8a5115014f9be1a0"
+    },
+    "bin-realloc_x2_warm.sha256": {
+      "bytes": 434,
+      "sha256": "0fa6e69125a2766fe41fc99ce71057eb7a6c4bafdd3982043157307179572bfb"
+    },
+    "failures-realloc_x1p25.txt": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "failures-realloc_x2_cold.txt": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "failures-realloc_x2_warm.txt": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "identity-realloc_x1p25.txt": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "identity-realloc_x2_cold.txt": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "identity-realloc_x2_warm.txt": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "libmimalloc-sys-realloc_x1p25.txt": {
+      "bytes": 207,
+      "sha256": "1f67920d2f96e6fd273d4e8f668f0554fdfc29df32f69fe97f9d0c8afc9076c1"
+    },
+    "libmimalloc-sys-realloc_x2_cold.txt": {
+      "bytes": 207,
+      "sha256": "1f67920d2f96e6fd273d4e8f668f0554fdfc29df32f69fe97f9d0c8afc9076c1"
+    },
+    "libmimalloc-sys-realloc_x2_warm.txt": {
+      "bytes": 207,
+      "sha256": "1f67920d2f96e6fd273d4e8f668f0554fdfc29df32f69fe97f9d0c8afc9076c1"
+    },
+    "machine-realloc_x1p25.txt": {
+      "bytes": 702,
+      "sha256": "42abd0674d972578efc743de4111284c98384df6844673fc7f0fb130f68e5e5b"
+    },
+    "machine-realloc_x2_cold.txt": {
+      "bytes": 704,
+      "sha256": "544f0a263dbd2b79c9c60b948dbf43899abbf7bc3beca7b5b1d0a7c0d010605b"
+    },
+    "machine-realloc_x2_warm.txt": {
+      "bytes": 704,
+      "sha256": "c2a59ff4bd7f6e19ac11903ed09bedf51ffc2b551b292d25bc2f61a81e0560d6"
+    },
+    "raw-realloc_x1p25.jsonl.gz": {
+      "bytes": 14507,
+      "sha256": "3b5a11e8bc209e034c67bddb8554e22ca494449db8112a308dbaa95a78c0a142"
+    },
+    "raw-realloc_x2_cold.jsonl.gz": {
+      "bytes": 15388,
+      "sha256": "19a8735bd2d6bafbc78c72b63da86307c56776a47e3250341067c362e5ec7889"
+    },
+    "raw-realloc_x2_warm.jsonl.gz": {
+      "bytes": 15260,
+      "sha256": "32ddfd6c00c03c905b2bb23d4c918836ca1bad88aff7c6d3e7e044d5bb62ff50"
+    },
+    "slot_summary-realloc_x1p25.md": {
+      "bytes": 2240,
+      "sha256": "9b8da03f4a9ba6ca1fa97a78f9786ca2e5b982cf38108a96dec9763c4860b8ec"
+    },
+    "slot_summary-realloc_x2_cold.md": {
+      "bytes": 2253,
+      "sha256": "bc2f4b7300ca586533f11644ccc62ea43bd999390b9e96d512ce3e7534319a7b"
+    },
+    "slot_summary-realloc_x2_warm.md": {
+      "bytes": 2774,
+      "sha256": "3b3729c089b3a598e1d58a00d4c87ec9d4d2babbb6e09e98217641f03ca7fb6b"
+    },
+    "smoke-realloc_x1p25.jsonl": {
+      "bytes": 7408,
+      "sha256": "346a690846dd862a33fae2ad073eb0398a2d9889703db8ac552b1417b550d32c"
+    },
+    "smoke-realloc_x2_cold.jsonl": {
+      "bytes": 7424,
+      "sha256": "32037f6b5c0c63e4f8f72366ac13fe29da784fd8fb959057ad8dd2eb395b7875"
+    },
+    "smoke-realloc_x2_warm.jsonl": {
+      "bytes": 7423,
+      "sha256": "646dc0f3c2b8c9f82737b71ded838a75413b3168255208c50dc73b5fbbd39cd4"
+    },
+    "status-realloc_x1p25.txt": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "status-realloc_x2_cold.txt": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "status-realloc_x2_warm.txt": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "validation-realloc_x1p25.txt": {
+      "bytes": 68,
+      "sha256": "b35ce84169df51a4054b9dafb3cf6a4e9adf90244767aba61495701b787f919d"
+    },
+    "validation-realloc_x2_cold.txt": {
+      "bytes": 70,
+      "sha256": "38f136a051bdb1e7bc2d802623ee0e308fe573f279c71a5ffb30f01afd419cf9"
+    },
+    "validation-realloc_x2_warm.txt": {
+      "bytes": 70,
+      "sha256": "ad516347490dc195107f243c2d20cb68695efa2e22e4e0be53b3374f65a1f7c1"
+    }
+  },
+  "jobs": [
+    {
+      "artifact_dir": "p609-realloc_x2_warm-50550668594-1",
+      "binaries": [
+        {
+          "name": "sefer",
+          "sha256": "d51ad80935deddc11b4c4a131b05c294e760012ca485a145092aca5d362497a6"
+        },
+        {
+          "name": "sefer_rmmin1",
+          "sha256": "4d2131cda0af082a9bbd245102ac310ff4abced366c149afcd7eab477207984b"
+        },
+        {
+          "name": "sefer_hpbmin1",
+          "sha256": "fa11d61257711d4f5a03bb5c7300ff4faa3471f29329927e794dd1a218909868"
+        },
+        {
+          "name": "mimalloc",
+          "sha256": "756e44de65abaf96ee60055a0aedb4f3a347073f391315d09d366fd6c9716112"
+        }
+      ],
+      "host_cpu": "AMD EPYC 9V74 80-Core Processor (4 logical cores)",
+      "host_kernel": "Linux 7.0.0-1024-azure x86_64 GNU/Linux",
+      "raw_gzip_bytes": 15260,
+      "raw_gzip_name": "raw-realloc_x2_warm.jsonl.gz",
+      "raw_gzip_sha256": "32ddfd6c00c03c905b2bb23d4c918836ca1bad88aff7c6d3e7e044d5bb62ff50",
+      "raw_jsonl_bytes": 597272,
+      "raw_records": 320,
+      "role": "primary",
+      "run_id": "50550668594",
+      "scenario": "realloc_x2_warm",
+      "thp_defrag": "always defer defer+madvise [madvise] never",
+      "thp_enabled": "always [madvise] never"
+    },
+    {
+      "artifact_dir": "p609-realloc_x2_cold-50550691100-1",
+      "binaries": [
+        {
+          "name": "sefer",
+          "sha256": "d51ad80935deddc11b4c4a131b05c294e760012ca485a145092aca5d362497a6"
+        },
+        {
+          "name": "sefer_rmmin1",
+          "sha256": "4d2131cda0af082a9bbd245102ac310ff4abced366c149afcd7eab477207984b"
+        },
+        {
+          "name": "sefer_hpbmin1",
+          "sha256": "fa11d61257711d4f5a03bb5c7300ff4faa3471f29329927e794dd1a218909868"
+        },
+        {
+          "name": "mimalloc",
+          "sha256": "a05cccd40e0f5f01617b9ee2315bfb80f811c9df4b35bb8efb766275479966fc"
+        }
+      ],
+      "host_cpu": "AMD EPYC 7763 64-Core Processor (4 logical cores)",
+      "host_kernel": "Linux 7.0.0-1024-azure x86_64 GNU/Linux",
+      "raw_gzip_bytes": 15388,
+      "raw_gzip_name": "raw-realloc_x2_cold.jsonl.gz",
+      "raw_gzip_sha256": "19a8735bd2d6bafbc78c72b63da86307c56776a47e3250341067c362e5ec7889",
+      "raw_jsonl_bytes": 597350,
+      "raw_records": 320,
+      "role": "control",
+      "run_id": "50550691100",
+      "scenario": "realloc_x2_cold",
+      "thp_defrag": "always defer defer+madvise [madvise] never",
+      "thp_enabled": "always [madvise] never"
+    },
+    {
+      "artifact_dir": "p609-realloc_x1p25-50550713661-1",
+      "binaries": [
+        {
+          "name": "sefer",
+          "sha256": "d51ad80935deddc11b4c4a131b05c294e760012ca485a145092aca5d362497a6"
+        },
+        {
+          "name": "sefer_rmmin1",
+          "sha256": "4d2131cda0af082a9bbd245102ac310ff4abced366c149afcd7eab477207984b"
+        },
+        {
+          "name": "sefer_hpbmin1",
+          "sha256": "fa11d61257711d4f5a03bb5c7300ff4faa3471f29329927e794dd1a218909868"
+        },
+        {
+          "name": "mimalloc",
+          "sha256": "eb2368c52623871aa8ea86e12fa68306f0a902a11536819f575a450689bdce34"
+        }
+      ],
+      "host_cpu": "INTEL(R) XEON(R) PLATINUM 8573C (4 logical cores)",
+      "host_kernel": "Linux 7.0.0-1024-azure x86_64 GNU/Linux",
+      "raw_gzip_bytes": 14507,
+      "raw_gzip_name": "raw-realloc_x1p25.jsonl.gz",
+      "raw_gzip_sha256": "3b5a11e8bc209e034c67bddb8554e22ca494449db8112a308dbaa95a78c0a142",
+      "raw_jsonl_bytes": 596074,
+      "raw_records": 320,
+      "role": "control",
+      "run_id": "50550713661",
+      "scenario": "realloc_x1p25",
+      "thp_defrag": "always defer defer+madvise [madvise] never",
+      "thp_enabled": "always [madvise] never"
+    }
+  ],
+  "note": "the bin/ binaries and any *.out/*.err scratch files are deliberately NOT archived (binary sha256 recorded in each job's bin.sha256 sidecar and above); raw.jsonl is stored as deterministic gzip (mtime 0) per the raw-log size policy; all text sidecars are byte-identical artifact bytes, LF-only",
+  "runner": "ubuntu-latest",
+  "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+  "slot_commit": "e2e47b8cc5da8e247054a7d8e3ca12abf10e5e06",
+  "slot_tree": "bb9be7d6aa7184f7af7cefbce06f08c2c57237bd",
+  "source_commit": "f6f40e14cec623fe1569c1b4f853d2f0d43a4703",
+  "source_tree": "6e9d61cc4bd726c4045b45666376cb6afc088c90"
+}

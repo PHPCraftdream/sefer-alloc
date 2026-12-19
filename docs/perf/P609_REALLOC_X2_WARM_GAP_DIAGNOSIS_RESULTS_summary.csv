@@ -1,0 +1,21 @@
+record_type,run_id,scenario,host_cpu,item,role_or_verdict,point_low,point,point_high,commit
+ratio,50550668594,realloc_x2_warm,AMD EPYC 9V74 80-Core Processor (4 logical cores),sefer_hpbmin1/sefer,primary,0.5069,0.5121,0.5173,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+ratio,50550668594,realloc_x2_warm,AMD EPYC 9V74 80-Core Processor (4 logical cores),sefer_hpbmin1/sefer_rmmin1,primary,0.9658,0.9762,0.9868,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+ratio,50550668594,realloc_x2_warm,AMD EPYC 9V74 80-Core Processor (4 logical cores),sefer_rmmin1/sefer,context,0.5200,0.5246,0.5291,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+ratio,50550668594,realloc_x2_warm,AMD EPYC 9V74 80-Core Processor (4 logical cores),sefer/mi,context,2.7625,2.8516,2.9435,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+ratio,50550668594,realloc_x2_warm,AMD EPYC 9V74 80-Core Processor (4 logical cores),sefer_hpbmin1/mi,context,1.4139,1.4602,1.5081,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+ratio,50550691100,realloc_x2_cold,AMD EPYC 7763 64-Core Processor (4 logical cores),sefer_hpbmin1/sefer,primary,0.5471,0.5572,0.5675,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+ratio,50550691100,realloc_x2_cold,AMD EPYC 7763 64-Core Processor (4 logical cores),sefer_hpbmin1/sefer_rmmin1,primary,0.9571,0.9740,0.9913,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+ratio,50550691100,realloc_x2_cold,AMD EPYC 7763 64-Core Processor (4 logical cores),sefer_rmmin1/sefer,context,0.5647,0.5721,0.5795,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+ratio,50550691100,realloc_x2_cold,AMD EPYC 7763 64-Core Processor (4 logical cores),sefer/mi,context,1.1548,1.1843,1.2145,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+ratio,50550691100,realloc_x2_cold,AMD EPYC 7763 64-Core Processor (4 logical cores),sefer_hpbmin1/mi,context,0.6409,0.6599,0.6795,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+ratio,50550713661,realloc_x1p25,INTEL(R) XEON(R) PLATINUM 8573C (4 logical cores),sefer_hpbmin1/sefer,primary,0.9536,0.9824,1.0120,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+ratio,50550713661,realloc_x1p25,INTEL(R) XEON(R) PLATINUM 8573C (4 logical cores),sefer_hpbmin1/sefer_rmmin1,primary,0.9551,0.9853,1.0164,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+ratio,50550713661,realloc_x1p25,INTEL(R) XEON(R) PLATINUM 8573C (4 logical cores),sefer_rmmin1/sefer,context,0.9697,0.9970,1.0252,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+ratio,50550713661,realloc_x1p25,INTEL(R) XEON(R) PLATINUM 8573C (4 logical cores),sefer/mi,context,0.3424,0.3546,0.3671,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+ratio,50550713661,realloc_x1p25,INTEL(R) XEON(R) PLATINUM 8573C (4 logical cores),sefer_hpbmin1/mi,context,0.3347,0.3483,0.3625,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+criterion,50550668594,realloc_x2_warm,AMD EPYC 9V74 80-Core Processor (4 logical cores),C1,does not fire,,,,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+criterion,50550668594,realloc_x2_warm,AMD EPYC 9V74 80-Core Processor (4 logical cores),C2,does not fire,,,,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+criterion,50550668594,realloc_x2_warm,AMD EPYC 9V74 80-Core Processor (4 logical cores),C3,does not fire,,,,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+criterion,50550668594,realloc_x2_warm,AMD EPYC 9V74 80-Core Processor (4 logical cores),C4,does not fire,,,,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+criterion,50550668594,realloc_x2_warm,AMD EPYC 9V74 80-Core Processor (4 logical cores),C5,the cause is NOT in the sefer-side mechanisms enumerated in the design; write the residual into OPEN_ITEMS with the per-rep counter table. NO default change is authorized by ANY outcome; both knobs stay opt-in.,,,,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
