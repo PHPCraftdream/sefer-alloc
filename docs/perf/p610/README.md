@@ -83,6 +83,28 @@ P583/P608 ABBA form the estimator expects (df=6).
   the Cargo.toml `production` bundle carries `compact-segment-prefix`; the
   compact-on payload start 8192 B on every sefer-family record.
 
+## Raw-file contract (P730 fix, run 50568494291 VOID)
+
+The judge built with `production internals bench-internals` (production
+pulls in `alloc-decommit`) prints several dozen `RESULT key=value`
+diagnostic lines on stdout BEFORE the JSON record
+(`examples/g1_wild_judge/result_lines.rs`; the gate in `enabled.rs` is
+feature-only, so EVERY arm prints them — this is why the first dispatch
+failed its one-line raw check on the very first record, run
+50568494291, carrier tag `archive/p729-p610-slot-run1-20261220`, VOID
+before any measurement). The raw-file contract is: zero or more preamble
+lines, each EXACTLY `RESULT <key>=<value>`, then EXACTLY ONE final line
+carrying the JSON record. `p610_slot_tools.py` enforces this fail-closed
+(`parse_raw`): empty file, any other preamble shape, a JSON line that is
+not the last one, a missing trailing newline, a CR byte, duplicate JSON
+keys and NaN/Infinity are all rejections. The collection step in
+`p610_slot.yml` calls `p610_slot_tools.py absorb` per record, which writes
+ONLY the JSON record (with `round`/`block`/`position` attached) to
+`journal.jsonl`; the raw file itself is kept as evidence.
+`p610_slot_shell_emul.py` (also via `p610_slot_tools.py --emul`, which resolves the emulator by path and therefore works under `python -B -I`) runs the
+REAL yml collection block against synthetic judge outputs of all five arms
+in a temp sandbox and proves validate/reduce/identity/grid pass end to end.
+
 ## Decision criteria (design SS4.4, frozen before data)
 
 A lean arm CLOSES `sys` in a scenario iff the dual rule does not breach vs

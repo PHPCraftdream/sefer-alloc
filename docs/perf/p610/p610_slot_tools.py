@@ -30,6 +30,13 @@ Subcommands:
       ONLY — with the estimator caveat the design itself records) and the
       dual memory rule medians vs BOTH comparators, plus the SS4.4 outcome
       letter per lean arm.
+  absorb --raw RAW --round R --block C --position I
+      Parse one raw judge-output file (RESULT preamble + exactly one final
+      JSON line; fail-closed) and print the journal line with round/block/
+      position attached. The slot yml collection step calls this per record.
+  --emul
+      Run docs/perf/p610/p610_slot_shell_emul.py: emulate the REAL yml
+      collection block against synthetic judge outputs of all five arms.
   --selftest
       Dual-rule exact-boundary checks, grid checks, strict-JSON rejection
       checks and the committed synthetic fixtures in fixtures/ run end to
@@ -86,6 +93,8 @@ DIR_FILES = ('order.txt', 'journal.jsonl', 'features.txt',
              'cargo-production-line.txt', 'commit.txt', 'tree.txt',
              'cargo-lock.sha256')
 
+RAW_PREAMBLE = re.compile(r'\ARESULT [A-Za-z0-9_]+=\S*\Z')
+
 Invalid = _p608.Invalid
 Void = _p608.Void
 strict_json = _p608.strict_json
@@ -134,13 +143,55 @@ def load_identity(d):
     # P609 lesson - a full-path comparison would mark every honest run VOID).
     bs = d / 'binary.sha256'
     if bs.is_file():
-        fields = _read_text(bs, 'binary.sha256').split()
+        fields = _read_text(d, 'binary.sha256').split()
         if (len(fields) != 2 or len(fields[0]) != HEX64
                 or any(c not in '0123456789abcdef' for c in fields[0])
                 or fields[1].rsplit('/', 1)[-1].rsplit('\\', 1)[-1] != 'g1_wild_judge'):
             raise Invalid('binary.sha256 is not `sha256sum <...>/g1_wild_judge` '
                           'output (basename expected: %r)' % fields[1:])
     return ident
+
+
+# ------------------------------------------------------- raw absorb (P730 fix)
+def parse_raw(text):
+    """Fail-closed parse of ONE raw judge-output file (the run-1 defect fix):
+    zero or more preamble lines, each EXACTLY `RESULT <key>=<value>` (the
+    judge's diagnostics gated behind internals + bench-internals +
+    alloc-decommit; `examples/g1_wild_judge/result_lines.rs`), then EXACTLY
+    ONE final line carrying the JSON record, parsed with strict_json as
+    before. Fail-closed rejections: empty file, a preamble line of any other
+    shape, a JSON line that is not the last one (i.e. two JSON lines),
+    a missing trailing newline, a CR byte, duplicate JSON keys and
+    NaN/Infinity. The raw file itself is kept as evidence by the slot; only
+    the JSON record reaches the journal."""
+    if '\r' in text:
+        raise Invalid('CR byte in raw file')
+    if not text.endswith('\n'):
+        raise Invalid('raw file has no trailing newline')
+    lines = text.split('\n')[:-1]
+    if not lines:
+        raise Invalid('empty raw file')
+    for ln in lines[:-1]:
+        if not RAW_PREAMBLE.match(ln):
+            raise Invalid('raw preamble line is not `RESULT key=value`: %r' % ln)
+    obj = strict_json(lines[-1])
+    if not isinstance(obj, dict):
+        raise Invalid('raw JSON record is not a JSON object')
+    return obj
+
+
+def absorb_raw(path, rd, block, position):
+    """Parse one raw file, attach round/block/position, return the single
+    compact journal line (the ONLY thing written to journal.jsonl)."""
+    obj = parse_raw(pathlib.Path(path).read_text(encoding='utf-8'))
+    if type(rd) is not int or type(position) is not int:
+        raise Invalid('round/position must be integers')
+    if not block or any(c in block for c in '\t\n\r'):
+        raise Invalid('invalid block name')
+    obj['round'] = rd
+    obj['block'] = block
+    obj['position'] = position
+    return json.dumps(obj, separators=(',', ':'), allow_nan=False)
 
 
 # ------------------------------------------------------------------- grid
@@ -513,6 +564,59 @@ def selftest():
                                 lambda x: {'ns_per_op': x['ns_per_op'] * 2.0}))
     letter, _, _, tg = outcome(res3, 'sefer_lean_large')
     assert letter != 'A' and tg, (letter, tg)
+    # ---- raw-file absorb contract (run-1 defect fix): preamble + ONE JSON line
+    pre = 'RESULT run_seg_reserved_delta=291\nRESULT seg_released=0\n'
+    ok = pre + '{"scenario":"growmix","arm":"sefer","seed":1,"scale":1,"ops":1,' + \
+        '"ns_per_op":1.0,"peak_rss":1,"checksum":0,"smaps_errors":0}\n'
+    obj = parse_raw(ok)
+    assert obj['scenario'] == 'growmix' and obj['arm'] == 'sefer'
+    # a raw file with NO preamble stays valid (a build without the diagnostic
+    # features would print none)
+    parse_raw('{"a": 1}\n')
+    for bad, why in (
+            ('', 'empty'),
+            ('{"a": 1}', 'no trailing newline'),
+            ('{"a": 1}\n\n', 'blank line after JSON'),
+            ('{"a": 1}\n{"b": 2}\n', 'two JSON lines'),
+            ('RESULT k=v\nRESULT k2=v2\n{"a": 1}\nRESULT k3=v3\n',
+             'JSON not last'),
+            ('result k=v\n{"a": 1}\n', 'lowercase preamble'),
+            ('RESULT k\n{"a": 1}\n', 'preamble without ='),
+            ('RESULT =1\n{"a": 1}\n', 'preamble without key'),
+            ('RESULT k=v w\n{"a": 1}\n', 'preamble with space in value'),
+            ('RESULT k-v=1\n{"a": 1}\n', 'preamble key with dash'),
+            ('RESULT k=v extra\n{"a": 1}\n', 'preamble with extra token'),
+            ('\r\n{"a": 1}\n', 'CR byte'),
+            ('RESULT k=v\n{"a": 1, "a": 2}\n', 'duplicate JSON key'),
+            ('RESULT k=v\n{"a": NaN}\n', 'nonfinite JSON'),
+    ):
+        try:
+            parse_raw(bad)
+            raise AssertionError('parse_raw accepted %s raw: %r' % (why, bad))
+        except Invalid:
+            pass
+    # absorb_raw attaches round/block/position exactly once
+    import tempfile
+    with tempfile.TemporaryDirectory() as td:
+        rp = pathlib.Path(td) / 'raw.json'
+        rp.write_text(ok, encoding='utf-8', newline='\n')
+        line = absorb_raw(str(rp), 3, 'mi', 7)
+        back = json.loads(line)
+        assert (back['round'], back['block'], back['position']) == (3, 'mi', 7)
+        assert back['scenario'] == 'growmix' and back['arm'] == 'sefer'
+    # the emulator file exists and LOADS by path (no full 1008-record run:
+    # that belongs to --emul); under -I the script dir is off sys.path, so
+    # the emul CLI mode must resolve it the same way
+    import importlib.util
+    emu_path = pathlib.Path(__file__).resolve().with_name(
+        'p610_slot_shell_emul.py')
+    assert emu_path.is_file(), 'missing emulator file: %s' % emu_path.name
+    spec = importlib.util.spec_from_file_location(
+        'p610_slot_shell_emul_selftest', emu_path)
+    emu = importlib.util.module_from_spec(spec)
+    sys.modules.setdefault('p610_slot_tools', sys.modules[__name__])
+    spec.loader.exec_module(emu)
+    assert callable(emu.emul)
     print('P610 slot tools selftest OK')
     return 0
 
@@ -535,10 +639,37 @@ def main():
     v.add_argument('--dir', required=True)
     r = sub.add_parser('reduce')
     r.add_argument('--dir', required=True)
+    b = sub.add_parser('absorb')
+    b.add_argument('--raw', required=True)
+    b.add_argument('--round', required=True, type=int)
+    b.add_argument('--block', required=True)
+    b.add_argument('--position', required=True, type=int)
+    p.add_argument('--emul', action='store_true')
     a = p.parse_args()
     try:
         if a.selftest:
             return selftest()
+        if a.emul:
+            # Load the emulator BY PATH next to this script: under `python
+            # -I` the script directory is NOT on sys.path, so a plain
+            # `import p610_slot_shell_emul` fails. The emulator itself does
+            # `import p610_slot_tools` by name; bind this running module
+            # under that name so no second (re-)import happens.
+            import importlib.util
+            sys.modules.setdefault('p610_slot_tools', sys.modules[__name__])
+            emu_path = pathlib.Path(__file__).resolve().with_name(
+                'p610_slot_shell_emul.py')
+            spec = importlib.util.spec_from_file_location(
+                'p610_slot_shell_emul', emu_path)
+            emu = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(emu)
+            return emu.emul()
+        if a.mode == 'absorb':
+            # binary write: the journal must stay LF on any host OS
+            sys.stdout.buffer.write(
+                (absorb_raw(a.raw, a.round, a.block, a.position)
+                 + '\n').encode('ascii'))
+            return 0
         if a.mode == 'validate':
             return run_validate(a.dir)
         return run_reduce(a.dir)
