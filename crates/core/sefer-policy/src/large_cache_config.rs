@@ -99,6 +99,8 @@ use crate::small_segment_pool_config::SmallSegmentPoolConfig;
 #[cfg(feature = "alloc-decommit")]
 mod decommit;
 #[cfg(feature = "alloc-decommit")]
+mod large_dense;
+#[cfg(feature = "alloc-decommit")]
 mod thp;
 
 // ── Default constants (kept in sync with the old env-parser defaults) ─────────
