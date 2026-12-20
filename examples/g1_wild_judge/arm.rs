@@ -119,6 +119,20 @@ pub(super) enum Arm {
     /// ONLY `budget_bytes(64 MiB) = headroom_bytes(64 MiB)` (design SS4.1
     /// arm 3, the P381 recipe). See `p610_stack.rs`.
     SeferLeanLarge,
+    /// P613 cache-off boundary arm: the EXACT baseline `sefer` cache/pool
+    /// chain plus ONLY `budget_bytes(0)` (stored `Some(0)` = cache disabled;
+    /// design `docs/perf/P613_PEAK_RSS_RETENTION_SHARE_DESIGN.md` SS2.1).
+    /// NOT the THP-mode [`Arm::SeferOff`] arm. See `p613_stack.rs`.
+    SeferCacheOff,
+    /// P613 pool-off boundary arm: the baseline chain with ONLY the
+    /// small-segment pool disabled (`pool_segments(0)` + `pool_byte_cap(0)`;
+    /// either zero disables the pool entirely, adaptively included).
+    /// See `p613_stack.rs`.
+    SeferPoolOff,
+    /// P613 floor boundary arm: BOTH off — the retention CEILING: whatever
+    /// remains above the comparators is the structural residual. See
+    /// `p613_stack.rs`.
+    SeferFloor,
     /// P607: the EXACT `p606_u256k` cache profile (stack_b + UsablePrefix +
     /// 256 KiB minimum + 2 GiB budget/headroom) plus ONLY
     /// `budget_bytes(1 GiB)`; the headroom stays 2 GiB. See `p607_stack.rs`.
@@ -801,6 +815,16 @@ pub(super) fn select_arm(name: &str) -> Arm {
         }
         "sefer_lean_pool" => Arm::SeferLeanPool,
         "sefer_lean_large" => Arm::SeferLeanLarge,
+        "sefer_cache_off" | "sefer_pool_off" | "sefer_floor"
+        if !super::p613_stack::P613::AVAILABLE =>
+        {
+            super::thp_die(
+                "P613 arms sefer_cache_off/sefer_pool_off/sefer_floor require internals + bench-internals + alloc-decommit and not numa-aware",
+            )
+        }
+        "sefer_cache_off" => Arm::SeferCacheOff,
+        "sefer_pool_off" => Arm::SeferPoolOff,
+        "sefer_floor" => Arm::SeferFloor,
         "p607_b1g" | "p607_b512m" | "p607_b256m" | "p607_h512m" | "p607_thp_cap"
         | "p607_b1g_cap" if !P607_ARMS_AVAILABLE => {
             super::thp_die(

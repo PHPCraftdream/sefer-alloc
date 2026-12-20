@@ -565,6 +565,9 @@ fn arm_name(arm: Arm) -> &'static str {
         Arm::SeferPreferPrefix => "sefer_prefer_prefix",
         Arm::SeferLeanPool => "sefer_lean_pool",
         Arm::SeferLeanLarge => "sefer_lean_large",
+        Arm::SeferCacheOff => "sefer_cache_off",
+        Arm::SeferPoolOff => "sefer_pool_off",
+        Arm::SeferFloor => "sefer_floor",
         Arm::Mi => "mi",
         Arm::Sys => "sys",
     }

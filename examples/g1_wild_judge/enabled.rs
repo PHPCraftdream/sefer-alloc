@@ -135,6 +135,11 @@ mod p601_stack;
 /// dispatch (see p610_stack.rs).
 #[path = "p610_stack.rs"]
 mod p610_stack;
+/// P613 boundary arms (`sefer_cache_off` / `sefer_pool_off` / `sefer_floor`)
+/// — configs, inverted-R30-8 oracles, live-bytes sampling, dispatch (see
+/// p613_stack.rs).
+#[path = "p613_stack.rs"]
+mod p613_stack;
 
 #[path = "arm.rs"]
 mod arm;
@@ -271,6 +276,10 @@ pub(super) fn run_main() {
     // P610: process-wide counter baselines BEFORE the first allocator call and
     // the timer (same point as p600_stack::begin; nothing enters the window).
     let p610_pre = p610_stack::begin(arm);
+    // P613: process-wide counter baselines BEFORE the first allocator call
+    // and the timer (same point as p610_stack::begin; nothing enters the
+    // window; live-bytes sampling rides the existing smaps boundaries).
+    let p613_pre = p613_stack::begin(arm);
     let t = Instant::now();
     let idle_wall_ns = workloads::run_workload(
         &a,
@@ -309,6 +318,10 @@ pub(super) fn run_main() {
     // P610: fail-closed requested/resolved readback + mechanism counters,
     // strictly AFTER the timer stopped (empty suffix on every non-P610 row).
     let p610_json = p610_stack::finish(&a[1], arm, p610_pre);
+    // P613: fail-closed inverted-R30-8 readback + mechanism counters +
+    // live-bytes publication, strictly AFTER the timer stopped (empty suffix
+    // on every non-P613 row, so pre-existing records stay byte-identical).
+    let p613_json = p613_stack::finish(&a[1], arm, run.live, p613_pre);
     let p429 = p429_diag::finish(&a[1], arm, p429_pre, run.take_p429());
     // Task #389: window-end phase boundary only when active — real getrusage immediately after timer stop, so it never enters ns_per_op.
     // Closes the terminal `window_end` interval for every active scenario (baseline→…→last free→window_end).
@@ -751,6 +764,7 @@ pub(super) fn run_main() {
     // every non-P429 row, so those records keep byte-identical JSON).
     let os = format!("{os}{p600_json}");
     let os = format!("{os}{p610_json}");
+    let os = format!("{os}{p613_json}");
     let os = format!("{os}{}", p429.suffix());
     #[cfg(all(
         feature = "internals",

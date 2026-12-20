@@ -12,6 +12,13 @@ use super::{Blocks, Run, GIB, WILD_CAP};
 
 /// One `WJ_SEGMODEL`/smaps sample point; shared by every scenario phase.
 pub(super) fn sample_smaps(run: &mut Run) {
+    // P613: publish the live bytes of the load at this EXISTING sampler
+    // boundary (design SS2.3; a sampled maximum, published only on P613
+    // records by `p613_stack::finish`). Gated on the ARM: non-P613 arms
+    // keep zero new work here (one enum-predicate branch, never taken).
+    if super::p613_stack::is_p613(run.arm) {
+        super::p613_stack::observe_live(run.live);
+    }
     if super::smaps::sample() {
         run.smaps_errors += 1;
     }
