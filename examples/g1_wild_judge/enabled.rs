@@ -131,6 +131,10 @@ mod scenarios;
 mod p600_stack;
 #[path = "p601_stack.rs"]
 mod p601_stack;
+/// P610 lean arms (`sefer_lean_pool` / `sefer_lean_large`) — configs, oracles,
+/// dispatch (see p610_stack.rs).
+#[path = "p610_stack.rs"]
+mod p610_stack;
 
 #[path = "arm.rs"]
 mod arm;
@@ -264,6 +268,9 @@ pub(super) fn run_main() {
         p455_touch_diag::boundary("timer_start");
     }
     let p600_pre = p600_stack::begin(arm);
+    // P610: process-wide counter baselines BEFORE the first allocator call and
+    // the timer (same point as p600_stack::begin; nothing enters the window).
+    let p610_pre = p610_stack::begin(arm);
     let t = Instant::now();
     let idle_wall_ns = workloads::run_workload(
         &a,
@@ -299,6 +306,9 @@ pub(super) fn run_main() {
     // P429: close the phase accumulators and P481 delta window immediately
     // after the timer stop (checked subtraction + readbacks, fail-closed).
     let p600_json = p600_stack::finish(&a[1], arm, p600_pre);
+    // P610: fail-closed requested/resolved readback + mechanism counters,
+    // strictly AFTER the timer stopped (empty suffix on every non-P610 row).
+    let p610_json = p610_stack::finish(&a[1], arm, p610_pre);
     let p429 = p429_diag::finish(&a[1], arm, p429_pre, run.take_p429());
     // Task #389: window-end phase boundary only when active — real getrusage immediately after timer stop, so it never enters ns_per_op.
     // Closes the terminal `window_end` interval for every active scenario (baseline→…→last free→window_end).
@@ -740,6 +750,7 @@ pub(super) fn run_main() {
     // P429: appended `p429_activation` / `p429_windows` (empty suffix on
     // every non-P429 row, so those records keep byte-identical JSON).
     let os = format!("{os}{p600_json}");
+    let os = format!("{os}{p610_json}");
     let os = format!("{os}{}", p429.suffix());
     #[cfg(all(
         feature = "internals",
