@@ -49,10 +49,14 @@ use crate::policy::large_thp_runtime::{ThpExtent, ThpOrigins, ThpTuple};
 ///   is valid, and ordinary `Alloc` keeps `min_bytes`. An origin filter that
 ///   excludes moves makes it inactive.
 ///
-/// The first explicit config publishes its whole tuple once; later configs
-/// are ignored. A runtime policy publication supersedes that tuple for
-/// subsequent fresh reservations; later runtime publications update the
-/// runtime policy. The `ThpTuple` codec packs `usize` as `u64` and saturates on
+/// The first explicit config publishes its whole tuple once; later differing
+/// configs are ignored and counted once in `ThpRuntime::conflicts()` /
+/// `AllocStats::thp_tuple_conflicts` (separate from `config_conflicts_total()`,
+/// which counts per-heap re-claim/fallback large-cache/pool policy
+/// mismatches); an identical re-publication adds none. A runtime policy
+/// publication supersedes that tuple for subsequent fresh reservations; later
+/// runtime publications update the runtime policy (versioned updates, not
+/// THP-tuple conflicts). The `ThpTuple` codec packs `usize` as `u64` and saturates on
 /// decode: values are exact without threshold rounding on <=64-bit `usize`
 /// targets; a hypothetical wider `usize` cannot round-trip values above
 /// `u64::MAX`.
@@ -106,7 +110,19 @@ impl HugePagePolicy {
     /// 7763 host per scenario) (Measured): 2/4 MiB minima were about 13%/8%
     /// faster on `large_dense` at unchanged peak RSS, but about 17%/12%
     /// slower on sparse `large` with +153/+99 MiB peak RSS (both arms
-    /// violate the memory rule there); pick the threshold from the workload.
+    /// violate the memory rule there); pick the threshold from the workload;
+    /// enable only for a measured dense workload whose own RSS guard accepts
+    /// the trade-off. First-config tuple conflicts are counted in
+    /// `ThpRuntime::conflicts()` / `AllocStats::thp_tuple_conflicts` (separate
+    /// from `config_conflicts_total()`, which counts per-heap re-claim/fallback
+    /// policy mismatches); runtime policy publications update the policy rather
+    /// than counting as THP-tuple conflicts. Installed `#[global_allocator]`
+    /// measurement (P609, task #516): `realloc_x2_warm` with 1 MiB minimum
+    /// only gave `sefer_hpbmin1/sefer` 0.5121 [0.5069; 0.5173], `sefer/mi`
+    /// 2.8516, and `sefer_hpbmin1/mi` 1.4602
+    /// (`docs/perf/P609_REALLOC_X2_WARM_GAP_DIAGNOSIS_RESULTS.md:114-118`);
+    /// one host per job, installed global allocator layer; the cause of the
+    /// residual gap is not established.
     pub const fn min_bytes(mut self, min_bytes: usize) -> Self {
         self.tuple.min_bytes = min_bytes;
         self
@@ -149,7 +165,19 @@ impl HugePagePolicy {
     /// 1 MiB minimum, bench peak RSS is 7.3 MiB versus 5.3 MiB for the
     /// default arm (+2.0 MiB) in both `realloc_x2` timing jobs (cold and
     /// warm), with no dual-rule breach and near-zero guard timing; the
-    /// setter publication cost itself is not measured (task #367).
+    /// setter publication cost itself is not measured (task #367). Builders
+    /// store `Some(bytes)`; the policy default (builder not called) is `None`
+    /// = inherit the global minimum (today's behavior). First-config tuple
+    /// conflicts are counted in `ThpRuntime::conflicts()` /
+    /// `AllocStats::thp_tuple_conflicts` (separate from
+    /// `config_conflicts_total()`); runtime publications update the policy,
+    /// not THP-tuple conflicts. Installed `#[global_allocator]` measurement
+    /// (P609, task #516): `realloc_x2_warm` `sefer_hpbmin1/sefer` 0.5121
+    /// [0.5069; 0.5173], `sefer/mi` 2.8516, `sefer_hpbmin1/mi` 1.4602
+    /// (`docs/perf/P609_REALLOC_X2_WARM_GAP_DIAGNOSIS_RESULTS.md:114-118`) and
+    /// `sefer_rmmin1/sefer` 0.5246 [0.5200; 0.5291] (line 116); one host per
+    /// job, installed global allocator layer; the cause of the residual gap is
+    /// not established.
     pub const fn huge_page_realloc_min_bytes(mut self, bytes: usize) -> Self {
         self.tuple.huge_page_realloc_min_bytes = Some(bytes);
         self

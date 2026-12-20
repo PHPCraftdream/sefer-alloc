@@ -1,6 +1,6 @@
 //! `ThpTuple` — the resolved large-THP configuration (mode, minimum block,
-//! advised-byte budget, gradient, realloc-move minimum) and its exact 6-word
-//! packed form (format v2).
+//! advised-byte budget, gradient, extent, origins, realloc-move minimum) and
+//! its exact 6-word packed form (format v2).
 //!
 //! Packed layout (`pack`/`try_unpack`):
 //! - `w0` = `FORMAT_TAG` (bits 56..64, never zero) | mode (bits 0..2) |
@@ -29,7 +29,13 @@
 //! Publication: the heap lifecycle (`lifecycle.rs`) publishes the tuple
 //! process-wide the first time a config with at least one explicit large-THP
 //! knob is materialised; a config with zero THP fields publishes no tuple,
-//! and a later config can never replace the published one.
+//! and a later differing config can never replace the published one — it is
+//! ignored and counted once in the THP-tuple conflict counter
+//! (`ThpRuntime::conflicts()`, `AllocStats::thp_tuple_conflicts`,
+//! `AllocCore::dbg_thp_tuple_conflicts()`), which is separate from
+//! `config_conflicts_total()` (per-heap re-claim/fallback large-cache/pool
+//! policy mismatches only). An identical re-publication adds none; runtime
+//! setter publications are versioned updates, not THP-tuple conflicts.
 //! Platform scope: policy code supports the Linux and Android cfg paths;
 //! Linux is the only measured platform and Android's default is `Off`;
 //! other targets are no-ops and `numa-aware` builds exclude the mechanism.
@@ -65,13 +71,16 @@ pub struct ThpTuple {
     pub extent: ThpExtent,
     /// Which allocator paths may advise (default `Both`).
     pub origins: ThpOrigins,
-    /// Task #364 plumbing: the explicit `huge_page_realloc_min_bytes` config
-    /// knob, carried resolved-but-unapplied until the allocator call sites
-    /// land. `None` = the knob was not set (the default); `Some(0)` is a
-    /// valid zero minimum, NOT "unset" — there is no validation error for it
-    /// by design. Conversion/truncation follow the existing codec exactly:
-    /// `usize` -> `u64` on `pack` (lossless wherever `usize <= u64`) and the
-    /// saturating `to_usize` decode on unpack.
+    /// Task #364: explicit `huge_page_realloc_min_bytes` minimum (bytes) for
+    /// fresh `ReallocMove` destinations, consumed by `advise_fresh_large.rs`
+    /// when the mapping origin is `ReallocMove`; ordinary `Alloc` destinations
+    /// use `min_bytes`. `None` = knob unset (the default, inherits
+    /// `min_bytes`); `Some(0)` is a valid zero minimum, NOT "unset" — there is
+    /// no validation error for it by design. Conversion/truncation follow the
+    /// existing codec: `usize` -> `u64` on `pack` (lossless wherever
+    /// `usize <= u64`) and the saturating `to_usize` decode on unpack. See
+    /// `LargeCacheConfig::huge_page_realloc_min_bytes` for measured guidance
+    /// and conflict-counter behavior.
     pub huge_page_realloc_min_bytes: Option<usize>,
 }
 

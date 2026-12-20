@@ -143,7 +143,11 @@ static FRESH_ADVICE_ATTEMPTS: [AtomicU64; 2] = [const { AtomicU64::new(0) }; 2];
 static FRESH_ADVICE_SUBMITTED_BYTES: [AtomicU64; 2] = [const { AtomicU64::new(0) }; 2];
 
 /// Publications that found a different tuple already published (or one still
-/// being published). Backs `AllocStats::thp_tuple_conflicts`.
+/// being published) during first-config heap materialisation. Backs
+/// `AllocStats::thp_tuple_conflicts` and `AllocCore::dbg_thp_tuple_conflicts`;
+/// identical re-publications and runtime setter publications do not count
+/// here. Separate from `config_conflicts_total()`, which counts per-heap
+/// re-claim/fallback large-cache/pool policy mismatches only.
 static THP_TUPLE_CONFLICTS: AtomicU64 = AtomicU64::new(0);
 
 /// Control observations whose saved policy version no longer matches the
@@ -572,7 +576,13 @@ impl ThpRuntime {
         )),
         allow(dead_code)
     )]
-    /// Conflicting publications so far.
+    /// Conflicting first-config tuple publications so far (a differing tuple
+    /// found already published, or one still being published, at heap
+    /// materialisation). Backs `AllocStats::thp_tuple_conflicts` and
+    /// `AllocCore::dbg_thp_tuple_conflicts()`; identical re-publications add
+    /// none, and runtime setter publications are versioned updates, not
+    /// counted here. Separate from `config_conflicts_total()`, which counts
+    /// per-heap re-claim/fallback large-cache/pool policy mismatches only.
     pub fn conflicts() -> u64 {
         THP_TUPLE_CONFLICTS.load(Ordering::Relaxed)
     }
