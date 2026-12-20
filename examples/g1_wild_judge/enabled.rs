@@ -144,6 +144,11 @@ mod p613_stack;
 /// R30-8 oracles, dispatch (see p615_stack.rs).
 #[path = "p615_stack.rs"]
 mod p615_stack;
+/// P619 measurement-slot arms (`sefer_decommit_on`; with the relabelled
+/// `sefer_control` label and the reused P613 `sefer_cache_off` boundary) —
+/// configs, R26-4/R30-8 oracles, dispatch (see p619_stack.rs).
+#[path = "p619_stack.rs"]
+mod p619_stack;
 
 #[path = "arm.rs"]
 mod arm;
@@ -288,6 +293,10 @@ pub(super) fn run_main() {
     // allocator call and the timer (same point as p600/p610_stack::begin;
     // nothing enters the window).
     let p615_pre = p615_stack::begin(arm);
+    // P619: process-wide decommit/hit/conflict baselines BEFORE the first
+    // allocator call and the timer (same point as p613_stack::begin; nothing
+    // enters the window).
+    let p619_pre = p619_stack::begin(arm);
     let t = Instant::now();
     let idle_wall_ns = workloads::run_workload(
         &a,
@@ -334,6 +343,10 @@ pub(super) fn run_main() {
     // mechanism counters, strictly AFTER the timer stopped (empty suffix on
     // every non-P615 row).
     let p615_json = p615_stack::finish(&a[1], arm, p615_pre);
+    // P619: fail-closed R26-4 requested/resolved decommit-flag readback +
+    // R30-8 activation deltas, strictly AFTER the timer stopped (empty suffix
+    // on every non-P619 row, so other arms' records stay byte-identical).
+    let p619_json = p619_stack::finish(&a[1], arm, p619_pre);
     let p429 = p429_diag::finish(&a[1], arm, p429_pre, run.take_p429());
     // Task #389: window-end phase boundary only when active — real getrusage immediately after timer stop, so it never enters ns_per_op.
     // Closes the terminal `window_end` interval for every active scenario (baseline→…→last free→window_end).
@@ -778,6 +791,7 @@ pub(super) fn run_main() {
     let os = format!("{os}{p610_json}");
     let os = format!("{os}{p613_json}");
     let os = format!("{os}{p615_json}");
+    let os = format!("{os}{p619_json}");
     let os = format!("{os}{}", p429.suffix());
     #[cfg(all(
         feature = "internals",
