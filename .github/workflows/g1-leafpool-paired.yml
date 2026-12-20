@@ -1,80 +1,182 @@
-name: g1-leafpool-paired
-
-# Sidecar leaf chunks on a hosted Linux runner (#238, source A): the class-code tables of the G1 growth scenarios were
-# taken from glibc malloc in 4 KiB chunks and first touched at 4 KiB (docs/perf/P237_G1_LINUX_ATTRIBUTION.md section
-# 3.1). Leaf chunks with index `POOL_FROM_CHUNK` or higher now come from a process-wide pool of 2 MiB slabs advised
-# MADV_HUGEPAGE. This workflow builds the judge once per value of that constant (rewritten in the runner's working
-# copy only): `b` = usize::MAX (pool off), `p16` and `p4` (the shipped value). Arms `b`, `p16`, `p4`, `ctl` (the `b`
-# binary again: the noise floor) and `mi` (mimalloc) run in a rotated order per scenario and repetition, one process per
-# run. Manual only (`workflow_dispatch`); no source change is committed; the raw JSON lines are uploaded. The measured
-# run of docs/perf/P253_G1_LEAFPOOL_LINUX.md used this file's steps from the branch that introduced the pool.
+# DOCS-TREE ONLY; manual-only disposable slot. An owner must copy this exact
+# file to a disposable workflow path on a one-shot branch and dispatch it
+# manually. Never merge the workflow copy or branch. No pull_request or push
+# trigger is defined; this file is not wired into `.github/` and stays in the
+# docs tree only.
+#
+# P615 (task #525, parent card 162; design
+# docs/perf/P615_LARGE_DENSE_FAULT_PATH_SLOT_DESIGN.md) - ONE slot
+# re-using the P607 slot machinery (one job and one host per scenario:
+# large_dense primary; large, wild, phase guards; fail-fast false; never
+# pooled across hosts) with the P610 first-dispatch collection fixes:
+# every launch writes a raw .stdout file holding the judge's `RESULT
+# key=value` diagnostics (zero or more lines) followed by EXACTLY ONE
+# final JSON record, parsed fail-closed by p615_slot_tools.py collect
+# (parse_raw imported from the frozen docs/perf/p610/p610_slot_tools.py);
+# order.txt carries the ABBA BLOCK arm order per launch (series, rep,
+# BLOCK-LOCAL position, label), never a running counter.
+#
+# Arms in exact preregistered order (design SS2):
+#   sefer, sefer_control, p606_u256k (the comparison base, re-run in-slot),
+#   p615_a (u256k + prefault_fresh_large(true), Handle A / CAND-1),
+#   p615_b (u256k + prefer_used_large_prefix(true), Handle B / CAND-2),
+#   p615_ab (u256k + both), mi.
+# Rounds (design SS2): n=20 paired clean reps (the ONLY time evidence)
+# + n=15 diagnostic repeats (P614 raised P607's 5; coarse [min..max] with
+# real spread). ABBA cyclic order per rep (the frozen P601 order_for over
+# the 7-arm list); `sefer_control` launches the `sefer` arm under its
+# control label (the P607 control-anchor idiom).
+#
+# Builds (design SS1(a)): the EXACT P607 feature pair -
+#   clean: production internals large-dense-levers
+#   diag:  production internals bench-internals alloc-decommit
+#          large-dense-levers
+# The clean build carries the R26-4 config half of the `p615_stack` oracle
+# (requested/publication/resolved + conflicts==0); the diag build adds the
+# P481 activation counters (R30-8) - gated in `large_dense` ONLY
+# (Handle A: prefault_attempts > 0; Handle B: prefix_cache_hits > 0;
+# guards record without gating, the P610 precedent). No Cargo.toml edit,
+# no new [[example]], no allocator code change, no default change.
+#
+# Frozen criteria (design SS3): SUBSTANTIAL on large_dense iff, versus the
+# in-slot p606_u256k, the paired 95% interval upper of the time ratio
+# <= 0.90, OR the memory reverse rule (median peak-RSS ratio <= 0.90 AND
+# median delta <= -32 MiB). Point estimate <= 0.90 with upper > 0.90 is
+# "indicative, below the preregistered bar" - no flag is ordered, the
+# result is reported as-is (re-dispatching the slot is forbidden). Parity
+# with mi (upper <= 1.10) is a SEPARATE reported column. Guards: guard
+# time-ratio upper > 1.10 vs u256k, or a guard memory breach vs mi
+# (ratio > 1.10 AND delta > 64 MiB), puts the lever under a flag; defaults
+# never change. Control anchor sefer_control in [0.98, 1.02] - up to two
+# re-dispatches of THIS SAME slot definition, then UNKNOWN (P607 SS8(a)).
+# Outcome letters A/B/C/D per design SS3; fault/p481 counters are
+# MECHANISM evidence, never time evidence.
+#
+# SS8(a) control procedure: if a scenario's sefer_control CI falls outside
+# [0.98, 1.02], re-dispatch THIS SAME slot definition up to two additional
+# repeats (same commit, same arm list) before any verdict is written; if
+# the control still fails, report UNKNOWN and let the memory rule decide.
+name: p615-large-dense-fault-path-slot-manual
 
 on:
   workflow_dispatch:
-
-permissions:
-  contents: read
+    inputs:
+      runner:
+        description: One Linux host per scenario job
+        required: true
+        type: string
+      seed:
+        description: Base seed; repeat r uses BASE_SEED+r
+        required: true
+        type: string
 
 jobs:
-  sweep:
-    name: G1 leaf pool, paired rotation (Linux)
-    runs-on: ubuntu-latest
-    timeout-minutes: 90
+  p615-slot:
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 600
+    strategy:
+      fail-fast: false
+      matrix:
+        scenario: [large_dense, large, wild, phase]
+    env:
+      OUT: ${{ github.workspace }}/p615_out_${{ matrix.scenario }}
+      BASE_SEED: ${{ inputs.seed }}
+      SCENARIO: ${{ matrix.scenario }}
     steps:
-      - uses: actions/checkout@v5
-      - uses: dtolnay/rust-toolchain@stable
-      - name: Record the machine
+      - uses: actions/checkout@v4
+      - name: Source identity and host
         run: |
-          uname -a
-          nproc
-          grep -m1 'model name' /proc/cpuinfo
-          grep -E 'MemTotal|MemAvailable' /proc/meminfo
-          cat /sys/kernel/mm/transparent_hugepage/enabled || true
-          cat /sys/kernel/mm/transparent_hugepage/defrag || true
-          git rev-parse HEAD
-      - name: Build one binary per pool threshold
+          set -eu
+          mkdir -p "$OUT"
+          { echo "slot_commit=$(git rev-parse HEAD)"; echo "tree=$(git rev-parse HEAD^{tree})"; echo "cargo_lock_sha256=$(sha256sum Cargo.lock | cut -d' ' -f1)"; } > "$OUT/source_identity.txt"
+          # Host identification without fragile awk constructions: grep/sed only.
+          cpu=$(grep -m1 -E 'model name|Hardware' /proc/cpuinfo | sed 's/^[^:]*: *//')
+          printf 'host=%s; cpu=%s; kernel=%s; rustc=%s; cargo=%s\n' "$(hostname)" "$cpu" "$(uname -sr)" "$(rustc --version)" "$(cargo --version)" > "$OUT/host.txt"
+          cat /sys/kernel/mm/transparent_hugepage/enabled > "$OUT/thp.txt"
+      - name: Emit ABBA journals
         run: |
-          mkdir -p target/g1-leafpool-paired/bin
-          C=crates/core/sefer-segment/src/segment/remote_bitmap/sidecar_bitmap/leaf_classes.rs
-          grep -n 'POOL_FROM_CHUNK: usize = 4; // SWEEP' "$C"
-          for spec in "b:usize::MAX" "p16:16" "p4:4"; do
-            label=${spec%%:*}; val=${spec#*:}
-            sed -i "s/POOL_FROM_CHUNK: usize = [A-Za-z0-9:_]*; \/\/ SWEEP/POOL_FROM_CHUNK: usize = $val; \/\/ SWEEP/" "$C"
-            grep -n '// SWEEP' "$C" | tee "target/g1-leafpool-paired/value-$label.txt"
-            grep -q "POOL_FROM_CHUNK: usize = $val; // SWEEP" "$C"
-            cargo build --release --example g1_wild_judge --features production
-            cp target/release/examples/g1_wild_judge "target/g1-leafpool-paired/bin/v$label"
-          done
-          git status --short
-          sha256sum target/g1-leafpool-paired/bin/* | tee target/g1-leafpool-paired/bin.sha256
-      - name: Paired rotation
+          set -eu
+          python3 -B -I docs/perf/p615/p615_slot_tools.py journal --out "$OUT" --arms "sefer,sefer_control,p606_u256k,p615_a,p615_b,p615_ab,mi" --clean-reps 20 --diag-reps 15
+      - name: Clean build
         run: |
-          out=target/g1-leafpool-paired/raw.jsonl
-          B=target/g1-leafpool-paired/bin
-          scs=(grow64 grow1k growmix regrow wild phase)
-          labels=(b p16 p4 ctl mi)
-          for rep in 1 2 3 4 5 6 7 8 9; do
-            for si in 0 1 2 3 4 5; do
-              sc=${scs[$si]}
-              for k in 0 1 2 3 4; do
-                label=${labels[$(( (rep + si + k) % 5 ))]}
-                case "$label" in
-                  b|p16|p4) cmd="$B/v$label $sc sefer 1 1" ;;
-                  ctl) cmd="$B/vb $sc sefer 1 1" ;;
-                  mi) cmd="$B/vb $sc mi 1 1" ;;
-                esac
-                $cmd | sed "s/^{/{\"rep\":$rep,\"label\":\"$label\",/" >> "$out"
-              done
+          set -eu
+          # Clean and diagnostic builds live in SEPARATE CARGO_TARGET_DIRs
+          # outside the artifact OUT directory (P601 machinery).
+          echo 'CARGO_TARGET_DIR=$RUNNER_TEMP/p615-target-clean' >> "$OUT/commands.txt"
+          echo 'cargo build --release --example g1_wild_judge --features "production internals large-dense-levers"' >> "$OUT/commands.txt"
+          export CARGO_TARGET_DIR="$RUNNER_TEMP/p615-target-clean"
+          cargo build --release --example g1_wild_judge --features "production internals large-dense-levers"
+          cp "$CARGO_TARGET_DIR/release/examples/g1_wild_judge" "$OUT/vj-clean"
+          sha256sum "$OUT/vj-clean" > "$OUT/vj-clean.sha256"
+      - name: Diag build
+        run: |
+          set -eu
+          echo 'CARGO_TARGET_DIR=$RUNNER_TEMP/p615-target-diag' >> "$OUT/commands.txt"
+          echo 'cargo build --release --example g1_wild_judge --features "production internals bench-internals alloc-decommit large-dense-levers"' >> "$OUT/commands.txt"
+          export CARGO_TARGET_DIR="$RUNNER_TEMP/p615-target-diag"
+          cargo build --release --example g1_wild_judge --features "production internals bench-internals alloc-decommit large-dense-levers"
+          cp "$CARGO_TARGET_DIR/release/examples/g1_wild_judge" "$OUT/vj-diag"
+          sha256sum "$OUT/vj-diag" > "$OUT/vj-diag.sha256"
+      - name: Clean launches
+        run: |
+          set -eu
+          : > "$OUT/order.txt"
+          rep=0
+          while read -r jrep labels; do
+            rep=$((rep + 1)); [ "$jrep" = "$rep" ] || exit 1
+            pos=0
+            for lab in $labels; do
+              pos=$((pos + 1))
+              case "$lab" in sefer_control) arm=sefer ;; *) arm="$lab" ;; esac
+              seed=$((BASE_SEED + rep))
+              printf 'clean\t%s\t%s\t%s\n' "$rep" "$pos" "$lab" >> "$OUT/order.txt"
+              echo "env -u WJ_SPLIT -u WJ_PROF WJ_P615_LABEL=\"$lab\" \"$OUT/vj-clean\" \"$SCENARIO\" \"$arm\" \"$seed\" 1 > \"$OUT/clean_${SCENARIO}_${lab}_rep${rep}.stdout\" 2> \"$OUT/clean_${SCENARIO}_${lab}_rep${rep}.stderr\"" >> "$OUT/commands.txt"
+              if env -u WJ_SPLIT -u WJ_PROF WJ_P615_LABEL="$lab" "$OUT/vj-clean" "$SCENARIO" "$arm" "$seed" 1 > "$OUT/clean_${SCENARIO}_${lab}_rep${rep}.stdout" 2> "$OUT/clean_${SCENARIO}_${lab}_rep${rep}.stderr"; then rc=0; else rc=$?; fi
+              echo "$rc" > "$OUT/clean_${SCENARIO}_${lab}_rep${rep}.status"
             done
-            echo "repetition $rep done: $(wc -l < "$out") lines"
-          done
-      - name: Upload the raw evidence
+          done < "$OUT/clean_order.txt"
+      - name: Diag launches
+        run: |
+          set -eu
+          rep=0
+          while read -r jrep labels; do
+            rep=$((rep + 1)); [ "$jrep" = "$rep" ] || exit 1
+            pos=0
+            for lab in $labels; do
+              pos=$((pos + 1))
+              case "$lab" in sefer_control) arm=sefer ;; *) arm="$lab" ;; esac
+              seed=$((BASE_SEED + rep))
+              printf 'diag\t%s\t%s\t%s\n' "$rep" "$pos" "$lab" >> "$OUT/order.txt"
+              echo "env -u WJ_SPLIT -u WJ_PROF WJ_P615_LABEL=\"$lab\" \"$OUT/vj-diag\" \"$SCENARIO\" \"$arm\" \"$seed\" 1 > \"$OUT/diag_${SCENARIO}_${lab}_rep${rep}.stdout\" 2> \"$OUT/diag_${SCENARIO}_${lab}_rep${rep}.stderr\"" >> "$OUT/commands.txt"
+              if env -u WJ_SPLIT -u WJ_PROF WJ_P615_LABEL="$lab" "$OUT/vj-diag" "$SCENARIO" "$arm" "$seed" 1 > "$OUT/diag_${SCENARIO}_${lab}_rep${rep}.stdout" 2> "$OUT/diag_${SCENARIO}_${lab}_rep${rep}.stderr"; then rc=0; else rc=$?; fi
+              echo "$rc" > "$OUT/diag_${SCENARIO}_${lab}_rep${rep}.status"
+            done
+          done < "$OUT/diag_order.txt"
+      - name: Normalize collect
+        run: |
+          set -eu
+          # Fail-closed P610 raw-file contract: zero or more `RESULT
+          # key=value` preamble lines, then EXACTLY ONE final JSON line;
+          # order.txt must carry the series/rep/block-local-position/label
+          # block journal exactly.
+          python3 -B -I docs/perf/p615/p615_slot_tools.py collect "$SCENARIO" "$OUT"
+      - name: Reducer selftest
+        run: |
+          set -eu
+          python3 -B -I docs/perf/p615/p615_slot_tools.py --selftest > "$OUT/selftest.txt" 2>&1
+      - name: Reduce clean-only timing
+        run: |
+          set -eu
+          python3 -B -I docs/perf/p615/p615_slot_tools.py reduce --clean "$OUT/clean.jsonl" --diag "$OUT/diag.jsonl" --scenario "$SCENARIO" --host-file "$OUT/host.txt" > "$OUT/reducer.txt" 2>&1
+      - name: Collect manifest
+        run: |
+          set -eu
+          # Written AFTER reducer.txt/selftest.txt exist; per-file bytes +
+          # sha256 for the parent task's fail-closed results digest.
+          python3 -B -I docs/perf/p615/p615_slot_tools.py manifest "$OUT" >> "$OUT/commands_manifest.txt"
+      - uses: actions/upload-artifact@v4
         if: always()
-        uses: actions/upload-artifact@v6
         with:
-          name: g1-leafpool-paired-${{ github.run_id }}
-          path: |
-            target/g1-leafpool-paired/raw.jsonl
-            target/g1-leafpool-paired/value-*.txt
-            target/g1-leafpool-paired/bin.sha256
+          name: p615-slot-${{ matrix.scenario }}
+          path: ${{ github.workspace }}/p615_out_${{ matrix.scenario }}
           retention-days: 30
