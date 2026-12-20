@@ -12,7 +12,8 @@
 //! Counterfactual: without the second differing publication both counters
 //! must stay at their baseline deltas of 0; a counting or absorption
 //! regression fails the assertions below.
-#![cfg(feature = "alloc-decommit")]
+//! Compiled only under `alloc-decommit` + `internals` (the file-level gate).
+#![cfg(all(feature = "alloc-decommit", feature = "internals"))]
 
 #[cfg(any(
     all(feature = "alloc-global", feature = "internals"),
