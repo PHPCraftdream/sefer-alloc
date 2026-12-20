@@ -22,7 +22,10 @@ New for P617 (design sections 1.5, 2.3, 3):
     fresh-advice attempts == 1 per chain: == 1 in Job W, == 512 in Job R;
     plain sefer arms recorded, not gated), O3 (derived path census:
     realloc_calls == 16 * repeat_chains, inplace +
-    move_dest_large_realloc_move == 5 * repeat_chains, move identity), O4
+    move_dest_large_realloc_move == 5 * repeat_chains, move identity; judge
+    reads the realloc counters immediately after the timed region and the post
+    proc_stats snapshot after them, so the window census is the workload only
+    (the +4/window contamination of run 50677777549 is rejected)), O4
     (v2 field oracles: window, exact faults/CPU fields, same-rep
     seed/ops/checksum pairing across all 5 arms);
   - paired kernel-time share of the `sefer_hpbmin1 - mi` residual:
@@ -1595,6 +1598,13 @@ def selftest():
         b = next(x for x in records if x["arm"] == "mi")
         a["arm"], b["arm"] = b["arm"], a["arm"]
 
+    def _run1_plus4(records):
+        c = next(x for x in records if x["arm"] == "sefer")["realloc_counters"]
+        c["realloc_calls"] += 4
+        c["realloc_move_dest_small"] += 4
+        c["realloc_move_origin_realloc_move"] += 4
+        c["realloc_move_bytes"] += 960
+
     def pos_negative_validations():
         cases = [
             ("o1_conflict", SCENARIO_W, lambda r: r[0]["config"].__setitem__("config_conflicts_delta", 1)),
@@ -1605,6 +1615,7 @@ def selftest():
             ("o3_calls", SCENARIO_W, lambda r: next(x for x in r if x["arm"] == "sefer")["realloc_counters"].__setitem__("realloc_calls", 17)),
             ("o3_large", SCENARIO_W, lambda r: next(x for x in r if x["arm"] == "sefer")["realloc_counters"].__setitem__("realloc_inplace", 9)),
             ("o3_move_identity", SCENARIO_W, lambda r: next(x for x in r if x["arm"] == "sefer")["realloc_counters"].__setitem__("realloc_move_dest_small", 12)),
+            ("o3_run1_plus4", SCENARIO_W, _run1_plus4),
             ("o4_window_mode", SCENARIO_W, lambda r: r[0]["window"].__setitem__("mode", "repeated_chain")),
             ("o4_window_ops", SCENARIO_R, lambda r: r[0]["window"].__setitem__("ops", 18)),
             ("o4_budget_W_wrong", SCENARIO_W, lambda r: next(x for x in r if x["arm"] == "sefer")["window"].__setitem__("cache_budget_bytes", 4194304)),

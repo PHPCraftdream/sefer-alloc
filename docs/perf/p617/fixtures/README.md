@@ -29,6 +29,12 @@ checked separately in `--selftest`.
 | `invalid_v1_schema` | one record carries the p609 v1 schema | `validate` rejects |
 | `invalid_fault_decrease` | one record carries a negative exact fault delta | `validate` rejects |
 
+`--selftest` also asserts in-memory negatives (absent from FIXTURE_CASES,
+no committed directory), including `o3_run1_plus4`: run-1 contamination
+signature (+4 `realloc_calls` / +4 `move_dest_small` / +4
+`origin_realloc_move` / +960 `move_bytes` on the sefer record) → O3 census
+rejection.
+
 `--selftest` regenerates every case into a temporary directory and requires
 BYTE equality with these committed files (drift guard; nothing rewrites
 itself). Never point `gen-fixtures` at a real results directory.

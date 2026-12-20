@@ -17,8 +17,10 @@
 //!   untimed warm-up before);
 //! - a `proc_stats` bracket read strictly outside the timed region: one
 //!   discarded warm read after `workload::warmup`, the baseline read before
-//!   the timer, and the post read immediately after the timer returns and
-//!   before the existing realloc-counter / advice / anon reads;
+//!   the timer, and the post read AFTER the realloc-counter read: the
+//!   counter window must contain only the workload, and `parse_stat`'s
+//!   `Vec<&str>` growth once contaminated it by exactly +4
+//!   `realloc_calls` (run 50677777549, oracle O3 fail-closed);
 //! - `window.cache_budget_bytes` stamped from
 //!   `LargeCacheConfig::resolved_budget_bytes()`;
 //! - O2 activation oracle in the judge: both knob arms (`sefer_rmmin1`,
@@ -309,10 +311,12 @@ pub fn run_main(
         (timed.ops, timed.wall_ns, timed.checksum)
     };
 
-    // Post-timer split read FIRST, then the existing counter/advice/memory
-    // reads -- all outside the timed region.
-    let stats_post = proc_stats::sample().unwrap_or_else(|err| die(&err));
+    // Counter window FIRST (it must contain only the workload), then the
+    // post proc_stats snapshot: `parse_stat`'s `Vec<&str>` growth adds 4
+    // realloc-move legs (960 bytes) if read inside the window (run
+    // 50677777549, O3 fail-closed). Then advice/memory reads.
     let counters_post = SeferAlloc::dbg_realloc_counters();
+    let stats_post = proc_stats::sample().unwrap_or_else(|err| die(&err));
     let advice_post = ThpRuntime::dbg_fresh_advice_telemetry();
     let mem = proc_memstat::snapshot();
 
