@@ -1,0 +1,22 @@
+RESULT run_seg_reserved_delta=291
+RESULT run_seg_released_delta=0
+RESULT sefer_large_cache_used_delta=0
+RESULT p381_large_cache_hits_delta=0
+RESULT small_payload_decommit_wrapper_attempts_delta=0
+RESULT thp_advised_bytes_delta=12345
+RESULT elapsed_ns=204602361
+RESULT pool_req=1024
+RESULT pool_res=0
+RESULT p222_reuse_delta=0
+RESULT p222_pool_req=4
+RESULT p222_pool_res=4
+RESULT p222_adaptive_ceiling_req=32
+RESULT p222_adaptive_ceiling_resolved=32
+RESULT p222_pool_after_partial_shrink=0
+RESULT p222_post_shrink_rss_kib=0
+RESULT seg_reserved=291
+RESULT seg_released=0
+RESULT user_ms=140
+RESULT kernel_ms=60
+RESULT faults=9532
+{"scenario":"large_dense","arm":"p615_a","seed":1,"scale":1,"ops":1000,"checksum":"ck1","ns_per_op":1101.0,"peak_rss":200000001,"thp_advised_bytes_delta":12345,"p381_large_cache_hits_delta":0,"sefer_large_cache_used_post":null,"p615_stack":{"arm":"p615_a","requested":{"prefault_fresh_large":true,"prefer_used_large_prefix":false},"publication":{"prefault_fresh_large":true,"prefer_used_large_prefix":false},"resolved":{"prefault_fresh_large":true,"prefer_used_large_prefix":false},"config_conflicts_delta":0,"counters":{"prefault_attempts":3180,"prefault_activations":3180,"prefault_refusals":0,"prefix_cache_hits":0,"prefix_tie_deviations":0}},"p429_activation":{"applicable":true,"requested":{"prefault_fresh_large":true,"prefer_used_large_prefix":false},"publication":{"prefault_fresh_large":true,"prefer_used_large_prefix":false},"resolved":{"prefault_fresh_large":true,"prefer_used_large_prefix":false},"independent_p381_large_cache_hits_delta":0,"config_conflicts_delta":0,"counters":{"prefault_eligible_calls":3180,"prefault_kernel_accepted":3180,"prefault_refusals":0,"prefix_hits":0,"prefix_deviations":0},"supported_kernel":true},"p429_windows":{"alloc":{"ns":100,"count":10,"bytes":4096},"write":{"ns":200,"count":5,"bytes":5},"free":{"ns":50,"count":10,"bytes":4096}}}

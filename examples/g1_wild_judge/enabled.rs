@@ -135,6 +135,10 @@ mod p601_stack;
 /// dispatch (see p610_stack.rs).
 #[path = "p610_stack.rs"]
 mod p610_stack;
+/// P615 fault-path arms (`p615_a` / `p615_b` / `p615_ab`) — configs, R26-4/
+/// R30-8 oracles, dispatch (see p615_stack.rs).
+#[path = "p615_stack.rs"]
+mod p615_stack;
 
 #[path = "arm.rs"]
 mod arm;
@@ -271,6 +275,10 @@ pub(super) fn run_main() {
     // P610: process-wide counter baselines BEFORE the first allocator call and
     // the timer (same point as p600_stack::begin; nothing enters the window).
     let p610_pre = p610_stack::begin(arm);
+    // P615: registry-conflict (+ diag P481) baselines BEFORE the first
+    // allocator call and the timer (same point as p600/p610_stack::begin;
+    // nothing enters the window).
+    let p615_pre = p615_stack::begin(arm);
     let t = Instant::now();
     let idle_wall_ns = workloads::run_workload(
         &a,
@@ -309,6 +317,10 @@ pub(super) fn run_main() {
     // P610: fail-closed requested/resolved readback + mechanism counters,
     // strictly AFTER the timer stopped (empty suffix on every non-P610 row).
     let p610_json = p610_stack::finish(&a[1], arm, p610_pre);
+    // P615: fail-closed requested/publication/resolved readback + (diag)
+    // mechanism counters, strictly AFTER the timer stopped (empty suffix on
+    // every non-P615 row).
+    let p615_json = p615_stack::finish(&a[1], arm, p615_pre);
     let p429 = p429_diag::finish(&a[1], arm, p429_pre, run.take_p429());
     // Task #389: window-end phase boundary only when active — real getrusage immediately after timer stop, so it never enters ns_per_op.
     // Closes the terminal `window_end` interval for every active scenario (baseline→…→last free→window_end).
@@ -751,6 +763,7 @@ pub(super) fn run_main() {
     // every non-P429 row, so those records keep byte-identical JSON).
     let os = format!("{os}{p600_json}");
     let os = format!("{os}{p610_json}");
+    let os = format!("{os}{p615_json}");
     let os = format!("{os}{}", p429.suffix());
     #[cfg(all(
         feature = "internals",
