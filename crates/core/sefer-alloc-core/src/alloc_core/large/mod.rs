@@ -43,6 +43,9 @@ pub(crate) mod large_cache_adaptive;
 /// `OncePtrCell` needed).
 #[cfg(feature = "large-cache-extended")]
 pub(crate) mod large_cache_extended;
+#[cfg(feature = "alloc-xthread")]
+#[path = "../alloc_core/lifecycle_parts/reclaim_large.rs"]
+mod reclaim_large;
 #[path = "../config/reservation_hooks.rs"]
 pub mod reservation_state;
 // `reservation_state` takes its atomics from here (a loom model binds loom ones).

@@ -68,6 +68,13 @@ pub mod counters;
 ))]
 #[path = "lifecycle_parts/idle_release_counters.rs"]
 mod idle_release_counters;
+
+/// P619 structure-limit fix (pure move of the B4 block out of
+/// `counters.rs`): the parent directory is at the 7-entry cap, so these
+/// statics live under `lifecycle_parts/` and are re-exported through
+/// `counters` at the pre-split path.
+#[path = "lifecycle_parts/b4_counters.rs"]
+mod b4_counters;
 #[cfg(feature = "alloc-global")]
 #[doc(hidden)]
 pub use counters::LARGE_REMOTE_RETIREMENTS;
@@ -136,6 +143,8 @@ pub(crate) use mem::advise_fresh_large;
 // Task #427 (P481, Handle A, correction): the prefault seam lives in its own
 // module under `mem::large_control` and is called from the fresh-reservation
 // path AFTER `advise_fresh_large(...)`, while the `Segment` is alive.
+#[cfg(feature = "alloc-decommit")]
+pub(crate) use mem::decommit_cached_large_payload;
 #[cfg(all(feature = "alloc-decommit", not(feature = "numa-aware")))]
 pub(crate) use mem::observe_large_control;
 #[cfg(all(

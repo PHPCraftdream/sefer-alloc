@@ -26,6 +26,10 @@ pub(crate) static DBG_INJECT_BIASED_RESERVE_FAIL: AtomicBool = AtomicBool::new(f
 #[cfg(feature = "internals")]
 pub(crate) static DBG_INJECT_LARGE_REGISTER_FAIL: AtomicBool = AtomicBool::new(false);
 
+// P619 test hook: forces a cache-hit payload recommit to report refusal.
+#[cfg(all(feature = "internals", feature = "alloc-decommit"))]
+pub(crate) static DBG_INJECT_LARGE_RECOMMIT_FAIL: AtomicBool = AtomicBool::new(false);
+
 impl AllocCore {
     /// `#[doc(hidden)]` test hook (R6-CR-3) — not public API. Forces
     /// `alloc_large` to return null while set. A test MUST clear it (Drop guard).
@@ -49,6 +53,15 @@ impl AllocCore {
     #[doc(hidden)]
     pub fn dbg_set_inject_large_register_fail(on: bool) {
         DBG_INJECT_LARGE_REGISTER_FAIL.store(on, Ordering::Relaxed);
+    }
+
+    /// `#[doc(hidden)]` test hook (P619) — not public API. Forces a cache-hit
+    /// payload recommit to report refusal while set, so the refused-recommit
+    /// fallback arm is executable in a test.
+    #[cfg(all(feature = "internals", feature = "alloc-decommit"))]
+    #[doc(hidden)]
+    pub fn dbg_set_inject_large_recommit_fail(on: bool) {
+        DBG_INJECT_LARGE_RECOMMIT_FAIL.store(on, Ordering::Relaxed);
     }
 
     /// `#[doc(hidden)]` test forwarder (R6-CR-4) — not public API. Reaches

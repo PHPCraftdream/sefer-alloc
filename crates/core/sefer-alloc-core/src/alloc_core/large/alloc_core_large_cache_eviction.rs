@@ -262,6 +262,7 @@ impl AllocCore {
             adaptive: self.decay_config.adaptive,
             #[cfg(feature = "large-cache-adaptive")]
             adaptive_budget: self.decay_config.adaptive_budget,
+            decommit_cached_payload: self.decay_config.decommit_cached_payload,
         };
         // Clear the tick timer: the first eligible nonzero-interval check
         // primes it without decay; a zero interval primes and decays.
@@ -304,6 +305,31 @@ impl AllocCore {
             self.decay_config.decay_interval.as_millis() as u64,
             self.decay_config.headroom_bytes,
         )
+    }
+
+    /// TEST-ONLY (P619): this heap's resolved `decommit_cached_payload` flag.
+    #[cfg(feature = "internals")]
+    #[doc(hidden)]
+    #[cfg(feature = "alloc-decommit")]
+    #[must_use]
+    pub fn dbg_decommit_cached_payload(&self) -> bool {
+        self.decay_config.decommit_cached_payload
+    }
+
+    /// TEST-ONLY (P619): process-wide count of Large payload decommit wrapper
+    /// calls at the Large-cache deposit sites, immediately before
+    /// `os::decommit_pages`; not a confirmed syscall count. Returns 0 unless
+    /// `bench-internals` is on.
+    #[cfg(all(
+        feature = "internals",
+        feature = "bench-internals",
+        feature = "alloc-decommit"
+    ))]
+    #[doc(hidden)]
+    #[must_use]
+    pub fn dbg_large_payload_decommit_count() -> u64 {
+        crate::alloc_core::alloc_core::counters::LARGE_PAYLOAD_DECOMMITS
+            .load(core::sync::atomic::Ordering::Relaxed)
     }
 
     // ── end Phase 2 ──────────────────────────────────────────────────────────
