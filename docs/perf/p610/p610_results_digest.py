@@ -20,10 +20,13 @@ Modes:
               docs/perf/P610_MEMORY_RETURN_KNOBS_VS_SYSTEM_RESULTS_summary.csv.
   --check     verify the archive end-to-end (sha256 of the archive and of
               every member against the manifest, forbidden members absent,
-              no CR bytes) AND verify that every GENERATED block embedded
-              in docs/perf/P610_MEMORY_RETURN_KNOBS_VS_SYSTEM_RESULTS.md
-              byte-matches this digest's regeneration AND that the summary
-              CSV on disk byte-matches regeneration. No files are written.
+              no CR bytes) AND require the GENERATED block set embedded in
+              docs/perf/P610_MEMORY_RETURN_KNOBS_VS_SYSTEM_RESULTS.md to be
+              exactly this digest's regeneration (missing, changed, stale or
+              extra blocks rejected, every block byte-matched), compare the
+              summary CSV on disk byte-for-byte with an in-memory
+              regeneration, and reject CR bytes in report, summary CSV,
+              README and manifest. Nothing is written.
   --pack SRC  assemble docs/perf/p610/results/ from a directory SRC holding
               the unpacked CI artifact of run 50579209460: a deterministic
               tar.gz (sorted names, uid/gid 0, mtime 0, gzip mtime 0) with
@@ -32,27 +35,17 @@ Modes:
   --selftest  self-contained synthetic controls through the SAME pipeline,
               writing ONLY inside a temp dir; the real results/ directory
               is never touched (P606 lesson). Threshold boundaries are
-              reached from both sides and mutated rendered cells are
-              rejected.
+              reached from both sides; mutated rendered cells, stale CSV,
+              extra GENERATED blocks and CR bytes are rejected.
 
 Fail-closed: any mismatch aborts nonzero. Nothing here fabricates a value.
 """
-
-import argparse
-import csv
-import gzip
-import hashlib
-import importlib.util
-import io
-import json
-import pathlib
-import re
-import statistics
-import sys
-import tarfile
-import tempfile
-
+import argparse, csv, gzip, hashlib, importlib.util, io, json, pathlib, re, statistics, sys, tarfile, tempfile
 HERE = pathlib.Path(__file__).resolve().parent
+_spec = importlib.util.spec_from_file_location("digest_hygiene", HERE.parent / "digest_hygiene.py")
+HYGIENE = importlib.util.module_from_spec(_spec)
+sys.modules["digest_hygiene"] = HYGIENE
+_spec.loader.exec_module(HYGIENE)
 RESULTS = HERE / "results"
 ARCHIVE_NAME = "p610-50579209460.tar.gz"
 ARCHIVE = RESULTS / ARCHIVE_NAME
@@ -80,77 +73,27 @@ N_ROUNDS = 7
 MIB = 1024 * 1024
 TIME_GUARD_UPPER = 1.10                 # design SS4.4 time guard (INFORMATIVE)
 BLOCK_TAG = "P610"
-
-
 class Fail(Exception):
     pass
-
-
 def fail(msg):
     raise Fail(msg)
 
-
 # --- frozen tool import (by path: under `python -I` the script directory is
 # NOT on sys.path; the same pattern the frozen tool itself uses for --emul) ---
-def load_slot_tools():
-    path = HERE / "p610_slot_tools.py"
-    spec = importlib.util.spec_from_file_location("p610_slot_tools", path)
-    mod = importlib.util.module_from_spec(spec)
-    sys.modules.setdefault("p610_slot_tools", mod)
-    spec.loader.exec_module(mod)
-    return mod
-
-
-SLOT = load_slot_tools()
-
+SLOT = HYGIENE.load_module("p610_slot_tools", HERE / "p610_slot_tools.py")  # frozen tool import under `python -I`
 
 # --- hashing helpers ----------------------------------------------------------
-def sha256_file(path):
-    h = hashlib.sha256()
-    with open(path, "rb") as fh:
-        for chunk in iter(lambda: fh.read(1 << 20), b""):
-            h.update(chunk)
-    return h.hexdigest()
-
-
-def sha256_bytes(data):
-    return hashlib.sha256(data).hexdigest()
-
-
-def gzip_bytes_deterministic(data):
-    buf = io.BytesIO()
-    with gzip.GzipFile(fileobj=buf, mode="wb", mtime=0) as gz:
-        gz.write(data)
-    return buf.getvalue()
-
-
-def tar_bytes_deterministic(member_data):
-    """member_data: list of (name, bytes), already sorted; uid/gid 0, mtime 0."""
-    buf = io.BytesIO()
-    with tarfile.open(fileobj=buf, mode="w", format=tarfile.PAX_FORMAT) as tf:
-        for name, data in member_data:
-            info = tarfile.TarInfo(name=name)
-            info.size = len(data)
-            info.mtime = 0
-            info.mode = 0o644
-            info.uid = 0
-            info.gid = 0
-            info.uname = ""
-            info.gname = ""
-            tf.addfile(info, io.BytesIO(data))
-    return buf.getvalue()
-
+sha256_file = HYGIENE.sha256_file
+sha256_bytes = HYGIENE.sha256_bytes
+gzip_bytes_deterministic = HYGIENE.gzip_bytes_deterministic
+tar_bytes_deterministic = HYGIENE.tar_bytes_deterministic
 
 # --- analysis of one extracted run directory ----------------------------------
 def _slot_text(d, name):
     """Read a text sidecar through the frozen CR/path guard."""
     return SLOT._read_text(d, name)
-
-
 def median(vals):
     return statistics.median(vals)
-
-
 def arm_block_median(rows, s, arm, comp, comparator=False):
     """14 arm records of comparator `comp`'s blocks; for the comparator side
     the frozen tool pairs the comp records of the ARM's own block (`_blk`),
@@ -164,8 +107,6 @@ def arm_block_median(rows, s, arm, comp, comparator=False):
     if len(vals) != 14:
         fail("block cardinality %s/%s/%s: %d != 14" % (s, arm, comp, len(vals)))
     return median(vals)
-
-
 def analyze_dir(d):
     """Run the FROZEN validate/reduce on one run directory, byte-check the
     slot render against the archived p610_reduced_summary.txt, derive all
@@ -181,7 +122,6 @@ def analyze_dir(d):
     if rendered != archived_summary:
         fail("slot render does not match the archived p610_reduced_summary.txt "
              "byte for byte (slot on the runner vs this recomputation)")
-
     # ---- dual-rule cells: every printed cell re-derived from the frozen tool
     cells = {}
     for s in SLOT.SCENARIOS:
@@ -213,14 +153,12 @@ def analyze_dir(d):
                     "flag_ratio": flag_r, "flag_delta": flag_d, "verdict": verdict,
                     "gm": t["gm"], "ci_low": t["ci_low"], "ci_high": t["ci_high"],
                 }
-
     # ---- outcome letters per lean arm (frozen tool, quoted) ----
     outcomes = {}
     for arm in SLOT.LEAN_ARMS:
         outcomes[arm] = dict(zip(
             ("letter", "closes", "mi_breached", "time_guard_fail"),
             SLOT.outcome(results, arm)))
-
     # ---- lean vs sefer peak-RSS difference (same comparator block, 14 vs 14) ----
     lean_vs_sefer = {}
     for s in SLOT.SCENARIOS:
@@ -232,7 +170,6 @@ def analyze_dir(d):
                 pct = diff / b * 100.0
                 lean_vs_sefer[(s, arm, comp)] = {
                     "lean": a, "sefer": b, "diff": diff, "pct": pct}
-
     # ---- mechanism counters (R30-8): lean arms via p610_stack (the oracle
     # source), sefer via the judge's same-named top-level window fields.
     # NOTE the two sources are different judge fields; the digest never
@@ -273,7 +210,6 @@ def analyze_dir(d):
                 "ceiling": sorted({r["p222_adaptive_ceiling_resolved"] for r in ar}),
             }
         mechanisms[(s, "sefer")] = sefer_m
-
     # ---- oracle counts from the records themselves ----
     sefer_family = [r for r in rows if r["arm"] in SLOT.SEFER_FAMILY]
     payload_ok = sum(1 for r in sefer_family
@@ -319,7 +255,6 @@ def analyze_dir(d):
     if mima != 'version = "0.1.52"':
         fail("unexpected mimalloc version: %r" % mima)
     binary_sha = _slot_text(d, "binary.sha256").split()[0]
-
     # per-scenario coverage vs sys / vs mi (design SS4.4 letters, descriptive)
     coverage = {}
     for arm in SLOT.LEAN_ARMS:
@@ -333,7 +268,6 @@ def analyze_dir(d):
             "time_guard_fail": [s for s in SLOT.BREACHING_SCENARIOS
                                 if cells[(s, arm, "mi")]["ci_high"] > TIME_GUARD_UPPER],
         }
-
     return {
         "dir": d, "ident": ident, "rows": rows, "results": results,
         "rendered": rendered, "cells": cells, "outcomes": outcomes,
@@ -379,14 +313,11 @@ def analyze_dir(d):
         },
     }
 
-
 # --- GENERATED rendering -------------------------------------------------------
 def generated_blocks(an):
     blocks = []
-
     def add(name, text):
         blocks.append((name, text.rstrip("\n")))
-
     lines = [
         "### P610 slot run identity (GENERATED; one CI job, one VM; never merged)", "",
         "- run id: %s (one job on %s; CI conclusion success; workflow_dispatch)" % (RUN_ID, RUNNER),
@@ -409,7 +340,6 @@ def generated_blocks(an):
             an["ident"]["features"], an["ident"]["cargo_production_line"]),
     ]
     add("identity", "\n".join(lines))
-
     lines = ["### Oracle rows (GENERATED; design SS4.3)", ""]
     for key, label in (
             ("features", "identity features (must be exactly `production internals bench-internals`; "
@@ -430,13 +360,11 @@ def generated_blocks(an):
     ):
         lines.append("- %s: %s" % (label, an["oracle"][key]))
     add("oracles", "\n".join(lines))
-
     lines = ["### Host facts (GENERATED; one runner VM)", ""]
     for key in ("host", "kernel", "cpu", "thp", "libc", "rustc", "cargo",
                 "mimalloc", "cargo_lock_sha256", "binary_sha256"):
         lines.append("- %s: %s" % (key, an["host"][key]))
     add("host", "\n".join(lines))
-
     lines = [
         "### Dual memory rule (GENERATED; design SS4.4: breach iff median peak-RSS ratio > %.2f "
         "AND median delta > %d MiB, applied to BOTH sys and mi; medians are per-ABBA-block, "
@@ -470,7 +398,6 @@ def generated_blocks(an):
                         ", ".join(cov["breach_sys"]) or "none",
                         ", ".join(cov["breach_mi"]) or "none"))
     add("outcome", "\n".join(lines))
-
     lines = [
         "### Time, INFORMATIONAL ONLY (GENERATED; slot estimator: GM of per-round "
         "block-mean ns_per_op ratios, 95%% Student-t interval, df = 6; the design itself "
@@ -486,7 +413,6 @@ def generated_blocks(an):
                 lines.append("| %s | %s vs %s | %.4f [%.4f, %.4f] |" % (
                     s, arm, comp, c["gm"], c["ci_low"], c["ci_high"]))
     add("time_info", "\n".join(lines))
-
     lines = [
         "### Peak-RSS difference of each lean arm against `sefer` (GENERATED; medians over "
         "the SAME comparator's ABBA blocks: 14 lean records vs 14 sefer records per "
@@ -504,7 +430,6 @@ def generated_blocks(an):
                     s, arm, comp, v["sefer"], v["lean"], v["diff"],
                     v["diff"] / MIB, v["pct"]))
     add("lean_vs_sefer", "\n".join(lines))
-
     # ---- GENERATED read of the same table: which cells leave a +/-0.05%%
     # band around sefer; every figure below is re-derived from the SAME
     # lean_vs_sefer cells, so a hand-typed prose number cannot drift.
@@ -543,7 +468,6 @@ def generated_blocks(an):
                       % (lo, hi, hi_cell[0], hi_cell[1]))
         lines.append("".join(parts_))
     add("lean_vs_sefer_read", "\n".join(lines))
-
     lines = [
         "### Mechanism table (GENERATED; R30-8 class: did the lean knob ACT -- resolved "
         "config + activation counters, medians over ALL %d records of the arm in the "
@@ -596,48 +520,48 @@ def generated_blocks(an):
     lines += sef_lines
     add("mechanisms", "\n".join(lines))
     return blocks
-
-
 def render_block(name, text):
-    return "<!-- GENERATED:%s:%s BEGIN -->\n%s\n<!-- GENERATED:%s:%s END -->" % (
-        BLOCK_TAG, name, text, BLOCK_TAG, name)
-
-
+    return HYGIENE.render_block(BLOCK_TAG, name, text)
+def summary_csv_bytes(an):
+    buf = io.StringIO(newline="")
+    w = csv.writer(buf, lineterminator="\n")
+    w.writerow([
+        "run_id", "slot_commit", "source_commit", "features", "cpu", "os",
+        "records", "rounds", "scenario", "arm", "comparator",
+        "arm_median_peak_rss_bytes", "comp_median_peak_rss_bytes",
+        "ratio", "delta_mib", "ratio_gt_1_10", "delta_gt_64mib",
+        "memory_verdict", "closes_sys", "outcome_letter",
+        "time_gm", "time_ci_low", "time_ci_high",
+        "lean_minus_sefer_bytes", "lean_minus_sefer_pct",
+    ])
+    letters = {arm: an["outcomes"][arm]["letter"] for arm in SLOT.LEAN_ARMS}
+    for s in SLOT.SCENARIOS:
+        for arm in SLOT.SCENARIO_ARMS:
+            for comp in SLOT.COMPS:
+                c = an["cells"][(s, arm, comp)]
+                closes = ("yes" if c["verdict"] == "no breach" and comp == "sys"
+                          and s in SLOT.BREACHING_SCENARIOS else
+                          ("n/a" if comp == "mi" or s not in SLOT.BREACHING_SCENARIOS
+                           else "no"))
+                v = an["lean_vs_sefer"].get((s, arm, comp))
+                diff = "" if v is None else "%+.0f" % v["diff"]
+                pct = "" if v is None else "%+.2f" % v["pct"]
+                w.writerow([
+                    RUN_ID, SLOT_COMMIT, SOURCE_COMMIT, an["ident"]["features"],
+                    an["host"]["cpu"], an["host"]["kernel"], len(an["rows"]), N_ROUNDS,
+                    s, arm, comp, "%.0f" % c["a"], "%.0f" % c["b"], "%.4f" % c["ratio"],
+                    "%+.1f" % c["delta_mib"], c["flag_ratio"], c["flag_delta"],
+                    c["verdict"], closes, letters.get(arm, ""),
+                    "%.4f" % c["gm"], "%.4f" % c["ci_low"], "%.4f" % c["ci_high"],
+                    diff, pct,
+                ])
+    return buf.getvalue().encode("utf-8")
 def write_summary_csv(an):
-    with open(SUMMARY_CSV, "w", newline="", encoding="utf-8") as fh:
-        w = csv.writer(fh, lineterminator="\n")
-        w.writerow([
-            "run_id", "slot_commit", "source_commit", "features", "cpu", "os",
-            "records", "rounds", "scenario", "arm", "comparator",
-            "arm_median_peak_rss_bytes", "comp_median_peak_rss_bytes",
-            "ratio", "delta_mib", "ratio_gt_1_10", "delta_gt_64mib",
-            "memory_verdict", "closes_sys", "outcome_letter",
-            "time_gm", "time_ci_low", "time_ci_high",
-            "lean_minus_sefer_bytes", "lean_minus_sefer_pct",
-        ])
-        letters = {arm: an["outcomes"][arm]["letter"] for arm in SLOT.LEAN_ARMS}
-        for s in SLOT.SCENARIOS:
-            for arm in SLOT.SCENARIO_ARMS:
-                for comp in SLOT.COMPS:
-                    c = an["cells"][(s, arm, comp)]
-                    closes = ("yes" if c["verdict"] == "no breach" and comp == "sys"
-                              and s in SLOT.BREACHING_SCENARIOS else
-                              ("n/a" if comp == "mi" or s not in SLOT.BREACHING_SCENARIOS
-                               else "no"))
-                    v = an["lean_vs_sefer"].get((s, arm, comp))
-                    diff = "" if v is None else "%+.0f" % v["diff"]
-                    pct = "" if v is None else "%+.2f" % v["pct"]
-                    w.writerow([
-                        RUN_ID, SLOT_COMMIT, SOURCE_COMMIT, an["ident"]["features"],
-                        an["host"]["cpu"], an["host"]["kernel"], len(an["rows"]), N_ROUNDS,
-                        s, arm, comp, "%.0f" % c["a"], "%.0f" % c["b"], "%.4f" % c["ratio"],
-                        "%+.1f" % c["delta_mib"], c["flag_ratio"], c["flag_delta"],
-                        c["verdict"], closes, letters.get(arm, ""),
-                        "%.4f" % c["gm"], "%.4f" % c["ci_low"], "%.4f" % c["ci_high"],
-                        diff, pct,
-                    ])
-    return SUMMARY_CSV.read_bytes()
-
+    data = summary_csv_bytes(an)
+    SUMMARY_CSV.write_bytes(data)
+    if b"\r" in data:
+        fail("CR byte in the written summary CSV")
+    return data
 
 # --- default mode ---------------------------------------------------------------
 def extract_archive():
@@ -657,8 +581,6 @@ def extract_archive():
                 fail("non-regular archive member: %s" % info.name)
         tf.extractall(tmp)
     return pathlib.Path(tmp), manifest
-
-
 def cmd_default():
     d, manifest = extract_archive()
     an = analyze_dir(d)
@@ -671,7 +593,6 @@ def cmd_default():
     print("# summary CSV written: %s" % SUMMARY_CSV.name)
     print("# slot render matched the archived p610_reduced_summary.txt byte for byte")
     return 0
-
 
 # --- check mode -----------------------------------------------------------------
 def verify_archive(manifest):
@@ -693,24 +614,20 @@ def verify_archive(manifest):
             fail("stderr files must never be archived: %s" % part)
         if base == "__pycache__":
             fail("__pycache__ archived: %s" % part)
-
-
 def manifest_identity_lock():
     """Cargo.lock sha256 expected from the frozen run identity (artifact value)."""
     return "d597de5f6af6a93a327f9b7b1ff633fcf2ca409684a1ae94872fd8511ea673f4"
-
-
-def extract_report_blocks():
-    text = REPORT.read_text(encoding="utf-8")
-    out = {}
-    pattern = re.compile(
-        r"<!-- GENERATED:%s:([a-z0-9_]+) BEGIN -->\n(.*?)\n"
-        r"<!-- GENERATED:%s:\1 END -->" % (BLOCK_TAG, BLOCK_TAG), re.S)
-    for m in pattern.finditer(text):
-        out[m.group(1)] = m.group(2)
-    return out
-
-
+def verify_report_blocks(blocks, report=REPORT):
+    HYGIENE.require_report_blocks(report.read_text(encoding="utf-8"), BLOCK_TAG, blocks, fail)
+def verify_summary_csv(an, path=SUMMARY_CSV):
+    if path.read_bytes() != summary_csv_bytes(an):
+        fail("summary CSV on disk does not match regeneration")
+def verify_text_files(paths=None):
+    if paths is None:
+        paths = [REPORT, SUMMARY_CSV, MANIFEST, HERE / "README.md", RESULTS / "README.md"]
+        paths += [p for p in sorted(RESULTS.iterdir())
+                  if p.is_file() and not p.name.endswith(".tar.gz")]
+    HYGIENE.require_no_cr(paths, fail)
 def cmd_check():
     if not MANIFEST.is_file():
         fail("no archive manifest: %s" % MANIFEST)
@@ -729,25 +646,14 @@ def cmd_check():
         fail("manifest void_first_dispatch mismatch: %r" % (void,))
     if manifest.get("cargo_lock_sha256") != manifest_identity_lock():
         fail("manifest cargo_lock_sha256 mismatch")
-    for p in sorted(RESULTS.iterdir()):
-        if p.is_file() and not p.name.endswith(".tar.gz"):
-            if b"\r" in p.read_bytes():
-                fail("CR byte in results text file: %s" % p.name)
+    verify_text_files()
     d, _ = extract_archive()
     an = analyze_dir(d)
     if an["ident"]["cargo_lock_sha256"] != manifest.get("cargo_lock_sha256"):
         fail("manifest cargo_lock_sha256 differs from the run identity")
     blocks = dict(generated_blocks(an))
-    report_blocks = extract_report_blocks()
-    missing = sorted(set(blocks) - set(report_blocks))
-    if missing:
-        fail("report is missing GENERATED blocks: %s" % missing)
-    for name, text in sorted(blocks.items()):
-        if report_blocks[name] != text:
-            fail("GENERATED block mismatch vs report: %s" % name)
-    want_csv = write_summary_csv(an)
-    if SUMMARY_CSV.read_bytes() != want_csv:
-        fail("summary CSV on disk does not match regeneration")
+    verify_report_blocks(blocks)
+    verify_summary_csv(an)
     if ARCHIVE.stat().st_size >= 2 * MIB:
         fail("archive exceeds the 2 MiB bound")
     print("p610 digest --check: PASS "
@@ -757,7 +663,6 @@ def cmd_check():
           % (len(blocks), ARCHIVE.stat().st_size, len(manifest.get("members", {}))))
     return 0
 
-
 # --- pack mode ------------------------------------------------------------------
 REQUIRED_MEMBERS = ("journal.jsonl", "order.txt", "features.txt",
                     "cargo-production-line.txt", "commit.txt", "tree.txt",
@@ -765,8 +670,6 @@ REQUIRED_MEMBERS = ("journal.jsonl", "order.txt", "features.txt",
                     "passport.txt", "binary.sha256", "host.txt", "kernel.txt",
                     "lscpu.txt", "rustc.txt", "cargo.txt", "thp.txt",
                     "libc.txt", "mimalloc-version.txt")
-
-
 def cmd_pack(src_dir):
     src = pathlib.Path(src_dir)
     if not src.is_dir():
@@ -862,7 +765,6 @@ def cmd_pack(src_dir):
              stderr_skipped, stderr_bytes_skipped, raw_json))
     return 0
 
-
 # --- selftest -------------------------------------------------------------------
 def synthetic_run_dir(tmp_path):
     """A synthetic 1008-record run directory for the selftest (temp only)."""
@@ -957,8 +859,6 @@ def synthetic_run_dir(tmp_path):
     (d / "binary.sha256").write_text("0" * SLOT.HEX64 + "  target/p610/g1_wild_judge\n",
                                      encoding="utf-8", newline="\n")
     return d
-
-
 def cmd_selftest():
     # 1. dual-rule thresholds reachable from both sides (frozen tool formulas)
     assert SLOT.memory([1100 * MIB, 1100 * MIB], [1000 * MIB])["breach"] is False
@@ -1021,6 +921,22 @@ def cmd_selftest():
                 fail("selftest: mutated block not distinguished (%s)" % mutated_name)
             if found[mutated_name] != bad:
                 fail("selftest: block extraction broken (%s)" % mutated_name)
+        # 4b. stale CSV, extra GENERATED block and CR bytes must be rejected (temp only)
+        stale_csv = tmp_path / "stale.csv"
+        stale_csv.write_bytes(summary_csv_bytes(an) + b"stale\n")
+        extra_report = tmp_path / "extra_report.md"
+        extra_report.write_text("\n".join(render_block(n, t) for n, t in blocks.items()) + "\n" + render_block("stale", "old") + "\n", encoding="utf-8", newline="\n")
+        cr_file = tmp_path / "cr.md"
+        cr_file.write_bytes(b"x\r\n")
+        for fn, what in ((lambda: verify_summary_csv(an, stale_csv), "stale summary CSV accepted"),
+                         (lambda: verify_report_blocks(blocks, extra_report), "extra GENERATED block accepted"),
+                         (lambda: verify_text_files([cr_file]), "CR byte accepted")):
+            try:
+                fn()
+            except Fail:
+                pass
+            else:
+                fail("selftest: " + what)
         # 5. deterministic tar+gzip round-trip
         data = b'{"x":1}\n' * 100
         if gzip_bytes_deterministic(data) != gzip_bytes_deterministic(data):
@@ -1036,8 +952,6 @@ def cmd_selftest():
         print("p610 digest --selftest: PASS (all controls ran inside a temp dir; "
               "real results/ untouched)")
     return 0
-
-
 def main(argv):
     try:
         if not argv:
@@ -1057,7 +971,5 @@ def main(argv):
     except OSError as exc:
         print("p610_results_digest: FAIL: %s" % exc, file=sys.stderr)
         return 1
-
-
 if __name__ == "__main__":
     raise SystemExit(main(sys.argv[1:]))
