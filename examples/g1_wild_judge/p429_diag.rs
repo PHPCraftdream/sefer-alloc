@@ -568,6 +568,7 @@ fn arm_name(arm: Arm) -> &'static str {
         Arm::SeferCacheOff => "sefer_cache_off",
         Arm::SeferPoolOff => "sefer_pool_off",
         Arm::SeferFloor => "sefer_floor",
+        Arm::SeferDecommitOn => "sefer_decommit_on",
         Arm::SeferP615A => "p615_a",
         Arm::SeferP615B => "p615_b",
         Arm::SeferP615Ab => "p615_ab",
