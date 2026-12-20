@@ -1,0 +1,40 @@
+{
+  "archive": {
+    "bytes": 1727,
+    "name": "p451-50537950090.tar.gz",
+    "sha256": "98fe4a2467322255f9e43db129a1c0ceac42fb32aea0c6ac00c01dc74fe2d0f7"
+  },
+  "archive_tag": "archive/p720-p451-slot-run1-20261219",
+  "carrier": "p720-p451-slot-run1-20261219",
+  "members": {
+    "p451-budget-run-50537950090-attempt-1/p451-budget-receipt.txt": {
+      "bytes": 40,
+      "sha256": "79d26967a78334ae49551de5b6e8cfbedb567458b24ae7fe63f394ad90e12735"
+    },
+    "p451-regions-16-run-50537950090-attempt-1/regions-16.jsonl": {
+      "bytes": 3263,
+      "sha256": "3498f9615a354abe367f416d2f3c5468775995f685aa40a1979221770b5f9960"
+    },
+    "p451-regions-8-9-16-reduction-run-50537950090-attempt-1/p451-reduction.json": {
+      "bytes": 2163,
+      "sha256": "13a414965e8d94d0ca9a87f45f8e79f451e384f1257b8f4d416675964a7c9bf7"
+    },
+    "p451-regions-8-run-50537950090-attempt-1/regions-8.jsonl": {
+      "bytes": 2962,
+      "sha256": "cb5f7509b8e1888c4299e0e098fe6242fa3afe5bedb61fcf1d77481e89329f48"
+    },
+    "p451-regions-9-run-50537950090-attempt-1/regions-9.jsonl": {
+      "bytes": 3047,
+      "sha256": "7e15c7cf1392249d945ac71705d9554d8a982bcfe33663429678e7b5a256d71d"
+    }
+  },
+  "note": "ALL artifact files of the CI run are archived (the artifacts are tiny); the P451 slot collects NO host identity -- no lscpu, kernel, THP or rustc files exist in the artifact, so the only host facts are the runner label and the stable toolchain from the slot yml; all members are LF-only",
+  "receipt": "max_extra_ns_per_pair=50\nsource=default",
+  "run_id": "50537950090",
+  "runner": "ubuntu-24.04",
+  "slot_commit": "9d0871a44be4688698e6f311db7d643bb9e70fd1",
+  "slot_tree": "fd78f8d5e11df83c1d0fb3a7ad0cbb9c3f6a21bb",
+  "source_commit": "98afd14011ced000d2d3f21fa8a6245a84040d30",
+  "source_tree": "cd0beecef5ae8b8df6636cc613cc7a706918e1e5",
+  "toolchain": "stable"
+}

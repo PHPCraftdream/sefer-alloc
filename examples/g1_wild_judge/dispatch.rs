@@ -130,6 +130,34 @@ pub(super) fn a_alloc(arm: Arm, size: usize) -> *mut u8 {
             | Arm::SeferP606P256K) => {
                 super::thp::p606_stack::P606::allocator_for_diag(arm).alloc(l)
             }
+            #[cfg(all(
+                feature = "large-dense-levers",
+                feature = "internals",
+                feature = "alloc-decommit",
+                not(feature = "numa-aware")
+            ))]
+            arm @ (Arm::SeferP607B1G
+            | Arm::SeferP607B512M
+            | Arm::SeferP607B256M
+            | Arm::SeferP607H512M
+            | Arm::SeferP607ThpCap
+            | Arm::SeferP607B1GCap) => {
+                super::thp::p607_stack::P607::allocator_for_diag(arm).alloc(l)
+            }
+            #[cfg(not(all(
+                feature = "large-dense-levers",
+                feature = "internals",
+                feature = "alloc-decommit",
+                not(feature = "numa-aware")
+            )))]
+            Arm::SeferP607B1G
+            | Arm::SeferP607B512M
+            | Arm::SeferP607B256M
+            | Arm::SeferP607H512M
+            | Arm::SeferP607ThpCap
+            | Arm::SeferP607B1GCap => {
+                unreachable!("P607 arm rejected before workload")
+            }
             #[cfg(not(all(
                 feature = "large-dense-levers",
                 feature = "internals",
@@ -313,6 +341,34 @@ pub(super) fn a_dealloc(arm: Arm, p: *mut u8, size: usize) {
             | Arm::SeferP606P256K) => {
                 super::thp::p606_stack::P606::allocator_for_diag(arm).dealloc(p, l)
             }
+            #[cfg(all(
+                feature = "large-dense-levers",
+                feature = "internals",
+                feature = "alloc-decommit",
+                not(feature = "numa-aware")
+            ))]
+            arm @ (Arm::SeferP607B1G
+            | Arm::SeferP607B512M
+            | Arm::SeferP607B256M
+            | Arm::SeferP607H512M
+            | Arm::SeferP607ThpCap
+            | Arm::SeferP607B1GCap) => {
+                super::thp::p607_stack::P607::allocator_for_diag(arm).dealloc(p, l)
+            }
+            #[cfg(not(all(
+                feature = "large-dense-levers",
+                feature = "internals",
+                feature = "alloc-decommit",
+                not(feature = "numa-aware")
+            )))]
+            Arm::SeferP607B1G
+            | Arm::SeferP607B512M
+            | Arm::SeferP607B256M
+            | Arm::SeferP607H512M
+            | Arm::SeferP607ThpCap
+            | Arm::SeferP607B1GCap => {
+                unreachable!("P607 arm rejected before workload")
+            }
             #[cfg(not(all(
                 feature = "large-dense-levers",
                 feature = "internals",
@@ -495,6 +551,34 @@ pub(super) fn a_realloc(arm: Arm, p: *mut u8, old: usize, new: usize) -> *mut u8
             | Arm::SeferP606U256K
             | Arm::SeferP606P256K) => {
                 super::thp::p606_stack::P606::allocator_for_diag(arm).realloc(p, l, new)
+            }
+            #[cfg(all(
+                feature = "large-dense-levers",
+                feature = "internals",
+                feature = "alloc-decommit",
+                not(feature = "numa-aware")
+            ))]
+            arm @ (Arm::SeferP607B1G
+            | Arm::SeferP607B512M
+            | Arm::SeferP607B256M
+            | Arm::SeferP607H512M
+            | Arm::SeferP607ThpCap
+            | Arm::SeferP607B1GCap) => {
+                super::thp::p607_stack::P607::allocator_for_diag(arm).realloc(p, l, new)
+            }
+            #[cfg(not(all(
+                feature = "large-dense-levers",
+                feature = "internals",
+                feature = "alloc-decommit",
+                not(feature = "numa-aware")
+            )))]
+            Arm::SeferP607B1G
+            | Arm::SeferP607B512M
+            | Arm::SeferP607B256M
+            | Arm::SeferP607H512M
+            | Arm::SeferP607ThpCap
+            | Arm::SeferP607B1GCap => {
+                unreachable!("P607 arm rejected before workload")
             }
             #[cfg(not(all(
                 feature = "large-dense-levers",
