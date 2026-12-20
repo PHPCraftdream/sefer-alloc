@@ -176,6 +176,24 @@ pub(super) fn a_alloc(arm: Arm, size: usize) -> *mut u8 {
             arm @ (Arm::SeferLeanPool | Arm::SeferLeanLarge) => {
                 super::p610_stack::allocator(arm).alloc(l)
             }
+            #[cfg(all(
+                feature = "large-dense-levers",
+                feature = "internals",
+                feature = "alloc-decommit",
+                not(feature = "numa-aware")
+            ))]
+            arm @ (Arm::SeferP615A | Arm::SeferP615B | Arm::SeferP615Ab) => {
+                super::p615_stack::allocator(arm).alloc(l)
+            }
+            #[cfg(not(all(
+                feature = "large-dense-levers",
+                feature = "internals",
+                feature = "alloc-decommit",
+                not(feature = "numa-aware")
+            )))]
+            Arm::SeferP615A | Arm::SeferP615B | Arm::SeferP615Ab => {
+                unreachable!("P615 arm rejected before workload")
+            }
             #[cfg(not(all(
                 feature = "internals",
                 feature = "bench-internals",
@@ -405,6 +423,24 @@ pub(super) fn a_dealloc(arm: Arm, p: *mut u8, size: usize) {
             arm @ (Arm::SeferLeanPool | Arm::SeferLeanLarge) => {
                 super::p610_stack::allocator(arm).dealloc(p, l)
             }
+            #[cfg(all(
+                feature = "large-dense-levers",
+                feature = "internals",
+                feature = "alloc-decommit",
+                not(feature = "numa-aware")
+            ))]
+            arm @ (Arm::SeferP615A | Arm::SeferP615B | Arm::SeferP615Ab) => {
+                super::p615_stack::allocator(arm).dealloc(p, l)
+            }
+            #[cfg(not(all(
+                feature = "large-dense-levers",
+                feature = "internals",
+                feature = "alloc-decommit",
+                not(feature = "numa-aware")
+            )))]
+            Arm::SeferP615A | Arm::SeferP615B | Arm::SeferP615Ab => {
+                unreachable!("P615 arm rejected before workload")
+            }
             #[cfg(not(all(
                 feature = "internals",
                 feature = "bench-internals",
@@ -633,6 +669,24 @@ pub(super) fn a_realloc(arm: Arm, p: *mut u8, old: usize, new: usize) -> *mut u8
             ))]
             arm @ (Arm::SeferLeanPool | Arm::SeferLeanLarge) => {
                 super::p610_stack::allocator(arm).realloc(p, l, new)
+            }
+            #[cfg(all(
+                feature = "large-dense-levers",
+                feature = "internals",
+                feature = "alloc-decommit",
+                not(feature = "numa-aware")
+            ))]
+            arm @ (Arm::SeferP615A | Arm::SeferP615B | Arm::SeferP615Ab) => {
+                super::p615_stack::allocator(arm).realloc(p, l, new)
+            }
+            #[cfg(not(all(
+                feature = "large-dense-levers",
+                feature = "internals",
+                feature = "alloc-decommit",
+                not(feature = "numa-aware")
+            )))]
+            Arm::SeferP615A | Arm::SeferP615B | Arm::SeferP615Ab => {
+                unreachable!("P615 arm rejected before workload")
             }
             #[cfg(not(all(
                 feature = "internals",

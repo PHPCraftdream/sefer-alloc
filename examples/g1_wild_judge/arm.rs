@@ -153,6 +153,16 @@ pub(super) enum Arm {
     /// P607 two-factor arm: `budget_bytes(1 GiB)` +
     /// `huge_page_budget_bytes(1 GiB)` on the `p606_u256k` profile.
     SeferP607B1GCap,
+    /// P615 fault-path arm: the EXACT `p606_u256k` dense config plus ONLY
+    /// `prefault_fresh_large(true)` (Handle A, CAND-1). See `p615_stack.rs`.
+    SeferP615A,
+    /// P615 fault-path arm: the EXACT `p606_u256k` dense config plus ONLY
+    /// `prefer_used_large_prefix(true)` (Handle B, CAND-2). See
+    /// `p615_stack.rs`.
+    SeferP615B,
+    /// P615 fault-path composition arm: the EXACT `p606_u256k` dense config
+    /// plus BOTH handles. See `p615_stack.rs`.
+    SeferP615Ab,
     Mi,
     Sys,
 }
@@ -660,6 +670,40 @@ impl Arm {
                 super::p601_stack::P601::CONFIG_THP2_CACHE2G_PREFIX.prefault_fresh_large,
                 super::p601_stack::P601::CONFIG_THP2_CACHE2G_PREFIX.prefer_used_large_prefix,
             )),
+            #[cfg(all(
+                feature = "large-dense-levers",
+                feature = "internals",
+                feature = "alloc-decommit",
+                not(feature = "numa-aware")
+            ))]
+            Arm::SeferP615A => Some((
+                super::p615_stack::P615::CONFIG_A.prefault_fresh_large,
+                super::p615_stack::P615::CONFIG_A.prefer_used_large_prefix,
+            )),
+            #[cfg(all(
+                feature = "large-dense-levers",
+                feature = "internals",
+                feature = "alloc-decommit",
+                not(feature = "numa-aware")
+            ))]
+            Arm::SeferP615B => Some((
+                super::p615_stack::P615::CONFIG_B.prefault_fresh_large,
+                super::p615_stack::P615::CONFIG_B.prefer_used_large_prefix,
+            )),
+            #[cfg(all(
+                feature = "large-dense-levers",
+                feature = "internals",
+                feature = "alloc-decommit",
+                not(feature = "numa-aware")
+            ))]
+            Arm::SeferP615Ab => Some((
+                super::p615_stack::P615::CONFIG_AB.prefault_fresh_large,
+                super::p615_stack::P615::CONFIG_AB.prefer_used_large_prefix,
+            )),
+            #[cfg(any(not(feature = "large-dense-levers"), feature = "numa-aware"))]
+            Arm::SeferP615A | Arm::SeferP615B | Arm::SeferP615Ab => {
+                unreachable!("P615 unavailable")
+            }
             Arm::SeferPrefault => Some((
                 SEFER_PREFAULT_CONFIG.prefault_fresh_large,
                 SEFER_PREFAULT_CONFIG.prefer_used_large_prefix,
@@ -837,6 +881,14 @@ pub(super) fn select_arm(name: &str) -> Arm {
         "p607_h512m" => Arm::SeferP607H512M,
         "p607_thp_cap" => Arm::SeferP607ThpCap,
         "p607_b1g_cap" => Arm::SeferP607B1GCap,
+        "p615_a" | "p615_b" | "p615_ab" if !super::p615_stack::P615::AVAILABLE => {
+            super::thp_die(
+                "P615 arms p615_a/p615_b/p615_ab require large-dense-levers + internals + alloc-decommit and not numa-aware",
+            )
+        }
+        "p615_a" => Arm::SeferP615A,
+        "p615_b" => Arm::SeferP615B,
+        "p615_ab" => Arm::SeferP615Ab,
         "sefer_carve0" | "sefer_carve1" if !super::carve_first_diag::CARVE_ARMS_AVAILABLE => {
             super::thp_die("arm sefer_carve0/sefer_carve1 requires feature carve-first")
         }
