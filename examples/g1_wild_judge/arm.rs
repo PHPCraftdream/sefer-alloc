@@ -110,6 +110,15 @@ pub(super) enum Arm {
     /// (256 KiB); the extent stays `PayloadPrefix` (eligible-but-blind:
     /// sub-2 MiB payloads pass the gate but the geometry advises nothing).
     SeferP606P256K,
+    /// P610 lean-pool arm: the default Large config plus a small-pool whose
+    /// adaptive retention ceiling is pinned to 4 segments / 16 MiB (design
+    /// `docs/perf/P610_MEMORY_RETURN_KNOBS_VS_SYSTEM_DESIGN.md` SS4.1 arm 2).
+    /// See `p610_stack.rs`.
+    SeferLeanPool,
+    /// P610 lean-large arm: the EXACT baseline `sefer` cache/pool chain plus
+    /// ONLY `budget_bytes(64 MiB) = headroom_bytes(64 MiB)` (design SS4.1
+    /// arm 3, the P381 recipe). See `p610_stack.rs`.
+    SeferLeanLarge,
     Mi,
     Sys,
 }
@@ -743,6 +752,13 @@ pub(super) fn select_arm(name: &str) -> Arm {
         "p606_u1m" => Arm::SeferP606U1M,
         "p606_u256k" => Arm::SeferP606U256K,
         "p606_p256k" => Arm::SeferP606P256K,
+        "sefer_lean_pool" | "sefer_lean_large" if !super::p610_stack::P610::AVAILABLE => {
+            super::thp_die(
+                "P610 arms sefer_lean_pool/sefer_lean_large require internals + bench-internals + alloc-decommit and not numa-aware",
+            )
+        }
+        "sefer_lean_pool" => Arm::SeferLeanPool,
+        "sefer_lean_large" => Arm::SeferLeanLarge,
         "sefer_carve0" | "sefer_carve1" if !super::carve_first_diag::CARVE_ARMS_AVAILABLE => {
             super::thp_die("arm sefer_carve0/sefer_carve1 requires feature carve-first")
         }

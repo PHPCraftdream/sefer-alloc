@@ -1,0 +1,149 @@
+# DOCS-TREE ONLY; manual-only disposable slot. An owner must copy this exact
+# file to .github/workflows/g1-leafpool-paired.yml on a one-shot branch and
+# dispatch it manually. Never merge the workflow copy or the activation branch
+# into main; no pull_request or push trigger exists here.
+#
+# P610 (task #521, parent #502) - lean-arm slot: closing the sefer-vs-System
+# peak-RSS gap by CONFIGURING the existing memory-return engine (design
+# docs/perf/P610_MEMORY_RETURN_KNOBS_VS_SYSTEM_DESIGN.md, SS4). ONE judge
+# binary is built with the design-SS4.3 oracle features:
+#   cargo build --release --example g1_wild_judge --features production,internals,bench-internals
+# PREREGISTERED DEVIATION from the P608 pure-`production` build: the SS4.3
+# R26-4/R30-8 per-arm oracles (dbg_* requested/resolved readbacks + the P381
+# large-cache hit counter) are compiled only under internals + bench-internals
+# (design SS4.6: "oracle counters already exist behind bench-internals"), and
+# design SS4.3 makes them MANDATORY for a lean arm ("a lean arm lacking any of
+# these is not usable as evidence"). `production` itself is unchanged
+# (Cargo.toml:561) and its runtime composition is identical; the identity
+# features string is therefore exactly `production internals bench-internals`
+# and the compact-on payload-start 8192 B oracle still applies to every
+# sefer-family record. internals/bench-internals gate diagnostics only; no
+# allocator default or runtime composition changes.
+#
+# Arms (design SS4.1): sefer (production default) / sefer_lean_pool
+# (adaptive small-pool ceiling pinned to 4 segments / 16 MiB) /
+# sefer_lean_large (64 MiB large-cache budget = headroom, P381 recipe) /
+# sys (the design SS4.4 memory-rule comparator) / mi (the owner-chosen memory
+# gate). Scenarios: the five breaching (growmix regrow large wild phase) +
+# control grow1k; the optional grow64 control is excluded to bound grid cost
+# (design SS3.6 marks it optional). ONE CI job, one VM, serial ABBA blocks,
+# seed 1, scale 1, 1008 records (6 scenarios x 7 rounds x 2 comparators x
+# 3 arm blocks x 4 records; each block is (arm, comp, comp, arm) numbered
+# positions 1..12 within the round+comparator group).
+# Dual memory rule (design SS4.4): breach iff median peak-RSS ratio > 1.10
+# AND median delta > 64 MiB, applied to BOTH sys and mi. Time columns are
+# INFORMATIONAL (P583 GM estimator, Student-t df=6; the design itself states
+# this estimator is the slot's, not the owner's pairwise wording).
+# Post-dispatch oracles (enforced by docs/perf/p610/p610_slot_tools.py):
+# identity features exactly `production internals bench-internals`; the
+# Cargo.toml `production` bundle still carries `compact-segment-prefix`;
+# payload start 8192 B on every sefer-family record; every lean record must
+# carry the `p610_stack` requested/resolved/conflicts==0 (R26-4) and
+# mechanism (R30-8: lean_large large-cache hits > 0 in large/wild) oracles.
+# Results: EMPTY until the owner dispatches. Do not run anything until then.
+name: p610-lean-arm-slot
+
+# P583/P608 manual standing comparison slot template.
+on:
+  workflow_dispatch:
+    inputs:
+      runner:
+        description: GitHub-hosted runner label
+        required: true
+        default: ubuntu-latest
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  p610:
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Capture clean provenance and build the judge binary
+        shell: bash
+        run: |
+          set -euo pipefail
+          status=$(git status --porcelain)
+          test -z "$status" || { echo 'dirty checkout' >&2; exit 2; }
+          commit=$(git rev-parse HEAD)
+          tree=$(git rev-parse 'HEAD^{tree}')
+          if env | cut -d= -f1 | grep -qE '^(WJ_|G1_)'; then echo 'forbidden judge environment variable' >&2; exit 2; fi
+          mkdir -p target/p610
+          printf '%s\n' "$commit" > target/p610/commit.txt
+          printf '%s\n' "$tree" > target/p610/tree.txt
+          rustc -Vv > target/p610/rustc.txt
+          cargo -V > target/p610/cargo.txt
+          hostname > target/p610/host.txt
+          lscpu > target/p610/lscpu.txt
+          uname -a > target/p610/kernel.txt
+          cat /sys/kernel/mm/transparent_hugepage/enabled > target/p610/thp.txt
+          getconf GNU_LIBC_VERSION > target/p610/libc.txt
+          awk '/name = "mimalloc"/{f=1} f&&/version =/{print;exit}' Cargo.lock > target/p610/mimalloc-version.txt
+          sha256sum Cargo.lock > target/p610/cargo-lock.sha256
+          printf 'production internals bench-internals\n' > target/p610/features.txt
+          awk '/^production = /{print;exit}' Cargo.toml > target/p610/cargo-production-line.txt
+          cargo build --release --example g1_wild_judge --features production,internals,bench-internals
+          cp target/release/examples/g1_wild_judge target/p610/g1_wild_judge
+          sha256sum target/p610/g1_wild_judge > target/p610/binary.sha256
+          { echo 'tree_clean=true'; echo 'seed=1'; echo 'scale=1'; echo 'features=production internals bench-internals'; echo "rustc=$(rustc -V)"; echo "cargo=$(cargo -V)"; echo "lscpu=$(lscpu | awk -F: '/Model name/{sub(/^ +/,"",$2);print $2;exit}')"; echo "kernel=$(uname -r)"; echo "thp=$(cat /sys/kernel/mm/transparent_hugepage/enabled)"; echo "libc=$(getconf GNU_LIBC_VERSION)"; echo "mimalloc=$(cat target/p610/mimalloc-version.txt)"; } > target/p610/passport.txt
+      - name: Serial collection and raw records
+        shell: bash
+        run: |
+          set -euo pipefail
+          if env | cut -d= -f1 | grep -qE '^(WJ_|G1_)'; then echo 'forbidden judge environment variable' >&2; exit 2; fi
+          out=target/p610
+          bin="$PWD/$out/g1_wild_judge"
+          : > "$out/journal.jsonl"
+          : > "$out/order.txt"
+          scenarios=(growmix regrow large wild phase grow1k)
+          for scenario in "${scenarios[@]}"; do
+            for round in 0 1 2 3 4 5 6; do
+              if (( round % 2 == 0 )); then comps=(mi sys); else comps=(sys mi); fi
+              for comparator in "${comps[@]}"; do
+                # Three ABBA arm blocks per comparator, fixed order, numbered
+                # positions 1..12 within this round+comparator group:
+                # block1 (sefer, comp, comp, sefer),
+                # block2 (sefer_lean_pool, comp, comp, sefer_lean_pool),
+                # block3 (sefer_lean_large, comp, comp, sefer_lean_large).
+                arms=(sefer sefer_lean_pool sefer_lean_large)
+                index=0
+                for block in "${arms[@]}"; do
+                  for arm in "$block" "$comparator" "$comparator" "$block"; do
+                    index=$((index + 1)); raw="$out/raw-${scenario}-r${round}-${comparator}-${index}.json"
+                    set +e; env -i PATH="$PATH" HOME="$HOME" "$bin" "$scenario" "$arm" 1 1 > "$raw" 2> "$raw.stderr"; rc=$?; set -e
+                    test "$rc" -eq 0 || { echo "judge failed rc=$rc" >&2; exit 2; }
+                    test "$(wc -l < "$raw")" -eq 1
+                    python3 -B -I -c '
+                      import json,sys
+                      def unique(pairs):
+                        out={}
+                        for key,value in pairs:
+                          if key in out: raise ValueError("duplicate JSON key: "+key)
+                          out[key]=value
+                        return out
+                      def reject(value): raise ValueError("non-finite JSON constant: "+value)
+                      with open(sys.argv[1],encoding="utf-8") as f: text=f.read()
+                      obj=json.loads(text,object_pairs_hook=unique,parse_constant=reject)
+                      assert isinstance(obj,dict) and text.endswith("\n") and text.count("\n")==1
+                    ' "$raw"
+                    printf '%s\t%s\t%s\t%s\n' "$comparator" "$round" "$index" "$arm" >> "$out/order.txt"
+                    python3 -B -I -c 'import json,sys; r=json.load(sys.stdin); r.update(round=int(sys.argv[1]),block=sys.argv[2],position=int(sys.argv[3])); print(json.dumps(r,separators=(",",":")))' "$round" "$comparator" "$index" < "$raw" >> "$out/journal.jsonl"
+                  done
+                done
+              done
+            done
+          done
+          test "$(wc -l < "$out/journal.jsonl")" -eq 1008
+      - name: Reduce after collection
+        shell: bash
+        run: python3 -B -I docs/perf/p610/p610_slot_tools.py reduce --dir target/p610 | tee target/p610/p610_reduced_summary.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: p610-${{ github.run_id }}
+          path: target/p610/
+          if-no-files-found: error
