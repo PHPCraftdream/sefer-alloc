@@ -41,6 +41,11 @@
 # carry the `p610_stack` requested/resolved/conflicts==0 (R26-4) and
 # mechanism (R30-8: lean_large large-cache hits > 0 in large/wild) oracles.
 # Results: EMPTY until the owner dispatches. Do not run anything until then.
+# Raw-file contract (P730 fix, run 50568494291 VOID): each raw file holds the
+# judge's `RESULT key=value` diagnostics (any number of lines, gated behind
+# internals+bench-internals+alloc-decommit, printed by EVERY arm) followed by
+# exactly ONE final JSON line; the collection step parses them fail-closed via
+# p610_slot_tools.py absorb and journals only the JSON record.
 name: p610-lean-arm-slot
 
 # P583/P608 manual standing comparison slot template.
@@ -113,25 +118,26 @@ jobs:
                 index=0
                 for block in "${arms[@]}"; do
                   for arm in "$block" "$comparator" "$comparator" "$block"; do
-                    index=$((index + 1)); raw="$out/raw-${scenario}-r${round}-${comparator}-${index}.json"
+                    index=$((index + 1))
+                    # P730 fix: the validator decodes the BLOCK-LOCAL record
+                    # position 1..4 (order_line/load_records), not the 1..12
+                    # group counter.
+                    pos=$(( (index - 1) % 4 + 1 ))
+                    raw="$out/raw-${scenario}-r${round}-${comparator}-${index}.json"
                     set +e; env -i PATH="$PATH" HOME="$HOME" "$bin" "$scenario" "$arm" 1 1 > "$raw" 2> "$raw.stderr"; rc=$?; set -e
                     test "$rc" -eq 0 || { echo "judge failed rc=$rc" >&2; exit 2; }
-                    test "$(wc -l < "$raw")" -eq 1
-                    python3 -B -I -c '
-                      import json,sys
-                      def unique(pairs):
-                        out={}
-                        for key,value in pairs:
-                          if key in out: raise ValueError("duplicate JSON key: "+key)
-                          out[key]=value
-                        return out
-                      def reject(value): raise ValueError("non-finite JSON constant: "+value)
-                      with open(sys.argv[1],encoding="utf-8") as f: text=f.read()
-                      obj=json.loads(text,object_pairs_hook=unique,parse_constant=reject)
-                      assert isinstance(obj,dict) and text.endswith("\n") and text.count("\n")==1
-                    ' "$raw"
-                    printf '%s\t%s\t%s\t%s\n' "$comparator" "$round" "$index" "$arm" >> "$out/order.txt"
-                    python3 -B -I -c 'import json,sys; r=json.load(sys.stdin); r.update(round=int(sys.argv[1]),block=sys.argv[2],position=int(sys.argv[3])); print(json.dumps(r,separators=(",",":")))' "$round" "$comparator" "$index" < "$raw" >> "$out/journal.jsonl"
+                    # P730 fix: the judge built with production,internals,
+                    # bench-internals prints `RESULT key=value` diagnostics on
+                    # stdout BEFORE the JSON record (result_lines.rs, every
+                    # arm). The raw file may hold zero or more preamble lines,
+                    # each exactly `RESULT key=value`, then exactly ONE final
+                    # JSON line; parse_raw/absorb enforce that fail-closed and
+                    # only the JSON record reaches the journal (the raw file
+                    # is kept as evidence).
+                    # P730 fix: order.txt carries the ABBA BLOCK arm (what
+                    # load_records/order_line decode), not the running arm.
+                    printf '%s\t%s\t%s\t%s\n' "$comparator" "$round" "$pos" "$block" >> "$out/order.txt"
+                    python3 -B -I docs/perf/p610/p610_slot_tools.py absorb --raw "$raw" --round "$round" --block "$comparator" --position "$pos" >> "$out/journal.jsonl"
                   done
                 done
               done

@@ -19,6 +19,12 @@ blocks x 4 records), same schema the slot's `journal.jsonl` uses, with the
   ceiling): the SS4.3 R26-4 readback oracle must mark the run VOID (the
   record claims the lean configuration but did not run under it).
 
+Journal lines here are bare JSON records (the shape `p610_slot_tools.py
+absorb` writes into `journal.jsonl` after parsing a raw file, see the
+README raw-file contract); the `RESULT` preamble of the raw files is
+exercised by `parse_raw` selftests and `p610_slot_shell_emul.py`, not
+stored in these fixtures.
+
 The time-guard rejection path (outcome A requires the vs-mi time upper
 <= 1.10 in all five breaching scenarios) is exercised in the selftest in
 memory by doubling every `sefer_lean_large` `ns_per_op`, so no fourth
