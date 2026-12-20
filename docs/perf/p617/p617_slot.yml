@@ -1,0 +1,201 @@
+# DOCS-TREE ONLY; manual-only disposable slot for the P617 design
+# (docs/perf/P617_REALLOC_X2_WARM_KERNEL_FAULT_SPLIT_SLOT_DESIGN.md, task #539,
+# parent card 165). An owner copies this exact file to a disposable workflow
+# path on a one-shot branch and dispatches it manually; never merge the copy.
+# No automatic trigger is defined: workflow_dispatch is the only trigger.
+#
+# P617 — realloc x2 warm kernel/fault split slot (two one-host jobs):
+#   warm_exact  -> scenario realloc_x2_warm (Job W: exact P609 window, v2 record)
+#   warm_repeat -> scenario realloc_x2_warm_repeat (Job R: R=512 repeated chains)
+# ONE host per job; hosts and jobs are NEVER pooled; absolute times are never
+# compared across jobs. 80 paired reps x 5 arms = 400 records per job.
+# Per-rep seed is the frozen rep * 7 + 3, identical across arms and jobs (the
+# dispatch input `seed` is recorded as metadata and never alters the pairing).
+#
+# ARMS (exact order; all through the installed #[global_allocator]):
+#   sefer          -> p617_global_allocator_sefer            (Job W) /
+#                     p617_global_allocator_sefer_b4m        (Job R)
+#   sefer_control  -> same sefer binary, arm argument sefer_control
+#   sefer_rmmin1   -> p617_global_allocator_sefer_rmmin1     /
+#                     p617_global_allocator_sefer_rmmin1_b4m
+#   sefer_hpbmin1  -> p617_global_allocator_sefer_hpbmin1    /
+#                     p617_global_allocator_sefer_hpbmin1_b4m
+#   mi             -> p617_global_allocator_mimalloc         (rebuilt v2 record)
+# Job R sefer-family binaries are the exact P609 configs plus the const knob
+# budget_bytes(4 MiB); mi has no budget knob.
+#
+# Builds (identical string for every binary; recorded in machine.txt):
+#   cargo build --release --example <arm> --features "production internals bench-internals"
+# Separate CARGO_TARGET_DIR outside OUT (target/...).
+#
+# Raw-file contract (fail-closed, p610.parse_raw): every launch writes one
+# .stdout holding zero or more `RESULT key=value` preamble lines followed by
+# EXACTLY ONE final JSON record, plus a .status file and one order.txt line
+# (`timing<TAB>rep<TAB>block-local position 1..5<TAB>label`).
+#
+# SS8(a) control procedure: within each job the sefer_control/sefer paired 95%
+# interval must lie in [0.98, 1.02]; if it leaves the window, re-dispatch THIS
+# SAME slot definition up to two additional repeats (same commit, same arm
+# list) as separate runs; if the anchor still fails, report UNKNOWN/D. Arms are
+# never added after dispatch; no host is pooled.
+# Frozen constants (design section 3): WIN_UPPER=0.90, GAP_UPPER=1.10,
+# control window [0.98, 1.02], kernel-share threshold 0.50, bootstrap 10,000 /
+# seed 617, adequacy 100 ms / CI width 0.20, REPEAT_CHAINS=512,
+# Job W budget 268435456, Job R budget 4194304. Letters: D first and
+# suppresses X/Y/Z'; X (S_lo >= 0.50), Y (S_hi < 0.50), Z' otherwise.
+name: p617-realloc-warm-kernel-fault-split-slot-manual
+
+on:
+  workflow_dispatch:
+    inputs:
+      runner:
+        description: One Linux host per scenario job
+        required: true
+        type: string
+      seed:
+        description: Dispatch metadata seed (frozen per-rep pairing stays rep * 7 + 3)
+        required: true
+        type: string
+
+jobs:
+  p617-slot:
+    name: "P617 ${{ matrix.scenario }} (80 paired reps x 5 process-isolated arms)"
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 600
+    strategy:
+      fail-fast: false
+      matrix:
+        scenario: [realloc_x2_warm, realloc_x2_warm_repeat]
+    env:
+      OUT: ${{ github.workspace }}/p617_out_${{ matrix.scenario }}
+      SCENARIO: ${{ matrix.scenario }}
+      REPS: 80
+      DISPATCH_SEED: ${{ inputs.seed }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Source identity and host
+        run: |
+          set -eu
+          mkdir -p "$OUT/bin"
+          cargo tree -i libmimalloc-sys | tee "$OUT/libmimalloc-sys.txt"
+          {
+            echo "scenario: $SCENARIO"
+            echo "features: production internals bench-internals"
+            echo "git HEAD: $(git rev-parse HEAD)"
+            echo "dispatch_seed: $DISPATCH_SEED"
+            echo "rustc: $(rustc --version)"
+            echo "kernel: $(uname -srmo)"
+            echo "cpu: $(grep -m1 'model name' /proc/cpuinfo | cut -d: -f2- | sed 's/^ *//') ($(nproc) logical cores)"
+            echo "MemTotal: $(grep -m1 MemTotal /proc/meminfo)"
+            echo "THP enabled: $(cat /sys/kernel/mm/transparent_hugepage/enabled || true)"
+            echo "THP defrag: $(cat /sys/kernel/mm/transparent_hugepage/defrag || true)"
+            echo "Cargo.lock SHA-256: $(sha256sum Cargo.lock)"
+            cat "$OUT/libmimalloc-sys.txt"
+          } | tee "$OUT/machine.txt"
+          printf 'host=%s\n' "$(hostname)" > "$OUT/host.txt"
+      - name: Build the four process-isolated arm binaries once
+        run: |
+          set -eu
+          export CARGO_TARGET_DIR="$RUNNER_TEMP/p617-target-$SCENARIO"
+          case "$SCENARIO" in
+            realloc_x2_warm)
+              ex_sefer=p617_global_allocator_sefer
+              ex_rmmin1=p617_global_allocator_sefer_rmmin1
+              ex_hpbmin1=p617_global_allocator_sefer_hpbmin1
+              ;;
+            realloc_x2_warm_repeat)
+              ex_sefer=p617_global_allocator_sefer_b4m
+              ex_rmmin1=p617_global_allocator_sefer_rmmin1_b4m
+              ex_hpbmin1=p617_global_allocator_sefer_hpbmin1_b4m
+              ;;
+            *) echo "unknown scenario=$SCENARIO" >&2; exit 2 ;;
+          esac
+          for ex in "$ex_sefer" "$ex_rmmin1" "$ex_hpbmin1" p617_global_allocator_mimalloc; do
+            CARGO_TARGET_DIR="$CARGO_TARGET_DIR" cargo build --release --example "$ex" --features "production internals bench-internals"
+          done
+          cp "$CARGO_TARGET_DIR/release/examples/$ex_sefer" "$OUT/bin/sefer"
+          cp "$CARGO_TARGET_DIR/release/examples/$ex_rmmin1" "$OUT/bin/sefer_rmmin1"
+          cp "$CARGO_TARGET_DIR/release/examples/$ex_hpbmin1" "$OUT/bin/sefer_hpbmin1"
+          cp "$CARGO_TARGET_DIR/release/examples/p617_global_allocator_mimalloc" "$OUT/bin/mimalloc"
+          sha256sum "$OUT/bin/sefer" "$OUT/bin/sefer_rmmin1" "$OUT/bin/sefer_hpbmin1" "$OUT/bin/mimalloc" | tee "$OUT/bin.sha256"
+          git status --short > "$OUT/status.txt"
+      - name: Smoke every arm (strict JSON, fail closed; one process per launch)
+        run: |
+          set -eu
+          : > "$OUT/smoke.jsonl"
+          labels=(sefer sefer_control sefer_rmmin1 sefer_hpbmin1 mi)
+          for label in "${labels[@]}"; do
+            case "$label" in
+              sefer|sefer_control) B="$OUT/bin/sefer"; arg="$label" ;;
+              sefer_rmmin1) B="$OUT/bin/sefer_rmmin1"; arg=sefer_rmmin1 ;;
+              sefer_hpbmin1) B="$OUT/bin/sefer_hpbmin1"; arg=sefer_hpbmin1 ;;
+              mi) B="$OUT/bin/mimalloc"; arg=mi ;;
+            esac
+            "$B" "$SCENARIO" "$arg" 1 > "$OUT/smoke-$label.out" 2> "$OUT/smoke-$label.err"
+            [ "$(grep -ac '^{' "$OUT/smoke-$label.out")" -eq 1 ] || { echo "smoke: expected 1 JSON object for $label" >&2; exit 1; }
+            grep -a '^{' "$OUT/smoke-$label.out" | tee -a "$OUT/smoke.jsonl" \
+              | jq -e --arg arm "$label" --arg scenario "$SCENARIO" '
+                (.arm == $arm) and (.scenario == $scenario) and
+                (.schema == "p617-global-allocator-record") and (.schema_version == 2) and
+                (.entrypoint == "installed_global_allocator") and
+                ((.peak_rss|type)=="number") and (.peak_rss > 0) and
+                ((.ops|type)=="number") and (.ops > 0) and
+                ((.wall_ns|type)=="number") and (.wall_ns > 0)
+              ' >/dev/null
+          done
+      - name: Paired rotation (80 reps x 5 arms; one fresh process per launch; seed == rep * 7 + 3)
+        run: |
+          set -uo pipefail
+          arms=(sefer sefer_control sefer_rmmin1 sefer_hpbmin1 mi)
+          case "$SCENARIO" in
+            realloc_x2_warm) si=0 ;;
+            realloc_x2_warm_repeat) si=1 ;;
+            *) echo "unknown scenario=$SCENARIO" >&2; exit 2 ;;
+          esac
+          : > "$OUT/order.txt"
+          for rep in $(seq 1 "$REPS"); do
+            for k in 0 1 2 3 4; do
+              pos=$((k + 1))
+              idx=$(( (rep + si + k) % 5 ))
+              label=${arms[$idx]}
+              case "$label" in
+                sefer) B="$OUT/bin/sefer"; arg=sefer ;;
+                sefer_control) B="$OUT/bin/sefer"; arg=sefer_control ;;
+                sefer_rmmin1) B="$OUT/bin/sefer_rmmin1"; arg=sefer_rmmin1 ;;
+                sefer_hpbmin1) B="$OUT/bin/sefer_hpbmin1"; arg=sefer_hpbmin1 ;;
+                mi) B="$OUT/bin/mimalloc"; arg=mi ;;
+              esac
+              seed=$((rep * 7 + 3))
+              printf 'timing\t%s\t%s\t%s\n' "$rep" "$pos" "$label" >> "$OUT/order.txt"
+              base="$OUT/timing_${SCENARIO}_${label}_rep${rep}"
+              if "$B" "$SCENARIO" "$arg" "$seed" 1 > "${base}.stdout" 2> "${base}.stderr"; then rc=0; else rc=$?; fi
+              echo "$rc" > "${base}.status"
+            done
+          done
+      - name: Normalize collect
+        run: |
+          set -eu
+          python3 -B -I -X utf8 docs/perf/p617/p617_slot_tools.py collect "$SCENARIO" "$OUT"
+      - name: Validate records (v2 schema, O1-O4 oracles, fail closed)
+        run: |
+          set -eu
+          python3 -B -I -X utf8 docs/perf/p617/p617_slot_tools.py validate "$OUT/raw.jsonl" "$SCENARIO" timing "$REPS" | tee "$OUT/p617_validation.txt"
+      - name: Reducer selftest
+        run: |
+          set -eu
+          python3 -B -I -X utf8 docs/perf/p617/p617_slot_tools.py --selftest > "$OUT/selftest.txt" 2>&1
+      - name: Reduce (ratios, fault/CPU, oracles, control anchor, split S)
+        run: |
+          set -eu
+          python3 -B -I -X utf8 docs/perf/p617/p617_slot_tools.py reduce "$OUT/raw.jsonl" "$SCENARIO" timing "$REPS" > "$OUT/reducer.txt" 2>&1
+      - name: Identity oracle (post-dispatch VOID check, basename)
+        run: |
+          set -eu
+          python3 -B -I -X utf8 docs/perf/p617/p617_slot_tools.py identity "$OUT" "$SCENARIO" | tee "$OUT/p617_identity.txt"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: p617-slot-${{ matrix.scenario }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ github.workspace }}/p617_out_${{ matrix.scenario }}
+          retention-days: 30
