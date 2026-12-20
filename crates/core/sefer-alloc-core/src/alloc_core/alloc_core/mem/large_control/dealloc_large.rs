@@ -192,7 +192,7 @@ impl AllocCore {
                 // table unregister and lifecycle transition and before slot
                 // publication: Linux re-faults zero pages lazily on a hit,
                 // Windows recommits the payload range on a hit (falling back
-                // to a fresh mapping if the OS refuses); Darwin/BSD/miri/mock
+                // to a fresh mapping if the OS refuses); Darwin/BSD/interpreter/mock
                 // are no-ops.
                 //
                 // NULL the table slot WITHOUT releasing the OS reservation.

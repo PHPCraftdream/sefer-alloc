@@ -38,7 +38,7 @@ If that recommit returns `false` (commit-charge exhaustion, true OOM, or a
 contract violation), NO payload byte is touched: the initializing reservation
 is released through the normal release funnel and the allocation falls back
 to a fresh mapping (or null on true OOM). On the Darwin family, the four
-BSDs, miri and the `aligned_vmem_mock` backend the query is `false`, so no
+BSDs, interpreter-based checkers and the `aligned_vmem_mock` backend the query is `false`, so no
 decommit call is made at all and the flag is a documented no-op (the deposit
 keeps today's committed-pages behaviour).
 
