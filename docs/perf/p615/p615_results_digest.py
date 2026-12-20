@@ -12,7 +12,9 @@ frozen reduce() and reconciled LINE BY LINE against recomputed frozen values.
 The three runs and twelve hosts are NEVER pooled or averaged.
 
 Modes: (default) verify + print GENERATED sections + write summary CSV;
---check verify archives/report blocks/CSV, no writes; --pack --src DIR build
+--check verify archives, exact GENERATED block set (missing/changed/stale or
+extra blocks rejected), summary CSV byte-match and CR-free report/CSV/README/
+manifest, no writes; --pack --src DIR build
 results/p615-<run>-<scenario>.tar.gz + manifest.json from unpacked artifact
 tree DIR/run{1,2,3}/p615-slot-<scenario>/; --selftest synthetic fixture
 through the SAME path (temp dir only). Measurement-only; no runtime default
@@ -22,7 +24,6 @@ from __future__ import annotations
 import argparse
 from contextlib import redirect_stdout
 import csv
-import gzip
 import hashlib
 import importlib.util
 import io
@@ -35,6 +36,10 @@ import tarfile
 import tempfile
 
 HERE = pathlib.Path(__file__).resolve().parent
+_spec = importlib.util.spec_from_file_location("digest_hygiene", HERE.parent / "digest_hygiene.py")
+HYGIENE = importlib.util.module_from_spec(_spec)
+sys.modules["digest_hygiene"] = HYGIENE
+_spec.loader.exec_module(HYGIENE)
 PERF = HERE.parent
 ROOT = HERE.parents[2]
 RESULTS = HERE / "results"
@@ -43,15 +48,7 @@ CSV_OUT = PERF / "P615_LARGE_DENSE_FAULT_PATH_SLOT_RESULTS_summary.csv"
 TAG = "P615-RES"
 BLOCK_ORDER = ("identity", "oracles", "time", "memory", "decision",
                "mechanism", "reducer", "runs", "read")
-def load_slot_tools():
-    path = HERE / "p615_slot_tools.py"
-    spec = importlib.util.spec_from_file_location("p615_slot_tools", path)
-    mod = importlib.util.module_from_spec(spec)
-    sys.modules.setdefault("p615_slot_tools", mod)
-    spec.loader.exec_module(mod)
-    return mod
-
-TOOLS = load_slot_tools()
+TOOLS = HYGIENE.load_module("p615_slot_tools", HERE / "p615_slot_tools.py")  # frozen tool import under `python -I`
 RULES = TOOLS.p607rules
 need, Fail = TOOLS.need, TOOLS.Fail
 MIB = TOOLS.MIB
@@ -94,10 +91,8 @@ CANONICAL = ("clean.jsonl", "diag.jsonl", "clean_order.txt", "diag_order.txt",
              "commands.txt", "selftest.txt", "thp.txt", "vj-clean.sha256",
              "vj-diag.sha256", "manifest.json", "commands_manifest.txt")
 FORBIDDEN_BINARY = ("g1_wild_judge", "vj-clean", "vj-diag")
-def mbegin(s):
-    return "<!-- GENERATED:%s:%s BEGIN -->" % (TAG, s)
-def mend(s):
-    return "<!-- GENERATED:%s:%s END -->" % (TAG, s)
+def mbegin(s): return HYGIENE.begin_marker(TAG, s)
+def mend(s): return HYGIENE.end_marker(TAG, s)
 def fail(s): raise ValueError(s)
 def sha(b): return hashlib.sha256(b).hexdigest()
 def rel(p): return pathlib.Path(p).resolve().relative_to(ROOT).as_posix()
@@ -697,28 +692,13 @@ def csv_text(csvrows):
         need(len(row) == len(CSV_HEADER), "CSV row width assert")
         w.writerow(row)
     return buf.getvalue()
-def section_of(text, name):
-    a, b = text.find(mbegin(name)), text.find(mend(name))
-    if a < 0 or b < 0 or b < a:
-        return None
-    return text[a + len(mbegin(name)):b]
 def sections_match(text, sec):
-    for name in sec:
-        got = section_of(text, name)
-        if got is None or got != "\n" + "\n".join(sec[name]) + "\n":
-            return False, name
+    try:
+        HYGIENE.require_report_blocks(text, TAG, {n: "\n".join(sec[n]) for n in sec}, fail)
+    except (Fail, ValueError) as e:
+        return False, str(e)
     return True, None
-def tar_bytes_deterministic(members):
-    buf = io.BytesIO()
-    with tarfile.open(fileobj=buf, mode="w") as tf:
-        for name, data in sorted(members):
-            ti = tarfile.TarInfo(name)
-            ti.size, ti.mtime, ti.mode, ti.uid, ti.gid, ti.uname, ti.gname = len(data), 0, 0o644, 0, 0, "", ""
-            tf.addfile(ti, io.BytesIO(data))
-    out = io.BytesIO()
-    with gzip.GzipFile(fileobj=out, mode="wb", mtime=0, compresslevel=9) as gz:
-        gz.write(buf.getvalue())
-    return out.getvalue()
+tar_bytes_deterministic = HYGIENE.tar_gz_bytes_deterministic
 def cmd_pack(src_dir):
     src = pathlib.Path(src_dir)
     if not src.is_dir():
@@ -802,6 +782,14 @@ def run_mode():
     CSV_OUT.write_bytes(csv_text(csvrows).encode("utf-8"))
     print("wrote %s (report not written by this mode; paste the GENERATED blocks "
           "above into %s manually)" % (rel(CSV_OUT), rel(REPORT)))
+def verify_summary_csv(csvrows, path=CSV_OUT):
+    need(path.read_bytes() == csv_text(csvrows).encode("utf-8"),
+         "on-disk CSV does not match regenerated digest")
+def verify_text_files(paths=None):
+    if paths is None:
+        paths = [REPORT, CSV_OUT, HERE / "README.md", RESULTS / "README.md", RESULTS / "manifest.json"]
+        paths += [p for p in sorted(RESULTS.iterdir()) if p.is_file() and not p.name.endswith(".tar.gz")]
+    HYGIENE.require_no_cr(paths, fail)
 def check_mode():
     m, blobs = verify_results()
     csvrows, sec = compute(m, blobs, "archived slot archives in %s (sha256 verified "
@@ -811,13 +799,10 @@ def check_mode():
     if not CSV_OUT.exists():
         fail(f"--check: {rel(CSV_OUT)} missing; run the default mode first")
     ok, bad = sections_match(REPORT.read_text(encoding="utf-8"), sec)
-    need(ok, f"report GENERATED section does not byte-match regenerated content: {bad}")
-    need(CSV_OUT.read_bytes() == csv_text(csvrows).encode("utf-8"),
-         "on-disk CSV does not match regenerated digest")
-    need(b"\r" not in REPORT.read_bytes(), "CR byte in report")
+    need(ok, f"report GENERATED sections invalid: {bad}")
+    verify_summary_csv(csvrows)
+    verify_text_files()
     total = sum(m["scenarios"][r][s]["archive_bytes"] for r in RUN_ORDER for s in SCENS)
-    for name in ("manifest.json",):
-        need(b"\r" not in (RESULTS / name).read_bytes(), f"CR byte in results/{name}")
     print("archives verified against manifest (archive + member sha256s); archived "
           "reducer.txt byte-matches the frozen reduce and reconciles line by line in "
           "%d/%d jobs" % (len(RUN_ORDER) * len(SCENS), len(RUN_ORDER) * len(SCENS)))
@@ -893,6 +878,18 @@ def selftest_mode():
         need("large_dense: control anchor PASS in 3/3 runs" in text, "selftest read")
         bad = text.replace("control anchor PASS in 3/3 runs", "control anchor PASS in 1/3 runs", 1)
         need(bad != text and not sections_match(bad, sec)[0], "selftest block mutation")
+        extra_text = text + "\n" + mbegin("stale") + "\nold\n" + mend("stale") + "\n"
+        need(not sections_match(extra_text, sec)[0], "selftest extra GENERATED block")
+        stale_csv = tdpath / "stale.csv"
+        stale_csv.write_bytes(csv_text(csvrows).encode("utf-8") + b"stale\n")
+        try: verify_summary_csv(csvrows, stale_csv)
+        except (Fail, ValueError): pass
+        else: fail("selftest: stale CSV accepted")
+        cr_file = tdpath / "cr.md"
+        cr_file.write_bytes(b"x\r\n")
+        try: verify_text_files([cr_file])
+        except (Fail, ValueError): pass
+        else: fail("selftest: CR byte accepted")
 
         def mk(members2):
             ab = tar_bytes_deterministic(sorted(members2))
