@@ -8,6 +8,12 @@ Package contents:
 - Design: `../P451_SHARDED_REGION_RECOVERY_COST_DESIGN.md` (see its
   "Amendment 2026-12-19" for the threshold semantics and preregistration rule).
 
+The workflow captures a host identity passport (`p451-raw/passport.txt`:
+lscpu model, kernel release, THP mode, rustc/cargo versions, libc) into the
+raw artifact BEFORE any measurement, so a replicate on a second host can be
+compared host-to-host (P610 `passport.txt` pattern). Facts only — no
+cross-host comparison logic runs in the slot.
+
 ## Budget threshold `max_extra_ns_per_pair`
 
 Maximum allowed extra latency, in ns per insert/remove pair, of the 9- and
