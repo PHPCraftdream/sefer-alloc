@@ -1,0 +1,199 @@
+record_type,run_id,scenario,job_role,host_cpu,arm,item,role,n,median,min,max,point_low,point,point_high,commit
+arm_field,50550668594,realloc_x2_warm,primary,AMD EPYC 9V74 80-Core Processor (4 logical cores),sefer,ops,,80,18,18,18,,,,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+arm_field,50550668594,realloc_x2_warm,primary,AMD EPYC 9V74 80-Core Processor (4 logical cores),sefer,ns_per_op,,80,67378.7,65219.9,72779.1,,,,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+arm_field,50550668594,realloc_x2_warm,primary,AMD EPYC 9V74 80-Core Processor (4 logical cores),sefer,wall_ns,,80,1212816,1173958,1310023,,,,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+arm_field,50550668594,realloc_x2_warm,primary,AMD EPYC 9V74 80-Core Processor (4 logical cores),sefer,peak_rss,,80,5.35757e+06,5.30432e+06,5.39443e+06,,,,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+arm_field,50550668594,realloc_x2_warm,primary,AMD EPYC 9V74 80-Core Processor (4 logical cores),sefer,end_rss,,80,5.35757e+06,5.30432e+06,5.39443e+06,,,,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+arm_field,50550668594,realloc_x2_warm,primary,AMD EPYC 9V74 80-Core Processor (4 logical cores),sefer,anon_huge_pages_kib,,80,0,0,0,,,,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+arm_field,50550668594,realloc_x2_warm,primary,AMD EPYC 9V74 80-Core Processor (4 logical cores),sefer,realloc_advice_attempts,,80,0,0,0,,,,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+arm_field,50550668594,realloc_x2_warm,primary,AMD EPYC 9V74 80-Core Processor (4 logical cores),sefer,realloc_calls,,80,16,16,16,,,,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+arm_field,50550668594,realloc_x2_warm,primary,AMD EPYC 9V74 80-Core Processor (4 logical cores),sefer,inplace,,80,3,3,3,,,,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+arm_field,50550668594,realloc_x2_warm,primary,AMD EPYC 9V74 80-Core Processor (4 logical cores),sefer,move_dest_small,,80,11,11,11,,,,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+arm_field,50550668594,realloc_x2_warm,primary,AMD EPYC 9V74 80-Core Processor (4 logical cores),sefer,move_dest_large_realloc_move,,80,2,2,2,,,,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+arm_field,50550668594,realloc_x2_warm,primary,AMD EPYC 9V74 80-Core Processor (4 logical cores),sefer,move_dest_large_alloc,,80,0,0,0,,,,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+arm_field,50550668594,realloc_x2_warm,primary,AMD EPYC 9V74 80-Core Processor (4 logical cores),sefer,move_bytes,,80,2.35923e+06,2.35923e+06,2.35923e+06,,,,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+arm_field,50550668594,realloc_x2_warm,primary,AMD EPYC 9V74 80-Core Processor (4 logical cores),sefer,origin_realloc_move,,80,13,13,13,,,,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+arm_field,50550668594,realloc_x2_warm,primary,AMD EPYC 9V74 80-Core Processor (4 logical cores),sefer,origin_alloc,,80,0,0,0,,,,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+arm_field,50550668594,realloc_x2_warm,primary,AMD EPYC 9V74 80-Core Processor (4 logical cores),sefer_rmmin1,ops,,80,18,18,18,,,,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+arm_field,50550668594,realloc_x2_warm,primary,AMD EPYC 9V74 80-Core Processor (4 logical cores),sefer_rmmin1,ns_per_op,,80,35260.6,33672.9,40245.0,,,,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+arm_field,50550668594,realloc_x2_warm,primary,AMD EPYC 9V74 80-Core Processor (4 logical cores),sefer_rmmin1,wall_ns,,80,634691,606112,724410,,,,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+arm_field,50550668594,realloc_x2_warm,primary,AMD EPYC 9V74 80-Core Processor (4 logical cores),sefer_rmmin1,peak_rss,,80,7.45472e+06,7.40966e+06,7.48749e+06,,,,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+arm_field,50550668594,realloc_x2_warm,primary,AMD EPYC 9V74 80-Core Processor (4 logical cores),sefer_rmmin1,end_rss,,80,7.45472e+06,7.40966e+06,7.48749e+06,,,,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+arm_field,50550668594,realloc_x2_warm,primary,AMD EPYC 9V74 80-Core Processor (4 logical cores),sefer_rmmin1,anon_huge_pages_kib,,80,4096,4096,4096,,,,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+arm_field,50550668594,realloc_x2_warm,primary,AMD EPYC 9V74 80-Core Processor (4 logical cores),sefer_rmmin1,realloc_advice_attempts,,80,1,1,1,,,,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+arm_field,50550668594,realloc_x2_warm,primary,AMD EPYC 9V74 80-Core Processor (4 logical cores),sefer_rmmin1,realloc_calls,,80,16,16,16,,,,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+arm_field,50550668594,realloc_x2_warm,primary,AMD EPYC 9V74 80-Core Processor (4 logical cores),sefer_rmmin1,inplace,,80,3,3,3,,,,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+arm_field,50550668594,realloc_x2_warm,primary,AMD EPYC 9V74 80-Core Processor (4 logical cores),sefer_rmmin1,move_dest_small,,80,11,11,11,,,,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+arm_field,50550668594,realloc_x2_warm,primary,AMD EPYC 9V74 80-Core Processor (4 logical cores),sefer_rmmin1,move_dest_large_realloc_move,,80,2,2,2,,,,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+arm_field,50550668594,realloc_x2_warm,primary,AMD EPYC 9V74 80-Core Processor (4 logical cores),sefer_rmmin1,move_dest_large_alloc,,80,0,0,0,,,,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+arm_field,50550668594,realloc_x2_warm,primary,AMD EPYC 9V74 80-Core Processor (4 logical cores),sefer_rmmin1,move_bytes,,80,2.35923e+06,2.35923e+06,2.35923e+06,,,,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+arm_field,50550668594,realloc_x2_warm,primary,AMD EPYC 9V74 80-Core Processor (4 logical cores),sefer_rmmin1,origin_realloc_move,,80,13,13,13,,,,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+arm_field,50550668594,realloc_x2_warm,primary,AMD EPYC 9V74 80-Core Processor (4 logical cores),sefer_rmmin1,origin_alloc,,80,0,0,0,,,,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+arm_field,50550668594,realloc_x2_warm,primary,AMD EPYC 9V74 80-Core Processor (4 logical cores),sefer_hpbmin1,ops,,80,18,18,18,,,,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+arm_field,50550668594,realloc_x2_warm,primary,AMD EPYC 9V74 80-Core Processor (4 logical cores),sefer_hpbmin1,ns_per_op,,80,34636.6,30749.6,37694.6,,,,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+arm_field,50550668594,realloc_x2_warm,primary,AMD EPYC 9V74 80-Core Processor (4 logical cores),sefer_hpbmin1,wall_ns,,80,623458,553493,678502,,,,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+arm_field,50550668594,realloc_x2_warm,primary,AMD EPYC 9V74 80-Core Processor (4 logical cores),sefer_hpbmin1,peak_rss,,80,7.45062e+06,7.38918e+06,7.49158e+06,,,,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+arm_field,50550668594,realloc_x2_warm,primary,AMD EPYC 9V74 80-Core Processor (4 logical cores),sefer_hpbmin1,end_rss,,80,7.45062e+06,7.38918e+06,7.49158e+06,,,,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+arm_field,50550668594,realloc_x2_warm,primary,AMD EPYC 9V74 80-Core Processor (4 logical cores),sefer_hpbmin1,anon_huge_pages_kib,,80,4096,4096,4096,,,,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+arm_field,50550668594,realloc_x2_warm,primary,AMD EPYC 9V74 80-Core Processor (4 logical cores),sefer_hpbmin1,realloc_advice_attempts,,80,1,1,1,,,,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+arm_field,50550668594,realloc_x2_warm,primary,AMD EPYC 9V74 80-Core Processor (4 logical cores),sefer_hpbmin1,realloc_calls,,80,16,16,16,,,,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+arm_field,50550668594,realloc_x2_warm,primary,AMD EPYC 9V74 80-Core Processor (4 logical cores),sefer_hpbmin1,inplace,,80,3,3,3,,,,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+arm_field,50550668594,realloc_x2_warm,primary,AMD EPYC 9V74 80-Core Processor (4 logical cores),sefer_hpbmin1,move_dest_small,,80,11,11,11,,,,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+arm_field,50550668594,realloc_x2_warm,primary,AMD EPYC 9V74 80-Core Processor (4 logical cores),sefer_hpbmin1,move_dest_large_realloc_move,,80,2,2,2,,,,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+arm_field,50550668594,realloc_x2_warm,primary,AMD EPYC 9V74 80-Core Processor (4 logical cores),sefer_hpbmin1,move_dest_large_alloc,,80,0,0,0,,,,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+arm_field,50550668594,realloc_x2_warm,primary,AMD EPYC 9V74 80-Core Processor (4 logical cores),sefer_hpbmin1,move_bytes,,80,2.35923e+06,2.35923e+06,2.35923e+06,,,,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+arm_field,50550668594,realloc_x2_warm,primary,AMD EPYC 9V74 80-Core Processor (4 logical cores),sefer_hpbmin1,origin_realloc_move,,80,13,13,13,,,,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+arm_field,50550668594,realloc_x2_warm,primary,AMD EPYC 9V74 80-Core Processor (4 logical cores),sefer_hpbmin1,origin_alloc,,80,0,0,0,,,,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+arm_field,50550668594,realloc_x2_warm,primary,AMD EPYC 9V74 80-Core Processor (4 logical cores),mi,ops,,80,18,18,18,,,,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+arm_field,50550668594,realloc_x2_warm,primary,AMD EPYC 9V74 80-Core Processor (4 logical cores),mi,ns_per_op,,80,23227.5,18364.8,31533.0,,,,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+arm_field,50550668594,realloc_x2_warm,primary,AMD EPYC 9V74 80-Core Processor (4 logical cores),mi,wall_ns,,80,418094,330567,567594,,,,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+arm_field,50550668594,realloc_x2_warm,primary,AMD EPYC 9V74 80-Core Processor (4 logical cores),mi,peak_rss,,80,2.15982e+07,2.15368e+07,2.16351e+07,,,,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+arm_field,50550668594,realloc_x2_warm,primary,AMD EPYC 9V74 80-Core Processor (4 logical cores),mi,end_rss,,80,2.15982e+07,2.15368e+07,2.16351e+07,,,,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+arm_field,50550668594,realloc_x2_warm,primary,AMD EPYC 9V74 80-Core Processor (4 logical cores),mi,anon_huge_pages_kib,,80,,,,,,,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+arm_field,50550668594,realloc_x2_warm,primary,AMD EPYC 9V74 80-Core Processor (4 logical cores),mi,realloc_advice_attempts,,80,,,,,,,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+arm_field,50550668594,realloc_x2_warm,primary,AMD EPYC 9V74 80-Core Processor (4 logical cores),mi,realloc_calls,,80,,,,,,,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+arm_field,50550668594,realloc_x2_warm,primary,AMD EPYC 9V74 80-Core Processor (4 logical cores),mi,inplace,,80,,,,,,,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+arm_field,50550668594,realloc_x2_warm,primary,AMD EPYC 9V74 80-Core Processor (4 logical cores),mi,move_dest_small,,80,,,,,,,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+arm_field,50550668594,realloc_x2_warm,primary,AMD EPYC 9V74 80-Core Processor (4 logical cores),mi,move_dest_large_realloc_move,,80,,,,,,,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+arm_field,50550668594,realloc_x2_warm,primary,AMD EPYC 9V74 80-Core Processor (4 logical cores),mi,move_dest_large_alloc,,80,,,,,,,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+arm_field,50550668594,realloc_x2_warm,primary,AMD EPYC 9V74 80-Core Processor (4 logical cores),mi,move_bytes,,80,,,,,,,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+arm_field,50550668594,realloc_x2_warm,primary,AMD EPYC 9V74 80-Core Processor (4 logical cores),mi,origin_realloc_move,,80,,,,,,,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+arm_field,50550668594,realloc_x2_warm,primary,AMD EPYC 9V74 80-Core Processor (4 logical cores),mi,origin_alloc,,80,,,,,,,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+ratio,50550668594,realloc_x2_warm,primary,AMD EPYC 9V74 80-Core Processor (4 logical cores),,sefer_hpbmin1/sefer,primary,80,,,,0.5069,0.5121,0.5173,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+ratio,50550668594,realloc_x2_warm,primary,AMD EPYC 9V74 80-Core Processor (4 logical cores),,sefer_hpbmin1/sefer_rmmin1,primary,80,,,,0.9658,0.9762,0.9868,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+ratio,50550668594,realloc_x2_warm,primary,AMD EPYC 9V74 80-Core Processor (4 logical cores),,sefer_rmmin1/sefer,context,80,,,,0.5200,0.5246,0.5291,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+ratio,50550668594,realloc_x2_warm,primary,AMD EPYC 9V74 80-Core Processor (4 logical cores),,sefer/mi,context,80,,,,2.7625,2.8516,2.9435,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+ratio,50550668594,realloc_x2_warm,primary,AMD EPYC 9V74 80-Core Processor (4 logical cores),,sefer_hpbmin1/mi,context,80,,,,1.4139,1.4602,1.5081,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+ratio,50550668594,realloc_x2_warm,primary,AMD EPYC 9V74 80-Core Processor (4 logical cores),,sefer_rmmin1/mi,context,80,,,,1.4503,1.4958,1.5427,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+arm_field,50550691100,realloc_x2_cold,control,AMD EPYC 7763 64-Core Processor (4 logical cores),sefer,ops,,80,18,18,18,,,,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+arm_field,50550691100,realloc_x2_cold,control,AMD EPYC 7763 64-Core Processor (4 logical cores),sefer,ns_per_op,,80,77715.0,74867.2,93336.7,,,,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+arm_field,50550691100,realloc_x2_cold,control,AMD EPYC 7763 64-Core Processor (4 logical cores),sefer,wall_ns,,80,1398870,1347609,1680061,,,,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+arm_field,50550691100,realloc_x2_cold,control,AMD EPYC 7763 64-Core Processor (4 logical cores),sefer,peak_rss,,80,5.36166e+06,5.30432e+06,5.39443e+06,,,,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+arm_field,50550691100,realloc_x2_cold,control,AMD EPYC 7763 64-Core Processor (4 logical cores),sefer,end_rss,,80,5.36166e+06,5.30432e+06,5.39443e+06,,,,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+arm_field,50550691100,realloc_x2_cold,control,AMD EPYC 7763 64-Core Processor (4 logical cores),sefer,anon_huge_pages_kib,,80,0,0,0,,,,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+arm_field,50550691100,realloc_x2_cold,control,AMD EPYC 7763 64-Core Processor (4 logical cores),sefer,realloc_advice_attempts,,80,0,0,0,,,,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+arm_field,50550691100,realloc_x2_cold,control,AMD EPYC 7763 64-Core Processor (4 logical cores),sefer,realloc_calls,,80,16,16,16,,,,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+arm_field,50550691100,realloc_x2_cold,control,AMD EPYC 7763 64-Core Processor (4 logical cores),sefer,inplace,,80,3,3,3,,,,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+arm_field,50550691100,realloc_x2_cold,control,AMD EPYC 7763 64-Core Processor (4 logical cores),sefer,move_dest_small,,80,11,11,11,,,,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+arm_field,50550691100,realloc_x2_cold,control,AMD EPYC 7763 64-Core Processor (4 logical cores),sefer,move_dest_large_realloc_move,,80,2,2,2,,,,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+arm_field,50550691100,realloc_x2_cold,control,AMD EPYC 7763 64-Core Processor (4 logical cores),sefer,move_dest_large_alloc,,80,0,0,0,,,,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+arm_field,50550691100,realloc_x2_cold,control,AMD EPYC 7763 64-Core Processor (4 logical cores),sefer,move_bytes,,80,2.35923e+06,2.35923e+06,2.35923e+06,,,,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+arm_field,50550691100,realloc_x2_cold,control,AMD EPYC 7763 64-Core Processor (4 logical cores),sefer,origin_realloc_move,,80,13,13,13,,,,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+arm_field,50550691100,realloc_x2_cold,control,AMD EPYC 7763 64-Core Processor (4 logical cores),sefer,origin_alloc,,80,0,0,0,,,,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+arm_field,50550691100,realloc_x2_cold,control,AMD EPYC 7763 64-Core Processor (4 logical cores),sefer_rmmin1,ops,,80,18,18,18,,,,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+arm_field,50550691100,realloc_x2_cold,control,AMD EPYC 7763 64-Core Processor (4 logical cores),sefer_rmmin1,ns_per_op,,80,44013.6,38758.6,49913.9,,,,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+arm_field,50550691100,realloc_x2_cold,control,AMD EPYC 7763 64-Core Processor (4 logical cores),sefer_rmmin1,wall_ns,,80,792246,697654,898450,,,,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+arm_field,50550691100,realloc_x2_cold,control,AMD EPYC 7763 64-Core Processor (4 logical cores),sefer_rmmin1,peak_rss,,80,7.45677e+06,7.38918e+06,7.48749e+06,,,,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+arm_field,50550691100,realloc_x2_cold,control,AMD EPYC 7763 64-Core Processor (4 logical cores),sefer_rmmin1,end_rss,,80,7.45677e+06,7.38918e+06,7.48749e+06,,,,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+arm_field,50550691100,realloc_x2_cold,control,AMD EPYC 7763 64-Core Processor (4 logical cores),sefer_rmmin1,anon_huge_pages_kib,,80,4096,4096,4096,,,,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+arm_field,50550691100,realloc_x2_cold,control,AMD EPYC 7763 64-Core Processor (4 logical cores),sefer_rmmin1,realloc_advice_attempts,,80,1,1,1,,,,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+arm_field,50550691100,realloc_x2_cold,control,AMD EPYC 7763 64-Core Processor (4 logical cores),sefer_rmmin1,realloc_calls,,80,16,16,16,,,,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+arm_field,50550691100,realloc_x2_cold,control,AMD EPYC 7763 64-Core Processor (4 logical cores),sefer_rmmin1,inplace,,80,3,3,3,,,,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+arm_field,50550691100,realloc_x2_cold,control,AMD EPYC 7763 64-Core Processor (4 logical cores),sefer_rmmin1,move_dest_small,,80,11,11,11,,,,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+arm_field,50550691100,realloc_x2_cold,control,AMD EPYC 7763 64-Core Processor (4 logical cores),sefer_rmmin1,move_dest_large_realloc_move,,80,2,2,2,,,,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+arm_field,50550691100,realloc_x2_cold,control,AMD EPYC 7763 64-Core Processor (4 logical cores),sefer_rmmin1,move_dest_large_alloc,,80,0,0,0,,,,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+arm_field,50550691100,realloc_x2_cold,control,AMD EPYC 7763 64-Core Processor (4 logical cores),sefer_rmmin1,move_bytes,,80,2.35923e+06,2.35923e+06,2.35923e+06,,,,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+arm_field,50550691100,realloc_x2_cold,control,AMD EPYC 7763 64-Core Processor (4 logical cores),sefer_rmmin1,origin_realloc_move,,80,13,13,13,,,,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+arm_field,50550691100,realloc_x2_cold,control,AMD EPYC 7763 64-Core Processor (4 logical cores),sefer_rmmin1,origin_alloc,,80,0,0,0,,,,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+arm_field,50550691100,realloc_x2_cold,control,AMD EPYC 7763 64-Core Processor (4 logical cores),sefer_hpbmin1,ops,,80,18,18,18,,,,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+arm_field,50550691100,realloc_x2_cold,control,AMD EPYC 7763 64-Core Processor (4 logical cores),sefer_hpbmin1,ns_per_op,,80,43612.4,34989.8,52114.7,,,,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+arm_field,50550691100,realloc_x2_cold,control,AMD EPYC 7763 64-Core Processor (4 logical cores),sefer_hpbmin1,wall_ns,,80,785022,629817,938064,,,,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+arm_field,50550691100,realloc_x2_cold,control,AMD EPYC 7763 64-Core Processor (4 logical cores),sefer_hpbmin1,peak_rss,,80,7.45882e+06,7.39738e+06,7.49158e+06,,,,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+arm_field,50550691100,realloc_x2_cold,control,AMD EPYC 7763 64-Core Processor (4 logical cores),sefer_hpbmin1,end_rss,,80,7.45882e+06,7.39738e+06,7.49158e+06,,,,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+arm_field,50550691100,realloc_x2_cold,control,AMD EPYC 7763 64-Core Processor (4 logical cores),sefer_hpbmin1,anon_huge_pages_kib,,80,4096,4096,4096,,,,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+arm_field,50550691100,realloc_x2_cold,control,AMD EPYC 7763 64-Core Processor (4 logical cores),sefer_hpbmin1,realloc_advice_attempts,,80,1,1,1,,,,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+arm_field,50550691100,realloc_x2_cold,control,AMD EPYC 7763 64-Core Processor (4 logical cores),sefer_hpbmin1,realloc_calls,,80,16,16,16,,,,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+arm_field,50550691100,realloc_x2_cold,control,AMD EPYC 7763 64-Core Processor (4 logical cores),sefer_hpbmin1,inplace,,80,3,3,3,,,,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+arm_field,50550691100,realloc_x2_cold,control,AMD EPYC 7763 64-Core Processor (4 logical cores),sefer_hpbmin1,move_dest_small,,80,11,11,11,,,,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+arm_field,50550691100,realloc_x2_cold,control,AMD EPYC 7763 64-Core Processor (4 logical cores),sefer_hpbmin1,move_dest_large_realloc_move,,80,2,2,2,,,,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+arm_field,50550691100,realloc_x2_cold,control,AMD EPYC 7763 64-Core Processor (4 logical cores),sefer_hpbmin1,move_dest_large_alloc,,80,0,0,0,,,,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+arm_field,50550691100,realloc_x2_cold,control,AMD EPYC 7763 64-Core Processor (4 logical cores),sefer_hpbmin1,move_bytes,,80,2.35923e+06,2.35923e+06,2.35923e+06,,,,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+arm_field,50550691100,realloc_x2_cold,control,AMD EPYC 7763 64-Core Processor (4 logical cores),sefer_hpbmin1,origin_realloc_move,,80,13,13,13,,,,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+arm_field,50550691100,realloc_x2_cold,control,AMD EPYC 7763 64-Core Processor (4 logical cores),sefer_hpbmin1,origin_alloc,,80,0,0,0,,,,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+arm_field,50550691100,realloc_x2_cold,control,AMD EPYC 7763 64-Core Processor (4 logical cores),mi,ops,,80,18,18,18,,,,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+arm_field,50550691100,realloc_x2_cold,control,AMD EPYC 7763 64-Core Processor (4 logical cores),mi,ns_per_op,,80,66220.7,52905.6,132239.4,,,,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+arm_field,50550691100,realloc_x2_cold,control,AMD EPYC 7763 64-Core Processor (4 logical cores),mi,wall_ns,,80,1191973,952300,2380310,,,,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+arm_field,50550691100,realloc_x2_cold,control,AMD EPYC 7763 64-Core Processor (4 logical cores),mi,peak_rss,,80,2.16023e+07,2.15245e+07,2.1631e+07,,,,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+arm_field,50550691100,realloc_x2_cold,control,AMD EPYC 7763 64-Core Processor (4 logical cores),mi,end_rss,,80,2.16023e+07,2.15245e+07,2.1631e+07,,,,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+arm_field,50550691100,realloc_x2_cold,control,AMD EPYC 7763 64-Core Processor (4 logical cores),mi,anon_huge_pages_kib,,80,,,,,,,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+arm_field,50550691100,realloc_x2_cold,control,AMD EPYC 7763 64-Core Processor (4 logical cores),mi,realloc_advice_attempts,,80,,,,,,,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+arm_field,50550691100,realloc_x2_cold,control,AMD EPYC 7763 64-Core Processor (4 logical cores),mi,realloc_calls,,80,,,,,,,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+arm_field,50550691100,realloc_x2_cold,control,AMD EPYC 7763 64-Core Processor (4 logical cores),mi,inplace,,80,,,,,,,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+arm_field,50550691100,realloc_x2_cold,control,AMD EPYC 7763 64-Core Processor (4 logical cores),mi,move_dest_small,,80,,,,,,,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+arm_field,50550691100,realloc_x2_cold,control,AMD EPYC 7763 64-Core Processor (4 logical cores),mi,move_dest_large_realloc_move,,80,,,,,,,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+arm_field,50550691100,realloc_x2_cold,control,AMD EPYC 7763 64-Core Processor (4 logical cores),mi,move_dest_large_alloc,,80,,,,,,,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+arm_field,50550691100,realloc_x2_cold,control,AMD EPYC 7763 64-Core Processor (4 logical cores),mi,move_bytes,,80,,,,,,,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+arm_field,50550691100,realloc_x2_cold,control,AMD EPYC 7763 64-Core Processor (4 logical cores),mi,origin_realloc_move,,80,,,,,,,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+arm_field,50550691100,realloc_x2_cold,control,AMD EPYC 7763 64-Core Processor (4 logical cores),mi,origin_alloc,,80,,,,,,,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+ratio,50550691100,realloc_x2_cold,control,AMD EPYC 7763 64-Core Processor (4 logical cores),,sefer_hpbmin1/sefer,informational,80,,,,0.5471,0.5572,0.5675,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+ratio,50550691100,realloc_x2_cold,control,AMD EPYC 7763 64-Core Processor (4 logical cores),,sefer_hpbmin1/sefer_rmmin1,informational,80,,,,0.9571,0.9740,0.9913,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+ratio,50550691100,realloc_x2_cold,control,AMD EPYC 7763 64-Core Processor (4 logical cores),,sefer_rmmin1/sefer,context,80,,,,0.5647,0.5721,0.5795,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+ratio,50550691100,realloc_x2_cold,control,AMD EPYC 7763 64-Core Processor (4 logical cores),,sefer/mi,context,80,,,,1.1548,1.1843,1.2145,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+ratio,50550691100,realloc_x2_cold,control,AMD EPYC 7763 64-Core Processor (4 logical cores),,sefer_hpbmin1/mi,context,80,,,,0.6409,0.6599,0.6795,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+ratio,50550691100,realloc_x2_cold,control,AMD EPYC 7763 64-Core Processor (4 logical cores),,sefer_rmmin1/mi,context,80,,,,0.6605,0.6775,0.6950,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+arm_field,50550713661,realloc_x1p25,control,INTEL(R) XEON(R) PLATINUM 8573C (4 logical cores),sefer,ops,,80,34,34,34,,,,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+arm_field,50550713661,realloc_x1p25,control,INTEL(R) XEON(R) PLATINUM 8573C (4 logical cores),sefer,ns_per_op,,80,6982.9,6027.8,9743.1,,,,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+arm_field,50550713661,realloc_x1p25,control,INTEL(R) XEON(R) PLATINUM 8573C (4 logical cores),sefer,wall_ns,,80,237420,204945,331264,,,,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+arm_field,50550713661,realloc_x1p25,control,INTEL(R) XEON(R) PLATINUM 8573C (4 logical cores),sefer,peak_rss,,80,3.46931e+06,3.40787e+06,3.50618e+06,,,,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+arm_field,50550713661,realloc_x1p25,control,INTEL(R) XEON(R) PLATINUM 8573C (4 logical cores),sefer,end_rss,,80,3.46931e+06,3.40787e+06,3.50618e+06,,,,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+arm_field,50550713661,realloc_x1p25,control,INTEL(R) XEON(R) PLATINUM 8573C (4 logical cores),sefer,anon_huge_pages_kib,,80,0,0,0,,,,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+arm_field,50550713661,realloc_x1p25,control,INTEL(R) XEON(R) PLATINUM 8573C (4 logical cores),sefer,realloc_advice_attempts,,80,0,0,0,,,,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+arm_field,50550713661,realloc_x1p25,control,INTEL(R) XEON(R) PLATINUM 8573C (4 logical cores),sefer,realloc_calls,,80,32,32,32,,,,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+arm_field,50550713661,realloc_x1p25,control,INTEL(R) XEON(R) PLATINUM 8573C (4 logical cores),sefer,inplace,,80,0,0,0,,,,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+arm_field,50550713661,realloc_x1p25,control,INTEL(R) XEON(R) PLATINUM 8573C (4 logical cores),sefer,move_dest_small,,80,32,32,32,,,,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+arm_field,50550713661,realloc_x1p25,control,INTEL(R) XEON(R) PLATINUM 8573C (4 logical cores),sefer,move_dest_large_realloc_move,,80,0,0,0,,,,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+arm_field,50550713661,realloc_x1p25,control,INTEL(R) XEON(R) PLATINUM 8573C (4 logical cores),sefer,move_dest_large_alloc,,80,0,0,0,,,,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+arm_field,50550713661,realloc_x1p25,control,INTEL(R) XEON(R) PLATINUM 8573C (4 logical cores),sefer,move_bytes,,80,384352,384352,384352,,,,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+arm_field,50550713661,realloc_x1p25,control,INTEL(R) XEON(R) PLATINUM 8573C (4 logical cores),sefer,origin_realloc_move,,80,32,32,32,,,,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+arm_field,50550713661,realloc_x1p25,control,INTEL(R) XEON(R) PLATINUM 8573C (4 logical cores),sefer,origin_alloc,,80,0,0,0,,,,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+arm_field,50550713661,realloc_x1p25,control,INTEL(R) XEON(R) PLATINUM 8573C (4 logical cores),sefer_rmmin1,ops,,80,34,34,34,,,,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+arm_field,50550713661,realloc_x1p25,control,INTEL(R) XEON(R) PLATINUM 8573C (4 logical cores),sefer_rmmin1,ns_per_op,,80,7077.8,6003.9,9715.5,,,,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+arm_field,50550713661,realloc_x1p25,control,INTEL(R) XEON(R) PLATINUM 8573C (4 logical cores),sefer_rmmin1,wall_ns,,80,240645,204131,330327,,,,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+arm_field,50550713661,realloc_x1p25,control,INTEL(R) XEON(R) PLATINUM 8573C (4 logical cores),sefer_rmmin1,peak_rss,,80,3.46931e+06,3.40378e+06,3.50618e+06,,,,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+arm_field,50550713661,realloc_x1p25,control,INTEL(R) XEON(R) PLATINUM 8573C (4 logical cores),sefer_rmmin1,end_rss,,80,3.46931e+06,3.40378e+06,3.50618e+06,,,,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+arm_field,50550713661,realloc_x1p25,control,INTEL(R) XEON(R) PLATINUM 8573C (4 logical cores),sefer_rmmin1,anon_huge_pages_kib,,80,0,0,0,,,,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+arm_field,50550713661,realloc_x1p25,control,INTEL(R) XEON(R) PLATINUM 8573C (4 logical cores),sefer_rmmin1,realloc_advice_attempts,,80,0,0,0,,,,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+arm_field,50550713661,realloc_x1p25,control,INTEL(R) XEON(R) PLATINUM 8573C (4 logical cores),sefer_rmmin1,realloc_calls,,80,32,32,32,,,,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+arm_field,50550713661,realloc_x1p25,control,INTEL(R) XEON(R) PLATINUM 8573C (4 logical cores),sefer_rmmin1,inplace,,80,0,0,0,,,,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+arm_field,50550713661,realloc_x1p25,control,INTEL(R) XEON(R) PLATINUM 8573C (4 logical cores),sefer_rmmin1,move_dest_small,,80,32,32,32,,,,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+arm_field,50550713661,realloc_x1p25,control,INTEL(R) XEON(R) PLATINUM 8573C (4 logical cores),sefer_rmmin1,move_dest_large_realloc_move,,80,0,0,0,,,,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+arm_field,50550713661,realloc_x1p25,control,INTEL(R) XEON(R) PLATINUM 8573C (4 logical cores),sefer_rmmin1,move_dest_large_alloc,,80,0,0,0,,,,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+arm_field,50550713661,realloc_x1p25,control,INTEL(R) XEON(R) PLATINUM 8573C (4 logical cores),sefer_rmmin1,move_bytes,,80,384352,384352,384352,,,,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+arm_field,50550713661,realloc_x1p25,control,INTEL(R) XEON(R) PLATINUM 8573C (4 logical cores),sefer_rmmin1,origin_realloc_move,,80,32,32,32,,,,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+arm_field,50550713661,realloc_x1p25,control,INTEL(R) XEON(R) PLATINUM 8573C (4 logical cores),sefer_rmmin1,origin_alloc,,80,0,0,0,,,,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+arm_field,50550713661,realloc_x1p25,control,INTEL(R) XEON(R) PLATINUM 8573C (4 logical cores),sefer_hpbmin1,ops,,80,34,34,34,,,,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+arm_field,50550713661,realloc_x1p25,control,INTEL(R) XEON(R) PLATINUM 8573C (4 logical cores),sefer_hpbmin1,ns_per_op,,80,6857.5,5938.8,10574.9,,,,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+arm_field,50550713661,realloc_x1p25,control,INTEL(R) XEON(R) PLATINUM 8573C (4 logical cores),sefer_hpbmin1,wall_ns,,80,233154,201920,359546,,,,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+arm_field,50550713661,realloc_x1p25,control,INTEL(R) XEON(R) PLATINUM 8573C (4 logical cores),sefer_hpbmin1,peak_rss,,80,3.46931e+06,3.39968e+06,3.50618e+06,,,,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+arm_field,50550713661,realloc_x1p25,control,INTEL(R) XEON(R) PLATINUM 8573C (4 logical cores),sefer_hpbmin1,end_rss,,80,3.46931e+06,3.39968e+06,3.50618e+06,,,,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+arm_field,50550713661,realloc_x1p25,control,INTEL(R) XEON(R) PLATINUM 8573C (4 logical cores),sefer_hpbmin1,anon_huge_pages_kib,,80,0,0,0,,,,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+arm_field,50550713661,realloc_x1p25,control,INTEL(R) XEON(R) PLATINUM 8573C (4 logical cores),sefer_hpbmin1,realloc_advice_attempts,,80,0,0,0,,,,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+arm_field,50550713661,realloc_x1p25,control,INTEL(R) XEON(R) PLATINUM 8573C (4 logical cores),sefer_hpbmin1,realloc_calls,,80,32,32,32,,,,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+arm_field,50550713661,realloc_x1p25,control,INTEL(R) XEON(R) PLATINUM 8573C (4 logical cores),sefer_hpbmin1,inplace,,80,0,0,0,,,,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+arm_field,50550713661,realloc_x1p25,control,INTEL(R) XEON(R) PLATINUM 8573C (4 logical cores),sefer_hpbmin1,move_dest_small,,80,32,32,32,,,,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+arm_field,50550713661,realloc_x1p25,control,INTEL(R) XEON(R) PLATINUM 8573C (4 logical cores),sefer_hpbmin1,move_dest_large_realloc_move,,80,0,0,0,,,,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+arm_field,50550713661,realloc_x1p25,control,INTEL(R) XEON(R) PLATINUM 8573C (4 logical cores),sefer_hpbmin1,move_dest_large_alloc,,80,0,0,0,,,,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+arm_field,50550713661,realloc_x1p25,control,INTEL(R) XEON(R) PLATINUM 8573C (4 logical cores),sefer_hpbmin1,move_bytes,,80,384352,384352,384352,,,,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+arm_field,50550713661,realloc_x1p25,control,INTEL(R) XEON(R) PLATINUM 8573C (4 logical cores),sefer_hpbmin1,origin_realloc_move,,80,32,32,32,,,,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+arm_field,50550713661,realloc_x1p25,control,INTEL(R) XEON(R) PLATINUM 8573C (4 logical cores),sefer_hpbmin1,origin_alloc,,80,0,0,0,,,,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+arm_field,50550713661,realloc_x1p25,control,INTEL(R) XEON(R) PLATINUM 8573C (4 logical cores),mi,ops,,80,34,34,34,,,,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+arm_field,50550713661,realloc_x1p25,control,INTEL(R) XEON(R) PLATINUM 8573C (4 logical cores),mi,ns_per_op,,80,19868.8,14815.3,29933.5,,,,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+arm_field,50550713661,realloc_x1p25,control,INTEL(R) XEON(R) PLATINUM 8573C (4 logical cores),mi,wall_ns,,80,675540,503719,1017740,,,,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+arm_field,50550713661,realloc_x1p25,control,INTEL(R) XEON(R) PLATINUM 8573C (4 logical cores),mi,peak_rss,,80,1.11165e+07,1.10551e+07,1.11493e+07,,,,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+arm_field,50550713661,realloc_x1p25,control,INTEL(R) XEON(R) PLATINUM 8573C (4 logical cores),mi,end_rss,,80,1.11165e+07,1.10551e+07,1.11493e+07,,,,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+arm_field,50550713661,realloc_x1p25,control,INTEL(R) XEON(R) PLATINUM 8573C (4 logical cores),mi,anon_huge_pages_kib,,80,,,,,,,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+arm_field,50550713661,realloc_x1p25,control,INTEL(R) XEON(R) PLATINUM 8573C (4 logical cores),mi,realloc_advice_attempts,,80,,,,,,,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+arm_field,50550713661,realloc_x1p25,control,INTEL(R) XEON(R) PLATINUM 8573C (4 logical cores),mi,realloc_calls,,80,,,,,,,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+arm_field,50550713661,realloc_x1p25,control,INTEL(R) XEON(R) PLATINUM 8573C (4 logical cores),mi,inplace,,80,,,,,,,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+arm_field,50550713661,realloc_x1p25,control,INTEL(R) XEON(R) PLATINUM 8573C (4 logical cores),mi,move_dest_small,,80,,,,,,,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+arm_field,50550713661,realloc_x1p25,control,INTEL(R) XEON(R) PLATINUM 8573C (4 logical cores),mi,move_dest_large_realloc_move,,80,,,,,,,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+arm_field,50550713661,realloc_x1p25,control,INTEL(R) XEON(R) PLATINUM 8573C (4 logical cores),mi,move_dest_large_alloc,,80,,,,,,,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+arm_field,50550713661,realloc_x1p25,control,INTEL(R) XEON(R) PLATINUM 8573C (4 logical cores),mi,move_bytes,,80,,,,,,,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+arm_field,50550713661,realloc_x1p25,control,INTEL(R) XEON(R) PLATINUM 8573C (4 logical cores),mi,origin_realloc_move,,80,,,,,,,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+arm_field,50550713661,realloc_x1p25,control,INTEL(R) XEON(R) PLATINUM 8573C (4 logical cores),mi,origin_alloc,,80,,,,,,,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+ratio,50550713661,realloc_x1p25,control,INTEL(R) XEON(R) PLATINUM 8573C (4 logical cores),,sefer_hpbmin1/sefer,informational,80,,,,0.9536,0.9824,1.0120,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+ratio,50550713661,realloc_x1p25,control,INTEL(R) XEON(R) PLATINUM 8573C (4 logical cores),,sefer_hpbmin1/sefer_rmmin1,informational,80,,,,0.9551,0.9853,1.0164,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+ratio,50550713661,realloc_x1p25,control,INTEL(R) XEON(R) PLATINUM 8573C (4 logical cores),,sefer_rmmin1/sefer,context,80,,,,0.9697,0.9970,1.0252,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+ratio,50550713661,realloc_x1p25,control,INTEL(R) XEON(R) PLATINUM 8573C (4 logical cores),,sefer/mi,context,80,,,,0.3424,0.3546,0.3671,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+ratio,50550713661,realloc_x1p25,control,INTEL(R) XEON(R) PLATINUM 8573C (4 logical cores),,sefer_hpbmin1/mi,context,80,,,,0.3347,0.3483,0.3625,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
+ratio,50550713661,realloc_x1p25,control,INTEL(R) XEON(R) PLATINUM 8573C (4 logical cores),,sefer_rmmin1/mi,context,80,,,,0.3428,0.3535,0.3646,f6f40e14cec623fe1569c1b4f853d2f0d43a4703
