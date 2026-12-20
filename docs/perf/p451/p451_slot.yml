@@ -35,6 +35,13 @@ jobs:
             SOURCE=override
           fi
           printf 'max_extra_ns_per_pair=%s\nsource=%s\n' "$MAX_EXTRA_NS_PER_PAIR" "$SOURCE" | tee p451-budget-receipt.txt
+      - name: Capture host identity passport
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -z "$(git status --porcelain)" || { echo 'dirty checkout' >&2; exit 2; }
+          mkdir -p p451-raw
+          { echo 'tree_clean=true'; echo "lscpu_model=$(lscpu | awk -F: '/Model name/{sub(/^ +/,"",$2);print $2;exit}')"; echo "kernel=$(uname -r)"; echo "thp=$(cat /sys/kernel/mm/transparent_hugepage/enabled)"; echo "rustc=$(rustc -V)"; echo "cargo=$(cargo -V)"; echo "libc=$(getconf GNU_LIBC_VERSION)"; } > p451-raw/passport.txt
       - name: Build release measurement example
         run: cargo build --release --example p451_sharded_region_recovery --features experimental,internals
       - name: Run all scenarios on this host
@@ -78,6 +85,13 @@ jobs:
         with:
           name: p451-regions-8-9-16-reduction-run-${{ github.run_id }}-attempt-${{ github.run_attempt }}
           path: p451-reduction.json
+          if-no-files-found: error
+          retention-days: 30
+      - name: Upload host identity passport
+        uses: actions/upload-artifact@v4
+        with:
+          name: p451-passport-run-${{ github.run_id }}-attempt-${{ github.run_attempt }}
+          path: p451-raw/passport.txt
           if-no-files-found: error
           retention-days: 30
       - name: Upload preregistration receipt
