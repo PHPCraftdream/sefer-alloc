@@ -8,11 +8,16 @@
 
 #[cfg(all(feature = "alloc-decommit", not(feature = "numa-aware")))]
 mod advise_fresh_large;
+#[path = "large_control/dealloc_large.rs"]
+mod dealloc_large;
 #[cfg(all(feature = "alloc-decommit", not(feature = "numa-aware")))]
 mod large_control;
 mod mem_impl;
 #[cfg(feature = "alloc-global")]
 mod owned_block;
+#[cfg(feature = "alloc-decommit")]
+#[path = "large_control/payload_decommit.rs"]
+mod payload_decommit;
 mod realloc_fastpath;
 mod release_large_mapping;
 
@@ -37,4 +42,6 @@ pub(crate) use large_control::prefault_fresh_large::prefault_fresh_large;
 // re-export is `pub` for the root fastbin/medium-classes call sites.
 #[doc(hidden)]
 pub use owned_block::OwnedBlock;
+#[cfg(feature = "alloc-decommit")]
+pub(crate) use payload_decommit::decommit_cached_large_payload;
 pub(crate) use release_large_mapping::release_large_mapping;

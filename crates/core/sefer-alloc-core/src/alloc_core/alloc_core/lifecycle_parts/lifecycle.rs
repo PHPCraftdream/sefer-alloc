@@ -59,6 +59,7 @@ impl LargeCacheDecayConfig {
             adaptive: true,
             #[cfg(feature = "large-cache-adaptive")]
             adaptive_budget: cfg.budget_bytes.is_none(),
+            decommit_cached_payload: cfg.resolved_decommit_cached_payload(),
         }
     }
 }
@@ -420,6 +421,7 @@ impl AllocCore {
                 adaptive: true,
                 #[cfg(feature = "large-cache-adaptive")]
                 adaptive_budget: true,
+                decommit_cached_payload: crate::alloc_core::large_cache_config::DEFAULT_DECOMMIT_CACHED_PAYLOAD,
             },
             #[cfg(feature = "alloc-decommit")]
             last_decay_tick: None,

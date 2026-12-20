@@ -645,11 +645,17 @@ impl AllocCore {
         }
 
         // R2-14 — second enumeration: the OCCUPIED slots of the per-heap
-        // combined large-cache array (base + extension). Deposits keep the
-        // pages COMMITTED (no decommit on deposit — see the deposit-site
-        // comment in `alloc_core/mem/mem_impl.rs`), so `usable_size` (the
-        // carried-forward committed span) is the commit charge, and
-        // `reservation_len` is the real OS reservation descriptor for
+        // combined large-cache array (base + extension). With the default
+        // `decommit_cached_payload = false` deposits keep the pages committed;
+        // with the flag resolved ON and the platform query true the payload
+        // may be decommitted while cached (see the deposit-site comments in
+        // `mem/large_control/dealloc_large.rs` and
+        // `lifecycle_parts/reclaim_large.rs`). `usable_size` remains the
+        // carried SPAN in BOTH flag states and is NOT an actual commit charge
+        // while the flag is ON — tests and the measurement slot must NOT use
+        // this field as a commit-charge oracle in that state (no subtraction:
+        // keeping the number flag-independent avoids changing the census
+        // shape). `reservation_len` is the real OS reservation descriptor for
         // reserved bytes (the R12-4 `reserved_capacity` VA span is
         // deliberately NOT reported as reserved). Reads go through the
         // existing safe `&self` accessors — no new unsafe.
