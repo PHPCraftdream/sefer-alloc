@@ -93,6 +93,12 @@ no `Cargo.toml` edit):
   returns and BEFORE the existing realloc-counter / advice / anon reads —
   all outside the timed region (the P609 rule "no smaps or counters inside
   the timed region", `docs/perf/P609_REALLOC_X2_WARM_GAP_DIAGNOSIS_DESIGN.md:128`);
+  [erratum 2026-12-20, task #542: in the implemented judge this read order
+  was corrected — the proc_stats snapshot is taken AFTER the window
+  realloc-counter read. The prescribed order put a `Vec<&str>`-growing
+  parse inside the counter window (+4 realloc_calls per window); run
+  50677777549 fail-closed. Design constants, criteria and outcome letters
+  are unchanged.]
 - record exact deltas as nonnegative integers (`faults_minor`, `faults_major`)
   and fail closed (exit 2, never a fabricated zero) on Linux read/parse
   failure; JSON `null` off Linux (the `anon_huge_pages_kib` fail-closed
