@@ -34,6 +34,30 @@ use crate::global::tls_heap::current_for_alloc_with_dense_config;
 use crate::global::tls_heap::current_for_alloc_with_sefer_config_dense;
 use crate::global::tls_heap::CurrentHeap;
 
+/// Process-wide hit totals `(tcache_hits, large_cache_hits)` for
+/// [`SeferAlloc::stats`](super::diag::stats_block). Pure move from
+/// `diag.rs` (structure-limit headroom); no behavior change.
+pub(super) fn cache_hit_totals() -> (u64, u64) {
+    #[cfg(all(feature = "alloc-decommit", feature = "fastbin"))]
+    {
+        sefer_registry::registry::tcache_and_large_cache_hits_total()
+    }
+    #[cfg(not(all(feature = "alloc-decommit", feature = "fastbin")))]
+    {
+        #[cfg(feature = "fastbin")]
+        let tcache_hits = sefer_registry::registry::tcache_hits_total();
+        #[cfg(not(feature = "fastbin"))]
+        let tcache_hits = 0;
+
+        #[cfg(feature = "alloc-decommit")]
+        let large_cache_hits = sefer_registry::registry::large_cache_hits_total();
+        #[cfg(not(feature = "alloc-decommit"))]
+        let large_cache_hits = 0;
+
+        (tcache_hits, large_cache_hits)
+    }
+}
+
 /// The drop-in `GlobalAlloc` face over the `sefer-alloc` segment substrate,
 /// routed through the global heap registry (Phase 12.2) via raw-pointer TLS
 /// (Phase 12.3).
