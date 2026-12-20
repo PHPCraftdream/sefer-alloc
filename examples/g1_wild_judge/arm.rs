@@ -133,6 +133,11 @@ pub(super) enum Arm {
     /// remains above the comparators is the structural residual. See
     /// `p613_stack.rs`.
     SeferFloor,
+    /// P619 measurement-slot candidate arm: the baseline `sefer` cache/pool
+    /// chain plus ONLY `.decommit_cached_payload(true)` (design
+    /// `docs/perf/P619_LARGE_CACHE_PAYLOAD_DECOMMIT_FLAG_DESIGN.md` SS3.1).
+    /// See `p619_stack.rs`.
+    SeferDecommitOn,
     /// P607: the EXACT `p606_u256k` cache profile (stack_b + UsablePrefix +
     /// 256 KiB minimum + 2 GiB budget/headroom) plus ONLY
     /// `budget_bytes(1 GiB)`; the headroom stays 2 GiB. See `p607_stack.rs`.
@@ -802,6 +807,12 @@ pub(super) fn select_arm(name: &str) -> Arm {
     }
     match name {
         "sefer" => Arm::Sefer,
+        // P619 control anchor (the P607/P615 `sefer_control` idiom): the
+        // `sefer` static/config relabelled. The judge prints the CLI arm
+        // label into the record's `arm` field, so the record reads
+        // `sefer_control` while the allocator and every path are the EXACT
+        // `sefer` ones.
+        "sefer_control" => Arm::Sefer,
         "sefer_pool" => Arm::SeferPool,
         "mi" => Arm::Mi,
         "sys" => Arm::Sys,
@@ -869,6 +880,12 @@ pub(super) fn select_arm(name: &str) -> Arm {
         "sefer_cache_off" => Arm::SeferCacheOff,
         "sefer_pool_off" => Arm::SeferPoolOff,
         "sefer_floor" => Arm::SeferFloor,
+        "sefer_decommit_on" if !super::p619_stack::P619::AVAILABLE => {
+            super::thp_die(
+                "P619 arm sefer_decommit_on requires internals + bench-internals + alloc-decommit and not numa-aware",
+            )
+        }
+        "sefer_decommit_on" => Arm::SeferDecommitOn,
         "p607_b1g" | "p607_b512m" | "p607_b256m" | "p607_h512m" | "p607_thp_cap"
         | "p607_b1g_cap" if !P607_ARMS_AVAILABLE => {
             super::thp_die(

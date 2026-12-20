@@ -1,0 +1,202 @@
+# DOCS-TREE ONLY; manual-only disposable slot. An owner must copy this exact
+# file to .github/workflows/g1-leafpool-paired.yml on a one-shot branch and
+# dispatch it manually. Never merge the workflow copy or the activation branch
+# into main; no pull_request or push trigger exists here.
+#
+# P619 (task #538, parent card 168) - decommit_cached_payload slot
+# (design docs/perf/P619_LARGE_CACHE_PAYLOAD_DECOMMIT_FLAG_DESIGN.md SS3).
+# ONE judge binary is built with the preregistered oracle features:
+#   cargo build --release --example g1_wild_judge --features production,internals,bench-internals
+# PREREGISTERED DEVIATION from the P608 pure-`production` build (the
+# P610/P613 precedent): the R26-4/R30-8 per-arm oracles are compiled only
+# under internals + bench-internals. `production` itself is unchanged
+# (Cargo.toml:561); the identity features string is exactly
+# `production internals bench-internals` and the compact-on payload-start
+# 8192 B oracle still applies to every sefer-family record.
+#
+# Arms (design SS3.1), fixed block order per comparator:
+#   sefer, sefer_control, sefer_decommit_on, sefer_cache_off
+# sefer = baseline chain (flag OFF, the implementation default);
+# sefer_control = sefer relabelled (P607/P615 control-anchor idiom, window
+#   [0.98, 1.02], up to two re-dispatches of THIS SAME slot definition -
+#   SS8(a)); sefer_decommit_on = baseline chain +
+#   .decommit_cached_payload(true) (THE candidate); sefer_cache_off = the
+#   EXACT P613 boundary arm (baseline chain + budget_bytes(0), reused
+#   untouched as a within-run boundary block, NOT a P613 re-run).
+# sys (the memory-rule comparator) / mi (the owner's time gate) are the
+# ABBA comparators. Scenarios: ALL SIX G1 (growmix regrow large wild phase
+# grow1k); ONE CI job, one host, serial ABBA blocks, seed 1, scale 1,
+# 6 x 7 x 2 x 4 x 4 = 1344 clean records (each block is (arm, comp, comp,
+# arm) numbered positions 1..4 BLOCK-LOCAL within the round+comparator
+# group). Plus n=5 DIAGNOSTIC repeats per (sefer-family arm, scenario)
+# = 120 diag records (6 x 4 x 5) for counter mass and fault counts - the
+# clean timing series is the 7-round ABBA series and is NEVER extended;
+# diagnostic records are not timing evidence.
+# Criteria (design SS3.3, frozen BEFORE data): on/off time upper bound
+# (sefer_decommit_on/sefer paired 95% interval, GM of per-round block-mean
+# log ratios, Student-t df=6) <= 1.10 not worse, <= 0.90 improvement;
+# arm/mi upper <= 1.10 per scenario (the owner's goal); memory substantial
+# iff median peak reduction >= 10% AND >= 16 MiB vs sefer; dual memory
+# rule vs BOTH mi and sys (breach iff ratio > 1.10 AND delta > 64 MiB).
+# Outcome letters (design SS3.4, frozen precedence Z' > D > A/B/C):
+# Z' oracle/identity/collection failure -> nothing decided; D in-run
+# contradiction with this run's sefer_cache_off boundary -> reconcile
+# first; C no substantial memory win anywhere -> opt-in, flip cancelled
+# (decided BEFORE A/B even if a time guard fails); A >= 2 scenarios
+# substantial AND every time guard passes (default ON justified subject to
+# the owner); B >= 1 substantial scenario but not A (exactly one scenario,
+# any time-guard violation or time UNKNOWN -> decision returns to owner).
+# Post-dispatch oracles (enforced by docs/perf/p619/p619_slot_tools.py):
+# identity features exactly `production internals bench-internals`; the
+# Cargo.toml `production` bundle still carries `compact-segment-prefix`;
+# payload start 8192 B on every sefer-family record; every sefer-family
+# record must carry the `p619_stack` R26-4 readbacks (requested == resolved
+# flag: true only on sefer_decommit_on, false on the off arms, conflicts
+# delta == 0) and the R30-8 activation counters (LARGE_PAYLOAD_DECOMMITS
+# delta > 0 on the ON arm in large/wild/phase on the query-true platform,
+# 0 in growmix/regrow/grow1k, 0 on every OFF arm; P381_LARGE_CACHE_HITS
+# delta > 0 on the ON arm in large/wild).
+# Raw-file contract (the P730/P610 fix): each raw file holds the judge's
+# `RESULT key=value` diagnostics (zero or more lines) followed by exactly
+# ONE final JSON line; the collection step parses them fail-closed via
+# p619_slot_tools.py absorb and journals only the JSON record.
+name: p619-decommit-slot
+
+# P583/P608/P610 manual standing comparison slot template.
+on:
+  workflow_dispatch:
+    inputs:
+      runner:
+        description: GitHub-hosted runner label (ONE host for the whole slot)
+        required: true
+        default: ubuntu-latest
+        type: string
+      seed:
+        description: Preregistered base seed; MUST be 1 (design SS3.2)
+        required: true
+        default: '1'
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  p619:
+    runs-on: ${{ inputs.runner }}
+    env:
+      SEED: ${{ inputs.seed }}
+    # 1344 clean records + 120 diagnostic repeats = 1464 launches (the P613
+    # grid was 2016 records in ~16-20 minutes of collection); plus one
+    # release build of the judge (~10 minutes on CI) -> 60 minutes is
+    # ~2x the estimated total, enough headroom without dead VM time.
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Capture clean provenance and build the judge binary
+        shell: bash
+        run: |
+          set -euo pipefail
+          status=$(git status --porcelain)
+          test -z "$status" || { echo 'dirty checkout' >&2; exit 2; }
+          commit=$(git rev-parse HEAD)
+          tree=$(git rev-parse 'HEAD^{tree}')
+          if env | cut -d= -f1 | grep -qE '^(WJ_|G1_)'; then echo 'forbidden judge environment variable' >&2; exit 2; fi
+          mkdir -p target/p619
+          printf '%s\n' "$commit" > target/p619/commit.txt
+          printf '%s\n' "$tree" > target/p619/tree.txt
+          rustc -Vv > target/p619/rustc.txt
+          cargo -V > target/p619/cargo.txt
+          hostname > target/p619/host.txt
+          lscpu > target/p619/lscpu.txt
+          uname -a > target/p619/kernel.txt
+          cat /sys/kernel/mm/transparent_hugepage/enabled > target/p619/thp.txt
+          getconf GNU_LIBC_VERSION > target/p619/libc.txt
+          awk '/name = "mimalloc"/{f=1} f&&/version =/{print;exit}' Cargo.lock > target/p619/mimalloc-version.txt
+          sha256sum Cargo.lock > target/p619/cargo-lock.sha256
+          printf 'production internals bench-internals\n' > target/p619/features.txt
+          awk '/^production = /{print;exit}' Cargo.toml > target/p619/cargo-production-line.txt
+          cargo build --release --example g1_wild_judge --features production,internals,bench-internals
+          cp target/release/examples/g1_wild_judge target/p619/g1_wild_judge
+          sha256sum target/p619/g1_wild_judge > target/p619/binary.sha256
+          { echo 'tree_clean=true'; echo "seed=${{ inputs.seed }}"; echo 'scale=1'; echo 'features=production internals bench-internals'; echo "rustc=$(rustc -V)"; echo "cargo=$(cargo -V)"; echo "lscpu=$(lscpu | awk -F: '/Model name/{sub(/^ +/,"",$2);print $2;exit}')"; echo "kernel=$(uname -r)"; echo "thp=$(cat /sys/kernel/mm/transparent_hugepage/enabled)"; echo "libc=$(getconf GNU_LIBC_VERSION)"; echo "mimalloc=$(cat target/p619/mimalloc-version.txt)"; } > target/p619/passport.txt
+      - name: Serial collection and raw records
+        shell: bash
+        run: |
+          set -euo pipefail
+          if env | cut -d= -f1 | grep -qE '^(WJ_|G1_)'; then echo 'forbidden judge environment variable' >&2; exit 2; fi
+          out=target/p619
+          bin="$PWD/$out/g1_wild_judge"
+          : > "$out/journal.jsonl"
+          : > "$out/order.txt"
+          scenarios=(growmix regrow large wild phase grow1k)
+          for scenario in "${scenarios[@]}"; do
+            for round in 0 1 2 3 4 5 6; do
+              if (( round % 2 == 0 )); then comps=(mi sys); else comps=(sys mi); fi
+              for comparator in "${comps[@]}"; do
+                # Four ABBA arm blocks per comparator, fixed order, numbered
+                # positions 1..16 within this round+comparator group:
+                # block1 (sefer, comp, comp, sefer),
+                # block2 (sefer_control, comp, comp, sefer_control),
+                # block3 (sefer_decommit_on, comp, comp, sefer_decommit_on),
+                # block4 (sefer_cache_off, comp, comp, sefer_cache_off).
+                arms=(sefer sefer_control sefer_decommit_on sefer_cache_off)
+                index=0
+                for block in "${arms[@]}"; do
+                  for arm in "$block" "$comparator" "$comparator" "$block"; do
+                    index=$((index + 1))
+                    # The validator decodes the BLOCK-LOCAL record position
+                    # 1..4 (order_line/load_records), not the 1..16 group
+                    # counter (the P610 first-dispatch defect fix).
+                    pos=$(( (index - 1) % 4 + 1 ))
+                    raw="$out/raw-${scenario}-r${round}-${comparator}-${index}.json"
+                    set +e; env -i PATH="$PATH" HOME="$HOME" "$bin" "$scenario" "$arm" "$SEED" 1 > "$raw" 2> "$raw.stderr"; rc=$?; set -e
+                    test "$rc" -eq 0 || { echo "judge failed rc=$rc" >&2; exit 2; }
+                    # The judge prints `RESULT key=value` diagnostics on
+                    # stdout BEFORE the JSON record (result_lines.rs, every
+                    # arm). The raw file holds zero or more preamble lines,
+                    # each exactly `RESULT key=value`, then exactly ONE
+                    # final JSON line; parse_raw/absorb enforce that
+                    # fail-closed and only the JSON record reaches the
+                    # journal (the raw file is kept as evidence).
+                    # order.txt carries the ABBA BLOCK arm (what
+                    # load_records/order_line decode), not the running arm.
+                    printf '%s\t%s\t%s\t%s\n' "$comparator" "$round" "$pos" "$block" >> "$out/order.txt"
+                    python3 -B -I docs/perf/p619/p619_slot_tools.py absorb --raw "$raw" --round "$round" --block "$comparator" --position "$pos" >> "$out/journal.jsonl"
+                  done
+                done
+              done
+            done
+          done
+          test "$(wc -l < "$out/journal.jsonl")" -eq 1344
+      - name: Diagnostic repeats
+        shell: bash
+        run: |
+          set -euo pipefail
+          if env | cut -d= -f1 | grep -qE '^(WJ_|G1_)'; then echo 'forbidden judge environment variable' >&2; exit 2; fi
+          out=target/p619
+          bin="$PWD/$out/g1_wild_judge"
+          : > "$out/diag.jsonl"
+          : > "$out/diag_order.txt"
+          scenarios=(growmix regrow large wild phase grow1k)
+          for scenario in "${scenarios[@]}"; do
+            for block in sefer sefer_control sefer_decommit_on sefer_cache_off; do
+              for rep in 1 2 3 4 5; do
+                raw="$out/diag-${scenario}-${block}-rep${rep}.json"
+                set +e; env -i PATH="$PATH" HOME="$HOME" "$bin" "$scenario" "$block" "$SEED" 1 > "$raw" 2> "$raw.stderr"; rc=$?; set -e
+                test "$rc" -eq 0 || { echo "judge failed rc=$rc" >&2; exit 2; }
+                printf '%s\t%s\t%s\n' "$scenario" "$block" "$rep" >> "$out/diag_order.txt"
+                python3 -B -I docs/perf/p619/p619_slot_tools.py absorb --raw "$raw" --round "$rep" --block diag --position 0 >> "$out/diag.jsonl"
+              done
+            done
+          done
+          test "$(wc -l < "$out/diag.jsonl")" -eq 120
+      - name: Reduce after collection
+        shell: bash
+        run: python3 -B -I docs/perf/p619/p619_slot_tools.py reduce --dir target/p619 | tee target/p619/p619_reduced_summary.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: p619-${{ github.run_id }}
+          path: target/p619/
+          if-no-files-found: error
