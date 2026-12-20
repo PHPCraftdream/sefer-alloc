@@ -34,7 +34,12 @@ impl LargeCacheConfig {
     /// **First explicit config wins whole**: the first heap materialised with any of the
     /// seven large-THP knobs (the six legacy ones plus the task #364 opt-in
     /// `huge_page_realloc_min_bytes`) publishes the whole resolved tuple; setting none publishes
-    /// nothing; later configs are ignored. Linux/Android only (Android default `Off`,
+    /// nothing; later differing configs are ignored and counted once in the
+    /// THP-tuple conflict counter (`ThpRuntime::conflicts()`,
+    /// `AllocStats::thp_tuple_conflicts`, `AllocCore::dbg_thp_tuple_conflicts()`);
+    /// that counter is separate from `config_conflicts_total()`, which counts
+    /// per-heap re-claim/fallback large-cache/pool policy mismatches; an
+    /// identical re-publication adds none. Linux/Android only (Android default `Off`,
     /// unmeasured; Linux measured); no-op on other non-Linux targets; `numa-aware`
     /// excludes the mechanism (`SeferAlloc` setter/getter APIs are absent under it).
     #[must_use]
@@ -44,22 +49,42 @@ impl LargeCacheConfig {
         self
     }
 
-    /// Smallest requested fresh Large payload size (default 8 MiB), eligible
-    /// for positive advice. Stored without validation/rounding; `0` admits all
-    /// supported fresh requests. The advised extent is separately floored to
+    /// Smallest requested fresh Large payload size, in bytes (`usize`; default
+    /// 8 MiB, `ThpTuple::DEFAULT_MIN_BYTES`), eligible for positive advice.
+    /// Stored without validation, rounding, or clamp; `0` admits every
+    /// supported fresh request. The advised extent is separately floored to
     /// 2 MiB. `Off` and the origin filter can suppress advice; the outstanding
     /// advised-byte budget is not an RSS cap. Lower thresholds may raise
-    /// sparse-workload memory. First config publishes the tuple once; a runtime
-    /// publication supersedes it for subsequent fresh reservations, and later
-    /// runtime publications update that policy. The six-word `u64` codec is
-    /// exact on <=64-bit `usize` targets; wider values above `u64::MAX` cannot
+    /// sparse-workload memory; enable only for a measured dense workload whose
+    /// own RSS guard accepts the trade-off. The six-word `u64` codec is exact
+    /// on <=64-bit `usize` targets; wider values above `u64::MAX` cannot
     /// round-trip.
+    ///
+    /// **First config wins whole**: the first heap materialised with any of
+    /// the seven large-THP knobs set publishes the whole resolved tuple
+    /// process-wide; later differing configs are ignored and counted once in
+    /// the THP-tuple conflict counter (`ThpRuntime::conflicts()`,
+    /// `AllocStats::thp_tuple_conflicts`, `AllocCore::dbg_thp_tuple_conflicts()`),
+    /// which is separate from `config_conflicts_total()` (per-heap
+    /// re-claim/fallback large-cache/pool policy mismatches only). An
+    /// identical re-publication adds none. A runtime publication supersedes
+    /// the first-config tuple for subsequent fresh reservations, and later
+    /// runtime publications update that policy (versioned updates, not
+    /// THP-tuple conflicts).
     ///
     /// Measured memory price (P415, single AMD EPYC 7763 host per scenario):
     /// at 2/4 MiB thresholds, `large_dense` ran ~13%/~8% faster at unchanged
     /// peak RSS, but sparse `large` ran ~17%/~12% slower with +153/+99 MiB
     /// peak RSS (both violating the memory rule). See
     /// `docs/perf/P415_HUGE_PAGE_SIZE_THRESHOLDS_RESULTS.md`.
+    ///
+    /// Installed `#[global_allocator]` measurement (P609, task #516): with
+    /// this knob alone set to 1 MiB on the `realloc_x2_warm` job,
+    /// `sefer_hpbmin1/sefer` was 0.5121 [0.5069; 0.5173], `sefer/mi` 2.8516,
+    /// and `sefer_hpbmin1/mi` 1.4602
+    /// (`docs/perf/P609_REALLOC_X2_WARM_GAP_DIAGNOSIS_RESULTS.md:114-118`);
+    /// one host per job, installed global allocator layer; the cause of the
+    /// residual gap is not established. No default change.
     #[must_use]
     #[inline]
     pub const fn huge_page_block_min_bytes(mut self, bytes: usize) -> Self {
@@ -119,20 +144,47 @@ impl LargeCacheConfig {
         self
     }
 
-    /// Set an optional minimum for fresh `ReallocMove` destinations. Stores
-    /// `Some(bytes)` without validation/rounding, including valid `Some(0)`;
-    /// `None` inherits the global requested-size minimum and Alloc keeps that
-    /// minimum. The origin filter can make this inert. `Off` suppresses advice;
-    /// the advised-byte budget is not an RSS cap. Lower thresholds may increase
-    /// sparse memory. First config publishes the whole tuple once; a runtime
-    /// publication supersedes it for fresh reservations, and subsequent runtime
-    /// publications update that policy. Codec values are exact on <=64-bit
-    /// `usize` targets; wider values above `u64::MAX` cannot round-trip.
+    /// Set an optional minimum for fresh `ReallocMove` destinations, in bytes
+    /// (`usize` stored as `Option<usize>`; default `None` = inherit the global
+    /// requested-size minimum, i.e. today's behavior). Stores `Some(bytes)`
+    /// without validation, rounding, or clamp, including valid `Some(0)`;
+    /// `None` inherits the global requested-size minimum and `Alloc` keeps
+    /// that minimum. The origin filter can make this inert. `Off` suppresses
+    /// advice; the advised-byte budget is not an RSS cap. Lower thresholds may
+    /// increase sparse memory; enable only for a measured large-buffer realloc
+    /// chain and measure your own timing and RSS. The six-word codec is exact
+    /// on <=64-bit `usize` targets; wider values above `u64::MAX` cannot
+    /// round-trip.
     ///
-    /// Memory price (P410): peak RSS 7.3 vs 5.3 MiB (+2 MiB) in the cold and
-    /// warm x2 timing jobs, with guards near zero; single host per job,
+    /// **First config wins whole**: the first heap materialised with any of
+    /// the seven large-THP knobs set publishes the whole resolved tuple
+    /// process-wide; later differing configs are ignored and counted once in
+    /// the THP-tuple conflict counter (`ThpRuntime::conflicts()`,
+    /// `AllocStats::thp_tuple_conflicts`, `AllocCore::dbg_thp_tuple_conflicts()`),
+    /// which is separate from `config_conflicts_total()` (per-heap
+    /// re-claim/fallback large-cache/pool policy mismatches only). An
+    /// identical re-publication adds none. A runtime publication supersedes
+    /// the first-config tuple for fresh reservations, and subsequent runtime
+    /// publications update that policy (versioned updates, not THP-tuple
+    /// conflicts).
+    ///
+    /// Measured price (P410): peak RSS 7.3 vs 5.3 MiB (+2.0 MiB) in the cold
+    /// and warm x2 timing jobs, with guards near zero; instrumented
+    /// `realloc_wall_ns/ops` ratios `sefer_rmmin1/sefer` were 0.5748
+    /// [0.5624; 0.5876] cold x2, 0.5550 [0.5385; 0.5721] warm x2, and 0.9608
+    /// [0.9347; 0.9876] x1p25 (zero advice attempts); single host per job,
     /// direct-call/instrumented limitation. See
     /// `docs/perf/P410_REALLOC_MOVE_THP_MIN_RESULTS.md`.
+    ///
+    /// Installed `#[global_allocator]` measurement (P609, task #516):
+    /// `realloc_x2_warm` with `huge_page_block_min_bytes(1 MiB)` only (this
+    /// knob unset) gave `sefer_hpbmin1/sefer` 0.5121 [0.5069; 0.5173],
+    /// `sefer/mi` 2.8516, and `sefer_hpbmin1/mi` 1.4602
+    /// (`docs/perf/P609_REALLOC_X2_WARM_GAP_DIAGNOSIS_RESULTS.md:114-118`);
+    /// the `huge_page_realloc_min_bytes(1 MiB)` arm `sefer_rmmin1/sefer` was
+    /// 0.5246 [0.5200; 0.5291] (line 116). One host per job, installed global
+    /// allocator layer; the cause of the residual gap is not established.
+    /// No default change.
     #[must_use]
     #[inline]
     pub const fn huge_page_realloc_min_bytes(mut self, bytes: usize) -> Self {

@@ -44,7 +44,13 @@
 //! **Process-wide, first explicit config wins.** The heap lifecycle
 //! (`lifecycle.rs`) publishes the resolved tuple: a config setting at least
 //! one knob publishes the whole tuple, setting none publishes nothing, and
-//! a later config never replaces it.
+//! a later config never replaces it. A later differing explicit config is
+//! ignored and counted once in the THP-tuple conflict counter
+//! (`ThpRuntime::conflicts()`, `AllocStats::thp_tuple_conflicts`,
+//! `AllocCore::dbg_thp_tuple_conflicts()`), separate from
+//! `config_conflicts_total()` (per-heap re-claim/fallback large-cache/pool
+//! policy mismatches only); an identical re-publication adds none, and
+//! runtime setter publications are versioned updates, not THP-tuple conflicts.
 //!
 //! **Mechanism** (supported Linux/Android; fresh ordinary Large reservations;
 //! derived from `.../alloc_core/mem/advise_fresh_large.rs`): positive advice is
@@ -307,19 +313,33 @@ pub struct LargeCacheConfig {
     /// `Off` elsewhere; Android default `Off`, unmeasured); see module docs.
     pub huge_page_mode: Option<LargeThpMode>,
 
-    /// Requested-size minimum gate: smallest fresh Large block (bytes)
-    /// eligible for THP advice; `None` resolves to 8 MiB, `Some(0)` makes
-    /// every block eligible (NOT "never" — use `LargeThpMode::Off`); an
-    /// otherwise-eligible below-minimum block is pinned
-    /// `madvise(MADV_NOHUGEPAGE)` only when neither cache-compatible usable
-    /// geometry nor reserved capacity can serve it. Lowering to 2/4 MiB
-    /// violated the RSS owner rule on sparse `large` (P353, `p353_board.md`).
-    /// P415 (`docs/perf/P415_HUGE_PAGE_SIZE_THRESHOLDS_RESULTS.md`, one AMD
-    /// EPYC 7763 host per scenario) (Measured): at 2/4 MiB minima
-    /// `large_dense` ran about 13%/8% faster than the default at unchanged
-    /// peak RSS, but sparse `large` ran about 17%/12% slower with +153/+99
-    /// MiB peak RSS — both arms violate the memory rule there, so no default
-    /// changed; pick the threshold from the workload.
+    /// Requested-size minimum gate: smallest fresh Large block (bytes,
+    /// `usize`; default 8 MiB, `Option<usize>` = `None` resolves to
+    /// `ThpTuple::DEFAULT_MIN_BYTES`), eligible for THP advice; stored without
+    /// validation/rounding/clamp; `Some(0)` makes every block eligible (NOT
+    /// "never" — use `LargeThpMode::Off`); an otherwise-eligible below-minimum
+    /// block is pinned `madvise(MADV_NOHUGEPAGE)` only when neither
+    /// cache-compatible usable geometry nor reserved capacity can serve it.
+    /// Lowering to 2/4 MiB violated the RSS owner rule on sparse `large`
+    /// (P353, `p353_board.md`). P415
+    /// (`docs/perf/P415_HUGE_PAGE_SIZE_THRESHOLDS_RESULTS.md`, one AMD EPYC
+    /// 7763 host per scenario) (Measured): at 2/4 MiB minima `large_dense` ran
+    /// about 13%/8% faster than the default at unchanged peak RSS, but sparse
+    /// `large` ran about 17%/12% slower with +153/+99 MiB peak RSS — both arms
+    /// violate the memory rule there, so no default changed; pick the
+    /// threshold from the workload; enable only for a measured dense workload
+    /// whose own RSS guard accepts the trade-off. Later differing explicit
+    /// configs are ignored and counted in the THP-tuple conflict counter
+    /// (`ThpRuntime::conflicts()`, `AllocStats::thp_tuple_conflicts`,
+    /// `AllocCore::dbg_thp_tuple_conflicts()`), separate from
+    /// `config_conflicts_total()` (per-heap re-claim/fallback large-cache/pool
+    /// policy mismatches); identical re-publication adds none. P609 installed
+    /// `#[global_allocator]` `realloc_x2_warm` with 1 MiB minimum only:
+    /// `sefer_hpbmin1/sefer` 0.5121 [0.5069; 0.5173], `sefer/mi` 2.8516,
+    /// `sefer_hpbmin1/mi` 1.4602
+    /// (`docs/perf/P609_REALLOC_X2_WARM_GAP_DIAGNOSIS_RESULTS.md:114-118`);
+    /// one host per job, installed global allocator layer; the cause of the
+    /// residual gap is not established.
     pub huge_page_block_min_bytes: Option<usize>,
 
     /// Bound on ADVISED Large bytes, not on RSS; `None` resolves to `0`

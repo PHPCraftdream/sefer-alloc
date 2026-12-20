@@ -179,7 +179,9 @@ pub struct AllocStats {
     /// one increment per thread bind, never on the alloc/dealloc fast path),
     /// so there is no perf cost to always compiling it in. Requires the
     /// `alloc-decommit` feature (where `claim_lease_with_config` exists); `0`
-    /// otherwise.
+    /// otherwise. This counter is separate from `thp_tuple_conflicts`
+    /// (process-wide first-config THP-tuple conflicts); a differing THP-tuple
+    /// publication does not increment it.
     pub config_conflicts: u64,
     /// Large-THP tuple publications that found a different tuple already
     /// published by an earlier explicit configuration (the first tuple wins
@@ -187,8 +189,12 @@ pub struct AllocStats {
     /// that set a large-THP knob publish; the count is taken at heap
     /// materialisation, not on re-claim of an existing heap or on the
     /// fallback path. A publication racing the winner's in-progress publish
-    /// is counted too, so a same-tuple race can over-count by one. Always
-    /// compiled (cold path only); `0` without `alloc-decommit` or under
-    /// `numa-aware`, where the mechanism is compiled out.
+    /// is counted too, so a same-tuple race can over-count by one. Separate
+    /// from `config_conflicts` / `config_conflicts_total()` (per-heap
+    /// re-claim/fallback large-cache/pool policy mismatches); an identical
+    /// re-publication adds none, and Stage B runtime-setter publications are
+    /// versioned updates, not counted here. Always compiled (cold path only);
+    /// `0` without `alloc-decommit` or under `numa-aware`, where the mechanism
+    /// is compiled out.
     pub thp_tuple_conflicts: u64,
 }

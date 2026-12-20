@@ -921,7 +921,7 @@ function isMeasurementOnlyPath(path) {
  *   - `^\s*#\[[^\n]*\]\s*$` — bare Rust attribute lines like `#[inline]` or
  *     `#[cfg(...)]` (metadata alone, not an algorithm/behavior delta) —
  *     fixes false positive on commit 338d50f
- * Any line not matching these patterns is considered a real code change. */
+ * Any line not matching these patterns is considered a real code change; .md files (rustdoc include_str! docs) are documentation and skipped. */
 function hasNonCommentChange(sha, paths) {
   const nonMeasurementPaths = paths.filter((p) => !isMeasurementOnlyPath(p));
   if (nonMeasurementPaths.length === 0) return false;
@@ -954,7 +954,7 @@ function hasNonCommentChange(sha, paths) {
     }
 
     // Skip if we're not in a file we care about, or if it's a hunk header
-    if (!currentFile || !nonMeasurementPaths.includes(currentFile)) continue;
+    if (!currentFile || !nonMeasurementPaths.includes(currentFile) || currentFile.endsWith('.md')) continue;
     if (line.startsWith('@@')) continue;
     if (line.startsWith('---') || line.startsWith('+++')) continue;
 
