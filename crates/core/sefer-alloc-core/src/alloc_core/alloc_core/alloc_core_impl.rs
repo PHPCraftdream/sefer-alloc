@@ -211,6 +211,10 @@ pub(in crate::alloc_core) struct LargeCacheDecayConfig {
     /// not set `budget_bytes` itself).
     #[cfg(feature = "large-cache-adaptive")]
     pub(in crate::alloc_core) adaptive_budget: bool,
+    /// P619: decommit the payload of cached Large blocks on deposit; on
+    /// Windows a hit recommits it before use. Resolved from the config and
+    /// compared by `live_config_matches` through this struct.
+    pub(in crate::alloc_core) decommit_cached_payload: bool,
 }
 
 /// One entry in the large-segment free-cache.
@@ -218,8 +222,10 @@ pub(in crate::alloc_core) struct LargeCacheDecayConfig {
 /// A live OS reservation retained with its SEGMENT-aligned canonical usable
 /// root. Cache admission requires `large_align < SEGMENT`; biased Large
 /// reservations with `align >= SEGMENT` are not cached. `usable_size` is the
-/// committed usable span at deposit; `reserved_capacity` is the reserved
-/// usable extent. Pages stay committed, so a hit requires no recommit.
+/// usable span at deposit; `reserved_capacity` is the reserved usable
+/// extent. With `decommit_cached_payload` OFF the pages stay committed; with
+/// it ON the payload is decommitted at deposit, and a Windows hit recommits
+/// it before any header or payload write (a Unix hit re-faults lazily).
 ///
 /// On a hit, establish the new lifecycle generation, refresh allocation-
 /// specific header fields before registration, publish the reservation as
@@ -397,8 +403,10 @@ pub struct AllocCore {
     /// checks this array first; a size-matched entry is reused without a new
     /// OS reservation. `dealloc` on the large path deposits the segment here
     /// (if a slot is free and the budget permits) instead of releasing
-    /// the OS reservation immediately. Pages are kept committed between uses so
-    /// no recommit syscall is needed on a cache hit. The cache is gated on
+    /// the OS reservation immediately. Payload pages stay committed unless
+    /// the resolved `decommit_cached_payload` config turns deposit-time
+    /// decommit ON; on Windows a hit then recommits the payload before use.
+    /// The cache is gated on
     /// `alloc-decommit` for consistency with the small-segment recycle path
     /// (both operate in the regime where empty slots are recyclable).
     #[cfg(feature = "alloc-decommit")]

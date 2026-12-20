@@ -74,4 +74,31 @@ impl HeapCore {
     pub fn dbg_large_cache_mode(&self) -> sefer_alloc_core::alloc_core::LargeCacheMode {
         self.core.dbg_large_cache_mode()
     }
+    /// TEST-ONLY (P619): thin delegation to
+    /// `AllocCore::dbg_decommit_cached_payload` — the resolved
+    /// `decommit_cached_payload` flag for this heap. Read-only `&self`.
+    #[doc(hidden)]
+    #[cfg(all(
+        feature = "alloc-decommit",
+        feature = "bench-internals",
+        feature = "internals"
+    ))]
+    #[must_use]
+    pub fn dbg_decommit_cached_payload(&self) -> bool {
+        self.core.dbg_decommit_cached_payload()
+    }
+
+    /// TEST-ONLY (P619): process-wide count of Large payload decommit wrapper
+    /// calls at the Large-cache deposit sites, immediately before
+    /// `os::decommit_pages`; not confirmed OS syscalls. Read-only.
+    #[doc(hidden)]
+    #[cfg(all(
+        feature = "alloc-decommit",
+        feature = "bench-internals",
+        feature = "internals"
+    ))]
+    #[must_use]
+    pub fn dbg_large_payload_decommit_count() -> u64 {
+        crate::alloc_core::AllocCore::dbg_large_payload_decommit_count()
+    }
 }

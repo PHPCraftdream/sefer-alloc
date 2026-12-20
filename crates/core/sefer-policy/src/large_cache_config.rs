@@ -20,6 +20,7 @@
 //! | `decay_interval_ms` | `1000` ms | `SEFER_LARGE_CACHE_DECAY_INTERVAL_MS` unset |
 //! | `decay_rate_percent` | `10` % | `SEFER_LARGE_CACHE_DECAY_RATE` unset |
 //! | `mode` | `LargeCacheMode::Lazy` | `SEFER_LARGE_CACHE_MODE` unset |
+//! | `decommit_cached_payload` | `None` (resolves to `DEFAULT_DECOMMIT_CACHED_PAYLOAD = false`) | new knob (task #536) |
 //!
 //! ## Builder contract
 //!
@@ -90,6 +91,8 @@ use crate::policy::large_thp_runtime::ThpTuple;
 use crate::small_segment_pool_config::SmallSegmentPoolConfig;
 
 #[cfg(feature = "alloc-decommit")]
+mod decommit;
+#[cfg(feature = "alloc-decommit")]
 mod thp;
 
 // ── Default constants (kept in sync with the old env-parser defaults) ─────────
@@ -103,6 +106,13 @@ pub const DEFAULT_DECAY_INTERVAL_MS: u64 = 1000;
 
 /// Default decay rate: 10 % per tick, expressed as a percentage.
 pub const DEFAULT_DECAY_RATE_PERCENT: u32 = 10;
+
+/// Default of [`LargeCacheConfig::decommit_cached_payload`]: `false` at
+/// implementation landing (today's committed-payload behaviour). The staged
+/// default flip is a separate future commit after the P619 measurement slot
+/// and owner sign-off (`docs/perf/P619_LARGE_CACHE_PAYLOAD_DECOMMIT_FLAG_DESIGN.md` §6).
+#[doc = include_str!("large_cache_config/p619_decommit_cached_payload.md")]
+pub const DEFAULT_DECOMMIT_CACHED_PAYLOAD: bool = false;
 
 /// R14-5 (task #290), revised R17-9 (task #326): default byte-budget ceiling
 /// applied ONLY when the `large-cache-extended` feature is compiled in AND
@@ -226,8 +236,9 @@ pub const DEFAULT_EXTENDED_BUDGET_BYTES: usize = DEFAULT_HEADROOM_BYTES;
 ///
 /// # Source compatibility note (task #332 stage A; extended by task #410)
 ///
-/// The new fields `huge_page_extent`, `huge_page_origins` (task #332)
-/// and `huge_page_realloc_min_bytes` (task #410, `Option<usize>`) are a
+/// The new fields `huge_page_extent`, `huge_page_origins` (task #332),
+/// `huge_page_realloc_min_bytes` (task #410, `Option<usize>`) and
+/// `decommit_cached_payload` (task #536, `Option<bool>`) are a
 /// **source-breaking change** for exhaustive struct literals (naming every
 /// field): adding fields to a struct with public fields necessarily breaks
 /// them, and the alternatives are worse — encoding the knobs into an
@@ -349,6 +360,9 @@ pub struct LargeCacheConfig {
 
     #[doc = include_str!("large_cache_config/p410_realloc_min_bytes_field.md")]
     pub huge_page_realloc_min_bytes: Option<usize>,
+
+    #[doc = include_str!("large_cache_config/p619_decommit_cached_payload.md")]
+    pub decommit_cached_payload: Option<bool>,
 }
 
 /// Default of [`LargeCacheConfig::huge_page_after_segments`]: the very first
@@ -428,6 +442,7 @@ impl LargeCacheConfig {
             huge_page_extent: None,
             huge_page_origins: None,
             huge_page_realloc_min_bytes: None,
+            decommit_cached_payload: None,
         }
     }
 
@@ -804,6 +819,16 @@ impl LargeCacheConfig {
     #[inline]
     pub const fn dbg_resolved_depot_budget(&self) -> usize {
         self.resolved_depot_budget_bytes()
+    }
+
+    /// TEST-ONLY: the resolved `decommit_cached_payload` flag of this config.
+    #[doc = include_str!("large_cache_config/p619_decommit_cached_payload.md")]
+    #[doc(hidden)]
+    #[cfg(feature = "internals")]
+    #[must_use]
+    #[inline]
+    pub const fn dbg_resolved_decommit_cached_payload(&self) -> bool {
+        self.resolved_decommit_cached_payload()
     }
 
     // ── Resolution helpers (pub) ──────────────────────────────────────

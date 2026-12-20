@@ -1306,8 +1306,8 @@
       "class": "protocol",
       "protocol": "P9",
       "files": [
-        "crates/core/sefer-alloc-core/src/alloc_core/alloc_core/mem/mem_impl.rs",
-        "crates/core/sefer-alloc-core/src/alloc_core/large/alloc_core_large.rs"
+        "crates/core/sefer-alloc-core/src/alloc_core/alloc_core/mem/large_control/dealloc_large.rs",
+        "crates/core/sefer-alloc-core/src/alloc_core/alloc_core/lifecycle_parts/reclaim_large.rs"
       ],
       "receiver": "^Node::atomic_u32_at",
       "reason": "segment magic is retired with a Release store before the segment is released/reclaimed"
