@@ -4,7 +4,7 @@ use crate::alloc_core::os;
 
 /// Decommit the reservation-relative payload range of a Large cache deposit.
 /// Platform-gated by the same const query that documents the guarantee
-/// (`Reservation::decommit_reclaims_and_zeroes`): on Darwin/BSD/miri/mock the
+/// (`Reservation::decommit_reclaims_and_zeroes`): on Darwin/BSD/interpreter/mock the
 /// call is skipped entirely and the committed-pages behaviour stands.
 /// This is a wrapper-call count (`LARGE_PAYLOAD_DECOMMITS`), not a confirmed
 /// syscall count.
