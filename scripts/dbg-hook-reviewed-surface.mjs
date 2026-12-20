@@ -155,6 +155,8 @@ export const PURE_OBSERVERS = [
   "crates/core/sefer-alloc-core/src/alloc_core/large/alloc_core_large_cache.rs::dbg_large_cache_extension_materialised",
   "crates/core/sefer-alloc-core/src/alloc_core/large/alloc_core_large_cache.rs::dbg_large_cache_total_slots",
   "crates/core/sefer-alloc-core/src/alloc_core/large/alloc_core_large_cache_eviction.rs::dbg_decay_config",
+  // P619: read-only scalar copy of the resolved per-heap decommit flag.
+  "crates/core/sefer-alloc-core/src/alloc_core/large/alloc_core_large_cache_eviction.rs::dbg_decommit_cached_payload",
   "crates/core/sefer-alloc-core/src/alloc_core/large/alloc_core_large_cache_eviction.rs::dbg_large_cache_used",
   "crates/core/sefer-alloc-core/src/alloc_core/large/alloc_core_large_cache_eviction.rs::dbg_large_cache_hits",
   "crates/core/sefer-alloc-core/src/alloc_core/large/alloc_core_large_cache_eviction.rs::dbg_large_cache_slot_sizes",
@@ -201,6 +203,8 @@ export const PURE_OBSERVERS = [
   "crates/core/sefer-registry/src/registry/heap_core/diag/queries.rs::dbg_depot_overflow",
   "crates/core/sefer-registry/src/registry/heap_core/diag/queries.rs::dbg_depot_ring",
   "crates/core/sefer-registry/src/registry/heap_core/diag/queries.rs::dbg_depot_ticking",
+  // P619: thin read-only delegation of the resolved per-heap decommit flag.
+  "crates/core/sefer-registry/src/registry/heap_core/diag/large_cache_config.rs::dbg_decommit_cached_payload",
   // WB-3: read-only copy of the overflow decay / ingress / latch state.
   "crates/core/sefer-registry/src/registry/heap_core/diag/queries.rs::dbg_depot_epoch",
   // G1-K7: pure const resolution of a by-value config.
@@ -210,6 +214,8 @@ export const PURE_OBSERVERS = [
   "crates/core/sefer-policy/src/large_cache_config.rs::dbg_resolved_huge_page_after_segments",
   // J13b: pure const resolution of a by-value config into a Copy tuple.
   "crates/core/sefer-policy/src/large_cache_config.rs::dbg_resolved_thp_tuple",
+  // P619: pure const resolution of a by-value config flag.
+  "crates/core/sefer-policy/src/large_cache_config.rs::dbg_resolved_decommit_cached_payload",
   "crates/core/sefer-registry/src/registry/heap_core/diag/diag_probes.rs::dbg_hardened_large_noop_count",
   "crates/core/sefer-registry/src/registry/heap_core/diag/diag_probes.rs::dbg_contains_base",
   "crates/core/sefer-registry/src/registry/heap_core/diag/diag_probes.rs::dbg_hash_contains_only",
@@ -457,6 +463,10 @@ export const SAFE_MUTATORS = [
     "crates/core/sefer-alloc-core/src/alloc_core/config/reservation_hooks.rs::dbg_set_inject_large_register_fail",
     "sets a plain AtomicBool test-injection flag only; the fresh-path Large registration reports failure, the already-handled production table-full result; the reservation is released through the terminal funnel (J13b)"
   ],
+  [
+    "crates/core/sefer-alloc-core/src/alloc_core/config/reservation_hooks.rs::dbg_set_inject_large_recommit_fail",
+    "sets a plain AtomicBool test-injection flag only; the cache-hit payload recommit reports refusal through the already-handled fresh-mapping fallback without touching payload bytes; no pointer, no allocator metadata"
+  ],
   // Card 302 (task #423 test work): scalar-only steering of the bounded
   // Large-ingress hot cursor.
   [
@@ -486,6 +496,11 @@ export const REVIEWED_SURFACE = [
   ...[
     ['crates/core/sefer-registry/src/registry/heap_core/diag/queries.rs', ['dbg_small_payload_decommit_count'], 'read-only snapshot of retain-path wrapper call count immediately before os::decommit_pages; not confirmed OS syscalls'],
     ['src/global/sefer_alloc/diag.rs', ['dbg_small_payload_decommit_count'], 'retain-path wrapper call snapshot; not confirmed OS syscalls'],
+  ].flatMap(([file, names, reason]) => names.map(name => ({ id: `${file}::${name}`, kind: 'observer', reason, gates: ['internals', 'bench-internals', 'alloc-decommit'] }))),
+  ...[
+    ['crates/core/sefer-alloc-core/src/alloc_core/large/alloc_core_large_cache_eviction.rs', ['dbg_large_payload_decommit_count'], 'read-only relaxed load of the process-wide Large payload decommit wrapper-call count; not confirmed OS syscalls'],
+    ['crates/core/sefer-registry/src/registry/heap_core/diag/large_cache_config.rs', ['dbg_large_payload_decommit_count'], 'read-only delegation of the Large payload decommit wrapper-call counter'],
+    ['src/global/sefer_alloc/diag.rs', ['dbg_large_payload_decommit_count'], 'read-only delegation of the Large payload decommit wrapper-call counter'],
   ].flatMap(([file, names, reason]) => names.map(name => ({ id: `${file}::${name}`, kind: 'observer', reason, gates: ['internals', 'bench-internals', 'alloc-decommit'] }))),
   ...[
     ['crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small_pool/adaptive.rs', ['dbg_adaptive_pool_ceiling', 'dbg_adaptive_pool_target'], 'read-only scalar snapshots of adaptive ceiling and target; no allocator-state or policy mutation'],

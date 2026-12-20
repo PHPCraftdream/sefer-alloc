@@ -5,6 +5,7 @@ use crate::global::tls_heap::current_for_trim;
 use crate::global::tls_heap::CurrentHeap;
 use crate::global::AllocStats;
 
+use super::core::cache_hit_totals;
 use super::SeferAlloc;
 
 #[cfg(all(
@@ -48,26 +49,8 @@ pub struct LargeCacheRuntimeConfig {
     pub total_slots: usize,
     /// Running used-bytes sum across the cache slots (gauge, not a counter).
     pub cached_used: usize,
-}
-fn cache_hit_totals() -> (u64, u64) {
-    #[cfg(all(feature = "alloc-decommit", feature = "fastbin"))]
-    {
-        registry::tcache_and_large_cache_hits_total()
-    }
-    #[cfg(not(all(feature = "alloc-decommit", feature = "fastbin")))]
-    {
-        #[cfg(feature = "fastbin")]
-        let tcache_hits = registry::tcache_hits_total();
-        #[cfg(not(feature = "fastbin"))]
-        let tcache_hits = 0;
-
-        #[cfg(feature = "alloc-decommit")]
-        let large_cache_hits = registry::large_cache_hits_total();
-        #[cfg(not(feature = "alloc-decommit"))]
-        let large_cache_hits = 0;
-
-        (tcache_hits, large_cache_hits)
-    }
+    /// P619: resolved `decommit_cached_payload` flag for this heap.
+    pub decommit_cached_payload: bool,
 }
 
 #[cfg(all(feature = "internals", feature = "bench-internals"))]
@@ -89,6 +72,20 @@ impl SeferAlloc {
     #[must_use]
     pub fn dbg_small_payload_decommit_count() -> u64 {
         registry::HeapCore::dbg_small_payload_decommit_count()
+    }
+
+    /// Process-wide count of Large payload-decommit wrapper calls at the
+    /// Large-cache deposit sites immediately before `os::decommit_pages`;
+    /// not confirmed OS syscalls.
+    #[doc(hidden)]
+    #[cfg(all(
+        feature = "alloc-decommit",
+        feature = "bench-internals",
+        feature = "internals"
+    ))]
+    #[must_use]
+    pub fn dbg_large_payload_decommit_count() -> u64 {
+        registry::HeapCore::dbg_large_payload_decommit_count()
     }
 
     /// B4 collapse diagnosis (docs/perf/B4_MT_COLLAPSE_DIAGNOSIS): snapshot of
@@ -371,6 +368,7 @@ impl SeferAlloc {
         #[allow(unsafe_code)]
         unsafe {
             let (rate_bp, interval_ms, headroom) = (*heap).dbg_decay_config();
+            let decommit_cached_payload = (*heap).dbg_decommit_cached_payload();
             #[cfg(feature = "large-cache-adaptive")]
             let active_slots = (*heap).dbg_large_cache_adaptive().map(|a| a.4);
             #[cfg(not(feature = "large-cache-adaptive"))]
@@ -385,6 +383,7 @@ impl SeferAlloc {
                 active_slots,
                 total_slots: (*heap).dbg_large_cache_total_slots(),
                 cached_used: (*heap).dbg_large_cache_used(),
+                decommit_cached_payload,
             })
         }
     }
