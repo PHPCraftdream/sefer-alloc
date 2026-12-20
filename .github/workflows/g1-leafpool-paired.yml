@@ -1,80 +1,165 @@
-name: g1-leafpool-paired
+# DOCS-TREE ONLY; manual-only disposable slot. An owner must copy this exact
+# file to .github/workflows/g1-leafpool-paired.yml on a one-shot branch and
+# dispatch it manually. Never merge the workflow copy or the activation branch
+# into main; no pull_request or push trigger exists here.
+#
+# P613 (task #524, parent #502) - boundary-arm slot: how much of the sefer
+# peak RSS is retained-but-free memory, and is the SS3.7.1/SS3.7.2 flag worth
+# having (design docs/perf/P613_PEAK_RSS_RETENTION_SHARE_DESIGN.md, SS2-SS3).
+# ONE judge binary is built with the preregistered oracle features:
+#   cargo build --release --example g1_wild_judge --features production,internals,bench-internals
+# PREREGISTERED DEVIATION from the P608 pure-`production` build (the P610
+# precedent): the R26-4/R30-8 per-arm oracles are compiled only under
+# internals + bench-internals. `production` itself is unchanged
+# (Cargo.toml:561); the identity features string is exactly
+# `production internals bench-internals` and the compact-on payload-start
+# 8192 B oracle still applies to every sefer-family record.
+#
+# Arms (design SS2.1), fixed block order per comparator:
+#   sefer, sefer_lean_pool, sefer_lean_large, sefer_cache_off,
+#   sefer_pool_off, sefer_floor
+# (sefer_lean_pool / sefer_lean_large are the P610 WITHIN-RUN anchor blocks
+# for outcome D; NOT a re-sweep, no new conclusion about them is drawn).
+# sefer_cache_off = baseline chain + budget_bytes(0) (stored Some(0) = cache
+# disabled); sefer_pool_off = baseline chain + pool_segments(0) +
+# pool_byte_cap(0) (either zero disables the pool entirely, adaptively
+# included); sefer_floor = BOTH off (the retention ceiling).
+# sys (the memory-rule comparator) / mi (the owner-chosen memory gate) are
+# the ABBA comparators. Scenarios: the five breaching (growmix regrow large
+# wild phase) + control grow1k; ONE CI job, one VM, serial ABBA blocks,
+# seed 1, scale 1, 2016 records (6 scenarios x 7 rounds x 2 comparators x
+# 6 arm blocks x 4 records; each block is (arm, comp, comp, arm) numbered
+# positions 1..24 within the round+comparator group).
+# Substantiality criterion (design SS3, frozen BEFORE data): per scenario and
+# boundary arm vs sefer, the median peak is lower by >= 10% AND >= 16 MiB.
+# Outcome letters A/B/C/D per design SS3; D is checked WITHIN this run
+# against the two anchor blocks. Time columns are INFORMATIONAL (P583 GM
+# estimator, Student-t df=6; NOT the owner's pairwise wording).
+# Post-dispatch oracles (enforced by docs/perf/p613/p613_slot_tools.py):
+# identity features exactly `production internals bench-internals`; the
+# Cargo.toml `production` bundle still carries `compact-segment-prefix`;
+# payload start 8192 B on every sefer-family record; every lean record must
+# carry the `p610_stack` R26-4/R30-8 oracles; every boundary record must
+# carry the `p613_stack` R26-4 readbacks (cache: saved_budget == Some(0) and
+# cached_used == 0; pool: pool cap == 0, adaptive ceiling == 0), the
+# INVERTED R30-8 activation gate (cache arms: hits == 0; pool arms: pool
+# reuses == 0), conflicts == 0, and live_bytes > 0.
+# Raw-file contract (the P730/P610 fix): each raw file holds the judge's
+# `RESULT key=value` diagnostics (zero or more lines) followed by exactly
+# ONE final JSON line; the collection step parses them fail-closed via
+# p613_slot_tools.py absorb and journals only the JSON record.
+name: p613-boundary-arm-slot
 
-# Sidecar leaf chunks on a hosted Linux runner (#238, source A): the class-code tables of the G1 growth scenarios were
-# taken from glibc malloc in 4 KiB chunks and first touched at 4 KiB (docs/perf/P237_G1_LINUX_ATTRIBUTION.md section
-# 3.1). Leaf chunks with index `POOL_FROM_CHUNK` or higher now come from a process-wide pool of 2 MiB slabs advised
-# MADV_HUGEPAGE. This workflow builds the judge once per value of that constant (rewritten in the runner's working
-# copy only): `b` = usize::MAX (pool off), `p16` and `p4` (the shipped value). Arms `b`, `p16`, `p4`, `ctl` (the `b`
-# binary again: the noise floor) and `mi` (mimalloc) run in a rotated order per scenario and repetition, one process per
-# run. Manual only (`workflow_dispatch`); no source change is committed; the raw JSON lines are uploaded. The measured
-# run of docs/perf/P253_G1_LEAFPOOL_LINUX.md used this file's steps from the branch that introduced the pool.
-
+# P583/P608/P610 manual standing comparison slot template.
 on:
   workflow_dispatch:
+    inputs:
+      runner:
+        description: GitHub-hosted runner label
+        required: true
+        default: ubuntu-latest
+        type: string
 
 permissions:
   contents: read
 
 jobs:
-  sweep:
-    name: G1 leaf pool, paired rotation (Linux)
-    runs-on: ubuntu-latest
-    timeout-minutes: 90
+  p613:
+    runs-on: ${{ inputs.runner }}
+    # 2016 records = 2 x the P610 grid (1008 records; P610 run 50568494291
+    # collected a comparable serial grid in ~8 minutes), so ~16-20 minutes of
+    # collection + a release build of the judge (~10 minutes on CI) ->
+    # 60 minutes is ~2x the estimated total, enough headroom without
+    # Multi-hours of dead VM time on a stuck run.
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@stable
-      - name: Record the machine
+      - name: Capture clean provenance and build the judge binary
+        shell: bash
         run: |
-          uname -a
-          nproc
-          grep -m1 'model name' /proc/cpuinfo
-          grep -E 'MemTotal|MemAvailable' /proc/meminfo
-          cat /sys/kernel/mm/transparent_hugepage/enabled || true
-          cat /sys/kernel/mm/transparent_hugepage/defrag || true
-          git rev-parse HEAD
-      - name: Build one binary per pool threshold
+          set -euo pipefail
+          status=$(git status --porcelain)
+          test -z "$status" || { echo 'dirty checkout' >&2; exit 2; }
+          commit=$(git rev-parse HEAD)
+          tree=$(git rev-parse 'HEAD^{tree}')
+          if env | cut -d= -f1 | grep -qE '^(WJ_|G1_)'; then echo 'forbidden judge environment variable' >&2; exit 2; fi
+          mkdir -p target/p613
+          printf '%s\n' "$commit" > target/p613/commit.txt
+          printf '%s\n' "$tree" > target/p613/tree.txt
+          rustc -Vv > target/p613/rustc.txt
+          cargo -V > target/p613/cargo.txt
+          hostname > target/p613/host.txt
+          lscpu > target/p613/lscpu.txt
+          uname -a > target/p613/kernel.txt
+          cat /sys/kernel/mm/transparent_hugepage/enabled > target/p613/thp.txt
+          getconf GNU_LIBC_VERSION > target/p613/libc.txt
+          awk '/name = "mimalloc"/{f=1} f&&/version =/{print;exit}' Cargo.lock > target/p613/mimalloc-version.txt
+          sha256sum Cargo.lock > target/p613/cargo-lock.sha256
+          printf 'production internals bench-internals\n' > target/p613/features.txt
+          awk '/^production = /{print;exit}' Cargo.toml > target/p613/cargo-production-line.txt
+          cargo build --release --example g1_wild_judge --features production,internals,bench-internals
+          cp target/release/examples/g1_wild_judge target/p613/g1_wild_judge
+          sha256sum target/p613/g1_wild_judge > target/p613/binary.sha256
+          { echo 'tree_clean=true'; echo 'seed=1'; echo 'scale=1'; echo 'features=production internals bench-internals'; echo "rustc=$(rustc -V)"; echo "cargo=$(cargo -V)"; echo "lscpu=$(lscpu | awk -F: '/Model name/{sub(/^ +/,"",$2);print $2;exit}')"; echo "kernel=$(uname -r)"; echo "thp=$(cat /sys/kernel/mm/transparent_hugepage/enabled)"; echo "libc=$(getconf GNU_LIBC_VERSION)"; echo "mimalloc=$(cat target/p613/mimalloc-version.txt)"; } > target/p613/passport.txt
+      - name: Serial collection and raw records
+        shell: bash
         run: |
-          mkdir -p target/g1-leafpool-paired/bin
-          C=crates/core/sefer-segment/src/segment/remote_bitmap/sidecar_bitmap/leaf_classes.rs
-          grep -n 'POOL_FROM_CHUNK: usize = 4; // SWEEP' "$C"
-          for spec in "b:usize::MAX" "p16:16" "p4:4"; do
-            label=${spec%%:*}; val=${spec#*:}
-            sed -i "s/POOL_FROM_CHUNK: usize = [A-Za-z0-9:_]*; \/\/ SWEEP/POOL_FROM_CHUNK: usize = $val; \/\/ SWEEP/" "$C"
-            grep -n '// SWEEP' "$C" | tee "target/g1-leafpool-paired/value-$label.txt"
-            grep -q "POOL_FROM_CHUNK: usize = $val; // SWEEP" "$C"
-            cargo build --release --example g1_wild_judge --features production
-            cp target/release/examples/g1_wild_judge "target/g1-leafpool-paired/bin/v$label"
-          done
-          git status --short
-          sha256sum target/g1-leafpool-paired/bin/* | tee target/g1-leafpool-paired/bin.sha256
-      - name: Paired rotation
-        run: |
-          out=target/g1-leafpool-paired/raw.jsonl
-          B=target/g1-leafpool-paired/bin
-          scs=(grow64 grow1k growmix regrow wild phase)
-          labels=(b p16 p4 ctl mi)
-          for rep in 1 2 3 4 5 6 7 8 9; do
-            for si in 0 1 2 3 4 5; do
-              sc=${scs[$si]}
-              for k in 0 1 2 3 4; do
-                label=${labels[$(( (rep + si + k) % 5 ))]}
-                case "$label" in
-                  b|p16|p4) cmd="$B/v$label $sc sefer 1 1" ;;
-                  ctl) cmd="$B/vb $sc sefer 1 1" ;;
-                  mi) cmd="$B/vb $sc mi 1 1" ;;
-                esac
-                $cmd | sed "s/^{/{\"rep\":$rep,\"label\":\"$label\",/" >> "$out"
+          set -euo pipefail
+          if env | cut -d= -f1 | grep -qE '^(WJ_|G1_)'; then echo 'forbidden judge environment variable' >&2; exit 2; fi
+          out=target/p613
+          bin="$PWD/$out/g1_wild_judge"
+          : > "$out/journal.jsonl"
+          : > "$out/order.txt"
+          scenarios=(growmix regrow large wild phase grow1k)
+          for scenario in "${scenarios[@]}"; do
+            for round in 0 1 2 3 4 5 6; do
+              if (( round % 2 == 0 )); then comps=(mi sys); else comps=(sys mi); fi
+              for comparator in "${comps[@]}"; do
+                # Six ABBA arm blocks per comparator, fixed order, numbered
+                # positions 1..24 within this round+comparator group:
+                # block1 (sefer, comp, comp, sefer),
+                # block2 (sefer_lean_pool, comp, comp, sefer_lean_pool),
+                # block3 (sefer_lean_large, comp, comp, sefer_lean_large),
+                # block4 (sefer_cache_off, comp, comp, sefer_cache_off),
+                # block5 (sefer_pool_off, comp, comp, sefer_pool_off),
+                # block6 (sefer_floor, comp, comp, sefer_floor).
+                arms=(sefer sefer_lean_pool sefer_lean_large sefer_cache_off sefer_pool_off sefer_floor)
+                index=0
+                for block in "${arms[@]}"; do
+                  for arm in "$block" "$comparator" "$comparator" "$block"; do
+                    index=$((index + 1))
+                    # The validator decodes the BLOCK-LOCAL record position
+                    # 1..4 (order_line/load_records), not the 1..24 group
+                    # counter (the P610 first-dispatch defect fix).
+                    pos=$(( (index - 1) % 4 + 1 ))
+                    raw="$out/raw-${scenario}-r${round}-${comparator}-${index}.json"
+                    set +e; env -i PATH="$PATH" HOME="$HOME" "$bin" "$scenario" "$arm" 1 1 > "$raw" 2> "$raw.stderr"; rc=$?; set -e
+                    test "$rc" -eq 0 || { echo "judge failed rc=$rc" >&2; exit 2; }
+                    # The judge built with production,internals,bench-internals
+                    # prints `RESULT key=value` diagnostics on stdout BEFORE
+                    # the JSON record (result_lines.rs, every arm). The raw
+                    # file holds zero or more preamble lines, each exactly
+                    # `RESULT key=value`, then exactly ONE final JSON line;
+                    # parse_raw/absorb enforce that fail-closed and only the
+                    # JSON record reaches the journal (the raw file is kept
+                    # as evidence).
+                    # order.txt carries the ABBA BLOCK arm (what
+                    # load_records/order_line decode), not the running arm.
+                    printf '%s\t%s\t%s\t%s\n' "$comparator" "$round" "$pos" "$block" >> "$out/order.txt"
+                    python3 -B -I docs/perf/p613/p613_slot_tools.py absorb --raw "$raw" --round "$round" --block "$comparator" --position "$pos" >> "$out/journal.jsonl"
+                  done
+                done
               done
             done
-            echo "repetition $rep done: $(wc -l < "$out") lines"
           done
-      - name: Upload the raw evidence
+          test "$(wc -l < "$out/journal.jsonl")" -eq 2016
+      - name: Reduce after collection
+        shell: bash
+        run: python3 -B -I docs/perf/p613/p613_slot_tools.py reduce --dir target/p613 | tee target/p613/p613_reduced_summary.txt
+      - uses: actions/upload-artifact@v4
         if: always()
-        uses: actions/upload-artifact@v6
         with:
-          name: g1-leafpool-paired-${{ github.run_id }}
-          path: |
-            target/g1-leafpool-paired/raw.jsonl
-            target/g1-leafpool-paired/value-*.txt
-            target/g1-leafpool-paired/bin.sha256
-          retention-days: 30
+          name: p613-${{ github.run_id }}
+          path: target/p613/
+          if-no-files-found: error
