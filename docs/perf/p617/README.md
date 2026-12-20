@@ -8,6 +8,27 @@ NOTHING here is dispatched, measured or wired into `.github/`; `Cargo.toml`,
 the allocator, defaults and the frozen `p454`/`p609`/`p610`/`p615` packages
 and existing P609/P454 example files are untouched.
 
+## Run 1 invalid (2026-12-20): judge read-order contamination; run 2 required
+
+Run 1 (GitHub run `50677777549`) of this slot is INVALID — both jobs failed
+fail-closed on oracle O3; the O3 oracle remains
+`realloc_calls == 16 * repeat_chains` (derived from `chain_sizes`, never
+fitted) and the OBSERVED value was `16 * repeat + 4` BEFORE any
+statistics were read or computed. Cause: the judge's own post-timer
+`proc_stats::sample()` read sat inside the realloc-counter window
+(`examples/p617_global_allocator_shared/sefer_judge.rs:314` before the fix);
+its
+`parse_stat` builds a `Vec<&str>` whose growth (`proc_stats.rs:78`)
+performs exactly 4 realloc-move
+legs (64 + 128 + 256 + 512 = 960 bytes) once per window, deterministic.
+Fix:
+the sefer judge now reads the realloc counters immediately after the timed
+region and the proc_stats snapshot after them
+(`examples/p617_global_allocator_shared/sefer_judge.rs`); the O3 expectation
+is derived from code (`chain_sizes`), not fitted to data. Slot constants,
+criteria, outcome letters, control anchor, repeat count and arm set are
+unchanged. Run 2 dispatch is required after merge.
+
 ## Layout
 
 - `p617_slot.yml` — manual-only disposable workflow (docs-tree only;
@@ -53,7 +74,10 @@ P609 cfg-stub fallback; `Cargo.toml` has no new `[[example]]`.
 ## Record schema v2 (`p617-global-allocator-record`, `schema_version: 2`)
 
 Emitted by the NEW P617 judge copies
-(`examples/p617_global_allocator_shared/{sefer_judge,mimalloc_judge,proc_stats}.rs`).
+(`examples/p617_global_allocator_shared/{sefer_judge,mimalloc_judge,proc_stats}.rs`);
+the judge reads the realloc counters immediately after the timed region and
+takes the `proc_stats::sample()` snapshot after them, so the snapshot never
+sits inside the realloc-counter window.
 Existing P609 fields keep their names/semantics; new top-level fields:
 `window` (`mode`, `repeat_chains`, `ops`, `cache_budget_bytes`: null on `mi`,
 268435456 in Job W Sefer records, 4194304 in Job R Sefer records),
@@ -82,10 +106,12 @@ pooled.
 - **O2 activation**: knob arms (`sefer_rmmin1`, `sefer_hpbmin1`) fresh-advice
   attempts == 1 per chain (== 1 per record in Job W, == 512 in Job R); plain
   `sefer`/`sefer_control` recorded, not gated. A zero count VOIDs the job.
-- **O3 path census** derived from `chain_sizes` (never hardcoded):
-  `realloc_calls == 16 * repeat_chains` (16 / 8192),
+- **O3 path census** derived from `chain_sizes` in code (never hardcoded,
+  never fitted to data): `realloc_calls == 16 * repeat_chains` (16 / 8192),
   `inplace + move_dest_large_realloc_move == 5 * repeat_chains` (5 / 2560),
-  move-destination identity.
+  move-destination identity; the counters are read before the judge's own
+  `proc_stats` snapshot, so a valid record can never carry the +4/window
+  snapshot contamination (run-1 fix, see the Run 1 invalid section).
 - **O4 v2 fields**: schema v2 only; window mode/repeat_chains/ops match the
   job; Linux exact `faults_minor`/`faults_major`, `user_ms`/`kernel_ms`
   (multiples of `tick_ms == 10`), `thread_cpu_ns`/`process_cpu_ns`,
