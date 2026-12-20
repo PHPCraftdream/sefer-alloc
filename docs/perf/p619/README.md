@@ -1,19 +1,21 @@
 # P619 slot package (`docs/perf/p619/`)
 
-Task #538 (parent card 168). Manual-only, DOCS-TREE ONLY slot implementing
+Task #538, results phase task #541 (parent card 168). Manual-only,
+DOCS-TREE ONLY slot implementing
 the preregistered measurement slot of
 `docs/perf/P619_LARGE_CACHE_PAYLOAD_DECOMMIT_FLAG_DESIGN.md` §3 for the
 implemented opt-in flag `LargeCacheConfig::decommit_cached_payload`
-(default OFF at implementation landing, task #536). Nothing here is
-measured or dispatched; no `results/` exists until an owner dispatches the
-slot, and no default changes on any outcome without the owner (design §6).
+(default OFF at implementation landing, task #536). The slot was dispatched
+by the owner and ran three times (SS8(a) procedure); the results package
+lives in `results/` (see `results/README.md`). No default changes on any
+outcome without the owner (design §6).
 
 ## Files
 
 - `p619_slot.yml` - the slot workflow (copy verbatim to a one-shot branch's
   `.github/workflows/g1-leafpool-paired.yml` and `workflow_dispatch`; never
-  merge the copy). Inputs: `runner` and `seed` (the preregistered grid
-  requires seed 1, scale 1). ONE job, ONE host.
+  merge the copy). Inputs: `runner` (default `ubuntu-latest`) and `seed`
+  (the preregistered grid requires seed 1, scale 1). ONE job, ONE host.
 - `p619_slot_tools.py` - validate / reduce / absorb / `--emul` /
   `--selftest` (stdlib only; `python -B -I`). The time estimator (GM of
   per-round block-mean log ratios with a 95% Student-t df=6 interval), the
@@ -32,6 +34,36 @@ slot, and no default changes on any outcome without the owner (design §6).
   in a temp sandbox (cargo-free stub; `python -B -I` works because `--emul`
   loads the emulator by path).
 - `fixtures/` - synthetic selftest journals (see `fixtures/README.md`).
+- `p619_pack_results.py` - packs the three unpacked CI artifact dirs into
+  the deterministic `results/` tar.gz + excerpts + `manifest.sha256.json`
+  (results phase; run only by the packaging task; never executes a binary).
+- `p619_results_digest.py` - results digest (results phase): reads the
+  COMMITTED `results/` tar.gz BY DEFAULT (unpacks into a temp dir, so
+  `--check` works from a clean clone; optional `--run1/--rep1/--rep2` read
+  unpacked dirs), asserts each run's re-rendered summary byte-identical to
+  its archived `p619_reduced_summary.txt`, and writes the GENERATED blocks
+  into `results/p619_results_digest.md` AND into the report
+  `docs/perf/P619_LARGE_CACHE_PAYLOAD_DECOMMIT_SLOT_RESULTS.md` between its
+  markers, plus the companion CSV. `--check` verifies digest + report + CSV;
+  `--selftest` runs synthetic checks (temp only; cases 8–9 exercise the
+  comparator-column and prose-constant checks, the latter COUNT-based over
+  the committed report, which is only READ, never written). Imports the FROZEN
+  `p619_slot_tools.py` by path - never copies or re-implements it.
+- `results/` - archive + manifest + excerpts + digest md + README (see
+  `results/README.md` for the storage-policy disclosure and open owner
+  question).
+
+Two tool scripts for the results phase is a P619-LOCAL split, NOT a
+precedent: unlike P613 and P615, whose packing lives INSIDE their digest
+scripts (`--pack` in `p613_results_digest.py` and
+`p615_results_digest.py`), here packing is a separate
+`p619_pack_results.py` solely because the digest file is near the
+1000-line package limit (P613/P615 fold packing in and stay within it;
+this package's directory consequently has 8 entries vs their 7 — the "7"
+is correct only WITHOUT the separate packer). The packer builds the
+archive + manifest from unpacked CI artifacts only and enforces the
+compressed-archive size guard fail-closed; the digest reads the committed
+archive and generates every number.
 
 ## Arms and configurations (design §3.1)
 
