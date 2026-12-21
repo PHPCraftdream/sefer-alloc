@@ -467,16 +467,17 @@ impl HeapCore {
     #[cold]
     #[inline(never)]
     fn refill_magazine_slow_virgin(&mut self, c: usize) -> (*mut u8, bool) {
-        // S0 (P621): every entrant to the cold MAG refill-miss route is an
-        // eligible miss — counted in all modes (bench-internals diagnostics).
+        // S0b (P621): eligible count + verdict + streak col, once per miss.
         #[cfg(feature = "carve-first")]
-        crate::registry::carve_first_flag::note_cond_eligible_miss();
+        let cond_col = cond_pred::cond_miss_begin(self.id, c);
         // B4 depot (DP-3): a parked magazine holds freed blocks — never virgin
         // (`depot_reload` clears the mask).
         if self.depot_may_reload(c) && self.depot_reload_tick(c) {
-            // S0 (P621): reload — predictor reset (predictor decides; cold).
+            // S0/S0b (P621): reload — Conditional-gated reset; REUSE row.
             #[cfg(feature = "carve-first")]
-            cond_pred::note_reset(self.id, CarveCondResetCause::DepotReload);
+            cond_pred::note_reset_if_conditional(self.id, CarveCondResetCause::DepotReload);
+            #[cfg(feature = "carve-first")]
+            cond_pred::record_miss_reuse(self.id, cond_col);
             return (self.finish_magazine_refill(c, TCACHE_CAP), false);
         }
         // G1-K7: a segment refill is a cold event for the overflow decay
@@ -484,9 +485,9 @@ impl HeapCore {
         // `c` are live.
         #[cfg(feature = "alloc-decommit")]
         if self.depot_may_tick(c) {
-            // S0 (P621): decay tick — predictor reset (predictor decides).
+            // S0/S0b (P621): decay tick — Conditional-gated reset.
             #[cfg(feature = "carve-first")]
-            cond_pred::note_reset(self.id, CarveCondResetCause::DepotTick);
+            cond_pred::note_reset_if_conditional(self.id, CarveCondResetCause::DepotTick);
             self.depot_segment_tick(c);
         }
         // Task #388 (P336): carve-first selection before the first discovery —
@@ -504,7 +505,7 @@ impl HeapCore {
                 return self.refill_magazine_slow_carve_first_virgin(c);
             }
             crate::registry::carve_first_flag::CarveFirstMode::Conditional => {
-                return self.refill_magazine_slow_conditional_observe_virgin(c);
+                return self.refill_magazine_slow_conditional_observe_virgin(c, cond_col);
             }
             crate::registry::carve_first_flag::CarveFirstMode::Off => {}
         }
@@ -766,6 +767,9 @@ impl HeapCore {
     #[inline(never)]
     fn refill_magazine_miss(&mut self, c: usize) -> *mut u8 {
         use crate::registry::heap_core::state::depot::{DEPOT_CLASSES, DEPOT_K};
+        // S0b (P621): eligible count + verdict + streak col, once per miss.
+        #[cfg(feature = "carve-first")]
+        let cond_col = cond_pred::cond_miss_begin(self.id, c);
         if c < DEPOT_CLASSES && DEPOT_K[c] != 0 {
             if let Some(depot) = self.depot.as_deref_mut() {
                 let class = &mut self.tcache.classes[c];
@@ -796,16 +800,26 @@ impl HeapCore {
                     {
                         class.virgin_mask = 0;
                     }
-                    // S0 (P621): a reload answered this miss at the OUTER
-                    // site (before `refill_magazine_slow` is ever reached) —
-                    // the predictor must observe this reset too.
+                    // S0/S0b (P621): a reload answered this miss at the
+                    // OUTER site — Conditional-gated reset; REUSE row.
                     #[cfg(feature = "carve-first")]
-                    cond_pred::note_reset(self.id, CarveCondResetCause::DepotReload);
+                    cond_pred::note_reset_if_conditional(self.id, CarveCondResetCause::DepotReload);
+                    #[cfg(feature = "carve-first")]
+                    cond_pred::record_miss_reuse(self.id, cond_col);
                     return self.finish_magazine_refill(c, TCACHE_CAP);
                 }
             }
         }
-        self.refill_magazine_slow(c)
+        // S0 (P621): cfg pair — with `carve-first` the streak column is
+        // threaded; without it the pre-S0 call stands verbatim.
+        #[cfg(feature = "carve-first")]
+        {
+            self.refill_magazine_slow(c, cond_col)
+        }
+        #[cfg(not(feature = "carve-first"))]
+        {
+            self.refill_magazine_slow(c)
+        }
     }
 
     /// Task #164 (Ir shaping): outlined refill-miss path. All split-borrow
@@ -824,18 +838,21 @@ impl HeapCore {
     /// state on every magazine miss.
     #[cfg(all(feature = "alloc-global", feature = "fastbin"))]
     #[inline(always)]
-    fn refill_magazine_slow(&mut self, c: usize) -> *mut u8 {
-        // S0 (P621): every entrant to the cold MAG refill-miss route is an
-        // eligible miss — counted in all modes (bench-internals diagnostics).
-        #[cfg(feature = "carve-first")]
-        crate::registry::carve_first_flag::note_cond_eligible_miss();
+    fn refill_magazine_slow(
+        &mut self,
+        c: usize,
+        #[cfg(feature = "carve-first")] cond_col: u8,
+    ) -> *mut u8 {
         // B4 depot (DP-3): reload a parked full magazine (blocks stay MAG).
         // G1-K7: an overflow reload counts a decay event inside the cold
-        // helper; floor reloads stay K5's path.
+        // helper; floor reloads stay K5's path. (S0b, P621: the eligible
+        // count / verdict are recorded once at the outer miss entry.)
         if self.depot_may_reload(c) && self.depot_reload_tick(c) {
-            // S0 (P621): reload — predictor reset (predictor decides; cold).
+            // S0/S0b (P621): reload — Conditional-gated reset; REUSE row.
             #[cfg(feature = "carve-first")]
-            cond_pred::note_reset(self.id, CarveCondResetCause::DepotReload);
+            cond_pred::note_reset_if_conditional(self.id, CarveCondResetCause::DepotReload);
+            #[cfg(feature = "carve-first")]
+            cond_pred::record_miss_reuse(self.id, cond_col);
             return self.finish_magazine_refill(c, TCACHE_CAP);
         }
         // G1-K7: a segment refill is a cold event for the overflow decay
@@ -843,9 +860,9 @@ impl HeapCore {
         // `c` are live.
         #[cfg(feature = "alloc-decommit")]
         if self.depot_may_tick(c) {
-            // S0 (P621): decay tick — predictor reset (predictor decides).
+            // S0/S0b (P621): decay tick — Conditional-gated reset.
             #[cfg(feature = "carve-first")]
-            cond_pred::note_reset(self.id, CarveCondResetCause::DepotTick);
+            cond_pred::note_reset_if_conditional(self.id, CarveCondResetCause::DepotTick);
             self.depot_segment_tick(c);
         }
         // Task #388 (P336) — carve-first selection, BEFORE the first
@@ -861,7 +878,7 @@ impl HeapCore {
                 return self.refill_magazine_slow_carve_first(c);
             }
             crate::registry::carve_first_flag::CarveFirstMode::Conditional => {
-                return self.refill_magazine_slow_conditional_observe(c);
+                return self.refill_magazine_slow_conditional_observe(c, cond_col);
             }
             crate::registry::carve_first_flag::CarveFirstMode::Off => {}
         }
@@ -931,17 +948,14 @@ impl HeapCore {
     #[cfg(all(feature = "alloc-global", feature = "fastbin", feature = "carve-first"))]
     #[cold]
     #[inline(never)]
-    fn refill_magazine_slow_conditional_observe(&mut self, c: usize) -> *mut u8 {
-        // S0 (P621): observe-only conditional mode — the ordinary (Off-order)
-        // refill body runs UNCHANGED; the owner-only predictor merely watches
-        // its reuse classification afterwards. A null OOM refill observes
-        // nothing (nothing was served). The read-only would-verdict feeds
-        // bench-internals diagnostics only and never gates behavior.
+    fn refill_magazine_slow_conditional_observe(&mut self, c: usize, col: u8) -> *mut u8 {
+        // S0/S0b (P621): verdict already recorded at miss entry; close out histogram outcome.
         let mut saw_reuse = false;
         let out = self.refill_magazine_slow_ordinary(c, Some(&mut saw_reuse));
-        if !out.is_null() {
-            cond_pred::observe_refill_result(self.id, c, saw_reuse);
-            cond_pred::note_would_verdict(self.id, c);
+        if out.is_null() {
+            cond_pred::record_miss_unclassified(self.id, col);
+        } else {
+            cond_pred::observe_served_refill(self.id, c, saw_reuse, col);
         }
         out
     }
@@ -956,12 +970,17 @@ impl HeapCore {
     ))]
     #[cold]
     #[inline(never)]
-    fn refill_magazine_slow_conditional_observe_virgin(&mut self, c: usize) -> (*mut u8, bool) {
+    fn refill_magazine_slow_conditional_observe_virgin(
+        &mut self,
+        c: usize,
+        col: u8,
+    ) -> (*mut u8, bool) {
         let mut saw_reuse = false;
         let out = self.refill_magazine_slow_virgin_ordinary(c, Some(&mut saw_reuse));
-        if !out.0.is_null() {
-            cond_pred::observe_refill_result(self.id, c, saw_reuse);
-            cond_pred::note_would_verdict(self.id, c);
+        if out.0.is_null() {
+            cond_pred::record_miss_unclassified(self.id, col);
+        } else {
+            cond_pred::observe_served_refill(self.id, c, saw_reuse, col);
         }
         out
     }

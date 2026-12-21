@@ -11,11 +11,12 @@
 //! cold magazine refill-miss route must move the OBSERVE counters —
 //! `CARVE_COND_ELIGIBLE_MISSES` and `CARVE_COND_ALL_CARVE_REFILLS` grow
 //! nonzero (the `saw_reuse` classifier genuinely runs on the ordinary
-//! refill) — while the `would_accept` / `would_reject` verdict counters
-//! stay at ZERO, because the S0 streak hint is the placeholder `0`
-//! ("do not predict": `would_verdict` returns `None`, neither verdict
-//! counter is ever written). This pins the observe-only contract: the
-//! classifier works, no policy decision is taken from it yet.
+//! refill). With S0b live, EVERY eligible miss now also records exactly
+//! one would-accept/would-reject verdict (from the streak BEFORE the
+//! refill; provisional `L0 = 4`) and one 3x66 histogram cell: a fresh
+//! all-carve streak reaches `streak >= L0` quickly, so `would_accept`
+//! moves too. The invariant pinned here is one verdict per eligible
+//! miss: `(wa1 - wa0) + (wr1 - wr0) == eligible1 - eligible0`.
 //!
 //! ONE `#[test]` per file: the counters are process-global absolutes.
 
@@ -27,13 +28,8 @@ static COND_CFG: SeferCarveConfig =
     SeferCarveConfig::new().carve_first_mode(CarveFirstMode::Conditional);
 
 #[test]
-fn p621_conditional_observe_counters_move_and_woulds_stay_zero() {
+fn p621_conditional_observe_counters_move_with_one_verdict_each() {
     let (eligible0, _all0, _reuse0, _resets0, wa0, wr0) = SeferAlloc::dbg_carve_cond_counters();
-    assert_eq!(
-        (wa0, wr0),
-        (0, 0),
-        "fresh process: would-verdict counters start zero"
-    );
 
     let cond = SeferAlloc::with_carve_config(&COND_CFG);
     // Traffic on a fresh thread: a cold TLS bind plus enough small
@@ -72,9 +68,14 @@ fn p621_conditional_observe_counters_move_and_woulds_stay_zero() {
          no reusable source): the classifier genuinely ran"
     );
     assert_eq!(
-        (wa1, wr1),
-        (0, 0),
-        "with the placeholder 0 streak hint the would-verdict counters must \
-         stay zero — S0 is observe-only, no verdict is ever taken"
+        (wa1 - wa0) + (wr1 - wr0),
+        eligible1 - eligible0,
+        "every eligible miss in Conditional mode must record exactly one \
+         verdict (S0b): would_accept + would_reject deltas == eligible delta"
+    );
+    assert!(
+        wa1 > wa0,
+        "with the provisional L0 = 4 a fresh all-carve streak reaches \
+         would-accept, so the accept verdict counter must move"
     );
 }

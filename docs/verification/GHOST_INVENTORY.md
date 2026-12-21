@@ -7,26 +7,26 @@ blanked, braces give the item path); G1's `crates/verify/ghost-lint` on `syn` re
 
 ## 1. Ordering sites
 
-1006 calls that carry a memory ordering (atomic methods, fences, and wrappers such as
+1009 calls that carry a memory ordering (atomic methods, fences, and wrappers such as
 `HeapSlot::cas_state` whose arguments name an ordering) in 123 files of `src/**` and
 `crates/**/src/**`; each is claimed by exactly one of 75 scopes.
 
 | class | sites | of all sites |
 |---|---:|---:|
-| S | 13 | 13/1006 |
-| cache | 10 | 10/1006 |
-| counter | 354 | 354/1006 |
-| ghost | 24 | 24/1006 |
-| id | 9 | 9/1006 |
-| kani | 1 | 1/1006 |
-| lock-local | 40 | 40/1006 |
-| non-atomic | 3 | 3/1006 |
-| protocol | 298 | 298/1006 |
-| test-hook | 247 | 247/1006 |
-| twin | 7 | 7/1006 |
-| **claimed** | **1006** | 1006/1006 |
-| unclaimed | 0 | 0/1006 |
-| claimed twice | 0 | 0/1006 |
+| S | 13 | 13/1009 |
+| cache | 10 | 10/1009 |
+| counter | 356 | 356/1009 |
+| ghost | 24 | 24/1009 |
+| id | 9 | 9/1009 |
+| kani | 1 | 1/1009 |
+| lock-local | 40 | 40/1009 |
+| non-atomic | 3 | 3/1009 |
+| protocol | 298 | 298/1009 |
+| test-hook | 248 | 248/1009 |
+| twin | 7 | 7/1009 |
+| **claimed** | **1009** | 1009/1009 |
+| unclaimed | 0 | 0/1009 |
+| claimed twice | 0 | 0/1009 |
 
 Classes: `protocol` — the ordering is part of a cross-thread protocol (P-id in §2); `lock-local` —
 Relaxed under a lock, an owned pin or `&mut`; `counter` — statistics nobody synchronises on;
@@ -39,7 +39,7 @@ harness; `non-atomic` — named scanner false positives.
 | id | protocol | class | sites | loom tests | text pins | registry rows | real code under loom | decision | phase |
 |---|---|---|---:|---:|---:|---|---|---|---|
 | P388 | carve-first process-level first-config-wins switch + bench diagnostics (task #388, P336) | none | 23 | 0 | 0 | — | no Loom model: one-shot first-config-wins byte with Release/Acquire publication and Relaxed diagnostics; explicit first-config-wins and readback are exercised by tests/p388_carve_first_flag.rs, but no integration test executes the default-if-unset helper publish_carve_first_if_unset — that helper's ordered-op invariant is fixture-only (tests/ghost_lint_fixtures/p388_default_false_if_unset), not covered by a whole-runtime model | rules + integration test of first-config-wins/readback; measurement-only prototype (P336 NO-GO documented), no performance acceptance claimed | P388 |
-| P621 | conditional carve-first mode surface + observe-only predictor + diagnostics (task #540, S0) | none | 14 | 0 | 0 | — | no Loom model: one-shot first-config-wins byte reuse (P388 semantics, additive encoding) plus single-writer per-heap u8 cells with Relaxed-only access; mode first-config-wins/readback is exercised by tests/p621_conditional_mode_readback.rs, the Off-default/no-behavior-change face by tests/p621_default_no_behavior_change.rs | S0 observe-only diagnostic: mode surface + predictor side-table + counters, no Stage-0 attempt is ever selected; constants (streak hint) stay unfrozen until the D0 diagnostic | P621 |
+| P621 | conditional carve-first mode surface + observe-only predictor + diagnostics (task #540, S0) | none | 16 | 0 | 0 | — | no Loom model: one-shot first-config-wins byte reuse (P388 semantics, additive encoding) plus single-writer per-heap u8 cells with Relaxed-only access; mode first-config-wins/readback is exercised by tests/p621_conditional_mode_readback.rs, the Off-default/no-behavior-change face by tests/p621_default_no_behavior_change.rs, and the S0b coverage (Conditional verdict-before-streak-update + 3x66 histogram, Unconditional/Off eligible denominator, Off zero predictor writes) by tests/p621_s0b_refill_coverage.rs | S0/S0b observe-only diagnostic: mode surface + predictor side-table + counters + 3x66 pre-refill streak histogram; no Stage-0 attempt is ever selected; the provisional threshold L0=4 is published in S0b (P622 3.1-b) and the final L is derived from D0 data | P621 |
 | P481 | Large-cache dense-placement handles: first-config-wins switches + bench diagnostics (task #427, P481) | none | 21 | 0 | 0 | — | no Loom model: two one-shot first-config-wins bytes with AcqRel/Acquire publication and Relaxed diagnostics; first-config-wins, readback and conflict counting are exercised by tests/p481_dense_config_first_wins.rs, not by a whole-runtime model | rules + integration tests of first-config-wins/readback/conflicts and of both handles' default-off consumption paths; no performance acceptance claimed (judge instrumentation only) | P481 |
 | P332 | fresh-advice origin attribution (task #332 stage A) | none | 3 | 0 | 0 | — | no Loom model: Relaxed wrapping diagnostics on independent counters with no cross-word protocol; origin threading is exercised by tests/p332a_origin_attribution.rs and tests/p332a_medium_promotion_reallocmove.rs, not by a whole-runtime model | rules + integration-test pinning of per-origin deltas; no performance acceptance claimed | P332a |
 | P29 | large-THP adaptive control cadence | none | 14 | 1 | 0 | — | cell only: tests/loom_thp_cadence_cell.rs mounts the actual production cell and pure cadence arithmetic on model atomics (racing agreements end at exactly run two, an agreement racing a disagreement ends at zero or one, a level reader sees only valid levels); runtime routing is exercised by tests/j13b_cadence_native.rs, not by a whole-runtime model | rules + actual-source model + deterministic forced-CAS rejection test + pure property tests | J13b |
@@ -98,10 +98,10 @@ Prod: `crates/core/sefer-registry/src/registry/carve_first_flag.rs::publish_carv
 - I1 the mode cell is the same process-wide first-config-wins byte as P388 (UNSET/Off/Unconditional/Conditional additive encoding): exactly one compare_exchange(UNSET, v, AcqRel success, Relaxed failure) ever settles it, later differing publications are absorbed (counted under bench-internals, never reconfigure) and later same-mode publications are no-ops; the default chains publish via publish_carve_first_mode_if_unset only after a successful materialization/bind and never count conflicts
 - I2 carve_first_enabled() stays exactly the P388 predicate (mode == Unconditional): Conditional never enables the unconditional path, and the legacy bool publication mapping (false -> Off, true -> Unconditional) is byte-identical to the pre-P621 encoding
 - I3 the legacy projection carve_first_readback() is Off -> Some(false), Unconditional -> Some(true), Conditional -> Some(false); the mode readback carve_first_mode_readback() is the authoritative identity
-- I4 the predictor is owner-only state OUTSIDE the pinned HeapCore layout: writes happen only on the owning thread's cold refill-miss route or at the registry claim path's owner-change point (fresh materialisation AND recycle-reclaim); only a cold refill-miss write is a predictor input (all-carve streak vs any-reuse reset). The shared fallback heap (OWNER_ID_FALLBACK, 0x7FFF_FFFE) DOES route through the same refill dispatch and its refills call note_reset/observe_refill_result — soundness comes from slot_index's range check (u32::MAX pre-bind sentinel and any id >= MAX_HEAPS are ignored), not from the fallback being excluded; the effect is bounded: fallback refills land ONLY in CARVE_COND_ELIGIBLE_MISSES and never in ALL_CARVE/REUSE streak or reuse populations, and no owner-change reset ever runs for the fallback (it is never claimed, so claim.rs never reaches clear_heap for it)
-- I5 every CARVE_COND_* counter is an independent wrapping Relaxed AtomicU64 bench-internals diagnostic population with no protocol/policy reads; the increment helpers vanish without bench-internals (no non-bench statics)
+- I4 the predictor is owner-only state OUTSIDE the pinned HeapCore layout: writes happen only on the owning thread's cold refill-miss route or at the registry claim path's owner-change point (fresh materialisation AND recycle-reclaim); only a cold refill-miss write is a predictor input (all-carve streak vs any-reuse reset). The shared fallback heap (OWNER_ID_FALLBACK, 0x7FFF_FFFE) DOES route through the same refill dispatch and its refills call note_reset/observe_refill_result — soundness comes from slot_index's range check (u32::MAX pre-bind sentinel and any id >= MAX_HEAPS are ignored), not from the fallback being excluded; the effect is bounded: fallback refills are counted in CARVE_COND_ELIGIBLE_MISSES, get a conservative would-reject verdict, and record ONLY the histogram UNCLASSIFIED row 2 (never the ALL_CARVE/REUSE streak or the reuse/all-carve populations), and no owner-change reset ever runs for the fallback (it is never claimed, so claim.rs never reaches clear_heap for it)
+- I5 every CARVE_COND_* counter and the 3x66 CARVE_COND_STREAK_HIST histogram are independent wrapping Relaxed AtomicU64 bench-internals diagnostic populations with no protocol/policy reads; the increment helpers vanish without bench-internals (no non-bench statics)
 
-Decision: **S0 observe-only diagnostic: mode surface + predictor side-table + counters, no Stage-0 attempt is ever selected; constants (streak hint) stay unfrozen until the D0 diagnostic** — Task #540 S0: the only ordering additions over P388 are Relaxed (predictor cells and diagnostics; no publication depends on them and nothing gates behavior on the observe-only values). The mode settle reuses the P388 AcqRel/Relaxed CAS discipline byte-compatibly. Behavior is pinned by the two P621 integration tests; the ghost inventory scope P621/carve-cond claims every predictor/diagnostic atomic site.
+Decision: **S0/S0b observe-only diagnostic: mode surface + predictor side-table + counters + 3x66 pre-refill streak histogram; no Stage-0 attempt is ever selected; the provisional threshold L0=4 is published in S0b (P622 3.1-b) and the final L is derived from D0 data** — Task #540 S0: the only ordering additions over P388 are Relaxed (predictor cells and diagnostics; no publication depends on them and nothing gates behavior on the observe-only values). The mode settle reuses the P388 AcqRel/Relaxed CAS discipline byte-compatibly. Behavior is pinned by the two P621 integration tests; the ghost inventory scope P621/carve-cond claims every predictor/diagnostic atomic site.
 
 ### P481 — Large-cache dense-placement handles: first-config-wins switches + bench diagnostics (task #427, P481)
 
@@ -518,7 +518,7 @@ Decision: **rules + integration-test pinning of the positional counter matrix; m
 | `P20/maintenance-service` | protocol | P20 | 6 | service state + pass counter used as a wait condition |
 | `P21/exact-shard` | protocol | P21 | 7 | shard lock + live hint |
 | `hook/maintenance-service` | test-hook | — | 7 | fault/pause injection and test observers (FAIL_START swap is armed only by fail_next_start_for_test) |
-| `hook/test-fns` | test-hook | — | 219 | dbg_*/for_test/internals-only hooks |
+| `hook/test-fns` | test-hook | — | 220 | dbg_*/for_test/internals-only hooks |
 | `hook/inject-flags` | test-hook | — | 17 | fault-injection / test-control flags |
 | `cache/page-size` | cache | — | 4 | idempotent cache of a process constant; Relaxed: every writer stores the same value |
 | `cache/process-exit` | cache | — | 2 | resolved function pointer cache (windows); Relaxed: idempotent |
@@ -545,5 +545,5 @@ Decision: **rules + integration-test pinning of the positional counter matrix; m
 | `P343/stale-diagnostics` | protocol | P343 | 2 | independent wrapping diagnostic counter for Auto observations declined because their saved policy version differs from the current one; never gates allocator behavior |
 | `P395/slow-path-diag-counters` | counter | P395 | 11 | task #371 P371 small slow-path event counters (P395 §5.1): one Relaxed fetch_add per decision-graph edge at its callsite plus the passive Relaxed accessor loads; never gate allocator behavior, publish nothing, no coherent snapshot; P395 owns them so counter/statics excludes P371_* |
 | `P388/carve-first-flag` | protocol | P388 | 23 | Task #388 (P336): the process-level first-config-wins carve_first cell (Release publish CAS, Relaxed settlement fast-path read, Acquire readback/miss-path query) plus its bench-internals Relaxed wrapping diagnostic counters (attempts, issues, blocks_before_first_discovery, rescue fallbacks, rollbacks, config conflicts); the counters never gate allocator behavior and there are no non-bench statics |
-| `P621/carve-cond` | counter | P621 | 14 | task #540 (P621 S0): owner-only conditional-carve predictor side-table (per-heap per-class all-carve streak cells and last-clear-cause, outside the pinned HeapCore layout, written only by the owning thread on the cold refill-miss route or by the registry claim path on an owner change) plus its Relaxed bench-internals CARVE_COND_* wrapping diagnostics (eligible misses, all-carve/reuse refills, streak resets, would-accept/would-reject verdicts); observe-only in S0: no allocator behavior gates on these values and no policy reads them; without bench-internals the counter sites vanish (no non-bench statics) |
+| `P621/carve-cond` | counter | P621 | 16 | task #540 (P621 S0): owner-only conditional-carve predictor side-table (per-heap per-class all-carve streak cells and last-clear-cause, outside the pinned HeapCore layout, written only by the owning thread on the cold refill-miss route or by the registry claim path on an owner change) plus its Relaxed bench-internals CARVE_COND_* wrapping diagnostics (eligible misses, all-carve/reuse refills, streak resets, would-accept/would-reject verdicts); observe-only in S0: no allocator behavior gates on these values and no policy reads them; without bench-internals the counter sites vanish (no non-bench statics); S0b adds the 3x66 pre-refill streak histogram (CARVE_COND_STREAK_HIST, rows REUSE/ALL_CARVE/UNCLASSIFIED, columns 0..=65 saturated), records the pre-refill would-verdict once per eligible miss in Conditional mode (conservative reject for fallback/no-slot) and gates refill-path note_reset on Conditional mode (owner-change clear_heap unchanged) |
 | `P481/large-dense-flags` | protocol | P481 | 21 | Task #427 (P481): the two process-level first-config-wins dense-handle cells (AcqRel publish CAS with Relaxed failure, Relaxed settlement fast-path read, Acquire readers/readback) plus their bench-internals Relaxed wrapping diagnostic counters (prefault attempts/activations/refusals, prefix hits, tie deviations, config conflicts); the counters never gate allocator behavior and there are no non-bench statics |

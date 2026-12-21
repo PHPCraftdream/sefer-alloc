@@ -43,18 +43,31 @@
 //! computed from `CARVE_COND_ELIGIBLE_MISSES` is therefore a superset of
 //! the owner-heap population; the D0 diagnostic must either filter by heap
 //! id or state the skew explicitly when freezing the streak hint.
+//!
+//! # S0b (P621) — provisional threshold and streak histogram
+//!
+//! The provisional threshold L0 = 4 ([`CARVE_COND_STREAK_L0`]) is now
+//! published: [`would_verdict`] returns a real verdict in Conditional mode
+//! and BOTH would-counters are written once per eligible cold MAG refill
+//! miss there. The fallback heap (invalid slot) still never enters the
+//! `ALL_CARVE`/reuse streak or reuse populations; its would-verdict is a
+//! conservative reject and its histogram row is overridden to
+//! UNCLASSIFIED. The 3x66 streak histogram (row 0 REUSE / row 1 ALL_CARVE /
+//! row 2 UNCLASSIFIED) records each eligible miss's pre-refill streak
+//! column in Conditional mode, closing accepted + rejected against the
+//! eligible-miss denominator.
 
 use core::sync::atomic::{AtomicU8, Ordering};
 
 use crate::alloc_core::size_classes::SMALL_CLASS_COUNT;
 use crate::registry::bootstrap::MAX_HEAPS;
 
-/// Predictor streak hint: a read-only would-verdict accepts when a class's
-/// all-carve streak reaches this value. PLACEHOLDER `0` — `0` means "do not
-/// predict": [`would_verdict`] returns `None` and BOTH would-counters stay
-/// at 0. The real value is frozen by the D0 diagnostic before the
-/// confirmation slot, never in S0.
-const CARVE_COND_STREAK_HINT: u32 = 0;
+/// Provisional conditional-carve threshold L0: [`would_verdict`] accepts
+/// when a class's all-carve streak reaches this value.
+///
+/// Provisional, chosen by design, no data; the owner signs the value at S0 acceptance (P622 §3.1-b); the final L is derived from D0 data.
+/// This is the single place to change the value.
+const CARVE_COND_STREAK_L0: u32 = 4;
 
 /// Why a heap's streak state was cleared (recorded per heap, `as u8`).
 #[derive(Copy, Clone, PartialEq, Eq, Debug)]
@@ -162,39 +175,141 @@ pub(crate) fn clear_heap(heap_id: u32) {
     note_reset(heap_id, CarveCondResetCause::OwnerChange);
 }
 
-/// Read-only would-verdict for class `class`: `Some(streak >= hint)` once a
-/// nonzero hint is frozen (D0); `None` while the placeholder `0` hint means
-/// "do not predict". Never mutates state; the caller writes the
+/// Read-only would-verdict for class `class`: `Some(streak >=
+/// CARVE_COND_STREAK_L0)` against the provisional threshold; `None` for an
+/// invalid slot id or out-of-range class (the caller treats that as a
+/// conservative reject). Never mutates state; the caller writes the
 /// would-accept/would-reject diagnostics from the verdict.
 #[cold]
 #[inline(never)]
 pub(crate) fn would_verdict(heap_id: u32, class: usize) -> Option<bool> {
-    if CARVE_COND_STREAK_HINT == 0 {
-        return None;
-    }
     let idx = slot_index(heap_id)?;
     if class >= SMALL_CLASS_COUNT {
         return None;
     }
     let streak = u32::from(PREDICTOR[idx].all_carve_streak[class].load(Ordering::Relaxed));
-    // With a nonzero hint (D0) this is the real predicate; the placeholder 0
-    // is excluded by the early return above, so the always-true shape only
-    // exists textually — hence the targeted allow.
-    #[allow(clippy::absurd_extreme_comparisons)]
-    Some(streak >= CARVE_COND_STREAK_HINT)
+    Some(streak >= CARVE_COND_STREAK_L0)
 }
 
+/// Streak histogram rows (S0b, P621): row 0 counts misses whose refill
+/// actually reused (any reused block, incl. a mixed prefix), row 1 actual
+/// all-carve refills, row 2 UNCLASSIFIED (OOM / fallback heap).
+pub(crate) const CARVE_COND_HIST_ROW_REUSE: u8 = 0;
+pub(crate) const CARVE_COND_HIST_ROW_ALL_CARVE: u8 = 1;
+pub(crate) const CARVE_COND_HIST_ROW_UNCLASSIFIED: u8 = 2;
+/// Histogram column cap: the pre-refill streak is capped at 65 (66 columns).
+const CARVE_COND_HIST_COL_CAP: u32 = 65;
+
 /// Observe-path would-verdict writer: computes the read-only verdict and
-/// writes exactly one of the would-accept / would-reject diagnostics (with
-/// the placeholder hint, neither).
+/// writes exactly one of the would-accept / would-reject diagnostics.
+/// Conservative reject: `None` (fallback heap id / out-of-range class) and
+/// `Some(false)` both count as rejected, so accepted + rejected closes
+/// against the eligible-miss denominator.
 #[cold]
 #[inline(never)]
 pub(crate) fn note_would_verdict(heap_id: u32, class: usize) {
     match would_verdict(heap_id, class) {
         Some(true) => crate::registry::carve_first_flag::note_cond_would_accept(),
-        Some(false) => crate::registry::carve_first_flag::note_cond_would_reject(),
-        None => {}
+        Some(false) | None => crate::registry::carve_first_flag::note_cond_would_reject(),
     }
+}
+
+/// S0b (P621): entry of every cold MAG refill miss. Counts one eligible
+/// miss in ALL modes FIRST (the D0 denominator), then — Conditional mode
+/// only — records exactly one would-verdict and returns the PRE-refill
+/// streak column (capped at [`CARVE_COND_HIST_COL_CAP`]; 0 for an invalid
+/// slot/class) for the later [`record_miss_outcome`] histogram cell. The
+/// verdict is recorded BEFORE any refill/observe update can mutate the
+/// streak. `#[cold]`: only ever reached on a magazine miss.
+#[cold]
+#[inline(never)]
+pub(crate) fn cond_miss_begin(heap_id: u32, class: usize) -> u8 {
+    crate::registry::carve_first_flag::note_cond_eligible_miss();
+    if crate::registry::carve_first_flag::carve_first_mode()
+        != crate::registry::carve_first_flag::CarveFirstMode::Conditional
+    {
+        return 0;
+    }
+    note_would_verdict(heap_id, class);
+    let Some(idx) = slot_index(heap_id) else {
+        return 0;
+    };
+    if class >= SMALL_CLASS_COUNT {
+        return 0;
+    }
+    let streak = u32::from(PREDICTOR[idx].all_carve_streak[class].load(Ordering::Relaxed))
+        .min(CARVE_COND_HIST_COL_CAP);
+    u8::try_from(streak).unwrap_or(65)
+}
+
+/// S0b (P621): the histogram half of a conditional-mode cold miss — records
+/// exactly one cell (row `row`, pre-refill streak column `streak_col`) in
+/// Conditional mode. An invalid slot id (fallback heap) is overridden to
+/// [`CARVE_COND_HIST_ROW_UNCLASSIFIED`]. `#[cold]`: only on the miss path.
+#[cold]
+#[inline(never)]
+pub(crate) fn record_miss_outcome(heap_id: u32, streak_col: u8, row: u8) {
+    if crate::registry::carve_first_flag::carve_first_mode()
+        != crate::registry::carve_first_flag::CarveFirstMode::Conditional
+    {
+        return;
+    }
+    let effective_row = if slot_index(heap_id).is_none() {
+        CARVE_COND_HIST_ROW_UNCLASSIFIED
+    } else {
+        row
+    };
+    crate::registry::carve_first_flag::note_cond_streak_hist(effective_row, streak_col);
+}
+
+/// S0b (P621): records the REUSE histogram row for a conditional-mode
+/// refill that reused at least one block (pre-refill streak column
+/// `streak_col`). `#[cold]`: only on the miss path.
+#[cold]
+#[inline(never)]
+pub(crate) fn record_miss_reuse(heap_id: u32, streak_col: u8) {
+    record_miss_outcome(heap_id, streak_col, CARVE_COND_HIST_ROW_REUSE);
+}
+
+/// S0b (P621): closes out a served conditional-mode refill — observes its
+/// reuse classification (streak update/counters) and records the matching
+/// histogram row (`REUSE` if `saw_reuse`, else `ALL_CARVE`).
+#[cold]
+#[inline(never)]
+pub(crate) fn observe_served_refill(heap_id: u32, class: usize, saw_reuse: bool, streak_col: u8) {
+    observe_refill_result(heap_id, class, saw_reuse);
+    record_miss_outcome(
+        heap_id,
+        streak_col,
+        if saw_reuse {
+            CARVE_COND_HIST_ROW_REUSE
+        } else {
+            CARVE_COND_HIST_ROW_ALL_CARVE
+        },
+    );
+}
+
+/// S0b (P621): records the UNCLASSIFIED histogram row for a conditional-mode
+/// OOM miss (streak unchanged).
+#[cold]
+#[inline(never)]
+pub(crate) fn record_miss_unclassified(heap_id: u32, streak_col: u8) {
+    record_miss_outcome(heap_id, streak_col, CARVE_COND_HIST_ROW_UNCLASSIFIED);
+}
+
+/// S0b (P621): Conditional-mode-gated [`note_reset`] wrapper for the hot.rs
+/// refill paths — Off/Unconditional perform ZERO predictor writes. The
+/// registry claim owner-change path keeps calling [`note_reset`]
+/// (via [`clear_heap`]) directly, ungated (an existing test relies on it).
+#[cold]
+#[inline(never)]
+pub(crate) fn note_reset_if_conditional(heap_id: u32, cause: CarveCondResetCause) {
+    if crate::registry::carve_first_flag::carve_first_mode()
+        != crate::registry::carve_first_flag::CarveFirstMode::Conditional
+    {
+        return;
+    }
+    note_reset(heap_id, cause);
 }
 
 // S0 (P621) doc-hidden bench-internals test forwarders: read and seed a
@@ -233,4 +348,12 @@ pub fn dbg_carve_cond_set_streak(heap_id: u32, class: usize, streak: u8) {
         return;
     }
     PREDICTOR[idx].all_carve_streak[class].store(streak, Ordering::Relaxed);
+}
+
+/// TEST-ONLY: the provisional conditional-carve threshold L0.
+#[doc(hidden)]
+#[cfg(feature = "bench-internals")]
+#[must_use]
+pub fn dbg_carve_cond_streak_l0() -> u32 {
+    CARVE_COND_STREAK_L0
 }

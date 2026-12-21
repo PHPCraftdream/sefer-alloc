@@ -28,7 +28,9 @@ pub(crate) use self::alloc::carve_cond_predictor::clear_heap as carve_cond_clear
 // `carve-first`.
 #[cfg(all(feature = "carve-first", feature = "bench-internals"))]
 #[doc(hidden)]
-pub use self::alloc::carve_cond_predictor::{dbg_carve_cond_set_streak, dbg_carve_cond_streak};
+pub use self::alloc::carve_cond_predictor::{
+    dbg_carve_cond_set_streak, dbg_carve_cond_streak, dbg_carve_cond_streak_l0,
+};
 
 pub use self::core::HeapCore;
 #[cfg(feature = "bench-internals")]

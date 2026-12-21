@@ -477,11 +477,12 @@ pub fn dbg_counter_snapshot() -> (u64, u64, u64, u64, u64, u64) {
 // verdicts). They never gate allocator behavior.
 //
 // `CARVE_COND_WOULD_ACCEPT`/`CARVE_COND_WOULD_REJECT` are written ONLY by
-// [`note_cond_would_verdict`], from the read-only predictor verdict
-// (streak >= CARVE_COND_STREAK_HINT). The hint constant lives in the
-// predictor module and its value is NOT frozen in S0 — the D0 diagnostic
-// freezes it. With the placeholder `0` ("do not predict") BOTH counters stay
-// at 0 in any run; the helpers exist so D0 only flips the constant.
+// [`carve_cond_predictor::note_would_verdict`], from the read-only predictor verdict
+// (streak >= the provisional L0 = 4, `CARVE_COND_STREAK_L0` in the
+// predictor module — S0b, P621). Both are written exactly once per eligible
+// cold MAG refill miss in Conditional mode (a `None` verdict — fallback
+// heap / bad class — counts as a conservative reject), so accepted +
+// rejected closes against `CARVE_COND_ELIGIBLE_MISSES`.
 
 /// Bench/diagnostic (S0, P621): refill misses that entered the cold
 /// MAG-refill route and were therefore ELIGIBLE for conditional
@@ -518,15 +519,17 @@ pub static CARVE_COND_STREAK_RESETS: core::sync::atomic::AtomicU64 =
     core::sync::atomic::AtomicU64::new(0);
 
 /// Bench/diagnostic (S0, P621): read-only would-accept verdicts (streak >=
-/// hint). Placeholder hint = 0 means "do not predict": this stays 0 until D0
-/// freezes a real value.
+/// the provisional L0 = 4, published in S0b). Written once per eligible
+/// miss in Conditional mode.
 #[cfg(all(feature = "carve-first", feature = "bench-internals"))]
 #[doc(hidden)]
 pub static CARVE_COND_WOULD_ACCEPT: core::sync::atomic::AtomicU64 =
     core::sync::atomic::AtomicU64::new(0);
 
 /// Bench/diagnostic (S0, P621): read-only would-reject verdicts (streak
-/// below hint; written only once a nonzero hint is frozen by D0).
+/// below the provisional L0 = 4, or a conservative reject for a fallback
+/// heap id / out-of-range class). Written once per eligible miss in
+/// Conditional mode.
 #[cfg(all(feature = "carve-first", feature = "bench-internals"))]
 #[doc(hidden)]
 pub static CARVE_COND_WOULD_REJECT: core::sync::atomic::AtomicU64 =
@@ -623,4 +626,82 @@ pub fn dbg_carve_cond_counter_snapshot() -> (u64, u64, u64, u64, u64, u64) {
         CARVE_COND_WOULD_ACCEPT.load(Ordering::Relaxed),
         CARVE_COND_WOULD_REJECT.load(Ordering::Relaxed),
     )
+}
+
+// ---- S0b (P621): conditional-mode 3x66 streak histogram (CARVE_COND_*) ----
+//
+// Same inventory discipline as the counters above: a `CARVE_COND_*`
+// receiver prefix, Relaxed atomic sites only, `#[doc(hidden)]` statics.
+// Rows: 0 = REUSE (any reused block, incl. a mixed prefix), 1 = ALL_CARVE,
+// 2 = UNCLASSIFIED (OOM / fallback heap). Columns: the PRE-refill streak
+// (capped at 65; 66 columns).
+
+/// S0b (P621): histogram row count (REUSE / ALL_CARVE / UNCLASSIFIED).
+#[cfg(all(feature = "carve-first", feature = "bench-internals"))]
+pub const CARVE_COND_STREAK_HIST_ROWS: usize = 3;
+
+/// S0b (P621): histogram column count (pre-refill streak 0..=65).
+#[cfg(all(feature = "carve-first", feature = "bench-internals"))]
+pub const CARVE_COND_STREAK_HIST_COLS: usize = 66;
+
+// Array-repeat init needs a `const`; the interior mutability is the point —
+// same targeted allow as the predictor module's zeroed cells.
+#[cfg(all(feature = "carve-first", feature = "bench-internals"))]
+#[allow(clippy::declare_interior_mutable_const)]
+const EMPTY_COND_HIST_CELL: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
+
+#[cfg(all(feature = "carve-first", feature = "bench-internals"))]
+#[allow(clippy::declare_interior_mutable_const)]
+const EMPTY_COND_HIST_ROW: [core::sync::atomic::AtomicU64; CARVE_COND_STREAK_HIST_COLS] =
+    [EMPTY_COND_HIST_CELL; CARVE_COND_STREAK_HIST_COLS];
+
+/// S0b (P621) bench/diagnostic: 3x66 streak histogram of eligible cold MAG
+/// refill misses in Conditional mode (one cell per miss, pre-refill streak
+/// column). Relaxed wrapping counts; never gates allocator behavior.
+#[cfg(all(feature = "carve-first", feature = "bench-internals"))]
+#[doc(hidden)]
+pub static CARVE_COND_STREAK_HIST: [[core::sync::atomic::AtomicU64; CARVE_COND_STREAK_HIST_COLS];
+    CARVE_COND_STREAK_HIST_ROWS] = [EMPTY_COND_HIST_ROW; CARVE_COND_STREAK_HIST_ROWS];
+
+/// S0b (P621): record one histogram cell (`row`, `col`); out-of-range
+/// indices are silently dropped (the callers pre-clamp the column and
+/// override fallback heaps to the UNCLASSIFIED row).
+#[cfg(all(feature = "carve-first", feature = "bench-internals"))]
+#[doc(hidden)]
+#[inline]
+pub fn note_cond_streak_hist(row: u8, col: u8) {
+    let r = usize::from(row);
+    let c = usize::from(col);
+    if r < CARVE_COND_STREAK_HIST_ROWS && c < CARVE_COND_STREAK_HIST_COLS {
+        CARVE_COND_STREAK_HIST[r][c].fetch_add(1, Ordering::Relaxed);
+    }
+}
+
+/// No-op stub (bench-internals off): the histogram call sites compile
+/// identically to a counter-free build.
+#[cfg(all(feature = "carve-first", not(feature = "bench-internals")))]
+#[doc(hidden)]
+#[inline]
+pub fn note_cond_streak_hist(_row: u8, _col: u8) {}
+
+/// S0b (P621) TEST-ONLY: row-major snapshot of the 3x66 streak histogram
+/// (row 0 first). All Relaxed cell loads, kept inside this scope's file.
+#[cfg(all(feature = "carve-first", feature = "bench-internals"))]
+#[doc(hidden)]
+#[must_use]
+pub fn dbg_carve_cond_hist_snapshot(
+) -> [u64; CARVE_COND_STREAK_HIST_ROWS * CARVE_COND_STREAK_HIST_COLS] {
+    let mut out = [0u64; CARVE_COND_STREAK_HIST_ROWS * CARVE_COND_STREAK_HIST_COLS];
+    let mut i = 0;
+    let mut r = 0usize;
+    while r < CARVE_COND_STREAK_HIST_ROWS {
+        let mut c = 0usize;
+        while c < CARVE_COND_STREAK_HIST_COLS {
+            out[i] = CARVE_COND_STREAK_HIST[r][c].load(Ordering::Relaxed);
+            i += 1;
+            c += 1;
+        }
+        r += 1;
+    }
+    out
 }
