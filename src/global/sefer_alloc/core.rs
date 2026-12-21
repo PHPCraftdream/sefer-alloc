@@ -673,6 +673,23 @@ impl SeferAlloc {
         sefer_registry::registry::carve_first_flag::dbg_carve_cond_counter_snapshot()
     }
 
+    /// S0b (P621) TEST-ONLY: row-major snapshot of the conditional-mode 3x66
+    /// streak histogram (row 0 first). Relaxed diagnostics only.
+    #[cfg(all(feature = "carve-first", feature = "bench-internals"))]
+    #[doc(hidden)]
+    #[must_use]
+    pub fn dbg_carve_cond_hist_snapshot() -> [u64; 198] {
+        sefer_registry::registry::carve_first_flag::dbg_carve_cond_hist_snapshot()
+    }
+
+    /// S0b (P621) TEST-ONLY: the provisional conditional-carve threshold L0.
+    #[cfg(all(feature = "carve-first", feature = "bench-internals"))]
+    #[doc(hidden)]
+    #[must_use]
+    pub fn dbg_carve_cond_streak_l0() -> u32 {
+        sefer_registry::registry::heap_core::dbg_carve_cond_streak_l0()
+    }
+
     /// S0 (P621) TEST-ONLY: this thread's bound heap's conditional-carve
     /// predictor streak for `class_idx` (`None` = no heap bound). Plain
     /// Relaxed atomic-cell read on the process-static predictor table — no

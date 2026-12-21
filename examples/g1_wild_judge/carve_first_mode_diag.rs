@@ -24,7 +24,11 @@
 //!    `(eligible_misses, all_carve_refills, reuse_refills, streak_resets,
 //!    would_accept, would_reject)` values under the telemetry conjunction,
 //!    plus a scope marker; deltas over a timed window are the D0 slot's
-//!    job, not this S0 record's.
+//!    job, not this S0 record's. The same object also carries the S0b
+//!    readbacks `carve_cond_streak_l0` (provisional L0 u32) and the
+//!    row-major 3x66 pre-refill streak histogram as the flat numeric array
+//!    `carve_cond_streak_hist` with `carve_cond_streak_hist_rows` = 3 and
+//!    `carve_cond_streak_hist_cols` = 66.
 //!
 //! Fail-closed discipline mirrors `carve_first_diag.rs`: without
 //! `bench-internals` the readback API does not exist, so the gate silently
@@ -87,7 +91,12 @@ pub(super) fn mode_json(arm: Arm) -> String {
 /// config requests a carve-first mode in the feature-on build; other arms
 /// get the `not_applicable` marker. Counter DELTAS over a timed window are
 /// the D0 slot's own job; this S0 record only proves the telemetry exists
-/// and is monotone-readable at run end.
+/// and is monotone-readable at run end. The object additionally carries the
+/// S0b readbacks: `carve_cond_streak_l0` (the provisional L0 u32) and
+/// `carve_cond_streak_hist`, the flat row-major 3x66 pre-refill streak
+/// histogram (row 0 REUSE, row 1 ALL-CARVE, row 2 UNCLASSIFIED, column =
+/// streak saturated at 65), with `carve_cond_streak_hist_rows` /
+/// `carve_cond_streak_hist_cols` dimension keys.
 ///
 /// Fragment contract: same as [`mode_json`] — empty or a leading-comma
 /// `,"key":value…` fragment, glued by the caller with no separators.
@@ -97,8 +106,15 @@ pub(super) fn cond_counters_json(arm: Arm) -> String {
         if super::arm::carve_first_mode_requested(arm).is_some() {
             let (eligible, all_carve, reuse, resets, would_accept, would_reject) =
                 sefer_alloc::SeferAlloc::dbg_carve_cond_counters();
+            let hist = sefer_alloc::SeferAlloc::dbg_carve_cond_hist_snapshot();
+            let hist_str = hist
+                .iter()
+                .map(|v| v.to_string())
+                .collect::<Vec<_>>()
+                .join(",");
+            let l0 = sefer_alloc::SeferAlloc::dbg_carve_cond_streak_l0();
             return format!(
-                ",\"carve_cond_counters\":{{\"carve_cond_eligible_misses\":{eligible},\"carve_cond_all_carve_refills\":{all_carve},\"carve_cond_reuse_refills\":{reuse},\"carve_cond_streak_resets\":{resets},\"carve_cond_would_accept\":{would_accept},\"carve_cond_would_reject\":{would_reject},\"carve_cond_counter_scope\":\"process_wide_absolute_post_run\"}}"
+                ",\"carve_cond_counters\":{{\"carve_cond_eligible_misses\":{eligible},\"carve_cond_all_carve_refills\":{all_carve},\"carve_cond_reuse_refills\":{reuse},\"carve_cond_streak_resets\":{resets},\"carve_cond_would_accept\":{would_accept},\"carve_cond_would_reject\":{would_reject},\"carve_cond_streak_l0\":{l0},\"carve_cond_streak_hist\":[{hist_str}],\"carve_cond_streak_hist_rows\":3,\"carve_cond_streak_hist_cols\":66,\"carve_cond_counter_scope\":\"process_wide_absolute_post_run\"}}"
             );
         }
     }
