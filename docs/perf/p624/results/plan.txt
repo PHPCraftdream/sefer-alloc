@@ -1,0 +1,10 @@
+P624 coverage plan: dispatches used=19/60, remaining=41; tasks=38, valid=38, void=0
+target classes: reached n_min=3: 6/6
+- class: INTEL(R) XEON(R) PLATINUM 8573C; status: reached n_min; valid=8/3; deficit=0; W valid=4; R valid=4; letter=D
+- class: AMD EPYC 7763 64-Core Processor; status: reached n_min; valid=9/3; deficit=0; W valid=7; R valid=2; letter=D
+- class: AMD EPYC 9V74 80-Core Processor; status: reached n_min; valid=5/3; deficit=0; W valid=1; R valid=4; no letter yet: insufficient data (primary Job W anchor outside window with fewer than two valid Job W repeats in class (repeat allowance unexhausted))
+- class: Intel(R) Xeon(R) 6973P-C; status: reached n_min; valid=3/3; deficit=0; W valid=1; R valid=2; no letter yet: insufficient data (primary Job W anchor outside window with fewer than two valid Job W repeats in class (repeat allowance unexhausted))
+- class: Intel(R) Xeon(R) 6975P-C; status: reached n_min; valid=5/3; deficit=0; W valid=0; R valid=5; no letter yet: insufficient data (class Intel(R) Xeon(R) 6975P-C: no valid Job W task (seen=5, valid=5, W=0, R=5)); note: letter still blocked (>= 1 valid Job W and >= 1 valid Job R task required)
+- class: AMD EPYC 9V45 96-Core Processor; status: reached n_min; valid=8/3; deficit=0; W valid=6; R valid=2; letter=D
+other observed non-target classes: none
+STOP: all 6 target classes reached n_min=3 (early stop)
