@@ -15,3 +15,9 @@ docs/evidence/REGISTRY.md text eol=lf
 # patch (evidence, never merged, never applied in this tree); same raw-log
 # rationale as docs/perf/_raw_*.log above.
 docs/perf/p597/measurement.patch -whitespace
+
+# Process fix (2026-12-21): every PR adds its entry at the top of the same
+# CHANGELOG block, so two PRs always conflict there. The built-in `union`
+# driver keeps both sides (local merges of main into a PR branch resolve
+# without manual editing); the order of same-day entries is not meaningful.
+CHANGELOG.md merge=union
