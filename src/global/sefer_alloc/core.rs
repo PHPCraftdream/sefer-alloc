@@ -414,6 +414,111 @@ impl SeferAlloc {
         }
     }
 
+    /// Task #388 (P336): construct the allocator with the additive public
+    /// [`SeferConfig`](crate::SeferConfig) wrapper — the existing
+    /// [`LargeCacheConfig`](crate::alloc_core::LargeCacheConfig) plus the
+    /// opt-in `carve_first` bool (default `false`).
+    ///
+    /// ```text
+    /// use sefer_alloc::{SeferAlloc, SeferConfig};
+    ///
+    /// #[global_allocator]
+    /// static GLOBAL: SeferAlloc = SeferAlloc::with_sefer_config(
+    ///     SeferConfig::new().carve_first(true),
+    /// );
+    /// ```
+    ///
+    /// # WARNING — exact P419 price (read before enabling `carve_first`)
+    ///
+    /// `carve_first: true` opts this process into the **carve-first**
+    /// magazine-refill mode designed in
+    /// `docs/perf/P419_CARVE_FIRST_FLAG_DESIGN.md` (P336, the prototype it
+    /// supersedes, is a **NO-GO as a knob or a default**). The implemented
+    /// flag's exact measured price (P419 slot, 12 pairs, four arms, one
+    /// host per scenario job; P419 §7.1): **`wild` peak RSS ×1.5996 base,
+    /// +72.6 MiB** vs the sefer no-flag arm — still failing the project's
+    /// usual +10% / +64 MiB memory band. Absolute candidate `wild` peak
+    /// RSS 193.7 MiB vs mimalloc 422.9 MiB (context, not a win claim);
+    /// parity with mimalloc was not observed in any small scenario.
+    /// `grow64` time vs the default build 0.9267 [0.9018; 0.9523], but
+    /// against mimalloc 1.1312 [1.1011; 1.1620] (slower) — no performance
+    /// win is claimed for any configuration. The mechanism: the carve runs
+    /// BEFORE the discovery pass that also re-uses freed blocks, so blocks
+    /// a discovery scan would have handed back are left dead and fresh
+    /// ones carved.
+    /// This implementation applies the knob fixes P336 demanded:
+    /// capacity-miss vs resource-failure distinction, no implicit second
+    /// refill after a resource failure, and a single progress-gated rescue
+    /// retry. No RSS, time or performance acceptance is claimed; this is
+    /// an opt-in prototype behind a default-off, non-production feature.
+    ///
+    /// # Failure / fallback contract (task #406)
+    ///
+    /// The internal `CarveFirstOutcome` enum (named as
+    /// `sefer_alloc_core::alloc_core::CarveFirstOutcome`) has FOUR variants
+    /// mapped to THREE outward response buckets:
+    /// `Served(filled)` is a success; `CapacityMiss` (no space in the current
+    /// segment) and `PreparedCommitMiss` (room existed, the sidecar prepare
+    /// succeeded, but the commit charge failed) both share exactly ONE
+    /// ordinary free-before-bump legacy refill — the FIRST legacy refill
+    /// after the carve miss, not a guaranteed second refill and not a
+    /// guaranteed success: the tagged rescue-retry predicate admits only a
+    /// first `CapacityMiss` result, and a sticky commit failure (OOM) in the
+    /// tagged legacy tail surfaces to the caller as a null return;
+    /// `ResourceFailure` (the sidecar `prepare_range` refused, `Err(())`)
+    /// returns null to the caller immediately — no fallthrough, no rescue,
+    /// no retry. Two non-rollback caveats: a partial prepare may leave the
+    /// prepared sidecar leaf published (zero issued blocks) with its backing
+    /// memory held until the ordinary sidecar reset/teardown — an accepted
+    /// cost, never rolled back; and `PreparedCommitMiss` is not a literal
+    /// no-mutation rollback either — the lazy carve path sets
+    /// `decommitted = false` BEFORE the failing `commit_pages`, so the
+    /// decommitted flag may conservatively clear (asserted unchanged: no
+    /// output, no issued block, no bump, no live/head, no page map, no
+    /// committed frontier).
+    ///
+    /// Scope: the flag is default-off (`new()` / `with_config()` keep
+    /// `carve_first == false`), the `production` feature set excludes it, the
+    /// genuine lazy-commit fault tests are Windows-only (CI fault rows run on
+    /// a windows-latest runner), and the implementation is not Miri-tested
+    /// and does not cover NUMA topologies.
+    ///
+    /// # Binding semantics
+    ///
+    /// Same as [`with_config`](Self::with_config)'s (per-slot / per-thread /
+    /// fallback "first to materialise wins"): the large-cache portion threads
+    /// through the unchanged cold TLS/fallback chain, and the `carve_first`
+    /// bool publishes once, process-wide, first-config-wins (later instances
+    /// with a different value are absorbed, and counted under
+    /// `bench-internals`, without reconfiguring anything). `new()` and
+    /// `with_config()` keep `carve_first == false` and the pre-#388 behavior
+    /// exactly. Only present under `carve-first` (which implies
+    /// `alloc-global` + `alloc-decommit` + `fastbin`).
+    #[cfg(feature = "carve-first")]
+    #[must_use]
+    pub const fn with_sefer_config(config: crate::global::sefer_alloc::SeferConfig) -> Self {
+        Self {
+            config: config.large_cache,
+            #[cfg(feature = "carve-first")]
+            carve_mode: if config.carve_first {
+                sefer_registry::registry::carve_first_flag::CarveFirstMode::Unconditional
+            } else {
+                sefer_registry::registry::carve_first_flag::CarveFirstMode::Off
+            },
+            // Task #427: the carve-first wrapper carries no dense handles;
+            // both default to false under `large-dense-levers` (an explicit
+            // dense config publishes them via `with_dense_config`).
+            #[cfg(feature = "large-dense-levers")]
+            prefault_fresh_large: false,
+            #[cfg(feature = "large-dense-levers")]
+            prefer_used_large_prefix: false,
+            // Default chain (the carve wrapper carries no dense bools):
+            // never publishes explicit false.
+            #[cfg(feature = "large-dense-levers")]
+            dense_explicit: false,
+        }
+    }
+
     /// Construct the allocator with a [`Profile`](crate::alloc_core::Profile)
     /// — a small builder over two independent, named, measured axes
     /// (R30-7, task #456; reworked into two axes R31-9, task #473):
