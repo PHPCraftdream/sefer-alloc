@@ -142,7 +142,7 @@ impl AllocCore {
         #[cfg(not(feature = "alloc-decommit"))]
         {
             let _ = choice;
-            return Self::new_inner(None);
+            Self::new_inner(None)
         }
     }
 
@@ -187,7 +187,7 @@ impl AllocCore {
         #[cfg(not(feature = "alloc-decommit"))]
         {
             let _ = choice;
-            return Self::new_inner(Some(owner));
+            Self::new_inner(Some(owner))
         }
     }
 
