@@ -1,0 +1,772 @@
+{
+  "archives": {
+    "p617-rep1-repeat.tar.gz": {
+      "artifact_dir": "p617-rep1-repeat",
+      "artifact_files_total": 1222,
+      "bytes": 30583,
+      "job": "rep1-repeat",
+      "member_count": 22,
+      "order_lines": 400,
+      "raw_jsonl_lines": 400,
+      "run_id": 50691815439,
+      "sha256": "30e7cf8934ee9ae1565ab88a20e330a4ba4740eda49c0e67da3775ed4cdf637c",
+      "smoke_jsonl_lines": 5,
+      "timing_files_skipped": 1200,
+      "timing_skipped_bytes": 943436,
+      "timing_skipped_sha256": "f107b2440e5f3c9c57d30a28e8d977b0082e757c1e5c6973939e2ba8e0947bfe",
+      "uncompressed_bytes": 985180
+    },
+    "p617-rep1-warm.tar.gz": {
+      "artifact_dir": "p617-rep1-warm",
+      "artifact_files_total": 1222,
+      "bytes": 28374,
+      "job": "rep1-warm",
+      "member_count": 22,
+      "order_lines": 400,
+      "raw_jsonl_lines": 400,
+      "run_id": 50691815439,
+      "sha256": "3d0229880a906e5692a482234a2f0d47a75ac94601a05c44206a4a3f1aaa385c",
+      "smoke_jsonl_lines": 5,
+      "timing_files_skipped": 1200,
+      "timing_skipped_bytes": 931899,
+      "timing_skipped_sha256": "371d7f1ff2a8ebb564bc479ec91cc7252935e7ec36a706311513ff110ab4de20",
+      "uncompressed_bytes": 973367
+    },
+    "p617-rep2-repeat.tar.gz": {
+      "artifact_dir": "p617-rep2-repeat",
+      "artifact_files_total": 1222,
+      "bytes": 30733,
+      "job": "rep2-repeat",
+      "member_count": 22,
+      "order_lines": 400,
+      "raw_jsonl_lines": 400,
+      "run_id": 50692457976,
+      "sha256": "af67ac7620b63c36a298009bf1c108907d4be8d899f5ea747009b15b46c1c2e0",
+      "smoke_jsonl_lines": 5,
+      "timing_files_skipped": 1200,
+      "timing_skipped_bytes": 942350,
+      "timing_skipped_sha256": "3b0b19264695bf100c5d59ef34a3af2bb81a4b242d841d9297f5d3abbe6b6626",
+      "uncompressed_bytes": 984022
+    },
+    "p617-rep2-warm.tar.gz": {
+      "artifact_dir": "p617-rep2-warm",
+      "artifact_files_total": 1222,
+      "bytes": 28534,
+      "job": "rep2-warm",
+      "member_count": 22,
+      "order_lines": 400,
+      "raw_jsonl_lines": 400,
+      "run_id": 50692457976,
+      "sha256": "e17b0675e563d2338ae0d82482d5c497b033eca900e3bca4b0ff7a63aabaa64f",
+      "smoke_jsonl_lines": 5,
+      "timing_files_skipped": 1200,
+      "timing_skipped_bytes": 931891,
+      "timing_skipped_sha256": "ae12b547791cce9368aae1d4a524c32f1104468a0f28dd09b19c6333ef93afd9",
+      "uncompressed_bytes": 973388
+    },
+    "p617-run2-repeat.tar.gz": {
+      "artifact_dir": "p617-run2-repeat",
+      "artifact_files_total": 1222,
+      "bytes": 30089,
+      "job": "run2-repeat",
+      "member_count": 22,
+      "order_lines": 400,
+      "raw_jsonl_lines": 400,
+      "run_id": 50691168885,
+      "sha256": "01068b586844d606aeef0b7d785583fc8c918eb0eae1852c0c762b1698f34fff",
+      "smoke_jsonl_lines": 5,
+      "timing_files_skipped": 1200,
+      "timing_skipped_bytes": 942351,
+      "timing_skipped_sha256": "dc064510a7d460aa7b01d70cc513af669dbfb4c8ec4559a2419f62382aa0e214",
+      "uncompressed_bytes": 984020
+    },
+    "p617-run2-warm.tar.gz": {
+      "artifact_dir": "p617-run2-warm",
+      "artifact_files_total": 1222,
+      "bytes": 28407,
+      "job": "run2-warm",
+      "member_count": 22,
+      "order_lines": 400,
+      "raw_jsonl_lines": 400,
+      "run_id": 50691168885,
+      "sha256": "156a8d97fa9568247180dc8e9fd2be6b87b0c7fcba7f8aa801253d84aa8e6c85",
+      "smoke_jsonl_lines": 5,
+      "timing_files_skipped": 1200,
+      "timing_skipped_bytes": 931896,
+      "timing_skipped_sha256": "48e52d138cd8f65d4a79860ba02cb0dfedff4bc8d558013c06b7551b976d72ab",
+      "uncompressed_bytes": 973348
+    }
+  },
+  "carrier_archive_tag": "archive/p762-p617-slot-run2-20261220",
+  "carrier_branch": "p762-p617-slot-run2-20261220",
+  "carrier_commit": "2c9783ee8c4881157a4aca1584f226b655c0415c",
+  "carrier_note": "carrier differs from source ONLY by the workflow file -- two different trees committed separately",
+  "carrier_tree": "fb935370e1699dee857bc81d198c184b11ba14f8",
+  "host_passport_note": "three runs landed on THREE different CPU classes: run2 = AMD EPYC 7763 (both jobs), rep1 = AMD EPYC 7763 (warm) + Intel Xeon Platinum 8573C (repeat), rep2 = AMD EPYC 7763 (warm) + AMD EPYC 9V45 (repeat); all jobs 4 logical cores, ~16 GiB, THP madvise -- recorded as passport, not inference",
+  "members": {
+    "p617-rep1-repeat/bin.sha256": {
+      "bytes": 618,
+      "sha256": "01d424e027a46c4f2da76124a4616a0a3c22b7e456961f092e7fc04b98031d20"
+    },
+    "p617-rep1-repeat/host.txt": {
+      "bytes": 19,
+      "sha256": "42c4e48425f813d7fba669f8f09c035e088889854fe6d980288b28e2820fc5c2"
+    },
+    "p617-rep1-repeat/libmimalloc-sys.txt": {
+      "bytes": 207,
+      "sha256": "1f67920d2f96e6fd273d4e8f668f0554fdfc29df32f69fe97f9d0c8afc9076c1"
+    },
+    "p617-rep1-repeat/machine.txt": {
+      "bytes": 730,
+      "sha256": "7a0131d1242e996e0575d9d70a72f8f33f2501316a955f35edd61f88dda0bbc4"
+    },
+    "p617-rep1-repeat/order.txt": {
+      "bytes": 8755,
+      "sha256": "38eea98d74683723cb1599d1eb9891bb0753bb4c7595755e09cb4eccdcc7691d"
+    },
+    "p617-rep1-repeat/p617_identity.txt": {
+      "bytes": 105,
+      "sha256": "13657f38961ed3db4a546f2ce171d282646e4a6c9d1975555093e3bd53dc7263"
+    },
+    "p617-rep1-repeat/p617_validation.txt": {
+      "bytes": 116,
+      "sha256": "25cd9f5b9c6a91d9a498ef69720f995481f507971a1f5dc10d31137492590660"
+    },
+    "p617-rep1-repeat/raw.jsonl": {
+      "bytes": 946151,
+      "sha256": "f5839f49854306bf34f1cfbf9374180d02bc3e57e973c0b578a846b3d4d3df39"
+    },
+    "p617-rep1-repeat/reducer.txt": {
+      "bytes": 3787,
+      "sha256": "fb9ba81feab5fd14552dec92378f770f19ba61cfd5188b817a8f3f033b208378"
+    },
+    "p617-rep1-repeat/selftest.txt": {
+      "bytes": 1128,
+      "sha256": "158fafe765587c88e24b4a8d68744c3b97a5ab8fa4eb94a89f9a0ae506ccb24b"
+    },
+    "p617-rep1-repeat/smoke-mi.err": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "p617-rep1-repeat/smoke-mi.out": {
+      "bytes": 1843,
+      "sha256": "ed67cc6a663fbcb0dd6e7e5c9726b5686739edbf2d9476b3f0a51c61614bbc3c"
+    },
+    "p617-rep1-repeat/smoke-sefer.err": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "p617-rep1-repeat/smoke-sefer.out": {
+      "bytes": 2465,
+      "sha256": "09642c4c9869544d63f62b92de0961551c35f76a868d41229b4aa5d1a388c56a"
+    },
+    "p617-rep1-repeat/smoke-sefer_control.err": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "p617-rep1-repeat/smoke-sefer_control.out": {
+      "bytes": 2473,
+      "sha256": "64ec7c1e392c3e209cfcdf384dd1c41e29886b68cb3492f2e59e77f375bc6c0f"
+    },
+    "p617-rep1-repeat/smoke-sefer_hpbmin1.err": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "p617-rep1-repeat/smoke-sefer_hpbmin1.out": {
+      "bytes": 2486,
+      "sha256": "8658e9518757e1bd771046383d394bb14579962eb3ce23905d046d736f02fd61"
+    },
+    "p617-rep1-repeat/smoke-sefer_rmmin1.err": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "p617-rep1-repeat/smoke-sefer_rmmin1.out": {
+      "bytes": 2497,
+      "sha256": "f2821f38dbe1ad732b62399fdee4a2693391fae5c785fd83352411c71c3c86ae"
+    },
+    "p617-rep1-repeat/smoke.jsonl": {
+      "bytes": 11764,
+      "sha256": "8f04efc8c932b028bd4bfce8c5d328cd64eded2aeb81430c5e6b8be163398b8b"
+    },
+    "p617-rep1-repeat/status.txt": {
+      "bytes": 36,
+      "sha256": "f9873081bcffca55c14e825200fed8af0ee78ea6e44fa4f36b28eba004e27df2"
+    },
+    "p617-rep1-warm/bin.sha256": {
+      "bytes": 590,
+      "sha256": "d21a71128d9a30941905a50fb21f3c4fcbc4acba1d09af221ddb1b88b0ada4de"
+    },
+    "p617-rep1-warm/host.txt": {
+      "bytes": 19,
+      "sha256": "42c4e48425f813d7fba669f8f09c035e088889854fe6d980288b28e2820fc5c2"
+    },
+    "p617-rep1-warm/libmimalloc-sys.txt": {
+      "bytes": 207,
+      "sha256": "1f67920d2f96e6fd273d4e8f668f0554fdfc29df32f69fe97f9d0c8afc9076c1"
+    },
+    "p617-rep1-warm/machine.txt": {
+      "bytes": 723,
+      "sha256": "1515fc60e14d24a857f38b988266e0af9e4b1360bccd0357950b9227eb73a2a2"
+    },
+    "p617-rep1-warm/order.txt": {
+      "bytes": 8755,
+      "sha256": "319283ab98129742e76015c85f6329815819d4c6064bb5e80e7e338a0a7392a3"
+    },
+    "p617-rep1-warm/p617_identity.txt": {
+      "bytes": 98,
+      "sha256": "4cee0f1b30f13d071154ede4027cc3c9e23ca8e654386e9cbb0e27145518430d"
+    },
+    "p617-rep1-warm/p617_validation.txt": {
+      "bytes": 109,
+      "sha256": "091991215f52354b8ccde0a98d0e37dba06e038d7f4ebacf36686046896b1f14"
+    },
+    "p617-rep1-warm/raw.jsonl": {
+      "bytes": 934537,
+      "sha256": "c547036880ff46cb453bbfe23b3df2b112426c0718ff0a646ce0d0cdd57a35a8"
+    },
+    "p617-rep1-warm/reducer.txt": {
+      "bytes": 3914,
+      "sha256": "309f900015f9c28e07df502b5c56fc873a77e92ab3d60f555bd492e8cbb50ec4"
+    },
+    "p617-rep1-warm/selftest.txt": {
+      "bytes": 1128,
+      "sha256": "11b347d6c876322d4c94db60cafb223ad43c1c0a3b515e132f6d0e82c08925b0"
+    },
+    "p617-rep1-warm/smoke-mi.err": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "p617-rep1-warm/smoke-mi.out": {
+      "bytes": 1834,
+      "sha256": "469118d2b0024acf06ceb1f58ce02ead145bfe28a50fca3371b45fb0d64a3b3a"
+    },
+    "p617-rep1-warm/smoke-sefer.err": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "p617-rep1-warm/smoke-sefer.out": {
+      "bytes": 2434,
+      "sha256": "df6cbfacccdf454c15f881b98cbc5f747a0ff8fe88afd2a0b46cb32423b0810d"
+    },
+    "p617-rep1-warm/smoke-sefer_control.err": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "p617-rep1-warm/smoke-sefer_control.out": {
+      "bytes": 2442,
+      "sha256": "f5c4a11e8944e5e34b12a6ba237ad020f75e96af741d955a347a168dbb0d2c1a"
+    },
+    "p617-rep1-warm/smoke-sefer_hpbmin1.err": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "p617-rep1-warm/smoke-sefer_hpbmin1.out": {
+      "bytes": 2454,
+      "sha256": "7eef94fbb1175b12b1ce721ef4a565f7540c605ad9cb242fb4932dfb31676b36"
+    },
+    "p617-rep1-warm/smoke-sefer_rmmin1.err": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "p617-rep1-warm/smoke-sefer_rmmin1.out": {
+      "bytes": 2465,
+      "sha256": "e1a832682daaa5ed9ee8fa25aa5b1d6b506049e7c3ec16903712e40b1f73ff88"
+    },
+    "p617-rep1-warm/smoke.jsonl": {
+      "bytes": 11629,
+      "sha256": "d707623cf4b9a832225b0674f50ba94d662d31f3a3ec59c4fcc20b0ec499f0fe"
+    },
+    "p617-rep1-warm/status.txt": {
+      "bytes": 29,
+      "sha256": "43b9cc044b016af628923fb478c564dbd024c65883c6da997f76351e03d8ea29"
+    },
+    "p617-rep2-repeat/bin.sha256": {
+      "bytes": 618,
+      "sha256": "1a15884ddbfd227b289ec97d901354678674f888cf6f4fbb1414c0601e88eb8f"
+    },
+    "p617-rep2-repeat/host.txt": {
+      "bytes": 19,
+      "sha256": "42c4e48425f813d7fba669f8f09c035e088889854fe6d980288b28e2820fc5c2"
+    },
+    "p617-rep2-repeat/libmimalloc-sys.txt": {
+      "bytes": 207,
+      "sha256": "1f67920d2f96e6fd273d4e8f668f0554fdfc29df32f69fe97f9d0c8afc9076c1"
+    },
+    "p617-rep2-repeat/machine.txt": {
+      "bytes": 730,
+      "sha256": "691fbdb14a1adc298cea5595460a469631787cd5416ab251315b06b32786fad1"
+    },
+    "p617-rep2-repeat/order.txt": {
+      "bytes": 8755,
+      "sha256": "38eea98d74683723cb1599d1eb9891bb0753bb4c7595755e09cb4eccdcc7691d"
+    },
+    "p617-rep2-repeat/p617_identity.txt": {
+      "bytes": 105,
+      "sha256": "13657f38961ed3db4a546f2ce171d282646e4a6c9d1975555093e3bd53dc7263"
+    },
+    "p617-rep2-repeat/p617_validation.txt": {
+      "bytes": 116,
+      "sha256": "25cd9f5b9c6a91d9a498ef69720f995481f507971a1f5dc10d31137492590660"
+    },
+    "p617-rep2-repeat/raw.jsonl": {
+      "bytes": 945072,
+      "sha256": "d680bb52e041ae8967c4e6cefcdf297b676cdce05255d02eedfdaa1a69d78e7f"
+    },
+    "p617-rep2-repeat/reducer.txt": {
+      "bytes": 3734,
+      "sha256": "e36dbc95736362a2f9c66f2789a2455370ff89f5dc559518e4af5112683541b4"
+    },
+    "p617-rep2-repeat/selftest.txt": {
+      "bytes": 1128,
+      "sha256": "36dac394eb1b418cf649e84289fa664b5ec1cb60ac5d7eb6d3552f66882e2312"
+    },
+    "p617-rep2-repeat/smoke-mi.err": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "p617-rep2-repeat/smoke-mi.out": {
+      "bytes": 1838,
+      "sha256": "08d82a6b3ea19d39dffa3d3a2d50028e42561260390476e6718cf706df0706ec"
+    },
+    "p617-rep2-repeat/smoke-sefer.err": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "p617-rep2-repeat/smoke-sefer.out": {
+      "bytes": 2465,
+      "sha256": "cec1e4ebafd403ecc76b131461818965209f59eab5253b3e45a21f101b5c0ffc"
+    },
+    "p617-rep2-repeat/smoke-sefer_control.err": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "p617-rep2-repeat/smoke-sefer_control.out": {
+      "bytes": 2473,
+      "sha256": "6a2e9a121799b849e47c5fba9d7b528270449013123ce75c6ae98125bb159322"
+    },
+    "p617-rep2-repeat/smoke-sefer_hpbmin1.err": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "p617-rep2-repeat/smoke-sefer_hpbmin1.out": {
+      "bytes": 2482,
+      "sha256": "15906a56d6e3c5ac79e013e5a9fe95162810fe6f3bd7c814c0e9380e362d6689"
+    },
+    "p617-rep2-repeat/smoke-sefer_rmmin1.err": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "p617-rep2-repeat/smoke-sefer_rmmin1.out": {
+      "bytes": 2493,
+      "sha256": "bc669c8a3fe17ce800967d2a12326ae943f0bec1d894e9440e36e86dec9111df"
+    },
+    "p617-rep2-repeat/smoke.jsonl": {
+      "bytes": 11751,
+      "sha256": "2054fdf51c368b0a6ef8f6d287b940c73bbbfd6a0f4f3239e03b119651be5fad"
+    },
+    "p617-rep2-repeat/status.txt": {
+      "bytes": 36,
+      "sha256": "f9873081bcffca55c14e825200fed8af0ee78ea6e44fa4f36b28eba004e27df2"
+    },
+    "p617-rep2-warm/bin.sha256": {
+      "bytes": 590,
+      "sha256": "8a9caa05d7ebf45af2ac5a4447102b8aaccab0f3a6363b42b5d379a2e277d6d8"
+    },
+    "p617-rep2-warm/host.txt": {
+      "bytes": 19,
+      "sha256": "42c4e48425f813d7fba669f8f09c035e088889854fe6d980288b28e2820fc5c2"
+    },
+    "p617-rep2-warm/libmimalloc-sys.txt": {
+      "bytes": 207,
+      "sha256": "1f67920d2f96e6fd273d4e8f668f0554fdfc29df32f69fe97f9d0c8afc9076c1"
+    },
+    "p617-rep2-warm/machine.txt": {
+      "bytes": 723,
+      "sha256": "1515fc60e14d24a857f38b988266e0af9e4b1360bccd0357950b9227eb73a2a2"
+    },
+    "p617-rep2-warm/order.txt": {
+      "bytes": 8755,
+      "sha256": "319283ab98129742e76015c85f6329815819d4c6064bb5e80e7e338a0a7392a3"
+    },
+    "p617-rep2-warm/p617_identity.txt": {
+      "bytes": 98,
+      "sha256": "4cee0f1b30f13d071154ede4027cc3c9e23ca8e654386e9cbb0e27145518430d"
+    },
+    "p617-rep2-warm/p617_validation.txt": {
+      "bytes": 109,
+      "sha256": "091991215f52354b8ccde0a98d0e37dba06e038d7f4ebacf36686046896b1f14"
+    },
+    "p617-rep2-warm/raw.jsonl": {
+      "bytes": 934556,
+      "sha256": "6036dc6291b7dfb758a952bd4e3ce01f0a919fbe2dcd70248e2a5f14d193455e"
+    },
+    "p617-rep2-warm/reducer.txt": {
+      "bytes": 3914,
+      "sha256": "c615bc74e5dc6893e2aedbfe1384c7eae924cd841a9714e18142e6f195077b94"
+    },
+    "p617-rep2-warm/selftest.txt": {
+      "bytes": 1128,
+      "sha256": "73da7a61e492f8fb929dadbaa04d075aa5918d5b1607a64a9e230d147bf0da2b"
+    },
+    "p617-rep2-warm/smoke-mi.err": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "p617-rep2-warm/smoke-mi.out": {
+      "bytes": 1834,
+      "sha256": "f2aa100daffe63103c16118adbf35a1c82d37a9019706117cb04a4e26f46c556"
+    },
+    "p617-rep2-warm/smoke-sefer.err": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "p617-rep2-warm/smoke-sefer.out": {
+      "bytes": 2434,
+      "sha256": "44d82ee36d619f96d5aa6688a0c11f22dd9a78ea2ed5b3ac0d951e31aa3e9d7f"
+    },
+    "p617-rep2-warm/smoke-sefer_control.err": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "p617-rep2-warm/smoke-sefer_control.out": {
+      "bytes": 2443,
+      "sha256": "b289e2dcac7b9e3e4032f41eee97060c59d652ca66bafd5d91262c87303969cb"
+    },
+    "p617-rep2-warm/smoke-sefer_hpbmin1.err": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "p617-rep2-warm/smoke-sefer_hpbmin1.out": {
+      "bytes": 2454,
+      "sha256": "b103638185e7f6e756b3aea32477fa16e723ebf0a36a63e11dd2267425fb3273"
+    },
+    "p617-rep2-warm/smoke-sefer_rmmin1.err": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "p617-rep2-warm/smoke-sefer_rmmin1.out": {
+      "bytes": 2465,
+      "sha256": "b3d6887213efff3f17fd420e38cf8131a4f2396b4245301862a3da9661bf8f41"
+    },
+    "p617-rep2-warm/smoke.jsonl": {
+      "bytes": 11630,
+      "sha256": "e9a4c18775c7f369e0ecb05d7f1294711decfce113eab7d8c9d9eafbc4287b24"
+    },
+    "p617-rep2-warm/status.txt": {
+      "bytes": 29,
+      "sha256": "43b9cc044b016af628923fb478c564dbd024c65883c6da997f76351e03d8ea29"
+    },
+    "p617-run2-repeat/bin.sha256": {
+      "bytes": 618,
+      "sha256": "3af37faff7162db7aa96b13c92cff59a614f3ff2d846e9b520a87386a78c9dad"
+    },
+    "p617-run2-repeat/host.txt": {
+      "bytes": 19,
+      "sha256": "42c4e48425f813d7fba669f8f09c035e088889854fe6d980288b28e2820fc5c2"
+    },
+    "p617-run2-repeat/libmimalloc-sys.txt": {
+      "bytes": 207,
+      "sha256": "1f67920d2f96e6fd273d4e8f668f0554fdfc29df32f69fe97f9d0c8afc9076c1"
+    },
+    "p617-run2-repeat/machine.txt": {
+      "bytes": 730,
+      "sha256": "be4dbd5683f70a03dcb5b6e2b8b96d470d0caee1fa1ba1c12396e561d37b5a2a"
+    },
+    "p617-run2-repeat/order.txt": {
+      "bytes": 8755,
+      "sha256": "38eea98d74683723cb1599d1eb9891bb0753bb4c7595755e09cb4eccdcc7691d"
+    },
+    "p617-run2-repeat/p617_identity.txt": {
+      "bytes": 105,
+      "sha256": "13657f38961ed3db4a546f2ce171d282646e4a6c9d1975555093e3bd53dc7263"
+    },
+    "p617-run2-repeat/p617_validation.txt": {
+      "bytes": 116,
+      "sha256": "25cd9f5b9c6a91d9a498ef69720f995481f507971a1f5dc10d31137492590660"
+    },
+    "p617-run2-repeat/raw.jsonl": {
+      "bytes": 945070,
+      "sha256": "7eff7207bc0dde97f9570e1adc165e74404323ec80d5b0aa8d49e15d45ad37be"
+    },
+    "p617-run2-repeat/reducer.txt": {
+      "bytes": 3734,
+      "sha256": "0da07144bd758630c6bf609f741311d3d9327b993285caed98693b1569236c27"
+    },
+    "p617-run2-repeat/selftest.txt": {
+      "bytes": 1128,
+      "sha256": "a9e22aeb974e0ec8aa67d1fabd57e5136e050ac02b5839c9c8ef5fbc1c0724cc"
+    },
+    "p617-run2-repeat/smoke-mi.err": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "p617-run2-repeat/smoke-mi.out": {
+      "bytes": 1838,
+      "sha256": "30dd3eaa53a075cae46e99695d319cb0564b24499c740b891cfefef5c68f5cf3"
+    },
+    "p617-run2-repeat/smoke-sefer.err": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "p617-run2-repeat/smoke-sefer.out": {
+      "bytes": 2465,
+      "sha256": "8a0e3d1393c2255d64b08fd57e2b9a2757ecd953dd41505425ed1f4e8ba1cf6c"
+    },
+    "p617-run2-repeat/smoke-sefer_control.err": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "p617-run2-repeat/smoke-sefer_control.out": {
+      "bytes": 2473,
+      "sha256": "376df4c387d30d55cc9cccd93a4c2c0e023c27b7e06f451d8c0559f83b2a06b8"
+    },
+    "p617-run2-repeat/smoke-sefer_hpbmin1.err": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "p617-run2-repeat/smoke-sefer_hpbmin1.out": {
+      "bytes": 2482,
+      "sha256": "af0605dd3edf24f15bd81c4ecbf3fa0f613ce2274b660b89c60e6e3dc6923d89"
+    },
+    "p617-run2-repeat/smoke-sefer_rmmin1.err": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "p617-run2-repeat/smoke-sefer_rmmin1.out": {
+      "bytes": 2493,
+      "sha256": "c7215af129daffa6ce2eef7a410d4f8268a1512dceb91140efdec59b22a2f853"
+    },
+    "p617-run2-repeat/smoke.jsonl": {
+      "bytes": 11751,
+      "sha256": "5e57a8f934fa828ffa7ba51bb52cedf5f1786f2713cbbb933270f61fb38fa02f"
+    },
+    "p617-run2-repeat/status.txt": {
+      "bytes": 36,
+      "sha256": "f9873081bcffca55c14e825200fed8af0ee78ea6e44fa4f36b28eba004e27df2"
+    },
+    "p617-run2-warm/bin.sha256": {
+      "bytes": 590,
+      "sha256": "2311b18099e7088c65e2ef583e5bfc1e71dc5cf5c6d1517a7e33da8722c06c77"
+    },
+    "p617-run2-warm/host.txt": {
+      "bytes": 19,
+      "sha256": "42c4e48425f813d7fba669f8f09c035e088889854fe6d980288b28e2820fc5c2"
+    },
+    "p617-run2-warm/libmimalloc-sys.txt": {
+      "bytes": 207,
+      "sha256": "1f67920d2f96e6fd273d4e8f668f0554fdfc29df32f69fe97f9d0c8afc9076c1"
+    },
+    "p617-run2-warm/machine.txt": {
+      "bytes": 723,
+      "sha256": "facfa0db1d4b898ccb9d79641a43b635c37843478c8c044dee540b7a74de0c79"
+    },
+    "p617-run2-warm/order.txt": {
+      "bytes": 8755,
+      "sha256": "319283ab98129742e76015c85f6329815819d4c6064bb5e80e7e338a0a7392a3"
+    },
+    "p617-run2-warm/p617_identity.txt": {
+      "bytes": 98,
+      "sha256": "4cee0f1b30f13d071154ede4027cc3c9e23ca8e654386e9cbb0e27145518430d"
+    },
+    "p617-run2-warm/p617_validation.txt": {
+      "bytes": 109,
+      "sha256": "091991215f52354b8ccde0a98d0e37dba06e038d7f4ebacf36686046896b1f14"
+    },
+    "p617-run2-warm/raw.jsonl": {
+      "bytes": 934516,
+      "sha256": "3263287fa5b93befbb61cb32510c912cf83a6fb5f0c4a6975569dca6cea1404a"
+    },
+    "p617-run2-warm/reducer.txt": {
+      "bytes": 3914,
+      "sha256": "31d043bf216045ac6bd5d89dbc1e0f3247ad1ddff35a0ada5145049fcd4ab604"
+    },
+    "p617-run2-warm/selftest.txt": {
+      "bytes": 1128,
+      "sha256": "5e2877411499ecc4c2070bfc53422ff15fb8972cf908cf3bfdceb1d86717e891"
+    },
+    "p617-run2-warm/smoke-mi.err": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "p617-run2-warm/smoke-mi.out": {
+      "bytes": 1834,
+      "sha256": "9718594a4a78d3f368f7dd9dd924e3e9cea0e3c26909d6d8eade160c0687b3fa"
+    },
+    "p617-run2-warm/smoke-sefer.err": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "p617-run2-warm/smoke-sefer.out": {
+      "bytes": 2435,
+      "sha256": "6965e7bb30baa5e36791f855495f21eb396a0ea12d9d6caf066e731ebf5cd812"
+    },
+    "p617-run2-warm/smoke-sefer_control.err": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "p617-run2-warm/smoke-sefer_control.out": {
+      "bytes": 2442,
+      "sha256": "c4cf425ed14a738ac7956b7b2e737f48ae621493026d8054bc3edbe2ab462576"
+    },
+    "p617-run2-warm/smoke-sefer_hpbmin1.err": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "p617-run2-warm/smoke-sefer_hpbmin1.out": {
+      "bytes": 2454,
+      "sha256": "ae95cf56c51c9c7d87b36972f7f1a498c425c47d56e3391cb686eef733af7723"
+    },
+    "p617-run2-warm/smoke-sefer_rmmin1.err": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "p617-run2-warm/smoke-sefer_rmmin1.out": {
+      "bytes": 2465,
+      "sha256": "57a8ed31433126b0df41cb71ec4ddfae657e3a41a9734a259948b84014f03e99"
+    },
+    "p617-run2-warm/smoke.jsonl": {
+      "bytes": 11630,
+      "sha256": "2394b44969bf42adc76e8a6cf13b700dbc95e90ac528ea12bd5d06e7f121a606"
+    },
+    "p617-run2-warm/status.txt": {
+      "bytes": 29,
+      "sha256": "43b9cc044b016af628923fb478c564dbd024c65883c6da997f76351e03d8ea29"
+    }
+  },
+  "pack_rules": {
+    "deterministic": "sorted member names, uid/gid 0, mtime 0, gzip mtime 0, mode 0644",
+    "members": "the 22 text sidecars per job (raw.jsonl, reducer.txt, p617_validation.txt, p617_identity.txt, machine.txt, host.txt, bin.sha256, order.txt, status.txt, selftest.txt, libmimalloc-sys.txt, smoke.jsonl, 5x smoke-*.out, 5x smoke-*.err) -- flat member names (P613 convention); EXCLUDED: bin/ (binaries; sha256 in bin.sha256 and runs[].bin_sha256) and ALL timing_* launch guts (.stdout/.stderr/.status; per-archive count/total-bytes/aggregate-sha256 in archives[].timing_*)",
+    "tier_guard": "compressed archive must stay under 2 MiB; uncompressed content size recorded per archive in archives[].uncompressed_bytes"
+  },
+  "run1_void": {
+    "archive": "none",
+    "archive_tag": "archive/p757-p617-slot-run1-20261220",
+    "artifact_tags": [
+      "/.rush/art/p617-run1-warm",
+      "/.rush/art/p617-run1-repeat"
+    ],
+    "reason": "oracle O3 rejected the run: the judge post-timer proc_stats::sample() read sat inside the realloc-counter window; parse_stat Vec growth performs exactly 4 realloc-move legs (64+128+256+512=960 bytes) per window -- the run-1 artifacts are cited ONLY as evidence of the defect, not as results",
+    "run_id": 50677777549,
+    "status": "void"
+  },
+  "runner": "ubuntu-latest",
+  "runner_label_note": "runner hostnames are deliberately NOT copied into this manifest (P619 redaction precedent): the host.txt member inside each archive says the same hostname string in all SIX jobs across THREE CPU classes, so the host field does not identify a host -- the machine.txt cpu/kernel/MemTotal line is the recorded passport; masked as '[masked runner hostname -- see host.txt inside the archive]' here",
+  "runs": {
+    "p617-rep1-repeat": {
+      "artifact_dir": "p617-rep1-repeat",
+      "artifact_tag": "/.rush/art/p617-rep1-repeat",
+      "bin_sha256": "8502049084aedd337a2cc4b8eaa7f7cf41bfe261a6c65bac31e3a8773cee1c91  /home/runner/work/sefer-alloc/sefer-alloc/p617_out_realloc_x2_warm_repeat/bin/sefer\n564976a5cc43dcf4dcbb602adff2729ef79c2b3e4d184d7445d20e12b6acbf7b  /home/runner/work/sefer-alloc/sefer-alloc/p617_out_realloc_x2_warm_repeat/bin/sefer_rmmin1\n287a397551f9c2193826c08d8029777559c9e715c71fba5580228526ab796f63  /home/runner/work/sefer-alloc/sefer-alloc/p617_out_realloc_x2_warm_repeat/bin/sefer_hpbmin1\n4f18deb737e5f1d06eb08d1b4129dea8840900480c1e570f9d56927a4a2eb123  /home/runner/work/sefer-alloc/sefer-alloc/p617_out_realloc_x2_warm_repeat/bin/mimalloc",
+      "cargo_lock_sha256": "d597de5f6af6a93a327f9b7b1ff633fcf2ca409684a1ae94872fd8511ea673f4",
+      "carrier_commit_git_head": "2c9783ee8c4881157a4aca1584f226b655c0415c",
+      "cpu": "INTEL(R) XEON(R) PLATINUM 8573C (4 logical cores)",
+      "dispatch_seed": "617",
+      "features": "production internals bench-internals",
+      "host": "[masked runner hostname -- see host.txt inside the archive]",
+      "kernel": "Linux 7.0.0-1024-azure x86_64 GNU/Linux",
+      "libmimalloc_sys": "libmimalloc-sys v0.1.49\n\u001b[2m\u2514\u2500\u2500\u001b[0m mimalloc v0.1.52\n\u001b[2m \u001b[0m   \u001b[96m\u001b[1m[dev-dependencies]\u001b[39m\u001b[22m\n\u001b[2m \u001b[0m   \u001b[1m\u001b[36m\u2514\u2500\u2500\u001b[0m sefer-alloc v0.3.0 (/home/runner/work/sefer-alloc/sefer-alloc)",
+      "memtotal": "MemTotal:       16365584 kB",
+      "run_id": 50691815439,
+      "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+      "scenario": "realloc_x2_warm_repeat",
+      "thp_defrag": "always defer defer+madvise [madvise] never",
+      "thp_enabled": "always [madvise] never"
+    },
+    "p617-rep1-warm": {
+      "artifact_dir": "p617-rep1-warm",
+      "artifact_tag": "/.rush/art/p617-rep1-warm",
+      "bin_sha256": "735995edcc71ed08a0e5d71b81f4d90b06f30120d59ed951a44c14ee3e107e2c  /home/runner/work/sefer-alloc/sefer-alloc/p617_out_realloc_x2_warm/bin/sefer\nb6d5c168357d49a7f11d98f4bc30e89944b2096b229caddb78e9b1a0ec7ce351  /home/runner/work/sefer-alloc/sefer-alloc/p617_out_realloc_x2_warm/bin/sefer_rmmin1\n669897d7d571603cb5fb70bd9d1445a4af65ff78a3eec76e710a521ce1f549e1  /home/runner/work/sefer-alloc/sefer-alloc/p617_out_realloc_x2_warm/bin/sefer_hpbmin1\n352eb664bc7c504884f7853dbd50ee44331c238f6a1b069d1f930f1f7776a908  /home/runner/work/sefer-alloc/sefer-alloc/p617_out_realloc_x2_warm/bin/mimalloc",
+      "cargo_lock_sha256": "d597de5f6af6a93a327f9b7b1ff633fcf2ca409684a1ae94872fd8511ea673f4",
+      "carrier_commit_git_head": "2c9783ee8c4881157a4aca1584f226b655c0415c",
+      "cpu": "AMD EPYC 7763 64-Core Processor (4 logical cores)",
+      "dispatch_seed": "617",
+      "features": "production internals bench-internals",
+      "host": "[masked runner hostname -- see host.txt inside the archive]",
+      "kernel": "Linux 7.0.0-1024-azure x86_64 GNU/Linux",
+      "libmimalloc_sys": "libmimalloc-sys v0.1.49\n\u001b[2m\u2514\u2500\u2500\u001b[0m mimalloc v0.1.52\n\u001b[2m \u001b[0m   \u001b[96m\u001b[1m[dev-dependencies]\u001b[39m\u001b[22m\n\u001b[2m \u001b[0m   \u001b[1m\u001b[36m\u2514\u2500\u2500\u001b[0m sefer-alloc v0.3.0 (/home/runner/work/sefer-alloc/sefer-alloc)",
+      "memtotal": "MemTotal:       16366596 kB",
+      "run_id": 50691815439,
+      "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+      "scenario": "realloc_x2_warm",
+      "thp_defrag": "always defer defer+madvise [madvise] never",
+      "thp_enabled": "always [madvise] never"
+    },
+    "p617-rep2-repeat": {
+      "artifact_dir": "p617-rep2-repeat",
+      "artifact_tag": "/.rush/art/p617-rep2-repeat",
+      "bin_sha256": "8502049084aedd337a2cc4b8eaa7f7cf41bfe261a6c65bac31e3a8773cee1c91  /home/runner/work/sefer-alloc/sefer-alloc/p617_out_realloc_x2_warm_repeat/bin/sefer\n564976a5cc43dcf4dcbb602adff2729ef79c2b3e4d184d7445d20e12b6acbf7b  /home/runner/work/sefer-alloc/sefer-alloc/p617_out_realloc_x2_warm_repeat/bin/sefer_rmmin1\n287a397551f9c2193826c08d8029777559c9e715c71fba5580228526ab796f63  /home/runner/work/sefer-alloc/sefer-alloc/p617_out_realloc_x2_warm_repeat/bin/sefer_hpbmin1\n86c01b6a5cb80b517d0820e58208e72f70534d2089355778e1035776b7ec050b  /home/runner/work/sefer-alloc/sefer-alloc/p617_out_realloc_x2_warm_repeat/bin/mimalloc",
+      "cargo_lock_sha256": "d597de5f6af6a93a327f9b7b1ff633fcf2ca409684a1ae94872fd8511ea673f4",
+      "carrier_commit_git_head": "2c9783ee8c4881157a4aca1584f226b655c0415c",
+      "cpu": "AMD EPYC 9V45 96-Core Processor (4 logical cores)",
+      "dispatch_seed": "617",
+      "features": "production internals bench-internals",
+      "host": "[masked runner hostname -- see host.txt inside the archive]",
+      "kernel": "Linux 7.0.0-1024-azure x86_64 GNU/Linux",
+      "libmimalloc_sys": "libmimalloc-sys v0.1.49\n\u001b[2m\u2514\u2500\u2500\u001b[0m mimalloc v0.1.52\n\u001b[2m \u001b[0m   \u001b[96m\u001b[1m[dev-dependencies]\u001b[39m\u001b[22m\n\u001b[2m \u001b[0m   \u001b[1m\u001b[36m\u2514\u2500\u2500\u001b[0m sefer-alloc v0.3.0 (/home/runner/work/sefer-alloc/sefer-alloc)",
+      "memtotal": "MemTotal:       16366600 kB",
+      "run_id": 50692457976,
+      "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+      "scenario": "realloc_x2_warm_repeat",
+      "thp_defrag": "always defer defer+madvise [madvise] never",
+      "thp_enabled": "always [madvise] never"
+    },
+    "p617-rep2-warm": {
+      "artifact_dir": "p617-rep2-warm",
+      "artifact_tag": "/.rush/art/p617-rep2-warm",
+      "bin_sha256": "735995edcc71ed08a0e5d71b81f4d90b06f30120d59ed951a44c14ee3e107e2c  /home/runner/work/sefer-alloc/sefer-alloc/p617_out_realloc_x2_warm/bin/sefer\nb6d5c168357d49a7f11d98f4bc30e89944b2096b229caddb78e9b1a0ec7ce351  /home/runner/work/sefer-alloc/sefer-alloc/p617_out_realloc_x2_warm/bin/sefer_rmmin1\n669897d7d571603cb5fb70bd9d1445a4af65ff78a3eec76e710a521ce1f549e1  /home/runner/work/sefer-alloc/sefer-alloc/p617_out_realloc_x2_warm/bin/sefer_hpbmin1\ncda109f170e7f11948aa628e4d262cb50cd40d0eccf3de5500625d390a8c6cd7  /home/runner/work/sefer-alloc/sefer-alloc/p617_out_realloc_x2_warm/bin/mimalloc",
+      "cargo_lock_sha256": "d597de5f6af6a93a327f9b7b1ff633fcf2ca409684a1ae94872fd8511ea673f4",
+      "carrier_commit_git_head": "2c9783ee8c4881157a4aca1584f226b655c0415c",
+      "cpu": "AMD EPYC 7763 64-Core Processor (4 logical cores)",
+      "dispatch_seed": "617",
+      "features": "production internals bench-internals",
+      "host": "[masked runner hostname -- see host.txt inside the archive]",
+      "kernel": "Linux 7.0.0-1024-azure x86_64 GNU/Linux",
+      "libmimalloc_sys": "libmimalloc-sys v0.1.49\n\u001b[2m\u2514\u2500\u2500\u001b[0m mimalloc v0.1.52\n\u001b[2m \u001b[0m   \u001b[96m\u001b[1m[dev-dependencies]\u001b[39m\u001b[22m\n\u001b[2m \u001b[0m   \u001b[1m\u001b[36m\u2514\u2500\u2500\u001b[0m sefer-alloc v0.3.0 (/home/runner/work/sefer-alloc/sefer-alloc)",
+      "memtotal": "MemTotal:       16366596 kB",
+      "run_id": 50692457976,
+      "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+      "scenario": "realloc_x2_warm",
+      "thp_defrag": "always defer defer+madvise [madvise] never",
+      "thp_enabled": "always [madvise] never"
+    },
+    "p617-run2-repeat": {
+      "artifact_dir": "p617-run2-repeat",
+      "artifact_tag": "/.rush/art/p617-run2-repeat",
+      "bin_sha256": "8502049084aedd337a2cc4b8eaa7f7cf41bfe261a6c65bac31e3a8773cee1c91  /home/runner/work/sefer-alloc/sefer-alloc/p617_out_realloc_x2_warm_repeat/bin/sefer\n564976a5cc43dcf4dcbb602adff2729ef79c2b3e4d184d7445d20e12b6acbf7b  /home/runner/work/sefer-alloc/sefer-alloc/p617_out_realloc_x2_warm_repeat/bin/sefer_rmmin1\n287a397551f9c2193826c08d8029777559c9e715c71fba5580228526ab796f63  /home/runner/work/sefer-alloc/sefer-alloc/p617_out_realloc_x2_warm_repeat/bin/sefer_hpbmin1\n8cd7c08351ac9fe173bc2373c68a97282b9b6a9cc24b070ef8efe12615c23da3  /home/runner/work/sefer-alloc/sefer-alloc/p617_out_realloc_x2_warm_repeat/bin/mimalloc",
+      "cargo_lock_sha256": "d597de5f6af6a93a327f9b7b1ff633fcf2ca409684a1ae94872fd8511ea673f4",
+      "carrier_commit_git_head": "2c9783ee8c4881157a4aca1584f226b655c0415c",
+      "cpu": "AMD EPYC 7763 64-Core Processor (4 logical cores)",
+      "dispatch_seed": "617",
+      "features": "production internals bench-internals",
+      "host": "[masked runner hostname -- see host.txt inside the archive]",
+      "kernel": "Linux 7.0.0-1024-azure x86_64 GNU/Linux",
+      "libmimalloc_sys": "libmimalloc-sys v0.1.49\n\u001b[2m\u2514\u2500\u2500\u001b[0m mimalloc v0.1.52\n\u001b[2m \u001b[0m   \u001b[96m\u001b[1m[dev-dependencies]\u001b[39m\u001b[22m\n\u001b[2m \u001b[0m   \u001b[1m\u001b[36m\u2514\u2500\u2500\u001b[0m sefer-alloc v0.3.0 (/home/runner/work/sefer-alloc/sefer-alloc)",
+      "memtotal": "MemTotal:       16366600 kB",
+      "run_id": 50691168885,
+      "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+      "scenario": "realloc_x2_warm_repeat",
+      "thp_defrag": "always defer defer+madvise [madvise] never",
+      "thp_enabled": "always [madvise] never"
+    },
+    "p617-run2-warm": {
+      "artifact_dir": "p617-run2-warm",
+      "artifact_tag": "/.rush/art/p617-run2-warm",
+      "bin_sha256": "735995edcc71ed08a0e5d71b81f4d90b06f30120d59ed951a44c14ee3e107e2c  /home/runner/work/sefer-alloc/sefer-alloc/p617_out_realloc_x2_warm/bin/sefer\nb6d5c168357d49a7f11d98f4bc30e89944b2096b229caddb78e9b1a0ec7ce351  /home/runner/work/sefer-alloc/sefer-alloc/p617_out_realloc_x2_warm/bin/sefer_rmmin1\n669897d7d571603cb5fb70bd9d1445a4af65ff78a3eec76e710a521ce1f549e1  /home/runner/work/sefer-alloc/sefer-alloc/p617_out_realloc_x2_warm/bin/sefer_hpbmin1\n3313cf4396108bb6068f9dcf9a1f176fc5ecb4d9f304bffe09516e5ffd954330  /home/runner/work/sefer-alloc/sefer-alloc/p617_out_realloc_x2_warm/bin/mimalloc",
+      "cargo_lock_sha256": "d597de5f6af6a93a327f9b7b1ff633fcf2ca409684a1ae94872fd8511ea673f4",
+      "carrier_commit_git_head": "2c9783ee8c4881157a4aca1584f226b655c0415c",
+      "cpu": "AMD EPYC 7763 64-Core Processor (4 logical cores)",
+      "dispatch_seed": "617",
+      "features": "production internals bench-internals",
+      "host": "[masked runner hostname -- see host.txt inside the archive]",
+      "kernel": "Linux 7.0.0-1024-azure x86_64 GNU/Linux",
+      "libmimalloc_sys": "libmimalloc-sys v0.1.49\n\u001b[2m\u2514\u2500\u2500\u001b[0m mimalloc v0.1.52\n\u001b[2m \u001b[0m   \u001b[96m\u001b[1m[dev-dependencies]\u001b[39m\u001b[22m\n\u001b[2m \u001b[0m   \u001b[1m\u001b[36m\u2514\u2500\u2500\u001b[0m sefer-alloc v0.3.0 (/home/runner/work/sefer-alloc/sefer-alloc)",
+      "memtotal": "MemTotal:       16366600 kB",
+      "run_id": 50691168885,
+      "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+      "scenario": "realloc_x2_warm",
+      "thp_defrag": "always defer defer+madvise [madvise] never",
+      "thp_enabled": "always [madvise] never"
+    }
+  },
+  "source_commit": "9ca4ff3c2f779e76625152b48f39341c4a78c538",
+  "source_tree": "2fcfe5a96256eb902d0b3f1a3ed441667e3c3bd8"
+}
