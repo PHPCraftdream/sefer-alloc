@@ -62,7 +62,7 @@ fn recycle_evicts_own_segment_cache_no_stale_hit() {
     // targets would not fire. Disabling the pool restores deterministic
     // recycling. Pool behaviour is covered by `tests/small_segment_pool.rs`.
     let mut ac = AllocCore::new_with_config(
-        sefer_alloc::LargeCacheConfig::new()
+        sefer_alloc::LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep)
             .pool(sefer_alloc::SmallSegmentPoolConfig::new().pool_segments(0)),
     )
     .expect("primordial");

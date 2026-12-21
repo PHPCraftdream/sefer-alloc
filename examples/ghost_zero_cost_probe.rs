@@ -69,7 +69,7 @@ fn large(a: &SeferAlloc) {
 }
 
 fn main() {
-    let a = SeferAlloc::new();
+    let a = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
     // No global allocator override: the same system-backed buffer serves both phases.
     let mut live = Vec::with_capacity(16_384);
     growth(black_box(&a), black_box(&mut live));

@@ -20,7 +20,7 @@ mod gate {
     }
 
     fn prepare_distinct() -> Prepared {
-        let allocator = SeferAlloc::new();
+        let allocator = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
         let layout = Layout::from_size_align(1024, 8).unwrap();
         let mut addresses = Vec::with_capacity(COUNT);
         let mut indices = std::collections::BTreeSet::new();
@@ -66,7 +66,7 @@ mod gate {
     fn prepare_large() -> Prepared {
         // Exceeding the source-defined largest Small class forces the Large
         // allocation branch; the actual descriptor kind is still asserted.
-        let allocator = SeferAlloc::new();
+        let allocator = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
         let layout = Layout::from_size_align(SegmentLayout::SMALL_MAX + 1, 8).unwrap();
         // SAFETY: valid layout; allocation remains live through joined producer.
         let p = unsafe { allocator.alloc(layout) };

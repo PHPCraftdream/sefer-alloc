@@ -122,7 +122,7 @@ fn stopped_early_by_the_os(achieved: usize, expected_ceiling: usize, refused: u6
 #[test]
 fn live_large_objects_ceiling_is_exactly_max_segments_minus_one() {
     let _serialized = ceiling_lock();
-    let mut ac = AllocCore::new().expect("primordial");
+    let mut ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial");
 
     let large_size = SegmentLayout::SMALL_MAX + SegmentLayout::PAGE;
     let layout = Layout::from_size_align(large_size, SegmentLayout::PAGE).unwrap();
@@ -197,7 +197,7 @@ fn live_large_objects_ceiling_is_exactly_max_segments_minus_one() {
 #[test]
 fn ceiling_is_not_permanent_after_freeing_everything() {
     let _serialized = ceiling_lock();
-    let mut ac = AllocCore::new().expect("primordial");
+    let mut ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial");
 
     let large_size = SegmentLayout::SMALL_MAX + SegmentLayout::PAGE;
     let layout = Layout::from_size_align(large_size, SegmentLayout::PAGE).unwrap();

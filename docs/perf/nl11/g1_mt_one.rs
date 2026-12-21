@@ -22,7 +22,7 @@ fn main() {
         mstress_blocks: 512,
     };
     let ops = match a[2].as_str() {
-        "sefer" => run(workload, &cfg, SeferAlloc::new),
+        "sefer" => run(workload, &cfg, || SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep)),
         "mi" => run(workload, &cfg, || mimalloc::MiMalloc),
         "system" => run(workload, &cfg, || std::alloc::System),
         x => panic!("allocator {x}"),

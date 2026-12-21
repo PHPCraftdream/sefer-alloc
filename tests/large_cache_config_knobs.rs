@@ -19,7 +19,8 @@ const MIB: usize = 1024 * 1024;
 /// `.headroom_bytes(64 MiB)` is plumbed through to the decay config.
 #[test]
 fn headroom_bytes_applied() {
-    let cfg = LargeCacheConfig::new().headroom_bytes(64 * MIB);
+    let cfg =
+        LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep).headroom_bytes(64 * MIB);
     let ac = AllocCore::new_with_config(cfg).expect("primordial");
     let (_rate_bp, _interval_ms, headroom) = ac.dbg_decay_config();
     assert_eq!(
@@ -34,7 +35,8 @@ fn headroom_bytes_applied() {
 /// `.decay_interval_ms(500)` is plumbed through to the decay config.
 #[test]
 fn decay_interval_ms_applied() {
-    let cfg = LargeCacheConfig::new().decay_interval_ms(500);
+    let cfg =
+        LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep).decay_interval_ms(500);
     let ac = AllocCore::new_with_config(cfg).expect("primordial");
     let (_rate_bp, interval_ms, _headroom) = ac.dbg_decay_config();
     assert_eq!(
@@ -48,7 +50,7 @@ fn decay_interval_ms_applied() {
 /// `.decay_rate_percent(0)` clamps to 1 % = 100 basis points.
 #[test]
 fn decay_rate_percent_clamped_low() {
-    let cfg = LargeCacheConfig::new().decay_rate_percent(0);
+    let cfg = LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep).decay_rate_percent(0);
     let ac = AllocCore::new_with_config(cfg).expect("primordial");
     let (rate_bp, _interval_ms, _headroom) = ac.dbg_decay_config();
     assert_eq!(
@@ -62,7 +64,8 @@ fn decay_rate_percent_clamped_low() {
 /// `.decay_rate_percent(200)` clamps to 100 % = 10000 basis points.
 #[test]
 fn decay_rate_percent_clamped_high() {
-    let cfg = LargeCacheConfig::new().decay_rate_percent(200);
+    let cfg =
+        LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep).decay_rate_percent(200);
     let ac = AllocCore::new_with_config(cfg).expect("primordial");
     let (rate_bp, _interval_ms, _headroom) = ac.dbg_decay_config();
     assert_eq!(
@@ -86,7 +89,7 @@ fn decay_rate_percent_clamped_high() {
 /// pre-#136 inversion where `0` silently meant "unbounded").
 #[test]
 fn budget_bytes_zero_disables_cache() {
-    let cfg = LargeCacheConfig::new().budget_bytes(0);
+    let cfg = LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep).budget_bytes(0);
     let mut ac = AllocCore::new_with_config(cfg).expect("primordial");
 
     // Alloc + dealloc a large span; it must NOT enter the cache.
@@ -111,7 +114,7 @@ fn budget_bytes_zero_disables_cache() {
 /// every config.
 #[test]
 fn budget_bytes_absent_is_unbounded() {
-    let cfg = LargeCacheConfig::new();
+    let cfg = LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep);
     let mut ac = AllocCore::new_with_config(cfg).expect("primordial");
 
     let layout = Layout::from_size_align(4 * MIB, 8).unwrap();
@@ -127,29 +130,33 @@ fn budget_bytes_absent_is_unbounded() {
     );
 }
 
-// ── Gap 6: Default::default() == LargeCacheConfig::DEFAULT ──────────────────
+// ── Gap 6: AllocCore::new_with_config(new(Keep)) == AllocCore::new(Keep) ────
 
-/// `LargeCacheConfig::default()` and `LargeCacheConfig::DEFAULT` produce
-/// identical observable behaviour (same decay config and mode).
+/// `AllocCore::new_with_config(LargeCacheConfig::new(Keep))` and
+/// `AllocCore::new(Keep)` produce identical observable behaviour (same decay
+/// config and mode). `LargeCacheConfig` has no `Default` impl and no
+/// associated default constant (P623 removed both).
 #[test]
-fn default_equals_const_default() {
-    let ac_default =
-        AllocCore::new_with_config(LargeCacheConfig::default()).expect("primordial (default)");
-    let ac_const =
-        AllocCore::new_with_config(LargeCacheConfig::DEFAULT).expect("primordial (DEFAULT)");
+fn new_with_config_equals_new() {
+    let ac_config = AllocCore::new_with_config(LargeCacheConfig::new(
+        sefer_alloc::CachedPayloadDecommit::Keep,
+    ))
+    .expect("primordial (new_with_config)");
+    let ac_new =
+        AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial (new)");
 
-    let cfg_a = ac_default.dbg_decay_config();
-    let cfg_b = ac_const.dbg_decay_config();
+    let cfg_a = ac_config.dbg_decay_config();
+    let cfg_b = ac_new.dbg_decay_config();
     assert_eq!(
         cfg_a, cfg_b,
-        "default() and DEFAULT must produce identical decay config"
+        "new_with_config(new(Keep)) and new(Keep) must produce identical decay config"
     );
 
-    let mode_a = ac_default.dbg_large_cache_mode();
-    let mode_b = ac_const.dbg_large_cache_mode();
+    let mode_a = ac_config.dbg_large_cache_mode();
+    let mode_b = ac_new.dbg_large_cache_mode();
     assert_eq!(
         mode_a, mode_b,
-        "default() and DEFAULT must produce identical mode"
+        "new_with_config(new(Keep)) and new(Keep) must produce identical mode"
     );
 }
 

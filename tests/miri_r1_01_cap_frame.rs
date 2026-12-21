@@ -6,7 +6,7 @@
 use sefer_alloc::SeferAlloc;
 
 #[global_allocator]
-static GLOBAL: SeferAlloc = SeferAlloc::new();
+static GLOBAL: SeferAlloc = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
 
 /// Class of an 8 KiB block: `FREE_PARK_CAP == 8 < TCACHE_CAP == 16`.
 const BLOCK: usize = 8192;

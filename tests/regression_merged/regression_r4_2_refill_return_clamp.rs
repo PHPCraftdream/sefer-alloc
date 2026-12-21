@@ -52,7 +52,8 @@ fn class_for(core: &AllocCore, size: usize, align: usize) -> usize {
 /// universalises to the `want > out.len()` case.
 #[test]
 fn t_refill_return_never_exceeds_outlen_contracted() {
-    let mut core = AllocCore::new().expect("AllocCore::new");
+    let mut core =
+        AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("AllocCore::new");
     let c = class_for(&core, 16, 8);
 
     // `want == out.len()` (the normal, well-contracted call).
@@ -104,7 +105,8 @@ fn out_len<T>(s: &[T]) -> usize {
 #[cfg(not(debug_assertions))]
 #[test]
 fn t_refill_return_clamped_when_want_exceeds_outlen() {
-    let mut core = AllocCore::new().expect("AllocCore::new");
+    let mut core =
+        AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("AllocCore::new");
     let c = class_for(&core, 16, 8);
 
     let cap = 4;

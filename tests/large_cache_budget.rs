@@ -47,7 +47,7 @@ fn assert_used_bytes_invariant(ac: &AllocCore) {
 /// be returned on a matching `alloc` (same or compatible size).
 #[test]
 fn budget_none_caches_any_size() {
-    let mut ac = AllocCore::new().expect("primordial");
+    let mut ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial");
     // Ensure unbounded (no budget).
     ac.dbg_set_large_cache_budget(None);
 
@@ -100,7 +100,7 @@ fn budget_none_caches_any_size() {
 /// This is robust regardless of how many segments the header rounding adds.
 #[test]
 fn budget_set_evicts_when_full() {
-    let mut ac = AllocCore::new().expect("primordial");
+    let mut ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial");
     // Start unbounded so we can discover the real usable_size of a 4 MiB span.
     ac.dbg_set_large_cache_budget(None);
 
@@ -177,7 +177,7 @@ fn budget_too_small_releases_immediately() {
     const BUDGET: usize = 10 * MIB; // 10 MiB
     const SPAN: usize = 100; // 100 MiB — larger than the budget
 
-    let mut ac = AllocCore::new().expect("primordial");
+    let mut ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial");
     ac.dbg_set_large_cache_budget(Some(BUDGET));
 
     let l = layout(SPAN);
@@ -215,7 +215,8 @@ fn budget_too_small_releases_immediately() {
 fn config_sets_budget() {
     use sefer_alloc::LargeCacheConfig;
 
-    let cfg = LargeCacheConfig::new().budget_bytes(256 * MIB);
+    let cfg =
+        LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep).budget_bytes(256 * MIB);
     let mut ac = AllocCore::new_with_config(cfg).expect("primordial");
 
     // A 4 MiB alloc produces a span of ~8 MiB usable (2 segments), well
@@ -264,7 +265,7 @@ fn config_sets_budget() {
 /// This test exercises it at every observable step.
 #[test]
 fn large_cache_used_bytes_invariant() {
-    let mut ac = AllocCore::new().expect("primordial");
+    let mut ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial");
     // Unbounded budget — focus on invariant, not eviction.
     ac.dbg_set_large_cache_budget(None);
 

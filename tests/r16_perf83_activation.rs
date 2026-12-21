@@ -39,7 +39,8 @@ fn single_realloc_activation() {
     let old_layout = Layout::from_size_align(old_size, 16).unwrap();
     let new_layout = Layout::from_size_align(new_size, 16).unwrap();
     let _ = bootstrap::ensure();
-    let mut lease = HeapRegistry::dbg_claim_lease().expect("claim");
+    let mut lease =
+        HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep).expect("claim");
     let heap = lease.core();
     assert_eq!((*heap).dbg_class_for(old_layout), None, "old must be Large");
     assert_eq!((*heap).dbg_class_for(new_layout), None, "new must be Large");

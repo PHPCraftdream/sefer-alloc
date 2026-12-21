@@ -34,7 +34,8 @@ fn large_shrink_move_oom_keeps_original_pointer() {
     let _ = bootstrap::ensure();
     let old_layout = Layout::from_size_align(8 * MIB, 8).expect("old layout");
     let new_layout = Layout::from_size_align(4 * MIB, 8).expect("new layout");
-    let mut lease = HeapRegistry::dbg_claim_lease().expect("claim");
+    let mut lease =
+        HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep).expect("claim");
     let heap = lease.core();
     let ptr = (*heap).alloc(old_layout);
     assert!(!ptr.is_null(), "8 MiB Large alloc");

@@ -21,7 +21,8 @@ use std::thread;
 use workload::{touch_slots_with_page, Shape};
 
 #[global_allocator]
-static INSTALLED: sefer_alloc::SeferAlloc = sefer_alloc::SeferAlloc::new();
+static INSTALLED: sefer_alloc::SeferAlloc =
+    sefer_alloc::SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
 
 #[test]
 fn real_owner_and_foreign_frees_preserve_learning_boundary() {
@@ -32,7 +33,7 @@ fn real_owner_and_foreign_frees_preserve_learning_boundary() {
     let bytes = 8 * MIB - page;
     drop(
         AllocCore::new_with_config(
-            LargeCacheConfig::new()
+            LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep)
                 .huge_page_mode(LargeThpMode::Auto)
                 .huge_page_block_min_bytes(bytes)
                 .huge_page_budget_bytes(0),

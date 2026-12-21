@@ -48,7 +48,7 @@
 use sefer_alloc::SeferAlloc;
 
 #[global_allocator]
-static GLOBAL: SeferAlloc = SeferAlloc::new();
+static GLOBAL: SeferAlloc = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
 
 // Shared narrow-AB workload body — see
 // `examples/_shared/r31_3_large_cache_extended_narrow_ab_workload.rs`'s

@@ -20,7 +20,8 @@ fn bounded_scan_skips_uninitialized_busy_and_absent_slots() {
         SlotState::Free as u8
     );
 
-    let mut owner = HeapRegistry::dbg_claim_lease().expect("claim");
+    let mut owner =
+        HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep).expect("claim");
     let index = owner.core().id() as usize;
     assert_eq!(
         index, failed as usize,
@@ -37,7 +38,8 @@ fn bounded_scan_skips_uninitialized_busy_and_absent_slots() {
     assert_eq!(registry.dbg_slot_state(index), SlotState::Maintenance as u8);
     cursor = index;
     assert_eq!(HeapRegistry::maintenance_pass_for_test(&mut cursor, 1), 0);
-    let rival = HeapRegistry::dbg_claim_lease().expect("claim");
+    let rival =
+        HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep).expect("claim");
     assert_ne!(
         rival.slot_index() as usize,
         index,

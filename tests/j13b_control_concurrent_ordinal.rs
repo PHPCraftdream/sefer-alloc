@@ -45,7 +45,7 @@ use std::sync::Barrier;
 use sefer_alloc::{AllocCore, LargeCacheConfig, LargeThpMode, SeferAlloc};
 
 #[global_allocator]
-static GLOBAL: SeferAlloc = SeferAlloc::new();
+static GLOBAL: SeferAlloc = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
 
 const MIB: usize = 1024 * 1024;
 const BLOCK: usize = 16 * MIB;
@@ -59,8 +59,11 @@ const GROUP_16_TO_64_MIB: usize = 2;
 fn concurrent_eligible_allocations_select_exactly_one_control_per_cohort() {
     // Bootstrap the process tuple through an explicit config, then drop it.
     drop(
-        AllocCore::new_with_config(LargeCacheConfig::new().huge_page_mode(LargeThpMode::Auto))
-            .expect("primordial bootstrap"),
+        AllocCore::new_with_config(
+            LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep)
+                .huge_page_mode(LargeThpMode::Auto),
+        )
+        .expect("primordial bootstrap"),
     );
 
     let layout = Layout::from_size_align(BLOCK, 8).expect("valid 16 MiB layout");

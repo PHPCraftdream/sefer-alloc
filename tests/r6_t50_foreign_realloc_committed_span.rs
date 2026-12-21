@@ -64,7 +64,8 @@ struct ForeignLease(Option<HeapLease>);
 impl ForeignLease {
     fn claim() -> Self {
         Self(Some(
-            HeapRegistry::dbg_claim_lease().expect("HeapRegistry::claim returned None"),
+            HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep)
+                .expect("HeapRegistry::claim returned None"),
         ))
     }
     fn core(&mut self) -> &mut sefer_alloc::registry::HeapCore {
@@ -103,7 +104,7 @@ fn foreign_realloc_forged_layout_beyond_committed_span_returns_null() {
     let _g = SerialGuard::acquire();
     let _ = bootstrap::ensure();
 
-    let source = SeferAlloc::new();
+    let source = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
     let large = Layout::from_size_align(FORGED_SRC, 16).unwrap();
     // SAFETY: the source allocator receives a valid nonzero Layout.
     let p = unsafe { source.alloc(large) };
@@ -159,7 +160,7 @@ fn foreign_realloc_true_layout_within_committed_span_succeeds() {
     let _g = SerialGuard::acquire();
     let _ = bootstrap::ensure();
 
-    let source = SeferAlloc::new();
+    let source = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
     let large = Layout::from_size_align(LARGE_SIZE, 16).unwrap();
     // SAFETY: the source allocator receives a valid nonzero Layout.
     let p = unsafe { source.alloc(large) };
@@ -210,7 +211,7 @@ fn foreign_realloc_small_segment_metadata_address_is_rejected() {
     let _g = SerialGuard::acquire();
     let _ = bootstrap::ensure();
 
-    let source = SeferAlloc::new();
+    let source = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
     let small = Layout::from_size_align(64, 16).unwrap();
     // SAFETY: the source allocator receives a valid nonzero Layout.
     let p = unsafe { source.alloc(small) };
@@ -247,7 +248,7 @@ fn foreign_realloc_small_true_block_within_payload_succeeds() {
     let _g = SerialGuard::acquire();
     let _ = bootstrap::ensure();
 
-    let source = SeferAlloc::new();
+    let source = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
     let small = Layout::from_size_align(64, 16).unwrap();
     // SAFETY: the source allocator receives a valid nonzero Layout.
     let p = unsafe { source.alloc(small) };
@@ -291,7 +292,7 @@ fn foreign_realloc_after_owner_inplace_grow_succeeds() {
     let _g = SerialGuard::acquire();
     let _ = bootstrap::ensure();
 
-    let source = SeferAlloc::new();
+    let source = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
     let one_mib = Layout::from_size_align(LARGE_SIZE, 16).unwrap();
     // SAFETY: the source allocator receives a valid nonzero Layout.
     let p = unsafe { source.alloc(one_mib) };

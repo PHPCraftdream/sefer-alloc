@@ -187,7 +187,8 @@ fn setup_single_thread_floor() -> (HeapLease, Vec<*mut u8>) {
     // Ph4c: safe lease API — the lease authority is returned to the caller,
     // which recycles the slot via `Drop` where the old code called
     // `HeapRegistry::recycle` explicitly.
-    let mut lease = HeapRegistry::dbg_claim_lease().expect("HeapRegistry::claim returned null");
+    let mut lease = HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep)
+        .expect("HeapRegistry::claim returned null");
     let heap = lease.core();
     let layout = floor_layout();
 

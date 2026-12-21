@@ -147,7 +147,8 @@ fn dealloc_batch_per_block_partition_is_exact() {
     let _g = SerialGuard::acquire();
     let _ = bootstrap::ensure();
 
-    let mut lease = HeapRegistry::dbg_claim_lease().expect("claim");
+    let mut lease =
+        HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep).expect("claim");
     let heap = lease.core();
 
     let layout = Layout::from_size_align(16, 8).unwrap();

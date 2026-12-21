@@ -63,7 +63,7 @@ fn layout(size: usize) -> Layout {
 
 #[test]
 fn shrink_below_original_medium_range_relocates_and_preserves_prefix() {
-    let a = SeferAlloc::new();
+    let a = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
 
     // Start in the medium range, below the threshold.
     let old_size = 64 * 1024;
@@ -138,7 +138,7 @@ fn shrink_below_original_medium_range_relocates_and_preserves_prefix() {
 /// above), not just the "way back down to a tiny size" case above.
 #[test]
 fn shrink_back_into_medium_range_also_relocates() {
-    let a = SeferAlloc::new();
+    let a = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
 
     let old_size = 80 * 1024;
     let old_layout = layout(old_size);

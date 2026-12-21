@@ -52,7 +52,7 @@ use sefer_alloc::alloc_core::AllocCore;
 /// legitimate test-only field-corruption pattern.
 #[test]
 fn dbg_stamp_segment_id_is_unsafe_fn_boundary_and_restore_honoring_path_works() {
-    let mut ac = AllocCore::new().expect("primordial");
+    let mut ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial");
     let large = Layout::from_size_align(2 * 1024 * 1024, 8).unwrap();
     let p = ac.alloc(large);
     assert!(!p.is_null(), "large alloc failed");
@@ -96,7 +96,7 @@ fn dbg_stamp_segment_id_is_unsafe_fn_boundary_and_restore_honoring_path_works() 
 /// test pattern still works.
 #[test]
 fn dbg_stamp_kind_byte_is_unsafe_fn_boundary_and_restore_honoring_path_works() {
-    let mut ac = AllocCore::new().expect("primordial");
+    let mut ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial");
     let large = Layout::from_size_align(2 * 1024 * 1024, 8).unwrap();
     let p = ac.alloc(large);
     assert!(!p.is_null(), "large alloc failed");

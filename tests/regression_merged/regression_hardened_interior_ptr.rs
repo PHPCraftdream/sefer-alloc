@@ -65,7 +65,8 @@ const SEGMENT: usize = SegmentLayout::SEGMENT;
 fn interior_ptr_free_is_noop() {
     let _g = SerialGuard::acquire();
     let _ = bootstrap::ensure();
-    let mut lease = HeapRegistry::dbg_claim_lease().expect("claim");
+    let mut lease =
+        HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep).expect("claim");
     let heap = lease.core();
 
     // A 48 B request → a class whose block_size is 48 (a non-power-of-two, and
@@ -144,7 +145,8 @@ fn interior_ptr_free_is_noop() {
 #[test]
 fn interior_ptr_free_substrate_is_noop() {
     let _g = SerialGuard::acquire();
-    let mut core = AllocCore::new().expect("primordial reservation");
+    let mut core =
+        AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial reservation");
 
     // 48 B class: block_size 48 (non-power-of-two, > 16 so a 16 B-aligned
     // interior offset exists but is not a whole multiple of 48).

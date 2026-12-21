@@ -55,7 +55,8 @@ fn heap_realloc_own_seg_oversized_layout_returns_null() {
     let _g = SerialGuard::acquire();
     let _ = bootstrap::ensure();
 
-    let mut lease = HeapRegistry::dbg_claim_lease().expect("HeapRegistry::claim returned None");
+    let mut lease = HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep)
+        .expect("HeapRegistry::claim returned None");
     let heap = lease.core();
 
     let small = Layout::from_size_align(16, 16).unwrap();
@@ -105,14 +106,15 @@ fn heap_realloc_foreign_sefer_ptr_oversized_layout_returns_null() {
 
     // A genuine sefer segment that is FOREIGN to the heap (owned by a
     // standalone substrate `AllocCore`, not the registry heap).
-    let mut ac = AllocCore::new().expect("AllocCore::new");
+    let mut ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("AllocCore::new");
     let small = Layout::from_size_align(16, 16).unwrap();
     let p = ac.alloc(small);
     assert!(!p.is_null(), "setup: substrate 16-byte alloc failed");
     // SAFETY: `p` is valid for 16 bytes.
     unsafe { core::ptr::write_bytes(p, 0x7E, 16) };
 
-    let mut lease = HeapRegistry::dbg_claim_lease().expect("HeapRegistry::claim returned None");
+    let mut lease = HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep)
+        .expect("HeapRegistry::claim returned None");
     let heap = lease.core();
 
     let bogus = Layout::from_size_align(BOGUS_OLD, 16).unwrap();
@@ -144,7 +146,7 @@ fn heap_realloc_foreign_sefer_ptr_correct_layout_succeeds() {
     let _g = SerialGuard::acquire();
     let _ = bootstrap::ensure();
 
-    let source = SeferAlloc::new();
+    let source = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
     let small = Layout::from_size_align(16, 16).unwrap();
     // SAFETY: the source allocator receives a valid nonzero Layout.
     let p = unsafe { source.alloc(small) };
@@ -155,7 +157,8 @@ fn heap_realloc_foreign_sefer_ptr_correct_layout_succeeds() {
     // SAFETY: `p` is valid for 16 bytes.
     unsafe { core::ptr::write_bytes(p, 0x99, 16) };
 
-    let mut lease = HeapRegistry::dbg_claim_lease().expect("HeapRegistry::claim returned None");
+    let mut lease = HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep)
+        .expect("HeapRegistry::claim returned None");
     let heap = lease.core();
 
     // Correct layout (16), modest grow to 32: the source route validates

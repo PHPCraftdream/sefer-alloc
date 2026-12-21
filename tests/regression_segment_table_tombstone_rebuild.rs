@@ -135,7 +135,7 @@ fn backshift_no_latency_spike_at_threshold_boundary() {
     use sefer_alloc::{alloc_core::AllocCore, SegmentLayout};
     use std::time::Instant;
 
-    let mut ac = AllocCore::new().expect("primordial");
+    let mut ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial");
     // Budget 0: every large free eagerly releases its OS reservation → the churn
     // is not masked by cache retention (mirrors the W2 test's driver).
     ac.dbg_set_large_cache_budget(Some(0));
@@ -298,7 +298,7 @@ fn backshift_max_scan_steps_bounded_at_threshold_boundary() {
     use core::alloc::Layout;
     use sefer_alloc::{alloc_core::AllocCore, SegmentLayout};
 
-    let mut ac = AllocCore::new().expect("primordial");
+    let mut ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial");
     ac.dbg_set_large_cache_budget(Some(0));
 
     let large_size = SegmentLayout::SMALL_MAX + SegmentLayout::PAGE;

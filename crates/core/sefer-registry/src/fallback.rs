@@ -354,12 +354,18 @@ fn heap_ptr_impl(_context: FallbackInitContext) -> *mut HeapCore {
                             crate::alloc_core::segment_header::OWNER_ID_FALLBACK,
                             config,
                         ),
-                        None => HeapCore::new(crate::alloc_core::segment_header::OWNER_ID_FALLBACK),
+                        None => HeapCore::new(
+                            crate::alloc_core::segment_header::OWNER_ID_FALLBACK,
+                            crate::alloc_core::CachedPayloadDecommit::Keep,
+                        ),
                     }
                 }
                 #[cfg(not(feature = "alloc-decommit"))]
                 {
-                    HeapCore::new(crate::alloc_core::segment_header::OWNER_ID_FALLBACK)
+                    HeapCore::new(
+                        crate::alloc_core::segment_header::OWNER_ID_FALLBACK,
+                        crate::alloc_core::CachedPayloadDecommit::Keep,
+                    )
                 }
             };
             // Task #388 (P336): the winning initializer settles the chain's

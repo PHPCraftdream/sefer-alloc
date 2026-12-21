@@ -43,7 +43,9 @@ fn p388_first_config_wins_readback_and_conflict() {
     //    bind with a direct allocation (the test harness itself runs on
     //    `System`, so this bind is the only allocator traffic in this
     //    process).
-    let first = SeferAlloc::with_sefer_config(SeferConfig::new().carve_first(true));
+    let first = SeferAlloc::with_sefer_config(
+        SeferConfig::new(sefer_alloc::CachedPayloadDecommit::Keep).carve_first(true),
+    );
     // SAFETY: `SeferAlloc` is a sound `GlobalAlloc` face; the block is
     // freed below with the matching layout on the same instance's
     // dealloc route (address routing handles the foreign case).
@@ -65,7 +67,9 @@ fn p388_first_config_wins_readback_and_conflict() {
     //    thread whose first allocation actually binds a registry slot — a
     //    same-thread second config would be a TLS fast hit and (correctly)
     //    publish nothing.
-    let conflicting = SeferAlloc::with_sefer_config(SeferConfig::new().carve_first(false));
+    let conflicting = SeferAlloc::with_sefer_config(
+        SeferConfig::new(sefer_alloc::CachedPayloadDecommit::Keep).carve_first(false),
+    );
     let handle = std::thread::spawn(move || {
         // SAFETY: same sound-`GlobalAlloc` face as above.
         let q = unsafe { conflicting.alloc(Layout::from_size_align(64, 8).unwrap()) };

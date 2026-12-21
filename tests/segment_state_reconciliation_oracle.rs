@@ -140,7 +140,8 @@ mod oracle {
     /// The oracle body (runs under whatever runtime page is currently active
     /// — the real host page, or the forced override set by the caller).
     pub(super) fn oracle_body() {
-        let mut ac = AllocCore::new().expect("AllocCore::new must survive the active page size");
+        let mut ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep)
+            .expect("AllocCore::new must survive the active page size");
 
         // ── 1. Baseline: the target state starts EMPTY on this fresh heap. ──
         let before = ac.dbg_segment_state_reconciliation();

@@ -104,9 +104,16 @@ fn resolve_pool_cap_u32(by_segments: usize, by_bytes: usize) -> u32 {
 }
 
 impl AllocCore {
-    /// Bootstrap the allocator using default large-cache configuration.
+    /// Bootstrap the allocator with the mandatory cached-payload decommit
+    /// choice and default large-cache configuration.
     ///
-    /// Equivalent to `AllocCore::new_with_config(LargeCacheConfig::DEFAULT)`.
+    /// `choice` is the mandatory [`CachedPayloadDecommit`]
+    /// (`Keep` reproduces the previous default behavior byte-for-byte,
+    /// `Release` selects payload decommit). Under `alloc-decommit` this
+    /// bootstraps with `LargeCacheConfig::new(choice)`, so it is equivalent
+    /// to `AllocCore::new_with_config(LargeCacheConfig::new(choice))`.
+    /// Without `alloc-decommit` it is the same as before and the choice is
+    /// unused.
     /// Returns `None` only if the OS refuses the primordial reservation (OOM at
     /// startup).
     ///
@@ -121,17 +128,22 @@ impl AllocCore {
     /// `#[derive(Default)]`, `mem::take`, `resize_with(Default::default)`) —
     /// none of those call sites expect a multi-MiB syscall plus a latent
     /// panic. Keeping the construction fallibility explicit (callers write
-    /// `AllocCore::new().expect("...")` themselves) is the deliberate design,
+    /// `AllocCore::new(choice).expect("...")` themselves) is the deliberate design,
     /// not an oversight; do not re-add a `Default` impl.
+    ///
+    /// [`CachedPayloadDecommit`]: crate::alloc_core::CachedPayloadDecommit
     #[must_use]
     #[inline]
-    pub fn new() -> Option<Self> {
+    pub fn new(choice: crate::alloc_core::CachedPayloadDecommit) -> Option<Self> {
         #[cfg(feature = "alloc-decommit")]
         return Self::new_with_config(
-            crate::alloc_core::large_cache_config::LargeCacheConfig::DEFAULT,
+            crate::alloc_core::large_cache_config::LargeCacheConfig::new(choice),
         );
         #[cfg(not(feature = "alloc-decommit"))]
-        return Self::new_inner(None);
+        {
+            let _ = choice;
+            return Self::new_inner(None);
+        }
     }
 
     #[cfg(feature = "alloc-global")]
@@ -141,6 +153,11 @@ impl AllocCore {
     /// `owner` names a heap slot held by an exclusive registry lease; the core
     /// must be installed in that same slot before any allocation can be routed
     /// through the registered base. Slot/route/lifetime protocol must be obeyed.
+    ///
+    /// `choice` is the mandatory [`CachedPayloadDecommit`] used under
+    /// `alloc-decommit` (`Keep` reproduces the previous default behavior
+    /// byte-for-byte, `Release` selects payload decommit); without
+    /// `alloc-decommit` it is unused.
     ///
     /// Observed accepted cases:
     /// - `owner` names a slot with a live exclusive registry lease and the core
@@ -156,19 +173,31 @@ impl AllocCore {
     /// standalone descriptor-backed mode. The caller must keep the core
     /// single-threaded (`AllocCore` is `!Send`/`!Sync`) and drain its own
     /// sidecar ingress before drop.
-    pub unsafe fn new_with_owner(owner: u32) -> Option<Self> {
+    ///
+    /// [`CachedPayloadDecommit`]: crate::alloc_core::CachedPayloadDecommit
+    pub unsafe fn new_with_owner(
+        owner: u32,
+        choice: crate::alloc_core::CachedPayloadDecommit,
+    ) -> Option<Self> {
         #[cfg(feature = "alloc-decommit")]
         return Self::new_with_config_and_owner(
-            crate::alloc_core::large_cache_config::LargeCacheConfig::DEFAULT,
+            crate::alloc_core::large_cache_config::LargeCacheConfig::new(choice),
             Some(owner),
         );
         #[cfg(not(feature = "alloc-decommit"))]
-        return Self::new_inner(Some(owner));
+        {
+            let _ = choice;
+            return Self::new_inner(Some(owner));
+        }
     }
 
     /// Bootstrap the allocator with a user-supplied large-cache configuration.
     ///
-    /// All `LargeCacheConfig` fields use their documented defaults when `None`.
+    /// `LargeCacheConfig::new(choice)` acts as the documented-default config
+    /// with the mandatory `CachedPayloadDecommit` choice (`Keep` reproduces
+    /// the previous default behavior byte-for-byte, `Release` selects payload
+    /// decommit); every other `LargeCacheConfig` field uses its documented
+    /// default unless overridden on the builder.
     /// Returns `None` only if the OS refuses the primordial reservation (OOM at
     /// startup).
     ///
@@ -178,7 +207,7 @@ impl AllocCore {
     /// ```text
     /// use sefer_alloc::{AllocCore, LargeCacheConfig, LargeCacheMode};
     ///
-    /// let cfg = LargeCacheConfig::new()
+    /// let cfg = LargeCacheConfig::new(CachedPayloadDecommit::Keep)
     ///     .budget_bytes(512 * 1024 * 1024)
     ///     .headroom_bytes(64 * 1024 * 1024)
     ///     .decay_interval_ms(200)
@@ -285,7 +314,8 @@ impl AllocCore {
     /// different config passed by a later claimant. Comparing **resolved**
     /// values (not the raw `Option` fields of `LargeCacheConfig`) means two
     /// configs that resolve identically — e.g. `budget_bytes(None)` vs
-    /// `LargeCacheConfig::DEFAULT` — are correctly treated as a match, so
+    /// `LargeCacheConfig::new(CachedPayloadDecommit::Keep)` — are correctly
+    /// treated as a match, so
     /// this only flags genuine policy differences, not stylistic builder
     /// variation.
     ///
@@ -421,7 +451,7 @@ impl AllocCore {
                 adaptive: true,
                 #[cfg(feature = "large-cache-adaptive")]
                 adaptive_budget: true,
-                decommit_cached_payload: crate::alloc_core::large_cache_config::DEFAULT_DECOMMIT_CACHED_PAYLOAD,
+                decommit_cached_payload: false,
             },
             #[cfg(feature = "alloc-decommit")]
             last_decay_tick: None,

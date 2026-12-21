@@ -77,7 +77,8 @@ fn alloc_zeroed_is_all_zero_fresh() {
     let _serial = SerialGuard::acquire();
     let _ = bootstrap::ensure();
 
-    let mut lease = HeapRegistry::dbg_claim_lease().expect("HeapRegistry::claim returned None");
+    let mut lease = HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep)
+        .expect("HeapRegistry::claim returned None");
     let heap = lease.core();
 
     // Small-class shapes.
@@ -112,7 +113,8 @@ fn alloc_zeroed_is_all_zero_after_reuse() {
     let _serial = SerialGuard::acquire();
     let _ = bootstrap::ensure();
 
-    let mut lease = HeapRegistry::dbg_claim_lease().expect("HeapRegistry::claim returned None");
+    let mut lease = HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep)
+        .expect("HeapRegistry::claim returned None");
     let heap = lease.core();
 
     // Small-class reuse: pop the same free-list slot back after a free.

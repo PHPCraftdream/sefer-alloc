@@ -30,7 +30,7 @@ fn register_many_then_contains_each() {
     use core::alloc::Layout;
     use sefer_alloc::alloc_core::AllocCore;
 
-    let mut ac = AllocCore::new().expect("primordial");
+    let mut ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial");
     let layout = Layout::from_size_align(64, 8).unwrap();
 
     // First pass: allocate 50 000 blocks, then free them all.
@@ -70,7 +70,7 @@ fn dealloc_foreign_pointer_is_noop() {
     use core::alloc::Layout;
     use sefer_alloc::alloc_core::AllocCore;
 
-    let mut ac = AllocCore::new().expect("primordial");
+    let mut ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial");
     let layout = Layout::from_size_align(64, 8).unwrap();
 
     // Allocate one own pointer so the allocator is initialised.
@@ -105,7 +105,7 @@ fn recycle_then_register_uses_hash_correctly() {
     use core::alloc::Layout;
     use sefer_alloc::alloc_core::AllocCore;
 
-    let mut ac = AllocCore::new().expect("primordial");
+    let mut ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial");
     let layout = Layout::from_size_align(64, 8).unwrap();
 
     for round in 0..200_usize {

@@ -26,7 +26,9 @@ fn p621_bool_true_settles_unconditional() {
         "fresh process must start unset"
     );
 
-    let uncond = SeferAlloc::with_sefer_config(SeferConfig::new().carve_first(true));
+    let uncond = SeferAlloc::with_sefer_config(
+        SeferConfig::new(sefer_alloc::CachedPayloadDecommit::Keep).carve_first(true),
+    );
     let h = std::thread::spawn(move || {
         let layout = Layout::from_size_align(64, 8).unwrap();
         // SAFETY: `SeferAlloc` is a sound `GlobalAlloc` face.

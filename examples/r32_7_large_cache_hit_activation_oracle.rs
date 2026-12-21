@@ -45,7 +45,7 @@ const LARGE_ALLOC_BYTES: usize = 4 * 1024 * 1024;
 const LARGE_HIT_CYCLES: usize = 8;
 
 fn main() {
-    let sefer = SeferAlloc::new();
+    let sefer = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
     let layout = Layout::from_size_align(LARGE_ALLOC_BYTES, 8).unwrap();
 
     let hits_before_prefill = sefer.stats().large_cache_hits;

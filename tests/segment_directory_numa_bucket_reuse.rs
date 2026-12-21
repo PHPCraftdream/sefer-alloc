@@ -247,7 +247,7 @@ fn ninth_node_reuses_freed_bucket_after_earlier_node_goes_idle() {
     // `script_node` in the sibling NUMA test files).
     mock::set_current_node(filling_nodes[0]);
     let _ = mock::drain();
-    let mut core = AllocCore::new().expect("bootstrap");
+    let mut core = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("bootstrap");
 
     // ── Phase 1: allocate + register + occupy all 8 filling-node buckets ──
     // Allocate `per_class_count` blocks per node (own class) via the NORMAL

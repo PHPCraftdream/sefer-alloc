@@ -34,7 +34,7 @@ use std::time::Instant;
 
 use sefer_alloc::SeferAlloc;
 
-static SEFER: SeferAlloc = SeferAlloc::new();
+static SEFER: SeferAlloc = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
 static MI: mimalloc::MiMalloc = mimalloc::MiMalloc;
 static SYS: System = System;
 

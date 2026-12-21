@@ -501,7 +501,7 @@ fn run_pass(
             barrier.wait();
             // Own `SeferAlloc` (stateless facade → 'static closure).
             // SAFETY: free-exactly-once upheld here + post-join sweep.
-            let alloc = SeferAlloc::new();
+            let alloc = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
             let sd = worker_seed;
             let mut local_ops: u64 = 0;
             let slot = &ops_slots[i];
@@ -711,7 +711,7 @@ fn main() {
         args.seed
     );
 
-    let alloc = SeferAlloc::new();
+    let alloc = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
     let mut pass_json: Vec<String> = Vec::new();
 
     for &t in &args.sweep {

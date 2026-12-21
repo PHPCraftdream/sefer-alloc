@@ -13,7 +13,8 @@ use std::alloc::{GlobalAlloc, Layout};
 
 #[test]
 fn large_owner_slow_path_consumes_descriptor_obligation_before_cache_reuse() {
-    let mut lease = HeapRegistry::dbg_claim_lease().expect("claim");
+    let mut lease =
+        HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep).expect("claim");
     let heap = lease.core();
     let layout = Layout::from_size_align(SegmentLayout::SMALL_MAX + 4096, 16).unwrap();
     let first = heap.alloc(layout);
@@ -24,7 +25,8 @@ fn large_owner_slow_path_consumes_descriptor_obligation_before_cache_reuse() {
     std::thread::spawn(move || {
         // SAFETY: first is transferred uniquely to this producer and freed once.
         unsafe {
-            SeferAlloc::new().dealloc(std::ptr::with_exposed_provenance_mut(address), layout);
+            SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep)
+                .dealloc(std::ptr::with_exposed_provenance_mut(address), layout);
         }
     })
     .join()

@@ -33,7 +33,7 @@ const EXPECTED_MOVE_BYTES: u64 = 31 + 4097;
 
 #[test]
 fn p392_realloc_counters_inplace_and_moves_are_classified() {
-    let a = SeferAlloc::new();
+    let a = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
     let snap = || SeferAlloc::dbg_realloc_counters();
     let before = snap();
 

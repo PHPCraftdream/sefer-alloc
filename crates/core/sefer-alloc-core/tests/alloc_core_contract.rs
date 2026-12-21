@@ -33,7 +33,8 @@ use std::alloc::Layout;
 ///   allocator may leave uninitialized.
 #[test]
 fn alloc_write_grow_realloc_preserves_prefix_then_single_dealloc() {
-    let mut a = AllocCore::new().expect("AllocCore::new failed");
+    let mut a = AllocCore::new(sefer_alloc_core::alloc_core::CachedPayloadDecommit::Keep)
+        .expect("AllocCore::new failed");
 
     // 1. Valid allocation: non-null, aligned, writable.
     let initial = 128usize;

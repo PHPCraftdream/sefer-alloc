@@ -103,7 +103,7 @@ use sefer_alloc::alloc_core::AllocCore;
 /// untouched majority of the region.
 #[test]
 fn t1_primordial_state_bytes_read_zero_before_any_traffic() {
-    let mut ac = AllocCore::new().expect("primordial");
+    let mut ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial");
     let layout = Layout::from_size_align(16, 8).unwrap();
     let p = ac.alloc(layout);
     assert!(!p.is_null());
@@ -179,7 +179,7 @@ fn t1_primordial_state_bytes_read_zero_before_any_traffic() {
 /// zero" from "our own bookkeeping happens to read zero".
 #[test]
 fn t2_fresh_small_segment_state_bytes_read_zero_for_untouched_classes() {
-    let mut ac = AllocCore::new().expect("primordial");
+    let mut ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial");
 
     // Drive 256 B allocations (a different class from T1's 16 B) until a
     // SECOND distinct 4 MiB-aligned region is observed, then STOP
@@ -289,7 +289,7 @@ fn t2_fresh_small_segment_state_bytes_read_zero_for_untouched_classes() {
 #[cfg(feature = "misuse-checks")]
 #[test]
 fn t3_double_free_guard_still_correct_on_freshly_reserved_segment() {
-    let mut ac = AllocCore::new().expect("primordial");
+    let mut ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial");
     let layout = Layout::from_size_align(16, 16).unwrap();
 
     let p = ac.alloc(layout);

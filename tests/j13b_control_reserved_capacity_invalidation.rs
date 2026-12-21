@@ -57,7 +57,8 @@ fn allocate_cohort(core: &mut AllocCore, layout: Layout) -> [*mut u8; COHORT] {
 
 #[test]
 fn reserved_capacity_grow_accounts_once_and_failed_grow_preserves_the_token() {
-    let config = LargeCacheConfig::new().huge_page_mode(LargeThpMode::Auto);
+    let config = LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep)
+        .huge_page_mode(LargeThpMode::Auto);
     let mut core = AllocCore::new_with_config(config).expect("primordial bootstrap");
     core.dbg_set_large_cache_budget(Some(0));
 

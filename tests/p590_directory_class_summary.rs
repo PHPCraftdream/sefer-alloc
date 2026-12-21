@@ -108,7 +108,7 @@ fn next_rand(state: &mut u64) -> u64 {
 
 #[test]
 fn class_summary_equals_bitmap_popcount_through_publish_drift_and_rebuild() {
-    let mut core = AllocCore::new().unwrap();
+    let mut core = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).unwrap();
     let mut live = push_slots_past(&mut core, AllocCore::dbg_directory_materialize_threshold());
     assert!(core.dbg_directory_is_materialised());
     assert_summary_matches_bitmap(&core, "after materialisation");
@@ -177,7 +177,7 @@ fn class_summary_equals_bitmap_popcount_through_publish_drift_and_rebuild() {
 #[cfg(not(feature = "numa-aware"))]
 #[test]
 fn periodic_revalidation_period_scales_with_slot_count() {
-    let mut core = AllocCore::new().unwrap();
+    let mut core = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).unwrap();
     // Well past the fixed 64-miss period, so the scaled period differs.
     let _live = push_slots_past(&mut core, 100);
     assert!(core.dbg_directory_is_materialised());

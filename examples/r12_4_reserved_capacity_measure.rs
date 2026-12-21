@@ -46,7 +46,7 @@ struct ChainResult {
 }
 
 fn run_chain_once() -> ChainResult {
-    let mut ac = AllocCore::new().expect("primordial");
+    let mut ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial");
     let mut size = CHAIN[0];
     let layout0 = Layout::from_size_align(size, 8).unwrap();
     let mut ptr = ac.alloc(layout0);
@@ -122,7 +122,7 @@ fn main() {
     // Peak commit/RSS: measure a FRESH chain's before/after delta (isolated
     // AllocCore, isolated process — no cross-arm interference).
     let before = snapshot();
-    let mut ac = AllocCore::new().expect("primordial");
+    let mut ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial");
     let mut size = CHAIN[0];
     let layout0 = Layout::from_size_align(size, 8).unwrap();
     let mut ptr = ac.alloc(layout0);

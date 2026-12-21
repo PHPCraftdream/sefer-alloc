@@ -58,7 +58,7 @@ use sefer_alloc::SeferAlloc;
 // allocations and every worker thread's `Vec`/`String` — routes through
 // `SeferAlloc` and the registry.
 #[global_allocator]
-static GLOBAL: SeferAlloc = SeferAlloc::new();
+static GLOBAL: SeferAlloc = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
 
 // Serialise against the other registry-touching tests (`registry_basic`,
 // `global_alloc_installed`). The registry is a process-global static; its

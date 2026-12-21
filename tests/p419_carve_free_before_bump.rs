@@ -80,10 +80,12 @@ fn run_child(mode: &str) {
     // (first-config-wins; the child process has published nothing before).
     let alloc = if on {
         Arc::new(SeferAlloc::with_sefer_config(
-            SeferConfig::new().carve_first(true),
+            SeferConfig::new(sefer_alloc::CachedPayloadDecommit::Keep).carve_first(true),
         ))
     } else {
-        Arc::new(SeferAlloc::with_sefer_config(SeferConfig::new()))
+        Arc::new(SeferAlloc::with_sefer_config(SeferConfig::new(
+            sefer_alloc::CachedPayloadDecommit::Keep,
+        )))
     };
     let (a0, i0, b0, _r0, _rb0, _c0) = SeferAlloc::dbg_carve_first_counters();
 

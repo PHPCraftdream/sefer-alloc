@@ -81,7 +81,7 @@ fn resolved_budget_fits_the_park_limit() {
     let req: usize = kani::any();
     let c: usize = kani::any();
     kani::assume(c < DEPOT_CLASSES);
-    let b = LargeCacheConfig::new()
+    let b = LargeCacheConfig::new(crate::alloc_core::CachedPayloadDecommit::Keep)
         .depot_budget_bytes(req)
         .resolved_depot_budget_bytes();
     assert_eq!(b % 256, 0);

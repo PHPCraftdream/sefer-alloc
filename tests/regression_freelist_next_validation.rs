@@ -55,7 +55,8 @@ fn corruption_child() {
     let healthy = std::env::var("R19_HEALTHY").unwrap() == "1";
     let batch = case.starts_with("drain");
     let multi_node = matches!(case.as_str(), "drain_cycle" | "drain_head_loop");
-    let mut ac = AllocCore::new().expect("primordial reservation");
+    let mut ac =
+        AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial reservation");
     let layout = Layout::from_size_align(16, 8).unwrap();
     let mut blocks = [core::ptr::null_mut(); 4];
     assert_eq!(ac.dbg_carve_batch(0, &mut blocks), 4);

@@ -33,7 +33,8 @@ fn owner_state(anchor: *mut u8) -> (usize, u32, u32) {
 
 #[test]
 fn batch_issue_leaf_boundary_spill_rolls_back_and_recovers() {
-    let mut lease = HeapRegistry::dbg_claim_lease().expect("claim lease");
+    let mut lease = HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep)
+        .expect("claim lease");
     let heap = lease.core();
 
     // The anchor promotes its own leaf (before any injection is armed).

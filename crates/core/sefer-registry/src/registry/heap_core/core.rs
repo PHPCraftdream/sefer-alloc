@@ -272,10 +272,11 @@ const _: () = assert!(size_of::<HeapCore>() <= 9472);
 
 impl HeapCore {
     /// Construct a fresh heap value bound to slot `id`. Bootstraps the
-    /// segment substrate via `AllocCore::new` (which goes through the OS
-    /// aperture — `mmap`/`VirtualAlloc` — and never `std::alloc`, upholding
-    /// M5). Returns `None` only on primordial OOM (the OS refused the
-    /// reservation).
+    /// segment substrate via `AllocCore::new_with_owner(id, choice)` (which
+    /// goes through the OS aperture — `mmap`/`VirtualAlloc` — and never
+    /// `std::alloc`, upholding M5). `choice` is the mandatory cached-payload
+    /// decommit policy passed through to the substrate. Returns `None` only
+    /// on primordial OOM (the OS refused the reservation).
     ///
     /// Construction uses the OS aperture only. Terminal route and sidecar
     /// storage are established before any allocation is issued.
@@ -285,13 +286,13 @@ impl HeapCore {
     /// heap value in the slot's `UnsafeCell`.
     #[must_use]
     #[allow(unsafe_code)] // P2.2: scoped to this method; restricted constructor's caller-lease contract below.
-    pub(crate) fn new(id: u32) -> Option<Self> {
+    pub(crate) fn new(id: u32, choice: crate::alloc_core::CachedPayloadDecommit) -> Option<Self> {
         // SAFETY: `id` names a lease-held registry slot (won exclusively via
         // the FREE→LIVE CAS in `HeapRegistry::claim_impl`) or the non-slot
         // `OWNER_ID_FALLBACK` sentinel; the core is installed in that same
         // slot/static before any allocation is issued, per
         // `AllocCore::new_with_owner`'s contract.
-        let core = unsafe { AllocCore::new_with_owner(id) }?;
+        let core = unsafe { AllocCore::new_with_owner(id, choice) }?;
         Some(Self {
             id,
             core,
@@ -312,8 +313,10 @@ impl HeapCore {
                 feature = "fastbin",
                 feature = "alloc-decommit"
             ))]
-            depot_budget: crate::alloc_core::LargeCacheConfig::DEFAULT.resolved_depot_budget_bytes()
-                as u32,
+            depot_budget: crate::alloc_core::LargeCacheConfig::new(
+                crate::alloc_core::CachedPayloadDecommit::Keep,
+            )
+            .resolved_depot_budget_bytes() as u32,
             // W3: the counter now lives in the owning HeapSlot; this handle
             // is planted by `HeapRegistry::claim_lease` (via `bind_tcache_hits`)
             // right after the slot binds. `None` until then (never observed on
@@ -330,12 +333,17 @@ impl HeapCore {
     /// exhaustive like `new`'s, so a field added to one and not the other does not compile.
     #[must_use]
     #[allow(unsafe_code)] // P2.2: scoped to this method; same caller-lease contract as `new`.
-    pub(crate) fn init_in(id: u32, dst: &mut core::mem::MaybeUninit<Self>) -> bool {
+    pub(crate) fn init_in(
+        id: u32,
+        dst: &mut core::mem::MaybeUninit<Self>,
+        choice: crate::alloc_core::CachedPayloadDecommit,
+    ) -> bool {
         // SAFETY: same owner-id protocol as [`new`](Self::new): `id` names a lease-held registry
         // slot (won exclusively via the FREE→LIVE CAS in `HeapRegistry::claim_impl`) or the
         // non-slot `OWNER_ID_FALLBACK` sentinel; the core is installed in that same slot before
-        // any allocation is issued, per `AllocCore::new_with_owner`'s contract.
-        let Some(core) = (unsafe { AllocCore::new_with_owner(id) }) else {
+        // any allocation is issued, per `AllocCore::new_with_owner`'s contract; `choice` is
+        // passed through to the substrate.
+        let Some(core) = (unsafe { AllocCore::new_with_owner(id, choice) }) else {
             return false;
         };
         dst.write(Self {
@@ -358,8 +366,10 @@ impl HeapCore {
                 feature = "fastbin",
                 feature = "alloc-decommit"
             ))]
-            depot_budget: crate::alloc_core::LargeCacheConfig::DEFAULT.resolved_depot_budget_bytes()
-                as u32,
+            depot_budget: crate::alloc_core::LargeCacheConfig::new(
+                crate::alloc_core::CachedPayloadDecommit::Keep,
+            )
+            .resolved_depot_budget_bytes() as u32,
             // W3: the counter now lives in the owning HeapSlot; this handle
             // is planted by `HeapRegistry::claim_lease` (via `bind_tcache_hits`)
             // right after the slot binds. `None` until then (never observed on

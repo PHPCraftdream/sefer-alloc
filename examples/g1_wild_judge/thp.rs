@@ -200,14 +200,14 @@ use sefer_alloc::{LargeCacheConfig, LargeThpGradient, LargeThpMode};
 /// segments / 32 x 4 MiB, both `WJ_SMALL_POOL_ADAPTIVE_OFF` pins preserved).
 #[cfg(feature = "small-pool-adaptive")]
 const BASE_CONFIG: LargeCacheConfig = match option_env!("WJ_SMALL_POOL_ADAPTIVE_OFF") {
-    Some(_) => LargeCacheConfig::DEFAULT.pool(
+    Some(_) => LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep).pool(
         sefer_alloc::SmallSegmentPoolConfig::new()
             .pool_segments(4)
             .pool_byte_cap(4 << 22)
             .adaptive_pool_segments(4)
             .adaptive_pool_byte_cap(4 << 22),
     ),
-    None => LargeCacheConfig::DEFAULT.pool(
+    None => LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep).pool(
         sefer_alloc::SmallSegmentPoolConfig::new()
             .pool_segments(4)
             .pool_byte_cap(4 << 22)
@@ -219,7 +219,8 @@ const BASE_CONFIG: LargeCacheConfig = match option_env!("WJ_SMALL_POOL_ADAPTIVE_
 /// `sefer`-arm baseline config without `small-pool-adaptive`: the plain
 /// default (mirrors `SeferAlloc::new()`).
 #[cfg(not(feature = "small-pool-adaptive"))]
-const BASE_CONFIG: LargeCacheConfig = LargeCacheConfig::new();
+const BASE_CONFIG: LargeCacheConfig =
+    LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep);
 
 /// `sefer_thp2` config: `sefer` config + Always @ 2 MiB.
 pub const THP2_CONFIG: LargeCacheConfig = BASE_CONFIG

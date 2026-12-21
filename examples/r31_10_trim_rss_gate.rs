@@ -125,7 +125,7 @@ fn run_child() {
         .parse()
         .unwrap_or_else(|e| panic!("R31_10_REPETITION parse error ({e})"));
 
-    let a = SeferAlloc::new();
+    let a = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
     let layout = Layout::from_size_align(LARGE_OBJ_BYTES, 8).unwrap();
 
     let (rss_before_kib, commit_before_kib) = snapshot_kib();

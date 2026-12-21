@@ -111,12 +111,12 @@ fn new_core_with_generous_pool() -> AllocCore {
         let pool = pool
             .adaptive_pool_segments(4095)
             .adaptive_pool_byte_cap(4095 * SegmentLayout::SEGMENT);
-        let cfg = LargeCacheConfig::new().pool(pool);
+        let cfg = LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep).pool(pool);
         AllocCore::new_with_config(cfg).expect("AllocCore::new_with_config")
     }
     #[cfg(not(feature = "alloc-decommit"))]
     {
-        AllocCore::new().expect("AllocCore::new")
+        AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("AllocCore::new")
     }
 }
 

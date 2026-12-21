@@ -168,7 +168,7 @@ fn child_rescue_progress() {
     //    with a cold `SeferAlloc` face allocation (the face's config chain
     //    settles the flag on the cold bind; read back below).
     let alloc = Arc::new(SeferAlloc::with_sefer_config(
-        SeferConfig::new().carve_first(true),
+        SeferConfig::new(sefer_alloc::CachedPayloadDecommit::Keep).carve_first(true),
     ));
     let warm_layout = Layout::from_size_align(64, 8).unwrap();
     // SAFETY: sound `GlobalAlloc` face.
@@ -182,7 +182,8 @@ fn child_rescue_progress() {
     //    the REAL `HeapCore::alloc` path on THIS owned heap (whose
     //    `large_hot_cursor` the hook steers); its slot is separate from any
     //    TLS heap.
-    let mut lease = HeapRegistry::dbg_claim_lease().expect("claim lease");
+    let mut lease = HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep)
+        .expect("claim lease");
     let heap = lease.core();
 
     // (B) Leak-oracle baseline, captured on the FRESH owned heap BEFORE any

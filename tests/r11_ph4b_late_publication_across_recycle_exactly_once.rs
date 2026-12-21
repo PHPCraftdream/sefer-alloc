@@ -38,7 +38,7 @@ use std::sync::mpsc;
 use sefer_alloc::SeferAlloc;
 
 #[global_allocator]
-static GLOBAL: SeferAlloc = SeferAlloc::new();
+static GLOBAL: SeferAlloc = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
 
 const BLOCK: usize = 2 * 1024 * 1024;
 const COUNT: usize = 32;
@@ -114,7 +114,7 @@ fn late_publication_across_recycle_is_consumed_exactly_once() {
     //    then frees the second half under its live lease and trims.
     let second_half: Vec<(usize, u64)> = blocks[HALF..].to_vec();
     std::thread::spawn(move || {
-        let allocator = SeferAlloc::new();
+        let allocator = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
         let own = unsafe { allocator.alloc(Layout::from_size_align(64, 8).expect("valid")) };
         assert!(!own.is_null(), "claimer alloc returned null");
         for (address, tag) in second_half {

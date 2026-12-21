@@ -94,7 +94,7 @@ fn assert_exact_range_nh(core: &AllocCore, ptr: *mut u8, expected_nh: bool) {
 
 #[test]
 fn refused_nohugepage_is_best_effort_and_does_not_change_accounting() {
-    let config = LargeCacheConfig::new()
+    let config = LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep)
         .huge_page_mode(LargeThpMode::Always)
         .huge_page_block_min_bytes(8 * MIB);
     let mut core = AllocCore::new_with_config(config).expect("primordial bootstrap");

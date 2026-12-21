@@ -148,18 +148,19 @@ fn invalid_policy_codes_are_rejected() {
 
 #[test]
 fn extent_origin_setters_resolve_into_tuple() {
-    let resolved = LargeCacheConfig::new()
+    let resolved = LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep)
         .huge_page_extent(ThpExtent::UsablePrefix)
         .huge_page_origins(ThpOrigins::AllocOnly)
         .resolved_thp_tuple();
     assert_eq!(resolved.extent, ThpExtent::UsablePrefix);
     assert_eq!(resolved.origins, ThpOrigins::AllocOnly);
     // Unset knobs fall back to the tuple defaults.
-    let resolved = LargeCacheConfig::DEFAULT.resolved_thp_tuple();
+    let resolved =
+        LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep).resolved_thp_tuple();
     assert_eq!(resolved.extent, ThpExtent::PayloadPrefix);
     assert_eq!(resolved.origins, ThpOrigins::Both);
     // Setter resolution round-trips through the codec.
-    let w = LargeCacheConfig::new()
+    let w = LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep)
         .huge_page_origins(ThpOrigins::ReallocMoveOnly)
         .resolved_thp_tuple()
         .pack();
@@ -174,20 +175,30 @@ fn extent_origin_setters_resolve_into_tuple() {
 
 #[test]
 fn new_knobs_count_as_explicit_thp_knob() {
-    assert!(!LargeCacheConfig::DEFAULT.has_explicit_thp_knob());
-    assert!(LargeCacheConfig::new()
-        .huge_page_extent(ThpExtent::UsablePrefix)
-        .has_explicit_thp_knob());
-    assert!(LargeCacheConfig::new()
-        .huge_page_origins(ThpOrigins::AllocOnly)
-        .has_explicit_thp_knob());
+    assert!(
+        !LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep).has_explicit_thp_knob()
+    );
+    assert!(
+        LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep)
+            .huge_page_extent(ThpExtent::UsablePrefix)
+            .has_explicit_thp_knob()
+    );
+    assert!(
+        LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep)
+            .huge_page_origins(ThpOrigins::AllocOnly)
+            .has_explicit_thp_knob()
+    );
     // Task #364: the opt-in realloc-move minimum counts too, `Some(0)`
     // included (a valid zero minimum, distinct from unset).
-    assert!(LargeCacheConfig::new()
-        .huge_page_realloc_min_bytes(0)
-        .has_explicit_thp_knob());
+    assert!(
+        LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep)
+            .huge_page_realloc_min_bytes(0)
+            .has_explicit_thp_knob()
+    );
     // Sanity: the pre-existing knobs still count.
-    assert!(LargeCacheConfig::new()
-        .huge_page_mode(LargeThpMode::Off)
-        .has_explicit_thp_knob());
+    assert!(
+        LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep)
+            .huge_page_mode(LargeThpMode::Off)
+            .has_explicit_thp_knob()
+    );
 }

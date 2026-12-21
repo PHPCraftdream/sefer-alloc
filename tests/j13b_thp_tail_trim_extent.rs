@@ -22,7 +22,7 @@ const GRANULE: usize = 2 * MIB;
 
 #[test]
 fn advice_ends_at_the_two_mib_floor_of_the_block_end() {
-    let cfg = LargeCacheConfig::new()
+    let cfg = LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep)
         .huge_page_mode(LargeThpMode::Always)
         .huge_page_block_min_bytes(0)
         .huge_page_budget_bytes(0);

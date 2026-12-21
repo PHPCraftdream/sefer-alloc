@@ -42,7 +42,7 @@ mod implementation {
         let seed: u64 = args[5].parse().expect("seed must be integer");
         assert!(matches!(arm.as_str(), "treatment" | "control"));
 
-        let allocator = SeferAlloc::new();
+        let allocator = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
         let layout = Layout::from_size_align(LARGE_BYTES, 8).unwrap();
         let mut checksum = seed;
 

@@ -85,7 +85,7 @@ fn assert_exact_large_range_nh(core: &AllocCore, ptr: *mut u8, expected_nh: bool
 
 #[test]
 fn explicit_off_with_budget_never_advises_or_charges() {
-    let cfg = LargeCacheConfig::new()
+    let cfg = LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep)
         .huge_page_mode(LargeThpMode::Off)
         .huge_page_block_min_bytes(0)
         .huge_page_budget_bytes(8 * MIB);

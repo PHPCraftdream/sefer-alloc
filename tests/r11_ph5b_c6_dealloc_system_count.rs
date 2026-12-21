@@ -65,7 +65,7 @@ fn wait_for(flag: &AtomicBool, what: &str) {
 
 #[test]
 fn deallocations_do_not_call_system_alloc_or_realloc() {
-    static ALLOCATOR: SeferAlloc = SeferAlloc::new();
+    static ALLOCATOR: SeferAlloc = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
     let allocator = &ALLOCATOR;
 
     // Warm both heap-local paths and the route descriptor before measuring.
@@ -89,7 +89,7 @@ fn deallocations_do_not_call_system_alloc_or_realloc() {
     REMOTE.store(remote, Ordering::Relaxed);
 
     // Worker is created, heap-bound, and parked before the measured window.
-    let worker_allocator = SeferAlloc::new();
+    let worker_allocator = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
     let worker = thread::spawn(move || {
         // Materialize this thread's heap/TLS state and free path before timing.
         let warm = unsafe { worker_allocator.alloc(SMALL) };

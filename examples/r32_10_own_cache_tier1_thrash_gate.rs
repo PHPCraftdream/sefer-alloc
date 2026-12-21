@@ -165,7 +165,8 @@ fn run_child(k: usize) {
     let _ = bootstrap::ensure();
     let conflicts_before = config_conflicts_total();
 
-    let mut lease = HeapRegistry::dbg_claim_lease().expect("HeapRegistry::claim returned null");
+    let mut lease = HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep)
+        .expect("HeapRegistry::claim returned null");
     let heap: &mut HeapCore = lease.core();
 
     let layout = large_layout();

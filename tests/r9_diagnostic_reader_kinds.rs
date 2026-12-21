@@ -9,7 +9,8 @@ use sefer_alloc::{AllocCore, SegmentLayout};
 const FREE_LIST_NULL: u32 = u32::MAX;
 
 fn live_large() -> (AllocCore, *mut u8, Layout) {
-    let mut core = AllocCore::new().expect("primordial segment reservation");
+    let mut core = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep)
+        .expect("primordial segment reservation");
     let layout = Layout::from_size_align(2 * 1024 * 1024, 16).unwrap();
     let ptr = core.alloc(layout);
     assert!(!ptr.is_null());
@@ -53,7 +54,8 @@ fn large_has_no_small_free_bit() {
 
 #[test]
 fn small_still_exposes_real_head_and_free_bit() {
-    let mut core = AllocCore::new().expect("primordial segment reservation");
+    let mut core = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep)
+        .expect("primordial segment reservation");
     let layout = Layout::from_size_align(64, 8).unwrap();
     let anchor = core.alloc(layout);
     let freed = core.alloc(layout);

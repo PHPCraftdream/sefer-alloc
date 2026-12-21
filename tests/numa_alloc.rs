@@ -101,7 +101,8 @@ fn same_thread_segments_same_node() {
         return;
     }
 
-    let mut core = AllocCore::new().expect("AllocCore::new failed");
+    let mut core =
+        AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("AllocCore::new failed");
 
     let layout = Layout::from_size_align(64, 8).unwrap();
 
@@ -186,7 +187,8 @@ fn find_segment_prefers_local_node() {
     for _tid in 0..N_THREADS {
         let tx = tx.clone();
         handles.push(thread::spawn(move || {
-            let mut core = AllocCore::new().expect("AllocCore::new in thread failed");
+            let mut core = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep)
+                .expect("AllocCore::new in thread failed");
 
             // Snapshot the NUMA node BEFORE allocating.
             let observed_node = numa::current_node();

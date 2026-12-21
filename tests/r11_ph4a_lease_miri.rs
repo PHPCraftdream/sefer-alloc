@@ -24,7 +24,8 @@ fn lease_claim_drop_reclaim_across_threads_under_miri() {
     let reg = bootstrap::ensure();
     // Pre-claim the slot on THIS thread so thread A's claim/drop covers a
     // reuse path (initialised publish already happened once).
-    let warm = HeapRegistry::dbg_claim_lease().expect("warm claim");
+    let warm = HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep)
+        .expect("warm claim");
     let index = warm.slot_index() as usize;
     let warm_gen = warm.generation();
     drop(warm);
@@ -33,7 +34,8 @@ fn lease_claim_drop_reclaim_across_threads_under_miri() {
     // Thread A: claim the lease on a DIFFERENT thread and drop it. The Drop's
     // Release CAS publishes; the join provides the cross-thread happens-before.
     let handle = thread::spawn(move || {
-        let lease = HeapRegistry::dbg_claim_lease().expect("thread A claim");
+        let lease = HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep)
+            .expect("thread A claim");
         assert_eq!(lease.slot_index() as usize, index);
         lease.generation()
     });
@@ -42,7 +44,8 @@ fn lease_claim_drop_reclaim_across_threads_under_miri() {
     assert_eq!(reg.dbg_slot_state(index), SlotState::Free as u8);
 
     // Main thread re-claim: the Acquire claim CAS must observe A's Release.
-    let again = HeapRegistry::dbg_claim_lease().expect("re-claim after join");
+    let again = HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep)
+        .expect("re-claim after join");
     assert_eq!(again.slot_index() as usize, index);
     assert!(again.generation() > a_gen);
     drop(again);

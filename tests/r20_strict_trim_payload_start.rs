@@ -17,7 +17,7 @@ fn strict_trim_reclaims_and_visits_exact_payload_word_sum() {
     let (trim_tx, trim_rx) = mpsc::channel::<(u64, u64, u64, u64)>();
     let (release_tx, release_rx) = mpsc::channel::<()>();
     let owner = thread::spawn(move || {
-        let allocator = SeferAlloc::new();
+        let allocator = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
         let mut addresses = Vec::with_capacity(20);
         for _ in 0..20 {
             // SAFETY: valid non-zero layout; live blocks remain owned until handoff.
@@ -37,7 +37,7 @@ fn strict_trim_reclaims_and_visits_exact_payload_word_sum() {
     });
     let addresses = addresses_rx.recv().unwrap();
     let producer = thread::spawn(move || {
-        let allocator = SeferAlloc::new();
+        let allocator = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
         for address in addresses {
             let ptr = core::ptr::with_exposed_provenance_mut::<u8>(address);
             // SAFETY: address denotes a live handed-off allocation of this layout.

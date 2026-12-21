@@ -57,7 +57,7 @@ use std::alloc::Layout;
 use std::time::Instant;
 
 #[global_allocator]
-static GLOBAL: SeferAlloc = SeferAlloc::new();
+static GLOBAL: SeferAlloc = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
 
 const KIB: usize = 1024;
 const ALIGN: usize = 8;

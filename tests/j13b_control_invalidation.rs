@@ -21,7 +21,8 @@ const GROUP_8_TO_32_MIB: usize = 2;
 
 #[test]
 fn realloc_and_core_teardown_do_not_observe_stale_live_controls() {
-    let config = LargeCacheConfig::new().huge_page_mode(LargeThpMode::Auto);
+    let config = LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep)
+        .huge_page_mode(LargeThpMode::Auto);
     let mut core = AllocCore::new_with_config(config).expect("primordial bootstrap");
     // Release freed mappings rather than letting a cache hit disguise a fresh life.
     core.dbg_set_large_cache_budget(Some(0));

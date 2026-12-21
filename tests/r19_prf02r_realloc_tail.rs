@@ -31,7 +31,8 @@ fn realloc_tail_and_inplace_activation() {
     assert!(arm == "A" || arm == "B");
     let tail = if arm == "A" { 1 } else { 0 };
     let _ = bootstrap::ensure();
-    let mut lease = HeapRegistry::dbg_claim_lease().expect("claim heap");
+    let mut lease = HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep)
+        .expect("claim heap");
     let heap = lease.core();
     let small = Layout::from_size_align(16, 8).unwrap();
     let mut blocks = [core::ptr::null_mut(); 64];

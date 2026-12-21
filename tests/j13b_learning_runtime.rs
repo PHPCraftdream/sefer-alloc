@@ -110,7 +110,7 @@ fn clean_controls_drive_custom_gradient_through_zero_and_recovery_without_cross_
         2,
         LargeThpCurve::Strict,
     );
-    let config = LargeCacheConfig::new()
+    let config = LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep)
         .huge_page_mode(LargeThpMode::Auto)
         .huge_page_block_min_bytes(0)
         .huge_page_gradient(gradient);

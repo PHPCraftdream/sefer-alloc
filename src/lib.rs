@@ -52,10 +52,10 @@
 //! runnable form in `tests/sefer_alloc_examples.rs`):
 //!
 //! ```text
-//! use sefer_alloc::SeferAlloc;
+//! use sefer_alloc::{CachedPayloadDecommit, SeferAlloc};
 //!
 //! #[global_allocator]
-//! static GLOBAL: SeferAlloc = SeferAlloc::new();
+//! static GLOBAL: SeferAlloc = SeferAlloc::new(CachedPayloadDecommit::Keep);
 //!
 //! let stats = GLOBAL.stats();
 //! let segments_live = stats
@@ -377,6 +377,8 @@ pub use concurrent::{
 #[cfg(feature = "pinning")]
 pub use concurrent::PinnedRunner;
 
+#[cfg(feature = "alloc-core")]
+pub use alloc_core::CachedPayloadDecommit;
 #[cfg(all(feature = "alloc-core", feature = "alloc-decommit"))]
 pub use alloc_core::LargeCacheConfig;
 #[cfg(all(feature = "alloc-core", feature = "alloc-decommit"))]

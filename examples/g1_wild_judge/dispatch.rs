@@ -51,7 +51,7 @@ pub(super) static SEFER_POOL: sefer_alloc::SeferAlloc = sefer_alloc::SeferAlloc:
     // Fixed-ceiling diagnostic arm: explicit adaptive values equal to the resolved baseline cap
     // (POOL_N segments / POOL_N x 4 MiB bytes) keep the adaptive default ceiling of 64 from
     // re-capping the 1024-segment baseline pool now that `production` enables `small-pool-adaptive`.
-    sefer_alloc::LargeCacheConfig::DEFAULT
+    sefer_alloc::LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep)
         .pool({
             let pool = sefer_alloc::SmallSegmentPoolConfig::new()
                 .pool_segments(POOL_N)

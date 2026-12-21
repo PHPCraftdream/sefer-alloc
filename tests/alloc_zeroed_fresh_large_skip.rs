@@ -107,7 +107,7 @@ fn assert_all_dirty(ptr: *mut u8, len: usize, pat: u8, ctx: &str) {
 #[test]
 fn fresh_large_alloc_zeroed_is_all_zero() {
     let _guard = serial();
-    let mut ac = AllocCore::new().expect("primordial");
+    let mut ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial");
     // Unbounded cache budget: isolate the freshness logic from byte-budget
     // eviction (mirrors `regression_large_cache_span_usable_stable.rs`).
     ac.dbg_set_large_cache_budget(None);
@@ -169,7 +169,7 @@ fn fresh_large_alloc_zeroed_is_all_zero() {
 #[test]
 fn cache_hit_large_alloc_zeroed_still_zeroes() {
     let _guard = serial();
-    let mut ac = AllocCore::new().expect("primordial");
+    let mut ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial");
     ac.dbg_set_large_cache_budget(None);
 
     let la = Layout::from_size_align(LARGE, 8).unwrap();
@@ -257,7 +257,7 @@ fn cache_hit_large_alloc_zeroed_still_zeroes() {
 #[test]
 fn interleaved_alloc_zeroed_always_zero() {
     let _guard = serial();
-    let mut ac = AllocCore::new().expect("primordial");
+    let mut ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial");
     ac.dbg_set_large_cache_budget(None);
 
     let la = Layout::from_size_align(LARGE, 8).unwrap();
@@ -330,7 +330,8 @@ fn fresh_large_alloc_zeroed_via_heapcore() {
     let _guard = serial();
 
     let _ = bootstrap::ensure();
-    let mut lease = HeapRegistry::dbg_claim_lease().expect("HeapRegistry::claim returned null");
+    let mut lease = HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep)
+        .expect("HeapRegistry::claim returned null");
     let heap = lease.core();
 
     let la = Layout::from_size_align(LARGE, 8).unwrap();

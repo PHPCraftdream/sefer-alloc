@@ -121,7 +121,7 @@ fn drained_blocks_are_allocated_and_double_free_noop_256b() {
 }
 
 fn drained_blocks_m2_inner(size: usize, align: usize) {
-    let mut core = AllocCore::new().unwrap();
+    let mut core = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).unwrap();
     let c = class_for(&core, size, align);
     let layout = Layout::from_size_align(size, align).unwrap();
 
@@ -194,7 +194,7 @@ fn drained_blocks_m2_inner(size: usize, align: usize) {
 fn partial_and_bounded_drain_set_head_correct() {
     let size = 32usize;
     let align = 8usize;
-    let mut core = AllocCore::new().unwrap();
+    let mut core = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).unwrap();
     let c = class_for(&core, size, align);
 
     // --- Partial: m < want. Freelist of m; drain want > m → yields m, head NULL.
@@ -299,7 +299,7 @@ fn d1_batch_drain_exact_cold_free_recycle() {
     // path this test covers. Pool behaviour is covered by
     // `tests/small_segment_pool.rs`.
     let mut core = AllocCore::new_with_config(
-        sefer_alloc::LargeCacheConfig::new()
+        sefer_alloc::LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep)
             .pool(sefer_alloc::SmallSegmentPoolConfig::new().pool_segments(0)),
     )
     .unwrap();

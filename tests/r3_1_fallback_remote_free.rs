@@ -32,7 +32,8 @@ fn fallback_owner_consumes_all_remote_terminal_publications() {
             // SAFETY: each current fallback allocation was uniquely transferred
             // to this thread and is freed once with its exact original Layout.
             unsafe {
-                SeferAlloc::new().dealloc(std::ptr::with_exposed_provenance_mut(address), layout);
+                SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep)
+                    .dealloc(std::ptr::with_exposed_provenance_mut(address), layout);
             }
         }
     })

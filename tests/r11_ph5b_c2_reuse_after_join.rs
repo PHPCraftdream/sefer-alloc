@@ -12,7 +12,7 @@ use std::thread;
 
 use sefer_alloc::SeferAlloc;
 
-static ALLOC: SeferAlloc = SeferAlloc::new();
+static ALLOC: SeferAlloc = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
 
 const SMALL: Layout = match Layout::from_size_align(512, 8) {
     Ok(layout) => layout,

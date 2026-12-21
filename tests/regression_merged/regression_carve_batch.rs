@@ -31,7 +31,7 @@ fn class_for(core: &AllocCore, size: usize, align: usize) -> usize {
 /// A batch carved from a fresh core yields N DISTINCT, `block_size`-strided
 /// pointers, all inside the segment, each page-map-classified to `class_idx`.
 fn carve_batch_wellformed_inner(size: usize, align: usize, n: usize) {
-    let mut core = AllocCore::new().unwrap();
+    let mut core = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).unwrap();
     let c = class_for(&core, size, align);
     let block_size = AllocCore::dbg_block_size(c);
 
@@ -138,7 +138,7 @@ fn carve_batch_wellformed_medium_n8() {
 /// A short `out` slice fills exactly `out.len()`; an empty slice fills nothing.
 #[test]
 fn carve_batch_len_bound() {
-    let mut core = AllocCore::new().unwrap();
+    let mut core = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).unwrap();
     let c = class_for(&core, 16, 8);
     let mut empty: [*mut u8; 0] = [];
     assert_eq!(core.dbg_carve_batch(c, &mut empty), 0);
@@ -152,7 +152,7 @@ fn carve_batch_len_bound() {
 /// round-trip — proving the drain-before-carve ordering survived the E1 rewrite.
 #[test]
 fn mixed_drain_then_carve_refill_roundtrips() {
-    let mut core = AllocCore::new().unwrap();
+    let mut core = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).unwrap();
     let c = class_for(&core, 16, 8);
     let layout = Layout::from_size_align(16, 8).unwrap();
 

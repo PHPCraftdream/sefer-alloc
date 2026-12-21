@@ -221,7 +221,7 @@ fn alloc_grow_and_verify_canary(a: &SeferAlloc) -> (*mut u8, Layout, AllocStats,
 #[test]
 fn canary_survives_promotion_and_free_no_double_release() {
     let _guard = serial();
-    let a = SeferAlloc::new();
+    let a = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
     let (grown, grown_layout, stats_before, stats_after_promote) = alloc_grow_and_verify_canary(&a);
 
     // SAFETY: grown live, grown_layout matches, freed exactly once.
@@ -333,7 +333,7 @@ fn canary_survives_promotion_and_free_no_double_release() {
 ))]
 fn canary_survives_promotion_and_free_leaves_no_leak_per_base() {
     let _guard = serial();
-    let a = SeferAlloc::new();
+    let a = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
     let (grown, grown_layout, _stats_before, _stats_after_promote) =
         alloc_grow_and_verify_canary(&a);
 
@@ -506,7 +506,7 @@ fn canary_survives_promotion_and_free_leaves_no_leak_per_base() {
 #[test]
 fn repeated_promote_and_free_does_not_leak_unboundedly() {
     let _guard = serial();
-    let a = SeferAlloc::new();
+    let a = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
     let stats_before = a.stats();
 
     for round in 0..20 {

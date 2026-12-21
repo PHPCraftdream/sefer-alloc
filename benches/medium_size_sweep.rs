@@ -142,18 +142,17 @@ use std::alloc::Layout;
 use std::time::{Duration, Instant};
 
 use sefer_alloc::AllocCore;
+use sefer_alloc::CachedPayloadDecommit;
 
 // ===========================================================================
 // §0 — process-wide memory probes (mirrors examples/first_alloc_process.rs)
 // ===========================================================================
-
 /// The 4 MiB segment size this crate reserves per Large allocation (and per
 /// small-class segment). Sourced from the SAME public constant the small
 /// classifier is built against (`SegmentLayout::SEGMENT`), so this harness
 /// cannot silently drift from the real geometry if the segment size is ever
 /// retuned.
 const SEGMENT: usize = sefer_alloc::SegmentLayout::SEGMENT;
-
 /// `SMALL_MAX` control point — the largest small size class. Confirmed
 /// 258,752 B via a binary-search probe over `AllocCore::dbg_layout_class_for`
 /// at harness-authoring time (see module doc). NOT re-derived at runtime from
@@ -163,7 +162,6 @@ const SEGMENT: usize = sefer_alloc::SegmentLayout::SEGMENT;
 /// of the size-class table fails loudly here instead of silently measuring
 /// the wrong geometry.
 const SMALL_MAX_CONTROL: usize = 258_752;
-
 /// `SMALL_MAX + 1 byte` rounded up to the literal 256 KiB control point the
 /// task mandates (262,144 = 256 x 1024 exactly). This is 3,392 B past
 /// `SMALL_MAX_CONTROL` — deliberately NOT `SMALL_MAX_CONTROL + 1` (that would
@@ -195,7 +193,6 @@ extern "system" {
         cb: u32,
     ) -> i32;
 }
-
 /// Resident-set-size snapshot, in KiB. Windows: `WorkingSetSize` via
 /// `K32GetProcessMemoryInfo` (identical calling convention to
 /// `examples/first_alloc_process.rs::rss_kib`). Linux: `/proc/self/statm`
@@ -218,7 +215,6 @@ fn rss_kib() -> u64 {
         }
     }
 }
-
 /// Commit-charge snapshot, in KiB. Windows: `PagefileUsage` from the same
 /// `GetProcessMemoryInfo` call (R6-OPT-A1's addition, mirrored here
 /// verbatim). Linux: `/proc/self/statm` field 0 (total virtual size) x 4 KiB
@@ -304,7 +300,6 @@ impl Xorshift64 {
 // ===========================================================================
 // §2 — percentile helpers
 // ===========================================================================
-
 /// Compute (p50, p99, mean) in nanoseconds from a slice of per-op durations.
 /// Empty input reports all-zero (never panics).
 fn percentiles(samples: &mut [Duration]) -> (f64, f64, f64) {
@@ -324,7 +319,6 @@ fn percentiles(samples: &mut [Duration]) -> (f64, f64, f64) {
 // ===========================================================================
 // §3 — same-thread measurement cell (drives AllocCore directly)
 // ===========================================================================
-
 /// Result of one (size, cardinality, access-pattern) measurement cell.
 #[derive(Clone, Copy)]
 struct CellResult {
@@ -486,7 +480,7 @@ enum FreeOrder {
 #[cfg(all(feature = "alloc-global", feature = "alloc-xthread"))]
 mod xthread {
     use super::{percentiles, CellResult, FreeOrder, Xorshift64, SEGMENT};
-    use sefer_alloc::{AllocCore, SeferAlloc};
+    use sefer_alloc::{AllocCore, CachedPayloadDecommit, SeferAlloc};
     use std::alloc::{GlobalAlloc, Layout};
     use std::sync::{Arc, Barrier};
     use std::thread;
@@ -524,7 +518,7 @@ mod xthread {
 
         let producer_barrier = Arc::clone(&start_barrier);
         let producer = thread::spawn(move || {
-            let a = SeferAlloc::new();
+            let a = SeferAlloc::new(CachedPayloadDecommit::Keep);
             producer_barrier.wait();
             let mut ptrs = Vec::with_capacity(n);
             let mut alloc_times = Vec::with_capacity(n);
@@ -577,7 +571,7 @@ mod xthread {
         }
 
         let consumer = thread::spawn(move || {
-            let a = SeferAlloc::new();
+            let a = SeferAlloc::new(CachedPayloadDecommit::Keep);
             let mut free_times = Vec::with_capacity(n_live);
             for &idx in &free_indices {
                 let p = ptrs[idx].0;
@@ -758,7 +752,7 @@ fn verify_repeated_measurement_consistency() {
 
     let mut p50s: Vec<f64> = Vec::with_capacity(REPEATS);
     for i in 0..REPEATS {
-        let mut core = AllocCore::new().expect("AllocCore::new failed");
+        let mut core = AllocCore::new(CachedPayloadDecommit::Keep).expect("AllocCore::new failed");
         let result = run_same_thread_cell(&mut core, CELL_SIZE, CELL_N, FreeOrder::Fifo);
         eprintln!(
             "  repeat[{i}]: alloc_p50={:.1}ns free_p50={:.1}ns segs(+{}/-{}) table={}",
@@ -773,7 +767,8 @@ fn verify_repeated_measurement_consistency() {
         if i + 1 < REPEATS {
             // Interleave an unrelated cell (different size, different
             // cardinality, fresh AllocCore) between repeats.
-            let mut unrelated = AllocCore::new().expect("AllocCore::new failed");
+            let mut unrelated =
+                AllocCore::new(CachedPayloadDecommit::Keep).expect("AllocCore::new failed");
             let _ = run_same_thread_cell(&mut unrelated, 512 * 1024, 8, FreeOrder::Random(0xABCD));
         }
     }
@@ -812,7 +807,8 @@ fn run_cold_sweep(sizes: &[usize], cardinalities: &[usize]) {
     eprintln!("\n=== cold (same-thread, FIFO free order) ===");
     for &size in sizes {
         for &n in cardinalities {
-            let mut core = AllocCore::new().expect("AllocCore::new failed");
+            let mut core =
+                AllocCore::new(CachedPayloadDecommit::Keep).expect("AllocCore::new failed");
             let label = format!("cold size={size}B n={n}");
             let result = run_same_thread_cell(&mut core, size, n, FreeOrder::Fifo);
             result.report(&label);
@@ -838,7 +834,8 @@ fn run_repeated_reuse_sweep(sizes: &[usize], cardinalities: &[usize]) {
     );
     for &size in sizes {
         for &n in cardinalities {
-            let mut core = AllocCore::new().expect("AllocCore::new failed");
+            let mut core =
+                AllocCore::new(CachedPayloadDecommit::Keep).expect("AllocCore::new failed");
             for round in 0..REUSE_ROUNDS {
                 let label = format!("reuse size={size}B n={n} round={round}");
                 let result = run_same_thread_cell(&mut core, size, n, FreeOrder::Lifo);
@@ -852,7 +849,8 @@ fn run_random_lifetime_sweep(sizes: &[usize], cardinalities: &[usize]) {
     eprintln!("\n=== random-lifetime (same-thread, shuffled free order) ===");
     for &size in sizes {
         for &n in cardinalities {
-            let mut core = AllocCore::new().expect("AllocCore::new failed");
+            let mut core =
+                AllocCore::new(CachedPayloadDecommit::Keep).expect("AllocCore::new failed");
             let label = format!("random size={size}B n={n}");
             let result = run_same_thread_cell(&mut core, size, n, FreeOrder::Random(0x9E37_79B9));
             result.report(&label);
@@ -891,9 +889,11 @@ fn report_cliff_discontinuity(full_cardinality: bool) {
         &[1, 8, 64]
     };
     for &n in cardinalities {
-        let mut core_pre = AllocCore::new().expect("AllocCore::new failed");
+        let mut core_pre =
+            AllocCore::new(CachedPayloadDecommit::Keep).expect("AllocCore::new failed");
         let pre = run_same_thread_cell(&mut core_pre, SMALL_MAX_CONTROL, n, FreeOrder::Fifo);
-        let mut core_post = AllocCore::new().expect("AllocCore::new failed");
+        let mut core_post =
+            AllocCore::new(CachedPayloadDecommit::Keep).expect("AllocCore::new failed");
         let post = run_same_thread_cell(&mut core_post, POST_CLIFF_CONTROL, n, FreeOrder::Fifo);
 
         let pre_oom = pre.oom_at.map_or(String::new(), |k| format!("  [OOM@{k}]"));
@@ -947,7 +947,7 @@ fn main() {
     eprintln!("process baseline: rss={rss0}KiB commit={commit0}KiB");
 
     {
-        let probe = AllocCore::new().expect("AllocCore::new failed");
+        let probe = AllocCore::new(CachedPayloadDecommit::Keep).expect("AllocCore::new failed");
         assert_small_max_control_points(&probe);
     }
 

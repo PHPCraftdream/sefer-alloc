@@ -94,7 +94,7 @@ fn large_interior_free_and_realloc_preserve_source() {
     // M2 witness: exactly one interior free followed immediately by valid free.
     // Geometry/count alone cannot expose a consumed LIVE credit.
     {
-        let mut core = AllocCore::new().unwrap();
+        let mut core = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).unwrap();
         let old = layout(4 * 1024 * 1024, 16);
         let ptr = core.alloc(old);
         assert!(!ptr.is_null());
@@ -112,7 +112,7 @@ fn large_interior_free_and_realloc_preserve_source() {
         assert!(core.large_geometry_for_test(ptr).is_none());
     }
     for align in [16, SegmentLayout::SEGMENT] {
-        let mut core = AllocCore::new().unwrap();
+        let mut core = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).unwrap();
         let old = layout(4 * 1024 * 1024, align);
         let ptr = core.alloc(old);
         assert!(!ptr.is_null());
@@ -204,7 +204,8 @@ fn heap_cases() {
     use sefer_alloc::registry::{bootstrap, segment_route::RouteDirectory, HeapRegistry};
 
     let _ = bootstrap::ensure();
-    let mut lease = HeapRegistry::dbg_claim_lease().expect("exclusive heap lease");
+    let mut lease = HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep)
+        .expect("exclusive heap lease");
     let heap = lease.core();
     for align in [16, SegmentLayout::SEGMENT] {
         let old = layout(4 * 1024 * 1024, align);

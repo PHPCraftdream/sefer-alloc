@@ -31,7 +31,7 @@ fn new_thp_fields_first_config_wins_and_conflicts_count() {
     // Winner: explicit NEW knobs only (extent + origins); every other knob
     // unset, so it exercises publication by the new fields alone.
     let winner_cfg = || {
-        LargeCacheConfig::new()
+        LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep)
             .huge_page_extent(ThpExtent::UsablePrefix)
             .huge_page_origins(ThpOrigins::AllocOnly)
     };
@@ -52,7 +52,10 @@ fn new_thp_fields_first_config_wins_and_conflicts_count() {
 
     // Extent-only deviation: the published extent (UsablePrefix) wins and the
     // challenger counts exactly one conflict.
-    materialise(LargeCacheConfig::new().huge_page_extent(ThpExtent::PayloadPrefix));
+    materialise(
+        LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep)
+            .huge_page_extent(ThpExtent::PayloadPrefix),
+    );
     assert_eq!(
         AllocCore::dbg_thp_tuple(),
         winner,
@@ -62,7 +65,10 @@ fn new_thp_fields_first_config_wins_and_conflicts_count() {
 
     // Origins-only deviation: the published origins (AllocOnly) win and the
     // challenger counts exactly one conflict.
-    materialise(LargeCacheConfig::new().huge_page_origins(ThpOrigins::Both));
+    materialise(
+        LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep)
+            .huge_page_origins(ThpOrigins::Both),
+    );
     assert_eq!(
         AllocCore::dbg_thp_tuple(),
         winner,

@@ -74,8 +74,8 @@ impl P610 {
         not(feature = "numa-aware"),
         feature = "small-pool-adaptive"
     ))]
-    const LEAN_POOL_CONFIG: sefer_alloc::LargeCacheConfig = sefer_alloc::LargeCacheConfig::DEFAULT
-        .pool(
+    const LEAN_POOL_CONFIG: sefer_alloc::LargeCacheConfig =
+        sefer_alloc::LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep).pool(
             sefer_alloc::SmallSegmentPoolConfig::new()
                 .pool_segments(4)
                 .pool_byte_cap(4 << 22)
@@ -92,8 +92,8 @@ impl P610 {
         not(feature = "numa-aware"),
         not(feature = "small-pool-adaptive")
     ))]
-    const LEAN_POOL_CONFIG: sefer_alloc::LargeCacheConfig = sefer_alloc::LargeCacheConfig::DEFAULT
-        .pool(
+    const LEAN_POOL_CONFIG: sefer_alloc::LargeCacheConfig =
+        sefer_alloc::LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep).pool(
             sefer_alloc::SmallSegmentPoolConfig::new()
                 .pool_segments(4)
                 .pool_byte_cap(4 << 22),
@@ -112,20 +112,22 @@ impl P610 {
     ))]
     const LEAN_LARGE_CONFIG: sefer_alloc::LargeCacheConfig =
         match option_env!("WJ_SMALL_POOL_ADAPTIVE_OFF") {
-            Some(_) => sefer_alloc::LargeCacheConfig::DEFAULT.pool(
-                sefer_alloc::SmallSegmentPoolConfig::new()
-                    .pool_segments(4)
-                    .pool_byte_cap(4 << 22)
-                    .adaptive_pool_segments(4)
-                    .adaptive_pool_byte_cap(4 << 22),
-            ),
-            None => sefer_alloc::LargeCacheConfig::DEFAULT.pool(
-                sefer_alloc::SmallSegmentPoolConfig::new()
-                    .pool_segments(4)
-                    .pool_byte_cap(4 << 22)
-                    .adaptive_pool_segments(32)
-                    .adaptive_pool_byte_cap(32 << 22),
-            ),
+            Some(_) => sefer_alloc::LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep)
+                .pool(
+                    sefer_alloc::SmallSegmentPoolConfig::new()
+                        .pool_segments(4)
+                        .pool_byte_cap(4 << 22)
+                        .adaptive_pool_segments(4)
+                        .adaptive_pool_byte_cap(4 << 22),
+                ),
+            None => sefer_alloc::LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep)
+                .pool(
+                    sefer_alloc::SmallSegmentPoolConfig::new()
+                        .pool_segments(4)
+                        .pool_byte_cap(4 << 22)
+                        .adaptive_pool_segments(32)
+                        .adaptive_pool_byte_cap(32 << 22),
+                ),
         }
         .budget_bytes(64 << 20)
         .headroom_bytes(64 << 20);
@@ -136,9 +138,10 @@ impl P610 {
         not(feature = "numa-aware"),
         not(feature = "small-pool-adaptive")
     ))]
-    const LEAN_LARGE_CONFIG: sefer_alloc::LargeCacheConfig = sefer_alloc::LargeCacheConfig::new()
-        .budget_bytes(64 << 20)
-        .headroom_bytes(64 << 20);
+    const LEAN_LARGE_CONFIG: sefer_alloc::LargeCacheConfig =
+        sefer_alloc::LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep)
+            .budget_bytes(64 << 20)
+            .headroom_bytes(64 << 20);
 
     /// The EXACT config a lean arm requests, for the requested/readback JSON
     /// (never a hardcoded duplicate).

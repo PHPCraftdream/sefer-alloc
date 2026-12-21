@@ -82,18 +82,14 @@ use std::hint::black_box;
 use std::time::Duration;
 
 use criterion::{criterion_group, criterion_main, BatchSize, Criterion};
-use sefer_alloc::{AllocCore, SeferAlloc};
-
+use sefer_alloc::{AllocCore, CachedPayloadDecommit, SeferAlloc};
 /// Representative small-to-medium sizes for the churn bench.
 const SIZES: &[usize] = &[16, 64, 256, 1024];
-
 /// Number of alloc/dealloc pairs per iteration.
 const OPS: usize = 1024;
-
 /// Working-set size for the churn bench: how many live blocks are maintained.
 /// 256 is small enough to fit in a future tcache, large enough to be meaningful.
 const CHURN_WORKING_SET: usize = 256;
-
 /// Deterministic, dependency-free PRNG (xorshift64*). Fixed seed for
 /// reproducible benchmark runs. No external `rand` crate needed.
 struct XorShift64(u64);
@@ -396,7 +392,7 @@ fn bench_global_alloc(c: &mut Criterion) {
     group.warm_up_time(Duration::from_millis(150));
     group.measurement_time(Duration::from_millis(600));
 
-    let sefer = SeferAlloc::new();
+    let sefer = SeferAlloc::new(CachedPayloadDecommit::Keep);
     let mi = mimalloc::MiMalloc;
     let sys = System;
 
@@ -580,7 +576,7 @@ fn bench_global_alloc_churn(c: &mut Criterion) {
     group.warm_up_time(Duration::from_millis(150));
     group.measurement_time(Duration::from_millis(600));
 
-    let sefer = SeferAlloc::new();
+    let sefer = SeferAlloc::new(CachedPayloadDecommit::Keep);
     let mi = mimalloc::MiMalloc;
     let sys = System;
 
@@ -699,7 +695,7 @@ fn bench_global_alloc_churn_with_teardown(c: &mut Criterion) {
     group.warm_up_time(Duration::from_millis(150));
     group.measurement_time(Duration::from_millis(600));
 
-    let sefer = SeferAlloc::new();
+    let sefer = SeferAlloc::new(CachedPayloadDecommit::Keep);
     let mi = mimalloc::MiMalloc;
     let sys = System;
 
@@ -776,7 +772,7 @@ fn bench_global_alloc_churn_write(c: &mut Criterion) {
     group.warm_up_time(Duration::from_millis(150));
     group.measurement_time(Duration::from_millis(600));
 
-    let sefer = SeferAlloc::new();
+    let sefer = SeferAlloc::new(CachedPayloadDecommit::Keep);
     let mi = mimalloc::MiMalloc;
     let sys = System;
 
@@ -891,7 +887,7 @@ fn bench_global_segment_decommit_cycle(c: &mut Criterion) {
     group.warm_up_time(Duration::from_millis(150));
     group.measurement_time(Duration::from_millis(600));
 
-    let sefer = SeferAlloc::new();
+    let sefer = SeferAlloc::new(CachedPayloadDecommit::Keep);
     let mi = mimalloc::MiMalloc;
     let sys = System;
 
@@ -1005,7 +1001,7 @@ fn bench_working_set_cycle(c: &mut Criterion) {
     group.warm_up_time(Duration::from_millis(150));
     group.measurement_time(Duration::from_millis(600));
 
-    let sefer = SeferAlloc::new();
+    let sefer = SeferAlloc::new(CachedPayloadDecommit::Keep);
 
     // Confound 1 fix — see `bench_global_alloc_churn`'s identical call. Only
     // SeferAlloc is measured in this group (no mimalloc/System arm, so no
@@ -1156,7 +1152,7 @@ fn pool_cap_sweep_spread_and_drain(cap: usize, size: usize) -> u64 {
     let pool = pool
         .adaptive_pool_segments(cap)
         .adaptive_pool_byte_cap(cap * SEGMENT);
-    let config = sefer_alloc::LargeCacheConfig::new().pool(pool);
+    let config = sefer_alloc::LargeCacheConfig::new(CachedPayloadDecommit::Keep).pool(pool);
     let mut ac = sefer_alloc::AllocCore::dbg_new_routed_with_config_for_test(config)
         .expect("routed primordial reservation");
     let layout = Layout::from_size_align(size, 8).unwrap();
@@ -1342,7 +1338,7 @@ fn bench_batch_ceiling(c: &mut Criterion) {
         //    block, BATCH_CEILING_OPS blocks per iteration. ──────────────
         group.bench_function(format!("scalar/{size}B"), |b| {
             b.iter_batched(
-                || AllocCore::new().expect("primordial reservation"),
+                || AllocCore::new(CachedPayloadDecommit::Keep).expect("primordial reservation"),
                 |mut ac| {
                     let mut ptrs: Vec<*mut u8> = Vec::with_capacity(BATCH_CEILING_OPS);
                     for _ in 0..BATCH_CEILING_OPS {
@@ -1365,13 +1361,13 @@ fn bench_batch_ceiling(c: &mut Criterion) {
         // ── (b) Batch: ONE refill_class_bump call fills the whole buffer,
         //    ONE flush_class call frees the whole buffer. ─────────────────
         let class_idx = {
-            let ac = AllocCore::new().expect("primordial reservation");
+            let ac = AllocCore::new(CachedPayloadDecommit::Keep).expect("primordial reservation");
             ac.dbg_layout_class_for(layout)
                 .expect("bench sizes are all small classes")
         };
         group.bench_function(format!("batch/{size}B"), |b| {
             b.iter_batched(
-                || AllocCore::new().expect("primordial reservation"),
+                || AllocCore::new(CachedPayloadDecommit::Keep).expect("primordial reservation"),
                 |mut ac| {
                     let mut ptrs: Vec<*mut u8> = vec![core::ptr::null_mut(); BATCH_CEILING_OPS];
                     let filled = ac.refill_class_bump(class_idx, &mut ptrs);
@@ -1471,7 +1467,7 @@ fn bench_batch_ceiling_followup(c: &mut Criterion) {
     group.warm_up_time(Duration::from_millis(150));
     group.measurement_time(Duration::from_millis(600));
 
-    let sefer = SeferAlloc::new();
+    let sefer = SeferAlloc::new(CachedPayloadDecommit::Keep);
     // Confound 1 fix (module doc item 1): reset SeferAlloc's per-thread heap
     // so leftover state from earlier groups does not bias arm (c).
     sefer.dbg_trim_current_thread();
@@ -1479,7 +1475,7 @@ fn bench_batch_ceiling_followup(c: &mut Criterion) {
     for &size in BATCH_CEILING_SIZES {
         let layout = Layout::from_size_align(size, 8).unwrap();
         let class_idx = {
-            let ac = AllocCore::new().expect("primordial reservation");
+            let ac = AllocCore::new(CachedPayloadDecommit::Keep).expect("primordial reservation");
             ac.dbg_layout_class_for(layout)
                 .expect("bench sizes are all small classes")
         };
@@ -1492,7 +1488,8 @@ fn bench_batch_ceiling_followup(c: &mut Criterion) {
                 b.iter_batched(
                     || {
                         (
-                            AllocCore::new().expect("primordial reservation"),
+                            AllocCore::new(CachedPayloadDecommit::Keep)
+                                .expect("primordial reservation"),
                             vec![core::ptr::null_mut(); n],
                         )
                     },
@@ -1520,7 +1517,8 @@ fn bench_batch_ceiling_followup(c: &mut Criterion) {
                 b.iter_batched(
                     || {
                         (
-                            AllocCore::new().expect("primordial reservation"),
+                            AllocCore::new(CachedPayloadDecommit::Keep)
+                                .expect("primordial reservation"),
                             vec![core::ptr::null_mut(); n],
                         )
                     },
@@ -1585,7 +1583,8 @@ fn bench_batch_ceiling_followup(c: &mut Criterion) {
             //    win, uncontaminated by the HeapCore tcache or cold carving.
             //    ──────────────────────────────────────────────────────────
             {
-                let mut ac = AllocCore::new().expect("primordial reservation");
+                let mut ac =
+                    AllocCore::new(CachedPayloadDecommit::Keep).expect("primordial reservation");
                 // Pre-fill: one refill + one flush commits the primordial
                 // pages and leaves N blocks on the class freelist, so the
                 // first timed iteration is already in the warm steady state
@@ -1634,7 +1633,8 @@ fn bench_batch_ceiling_followup(c: &mut Criterion) {
             //    than to the AllocCore-vs-tcache substrate difference.
             //    ──────────────────────────────────────────────────────────
             {
-                let mut ac = AllocCore::new().expect("primordial reservation");
+                let mut ac =
+                    AllocCore::new(CachedPayloadDecommit::Keep).expect("primordial reservation");
                 // Pre-fill: N alloc + N dealloc to commit pages and populate
                 // the freelist, mirroring arm (d)'s pre-fill exactly.
                 let mut warm: Vec<*mut u8> = vec![core::ptr::null_mut(); n];

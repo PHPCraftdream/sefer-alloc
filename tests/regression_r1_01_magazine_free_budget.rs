@@ -89,7 +89,8 @@ fn large_small_class_free_side_park_is_bounded_by_byte_budget() {
     let _serial = SerialGuard::acquire();
     let _ = bootstrap::ensure();
 
-    let mut lease = HeapRegistry::dbg_claim_lease().expect("HeapRegistry::claim returned None");
+    let mut lease = HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep)
+        .expect("HeapRegistry::claim returned None");
     let heap = lease.core();
     // Defensive: start from an empty magazine for every class (a freshly
     // claimed heap already is, but this keeps the test self-contained even
@@ -221,7 +222,8 @@ fn small_class_free_side_park_unaffected_still_fills_tcache_cap() {
     let _serial = SerialGuard::acquire();
     let _ = bootstrap::ensure();
 
-    let mut lease = HeapRegistry::dbg_claim_lease().expect("HeapRegistry::claim returned None");
+    let mut lease = HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep)
+        .expect("HeapRegistry::claim returned None");
     let heap = lease.core();
     heap.dbg_flush_all();
 

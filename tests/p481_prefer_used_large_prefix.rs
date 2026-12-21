@@ -48,8 +48,10 @@ fn churn(alloc: &SeferAlloc, size: usize, tag: u8) {
 #[test]
 fn p481_prefer_used_prefix_equal_slot_choice_is_deterministic() {
     // 1. Enable ONLY Handle B and settle it with one cold bind.
-    let alloc =
-        SeferAlloc::with_dense_config(SeferDenseConfig::new().prefer_used_large_prefix(true));
+    let alloc = SeferAlloc::with_dense_config(
+        SeferDenseConfig::new(sefer_alloc::CachedPayloadDecommit::Keep)
+            .prefer_used_large_prefix(true),
+    );
     churn(&alloc, 9 << 20, 0x01);
     assert!(
         SeferAlloc::dbg_large_dense_readback().1,

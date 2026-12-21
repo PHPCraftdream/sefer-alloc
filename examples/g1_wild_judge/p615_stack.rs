@@ -104,9 +104,10 @@ impl P615 {
         feature = "alloc-decommit",
         not(feature = "numa-aware")
     ))]
-    pub(super) const CONFIG_A: sefer_alloc::SeferDenseConfig = sefer_alloc::SeferDenseConfig::new()
-        .large_cache(super::thp::p606_stack::P606::U256K_CACHE_CONFIG)
-        .prefault_fresh_large(true);
+    pub(super) const CONFIG_A: sefer_alloc::SeferDenseConfig =
+        sefer_alloc::SeferDenseConfig::new(sefer_alloc::CachedPayloadDecommit::Keep)
+            .large_cache(super::thp::p606_stack::P606::U256K_CACHE_CONFIG)
+            .prefault_fresh_large(true);
 
     /// `p615_b`: the EXACT `p606_u256k` dense config plus ONLY
     /// `prefer_used_large_prefix(true)` (Handle B, CAND-2).
@@ -116,9 +117,10 @@ impl P615 {
         feature = "alloc-decommit",
         not(feature = "numa-aware")
     ))]
-    pub(super) const CONFIG_B: sefer_alloc::SeferDenseConfig = sefer_alloc::SeferDenseConfig::new()
-        .large_cache(super::thp::p606_stack::P606::U256K_CACHE_CONFIG)
-        .prefer_used_large_prefix(true);
+    pub(super) const CONFIG_B: sefer_alloc::SeferDenseConfig =
+        sefer_alloc::SeferDenseConfig::new(sefer_alloc::CachedPayloadDecommit::Keep)
+            .large_cache(super::thp::p606_stack::P606::U256K_CACHE_CONFIG)
+            .prefer_used_large_prefix(true);
 
     /// `p615_ab`: the EXACT `p606_u256k` dense config plus BOTH handles
     /// (interaction / composition arm).
@@ -129,7 +131,7 @@ impl P615 {
         not(feature = "numa-aware")
     ))]
     pub(super) const CONFIG_AB: sefer_alloc::SeferDenseConfig =
-        sefer_alloc::SeferDenseConfig::new()
+        sefer_alloc::SeferDenseConfig::new(sefer_alloc::CachedPayloadDecommit::Keep)
             .large_cache(super::thp::p606_stack::P606::U256K_CACHE_CONFIG)
             .prefault_fresh_large(true)
             .prefer_used_large_prefix(true);

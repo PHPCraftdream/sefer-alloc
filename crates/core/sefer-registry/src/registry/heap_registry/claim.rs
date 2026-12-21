@@ -101,12 +101,14 @@ impl HeapRegistry {
     }
 
     /// Ph4a (task #2091): safe test observer — same semantics as
-    /// [`claim_lease`](Self::claim_lease) but test-gated.
+    /// [`claim_lease`](Self::claim_lease) but test-gated. `choice` is the
+    /// mandatory explicit `CachedPayloadDecommit` policy used for a first
+    /// materialisation.
     #[cfg(feature = "internals")]
     #[doc(hidden)]
     #[must_use]
-    pub fn dbg_claim_lease() -> Option<HeapLease> {
-        Self::claim_impl(HeapCore::init_in, |_| {})
+    pub fn dbg_claim_lease(choice: crate::alloc_core::CachedPayloadDecommit) -> Option<HeapLease> {
+        Self::claim_impl(|idx, dst| HeapCore::init_in(idx, dst, choice), |_| {})
     }
 
     /// R6-T03 test-only injection: make `claim_impl`'s constructor call
@@ -194,13 +196,15 @@ impl HeapRegistry {
 
     /// Ph4b (#2092): typed bind path for `tls_heap` — the [`HeapLease`]
     /// authority stays with the caller until its `Drop` publishes FREE.
+    /// `choice` is the mandatory explicit `CachedPayloadDecommit` policy used
+    /// for a first materialisation.
     #[must_use]
     #[doc(hidden)]
     #[inline]
-    pub fn claim_lease() -> Option<HeapLease> {
+    pub fn claim_lease(choice: crate::alloc_core::CachedPayloadDecommit) -> Option<HeapLease> {
         // No re-claim-time check: a plain `claim_lease` carries no config to
         // conflict with, so the "already initialised" hook is a no-op.
-        Self::claim_impl(HeapCore::init_in, |_| {})
+        Self::claim_impl(|idx, dst| HeapCore::init_in(idx, dst, choice), |_| {})
     }
 
     /// `claim_lease` with the alloc-decommit config plumbing
@@ -520,8 +524,11 @@ impl HeapRegistry {
             {
                 // SAFETY: successful claim owns this LIVE, initialized core.
                 let matches = unsafe {
-                    (*slot.heap.get().cast::<HeapCore>())
-                        .live_config_matches(&crate::alloc_core::LargeCacheConfig::new())
+                    (*slot.heap.get().cast::<HeapCore>()).live_config_matches(
+                        &crate::alloc_core::LargeCacheConfig::new(
+                            crate::alloc_core::CachedPayloadDecommit::Keep,
+                        ),
+                    )
                 };
                 super::counters::DEFAULT_CONFIG_RESULTS[usize::from(!matches)]
                     .fetch_add(1, Ordering::Relaxed);

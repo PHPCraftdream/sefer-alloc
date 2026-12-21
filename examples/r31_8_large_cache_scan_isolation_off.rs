@@ -25,7 +25,8 @@ const BASE_SLOTS: usize = 8;
 const ROUNDS: usize = 200_000;
 
 fn main() {
-    let mut core = AllocCore::new().expect("primordial bootstrap");
+    let mut core =
+        AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial bootstrap");
 
     let target_size = populate_worst_case(&mut core, BASE_SLOTS - 1);
 

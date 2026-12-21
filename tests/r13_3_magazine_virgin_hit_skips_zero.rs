@@ -112,7 +112,8 @@ fn pick_target_class(heap: &mut sefer_alloc::registry::HeapCore, candidates: &[u
 fn magazine_hit_of_virgin_block_skips_zero_pass() {
     let _guard = serial();
     let _ = bootstrap::ensure();
-    let mut lease = HeapRegistry::dbg_claim_lease().expect("claim");
+    let mut lease =
+        HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep).expect("claim");
     let heap = lease.core();
     let target_class = pick_target_class(heap, &VIRGIN_TEST_CLASS_CANDIDATES);
 
@@ -211,7 +212,8 @@ fn magazine_hit_of_virgin_block_skips_zero_pass() {
 fn magazine_hit_of_reused_block_still_zeroes() {
     let _guard = serial();
     let _ = bootstrap::ensure();
-    let mut lease = HeapRegistry::dbg_claim_lease().expect("claim");
+    let mut lease =
+        HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep).expect("claim");
     let heap = lease.core();
     let target_class = pick_target_class(heap, &REUSE_TEST_CLASS_CANDIDATES);
 

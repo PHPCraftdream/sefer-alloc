@@ -56,7 +56,8 @@ use sefer_alloc::registry::{bootstrap, HeapRegistry};
 fn owner_reconciliation_overlaps_remote_large_and_small_free() {
     // This binary contains one test; no other test shares its global registry.
     let _ = bootstrap::ensure();
-    let mut owner = HeapRegistry::dbg_claim_lease().expect("owner lease");
+    let mut owner = HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep)
+        .expect("owner lease");
     const REMOTE_PER_KIND: usize = 2;
     const SNAPSHOTS: usize = 8;
     // Alignment above SMALL_MAX forces Large even for a tiny payload.
@@ -125,7 +126,8 @@ fn owner_reconciliation_overlaps_remote_large_and_small_free() {
     let start = Arc::new(Barrier::new(2));
     let remote_start = Arc::clone(&start);
     let remote = thread::spawn(move || {
-        let mut producer = HeapRegistry::dbg_claim_lease().expect("producer lease");
+        let mut producer = HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep)
+            .expect("producer lease");
         remote_start.wait();
         let count = transfers.len();
         for (address, layout, _header_base_address) in transfers {

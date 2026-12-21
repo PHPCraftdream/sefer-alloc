@@ -120,7 +120,8 @@ fn standalone_directory_sidecar_churn_releases_every_span() {
 
     const CORES: u64 = 4;
     for _ in 0..CORES {
-        let mut core = AllocCore::new().expect("primordial reservation");
+        let mut core = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep)
+            .expect("primordial reservation");
         // J14: these tests pin the fixed 40-slot extension.
         #[cfg(feature = "large-cache-adaptive")]
         core.dbg_set_large_cache_adaptive(false);
@@ -206,7 +207,8 @@ fn standalone_large_cache_extension_sidecar_churn_releases_every_span() {
     let layout = Layout::from_size_align(large_size, 16).unwrap();
 
     for _ in 0..CORES {
-        let mut core = AllocCore::new().expect("primordial reservation");
+        let mut core = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep)
+            .expect("primordial reservation");
         // J14: these tests pin the fixed 40-slot extension.
         #[cfg(feature = "large-cache-adaptive")]
         core.dbg_set_large_cache_adaptive(false);

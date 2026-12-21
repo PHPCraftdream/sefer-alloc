@@ -29,6 +29,11 @@ pub mod continuation_bounds;
 #[cfg(feature = "alloc-decommit")]
 pub use sefer_policy::{large_cache_config, large_cache_mode, policy, small_segment_pool_config};
 
+// P623 (task #544): mandatory explicit cached-payload decommit choice.
+// Ungated: `AllocCore::new` / `new_with_owner` require it in every
+// `alloc-core` build, including builds without `alloc-decommit`.
+pub use sefer_policy::cached_payload_decommit;
+
 /// Task #332 stage A (review correction): doc-hidden `alloc_core::policy`
 /// mirror for `alloc-core` builds WITHOUT `alloc-decommit`. The ungated Large
 /// arms (`large/alloc_core_large.rs`, `alloc_core/mem/mem_impl.rs`,

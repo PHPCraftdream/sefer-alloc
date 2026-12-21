@@ -261,7 +261,7 @@ impl SeferAlloc {
     #[cfg(feature = "internals")]
     #[doc(hidden)]
     pub unsafe fn dbg_dealloc_while_fallback_lock_held(ptr: *mut u8, layout: Layout) {
-        let allocator = Self::new();
+        let allocator = Self::new(crate::alloc_core::CachedPayloadDecommit::Keep);
         let _ = fallback::with_heap(|_| {
             // SAFETY: upheld by this hook's caller contract above.
             unsafe { allocator.dealloc(ptr, layout) };

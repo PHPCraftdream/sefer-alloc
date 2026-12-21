@@ -170,7 +170,7 @@ fn run_native_case(case: &str) {
         8 * MIB
     };
     let allocator = SeferAlloc::with_config(
-        LargeCacheConfig::new()
+        LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep)
             .budget_bytes(cache_budget)
             .huge_page_mode(mode)
             .huge_page_block_min_bytes(MIB)

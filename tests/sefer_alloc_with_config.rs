@@ -16,7 +16,7 @@ use sefer_alloc::{LargeCacheConfig, LargeCacheMode, SeferAlloc};
 const MIB: usize = 1024 * 1024;
 
 // A restrictive config: 32 MiB budget, small headroom, fast decay.
-const CONFIG: LargeCacheConfig = LargeCacheConfig::new()
+const CONFIG: LargeCacheConfig = LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep)
     .budget_bytes(32 * MIB)
     .headroom_bytes(4 * MIB)
     .decay_interval_ms(100)

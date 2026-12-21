@@ -245,7 +245,7 @@ const SATURATION_PREMISE_HOLDS: bool = !cfg!(any(
 
 fn child_reserve_fail_rollback() {
     let alloc = Arc::new(SeferAlloc::with_sefer_config(
-        SeferConfig::new().carve_first(true),
+        SeferConfig::new(sefer_alloc::CachedPayloadDecommit::Keep).carve_first(true),
     ));
 
     // NO pending ingress anywhere in this child: with ingress present the
@@ -353,7 +353,7 @@ fn child_reserve_fail_rollback() {
 
 fn child_capacity_no_ingress() {
     let alloc = Arc::new(SeferAlloc::with_sefer_config(
-        SeferConfig::new().carve_first(true),
+        SeferConfig::new(sefer_alloc::CachedPayloadDecommit::Keep).carve_first(true),
     ));
     let (_a0, _i0, _b0, r0, rb0, _c0) = SeferAlloc::dbg_carve_first_counters();
 
@@ -454,7 +454,7 @@ fn child_resource_no_retry() {
     use sefer_alloc_core::alloc_core::size_classes::SizeClasses;
 
     let alloc = Arc::new(SeferAlloc::with_sefer_config(
-        SeferConfig::new().carve_first(true),
+        SeferConfig::new(sefer_alloc::CachedPayloadDecommit::Keep).carve_first(true),
     ));
     let layout = Layout::from_size_align(CLASS_SIZE, CLASS_ALIGN).unwrap();
     let large_layout = Layout::from_size_align(LARGE_SIZE, 1 << 16).unwrap();
@@ -530,7 +530,8 @@ fn child_resource_no_retry() {
     // §1.4 retry.
     {
         // Any `AllocCore` reaches the same process-wide fault hook.
-        let arm_core = AllocCore::new().expect("arming core");
+        let arm_core =
+            AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("arming core");
         arm_core.dbg_arm_commit_fail(64);
     }
 

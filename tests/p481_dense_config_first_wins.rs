@@ -34,7 +34,9 @@ fn p481_first_config_wins_readback_conflicts_and_diagnostics() {
     // 2. First config: Handle A on, Handle B off — settled by one cold bind
     //    (the harness itself runs on `System`, so this is the only
     //    allocator traffic so far in this process).
-    let first = SeferAlloc::with_dense_config(SeferDenseConfig::new().prefault_fresh_large(true));
+    let first = SeferAlloc::with_dense_config(
+        SeferDenseConfig::new(sefer_alloc::CachedPayloadDecommit::Keep).prefault_fresh_large(true),
+    );
     // SAFETY: sound `GlobalAlloc` face; freed below with matching layout.
     let p = unsafe { first.alloc(Layout::from_size_align(64, 8).unwrap()) };
     assert!(!p.is_null());
@@ -57,8 +59,10 @@ fn p481_first_config_wins_readback_conflicts_and_diagnostics() {
     //    is counted. Publication happens only after a successful
     //    materialization/bind, so the conflicting config runs on a FRESH
     //    thread whose first allocation actually binds a registry slot.
-    let conflicting =
-        SeferAlloc::with_dense_config(SeferDenseConfig::new().prefer_used_large_prefix(true));
+    let conflicting = SeferAlloc::with_dense_config(
+        SeferDenseConfig::new(sefer_alloc::CachedPayloadDecommit::Keep)
+            .prefer_used_large_prefix(true),
+    );
     let handle = std::thread::spawn(move || {
         // SAFETY: sound `GlobalAlloc` face; freed below with matching layout.
         let q = unsafe { conflicting.alloc(Layout::from_size_align(64, 8).unwrap()) };
@@ -83,7 +87,9 @@ fn p481_first_config_wins_readback_conflicts_and_diagnostics() {
     );
 
     // 4. Same-value republication is an idempotent no-op (no new conflict).
-    let same = SeferAlloc::with_dense_config(SeferDenseConfig::new().prefault_fresh_large(true));
+    let same = SeferAlloc::with_dense_config(
+        SeferDenseConfig::new(sefer_alloc::CachedPayloadDecommit::Keep).prefault_fresh_large(true),
+    );
     let handle = std::thread::spawn(move || {
         // SAFETY: sound `GlobalAlloc` face; freed below with matching layout.
         let q = unsafe { same.alloc(Layout::from_size_align(64, 8).unwrap()) };
@@ -101,7 +107,7 @@ fn p481_first_config_wins_readback_conflicts_and_diagnostics() {
     // 5. A later DEFAULT-chain bind (`SeferAlloc::new`) publishes via the
     //    if-unset helper: after any settle it is a no-op that counts
     //    nothing and reconfigures nothing.
-    let default = SeferAlloc::new();
+    let default = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
     let handle = std::thread::spawn(move || {
         // SAFETY: sound `GlobalAlloc` face; freed below with matching layout.
         let q = unsafe { default.alloc(Layout::from_size_align(64, 8).unwrap()) };

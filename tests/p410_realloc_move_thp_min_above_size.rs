@@ -57,7 +57,7 @@ fn realloc_move_above_threshold_attempts_no_advice() {
     assert_eq!(AllocCore::dbg_thp_tuple(), ThpTuple::DEFAULT);
     assert_eq!(AllocCore::dbg_thp_tuple_conflicts(), 0);
     assert_eq!(
-        LargeCacheConfig::new().dbg_resolved_thp_tuple(),
+        LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep).dbg_resolved_thp_tuple(),
         ThpTuple::DEFAULT,
         "default config must resolve to the tuple default"
     );
@@ -67,7 +67,8 @@ fn realloc_move_above_threshold_attempts_no_advice() {
     // no budget — so the published tuple must equal that config's own
     // resolution (first-config-wins, zero conflicts). Dropping the bootstrap
     // core leaves the tuple published process-wide.
-    let first_cfg = LargeCacheConfig::new().huge_page_realloc_min_bytes(REALLOC_MOVE_MIN);
+    let first_cfg = LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep)
+        .huge_page_realloc_min_bytes(REALLOC_MOVE_MIN);
     let resolved = first_cfg.dbg_resolved_thp_tuple();
     drop(AllocCore::new_with_config(first_cfg).expect("primordial bootstrap"));
     assert_eq!(
@@ -81,7 +82,7 @@ fn realloc_move_above_threshold_attempts_no_advice() {
         "the first (and only) publication must not count conflicts"
     );
 
-    static A: SeferAlloc = SeferAlloc::new();
+    static A: SeferAlloc = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
 
     // (3) Positive-path realloc, negative outcome: a REAL realloc growing a
     // Small 64 KiB block to a 4 MiB LARGE destination (public realloc path;

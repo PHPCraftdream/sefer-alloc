@@ -423,10 +423,10 @@ impl SeferAlloc {
     /// totals.
     ///
     /// ```text
-    /// use sefer_alloc::SeferAlloc;
+    /// use sefer_alloc::{CachedPayloadDecommit, SeferAlloc};
     ///
     /// #[global_allocator]
-    /// static GLOBAL: SeferAlloc = SeferAlloc::new();
+    /// static GLOBAL: SeferAlloc = SeferAlloc::new(CachedPayloadDecommit::Keep);
     ///
     /// fn report() {
     ///     let stats = GLOBAL.stats();
@@ -619,7 +619,7 @@ impl SeferAlloc {
     ///
     /// **Why this exists.** `benches/global_alloc.rs`'s `criterion_main!`
     /// invokes all registered `benchmark_group()` functions in the SAME
-    /// process, on the SAME thread. Every `SeferAlloc::new()` call inside
+    /// process, on the SAME thread. Every `SeferAlloc::new(...)` call inside
     /// each group resolves to the SAME underlying per-thread `HeapCore` (TLS
     /// caches the first-claimed heap for the thread's lifetime — see
     /// `global::tls_heap`'s fast path), so segment high-water marks, tcache

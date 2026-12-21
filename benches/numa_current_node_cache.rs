@@ -111,7 +111,8 @@ fn bench_current_node(c: &mut Criterion) {
     // ── Per-call view (1 call per iter) ──────────────────────────────────
     group.bench_function("per_call_uncached", bench_uncached);
 
-    let mut core = AllocCore::new().expect("primordial AllocCore");
+    let mut core =
+        AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial AllocCore");
     group.bench_function("per_call_cached_hit", |b| bench_cached_hit(b, &mut core));
 
     // ── Batch view (N calls per iter), at a realistic N = 1024 ───────────

@@ -2,7 +2,7 @@ use sefer_alloc::{AllocCore, SegmentLayout};
 use std::alloc::Layout;
 
 fn main() {
-    let mut core = AllocCore::new().unwrap();
+    let mut core = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).unwrap();
     let layout = Layout::from_size_align(1, SegmentLayout::SEGMENT).unwrap();
     let allocation = core.alloc(layout);
     assert!(!allocation.is_null());

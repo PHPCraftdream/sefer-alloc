@@ -241,7 +241,7 @@ fn main() {
 
     for &target in &LIVE_COUNTS {
         let sizes = large_size_ladder(32.min(target));
-        let mut ac = AllocCore::new().expect("primordial");
+        let mut ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial");
         ac.dbg_set_large_cache_budget(None);
 
         let (ptrs, r) = alloc_n_live(&mut ac, target, &sizes);
@@ -295,7 +295,7 @@ fn main() {
     {
         let probe_target = max_segments + 64; // deliberately push past the cap
         let sizes = large_size_ladder(32);
-        let mut ac = AllocCore::new().expect("primordial");
+        let mut ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial");
         ac.dbg_set_large_cache_budget(None);
         let (ptrs, r) = alloc_n_live(&mut ac, probe_target, &sizes);
         println!(
@@ -344,7 +344,7 @@ fn main() {
             .iter()
             .map(|&b| Layout::from_size_align(b, 8).unwrap())
             .collect();
-        let mut ac = AllocCore::new().expect("primordial");
+        let mut ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial");
         ac.dbg_set_large_cache_budget(None);
 
         // Warm-up: populate the cache with all sizes once (batched, per the

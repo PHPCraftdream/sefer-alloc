@@ -158,7 +158,7 @@ fn large_thp_nohugepage_cache_safe_policy() {
     } else {
         MINIMUM + page / 2
     };
-    let config = LargeCacheConfig::new()
+    let config = LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep)
         .huge_page_mode(LargeThpMode::Always)
         .huge_page_block_min_bytes(min_eligible_request);
     let mut core = AllocCore::new_with_config(config).expect("primordial bootstrap");

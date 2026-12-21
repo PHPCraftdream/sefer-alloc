@@ -48,7 +48,7 @@ fn current_heap_id() -> u32 {
 
 #[test]
 fn p621_recycled_slot_owner_change_resets_cond_predictor() {
-    let allocator = SeferAlloc::new();
+    let allocator = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
     // Any valid small class index: the forwarders are class-transparent.
     let class_idx = 0;
     let seeded: u8 = 5;

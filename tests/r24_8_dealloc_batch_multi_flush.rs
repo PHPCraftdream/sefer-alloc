@@ -50,7 +50,7 @@ use std::collections::HashSet;
 use sefer_alloc::SeferAlloc;
 
 #[global_allocator]
-static GLOBAL: SeferAlloc = SeferAlloc::new();
+static GLOBAL: SeferAlloc = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
 
 /// N=200 is deliberately chosen to exceed `STAGE_CAP(64) + TCACHE_CAP(16) = 80`
 /// by a wide margin, forcing THREE intermediate flushes (64+64 = 128 staged at

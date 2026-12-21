@@ -24,7 +24,8 @@ const GROUP_8_TO_32_MIB: usize = 2;
 
 #[test]
 fn fresh_unwritten_mapping_observes_zero_resident_pages() {
-    let config = LargeCacheConfig::new().huge_page_mode(LargeThpMode::Auto);
+    let config = LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep)
+        .huge_page_mode(LargeThpMode::Auto);
     let mut core = AllocCore::new_with_config(config).expect("primordial bootstrap");
     // A zero cache budget forces every free to release its mapping and keeps
     // every request fresh for the ordinal-based control selection.

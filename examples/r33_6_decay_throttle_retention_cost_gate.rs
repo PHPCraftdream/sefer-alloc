@@ -189,7 +189,8 @@ fn run_child() {
     let conflicts_before = config_conflicts_total();
 
     let mut lease = HeapRegistry::dbg_claim_lease_with_config(
-        LargeCacheConfig::new().headroom_bytes(headroom_bytes),
+        LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep)
+            .headroom_bytes(headroom_bytes),
     )
     .expect("claim_with_config returned null");
     let heap: &mut HeapCore = lease.core();

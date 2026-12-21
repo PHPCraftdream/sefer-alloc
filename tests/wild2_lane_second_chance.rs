@@ -24,7 +24,7 @@ use std::sync::Mutex;
 use sefer_alloc::alloc_core::AllocCore;
 use sefer_alloc::SeferAlloc;
 
-static A: SeferAlloc = SeferAlloc::new();
+static A: SeferAlloc = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
 /// The counters are process-wide and the cases below count deltas.
 static SERIAL: Mutex<()> = Mutex::new(());
 

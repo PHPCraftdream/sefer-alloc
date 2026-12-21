@@ -395,7 +395,8 @@ fn empirical_carve_matches_predicted_density_for_every_wide_class() {
     // per-segment residency across a multi-block carve IS the fresh-segment
     // count, and that is what we compare to `empirical_density_for`.
     for &sz in WIDE_SIZES {
-        let mut core = AllocCore::new().expect("AllocCore::new failed");
+        let mut core = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep)
+            .expect("AllocCore::new failed");
         let layout = Layout::from_size_align(sz, 8).unwrap();
         let predicted = empirical_density_for(sz);
         // Carve enough to span at least 2 segments at the predicted density,
@@ -434,7 +435,8 @@ fn one_point_25_mib_class_proves_a_real_density_win() {
     // blocks and assert at least 2 share a fresh segment. The Large path puts
     // every object in its OWN segment; the small path must pack at least 2.
     let sz = ONE_POINT_25_MIB;
-    let mut core = AllocCore::new().expect("AllocCore::new failed");
+    let mut core =
+        AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("AllocCore::new failed");
     let layout = Layout::from_size_align(sz, 8).unwrap();
     let mut ptrs = Vec::new();
     for _ in 0..6 {
@@ -475,7 +477,8 @@ fn one_point_5_and_1_point_75_mib_classes_carry_no_density_win_documented() {
     // This test PINS the no-density-win finding behaviorally: carve multiple
     // same-size blocks and assert NO 2 share a segment (max residency == 1).
     for &sz in &[ONE_POINT_5_MIB, ONE_POINT_75_MIB] {
-        let mut core = AllocCore::new().expect("AllocCore::new failed");
+        let mut core = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep)
+            .expect("AllocCore::new failed");
         let layout = Layout::from_size_align(sz, 8).unwrap();
         let mut ptrs = Vec::new();
         for _ in 0..4 {

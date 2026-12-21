@@ -14,11 +14,12 @@ use std::alloc::{GlobalAlloc, Layout};
 
 use sefer_alloc::{LargeCacheConfig, SeferAlloc, SmallSegmentPoolConfig};
 
-const CONFIG: LargeCacheConfig = LargeCacheConfig::new().pool(
-    SmallSegmentPoolConfig::new()
-        .pool_segments(8)
-        .pool_byte_cap(32 * 1024 * 1024),
-);
+const CONFIG: LargeCacheConfig = LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep)
+    .pool(
+        SmallSegmentPoolConfig::new()
+            .pool_segments(8)
+            .pool_byte_cap(32 * 1024 * 1024),
+    );
 
 #[global_allocator]
 static GLOBAL: SeferAlloc = SeferAlloc::with_config(CONFIG);

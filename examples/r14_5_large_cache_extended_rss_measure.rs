@@ -113,7 +113,7 @@ fn main() {
         "baseline (before any Large alloc):  RSS={baseline_rss} KiB  commit={baseline_commit} KiB"
     );
 
-    let mut ac = AllocCore::new().expect("primordial");
+    let mut ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial");
     #[cfg(feature = "alloc-decommit")]
     if mode == "unbounded" {
         ac.dbg_set_large_cache_budget(None); // isolate: measure slot-count-driven retention alone

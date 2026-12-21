@@ -119,7 +119,7 @@ impl<'a> arbitrary::Arbitrary<'a> for ConfiguredOpStream {
 }
 
 fuzz_target!(|stream: ConfiguredOpStream| {
-    let alloc = match AllocCore::new() {
+    let alloc = match AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep) {
         Some(a) => CoreUnderTest(RefCell::new(a)),
         None => return, // primordial bootstrap failed (OS refused mmap); skip.
     };

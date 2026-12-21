@@ -10,7 +10,7 @@ use sefer_alloc::{SeferAlloc, SegmentLayout};
 // The only test in this binary, on a private (not global) instance: the
 // harness and `Vec` stay on the system heap, so nothing else allocates
 // through this thread's heap and every refill of the class is a fresh carve.
-static A: SeferAlloc = SeferAlloc::new();
+static A: SeferAlloc = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
 
 #[test]
 fn fresh_carve_run_is_issued_ascending() {

@@ -32,7 +32,7 @@ use sefer_alloc::{LargeCacheConfig, SmallSegmentPoolConfig};
 
 #[test]
 fn dbg_is_decommitted_for_sound_under_provenance_less_input() {
-    let mut ac = AllocCore::new().expect("primordial");
+    let mut ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial");
     let layout = Layout::from_size_align(64, 8).unwrap();
     let real = ac.alloc(layout);
     assert!(!real.is_null());
@@ -66,7 +66,8 @@ fn decommit_recommit_cycle_bookkeeping() {
     // fully live under `production`: it fires whenever the pool is full or
     // disabled). The pool's OWN reuse path is covered by
     // `tests/small_segment_pool.rs`.
-    let cfg = LargeCacheConfig::new().pool(SmallSegmentPoolConfig::new().pool_segments(0));
+    let cfg = LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep)
+        .pool(SmallSegmentPoolConfig::new().pool_segments(0));
     let mut ac = AllocCore::new_with_config(cfg).expect("primordial");
     // 2 KiB blocks: ~2K per 4 MiB payload, so a few thousand spills one fresh
     // segment. Small enough for miri to finish quickly.

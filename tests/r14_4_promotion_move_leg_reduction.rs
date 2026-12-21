@@ -201,7 +201,7 @@ fn promotion_bounds_child() {
 
     const OLD_SIZE: usize = 512 * 1024;
     const NEW_SIZE: usize = 600 * 1024;
-    let allocator = SeferAlloc::new();
+    let allocator = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
     let small = layout(16);
     // SAFETY: valid, non-zero-size layout.
     let ptr = unsafe { allocator.alloc(small) };
@@ -244,7 +244,7 @@ fn second_grow_past_threshold_hits_opt_g_no_move() {
         return;
     }
 
-    let a = SeferAlloc::new();
+    let a = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
 
     // Start well within the medium range, below the threshold.
     let old_size = 64 * 1024;
@@ -318,7 +318,7 @@ fn repeated_post_promotion_grows_all_hit_opt_g() {
         return;
     }
 
-    let a = SeferAlloc::new();
+    let a = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
 
     let old_size = 32 * 1024;
     let old_layout = layout(old_size);
@@ -371,7 +371,7 @@ fn promotion_off_second_grow_same_class_hits_opt_f_no_move() {
         return;
     }
 
-    let a = SeferAlloc::new();
+    let a = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
 
     let old_size = 64 * 1024;
     let old_layout = layout(old_size);
@@ -448,7 +448,7 @@ fn promotion_off_repeated_same_class_grows_all_hit_opt_f() {
         return;
     }
 
-    let a = SeferAlloc::new();
+    let a = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
 
     // Two same-class pairs from the medium EXTRAS ladder
     // (`crates/core/sefer-segment/src/support/size_classes.rs`): (260 KiB -> 320 KiB) then, after an

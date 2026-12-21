@@ -143,7 +143,7 @@ fn drive_activity(a: &SeferAlloc) {
 
 #[test]
 fn teardown_trim_releases_retained_large_cache_spans() {
-    let a = SeferAlloc::new();
+    let a = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
 
     // Warm up: one round of activity on THIS thread so the primordial
     // segment is set up and baseline counters are established. Without this,

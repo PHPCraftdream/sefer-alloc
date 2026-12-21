@@ -90,8 +90,10 @@ use sefer_alloc::AllocCore;
 #[test]
 #[should_panic(expected = "handle was reserved by a DIFFERENT AllocCore")]
 fn cross_core_release_panics_on_owner_mismatch() {
-    let mut core_a = AllocCore::new().expect("primordial (core_a)");
-    let mut core_b = AllocCore::new().expect("primordial (core_b)");
+    let mut core_a =
+        AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial (core_a)");
+    let mut core_b =
+        AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial (core_b)");
 
     let handle = core_a
         .dbg_decomp_reserve_and_keep()
@@ -114,7 +116,7 @@ fn cross_core_release_panics_on_owner_mismatch() {
 /// ones).
 #[test]
 fn same_core_release_still_succeeds() {
-    let mut core_a = AllocCore::new().expect("primordial");
+    let mut core_a = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial");
 
     let handle = core_a
         .dbg_decomp_reserve_and_keep()

@@ -14,7 +14,8 @@ fn failed_init_claim_maintenance_recycle_handoff() {
     );
     assert!(!dbg_slot_initialised(index));
 
-    let mut owner = HeapRegistry::dbg_claim_lease().expect("claim");
+    let mut owner =
+        HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep).expect("claim");
     assert_eq!(owner.core().id(), index);
     assert_eq!(
         registry.dbg_slot_state(index as usize),
@@ -38,7 +39,8 @@ fn failed_init_claim_maintenance_recycle_handoff() {
     // has no remote producer touching the core.
     assert_eq!(lease.dbg_with_core(|core| core.id()), index);
 
-    let other = HeapRegistry::dbg_claim_lease().expect("claim");
+    let other =
+        HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep).expect("claim");
     assert_ne!(
         other.slot_index(),
         index,

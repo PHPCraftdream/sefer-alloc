@@ -14,14 +14,16 @@ use sefer_alloc::LargeCacheConfig;
 #[test]
 fn decommit_flag_first_wins_and_conflicts_are_counted() {
     let _ = bootstrap::ensure();
-    let first = LargeCacheConfig::new().decommit_cached_payload(true);
+    let first = LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep)
+        .decommit_cached_payload(true);
     let mut lease = HeapRegistry::dbg_claim_lease_with_config(first).expect("claim");
     let slot = lease.slot_index();
     assert!(lease.core().dbg_decommit_cached_payload());
     drop(lease);
     let conflicts = config_conflicts_total();
     let mut same = HeapRegistry::dbg_claim_lease_with_config(
-        LargeCacheConfig::new().decommit_cached_payload(true),
+        LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep)
+            .decommit_cached_payload(true),
     )
     .expect("claim same");
     assert_eq!(same.slot_index(), slot, "recycled slot is reused");
@@ -34,7 +36,8 @@ fn decommit_flag_first_wins_and_conflicts_are_counted() {
     drop(same);
     let conflicts = config_conflicts_total();
     let mut diff = HeapRegistry::dbg_claim_lease_with_config(
-        LargeCacheConfig::new().decommit_cached_payload(false),
+        LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep)
+            .decommit_cached_payload(false),
     )
     .expect("claim diff");
     assert_eq!(diff.slot_index(), slot, "recycled slot is reused");

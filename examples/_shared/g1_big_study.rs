@@ -30,7 +30,7 @@ fn error(message: impl std::fmt::Display) -> String {
 }
 
 pub fn expected_config(request: &Request) -> sefer_alloc::LargeCacheConfig {
-    sefer_alloc::LargeCacheConfig::new()
+    sefer_alloc::LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep)
         .budget_bytes(if request.cache { CACHE_BUDGET } else { 0 })
         .huge_page_mode(request.mode)
         .huge_page_block_min_bytes(request.min)

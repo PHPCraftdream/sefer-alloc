@@ -89,7 +89,7 @@ fn spread_across_segments(
 #[test]
 fn default_pool_cap_is_four() {
     let _serial = serialize();
-    let ac = AllocCore::new().expect("primordial");
+    let ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial");
     assert_eq!(ac.dbg_pool_cap(), 4, "default pool cap must be 4");
 }
 
@@ -97,7 +97,8 @@ fn default_pool_cap_is_four() {
 #[test]
 fn pool_segments_zero_disables() {
     let _serial = serialize();
-    let cfg = LargeCacheConfig::new().pool(SmallSegmentPoolConfig::new().pool_segments(0));
+    let cfg = LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep)
+        .pool(SmallSegmentPoolConfig::new().pool_segments(0));
     let ac = AllocCore::new_with_config(cfg).expect("primordial");
     assert_eq!(
         ac.dbg_pool_cap(),
@@ -110,7 +111,8 @@ fn pool_segments_zero_disables() {
 #[test]
 fn pool_byte_cap_zero_disables() {
     let _serial = serialize();
-    let cfg = LargeCacheConfig::new().pool(SmallSegmentPoolConfig::new().pool_byte_cap(0));
+    let cfg = LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep)
+        .pool(SmallSegmentPoolConfig::new().pool_byte_cap(0));
     let ac = AllocCore::new_with_config(cfg).expect("primordial");
     assert_eq!(
         ac.dbg_pool_cap(),
@@ -124,7 +126,7 @@ fn pool_byte_cap_zero_disables() {
 #[test]
 fn byte_cap_clamps_segment_count() {
     let _serial = serialize();
-    let cfg = LargeCacheConfig::new().pool(
+    let cfg = LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep).pool(
         SmallSegmentPoolConfig::new()
             .pool_segments(4)
             .pool_byte_cap(8 * MIB),
@@ -151,7 +153,7 @@ fn byte_cap_clamps_segment_count() {
 #[test]
 fn pool_segments_above_old_hard_cap_is_honoured() {
     let _serial = serialize();
-    let cfg = LargeCacheConfig::new().pool(
+    let cfg = LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep).pool(
         SmallSegmentPoolConfig::new()
             .pool_segments(99)
             .pool_byte_cap(usize::MAX),
@@ -178,7 +180,7 @@ fn pool_segments_above_old_hard_cap_is_honoured() {
 fn paired_knob_promotion_is_not_a_noop() {
     let _serial = serialize();
     // The well-formed PAIRED change (8 segments, 32 MiB) → effective cap 8.
-    let cfg_paired = LargeCacheConfig::new().pool(
+    let cfg_paired = LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep).pool(
         SmallSegmentPoolConfig::new()
             .pool_segments(8)
             .pool_byte_cap(32 * MIB),
@@ -193,7 +195,7 @@ fn paired_knob_promotion_is_not_a_noop() {
     // The malformed one-knob version (8 segments, but the default 16 MiB byte
     // cap left in place) → min(8, 16 MiB / 4 MiB) = min(8, 4) = 4. This is the
     // exact NO-OP a naive "set DEFAULT_POOL_SEGMENTS = 8" edit would produce.
-    let cfg_malformed = LargeCacheConfig::new().pool(
+    let cfg_malformed = LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep).pool(
         SmallSegmentPoolConfig::new()
             .pool_segments(8)
             .pool_byte_cap(16 * MIB),
@@ -228,8 +230,10 @@ fn pool_fills_to_cap_and_no_more() {
     let pool = pool
         .adaptive_pool_segments(4)
         .adaptive_pool_byte_cap(16 * MIB);
-    let mut ac = AllocCore::dbg_new_routed_with_config_for_test(LargeCacheConfig::new().pool(pool))
-        .expect("routed primordial");
+    let mut ac = AllocCore::dbg_new_routed_with_config_for_test(
+        LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep).pool(pool),
+    )
+    .expect("routed primordial");
     let layout = Layout::from_size_align(256, 8).unwrap();
     let cap = ac.dbg_pool_cap();
     assert!(cap > 0);
@@ -363,7 +367,8 @@ fn reuse_pooled_segment_skips_os_reservation() {
 #[test]
 fn disabled_pool_never_retains() {
     let _serial = serialize();
-    let cfg = LargeCacheConfig::new().pool(SmallSegmentPoolConfig::new().pool_segments(0));
+    let cfg = LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep)
+        .pool(SmallSegmentPoolConfig::new().pool_segments(0));
     let mut ac = AllocCore::dbg_new_routed_with_config_for_test(cfg).expect("routed primordial");
     assert_eq!(ac.dbg_pool_cap(), 0);
     let layout = Layout::from_size_align(256, 8).unwrap();
@@ -423,7 +428,7 @@ fn disabled_pool_never_retains() {
 #[test]
 fn reuse_invariant_under_pool_churn() {
     let _serial = serialize();
-    let mut ac = AllocCore::new().expect("primordial");
+    let mut ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial");
     assert!(ac.dbg_pool_cap() > 0, "pool must be ON for this test");
     // 1 KiB blocks: ~4K per segment. A working set of 12K spills ~3 segments.
     let layout = Layout::from_size_align(1024, 16).unwrap();

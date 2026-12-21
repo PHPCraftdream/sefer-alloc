@@ -13,7 +13,7 @@ fn carved_index_is_within_primordial_metadata_and_bootstrap_initializes_it() {
     assert!(end > SegmentLayout::SMALL_META_END);
     assert!(end <= meta);
     assert!(meta - end < SegmentLayout::PAGE);
-    let core = AllocCore::new().unwrap();
+    let core = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).unwrap();
     assert_eq!(core.dbg_active_kind_census(), (1, 0, true));
 }
 

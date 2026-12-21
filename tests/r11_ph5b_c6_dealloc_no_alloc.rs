@@ -40,7 +40,7 @@ fn snapshot(a: &SeferAlloc) -> AllocStats {
 
 #[test]
 fn dealloc_of_small_and_large_blocks_allocates_nothing() {
-    let a = SeferAlloc::new();
+    let a = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
 
     // ── Warm-up: one full round-trip per shape so tcache magazines, the
     // large-object cache, and any lazily-created segments are in their steady

@@ -27,7 +27,8 @@ fn lease_teardown_lifecycle_same_thread_under_miri() {
     let reg = bootstrap::ensure();
 
     // Claim slot 0 on the main thread — this is the full claim authority.
-    let first = HeapRegistry::dbg_claim_lease().expect("first claim");
+    let first = HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep)
+        .expect("first claim");
     let index = first.slot_index() as usize;
     let first_gen = first.generation();
     assert_eq!(reg.dbg_slot_state(index), heap_slot::SlotState::Live as u8);
@@ -39,7 +40,8 @@ fn lease_teardown_lifecycle_same_thread_under_miri() {
 
     // Re-claim via the hint: the Acquire claim CAS must observe the drop's
     // Release publication; the generation is monotone across the recycle.
-    let second = HeapRegistry::dbg_claim_lease().expect("re-claim via hint");
+    let second = HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep)
+        .expect("re-claim via hint");
     assert_eq!(second.slot_index() as usize, index);
     let second_gen = second.generation();
     assert!(second_gen > first_gen, "generation is monotone per recycle");
@@ -48,7 +50,8 @@ fn lease_teardown_lifecycle_same_thread_under_miri() {
 
     // A further claim re-hands the SAME (only) slot via the hint — its third
     // lifecycle leg, still exactly one owner at a time.
-    let third = HeapRegistry::dbg_claim_lease().expect("third claim");
+    let third = HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep)
+        .expect("third claim");
     assert_eq!(third.slot_index() as usize, index);
     assert!(third.generation() > second_gen);
     drop(third);

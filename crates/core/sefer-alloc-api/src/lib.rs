@@ -21,7 +21,7 @@ impl SeferAllocator {
     #[must_use]
     pub const fn new() -> Self {
         Self {
-            inner: SeferAlloc::new(),
+            inner: SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep),
         }
     }
 }
@@ -262,7 +262,7 @@ pub fn panic_boundary_probe() {
 
     let layout = Layout::from_size_align(1, 1).expect("valid probe layout");
     let _ = invoke(
-        &SeferAlloc::new(),
+        &SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep),
         panic_call,
         ptr::null_mut(),
         layout,

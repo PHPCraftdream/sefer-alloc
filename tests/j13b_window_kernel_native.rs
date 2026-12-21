@@ -32,7 +32,7 @@ fn optimized_facade_windows_keep_real_dense_sparse_growth_and_worker_activation(
     // This object, and only this object, serves payload allocations. Rust test
     // and kernel bookkeeping use System; no competing config claims the slots.
     let allocator = SeferAlloc::with_config(
-        LargeCacheConfig::new()
+        LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep)
             .budget_bytes(0)
             .huge_page_mode(LargeThpMode::Auto)
             .huge_page_block_min_bytes(bytes)

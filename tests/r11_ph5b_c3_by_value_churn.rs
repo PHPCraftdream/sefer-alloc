@@ -7,7 +7,7 @@
 use sefer_alloc::SeferAlloc;
 
 #[global_allocator]
-static GLOBAL: SeferAlloc = SeferAlloc::new();
+static GLOBAL: SeferAlloc = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
 
 fn make_pattern(size: usize, seed: u8) -> Box<[u8]> {
     let mut bytes = vec![0_u8; size].into_boxed_slice();

@@ -37,7 +37,7 @@ fn zeros() -> [u64; 7] {
 #[test]
 fn disabled_flush_window_records_nothing() {
     let _guard = TEST_LOCK.lock().unwrap();
-    let mut ac = AllocCore::new().expect("primordial");
+    let mut ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial");
     AllocCore::dbg_lookup_diag_disable();
     AllocCore::dbg_lookup_diag_reset();
     AllocCore::dbg_flush_lookup_reset();
@@ -75,7 +75,7 @@ fn disabled_flush_window_records_nothing() {
 #[test]
 fn flush_counters_count_only_flush_site_lookups() {
     let _guard = TEST_LOCK.lock().unwrap();
-    let mut ac = AllocCore::new().expect("primordial");
+    let mut ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial");
     let layout = Layout::from_size_align(16, 8).unwrap();
     let p = ac.alloc(layout);
     assert!(!p.is_null());
@@ -180,7 +180,7 @@ fn flush_counters_count_only_flush_site_lookups() {
 #[test]
 fn counters_accumulate_across_multiple_candidate_lookups() {
     let _guard = TEST_LOCK.lock().unwrap();
-    let mut ac = AllocCore::new().expect("primordial");
+    let mut ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial");
     let layout = Layout::from_size_align(16, 8).unwrap();
 
     // Two independent live blocks (each its own flush call => one candidate
@@ -256,7 +256,7 @@ fn counters_accumulate_across_multiple_candidate_lookups() {
 #[test]
 fn flush_result_is_identical_with_diagnostic_off_and_on() {
     let _guard = TEST_LOCK.lock().unwrap();
-    let mut ac = AllocCore::new().expect("primordial");
+    let mut ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial");
     let layout = Layout::from_size_align(16, 8).unwrap();
 
     let run = |ac: &mut AllocCore| -> [Option<u32>; 8] {

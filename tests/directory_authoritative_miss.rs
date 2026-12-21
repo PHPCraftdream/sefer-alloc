@@ -186,7 +186,7 @@ fn force_fresh_segment(core: &mut AllocCore) {
 #[test]
 fn authoritative_miss_skips_full_scan() {
     let _guard = TEST_LOCK.lock().unwrap();
-    let mut core = AllocCore::new().unwrap();
+    let mut core = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).unwrap();
     let (_threshold_ptrs, small_max_class) = push_past_threshold(&mut core);
     assert!(core.dbg_directory_is_materialised());
     // `push_past_threshold` leaves `directory_miss_streak` in an unknown
@@ -243,7 +243,7 @@ fn authoritative_miss_skips_full_scan() {
 #[test]
 fn periodic_revalidation_runs_every_period_misses() {
     let _guard = TEST_LOCK.lock().unwrap();
-    let mut core = AllocCore::new().unwrap();
+    let mut core = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).unwrap();
     let (_threshold_ptrs, _) = push_past_threshold(&mut core);
     assert!(core.dbg_directory_is_materialised());
     // `push_past_threshold` leaves `directory_miss_streak` in an unknown
@@ -346,7 +346,7 @@ fn periodic_revalidation_runs_every_period_misses() {
 #[test]
 fn self_heal_repairs_and_finds_segment() {
     let _guard = TEST_LOCK.lock().unwrap();
-    let mut core = AllocCore::new().unwrap();
+    let mut core = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).unwrap();
     let (_threshold_ptrs, small_max_class) = push_past_threshold(&mut core);
     assert!(core.dbg_directory_is_materialised());
     // `push_past_threshold` leaves `directory_miss_streak` in an unknown

@@ -83,7 +83,7 @@ fn inplace_grown_large_freed_with_small_layout_is_reused_not_leaked() {
         return;
     }
 
-    let a = SeferAlloc::new();
+    let a = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
     let stats_before = a.stats();
 
     const ROUNDS: usize = 12;

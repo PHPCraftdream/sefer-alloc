@@ -135,7 +135,7 @@ use std::time::Instant;
 use sefer_alloc::SeferAlloc;
 
 #[global_allocator]
-static GLOBAL: SeferAlloc = SeferAlloc::new();
+static GLOBAL: SeferAlloc = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
 
 // ---------------------------------------------------------------------------
 // RSS / commit-charge probes — thin KiB wrappers over the `proc-probe` crate's

@@ -46,7 +46,8 @@ fn chunk_oom_retries_materialised_uninitialised_free() {
     HeapRegistry::dbg_forget_free_slot_hint(old as usize);
 
     let mut held = Vec::with_capacity(64);
-    let mut latest_lease = HeapRegistry::dbg_claim_lease().expect("claim latest slot");
+    let mut latest_lease = HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep)
+        .expect("claim latest slot");
     assert_eq!(latest_lease.core().id(), latest);
     assert_eq!(latest_lease.generation(), 2);
     held.push(latest_lease);
@@ -55,7 +56,8 @@ fn chunk_oom_retries_materialised_uninitialised_free() {
     // FREE).
 
     for expected in 2..64 {
-        let mut lease = HeapRegistry::dbg_claim_lease().expect("claim fresh slot");
+        let mut lease = HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep)
+            .expect("claim fresh slot");
         assert_eq!(lease.core().id(), expected);
         held.push(lease);
     }
@@ -64,7 +66,8 @@ fn chunk_oom_retries_materialised_uninitialised_free() {
 
     let _reset = OomReset;
     bootstrap::dbg_set_inject_chunk_oom(true);
-    let mut recovered = HeapRegistry::dbg_claim_lease().expect("recover old constructor slot");
+    let mut recovered = HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep)
+        .expect("recover old constructor slot");
     assert_eq!(recovered.core().id(), old);
     assert_eq!(recovered.generation(), 2);
     assert!(dbg_slot_initialised(old));
@@ -72,7 +75,8 @@ fn chunk_oom_retries_materialised_uninitialised_free() {
     assert!(!bootstrap::ensure().dbg_chunk_is_materialised(1));
 
     bootstrap::dbg_set_inject_chunk_oom(false);
-    let mut retried = HeapRegistry::dbg_claim_lease().expect("retry minted chunk index");
+    let mut retried = HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep)
+        .expect("retry minted chunk index");
     assert_eq!(retried.core().id(), 64);
     assert_eq!(bootstrap::count_for_test(), 65);
     drop(retried);

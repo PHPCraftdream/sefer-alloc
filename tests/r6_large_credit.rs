@@ -16,7 +16,7 @@ const CACHED_1: u64 = (1 << 3) | 5;
 
 #[test]
 fn own_free_releases_registered_large_without_cache() {
-    let mut core = AllocCore::new().expect("primordial");
+    let mut core = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial");
     let layout = Layout::from_size_align(2 * 1024 * 1024, 8).unwrap();
     let ptr = core.alloc(layout);
     assert!(!ptr.is_null());
@@ -36,7 +36,7 @@ fn own_free_releases_registered_large_without_cache() {
 #[cfg(feature = "alloc-decommit")]
 #[test]
 fn cache_hit_creates_new_instance_credit() {
-    let mut core = AllocCore::new().expect("primordial");
+    let mut core = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial");
     core.dbg_set_large_cache_budget(None);
     let layout = Layout::from_size_align(2 * 1024 * 1024, 8).unwrap();
     let first = core.alloc(layout);

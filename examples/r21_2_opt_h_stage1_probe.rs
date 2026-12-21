@@ -25,7 +25,7 @@
 use sefer_alloc::{AllocCore, SeferAlloc};
 
 #[global_allocator]
-static GLOBAL: SeferAlloc = SeferAlloc::new();
+static GLOBAL: SeferAlloc = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
 
 // Two EXISTING shared workload files, `include!`d verbatim — byte-identical
 // to what R10-2's / R21-1's own `paired_ab_*` example binaries compile.

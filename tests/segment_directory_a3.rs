@@ -73,7 +73,7 @@ fn assert_directory_equals_rebuild(core: &mut AllocCore) {
 /// whenever one exists AND the directory bitmap agrees with the rebuild.
 #[test]
 fn directory_lookup_finds_correct_segment() {
-    let mut core = AllocCore::new().expect("bootstrap");
+    let mut core = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("bootstrap");
     let (ptrs, _class_idx) = push_past_threshold(&mut core);
     assert!(
         core.dbg_directory_is_materialised(),
@@ -115,7 +115,7 @@ fn directory_lookup_finds_correct_segment() {
 /// find a correct segment (or correctly return None).
 #[test]
 fn stale_positive_cleared_and_correct_fallback() {
-    let mut core = AllocCore::new().expect("bootstrap");
+    let mut core = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("bootstrap");
     let (ptrs, _class_idx) = push_past_threshold(&mut core);
     assert!(
         core.dbg_directory_is_materialised(),
@@ -148,7 +148,7 @@ fn stale_positive_cleared_and_correct_fallback() {
 /// finds the segment (the directory bit was set by the free).
 #[test]
 fn no_false_negative_after_local_free() {
-    let mut core = AllocCore::new().expect("bootstrap");
+    let mut core = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("bootstrap");
     let (ptrs, _class_idx) = push_past_threshold(&mut core);
     assert!(
         core.dbg_directory_is_materialised(),
@@ -193,7 +193,7 @@ fn no_false_negative_after_local_free() {
 /// The directory must track each class independently.
 #[test]
 fn multi_class_same_segment_directory_tracking() {
-    let mut core = AllocCore::new().expect("bootstrap");
+    let mut core = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("bootstrap");
 
     // First, push past threshold using SMALL_MAX (fills segments fast).
     let (ptrs_filler, _) = push_past_threshold(&mut core);
@@ -258,7 +258,7 @@ fn multi_class_same_segment_directory_tracking() {
 /// This is the feature-OFF-equivalent path — must work identically.
 #[test]
 fn below_threshold_uses_linear_scan() {
-    let mut core = AllocCore::new().expect("bootstrap");
+    let mut core = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("bootstrap");
     let threshold = AllocCore::dbg_directory_materialize_threshold();
     assert!(
         core.dbg_table_count() < threshold,
@@ -288,7 +288,7 @@ fn below_threshold_uses_linear_scan() {
 /// must stay consistent throughout.
 #[test]
 fn mixed_workload_directory_consistency() {
-    let mut core = AllocCore::new().expect("bootstrap");
+    let mut core = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("bootstrap");
     let (mut ptrs, _class_idx) = push_past_threshold(&mut core);
     assert!(core.dbg_directory_is_materialised());
 

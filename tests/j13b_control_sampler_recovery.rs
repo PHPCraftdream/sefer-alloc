@@ -39,7 +39,8 @@ fn free_cohort(core: &mut AllocCore, blocks: &[*mut u8; COHORT], layout: Layout)
 
 #[test]
 fn failed_residency_sample_is_counted_and_next_cohort_recovers() {
-    let config = LargeCacheConfig::new().huge_page_mode(LargeThpMode::Auto);
+    let config = LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep)
+        .huge_page_mode(LargeThpMode::Auto);
     let mut core = AllocCore::new_with_config(config).expect("primordial bootstrap");
     core.dbg_set_large_cache_budget(Some(0));
     let layout = Layout::from_size_align(BLOCK, 8).expect("valid block layout");

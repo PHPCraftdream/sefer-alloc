@@ -63,7 +63,7 @@ use std::{
     },
 };
 #[global_allocator]
-static GLOBAL: SeferAlloc = SeferAlloc::new();
+static GLOBAL: SeferAlloc = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
 static ENTRY: AtomicUsize = AtomicUsize::new(0);
 static DEEP: AtomicUsize = AtomicUsize::new(0);
 static PREV: AtomicUsize = AtomicUsize::new(0);

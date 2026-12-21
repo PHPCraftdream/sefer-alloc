@@ -24,8 +24,8 @@ use std::alloc::{GlobalAlloc, Layout};
 
 use sefer_alloc::{CarveFirstMode, SeferAlloc, SeferCarveConfig};
 
-static COND_CFG: SeferCarveConfig =
-    SeferCarveConfig::new().carve_first_mode(CarveFirstMode::Conditional);
+static COND_CFG: SeferCarveConfig = SeferCarveConfig::new(sefer_alloc::CachedPayloadDecommit::Keep)
+    .carve_first_mode(CarveFirstMode::Conditional);
 
 #[test]
 fn p621_conditional_observe_counters_move_with_one_verdict_each() {

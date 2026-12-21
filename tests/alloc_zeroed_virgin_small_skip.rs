@@ -95,7 +95,7 @@ fn assert_all_dirty(ptr: *mut u8, len: usize, pat: u8, ctx: &str) {
 #[test]
 fn fresh_small_alloc_zeroed_is_all_zero_and_skips_zero_pass() {
     let _guard = serial();
-    let mut ac = AllocCore::new().expect("primordial");
+    let mut ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial");
     let layout = Layout::from_size_align(MID, 8).unwrap();
     ac.dbg_layout_class_for(layout)
         .expect("MID must be a small class");
@@ -150,7 +150,7 @@ fn fresh_small_alloc_zeroed_is_all_zero_and_skips_zero_pass() {
 #[test]
 fn dirty_freed_reallocd_small_still_zeroes() {
     let _guard = serial();
-    let mut ac = AllocCore::new().expect("primordial");
+    let mut ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial");
     let layout = Layout::from_size_align(MID, 8).unwrap();
 
     // (1) Plain (unzeroed) alloc — virgin carve.
@@ -210,7 +210,7 @@ fn dirty_freed_reallocd_small_still_zeroes() {
 #[test]
 fn forcing_virgin_bit_true_does_not_make_a_reused_block_virgin() {
     let _guard = serial();
-    let mut ac = AllocCore::new().expect("primordial");
+    let mut ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial");
     let layout = Layout::from_size_align(MID, 8).unwrap();
 
     let ptr1 = ac.alloc(layout);
@@ -258,7 +258,7 @@ fn forcing_virgin_bit_true_does_not_make_a_reused_block_virgin() {
 #[test]
 fn pooled_segment_alloc_zeroed_never_claims_virgin() {
     let _guard = serial();
-    let mut ac = AllocCore::new().expect("primordial");
+    let mut ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial");
     let layout = Layout::from_size_align(MID, 8).unwrap();
     assert!(ac.dbg_pool_cap() > 0, "pool must be enabled for this test");
 
@@ -310,7 +310,7 @@ fn pooled_segment_alloc_zeroed_never_claims_virgin() {
 #[test]
 fn interleaved_virgin_and_reuse_always_zero() {
     let _guard = serial();
-    let mut ac = AllocCore::new().expect("primordial");
+    let mut ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial");
     let layout = Layout::from_size_align(MID, 8).unwrap();
 
     #[cfg(not(miri))]
@@ -359,7 +359,7 @@ fn interleaved_virgin_and_reuse_always_zero() {
 #[test]
 fn decommit_retain_path_clears_virgin_bit() {
     let _guard = serial();
-    let mut ac = AllocCore::new().expect("primordial");
+    let mut ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial");
     let layout = Layout::from_size_align(MID, 8).unwrap();
 
     // `dbg_force_decommit_retain_for` deliberately refuses a `Primordial`
@@ -463,7 +463,8 @@ fn fresh_small_alloc_zeroed_via_heapcore() {
     let _guard = serial();
 
     let _ = bootstrap::ensure();
-    let mut lease = HeapRegistry::dbg_claim_lease().expect("HeapRegistry::claim returned null");
+    let mut lease = HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep)
+        .expect("HeapRegistry::claim returned null");
     let heap = lease.core();
 
     let layout = Layout::from_size_align(MID, 8).unwrap();

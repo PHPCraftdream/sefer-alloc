@@ -17,7 +17,8 @@ use std::collections::HashSet;
 #[test]
 fn ceiling_budget_parks_u16_max_magazines_of_16_b() {
     let _ = bootstrap::ensure();
-    let cfg = LargeCacheConfig::new().depot_budget_bytes(usize::MAX);
+    let cfg = LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep)
+        .depot_budget_bytes(usize::MAX);
     let mut lease = HeapRegistry::dbg_claim_lease_with_config(cfg).expect("claim");
     let heap = lease.core();
     let (budget, _) = heap.dbg_depot_budget();

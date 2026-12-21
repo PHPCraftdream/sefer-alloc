@@ -198,3 +198,15 @@ This order is the safe path to the owner's goal: the default flips only after a 
 ## 8. Filing
 
 Card 168 in `docs/perf/OPEN_ITEMS.md` (P613/§3.7.1) receives ONE Update line (2026-12-20, task #532, Status stays OPEN) carrying this design and the staged order; `CHANGELOG.md` receives the standard `### Docs:` entry at the top of the current monthly block (beside the P613-P617 entries). No other file changes; no code, no measurement, no default change in this PR.
+
+## Update 2026-12-21 (task #544, P623) — superseded by owner decision 2026-12-21
+
+The staged default-flip plan in §2.3, §5 and §6 is **superseded by owner decision 2026-12-21** (task #544 / P623): there is no default value to flip. History above stays as written (one host, the upper bounds, and the §5–§6 plan retained for the record); §2.3/§5/§6 are not edited.
+
+- `decommit_cached_payload` is now a **mandatory explicit choice** with **no default** anywhere, including `SeferAlloc::new()`.
+- New public enum `CachedPayloadDecommit { Keep, Release }` (`Clone, Copy, PartialEq, Eq, Debug`; deliberately no `Default`) in `crates/core/sefer-policy/src/large_cache_config/cached_payload_decommit.rs` (mounted ungated at the crate root); exported at `sefer_alloc::CachedPayloadDecommit` (under `alloc-core`) and via `sefer_alloc::alloc_core::CachedPayloadDecommit` / `sefer_policy::cached_payload_decommit::CachedPayloadDecommit`.
+- `LargeCacheConfig` field `decommit_cached_payload` is now `CachedPayloadDecommit` (was `Option<bool>`); the `.decommit_cached_payload(bool)` setter remains an explicit override (`true` -> `Release`, `false` -> `Keep`) and `resolved_decommit_cached_payload() -> bool` remains (exhaustive match, no fallback).
+- All entry points take the choice explicitly: `LargeCacheConfig::new(choice)`, `large_dense(choice)`, `for_profile(profile, choice)`, `Profile::to_config(choice)`, `SeferAlloc::new(choice)`, `SeferAlloc::with_profile(profile, choice)`, `SeferConfig::new(choice)`, `SeferDenseConfig::new(choice)`, `AllocCore::new(choice)`, `AllocCore::new_with_owner(owner, choice)`, `HeapRegistry::claim_lease(choice)`, `HeapRegistry::dbg_claim_lease(choice)`.
+- Removed: `LargeCacheConfig::DEFAULT`, `impl Default for LargeCacheConfig` (and `impl Default for SeferAlloc` / `SeferConfig` / `SeferDenseConfig`), `DEFAULT_DECOMMIT_CACHED_PAYLOAD`.
+- `Keep` == former `false` (cached payload stays committed; the measured baseline branch, and all existing callers were mechanically migrated to `Keep`), `Release` == former `true`; the hot path is unchanged and behavior is byte-identical.
+- Docs and tests updated: README, `docs/USER_FLAGS_AUDIT.md`, `docs/INTEGRATION.md`, CHANGELOG, card 168 update; `tests/p623_mandatory_decommit_choice.rs` added, rewritten `tests/p619_decommit_flag_default_readback.rs`, `tests/p619_decommit_flag_no_range_no_clamp.rs` and `tests/p620_default_unchanged.rs`.

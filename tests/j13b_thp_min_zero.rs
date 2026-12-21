@@ -38,7 +38,7 @@ fn expected(core: &AllocCore, p: *mut u8, size: usize) -> u64 {
 
 #[test]
 fn min_zero_advises_floored_span_of_small_large_blocks() {
-    let cfg = LargeCacheConfig::new()
+    let cfg = LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep)
         .huge_page_mode(LargeThpMode::Always)
         .huge_page_block_min_bytes(0);
     let mut core = AllocCore::new_with_config(cfg).expect("primordial bootstrap");

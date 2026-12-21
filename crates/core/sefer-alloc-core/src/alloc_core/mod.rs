@@ -182,6 +182,10 @@ pub use small::alloc_core_small::CarveFirstOutcome;
 // (where this module is not part of the crate's public surface) the name
 // would otherwise warn. Same allow-with-explanation discipline as
 // `small::alloc_core_small`.
+// P623 (task #544): mandatory explicit cached-payload decommit choice
+// (ungated; required by `AllocCore::new` / `new_with_owner` without
+// `alloc-decommit` as well).
+pub use config::cached_payload_decommit;
 #[cfg(feature = "alloc-decommit")]
 pub use config::large_cache_config;
 #[cfg(feature = "alloc-decommit")]
@@ -344,6 +348,7 @@ pub use alloc_core::{
 /// `examples/` and `tests/` can name the return type. Not stable public API.
 #[cfg(all(feature = "alloc-decommit", feature = "bench-internals"))]
 pub use alloc_core_small_pool::{SegmentStateAccount, SegmentStateReconciliation};
+pub use cached_payload_decommit::CachedPayloadDecommit;
 #[cfg(feature = "alloc-decommit")]
 pub use large_cache_config::LargeCacheConfig;
 #[cfg(feature = "alloc-decommit")]

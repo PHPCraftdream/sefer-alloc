@@ -33,7 +33,8 @@ use sefer_alloc::{AllocCore, LargeCacheConfig, LargeCacheMode};
 /// `dbg_large_cache_mode()`.
 #[test]
 fn lazy_mode_round_trips() {
-    let cfg = LargeCacheConfig::new().mode(LargeCacheMode::Lazy);
+    let cfg =
+        LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep).mode(LargeCacheMode::Lazy);
     let ac = AllocCore::new_with_config(cfg).expect("primordial");
     assert_eq!(
         ac.dbg_large_cache_mode(),
@@ -48,7 +49,10 @@ fn lazy_mode_round_trips() {
 /// stores `LargeCacheMode::Lazy`.
 #[test]
 fn default_mode_is_lazy() {
-    let ac = AllocCore::new_with_config(LargeCacheConfig::new()).expect("primordial");
+    let ac = AllocCore::new_with_config(LargeCacheConfig::new(
+        sefer_alloc::CachedPayloadDecommit::Keep,
+    ))
+    .expect("primordial");
     assert_eq!(
         ac.dbg_large_cache_mode(),
         LargeCacheMode::Lazy,
@@ -62,7 +66,7 @@ fn default_mode_is_lazy() {
 /// stored mode must be a valid variant — not uninitialised garbage.
 #[test]
 fn lazy_mode_stored_correctly_in_shard() {
-    let ac = AllocCore::new().expect("primordial");
+    let ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial");
     let mode = ac.dbg_large_cache_mode();
     // `Lazy` is the only constructible variant, but the "not garbage memory"
     // guard remains meaningful.

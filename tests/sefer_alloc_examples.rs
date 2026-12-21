@@ -6,8 +6,9 @@
 //! the doc comments carry non-executed `text` illustrations and point readers
 //! here (or to the feature-specific test files) for the runnable form.
 //!
-//! This file holds the front-page examples — the simple `SeferAlloc::new()`
-//! global install and the `stats()` monitoring snapshot. The `with_config`
+//! This file holds the front-page examples — the simple
+//! `SeferAlloc::new(CachedPayloadDecommit::Keep)` global install and the
+//! `stats()` monitoring snapshot. The `with_config`
 //! install example lives in `tests/sefer_alloc_with_config.rs`; the
 //! `Region` example is covered by `tests/region_invariants.rs`.
 
@@ -17,12 +18,12 @@ use sefer_alloc::SeferAlloc;
 
 // Simple-form installation — mirrors the `SeferAlloc` type-level doc example:
 //     #[global_allocator]
-//     static GLOBAL: SeferAlloc = SeferAlloc::new();
+//     static GLOBAL: SeferAlloc = SeferAlloc::new(CachedPayloadDecommit::Keep);
 //
 // Each file in `tests/` is its own binary, so installing the global allocator
 // here is isolated from the rest of the suite.
 #[global_allocator]
-static GLOBAL: SeferAlloc = SeferAlloc::new();
+static GLOBAL: SeferAlloc = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
 
 fn report() {
     let stats = GLOBAL.stats();
@@ -40,7 +41,9 @@ fn report() {
 fn stats_doc_example_matches_runnable_form() {
     let doc = include_str!("../src/global/sefer_alloc/diag.rs").replace("\r\n", "\n");
     let source = include_str!("sefer_alloc_examples.rs").replace("\r\n", "\n");
-    assert!(doc.contains("    /// static GLOBAL: SeferAlloc = SeferAlloc::new();"));
+    assert!(doc.contains(
+        "    /// static GLOBAL: SeferAlloc = SeferAlloc::new(CachedPayloadDecommit::Keep);"
+    ));
     let doc_tail = doc
         .split_once("    /// fn report() {")
         .expect("stats doc example has report")
@@ -65,7 +68,7 @@ fn stats_doc_example_matches_runnable_form() {
 }
 
 /// Allocations routed through the freshly installed global allocator succeed
-/// and round-trip correctly (the `SeferAlloc::new()` install example).
+/// and round-trip correctly (the `SeferAlloc::new(CachedPayloadDecommit::Keep)` install example).
 #[test]
 fn new_global_allocator_serves_allocs() {
     let b = Box::new(0xABCD_u64);

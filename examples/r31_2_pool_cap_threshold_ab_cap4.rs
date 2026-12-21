@@ -48,7 +48,7 @@ const CONFIG: LargeCacheConfig = {
     let pool = pool
         .adaptive_pool_segments(POOL_SEGMENTS)
         .adaptive_pool_byte_cap(POOL_BYTE_CAP);
-    LargeCacheConfig::new().pool(pool)
+    LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep).pool(pool)
 };
 
 include!("_shared/r31_2_pool_cap_threshold_workload.rs");

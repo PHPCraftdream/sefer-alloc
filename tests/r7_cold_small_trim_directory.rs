@@ -29,7 +29,7 @@ fn directory_counts() -> (u64, u64) {
 
 #[test]
 fn cold_trim_drops_owner_directory_with_live_small_and_rebuilds() {
-    let a = SeferAlloc::new();
+    let a = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
     // Capped: under `medium-classes-wide` SMALL_MAX is 1.75 MiB and a segment holds
     // one block, so the peer could not share the sentinel's segment.
     let size = SegmentLayout::SMALL_MAX.min(240 * 1024);

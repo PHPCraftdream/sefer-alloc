@@ -60,7 +60,7 @@ fn slot_snapshot(count: usize) -> Vec<(usize, bool, u8, u64)> {
 }
 
 #[global_allocator]
-static GLOBAL: SeferAlloc = SeferAlloc::new();
+static GLOBAL: SeferAlloc = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
 
 const BLOCK: usize = 2 * 1024 * 1024;
 const COUNT: usize = 32;
@@ -99,7 +99,7 @@ fn reclaim_scenario() {
     for attempt in 0..64 {
         let records_before = GLOBAL.dbg_sidecar_ingress_stats().1;
         std::thread::spawn(|| {
-            let allocator = SeferAlloc::new();
+            let allocator = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
             // SAFETY: valid non-zero layout.
             let warm = unsafe { allocator.alloc(Layout::from_size_align(64, 8).expect("valid")) };
             assert!(!warm.is_null(), "pre-drain warm alloc returned null");
@@ -177,7 +177,7 @@ fn reclaim_scenario() {
     //    window: exactly one full drain pass, exactly HALF records).
     let second_half: Vec<(usize, u64)> = blocks[HALF..].to_vec();
     let (drain_calls_delta, records_delta) = std::thread::spawn(move || {
-        let allocator = SeferAlloc::new();
+        let allocator = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
         let (calls_before, records_before) = GLOBAL.dbg_sidecar_ingress_stats();
         let own = unsafe { allocator.alloc(Layout::from_size_align(64, 8).expect("valid")) };
         assert!(!own.is_null(), "claimer alloc returned null");

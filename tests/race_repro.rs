@@ -110,7 +110,7 @@ use sefer_alloc::SeferAlloc;
 
 // Install sefer-alloc as the process-wide global allocator for this binary.
 #[global_allocator]
-static GLOBAL: SeferAlloc = SeferAlloc::new();
+static GLOBAL: SeferAlloc = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
 
 // Serialise against the other registry-touching tests (the registry is a
 // process-global static; reset_for_test in sibling tests would interfere).
@@ -461,7 +461,7 @@ fn drain_reclaim_uaf_repro_direct_api() {
     // the API directly without disturbing the installed global allocator's
     // registry state. SeferAlloc is zero-sized; the static is just a vtable
     // anchor for the `GlobalAlloc` calls.
-    static DIRECT: SeferAlloc = SeferAlloc::new();
+    static DIRECT: SeferAlloc = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
     let layout = std::alloc::Layout::from_size_align(SIZE, 8).unwrap();
     let total_sent = Arc::new(AtomicU64::new(0));
     let total_recv = Arc::new(AtomicU64::new(0));

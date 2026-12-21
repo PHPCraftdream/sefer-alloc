@@ -75,7 +75,7 @@ use sefer_alloc::SeferAlloc;
 // no intra-binary parallelism to coordinate, and cross-binary coordination is
 // unnecessary (each binary has its own process and its own registry).
 #[global_allocator]
-static GLOBAL: SeferAlloc = SeferAlloc::new();
+static GLOBAL: SeferAlloc = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
 
 /// Monotonic counter supplying a unique 64-bit sentinel per allocation.
 /// Starting at 1 so sentinel 0 is never handed out (a zero sentinel would be

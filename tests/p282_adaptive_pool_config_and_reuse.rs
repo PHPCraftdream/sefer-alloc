@@ -53,7 +53,7 @@ fn pool(
     adaptive_segments: usize,
     adaptive_bytes: usize,
 ) -> LargeCacheConfig {
-    LargeCacheConfig::new().pool(
+    LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep).pool(
         SmallSegmentPoolConfig::new()
             .pool_segments(segments)
             .pool_byte_cap(bytes)
@@ -132,7 +132,9 @@ fn unset_adaptive_knobs_resolve_to_defaults_and_baselines_stay_4_16mib() {
 
     // Behavior: an entirely default config resolves live to 4 baseline
     // segments and a 64-segment adaptive ceiling, with target pinned inside.
-    let default_core = core_with(LargeCacheConfig::new());
+    let default_core = core_with(LargeCacheConfig::new(
+        sefer_alloc::CachedPayloadDecommit::Keep,
+    ));
     assert_eq!(
         default_core.dbg_pool_cap(),
         4,
@@ -151,7 +153,10 @@ fn unset_adaptive_knobs_resolve_to_defaults_and_baselines_stay_4_16mib() {
 
     // A default `SmallSegmentPoolConfig` explicitly attached must resolve the
     // same (builder-vs-omission must not diverge).
-    let explicit_default = core_with(LargeCacheConfig::new().pool(SmallSegmentPoolConfig::new()));
+    let explicit_default = core_with(
+        LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep)
+            .pool(SmallSegmentPoolConfig::new()),
+    );
     assert_eq!(explicit_default.dbg_pool_cap(), 4);
     assert_eq!(explicit_default.dbg_adaptive_pool_ceiling(), 64);
 }
@@ -212,7 +217,8 @@ fn explicit_adaptive_values_win_independently_of_each_other_and_of_baseline() {
     // Only the adaptive segment count is explicit (7); the byte knob stays at
     // its 256 MiB default. 7 < 64, so the count dimension binds alone.
     let count_only = core_with(
-        LargeCacheConfig::new().pool(SmallSegmentPoolConfig::new().adaptive_pool_segments(7)),
+        LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep)
+            .pool(SmallSegmentPoolConfig::new().adaptive_pool_segments(7)),
     );
     assert_eq!(count_only.dbg_pool_cap(), 4, "baseline defaults untouched");
     assert_eq!(
@@ -224,7 +230,7 @@ fn explicit_adaptive_values_win_independently_of_each_other_and_of_baseline() {
     // Only the adaptive byte cap is explicit (9 segments' worth); the segment
     // count stays at its 64 default. 9 < 64, so the byte dimension binds alone.
     let bytes_only = core_with(
-        LargeCacheConfig::new()
+        LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep)
             .pool(SmallSegmentPoolConfig::new().adaptive_pool_byte_cap(9 * SEGMENT)),
     );
     assert_eq!(bytes_only.dbg_pool_cap(), 4);
@@ -340,7 +346,7 @@ fn each_baseline_zero_knob_independently_disables_pool_and_adaptive() {
     let _lock = lock();
 
     let segments_zero = core_with(
-        LargeCacheConfig::new().pool(
+        LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep).pool(
             SmallSegmentPoolConfig::new()
                 .pool_segments(0)
                 .adaptive_pool_segments(32)
@@ -356,7 +362,7 @@ fn each_baseline_zero_knob_independently_disables_pool_and_adaptive() {
     assert_eq!(segments_zero.dbg_adaptive_pool_target(), 0);
 
     let bytes_zero = core_with(
-        LargeCacheConfig::new().pool(
+        LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep).pool(
             SmallSegmentPoolConfig::new()
                 .pool_byte_cap(0)
                 .adaptive_pool_segments(32)

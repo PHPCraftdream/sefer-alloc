@@ -92,7 +92,8 @@ fn route_slots_bounded_per_slot() {
 
     // Actual HeapRegistry lease/claim, not a routed standalone substitute.
     let registry_before = totals();
-    let mut lease = HeapRegistry::dbg_claim_lease().expect("registry claim");
+    let mut lease = HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep)
+        .expect("registry claim");
     let slot = lease.slot_index();
     let mut generation = lease.generation();
     assert_live(registry_before, 1, 8);
@@ -121,7 +122,8 @@ fn route_slots_bounded_per_slot() {
     assert_live(registry_before, 1, 64); // process-lifetime retention, not zero
     let retained = totals();
     for _ in 0..16 {
-        let mut lease = HeapRegistry::dbg_claim_lease().expect("reclaim same slot");
+        let mut lease = HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep)
+            .expect("reclaim same slot");
         assert_eq!(lease.slot_index(), slot, "actual registry reuse");
         generation += 1;
         assert_eq!(lease.generation(), generation);

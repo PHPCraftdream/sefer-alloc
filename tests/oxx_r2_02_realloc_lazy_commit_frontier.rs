@@ -138,7 +138,7 @@ fn realloc_with_bogus_layout_past_lazy_commit_frontier_rejected_not_crashed() {
 #[cfg(all(windows, feature = "numa-aware"))]
 #[test]
 fn primordial_frontier_is_eager_under_numa_aware() {
-    let mut a = AllocCore::new().expect("AllocCore::new");
+    let mut a = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("AllocCore::new");
     let p = a.alloc(Layout::from_size_align(16, 16).unwrap());
     assert!(!p.is_null(), "setup: 16-byte primordial alloc failed");
     assert_eq!(
@@ -158,7 +158,7 @@ fn primordial_frontier_is_eager_under_numa_aware() {
 #[cfg(not(windows))]
 #[test]
 fn primordial_frontier_is_eager_on_non_windows() {
-    let mut a = AllocCore::new().expect("AllocCore::new");
+    let mut a = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("AllocCore::new");
     let p = a.alloc(Layout::from_size_align(16, 16).unwrap());
     assert!(!p.is_null(), "setup: 16-byte primordial alloc failed");
     assert_eq!(
@@ -178,7 +178,7 @@ fn oxx_r2_02_realloc_lazy_commit_frontier_child() {
     if std::env::var(CASE_ENV).is_err() {
         return;
     }
-    let mut a = AllocCore::new().expect("AllocCore::new");
+    let mut a = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("AllocCore::new");
     let small = Layout::from_size_align(16, 16).unwrap();
     let p = a.alloc(small);
     assert!(!p.is_null(), "setup: 16-byte primordial alloc failed");

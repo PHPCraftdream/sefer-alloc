@@ -54,7 +54,8 @@ fn generation_crosses_u32_boundary_as_u64() {
     assert!(source.contains("fetch_add` wraps after `u64::MAX`, so zero is"));
     assert!(!source.contains("non-zero"));
 
-    let lease_a = HeapRegistry::dbg_claim_lease().expect("claim must succeed");
+    let lease_a = HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep)
+        .expect("claim must succeed");
     let id = lease_a.slot_index() as usize;
 
     let reg = bootstrap::ensure();
@@ -80,7 +81,8 @@ fn generation_crosses_u32_boundary_as_u64() {
 
     // Recycle → reclaim: each claim bumps generation by exactly 1.
     drop(lease_a);
-    let lease_b = HeapRegistry::dbg_claim_lease().expect("claim must succeed");
+    let lease_b = HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep)
+        .expect("claim must succeed");
     assert_eq!(
         lease_b.slot_index() as usize,
         id,
@@ -96,7 +98,8 @@ fn generation_crosses_u32_boundary_as_u64() {
 
     // One more recycle → reclaim: generation crosses the u32 ceiling.
     drop(lease_b);
-    let lease_c = HeapRegistry::dbg_claim_lease().expect("claim must succeed");
+    let lease_c = HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep)
+        .expect("claim must succeed");
     assert_eq!(lease_c.slot_index() as usize, id, "still the same slot");
     let gen2 = reg.dbg_slot_generation(id);
     assert_eq!(

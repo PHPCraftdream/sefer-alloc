@@ -127,7 +127,8 @@ impl Drop for SerialGuard {
 fn alloc_batch_no_duplicate_on_stale_xthread_double_free_entry() {
     let _g = SerialGuard::acquire();
     let _ = bootstrap::ensure();
-    let mut lease = HeapRegistry::dbg_claim_lease().expect("claim");
+    let mut lease =
+        HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep).expect("claim");
     let heap = lease.core();
 
     let layout = Layout::from_size_align(16, 8).unwrap();
@@ -159,7 +160,8 @@ fn alloc_batch_no_duplicate_on_stale_xthread_double_free_entry() {
     let producer = thread::spawn(move || {
         let _ = bootstrap::ensure();
         let mut producer_lease =
-            HeapRegistry::dbg_claim_lease().expect("producer HeapRegistry::claim failed");
+            HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep)
+                .expect("producer HeapRegistry::claim failed");
         let remote = producer_lease.core();
         // SAFETY (R6-MS-1/2 + raw-deref): `remote` is a live heap; `x_addr`
         // is a block previously allocated by `heap` (the owner). This dealloc

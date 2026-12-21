@@ -100,7 +100,8 @@ fn claiming_one_heap_does_not_materialise_unrelated_chunks() {
 
     // Claim a heap — this touches count (a low index) and therefore, at
     // most, a low-numbered chunk.
-    let lease = HeapRegistry::dbg_claim_lease().expect("claim must not return None");
+    let lease = HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep)
+        .expect("claim must not return None");
 
     // The core assertion: the LAST chunk must still be untouched.
     assert!(
@@ -124,7 +125,8 @@ fn claiming_one_heap_does_not_materialise_unrelated_chunks() {
 fn slot_address_is_stable_across_recycle_under_chunking() {
     let _serial = SerialGuard::acquire();
 
-    let mut lease_a = HeapRegistry::dbg_claim_lease().expect("first claim must not return None");
+    let mut lease_a = HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep)
+        .expect("first claim must not return None");
     let id_a = lease_a.slot_index();
     let addr_before = lease_a.core() as *mut _ as usize;
 
@@ -133,7 +135,8 @@ fn slot_address_is_stable_across_recycle_under_chunking() {
 
     // Re-claim: with the free_slots LIFO stack empty of anything else in a
     // freshly-serialised test, this pops the SAME slot we just recycled.
-    let mut lease_b = HeapRegistry::dbg_claim_lease().expect("re-claim must not return None");
+    let mut lease_b = HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep)
+        .expect("re-claim must not return None");
     let id_b = lease_b.slot_index();
     let addr_after = lease_b.core() as *mut _ as usize;
 
@@ -164,14 +167,16 @@ fn slot_address_is_stable_across_recycle_under_chunking() {
 fn slot_address_is_stable_across_recycle_from_different_thread() {
     let _serial = SerialGuard::acquire();
 
-    let mut lease_a = HeapRegistry::dbg_claim_lease().expect("claim");
+    let mut lease_a =
+        HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep).expect("claim");
     let id_a = lease_a.slot_index();
     let addr_before = lease_a.core() as *mut _ as usize;
     // Drop of the lease recycles the slot (LIVE -> FREE, Release).
     drop(lease_a);
 
     let (id_b, addr_after) = std::thread::spawn(|| {
-        let mut lease_b = HeapRegistry::dbg_claim_lease().expect("claim");
+        let mut lease_b =
+            HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep).expect("claim");
         let id_b = lease_b.slot_index();
         let addr = lease_b.core() as *mut _ as usize;
         // Drop of the lease recycles the slot (LIVE -> FREE, Release).

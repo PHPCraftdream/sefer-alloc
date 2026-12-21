@@ -23,7 +23,7 @@ use std::time::{Duration, Instant};
 const CHILD: &str = "SEFER_CON01_CHILD";
 
 const BOUND: Duration = Duration::from_secs(20);
-static ALLOC: SeferAlloc = SeferAlloc::new();
+static ALLOC: SeferAlloc = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
 static HELD: AtomicBool = AtomicBool::new(false);
 static RELEASE: AtomicBool = AtomicBool::new(false);
 

@@ -53,7 +53,7 @@ const FRESH_LOAD_OPS: usize = 10_000;
     target_os = "linux",
     target_arch = "x86_64"
 ))]
-static SEFER: SeferAlloc = SeferAlloc::new();
+static SEFER: SeferAlloc = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
 #[cfg(all(
     not(feature = "numa-aware"),
     target_os = "linux",

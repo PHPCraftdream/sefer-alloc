@@ -110,7 +110,7 @@ pub enum LargeCachePolicy {
     /// repeated verbatim here to avoid drift between the two copies.
     Trimmed64MiB,
     /// The `production` default: `256 MiB` headroom
-    /// ([`LargeCacheConfig::DEFAULT`]'s own value, unchanged). Selecting
+    /// (`LargeCacheConfig::new(CachedPayloadDecommit::Keep)`'s own value, unchanged). Selecting
     /// this on the large-cache axis while opting into
     /// [`crate::policy::SmallPoolPolicy::Throughput`] on the small-pool axis is exactly how
     /// defect #2 (R31-9, task #473) is fixed: the two axes are independent,

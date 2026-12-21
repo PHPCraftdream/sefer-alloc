@@ -85,7 +85,8 @@ fn l16() -> Layout {
 /// per binary.
 fn claim_floor_only() -> Option<sefer_alloc::registry::HeapLease> {
     HeapRegistry::dbg_claim_lease_with_config(
-        sefer_alloc::alloc_core::LargeCacheConfig::new().depot_budget_bytes(0),
+        sefer_alloc::alloc_core::LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep)
+            .depot_budget_bytes(0),
     )
 }
 
@@ -271,7 +272,7 @@ fn s1_refill_issued_live_retained_parked() {
 /// freelist drain still leave LIVE bytes on every handed-out block.
 #[test]
 fn s1_batch_api_paths_stay_live() {
-    let mut core = sefer_alloc::AllocCore::new().unwrap();
+    let mut core = sefer_alloc::AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).unwrap();
     let layout = Layout::from_size_align(16, 8).unwrap();
     let c = core
         .dbg_layout_class_for(layout)

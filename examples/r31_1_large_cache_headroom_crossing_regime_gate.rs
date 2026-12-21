@@ -128,7 +128,7 @@ const DECAY_INTERVAL_MS: u64 = 1000;
 // ---------------------------------------------------------------------------
 
 fn config_for(headroom_bytes: usize) -> LargeCacheConfig {
-    LargeCacheConfig::new().headroom_bytes(headroom_bytes)
+    LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep).headroom_bytes(headroom_bytes)
 }
 
 // ---------------------------------------------------------------------------

@@ -31,7 +31,7 @@ use std::time::Instant;
 use sefer_alloc::SeferAlloc;
 
 #[global_allocator]
-static GLOBAL: SeferAlloc = SeferAlloc::new();
+static GLOBAL: SeferAlloc = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
 
 // The RSS / commit-charge probes (`rss_kib` / `commit_kib`) are now defined
 // ONCE in `examples/_shared/paired_ab_workload.rs` (thin wrappers over the

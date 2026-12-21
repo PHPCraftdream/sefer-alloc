@@ -162,10 +162,10 @@ fn main() {
     .collect();
     let negative = args.len() == 4;
     let conflicts = config_conflicts_total();
-    let mut output = json!({"version":1,"arm":args[1],"regime":regime,"features":features,"startedAtUnixMs":started,"requestedConfigDebug":format!("{:?}",LargeCacheConfig::DEFAULT),"negativeControl":negative,"pid":std::process::id(),"runId":args[2],"processBoundary":"isolated-process"});
+    let mut output = json!({"version":1,"arm":args[1],"regime":regime,"features":features,"startedAtUnixMs":started,"requestedConfigDebug":format!("{:?}",LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep)),"negativeControl":negative,"pid":std::process::id(),"runId":args[2],"processBoundary":"isolated-process"});
     if regime == "probe-global" {
         assert!(!negative);
-        let global = SeferAlloc::new();
+        let global = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
         let layout = Layout::from_size_align(workload::BYTES, 8).unwrap();
         // SAFETY: layout is valid and nonzero; direct GlobalAlloc uses this
         // SeferAlloc instance. The result is deallocated once below.
@@ -188,7 +188,8 @@ fn main() {
         return;
     }
     let _ = bootstrap::ensure();
-    let mut lease = HeapRegistry::dbg_claim_lease().unwrap();
+    let mut lease =
+        HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep).unwrap();
     let heap = lease.core();
     let slots = heap.dbg_large_cache_total_slots();
     let budget = heap.dbg_large_cache_budget();

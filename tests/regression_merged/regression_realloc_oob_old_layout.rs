@@ -49,7 +49,7 @@ const BOGUS_OLD: usize = 8 * 1024 * 1024;
 #[test]
 #[cfg(feature = "misuse-checks")]
 fn realloc_with_oversized_old_layout_returns_null_not_oob() {
-    let mut ac = AllocCore::new().expect("AllocCore::new");
+    let mut ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("AllocCore::new");
     // A real 16-byte small block (class[0], block_size = MIN_BLOCK = 16).
     let small = Layout::from_size_align(16, 16).unwrap();
     let p = ac.alloc(small);
@@ -86,7 +86,7 @@ fn realloc_with_oversized_old_layout_returns_null_not_oob() {
 /// not a blanket reject that would break legitimate reallocs.
 #[test]
 fn legit_realloc_still_succeeds_under_the_bound() {
-    let mut ac = AllocCore::new().expect("AllocCore::new");
+    let mut ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("AllocCore::new");
     let old = Layout::from_size_align(16, 16).unwrap();
     let p = ac.alloc(old);
     assert!(!p.is_null(), "setup: 16-byte alloc failed");
@@ -121,7 +121,7 @@ fn legit_realloc_still_succeeds_under_the_bound() {
 /// off-by-one in the `>` comparison that would break full-span large reallocs.
 #[test]
 fn realloc_large_block_filling_span_is_not_falsely_rejected() {
-    let mut ac = AllocCore::new().expect("AllocCore::new");
+    let mut ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("AllocCore::new");
     // 1 MiB large alloc — well above SMALL_MAX, routed to a dedicated Large
     // segment whose span_usable is at least one SEGMENT (4 MiB). old_layout
     // size (1 MiB) is far below the ~4 MiB read bound, so the grow must

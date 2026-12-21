@@ -15,7 +15,8 @@ use sefer_alloc::{
     ThpExtent, ThpOrigins,
 };
 
-const PRESET: LargeCacheConfig = LargeCacheConfig::large_dense();
+const PRESET: LargeCacheConfig =
+    LargeCacheConfig::large_dense(sefer_alloc::CachedPayloadDecommit::Keep);
 
 fn recipe() -> LargeCacheConfig {
     let pool = SmallSegmentPoolConfig::new()
@@ -25,7 +26,7 @@ fn recipe() -> LargeCacheConfig {
     let pool = pool
         .adaptive_pool_segments(32)
         .adaptive_pool_byte_cap(32 << 22);
-    LargeCacheConfig::new()
+    LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep)
         .budget_bytes(2 << 30)
         .headroom_bytes(2 << 30)
         .huge_page_mode(LargeThpMode::Always)

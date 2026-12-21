@@ -31,7 +31,7 @@ fn main() {
     };
     let r = match alloc {
         "mimalloc" => run(wl, &cfg, || mimalloc::MiMalloc),
-        _ => run(wl, &cfg, sefer_alloc::SeferAlloc::new),
+        _ => run(wl, &cfg, || sefer_alloc::SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep)),
     };
     let t = pin_totals();
     let hits = t.0;

@@ -48,7 +48,7 @@ const MIB: usize = 1024 * 1024;
     not(feature = "medium-classes")
 ))]
 fn usable_extent_submits_the_whole_usable_span_and_budget_stays_within_limit() {
-    let config = LargeCacheConfig::new()
+    let config = LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep)
         .huge_page_mode(LargeThpMode::Always)
         .huge_page_block_min_bytes(MIB)
         .huge_page_budget_bytes(4 * MIB)
@@ -126,7 +126,7 @@ fn reserved_capacity_extent_submits_only_the_usable_span() {
     // 8 MiB budget and break the equality.
     const REQUEST: usize = 6 * MIB;
     const BUDGET: usize = 8 * MIB;
-    let config = LargeCacheConfig::new()
+    let config = LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep)
         .huge_page_mode(LargeThpMode::Always)
         .huge_page_block_min_bytes(MIB)
         .huge_page_budget_bytes(BUDGET)

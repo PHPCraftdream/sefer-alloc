@@ -33,7 +33,7 @@ fn state_byte_of(ac: &AllocCore, p: *mut u8) -> u8 {
 #[test]
 fn state_byte_is_written_and_cleared_iff_tracked() {
     let layout = Layout::from_size_align(64, 16).unwrap();
-    let mut ac = AllocCore::new().expect("primordial");
+    let mut ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial");
     let p = ac.alloc(layout);
     assert!(!p.is_null());
     let issued = state_byte_of(&ac, p);
@@ -74,7 +74,7 @@ fn rejected_free_aborts_only_in_debug_without_the_feature() {
     }
     if std::env::var_os(CHILD).is_some() {
         let layout = Layout::from_size_align(64, 16).unwrap();
-        let mut ac = AllocCore::new().expect("primordial");
+        let mut ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial");
         let p = ac.alloc(layout);
         assert!(!p.is_null());
         // SAFETY: the first free is valid; the second one is the contract violation

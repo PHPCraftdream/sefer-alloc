@@ -16,7 +16,7 @@ const MIB: usize = 1024 * 1024;
 
 #[test]
 fn auto_runtime_share_obeys_budget_and_only_controls_feed_learning() {
-    let config = LargeCacheConfig::new()
+    let config = LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep)
         .huge_page_mode(LargeThpMode::Auto)
         .huge_page_block_min_bytes(0)
         .huge_page_budget_bytes(8 * MIB);

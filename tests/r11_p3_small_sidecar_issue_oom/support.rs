@@ -185,8 +185,10 @@ fn transient(heap: &mut HeapCore, zeroed: bool) {
 
 pub(super) fn verify(zeroed: bool) {
     // Keep both leases live so each fixture's bump walk starts from a fresh leaf.
-    let mut persistent_lease = HeapRegistry::dbg_claim_lease().expect("claim");
-    let mut transient_lease = HeapRegistry::dbg_claim_lease().expect("claim");
+    let mut persistent_lease =
+        HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep).expect("claim");
+    let mut transient_lease =
+        HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep).expect("claim");
     assert_ne!(persistent_lease.slot_index(), transient_lease.slot_index());
     // Successful claims give this thread exclusive ownership of distinct heaps.
     persistent(persistent_lease.core(), zeroed);
