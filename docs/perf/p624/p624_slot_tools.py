@@ -35,6 +35,7 @@ import p624_slot_analysis as analysis  # noqa: E402
 import p624_slot_core as core  # noqa: E402
 import p624_slot_fixtures as fixtures  # noqa: E402
 import p624_strata as strata  # noqa: E402
+import p624_slot_contract as contract  # noqa: E402
 
 Fail = core.Fail
 fail = core.fail
@@ -91,41 +92,8 @@ def run_reduce_both(warm_raw, repeat_raw, reps, warm_machine=None, repeat_machin
 
 
 # ------------------------------------------------------ workflow yml contract
-SLOT_REQUIRED = [
-    "on:", "workflow_dispatch:", "runner:", "seed:", "repeat:", "default: ubuntu-latest",
-    "cpu_model", "cpu_vcpus", "cpu_flags", "cpu_microcode", "kernel", "THP enabled",
-    "THP defrag", "NUMA", "runner_image", "p624_slot_tools.py machine",
-    "p624_global_allocator_sefer", "p624_global_allocator_sefer_rmmin1",
-    "p624_global_allocator_sefer_hpbmin1", "p624_global_allocator_sefer_b4m",
-    "p624_global_allocator_sefer_rmmin1_b4m", "p624_global_allocator_sefer_hpbmin1_b4m",
-    "p624_global_allocator_mimalloc", "production internals bench-internals",
-    "REPS: 80", "rep * 7 + 3", "((rep - 1) / 2) % 5", "(shift + 4 - k) % 5",
-    "pos=$((k + 1))", "timing\\t%s\\t%s\\t%s", "p624_slot_tools.py collect",
-    "p624_slot_tools.py validate", "p624_slot_tools.py reduce",
-    "p624_slot_tools.py identity", "--selftest", "p617-global-allocator-record",
-]
-
-
-def check_slot_yml_contract(slot_path=None):
-    repo_root = _HERE.parents[2]
-    path = Path(slot_path) if slot_path is not None else repo_root / ".github" / "workflows" / "p624_slot.yml"
-    if not path.is_file():
-        fail(f"slot contract: missing {path}")
-    data = path.read_bytes()
-    if b"\r" in data:
-        fail(f"slot contract: CR bytes in {path.name}")
-    text = data.decode("utf-8")
-    for token in SLOT_REQUIRED:
-        if token not in text:
-            fail(f"slot contract: {path.name} is missing {token!r}")
-    if "(rep + si + k) % 5" in text:
-        fail("slot contract: P617 rotation formula present in P624 workflow")
-    active = "\n".join(l for l in text.splitlines() if not l.lstrip().startswith("#"))
-    for forbidden in ("pull_request:", "push:", "schedule:"):
-        if forbidden in active:
-            fail(f"slot contract: forbidden trigger {forbidden!r} (workflow_dispatch only)")
-    if ".github/" in active:
-        fail("slot contract: non-comment .github/ path reference")
+SLOT_REQUIRED = contract.SLOT_REQUIRED
+check_slot_yml_contract = contract.check_slot_yml_contract
 
 
 # --------------------------------------------------------------- selftest helpers
@@ -739,9 +707,14 @@ def selftest():
         path_form = "".join(f"{digests[i]}  target/p624_warm/bin/{name}\n" for i, name in enumerate(names))
         bare = "".join(f"{digests[i]}  {name}\n" for i, name in enumerate(names))
 
-        def run(bin_text, machine_text=machine_ok, scenario=SCENARIO_W):
+        def run(bin_text, machine_text=machine_ok, scenario=SCENARIO_W, abs_prefix=False):
             with tempfile.TemporaryDirectory(prefix="p624_identity_") as td:
                 d = Path(td)
+                if abs_prefix:
+                    prefix = str(d).replace("\\", "/")
+                    bin_text = "".join(
+                        f"{digests[i]}  {prefix}/p624_out/bin/{name}\n" for i, name in enumerate(names)
+                    )
                 (d / "bin.sha256").write_text(bin_text, encoding="utf-8", newline="\n")
                 (d / "machine.txt").write_text(machine_text, encoding="utf-8", newline="\n")
                 try:
@@ -781,6 +754,10 @@ def selftest():
             ok, data = run(bare, fixtures.machine_text(SCENARIO_W, class_key))
             if not ok or data["class"] != class_key:
                 fail(f"identity rejected other CPU class {class_key!r}: {data}")
+        ansi_ok = machine_ok + "\x1b[2m└──\x1b[0m mimalloc v0.1.52\n" + "\x1b[2m \x1b[0m   \x1b[96m\x1b[1m[dev-dependencies]\x1b[39m\x1b[22m\n"
+        ok, data = run(None, ansi_ok, abs_prefix=True)
+        if not ok or data["class"] != CLASS_9V74:
+            fail(f"identity rejected ANSI machine text or absolute bin paths: {data}")
 
     def _write_collect_fixture(out, scenario, reps, class_key=CLASS_9V74):
         (out / "host.txt").write_text("synthetic-host\n", encoding="utf-8", newline="\n")
@@ -881,6 +858,30 @@ def selftest():
             bad.write_bytes(text.replace("\n", "\r\n").encode("utf-8"))
             _expect_fail(
                 "slot contract accepted CR bytes",
+                lambda: check_slot_yml_contract(str(bad)),
+            )
+            out_write = text.replace('} > "$RUNNER_TEMP/p624_machine_$SCENARIO.txt"', '} > "$OUT/machine.txt"', 1)
+            if out_write == text:
+                fail("slot contract mutation did not change workflow text (first-step $OUT write)")
+            bad.write_text(out_write, encoding="utf-8", newline="\n")
+            _expect_fail(
+                "slot contract accepted first step writing to $OUT",
+                lambda: check_slot_yml_contract(str(bad)),
+            )
+            no_pipefail = text.replace("set -euo pipefail", "set -eu", 1)
+            if no_pipefail == text:
+                fail("slot contract mutation did not change workflow text (missing pipefail)")
+            bad.write_text(no_pipefail, encoding="utf-8", newline="\n")
+            _expect_fail(
+                "slot contract accepted pipe without pipefail",
+                lambda: check_slot_yml_contract(str(bad)),
+            )
+            no_color = text.replace("cargo tree -i libmimalloc-sys --color never", "cargo tree -i libmimalloc-sys", 1)
+            if no_color == text:
+                fail("slot contract mutation did not change workflow text (missing --color never)")
+            bad.write_text(no_color, encoding="utf-8", newline="\n")
+            _expect_fail(
+                "slot contract accepted cargo tree without --color never",
                 lambda: check_slot_yml_contract(str(bad)),
             )
 

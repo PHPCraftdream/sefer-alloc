@@ -42,14 +42,15 @@
 #
 # O5r CPU class recording (design section 2.3, Revision 2): the FIRST step
 # (before checkout/build/smoke/launch and before any measurement) records the
-# machine class as DATA in $OUT/machine.txt (CPU model, vCPU count, flags,
-# microcode if available, kernel, THP, NUMA, runner image, plus identity).
+# machine snapshot in $RUNNER_TEMP/p624_machine_$SCENARIO.txt (CPU model, vCPU
+# count, flags, microcode if available, kernel, THP, NUMA, runner image); it
+# writes nothing under $OUT (checkout clean: true would git clean -ffdx it).
 # There is NO comparison against a frozen CPU model, NO class retry and NO
 # class attempt cap; the step fails closed (O5r VOID, task VOID) ONLY when the
-# raw CPU model is missing/empty; the shared exact normalization and
-# fail-closed class parse runs in the second step via
-# docs/perf/p624/p624_slot_tools.py machine (before any build/measurement) and
-# its output is tee'd to $OUT/p624_class.txt.
+# raw CPU model is missing/empty; the SECOND step copies the snapshot to
+# $OUT/machine.txt after checkout and before build/measurement, parses the
+# class with pipefail via docs/perf/p624/p624_slot_tools.py machine, and
+# tee's its output to $OUT/p624_class.txt.
 #
 # Builds (identical string for every binary; recorded in machine.txt):
 #   cargo build --release --example <arm> --features "production internals bench-internals"
@@ -126,8 +127,8 @@ jobs:
     steps:
       - name: Record machine class (O5r; first step, before build/measurement; fail-closed only if class undefined)
         run: |
-          set -eu
-          mkdir -p "$OUT"
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP"
           cpu_model="$(grep -m1 'model name' /proc/cpuinfo 2>/dev/null | cut -d: -f2- | sed 's/^[[:space:]]*//' || true)"
           if [ -z "$cpu_model" ]; then
             cpu_model="$(lscpu 2>/dev/null | sed -n 's/^Model name:[[:space:]]*//p' | head -n1 || true)"
@@ -172,14 +173,16 @@ jobs:
             echo "THP defrag: $thp_defrag"
             echo "NUMA: $numa"
             echo "runner_image: $runner_image"
-          } > "$OUT/machine.txt"
+          } > "$RUNNER_TEMP/p624_machine_$SCENARIO.txt"
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
       - name: Source identity and O5r class (fail-closed only on undefined/unparsed class)
         run: |
-          set -eu
+          set -euo pipefail
           mkdir -p "$OUT/bin"
-          cargo tree -i libmimalloc-sys | tee "$OUT/libmimalloc-sys.txt"
+          cp "$RUNNER_TEMP/p624_machine_$SCENARIO.txt" "$OUT/machine.txt"
+          python3 -B -I -X utf8 docs/perf/p624/p624_slot_tools.py machine "$OUT/machine.txt" | tee "$OUT/p624_class.txt"
+          cargo tree -i libmimalloc-sys --color never | tee "$OUT/libmimalloc-sys.txt"
           {
             echo "features: production internals bench-internals"
             echo "git HEAD: $(git rev-parse HEAD)"
@@ -192,11 +195,10 @@ jobs:
             cat "$OUT/libmimalloc-sys.txt"
           } >> "$OUT/machine.txt"
           cat "$OUT/machine.txt"
-          python3 -B -I -X utf8 docs/perf/p624/p624_slot_tools.py machine "$OUT/machine.txt" | tee "$OUT/p624_class.txt"
           printf 'host=%s\n' "$(hostname)" > "$OUT/host.txt"
       - name: Build the four process-isolated arm binaries once
         run: |
-          set -eu
+          set -euo pipefail
           export CARGO_TARGET_DIR="$RUNNER_TEMP/p624-target-$SCENARIO"
           case "$SCENARIO" in
             realloc_x2_warm)
@@ -222,7 +224,7 @@ jobs:
           git status --short > "$OUT/status.txt"
       - name: Smoke every arm (strict JSON, fail closed; one process per launch)
         run: |
-          set -eu
+          set -euo pipefail
           : > "$OUT/smoke.jsonl"
           labels=(sefer sefer_control sefer_rmmin1 sefer_hpbmin1 mi)
           for label in "${labels[@]}"; do
@@ -279,7 +281,7 @@ jobs:
           python3 -B -I -X utf8 docs/perf/p624/p624_slot_tools.py collect "$SCENARIO" "$OUT"
       - name: Validate records (v2 schema, O1-O4 oracles, fail closed)
         run: |
-          set -eu
+          set -euo pipefail
           python3 -B -I -X utf8 docs/perf/p624/p624_slot_tools.py validate "$OUT/raw.jsonl" "$SCENARIO" timing "$REPS" | tee "$OUT/p624_validation.txt"
       - name: Reducer selftest
         run: |
@@ -291,7 +293,7 @@ jobs:
           python3 -B -I -X utf8 docs/perf/p624/p624_slot_tools.py reduce "$OUT/raw.jsonl" "$SCENARIO" timing "$REPS" > "$OUT/reducer.txt" 2>&1
       - name: Identity oracle (post-dispatch VOID check, basename)
         run: |
-          set -eu
+          set -euo pipefail
           python3 -B -I -X utf8 docs/perf/p624/p624_slot_tools.py identity "$OUT" "$SCENARIO" | tee "$OUT/p624_identity.txt"
       - uses: actions/upload-artifact@v4
         if: always()
