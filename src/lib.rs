@@ -414,6 +414,10 @@ pub use global::{AllocStats, MaintenanceStartError, SeferAlloc};
 // Task #388 (P336): additive public config wrapper; default-off feature, not
 // in `production` — the pre-#388 export set is unchanged without it.
 #[cfg(all(feature = "alloc-global", feature = "carve-first"))]
+pub use global::CarveFirstMode;
+#[cfg(all(feature = "alloc-global", feature = "carve-first"))]
+pub use global::SeferCarveConfig;
+#[cfg(all(feature = "alloc-global", feature = "carve-first"))]
 pub use global::SeferConfig;
 // Task #427 (P481): dense-levers config wrapper, same shape as `SeferConfig`
 // above — the P481 integration tests (`tests/p481_*.rs`) and P429 `arm.rs`

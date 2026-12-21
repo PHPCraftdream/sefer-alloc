@@ -8,6 +8,11 @@ use ::core::alloc::Layout;
 #[cfg(all(feature = "alloc-stats", feature = "fastbin", feature = "batch-api"))]
 use ::core::sync::atomic::Ordering;
 
+// S0 (P621) pure-move: `finish_magazine_refill` moved here from `hot.rs`
+// needs the same segment-OS seam import it had there.
+#[cfg(all(feature = "alloc-global", feature = "fastbin"))]
+use crate::alloc_core::os;
+
 use crate::registry::heap_core::HeapCore;
 
 impl HeapCore {
@@ -255,5 +260,176 @@ impl HeapCore {
             filled += 1;
         }
         filled
+    }
+    /// Task #2002: the shared tail of `refill_magazine_slow`
+    /// and `refill_magazine_slow_virgin` —
+    /// they call two DIFFERENT `AllocCore` substrate refills (plain vs
+    /// virgin-tracking) and (the virgin sibling only) do extra
+    /// virgin-mask bookkeeping before this point, but from here on the two
+    /// were byte-for-byte identical: given `n` freshly-refilled blocks now
+    /// resident in `tcache.classes[c].slots[0..n]`, mark the first `n-1` as
+    /// magazine-resident (RAD-5), pop the last (`slots[n-1]`) for the caller.
+    ///
+    /// # Preconditions
+    ///
+    /// `n >= 1` — both callers already return their own OOM signal (`null`
+    /// for the plain sibling, `(null, false)` for the virgin one) on `n == 0`
+    /// BEFORE calling this, so this function never sees that case. `n` must
+    /// be the exact count the caller's own substrate refill call just wrote
+    /// into `tcache.classes[c].slots[0..n]`.
+    // Task #388 (P336): `pub(super)` (was private) so the sibling
+    // `alloc::carve_first` module's refill helpers reuse the SAME tail; the
+    // parent is `alloc` either way, so no codegen or inlining change results.
+    #[cfg(all(feature = "alloc-global", feature = "fastbin"))]
+    #[inline(always)]
+    #[allow(unsafe_code)] // P2.1 pass 11: facade removal — direct crate unsafe accessors under documented owner-root contracts.
+    pub(super) fn finish_magazine_refill(&mut self, c: usize, n: usize) -> *mut u8 {
+        debug_assert!(
+            n >= 1,
+            "finish_magazine_refill requires n >= 1 (OOM is the caller's job)"
+        );
+        // Pop the top, leave n-1 in the magazine. (Task #2002: the refill
+        // tail is state-byte / count bookkeeping only — no stamp pass.)
+        let new_cnt = n - 1;
+        self.tcache.classes[c].count = new_cnt as u8;
+        // S1 (B4-M): the n-1 blocks REMAINING in the magazine were committed
+        // MAG directly by the substrate refill (`refill_class_bump_state_internal`
+        // → drain/carve `issue_state`), so this tail no longer scans
+        // `segment_base_of_ptr` per retained block. Only the ONE block popped
+        // to the caller needs a write here: flip its MAG → LIVE (single
+        // `set_state`, class bits already correct per И1). Reclaim rejects MAG
+        // blocks (same deferred-clear discipline as `alloc_batch`), so the
+        // parked blocks are safe in flight between drain and park.
+        let issued = self.tcache.classes[c].slots[new_cnt];
+        let base = os::segment_base_of_ptr(issued);
+        let off = (issued as usize - base as usize) as u32;
+        debug_assert_eq!(
+            // SAFETY: This is an initialized block start from the owner refill;
+            // rounding its address down to the segment base gives off < SEGMENT.
+            unsafe {
+                crate::alloc_core::segment_header::SegmentMeta::new(base)
+                    .state_byte()
+                    .read(off)
+            } >> 6,
+            crate::alloc_core::state_byte::StateByte::MAG,
+            "refill-issued block must arrive MAG from the parameterized drain/carve"
+        );
+        // SAFETY: The refill just committed this in-segment block as MAG;
+        // popping its slot commits LIVE under the same owner access.
+        unsafe {
+            crate::alloc_core::segment_header::SegmentMeta::new(base)
+                .state_byte()
+                .set_state(off, crate::alloc_core::state_byte::StateByte::LIVE)
+        };
+        issued
+    }
+    /// One MAG refill attempt of class `c` straight into its empty magazine:
+    /// the body `refill_magazine_slow` used to pass to
+    /// `refill_with_large_rescue` as a closure.
+    ///
+    /// S0 (P621) note: in a `carve-first` build the classifier `None` on the
+    /// LIVE batch-API path relies on const-propagation folding the
+    /// classifier branches away — whether they truly vanish is a matter for
+    /// an IR check, NOT verified locally; the feature-off build carries no
+    /// classifier parameter textually.
+    #[cfg(all(feature = "alloc-global", feature = "fastbin"))]
+    #[inline(always)]
+    pub(super) fn refill_magazine_slots(
+        &mut self,
+        c: usize,
+        want: usize,
+        #[cfg(feature = "carve-first")] saw_reuse: Option<&mut bool>,
+    ) -> usize {
+        let cur = &mut self.tcache.classes[c];
+        // SAFETY (P2.2): the MAG arm of
+        // `refill_class_bump_state_internal`'s contract is upheld exactly:
+        // `issue_state` is `StateByte::MAG`; every filled slot stays
+        // parked in THIS heap's own tcache magazine (`cur.slots`),
+        // `finish_magazine_refill` (called by the caller with the same `n`)
+        // flips the single issued block MAG → LIVE before it reaches any
+        // user, and no MAG block is ever handed out unsafely (reclaim
+        // rejects MAG under deferred-clear). `c` is a valid class index from
+        // the caller's class table and `cur.slots[0..want]` are fresh,
+        // unwritten magazine slots (empty-magazine refill invariant).
+        #[allow(unsafe_code)]
+        unsafe {
+            self.core.refill_class_bump_state_internal(
+                c,
+                &mut cur.slots[0..want],
+                crate::alloc_core::state_byte::StateByte::MAG,
+                #[cfg(feature = "carve-first")]
+                saw_reuse,
+            )
+        }
+    }
+
+    /// The retry half of `refill_with_large_rescue` for a MAG refill that
+    /// yielded nothing: the full Large rescue drain, then one more attempt.
+    /// Cold: reached only when a refill found no block at all.
+    #[cfg(all(feature = "alloc-global", feature = "fastbin"))]
+    #[cold]
+    #[inline(never)]
+    pub(super) fn refill_magazine_slots_after_rescue(
+        &mut self,
+        c: usize,
+        want: usize,
+        #[cfg(feature = "carve-first")] saw_reuse: Option<&mut bool>,
+    ) -> usize {
+        self.drain_large_sidecar_ingress_rescue();
+        // S0 (P621): cfg pair — the classifier is threaded only under
+        // `carve-first`; without it the pre-S0 call stands verbatim.
+        #[cfg(feature = "carve-first")]
+        {
+            self.refill_magazine_slots(c, want, saw_reuse)
+        }
+        #[cfg(not(feature = "carve-first"))]
+        {
+            self.refill_magazine_slots(c, want)
+        }
+    }
+
+    // P590 follow-up: the plain MAG refill (`refill_magazine_slow`) no longer
+    // goes through this closure wrapper (it calls `refill_magazine_slots` /
+    // `refill_magazine_slots_after_rescue` directly); the remaining callers
+    // are the virgin MAG refill, `alloc_batch` and the full-rescue model hook.
+    #[cfg(all(
+        feature = "alloc-global",
+        feature = "fastbin",
+        any(
+            feature = "batch-api",
+            feature = "virgin-zero-skip",
+            all(feature = "internals", feature = "bench-internals")
+        )
+    ))]
+    #[cold]
+    pub(super) fn refill_with_large_rescue(
+        &mut self,
+        mut refill: impl FnMut(&mut Self) -> usize,
+    ) -> usize {
+        let n = refill(self);
+        if n != 0 {
+            return n;
+        }
+        self.drain_large_sidecar_ingress_rescue();
+        refill(self)
+    }
+
+    /// Logical full-table model: a refill succeeds only after an active Large
+    /// route retires. The sweep and retry are the production helper above.
+    #[cfg(all(
+        feature = "alloc-global",
+        feature = "fastbin",
+        feature = "internals",
+        feature = "bench-internals"
+    ))]
+    #[doc(hidden)]
+    pub fn dbg_large_rescue_refill_model(&mut self) -> (usize, usize) {
+        let live_before = self.core.dbg_active_kind_census().1;
+        let mut attempts = 0;
+        let n = self.refill_with_large_rescue(|heap| {
+            attempts += 1;
+            usize::from(heap.core.dbg_active_kind_census().1 < live_before)
+        });
+        (n, attempts)
     }
 }

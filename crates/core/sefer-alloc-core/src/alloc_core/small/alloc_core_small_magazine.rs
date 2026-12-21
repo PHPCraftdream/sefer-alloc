@@ -149,7 +149,25 @@ impl AllocCore {
         // from the same contract and are upheld here as in every other
         // batch-API entry (`out.len()` slots are owned, unwritten magazine
         // slots and `class_idx` comes from the caller's own class table).
-        unsafe { self.refill_class_bump_state_internal(class_idx, out, StateByte::LIVE) }
+        #[cfg(feature = "carve-first")]
+        {
+            // SAFETY: as above — LIVE arm of the state-refill contract.
+            unsafe {
+                self.refill_class_bump_state_internal(
+                    class_idx,
+                    out,
+                    StateByte::LIVE,
+                    // S0 (P621): the batch-API LIVE refill never feeds the
+                    // conditional observe path — no classifier.
+                    None,
+                )
+            }
+        }
+        #[cfg(not(feature = "carve-first"))]
+        {
+            // SAFETY: as above — LIVE arm of the state-refill contract.
+            unsafe { self.refill_class_bump_state_internal(class_idx, out, StateByte::LIVE) }
+        }
     }
 
     /// S1 (B4-M): magazine-refill entry — every block this refill hands out
@@ -191,6 +209,9 @@ impl AllocCore {
         class_idx: usize,
         out: &mut [*mut u8],
         issue_state: u8,
+        // S0 (P621): reuse-classifier out-param forwarded verbatim to
+        // `refill_class_bump_impl`; `None` from every pre-existing caller.
+        #[cfg(feature = "carve-first")] saw_reuse_out: Option<&mut bool>,
     ) -> usize {
         // Task #388 (P336): the tag is threaded for the cfg-gated param but
         // ignored here — the untagged wrapper keeps the plain `usize`
@@ -214,6 +235,8 @@ impl AllocCore {
             false,
             #[cfg(feature = "carve-first")]
             &mut ignored_tag,
+            #[cfg(feature = "carve-first")]
+            saw_reuse_out,
         )
     }
 
@@ -259,6 +282,20 @@ impl AllocCore {
         // batch-API arm of the safety contract on
         // `refill_class_bump_virgin_state_internal` (every filled slot is
         // handed straight to the caller, fresh `out`, valid class).
+        #[cfg(feature = "carve-first")]
+        unsafe {
+            self.refill_class_bump_virgin_state_internal(
+                class_idx,
+                out,
+                virgin_out,
+                StateByte::LIVE,
+                // S0 (P621): LIVE batch-API refill — no classifier.
+                None,
+            )
+        }
+        // S0 (P621): without `carve-first` the classifier out-param does not
+        // exist — the pre-S0 call shape is preserved verbatim.
+        #[cfg(not(feature = "carve-first"))]
         unsafe {
             self.refill_class_bump_virgin_state_internal(
                 class_idx,
@@ -301,6 +338,8 @@ impl AllocCore {
         out: &mut [*mut u8],
         virgin_out: &mut u16,
         issue_state: u8,
+        // S0 (P621): reuse-classifier out-param (see the plain sibling).
+        #[cfg(feature = "carve-first")] saw_reuse_out: Option<&mut bool>,
     ) -> usize {
         const VIRGIN_MASK_BITS: usize = u16::BITS as usize;
         if out.len() > VIRGIN_MASK_BITS {
@@ -327,6 +366,8 @@ impl AllocCore {
             false,
             #[cfg(feature = "carve-first")]
             &mut ignored_tag,
+            #[cfg(feature = "carve-first")]
+            saw_reuse_out,
         )
     }
 

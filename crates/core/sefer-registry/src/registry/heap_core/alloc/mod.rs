@@ -5,4 +5,9 @@
 mod batch;
 #[cfg(feature = "carve-first")]
 mod carve_first;
+// S0 (P621): owner-only conditional-carve predictor side-table (outside the
+// pinned `HeapCore`); also reached from the registry claim path on owner
+// change, hence `pub(crate)`.
+#[cfg(feature = "carve-first")]
+pub(crate) mod carve_cond_predictor;
 mod hot;

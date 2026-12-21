@@ -33,14 +33,62 @@ use core::sync::atomic::{AtomicU8, Ordering};
 
 /// Unset sentinel: no config has published a choice yet.
 const CARVE_FIRST_UNSET: u8 = 0;
-/// The first config published `carve_first == false`.
+/// The first config published `carve_first == false` (legacy encoding;
+/// mode projection: [`CarveFirstMode::Off`]).
 const CARVE_FIRST_SET_FALSE: u8 = 1;
-/// The first config published `carve_first == true`.
+/// The first config published `carve_first == true` (legacy encoding;
+/// mode projection: [`CarveFirstMode::Unconditional`]).
 const CARVE_FIRST_SET_TRUE: u8 = 2;
+/// S0 (P621): the first config published the conditional mode. Additive
+/// encoding — the legacy `SET_FALSE`/`SET_TRUE` bytes keep their exact
+/// meaning (`false -> Off`, `true -> Unconditional`), so a value settled by
+/// the pre-existing bool interface reads back identically through both
+/// readbacks.
+const CARVE_FIRST_SET_COND: u8 = 3;
 
-/// The process-level first-config-wins `carve_first` cell. Three states so
+/// The settled carve-first refill mode (S0, P621). Plain (NOT
+/// `#[non_exhaustive]`) so later chunks can re-export it publicly and match
+/// exhaustively; `Copy`/`Eq` keep readback moves and comparisons cheap.
+#[derive(Copy, Clone, PartialEq, Eq, Debug)]
+pub enum CarveFirstMode {
+    /// Ordinary free-before-bump refill only (the default; an unset cell
+    /// also reads as this).
+    Off,
+    /// Today's `carve_first(true)` path: unconditional Stage-0 selection.
+    Unconditional,
+    /// Staged conditional mode. S0: observe-only — the ordinary (Off) refill
+    /// order runs unchanged and the owner-only predictor is updated after it
+    /// returns; no Stage-0 attempt is ever selected in this mode yet.
+    Conditional,
+}
+
+impl CarveFirstMode {
+    /// Cell-byte projection (the unset byte `0` is not a mode; see
+    /// [`carve_first_mode`]).
+    const fn to_state(self) -> u8 {
+        match self {
+            CarveFirstMode::Off => CARVE_FIRST_SET_FALSE,
+            CarveFirstMode::Unconditional => CARVE_FIRST_SET_TRUE,
+            CarveFirstMode::Conditional => CARVE_FIRST_SET_COND,
+        }
+    }
+
+    /// Inverse of [`CarveFirstMode::to_state`]; `None` for the unset byte.
+    const fn from_state(state: u8) -> Option<Self> {
+        match state {
+            CARVE_FIRST_SET_FALSE => Some(CarveFirstMode::Off),
+            CARVE_FIRST_SET_TRUE => Some(CarveFirstMode::Unconditional),
+            CARVE_FIRST_SET_COND => Some(CarveFirstMode::Conditional),
+            _ => None,
+        }
+    }
+}
+
+/// The process-level first-config-wins `carve_first` cell. FOUR states so
 /// `false` is distinguishable from "never published" (readback returns
-/// `Option<bool>`).
+/// `Option<bool>`) AND from the S0 `Conditional` mode (readback returns
+/// `Option<CarveFirstMode>`): unset, `false` (Off), `true` (Unconditional),
+/// `Conditional`.
 static CARVE_FIRST_FLAG: AtomicU8 = AtomicU8::new(CARVE_FIRST_UNSET);
 
 /// Bench/diagnostic (bench-internals only at the increment sites): total
@@ -103,6 +151,20 @@ pub static CARVE_FIRST_CONFIG_CONFLICTS: core::sync::atomic::AtomicU64 =
 /// differing value is ignored and counted as a conflict (bench-internals
 /// counter). Safe to call from any cold initialization site, any number of
 /// times; never allocates, never panics.
+///
+/// Conflict semantics (S0 review fix): the bool publication is PROJECTED
+/// into its mode (`false` → [`CarveFirstMode::Off`], `true` →
+/// [`CarveFirstMode::Unconditional`]) and the conflict is counted by
+/// MODE inequality (`settled_mode != projected_mode`) — identical to the
+/// settled-vs-requested rule of [`publish_carve_first_mode`]. Concretely:
+/// settled Off vs publish `false` → no-op, NO conflict; settled
+/// Unconditional vs publish `true` → no-op, NO conflict; settled
+/// Unconditional vs publish `false` → conflict; settled Conditional vs
+/// publish `false` → conflict (the S0 pre-fix rule compared only with the
+/// SET_TRUE state and missed this); settled Conditional vs publish `true`
+/// → conflict. The state-byte comparison below IS exactly that mode
+/// inequality — the bool projection maps 1:1 onto the SET_TRUE/SET_FALSE
+/// bytes, and SET_COND differs from both.
 pub fn publish_carve_first(value: bool) {
     let new_state = if value {
         CARVE_FIRST_SET_TRUE
@@ -115,11 +177,19 @@ pub fn publish_carve_first(value: bool) {
     // Acquire readers below join the winner's AcqRel-success publication.
     if CARVE_FIRST_FLAG.load(Ordering::Relaxed) != CARVE_FIRST_UNSET {
         // Conflict accounting: only when the settled value differs.
+        // S0 review fix: bool publication is projected into its mode
+        // (`false` → Off, `true` → Unconditional) and the conflict is the
+        // MODE inequality — settled Off vs publish false is a no-op, settled
+        // Conditional vs publish false now counts (see the fn doc).
         #[cfg(all(feature = "carve-first", feature = "bench-internals"))]
         {
             let settled = CARVE_FIRST_FLAG.load(Ordering::Relaxed);
-            let settled_true = settled == CARVE_FIRST_SET_TRUE;
-            if settled_true != value {
+            let projected_state = if value {
+                CARVE_FIRST_SET_TRUE
+            } else {
+                CARVE_FIRST_SET_FALSE
+            };
+            if settled != projected_state {
                 CARVE_FIRST_CONFIG_CONFLICTS.fetch_add(1, Ordering::Relaxed);
             }
         }
@@ -154,10 +224,17 @@ pub fn publish_carve_first(value: bool) {
             allow(unused_variables)
         )]
         Err(settled) => {
+            // S0 review fix: same mode-projection rule as the fast path
+            // above — conflict iff the settled mode differs from the
+            // bool-projected mode (state-byte inequality).
             #[cfg(all(feature = "carve-first", feature = "bench-internals"))]
             {
-                let settled_true = settled == CARVE_FIRST_SET_TRUE;
-                if settled_true != value {
+                let projected_state = if value {
+                    CARVE_FIRST_SET_TRUE
+                } else {
+                    CARVE_FIRST_SET_FALSE
+                };
+                if settled != projected_state {
                     CARVE_FIRST_CONFIG_CONFLICTS.fetch_add(1, Ordering::Relaxed);
                 }
             }
@@ -210,11 +287,107 @@ pub fn carve_first_enabled() -> bool {
 /// Passive readback for the judge/tests: `Some(settled)` once any config has
 /// published, `None` while the process is still on the unset sentinel. Never
 /// allocates; passive (no allocation-path interaction).
+///
+/// Legacy bool projection over the mode encoding (S0, P621):
+/// `Off -> Some(false)`, `Unconditional -> Some(true)`, `Conditional ->
+/// Some(false)` (the conditional mode runs the ordinary, non-carve refill in
+/// S0, so the legacy bool answer stays `false`); unset stays `None`.
 pub fn carve_first_readback() -> Option<bool> {
     match CARVE_FIRST_FLAG.load(Ordering::Acquire) {
         CARVE_FIRST_SET_FALSE => Some(false),
         CARVE_FIRST_SET_TRUE => Some(true),
+        CARVE_FIRST_SET_COND => Some(false),
         _ => None,
+    }
+}
+
+/// The settled carve-first mode (S0, P621): `Off` while no config has
+/// published. `Acquire`, matching [`carve_first_enabled`]'s read ordering;
+/// cold refill-miss path only.
+#[inline]
+pub fn carve_first_mode() -> CarveFirstMode {
+    match CARVE_FIRST_FLAG.load(Ordering::Acquire) {
+        CARVE_FIRST_SET_FALSE => CarveFirstMode::Off,
+        CARVE_FIRST_SET_TRUE => CarveFirstMode::Unconditional,
+        CARVE_FIRST_SET_COND => CarveFirstMode::Conditional,
+        // Unset: the process default — the ordinary refill order.
+        _ => CarveFirstMode::Off,
+    }
+}
+
+/// Passive mode readback: `Some(settled mode)` once any config has
+/// published (including a legacy bool publication — `false` reads as
+/// [`CarveFirstMode::Off`], `true` as [`CarveFirstMode::Unconditional`]),
+/// `None` while unset.
+pub fn carve_first_mode_readback() -> Option<CarveFirstMode> {
+    CarveFirstMode::from_state(CARVE_FIRST_FLAG.load(Ordering::Acquire))
+}
+
+/// Publish `mode` as the process-level carve-first choice (S0, P621).
+/// First-config-wins, exactly like [`publish_carve_first`]: the first
+/// publisher's mode settles; a later DIFFERING mode is absorbed and counted
+/// as one [`CARVE_FIRST_CONFIG_CONFLICTS`] (bench-internals); a later
+/// SAME-mode call is a no-op. Safe on any cold init site, any number of
+/// times; never allocates, never panics.
+pub fn publish_carve_first_mode(mode: CarveFirstMode) {
+    publish_mode_impl(mode.to_state());
+}
+
+/// Publish `mode` ONLY while the cell is still UNSET (mode readback `None`).
+/// Default-chain sibling of [`publish_carve_first_if_unset`]: after ANY
+/// settle — bool or mode — this is a Relaxed-load no-op that NEVER counts a
+/// first-config conflict.
+pub fn publish_carve_first_mode_if_unset(mode: CarveFirstMode) {
+    let new_state = mode.to_state();
+    if CARVE_FIRST_FLAG.load(Ordering::Relaxed) != CARVE_FIRST_UNSET {
+        return;
+    }
+    // Same settle discipline as `publish_carve_first_if_unset` (AcqRel
+    // success / Relaxed failure); a losing default publication counts
+    // nothing.
+    let _ = CARVE_FIRST_FLAG.compare_exchange(
+        CARVE_FIRST_UNSET,
+        new_state,
+        Ordering::AcqRel,
+        Ordering::Relaxed,
+    );
+}
+
+/// Shared settle for the explicit mode publication. First-config-wins with
+/// the same conflict accounting as the bool entry (a differing settled value
+/// counts one conflict, bench-internals only).
+fn publish_mode_impl(new_state: u8) {
+    // Fast path: already settled — absorb, counting a conflict only when the
+    // settled mode differs (identical shape to `publish_carve_first`).
+    if CARVE_FIRST_FLAG.load(Ordering::Relaxed) != CARVE_FIRST_UNSET {
+        #[cfg(all(feature = "carve-first", feature = "bench-internals"))]
+        {
+            let settled = CARVE_FIRST_FLAG.load(Ordering::Relaxed);
+            if settled != new_state {
+                CARVE_FIRST_CONFIG_CONFLICTS.fetch_add(1, Ordering::Relaxed);
+            }
+        }
+        return;
+    }
+    match CARVE_FIRST_FLAG.compare_exchange(
+        CARVE_FIRST_UNSET,
+        new_state,
+        Ordering::AcqRel,
+        Ordering::Relaxed,
+    ) {
+        Ok(_) => {}
+        #[cfg_attr(
+            not(all(feature = "carve-first", feature = "bench-internals")),
+            allow(unused_variables)
+        )]
+        Err(settled) => {
+            #[cfg(all(feature = "carve-first", feature = "bench-internals"))]
+            {
+                if settled != new_state {
+                    CARVE_FIRST_CONFIG_CONFLICTS.fetch_add(1, Ordering::Relaxed);
+                }
+            }
+        }
     }
 }
 
@@ -291,5 +464,163 @@ pub fn dbg_counter_snapshot() -> (u64, u64, u64, u64, u64, u64) {
         CARVE_FIRST_RESCUE_FALLBACKS.load(Ordering::Relaxed),
         CARVE_FIRST_ROLLBACKS.load(Ordering::Relaxed),
         CARVE_FIRST_CONFIG_CONFLICTS.load(Ordering::Relaxed),
+    )
+}
+
+// ---- S0 (P621): conditional-carve observation counters (CARVE_COND_*) ----
+//
+// Same discipline as the CARVE_FIRST_* diagnostics above: bench-internals
+// only at the increment sites, Relaxed wrapping counts, `#[doc(hidden)]`
+// statics. These count the OBSERVE-ONLY conditional path (eligible refill
+// misses in every mode; all-carve vs reuse classification of an observed
+// ordinary refill; predictor streak resets; would-accept/would-reject
+// verdicts). They never gate allocator behavior.
+//
+// `CARVE_COND_WOULD_ACCEPT`/`CARVE_COND_WOULD_REJECT` are written ONLY by
+// [`note_cond_would_verdict`], from the read-only predictor verdict
+// (streak >= CARVE_COND_STREAK_HINT). The hint constant lives in the
+// predictor module and its value is NOT frozen in S0 — the D0 diagnostic
+// freezes it. With the placeholder `0` ("do not predict") BOTH counters stay
+// at 0 in any run; the helpers exist so D0 only flips the constant.
+
+/// Bench/diagnostic (S0, P621): refill misses that entered the cold
+/// MAG-refill route and were therefore ELIGIBLE for conditional
+/// examination. Counted in ALL modes (Off / Unconditional / Conditional and
+/// pre-publication unset) at the entry of both refill-miss siblings.
+#[cfg(all(feature = "carve-first", feature = "bench-internals"))]
+#[doc(hidden)]
+pub static CARVE_COND_ELIGIBLE_MISSES: core::sync::atomic::AtomicU64 =
+    core::sync::atomic::AtomicU64::new(0);
+
+/// Bench/diagnostic (S0, P621): observed ordinary refills whose every
+/// reusable source (current-segment freelist, class cursor, discovery —
+/// including the forced rescue scan) yielded NOTHING, i.e. the whole output
+/// came from the bump carve.
+#[cfg(all(feature = "carve-first", feature = "bench-internals"))]
+#[doc(hidden)]
+pub static CARVE_COND_ALL_CARVE_REFILLS: core::sync::atomic::AtomicU64 =
+    core::sync::atomic::AtomicU64::new(0);
+
+/// Bench/diagnostic (S0, P621): observed ordinary refills where at least one
+/// reusable source produced a block (a mixed or pure-reuse prefix).
+#[cfg(all(feature = "carve-first", feature = "bench-internals"))]
+#[doc(hidden)]
+pub static CARVE_COND_REUSE_REFILLS: core::sync::atomic::AtomicU64 =
+    core::sync::atomic::AtomicU64::new(0);
+
+/// Bench/diagnostic (S0, P621): predictor streaks actually cleared by a
+/// reuse observation or an explicit reset cause (depot reload / depot tick /
+/// owner change). A reset that finds nothing nonzero still records its cause
+/// but does not increment this.
+#[cfg(all(feature = "carve-first", feature = "bench-internals"))]
+#[doc(hidden)]
+pub static CARVE_COND_STREAK_RESETS: core::sync::atomic::AtomicU64 =
+    core::sync::atomic::AtomicU64::new(0);
+
+/// Bench/diagnostic (S0, P621): read-only would-accept verdicts (streak >=
+/// hint). Placeholder hint = 0 means "do not predict": this stays 0 until D0
+/// freezes a real value.
+#[cfg(all(feature = "carve-first", feature = "bench-internals"))]
+#[doc(hidden)]
+pub static CARVE_COND_WOULD_ACCEPT: core::sync::atomic::AtomicU64 =
+    core::sync::atomic::AtomicU64::new(0);
+
+/// Bench/diagnostic (S0, P621): read-only would-reject verdicts (streak
+/// below hint; written only once a nonzero hint is frozen by D0).
+#[cfg(all(feature = "carve-first", feature = "bench-internals"))]
+#[doc(hidden)]
+pub static CARVE_COND_WOULD_REJECT: core::sync::atomic::AtomicU64 =
+    core::sync::atomic::AtomicU64::new(0);
+
+#[cfg(all(feature = "carve-first", feature = "bench-internals"))]
+#[doc(hidden)]
+#[inline]
+pub fn note_cond_eligible_miss() {
+    CARVE_COND_ELIGIBLE_MISSES.fetch_add(1, Ordering::Relaxed);
+}
+
+#[cfg(all(feature = "carve-first", feature = "bench-internals"))]
+#[doc(hidden)]
+#[inline]
+pub fn note_cond_all_carve_refill() {
+    CARVE_COND_ALL_CARVE_REFILLS.fetch_add(1, Ordering::Relaxed);
+}
+
+#[cfg(all(feature = "carve-first", feature = "bench-internals"))]
+#[doc(hidden)]
+#[inline]
+pub fn note_cond_reuse_refill() {
+    CARVE_COND_REUSE_REFILLS.fetch_add(1, Ordering::Relaxed);
+}
+
+#[cfg(all(feature = "carve-first", feature = "bench-internals"))]
+#[doc(hidden)]
+#[inline]
+pub fn note_cond_streak_reset() {
+    CARVE_COND_STREAK_RESETS.fetch_add(1, Ordering::Relaxed);
+}
+
+#[cfg(all(feature = "carve-first", feature = "bench-internals"))]
+#[doc(hidden)]
+#[inline]
+pub fn note_cond_would_accept() {
+    CARVE_COND_WOULD_ACCEPT.fetch_add(1, Ordering::Relaxed);
+}
+
+#[cfg(all(feature = "carve-first", feature = "bench-internals"))]
+#[doc(hidden)]
+#[inline]
+pub fn note_cond_would_reject() {
+    CARVE_COND_WOULD_REJECT.fetch_add(1, Ordering::Relaxed);
+}
+
+// No-op stubs (bench-internals off): the observe-path call sites compile
+// identically to a counter-free build.
+#[cfg(all(feature = "carve-first", not(feature = "bench-internals")))]
+#[doc(hidden)]
+#[inline]
+pub fn note_cond_eligible_miss() {}
+
+#[cfg(all(feature = "carve-first", not(feature = "bench-internals")))]
+#[doc(hidden)]
+#[inline]
+pub fn note_cond_all_carve_refill() {}
+
+#[cfg(all(feature = "carve-first", not(feature = "bench-internals")))]
+#[doc(hidden)]
+#[inline]
+pub fn note_cond_reuse_refill() {}
+
+#[cfg(all(feature = "carve-first", not(feature = "bench-internals")))]
+#[doc(hidden)]
+#[inline]
+pub fn note_cond_streak_reset() {}
+
+#[cfg(all(feature = "carve-first", not(feature = "bench-internals")))]
+#[doc(hidden)]
+#[inline]
+pub fn note_cond_would_accept() {}
+
+#[cfg(all(feature = "carve-first", not(feature = "bench-internals")))]
+#[doc(hidden)]
+#[inline]
+pub fn note_cond_would_reject() {}
+
+/// Passive snapshot of the S0 conditional-carve counters, next to
+/// [`dbg_counter_snapshot`]: `(eligible_misses, all_carve_refills,
+/// reuse_refills, streak_resets, would_accept, would_reject)`. All Relaxed
+/// wrapping diagnostics; loads stay inside this scope's file.
+#[cfg(all(feature = "carve-first", feature = "bench-internals"))]
+#[doc(hidden)]
+#[must_use]
+#[allow(clippy::type_complexity)]
+pub fn dbg_carve_cond_counter_snapshot() -> (u64, u64, u64, u64, u64, u64) {
+    (
+        CARVE_COND_ELIGIBLE_MISSES.load(Ordering::Relaxed),
+        CARVE_COND_ALL_CARVE_REFILLS.load(Ordering::Relaxed),
+        CARVE_COND_REUSE_REFILLS.load(Ordering::Relaxed),
+        CARVE_COND_STREAK_RESETS.load(Ordering::Relaxed),
+        CARVE_COND_WOULD_ACCEPT.load(Ordering::Relaxed),
+        CARVE_COND_WOULD_REJECT.load(Ordering::Relaxed),
     )
 }

@@ -45,6 +45,11 @@ mod diag;
 /// Task #388 `sefer_carve1` diagnostics (see module docs in carve_first_diag.rs).
 #[path = "carve_first_diag.rs"]
 mod carve_first_diag;
+// Task P621 S0: carve-first MODE gate / JSON fields / light D0 cond-counter
+// snapshot (sibling of `carve_first_diag`, kept in a new file for the
+// structure limits).
+#[path = "carve_first_mode_diag.rs"]
+mod carve_first_mode_diag;
 
 /// P504 (task #444): compact-prefix support/oracle.
 #[path = "compact_prefix_diag.rs"]
@@ -384,6 +389,9 @@ pub(super) fn run_main() {
     // Task #388 slot repair: fail-closed requested/resolved carve-first
     // readback gate (n/a off-feature); dies BEFORE any JSON on a mismatch.
     carve_first_diag::readback_gate(arm);
+    // Task P621 S0: fail-closed requested/resolved carve-first MODE gate
+    // (MODE, not the legacy bool; n/a off-feature), BEFORE any JSON.
+    carve_first_mode_diag::readback_gate(arm);
     // Task #371: slow-path counter delta + fail-closed activation oracle
     // (slow_path_diag.rs); P448 skips it (no P371 population in bounded batch).
     let slow_delta = if p448_on {
@@ -693,6 +701,16 @@ pub(super) fn run_main() {
         "{os},\"binary_mode\":\"{}\",{}",
         carve_first_diag::BINARY_MODE,
         carve_first_diag::readback_json(arm)
+    );
+    // Task P621 S0: appended requested/resolved carve-first MODE fields plus
+    // the light D0 conditional-counter snapshot (appended keys only). Both
+    // fragments are `,"key":…` or empty (see the carve_first_mode_diag
+    // fragment contract + its unit test), so the glue carries no manual
+    // separators.
+    let os = carve_first_mode_diag::glue_fragments(
+        &os,
+        &carve_first_mode_diag::mode_json(arm),
+        &carve_first_mode_diag::cond_counters_json(arm),
     );
     // Task #388: appended `carve_first_counters` object, `sefer_carve1` arm only.
     let os = carve_first_diag::telemetry_os(os, arm, carve_first_delta);

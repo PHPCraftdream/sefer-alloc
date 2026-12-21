@@ -15,6 +15,21 @@ mod state;
 #[cfg(all(feature = "alloc-global", feature = "fastbin"))]
 pub(crate) use self::state::depot::Depot;
 
+// S0 (P621): the claim path (heap_registry/claim.rs) must clear the
+// conditional-carve predictor on an owner change; the `alloc` module itself
+// stays private, so only this one `pub(crate)` re-export crosses the seam.
+#[cfg(feature = "carve-first")]
+pub(crate) use self::alloc::carve_cond_predictor::clear_heap as carve_cond_clear_heap;
+
+// S0 (P621): doc-hidden bench-internals test forwarders for the conditional-
+// carve predictor (read/seed a heap's streak cell). No raw pointers, no
+// allocator metadata — the default `bench-internals` gate per the CLAUDE.md
+// `dbg_*` rules (point 2) is the only gate beyond the module's own
+// `carve-first`.
+#[cfg(all(feature = "carve-first", feature = "bench-internals"))]
+#[doc(hidden)]
+pub use self::alloc::carve_cond_predictor::{dbg_carve_cond_set_streak, dbg_carve_cond_streak};
+
 pub use self::core::HeapCore;
 #[cfg(feature = "bench-internals")]
 #[doc(hidden)]

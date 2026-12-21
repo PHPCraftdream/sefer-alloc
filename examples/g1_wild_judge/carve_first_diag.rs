@@ -105,11 +105,12 @@ pub(super) const BINARY_MODE: &str = "feature_off";
 /// only under the full telemetry conjunction (the readback API's own
 /// availability cfg) so the carve-first-only build has no unused function.
 #[cfg(all(feature = "carve-first", feature = "bench-internals"))]
-fn arm_name(arm: Arm) -> &'static str {
+pub(super) fn arm_name(arm: Arm) -> &'static str {
     match arm {
         Arm::Sefer => "sefer",
         Arm::SeferCarve0 => "sefer_carve0",
         Arm::SeferCarve1 => "sefer_carve1",
+        Arm::SeferCarveCond => "sefer_carve_cond",
         // Unreachable in the gate path; still honest for any other arm.
         _ => "unknown",
     }

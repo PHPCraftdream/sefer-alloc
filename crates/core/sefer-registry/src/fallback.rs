@@ -232,7 +232,7 @@ fn heap_ptr_with_config_dense(
 fn heap_ptr_with_config_default(config: crate::alloc_core::LargeCacheConfig) -> *mut HeapCore {
     heap_ptr_impl(FallbackInitContext {
         config: Some(config),
-        carve_candidate: Some(false),
+        carve_candidate: Some(crate::registry::carve_first_flag::CarveFirstMode::Off),
         // Task #427 (P481): the carve default chain carries NO explicit dense
         // candidate; `heap_ptr_impl` settles `(false, false)` via the
         // if-unset default publication for every CONFIG chain with no
@@ -256,7 +256,7 @@ struct FallbackInitContext {
     /// first-config-wins cell. The already-READY fast path publishes through
     /// the caller (only after a non-null heap pointer).
     #[cfg(all(feature = "alloc-decommit", feature = "carve-first"))]
-    carve_candidate: Option<bool>,
+    carve_candidate: Option<crate::registry::carve_first_flag::CarveFirstMode>,
     /// Task #427 (P481): the config-chain's dense-handle publication
     /// CANDIDATE `(prefault_fresh_large, prefer_used_large_prefix)`
     /// (`Some(explicit)` for the `SeferDenseConfig` chains, `None` for the
@@ -376,7 +376,7 @@ fn heap_ptr_impl(_context: FallbackInitContext) -> *mut HeapCore {
             // can never race ahead of it.
             #[cfg(all(feature = "alloc-decommit", feature = "carve-first"))]
             if let (true, Some(candidate)) = (new_heap.is_some(), _context.carve_candidate) {
-                crate::registry::carve_first_flag::publish_carve_first_if_unset(candidate);
+                crate::registry::carve_first_flag::publish_carve_first_mode_if_unset(candidate);
             }
             // Task #427 (P481): the winning initializer settles the chain's
             // dense-handle choice ONLY after a SUCCESSFUL `HeapCore`
@@ -650,7 +650,9 @@ where
     // Successful fallback resolution (fresh materialisation was settled by
     // the winning initializer; this covers the ALREADY-READY fast path):
     // settle the default candidate now.
-    crate::registry::carve_first_flag::publish_carve_first_if_unset(false);
+    crate::registry::carve_first_flag::publish_carve_first_mode_if_unset(
+        crate::registry::carve_first_flag::CarveFirstMode::Off,
+    );
     // Task #427 (P481): the carve DEFAULT chain carries no explicit dense
     // candidate — settle the `(false, false)` default via the if-unset
     // publication (never counted), matching the winning-initializer settle

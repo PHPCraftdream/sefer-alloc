@@ -27,7 +27,7 @@ use crate::registry::HeapCore;
 #[allow(unsafe_code)] // tier 2: one scoped `unsafe` deref of the READY fallback heap under the fallback lock (SAFETY below).
 pub fn with_heap_config_carve<F, R>(
     config: crate::alloc_core::LargeCacheConfig,
-    carve_first: bool,
+    carve_mode: crate::registry::carve_first_flag::CarveFirstMode,
     f: F,
 ) -> Option<R>
 where
@@ -35,7 +35,7 @@ where
 {
     let heap = heap_ptr_impl(FallbackInitContext {
         config: Some(config),
-        carve_candidate: Some(carve_first),
+        carve_candidate: Some(carve_mode),
         #[cfg(all(feature = "alloc-decommit", feature = "large-dense-levers"))]
         dense_candidate: None,
     });
@@ -46,7 +46,7 @@ where
     // the winning initializer; this covers the ALREADY-READY fast path).
     // Same-value republication is an idempotent no-op; a conflicting settled
     // value is absorbed and counted, never reconfigured.
-    crate::registry::carve_first_flag::publish_carve_first(carve_first);
+    crate::registry::carve_first_flag::publish_carve_first_mode(carve_mode);
     let _guard = LockGuard::acquire()?;
     // SAFETY: READY published the process-lifetime heap and the fallback
     // lock grants exclusive access for both policy comparison and `f`.
@@ -82,7 +82,7 @@ where
 #[allow(unsafe_code)] // tier 2: one scoped `unsafe` deref of the READY fallback heap under the fallback lock (SAFETY below).
 pub fn with_heap_config_carve_dense<F, R>(
     config: crate::alloc_core::LargeCacheConfig,
-    carve_first: bool,
+    carve_mode: crate::registry::carve_first_flag::CarveFirstMode,
     prefault_fresh_large: bool,
     prefer_used_large_prefix: bool,
     f: F,
@@ -92,7 +92,7 @@ where
 {
     let heap = heap_ptr_impl(FallbackInitContext {
         config: Some(config),
-        carve_candidate: Some(carve_first),
+        carve_candidate: Some(carve_mode),
         dense_candidate: Some((prefault_fresh_large, prefer_used_large_prefix)),
     });
     if heap.is_null() {
@@ -102,7 +102,7 @@ where
     // the winning initializer; this covers the ALREADY-READY fast path).
     // Same-value republication is an idempotent no-op; a conflicting settled
     // value is absorbed and counted, never reconfigured.
-    crate::registry::carve_first_flag::publish_carve_first(carve_first);
+    crate::registry::carve_first_flag::publish_carve_first_mode(carve_mode);
     sefer_alloc_core::alloc_core::large_dense_flags::publish_prefault_fresh_large(
         prefault_fresh_large,
     );
