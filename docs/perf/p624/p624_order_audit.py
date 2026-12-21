@@ -10,7 +10,8 @@ docs/perf/P624_P617_V2_BALANCED_ORDER_CPU_ORACLE_SLOT_DESIGN.md:
   - P617 Job R adequacy at R=512 and the chosen R=1024
   - P609 warm rotation facts (position-normalized GM, order splits, medians)
   - P615 ABBA anchor split and control-anchor pass/fail
-  - CPU class frequency over the 21 archived P609/P615/P617 jobs
+  - normalized CPU class table over the 21 archived P609/P615/P617 jobs
+    (Revision 2 rule; no cap probabilities)
   - P617 storage sizes from manifest.sha256.json
 
 Estimator: paired geometric mean of per-rep log ratios with a two-sided
@@ -302,7 +303,11 @@ def load_p609_warm():
 
 
 def normalize_cpu(text):
-    return re.sub(r"\s*\(\d+\s+logical cores\)\s*$", "", text.strip())
+    cleaned = text.strip()
+    cleaned = re.sub(r"\s*\(\d+\s+logical cores\)\s*$", "", cleaned)
+    cleaned = re.sub(r"\s+", " ", cleaned).strip()
+    assert cleaned, "empty CPU model after normalization"
+    return cleaned
 
 
 def p601_order_for(rep):
@@ -580,7 +585,13 @@ def build_audit():
     p609_cpu_count = len(p609_machine_files)
     cpu_total = sum(cpu_counts.values())
     assert p609_cpu_count == 3 and p615_cpu_count == 12 and p617_cpu_count == 6
+    assert len(cpu_counts) == 6
     assert cpu_total == 21
+    assert cpu_counts == EXPECTED_CPU_COUNTS
+    cpu_casefold_classes = {name.casefold() for name in cpu_counts}
+    assert len(cpu_casefold_classes) == len(cpu_counts)
+    cpu_casefold_collisions = len(cpu_counts) - len(cpu_casefold_classes)
+    assert cpu_casefold_collisions == 0
     ranked_cpu = sorted(cpu_counts.items(), key=lambda kv: (-kv[1], kv[0]))
     assert len(ranked_cpu) == 6
     top3, others = ranked_cpu[:3], ranked_cpu[3:]
@@ -595,18 +606,10 @@ def build_audit():
     count_9v74 = cpu_counts["AMD EPYC 9V74 80-Core Processor"]
     count_8573c = cpu_counts["INTEL(R) XEON(R) PLATINUM 8573C"]
     assert count_9v74 == 3 and count_8573c == 7
-    p_void_9v74 = (1.0 - count_9v74 / cpu_total) ** 10
-    p_void_8573c = (1.0 - count_8573c / cpu_total) ** 10
-    p_void_9v74_cap20 = (1.0 - count_9v74 / cpu_total) ** 20
-    assert abs(p_void_9v74 - (1.0 - 3.0 / 21.0) ** 10) < 1e-15
-    assert abs(p_void_8573c - (1.0 - 7.0 / 21.0) ** 10) < 1e-15
-    assert abs(p_void_9v74_cap20 - (1.0 - 3.0 / 21.0) ** 20) < 1e-15
-    lines.append("  expected attempts: 9V74 21/%d = %.1f, largest (8573C) 21/%d = %.1f; "
-                 "P(VOID at cap 10) 9V74 (6/7)^10 = %.4f, 8573C (2/3)^10 = %.4f, "
-                 "9V74 cap 20 (6/7)^20 = %.4f"
-                 % (count_9v74, cpu_total / float(count_9v74), count_8573c,
-                    cpu_total / float(count_8573c), p_void_9v74, p_void_8573c,
-                    p_void_9v74_cap20))
+    lines.append("  normalization: trim, strip trailing ' (<N> logical cores)', collapse whitespace, "
+                 "case-sensitive; %d/%d parsed, %d/%d classes, case-fold collisions %d/%d"
+                 % (cpu_total, cpu_total, len(cpu_counts), len(cpu_counts),
+                    cpu_casefold_collisions, len(cpu_counts)))
 
     # J. P617 storage facts from manifest.sha256.json.
     manifest = json.loads((P617_RESULTS / "manifest.sha256.json").read_text(encoding="utf-8"))
@@ -694,7 +697,7 @@ EXPECTED_LINES = [
     "  AMD EPYC 7763 64-Core Processor 6/21 (28.6%)",
     "  AMD EPYC 9V74 80-Core Processor 3/21 (14.3%)",
     "  others 5/21 (23.8%): Intel(R) Xeon(R) 6973P-C 2/21, Intel(R) Xeon(R) 6975P-C 2/21, AMD EPYC 9V45 96-Core Processor 1/21",
-    "  expected attempts: 9V74 21/3 = 7.0, largest (8573C) 21/7 = 3.0; P(VOID at cap 10) 9V74 (6/7)^10 = 0.2141, 8573C (2/3)^10 = 0.0173, 9V74 cap 20 (6/7)^20 = 0.0458",
+    "  normalization: trim, strip trailing ' (<N> logical cores)', collapse whitespace, case-sensitive; 21/21 parsed, 6/6 classes, case-fold collisions 0/6",
     "P617 storage facts (manifest.sha256.json):",
     "  max single member 946151 B (raw.jsonl; raw.jsonl range 934516..946151 B = 912.6..924.0 KiB; 0.9023 MiB) < 2 MiB",
     "  per-archive uncompressed 973348..985180 B (950.5..962.1 KiB); compressed archives 28374..30733 B",
