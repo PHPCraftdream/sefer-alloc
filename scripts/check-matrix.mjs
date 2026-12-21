@@ -790,6 +790,15 @@ export const PER_PR_ROWS = [
       'through the cold chain, first-config-wins conflict absorption. ' +
       'Features = the file crate-level cfg: carve-first + bench-internals.',
   },
+  {
+    id: 'test-p621-conditional-s0',
+    kind: 'test',
+    features: 'carve-first internals bench-internals',
+    extraArgs: ['--test', 'p621_bool_true_unconditional', '--test', 'p621_carve_first_cfg_exclusion',
+      '--test', 'p621_conditional_mode_readback', '--test', 'p621_conditional_observe_counters',
+      '--test', 'p621_default_no_behavior_change', '--test', 'p621_owner_change_resets_predictor'],
+    note: 'Task #540 P621 S0: the only rows that RUN all six tests/p621_*.rs files (Option B: no Cargo.toml [[test]] entries; check-carve-first-tests only check --tests). Features = the minimal conjunction covering all six file cfgs: carve-first implies alloc-global -> alloc-xthread, alloc-decommit, fastbin; internals+bench-internals cover the dbg hooks/readbacks. No target (one target cannot express 6 files); repeatable --test runs each file as its own process (process-global first-config-wins mode/counters, one #[test] per file).',
+  },
   // P504 (task #444): the opt-in compact small-segment prefix is the real
   // Cargo feature `compact-segment-prefix` (OFF by default, NOT in
   // `production`). The feature is an EFFECTIVE-layout gate: in

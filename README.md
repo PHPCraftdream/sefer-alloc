@@ -1178,6 +1178,7 @@ safe protocol and re-export layer over `proc-memstat`.
 | [`crates/core/sefer-alloc-api/src/lib.rs`](crates/core/sefer-alloc-api/src/lib.rs) | 9 | `GlobalAlloc` callback function pointer and non-unwind trampoline; `Allocator` implementation for SeferAlloc. Each raw pointer dereference/call, `realloc` call and resize copy or tail clear carries a local `// SAFETY:` proof. |
 | [`crates/core/sefer-alloc-api/tests/contract.rs`](crates/core/sefer-alloc-api/tests/contract.rs) | 6 | Contract integration tests: direct byte access/deallocation and observing allocated buffers. |
 | [`crates/core/sefer-alloc-api/tests/miri_zst.rs`](crates/core/sefer-alloc-api/tests/miri_zst.rs) | 1 | Isolated zero-sized layout/no-op deallocation Miri test. |
+| [`src/global/sefer_alloc/core.rs`](src/global/sefer_alloc/core.rs) | 2 | S0 (P621) TEST-ONLY conditional-carve streak forwarders (`dbg_carve_cond_streak_for_current_thread`, `dbg_carve_cond_set_streak_for_current_thread`) — scoped `unsafe` derefs of this thread's bound heap to read `HeapCore::id` under the `current_for_trim` contract. |
 | [`src/global/sefer_alloc/diag.rs`](src/global/sefer_alloc/diag.rs) | 17 | Exclusive current-heap trim and diagnostic delegation sites, including Task #222's pool reuse, occupancy, and adaptive-ceiling observers, plus the P0-3 cache-mode diagnostic accessor `dbg_current_large_cache_mode` (call-site block into `dbg_large_cache_mode`, mirroring `dbg_current_large_cache_runtime_config`). |
 | [`src/global/tls_heap.rs`](src/global/tls_heap.rs) | 1 | `dbg_restore_local_for_test` (R29-7/task #438, gated `bench-internals`) — `unsafe fn` boundary: installs a caller-supplied raw pointer as THIS thread's live TLS `LOCAL` binding; the single-writer contract lives in its `# Safety` doc. R6-T37 moved the file out of tier 1. |
 | [`src/global/exact_object/flush_ablate_diag.rs`](src/global/exact_object/flush_ablate_diag.rs) | 1 | P461/P427 flush-ablation end/replay probe (`bench-internals` + `fastbin` gated): one scoped `unsafe` deref of this thread's owned `HeapCore` to invoke `dbg_flush_ablation_end_and_replay` (same exclusive-owner current-thread contract as `src/global/sefer_alloc/diag.rs`). |
@@ -1219,9 +1220,9 @@ safe protocol and re-export layer over `proc-memstat`.
 | [`crates/core/sefer-registry/src/fallback/fallback_carve.rs`](crates/core/sefer-registry/src/fallback/fallback_carve.rs) | 2 | Task #388: the `carve-first` sibling of `with_heap_config` (moved out of `fallback.rs`): one scoped `unsafe` deref of the READY fallback heap under the fallback lock. Task #427 adds the dense-carve sibling `with_heap_config_carve_dense` with the same one-scoped-unsafe-deref shape. |
 | [`crates/core/sefer-registry/src/fallback/fallback_dense.rs`](crates/core/sefer-registry/src/fallback/fallback_dense.rs) | 1 | Task #427: the `large-dense-levers` sibling of `with_heap_config` (moved out of `fallback.rs`): one scoped `unsafe` deref of the READY fallback heap under the fallback lock. |
 | [`crates/core/sefer-registry/src/proofs/depot_overflow_proofs.rs`](crates/core/sefer-registry/src/proofs/depot_overflow_proofs.rs) | 3 | Kani-only overflow ring and fast park/reload equivalence harnesses. |
-| [`crates/core/sefer-registry/src/registry/heap_core/alloc/batch.rs`](crates/core/sefer-registry/src/registry/heap_core/alloc/batch.rs) | 1 | Class allocation under the derived-class contract. |
+| [`crates/core/sefer-registry/src/registry/heap_core/alloc/batch.rs`](crates/core/sefer-registry/src/registry/heap_core/alloc/batch.rs) | 3 | Class allocation under the derived-class contract; S0 (P621) classifier out-param threading under `carve-first`. |
 | [`crates/core/sefer-registry/src/registry/heap_core/alloc/carve_first.rs`](crates/core/sefer-registry/src/registry/heap_core/alloc/carve_first.rs) | 6 | Task #388: the cfg(carve-first) MAG refill arms — each tagged refill publication under the LIVE/MAG publication contract. |
-| [`crates/core/sefer-registry/src/registry/heap_core/alloc/hot.rs`](crates/core/sefer-registry/src/registry/heap_core/alloc/hot.rs) | 7 | Owner state-byte transitions on magazine issue and refill; scoped class allocation, refill calls, large metadata access, and large allocation. |
+| [`crates/core/sefer-registry/src/registry/heap_core/alloc/hot.rs`](crates/core/sefer-registry/src/registry/heap_core/alloc/hot.rs) | 5 | Owner state-byte transitions on magazine issue and refill; scoped class allocation, refill calls, large metadata access, and large allocation. |
 | [`crates/core/sefer-registry/src/registry/heap_core/core.rs`](crates/core/sefer-registry/src/registry/heap_core/core.rs) | 4 | Owner-aware `AllocCore` construction under the caller-lease contract, by value (`new`, `new_with_config`) and in place (`init_in`, `init_in_with_config`). |
 | [`crates/core/sefer-registry/src/registry/heap_core/diag/diag_probes.rs`](crates/core/sefer-registry/src/registry/heap_core/diag/diag_probes.rs) | 8 | `dbg_dealloc_own_thread_with_base` (R23-3, task #372, gated `bench-internals`) / `dbg_flush_class_only` (R28-1, task #430, gated `bench-internals`) / `dbg_clear_magazine_on_hit` (R29-10, task #441, gated `bench-internals`) — `unsafe fn` boundaries (delegation to the unsafe producer / documented raw-pointer contract) — plus the R29-3 `dbg_decomp_decommit_payload`/`dbg_decomp_recommit_payload` (R31-6, task #469) delegations (gated `bench-internals`); see the R24-6/R25-1 note below the table. (`dbg_decomp_release`'s delegation is `unsafe fn` again as of R31-15/task #486 — forwards the identical `# Safety` contract; see the `alloc_core_small_pool/decomp_hooks.rs` row above for why.) Plus two task #504 (F11 step 2) delegations, `dbg_decomp_win_commit_only`/`dbg_decomp_win_release_only` (gated `bench-internals`), forwarding their identical `# Safety` contracts from the `alloc_core_small_pool/decomp_hooks.rs` originals. |
 | [`crates/core/sefer-registry/src/registry/heap_core/diag/flush_ablate.rs`](crates/core/sefer-registry/src/registry/heap_core/diag/flush_ablate.rs) | 1 | P461/P427 flush-ablation replay (gated `bench-internals`): one scoped `unsafe` batch `flush_class_internal` replay of diverted production flushes — each buffered entry is a live, magazine-resident, exactly-once-freed contract upheld verbatim from the production flush path. |
@@ -2003,7 +2004,7 @@ acceptance; the historical throughput tables above are not a fresh GO verdict.
 ## Verification evidence
 
 This is a verification-first project, but the terminal-sidecar snapshot still
-needs its acceptance run. The present tree contains **577 integration test files**
+needs its acceptance run. The present tree contains **583 integration test files**
 (count basis: root `tests/*.rs` targets as reported by `classify-tests --json`,
 confirmed by a direct file inventory),
 **113 example binaries**, **35 benches**, and **29 root Loom models**
@@ -2015,7 +2016,7 @@ and support modules. Nested helpers and fixtures are not separate integration ta
 
 | Tool | What it proves | Where in repo |
 |---|---|---|
-| Unit / integration tests | Construction, edge cases, end-to-end behaviour | `tests/*.rs` (577 files) |
+| Unit / integration tests | Construction, edge cases, end-to-end behaviour | `tests/*.rs` (583 files) |
 | Examples | Executable soak, burn-in, RSS, and macro verification harnesses | `examples/*.rs` (113 files) |
 | Benches | Reproducible performance and gate harnesses | `benches/*.rs` (35 files) |
 | `proptest` differential | Op-stream agreement with a reference model (M1–M4) | `tests/alloc_core_differential.rs`, `tests/differential.rs` |
@@ -2227,6 +2228,34 @@ static GLOBAL: SeferAlloc = SeferAlloc::with_sefer_config(
 `SeferConfig::default()`/`SeferConfig::new()` is byte-identical allocator
 behavior to `SeferAlloc::new()` /
 `SeferAlloc::with_config(LargeCacheConfig::DEFAULT)`.
+
+**Three-state mode surface (task #540 / P621 S0, observe-only).** The same
+`carve-first` feature now also exposes the additive
+`SeferCarveConfig` / `SeferAlloc::with_carve_config(&'static SeferCarveConfig)`
+pair with a public, exhaustively matchable enum `CarveFirstMode`:
+`Off` (the default of `new()`/`with_config()`/`with_sefer_config(SeferConfig::new())`
+and of `SeferCarveConfig::new()`), `Unconditional` (exactly today's
+`carve_first(true)` path) and `Conditional`. Bool compatibility is preserved:
+`.carve_first(true)` still means `Unconditional` and `.carve_first(false)`
+means `Off`; the authoritative readback is
+`SeferAlloc::dbg_carve_first_mode_readback()` (the legacy bool projection maps
+`Conditional` back to `false`). Publication stays process-level,
+first-config-wins on the cold bind chain: a later differing mode is absorbed
+and counted in the bench-internals `CARVE_FIRST_CONFIG_CONFLICTS` counter
+(distinct from the per-heap `config_conflicts_total()`). **In S0,
+`Conditional` is observe-only**: it does not change allocator decisions or
+block delivery (the refill order in every mode is unchanged), but it does
+change the observable `CARVE_COND_*` counters and adds work on the cold
+refill path; zero cost is not claimed or established here (a separate IR
+check on CI is required). The mode drives cold-path diagnostic counters
+(`CARVE_COND_*`, `bench-internals` only) plus an owner-only predictor
+side-table — no Stage-0 attempt is ever selected, so production behavior is
+unchanged and there is no measured conditional result yet. When to use the
+mode wrapper: to prepare for or diagnose the staged conditional carve-first
+(growth-with-few-frees shapes) under the same `carve-first` opt-in; when not
+to: `Conditional` yields no allocator benefit in S0, so there is as yet no
+benefit to enabling it, and the P419 memory warning above applies verbatim
+to the `Unconditional` mode.
 
 **Binding semantics: process-level, first-config-wins.** Whichever
 `SeferConfig` publishes first on the cold initialization chain fixes the

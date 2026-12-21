@@ -233,6 +233,10 @@ mod maintenance;
 mod realloc_diag;
 
 #[cfg(feature = "carve-first")]
+pub use config::CarveFirstMode;
+#[cfg(feature = "carve-first")]
+pub use config::SeferCarveConfig;
+#[cfg(feature = "carve-first")]
 pub use config::SeferConfig;
 pub use core::SeferAlloc;
 // Task #427 (P481): the additive public dense-handle config wrapper.

@@ -766,13 +766,13 @@ pub unsafe fn dbg_restore_local_for_test(saved: *mut HeapCore) {
 #[inline(always)]
 pub(crate) fn current_for_alloc_with_sefer_config(
     config: &crate::alloc_core::LargeCacheConfig,
-    carve_first: bool,
+    carve_mode: sefer_registry::registry::carve_first_flag::CarveFirstMode,
 ) -> CurrentHeap {
     match LOCAL.try_with(|c| c.get()) {
         // See `current_for_alloc` — same Э2 (task #145) one-branch collapse.
         // Byte-identical #129 mapping.
         Ok(p) if p.addr() > TORN.addr() => CurrentHeap::Own(p),
-        Ok(p) if p.is_null() => bind_slow_tagged_with_sefer_config(*config, carve_first),
+        Ok(p) if p.is_null() => bind_slow_tagged_with_sefer_config(*config, carve_mode),
         Ok(_) => CurrentHeap::Fallback, // p == TORN
         Err(_) => CurrentHeap::Fallback,
     }
@@ -792,7 +792,7 @@ pub(crate) fn current_for_alloc_with_sefer_config(
 #[cold]
 fn bind_slow_tagged_with_sefer_config(
     config: crate::alloc_core::LargeCacheConfig,
-    carve_first: bool,
+    carve_mode: sefer_registry::registry::carve_first_flag::CarveFirstMode,
 ) -> CurrentHeap {
     let bound = if super::process_exit_in_progress() || !saturation_retry_allowed() {
         CurrentHeap::Fallback
@@ -803,7 +803,7 @@ fn bind_slow_tagged_with_sefer_config(
         // Successful materialization: publish the explicit candidate
         // (first-config-wins; a conflicting settled value is absorbed and
         // counted, never reconfigured).
-        sefer_registry::registry::carve_first_flag::publish_carve_first(carve_first);
+        sefer_registry::registry::carve_first_flag::publish_carve_first_mode(carve_mode);
         // Task #427 (P481): the plain `SeferConfig` chain carries no dense
         // bools — settle the `(false, false)` default via the if-unset
         // publication (never counted), matching the fallback twin.
@@ -921,7 +921,7 @@ fn bind_slow_tagged_with_dense_config(
 #[inline(always)]
 pub(crate) fn current_for_alloc_with_sefer_config_dense(
     config: &crate::alloc_core::LargeCacheConfig,
-    carve_first: bool,
+    carve_mode: sefer_registry::registry::carve_first_flag::CarveFirstMode,
     prefault_fresh_large: bool,
     prefer_used_large_prefix: bool,
 ) -> CurrentHeap {
@@ -931,7 +931,7 @@ pub(crate) fn current_for_alloc_with_sefer_config_dense(
         Ok(p) if p.addr() > TORN.addr() => CurrentHeap::Own(p),
         Ok(p) if p.is_null() => bind_slow_tagged_with_sefer_config_dense(
             *config,
-            carve_first,
+            carve_mode,
             prefault_fresh_large,
             prefer_used_large_prefix,
         ),
@@ -955,7 +955,7 @@ pub(crate) fn current_for_alloc_with_sefer_config_dense(
 #[cold]
 fn bind_slow_tagged_with_sefer_config_dense(
     config: crate::alloc_core::LargeCacheConfig,
-    carve_first: bool,
+    carve_mode: sefer_registry::registry::carve_first_flag::CarveFirstMode,
     prefault_fresh_large: bool,
     prefer_used_large_prefix: bool,
 ) -> CurrentHeap {
@@ -968,7 +968,7 @@ fn bind_slow_tagged_with_sefer_config_dense(
         // Successful materialization: publish the explicit candidates
         // (first-config-wins; a conflicting settled value is absorbed and
         // counted, never reconfigured).
-        sefer_registry::registry::carve_first_flag::publish_carve_first(carve_first);
+        sefer_registry::registry::carve_first_flag::publish_carve_first_mode(carve_mode);
         sefer_alloc_core::alloc_core::large_dense_flags::publish_prefault_fresh_large(
             prefault_fresh_large,
         );

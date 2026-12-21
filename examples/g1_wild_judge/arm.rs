@@ -50,6 +50,13 @@ pub(super) enum Arm {
     /// `binary_mode` field. Compiled only under `feature = "carve-first"`;
     /// the arm name is `sefer_carve0`.
     SeferCarve0,
+    /// Task P621 S0 (P453 §4.1): the EXACT `sefer_carve1` baseline config
+    /// with ONLY the carve-first MODE set to `Conditional` (published via
+    /// `SeferCarveConfig` / `with_carve_config`; observe-only in S0 — the
+    /// refill order is unchanged, only the predictor/counters move).
+    /// Compiled only under `feature = "carve-first"`; the arm name is
+    /// `sefer_carve_cond`.
+    SeferCarveCond,
     /// P422: the EXACT [`Arm::SeferCache1g`] cache profile config (same
     /// budget/headroom/pool knobs) plus ONLY `release_after_idle()`. P381
     /// caveat: the idle build excludes `large-cache-adaptive`, so this uses
@@ -433,6 +440,18 @@ pub static SEFER_CARVE0: sefer_alloc::SeferAlloc = sefer_alloc::SeferAlloc::with
         .carve_first(false),
 );
 
+/// Task P621 S0: the `sefer_carve_cond` allocator — the EXACT
+/// `sefer_carve1` baseline config with ONLY the carve-first MODE set to
+/// `Conditional` via `SeferCarveConfig` / `with_carve_config` (P621 §3.1(d));
+/// observe-only in S0. One knob differs from `sefer_carve1`; everything else
+/// is byte-identical.
+#[cfg(feature = "carve-first")]
+pub static SEFER_CARVE_COND: sefer_alloc::SeferAlloc = sefer_alloc::SeferAlloc::with_carve_config(
+    &sefer_alloc::SeferCarveConfig::new()
+        .large_cache(CARVE1_BASE_CONFIG)
+        .carve_first_mode(sefer_alloc::CarveFirstMode::Conditional),
+);
+
 /// Task #388 slot repair: the carve-first switch the arm's config REQUESTS,
 /// for the requested/resolved fail-closed readback. `Some` only for arms
 /// whose config goes through the carve-first `SeferConfig` surface in THIS
@@ -445,6 +464,23 @@ pub(super) fn carve_first_requested(arm: Arm) -> Option<bool> {
     match arm {
         Arm::Sefer | Arm::SeferCarve0 => Some(false),
         Arm::SeferCarve1 => Some(true),
+        _ => None,
+    }
+}
+
+/// Task P621 S0: the carve-first MODE the arm's config REQUESTS, for the
+/// fail-closed requested/resolved MODE readback (P453 §4.1: read MODE, not
+/// the shared bool; the legacy bool projection maps `Conditional` to
+/// `false`). `Some` only for arms whose config goes through a carve-first
+/// config surface in THIS build; `None` everywhere else (feature-off build
+/// included), same n/a discipline as [`carve_first_requested`]. The old
+/// bool semantics above stay byte-identical for the existing arms.
+#[cfg(feature = "carve-first")]
+pub(super) fn carve_first_mode_requested(arm: Arm) -> Option<sefer_alloc::CarveFirstMode> {
+    match arm {
+        Arm::Sefer | Arm::SeferCarve0 => Some(sefer_alloc::CarveFirstMode::Off),
+        Arm::SeferCarve1 => Some(sefer_alloc::CarveFirstMode::Unconditional),
+        Arm::SeferCarveCond => Some(sefer_alloc::CarveFirstMode::Conditional),
         _ => None,
     }
 }
@@ -911,6 +947,10 @@ pub(super) fn select_arm(name: &str) -> Arm {
         }
         "sefer_carve0" => Arm::SeferCarve0,
         "sefer_carve1" => Arm::SeferCarve1,
+        "sefer_carve_cond" if !super::carve_first_diag::CARVE_ARMS_AVAILABLE => {
+            super::thp_die("arm sefer_carve_cond requires feature carve-first")
+        }
+        "sefer_carve_cond" => Arm::SeferCarveCond,
         "sefer_prefault" | "sefer_prefer_prefix" if !P429_LEVER_ARMS_AVAILABLE => {
             super::thp_die(
                 "arm sefer_prefault/sefer_prefer_prefix requires feature large-dense-levers (P429)",
