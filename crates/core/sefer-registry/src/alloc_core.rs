@@ -4,15 +4,15 @@
 pub(crate) use sefer_alloc_core::alloc_core::policy;
 #[cfg(any(feature = "fastbin", feature = "medium-classes"))]
 pub(crate) use sefer_alloc_core::alloc_core::OwnedBlock;
+// P623 (task #544): mandatory explicit cached-payload decommit choice
+// (`claim_lease` / `HeapCore::new` require it in every alloc-core build).
+#[cfg(feature = "alloc-core")]
+pub(crate) use sefer_alloc_core::alloc_core::CachedPayloadDecommit;
 // `alloc-core` (NOT `alloc-decommit`): the ungated Large arms of
 // `HeapCore::alloc_zeroed` (`alloc/hot.rs`) and `free/realloc.rs` reference
 // this type whenever `heap_core` compiles, which is any `alloc-core`
 // build (including `alloc-global` WITHOUT `alloc-decommit`). The type is
 // internal and ungated in `sefer-policy`; no user-facing reexport.
-// P623 (task #544): mandatory explicit cached-payload decommit choice
-// (`claim_lease` / `HeapCore::new` require it in every alloc-core build).
-#[cfg(feature = "alloc-core")]
-pub(crate) use sefer_alloc_core::alloc_core::CachedPayloadDecommit;
 #[cfg(feature = "alloc-core")]
 pub(crate) use sefer_alloc_core::alloc_core::ReservationOrigin;
 #[cfg(feature = "alloc-stats")]

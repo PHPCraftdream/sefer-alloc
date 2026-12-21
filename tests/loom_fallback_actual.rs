@@ -128,10 +128,17 @@ pub fn dbg_exit_lock_giveups() -> u64 {
     EXIT_LOCK_GIVEUPS.load(Ordering::Relaxed)
 }
 
+// The real type, so this stand-in cannot drift from production.
+#[allow(dead_code)]
+#[path = "../crates/core/sefer-policy/src/large_cache_config/cached_payload_decommit.rs"]
+mod cached_payload_decommit;
+
 mod alloc_core {
     #[cfg(feature = "bench-internals")]
     pub(crate) use crate::dbg_exit_lock_giveups;
     pub(crate) use crate::record_exit_lock_giveup;
+
+    pub(crate) use crate::cached_payload_decommit::CachedPayloadDecommit;
 
     pub(crate) mod segment_header {
         pub const OWNER_ID_FALLBACK: u32 = 0x7FFF_FFFE;
@@ -152,8 +159,9 @@ mod registry {
     }
 
     impl HeapCore {
-        pub fn new(owner: u32) -> Option<Self> {
+        pub fn new(owner: u32, decommit: crate::alloc_core::CachedPayloadDecommit) -> Option<Self> {
             assert_eq!(owner, crate::alloc_core::segment_header::OWNER_ID_FALLBACK);
+            assert!(decommit == crate::alloc_core::CachedPayloadDecommit::Keep);
             crate::INITS.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
             Some(Self {
                 cell: loom::cell::UnsafeCell::new(0),
