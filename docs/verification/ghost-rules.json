@@ -32,13 +32,16 @@
       "name": "conditional carve-first mode surface + observe-only predictor + diagnostics (task #540, S0)",
       "prod": [
         "crates/core/sefer-registry/src/registry/carve_first_flag.rs::publish_carve_first_mode",
+        "crates/core/sefer-registry/src/registry/carve_first_flag.rs::publish_mode_impl",
         "crates/core/sefer-registry/src/registry/carve_first_flag.rs::publish_carve_first_mode_if_unset",
         "crates/core/sefer-registry/src/registry/carve_first_flag.rs::carve_first_mode",
         "crates/core/sefer-registry/src/registry/carve_first_flag.rs::carve_first_mode_readback",
         "crates/core/sefer-registry/src/registry/heap_core/alloc/carve_cond_predictor.rs::observe_refill_result",
         "crates/core/sefer-registry/src/registry/heap_core/alloc/carve_cond_predictor.rs::note_reset",
         "crates/core/sefer-registry/src/registry/heap_core/alloc/carve_cond_predictor.rs::clear_heap",
-        "crates/core/sefer-registry/src/registry/heap_core/alloc/carve_cond_predictor.rs::note_would_verdict"
+        "crates/core/sefer-registry/src/registry/heap_core/alloc/carve_cond_predictor.rs::note_would_verdict",
+        "crates/core/sefer-registry/src/registry/heap_core/alloc/carve_cond_predictor.rs::would_verdict",
+        "crates/core/sefer-registry/src/registry/heap_core/alloc/carve_cond_predictor.rs::cond_miss_begin"
       ],
       "invariants": [
         "I1 the mode cell is the same process-wide first-config-wins byte as P388 (UNSET/Off/Unconditional/Conditional additive encoding): exactly one compare_exchange(UNSET, v, AcqRel success, Relaxed failure) ever settles it, later differing publications are absorbed (counted under bench-internals, never reconfigure) and later same-mode publications are no-ops; the default chains publish via publish_carve_first_mode_if_unset only after a successful materialization/bind and never count conflicts",
@@ -54,7 +57,7 @@
       "real_under_loom": "no Loom model: one-shot first-config-wins byte reuse (P388 semantics, additive encoding) plus single-writer per-heap u8 cells with Relaxed-only access; mode first-config-wins/readback is exercised by tests/p621_conditional_mode_readback.rs, the Off-default/no-behavior-change face by tests/p621_default_no_behavior_change.rs, and the S0b coverage (Conditional verdict-before-streak-update + 3x66 histogram, Unconditional/Off eligible denominator, Off zero predictor writes) by tests/p621_s0b_refill_coverage.rs",
       "decision": "S0/S0b observe-only diagnostic: mode surface + predictor side-table + counters + 3x66 pre-refill streak histogram; no Stage-0 attempt is ever selected; the provisional threshold L0=4 is published in S0b (P622 3.1-b) and the final L is derived from D0 data",
       "phase": "P621",
-      "reason": "Task #540 S0: the only ordering additions over P388 are Relaxed (predictor cells and diagnostics; no publication depends on them and nothing gates behavior on the observe-only values). The mode settle reuses the P388 AcqRel/Relaxed CAS discipline byte-compatibly. Behavior is pinned by the two P621 integration tests; the ghost inventory scope P621/carve-cond claims every predictor/diagnostic atomic site."
+      "reason": "Task #540 S0/S0b: the only ordering additions over P388 are Relaxed (predictor cells and diagnostics; no publication depends on them and nothing gates behavior on the observe-only values). The mode settle reuses the P388 AcqRel/Relaxed CAS discipline byte-compatibly. R2 rules p621/mode-publish (publish_mode_impl, the shared settle behind the publish_carve_first_mode wrapper), p621/mode-default-if-unset, p621/mode-query and p621/mode-readback pin the I1/I2/I3 ordered-op inventories, and p621/predictor-observe / p621/predictor-reset pin the I4 owner-only Relaxed predictor writes; publish_carve_first_mode and clear_heap are atomic-free forwarders (their protocol-bearing callees are covered by the rules), and would_verdict/cond_miss_begin are read-only observe-only diagnostics with no predictor write, so they carry no rule. Behavior is pinned by the P621 integration tests; the ghost inventory scope P621/carve-cond claims every predictor/diagnostic atomic site."
     },
     {
       "id": "P481",
@@ -10418,6 +10421,240 @@
         "tests/p388_carve_first_flag.rs"
       ],
       "fixtures": "tests/ghost_lint_fixtures/p388_counter_snapshot"
+    },
+    {
+      "id": "p621/mode-publish",
+      "kind": "R2",
+      "protocol": "P621",
+      "file": "crates/core/sefer-registry/src/registry/carve_first_flag.rs",
+      "fn": "publish_mode_impl",
+      "sites": [
+        {
+          "name": "load",
+          "receiver": "^(.*::)?CARVE_FIRST_FLAG$",
+          "orderings": [
+            "Relaxed"
+          ]
+        },
+        {
+          "name": "load",
+          "receiver": "^(.*::)?CARVE_FIRST_FLAG$",
+          "orderings": [
+            "Relaxed"
+          ]
+        },
+        {
+          "name": "compare_exchange",
+          "receiver": "^(.*::)?CARVE_FIRST_FLAG$",
+          "orderings": [
+            "AcqRel",
+            "Relaxed"
+          ]
+        },
+        {
+          "name": "fetch_add",
+          "receiver": "^(.*::)?CARVE_FIRST_CONFIG_CONFLICTS$",
+          "orderings": [
+            "Relaxed"
+          ]
+        },
+        {
+          "name": "fetch_add",
+          "receiver": "^(.*::)?CARVE_FIRST_CONFIG_CONFLICTS$",
+          "orderings": [
+            "Relaxed"
+          ]
+        }
+      ],
+      "terms": [
+        "first-config-wins",
+        "AcqRel",
+        "Relaxed",
+        "compare_exchange"
+      ],
+      "reason": "I1 (P621): publish_mode_impl is the shared settle behind publish_carve_first_mode (the public wrapper only projects mode.to_state() and has no ordered operation of its own): exactly two Relaxed CARVE_FIRST_FLAG loads (settled fast path and bench conflict read), one compare_exchange(UNSET, v, AcqRel success, Relaxed failure) settle, and exactly two Relaxed CARVE_FIRST_CONFIG_CONFLICTS fetch_adds (fast-path and losing-CAS conflict accounting); a Relaxed-success CAS, a second settle, a weakened load or an extra write must turn red",
+      "tests": [
+        "tests/p621_conditional_mode_readback.rs"
+      ],
+      "fixtures": "tests/ghost_lint_fixtures/p621_mode_publish"
+    },
+    {
+      "id": "p621/mode-default-if-unset",
+      "kind": "R2",
+      "protocol": "P621",
+      "file": "crates/core/sefer-registry/src/registry/carve_first_flag.rs",
+      "fn": "publish_carve_first_mode_if_unset",
+      "sites": [
+        {
+          "name": "load",
+          "receiver": "^(.*::)?CARVE_FIRST_FLAG$",
+          "orderings": [
+            "Relaxed"
+          ]
+        },
+        {
+          "name": "compare_exchange",
+          "receiver": "^(.*::)?CARVE_FIRST_FLAG$",
+          "orderings": [
+            "AcqRel",
+            "Relaxed"
+          ]
+        }
+      ],
+      "terms": [
+        "if-unset",
+        "AcqRel",
+        "Relaxed",
+        "conflict"
+      ],
+      "reason": "I1 (P621): the DEFAULT config chains publish the mode via publish_carve_first_mode_if_unset only while the cell is unset: one Relaxed fast-path read plus the same compare_exchange(UNSET, v, AcqRel success, Relaxed failure) settle, and NO conflict counting (no CARVE_FIRST_CONFIG_CONFLICTS write); a Relaxed-success CAS, a second settle or an extra conflict write must turn red",
+      "tests": [
+        "tests/p621_default_no_behavior_change.rs",
+        "tests/p621_conditional_mode_readback.rs"
+      ],
+      "fixtures": "tests/ghost_lint_fixtures/p621_mode_default_if_unset"
+    },
+    {
+      "id": "p621/mode-query",
+      "kind": "R2",
+      "protocol": "P621",
+      "file": "crates/core/sefer-registry/src/registry/carve_first_flag.rs",
+      "fn": "carve_first_mode",
+      "sites": [
+        {
+          "name": "load",
+          "receiver": "^(.*::)?CARVE_FIRST_FLAG$",
+          "orderings": [
+            "Acquire"
+          ]
+        }
+      ],
+      "terms": [
+        "Acquire",
+        "Conditional",
+        "mode"
+      ],
+      "reason": "I2/I3 (P621): carve_first_mode is the cold refill-miss query and the authoritative settled mode read; exactly one Acquire load of CARVE_FIRST_FLAG so a concurrent first publication is observed coherently, with unset resolving to Off and Conditional never enabling the unconditional path; a Relaxed-load or extra-site mutant must turn red",
+      "tests": [
+        "tests/p621_conditional_mode_readback.rs",
+        "tests/p621_default_no_behavior_change.rs"
+      ],
+      "fixtures": "tests/ghost_lint_fixtures/p621_mode_query"
+    },
+    {
+      "id": "p621/mode-readback",
+      "kind": "R2",
+      "protocol": "P621",
+      "file": "crates/core/sefer-registry/src/registry/carve_first_flag.rs",
+      "fn": "carve_first_mode_readback",
+      "sites": [
+        {
+          "name": "load",
+          "receiver": "^(.*::)?CARVE_FIRST_FLAG$",
+          "orderings": [
+            "Acquire"
+          ]
+        }
+      ],
+      "terms": [
+        "Acquire",
+        "readback",
+        "mode"
+      ],
+      "reason": "I3 (P621): carve_first_mode_readback is the passive authoritative mode identity (Off/Unconditional/Conditional projection, None while unset); exactly one Acquire load of CARVE_FIRST_FLAG for publication coherence; a Relaxed-load or extra-site mutant must turn red",
+      "tests": [
+        "tests/p621_conditional_mode_readback.rs"
+      ],
+      "fixtures": "tests/ghost_lint_fixtures/p621_mode_readback"
+    },
+    {
+      "id": "p621/predictor-observe",
+      "kind": "R2",
+      "protocol": "P621",
+      "file": "crates/core/sefer-registry/src/registry/heap_core/alloc/carve_cond_predictor.rs",
+      "fn": "observe_refill_result",
+      "sites": [
+        {
+          "name": "store",
+          "receiver": "^heap\\.all_carve_streak\\[class\\]$",
+          "orderings": [
+            "Relaxed"
+          ]
+        },
+        {
+          "name": "store",
+          "receiver": "^heap\\.last_clear_cause$",
+          "orderings": [
+            "Relaxed"
+          ]
+        },
+        {
+          "name": "load",
+          "receiver": "^heap\\.all_carve_streak\\[class\\]$",
+          "orderings": [
+            "Relaxed"
+          ]
+        },
+        {
+          "name": "store",
+          "receiver": "^heap\\.all_carve_streak\\[class\\]$",
+          "orderings": [
+            "Relaxed"
+          ]
+        }
+      ],
+      "terms": [
+        "Relaxed",
+        "streak",
+        "owner-only"
+      ],
+      "reason": "I4 (P621): observe_refill_result is the owner-only cold refill-miss predictor write: the reuse branch stores the streak reset to 0 and records the Reuse cause, the all-carve branch loads the previous streak and stores its saturating increment, all four accesses Relaxed; an extra write, a missing write or any ordering change must turn red",
+      "tests": [
+        "tests/p621_s0b_refill_coverage.rs",
+        "tests/p621_conditional_observe_counters.rs"
+      ],
+      "fixtures": "tests/ghost_lint_fixtures/p621_predictor_observe"
+    },
+    {
+      "id": "p621/predictor-reset",
+      "kind": "R2",
+      "protocol": "P621",
+      "file": "crates/core/sefer-registry/src/registry/heap_core/alloc/carve_cond_predictor.rs",
+      "fn": "note_reset",
+      "sites": [
+        {
+          "name": "store",
+          "receiver": "^heap\\.last_clear_cause$",
+          "orderings": [
+            "Relaxed"
+          ]
+        },
+        {
+          "name": "load",
+          "receiver": "^streak$",
+          "orderings": [
+            "Relaxed"
+          ]
+        },
+        {
+          "name": "store",
+          "receiver": "^streak$",
+          "orderings": [
+            "Relaxed"
+          ]
+        }
+      ],
+      "terms": [
+        "Relaxed",
+        "reset",
+        "owner-only"
+      ],
+      "reason": "I4 (P621): note_reset is the explicit predictor reset (depot reload/tick via the Conditional-gated wrapper and owner change via clear_heap): it always stores the clear cause, then walks every per-class streak cell with one Relaxed load and stores 0 only when nonzero; exactly these three Relaxed accesses, so an extra write, a missing write or an ordering change must turn red",
+      "tests": [
+        "tests/p621_owner_change_resets_predictor.rs",
+        "tests/p621_s0b_refill_coverage.rs"
+      ],
+      "fixtures": "tests/ghost_lint_fixtures/p621_predictor_reset"
     }
   ],
   "test_fn": "^dbg_|_for_tests?$|^count_for_test$|^mixed_count$",
