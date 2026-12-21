@@ -7,7 +7,7 @@ unclaimed,0
 claimed_twice,0
 dead_scopes,0
 protocol_errors,0
-prod_paths_checked,114
+prod_paths_checked,117
 shadow_protocols,14
 protocols_without_model,8
 class_S,13
