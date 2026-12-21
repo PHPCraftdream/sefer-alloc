@@ -262,6 +262,15 @@ pub(crate) fn record_miss_outcome(heap_id: u32, streak_col: u8, row: u8) {
     crate::registry::carve_first_flag::note_cond_streak_hist(effective_row, streak_col);
 }
 
+/// S0b (P621): records the REUSE histogram row for a conditional-mode
+/// refill that reused at least one block (pre-refill streak column
+/// `streak_col`). `#[cold]`: only on the miss path.
+#[cold]
+#[inline(never)]
+pub(crate) fn record_miss_reuse(heap_id: u32, streak_col: u8) {
+    record_miss_outcome(heap_id, streak_col, CARVE_COND_HIST_ROW_REUSE);
+}
+
 /// S0b (P621): closes out a served conditional-mode refill — observes its
 /// reuse classification (streak update/counters) and records the matching
 /// histogram row (`REUSE` if `saw_reuse`, else `ALL_CARVE`).

@@ -477,7 +477,7 @@ impl HeapCore {
             #[cfg(feature = "carve-first")]
             cond_pred::note_reset_if_conditional(self.id, CarveCondResetCause::DepotReload);
             #[cfg(feature = "carve-first")]
-            cond_pred::record_miss_outcome(self.id, cond_col, cond_pred::CARVE_COND_HIST_ROW_REUSE);
+            cond_pred::record_miss_reuse(self.id, cond_col);
             return (self.finish_magazine_refill(c, TCACHE_CAP), false);
         }
         // G1-K7: a segment refill is a cold event for the overflow decay
@@ -805,11 +805,7 @@ impl HeapCore {
                     #[cfg(feature = "carve-first")]
                     cond_pred::note_reset_if_conditional(self.id, CarveCondResetCause::DepotReload);
                     #[cfg(feature = "carve-first")]
-                    cond_pred::record_miss_outcome(
-                        self.id,
-                        cond_col,
-                        cond_pred::CARVE_COND_HIST_ROW_REUSE,
-                    );
+                    cond_pred::record_miss_reuse(self.id, cond_col);
                     return self.finish_magazine_refill(c, TCACHE_CAP);
                 }
             }
@@ -856,7 +852,7 @@ impl HeapCore {
             #[cfg(feature = "carve-first")]
             cond_pred::note_reset_if_conditional(self.id, CarveCondResetCause::DepotReload);
             #[cfg(feature = "carve-first")]
-            cond_pred::record_miss_outcome(self.id, cond_col, cond_pred::CARVE_COND_HIST_ROW_REUSE);
+            cond_pred::record_miss_reuse(self.id, cond_col);
             return self.finish_magazine_refill(c, TCACHE_CAP);
         }
         // G1-K7: a segment refill is a cold event for the overflow decay
