@@ -716,3 +716,45 @@ Intel(R) Xeon(R) 6975P-C,yes,5,5,0,0,5,insufficient data,,descriptive-only,,,,,,
 AMD EPYC 9V45 96-Core Processor,yes,8,8,0,6,2,letter,D,descriptive-only,no,no,no,no,yes,yes,no,yes,yes,yes,LOW,r50813972562-warm,r50815497317-repeat,"class AMD EPYC 9V45 96-Core Processor: N_C=8 valid tasks (W=6, R=2); d_flags=(False, False, False, True); prereqs=(True, False, True, True, True); s_state=LOW"
 ```
 <!-- GENERATED:P624:csv END -->
+
+## Closure (owner questions answered)
+
+Owner decision 2026-12-21 (task #553), accepted on the researcher's conclusion
+(questions go to the researcher, not to the owner). Documentation only: no
+code, no measurement, no dispatch, no default or threshold change. The P624
+line is closed without new dispatches.
+
+- Extra dispatches beyond the preregistered early stop: NOT continued. Repeats
+  never replace the primary task (`docs/perf/p624/p624_strata.py:188,226-227`),
+  so the two classes whose primary Job W anchor is outside the window
+  (`AMD EPYC 9V74 80-Core Processor`, `Intel(R) Xeon(R) 6973P-C`) can only get
+  D on any new dispatch: once two valid Job W repeats exist the anchor guard
+  at `p624_strata.py:232` passes and D(iv) fires
+  (`p624_slot_analysis.py:202,230`); `Intel(R) Xeon(R) 6975P-C` has no valid
+  Job W task (`p624_strata.py:210-224`). Hosted runners assign CPU classes
+  randomly, so extra dispatches do not target a class; no preregistration
+  amendment is needed.
+- Letter D: NOT redefined (the P617/P624 rule stays frozen). Substantively D
+  here is Job W control-anchor noise (control `sefer_control`/`sefer`, window
+  0.98..1.02 of width 0.0400 from `p624_slot_core.py:79` and
+  `p624_slot_analysis.py:147-150`), not a signal about the allocator. In 3 of
+  the 5 classes with a Job W anchor the anchor interval is wider than the
+  whole window (computed by the package code from the archived raw records):
+  8573C 0.9729 [0.9498; 0.9966] width 0.0469; 7763 0.9814 [0.9602; 1.0030]
+  width 0.0428; 6973P-C 0.9987 [0.9766; 1.0212] width 0.0446; 9V74 0.9818
+  [0.9633; 1.0008] width 0.0375; 9V45 0.9790 [0.9642; 0.9939] width 0.0297.
+  D(i) and D(iii) do not fire in the three lettered classes, so D yields no
+  conclusion for or against the THP handles.
+- Job R adequacy: NOT established at the preregistered chain count. The wall
+  gate requires every arm median repeated-window wall >= 100 ms
+  (`p624_slot_core.py:83`, `p624_slot_analysis.py:160`; minimum median wall
+  73.8 ms = `mi` at EPYC 9V45) and the absolute CI-width gate requires <= 0.20
+  (`p624_slot_core.py:84`, `p624_slot_analysis.py:162`; at EPYC 7763 the split
+  interval [3.5607; 4.0412] is unambiguous by sign but its width 0.4805 exceeds
+  the gate). Cheap route if the line returns: a descriptive read of the
+  already-collected 19 Job R tasks with no new runs; any new slot would carry
+  a revised D(iv), R=2048, the rule "interval entirely on one side of 0.50",
+  the outcome "no split" and a stopping rule matching the letter conditions.
+- Scope: `realloc_x2_warm` is not part of the main G1 set; the P624 line is a
+  side branch, and the main effort stays on the main-set G1 gaps (grow64,
+  growmix, regrow, wild, phase and the memory gaps grow64/growmix/regrow).
