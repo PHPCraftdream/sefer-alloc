@@ -9,6 +9,8 @@ Cargo configuration**. The synthetic fixture result package under
 `docs/perf/p624/fixtures/results/` is **not measured data** and must never be
 cited as a measurement.
 
+Real pilot run 50802616891 (task #550) was VOID in both jobs and is NOT slot data or a measurement: the pre-checkout O5r snapshot written under `$OUT` was removed by `actions/checkout@v4` `clean: true` (`git clean -ffdx`), the class-check pipeline failure was swallowed without `pipefail`, and `Normalize collect` failed with `p624 collect: O5r machine.txt is missing a CPU model field (cpu_model: or cpu:)`; the workflow now snapshots O5r to `$RUNNER_TEMP/p624_machine_$SCENARIO.txt`, copies it to `$OUT/machine.txt` after checkout, parses the class immediately with pipefail, and uses `cargo tree --color never`.
+
 ## What the slot does
 
 - **Arms / binaries** (same 5/5 arms as P617, installed `#[global_allocator]`

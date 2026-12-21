@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""P624 slot collection emulator (task #547; adapted from P617, P610/P615).
+"""P624 slot collection emulator (task #550; adapted from #547, P617, P610/P615).
 
 Runs the REAL `run: |` shell blocks of `.github/workflows/p624_slot.yml`
 (extracted from the yml text, never retyped) under a real bash against a
@@ -14,9 +14,32 @@ malformed RESULT preamble, two JSON lines, corrupted order.txt block
 journal, and an undefined O5r machine class. Everything runs in a sandbox
 OUTSIDE the repo (system temp); no cargo, no network, no repo writes.
 
+The sandbox mirrors GitHub Actions: workspace = <root>/repo (GITHUB_WORKSPACE),
+RUNNER_TEMP = <root>/runner_temp OUTSIDE the workspace, OUT =
+$GITHUB_WORKSPACE/p624_out_$SCENARIO. Between the O5r first step and the
+second step the emulator models `actions/checkout@v4` default `clean: true`
+(`git clean -ffdx`) by deleting every untracked file under the workspace, so
+an O5r snapshot written under $OUT by the OLD workflow is wiped before the
+class parse. Steps run under GitHub's default Linux shell `bash -e {0}`:
+the emulator preamble is ONLY `set -e` (no -u, no pipefail); each block
+keeps its own `set -euo pipefail` exactly as written. A model self-check
+proves `set -e` alone swallows `false | true` while pipefail fails it.
+After the workflow steps the emulator checks the RUNNER_TEMP O5r snapshot
+exists, that $OUT/machine.txt is the copied snapshot with a parsed
+`cpu_model:` class, that $OUT/p624_class.txt carries the class key, and that
+no ANSI escapes leaked into machine.txt / libmimalloc-sys.txt (the fixed
+workflow's `cargo tree ... --color never` is dynamically verified: the cargo
+emul shim emits ANSI WITHOUT `--color never`).
+
 Usage:  python -B -I -X utf8 docs/perf/p624/p624_slot_shell_emul.py
         (or via `p624_slot_tools.py --emul`). Optional env P624_EMUL_KEEP=1
-        keeps the sandbox; P624_EMUL_BASH overrides bash.
+        keeps the sandbox; P624_EMUL_BASH overrides bash; P624_EMUL_YML
+        overrides the workflow yml READ-ONLY counterfactually, e.g.
+        P624_EMUL_YML=old_slot.yml python -B -I -X utf8 \
+          docs/perf/p624/p624_slot_shell_emul.py
+        runs the emulator against that yml file (it is only ever read, never
+        written; the old unfixed workflow must fail at the Normalize collect
+        step because its O5r machine.txt under $OUT was git-clean'd away).
 """
 import json
 import os
@@ -28,7 +51,9 @@ import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(HERE)))
-YML = os.path.join(REPO, ".github", "workflows", "p624_slot.yml")
+YML = os.environ.get("P624_EMUL_YML") or os.path.join(
+    REPO, ".github", "workflows", "p624_slot.yml"
+)
 if HERE not in sys.path:
     sys.path.insert(0, HERE)
 import p624_slot_core as core  # noqa: E402
@@ -45,9 +70,9 @@ MODULE_FILES = {
     "p609": ("p609_slot_tools.py",),
     "p610": ("p610_slot_tools.py",),
     "p624": (
-        "p624_order_audit.py", "p624_slot_core.py", "p624_slot_analysis.py",
-        "p624_strata.py", "p624_slot_fixtures.py", "p624_slot_tools.py",
-        "p624_slot_shell_emul.py",
+        "p624_order_audit.py", "p624_slot_contract.py", "p624_slot_core.py",
+        "p624_slot_analysis.py", "p624_strata.py", "p624_slot_fixtures.py",
+        "p624_slot_tools.py", "p624_slot_shell_emul.py",
     ),
 }
 STEP_O5R = "Record machine class (O5r; first step, before build/measurement; fail-closed only if class undefined)"
@@ -72,7 +97,10 @@ here = os.path.dirname(os.path.abspath(__file__))
 scenario, arm, seed = sys.argv[1], sys.argv[2], int(sys.argv[3])
 with open(os.path.join(here, f"stub_{scenario}.json"), encoding="utf-8") as fh:
     table = json.load(fh)
-rec = table[f"{seed}|{arm}"]
+key = f"{seed}|{arm}"
+if key not in table:
+    key = f"10|{arm}"
+rec = dict(table[key])
 rec.pop("rep", None)
 if scenario == "realloc_x2_warm_repeat":
     sys.stdout.write("RESULT stub=true\nRESULT fake_judge=true\n")
@@ -114,7 +142,7 @@ def static_checks():
     assert first_name == "- name: " + STEP_O5R, "first named step is not the O5r recording step"
     o5r = "\n".join(step_block(YML, STEP_O5R))
     for token in ("cpu_model", "cpu_vcpus", "cpu_flags", "cpu_microcode", "kernel",
-                  "THP enabled", "THP defrag", "NUMA", "runner_image", "machine.txt"):
+                  "THP enabled", "THP defrag", "NUMA", "runner_image", "machine"):
         assert token in o5r, "O5r block missing " + token
     source = "\n".join(step_block(YML, STEP_SOURCE))
     assert "p624_slot_tools.py machine" in source
@@ -147,6 +175,10 @@ def static_checks():
     )
 
 
+def _rel(path, base):
+    return os.path.relpath(path, base).replace("\\", "/")
+
+
 def write_sandbox(root):
     repo = os.path.join(root, "repo")
     for d in MODULE_DIRS:
@@ -163,45 +195,195 @@ def write_sandbox(root):
     wf_dir = os.path.join(repo, ".github", "workflows")
     os.makedirs(wf_dir)
     shutil.copyfile(YML, os.path.join(wf_dir, "p624_slot.yml"))
+    with open(os.path.join(repo, "Cargo.lock"), "w", encoding="utf-8", newline="\n") as fh:
+        fh.write('# synthetic Cargo.lock (emul)\npackage "sefer-alloc" 0.3.0\n')
+    # Synthetic stub data lives OUTSIDE the workspace, like pre-staged
+    # runner state that checkout clean would never touch.
     for scenario in SCENARIOS:
-        out = os.path.join(repo, "target", "p624_" + scenario)
-        os.makedirs(os.path.join(out, "bin"))
-        with open(os.path.join(out, "stub.py"), "w", encoding="utf-8", newline="\n") as fh:
+        stub_dir = os.path.join(root, "stubs", scenario)
+        os.makedirs(stub_dir)
+        with open(os.path.join(stub_dir, "stub.py"), "w", encoding="utf-8", newline="\n") as fh:
             fh.write(STUB)
         records = fixtures._synthetic_series(
             scenario, REPS, kt_fn=fixtures.kt_const(16),
             pid_base=30000 if scenario == SCENARIOS[1] else 10000,
         )
         table = {f"{rec['seed']}|{rec['arm']}": rec for rec in records}
-        with open(os.path.join(out, f"stub_{scenario}.json"), "w", encoding="utf-8", newline="\n") as fh:
+        with open(os.path.join(stub_dir, f"stub_{scenario}.json"), "w", encoding="utf-8", newline="\n") as fh:
             json.dump(table, fh, separators=(",", ":"), sort_keys=True)
-        with open(os.path.join(out, "host.txt"), "w", encoding="utf-8", newline="\n") as fh:
-            fh.write(f"emul-host-{scenario}\n")
-        with open(os.path.join(out, "machine.txt"), "w", encoding="utf-8", newline="\n") as fh:
-            fh.write(fixtures.machine_text(scenario, CLASS_9V74, seed=1000, repeat="1"))
-        with open(os.path.join(out, "bin.sha256"), "w", encoding="utf-8", newline="\n") as fh:
-            for i, name in enumerate(("sefer", "sefer_rmmin1", "sefer_hpbmin1", "mimalloc")):
-                fh.write(f"{str(i + 1) * 64}  target/p624_{scenario}/bin/{name}\n")
-    return repo
+    # Tracked-set snapshot: the relative paths actions/checkout@v4 leaves in
+    # the workspace; everything else is wiped by checkout_clean().
+    tracked = set()
+    for dirpath, _dirnames, filenames in os.walk(repo):
+        for name in filenames:
+            tracked.add(_rel(os.path.join(dirpath, name), repo))
+    return repo, tracked
 
 
-def write_shims(root, repo):
+def checkout_clean(repo, tracked):
+    """Model actions/checkout@v4 clean:true (git clean -ffdx): delete every
+    untracked file under the workspace and prune now-empty directories.
+    Never touches anything outside the workspace (e.g. RUNNER_TEMP)."""
+    removed = 0
+    for dirpath, _dirnames, filenames in os.walk(repo, topdown=False):
+        rel_dir = _rel(dirpath, repo)
+        for name in filenames:
+            rel = name if rel_dir == "." else rel_dir + "/" + name
+            if rel not in tracked:
+                os.remove(os.path.join(dirpath, name))
+                removed += 1
+        if rel_dir != ".":
+            try:
+                os.rmdir(dirpath)
+            except OSError:
+                pass
+    return removed
+
+
+def _shim_text(body):
+    return "#!/bin/sh\n" + body.strip() + "\n"
+
+
+def write_shims(root):
     py = sys.executable.replace("\\", "/")
     bin_ = os.path.join(root, "shims")
     os.makedirs(bin_)
+
+    def put(name, body):
+        path = os.path.join(bin_, name)
+        with open(path, "w", encoding="utf-8", newline="\n") as fh:
+            fh.write(_shim_text(body))
+        os.chmod(path, 0o755)
+
     for name in ("python3", "python"):
-        shim = os.path.join(bin_, name)
-        with open(shim, "w", encoding="utf-8", newline="\n") as fh:
-            fh.write('#!/bin/sh\nexec "%s" "$@"\n' % py)
-        os.chmod(shim, 0o755)
-    for scenario in SCENARIOS:
-        out = os.path.join(repo, "target", "p624_" + scenario)
-        stubpy = os.path.join(out, "stub.py").replace("\\", "/")
-        for name in ("sefer", "sefer_rmmin1", "sefer_hpbmin1", "mimalloc"):
-            exe = os.path.join(out, "bin", name)
-            with open(exe, "w", encoding="utf-8", newline="\n") as fh:
-                fh.write('#!/bin/sh\nexec "%s" "%s" "$@"\n' % (py, stubpy))
-            os.chmod(exe, 0o755)
+        put(name, 'exec "%s" "$@"' % py)
+    jq = shutil.which("jq")
+    if jq:
+        put("jq", 'exec "%s" "$@"' % jq.replace("\\", "/"))
+    put("cargo", r'''
+cmd=""
+prev=""
+color_never=0
+ex=""
+for a in "$@"; do
+  case "$a" in
+    -*) ;;
+    *) if [ -z "$cmd" ]; then cmd="$a"; fi ;;
+  esac
+  if [ "$prev" = "--color" ] && [ "$a" = "never" ]; then color_never=1; fi
+  if [ "$prev" = "--example" ]; then ex="$a"; fi
+  prev="$a"
+done
+if [ "$cmd" = "tree" ]; then
+  if [ "$color_never" = 1 ]; then
+    printf 'libmimalloc-sys v0.1.49\n'
+    printf '└── mimalloc v0.1.52\n'
+    printf '[dev-dependencies]\n'
+    printf '└── sefer-alloc v0.3.0 (emul)\n'
+  else
+    printf '\033[2m└──\033[0m mimalloc v0.1.52\n'
+    printf '\033[96m[dev-dependencies]\033[39m\n'
+    printf '\033[2m└──\033[0m sefer-alloc v0.3.0 (emul)\n'
+  fi
+  exit 0
+fi
+if [ "$cmd" = "build" ]; then
+  : "${CARGO_TARGET_DIR:?cargo emul: CARGO_TARGET_DIR must be set}"
+  : "${P624_EMUL_STUB:?cargo emul: P624_EMUL_STUB must be set}"
+  if [ -z "$ex" ]; then
+    echo "cargo emul: no --example in build args" >&2
+    exit 2
+  fi
+  d="$CARGO_TARGET_DIR/release/examples"
+  mkdir -p "$d"
+  f="$d/$ex"
+  {
+    printf '#!/bin/sh\n'
+    printf '# example: %s\n' "$ex"
+    printf 'exec "%s" "$P624_EMUL_STUB" "$@"\n'
+  } > "$f"
+  chmod 755 "$f"
+  exit 0
+fi
+echo "cargo emul: unsupported subcommand: $cmd" >&2
+exit 2
+'''.replace('exec "%s" "$P624_EMUL_STUB" "$@"\\n', 'exec "%s" "$P624_EMUL_STUB" "$@"\\n' % py))
+    put("git", r'''
+if [ "$1" = "rev-parse" ] && [ "$2" = "HEAD" ]; then
+  echo "ab02f0775eaaeac2427d823765888126387636fe"
+  exit 0
+fi
+if [ "$1" = "status" ] && [ "$2" = "--short" ]; then
+  exit 0
+fi
+exit 0
+''')
+    put("rustc", r'''
+if [ "$1" = "--version" ]; then
+  echo "rustc 1.100.1 (emul)"
+fi
+exit 0
+''')
+    put("lscpu", r'''
+echo "Model name: AMD EPYC 9V74 80-Core Processor"
+echo "NUMA node(s): 1"
+echo "NUMA node0 CPU(s): 0-3"
+''')
+    put("nproc", 'echo "4"')
+    put("uname", 'echo "Linux 6.8.0 synthetic x86_64 GNU/Linux"')
+    put("hostname", 'echo "emul-host"')
+    put("grep", r'''
+pat=""
+for a in "$@"; do
+  case "$a" in
+    -*) ;;
+    *) if [ -z "$pat" ]; then pat="$a"; fi ;;
+  esac
+done
+case "$*" in
+  *"/proc/cpuinfo"*)
+    case "$pat" in
+      *"model name"*)
+        printf 'model name\t: AMD EPYC 9V74 80-Core Processor\n'
+        exit 0
+        ;;
+      "^flags"*|"flags"*)
+        printf 'flags\t\t: fpu vme de pse synthetic\n'
+        exit 0
+        ;;
+      "^microcode"*|"microcode"*)
+        printf 'microcode\t: 0x1\n'
+        exit 0
+        ;;
+    esac
+    exit 1
+    ;;
+  *"/proc/meminfo"*)
+    printf 'MemTotal:       16384000 kB\n'
+    exit 0
+    ;;
+esac
+if [ -x /usr/bin/grep ]; then
+  exec /usr/bin/grep "$@"
+fi
+exec /bin/grep "$@"
+''')
+    put("cat", r'''
+case "$*" in
+  *"transparent_hugepage/enabled"*)
+    printf 'always [madvise] never\n'
+    exit 0
+    ;;
+  *"transparent_hugepage/defrag"*)
+    printf 'always defer defer+madvise [madvise] never\n'
+    exit 0
+    ;;
+esac
+if [ -x /usr/bin/cat ]; then
+  exec /usr/bin/cat "$@"
+fi
+exec /bin/cat "$@"
+''')
     return bin_
 
 
@@ -224,17 +406,30 @@ def _bash():
     raise AssertionError("no bash found for the emulator")
 
 
-def run_step(step, repo, bin_, home, out, scenario):
+def run_step(step, repo, bin_, home, out, scenario, runner_temp, script_dir, stub_py):
+    """Model GitHub's default Linux shell `bash -e {0}`: the preamble is ONLY
+    `set -e` (no -u, no pipefail); the run block itself sets -u / pipefail as
+    written in the yml. The generated script lives OUTSIDE the workspace."""
     block = step_block(YML, step)
-    script = os.path.join(repo, "emul_%s.sh" % re.sub(r"\W+", "_", step)[:40])
+    script = os.path.join(script_dir, "emul_%s.sh" % re.sub(r"\W+", "_", step)[:40])
     with open(script, "w", encoding="utf-8", newline="\n") as fh:
         fh.write(
-            'set -euo pipefail\nexport PATH="%s:$PATH"\nexport HOME="%s"\ncd "%s"\n'
-            'export OUT="%s"\nexport SCENARIO="%s"\nexport REPS="80"\n'
-            'export DISPATCH_SEED="1000"\nexport REPEAT_INDEX="1"\n%s\n'
+            'set -e\n'
+            'export PATH="%s:$PATH"\n'
+            'export HOME="%s"\n'
+            'export GITHUB_WORKSPACE="%s"\n'
+            'export RUNNER_TEMP="%s"\n'
+            'export P624_EMUL_STUB="%s"\n'
+            'cd "%s"\n'
+            'export OUT="%s"\n'
+            'export SCENARIO="%s"\n'
+            'export REPS="80"\n'
+            'export DISPATCH_SEED="1000"\n'
+            'export REPEAT_INDEX="1"\n%s\n'
             % (
-                _msys(bin_), _msys(home), repo.replace("\\", "/"),
-                _msys(out), scenario, "\n".join(block),
+                _msys(bin_), _msys(home), _msys(repo), _msys(runner_temp),
+                _msys(stub_py), repo.replace("\\", "/"), _msys(out), scenario,
+                "\n".join(block),
             )
         )
     return subprocess.run(
@@ -243,24 +438,86 @@ def run_step(step, repo, bin_, home, out, scenario):
     )
 
 
+def bash_model_check(script_dir, bin_):
+    """Prove the `bash -e {0}` model: without pipefail a failed pipeline is
+    swallowed; with pipefail the same pipeline fails."""
+    cases = (
+        ("no_pipefail", "false | true\n", 0),
+        ("pipefail", "set -o pipefail\nfalse | true\n", 1),
+    )
+    rcs = []
+    for name, body, _want in cases:
+        script = os.path.join(script_dir, "model_%s.sh" % name)
+        with open(script, "w", encoding="utf-8", newline="\n") as fh:
+            fh.write('set -e\nexport PATH="%s:$PATH"\n%s' % (_msys(bin_), body))
+        p = subprocess.run(
+            [_bash(), os.path.abspath(script)], capture_output=True, text=True,
+            encoding="utf-8", errors="replace", timeout=60,
+        )
+        rcs.append(p.returncode)
+    assert rcs[0] == 0, "bash model: `set -e` + `false | true` must exit 0 (got %d)" % rcs[0]
+    assert rcs[1] != 0, "bash model: pipefail + `false | true` must exit non-zero"
+    print(
+        "PASS bash model (`bash -e {0}`): set -e alone swallows `false | true` (rc=%d); "
+        "with pipefail it fails (rc=%d)" % (rcs[0], rcs[1])
+    )
+
+
 def emul():
     static_checks()
     root = tempfile.mkdtemp(prefix="p624_emul_")
     try:
-        repo = write_sandbox(root)
-        bin_ = write_shims(root, repo)
+        repo, tracked = write_sandbox(root)
+        bin_ = write_shims(root)
         home = os.path.join(root, "home")
         os.makedirs(home)
+        runner_temp = os.path.join(root, "runner_temp")
+        os.makedirs(runner_temp)
+        script_dir = os.path.join(root, "scripts")
+        os.makedirs(script_dir)
+        bash_model_check(script_dir, bin_)
+
+        def fail_assert(p, step, scenario):
+            return (
+                "step failed: %s scenario=%s rc=%d\n%s\n%s"
+                % (step, scenario, p.returncode, p.stdout[-1500:], p.stderr[-4000:])
+            )
+
+        warm_out_repo = None
+        warm_stash = None
         for scenario in SCENARIOS:
-            out = os.path.join(repo, "target", "p624_" + scenario)
-            for step in (
-                STEP_ROTATE, STEP_COLLECT, STEP_VALIDATE, STEP_IDENTITY, STEP_REDUCE,
-            ):
-                p = run_step(step, repo, bin_, home, out, scenario)
-                assert p.returncode == 0, (
-                    "step failed: %s scenario=%s rc=%d\n%s\n%s"
-                    % (step, scenario, p.returncode, p.stdout[-1500:], p.stderr[-4000:])
+            out = os.path.join(repo, "p624_out_" + scenario)
+            stub_py = os.path.join(root, "stubs", scenario, "stub.py")
+
+            def run(step):
+                return run_step(
+                    step, repo, bin_, home, out, scenario, runner_temp, script_dir, stub_py
                 )
+
+            p = run(STEP_O5R)
+            assert p.returncode == 0, fail_assert(p, STEP_O5R, scenario)
+            removed = checkout_clean(repo, tracked)
+            p = run(STEP_SOURCE)
+            assert p.returncode == 0, fail_assert(p, STEP_SOURCE, scenario)
+            for step in (
+                STEP_BUILD, STEP_SMOKE, STEP_ROTATE, STEP_COLLECT,
+                STEP_VALIDATE, STEP_IDENTITY, STEP_REDUCE,
+            ):
+                p = run(step)
+                assert p.returncode == 0, fail_assert(p, step, scenario)
+            snap = os.path.join(runner_temp, "p624_machine_%s.txt" % scenario)
+            assert os.path.isfile(snap), "missing RUNNER_TEMP O5r snapshot: " + snap
+            machine_b = open(os.path.join(out, "machine.txt"), "rb").read()
+            assert b"cpu_model: " + CLASS_9V74.encode() in machine_b, machine_b[:400]
+            assert CLASS_9V74.encode() in machine_b
+            class_txt = open(os.path.join(out, "p624_class.txt"), encoding="utf-8").read()
+            assert "p624 class:" in class_txt and CLASS_9V74 in class_txt, class_txt[:400]
+            for name in ("libmimalloc-sys.txt", "machine.txt"):
+                assert b"\x1b" not in open(os.path.join(out, name), "rb").read(), (
+                    "ANSI escape leaked into %s (checkout --color never not honored)" % name
+                )
+            lib = open(os.path.join(out, "libmimalloc-sys.txt"), encoding="utf-8").read()
+            assert "libmimalloc-sys v0.1.49" in lib, lib[:400]
             rows = [
                 json.loads(line)
                 for line in open(os.path.join(out, "raw.jsonl"), encoding="utf-8")
@@ -282,11 +539,23 @@ def emul():
                 os.path.join(out, "p624_validation.txt"), encoding="utf-8"
             ).read()
             assert "p624 validation ok:" in validation and CLASS_9V74 in validation, validation[:500]
+            identity = open(os.path.join(out, "p624_identity.txt"), encoding="utf-8").read()
+            assert "p624 identity ok:" in identity and CLASS_9V74 in identity, identity[:500]
             print("PASS %s: %d launches -> collect -> validate -> identity -> reduce rc=0"
                   % (scenario, REPS * len(ARMS)))
+            if scenario == SCENARIOS[0]:
+                warm_out_repo = out
+                warm_stash = os.path.join(root, "stash_warm_out")
+                shutil.copytree(out, warm_stash)
 
-        warm_out = os.path.join(repo, "target", "p624_" + SCENARIOS[0])
-        repeat_out = os.path.join(repo, "target", "p624_" + SCENARIOS[1])
+        # The second scenario's checkout clean wiped the first OUT dir; the
+        # stashed warm OUT is restored so the combined reduce and the
+        # negative tests run against repo/p624_out_<scenario> as in a real
+        # single-job run.
+        warm_out = warm_out_repo
+        repeat_out = os.path.join(repo, "p624_out_" + SCENARIOS[1])
+        if not os.path.isdir(warm_out):
+            shutil.copytree(warm_stash, warm_out)
         both = subprocess.run(
             [sys.executable, "-B", "-I", "-X", "utf8",
              os.path.join(repo, "docs", "perf", "p624", "p624_slot_tools.py"),
@@ -306,7 +575,10 @@ def emul():
 
         def negative(mutate, why):
             mutate(out)
-            p = run_step(STEP_COLLECT, repo, bin_, home, out, scenario)
+            p = run_step(
+                STEP_COLLECT, repo, bin_, home, out, scenario, runner_temp,
+                script_dir, os.path.join(root, "stubs", scenario, "stub.py"),
+            )
             assert p.returncode != 0, why + ": collect accepted bad input"
             print("PASS negative (%s): collect failed closed" % why)
 
@@ -317,7 +589,10 @@ def emul():
                 fh.write("RESULT broken\n" + text)
 
         negative(bad_preamble, "malformed RESULT preamble")
-        p = run_step(STEP_ROTATE, repo, bin_, home, out, scenario)
+        p = run_step(
+            STEP_ROTATE, repo, bin_, home, out, scenario, runner_temp,
+            script_dir, os.path.join(root, "stubs", scenario, "stub.py"),
+        )
         assert p.returncode == 0, p.stderr[-2000:]
 
         def two_json(out_dir):
@@ -326,7 +601,10 @@ def emul():
                 fh.write('{"second": true}\n')
 
         negative(two_json, "two JSON lines")
-        p = run_step(STEP_ROTATE, repo, bin_, home, out, scenario)
+        p = run_step(
+            STEP_ROTATE, repo, bin_, home, out, scenario, runner_temp,
+            script_dir, os.path.join(root, "stubs", scenario, "stub.py"),
+        )
         assert p.returncode == 0, p.stderr[-2000:]
 
         def corrupt_block(out_dir):
@@ -337,7 +615,10 @@ def emul():
                 fh.write("".join(line + "\n" for line in lines))
 
         negative(corrupt_block, "corrupted order.txt block journal")
-        p = run_step(STEP_ROTATE, repo, bin_, home, out, scenario)
+        p = run_step(
+            STEP_ROTATE, repo, bin_, home, out, scenario, runner_temp,
+            script_dir, os.path.join(root, "stubs", scenario, "stub.py"),
+        )
         assert p.returncode == 0, p.stderr[-2000:]
 
         def blank_class(out_dir):
