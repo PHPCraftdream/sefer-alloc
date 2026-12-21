@@ -1,0 +1,17 @@
+scenario: realloc_x2_warm
+cpu_model: 
+cpu_vcpus: 4
+cpu_flags: fpu vme de pse tsc msr pae mce cx8 apic sep mtrr pge mca cmov pat pse36 clflush mmx fxsr sse sse2 ht syscall nx
+cpu_microcode: 0x1
+kernel: Linux 6.8.0 synthetic x86_64 GNU/Linux
+THP enabled: always [madvise] never
+THP defrag: always defer defer+madvise [madvise] never
+NUMA: NUMA node(s): 1;NUMA node0 CPU(s): 0-3
+runner_image: ubuntu-24.04/synthetic
+features: production internals bench-internals
+git HEAD: 0000000000000000000000000000000000000000
+dispatch_seed: 1000
+repeat: 1
+MemTotal: 16384000 kB
+Cargo.lock SHA-256: 0000000000000000000000000000000000000000000000000000000000000000  Cargo.lock
+libmimalloc-sys: synthetic 0.1.0 (deterministic fixture; NOT a measurement)

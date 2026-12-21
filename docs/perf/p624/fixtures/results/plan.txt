@@ -1,0 +1,10 @@
+P624 coverage plan: dispatches used=7/60, remaining=53; tasks=14, valid=13, void=1
+target classes: reached n_min=3: 3/6
+- class: INTEL(R) XEON(R) PLATINUM 8573C; status: reached n_min; valid=3/3; deficit=0; W valid=2; R valid=1; letter=Y
+- class: AMD EPYC 7763 64-Core Processor; status: reached n_min; valid=3/3; deficit=0; W valid=1; R valid=2; letter=X
+- class: AMD EPYC 9V74 80-Core Processor; status: reached n_min; valid=4/3; deficit=0; W valid=2; R valid=2; letter=X
+- class: Intel(R) Xeon(R) 6973P-C; status: missing n_min; valid=2/3; deficit=1; W valid=0; R valid=2; no letter yet: insufficient data (class Intel(R) Xeon(R) 6973P-C: 2 valid task(s) < n_min=3; no valid Job W task (seen=2, valid=2, W=0, R=2))
+- class: Intel(R) Xeon(R) 6975P-C; status: not observed; valid=0/3; deficit=3; W valid=0; R valid=0; no letter yet: not observed (class not observed)
+- class: AMD EPYC 9V45 96-Core Processor; status: missing n_min; valid=1/3; deficit=2; W valid=1; R valid=0; no letter yet: insufficient data (class AMD EPYC 9V45 96-Core Processor: 1 valid task(s) < n_min=3; no valid Job R task (seen=1, valid=1, W=1, R=0))
+other observed non-target classes: none
+CONTINUE: dispatch more; remaining=53 (cap M=60; stop early when every target class has >= n_min=3 valid tasks)
