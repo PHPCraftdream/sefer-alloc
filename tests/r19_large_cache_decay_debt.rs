@@ -36,7 +36,8 @@ fn fill(ac: &mut AllocCore, count: usize) {
 
 #[test]
 fn drained_batch_discards_debt() {
-    let mut ac = AllocCore::new().expect("core creation must succeed");
+    let mut ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep)
+        .expect("core creation must succeed");
     ac.dbg_set_large_cache_budget(None);
     let spare: Vec<_> = (0..4).map(|_| alloc(&mut ac)).collect();
     ac.dbg_set_decay_config(1000, 60_000, H);
@@ -104,7 +105,8 @@ fn drained_batch_discards_debt() {
 
 #[test]
 fn zero_interval_still_decays_each_eligible_call() {
-    let mut ac = AllocCore::new().expect("core creation must succeed");
+    let mut ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep)
+        .expect("core creation must succeed");
     ac.dbg_set_large_cache_budget(None);
     let spare = alloc(&mut ac);
     fill(&mut ac, 8);
@@ -119,7 +121,8 @@ fn zero_interval_still_decays_each_eligible_call() {
 
 #[test]
 fn eight_slots_drain_with_positive_release_but_rounding_can_stall() {
-    let mut ac = AllocCore::new().expect("core creation must succeed");
+    let mut ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep)
+        .expect("core creation must succeed");
     ac.dbg_set_large_cache_budget(None);
     fill(&mut ac, 8);
     assert_eq!(ac.dbg_large_cache_slot_sizes().iter().flatten().count(), 8);

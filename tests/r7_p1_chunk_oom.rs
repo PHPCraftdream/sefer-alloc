@@ -36,7 +36,8 @@ fn claim_chunk_oom_falls_back_and_preserves_minted_indices() {
     // chunk 1. No churn or pressure is needed to reproduce this boundary.
     let mut held = Vec::with_capacity(64);
     for expected in 0..64 {
-        let mut lease = HeapRegistry::dbg_claim_lease().expect("claim");
+        let mut lease =
+            HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep).expect("claim");
         assert_eq!(lease.core().id(), expected);
         held.push(lease);
     }
@@ -53,7 +54,7 @@ fn claim_chunk_oom_falls_back_and_preserves_minted_indices() {
     })
     .expect("fallback heap must already be initialised");
 
-    let allocator = SeferAlloc::new();
+    let allocator = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
     let barrier = Arc::new(Barrier::new(3));
     let _oom_guard = ChunkOomGuard;
     bootstrap::dbg_set_inject_chunk_oom(true);
@@ -107,7 +108,8 @@ fn claim_chunk_oom_falls_back_and_preserves_minted_indices() {
     assert!(!reg.dbg_chunk_is_materialised(1));
     bootstrap::dbg_set_inject_chunk_oom(false);
 
-    let mut hinted = HeapRegistry::dbg_claim_lease().expect("claim");
+    let mut hinted =
+        HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep).expect("claim");
     // SAFETY: hinted is this test's exclusively owned LIVE claim.
     let hinted_id = hinted.core().id();
     assert!((64..raced_count).contains(&hinted_id));
@@ -127,7 +129,8 @@ fn claim_chunk_oom_falls_back_and_preserves_minted_indices() {
     // Reuse-first (PRF-04 hint-spill): if the second OOM claimer displaced a
     // valid hint, that minted index sits in the FREE-slot bitmap and is
     // claimed before a bump; `minted` then stays a numeric-only index.
-    let mut fresh = HeapRegistry::dbg_claim_lease().expect("claim");
+    let mut fresh =
+        HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep).expect("claim");
     // SAFETY: fresh is a distinct LIVE claim retained through the cold scan.
     let fresh_id = fresh.core().id();
     if let Some(position) = pending.iter().position(|&idx| idx == fresh_id) {
@@ -158,7 +161,8 @@ fn claim_chunk_oom_falls_back_and_preserves_minted_indices() {
     let mut recovered: Vec<_> = vec![hinted, fresh];
     let pending_count = pending.len();
     for _ in 0..pending_count {
-        let mut lease = HeapRegistry::dbg_claim_lease().expect("claim");
+        let mut lease =
+            HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep).expect("claim");
         // SAFETY: each successful claim is retained LIVE until cleanup.
         let idx = lease.core().id();
         let position = pending

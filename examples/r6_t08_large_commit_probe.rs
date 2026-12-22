@@ -52,7 +52,7 @@ fn main() {
 
     for &n in &NS {
         // Fresh AllocCore per N — isolates each cell from prior segments.
-        let mut ac = AllocCore::new().expect("primordial");
+        let mut ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial");
         let layout = Layout::from_size_align(SAMPLE as usize, 8).unwrap();
 
         let before = snapshot();

@@ -88,7 +88,7 @@ fn assert_occupancy_bitmask_invariant(ac: &AllocCore) {
 
 #[test]
 fn fresh_cache_bitmask_is_zero() {
-    let ac = AllocCore::new().expect("primordial");
+    let ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial");
     assert_eq!(
         ac.dbg_large_cache_occupied_bits(),
         0,
@@ -101,7 +101,7 @@ fn fresh_cache_bitmask_is_zero() {
 
 #[test]
 fn single_deposit_and_hit_bitmask() {
-    let mut ac = AllocCore::new().expect("primordial");
+    let mut ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial");
     // J14: these tests pin the fixed 40-slot extension.
     #[cfg(feature = "large-cache-adaptive")]
     ac.dbg_set_large_cache_adaptive(false);
@@ -148,7 +148,7 @@ fn single_deposit_and_hit_bitmask() {
 
 #[test]
 fn base_slots_fill_sets_all_bits() {
-    let mut ac = AllocCore::new().expect("primordial");
+    let mut ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial");
     // J14: these tests pin the fixed 40-slot extension.
     #[cfg(feature = "large-cache-adaptive")]
     ac.dbg_set_large_cache_adaptive(false);
@@ -197,7 +197,7 @@ fn base_slots_fill_sets_all_bits() {
 
 #[test]
 fn eviction_clears_bitmask_bit() {
-    let mut ac = AllocCore::new().expect("primordial");
+    let mut ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial");
     // J14: these tests pin the fixed 40-slot extension.
     #[cfg(feature = "large-cache-adaptive")]
     ac.dbg_set_large_cache_adaptive(false);
@@ -286,7 +286,7 @@ fn best_fit_hit_returns_array_predicted_segment() {
     // `exact-span-large` ON and OFF alike. Prove that premise before relying
     // on it: a host page size above 4 KiB breaks it, and the test must skip
     // rather than assert against a broken size model.
-    let mut ac0 = AllocCore::new().expect("primordial");
+    let mut ac0 = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial");
     // J14: these tests pin the fixed 40-slot extension.
     #[cfg(feature = "large-cache-adaptive")]
     ac0.dbg_set_large_cache_adaptive(false);
@@ -313,7 +313,7 @@ fn best_fit_hit_returns_array_predicted_segment() {
 
     // Real test core: FRESH (the calibration deposit stays behind on `ac0`),
     // so the seq counter starts at 0 and the cache is genuinely empty.
-    let mut ac = AllocCore::new().expect("primordial");
+    let mut ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial");
     // J14: these tests pin the fixed 40-slot extension.
     #[cfg(feature = "large-cache-adaptive")]
     ac.dbg_set_large_cache_adaptive(false);
@@ -431,7 +431,7 @@ fn best_fit_hit_returns_array_predicted_segment() {
 
 #[test]
 fn fifo_oldest_eviction_victim_is_seq_zero_first_deposit() {
-    let mut ac = AllocCore::new().expect("primordial");
+    let mut ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial");
     // J14: these tests pin the fixed 40-slot extension.
     #[cfg(feature = "large-cache-adaptive")]
     ac.dbg_set_large_cache_adaptive(false);
@@ -622,7 +622,7 @@ fn randomised_bitmask_scan_equivalence_shadow() {
 
     // CALIBRATION — throwaway core, same premise as
     // `best_fit_hit_returns_array_predicted_segment` (skip-out if violated).
-    let mut ac0 = AllocCore::new().expect("primordial");
+    let mut ac0 = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial");
     // J14: these tests pin the fixed 40-slot extension.
     #[cfg(feature = "large-cache-adaptive")]
     ac0.dbg_set_large_cache_adaptive(false);
@@ -648,7 +648,7 @@ fn randomised_bitmask_scan_equivalence_shadow() {
     }
 
     // Real core under test.
-    let mut ac = AllocCore::new().expect("primordial");
+    let mut ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial");
     // J14: these tests pin the fixed 40-slot extension.
     #[cfg(feature = "large-cache-adaptive")]
     ac.dbg_set_large_cache_adaptive(false);

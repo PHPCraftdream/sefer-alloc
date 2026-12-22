@@ -42,7 +42,7 @@ use sefer_alloc::registry::HeapRegistry;
 use sefer_alloc::SeferAlloc;
 
 #[global_allocator]
-static GLOBAL: SeferAlloc = SeferAlloc::new();
+static GLOBAL: SeferAlloc = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
 
 /// Allocations per measured phase. Each iteration performs one `alloc` +
 /// one matching `dealloc` (a `Vec<u8>` drop), so `N` calls should move the
@@ -92,7 +92,7 @@ fn main() {
     let to_fill = MAX_HEAPS - 1;
     let mut claimed = Vec::with_capacity(to_fill);
     for _ in 0..to_fill {
-        let lease = HeapRegistry::dbg_claim_lease()
+        let lease = HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep)
             .expect("registry claim failed before intended exhaustion");
         claimed.push(lease);
     }

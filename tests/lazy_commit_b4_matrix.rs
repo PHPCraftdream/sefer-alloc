@@ -72,7 +72,7 @@ fn small_meta_end() -> usize {
 /// Exhaust the primordial segment by allocating 16-byte blocks until a new
 /// segment is reserved. Returns (allocator, first_ptr_in_new_segment).
 fn alloc_past_primordial() -> (AllocCore, *mut u8) {
-    let mut a = AllocCore::new().unwrap();
+    let mut a = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).unwrap();
     let prim_ptr = a.alloc(Layout::from_size_align(16, 8).unwrap());
     assert!(!prim_ptr.is_null());
     let prim_base = (prim_ptr as usize) & !(SEGMENT - 1);
@@ -1079,7 +1079,7 @@ fn allocator_drop_partial_commit_no_fault() {
 /// frontier-value assertion below.
 #[test]
 fn primordial_metadata_committed_up_front() {
-    let mut a = AllocCore::new().unwrap();
+    let mut a = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).unwrap();
     let p = a.alloc(Layout::from_size_align(64, 8).unwrap());
     assert!(!p.is_null());
 
@@ -1240,7 +1240,7 @@ fn numa_lazy_commit_gate() {
 /// and grow-on-carve can fire.
 #[test]
 fn eager_path_is_pure_noop() {
-    let mut a = AllocCore::new().unwrap();
+    let mut a = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).unwrap();
     let p = a.alloc(Layout::from_size_align(64, 8).unwrap());
     assert!(!p.is_null());
     let frontier = a.dbg_committed_payload_end_for(p).unwrap();

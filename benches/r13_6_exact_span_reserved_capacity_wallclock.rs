@@ -77,7 +77,7 @@ const CHAIN: [usize; 5] = [256 * KIB, 512 * KIB, MIB, 2 * MIB, 4 * MIB];
 /// isolated, matching R12-3/R12-4's own per-iteration-isolation discipline so
 /// no run's cached/committed state leaks into the next).
 fn run_realloc_chain() {
-    let mut ac = AllocCore::new().expect("primordial");
+    let mut ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial");
     let mut size = CHAIN[0];
     let layout0 = Layout::from_size_align(size, 8).unwrap();
     let mut ptr = ac.alloc(layout0);
@@ -163,7 +163,7 @@ fn bench_large_cache_cycle(c: &mut Criterion) {
     // steady-state hit-rate measurement needs (a fresh AllocCore per
     // iteration would make every size's FIRST hit within that iteration a
     // guaranteed cold miss, drowning out steady-state behaviour).
-    let mut ac = AllocCore::new().expect("primordial");
+    let mut ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial");
     ac.dbg_set_large_cache_budget(None);
 
     group.bench_function("cycle_4_sizes", |b| {

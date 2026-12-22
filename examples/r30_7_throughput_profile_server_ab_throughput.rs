@@ -34,6 +34,7 @@ static GLOBAL: SeferAlloc = SeferAlloc::with_profile(
     Profile::new()
         .small_pool(SmallPoolPolicy::Throughput)
         .large_cache(LargeCachePolicy::Trimmed64MiB),
+    sefer_alloc::CachedPayloadDecommit::Keep,
 );
 
 fn main() {

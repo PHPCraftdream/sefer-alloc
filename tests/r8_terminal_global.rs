@@ -24,7 +24,7 @@ fn assert_large_route_retired(ptr: *mut u8, old: &RoutePin) {
 #[test]
 fn globalalloc_foreign_terminal_free_is_visible_to_strict_trim() {
     std::thread::spawn(|| {
-        let allocator = SeferAlloc::new();
+        let allocator = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
         for (size, align) in [
             (1, 16),
             (7, 16),
@@ -46,7 +46,10 @@ fn globalalloc_foreign_terminal_free_is_visible_to_strict_trim() {
             std::thread::spawn(move || {
                 // SAFETY: ownership and pointer provenance move into this thread.
                 // This is the allocation's only free.
-                unsafe { SeferAlloc::new().dealloc(transfer.into_inner(), layout) };
+                unsafe {
+                    SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep)
+                        .dealloc(transfer.into_inner(), layout)
+                };
             })
             .join()
             .unwrap();
@@ -76,7 +79,7 @@ fn foreign_overaligned_realloc_preserves_prefix_and_failure_source() {
     let (tx, rx) = std::sync::mpsc::channel();
     let (done_tx, done_rx) = std::sync::mpsc::channel();
     let owner = std::thread::spawn(move || {
-        let allocator = SeferAlloc::new();
+        let allocator = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
         // SAFETY: exact requested Layout; null checked before access.
         let ptr = unsafe { allocator.alloc(layout) };
         assert!(!ptr.is_null());
@@ -90,7 +93,7 @@ fn foreign_overaligned_realloc_preserves_prefix_and_failure_source() {
     let transfer = rx.recv().unwrap();
     let ptr = transfer.into_inner();
     let source_route = RouteDirectory::global().lookup(ptr).unwrap();
-    let allocator = SeferAlloc::new();
+    let allocator = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
     // SAFETY: exact source Layout, unique live source; invalid new size must fail.
     assert!(unsafe { allocator.realloc(ptr, layout, usize::MAX) }.is_null());
     // SAFETY: realloc failure preserves the original allocation.
@@ -128,7 +131,7 @@ fn foreign_overaligned_realloc_preserves_prefix_and_failure_source() {
 #[test]
 fn paused_foreign_producer_does_not_block_strict_trim() {
     std::thread::spawn(|| {
-        let allocator = SeferAlloc::new();
+        let allocator = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
         for align in [16, SegmentLayout::SEGMENT] {
             let layout = Layout::from_size_align(1, align).unwrap();
             // SAFETY: Layout is serviceable; result checked before handoff.
@@ -145,7 +148,9 @@ fn paused_foreign_producer_does_not_block_strict_trim() {
                 resume_rx.recv().unwrap();
                 // SAFETY: unique live allocation has remained unpublished and
                 // credited while paused; GlobalAlloc performs its terminal free.
-                unsafe { SeferAlloc::new().dealloc(ptr, layout) };
+                unsafe {
+                    SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep).dealloc(ptr, layout)
+                };
                 // Descriptor is independently pinned, with no reservation access.
                 drop(pin);
             });
@@ -171,7 +176,7 @@ fn paused_foreign_producer_does_not_block_strict_trim() {
 #[test]
 fn overalign_registration_failure_rolls_back_without_consuming_source() {
     std::thread::spawn(|| {
-        let allocator = SeferAlloc::new();
+        let allocator = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
         let layout = Layout::from_size_align(37, SegmentLayout::SEGMENT).unwrap();
         // SAFETY: matching Layout; result checked before payload access.
         let source = unsafe { allocator.alloc(layout) };
@@ -209,7 +214,7 @@ fn overalign_registration_failure_rolls_back_without_consuming_source() {
 #[test]
 fn foreign_batch_terminal_free_uses_actual_payload_routes() {
     std::thread::spawn(|| {
-        let allocator = SeferAlloc::new();
+        let allocator = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
         for align in [16, 2 * SegmentLayout::SEGMENT] {
             let layout = Layout::from_size_align(1, align).unwrap();
             let mut blocks = [core::ptr::null_mut(); 3];
@@ -222,7 +227,10 @@ fn foreign_batch_terminal_free_uses_actual_payload_routes() {
             std::thread::spawn(move || {
                 let blocks = transfers.map(AtomicPtr::into_inner);
                 // SAFETY: each live issued instance is transferred exactly once.
-                unsafe { SeferAlloc::new().dealloc_batch(layout, &blocks) };
+                unsafe {
+                    SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep)
+                        .dealloc_batch(layout, &blocks)
+                };
             })
             .join()
             .unwrap();
@@ -280,7 +288,9 @@ fn fallback_direct_free_before_service_and_busy_terminal_publication() {
     use sefer_alloc::registry::HeapCore;
     use sefer_alloc::{AllocCore, LargeCacheConfig};
     assert!(!SeferAlloc::maintenance_running());
-    let allocator = SeferAlloc::with_config(LargeCacheConfig::new().budget_bytes(0));
+    let allocator = SeferAlloc::with_config(
+        LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep).budget_bytes(0),
+    );
     let saved = tls_heap::dbg_mark_local_torn_for_test();
     let layout = Layout::from_size_align(
         SegmentLayout::SMALL_MAX + SegmentLayout::PAGE,
@@ -346,9 +356,12 @@ fn busy_fallback_publication_is_disjoint_from_owner_borrow() {
     use sefer_alloc::global::tls_heap;
     use sefer_alloc::registry::HeapCore;
     #[cfg(feature = "alloc-decommit")]
-    let allocator = SeferAlloc::with_config(sefer_alloc::LargeCacheConfig::new().budget_bytes(0));
+    let allocator = SeferAlloc::with_config(
+        sefer_alloc::LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep)
+            .budget_bytes(0),
+    );
     #[cfg(not(feature = "alloc-decommit"))]
-    let allocator = SeferAlloc::new();
+    let allocator = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
     let saved = tls_heap::dbg_mark_local_torn_for_test();
     let layout = Layout::from_size_align(1, SegmentLayout::SEGMENT).unwrap();
     // SAFETY: serviceable Layout allocated through the actual fallback path.

@@ -33,7 +33,7 @@ use sefer_alloc::{AllocCore, SegmentLayout};
 /// Realloc to the exact same size in the same class (no-op case).
 #[test]
 fn realloc_same_size_returns_same_ptr() {
-    let mut ac = AllocCore::new().expect("primordial");
+    let mut ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial");
     let layout = Layout::from_size_align(64, 8).unwrap();
     let ptr = ac.alloc(layout);
     assert!(!ptr.is_null());
@@ -58,7 +58,7 @@ fn realloc_same_size_returns_same_ptr() {
 /// Realloc to a smaller size that stays in the same class (class[3]: 49..=64).
 #[test]
 fn realloc_shrink_within_same_class_returns_same_ptr() {
-    let mut ac = AllocCore::new().expect("primordial");
+    let mut ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial");
     let old_layout = Layout::from_size_align(64, 8).unwrap();
     let ptr = ac.alloc(old_layout);
     assert!(!ptr.is_null());
@@ -101,7 +101,7 @@ fn realloc_shrink_within_same_class_returns_same_ptr() {
 /// identity (that was the old bug's contract).
 #[test]
 fn realloc_shrink_cross_class_down_relocates_and_preserves_data() {
-    let mut ac = AllocCore::new().expect("primordial");
+    let mut ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial");
     let old_layout = Layout::from_size_align(64, 8).unwrap();
     let ptr = ac.alloc(old_layout);
     assert!(!ptr.is_null());
@@ -146,7 +146,7 @@ fn realloc_shrink_cross_class_down_relocates_and_preserves_data() {
 /// pointer is freed).
 #[test]
 fn realloc_cross_class_up_moves_and_preserves_data() {
-    let mut ac = AllocCore::new().expect("primordial");
+    let mut ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial");
     let old_layout = Layout::from_size_align(64, 8).unwrap();
     let ptr = ac.alloc(old_layout);
     assert!(!ptr.is_null());
@@ -183,7 +183,7 @@ fn realloc_cross_class_up_moves_and_preserves_data() {
 /// path. Data must be preserved.
 #[test]
 fn realloc_large_to_large_preserves_data() {
-    let mut ac = AllocCore::new().expect("primordial");
+    let mut ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial");
     // Both sizes must exceed SMALL_MAX (~253 KiB) so both the source and the
     // target go through the large (dedicated-segment) path — 128 KiB, the old
     // value, was actually a SMALL class and never exercised the large path.

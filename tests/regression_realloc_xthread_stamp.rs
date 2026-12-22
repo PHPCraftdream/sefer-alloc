@@ -13,7 +13,8 @@ use std::alloc::{GlobalAlloc, Layout};
 
 #[test]
 fn realloc_grown_large_routes_remote_free_to_its_owner() {
-    let mut lease = HeapRegistry::dbg_claim_lease().expect("claim");
+    let mut lease =
+        HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep).expect("claim");
     let heap = lease.core();
     let initial = Layout::from_size_align(SegmentLayout::SMALL_MAX + 4096, 16).unwrap();
     let grown_layout =
@@ -29,7 +30,8 @@ fn realloc_grown_large_routes_remote_free_to_its_owner() {
     std::thread::spawn(move || {
         // SAFETY: grown is uniquely transferred, with its realloc-produced Layout.
         unsafe {
-            SeferAlloc::new().dealloc(std::ptr::with_exposed_provenance_mut(address), grown_layout);
+            SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep)
+                .dealloc(std::ptr::with_exposed_provenance_mut(address), grown_layout);
         }
     })
     .join()

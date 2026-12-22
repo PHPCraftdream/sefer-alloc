@@ -77,7 +77,7 @@ use sefer_alloc::SeferAlloc;
 // One shared allocator, driven directly through its `GlobalAlloc` impl (NOT
 // installed as the test binary's `#[global_allocator]`). `SeferAlloc` is `Sync`;
 // every thread binds its own per-thread heap via TLS on first alloc.
-static GLOBAL: SeferAlloc = SeferAlloc::new();
+static GLOBAL: SeferAlloc = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
 
 /// Default base seed. Fixed so the default run is fully deterministic — no
 /// Date/random. Overridable via `SEFER_STRESS_SEED`.

@@ -227,7 +227,8 @@ fn run_cell(threads: usize, burst: usize, owner: OwnerState) -> CellResult {
             owner_thread = Some(thread::spawn(move || {
                 let _ = bootstrap::ensure();
                 let mut lease =
-                    HeapRegistry::dbg_claim_lease().expect("owner HeapRegistry::claim failed");
+                    HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep)
+                        .expect("owner HeapRegistry::claim failed");
                 let this_slot_index = lease.slot_index();
                 // Pre-allocate the whole burst BEFORE the barrier: the timed
                 // window must not contain any of this setup (same work the
@@ -304,8 +305,8 @@ fn run_cell(threads: usize, burst: usize, owner: OwnerState) -> CellResult {
             addrs = thread_addrs;
         }
         OwnerState::Paused | OwnerState::Exited => {
-            let mut lease =
-                HeapRegistry::dbg_claim_lease().expect("owner HeapRegistry::claim failed");
+            let mut lease = HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep)
+                .expect("owner HeapRegistry::claim failed");
             owner_slot_index = lease.slot_index();
             let mut owner_ptrs: Vec<*mut u8> = Vec::with_capacity(burst);
             {
@@ -367,8 +368,8 @@ fn run_cell(threads: usize, burst: usize, owner: OwnerState) -> CellResult {
             // process" fix), so the lease is explicitly forgotten below —
             // forgetting keeps the slot LIVE exactly like the old
             // dropped-on-the-floor raw pointer.
-            let mut lease =
-                HeapRegistry::dbg_claim_lease().expect("remote HeapRegistry::claim failed");
+            let mut lease = HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep)
+                .expect("remote HeapRegistry::claim failed");
             let remote_heap = lease.core();
 
             // Parked here until the main thread releases every producer
@@ -436,7 +437,8 @@ fn run_cell(threads: usize, burst: usize, owner: OwnerState) -> CellResult {
         // FORGOTTEN, not dropped: the slot stays LIVE-for-the-process,
         // exactly like the legacy leaked raw pointer (the "never recycle
         // within this process" discipline of run_cell's doc comment).
-        let mut lease = HeapRegistry::dbg_claim_lease().expect("post-burst owner re-claim failed");
+        let mut lease = HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep)
+            .expect("post-burst owner re-claim failed");
         assert_eq!(
             lease.slot_index(),
             owner_slot_index,
@@ -522,8 +524,10 @@ fn verify_setup_isolation() {
         // this thread (lease `Drop` = the old explicit `recycle`).
         // `Option` so the conditional `exited` Drop can move the lease out
         // without tripping the conditional-move check.
-        let mut owner_lease =
-            Some(HeapRegistry::dbg_claim_lease().expect("owner HeapRegistry::claim failed"));
+        let mut owner_lease = Some(
+            HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep)
+                .expect("owner HeapRegistry::claim failed"),
+        );
         let owner_heap = owner_lease.as_mut().expect("lease just set").core();
         let mut owner_ptrs: Vec<*mut u8> = Vec::with_capacity(BURST);
         for _ in 0..BURST {
@@ -545,7 +549,8 @@ fn verify_setup_isolation() {
             handles.push(thread::spawn(move || {
                 let _ = bootstrap::ensure();
                 let mut lease =
-                    HeapRegistry::dbg_claim_lease().expect("remote HeapRegistry::claim failed");
+                    HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep)
+                        .expect("remote HeapRegistry::claim failed");
                 let _remote_heap = lease.core();
                 start_barrier.wait();
                 std::hint::black_box(&slice);

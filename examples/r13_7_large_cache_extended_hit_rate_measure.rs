@@ -107,7 +107,7 @@ fn main() {
     );
     println!();
 
-    let mut ac = AllocCore::new().expect("primordial");
+    let mut ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial");
     ac.dbg_set_large_cache_budget(None); // isolate slot-count effect from byte-budget
 
     let layouts: Vec<Layout> = sizes

@@ -32,7 +32,7 @@ fn large_test_sizes() -> Vec<usize> {
 
 #[test]
 fn without_extension_feature_cache_stays_capped_at_eight() {
-    let mut ac = AllocCore::new().expect("primordial");
+    let mut ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial");
     ac.dbg_set_large_cache_budget(None);
 
     assert_eq!(

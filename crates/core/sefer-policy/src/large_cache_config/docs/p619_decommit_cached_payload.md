@@ -1,6 +1,6 @@
 Decommit the payload of cached Large blocks while keeping the cache slots.
 
-When this flag is resolved ON, every admitted deposit into the per-heap Large
+When the resolved choice is `Release`, every admitted deposit into the per-heap Large
 cache (both the own-thread free path and the owner-side reclaim of a
 foreign-freed segment) issues one eager payload decommit through
 `os::decommit_pages` over the reservation-relative range
@@ -16,17 +16,24 @@ payload bytes written before a free are therefore not guaranteed readable
 after reuse: on Linux a hit re-faults zero pages as touched; on Windows the
 hit path recommits the payload range before any header or payload write.
 
-Type and range: `Option<bool>`; `None` resolves to
-`DEFAULT_DECOMMIT_CACHED_PAYLOAD`. There is no numeric range and no clamp;
-`Some(false)` and `Some(true)` always win over the default and survive
-`Copy`/`Debug` round-trips.
-
-Default: `DEFAULT_DECOMMIT_CACHED_PAYLOAD = false` at implementation
-landing (today's committed-payload behaviour). The owner's destination is
-default ON through a separate staged flip commit after the preregistered P619
-measurement slot reports its letter and the owner signs off; until then the
-default is OFF and the flag is an explicit opt-in. When the flip lands, its
-rustdoc, README and CHANGELOG migration note are updated in the same commit.
+Type: `CachedPayloadDecommit` (`Keep` / `Release`), a mandatory explicit
+choice with no default and no fallback value. Every constructor that creates
+a `LargeCacheConfig` takes it explicitly: `LargeCacheConfig::new(choice)`,
+`LargeCacheConfig::large_dense(choice)`,
+`LargeCacheConfig::for_profile(profile, choice)`, `Profile::to_config(choice)`,
+`SeferAlloc::new(choice)`, `SeferAlloc::with_profile(profile, choice)`,
+`AllocCore::new(choice)`, `AllocCore::new_with_owner(owner, choice)`,
+`SeferConfig::new(choice)`, `SeferDenseConfig::new(choice)` (and the
+`HeapRegistry::claim_lease`/`dbg_claim_lease` test/registry entry points).
+There is no `Default` implementation for `CachedPayloadDecommit` and no
+default-value constant. `Keep` is the former `false`
+value (cached payload stays committed — the measured baseline branch);
+`Release` is the former `true` value. The `.decommit_cached_payload(bool)`
+setter remains as an explicit override (`true` -> `Release`, `false` ->
+`Keep`) and always wins over the constructor choice; it survives
+`Copy`/`Debug` round-trips. The earlier staged default-flip plan is
+superseded by owner decision 2026-12-21 (task #544 / P623): there is no
+default to flip.
 
 Platform semantics (compile-time gate
 `Reservation::decommit_reclaims_and_zeroes()`): on Linux/Android the deposit
@@ -42,13 +49,13 @@ BSDs, interpreter-based checkers and the `aligned_vmem_mock` backend the query i
 decommit call is made at all and the flag is a documented no-op (the deposit
 keeps today's committed-pages behaviour).
 
-When to turn it ON / OFF: turn it ON for RSS-sensitive workloads whose peak
+When to choose `Release` / `Keep`: choose `Release` for RSS-sensitive workloads whose peak
 is dominated by retained-but-free Large cache payload (the P613 boundary
 measured a cache-off ceiling of -72.80% (-382.9 MiB) in `large`,
 -19.26% (-22.2 MiB) in `wild`, and -1.99% (below the bar) in `phase`;
 see docs/perf/P613_PEAK_RSS_RETENTION_SHARE_DESIGN.md and the P613 results
 report; one-host evidence, and those cache-off numbers are an UPPER BOUND of
-this flag's win because the flag keeps slot reuse). Turn it OFF for
+this flag's win because the flag keeps slot reuse). Choose `Keep` for
 RSS-insensitive latency-critical Large churn, Windows-heavy workloads where
 the per-hit recommit is expected to cost more than the cache saves, and
 THP-dense reuse (see below). No P619 measurement of this flag exists yet at
@@ -66,7 +73,7 @@ huge-page backing (THP-cold reuse; the advised-byte ledger keeps counting
 until release and is not RSS); realloc move destinations and Small-to-Large
 promotions allocate through the same `alloc_large` hit path and therefore
 pay the same recommit/re-fault on a hit; `ReallocMove` destinations follow
-the global default when the flag is unset. Settings are per heap and fixed
+the configured choice. Settings are per heap and fixed
 at first claim: a conflicting later request keeps the old resolved value and
 increments `config_conflicts_total()` (visible through `stats().config_conflicts`;
 this is NOT the THP tuple's `ThpRuntime::conflicts()` counter). The

@@ -63,7 +63,7 @@ layer; the cause of the residual gap is not established; no default change.
 // `huge_page_block_min_bytes` minimum. Publishing this config fixes the
 // whole write-once tuple process-wide, including this value.
 const CONFIG: LargeCacheConfig =
-    LargeCacheConfig::new().huge_page_realloc_min_bytes(1 << 20);
+    LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep).huge_page_realloc_min_bytes(1 << 20);
 //
 // Stage B runtime setter route (opt-in): the same `Option<usize>` travels
 // in the versioned `HugePagePolicy`; publishing this policy supersedes the

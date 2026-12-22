@@ -105,7 +105,7 @@ fn just_above_small_max() -> usize {
 #[test]
 #[cfg(all(feature = "large-reserved-capacity", not(feature = "numa-aware")))]
 fn single_growth_within_reserved_capacity_is_in_place_and_preserves_data() {
-    let mut ac = AllocCore::new().expect("primordial");
+    let mut ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial");
     let old_size = just_above_small_max();
     let old_layout = layout(old_size);
     let p = ac.alloc(old_layout);
@@ -250,7 +250,7 @@ fn single_growth_within_reserved_capacity_is_in_place_and_preserves_data() {
 #[test]
 #[cfg(all(feature = "large-reserved-capacity", not(feature = "numa-aware")))]
 fn single_growth_commit_boundary_is_real_page_safe() {
-    let mut ac = AllocCore::new().expect("primordial");
+    let mut ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial");
     let old_size = just_above_small_max();
     let old_layout = layout(old_size);
     let p = ac.alloc(old_layout);
@@ -397,7 +397,7 @@ fn single_growth_commit_boundary_is_real_page_safe() {
 #[test]
 #[cfg(all(feature = "large-reserved-capacity", not(feature = "numa-aware")))]
 fn growth_chain_preserves_data_across_multiple_steps() {
-    let mut ac = AllocCore::new().expect("primordial");
+    let mut ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial");
     let original_size = just_above_small_max();
     let mut size = original_size;
     let mut l = layout(size);
@@ -476,7 +476,7 @@ fn growth_chain_preserves_data_across_multiple_steps() {
 #[test]
 #[cfg(feature = "large-reserved-capacity")]
 fn growth_beyond_reserved_capacity_falls_back_to_slow_path() {
-    let mut ac = AllocCore::new().expect("primordial");
+    let mut ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial");
     let old_size = just_above_small_max();
     let old_layout = layout(old_size);
     let p = ac.alloc(old_layout);
@@ -536,7 +536,7 @@ fn growth_beyond_reserved_capacity_falls_back_to_slow_path() {
     not(feature = "numa-aware")
 ))]
 fn large_cache_reuse_preserves_reserved_capacity_verbatim() {
-    let mut ac = AllocCore::new().expect("primordial");
+    let mut ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial");
     ac.dbg_set_large_cache_budget(None);
 
     // A: sized so its geometric reserved_capacity is a real, checkable value.
@@ -600,7 +600,7 @@ fn large_cache_reuse_preserves_reserved_capacity_verbatim() {
 #[test]
 #[cfg(not(feature = "large-reserved-capacity"))]
 fn without_feature_reserved_capacity_equals_span_usable() {
-    let mut ac = AllocCore::new().expect("primordial");
+    let mut ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial");
     let size = just_above_small_max();
     let l = layout(size);
     let p = ac.alloc(l);

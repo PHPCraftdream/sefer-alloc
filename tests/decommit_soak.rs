@@ -58,7 +58,8 @@ fn decommit_fires_and_recommit_roundtrips() {
     // decommit→recommit-on-reuse path this soak was written for (still fully
     // live under `production`, whenever the pool is full or disabled). The
     // pool's OWN reuse path is covered by `tests/small_segment_pool.rs`.
-    let cfg = LargeCacheConfig::new().pool(SmallSegmentPoolConfig::new().pool_segments(0));
+    let cfg = LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep)
+        .pool(SmallSegmentPoolConfig::new().pool_segments(0));
     let mut ac = AllocCore::new_with_config(cfg).expect("primordial");
     // 256 B blocks: 16 per 4 KiB page; a 4 MiB segment holds thousands. To force
     // several fresh segments we allocate well past one segment's payload.
@@ -116,7 +117,7 @@ fn decommit_fires_and_recommit_roundtrips() {
 /// carve target here, it is NOT decommitted while current).
 #[test]
 fn live_count_tracks_alloc_free_exactly() {
-    let mut ac = AllocCore::new().expect("primordial");
+    let mut ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial");
     let layout = Layout::from_size_align(64, 8).unwrap();
 
     // Small K so every block lands in the (current) primordial segment.

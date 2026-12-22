@@ -32,6 +32,12 @@ pub use sefer_alloc_core::alloc_core::large_cache_mode;
 #[cfg(feature = "alloc-core")]
 #[cfg(feature = "alloc-decommit")]
 pub use sefer_alloc_core::alloc_core::large_cache_mode::LargeCacheMode;
+// P623 (task #544): mandatory explicit cached-payload decommit choice,
+// ungated on `alloc-decommit` (the type exists in every configuration).
+// The module re-export is unused inside the facade crate (only the `CachedPayloadDecommit` type re-export below is named); mirrors the `policy` re-export's narrow allow discipline.
+#[cfg(feature = "alloc-core")]
+#[allow(unused_imports)]
+pub use sefer_alloc_core::alloc_core::cached_payload_decommit;
 #[cfg(feature = "alloc-core")]
 #[cfg(feature = "alloc-decommit")]
 // The bare `policy` module re-export has no consumers under `numa-aware`: the
@@ -66,6 +72,8 @@ pub use sefer_alloc_core::alloc_core::policy::large_thp::{
 #[cfg(feature = "alloc-core")]
 #[cfg(feature = "alloc-decommit")]
 pub use sefer_alloc_core::alloc_core::policy::large_thp_runtime::{ThpExtent, ThpOrigins};
+#[cfg(feature = "alloc-core")]
+pub use sefer_alloc_core::alloc_core::CachedPayloadDecommit;
 // Task #343 Stage B v1: runtime huge-page policy value types; the setter /
 // getter on `SeferAlloc` additionally gate on `alloc-global`, and the whole
 // mechanism is absent under `numa-aware`.

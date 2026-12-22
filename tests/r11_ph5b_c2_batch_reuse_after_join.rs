@@ -7,7 +7,7 @@ use std::thread;
 
 use sefer_alloc::SeferAlloc;
 
-static ALLOC: SeferAlloc = SeferAlloc::new();
+static ALLOC: SeferAlloc = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
 const COUNT: usize = 8;
 static BLOCKS: [AtomicPtr<u8>; COUNT] = [const { AtomicPtr::new(core::ptr::null_mut()) }; COUNT];
 static ORIGINALS: [AtomicPtr<u8>; COUNT] = [const { AtomicPtr::new(core::ptr::null_mut()) }; COUNT];

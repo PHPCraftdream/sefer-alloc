@@ -56,7 +56,7 @@ use sefer_alloc::{AllocCore, SegmentLayout};
 /// the original prefix bytes are preserved, the grown tail is writable.
 #[test]
 fn grow_within_span_returns_same_ptr() {
-    let mut ac = AllocCore::new().expect("primordial");
+    let mut ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial");
 
     // 2 MiB — definitely Large regardless of feature combination (even
     // `medium-classes-wide`, R9-4/task #226, which raises SMALL_MAX to
@@ -123,7 +123,7 @@ fn grow_within_span_returns_same_ptr() {
 /// (b) Same-size realloc of a Large alloc: returns the SAME pointer.
 #[test]
 fn same_size_large_realloc_returns_same_ptr() {
-    let mut ac = AllocCore::new().expect("primordial");
+    let mut ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial");
 
     // 2 MiB — definitely Large even under `medium-classes-wide`
     // (SMALL_MAX=1.75 MiB, R9-4/task #226).
@@ -150,7 +150,7 @@ fn same_size_large_realloc_returns_same_ptr() {
 /// (c) Grow BEYOND span_usable: pointer may differ, data still preserved.
 #[test]
 fn grow_beyond_span_relocates_and_preserves() {
-    let mut ac = AllocCore::new().expect("primordial");
+    let mut ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial");
 
     // Allocate 3.5 MiB — this occupies one 4 MiB segment. Growing to 5 MiB
     // exceeds span_usable and must fall through to the slow path.
@@ -190,7 +190,7 @@ fn grow_beyond_span_relocates_and_preserves() {
 /// (no leak/corruption; the freed segment is reusable).
 #[test]
 fn dealloc_after_inplace_grow_then_reuse() {
-    let mut ac = AllocCore::new().expect("primordial");
+    let mut ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial");
 
     // 2 MiB — definitely Large even under `medium-classes-wide`
     // (SMALL_MAX=1.75 MiB, R9-4/task #226).
@@ -244,7 +244,7 @@ fn dealloc_after_inplace_grow_then_reuse() {
 /// `MIN_BLOCK` (16) would fail.
 #[test]
 fn inplace_grow_stores_clamped_large_size_for_tiny_huge_aligned() {
-    let mut ac = AllocCore::new().expect("primordial");
+    let mut ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial");
 
     // A tiny size with align > SMALL_MAX forces the Large path. align = 2 MiB
     // is comfortably above SMALL_MAX in every feature combination (~253 KiB
@@ -295,7 +295,7 @@ fn inplace_grow_stores_clamped_large_size_for_tiny_huge_aligned() {
 /// The slow path (alloc+copy+dealloc) still runs on shrink — data is preserved.
 #[test]
 fn shrink_large_does_not_pin() {
-    let mut ac = AllocCore::new().expect("primordial");
+    let mut ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial");
 
     // R6-OPT-P0-3a note: this was originally a literal `1024 * 1024` (1 MiB).
     // Under `medium-classes` SMALL_MAX itself becomes 1 MiB, so the literal
@@ -351,7 +351,7 @@ fn shrink_large_does_not_pin() {
 /// direction of a genuine Large→Large move until now.
 #[test]
 fn shrink_large_to_smaller_large_relocates_and_preserves() {
-    let mut ac = AllocCore::new().expect("primordial");
+    let mut ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial");
 
     // 8 MiB — spans two 4 MiB SEGMENTs; unambiguously Large.
     let old_size = 8 * 1024 * 1024;

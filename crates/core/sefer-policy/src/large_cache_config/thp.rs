@@ -7,7 +7,8 @@
 //! `huge_page_realloc_min_bytes` knob (task #364) is additionally
 //! documented through the included fragment referenced on its struct
 //! field. Inherent `impl`s may live in any module of the defining crate,
-//! so every public path (e.g. `LargeCacheConfig::new().huge_page_mode(..)`
+//! so every public path (e.g.
+//! `LargeCacheConfig::new(CachedPayloadDecommit::Keep).huge_page_mode(..)`
 //! and `resolved_thp_tuple()`) is unchanged; only `dbg_resolved_thp_tuple`
 //! remains beside the struct (its reviewed dbg-hook path is pinned in
 //! `scripts/dbg-hook-reviewed-surface.mjs`).

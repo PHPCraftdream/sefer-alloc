@@ -73,7 +73,7 @@
 include!("_shared/r30_7_server_shaped_workload.rs");
 
 #[global_allocator]
-static GLOBAL: SeferAlloc = SeferAlloc::new();
+static GLOBAL: SeferAlloc = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
 
 fn main() {
     run_arm("default", &GLOBAL);

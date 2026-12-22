@@ -69,7 +69,7 @@ use sefer_alloc::AllocCore;
 /// dangling `small_cur` pre-fix.
 #[test]
 fn full_cycle_hook_leaves_small_cur_valid_for_ordinary_alloc() {
-    let mut ac = AllocCore::new().expect("primordial");
+    let mut ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial");
     let pool_cap = ac.dbg_pool_cap();
     assert!(
         pool_cap > 0,
@@ -163,7 +163,7 @@ fn full_cycle_hook_leaves_small_cur_valid_for_ordinary_alloc() {
 /// hooks named in the task, not just the first.
 #[test]
 fn reserve_and_keep_release_pair_leaves_small_cur_valid_for_ordinary_alloc() {
-    let mut ac = AllocCore::new().expect("primordial");
+    let mut ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial");
     let pool_cap = ac.dbg_pool_cap();
     assert!(
         pool_cap > 0,

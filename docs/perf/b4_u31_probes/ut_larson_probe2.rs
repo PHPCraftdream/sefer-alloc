@@ -50,7 +50,7 @@ fn main() {
     };
     let r = match alloc {
         "mimalloc" => run(wl, &cfg, || mimalloc::MiMalloc),
-        _ => run(wl, &cfg, sefer_alloc::SeferAlloc::new),
+        _ => run(wl, &cfg, || sefer_alloc::SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep)),
     };
     println!("{alloc} {r:.0}");
     if let Some((before, before_u31)) = before {

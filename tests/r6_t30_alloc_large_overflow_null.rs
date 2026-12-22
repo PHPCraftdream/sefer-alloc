@@ -17,7 +17,7 @@ use sefer_alloc::AllocCore;
 
 #[test]
 fn alloc_large_overflow_returns_null() {
-    let mut ac = AllocCore::new().expect("primordial");
+    let mut ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial");
     // Just below `usize::MAX`: `hdr_aligned + size` (checked_add) still fits,
     // so the request reaches the SEGMENT rounding — where
     // `div_ceil(SEGMENT) * SEGMENT` overflows and must yield null.

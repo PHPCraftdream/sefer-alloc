@@ -46,7 +46,9 @@ fn advice_windows_reject_models_before_clocks_capture_or_payload() {
         windows.begin().unwrap_err().to_string(),
         "advice windows require native Linux/Android capture"
     );
-    let allocator = sefer_alloc::SeferAlloc::with_config(sefer_alloc::LargeCacheConfig::new());
+    let allocator = sefer_alloc::SeferAlloc::with_config(sefer_alloc::LargeCacheConfig::new(
+        sefer_alloc::CachedPayloadDecommit::Keep,
+    ));
     let plan = workload::TouchPlan {
         bytes: 1024 * 1024,
         shape: workload::Shape::Dense,
@@ -153,7 +155,7 @@ fn run_case(case: &str) {
     };
     let budget = if case == "unknown" { 8 * MIB } else { 0 };
     let allocator = SeferAlloc::with_config(
-        LargeCacheConfig::new()
+        LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep)
             .budget_bytes(cache)
             .huge_page_mode(mode)
             .huge_page_block_min_bytes(MIB)

@@ -105,7 +105,10 @@ fn r1_04_drop_stack_child() {
     // index inside `OnceLock::get_or_init`, which alone overflows a 64 KiB
     // stack in an unoptimized Linux build (`docs/CORRECTNESS_OPEN_ITEMS.md`
     // item 155). This test is about `Drop`'s stack use, not that initializer.
-    drop(sefer_alloc::AllocCore::new().expect("warm-up reservation"));
+    drop(
+        sefer_alloc::AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep)
+            .expect("warm-up reservation"),
+    );
     let handle = std::thread::Builder::new()
         .stack_size(SMALL_STACK_BYTES)
         .spawn(move || build_and_drop(&case))
@@ -114,7 +117,8 @@ fn r1_04_drop_stack_child() {
 }
 
 fn build_and_drop(case: &str) {
-    let mut core = sefer_alloc::AllocCore::new().expect("primordial reservation");
+    let mut core = sefer_alloc::AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep)
+        .expect("primordial reservation");
     if case == "many-segments" {
         use std::alloc::Layout;
         // A handful of small allocations -- served out of the primordial

@@ -29,7 +29,7 @@ impl Drop for Disarm {
 
 #[test]
 fn registration_failure_returns_the_reserved_charge() {
-    let cfg = LargeCacheConfig::new()
+    let cfg = LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep)
         .huge_page_mode(LargeThpMode::Always)
         .huge_page_block_min_bytes(0)
         .huge_page_budget_bytes(BUDGET);

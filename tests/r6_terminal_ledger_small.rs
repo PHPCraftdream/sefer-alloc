@@ -35,7 +35,8 @@ fn primordial_credit_survives_publication_until_owner_reclaim() {
 
 #[test]
 fn refill_and_flush_hold_exactly_one_credit_per_block() {
-    let mut core = AllocCore::new().expect("primordial reservation");
+    let mut core =
+        AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial reservation");
     let layout = Layout::from_size_align(64, 8).unwrap();
     let class = core.dbg_layout_class_for(layout).unwrap();
     let mut blocks = [std::ptr::null_mut(); 8];
@@ -56,7 +57,8 @@ fn refill_and_flush_hold_exactly_one_credit_per_block() {
 
 #[test]
 fn realloc_keeps_one_credit_across_in_place_move_and_failure() {
-    let mut core = AllocCore::new().expect("primordial reservation");
+    let mut core =
+        AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial reservation");
     let old = Layout::from_size_align(32, 8).unwrap();
     let ptr = core.alloc(old);
     assert!(!ptr.is_null());

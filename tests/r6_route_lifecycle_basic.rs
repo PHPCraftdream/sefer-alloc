@@ -7,7 +7,8 @@ use sefer_alloc::SegmentLayout;
 
 #[test]
 fn heap_routes_primordial_before_issue_and_each_new_segment_before_return() {
-    let mut lease = HeapRegistry::dbg_claim_lease().expect("claim");
+    let mut lease =
+        HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep).expect("claim");
     let heap = lease.core();
     let primordial = heap.segment_bases().next().expect("primordial");
     let first = RouteDirectory::global()

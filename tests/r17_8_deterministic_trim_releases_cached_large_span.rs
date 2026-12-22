@@ -84,7 +84,7 @@ use sefer_alloc::SeferAlloc;
 
 #[test]
 fn dbg_trim_current_thread_releases_cached_large_span_deterministically() {
-    let a = SeferAlloc::new();
+    let a = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
 
     // 2 MiB: comfortably Large under every feature combination this crate
     // can build. Mirrors `regression_r4_3_teardown_trim.rs`'s

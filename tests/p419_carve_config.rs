@@ -61,7 +61,7 @@ fn refill_traffic(alloc: &SeferAlloc) {
 #[test]
 fn carve_first_config_default_publish_and_first_wins_conflict() {
     // ── Phase 1: default OFF, nothing published yet ─────────────────────
-    let cfg = SeferConfig::new();
+    let cfg = SeferConfig::new(sefer_alloc::CachedPayloadDecommit::Keep);
     assert!(
         !cfg.carve_first,
         "SeferConfig::new() must default carve_first to false (P419 §1: opt-in only)"
@@ -74,7 +74,9 @@ fn carve_first_config_default_publish_and_first_wins_conflict() {
 
     // ── Phase 2: true config publishes; the miss path consults the flag ──
     let (a0, _i0, _b0, _r0, _rb0, c0) = SeferAlloc::dbg_carve_first_counters();
-    let alloc = SeferAlloc::with_sefer_config(SeferConfig::new().carve_first(true));
+    let alloc = SeferAlloc::with_sefer_config(
+        SeferConfig::new(sefer_alloc::CachedPayloadDecommit::Keep).carve_first(true),
+    );
     bind(&alloc);
     assert_eq!(
         SeferAlloc::dbg_carve_first_readback(),
@@ -89,7 +91,9 @@ fn carve_first_config_default_publish_and_first_wins_conflict() {
     );
 
     // ── Phase 3: first-config-wins absorbs a conflicting publication ─────
-    let conflicting = SeferAlloc::with_sefer_config(SeferConfig::new().carve_first(false));
+    let conflicting = SeferAlloc::with_sefer_config(
+        SeferConfig::new(sefer_alloc::CachedPayloadDecommit::Keep).carve_first(false),
+    );
     // Bind on a genuinely fresh thread: this thread already OWNS the settled
     // true config in TLS, so a conflicting bind here would take the TLS `Own`
     // fast path and never reach the process-level first-config-wins
@@ -106,7 +110,9 @@ fn carve_first_config_default_publish_and_first_wins_conflict() {
     // on a genuinely fresh thread for the same reason as above: this test
     // thread already OWNS the settled config in TLS, so binding here would
     // take the TLS `Own` fast path and never exercise the publication path.
-    let again = SeferAlloc::with_sefer_config(SeferConfig::new().carve_first(true));
+    let again = SeferAlloc::with_sefer_config(
+        SeferConfig::new(sefer_alloc::CachedPayloadDecommit::Keep).carve_first(true),
+    );
     let h2 = std::thread::spawn(move || bind(&again));
     h2.join()
         .expect("same-value cold-bind thread must not panic");

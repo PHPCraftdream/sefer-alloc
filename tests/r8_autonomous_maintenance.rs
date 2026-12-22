@@ -13,7 +13,7 @@ use sefer_alloc::registry::segment_route::RouteDirectory;
 use sefer_alloc::SeferAlloc;
 
 #[global_allocator]
-static GLOBAL: SeferAlloc = SeferAlloc::new();
+static GLOBAL: SeferAlloc = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
 
 const CHILD: &str = "SEFER_R8_MAINTENANCE_CHILD";
 const TEST: &str = "autonomous_maintenance_global_alloc";

@@ -77,7 +77,7 @@ use std::time::{Duration, Instant};
 use sefer_alloc::SeferAlloc;
 
 #[global_allocator]
-static GLOBAL: SeferAlloc = SeferAlloc::new();
+static GLOBAL: SeferAlloc = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
 
 // ---------------------------------------------------------------------------
 // Workload parameters — IDENTICAL to `examples/r31_10_trim_rss_gate.rs`

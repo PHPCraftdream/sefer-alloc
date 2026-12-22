@@ -29,7 +29,7 @@ use sefer_alloc::AllocCore;
 /// This test asserts free-list reuse, NOT decommit (M6). M6 is Phase 11.
 #[test]
 fn soak_segment_reuse_bounded() {
-    let mut heap = AllocCore::new().unwrap();
+    let mut heap = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).unwrap();
     let layout = Layout::from_size_align(256, 8).unwrap();
 
     // Repeat the alloc-all/free-all cycle many times.

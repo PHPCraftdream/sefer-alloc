@@ -79,7 +79,7 @@ fn account_and_reissue(heap: &mut HeapCore, size: usize, c: usize, freed: &[*mut
 fn refused_reserve_and_commit_keep_blocks_and_recover() {
     let _ = bootstrap::ensure();
     let mut lease = HeapRegistry::dbg_claim_lease_with_config(
-        LargeCacheConfig::new().depot_budget_bytes(BUDGET),
+        LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep).depot_budget_bytes(BUDGET),
     )
     .expect("claim");
     let heap = lease.core();

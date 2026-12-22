@@ -97,11 +97,13 @@
 //! The low-level [`LargeCacheConfig`] /
 //! [`SmallSegmentPoolConfig`] builders
 //! remain the full-control escape hatch — [`Profile`] is a convenience
-//! layer over them, not a replacement: `LargeCacheConfig::new().headroom_bytes(n)…`
+//! layer over them, not a replacement:
+//! `LargeCacheConfig::new(CachedPayloadDecommit::Keep).headroom_bytes(n)…`
 //! and `SmallSegmentPoolConfig::new().pool_segments(n)…` are always
 //! available for exact manual tuning outside the named axis values.
 use super::large_cache_policy::LargeCachePolicy;
 use super::small_pool_policy::SmallPoolPolicy;
+use crate::cached_payload_decommit::CachedPayloadDecommit;
 use crate::large_cache_config::LargeCacheConfig;
 use crate::small_segment_pool_config::SmallSegmentPoolConfig;
 
@@ -110,9 +112,8 @@ use crate::small_segment_pool_config::SmallSegmentPoolConfig;
 /// and [`LargeCachePolicy`] (large-cache headroom).
 ///
 /// Construct with [`Profile::new`] (equivalent to
-/// [`Profile::DEFAULT`] — both axes at `Default`, i.e. the same effective
-/// settings as
-/// `SeferAlloc::new`) and chain [`small_pool`](Self::small_pool) /
+/// [`Profile::DEFAULT`] — both axes at `Default`) and chain
+/// [`small_pool`](Self::small_pool) /
 /// [`large_cache`](Self::large_cache) to opt into a measured, named
 /// alternative on either axis independently. Consume via
 /// [`LargeCacheConfig::for_profile`] or `SeferAlloc::with_profile`;
@@ -121,15 +122,22 @@ use crate::small_segment_pool_config::SmallSegmentPoolConfig;
 /// per this project's "no doctests" rule):
 ///
 /// ```text
-/// use sefer_alloc::{SeferAlloc, Profile, SmallPoolPolicy, LargeCachePolicy};
+/// use sefer_alloc::{
+///     CachedPayloadDecommit, LargeCachePolicy, Profile, SeferAlloc, SmallPoolPolicy,
+/// };
 ///
 /// #[global_allocator]
 /// static GLOBAL: SeferAlloc = SeferAlloc::with_profile(
 ///     Profile::new()
 ///         .small_pool(SmallPoolPolicy::Throughput)
 ///         .large_cache(LargeCachePolicy::Trimmed64MiB),
+///     CachedPayloadDecommit::Keep,
 /// );
 /// ```
+///
+/// `Profile` never selects the cached-payload decommit choice; pass
+/// `CachedPayloadDecommit::{Keep, Release}` explicitly to `to_config(choice)` /
+/// `for_profile(profile, choice)` / `SeferAlloc::with_profile(profile, choice)`.
 ///
 /// For exact manual control beyond these named axis points, the low-level
 /// builders remain fully available: [`LargeCacheConfig::new`] +
@@ -160,7 +168,9 @@ use crate::small_segment_pool_config::SmallSegmentPoolConfig;
 /// Defaults: `Profile::new` / `Profile::DEFAULT` put both axes at
 /// `Default` (`SmallPoolPolicy::Default` = 4 segments / 16 MiB baseline
 /// cap; `LargeCachePolicy::Default` = the 256 MiB headroom floor), which
-/// yields the same effective settings as `SeferAlloc::new`'s configuration.
+/// resolve to the same small-pool/headroom values as `SeferAlloc::new`'s
+/// configuration; the cached-payload decommit choice is supplied separately
+/// and is not part of `Profile`.
 ///
 /// # Measurement warning — huge-page evidence does NOT transfer
 ///
@@ -195,13 +205,17 @@ impl Default for Profile {
 
 #[cfg(feature = "alloc-decommit")]
 impl Profile {
-    /// Both axes at `Default` — the same effective settings as
-    /// `SeferAlloc::new`. Equivalent to [`Profile::new`].
+    /// Both axes at `Default` — the same small-pool/headroom values as
+    /// `SeferAlloc::new`'s configuration (the cached-payload decommit choice
+    /// is supplied separately and is not part of `Profile`). Equivalent to
+    /// [`Profile::new`].
     pub const DEFAULT: Self = Self::new();
 
     /// Construct a profile with both axes at their `production` defaults
     /// (`SmallPoolPolicy::Default` + `LargeCachePolicy::Default` — the
-    /// SAME defaults `SeferAlloc::new` already uses). For the small pool
+    /// same small-pool/headroom values `SeferAlloc::new` uses; the
+    /// cached-payload decommit choice is supplied separately and is not part
+    /// of `Profile`). For the small pool
     /// this sets the BASELINE knobs to `(4, 16 MiB)` — these are baseline
     /// values, not a total-retention bound: `Profile::to_config` sets only
     /// the baseline fields, and under the `small-pool-adaptive` feature
@@ -278,13 +292,15 @@ impl Profile {
     }
 
     /// Resolve this profile into a concrete [`LargeCacheConfig`], setting
-    /// the small-pool pair and the large-cache headroom from each axis's
-    /// currently-set policy. Equivalent to, and used by,
+    /// only the small-pool pair and the large-cache headroom from the two
+    /// axes' currently-set policies. The mandatory `CachedPayloadDecommit`
+    /// choice is passed through to `LargeCacheConfig::new(choice)` and is
+    /// never chosen by `Profile` itself. Equivalent to, and used by,
     /// [`LargeCacheConfig::for_profile`].
     #[must_use]
     #[inline]
-    pub const fn to_config(self) -> LargeCacheConfig {
-        LargeCacheConfig::new()
+    pub const fn to_config(self, choice: CachedPayloadDecommit) -> LargeCacheConfig {
+        LargeCacheConfig::new(choice)
             .headroom_bytes(self.headroom_bytes())
             .pool(
                 SmallSegmentPoolConfig::new()

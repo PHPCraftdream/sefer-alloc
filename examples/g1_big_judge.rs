@@ -18,7 +18,8 @@
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::time::Instant;
 
-static SEFER: sefer_alloc::SeferAlloc = sefer_alloc::SeferAlloc::new();
+static SEFER: sefer_alloc::SeferAlloc =
+    sefer_alloc::SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
 static MI: mimalloc::MiMalloc = mimalloc::MiMalloc;
 
 #[path = "_shared/g1_big_study.rs"]

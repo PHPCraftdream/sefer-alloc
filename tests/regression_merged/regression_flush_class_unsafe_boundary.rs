@@ -45,7 +45,7 @@ const OOB_CLASS: usize = 63;
 
 #[test]
 fn flush_class_is_unsafe_fn_boundary_compiles_only_in_unsafe_block() {
-    let mut ac = AllocCore::new().expect("primordial");
+    let mut ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial");
     let layout = Layout::from_size_align(16, 8).unwrap();
     let class = ac
         .dbg_layout_class_for(layout)
@@ -70,7 +70,7 @@ fn flush_class_is_unsafe_fn_boundary_compiles_only_in_unsafe_block() {
 
 #[test]
 fn dbg_freelist_head_for_rejects_out_of_range_class_without_oob_read() {
-    let mut ac = AllocCore::new().expect("primordial");
+    let mut ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial");
     let layout = Layout::from_size_align(16, 8).unwrap();
     let class = ac
         .dbg_layout_class_for(layout)

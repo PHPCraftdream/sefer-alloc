@@ -15,7 +15,8 @@ use sefer_alloc::registry::heap_registry::HeapRegistry;
 fn claimant_hit_by_maintenance_reuses_slot_without_growing_count() {
     // Slot 0: claim and release so it is initialised + FREE, then hold it in
     // MAINTENANCE.
-    let lease0 = HeapRegistry::dbg_claim_lease().expect("bind slot 0");
+    let lease0 = HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep)
+        .expect("bind slot 0");
     assert_eq!(lease0.slot_index(), 0);
     drop(lease0);
     let maint = HeapRegistry::dbg_try_maintenance().expect("hold slot 0");
@@ -24,7 +25,8 @@ fn claimant_hit_by_maintenance_reuses_slot_without_growing_count() {
     // the candidate into the FREE bitmap, and retries until the lease drops.
     // `HeapLease` is `!Send`: it is dropped on the claimant thread.
     let handle = std::thread::spawn(|| {
-        let lease = HeapRegistry::dbg_claim_lease().expect("claim succeeds");
+        let lease = HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep)
+            .expect("claim succeeds");
         lease.slot_index()
     });
 

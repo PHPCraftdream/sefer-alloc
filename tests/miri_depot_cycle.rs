@@ -12,7 +12,7 @@ use sefer_alloc::global::tls_heap;
 use sefer_alloc::SeferAlloc;
 
 #[global_allocator]
-static GLOBAL: SeferAlloc = SeferAlloc::new();
+static GLOBAL: SeferAlloc = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
 
 /// Class 0 (16 B): `FREE_PARK_CAP == TCACHE_CAP == 16`, `DEPOT_K == 8`.
 const MAG: usize = 16;

@@ -17,7 +17,8 @@ use sefer_alloc::registry::{bootstrap, HeapRegistry};
 #[test]
 fn magazine_issue_uses_canonical_segment_root() {
     let _ = bootstrap::ensure();
-    let mut lease = HeapRegistry::dbg_claim_lease().expect("claim heap");
+    let mut lease = HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep)
+        .expect("claim heap");
     let heap = lease.core();
     let layout = Layout::from_size_align(250_000, 16).unwrap();
     let mut live = Vec::new();

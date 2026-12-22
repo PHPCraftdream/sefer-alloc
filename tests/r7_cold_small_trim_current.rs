@@ -29,7 +29,7 @@ fn empty_current_small_releases_and_next_allocation_is_safe() {
 }
 
 fn empty_current_small_releases_body() {
-    let a = SeferAlloc::new();
+    let a = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
     let layout = Layout::from_size_align(SegmentLayout::SMALL_MAX, 8).unwrap();
     let mut ptrs = Vec::new();
     let mut saw_small = false;
@@ -82,7 +82,7 @@ fn live_current_small_is_not_released() {
 }
 
 fn live_current_small_body() {
-    let a = SeferAlloc::new();
+    let a = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
     let layout = Layout::from_size_align(SegmentLayout::SMALL_MAX, 8).unwrap();
     let mut ptrs = Vec::new();
     let primordial = loop {
@@ -125,7 +125,7 @@ fn recycled_slot_can_be_claimed_and_allocated_again() {
     let _guard = TEST_LOCK.lock().unwrap();
     let layout = Layout::from_size_align(SegmentLayout::SMALL_MAX, 8).unwrap();
     let first_slot = thread::spawn(move || {
-        let a = SeferAlloc::new();
+        let a = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
         let mut ptrs = Vec::new();
         let first_base = loop {
             // SAFETY: layout is valid; every returned pointer is freed below.
@@ -159,7 +159,7 @@ fn recycled_slot_can_be_claimed_and_allocated_again() {
     .expect("first thread");
 
     let second_slot = thread::spawn(move || {
-        let a = SeferAlloc::new();
+        let a = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
         // SAFETY: valid layout; the returned pointer is freed below.
         let p = unsafe { a.alloc(layout) };
         assert!(!p.is_null());

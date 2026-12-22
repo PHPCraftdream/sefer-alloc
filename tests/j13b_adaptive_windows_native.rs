@@ -63,7 +63,9 @@ use sefer_alloc::{LargeCacheConfig, SeferAlloc};
 #[test]
 fn adaptive_windows_reject_model_or_unsupported_os_before_payloads() {
     let mut advice = advice_windows::AdviceWindows::new();
-    let allocator = SeferAlloc::with_config(LargeCacheConfig::new());
+    let allocator = SeferAlloc::with_config(LargeCacheConfig::new(
+        sefer_alloc::CachedPayloadDecommit::Keep,
+    ));
     let before = control_snapshot::ControlSnapshot::capture();
     for scenario in ["phased", "mixed"] {
         let failure = AdaptiveWindows::run(&allocator, scenario, 4096, &mut advice).unwrap_err();
@@ -86,7 +88,7 @@ fn actual_phased_and_mixed_windows_preserve_training_and_live_os_boundaries() {
     const MIB: usize = 1024 * 1024;
     let page = aligned_vmem::page_size();
     let allocator = SeferAlloc::with_config(
-        LargeCacheConfig::new()
+        LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep)
             .budget_bytes(0)
             .huge_page_mode(LargeThpMode::Auto)
             .huge_page_block_min_bytes(MIB)

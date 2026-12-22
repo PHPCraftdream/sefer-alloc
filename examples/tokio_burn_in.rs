@@ -99,7 +99,7 @@ use sefer_alloc::SeferAlloc;
 /// ALL allocations in this process — including tokio's internal ones — are
 /// served by `SeferAlloc`.  This is the central claim of task #52.
 #[global_allocator]
-static GLOBAL: SeferAlloc = SeferAlloc::new();
+static GLOBAL: SeferAlloc = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
 
 // ── tuning constants / env vars ─────────────────────────────────────────────
 

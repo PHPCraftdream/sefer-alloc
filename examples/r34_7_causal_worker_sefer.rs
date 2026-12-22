@@ -20,7 +20,7 @@
 use sefer_alloc::SeferAlloc;
 
 #[global_allocator]
-static GLOBAL: SeferAlloc = SeferAlloc::new();
+static GLOBAL: SeferAlloc = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
 
 // Shared workload body — see `examples/_shared/r34_7_causal_workload.rs`'s
 // module doc for why `include!` (not a shared crate module) is used. Provides

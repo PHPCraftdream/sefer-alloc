@@ -40,7 +40,7 @@ impl R19Prf01 {
     #[cfg(r19_sidecar_summary_oracle)]
     pub fn multiseg(rounds: usize) {
         assert!([2, 6].contains(&rounds));
-        let allocator = SeferAlloc::new();
+        let allocator = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
         let layout = Layout::from_size_align(258_752, 8).unwrap();
         for round in 0..rounds {
             let mut blocks = [core::ptr::null_mut(); 34];
@@ -291,7 +291,7 @@ impl R19Prf01 {
 
     fn allocate(n: usize, bytes: usize) -> Self {
         let mut owner = Self {
-            allocator: SeferAlloc::new(),
+            allocator: SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep),
             addresses: Vec::with_capacity(n),
             layout: Layout::from_size_align(bytes, 8).unwrap(),
         };

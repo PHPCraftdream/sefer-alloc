@@ -103,7 +103,7 @@ fn ts1_carve_writes_live() {
     if !state_bytes_present() {
         return;
     }
-    let mut ac = AllocCore::new().expect("primordial");
+    let mut ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial");
     let blocks = alloc_n(&mut ac, 40);
     let buf = dump(&ac, blocks[0]);
     for &p in &blocks {
@@ -121,7 +121,7 @@ fn ts1_zeroed_carve_writes_live() {
     if !state_bytes_present() {
         return;
     }
-    let mut ac = AllocCore::new().expect("primordial");
+    let mut ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial");
     let l = Layout::from_size_align(64, 8).unwrap(); // class with 4 granules
     let mut ps = Vec::new();
     for _ in 0..24 {
@@ -150,7 +150,7 @@ fn ts1_dealloc_small_writes_free() {
     if !state_bytes_present() {
         return;
     }
-    let mut ac = AllocCore::new().expect("primordial");
+    let mut ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial");
     let blocks = alloc_n(&mut ac, 40);
     let before = dump(&ac, blocks[0]);
     for (i, &p) in blocks.iter().enumerate() {
@@ -182,7 +182,7 @@ fn ts1_free_list_pop_writes_live() {
     if !state_bytes_present() {
         return;
     }
-    let mut ac = AllocCore::new().expect("primordial");
+    let mut ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial");
     let blocks = alloc_n(&mut ac, 8);
     let anchor = blocks[0]; // stays LIVE as the dump anchor
     for &p in &blocks[1..] {
@@ -215,7 +215,7 @@ fn ts1_drain_writes_live() {
     if !state_bytes_present() {
         return;
     }
-    let mut ac = AllocCore::new().expect("primordial");
+    let mut ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial");
     let blocks = alloc_n(&mut ac, 8);
     let anchor = blocks[0];
     for &p in &blocks[1..] {
@@ -263,7 +263,7 @@ fn ts1_flush_run_writes_free() {
     if !state_bytes_present() {
         return;
     }
-    let mut ac = AllocCore::new().expect("primordial");
+    let mut ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial");
     let blocks = alloc_n(&mut ac, 8);
     let anchor = blocks[0]; // stays LIVE as the dump anchor
     let buf_before = dump(&ac, anchor);
@@ -331,7 +331,7 @@ fn ts1_decommit_reset_zeroes_state_bytes() {
     if !state_bytes_present() {
         return;
     }
-    let mut ac = AllocCore::new().expect("primordial");
+    let mut ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial");
     let l = layout0();
     // The primordial never decommits; the CURRENT small segment never
     // decommits either. Fill until THREE distinct segments exist and use the
@@ -422,7 +422,7 @@ fn ts1_reject_double_free_byte_unchanged() {
     if !state_bytes_present() {
         return;
     }
-    let mut ac = AllocCore::new().expect("primordial");
+    let mut ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial");
     let blocks = alloc_n(&mut ac, 4);
     // SAFETY: live, single free.
     unsafe { ac.dealloc(blocks[0], layout0()) };
@@ -452,7 +452,7 @@ fn ts1_reject_interior_byte_unchanged() {
     if !state_bytes_present() {
         return;
     }
-    let mut ac = AllocCore::new().expect("primordial");
+    let mut ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial");
     let l = Layout::from_size_align(64, 8).unwrap(); // 4 granules per block
     let mut blocks = Vec::new();
     for _ in 0..4 {
@@ -479,7 +479,7 @@ fn ts1_reject_metadata_offset_byte_unchanged() {
     if !state_bytes_present() {
         return;
     }
-    let mut ac = AllocCore::new().expect("primordial");
+    let mut ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial");
     let blocks = alloc_n(&mut ac, 4);
     let before = dump(&ac, blocks[0]);
     let base = SegmentLayout::segment_base_of(blocks[0] as usize);
@@ -504,7 +504,7 @@ fn ts1_reject_out_of_bump_byte_unchanged() {
     if !state_bytes_present() {
         return;
     }
-    let mut ac = AllocCore::new().expect("primordial");
+    let mut ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial");
     let blocks = alloc_n(&mut ac, 4);
     let before = dump(&ac, blocks[0]);
     let base = SegmentLayout::segment_base_of(blocks[0] as usize);
@@ -524,8 +524,8 @@ fn ts1_reject_foreign_noop() {
     if !state_bytes_present() {
         return;
     }
-    let mut a = AllocCore::new().expect("primordial A");
-    let mut b = AllocCore::new().expect("primordial B");
+    let mut a = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial A");
+    let mut b = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial B");
     let pa = a.alloc(layout0());
     assert!(!pa.is_null());
     let before = dump(&a, pa);
@@ -550,7 +550,7 @@ fn ts1_free_probe_decodes_state_only() {
     if !state_bytes_present() {
         return;
     }
-    let mut ac = AllocCore::new().expect("primordial");
+    let mut ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial");
     let blocks = alloc_n(&mut ac, 4);
     for &p in &blocks {
         assert!(!ac.dbg_is_free_for(p), "LIVE block must not read free");

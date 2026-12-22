@@ -48,7 +48,7 @@ fn fill_small_pool(ac: &mut AllocCore) -> Result<usize, ()> {
 
 #[test]
 fn idle_owner_drains_small_pool_via_large_path_cold_edges() {
-    let mut ac = AllocCore::new().expect("primordial");
+    let mut ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial");
 
     // Small churn to fill the pool. The ONLY permitted skip is allocation OOM;
     // if all allocations succeeded but the pool stayed empty, that is a pool-

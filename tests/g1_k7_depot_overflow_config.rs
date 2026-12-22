@@ -32,7 +32,8 @@ fn cycle(heap: &mut HeapCore) {
 #[test]
 fn a_recycled_heap_keeps_its_budget_and_counts_the_conflict() {
     let _ = bootstrap::ensure();
-    let first = LargeCacheConfig::new().depot_budget_bytes(BUDGET);
+    let first =
+        LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep).depot_budget_bytes(BUDGET);
     let mut lease = HeapRegistry::dbg_claim_lease_with_config(first).expect("claim");
     let slot = lease.slot_index();
     assert_eq!(lease.core().dbg_depot_budget(), (BUDGET, BUDGET));
@@ -45,9 +46,10 @@ fn a_recycled_heap_keeps_its_budget_and_counts_the_conflict() {
     );
     drop(lease);
     let conflicts = config_conflicts_total();
-    let mut other =
-        HeapRegistry::dbg_claim_lease_with_config(LargeCacheConfig::new().depot_budget_bytes(0))
-            .expect("claim");
+    let mut other = HeapRegistry::dbg_claim_lease_with_config(
+        LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep).depot_budget_bytes(0),
+    )
+    .expect("claim");
     assert_eq!(other.slot_index(), slot, "the recycled slot is reused");
     assert_eq!(
         other.core().dbg_depot_budget(),

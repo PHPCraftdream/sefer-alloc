@@ -98,7 +98,7 @@ impl Drop for SerialGuard {
 fn fallback_hits_are_folded_into_process_wide_stats() {
     let _serial = SerialGuard::acquire();
 
-    let alloc = SeferAlloc::new();
+    let alloc = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
     let before = alloc.stats();
 
     // Small, align>16 so the fastbin magazine path is taken (mirrors

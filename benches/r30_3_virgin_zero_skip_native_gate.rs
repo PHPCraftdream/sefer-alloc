@@ -275,7 +275,8 @@ fn rep_virgin(layout: Layout, size: usize, touch: Touch) -> RepResult {
     // UNTIMED setup (point 2): a genuinely fresh `AllocCore` -- real OS
     // primordial reservation, empty free lists, `payload_virgin == true` on
     // its small segment.
-    let mut core = AllocCore::new().expect("primordial reservation");
+    let mut core =
+        AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial reservation");
     let before = AllocCore::dbg_small_zero_pass_count();
 
     let mut ptrs = Vec::with_capacity(VIRGIN_BATCH);
@@ -315,7 +316,8 @@ fn rep_virgin(layout: Layout, size: usize, touch: Touch) -> RepResult {
 /// virgin by `alloc_small_with_virgin`'s dispatch conjunct, so `Node::zero`
 /// MUST run regardless of `virgin-zero-skip`.
 fn rep_recycled(layout: Layout, size: usize, touch: Touch) -> RepResult {
-    let mut core = AllocCore::new().expect("primordial reservation");
+    let mut core =
+        AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial reservation");
     let prime = core.alloc(layout);
     assert!(!prime.is_null(), "recycled prime alloc returned null");
     // SAFETY: `prime` is non-null and valid for `size` bytes (the layout

@@ -45,7 +45,7 @@ fn layout(mib: usize) -> Layout {
 /// that the cache actually absorbs repeat requests (hits > 0 after warmup).
 #[test]
 fn multi_size_cycle_produces_cache_hits() {
-    let mut ac = AllocCore::new().expect("primordial");
+    let mut ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial");
     // Unbounded budget: isolate the slot-count effect from the byte-budget
     // effect (D1 is specifically about slot count).
     ac.dbg_set_large_cache_budget(None);

@@ -16,7 +16,8 @@ static TEST_LOCK: Mutex<()> = Mutex::new(());
 fn own_free_resolves_once_and_parks_every_block() {
     let _guard = TEST_LOCK.lock().unwrap();
     let _ = bootstrap::ensure();
-    let mut lease = HeapRegistry::dbg_claim_lease().expect("claim heap");
+    let mut lease = HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep)
+        .expect("claim heap");
     let heap = lease.core();
     let layout = Layout::from_size_align(16, 8).unwrap();
     const N: usize = 16;
@@ -49,7 +50,8 @@ fn primordial_lower_bound_and_payload_boundary() {
     use sefer_alloc::alloc_core::SegmentLayout;
     let _guard = TEST_LOCK.lock().unwrap();
     let _ = bootstrap::ensure();
-    let mut lease = HeapRegistry::dbg_claim_lease().expect("claim heap");
+    let mut lease = HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep)
+        .expect("claim heap");
     let heap = lease.core();
     let layout = Layout::from_size_align(16, 8).unwrap();
     let anchor = heap.alloc(layout);

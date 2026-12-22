@@ -20,7 +20,7 @@ fn u31_counters() -> [u64; 4] {
 fn sefer_body(n: usize) {
     // Mirrors prf01_support::R19Prf01::growth16: SeferAlloc::new, n blocks of
     // 16 B @ align(8), all live before ANY free, then all freed exactly once.
-    let allocator = sefer_alloc::SeferAlloc::new();
+    let allocator = sefer_alloc::SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
     let layout = Layout::from_size_align(16, 8).unwrap();
     let mut addresses: Vec<usize> = Vec::with_capacity(n);
     for _ in 0..n {

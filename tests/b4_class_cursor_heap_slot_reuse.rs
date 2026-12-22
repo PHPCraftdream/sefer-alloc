@@ -64,7 +64,7 @@ fn current_heap_id() -> u32 {
 
 #[test]
 fn b4_reclaimed_heap_slot_does_not_inherit_class_cursors() {
-    let allocator = SeferAlloc::new();
+    let allocator = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
     let (class_idx, layout) = pick_class();
 
     let (slot_a, cursor_slot) = std::thread::scope(|scope| {

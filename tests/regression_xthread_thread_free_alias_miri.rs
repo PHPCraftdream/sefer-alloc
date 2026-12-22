@@ -82,7 +82,8 @@ fn xthread_thread_free_write_overlaps_owner_alloc_mut() {
     const SMALL_SIZE: usize = 64;
     let small_layout = Layout::from_size_align(SMALL_SIZE, 8).unwrap();
 
-    let mut lease = HeapRegistry::dbg_claim_lease().expect("HeapRegistry::claim returned None");
+    let mut lease = HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep)
+        .expect("HeapRegistry::claim returned None");
 
     // Owner pre-allocates the Large blocks so they are registered, owner-
     // stamped segments before the remote thread starts freeing them.
@@ -105,7 +106,8 @@ fn xthread_thread_free_write_overlaps_owner_alloc_mut() {
     let remote = thread::spawn(move || {
         let _ = bootstrap::ensure();
         let mut remote_lease =
-            HeapRegistry::dbg_claim_lease().expect("remote HeapRegistry::claim failed");
+            HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep)
+                .expect("remote HeapRegistry::claim failed");
         let remote_heap = remote_lease.core();
         while !start_remote.load(Ordering::Acquire) {
             std::hint::spin_loop();

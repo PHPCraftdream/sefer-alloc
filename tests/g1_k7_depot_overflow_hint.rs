@@ -45,8 +45,10 @@ impl Drop for Serial {
 
 fn claim() -> HeapLease {
     let _ = bootstrap::ensure();
-    HeapRegistry::dbg_claim_lease_with_config(LargeCacheConfig::new().depot_budget_bytes(BUDGET))
-        .expect("claim")
+    HeapRegistry::dbg_claim_lease_with_config(
+        LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep).depot_budget_bytes(BUDGET),
+    )
+    .expect("claim")
 }
 
 fn l(size: usize) -> Layout {

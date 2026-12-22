@@ -188,7 +188,8 @@ impl P607 {
         not(feature = "numa-aware")
     ))]
     pub(in super::super) const CONFIG_B1G: sefer_alloc::SeferDenseConfig =
-        sefer_alloc::SeferDenseConfig::new().large_cache(Self::B1G_CACHE_CONFIG);
+        sefer_alloc::SeferDenseConfig::new(sefer_alloc::CachedPayloadDecommit::Keep)
+            .large_cache(Self::B1G_CACHE_CONFIG);
 
     /// `p607_b512m` dense config.
     #[cfg(all(
@@ -198,7 +199,8 @@ impl P607 {
         not(feature = "numa-aware")
     ))]
     pub(in super::super) const CONFIG_B512M: sefer_alloc::SeferDenseConfig =
-        sefer_alloc::SeferDenseConfig::new().large_cache(Self::B512M_CACHE_CONFIG);
+        sefer_alloc::SeferDenseConfig::new(sefer_alloc::CachedPayloadDecommit::Keep)
+            .large_cache(Self::B512M_CACHE_CONFIG);
 
     /// `p607_b256m` dense config.
     #[cfg(all(
@@ -208,7 +210,8 @@ impl P607 {
         not(feature = "numa-aware")
     ))]
     pub(in super::super) const CONFIG_B256M: sefer_alloc::SeferDenseConfig =
-        sefer_alloc::SeferDenseConfig::new().large_cache(Self::B256M_CACHE_CONFIG);
+        sefer_alloc::SeferDenseConfig::new(sefer_alloc::CachedPayloadDecommit::Keep)
+            .large_cache(Self::B256M_CACHE_CONFIG);
 
     /// `p607_h512m` dense config.
     #[cfg(all(
@@ -218,7 +221,8 @@ impl P607 {
         not(feature = "numa-aware")
     ))]
     pub(in super::super) const CONFIG_H512M: sefer_alloc::SeferDenseConfig =
-        sefer_alloc::SeferDenseConfig::new().large_cache(Self::H512M_CACHE_CONFIG);
+        sefer_alloc::SeferDenseConfig::new(sefer_alloc::CachedPayloadDecommit::Keep)
+            .large_cache(Self::H512M_CACHE_CONFIG);
 
     /// `p607_thp_cap` dense config.
     #[cfg(all(
@@ -228,7 +232,8 @@ impl P607 {
         not(feature = "numa-aware")
     ))]
     pub(in super::super) const CONFIG_THP_CAP: sefer_alloc::SeferDenseConfig =
-        sefer_alloc::SeferDenseConfig::new().large_cache(Self::THP_CAP_CACHE_CONFIG);
+        sefer_alloc::SeferDenseConfig::new(sefer_alloc::CachedPayloadDecommit::Keep)
+            .large_cache(Self::THP_CAP_CACHE_CONFIG);
 
     /// `p607_b1g_cap` dense config.
     #[cfg(all(
@@ -238,7 +243,8 @@ impl P607 {
         not(feature = "numa-aware")
     ))]
     pub(in super::super) const CONFIG_B1G_CAP: sefer_alloc::SeferDenseConfig =
-        sefer_alloc::SeferDenseConfig::new().large_cache(Self::B1G_CAP_CACHE_CONFIG);
+        sefer_alloc::SeferDenseConfig::new(sefer_alloc::CachedPayloadDecommit::Keep)
+            .large_cache(Self::B1G_CAP_CACHE_CONFIG);
 
     /// Static allocator for the six P607 arms (dispatch + diagnostics).
     #[cfg(all(

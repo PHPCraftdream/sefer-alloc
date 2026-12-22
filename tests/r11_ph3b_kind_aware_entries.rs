@@ -84,17 +84,16 @@
 //! out of a plain `production internals bench-internals` build rather than
 //! silently vacuous.
 
-use std::alloc::{GlobalAlloc, Layout};
-use std::sync::atomic::{AtomicBool, Ordering};
-
 use sefer_alloc::registry::segment_route::RouteDirectory;
 use sefer_alloc::registry::{bootstrap, HeapCore, HeapLease, HeapRegistry};
-use sefer_alloc::{SeferAlloc, SegmentLayout};
-
+use sefer_alloc::{CachedPayloadDecommit, SeferAlloc, SegmentLayout};
+use std::alloc::{GlobalAlloc, Layout};
+use std::sync::atomic::{AtomicBool, Ordering};
 /// `dbg_kind_at_tag` tags (see `tests/kind_at_strict_decode.rs`).
 const TAG_PRIMORDIAL: u8 = 0;
 const TAG_SMALL: u8 = 1;
 const TAG_LARGE: u8 = 2;
+const KEEP: CachedPayloadDecommit = CachedPayloadDecommit::Keep;
 
 /// A purely-Large size: a dedicated `SEGMENT`-rounded (4 MiB) segment in every
 /// feature combination this file is built under.
@@ -137,7 +136,7 @@ impl Drop for SerialGuard {
 /// `claim`/`recycle` protocol is crate-only now).
 fn claim_normalised() -> HeapLease {
     let _ = bootstrap::ensure();
-    let mut lease = HeapRegistry::dbg_claim_lease().expect("dbg_claim_lease returned None");
+    let mut lease = HeapRegistry::dbg_claim_lease(KEEP).expect("dbg_claim_lease returned None");
     lease.core().dbg_flush_all();
     lease
 }
@@ -726,7 +725,8 @@ fn fallback_served_blocks_freed_by_another_thread_keep_their_kind() {
             // SAFETY: each block was uniquely transferred to this thread and is
             // freed exactly once, with its exact original Layout.
             unsafe {
-                SeferAlloc::new().dealloc(std::ptr::with_exposed_provenance_mut(address), layout)
+                SeferAlloc::new(KEEP)
+                    .dealloc(std::ptr::with_exposed_provenance_mut(address), layout)
             };
         }
     })

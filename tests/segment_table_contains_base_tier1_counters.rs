@@ -58,7 +58,7 @@ static TEST_LOCK: Mutex<()> = Mutex::new(());
 #[test]
 fn repeated_same_segment_frees_are_observed_as_tier1_hits() {
     let _guard = TEST_LOCK.lock().unwrap();
-    let mut ac = AllocCore::new().expect("primordial");
+    let mut ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial");
     AllocCore::dbg_reset_contains_base_tier1_counters();
 
     let layout = Layout::from_size_align(16, 8).unwrap();
@@ -125,7 +125,7 @@ fn repeated_same_segment_frees_are_observed_as_tier1_hits() {
 #[test]
 fn hash_contains_only_bypass_hook_does_not_move_the_new_counters() {
     let _guard = TEST_LOCK.lock().unwrap();
-    let mut ac = AllocCore::new().expect("primordial");
+    let mut ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial");
     let layout = Layout::from_size_align(16, 8).unwrap();
     let p = ac.alloc(layout);
     assert!(!p.is_null());

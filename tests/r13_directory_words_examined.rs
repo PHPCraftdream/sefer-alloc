@@ -39,7 +39,7 @@ fn words_examined_counts_every_inspected_directory_word() {
     // from "directory with an all-zero bitmap" (scenario B). The search
     // OUTCOME is deliberately not asserted here — bootstrap primordial
     // state is not this slice's contract; only the counter attribution is.
-    let mut core = AllocCore::new().expect("core");
+    let mut core = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("core");
     assert!(
         !core.dbg_directory_is_materialised(),
         "fresh core must not start with a materialised directory"

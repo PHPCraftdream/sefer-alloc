@@ -78,7 +78,8 @@ fn l64() -> Layout {
 fn f1_misaligned_interior_frees_are_noops() {
     let _g = SerialGuard::acquire();
     let _ = bootstrap::ensure();
-    let mut lease = HeapRegistry::dbg_claim_lease().expect("claim");
+    let mut lease =
+        HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep).expect("claim");
     let heap = lease.core();
 
     let p = heap.alloc(l16());
@@ -174,7 +175,8 @@ fn f1_misaligned_interior_frees_are_noops() {
 fn f4_wrong_class_free_counter_semantics() {
     let _g = SerialGuard::acquire();
     let _ = bootstrap::ensure();
-    let mut lease = HeapRegistry::dbg_claim_lease().expect("claim");
+    let mut lease =
+        HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep).expect("claim");
     let heap = lease.core();
 
     let p = heap.alloc(l16());
@@ -270,7 +272,8 @@ fn f4_wrong_class_free_counter_semantics() {
 fn f12_misaligned_free_production_inventory() {
     let _g = SerialGuard::acquire();
     let _ = bootstrap::ensure();
-    let mut lease = HeapRegistry::dbg_claim_lease().expect("claim");
+    let mut lease =
+        HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep).expect("claim");
     let heap = lease.core();
 
     for &k in &[1usize, 8, 15] {

@@ -94,20 +94,22 @@ impl P619 {
     ))]
     const BASELINE_CONFIG: sefer_alloc::LargeCacheConfig =
         match option_env!("WJ_SMALL_POOL_ADAPTIVE_OFF") {
-            Some(_) => sefer_alloc::LargeCacheConfig::DEFAULT.pool(
-                sefer_alloc::SmallSegmentPoolConfig::new()
-                    .pool_segments(4)
-                    .pool_byte_cap(4 << 22)
-                    .adaptive_pool_segments(4)
-                    .adaptive_pool_byte_cap(4 << 22),
-            ),
-            None => sefer_alloc::LargeCacheConfig::DEFAULT.pool(
-                sefer_alloc::SmallSegmentPoolConfig::new()
-                    .pool_segments(4)
-                    .pool_byte_cap(4 << 22)
-                    .adaptive_pool_segments(32)
-                    .adaptive_pool_byte_cap(32 << 22),
-            ),
+            Some(_) => sefer_alloc::LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep)
+                .pool(
+                    sefer_alloc::SmallSegmentPoolConfig::new()
+                        .pool_segments(4)
+                        .pool_byte_cap(4 << 22)
+                        .adaptive_pool_segments(4)
+                        .adaptive_pool_byte_cap(4 << 22),
+                ),
+            None => sefer_alloc::LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep)
+                .pool(
+                    sefer_alloc::SmallSegmentPoolConfig::new()
+                        .pool_segments(4)
+                        .pool_byte_cap(4 << 22)
+                        .adaptive_pool_segments(32)
+                        .adaptive_pool_byte_cap(32 << 22),
+                ),
         };
     #[cfg(all(
         feature = "internals",
@@ -116,7 +118,8 @@ impl P619 {
         not(feature = "numa-aware"),
         not(feature = "small-pool-adaptive")
     ))]
-    const BASELINE_CONFIG: sefer_alloc::LargeCacheConfig = sefer_alloc::LargeCacheConfig::new();
+    const BASELINE_CONFIG: sefer_alloc::LargeCacheConfig =
+        sefer_alloc::LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep);
 
     /// `sefer_decommit_on` (design §3.1 arm 3): the baseline chain plus ONLY
     /// `.decommit_cached_payload(true)`.

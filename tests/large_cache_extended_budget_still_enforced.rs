@@ -13,7 +13,7 @@ mod bounded;
 use sefer_alloc::AllocCore;
 
 fn check_budget(span_limit: usize) {
-    let mut ac = AllocCore::new().expect("primordial");
+    let mut ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial");
     // J14: these tests pin the fixed 40-slot extension.
     #[cfg(feature = "large-cache-adaptive")]
     ac.dbg_set_large_cache_adaptive(false);

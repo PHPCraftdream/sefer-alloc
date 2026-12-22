@@ -13,6 +13,7 @@
 //! - [`large_cache_config`] — [`large_cache_config::LargeCacheConfig`], the builder type every
 //!   allocator entry point that takes a configuration consumes
 //!   (feature `alloc-decommit`).
+//! - [`cached_payload_decommit`] — the mandatory explicit choice [`cached_payload_decommit::CachedPayloadDecommit`] (`Keep` / `Release`) for the cached Large payload decommit knob, ungated so every entry point can require it.
 //! - [`large_cache_mode`] — [`LargeCacheMode`](large_cache_mode::LargeCacheMode),
 //!   the Large-cache decommit mode enum (feature `alloc-decommit`).
 //! - [`small_segment_pool_config`] —
@@ -68,6 +69,13 @@
 // `medium_promotion` is deliberately UNGATED: the file holds only the `cfg!`
 // const and the two `macro_rules!` definitions — no imports — and must exist
 // in every configuration.
+// P623 (task #544): mandatory explicit `decommit_cached_payload` choice.
+// Ungated so `AllocCore::new` / `SeferAlloc::new` can require it in every
+// `alloc-core` build (including without `alloc-decommit`). The file lives
+// under `large_cache_config/` to keep this crate's `src` directory at the
+// 7-entry structure limit.
+#[path = "large_cache_config/cached_payload_decommit.rs"]
+pub mod cached_payload_decommit;
 #[cfg(feature = "alloc-decommit")]
 pub mod large_cache_config;
 #[cfg(feature = "alloc-decommit")]

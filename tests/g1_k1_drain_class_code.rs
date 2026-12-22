@@ -51,7 +51,8 @@ fn drained_blocks_keep_their_first_issue_class_code() {
 
 #[test]
 fn magazine_refills_from_the_bin_keep_class_codes() {
-    let mut lease = HeapRegistry::dbg_claim_lease().expect("claim");
+    let mut lease =
+        HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep).expect("claim");
     let heap = lease.core();
     for size in [16usize, 64, 256, 1024] {
         let layout = Layout::from_size_align(size, 16).unwrap();

@@ -15,7 +15,7 @@ use std::thread;
 use sefer_alloc::SeferAlloc;
 
 #[global_allocator]
-static GLOBAL: SeferAlloc = SeferAlloc::new();
+static GLOBAL: SeferAlloc = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
 
 // Under miri the same ladder is bounded so the interpreter finishes.
 #[cfg(not(miri))]

@@ -3,14 +3,19 @@ use sefer_alloc::SeferAlloc;
 use std::alloc::{GlobalAlloc, Layout};
 
 pub fn round(name: &str, rounds: usize, publish: bool) {
-    measure(SeferAlloc::new(), name, rounds, publish);
+    measure(
+        SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep),
+        name,
+        rounds,
+        publish,
+    );
 }
 
 // IAI evaluates this setup before entering its counted benchmark wrapper.
 // A joined foreign producer publishes real GlobalAlloc deallocations; no
 // producer creation, synchronization, or deallocation is in the owner window.
 pub fn publication_setup() -> SeferAlloc {
-    let sefer = SeferAlloc::new();
+    let sefer = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
     let layout = Layout::from_size_align(258_752, 8).unwrap();
     let mut addresses = [0usize; 34];
     for address in &mut addresses {

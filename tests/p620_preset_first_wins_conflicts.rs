@@ -38,7 +38,7 @@ fn thp_tuple_conflict_is_separate_from_per_heap_config_conflicts() {
     let _guard = SERIAL
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner());
-    let preset = LargeCacheConfig::large_dense();
+    let preset = LargeCacheConfig::large_dense(sefer_alloc::CachedPayloadDecommit::Keep);
     let preset_tuple = preset.resolved_thp_tuple();
     let tuple_before = AllocCore::dbg_thp_tuple_conflicts();
     #[cfg(feature = "alloc-global")]
@@ -69,7 +69,8 @@ fn thp_tuple_conflict_is_separate_from_per_heap_config_conflicts() {
 
     // A THP-only differing publication: ignored (first tuple wins whole),
     // exactly one tuple conflict, and the per-heap counter unchanged.
-    let differing = LargeCacheConfig::large_dense().huge_page_block_min_bytes(4 << 20);
+    let differing = LargeCacheConfig::large_dense(sefer_alloc::CachedPayloadDecommit::Keep)
+        .huge_page_block_min_bytes(4 << 20);
     assert_ne!(differing.resolved_thp_tuple(), preset_tuple);
     let core = AllocCore::new_with_config(differing).expect("primordial");
     drop(core);
@@ -107,7 +108,7 @@ fn preset_recycled_slot_first_claim_wins_and_counts_one_config_conflict() {
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner());
     let _ = bootstrap::ensure();
-    let preset = LargeCacheConfig::large_dense();
+    let preset = LargeCacheConfig::large_dense(sefer_alloc::CachedPayloadDecommit::Keep);
     let before = config_conflicts_total();
 
     // First claim materialises the slot with the preset.
@@ -132,11 +133,13 @@ fn preset_recycled_slot_first_claim_wins_and_counts_one_config_conflict() {
 
     // Recycled-slot re-claim with a DIFFERENT budget and pool: absorbed
     // (first claim wins) and counted exactly once.
-    let differing = LargeCacheConfig::large_dense().budget_bytes(1 << 30).pool(
-        SmallSegmentPoolConfig::new()
-            .pool_segments(8)
-            .pool_byte_cap(8 << 22),
-    );
+    let differing = LargeCacheConfig::large_dense(sefer_alloc::CachedPayloadDecommit::Keep)
+        .budget_bytes(1 << 30)
+        .pool(
+            SmallSegmentPoolConfig::new()
+                .pool_segments(8)
+                .pool_byte_cap(8 << 22),
+        );
     let mut other = HeapRegistry::dbg_claim_lease_with_config(differing).expect("re-claim");
     assert_eq!(other.slot_index(), slot, "the recycled slot is reused");
     assert_eq!(
@@ -161,8 +164,10 @@ fn preset_recycled_slot_first_claim_wins_and_counts_one_config_conflict() {
     drop(other);
 
     // Equal-valued re-claim of the recycled slot adds no conflict.
-    let same = HeapRegistry::dbg_claim_lease_with_config(LargeCacheConfig::large_dense())
-        .expect("same-valued re-claim");
+    let same = HeapRegistry::dbg_claim_lease_with_config(LargeCacheConfig::large_dense(
+        sefer_alloc::CachedPayloadDecommit::Keep,
+    ))
+    .expect("same-valued re-claim");
     assert_eq!(same.slot_index(), slot);
     assert_eq!(
         config_conflicts_total(),
@@ -172,14 +177,15 @@ fn preset_recycled_slot_first_claim_wins_and_counts_one_config_conflict() {
     drop(same);
 
     // Explicit setters chained after the preset win at resolution time.
-    let explicit = LargeCacheConfig::large_dense().budget_bytes(3 << 30);
+    let explicit = LargeCacheConfig::large_dense(sefer_alloc::CachedPayloadDecommit::Keep)
+        .budget_bytes(3 << 30);
     assert_eq!(explicit.budget_bytes, Some(3 << 30));
     assert_eq!(explicit.resolved_budget_bytes(), Some(3 << 30));
     assert_eq!(explicit.headroom_bytes, preset.headroom_bytes);
     assert_eq!(explicit.huge_page_mode, preset.huge_page_mode);
     assert_eq!(explicit.pool.pool_segments, preset.pool.pool_segments);
-    let pool_override =
-        LargeCacheConfig::large_dense().pool(SmallSegmentPoolConfig::new().pool_segments(0));
+    let pool_override = LargeCacheConfig::large_dense(sefer_alloc::CachedPayloadDecommit::Keep)
+        .pool(SmallSegmentPoolConfig::new().pool_segments(0));
     assert_eq!(pool_override.pool.pool_segments, Some(0));
     assert_eq!(pool_override.budget_bytes, preset.budget_bytes);
 }

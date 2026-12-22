@@ -97,7 +97,8 @@ impl P601 {
         not(feature = "numa-aware")
     ))]
     pub(super) const CONFIG_THP2_CACHE2G: sefer_alloc::SeferDenseConfig =
-        sefer_alloc::SeferDenseConfig::new().large_cache(Self::THP2_CACHE2G_CACHE_CONFIG);
+        sefer_alloc::SeferDenseConfig::new(sefer_alloc::CachedPayloadDecommit::Keep)
+            .large_cache(Self::THP2_CACHE2G_CACHE_CONFIG);
 
     /// P601: the [`Self::CONFIG_THP2_CACHE2G`] profile plus ONLY
     /// `prefer_used_large_prefix(true)`.

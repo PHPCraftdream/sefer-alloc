@@ -224,8 +224,7 @@
 use std::alloc::Layout;
 use std::time::{Duration, Instant};
 
-use sefer_alloc::{AllocCore, SegmentLayout};
-
+use sefer_alloc::{AllocCore, CachedPayloadDecommit, SegmentLayout};
 /// Segment counts to sweep — the entire point of this harness. `1` and `3`
 /// sit inside the region the existing `multiseg_cold_256k` IAI judge already
 /// covers (the kill-gate check); `16`/`64` cross into "measurably rising";
@@ -241,10 +240,8 @@ use sefer_alloc::{AllocCore, SegmentLayout};
 /// is functionally indistinguishable from `1024` for the purpose of showing
 /// the O(S) divergence at the ceiling.
 const S_VALUES: &[u32] = &[1, 3, 16, 64, 256, 1023];
-
 /// Hole percentages to sweep (task brief: 0/25/50/75).
 const HOLES_VALUES: &[u32] = &[0, 25, 50, 75];
-
 /// Repeated (re-constructed) trials per `(S, holes, class)` cell, AT THE
 /// CHEAPEST cell (large block size, small S) — the ceiling
 /// [`adaptive_repeats`] scales down from. Each trial yields exactly ONE
@@ -340,7 +337,8 @@ struct SegmentCapacity {
 }
 
 fn measure_segment_capacity(class_idx: usize) -> SegmentCapacity {
-    let mut core = AllocCore::new().expect("AllocCore::new (capacity probe)");
+    let mut core =
+        AllocCore::new(CachedPayloadDecommit::Keep).expect("AllocCore::new (capacity probe)");
     let layout = layout_for_class(class_idx);
     let mut counts = [0usize; 2];
     let mut bases: Vec<usize> = Vec::new();
@@ -431,7 +429,8 @@ struct Constructed {
 /// passed in) before moving on, so every constructed bucket accurately
 /// reflects "this segment is completely full" with no hidden slack.
 fn construct_s_segments(class_idx: usize, s: u32, capacity: &SegmentCapacity) -> Constructed {
-    let mut core = AllocCore::new().expect("AllocCore::new (OS reservation)");
+    let mut core =
+        AllocCore::new(CachedPayloadDecommit::Keep).expect("AllocCore::new (OS reservation)");
     let layout = layout_for_class(class_idx);
 
     let mut buckets: Vec<Vec<*mut u8>> = Vec::new();
@@ -747,7 +746,8 @@ fn representative_classes() -> Vec<usize> {
     // `AllocCore::classify`, mirroring the real alloc-time dispatch); a
     // throwaway instance is enough for this one-off "which class covers
     // 4096 B" lookup — no segment is carved by the lookup itself.
-    let probe = AllocCore::new().expect("AllocCore::new (probe instance)");
+    let probe =
+        AllocCore::new(CachedPayloadDecommit::Keep).expect("AllocCore::new (probe instance)");
     let mid = probe
         .dbg_layout_class_for(Layout::from_size_align(4096, 8).unwrap())
         .unwrap_or(n / 2);
@@ -942,7 +942,7 @@ fn run_full_matrix() {
 #[cfg(all(feature = "alloc-global", feature = "alloc-xthread"))]
 mod remote_density {
     use super::{base_of, Duration, Instant};
-    use sefer_alloc::registry::HeapRegistry;
+    use sefer_alloc::{registry::HeapRegistry, CachedPayloadDecommit};
     use std::alloc::Layout;
     use std::sync::{Arc, Barrier};
     use std::thread;
@@ -1208,7 +1208,7 @@ mod remote_density {
                     // "leaked pointer" semantics (a recycled-then-reclaimed
                     // core would carry the prior trial's carve state; see the
                     // doc comment above).
-                    let mut lease = HeapRegistry::dbg_claim_lease()
+                    let mut lease = HeapRegistry::dbg_claim_lease(CachedPayloadDecommit::Keep)
                         .expect("dbg_claim_lease: no free heap slot for trial");
                     let (layout, mut buckets) = construct_s_segments_via_heap(lease.core(), s);
                     // Ph4c: the raw core address is taken from the parked

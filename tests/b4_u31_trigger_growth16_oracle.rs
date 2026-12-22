@@ -47,7 +47,7 @@ fn serialize() -> std::sync::MutexGuard<'static, ()> {
 }
 
 fn growth16_body(n: usize) {
-    let allocator = SeferAlloc::new();
+    let allocator = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
     let layout = Layout::from_size_align(16, 8).unwrap();
     let mut addresses: Vec<usize> = Vec::with_capacity(n);
     for _ in 0..n {

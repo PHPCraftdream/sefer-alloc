@@ -28,7 +28,7 @@ use sefer_alloc::{LargeCacheConfig, SeferAlloc};
     feature = "bench-internals",
     not(feature = "numa-aware")
 ))]
-const CONFIG: LargeCacheConfig = LargeCacheConfig::new();
+const CONFIG: LargeCacheConfig = LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep);
 
 #[cfg(all(
     feature = "alloc-global",

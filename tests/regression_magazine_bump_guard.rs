@@ -78,7 +78,8 @@ const SEGMENT: usize = SegmentLayout::SEGMENT;
 fn bogus_uncarved_free_is_noop() {
     let _g = SerialGuard::acquire();
     let _ = bootstrap::ensure();
-    let mut lease = HeapRegistry::dbg_claim_lease().expect("claim");
+    let mut lease =
+        HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep).expect("claim");
     let heap = lease.core();
 
     // 16B class: block_size == 16 divides SEGMENT/2 (a large power of two), so

@@ -176,7 +176,8 @@ impl P606 {
         not(feature = "numa-aware")
     ))]
     pub(in super::super) const CONFIG_U2: sefer_alloc::SeferDenseConfig =
-        sefer_alloc::SeferDenseConfig::new().large_cache(Self::U2_CACHE_CONFIG);
+        sefer_alloc::SeferDenseConfig::new(sefer_alloc::CachedPayloadDecommit::Keep)
+            .large_cache(Self::U2_CACHE_CONFIG);
 
     /// `p606_u1m` dense config.
     #[cfg(all(
@@ -186,7 +187,8 @@ impl P606 {
         not(feature = "numa-aware")
     ))]
     pub(in super::super) const CONFIG_U1M: sefer_alloc::SeferDenseConfig =
-        sefer_alloc::SeferDenseConfig::new().large_cache(Self::U1M_CACHE_CONFIG);
+        sefer_alloc::SeferDenseConfig::new(sefer_alloc::CachedPayloadDecommit::Keep)
+            .large_cache(Self::U1M_CACHE_CONFIG);
 
     /// `p606_u256k` dense config.
     #[cfg(all(
@@ -196,7 +198,8 @@ impl P606 {
         not(feature = "numa-aware")
     ))]
     pub(in super::super) const CONFIG_U256K: sefer_alloc::SeferDenseConfig =
-        sefer_alloc::SeferDenseConfig::new().large_cache(Self::U256K_CACHE_CONFIG);
+        sefer_alloc::SeferDenseConfig::new(sefer_alloc::CachedPayloadDecommit::Keep)
+            .large_cache(Self::U256K_CACHE_CONFIG);
 
     /// `p606_p256k` dense config.
     #[cfg(all(
@@ -206,7 +209,8 @@ impl P606 {
         not(feature = "numa-aware")
     ))]
     pub(in super::super) const CONFIG_P256K: sefer_alloc::SeferDenseConfig =
-        sefer_alloc::SeferDenseConfig::new().large_cache(Self::P256K_CACHE_CONFIG);
+        sefer_alloc::SeferDenseConfig::new(sefer_alloc::CachedPayloadDecommit::Keep)
+            .large_cache(Self::P256K_CACHE_CONFIG);
 
     /// Static allocator for the four P606 arms (dispatch + diagnostics).
     #[cfg(all(

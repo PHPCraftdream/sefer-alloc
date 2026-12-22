@@ -35,7 +35,7 @@ use std::thread;
 use sefer_alloc::SeferAlloc;
 
 #[global_allocator]
-static GLOBAL: SeferAlloc = SeferAlloc::new();
+static GLOBAL: SeferAlloc = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
 
 // Full run: four threads, thirty thousand steps, three seeds. Under miri the same
 // sequence is bounded (one seed, a few hundred steps, no medium sizes) so the

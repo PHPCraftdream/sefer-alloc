@@ -61,8 +61,10 @@ impl Drop for SerialGuard {
 /// Two configs that differ in a resolved field (budget_bytes: 64 MiB vs
 /// 128 MiB). `live_config_matches` compares resolved values, so these are a
 /// genuine mismatch — not a stylistic builder variation.
-const CONFIG_A: LargeCacheConfig = LargeCacheConfig::new().budget_bytes(64 * 1024 * 1024);
-const CONFIG_B: LargeCacheConfig = LargeCacheConfig::new().budget_bytes(128 * 1024 * 1024);
+const CONFIG_A: LargeCacheConfig =
+    LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep).budget_bytes(64 * 1024 * 1024);
+const CONFIG_B: LargeCacheConfig =
+    LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep).budget_bytes(128 * 1024 * 1024);
 
 /// Claim a slot, recycle it, then re-claim with a *different* config. The
 /// re-claim reuses the same slot (LIFO `free_slots`), finds it already
@@ -80,7 +82,9 @@ fn config_conflict_detected_on_recycled_slot() {
     // 2. Recycle it back to the free pool (drop of the lease: LIVE -> FREE).
     drop(lease1);
 
-    let before = SeferAlloc::new().stats().config_conflicts;
+    let before = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep)
+        .stats()
+        .config_conflicts;
 
     // 3. Re-claim — LIFO free_slots means we reuse the same slot. The slot
     //    is already initialised with CONFIG_A; CONFIG_B differs → conflict.
@@ -97,7 +101,9 @@ fn config_conflict_detected_on_recycled_slot() {
         drop(lease2);
     }
 
-    let after = SeferAlloc::new().stats().config_conflicts;
+    let after = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep)
+        .stats()
+        .config_conflicts;
     assert!(
         after > before,
         "config conflict was not counted: before={before}, after={after} \
@@ -141,7 +147,9 @@ fn matching_config_does_not_trigger_conflict_signal() {
     // Drop of the lease recycles the slot (LIVE -> FREE).
     drop(lease1);
 
-    let before = SeferAlloc::new().stats().config_conflicts;
+    let before = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep)
+        .stats()
+        .config_conflicts;
 
     // Re-claim with the SAME config. This must NOT panic and must NOT
     // increment the counter. catch_unwind turns any panic into a clear
@@ -153,7 +161,9 @@ fn matching_config_does_not_trigger_conflict_signal() {
     };
     assert!(lease2.is_some(), "claim returned None");
 
-    let after = SeferAlloc::new().stats().config_conflicts;
+    let after = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep)
+        .stats()
+        .config_conflicts;
     assert_eq!(
         before, after,
         "false positive: config conflict counted when configs match"

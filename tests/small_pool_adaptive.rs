@@ -12,7 +12,7 @@ const SEGMENT: usize = 4 * 1024 * 1024;
 static SERIAL: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 fn create(cap: usize) -> AllocCore {
-    let config = LargeCacheConfig::new().pool(
+    let config = LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep).pool(
         SmallSegmentPoolConfig::new()
             .pool_segments(cap)
             .pool_byte_cap(cap.saturating_mul(SEGMENT))
@@ -102,7 +102,7 @@ fn observed_live_peak_expands_retention_and_regrow_reuses_without_os_reserve() {
 fn controlled_idle_decay_returns_target_to_floor_on_empty_pool() {
     let _lock = SERIAL.lock().unwrap();
     let mut core = AllocCore::new_with_config(
-        LargeCacheConfig::new().pool(
+        LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep).pool(
             SmallSegmentPoolConfig::new()
                 .pool_segments(4)
                 .pool_byte_cap(4 * SEGMENT)
@@ -157,7 +157,7 @@ fn controlled_idle_decay_returns_target_to_floor_on_empty_pool() {
 fn zero_adaptive_ceiling_remains_zero_after_empty_pool_decay() {
     let _lock = SERIAL.lock().unwrap();
     let mut core = AllocCore::new_with_config(
-        LargeCacheConfig::new().pool(
+        LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep).pool(
             SmallSegmentPoolConfig::new()
                 .pool_segments(0)
                 .pool_byte_cap(0)
@@ -182,7 +182,7 @@ fn zero_adaptive_ceiling_remains_zero_after_empty_pool_decay() {
 fn pooled_payload_decommit_is_distinct_from_reservation_release() {
     let _lock = SERIAL.lock().unwrap();
     let mut core = AllocCore::new_with_config(
-        LargeCacheConfig::new().pool(
+        LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep).pool(
             SmallSegmentPoolConfig::new()
                 .pool_segments(32)
                 .pool_byte_cap(32 * SEGMENT)
@@ -258,7 +258,7 @@ fn zero_cap_release_bound_is_not_payload_decommit_count() {
     let _lock = SERIAL.lock().unwrap();
     let layout = Layout::from_size_align(256, 8).unwrap();
     let mut zero = AllocCore::new_with_config(
-        LargeCacheConfig::new().pool(
+        LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep).pool(
             SmallSegmentPoolConfig::new()
                 .pool_segments(0)
                 .pool_byte_cap(0)
@@ -302,7 +302,7 @@ fn zero_cap_release_bound_is_not_payload_decommit_count() {
     let fixed_pool = fixed_pool
         .adaptive_pool_segments(2)
         .adaptive_pool_byte_cap(2 * SEGMENT);
-    let fixed = LargeCacheConfig::new().pool(fixed_pool);
+    let fixed = LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep).pool(fixed_pool);
     let mut fixed = AllocCore::new_with_config(fixed).expect("fixed control");
     let (ptrs, segments) = spread(&mut fixed, layout, 160_000);
     assert!(segments >= 10);
@@ -326,7 +326,7 @@ fn zero_cap_release_bound_is_not_payload_decommit_count() {
     );
 
     let mut capped = AllocCore::new_with_config(
-        LargeCacheConfig::new().pool(
+        LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep).pool(
             SmallSegmentPoolConfig::new()
                 .pool_segments(4)
                 .pool_byte_cap(4 * SEGMENT)

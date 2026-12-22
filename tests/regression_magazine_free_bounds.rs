@@ -8,7 +8,8 @@ use sefer_alloc::registry::{bootstrap, HeapRegistry};
 #[test]
 fn magazine_free_rejects_metadata_and_uncarved_offsets() {
     let _ = bootstrap::ensure();
-    let mut lease = HeapRegistry::dbg_claim_lease().expect("claim heap");
+    let mut lease = HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep)
+        .expect("claim heap");
     let heap = lease.core();
     let layout = Layout::from_size_align(16, 8).unwrap();
     let anchor = heap.alloc(layout);
@@ -62,7 +63,8 @@ fn magazine_free_rejects_metadata_and_uncarved_offsets() {
 #[test]
 fn small_magazine_free_rejects_metadata_and_uncarved_offsets() {
     let _ = bootstrap::ensure();
-    let mut lease = HeapRegistry::dbg_claim_lease().expect("claim heap");
+    let mut lease = HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep)
+        .expect("claim heap");
     let heap = lease.core();
     let layout = Layout::from_size_align(SegmentLayout::SMALL_MAX, 8).unwrap();
     let class = SegmentLayout::class_for(layout.size(), layout.align()).expect("small class");

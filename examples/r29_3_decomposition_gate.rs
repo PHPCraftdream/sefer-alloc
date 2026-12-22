@@ -77,9 +77,10 @@ fn main() {
     let pool = pool
         .adaptive_pool_segments(4)
         .adaptive_pool_byte_cap(16 * 1024 * 1024);
-    let mut lease =
-        HeapRegistry::dbg_claim_lease_with_config(sefer_alloc::LargeCacheConfig::new().pool(pool))
-            .expect("HeapRegistry::claim returned null");
+    let mut lease = HeapRegistry::dbg_claim_lease_with_config(
+        sefer_alloc::LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep).pool(pool),
+    )
+    .expect("HeapRegistry::claim returned null");
     let heap: &mut HeapCore = lease.core();
 
     let pool_cap = heap.dbg_pool_cap();

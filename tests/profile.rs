@@ -33,7 +33,8 @@ const MIB: usize = 1024 * 1024;
 /// `SeferAlloc::new()` / `LargeCacheConfig::DEFAULT`.
 #[test]
 fn default_profile_matches_seferalloc_new_defaults() {
-    let cfg = LargeCacheConfig::for_profile(Profile::new());
+    let cfg =
+        LargeCacheConfig::for_profile(Profile::new(), sefer_alloc::CachedPayloadDecommit::Keep);
     let ac = AllocCore::new_with_config(cfg).expect("primordial");
 
     assert_eq!(
@@ -53,7 +54,7 @@ fn default_profile_matches_seferalloc_new_defaults() {
     );
 
     // Byte-identical to LargeCacheConfig::DEFAULT's own resolution.
-    let default_cfg = LargeCacheConfig::DEFAULT;
+    let default_cfg = LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep);
     let default_ac = AllocCore::new_with_config(default_cfg).expect("primordial");
     assert_eq!(ac.dbg_pool_cap(), default_ac.dbg_pool_cap());
     assert_eq!(ac.dbg_decay_config(), default_ac.dbg_decay_config());
@@ -63,8 +64,10 @@ fn default_profile_matches_seferalloc_new_defaults() {
 /// / `Profile::new()`.
 #[test]
 fn profile_default_trait_matches_the_const() {
-    let cfg_trait = LargeCacheConfig::for_profile(Profile::default());
-    let cfg_const = LargeCacheConfig::for_profile(Profile::DEFAULT);
+    let cfg_trait =
+        LargeCacheConfig::for_profile(Profile::default(), sefer_alloc::CachedPayloadDecommit::Keep);
+    let cfg_const =
+        LargeCacheConfig::for_profile(Profile::DEFAULT, sefer_alloc::CachedPayloadDecommit::Keep);
     let ac_trait = AllocCore::new_with_config(cfg_trait).expect("primordial");
     let ac_const = AllocCore::new_with_config(cfg_const).expect("primordial");
     assert_eq!(ac_trait.dbg_pool_cap(), ac_const.dbg_pool_cap());
@@ -77,8 +80,10 @@ fn profile_default_trait_matches_the_const() {
 /// ONLY the large-cache axis must not perturb the small-pool axis.
 #[test]
 fn low_headroom_alone_does_not_perturb_small_pool_axis() {
-    let cfg =
-        LargeCacheConfig::for_profile(Profile::new().large_cache(LargeCachePolicy::LowHeadroom));
+    let cfg = LargeCacheConfig::for_profile(
+        Profile::new().large_cache(LargeCachePolicy::LowHeadroom),
+        sefer_alloc::CachedPayloadDecommit::Keep,
+    );
     let ac = AllocCore::new_with_config(cfg).expect("primordial");
 
     assert_eq!(
@@ -106,7 +111,10 @@ fn low_headroom_alone_does_not_perturb_small_pool_axis() {
 /// choice is opt-in and separate).
 #[test]
 fn throughput_small_pool_alone_does_not_perturb_large_cache_axis() {
-    let cfg = LargeCacheConfig::for_profile(Profile::new().small_pool(SmallPoolPolicy::Throughput));
+    let cfg = LargeCacheConfig::for_profile(
+        Profile::new().small_pool(SmallPoolPolicy::Throughput),
+        sefer_alloc::CachedPayloadDecommit::Keep,
+    );
     let ac = AllocCore::new_with_config(cfg).expect("primordial");
 
     assert_eq!(
@@ -137,6 +145,7 @@ fn both_axes_together_compose_as_expected() {
         Profile::new()
             .small_pool(SmallPoolPolicy::Throughput)
             .large_cache(LargeCachePolicy::Trimmed64MiB),
+        sefer_alloc::CachedPayloadDecommit::Keep,
     );
     let ac = AllocCore::new_with_config(cfg).expect("primordial");
 
@@ -161,7 +170,8 @@ fn all_axis_combinations_resolve_independently() {
             let profile = Profile::new()
                 .small_pool(small_pool)
                 .large_cache(large_cache);
-            let cfg = LargeCacheConfig::for_profile(profile);
+            let cfg =
+                LargeCacheConfig::for_profile(profile, sefer_alloc::CachedPayloadDecommit::Keep);
             let ac = AllocCore::new_with_config(cfg).expect("primordial");
 
             let expected_pool_cap = match small_pool {
@@ -208,9 +218,11 @@ fn all_axis_combinations_resolve_independently() {
 #[test]
 #[cfg(not(feature = "large-cache-extended"))]
 fn diverse_turnover_without_the_feature_matches_default() {
-    let default_cfg = LargeCacheConfig::for_profile(Profile::new());
+    let default_cfg =
+        LargeCacheConfig::for_profile(Profile::new(), sefer_alloc::CachedPayloadDecommit::Keep);
     let diverse_cfg = LargeCacheConfig::for_profile(
         Profile::new().large_cache(LargeCachePolicy::DiverseTurnover),
+        sefer_alloc::CachedPayloadDecommit::Keep,
     );
 
     let default_ac = AllocCore::new_with_config(default_cfg).expect("primordial");
@@ -234,7 +246,10 @@ fn diverse_turnover_without_the_feature_matches_default() {
 #[test]
 fn no_small_pool_policy_reintroduces_the_r27_1_noop_trap() {
     for policy in [SmallPoolPolicy::Default, SmallPoolPolicy::Throughput] {
-        let cfg = LargeCacheConfig::for_profile(Profile::new().small_pool(policy));
+        let cfg = LargeCacheConfig::for_profile(
+            Profile::new().small_pool(policy),
+            sefer_alloc::CachedPayloadDecommit::Keep,
+        );
         let ac = AllocCore::new_with_config(cfg).expect("primordial");
         let resolved_cap = ac.dbg_pool_cap();
 

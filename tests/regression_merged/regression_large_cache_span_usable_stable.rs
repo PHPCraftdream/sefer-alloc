@@ -68,7 +68,7 @@ fn layout(bytes: usize) -> Layout {
 
 #[test]
 fn cache_hit_reuse_preserves_physical_span_usable() {
-    let mut ac = AllocCore::new().expect("primordial");
+    let mut ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial");
     // Unbounded budget: isolate the span-usable-stability effect from the
     // byte-budget eviction effect.
     ac.dbg_set_large_cache_budget(None);

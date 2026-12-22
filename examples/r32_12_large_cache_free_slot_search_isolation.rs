@@ -33,7 +33,8 @@ const DECOY_COUNT: usize = BASE_SLOTS - 1; // 7 permanent decoys, 1 free slot (w
 const ROUNDS: usize = 200_000;
 
 fn main() {
-    let mut core = AllocCore::new().expect("primordial bootstrap");
+    let mut core =
+        AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial bootstrap");
 
     let cycle_size = populate_decoys(&mut core, DECOY_COUNT);
 

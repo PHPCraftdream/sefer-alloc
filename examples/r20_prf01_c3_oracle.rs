@@ -55,7 +55,7 @@ fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
             return Err("incompatible oracle cfg".into());
         }
         let conflicts_before = config_conflicts_total();
-        let allocator = SeferAlloc::new();
+        let allocator = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
         // Resolve/bind the owner heap without adding an allocation to any workload.
         // SAFETY: the `Own` result is this thread's live heap; no reference is held here.
         let _owner = match current_for_alloc() {
@@ -172,7 +172,7 @@ fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
                 geometry=json!({"segmentCount":incarnations.len(),"unique_pending_words":null,"method":"pinned live RouteDirectory incarnation set before joined frees"});
                 // SAFETY: each address is a distinct live 32-byte allocation, deallocated once before the producer thread joins.
                 // SAFETY: each address is a distinct live 32-byte allocation from allocator, deallocated once before joining.
-                std::thread::spawn(move || { let producer=SeferAlloc::new(); for address in addresses { unsafe { producer.dealloc(core::ptr::with_exposed_provenance_mut(address),layout) }; } }).join().map_err(|_|"trim producer panicked")?;
+                std::thread::spawn(move || { let producer=SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep); for address in addresses { unsafe { producer.dealloc(core::ptr::with_exposed_provenance_mut(address),layout) }; } }).join().map_err(|_|"trim producer panicked")?;
                 let before_trim = allocator.dbg_sidecar_ingress_stats();
                 let strict_before = allocator.dbg_prf01_strict_words_visited();
                 quiescent = c3_snapshot(supported);

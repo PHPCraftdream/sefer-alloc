@@ -35,28 +35,31 @@ pub const REQUESTED_DEFAULT: ThpTuple = ThpTuple::DEFAULT;
 
 /// `sefer-usable-prefix`: Always, min 1 MiB, budget 0, CAUTIOUS,
 /// `UsablePrefix`, Both.
-pub const CONFIG_USABLE_PREFIX: LargeCacheConfig = LargeCacheConfig::new()
-    .huge_page_mode(LargeThpMode::Always)
-    .huge_page_block_min_bytes(1 << 20)
-    .huge_page_extent(ThpExtent::UsablePrefix)
-    .huge_page_origins(ThpOrigins::Both);
+pub const CONFIG_USABLE_PREFIX: LargeCacheConfig =
+    LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep)
+        .huge_page_mode(LargeThpMode::Always)
+        .huge_page_block_min_bytes(1 << 20)
+        .huge_page_extent(ThpExtent::UsablePrefix)
+        .huge_page_origins(ThpOrigins::Both);
 
 /// `sefer-realloc-move`: Always, min 1 MiB, budget 0, CAUTIOUS, default
 /// `PayloadPrefix`, `ReallocMoveOnly`.
-pub const CONFIG_REALLOC_MOVE: LargeCacheConfig = LargeCacheConfig::new()
-    .huge_page_mode(LargeThpMode::Always)
-    .huge_page_block_min_bytes(1 << 20)
-    .huge_page_extent(ThpExtent::PayloadPrefix)
-    .huge_page_origins(ThpOrigins::ReallocMoveOnly);
+pub const CONFIG_REALLOC_MOVE: LargeCacheConfig =
+    LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep)
+        .huge_page_mode(LargeThpMode::Always)
+        .huge_page_block_min_bytes(1 << 20)
+        .huge_page_extent(ThpExtent::PayloadPrefix)
+        .huge_page_origins(ThpOrigins::ReallocMoveOnly);
 
 /// `sefer-alloc-only`: Always, min 1 MiB, budget 0, CAUTIOUS,
 /// `UsablePrefix`, AllocOnly — `UsablePrefix` so 1 MiB fresh allocations
 /// have measurable activation, `AllocOnly` for origin isolation.
-pub const CONFIG_ALLOC_ONLY: LargeCacheConfig = LargeCacheConfig::new()
-    .huge_page_mode(LargeThpMode::Always)
-    .huge_page_block_min_bytes(1 << 20)
-    .huge_page_extent(ThpExtent::UsablePrefix)
-    .huge_page_origins(ThpOrigins::AllocOnly);
+pub const CONFIG_ALLOC_ONLY: LargeCacheConfig =
+    LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep)
+        .huge_page_mode(LargeThpMode::Always)
+        .huge_page_block_min_bytes(1 << 20)
+        .huge_page_extent(ThpExtent::UsablePrefix)
+        .huge_page_origins(ThpOrigins::AllocOnly);
 
 /// Requested tuples for the three explicitly configured arms.
 pub const REQUESTED_USABLE_PREFIX: ThpTuple = ThpTuple {

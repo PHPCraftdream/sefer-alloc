@@ -132,7 +132,7 @@ fn slot_generation(idx: usize) -> u64 {
 /// `tests/registry_*` file's documented isolation model).
 fn drain_free_slots_by_claiming() {
     loop {
-        let lease = HeapRegistry::dbg_claim_lease()
+        let lease = HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep)
             .expect("registry must not be exhausted in a fresh test process");
         let idx = lease.slot_index();
         let fresh = slot_generation(idx as usize) == 1;
@@ -209,8 +209,8 @@ fn simulated_oom_does_not_leak_the_slot() {
     // LIFO stack -- if the OOM branch failed to push it back, this claim
     // would mint a BRAND NEW index via `bump_count` instead (the freed slot
     // would sit LIVE-but-unreachable forever).
-    let lease =
-        HeapRegistry::dbg_claim_lease().expect("claim after simulated OOM must not return None");
+    let lease = HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep)
+        .expect("claim after simulated OOM must not return None");
     let reclaimed_idx = lease.slot_index();
     // Drop of the lease recycles the slot (LIVE -> FREE, Release) before the
     // assertion, so a failure unwinds without a live lease.
@@ -245,8 +245,8 @@ fn reclaim_after_simulated_oom_still_materialises() {
         "sanity: the simulated-OOM prelude bumped generation to 1 already"
     );
 
-    let mut lease =
-        HeapRegistry::dbg_claim_lease().expect("reclaim after simulated OOM must not return None");
+    let mut lease = HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep)
+        .expect("reclaim after simulated OOM must not return None");
     let reclaimed_idx = lease.slot_index();
     assert_eq!(
         reclaimed_idx, freed_idx,

@@ -84,11 +84,13 @@ fn fresh_matching(requested: usize) -> Event {
 }
 
 fn publish_knob() {
-    let first_cfg = sefer_alloc::LargeCacheConfig::new().huge_page_realloc_min_bytes(REALLOC_MIN);
+    let first_cfg = sefer_alloc::LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep)
+        .huge_page_realloc_min_bytes(REALLOC_MIN);
     drop(sefer_alloc::AllocCore::new_with_config(first_cfg).expect("bootstrap"));
 }
 
-static A: sefer_alloc::SeferAlloc = sefer_alloc::SeferAlloc::new();
+static A: sefer_alloc::SeferAlloc =
+    sefer_alloc::SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
 
 fn move_knob() {
     use sefer_alloc::alloc_core::policy::large_thp_runtime::ThpRuntime;

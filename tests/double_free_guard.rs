@@ -21,7 +21,7 @@ use sefer_alloc::alloc_core::AllocCore;
 #[cfg(feature = "misuse-checks")]
 #[test]
 fn double_free_does_not_double_issue() {
-    let mut ac = AllocCore::new().expect("primordial");
+    let mut ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial");
     let layout = Layout::from_size_align(16, 16).unwrap();
 
     let p = ac.alloc(layout);
@@ -68,7 +68,7 @@ fn double_free_does_not_double_issue() {
 /// recycled address as a permanent double-free and silently leak it.
 #[test]
 fn realloc_same_address_is_refreeable() {
-    let mut ac = AllocCore::new().expect("primordial");
+    let mut ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial");
     let layout = Layout::from_size_align(16, 16).unwrap();
 
     let p1 = ac.alloc(layout);
@@ -104,7 +104,7 @@ fn realloc_same_address_is_refreeable() {
 #[cfg(feature = "misuse-checks")]
 #[test]
 fn many_double_frees_keep_free_list_consistent() {
-    let mut ac = AllocCore::new().expect("primordial");
+    let mut ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial");
     let layout = Layout::from_size_align(32, 16).unwrap();
 
     const N: usize = 500;
@@ -146,7 +146,7 @@ fn many_double_frees_keep_free_list_consistent() {
 #[cfg(feature = "misuse-checks")]
 #[test]
 fn wrong_class_free_of_free_block_is_a_noop() {
-    let mut ac = AllocCore::new().expect("primordial");
+    let mut ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial");
     let l64 = Layout::from_size_align(64, 16).unwrap();
     let l16 = Layout::from_size_align(16, 16).unwrap();
 
@@ -209,7 +209,7 @@ fn wrong_class_free_of_free_block_is_a_noop() {
 fn both_wrong_class_free_orders_are_noops() {
     // ── order (a): alloc(32) → free(32) → free(16) ────────────────────────
     {
-        let mut ac = AllocCore::new().expect("primordial");
+        let mut ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial");
         let l16 = Layout::from_size_align(16, 16).unwrap();
         let l32 = Layout::from_size_align(32, 16).unwrap();
 
@@ -259,7 +259,7 @@ fn both_wrong_class_free_orders_are_noops() {
 
     // ── order (b): alloc(16) → free(16) → free(32) ────────────────────────
     {
-        let mut ac = AllocCore::new().expect("primordial");
+        let mut ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial");
         let l16 = Layout::from_size_align(16, 16).unwrap();
         let l32 = Layout::from_size_align(32, 16).unwrap();
 

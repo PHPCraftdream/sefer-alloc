@@ -169,7 +169,7 @@ fn unknown_bucket_bit_is_cleared_after_node_gets_dedicated_bucket() {
 
     mock::set_current_node(nodes[0]);
     let _ = mock::drain();
-    let mut core = AllocCore::new().expect("bootstrap");
+    let mut core = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("bootstrap");
 
     let threshold = AllocCore::dbg_directory_materialize_threshold() as usize;
     let probe = alloc_n(&mut core, probe_class, 16);

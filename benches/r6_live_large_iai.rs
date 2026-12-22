@@ -34,7 +34,8 @@ mod gate {
     /// `perf_gate_iai`'s `claim_leaked_heap`).
     #[cfg(feature = "alloc-decommit")]
     fn claim_leaked_heap() -> &'static mut HeapCore {
-        let mut lease = HeapRegistry::dbg_claim_lease().expect("claim heap");
+        let mut lease = HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep)
+            .expect("claim heap");
         // SAFETY: the slot lives in the `'static` registry array; forgetting
         // the lease keeps it LIVE, so the exclusive borrow stays valid for
         // `'static`. No other claimant can win while the slot is LIVE.

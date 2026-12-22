@@ -55,7 +55,8 @@ use sefer_alloc::alloc_core::AllocCore;
 /// allocation is a weaker version of the same hazard; the provenance-less
 /// case is what miri's strict-provenance model can mechanically catch).
 fn alloc_one_and_derive_provenance_less() -> (AllocCore, *mut u8, *mut u8) {
-    let mut core = AllocCore::new().expect("primordial segment reservation");
+    let mut core = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep)
+        .expect("primordial segment reservation");
     let layout = Layout::from_size_align(64, 8).unwrap();
     let real_ptr = core.alloc(layout);
     assert!(!real_ptr.is_null());
@@ -138,7 +139,8 @@ fn dbg_is_free_for_sound_under_provenance_less_input() {
 /// acceptance criterion's other half.
 #[test]
 fn dbg_kind_byte_of_panics_cleanly_on_a_genuinely_foreign_address() {
-    let core = AllocCore::new().expect("primordial segment reservation");
+    let core = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep)
+        .expect("primordial segment reservation");
     // A provenance-less pointer at a fixed, SEGMENT-aligned address no
     // segment could plausibly occupy in this tiny single-allocation test.
     let foreign = core::ptr::without_provenance_mut::<u8>(0x1000_0000);

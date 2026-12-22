@@ -54,7 +54,7 @@ const ALIGNS: [usize; 6] = [1, 2, 4, 8, 16, 4096];
 
 fn run(seed: u64, with_large: bool, ops_n: usize, label: &str) {
     let mut st = seed;
-    let mut heap = AllocCore::new().unwrap();
+    let mut heap = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).unwrap();
     let mut live: Vec<Live> = Vec::new();
     let mut next_fill: u8 = 1;
     let bump_fill = |f: &mut u8| {

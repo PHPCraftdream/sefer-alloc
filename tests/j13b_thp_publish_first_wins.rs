@@ -18,7 +18,7 @@ const MIB: usize = 1024 * 1024;
 const REALLOC_MIN: usize = 2 * MIB;
 
 fn full(mode: LargeThpMode, min: usize, budget: usize, g: LargeThpGradient) -> LargeCacheConfig {
-    LargeCacheConfig::new()
+    LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep)
         .huge_page_mode(mode)
         .huge_page_block_min_bytes(min)
         .huge_page_budget_bytes(budget)
@@ -84,7 +84,8 @@ fn first_tuple_wins_whole_and_each_loser_counts_once() {
         ),
         full(LargeThpMode::Auto, 4 * MIB, 0, LargeThpGradient::CAUTIOUS),
         full(LargeThpMode::Off, 16 * MIB, 0, LargeThpGradient::EAGER),
-        LargeCacheConfig::new().huge_page_mode(LargeThpMode::Off),
+        LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep)
+            .huge_page_mode(LargeThpMode::Off),
         // Differ from the winner ONLY in `huge_page_realloc_min_bytes`
         // (`Some(0)` vs `Some(REALLOC_MIN)`; `Some(REALLOC_MIN + 1)` vs
         // `Some(REALLOC_MIN)`): a differing second publication of the

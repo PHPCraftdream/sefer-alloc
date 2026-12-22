@@ -70,7 +70,7 @@ use sefer_alloc::AllocCore;
 
 #[test]
 fn realloc_of_foreign_pointer_returns_null() {
-    let mut a = AllocCore::new().expect("AllocCore::new");
+    let mut a = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("AllocCore::new");
 
     // A stack buffer is never `contains_base`-registered with `a` — it is a
     // textbook foreign pointer from `AllocCore`'s point of view.
@@ -91,7 +91,7 @@ fn realloc_of_foreign_pointer_returns_null() {
 
 #[test]
 fn realloc_of_foreign_pointer_does_not_touch_foreign_memory_or_allocator_state() {
-    let mut a = AllocCore::new().expect("AllocCore::new");
+    let mut a = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("AllocCore::new");
 
     // Establish a genuine live allocation first, so we can confirm the
     // allocator's own state is unperturbed by the foreign-pointer call.

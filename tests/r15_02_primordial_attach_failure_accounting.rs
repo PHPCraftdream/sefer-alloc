@@ -13,7 +13,7 @@ fn primordial_attach_failure_balances_segment_accounting() {
     let reserved_before = AllocCore::dbg_segments_reserved_total();
     let released_before = AllocCore::dbg_segments_released_total();
     RouteDirectory::fail_next_registration_for_test();
-    assert!(HeapRegistry::dbg_claim_lease().is_none());
+    assert!(HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep).is_none());
     let reserved_delta = AllocCore::dbg_segments_reserved_total() - reserved_before;
     let released_delta = AllocCore::dbg_segments_released_total() - released_before;
     assert!(
@@ -25,7 +25,8 @@ fn primordial_attach_failure_balances_segment_accounting() {
         "failed attach: reserved_delta={reserved_delta} released_delta={released_delta}"
     );
 
-    let lease = HeapRegistry::dbg_claim_lease().expect("failed attachment must be retryable");
+    let lease = HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep)
+        .expect("failed attachment must be retryable");
     let slot = lease.slot_index();
     let retry_reserved = AllocCore::dbg_segments_reserved_total() - reserved_before;
     let retry_released = AllocCore::dbg_segments_released_total() - released_before;
@@ -43,7 +44,8 @@ fn primordial_attach_failure_balances_segment_accounting() {
         retry_released
     );
 
-    let lease = HeapRegistry::dbg_claim_lease().expect("retained heap must be reclaimable");
+    let lease = HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep)
+        .expect("retained heap must be reclaimable");
     let reclaimed_slot = lease.slot_index();
     drop(lease);
     assert_eq!(reclaimed_slot, slot);

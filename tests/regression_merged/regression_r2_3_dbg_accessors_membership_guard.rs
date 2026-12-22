@@ -43,8 +43,8 @@ use sefer_alloc::alloc_core::AllocCore;
 /// owned by a DIFFERENT `AllocCore` (foreign base not in this core's table).
 #[test]
 fn dbg_accessors_reject_foreign_segment() {
-    let mut ac1 = AllocCore::new().expect("primordial ac1");
-    let mut ac2 = AllocCore::new().expect("primordial ac2");
+    let mut ac1 = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial ac1");
+    let mut ac2 = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial ac2");
 
     let layout = Layout::from_size_align(64, 8).unwrap();
     let ac1_ptr = ac1.alloc(layout);

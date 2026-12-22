@@ -32,7 +32,7 @@ const MIB: usize = 1024 * 1024;
 
 #[test]
 fn payload_extent_below_granule_submits_nothing_and_budget_stays_untouched() {
-    let config = LargeCacheConfig::new()
+    let config = LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep)
         .huge_page_mode(LargeThpMode::Always)
         .huge_page_block_min_bytes(MIB)
         .huge_page_budget_bytes(4 * MIB)

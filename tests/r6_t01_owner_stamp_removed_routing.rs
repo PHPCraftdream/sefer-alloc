@@ -100,10 +100,11 @@ fn foreign_frees_route_without_the_owner_stamp() {
 
     // The OWNER heap: claimed and held for the whole test, which guarantees
     // the foreign thread's warmup alloc below binds a DIFFERENT registry slot.
-    let mut lease = HeapRegistry::dbg_claim_lease().expect("exclusive heap lease");
+    let mut lease = HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep)
+        .expect("exclusive heap lease");
     let heap = lease.core();
 
-    static ALLOC: SeferAlloc = SeferAlloc::new();
+    static ALLOC: SeferAlloc = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
 
     // ── Scenario A: magazine refill, then foreign free of every block ─────
     let mut small: Vec<*mut u8> = Vec::with_capacity(REFILL_BLOCKS);

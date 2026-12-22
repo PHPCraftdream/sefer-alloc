@@ -42,7 +42,8 @@ fn alloc_large_live(heap: &mut HeapCore, count: usize) -> Vec<*mut u8> {
 #[test]
 fn small_batch_miss_probes_at_most_the_hot_budget() {
     let _lock = TEST_LOCK.lock().unwrap();
-    let mut lease = HeapRegistry::dbg_claim_lease().expect("claim heap");
+    let mut lease = HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep)
+        .expect("claim heap");
     let heap = lease.core();
     let large_live = alloc_large_live(heap, 64);
     assert_eq!(heap.dbg_active_kind_census(), (1, 64, true));
@@ -70,7 +71,8 @@ fn small_batch_miss_probes_at_most_the_hot_budget() {
 #[test]
 fn large_batch_probes_at_most_the_hot_budget() {
     let _lock = TEST_LOCK.lock().unwrap();
-    let mut lease = HeapRegistry::dbg_claim_lease().expect("claim heap");
+    let mut lease = HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep)
+        .expect("claim heap");
     let heap = lease.core();
     let live = alloc_large_live(heap, 9);
     assert_eq!(heap.dbg_active_kind_census(), (1, 9, true));
@@ -99,7 +101,8 @@ fn large_batch_probes_at_most_the_hot_budget() {
 #[test]
 fn late_large_publication_is_retired_by_rotating_small_batch_probes() {
     let _lock = TEST_LOCK.lock().unwrap();
-    let mut lease = HeapRegistry::dbg_claim_lease().expect("claim heap");
+    let mut lease = HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep)
+        .expect("claim heap");
     let heap = lease.core();
     let mut large = alloc_large_live(heap, 9);
     let table_count = heap.dbg_table_count() as usize;

@@ -67,7 +67,7 @@ use sefer_alloc::AllocCore;
 // Each file in `tests/` is its own binary, so installing the global allocator
 // here is isolated from the rest of the suite.
 #[global_allocator]
-static GLOBAL: SeferAlloc = SeferAlloc::new();
+static GLOBAL: SeferAlloc = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
 
 /// Number of batches; without reclamation each retains BATCH_SIZE table slots.
 const CYCLES: usize = 64;
@@ -88,7 +88,8 @@ unsafe impl Send for SendPtr {}
 #[test]
 fn batch_large_cross_thread_free_high_water_bounded() {
     let _ = bootstrap::ensure();
-    let mut lease = HeapRegistry::dbg_claim_lease().expect("HeapRegistry::claim returned null");
+    let mut lease = HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep)
+        .expect("HeapRegistry::claim returned null");
     let heap = lease.core();
 
     // Large-classified: `class_for` returns None for this size, which is the

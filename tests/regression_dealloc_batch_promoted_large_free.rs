@@ -70,10 +70,11 @@ fn layout(size: usize) -> Layout {
 #[test]
 fn dealloc_batch_promoted_large_free_releases_eagerly() {
     let _ = bootstrap::ensure();
-    let mut lease = HeapRegistry::dbg_claim_lease().expect("HeapRegistry::claim returned None");
+    let mut lease = HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep)
+        .expect("HeapRegistry::claim returned None");
     let heap = lease.core();
 
-    let a = SeferAlloc::new();
+    let a = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
 
     for round in 0..5 {
         let old_size = 96 * 1024;

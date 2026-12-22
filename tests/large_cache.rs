@@ -19,7 +19,7 @@ use sefer_alloc::AllocCore;
 /// pointer is valid for read/write (the recommit path works correctly).
 #[test]
 fn alloc_dealloc_alloc_reuses_cached_large() {
-    let mut ac = AllocCore::new().expect("primordial");
+    let mut ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial");
     let layout = Layout::from_size_align(4 * 1024 * 1024, 8).unwrap();
 
     let ptr1 = ac.alloc(layout);
@@ -47,7 +47,7 @@ fn alloc_dealloc_alloc_reuses_cached_large() {
 /// must NOT be cached. The test verifies the path does not crash.
 #[test]
 fn alloc_too_large_not_cached() {
-    let mut ac = AllocCore::new().expect("primordial");
+    let mut ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial");
     // MAX_CACHED_LARGE_BYTES default = 64 MiB; 100 MiB exceeds it.
     let layout = Layout::from_size_align(100 * 1024 * 1024, 8).unwrap();
 
@@ -69,7 +69,7 @@ fn alloc_too_large_not_cached() {
 /// impl must release the cached reservation without panicking.
 #[test]
 fn drop_releases_cached_reservations() {
-    let mut ac = AllocCore::new().expect("primordial");
+    let mut ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial");
     let layout = Layout::from_size_align(2 * 1024 * 1024, 8).unwrap();
     let ptr = ac.alloc(layout);
     assert!(!ptr.is_null());
@@ -86,7 +86,7 @@ fn drop_releases_cached_reservations() {
 /// that no OOM/panic occurs — the table does not grow without bound.
 #[test]
 fn alloc_dealloc_loop_does_not_grow_segment_table() {
-    let mut ac = AllocCore::new().expect("primordial");
+    let mut ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial");
     let layout = Layout::from_size_align(4 * 1024 * 1024, 8).unwrap();
 
     for _ in 0..100 {
@@ -105,7 +105,7 @@ fn alloc_dealloc_loop_does_not_grow_segment_table() {
 /// valid for read/write.
 #[test]
 fn two_sizes_in_cache_no_cross_contamination() {
-    let mut ac = AllocCore::new().expect("primordial");
+    let mut ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial");
     let layout_4m = Layout::from_size_align(4 * 1024 * 1024, 8).unwrap();
     let layout_8m = Layout::from_size_align(8 * 1024 * 1024, 8).unwrap();
 

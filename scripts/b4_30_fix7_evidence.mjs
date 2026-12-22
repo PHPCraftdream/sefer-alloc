@@ -107,6 +107,13 @@ export const MASKED_TEST_SHA_PINS = {
     // anchors, the need formula and budget() are untouched.
     "d67f8ef73f9ecff9b87040fc67337afec0f99c1ac871bd0125a1c4719c6a235b":
       "Linux stack bounds from pthread_getattr_np (glibc >= 2.42 in-VMA guard / merged VMAs); same (low, high) as the VMA bounds on the old layout; bisect, need formula and budgets untouched",
+    // task #544 (P623): SeferAlloc::new takes the mandatory explicit
+    // CachedPayloadDecommit choice. The only changed line is the
+    // #[global_allocator] static; Keep is the former implicit value, so the
+    // const-evaluated configuration is the same one the evidence measured.
+    // No probe, bracket, stride, need or budget line is touched.
+    "194ddc45dfcc6d383b6e1a75d585026c6380c35320978b81cb1b21174a7f13c5":
+      "SeferAlloc::new(CachedPayloadDecommit::Keep) spells out the former implicit default in the global allocator static; same configuration value; measurement logic untouched",
   },
   accepts(masked) {
     return masked === this.pin || Object.hasOwn(this.logicEquivalents, masked);

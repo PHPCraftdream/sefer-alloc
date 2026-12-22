@@ -82,7 +82,8 @@ fn dealloc_batch_large_via_small_layout_is_noop() {
     let _g = SerialGuard::acquire();
     let _ = bootstrap::ensure();
 
-    let mut lease = HeapRegistry::dbg_claim_lease().expect("claim");
+    let mut lease =
+        HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep).expect("claim");
     let heap = lease.core();
 
     const LARGE_SIZE: usize = 2 * 1024 * 1024;
@@ -189,7 +190,8 @@ fn dealloc_batch_large_via_small_layout_is_noop() {
 fn dealloc_batch_interior_pointer_is_noop() {
     let _g = SerialGuard::acquire();
     let _ = bootstrap::ensure();
-    let mut lease = HeapRegistry::dbg_claim_lease().expect("claim");
+    let mut lease =
+        HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep).expect("claim");
     let heap = lease.core();
 
     // 48 B request → block_size 48 (non-power-of-two; a 16 B-aligned

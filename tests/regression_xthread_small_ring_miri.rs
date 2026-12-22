@@ -86,7 +86,8 @@ fn xthread_small_ring_two_producers_push_owner_drains() {
     #[cfg(miri)]
     const N: usize = 8;
 
-    let mut lease = HeapRegistry::dbg_claim_lease().expect("HeapRegistry::claim returned None");
+    let mut lease = HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep)
+        .expect("HeapRegistry::claim returned None");
 
     // Owner pre-allocates all N blocks (same segment for 64-byte blocks).
     let mut ptrs: Vec<*mut u8> = Vec::with_capacity(N);
@@ -112,7 +113,8 @@ fn xthread_small_ring_two_producers_push_owner_drains() {
     let prod_a = thread::spawn(move || {
         let _ = bootstrap::ensure();
         let mut remote_lease =
-            HeapRegistry::dbg_claim_lease().expect("producer A HeapRegistry::claim failed");
+            HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep)
+                .expect("producer A HeapRegistry::claim failed");
         let remote_heap = remote_lease.core();
         while !start_a.load(Ordering::Acquire) {
             std::hint::spin_loop();
@@ -134,7 +136,8 @@ fn xthread_small_ring_two_producers_push_owner_drains() {
     let prod_b = thread::spawn(move || {
         let _ = bootstrap::ensure();
         let mut remote_lease =
-            HeapRegistry::dbg_claim_lease().expect("producer B HeapRegistry::claim failed");
+            HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep)
+                .expect("producer B HeapRegistry::claim failed");
         let remote_heap = remote_lease.core();
         while !start_b.load(Ordering::Acquire) {
             std::hint::spin_loop();

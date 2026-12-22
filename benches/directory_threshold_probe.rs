@@ -27,7 +27,8 @@ struct SegmentCapacity {
 }
 
 fn measure_capacity(class_idx: usize) -> SegmentCapacity {
-    let mut core = AllocCore::new().expect("AllocCore::new");
+    let mut core =
+        AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("AllocCore::new");
     let block_size = AllocCore::dbg_block_size(class_idx);
     let layout = Layout::from_size_align(block_size, 8).unwrap();
     let mut counts = [0usize; 2];
@@ -73,7 +74,8 @@ fn construct_and_measure(
     let mut samples: Vec<Duration> = Vec::new();
 
     for _ in 0..repeats {
-        let mut core = AllocCore::new().expect("AllocCore::new");
+        let mut core =
+            AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("AllocCore::new");
         let mut buckets: Vec<Vec<*mut u8>> = Vec::new();
         let mut seen_bases: Vec<usize> = Vec::new();
         let total = s as usize + 1;

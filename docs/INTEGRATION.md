@@ -46,10 +46,10 @@ Full feature matrix: [`README.md`](../README.md#features-matrix).
 One declaration at the crate root (binary or library top-level):
 
 ```rust
-use sefer_alloc::SeferAlloc;
+use sefer_alloc::{CachedPayloadDecommit, SeferAlloc};
 
 #[global_allocator]
-static GLOBAL: SeferAlloc = SeferAlloc::new();
+static GLOBAL: SeferAlloc = SeferAlloc::new(CachedPayloadDecommit::Keep);
 
 fn main() {
     // Every Vec/Box/String/HashMap allocation in this process — including
@@ -60,8 +60,14 @@ fn main() {
 }
 ```
 
-That's the full integration. Everything below is **optional tuning** via
-the `LargeCacheConfig` const builder — a code change, no recompile needed.
+That's the full integration. The cached-payload decommit policy is a
+mandatory explicit choice (`CachedPayloadDecommit`, no default):
+`CachedPayloadDecommit::Keep` reproduces the previous default behavior
+byte-for-byte (the cached payload stays committed), while
+`CachedPayloadDecommit::Release` decommits cached Large payloads at deposit;
+every constructor below takes the choice explicitly. Everything below is
+**optional tuning** via the `LargeCacheConfig` const builder — a code change,
+no recompile needed.
 
 ---
 
@@ -71,9 +77,12 @@ The large-segment cache is the only piece of the allocator with tunable
 policy. It governs **how aggressively empty large blocks are returned to
 the OS** versus held in a per-shard free-list for reuse. Configuration is
 via `LargeCacheConfig` — a `Copy + Clone + const fn` builder — passed to
-`SeferAlloc::with_config(...)`. All methods are `const fn`, so the config
-lives in a `static` initialiser and is resolved at compile time (zero
-runtime overhead, no env reads, no parse errors).
+`SeferAlloc::with_config(...)`. `LargeCacheConfig::new(choice)` takes the
+mandatory `CachedPayloadDecommit` choice (`Keep` / `Release`, no default);
+`Keep` leaves the cached payload committed (the measured baseline) and
+`Release` decommits it at deposit while keeping the slot. All methods are
+`const fn`, so the config lives in a `static` initialiser and is resolved at
+compile time (zero runtime overhead, no env reads, no parse errors).
 
 ### 3.1 Size limit — *how much memory the cache may hold*
 
@@ -160,9 +169,9 @@ existing mappings; a version-zero reservation continues to use the
 `ThpRuntime::current()` first-config tuple.
 
 ```rust
-use sefer_alloc::{LargeCacheConfig, ThpExtent, ThpOrigins};
+use sefer_alloc::{CachedPayloadDecommit, LargeCacheConfig, ThpExtent, ThpOrigins};
 
-const CONFIG: LargeCacheConfig = LargeCacheConfig::new()
+const CONFIG: LargeCacheConfig = LargeCacheConfig::new(CachedPayloadDecommit::Keep)
     .huge_page_extent(ThpExtent::UsablePrefix) // advise the rounded-up prefix too
     .huge_page_origins(ThpOrigins::AllocOnly); // realloc moves never advise
 ```
@@ -178,8 +187,11 @@ fields (`huge_page_extent`, `huge_page_origins`). This is a **source
 break for one construction style only**: field-complete struct literals
 naming every field (without `..base` struct update) stop compiling until
 the two new fields are added to the literal; a literal ending in
-`..LargeCacheConfig::DEFAULT` keeps compiling. `LargeCacheConfig::new()`, `LargeCacheConfig::DEFAULT` and
-the builder setters (including the two above) are unaffected. The same
+`..LargeCacheConfig::new(CachedPayloadDecommit::Keep)` keeps compiling.
+`LargeCacheConfig::new(choice)` and the builder setters (including the two
+above) are unaffected; `LargeCacheConfig::DEFAULT` no longer exists (task
+#544 / P623) — the mandatory `CachedPayloadDecommit` choice is passed to
+`new(choice)` instead. The same
 applies to the public `ThpTuple` struct, whose new `extent` / `origins`
 fields break field-complete `ThpTuple { ... }` literals and
 full destructuring patterns written without `..`; and the doc-hidden
@@ -204,9 +216,9 @@ tokio = { version = "1", features = ["rt-multi-thread", "macros"] }
 
 ```rust
 // src/main.rs
-use sefer_alloc::{SeferAlloc, LargeCacheConfig, LargeCacheMode};
+use sefer_alloc::{CachedPayloadDecommit, SeferAlloc, LargeCacheConfig, LargeCacheMode};
 
-const CACHE_CONFIG: LargeCacheConfig = LargeCacheConfig::new()
+const CACHE_CONFIG: LargeCacheConfig = LargeCacheConfig::new(CachedPayloadDecommit::Keep)
     .budget_bytes(512 * 1024 * 1024)      // hard ceiling: 512 MiB per shard
     .headroom_bytes(64 * 1024 * 1024)     // floor: don't decay below 64 MiB
     .decay_interval_ms(200)               // tick every 200 ms
@@ -230,8 +242,8 @@ What this means in practice:
 - Idle process → no ticks, no work, no syscalls.
 
 For a desktop / dev profile that retains memory more aggressively for
-throughput, use `SeferAlloc::new()` (equivalent to
-`SeferAlloc::with_config(LargeCacheConfig::DEFAULT)`): the defaults
+throughput, use `SeferAlloc::new(CachedPayloadDecommit::Keep)` (equivalent to
+`SeferAlloc::with_config(LargeCacheConfig::new(CachedPayloadDecommit::Keep))`): the defaults
 (`headroom=256 MiB`, `interval=1 s`, `rate=10 %/tick`, unbounded budget)
 are already tuned for the throughput-first case.
 
@@ -259,9 +271,9 @@ way the crate's own tests do:
 ```rust
 # #[cfg(feature = "alloc-decommit")]
 # {
-use sefer_alloc::alloc_core::{AllocCore, LargeCacheConfig, LargeCacheMode};
+use sefer_alloc::alloc_core::{AllocCore, CachedPayloadDecommit, LargeCacheConfig, LargeCacheMode};
 
-const CONFIG: LargeCacheConfig = LargeCacheConfig::new()
+const CONFIG: LargeCacheConfig = LargeCacheConfig::new(CachedPayloadDecommit::Keep)
     .budget_bytes(512 * 1024 * 1024)
     .decay_rate_percent(25)
     .mode(LargeCacheMode::Lazy);
@@ -331,8 +343,9 @@ node; the allocator does not migrate those pages.
 - **`with_config` only available under `alloc-decommit`.** The
   `LargeCacheConfig` type and `SeferAlloc::with_config` are only
   compiled when the `alloc-decommit` feature is on (included in
-  `production`). Without it, use `SeferAlloc::new()` (the only
-  constructor).
+  `production`). Without it, use `SeferAlloc::new(CachedPayloadDecommit::Keep)`
+  (the only constructor; the mandatory `CachedPayloadDecommit` choice is
+  still required).
 
 - **Setting `budget_bytes` smaller than `headroom_bytes`.** Legal but
   pointless — the cache will be forced into FIFO eviction at the budget

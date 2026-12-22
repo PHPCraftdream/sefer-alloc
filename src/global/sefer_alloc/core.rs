@@ -67,14 +67,15 @@ pub(super) fn cache_hit_totals() -> (u64, u64) {
 /// (Phase 12.3).
 ///
 /// Install it as your process's global allocator (simple form — uses all
-/// large-cache defaults; requires the `alloc-global` feature; runnable form
-/// in `tests/sefer_alloc_examples.rs`):
+/// large-cache defaults with an explicit cached-payload decommit choice;
+/// requires the `alloc-global` feature; runnable form in
+/// `tests/sefer_alloc_examples.rs`):
 ///
 /// ```text
-/// use sefer_alloc::SeferAlloc;
+/// use sefer_alloc::{CachedPayloadDecommit, SeferAlloc};
 ///
 /// #[global_allocator]
-/// static A: SeferAlloc = SeferAlloc::new();
+/// static A: SeferAlloc = SeferAlloc::new(CachedPayloadDecommit::Keep);
 /// ```
 ///
 /// Or configure the large-cache knobs at compile time (requires the
@@ -82,9 +83,11 @@ pub(super) fn cache_hit_totals() -> (u64, u64) {
 /// `tests/sefer_alloc_with_config.rs`):
 ///
 /// ```text
-/// use sefer_alloc::{SeferAlloc, LargeCacheConfig, LargeCacheMode};
+/// use sefer_alloc::{
+///     CachedPayloadDecommit, LargeCacheConfig, LargeCacheMode, SeferAlloc,
+/// };
 ///
-/// const CONFIG: LargeCacheConfig = LargeCacheConfig::new()
+/// const CONFIG: LargeCacheConfig = LargeCacheConfig::new(CachedPayloadDecommit::Keep)
 ///     .budget_bytes(512 * 1024 * 1024)
 ///     .headroom_bytes(64 * 1024 * 1024)
 ///     .decay_interval_ms(200)
@@ -242,13 +245,24 @@ pub struct SeferAlloc {
 }
 
 impl SeferAlloc {
-    /// Construct the allocator with default large-cache settings. This is a
+    /// Construct the allocator with default large-cache settings and the
+    /// mandatory explicit cached-payload decommit `choice`. This is a
     /// zero-cost `const` constructor — the per-thread heaps are lazily
     /// claimed on first use (not here), so this can be used in `static`
     /// initialisers without any allocation or OS calls.
     ///
+    /// `choice` is the mandatory
+    /// [`CachedPayloadDecommit`](crate::alloc_core::CachedPayloadDecommit)
+    /// selection:
+    ///
+    /// - `SeferAlloc::new(CachedPayloadDecommit::Keep)` has the previous
+    ///   default large-cache behavior byte-for-byte (and is equivalent to
+    ///   `SeferAlloc::with_config(LargeCacheConfig::new(CachedPayloadDecommit::Keep))`).
+    /// - `SeferAlloc::new(CachedPayloadDecommit::Release)` selects
+    ///   cached-payload decommit.
+    ///
     /// With alloc-decommit, equivalent to
-    /// `SeferAlloc::with_config(LargeCacheConfig::DEFAULT)`.
+    /// `SeferAlloc::with_config(LargeCacheConfig::new(choice))`.
     ///
     /// # Memory policy — read before deploying (alloc-decommit)
     ///
@@ -288,11 +302,11 @@ impl SeferAlloc {
     /// `LargeCacheConfig::budget_bytes` (the actual admission ceiling)
     /// directly.
     #[must_use]
-    pub const fn new() -> Self {
+    pub const fn new(choice: crate::alloc_core::CachedPayloadDecommit) -> Self {
         #[cfg(feature = "alloc-decommit")]
         {
             Self {
-                config: crate::alloc_core::LargeCacheConfig::DEFAULT,
+                config: crate::alloc_core::LargeCacheConfig::new(choice),
                 // Task #388: `SeferAlloc::new` keeps the pre-#388 behavior
                 // exactly — the carve-first prototype is opt-in via
                 // `with_sefer_config` only.
@@ -314,6 +328,7 @@ impl SeferAlloc {
         }
         #[cfg(not(feature = "alloc-decommit"))]
         {
+            let _ = choice;
             Self {}
         }
     }
@@ -324,9 +339,11 @@ impl SeferAlloc {
     /// (runnable end-to-end form in `tests/sefer_alloc_with_config.rs`):
     ///
     /// ```text
-    /// use sefer_alloc::{SeferAlloc, LargeCacheConfig, LargeCacheMode};
+    /// use sefer_alloc::{
+    ///     CachedPayloadDecommit, LargeCacheConfig, LargeCacheMode, SeferAlloc,
+    /// };
     ///
-    /// const CONFIG: LargeCacheConfig = LargeCacheConfig::new()
+    /// const CONFIG: LargeCacheConfig = LargeCacheConfig::new(CachedPayloadDecommit::Keep)
     ///     .budget_bytes(512 * 1024 * 1024)
     ///     .headroom_bytes(64 * 1024 * 1024)
     ///     .decay_interval_ms(200)
@@ -420,11 +437,11 @@ impl SeferAlloc {
     /// opt-in `carve_first` bool (default `false`).
     ///
     /// ```text
-    /// use sefer_alloc::{SeferAlloc, SeferConfig};
+    /// use sefer_alloc::{CachedPayloadDecommit, SeferAlloc, SeferConfig};
     ///
     /// #[global_allocator]
     /// static GLOBAL: SeferAlloc = SeferAlloc::with_sefer_config(
-    ///     SeferConfig::new().carve_first(true),
+    ///     SeferConfig::new(CachedPayloadDecommit::Keep).carve_first(true),
     /// );
     /// ```
     ///
@@ -477,8 +494,8 @@ impl SeferAlloc {
     /// output, no issued block, no bump, no live/head, no page map, no
     /// committed frontier).
     ///
-    /// Scope: the flag is default-off (`new()` / `with_config()` keep
-    /// `carve_first == false`), the `production` feature set excludes it, the
+    /// Scope: the flag is default-off (`new(choice)` / `with_config(config)`
+    /// keep `carve_first == false`), the `production` feature set excludes it, the
     /// genuine lazy-commit fault tests are Windows-only (CI fault rows run on
     /// a windows-latest runner), and the implementation is not Miri-tested
     /// and does not cover NUMA topologies.
@@ -490,8 +507,8 @@ impl SeferAlloc {
     /// through the unchanged cold TLS/fallback chain, and the `carve_first`
     /// bool publishes once, process-wide, first-config-wins (later instances
     /// with a different value are absorbed, and counted under
-    /// `bench-internals`, without reconfiguring anything). `new()` and
-    /// `with_config()` keep `carve_first == false` and the pre-#388 behavior
+    /// `bench-internals`, without reconfiguring anything). `new(choice)` and
+    /// `with_config(config)` keep `carve_first == false` and the pre-#388 behavior
     /// exactly. Only present under `carve-first` (which implies
     /// `alloc-global` + `alloc-decommit` + `fastbin`).
     #[cfg(feature = "carve-first")]
@@ -538,27 +555,36 @@ impl SeferAlloc {
     /// doctests" rule):
     ///
     /// ```text
-    /// use sefer_alloc::{SeferAlloc, Profile, SmallPoolPolicy, LargeCachePolicy};
+    /// use sefer_alloc::{SeferAlloc, Profile, SmallPoolPolicy, LargeCachePolicy, CachedPayloadDecommit};
     ///
     /// #[global_allocator]
     /// static GLOBAL: SeferAlloc = SeferAlloc::with_profile(
     ///     Profile::new()
     ///         .small_pool(SmallPoolPolicy::Throughput)
     ///         .large_cache(LargeCachePolicy::Trimmed64MiB),
+    ///     CachedPayloadDecommit::Keep,
     /// );
     /// ```
     ///
     /// See [`with_config`](Self::with_config)'s doc for the binding
     /// semantics (per-slot / per-thread "first to materialise wins") — the
     /// same rules apply here, since this is `with_config` under a named
-    /// preset. Does NOT change [`SeferAlloc::new`]'s defaults — this is a
-    /// new, opt-in constructor alongside it ([`Profile::DEFAULT`](crate::alloc_core::Profile::DEFAULT) resolves
-    /// to the same effective settings as [`SeferAlloc::new`] should you want the
+    /// preset. Takes the same mandatory
+    /// [`CachedPayloadDecommit`](crate::alloc_core::CachedPayloadDecommit)
+    /// choice as [`SeferAlloc::new`] — this is a new, opt-in constructor
+    /// alongside it (`Profile::DEFAULT` with `CachedPayloadDecommit::Keep`
+    /// resolves to the same effective settings as
+    /// `SeferAlloc::new(CachedPayloadDecommit::Keep)` should you want the
     /// same starting point to chain axis overrides from).
     #[cfg(feature = "alloc-decommit")]
     #[must_use]
-    pub const fn with_profile(profile: crate::alloc_core::Profile) -> Self {
-        Self::with_config(crate::alloc_core::LargeCacheConfig::for_profile(profile))
+    pub const fn with_profile(
+        profile: crate::alloc_core::Profile,
+        choice: crate::alloc_core::CachedPayloadDecommit,
+    ) -> Self {
+        Self::with_config(crate::alloc_core::LargeCacheConfig::for_profile(
+            profile, choice,
+        ))
     }
 }
 
@@ -671,23 +697,6 @@ impl SeferAlloc {
     #[must_use]
     pub fn dbg_carve_cond_counters() -> (u64, u64, u64, u64, u64, u64) {
         sefer_registry::registry::carve_first_flag::dbg_carve_cond_counter_snapshot()
-    }
-
-    /// S0b (P621) TEST-ONLY: row-major snapshot of the conditional-mode 3x66
-    /// streak histogram (row 0 first). Relaxed diagnostics only.
-    #[cfg(all(feature = "carve-first", feature = "bench-internals"))]
-    #[doc(hidden)]
-    #[must_use]
-    pub fn dbg_carve_cond_hist_snapshot() -> [u64; 198] {
-        sefer_registry::registry::carve_first_flag::dbg_carve_cond_hist_snapshot()
-    }
-
-    /// S0b (P621) TEST-ONLY: the provisional conditional-carve threshold L0.
-    #[cfg(all(feature = "carve-first", feature = "bench-internals"))]
-    #[doc(hidden)]
-    #[must_use]
-    pub fn dbg_carve_cond_streak_l0() -> u32 {
-        sefer_registry::registry::heap_core::dbg_carve_cond_streak_l0()
     }
 
     /// S0 (P621) TEST-ONLY: this thread's bound heap's conditional-carve
@@ -804,12 +813,6 @@ impl SeferAlloc {
         // of the dense-handle diagnostics stays claimed by exactly one ghost
         // scope (P481/large-dense-flags).
         sefer_alloc_core::alloc_core::large_dense_flags::dbg_dense_counters()
-    }
-}
-
-impl Default for SeferAlloc {
-    fn default() -> Self {
-        Self::new()
     }
 }
 

@@ -57,7 +57,7 @@ fn free_list_cycle_reuses_slots_without_growing_count() {
     use core::alloc::Layout;
     use sefer_alloc::{alloc_core::AllocCore, SegmentLayout};
 
-    let mut ac = AllocCore::new().expect("primordial");
+    let mut ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial");
     let large_size = SegmentLayout::SMALL_MAX + SegmentLayout::PAGE;
     let layout = Layout::from_size_align(large_size, SegmentLayout::PAGE).unwrap();
 
@@ -133,7 +133,7 @@ fn free_list_many_cycles_no_duplicate_or_lost_slots() {
     use core::alloc::Layout;
     use sefer_alloc::{alloc_core::AllocCore, SegmentLayout};
 
-    let mut ac = AllocCore::new().expect("primordial");
+    let mut ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial");
     let large_size = SegmentLayout::SMALL_MAX + SegmentLayout::PAGE;
     let layout = Layout::from_size_align(large_size, SegmentLayout::PAGE).unwrap();
 
@@ -204,7 +204,7 @@ fn unregister_defends_against_mismatched_segment_id() {
     use core::alloc::Layout;
     use sefer_alloc::{alloc_core::AllocCore, SegmentLayout};
 
-    let mut ac = AllocCore::new().expect("primordial");
+    let mut ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial");
     let large_size = SegmentLayout::SMALL_MAX + SegmentLayout::PAGE;
     let layout = Layout::from_size_align(large_size, SegmentLayout::PAGE).unwrap();
 
@@ -283,7 +283,7 @@ fn realloc_own_segment_still_works_after_o1_swap() {
     use core::alloc::Layout;
     use sefer_alloc::alloc_core::AllocCore;
 
-    let mut ac = AllocCore::new().expect("primordial");
+    let mut ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial");
     let l0 = Layout::from_size_align(64, 8).unwrap();
     let p0 = ac.alloc(l0);
     assert!(!p0.is_null());

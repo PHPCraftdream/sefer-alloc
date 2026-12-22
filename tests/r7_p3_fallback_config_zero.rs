@@ -11,7 +11,8 @@ use sefer_alloc::global::tls_heap;
 use sefer_alloc::registry::HeapCore;
 use sefer_alloc::{LargeCacheConfig, SeferAlloc};
 
-const ZERO: LargeCacheConfig = LargeCacheConfig::new().budget_bytes(0);
+const ZERO: LargeCacheConfig =
+    LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep).budget_bytes(0);
 
 #[global_allocator]
 static GLOBAL: SeferAlloc = SeferAlloc::with_config(ZERO);
@@ -36,7 +37,7 @@ impl Drop for TornGuard {
 fn configured_fallback_keeps_zero_budget_and_signals_later_conflicts() {
     let large = Layout::from_size_align(2 * 1024 * 1024, 8).unwrap();
     let small = Layout::from_size_align(64, 8).unwrap();
-    let default = SeferAlloc::new();
+    let default = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
     let _torn = TornGuard::new();
 
     // SAFETY: each non-null result is freed exactly once with its layout.

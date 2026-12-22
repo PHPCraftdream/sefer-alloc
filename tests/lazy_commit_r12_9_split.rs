@@ -78,7 +78,7 @@ const SEGMENT: usize = SegmentLayout::SEGMENT;
 /// frontier only AFTER exhaustion would observe that later, grown value
 /// instead of the value `bootstrap::primordial` originally stamped.
 fn alloc_primordial_then_second() -> (AllocCore, *mut u8, usize, *mut u8) {
-    let mut a = AllocCore::new().unwrap();
+    let mut a = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).unwrap();
     let prim_ptr = a.alloc(Layout::from_size_align(16, 8).unwrap());
     assert!(!prim_ptr.is_null());
     let prim_base = (prim_ptr as usize) & !(SEGMENT - 1);

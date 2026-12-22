@@ -34,7 +34,7 @@
 use sefer_alloc::SeferAlloc;
 
 #[global_allocator]
-static GLOBAL: SeferAlloc = SeferAlloc::new();
+static GLOBAL: SeferAlloc = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
 
 // Shared phased workload body — see `examples/_shared/paired_ab_medium_workload.rs`'s
 // module doc for why `include!` (not a shared crate module) is used.

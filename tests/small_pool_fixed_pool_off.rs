@@ -15,7 +15,7 @@ static SERIAL: std::sync::Mutex<()> = std::sync::Mutex::new(());
 #[test]
 fn fixed_pool_cap_retention_is_unchanged_when_adaptive_feature_is_off() {
     let _lock = SERIAL.lock().unwrap();
-    let config = LargeCacheConfig::new().pool(
+    let config = LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep).pool(
         SmallSegmentPoolConfig::new()
             .pool_segments(2)
             .pool_byte_cap(2 * SEGMENT),

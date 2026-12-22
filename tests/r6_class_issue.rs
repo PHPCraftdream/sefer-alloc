@@ -12,7 +12,8 @@ fn class_at(ptr: *mut u8) -> Option<u8> {
 
 #[test]
 fn scalar_issue_reissue_and_narrow_reborrow_have_class() {
-    let mut lease = HeapRegistry::dbg_claim_lease().expect("claim");
+    let mut lease =
+        HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep).expect("claim");
     let heap = lease.core();
     for size in 1..=7 {
         let layout = Layout::from_size_align(size, 1).unwrap();
@@ -37,7 +38,8 @@ fn scalar_issue_reissue_and_narrow_reborrow_have_class() {
 
 #[test]
 fn realloc_move_issues_new_class_and_inplace_keeps_class() {
-    let mut lease = HeapRegistry::dbg_claim_lease().expect("claim");
+    let mut lease =
+        HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep).expect("claim");
     let heap = lease.core();
     let old = Layout::from_size_align(1, 1).unwrap();
     let first = heap.alloc(old);
@@ -71,7 +73,8 @@ fn realloc_move_issues_new_class_and_inplace_keeps_class() {
 
 #[test]
 fn later_small_segment_is_registered_before_issue() {
-    let mut lease = HeapRegistry::dbg_claim_lease().expect("claim");
+    let mut lease =
+        HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep).expect("claim");
     let heap = lease.core();
     let layout = Layout::from_size_align(4096, 16).unwrap();
     let class = SegmentLayout::class_for(4096, 16).unwrap() as u8;
@@ -105,7 +108,8 @@ fn later_small_segment_is_registered_before_issue() {
 #[cfg(all(feature = "fastbin", feature = "alloc-decommit"))]
 #[test]
 fn magazine_hit_keeps_one_outstanding_credit() {
-    let mut lease = HeapRegistry::dbg_claim_lease().expect("claim");
+    let mut lease =
+        HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep).expect("claim");
     let heap = lease.core();
     let layout = Layout::from_size_align(64, 8).unwrap();
     let first = heap.alloc(layout);
@@ -129,7 +133,8 @@ fn magazine_hit_keeps_one_outstanding_credit() {
 #[cfg(all(feature = "fastbin", feature = "batch-api", feature = "alloc-decommit"))]
 #[test]
 fn batch_freelist_reissue_records_class_once_per_credit() {
-    let mut lease = HeapRegistry::dbg_claim_lease().expect("claim");
+    let mut lease =
+        HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep).expect("claim");
     let heap = lease.core();
     let layout = Layout::from_size_align(128, 8).unwrap();
     let class = SegmentLayout::class_for(128, 8).unwrap() as u8;

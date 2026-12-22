@@ -189,14 +189,15 @@ pub(super) enum Arm {
 #[cfg(feature = "small-pool-adaptive")]
 const CACHE_BASE_CONFIG: sefer_alloc::LargeCacheConfig =
     match option_env!("WJ_SMALL_POOL_ADAPTIVE_OFF") {
-        Some(_) => sefer_alloc::LargeCacheConfig::DEFAULT.pool(
-            sefer_alloc::SmallSegmentPoolConfig::new()
-                .pool_segments(4)
-                .pool_byte_cap(4 << 22)
-                .adaptive_pool_segments(4)
-                .adaptive_pool_byte_cap(4 << 22),
-        ),
-        None => sefer_alloc::LargeCacheConfig::DEFAULT.pool(
+        Some(_) => sefer_alloc::LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep)
+            .pool(
+                sefer_alloc::SmallSegmentPoolConfig::new()
+                    .pool_segments(4)
+                    .pool_byte_cap(4 << 22)
+                    .adaptive_pool_segments(4)
+                    .adaptive_pool_byte_cap(4 << 22),
+            ),
+        None => sefer_alloc::LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep).pool(
             sefer_alloc::SmallSegmentPoolConfig::new()
                 .pool_segments(4)
                 .pool_byte_cap(4 << 22)
@@ -206,7 +207,8 @@ const CACHE_BASE_CONFIG: sefer_alloc::LargeCacheConfig =
     };
 #[cfg(all(feature = "internals", feature = "alloc-decommit"))]
 #[cfg(not(feature = "small-pool-adaptive"))]
-const CACHE_BASE_CONFIG: sefer_alloc::LargeCacheConfig = sefer_alloc::LargeCacheConfig::new();
+const CACHE_BASE_CONFIG: sefer_alloc::LargeCacheConfig =
+    sefer_alloc::LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep);
 
 /// The budget arms change only the cache budget and headroom; decay settings
 /// remain at their `LargeCacheConfig` defaults.
@@ -300,14 +302,15 @@ pub static SEFER_CACHE2G_IDLE1: sefer_alloc::SeferAlloc =
 #[cfg(feature = "small-pool-adaptive")]
 pub const SEFER_IDLE1_CONFIG: sefer_alloc::LargeCacheConfig =
     match option_env!("WJ_SMALL_POOL_ADAPTIVE_OFF") {
-        Some(_) => sefer_alloc::LargeCacheConfig::DEFAULT.pool(
-            sefer_alloc::SmallSegmentPoolConfig::new()
-                .pool_segments(4)
-                .pool_byte_cap(4 << 22)
-                .adaptive_pool_segments(4)
-                .adaptive_pool_byte_cap(4 << 22),
-        ),
-        None => sefer_alloc::LargeCacheConfig::DEFAULT.pool(
+        Some(_) => sefer_alloc::LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep)
+            .pool(
+                sefer_alloc::SmallSegmentPoolConfig::new()
+                    .pool_segments(4)
+                    .pool_byte_cap(4 << 22)
+                    .adaptive_pool_segments(4)
+                    .adaptive_pool_byte_cap(4 << 22),
+            ),
+        None => sefer_alloc::LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep).pool(
             sefer_alloc::SmallSegmentPoolConfig::new()
                 .pool_segments(4)
                 .pool_byte_cap(4 << 22)
@@ -325,7 +328,8 @@ pub const SEFER_IDLE1_CONFIG: sefer_alloc::LargeCacheConfig =
 ))]
 #[cfg(not(feature = "small-pool-adaptive"))]
 pub const SEFER_IDLE1_CONFIG: sefer_alloc::LargeCacheConfig =
-    sefer_alloc::LargeCacheConfig::DEFAULT.release_after_idle();
+    sefer_alloc::LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep)
+        .release_after_idle();
 
 /// P422 treatment arm B static: built from [`SEFER_IDLE1_CONFIG`].
 #[cfg(all(
@@ -402,14 +406,15 @@ pub(super) fn cache_realloc(arm: Arm, p: *mut u8, l: std::alloc::Layout, new: us
 #[cfg(feature = "small-pool-adaptive")]
 const CARVE1_BASE_CONFIG: sefer_alloc::LargeCacheConfig =
     match option_env!("WJ_SMALL_POOL_ADAPTIVE_OFF") {
-        Some(_) => sefer_alloc::LargeCacheConfig::DEFAULT.pool(
-            sefer_alloc::SmallSegmentPoolConfig::new()
-                .pool_segments(4)
-                .pool_byte_cap(4 << 22)
-                .adaptive_pool_segments(4)
-                .adaptive_pool_byte_cap(4 << 22),
-        ),
-        None => sefer_alloc::LargeCacheConfig::DEFAULT.pool(
+        Some(_) => sefer_alloc::LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep)
+            .pool(
+                sefer_alloc::SmallSegmentPoolConfig::new()
+                    .pool_segments(4)
+                    .pool_byte_cap(4 << 22)
+                    .adaptive_pool_segments(4)
+                    .adaptive_pool_byte_cap(4 << 22),
+            ),
+        None => sefer_alloc::LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep).pool(
             sefer_alloc::SmallSegmentPoolConfig::new()
                 .pool_segments(4)
                 .pool_byte_cap(4 << 22)
@@ -419,12 +424,13 @@ const CARVE1_BASE_CONFIG: sefer_alloc::LargeCacheConfig =
     };
 #[cfg(feature = "carve-first")]
 #[cfg(not(feature = "small-pool-adaptive"))]
-const CARVE1_BASE_CONFIG: sefer_alloc::LargeCacheConfig = sefer_alloc::LargeCacheConfig::new();
+const CARVE1_BASE_CONFIG: sefer_alloc::LargeCacheConfig =
+    sefer_alloc::LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep);
 /// Task #388 (P336): the `sefer_carve1` allocator — baseline `sefer` config
 /// + `carve_first(true)` via `SeferAlloc::with_sefer_config`, nothing else.
 #[cfg(feature = "carve-first")]
 pub static SEFER_CARVE1: sefer_alloc::SeferAlloc = sefer_alloc::SeferAlloc::with_sefer_config(
-    sefer_alloc::SeferConfig::new()
+    sefer_alloc::SeferConfig::new(sefer_alloc::CachedPayloadDecommit::Keep)
         .large_cache(CARVE1_BASE_CONFIG)
         .carve_first(true),
 );
@@ -435,7 +441,7 @@ pub static SEFER_CARVE1: sefer_alloc::SeferAlloc = sefer_alloc::SeferAlloc::with
 /// carve arms; everything else is byte-identical.
 #[cfg(feature = "carve-first")]
 pub static SEFER_CARVE0: sefer_alloc::SeferAlloc = sefer_alloc::SeferAlloc::with_sefer_config(
-    sefer_alloc::SeferConfig::new()
+    sefer_alloc::SeferConfig::new(sefer_alloc::CachedPayloadDecommit::Keep)
         .large_cache(CARVE1_BASE_CONFIG)
         .carve_first(false),
 );
@@ -447,7 +453,7 @@ pub static SEFER_CARVE0: sefer_alloc::SeferAlloc = sefer_alloc::SeferAlloc::with
 /// is byte-identical.
 #[cfg(feature = "carve-first")]
 pub static SEFER_CARVE_COND: sefer_alloc::SeferAlloc = sefer_alloc::SeferAlloc::with_carve_config(
-    &sefer_alloc::SeferCarveConfig::new()
+    &sefer_alloc::SeferCarveConfig::new(sefer_alloc::CachedPayloadDecommit::Keep)
         .large_cache(CARVE1_BASE_CONFIG)
         .carve_first_mode(sefer_alloc::CarveFirstMode::Conditional),
 );
@@ -596,14 +602,15 @@ pub(super) fn idle_cache_realloc(
 #[cfg(feature = "small-pool-adaptive")]
 const DENSE_BASE_CONFIG: sefer_alloc::LargeCacheConfig =
     match option_env!("WJ_SMALL_POOL_ADAPTIVE_OFF") {
-        Some(_) => sefer_alloc::LargeCacheConfig::DEFAULT.pool(
-            sefer_alloc::SmallSegmentPoolConfig::new()
-                .pool_segments(4)
-                .pool_byte_cap(4 << 22)
-                .adaptive_pool_segments(4)
-                .adaptive_pool_byte_cap(4 << 22),
-        ),
-        None => sefer_alloc::LargeCacheConfig::DEFAULT.pool(
+        Some(_) => sefer_alloc::LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep)
+            .pool(
+                sefer_alloc::SmallSegmentPoolConfig::new()
+                    .pool_segments(4)
+                    .pool_byte_cap(4 << 22)
+                    .adaptive_pool_segments(4)
+                    .adaptive_pool_byte_cap(4 << 22),
+            ),
+        None => sefer_alloc::LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep).pool(
             sefer_alloc::SmallSegmentPoolConfig::new()
                 .pool_segments(4)
                 .pool_byte_cap(4 << 22)
@@ -613,19 +620,20 @@ const DENSE_BASE_CONFIG: sefer_alloc::LargeCacheConfig =
     };
 #[cfg(feature = "large-dense-levers")]
 #[cfg(not(feature = "small-pool-adaptive"))]
-const DENSE_BASE_CONFIG: sefer_alloc::LargeCacheConfig = sefer_alloc::LargeCacheConfig::new();
+const DENSE_BASE_CONFIG: sefer_alloc::LargeCacheConfig =
+    sefer_alloc::LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep);
 
 /// P429: the EXACT dense config the lever static passes to the allocator,
 /// exposed so the judge's requested-value report is read from the same
 /// object the arm actually builds (never a hardcoded duplicate).
 #[cfg(feature = "large-dense-levers")]
 pub(super) const SEFER_PREFAULT_CONFIG: sefer_alloc::SeferDenseConfig =
-    sefer_alloc::SeferDenseConfig::new()
+    sefer_alloc::SeferDenseConfig::new(sefer_alloc::CachedPayloadDecommit::Keep)
         .large_cache(DENSE_BASE_CONFIG)
         .prefault_fresh_large(true);
 #[cfg(feature = "large-dense-levers")]
 pub(super) const SEFER_PREFER_PREFIX_CONFIG: sefer_alloc::SeferDenseConfig =
-    sefer_alloc::SeferDenseConfig::new()
+    sefer_alloc::SeferDenseConfig::new(sefer_alloc::CachedPayloadDecommit::Keep)
         .large_cache(DENSE_BASE_CONFIG)
         .prefer_used_large_prefix(true);
 #[cfg(feature = "large-dense-levers")]
@@ -645,7 +653,7 @@ pub static SEFER_PREFER_PREFIX: sefer_alloc::SeferAlloc =
     feature = "alloc-decommit"
 ))]
 pub(super) const DENSE_BASELINE_REQUEST: sefer_alloc::SeferDenseConfig =
-    sefer_alloc::SeferDenseConfig::new();
+    sefer_alloc::SeferDenseConfig::new(sefer_alloc::CachedPayloadDecommit::Keep);
 
 #[cfg(all(
     feature = "large-dense-levers",

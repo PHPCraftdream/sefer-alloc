@@ -6,23 +6,28 @@
 //! public path is unchanged.
 
 use super::LargeCacheConfig;
+use crate::cached_payload_decommit::CachedPayloadDecommit;
 
 impl LargeCacheConfig {
-    #[doc = include_str!("p619_decommit_cached_payload.md")]
+    #[doc = include_str!("docs/p619_decommit_cached_payload.md")]
     #[must_use]
     #[inline]
     pub const fn decommit_cached_payload(mut self, enabled: bool) -> Self {
-        self.decommit_cached_payload = Some(enabled);
+        self.decommit_cached_payload = if enabled {
+            CachedPayloadDecommit::Release
+        } else {
+            CachedPayloadDecommit::Keep
+        };
         self
     }
 
-    #[doc = include_str!("p619_decommit_cached_payload.md")]
+    #[doc = include_str!("docs/p619_decommit_cached_payload.md")]
     #[must_use]
     #[inline]
     pub const fn resolved_decommit_cached_payload(&self) -> bool {
         match self.decommit_cached_payload {
-            Some(value) => value,
-            None => crate::large_cache_config::DEFAULT_DECOMMIT_CACHED_PAYLOAD,
+            CachedPayloadDecommit::Keep => false,
+            CachedPayloadDecommit::Release => true,
         }
     }
 }

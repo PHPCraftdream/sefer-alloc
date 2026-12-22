@@ -76,7 +76,7 @@ fn p481_defaults_off_no_publication_no_counters() {
     //    and hits the Large cache with EQUAL usable_size candidates
     //    (Handle B's consumption site) — the same scenario the ON twin test
     //    uses to move the counters.
-    let alloc = SeferAlloc::new();
+    let alloc = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
     churn(&alloc, 8 << 20, 0xA);
     // Two 1 MiB and 3 MiB requests: both round to the same 4 MiB SEGMENT
     // span (no `exact-span-large`), so after both frees the cache holds two
@@ -109,7 +109,7 @@ fn p481_defaults_off_no_publication_no_counters() {
         "with both handles off, no P481 behavior counter may move across \
          real fresh-Large and equal-candidate cache-hit traffic"
     );
-    let _ = SeferDenseConfig::new(); // the default config is the same shape
+    let _ = SeferDenseConfig::new(sefer_alloc::CachedPayloadDecommit::Keep); // the default config is the same shape
 
     // 4. Ordering proof (this process binary: DEFAULT settled FIRST — the
     //    reverse ordering, explicit-first-wins, is pinned in its own
@@ -124,8 +124,9 @@ fn p481_defaults_off_no_publication_no_counters() {
     //    indistinguishable from an explicit-vs-explicit one; now the
     //    default settle never counts and this explicit-vs-default
     //    conflict is the ONLY counted publication in the process.
-    let explicit_late =
-        SeferAlloc::with_dense_config(SeferDenseConfig::new().prefault_fresh_large(true));
+    let explicit_late = SeferAlloc::with_dense_config(
+        SeferDenseConfig::new(sefer_alloc::CachedPayloadDecommit::Keep).prefault_fresh_large(true),
+    );
     let handle = std::thread::spawn(move || {
         // SAFETY: sound `GlobalAlloc` face; freed below with matching layout.
         let q = unsafe { explicit_late.alloc(Layout::from_size_align(64, 8).unwrap()) };

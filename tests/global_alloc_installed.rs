@@ -50,7 +50,7 @@ use sefer_alloc::SeferAlloc;
 // binary. Every allocation in this binary — including libtest's harness
 // allocations — now routes through `SeferAlloc`.
 #[global_allocator]
-static GLOBAL: SeferAlloc = SeferAlloc::new();
+static GLOBAL: SeferAlloc = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
 
 // Serialise this test against the other registry-touching tests
 // (`registry_basic`). The registry is a process-global static; while the

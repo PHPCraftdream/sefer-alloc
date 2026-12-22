@@ -40,7 +40,7 @@ use sefer_alloc::{AllocCore, SegmentLayout};
 
 #[test]
 fn directory_rebuilds_after_cold_trim_without_growth() {
-    let mut core = AllocCore::new().expect("primordial");
+    let mut core = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial");
 
     // ── Phase A: push the heap's small-segment count past
     // DIRECTORY_MATERIALIZE_THRESHOLD so the directory materialises. Mirrors

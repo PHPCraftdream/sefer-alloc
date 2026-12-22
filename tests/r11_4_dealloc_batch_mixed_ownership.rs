@@ -72,8 +72,8 @@ fn dealloc_batch_mixed_owned_and_xthread() {
     let _g = SerialGuard::acquire();
     let _ = bootstrap::ensure();
 
-    let mut owner_lease =
-        HeapRegistry::dbg_claim_lease().expect("owner HeapRegistry::claim failed");
+    let mut owner_lease = HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep)
+        .expect("owner HeapRegistry::claim failed");
     let owner = owner_lease.core();
 
     let layout = Layout::from_size_align(32, 8).unwrap();
@@ -99,7 +99,8 @@ fn dealloc_batch_mixed_owned_and_xthread() {
         let handle = std::thread::spawn(move || {
             let _ = bootstrap::ensure();
             let mut remote_lease =
-                HeapRegistry::dbg_claim_lease().expect("remote HeapRegistry::claim failed");
+                HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep)
+                    .expect("remote HeapRegistry::claim failed");
             let remote = remote_lease.core();
             // SAFETY: valid layout; `remote` is this spawned thread's own slot.
             let p = remote.alloc(layout);

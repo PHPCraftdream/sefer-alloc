@@ -62,7 +62,7 @@ mod cell {
     use sefer_alloc::SeferAlloc;
 
     #[global_allocator]
-    static GLOBAL: SeferAlloc = SeferAlloc::new();
+    static GLOBAL: SeferAlloc = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
 
     /// One exact 16 KiB stock small size class, align 8. `16384` is among
     /// the stock extras and align 8 uses the small-align route, matching the

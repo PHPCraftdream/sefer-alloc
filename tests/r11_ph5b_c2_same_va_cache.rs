@@ -17,7 +17,8 @@ const LAYOUT: Layout = match Layout::from_size_align(2 * MIB, 8) {
     Ok(layout) => layout,
     Err(_) => panic!("invalid large layout"),
 };
-const CONFIG: LargeCacheConfig = LargeCacheConfig::new().budget_bytes(32 * MIB);
+const CONFIG: LargeCacheConfig =
+    LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep).budget_bytes(32 * MIB);
 static ALLOC: SeferAlloc = SeferAlloc::with_config(CONFIG);
 static REMOTE_FREE: AtomicPtr<u8> = AtomicPtr::new(ptr::null_mut());
 

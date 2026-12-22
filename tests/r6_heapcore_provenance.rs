@@ -13,7 +13,8 @@ unsafe fn narrow(ptr: *mut u8) -> *mut u8 {
 #[test]
 fn own_scalar_magazine_and_realloc_use_physical_block() {
     let _ = bootstrap::ensure();
-    let mut lease = HeapRegistry::dbg_claim_lease().expect("claim");
+    let mut lease =
+        HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep).expect("claim");
     let heap = lease.core();
 
     for size in 1..=7 {
@@ -89,7 +90,8 @@ fn own_scalar_magazine_and_realloc_use_physical_block() {
 #[test]
 fn own_batch_stages_only_physical_blocks() {
     let _ = bootstrap::ensure();
-    let mut lease = HeapRegistry::dbg_claim_lease().expect("claim");
+    let mut lease =
+        HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep).expect("claim");
     let heap = lease.core();
     let layout = Layout::from_size_align(1, 1).unwrap();
     let mut blocks = [std::ptr::null_mut(); 80];

@@ -36,7 +36,7 @@ use std::alloc::{GlobalAlloc, Layout};
 use sefer_alloc::{AllocCore, LargeCacheConfig, LargeThpMode, SeferAlloc};
 
 #[global_allocator]
-static GLOBAL: SeferAlloc = SeferAlloc::new();
+static GLOBAL: SeferAlloc = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
 
 const MIB: usize = 1024 * 1024;
 const CAP: u64 = 128;
@@ -47,8 +47,11 @@ const RECORDS: usize = 129; // one past the cap: the 129th record is dropped, cu
 fn ticket_log_capture_rejects_unsupported_windows_and_packs_the_threshold_losslessly() {
     // Bootstrap the process tuple through an explicit config, then drop it.
     drop(
-        AllocCore::new_with_config(LargeCacheConfig::new().huge_page_mode(LargeThpMode::Auto))
-            .expect("primordial bootstrap"),
+        AllocCore::new_with_config(
+            LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep)
+                .huge_page_mode(LargeThpMode::Auto),
+        )
+        .expect("primordial bootstrap"),
     );
 
     // --- Packing threshold and round-trip, through the production packer.

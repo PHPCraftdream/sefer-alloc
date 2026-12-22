@@ -71,7 +71,8 @@ const WARMUP: usize = 20;
 
 fn main() {
     let _ = bootstrap::ensure();
-    let mut lease = HeapRegistry::dbg_claim_lease().expect("HeapRegistry::claim returned null");
+    let mut lease = HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep)
+        .expect("HeapRegistry::claim returned null");
     let heap: &mut HeapCore = lease.core();
 
     let pool_cap = heap.dbg_pool_cap();

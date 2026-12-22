@@ -24,7 +24,8 @@ static TEST_LOCK: Mutex<()> = Mutex::new(());
 fn large_own_free_performs_single_canonical_lookup() {
     let _guard = TEST_LOCK.lock().unwrap();
     let _ = bootstrap::ensure();
-    let mut lease = HeapRegistry::dbg_claim_lease().expect("claim heap");
+    let mut lease = HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep)
+        .expect("claim heap");
     let heap = lease.core();
     // 4 MiB: unconditionally above every small/medium class ceiling, so
     // `class_for` yields None and the free takes the Large tail path.

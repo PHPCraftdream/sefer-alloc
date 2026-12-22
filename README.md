@@ -73,10 +73,10 @@ depending on ownerless progress must call and handle
 `SeferAlloc::start_maintenance()` during initialization.
 
 ```rust
-use sefer_alloc::SeferAlloc;
+use sefer_alloc::{CachedPayloadDecommit, SeferAlloc};
 
 #[global_allocator]
-static GLOBAL: SeferAlloc = SeferAlloc::new();
+static GLOBAL: SeferAlloc = SeferAlloc::new(CachedPayloadDecommit::Keep);
 
 fn main() {
     let v: Vec<u8> = (0..1024).map(|i| i as u8).collect();
@@ -84,7 +84,7 @@ fn main() {
 }
 ```
 
-`SeferAlloc::new()` uses defaults whose **large-cache** policy is tuned
+The cached-payload decommit policy is a mandatory explicit choice (`CachedPayloadDecommit`, no default): `CachedPayloadDecommit::Keep` reproduces the previous default behavior byte-for-byte (the cached payload stays committed), while `CachedPayloadDecommit::Release` enables payload decommit at deposit. `SeferAlloc::new(CachedPayloadDecommit::Keep)` uses defaults whose **large-cache** policy is tuned
 for throughput (unbounded large-cache, 256 MiB headroom, 1 s decay
 interval, 10 % decay rate, event-driven mode); the **small-segment
 pool** configuration default (`pool_segments=4, pool_byte_cap=16 MiB`)
@@ -103,7 +103,7 @@ disable the pool entirely — see
 for a latency-oriented opt-in. For RSS-sensitive or container
 deployments, see [Configuration](#configuration) below.
 
-### Memory policy — read this before you deploy `SeferAlloc::new()`
+### Memory policy — read this before you deploy `SeferAlloc::new(choice)`
 
 > **The default large-object cache retains up to 256 MiB *per
 > materialized heap/shard*, not 256 MiB for the whole process.** Each
@@ -136,7 +136,7 @@ deployments, see [Configuration](#configuration) below.
 > vs. 0 KiB for the same sequence without the trim call. Explicit,
 > fallible `SeferAlloc::start_maintenance()` now offers autonomous
 > ownerless sweeps. It is **not** started by allocation, deallocation or
-> `SeferAlloc::new()`; callers needing that guarantee must handle
+> `SeferAlloc::new(choice)`; callers needing that guarantee must handle
 > `MaintenanceStartError` and confirm success. The worker is process-lifetime,
 > with no shutdown API. These older RSS numbers predate the terminal-sidecar
 > cutover and are not fresh performance evidence for it.
@@ -152,11 +152,12 @@ with a tight memory limit — the shipped, one-line answer is a named
 profile:
 
 ```text
-use sefer_alloc::{SeferAlloc, Profile, LargeCachePolicy};
+use sefer_alloc::{CachedPayloadDecommit, SeferAlloc, Profile, LargeCachePolicy};
 
 #[global_allocator]
 static GLOBAL: SeferAlloc = SeferAlloc::with_profile(
     Profile::new().large_cache(LargeCachePolicy::Trimmed64MiB),
+    CachedPayloadDecommit::Keep,
 );
 ```
 
@@ -213,18 +214,21 @@ it into a small builder over **two independent axes** — `Profile` is now
 — because the two knobs are governed by unrelated evidence (R27-3/R27-4
 for the small pool, R30-6/R31-1 for the large cache) and bundling them
 meant a caller who wanted only one win had to accept the other axis's
-trade as a package deal. `Profile::new()` (== `Profile::DEFAULT`) is
-byte-identical to `SeferAlloc::new()`; each axis is an explicit, opt-in
-alternative, independently settable.
+trade as a package deal. `Profile::new()` (== `Profile::DEFAULT`) with
+`CachedPayloadDecommit::Keep` is byte-identical to
+`SeferAlloc::new(CachedPayloadDecommit::Keep)`; each axis is an explicit,
+opt-in alternative, independently settable, and the `CachedPayloadDecommit`
+choice is passed explicitly alongside the profile (no default).
 
 ```rust
-use sefer_alloc::{SeferAlloc, Profile, SmallPoolPolicy, LargeCachePolicy};
+use sefer_alloc::{CachedPayloadDecommit, SeferAlloc, Profile, SmallPoolPolicy, LargeCachePolicy};
 
 #[global_allocator]
 static GLOBAL: SeferAlloc = SeferAlloc::with_profile(
     Profile::new()
         .small_pool(SmallPoolPolicy::Throughput)
         .large_cache(LargeCachePolicy::Trimmed64MiB),
+    CachedPayloadDecommit::Keep,
 );
 ```
 
@@ -250,7 +254,7 @@ not an RSS bound (see `budget_bytes` above for an actual cap):**
 |---|---|---|
 | `LargeCachePolicy::LowHeadroom` | `16 MiB` | **discloses a cost**: 12.5-percentage-point large-cache hit-rate loss vs 64/256 MiB (87.5 % vs 100.0 %, exact at 1/8/32 threads — [`R30_6`](docs/perf/R30_6_LARGE_CACHE_HEADROOM_AB_GATE.md) §0.1) |
 | `LargeCachePolicy::Trimmed64MiB` | `64 MiB` | full 100.0 % hit-rate parity with the 256 MiB default **at a 64 MiB rounded working set** (~34–37 MiB/heap vs ~238–241 MiB/heap post-drain floor — [`R30_6`](docs/perf/R30_6_LARGE_CACHE_HEADROOM_AB_GATE.md) §0/§8, [`R29_13`](docs/perf/R29_13_LARGE_CACHE_RETENTION_GATE.md) §0) — but **NOT beyond that boundary**: [`R31_1`](docs/perf/R31_1_LARGE_CACHE_HEADROOM_CROSSING_REGIME_GATE.md) measured the tie BREAKING at 128 MiB/288 MiB bursts, paying the SAME 12.5-percentage-point loss as `LowHeadroom` |
-| `LargeCachePolicy::Default` | `256 MiB` (`production` default, unchanged) | baseline — the value `SeferAlloc::new()` already uses |
+| `LargeCachePolicy::Default` | `256 MiB` (`production` default, unchanged) | baseline — the value `SeferAlloc::new(CachedPayloadDecommit::Keep)` already uses |
 | `LargeCachePolicy::DiverseTurnover` | `256 MiB` (same floor as `Default`) | profile value remains opt-in configuration; `large-cache-extended` widening is included in `production` — see below |
 
 `LargeCachePolicy::DiverseTurnover` is a named, explicitly opt-in policy
@@ -301,7 +305,7 @@ enum values. Each sets budget = headroom to 512 MiB, 1 GiB, or 2 GiB per heap;
 `budget_bytes` is the hard per-heap admission ceiling and `headroom_bytes` is
 the decay target/floor. Decay is 1000 bp / 1000 ms, reuse is 2, and all other
 settings are unchanged. Configure one with
-`LargeCacheConfig::new().budget_bytes(cap).headroom_bytes(cap)` and
+`LargeCacheConfig::new(CachedPayloadDecommit::Keep).budget_bytes(cap).headroom_bytes(cap)` and
 `SeferAlloc::with_config(CONFIG)`. This snippet changes only the Large-cache
 configuration; it does NOT recreate the P381 judge's Small-pool configuration,
 which is separately set in `examples/g1_wild_judge/arm.rs:44-85`. Cache config
@@ -381,16 +385,16 @@ report also publishes derived context-only bounds 2.430–2.906, a different
 quantity).
 
 **Recipe 1 — bigger Large cache (`cache2g`).**
-`LargeCacheConfig::new().budget_bytes(2 << 30).headroom_bytes(2 << 30)` used via
+`LargeCacheConfig::new(CachedPayloadDecommit::Keep).budget_bytes(2 << 30).headroom_bytes(2 << 30)` used via
 [`SeferAlloc::with_config(CONFIG)`](#basic-usage) — the same knob pair the P381
 section above describes (`budget_bytes` is the hard per-heap admission ceiling,
 `headroom_bytes` is the decay target/floor; per-heap, not process-wide).
 
 ```rust
-use sefer_alloc::{SeferAlloc, LargeCacheConfig};
+use sefer_alloc::{CachedPayloadDecommit, SeferAlloc, LargeCacheConfig};
 
 const CONFIG: LargeCacheConfig =
-    LargeCacheConfig::new().budget_bytes(2 << 30).headroom_bytes(2 << 30);
+    LargeCacheConfig::new(CachedPayloadDecommit::Keep).budget_bytes(2 << 30).headroom_bytes(2 << 30);
 
 #[global_allocator]
 static GLOBAL: SeferAlloc = SeferAlloc::with_config(CONFIG);
@@ -412,9 +416,9 @@ retained cache: up to the 2 GiB budget/headroom per heap.
 (see [Huge pages: settings and when to enable them](#huge-pages-settings-and-when-to-enable-them)):
 
 ```rust
-use sefer_alloc::{SeferAlloc, LargeCacheConfig, LargeThpMode};
+use sefer_alloc::{CachedPayloadDecommit, SeferAlloc, LargeCacheConfig, LargeThpMode};
 
-const CONFIG: LargeCacheConfig = LargeCacheConfig::new()
+const CONFIG: LargeCacheConfig = LargeCacheConfig::new(CachedPayloadDecommit::Keep)
     .budget_bytes(2 << 30)
     .headroom_bytes(2 << 30)
     .huge_page_mode(LargeThpMode::Always)
@@ -432,15 +436,15 @@ price: `large` 1.105780 [1.075399, 1.137018] and `wild` 1.028119
 [1.018625, 1.037702] — both price cells, so it also remains a flag. No memory breach in any scenario.
 
 Note on fidelity: what the snippet above reproduces is the Large-cache/THP
-knobs only. The measured judge arms are not plain `LargeCacheConfig::new()`
+knobs only. The measured judge arms are not plain `LargeCacheConfig::new(CachedPayloadDecommit::Keep)`
 defaults plus these knobs: they are built on the judge's base config, which
 pins the P381 small-pool profile (`CACHE_BASE_CONFIG` in
-`examples/g1_wild_judge/arm.rs`: `LargeCacheConfig::DEFAULT.pool(
+`examples/g1_wild_judge/arm.rs`: `LargeCacheConfig::new(CachedPayloadDecommit::Keep).pool(
 SmallSegmentPoolConfig::new().pool_segments(4).pool_byte_cap(4 << 22)
 .adaptive_pool_segments(32).adaptive_pool_byte_cap(32 << 22))`; judge compiled
 with `production`, `WJ_SMALL_POOL_ADAPTIVE_OFF` unset in the slot), and the
 P601 Recipe-2 arm is published via
-`SeferAlloc::with_dense_config(SeferDenseConfig::new().large_cache(..))` with
+`SeferAlloc::with_dense_config(SeferDenseConfig::new(CachedPayloadDecommit::Keep).large_cache(..))` with
 both dense handles false (`examples/g1_wild_judge/p601_stack.rs`). That
 `with_dense_config` path is equivalent to plain `with_config` when both dense
 bools are false per code reading (`sefer_config.rs`, `core.rs`), but that
@@ -474,8 +478,8 @@ Caveats, all of them:
   far above the 1.10 rule — the gap remains (see
   [`OPEN_ITEMS.md`](docs/perf/OPEN_ITEMS.md) card 162).
 
-**Recommended dense preset — `LargeCacheConfig::large_dense()` (opt-in; defaults unchanged).**
-`LargeCacheConfig::large_dense()` is one `const fn` preset that reproduces the measured `p606_u256k` configuration (design [`P620`](docs/perf/P620_LARGE_DENSE_PUBLIC_PARAMETER_DESIGN.md)): `budget_bytes(2 << 30)`, `headroom_bytes(2 << 30)`, `huge_page_mode(LargeThpMode::Always)`, `huge_page_block_min_bytes(256 << 10)`, `huge_page_extent(ThpExtent::UsablePrefix)`, and the judge pool pin — baseline `pool_segments(4)` / `pool_byte_cap(4 << 22)` (16 MiB) plus, under `small-pool-adaptive`, `adaptive_pool_segments(32)` / `adaptive_pool_byte_cap(32 << 22)` (128 MiB). Every other knob stays at its default, and both dense handles are `false`: plain `SeferAlloc::with_config(LargeCacheConfig::large_dense())` suffices (no `large-dense-levers`). It is **opt-in only**: `LargeCacheConfig::DEFAULT`, `new()`, `Profile` and `production` are unchanged, and explicit setters chained after it win (`.large_dense().budget_bytes(x)` resolves `x`). `Profile` is orthogonal and never yields this preset.
+**Recommended dense preset — `LargeCacheConfig::large_dense(choice)` (opt-in; takes the mandatory `CachedPayloadDecommit` choice).**
+`LargeCacheConfig::large_dense(choice)` is one `const fn` preset that takes the mandatory `CachedPayloadDecommit` choice (no default) and applies it to `decommit_cached_payload` — pass `CachedPayloadDecommit::Keep` for the committed-payload baseline — while reproducing the measured `p606_u256k` configuration (design [`P620`](docs/perf/P620_LARGE_DENSE_PUBLIC_PARAMETER_DESIGN.md)): `budget_bytes(2 << 30)`, `headroom_bytes(2 << 30)`, `huge_page_mode(LargeThpMode::Always)`, `huge_page_block_min_bytes(256 << 10)`, `huge_page_extent(ThpExtent::UsablePrefix)`, and the judge pool pin — baseline `pool_segments(4)` / `pool_byte_cap(4 << 22)` (16 MiB) plus, under `small-pool-adaptive`, `adaptive_pool_segments(32)` / `adaptive_pool_byte_cap(32 << 22)` (128 MiB). Every other knob stays at its default, and both dense handles are `false`: plain `SeferAlloc::with_config(LargeCacheConfig::large_dense(CachedPayloadDecommit::Keep))` suffices (no `large-dense-levers`). It is **opt-in only**: `LargeCacheConfig::new(choice)`, `Profile` (with its own explicit choice) and `production` are otherwise unchanged, and explicit setters chained after it win (`.large_dense(CachedPayloadDecommit::Keep).budget_bytes(x)` resolves `x`). `Profile` is orthogonal and never yields this preset.
 
 **When to use:** dense Large workloads whose traffic repeats many fresh Large allocations per heap — the G1 `large_dense` scenario. The preset matches the measured arm composition exactly only in a build carrying `small-pool-adaptive` with the judge escape `WJ_SMALL_POOL_ADAPTIVE_OFF` unset (the measured build shape: `examples/g1_wild_judge/thp.rs:202-217`); without `small-pool-adaptive` the adaptive fields are absent (baseline 4 / 16 MiB), and under the judge escape the judge pins 4 / 16 MiB instead, so exact reproduction does not hold in those builds.
 
@@ -484,7 +488,7 @@ Caveats, all of them:
 **When NOT to use:** sparse `large`, `wild` and `phase` pay a measured price — P607 time vs `sefer`: `large` 1.637771 [1.588436, 1.688639], `wild` 1.215554 [1.200627, 1.230667], `phase` 1.162642 [1.146403, 1.179111] (`P607_COVERAGE_CACHE_COMBINATIONS_RESULTS.md:81,91,101`), and memory vs `mi` breaches on `wild` (ratio 2.621576, +720,680,960 bytes / 687.294922 MiB) and `phase` (ratio 1.816258, +468,039,680 bytes / 446.357422 MiB) (`:185,195`); `wild` time on the P615 host class is UNKNOWN (control anchor outside [0.98, 1.02] in 3/3 runs, `P615_LARGE_DENSE_FAULT_PATH_SLOT_RESULTS.md:502,514`). Do not use it in memory-sensitive deployments that cannot accept a 2 GiB per-heap budget/headroom plus the pool pin; Windows/macOS, THP `always` hosts and other host classes are unmeasured. It is not a cost-free tuning knob: shrinking the budget is a measured time loss on `large_dense` (parity uppers 2 GiB 1.1209018374333202 -> 1 GiB 1.1426456693207383 -> 512 MiB 1.3059529569230048 -> 256 MiB 1.869266359401489; headroom 512 MiB 1.1864867353073842; THP advised-bytes caps 3.0191624705192632 / 3.2583699644518616 — `P607_COVERAGE_CACHE_COMBINATIONS_RESULTS.md:265,288-290`). First-config-wins and the two conflict counters are unchanged: a differing THP tuple counts `AllocCore::dbg_thp_tuple_conflicts()` / `AllocStats::thp_tuple_conflicts` and NOT `config_conflicts_total()`; a differing per-heap re-claim counts `config_conflicts_total()`.
 
 **Owner-idle-release mode (opt-in, task #391; `large-cache-idle-release`).**
-`LargeCacheConfig::new().release_after_idle()` selects
+`LargeCacheConfig::new(CachedPayloadDecommit::Keep).release_after_idle()` selects
 `LargeCacheMode::IdleRelease`. The feature is **off by default and is NOT in
 `production` or any other bundle** — `production` implies
 `large-cache-adaptive`, under which the idle API is deliberately NOT
@@ -649,8 +653,8 @@ first touch); returning it lowers RSS. The defaults favour speed for bursts that
 
 | Setting | How it works | Faster when | Costs | Change it when |
 |---|---|---|---|---|
-| [`Profile`](#named-profiles-profile-alloc-decommit) (`SeferAlloc::with_profile`) | Named presets for the two axes below (small pool, large cache); `Profile::new()` is the default | — | — | You want a measured preset instead of individual numbers |
-| `LargeCacheConfig::large_dense()` (opt-in dense Large preset; default unchanged) | One `const fn` preset reproducing the measured `p606_u256k` arm: 2 GiB `budget_bytes` + 2 GiB `headroom_bytes`, `Always` THP with 256 KiB minimum and `UsablePrefix` extent, pool baseline 4 segments / 16 MiB plus adaptive ceiling 32 segments / 128 MiB under `small-pool-adaptive`, dense handles `false` | Many fresh Large allocations per heap repeating a working set (`large_dense`) | **Does not close the memory goal:** memory dual-rule breach vs mimalloc remains (P607 ratio 1.116334, +226,680,832 bytes / 216.179688 MiB); time parity upper never <= 1.10; sparse `large`/`wild`/`phase` pay time/memory prices; up to 2 GiB retained per heap; exact reproduction only in the measured `small-pool-adaptive` build with `WJ_SMALL_POOL_ADAPTIVE_OFF` unset | A dense Large workload whose own time+RSS measurement accepts the trade-off; see the dense recipes paragraph below |
+| [`Profile`](#named-profiles-profile-alloc-decommit) (`SeferAlloc::with_profile(profile, choice)`) | Named presets for the two axes below (small pool, large cache); `Profile::new()` is the default profile, and the mandatory `CachedPayloadDecommit` choice is passed explicitly alongside it (`SeferAlloc::with_profile(profile, choice)`, `Profile::to_config(choice)`, `LargeCacheConfig::for_profile(profile, choice)`) | — | — | You want a measured preset instead of individual numbers |
+| `LargeCacheConfig::large_dense(choice)` (opt-in dense Large preset; takes the mandatory `CachedPayloadDecommit` choice) | One `const fn` preset taking the mandatory `CachedPayloadDecommit` choice and reproducing the measured `p606_u256k` arm: 2 GiB `budget_bytes` + 2 GiB `headroom_bytes`, `Always` THP with 256 KiB minimum and `UsablePrefix` extent, pool baseline 4 segments / 16 MiB plus adaptive ceiling 32 segments / 128 MiB under `small-pool-adaptive`, dense handles `false` | Many fresh Large allocations per heap repeating a working set (`large_dense`) | **Does not close the memory goal:** memory dual-rule breach vs mimalloc remains (P607 ratio 1.116334, +226,680,832 bytes / 216.179688 MiB); time parity upper never <= 1.10; sparse `large`/`wild`/`phase` pay time/memory prices; up to 2 GiB retained per heap; exact reproduction only in the measured `small-pool-adaptive` build with `WJ_SMALL_POOL_ADAPTIVE_OFF` unset | A dense Large workload whose own time+RSS measurement accepts the trade-off; see the dense recipes paragraph below |
 | `.headroom_bytes` (large cache, default 256 MiB per heap) | A freed Large block (above ~253 KiB, rounded up to whole 4 MiB segments) is kept in the heap's cache; the time decay gives cached bytes above this floor back to the OS | The same large sizes are allocated again soon after being freed | **256 MiB decay floor plus learned adaptive extra, bounded by the heap's recent peak of live Large bytes; `budget_bytes` remains the hard ceiling** | Many threads each touch Large blocks and the sum of floors is too much for the machine (lower it), or a burst is bigger than the floor and is re-faulted every round (raise it) |
 | `.budget_bytes` (large cache, default unbounded) | Hard ceiling on cached bytes per heap: a free that would exceed it evicts the oldest cached spans first; `0` turns the cache off | — | A burst bigger than the ceiling is partly re-reserved and re-faulted | You need a real RSS bound for the Large cache (containers) |
 | `.decay_interval_ms` / `.decay_rate_percent` (default 1000 ms / 10 %) | Each due interval releases this fraction of the bytes above the decay target (the floor plus the learned adaptive extra), at least 75 % after a quiet interval under adaptive retention; checked on Large allocs/frees, never on a timer | — | Faster decay = less memory held, more re-faults on the next burst | Bursts repeat less often than every few intervals, so the cache has shrunk before they return (raise the interval), or memory must go back sooner (lower it, or raise the rate) |
@@ -659,7 +663,7 @@ first touch); returning it lowers RSS. The defaults favour speed for bursts that
 | `.route_pin_cache_slots` (default 32, process-wide) | Per-thread cache used when a block is freed by a thread other than the one that allocated it | Producer/consumer threads free into many owners' segments | ≈ 0.29 MiB per slot per freeing thread | Many cross-thread owners per freeing thread (raise) or many idle producer threads (lower) |
 | `.huge_page_after_segments` (Linux, default 1, process-wide) | From the N-th ordinary small segment of the process on, new ordinary small segments are advised `MADV_HUGEPAGE`; `0` never advises the ordinary small segments (the independent sidecar slab advice stays on) | A heap grows large and touches its memory densely | Up to 2 MiB extra RSS per lightly used segment | Strict RSS limits (`0`), or a sparsely touched heap (raise it) |
 | `.huge_page_mode` / `.huge_page_block_min_bytes` / `.huge_page_budget_bytes` / `.huge_page_gradient` (supported Linux default `Always`, process-wide) | On the supported ordinary Linux fresh Large path only (`align < SEGMENT`, non-NUMA), `Always` attempts `MADV_HUGEPAGE` over the separately 2 MiB-floored extent when the **requested** size reaches the default 8 MiB minimum. `Off` suppresses positive advice; `Auto` learns per-request-size-group shares. Origin filtering happens first. The advised-byte budget limits outstanding advised bytes, **not RSS**. The first explicit config publishes the whole tuple once; a runtime policy publication supersedes it for later fresh reservations, and later runtime publications update it. Biased and NUMA-aware paths are excluded. Later differing explicit configs are ignored and counted in `AllocStats::thp_tuple_conflicts` / `AllocCore::dbg_thp_tuple_conflicts()` (distinct from the per-heap `config_conflicts_total()`); identical re-publication adds none. Measured effect of `huge_page_block_min_bytes`: P415 (2/4 MiB minima: `large_dense` ~13%/~8% faster at unchanged peak RSS, sparse `large` ~17%/~12% slower with +153/+99 MiB peak RSS); P609 installed `#[global_allocator]` `realloc_x2_warm` with 1 MiB minimum only: `sefer_hpbmin1/sefer` 0.5121 [0.5069; 0.5173], `sefer/mi` 2.8516, `sefer_hpbmin1/mi` 1.4602 (`docs/perf/P609_REALLOC_X2_WARM_GAP_DIAGNOSIS_RESULTS.md:114-118`; one host per job, installed global allocator layer; the cause of the residual gap is not established). Enable only after measuring your own dense/sparse or realloc-chain workload and RSS. | Sparse workloads may use more resident memory with a lower threshold | Tune against your own dense and sparse workload; see [How to choose a threshold for your workload](#how-to-choose-a-threshold-for-your-workload) |
-| `.decommit_cached_payload(bool)` (default `false`; staged flip after the P619 slot) | A freed Large block keeps its cache slot, VA reservation and byte accounting, but the payload pages are returned to the OS at deposit: Linux/Android `MADV_DONTNEED` (lazy re-fault as zero pages), Windows `MEM_DECOMMIT` with a hit-path `recommit` before writes (refusal releases the slot and falls back to a fresh mapping or null); Darwin/BSD/miri/mock are no-ops | RSS-sensitive workloads whose peak is retained-but-free cached Large payload | A cache hit re-faults (Linux) or recommits (Windows) the payload before writing; THP backing is not restored on reuse | Cache deposits dominate peak RSS and next-use latency matters less; leave OFF for RSS-insensitive latency-critical Large churn |
+| `.decommit_cached_payload: CachedPayloadDecommit` (mandatory choice; no default — passed to `LargeCacheConfig::new(choice)`; `.decommit_cached_payload(bool)` overrides explicitly) | A freed Large block keeps its cache slot, VA reservation and byte accounting, but under `Release` the payload pages are returned to the OS at deposit: Linux/Android `MADV_DONTNEED` (lazy re-fault as zero pages), Windows `MEM_DECOMMIT` with a hit-path `recommit` before writes (refusal releases the slot and falls back to a fresh mapping or null); Darwin/BSD/miri/mock are no-ops; `Keep` (former `false`) leaves the cached payload committed as before | RSS-sensitive workloads whose peak is retained-but-free cached Large payload | A cache hit re-faults (Linux) or recommits (Windows) the payload before writing; THP backing is not restored on reuse | Cache deposits dominate peak RSS and next-use latency matters less; choose `Keep` for RSS-insensitive latency-critical Large churn |
 | `.huge_page_realloc_min_bytes` (**implemented; measured in P410; still opt-in, default `None`**) | Optional minimum (`Option<usize>`, default `None`) for fresh `ReallocMove` destinations only. `None` inherits the global minimum; `Some(0)` is valid. Ordinary allocations keep the global minimum; the origin filter runs first and can make this knob inactive. The first explicit config publishes the whole tuple; a runtime policy publication supersedes it for later fresh reservations. Later differing explicit configs are ignored and counted in `AllocStats::thp_tuple_conflicts` / `AllocCore::dbg_thp_tuple_conflicts()` (separate from `config_conflicts_total()`, which counts per-heap re-claim/fallback large-cache/pool policy mismatches; identical re-publication adds none). P410's synthetic direct-call G1 judge changed only the realloc minimum to 1 MiB; primary instrumented `realloc_wall_ns/ops` ratios (`sefer_rmmin1/sefer`) were 0.5748 [0.5624; 0.5876] cold x2, 0.5550 [0.5385; 0.5721] warm x2, and 0.9608 [0.9347; 0.9876] x1p25 (zero advice attempts). Timing arms are paired within each job/host; jobs used different hosts, so do not compare across jobs. [P410 results](docs/perf/P410_REALLOC_MOVE_THP_MIN_RESULTS.md). P609's installed `#[global_allocator]` `realloc_x2_warm` job (one host per job, installed global allocator layer; the cause of the residual gap is not established) measured `sefer_hpbmin1` (`huge_page_block_min_bytes(1 MiB)` only): `sefer_hpbmin1/sefer` 0.5121 [0.5069; 0.5173], `sefer/mi` 2.8516, `sefer_hpbmin1/mi` 1.4602 (`docs/perf/P609_REALLOC_X2_WARM_GAP_DIAGNOSIS_RESULTS.md:114-118`), and the `huge_page_realloc_min_bytes(1 MiB)` arm `sefer_rmmin1/sefer` 0.5246 [0.5200; 0.5291] (line 116); enable only after measuring your own realloc chain and RSS. | Large-buffer realloc chains | A lower minimum can increase sparse-workload memory; the advised-byte budget is not an RSS cap | Use only when realloc destinations need a different threshold, and measure your own chain and RSS; see [`P410_REALLOC_MOVE_THP_MIN_DESIGN.md`](docs/perf/P410_REALLOC_MOVE_THP_MIN_DESIGN.md) |
 
 Three facts that the table cannot show:
@@ -672,7 +676,7 @@ Three facts that the table cannot show:
 - **Nothing is released while the process is idle.** Decay runs from allocator calls. To give memory back at a known
   point, call `SeferAlloc::trim_current_thread()` from that thread (its large cache, pool and parked magazines). The
   worker started by `SeferAlloc::start_maintenance()` reclaims heaps no thread currently owns; it does not take over
-  a live thread's caches (see [Memory policy](#memory-policy--read-this-before-you-deploy-seferallocnew)).
+  a live thread's caches (see [Memory policy](#memory-policy--read-this-before-you-deploy-seferallocnewchoice)).
 
 **Learned retention (enabled by `production` via Cargo feature `large-cache-adaptive`).** The fixed 8 slots are the
 wrong size for a program that frees and re-allocates a big working set, and the right size depends on the program. The heap learns it: an allocation that misses the cache while a span the cache recently gave back would have served it
@@ -684,9 +688,9 @@ stops (an interval with no mistakes and little use of the retained memory) the e
 3/4 of the excess per step, returning memory toward the `headroom_bytes` floor. To use the old fixed 8-slot behavior, build without `large-cache-adaptive` and `large-cache-extended` (there is no runtime mode switch); use the other `production` features: `alloc-global alloc-xthread alloc-decommit fastbin alloc-segment-directory small-pool-adaptive primordial-lazy-commit`. J14 C2's warm 2 GiB free/re-alloc rounds ran at mimalloc speed (sefer/mi 0.96–1.17) versus 27–67× slower without; its formal NO-GO was solely the Windows many-16x128 MiB A/A cell (0.949–1.000) not containing 1, accepted by the owner on 2026-11-25. The separate Windows A/B found `large` x/base 0.655 (0.602–0.712) and x/mi 0.952 (0.803–1.128); ratios only meaningful (CPU-capped run). See [`docs/perf/P217_ADAPTIVE_PROMOTION.md`](docs/perf/P217_ADAPTIVE_PROMOTION.md) for the bounded interpretation and full data.
 
 ```rust
-use sefer_alloc::{SeferAlloc, LargeCacheConfig, LargeCacheMode};
+use sefer_alloc::{CachedPayloadDecommit, SeferAlloc, LargeCacheConfig, LargeCacheMode};
 
-const CONFIG: LargeCacheConfig = LargeCacheConfig::new()
+const CONFIG: LargeCacheConfig = LargeCacheConfig::new(CachedPayloadDecommit::Keep)
     .budget_bytes(512 * 1024 * 1024)      // 512 MiB hard ceiling per shard
     .headroom_bytes(64 * 1024 * 1024)     //  64 MiB anti-thrash floor
     .decay_interval_ms(200)               // 200 ms per due decay interval
@@ -706,7 +710,7 @@ static GLOBAL: SeferAlloc = SeferAlloc::with_config(CONFIG);
 | `.decay_interval_ms(N)` | `1000` ms | Monotonic elapsed-time period for counting due decay steps, not minimum spacing between invocations. Each eligible clock check processes up to eight due intervals; the timer advances by `due × interval`, retaining the remainder and excess whole-interval debt for later invocations. A step computes the current excess and FIFO-evicts whole spans toward `excess × rate`. A zero interval means "one step per eligible event" under `Lazy` only; under the feature-gated `IdleRelease` mode (`release_after_idle()`) an explicit zero is clamped at config resolution to the default 1000 ms interval. |
 | `.decay_rate_percent(N)` | `10` % | Fraction of the excess released per tick, integer percent in `[1, 100]` (clamped). `10` ⇒ release 10 % per tick (self-damping exponential decay); `100` ⇒ flush all excess in one tick. |
 | `.depot_budget_bytes(N)` | `1 MiB` | Per-heap (per-thread) byte budget for full small-class magazines parked **above** the fixed depot floor, so a free burst larger than one magazine refills from parked magazines instead of round-tripping through segment free lists. `0` turns the overflow off. Rounded down to 256 B, capped at 16,774,912 B. Needs `fastbin` + `alloc-decommit` (ignored otherwise). See [Depot overflow budget](#depot-overflow-budget-fastbin--alloc-decommit). |
-| `.decommit_cached_payload(bool)` | `false` (`DEFAULT_DECOMMIT_CACHED_PAYLOAD`; the flip is a separate staged commit) | Per-heap first-claim-wins flag (a conflicting later request increments `config_conflicts_total()`): when ON, both Large-cache deposit sites decommit the payload range while keeping the slot; a hit still reports non-fresh (so `alloc_zeroed` zeros explicitly), and on Windows the hit path recommits the payload first (a refused recommit releases the slot and falls back to a fresh mapping or null). Platform query `Reservation::decommit_reclaims_and_zeroes()` makes Darwin/BSD/miri/mock a documented no-op; Linux/Android re-faults lazily. `budget_bytes`/`headroom_bytes`/decay/`IdleRelease` are unchanged; THP advice is fresh-only so reuse is THP-cold; realloc move destinations and Small-to-Large promotions use the same hit path. P613 cache-off boundary (an UPPER BOUND, one host): `large` −72.80 % (−382.9 MiB), `wild` −19.26 % (−22.2 MiB), `phase` −1.99 % (below the 10 % bar); no P619 measurement exists yet. See [Decommitting cached Large payloads](#decommitting-cached-large-payloads-decommit_cached_payload-opt-in-default-off). |
+| `.decommit_cached_payload: CachedPayloadDecommit` (the `.decommit_cached_payload(bool)` setter remains an explicit override) | no default — mandatory `CachedPayloadDecommit` argument to `LargeCacheConfig::new` (`Keep` / `Release`); `.decommit_cached_payload(bool)` overrides explicitly (`true` -> `Release`, `false` -> `Keep`) | Per-heap first-claim-wins choice (a conflicting later request increments `config_conflicts_total()`): under `Release`, both Large-cache deposit sites decommit the payload range while keeping the slot; a hit still reports non-fresh (so `alloc_zeroed` zeros explicitly), and on Windows the hit path recommits the payload first (a refused recommit releases the slot and falls back to a fresh mapping or null); `Keep` (former `false`) leaves the cached payload committed, reproducing the previous default behavior byte-for-byte. Platform query `Reservation::decommit_reclaims_and_zeroes()` makes Darwin/BSD/miri/mock a documented no-op; Linux/Android re-faults lazily. `budget_bytes`/`headroom_bytes`/decay/`IdleRelease` are unchanged; THP advice is fresh-only so reuse is THP-cold; realloc move destinations and Small-to-Large promotions use the same hit path. P613 cache-off boundary (an UPPER BOUND, one host): `large` −72.80 % (−382.9 MiB), `wild` −19.26 % (−22.2 MiB), `phase` −1.99 % (below the 10 % bar). The P619 measurement slot returned verdict D in all three runs, and the P619 staged default-flip plan is superseded by owner decision 2026-12-21 (task #544 / P623): there is no default to flip; the flag is an explicit per-config choice. See [Decommitting cached Large payloads](#decommitting-cached-large-payloads-decommit_cached_payload-mandatory-cachedpayloaddecommit-choice). |
 | `.route_pin_cache_slots(N)` | `32` | Slots of the per-thread cache of route descriptors used when a block is freed on a thread other than the one that allocated it (`alloc-xthread`). Rounded down to a power of two, clamped to `4..=64`. More slots keep a producer that frees into more owner segments off the shared directory lookup, and raise the worst-case memory held by an idle producer thread (≈ 0.29 MiB per slot). Process-wide, first config wins. See [Foreign-free route pin cache](#foreign-free-route-pin-cache-alloc-xthread--alloc-decommit). |
 | `.huge_page_after_segments(N)` | `1` | Linux transparent-huge-page hint for growing heaps: from the N-th small segment (4 MiB each, counted over the process) on, a newly reserved small segment is advised `MADV_HUGEPAGE`. The default `1` hints the very first reservation; `0` never hints. Fewer page faults while a heap grows, more resident memory for lightly used segments. Process-wide, first config wins. See [Transparent huge pages](#transparent-huge-pages-linux). |
 | `.huge_page_mode(M)` | `Always` on Linux (`alloc-decommit`, not `numa-aware`); `Off` on Android (code-supported, unmeasured) and other OSes | Large-block THP policy on the supported ordinary fresh Segment path (`align < SEGMENT`, non-NUMA, `alloc-decommit`): Linux defaults `Always` and attempts `MADV_NOHUGEPAGE` under explicit `Off` (that pin is Linux-only); Android defaults `Off` but is code-supported — an explicit runtime setter may submit positive advice (unmeasured); other unsupported OSes default `Off` and are no-ops. `Always` advises eligible fresh requests (default minimum 8 MiB); explicit `Auto` learns a per-request-size-group share from clean owner-free controls; positive advice is best effort (kernel refusal does not fail allocation or change accounting). `align >= SEGMENT` and NUMA-aware paths are outside this policy. |
@@ -717,7 +721,7 @@ static GLOBAL: SeferAlloc = SeferAlloc::with_config(CONFIG);
 | `.huge_page_origins(O)` | `ThpOrigins::Both` | Which allocator origins may apply Large-THP policy on the supported path (task #332 stage A): `Both` (default), `AllocOnly` (fresh allocations only — `alloc`, `alloc_zeroed`, batch, aligned) or `ReallocMoveOnly` (only mappings born of a realloc move: the allocator's own move leg, a foreign move leg, or a Small/medium→Large promotion). A denied origin receives neither positive advice nor a `MADV_NOHUGEPAGE` pin and has no accounting effect. Cache hits and in-place growth never advise regardless. See [Large-block THP advice](#large-block-thp-advice-linux-default-explicit-overrides). |
 | `.huge_page_realloc_min_bytes(N)` (**implemented; measured in P410; still opt-in, default `None`**) | `None` (inherit `.huge_page_block_min_bytes`) | Stores a ReallocMove-destination requested-size minimum without validation or rounding; `Some(0)` is valid. Ordinary Alloc uses the global minimum. The origin filter runs first and can make this inactive. The first explicit config publishes the whole tuple, while runtime publications supersede/update runtime policy for subsequent fresh reservations. Later differing explicit configs are ignored and counted in `AllocStats::thp_tuple_conflicts` / `AllocCore::dbg_thp_tuple_conflicts()` (separate from `config_conflicts_total()`, which counts per-heap re-claim/fallback large-cache/pool policy mismatches; identical re-publication adds none). Values pack as `u64` and saturate on decode (same >64-bit `usize` caveat as above). In the P410 synthetic direct-call G1 judge, `sefer_rmmin1` changed only this handle to 1 MiB; primary `realloc_wall_ns/ops` timing included `bench-internals` instrumentation, with paired ratios vs `sefer` 0.5748 [0.5624; 0.5876] cold x2 and 0.5550 [0.5385; 0.5721] warm x2. Arms are paired within jobs; jobs used different hosts. [P410 results](docs/perf/P410_REALLOC_MOVE_THP_MIN_RESULTS.md). P609's installed `#[global_allocator]` `realloc_x2_warm` job (one host per job, installed global allocator layer; the cause of the residual gap is not established) measured `sefer_hpbmin1` (`huge_page_block_min_bytes(1 MiB)` only): `sefer_hpbmin1/sefer` 0.5121 [0.5069; 0.5173], `sefer/mi` 2.8516, `sefer_hpbmin1/mi` 1.4602 (`docs/perf/P609_REALLOC_X2_WARM_GAP_DIAGNOSIS_RESULTS.md:114-118`), and the `huge_page_realloc_min_bytes(1 MiB)` arm `sefer_rmmin1/sefer` 0.5246 [0.5200; 0.5291] (line 116); enable only after measuring your own realloc-chain timing and RSS. |
 | `.mode(M)` | `Lazy` | Decay trigger. **`Lazy`** is event-driven: above headroom, the first eligible call primes a nonzero-interval timer; subsequent clock checks occur every 64th eligible large alloc/free and process bounded catch-up inline. A zero interval bypasses the stride and runs one step per eligible call, including the first — **Lazy semantics only**: under the feature-gated `IdleRelease` mode an explicit zero instead resolves to the default 1000 ms interval (clamped at config resolution). No background thread, idle process pays nothing. `LargeCacheMode` is `#[non_exhaustive]`, leaving room for a future background-scavenger mode as a non-breaking addition. |
-| `LargeCacheConfig::large_dense()` | fixed preset (no parameters; `DEFAULT`/`new()` unchanged) | Returns the fixed measured `u256k` composition: 2 GiB budget/headroom, `Always` @ 256 KiB minimum, `UsablePrefix` extent, pool baseline 4 / 16 MiB plus adaptive ceiling 32 / 128 MiB under `small-pool-adaptive`, all other knobs at defaults, dense handles `false`. Explicit setters chained after it win (`.large_dense().budget_bytes(x)` resolves `x`). Judge-layer measured trade-off, scope and when NOT to use: the dense recipes paragraph above and `docs/perf/P620_LARGE_DENSE_PUBLIC_PARAMETER_DESIGN.md`. |
+| `LargeCacheConfig::large_dense(choice)` | fixed preset taking the mandatory `CachedPayloadDecommit` choice (no default; pass `CachedPayloadDecommit::Keep` for the committed-payload baseline) | Returns the fixed measured `u256k` composition: 2 GiB budget/headroom, `Always` @ 256 KiB minimum, `UsablePrefix` extent, pool baseline 4 / 16 MiB plus adaptive ceiling 32 / 128 MiB under `small-pool-adaptive`, all other knobs at defaults, dense handles `false`, and `decommit_cached_payload` set to `choice`. Explicit setters chained after it win (`.large_dense(CachedPayloadDecommit::Keep).budget_bytes(x)` resolves `x`). Judge-layer measured trade-off, scope and when NOT to use: the dense recipes paragraph above and `docs/perf/P620_LARGE_DENSE_PUBLIC_PARAMETER_DESIGN.md`. |
 
 The table lists the `LargeCacheConfig` methods that set a number directly. The empty-segment pool is set through
 `.pool(SmallSegmentPoolConfig::new().pool_segments(N).pool_byte_cap(B))` (baseline default **4 segments / 16 MiB**; under
@@ -738,7 +742,7 @@ the first successful cold bind/fallback materialisation settles it; later config
 different value are absorbed and (under `bench-internals`) counted in
 `P481_DENSE_CONFIG_CONFLICTS`; passive readback via
 `SeferAlloc::dbg_large_dense_readback()` and counters via
-`SeferAlloc::dbg_large_dense_counters()`. Default chains (`new()`/`with_config()`) settle both config cells to `false` via the if-unset publication,
+`SeferAlloc::dbg_large_dense_counters()`. Default chains (`new(choice)`/`with_config(...)`) settle both config cells to `false` via the if-unset publication,
 which happens only after a successful cold
 bind/fallback materialisation — this settlement is not itself a
 conflict-counting path. With both values `false` the default build issues
@@ -765,7 +769,7 @@ large it can get, and what bounds it, so a deployment can add up the worst case 
 | `.depot_budget_bytes` (parked magazines) | per heap | the budget (default 1 MiB) plus the fixed 241,408 B floor | decay on cold events; `trim`, thread exit |
 | `.route_pin_cache_slots` (foreign-free route cache) | per freeing thread, count set process-wide | slots × ≈ 0.29 MiB of route descriptors (default 32 slots ≈ 9.3 MiB) | a miss sweeps dead entries; thread exit |
 | `.huge_page_after_segments` (Linux huge pages) | per process | up to 2 MiB per hinted segment that is only lightly touched; none below the threshold | the kernel splits or reclaims under pressure; segment release |
-| `.decommit_cached_payload` (cached Large payload) | per heap (per thread), first-claim-wins | the payload span of occupied Large-cache slots is released to the OS when ON on a supported platform; with the default OFF it stays committed as before | eviction/release; on Windows a hit recommits only the payload range before writes |
+| `.decommit_cached_payload` (cached Large payload) | per heap (per thread), first-claim-wins; the choice is mandatory per config (no default) | the payload span of occupied Large-cache slots is released to the OS under `Release` on a supported platform; with `Keep` it stays committed as before | eviction/release; on Windows a hit recommits only the payload range before writes |
 | `.huge_page_mode` / `.huge_page_budget_bytes` (Large-block huge pages, opt-in on the supported ordinary fresh path) | per process | with `Always`: up to 2 MiB per touched 2 MiB region of each advised eligible Large block, within the budget of advised bytes if one is set | kernel may decline the hint; the policy excludes biased and NUMA-aware reservations |
 
 Totals multiply by the number of live heaps or freeing threads: 32 threads at the defaults can hold up to 32 × (16 MiB
@@ -773,15 +777,16 @@ baseline pool + 1.2 MiB depot) of small-block memory plus the large-cache floors
 across threads — and under `production`'s `small-pool-adaptive`, each heap's small-pool share can additionally grow toward
 its 256 MiB adaptive ceiling when segments empty and regrow. Per-heap settings are fixed when a thread's heap is first created ("first claim wins"; a recycled heap
 keeps its settings and a conflicting request is counted by `config_conflicts_total()`); the route cache slot count is
-process-wide and the first config materialised wins. The large-cache `decommit_cached_payload` flag is likewise
-per-heap first-claim-wins and increments `config_conflicts_total()` on a differing later request.
+process-wide and the first config materialised wins. The large-cache `decommit_cached_payload` choice is likewise
+mandatory per config (no default) and per-heap first-claim-wins; a differing later request increments
+`config_conflicts_total()`.
 
 **Reading the settings back.** What a request resolved to is not always what was asked for (the pool is the
 minimum of two numbers; values are clamped, rounded or ignored on a recycled heap). With `bench-internals` +
 `internals` the effective values are observable through the real `#[global_allocator]`:
 `SeferAlloc::dbg_current_pool_cap()` (pool), `dbg_current_depot_overflow()` (depot), `dbg_current_large_cache_budget()`
 (large cache) and `RoutePin::dbg_route_pin_cache_slots()` (route cache); `LargeCacheConfig::dbg_resolved_*` resolve a
-config without allocating (including `dbg_resolved_decommit_cached_payload()`); `SeferAlloc::dbg_current_large_cache_runtime_config()` exposes the resolved `decommit_cached_payload` field of the bound heap. A benchmark that sweeps a setting must report these read-backs per arm.
+config without allocating (including `dbg_resolved_decommit_cached_payload()`); `SeferAlloc::dbg_current_large_cache_runtime_config()` exposes the resolved `decommit_cached_payload` (`CachedPayloadDecommit`) field of the bound heap; the resolved `resolved_decommit_cached_payload()` / `dbg_resolved_decommit_cached_payload()` bool maps `Keep` -> `false` and `Release` -> `true`. A benchmark that sweeps a setting must report these read-backs per arm.
 
 The model is **"allocate fast, release slowly"**: each tick removes a
 constant fraction of the current excess, so the cache approaches the
@@ -796,8 +801,9 @@ previous batch. Calls at or below headroom do not advance the timer, so returnin
 excess can encounter that debt. This is not a per-batch minimum-spacing guarantee.
 
 
-`SeferAlloc::new()` is equivalent to
-`SeferAlloc::with_config(LargeCacheConfig::DEFAULT)`. Want to set
+`SeferAlloc::new(choice)` is equivalent to
+`SeferAlloc::with_config(LargeCacheConfig::new(choice))`; the `CachedPayloadDecommit`
+choice is mandatory (no default; for example `CachedPayloadDecommit::Keep`). Want to set
 values from env / CLI / a config file? Read them in your own code and
 pass to the builder — the allocator is intentionally agnostic.
 
@@ -1524,7 +1530,7 @@ post-X-arc section — only `SeferAlloc` ns and the `vs mimalloc`/`vs System`
 ratios were — so those two cells are carried from the pre-X-arc run.)
 
 The cache is byte-budget'd (per-shard, default unbounded — set via
-`LargeCacheConfig::new().budget_bytes(n)` in `SeferAlloc::with_config` to cap
+`LargeCacheConfig::new(CachedPayloadDecommit::Keep).budget_bytes(n)` in `SeferAlloc::with_config` to cap
 it, where `budget_bytes(0)` disables caching), with lazy 10 %/sec exponential
 decay back to `live + headroom`. There is no per-span size cap — a 30 GB
 segment on a 64 GB box is cacheable now. The 0.3.0 `span_usable` fix (#134)
@@ -2004,7 +2010,7 @@ acceptance; the historical throughput tables above are not a fresh GO verdict.
 ## Verification evidence
 
 This is a verification-first project, but the terminal-sidecar snapshot still
-needs its acceptance run. The present tree contains **584 integration test files**
+needs its acceptance run. The present tree contains **585 integration test files**
 (count basis: root `tests/*.rs` targets as reported by `classify-tests --json`,
 confirmed by a direct file inventory),
 **113 example binaries**, **35 benches**, and **29 root Loom models**
@@ -2016,7 +2022,7 @@ and support modules. Nested helpers and fixtures are not separate integration ta
 
 | Tool | What it proves | Where in repo |
 |---|---|---|
-| Unit / integration tests | Construction, edge cases, end-to-end behaviour | `tests/*.rs` (584 files) |
+| Unit / integration tests | Construction, edge cases, end-to-end behaviour | `tests/*.rs` (585 files) |
 | Examples | Executable soak, burn-in, RSS, and macro verification harnesses | `examples/*.rs` (113 files) |
 | Benches | Reproducible performance and gate harnesses | `benches/*.rs` (35 files) |
 | `proptest` differential | Op-stream agreement with a reference model (M1–M4) | `tests/alloc_core_differential.rs`, `tests/differential.rs` |
@@ -2059,7 +2065,7 @@ The full safety stack and the relationship between layers is documented in
 | `fastbin` | `alloc-global + alloc-xthread` | Per-thread magazine (tcache) fast path — array-based per-class pop/push, M2 protected by hot-metadata oracles (no block-body touch) | off (on under `production`) | server-churn / mixed-size multi-threaded workloads |
 | **`production`** | `alloc-global + alloc-xthread + alloc-decommit + fastbin + alloc-segment-directory + primordial-lazy-commit + large-cache-adaptive + small-pool-adaptive + compact-segment-prefix` | Intended long-running bundle; terminal-sidecar acceptance and new performance gates are still pending. Explicit `start_maintenance()` is required for autonomous ownerless progress. | off | Evaluate with the current release-readiness gates before deployment. |
 | `large-cache-adaptive` | `large-cache-extended` | Learns Large-cache retention from reuse; up to 256 total slots within learned target | off (on under `production`) | default long-running bundle; omit `large-cache-adaptive` and `large-cache-extended` for fixed 8-slot behavior |
-| `large-cache-idle-release` | `alloc-decommit` | Opt-in owner-idle-release Large-cache mode: `LargeCacheConfig::new().release_after_idle()` selects `LargeCacheMode::IdleRelease` — on the first eligible Large owner event after a full quiet interval (`decay_interval_ms`, default 1000 ms) release at most one FIFO-oldest cached span as a whole reservation, even at or below the `headroom_bytes` floor (deliberate override). No background thread: an owner that receives no calls releases nothing. Full semantics in the Large-cache axis / P381 section above ("Owner-idle-release mode") | off; **NOT in `production`** or any bundle — `production` implies `large-cache-adaptive`, under which the idle API is deliberately unselectable; also cfg-excluded under `numa-aware`; `--all-features` pulls it; the per-PR check matrix pins the enabled-feature clippy strings `production large-cache-idle-release internals bench-internals` and its `exact-span-large` variant (under which the cfg-gated idle API is compiled out, but the feature's non-gated code and subcrate mirrors compile) | releasing retained Large spans after idle intervals when RSS matters more than post-idle reuse latency; P422 measured the opt-in pause protocol (instrumented G1 idle judge WITHOUT `#[global_allocator]`, not production): first post-pause 8 MiB operation 0.63–0.98 ms/op vs 0.13–0.14 ms/op same-profile controls, benefit 4–8 MiB usable returned per confirmed idle release and paired whole-operation RSS change −3.80/−7.56/−7.56 MiB (−1.63/−1.71/−1.71%, the RSS change of the whole operation, not released bytes) — see `docs/perf/P422_IDLE_RELEASE_RESULTS.md`; the feature-off zero-Ir proof still requires a real `ghost-zero-cost --require-ir` run that has not happened (see OPEN_ITEMS item 162) |
+| `large-cache-idle-release` | `alloc-decommit` | Opt-in owner-idle-release Large-cache mode: `LargeCacheConfig::new(CachedPayloadDecommit::Keep).release_after_idle()` selects `LargeCacheMode::IdleRelease` — on the first eligible Large owner event after a full quiet interval (`decay_interval_ms`, default 1000 ms) release at most one FIFO-oldest cached span as a whole reservation, even at or below the `headroom_bytes` floor (deliberate override). No background thread: an owner that receives no calls releases nothing. Full semantics in the Large-cache axis / P381 section above ("Owner-idle-release mode") | off; **NOT in `production`** or any bundle — `production` implies `large-cache-adaptive`, under which the idle API is deliberately unselectable; also cfg-excluded under `numa-aware`; `--all-features` pulls it; the per-PR check matrix pins the enabled-feature clippy strings `production large-cache-idle-release internals bench-internals` and its `exact-span-large` variant (under which the cfg-gated idle API is compiled out, but the feature's non-gated code and subcrate mirrors compile) | releasing retained Large spans after idle intervals when RSS matters more than post-idle reuse latency; P422 measured the opt-in pause protocol (instrumented G1 idle judge WITHOUT `#[global_allocator]`, not production): first post-pause 8 MiB operation 0.63–0.98 ms/op vs 0.13–0.14 ms/op same-profile controls, benefit 4–8 MiB usable returned per confirmed idle release and paired whole-operation RSS change −3.80/−7.56/−7.56 MiB (−1.63/−1.71/−1.71%, the RSS change of the whole operation, not released bytes) — see `docs/perf/P422_IDLE_RELEASE_RESULTS.md`; the feature-off zero-Ir proof still requires a real `ghost-zero-cost --require-ir` run that has not happened (see OPEN_ITEMS item 162) |
 | `small-pool-adaptive` | `alloc-decommit` | Lets the empty-small-segment pool grow its retention target adaptively, up to a 64 segments / 256 MiB ceiling, when a heap actually empties and regrows segments (task #282); the baseline 4 / 16 MiB config knobs stay unchanged | off (on under `production`) | long-running bundle; workload evidence is G1-shape-specific (see `docs/perf/OPEN_ITEMS.md` item 159) — the mechanism is NOT exercised by G1 `regrow` |
 | `alloc-stats` | `alloc-core` | Per-hit **diagnostic** counters: bumps `stats().tcache_hits` (magazine) and `stats().large_cache_hits` (large cache) on each hit. Default OFF and **NOT** in `production` — the per-hit increment is compiled out of the churn/large-cache hot paths, and without it those two `stats()` fields read `0` (all other `stats()` fields are unaffected). The counter storage lives in the shared registry slot, so toggling this never changes layout/ABI. | off | you poll `stats().tcache_hits` / `.large_cache_hits` and want the real hit counts (add alongside `production`) |
 | `hardened` | `fastbin` | Opt-in own-thread interior-pointer guard, rejecting non-block starts; detected Small free-list corruption (bad head or continuation, cycle) aborts the process after a stderr line instead of returning null. It does not make duplicate or invalid foreign frees legal; the old X7 ring generation path was removed with the ring. | off | Extra misuse detection, subject to current acceptance gates. |
@@ -2217,24 +2223,26 @@ one bool, `.carve_first(bool)`, default `false`; it is consumed only by the
 new sibling constructor:
 
 ```text
-use sefer_alloc::{SeferAlloc, SeferConfig};
+use sefer_alloc::{CachedPayloadDecommit, SeferAlloc, SeferConfig};
 
 #[global_allocator]
 static GLOBAL: SeferAlloc = SeferAlloc::with_sefer_config(
-    SeferConfig::new().carve_first(true),
+    SeferConfig::new(CachedPayloadDecommit::Keep).carve_first(true),
 );
 ```
 
-`SeferConfig::default()`/`SeferConfig::new()` is byte-identical allocator
-behavior to `SeferAlloc::new()` /
-`SeferAlloc::with_config(LargeCacheConfig::DEFAULT)`.
+`SeferConfig::new(choice)` takes the mandatory `CachedPayloadDecommit`
+choice (no default); `SeferConfig::new(CachedPayloadDecommit::Keep)` is
+byte-identical allocator behavior to
+`SeferAlloc::new(CachedPayloadDecommit::Keep)` /
+`SeferAlloc::with_config(LargeCacheConfig::new(CachedPayloadDecommit::Keep))`.
 
 **Three-state mode surface (task #540 / P621 S0, observe-only).** The same
 `carve-first` feature now also exposes the additive
 `SeferCarveConfig` / `SeferAlloc::with_carve_config(&'static SeferCarveConfig)`
 pair with a public, exhaustively matchable enum `CarveFirstMode`:
-`Off` (the default of `new()`/`with_config()`/`with_sefer_config(SeferConfig::new())`
-and of `SeferCarveConfig::new()`), `Unconditional` (exactly today's
+`Off` (the default of `new(choice)`/`with_config(config)`/`with_sefer_config(SeferConfig::new(choice))`
+and of `SeferCarveConfig::new(choice)`), `Unconditional` (exactly today's
 `carve_first(true)` path) and `Conditional`. Bool compatibility is preserved:
 `.carve_first(true)` still means `Unconditional` and `.carve_first(false)`
 means `Off`; the authoritative readback is
@@ -2377,11 +2385,11 @@ run in one invocation.
 For a hard RSS ceiling (containers, mobile), add
 `.budget_bytes(512 * 1024 * 1024)` to your config (or whatever fits).
 
-### Decommitting cached Large payloads (`decommit_cached_payload`, opt-in, default off)
+### Decommitting cached Large payloads (`decommit_cached_payload`, mandatory `CachedPayloadDecommit` choice)
 
-`LargeCacheConfig::decommit_cached_payload(bool)` (default `None` -> `DEFAULT_DECOMMIT_CACHED_PAYLOAD = false`) asks both Large-cache deposit sites to decommit the freed payload while KEEPING the cache slot, its VA reservation and its byte accounting. A hit still returns the non-fresh signal so `alloc_zeroed` keeps its explicit zeroing. On Linux/Android the payload re-faults lazily as zero pages; on Windows the hit path recommits the payload range before any header or payload write, and a refused recommit releases the reservation and falls back to a fresh mapping or null. The Darwin family, the four BSDs, miri and the `aligned_vmem_mock` backend are documented no-ops (the compile-time query `Reservation::decommit_reclaims_and_zeroes()` is `false`, so no call is made). `budget_bytes`, `headroom_bytes`, decay and `IdleRelease` are unchanged; THP advice is fresh-only, so a decommitted reuse is THP-cold and the advised-byte ledger is not RSS; realloc move destinations and Small-to-Large promotions use the same hit path. The flag is per-heap first-claim-wins: a conflicting later request keeps the old value and increments `config_conflicts_total()` (not the THP tuple counter). Readback: `LargeCacheConfig::resolved_decommit_cached_payload()`, `dbg_resolved_decommit_cached_payload()` (`internals`), and `LargeCacheRuntimeConfig::decommit_cached_payload` via `SeferAlloc::dbg_current_large_cache_runtime_config()` (`bench-internals` + `internals`).
+The cached-payload decommit policy is a **mandatory explicit choice** with **no default** anywhere: every constructor (`LargeCacheConfig::new(choice)`, `large_dense(choice)`, `for_profile(profile, choice)`, `Profile::to_config(choice)`, `SeferAlloc::new(choice)`, `SeferAlloc::with_profile(profile, choice)`, `SeferConfig::new(choice)`, `SeferDenseConfig::new(choice)`, `AllocCore::new(choice)`, `AllocCore::new_with_owner(owner, choice)`, `HeapRegistry::claim_lease(choice)` / `dbg_claim_lease(choice)`) requires a `CachedPayloadDecommit` (`Keep` or `Release`). `Keep` is the former `false` (the cached payload stays committed — the measured branch, reproducing the previous default behavior byte-for-byte); `Release` is the former `true` (both Large-cache deposit sites decommit the freed payload while KEEPING the cache slot, its VA reservation and its byte accounting). The `LargeCacheConfig` field `decommit_cached_payload` has type `CachedPayloadDecommit`, and the `.decommit_cached_payload(bool)` setter (`true` -> `Release`, `false` -> `Keep`) remains an explicit override chained on the builder. A hit still returns the non-fresh signal so `alloc_zeroed` keeps its explicit zeroing. On Linux/Android the payload re-faults lazily as zero pages; on Windows the hit path recommits the payload range before any header or payload write, and a refused recommit releases the reservation and falls back to a fresh mapping or null. The Darwin family, the four BSDs, miri and the `aligned_vmem_mock` backend are documented no-ops (the compile-time query `Reservation::decommit_reclaims_and_zeroes()` is `false`, so no call is made). `budget_bytes`, `headroom_bytes`, decay and `IdleRelease` are unchanged; THP advice is fresh-only, so a decommitted reuse is THP-cold and the advised-byte ledger is not RSS; realloc move destinations and Small-to-Large promotions use the same hit path. The choice is per-heap first-claim-wins: a conflicting later request keeps the old value and increments `config_conflicts_total()` (not the THP tuple counter). Readback: `LargeCacheConfig::resolved_decommit_cached_payload()` (`Keep` -> `false`, `Release` -> `true`), `dbg_resolved_decommit_cached_payload()` (`internals`), and `LargeCacheRuntimeConfig::decommit_cached_payload` (the resolved `CachedPayloadDecommit` choice) via `SeferAlloc::dbg_current_large_cache_runtime_config()` (`bench-internals` + `internals`).
 
-When to turn it ON: an RSS-sensitive workload whose peak is dominated by cached Large payload that is not reused soon. P613 measured a cache-off boundary ceiling of `large` −72.80 % (−382.9 MiB), `wild` −19.26 % (−22.2 MiB), and `phase` −1.99 % (below the 10 % bar) — one host, and cache-off also destroys slot reuse, so the flag win is strictly bounded by these. When to turn it OFF: RSS-insensitive latency-critical Large churn, Windows-heavy workloads where the per-hit recommit price is expected to dominate, and THP-dense reuse. No P619 measurement of the flag exists yet at implementation landing; the default is OFF, and the owner destination default ON is a separate staged flip commit after the slot and sign-off. The P613 cache-off informational time columns were 1.9570 [1.9168, 1.9980] vs mimalloc in `large` and 1.3836 [1.3547, 1.4131] in `wild` (upper bounds of the cache-off cost, not a flag cost estimate).
+When to choose `Release`: an RSS-sensitive workload whose peak is dominated by cached Large payload that is not reused soon. P613 measured a cache-off boundary ceiling of `large` −72.80 % (−382.9 MiB), `wild` −19.26 % (−22.2 MiB), and `phase` −1.99 % (below the 10 % bar) — one host, and cache-off also destroys slot reuse, so the flag win is strictly bounded by these. When to choose `Keep`: RSS-insensitive latency-critical Large churn, Windows-heavy workloads where the per-hit recommit price is expected to dominate, and THP-dense reuse. The P619 measurement slot returned verdict D in all three runs, and the P619 staged default-flip plan is **superseded by the owner decision 2026-12-21 (task #544 / P623)**: there is no `DEFAULT_DECOMMIT_CACHED_PAYLOAD` and no default to flip; the flag is an explicit per-config `CachedPayloadDecommit` choice. The P613 cache-off informational time columns were 1.9570 [1.9168, 1.9980] vs mimalloc in `large` and 1.3836 [1.3547, 1.4131] in `wild` (upper bounds of the cache-off cost, not a flag cost estimate).
 
 | Platform | Deposit | Hit |
 |---|---|---|
@@ -2433,13 +2441,13 @@ boundary, raise BOTH knobs together via `SmallSegmentPoolConfig`,
 composed into `LargeCacheConfig`:
 
 ```rust
-use sefer_alloc::{SeferAlloc, LargeCacheConfig, SmallSegmentPoolConfig};
+use sefer_alloc::{CachedPayloadDecommit, SeferAlloc, LargeCacheConfig, SmallSegmentPoolConfig};
 
 const POOL: SmallSegmentPoolConfig = SmallSegmentPoolConfig::new()
     .pool_segments(8)
     .pool_byte_cap(32 * 1024 * 1024);
 
-const CONFIG: LargeCacheConfig = LargeCacheConfig::new().pool(POOL);
+const CONFIG: LargeCacheConfig = LargeCacheConfig::new(CachedPayloadDecommit::Keep).pool(POOL);
 
 #[global_allocator]
 static GLOBAL: SeferAlloc = SeferAlloc::with_config(CONFIG);
@@ -2584,11 +2592,11 @@ How it behaves:
   segment memory than the budget suggests.
 
 ```rust
-use sefer_alloc::{LargeCacheConfig, SeferAlloc};
+use sefer_alloc::{CachedPayloadDecommit, LargeCacheConfig, SeferAlloc};
 
 // Off: only the fixed floor.
 static GLOBAL: SeferAlloc =
-    SeferAlloc::with_config(LargeCacheConfig::new().depot_budget_bytes(0));
+    SeferAlloc::with_config(LargeCacheConfig::new(CachedPayloadDecommit::Keep).depot_budget_bytes(0));
 ```
 
 **Measurements** (pre-registered, `docs/perf/b4_ablate/G1_K7_PREREG.md`
@@ -2620,12 +2628,12 @@ Unix sit 8 MiB apart, so in practice the cache serves about **half as many owner
 a sequential order — all frees of one segment, then the next — needs a single slot and always hits.
 
 ```rust
-use sefer_alloc::{LargeCacheConfig, SeferAlloc};
+use sefer_alloc::{CachedPayloadDecommit, LargeCacheConfig, SeferAlloc};
 
 // A producer thread that frees into up to ~32 owner segments (e.g. a thread
 // pool draining blocks that many worker threads allocated): 64 slots.
 static GLOBAL: SeferAlloc =
-    SeferAlloc::with_config(LargeCacheConfig::new().route_pin_cache_slots(64));
+    SeferAlloc::with_config(LargeCacheConfig::new(CachedPayloadDecommit::Keep).route_pin_cache_slots(64));
 ```
 
 | Slots | Owner segments served on the fast path (cyclic or random order, Linux) | Worst-case memory held by an idle producer thread |
@@ -2678,7 +2686,7 @@ disables only this ordinary small-segment hint: the independent sidecar/leaf sla
 constant, `SLAB_FROM_SIDECAR`) is a separate lever and stays on.
 
 ```text
-static GLOBAL: SeferAlloc = SeferAlloc::with_config(LargeCacheConfig::new().huge_page_after_segments(0)); // never hint
+static GLOBAL: SeferAlloc = SeferAlloc::with_config(LargeCacheConfig::new(CachedPayloadDecommit::Keep).huge_page_after_segments(0)); // never hint
 ```
 
 | `N` | Minor page faults, 1 GiB growth in 64 B blocks (mimalloc reference: 33,432) | Peak RSS of the small shape `wild`, MiB | Peak RSS of the shape `phase`, MiB |
@@ -2722,7 +2730,7 @@ shared machine did not separate the thresholds; the page-fault counts above are 
 ### Large-block THP advice (Linux default, explicit overrides)
 
 Separate from the small-segment hint above, only the supported **ordinary, non-NUMA fresh Large Segment path with `align < SEGMENT`** receives Large THP policy on Linux with `alloc-decommit`. On that path, a fresh block is eligible for `MADV_HUGEPAGE` when its **requested size is at least the default requested-size minimum of 8 MiB** (users can set a different minimum with `.huge_page_block_min_bytes(N)`); the default mode is `Always`, the advice-byte budget is unlimited (`0`). Android's default is `Off` but it is code-supported: an explicit runtime setter may publish `Always` and submit advice (unmeasured). Other unsupported OS defaults are also `Off` and their fresh-advice path is a no-op. Advice is best effort: kernel refusal does not fail allocation or alter THP accounting; `align >= SEGMENT` (biased reservations) and NUMA-aware reservations bypass both positive advice and explicit `Off` policy.
-Task #332 stage A adds two further knobs, `.huge_page_extent(ThpExtent)` and `.huge_page_origins(ThpOrigins)`; both default to the pre-existing behavior (`ThpExtent::PayloadPrefix`, `ThpOrigins::Both`) — the default is unchanged: an unset config behaves byte-identically to before. The first config that publishes the THP tuple fixes it; later configs are ignored. The runtime setter may publish a whole versioned policy that supersedes the config tuple for subsequent fresh reservations, and each later runtime publication updates the runtime policy. The two enums are re-exported from the crate root with the other THP types (`sefer_alloc::{ThpExtent, ThpOrigins}`, `alloc-core` + `alloc-decommit`) and from `sefer_alloc::alloc_core` (the latter path needs `internals`); the internal origin tag `ReservationOrigin` is a doc-hidden internal tag consumed by the advice path's `ThpOrigins` filtering — it is exported from the `sefer-alloc-core` workspace crate (with a crate-private `sefer-registry` alias) but is **not** part of the user-facing public API: there is no `sefer_alloc::alloc_core::ReservationOrigin` (or any other root reexport) and none is intended. **Source-compatibility note:** the THREE new public `LargeCacheConfig` fields — task #332's `huge_page_extent` and `huge_page_origins` and task #410's `huge_page_realloc_min_bytes` (`Option<usize>`) — make field-complete struct literals of that type (no `..base` struct update) a source break (they stop compiling until all three fields are added); `LargeCacheConfig::new()` / `DEFAULT` and the setters are unaffected. The same applies to the public `ThpTuple` struct, whose task #332 `extent` / `origins` fields break field-complete `ThpTuple { ... }` literals and full destructuring patterns written without `..`; task #410 ALSO adds a new public `ThpTuple` field, `huge_page_realloc_min_bytes: Option<usize>`, so field-complete `ThpTuple { ... }` literals and full destructuring patterns written without `..` break again for that field as well; #410 additionally extends the packed format to six words (format v2: a presence flag in word-0 bit 22 and the minimum value in word 5 `w5`), and the built-in codec decodes a five-word v1 tuple identically (bit-22 flag absent, `w5` defaulting to `None`), but hand-rolled code that hardcoded the five-word v1 layout or word count must move to the versioned codec or add the sixth word. The `#[doc(hidden)]` `AllocCore::alloc_large` also gained an `origin` parameter (hidden low-level path only — normal `alloc`/`new` callers are unaffected). No exhaustive `LargeCacheConfig { .. }` literal exists in this repository (verified by search: only the crate-internal constructions in `sefer-policy`'s `large_cache_config.rs` and `profile.rs`).
+Task #332 stage A adds two further knobs, `.huge_page_extent(ThpExtent)` and `.huge_page_origins(ThpOrigins)`; both default to the pre-existing behavior (`ThpExtent::PayloadPrefix`, `ThpOrigins::Both`) — the default is unchanged: an unset config behaves byte-identically to before. The first config that publishes the THP tuple fixes it; later configs are ignored. The runtime setter may publish a whole versioned policy that supersedes the config tuple for subsequent fresh reservations, and each later runtime publication updates the runtime policy. The two enums are re-exported from the crate root with the other THP types (`sefer_alloc::{ThpExtent, ThpOrigins}`, `alloc-core` + `alloc-decommit`) and from `sefer_alloc::alloc_core` (the latter path needs `internals`); the internal origin tag `ReservationOrigin` is a doc-hidden internal tag consumed by the advice path's `ThpOrigins` filtering — it is exported from the `sefer-alloc-core` workspace crate (with a crate-private `sefer-registry` alias) but is **not** part of the user-facing public API: there is no `sefer_alloc::alloc_core::ReservationOrigin` (or any other root reexport) and none is intended. **Source-compatibility note:** the THREE new public `LargeCacheConfig` fields — task #332's `huge_page_extent` and `huge_page_origins` and task #410's `huge_page_realloc_min_bytes` (`Option<usize>`) — make field-complete struct literals of that type (no `..base` struct update) a source break (they stop compiling until all three fields are added); `LargeCacheConfig::new(choice)` and the setters are unaffected. The same applies to the public `ThpTuple` struct, whose task #332 `extent` / `origins` fields break field-complete `ThpTuple { ... }` literals and full destructuring patterns written without `..`; task #410 ALSO adds a new public `ThpTuple` field, `huge_page_realloc_min_bytes: Option<usize>`, so field-complete `ThpTuple { ... }` literals and full destructuring patterns written without `..` break again for that field as well; #410 additionally extends the packed format to six words (format v2: a presence flag in word-0 bit 22 and the minimum value in word 5 `w5`), and the built-in codec decodes a five-word v1 tuple identically (bit-22 flag absent, `w5` defaulting to `None`), but hand-rolled code that hardcoded the five-word v1 layout or word count must move to the versioned codec or add the sixth word. The `#[doc(hidden)]` `AllocCore::alloc_large` also gained an `origin` parameter (hidden low-level path only — normal `alloc`/`new` callers are unaffected). No exhaustive `LargeCacheConfig { .. }` literal exists in this repository (verified by search: only the crate-internal constructions in `sefer-policy`'s `large_cache_config.rs` and `profile.rs`).
 A knobless config publishes nothing, so a tuple read before publication uses defaults; another `AllocCore` may later publish the first explicit tuple. VMA policy is chosen once for each fresh reservation and is not recalculated on a cache hit or in-place growth, so a mapping retains its original advice policy.
 Task #343 Stage B v1 adds the process-wide RUNTIME setter, independent of allocator construction: `SeferAlloc::set_huge_page_policy(HugePagePolicy) -> Result<u64, HugePagePolicyError>` and `SeferAlloc::huge_page_policy() -> HugePagePolicySnapshot` (the retained setter signature has exactly one policy argument; feature gates `alloc-global` + `alloc-decommit`, absent under `numa-aware`; the types re-export from the crate root). The setter publishes a WHOLE versioned policy value — mode, minimum, advised-byte budget, `Auto` gradient, extent, origins and (task #410) the realloc-move minimum `huge_page_realloc_min_bytes` — under a two-bank seqlock cell; versions increase by one per accepted publication and never wrap (exhaustion returns `HugePagePolicyError::VersionExhausted`). There is NO user callback anywhere in this design. A fresh Large allocation takes a bounded descriptor-and-bank snapshot, with bounded retries (not necessarily one literal load under contention). Consuming a NONZERO Auto token in the owner's training path performs one Relaxed version probe and, only when the saved version still matches, one bounded coherent snapshot read (at most eight descriptor Acquire loads plus the bank words). A version-zero token instead performs exactly one Relaxed descriptor read; that read determines whether the token is current or stale, and when current the first-config tuple is then read through `ThpRuntime::current()` (a Stage-A read, not another Stage B snapshot). Small allocations, Large-cache hits, and ordinary in-place realloc with no token read no policy state; in-place realloc consuming a NONZERO token performs the one version probe. The public getter uses a seqlock retry loop, so it is lock-free but not wait-free and may retry/yield while a setter publishes. A publication affects NEW fresh Large reservations only: existing mappings, their advice and their ledger charges are never revisited and the ledger is never reset — a reservation's budget is taken from ITS OWN snapshot, so lowering the budget stops new issuances only after existing charges are given back. The first-config write-once tuple (`LargeCacheConfig` THP knobs) is a distinct first-publication-only tuple and its `thp_tuple_conflicts` accounting stays separate and untouched: a setter that wins before the first config keeps its value, and the later config still performs its existing first-config accounting. The first-config tuple's extent and origins cannot be selected per allocation; the runtime setter's policy may be updated separately. `Auto` saves its snapshot's policy version inside its control-observation token (version 0 preserves the pre-Stage-B raw encoding); token consumption is path-specific: the owner-free observation consumes and clears the token BEFORE its version check (a stale token is declined, the stale diagnostic increments, and the learner and budget ledger are not reset), while the owner's own moving realloc instead reads and accounts the captured token (invalidation-by-token) before clearing the header field. The public getter distinguishes the three process states through the snapshot version (0 = no setter publication, i.e. config/default behavior; >= 1 = the returned policy) and never exposes the internal SkipAdvice outcome. On unsupported non-Linux targets the APIs exist but fresh-advice behavior is a no-op; Android is code-supported, defaults to `Off`, and its setter can publish `Always` and submit advice (unmeasured). Documented Linux limitation of `Off` → `Always` transitions: an `Off` snapshot may set `MADV_NOHUGEPAGE` on a fresh mapping, and reusing that mapping from the Large cache will not reapply the new policy — only NEW fresh reservations pick the `Always` snapshot up.
 
@@ -2738,7 +2746,7 @@ Check a representative workload with repeated elapsed-time and external peak-RSS
 
 ```text
 static GLOBAL: SeferAlloc = SeferAlloc::with_config(
-    LargeCacheConfig::new()
+    LargeCacheConfig::new(CachedPayloadDecommit::Keep)
         .huge_page_mode(LargeThpMode::Always)
         .huge_page_block_min_bytes(8 << 20)
         .huge_page_budget_bytes(256 << 20)
@@ -2773,7 +2781,7 @@ static GLOBAL: SeferAlloc = SeferAlloc::with_config(
   ```text
   // First-config tuple route (write-once, first-wins): compile-shaped, NOT a
   // runnable doctest.
-  static CONFIG: LargeCacheConfig = LargeCacheConfig::new()
+  static CONFIG: LargeCacheConfig = LargeCacheConfig::new(CachedPayloadDecommit::Keep)
       // dedicated moving-realloc minimum, 1 MiB for ReallocMove destinations
       .huge_page_realloc_min_bytes(1 << 20);
   // Runtime setter route (Stage B, opt-in): a publication here carries the

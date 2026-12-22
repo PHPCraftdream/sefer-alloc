@@ -166,8 +166,8 @@ fn magic_at_atomic_load_survives_recycle_xthread_race() {
     #[cfg(miri)]
     const ITERS: usize = 4;
 
-    let mut owner_lease =
-        HeapRegistry::dbg_claim_lease().expect("HeapRegistry::claim returned None");
+    let mut owner_lease = HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep)
+        .expect("HeapRegistry::claim returned None");
     let owner_heap = owner_lease.core();
 
     // ── Owner allocates M live Large segments (magic == SEGMENT_MAGIC). ─────
@@ -185,7 +185,8 @@ fn magic_at_atomic_load_survives_recycle_xthread_race() {
     let remote = thread::spawn(move || {
         let _ = bootstrap::ensure();
         let mut remote_lease =
-            HeapRegistry::dbg_claim_lease().expect("remote HeapRegistry::claim failed");
+            HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep)
+                .expect("remote HeapRegistry::claim failed");
         let remote_heap = remote_lease.core();
         for _ in 0..ITERS {
             for &addr in &addrs {

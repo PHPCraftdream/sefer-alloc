@@ -24,7 +24,7 @@ fn candidate(i: usize) -> LargeCacheConfig {
         LargeThpGradient::EAGER,
         LargeThpGradient::STEADY,
     ];
-    LargeCacheConfig::new()
+    LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep)
         .huge_page_mode(if i & 1 == 0 {
             LargeThpMode::Always
         } else {

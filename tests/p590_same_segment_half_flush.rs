@@ -76,7 +76,8 @@ fn same_segment_half_flush_retires_eight_credits_and_keeps_the_freed_block() {
     let _serial = SerialGuard::acquire();
     let _ = bootstrap::ensure();
 
-    let mut lease = HeapRegistry::dbg_claim_lease().expect("HeapRegistry::claim returned None");
+    let mut lease = HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep)
+        .expect("HeapRegistry::claim returned None");
     let heap = lease.core();
     heap.dbg_flush_all();
 

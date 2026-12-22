@@ -105,7 +105,8 @@ fn slot_generation(idx: usize) -> u64 {
 fn claim_fresh_lease() -> HeapLease {
     let base = count_at_entry();
     for _ in 0..4096 {
-        let lease = HeapRegistry::dbg_claim_lease().expect("claim must not return null");
+        let lease = HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep)
+            .expect("claim must not return null");
         if lease.slot_index() == base {
             return lease;
         }
@@ -193,7 +194,8 @@ fn recycle_then_claim_reuses_slot_and_bumps_generation() {
     );
 
     // The next claim should reuse the slot we just dropped (free_slots LIFO).
-    let b = HeapRegistry::dbg_claim_lease().expect("claim after recycle must not return null");
+    let b = HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep)
+        .expect("claim after recycle must not return null");
     assert_eq!(
         b.slot_index() as usize,
         id_a,
@@ -231,12 +233,14 @@ fn latest_hint_then_older_free_precedes_fresh() {
     assert_eq!(slot_state(id_a), SlotState::Free as u8);
     assert_eq!(slot_state(id_b), SlotState::Free as u8);
 
-    let c = HeapRegistry::dbg_claim_lease().expect("claim must not return null");
+    let c = HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep)
+        .expect("claim must not return null");
     assert_eq!(c.slot_index() as usize, id_b, "latest hint must reuse B");
     assert_eq!(count_at_entry(), next_fresh);
     assert_eq!(c.generation(), generation_b + 1);
 
-    let d = HeapRegistry::dbg_claim_lease().expect("claim must not return null");
+    let d = HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep)
+        .expect("claim must not return null");
     assert_eq!(
         d.slot_index() as usize,
         id_a,
@@ -260,7 +264,8 @@ fn latest_hint_then_older_free_precedes_fresh() {
             .expect("maintenance must keep discovering FREE slots");
     }
     drop(lease);
-    let recovered = HeapRegistry::dbg_claim_lease().expect("claim must not return null");
+    let recovered = HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep)
+        .expect("claim must not return null");
     assert_eq!(recovered.slot_index() as usize, id_a);
     assert_eq!(slot_state(id_a), SlotState::Live as u8);
     assert_eq!(slot_generation(id_a), generation_a + 2);

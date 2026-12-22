@@ -76,7 +76,8 @@ fn bench_virgin(c: &mut Criterion) {
     let _ = bootstrap::ensure();
     // Ph4c: safe lease API — owner heap claimed, used and recycled on this
     // thread (lease `Drop` below = the old explicit `recycle`).
-    let mut lease = HeapRegistry::dbg_claim_lease().expect("HeapRegistry::claim returned null");
+    let mut lease = HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep)
+        .expect("HeapRegistry::claim returned null");
     let heap = lease.core();
 
     let layout = Layout::from_size_align(CALLOC_SIZE_64K, 8).expect("64 KiB layout");
@@ -122,7 +123,8 @@ fn bench_recycled(c: &mut Criterion) {
     let _ = bootstrap::ensure();
     // Ph4c: safe lease API — owner heap claimed, used and recycled on this
     // thread (lease `Drop` below = the old explicit `recycle`).
-    let mut lease = HeapRegistry::dbg_claim_lease().expect("HeapRegistry::claim returned null");
+    let mut lease = HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep)
+        .expect("HeapRegistry::claim returned null");
     let heap = lease.core();
 
     let layout = Layout::from_size_align(CALLOC_SIZE_64K, 8).expect("64 KiB layout");

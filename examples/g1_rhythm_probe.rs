@@ -41,8 +41,9 @@ const fn parse_usize(v: &str) -> usize {
     n
 }
 
-static SEFER: SeferAlloc =
-    SeferAlloc::with_config(LargeCacheConfig::new().route_pin_cache_slots(PC_SLOTS));
+static SEFER: SeferAlloc = SeferAlloc::with_config(
+    LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep).route_pin_cache_slots(PC_SLOTS),
+);
 static MI: mimalloc::MiMalloc = mimalloc::MiMalloc;
 
 const SEGMENT: usize = 4 << 20;

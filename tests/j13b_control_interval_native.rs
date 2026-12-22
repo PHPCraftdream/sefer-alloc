@@ -38,7 +38,7 @@ fn actual_same_size_owner_cohorts_bind_single_sample_and_ticket_capture() {
     let bytes = 8 * MIB - page;
     // Exactly one payload allocator; process-global bookkeeping stays on System.
     let allocator = SeferAlloc::with_config(
-        LargeCacheConfig::new()
+        LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep)
             .budget_bytes(0)
             .huge_page_mode(LargeThpMode::Auto)
             .huge_page_block_min_bytes(bytes)

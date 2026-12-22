@@ -48,7 +48,7 @@ fn fill(ac: &mut AllocCore) {
 }
 #[test]
 fn recycled_trim_resets_timer() {
-    let mut ac = AllocCore::new().expect("core creation");
+    let mut ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("core creation");
     ac.dbg_set_large_cache_budget(None);
     ac.dbg_set_decay_config(1000, 60_000, H);
     fill(&mut ac);

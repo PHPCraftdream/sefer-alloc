@@ -25,7 +25,9 @@ pub(super) fn expected_request_config(
     arm: super::arm::Arm,
 ) -> Option<sefer_alloc::LargeCacheConfig> {
     match arm {
-        super::arm::Arm::Sefer => Some(sefer_alloc::LargeCacheConfig::DEFAULT),
+        super::arm::Arm::Sefer => Some(sefer_alloc::LargeCacheConfig::new(
+            sefer_alloc::CachedPayloadDecommit::Keep,
+        )),
         super::arm::Arm::SeferCache1g => Some(super::arm::SEFER_CACHE1G_CONFIG),
         super::arm::Arm::SeferCache2g => Some(super::arm::SEFER_CACHE2G_CONFIG),
         super::arm::Arm::SeferIdle1 => Some(super::arm::SEFER_IDLE1_CONFIG),

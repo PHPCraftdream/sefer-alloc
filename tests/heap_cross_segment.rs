@@ -46,7 +46,7 @@ fn cross_segment_free_blocks_are_reused() {
     // Enough live blocks to span several segments at once.
     const COUNT: usize = 4000;
 
-    let mut heap = AllocCore::new().unwrap();
+    let mut heap = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).unwrap();
 
     // --- Round 1: allocate COUNT blocks, span multiple segments. ---
     let mut r1: Vec<*mut u8> = Vec::with_capacity(COUNT);

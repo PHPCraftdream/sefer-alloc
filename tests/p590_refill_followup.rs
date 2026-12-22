@@ -140,7 +140,8 @@ fn grow_to_slots(
 
 #[test]
 fn armed_heap_reuses_free_blocks_of_older_segments() {
-    let mut lease = HeapRegistry::dbg_claim_lease().expect("claim lease");
+    let mut lease = HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep)
+        .expect("claim lease");
     let heap = lease.core();
     let layout = Layout::from_size_align(1024, 8).unwrap();
     let slots = AllocCore::dbg_directory_materialize_threshold() + 4;
@@ -202,7 +203,8 @@ fn armed_heap_reuses_free_blocks_of_older_segments() {
 
 #[test]
 fn armed_heap_trusted_negative_revalidates_at_the_period() {
-    let mut lease = HeapRegistry::dbg_claim_lease().expect("claim lease");
+    let mut lease = HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep)
+        .expect("claim lease");
     let heap = lease.core();
     let fill = Layout::from_size_align(1024, 8).unwrap();
     let slots = AllocCore::dbg_directory_materialize_threshold() + 2;

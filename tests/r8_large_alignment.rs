@@ -6,7 +6,7 @@ use sefer_alloc::{AllocCore, SegmentLayout};
 fn oversegment_alignment_preserves_geometry_and_realloc_prefix() {
     for multiple in [1, 2, 16] {
         let align = multiple * SegmentLayout::SEGMENT;
-        let mut core = AllocCore::new().unwrap();
+        let mut core = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).unwrap();
         let layout = Layout::from_size_align(37, align).unwrap();
         let ptr = core.alloc_zeroed(layout);
         assert!(!ptr.is_null(), "alignment {align}");
@@ -50,7 +50,7 @@ fn oversegment_alignment_preserves_geometry_and_realloc_prefix() {
 
 #[test]
 fn narrow_payload_pointer_uses_owner_canonical_root() {
-    let mut core = AllocCore::new().unwrap();
+    let mut core = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).unwrap();
     let layout = Layout::from_size_align(1, 2 * SegmentLayout::SEGMENT).unwrap();
     let ptr = core.alloc(layout);
     assert!(!ptr.is_null());
@@ -85,7 +85,7 @@ fn biased_commit_failure_preserves_source() {
         assert!(status.success(), "isolated biased commit rollback scenario");
         return;
     }
-    let mut core = AllocCore::new().unwrap();
+    let mut core = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).unwrap();
     let layout = Layout::from_size_align(37, SegmentLayout::SEGMENT).unwrap();
     let ptr = core.alloc(layout);
     assert!(!ptr.is_null());

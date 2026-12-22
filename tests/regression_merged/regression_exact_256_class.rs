@@ -59,7 +59,7 @@ fn alloc_256_roundtrips_and_frees() {
     use sefer_alloc::SeferAlloc;
     use std::alloc::{GlobalAlloc, Layout};
 
-    let a = SeferAlloc::new();
+    let a = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
     for &align in &[8usize, 16, 32, 64, 128, 256] {
         let layout = Layout::from_size_align(256, align).unwrap();
         // Churn several rounds so the magazine (fastbin) path is exercised for

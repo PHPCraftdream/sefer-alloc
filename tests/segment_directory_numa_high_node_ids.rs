@@ -86,7 +86,7 @@ fn directory_returns_local_not_foreign_for_high_node_ids() {
 
     // ── Phase 1: create foreign-node (10) segments — LOWER slot indices ──
     script_node(foreign_node);
-    let mut core = AllocCore::new().expect("bootstrap");
+    let mut core = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("bootstrap");
     let mut foreign_ptrs: Vec<*mut u8> = Vec::new();
     for _ in 0..300 {
         foreign_ptrs.push(core.alloc(layout));
@@ -224,7 +224,7 @@ fn ninth_distinct_high_node_overflows_to_unknown_bucket_without_corruption() {
     let nodes: [u32; 9] = [56, 57, 58, 59, 60, 61, 62, 63, 40];
 
     script_node(nodes[0]);
-    let mut core = AllocCore::new().expect("bootstrap");
+    let mut core = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("bootstrap");
 
     // R12-14: measure SMALL_MAX blocks-per-segment density with a small
     // probe batch (distinct segment count / allocation count), then derive

@@ -144,7 +144,7 @@ enum NohugepageOutcome {
 
 #[test]
 fn disallowed_alloc_origin_attempts_nothing_and_pins_nothing() {
-    let config = LargeCacheConfig::new()
+    let config = LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep)
         .huge_page_mode(LargeThpMode::Off)
         .huge_page_origins(ThpOrigins::ReallocMoveOnly);
     let mut core = AllocCore::new_with_config(config).expect("primordial bootstrap");

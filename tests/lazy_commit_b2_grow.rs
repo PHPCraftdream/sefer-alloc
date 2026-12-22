@@ -56,7 +56,7 @@ fn small_meta_end() -> usize {
 /// Exhaust the primordial segment by allocating 16-byte blocks until a new
 /// segment is reserved. Returns (allocator, first_ptr_in_new_segment).
 fn alloc_past_primordial() -> (AllocCore, *mut u8) {
-    let mut a = AllocCore::new().unwrap();
+    let mut a = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).unwrap();
     let prim_ptr = a.alloc(Layout::from_size_align(16, 8).unwrap());
     assert!(!prim_ptr.is_null());
     let prim_base = (prim_ptr as usize) & !(SEGMENT - 1);
@@ -544,7 +544,7 @@ fn carve_batch_commit_failure_returns_zero() {
 /// segment.
 #[test]
 fn primordial_frontier_matches_reservation_gate() {
-    let mut a = AllocCore::new().unwrap();
+    let mut a = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).unwrap();
     let p = a.alloc(Layout::from_size_align(64, 8).unwrap());
     assert!(!p.is_null());
     let frontier = a.dbg_committed_payload_end_for(p).unwrap();

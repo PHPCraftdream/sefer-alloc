@@ -41,7 +41,8 @@ fn cached_large_is_inactive_and_reissue_gets_fresh_incarnation() {
 
 #[test]
 fn pooled_small_stays_registered_until_pool_drain() {
-    let config = LargeCacheConfig::new().pool(SmallSegmentPoolConfig::new().pool_segments(1));
+    let config = LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep)
+        .pool(SmallSegmentPoolConfig::new().pool_segments(1));
     let mut core = AllocCore::dbg_new_routed_with_config_for_test(config).unwrap();
     let layout = Layout::from_size_align(SegmentLayout::SMALL_MAX, 1).unwrap();
     let mut ptrs = Vec::new();

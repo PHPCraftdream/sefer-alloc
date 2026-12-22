@@ -81,7 +81,7 @@ fn main() {
         "mimalloc" => run(wl, &cfg, || mimalloc::MiMalloc),
         "bumpa" => run(wl, &cfg, || Bump::<false>),
         "bumpn" => run(wl, &cfg, || Bump::<true>),
-        _ => run(wl, &cfg, sefer_alloc::SeferAlloc::new),
+        _ => run(wl, &cfg, || sefer_alloc::SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep)),
     };
     println!("{alloc} {r:.0}");
 }

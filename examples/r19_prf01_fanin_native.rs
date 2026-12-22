@@ -5,7 +5,7 @@ use std::sync::{Arc, Barrier};
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 #[global_allocator]
-static GLOBAL: SeferAlloc = SeferAlloc::new();
+static GLOBAL: SeferAlloc = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
 const WORK: usize = 4096;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {

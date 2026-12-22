@@ -49,7 +49,7 @@ use sefer_alloc::AllocCore;
 /// strict-provenance validates the pointer arithmetic is clean.
 #[test]
 fn below_threshold_alloc_dealloc_provenance_clean() {
-    let mut core = AllocCore::new().unwrap();
+    let mut core = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).unwrap();
 
     let threshold = AllocCore::dbg_directory_materialize_threshold();
     assert!(

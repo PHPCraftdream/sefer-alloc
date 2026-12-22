@@ -103,7 +103,7 @@ fn drive_cache_hitting_traffic(a: &SeferAlloc) {
 /// there).
 #[test]
 fn stats_hit_counters_are_zero_without_alloc_stats() {
-    let a = SeferAlloc::new();
+    let a = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
     // Drive traffic that WOULD bump the hit counters under `alloc-stats`.
     drive_cache_hitting_traffic(&a);
 

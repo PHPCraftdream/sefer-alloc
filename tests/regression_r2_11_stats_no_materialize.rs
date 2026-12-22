@@ -71,7 +71,7 @@ use sefer_alloc::registry::heap_registry::dbg_bump_count_without_materialising;
 use sefer_alloc::SeferAlloc;
 
 #[global_allocator]
-static ALLOC: SeferAlloc = SeferAlloc::new();
+static ALLOC: SeferAlloc = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
 
 /// Advance `count` (via `bump_count` alone, never `slot()`) until it lands on
 /// a fresh index whose owning chunk is observably not yet materialised AND

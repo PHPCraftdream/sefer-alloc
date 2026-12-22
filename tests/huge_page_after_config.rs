@@ -6,8 +6,9 @@ use sefer_alloc::LargeCacheConfig;
 
 fn resolved(requested: Option<usize>) -> usize {
     let cfg = match requested {
-        Some(n) => LargeCacheConfig::new().huge_page_after_segments(n),
-        None => LargeCacheConfig::new(),
+        Some(n) => LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep)
+            .huge_page_after_segments(n),
+        None => LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep),
     };
     cfg.dbg_resolved_huge_page_after_segments()
 }
@@ -16,7 +17,8 @@ fn resolved(requested: Option<usize>) -> usize {
 fn default_is_the_first_segment() {
     assert_eq!(resolved(None), 1);
     assert_eq!(
-        LargeCacheConfig::DEFAULT.dbg_resolved_huge_page_after_segments(),
+        LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep)
+            .dbg_resolved_huge_page_after_segments(),
         1
     );
 }

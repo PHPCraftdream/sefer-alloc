@@ -72,7 +72,8 @@ fn bench_cold_virgin(c: &mut Criterion) {
     let _ = bootstrap::ensure();
     // Ph4c: safe lease API — owner heap claimed, used and recycled on this
     // thread (lease `Drop` below = the old explicit `recycle`).
-    let mut lease = HeapRegistry::dbg_claim_lease().expect("HeapRegistry::claim returned null");
+    let mut lease = HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep)
+        .expect("HeapRegistry::claim returned null");
     let heap = lease.core();
 
     let bs = sefer_alloc::alloc_core::AllocCore::dbg_block_size(TARGET_CLASS);
@@ -121,7 +122,8 @@ fn bench_warm_reuse(c: &mut Criterion) {
     let _ = bootstrap::ensure();
     // Ph4c: safe lease API — owner heap claimed, used and recycled on this
     // thread (lease `Drop` below = the old explicit `recycle`).
-    let mut lease = HeapRegistry::dbg_claim_lease().expect("HeapRegistry::claim returned null");
+    let mut lease = HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep)
+        .expect("HeapRegistry::claim returned null");
     let heap = lease.core();
 
     let bs = sefer_alloc::alloc_core::AllocCore::dbg_block_size(TARGET_CLASS + 1);
@@ -171,7 +173,8 @@ fn bench_mixed(c: &mut Criterion) {
     let _ = bootstrap::ensure();
     // Ph4c: safe lease API — owner heap claimed, used and recycled on this
     // thread (lease `Drop` below = the old explicit `recycle`).
-    let mut lease = HeapRegistry::dbg_claim_lease().expect("HeapRegistry::claim returned null");
+    let mut lease = HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep)
+        .expect("HeapRegistry::claim returned null");
     let heap = lease.core();
 
     let bs = sefer_alloc::alloc_core::AllocCore::dbg_block_size(TARGET_CLASS + 2);

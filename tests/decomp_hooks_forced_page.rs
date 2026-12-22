@@ -310,7 +310,8 @@ mod forced_page {
             // precondition ("payload fully committed") genuinely holds —
             // enforced mechanically by the module cfg + compile_error! guard
             // (task #1086/L9), not just by this comment.
-            let mut a = AllocCore::new().expect("AllocCore::new must survive the forced page");
+            let mut a = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep)
+                .expect("AllocCore::new must survive the forced page");
             let handle = a
                 .dbg_decomp_reserve_and_keep()
                 .expect("reserve for the decomp-hook observation");

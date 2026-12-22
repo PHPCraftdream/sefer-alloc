@@ -193,7 +193,8 @@ const P99_PER_100: u64 = 99;
 
 #[cfg(not(rp2_mimalloc))]
 #[global_allocator]
-static GLOBAL: sefer_alloc::SeferAlloc = sefer_alloc::SeferAlloc::new();
+static GLOBAL: sefer_alloc::SeferAlloc =
+    sefer_alloc::SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
 
 #[cfg(rp2_mimalloc)]
 #[global_allocator]

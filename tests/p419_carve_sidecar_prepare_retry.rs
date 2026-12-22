@@ -100,7 +100,8 @@ fn block_layout(class_idx: usize) -> Layout {
 #[test]
 fn retained_sidecar_state_stays_coherent_after_carve() {
     let class_idx = SizeClasses::class_for(CLASS_SIZE, CLASS_ALIGN).unwrap();
-    let mut core = AllocCore::new().expect("standalone primordial reservation");
+    let mut core = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep)
+        .expect("standalone primordial reservation");
     let layout = block_layout(class_idx);
 
     // Carve a run (this prepares/promotes sidecar leaf + class-code state
@@ -138,7 +139,8 @@ fn retained_sidecar_state_stays_coherent_after_carve() {
 #[test]
 fn capacity_miss_deferred_ingress_is_not_stranded() {
     let class_idx = SizeClasses::class_for(CLASS_SIZE, CLASS_ALIGN).unwrap();
-    let mut core = AllocCore::new().expect("standalone primordial reservation");
+    let mut core = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep)
+        .expect("standalone primordial reservation");
     let layout = block_layout(class_idx);
 
     // Exhaust the current segment's bump cursor for this class: the probe
@@ -205,7 +207,8 @@ fn commit_miss_outcome_leaves_no_new_issued_blocks_child_body() {
     let block = SizeClasses::block_size(class_idx);
     assert_eq!(block, CLASS_SIZE);
 
-    let mut core = AllocCore::new().expect("standalone primordial reservation");
+    let mut core = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep)
+        .expect("standalone primordial reservation");
     let mut pin = core.alloc(Layout::from_size_align(16, 8).unwrap());
     assert!(!pin.is_null());
     let mut hops = 0usize;
@@ -385,7 +388,9 @@ fn stage2_mag_refill_partial_prepare_failure_no_issue_no_retry() {
     /// Safety cap for the post-arm until-null loop.
     const POST_ARM_CAP: usize = 4096;
 
-    let alloc = SeferAlloc::with_sefer_config(SeferConfig::new().carve_first(true));
+    let alloc = SeferAlloc::with_sefer_config(
+        SeferConfig::new(sefer_alloc::CachedPayloadDecommit::Keep).carve_first(true),
+    );
     // NOTE: `with_sefer_config` is a `const fn` constructor
     // (src/global/sefer_alloc/core.rs:357) and publishes NOTHING; the process
     // readback is settled only by the winning initializer inside the fallback

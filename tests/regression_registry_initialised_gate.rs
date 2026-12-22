@@ -123,7 +123,7 @@ const READER_ITERS: usize = 2000;
 
 #[cfg(feature = "fastbin")]
 fn drive_claim_and_return_local_hits() -> u64 {
-    let mut lease = HeapRegistry::dbg_claim_lease()
+    let mut lease = HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep)
         .expect("HeapRegistry::claim returned None under contention");
     let heap = lease.core();
 
@@ -151,7 +151,7 @@ fn drive_claim_and_return_local_hits() -> u64 {
 
 #[cfg(not(feature = "fastbin"))]
 fn drive_claim_and_return_local_hits() -> u64 {
-    let mut lease = HeapRegistry::dbg_claim_lease()
+    let mut lease = HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep)
         .expect("HeapRegistry::claim returned None under contention");
     let heap = lease.core();
     let layout = Layout::from_size_align(96, 32).unwrap();

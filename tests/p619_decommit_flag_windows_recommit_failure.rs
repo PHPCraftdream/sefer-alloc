@@ -24,8 +24,11 @@ impl Drop for ResetInject {
 #[test]
 fn refused_recommit_releases_slot_and_allocates_fresh() {
     let platform_decommits = aligned_vmem::Reservation::decommit_reclaims_and_zeroes();
-    let mut ac = AllocCore::new_with_config(LargeCacheConfig::new().decommit_cached_payload(true))
-        .expect("primordial");
+    let mut ac = AllocCore::new_with_config(
+        LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep)
+            .decommit_cached_payload(true),
+    )
+    .expect("primordial");
     let layout = Layout::from_size_align(SIZE, 8).unwrap();
     let first = ac.alloc(layout);
     assert!(!first.is_null(), "large alloc returned null");

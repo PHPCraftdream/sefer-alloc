@@ -38,7 +38,8 @@ impl Drop for HookGuard {
 #[test]
 fn biased_large_reserve_drains_pool_and_retries() {
     let _ = bootstrap::ensure();
-    let mut lease = HeapRegistry::dbg_claim_lease().expect("claim");
+    let mut lease =
+        HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep).expect("claim");
     let heap = lease.core();
 
     // Fill the hysteresis pool: spread small allocations over several fresh

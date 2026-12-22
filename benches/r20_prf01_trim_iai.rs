@@ -6,7 +6,7 @@ mod gate {
     use std::alloc::{GlobalAlloc, Layout};
     use std::thread;
     fn workload(maintenance: bool) {
-        let owner = SeferAlloc::new();
+        let owner = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
         // 32-byte requests classify Small; <=16-byte exact-object-proto bypasses HeapCore.
         let layout = Layout::from_size_align(32, 8).unwrap();
         let mut addresses = Vec::with_capacity(20);
@@ -17,7 +17,7 @@ mod gate {
             addresses.push(ptr.expose_provenance());
         }
         thread::spawn(move || {
-            let producer = SeferAlloc::new();
+            let producer = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
             for address in addresses {
                 let ptr = core::ptr::with_exposed_provenance_mut::<u8>(address);
                 // SAFETY: transferred live allocation, freed once with matching layout.

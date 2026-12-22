@@ -38,7 +38,8 @@ impl Drop for Serial {
 /// binary: a recycled slot keeps the config it was created with.
 fn claim_floor_only() -> Option<sefer_alloc::registry::HeapLease> {
     HeapRegistry::dbg_claim_lease_with_config(
-        sefer_alloc::alloc_core::LargeCacheConfig::new().depot_budget_bytes(0),
+        sefer_alloc::alloc_core::LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep)
+            .depot_budget_bytes(0),
     )
 }
 fn l16() -> Layout {
@@ -248,7 +249,7 @@ fn parked_double_free_is_rejected_by_magazine_oracle() {
 fn explicit_current_thread_trim_drains_depot() {
     let _s = Serial::lock();
     let _ = bootstrap::ensure();
-    let alloc = sefer_alloc::SeferAlloc::new();
+    let alloc = sefer_alloc::SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
     let layout = l16();
     let mut held = Vec::new();
     for _ in 0..CAP * 10 {

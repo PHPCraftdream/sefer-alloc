@@ -11,7 +11,8 @@ use sefer_alloc::{LargeCacheConfig, SegmentLayout, SmallSegmentPoolConfig};
 
 #[test]
 fn pooled_small_keeps_route_until_pool_drain() {
-    let config = LargeCacheConfig::new().pool(SmallSegmentPoolConfig::new().pool_segments(1));
+    let config = LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep)
+        .pool(SmallSegmentPoolConfig::new().pool_segments(1));
     let mut lease = HeapRegistry::dbg_claim_lease_with_config(config).expect("claim_with_config");
     let heap = lease.core();
     let small = Layout::from_size_align(SegmentLayout::SMALL_MAX, 16).unwrap();

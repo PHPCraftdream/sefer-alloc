@@ -46,7 +46,7 @@ pub enum LargeCacheMode {
     /// unavailable under both excluded combinations
     /// (`large-cache-idle-release` + `large-cache-adaptive`, and
     /// `large-cache-idle-release` + `numa-aware`).
-    /// Select via `LargeCacheConfig::new().release_after_idle()` (the sole
+    /// Select via `LargeCacheConfig::new(CachedPayloadDecommit::Keep).release_after_idle()` (the sole
     /// opt-in handle; do not construct the variant directly — the constructor
     /// is the reviewed spelling). No public config field is added; this
     /// variant is encoded entirely in the existing `mode` field.

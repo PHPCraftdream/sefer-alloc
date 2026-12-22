@@ -139,7 +139,7 @@ fn claim_fresh() -> &'static mut HeapCore {
     // Ph4c: safe lease API. The slot is deliberately NEVER recycled (a fresh
     // slot per rep), so the lease is forgotten immediately: that keeps the
     // slot LIVE exactly like the legacy raw-pointer claim.
-    let mut lease = HeapRegistry::dbg_claim_lease()
+    let mut lease = HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep)
         .expect("HeapRegistry::claim returned null (registry exhaustion?)");
     // SAFETY: the slot lives in the `'static` registry array; forgetting the
     // lease suppresses its LIVE -> FREE Drop, so the exclusive borrow stays

@@ -173,7 +173,7 @@ fn bench_async_pattern(c: &mut Criterion) {
     group.warm_up_time(Duration::from_secs(1));
     group.measurement_time(Duration::from_secs(3));
 
-    let sefer = SeferAlloc::new();
+    let sefer = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
 
     // Warm up: one pipeline pass to seed free lists before the timing loop.
     pipeline_iteration(&sefer);

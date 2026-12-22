@@ -120,7 +120,7 @@ pub(super) fn large_cache_config_json(arm: Arm, conflicts_before: u64) -> Result
     // computed from the config RESOLVERS (not hardcoded numbers), so a
     // resolver-default change is caught here instead of silently passing.
     // These are not raw configuration requests.
-    let default_cfg = sefer_alloc::LargeCacheConfig::DEFAULT;
+    let default_cfg = sefer_alloc::LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep);
     let expected_decay_rate_bp: u32 = default_cfg.resolved_decay_rate_bp();
     let expected_decay_interval_ms: u64 = default_cfg.resolved_decay_interval().as_millis() as u64;
     let expected_reuse_factor: usize = LARGE_CACHE_REUSE_FACTOR_EXPECTED;

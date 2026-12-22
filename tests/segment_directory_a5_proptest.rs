@@ -76,7 +76,7 @@ proptest! {
             .map(|&s| Layout::from_size_align(s, 1).unwrap())
             .collect();
 
-        let mut core = AllocCore::new().unwrap();
+        let mut core = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).unwrap();
 
         // Phase 1: push past threshold using SMALL_MAX to materialise the
         // directory quickly.

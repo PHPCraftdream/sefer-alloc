@@ -32,7 +32,7 @@ Severity в этом отчёте оценивает достижимость и
 use sefer_alloc::AllocCore;
 use std::alloc::Layout;
 
-let mut a = AllocCore::new().unwrap();
+let mut a = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).unwrap();
 let old = Layout::from_size_align(8, 8).unwrap();
 let bogus = 1usize as *mut u8;
 
@@ -63,7 +63,7 @@ let _ = a.realloc(bogus, old, 16);
 use sefer_alloc::AllocCore;
 use std::alloc::Layout;
 
-let mut a = AllocCore::new().unwrap();
+let mut a = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).unwrap();
 let l = Layout::from_size_align(16, 16).unwrap();
 let stale = a.alloc(l);
 a.dealloc(stale, l);

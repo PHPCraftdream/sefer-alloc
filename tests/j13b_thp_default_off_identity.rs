@@ -17,7 +17,8 @@ const MIB: usize = 1024 * 1024;
 
 #[test]
 fn default_advice_uses_requested_threshold_and_does_not_publish() {
-    let mut core = AllocCore::new().expect("primordial bootstrap");
+    let mut core =
+        AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial bootstrap");
     core.dbg_set_large_cache_budget(Some(0));
     assert_eq!(AllocCore::dbg_thp_tuple(), ThpTuple::DEFAULT);
     assert_eq!(
@@ -62,7 +63,7 @@ fn default_advice_uses_requested_threshold_and_does_not_publish() {
         use sefer_alloc::SeferAlloc;
         use std::alloc::GlobalAlloc;
 
-        let allocator = SeferAlloc::new();
+        let allocator = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
         let mut blocks = Vec::new();
         for size in [8 * MIB - 1, 8 * MIB] {
             let layout = Layout::from_size_align(size, 8).unwrap();
@@ -85,7 +86,8 @@ fn default_advice_uses_requested_threshold_and_does_not_publish() {
     }
 
     // Knobless use must not consume the first explicit publication.
-    let cfg = LargeCacheConfig::new().huge_page_mode(LargeThpMode::Off);
+    let cfg = LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep)
+        .huge_page_mode(LargeThpMode::Off);
     let mut off = AllocCore::new_with_config(cfg).expect("explicit Off bootstrap");
     off.dbg_set_large_cache_budget(Some(0));
     assert_eq!(AllocCore::dbg_thp_tuple().mode, LargeThpMode::Off);

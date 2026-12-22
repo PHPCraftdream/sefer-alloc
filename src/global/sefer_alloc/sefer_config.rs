@@ -37,15 +37,17 @@ pub use sefer_registry::registry::carve_first_flag::CarveFirstMode;
 /// (`sefer_registry::registry::carve_first_flag`), outside every heap
 /// struct, so `HeapCore`'s pinned size (9464/9472) does not grow.
 ///
-/// Default (`SeferConfig::default()`) is byte-identical allocator behavior
-/// to `SeferAlloc::new()` / `SeferAlloc::with_config(LargeCacheConfig::DEFAULT)`.
+/// `SeferConfig::new(CachedPayloadDecommit::Keep)` reproduces the previous
+/// default allocator behavior (byte-identical to
+/// `SeferAlloc::new(CachedPayloadDecommit::Keep)` /
+/// `SeferAlloc::with_config(LargeCacheConfig::new(CachedPayloadDecommit::Keep))`).
 ///
 /// ```text
-/// use sefer_alloc::{SeferAlloc, SeferConfig};
+/// use sefer_alloc::{CachedPayloadDecommit, SeferAlloc, SeferConfig};
 ///
 /// #[global_allocator]
 /// static GLOBAL: SeferAlloc = SeferAlloc::with_sefer_config(
-///     SeferConfig::new(), // carve_first defaults to false
+///     SeferConfig::new(CachedPayloadDecommit::Keep).carve_first(true),
 /// );
 /// ```
 #[cfg(feature = "carve-first")]
@@ -61,13 +63,14 @@ pub struct SeferConfig {
 
 #[cfg(feature = "carve-first")]
 impl SeferConfig {
-    /// Defaults: `large_cache == LargeCacheConfig::DEFAULT`,
-    /// `carve_first == false`. `const` so a config can be built in a
+    /// `large_cache == LargeCacheConfig::new(choice)`, `carve_first ==
+    /// false`; `choice` is the mandatory explicit cached-payload decommit
+    /// selection. `const` so a config can be built in a
     /// `#[global_allocator]` static initialiser.
     #[must_use]
-    pub const fn new() -> Self {
+    pub const fn new(choice: crate::alloc_core::CachedPayloadDecommit) -> Self {
         Self {
-            large_cache: crate::alloc_core::LargeCacheConfig::DEFAULT,
+            large_cache: crate::alloc_core::LargeCacheConfig::new(choice),
             carve_first: false,
         }
     }
@@ -87,13 +90,6 @@ impl SeferConfig {
     }
 }
 
-#[cfg(feature = "carve-first")]
-impl Default for SeferConfig {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
 /// Additive, opt-in configuration for `SeferAlloc::with_dense_config`
 /// (task #427, P481): the existing `LargeCacheConfig` plus the two
 /// default-off Large-cache dense-placement handles, each a process-level,
@@ -108,8 +104,9 @@ impl Default for SeferConfig {
 /// publish through the dense-carve TLS-bind sibling and
 /// `fallback::with_heap_config_carve_dense` on the same cold chain.
 ///
-/// Default (`SeferDenseConfig::default()`) gives allocator behavior identical
-/// to `SeferAlloc::new()` / `with_config(LargeCacheConfig::DEFAULT)`: the
+/// `SeferDenseConfig::new(CachedPayloadDecommit::Keep)` gives allocator
+/// behavior identical to `SeferAlloc::new(CachedPayloadDecommit::Keep)` /
+/// `with_config(LargeCacheConfig::new(CachedPayloadDecommit::Keep))`: the
 /// default chains settle both config cells to `false` via the if-unset
 /// publication after a successful cold bind/fallback materialisation
 /// (settling the defaults without counting conflicts), and with both values
@@ -144,11 +141,11 @@ impl Default for SeferConfig {
 ///   exactly.
 ///
 /// ```text
-/// use sefer_alloc::{SeferAlloc, SeferDenseConfig};
+/// use sefer_alloc::{CachedPayloadDecommit, SeferAlloc, SeferDenseConfig};
 ///
 /// #[global_allocator]
 /// static GLOBAL: SeferAlloc = SeferAlloc::with_dense_config(
-///     SeferDenseConfig::new()
+///     SeferDenseConfig::new(CachedPayloadDecommit::Keep)
 ///         .prefault_fresh_large(true)
 ///         .prefer_used_large_prefix(true),
 /// );
@@ -171,13 +168,14 @@ pub struct SeferDenseConfig {
 
 #[cfg(feature = "large-dense-levers")]
 impl SeferDenseConfig {
-    /// Defaults: `large_cache == LargeCacheConfig::DEFAULT`, both handles
-    /// `false`. `const` so a config can be built in a `#[global_allocator]`
-    /// static initialiser.
+    /// `large_cache == LargeCacheConfig::new(choice)`, both handles `false`;
+    /// `choice` is the mandatory explicit cached-payload decommit selection.
+    /// `const` so a config can be built in a `#[global_allocator]` static
+    /// initialiser.
     #[must_use]
-    pub const fn new() -> Self {
+    pub const fn new(choice: crate::alloc_core::CachedPayloadDecommit) -> Self {
         Self {
-            large_cache: crate::alloc_core::LargeCacheConfig::DEFAULT,
+            large_cache: crate::alloc_core::LargeCacheConfig::new(choice),
             prefault_fresh_large: false,
             prefer_used_large_prefix: false,
         }
@@ -205,13 +203,6 @@ impl SeferDenseConfig {
     }
 }
 
-#[cfg(feature = "large-dense-levers")]
-impl Default for SeferDenseConfig {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
 // ---------------------------------------------------------------------------
 // Mechanically MOVED (verbatim, docs included) from `core.rs` (P621 S0): the
 // additive dense config constructor lives beside its config wrapper type in
@@ -228,11 +219,11 @@ impl super::core::SeferAlloc {
     /// (`prefault_fresh_large`, `prefer_used_large_prefix`).
     ///
     /// ```text
-    /// use sefer_alloc::{SeferAlloc, SeferDenseConfig};
+    /// use sefer_alloc::{CachedPayloadDecommit, SeferAlloc, SeferDenseConfig};
     ///
     /// #[global_allocator]
     /// static GLOBAL: SeferAlloc = SeferAlloc::with_dense_config(
-    ///     SeferDenseConfig::new()
+    ///     SeferDenseConfig::new(CachedPayloadDecommit::Keep)
     ///         .prefault_fresh_large(true)
     ///         .prefer_used_large_prefix(true),
     /// );
@@ -277,7 +268,7 @@ impl super::core::SeferAlloc {
     /// `bench-internals`, counted in `P481_DENSE_CONFIG_CONFLICTS`; passive
     /// readback via `dbg_large_dense_publication` (publication state) /
     /// `dbg_large_dense_readback` (resolved values), counters via
-    /// `dbg_large_dense_counters`. `new()` / `with_config()` settle
+    /// `dbg_large_dense_counters`. `new(choice)` / `with_config(config)` settle
     /// `(false, false)` via the if-unset default publication (never counted
     /// as conflicts): the FIRST successfully materialized heap fixes the
     /// process-level default, and a later explicit dense config CONFLICTS
@@ -311,8 +302,8 @@ impl super::core::SeferAlloc {
 ///
 /// - [`CarveFirstMode::Off`] — exactly today's default refill order
 ///   (ordinary free-before-bump/discovery; no Stage 0, no predictor
-///   writes). This is the DEFAULT of `new()`, `with_config()`,
-///   `with_sefer_config(SeferConfig::new())` and this wrapper's `new()`.
+///   writes). This is the default of `new(choice)`, `with_config(config)`,
+///   `with_sefer_config(SeferConfig::new(choice))` and this wrapper's `new(choice)`.
 /// - [`CarveFirstMode::Unconditional`] — exactly today's
 ///   `SeferConfig::carve_first(true)` path.
 /// - [`CarveFirstMode::Conditional`] — the staged conditional carve-first
@@ -323,7 +314,7 @@ impl super::core::SeferAlloc {
 /// # Bool compatibility
 ///
 /// The legacy `SeferConfig::carve_first(bool)` is UNCHANGED: `true` means
-/// `Unconditional`, `false` means `Off`. `new()` / `with_config()` /
+/// `Unconditional`, `false` means `Off`. `new(choice)` / `with_config(config)` /
 /// every `Profile` keep `Off`. The authoritative readback is the MODE
 /// readback (`SeferAlloc::dbg_carve_first_mode_readback`); the legacy bool
 /// projection maps `Conditional` to `false` (it is not unconditional).
@@ -378,13 +369,14 @@ impl super::core::SeferAlloc {
 /// # Example
 ///
 /// ```text
-/// use sefer_alloc::{CarveFirstMode, SeferAlloc, SeferCarveConfig};
+/// use sefer_alloc::{CarveFirstMode, CachedPayloadDecommit, SeferAlloc, SeferCarveConfig};
 ///
 /// #[global_allocator]
 /// static GLOBAL: SeferAlloc = SeferAlloc::with_carve_config(
 ///     // S0: Conditional is observe-only — allocator behavior is
 ///     // byte-identical to Off; only the predictor diagnostics move.
-///     SeferCarveConfig::new().carve_first_mode(CarveFirstMode::Conditional),
+///     SeferCarveConfig::new(CachedPayloadDecommit::Keep)
+///         .carve_first_mode(CarveFirstMode::Conditional),
 /// );
 /// ```
 #[cfg(feature = "carve-first")]
@@ -399,13 +391,13 @@ pub struct SeferCarveConfig {
 
 #[cfg(feature = "carve-first")]
 impl SeferCarveConfig {
-    /// Defaults: `large_cache == LargeCacheConfig::DEFAULT`, mode `Off`.
-    /// `const` so a config can be built in a `#[global_allocator]` static
-    /// initialiser.
+    /// `large_cache == LargeCacheConfig::new(choice)`, mode `Off`; `choice`
+    /// is the mandatory explicit cached-payload decommit selection. `const`
+    /// so a config can be built in a `#[global_allocator]` static initialiser.
     #[must_use]
-    pub const fn new() -> Self {
+    pub const fn new(choice: crate::alloc_core::CachedPayloadDecommit) -> Self {
         Self {
-            large_cache: crate::alloc_core::LargeCacheConfig::DEFAULT,
+            large_cache: crate::alloc_core::LargeCacheConfig::new(choice),
             mode: CarveFirstMode::Off,
         }
     }
@@ -426,13 +418,6 @@ impl SeferCarveConfig {
 }
 
 #[cfg(feature = "carve-first")]
-impl Default for SeferCarveConfig {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
-#[cfg(feature = "carve-first")]
 impl super::core::SeferAlloc {
     /// Task P621 S0: construct the allocator with the additive
     /// [`SeferCarveConfig`] — the existing large-cache configuration plus
@@ -441,8 +426,8 @@ impl super::core::SeferAlloc {
     /// unchanged cold TLS/fallback chain, and the mode publishes once,
     /// process-wide, first-config-wins (see the [`SeferCarveConfig`] doc).
     /// The legacy [`SeferConfig`] / `with_sefer_config` bool path is
-    /// unchanged (`true` -> `Unconditional`, `false` -> `Off`); `new()` /
-    /// `with_config()` default `Off`. Only present under `carve-first`.
+    /// unchanged (`true` -> `Unconditional`, `false` -> `Off`); `new(choice)` /
+    /// `with_config(config)` default `Off`. Only present under `carve-first`.
     #[must_use]
     pub const fn with_carve_config(config: &'static SeferCarveConfig) -> Self {
         Self {
@@ -455,5 +440,22 @@ impl super::core::SeferAlloc {
             #[cfg(feature = "large-dense-levers")]
             dense_explicit: false,
         }
+    }
+
+    /// S0b (P621) TEST-ONLY: row-major snapshot of the conditional-mode 3x66
+    /// streak histogram (row 0 first). Relaxed diagnostics only.
+    #[cfg(all(feature = "carve-first", feature = "bench-internals"))]
+    #[doc(hidden)]
+    #[must_use]
+    pub fn dbg_carve_cond_hist_snapshot() -> [u64; 198] {
+        sefer_registry::registry::carve_first_flag::dbg_carve_cond_hist_snapshot()
+    }
+
+    /// S0b (P621) TEST-ONLY: the provisional conditional-carve threshold L0.
+    #[cfg(all(feature = "carve-first", feature = "bench-internals"))]
+    #[doc(hidden)]
+    #[must_use]
+    pub fn dbg_carve_cond_streak_l0() -> u32 {
+        sefer_registry::registry::heap_core::dbg_carve_cond_streak_l0()
     }
 }

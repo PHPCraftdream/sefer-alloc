@@ -171,7 +171,10 @@ fn main() {
             emit(family, n, arm, before, after, calls.iter().sum());
         }
         "recycled_alloc" | "recycled_release" => {
-            drop(HeapRegistry::dbg_claim_lease().expect("recycled setup"));
+            drop(
+                HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep)
+                    .expect("recycled setup"),
+            );
             let before = snapshot();
             let mut calls = Vec::with_capacity(n);
             for _ in 0..n {

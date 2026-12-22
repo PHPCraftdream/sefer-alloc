@@ -84,7 +84,8 @@ fn cached_node_invalidates_across_slot_recycle() {
 
     // ── First claim: cache should populate with the first mock node (7) ──
     script_node(7);
-    let mut lease_a = HeapRegistry::dbg_claim_lease().expect("first claim returned null");
+    let mut lease_a = HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep)
+        .expect("first claim returned null");
     let heap_a = lease_a.core();
 
     // Deterministically populate the cache by directly invoking the cached
@@ -115,7 +116,8 @@ fn cached_node_invalidates_across_slot_recycle() {
 
     // ── Second claim against a DIFFERENT mock node (11) ──
     script_node(11);
-    let mut lease_b = HeapRegistry::dbg_claim_lease().expect("second claim returned null");
+    let mut lease_b = HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep)
+        .expect("second claim returned null");
     let heap_b = lease_b.core();
 
     // Immediately after claim, BEFORE any populate/alloc on the new claim,
@@ -168,7 +170,8 @@ fn cached_node_amortises_within_a_claim() {
     let _ = bootstrap::ensure();
 
     script_node(5);
-    let mut lease = HeapRegistry::dbg_claim_lease().expect("claim returned null");
+    let mut lease = HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep)
+        .expect("claim returned null");
     let heap = lease.core();
 
     // First populate: queries the mock, populates cache with 5.

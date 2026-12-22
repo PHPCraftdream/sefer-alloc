@@ -124,7 +124,8 @@ pub fn portion_ns(q0: i64, q1: i64, ticks: u64, window_ticks: u64) -> f64 {
 // The arms: statics + identically-shaped shim sets.
 
 /// Sefer arm static (the allocator under test, `production` features).
-pub static SEFER: sefer_alloc::SeferAlloc = sefer_alloc::SeferAlloc::new();
+pub static SEFER: sefer_alloc::SeferAlloc =
+    sefer_alloc::SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
 /// mimalloc arm static (the comparison baseline).
 pub static MI: mimalloc::MiMalloc = mimalloc::MiMalloc;
 

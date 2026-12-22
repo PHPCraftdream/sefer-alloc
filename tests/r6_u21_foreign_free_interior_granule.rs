@@ -45,7 +45,7 @@ const BIG: usize = 6144; // explicit density-fill Small class
 fn run_child() {
     let big = Layout::from_size_align(BIG, 16).expect("big layout");
     let small = Layout::from_size_align(16, 16).expect("small layout");
-    let allocator = SeferAlloc::new();
+    let allocator = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
 
     // SAFETY: valid layouts; B stays live for the whole scenario.
     let big_ptr = unsafe { allocator.alloc(big) };
@@ -56,17 +56,24 @@ fn run_child() {
     // SAFETY: B is a live 6144-byte allocation of this thread.
     unsafe { core::slice::from_raw_parts_mut(big_ptr, BIG) }.fill(0xA5);
 
-    let before = SeferAlloc::new().stats().foreign_or_unroutable_frees;
+    let before = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep)
+        .stats()
+        .foreign_or_unroutable_frees;
     // This thread never allocated, so `dealloc` resolves ForeignNoBind and
     // goes through GlobalAlloc -> publish_foreign -> route pin -> publish.
     let interior_addr = interior;
     let foreign = thread::spawn(move || {
         // SAFETY: malformed interior pointer on purpose — it must be
         // rejected, never dereferenced.
-        unsafe { SeferAlloc::new().dealloc(interior_addr as *mut u8, small) };
+        unsafe {
+            SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep)
+                .dealloc(interior_addr as *mut u8, small)
+        };
     });
     foreign.join().expect("foreign free thread");
-    let after = SeferAlloc::new().stats().foreign_or_unroutable_frees;
+    let after = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep)
+        .stats()
+        .foreign_or_unroutable_frees;
     assert!(
         after > before,
         "foreign_or_unroutable_frees did not grow: {before} -> {after}"

@@ -45,7 +45,7 @@ impl Drop for SerialGuard {
 #[test]
 fn xnull_null_dealloc_is_a_noop() {
     let _guard = SerialGuard::new();
-    let allocator = SeferAlloc::new();
+    let allocator = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
     let layouts = [
         Layout::from_size_align(8, 8).unwrap(),
         Layout::from_size_align(256, 16).unwrap(),
@@ -70,7 +70,7 @@ fn xnull_null_dealloc_is_a_noop() {
 #[test]
 fn xnull_null_free_counters_untouched() {
     let _guard = SerialGuard::new();
-    let allocator = SeferAlloc::new();
+    let allocator = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
     let layout = Layout::from_size_align(128, 8).unwrap();
 
     // Warm up the own-thread heap so lazy init does not pollute deltas.

@@ -19,7 +19,9 @@ use sefer_alloc::{LargeCacheConfig, SeferAlloc};
 
 const AFTER: u64 = 4;
 
-static A: SeferAlloc = SeferAlloc::with_config(LargeCacheConfig::new().huge_page_after_segments(4));
+static A: SeferAlloc = SeferAlloc::with_config(
+    LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep).huge_page_after_segments(4),
+);
 
 #[test]
 fn hint_starts_at_the_configured_segment() {

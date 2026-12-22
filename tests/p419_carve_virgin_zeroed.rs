@@ -105,7 +105,8 @@ fn first_nonzero(ptr: *mut u8, len: usize) -> Option<usize> {
 #[test]
 fn virgin_mask_marks_only_the_served_fresh_prefix() {
     let class_idx = SizeClasses::class_for(CLASS_SIZE, CLASS_ALIGN).unwrap();
-    let mut core = AllocCore::new().expect("standalone primordial reservation");
+    let mut core = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep)
+        .expect("standalone primordial reservation");
 
     // Fresh segment: the served run is monotonically virgin, so exactly the
     // low `n` bits are set (under Miri the mask stays 0 by contract).
@@ -143,7 +144,8 @@ fn virgin_mask_marks_only_the_served_fresh_prefix() {
 #[test]
 fn capacity_miss_leaves_virgin_mask_zero() {
     let class_idx = SizeClasses::class_for(CLASS_SIZE, CLASS_ALIGN).unwrap();
-    let mut core = AllocCore::new().expect("standalone primordial reservation");
+    let mut core = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep)
+        .expect("standalone primordial reservation");
 
     // Drive the current segment to a clean capacity miss, carrying a fresh
     // mask on every probe: the failing probe must leave the mask at 0.
@@ -181,7 +183,8 @@ fn capacity_miss_leaves_virgin_mask_zero() {
 #[test]
 fn alloc_zeroed_zeroes_reused_dirty_blocks() {
     let class_idx = SizeClasses::class_for(CLASS_SIZE, CLASS_ALIGN).unwrap();
-    let mut core = AllocCore::new().expect("standalone primordial reservation");
+    let mut core = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep)
+        .expect("standalone primordial reservation");
     let layout = block_layout(class_idx);
     let len = layout.size();
 
@@ -240,7 +243,9 @@ fn sefer_alloc_zeroed_zeroes_reused_dirty_blocks_mag_path() {
     use sefer_alloc::{SeferAlloc, SeferConfig};
     use std::alloc::GlobalAlloc;
 
-    let alloc = SeferAlloc::with_sefer_config(SeferConfig::new().carve_first(true));
+    let alloc = SeferAlloc::with_sefer_config(
+        SeferConfig::new(sefer_alloc::CachedPayloadDecommit::Keep).carve_first(true),
+    );
 
     let layout = Layout::from_size_align(CLASS_SIZE, CLASS_ALIGN).unwrap();
     let len = layout.size();
@@ -447,7 +452,7 @@ fn mag_commit_miss_fallback_serves_zeroed_virgin_blocks_child_body() {
     unsafe impl Send for SendPtr {}
 
     let alloc = Arc::new(SeferAlloc::with_sefer_config(
-        SeferConfig::new().carve_first(true),
+        SeferConfig::new(sefer_alloc::CachedPayloadDecommit::Keep).carve_first(true),
     ));
     let layout = Layout::from_size_align(CLASS_SIZE, CLASS_ALIGN).unwrap();
     let len = layout.size();
@@ -528,7 +533,8 @@ fn mag_commit_miss_fallback_serves_zeroed_virgin_blocks_child_body() {
     // PreparedCommitMiss and falling through to the legacy refill tail.
     {
         use sefer_alloc::AllocCore;
-        let arm_core = AllocCore::new().expect("arming core");
+        let arm_core =
+            AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("arming core");
         arm_core.dbg_arm_commit_fail(1);
     }
 

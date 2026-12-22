@@ -12,10 +12,10 @@ use sefer_alloc::SegmentLayout;
 #[test]
 fn registration_oom_rolls_back_primordial_small_and_large_before_issue() {
     RouteDirectory::fail_next_registration_for_test();
-    assert!(HeapRegistry::dbg_claim_lease().is_none());
+    assert!(HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep).is_none());
 
-    let mut lease =
-        HeapRegistry::dbg_claim_lease().expect("failed first materialization is retryable");
+    let mut lease = HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep)
+        .expect("failed first materialization is retryable");
     let heap = lease.core();
     let before = heap.dbg_table_count();
     let large = Layout::from_size_align(

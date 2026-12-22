@@ -36,7 +36,7 @@ fn ranges_overlap(a: usize, asize: usize, b: usize, bsize: usize) -> bool {
 
 #[test]
 fn alloc_dealloc_roundtrip_is_valid_and_aligned() {
-    let a = SeferAlloc::new();
+    let a = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
     for &(size, align) in &[(1usize, 1usize), (8, 8), (64, 16), (1000, 8), (4096, 4096)] {
         let layout = Layout::from_size_align(size, align).unwrap();
         // SAFETY: layout has non-zero size and valid power-of-two alignment.
@@ -58,7 +58,7 @@ fn alloc_dealloc_roundtrip_is_valid_and_aligned() {
 
 #[test]
 fn alloc_zeroed_is_zero() {
-    let a = SeferAlloc::new();
+    let a = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
     let layout = Layout::from_size_align(777, 8).unwrap();
     // SAFETY: valid layout.
     let p = unsafe { a.alloc_zeroed(layout) };
@@ -74,7 +74,7 @@ fn alloc_zeroed_is_zero() {
 
 #[test]
 fn many_live_allocations_do_not_overlap() {
-    let a = SeferAlloc::new();
+    let a = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
     let layout = Layout::from_size_align(128, 8).unwrap();
     let mut live: Vec<(usize, u8)> = Vec::new();
     for i in 0..256u32 {
@@ -114,7 +114,7 @@ fn many_live_allocations_do_not_overlap() {
 
 #[test]
 fn realloc_grows_and_preserves_prefix() {
-    let a = SeferAlloc::new();
+    let a = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
     let layout = Layout::from_size_align(64, 8).unwrap();
     // SAFETY: valid layout.
     let p = unsafe { a.alloc(layout) };
@@ -143,7 +143,7 @@ fn realloc_grows_and_preserves_prefix() {
 
 #[test]
 fn churn_reuses_without_growth() {
-    let a = SeferAlloc::new();
+    let a = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
     let layout = Layout::from_size_align(48, 8).unwrap();
     // Many alloc/dealloc cycles — would corrupt or exhaust if state were
     // mishandled. (Same-thread, so no cross-thread routing involved.)

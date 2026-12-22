@@ -127,7 +127,7 @@ fn stable_surface_resolves_at_crate_root_without_internals() {
 /// for `mod global`).
 #[test]
 fn sefer_alloc_stable_methods_are_callable_without_internals() {
-    let alloc = SeferAlloc::new();
+    let alloc = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
     let stats = alloc.stats();
     // A genuinely non-vacuous, cheap invariant check (not just "did this
     // compile and not panic"): a freshly constructed, never-touched

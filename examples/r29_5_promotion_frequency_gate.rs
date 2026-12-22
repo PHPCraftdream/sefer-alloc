@@ -185,7 +185,8 @@ fn main() {
     );
     println!();
 
-    let mut lease = HeapRegistry::dbg_claim_lease().expect("HeapRegistry::claim returned null");
+    let mut lease = HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep)
+        .expect("HeapRegistry::claim returned null");
     let heap: &mut HeapCore = lease.core();
 
     // Baseline: promotion counters should read 0 before any growth activity

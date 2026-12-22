@@ -66,7 +66,8 @@ impl Drop for SerialGuard {
 fn t4_decommit_fires_after_flush_not_before() {
     let _g = SerialGuard::acquire();
     let _ = bootstrap::ensure();
-    let mut lease = HeapRegistry::dbg_claim_lease().expect("HeapRegistry::claim returned null");
+    let mut lease = HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep)
+        .expect("HeapRegistry::claim returned null");
     let heap = lease.core();
 
     // 1024 B class: ~4K blocks per 4 MiB segment.
@@ -187,7 +188,8 @@ fn t4_decommit_fires_after_flush_not_before() {
 fn t4_live_count_zero_after_flush() {
     let _g = SerialGuard::acquire();
     let _ = bootstrap::ensure();
-    let mut lease = HeapRegistry::dbg_claim_lease().expect("HeapRegistry::claim returned null");
+    let mut lease = HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep)
+        .expect("HeapRegistry::claim returned null");
     let heap = lease.core();
 
     let layout = Layout::from_size_align(512, 8).unwrap();

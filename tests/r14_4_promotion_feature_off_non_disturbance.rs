@@ -58,7 +58,7 @@ fn layout(size: usize) -> Layout {
 /// already Large before the grow).
 #[test]
 fn growth_across_the_would_be_medium_threshold_is_ordinary_large_realloc() {
-    let a = SeferAlloc::new();
+    let a = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
 
     let old_size = 260 * 1024; // already Large without medium-classes
     let old_layout = layout(old_size);
@@ -114,7 +114,7 @@ fn growth_across_the_would_be_medium_threshold_is_ordinary_large_realloc() {
 /// is just the pre-existing, unmodified move-leg behaviour.
 #[test]
 fn small_to_large_growth_without_medium_classes_is_the_ordinary_move_leg() {
-    let a = SeferAlloc::new();
+    let a = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
 
     let old_size = 4096;
     let old_layout = layout(old_size);

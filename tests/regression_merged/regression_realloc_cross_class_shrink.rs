@@ -68,7 +68,7 @@ use sefer_alloc::{AllocCore, SegmentLayout};
 
 #[test]
 fn realloc_cross_class_shrink_relocates_not_aliases() {
-    let mut a = AllocCore::new().expect("AllocCore::new");
+    let mut a = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("AllocCore::new");
 
     // Grow a tiny block into a mid geometric class, then shrink across a
     // class boundary into the B1 page-aligned 4096 class.

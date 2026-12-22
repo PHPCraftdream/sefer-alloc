@@ -72,7 +72,7 @@ proptest! {
     #![proptest_config(ProptestConfig { cases: 64, failure_persistence: None, ..ProptestConfig::default() })]
     #[test]
     fn heap_matches_reference_model(ops in op_strategy(config(), 0..200)) {
-        let heap = CoreUnderTest(RefCell::new(AllocCore::new().expect("heap bootstrap")));
+        let heap = CoreUnderTest(RefCell::new(AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("heap bootstrap")));
         drive(&heap, config(), &ops);
     }
 }

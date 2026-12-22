@@ -20,7 +20,7 @@
 // long enough") after the fix, and did NOT fail before it.
 
 fn probe() -> impl Iterator<Item = *mut u8> {
-    let core = sefer_alloc::AllocCore::new().unwrap();
+    let core = sefer_alloc::AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).unwrap();
     core.segment_bases()
 }
 

@@ -12,7 +12,7 @@ unsafe fn narrow(ptr: *mut u8) -> *mut u8 {
 
 #[test]
 fn one_byte_reborrows_can_be_freed_and_reused() {
-    let mut core = AllocCore::new().expect("reservation");
+    let mut core = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("reservation");
     for size in 1..=7 {
         let layout = Layout::from_size_align(size, 1).unwrap();
         let ptr = core.alloc(layout);
@@ -31,7 +31,7 @@ fn one_byte_reborrows_can_be_freed_and_reused() {
 
 #[test]
 fn large_one_byte_reborrow_can_be_freed() {
-    let mut core = AllocCore::new().expect("reservation");
+    let mut core = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("reservation");
     let layout = Layout::from_size_align(2 * 1024 * 1024, 8).unwrap();
     for _ in 0..2 {
         let ptr = core.alloc(layout);
@@ -44,7 +44,7 @@ fn large_one_byte_reborrow_can_be_freed() {
 
 #[test]
 fn narrow_reborrow_realloc_returns_full_physical_block() {
-    let mut core = AllocCore::new().expect("reservation");
+    let mut core = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("reservation");
     let old = Layout::from_size_align(1, 1).unwrap();
     let ptr = core.alloc(old);
     assert!(!ptr.is_null());
@@ -76,7 +76,7 @@ fn narrow_reborrow_realloc_returns_full_physical_block() {
 #[cfg(feature = "internals")]
 #[test]
 fn batch_flush_links_blocks_from_canonical_root() {
-    let mut core = AllocCore::new().expect("reservation");
+    let mut core = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("reservation");
     let layout = Layout::from_size_align(1, 1).unwrap();
     let class = core.dbg_layout_class_for(layout).expect("small class");
     let mut blocks = [std::ptr::null_mut(); 4];

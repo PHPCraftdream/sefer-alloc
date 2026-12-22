@@ -22,7 +22,8 @@ const BLOCKS: usize = 100_000;
 
 #[test]
 fn dense_heap_publishes_class_codes_through_pool_chunks() {
-    let mut lease = HeapRegistry::dbg_claim_lease().expect("claim lease");
+    let mut lease = HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep)
+        .expect("claim lease");
     let heap = lease.core();
     let (_, _, _, leaves_before, _) = SmallSidecar::system_totals_for_test();
     let (chunks_before, _) = SmallSidecar::chunk_totals_for_test();

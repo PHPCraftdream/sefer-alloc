@@ -83,7 +83,8 @@ fn p332a_own_realloc_large_move_leg_drains_and_retires() {
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
 
-    let mut lease = HeapRegistry::dbg_claim_lease().expect("claim heap");
+    let mut lease = HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep)
+        .expect("claim heap");
     let heap = lease.core();
 
     // size_b: exactly SEGMENT bytes -> 2*SEGMENT span,
@@ -192,7 +193,8 @@ fn p332a_own_realloc_small_move_leg_runs_no_large_drain() {
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
 
-    let mut lease = HeapRegistry::dbg_claim_lease().expect("claim heap");
+    let mut lease = HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep)
+        .expect("claim heap");
     let heap = lease.core();
 
     // Small -> Small realloc move: the old `self.alloc(new_layout)` route

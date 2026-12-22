@@ -25,7 +25,8 @@ use sefer_alloc::{AllocCore, SegmentLayout};
 const POISON: u16 = 0xFFFF;
 
 fn fresh_core() -> AllocCore {
-    AllocCore::new().expect("AllocCore::new (primordial reservation) failed")
+    AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep)
+        .expect("AllocCore::new (primordial reservation) failed")
 }
 
 /// A small class (96 B / align 8 — small in every size-class table this

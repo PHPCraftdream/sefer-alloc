@@ -75,7 +75,7 @@ fn assert_directory_equals_rebuild(core: &mut AllocCore) {
 /// After the free, the incremental bitmap must equal a fresh rebuild.
 #[test]
 fn single_free_sets_bit() {
-    let mut core = AllocCore::new().unwrap();
+    let mut core = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).unwrap();
     let (mut ptrs, _class_idx) = push_past_threshold(&mut core);
     assert!(core.dbg_directory_is_materialised());
 
@@ -95,7 +95,7 @@ fn single_free_sets_bit() {
 /// Pop the LAST block from a segment's class free list clears the bit.
 #[test]
 fn last_pop_clears_bit() {
-    let mut core = AllocCore::new().unwrap();
+    let mut core = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).unwrap();
 
     let (mut ptrs, _class_idx) = push_past_threshold(&mut core);
     assert!(core.dbg_directory_is_materialised());
@@ -120,7 +120,7 @@ fn last_pop_clears_bit() {
 /// the same segment sets independent bits.
 #[test]
 fn multiple_classes_one_segment() {
-    let mut core = AllocCore::new().unwrap();
+    let mut core = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).unwrap();
 
     // Use two different small sizes that map to different classes.
     let size_a = 16;
@@ -172,7 +172,8 @@ fn recycled_segment_no_stale_bits() {
     // Disable the pool so segments are released (recycled) immediately
     // when they empty.
     let pool_cfg = SmallSegmentPoolConfig::new().pool_segments(0);
-    let cfg = sefer_alloc::LargeCacheConfig::new().pool(pool_cfg);
+    let cfg =
+        sefer_alloc::LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep).pool(pool_cfg);
     let mut core = AllocCore::new_with_config(cfg).unwrap();
 
     let (mut ptrs, _class_idx) = push_past_threshold(&mut core);
@@ -216,7 +217,7 @@ fn recycled_segment_no_stale_bits() {
 /// of A2 wiring correctness.
 #[test]
 fn randomized_workload_incremental_equals_rebuild() {
-    let mut core = AllocCore::new().unwrap();
+    let mut core = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).unwrap();
 
     let sizes: &[usize] = &[16, 32, 64, 128, 256, 512, 1024, 2048];
     let layouts: Vec<Layout> = sizes
@@ -275,7 +276,7 @@ fn randomized_workload_incremental_equals_rebuild() {
 /// stay correct after a batch of frees via flush_class.
 #[test]
 fn flush_class_maintains_directory() {
-    let mut core = AllocCore::new().unwrap();
+    let mut core = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).unwrap();
 
     let size = 64;
     let _class_idx = SegmentLayout::class_for(size, 1).unwrap();
@@ -310,7 +311,7 @@ fn flush_class_maintains_directory() {
 /// after a batch drain empties a class's free list.
 #[test]
 fn drain_freelist_batch_maintains_directory() {
-    let mut core = AllocCore::new().unwrap();
+    let mut core = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).unwrap();
 
     let size = 64;
     let _class_idx = SegmentLayout::class_for(size, 1).unwrap();
@@ -355,7 +356,7 @@ fn drain_freelist_batch_maintains_directory() {
 /// catches mid-workload drift that a final-only check would miss.
 #[test]
 fn randomized_workload_periodic_assertions() {
-    let mut core = AllocCore::new().unwrap();
+    let mut core = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).unwrap();
 
     let sizes: &[usize] = &[16, 64, 256, 1024, 2048];
     let layouts: Vec<Layout> = sizes
@@ -414,7 +415,8 @@ fn pool_unpool_maintains_directory() {
 
     // Pool cap = 4 (default-ish): segments are pooled before being released.
     let pool_cfg = SmallSegmentPoolConfig::new().pool_segments(4);
-    let cfg = sefer_alloc::LargeCacheConfig::new().pool(pool_cfg);
+    let cfg =
+        sefer_alloc::LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep).pool(pool_cfg);
     let mut core = AllocCore::new_with_config(cfg).unwrap();
 
     let layout = Layout::from_size_align(SegmentLayout::SMALL_MAX, 1).unwrap();

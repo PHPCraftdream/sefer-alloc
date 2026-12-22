@@ -119,7 +119,7 @@
 ///     .pool_segments(8)
 ///     .pool_byte_cap(32 * 1024 * 1024);
 ///
-/// const CONFIG: LargeCacheConfig = LargeCacheConfig::new().pool(POOL);
+/// const CONFIG: LargeCacheConfig = LargeCacheConfig::new(CachedPayloadDecommit::Keep).pool(POOL);
 /// ```
 #[cfg(feature = "alloc-decommit")]
 #[derive(Copy, Clone, Debug)]
@@ -203,8 +203,9 @@ impl SmallSegmentPoolConfig {
     ///   `min(adaptive_pool_segments, adaptive_pool_byte_cap / SEGMENT)`, and
     ///   is forced to zero when EITHER baseline knob resolves to zero.
     ///
-    /// This is what `production` gets with no explicit opt-in: `SeferAlloc::new`
-    /// → `LargeCacheConfig::DEFAULT` → this `DEFAULT`.
+    /// This is what `production` gets with no explicit opt-in:
+    /// `SeferAlloc::new(CachedPayloadDecommit::Keep)` →
+    /// `LargeCacheConfig::new(CachedPayloadDecommit::Keep)` → this `DEFAULT`.
     pub const DEFAULT: Self = Self::new();
 
     /// Construct a config with every field `None` (pool enabled). Resolved

@@ -84,7 +84,8 @@ fn large_publication_after_failed_claim_retires_once() {
 fn last_small_credit_prevents_prepublication_recycle() {
     use sefer_alloc::{LargeCacheConfig, SmallSegmentPoolConfig};
 
-    let config = LargeCacheConfig::new().pool(SmallSegmentPoolConfig::new().pool_segments(0));
+    let config = LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep)
+        .pool(SmallSegmentPoolConfig::new().pool_segments(0));
     let mut core = AllocCore::dbg_new_routed_with_config_for_test(config).unwrap();
     let layout = Layout::from_size_align(SegmentLayout::SMALL_MAX, 1).unwrap();
     let mut blocks = Vec::new();

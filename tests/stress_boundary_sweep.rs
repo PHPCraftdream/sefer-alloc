@@ -362,7 +362,8 @@ const LIVE_PER_CELL: usize = 3;
 ///   * free each exactly once with its own layout.
 #[test]
 fn sweep1_size_align_grid() {
-    let mut core = AllocCore::new().expect("AllocCore::new");
+    let mut core =
+        AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("AllocCore::new");
     let sizes = size_grid();
 
     let mut n_cases: u64 = 0;
@@ -521,7 +522,8 @@ const REALLOC_PAIRS: &[(usize, usize)] = &[
 ///   * canary the whole new block (usability of the full `to`), then free once.
 #[test]
 fn sweep2_realloc_matrix() {
-    let mut core = AllocCore::new().expect("AllocCore::new");
+    let mut core =
+        AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("AllocCore::new");
     let aligns = [8usize, 16, 64, 256];
 
     let mut n_reallocs: u64 = 0;
@@ -608,7 +610,8 @@ fn sweep2_realloc_matrix() {
 /// aligned, and usable over the full requested size.
 #[test]
 fn over_small_max_align_routes_to_segment() {
-    let mut core = AllocCore::new().expect("AllocCore::new");
+    let mut core =
+        AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("AllocCore::new");
     // First power of two strictly above SMALL_MAX (258752) and below SEGMENT.
     let mut align = 8usize;
     while align <= SMALL_MAX {

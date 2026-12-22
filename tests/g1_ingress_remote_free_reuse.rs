@@ -26,7 +26,7 @@ use std::thread;
 use sefer_alloc::SeferAlloc;
 
 #[global_allocator]
-static GLOBAL: SeferAlloc = SeferAlloc::new();
+static GLOBAL: SeferAlloc = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
 
 const BLOCK: usize = 1024;
 const PER_SEGMENT: usize = 4 * 1024 * 1024 / BLOCK;

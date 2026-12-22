@@ -33,7 +33,7 @@ fn real_actors_return_owner_samples_and_reject_remote_training_in_both_direction
     assert!(page.is_power_of_two() && page < MIB);
     let bytes = 8 * MIB - page;
     let allocator = SeferAlloc::with_config(
-        LargeCacheConfig::new()
+        LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep)
             .budget_bytes(0)
             .huge_page_mode(LargeThpMode::Auto)
             .huge_page_block_min_bytes(bytes)

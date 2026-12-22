@@ -41,7 +41,7 @@ mod gate {
 
     #[library_benchmark]
     fn sefer_cold_alloc_free_256x16b() {
-        alloc_free(&SeferAlloc::new());
+        alloc_free(&SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep));
     }
 
     #[library_benchmark]

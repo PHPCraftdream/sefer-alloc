@@ -4,7 +4,8 @@
 //! harness-free, one scenario per process, selector = first argument.
 
 #[global_allocator]
-static GLOBAL: sefer_alloc::SeferAlloc = sefer_alloc::SeferAlloc::new();
+static GLOBAL: sefer_alloc::SeferAlloc =
+    sefer_alloc::SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
 
 const PATTERN: u8 = 0xA5;
 /// Intra-round alloc/free repetitions: give the allocator chances to hand

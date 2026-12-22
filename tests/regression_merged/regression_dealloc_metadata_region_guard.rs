@@ -72,7 +72,8 @@ fn snapshot_state_bytes(ac: &AllocCore, anchor: *mut u8, state_len: usize) -> Ve
 
 #[test]
 fn dealloc_metadata_region_offsets_are_noop() {
-    let mut ac = AllocCore::new().expect("primordial segment bootstrap");
+    let mut ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep)
+        .expect("primordial segment bootstrap");
 
     // 16 B / 8-align → class 0 (the finest small class).
     let layout = Layout::from_size_align(16, 8).unwrap();

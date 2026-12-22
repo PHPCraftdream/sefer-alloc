@@ -40,7 +40,7 @@ fn p621_default_off_no_behavior_change() {
     // Default allocator (mode Off) with plain alloc/free traffic: the bind
     // settles the DEFAULT (Off) via the if-unset publication, and the refill
     // misses exercise the ordinary free-before-bump refill order.
-    let alloc = SeferAlloc::new();
+    let alloc = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
     let layout = Layout::from_size_align(64, 8).unwrap();
     let mut keep = Vec::new();
     for _ in 0..4096 {

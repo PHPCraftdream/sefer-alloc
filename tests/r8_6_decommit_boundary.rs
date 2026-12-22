@@ -144,7 +144,8 @@ fn decommit_recommit_round_trip_near_payload_start() {
     let before = AllocCore::dbg_decommit_count();
     // Disable the empty-small-segment pool so decommit fires deterministically
     // (with the pool ON, emptied segments are absorbed retained-comitted).
-    let cfg = LargeCacheConfig::new().pool(SmallSegmentPoolConfig::new().pool_segments(0));
+    let cfg = LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep)
+        .pool(SmallSegmentPoolConfig::new().pool_segments(0));
     let mut ac = AllocCore::new_with_config(cfg).expect("primordial");
     // 2 KiB blocks: a few thousand per 4 MiB payload, sized for miri.
     let layout = Layout::from_size_align(2048, 8).unwrap();

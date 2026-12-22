@@ -134,7 +134,8 @@ fn carve_until_capacity_miss(core: &mut AllocCore, class_idx: usize) -> Vec<*mut
 #[test]
 fn served_prefix_is_short_success() {
     let class_idx = SizeClasses::class_for(CLASS_SIZE, CLASS_ALIGN).unwrap();
-    let mut core = AllocCore::new().expect("standalone primordial reservation");
+    let mut core = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep)
+        .expect("standalone primordial reservation");
 
     // Plenty of room in a fresh segment: the full requested run carves.
     let (outcome, got) = probe(&mut core, class_idx, 16);
@@ -234,7 +235,8 @@ fn served_prefix_is_short_success() {
 fn capacity_miss_is_clean_and_repeatable() {
     let class_idx = SizeClasses::class_for(ODD_SIZE, CLASS_ALIGN).unwrap();
     let tiny_idx = SizeClasses::class_for(TINY_SIZE, CLASS_ALIGN).unwrap();
-    let mut core = AllocCore::new().expect("standalone primordial reservation");
+    let mut core = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep)
+        .expect("standalone primordial reservation");
 
     let carved = carve_until_capacity_miss(&mut core, class_idx);
     assert!(!carved.is_empty());
@@ -318,7 +320,8 @@ fn commit_charge_failure_is_prepared_commit_miss_not_capacity_miss_child_body() 
 
     // Fresh non-primordial segment: the primordial segment starts fully
     // committed; past it, lazy segments commit incrementally.
-    let mut core = AllocCore::new().expect("standalone primordial reservation");
+    let mut core = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep)
+        .expect("standalone primordial reservation");
     let mut pin = core.alloc(Layout::from_size_align(16, 8).unwrap());
     assert!(!pin.is_null());
     let mut guard = 0;

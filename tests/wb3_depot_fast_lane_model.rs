@@ -65,7 +65,7 @@ fn free_all(heap: &mut HeapCore, v: &[*mut u8]) {
 fn fast_lanes_keep_decay_ingress_and_latch_bookkeeping_exact() {
     let _ = bootstrap::ensure();
     let mut lease = HeapRegistry::dbg_claim_lease_with_config(
-        LargeCacheConfig::new().depot_budget_bytes(BUDGET),
+        LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep).depot_budget_bytes(BUDGET),
     )
     .expect("claim");
     let heap = lease.core();

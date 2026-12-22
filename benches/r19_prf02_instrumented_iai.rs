@@ -11,7 +11,8 @@ mod gate {
     const MAGAZINE_FILL: usize = 16;
     const PREFILL_CYCLES: usize = CHURN_OPS / MAGAZINE_FILL;
     fn claim_leaked_heap() -> &'static mut HeapCore {
-        let mut lease = HeapRegistry::dbg_claim_lease().expect("HeapRegistry::claim returned null");
+        let mut lease = HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep)
+            .expect("HeapRegistry::claim returned null");
         // SAFETY: the slot lives in the `'static` registry array; forgetting the
         // lease suppresses its LIVE -> FREE `Drop`, so the slot stays LIVE and
         // the exclusive borrow stays valid for `'static` exactly like the legacy
@@ -22,7 +23,7 @@ mod gate {
     }
     #[library_benchmark]
     fn small_churn_16b() {
-        let sefer = SeferAlloc::new();
+        let sefer = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
         let layout = Layout::from_size_align(16, 8).unwrap();
         for _ in 0..CHURN_OPS {
             // SAFETY: layout has non-zero size and valid (power-of-two) alignment.
@@ -38,7 +39,7 @@ mod gate {
 
     #[library_benchmark]
     fn small_churn_16b_2n() {
-        let sefer = SeferAlloc::new();
+        let sefer = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
         let layout = Layout::from_size_align(16, 8).unwrap();
         for _ in 0..CHURN_OPS_2N {
             // SAFETY: layout has non-zero size and valid (power-of-two) alignment.
@@ -169,7 +170,7 @@ mod gate {
 
     #[library_benchmark]
     fn large_alloc_free_cycle() {
-        let sefer = SeferAlloc::new();
+        let sefer = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
         let layout = Layout::from_size_align(4 * 1024 * 1024, 8).unwrap();
         // SAFETY: layout has non-zero size and valid alignment.
         let ptr = unsafe { sefer.alloc(layout) };

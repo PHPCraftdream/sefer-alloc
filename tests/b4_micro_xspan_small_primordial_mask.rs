@@ -59,7 +59,7 @@ fn dump(ac: &AllocCore, anchor: *mut u8) -> Vec<u8> {
 /// exactly: no local rejects, no foreign routing, state bytes read FREE.
 #[test]
 fn xspan_small_and_primordial_deeps_free_exactly() {
-    let mut ac = AllocCore::new().expect("primordial");
+    let mut ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial");
     let l = layout4096();
 
     let mut ps = Vec::with_capacity(N);
@@ -156,7 +156,7 @@ fn xspan_small_and_primordial_deeps_free_exactly() {
 ///   counter-flat all the same.
 #[test]
 fn xspan_large_span_bound_untouched() {
-    let mut ac = AllocCore::new().expect("primordial");
+    let mut ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial");
     // 3 MiB: Large-classified (> SMALL_MAX), reserves a 4 MiB segment; under
     // `exact-span-large` the usable span (3 MiB) stays below SEGMENT, leaving
     // in-window past-span addresses (e.g. offset 3.5 MiB).

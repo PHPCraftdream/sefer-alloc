@@ -45,7 +45,7 @@ use std::time::Duration;
 // `System`. This binary never saturates the registry, so the shared global
 // installation cannot interfere with the observations above.
 #[global_allocator]
-static GLOBAL: SeferAlloc = SeferAlloc::new();
+static GLOBAL: SeferAlloc = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
 
 const LIVE_OBJECTS: usize = 32;
 const LIVE_PATTERN: u8 = 0xC7;
@@ -71,7 +71,7 @@ fn trim_idempotent_across_peer_lifetime_and_join() {
 }
 
 fn trim_body() {
-    let allocator = SeferAlloc::new();
+    let allocator = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
 
     // ---- Live objects allocated BEFORE any trim ---------------------------
     let live: Vec<Box<[u8; 256]>> = (0..LIVE_OBJECTS)
@@ -118,7 +118,7 @@ fn trim_body() {
             }
         }
         drop(started);
-        let peer_alloc = SeferAlloc::new();
+        let peer_alloc = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
         churn(&peer_alloc);
         peer_alloc.trim_current_thread();
         peer_alloc.trim_current_thread(); // peer-side double trim: no-op + no panic
@@ -140,16 +140,24 @@ fn trim_body() {
     // ---- Explicit idempotency oracle: second back-to-back trim = no-op ----
     churn(&allocator);
     let released_after_first = {
-        let before = SeferAlloc::new().stats().segments_released_total;
+        let before = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep)
+            .stats()
+            .segments_released_total;
         allocator.trim_current_thread();
-        let after = SeferAlloc::new().stats().segments_released_total;
+        let after = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep)
+            .stats()
+            .segments_released_total;
         after.saturating_sub(before) // first trim of the pair: delta ≥ 0, unchecked
     };
     let _ = released_after_first; // any value is legal for the FIRST trim
     {
-        let before = SeferAlloc::new().stats().segments_released_total;
+        let before = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep)
+            .stats()
+            .segments_released_total;
         allocator.trim_current_thread();
-        let after = SeferAlloc::new().stats().segments_released_total;
+        let after = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep)
+            .stats()
+            .segments_released_total;
         assert_eq!(
             after, before,
             "second back-to-back trim released segments (non-idempotent): \

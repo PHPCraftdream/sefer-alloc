@@ -30,7 +30,7 @@ fn assert_same_pointers(actual: &[*mut u8], expected: &[*mut u8]) {
 }
 
 fn pressure_case(redeposit_oldest: bool) {
-    let mut core = AllocCore::new().expect("AllocCore");
+    let mut core = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("AllocCore");
     core.dbg_set_large_cache_budget(None);
     let layout = large_layout();
     let live: Vec<_> = (0..CACHE_SLOTS + 1)

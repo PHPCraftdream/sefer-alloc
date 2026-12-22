@@ -181,7 +181,8 @@ mod probe {
         // Baseline at measurement start, before bootstrap/lease/workload.
         let baseline = rss();
         let _ = bootstrap::ensure();
-        let mut lease = HeapRegistry::dbg_claim_lease().expect("claim lease");
+        let mut lease = HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep)
+            .expect("claim lease");
         let conflicts_before = config_conflicts_total();
         let heap = lease.core();
         for size in [BIG, SMALL, 4_718_592, 3_145_728] {

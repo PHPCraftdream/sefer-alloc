@@ -19,7 +19,7 @@
 use sefer_alloc::SeferAlloc;
 
 #[global_allocator]
-static GLOBAL: SeferAlloc = SeferAlloc::new();
+static GLOBAL: SeferAlloc = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
 
 // Shared turnover workload body — identical include to
 // `paired_ab_large_cache_extended_off.rs`; see that file / the shared

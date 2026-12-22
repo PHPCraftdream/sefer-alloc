@@ -6,7 +6,7 @@ use sefer_alloc::registry::segment_route::{RouteDirectory, RouteKind};
 use sefer_alloc::SeferAlloc;
 
 #[global_allocator]
-static ALLOCATOR: SeferAlloc = SeferAlloc::new();
+static ALLOCATOR: SeferAlloc = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
 
 #[test]
 fn system_backed_route_metadata_does_not_reenter_global_allocator() {
