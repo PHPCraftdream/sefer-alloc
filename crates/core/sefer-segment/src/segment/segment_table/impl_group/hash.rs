@@ -512,6 +512,41 @@ impl SegmentTable {
         self.canonical_base_of(key)
     }
 
+    /// P611 C1 (`flush-mix`): exact-base root resolution for the batched overflow
+    /// flush: memo -> exact-base bank -> hash only after the memo and the bank
+    /// both missed. Available in every feature set (including `bench-internals`)
+    /// so the diagnostic variant measures the production lookup order; read-only,
+    /// result equals `canonical_base_of(key)`. Returns `(root, hash_used)` where
+    /// `hash_used` is true iff the hash fallback ran.
+    #[cfg(feature = "flush-mix")]
+    #[inline(always)]
+    pub fn canonical_base_of_mix(&self, key: *mut u8) -> (Option<*mut u8>, bool) {
+        if self.last_key == key.addr() {
+            return (Some(self.last_root), false);
+        }
+        if let Some(root) = self.bank_find_mix(key.addr()) {
+            return (Some(root), false);
+        }
+        (self.hash_find(key), true)
+    }
+
+    /// P611 C1 (`flush-mix`): pure read-only exact-base bank probe. Identical
+    /// predicate to `bank_find` (`stored == !key` AND `root.addr() == key`)
+    /// but WITHOUT its `bench-internals` diagnostic bumps — the diagnostic
+    /// variant must not add counter traffic to the path it measures.
+    #[cfg(feature = "flush-mix")]
+    #[inline(always)]
+    fn bank_find_mix(&self, key: usize) -> Option<*mut u8> {
+        let (stored, root) = crate::alloc_core::node::Node::read_struct::<(usize, *mut u8)>(
+            self.bank_slot_ptr(Self::bank_index_of(key)),
+        );
+        if stored == !key && root.addr() == key {
+            Some(root)
+        } else {
+            None
+        }
+    }
+
     /// MEASUREMENT-ONLY (R23-3, task #372): call the Tier-2 open-addressing
     /// probe DIRECTLY, unconditionally skipping the Tier-1 `own_cache` check
     /// that `contains_base`/`contains_base_ro` always try first. This exists
