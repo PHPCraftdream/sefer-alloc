@@ -60,9 +60,6 @@ large-dense-levers = ["alloc-decommit"]
 bench-internals = ["dep:aligned-vmem", "aligned-vmem/bench-internals", "aligned-vmem/lazy-commit", "sefer-policy/bench-internals", "sefer-platform/bench-internals", "sefer-segment/bench-internals"]
 exact-span-large = ["alloc-core", "sefer-policy/exact-span-large", "sefer-platform/exact-span-large", "sefer-segment/exact-span-large"]
 fastbin = ["alloc-global", "alloc-xthread", "sefer-platform/fastbin", "sefer-segment/fastbin"]
-# P611 C1 diagnostic magazine overflow flush (default OFF, not in
-# `production`; builds without it unchanged). Forwards to sefer-segment.
-flush-mix = ["fastbin", "sefer-segment/flush-mix"]
 hardened = ["fastbin", "misuse-checks", "sefer-segment/hardened"]
 internals = ["sefer-policy/internals", "sefer-platform/internals", "sefer-segment/internals"]
 large-cache-adaptive = ["large-cache-extended", "sefer-policy/large-cache-adaptive", "sefer-segment/large-cache-adaptive"]

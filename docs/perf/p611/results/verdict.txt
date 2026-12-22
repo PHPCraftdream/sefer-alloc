@@ -1,0 +1,16 @@
+P611 C1 flush-mix pre-check judge (task #559)
+identity: commit be62481dcd84 tree bc56a9bfe3c2
+identity: base features 'production'
+identity: c1   features 'production flush-mix'
+identity: counter features 'production internals bench-internals flush-mix' (activation only, no Ir taken)
+growmix base overflow calls: 22168
+identity: rustc 'rustc 1.100.1 (20ddd0171 2026-11-25)' valgrind 'valgrind-3.26.0' seed 1 scale 0.125
+
+NOTE: all Ir numbers below are Callgrind instruction counts of the WHOLE measured process (profile header total), not time.
+
+scenario      base_ir        c1_ir      delta     events      hdm               metric    value criterion
+growmix     87291795     98192032   10900237      22168        0      saving_ir/event -10900237/22168 = -491.710 FAIL
+wild        35168291     35187464      19173          0        0            growth_bp 5.452 bp (tol 5) FAIL
+phase      869006438    869812815     806377        385        0            growth_bp 9.279 bp (tol 5) FAIL
+
+VERDICT: NO-GO growmix saving -10900237 Ir over 22168 events = -491.710 Ir/event < frozen 20 Ir/event; wild growth 19173 Ir = 5.452 bp > frozen tolerance 5 bp; phase growth 806377 Ir = 9.279 bp > frozen tolerance 5 bp

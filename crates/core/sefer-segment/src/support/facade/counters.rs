@@ -54,11 +54,3 @@ pub use crate::support::lookup_diag_impl as lookup_diag;
 #[cfg(feature = "bench-internals")]
 #[doc(hidden)]
 pub use crate::support::flush_lookup_diag_impl as flush_lookup_diag;
-
-// P611 C1: the `flush-mix` overflow-flush diagnostic counters are likewise
-// one-file/one-export (`facade/flush_mix_diag.rs`, mounted as
-// `support::flush_mix_diag_impl`); the re-export below mirrors the same
-// convention so call sites use `counters_impl::flush_mix_diag`.
-#[cfg(all(feature = "flush-mix", feature = "bench-internals"))]
-#[doc(hidden)]
-pub use crate::support::flush_mix_diag_impl as flush_mix_diag;

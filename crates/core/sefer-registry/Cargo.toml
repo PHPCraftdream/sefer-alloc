@@ -57,10 +57,6 @@ free-lane-own-bank = ["alloc-global", "fastbin", "sefer-alloc-core?/free-lane-ow
 bench-internals = ["sefer-alloc-core?/bench-internals"]
 exact-span-large = ["alloc-core", "sefer-alloc-core?/exact-span-large"]
 fastbin = ["alloc-global", "alloc-xthread", "sefer-alloc-core?/fastbin"]
-# P611 C1 diagnostic magazine overflow flush (default OFF, not in
-# `production`; builds without it unchanged). Forwards weakly to the
-# substrate leaf features.
-flush-mix = ["fastbin", "sefer-alloc-core?/flush-mix", "sefer-segment?/flush-mix"]
 hardened = ["fastbin", "misuse-checks", "sefer-alloc-core?/hardened"]
 internals = ["sefer-alloc-core?/internals"]
 large-cache-extended = ["alloc-decommit", "sefer-alloc-core?/large-cache-extended"]

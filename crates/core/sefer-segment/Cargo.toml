@@ -36,9 +36,6 @@ compact-segment-prefix = []
 # `sefer-alloc-core`, whose bootstrap writes the primordial bank slot.
 free-lane-own-bank = []
 fastbin = ["alloc-global", "alloc-xthread", "sefer-platform/fastbin"]
-# P611 C1 diagnostic magazine overflow flush support (default OFF, not in
-# `production`; builds without it unchanged).
-flush-mix = []
 hardened = ["fastbin", "misuse-checks"]
 internals = ["sefer-policy/internals", "sefer-platform/internals", "sefer-ghost/internals"]
 large-cache-extended = ["sefer-policy/large-cache-extended"]

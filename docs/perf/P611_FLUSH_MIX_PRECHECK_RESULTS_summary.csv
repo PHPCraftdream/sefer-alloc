@@ -1,0 +1,4 @@
+scenario,base_ir,c1_ir,delta_ir,overflow_events,metric,value,limit,met
+growmix,87291795,98192032,10900237,22168,saving_ir_per_event,-491.710,20.0,no
+wild,35168291,35187464,19173,0,growth_bp,5.452,5.0,no
+phase,869006438,869812815,806377,385,growth_bp,9.279,5.0,no
