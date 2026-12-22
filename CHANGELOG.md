@@ -28,6 +28,9 @@ see [docs/changelog/README.md](docs/changelog/README.md) for the table of conten
 ### Docs: open-items cards 165, 167 and 168 show the current state, task #562 (2026-12-22)
 
 - [docs] `docs/perf/OPEN_ITEMS.md` cards 165, 167 and 168: the first block no longer asks to implement the P609, P610 and P613 slots, which have run. Each card now states its measured verdict from the committed reports and names the owner decision that is missing to close it. Superseded Update lines and the old first blocks moved verbatim to `docs/perf/OPEN_ITEMS_ARCHIVE.md` (§ A165, A167, A168). No card was closed; no code, measurement or default changed.
+### Measurement/Diagnostics: P627 G1 standing with a random link order per round — design and package, task #564 (2026-12-22)
+
+- [measurement] `docs/perf/P627_G1_LAYOUT_RANDOMIZED_STANDING_DESIGN.md`, `docs/perf/p627/` and the manual workflow `p627_slot.yml`. Every round runs binaries linked in its own section order, so the paired interval contains the code-layout spread. Arms: `sefer`, `sefer_control`, unconditional `sefer_carve1` and `mi`, all without `bench-internals`. The judge gains the build flag `WJ_CARVE1_SHIPPING` for that; without it `sefer_carve1` still refuses to run uninstrumented. No dispatch yet, no runtime code and no default changed.
 
 ### Addition: P622 carve-first D0 diagnostic slot code package (judge capture + tooling + manual workflow, NOT dispatched), task #555 (2026-12-21)
 

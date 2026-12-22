@@ -51,8 +51,15 @@
 //! per-op times INCLUDE the `bench-internals` instrumentation overhead;
 //! nothing here promises uninstrumented performance. Without
 //! `bench-internals` the object reports `null` deltas and
-//! `bench_internals_off` — unreachable in practice for `sefer_carve1`
-//! (the oracle dies first) but kept for shape symmetry.
+//! `bench_internals_off`; `sefer_carve1` reaches that shape only in a
+//! shipping-timing build (below).
+//!
+//! Shipping-timing builds (task #564): a build with the build-time flag
+//! `WJ_CARVE1_SHIPPING` and without `bench-internals` runs `sefer_carve1`
+//! without the oracle, so its time carries no instrumentation. Such a record
+//! is not activation evidence; the slot that sets the flag must prove the
+//! activation with a separate `bench-internals` build. Without the flag the
+//! oracle stays fail-closed.
 //!
 //! Task #388 slot repair additions (every record, appended keys only): the
 //! build identity `binary_mode` (`feature_on` / `feature_off`, exact
@@ -269,6 +276,9 @@ pub(super) fn carve1_oracle_gate(arm: Arm, scenario: &str, delta: Option<Snap>) 
     #[cfg(not(all(feature = "carve-first", feature = "bench-internals")))]
     {
         let _ = delta;
+        if option_env!("WJ_CARVE1_SHIPPING").is_some() {
+            return;
+        }
         super::thp_die(
             "sefer_carve1 activation oracle requires carve-first + bench-internals telemetry",
         );
@@ -278,8 +288,7 @@ pub(super) fn carve1_oracle_gate(arm: Arm, scenario: &str, delta: Option<Snap>) 
 /// The appended `carve_first_counters` JSON object (string-embedded; the
 /// caller interpolates it verbatim). Only called for the `sefer_carve1` arm;
 /// `delta == None` (any build without `bench-internals`) reports `null` for
-/// all six counters plus the OFF instrumentation marker (unreachable in
-/// practice — the oracle above dies first).
+/// all six counters plus the OFF instrumentation marker.
 #[cfg(all(feature = "carve-first", feature = "bench-internals"))]
 pub(super) fn telemetry_json(delta: Option<Snap>) -> String {
     let names = [
