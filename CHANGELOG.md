@@ -23,6 +23,14 @@ see [docs/changelog/README.md](docs/changelog/README.md) for the table of conten
 ### Measurement/Diagnostics: P611 C1 `flush-mix` Callgrind pre-check package, task #559 (2026-12-22)
 
 - [measurement] Adds the opt-in Cargo feature `flush-mix` (not in `production`; other builds unchanged): the magazine overflow flush partitions its batch by segment and resolves each distinct segment once. `docs/perf/p611/` and the manual workflow `p611-flush-mix-precheck.yml` compare Callgrind Ir of the shipping builds `production` and `production flush-mix` on growmix, wild and phase. Criteria frozen before data: growmix saves at least 20 Ir per overflow flush, wild and phase grow by at most 5 bp. A `bench-internals` build only proves that the path ran, because its base lookup is instrumented and would show a saving production does not have. New test `tests/p611_flush_mix_equivalence.rs` in its own matrix row. No dispatch and no result yet; on NO-GO the variant is removed (list in the package README).
+### Measurement/Diagnostics: P628 where the G1 time gap on AMD sits — phase timers and simulation, task #565 (2026-12-22)
+
+- [measurement] `docs/perf/P628_G1_AMD_GAP_ATTRIBUTION_RESULTS.md`: phase timers of the G1 judge on six hosts (one AMD, EPYC 7763) and a Callgrind cache and branch simulation. On 7763 the `wild` gap is 67.04 ms as the frozen digest counts it and 38.80 ms without the judge's own memory sampler; of the latter, 38.11 ms are in the burst allocation and free phases. The mechanism is not established. No runtime code and no default changed.
+- [measurement] The frozen refutation rules: rule 1 not refuted; rule 2 refuted on 7763 as frozen but not once the sampler is excluded (post-hoc, so the verdict is not robust); rule 3 refuted on 7763 only; rule 4 not evaluable (no 9V45 or 9V74 host). `docs/perf/p628/p628_digest.py` derives every table from the archived raw data.
+
+### Docs: open-items cards 165, 167 and 168 show the current state, task #562 (2026-12-22)
+
+- [docs] `docs/perf/OPEN_ITEMS.md` cards 165, 167 and 168: the first block no longer asks to implement the P609, P610 and P613 slots, which have run. Each card now states its measured verdict from the committed reports and names the owner decision that is missing to close it. Superseded Update lines and the old first blocks moved verbatim to `docs/perf/OPEN_ITEMS_ARCHIVE.md` (§ A165, A167, A168). No card was closed; no code, measurement or default changed.
 
 ### Measurement/Diagnostics: P627 G1 standing with a random link order per round — design and package, task #564 (2026-12-22)
 
