@@ -116,4 +116,43 @@ export const OPTIN_ROWS = [
       'Without bench-internals the flush lookup reads the compact bank; with ' +
       'it (the rows above) it is hash-only.',
   },
+  // `small-lane-batch` (grouped free-list links, 64-slot magazine, issue
+  // prefetch on top of `free-lane-own-bank`). `--all-features` turns
+  // `hardened` on, which compiles the bundle out, so only these rows run it.
+  {
+    id: 'test-small-lane-batch',
+    kind: 'test',
+    features: 'production-fast internals bench-internals',
+    extraArgs: ['--test', 'small_lane_batch', ...FREE_PATH_TESTS],
+    note:
+      'The bundle itself (tests/small_lane_batch.rs) and the free-path tests ' +
+      'with the 64-slot magazine.',
+  },
+  {
+    id: 'test-small-lane-batch-misuse-checks',
+    kind: 'test',
+    features: 'production-fast misuse-checks internals bench-internals',
+    target: { flag: '--test', name: 'small_lane_batch' },
+    note:
+      'With the state-byte guards: a run with a rejected entry must stay ' +
+      'ungrouped.',
+  },
+  {
+    id: 'test-small-lane-batch-virgin',
+    kind: 'test',
+    features: 'production-fast virgin-zero-skip internals bench-internals',
+    target: { flag: '--test', name: 'small_lane_batch' },
+    note: 'The u64 virgin mask: zeroed allocation after recycling.',
+  },
+  // A `check` row for the same reason as the `free-lane-own-bank` one above.
+  {
+    id: 'check-small-lane-batch-warnings',
+    kind: 'check',
+    features: 'production-fast carve-first internals',
+    extraArgs: ['--all-targets'],
+    env: { RUSTFLAGS: '-D warnings' },
+    note:
+      'Every target compiles warning-free with the bundle, also with ' +
+      '`carve-first`, which threads the virgin mask type.',
+  },
 ];

@@ -109,6 +109,11 @@ pub use config::medium_promotion::medium_promotion_unreachable;
 #[cfg(all(feature = "alloc-global", feature = "internals"))]
 #[doc(hidden)]
 pub use config::medium_promotion::MEDIUM_PROMOTION_REACHABLE;
+#[doc(hidden)]
+pub use config::virgin_mask::VirginMask;
+#[cfg(all(feature = "small-lane-batch", not(feature = "hardened")))]
+#[doc(hidden)]
+pub use small::prefetch_for_write::prefetch_for_write;
 // The ten former flat child modules now live in two group modules — the
 // `platform/` shims+seams and `config/` configuration types — and are
 // re-exported here (at their original visibility/cfg/doc-hidden parity) so

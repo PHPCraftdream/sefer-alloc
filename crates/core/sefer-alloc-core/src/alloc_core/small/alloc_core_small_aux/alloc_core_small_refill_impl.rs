@@ -177,7 +177,9 @@ impl AllocCore {
         // per producer span (drain call or carve call), not per block, and
         // compiled out entirely when `virgin-zero-skip` is off (the parameter
         // does not exist in that build — see the two thin wrappers above).
-        #[cfg(feature = "virgin-zero-skip")] mut virgin_out: Option<&mut u16>,
+        #[cfg(feature = "virgin-zero-skip")] mut virgin_out: Option<
+            &mut crate::alloc_core::VirginMask,
+        >,
         // S1 (B4-M): state byte committed per handed-out block (see
         // `refill_class_bump_state_internal`).
         issue_state: u8,
@@ -492,7 +494,11 @@ impl AllocCore {
                 #[cfg(feature = "virgin-zero-skip")]
                 if let (Some(mask), Some(true)) = (virgin_out.as_deref_mut(), cur_virgin) {
                     if cfg!(not(miri)) {
+                        #[cfg(not(all(feature = "small-lane-batch", not(feature = "hardened"))))]
                         let run_bits: u16 = ((1u32 << n) - 1) as u16;
+                        // `1 <= n <= 64`: `n != 0` and `n <= out.len()`.
+                        #[cfg(all(feature = "small-lane-batch", not(feature = "hardened")))]
+                        let run_bits = u64::MAX >> (64 - n as u32);
                         *mask |= run_bits << filled;
                     }
                 }
@@ -577,7 +583,16 @@ impl AllocCore {
                         if let (Some(mask), Some(true)) = (virgin_out.as_deref_mut(), fresh_virgin)
                         {
                             if cfg!(not(miri)) {
+                                #[cfg(not(all(
+                                    feature = "small-lane-batch",
+                                    not(feature = "hardened")
+                                )))]
                                 let run_bits: u16 = ((1u32 << n) - 1) as u16;
+                                #[cfg(all(
+                                    feature = "small-lane-batch",
+                                    not(feature = "hardened")
+                                ))]
+                                let run_bits = u64::MAX >> (64 - n as u32);
                                 *mask |= run_bits << filled;
                             }
                         }
@@ -728,8 +743,8 @@ impl AllocCore {
     /// # Safety
     ///
     /// Identical contract to `refill_class_bump_virgin_state_internal`
-    /// (LIVE/MAG publication contract plus a writable `u16` mask slot; the
-    /// magazine caller is bounded by `TCACHE_CAP <= 16`).
+    /// (LIVE/MAG publication contract plus a writable `VirginMask` slot; the
+    /// magazine caller is bounded by `TCACHE_CAP <= VirginMask::BITS`).
     #[cfg(all(
         feature = "carve-first",
         feature = "alloc-xthread",
@@ -742,10 +757,10 @@ impl AllocCore {
         &mut self,
         class_idx: usize,
         out: &mut [*mut u8],
-        virgin_out: &mut u16,
+        virgin_out: &mut crate::alloc_core::VirginMask,
         issue_state: u8,
     ) -> CarveFirstOutcome {
-        const VIRGIN_MASK_BITS: usize = u16::BITS as usize;
+        const VIRGIN_MASK_BITS: usize = crate::alloc_core::VirginMask::BITS as usize;
         if out.len() > VIRGIN_MASK_BITS {
             fatal(
                 b"refill_class_bump_virgin: out.len() exceeds the u16 virgin mask capacity (16 bits)\n",

@@ -97,6 +97,18 @@ impl Node {
         // SAFETY: callers hold live mapped storage and do not retain this view beyond release.
         unsafe { CanonicalNode::atomic_u32_at(base, off) }
     }
+    #[cfg(all(feature = "small-lane-batch", not(feature = "hardened")))]
+    #[inline(always)]
+    pub(crate) fn write_u32_unaligned(dst: *mut u32, value: u32) {
+        // SAFETY: private callers provide four writable bytes of a free block they own.
+        unsafe { CanonicalNode::write_u32_unaligned(dst, value) }
+    }
+    #[cfg(all(feature = "small-lane-batch", not(feature = "hardened")))]
+    #[inline(always)]
+    pub(crate) fn read_u32_unaligned(src: *const u32) -> u32 {
+        // SAFETY: private callers provide four readable bytes in a live segment.
+        unsafe { CanonicalNode::read_u32_unaligned(src) }
+    }
     #[inline(always)]
     pub(crate) fn write_u32(dst: *mut u32, value: u32) {
         // SAFETY: private callers provide aligned, exclusively writable u32 storage.

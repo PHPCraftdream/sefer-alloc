@@ -707,6 +707,26 @@ pub(crate) static S1_REFILL_EVENTS: core::sync::atomic::AtomicU64 =
 pub(crate) static S1_MAG_BYTE_WRITES: core::sync::atomic::AtomicU64 =
     core::sync::atomic::AtomicU64::new(0);
 
+/// `small-lane-batch`: group heads written by magazine flushes. Diagnostic
+/// only; read via `AllocCore::dbg_free_group_counts`.
+#[cfg(all(
+    feature = "bench-internals",
+    feature = "small-lane-batch",
+    not(feature = "hardened")
+))]
+pub(crate) static FREE_GROUPS_SEALED: core::sync::atomic::AtomicU64 =
+    core::sync::atomic::AtomicU64::new(0);
+
+/// `small-lane-batch`: blocks the free-list drain issued from a group head's
+/// words (the head itself not counted). Companion of [`FREE_GROUPS_SEALED`].
+#[cfg(all(
+    feature = "bench-internals",
+    feature = "small-lane-batch",
+    not(feature = "hardened")
+))]
+pub(crate) static FREE_GROUP_MEMBERS_SERVED: core::sync::atomic::AtomicU64 =
+    core::sync::atomic::AtomicU64::new(0);
+
 /// B4-M (P1-2): null frees that reached `HeapCore::publish_foreign`'s null
 /// tail guard (`if ptr.is_null() { return; }`) — the X-null no-op oracle.
 /// Counted inside the null branch only, so non-null frees pay nothing even

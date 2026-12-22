@@ -11,6 +11,8 @@ pub(crate) mod diag;
 // this tree (`diag/`), so nothing outside the subtree paths through `free`
 // any more.
 mod free;
+#[cfg(all(feature = "small-lane-batch", not(feature = "hardened")))]
+mod init_in_place;
 mod state;
 #[cfg(all(feature = "alloc-global", feature = "fastbin"))]
 pub(crate) use self::state::depot::Depot;

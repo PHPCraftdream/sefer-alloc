@@ -45,6 +45,18 @@ pub(super) mod alloc_core_small_reclaim;
 // `alloc_core_small_aux/` subdirectory, again through `#[path]`.
 #[path = "alloc_core_small_aux/alloc_core_small_refill_impl.rs"]
 pub(super) mod alloc_core_small_refill_impl;
+/// `small-lane-batch`: grouped free-list links.
+#[cfg(all(feature = "small-lane-batch", not(feature = "hardened")))]
+#[path = "alloc_core_small_aux/free_group.rs"]
+pub(super) mod free_group;
+/// `hardened`: the free-list node checks of the pop and drain paths.
+#[cfg(feature = "hardened")]
+#[path = "alloc_core_small_aux/free_list_checks.rs"]
+mod free_list_checks;
+/// `small-lane-batch`: the write-prefetch hint.
+#[cfg(all(feature = "small-lane-batch", not(feature = "hardened")))]
+#[path = "alloc_core_small_aux/prefetch_for_write.rs"]
+pub(super) mod prefetch_for_write;
 /// RAD-5 (plan Phase 5-E4), verdict GO — the typed, non-forgeable,
 /// move-consumed handle for the `dbg_decomp_reserve_and_keep`/
 /// `dbg_decomp_release` measurement hook pair.

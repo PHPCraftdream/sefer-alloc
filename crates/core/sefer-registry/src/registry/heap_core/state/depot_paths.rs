@@ -2,7 +2,9 @@
 //! (K5's path, unchanged) and, under `alloc-decommit`, the G1-K7 overflow
 //! above it, reached only once the floor is full (park) or empty (reload).
 
-use crate::registry::heap_core::state::depot::{DEPOT_CLASSES, DEPOT_K};
+use crate::registry::heap_core::state::depot::parks_magazines;
+#[cfg(feature = "alloc-decommit")]
+use crate::registry::heap_core::state::depot::DEPOT_K;
 #[cfg(feature = "alloc-decommit")]
 use crate::registry::heap_core::state::depot_overflow::{DepotOverflow, ALL_SMALL};
 use crate::registry::heap_core::state::tcache::TCACHE_CAP;
@@ -15,7 +17,12 @@ use crate::registry::heap_core::HeapCore;
 #[cfg(feature = "alloc-decommit")]
 pub(crate) fn open_limit(c: usize, budget: usize) -> u16 {
     let k = crate::registry::heap_core::state::depot::DEPOT_CAP[c] as usize;
-    if k == 0 || budget == 0 {
+    #[cfg(not(all(feature = "small-lane-batch", not(feature = "hardened"))))]
+    let no_ring = k == 0;
+    // `small-lane-batch`: a class with no floor still has a ring.
+    #[cfg(all(feature = "small-lane-batch", not(feature = "hardened")))]
+    let no_ring = !parks_magazines(c);
+    if no_ring || budget == 0 {
         return k as u16;
     }
     (k + DepotOverflow::cap_for(budget, c)) as u16
@@ -101,7 +108,7 @@ impl HeapCore {
     #[cold]
     #[inline(never)]
     pub(crate) fn depot_park(&mut self, c: usize) -> bool {
-        if c >= DEPOT_CLASSES || DEPOT_K[c] == 0 {
+        if !parks_magazines(c) {
             return false;
         }
         let Some(depot) = self.depot.as_deref_mut() else {
@@ -136,7 +143,7 @@ impl HeapCore {
     #[cold]
     #[inline(never)]
     pub(crate) fn depot_reload(&mut self, c: usize) -> bool {
-        if c >= DEPOT_CLASSES || DEPOT_K[c] == 0 {
+        if !parks_magazines(c) {
             return false;
         }
         let Some(depot) = self.depot.as_deref_mut() else {
@@ -164,7 +171,7 @@ impl HeapCore {
     #[cold]
     #[inline(never)]
     pub(crate) fn depot_reload_tick(&mut self, c: usize) -> bool {
-        if c >= DEPOT_CLASSES || DEPOT_K[c] == 0 {
+        if !parks_magazines(c) {
             return false;
         }
         let Some(depot) = self.depot.as_deref_mut() else {
@@ -243,7 +250,7 @@ impl HeapCore {
     /// G1-K7: reload class `c`'s newest overflow record into its empty
     /// magazine (the floor is empty). The ring length decides, not the
     /// `PerClass::ovf` hint, which is re-synced here. Reopens latched classes
-    /// the freed bytes make room for; every 8th reload runs the bounded
+    /// the freed bytes make room for; every `INGRESS_PERIOD`th reload runs the bounded
     /// remote-ingress check the refill otherwise skips. Counts no decay tick.
     #[cfg(all(
         feature = "alloc-global",

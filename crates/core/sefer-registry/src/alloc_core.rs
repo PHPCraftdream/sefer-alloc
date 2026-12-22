@@ -36,8 +36,18 @@ pub(crate) use sefer_alloc_core::alloc_core::{
 };
 // Task #388 (P336): carve-first Stage-0 outcome type, reachable only under
 // the feature (pre-#388 builds do not compile this import).
+#[cfg(all(feature = "small-lane-batch", not(feature = "hardened")))]
+pub(crate) use sefer_alloc_core::alloc_core::prefetch_for_write;
 #[cfg(feature = "carve-first")]
 pub(crate) use sefer_alloc_core::alloc_core::CarveFirstOutcome;
+#[cfg(any(
+    all(
+        feature = "fastbin",
+        any(feature = "virgin-zero-skip", feature = "carve-first")
+    ),
+    all(feature = "small-lane-batch", not(feature = "hardened"))
+))]
+pub(crate) use sefer_alloc_core::alloc_core::VirginMask;
 pub use sefer_alloc_core::alloc_core::{record_exit_lock_giveup, segment_route};
 #[cfg(all(feature = "alloc-decommit", feature = "bench-internals"))]
 pub(crate) use sefer_alloc_core::alloc_core::{ReservedSmallSegment, SegmentStateReconciliation};

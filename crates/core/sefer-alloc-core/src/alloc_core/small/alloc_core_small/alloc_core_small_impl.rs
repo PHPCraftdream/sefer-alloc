@@ -308,58 +308,6 @@ impl AllocCore {
         }
     }
 
-    #[cfg(feature = "hardened")]
-    #[inline(always)]
-    #[allow(unsafe_code)] // P2.1 pass 11: facade removal — direct crate unsafe accessors under documented owner-root contracts.
-    fn valid_free_node(segment: *mut u8, off: u32, class_idx: usize) -> bool {
-        let offset = off as usize;
-        // SAFETY: `base` is the canonical registered segment root resolved under the allocator's table/route ownership protocol; the header stays mapped and live for this read (`SegmentHeader::kind_at` # Safety).
-        let meta = unsafe { crate::alloc_core::segment_header::SegmentMeta::new(segment) };
-        // SAFETY: `base` is the canonical registered segment root resolved under the allocator's table/route ownership protocol; the header stays mapped and live for this read (`SegmentHeader::kind_at` # Safety).
-        let start =
-            match unsafe { crate::alloc_core::segment_header::SegmentHeader::kind_at(segment) } {
-                crate::alloc_core::segment_header::SegmentKind::Primordial => {
-                    crate::alloc_core::segment_header::Layout::primordial_meta_end()
-                }
-                crate::alloc_core::segment_header::SegmentKind::Small => {
-                    crate::alloc_core::segment_header::Layout::small_meta_end()
-                }
-                _ => return false,
-            };
-        let size = SizeClasses::block_size(class_idx);
-        offset >= start
-            && offset < SEGMENT
-            && offset.is_multiple_of(size)
-            && offset
-                .checked_add(size)
-                .is_some_and(|end| end <= meta.bump_of() && end <= SEGMENT)
-            // SAFETY: The guards bound off in the live, owner-held segment.
-            && unsafe { meta.state_byte().read(off) } == StateByte::encode(class_idx, StateByte::FREE)
-    }
-
-    #[cfg(feature = "hardened")]
-    #[cold]
-    #[inline(never)]
-    fn free_list_corrupted() -> ! {
-        // Corrupt allocator-owned state cannot be recovered as an OOM; abort deliberately skips unwinding, destructors, and the panic hook.
-        crate::alloc_core::fatal::fatal(
-            b"sefer-alloc: hardened: Small free-list corruption detected; aborting\n",
-        )
-    }
-    #[cfg(feature = "hardened")]
-    #[inline(always)]
-    fn free_continuation(segment: *mut u8, off: u32, class_idx: usize, next: *mut u8) -> u32 {
-        if next.is_null() {
-            return FREE_LIST_NULL;
-        }
-        let next_off =
-            Node::continuation_offset(segment, next).unwrap_or_else(|| Self::free_list_corrupted());
-        if next_off == off || !Self::valid_free_node(segment, next_off, class_idx) {
-            Self::free_list_corrupted();
-        }
-        next_off
-    }
-
     /// Pop a free block; `Err` is an uncommitted class-spill OOM, leaving
     /// the class head and bitmap unchanged. Hardened corruption aborts.
     #[inline(always)]
@@ -391,6 +339,9 @@ impl AllocCore {
         let new_head = if next.is_null() {
             FREE_LIST_NULL
         } else {
+            // `small-lane-batch`: a group head's link word carries tag bits.
+            #[cfg(feature = "small-lane-batch")]
+            let next = crate::alloc_core::small::free_group::FreeGroup::untag(next);
             let bounds =
                 crate::alloc_core::config::continuation_bounds::ContinuationBounds::new(segment);
             Node::continuation_offset_or_fatal(segment, next, bounds)
@@ -573,6 +524,8 @@ impl AllocCore {
                 crate::alloc_core::config::continuation_bounds::ContinuationBounds::new(segment);
             #[cfg(feature = "hardened")]
             let mut slow = head_off;
+            #[cfg(all(feature = "small-lane-batch", not(feature = "hardened")))]
+            let bump = meta.bump_of();
             let mut k = 0usize;
             while k < out.len() && head_off != FREE_LIST_NULL {
                 #[cfg(feature = "hardened")]
@@ -590,6 +543,39 @@ impl AllocCore {
                 );
                 // Dependent load: block bodies are never written on the pop path.
                 let next = Node::read_next(block_nn);
+                // `small-lane-batch`: a group head serves the blocks it names
+                // with no further link load. A short `out` leaves one of them
+                // as the head; its link is an ordinary one.
+                #[cfg(all(feature = "small-lane-batch", not(feature = "hardened")))]
+                if next.addr() & crate::alloc_core::small::free_group::FreeGroup::TAG_MASK != 0 {
+                    let group = crate::alloc_core::small::free_group::FreeGroup::read(
+                        segment, head_off, next, size, bump, bounds,
+                    );
+                    // SAFETY: as the ordinary issue below.
+                    unsafe { meta.state_byte().write(head_off, class_idx, issue_state) };
+                    out[k] = block_ptr;
+                    k += 1;
+                    let mut i = 0;
+                    while i < group.len && k < out.len() {
+                        let off = group.members[i];
+                        #[cfg(debug_assertions)]
+                        debug_assert!(run.code_present(off));
+                        // SAFETY: a bounds-checked member of this class's list.
+                        unsafe { meta.state_byte().write(off, class_idx, issue_state) };
+                        out[k] = Node::deref(segment, off as usize);
+                        k += 1;
+                        i += 1;
+                    }
+                    #[cfg(feature = "bench-internals")]
+                    crate::alloc_core::alloc_core::FREE_GROUP_MEMBERS_SERVED
+                        .fetch_add(i as u64, core::sync::atomic::Ordering::Relaxed);
+                    head_off = if i < group.len {
+                        group.members[i]
+                    } else {
+                        group.tail
+                    };
+                    continue;
+                }
                 #[cfg(feature = "hardened")]
                 let next_off = {
                     let next_off = Self::free_continuation(segment, head_off, class_idx, next);

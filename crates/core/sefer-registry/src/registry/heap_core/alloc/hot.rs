@@ -249,6 +249,8 @@ impl HeapCore {
                         }
                         // R6-T13: mask is an identity under the `count <= TCACHE_CAP` invariant; skips the bounds check without asm proof.
                         let issued = self.tcache.classes[c].slots[new_cnt & (TCACHE_CAP - 1)];
+                        #[cfg(all(feature = "small-lane-batch", not(feature = "hardened")))]
+                        self.prefetch_next_issue(c, new_cnt);
                         // R13-3 (task #273): clear this slot's virgin bit on
                         // EVERY pop through the plain `alloc` fast path, not
                         // just the `alloc_zeroed`-aware pop below. Maintains
@@ -257,12 +259,12 @@ impl HeapCore {
                         // WAS virgin and is popped here (a caller using plain
                         // `alloc`, not `alloc_zeroed`) must not leave a stale
                         // set bit that a LATER push into this same physical
-                        // index could be misread through. Single `u16` AND,
+                        // index could be misread through. Single mask-word AND,
                         // compiled out entirely (the field does not exist)
                         // when `virgin-zero-skip` is off.
                         #[cfg(feature = "virgin-zero-skip")]
                         {
-                            self.tcache.classes[c].virgin_mask &= !(1u16 << new_cnt);
+                            self.tcache.classes[c].virgin_mask &= !(1 << new_cnt);
                         }
                         // RAD-5 (E4) GO/NO-GO EXPERIMENT: clear the
                         // magazine-residency bit — this block leaves the
@@ -411,11 +413,13 @@ impl HeapCore {
             }
             // R6-T13: mask is an identity under the `count <= TCACHE_CAP` invariant; skips the bounds check without asm proof.
             let issued = self.tcache.classes[c].slots[new_cnt & (TCACHE_CAP - 1)];
+            #[cfg(all(feature = "small-lane-batch", not(feature = "hardened")))]
+            self.prefetch_next_issue(c, new_cnt);
             // Read the slot's virgin bit BEFORE clearing it (this pop is the
             // block's last moment inside allocator bookkeeping — the mask
             // invariant "bits >= count are 0" must hold the instant `count`
             // drops, exactly like the plain `alloc` arm).
-            let bit = 1u16 << new_cnt;
+            let bit: crate::alloc_core::VirginMask = 1 << new_cnt;
             let is_virgin = (self.tcache.classes[c].virgin_mask & bit) != 0;
             self.tcache.classes[c].virgin_mask &= !bit;
             self.clear_magazine_on_issue(issued);
@@ -544,7 +548,7 @@ impl HeapCore {
         // by construction (`tests/r6_t39_free_park_cap_equals_refill.rs`
         // pins it); read the table instead of dividing on every refill miss.
         let want = crate::registry::heap_core::state::tcache::FREE_PARK_CAP[c] as usize;
-        let mut virgin_mask: u16 = 0;
+        let mut virgin_mask: crate::alloc_core::VirginMask = 0;
         let n = self.refill_with_large_rescue(|heap| {
             let cur = &mut heap.tcache.classes[c];
             // SAFETY (P2.2): the MAG arm of
@@ -580,13 +584,14 @@ impl HeapCore {
         // `new_cnt`'s `count` field, a DIFFERENT field from `virgin_mask` —
         // no ordering dependency between the two field writes).
         let new_cnt = n - 1;
-        let retained_bits_mask: u16 = if new_cnt >= 16 {
-            u16::MAX
+        use crate::alloc_core::VirginMask;
+        let retained_bits_mask: VirginMask = if new_cnt >= VirginMask::BITS as usize {
+            VirginMask::MAX
         } else {
-            (1u16 << new_cnt) - 1
+            (1 << new_cnt) - 1
         };
         self.tcache.classes[c].virgin_mask = virgin_mask & retained_bits_mask;
-        let issued_bit = 1u16 << new_cnt;
+        let issued_bit: VirginMask = 1 << new_cnt;
         let is_virgin = (virgin_mask & issued_bit) != 0;
         // Task #2002: mark_magazine / count tail,
         // shared verbatim with `refill_magazine_slow` — see
@@ -766,11 +771,11 @@ impl HeapCore {
     #[cold]
     #[inline(never)]
     fn refill_magazine_miss(&mut self, c: usize) -> *mut u8 {
-        use crate::registry::heap_core::state::depot::{DEPOT_CLASSES, DEPOT_K};
+        use crate::registry::heap_core::state::depot::parks_magazines;
         // S0b (P621): eligible count + verdict + streak col, once per miss.
         #[cfg(feature = "carve-first")]
         let cond_col = cond_pred::cond_miss_begin(self.id, c);
-        if c < DEPOT_CLASSES && DEPOT_K[c] != 0 {
+        if parks_magazines(c) {
             if let Some(depot) = self.depot.as_deref_mut() {
                 let class = &mut self.tcache.classes[c];
                 debug_assert_eq!(class.count, 0, "a miss finds the magazine empty");

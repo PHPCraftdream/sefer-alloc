@@ -24,7 +24,11 @@
 //! successor that supersedes it entirely.)
 
 use crate::alloc_core::AllocCore;
-#[cfg(all(feature = "alloc-xthread", feature = "alloc-decommit"))]
+#[cfg(all(
+    feature = "alloc-xthread",
+    feature = "alloc-decommit",
+    not(all(feature = "small-lane-batch", not(feature = "hardened")))
+))]
 use sefer_segment::segment_route::route_pin_cache::publish_configured_slots;
 
 // TEST-ONLY (0.3.0, task C1 → 0.4.x task #133): magazine (tcache) HIT
@@ -268,7 +272,19 @@ pub struct HeapCore {
 // Fixed by freeing each non-primordial segment inline during the walk instead
 // of buffering reservations first — see `Drop for AllocCore` in
 // `src/alloc_core/alloc_core/lifecycle.rs`.)
+#[cfg(not(all(feature = "small-lane-batch", not(feature = "hardened"))))]
 const _: () = assert!(size_of::<HeapCore>() <= 9472);
+// `small-lane-batch`: the budget above plus exactly the magazine's growth over
+// its 16-slot form (136 B per class): 26952 B under `production`, 32672 B with
+// every feature but `hardened`. Never build one on the stack here: see
+// `init_in_place`.
+#[cfg(all(feature = "small-lane-batch", not(feature = "hardened")))]
+const _: () = assert!(
+    size_of::<HeapCore>()
+        <= 9472
+            + crate::alloc_core::size_classes::SMALL_CLASS_COUNT
+                * (size_of::<crate::registry::heap_core::state::tcache::PerClass>() - 136)
+);
 
 impl HeapCore {
     /// Construct a fresh heap value bound to slot `id`. Bootstraps the
@@ -284,6 +300,7 @@ impl HeapCore {
     /// Called lazily by `HeapRegistry::claim_lease`
     /// when it transitions a slot `FREE → LIVE` and needs to materialise the
     /// heap value in the slot's `UnsafeCell`.
+    #[cfg(not(all(feature = "small-lane-batch", not(feature = "hardened"))))]
     #[must_use]
     #[allow(unsafe_code)] // P2.2: scoped to this method; restricted constructor's caller-lease contract below.
     pub(crate) fn new(id: u32, choice: crate::alloc_core::CachedPayloadDecommit) -> Option<Self> {
@@ -331,6 +348,7 @@ impl HeapCore {
     /// registry slot (one `memcpy` per first claim whose cost swings with the struct's size and
     /// alignment). Returns `false`, with nothing written, on primordial OOM. The struct literal is
     /// exhaustive like `new`'s, so a field added to one and not the other does not compile.
+    #[cfg(not(all(feature = "small-lane-batch", not(feature = "hardened"))))]
     #[must_use]
     #[allow(unsafe_code)] // P2.2: scoped to this method; same caller-lease contract as `new`.
     pub(crate) fn init_in(
@@ -386,7 +404,10 @@ impl HeapCore {
     /// Identical to [`new`](Self::new) except it calls
     /// `AllocCore::new_with_config` so per-thread large-cache behaviour
     /// matches the compile-time `SeferAlloc::with_config(...)` choice.
-    #[cfg(feature = "alloc-decommit")]
+    #[cfg(all(
+        feature = "alloc-decommit",
+        not(all(feature = "small-lane-batch", not(feature = "hardened")))
+    ))]
     #[must_use]
     pub(crate) fn new_with_config(
         id: u32,
@@ -432,7 +453,10 @@ impl HeapCore {
     }
 
     /// In-place twin of [`new_with_config`](Self::new_with_config); see [`init_in`](Self::init_in).
-    #[cfg(feature = "alloc-decommit")]
+    #[cfg(all(
+        feature = "alloc-decommit",
+        not(all(feature = "small-lane-batch", not(feature = "hardened")))
+    ))]
     #[must_use]
     pub(crate) fn init_in_with_config(
         id: u32,
