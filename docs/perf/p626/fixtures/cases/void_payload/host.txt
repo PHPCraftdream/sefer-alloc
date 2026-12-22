@@ -1,0 +1,2 @@
+host=p626-synthetic-fixture
+synthetic: true

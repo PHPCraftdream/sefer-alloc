@@ -1,0 +1,245 @@
+# Manual-only P626 slot workflow in .github/workflows/p626_slot.yml
+# (design docs/perf/P626_G1_STANDING_CPU_CLASS_DESIGN.md, sections 3, 4, 5, 7).
+# The slot is dispatched manually; this change dispatches nothing and measures
+# nothing. No automatic trigger is defined: workflow_dispatch is the ONLY
+# trigger (no push, no pull_request, no schedule triggers at all).
+#
+# P626 - G1 standing position of current production sefer vs mimalloc,
+# stratified by CPU class. One dispatch = one CI job = one host = one recorded
+# CPU class. 7 scenarios x 12 rounds x 6 mirrored ABBA launches = 504 records.
+#
+# Mirrored ABBA arm order (design section 3): for round r = 1..12,
+#   shift = ((r-1)//2) % 3
+#   base = ARMS[shift:] + ARMS[:shift]
+#   odd r:  base + reversed(base)
+#   even r: reversed(base) + base
+# with ARMS = (sefer, sefer_control, mi). Every round places each arm twice in
+# mirror-symmetric positions; over 12 rounds every arm occupies every position
+# 4/12 and every pair has each relative order half the pairs. Seed 1, scale 1.
+#
+# Oracles O1-O4 + O5r are enforced by docs/perf/p626/p626_slot_tools.py
+# (fail-closed; an oracle failure voids the job and the data is not evidence):
+#   O1 build features composition (features.txt exactly `production`; the
+#      verbatim Cargo.toml `production = [...]` line must include
+#      `compact-segment-prefix`; build line exactly
+#      `cargo build --release --example g1_wild_judge --features production`).
+#   O2 frozen ops/checksum table; O3 compact payload start 8192 B (compact-on);
+#   O4 record integrity and the exact 504-record grid/order journal;
+#   O5r CPU class recorded by the FIRST step into $RUNNER_TEMP BEFORE
+#   checkout/build (actions/checkout@v4 clean would delete workspace files),
+#   copied to $OUT/machine.txt after checkout; missing/unparsed CPU model
+#   fails the job closed (O5r VOID); no frozen class match, no class retry,
+#   no class attempt cap.
+#
+# Estimators (design sections 5/6/7): time = 12 per-round block-mean
+# sefer/mi ratios, geometric mean with two-sided 95% Student-t interval,
+# df = 11, PASS iff upper <= 1.10; memory = median peak-RSS sefer vs mi,
+# violation iff ratio > 1.10 AND delta > 64 MiB (dual rule); control anchor
+# sefer_control/sefer point GM gated on the inclusive window [0.94, 1.06]
+# (exclusion from the time axis, never a PASS/FAIL about the allocator).
+#
+# Artifact retention: retention-days is 30, which is <= 90 days (GitHub caps
+# artifact retention at 90 days; never raise retention-days above 90). Each
+# artifact carries $OUT/machine.txt (artifact-level O5r: machine.txt must
+# exist and its cpu_model class must parse, else VOID).
+name: p626-g1-standing-cpu-class-slot-manual
+
+on:
+  workflow_dispatch:
+    inputs:
+      runner:
+        description: One Linux host per job (one dispatch = one recorded CPU class)
+        required: true
+        type: string
+        default: ubuntu-latest
+      note:
+        description: Free-text dispatch note (recorded in machine.txt/passport.txt only)
+        required: false
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  p626-slot:
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 90
+    env:
+      OUT: ${{ github.workspace }}/p626_out
+      DISPATCH_NOTE: ${{ inputs.note }}
+      RUN_ID: ${{ github.run_id }}
+      RUN_ATTEMPT: ${{ github.run_attempt }}
+    steps:
+      - name: Record machine class (O5r; first step, before checkout/build; fail-closed only if class undefined)
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP"
+          cpu_model="$(grep -m1 'model name' /proc/cpuinfo 2>/dev/null | cut -d: -f2- | sed 's/^[[:space:]]*//' || true)"
+          if [ -z "$cpu_model" ]; then
+            cpu_model="$(lscpu 2>/dev/null | sed -n 's/^Model name:[[:space:]]*//p' | head -n1 || true)"
+          fi
+          if [ -z "$cpu_model" ]; then
+            echo "O5r VOID: raw CPU model is missing/empty; CPU class is undefined (fail-closed)" >&2
+            exit 1
+          fi
+          nproc_val="$(nproc 2>/dev/null || true)"
+          if [ -z "$nproc_val" ]; then nproc_val="null"; fi
+          cpu_flags="$(grep -m1 '^flags' /proc/cpuinfo 2>/dev/null | cut -d: -f2- | sed 's/^[[:space:]]*//' || true)"
+          if [ -z "$cpu_flags" ]; then cpu_flags="null"; fi
+          cpu_microcode="$(grep -m1 '^microcode' /proc/cpuinfo 2>/dev/null | cut -d: -f2- | sed 's/^[[:space:]]*//' || true)"
+          if [ -z "$cpu_microcode" ]; then cpu_microcode="null"; fi
+          kernel="$(uname -srmo 2>/dev/null || true)"
+          if [ -z "$kernel" ]; then kernel="null"; fi
+          thp_enabled="$(cat /sys/kernel/mm/transparent_hugepage/enabled 2>/dev/null || true)"
+          if [ -z "$thp_enabled" ]; then thp_enabled="null"; fi
+          thp_defrag="$(cat /sys/kernel/mm/transparent_hugepage/defrag 2>/dev/null || true)"
+          if [ -z "$thp_defrag" ]; then thp_defrag="null"; fi
+          numa="null"
+          if command -v lscpu >/dev/null 2>&1; then
+            numa="$(lscpu 2>/dev/null | grep '^NUMA' | tr '\n' ';' | sed 's/;$//' || true)"
+          fi
+          if [ -z "$numa" ]; then numa="null"; fi
+          runner_image="null"
+          if [ -n "${ImageOS:-}" ] || [ -n "${ImageVersion:-}" ]; then
+            runner_image="${ImageOS:-null}/${ImageVersion:-null}"
+          fi
+          {
+            echo "cpu_model: $cpu_model"
+            echo "cpu: $cpu_model ($nproc_val logical cores)"
+            echo "cpu_vcpus: $nproc_val"
+            echo "cpu_flags: $cpu_flags"
+            echo "cpu_microcode: $cpu_microcode"
+            echo "kernel: $kernel"
+            echo "THP enabled: $thp_enabled"
+            echo "THP defrag: $thp_defrag"
+            echo "NUMA: $numa"
+            echo "runner_image: $runner_image"
+            echo "run_id: $RUN_ID"
+            echo "run_attempt: $RUN_ATTEMPT"
+            echo "dispatch_note: $DISPATCH_NOTE"
+          } > "$RUNNER_TEMP/p626_machine.txt"
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Source identity and O5r class (fail-closed only on undefined/unparsed class)
+        run: |
+          set -euo pipefail
+          # before anything is created: $OUT is inside the checkout
+          status="$(git status --porcelain)"
+          if [ -n "$status" ]; then echo 'dirty checkout' >&2; exit 2; fi
+          mkdir -p "$OUT/bin"
+          cp "$RUNNER_TEMP/p626_machine.txt" "$OUT/machine.txt"
+          python3 -B -I -X utf8 docs/perf/p626/p626_slot_tools.py machine "$OUT/machine.txt" | tee "$OUT/p626_class.txt"
+          if env | cut -d= -f1 | grep -qE '^(WJ_|G1_)'; then echo 'forbidden judge environment variable' >&2; exit 2; fi
+          git rev-parse HEAD > "$OUT/commit.txt"
+          git rev-parse 'HEAD^{tree}' > "$OUT/tree.txt"
+          sha256sum Cargo.lock > "$OUT/cargo-lock.sha256"
+          printf 'production\n' > "$OUT/features.txt"
+          awk '/^production = /{print;exit}' Cargo.toml > "$OUT/cargo-production-line.txt"
+          rustc -Vv > "$OUT/rustc.txt"
+          cargo -V > "$OUT/cargo.txt"
+          lscpu > "$OUT/lscpu.txt"
+          uname -srmo > "$OUT/kernel.txt"
+          cat /sys/kernel/mm/transparent_hugepage/enabled > "$OUT/thp.txt"
+          getconf GNU_LIBC_VERSION > "$OUT/libc.txt"
+          { awk '/^name = "mimalloc"/{f=1} f&&/^version =/{print;exit}' Cargo.lock; cargo tree -i libmimalloc-sys --color never; } > "$OUT/mimalloc-version.txt"
+          hostname > "$OUT/host.txt"
+          echo 'clean before the output directory was created' > "$OUT/status.txt"
+          {
+            echo 'tree_clean=true'
+            echo 'seed=1'
+            echo 'scale=1'
+            echo 'features=production'
+            echo "run_id: $RUN_ID"
+            echo "run_attempt: $RUN_ATTEMPT"
+            echo "class: $(cat "$OUT/p626_class.txt")"
+          } > "$OUT/passport.txt"
+      - name: Build production binary (exact build line)
+        run: |
+          set -euo pipefail
+          export CARGO_TARGET_DIR="$RUNNER_TEMP/p626-target"
+          cargo build --release --example g1_wild_judge --features production 2>&1 | tee "$OUT/build.txt"
+          cp "$CARGO_TARGET_DIR/release/examples/g1_wild_judge" "$OUT/bin/g1_wild_judge"
+          (cd "$OUT/bin" && sha256sum g1_wild_judge) > "$OUT/binary.sha256"
+          grep -q compact-segment-prefix "$OUT/cargo-production-line.txt"
+      - name: Smoke every arm (one fresh process each, strict JSON, fail closed)
+        run: |
+          set -euo pipefail
+          : > "$OUT/smoke.jsonl"
+          for arm in sefer sefer_control mi; do
+            env -i PATH="$PATH" HOME="$HOME" "$OUT/bin/g1_wild_judge" grow64 "$arm" 1 1 > "$OUT/smoke-$arm.out" 2> "$OUT/smoke-$arm.err"
+            test "$(wc -l < "$OUT/smoke-$arm.out")" -eq 1 || { echo "smoke: expected exactly one stdout line for $arm" >&2; exit 1; }
+          python3 -B -I -c '
+          import json,sys
+          def unique(pairs):
+            out={}
+            for key,value in pairs:
+              if key in out: raise ValueError("duplicate JSON key: "+key)
+              out[key]=value
+            return out
+          def reject(value): raise ValueError("non-finite JSON constant: "+value)
+          text=open(sys.argv[1],encoding="utf-8").read()
+          obj=json.loads(text,object_pairs_hook=unique,parse_constant=reject)
+          assert isinstance(obj,dict), "smoke record is not a JSON object"
+          assert obj.get("arm")==sys.argv[2], "smoke arm mismatch"
+          assert obj.get("scenario")==sys.argv[3], "smoke scenario mismatch"
+          ' "$OUT/smoke-$arm.out" "$arm" grow64
+            cat "$OUT/smoke-$arm.out" >> "$OUT/smoke.jsonl"
+          done
+      - name: Serial collection (7 scenarios x 12 rounds x 6 mirrored ABBA launches; one fresh process per launch; seed 1 scale 1)
+        run: |
+          set -euo pipefail
+          scenarios=(grow64 grow1k growmix regrow large wild phase)
+          arms=(sefer sefer_control mi)
+          : > "$OUT/order.txt"
+          for scenario in "${scenarios[@]}"; do
+            for r in $(seq 1 12); do
+              shift=$(( ((r - 1) / 2) % 3 ))
+              for k in 0 1 2 3 4 5; do
+                pos=$((k + 1))
+                if [ $((r % 2)) -eq 1 ]; then
+                  step=$(( k < 3 ? k : 5 - k ))
+                else
+                  step=$(( k < 3 ? 2 - k : k - 3 ))
+                fi
+                idx=$(( (shift + step) % 3 ))
+                arm=${arms[$idx]}
+                printf '%s\t%s\t%s\t%s\n' "$scenario" "$r" "$pos" "$arm" >> "$OUT/order.txt"
+                # matches p626_slot_tools.py collect --dir: the raw record
+                # lands in ${base}.stdout, the stderr in ${base}.stderr and
+                # the exit code in ${base}.status.
+                base="$OUT/timing_${scenario}_r${r}_p${pos}_${arm}"
+                if env -i PATH="$PATH" HOME="$HOME" "$OUT/bin/g1_wild_judge" "$scenario" "$arm" 1 1 > "${base}.stdout" 2> "${base}.stderr"; then rc=0; else rc=$?; fi
+                echo "$rc" > "${base}.status"
+              done
+            done
+          done
+          test "$(wc -l < "$OUT/order.txt")" -eq 504
+      - name: Normalize collect
+        run: |
+          set -euo pipefail
+          python3 -B -I -X utf8 docs/perf/p626/p626_slot_tools.py collect --dir "$OUT"
+      - name: Validate records (oracles O1-O5r, fail closed)
+        run: |
+          set -euo pipefail
+          python3 -B -I -X utf8 docs/perf/p626/p626_slot_tools.py validate --dir "$OUT" | tee "$OUT/p626_validation.txt"
+      - name: Identity oracle
+        run: |
+          set -euo pipefail
+          python3 -B -I -X utf8 docs/perf/p626/p626_slot_tools.py identity --dir "$OUT" | tee "$OUT/p626_identity.txt"
+      - name: Reduce (per-scenario time interval, anchor gate, memory dual rule)
+        run: |
+          set -euo pipefail
+          python3 -B -I -X utf8 docs/perf/p626/p626_slot_tools.py reduce --dir "$OUT" | tee "$OUT/p626_reduced_summary.txt"
+      - name: Drop the built binary before upload (hash stays in binary.sha256)
+        run: |
+          set -euo pipefail
+          rm -rf "$OUT/bin"
+          test -s "$OUT/binary.sha256"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: p626-slot-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ env.OUT }}/
+          if-no-files-found: error
+          retention-days: 30

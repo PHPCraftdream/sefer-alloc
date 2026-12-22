@@ -1,0 +1,2 @@
+cpu_model: AMD EPYC 9V74 80-Core Processor
+synthetic: true (NOT measured data)
