@@ -92,6 +92,16 @@
 //! `null`-only shape, no fabricated values); when disabled nothing is
 //! appended at all.
 //!
+//! `grow1k` (task #555, P622 D0 slot) is measured on the SAME grow_fixed
+//! boundaries as `grow64` (`post_last_allocation`, `post_last_free` plus
+//! the terminal `window_end`): expected boundary count 3, exactly like
+//! `grow64`. It is enabled ONLY in builds with the build-time flag
+//! `WJ_P622_D0_DIAG` (it is NOT part of [`SCENARIOS`]); other builds are
+//! unchanged. At every active Linux boundary `mark` also invokes the task
+//! #555 P622 D0 hook (`super::p622_d0_diag::on_boundary`) AFTER its own
+//! boundary read, so the p622 capture work falls into the following
+//! measured interval.
+//!
 //! Failure policy (fail closed, mirroring P404 `tail_diag`): while ACTIVE
 //! on Linux, any `getrusage` failure, a negative counter, a microseconds
 //! conversion overflow, or a decreasing counter prints a diagnostic and
@@ -105,6 +115,11 @@ use std::sync::OnceLock;
 
 /// Scenarios the diagnostic can be enabled for.
 const SCENARIOS: [&str; 5] = ["grow64", "growmix", "regrow", "wild", "phase"];
+
+/// Build-time D0 flag (`WJ_P622_D0_DIAG`): the only gate that enables the
+/// `grow1k` scenario (not part of [`SCENARIOS`]) so older builds stay
+/// byte-identical.
+const P622_D0_DIAG: bool = option_env!("WJ_P622_D0_DIAG").is_some();
 
 /// One cumulative `getrusage` snapshot (all values monotonic, u64).
 #[derive(Clone, Copy)]
@@ -143,7 +158,7 @@ pub(crate) const PHASE_DIAG: bool = option_env!("WJ_PHASE_DIAG").is_some();
 
 /// Scenario gate (build-time [`PHASE_DIAG`] plus the scenario list).
 fn enabled(scenario: &str) -> bool {
-    PHASE_DIAG && SCENARIOS.contains(&scenario)
+    PHASE_DIAG && (SCENARIOS.contains(&scenario) || (P622_D0_DIAG && scenario == "grow1k"))
 }
 
 fn die(msg: &str) -> ! {
@@ -267,11 +282,15 @@ pub(crate) fn begin(scenario: &str) -> bool {
     if !enabled(scenario) {
         return false;
     }
-    let sc: &'static str = SCENARIOS
-        .iter()
-        .find(|s| **s == scenario)
-        .copied()
-        .unwrap_or_else(|| die("phase_diag scenario resolution failed"));
+    let sc: &'static str = if scenario == "grow1k" {
+        "grow1k"
+    } else {
+        SCENARIOS
+            .iter()
+            .find(|s| **s == scenario)
+            .copied()
+            .unwrap_or_else(|| die("phase_diag scenario resolution failed"))
+    };
     let mut g = match STATE.get_or_init(|| Mutex::new(None)).lock() {
         Ok(g) => g,
         Err(_) => die("state mutex poisoned at begin"),
@@ -338,6 +357,11 @@ fn mark(label: &str) {
             end,
         });
         st.prev = end;
+        // Task #555 (P622 D0): the p622 boundary snapshot runs AFTER the
+        // P389 boundary read (boundary-read first, then the p622 capture),
+        // so the p622 work falls into the FOLLOWING measured interval —
+        // declared, not hidden. Strict no-op unless p622_d0 is ACTIVE.
+        super::p622_d0_diag::on_boundary(label);
     }
 }
 
@@ -554,7 +578,7 @@ pub(crate) fn finish_json(active: bool) -> String {
         // 3, growmix: 3, regrow: 5, wild/phase: teardown + window_end).
         // A truncated sequence fails closed.
         let expected = match st.scenario {
-            "grow64" => 3,
+            "grow64" | "grow1k" => 3,
             "growmix" => 3,
             "regrow" => 5,
             _ => 2,

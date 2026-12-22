@@ -115,6 +115,15 @@ pub(super) fn begin(scenario: &str, arm: Arm, run: &mut Run, p448_on: bool) -> P
     } else {
         false
     };
+    // Task #555 (P622 D0): baseline snapshots immediately after the P389
+    // baseline read (so the P622 work falls into the following measured
+    // interval, like every other boundary hook). `begin` is a strict no-op
+    // when the D0 capture is inactive (no flags); it FAILS CLOSED when
+    // `WJ_P622_D0_DIAG` is set but the configuration is inactive or the arm
+    // is outside the D0 arm list.
+    if p389_active || super::p622_d0_diag::D0_REQUESTED {
+        super::p622_d0_diag::begin(scenario, arm);
+    }
     // P429: install the per-phase accumulators and take the P481 counter
     // baseline immediately before the timer; both are closed immediately
     // after `wall_ns` (see p429_diag.rs). No-op outside the diagnostic row.

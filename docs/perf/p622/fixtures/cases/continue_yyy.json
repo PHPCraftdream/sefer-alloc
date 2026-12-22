@@ -1,0 +1,16 @@
+{
+ "case": "continue_yyy",
+ "expected": {
+  "a": "YES",
+  "b": "YES",
+  "c": "YES",
+  "d_pass": true,
+  "flag": null,
+  "route": null,
+  "verdict": "CONTINUE"
+ },
+ "not_measured_data": true,
+ "note": "S_small>=0.50, FP/FN in bounds with adequate denominators, margin>=0.50, source audit pass + Ir ratio 1.00, anchor in window; L-scan finds qualifying L=1 (vacuous f_i: no ALL_CARVE observed in wild/phase).",
+ "params": {},
+ "synthetic": true
+}
