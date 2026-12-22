@@ -144,6 +144,14 @@ export const OPTIN_ROWS = [
     target: { flag: '--test', name: 'small_lane_batch' },
     note: 'The u64 virgin mask: zeroed allocation after recycling.',
   },
+  {
+    id: 'test-production-fast',
+    kind: 'test',
+    features: 'production-fast alloc-stats bench-internals internals',
+    note:
+      'The whole test suite with `production-fast`: a test or a check that ' +
+      'assumes the 16-slot magazine or plain free-list links fails only here.',
+  },
   // A `check` row for the same reason as the `free-lane-own-bank` one above.
   {
     id: 'check-small-lane-batch-warnings',

@@ -55,6 +55,24 @@ impl FreeGroup {
         next.map_addr(|a| a & !Self::TAG_MASK)
     }
 
+    /// The ordinary link behind the link word of a `block_size` block. Low bits
+    /// holding a count no group of this class can have mean a misaligned link:
+    /// fatal, as for an ordinary one. Low bits that are a valid count on a block
+    /// that heads no group are dropped unnoticed by a pop.
+    #[inline(always)]
+    pub(in crate::alloc_core) fn untag_checked(next: *mut u8, block_size: usize) -> *mut u8 {
+        if next.addr() & Self::TAG_MASK > max_words(block_size) {
+            Self::misaligned_link();
+        }
+        Self::untag(next)
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn misaligned_link() -> ! {
+        fatal(b"node: free-list continuation out of range or misaligned\n")
+    }
+
     /// Turn an already linked run into groups. `run[0]` was linked first, onto
     /// `old_head`; only group heads are rewritten.
     ///
@@ -111,7 +129,10 @@ impl FreeGroup {
         bounds: ContinuationBounds,
     ) -> Self {
         let n = next.addr() & Self::TAG_MASK;
-        if n > max_words(block_size) || head_off as usize + block_size > bump {
+        if n > max_words(block_size) {
+            Self::misaligned_link();
+        }
+        if head_off as usize + block_size > bump {
             fatal(b"node: free-list group header invalid\n");
         }
         let head = Node::deref(segment, head_off as usize);

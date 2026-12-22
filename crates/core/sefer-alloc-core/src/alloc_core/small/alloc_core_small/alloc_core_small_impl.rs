@@ -341,7 +341,10 @@ impl AllocCore {
         } else {
             // `small-lane-batch`: a group head's link word carries tag bits.
             #[cfg(feature = "small-lane-batch")]
-            let next = crate::alloc_core::small::free_group::FreeGroup::untag(next);
+            let next = crate::alloc_core::small::free_group::FreeGroup::untag_checked(
+                next,
+                crate::alloc_core::size_classes::SizeClasses::block_size(class_idx),
+            );
             let bounds =
                 crate::alloc_core::config::continuation_bounds::ContinuationBounds::new(segment);
             Node::continuation_offset_or_fatal(segment, next, bounds)
