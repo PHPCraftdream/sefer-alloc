@@ -1,0 +1,166 @@
+# P632 stage 2 (throwaway branch): the rare slow mode of `production-fast` in
+# the g1_wild_judge scenario `phase`. Tool: docs/perf/p632/p632_tools.py;
+# builds and launches: docs/perf/p632/p632_run.sh.
+#
+# Stage 1 (run 51146091392) did not reproduce the mode on 8573C, 7763 and 9V74:
+# `f` = production-fast was slow in 0/630, 2/420 and 3/420 launches. P631 the
+# same day had it: 8573C 21/216, 7763 21/288. Both used rustc 1.100.1. What
+# differed: stage 1 built `f` with a probe in the judge, launched it from a
+# python parent, gave it three P632 variables instead of PATH and HOME, and ran
+# no other load before.
+#
+# Builds, twelve link orders each, as P631 linked and placed them:
+#   f production-fast; fs f + lever-s (P631's: no grouped links for a contiguous
+#   flush run); p production; fp f + p632-probe (the stage 1 judge).
+# Part A0: f, P631 launch, before any other load. Then 324 `wild` launches.
+# Part A, 120 rounds, each launches (condition build):
+#   S f, S fs, S p (twice each)    P631: `env -i PATH HOME` from the shell
+#   E f     the three variables of stage 1
+#   L f     python parent (fork), PATH and HOME
+#   P fp    probe code in the binary, PATH and HOME (the probe stays idle)
+#   PE fp   probe code and the three variables
+#   ALL fp  stage 1: probe, its variables, python parent
+# Part B: `setarch -R`, f and fs (two link orders each), 256 stack offsets of
+#   16 B at full scale; flagged offsets rerun three times.
+# Part K, only if f has a confirmed offset: knockout builds without the probe,
+#   named as long as `f-1` (argv[0] is on the stack), at up to 8 such offsets:
+#   n no issue prefetch, g no grouped links, w no prefetchw, m 16-slot magazine,
+#   l own-bank lane only, t HeapSlot moved by 2048 B (also 128 offsets away).
+#
+# DECISION RULES, fixed before any data.
+# Slow: ns_per_op above 1.15 x the median of (job, part, condition, build), as
+# P631 counted. Rates are read per CPU class, jobs pooled, and on the pool of
+# the reproduced classes; a single job is indicative. p = one-sided Fisher.
+# 1. Baseline (S f against S p): REPRODUCED if f is slow in >= 3 % and above p
+#    with p < 0.01; NOT REPRODUCED below 1.5 %; else INCONCLUSIVE. No factor or
+#    fs verdict without REPRODUCED.
+# "Gone" for an arm: at most 1/3 of S f with p < 0.001, and not above S p
+#    (p >= 0.01; production has its own few outliers, up to 3 % on 7763 in P631).
+# 2. A factor (E, L, P, PE, ALL, and "before any load" = A0) SWITCHES THE MODE
+#    OFF if its arm is gone; NO EFFECT at 2/3 of S f or more; else partial or
+#    unclear. If ALL does not switch it off, none of these explains stage 1.
+# 3. fs REMOVES the mode only if S fs is gone and part B confirms no offset of fs.
+#    fs does NOT remove it if S fs >= 2/3 of S f or fs has a confirmed offset:
+#    "moves" when its offsets and f's share none (one 16 B step allowed),
+#    "keeps" when they do. Otherwise "reduces, removal not shown". A rate under
+#    randomisation samples all offsets, so a moved mode keeps its rate.
+# 4. Confirmed offset: flagged (above 1.15 x the lower quartile of its pass)
+#    and slow in all three reruns. None for f while A is slow means the stack
+#    offset alone does not set the mode (other addresses, or physical pages).
+# 5. Knockout at f's offsets: slow in >= 2/3 of launches = kept; <= 1/10 =
+#    removed or moved (not told apart: its stack frames differ). Partner of the
+#    stack access is in HeapSlot if t is fast at f's offsets and slow 128 away.
+# Power: per job S fs has 240 launches, so 0 slow has probability 3e-8 if fs
+# were slow as often as 7 % (2e-4 at 3.5 %, the 9V74 rate of P631). A factor
+# arm has 120: about 8 slow expected at 7 %; two jobs of a class give p < 1e-6
+# for zero.
+name: p632-slow-mode
+
+on:
+  push:
+    branches: [p632-slow-mode-wd-20261222]
+
+permissions:
+  contents: read
+
+jobs:
+  p632:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        job: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: "1.100.1"
+      - name: Host and source identity
+        run: |
+          set -euo pipefail
+          test -z "$(git status --porcelain)"
+          source docs/perf/p632/p632_run.sh
+          mkdir -p "$BIN"
+          {
+            echo "cpu_model: $(grep -m1 'model name' /proc/cpuinfo | cut -d: -f2- | sed 's/^[[:space:]]*//')"
+            echo "kernel: $(uname -srm)"
+            echo "runner_image: ${ImageOS:-null}/${ImageVersion:-null}"
+            echo "randomize_va_space: $(cat /proc/sys/kernel/randomize_va_space)"
+          } > "$OUT/machine.txt"
+          lscpu > "$OUT/lscpu.txt"
+          rustc -Vv > "$OUT/rustc.txt"
+          git rev-parse HEAD > "$OUT/commit.txt"
+          git rev-parse 'HEAD^{tree}' > "$OUT/tree.txt"
+          $TOOL --selftest > /dev/null
+      - name: Build
+        run: |
+          set -euo pipefail
+          source docs/perf/p632/p632_run.sh
+          build f "production-fast" $(seq 1 12)
+          build fs "production-fast lever-s" $(seq 1 12)
+          build p "production" $(seq 1 12)
+          build fp "production-fast p632-probe" $(seq 1 12)
+          (cd "$BIN" && sha256sum *) > "$OUT/binaries.sha256"
+          test "$(cut -d' ' -f1 "$OUT/binaries.sha256" | sort -u | wc -l)" -eq 48
+          count() { sed -n "s/^$1 prefetchw=\([0-9]*\) .*/\1/p" "$OUT/features.txt"; }
+          test "$(count p)" -eq 0
+          test "$(count f)" -gt 0
+          test "$(count fs)" -gt 0
+          test "$(count fp)" -gt 0
+          has() { awk -v code="== $1" '/^== /{on = ($0 == code)} on' "$OUT/feature-tree.txt" | grep -q "$2"; }
+          has fs lever-s
+          if has f lever-s || has f p632; then echo 'f is not plain production-fast' >&2; exit 1; fi
+      - name: Part A0, f before any other load
+        run: |
+          set -euo pipefail
+          source docs/perf/p632/p632_run.sh
+          part a0
+      - name: Load as P631 ran before phase (324 wild launches)
+        run: |
+          set -euo pipefail
+          source docs/perf/p632/p632_run.sh
+          part warm
+      - name: Part A, one factor at a time
+        run: |
+          set -euo pipefail
+          source docs/perf/p632/p632_run.sh
+          part a
+      - name: Part B, stack offset sweep of unmodified f and fs
+        run: |
+          set -euo pipefail
+          source docs/perf/p632/p632_run.sh
+          part sweep
+          part rerun
+      - name: Part K, knockouts at f's slow offsets, if it has any
+        run: |
+          set -euo pipefail
+          source docs/perf/p632/p632_run.sh
+          $TOOL schedule knock --out "$OUT" > "$RUNNER_TEMP/knock.txt"
+          if [ ! -s "$RUNNER_TEMP/knock.txt" ]; then
+            echo 'no confirmed offset: knockouts not run'
+            exit 0
+          fi
+          build n "production-fast p632-no-issue-prefetch" 1
+          build g "production-fast p632-no-group-links" 1
+          build w "production-fast p632-no-prefetchw" 1
+          build m "production p632-mag16" 1
+          build l "production free-lane-own-bank" 1
+          build t "production-fast p632-slot-shift" 1
+          run "$RUNNER_TEMP/knock.txt"
+      - name: Verdict of this job
+        if: ${{ !cancelled() }}
+        run: |
+          set -euo pipefail
+          source docs/perf/p632/p632_run.sh
+          $TOOL analyze --dir "$OUT" | tee "$OUT/analysis.txt"
+      - name: Drop the binaries
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/out/bin"
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: p632-${{ github.run_id }}-${{ matrix.job }}
+          path: ${{ runner.temp }}/out/
+          if-no-files-found: error
+          retention-days: 30

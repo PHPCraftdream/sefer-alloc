@@ -1,0 +1,1940 @@
+stage,table,group,scenario,arm,reference,value,low,high
+1,time ratio,AMD pool,wild,ctl,f,0.9975,0.9926,1.0025
+1,time ratio,AMD pool,wild,pn,p,0.9955,0.9913,0.9997
+1,time ratio,AMD pool,wild,fs,f,0.9952,0.9903,1.0000
+1,time ratio,AMD pool,wild,fsq,fs,0.9952,0.9904,1.0001
+1,time ratio,AMD pool,wild,fsx,fs,1.0131,1.0061,1.0202
+1,time ratio,AMD pool,wild,fsqn,fsq,0.9970,0.9934,1.0006
+1,time ratio,AMD pool,wild,p,mi,1.2594,1.2514,1.2675
+1,time ratio,AMD pool,wild,pn,mi,1.2538,1.2462,1.2614
+1,time ratio,AMD pool,wild,f,mi,1.0874,1.0806,1.0943
+1,time ratio,AMD pool,wild,ctl,mi,1.0847,1.0784,1.0912
+1,time ratio,AMD pool,wild,fs,mi,1.0822,1.0754,1.0890
+1,time ratio,AMD pool,wild,fsq,mi,1.0770,1.0695,1.0846
+1,time ratio,AMD pool,wild,fsx,mi,1.0964,1.0871,1.1057
+1,time ratio,AMD pool,wild,fsqn,mi,1.0738,1.0666,1.0811
+1,time ratio,AMD pool,growmix,ctl,f,1.0003,0.9983,1.0023
+1,time ratio,AMD pool,growmix,pn,p,0.9669,0.9643,0.9695
+1,time ratio,AMD pool,growmix,fs,f,1.0003,0.9976,1.0029
+1,time ratio,AMD pool,growmix,fsq,fs,1.0017,0.9993,1.0041
+1,time ratio,AMD pool,growmix,fsx,fs,1.0065,1.0034,1.0095
+1,time ratio,AMD pool,growmix,fsqn,fsq,0.9690,0.9666,0.9715
+1,time ratio,AMD pool,growmix,p,mi,1.1434,1.1347,1.1521
+1,time ratio,AMD pool,growmix,pn,mi,1.1055,1.0970,1.1140
+1,time ratio,AMD pool,growmix,f,mi,1.0153,1.0098,1.0209
+1,time ratio,AMD pool,growmix,ctl,mi,1.0156,1.0100,1.0212
+1,time ratio,AMD pool,growmix,fs,mi,1.0156,1.0101,1.0212
+1,time ratio,AMD pool,growmix,fsq,mi,1.0173,1.0122,1.0225
+1,time ratio,AMD pool,growmix,fsx,mi,1.0222,1.0172,1.0271
+1,time ratio,AMD pool,growmix,fsqn,mi,0.9858,0.9802,0.9914
+1,time ratio,AMD pool,phase,ctl,f,0.9973,0.9898,1.0048
+1,time ratio,AMD pool,phase,pn,p,1.0027,0.9979,1.0075
+1,time ratio,AMD pool,phase,fs,f,0.9932,0.9874,0.9991
+1,time ratio,AMD pool,phase,fsq,fs,0.9962,0.9904,1.0019
+1,time ratio,AMD pool,phase,fsx,fs,1.0045,0.9976,1.0113
+1,time ratio,AMD pool,phase,fsqn,fsq,0.9941,0.9883,0.9999
+1,time ratio,AMD pool,phase,p,mi,1.1159,1.1092,1.1226
+1,time ratio,AMD pool,phase,pn,mi,1.1189,1.1131,1.1247
+1,time ratio,AMD pool,phase,f,mi,1.0630,1.0565,1.0694
+1,time ratio,AMD pool,phase,ctl,mi,1.0600,1.0530,1.0672
+1,time ratio,AMD pool,phase,fs,mi,1.0558,1.0503,1.0613
+1,time ratio,AMD pool,phase,fsq,mi,1.0517,1.0442,1.0593
+1,time ratio,AMD pool,phase,fsx,mi,1.0605,1.0525,1.0685
+1,time ratio,AMD pool,phase,fsqn,mi,1.0455,1.0383,1.0527
+1,time ratio,AMD pool,regrow,ctl,f,0.9988,0.9963,1.0013
+1,time ratio,AMD pool,regrow,pn,p,0.9739,0.9707,0.9771
+1,time ratio,AMD pool,regrow,fs,f,1.0017,0.9991,1.0043
+1,time ratio,AMD pool,regrow,fsq,fs,1.0088,1.0061,1.0115
+1,time ratio,AMD pool,regrow,fsx,fs,1.0143,1.0112,1.0175
+1,time ratio,AMD pool,regrow,fsqn,fsq,0.9744,0.9714,0.9774
+1,time ratio,AMD pool,regrow,p,mi,1.1197,1.1072,1.1324
+1,time ratio,AMD pool,regrow,pn,mi,1.0905,1.0784,1.1028
+1,time ratio,AMD pool,regrow,f,mi,0.9261,0.9220,0.9302
+1,time ratio,AMD pool,regrow,ctl,mi,0.9250,0.9208,0.9292
+1,time ratio,AMD pool,regrow,fs,mi,0.9276,0.9235,0.9318
+1,time ratio,AMD pool,regrow,fsq,mi,0.9358,0.9315,0.9402
+1,time ratio,AMD pool,regrow,fsx,mi,0.9409,0.9365,0.9453
+1,time ratio,AMD pool,regrow,fsqn,mi,0.9118,0.9078,0.9159
+1,time ratio,AMD pool,grow64,ctl,f,0.9998,0.9967,1.0030
+1,time ratio,AMD pool,grow64,pn,p,1.0051,1.0010,1.0093
+1,time ratio,AMD pool,grow64,fs,f,0.9826,0.9775,0.9877
+1,time ratio,AMD pool,grow64,fsq,fs,0.9830,0.9780,0.9880
+1,time ratio,AMD pool,grow64,fsx,fs,0.9931,0.9878,0.9984
+1,time ratio,AMD pool,grow64,fsqn,fsq,0.9997,0.9954,1.0039
+1,time ratio,AMD pool,grow64,p,mi,1.0988,1.0929,1.1047
+1,time ratio,AMD pool,grow64,pn,mi,1.1044,1.0976,1.1113
+1,time ratio,AMD pool,grow64,f,mi,1.1121,1.1049,1.1195
+1,time ratio,AMD pool,grow64,ctl,mi,1.1120,1.1048,1.1192
+1,time ratio,AMD pool,grow64,fs,mi,1.0928,1.0848,1.1008
+1,time ratio,AMD pool,grow64,fsq,mi,1.0742,1.0672,1.0812
+1,time ratio,AMD pool,grow64,fsx,mi,1.0853,1.0766,1.0939
+1,time ratio,AMD pool,grow64,fsqn,mi,1.0738,1.0666,1.0811
+1,time ratio,AMD pool,grow1k,ctl,f,1.0000,0.9970,1.0029
+1,time ratio,AMD pool,grow1k,pn,p,0.9971,0.9897,1.0045
+1,time ratio,AMD pool,grow1k,fs,f,0.9943,0.9912,0.9974
+1,time ratio,AMD pool,grow1k,fsq,fs,0.9984,0.9953,1.0016
+1,time ratio,AMD pool,grow1k,fsx,fs,0.9974,0.9945,1.0004
+1,time ratio,AMD pool,grow1k,fsqn,fsq,1.0010,0.9978,1.0042
+1,time ratio,AMD pool,grow1k,p,mi,0.9615,0.9548,0.9682
+1,time ratio,AMD pool,grow1k,pn,mi,0.9587,0.9513,0.9661
+1,time ratio,AMD pool,grow1k,f,mi,0.9605,0.9546,0.9665
+1,time ratio,AMD pool,grow1k,ctl,mi,0.9605,0.9548,0.9663
+1,time ratio,AMD pool,grow1k,fs,mi,0.9551,0.9492,0.9610
+1,time ratio,AMD pool,grow1k,fsq,mi,0.9536,0.9475,0.9597
+1,time ratio,AMD pool,grow1k,fsx,mi,0.9526,0.9468,0.9585
+1,time ratio,AMD pool,grow1k,fsqn,mi,0.9545,0.9488,0.9602
+1,time ratio,AMD pool,large,ctl,f,1.0002,0.9971,1.0034
+1,time ratio,AMD pool,large,pn,p,0.9987,0.9954,1.0020
+1,time ratio,AMD pool,large,fs,f,0.9995,0.9964,1.0027
+1,time ratio,AMD pool,large,fsq,fs,1.0011,0.9986,1.0036
+1,time ratio,AMD pool,large,fsx,fs,1.0031,1.0003,1.0059
+1,time ratio,AMD pool,large,fsqn,fsq,1.0018,0.9991,1.0045
+1,time ratio,AMD pool,large,p,mi,0.6763,0.6712,0.6815
+1,time ratio,AMD pool,large,pn,mi,0.6754,0.6704,0.6805
+1,time ratio,AMD pool,large,f,mi,0.6744,0.6691,0.6797
+1,time ratio,AMD pool,large,ctl,mi,0.6745,0.6694,0.6797
+1,time ratio,AMD pool,large,fs,mi,0.6740,0.6688,0.6793
+1,time ratio,AMD pool,large,fsq,mi,0.6748,0.6698,0.6797
+1,time ratio,AMD pool,large,fsx,mi,0.6761,0.6711,0.6812
+1,time ratio,AMD pool,large,fsqn,mi,0.6760,0.6710,0.6810
+1,time ratio,Intel pool,wild,ctl,f,1.0079,0.9933,1.0227
+1,time ratio,Intel pool,wild,pn,p,0.9993,0.9894,1.0094
+1,time ratio,Intel pool,wild,fs,f,1.0055,1.0007,1.0103
+1,time ratio,Intel pool,wild,fsq,fs,0.9602,0.9554,0.9650
+1,time ratio,Intel pool,wild,fsx,fs,0.9524,0.9475,0.9573
+1,time ratio,Intel pool,wild,fsqn,fsq,0.9982,0.9940,1.0023
+1,time ratio,Intel pool,wild,p,mi,1.0595,1.0518,1.0673
+1,time ratio,Intel pool,wild,pn,mi,1.0588,1.0458,1.0719
+1,time ratio,Intel pool,wild,f,mi,0.9321,0.9244,0.9399
+1,time ratio,Intel pool,wild,ctl,mi,0.9395,0.9221,0.9573
+1,time ratio,Intel pool,wild,fs,mi,0.9372,0.9293,0.9453
+1,time ratio,Intel pool,wild,fsq,mi,0.8999,0.8916,0.9082
+1,time ratio,Intel pool,wild,fsx,mi,0.8926,0.8841,0.9013
+1,time ratio,Intel pool,wild,fsqn,mi,0.8982,0.8901,0.9064
+1,time ratio,Intel pool,growmix,ctl,f,1.0003,0.9969,1.0038
+1,time ratio,Intel pool,growmix,pn,p,0.9708,0.9684,0.9733
+1,time ratio,Intel pool,growmix,fs,f,1.0027,0.9986,1.0069
+1,time ratio,Intel pool,growmix,fsq,fs,1.0036,0.9994,1.0078
+1,time ratio,Intel pool,growmix,fsx,fs,1.0145,1.0096,1.0195
+1,time ratio,Intel pool,growmix,fsqn,fsq,0.9746,0.9699,0.9792
+1,time ratio,Intel pool,growmix,p,mi,1.0402,1.0364,1.0441
+1,time ratio,Intel pool,growmix,pn,mi,1.0099,1.0059,1.0139
+1,time ratio,Intel pool,growmix,f,mi,0.9843,0.9794,0.9891
+1,time ratio,Intel pool,growmix,ctl,mi,0.9846,0.9792,0.9900
+1,time ratio,Intel pool,growmix,fs,mi,0.9870,0.9815,0.9924
+1,time ratio,Intel pool,growmix,fsq,mi,0.9905,0.9871,0.9940
+1,time ratio,Intel pool,growmix,fsx,mi,1.0013,0.9970,1.0056
+1,time ratio,Intel pool,growmix,fsqn,mi,0.9653,0.9601,0.9706
+1,time ratio,Intel pool,phase,ctl,f,1.0111,0.9788,1.0444
+1,time ratio,Intel pool,phase,pn,p,0.9974,0.9929,1.0019
+1,time ratio,Intel pool,phase,fs,f,0.9940,0.9781,1.0103
+1,time ratio,Intel pool,phase,fsq,fs,0.9562,0.9496,0.9629
+1,time ratio,Intel pool,phase,fsx,fs,0.9527,0.9470,0.9584
+1,time ratio,Intel pool,phase,fsqn,fsq,0.9987,0.9930,1.0044
+1,time ratio,Intel pool,phase,p,mi,1.0492,1.0433,1.0551
+1,time ratio,Intel pool,phase,pn,mi,1.0465,1.0404,1.0525
+1,time ratio,Intel pool,phase,f,mi,1.0452,1.0266,1.0641
+1,time ratio,Intel pool,phase,ctl,mi,1.0568,1.0276,1.0868
+1,time ratio,Intel pool,phase,fs,mi,1.0390,1.0304,1.0476
+1,time ratio,Intel pool,phase,fsq,mi,0.9935,0.9858,1.0013
+1,time ratio,Intel pool,phase,fsx,mi,0.9898,0.9817,0.9980
+1,time ratio,Intel pool,phase,fsqn,mi,0.9922,0.9837,1.0009
+1,time ratio,Intel pool,regrow,ctl,f,1.0014,0.9990,1.0039
+1,time ratio,Intel pool,regrow,pn,p,0.9716,0.9680,0.9751
+1,time ratio,Intel pool,regrow,fs,f,1.0034,0.9951,1.0118
+1,time ratio,Intel pool,regrow,fsq,fs,1.0152,1.0072,1.0232
+1,time ratio,Intel pool,regrow,fsx,fs,1.0210,1.0121,1.0301
+1,time ratio,Intel pool,regrow,fsqn,fsq,0.9754,0.9650,0.9859
+1,time ratio,Intel pool,regrow,p,mi,1.0390,1.0326,1.0454
+1,time ratio,Intel pool,regrow,pn,mi,1.0094,1.0025,1.0164
+1,time ratio,Intel pool,regrow,f,mi,0.8716,0.8655,0.8776
+1,time ratio,Intel pool,regrow,ctl,mi,0.8728,0.8669,0.8788
+1,time ratio,Intel pool,regrow,fs,mi,0.8745,0.8675,0.8817
+1,time ratio,Intel pool,regrow,fsq,mi,0.8878,0.8798,0.8959
+1,time ratio,Intel pool,regrow,fsx,mi,0.8929,0.8856,0.9003
+1,time ratio,Intel pool,regrow,fsqn,mi,0.8659,0.8576,0.8743
+1,time ratio,Intel pool,grow64,ctl,f,1.0014,0.9985,1.0044
+1,time ratio,Intel pool,grow64,pn,p,0.9493,0.9446,0.9539
+1,time ratio,Intel pool,grow64,fs,f,0.9904,0.9871,0.9938
+1,time ratio,Intel pool,grow64,fsq,fs,0.9853,0.9790,0.9917
+1,time ratio,Intel pool,grow64,fsx,fs,1.0454,1.0400,1.0508
+1,time ratio,Intel pool,grow64,fsqn,fsq,0.9610,0.9543,0.9678
+1,time ratio,Intel pool,grow64,p,mi,1.0813,1.0767,1.0858
+1,time ratio,Intel pool,grow64,pn,mi,1.0264,1.0213,1.0316
+1,time ratio,Intel pool,grow64,f,mi,1.0236,1.0197,1.0274
+1,time ratio,Intel pool,grow64,ctl,mi,1.0250,1.0202,1.0299
+1,time ratio,Intel pool,grow64,fs,mi,1.0137,1.0092,1.0183
+1,time ratio,Intel pool,grow64,fsq,mi,0.9989,0.9915,1.0062
+1,time ratio,Intel pool,grow64,fsx,mi,1.0598,1.0535,1.0661
+1,time ratio,Intel pool,grow64,fsqn,mi,0.9599,0.9551,0.9647
+1,time ratio,Intel pool,grow1k,ctl,f,0.9986,0.9941,1.0030
+1,time ratio,Intel pool,grow1k,pn,p,0.9976,0.9929,1.0023
+1,time ratio,Intel pool,grow1k,fs,f,0.9987,0.9952,1.0022
+1,time ratio,Intel pool,grow1k,fsq,fs,1.0268,1.0215,1.0321
+1,time ratio,Intel pool,grow1k,fsx,fs,1.0431,1.0370,1.0492
+1,time ratio,Intel pool,grow1k,fsqn,fsq,0.9974,0.9911,1.0038
+1,time ratio,Intel pool,grow1k,p,mi,0.9228,0.9167,0.9290
+1,time ratio,Intel pool,grow1k,pn,mi,0.9206,0.9138,0.9274
+1,time ratio,Intel pool,grow1k,f,mi,0.8871,0.8804,0.8939
+1,time ratio,Intel pool,grow1k,ctl,mi,0.8859,0.8776,0.8942
+1,time ratio,Intel pool,grow1k,fs,mi,0.8860,0.8801,0.8919
+1,time ratio,Intel pool,grow1k,fsq,mi,0.9097,0.9027,0.9168
+1,time ratio,Intel pool,grow1k,fsx,mi,0.9241,0.9169,0.9314
+1,time ratio,Intel pool,grow1k,fsqn,mi,0.9074,0.9016,0.9131
+1,time ratio,Intel pool,large,ctl,f,0.9960,0.9891,1.0029
+1,time ratio,Intel pool,large,pn,p,1.0095,0.9971,1.0220
+1,time ratio,Intel pool,large,fs,f,0.9983,0.9897,1.0070
+1,time ratio,Intel pool,large,fsq,fs,0.9950,0.9852,1.0048
+1,time ratio,Intel pool,large,fsx,fs,0.9971,0.9858,1.0086
+1,time ratio,Intel pool,large,fsqn,fsq,1.0030,0.9917,1.0144
+1,time ratio,Intel pool,large,p,mi,0.5573,0.5510,0.5636
+1,time ratio,Intel pool,large,pn,mi,0.5626,0.5537,0.5716
+1,time ratio,Intel pool,large,f,mi,0.5579,0.5510,0.5648
+1,time ratio,Intel pool,large,ctl,mi,0.5556,0.5482,0.5632
+1,time ratio,Intel pool,large,fs,mi,0.5569,0.5489,0.5651
+1,time ratio,Intel pool,large,fsq,mi,0.5541,0.5481,0.5602
+1,time ratio,Intel pool,large,fsx,mi,0.5554,0.5482,0.5626
+1,time ratio,Intel pool,large,fsqn,mi,0.5558,0.5495,0.5622
+1,time ratio,7763,wild,ctl,f,0.9993,0.9914,1.0074
+1,time ratio,7763,wild,pn,p,0.9971,0.9920,1.0022
+1,time ratio,7763,wild,fs,f,0.9926,0.9861,0.9993
+1,time ratio,7763,wild,fsq,fs,1.0116,1.0071,1.0161
+1,time ratio,7763,wild,fsx,fs,1.0400,1.0359,1.0441
+1,time ratio,7763,wild,fsqn,fsq,0.9981,0.9929,1.0034
+1,time ratio,7763,wild,p,mi,1.2346,1.2281,1.2411
+1,time ratio,7763,wild,pn,mi,1.2310,1.2254,1.2366
+1,time ratio,7763,wild,f,mi,1.0748,1.0669,1.0828
+1,time ratio,7763,wild,ctl,mi,1.0741,1.0667,1.0816
+1,time ratio,7763,wild,fs,mi,1.0669,1.0605,1.0734
+1,time ratio,7763,wild,fsq,mi,1.0793,1.0742,1.0845
+1,time ratio,7763,wild,fsx,mi,1.1096,1.1034,1.1159
+1,time ratio,7763,wild,fsqn,mi,1.0773,1.0702,1.0844
+1,time ratio,7763,growmix,ctl,f,1.0008,0.9971,1.0045
+1,time ratio,7763,growmix,pn,p,0.9723,0.9684,0.9761
+1,time ratio,7763,growmix,fs,f,0.9985,0.9939,1.0032
+1,time ratio,7763,growmix,fsq,fs,1.0083,1.0049,1.0117
+1,time ratio,7763,growmix,fsx,fs,1.0156,1.0105,1.0207
+1,time ratio,7763,growmix,fsqn,fsq,0.9714,0.9677,0.9750
+1,time ratio,7763,growmix,p,mi,1.1093,1.1051,1.1136
+1,time ratio,7763,growmix,pn,mi,1.0786,1.0749,1.0823
+1,time ratio,7763,growmix,f,mi,1.0028,0.9985,1.0071
+1,time ratio,7763,growmix,ctl,mi,1.0036,0.9993,1.0079
+1,time ratio,7763,growmix,fs,mi,1.0013,0.9961,1.0066
+1,time ratio,7763,growmix,fsq,mi,1.0096,1.0048,1.0144
+1,time ratio,7763,growmix,fsx,mi,1.0169,1.0123,1.0216
+1,time ratio,7763,growmix,fsqn,mi,0.9807,0.9767,0.9847
+1,time ratio,7763,phase,ctl,f,0.9988,0.9849,1.0129
+1,time ratio,7763,phase,pn,p,0.9968,0.9894,1.0042
+1,time ratio,7763,phase,fs,f,0.9891,0.9802,0.9980
+1,time ratio,7763,phase,fsq,fs,1.0121,1.0068,1.0175
+1,time ratio,7763,phase,fsx,fs,1.0275,1.0222,1.0328
+1,time ratio,7763,phase,fsqn,fsq,0.9971,0.9915,1.0027
+1,time ratio,7763,phase,p,mi,1.1280,1.1190,1.1370
+1,time ratio,7763,phase,pn,mi,1.1243,1.1179,1.1308
+1,time ratio,7763,phase,f,mi,1.0637,1.0547,1.0727
+1,time ratio,7763,phase,ctl,mi,1.0624,1.0499,1.0750
+1,time ratio,7763,phase,fs,mi,1.0521,1.0460,1.0581
+1,time ratio,7763,phase,fsq,mi,1.0648,1.0579,1.0717
+1,time ratio,7763,phase,fsx,mi,1.0810,1.0745,1.0876
+1,time ratio,7763,phase,fsqn,mi,1.0617,1.0538,1.0696
+1,time ratio,7763,regrow,ctl,f,0.9992,0.9947,1.0037
+1,time ratio,7763,regrow,pn,p,0.9757,0.9701,0.9814
+1,time ratio,7763,regrow,fs,f,1.0017,0.9971,1.0062
+1,time ratio,7763,regrow,fsq,fs,1.0031,0.9993,1.0070
+1,time ratio,7763,regrow,fsx,fs,1.0124,1.0068,1.0181
+1,time ratio,7763,regrow,fsqn,fsq,0.9796,0.9760,0.9831
+1,time ratio,7763,regrow,p,mi,1.0564,1.0495,1.0633
+1,time ratio,7763,regrow,pn,mi,1.0307,1.0234,1.0381
+1,time ratio,7763,regrow,f,mi,0.9164,0.9114,0.9214
+1,time ratio,7763,regrow,ctl,mi,0.9157,0.9110,0.9203
+1,time ratio,7763,regrow,fs,mi,0.9179,0.9135,0.9224
+1,time ratio,7763,regrow,fsq,mi,0.9208,0.9169,0.9247
+1,time ratio,7763,regrow,fsx,mi,0.9293,0.9231,0.9356
+1,time ratio,7763,regrow,fsqn,mi,0.9020,0.8981,0.9059
+1,time ratio,7763,grow64,ctl,f,0.9992,0.9943,1.0041
+1,time ratio,7763,grow64,pn,p,1.0075,1.0026,1.0124
+1,time ratio,7763,grow64,fs,f,0.9790,0.9713,0.9867
+1,time ratio,7763,grow64,fsq,fs,0.9898,0.9832,0.9966
+1,time ratio,7763,grow64,fsx,fs,0.9991,0.9940,1.0042
+1,time ratio,7763,grow64,fsqn,fsq,1.0100,1.0046,1.0154
+1,time ratio,7763,grow64,p,mi,1.0920,1.0855,1.0986
+1,time ratio,7763,grow64,pn,mi,1.1002,1.0931,1.1073
+1,time ratio,7763,grow64,f,mi,1.0937,1.0852,1.1022
+1,time ratio,7763,grow64,ctl,mi,1.0928,1.0858,1.0998
+1,time ratio,7763,grow64,fs,mi,1.0707,1.0624,1.0791
+1,time ratio,7763,grow64,fsq,mi,1.0598,1.0519,1.0677
+1,time ratio,7763,grow64,fsx,mi,1.0697,1.0620,1.0774
+1,time ratio,7763,grow64,fsqn,mi,1.0704,1.0629,1.0780
+1,time ratio,7763,grow1k,ctl,f,1.0000,0.9960,1.0041
+1,time ratio,7763,grow1k,pn,p,0.9953,0.9909,0.9998
+1,time ratio,7763,grow1k,fs,f,0.9937,0.9895,0.9979
+1,time ratio,7763,grow1k,fsq,fs,0.9992,0.9938,1.0047
+1,time ratio,7763,grow1k,fsx,fs,0.9997,0.9947,1.0047
+1,time ratio,7763,grow1k,fsqn,fsq,1.0014,0.9960,1.0067
+1,time ratio,7763,grow1k,p,mi,0.9440,0.9383,0.9497
+1,time ratio,7763,grow1k,pn,mi,0.9395,0.9337,0.9454
+1,time ratio,7763,grow1k,f,mi,0.9492,0.9429,0.9555
+1,time ratio,7763,grow1k,ctl,mi,0.9492,0.9422,0.9563
+1,time ratio,7763,grow1k,fs,mi,0.9432,0.9361,0.9504
+1,time ratio,7763,grow1k,fsq,mi,0.9425,0.9358,0.9492
+1,time ratio,7763,grow1k,fsx,mi,0.9429,0.9369,0.9490
+1,time ratio,7763,grow1k,fsqn,mi,0.9438,0.9375,0.9500
+1,time ratio,7763,large,ctl,f,0.9995,0.9942,1.0048
+1,time ratio,7763,large,pn,p,0.9992,0.9933,1.0053
+1,time ratio,7763,large,fs,f,0.9959,0.9911,1.0008
+1,time ratio,7763,large,fsq,fs,1.0029,0.9994,1.0065
+1,time ratio,7763,large,fsx,fs,1.0074,1.0029,1.0119
+1,time ratio,7763,large,fsqn,fsq,1.0037,0.9995,1.0079
+1,time ratio,7763,large,p,mi,0.6688,0.6653,0.6724
+1,time ratio,7763,large,pn,mi,0.6683,0.6647,0.6719
+1,time ratio,7763,large,f,mi,0.6671,0.6631,0.6712
+1,time ratio,7763,large,ctl,mi,0.6668,0.6636,0.6700
+1,time ratio,7763,large,fs,mi,0.6644,0.6612,0.6675
+1,time ratio,7763,large,fsq,mi,0.6663,0.6629,0.6698
+1,time ratio,7763,large,fsx,mi,0.6693,0.6656,0.6730
+1,time ratio,7763,large,fsqn,mi,0.6688,0.6652,0.6723
+1,time ratio,9V74,wild,ctl,f,0.9974,0.9880,1.0068
+1,time ratio,9V74,wild,pn,p,0.9940,0.9883,0.9998
+1,time ratio,9V74,wild,fs,f,0.9991,0.9880,1.0103
+1,time ratio,9V74,wild,fsq,fs,1.0003,0.9921,1.0086
+1,time ratio,9V74,wild,fsx,fs,1.0243,1.0152,1.0335
+1,time ratio,9V74,wild,fsqn,fsq,0.9947,0.9885,1.0008
+1,time ratio,9V74,wild,p,mi,1.3138,1.3011,1.3266
+1,time ratio,9V74,wild,pn,mi,1.3059,1.2942,1.3177
+1,time ratio,9V74,wild,f,mi,1.1249,1.1137,1.1362
+1,time ratio,9V74,wild,ctl,mi,1.1219,1.1110,1.1330
+1,time ratio,9V74,wild,fs,mi,1.1238,1.1126,1.1352
+1,time ratio,9V74,wild,fsq,mi,1.1242,1.1130,1.1354
+1,time ratio,9V74,wild,fsx,mi,1.1512,1.1412,1.1612
+1,time ratio,9V74,wild,fsqn,mi,1.1182,1.1086,1.1279
+1,time ratio,9V74,growmix,ctl,f,0.9997,0.9962,1.0033
+1,time ratio,9V74,growmix,pn,p,0.9553,0.9515,0.9591
+1,time ratio,9V74,growmix,fs,f,1.0053,1.0010,1.0096
+1,time ratio,9V74,growmix,fsq,fs,0.9955,0.9899,1.0011
+1,time ratio,9V74,growmix,fsx,fs,0.9986,0.9944,1.0028
+1,time ratio,9V74,growmix,fsqn,fsq,0.9593,0.9548,0.9637
+1,time ratio,9V74,growmix,p,mi,1.1212,1.1157,1.1268
+1,time ratio,9V74,growmix,pn,mi,1.0711,1.0665,1.0758
+1,time ratio,9V74,growmix,f,mi,0.9875,0.9831,0.9919
+1,time ratio,9V74,growmix,ctl,mi,0.9872,0.9815,0.9930
+1,time ratio,9V74,growmix,fs,mi,0.9927,0.9872,0.9982
+1,time ratio,9V74,growmix,fsq,mi,0.9882,0.9830,0.9934
+1,time ratio,9V74,growmix,fsx,mi,0.9913,0.9865,0.9961
+1,time ratio,9V74,growmix,fsqn,mi,0.9479,0.9435,0.9524
+1,time ratio,9V74,phase,ctl,f,0.9944,0.9855,1.0033
+1,time ratio,9V74,phase,pn,p,1.0039,0.9977,1.0102
+1,time ratio,9V74,phase,fs,f,0.9975,0.9905,1.0046
+1,time ratio,9V74,phase,fsq,fs,0.9988,0.9938,1.0039
+1,time ratio,9V74,phase,fsx,fs,1.0192,1.0128,1.0258
+1,time ratio,9V74,phase,fsqn,fsq,1.0011,0.9951,1.0072
+1,time ratio,9V74,phase,p,mi,1.1386,1.1290,1.1482
+1,time ratio,9V74,phase,pn,mi,1.1430,1.1339,1.1522
+1,time ratio,9V74,phase,f,mi,1.0757,1.0675,1.0839
+1,time ratio,9V74,phase,ctl,mi,1.0696,1.0577,1.0816
+1,time ratio,9V74,phase,fs,mi,1.0730,1.0610,1.0851
+1,time ratio,9V74,phase,fsq,mi,1.0717,1.0610,1.0825
+1,time ratio,9V74,phase,fsx,mi,1.0936,1.0834,1.1040
+1,time ratio,9V74,phase,fsqn,mi,1.0729,1.0614,1.0846
+1,time ratio,9V74,regrow,ctl,f,0.9962,0.9916,1.0010
+1,time ratio,9V74,regrow,pn,p,0.9683,0.9619,0.9749
+1,time ratio,9V74,regrow,fs,f,1.0003,0.9952,1.0054
+1,time ratio,9V74,regrow,fsq,fs,1.0169,1.0109,1.0230
+1,time ratio,9V74,regrow,fsx,fs,1.0221,1.0171,1.0272
+1,time ratio,9V74,regrow,fsqn,fsq,0.9683,0.9606,0.9761
+1,time ratio,9V74,regrow,p,mi,1.1458,1.1359,1.1559
+1,time ratio,9V74,regrow,pn,mi,1.1096,1.1014,1.1177
+1,time ratio,9V74,regrow,f,mi,0.9142,0.9083,0.9202
+1,time ratio,9V74,regrow,ctl,mi,0.9108,0.9050,0.9166
+1,time ratio,9V74,regrow,fs,mi,0.9144,0.9087,0.9202
+1,time ratio,9V74,regrow,fsq,mi,0.9299,0.9237,0.9362
+1,time ratio,9V74,regrow,fsx,mi,0.9347,0.9290,0.9404
+1,time ratio,9V74,regrow,fsqn,mi,0.9005,0.8933,0.9077
+1,time ratio,9V74,grow64,ctl,f,1.0002,0.9927,1.0078
+1,time ratio,9V74,grow64,pn,p,0.9899,0.9823,0.9976
+1,time ratio,9V74,grow64,fs,f,0.9873,0.9725,1.0022
+1,time ratio,9V74,grow64,fsq,fs,0.9757,0.9624,0.9892
+1,time ratio,9V74,grow64,fsx,fs,0.9670,0.9533,0.9808
+1,time ratio,9V74,grow64,fsqn,fsq,0.9846,0.9787,0.9906
+1,time ratio,9V74,grow64,p,mi,1.0768,1.0672,1.0864
+1,time ratio,9V74,grow64,pn,mi,1.0659,1.0555,1.0764
+1,time ratio,9V74,grow64,f,mi,1.0921,1.0809,1.1034
+1,time ratio,9V74,grow64,ctl,mi,1.0923,1.0831,1.1016
+1,time ratio,9V74,grow64,fs,mi,1.0782,1.0611,1.0955
+1,time ratio,9V74,grow64,fsq,mi,1.0520,1.0402,1.0639
+1,time ratio,9V74,grow64,fsx,mi,1.0426,1.0311,1.0542
+1,time ratio,9V74,grow64,fsqn,mi,1.0358,1.0219,1.0498
+1,time ratio,9V74,grow1k,ctl,f,1.0022,0.9967,1.0078
+1,time ratio,9V74,grow1k,pn,p,1.0000,0.9952,1.0048
+1,time ratio,9V74,grow1k,fs,f,0.9934,0.9871,0.9997
+1,time ratio,9V74,grow1k,fsq,fs,0.9943,0.9878,1.0009
+1,time ratio,9V74,grow1k,fsx,fs,0.9906,0.9850,0.9962
+1,time ratio,9V74,grow1k,fsqn,fsq,1.0041,0.9987,1.0096
+1,time ratio,9V74,grow1k,p,mi,0.9453,0.9367,0.9539
+1,time ratio,9V74,grow1k,pn,mi,0.9453,0.9387,0.9520
+1,time ratio,9V74,grow1k,f,mi,0.9462,0.9370,0.9555
+1,time ratio,9V74,grow1k,ctl,mi,0.9483,0.9392,0.9575
+1,time ratio,9V74,grow1k,fs,mi,0.9399,0.9306,0.9494
+1,time ratio,9V74,grow1k,fsq,mi,0.9346,0.9257,0.9436
+1,time ratio,9V74,grow1k,fsx,mi,0.9311,0.9215,0.9408
+1,time ratio,9V74,grow1k,fsqn,mi,0.9385,0.9286,0.9484
+1,time ratio,9V74,large,ctl,f,1.0001,0.9955,1.0048
+1,time ratio,9V74,large,pn,p,0.9969,0.9896,1.0043
+1,time ratio,9V74,large,fs,f,1.0026,0.9975,1.0077
+1,time ratio,9V74,large,fsq,fs,0.9970,0.9927,1.0013
+1,time ratio,9V74,large,fsx,fs,0.9973,0.9935,1.0011
+1,time ratio,9V74,large,fsqn,fsq,1.0000,0.9947,1.0052
+1,time ratio,9V74,large,p,mi,0.7207,0.7160,0.7255
+1,time ratio,9V74,large,pn,mi,0.7185,0.7126,0.7245
+1,time ratio,9V74,large,f,mi,0.7185,0.7141,0.7230
+1,time ratio,9V74,large,ctl,mi,0.7186,0.7145,0.7227
+1,time ratio,9V74,large,fs,mi,0.7204,0.7161,0.7247
+1,time ratio,9V74,large,fsq,mi,0.7182,0.7131,0.7234
+1,time ratio,9V74,large,fsx,mi,0.7184,0.7145,0.7224
+1,time ratio,9V74,large,fsqn,mi,0.7182,0.7131,0.7233
+1,time ratio,9V45,wild,ctl,f,0.9952,0.9862,1.0042
+1,time ratio,9V45,wild,pn,p,0.9944,0.9841,1.0049
+1,time ratio,9V45,wild,fs,f,0.9959,0.9864,1.0055
+1,time ratio,9V45,wild,fsq,fs,0.9705,0.9640,0.9770
+1,time ratio,9V45,wild,fsx,fs,0.9712,0.9630,0.9794
+1,time ratio,9V45,wild,fsqn,fsq,0.9970,0.9894,1.0047
+1,time ratio,9V45,wild,p,mi,1.2574,1.2450,1.2700
+1,time ratio,9V45,wild,pn,mi,1.2504,1.2381,1.2629
+1,time ratio,9V45,wild,f,mi,1.0799,1.0678,1.0920
+1,time ratio,9V45,wild,ctl,mi,1.0747,1.0644,1.0850
+1,time ratio,9V45,wild,fs,mi,1.0755,1.0636,1.0875
+1,time ratio,9V45,wild,fsq,mi,1.0437,1.0322,1.0554
+1,time ratio,9V45,wild,fsx,mi,1.0444,1.0331,1.0559
+1,time ratio,9V45,wild,fsqn,mi,1.0406,1.0314,1.0500
+1,time ratio,9V45,growmix,ctl,f,1.0000,0.9968,1.0031
+1,time ratio,9V45,growmix,pn,p,0.9674,0.9634,0.9715
+1,time ratio,9V45,growmix,fs,f,0.9992,0.9952,1.0033
+1,time ratio,9V45,growmix,fsq,fs,0.9971,0.9943,1.0000
+1,time ratio,9V45,growmix,fsx,fs,0.9996,0.9962,1.0030
+1,time ratio,9V45,growmix,fsqn,fsq,0.9724,0.9685,0.9763
+1,time ratio,9V45,growmix,p,mi,1.2060,1.2018,1.2102
+1,time ratio,9V45,growmix,pn,mi,1.1667,1.1613,1.1722
+1,time ratio,9V45,growmix,f,mi,1.0516,1.0475,1.0557
+1,time ratio,9V45,growmix,ctl,mi,1.0516,1.0472,1.0559
+1,time ratio,9V45,growmix,fs,mi,1.0508,1.0466,1.0550
+1,time ratio,9V45,growmix,fsq,mi,1.0478,1.0432,1.0523
+1,time ratio,9V45,growmix,fsx,mi,1.0504,1.0465,1.0543
+1,time ratio,9V45,growmix,fsqn,mi,1.0189,1.0142,1.0235
+1,time ratio,9V45,phase,ctl,f,0.9971,0.9850,1.0094
+1,time ratio,9V45,phase,pn,p,1.0098,1.0002,1.0195
+1,time ratio,9V45,phase,fs,f,0.9960,0.9834,1.0087
+1,time ratio,9V45,phase,fsq,fs,0.9736,0.9614,0.9858
+1,time ratio,9V45,phase,fsx,fs,0.9651,0.9557,0.9746
+1,time ratio,9V45,phase,fsqn,fsq,0.9855,0.9702,1.0009
+1,time ratio,9V45,phase,p,mi,1.0853,1.0774,1.0934
+1,time ratio,9V45,phase,pn,mi,1.0959,1.0860,1.1059
+1,time ratio,9V45,phase,f,mi,1.0536,1.0396,1.0679
+1,time ratio,9V45,phase,ctl,mi,1.0506,1.0398,1.0615
+1,time ratio,9V45,phase,fs,mi,1.0494,1.0380,1.0609
+1,time ratio,9V45,phase,fsq,mi,1.0216,1.0066,1.0369
+1,time ratio,9V45,phase,fsx,mi,1.0128,1.0051,1.0205
+1,time ratio,9V45,phase,fsqn,mi,1.0068,0.9997,1.0140
+1,time ratio,9V45,regrow,ctl,f,1.0000,0.9964,1.0035
+1,time ratio,9V45,regrow,pn,p,0.9752,0.9708,0.9797
+1,time ratio,9V45,regrow,fs,f,1.0026,0.9987,1.0066
+1,time ratio,9V45,regrow,fsq,fs,1.0109,1.0066,1.0153
+1,time ratio,9V45,regrow,fsx,fs,1.0116,1.0070,1.0161
+1,time ratio,9V45,regrow,fsqn,fsq,0.9715,0.9660,0.9770
+1,time ratio,9V45,regrow,p,mi,1.1917,1.1813,1.2022
+1,time ratio,9V45,regrow,pn,mi,1.1622,1.1514,1.1731
+1,time ratio,9V45,regrow,f,mi,0.9473,0.9427,0.9520
+1,time ratio,9V45,regrow,ctl,mi,0.9473,0.9418,0.9528
+1,time ratio,9V45,regrow,fs,mi,0.9498,0.9446,0.9551
+1,time ratio,9V45,regrow,fsq,mi,0.9602,0.9546,0.9658
+1,time ratio,9V45,regrow,fsx,mi,0.9608,0.9554,0.9663
+1,time ratio,9V45,regrow,fsqn,mi,0.9329,0.9271,0.9387
+1,time ratio,9V45,grow64,ctl,f,1.0005,0.9954,1.0057
+1,time ratio,9V45,grow64,pn,p,1.0122,1.0036,1.0208
+1,time ratio,9V45,grow64,fs,f,0.9843,0.9779,0.9907
+1,time ratio,9V45,grow64,fsq,fs,0.9788,0.9706,0.9870
+1,time ratio,9V45,grow64,fsx,fs,1.0029,0.9946,1.0113
+1,time ratio,9V45,grow64,fsqn,fsq,0.9961,0.9877,1.0045
+1,time ratio,9V45,grow64,p,mi,1.1230,1.1127,1.1333
+1,time ratio,9V45,grow64,pn,mi,1.1366,1.1286,1.1447
+1,time ratio,9V45,grow64,f,mi,1.1511,1.1430,1.1593
+1,time ratio,9V45,grow64,ctl,mi,1.1517,1.1415,1.1621
+1,time ratio,9V45,grow64,fs,mi,1.1330,1.1242,1.1419
+1,time ratio,9V45,grow64,fsq,mi,1.1090,1.0995,1.1185
+1,time ratio,9V45,grow64,fsx,mi,1.1363,1.1279,1.1448
+1,time ratio,9V45,grow64,fsqn,mi,1.1046,1.0954,1.1139
+1,time ratio,9V45,grow1k,ctl,f,0.9984,0.9921,1.0047
+1,time ratio,9V45,grow1k,pn,p,0.9975,0.9759,1.0196
+1,time ratio,9V45,grow1k,fs,f,0.9957,0.9892,1.0022
+1,time ratio,9V45,grow1k,fsq,fs,1.0001,0.9955,1.0047
+1,time ratio,9V45,grow1k,fsx,fs,0.9990,0.9947,1.0034
+1,time ratio,9V45,grow1k,fsqn,fsq,0.9984,0.9926,1.0041
+1,time ratio,9V45,grow1k,p,mi,0.9965,0.9848,1.0084
+1,time ratio,9V45,grow1k,pn,mi,0.9941,0.9785,1.0098
+1,time ratio,9V45,grow1k,f,mi,0.9857,0.9746,0.9970
+1,time ratio,9V45,grow1k,ctl,mi,0.9841,0.9745,0.9939
+1,time ratio,9V45,grow1k,fs,mi,0.9815,0.9723,0.9908
+1,time ratio,9V45,grow1k,fsq,mi,0.9816,0.9715,0.9918
+1,time ratio,9V45,grow1k,fsx,mi,0.9806,0.9713,0.9899
+1,time ratio,9V45,grow1k,fsqn,mi,0.9800,0.9708,0.9892
+1,time ratio,9V45,large,ctl,f,1.0013,0.9956,1.0070
+1,time ratio,9V45,large,pn,p,0.9991,0.9952,1.0031
+1,time ratio,9V45,large,fs,f,1.0023,0.9962,1.0084
+1,time ratio,9V45,large,fsq,fs,1.0014,0.9961,1.0067
+1,time ratio,9V45,large,fsx,fs,1.0013,0.9960,1.0066
+1,time ratio,9V45,large,fsqn,fsq,1.0006,0.9955,1.0057
+1,time ratio,9V45,large,p,mi,0.6580,0.6532,0.6628
+1,time ratio,9V45,large,pn,mi,0.6574,0.6524,0.6625
+1,time ratio,9V45,large,f,mi,0.6558,0.6500,0.6617
+1,time ratio,9V45,large,ctl,mi,0.6567,0.6509,0.6625
+1,time ratio,9V45,large,fs,mi,0.6574,0.6515,0.6632
+1,time ratio,9V45,large,fsq,mi,0.6583,0.6539,0.6626
+1,time ratio,9V45,large,fsx,mi,0.6582,0.6526,0.6638
+1,time ratio,9V45,large,fsqn,mi,0.6587,0.6534,0.6639
+2,"time ratio, min of rounds",AMD pool,wild,ctl,fs,0.9999,0.9985,1.0012
+2,"time ratio, min of rounds",AMD pool,wild,q,fs,1.0005,0.9978,1.0032
+2,"time ratio, min of rounds",AMD pool,wild,qr,q,0.9966,0.9943,0.9989
+2,"time ratio, min of rounds",AMD pool,wild,qm,q,0.9812,0.9792,0.9832
+2,"time ratio, min of rounds",AMD pool,wild,qz,q,0.9984,0.9966,1.0002
+2,"time ratio, min of rounds",AMD pool,wild,q2,q,0.9961,0.9939,0.9983
+2,"time ratio, min of rounds",AMD pool,wild,q2,fs,0.9966,0.9942,0.9990
+2,"time ratio, min of rounds",AMD pool,wild,qc,q,1.0239,1.0220,1.0259
+2,"time ratio, min of rounds",AMD pool,wild,all,q,0.9750,0.9731,0.9769
+2,"time ratio, min of rounds",AMD pool,wild,fs,p,0.8618,0.8600,0.8636
+2,"time ratio, min of rounds",AMD pool,wild,q,p,0.8622,0.8597,0.8648
+2,"time ratio, mean of rounds",AMD pool,wild,p,mi,1.2569,1.2524,1.2614
+2,"time ratio, mean of rounds",AMD pool,wild,fs,mi,1.0845,1.0804,1.0885
+2,"time ratio, mean of rounds",AMD pool,wild,ctl,mi,1.0846,1.0804,1.0887
+2,"time ratio, mean of rounds",AMD pool,wild,q,mi,1.0871,1.0827,1.0915
+2,"time ratio, mean of rounds",AMD pool,wild,qr,mi,1.0831,1.0784,1.0877
+2,"time ratio, mean of rounds",AMD pool,wild,qm,mi,1.0650,1.0606,1.0695
+2,"time ratio, mean of rounds",AMD pool,wild,qz,mi,1.0828,1.0785,1.0871
+2,"time ratio, mean of rounds",AMD pool,wild,q2,mi,1.0799,1.0757,1.0842
+2,"time ratio, mean of rounds",AMD pool,wild,qc,mi,1.1125,1.1084,1.1166
+2,"time ratio, mean of rounds",AMD pool,wild,all,mi,1.0577,1.0533,1.0621
+2,"time ratio, min of rounds",AMD pool,growmix,ctl,fs,1.0007,0.9994,1.0019
+2,"time ratio, min of rounds",AMD pool,growmix,q,fs,1.0054,1.0040,1.0068
+2,"time ratio, min of rounds",AMD pool,growmix,qr,q,0.9613,0.9600,0.9626
+2,"time ratio, min of rounds",AMD pool,growmix,qm,q,1.0004,0.9990,1.0018
+2,"time ratio, min of rounds",AMD pool,growmix,qz,q,0.9991,0.9977,1.0005
+2,"time ratio, min of rounds",AMD pool,growmix,q2,q,0.9960,0.9945,0.9975
+2,"time ratio, min of rounds",AMD pool,growmix,q2,fs,1.0014,1.0000,1.0027
+2,"time ratio, min of rounds",AMD pool,growmix,qc,q,0.9967,0.9952,0.9983
+2,"time ratio, min of rounds",AMD pool,growmix,all,q,0.9618,0.9604,0.9632
+2,"time ratio, min of rounds",AMD pool,growmix,fs,p,0.8880,0.8862,0.8897
+2,"time ratio, min of rounds",AMD pool,growmix,q,p,0.8928,0.8907,0.8948
+2,"time ratio, mean of rounds",AMD pool,growmix,p,mi,1.1240,1.1194,1.1286
+2,"time ratio, mean of rounds",AMD pool,growmix,fs,mi,0.9996,0.9960,1.0032
+2,"time ratio, mean of rounds",AMD pool,growmix,ctl,mi,0.9991,0.9958,1.0024
+2,"time ratio, mean of rounds",AMD pool,growmix,q,mi,1.0043,1.0008,1.0078
+2,"time ratio, mean of rounds",AMD pool,growmix,qr,mi,0.9658,0.9622,0.9695
+2,"time ratio, mean of rounds",AMD pool,growmix,qm,mi,1.0044,1.0009,1.0079
+2,"time ratio, mean of rounds",AMD pool,growmix,qz,mi,1.0036,1.0002,1.0071
+2,"time ratio, mean of rounds",AMD pool,growmix,q2,mi,0.9988,0.9957,1.0020
+2,"time ratio, mean of rounds",AMD pool,growmix,qc,mi,0.9999,0.9966,1.0032
+2,"time ratio, mean of rounds",AMD pool,growmix,all,mi,0.9655,0.9621,0.9689
+2,"time ratio, min of rounds",AMD pool,phase,ctl,fs,0.9986,0.9972,0.9999
+2,"time ratio, min of rounds",AMD pool,phase,q,fs,0.9994,0.9967,1.0020
+2,"time ratio, min of rounds",AMD pool,phase,qr,q,0.9993,0.9973,1.0013
+2,"time ratio, min of rounds",AMD pool,phase,qm,q,0.9941,0.9920,0.9962
+2,"time ratio, min of rounds",AMD pool,phase,qz,q,0.9987,0.9969,1.0005
+2,"time ratio, min of rounds",AMD pool,phase,q2,q,0.9955,0.9933,0.9977
+2,"time ratio, min of rounds",AMD pool,phase,q2,fs,0.9949,0.9922,0.9975
+2,"time ratio, min of rounds",AMD pool,phase,qc,q,1.0021,1.0002,1.0040
+2,"time ratio, min of rounds",AMD pool,phase,all,q,0.9923,0.9904,0.9942
+2,"time ratio, min of rounds",AMD pool,phase,fs,p,0.9399,0.9380,0.9419
+2,"time ratio, min of rounds",AMD pool,phase,q,p,0.9393,0.9375,0.9411
+2,"time ratio, mean of rounds",AMD pool,phase,p,mi,1.1240,1.1199,1.1282
+2,"time ratio, mean of rounds",AMD pool,phase,fs,mi,1.0559,1.0524,1.0595
+2,"time ratio, mean of rounds",AMD pool,phase,ctl,mi,1.0579,1.0539,1.0619
+2,"time ratio, mean of rounds",AMD pool,phase,q,mi,1.0562,1.0519,1.0605
+2,"time ratio, mean of rounds",AMD pool,phase,qr,mi,1.0564,1.0519,1.0609
+2,"time ratio, mean of rounds",AMD pool,phase,qm,mi,1.0503,1.0459,1.0547
+2,"time ratio, mean of rounds",AMD pool,phase,qz,mi,1.0572,1.0530,1.0615
+2,"time ratio, mean of rounds",AMD pool,phase,q2,mi,1.0519,1.0478,1.0561
+2,"time ratio, mean of rounds",AMD pool,phase,qc,mi,1.0576,1.0536,1.0617
+2,"time ratio, mean of rounds",AMD pool,phase,all,mi,1.0492,1.0448,1.0537
+2,"time ratio, min of rounds",AMD pool,regrow,ctl,fs,0.9998,0.9985,1.0010
+2,"time ratio, min of rounds",AMD pool,regrow,q,fs,1.0067,1.0051,1.0082
+2,"time ratio, min of rounds",AMD pool,regrow,qr,q,0.9693,0.9678,0.9708
+2,"time ratio, min of rounds",AMD pool,regrow,qm,q,0.9756,0.9740,0.9772
+2,"time ratio, min of rounds",AMD pool,regrow,qz,q,0.9981,0.9966,0.9997
+2,"time ratio, min of rounds",AMD pool,regrow,q2,q,0.9928,0.9910,0.9945
+2,"time ratio, min of rounds",AMD pool,regrow,q2,fs,0.9994,0.9977,1.0011
+2,"time ratio, min of rounds",AMD pool,regrow,qc,q,1.0024,1.0006,1.0041
+2,"time ratio, min of rounds",AMD pool,regrow,all,q,0.9464,0.9448,0.9481
+2,"time ratio, min of rounds",AMD pool,regrow,fs,p,0.8443,0.8394,0.8492
+2,"time ratio, min of rounds",AMD pool,regrow,q,p,0.8500,0.8452,0.8547
+2,"time ratio, mean of rounds",AMD pool,regrow,p,mi,1.1004,1.0938,1.1071
+2,"time ratio, mean of rounds",AMD pool,regrow,fs,mi,0.9201,0.9178,0.9224
+2,"time ratio, mean of rounds",AMD pool,regrow,ctl,mi,0.9212,0.9189,0.9235
+2,"time ratio, mean of rounds",AMD pool,regrow,q,mi,0.9288,0.9262,0.9314
+2,"time ratio, mean of rounds",AMD pool,regrow,qr,mi,0.9006,0.8981,0.9032
+2,"time ratio, mean of rounds",AMD pool,regrow,qm,mi,0.9075,0.9047,0.9104
+2,"time ratio, mean of rounds",AMD pool,regrow,qz,mi,0.9280,0.9255,0.9305
+2,"time ratio, mean of rounds",AMD pool,regrow,q2,mi,0.9216,0.9189,0.9244
+2,"time ratio, mean of rounds",AMD pool,regrow,qc,mi,0.9326,0.9299,0.9352
+2,"time ratio, mean of rounds",AMD pool,regrow,all,mi,0.8803,0.8780,0.8826
+2,"time ratio, min of rounds",AMD pool,grow64,ctl,fs,1.0014,1.0000,1.0028
+2,"time ratio, min of rounds",AMD pool,grow64,q,fs,0.9855,0.9831,0.9880
+2,"time ratio, min of rounds",AMD pool,grow64,qr,q,0.9560,0.9539,0.9581
+2,"time ratio, min of rounds",AMD pool,grow64,qm,q,0.9746,0.9723,0.9769
+2,"time ratio, min of rounds",AMD pool,grow64,qz,q,0.9968,0.9943,0.9993
+2,"time ratio, min of rounds",AMD pool,grow64,q2,q,1.0024,1.0002,1.0046
+2,"time ratio, min of rounds",AMD pool,grow64,q2,fs,0.9879,0.9857,0.9901
+2,"time ratio, min of rounds",AMD pool,grow64,qc,q,0.9917,0.9891,0.9943
+2,"time ratio, min of rounds",AMD pool,grow64,all,q,0.9334,0.9307,0.9361
+2,"time ratio, min of rounds",AMD pool,grow64,fs,p,0.9912,0.9889,0.9935
+2,"time ratio, min of rounds",AMD pool,grow64,q,p,0.9769,0.9744,0.9793
+2,"time ratio, mean of rounds",AMD pool,grow64,p,mi,1.0916,1.0879,1.0952
+2,"time ratio, mean of rounds",AMD pool,grow64,fs,mi,1.0861,1.0815,1.0908
+2,"time ratio, mean of rounds",AMD pool,grow64,ctl,mi,1.0868,1.0821,1.0915
+2,"time ratio, mean of rounds",AMD pool,grow64,q,mi,1.0716,1.0670,1.0763
+2,"time ratio, mean of rounds",AMD pool,grow64,qr,mi,1.0289,1.0242,1.0336
+2,"time ratio, mean of rounds",AMD pool,grow64,qm,mi,1.0434,1.0392,1.0476
+2,"time ratio, mean of rounds",AMD pool,grow64,qz,mi,1.0691,1.0644,1.0738
+2,"time ratio, mean of rounds",AMD pool,grow64,q2,mi,1.0737,1.0690,1.0785
+2,"time ratio, mean of rounds",AMD pool,grow64,qc,mi,1.0641,1.0597,1.0686
+2,"time ratio, mean of rounds",AMD pool,grow64,all,mi,1.0037,0.9994,1.0080
+2,"time ratio, min of rounds",AMD pool,grow1k,ctl,fs,0.9992,0.9978,1.0005
+2,"time ratio, min of rounds",AMD pool,grow1k,q,fs,0.9973,0.9947,0.9999
+2,"time ratio, min of rounds",AMD pool,grow1k,qr,q,0.9995,0.9960,1.0029
+2,"time ratio, min of rounds",AMD pool,grow1k,qm,q,0.9266,0.9240,0.9293
+2,"time ratio, min of rounds",AMD pool,grow1k,qz,q,1.0024,0.9979,1.0070
+2,"time ratio, min of rounds",AMD pool,grow1k,q2,q,1.0006,0.9975,1.0037
+2,"time ratio, min of rounds",AMD pool,grow1k,q2,fs,0.9979,0.9955,1.0003
+2,"time ratio, min of rounds",AMD pool,grow1k,qc,q,0.9958,0.9930,0.9985
+2,"time ratio, min of rounds",AMD pool,grow1k,all,q,0.9260,0.9237,0.9284
+2,"time ratio, min of rounds",AMD pool,grow1k,fs,p,0.9985,0.9968,1.0001
+2,"time ratio, min of rounds",AMD pool,grow1k,q,p,0.9958,0.9929,0.9986
+2,"time ratio, mean of rounds",AMD pool,grow1k,p,mi,0.9501,0.9471,0.9532
+2,"time ratio, mean of rounds",AMD pool,grow1k,fs,mi,0.9499,0.9466,0.9531
+2,"time ratio, mean of rounds",AMD pool,grow1k,ctl,mi,0.9508,0.9473,0.9543
+2,"time ratio, mean of rounds",AMD pool,grow1k,q,mi,0.9482,0.9439,0.9526
+2,"time ratio, mean of rounds",AMD pool,grow1k,qr,mi,0.9477,0.9436,0.9519
+2,"time ratio, mean of rounds",AMD pool,grow1k,qm,mi,0.8805,0.8770,0.8840
+2,"time ratio, mean of rounds",AMD pool,grow1k,qz,mi,0.9501,0.9451,0.9551
+2,"time ratio, mean of rounds",AMD pool,grow1k,q2,mi,0.9483,0.9442,0.9524
+2,"time ratio, mean of rounds",AMD pool,grow1k,qc,mi,0.9447,0.9414,0.9479
+2,"time ratio, mean of rounds",AMD pool,grow1k,all,mi,0.8785,0.8752,0.8817
+2,"time ratio, min of rounds",AMD pool,large,ctl,fs,1.0002,0.9987,1.0016
+2,"time ratio, min of rounds",AMD pool,large,q,fs,0.9994,0.9979,1.0009
+2,"time ratio, min of rounds",AMD pool,large,qr,q,1.0003,0.9987,1.0018
+2,"time ratio, min of rounds",AMD pool,large,qm,q,0.8347,0.8334,0.8360
+2,"time ratio, min of rounds",AMD pool,large,qz,q,0.9998,0.9982,1.0014
+2,"time ratio, min of rounds",AMD pool,large,q2,q,0.9991,0.9976,1.0007
+2,"time ratio, min of rounds",AMD pool,large,q2,fs,0.9985,0.9968,1.0003
+2,"time ratio, min of rounds",AMD pool,large,qc,q,1.0147,1.0130,1.0164
+2,"time ratio, min of rounds",AMD pool,large,all,q,0.8364,0.8350,0.8377
+2,"time ratio, min of rounds",AMD pool,large,fs,p,0.9996,0.9981,1.0010
+2,"time ratio, min of rounds",AMD pool,large,q,p,0.9990,0.9974,1.0006
+2,"time ratio, mean of rounds",AMD pool,large,p,mi,0.6880,0.6847,0.6913
+2,"time ratio, mean of rounds",AMD pool,large,fs,mi,0.6874,0.6840,0.6907
+2,"time ratio, mean of rounds",AMD pool,large,ctl,mi,0.6866,0.6832,0.6899
+2,"time ratio, mean of rounds",AMD pool,large,q,mi,0.6863,0.6830,0.6896
+2,"time ratio, mean of rounds",AMD pool,large,qr,mi,0.6875,0.6842,0.6908
+2,"time ratio, mean of rounds",AMD pool,large,qm,mi,0.5734,0.5710,0.5758
+2,"time ratio, mean of rounds",AMD pool,large,qz,mi,0.6881,0.6846,0.6915
+2,"time ratio, mean of rounds",AMD pool,large,q2,mi,0.6862,0.6830,0.6894
+2,"time ratio, mean of rounds",AMD pool,large,qc,mi,0.6973,0.6940,0.7006
+2,"time ratio, mean of rounds",AMD pool,large,all,mi,0.5741,0.5715,0.5766
+2,"time ratio, min of rounds",Intel pool,wild,ctl,fs,1.0014,0.9955,1.0073
+2,"time ratio, min of rounds",Intel pool,wild,q,fs,0.9657,0.9578,0.9736
+2,"time ratio, min of rounds",Intel pool,wild,qr,q,0.9938,0.9875,1.0001
+2,"time ratio, min of rounds",Intel pool,wild,qm,q,0.9867,0.9804,0.9930
+2,"time ratio, min of rounds",Intel pool,wild,qz,q,0.9914,0.9840,0.9989
+2,"time ratio, min of rounds",Intel pool,wild,q2,q,0.9963,0.9873,1.0054
+2,"time ratio, min of rounds",Intel pool,wild,q2,fs,0.9621,0.9565,0.9677
+2,"time ratio, min of rounds",Intel pool,wild,qc,q,1.0935,1.0861,1.1010
+2,"time ratio, min of rounds",Intel pool,wild,all,q,0.9706,0.9639,0.9773
+2,"time ratio, min of rounds",Intel pool,wild,fs,p,0.8885,0.8827,0.8943
+2,"time ratio, min of rounds",Intel pool,wild,q,p,0.8579,0.8519,0.8641
+2,"time ratio, mean of rounds",Intel pool,wild,p,mi,1.0121,0.9892,1.0355
+2,"time ratio, mean of rounds",Intel pool,wild,fs,mi,0.8998,0.8787,0.9213
+2,"time ratio, mean of rounds",Intel pool,wild,ctl,mi,0.9005,0.8807,0.9207
+2,"time ratio, mean of rounds",Intel pool,wild,q,mi,0.8659,0.8490,0.8830
+2,"time ratio, mean of rounds",Intel pool,wild,qr,mi,0.8557,0.8407,0.8711
+2,"time ratio, mean of rounds",Intel pool,wild,qm,mi,0.8510,0.8354,0.8669
+2,"time ratio, mean of rounds",Intel pool,wild,qz,mi,0.8605,0.8451,0.8762
+2,"time ratio, mean of rounds",Intel pool,wild,q2,mi,0.8625,0.8453,0.8801
+2,"time ratio, mean of rounds",Intel pool,wild,qc,mi,0.9457,0.9306,0.9612
+2,"time ratio, mean of rounds",Intel pool,wild,all,mi,0.8420,0.8271,0.8571
+2,"time ratio, min of rounds",Intel pool,growmix,ctl,fs,1.0008,0.9973,1.0043
+2,"time ratio, min of rounds",Intel pool,growmix,q,fs,1.0045,0.9956,1.0134
+2,"time ratio, min of rounds",Intel pool,growmix,qr,q,0.9755,0.9671,0.9839
+2,"time ratio, min of rounds",Intel pool,growmix,qm,q,1.0124,1.0036,1.0212
+2,"time ratio, min of rounds",Intel pool,growmix,qz,q,1.0088,1.0015,1.0162
+2,"time ratio, min of rounds",Intel pool,growmix,q2,q,0.9917,0.9825,1.0010
+2,"time ratio, min of rounds",Intel pool,growmix,q2,fs,0.9961,0.9860,1.0064
+2,"time ratio, min of rounds",Intel pool,growmix,qc,q,1.0024,0.9959,1.0088
+2,"time ratio, min of rounds",Intel pool,growmix,all,q,0.9779,0.9708,0.9851
+2,"time ratio, min of rounds",Intel pool,growmix,fs,p,0.9583,0.9509,0.9658
+2,"time ratio, min of rounds",Intel pool,growmix,q,p,0.9626,0.9557,0.9696
+2,"time ratio, mean of rounds",Intel pool,growmix,p,mi,1.0305,1.0230,1.0380
+2,"time ratio, mean of rounds",Intel pool,growmix,fs,mi,0.9865,0.9753,0.9979
+2,"time ratio, mean of rounds",Intel pool,growmix,ctl,mi,0.9873,0.9777,0.9969
+2,"time ratio, mean of rounds",Intel pool,growmix,q,mi,0.9880,0.9815,0.9945
+2,"time ratio, mean of rounds",Intel pool,growmix,qr,mi,0.9679,0.9562,0.9797
+2,"time ratio, mean of rounds",Intel pool,growmix,qm,mi,1.0025,0.9883,1.0170
+2,"time ratio, mean of rounds",Intel pool,growmix,qz,mi,1.0006,0.9888,1.0125
+2,"time ratio, mean of rounds",Intel pool,growmix,q2,mi,0.9831,0.9706,0.9957
+2,"time ratio, mean of rounds",Intel pool,growmix,qc,mi,0.9926,0.9821,1.0031
+2,"time ratio, mean of rounds",Intel pool,growmix,all,mi,0.9679,0.9599,0.9760
+2,"time ratio, min of rounds",Intel pool,phase,ctl,fs,0.9972,0.9925,1.0018
+2,"time ratio, min of rounds",Intel pool,phase,q,fs,0.9609,0.9526,0.9693
+2,"time ratio, min of rounds",Intel pool,phase,qr,q,0.9955,0.9888,1.0022
+2,"time ratio, min of rounds",Intel pool,phase,qm,q,0.9953,0.9890,1.0016
+2,"time ratio, min of rounds",Intel pool,phase,qz,q,1.0018,0.9954,1.0082
+2,"time ratio, min of rounds",Intel pool,phase,q2,q,0.9974,0.9921,1.0028
+2,"time ratio, min of rounds",Intel pool,phase,q2,fs,0.9584,0.9529,0.9640
+2,"time ratio, min of rounds",Intel pool,phase,qc,q,1.0054,0.9980,1.0128
+2,"time ratio, min of rounds",Intel pool,phase,all,q,0.9915,0.9844,0.9988
+2,"time ratio, min of rounds",Intel pool,phase,fs,p,0.9852,0.9793,0.9912
+2,"time ratio, min of rounds",Intel pool,phase,q,p,0.9467,0.9394,0.9540
+2,"time ratio, mean of rounds",Intel pool,phase,p,mi,1.0416,1.0247,1.0588
+2,"time ratio, mean of rounds",Intel pool,phase,fs,mi,1.0221,1.0046,1.0399
+2,"time ratio, mean of rounds",Intel pool,phase,ctl,mi,1.0254,1.0080,1.0431
+2,"time ratio, mean of rounds",Intel pool,phase,q,mi,0.9863,0.9698,1.0030
+2,"time ratio, mean of rounds",Intel pool,phase,qr,mi,0.9817,0.9665,0.9973
+2,"time ratio, mean of rounds",Intel pool,phase,qm,mi,0.9808,0.9625,0.9994
+2,"time ratio, mean of rounds",Intel pool,phase,qz,mi,0.9891,0.9747,1.0036
+2,"time ratio, mean of rounds",Intel pool,phase,q2,mi,0.9879,0.9729,1.0030
+2,"time ratio, mean of rounds",Intel pool,phase,qc,mi,0.9939,0.9772,1.0108
+2,"time ratio, mean of rounds",Intel pool,phase,all,mi,0.9801,0.9675,0.9929
+2,"time ratio, min of rounds",Intel pool,regrow,ctl,fs,1.0021,0.9984,1.0059
+2,"time ratio, min of rounds",Intel pool,regrow,q,fs,1.0155,1.0031,1.0280
+2,"time ratio, min of rounds",Intel pool,regrow,qr,q,0.9755,0.9620,0.9891
+2,"time ratio, min of rounds",Intel pool,regrow,qm,q,0.9936,0.9827,1.0046
+2,"time ratio, min of rounds",Intel pool,regrow,qz,q,1.0078,0.9920,1.0238
+2,"time ratio, min of rounds",Intel pool,regrow,q2,q,0.9860,0.9755,0.9966
+2,"time ratio, min of rounds",Intel pool,regrow,q2,fs,1.0013,0.9939,1.0086
+2,"time ratio, min of rounds",Intel pool,regrow,qc,q,1.0020,0.9935,1.0105
+2,"time ratio, min of rounds",Intel pool,regrow,all,q,0.9508,0.9385,0.9632
+2,"time ratio, min of rounds",Intel pool,regrow,fs,p,0.8337,0.8251,0.8424
+2,"time ratio, min of rounds",Intel pool,regrow,q,p,0.8466,0.8378,0.8555
+2,"time ratio, mean of rounds",Intel pool,regrow,p,mi,1.0456,1.0332,1.0583
+2,"time ratio, mean of rounds",Intel pool,regrow,fs,mi,0.8729,0.8614,0.8845
+2,"time ratio, mean of rounds",Intel pool,regrow,ctl,mi,0.8718,0.8614,0.8824
+2,"time ratio, mean of rounds",Intel pool,regrow,q,mi,0.8860,0.8745,0.8977
+2,"time ratio, mean of rounds",Intel pool,regrow,qr,mi,0.8665,0.8551,0.8782
+2,"time ratio, mean of rounds",Intel pool,regrow,qm,mi,0.8816,0.8675,0.8959
+2,"time ratio, mean of rounds",Intel pool,regrow,qz,mi,0.8895,0.8773,0.9020
+2,"time ratio, mean of rounds",Intel pool,regrow,q2,mi,0.8727,0.8634,0.8821
+2,"time ratio, mean of rounds",Intel pool,regrow,qc,mi,0.8861,0.8770,0.8953
+2,"time ratio, mean of rounds",Intel pool,regrow,all,mi,0.8427,0.8347,0.8507
+2,"time ratio, min of rounds",Intel pool,grow64,ctl,fs,1.0002,0.9980,1.0024
+2,"time ratio, min of rounds",Intel pool,grow64,q,fs,0.9765,0.9712,0.9818
+2,"time ratio, min of rounds",Intel pool,grow64,qr,q,0.9507,0.9345,0.9672
+2,"time ratio, min of rounds",Intel pool,grow64,qm,q,0.9865,0.9817,0.9913
+2,"time ratio, min of rounds",Intel pool,grow64,qz,q,0.9985,0.9925,1.0046
+2,"time ratio, min of rounds",Intel pool,grow64,q2,q,1.0116,0.9954,1.0281
+2,"time ratio, min of rounds",Intel pool,grow64,q2,fs,0.9878,0.9723,1.0035
+2,"time ratio, min of rounds",Intel pool,grow64,qc,q,0.9903,0.9726,1.0083
+2,"time ratio, min of rounds",Intel pool,grow64,all,q,0.9284,0.9223,0.9345
+2,"time ratio, min of rounds",Intel pool,grow64,fs,p,0.9533,0.9450,0.9617
+2,"time ratio, min of rounds",Intel pool,grow64,q,p,0.9309,0.9250,0.9369
+2,"time ratio, mean of rounds",Intel pool,grow64,p,mi,1.0834,1.0725,1.0944
+2,"time ratio, mean of rounds",Intel pool,grow64,fs,mi,1.0365,1.0237,1.0494
+2,"time ratio, mean of rounds",Intel pool,grow64,ctl,mi,1.0354,1.0227,1.0482
+2,"time ratio, mean of rounds",Intel pool,grow64,q,mi,1.0064,0.9994,1.0135
+2,"time ratio, mean of rounds",Intel pool,grow64,qr,mi,0.9604,0.9400,0.9813
+2,"time ratio, mean of rounds",Intel pool,grow64,qm,mi,0.9993,0.9875,1.0112
+2,"time ratio, mean of rounds",Intel pool,grow64,qz,mi,1.0058,0.9946,1.0170
+2,"time ratio, mean of rounds",Intel pool,grow64,q2,mi,1.0184,0.9966,1.0406
+2,"time ratio, mean of rounds",Intel pool,grow64,qc,mi,0.9981,0.9787,1.0178
+2,"time ratio, mean of rounds",Intel pool,grow64,all,mi,0.9358,0.9263,0.9453
+2,"time ratio, min of rounds",Intel pool,grow1k,ctl,fs,1.0005,0.9984,1.0027
+2,"time ratio, min of rounds",Intel pool,grow1k,q,fs,1.0141,1.0081,1.0201
+2,"time ratio, min of rounds",Intel pool,grow1k,qr,q,1.0043,0.9960,1.0127
+2,"time ratio, min of rounds",Intel pool,grow1k,qm,q,0.9658,0.9625,0.9691
+2,"time ratio, min of rounds",Intel pool,grow1k,qz,q,1.0005,0.9969,1.0042
+2,"time ratio, min of rounds",Intel pool,grow1k,q2,q,0.9887,0.9803,0.9972
+2,"time ratio, min of rounds",Intel pool,grow1k,q2,fs,1.0026,0.9942,1.0112
+2,"time ratio, min of rounds",Intel pool,grow1k,qc,q,1.0011,0.9926,1.0097
+2,"time ratio, min of rounds",Intel pool,grow1k,all,q,0.9691,0.9650,0.9732
+2,"time ratio, min of rounds",Intel pool,grow1k,fs,p,0.9754,0.9669,0.9840
+2,"time ratio, min of rounds",Intel pool,grow1k,q,p,0.9891,0.9836,0.9947
+2,"time ratio, mean of rounds",Intel pool,grow1k,p,mi,0.9413,0.9283,0.9544
+2,"time ratio, mean of rounds",Intel pool,grow1k,fs,mi,0.9207,0.8998,0.9421
+2,"time ratio, mean of rounds",Intel pool,grow1k,ctl,mi,0.9160,0.8960,0.9365
+2,"time ratio, mean of rounds",Intel pool,grow1k,q,mi,0.9315,0.9140,0.9493
+2,"time ratio, mean of rounds",Intel pool,grow1k,qr,mi,0.9363,0.9175,0.9554
+2,"time ratio, mean of rounds",Intel pool,grow1k,qm,mi,0.9002,0.8839,0.9169
+2,"time ratio, mean of rounds",Intel pool,grow1k,qz,mi,0.9289,0.9131,0.9450
+2,"time ratio, mean of rounds",Intel pool,grow1k,q2,mi,0.9204,0.8992,0.9422
+2,"time ratio, mean of rounds",Intel pool,grow1k,qc,mi,0.9320,0.9156,0.9487
+2,"time ratio, mean of rounds",Intel pool,grow1k,all,mi,0.9010,0.8847,0.9175
+2,"time ratio, min of rounds",Intel pool,large,ctl,fs,0.9972,0.9939,1.0004
+2,"time ratio, min of rounds",Intel pool,large,q,fs,0.9992,0.9943,1.0041
+2,"time ratio, min of rounds",Intel pool,large,qr,q,0.9996,0.9961,1.0032
+2,"time ratio, min of rounds",Intel pool,large,qm,q,0.8792,0.8759,0.8825
+2,"time ratio, min of rounds",Intel pool,large,qz,q,0.9980,0.9944,1.0016
+2,"time ratio, min of rounds",Intel pool,large,q2,q,0.9993,0.9950,1.0036
+2,"time ratio, min of rounds",Intel pool,large,q2,fs,0.9985,0.9922,1.0048
+2,"time ratio, min of rounds",Intel pool,large,qc,q,1.0152,1.0105,1.0199
+2,"time ratio, min of rounds",Intel pool,large,all,q,0.8815,0.8772,0.8857
+2,"time ratio, min of rounds",Intel pool,large,fs,p,0.9990,0.9951,1.0029
+2,"time ratio, min of rounds",Intel pool,large,q,p,0.9982,0.9934,1.0030
+2,"time ratio, mean of rounds",Intel pool,large,p,mi,0.5567,0.5516,0.5618
+2,"time ratio, mean of rounds",Intel pool,large,fs,mi,0.5539,0.5502,0.5576
+2,"time ratio, mean of rounds",Intel pool,large,ctl,mi,0.5524,0.5486,0.5562
+2,"time ratio, mean of rounds",Intel pool,large,q,mi,0.5514,0.5480,0.5549
+2,"time ratio, mean of rounds",Intel pool,large,qr,mi,0.5524,0.5481,0.5568
+2,"time ratio, mean of rounds",Intel pool,large,qm,mi,0.4866,0.4818,0.4913
+2,"time ratio, mean of rounds",Intel pool,large,qz,mi,0.5535,0.5483,0.5587
+2,"time ratio, mean of rounds",Intel pool,large,q2,mi,0.5517,0.5492,0.5541
+2,"time ratio, mean of rounds",Intel pool,large,qc,mi,0.5608,0.5570,0.5646
+2,"time ratio, mean of rounds",Intel pool,large,all,mi,0.4873,0.4834,0.4911
+2,"time ratio, min of rounds",6975P-C,wild,ctl,fs,0.9990,0.9963,1.0018
+2,"time ratio, min of rounds",6975P-C,wild,q,fs,0.9649,0.9598,0.9701
+2,"time ratio, min of rounds",6975P-C,wild,qr,q,0.9941,0.9896,0.9987
+2,"time ratio, min of rounds",6975P-C,wild,qm,q,0.9899,0.9862,0.9937
+2,"time ratio, min of rounds",6975P-C,wild,qz,q,0.9934,0.9885,0.9983
+2,"time ratio, min of rounds",6975P-C,wild,q2,q,1.0009,0.9962,1.0055
+2,"time ratio, min of rounds",6975P-C,wild,q2,fs,0.9658,0.9632,0.9683
+2,"time ratio, min of rounds",6975P-C,wild,qc,q,1.0939,1.0893,1.0986
+2,"time ratio, min of rounds",6975P-C,wild,all,q,0.9774,0.9717,0.9831
+2,"time ratio, min of rounds",6975P-C,wild,fs,p,0.8813,0.8773,0.8852
+2,"time ratio, min of rounds",6975P-C,wild,q,p,0.8504,0.8452,0.8555
+2,"time ratio, mean of rounds",6975P-C,wild,p,mi,1.0264,1.0204,1.0325
+2,"time ratio, mean of rounds",6975P-C,wild,fs,mi,0.9028,0.8973,0.9083
+2,"time ratio, mean of rounds",6975P-C,wild,ctl,mi,0.9060,0.8983,0.9137
+2,"time ratio, mean of rounds",6975P-C,wild,q,mi,0.8728,0.8678,0.8779
+2,"time ratio, mean of rounds",6975P-C,wild,qr,mi,0.8661,0.8606,0.8716
+2,"time ratio, mean of rounds",6975P-C,wild,qm,mi,0.8629,0.8575,0.8682
+2,"time ratio, mean of rounds",6975P-C,wild,qz,mi,0.8669,0.8616,0.8721
+2,"time ratio, mean of rounds",6975P-C,wild,q2,mi,0.8739,0.8685,0.8794
+2,"time ratio, mean of rounds",6975P-C,wild,qc,mi,0.9527,0.9485,0.9570
+2,"time ratio, mean of rounds",6975P-C,wild,all,mi,0.8523,0.8470,0.8575
+2,"time ratio, min of rounds",6975P-C,growmix,ctl,fs,0.9979,0.9955,1.0004
+2,"time ratio, min of rounds",6975P-C,growmix,q,fs,0.9857,0.9790,0.9925
+2,"time ratio, min of rounds",6975P-C,growmix,qr,q,0.9815,0.9748,0.9882
+2,"time ratio, min of rounds",6975P-C,growmix,qm,q,1.0137,1.0063,1.0212
+2,"time ratio, min of rounds",6975P-C,growmix,qz,q,1.0098,1.0040,1.0157
+2,"time ratio, min of rounds",6975P-C,growmix,q2,q,1.0107,1.0028,1.0186
+2,"time ratio, min of rounds",6975P-C,growmix,q2,fs,0.9962,0.9880,1.0044
+2,"time ratio, min of rounds",6975P-C,growmix,qc,q,1.0006,0.9950,1.0061
+2,"time ratio, min of rounds",6975P-C,growmix,all,q,0.9829,0.9781,0.9879
+2,"time ratio, min of rounds",6975P-C,growmix,fs,p,0.9815,0.9759,0.9872
+2,"time ratio, min of rounds",6975P-C,growmix,q,p,0.9675,0.9635,0.9715
+2,"time ratio, mean of rounds",6975P-C,growmix,p,mi,1.0650,1.0612,1.0689
+2,"time ratio, mean of rounds",6975P-C,growmix,fs,mi,1.0463,1.0394,1.0532
+2,"time ratio, mean of rounds",6975P-C,growmix,ctl,mi,1.0439,1.0369,1.0509
+2,"time ratio, mean of rounds",6975P-C,growmix,q,mi,1.0308,1.0277,1.0338
+2,"time ratio, mean of rounds",6975P-C,growmix,qr,mi,1.0129,1.0063,1.0196
+2,"time ratio, mean of rounds",6975P-C,growmix,qm,mi,1.0452,1.0373,1.0531
+2,"time ratio, mean of rounds",6975P-C,growmix,qz,mi,1.0427,1.0363,1.0491
+2,"time ratio, mean of rounds",6975P-C,growmix,q2,mi,1.0421,1.0343,1.0500
+2,"time ratio, mean of rounds",6975P-C,growmix,qc,mi,1.0299,1.0234,1.0364
+2,"time ratio, mean of rounds",6975P-C,growmix,all,mi,1.0133,1.0082,1.0184
+2,"time ratio, min of rounds",6975P-C,phase,ctl,fs,0.9965,0.9939,0.9991
+2,"time ratio, min of rounds",6975P-C,phase,q,fs,0.9662,0.9619,0.9706
+2,"time ratio, min of rounds",6975P-C,phase,qr,q,0.9949,0.9895,1.0003
+2,"time ratio, min of rounds",6975P-C,phase,qm,q,0.9955,0.9910,1.0000
+2,"time ratio, min of rounds",6975P-C,phase,qz,q,0.9997,0.9950,1.0044
+2,"time ratio, min of rounds",6975P-C,phase,q2,q,0.9976,0.9937,1.0015
+2,"time ratio, min of rounds",6975P-C,phase,q2,fs,0.9640,0.9608,0.9671
+2,"time ratio, min of rounds",6975P-C,phase,qc,q,1.0065,1.0015,1.0115
+2,"time ratio, min of rounds",6975P-C,phase,all,q,0.9893,0.9841,0.9946
+2,"time ratio, min of rounds",6975P-C,phase,fs,p,0.9790,0.9739,0.9841
+2,"time ratio, min of rounds",6975P-C,phase,q,p,0.9459,0.9411,0.9508
+2,"time ratio, mean of rounds",6975P-C,phase,p,mi,1.0305,1.0228,1.0383
+2,"time ratio, mean of rounds",6975P-C,phase,fs,mi,1.0099,1.0008,1.0190
+2,"time ratio, mean of rounds",6975P-C,phase,ctl,mi,1.0152,1.0018,1.0288
+2,"time ratio, mean of rounds",6975P-C,phase,q,mi,0.9761,0.9675,0.9848
+2,"time ratio, mean of rounds",6975P-C,phase,qr,mi,0.9731,0.9677,0.9785
+2,"time ratio, mean of rounds",6975P-C,phase,qm,mi,0.9722,0.9630,0.9815
+2,"time ratio, mean of rounds",6975P-C,phase,qz,mi,0.9748,0.9674,0.9822
+2,"time ratio, mean of rounds",6975P-C,phase,q2,mi,0.9752,0.9669,0.9836
+2,"time ratio, mean of rounds",6975P-C,phase,qc,mi,0.9823,0.9749,0.9897
+2,"time ratio, mean of rounds",6975P-C,phase,all,mi,0.9655,0.9584,0.9727
+2,"time ratio, min of rounds",6975P-C,regrow,ctl,fs,0.9957,0.9927,0.9987
+2,"time ratio, min of rounds",6975P-C,regrow,q,fs,0.9868,0.9768,0.9968
+2,"time ratio, min of rounds",6975P-C,regrow,qr,q,0.9768,0.9642,0.9895
+2,"time ratio, min of rounds",6975P-C,regrow,qm,q,0.9976,0.9873,1.0079
+2,"time ratio, min of rounds",6975P-C,regrow,qz,q,1.0092,0.9941,1.0245
+2,"time ratio, min of rounds",6975P-C,regrow,q2,q,1.0136,1.0004,1.0269
+2,"time ratio, min of rounds",6975P-C,regrow,q2,fs,1.0002,0.9931,1.0072
+2,"time ratio, min of rounds",6975P-C,regrow,qc,q,1.0019,0.9930,1.0109
+2,"time ratio, min of rounds",6975P-C,regrow,all,q,0.9559,0.9450,0.9668
+2,"time ratio, min of rounds",6975P-C,regrow,fs,p,0.8507,0.8432,0.8582
+2,"time ratio, min of rounds",6975P-C,regrow,q,p,0.8394,0.8310,0.8479
+2,"time ratio, mean of rounds",6975P-C,regrow,p,mi,1.0105,1.0064,1.0147
+2,"time ratio, mean of rounds",6975P-C,regrow,fs,mi,0.8612,0.8530,0.8696
+2,"time ratio, mean of rounds",6975P-C,regrow,ctl,mi,0.8583,0.8501,0.8665
+2,"time ratio, mean of rounds",6975P-C,regrow,q,mi,0.8518,0.8428,0.8608
+2,"time ratio, mean of rounds",6975P-C,regrow,qr,mi,0.8304,0.8216,0.8392
+2,"time ratio, mean of rounds",6975P-C,regrow,qm,mi,0.8475,0.8376,0.8576
+2,"time ratio, mean of rounds",6975P-C,regrow,qz,mi,0.8599,0.8508,0.8691
+2,"time ratio, mean of rounds",6975P-C,regrow,q2,mi,0.8635,0.8539,0.8732
+2,"time ratio, mean of rounds",6975P-C,regrow,qc,mi,0.8508,0.8435,0.8581
+2,"time ratio, mean of rounds",6975P-C,regrow,all,mi,0.8146,0.8079,0.8214
+2,"time ratio, min of rounds",6975P-C,grow64,ctl,fs,1.0010,0.9994,1.0025
+2,"time ratio, min of rounds",6975P-C,grow64,q,fs,0.9825,0.9781,0.9869
+2,"time ratio, min of rounds",6975P-C,grow64,qr,q,0.9716,0.9546,0.9889
+2,"time ratio, min of rounds",6975P-C,grow64,qm,q,0.9806,0.9775,0.9837
+2,"time ratio, min of rounds",6975P-C,grow64,qz,q,0.9972,0.9934,1.0011
+2,"time ratio, min of rounds",6975P-C,grow64,q2,q,1.0172,0.9997,1.0349
+2,"time ratio, min of rounds",6975P-C,grow64,q2,fs,0.9994,0.9818,1.0173
+2,"time ratio, min of rounds",6975P-C,grow64,qc,q,1.0022,0.9839,1.0207
+2,"time ratio, min of rounds",6975P-C,grow64,all,q,0.9364,0.9316,0.9413
+2,"time ratio, min of rounds",6975P-C,grow64,fs,p,0.9463,0.9341,0.9586
+2,"time ratio, min of rounds",6975P-C,grow64,q,p,0.9297,0.9176,0.9420
+2,"time ratio, mean of rounds",6975P-C,grow64,p,mi,1.0408,1.0270,1.0548
+2,"time ratio, mean of rounds",6975P-C,grow64,fs,mi,0.9860,0.9784,0.9937
+2,"time ratio, mean of rounds",6975P-C,grow64,ctl,mi,0.9885,0.9806,0.9964
+2,"time ratio, mean of rounds",6975P-C,grow64,q,mi,0.9685,0.9615,0.9755
+2,"time ratio, mean of rounds",6975P-C,grow64,qr,mi,0.9409,0.9228,0.9593
+2,"time ratio, mean of rounds",6975P-C,grow64,qm,mi,0.9487,0.9428,0.9546
+2,"time ratio, mean of rounds",6975P-C,grow64,qz,mi,0.9656,0.9590,0.9721
+2,"time ratio, mean of rounds",6975P-C,grow64,q2,mi,0.9874,0.9680,1.0071
+2,"time ratio, mean of rounds",6975P-C,grow64,qc,mi,0.9707,0.9520,0.9896
+2,"time ratio, mean of rounds",6975P-C,grow64,all,mi,0.9082,0.9012,0.9153
+2,"time ratio, min of rounds",6975P-C,grow1k,ctl,fs,1.0004,0.9992,1.0016
+2,"time ratio, min of rounds",6975P-C,grow1k,q,fs,1.0025,1.0012,1.0038
+2,"time ratio, min of rounds",6975P-C,grow1k,qr,q,1.0054,0.9990,1.0118
+2,"time ratio, min of rounds",6975P-C,grow1k,qm,q,0.9713,0.9700,0.9725
+2,"time ratio, min of rounds",6975P-C,grow1k,qz,q,1.0000,0.9986,1.0015
+2,"time ratio, min of rounds",6975P-C,grow1k,q2,q,1.0024,0.9962,1.0086
+2,"time ratio, min of rounds",6975P-C,grow1k,q2,fs,1.0049,0.9986,1.0113
+2,"time ratio, min of rounds",6975P-C,grow1k,qc,q,0.9998,0.9932,1.0065
+2,"time ratio, min of rounds",6975P-C,grow1k,all,q,0.9712,0.9694,0.9730
+2,"time ratio, min of rounds",6975P-C,grow1k,fs,p,0.9968,0.9948,0.9988
+2,"time ratio, min of rounds",6975P-C,grow1k,q,p,0.9993,0.9972,1.0014
+2,"time ratio, mean of rounds",6975P-C,grow1k,p,mi,0.9598,0.9566,0.9630
+2,"time ratio, mean of rounds",6975P-C,grow1k,fs,mi,0.9563,0.9535,0.9590
+2,"time ratio, mean of rounds",6975P-C,grow1k,ctl,mi,0.9558,0.9531,0.9584
+2,"time ratio, mean of rounds",6975P-C,grow1k,q,mi,0.9594,0.9570,0.9619
+2,"time ratio, mean of rounds",6975P-C,grow1k,qr,mi,0.9646,0.9583,0.9709
+2,"time ratio, mean of rounds",6975P-C,grow1k,qm,mi,0.9309,0.9283,0.9334
+2,"time ratio, mean of rounds",6975P-C,grow1k,qz,mi,0.9588,0.9560,0.9616
+2,"time ratio, mean of rounds",6975P-C,grow1k,q2,mi,0.9605,0.9542,0.9668
+2,"time ratio, mean of rounds",6975P-C,grow1k,qc,mi,0.9583,0.9516,0.9650
+2,"time ratio, mean of rounds",6975P-C,grow1k,all,mi,0.9302,0.9276,0.9328
+2,"time ratio, min of rounds",6975P-C,large,ctl,fs,0.9990,0.9976,1.0004
+2,"time ratio, min of rounds",6975P-C,large,q,fs,0.9980,0.9962,0.9998
+2,"time ratio, min of rounds",6975P-C,large,qr,q,1.0010,0.9991,1.0029
+2,"time ratio, min of rounds",6975P-C,large,qm,q,0.8825,0.8811,0.8840
+2,"time ratio, min of rounds",6975P-C,large,qz,q,1.0013,0.9991,1.0035
+2,"time ratio, min of rounds",6975P-C,large,q2,q,1.0010,0.9994,1.0027
+2,"time ratio, min of rounds",6975P-C,large,q2,fs,0.9990,0.9975,1.0006
+2,"time ratio, min of rounds",6975P-C,large,qc,q,1.0170,1.0153,1.0188
+2,"time ratio, min of rounds",6975P-C,large,all,q,0.8843,0.8823,0.8863
+2,"time ratio, min of rounds",6975P-C,large,fs,p,0.9985,0.9963,1.0007
+2,"time ratio, min of rounds",6975P-C,large,q,p,0.9965,0.9945,0.9985
+2,"time ratio, mean of rounds",6975P-C,large,p,mi,0.5512,0.5485,0.5540
+2,"time ratio, mean of rounds",6975P-C,large,fs,mi,0.5481,0.5449,0.5514
+2,"time ratio, mean of rounds",6975P-C,large,ctl,mi,0.5461,0.5425,0.5498
+2,"time ratio, mean of rounds",6975P-C,large,q,mi,0.5464,0.5427,0.5502
+2,"time ratio, mean of rounds",6975P-C,large,qr,mi,0.5464,0.5424,0.5503
+2,"time ratio, mean of rounds",6975P-C,large,qm,mi,0.4808,0.4776,0.4839
+2,"time ratio, mean of rounds",6975P-C,large,qz,mi,0.5467,0.5429,0.5506
+2,"time ratio, mean of rounds",6975P-C,large,q2,mi,0.5467,0.5431,0.5503
+2,"time ratio, mean of rounds",6975P-C,large,qc,mi,0.5565,0.5532,0.5598
+2,"time ratio, mean of rounds",6975P-C,large,all,mi,0.4855,0.4836,0.4874
+2,"time ratio, min of rounds",7763,wild,ctl,fs,1.0000,0.9985,1.0016
+2,"time ratio, min of rounds",7763,wild,q,fs,1.0103,1.0072,1.0135
+2,"time ratio, min of rounds",7763,wild,qr,q,0.9971,0.9928,1.0014
+2,"time ratio, min of rounds",7763,wild,qm,q,0.9845,0.9812,0.9878
+2,"time ratio, min of rounds",7763,wild,qz,q,0.9968,0.9940,0.9997
+2,"time ratio, min of rounds",7763,wild,q2,q,0.9921,0.9895,0.9947
+2,"time ratio, min of rounds",7763,wild,q2,fs,1.0023,0.9997,1.0050
+2,"time ratio, min of rounds",7763,wild,qc,q,1.0217,1.0192,1.0242
+2,"time ratio, min of rounds",7763,wild,all,q,0.9786,0.9758,0.9814
+2,"time ratio, min of rounds",7763,wild,fs,p,0.8689,0.8661,0.8717
+2,"time ratio, min of rounds",7763,wild,q,p,0.8778,0.8753,0.8804
+2,"time ratio, mean of rounds",7763,wild,p,mi,1.2365,1.2327,1.2403
+2,"time ratio, mean of rounds",7763,wild,fs,mi,1.0759,1.0714,1.0804
+2,"time ratio, mean of rounds",7763,wild,ctl,mi,1.0750,1.0703,1.0797
+2,"time ratio, mean of rounds",7763,wild,q,mi,1.0892,1.0845,1.0939
+2,"time ratio, mean of rounds",7763,wild,qr,mi,1.0838,1.0784,1.0893
+2,"time ratio, mean of rounds",7763,wild,qm,mi,1.0695,1.0653,1.0737
+2,"time ratio, mean of rounds",7763,wild,qz,mi,1.0842,1.0801,1.0883
+2,"time ratio, mean of rounds",7763,wild,q2,mi,1.0770,1.0728,1.0812
+2,"time ratio, mean of rounds",7763,wild,qc,mi,1.1107,1.1062,1.1152
+2,"time ratio, mean of rounds",7763,wild,all,mi,1.0652,1.0612,1.0693
+2,"time ratio, min of rounds",7763,growmix,ctl,fs,1.0005,0.9984,1.0027
+2,"time ratio, min of rounds",7763,growmix,q,fs,1.0081,1.0059,1.0102
+2,"time ratio, min of rounds",7763,growmix,qr,q,0.9659,0.9642,0.9676
+2,"time ratio, min of rounds",7763,growmix,qm,q,1.0009,0.9988,1.0030
+2,"time ratio, min of rounds",7763,growmix,qz,q,0.9994,0.9973,1.0014
+2,"time ratio, min of rounds",7763,growmix,q2,q,0.9951,0.9932,0.9971
+2,"time ratio, min of rounds",7763,growmix,q2,fs,1.0032,1.0013,1.0051
+2,"time ratio, min of rounds",7763,growmix,qc,q,0.9959,0.9937,0.9981
+2,"time ratio, min of rounds",7763,growmix,all,q,0.9647,0.9627,0.9666
+2,"time ratio, min of rounds",7763,growmix,fs,p,0.9010,0.8993,0.9028
+2,"time ratio, min of rounds",7763,growmix,q,p,0.9083,0.9066,0.9100
+2,"time ratio, mean of rounds",7763,growmix,p,mi,1.1065,1.1044,1.1086
+2,"time ratio, mean of rounds",7763,growmix,fs,mi,0.9989,0.9970,1.0008
+2,"time ratio, mean of rounds",7763,growmix,ctl,mi,0.9991,0.9969,1.0012
+2,"time ratio, mean of rounds",7763,growmix,q,mi,1.0065,1.0044,1.0085
+2,"time ratio, mean of rounds",7763,growmix,qr,mi,0.9726,0.9705,0.9746
+2,"time ratio, mean of rounds",7763,growmix,qm,mi,1.0072,1.0049,1.0095
+2,"time ratio, mean of rounds",7763,growmix,qz,mi,1.0050,1.0028,1.0072
+2,"time ratio, mean of rounds",7763,growmix,q2,mi,0.9997,0.9978,1.0017
+2,"time ratio, mean of rounds",7763,growmix,qc,mi,1.0015,0.9993,1.0037
+2,"time ratio, mean of rounds",7763,growmix,all,mi,0.9707,0.9688,0.9725
+2,"time ratio, min of rounds",7763,phase,ctl,fs,1.0000,0.9985,1.0015
+2,"time ratio, min of rounds",7763,phase,q,fs,1.0084,1.0054,1.0114
+2,"time ratio, min of rounds",7763,phase,qr,q,1.0007,0.9971,1.0044
+2,"time ratio, min of rounds",7763,phase,qm,q,0.9971,0.9937,1.0006
+2,"time ratio, min of rounds",7763,phase,qz,q,0.9968,0.9941,0.9995
+2,"time ratio, min of rounds",7763,phase,q2,q,0.9946,0.9918,0.9973
+2,"time ratio, min of rounds",7763,phase,q2,fs,1.0029,1.0002,1.0056
+2,"time ratio, min of rounds",7763,phase,qc,q,1.0004,0.9975,1.0033
+2,"time ratio, min of rounds",7763,phase,all,q,0.9936,0.9907,0.9966
+2,"time ratio, min of rounds",7763,phase,fs,p,0.9367,0.9340,0.9394
+2,"time ratio, min of rounds",7763,phase,q,p,0.9445,0.9420,0.9471
+2,"time ratio, mean of rounds",7763,phase,p,mi,1.1255,1.1210,1.1300
+2,"time ratio, mean of rounds",7763,phase,fs,mi,1.0535,1.0490,1.0580
+2,"time ratio, mean of rounds",7763,phase,ctl,mi,1.0582,1.0527,1.0637
+2,"time ratio, mean of rounds",7763,phase,q,mi,1.0641,1.0595,1.0687
+2,"time ratio, mean of rounds",7763,phase,qr,mi,1.0648,1.0597,1.0699
+2,"time ratio, mean of rounds",7763,phase,qm,mi,1.0599,1.0547,1.0652
+2,"time ratio, mean of rounds",7763,phase,qz,mi,1.0633,1.0580,1.0686
+2,"time ratio, mean of rounds",7763,phase,q2,mi,1.0570,1.0522,1.0619
+2,"time ratio, mean of rounds",7763,phase,qc,mi,1.0633,1.0587,1.0679
+2,"time ratio, mean of rounds",7763,phase,all,mi,1.0586,1.0538,1.0634
+2,"time ratio, min of rounds",7763,regrow,ctl,fs,0.9993,0.9975,1.0010
+2,"time ratio, min of rounds",7763,regrow,q,fs,1.0037,1.0015,1.0059
+2,"time ratio, min of rounds",7763,regrow,qr,q,0.9704,0.9680,0.9728
+2,"time ratio, min of rounds",7763,regrow,qm,q,0.9754,0.9729,0.9780
+2,"time ratio, min of rounds",7763,regrow,qz,q,0.9972,0.9948,0.9996
+2,"time ratio, min of rounds",7763,regrow,q2,q,0.9971,0.9943,0.9999
+2,"time ratio, min of rounds",7763,regrow,q2,fs,1.0008,0.9982,1.0034
+2,"time ratio, min of rounds",7763,regrow,qc,q,1.0025,1.0000,1.0051
+2,"time ratio, min of rounds",7763,regrow,all,q,0.9463,0.9438,0.9488
+2,"time ratio, min of rounds",7763,regrow,fs,p,0.8872,0.8842,0.8903
+2,"time ratio, min of rounds",7763,regrow,q,p,0.8905,0.8873,0.8937
+2,"time ratio, mean of rounds",7763,regrow,p,mi,1.0466,1.0433,1.0499
+2,"time ratio, mean of rounds",7763,regrow,fs,mi,0.9177,0.9154,0.9201
+2,"time ratio, mean of rounds",7763,regrow,ctl,mi,0.9183,0.9161,0.9205
+2,"time ratio, mean of rounds",7763,regrow,q,mi,0.9225,0.9198,0.9253
+2,"time ratio, mean of rounds",7763,regrow,qr,mi,0.8964,0.8937,0.8990
+2,"time ratio, mean of rounds",7763,regrow,qm,mi,0.9006,0.8979,0.9033
+2,"time ratio, mean of rounds",7763,regrow,qz,mi,0.9220,0.9193,0.9247
+2,"time ratio, mean of rounds",7763,regrow,q2,mi,0.9193,0.9168,0.9218
+2,"time ratio, mean of rounds",7763,regrow,qc,mi,0.9274,0.9244,0.9305
+2,"time ratio, mean of rounds",7763,regrow,all,mi,0.8747,0.8724,0.8770
+2,"time ratio, min of rounds",7763,grow64,ctl,fs,1.0010,0.9998,1.0022
+2,"time ratio, min of rounds",7763,grow64,q,fs,0.9910,0.9879,0.9941
+2,"time ratio, min of rounds",7763,grow64,qr,q,0.9563,0.9534,0.9593
+2,"time ratio, min of rounds",7763,grow64,qm,q,0.9779,0.9756,0.9802
+2,"time ratio, min of rounds",7763,grow64,qz,q,0.9963,0.9934,0.9993
+2,"time ratio, min of rounds",7763,grow64,q2,q,0.9997,0.9972,1.0022
+2,"time ratio, min of rounds",7763,grow64,q2,fs,0.9907,0.9884,0.9930
+2,"time ratio, min of rounds",7763,grow64,qc,q,0.9926,0.9901,0.9952
+2,"time ratio, min of rounds",7763,grow64,all,q,0.9396,0.9366,0.9425
+2,"time ratio, min of rounds",7763,grow64,fs,p,0.9823,0.9795,0.9851
+2,"time ratio, min of rounds",7763,grow64,q,p,0.9735,0.9708,0.9761
+2,"time ratio, mean of rounds",7763,grow64,p,mi,1.0917,1.0874,1.0960
+2,"time ratio, mean of rounds",7763,grow64,fs,mi,1.0734,1.0684,1.0784
+2,"time ratio, mean of rounds",7763,grow64,ctl,mi,1.0736,1.0684,1.0788
+2,"time ratio, mean of rounds",7763,grow64,q,mi,1.0651,1.0594,1.0708
+2,"time ratio, mean of rounds",7763,grow64,qr,mi,1.0182,1.0134,1.0229
+2,"time ratio, mean of rounds",7763,grow64,qm,mi,1.0426,1.0370,1.0483
+2,"time ratio, mean of rounds",7763,grow64,qz,mi,1.0612,1.0558,1.0667
+2,"time ratio, mean of rounds",7763,grow64,q2,mi,1.0651,1.0586,1.0715
+2,"time ratio, mean of rounds",7763,grow64,qc,mi,1.0572,1.0526,1.0619
+2,"time ratio, mean of rounds",7763,grow64,all,mi,1.0020,0.9968,1.0073
+2,"time ratio, min of rounds",7763,grow1k,ctl,fs,0.9994,0.9969,1.0018
+2,"time ratio, min of rounds",7763,grow1k,q,fs,0.9992,0.9941,1.0043
+2,"time ratio, min of rounds",7763,grow1k,qr,q,0.9967,0.9917,1.0018
+2,"time ratio, min of rounds",7763,grow1k,qm,q,0.9285,0.9235,0.9337
+2,"time ratio, min of rounds",7763,grow1k,qz,q,0.9987,0.9923,1.0051
+2,"time ratio, min of rounds",7763,grow1k,q2,q,0.9999,0.9936,1.0062
+2,"time ratio, min of rounds",7763,grow1k,q2,fs,0.9991,0.9942,1.0041
+2,"time ratio, min of rounds",7763,grow1k,qc,q,0.9948,0.9897,1.0000
+2,"time ratio, min of rounds",7763,grow1k,all,q,0.9282,0.9241,0.9324
+2,"time ratio, min of rounds",7763,grow1k,fs,p,1.0002,0.9975,1.0028
+2,"time ratio, min of rounds",7763,grow1k,q,p,0.9994,0.9941,1.0047
+2,"time ratio, mean of rounds",7763,grow1k,p,mi,0.9385,0.9358,0.9412
+2,"time ratio, mean of rounds",7763,grow1k,fs,mi,0.9399,0.9370,0.9428
+2,"time ratio, mean of rounds",7763,grow1k,ctl,mi,0.9395,0.9368,0.9422
+2,"time ratio, mean of rounds",7763,grow1k,q,mi,0.9387,0.9334,0.9440
+2,"time ratio, mean of rounds",7763,grow1k,qr,mi,0.9367,0.9338,0.9396
+2,"time ratio, mean of rounds",7763,grow1k,qm,mi,0.8741,0.8707,0.8774
+2,"time ratio, mean of rounds",7763,grow1k,qz,mi,0.9381,0.9333,0.9429
+2,"time ratio, mean of rounds",7763,grow1k,q2,mi,0.9388,0.9337,0.9440
+2,"time ratio, mean of rounds",7763,grow1k,qc,mi,0.9360,0.9332,0.9389
+2,"time ratio, mean of rounds",7763,grow1k,all,mi,0.8730,0.8700,0.8759
+2,"time ratio, min of rounds",7763,large,ctl,fs,1.0001,0.9977,1.0025
+2,"time ratio, min of rounds",7763,large,q,fs,0.9991,0.9970,1.0012
+2,"time ratio, min of rounds",7763,large,qr,q,1.0018,0.9994,1.0043
+2,"time ratio, min of rounds",7763,large,qm,q,0.8369,0.8349,0.8390
+2,"time ratio, min of rounds",7763,large,qz,q,0.9998,0.9972,1.0024
+2,"time ratio, min of rounds",7763,large,q2,q,0.9986,0.9960,1.0011
+2,"time ratio, min of rounds",7763,large,q2,fs,0.9977,0.9950,1.0003
+2,"time ratio, min of rounds",7763,large,qc,q,1.0151,1.0125,1.0178
+2,"time ratio, min of rounds",7763,large,all,q,0.8395,0.8375,0.8416
+2,"time ratio, min of rounds",7763,large,fs,p,0.9995,0.9971,1.0020
+2,"time ratio, min of rounds",7763,large,q,p,0.9986,0.9962,1.0011
+2,"time ratio, mean of rounds",7763,large,p,mi,0.6718,0.6695,0.6742
+2,"time ratio, mean of rounds",7763,large,fs,mi,0.6711,0.6685,0.6737
+2,"time ratio, mean of rounds",7763,large,ctl,mi,0.6716,0.6690,0.6743
+2,"time ratio, mean of rounds",7763,large,q,mi,0.6715,0.6689,0.6741
+2,"time ratio, mean of rounds",7763,large,qr,mi,0.6721,0.6699,0.6744
+2,"time ratio, mean of rounds",7763,large,qm,mi,0.5630,0.5612,0.5648
+2,"time ratio, mean of rounds",7763,large,qz,mi,0.6721,0.6699,0.6744
+2,"time ratio, mean of rounds",7763,large,q2,mi,0.6713,0.6692,0.6734
+2,"time ratio, mean of rounds",7763,large,qc,mi,0.6817,0.6796,0.6838
+2,"time ratio, mean of rounds",7763,large,all,mi,0.5629,0.5613,0.5644
+2,"time ratio, min of rounds",9V45,wild,ctl,fs,0.9982,0.9935,1.0029
+2,"time ratio, min of rounds",9V45,wild,q,fs,0.9660,0.9604,0.9717
+2,"time ratio, min of rounds",9V45,wild,qr,q,0.9956,0.9906,1.0006
+2,"time ratio, min of rounds",9V45,wild,qm,q,0.9747,0.9707,0.9787
+2,"time ratio, min of rounds",9V45,wild,qz,q,1.0031,0.9979,1.0084
+2,"time ratio, min of rounds",9V45,wild,q2,q,1.0078,1.0028,1.0129
+2,"time ratio, min of rounds",9V45,wild,q2,fs,0.9736,0.9685,0.9787
+2,"time ratio, min of rounds",9V45,wild,qc,q,1.0375,1.0314,1.0435
+2,"time ratio, min of rounds",9V45,wild,all,q,0.9684,0.9629,0.9738
+2,"time ratio, min of rounds",9V45,wild,fs,p,0.8601,0.8564,0.8638
+2,"time ratio, min of rounds",9V45,wild,q,p,0.8309,0.8259,0.8359
+2,"time ratio, mean of rounds",9V45,wild,p,mi,1.2594,1.2495,1.2694
+2,"time ratio, mean of rounds",9V45,wild,fs,mi,1.0739,1.0664,1.0814
+2,"time ratio, mean of rounds",9V45,wild,ctl,mi,1.0784,1.0697,1.0871
+2,"time ratio, mean of rounds",9V45,wild,q,mi,1.0450,1.0365,1.0536
+2,"time ratio, mean of rounds",9V45,wild,qr,mi,1.0397,1.0326,1.0468
+2,"time ratio, mean of rounds",9V45,wild,qm,mi,1.0198,1.0101,1.0296
+2,"time ratio, mean of rounds",9V45,wild,qz,mi,1.0420,1.0339,1.0501
+2,"time ratio, mean of rounds",9V45,wild,q2,mi,1.0455,1.0370,1.0540
+2,"time ratio, mean of rounds",9V45,wild,qc,mi,1.0842,1.0757,1.0927
+2,"time ratio, mean of rounds",9V45,wild,all,mi,1.0069,0.9991,1.0147
+2,"time ratio, min of rounds",9V45,growmix,ctl,fs,1.0019,0.9994,1.0045
+2,"time ratio, min of rounds",9V45,growmix,q,fs,1.0020,0.9985,1.0055
+2,"time ratio, min of rounds",9V45,growmix,qr,q,0.9643,0.9614,0.9673
+2,"time ratio, min of rounds",9V45,growmix,qm,q,1.0002,0.9968,1.0037
+2,"time ratio, min of rounds",9V45,growmix,qz,q,0.9989,0.9953,1.0025
+2,"time ratio, min of rounds",9V45,growmix,q2,q,0.9932,0.9898,0.9967
+2,"time ratio, min of rounds",9V45,growmix,q2,fs,0.9952,0.9923,0.9981
+2,"time ratio, min of rounds",9V45,growmix,qc,q,0.9955,0.9922,0.9989
+2,"time ratio, min of rounds",9V45,growmix,all,q,0.9638,0.9603,0.9673
+2,"time ratio, min of rounds",9V45,growmix,fs,p,0.8735,0.8710,0.8759
+2,"time ratio, min of rounds",9V45,growmix,q,p,0.8752,0.8720,0.8785
+2,"time ratio, mean of rounds",9V45,growmix,p,mi,1.2023,1.1922,1.2125
+2,"time ratio, mean of rounds",9V45,growmix,fs,mi,1.0516,1.0409,1.0623
+2,"time ratio, mean of rounds",9V45,growmix,ctl,mi,1.0445,1.0370,1.0521
+2,"time ratio, mean of rounds",9V45,growmix,q,mi,1.0521,1.0432,1.0612
+2,"time ratio, mean of rounds",9V45,growmix,qr,mi,1.0128,1.0038,1.0218
+2,"time ratio, mean of rounds",9V45,growmix,qm,mi,1.0469,1.0377,1.0561
+2,"time ratio, mean of rounds",9V45,growmix,qz,mi,1.0509,1.0414,1.0604
+2,"time ratio, mean of rounds",9V45,growmix,q2,mi,1.0385,1.0301,1.0468
+2,"time ratio, mean of rounds",9V45,growmix,qc,mi,1.0427,1.0337,1.0518
+2,"time ratio, mean of rounds",9V45,growmix,all,mi,1.0090,1.0002,1.0179
+2,"time ratio, min of rounds",9V45,phase,ctl,fs,0.9961,0.9921,1.0001
+2,"time ratio, min of rounds",9V45,phase,q,fs,0.9638,0.9592,0.9683
+2,"time ratio, min of rounds",9V45,phase,qr,q,0.9982,0.9938,1.0025
+2,"time ratio, min of rounds",9V45,phase,qm,q,0.9903,0.9853,0.9953
+2,"time ratio, min of rounds",9V45,phase,qz,q,0.9988,0.9932,1.0043
+2,"time ratio, min of rounds",9V45,phase,q2,q,1.0022,0.9964,1.0080
+2,"time ratio, min of rounds",9V45,phase,q2,fs,0.9659,0.9601,0.9717
+2,"time ratio, min of rounds",9V45,phase,qc,q,1.0058,1.0003,1.0112
+2,"time ratio, min of rounds",9V45,phase,all,q,0.9889,0.9832,0.9947
+2,"time ratio, min of rounds",9V45,phase,fs,p,0.9619,0.9576,0.9663
+2,"time ratio, min of rounds",9V45,phase,q,p,0.9271,0.9227,0.9315
+2,"time ratio, mean of rounds",9V45,phase,p,mi,1.0948,1.0855,1.1042
+2,"time ratio, mean of rounds",9V45,phase,fs,mi,1.0465,1.0394,1.0536
+2,"time ratio, mean of rounds",9V45,phase,ctl,mi,1.0450,1.0370,1.0531
+2,"time ratio, mean of rounds",9V45,phase,q,mi,1.0096,1.0030,1.0163
+2,"time ratio, mean of rounds",9V45,phase,qr,mi,1.0107,1.0039,1.0176
+2,"time ratio, mean of rounds",9V45,phase,qm,mi,1.0067,0.9988,1.0147
+2,"time ratio, mean of rounds",9V45,phase,qz,mi,1.0193,1.0112,1.0274
+2,"time ratio, mean of rounds",9V45,phase,q2,mi,1.0187,1.0126,1.0249
+2,"time ratio, mean of rounds",9V45,phase,qc,mi,1.0168,1.0100,1.0236
+2,"time ratio, mean of rounds",9V45,phase,all,mi,1.0030,0.9959,1.0101
+2,"time ratio, min of rounds",9V45,regrow,ctl,fs,1.0005,0.9968,1.0041
+2,"time ratio, min of rounds",9V45,regrow,q,fs,1.0057,1.0012,1.0103
+2,"time ratio, min of rounds",9V45,regrow,qr,q,0.9711,0.9680,0.9742
+2,"time ratio, min of rounds",9V45,regrow,qm,q,0.9726,0.9685,0.9768
+2,"time ratio, min of rounds",9V45,regrow,qz,q,0.9985,0.9948,1.0022
+2,"time ratio, min of rounds",9V45,regrow,q2,q,0.9896,0.9852,0.9941
+2,"time ratio, min of rounds",9V45,regrow,q2,fs,0.9953,0.9904,1.0003
+2,"time ratio, min of rounds",9V45,regrow,qc,q,1.0034,0.9988,1.0081
+2,"time ratio, min of rounds",9V45,regrow,all,q,0.9487,0.9440,0.9535
+2,"time ratio, min of rounds",9V45,regrow,fs,p,0.8016,0.7976,0.8056
+2,"time ratio, min of rounds",9V45,regrow,q,p,0.8062,0.8012,0.8113
+2,"time ratio, mean of rounds",9V45,regrow,p,mi,1.1843,1.1778,1.1908
+2,"time ratio, mean of rounds",9V45,regrow,fs,mi,0.9422,0.9351,0.9494
+2,"time ratio, mean of rounds",9V45,regrow,ctl,mi,0.9442,0.9377,0.9508
+2,"time ratio, mean of rounds",9V45,regrow,q,mi,0.9565,0.9492,0.9639
+2,"time ratio, mean of rounds",9V45,regrow,qr,mi,0.9272,0.9196,0.9349
+2,"time ratio, mean of rounds",9V45,regrow,qm,mi,0.9342,0.9250,0.9435
+2,"time ratio, mean of rounds",9V45,regrow,qz,mi,0.9526,0.9465,0.9588
+2,"time ratio, mean of rounds",9V45,regrow,q2,mi,0.9450,0.9376,0.9524
+2,"time ratio, mean of rounds",9V45,regrow,qc,mi,0.9624,0.9545,0.9703
+2,"time ratio, mean of rounds",9V45,regrow,all,mi,0.9048,0.8984,0.9114
+2,"time ratio, min of rounds",9V45,grow64,ctl,fs,1.0033,0.9980,1.0086
+2,"time ratio, min of rounds",9V45,grow64,q,fs,0.9846,0.9764,0.9929
+2,"time ratio, min of rounds",9V45,grow64,qr,q,0.9645,0.9580,0.9710
+2,"time ratio, min of rounds",9V45,grow64,qm,q,0.9628,0.9565,0.9691
+2,"time ratio, min of rounds",9V45,grow64,qz,q,0.9940,0.9858,1.0023
+2,"time ratio, min of rounds",9V45,grow64,q2,q,1.0002,0.9952,1.0053
+2,"time ratio, min of rounds",9V45,grow64,q2,fs,0.9848,0.9778,0.9919
+2,"time ratio, min of rounds",9V45,grow64,qc,q,0.9893,0.9817,0.9971
+2,"time ratio, min of rounds",9V45,grow64,all,q,0.9245,0.9180,0.9311
+2,"time ratio, min of rounds",9V45,grow64,fs,p,1.0161,1.0095,1.0227
+2,"time ratio, min of rounds",9V45,grow64,q,p,1.0004,0.9938,1.0071
+2,"time ratio, mean of rounds",9V45,grow64,p,mi,1.1247,1.1157,1.1338
+2,"time ratio, mean of rounds",9V45,grow64,fs,mi,1.1401,1.1302,1.1500
+2,"time ratio, mean of rounds",9V45,grow64,ctl,mi,1.1430,1.1324,1.1537
+2,"time ratio, mean of rounds",9V45,grow64,q,mi,1.1225,1.1117,1.1333
+2,"time ratio, mean of rounds",9V45,grow64,qr,mi,1.0837,1.0752,1.0923
+2,"time ratio, mean of rounds",9V45,grow64,qm,mi,1.0817,1.0728,1.0907
+2,"time ratio, mean of rounds",9V45,grow64,qz,mi,1.1144,1.1056,1.1234
+2,"time ratio, mean of rounds",9V45,grow64,q2,mi,1.1201,1.1113,1.1291
+2,"time ratio, mean of rounds",9V45,grow64,qc,mi,1.1140,1.1042,1.1238
+2,"time ratio, mean of rounds",9V45,grow64,all,mi,1.0419,1.0334,1.0504
+2,"time ratio, min of rounds",9V45,grow1k,ctl,fs,0.9989,0.9959,1.0020
+2,"time ratio, min of rounds",9V45,grow1k,q,fs,0.9995,0.9947,1.0043
+2,"time ratio, min of rounds",9V45,grow1k,qr,q,0.9975,0.9919,1.0032
+2,"time ratio, min of rounds",9V45,grow1k,qm,q,0.9275,0.9215,0.9334
+2,"time ratio, min of rounds",9V45,grow1k,qz,q,1.0069,0.9917,1.0223
+2,"time ratio, min of rounds",9V45,grow1k,q2,q,0.9958,0.9906,1.0010
+2,"time ratio, min of rounds",9V45,grow1k,q2,fs,0.9953,0.9915,0.9992
+2,"time ratio, min of rounds",9V45,grow1k,qc,q,0.9873,0.9813,0.9934
+2,"time ratio, min of rounds",9V45,grow1k,all,q,0.9261,0.9200,0.9321
+2,"time ratio, min of rounds",9V45,grow1k,fs,p,1.0019,0.9968,1.0071
+2,"time ratio, min of rounds",9V45,grow1k,q,p,1.0014,0.9943,1.0086
+2,"time ratio, mean of rounds",9V45,grow1k,p,mi,0.9905,0.9840,0.9971
+2,"time ratio, mean of rounds",9V45,grow1k,fs,mi,0.9913,0.9834,0.9992
+2,"time ratio, mean of rounds",9V45,grow1k,ctl,mi,0.9950,0.9869,1.0032
+2,"time ratio, mean of rounds",9V45,grow1k,q,mi,0.9972,0.9840,1.0106
+2,"time ratio, mean of rounds",9V45,grow1k,qr,mi,0.9887,0.9789,0.9985
+2,"time ratio, mean of rounds",9V45,grow1k,qm,mi,0.9224,0.9131,0.9317
+2,"time ratio, mean of rounds",9V45,grow1k,qz,mi,1.0005,0.9855,1.0157
+2,"time ratio, mean of rounds",9V45,grow1k,q2,mi,0.9924,0.9811,1.0037
+2,"time ratio, mean of rounds",9V45,grow1k,qc,mi,0.9840,0.9748,0.9933
+2,"time ratio, mean of rounds",9V45,grow1k,all,mi,0.9205,0.9126,0.9285
+2,"time ratio, min of rounds",9V45,large,ctl,fs,0.9975,0.9938,1.0011
+2,"time ratio, min of rounds",9V45,large,q,fs,0.9988,0.9947,1.0030
+2,"time ratio, min of rounds",9V45,large,qr,q,0.9973,0.9938,1.0008
+2,"time ratio, min of rounds",9V45,large,qm,q,0.8349,0.8320,0.8378
+2,"time ratio, min of rounds",9V45,large,qz,q,1.0005,0.9965,1.0045
+2,"time ratio, min of rounds",9V45,large,q2,q,0.9989,0.9954,1.0025
+2,"time ratio, min of rounds",9V45,large,q2,fs,0.9978,0.9928,1.0027
+2,"time ratio, min of rounds",9V45,large,qc,q,1.0167,1.0125,1.0210
+2,"time ratio, min of rounds",9V45,large,all,q,0.8363,0.8334,0.8392
+2,"time ratio, min of rounds",9V45,large,fs,p,1.0002,0.9966,1.0039
+2,"time ratio, min of rounds",9V45,large,q,p,0.9990,0.9946,1.0035
+2,"time ratio, mean of rounds",9V45,large,p,mi,0.6689,0.6615,0.6764
+2,"time ratio, mean of rounds",9V45,large,fs,mi,0.6691,0.6617,0.6767
+2,"time ratio, mean of rounds",9V45,large,ctl,mi,0.6632,0.6566,0.6698
+2,"time ratio, mean of rounds",9V45,large,q,mi,0.6661,0.6586,0.6736
+2,"time ratio, mean of rounds",9V45,large,qr,mi,0.6701,0.6613,0.6791
+2,"time ratio, mean of rounds",9V45,large,qm,mi,0.5564,0.5505,0.5623
+2,"time ratio, mean of rounds",9V45,large,qz,mi,0.6679,0.6600,0.6759
+2,"time ratio, mean of rounds",9V45,large,q2,mi,0.6647,0.6576,0.6718
+2,"time ratio, mean of rounds",9V45,large,qc,mi,0.6777,0.6701,0.6854
+2,"time ratio, mean of rounds",9V45,large,all,mi,0.5617,0.5536,0.5700
+2,"time ratio, min of rounds",9V74,wild,ctl,fs,1.0005,0.9982,1.0027
+2,"time ratio, min of rounds",9V74,wild,q,fs,1.0042,1.0017,1.0066
+2,"time ratio, min of rounds",9V74,wild,qr,q,0.9965,0.9942,0.9988
+2,"time ratio, min of rounds",9V74,wild,qm,q,0.9801,0.9774,0.9828
+2,"time ratio, min of rounds",9V74,wild,qz,q,0.9982,0.9956,1.0007
+2,"time ratio, min of rounds",9V74,wild,q2,q,0.9958,0.9917,1.0000
+2,"time ratio, min of rounds",9V74,wild,q2,fs,0.9999,0.9960,1.0039
+2,"time ratio, min of rounds",9V74,wild,qc,q,1.0207,1.0181,1.0234
+2,"time ratio, min of rounds",9V74,wild,all,q,0.9736,0.9710,0.9763
+2,"time ratio, min of rounds",9V74,wild,fs,p,0.8540,0.8519,0.8561
+2,"time ratio, min of rounds",9V74,wild,q,p,0.8576,0.8554,0.8597
+2,"time ratio, mean of rounds",9V74,wild,p,mi,1.2811,1.2729,1.2892
+2,"time ratio, mean of rounds",9V74,wild,fs,mi,1.0998,1.0917,1.1079
+2,"time ratio, mean of rounds",9V74,wild,ctl,mi,1.0992,1.0910,1.1074
+2,"time ratio, mean of rounds",9V74,wild,q,mi,1.1037,1.0963,1.1112
+2,"time ratio, mean of rounds",9V74,wild,qr,mi,1.1020,1.0944,1.1097
+2,"time ratio, mean of rounds",9V74,wild,qm,mi,1.0802,1.0728,1.0876
+2,"time ratio, mean of rounds",9V74,wild,qz,mi,1.0997,1.0921,1.1073
+2,"time ratio, mean of rounds",9V74,wild,q2,mi,1.0993,1.0916,1.1070
+2,"time ratio, mean of rounds",9V74,wild,qc,mi,1.1275,1.1201,1.1350
+2,"time ratio, mean of rounds",9V74,wild,all,mi,1.0718,1.0648,1.0787
+2,"time ratio, min of rounds",9V74,growmix,ctl,fs,1.0003,0.9985,1.0021
+2,"time ratio, min of rounds",9V74,growmix,q,fs,1.0037,1.0015,1.0059
+2,"time ratio, min of rounds",9V74,growmix,qr,q,0.9543,0.9524,0.9562
+2,"time ratio, min of rounds",9V74,growmix,qm,q,0.9999,0.9975,1.0023
+2,"time ratio, min of rounds",9V74,growmix,qz,q,0.9989,0.9965,1.0013
+2,"time ratio, min of rounds",9V74,growmix,q2,q,0.9982,0.9954,1.0011
+2,"time ratio, min of rounds",9V74,growmix,q2,fs,1.0019,0.9996,1.0043
+2,"time ratio, min of rounds",9V74,growmix,qc,q,0.9983,0.9954,1.0013
+2,"time ratio, min of rounds",9V74,growmix,all,q,0.9574,0.9550,0.9598
+2,"time ratio, min of rounds",9V74,growmix,fs,p,0.8786,0.8770,0.8803
+2,"time ratio, min of rounds",9V74,growmix,q,p,0.8819,0.8800,0.8839
+2,"time ratio, mean of rounds",9V74,growmix,p,mi,1.1120,1.1083,1.1156
+2,"time ratio, mean of rounds",9V74,growmix,fs,mi,0.9782,0.9749,0.9814
+2,"time ratio, mean of rounds",9V74,growmix,ctl,mi,0.9795,0.9759,0.9832
+2,"time ratio, mean of rounds",9V74,growmix,q,mi,0.9811,0.9776,0.9846
+2,"time ratio, mean of rounds",9V74,growmix,qr,mi,0.9376,0.9345,0.9407
+2,"time ratio, mean of rounds",9V74,growmix,qm,mi,0.9828,0.9785,0.9871
+2,"time ratio, mean of rounds",9V74,growmix,qz,mi,0.9816,0.9784,0.9849
+2,"time ratio, mean of rounds",9V74,growmix,q2,mi,0.9807,0.9768,0.9845
+2,"time ratio, mean of rounds",9V74,growmix,qc,mi,0.9796,0.9761,0.9831
+2,"time ratio, mean of rounds",9V74,growmix,all,mi,0.9406,0.9376,0.9437
+2,"time ratio, min of rounds",9V74,phase,ctl,fs,0.9980,0.9954,1.0005
+2,"time ratio, min of rounds",9V74,phase,q,fs,1.0046,1.0019,1.0072
+2,"time ratio, min of rounds",9V74,phase,qr,q,0.9981,0.9959,1.0004
+2,"time ratio, min of rounds",9V74,phase,qm,q,0.9920,0.9893,0.9948
+2,"time ratio, min of rounds",9V74,phase,qz,q,1.0011,0.9986,1.0037
+2,"time ratio, min of rounds",9V74,phase,q2,q,0.9937,0.9898,0.9976
+2,"time ratio, min of rounds",9V74,phase,q2,fs,0.9982,0.9941,1.0023
+2,"time ratio, min of rounds",9V74,phase,qc,q,1.0027,0.9999,1.0055
+2,"time ratio, min of rounds",9V74,phase,all,q,0.9921,0.9896,0.9947
+2,"time ratio, min of rounds",9V74,phase,fs,p,0.9342,0.9321,0.9362
+2,"time ratio, min of rounds",9V74,phase,q,p,0.9384,0.9361,0.9408
+2,"time ratio, mean of rounds",9V74,phase,p,mi,1.1355,1.1276,1.1434
+2,"time ratio, mean of rounds",9V74,phase,fs,mi,1.0632,1.0562,1.0703
+2,"time ratio, mean of rounds",9V74,phase,ctl,mi,1.0633,1.0561,1.0706
+2,"time ratio, mean of rounds",9V74,phase,q,mi,1.0679,1.0609,1.0749
+2,"time ratio, mean of rounds",9V74,phase,qr,mi,1.0669,1.0593,1.0745
+2,"time ratio, mean of rounds",9V74,phase,qm,mi,1.0583,1.0514,1.0652
+2,"time ratio, mean of rounds",9V74,phase,qz,mi,1.0670,1.0602,1.0739
+2,"time ratio, mean of rounds",9V74,phase,q2,mi,1.0608,1.0531,1.0685
+2,"time ratio, mean of rounds",9V74,phase,qc,mi,1.0693,1.0626,1.0760
+2,"time ratio, mean of rounds",9V74,phase,all,mi,1.0589,1.0514,1.0665
+2,"time ratio, min of rounds",9V74,regrow,ctl,fs,1.0001,0.9979,1.0023
+2,"time ratio, min of rounds",9V74,regrow,q,fs,1.0107,1.0083,1.0131
+2,"time ratio, min of rounds",9V74,regrow,qr,q,0.9672,0.9647,0.9698
+2,"time ratio, min of rounds",9V74,regrow,qm,q,0.9771,0.9747,0.9795
+2,"time ratio, min of rounds",9V74,regrow,qz,q,0.9991,0.9968,1.0014
+2,"time ratio, min of rounds",9V74,regrow,q2,q,0.9889,0.9866,0.9912
+2,"time ratio, min of rounds",9V74,regrow,q2,fs,0.9995,0.9970,1.0019
+2,"time ratio, min of rounds",9V74,regrow,qc,q,1.0016,0.9989,1.0043
+2,"time ratio, min of rounds",9V74,regrow,all,q,0.9456,0.9432,0.9480
+2,"time ratio, min of rounds",9V74,regrow,fs,p,0.8133,0.8100,0.8166
+2,"time ratio, min of rounds",9V74,regrow,q,p,0.8220,0.8185,0.8254
+2,"time ratio, mean of rounds",9V74,regrow,p,mi,1.1323,1.1284,1.1362
+2,"time ratio, mean of rounds",9V74,regrow,fs,mi,0.9133,0.9099,0.9166
+2,"time ratio, mean of rounds",9V74,regrow,ctl,mi,0.9146,0.9110,0.9182
+2,"time ratio, mean of rounds",9V74,regrow,q,mi,0.9245,0.9208,0.9281
+2,"time ratio, mean of rounds",9V74,regrow,qr,mi,0.8942,0.8909,0.8976
+2,"time ratio, mean of rounds",9V74,regrow,qm,mi,0.9043,0.8999,0.9088
+2,"time ratio, mean of rounds",9V74,regrow,qz,mi,0.9245,0.9206,0.9285
+2,"time ratio, mean of rounds",9V74,regrow,q2,mi,0.9142,0.9093,0.9191
+2,"time ratio, mean of rounds",9V74,regrow,qc,mi,0.9258,0.9228,0.9289
+2,"time ratio, mean of rounds",9V74,regrow,all,mi,0.8765,0.8733,0.8798
+2,"time ratio, min of rounds",9V74,grow64,ctl,fs,1.0010,0.9984,1.0035
+2,"time ratio, min of rounds",9V74,grow64,q,fs,0.9792,0.9756,0.9829
+2,"time ratio, min of rounds",9V74,grow64,qr,q,0.9518,0.9491,0.9546
+2,"time ratio, min of rounds",9V74,grow64,qm,q,0.9758,0.9712,0.9804
+2,"time ratio, min of rounds",9V74,grow64,qz,q,0.9986,0.9942,1.0031
+2,"time ratio, min of rounds",9V74,grow64,q2,q,1.0066,1.0022,1.0110
+2,"time ratio, min of rounds",9V74,grow64,q2,fs,0.9857,0.9816,0.9898
+2,"time ratio, min of rounds",9V74,grow64,qc,q,0.9917,0.9864,0.9970
+2,"time ratio, min of rounds",9V74,grow64,all,q,0.9299,0.9246,0.9352
+2,"time ratio, min of rounds",9V74,grow64,fs,p,0.9913,0.9889,0.9937
+2,"time ratio, min of rounds",9V74,grow64,q,p,0.9707,0.9670,0.9744
+2,"time ratio, mean of rounds",9V74,grow64,p,mi,1.0769,1.0718,1.0821
+2,"time ratio, mean of rounds",9V74,grow64,fs,mi,1.0784,1.0717,1.0852
+2,"time ratio, mean of rounds",9V74,grow64,ctl,mi,1.0787,1.0723,1.0852
+2,"time ratio, mean of rounds",9V74,grow64,q,mi,1.0577,1.0516,1.0638
+2,"time ratio, mean of rounds",9V74,grow64,qr,mi,1.0184,1.0109,1.0259
+2,"time ratio, mean of rounds",9V74,grow64,qm,mi,1.0277,1.0221,1.0334
+2,"time ratio, mean of rounds",9V74,grow64,qz,mi,1.0590,1.0511,1.0670
+2,"time ratio, mean of rounds",9V74,grow64,q2,mi,1.0642,1.0574,1.0710
+2,"time ratio, mean of rounds",9V74,grow64,qc,mi,1.0510,1.0442,1.0579
+2,"time ratio, mean of rounds",9V74,grow64,all,mi,0.9892,0.9825,0.9959
+2,"time ratio, min of rounds",9V74,grow1k,ctl,fs,0.9990,0.9975,1.0005
+2,"time ratio, min of rounds",9V74,grow1k,q,fs,0.9940,0.9921,0.9959
+2,"time ratio, min of rounds",9V74,grow1k,qr,q,1.0037,0.9973,1.0101
+2,"time ratio, min of rounds",9V74,grow1k,qm,q,0.9239,0.9220,0.9259
+2,"time ratio, min of rounds",9V74,grow1k,qz,q,1.0050,0.9983,1.0117
+2,"time ratio, min of rounds",9V74,grow1k,q2,q,1.0036,1.0016,1.0056
+2,"time ratio, min of rounds",9V74,grow1k,q2,fs,0.9976,0.9959,0.9993
+2,"time ratio, min of rounds",9V74,grow1k,qc,q,1.0007,0.9985,1.0029
+2,"time ratio, min of rounds",9V74,grow1k,all,q,0.9234,0.9211,0.9257
+2,"time ratio, min of rounds",9V74,grow1k,fs,p,0.9949,0.9930,0.9968
+2,"time ratio, min of rounds",9V74,grow1k,q,p,0.9889,0.9868,0.9910
+2,"time ratio, mean of rounds",9V74,grow1k,p,mi,0.9468,0.9429,0.9508
+2,"time ratio, mean of rounds",9V74,grow1k,fs,mi,0.9442,0.9397,0.9487
+2,"time ratio, mean of rounds",9V74,grow1k,ctl,mi,0.9456,0.9403,0.9510
+2,"time ratio, mean of rounds",9V74,grow1k,q,mi,0.9387,0.9344,0.9430
+2,"time ratio, mean of rounds",9V74,grow1k,qr,mi,0.9435,0.9358,0.9513
+2,"time ratio, mean of rounds",9V74,grow1k,qm,mi,0.8702,0.8653,0.8752
+2,"time ratio, mean of rounds",9V74,grow1k,qz,mi,0.9431,0.9354,0.9508
+2,"time ratio, mean of rounds",9V74,grow1k,q2,mi,0.9409,0.9362,0.9456
+2,"time ratio, mean of rounds",9V74,grow1k,qc,mi,0.9382,0.9338,0.9426
+2,"time ratio, mean of rounds",9V74,grow1k,all,mi,0.8670,0.8627,0.8712
+2,"time ratio, min of rounds",9V74,large,ctl,fs,1.0015,0.9995,1.0036
+2,"time ratio, min of rounds",9V74,large,q,fs,1.0000,0.9976,1.0025
+2,"time ratio, min of rounds",9V74,large,qr,q,0.9998,0.9974,1.0022
+2,"time ratio, min of rounds",9V74,large,qm,q,0.8318,0.8298,0.8337
+2,"time ratio, min of rounds",9V74,large,qz,q,0.9995,0.9972,1.0018
+2,"time ratio, min of rounds",9V74,large,q2,q,1.0000,0.9974,1.0025
+2,"time ratio, min of rounds",9V74,large,q2,fs,1.0000,0.9974,1.0025
+2,"time ratio, min of rounds",9V74,large,qc,q,1.0134,1.0108,1.0159
+2,"time ratio, min of rounds",9V74,large,all,q,0.8326,0.8305,0.8346
+2,"time ratio, min of rounds",9V74,large,fs,p,0.9993,0.9972,1.0014
+2,"time ratio, min of rounds",9V74,large,q,p,0.9993,0.9969,1.0017
+2,"time ratio, mean of rounds",9V74,large,p,mi,0.7172,0.7138,0.7206
+2,"time ratio, mean of rounds",9V74,large,fs,mi,0.7163,0.7126,0.7200
+2,"time ratio, mean of rounds",9V74,large,ctl,mi,0.7163,0.7127,0.7198
+2,"time ratio, mean of rounds",9V74,large,q,mi,0.7143,0.7109,0.7178
+2,"time ratio, mean of rounds",9V74,large,qr,mi,0.7149,0.7113,0.7186
+2,"time ratio, mean of rounds",9V74,large,qm,mi,0.5942,0.5920,0.5964
+2,"time ratio, mean of rounds",9V74,large,qz,mi,0.7175,0.7132,0.7218
+2,"time ratio, mean of rounds",9V74,large,q2,mi,0.7149,0.7116,0.7183
+2,"time ratio, mean of rounds",9V74,large,qc,mi,0.7260,0.7221,0.7298
+2,"time ratio, mean of rounds",9V74,large,all,mi,0.5937,0.5910,0.5965
+2,"time ratio, min of rounds",Intel,wild,ctl,fs,1.0014,0.9955,1.0073
+2,"time ratio, min of rounds",Intel,wild,q,fs,0.9657,0.9578,0.9736
+2,"time ratio, min of rounds",Intel,wild,qr,q,0.9938,0.9875,1.0001
+2,"time ratio, min of rounds",Intel,wild,qm,q,0.9867,0.9804,0.9930
+2,"time ratio, min of rounds",Intel,wild,qz,q,0.9914,0.9840,0.9989
+2,"time ratio, min of rounds",Intel,wild,q2,q,0.9963,0.9873,1.0054
+2,"time ratio, min of rounds",Intel,wild,q2,fs,0.9621,0.9565,0.9677
+2,"time ratio, min of rounds",Intel,wild,qc,q,1.0935,1.0861,1.1010
+2,"time ratio, min of rounds",Intel,wild,all,q,0.9706,0.9639,0.9773
+2,"time ratio, min of rounds",Intel,wild,fs,p,0.8885,0.8827,0.8943
+2,"time ratio, min of rounds",Intel,wild,q,p,0.8579,0.8519,0.8641
+2,"time ratio, mean of rounds",Intel,wild,p,mi,1.0121,0.9892,1.0355
+2,"time ratio, mean of rounds",Intel,wild,fs,mi,0.8998,0.8787,0.9213
+2,"time ratio, mean of rounds",Intel,wild,ctl,mi,0.9005,0.8807,0.9207
+2,"time ratio, mean of rounds",Intel,wild,q,mi,0.8659,0.8490,0.8830
+2,"time ratio, mean of rounds",Intel,wild,qr,mi,0.8557,0.8407,0.8711
+2,"time ratio, mean of rounds",Intel,wild,qm,mi,0.8510,0.8354,0.8669
+2,"time ratio, mean of rounds",Intel,wild,qz,mi,0.8605,0.8451,0.8762
+2,"time ratio, mean of rounds",Intel,wild,q2,mi,0.8625,0.8453,0.8801
+2,"time ratio, mean of rounds",Intel,wild,qc,mi,0.9457,0.9306,0.9612
+2,"time ratio, mean of rounds",Intel,wild,all,mi,0.8420,0.8271,0.8571
+2,"time ratio, min of rounds",Intel,growmix,ctl,fs,1.0008,0.9973,1.0043
+2,"time ratio, min of rounds",Intel,growmix,q,fs,1.0045,0.9956,1.0134
+2,"time ratio, min of rounds",Intel,growmix,qr,q,0.9755,0.9671,0.9839
+2,"time ratio, min of rounds",Intel,growmix,qm,q,1.0124,1.0036,1.0212
+2,"time ratio, min of rounds",Intel,growmix,qz,q,1.0088,1.0015,1.0162
+2,"time ratio, min of rounds",Intel,growmix,q2,q,0.9917,0.9825,1.0010
+2,"time ratio, min of rounds",Intel,growmix,q2,fs,0.9961,0.9860,1.0064
+2,"time ratio, min of rounds",Intel,growmix,qc,q,1.0024,0.9959,1.0088
+2,"time ratio, min of rounds",Intel,growmix,all,q,0.9779,0.9708,0.9851
+2,"time ratio, min of rounds",Intel,growmix,fs,p,0.9583,0.9509,0.9658
+2,"time ratio, min of rounds",Intel,growmix,q,p,0.9626,0.9557,0.9696
+2,"time ratio, mean of rounds",Intel,growmix,p,mi,1.0305,1.0230,1.0380
+2,"time ratio, mean of rounds",Intel,growmix,fs,mi,0.9865,0.9753,0.9979
+2,"time ratio, mean of rounds",Intel,growmix,ctl,mi,0.9873,0.9777,0.9969
+2,"time ratio, mean of rounds",Intel,growmix,q,mi,0.9880,0.9815,0.9945
+2,"time ratio, mean of rounds",Intel,growmix,qr,mi,0.9679,0.9562,0.9797
+2,"time ratio, mean of rounds",Intel,growmix,qm,mi,1.0025,0.9883,1.0170
+2,"time ratio, mean of rounds",Intel,growmix,qz,mi,1.0006,0.9888,1.0125
+2,"time ratio, mean of rounds",Intel,growmix,q2,mi,0.9831,0.9706,0.9957
+2,"time ratio, mean of rounds",Intel,growmix,qc,mi,0.9926,0.9821,1.0031
+2,"time ratio, mean of rounds",Intel,growmix,all,mi,0.9679,0.9599,0.9760
+2,"time ratio, min of rounds",Intel,phase,ctl,fs,0.9972,0.9925,1.0018
+2,"time ratio, min of rounds",Intel,phase,q,fs,0.9609,0.9526,0.9693
+2,"time ratio, min of rounds",Intel,phase,qr,q,0.9955,0.9888,1.0022
+2,"time ratio, min of rounds",Intel,phase,qm,q,0.9953,0.9890,1.0016
+2,"time ratio, min of rounds",Intel,phase,qz,q,1.0018,0.9954,1.0082
+2,"time ratio, min of rounds",Intel,phase,q2,q,0.9974,0.9921,1.0028
+2,"time ratio, min of rounds",Intel,phase,q2,fs,0.9584,0.9529,0.9640
+2,"time ratio, min of rounds",Intel,phase,qc,q,1.0054,0.9980,1.0128
+2,"time ratio, min of rounds",Intel,phase,all,q,0.9915,0.9844,0.9988
+2,"time ratio, min of rounds",Intel,phase,fs,p,0.9852,0.9793,0.9912
+2,"time ratio, min of rounds",Intel,phase,q,p,0.9467,0.9394,0.9540
+2,"time ratio, mean of rounds",Intel,phase,p,mi,1.0416,1.0247,1.0588
+2,"time ratio, mean of rounds",Intel,phase,fs,mi,1.0221,1.0046,1.0399
+2,"time ratio, mean of rounds",Intel,phase,ctl,mi,1.0254,1.0080,1.0431
+2,"time ratio, mean of rounds",Intel,phase,q,mi,0.9863,0.9698,1.0030
+2,"time ratio, mean of rounds",Intel,phase,qr,mi,0.9817,0.9665,0.9973
+2,"time ratio, mean of rounds",Intel,phase,qm,mi,0.9808,0.9625,0.9994
+2,"time ratio, mean of rounds",Intel,phase,qz,mi,0.9891,0.9747,1.0036
+2,"time ratio, mean of rounds",Intel,phase,q2,mi,0.9879,0.9729,1.0030
+2,"time ratio, mean of rounds",Intel,phase,qc,mi,0.9939,0.9772,1.0108
+2,"time ratio, mean of rounds",Intel,phase,all,mi,0.9801,0.9675,0.9929
+2,"time ratio, min of rounds",Intel,regrow,ctl,fs,1.0021,0.9984,1.0059
+2,"time ratio, min of rounds",Intel,regrow,q,fs,1.0155,1.0031,1.0280
+2,"time ratio, min of rounds",Intel,regrow,qr,q,0.9755,0.9620,0.9891
+2,"time ratio, min of rounds",Intel,regrow,qm,q,0.9936,0.9827,1.0046
+2,"time ratio, min of rounds",Intel,regrow,qz,q,1.0078,0.9920,1.0238
+2,"time ratio, min of rounds",Intel,regrow,q2,q,0.9860,0.9755,0.9966
+2,"time ratio, min of rounds",Intel,regrow,q2,fs,1.0013,0.9939,1.0086
+2,"time ratio, min of rounds",Intel,regrow,qc,q,1.0020,0.9935,1.0105
+2,"time ratio, min of rounds",Intel,regrow,all,q,0.9508,0.9385,0.9632
+2,"time ratio, min of rounds",Intel,regrow,fs,p,0.8337,0.8251,0.8424
+2,"time ratio, min of rounds",Intel,regrow,q,p,0.8466,0.8378,0.8555
+2,"time ratio, mean of rounds",Intel,regrow,p,mi,1.0456,1.0332,1.0583
+2,"time ratio, mean of rounds",Intel,regrow,fs,mi,0.8729,0.8614,0.8845
+2,"time ratio, mean of rounds",Intel,regrow,ctl,mi,0.8718,0.8614,0.8824
+2,"time ratio, mean of rounds",Intel,regrow,q,mi,0.8860,0.8745,0.8977
+2,"time ratio, mean of rounds",Intel,regrow,qr,mi,0.8665,0.8551,0.8782
+2,"time ratio, mean of rounds",Intel,regrow,qm,mi,0.8816,0.8675,0.8959
+2,"time ratio, mean of rounds",Intel,regrow,qz,mi,0.8895,0.8773,0.9020
+2,"time ratio, mean of rounds",Intel,regrow,q2,mi,0.8727,0.8634,0.8821
+2,"time ratio, mean of rounds",Intel,regrow,qc,mi,0.8861,0.8770,0.8953
+2,"time ratio, mean of rounds",Intel,regrow,all,mi,0.8427,0.8347,0.8507
+2,"time ratio, min of rounds",Intel,grow64,ctl,fs,1.0002,0.9980,1.0024
+2,"time ratio, min of rounds",Intel,grow64,q,fs,0.9765,0.9712,0.9818
+2,"time ratio, min of rounds",Intel,grow64,qr,q,0.9507,0.9345,0.9672
+2,"time ratio, min of rounds",Intel,grow64,qm,q,0.9865,0.9817,0.9913
+2,"time ratio, min of rounds",Intel,grow64,qz,q,0.9985,0.9925,1.0046
+2,"time ratio, min of rounds",Intel,grow64,q2,q,1.0116,0.9954,1.0281
+2,"time ratio, min of rounds",Intel,grow64,q2,fs,0.9878,0.9723,1.0035
+2,"time ratio, min of rounds",Intel,grow64,qc,q,0.9903,0.9726,1.0083
+2,"time ratio, min of rounds",Intel,grow64,all,q,0.9284,0.9223,0.9345
+2,"time ratio, min of rounds",Intel,grow64,fs,p,0.9533,0.9450,0.9617
+2,"time ratio, min of rounds",Intel,grow64,q,p,0.9309,0.9250,0.9369
+2,"time ratio, mean of rounds",Intel,grow64,p,mi,1.0834,1.0725,1.0944
+2,"time ratio, mean of rounds",Intel,grow64,fs,mi,1.0365,1.0237,1.0494
+2,"time ratio, mean of rounds",Intel,grow64,ctl,mi,1.0354,1.0227,1.0482
+2,"time ratio, mean of rounds",Intel,grow64,q,mi,1.0064,0.9994,1.0135
+2,"time ratio, mean of rounds",Intel,grow64,qr,mi,0.9604,0.9400,0.9813
+2,"time ratio, mean of rounds",Intel,grow64,qm,mi,0.9993,0.9875,1.0112
+2,"time ratio, mean of rounds",Intel,grow64,qz,mi,1.0058,0.9946,1.0170
+2,"time ratio, mean of rounds",Intel,grow64,q2,mi,1.0184,0.9966,1.0406
+2,"time ratio, mean of rounds",Intel,grow64,qc,mi,0.9981,0.9787,1.0178
+2,"time ratio, mean of rounds",Intel,grow64,all,mi,0.9358,0.9263,0.9453
+2,"time ratio, min of rounds",Intel,grow1k,ctl,fs,1.0005,0.9984,1.0027
+2,"time ratio, min of rounds",Intel,grow1k,q,fs,1.0141,1.0081,1.0201
+2,"time ratio, min of rounds",Intel,grow1k,qr,q,1.0043,0.9960,1.0127
+2,"time ratio, min of rounds",Intel,grow1k,qm,q,0.9658,0.9625,0.9691
+2,"time ratio, min of rounds",Intel,grow1k,qz,q,1.0005,0.9969,1.0042
+2,"time ratio, min of rounds",Intel,grow1k,q2,q,0.9887,0.9803,0.9972
+2,"time ratio, min of rounds",Intel,grow1k,q2,fs,1.0026,0.9942,1.0112
+2,"time ratio, min of rounds",Intel,grow1k,qc,q,1.0011,0.9926,1.0097
+2,"time ratio, min of rounds",Intel,grow1k,all,q,0.9691,0.9650,0.9732
+2,"time ratio, min of rounds",Intel,grow1k,fs,p,0.9754,0.9669,0.9840
+2,"time ratio, min of rounds",Intel,grow1k,q,p,0.9891,0.9836,0.9947
+2,"time ratio, mean of rounds",Intel,grow1k,p,mi,0.9413,0.9283,0.9544
+2,"time ratio, mean of rounds",Intel,grow1k,fs,mi,0.9207,0.8998,0.9421
+2,"time ratio, mean of rounds",Intel,grow1k,ctl,mi,0.9160,0.8960,0.9365
+2,"time ratio, mean of rounds",Intel,grow1k,q,mi,0.9315,0.9140,0.9493
+2,"time ratio, mean of rounds",Intel,grow1k,qr,mi,0.9363,0.9175,0.9554
+2,"time ratio, mean of rounds",Intel,grow1k,qm,mi,0.9002,0.8839,0.9169
+2,"time ratio, mean of rounds",Intel,grow1k,qz,mi,0.9289,0.9131,0.9450
+2,"time ratio, mean of rounds",Intel,grow1k,q2,mi,0.9204,0.8992,0.9422
+2,"time ratio, mean of rounds",Intel,grow1k,qc,mi,0.9320,0.9156,0.9487
+2,"time ratio, mean of rounds",Intel,grow1k,all,mi,0.9010,0.8847,0.9175
+2,"time ratio, min of rounds",Intel,large,ctl,fs,0.9972,0.9939,1.0004
+2,"time ratio, min of rounds",Intel,large,q,fs,0.9992,0.9943,1.0041
+2,"time ratio, min of rounds",Intel,large,qr,q,0.9996,0.9961,1.0032
+2,"time ratio, min of rounds",Intel,large,qm,q,0.8792,0.8759,0.8825
+2,"time ratio, min of rounds",Intel,large,qz,q,0.9980,0.9944,1.0016
+2,"time ratio, min of rounds",Intel,large,q2,q,0.9993,0.9950,1.0036
+2,"time ratio, min of rounds",Intel,large,q2,fs,0.9985,0.9922,1.0048
+2,"time ratio, min of rounds",Intel,large,qc,q,1.0152,1.0105,1.0199
+2,"time ratio, min of rounds",Intel,large,all,q,0.8815,0.8772,0.8857
+2,"time ratio, min of rounds",Intel,large,fs,p,0.9990,0.9951,1.0029
+2,"time ratio, min of rounds",Intel,large,q,p,0.9982,0.9934,1.0030
+2,"time ratio, mean of rounds",Intel,large,p,mi,0.5567,0.5516,0.5618
+2,"time ratio, mean of rounds",Intel,large,fs,mi,0.5539,0.5502,0.5576
+2,"time ratio, mean of rounds",Intel,large,ctl,mi,0.5524,0.5486,0.5562
+2,"time ratio, mean of rounds",Intel,large,q,mi,0.5514,0.5480,0.5549
+2,"time ratio, mean of rounds",Intel,large,qr,mi,0.5524,0.5481,0.5568
+2,"time ratio, mean of rounds",Intel,large,qm,mi,0.4866,0.4818,0.4913
+2,"time ratio, mean of rounds",Intel,large,qz,mi,0.5535,0.5483,0.5587
+2,"time ratio, mean of rounds",Intel,large,q2,mi,0.5517,0.5492,0.5541
+2,"time ratio, mean of rounds",Intel,large,qc,mi,0.5608,0.5570,0.5646
+2,"time ratio, mean of rounds",Intel,large,all,mi,0.4873,0.4834,0.4911
+2,"end RSS, MiB",6975P-C,wild,p,,94.5859,,
+2,"peak RSS, MiB",6975P-C,wild,p,,115.4141,,
+2,"process CPU time, ms",6975P-C,wild,p,,140.0000,,
+2,"end RSS, MiB",6975P-C,wild,q,,96.7109,,
+2,"peak RSS, MiB",6975P-C,wild,q,,117.5469,,
+2,"process CPU time, ms",6975P-C,wild,q,,120.0000,,
+2,"end RSS, MiB",6975P-C,wild,qm,,115.7910,,
+2,"peak RSS, MiB",6975P-C,wild,qm,,117.7754,,
+2,"process CPU time, ms",6975P-C,wild,qm,,120.0000,,
+2,"end RSS, MiB",6975P-C,wild,mi,,420.1309,,
+2,"peak RSS, MiB",6975P-C,wild,mi,,420.8320,,
+2,"process CPU time, ms",6975P-C,wild,mi,,130.0000,,
+2,"end RSS, MiB",6975P-C,growmix,p,,1204.8477,,
+2,"peak RSS, MiB",6975P-C,growmix,p,,1227.0469,,
+2,"process CPU time, ms",6975P-C,growmix,p,,240.0000,,
+2,"end RSS, MiB",6975P-C,growmix,q,,1198.8203,,
+2,"peak RSS, MiB",6975P-C,growmix,q,,1220.9316,,
+2,"process CPU time, ms",6975P-C,growmix,q,,230.0000,,
+2,"end RSS, MiB",6975P-C,growmix,qm,,1198.8223,,
+2,"peak RSS, MiB",6975P-C,growmix,qm,,1220.9395,,
+2,"process CPU time, ms",6975P-C,growmix,qm,,240.0000,,
+2,"end RSS, MiB",6975P-C,growmix,mi,,1140.2910,,
+2,"peak RSS, MiB",6975P-C,growmix,mi,,1162.4844,,
+2,"process CPU time, ms",6975P-C,growmix,mi,,230.0000,,
+2,"end RSS, MiB",6975P-C,phase,p,,293.0352,,
+2,"peak RSS, MiB",6975P-C,phase,p,,296.2891,,
+2,"process CPU time, ms",6975P-C,phase,p,,450.0000,,
+2,"end RSS, MiB",6975P-C,phase,q,,292.9531,,
+2,"peak RSS, MiB",6975P-C,phase,q,,296.1992,,
+2,"process CPU time, ms",6975P-C,phase,q,,430.0000,,
+2,"end RSS, MiB",6975P-C,phase,qm,,294.3711,,
+2,"peak RSS, MiB",6975P-C,phase,qm,,298.5000,,
+2,"process CPU time, ms",6975P-C,phase,qm,,430.0000,,
+2,"end RSS, MiB",6975P-C,phase,mi,,546.1602,,
+2,"peak RSS, MiB",6975P-C,phase,mi,,546.8613,,
+2,"process CPU time, ms",6975P-C,phase,mi,,430.0000,,
+2,"end RSS, MiB",6975P-C,regrow,p,,193.9434,,
+2,"peak RSS, MiB",6975P-C,regrow,p,,623.1484,,
+2,"process CPU time, ms",6975P-C,regrow,p,,140.0000,,
+2,"end RSS, MiB",6975P-C,regrow,q,,206.1641,,
+2,"peak RSS, MiB",6975P-C,regrow,q,,617.1191,,
+2,"process CPU time, ms",6975P-C,regrow,q,,120.0000,,
+2,"end RSS, MiB",6975P-C,regrow,qm,,602.5312,,
+2,"peak RSS, MiB",6975P-C,regrow,qm,,617.1230,,
+2,"process CPU time, ms",6975P-C,regrow,qm,,120.0000,,
+2,"end RSS, MiB",6975P-C,regrow,mi,,574.2090,,
+2,"peak RSS, MiB",6975P-C,regrow,mi,,588.7578,,
+2,"process CPU time, ms",6975P-C,regrow,mi,,140.0000,,
+2,"end RSS, MiB",6975P-C,grow64,p,,207.7949,,
+2,"peak RSS, MiB",6975P-C,grow64,p,,1237.8379,,
+2,"process CPU time, ms",6975P-C,grow64,p,,410.0000,,
+2,"end RSS, MiB",6975P-C,grow64,q,,207.7930,,
+2,"peak RSS, MiB",6975P-C,grow64,q,,1237.8438,,
+2,"process CPU time, ms",6975P-C,grow64,q,,380.0000,,
+2,"end RSS, MiB",6975P-C,grow64,qm,,1109.9141,,
+2,"peak RSS, MiB",6975P-C,grow64,qm,,1237.8496,,
+2,"process CPU time, ms",6975P-C,grow64,qm,,380.0000,,
+2,"end RSS, MiB",6975P-C,grow64,mi,,1034.0703,,
+2,"peak RSS, MiB",6975P-C,grow64,mi,,1162.0059,,
+2,"process CPU time, ms",6975P-C,grow64,mi,,400.0000,,
+2,"end RSS, MiB",6975P-C,grow1k,p,,141.5137,,
+2,"peak RSS, MiB",6975P-C,grow1k,p,,1051.5273,,
+2,"process CPU time, ms",6975P-C,grow1k,p,,140.0000,,
+2,"end RSS, MiB",6975P-C,grow1k,q,,141.5156,,
+2,"peak RSS, MiB",6975P-C,grow1k,q,,1051.5352,,
+2,"process CPU time, ms",6975P-C,grow1k,q,,140.0000,,
+2,"end RSS, MiB",6975P-C,grow1k,qm,,1043.5977,,
+2,"peak RSS, MiB",6975P-C,grow1k,qm,,1051.5547,,
+2,"process CPU time, ms",6975P-C,grow1k,qm,,140.0000,,
+2,"end RSS, MiB",6975P-C,grow1k,mi,,1034.0703,,
+2,"peak RSS, MiB",6975P-C,grow1k,mi,,1042.0039,,
+2,"process CPU time, ms",6975P-C,grow1k,mi,,150.0000,,
+2,"end RSS, MiB",6975P-C,large,p,,148.4062,,
+2,"peak RSS, MiB",6975P-C,large,p,,525.9766,,
+2,"process CPU time, ms",6975P-C,large,p,,70.0000,,
+2,"end RSS, MiB",6975P-C,large,q,,148.4102,,
+2,"peak RSS, MiB",6975P-C,large,q,,525.9902,,
+2,"process CPU time, ms",6975P-C,large,q,,70.0000,,
+2,"end RSS, MiB",6975P-C,large,qm,,556.5449,,
+2,"peak RSS, MiB",6975P-C,large,qm,,556.5449,,
+2,"process CPU time, ms",6975P-C,large,qm,,60.0000,,
+2,"end RSS, MiB",6975P-C,large,mi,,1228.2656,,
+2,"peak RSS, MiB",6975P-C,large,mi,,1228.2656,,
+2,"process CPU time, ms",6975P-C,large,mi,,120.0000,,
+2,"end RSS, MiB",7763,wild,p,,94.4414,,
+2,"peak RSS, MiB",7763,wild,p,,115.2812,,
+2,"process CPU time, ms",7763,wild,p,,230.0000,,
+2,"end RSS, MiB",7763,wild,q,,96.5684,,
+2,"peak RSS, MiB",7763,wild,q,,117.4199,,
+2,"process CPU time, ms",7763,wild,q,,200.0000,,
+2,"end RSS, MiB",7763,wild,qm,,115.6484,,
+2,"peak RSS, MiB",7763,wild,qm,,117.6582,,
+2,"process CPU time, ms",7763,wild,qm,,200.0000,,
+2,"end RSS, MiB",7763,wild,mi,,420.1133,,
+2,"peak RSS, MiB",7763,wild,mi,,420.7812,,
+2,"process CPU time, ms",7763,wild,mi,,160.0000,,
+2,"end RSS, MiB",7763,growmix,p,,1204.6992,,
+2,"peak RSS, MiB",7763,growmix,p,,1226.9141,,
+2,"process CPU time, ms",7763,growmix,p,,240.0000,,
+2,"end RSS, MiB",7763,growmix,q,,1198.6719,,
+2,"peak RSS, MiB",7763,growmix,q,,1220.8066,,
+2,"process CPU time, ms",7763,growmix,q,,220.0000,,
+2,"end RSS, MiB",7763,growmix,qm,,1198.6758,,
+2,"peak RSS, MiB",7763,growmix,qm,,1220.8164,,
+2,"process CPU time, ms",7763,growmix,qm,,220.0000,,
+2,"end RSS, MiB",7763,growmix,mi,,1140.2656,,
+2,"peak RSS, MiB",7763,growmix,mi,,1162.4336,,
+2,"process CPU time, ms",7763,growmix,mi,,220.0000,,
+2,"end RSS, MiB",7763,phase,p,,292.8906,,
+2,"peak RSS, MiB",7763,phase,p,,296.1543,,
+2,"process CPU time, ms",7763,phase,p,,700.0000,,
+2,"end RSS, MiB",7763,phase,q,,292.8027,,
+2,"peak RSS, MiB",7763,phase,q,,296.0742,,
+2,"process CPU time, ms",7763,phase,q,,660.0000,,
+2,"end RSS, MiB",7763,phase,qm,,294.2305,,
+2,"peak RSS, MiB",7763,phase,qm,,298.3750,,
+2,"process CPU time, ms",7763,phase,qm,,670.0000,,
+2,"end RSS, MiB",7763,phase,mi,,546.1270,,
+2,"peak RSS, MiB",7763,phase,mi,,546.7852,,
+2,"process CPU time, ms",7763,phase,mi,,610.0000,,
+2,"end RSS, MiB",7763,regrow,p,,193.8047,,
+2,"peak RSS, MiB",7763,regrow,p,,623.0273,,
+2,"process CPU time, ms",7763,regrow,p,,150.0000,,
+2,"end RSS, MiB",7763,regrow,q,,206.0195,,
+2,"peak RSS, MiB",7763,regrow,q,,616.9863,,
+2,"process CPU time, ms",7763,regrow,q,,130.0000,,
+2,"end RSS, MiB",7763,regrow,qm,,602.3828,,
+2,"peak RSS, MiB",7763,regrow,qm,,616.9941,,
+2,"process CPU time, ms",7763,regrow,qm,,130.0000,,
+2,"end RSS, MiB",7763,regrow,mi,,574.1992,,
+2,"peak RSS, MiB",7763,regrow,mi,,588.7168,,
+2,"process CPU time, ms",7763,regrow,mi,,150.0000,,
+2,"end RSS, MiB",7763,grow64,p,,207.7852,,
+2,"peak RSS, MiB",7763,grow64,p,,1237.8203,,
+2,"process CPU time, ms",7763,grow64,p,,450.0000,,
+2,"end RSS, MiB",7763,grow64,q,,207.7891,,
+2,"peak RSS, MiB",7763,grow64,q,,1237.8418,,
+2,"process CPU time, ms",7763,grow64,q,,440.0000,,
+2,"end RSS, MiB",7763,grow64,qm,,1109.9062,,
+2,"peak RSS, MiB",7763,grow64,qm,,1237.8398,,
+2,"process CPU time, ms",7763,grow64,qm,,430.0000,,
+2,"end RSS, MiB",7763,grow64,mi,,1034.0703,,
+2,"peak RSS, MiB",7763,grow64,mi,,1161.9609,,
+2,"process CPU time, ms",7763,grow64,mi,,410.0000,,
+2,"end RSS, MiB",7763,grow1k,p,,141.5039,,
+2,"peak RSS, MiB",7763,grow1k,p,,1051.5156,,
+2,"process CPU time, ms",7763,grow1k,p,,90.0000,,
+2,"end RSS, MiB",7763,grow1k,q,,141.5078,,
+2,"peak RSS, MiB",7763,grow1k,q,,1051.5332,,
+2,"process CPU time, ms",7763,grow1k,q,,90.0000,,
+2,"end RSS, MiB",7763,grow1k,qm,,1043.5859,,
+2,"peak RSS, MiB",7763,grow1k,qm,,1051.5371,,
+2,"process CPU time, ms",7763,grow1k,qm,,80.0000,,
+2,"end RSS, MiB",7763,grow1k,mi,,1034.0703,,
+2,"peak RSS, MiB",7763,grow1k,mi,,1041.9922,,
+2,"process CPU time, ms",7763,grow1k,mi,,100.0000,,
+2,"end RSS, MiB",7763,large,p,,148.2578,,
+2,"peak RSS, MiB",7763,large,p,,525.8457,,
+2,"process CPU time, ms",7763,large,p,,60.0000,,
+2,"end RSS, MiB",7763,large,q,,148.2617,,
+2,"peak RSS, MiB",7763,large,q,,525.8613,,
+2,"process CPU time, ms",7763,large,q,,60.0000,,
+2,"end RSS, MiB",7763,large,qm,,556.4023,,
+2,"peak RSS, MiB",7763,large,qm,,556.4023,,
+2,"process CPU time, ms",7763,large,qm,,60.0000,,
+2,"end RSS, MiB",7763,large,mi,,1228.2422,,
+2,"peak RSS, MiB",7763,large,mi,,1228.2422,,
+2,"process CPU time, ms",7763,large,mi,,70.0000,,
+2,"end RSS, MiB",9V45,wild,p,,94.4414,,
+2,"peak RSS, MiB",9V45,wild,p,,115.2832,,
+2,"process CPU time, ms",9V45,wild,p,,145.0000,,
+2,"end RSS, MiB",9V45,wild,q,,96.5664,,
+2,"peak RSS, MiB",9V45,wild,q,,117.4219,,
+2,"process CPU time, ms",9V45,wild,q,,125.0000,,
+2,"end RSS, MiB",9V45,wild,qm,,115.6475,,
+2,"peak RSS, MiB",9V45,wild,qm,,117.6484,,
+2,"process CPU time, ms",9V45,wild,qm,,125.0000,,
+2,"end RSS, MiB",9V45,wild,mi,,420.1123,,
+2,"peak RSS, MiB",9V45,wild,mi,,420.7676,,
+2,"process CPU time, ms",9V45,wild,mi,,90.0000,,
+2,"end RSS, MiB",9V45,growmix,p,,1204.7012,,
+2,"peak RSS, MiB",9V45,growmix,p,,1226.9150,,
+2,"process CPU time, ms",9V45,growmix,p,,195.0000,,
+2,"end RSS, MiB",9V45,growmix,q,,1198.6719,,
+2,"peak RSS, MiB",9V45,growmix,q,,1220.8135,,
+2,"process CPU time, ms",9V45,growmix,q,,170.0000,,
+2,"end RSS, MiB",9V45,growmix,qm,,1198.6768,,
+2,"peak RSS, MiB",9V45,growmix,qm,,1220.8203,,
+2,"process CPU time, ms",9V45,growmix,qm,,165.0000,,
+2,"end RSS, MiB",9V45,growmix,mi,,1140.2656,,
+2,"peak RSS, MiB",9V45,growmix,mi,,1162.4365,,
+2,"process CPU time, ms",9V45,growmix,mi,,165.0000,,
+2,"end RSS, MiB",9V45,phase,p,,292.8906,,
+2,"peak RSS, MiB",9V45,phase,p,,296.1553,,
+2,"process CPU time, ms",9V45,phase,p,,415.0000,,
+2,"end RSS, MiB",9V45,phase,q,,292.8027,,
+2,"peak RSS, MiB",9V45,phase,q,,296.0713,,
+2,"process CPU time, ms",9V45,phase,q,,380.0000,,
+2,"end RSS, MiB",9V45,phase,qm,,294.2305,,
+2,"peak RSS, MiB",9V45,phase,qm,,298.3750,,
+2,"process CPU time, ms",9V45,phase,qm,,385.0000,,
+2,"end RSS, MiB",9V45,phase,mi,,546.1289,,
+2,"peak RSS, MiB",9V45,phase,mi,,546.7998,,
+2,"process CPU time, ms",9V45,phase,mi,,365.0000,,
+2,"end RSS, MiB",9V45,regrow,p,,193.8047,,
+2,"peak RSS, MiB",9V45,regrow,p,,623.0254,,
+2,"process CPU time, ms",9V45,regrow,p,,145.0000,,
+2,"end RSS, MiB",9V45,regrow,q,,206.0186,,
+2,"peak RSS, MiB",9V45,regrow,q,,616.9912,,
+2,"process CPU time, ms",9V45,regrow,q,,115.0000,,
+2,"end RSS, MiB",9V45,regrow,qm,,602.3828,,
+2,"peak RSS, MiB",9V45,regrow,qm,,616.9971,,
+2,"process CPU time, ms",9V45,regrow,qm,,110.0000,,
+2,"end RSS, MiB",9V45,regrow,mi,,574.1982,,
+2,"peak RSS, MiB",9V45,regrow,mi,,588.7148,,
+2,"process CPU time, ms",9V45,regrow,mi,,115.0000,,
+2,"end RSS, MiB",9V45,grow64,p,,207.7852,,
+2,"peak RSS, MiB",9V45,grow64,p,,1237.8223,,
+2,"process CPU time, ms",9V45,grow64,p,,295.0000,,
+2,"end RSS, MiB",9V45,grow64,q,,207.7891,,
+2,"peak RSS, MiB",9V45,grow64,q,,1237.8369,,
+2,"process CPU time, ms",9V45,grow64,q,,295.0000,,
+2,"end RSS, MiB",9V45,grow64,qm,,1109.9062,,
+2,"peak RSS, MiB",9V45,grow64,qm,,1237.8438,,
+2,"process CPU time, ms",9V45,grow64,qm,,285.0000,,
+2,"end RSS, MiB",9V45,grow64,mi,,1034.0703,,
+2,"peak RSS, MiB",9V45,grow64,mi,,1161.9863,,
+2,"process CPU time, ms",9V45,grow64,mi,,260.0000,,
+2,"end RSS, MiB",9V45,grow1k,p,,141.5039,,
+2,"peak RSS, MiB",9V45,grow1k,p,,1051.5234,,
+2,"process CPU time, ms",9V45,grow1k,p,,70.0000,,
+2,"end RSS, MiB",9V45,grow1k,q,,141.5078,,
+2,"peak RSS, MiB",9V45,grow1k,q,,1051.5342,,
+2,"process CPU time, ms",9V45,grow1k,q,,70.0000,,
+2,"end RSS, MiB",9V45,grow1k,qm,,1043.5840,,
+2,"peak RSS, MiB",9V45,grow1k,qm,,1051.5352,,
+2,"process CPU time, ms",9V45,grow1k,qm,,65.0000,,
+2,"end RSS, MiB",9V45,grow1k,mi,,1034.0723,,
+2,"peak RSS, MiB",9V45,grow1k,mi,,1041.9844,,
+2,"process CPU time, ms",9V45,grow1k,mi,,70.0000,,
+2,"end RSS, MiB",9V45,large,p,,148.2607,,
+2,"peak RSS, MiB",9V45,large,p,,525.8457,,
+2,"process CPU time, ms",9V45,large,p,,50.0000,,
+2,"end RSS, MiB",9V45,large,q,,148.2588,,
+2,"peak RSS, MiB",9V45,large,q,,525.8545,,
+2,"process CPU time, ms",9V45,large,q,,50.0000,,
+2,"end RSS, MiB",9V45,large,qm,,556.4053,,
+2,"peak RSS, MiB",9V45,large,qm,,556.4053,,
+2,"process CPU time, ms",9V45,large,qm,,45.0000,,
+2,"end RSS, MiB",9V45,large,mi,,1228.2422,,
+2,"peak RSS, MiB",9V45,large,mi,,1228.2422,,
+2,"process CPU time, ms",9V45,large,mi,,50.0000,,
+2,"end RSS, MiB",9V74,wild,p,,94.4414,,
+2,"peak RSS, MiB",9V74,wild,p,,115.2852,,
+2,"process CPU time, ms",9V74,wild,p,,180.0000,,
+2,"end RSS, MiB",9V74,wild,q,,96.5664,,
+2,"peak RSS, MiB",9V74,wild,q,,117.4219,,
+2,"process CPU time, ms",9V74,wild,q,,160.0000,,
+2,"end RSS, MiB",9V74,wild,qm,,115.6484,,
+2,"peak RSS, MiB",9V74,wild,qm,,117.6543,,
+2,"process CPU time, ms",9V74,wild,qm,,160.0000,,
+2,"end RSS, MiB",9V74,wild,mi,,420.1133,,
+2,"peak RSS, MiB",9V74,wild,mi,,420.7754,,
+2,"process CPU time, ms",9V74,wild,mi,,120.0000,,
+2,"end RSS, MiB",9V74,growmix,p,,1204.6992,,
+2,"peak RSS, MiB",9V74,growmix,p,,1226.9160,,
+2,"process CPU time, ms",9V74,growmix,p,,200.0000,,
+2,"end RSS, MiB",9V74,growmix,q,,1198.6719,,
+2,"peak RSS, MiB",9V74,growmix,q,,1220.8105,,
+2,"process CPU time, ms",9V74,growmix,q,,180.0000,,
+2,"end RSS, MiB",9V74,growmix,qm,,1198.6758,,
+2,"peak RSS, MiB",9V74,growmix,qm,,1220.8145,,
+2,"process CPU time, ms",9V74,growmix,qm,,170.0000,,
+2,"end RSS, MiB",9V74,growmix,mi,,1140.2656,,
+2,"peak RSS, MiB",9V74,growmix,mi,,1162.4395,,
+2,"process CPU time, ms",9V74,growmix,mi,,180.0000,,
+2,"end RSS, MiB",9V74,phase,p,,292.8926,,
+2,"peak RSS, MiB",9V74,phase,p,,296.1562,,
+2,"process CPU time, ms",9V74,phase,p,,560.0000,,
+2,"end RSS, MiB",9V74,phase,q,,292.8047,,
+2,"peak RSS, MiB",9V74,phase,q,,296.0762,,
+2,"process CPU time, ms",9V74,phase,q,,530.0000,,
+2,"end RSS, MiB",9V74,phase,qm,,294.2305,,
+2,"peak RSS, MiB",9V74,phase,qm,,298.3770,,
+2,"process CPU time, ms",9V74,phase,qm,,530.0000,,
+2,"end RSS, MiB",9V74,phase,mi,,546.1270,,
+2,"peak RSS, MiB",9V74,phase,mi,,546.7891,,
+2,"process CPU time, ms",9V74,phase,mi,,480.0000,,
+2,"end RSS, MiB",9V74,regrow,p,,193.8047,,
+2,"peak RSS, MiB",9V74,regrow,p,,623.0273,,
+2,"process CPU time, ms",9V74,regrow,p,,150.0000,,
+2,"end RSS, MiB",9V74,regrow,q,,206.0176,,
+2,"peak RSS, MiB",9V74,regrow,q,,616.9922,,
+2,"process CPU time, ms",9V74,regrow,q,,120.0000,,
+2,"end RSS, MiB",9V74,regrow,qm,,602.3828,,
+2,"peak RSS, MiB",9V74,regrow,qm,,617.0020,,
+2,"process CPU time, ms",9V74,regrow,qm,,120.0000,,
+2,"end RSS, MiB",9V74,regrow,mi,,574.1973,,
+2,"peak RSS, MiB",9V74,regrow,mi,,588.7168,,
+2,"process CPU time, ms",9V74,regrow,mi,,130.0000,,
+2,"end RSS, MiB",9V74,grow64,p,,207.7852,,
+2,"peak RSS, MiB",9V74,grow64,p,,1237.8281,,
+2,"process CPU time, ms",9V74,grow64,p,,340.0000,,
+2,"end RSS, MiB",9V74,grow64,q,,207.7891,,
+2,"peak RSS, MiB",9V74,grow64,q,,1237.8418,,
+2,"process CPU time, ms",9V74,grow64,q,,330.0000,,
+2,"end RSS, MiB",9V74,grow64,qm,,1109.9062,,
+2,"peak RSS, MiB",9V74,grow64,qm,,1237.8398,,
+2,"process CPU time, ms",9V74,grow64,qm,,330.0000,,
+2,"end RSS, MiB",9V74,grow64,mi,,1034.0703,,
+2,"peak RSS, MiB",9V74,grow64,mi,,1161.9688,,
+2,"process CPU time, ms",9V74,grow64,mi,,320.0000,,
+2,"end RSS, MiB",9V74,grow1k,p,,141.5039,,
+2,"peak RSS, MiB",9V74,grow1k,p,,1051.5156,,
+2,"process CPU time, ms",9V74,grow1k,p,,70.0000,,
+2,"end RSS, MiB",9V74,grow1k,q,,141.5078,,
+2,"peak RSS, MiB",9V74,grow1k,q,,1051.5293,,
+2,"process CPU time, ms",9V74,grow1k,q,,70.0000,,
+2,"end RSS, MiB",9V74,grow1k,qm,,1043.5898,,
+2,"peak RSS, MiB",9V74,grow1k,qm,,1051.5352,,
+2,"process CPU time, ms",9V74,grow1k,qm,,60.0000,,
+2,"end RSS, MiB",9V74,grow1k,mi,,1034.0703,,
+2,"peak RSS, MiB",9V74,grow1k,mi,,1041.9922,,
+2,"process CPU time, ms",9V74,grow1k,mi,,70.0000,,
+2,"end RSS, MiB",9V74,large,p,,148.2578,,
+2,"peak RSS, MiB",9V74,large,p,,525.8477,,
+2,"process CPU time, ms",9V74,large,p,,50.0000,,
+2,"end RSS, MiB",9V74,large,q,,148.2617,,
+2,"peak RSS, MiB",9V74,large,q,,525.8555,,
+2,"process CPU time, ms",9V74,large,q,,50.0000,,
+2,"end RSS, MiB",9V74,large,qm,,556.4062,,
+2,"peak RSS, MiB",9V74,large,qm,,556.4062,,
+2,"process CPU time, ms",9V74,large,qm,,40.0000,,
+2,"end RSS, MiB",9V74,large,mi,,1228.2422,,
+2,"peak RSS, MiB",9V74,large,mi,,1228.2422,,
+2,"process CPU time, ms",9V74,large,mi,,50.0000,,
+2,"end RSS, MiB",Intel,wild,p,,94.4424,,
+2,"peak RSS, MiB",Intel,wild,p,,115.2803,,
+2,"process CPU time, ms",Intel,wild,p,,160.0000,,
+2,"end RSS, MiB",Intel,wild,q,,96.5645,,
+2,"peak RSS, MiB",Intel,wild,q,,117.4160,,
+2,"process CPU time, ms",Intel,wild,q,,135.0000,,
+2,"end RSS, MiB",Intel,wild,qm,,115.6445,,
+2,"peak RSS, MiB",Intel,wild,qm,,117.6455,,
+2,"process CPU time, ms",Intel,wild,qm,,135.0000,,
+2,"end RSS, MiB",Intel,wild,mi,,420.1162,,
+2,"peak RSS, MiB",Intel,wild,mi,,420.7793,,
+2,"process CPU time, ms",Intel,wild,mi,,145.0000,,
+2,"end RSS, MiB",Intel,growmix,p,,1204.6982,,
+2,"peak RSS, MiB",Intel,growmix,p,,1226.9180,,
+2,"process CPU time, ms",Intel,growmix,p,,280.0000,,
+2,"end RSS, MiB",Intel,growmix,q,,1198.6729,,
+2,"peak RSS, MiB",Intel,growmix,q,,1220.8184,,
+2,"process CPU time, ms",Intel,growmix,q,,270.0000,,
+2,"end RSS, MiB",Intel,growmix,qm,,1198.6738,,
+2,"peak RSS, MiB",Intel,growmix,qm,,1220.8242,,
+2,"process CPU time, ms",Intel,growmix,qm,,275.0000,,
+2,"end RSS, MiB",Intel,growmix,mi,,1140.2656,,
+2,"peak RSS, MiB",Intel,growmix,mi,,1162.4385,,
+2,"process CPU time, ms",Intel,growmix,mi,,270.0000,,
+2,"end RSS, MiB",Intel,phase,p,,292.8926,,
+2,"peak RSS, MiB",Intel,phase,p,,296.1660,,
+2,"process CPU time, ms",Intel,phase,p,,515.0000,,
+2,"end RSS, MiB",Intel,phase,q,,292.8008,,
+2,"peak RSS, MiB",Intel,phase,q,,296.0801,,
+2,"process CPU time, ms",Intel,phase,q,,490.0000,,
+2,"end RSS, MiB",Intel,phase,qm,,294.2275,,
+2,"peak RSS, MiB",Intel,phase,qm,,298.3818,,
+2,"process CPU time, ms",Intel,phase,qm,,490.0000,,
+2,"end RSS, MiB",Intel,phase,mi,,546.1270,,
+2,"peak RSS, MiB",Intel,phase,mi,,546.7822,,
+2,"process CPU time, ms",Intel,phase,mi,,485.0000,,
+2,"end RSS, MiB",Intel,regrow,p,,193.7988,,
+2,"peak RSS, MiB",Intel,regrow,p,,623.0273,,
+2,"process CPU time, ms",Intel,regrow,p,,175.0000,,
+2,"end RSS, MiB",Intel,regrow,q,,206.0195,,
+2,"peak RSS, MiB",Intel,regrow,q,,616.9883,,
+2,"process CPU time, ms",Intel,regrow,q,,150.0000,,
+2,"end RSS, MiB",Intel,regrow,qm,,602.3809,,
+2,"peak RSS, MiB",Intel,regrow,qm,,616.9980,,
+2,"process CPU time, ms",Intel,regrow,qm,,145.0000,,
+2,"end RSS, MiB",Intel,regrow,mi,,574.1992,,
+2,"peak RSS, MiB",Intel,regrow,mi,,588.7148,,
+2,"process CPU time, ms",Intel,regrow,mi,,170.0000,,
+2,"end RSS, MiB",Intel,grow64,p,,207.7832,,
+2,"peak RSS, MiB",Intel,grow64,p,,1237.8301,,
+2,"process CPU time, ms",Intel,grow64,p,,515.0000,,
+2,"end RSS, MiB",Intel,grow64,q,,207.7852,,
+2,"peak RSS, MiB",Intel,grow64,q,,1237.8447,,
+2,"process CPU time, ms",Intel,grow64,q,,480.0000,,
+2,"end RSS, MiB",Intel,grow64,qm,,1109.9082,,
+2,"peak RSS, MiB",Intel,grow64,qm,,1237.8418,,
+2,"process CPU time, ms",Intel,grow64,qm,,470.0000,,
+2,"end RSS, MiB",Intel,grow64,mi,,1034.0713,,
+2,"peak RSS, MiB",Intel,grow64,mi,,1161.9307,,
+2,"process CPU time, ms",Intel,grow64,mi,,470.0000,,
+2,"end RSS, MiB",Intel,grow1k,p,,141.5000,,
+2,"peak RSS, MiB",Intel,grow1k,p,,1051.5117,,
+2,"process CPU time, ms",Intel,grow1k,p,,170.0000,,
+2,"end RSS, MiB",Intel,grow1k,q,,141.5078,,
+2,"peak RSS, MiB",Intel,grow1k,q,,1051.5303,,
+2,"process CPU time, ms",Intel,grow1k,q,,170.0000,,
+2,"end RSS, MiB",Intel,grow1k,qm,,1043.5879,,
+2,"peak RSS, MiB",Intel,grow1k,qm,,1051.5391,,
+2,"process CPU time, ms",Intel,grow1k,qm,,165.0000,,
+2,"end RSS, MiB",Intel,grow1k,mi,,1034.0684,,
+2,"peak RSS, MiB",Intel,grow1k,mi,,1041.9482,,
+2,"process CPU time, ms",Intel,grow1k,mi,,185.0000,,
+2,"end RSS, MiB",Intel,large,p,,148.2598,,
+2,"peak RSS, MiB",Intel,large,p,,525.8525,,
+2,"process CPU time, ms",Intel,large,p,,80.0000,,
+2,"end RSS, MiB",Intel,large,q,,148.2646,,
+2,"peak RSS, MiB",Intel,large,q,,525.8525,,
+2,"process CPU time, ms",Intel,large,q,,80.0000,,
+2,"end RSS, MiB",Intel,large,qm,,556.4062,,
+2,"peak RSS, MiB",Intel,large,qm,,556.4062,,
+2,"process CPU time, ms",Intel,large,qm,,70.0000,,
+2,"end RSS, MiB",Intel,large,mi,,1228.2354,,
+2,"peak RSS, MiB",Intel,large,mi,,1228.2354,,
+2,"process CPU time, ms",Intel,large,mi,,140.0000,,

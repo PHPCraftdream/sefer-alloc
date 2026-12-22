@@ -1,0 +1,167 @@
+diff --git a/Cargo.toml b/Cargo.toml
+index 1f00e54d7..97171da4e 100644
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -575,6 +575,14 @@ production = ["alloc-global", "alloc-xthread", "alloc-decommit", "fastbin", "all
+ # Owner, 2026-12-22: speedups that cost memory do not go into `production`; this
+ # one switch turns them all on. Each one also stays a feature of its own.
+ production-fast = ["production", "small-lane-batch"]
++# P631 throwaway measurement levers (branch only, never merged).
++# n: every class is tile-coded (upper-bound probe, wrong for cross-thread frees).
++lever-n = ["alloc-global", "sefer-segment?/lever-n", "sefer-alloc-core?/lever-n"]
++# s: no grouped links for a contiguous flush run.
++lever-s = ["small-lane-batch", "sefer-alloc-core?/lever-s"]
++# q: one-line issue prefetch; x: no issue prefetch.
++lever-q = ["small-lane-batch", "sefer-registry?/lever-q"]
++lever-x = ["small-lane-batch", "sefer-registry?/lever-x"]
+ 
+ # R34-3 (task #522, release-stabilization audit finding B1): a REAL semver
+ # boundary for the `alloc_core` / `global` / `registry` modules, replacing
+diff --git a/crates/core/sefer-alloc-core/Cargo.toml b/crates/core/sefer-alloc-core/Cargo.toml
+index 3d38d16e7..b63e61f0d 100644
+--- a/crates/core/sefer-alloc-core/Cargo.toml
++++ b/crates/core/sefer-alloc-core/Cargo.toml
+@@ -51,6 +51,9 @@ free-lane-own-bank = ["alloc-core", "sefer-segment/free-lane-own-bank"]
+ # `production`): wide virgin mask, grouped free-list links, write prefetch.
+ # Inert under `hardened`.
+ small-lane-batch = ["alloc-core"]
++# P631 throwaway levers.
++lever-n = ["sefer-segment/lever-n"]
++lever-s = []
+ # Task #427 (P481) leaf feature: mirrors the root manifest's
+ # `large-dense-levers` (forwarded weakly via
+ # `sefer-alloc-core?/large-dense-levers`). Gates the two default-off
+diff --git a/crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small_magazine.rs b/crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small_magazine.rs
+index 4b0986ccf..09e8deaf4 100644
+--- a/crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small_magazine.rs
++++ b/crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small_magazine.rs
+@@ -778,7 +778,13 @@ impl AllocCore {
+         // `small-lane-batch`: a rejected entry was not linked, so such a run
+         // keeps ordinary links.
+         #[cfg(all(feature = "small-lane-batch", not(feature = "hardened")))]
+-        if rejected == 0 && end - start >= crate::alloc_core::small::free_group::FreeGroup::MIN_RUN
++        if rejected == 0
++            && end - start >= crate::alloc_core::small::free_group::FreeGroup::MIN_RUN
++            // P631 `lever-s`: a contiguous run keeps ordinary links.
++            && !(cfg!(feature = "lever-s")
++                && blocks[end - 1].addr().abs_diff(blocks[start].addr())
++                    == (end - start - 1)
++                        * crate::alloc_core::size_classes::SizeClasses::block_size(class_idx))
+         {
+             crate::alloc_core::small::free_group::FreeGroup::seal_run(
+                 base,
+diff --git a/crates/core/sefer-registry/Cargo.toml b/crates/core/sefer-registry/Cargo.toml
+index 2a4b6edb1..704a7078e 100644
+--- a/crates/core/sefer-registry/Cargo.toml
++++ b/crates/core/sefer-registry/Cargo.toml
+@@ -57,6 +57,9 @@ free-lane-own-bank = ["alloc-global", "fastbin", "sefer-alloc-core?/free-lane-ow
+ # Leaf of the root `small-lane-batch` feature: the 64-slot magazine and the
+ # issue prefetch. Default OFF, not in `production`; inert under `hardened`.
+ small-lane-batch = ["alloc-global", "fastbin", "sefer-alloc-core?/small-lane-batch"]
++# P631 throwaway levers.
++lever-q = []
++lever-x = []
+ bench-internals = ["sefer-alloc-core?/bench-internals"]
+ exact-span-large = ["alloc-core", "sefer-alloc-core?/exact-span-large"]
+ fastbin = ["alloc-global", "alloc-xthread", "sefer-alloc-core?/fastbin"]
+diff --git a/crates/core/sefer-registry/src/alloc_core.rs b/crates/core/sefer-registry/src/alloc_core.rs
+index 5736aa639..e709e9b8e 100644
+--- a/crates/core/sefer-registry/src/alloc_core.rs
++++ b/crates/core/sefer-registry/src/alloc_core.rs
+@@ -36,7 +36,11 @@ pub(crate) use sefer_alloc_core::alloc_core::{
+ };
+ // Task #388 (P336): carve-first Stage-0 outcome type, reachable only under
+ // the feature (pre-#388 builds do not compile this import).
+-#[cfg(all(feature = "small-lane-batch", not(feature = "hardened")))]
++#[cfg(all(
++    feature = "small-lane-batch",
++    not(feature = "hardened"),
++    not(feature = "lever-x")
++))]
+ pub(crate) use sefer_alloc_core::alloc_core::prefetch_for_write;
+ #[cfg(feature = "carve-first")]
+ pub(crate) use sefer_alloc_core::alloc_core::CarveFirstOutcome;
+diff --git a/crates/core/sefer-registry/src/registry/heap_core/alloc/issue_prefetch.rs b/crates/core/sefer-registry/src/registry/heap_core/alloc/issue_prefetch.rs
+index b6defe67e..dcfcd8cc9 100644
+--- a/crates/core/sefer-registry/src/registry/heap_core/alloc/issue_prefetch.rs
++++ b/crates/core/sefer-registry/src/registry/heap_core/alloc/issue_prefetch.rs
+@@ -1,8 +1,11 @@
+ //! `small-lane-batch`: write-prefetch of the block the next magazine pop of a
+ //! class returns.
+ 
++#[cfg(not(feature = "lever-x"))]
+ use crate::alloc_core::prefetch_for_write;
++#[cfg(not(any(feature = "lever-q", feature = "lever-x")))]
+ use crate::alloc_core::size_classes::SIZE_CLASS_TABLE;
++#[cfg(not(feature = "lever-x"))]
+ use crate::registry::heap_core::state::tcache::TCACHE_CAP;
+ use crate::registry::heap_core::HeapCore;
+ 
+@@ -12,11 +15,20 @@ impl HeapCore {
+     ///
+     /// No branch: an empty magazine prefetches a stale or null slot, which a
+     /// hint tolerates.
++    ///
++    /// P631: `lever-q` prefetches the first line only; `lever-x` nothing.
+     #[inline(always)]
+     pub(super) fn prefetch_next_issue(&self, c: usize, new_cnt: usize) {
+-        let size = SIZE_CLASS_TABLE[c];
+-        let next = self.tcache.classes[c].slots[new_cnt.wrapping_sub(1) & (TCACHE_CAP - 1)];
+-        prefetch_for_write(next);
+-        prefetch_for_write(next.wrapping_add(size - 1));
++        #[cfg(not(feature = "lever-x"))]
++        {
++            #[cfg(not(feature = "lever-q"))]
++            let size = SIZE_CLASS_TABLE[c];
++            let next = self.tcache.classes[c].slots[new_cnt.wrapping_sub(1) & (TCACHE_CAP - 1)];
++            prefetch_for_write(next);
++            #[cfg(not(feature = "lever-q"))]
++            prefetch_for_write(next.wrapping_add(size - 1));
++        }
++        #[cfg(feature = "lever-x")]
++        let _ = (c, new_cnt);
+     }
+ }
+diff --git a/crates/core/sefer-segment/Cargo.toml b/crates/core/sefer-segment/Cargo.toml
+index ac98176ae..868906fc2 100644
+--- a/crates/core/sefer-segment/Cargo.toml
++++ b/crates/core/sefer-segment/Cargo.toml
+@@ -35,6 +35,8 @@ compact-segment-prefix = []
+ # feature (default OFF, not in `production`). Enable it through
+ # `sefer-alloc-core`, whose bootstrap writes the primordial bank slot.
+ free-lane-own-bank = []
++# P631 throwaway lever.
++lever-n = []
+ fastbin = ["alloc-global", "alloc-xthread", "sefer-platform/fastbin"]
+ hardened = ["fastbin", "misuse-checks"]
+ internals = ["sefer-policy/internals", "sefer-platform/internals", "sefer-ghost/internals"]
+diff --git a/crates/core/sefer-segment/src/segment/remote_bitmap/sidecar_bitmap/leaf_classes.rs b/crates/core/sefer-segment/src/segment/remote_bitmap/sidecar_bitmap/leaf_classes.rs
+index 150dce245..2f7e4575b 100644
+--- a/crates/core/sefer-segment/src/segment/remote_bitmap/sidecar_bitmap/leaf_classes.rs
++++ b/crates/core/sefer-segment/src/segment/remote_bitmap/sidecar_bitmap/leaf_classes.rs
+@@ -50,7 +50,8 @@ const _: () = assert!(
+ /// least 1024 B has stride >= 64 granules, so at most one >= 1 KiB start can
+ /// occur in a 64-granule tile — the threshold is the per-class block size,
+ /// never a precomputed "boundary class".
+-const TILE_MODE_MIN_BYTES: usize = 1024;
++/// P631 `lever-n`: 16 (a probe: single-threaded runs only).
++const TILE_MODE_MIN_BYTES: usize = if cfg!(feature = "lever-n") { 16 } else { 1024 };
+ 
+ /// First slab-chunk index served by the process-wide huge-page-eligible leaf
+ /// pool (`leaf_slab`); chunks below it come from `System`, so a heap with few
+diff --git a/crates/core/sefer-segment/src/segment/segment_table/impl_group/routing/route_slots.rs b/crates/core/sefer-segment/src/segment/segment_table/impl_group/routing/route_slots.rs
+index 8a5dbd84b..71347930d 100644
+--- a/crates/core/sefer-segment/src/segment/segment_table/impl_group/routing/route_slots.rs
++++ b/crates/core/sefer-segment/src/segment/segment_table/impl_group/routing/route_slots.rs
+@@ -249,8 +249,10 @@ impl RouteSlots {
+             .small_sidecar()
+             .unwrap_or_else(|| fatal(b"route_slots: issue run on non-Small route\n"));
+         // The caller passes this class's already-resolved size.
++        // P631 `lever-n`: same cutoff as `leaf_classes::TILE_MODE_MIN_BYTES`.
++        let tile_min = if cfg!(feature = "lever-n") { 16 } else { 1024 };
+         let tile_mode = usize::from(class) < crate::alloc_core::size_classes::SMALL_CLASS_COUNT
+-            && block_size >= 1024;
++            && block_size >= tile_min;
+         RoutedIssueRun {
+             classes: sidecar.classes(),
+             class,

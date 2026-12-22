@@ -20,6 +20,11 @@ see [docs/changelog/README.md](docs/changelog/README.md) for the table of conten
 
 ## [0.3.0] (unreleased)
 
+### Bench: P631 levers on top of `production-fast` and P632 its rare slow mode, task #580 (2026-12-22)
+
+- [measurement] P631, two stages of throwaway builds: NO DECISION by the frozen rules of both (stage 1: two identical arms differed by more than 1 % on Intel; stage 2: 2 of the 3 required Intel hosts). Post hoc, with that minimum lowered, the rules would take the one-line issue prefetch, once-per-4-KiB class records (a probe, wrong for frees from another thread) and the larger Large cache (which keeps memory after the peak). One activation check of stage 2 failed (21 evictions, limit 20). No speedup is claimed for shipped code (`docs/perf/P631_PRODUCTION_FAST_LEVERS_RESULTS.md`).
+- [measurement] P632: the rare slow mode of `production-fast` in `phase` reproduces on five CPU classes with unmodified binaries (140 of 2400 launches, `production` 13 of 2400); lever `s` brings it to 24 of 2400. The mechanism is not established. No runtime code, feature or default changed (`docs/perf/P632_PRODUCTION_FAST_SLOW_MODE_RESULTS.md`).
+
 ### Bench: P627 G1 standing against mimalloc, task #569 (2026-12-22)
 
 - [measurement] `production-fast` does not meet the G1 time goal yet: 8 of 28 class-scenario cells are above 1.10 against mimalloc (`grow64` and `wild` on three AMD classes, `phase` on two classes); plain `production` has 14. No memory violation for either. 24 jobs with a random link order per round; no runtime code or default changed (`docs/perf/P627_G1_LAYOUT_RANDOMIZED_STANDING_RESULTS.md`).

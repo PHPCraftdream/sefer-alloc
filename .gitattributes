@@ -29,3 +29,10 @@ docs/perf/p629/*.patch -whitespace
 # P630 (task #571): verbatim patches of the two throwaway builds (evidence, never
 # applied in this tree); their blank context lines must stay.
 docs/perf/p630/*.patch -whitespace
+
+# P631 / P632 (task #580): verbatim patches, workflow texts and frozen script
+# output of throwaway builds (evidence); hashed bytes, never edited.
+docs/perf/p631/*.patch -whitespace
+docs/perf/p632/*.patch -whitespace
+docs/perf/p631/frozen/** -whitespace
+docs/perf/p632/frozen/** -whitespace

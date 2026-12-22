@@ -1,0 +1,121 @@
+hosts:
+  p631-time-1-a1: INTEL(R) XEON(R) PLATINUM 8573C
+  p631-time-10-a1: AMD EPYC 9V74 80-Core Processor
+  p631-time-11-a1: AMD EPYC 9V45 96-Core Processor
+  p631-time-12-a1: AMD EPYC 7763 64-Core Processor
+  p631-time-2-a1: AMD EPYC 9V45 96-Core Processor
+  p631-time-3-a1: AMD EPYC 7763 64-Core Processor
+  p631-time-4-a1: AMD EPYC 7763 64-Core Processor
+  p631-time-5-a1: INTEL(R) XEON(R) PLATINUM 8573C
+  p631-time-6-a1: AMD EPYC 9V45 96-Core Processor
+  p631-time-7-a1: AMD EPYC 7763 64-Core Processor
+  p631-time-8-a1: INTEL(R) XEON(R) PLATINUM 8573C
+  p631-time-9-a1: AMD EPYC 9V74 80-Core Processor
+excluded (incomplete): none
+hosts per class: 7763=4, 9V74=2, 9V45=3 | AMD=9 Intel=3
+--- ctl/f
+  AMD pool                                 wild 0.9975 [0.9926; 1.0025] | growmix 1.0003 [0.9983; 1.0023] | phase 0.9973 [0.9898; 1.0048] | regrow 0.9988 [0.9963; 1.0013] | grow64 0.9998 [0.9967; 1.0030] | grow1k 1.0000 [0.9970; 1.0029] | large 1.0002 [0.9971; 1.0034]
+  Intel pool                               wild 1.0079 [0.9933; 1.0227] | growmix 1.0003 [0.9969; 1.0038] | phase 1.0111 [0.9788; 1.0444] | regrow 1.0014 [0.9990; 1.0039] | grow64 1.0014 [0.9985; 1.0044] | grow1k 0.9986 [0.9941; 1.0030] | large 0.9960 [0.9891; 1.0029]
+  AMD EPYC 7763 64-Core Processor          wild 0.9993 [0.9914; 1.0074] | growmix 1.0008 [0.9971; 1.0045] | phase 0.9988 [0.9849; 1.0129] | regrow 0.9992 [0.9947; 1.0037] | grow64 0.9992 [0.9943; 1.0041] | grow1k 1.0000 [0.9960; 1.0041] | large 0.9995 [0.9942; 1.0048]
+  AMD EPYC 9V45 96-Core Processor          wild 0.9952 [0.9862; 1.0042] | growmix 1.0000 [0.9968; 1.0031] | phase 0.9971 [0.9850; 1.0094] | regrow 1.0000 [0.9964; 1.0035] | grow64 1.0005 [0.9954; 1.0057] | grow1k 0.9984 [0.9921; 1.0047] | large 1.0013 [0.9956; 1.0070]
+  AMD EPYC 9V74 80-Core Processor          wild 0.9974 [0.9880; 1.0068] | growmix 0.9997 [0.9962; 1.0033] | phase 0.9944 [0.9855; 1.0033] | regrow 0.9962 [0.9916; 1.0010] | grow64 1.0002 [0.9927; 1.0078] | grow1k 1.0022 [0.9967; 1.0078] | large 1.0001 [0.9955; 1.0048]
+  INTEL(R) XEON(R) PLATINUM 8573C          wild 1.0079 [0.9933; 1.0227] | growmix 1.0003 [0.9969; 1.0038] | phase 1.0111 [0.9788; 1.0444] | regrow 1.0014 [0.9990; 1.0039] | grow64 1.0014 [0.9985; 1.0044] | grow1k 0.9986 [0.9941; 1.0030] | large 0.9960 [0.9891; 1.0029]
+--- pn/p
+  AMD pool                                 wild 0.9955 [0.9913; 0.9997] | growmix 0.9669 [0.9643; 0.9695] | phase 1.0027 [0.9979; 1.0075] | regrow 0.9739 [0.9707; 0.9771] | grow64 1.0051 [1.0010; 1.0093] | grow1k 0.9971 [0.9897; 1.0045] | large 0.9987 [0.9954; 1.0020]
+  Intel pool                               wild 0.9993 [0.9894; 1.0094] | growmix 0.9708 [0.9684; 0.9733] | phase 0.9974 [0.9929; 1.0019] | regrow 0.9716 [0.9680; 0.9751] | grow64 0.9493 [0.9446; 0.9539] | grow1k 0.9976 [0.9929; 1.0023] | large 1.0095 [0.9971; 1.0220]
+  AMD EPYC 7763 64-Core Processor          wild 0.9971 [0.9920; 1.0022] | growmix 0.9723 [0.9684; 0.9761] | phase 0.9968 [0.9894; 1.0042] | regrow 0.9757 [0.9701; 0.9814] | grow64 1.0075 [1.0026; 1.0124] | grow1k 0.9953 [0.9909; 0.9998] | large 0.9992 [0.9933; 1.0053]
+  AMD EPYC 9V45 96-Core Processor          wild 0.9944 [0.9841; 1.0049] | growmix 0.9674 [0.9634; 0.9715] | phase 1.0098 [1.0002; 1.0195] | regrow 0.9752 [0.9708; 0.9797] | grow64 1.0122 [1.0036; 1.0208] | grow1k 0.9975 [0.9759; 1.0196] | large 0.9991 [0.9952; 1.0031]
+  AMD EPYC 9V74 80-Core Processor          wild 0.9940 [0.9883; 0.9998] | growmix 0.9553 [0.9515; 0.9591] | phase 1.0039 [0.9977; 1.0102] | regrow 0.9683 [0.9619; 0.9749] | grow64 0.9899 [0.9823; 0.9976] | grow1k 1.0000 [0.9952; 1.0048] | large 0.9969 [0.9896; 1.0043]
+  INTEL(R) XEON(R) PLATINUM 8573C          wild 0.9993 [0.9894; 1.0094] | growmix 0.9708 [0.9684; 0.9733] | phase 0.9974 [0.9929; 1.0019] | regrow 0.9716 [0.9680; 0.9751] | grow64 0.9493 [0.9446; 0.9539] | grow1k 0.9976 [0.9929; 1.0023] | large 1.0095 [0.9971; 1.0220]
+--- fs/f
+  AMD pool                                 wild 0.9952 [0.9903; 1.0000] | growmix 1.0003 [0.9976; 1.0029] | phase 0.9932 [0.9874; 0.9991] | regrow 1.0017 [0.9991; 1.0043] | grow64 0.9826 [0.9775; 0.9877] | grow1k 0.9943 [0.9912; 0.9974] | large 0.9995 [0.9964; 1.0027]
+  Intel pool                               wild 1.0055 [1.0007; 1.0103] | growmix 1.0027 [0.9986; 1.0069] | phase 0.9940 [0.9781; 1.0103] | regrow 1.0034 [0.9951; 1.0118] | grow64 0.9904 [0.9871; 0.9938] | grow1k 0.9987 [0.9952; 1.0022] | large 0.9983 [0.9897; 1.0070]
+  AMD EPYC 7763 64-Core Processor          wild 0.9926 [0.9861; 0.9993] | growmix 0.9985 [0.9939; 1.0032] | phase 0.9891 [0.9802; 0.9980] | regrow 1.0017 [0.9971; 1.0062] | grow64 0.9790 [0.9713; 0.9867] | grow1k 0.9937 [0.9895; 0.9979] | large 0.9959 [0.9911; 1.0008]
+  AMD EPYC 9V45 96-Core Processor          wild 0.9959 [0.9864; 1.0055] | growmix 0.9992 [0.9952; 1.0033] | phase 0.9960 [0.9834; 1.0087] | regrow 1.0026 [0.9987; 1.0066] | grow64 0.9843 [0.9779; 0.9907] | grow1k 0.9957 [0.9892; 1.0022] | large 1.0023 [0.9962; 1.0084]
+  AMD EPYC 9V74 80-Core Processor          wild 0.9991 [0.9880; 1.0103] | growmix 1.0053 [1.0010; 1.0096] | phase 0.9975 [0.9905; 1.0046] | regrow 1.0003 [0.9952; 1.0054] | grow64 0.9873 [0.9725; 1.0022] | grow1k 0.9934 [0.9871; 0.9997] | large 1.0026 [0.9975; 1.0077]
+  INTEL(R) XEON(R) PLATINUM 8573C          wild 1.0055 [1.0007; 1.0103] | growmix 1.0027 [0.9986; 1.0069] | phase 0.9940 [0.9781; 1.0103] | regrow 1.0034 [0.9951; 1.0118] | grow64 0.9904 [0.9871; 0.9938] | grow1k 0.9987 [0.9952; 1.0022] | large 0.9983 [0.9897; 1.0070]
+--- fsq/fs
+  AMD pool                                 wild 0.9952 [0.9904; 1.0001] | growmix 1.0017 [0.9993; 1.0041] | phase 0.9962 [0.9904; 1.0019] | regrow 1.0088 [1.0061; 1.0115] | grow64 0.9830 [0.9780; 0.9880] | grow1k 0.9984 [0.9953; 1.0016] | large 1.0011 [0.9986; 1.0036]
+  Intel pool                               wild 0.9602 [0.9554; 0.9650] | growmix 1.0036 [0.9994; 1.0078] | phase 0.9562 [0.9496; 0.9629] | regrow 1.0152 [1.0072; 1.0232] | grow64 0.9853 [0.9790; 0.9917] | grow1k 1.0268 [1.0215; 1.0321] | large 0.9950 [0.9852; 1.0048]
+  AMD EPYC 7763 64-Core Processor          wild 1.0116 [1.0071; 1.0161] | growmix 1.0083 [1.0049; 1.0117] | phase 1.0121 [1.0068; 1.0175] | regrow 1.0031 [0.9993; 1.0070] | grow64 0.9898 [0.9832; 0.9966] | grow1k 0.9992 [0.9938; 1.0047] | large 1.0029 [0.9994; 1.0065]
+  AMD EPYC 9V45 96-Core Processor          wild 0.9705 [0.9640; 0.9770] | growmix 0.9971 [0.9943; 1.0000] | phase 0.9736 [0.9614; 0.9858] | regrow 1.0109 [1.0066; 1.0153] | grow64 0.9788 [0.9706; 0.9870] | grow1k 1.0001 [0.9955; 1.0047] | large 1.0014 [0.9961; 1.0067]
+  AMD EPYC 9V74 80-Core Processor          wild 1.0003 [0.9921; 1.0086] | growmix 0.9955 [0.9899; 1.0011] | phase 0.9988 [0.9938; 1.0039] | regrow 1.0169 [1.0109; 1.0230] | grow64 0.9757 [0.9624; 0.9892] | grow1k 0.9943 [0.9878; 1.0009] | large 0.9970 [0.9927; 1.0013]
+  INTEL(R) XEON(R) PLATINUM 8573C          wild 0.9602 [0.9554; 0.9650] | growmix 1.0036 [0.9994; 1.0078] | phase 0.9562 [0.9496; 0.9629] | regrow 1.0152 [1.0072; 1.0232] | grow64 0.9853 [0.9790; 0.9917] | grow1k 1.0268 [1.0215; 1.0321] | large 0.9950 [0.9852; 1.0048]
+--- fsx/fs
+  AMD pool                                 wild 1.0131 [1.0061; 1.0202] | growmix 1.0065 [1.0034; 1.0095] | phase 1.0045 [0.9976; 1.0113] | regrow 1.0143 [1.0112; 1.0175] | grow64 0.9931 [0.9878; 0.9984] | grow1k 0.9974 [0.9945; 1.0004] | large 1.0031 [1.0003; 1.0059]
+  Intel pool                               wild 0.9524 [0.9475; 0.9573] | growmix 1.0145 [1.0096; 1.0195] | phase 0.9527 [0.9470; 0.9584] | regrow 1.0210 [1.0121; 1.0301] | grow64 1.0454 [1.0400; 1.0508] | grow1k 1.0431 [1.0370; 1.0492] | large 0.9971 [0.9858; 1.0086]
+  AMD EPYC 7763 64-Core Processor          wild 1.0400 [1.0359; 1.0441] | growmix 1.0156 [1.0105; 1.0207] | phase 1.0275 [1.0222; 1.0328] | regrow 1.0124 [1.0068; 1.0181] | grow64 0.9991 [0.9940; 1.0042] | grow1k 0.9997 [0.9947; 1.0047] | large 1.0074 [1.0029; 1.0119]
+  AMD EPYC 9V45 96-Core Processor          wild 0.9712 [0.9630; 0.9794] | growmix 0.9996 [0.9962; 1.0030] | phase 0.9651 [0.9557; 0.9746] | regrow 1.0116 [1.0070; 1.0161] | grow64 1.0029 [0.9946; 1.0113] | grow1k 0.9990 [0.9947; 1.0034] | large 1.0013 [0.9960; 1.0066]
+  AMD EPYC 9V74 80-Core Processor          wild 1.0243 [1.0152; 1.0335] | growmix 0.9986 [0.9944; 1.0028] | phase 1.0192 [1.0128; 1.0258] | regrow 1.0221 [1.0171; 1.0272] | grow64 0.9670 [0.9533; 0.9808] | grow1k 0.9906 [0.9850; 0.9962] | large 0.9973 [0.9935; 1.0011]
+  INTEL(R) XEON(R) PLATINUM 8573C          wild 0.9524 [0.9475; 0.9573] | growmix 1.0145 [1.0096; 1.0195] | phase 0.9527 [0.9470; 0.9584] | regrow 1.0210 [1.0121; 1.0301] | grow64 1.0454 [1.0400; 1.0508] | grow1k 1.0431 [1.0370; 1.0492] | large 0.9971 [0.9858; 1.0086]
+--- fsqn/fsq
+  AMD pool                                 wild 0.9970 [0.9934; 1.0006] | growmix 0.9690 [0.9666; 0.9715] | phase 0.9941 [0.9883; 0.9999] | regrow 0.9744 [0.9714; 0.9774] | grow64 0.9997 [0.9954; 1.0039] | grow1k 1.0010 [0.9978; 1.0042] | large 1.0018 [0.9991; 1.0045]
+  Intel pool                               wild 0.9982 [0.9940; 1.0023] | growmix 0.9746 [0.9699; 0.9792] | phase 0.9987 [0.9930; 1.0044] | regrow 0.9754 [0.9650; 0.9859] | grow64 0.9610 [0.9543; 0.9678] | grow1k 0.9974 [0.9911; 1.0038] | large 1.0030 [0.9917; 1.0144]
+  AMD EPYC 7763 64-Core Processor          wild 0.9981 [0.9929; 1.0034] | growmix 0.9714 [0.9677; 0.9750] | phase 0.9971 [0.9915; 1.0027] | regrow 0.9796 [0.9760; 0.9831] | grow64 1.0100 [1.0046; 1.0154] | grow1k 1.0014 [0.9960; 1.0067] | large 1.0037 [0.9995; 1.0079]
+  AMD EPYC 9V45 96-Core Processor          wild 0.9970 [0.9894; 1.0047] | growmix 0.9724 [0.9685; 0.9763] | phase 0.9855 [0.9702; 1.0009] | regrow 0.9715 [0.9660; 0.9770] | grow64 0.9961 [0.9877; 1.0045] | grow1k 0.9984 [0.9926; 1.0041] | large 1.0006 [0.9955; 1.0057]
+  AMD EPYC 9V74 80-Core Processor          wild 0.9947 [0.9885; 1.0008] | growmix 0.9593 [0.9548; 0.9637] | phase 1.0011 [0.9951; 1.0072] | regrow 0.9683 [0.9606; 0.9761] | grow64 0.9846 [0.9787; 0.9906] | grow1k 1.0041 [0.9987; 1.0096] | large 1.0000 [0.9947; 1.0052]
+  INTEL(R) XEON(R) PLATINUM 8573C          wild 0.9982 [0.9940; 1.0023] | growmix 0.9746 [0.9699; 0.9792] | phase 0.9987 [0.9930; 1.0044] | regrow 0.9754 [0.9650; 0.9859] | grow64 0.9610 [0.9543; 0.9678] | grow1k 0.9974 [0.9911; 1.0038] | large 1.0030 [0.9917; 1.0144]
+--- median peak RSS per host, MiB (grow64 p, pn) and worst lever/reference ratio
+  p631-time-1-a1 grow64 p 1237.8 pn 1171.6 | pn/p 1.0000 fs/f 1.0001 fsq/fs 1.0000 fsx/fs 1.0000
+  p631-time-10-a1 grow64 p 1237.8 pn 1171.6 | pn/p 1.0000 fs/f 1.0000 fsq/fs 1.0000 fsx/fs 1.0000
+  p631-time-11-a1 grow64 p 1237.8 pn 1171.6 | pn/p 1.0000 fs/f 1.0001 fsq/fs 1.0000 fsx/fs 1.0001
+  p631-time-12-a1 grow64 p 1237.8 pn 1171.6 | pn/p 1.0000 fs/f 1.0001 fsq/fs 1.0000 fsx/fs 1.0000
+  p631-time-2-a1 grow64 p 1237.8 pn 1171.6 | pn/p 1.0000 fs/f 1.0000 fsq/fs 1.0000 fsx/fs 1.0000
+  p631-time-3-a1 grow64 p 1237.8 pn 1171.6 | pn/p 1.0000 fs/f 1.0000 fsq/fs 1.0000 fsx/fs 1.0000
+  p631-time-4-a1 grow64 p 1237.8 pn 1171.6 | pn/p 1.0000 fs/f 1.0001 fsq/fs 1.0000 fsx/fs 1.0000
+  p631-time-5-a1 grow64 p 1237.8 pn 1171.6 | pn/p 1.0000 fs/f 1.0000 fsq/fs 1.0000 fsx/fs 1.0001
+  p631-time-6-a1 grow64 p 1237.8 pn 1171.6 | pn/p 1.0000 fs/f 1.0002 fsq/fs 1.0001 fsx/fs 1.0000
+  p631-time-7-a1 grow64 p 1237.8 pn 1171.6 | pn/p 1.0000 fs/f 1.0000 fsq/fs 1.0000 fsx/fs 1.0000
+  p631-time-8-a1 grow64 p 1237.8 pn 1171.6 | pn/p 1.0000 fs/f 1.0001 fsq/fs 1.0000 fsx/fs 1.0000
+  p631-time-9-a1 grow64 p 1237.8 pn 1171.6 | pn/p 1.0000 fs/f 1.0001 fsq/fs 1.0000 fsx/fs 1.0000
+--- every arm against mi: ratio/upper bound
+  p    AMD pool                                 wild 1.259/1.267 growmix 1.143/1.152 phase 1.116/1.123 regrow 1.120/1.132 grow64 1.099/1.105 grow1k 0.961/0.968 large 0.676/0.681
+  p    Intel pool                               wild 1.059/1.067 growmix 1.040/1.044 phase 1.049/1.055 regrow 1.039/1.045 grow64 1.081/1.086 grow1k 0.923/0.929 large 0.557/0.564
+  p    AMD EPYC 7763 64-Core Processor          wild 1.235/1.241 growmix 1.109/1.114 phase 1.128/1.137 regrow 1.056/1.063 grow64 1.092/1.099 grow1k 0.944/0.950 large 0.669/0.672
+  p    AMD EPYC 9V45 96-Core Processor          wild 1.257/1.270 growmix 1.206/1.210 phase 1.085/1.093 regrow 1.192/1.202 grow64 1.123/1.133 grow1k 0.997/1.008 large 0.658/0.663
+  p    AMD EPYC 9V74 80-Core Processor          wild 1.314/1.327 growmix 1.121/1.127 phase 1.139/1.148 regrow 1.146/1.156 grow64 1.077/1.086 grow1k 0.945/0.954 large 0.721/0.726
+  p    INTEL(R) XEON(R) PLATINUM 8573C          wild 1.059/1.067 growmix 1.040/1.044 phase 1.049/1.055 regrow 1.039/1.045 grow64 1.081/1.086 grow1k 0.923/0.929 large 0.557/0.564
+  pn   AMD pool                                 wild 1.254/1.261 growmix 1.105/1.114 phase 1.119/1.125 regrow 1.091/1.103 grow64 1.104/1.111 grow1k 0.959/0.966 large 0.675/0.681
+  pn   Intel pool                               wild 1.059/1.072 growmix 1.010/1.014 phase 1.046/1.053 regrow 1.009/1.016 grow64 1.026/1.032 grow1k 0.921/0.927 large 0.563/0.572
+  pn   AMD EPYC 7763 64-Core Processor          wild 1.231/1.237 growmix 1.079/1.082 phase 1.124/1.131 regrow 1.031/1.038 grow64 1.100/1.107 grow1k 0.940/0.945 large 0.668/0.672
+  pn   AMD EPYC 9V45 96-Core Processor          wild 1.250/1.263 growmix 1.167/1.172 phase 1.096/1.106 regrow 1.162/1.173 grow64 1.137/1.145 grow1k 0.994/1.010 large 0.657/0.663
+  pn   AMD EPYC 9V74 80-Core Processor          wild 1.306/1.318 growmix 1.071/1.076 phase 1.143/1.152 regrow 1.110/1.118 grow64 1.066/1.076 grow1k 0.945/0.952 large 0.719/0.724
+  pn   INTEL(R) XEON(R) PLATINUM 8573C          wild 1.059/1.072 growmix 1.010/1.014 phase 1.046/1.053 regrow 1.009/1.016 grow64 1.026/1.032 grow1k 0.921/0.927 large 0.563/0.572
+  f    AMD pool                                 wild 1.087/1.094 growmix 1.015/1.021 phase 1.063/1.069 regrow 0.926/0.930 grow64 1.112/1.119 grow1k 0.961/0.967 large 0.674/0.680
+  f    Intel pool                               wild 0.932/0.940 growmix 0.984/0.989 phase 1.045/1.064 regrow 0.872/0.878 grow64 1.024/1.027 grow1k 0.887/0.894 large 0.558/0.565
+  f    AMD EPYC 7763 64-Core Processor          wild 1.075/1.083 growmix 1.003/1.007 phase 1.064/1.073 regrow 0.916/0.921 grow64 1.094/1.102 grow1k 0.949/0.956 large 0.667/0.671
+  f    AMD EPYC 9V45 96-Core Processor          wild 1.080/1.092 growmix 1.052/1.056 phase 1.054/1.068 regrow 0.947/0.952 grow64 1.151/1.159 grow1k 0.986/0.997 large 0.656/0.662
+  f    AMD EPYC 9V74 80-Core Processor          wild 1.125/1.136 growmix 0.987/0.992 phase 1.076/1.084 regrow 0.914/0.920 grow64 1.092/1.103 grow1k 0.946/0.955 large 0.719/0.723
+  f    INTEL(R) XEON(R) PLATINUM 8573C          wild 0.932/0.940 growmix 0.984/0.989 phase 1.045/1.064 regrow 0.872/0.878 grow64 1.024/1.027 grow1k 0.887/0.894 large 0.558/0.565
+  ctl  AMD pool                                 wild 1.085/1.091 growmix 1.016/1.021 phase 1.060/1.067 regrow 0.925/0.929 grow64 1.112/1.119 grow1k 0.961/0.966 large 0.675/0.680
+  ctl  Intel pool                               wild 0.940/0.957 growmix 0.985/0.990 phase 1.057/1.087 regrow 0.873/0.879 grow64 1.025/1.030 grow1k 0.886/0.894 large 0.556/0.563
+  ctl  AMD EPYC 7763 64-Core Processor          wild 1.074/1.082 growmix 1.004/1.008 phase 1.062/1.075 regrow 0.916/0.920 grow64 1.093/1.100 grow1k 0.949/0.956 large 0.667/0.670
+  ctl  AMD EPYC 9V45 96-Core Processor          wild 1.075/1.085 growmix 1.052/1.056 phase 1.051/1.061 regrow 0.947/0.953 grow64 1.152/1.162 grow1k 0.984/0.994 large 0.657/0.663
+  ctl  AMD EPYC 9V74 80-Core Processor          wild 1.122/1.133 growmix 0.987/0.993 phase 1.070/1.082 regrow 0.911/0.917 grow64 1.092/1.102 grow1k 0.948/0.957 large 0.719/0.723
+  ctl  INTEL(R) XEON(R) PLATINUM 8573C          wild 0.940/0.957 growmix 0.985/0.990 phase 1.057/1.087 regrow 0.873/0.879 grow64 1.025/1.030 grow1k 0.886/0.894 large 0.556/0.563
+  fs   AMD pool                                 wild 1.082/1.089 growmix 1.016/1.021 phase 1.056/1.061 regrow 0.928/0.932 grow64 1.093/1.101 grow1k 0.955/0.961 large 0.674/0.679
+  fs   Intel pool                               wild 0.937/0.945 growmix 0.987/0.992 phase 1.039/1.048 regrow 0.875/0.882 grow64 1.014/1.018 grow1k 0.886/0.892 large 0.557/0.565
+  fs   AMD EPYC 7763 64-Core Processor          wild 1.067/1.073 growmix 1.001/1.007 phase 1.052/1.058 regrow 0.918/0.922 grow64 1.071/1.079 grow1k 0.943/0.950 large 0.664/0.667
+  fs   AMD EPYC 9V45 96-Core Processor          wild 1.075/1.087 growmix 1.051/1.055 phase 1.049/1.061 regrow 0.950/0.955 grow64 1.133/1.142 grow1k 0.981/0.991 large 0.657/0.663
+  fs   AMD EPYC 9V74 80-Core Processor          wild 1.124/1.135 growmix 0.993/0.998 phase 1.073/1.085 regrow 0.914/0.920 grow64 1.078/1.096 grow1k 0.940/0.949 large 0.720/0.725
+  fs   INTEL(R) XEON(R) PLATINUM 8573C          wild 0.937/0.945 growmix 0.987/0.992 phase 1.039/1.048 regrow 0.875/0.882 grow64 1.014/1.018 grow1k 0.886/0.892 large 0.557/0.565
+  fsq  AMD pool                                 wild 1.077/1.085 growmix 1.017/1.023 phase 1.052/1.059 regrow 0.936/0.940 grow64 1.074/1.081 grow1k 0.954/0.960 large 0.675/0.680
+  fsq  Intel pool                               wild 0.900/0.908 growmix 0.991/0.994 phase 0.994/1.001 regrow 0.888/0.896 grow64 0.999/1.006 grow1k 0.910/0.917 large 0.554/0.560
+  fsq  AMD EPYC 7763 64-Core Processor          wild 1.079/1.084 growmix 1.010/1.014 phase 1.065/1.072 regrow 0.921/0.925 grow64 1.060/1.068 grow1k 0.942/0.949 large 0.666/0.670
+  fsq  AMD EPYC 9V45 96-Core Processor          wild 1.044/1.055 growmix 1.048/1.052 phase 1.022/1.037 regrow 0.960/0.966 grow64 1.109/1.119 grow1k 0.982/0.992 large 0.658/0.663
+  fsq  AMD EPYC 9V74 80-Core Processor          wild 1.124/1.135 growmix 0.988/0.993 phase 1.072/1.082 regrow 0.930/0.936 grow64 1.052/1.064 grow1k 0.935/0.944 large 0.718/0.723
+  fsq  INTEL(R) XEON(R) PLATINUM 8573C          wild 0.900/0.908 growmix 0.991/0.994 phase 0.994/1.001 regrow 0.888/0.896 grow64 0.999/1.006 grow1k 0.910/0.917 large 0.554/0.560
+  fsx  AMD pool                                 wild 1.096/1.106 growmix 1.022/1.027 phase 1.060/1.069 regrow 0.941/0.945 grow64 1.085/1.094 grow1k 0.953/0.959 large 0.676/0.681
+  fsx  Intel pool                               wild 0.893/0.901 growmix 1.001/1.006 phase 0.990/0.998 regrow 0.893/0.900 grow64 1.060/1.066 grow1k 0.924/0.931 large 0.555/0.563
+  fsx  AMD EPYC 7763 64-Core Processor          wild 1.110/1.116 growmix 1.017/1.022 phase 1.081/1.088 regrow 0.929/0.936 grow64 1.070/1.077 grow1k 0.943/0.949 large 0.669/0.673
+  fsx  AMD EPYC 9V45 96-Core Processor          wild 1.044/1.056 growmix 1.050/1.054 phase 1.013/1.021 regrow 0.961/0.966 grow64 1.136/1.145 grow1k 0.981/0.990 large 0.658/0.664
+  fsx  AMD EPYC 9V74 80-Core Processor          wild 1.151/1.161 growmix 0.991/0.996 phase 1.094/1.104 regrow 0.935/0.940 grow64 1.043/1.054 grow1k 0.931/0.941 large 0.718/0.722
+  fsx  INTEL(R) XEON(R) PLATINUM 8573C          wild 0.893/0.901 growmix 1.001/1.006 phase 0.990/0.998 regrow 0.893/0.900 grow64 1.060/1.066 grow1k 0.924/0.931 large 0.555/0.563
+  fsqn AMD pool                                 wild 1.074/1.081 growmix 0.986/0.991 phase 1.045/1.053 regrow 0.912/0.916 grow64 1.074/1.081 grow1k 0.954/0.960 large 0.676/0.681
+  fsqn Intel pool                               wild 0.898/0.906 growmix 0.965/0.971 phase 0.992/1.001 regrow 0.866/0.874 grow64 0.960/0.965 grow1k 0.907/0.913 large 0.556/0.562
+  fsqn AMD EPYC 7763 64-Core Processor          wild 1.077/1.084 growmix 0.981/0.985 phase 1.062/1.070 regrow 0.902/0.906 grow64 1.070/1.078 grow1k 0.944/0.950 large 0.669/0.672
+  fsqn AMD EPYC 9V45 96-Core Processor          wild 1.041/1.050 growmix 1.019/1.024 phase 1.007/1.014 regrow 0.933/0.939 grow64 1.105/1.114 grow1k 0.980/0.989 large 0.659/0.664
+  fsqn AMD EPYC 9V74 80-Core Processor          wild 1.118/1.128 growmix 0.948/0.952 phase 1.073/1.085 regrow 0.900/0.908 grow64 1.036/1.050 grow1k 0.938/0.948 large 0.718/0.723
+  fsqn INTEL(R) XEON(R) PLATINUM 8573C          wild 0.898/0.906 growmix 0.965/0.971 phase 0.992/1.001 regrow 0.866/0.874 grow64 0.960/0.965 grow1k 0.907/0.913 large 0.556/0.562
+=== frozen rules
+rule 1: NO DECISION: ctl/f out of [0.99, 1.01]: Intel phase 1.0111
