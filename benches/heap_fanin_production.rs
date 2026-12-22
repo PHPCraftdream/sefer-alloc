@@ -78,7 +78,8 @@ fn run_active(producers: usize) {
     let (owner_addr_tx, owner_addr_rx) = mpsc::channel::<(u32, Vec<usize>)>();
     let owner_rounds: thread::JoinHandle<()> = thread::spawn(move || {
         let _ = bootstrap::ensure();
-        let mut lease = HeapRegistry::dbg_claim_lease().expect("owner HeapRegistry::claim failed");
+        let mut lease = HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep)
+            .expect("owner HeapRegistry::claim failed");
         let this_slot_index = lease.slot_index();
 
         // Pre-allocate the whole burst BEFORE any producer exists — same
@@ -136,8 +137,8 @@ fn run_active(producers: usize) {
             // Ph4c: safe lease API — the lease is claimed, used and recycled
             // (via `Drop`, LIVE → FREE, exactly like the old explicit
             // `recycle`) entirely inside this producer thread.
-            let mut lease =
-                HeapRegistry::dbg_claim_lease().expect("remote HeapRegistry::claim failed");
+            let mut lease = HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep)
+                .expect("remote HeapRegistry::claim failed");
             let remote_heap = lease.core();
             for addr in slice {
                 let p = addr as *mut u8;
@@ -164,7 +165,8 @@ fn run_active(producers: usize) {
     // claimed it. After the drain the lease is FORGOTTEN, not dropped: the
     // slot stays LIVE-for-the-process, exactly like the legacy leaked raw
     // pointer (the "never recycle within this process" discipline).
-    let mut lease = HeapRegistry::dbg_claim_lease().expect("post-burst owner re-claim failed");
+    let mut lease = HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep)
+        .expect("post-burst owner re-claim failed");
     assert_eq!(
         lease.slot_index(),
         owner_slot_index,
@@ -186,7 +188,8 @@ fn run_starved(producers: usize) {
     // Ph4c: safe lease API — owner heap claimed, used and recycled on THIS
     // thread (`dbg_drain_sidecar_ingress` + lease `Drop` below replace the old
     // explicit `recycle`).
-    let mut lease = HeapRegistry::dbg_claim_lease().expect("HeapRegistry::claim returned null");
+    let mut lease = HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep)
+        .expect("HeapRegistry::claim returned null");
     let heap = lease.core();
 
     let mut ptrs: Vec<*mut u8> = Vec::with_capacity(N);
@@ -206,8 +209,8 @@ fn run_starved(producers: usize) {
             // Ph4c: safe lease API — the lease is claimed, used and recycled
             // (via `Drop`, LIVE → FREE, exactly like the old explicit
             // `recycle`) entirely inside this producer thread.
-            let mut lease =
-                HeapRegistry::dbg_claim_lease().expect("remote HeapRegistry::claim failed");
+            let mut lease = HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep)
+                .expect("remote HeapRegistry::claim failed");
             let remote_heap = lease.core();
             for addr in slice {
                 let p = addr as *mut u8;

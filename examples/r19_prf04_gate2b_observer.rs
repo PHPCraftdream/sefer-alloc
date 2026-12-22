@@ -8,7 +8,7 @@ use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::OnceLock;
 use std::time::Instant;
 
-static INNER: SeferAlloc = SeferAlloc::new();
+static INNER: SeferAlloc = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
 static EPOCH: OnceLock<Instant> = OnceLock::new();
 static NEXT: AtomicUsize = AtomicUsize::new(0);
 struct Sample {

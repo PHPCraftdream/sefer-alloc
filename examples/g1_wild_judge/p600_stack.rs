@@ -6,9 +6,10 @@ use super::Arm;
     feature = "alloc-decommit",
     not(feature = "numa-aware")
 ))]
-pub(super) const CONFIG_A: sefer_alloc::SeferDenseConfig = sefer_alloc::SeferDenseConfig::new()
-    .large_cache(super::thp::THP2_CONFIG)
-    .prefault_fresh_large(true);
+pub(super) const CONFIG_A: sefer_alloc::SeferDenseConfig =
+    sefer_alloc::SeferDenseConfig::new(sefer_alloc::CachedPayloadDecommit::Keep)
+        .large_cache(super::thp::THP2_CONFIG)
+        .prefault_fresh_large(true);
 #[cfg(all(
     feature = "large-dense-levers",
     feature = "internals",

@@ -72,7 +72,7 @@ fn sys_bytes() -> usize {
 }
 
 fn main() {
-    let s = sefer_alloc::SeferAlloc::new();
+    let s = sefer_alloc::SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
     let l = Layout::from_size_align(CLASS, 16).unwrap();
     // Owner: allocate N blocks segment-by-segment so each 4 MiB segment base
     // fills before the next (16 distinct bases).
@@ -99,7 +99,7 @@ fn main() {
     });
     let h_worker = handoff.clone();
     let worker = thread::spawn(move || {
-        let w = sefer_alloc::SeferAlloc::new();
+        let w = sefer_alloc::SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
         // Own-heap warmup (bind this thread to its own heap).
         let mut warm: Vec<(*mut u8, Layout)> = Vec::with_capacity(128);
         for _ in 0..128 {

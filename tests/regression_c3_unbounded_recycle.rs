@@ -64,9 +64,10 @@ fn unbounded_recycle_within_single_scan() {
     let pool = pool
         .adaptive_pool_segments(POOL_CAP)
         .adaptive_pool_byte_cap(POOL_CAP * SegmentLayout::SEGMENT);
-    let mut core =
-        AllocCore::dbg_new_routed_with_config_for_test(LargeCacheConfig::new().pool(pool))
-            .expect("routed primordial");
+    let mut core = AllocCore::dbg_new_routed_with_config_for_test(
+        LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep).pool(pool),
+    )
+    .expect("routed primordial");
     assert_eq!(core.dbg_pool_cap(), POOL_CAP);
     let layout = Layout::from_size_align(BLOCK_SIZE, 8).unwrap();
     assert!(

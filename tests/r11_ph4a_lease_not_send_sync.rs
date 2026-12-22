@@ -59,7 +59,8 @@ assert_not_impl!(core::marker::PhantomData<*mut ()>: Send, Sync);
 
 #[test]
 fn lease_slot_lifecycle_free_after_drop_and_regeneration() {
-    let first = HeapRegistry::dbg_claim_lease().expect("fresh claimable slot");
+    let first = HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep)
+        .expect("fresh claimable slot");
     let index = first.slot_index() as usize;
     let gen = first.generation();
     assert!(gen >= 1, "generation snapshot is fetch_add result + 1");
@@ -76,7 +77,8 @@ fn lease_slot_lifecycle_free_after_drop_and_regeneration() {
 
     // Re-claim wins the same slot (reuse hint) at a strictly newer
     // generation — numeric evidence of the Release/Acquire round trip.
-    let second = HeapRegistry::dbg_claim_lease().expect("slot reclaimed");
+    let second = HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep)
+        .expect("slot reclaimed");
     assert_eq!(second.slot_index() as usize, index, "reuse_hint steered");
     assert!(
         second.generation() > gen,

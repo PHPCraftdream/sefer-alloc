@@ -60,7 +60,10 @@ static TEST_LOCK: Mutex<()> = Mutex::new(());
 impl CoreUnderTest {
     fn new() -> Self {
         Self {
-            core: RefCell::new(AllocCore::new().expect("primordial bootstrap")),
+            core: RefCell::new(
+                AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep)
+                    .expect("primordial bootstrap"),
+            ),
             #[cfg(feature = "internals")]
             large_allocations: Cell::new(0),
         }

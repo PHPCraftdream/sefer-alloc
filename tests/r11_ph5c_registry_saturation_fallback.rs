@@ -93,7 +93,8 @@ fn saturate_fallback_recover() {
     // already hold live slots from earlier activity in this binary — the
     // drain-to-`None` loop is the saturation oracle, not any count.
     let mut leases = Vec::new();
-    while let Some(lease) = HeapRegistry::dbg_claim_lease() {
+    while let Some(lease) = HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep)
+    {
         leases.push(lease);
     }
     assert!(
@@ -105,7 +106,7 @@ fn saturate_fallback_recover() {
     let (tx, rx) = std::sync::mpsc::channel::<usize>();
     let before_alloc = dbg_fallback_lock_acquisitions();
     let producer = std::thread::spawn(move || {
-        let ptr = unsafe { SeferAlloc::new().alloc(BLOCK) };
+        let ptr = unsafe { SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep).alloc(BLOCK) };
         assert!(!ptr.is_null(), "fallback alloc returned null (M10)");
         // Stamp the block so cross-thread free integrity is observable.
         // SAFETY: `ptr` is a live, uniquely owned `BLOCK` allocation.
@@ -133,7 +134,7 @@ fn saturate_fallback_recover() {
             "fallback block corrupted before the cross-thread free"
         );
         // SAFETY: exact original layout, single free of a live block.
-        unsafe { SeferAlloc::new().dealloc(ptr, BLOCK) };
+        unsafe { SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep).dealloc(ptr, BLOCK) };
         freed_tx.send(()).expect("main body hung up");
     });
     freer.join().expect("freer thread panicked");
@@ -145,12 +146,12 @@ fn saturate_fallback_recover() {
     drop(leases.pop().expect("at least one lease held"));
     let before_recovered = dbg_fallback_lock_acquisitions();
     let recovered = std::thread::spawn(move || {
-        let ptr = unsafe { SeferAlloc::new().alloc(BLOCK) };
+        let ptr = unsafe { SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep).alloc(BLOCK) };
         assert!(!ptr.is_null(), "post-recovery alloc returned null");
         // SAFETY: live uniquely owned allocation.
         unsafe { ptr.write_bytes(0x5A, BLOCK.size()) };
         // SAFETY: exact original layout, single free.
-        unsafe { SeferAlloc::new().dealloc(ptr, BLOCK) };
+        unsafe { SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep).dealloc(ptr, BLOCK) };
     });
     recovered.join().expect("recovered thread panicked");
     let after_recovered = dbg_fallback_lock_acquisitions();

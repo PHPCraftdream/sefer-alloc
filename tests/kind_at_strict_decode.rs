@@ -51,7 +51,7 @@ use sefer_alloc::alloc_core::AllocCore;
 /// wired correctly before the corruption tests rely on them.
 #[test]
 fn baseline_kind_at_decodes_legitimate_bytes() {
-    let mut ac = AllocCore::new().expect("primordial");
+    let mut ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial");
 
     // A fresh `AllocCore` serves its first small alloc from the PRIMORDIAL
     // segment (kind byte 0 → Primordial tag 0) — there is no fresh Small
@@ -102,7 +102,7 @@ fn baseline_kind_at_decodes_legitimate_bytes() {
 /// have read `1` instead of `3`, proving the amplification bug.
 #[test]
 fn kind_at_rejects_corrupt_discriminant() {
-    let mut ac = AllocCore::new().expect("primordial");
+    let mut ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial");
 
     let large_layout = Layout::from_size_align(2 * 1024 * 1024, 8).unwrap();
     let large_ptr = ac.alloc(large_layout);
@@ -165,7 +165,7 @@ fn kind_at_rejects_corrupt_discriminant() {
 /// untouched by the no-op free attempt).
 #[test]
 fn dealloc_on_unknown_kind_is_noop_not_crash() {
-    let mut ac = AllocCore::new().expect("primordial");
+    let mut ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial");
 
     let large_layout = Layout::from_size_align(2 * 1024 * 1024, 8).unwrap();
     let large_ptr = ac.alloc(large_layout);

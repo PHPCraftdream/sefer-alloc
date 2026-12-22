@@ -65,7 +65,7 @@ fn realloc_move_min_knob_defaults_resolution_and_move_only_advice() {
     assert_eq!(AllocCore::dbg_thp_tuple(), ThpTuple::DEFAULT);
     assert_eq!(AllocCore::dbg_thp_tuple_conflicts(), 0);
     assert_eq!(
-        LargeCacheConfig::new().dbg_resolved_thp_tuple(),
+        LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep).dbg_resolved_thp_tuple(),
         ThpTuple::DEFAULT,
         "default config must resolve to the tuple default"
     );
@@ -73,11 +73,11 @@ fn realloc_move_min_knob_defaults_resolution_and_move_only_advice() {
     // (2) The new knob accepts `0` (the "never hint on realloc moves" floor)
     // and at-least-one values without panicking, and a knob-only config
     // resolves to a well-formed tuple.
-    let zero = LargeCacheConfig::new()
+    let zero = LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep)
         .huge_page_realloc_min_bytes(0)
         .dbg_resolved_thp_tuple();
     let _ = zero.pack();
-    let one = LargeCacheConfig::new()
+    let one = LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep)
         .huge_page_realloc_min_bytes(1)
         .dbg_resolved_thp_tuple();
     let _ = one.pack();
@@ -87,7 +87,8 @@ fn realloc_move_min_knob_defaults_resolution_and_move_only_advice() {
     // tuple must equal that config's own resolution (first-config-wins,
     // zero conflicts). Dropping the bootstrap core leaves the tuple
     // published process-wide.
-    let first_cfg = LargeCacheConfig::new().huge_page_realloc_min_bytes(REALLOC_MOVE_MIN);
+    let first_cfg = LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep)
+        .huge_page_realloc_min_bytes(REALLOC_MOVE_MIN);
     let resolved = first_cfg.dbg_resolved_thp_tuple();
     drop(AllocCore::new_with_config(first_cfg).expect("primordial bootstrap"));
     assert_eq!(
@@ -101,7 +102,7 @@ fn realloc_move_min_knob_defaults_resolution_and_move_only_advice() {
         "the first (and only) publication must not count conflicts"
     );
 
-    static A: SeferAlloc = SeferAlloc::new();
+    static A: SeferAlloc = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
 
     // (4) Negative control (pre): an ordinary fresh 4 MiB Large allocation —
     // Alloc origin, requested size strictly below the UNCHANGED default

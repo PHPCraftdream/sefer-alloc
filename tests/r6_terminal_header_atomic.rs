@@ -25,7 +25,8 @@ fn terminal_words_are_outside_the_copy_header_and_before_the_page_map() {
 
 #[test]
 fn fresh_small_and_large_have_independent_atomic_snapshots() {
-    let mut core = AllocCore::new().expect("primordial bootstrap");
+    let mut core =
+        AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial bootstrap");
     assert_eq!(
         core.terminal_primordial_snapshot_for_test(),
         Some((u32::MAX, 0))
@@ -65,7 +66,8 @@ fn large_generation_exhaustion_never_wraps() {
 #[cfg(feature = "alloc-decommit")]
 #[test]
 fn large_cache_hit_resets_atomic_phase_and_advances_generation() {
-    let mut core = AllocCore::new().expect("primordial bootstrap");
+    let mut core =
+        AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial bootstrap");
     core.dbg_set_large_cache_budget(None);
     let layout = Layout::from_size_align(2 * 1024 * 1024, 8).unwrap();
     let first = core.alloc(layout);

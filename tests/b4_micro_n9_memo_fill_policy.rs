@@ -44,7 +44,7 @@ static TEST_LOCK: Mutex<()> = Mutex::new(());
 #[test]
 fn won_probe_does_not_arm_memo_own_cache_hit_does() {
     let _guard = TEST_LOCK.lock().unwrap();
-    let mut ac = AllocCore::new().expect("primordial");
+    let mut ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial");
 
     let layout = Layout::from_size_align(16, 8).unwrap();
     let p1 = ac.alloc(layout);

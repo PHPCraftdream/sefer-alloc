@@ -506,7 +506,7 @@ fn main() {
     // One untimed warmup to fill caches / commit pages before timing.
     match allocator.as_str() {
         "sefer" => {
-            let a = SeferAlloc::new();
+            let a = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
             // Warmup: run each pattern once untimed.
             warmup(&a);
             run_all(&a, samples);

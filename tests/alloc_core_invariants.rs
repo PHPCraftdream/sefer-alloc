@@ -17,7 +17,7 @@ use sefer_alloc::{AllocCore, SegmentLayout};
 
 #[test]
 fn m1_small_allocations_are_aligned_and_writable() {
-    let mut a = AllocCore::new().unwrap();
+    let mut a = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).unwrap();
     for align in [1usize, 2, 4, 8, 16] {
         for size in [1usize, 7, 16, 100, 1024, 4096] {
             let layout = Layout::from_size_align(size, align).unwrap();
@@ -43,7 +43,7 @@ fn m1_small_allocations_are_aligned_and_writable() {
 
 #[test]
 fn m1_large_allocations_are_aligned_and_writable() {
-    let mut a = AllocCore::new().unwrap();
+    let mut a = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).unwrap();
     // Larger than SMALL_MAX → dedicated-segment path.
     let big = SegmentLayout::SMALL_MAX + SegmentLayout::PAGE;
     let page_size = aligned_vmem::page_size();
@@ -61,7 +61,7 @@ fn m1_large_allocations_are_aligned_and_writable() {
 
 #[test]
 fn m1_alloc_zeroed_is_all_zero() {
-    let mut a = AllocCore::new().unwrap();
+    let mut a = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).unwrap();
     let layout = Layout::from_size_align(999, 8).unwrap();
     let ptr = a.alloc_zeroed(layout);
     assert!(!ptr.is_null());
@@ -80,7 +80,7 @@ fn m1_alloc_zeroed_is_all_zero() {
 #[cfg(feature = "misuse-checks")]
 #[test]
 fn m2_double_free_is_noop() {
-    let mut a = AllocCore::new().unwrap();
+    let mut a = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).unwrap();
     let layout = Layout::from_size_align(64, 8).unwrap();
     let ptr = a.alloc(layout);
     // SAFETY (R6-MS-1/2): honoring the `unsafe fn` contract — the pointer was returned by a prior matching alloc in this test, is live, and is freed exactly once here.
@@ -107,7 +107,7 @@ fn m2_double_free_is_noop() {
 
 #[test]
 fn m2_foreign_pointer_dealloc_is_noop() {
-    let mut a = AllocCore::new().unwrap();
+    let mut a = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).unwrap();
     // A stack pointer is NOT one of ours; dealloc must no-op.
     let stack_var: u64 = 0xDEAD_BEEF;
     let foreign_ptr = &stack_var as *const u64 as *mut u8;
@@ -127,7 +127,7 @@ fn m2_foreign_pointer_dealloc_is_noop() {
 
 #[test]
 fn m3_simultaneous_allocations_do_not_overlap() {
-    let mut a = AllocCore::new().unwrap();
+    let mut a = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).unwrap();
     let layout = Layout::from_size_align(256, 8).unwrap();
     let mut ptrs = Vec::new();
     for _ in 0..64 {
@@ -173,7 +173,7 @@ fn m3_simultaneous_allocations_do_not_overlap() {
 
 #[test]
 fn m4_size_class_satisfies_size_and_align() {
-    let mut a = AllocCore::new().unwrap();
+    let mut a = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).unwrap();
     // Every (size, align) pair in the small range yields a fitting block.
     for align in [1usize, 2, 4, 8, 16] {
         for size in [1usize, 15, 31, 63, 127, 255, 511, 1023, 2047] {
@@ -187,7 +187,7 @@ fn m4_size_class_satisfies_size_and_align() {
 
 #[test]
 fn m4_large_alignment_uses_dedicated_segment() {
-    let mut a = AllocCore::new().unwrap();
+    let mut a = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).unwrap();
     // Alignment > SMALL_ALIGN_MAX → dedicated segment, which can honour any
     // alignment up to SEGMENT.
     let align = 4096;
@@ -204,7 +204,7 @@ fn m4_large_alignment_uses_dedicated_segment() {
 
 #[test]
 fn segment_of_finds_our_segment_base() {
-    let mut a = AllocCore::new().unwrap();
+    let mut a = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).unwrap();
     let layout = Layout::from_size_align(48, 8).unwrap();
     let ptr = a.alloc(layout);
     let base = SegmentLayout::segment_base_of(ptr as usize);
@@ -237,7 +237,7 @@ fn segment_of_finds_our_segment_base() {
 
 #[test]
 fn m5_churn_keeps_allocator_consistent() {
-    let mut a = AllocCore::new().unwrap();
+    let mut a = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).unwrap();
     let layout = Layout::from_size_align(64, 8).unwrap();
     // Many alloc/dealloc cycles — would exhaust or corrupt if any internal
     // state were mishandled.
@@ -255,7 +255,7 @@ fn m5_churn_keeps_allocator_consistent() {
 
 #[test]
 fn realloc_preserves_prefix_bytes() {
-    let mut a = AllocCore::new().unwrap();
+    let mut a = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).unwrap();
     let initial = 128;
     let layout = Layout::from_size_align(initial, 8).unwrap();
     let ptr = a.alloc(layout);
@@ -304,7 +304,7 @@ fn realloc_preserves_prefix_bytes() {
 
 #[test]
 fn free_list_reuses_freed_blocks() {
-    let mut a = AllocCore::new().unwrap();
+    let mut a = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).unwrap();
     let layout = Layout::from_size_align(64, 8).unwrap();
     // Allocate many, free all, allocate many again — should reuse without
     // needing new segments (the primordial payload is large enough for the
@@ -328,7 +328,7 @@ fn free_list_reuses_freed_blocks() {
 
 #[test]
 fn many_large_allocs_then_free() {
-    let mut a = AllocCore::new().unwrap();
+    let mut a = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).unwrap();
     let mut ptrs = Vec::new();
     // Every size must be strictly ABOVE SMALL_MAX so these are genuinely Large
     // allocations (the dedicated-segment path), not small classes. Derived from

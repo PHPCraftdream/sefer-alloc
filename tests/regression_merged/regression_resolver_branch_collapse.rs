@@ -63,7 +63,7 @@ fn fresh_thread_null_local_binds_a_real_slot_not_fallback() {
     let handle = std::thread::spawn(|| {
         use sefer_alloc::SeferAlloc;
         use std::alloc::{GlobalAlloc, Layout};
-        let a = SeferAlloc::new();
+        let a = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
         // Several distinct classes, each alloc/write/free — the first alloc on
         // this fresh thread hits the null → bind path.
         for &(size, align) in &[(16usize, 8usize), (32, 8), (256, 8), (1024, 16)] {

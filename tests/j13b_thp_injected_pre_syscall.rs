@@ -21,7 +21,7 @@ const MIB: usize = 1024 * 1024;
 
 #[test]
 fn injected_pre_syscall_failure_returns_the_charge() {
-    let cfg = LargeCacheConfig::new()
+    let cfg = LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep)
         .huge_page_mode(LargeThpMode::Always)
         .huge_page_block_min_bytes(0)
         .huge_page_budget_bytes(8 * MIB);

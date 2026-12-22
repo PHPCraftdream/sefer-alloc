@@ -122,7 +122,7 @@ impl Arm {
     }
 }
 
-static SEFER: SeferAlloc = SeferAlloc::new();
+static SEFER: SeferAlloc = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
 
 #[cfg(all(
     feature = "internals",
@@ -164,7 +164,8 @@ mod configured {
         };
         match arm {
             super::Arm::Sefer => {
-                static DEFAULT_CFG: LargeCacheConfig = LargeCacheConfig::new();
+                static DEFAULT_CFG: LargeCacheConfig =
+                    LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep);
                 Some((&SEFER, &DEFAULT_CFG, REQUESTED_DEFAULT))
             }
             super::Arm::SeferUsablePrefix => Some((

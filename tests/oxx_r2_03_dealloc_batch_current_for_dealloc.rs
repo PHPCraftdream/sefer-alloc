@@ -77,7 +77,7 @@ use sefer_alloc::SeferAlloc;
 /// R2-03), and every freed block must be reclaimed by its owner.
 #[test]
 fn dealloc_batch_from_unbound_thread_does_not_claim_a_slot_and_returns_blocks() {
-    let a = SeferAlloc::new();
+    let a = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
     let layout = Layout::from_size_align(64, 8).unwrap();
 
     // Owner thread (this test's own OS thread, driven directly through the
@@ -109,7 +109,7 @@ fn dealloc_batch_from_unbound_thread_does_not_claim_a_slot_and_returns_blocks() 
     let handle = std::thread::spawn(move || {
         // This worker's FIRST EVER call into the allocator (any allocator --
         // this thread has done nothing else) is the batch free below.
-        let worker = SeferAlloc::new();
+        let worker = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
         let layout = Layout::from_size_align(64, 8).unwrap();
         let blocks: Vec<*mut u8> = addrs.iter().map(|&x| x as *mut u8).collect();
         // SAFETY: every `blocks[i]` was allocated by the owner thread above

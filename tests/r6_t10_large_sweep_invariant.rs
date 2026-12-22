@@ -45,7 +45,8 @@ fn large_alloc_probes_boundedly_and_never_loses_remote_publication() {
         .unwrap_or_else(std::sync::PoisonError::into_inner);
 
     // Step 1: owner claims the exclusive lease.
-    let mut lease = HeapRegistry::dbg_claim_lease().expect("claim heap");
+    let mut lease = HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep)
+        .expect("claim heap");
     let heap = lease.core();
 
     // Step 2: two Large layouts with distinct usable spans.

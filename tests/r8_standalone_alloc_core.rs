@@ -6,7 +6,8 @@ use sefer_alloc::AllocCore;
 
 #[test]
 fn ordinary_standalone_core_allocates_frees_and_reissues_with_production_features() {
-    let mut core = AllocCore::new().expect("standalone primordial reservation");
+    let mut core = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep)
+        .expect("standalone primordial reservation");
     let layouts = [1, 7, 64, 96, 1024].map(|size| Layout::from_size_align(size, 8).unwrap());
     for _ in 0..2 {
         let mut pointers = [std::ptr::null_mut(); 5];

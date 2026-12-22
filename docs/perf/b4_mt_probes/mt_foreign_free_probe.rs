@@ -78,7 +78,7 @@ fn oracle_line(tag: &str, snap: (u64, u64, u64, u64), oracle: bool) {
 }
 
 fn run(mode: &str, trace: &str, k: usize, oracle: bool) {
-    let s = sefer_alloc::SeferAlloc::new();
+    let s = sefer_alloc::SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
     // Setup (owner, pre-window): allocate k blocks the worker will free.
     let mut slots: Vec<(*mut u8, Layout)> = Vec::with_capacity(k);
     for i in 0..k {
@@ -94,7 +94,7 @@ fn run(mode: &str, trace: &str, k: usize, oracle: bool) {
     let mode2 = mode.to_string();
     let trace2 = trace.to_string();
     let worker = thread::spawn(move || {
-        let w = sefer_alloc::SeferAlloc::new();
+        let w = sefer_alloc::SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
         // Own-heap warmup, strictly OUTSIDE the measured window: bind this
         // thread to its own heap via own alloc/free (otherwise the thread
         // stays ForeignNoBind and owned_block_of/hash_find is never reached).

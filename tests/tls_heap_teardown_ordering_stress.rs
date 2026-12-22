@@ -65,7 +65,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use sefer_alloc::SeferAlloc;
 
 #[global_allocator]
-static GLOBAL: SeferAlloc = SeferAlloc::new();
+static GLOBAL: SeferAlloc = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
 
 // Serialise against other registry-touching tests in the suite (same
 // pattern as `global_alloc_installed.rs` / `global_alloc_mt.rs`).

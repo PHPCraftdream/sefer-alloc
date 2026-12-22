@@ -167,7 +167,7 @@ fn bench_ops_only(c: &mut Criterion) {
     group.warm_up_time(Duration::from_millis(200));
     group.measurement_time(Duration::from_millis(800));
 
-    let alloc = SeferAlloc::new();
+    let alloc = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
     // Reset any tcache/pool/cache state a prior group in this same process
     // left behind (R5-R3's cross-group TLS-heap-state isolation pattern).
     alloc.dbg_trim_current_thread();
@@ -196,7 +196,7 @@ fn bench_drain_only(c: &mut Criterion) {
     group.warm_up_time(Duration::from_millis(200));
     group.measurement_time(Duration::from_millis(800));
 
-    let alloc = SeferAlloc::new();
+    let alloc = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
     alloc.dbg_trim_current_thread();
 
     for &n in N_VALUES {
@@ -226,7 +226,7 @@ fn bench_drain_only(c: &mut Criterion) {
 /// `dbg_trim_current_thread` shortcut group 2 uses).
 fn thread_exit_with_ops(n: usize) {
     let handle = thread::spawn(move || {
-        let alloc = SeferAlloc::new();
+        let alloc = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
         let layout = layout();
         let mut ptrs: Vec<*mut u8> = Vec::with_capacity(n);
         for _ in 0..n {

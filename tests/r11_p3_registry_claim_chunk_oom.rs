@@ -21,7 +21,8 @@ fn failed_new_chunk_recovers_older_free_then_retries_minted_index() {
     let reg = bootstrap::ensure();
     let mut held = Vec::with_capacity(64);
     for expected in 0..64 {
-        let mut lease = HeapRegistry::dbg_claim_lease().expect("claim");
+        let mut lease =
+            HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep).expect("claim");
         assert_eq!(lease.core().id(), expected);
         held.push(lease);
     }
@@ -33,7 +34,8 @@ fn failed_new_chunk_recovers_older_free_then_retries_minted_index() {
         // Each lease is a distinct live claim; its Drop recycles the slot.
         drop(held.remove(0));
     }
-    let latest = HeapRegistry::dbg_claim_lease().expect("claim");
+    let latest =
+        HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep).expect("claim");
     assert_eq!(latest.slot_index(), old1);
     assert_eq!(reg.dbg_slot_state(0), SlotState::Free as u8);
     assert_eq!(reg.dbg_slot_state(1), SlotState::Live as u8);
@@ -42,7 +44,8 @@ fn failed_new_chunk_recovers_older_free_then_retries_minted_index() {
 
     let _reset = OomReset;
     bootstrap::dbg_set_inject_chunk_oom(true);
-    let recovered = HeapRegistry::dbg_claim_lease().expect("claim");
+    let recovered =
+        HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep).expect("claim");
     assert_eq!(
         recovered.slot_index(),
         old0,
@@ -52,7 +55,8 @@ fn failed_new_chunk_recovers_older_free_then_retries_minted_index() {
     assert!(!reg.dbg_chunk_is_materialised(1));
     bootstrap::dbg_set_inject_chunk_oom(false);
 
-    let mut retried = HeapRegistry::dbg_claim_lease().expect("claim");
+    let mut retried =
+        HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep).expect("claim");
     // SAFETY-free core access: the lease exclusively owns the slot.
     assert_eq!(retried.core().id(), 64);
     assert!(reg.dbg_chunk_is_materialised(1));
@@ -70,7 +74,8 @@ fn failed_new_chunk_recovers_older_free_then_retries_minted_index() {
     let lease = HeapRegistry::dbg_try_maintenance().expect("materialized FREE heap");
     let leased_index = lease.slot_index();
     drop(lease);
-    let mut after_lease = HeapRegistry::dbg_claim_lease().expect("claim");
+    let mut after_lease =
+        HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep).expect("claim");
     assert_eq!(after_lease.core().id(), leased_index);
     // The lease Drop recycles the slot; the claim has not been recycled yet.
     drop(after_lease);

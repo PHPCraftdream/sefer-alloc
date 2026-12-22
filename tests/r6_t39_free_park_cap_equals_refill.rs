@@ -56,7 +56,8 @@ use sefer_alloc::registry::{bootstrap, HeapRegistry};
 #[test]
 fn free_park_cap_pins_concrete_table_entries() {
     let _ = bootstrap::ensure();
-    let mut lease = HeapRegistry::dbg_claim_lease().expect("claim heap");
+    let mut lease = HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep)
+        .expect("claim heap");
     let heap = lease.core();
 
     // (class index, expected cap) — see the derivation in the header comment.

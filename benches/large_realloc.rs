@@ -189,7 +189,7 @@ fn bench_large_alloc_free(c: &mut Criterion) {
         (64 * 1024 * 1024, "64MiB"),
     ];
 
-    let sefer = SeferAlloc::new();
+    let sefer = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
     let mi = mimalloc::MiMalloc;
     let sys = System;
 
@@ -226,7 +226,7 @@ fn bench_realloc_grow_geometric(c: &mut Criterion) {
     const START: usize = 64;
     const DOUBLINGS: u32 = 16;
 
-    let sefer = SeferAlloc::new();
+    let sefer = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
     let mi = mimalloc::MiMalloc;
     let sys = System;
 
@@ -267,7 +267,7 @@ fn bench_realloc_grow_neighbour_pressure(c: &mut Criterion) {
     const STEPS: usize = 8; // up to 512 KiB + 8 × 256 KiB = 2.5 MiB
     const NEIGHBOURS: usize = 32; // noise allocs to pin address space
 
-    let sefer = SeferAlloc::new();
+    let sefer = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
     let mi = mimalloc::MiMalloc;
     let sys = System;
 

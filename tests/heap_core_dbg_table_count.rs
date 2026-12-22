@@ -26,7 +26,8 @@ use sefer_alloc::registry::{bootstrap, HeapRegistry};
 #[test]
 fn dbg_table_count_tracks_registered_large_segments() {
     let _ = bootstrap::ensure();
-    let mut lease = HeapRegistry::dbg_claim_lease().expect("HeapRegistry::claim returned null");
+    let mut lease = HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep)
+        .expect("HeapRegistry::claim returned null");
     let heap = lease.core();
 
     let baseline = heap.dbg_table_count();

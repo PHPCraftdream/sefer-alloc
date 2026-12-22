@@ -118,7 +118,7 @@ fn assert_range_no_nh(core: &AllocCore, ptr: *mut u8) {
 
 #[test]
 fn positive_mode_disallowed_alloc_origin_submits_nothing_and_allowed_move_submits() {
-    let config = LargeCacheConfig::new()
+    let config = LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep)
         .huge_page_mode(LargeThpMode::Always)
         .huge_page_block_min_bytes(MIB)
         .huge_page_origins(ThpOrigins::ReallocMoveOnly)

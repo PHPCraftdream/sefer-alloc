@@ -96,7 +96,8 @@ fn t_cold_storm_stays_in_magazine() {
     let _serial = SerialGuard::acquire();
     let _ = bootstrap::ensure();
 
-    let mut lease = HeapRegistry::dbg_claim_lease().expect("HeapRegistry::claim returned null");
+    let mut lease = HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep)
+        .expect("HeapRegistry::claim returned null");
     let heap = lease.core();
     // A recycled slot may carry a populated magazine from an earlier test in
     // this process; flush to a known-clean baseline.
@@ -141,7 +142,8 @@ fn t_churn_distinct_and_healthy() {
     let _serial = SerialGuard::acquire();
     let _ = bootstrap::ensure();
 
-    let mut lease = HeapRegistry::dbg_claim_lease().expect("HeapRegistry::claim returned null");
+    let mut lease = HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep)
+        .expect("HeapRegistry::claim returned null");
     let heap = lease.core();
     heap.dbg_flush_all();
 
@@ -190,7 +192,8 @@ fn t_bulk_then_drain_then_churn() {
     let _serial = SerialGuard::acquire();
     let _ = bootstrap::ensure();
 
-    let mut lease = HeapRegistry::dbg_claim_lease().expect("HeapRegistry::claim returned null");
+    let mut lease = HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep)
+        .expect("HeapRegistry::claim returned null");
     let heap = lease.core();
     heap.dbg_flush_all();
 
@@ -267,7 +270,7 @@ fn t_cross_thread_unaffected() {
 
     let _serial = SerialGuard::acquire();
 
-    static ALLOC: SeferAlloc = SeferAlloc::new();
+    static ALLOC: SeferAlloc = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
     let layout = Layout::from_size_align(16, 8).unwrap();
 
     let (tx, rx) = mpsc::channel::<SendPtr>();

@@ -14,7 +14,7 @@ fn main() {
         .nth(1)
         .and_then(|s| s.parse().ok())
         .expect("usage: u31_growth_wall <n>");
-    let allocator = sefer_alloc::SeferAlloc::new();
+    let allocator = sefer_alloc::SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
     let layout = Layout::from_size_align(16, 8).unwrap();
     let mut addresses: Vec<usize> = Vec::with_capacity(n);
     let t0 = Instant::now();

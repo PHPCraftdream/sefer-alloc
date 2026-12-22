@@ -62,7 +62,7 @@ fn fill_cache(ac: &mut AllocCore, l: Layout, count: usize) -> Option<usize> {
 /// Assert used_after < used_before.
 #[test]
 fn decay_releases_excess_over_target() {
-    let mut ac = AllocCore::new().expect("primordial");
+    let mut ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial");
     // Disable budget; fill under the default config first (256 MiB headroom → no organic decay during fill), THEN arm the instant-decay config.
     ac.dbg_set_large_cache_budget(None);
 
@@ -97,7 +97,7 @@ fn decay_releases_excess_over_target() {
 /// Force multiple ticks → used should converge toward headroom, not toward 0.
 #[test]
 fn decay_respects_headroom() {
-    let mut ac = AllocCore::new().expect("primordial");
+    let mut ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial");
     ac.dbg_set_large_cache_budget(None);
 
     let l = layout(4); // ~8 MiB usable
@@ -169,7 +169,7 @@ fn decay_respects_headroom() {
 /// If the cache is below headroom, a decay tick must be a no-op.
 #[test]
 fn decay_skips_when_under_target() {
-    let mut ac = AllocCore::new().expect("primordial");
+    let mut ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial");
     ac.dbg_set_large_cache_budget(None);
 
     let l = layout(4); // ~8 MiB usable
@@ -212,7 +212,7 @@ fn decay_skips_when_under_target() {
 /// same (decay never fired), showing the interval guard works.
 #[test]
 fn decay_interval_respected() {
-    let mut ac = AllocCore::new().expect("primordial");
+    let mut ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial");
     ac.dbg_set_large_cache_budget(None);
 
     // headroom=0, rate=100% — if decay fires, it would flush everything.
@@ -269,7 +269,8 @@ fn decay_interval_respected() {
 fn config_decay_rate_percent() {
     use sefer_alloc::LargeCacheConfig;
 
-    let cfg = LargeCacheConfig::new().decay_rate_percent(25);
+    let cfg =
+        LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep).decay_rate_percent(25);
     let ac = AllocCore::new_with_config(cfg).expect("primordial");
 
     let (rate_bp, _interval_ms, _headroom) = ac.dbg_decay_config();
@@ -291,7 +292,7 @@ fn config_decay_rate_percent() {
 /// failed with the cache still holding bytes.
 #[test]
 fn zero_interval_decays_on_first_eligible_op() {
-    let mut ac = AllocCore::new().expect("primordial");
+    let mut ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial");
     ac.dbg_set_large_cache_budget(None);
 
     let l = layout(4); // 4 MiB nominal → segment-sized usable
@@ -346,7 +347,7 @@ fn zero_interval_decays_on_first_eligible_op() {
 /// failing the very first cycle's equality.
 #[test]
 fn zero_interval_ticks_on_every_eligible_op() {
-    let mut ac = AllocCore::new().expect("primordial");
+    let mut ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial");
     ac.dbg_set_large_cache_budget(None);
 
     let l1 = layout(4); // usable s1

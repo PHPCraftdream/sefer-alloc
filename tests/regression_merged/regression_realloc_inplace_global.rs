@@ -85,7 +85,8 @@ fn c2_same_class_realloc_is_inplace() {
     let _serial = SerialGuard::acquire();
     let _ = bootstrap::ensure();
 
-    let mut lease = HeapRegistry::dbg_claim_lease().expect("HeapRegistry::claim returned None");
+    let mut lease = HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep)
+        .expect("HeapRegistry::claim returned None");
     let heap = lease.core();
 
     // 113 and 140 bytes (align 1) both classify into the geometric table's
@@ -135,7 +136,8 @@ fn c2_cross_class_shrink_relocates_and_preserves_data() {
     let _serial = SerialGuard::acquire();
     let _ = bootstrap::ensure();
 
-    let mut lease = HeapRegistry::dbg_claim_lease().expect("HeapRegistry::claim returned None");
+    let mut lease = HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep)
+        .expect("HeapRegistry::claim returned None");
     let heap = lease.core();
 
     let l0 = Layout::from_size_align(1, 1).unwrap();

@@ -56,7 +56,8 @@ impl Drop for FallbackAllocAfterGuard {
         // GUARD is registered after both test keys, so it has already marked
         // LOCAL TORN and recycled the registry slot before this destructor.
         // SAFETY: the layout is valid and non-zero.
-        let ptr = unsafe { SeferAlloc::new().alloc(layout()) };
+        let ptr =
+            unsafe { SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep).alloc(layout()) };
         #[cfg(feature = "alloc-decommit")]
         if !ptr.is_null() {
             let live = HeapCore::dbg_with_fallback_for_test(|heap| {
@@ -76,7 +77,9 @@ impl Drop for FreeAfterFallbackAlloc {
             TEARDOWN_LOCK_BEFORE.store(dbg_fallback_lock_acquisitions(), Ordering::Relaxed);
             // SAFETY: the preceding TLS destructor allocated this live block
             // with the same allocator and layout, then published it here.
-            unsafe { SeferAlloc::new().dealloc(ptr, layout()) };
+            unsafe {
+                SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep).dealloc(ptr, layout())
+            };
             TEARDOWN_LOCK_AFTER.store(dbg_fallback_lock_acquisitions(), Ordering::Relaxed);
             TEARDOWN_FREE_RAN.store(true, Ordering::Release);
         }
@@ -148,7 +151,7 @@ fn real_teardown_case() {
         // allocator GUARD drops first, then alloc-after-GUARD, then free.
         FREE_AFTER_ALLOC.with(|_| ());
         ALLOC_AFTER_GUARD.with(|_| ());
-        let allocator = SeferAlloc::new();
+        let allocator = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
         // SAFETY: the layout is valid and non-zero.
         let own = unsafe { allocator.alloc(layout()) };
         assert!(!own.is_null(), "registry allocation failed");

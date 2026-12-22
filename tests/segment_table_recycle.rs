@@ -99,7 +99,8 @@ fn slot_recycle_lifts_cap() {
     // never fires and the recycle path is never reached. Disabling the pool
     // restores the deterministic recycle behaviour this test was written for;
     // the pool interaction is covered separately by `tests/small_segment_pool.rs`.
-    let cfg = LargeCacheConfig::new().pool(SmallSegmentPoolConfig::new().pool_segments(0));
+    let cfg = LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep)
+        .pool(SmallSegmentPoolConfig::new().pool_segments(0));
     let mut ac = AllocCore::new_with_config(cfg).expect("primordial");
 
     // 256 B blocks: fits many per segment. We need enough per round to spill
@@ -181,7 +182,7 @@ fn without_decommit_cap_is_hard() {
     // oxx R2-06: see the module-level `TEST_LOCK` doc comment.
     let _guard = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
 
-    let mut ac = AllocCore::new().expect("primordial");
+    let mut ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial");
 
     // Reserve large allocations (each gets its own segment). Keep them live.
     // One slot is already used by the primordial, so `MAX_SEGMENTS - 1` more
@@ -258,7 +259,8 @@ fn recycled_slot_is_reused() {
     // pool ON, the ~3 emptied segments would be retained committed and reused via
     // the pool, so decommit/recycle would not fire). Pool reuse is covered by
     // `tests/small_segment_pool.rs`.
-    let cfg = LargeCacheConfig::new().pool(SmallSegmentPoolConfig::new().pool_segments(0));
+    let cfg = LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep)
+        .pool(SmallSegmentPoolConfig::new().pool_segments(0));
     let mut ac = AllocCore::new_with_config(cfg).expect("primordial");
 
     // 2 KiB blocks: small enough for miri, large enough to overflow the
@@ -383,7 +385,7 @@ fn recycle_defensive_tail_evicts_hash_and_cache() {
     // tests' release traffic serialized out.
     let _guard = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
 
-    let mut ac = AllocCore::new().expect("primordial");
+    let mut ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial");
     let large_size = SegmentLayout::SMALL_MAX + SegmentLayout::PAGE;
     let layout = Layout::from_size_align(large_size, SegmentLayout::PAGE).unwrap();
 

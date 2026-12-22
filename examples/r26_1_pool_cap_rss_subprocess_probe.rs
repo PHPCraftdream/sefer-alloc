@@ -237,7 +237,7 @@ fn config_for(pool_segments: usize) -> LargeCacheConfig {
     let pool = pool
         .adaptive_pool_segments(pool_segments)
         .adaptive_pool_byte_cap(pool_segments * 4 * 1024 * 1024);
-    LargeCacheConfig::new().pool(pool)
+    LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep).pool(pool)
 }
 
 // ---------------------------------------------------------------------------

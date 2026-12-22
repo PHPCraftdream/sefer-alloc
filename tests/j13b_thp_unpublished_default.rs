@@ -14,9 +14,10 @@ use sefer_alloc::{LargeCacheConfig, LargeThpGradient, LargeThpMode};
 #[test]
 fn knobless_configs_leave_the_default_tuple() {
     for cfg in [
-        LargeCacheConfig::new(),
-        LargeCacheConfig::new().huge_page_after_segments(2),
-        LargeCacheConfig::new().budget_bytes(64 * 1024 * 1024),
+        LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep),
+        LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep).huge_page_after_segments(2),
+        LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep)
+            .budget_bytes(64 * 1024 * 1024),
     ] {
         let core = AllocCore::new_with_config(cfg).expect("primordial");
         drop(core);

@@ -60,7 +60,8 @@ fn many_align128_allocations_do_not_exhaust_segment_table() {
     const ALIGN: usize = 128;
 
     let layout = Layout::from_size_align(SIZE, ALIGN).expect("valid layout");
-    let mut core = AllocCore::new().expect("AllocCore::new must succeed");
+    let mut core = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep)
+        .expect("AllocCore::new must succeed");
 
     let mut ptrs: Vec<*mut u8> = Vec::with_capacity(N);
     for i in 0..N {
@@ -118,7 +119,8 @@ fn align64_and_align256_also_resolve_to_small_path() {
         (1024, 64),          // medium aligned buffer
     ] {
         let layout = Layout::from_size_align(size, align).expect("valid layout");
-        let mut core = AllocCore::new().expect("AllocCore::new must succeed");
+        let mut core = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep)
+            .expect("AllocCore::new must succeed");
         // 1500 > MAX_SEGMENTS=1024 — sufficient to expose the pre-fix
         // exhaustion for each shape independently.
         const N: usize = 1500;

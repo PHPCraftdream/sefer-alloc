@@ -193,7 +193,7 @@ fn a_ring_df_block_is_skipped_by_flush() {
 
 #[test]
 fn b_multi_segment_flush_routes_per_segment() {
-    let mut core = AllocCore::new().unwrap();
+    let mut core = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).unwrap();
     // 1024 B blocks span segments quickly (~4000/segment).
     let size = 1024usize;
     let align = 8usize;
@@ -337,7 +337,7 @@ fn b_multi_segment_flush_routes_per_segment() {
 #[cfg(feature = "alloc-decommit")]
 #[test]
 fn c_partial_flush_live_count_exact() {
-    let mut core = AllocCore::new().unwrap();
+    let mut core = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).unwrap();
     let size = 1024usize;
     let align = 8usize;
     let c = class_for(&core, size, align);
@@ -409,7 +409,7 @@ fn c_decommit_fires_once_per_emptied_segment() {
     // decommit). Disabling it exercises the batch-flush→decommit path this test
     // covers. Pool behaviour is covered by `tests/small_segment_pool.rs`.
     let mut core = AllocCore::new_with_config(
-        sefer_alloc::LargeCacheConfig::new()
+        sefer_alloc::LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep)
             .pool(sefer_alloc::SmallSegmentPoolConfig::new().pool_segments(0)),
     )
     .unwrap();
@@ -556,7 +556,7 @@ fn d_second_run_after_mid_batch_recycle_is_skipped_not_uaf() {
     // the first run's decommit, not the pool leg (which would leave the
     // segment mapped and make the hazard this test targets unreachable).
     let mut core = AllocCore::new_with_config(
-        sefer_alloc::LargeCacheConfig::new()
+        sefer_alloc::LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep)
             .pool(sefer_alloc::SmallSegmentPoolConfig::new().pool_segments(0)),
     )
     .unwrap();

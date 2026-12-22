@@ -9,7 +9,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
 use std::thread::JoinHandle;
 
-static INNER: SeferAlloc = SeferAlloc::new();
+static INNER: SeferAlloc = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
 static ARMED: AtomicBool = AtomicBool::new(false);
 thread_local! {
     static FIRST: Cell<bool> = const { Cell::new(true) };
@@ -98,18 +98,20 @@ pub const WAVE_SLOTS: usize = 64;
 #[inline(never)]
 pub fn cold(n: usize) {
     for _ in 0..n {
-        let lease = HeapRegistry::dbg_claim_lease().expect("claim");
+        let lease =
+            HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep).expect("claim");
         black_box(&lease);
         std::mem::forget(lease);
     }
 }
 pub fn recycled_setup() {
-    drop(HeapRegistry::dbg_claim_lease().expect("warmup"));
+    drop(HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep).expect("warmup"));
 }
 #[inline(never)]
 pub fn recycled(n: usize) {
     for _ in 0..n {
-        let lease = HeapRegistry::dbg_claim_lease().expect("recycled claim");
+        let lease = HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep)
+            .expect("recycled claim");
         black_box(&lease);
         drop(lease);
     }
@@ -117,14 +119,17 @@ pub fn recycled(n: usize) {
 pub fn wave_setup() {
     let mut held = Vec::with_capacity(WAVE_SLOTS);
     for _ in 0..WAVE_SLOTS {
-        held.push(HeapRegistry::dbg_claim_lease().expect("wave"));
+        held.push(
+            HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep).expect("wave"),
+        );
     }
     drop(held);
 }
 #[inline(never)]
 pub fn wave_claim(n: usize) {
     for _ in 0..n {
-        let lease = HeapRegistry::dbg_claim_lease().expect("wave claim");
+        let lease = HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep)
+            .expect("wave claim");
         black_box(&lease);
         std::mem::forget(lease);
     }
@@ -132,7 +137,10 @@ pub fn wave_claim(n: usize) {
 pub fn wave_release_setup() -> Vec<sefer_alloc::registry::HeapLease> {
     let mut held = Vec::with_capacity(WAVE_SLOTS);
     for _ in 0..WAVE_SLOTS {
-        held.push(HeapRegistry::dbg_claim_lease().expect("held lease"));
+        held.push(
+            HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep)
+                .expect("held lease"),
+        );
     }
     black_box(&held);
     held
@@ -213,7 +221,10 @@ pub fn l2_cold(n: usize) {
 }
 fn l2_recycled_pair(n: usize) {
     warm_parent_and_arm();
-    drop(HeapRegistry::dbg_claim_lease().expect("recycled setup"));
+    drop(
+        HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep)
+            .expect("recycled setup"),
+    );
     for _ in 0..n {
         Child::spawn().release();
     }

@@ -56,7 +56,7 @@ fn t_refill_equiv_medium_n16() {
 }
 
 fn t_refill_equiv_inner(size: usize, align: usize, n: usize) {
-    let mut core = AllocCore::new().unwrap();
+    let mut core = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).unwrap();
     let c = class_for(&core, size, align);
 
     let mut buf = vec![core::ptr::null_mut::<u8>(); n];
@@ -109,7 +109,7 @@ fn t_refill_bump_equiv_medium_n16() {
 }
 
 fn t_refill_bump_equiv_inner(size: usize, align: usize, n: usize) {
-    let mut core = AllocCore::new().unwrap();
+    let mut core = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).unwrap();
     let c = class_for(&core, size, align);
 
     let mut buf = vec![core::ptr::null_mut::<u8>(); n];
@@ -164,7 +164,7 @@ fn t_refill_bump_equiv_inner(size: usize, align: usize, n: usize) {
 
 #[test]
 fn t_refill_bump_len_bound() {
-    let mut core = AllocCore::new().unwrap();
+    let mut core = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).unwrap();
     let c = class_for(&core, 16, 8);
 
     let mut empty: [*mut u8; 0] = [];
@@ -197,7 +197,7 @@ fn t_flush_equiv_medium_n16() {
 }
 
 fn t_flush_equiv_inner(size: usize, align: usize, n: usize) {
-    let mut core = AllocCore::new().unwrap();
+    let mut core = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).unwrap();
     let c = class_for(&core, size, align);
 
     // Phase 1: refill.
@@ -235,7 +235,7 @@ fn t_flush_equiv_inner(size: usize, align: usize, n: usize) {
 
 #[test]
 fn t_refill_spans_segments() {
-    let mut core = AllocCore::new().unwrap();
+    let mut core = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).unwrap();
     // 16-byte blocks. A small segment is ~4 MiB; metadata takes some space,
     // so we need enough blocks to overflow one segment. 2000 × 16 = 32 KiB
     // which easily fits in one segment. We need more: a segment can hold
@@ -301,7 +301,7 @@ fn t_flush_decommit() {
     // fully live under `production`, whenever the pool is full or disabled). Pool
     // behaviour is covered by `tests/small_segment_pool.rs`.
     let mut core = AllocCore::new_with_config(
-        sefer_alloc::LargeCacheConfig::new()
+        sefer_alloc::LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep)
             .pool(sefer_alloc::SmallSegmentPoolConfig::new().pool_segments(0)),
     )
     .unwrap();
@@ -359,7 +359,7 @@ fn t_flush_decommit() {
 
 #[test]
 fn t_flush_null_defensive() {
-    let mut core = AllocCore::new().unwrap();
+    let mut core = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).unwrap();
     let c = class_for(&core, 16, 8);
 
     // A slice containing only nulls — should be a no-op.
@@ -386,7 +386,7 @@ fn t_flush_null_defensive() {
 // side effect here to hoist — `null_mut()` is a pure const-like call.
 #[allow(clippy::zero_repeat_side_effects)]
 fn t_refill_zero() {
-    let mut core = AllocCore::new().unwrap();
+    let mut core = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).unwrap();
     let c = class_for(&core, 16, 8);
     let mut buf = [core::ptr::null_mut::<u8>(); 0];
     let got = core.refill_class(c, 0, &mut buf);
@@ -401,7 +401,7 @@ fn t_refill_zero() {
 #[cfg(feature = "misuse-checks")]
 #[test]
 fn t_flush_double_free_is_noop() {
-    let mut core = AllocCore::new().unwrap();
+    let mut core = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).unwrap();
     let c = class_for(&core, 64, 8);
     let n = 8;
     let mut buf = vec![core::ptr::null_mut::<u8>(); n];

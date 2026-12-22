@@ -92,7 +92,8 @@ fn decommit_recommit_directory_consistency() {
     // Pool cap = 2: segments are pooled (kept committed, free lists intact
     // since R8-10) on empty, then reused via the free-list path.
     let pool_cfg = SmallSegmentPoolConfig::new().pool_segments(2);
-    let cfg = sefer_alloc::LargeCacheConfig::new().pool(pool_cfg);
+    let cfg =
+        sefer_alloc::LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep).pool(pool_cfg);
     let mut core = AllocCore::new_with_config(cfg).unwrap();
 
     let layout = Layout::from_size_align(SegmentLayout::SMALL_MAX, 1).unwrap();
@@ -148,7 +149,7 @@ fn decommit_recommit_directory_consistency() {
 #[test]
 #[cfg(feature = "medium-classes")]
 fn medium_classes_directory_rebuild() {
-    let mut core = AllocCore::new().unwrap();
+    let mut core = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).unwrap();
 
     // With medium-classes, SMALL_CLASS_COUNT should be 55 -- or 58 if
     // `medium-classes-wide` (R9-4, task #226) is ALSO enabled (e.g.
@@ -230,7 +231,8 @@ fn recycle_reuse_different_class() {
 
     // Pool cap = 0: segments are released immediately on empty.
     let pool_cfg = SmallSegmentPoolConfig::new().pool_segments(0);
-    let cfg = sefer_alloc::LargeCacheConfig::new().pool(pool_cfg);
+    let cfg =
+        sefer_alloc::LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep).pool(pool_cfg);
     let mut core = AllocCore::new_with_config(cfg).unwrap();
 
     let layout_big = Layout::from_size_align(SegmentLayout::SMALL_MAX, 1).unwrap();
@@ -285,7 +287,7 @@ fn recycle_reuse_different_class() {
 /// still works correctly via the linear scan.
 #[test]
 fn below_threshold_fallback_scan_functional() {
-    let mut core = AllocCore::new().unwrap();
+    let mut core = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).unwrap();
     let threshold = AllocCore::dbg_directory_materialize_threshold();
     assert!(
         core.dbg_table_count() < threshold,
@@ -330,7 +332,7 @@ fn below_threshold_fallback_scan_functional() {
 /// proptest (deterministic, covers the free-then-alloc-same-class pattern).
 #[test]
 fn periodic_assertions_multiclass_workload() {
-    let mut core = AllocCore::new().unwrap();
+    let mut core = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).unwrap();
 
     let sizes: &[usize] = &[16, 32, 64, 128, 256, 512, 1024, 2048];
     let layouts: Vec<Layout> = sizes

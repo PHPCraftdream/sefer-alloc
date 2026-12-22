@@ -40,7 +40,8 @@ type AllocFn = fn(usize) -> *mut u8;
 type DeallocFn = fn(*mut u8, usize);
 type ArmPair = (AllocFn, DeallocFn);
 
-static SEFER: sefer_alloc::SeferAlloc = sefer_alloc::SeferAlloc::new();
+static SEFER: sefer_alloc::SeferAlloc =
+    sefer_alloc::SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
 static MI: mimalloc::MiMalloc = mimalloc::MiMalloc;
 
 #[inline(never)]

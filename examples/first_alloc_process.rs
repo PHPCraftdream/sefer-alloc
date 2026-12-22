@@ -211,7 +211,9 @@ fn main() {
     // Leak a `SeferAlloc` so it is `'static` (the spawn closures capture it).
     // `SeferAlloc::new()` itself does NOT bootstrap the registry — the first
     // `alloc` does.
-    let sefer: &'static SeferAlloc = Box::leak(Box::new(SeferAlloc::new()));
+    let sefer: &'static SeferAlloc = Box::leak(Box::new(SeferAlloc::new(
+        sefer_alloc::CachedPayloadDecommit::Keep,
+    )));
 
     let rss_before = rss_kib();
     let commit_before = commit_kib();

@@ -43,7 +43,7 @@ fn run_child(case: usize) {
     let (ptr_tx, ptr_rx) = mpsc::channel();
     let (drain_tx, drain_rx) = mpsc::channel();
     let owner = thread::spawn(move || {
-        let allocator = SeferAlloc::new();
+        let allocator = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
         // SAFETY: valid layout; the block stays live until after the drain.
         let live = unsafe { allocator.alloc(layout) };
         assert!(!live.is_null());
@@ -57,18 +57,25 @@ fn run_child(case: usize) {
     });
     let base = ptr_rx.recv().expect("owner allocation");
     let address = [base + 16, base + SegmentLayout::SEGMENT - 16][case];
-    let before = SeferAlloc::new().stats().foreign_or_unroutable_frees;
+    let before = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep)
+        .stats()
+        .foreign_or_unroutable_frees;
     // This thread never allocated, so `dealloc` resolves ForeignNoBind and goes
     // through GlobalAlloc -> publish_foreign -> route pin -> sidecar publish.
     let foreign = thread::spawn(move || {
         // SAFETY: malformed pointer on purpose — it must be rejected, never
         // dereferenced.
-        unsafe { SeferAlloc::new().dealloc(address as *mut u8, layout) };
+        unsafe {
+            SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep)
+                .dealloc(address as *mut u8, layout)
+        };
     });
     foreign.join().expect("foreign free thread");
     drain_tx.send(()).expect("drain");
     owner.join().expect("owner thread");
-    let after = SeferAlloc::new().stats().foreign_or_unroutable_frees;
+    let after = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep)
+        .stats()
+        .foreign_or_unroutable_frees;
     assert!(
         after > before,
         "foreign_or_unroutable_frees did not grow: {before} -> {after}"

@@ -24,12 +24,13 @@ use core::alloc::{GlobalAlloc, Layout};
 use sefer_alloc::alloc_core::AllocCore;
 use sefer_alloc::{LargeCacheConfig, SeferAlloc};
 
-static A: SeferAlloc = SeferAlloc::new();
+static A: SeferAlloc = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
 
 #[test]
 fn hint_starts_at_the_first_small_segment() {
     assert_eq!(
-        LargeCacheConfig::DEFAULT.dbg_resolved_huge_page_after_segments(),
+        LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep)
+            .dbg_resolved_huge_page_after_segments(),
         1,
         "the shipped default threshold is the first small segment"
     );

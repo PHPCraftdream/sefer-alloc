@@ -8,7 +8,7 @@ use sefer_alloc::SeferAlloc;
 use std::alloc::{GlobalAlloc, Layout};
 
 #[global_allocator]
-static GLOBAL: SeferAlloc = SeferAlloc::new();
+static GLOBAL: SeferAlloc = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
 
 fn counts() -> (usize, usize) {
     ExactNarrow::dbg_counts()

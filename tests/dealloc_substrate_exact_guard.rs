@@ -52,7 +52,7 @@ fn l64() -> Layout {
 #[cfg(feature = "misuse-checks")]
 #[test]
 fn f15_interior_free_is_a_noop() {
-    let mut ac = AllocCore::new().expect("primordial");
+    let mut ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial");
     let p = ac.alloc(l64());
     assert!(!p.is_null());
     let anchor = ac.alloc(l16());
@@ -119,7 +119,7 @@ fn f15_interior_free_is_a_noop() {
 #[cfg(feature = "misuse-checks")]
 #[test]
 fn f15_never_issued_free_is_a_noop() {
-    let mut ac = AllocCore::new().expect("primordial");
+    let mut ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial");
     let p = ac.alloc(l16());
     assert!(!p.is_null());
     let anchor = ac.alloc(l16());
@@ -159,7 +159,7 @@ fn f15_never_issued_free_is_a_noop() {
 #[cfg(feature = "misuse-checks")]
 #[test]
 fn f15_wrong_class_free_is_a_noop() {
-    let mut ac = AllocCore::new().expect("primordial");
+    let mut ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial");
     let p = ac.alloc(l16());
     assert!(!p.is_null());
     let anchor = ac.alloc(l32());

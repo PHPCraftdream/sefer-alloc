@@ -456,7 +456,8 @@ fn stride_skips_intermediate_leafs() {
 
 fn magazine_allocations_preserve_ascending_class_and_credit_order() {
     const ADDITIONAL: usize = 1700;
-    let mut lease = HeapRegistry::dbg_claim_lease().expect("heap lease");
+    let mut lease = HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep)
+        .expect("heap lease");
     let core = lease.core();
     let mut pointers = Vec::with_capacity(ADDITIONAL + 1);
     let anchor = core.alloc(layout(CLASS0));

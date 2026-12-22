@@ -96,7 +96,7 @@ fn config() -> LargeCacheConfig {
     // override) — this is the shipped-default question, not a custom
     // sweep: OFF resolves budget_bytes=None (base cache, unaffected by
     // R17-9); ON resolves Some(DEFAULT_EXTENDED_BUDGET_BYTES) = 256 MiB.
-    LargeCacheConfig::new()
+    LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep)
 }
 
 fn fill_large_objects(heap: &mut HeapCore, sizes: &[usize]) -> Vec<(*mut u8, Layout)> {

@@ -96,7 +96,7 @@ fn per_node_oracle_holds_after_mixed_node_workload() {
     let layout = small_max_layout();
 
     script_node(foreign_node);
-    let mut core = AllocCore::new().expect("bootstrap");
+    let mut core = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("bootstrap");
 
     // Create foreign segments.
     let mut ptrs: Vec<*mut u8> = Vec::new();
@@ -171,7 +171,7 @@ fn directory_returns_local_not_foreign() {
 
     // ── Phase 1: create foreign-node segments (node 3) — LOWER slot indices ──
     script_node(foreign_node);
-    let mut core = AllocCore::new().expect("bootstrap");
+    let mut core = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("bootstrap");
     let mut foreign_ptrs: Vec<*mut u8> = Vec::new();
     for _ in 0..300 {
         foreign_ptrs.push(core.alloc(layout));
@@ -264,7 +264,7 @@ fn r82_authoritative_miss_under_numa() {
     let layout = small_max_layout();
 
     script_node(0u32);
-    let mut core = AllocCore::new().expect("bootstrap");
+    let mut core = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("bootstrap");
 
     // Create enough segments to materialise the directory.
     let threshold = AllocCore::dbg_directory_materialize_threshold();
@@ -324,7 +324,7 @@ fn r82_authoritative_miss_under_numa() {
 fn rescue_scan_unaffected_under_numa() {
     let layout = small_max_layout();
     script_node(0u32);
-    let mut core = AllocCore::new().expect("bootstrap");
+    let mut core = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("bootstrap");
 
     let threshold = AllocCore::dbg_directory_materialize_threshold();
     let mut ptrs: Vec<*mut u8> = Vec::new();

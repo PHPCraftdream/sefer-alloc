@@ -10,7 +10,8 @@ fn main() {
     assert_eq!(expected, if arm == "A" { 32 } else { 16 });
     assert!(matches!(arm.as_str(), "A" | "B" | "C"));
     let _ = bootstrap::ensure();
-    let mut lease = HeapRegistry::dbg_claim_lease().expect("claim heap");
+    let mut lease = HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep)
+        .expect("claim heap");
     let heap = lease.core();
     let layout = Layout::from_size_align(16, 8).unwrap();
     let mut blocks = [core::ptr::null_mut(); 64];

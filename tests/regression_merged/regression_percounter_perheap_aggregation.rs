@@ -88,7 +88,8 @@ impl Drop for SerialGuard {
 /// lifetime-cumulative count, which may already be nonzero if `claim`
 /// handed back a recycled slot from an earlier test/run in this process.
 fn drive_one_heap() -> u64 {
-    let mut lease = HeapRegistry::dbg_claim_lease().expect("HeapRegistry::claim returned None");
+    let mut lease = HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep)
+        .expect("HeapRegistry::claim returned None");
     let heap = lease.core();
 
     // `claim` may hand back a RECYCLED slot whose `HeapCore` (and its
@@ -184,7 +185,8 @@ fn tcache_hits_single_heap_matches_local_and_global() {
 
     let before = tcache_hits_total();
 
-    let mut lease = HeapRegistry::dbg_claim_lease().expect("HeapRegistry::claim returned None");
+    let mut lease = HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep)
+        .expect("HeapRegistry::claim returned None");
     let heap = lease.core();
 
     // `HeapRegistry::claim` may hand back a RECYCLED slot whose `HeapCore`

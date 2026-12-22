@@ -236,7 +236,7 @@ mod forced_page {
         // (a) the RESERVE call site: the primordial segment is the first
         // allocation target, so merely constructing AllocCore drives
         // bootstrap.rs's lazy reservation with the forced 64 KiB page.
-        let mut a = AllocCore::new().expect(
+        let mut a = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect(
             "the PRIMORDIAL lazy-reserve call site (crates/core/sefer-alloc-core/src/alloc_core/alloc_core/lifecycle_parts/bootstrap.rs) computed an \
              initial_commit that the vmem layer rejected under the forced 64 KiB page — \
              the task #1074 raw-sum regression",

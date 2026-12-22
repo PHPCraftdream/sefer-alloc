@@ -28,12 +28,18 @@ fn churn(cfg: LargeCacheConfig) -> u64 {
 #[test]
 fn off_matches_baseline_and_on_decommits_when_platform_allows() {
     let platform_decommits = aligned_vmem::Reservation::decommit_reclaims_and_zeroes();
-    let off_delta = churn(LargeCacheConfig::new().decommit_cached_payload(false));
+    let off_delta = churn(
+        LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep)
+            .decommit_cached_payload(false),
+    );
     assert_eq!(
         off_delta, 0,
         "explicit OFF must not issue a payload decommit"
     );
-    let on_delta = churn(LargeCacheConfig::new().decommit_cached_payload(true));
+    let on_delta = churn(
+        LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep)
+            .decommit_cached_payload(true),
+    );
     if platform_decommits {
         assert!(
             on_delta > 0,

@@ -14,7 +14,7 @@ use std::sync::Mutex;
 
 use sefer_alloc::{alloc_core::AllocCore, SeferAlloc};
 
-static A: SeferAlloc = SeferAlloc::new();
+static A: SeferAlloc = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
 static SERIAL: Mutex<()> = Mutex::new(());
 const SEGMENT: usize = 4 * 1024 * 1024;
 const BLOCK: usize = 2048;

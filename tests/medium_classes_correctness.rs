@@ -219,7 +219,8 @@ fn item1_mib_alignment_resolves_to_small_not_large() {
 
 #[test]
 fn item2_one_segment_serves_multiple_medium_blocks_of_the_same_class() {
-    let mut core = AllocCore::new().expect("AllocCore::new failed");
+    let mut core =
+        AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("AllocCore::new failed");
     let layout = Layout::from_size_align(256 * 1024, 8).unwrap();
 
     // `AllocCore::new` already reserves the PRIMORDIAL segment, and the
@@ -291,7 +292,8 @@ fn item2_carving_more_medium_blocks_than_fit_reserves_a_second_segment() {
     // `cargo test`'s parallel execution — see
     // `item2_one_segment_serves_multiple_medium_blocks_of_the_same_class`'s
     // identical fix for the confirmed failure mode).
-    let mut core = AllocCore::new().expect("AllocCore::new failed");
+    let mut core =
+        AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("AllocCore::new failed");
     let layout = Layout::from_size_align(1024 * 1024, 8).unwrap();
     let table_before = core.dbg_table_count();
 
@@ -324,7 +326,8 @@ fn item2_carving_more_medium_blocks_than_fit_reserves_a_second_segment() {
 
 #[test]
 fn item3_dealloc_reuses_the_same_class_freelist() {
-    let mut core = AllocCore::new().expect("AllocCore::new failed");
+    let mut core =
+        AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("AllocCore::new failed");
     let layout = Layout::from_size_align(512 * 1024, 8).unwrap();
     let class = core
         .dbg_layout_class_for(layout)
@@ -359,7 +362,8 @@ fn item3_dealloc_reuses_the_same_class_freelist() {
 #[test]
 #[cfg(feature = "page-map-diag")]
 fn item4_page_map_records_medium_class_without_overflow() {
-    let mut core = AllocCore::new().expect("AllocCore::new failed");
+    let mut core =
+        AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("AllocCore::new failed");
     let layout = Layout::from_size_align(384 * 1024, 8).unwrap();
     let expected_class = core.dbg_layout_class_for(layout).unwrap();
 
@@ -413,7 +417,8 @@ fn item4_small_class_count_stays_below_page_class_sentinel_range() {
 
 #[test]
 fn item7_realloc_crosses_from_small_into_a_new_medium_class() {
-    let mut core = AllocCore::new().expect("AllocCore::new failed");
+    let mut core =
+        AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("AllocCore::new failed");
     let old_layout = Layout::from_size_align(4096, 8).unwrap();
     let p = core.alloc(old_layout);
     assert!(!p.is_null());
@@ -436,7 +441,8 @@ fn item7_realloc_crosses_from_small_into_a_new_medium_class() {
 
 #[test]
 fn item7_realloc_between_two_medium_classes() {
-    let mut core = AllocCore::new().expect("AllocCore::new failed");
+    let mut core =
+        AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("AllocCore::new failed");
     let old_layout = Layout::from_size_align(256 * 1024, 8).unwrap();
     let p = core.alloc(old_layout);
     assert!(!p.is_null());
@@ -456,7 +462,8 @@ fn item7_realloc_shrink_from_medium_into_former_large_territory_still_works() {
     // Before this feature, 300 KiB was Large; now it is a medium small class.
     // A realloc that shrinks INTO this range from a genuinely Large size must
     // still produce a valid, usable block.
-    let mut core = AllocCore::new().expect("AllocCore::new failed");
+    let mut core =
+        AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("AllocCore::new failed");
     let old_size = 2 * 1024 * 1024; // genuinely Large even with medium-classes
     let old_layout = Layout::from_size_align(old_size, 8).unwrap();
     let p = core.alloc(old_layout);
@@ -476,7 +483,8 @@ fn item7_realloc_shrink_from_medium_into_former_large_territory_still_works() {
 fn item7_realloc_grows_from_medium_up_into_genuine_large() {
     // SMALL_MAX grew to 1 MiB, so "genuine Large" now starts strictly above 1
     // MiB (previously it started strictly above ~253 KiB).
-    let mut core = AllocCore::new().expect("AllocCore::new failed");
+    let mut core =
+        AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("AllocCore::new failed");
     let old_layout = Layout::from_size_align(1024 * 1024, 8).unwrap();
     assert!(
         core.dbg_layout_class_for(old_layout).is_some(),
@@ -509,7 +517,8 @@ fn item7_realloc_grows_from_medium_up_into_genuine_large() {
 #[cfg(feature = "alloc-decommit")]
 #[test]
 fn item8_emptied_medium_segment_recycles_its_table_slot() {
-    let mut core = AllocCore::new().expect("AllocCore::new failed");
+    let mut core =
+        AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("AllocCore::new failed");
     let layout = Layout::from_size_align(256 * 1024, 8).unwrap();
 
     // Fill and fully drain one segment's worth of 256 KiB blocks.

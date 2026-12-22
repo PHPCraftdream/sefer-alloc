@@ -227,7 +227,8 @@ fn fold_env_parse_is_fail_closed() {
 fn buffer_bytes_tracks_arm_time_buffer() {
     let _serial = SerialGuard::acquire();
     let _ = bootstrap::ensure();
-    let mut lease = HeapRegistry::dbg_claim_lease().expect("claim");
+    let mut lease =
+        HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep).expect("claim");
     let heap = lease.core();
     heap.dbg_flush_all();
     // No window armed on this fresh thread state: no arm-time buffer.
@@ -273,7 +274,8 @@ fn buffer_bytes_tracks_arm_time_buffer() {
 fn diag_window_counts_real_flushes_per_marker_window() {
     let _serial = SerialGuard::acquire();
     let _ = bootstrap::ensure();
-    let mut lease = HeapRegistry::dbg_claim_lease().expect("claim");
+    let mut lease =
+        HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep).expect("claim");
     let heap = lease.core();
     heap.dbg_flush_all();
     let Some((_class_idx, layout, cap)) = find_clamped_class(heap) else {
@@ -331,7 +333,8 @@ fn diag_window_counts_real_flushes_per_marker_window() {
 fn off_no_diversion_and_idle_replay_is_a_noop() {
     let _serial = SerialGuard::acquire();
     let _ = bootstrap::ensure();
-    let mut lease = HeapRegistry::dbg_claim_lease().expect("claim");
+    let mut lease =
+        HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep).expect("claim");
     let heap = lease.core();
     heap.dbg_flush_all();
     let Some((_class_idx, layout, cap)) = find_clamped_class(heap) else {
@@ -377,7 +380,8 @@ fn off_no_diversion_and_idle_replay_is_a_noop() {
 fn on_diversion_replays_every_block_exactly_once() {
     let _serial = SerialGuard::acquire();
     let _ = bootstrap::ensure();
-    let mut lease = HeapRegistry::dbg_claim_lease().expect("claim");
+    let mut lease =
+        HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep).expect("claim");
     let heap = lease.core();
     heap.dbg_flush_all();
     let Some((class_idx, layout, cap)) = find_clamped_class(heap) else {
@@ -444,7 +448,8 @@ fn on_diversion_replays_every_block_exactly_once() {
 fn repeated_arm_and_replay_cycles_are_safe() {
     let _serial = SerialGuard::acquire();
     let _ = bootstrap::ensure();
-    let mut lease = HeapRegistry::dbg_claim_lease().expect("claim");
+    let mut lease =
+        HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep).expect("claim");
     let heap = lease.core();
     heap.dbg_flush_all();
     let Some((_class_idx, layout, cap)) = find_clamped_class(heap) else {
@@ -523,7 +528,8 @@ fn repeated_arm_and_replay_cycles_are_safe() {
 fn arm_capacity_exactly_equal_to_demand_diverts_without_overflow() {
     let _serial = SerialGuard::acquire();
     let _ = bootstrap::ensure();
-    let mut lease = HeapRegistry::dbg_claim_lease().expect("claim");
+    let mut lease =
+        HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep).expect("claim");
     let heap = lease.core();
     heap.dbg_flush_all();
     let Some((_class_idx, layout, cap)) = find_clamped_class(heap) else {
@@ -582,7 +588,8 @@ fn arm_capacity_exactly_equal_to_demand_diverts_without_overflow() {
 fn arm_capacity_below_demand_overflows_fail_closed_without_loss() {
     let _serial = SerialGuard::acquire();
     let _ = bootstrap::ensure();
-    let mut lease = HeapRegistry::dbg_claim_lease().expect("claim");
+    let mut lease =
+        HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep).expect("claim");
     let heap = lease.core();
     heap.dbg_flush_all();
     let Some((_class_idx, layout, cap)) = find_clamped_class(heap) else {
@@ -647,7 +654,8 @@ fn arm_capacity_below_demand_overflows_fail_closed_without_loss() {
 fn rearm_with_different_capacity_mid_window_is_a_noop() {
     let _serial = SerialGuard::acquire();
     let _ = bootstrap::ensure();
-    let mut lease = HeapRegistry::dbg_claim_lease().expect("claim");
+    let mut lease =
+        HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep).expect("claim");
     let heap = lease.core();
     heap.dbg_flush_all();
     let Some((_class_idx, layout, cap)) = find_clamped_class(heap) else {

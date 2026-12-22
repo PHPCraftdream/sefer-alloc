@@ -53,20 +53,19 @@
 fn main() {}
 
 #[cfg(target_os = "linux")]
-use std::alloc::{GlobalAlloc, Layout};
-#[cfg(target_os = "linux")]
-use std::hint::black_box;
-
-#[cfg(target_os = "linux")]
 use iai_callgrind::{library_benchmark, library_benchmark_group, main};
 #[cfg(target_os = "linux")]
 use mimalloc::MiMalloc;
+#[cfg(target_os = "linux")]
+use std::alloc::{GlobalAlloc, Layout};
+#[cfg(target_os = "linux")]
+use std::hint::black_box;
 #[cfg(target_os = "linux")]
 #[path = "support/r19_prf01.rs"]
 mod prf01_support;
 
 #[cfg(target_os = "linux")]
-use sefer_alloc::SeferAlloc;
+const KEEP: CachedPayloadDecommit = CachedPayloadDecommit::Keep;
 
 // R22-17 (task #368): dealloc-only isolation arms need `HeapCore`/
 // `HeapRegistry` directly (the `#[doc(hidden)]` test-only export surface --
@@ -75,6 +74,8 @@ use sefer_alloc::SeferAlloc;
 // pass can be excluded from the timed region (only the free loop is timed).
 #[cfg(all(target_os = "linux", feature = "alloc-xthread"))]
 use sefer_alloc::registry::{bootstrap, HeapCore, HeapRegistry};
+#[cfg(target_os = "linux")]
+use sefer_alloc::{CachedPayloadDecommit, SeferAlloc};
 
 /// Ph4c migration shim for the legacy `HeapRegistry::claim()` raw-pointer
 /// API: same semantics (an exclusive heap; the slot is deliberately NEVER
@@ -83,7 +84,7 @@ use sefer_alloc::registry::{bootstrap, HeapCore, HeapRegistry};
 /// leaked the LIVE slot) expressed through the safe lease API instead.
 #[cfg(all(target_os = "linux", feature = "alloc-xthread"))]
 fn claim_leaked_heap() -> &'static mut HeapCore {
-    let mut lease = HeapRegistry::dbg_claim_lease().expect("HeapRegistry::claim returned null");
+    let mut lease = HeapRegistry::dbg_claim_lease(KEEP).expect("HeapRegistry::claim returned null");
     // SAFETY: the slot lives in the `'static` registry array; forgetting the
     // lease suppresses its LIVE -> FREE `Drop`, so the slot stays LIVE and
     // the exclusive borrow stays valid for `'static` exactly like the legacy
@@ -92,7 +93,6 @@ fn claim_leaked_heap() -> &'static mut HeapCore {
     core::mem::forget(lease);
     heap
 }
-
 /// Number of alloc/dealloc pairs per churn iteration. Kept small relative to
 /// the criterion benches (which use 1024) — callgrind emulation is far
 /// slower than native execution; the instruction *count* is what we compare,
@@ -164,7 +164,7 @@ const COLD_BATCH_4N: usize = COLD_BATCH * 4;
 #[cfg(target_os = "linux")]
 #[library_benchmark]
 fn small_churn_16b() {
-    let sefer = SeferAlloc::new();
+    let sefer = SeferAlloc::new(KEEP);
     let layout = Layout::from_size_align(16, 8).unwrap();
     for _ in 0..CHURN_OPS {
         // SAFETY: layout has non-zero size and valid (power-of-two) alignment.
@@ -187,7 +187,7 @@ fn small_churn_16b() {
 #[cfg(target_os = "linux")]
 #[library_benchmark]
 fn small_churn_16b_2n() {
-    let sefer = SeferAlloc::new();
+    let sefer = SeferAlloc::new(KEEP);
     let layout = Layout::from_size_align(16, 8).unwrap();
     for _ in 0..CHURN_OPS_2N {
         // SAFETY: layout has non-zero size and valid (power-of-two) alignment.
@@ -1400,7 +1400,7 @@ const CALLOC_SIZE_64K: usize = 65536;
 ))]
 #[library_benchmark]
 fn alloc_zeroed_calloc_virgin_64k_prefix() {
-    let core = sefer_alloc::AllocCore::new().expect("primordial reservation");
+    let core = sefer_alloc::AllocCore::new(KEEP).expect("primordial reservation");
     black_box(&core);
     // Deliberately nothing further: this arm measures ONLY the shared
     // process/AllocCore bootstrap cost, common to the paired
@@ -1416,7 +1416,7 @@ fn alloc_zeroed_calloc_virgin_64k_prefix() {
 ))]
 #[library_benchmark]
 fn alloc_zeroed_calloc_virgin_64k() {
-    let mut core = sefer_alloc::AllocCore::new().expect("primordial reservation");
+    let mut core = sefer_alloc::AllocCore::new(KEEP).expect("primordial reservation");
     let layout = Layout::from_size_align(CALLOC_SIZE_64K, 8).unwrap();
     core.dbg_layout_class_for(layout)
         .expect("64 KiB must resolve to a small class under plain production");
@@ -1443,7 +1443,7 @@ fn alloc_zeroed_calloc_virgin_64k() {
 ))]
 #[library_benchmark]
 fn alloc_zeroed_calloc_recycled_64k_prefix() {
-    let mut core = sefer_alloc::AllocCore::new().expect("primordial reservation");
+    let mut core = sefer_alloc::AllocCore::new(KEEP).expect("primordial reservation");
     let layout = Layout::from_size_align(CALLOC_SIZE_64K, 8).unwrap();
     core.dbg_layout_class_for(layout)
         .expect("64 KiB must resolve to a small class under plain production");
@@ -1474,7 +1474,7 @@ fn alloc_zeroed_calloc_recycled_64k_prefix() {
 ))]
 #[library_benchmark]
 fn alloc_zeroed_calloc_recycled_64k() {
-    let mut core = sefer_alloc::AllocCore::new().expect("primordial reservation");
+    let mut core = sefer_alloc::AllocCore::new(KEEP).expect("primordial reservation");
     let layout = Layout::from_size_align(CALLOC_SIZE_64K, 8).unwrap();
     core.dbg_layout_class_for(layout)
         .expect("64 KiB must resolve to a small class under plain production");
@@ -1829,7 +1829,7 @@ fn oscillating_live_set_16b() {
 #[cfg(target_os = "linux")]
 #[library_benchmark]
 fn carve_batch_only_16b() {
-    let mut core = sefer_alloc::AllocCore::new().expect("primordial reservation");
+    let mut core = sefer_alloc::AllocCore::new(KEEP).expect("primordial reservation");
     let layout = Layout::from_size_align(16, 8).unwrap();
     let class_idx = core
         .dbg_layout_class_for(layout)
@@ -1846,7 +1846,7 @@ fn carve_batch_only_16b() {
 #[cfg(target_os = "linux")]
 #[library_benchmark]
 fn carve_batch_only_16b_2n() {
-    let mut core = sefer_alloc::AllocCore::new().expect("primordial reservation");
+    let mut core = sefer_alloc::AllocCore::new(KEEP).expect("primordial reservation");
     let layout = Layout::from_size_align(16, 8).unwrap();
     let class_idx = core
         .dbg_layout_class_for(layout)
@@ -2174,7 +2174,7 @@ fn dealloc_batch_fresh_17_16b() {
 #[cfg(target_os = "linux")]
 #[library_benchmark]
 fn medium_class_dealloc_churn_16b() {
-    let sefer = SeferAlloc::new();
+    let sefer = SeferAlloc::new(KEEP);
     let layout = Layout::from_size_align(16, 8).unwrap();
     for _ in 0..CHURN_OPS {
         // SAFETY: layout has non-zero size and valid (power-of-two) alignment.
@@ -2195,7 +2195,7 @@ fn medium_class_dealloc_churn_16b() {
 #[cfg(target_os = "linux")]
 #[library_benchmark]
 fn aligned_churn_640b_a128() {
-    let sefer = SeferAlloc::new();
+    let sefer = SeferAlloc::new(KEEP);
     let layout = Layout::from_size_align(640, 128).unwrap();
     for _ in 0..CHURN_OPS {
         // SAFETY: layout has non-zero size and valid (power-of-two) alignment.
@@ -2228,7 +2228,7 @@ fn aligned_churn_640b_a128() {
 #[cfg(target_os = "linux")]
 #[library_benchmark]
 fn large_alloc_free_cycle() {
-    let sefer = SeferAlloc::new();
+    let sefer = SeferAlloc::new(KEEP);
     let layout = Layout::from_size_align(4 * 1024 * 1024, 8).unwrap();
     // SAFETY: layout has non-zero size and valid alignment.
     let ptr = unsafe { sefer.alloc(layout) };
@@ -2551,7 +2551,7 @@ fn large_cache_free_slot_search_cycle_only() {
 #[cfg(target_os = "linux")]
 #[library_benchmark]
 fn realloc_grow() {
-    let sefer = SeferAlloc::new();
+    let sefer = SeferAlloc::new(KEEP);
     let align = 8_usize;
     let start = 64_usize;
     let doublings = 16_u32;
@@ -2596,7 +2596,7 @@ fn realloc_grow() {
 #[cfg(target_os = "linux")]
 #[library_benchmark]
 fn cold_alloc_free_256x16b() {
-    let sefer = SeferAlloc::new();
+    let sefer = SeferAlloc::new(KEEP);
     let layout = Layout::from_size_align(16, 8).unwrap();
     let mut ptrs: [*mut u8; COLD_BATCH] = [core::ptr::null_mut(); COLD_BATCH];
     for slot in ptrs.iter_mut() {
@@ -2623,7 +2623,7 @@ fn cold_alloc_free_256x16b() {
 #[cfg(target_os = "linux")]
 #[library_benchmark]
 fn cold_alloc_free_256x16b_2n() {
-    let sefer = SeferAlloc::new();
+    let sefer = SeferAlloc::new(KEEP);
     let layout = Layout::from_size_align(16, 8).unwrap();
     let mut ptrs: [*mut u8; COLD_BATCH_2N] = [core::ptr::null_mut(); COLD_BATCH_2N];
     for slot in ptrs.iter_mut() {
@@ -2647,7 +2647,7 @@ fn cold_alloc_free_256x16b_2n() {
 #[cfg(target_os = "linux")]
 #[library_benchmark]
 fn cold_alloc_free_256x16b_4n() {
-    let sefer = SeferAlloc::new();
+    let sefer = SeferAlloc::new(KEEP);
     let layout = Layout::from_size_align(16, 8).unwrap();
     let mut ptrs: [*mut u8; COLD_BATCH_4N] = [core::ptr::null_mut(); COLD_BATCH_4N];
     for slot in ptrs.iter_mut() {
@@ -2678,7 +2678,7 @@ fn cold_alloc_free_256x16b_4n() {
 #[cfg(target_os = "linux")]
 #[library_benchmark]
 fn cold_alloc_only_256x16b() {
-    let sefer = SeferAlloc::new();
+    let sefer = SeferAlloc::new(KEEP);
     let layout = Layout::from_size_align(16, 8).unwrap();
     let mut ptrs: [*mut u8; COLD_BATCH] = [core::ptr::null_mut(); COLD_BATCH];
     for slot in ptrs.iter_mut() {
@@ -2696,7 +2696,7 @@ fn cold_alloc_only_256x16b() {
 #[cfg(target_os = "linux")]
 #[library_benchmark]
 fn cold_alloc_only_256x16b_2n() {
-    let sefer = SeferAlloc::new();
+    let sefer = SeferAlloc::new(KEEP);
     let layout = Layout::from_size_align(16, 8).unwrap();
     let mut ptrs: [*mut u8; COLD_BATCH_2N] = [core::ptr::null_mut(); COLD_BATCH_2N];
     for slot in ptrs.iter_mut() {
@@ -2713,7 +2713,7 @@ fn cold_alloc_only_256x16b_2n() {
 #[cfg(target_os = "linux")]
 #[library_benchmark]
 fn cold_alloc_only_256x16b_4n() {
-    let sefer = SeferAlloc::new();
+    let sefer = SeferAlloc::new(KEEP);
     let layout = Layout::from_size_align(16, 8).unwrap();
     let mut ptrs: [*mut u8; COLD_BATCH_4N] = [core::ptr::null_mut(); COLD_BATCH_4N];
     for slot in ptrs.iter_mut() {
@@ -2729,7 +2729,7 @@ fn cold_alloc_only_256x16b_4n() {
 #[cfg(target_os = "linux")]
 #[library_benchmark]
 fn cold_alloc_free_256x64b() {
-    let sefer = SeferAlloc::new();
+    let sefer = SeferAlloc::new(KEEP);
     let layout = Layout::from_size_align(64, 8).unwrap();
     let mut ptrs: [*mut u8; COLD_BATCH] = [core::ptr::null_mut(); COLD_BATCH];
     for slot in ptrs.iter_mut() {
@@ -2763,7 +2763,7 @@ fn cold_alloc_free_256x64b() {
 #[cfg(target_os = "linux")]
 #[library_benchmark]
 fn recycle_alloc_free_256x16b() {
-    let sefer = SeferAlloc::new();
+    let sefer = SeferAlloc::new(KEEP);
     let layout = Layout::from_size_align(16, 8).unwrap();
     let mut ptrs: [*mut u8; COLD_BATCH] = [core::ptr::null_mut(); COLD_BATCH];
     for _round in 0..2 {
@@ -2797,7 +2797,7 @@ fn recycle_alloc_free_256x16b() {
 #[cfg(target_os = "linux")]
 #[library_benchmark]
 fn recycle_alloc_only_256x16b() {
-    let sefer = SeferAlloc::new();
+    let sefer = SeferAlloc::new(KEEP);
     let layout = Layout::from_size_align(16, 8).unwrap();
     let mut ptrs: [*mut u8; COLD_BATCH] = [core::ptr::null_mut(); COLD_BATCH];
 
@@ -2830,7 +2830,7 @@ fn recycle_alloc_only_256x16b() {
 #[cfg(target_os = "linux")]
 #[library_benchmark]
 fn recycle_alloc_free_256x64b() {
-    let sefer = SeferAlloc::new();
+    let sefer = SeferAlloc::new(KEEP);
     let layout = Layout::from_size_align(64, 8).unwrap();
     let mut ptrs: [*mut u8; COLD_BATCH] = [core::ptr::null_mut(); COLD_BATCH];
     for _round in 0..2 {
@@ -2856,7 +2856,7 @@ fn recycle_alloc_free_256x64b() {
 #[cfg(target_os = "linux")]
 #[library_benchmark]
 fn churn_256b() {
-    let sefer = SeferAlloc::new();
+    let sefer = SeferAlloc::new(KEEP);
     let layout = Layout::from_size_align(256, 8).unwrap();
     for _ in 0..CHURN_OPS {
         // SAFETY: layout has non-zero size and valid (power-of-two) alignment.
@@ -2878,7 +2878,7 @@ fn churn_256b() {
 #[cfg(target_os = "linux")]
 #[library_benchmark]
 fn churn_write_256b() {
-    let sefer = SeferAlloc::new();
+    let sefer = SeferAlloc::new(KEEP);
     let layout = Layout::from_size_align(256, 8).unwrap();
     for _ in 0..CHURN_OPS {
         // SAFETY: layout has non-zero size and valid (power-of-two) alignment.
@@ -2933,7 +2933,7 @@ const MULTISEG_BATCH: usize = 34;
 #[cfg(target_os = "linux")]
 #[library_benchmark]
 fn multiseg_cold_256k() {
-    let sefer = SeferAlloc::new();
+    let sefer = SeferAlloc::new(KEEP);
     let layout = Layout::from_size_align(MULTISEG_BLOCK, 8).unwrap();
     let mut ptrs: [*mut u8; MULTISEG_BATCH] = [core::ptr::null_mut(); MULTISEG_BATCH];
     for _round in 0..2 {
@@ -2999,7 +2999,7 @@ const SEGCYCLE_ROUNDS: usize = 6;
 #[cfg(target_os = "linux")]
 #[library_benchmark]
 fn seg_cycle_decommit_256k() {
-    let sefer = SeferAlloc::new();
+    let sefer = SeferAlloc::new(KEEP);
     let layout = Layout::from_size_align(SEGCYCLE_BLOCK, 8).unwrap();
     let mut ptrs: [*mut u8; SEGCYCLE_BATCH] = [core::ptr::null_mut(); SEGCYCLE_BATCH];
     for _round in 0..SEGCYCLE_ROUNDS {

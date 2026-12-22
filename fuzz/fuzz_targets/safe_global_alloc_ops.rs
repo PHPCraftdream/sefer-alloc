@@ -6,7 +6,7 @@ use std::sync::mpsc;
 use std::thread;
 
 #[global_allocator]
-static GLOBAL: SeferAlloc = SeferAlloc::new();
+static GLOBAL: SeferAlloc = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
 
 const SLOTS: usize = 8;
 const MAX_LEN: usize = 4096;

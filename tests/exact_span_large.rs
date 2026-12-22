@@ -73,7 +73,7 @@ fn control_sizes() -> [usize; 5] {
 #[test]
 #[cfg(feature = "exact-span-large")]
 fn exact_span_alloc_write_read_dealloc_all_control_sizes() {
-    let mut ac = AllocCore::new().expect("primordial");
+    let mut ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial");
     for &size in &control_sizes() {
         let l = layout(size);
         let p = ac.alloc(l);
@@ -109,7 +109,7 @@ fn exact_span_alloc_write_read_dealloc_all_control_sizes() {
 #[test]
 #[cfg(feature = "exact-span-large")]
 fn segment_base_of_ptr_resolves_correctly_for_exact_span() {
-    let mut ac = AllocCore::new().expect("primordial");
+    let mut ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial");
     for &size in &control_sizes() {
         let l = layout(size);
         let p = ac.alloc(l);
@@ -142,7 +142,7 @@ fn segment_base_of_ptr_resolves_correctly_for_exact_span() {
 #[test]
 #[cfg(feature = "exact-span-large")]
 fn span_usable_shrinks_below_one_segment_for_small_large_request() {
-    let mut ac = AllocCore::new().expect("primordial");
+    let mut ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial");
     let size = just_above_small_max();
     let l = layout(size);
     let p = ac.alloc(l);
@@ -182,7 +182,7 @@ fn span_usable_shrinks_below_one_segment_for_small_large_request() {
 #[test]
 #[cfg(all(feature = "exact-span-large", feature = "alloc-decommit"))]
 fn large_cache_reuse_works_with_exact_span() {
-    let mut ac = AllocCore::new().expect("primordial");
+    let mut ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial");
     let size = just_above_small_max() + 256 * KIB;
     let l = layout(size);
 
@@ -239,7 +239,7 @@ fn large_cache_reuse_works_with_exact_span() {
 #[test]
 #[cfg(feature = "exact-span-large")]
 fn realloc_grow_preserves_data_even_without_inplace_slack() {
-    let mut ac = AllocCore::new().expect("primordial");
+    let mut ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial");
     let old_size = just_above_small_max();
     let old_layout = layout(old_size);
     let p = ac.alloc(old_layout);
@@ -299,7 +299,7 @@ fn realloc_grow_preserves_data_even_without_inplace_slack() {
 #[test]
 #[cfg(feature = "exact-span-large")]
 fn realloc_shrink_preserves_data_with_exact_span() {
-    let mut ac = AllocCore::new().expect("primordial");
+    let mut ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial");
     // Headroom above SMALL_MAX large enough that shrinking by 4 KiB still
     // stays comfortably Large (see `just_above_small_max`'s doc for why a
     // fixed literal like `512 * KIB` is unsafe under `medium-classes-wide`).
@@ -344,7 +344,7 @@ fn realloc_shrink_preserves_data_with_exact_span() {
 #[test]
 #[cfg(not(feature = "exact-span-large"))]
 fn without_feature_span_usable_is_always_a_whole_segment_multiple() {
-    let mut ac = AllocCore::new().expect("primordial");
+    let mut ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial");
     for &size in &control_sizes() {
         let l = layout(size);
         let p = ac.alloc(l);

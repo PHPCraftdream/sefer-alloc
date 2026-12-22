@@ -206,7 +206,8 @@ fn drive_target_segment_to_fresh_full_capacity(
 fn alloc_core_orphaned_cursor_is_finalized_on_cursor_switch() {
     let layout = fill_layout();
 
-    let mut ac = AllocCore::new().expect("AllocCore::new must survive bootstrap");
+    let mut ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep)
+        .expect("AllocCore::new must survive bootstrap");
     let (target_base, ptrs) = drive_target_segment_to_fresh_full_capacity(|| {
         let p = ac.alloc(layout);
         assert!(!p.is_null(), "fill alloc failed");
@@ -257,7 +258,8 @@ fn heap_core_orphaned_cursor_is_finalized_on_cursor_switch() {
     let _ = bootstrap::ensure();
     let layout = fill_layout();
 
-    let mut lease = HeapRegistry::dbg_claim_lease().expect("claim");
+    let mut lease =
+        HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep).expect("claim");
     let heap = lease.core();
     let (target_base, ptrs) = drive_target_segment_to_fresh_full_capacity(|| {
         // The lease keeps the heap exclusively owned by this thread; every

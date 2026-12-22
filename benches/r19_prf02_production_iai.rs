@@ -7,7 +7,8 @@ mod gate {
 
     fn heap() -> &'static mut HeapCore {
         let _ = bootstrap::ensure();
-        let mut lease = HeapRegistry::dbg_claim_lease().expect("claim heap");
+        let mut lease = HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep)
+            .expect("claim heap");
         let ptr = lease.core() as *mut HeapCore;
         core::mem::forget(lease);
         // SAFETY: forgotten exclusive lease retains the static registry slot LIVE.
@@ -105,7 +106,7 @@ mod gate {
     #[library_benchmark]
     fn large_alloc_free_cycle() {
         use std::alloc::GlobalAlloc;
-        let sefer = sefer_alloc::SeferAlloc::new();
+        let sefer = sefer_alloc::SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
         let layout = Layout::from_size_align(4 * 1024 * 1024, 8).unwrap();
         // SAFETY: nonzero valid allocation layout.
         let ptr = unsafe { sefer.alloc(layout) };

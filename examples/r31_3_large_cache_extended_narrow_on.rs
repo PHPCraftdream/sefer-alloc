@@ -39,8 +39,9 @@
 use sefer_alloc::{LargeCacheConfig, SeferAlloc};
 
 #[global_allocator]
-static GLOBAL: SeferAlloc =
-    SeferAlloc::with_config(LargeCacheConfig::new().budget_bytes(usize::MAX));
+static GLOBAL: SeferAlloc = SeferAlloc::with_config(
+    LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep).budget_bytes(usize::MAX),
+);
 
 // Shared narrow-AB workload body — identical include to
 // `r31_3_large_cache_extended_narrow_off.rs`; see that file / the shared

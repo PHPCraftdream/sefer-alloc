@@ -93,7 +93,7 @@ fn candidate_levels(tickets: &[Ticket]) -> Vec<u8> {
 
 #[test]
 fn level_rises_under_agreeing_controls_thins_selections_and_resets_on_disagreement() {
-    let config = LargeCacheConfig::new()
+    let config = LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep)
         .huge_page_mode(LargeThpMode::Auto)
         .huge_page_block_min_bytes(0)
         .huge_page_gradient(LargeThpGradient::CAUTIOUS);

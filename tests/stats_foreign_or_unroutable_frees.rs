@@ -14,7 +14,7 @@ use sefer_alloc::registry::segment_route::{RouteDirectory, RouteKind};
 use sefer_alloc::SeferAlloc;
 
 #[global_allocator]
-static GLOBAL: SeferAlloc = SeferAlloc::new();
+static GLOBAL: SeferAlloc = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
 
 static SERIAL: AtomicBool = AtomicBool::new(false);
 

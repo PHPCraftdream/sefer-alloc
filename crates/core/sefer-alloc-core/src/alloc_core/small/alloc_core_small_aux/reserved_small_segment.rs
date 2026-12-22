@@ -11,8 +11,8 @@
 //! calls, compiling cleanly:
 //!
 //! ```text
-//! let mut core_a = AllocCore::new().unwrap();
-//! let mut core_b = AllocCore::new().unwrap();
+//! let mut core_a = AllocCore::new(CachedPayloadDecommit::Keep).unwrap();
+//! let mut core_b = AllocCore::new(CachedPayloadDecommit::Keep).unwrap();
 //! let h = core_a.dbg_decomp_reserve_and_keep().unwrap();
 //! core_b.dbg_decomp_release(h);   // handle belongs to core_a, not core_b
 //! ```

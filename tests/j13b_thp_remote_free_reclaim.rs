@@ -22,7 +22,7 @@ use sefer_alloc::alloc_core::policy::large_thp_runtime::ThpAdvice;
 use sefer_alloc::{AllocCore, LargeCacheConfig, LargeThpMode, LargeThpShare, SeferAlloc};
 
 #[global_allocator]
-static GLOBAL: SeferAlloc = SeferAlloc::new();
+static GLOBAL: SeferAlloc = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
 
 const MIB: usize = 1024 * 1024;
 const BUDGET: usize = 8 * MIB;
@@ -34,7 +34,7 @@ unsafe impl Send for SendPtr {}
 #[test]
 fn remote_free_keeps_charge_until_owner_terminal_release() {
     // Publish the process tuple through an explicit config, then drop it.
-    let cfg = LargeCacheConfig::new()
+    let cfg = LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep)
         .huge_page_mode(LargeThpMode::Always)
         .huge_page_block_min_bytes(0)
         .huge_page_budget_bytes(BUDGET);

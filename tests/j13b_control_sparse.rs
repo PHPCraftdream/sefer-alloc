@@ -20,7 +20,8 @@ const GROUP_8_TO_32_MIB: usize = 2;
 
 #[test]
 fn sparse_control_excludes_header_and_reports_low_residency() {
-    let config = LargeCacheConfig::new().huge_page_mode(LargeThpMode::Auto);
+    let config = LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep)
+        .huge_page_mode(LargeThpMode::Auto);
     let mut core = AllocCore::new_with_config(config).expect("primordial bootstrap");
     // A zero cache budget forces every free to release its mapping. Auto's
     // selected fresh request is the no-THP control; all other fresh requests

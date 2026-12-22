@@ -20,7 +20,7 @@ const BUDGET: usize = 8 * MIB;
 
 #[test]
 fn failed_release_retains_charge_and_prevents_readmission() {
-    let config = LargeCacheConfig::new()
+    let config = LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep)
         .huge_page_mode(LargeThpMode::Always)
         .huge_page_block_min_bytes(0)
         .huge_page_budget_bytes(BUDGET);

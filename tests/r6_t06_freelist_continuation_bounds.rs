@@ -108,7 +108,8 @@ fn bounds_child() {
     };
     let healthy = std::env::var("SEFER_R6_T06_HEALTHY").unwrap() == "1";
     let drain = case.starts_with("drain");
-    let mut ac = AllocCore::new().expect("primordial reservation");
+    let mut ac =
+        AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial reservation");
     let layout = Layout::from_size_align(16, 8).unwrap();
     let mut blocks = [core::ptr::null_mut::<u8>(); 4];
     assert_eq!(ac.dbg_carve_batch(0, &mut blocks), 4);

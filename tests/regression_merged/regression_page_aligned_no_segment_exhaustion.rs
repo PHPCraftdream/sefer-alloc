@@ -73,7 +73,8 @@ fn page_aligned_allocations_do_not_exhaust_segment_table() {
 
     for &(size, align) in CASES {
         let layout = Layout::from_size_align(size, align).expect("valid layout");
-        let mut core = AllocCore::new().expect("AllocCore::new must succeed");
+        let mut core = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep)
+            .expect("AllocCore::new must succeed");
 
         let mut ptrs: Vec<*mut u8> = Vec::with_capacity(N);
         for i in 0..N {
@@ -132,7 +133,8 @@ fn small_page_aligned_shapes_resolve_to_small_class_not_large() {
         (4096, 2048),
     ] {
         let layout = Layout::from_size_align(size, align).expect("valid layout");
-        let mut core = AllocCore::new().expect("AllocCore::new must succeed");
+        let mut core = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep)
+            .expect("AllocCore::new must succeed");
         const N: usize = 1500; // > MAX_SEGMENTS = 1024
         let mut ptrs = Vec::with_capacity(N);
         for i in 0..N {

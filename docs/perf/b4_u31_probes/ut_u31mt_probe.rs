@@ -315,7 +315,7 @@ fn main() {
             steps,
             working_set,
             mstress_blocks,
-            sefer_alloc::SeferAlloc::new,
+            || sefer_alloc::SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep),
         ),
     };
     println!("{alloc} ops_actual={ops_actual}");

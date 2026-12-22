@@ -49,7 +49,7 @@ pub(super) fn child_commit_miss_free_before_bump() -> bool {
     use sefer_alloc_core::alloc_core::size_classes::SizeClasses;
 
     let alloc = Arc::new(SeferAlloc::with_sefer_config(
-        SeferConfig::new().carve_first(true),
+        SeferConfig::new(sefer_alloc::CachedPayloadDecommit::Keep).carve_first(true),
     ));
     let layout = Layout::from_size_align(CLASS_SIZE, CLASS_ALIGN).unwrap();
     let large_layout = Layout::from_size_align(LARGE_SIZE, 1 << 16).unwrap();
@@ -102,7 +102,8 @@ pub(super) fn child_commit_miss_free_before_bump() -> bool {
     // crosses the committed frontier fails AFTER its prepare.
     {
         use sefer_alloc::AllocCore;
-        let arm_core = AllocCore::new().expect("arming core");
+        let arm_core =
+            AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("arming core");
         arm_core.dbg_arm_commit_fail(1);
     }
 
@@ -327,7 +328,7 @@ pub(super) fn child_commit_miss_free_before_bump() -> bool {
 ))]
 pub(super) fn child_commit_miss_no_free_two_failures() -> bool {
     let alloc = Arc::new(SeferAlloc::with_sefer_config(
-        SeferConfig::new().carve_first(true),
+        SeferConfig::new(sefer_alloc::CachedPayloadDecommit::Keep).carve_first(true),
     ));
     let layout = Layout::from_size_align(CLASS_SIZE, CLASS_ALIGN).unwrap();
     let large_layout = Layout::from_size_align(LARGE_SIZE, 1 << 16).unwrap();
@@ -352,7 +353,8 @@ pub(super) fn child_commit_miss_no_free_two_failures() -> bool {
     // legacy tail's re-attempt at the same bump.
     {
         use sefer_alloc::AllocCore;
-        let arm_core = AllocCore::new().expect("arming core");
+        let arm_core =
+            AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("arming core");
         arm_core.dbg_arm_commit_fail(2);
     }
 

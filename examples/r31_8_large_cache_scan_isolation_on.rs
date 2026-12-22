@@ -34,8 +34,10 @@ const EXTENDED_SLOTS: usize = 40;
 const ROUNDS: usize = 200_000;
 
 fn main() {
-    let mut core = AllocCore::new_with_config(LargeCacheConfig::new().budget_bytes(usize::MAX))
-        .expect("primordial bootstrap");
+    let mut core = AllocCore::new_with_config(
+        LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep).budget_bytes(usize::MAX),
+    )
+    .expect("primordial bootstrap");
 
     let target_size = populate_worst_case(&mut core, EXTENDED_SLOTS - 1);
 

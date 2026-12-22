@@ -52,7 +52,8 @@ fn pick_class(core: &AllocCore) -> (usize, Layout) {
 /// A core whose pool cap is 0: every emptied segment is RELEASED (and its
 /// table slot recycled) immediately instead of being pooled.
 fn new_core_zero_pool() -> AllocCore {
-    let cfg = LargeCacheConfig::new().pool(SmallSegmentPoolConfig::new().pool_segments(0));
+    let cfg = LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep)
+        .pool(SmallSegmentPoolConfig::new().pool_segments(0));
     AllocCore::new_with_config(cfg).expect("AllocCore::new_with_config")
 }
 

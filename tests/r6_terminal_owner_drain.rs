@@ -38,7 +38,8 @@ fn serialize() -> std::sync::MutexGuard<'static, ()> {
 #[test]
 fn requested_sizes_one_through_seven_retire_once_and_reissue() {
     let _guard = serialize();
-    let mut lease = HeapRegistry::dbg_claim_lease().expect("claim");
+    let mut lease =
+        HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep).expect("claim");
     let heap = lease.core();
     let layouts: [_; 7] = core::array::from_fn(|i| Layout::from_size_align(i + 1, 16).unwrap());
     let ptrs = layouts.map(|layout| {
@@ -74,7 +75,8 @@ fn requested_sizes_one_through_seven_retire_once_and_reissue() {
 #[test]
 fn mixed_class_and_more_than_ring_capacity() {
     let _guard = serialize();
-    let mut lease = HeapRegistry::dbg_claim_lease().expect("claim");
+    let mut lease =
+        HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep).expect("claim");
     let heap = lease.core();
     let sizes = [1, 24, 64, 128, 256, 512, 1024];
     let mut ptrs = Vec::new();
@@ -117,7 +119,8 @@ fn mixed_class_and_more_than_ring_capacity() {
 #[test]
 fn large_pending_claim_reclaims_and_cache_reissues() {
     let _guard = serialize();
-    let mut lease = HeapRegistry::dbg_claim_lease().expect("claim");
+    let mut lease =
+        HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep).expect("claim");
     let heap = lease.core();
     let layout = Layout::from_size_align(
         SegmentLayout::SMALL_MAX + SegmentLayout::PAGE,
@@ -163,7 +166,8 @@ fn last_small_node_finalizes_after_route_scan() {
     let _guard = serialize();
     use sefer_alloc::{LargeCacheConfig, SmallSegmentPoolConfig};
 
-    let config = LargeCacheConfig::new().pool(SmallSegmentPoolConfig::new().pool_segments(0));
+    let config = LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep)
+        .pool(SmallSegmentPoolConfig::new().pool_segments(0));
     let mut lease = HeapRegistry::dbg_claim_lease_with_config(config).expect("claim_with_config");
     let heap = lease.core();
     let layout = Layout::from_size_align(SegmentLayout::SMALL_MAX, 16).unwrap();
@@ -222,7 +226,8 @@ fn last_small_node_finalizes_after_route_scan() {
 #[test]
 fn duplicate_detached_record_does_not_retire_another_credit() {
     let _guard = serialize();
-    let mut lease = HeapRegistry::dbg_claim_lease().expect("claim");
+    let mut lease =
+        HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep).expect("claim");
     let heap = lease.core();
     let ptr = heap.alloc(Layout::from_size_align(16, 16).unwrap());
     assert!(!ptr.is_null());
@@ -247,7 +252,8 @@ fn duplicate_detached_record_does_not_retire_another_credit() {
 #[test]
 fn detached_magazine_record_preserves_the_canonical_copy() {
     let _guard = serialize();
-    let mut lease = HeapRegistry::dbg_claim_lease().expect("claim");
+    let mut lease =
+        HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep).expect("claim");
     let heap = lease.core();
     let layout = Layout::from_size_align(16, 16).unwrap();
     let ptr = heap.alloc(layout);
@@ -282,7 +288,7 @@ fn public_trim_consumes_small_and_large_terminal_publications() {
     use sefer_alloc::SeferAlloc;
     use std::alloc::GlobalAlloc;
 
-    let allocator = SeferAlloc::new();
+    let allocator = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
     let layouts = [1, 7, 24].map(|size| Layout::from_size_align(size, 16).unwrap());
     let ptrs = layouts.map(|layout| {
         // SAFETY: valid nonzero layout; this test retains each returned block.
@@ -327,7 +333,7 @@ fn tls_exit_runs_the_owner_sweep_before_recycle() {
     let _guard = serialize();
     let address = std::thread::spawn(|| {
         use std::alloc::GlobalAlloc;
-        let allocator = sefer_alloc::SeferAlloc::new();
+        let allocator = sefer_alloc::SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
         let layout = Layout::from_size_align(
             SegmentLayout::SMALL_MAX + SegmentLayout::PAGE,
             SegmentLayout::PAGE,

@@ -20,7 +20,8 @@ fn dbg_node_id_for_sound_under_provenance_less_input() {
 
     use sefer_alloc::alloc_core::AllocCore;
 
-    let mut core = AllocCore::new().expect("primordial segment reservation");
+    let mut core = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep)
+        .expect("primordial segment reservation");
     let layout = Layout::from_size_align(64, 8).unwrap();
     let real_ptr = core.alloc(layout);
     assert!(!real_ptr.is_null());
@@ -40,7 +41,8 @@ fn dbg_page_map_class_for_sound_under_provenance_less_input() {
 
     use sefer_alloc::alloc_core::AllocCore;
 
-    let mut core = AllocCore::new().expect("primordial segment reservation");
+    let mut core = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep)
+        .expect("primordial segment reservation");
     let layout = Layout::from_size_align(64, 8).unwrap();
     let real_ptr = core.alloc(layout);
     assert!(!real_ptr.is_null());
@@ -63,7 +65,8 @@ fn dbg_payload_virgin_for_sound_under_provenance_less_input() {
 
     use sefer_alloc::alloc_core::AllocCore;
 
-    let mut core = AllocCore::new().expect("primordial segment reservation");
+    let mut core = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep)
+        .expect("primordial segment reservation");
     let layout = Layout::from_size_align(64, 8).unwrap();
     let real_ptr = core.alloc(layout);
     assert!(!real_ptr.is_null());
@@ -89,7 +92,8 @@ fn dbg_committed_payload_end_for_sound_under_provenance_less_input() {
 
     use sefer_alloc::alloc_core::AllocCore;
 
-    let mut core = AllocCore::new().expect("primordial segment reservation");
+    let mut core = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep)
+        .expect("primordial segment reservation");
     let layout = Layout::from_size_align(64, 8).unwrap();
     let real_ptr = core.alloc(layout);
     assert!(!real_ptr.is_null());
@@ -129,7 +133,8 @@ fn dbg_kind_probe_sound_under_provenance_less_input() {
     let _g = Guard;
 
     let _ = bootstrap::ensure();
-    let mut lease = HeapRegistry::dbg_claim_lease().expect("claim");
+    let mut lease =
+        HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep).expect("claim");
     let heap = lease.core();
 
     let layout = Layout::from_size_align(64, 8).unwrap();
@@ -175,7 +180,8 @@ fn dbg_directory_bit_for_ptr_sound_under_provenance_less_input() {
     let _g = Guard;
 
     let _ = bootstrap::ensure();
-    let mut lease = HeapRegistry::dbg_claim_lease().expect("claim");
+    let mut lease =
+        HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep).expect("claim");
     let heap = lease.core();
 
     let layout = Layout::from_size_align(64, 8).unwrap();
@@ -196,7 +202,8 @@ fn dbg_directory_bit_for_ptr_sound_under_provenance_less_input() {
 fn dbg_node_id_for_returns_none_on_a_genuinely_foreign_address() {
     use sefer_alloc::alloc_core::AllocCore;
 
-    let core = AllocCore::new().expect("primordial segment reservation");
+    let core = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep)
+        .expect("primordial segment reservation");
     let foreign = core::ptr::without_provenance_mut::<u8>(0x1000_0000);
     assert_eq!(core.dbg_node_id_for(foreign), None);
 }

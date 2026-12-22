@@ -16,7 +16,7 @@ use sefer_alloc::{AllocCore, LargeCacheConfig, SegmentLayout};
 
 #[test]
 fn zero_budget_never_materialises_extension_even_past_base_eight() {
-    let mut ac = AllocCore::new().expect("primordial");
+    let mut ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial");
     // J14: these tests pin the fixed 40-slot extension.
     #[cfg(feature = "large-cache-adaptive")]
     ac.dbg_set_large_cache_adaptive(false);
@@ -34,7 +34,7 @@ fn zero_budget_never_materialises_extension_even_past_base_eight() {
 
 #[test]
 fn budget_infeasible_deposit_after_base_eight_full_never_materialises_extension() {
-    let mut ac = AllocCore::new().expect("primordial");
+    let mut ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial");
     // J14: these tests pin the fixed 40-slot extension.
     #[cfg(feature = "large-cache-adaptive")]
     ac.dbg_set_large_cache_adaptive(false);
@@ -60,7 +60,7 @@ fn budget_infeasible_deposit_after_base_eight_full_never_materialises_extension(
 
 #[test]
 fn budget_smaller_than_every_span_never_materialises_extension() {
-    let mut ac = AllocCore::new().expect("primordial");
+    let mut ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial");
     // J14: these tests pin the fixed 40-slot extension.
     #[cfg(feature = "large-cache-adaptive")]
     ac.dbg_set_large_cache_adaptive(false);
@@ -77,7 +77,7 @@ fn budget_smaller_than_every_span_never_materialises_extension() {
 
 #[test]
 fn effectively_unbounded_budget_still_materialises_extension_on_overflow() {
-    let mut ac = AllocCore::new().expect("primordial");
+    let mut ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial");
     // J14: these tests pin the fixed 40-slot extension.
     #[cfg(feature = "large-cache-adaptive")]
     ac.dbg_set_large_cache_adaptive(false);
@@ -90,17 +90,19 @@ fn effectively_unbounded_budget_still_materialises_extension_on_overflow() {
 
 #[test]
 fn default_config_resolves_finite_budget_when_extension_compiled_in() {
-    let ac = AllocCore::new().expect("primordial");
+    let ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial");
     assert_eq!(ac.dbg_large_cache_budget(), Some(256 * 1024 * 1024));
 }
 
 #[test]
 fn explicit_budget_bytes_overrides_the_extended_default() {
-    let cfg = LargeCacheConfig::new().budget_bytes(usize::MAX);
+    let cfg =
+        LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep).budget_bytes(usize::MAX);
     let ac = AllocCore::new_with_config(cfg).expect("primordial");
     assert_eq!(ac.dbg_large_cache_budget(), Some(usize::MAX));
 
-    let cfg_small = LargeCacheConfig::new().budget_bytes(4096);
+    let cfg_small =
+        LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep).budget_bytes(4096);
     let ac_small = AllocCore::new_with_config(cfg_small).expect("primordial");
     assert_eq!(ac_small.dbg_large_cache_budget(), Some(4096));
 }

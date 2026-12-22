@@ -120,7 +120,9 @@ fn oom_bailout_rollback_clears_chunk_sentinel_not_stuck() {
     // pointer to what it observed on entry, and a subsequent claim must
     // still be able to mint/materialise slots normally.
     let _ = bootstrap::count_for_test();
-    let lease = sefer_alloc::registry::HeapRegistry::dbg_claim_lease();
+    let lease = sefer_alloc::registry::HeapRegistry::dbg_claim_lease(
+        sefer_alloc::CachedPayloadDecommit::Keep,
+    );
     assert!(
         lease.is_some(),
         "claim() must still work normally after the chunk rollback hook ran"

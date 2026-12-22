@@ -84,6 +84,6 @@ fn main() {
     let steps: usize = args.get(2).and_then(|s| s.parse().ok()).unwrap_or(100_000);
     match args.get(1).map(String::as_str).unwrap_or("sefer") {
         "mimalloc" => run(&mimalloc::MiMalloc, steps),
-        _ => { let s = sefer_alloc::SeferAlloc::new(); run(&s, steps) }
+        _ => { let s = sefer_alloc::SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep); run(&s, steps) }
     }
 }

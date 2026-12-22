@@ -53,7 +53,7 @@ use std::alloc::{GlobalAlloc, Layout};
 use sefer_alloc::{AllocCore, LargeCacheConfig, LargeThpMode, SeferAlloc};
 
 #[global_allocator]
-static GLOBAL: SeferAlloc = SeferAlloc::new();
+static GLOBAL: SeferAlloc = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
 
 const MIB: usize = 1024 * 1024;
 const COHORT: usize = 8;
@@ -64,8 +64,11 @@ const GROUP_MIB8_TO_32: usize = 2;
 fn oom_shrink_fallback_accounts_tokens_exactly_once_and_failed_realloc_preserves() {
     // Bootstrap the process tuple through an explicit config, then drop it.
     drop(
-        AllocCore::new_with_config(LargeCacheConfig::new().huge_page_mode(LargeThpMode::Auto))
-            .expect("primordial bootstrap"),
+        AllocCore::new_with_config(
+            LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep)
+                .huge_page_mode(LargeThpMode::Auto),
+        )
+        .expect("primordial bootstrap"),
     );
 
     let layout4 = Layout::from_size_align(4 * MIB, 8).expect("valid 4 MiB layout");

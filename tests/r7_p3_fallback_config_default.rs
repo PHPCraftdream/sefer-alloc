@@ -12,7 +12,7 @@ use sefer_alloc::registry::HeapCore;
 use sefer_alloc::SeferAlloc;
 
 #[global_allocator]
-static GLOBAL: SeferAlloc = SeferAlloc::new();
+static GLOBAL: SeferAlloc = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
 
 #[test]
 fn default_fallback_can_cache_a_freed_large_span() {

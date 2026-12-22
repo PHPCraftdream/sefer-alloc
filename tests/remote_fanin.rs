@@ -12,7 +12,8 @@ use std::alloc::{GlobalAlloc, Layout};
 
 #[test]
 fn paused_owner_fanin_retires_every_publication_exactly_once() {
-    let mut lease = HeapRegistry::dbg_claim_lease().expect("claim");
+    let mut lease =
+        HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep).expect("claim");
     let heap = lease.core();
     let layout = Layout::from_size_align(64, 16).unwrap();
     // Larger than both retired ring tiers: descriptor publication has no queue cap.
@@ -32,7 +33,7 @@ fn paused_owner_fanin_retires_every_publication_exactly_once() {
         .map(|chunk| {
             let chunk = chunk.to_vec();
             std::thread::spawn(move || {
-                let allocator = SeferAlloc::new();
+                let allocator = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
                 for address in chunk {
                     let ptr = std::ptr::with_exposed_provenance_mut(address);
                     // SAFETY: the owner uniquely transferred these current allocations

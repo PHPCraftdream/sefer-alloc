@@ -12,7 +12,7 @@ use std::collections::HashMap;
 use sefer_alloc::SeferAlloc;
 
 #[global_allocator]
-static GLOBAL: SeferAlloc = SeferAlloc::new();
+static GLOBAL: SeferAlloc = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
 
 fn main() {
     SeferAlloc::start_maintenance().expect("ownerless maintenance startup");

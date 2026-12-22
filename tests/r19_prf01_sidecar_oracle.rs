@@ -112,7 +112,7 @@ fn publication_oracle() {
             "discovery must actually reclaim joined remote allocations"
         );
         assert!(counts[2] > 0 && counts[2] <= counts[1]);
-        let allocator = SeferAlloc::new();
+        let allocator = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
         let trim_before = allocator.dbg_sidecar_ingress_stats();
         allocator.trim_current_thread();
         let trim_after = allocator.dbg_sidecar_ingress_stats();
@@ -150,7 +150,7 @@ fn producer_oracle() {
             counts, [0; 8],
             "producer alone must not invoke owner discovery in A"
         );
-        let allocator = SeferAlloc::new();
+        let allocator = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
         let trim_before = allocator.dbg_sidecar_ingress_stats();
         allocator.trim_current_thread();
         let trim_after = allocator.dbg_sidecar_ingress_stats();

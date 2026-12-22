@@ -17,7 +17,7 @@ use std::alloc::{GlobalAlloc, Layout};
 
 use sefer_alloc::{SeferAlloc, SegmentLayout};
 
-static A: SeferAlloc = SeferAlloc::new();
+static A: SeferAlloc = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
 
 const SEGMENT: usize = 4 * 1024 * 1024;
 

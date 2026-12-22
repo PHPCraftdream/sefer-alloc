@@ -29,7 +29,7 @@ use sefer_alloc::SeferAlloc;
 use sefer_alloc::SegmentLayout;
 
 #[global_allocator]
-static GLOBAL: SeferAlloc = SeferAlloc::new();
+static GLOBAL: SeferAlloc = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
 
 const CHILD: &str = "SEFER_R11_PH4B_NO_WORKER_CHILD";
 const TEST: &str = "no_worker_pending_stays";

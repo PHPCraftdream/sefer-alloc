@@ -10,7 +10,8 @@ use sefer_alloc::{AllocCore, LargeCacheConfig, SegmentLayout, SmallSegmentPoolCo
 
 #[test]
 fn three_real_small_roots_recycle_middle_and_drop() {
-    let config = LargeCacheConfig::new().pool(SmallSegmentPoolConfig::new().pool_segments(0));
+    let config = LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep)
+        .pool(SmallSegmentPoolConfig::new().pool_segments(0));
     let mut core = AllocCore::new_with_config(config).unwrap();
     let layout = Layout::from_size_align(SegmentLayout::SMALL_MAX, 1).unwrap();
     assert!(SegmentLayout::class_for(SegmentLayout::SMALL_MAX, 1).is_some());

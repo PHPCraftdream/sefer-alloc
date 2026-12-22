@@ -39,7 +39,8 @@ fn small_free_list_miss_consumes_terminal_publication_without_explicit_sweep() {
 #[test]
 fn magazine_hit_does_not_sweep_sidecar_words() {
     use sefer_alloc::registry::HeapRegistry;
-    let mut lease = HeapRegistry::dbg_claim_lease().expect("claim");
+    let mut lease =
+        HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep).expect("claim");
     let heap = lease.core();
     let layout = Layout::from_size_align(64, 16).unwrap();
     let victim = heap.alloc(layout);
@@ -67,7 +68,8 @@ fn magazine_hit_does_not_sweep_sidecar_words() {
 fn magazine_refill_miss_consumes_terminal_small_once() {
     use sefer_alloc::registry::HeapRegistry;
 
-    let mut lease = HeapRegistry::dbg_claim_lease().expect("claim");
+    let mut lease =
+        HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep).expect("claim");
     let heap = lease.core();
     let layout = Layout::from_size_align(64, 16).unwrap();
     let class = heap.dbg_class_for(layout).unwrap();
@@ -123,7 +125,8 @@ fn magazine_refill_miss_consumes_terminal_small_once() {
 fn zeroed_only_refill_consumes_terminal_small_and_clears_reused_bytes() {
     use sefer_alloc::registry::HeapRegistry;
 
-    let mut lease = HeapRegistry::dbg_claim_lease().expect("claim");
+    let mut lease =
+        HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep).expect("claim");
     let heap = lease.core();
     let layout = Layout::from_size_align(64, 16).unwrap();
     let class = heap.dbg_class_for(layout).unwrap();
@@ -180,7 +183,8 @@ fn zeroed_large_cold_path_consumes_terminal_obligation_before_cache_reuse() {
     use sefer_alloc::registry::HeapRegistry;
     use sefer_alloc::SegmentLayout;
 
-    let mut lease = HeapRegistry::dbg_claim_lease().expect("claim");
+    let mut lease =
+        HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep).expect("claim");
     let heap = lease.core();
     let layout = Layout::from_size_align(
         SegmentLayout::SMALL_MAX + SegmentLayout::PAGE,

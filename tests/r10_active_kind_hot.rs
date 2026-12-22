@@ -11,7 +11,8 @@ use sefer_alloc::SegmentLayout;
 
 #[test]
 fn h128_to_one_large_and_first_small_magazine_miss_probe_one_slot() {
-    let mut lease = HeapRegistry::dbg_claim_lease().expect("claim");
+    let mut lease =
+        HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep).expect("claim");
     let heap = lease.core();
     let large = Layout::from_size_align(2 * 1024 * 1024, 8).unwrap();
     let mut ptrs = Vec::with_capacity(127);

@@ -226,7 +226,7 @@ fn run_property(seed: u64, ops: usize) {
     if !state_bytes_present() {
         return;
     }
-    let mut ac = AllocCore::new().expect("primordial");
+    let mut ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial");
     let mut model = Model::new();
     let mut rng = Lcg::new(seed);
     let mut issued_counter: u64 = 0;

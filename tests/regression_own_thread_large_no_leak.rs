@@ -99,7 +99,8 @@ fn n_iterations() -> usize {
 #[test]
 fn own_thread_large_dealloc_no_leak_without_decommit() {
     let layout = Layout::from_size_align(SIZE, 8).expect("valid layout");
-    let mut core = AllocCore::new().expect("AllocCore::new must succeed");
+    let mut core = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep)
+        .expect("AllocCore::new must succeed");
     let n = n_iterations();
 
     for i in 0..n {
@@ -135,7 +136,7 @@ fn own_thread_large_dealloc_no_leak_with_decommit_admission_reject() {
     // the byte-budget admission check in `AllocCore::dealloc`'s Large branch
     // NEVER admits a deposit — every free takes the "not admitted, release
     // eagerly" fallback, exercising exactly the sub-branch task #125 fixed.
-    let cfg = LargeCacheConfig::new().budget_bytes(4096);
+    let cfg = LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep).budget_bytes(4096);
     let layout = Layout::from_size_align(SIZE, 8).expect("valid layout");
     let mut core = AllocCore::new_with_config(cfg).expect("AllocCore::new_with_config");
     let n = n_iterations();

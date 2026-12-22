@@ -11,9 +11,10 @@ use sefer_alloc::{LargeCacheConfig, SegmentLayout};
 
 #[test]
 fn uncached_large_removes_route_before_os_release() {
-    let mut lease =
-        HeapRegistry::dbg_claim_lease_with_config(LargeCacheConfig::new().budget_bytes(0))
-            .expect("claim_with_config");
+    let mut lease = HeapRegistry::dbg_claim_lease_with_config(
+        LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep).budget_bytes(0),
+    )
+    .expect("claim_with_config");
     let heap = lease.core();
     let large = Layout::from_size_align(
         SegmentLayout::SMALL_MAX + SegmentLayout::PAGE,

@@ -109,10 +109,15 @@ fn idle_release_policy() {
     ))]
     {
         use sefer_alloc::{LargeCacheConfig, LargeCacheMode};
-        let plain = AllocCore::new().expect("primordial");
-        let base = AllocCore::new_with_config(LargeCacheConfig::new()).expect("primordial");
-        let idle = AllocCore::new_with_config(LargeCacheConfig::new().release_after_idle())
-            .expect("primordial");
+        let plain = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial");
+        let base = AllocCore::new_with_config(LargeCacheConfig::new(
+            sefer_alloc::CachedPayloadDecommit::Keep,
+        ))
+        .expect("primordial");
+        let idle = AllocCore::new_with_config(
+            LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep).release_after_idle(),
+        )
+        .expect("primordial");
         assert_eq!(
             plain.dbg_decay_config(),
             base.dbg_decay_config(),
@@ -132,7 +137,7 @@ fn idle_release_policy() {
         // Explicit knob-by-knob acceptance of the opt-in constructor itself
         // (`LargeCacheConfig` derives no `PartialEq`, so compare members;
         // `pool` likewise — compare its own `Option` members).
-        let base_cfg = LargeCacheConfig::new();
+        let base_cfg = LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep);
         let idle_cfg = base_cfg.release_after_idle();
         assert_eq!(
             base_cfg.budget_bytes, idle_cfg.budget_bytes,
@@ -222,7 +227,7 @@ fn idle_release_policy() {
     // ── B. default Lazy below headroom: backdated timer changes nothing ─────
     #[cfg(feature = "internals")]
     {
-        let mut ac = AllocCore::new().expect("primordial");
+        let mut ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial");
         ac.dbg_set_large_cache_budget(None);
         let used = deposit_one(&mut ac, 4).expect("OOM: 4 MiB deposit failed");
         let (rate_bp, interval_ms, headroom) = ac.dbg_decay_config();
@@ -273,7 +278,7 @@ fn idle_release_policy() {
         // hit alloc and the free, and a hit/free RE-SEQUENCES the hit span
         // to newest — which changes the next FIFO victim (see C2).
         let mut ac = AllocCore::new_with_config(
-            LargeCacheConfig::new()
+            LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep)
                 .release_after_idle()
                 .decay_interval_ms(IDLE_TEST_INTERVAL_MS),
         )
@@ -411,10 +416,11 @@ fn idle_release_policy() {
         // replaces an explicitly requested `0` with the default interval when
         // the resolved mode is IdleRelease, so a normal config never reaches
         // the runtime defensive interval-zero guard/counter.
-        let clamp_cfg = LargeCacheConfig::new()
+        let clamp_cfg = LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep)
             .release_after_idle()
             .decay_interval_ms(0);
-        let default_resolved = LargeCacheConfig::new().resolved_decay_interval();
+        let default_resolved = LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep)
+            .resolved_decay_interval();
         assert_eq!(
             clamp_cfg.resolved_decay_interval(),
             default_resolved,
@@ -467,7 +473,7 @@ fn idle_release_policy() {
 
         // Lazy keeps its existing zero semantics: an explicit `0` in Lazy
         // mode resolves to zero (per-event tick), unaffected by the clamp.
-        let lazy_zero = LargeCacheConfig::new()
+        let lazy_zero = LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep)
             .mode(LargeCacheMode::Lazy)
             .decay_interval_ms(0);
         assert_eq!(
@@ -479,7 +485,7 @@ fn idle_release_policy() {
         // C4. Exact-span headroom: floor override releases the whole recorded
         // span even though used == headroom (Lazy would keep it).
         let mut ac1 = AllocCore::new_with_config(
-            LargeCacheConfig::new()
+            LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep)
                 .release_after_idle()
                 .decay_interval_ms(IDLE_TEST_INTERVAL_MS),
         )
@@ -522,7 +528,7 @@ fn idle_release_policy() {
         #[cfg(feature = "exact-span-large")]
         {
             let mut ac2 = AllocCore::new_with_config(
-                LargeCacheConfig::new()
+                LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep)
                     .release_after_idle()
                     .decay_interval_ms(IDLE_TEST_INTERVAL_MS),
             )
@@ -608,7 +614,7 @@ fn idle_release_policy() {
 
         const BUDGET: usize = 8 * MIB;
         let mut ac = AllocCore::new_with_config(
-            LargeCacheConfig::new()
+            LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep)
                 .release_after_idle()
                 .decay_interval_ms(IDLE_TEST_INTERVAL_MS)
                 .huge_page_mode(LargeThpMode::Always)

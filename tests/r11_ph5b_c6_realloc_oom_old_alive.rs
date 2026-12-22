@@ -4,7 +4,7 @@ use core::alloc::{GlobalAlloc, Layout};
 use sefer_alloc::SeferAlloc;
 
 fn assert_failed_realloc_preserves_old(size: usize, align: usize) {
-    let allocator = SeferAlloc::new();
+    let allocator = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
     let old_layout = Layout::from_size_align(size, align).unwrap();
     // SAFETY: valid layout; this pointer is paired with the exact layout below.
     let old_ptr = unsafe { GlobalAlloc::alloc(&allocator, old_layout) };

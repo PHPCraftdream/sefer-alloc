@@ -48,13 +48,13 @@ fn heapcore_promotion_destination_is_reallocmove_origin() {
     // SEGMENT-rounded 4 MiB usable span, so `min(payload_end, span)` floors
     // to 4 MiB of granules — positive advice is actually submitted and the
     // origin telemetry can observe WHICH origin (ReallocMove) submitted it.
-    let config = LargeCacheConfig::new()
+    let config = LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep)
         .huge_page_mode(LargeThpMode::Always)
         .huge_page_block_min_bytes(64 * KIB)
         .huge_page_extent(ThpExtent::UsablePrefix);
     drop(AllocCore::new_with_config(config).expect("primordial bootstrap"));
 
-    static A: SeferAlloc = SeferAlloc::new();
+    static A: SeferAlloc = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
 
     // (1) Positive control: an ordinary 2 MiB allocation is a fresh Large
     // mapping with `Alloc` origin — exactly one attempt, no ReallocMove.

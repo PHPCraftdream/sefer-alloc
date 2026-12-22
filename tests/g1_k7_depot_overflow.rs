@@ -45,8 +45,10 @@ impl Drop for Serial {
 
 fn claim() -> HeapLease {
     let _ = bootstrap::ensure();
-    HeapRegistry::dbg_claim_lease_with_config(LargeCacheConfig::new().depot_budget_bytes(BUDGET))
-        .expect("claim")
+    HeapRegistry::dbg_claim_lease_with_config(
+        LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep).depot_budget_bytes(BUDGET),
+    )
+    .expect("claim")
 }
 
 fn l(size: usize) -> Layout {
@@ -82,21 +84,21 @@ fn budget_resolves_and_reads_back() {
     let heap = lease.core();
     assert_eq!(heap.dbg_depot_budget(), (BUDGET, BUDGET));
     assert_eq!(
-        LargeCacheConfig::new()
+        LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep)
             .depot_budget_bytes(1000)
             .dbg_resolved_depot_budget(),
         768,
         "rounded down to 256 B"
     );
     assert_eq!(
-        LargeCacheConfig::new()
+        LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep)
             .depot_budget_bytes(usize::MAX)
             .dbg_resolved_depot_budget(),
         (u16::MAX as usize - 8) * 256,
         "capped so PerClass::parked (u16) cannot wrap"
     );
     assert_eq!(
-        LargeCacheConfig::new().dbg_resolved_depot_budget(),
+        LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep).dbg_resolved_depot_budget(),
         1024 * 1024
     );
     drop(lease);

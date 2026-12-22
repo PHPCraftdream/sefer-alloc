@@ -47,7 +47,8 @@ pub const PRF04_WAVE_SLOTS: usize = 64;
 /// stays LIVE and can never be reclaimed.
 pub fn cold_first_claim(claims: usize) {
     for _ in 0..claims {
-        let lease = HeapRegistry::dbg_claim_lease().expect("PRF-04 cold claim");
+        let lease = HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep)
+            .expect("PRF-04 cold claim");
         black_box(&lease);
         core::mem::forget(lease);
     }
@@ -62,14 +63,18 @@ pub fn start_first_claim() {
 /// with `reuse_hint` pointing at it.
 pub fn recycled_warmup() {
     for _ in 0..PRF04_WARMUP_K {
-        drop(HeapRegistry::dbg_claim_lease().expect("PRF-04 warmup claim"));
+        drop(
+            HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep)
+                .expect("PRF-04 warmup claim"),
+        );
     }
 }
 
 /// `claims` reuse-hint reclaims, each followed by its release.
 pub fn recycled_measured(claims: usize) {
     for _ in 0..claims {
-        let lease = HeapRegistry::dbg_claim_lease().expect("PRF-04 recycled claim");
+        let lease = HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep)
+            .expect("PRF-04 recycled claim");
         black_box(&lease);
         drop(lease);
     }
@@ -86,7 +91,10 @@ pub fn recycled_first_claim(claims: usize) {
 pub fn wave_warmup() {
     let mut held = Vec::with_capacity(PRF04_WAVE_SLOTS);
     for _ in 0..PRF04_WAVE_SLOTS {
-        held.push(HeapRegistry::dbg_claim_lease().expect("PRF-04 wave warmup claim"));
+        held.push(
+            HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep)
+                .expect("PRF-04 wave warmup claim"),
+        );
     }
     drop(held);
 }
@@ -95,7 +103,8 @@ pub fn wave_warmup() {
 /// claim cannot see it as FREE.
 pub fn wave_measured(claims: usize) {
     for _ in 0..claims {
-        let lease = HeapRegistry::dbg_claim_lease().expect("PRF-04 wave claim");
+        let lease = HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep)
+            .expect("PRF-04 wave claim");
         black_box(&lease);
         core::mem::forget(lease);
     }

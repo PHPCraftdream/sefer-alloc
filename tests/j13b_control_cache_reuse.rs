@@ -20,7 +20,8 @@ const GROUP_8_TO_32_MIB: usize = 2;
 
 #[test]
 fn cached_second_life_is_not_selected_or_observed() {
-    let config = LargeCacheConfig::new().huge_page_mode(LargeThpMode::Auto);
+    let config = LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep)
+        .huge_page_mode(LargeThpMode::Auto);
     let mut core = AllocCore::new_with_config(config).expect("primordial bootstrap");
     // Leave the cache available, with enough room for all eight mappings.
     core.dbg_set_large_cache_budget(Some(usize::MAX));

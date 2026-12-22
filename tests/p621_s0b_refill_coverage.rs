@@ -61,10 +61,11 @@ const MODE_ENV: &str = "P621_S0B_MODE";
 const CLASS_SIZE: usize = 64;
 const CLASS_ALIGN: usize = 8;
 
-static COND_CFG: SeferCarveConfig =
-    SeferCarveConfig::new().carve_first_mode(CarveFirstMode::Conditional);
+static COND_CFG: SeferCarveConfig = SeferCarveConfig::new(sefer_alloc::CachedPayloadDecommit::Keep)
+    .carve_first_mode(CarveFirstMode::Conditional);
 static UNCOND_CFG: SeferCarveConfig =
-    SeferCarveConfig::new().carve_first_mode(CarveFirstMode::Unconditional);
+    SeferCarveConfig::new(sefer_alloc::CachedPayloadDecommit::Keep)
+        .carve_first_mode(CarveFirstMode::Unconditional);
 
 /// Channel wrapper for the victim pointer handed to the remote-free
 /// thread. `*mut u8` is not `Send`; the sender fully owns the block
@@ -391,7 +392,7 @@ fn run_off_child() {
     // Default Off config; does not publish at construction. One
     // allocation on THIS thread binds TLS and settles Off — and this
     // thread never binds a second heap afterwards.
-    let alloc = SeferAlloc::new();
+    let alloc = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
     // SAFETY: sound `GlobalAlloc` face; freed with the traffic below.
     let first = unsafe { alloc.alloc(layout) };
     assert!(!first.is_null(), "off-mode allocation must succeed");

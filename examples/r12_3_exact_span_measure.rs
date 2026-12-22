@@ -53,7 +53,7 @@ fn main() {
     for (name, size) in sizes {
         // Fresh AllocCore per size — isolates each measurement from the
         // large_cache / prior segments of earlier iterations in this loop.
-        let mut ac = AllocCore::new().expect("primordial");
+        let mut ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial");
         let layout = Layout::from_size_align(size, 8).unwrap();
 
         let before = snapshot();

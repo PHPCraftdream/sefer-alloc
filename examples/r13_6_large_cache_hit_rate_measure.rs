@@ -60,7 +60,7 @@ fn main() {
     println!("sizes: {SIZES:?} bytes, {PASSES} round-robin passes");
     println!();
 
-    let mut ac = AllocCore::new().expect("primordial");
+    let mut ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial");
     ac.dbg_set_large_cache_budget(None);
 
     let mut total_deallocs: u64 = 0;

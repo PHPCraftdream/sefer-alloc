@@ -54,7 +54,7 @@ use sefer_alloc::SeferAlloc;
 // ---------------------------------------------------------------------------
 
 #[global_allocator]
-static GLOBAL: SeferAlloc = SeferAlloc::new();
+static GLOBAL: SeferAlloc = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
 
 // ---------------------------------------------------------------------------
 // mod rss — platform-specific RSS query, no external deps
@@ -263,7 +263,7 @@ fn producer_thread(
     seed: u64,
     large_frac: f64,
 ) {
-    let a = SeferAlloc::new();
+    let a = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
     let mut rng = Xorshift64::new(seed);
 
     loop {
@@ -308,7 +308,7 @@ fn consumer_thread(
     counters: Arc<Counters>,
     cooldown: Duration,
 ) {
-    let a = SeferAlloc::new();
+    let a = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
 
     // Phase 1: run until producers signal stop AND channel is drained
     loop {

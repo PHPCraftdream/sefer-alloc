@@ -65,7 +65,9 @@ fn p481_prefault_enable_attempt_and_silent_fallback() {
     // 1. Enable ONLY Handle A and settle it with one cold bind. (This is
     //    the process's FIRST materialization, so the explicit config wins
     //    the first-config race; readback resolves true.)
-    let alloc = SeferAlloc::with_dense_config(SeferDenseConfig::new().prefault_fresh_large(true));
+    let alloc = SeferAlloc::with_dense_config(
+        SeferDenseConfig::new(sefer_alloc::CachedPayloadDecommit::Keep).prefault_fresh_large(true),
+    );
     fresh_large(&alloc, 9 << 20, 0x01);
     assert!(
         SeferAlloc::dbg_large_dense_readback().0,

@@ -176,21 +176,24 @@ const ADAPTIVE_OFF: bool = option_env!("WJ_SMALL_POOL_ADAPTIVE_OFF").is_some();
 
 #[cfg(feature = "small-pool-adaptive")]
 static SEFER: sefer_alloc::SeferAlloc = sefer_alloc::SeferAlloc::with_config(
-    sefer_alloc::LargeCacheConfig::DEFAULT.pool(match ADAPTIVE_OFF {
-        true => sefer_alloc::SmallSegmentPoolConfig::new()
-            .pool_segments(4)
-            .pool_byte_cap(4 << 22)
-            .adaptive_pool_segments(4)
-            .adaptive_pool_byte_cap(4 << 22),
-        false => sefer_alloc::SmallSegmentPoolConfig::new()
-            .pool_segments(4)
-            .pool_byte_cap(4 << 22)
-            .adaptive_pool_segments(32)
-            .adaptive_pool_byte_cap(32 << 22),
-    }),
+    sefer_alloc::LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep).pool(
+        match ADAPTIVE_OFF {
+            true => sefer_alloc::SmallSegmentPoolConfig::new()
+                .pool_segments(4)
+                .pool_byte_cap(4 << 22)
+                .adaptive_pool_segments(4)
+                .adaptive_pool_byte_cap(4 << 22),
+            false => sefer_alloc::SmallSegmentPoolConfig::new()
+                .pool_segments(4)
+                .pool_byte_cap(4 << 22)
+                .adaptive_pool_segments(32)
+                .adaptive_pool_byte_cap(32 << 22),
+        },
+    ),
 );
 #[cfg(not(feature = "small-pool-adaptive"))]
-static SEFER: sefer_alloc::SeferAlloc = sefer_alloc::SeferAlloc::new();
+static SEFER: sefer_alloc::SeferAlloc =
+    sefer_alloc::SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
 /// `SEFER_POOL` is only referenced under production internals benchmarking.
 #[cfg(all(feature = "internals", feature = "bench-internals"))]
 use dispatch::SEFER_POOL;

@@ -7,7 +7,7 @@ use sefer_alloc::AllocCore;
 use sefer_alloc::SeferAlloc;
 
 #[global_allocator]
-static ALLOCATOR: SeferAlloc = SeferAlloc::new();
+static ALLOCATOR: SeferAlloc = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
 
 #[test]
 fn empty_output_is_a_zero_sized_batch_not_allocation_failure() {

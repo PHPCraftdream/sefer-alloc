@@ -52,7 +52,7 @@ mod adaptive_behavior {
 
     #[test]
     fn production_learns_and_retains_beyond_base_eight() {
-        let mut core = AllocCore::new().expect("core");
+        let mut core = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("core");
         core.dbg_set_decay_config(1000, 1000, 16 * MIB);
         assert_eq!(round(&mut core, 80), 0);
         assert_eq!(core.dbg_large_cache_used(), 8 * SPAN);
@@ -73,7 +73,7 @@ mod adaptive_behavior {
 
     #[test]
     fn explicit_budget_remains_a_hard_byte_cap() {
-        let mut core = AllocCore::new().expect("core");
+        let mut core = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("core");
         let budget = 40 * MIB;
         core.dbg_set_large_cache_budget(Some(budget));
         for _ in 0..4 {
@@ -88,7 +88,7 @@ mod adaptive_behavior {
 
     #[test]
     fn quiet_decay_returns_to_headroom_floor() {
-        let mut core = AllocCore::new().expect("core");
+        let mut core = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("core");
         let floor = 16 * MIB;
         for _ in 0..3 {
             round(&mut core, 80);

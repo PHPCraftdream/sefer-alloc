@@ -30,7 +30,8 @@ fn l16() -> Layout {
 #[test]
 fn state_byte_matches_residency_full_coverage() {
     let _ = bootstrap::ensure();
-    let mut lease = HeapRegistry::dbg_claim_lease().expect("claim");
+    let mut lease =
+        HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep).expect("claim");
     let heap = lease.core();
     let mut p = heap.alloc(l16());
     assert!(!p.is_null());

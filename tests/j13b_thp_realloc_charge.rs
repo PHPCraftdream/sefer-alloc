@@ -22,7 +22,7 @@ const BUDGET: usize = 8 * MIB;
 
 #[test]
 fn realloc_returns_old_charge_once_and_never_widens() {
-    let cfg = LargeCacheConfig::new()
+    let cfg = LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep)
         .huge_page_mode(LargeThpMode::Always)
         .huge_page_block_min_bytes(0)
         .huge_page_budget_bytes(BUDGET);

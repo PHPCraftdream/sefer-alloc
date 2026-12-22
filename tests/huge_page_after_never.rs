@@ -14,7 +14,9 @@ use core::alloc::{GlobalAlloc, Layout};
 use sefer_alloc::alloc_core::AllocCore;
 use sefer_alloc::{LargeCacheConfig, SeferAlloc};
 
-static A: SeferAlloc = SeferAlloc::with_config(LargeCacheConfig::new().huge_page_after_segments(0));
+static A: SeferAlloc = SeferAlloc::with_config(
+    LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep).huge_page_after_segments(0),
+);
 
 #[test]
 fn zero_never_hints() {

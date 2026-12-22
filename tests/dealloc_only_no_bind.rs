@@ -73,7 +73,7 @@ impl Drop for SerialGuard {
 fn unbound_thread_dealloc_only_does_not_claim_a_slot() {
     let _serial = SerialGuard::acquire();
 
-    let a = SeferAlloc::new();
+    let a = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
     let layout = Layout::from_size_align(64, 8).unwrap();
 
     // Owner thread (this test's OS thread, driven directly through the
@@ -103,7 +103,7 @@ fn unbound_thread_dealloc_only_does_not_claim_a_slot() {
         // handed over by value (never touched again by the owner) — a sound
         // cross-thread free, and the exact "foreign free, never-before-bound
         // thread" shape this test targets.
-        let a = SeferAlloc::new();
+        let a = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
         unsafe { a.dealloc(ptr, layout) };
     });
     handle.join().expect("worker thread panicked");
@@ -123,7 +123,7 @@ fn unbound_thread_dealloc_only_does_not_claim_a_slot() {
 fn unbound_thread_many_dealloc_only_does_not_claim_a_slot() {
     let _serial = SerialGuard::acquire();
 
-    let a = SeferAlloc::new();
+    let a = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
     let layout = Layout::from_size_align(48, 8).unwrap();
 
     const N: usize = 32;
@@ -138,7 +138,7 @@ fn unbound_thread_many_dealloc_only_does_not_claim_a_slot() {
     let before = heaps_claimed_high_water();
 
     let handle = std::thread::spawn(move || {
-        let a = SeferAlloc::new();
+        let a = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
         let layout = Layout::from_size_align(48, 8).unwrap();
         for addr in addrs {
             let ptr = addr as *mut u8;

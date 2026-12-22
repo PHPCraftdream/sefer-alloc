@@ -41,7 +41,7 @@ fn round(ac: &mut AllocCore, n: usize) -> u64 {
 
 #[test]
 fn learns_the_habit_and_serves_the_whole_round_past_64_slots() {
-    let mut ac = AllocCore::new().expect("core");
+    let mut ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("core");
     let n = 80; // 320 MiB live: more spans than the 8 base slots and than one occupancy word
     assert_eq!(round(&mut ac, n), 0, "round 1 starts on an empty cache");
     let (extra1, _, _, mistakes1, active1) = ac.dbg_large_cache_adaptive().expect("sidecar");
@@ -83,7 +83,7 @@ fn learns_the_habit_and_serves_the_whole_round_past_64_slots() {
 
 #[test]
 fn forgets_the_habit_over_quiet_intervals_and_trims() {
-    let mut ac = AllocCore::new().expect("core");
+    let mut ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("core");
     for _ in 0..3 {
         round(&mut ac, 80);
     }
@@ -107,7 +107,7 @@ fn forgets_the_habit_over_quiet_intervals_and_trims() {
 
 #[test]
 fn one_span_cycle_learns_nothing() {
-    let mut ac = AllocCore::new().expect("core");
+    let mut ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("core");
     for _ in 0..50 {
         round(&mut ac, 1);
     }
@@ -117,7 +117,7 @@ fn one_span_cycle_learns_nothing() {
 
 #[test]
 fn switched_off_keeps_the_fixed_extension() {
-    let mut ac = AllocCore::new().expect("core");
+    let mut ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("core");
     round(&mut ac, 80);
     ac.dbg_set_large_cache_adaptive(false);
     assert_eq!(
@@ -139,7 +139,7 @@ fn switched_off_keeps_the_fixed_extension() {
 /// histogram live in the sidecar, which exists once the base slots are full).
 #[test]
 fn large_spans_keep_the_base_slots_and_still_learn() {
-    let mut ac = AllocCore::new().expect("core");
+    let mut ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("core");
     let l = Layout::from_size_align(36 * MIB - aligned_vmem::page_size(), 16).unwrap();
     let round_big = |ac: &mut AllocCore, n: usize| -> u64 {
         let hits0 = ac.dbg_large_cache_hits();
@@ -184,7 +184,7 @@ fn large_spans_keep_the_base_slots_and_still_learn() {
 /// most of the excess within a few steps.
 #[test]
 fn quiet_intervals_shrink_the_extra_and_release_fast() {
-    let mut ac = AllocCore::new().expect("core");
+    let mut ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("core");
     for _ in 0..3 {
         round(&mut ac, 80);
     }

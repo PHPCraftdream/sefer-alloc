@@ -28,7 +28,7 @@ use std::alloc::Layout;
 use sefer_alloc::SeferAlloc;
 
 #[global_allocator]
-static GLOBAL: SeferAlloc = SeferAlloc::new();
+static GLOBAL: SeferAlloc = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
 
 /// Page size at runtime — never a literal 4096 (Ph5b §C7 rule).
 fn page() -> usize {

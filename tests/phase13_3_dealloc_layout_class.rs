@@ -87,7 +87,7 @@ fn exhibit_mixed_class_page(
 
 #[test]
 fn dealloc_uses_layout_class_not_page_map_on_mixed_class_page() {
-    let mut a = AllocCore::new().unwrap();
+    let mut a = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).unwrap();
     // Two distinct small classes. 16 B (class 0) and 48 B (a few steps up).
     // Both well below SMALL_MAX, so both take the small free-list path.
     let seed_layout = Layout::from_size_align(16, 16).unwrap();
@@ -213,7 +213,7 @@ fn dealloc_uses_layout_class_big_then_tiny_mixed_page() {
     for &big in &big_seed_candidates {
         // Fresh substrate per candidate so a failed probe's allocations do
         // not perturb the next candidate's bump/page geometry.
-        let mut a = AllocCore::new().unwrap();
+        let mut a = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).unwrap();
         let big_layout = Layout::from_size_align(big, 16).unwrap();
         if let Some(x) = exhibit_mixed_class_page(&mut a, big_layout, tiny) {
             found = Some((a, x));

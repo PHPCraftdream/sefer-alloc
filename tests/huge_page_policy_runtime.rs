@@ -120,7 +120,7 @@ fn runtime_policy_versions_snapshot_budget_and_fresh_path() {
     );
 
     // from_config resolution equals the builder form of the same knobs.
-    let cfg = sefer_alloc::LargeCacheConfig::new()
+    let cfg = sefer_alloc::LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep)
         .huge_page_mode(LargeThpMode::Always)
         .huge_page_block_min_bytes(4 * MIB)
         .huge_page_budget_bytes(2 * MIB);
@@ -159,8 +159,10 @@ fn runtime_policy_versions_snapshot_budget_and_fresh_path() {
     // Fresh Large advice follows the runtime snapshot.
     // A knobless config publishes no first-config tuple; the fresh path
     // must use the RUNTIME snapshot (Always, min 8 MiB, budget 8 MiB).
-    let mut core =
-        AllocCore::new_with_config(sefer_alloc::LargeCacheConfig::new()).expect("primordial");
+    let mut core = AllocCore::new_with_config(sefer_alloc::LargeCacheConfig::new(
+        sefer_alloc::CachedPayloadDecommit::Keep,
+    ))
+    .expect("primordial");
     // Disable the large cache for the whole scenario: with a zero byte
     // budget every deposit is budget-infeasible, so `dbg_large_cache_used()`
     // stays 0 and every later phase's request is a FRESH Large reservation,
@@ -501,8 +503,10 @@ fn runtime_policy_versions_snapshot_budget_and_fresh_path() {
 #[cfg(all(target_os = "android", not(miri)))]
 #[test]
 fn runtime_policy_advises_fresh_large_on_android() {
-    let mut core =
-        AllocCore::new_with_config(sefer_alloc::LargeCacheConfig::new()).expect("primordial");
+    let mut core = AllocCore::new_with_config(sefer_alloc::LargeCacheConfig::new(
+        sefer_alloc::CachedPayloadDecommit::Keep,
+    ))
+    .expect("primordial");
     let always = policy(false, 4 * MIB, 0);
     sefer_alloc::SeferAlloc::set_huge_page_policy(always).expect("publish Always policy");
 
@@ -545,8 +549,10 @@ fn runtime_policy_apis_are_noops_on_unsupported_os() {
         policy(false, 4 * MIB, 0)
     );
 
-    let mut core =
-        AllocCore::new_with_config(sefer_alloc::LargeCacheConfig::new()).expect("primordial");
+    let mut core = AllocCore::new_with_config(sefer_alloc::LargeCacheConfig::new(
+        sefer_alloc::CachedPayloadDecommit::Keep,
+    ))
+    .expect("primordial");
 
     let before_reserved = AllocCore::dbg_segments_reserved_total();
     let ptr = core.alloc(big());

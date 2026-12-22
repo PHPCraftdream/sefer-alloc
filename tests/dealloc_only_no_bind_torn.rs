@@ -136,7 +136,7 @@ fn torn_sentinel_resolves_to_foreign_no_bind() {
 fn torn_dealloc_of_foreign_pointer_is_correct_and_skips_fallback_lock() {
     let _serial = SerialGuard::acquire();
 
-    let a = SeferAlloc::new();
+    let a = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
     let layout = Layout::from_size_align(64, 8).unwrap();
 
     // A separate, still-live heap allocates the block this "TORN" thread
@@ -158,7 +158,7 @@ fn torn_dealloc_of_foreign_pointer_is_correct_and_skips_fallback_lock() {
     // to update here, and this test does not attempt to re-derive that
     // narrower case from scratch.
     let owner_thread = std::thread::spawn(move || {
-        let a = SeferAlloc::new();
+        let a = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
         let layout = Layout::from_size_align(64, 8).unwrap();
         // SAFETY: valid non-zero layout.
         let p = unsafe { a.alloc(layout) };

@@ -86,7 +86,7 @@ fn layout_for_class(class_idx: usize) -> Layout {
 fn clear_bit_on_never_registered_node_does_not_claim_a_bucket() {
     mock::set_current_node(NODE);
     let _ = mock::drain();
-    let mut core = AllocCore::new().expect("bootstrap");
+    let mut core = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("bootstrap");
 
     let small_class_count = AllocCore::dbg_small_class_count();
     assert!(

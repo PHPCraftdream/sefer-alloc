@@ -76,7 +76,8 @@ fn cached_node_refreshes_after_mid_claim_migration() {
 
     // ── Claim on node A, populate the cache ──
     script_node(1);
-    let mut lease = HeapRegistry::dbg_claim_lease().expect("claim returned null");
+    let mut lease = HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep)
+        .expect("claim returned null");
     let heap = lease.core();
 
     heap.dbg_populate_numa_cache_for_test();

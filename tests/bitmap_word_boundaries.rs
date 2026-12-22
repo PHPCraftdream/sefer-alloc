@@ -85,7 +85,7 @@ fn state_byte_first_granule_mapping_and_live_state() {
     if !state_bytes_present() {
         return;
     }
-    let mut ac = AllocCore::new().expect("primordial");
+    let mut ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial");
     let blocks = alloc_blocks(&mut ac, 32);
     let g0 = granule_of(blocks[0]);
 
@@ -127,7 +127,7 @@ fn state_byte_free_transition_and_byte_neighbour_preservation() {
     if !state_bytes_present() {
         return;
     }
-    let mut ac = AllocCore::new().expect("primordial");
+    let mut ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial");
     let blocks = alloc_blocks(&mut ac, 72);
     let g0 = granule_of(blocks[0]);
     let before = dump(&ac, blocks[0], FOOTPRINT);
@@ -181,7 +181,7 @@ fn state_byte_full_byte_form_equivalence_even_sweep() {
     // the byte image equals the reference pattern (FREE-encoded even, LIVE
     // odd). A byte-index off-by-one moves even granules into odd slots and
     // inverts this image.
-    let mut ac = AllocCore::new().expect("primordial");
+    let mut ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial");
     let blocks = alloc_blocks(&mut ac, 128);
     let g0 = granule_of(blocks[0]);
     let layout = Layout::from_size_align(BLOCK, BLOCK).unwrap();
@@ -217,7 +217,7 @@ fn state_byte_last_granule_maps_to_last_footprint_byte() {
     if !state_bytes_present() {
         return;
     }
-    let mut ac = AllocCore::new().expect("primordial");
+    let mut ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial");
     // Fill the FIRST segment with the 16 B class until the allocator crosses
     // into a second segment. (B4 (в): the state-byte region costs 256 KiB of
     // metadata per segment, so a segment's payload no longer holds all

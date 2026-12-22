@@ -12,7 +12,7 @@ const DEFAULT_MODE: LargeThpMode = if cfg!(all(target_os = "linux", not(feature 
     LargeThpMode::Off
 };
 
-const CONST_CFG: LargeCacheConfig = LargeCacheConfig::new()
+const CONST_CFG: LargeCacheConfig = LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep)
     .huge_page_mode(LargeThpMode::Always)
     .huge_page_block_min_bytes(0)
     .huge_page_budget_bytes(64 * MIB)
@@ -20,18 +20,22 @@ const CONST_CFG: LargeCacheConfig = LargeCacheConfig::new()
 
 #[test]
 fn plain_config_is_the_default_tuple() {
-    let t = LargeCacheConfig::new().dbg_resolved_thp_tuple();
+    let t =
+        LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep).dbg_resolved_thp_tuple();
     assert_eq!(t.mode, DEFAULT_MODE);
     assert_eq!(t.min_bytes, 8 * MIB);
     assert_eq!(t.budget_bytes, 0);
     assert_eq!(t.gradient, LargeThpGradient::CAUTIOUS);
     assert_eq!(t, ThpTuple::DEFAULT);
-    assert_eq!(LargeCacheConfig::DEFAULT.dbg_resolved_thp_tuple(), t);
+    assert_eq!(
+        LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep).dbg_resolved_thp_tuple(),
+        t
+    );
 }
 
 #[test]
 fn mode_alone() {
-    let t = LargeCacheConfig::new()
+    let t = LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep)
         .huge_page_mode(LargeThpMode::Auto)
         .dbg_resolved_thp_tuple();
     assert_eq!(t.mode, LargeThpMode::Auto);
@@ -42,12 +46,12 @@ fn mode_alone() {
 
 #[test]
 fn min_alone_zero_is_not_off() {
-    let t = LargeCacheConfig::new()
+    let t = LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep)
         .huge_page_block_min_bytes(0)
         .dbg_resolved_thp_tuple();
     assert_eq!(t.min_bytes, 0);
     assert_eq!(t.mode, DEFAULT_MODE);
-    let t = LargeCacheConfig::new()
+    let t = LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep)
         .huge_page_block_min_bytes(3 * MIB)
         .dbg_resolved_thp_tuple();
     assert_eq!(t.min_bytes, 3 * MIB);
@@ -55,12 +59,12 @@ fn min_alone_zero_is_not_off() {
 
 #[test]
 fn budget_alone_zero_is_unlimited() {
-    let t = LargeCacheConfig::new()
+    let t = LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep)
         .huge_page_budget_bytes(0)
         .dbg_resolved_thp_tuple();
     assert_eq!(t.budget_bytes, 0);
     assert_eq!(t.min_bytes, 8 * MIB);
-    let t = LargeCacheConfig::new()
+    let t = LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep)
         .huge_page_budget_bytes(10 * MIB)
         .dbg_resolved_thp_tuple();
     assert_eq!(t.budget_bytes, 10 * MIB);
@@ -68,7 +72,7 @@ fn budget_alone_zero_is_unlimited() {
 
 #[test]
 fn gradient_alone() {
-    let t = LargeCacheConfig::new()
+    let t = LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep)
         .huge_page_gradient(LargeThpGradient::STEADY)
         .dbg_resolved_thp_tuple();
     assert_eq!(t.gradient, LargeThpGradient::STEADY);
@@ -79,7 +83,7 @@ fn gradient_alone() {
 
 #[test]
 fn partial_specification_mixes_defaults() {
-    let t = LargeCacheConfig::new()
+    let t = LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep)
         .huge_page_mode(LargeThpMode::Always)
         .huge_page_budget_bytes(5 * MIB)
         .dbg_resolved_thp_tuple();
@@ -100,15 +104,15 @@ fn builders_are_const() {
 
 #[test]
 fn cache_budget_is_independent_of_thp_budget() {
-    let t = LargeCacheConfig::new()
+    let t = LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep)
         .budget_bytes(512 * MIB)
         .dbg_resolved_thp_tuple();
     assert_eq!(t.budget_bytes, 0);
-    let t = LargeCacheConfig::new()
+    let t = LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep)
         .huge_page_budget_bytes(7 * MIB)
         .dbg_resolved_thp_tuple();
     assert_eq!(t.budget_bytes, 7 * MIB);
-    let both = LargeCacheConfig::new()
+    let both = LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep)
         .budget_bytes(512 * MIB)
         .huge_page_budget_bytes(7 * MIB);
     assert_eq!(both.dbg_resolved_thp_tuple().budget_bytes, 7 * MIB);

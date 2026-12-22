@@ -40,7 +40,7 @@ use std::alloc::{GlobalAlloc, Layout};
 use sefer_alloc::SeferAlloc;
 
 #[global_allocator]
-static GLOBAL: SeferAlloc = SeferAlloc::new();
+static GLOBAL: SeferAlloc = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
 
 /// Same shape as the `oscillating_live_set_16b` iai arm
 /// (`benches/perf_gate_iai.rs`): grow the live set 8 -> 24 (crossing

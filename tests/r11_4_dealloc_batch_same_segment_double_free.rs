@@ -38,7 +38,7 @@ use std::collections::HashSet;
 use sefer_alloc::SeferAlloc;
 
 #[global_allocator]
-static GLOBAL: SeferAlloc = SeferAlloc::new();
+static GLOBAL: SeferAlloc = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
 
 /// A batch of 40 blocks, all class-16B, all necessarily landing in the SAME
 /// (or very few) 4 MiB segment(s) — small enough that segment carving never

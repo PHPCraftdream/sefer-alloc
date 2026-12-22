@@ -25,15 +25,18 @@ use sefer_alloc::{LargeCacheConfig, SeferAlloc};
 const SEGMENT: usize = 4 * 1024 * 1024;
 const BASES: usize = 16;
 const ROUNDS: usize = 16;
-const CONFIG: LargeCacheConfig = LargeCacheConfig::new().route_pin_cache_slots(8);
+const CONFIG: LargeCacheConfig =
+    LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep).route_pin_cache_slots(8);
 
 #[global_allocator]
 static GLOBAL: SeferAlloc = SeferAlloc::with_config(CONFIG);
 
 fn slots_of(requested: Option<usize>) -> usize {
     let cfg = match requested {
-        Some(n) => LargeCacheConfig::new().route_pin_cache_slots(n),
-        None => LargeCacheConfig::new(),
+        Some(n) => {
+            LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep).route_pin_cache_slots(n)
+        }
+        None => LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep),
     };
     cfg.dbg_resolved_route_pin_cache_slots()
 }

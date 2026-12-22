@@ -45,11 +45,11 @@ use std::alloc::{GlobalAlloc, Layout};
 use sefer_alloc::{CarveFirstMode, SeferAlloc, SeferCarveConfig, SeferConfig};
 
 /// The conditional-mode config, built at static-init time (`const fn`s).
-static COND_CFG: SeferCarveConfig =
-    SeferCarveConfig::new().carve_first_mode(CarveFirstMode::Conditional);
+static COND_CFG: SeferCarveConfig = SeferCarveConfig::new(sefer_alloc::CachedPayloadDecommit::Keep)
+    .carve_first_mode(CarveFirstMode::Conditional);
 
 /// The default-mode (Off) config for the conflicting-publication phase.
-static OFF_CFG: SeferCarveConfig = SeferCarveConfig::new();
+static OFF_CFG: SeferCarveConfig = SeferCarveConfig::new(sefer_alloc::CachedPayloadDecommit::Keep);
 
 /// A cold-bind allocation through the sound `GlobalAlloc` face; this is the
 /// only allocator traffic in the process (the test harness runs on `System`).
@@ -79,7 +79,7 @@ fn p621_mode_readback_first_wins_bool_compat_conflict() {
     // fresh readback is the unset sentinel. Unset resolves as `Off` on the
     // dispatch (the ordinary refill order), but the passive readback stays
     // `None` until a config actually wins.
-    let _default_alloc = SeferAlloc::new();
+    let _default_alloc = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
     assert_eq!(
         SeferAlloc::dbg_carve_first_mode_readback(),
         None,
@@ -113,7 +113,9 @@ fn p621_mode_readback_first_wins_bool_compat_conflict() {
     // mode stays `Conditional`, and exactly one conflict is counted. (This
     // is the bool-compatibility surface: the bool still maps to
     // Unconditional and still attempts publication, but cannot reconfigure.)
-    let uncond = SeferAlloc::with_sefer_config(SeferConfig::new().carve_first(true));
+    let uncond = SeferAlloc::with_sefer_config(
+        SeferConfig::new(sefer_alloc::CachedPayloadDecommit::Keep).carve_first(true),
+    );
     bind_fresh_thread(uncond);
     assert_eq!(
         SeferAlloc::dbg_carve_first_mode_readback(),

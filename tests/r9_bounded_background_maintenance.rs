@@ -88,7 +88,8 @@ fn one_unit_cursor_retires_early_and_late_words_once() {
 
 #[test]
 fn heap_worker_hook_uses_persistent_cursor_across_visits() {
-    let mut lease = HeapRegistry::dbg_claim_lease().expect("claim");
+    let mut lease =
+        HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep).expect("claim");
     let heap = lease.core();
     let layout = Layout::from_size_align(BLOCK, 16).unwrap();
     let sentinel = heap.alloc(layout);
@@ -181,7 +182,8 @@ fn null_slot_and_reused_large_route_charge_one_unit_each() {
 fn reused_table_index_with_smaller_small_high_water_skips_stale_word() {
     let small = Layout::from_size_align(32 * 1024, 16).unwrap();
     assert!(SegmentLayout::class_for(small.size(), small.align()).is_some());
-    let config = LargeCacheConfig::new().pool(SmallSegmentPoolConfig::new().pool_segments(0));
+    let config = LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep)
+        .pool(SmallSegmentPoolConfig::new().pool_segments(0));
     let mut core = AllocCore::dbg_new_routed_with_config_for_test(config).unwrap();
     let mut still_live = Vec::new();
     let mut old_segment = Vec::new();

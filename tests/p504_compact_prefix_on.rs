@@ -87,7 +87,8 @@ fn payload_start_is_the_compact_minimum() {
 
 #[test]
 fn issued_blocks_start_at_or_after_the_compact_payload() {
-    let mut ac = AllocCore::new().expect("primordial reservation");
+    let mut ac =
+        AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial reservation");
     let layout = Layout::from_size_align(64, 16).unwrap();
     let mut ps = Vec::new();
     for _ in 0..4096 {
@@ -109,7 +110,8 @@ fn issued_blocks_start_at_or_after_the_compact_payload() {
 
 #[test]
 fn state_byte_diagnostics_report_no_record() {
-    let mut ac = AllocCore::new().expect("primordial reservation");
+    let mut ac =
+        AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial reservation");
     let layout = Layout::from_size_align(64, 16).unwrap();
     let p = ac.alloc(layout);
     assert!(!p.is_null());
@@ -128,7 +130,8 @@ fn state_byte_diagnostics_report_no_record() {
 
 #[test]
 fn mixed_classes_round_trip_and_reuse() {
-    let mut ac = AllocCore::new().expect("primordial reservation");
+    let mut ac =
+        AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial reservation");
     let sizes = [16usize, 64, 256, 1024, 4096];
     for &size in &sizes {
         let layout = Layout::from_size_align(size, 8).unwrap();
@@ -177,7 +180,8 @@ fn compact_reset_clear_range_does_not_target_payload() {
     // Allocate and mark a real payload sentinel, but do not decommit the
     // segment in this structural test. The legacy interval overlaps its
     // segment-relative address; the production range helper must return None.
-    let mut allocator = AllocCore::new().expect("primordial reservation");
+    let mut allocator =
+        AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial reservation");
     let layout = Layout::from_size_align(64, 16).expect("sentinel layout");
     let sentinel = allocator.alloc(layout);
     assert!(!sentinel.is_null(), "payload sentinel allocation failed");
@@ -216,7 +220,8 @@ fn compact_reset_clear_range_does_not_target_payload() {
 /// survive across the OS decommit.
 #[test]
 fn retain_decommit_reset_keeps_the_layout_usable() {
-    let mut ac = AllocCore::new().expect("primordial reservation");
+    let mut ac =
+        AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial reservation");
     let layout = Layout::from_size_align(64, 16).unwrap();
     // Enough blocks to materialise several ordinary Small segments (each holds
     // roughly 64 K 64 B blocks once the 8 KiB prefix is excluded).
@@ -391,7 +396,8 @@ fn ordinary_segments_fill_to_the_exact_compact_capacity() {
     // bump starts exactly at `payload_start` and the formula has no rounding
     // term that could mask a capacity regression.
     for &size in &[64usize, 1024, 2048] {
-        let mut ac = AllocCore::new().expect("primordial reservation");
+        let mut ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep)
+            .expect("primordial reservation");
         let fill = compact_capacity::fill_two_ordinary(&mut ac, size, COMPACT_PAYLOAD_START);
         assert_eq!(
             fill.payload_start, COMPACT_PAYLOAD_START,

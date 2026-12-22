@@ -9,7 +9,7 @@ use std::sync::{Arc, Barrier};
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 #[global_allocator]
-static GLOBAL: SeferAlloc = SeferAlloc::new();
+static GLOBAL: SeferAlloc = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
 const BYTES: usize = 4 * 1024 * 1024;
 
 fn cycle(layout: Layout) {
@@ -64,7 +64,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     {
         return Err("unsupported feature set".into());
     }
-    let requested_debug = format!("{:?}", LargeCacheConfig::DEFAULT);
+    let requested_debug = format!(
+        "{:?}",
+        LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep)
+    );
     let layout = Layout::from_size_align(BYTES, 8)?;
     let ready = Arc::new(Barrier::new(n + 1));
     let start = Arc::new(Barrier::new(n + 1));

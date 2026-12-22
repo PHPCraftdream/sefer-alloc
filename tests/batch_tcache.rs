@@ -30,7 +30,7 @@ use sefer_alloc::SeferAlloc;
 // Each file in `tests/` is its own binary, so installing the global allocator
 // here is isolated from the rest of the suite.
 #[global_allocator]
-static GLOBAL: SeferAlloc = SeferAlloc::new();
+static GLOBAL: SeferAlloc = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
 
 /// Sizes spanning several small size classes (16 B, 64 B, 256 B) plus a
 /// larger one (1024 B). All align 8.

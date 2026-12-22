@@ -215,7 +215,8 @@ fn large_layout() -> Layout {
 /// whenever a heap had ever recycled a slot.
 #[test]
 fn recycled_hole_leaves_high_water_and_a_counted_null_slot() {
-    let mut ac = AllocCore::new().expect("AllocCore::new must survive bootstrap");
+    let mut ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep)
+        .expect("AllocCore::new must survive bootstrap");
     // J14: these tests pin the fixed 40-slot extension.
     #[cfg(feature = "large-cache-adaptive")]
     ac.dbg_set_large_cache_adaptive(false);
@@ -352,7 +353,8 @@ fn recycled_hole_leaves_high_water_and_a_counted_null_slot() {
 /// VA target.
 #[test]
 fn cached_large_is_enumerated_with_usable_and_reservation_bytes() {
-    let mut ac = AllocCore::new().expect("AllocCore::new must survive bootstrap");
+    let mut ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep)
+        .expect("AllocCore::new must survive bootstrap");
     // J14: these tests pin the fixed 40-slot extension.
     #[cfg(feature = "large-cache-adaptive")]
     ac.dbg_set_large_cache_adaptive(false);
@@ -461,7 +463,8 @@ fn large_test_sizes() -> Vec<usize> {
 #[cfg(feature = "large-cache-extended")]
 #[test]
 fn extension_slots_are_enumerated_into_large_cached() {
-    let mut ac = AllocCore::new().expect("AllocCore::new must survive bootstrap");
+    let mut ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep)
+        .expect("AllocCore::new must survive bootstrap");
     // J14: these tests pin the fixed 40-slot extension.
     #[cfg(feature = "large-cache-adaptive")]
     ac.dbg_set_large_cache_adaptive(false);
@@ -583,7 +586,8 @@ fn extension_slots_are_enumerated_into_large_cached() {
 ))]
 #[test]
 fn primordial_committed_bytes_are_the_lazy_frontier() {
-    let mut ac = AllocCore::new().expect("AllocCore::new must survive bootstrap");
+    let mut ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep)
+        .expect("AllocCore::new must survive bootstrap");
     // J14: these tests pin the fixed 40-slot extension.
     #[cfg(feature = "large-cache-adaptive")]
     ac.dbg_set_large_cache_adaptive(false);
@@ -654,7 +658,8 @@ fn primordial_committed_bytes_are_the_lazy_frontier() {
 ))]
 #[test]
 fn primordial_committed_bytes_are_segment_when_lazy_policy_is_forced_eager() {
-    let mut ac = AllocCore::new().expect("AllocCore::new must survive bootstrap");
+    let mut ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep)
+        .expect("AllocCore::new must survive bootstrap");
     // J14: these tests pin the fixed 40-slot extension.
     #[cfg(feature = "large-cache-adaptive")]
     ac.dbg_set_large_cache_adaptive(false);
@@ -697,7 +702,8 @@ fn primordial_committed_bytes_are_segment_when_lazy_policy_is_forced_eager() {
 #[cfg(not(feature = "primordial-lazy-commit"))]
 #[test]
 fn primordial_committed_bytes_are_the_whole_segment_when_eager() {
-    let mut ac = AllocCore::new().expect("AllocCore::new must survive bootstrap");
+    let mut ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep)
+        .expect("AllocCore::new must survive bootstrap");
     // J14: these tests pin the fixed 40-slot extension.
     #[cfg(feature = "large-cache-adaptive")]
     ac.dbg_set_large_cache_adaptive(false);
@@ -799,7 +805,8 @@ fn carve_into_second_small_segment(ac: &mut AllocCore) -> *mut u8 {
 ))]
 #[test]
 fn small_active_committed_bytes_are_the_advanced_frontier() {
-    let mut ac = AllocCore::new().expect("AllocCore::new must survive bootstrap");
+    let mut ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep)
+        .expect("AllocCore::new must survive bootstrap");
     // J14: these tests pin the fixed 40-slot extension.
     #[cfg(feature = "large-cache-adaptive")]
     ac.dbg_set_large_cache_adaptive(false);
@@ -865,7 +872,8 @@ fn small_active_committed_bytes_are_the_advanced_frontier() {
 ))]
 #[test]
 fn small_active_committed_bytes_are_segment_when_lazy_policy_is_forced_eager() {
-    let mut ac = AllocCore::new().expect("AllocCore::new must survive bootstrap");
+    let mut ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep)
+        .expect("AllocCore::new must survive bootstrap");
     // J14: these tests pin the fixed 40-slot extension.
     #[cfg(feature = "large-cache-adaptive")]
     ac.dbg_set_large_cache_adaptive(false);

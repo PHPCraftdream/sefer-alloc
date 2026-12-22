@@ -11,7 +11,8 @@ use sefer_alloc::{LargeCacheConfig, SegmentLayout, SmallSegmentPoolConfig};
 
 #[test]
 fn pool_release_and_large_cache_reissue_balance_routes() {
-    let config = LargeCacheConfig::new().pool(SmallSegmentPoolConfig::new().pool_segments(0));
+    let config = LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep)
+        .pool(SmallSegmentPoolConfig::new().pool_segments(0));
     let mut lease = HeapRegistry::dbg_claim_lease_with_config(config).expect("claim_with_config");
     let heap = lease.core();
     let primordial = heap.segment_bases().next().expect("primordial");

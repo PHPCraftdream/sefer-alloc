@@ -13,7 +13,7 @@ use sefer_alloc::{AllocCore, LargeCacheConfig, LargeThpMode, LargeThpShare, Sefe
 use std::alloc::{GlobalAlloc, Layout};
 
 #[global_allocator]
-static GLOBAL: SeferAlloc = SeferAlloc::new();
+static GLOBAL: SeferAlloc = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
 
 struct OwnedCohorts {
     blocks: [*mut u8; 16],
@@ -42,7 +42,7 @@ fn static_reference_samples_real_controls_without_learning() {
     const GROUP: usize = 1;
     drop(
         AllocCore::new_with_config(
-            LargeCacheConfig::new()
+            LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep)
                 .huge_page_mode(LargeThpMode::Always)
                 .huge_page_block_min_bytes(bytes)
                 .huge_page_budget_bytes(0),

@@ -41,7 +41,7 @@
 
 #[cfg(feature = "alloc-core")]
 fn main() {
-    let mut core = sefer_alloc::AllocCore::new().unwrap();
+    let mut core = sefer_alloc::AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).unwrap();
     let mut buf = [core::ptr::null_mut::<u8>(); 4];
     // This call is the actual probe: it resolves iff `internals` is on (see
     // this file's module doc). Deliberately not asserting on the result —

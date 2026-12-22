@@ -37,7 +37,7 @@ use sefer_alloc::registry::HeapCore;
 use sefer_alloc::{AllocCore, SeferAlloc};
 
 #[global_allocator]
-static GLOBAL: SeferAlloc = SeferAlloc::new();
+static GLOBAL: SeferAlloc = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
 
 /// Small block classes: unused by the rest of this test binary, at least
 /// 16 bytes so a usable `Layout` exists for each.

@@ -383,7 +383,7 @@ fn discover_fresh_segment_capacity(a: &mut AllocCore, size: usize, upper_bound: 
 fn opt_h_hits_increments_for_a_genuinely_tail_adjacent_aligned_grow() {
     let _guard = serial();
 
-    let mut a = AllocCore::new().expect("AllocCore::new");
+    let mut a = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("AllocCore::new");
     // Carve exactly 4 objects of 768 KiB into the first segment. The
     // refill batch's LIFO free-list means CALL #1 (not call #3) receives
     // the 4th/LAST-carved block — see `EXPECTED_TAIL_OFFSET`'s doc comment
@@ -472,7 +472,7 @@ fn opt_h_hits_increments_for_a_genuinely_tail_adjacent_aligned_grow() {
 fn opt_h_attempts_but_not_hits_for_a_non_tail_adjacent_grow() {
     let _guard = serial();
 
-    let mut a = AllocCore::new().expect("AllocCore::new");
+    let mut a = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("AllocCore::new");
     // Carve 4 objects of 768 KiB into the first segment; keep the FIRST one
     // (offset 0-relative-to-metadata, i.e. NOT the tail once the other 3
     // have been carved after it).
@@ -560,7 +560,8 @@ fn opt_h_attempts_but_not_hits_for_an_aligned_but_non_tail_grow() {
     // guaranteed to spill into a second segment well before the bound is
     // reached, under any plausible metadata footprint.
     let capacity = {
-        let mut probe = AllocCore::new().expect("AllocCore::new (capacity probe)");
+        let mut probe = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep)
+            .expect("AllocCore::new (capacity probe)");
         discover_fresh_segment_capacity(&mut probe, SCENARIO_3_OLD_SIZE, 64)
     };
     assert!(
@@ -575,7 +576,7 @@ fn opt_h_attempts_but_not_hits_for_an_aligned_but_non_tail_grow() {
     // already spilled its own segment, so it can't be reused) — this is the
     // exact number that fits, verified moments ago against this build's own
     // real behavior, not assumed.
-    let mut a = AllocCore::new().expect("AllocCore::new");
+    let mut a = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("AllocCore::new");
     let (objs, spilled) = alloc_sized_into_first_segment(&mut a, SCENARIO_3_OLD_SIZE, capacity);
     assert!(
         !spilled && objs.len() == capacity,

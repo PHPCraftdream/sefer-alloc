@@ -37,7 +37,7 @@ pub const PRF01_4N: usize = 256;
 
 /// `small_churn_16b` family: 16 B @ align 8 alloc+dealloc churn.
 pub fn small_churn_16b(ops: usize) {
-    let sefer = SeferAlloc::new();
+    let sefer = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
     let layout = Layout::from_size_align(16, 8).unwrap();
     for _ in 0..ops {
         // SAFETY: layout has non-zero size and valid (power-of-two) alignment.
@@ -53,7 +53,7 @@ pub fn small_churn_16b(ops: usize) {
 
 /// `churn_256b` family: 256 B @ align 8 alloc+dealloc churn.
 pub fn churn_256b(ops: usize) {
-    let sefer = SeferAlloc::new();
+    let sefer = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
     let layout = Layout::from_size_align(256, 8).unwrap();
     for _ in 0..ops {
         // SAFETY: layout has non-zero size and valid (power-of-two) alignment.
@@ -69,7 +69,7 @@ pub fn churn_256b(ops: usize) {
 
 /// `churn_write_256b` family: 256 B churn with the two volatile stores.
 pub fn churn_write_256b(ops: usize) {
-    let sefer = SeferAlloc::new();
+    let sefer = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
     let layout = Layout::from_size_align(256, 8).unwrap();
     for _ in 0..ops {
         // SAFETY: layout has non-zero size and valid (power-of-two) alignment.
@@ -90,7 +90,7 @@ pub fn churn_write_256b(ops: usize) {
 
 /// `aligned_churn_640b_a128` family: 640 B @ align 128 churn.
 pub fn aligned_churn_640b_a128(ops: usize) {
-    let sefer = SeferAlloc::new();
+    let sefer = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
     let layout = Layout::from_size_align(640, 128).unwrap();
     for _ in 0..ops {
         // SAFETY: layout has non-zero size and valid (power-of-two) alignment.
@@ -109,7 +109,7 @@ pub fn aligned_churn_640b_a128(ops: usize) {
 /// the construction measurement; no intercept is ever derived from the
 /// churn families.
 pub fn start_one_alloc_free_16b() {
-    let sefer = SeferAlloc::new();
+    let sefer = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
     let layout = Layout::from_size_align(16, 8).unwrap();
     // SAFETY: layout has non-zero size and valid (power-of-two) alignment.
     let ptr = unsafe { sefer.alloc(layout) };

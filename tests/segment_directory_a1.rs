@@ -52,7 +52,7 @@ fn push_past_threshold(core: &mut AllocCore) -> (Vec<*mut u8>, usize) {
 /// And slots beyond `count` must be 0.
 #[test]
 fn directory_rebuild_matches_bintable_after_frees() {
-    let mut core = AllocCore::new().unwrap();
+    let mut core = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).unwrap();
 
     let (mut ptrs, class_idx) = push_past_threshold(&mut core);
 
@@ -170,7 +170,7 @@ fn directory_rebuild_matches_bintable_after_frees() {
 /// below the threshold.
 #[test]
 fn directory_does_not_materialise_below_threshold() {
-    let mut core = AllocCore::new().unwrap();
+    let mut core = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).unwrap();
 
     let threshold = AllocCore::dbg_directory_materialize_threshold();
     assert!(
@@ -203,7 +203,7 @@ fn directory_does_not_materialise_below_threshold() {
 /// accessor returns `Some(_)` for valid indices (no panic).
 #[test]
 fn directory_bit_accessor_returns_some_when_materialised() {
-    let mut core = AllocCore::new().unwrap();
+    let mut core = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).unwrap();
 
     let (_ptrs, _class) = push_past_threshold(&mut core);
     assert!(core.dbg_directory_is_materialised());
@@ -235,7 +235,7 @@ fn threshold_is_4() {
 /// `dbg_directory_get_bit` returns `None`.
 #[test]
 fn directory_get_bit_returns_none_when_not_materialised() {
-    let core = AllocCore::new().unwrap();
+    let core = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).unwrap();
     assert!(!core.dbg_directory_is_materialised());
     assert_eq!(core.dbg_directory_get_bit(0, 0), None);
 }

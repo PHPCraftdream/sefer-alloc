@@ -40,8 +40,10 @@ use std::process::Command;
 use sefer_alloc::registry::{config_conflicts_total, HeapRegistry};
 use sefer_alloc::{LargeCacheConfig, SeferAlloc};
 
-const CONFIG_G: LargeCacheConfig = LargeCacheConfig::new().budget_bytes(64 * 1024 * 1024);
-const CONFIG_B: LargeCacheConfig = LargeCacheConfig::new().budget_bytes(128 * 1024 * 1024);
+const CONFIG_G: LargeCacheConfig =
+    LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep).budget_bytes(64 * 1024 * 1024);
+const CONFIG_B: LargeCacheConfig =
+    LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep).budget_bytes(128 * 1024 * 1024);
 
 #[global_allocator]
 static GLOBAL: SeferAlloc = SeferAlloc::with_config(CONFIG_G);

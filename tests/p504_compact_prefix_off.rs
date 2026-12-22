@@ -70,7 +70,8 @@ fn payload_start_matches_the_public_geometry() {
 #[test]
 fn issued_blocks_start_at_or_after_the_selected_payload() {
     let expected_start = SegmentLayout::SMALL_META_END;
-    let mut ac = AllocCore::new().expect("primordial reservation");
+    let mut ac =
+        AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial reservation");
     let layout = Layout::from_size_align(64, 16).unwrap();
     let mut ps = Vec::new();
     for _ in 0..4096 {
@@ -91,7 +92,8 @@ fn issued_blocks_start_at_or_after_the_selected_payload() {
 
 #[test]
 fn state_byte_diagnostics_still_see_a_record() {
-    let mut ac = AllocCore::new().expect("primordial reservation");
+    let mut ac =
+        AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial reservation");
     let layout = Layout::from_size_align(64, 16).unwrap();
     let p = ac.alloc(layout);
     assert!(!p.is_null());
@@ -124,7 +126,8 @@ fn state_byte_diagnostics_still_see_a_record() {
 fn ordinary_segments_fill_to_the_exact_selected_capacity() {
     let expected_start = SegmentLayout::SMALL_META_END;
     for &size in &[64usize, 1024, 2048] {
-        let mut ac = AllocCore::new().expect("primordial reservation");
+        let mut ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep)
+            .expect("primordial reservation");
         let fill = compact_capacity::fill_two_ordinary(&mut ac, size, expected_start);
         assert_eq!(
             fill.payload_start, expected_start,

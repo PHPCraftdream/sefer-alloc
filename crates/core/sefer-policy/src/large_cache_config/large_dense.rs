@@ -6,6 +6,7 @@
 //! guard without moving existing items.
 
 use super::LargeCacheConfig;
+use crate::cached_payload_decommit::CachedPayloadDecommit;
 use crate::policy::large_thp::LargeThpMode;
 use crate::policy::large_thp_runtime::ThpExtent;
 use crate::small_segment_pool_config::SmallSegmentPoolConfig;
@@ -17,7 +18,9 @@ impl LargeCacheConfig {
     ///
     /// # What it sets
     ///
-    /// The returned value is fixed (no parameters; units are the same
+    /// The returned value is fixed apart from the mandatory explicit
+    /// [`CachedPayloadDecommit`] `choice` passed through to
+    /// `decommit_cached_payload` (units are the same
     /// bytes/milliseconds/percent units as the corresponding setters):
     ///
     /// - `budget_bytes(2 GiB)` and `headroom_bytes(2 GiB)` (`2 << 30` each);
@@ -45,12 +48,13 @@ impl LargeCacheConfig {
     ///
     /// # Default behavior is unchanged
     ///
-    /// **Opt-in constructor only: `LargeCacheConfig::DEFAULT`,
-    /// `LargeCacheConfig::new()`, `Default::default()`, `SeferAlloc::new()`
-    /// and the `production` feature bundle are unchanged; a caller who never
-    /// names `large_dense()` gets the behavior today byte-for-byte.** This
-    /// preset adds no runtime code path and no Cargo feature; it is
-    /// compile-time sugar over existing public setters. `Profile` is
+    /// **This preset adds no runtime code path and no Cargo feature; it is
+    /// compile-time sugar over existing public setters.** `large_dense(choice)`
+    /// takes the mandatory [`CachedPayloadDecommit`] `choice` and applies it
+    /// to `decommit_cached_payload`; explicit setters chained after it still
+    /// win, including `.decommit_cached_payload(bool)`. The unchanged baseline
+    /// behavior is obtained by passing `CachedPayloadDecommit::Keep` (which is
+    /// what all existing callers now pass explicitly). `Profile` is
     /// orthogonal: it sets only headroom and the small-pool axes and never
     /// yields this preset.
     ///
@@ -150,7 +154,8 @@ impl LargeCacheConfig {
     /// # Interactions, first-config-wins and conflict counters
     ///
     /// The constructor returns `Self`, so explicit setters chained after it
-    /// win (each setter overwrites its field): `large_dense().budget_bytes(x)`
+    /// win (each setter overwrites its field):
+    /// `large_dense(CachedPayloadDecommit::Keep).budget_bytes(x)`
     /// resolves `x`, and a later `.pool(...)` replaces the pool pin.
     /// Publication semantics are the existing ones: the first materialised
     /// config with an explicit large-THP knob publishes the whole tuple
@@ -172,7 +177,7 @@ impl LargeCacheConfig {
     /// Design and evidence: `docs/perf/P620_LARGE_DENSE_PUBLIC_PARAMETER_DESIGN.md`.
     #[must_use]
     #[inline]
-    pub const fn large_dense() -> Self {
+    pub const fn large_dense(choice: CachedPayloadDecommit) -> Self {
         let pool = SmallSegmentPoolConfig::new()
             .pool_segments(4)
             .pool_byte_cap(4 << 22);
@@ -180,7 +185,7 @@ impl LargeCacheConfig {
         let pool = pool
             .adaptive_pool_segments(32)
             .adaptive_pool_byte_cap(32 << 22);
-        Self::new()
+        Self::new(choice)
             .budget_bytes(2 << 30)
             .headroom_bytes(2 << 30)
             .huge_page_mode(LargeThpMode::Always)

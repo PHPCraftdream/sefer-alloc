@@ -15,7 +15,7 @@
 use sefer_alloc::SeferAlloc;
 
 #[global_allocator]
-static GLOBAL: SeferAlloc = SeferAlloc::new();
+static GLOBAL: SeferAlloc = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
 
 // Shared Vec workload body — see `examples/_shared/r34_23_vec_workload.rs`'s
 // module doc for why `include!` (not a shared crate module) is used. Provides

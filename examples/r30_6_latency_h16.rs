@@ -43,8 +43,9 @@ use sefer_alloc::{LargeCacheConfig, SeferAlloc};
 const HEADROOM_BYTES: usize = 16 * 1024 * 1024;
 
 #[global_allocator]
-static GLOBAL: SeferAlloc =
-    SeferAlloc::with_config(LargeCacheConfig::new().headroom_bytes(HEADROOM_BYTES));
+static GLOBAL: SeferAlloc = SeferAlloc::with_config(
+    LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep).headroom_bytes(HEADROOM_BYTES),
+);
 
 const SMALL_SIZE: usize = 1024;
 const SMALL_WORKING_SET: usize = 64;

@@ -112,7 +112,8 @@ fn m5_alloc_path_does_not_touch_global_allocator() {
         Layout::from_size_align(1024 * 1024, 4096).unwrap(), // large path
     ];
 
-    let mut a = AllocCore::new().expect("primordial bootstrap");
+    let mut a =
+        AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial bootstrap");
 
     // Fixed-size stack arrays for bookkeeping — NO Vec, NO global allocation
     // during the measured window.

@@ -59,10 +59,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mode = args[0].clone();
     let output = std::thread::spawn(move || {
         let conflicts_before = config_conflicts_total();
-        let allocator = SeferAlloc::new();
+        let allocator = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
         let mut lease = if mode == "probe-lease" {
             let _ = bootstrap::ensure();
-            Some(HeapRegistry::dbg_claim_lease().expect("lease claim failed"))
+            Some(HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep).expect("lease claim failed"))
         } else {
             None
         };

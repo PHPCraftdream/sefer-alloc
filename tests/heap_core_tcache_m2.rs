@@ -70,7 +70,8 @@ impl Drop for SerialGuard {
 fn t2_double_free_magazine_block_is_noop() {
     let _g = SerialGuard::acquire();
     let _ = bootstrap::ensure();
-    let mut lease = HeapRegistry::dbg_claim_lease().expect("claim");
+    let mut lease =
+        HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep).expect("claim");
     let heap = lease.core();
     let layout = Layout::from_size_align(16, 8).unwrap();
 
@@ -112,7 +113,8 @@ fn t2_double_free_magazine_block_is_noop() {
 fn t2_triple_free_still_noop() {
     let _g = SerialGuard::acquire();
     let _ = bootstrap::ensure();
-    let mut lease = HeapRegistry::dbg_claim_lease().expect("claim");
+    let mut lease =
+        HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep).expect("claim");
     let heap = lease.core();
     let layout = Layout::from_size_align(16, 8).unwrap();
 
@@ -153,7 +155,8 @@ fn t2_triple_free_still_noop() {
 fn t3_double_free_flushed_block_still_caught_by_bitmap() {
     let _g = SerialGuard::acquire();
     let _ = bootstrap::ensure();
-    let mut lease = HeapRegistry::dbg_claim_lease().expect("claim");
+    let mut lease =
+        HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep).expect("claim");
     let heap = lease.core();
     let layout = Layout::from_size_align(16, 8).unwrap();
 
@@ -232,7 +235,8 @@ fn t3_double_free_flushed_block_still_caught_by_bitmap() {
 fn t3_flushed_double_free_does_not_double_issue() {
     let _g = SerialGuard::acquire();
     let _ = bootstrap::ensure();
-    let mut lease = HeapRegistry::dbg_claim_lease().expect("claim");
+    let mut lease =
+        HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep).expect("claim");
     let heap = lease.core();
     let layout = Layout::from_size_align(16, 8).unwrap();
 
@@ -291,7 +295,8 @@ fn t3_flushed_double_free_does_not_double_issue() {
 fn t_false_positive_handled() {
     let _g = SerialGuard::acquire();
     let _ = bootstrap::ensure();
-    let mut lease = HeapRegistry::dbg_claim_lease().expect("claim");
+    let mut lease =
+        HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep).expect("claim");
     let heap = lease.core();
     let layout = Layout::from_size_align(16, 8).unwrap();
 
@@ -337,7 +342,8 @@ fn t_false_positive_handled() {
 fn t_key_does_not_break_round_trip() {
     let _g = SerialGuard::acquire();
     let _ = bootstrap::ensure();
-    let mut lease = HeapRegistry::dbg_claim_lease().expect("claim");
+    let mut lease =
+        HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep).expect("claim");
     let heap = lease.core();
     let layout = Layout::from_size_align(16, 8).unwrap();
 
@@ -375,7 +381,8 @@ fn t_key_does_not_break_round_trip() {
 fn t2_double_free_64b_class() {
     let _g = SerialGuard::acquire();
     let _ = bootstrap::ensure();
-    let mut lease = HeapRegistry::dbg_claim_lease().expect("claim");
+    let mut lease =
+        HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep).expect("claim");
     let heap = lease.core();
     let layout = Layout::from_size_align(64, 8).unwrap();
 

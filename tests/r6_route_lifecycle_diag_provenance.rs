@@ -5,7 +5,8 @@ use sefer_alloc::AllocCore;
 
 #[test]
 fn safe_live_count_diagnostic_uses_stored_root_for_address_only_key() {
-    let mut core = AllocCore::new().expect("primordial reservation");
+    let mut core =
+        AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial reservation");
     let layout = Layout::from_size_align(64, 16).unwrap();
     let block = core.alloc(layout);
     assert!(!block.is_null());

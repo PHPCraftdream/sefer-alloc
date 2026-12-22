@@ -6,7 +6,7 @@ use sefer_alloc::SeferAlloc;
 use std::sync::{mpsc, Arc, Barrier};
 
 #[global_allocator]
-static GLOBAL: SeferAlloc = SeferAlloc::new();
+static GLOBAL: SeferAlloc = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
 
 const K: usize = 4;
 const WAVES: usize = 6;

@@ -33,7 +33,7 @@ const MIB: usize = 1024 * 1024;
 
 #[test]
 fn fresh_large_origins_are_attributed_per_path() {
-    let config = LargeCacheConfig::new()
+    let config = LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep)
         .huge_page_mode(LargeThpMode::Always)
         .huge_page_block_min_bytes(MIB);
     let mut core = AllocCore::new_with_config(config).expect("primordial bootstrap");
@@ -197,7 +197,7 @@ fn fresh_large_origins_are_attributed_per_path() {
     {
         use core::alloc::GlobalAlloc;
         use sefer_alloc::SeferAlloc;
-        static A: SeferAlloc = SeferAlloc::new();
+        static A: SeferAlloc = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
         let l8 = Layout::from_size_align(8 * MIB, 8).expect("8 MiB layout");
         // Heap A: allocate an 8 MiB block on this thread; the raw pointer is
         // then MOVED to the worker (realloc consumes it, so the worker owns

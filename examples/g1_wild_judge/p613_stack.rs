@@ -105,20 +105,22 @@ impl P613 {
     ))]
     const BASE_CONFIG: sefer_alloc::LargeCacheConfig =
         match option_env!("WJ_SMALL_POOL_ADAPTIVE_OFF") {
-            Some(_) => sefer_alloc::LargeCacheConfig::DEFAULT.pool(
-                sefer_alloc::SmallSegmentPoolConfig::new()
-                    .pool_segments(4)
-                    .pool_byte_cap(4 << 22)
-                    .adaptive_pool_segments(4)
-                    .adaptive_pool_byte_cap(4 << 22),
-            ),
-            None => sefer_alloc::LargeCacheConfig::DEFAULT.pool(
-                sefer_alloc::SmallSegmentPoolConfig::new()
-                    .pool_segments(4)
-                    .pool_byte_cap(4 << 22)
-                    .adaptive_pool_segments(32)
-                    .adaptive_pool_byte_cap(32 << 22),
-            ),
+            Some(_) => sefer_alloc::LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep)
+                .pool(
+                    sefer_alloc::SmallSegmentPoolConfig::new()
+                        .pool_segments(4)
+                        .pool_byte_cap(4 << 22)
+                        .adaptive_pool_segments(4)
+                        .adaptive_pool_byte_cap(4 << 22),
+                ),
+            None => sefer_alloc::LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep)
+                .pool(
+                    sefer_alloc::SmallSegmentPoolConfig::new()
+                        .pool_segments(4)
+                        .pool_byte_cap(4 << 22)
+                        .adaptive_pool_segments(32)
+                        .adaptive_pool_byte_cap(32 << 22),
+                ),
         };
     #[cfg(all(
         feature = "internals",
@@ -127,7 +129,8 @@ impl P613 {
         not(feature = "numa-aware"),
         not(feature = "small-pool-adaptive")
     ))]
-    const BASE_CONFIG: sefer_alloc::LargeCacheConfig = sefer_alloc::LargeCacheConfig::new();
+    const BASE_CONFIG: sefer_alloc::LargeCacheConfig =
+        sefer_alloc::LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep);
 
     /// `sefer_cache_off` (design SS2.1): the baseline chain plus ONLY
     /// `.budget_bytes(0)` — the stored `Some(0)` "cache nothing" ceiling.

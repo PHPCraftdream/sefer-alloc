@@ -40,7 +40,7 @@ fn expect_charge(core: &AllocCore, p: *mut u8, used: usize) -> usize {
 
 #[test]
 fn budget_is_conserved_across_deposit_hit_and_every_release() {
-    let cfg = LargeCacheConfig::new()
+    let cfg = LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep)
         .huge_page_block_min_bytes(0)
         .huge_page_budget_bytes(BUDGET);
     assert_eq!(

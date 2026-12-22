@@ -10,8 +10,10 @@
 //! pass the resolved values here.
 //!
 //! ## Default values
-//! `LargeCacheConfig::DEFAULT` (= `LargeCacheConfig::new()`) applies exactly
-//! the same defaults the old env-var parsers used when no variable was set:
+//! All knobs except `decommit_cached_payload` use the defaults the old
+//! env-var parsers used when no variable was set; `decommit_cached_payload`
+//! has NO default and `LargeCacheConfig::new(choice)` requires an explicit
+//! [`CachedPayloadDecommit`]:
 //!
 //! | Knob | Default | Corresponds to old env var |
 //! |---|---|---|
@@ -20,7 +22,7 @@
 //! | `decay_interval_ms` | `1000` ms | `SEFER_LARGE_CACHE_DECAY_INTERVAL_MS` unset |
 //! | `decay_rate_percent` | `10` % | `SEFER_LARGE_CACHE_DECAY_RATE` unset |
 //! | `mode` | `LargeCacheMode::Lazy` | `SEFER_LARGE_CACHE_MODE` unset |
-//! | `decommit_cached_payload` | `None` (resolves to `DEFAULT_DECOMMIT_CACHED_PAYLOAD = false`) | new knob (task #536) |
+//! | `decommit_cached_payload` | mandatory choice (no default) | new knob (task #536); mandatory since task #544 |
 //!
 //! ## Builder contract
 //!
@@ -80,6 +82,7 @@
 
 // `LargeCacheMode` lives in the sibling sub-module `alloc_core::large_cache_mode`
 // and is re-exported by `alloc_core::mod.rs`.
+pub use crate::cached_payload_decommit::CachedPayloadDecommit;
 use crate::large_cache_mode::LargeCacheMode;
 use crate::policy::large_thp::{LargeThpGradient, LargeThpMode};
 use crate::policy::large_thp_runtime::{ThpExtent, ThpOrigins};
@@ -114,13 +117,6 @@ pub const DEFAULT_DECAY_INTERVAL_MS: u64 = 1000;
 
 /// Default decay rate: 10 % per tick, expressed as a percentage.
 pub const DEFAULT_DECAY_RATE_PERCENT: u32 = 10;
-
-/// Default of [`LargeCacheConfig::decommit_cached_payload`]: `false` at
-/// implementation landing (today's committed-payload behaviour). The staged
-/// default flip is a separate future commit after the P619 measurement slot
-/// and owner sign-off (`docs/perf/P619_LARGE_CACHE_PAYLOAD_DECOMMIT_FLAG_DESIGN.md` §6).
-#[doc = include_str!("large_cache_config/p619_decommit_cached_payload.md")]
-pub const DEFAULT_DECOMMIT_CACHED_PAYLOAD: bool = false;
 
 /// R14-5 (task #290), revised R17-9 (task #326): default byte-budget ceiling
 /// applied ONLY when the `large-cache-extended` feature is compiled in AND
@@ -220,14 +216,14 @@ pub const DEFAULT_EXTENDED_BUDGET_BYTES: usize = DEFAULT_HEADROOM_BYTES;
 /// Compile-time-buildable configuration for the per-shard large-segment
 /// free-cache.
 ///
-/// Construct with the [`new`](Self::new) associated function (or the
-/// [`DEFAULT`](Self::DEFAULT) constant) and chain the setter methods
-/// (runnable end-to-end form in `tests/sefer_alloc_with_config.rs`):
+/// Construct with the [`new`](Self::new) associated function and chain the
+/// setter methods (runnable end-to-end form in
+/// `tests/sefer_alloc_with_config.rs`):
 ///
 /// ```text
-/// use sefer_alloc::{SeferAlloc, LargeCacheConfig, LargeCacheMode};
+/// use sefer_alloc::{SeferAlloc, CachedPayloadDecommit, LargeCacheConfig, LargeCacheMode};
 ///
-/// const CONFIG: LargeCacheConfig = LargeCacheConfig::new()
+/// const CONFIG: LargeCacheConfig = LargeCacheConfig::new(CachedPayloadDecommit::Keep)
 ///     .budget_bytes(512 * 1024 * 1024)
 ///     .headroom_bytes(64 * 1024 * 1024)
 ///     .decay_interval_ms(200)
@@ -238,24 +234,31 @@ pub const DEFAULT_EXTENDED_BUDGET_BYTES: usize = DEFAULT_HEADROOM_BYTES;
 /// static GLOBAL: SeferAlloc = SeferAlloc::with_config(CONFIG);
 /// ```
 ///
-/// Passing `LargeCacheConfig::DEFAULT` (= `LargeCacheConfig::new()`) to
-/// `SeferAlloc::with_config` produces
-/// byte-identical behaviour to `SeferAlloc::new` (same effective settings).
+/// [`LargeCacheConfig::new`] requires the explicit [`CachedPayloadDecommit`]
+/// choice: `Keep` is the former `false` value (cached payload stays
+/// committed — the measured baseline) and `Release` is the former `true`
+/// value (decommit the cached payload at deposit).
 ///
-/// # Source compatibility note (task #332 stage A; extended by task #410)
+/// # Source compatibility note (task #332 stage A; extended by task #410;
+/// task #544 / P623)
 ///
 /// The new fields `huge_page_extent`, `huge_page_origins` (task #332),
 /// `huge_page_realloc_min_bytes` (task #410, `Option<usize>`) and
-/// `decommit_cached_payload` (task #536, `Option<bool>`) are a
-/// **source-breaking change** for exhaustive struct literals (naming every
-/// field): adding fields to a struct with public fields necessarily breaks
-/// them, and the alternatives are worse — encoding the knobs into an
-/// existing `Copy`-enum option field is impossible (no spare payload), and
-/// private/`#[non_exhaustive]` fields block exhaustive literals from
-/// outside the crate entirely (a strictly larger break). Setter-based
-/// construction and `Self::new()`/`Self::DEFAULT` — the styles used
-/// everywhere in this repository — are unaffected; the change is recorded
-/// in the changelog of the release introducing it.
+/// `decommit_cached_payload` (task #536, now `CachedPayloadDecommit`, was
+/// `Option<bool>`) are a **source-breaking change** for exhaustive struct
+/// literals (naming every field): adding fields to a struct with public
+/// fields necessarily breaks them, and the alternatives are worse — encoding
+/// the knobs into an existing `Copy`-enum option field is impossible (no
+/// spare payload), and private/`#[non_exhaustive]` fields block exhaustive
+/// literals from outside the crate entirely (a strictly larger break).
+/// Task #544 / P623 additionally makes the cached-payload decommit choice
+/// mandatory: `decommit_cached_payload` is now `CachedPayloadDecommit` (was
+/// `Option<bool>`), every `LargeCacheConfig` constructor and
+/// `SeferAlloc::new` / `AllocCore::new` take the choice explicitly, and
+/// `impl Default for LargeCacheConfig`, `LargeCacheConfig::DEFAULT` and
+/// the former default-flag constant were removed. Setter-based construction
+/// is otherwise unaffected; the change is recorded in the changelog of the
+/// release introducing it.
 #[cfg(feature = "alloc-decommit")]
 #[derive(Copy, Clone, Debug)]
 pub struct LargeCacheConfig {
@@ -380,11 +383,11 @@ pub struct LargeCacheConfig {
     /// struct-level note above).
     pub huge_page_origins: Option<ThpOrigins>,
 
-    #[doc = include_str!("large_cache_config/p410_realloc_min_bytes_field.md")]
+    #[doc = include_str!("large_cache_config/docs/p410_realloc_min_bytes_field.md")]
     pub huge_page_realloc_min_bytes: Option<usize>,
 
-    #[doc = include_str!("large_cache_config/p619_decommit_cached_payload.md")]
-    pub decommit_cached_payload: Option<bool>,
+    #[doc = include_str!("large_cache_config/docs/p619_decommit_cached_payload.md")]
+    pub decommit_cached_payload: CachedPayloadDecommit,
 }
 
 /// Default of [`LargeCacheConfig::huge_page_after_segments`]: the very first
@@ -415,38 +418,22 @@ pub const DEPOT_BUDGET_GRAIN: usize = 256;
 pub const DEPOT_BUDGET_MAX: usize = (u16::MAX as usize - 8) * DEPOT_BUDGET_GRAIN;
 
 #[cfg(feature = "alloc-decommit")]
-impl Default for LargeCacheConfig {
-    /// Returns [`LargeCacheConfig::DEFAULT`] — all knobs at their documented
-    /// defaults.
-    #[inline]
-    fn default() -> Self {
-        Self::DEFAULT
-    }
-}
-
-#[cfg(feature = "alloc-decommit")]
 impl LargeCacheConfig {
-    /// The default configuration — all fields `None`, meaning "use the built-in
-    /// default for every knob". Equivalent to `LargeCacheConfig::new()`.
-    ///
-    /// Behaviour when passed to `AllocCore::new_with_config` resolves to the
-    /// same effective settings as the previous env-var path when no variables were set.
-    pub const DEFAULT: Self = Self::new();
-
-    /// Construct a config with all knobs at their defaults.
+    /// Construct a config with every optional knob unset and the mandatory
+    /// cached-payload decommit choice set to `choice`.
     ///
     /// Chain setter calls to override individual knobs (runnable form in
     /// `tests/large_cache_config_knobs.rs`):
     ///
     /// ```text
-    /// use sefer_alloc::{LargeCacheConfig, LargeCacheMode};
-    /// let cfg = LargeCacheConfig::new()
+    /// use sefer_alloc::{CachedPayloadDecommit, LargeCacheConfig, LargeCacheMode};
+    /// let cfg = LargeCacheConfig::new(CachedPayloadDecommit::Keep)
     ///     .budget_bytes(512 * 1024 * 1024)
     ///     .mode(LargeCacheMode::Lazy);
     /// ```
     #[must_use]
     #[inline]
-    pub const fn new() -> Self {
+    pub const fn new(choice: CachedPayloadDecommit) -> Self {
         Self {
             budget_bytes: None,
             headroom_bytes: None,
@@ -464,7 +451,7 @@ impl LargeCacheConfig {
             huge_page_extent: None,
             huge_page_origins: None,
             huge_page_realloc_min_bytes: None,
-            decommit_cached_payload: None,
+            decommit_cached_payload: choice,
         }
     }
 
@@ -548,7 +535,7 @@ impl LargeCacheConfig {
     /// interval is never zero under `IdleRelease`. Higher values mean fewer
     /// due intervals for the same elapsed time;
     /// they do not change the clock-read stride. Default: 1000 ms (1 second).
-    #[doc = include_str!("large_cache_config/p422_interval_zero_clamp.md")]
+    #[doc = include_str!("large_cache_config/docs/p422_interval_zero_clamp.md")]
     #[must_use]
     #[inline]
     pub const fn decay_interval_ms(mut self, ms: u32) -> Self {
@@ -612,7 +599,7 @@ impl LargeCacheConfig {
         self
     }
 
-    #[doc = include_str!("large_cache_config/p422_release_after_idle.md")]
+    #[doc = include_str!("large_cache_config/docs/p422_release_after_idle.md")]
     #[must_use]
     #[inline]
     #[cfg(all(
@@ -637,13 +624,13 @@ impl LargeCacheConfig {
     /// doctests" rule):
     ///
     /// ```text
-    /// use sefer_alloc::{LargeCacheConfig, Profile, SmallPoolPolicy, SmallSegmentPoolConfig};
+    /// use sefer_alloc::{CachedPayloadDecommit, LargeCacheConfig, Profile, SmallPoolPolicy, SmallSegmentPoolConfig};
     ///
-    /// let cfg = LargeCacheConfig::new()
+    /// let cfg = LargeCacheConfig::new(CachedPayloadDecommit::Keep)
     ///     .headroom_bytes(64 * 1024 * 1024)
     ///     .pool(SmallSegmentPoolConfig::new().pool_segments(8).pool_byte_cap(32 * 1024 * 1024));
     /// // is the same resolved config as:
-    /// let cfg2 = LargeCacheConfig::for_profile(Profile::new().small_pool(SmallPoolPolicy::Throughput));
+    /// let cfg2 = LargeCacheConfig::for_profile(Profile::new().small_pool(SmallPoolPolicy::Throughput), CachedPayloadDecommit::Keep);
     /// ```
     ///
     /// Every other knob (`budget_bytes`, `decay_interval_ms`,
@@ -651,8 +638,11 @@ impl LargeCacheConfig {
     /// chain further setter calls on the result to override them.
     #[must_use]
     #[inline]
-    pub const fn for_profile(profile: crate::policy::profile::Profile) -> Self {
-        profile.to_config()
+    pub const fn for_profile(
+        profile: crate::policy::profile::Profile,
+        choice: CachedPayloadDecommit,
+    ) -> Self {
+        profile.to_config(choice)
     }
 
     /// Set the empty-small-segment hysteresis pool config (Mechanism 2, task
@@ -844,7 +834,7 @@ impl LargeCacheConfig {
     }
 
     /// TEST-ONLY: the resolved `decommit_cached_payload` flag of this config.
-    #[doc = include_str!("large_cache_config/p619_decommit_cached_payload.md")]
+    #[doc = include_str!("large_cache_config/docs/p619_decommit_cached_payload.md")]
     #[doc(hidden)]
     #[cfg(feature = "internals")]
     #[must_use]
@@ -920,7 +910,7 @@ impl LargeCacheConfig {
 
     /// Resolve the decay interval as a `Duration` (default 1 000 ms when unset;
     /// `Duration::ZERO` keeps its Lazy per-event meaning unless the P422 clamp below applies).
-    #[doc = include_str!("large_cache_config/p422_interval_zero_clamp.md")]
+    #[doc = include_str!("large_cache_config/docs/p422_interval_zero_clamp.md")]
     #[must_use]
     #[inline]
     pub fn resolved_decay_interval(&self) -> core::time::Duration {

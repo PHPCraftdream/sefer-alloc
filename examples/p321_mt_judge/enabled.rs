@@ -70,7 +70,7 @@ const MIXED_SIZES: [usize; 17] = [
 ];
 /// Plain production static (`SeferAlloc::new()`), per the #321 ordinary-recipe
 /// contract (the special G1 pool config is NOT used here).
-static SEFER: SeferAlloc = SeferAlloc::new();
+static SEFER: SeferAlloc = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
 static MI: mimalloc::MiMalloc = mimalloc::MiMalloc;
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Arm {

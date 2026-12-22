@@ -63,7 +63,8 @@ struct ForeignLease(Option<HeapLease>);
 impl ForeignLease {
     fn claim() -> Self {
         Self(Some(
-            HeapRegistry::dbg_claim_lease().expect("HeapRegistry::claim returned None"),
+            HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep)
+                .expect("HeapRegistry::claim returned None"),
         ))
     }
     fn core(&mut self) -> &mut sefer_alloc::registry::HeapCore {

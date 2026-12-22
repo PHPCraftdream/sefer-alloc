@@ -236,7 +236,7 @@ fn run_child() {
     let conflicts_before = config_conflicts_total();
 
     let mut lease = HeapRegistry::dbg_claim_lease_with_config(
-        LargeCacheConfig::new()
+        LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep)
             .headroom_bytes(HEADROOM_BYTES)
             .decay_interval_ms(DECAY_INTERVAL_MS as u32),
     )

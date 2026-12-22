@@ -60,7 +60,7 @@ use sefer_alloc::SeferAlloc;
 // ── global allocator ────────────────────────────────────────────────────────
 
 #[global_allocator]
-static GLOBAL: SeferAlloc = SeferAlloc::new();
+static GLOBAL: SeferAlloc = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
 
 // ── constants ────────────────────────────────────────────────────────────────
 
@@ -420,7 +420,7 @@ fn main() {
         let handle = thread::spawn(move || {
             // Grab a ZST handle to our global allocator (matching malloc_macro
             // pattern: SeferAlloc is a ZST, so this is a no-op at runtime).
-            let alloc = SeferAlloc::new();
+            let alloc = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
 
             // Wait for all workers to be ready before starting.
             barrier_t.wait();

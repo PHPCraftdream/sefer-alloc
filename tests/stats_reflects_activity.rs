@@ -87,7 +87,7 @@ fn generate_activity(a: &SeferAlloc) {
 
 #[test]
 fn stats_reflects_activity() {
-    let a = SeferAlloc::new();
+    let a = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
 
     // Warm up once so the very first segment reservation (which every test
     // in this binary racing on the shared process-wide counters would also
@@ -178,7 +178,7 @@ fn stats_reflects_activity() {
 #[cfg(all(feature = "fastbin", feature = "alloc-stats"))]
 #[test]
 fn tcache_hits_counter_does_not_drop_counts_under_load_store() {
-    let a = SeferAlloc::new();
+    let a = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
     // One fixed small class. First alloc a batch and free it so the magazine
     // is primed; then every subsequent alloc of the same class that finds the
     // magazine non-empty is a counted hit.
@@ -227,7 +227,7 @@ fn tcache_hits_counter_does_not_drop_counts_under_load_store() {
 /// `heaps_claimed_high_water`) are still populated.
 #[test]
 fn stats_is_cheap_and_never_panics() {
-    let a = SeferAlloc::new();
+    let a = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
     // Calling stats() with zero allocator activity on this instance must not
     // panic and must return a well-formed (if mostly-zero-delta) snapshot.
     let s = a.stats();

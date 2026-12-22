@@ -66,7 +66,7 @@ fn large_size() -> usize {
 
 #[test]
 fn foreign_window_key_rejects_without_pointer_arithmetic_ub() {
-    let mut ac = AllocCore::new().expect("AllocCore::new");
+    let mut ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("AllocCore::new");
 
     // `large_size()`, align 8: a genuine Large request under
     // `exact-span-large` for ANY feature set (far below a 4 MiB SEGMENT).

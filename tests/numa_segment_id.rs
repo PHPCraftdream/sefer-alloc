@@ -36,7 +36,8 @@ use sefer_alloc::alloc_core::{numa, AllocCore};
 /// accepts `NO_NODE_RAW` from the segment.
 #[test]
 fn small_segment_carries_node_id() {
-    let mut core = AllocCore::new().expect("AllocCore::new failed");
+    let mut core =
+        AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("AllocCore::new failed");
 
     // Snapshot the NUMA node of the calling thread BEFORE the allocation
     // so we can compare it with what the allocator stamped.
@@ -69,7 +70,8 @@ fn small_segment_carries_node_id() {
 /// segment must also carry the correct `node_id`.
 #[test]
 fn large_segment_carries_node_id() {
-    let mut core = AllocCore::new().expect("AllocCore::new failed");
+    let mut core =
+        AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("AllocCore::new failed");
 
     let expected_node = numa::current_node();
 

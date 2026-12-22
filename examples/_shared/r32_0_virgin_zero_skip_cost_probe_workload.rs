@@ -26,7 +26,8 @@ const ROUNDS: u64 = 200_000;
 
 fn run(arm_label: &str) {
     let _ = bootstrap::ensure();
-    let mut lease = HeapRegistry::dbg_claim_lease().expect("HeapRegistry::claim returned null");
+    let mut lease = HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep)
+        .expect("HeapRegistry::claim returned null");
     // SAFETY-free: the lease grants exclusive `&mut HeapCore` access; this
     // process owns it for the remainder of this single-shot binary (the
     // lease's `Drop` recycles the slot at scope end).

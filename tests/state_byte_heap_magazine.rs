@@ -43,12 +43,15 @@ fn claim_floor_only() -> Option<sefer_alloc::registry::HeapLease> {
     #[cfg(feature = "alloc-decommit")]
     {
         HeapRegistry::dbg_claim_lease_with_config(
-            sefer_alloc::alloc_core::LargeCacheConfig::new().depot_budget_bytes(0),
+            sefer_alloc::alloc_core::LargeCacheConfig::new(
+                sefer_alloc::CachedPayloadDecommit::Keep,
+            )
+            .depot_budget_bytes(0),
         )
     }
     #[cfg(not(feature = "alloc-decommit"))]
     {
-        HeapRegistry::dbg_claim_lease()
+        HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep)
     }
 }
 
@@ -663,8 +666,10 @@ fn ts1_reject_unaligned_interior() {
 fn ts1_reject_foreign_single_accounting() {
     let _g = SerialGuard::acquire();
     let _ = bootstrap::ensure();
-    let mut lease_a = HeapRegistry::dbg_claim_lease().expect("claim A");
-    let mut lease_b = HeapRegistry::dbg_claim_lease().expect("claim B");
+    let mut lease_a =
+        HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep).expect("claim A");
+    let mut lease_b =
+        HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep).expect("claim B");
     let ha = lease_a.core();
     let hb = lease_b.core();
 

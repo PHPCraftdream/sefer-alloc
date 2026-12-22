@@ -14,7 +14,8 @@ mod bounded;
 use sefer_alloc::{AllocCore, SegmentLayout};
 
 fn physical_size(bytes: usize) -> usize {
-    let mut scratch = AllocCore::new().expect("scratch core");
+    let mut scratch =
+        AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("scratch core");
     // J14: these tests pin the fixed 40-slot extension.
     #[cfg(feature = "large-cache-adaptive")]
     scratch.dbg_set_large_cache_adaptive(false);
@@ -34,7 +35,7 @@ fn check_best_fit(tight_in_extension: bool) {
     let filler = 2 * tight_physical + SegmentLayout::PAGE;
     assert!(physical_size(filler) > 2 * tight_physical);
 
-    let mut ac = AllocCore::new().expect("primordial");
+    let mut ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial");
     // J14: these tests pin the fixed 40-slot extension.
     #[cfg(feature = "large-cache-adaptive")]
     ac.dbg_set_large_cache_adaptive(false);
@@ -74,7 +75,7 @@ fn best_fit_picks_tightest_slot_across_base_extension_boundary() {
 }
 
 fn check_fifo(oldest_in_extension: bool) {
-    let mut ac = AllocCore::new().expect("primordial");
+    let mut ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial");
     // J14: these tests pin the fixed 40-slot extension.
     #[cfg(feature = "large-cache-adaptive")]
     ac.dbg_set_large_cache_adaptive(false);

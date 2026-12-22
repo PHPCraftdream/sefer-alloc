@@ -221,7 +221,7 @@ fn cross_thread_drop_after_owner_exit_reclaims_large_block() {
 
 #[allow(unsafe_code)]
 fn cross_thread_child() {
-    let global = SeferAlloc::new();
+    let global = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
     let before = global.stats().large_xthread_reclaimed;
     let (tx, rx) = std::sync::mpsc::channel();
     let producer = thread::spawn(move || {

@@ -29,7 +29,7 @@ fn spawn_failure_leaves_no_half_activation_and_retry_releases_leases() {
     // Create one initialised FREE slot: a short-lived thread claims a heap via
     // a real allocation and exits, recycling its slot (whole-slot reuse).
     let address = std::thread::spawn(move || {
-        let allocator = SeferAlloc::new();
+        let allocator = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
         // SAFETY: valid non-zero layout.
         let pointer = unsafe { allocator.alloc(layout) };
         assert!(!pointer.is_null(), "owner alloc returned null");
@@ -76,7 +76,7 @@ fn spawn_failure_leaves_no_half_activation_and_retry_releases_leases() {
 
     // The owner side is equally unaffected: a fresh typed claim is available.
     assert!(
-        HeapRegistry::dbg_claim_lease().is_some(),
+        HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep).is_some(),
         "a Spawn failure must not consume any claim authority"
     );
 

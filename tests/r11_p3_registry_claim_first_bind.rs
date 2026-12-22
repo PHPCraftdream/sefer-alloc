@@ -11,7 +11,7 @@ use sefer_alloc::SeferAlloc;
 #[test]
 fn simultaneous_first_binds_take_distinct_fresh_slots() {
     const WORKERS: usize = 16;
-    let allocator = SeferAlloc::new();
+    let allocator = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
     let layout = Layout::from_size_align(128, 16).expect("valid layout");
     let entered = Arc::new(Barrier::new(WORKERS + 1));
     let release = Arc::new(Barrier::new(WORKERS + 1));

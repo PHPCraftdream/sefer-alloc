@@ -33,12 +33,15 @@ fn claim_floor_only() -> Option<sefer_alloc::registry::HeapLease> {
     #[cfg(feature = "alloc-decommit")]
     {
         HeapRegistry::dbg_claim_lease_with_config(
-            sefer_alloc::alloc_core::LargeCacheConfig::new().depot_budget_bytes(0),
+            sefer_alloc::alloc_core::LargeCacheConfig::new(
+                sefer_alloc::CachedPayloadDecommit::Keep,
+            )
+            .depot_budget_bytes(0),
         )
     }
     #[cfg(not(feature = "alloc-decommit"))]
     {
-        HeapRegistry::dbg_claim_lease()
+        HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep)
     }
 }
 

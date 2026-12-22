@@ -72,7 +72,7 @@ use sefer_alloc::alloc_core::AllocCore;
 /// Allocate `n` blocks of `layout`, then free them all; return the wall-time of
 /// the FREE phase only (the phase whose per-op cost the guard dominates).
 fn free_phase_nanos(n: usize, layout: Layout) -> u128 {
-    let mut ac = AllocCore::new().expect("primordial");
+    let mut ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial");
     let mut ptrs = Vec::with_capacity(n);
     for _ in 0..n {
         let p = ac.alloc(layout);

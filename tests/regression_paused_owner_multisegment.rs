@@ -167,7 +167,8 @@ fn interleave(a: &[usize], b: &[usize]) -> Vec<usize> {
 fn run_burst_once() -> Duration {
     let layout = Layout::from_size_align(BLOCK_SIZE, 8).unwrap();
 
-    let mut lease = HeapRegistry::dbg_claim_lease().expect("HeapRegistry::claim returned None");
+    let mut lease = HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep)
+        .expect("HeapRegistry::claim returned None");
     let heap = lease.core();
 
     // Owner pre-allocates all N blocks up front, then does ZERO further work
@@ -223,7 +224,8 @@ fn run_burst_once() -> Duration {
         handles.push(thread::spawn(move || {
             let _ = bootstrap::ensure();
             let mut remote_lease =
-                HeapRegistry::dbg_claim_lease().expect("remote HeapRegistry::claim failed");
+                HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep)
+                    .expect("remote HeapRegistry::claim failed");
             let remote_heap = remote_lease.core();
             for addr in slice {
                 // SAFETY: $2 is a live owner allocation; the deliberate cross-thread free drives the paused-owner path under test.

@@ -4,7 +4,7 @@ use sefer_alloc::SeferAlloc;
 use std::alloc::{GlobalAlloc, Layout};
 
 #[global_allocator]
-static GLOBAL: SeferAlloc = SeferAlloc::new();
+static GLOBAL: SeferAlloc = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
 
 #[inline(never)]
 fn producer(addrs: &[usize], layout: Layout) {

@@ -99,7 +99,7 @@ static TEST_LOCK: Mutex<()> = Mutex::new(());
 #[test]
 fn ac1_trim_empties_pool_and_evicts_large_cache() {
     let _guard = TEST_LOCK.lock().unwrap();
-    let a = SeferAlloc::new();
+    let a = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
 
     // 2 MiB: comfortably Large under every feature combination this crate
     // can build (mirrors `tests/r17_8_deterministic_trim_releases_cached_large_span.rs`).
@@ -183,7 +183,7 @@ fn ac1_trim_empties_pool_and_evicts_large_cache() {
 #[test]
 fn ac2_thread_continues_working_after_trim() {
     let _guard = TEST_LOCK.lock().unwrap();
-    let a = SeferAlloc::new();
+    let a = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
     let layout = Layout::from_size_align(1024, 8).unwrap();
 
     // Phase 1: allocate and write a sentinel value.
@@ -232,7 +232,7 @@ fn ac2_thread_continues_working_after_trim() {
 #[test]
 fn ac3_trim_does_not_affect_other_thread_heap() {
     let _guard = TEST_LOCK.lock().unwrap();
-    let a = Arc::new(SeferAlloc::new());
+    let a = Arc::new(SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep));
     let large = Layout::from_size_align(2 << 20, 8).unwrap();
 
     let b_cached = Arc::new(AtomicBool::new(false));
@@ -324,7 +324,7 @@ fn ac3_trim_does_not_affect_other_thread_heap() {
 #[test]
 fn ac4a_trim_on_freshly_bound_never_allocated_heap_is_safe() {
     let _guard = TEST_LOCK.lock().unwrap();
-    let a = Arc::new(SeferAlloc::new());
+    let a = Arc::new(SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep));
 
     // Spawn a FRESH thread that has NEVER allocated. Its `LOCAL` is null.
     // Post-#492, `trim_current_thread()` on such a thread is a true no-op —
@@ -379,7 +379,7 @@ fn ac4a_trim_on_freshly_bound_never_allocated_heap_is_safe() {
 #[test]
 fn ac4c_trim_on_never_allocated_thread_claims_no_slot() {
     let _guard = TEST_LOCK.lock().unwrap();
-    let a = Arc::new(SeferAlloc::new());
+    let a = Arc::new(SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep));
     let a_for_child = Arc::clone(&a);
     let handle = thread::spawn(move || {
         let before = a_for_child.stats().heaps_claimed_high_water;
@@ -444,7 +444,7 @@ fn ac4c_trim_on_never_allocated_thread_claims_no_slot() {
 #[test]
 fn ac4b_trim_on_genuinely_torn_tls_is_safe_noop() {
     let _guard = TEST_LOCK.lock().unwrap();
-    let a = Arc::new(SeferAlloc::new());
+    let a = Arc::new(SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep));
     let a_for_child = Arc::clone(&a);
     let handle = thread::spawn(move || {
         let layout = Layout::from_size_align(64, 8).unwrap();

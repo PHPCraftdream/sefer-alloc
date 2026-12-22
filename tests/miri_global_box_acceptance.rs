@@ -8,7 +8,7 @@ use sefer_alloc::SeferAlloc;
 use std::ffi::OsStr;
 
 #[global_allocator]
-static GLOBAL: SeferAlloc = SeferAlloc::new();
+static GLOBAL: SeferAlloc = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
 
 fn main() {
     let mut args = std::env::args_os();

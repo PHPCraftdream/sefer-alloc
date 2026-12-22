@@ -114,7 +114,7 @@ use sefer_alloc::AllocCore;
 /// wrapping it changed.
 #[test]
 fn reserve_read_base_release_once_succeeds() {
-    let mut ac = AllocCore::new().expect("primordial");
+    let mut ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial");
 
     let handle = ac
         .dbg_decomp_reserve_and_keep()
@@ -170,7 +170,7 @@ fn reserve_read_base_release_once_succeeds() {
 /// exercises for the sibling `dbg_decomp_full_cycle` hook.
 #[test]
 fn repeated_reserve_release_cycles_stay_healthy() {
-    let mut ac = AllocCore::new().expect("primordial");
+    let mut ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial");
     let pool_cap = ac.dbg_pool_cap();
     assert!(pool_cap > 0, "pool must be enabled for this test");
 

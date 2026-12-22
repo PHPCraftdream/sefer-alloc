@@ -15,7 +15,12 @@ impl AllocCore {
         // `!Send`/`!Sync`, stays self-owned here, and its sidecar is drained only
         // through this instance's own hooks — no lease is manufactured and no
         // registry slot is claimed.
-        unsafe { Self::new_with_owner(crate::alloc_core::segment_header::OWNER_ID_NONE) }
+        unsafe {
+            Self::new_with_owner(
+                crate::alloc_core::segment_header::OWNER_ID_NONE,
+                crate::alloc_core::CachedPayloadDecommit::Keep,
+            )
+        }
     }
 
     /// Configured counterpart for real terminal publication/pool probes.

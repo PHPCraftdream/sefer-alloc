@@ -112,7 +112,7 @@ fuzz_target!(|data: &[u8]| {
     // The GlobalAlloc face. We call its methods directly rather than installing
     // it as the process allocator: a fuzz input becomes a clean owned op stream
     // against THIS thread's magazine + heap.
-    let alloc = SeferAlloc::new();
+    let alloc = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
     let mut live: Vec<Live> = Vec::new();
     let mut next_fill: u8 = 1;
 
@@ -147,7 +147,12 @@ fuzz_target!(|data: &[u8]| {
                         assert_eq!(ptr.add(b).read(), fill, "M1: byte did not read back");
                     }
                 }
-                live.push(Live { ptr, size, align, fill });
+                live.push(Live {
+                    ptr,
+                    size,
+                    align,
+                    fill,
+                });
             }
             Op::AllocZeroed { size, align_pow } => {
                 let size = bound_size(size);
@@ -173,7 +178,12 @@ fuzz_target!(|data: &[u8]| {
                         ptr.add(b).write(fill);
                     }
                 }
-                live.push(Live { ptr, size, align, fill });
+                live.push(Live {
+                    ptr,
+                    size,
+                    align,
+                    fill,
+                });
             }
             Op::Dealloc(i) => {
                 if !live.is_empty() {
@@ -221,7 +231,12 @@ fuzz_target!(|data: &[u8]| {
                             new_ptr.add(b).write(fill);
                         }
                     }
-                    live[i] = Live { ptr: new_ptr, size: new_size, align, fill };
+                    live[i] = Live {
+                        ptr: new_ptr,
+                        size: new_size,
+                        align,
+                        fill,
+                    };
                 }
             }
         }

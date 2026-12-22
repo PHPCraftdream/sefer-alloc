@@ -52,7 +52,7 @@ use sefer_alloc::{AllocCore, SegmentLayout};
 
 #[test]
 fn asan_small_alloc_write_realloc_dealloc() {
-    let mut a = AllocCore::new().unwrap();
+    let mut a = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).unwrap();
     let layout = Layout::from_size_align(64, 8).unwrap();
     let ptr = a.alloc(layout);
     assert!(!ptr.is_null());
@@ -109,7 +109,7 @@ fn asan_small_alloc_write_realloc_dealloc() {
 
 #[test]
 fn asan_mixed_sizes_aligns() {
-    let mut a = AllocCore::new().unwrap();
+    let mut a = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).unwrap();
     let mut live = Vec::new();
     for align in [1usize, 2, 4, 8, 16, 32] {
         for size in [1usize, 3, 7, 15, 31, 63, 127, 255, 511, 1023] {
@@ -140,7 +140,7 @@ fn asan_mixed_sizes_aligns() {
 
 #[test]
 fn asan_large_segment_lifecycle() {
-    let mut a = AllocCore::new().unwrap();
+    let mut a = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).unwrap();
     // Strictly above SMALL_MAX → the dedicated-segment (large) path.
     let size = SegmentLayout::SMALL_MAX + SegmentLayout::PAGE;
     let layout = Layout::from_size_align(size, 4096).unwrap();
@@ -169,7 +169,7 @@ fn asan_large_segment_lifecycle() {
 
 #[test]
 fn asan_alloc_zeroed_is_zero() {
-    let mut a = AllocCore::new().unwrap();
+    let mut a = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).unwrap();
     let layout = Layout::from_size_align(512, 16).unwrap();
     let ptr = a.alloc_zeroed(layout);
     assert!(!ptr.is_null());
@@ -190,7 +190,7 @@ fn asan_alloc_zeroed_is_zero() {
 
 #[test]
 fn asan_churn_reuse() {
-    let mut a = AllocCore::new().unwrap();
+    let mut a = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).unwrap();
     let layout = Layout::from_size_align(96, 8).unwrap();
     for _ in 0..2000 {
         let ptr = a.alloc(layout);
@@ -212,7 +212,7 @@ fn asan_churn_reuse() {
 
 #[test]
 fn asan_realloc_chain_across_classes() {
-    let mut a = AllocCore::new().unwrap();
+    let mut a = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).unwrap();
     let start = Layout::from_size_align(128, 8).unwrap();
     let mut ptr = a.alloc(start);
     assert!(!ptr.is_null());
@@ -268,7 +268,7 @@ fn asan_realloc_chain_across_classes() {
 
 #[test]
 fn asan_many_live_then_reverse_free() {
-    let mut a = AllocCore::new().unwrap();
+    let mut a = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).unwrap();
     let layout = Layout::from_size_align(48, 8).unwrap();
     let mut ptrs = Vec::new();
     for _ in 0..512 {

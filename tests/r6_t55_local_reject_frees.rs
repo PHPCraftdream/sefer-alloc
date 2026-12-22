@@ -28,7 +28,7 @@ use sefer_alloc::{AllocCore, SeferAlloc, SegmentLayout};
 
 #[test]
 fn local_rejects_are_not_foreign_or_unroutable_frees() {
-    let allocator = SeferAlloc::new();
+    let allocator = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
     // Segment-aligned Large: a valid exact free releases the segment in every
     // feature row (the large cache does not retain `align >= SEGMENT` blocks),
     // so the re-alloc below is a real liveness witness, not a cache hit.
@@ -39,14 +39,14 @@ fn local_rejects_are_not_foreign_or_unroutable_frees() {
     let ptr = unsafe { allocator.alloc(big) };
     assert!(!ptr.is_null(), "large allocation failed");
 
-    let stats_before = SeferAlloc::new().stats();
+    let stats_before = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep).stats();
     let rejects_before = AllocCore::dbg_local_reject_frees();
 
     // SAFETY: deliberate interior-address rejection probe into a mapped, live
     // Large block; the guard must reject it as a local no-op.
     unsafe { allocator.dealloc(ptr.wrapping_add(64), big) };
 
-    let stats_after = SeferAlloc::new().stats();
+    let stats_after = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep).stats();
     assert_eq!(
         stats_after.foreign_or_unroutable_frees, stats_before.foreign_or_unroutable_frees,
         "a local interior Large free must NOT bump foreign_or_unroutable_frees"
@@ -67,12 +67,12 @@ fn local_rejects_are_not_foreign_or_unroutable_frees() {
     let ptr = unsafe { allocator.alloc(big) };
     assert!(!ptr.is_null(), "re-allocation failed");
     let small = Layout::from_size_align(64, 16).unwrap();
-    let stats_before = SeferAlloc::new().stats();
+    let stats_before = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep).stats();
     let rejects_before = AllocCore::dbg_local_reject_frees();
     // SAFETY: deliberate interior probe with a deliberately wrong (small)
     // layout; every configuration rejects it before touching the block.
     unsafe { allocator.dealloc(ptr.wrapping_add(64), small) };
-    let stats_after = SeferAlloc::new().stats();
+    let stats_after = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep).stats();
     assert_eq!(
         stats_after.foreign_or_unroutable_frees, stats_before.foreign_or_unroutable_frees,
         "a local small-layout interior free must NOT bump foreign_or_unroutable_frees"
@@ -93,7 +93,7 @@ fn local_rejects_are_not_foreign_or_unroutable_frees() {
     let (tx, rx) = mpsc::channel();
     let (drain_tx, drain_rx) = mpsc::channel::<()>();
     let owner = thread::spawn(move || {
-        let allocator = SeferAlloc::new();
+        let allocator = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
         // SAFETY: valid layout; the block stays live until after the probe.
         let live = unsafe { allocator.alloc(small) };
         assert!(!live.is_null());
@@ -105,17 +105,24 @@ fn local_rejects_are_not_foreign_or_unroutable_frees() {
         unsafe { allocator.dealloc(live, small) };
     });
     let base = rx.recv().expect("owner base");
-    let before = SeferAlloc::new().stats().foreign_or_unroutable_frees;
+    let before = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep)
+        .stats()
+        .foreign_or_unroutable_frees;
     let rejects_before = AllocCore::dbg_local_reject_frees();
     let foreign = thread::spawn(move || {
         // SAFETY: malformed pointer on purpose — segment metadata that is
         // never an issued block; it must be dropped, never dereferenced.
-        unsafe { SeferAlloc::new().dealloc((base + 16) as *mut u8, small) };
+        unsafe {
+            SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep)
+                .dealloc((base + 16) as *mut u8, small)
+        };
     });
     foreign.join().expect("foreign free thread");
     drain_tx.send(()).expect("drain");
     owner.join().expect("owner thread");
-    let after = SeferAlloc::new().stats().foreign_or_unroutable_frees;
+    let after = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep)
+        .stats()
+        .foreign_or_unroutable_frees;
     assert!(
         after > before,
         "a foreign route miss must still grow foreign_or_unroutable_frees: \

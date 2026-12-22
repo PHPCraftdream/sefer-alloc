@@ -360,7 +360,7 @@ pub(crate) enum CurrentHeapForDealloc {
 /// thread whose TLS is `null` (never allocated anything itself — e.g. a
 /// worker thread that only ever receives a pointer via a channel from a
 /// producer thread, frees it, and exits) called `bind_slow_tagged()` →
-/// `HeapRegistry::claim_lease()` → materialised a FULL `HeapCore` → reserved/
+/// `HeapRegistry::claim_lease(...)` → materialised a FULL `HeapCore` → reserved/
 /// committed a 4 MiB primordial segment, JUST to free one foreign pointer.
 /// For a `TORN` thread it instead routed through `fallback::with_heap`,
 /// taking the fallback's spinlock, to service what is — in the
@@ -482,7 +482,9 @@ fn bind_slow_tagged() -> CurrentHeap {
     if !saturation_retry_allowed() {
         return CurrentHeap::Fallback;
     }
-    finish_bind(HeapRegistry::claim_lease())
+    finish_bind(HeapRegistry::claim_lease(
+        crate::alloc_core::CachedPayloadDecommit::Keep,
+    ))
 }
 
 /// Like [`bind_slow_tagged`] but uses `HeapRegistry::claim_lease_with_config`

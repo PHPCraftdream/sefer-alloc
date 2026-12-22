@@ -23,7 +23,7 @@ use sefer_alloc::AllocCore;
 
 #[test]
 fn m1_small_allocations_are_aligned_and_writable() {
-    let mut h = AllocCore::new().unwrap();
+    let mut h = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).unwrap();
     for align in [1usize, 2, 4, 8, 16] {
         for size in [1usize, 7, 16, 100, 1024, 4096] {
             let layout = Layout::from_size_align(size, align).unwrap();
@@ -43,7 +43,7 @@ fn m1_small_allocations_are_aligned_and_writable() {
 
 #[test]
 fn m1_large_allocations_are_aligned_and_writable() {
-    let mut h = AllocCore::new().unwrap();
+    let mut h = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).unwrap();
     let big = 1024 * 1024; // 1 MiB -- above SMALL_MAX
     let layout = Layout::from_size_align(big, 4096).unwrap();
     let p = h.alloc(layout);
@@ -58,7 +58,7 @@ fn m1_large_allocations_are_aligned_and_writable() {
 
 #[test]
 fn m1_alloc_zeroed_is_all_zero() {
-    let mut h = AllocCore::new().unwrap();
+    let mut h = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).unwrap();
     let layout = Layout::from_size_align(999, 8).unwrap();
     let p = h.alloc_zeroed(layout);
     assert!(!p.is_null());
@@ -76,7 +76,7 @@ fn m1_alloc_zeroed_is_all_zero() {
 #[cfg(feature = "misuse-checks")]
 #[test]
 fn m2_double_free_does_not_crash() {
-    let mut h = AllocCore::new().unwrap();
+    let mut h = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).unwrap();
     let layout = Layout::from_size_align(64, 8).unwrap();
     let p = h.alloc(layout);
     // SAFETY (R6-MS-1/2): honoring the `unsafe fn` contract — the pointer was returned by a prior matching alloc in this test, is live, and is freed exactly once here.
@@ -106,7 +106,7 @@ fn m2_double_free_does_not_crash() {
 
 #[test]
 fn m3_simultaneous_allocations_do_not_overlap() {
-    let mut h = AllocCore::new().unwrap();
+    let mut h = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).unwrap();
     let layout = Layout::from_size_align(256, 8).unwrap();
     let mut ptrs = Vec::new();
     for _ in 0..64 {
@@ -144,7 +144,7 @@ fn m3_simultaneous_allocations_do_not_overlap() {
 
 #[test]
 fn m4_various_sizes_and_aligns() {
-    let mut h = AllocCore::new().unwrap();
+    let mut h = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).unwrap();
     for align in [1usize, 2, 4, 8, 16] {
         for size in [1usize, 15, 31, 63, 127, 255, 511, 1023, 2047] {
             let layout = Layout::from_size_align(size, align).unwrap();
@@ -161,7 +161,7 @@ fn m4_various_sizes_and_aligns() {
 
 #[test]
 fn free_list_reuses_freed_blocks() {
-    let mut h = AllocCore::new().unwrap();
+    let mut h = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).unwrap();
     let layout = Layout::from_size_align(64, 8).unwrap();
     let mut ptrs = Vec::new();
     for _ in 0..256 {
@@ -184,7 +184,7 @@ fn free_list_reuses_freed_blocks() {
 
 #[test]
 fn refill_works_after_draining_free_list() {
-    let mut h = AllocCore::new().unwrap();
+    let mut h = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).unwrap();
     let layout = Layout::from_size_align(128, 8).unwrap();
     // Allocate enough to trigger at least one refill (REFILL_BATCH = 31,
     // so 64 allocs should trigger 2 refills).
@@ -211,7 +211,7 @@ fn refill_works_after_draining_free_list() {
 
 #[test]
 fn realloc_preserves_prefix_bytes() {
-    let mut h = AllocCore::new().unwrap();
+    let mut h = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).unwrap();
     let initial = 128;
     let layout = Layout::from_size_align(initial, 8).unwrap();
     let p = h.alloc(layout);
@@ -255,7 +255,7 @@ fn realloc_preserves_prefix_bytes() {
 
 #[test]
 fn churn_keeps_heap_consistent() {
-    let mut h = AllocCore::new().unwrap();
+    let mut h = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).unwrap();
     let layout = Layout::from_size_align(64, 8).unwrap();
     for _ in 0..10_000 {
         let p = h.alloc(layout);
@@ -274,7 +274,7 @@ fn multi_thread_own_heap_own_dealloc() {
     let threads: Vec<_> = (0..4)
         .map(|_| {
             std::thread::spawn(|| {
-                let mut h = AllocCore::new().unwrap();
+                let mut h = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).unwrap();
                 let layout = Layout::from_size_align(64, 8).unwrap();
                 let mut ptrs = Vec::new();
                 for _ in 0..256 {

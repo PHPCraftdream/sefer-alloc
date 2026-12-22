@@ -200,7 +200,7 @@ fn force_drain(sample: &[usize], label: &str) {
 }
 
 #[global_allocator]
-static GLOBAL: SeferAlloc = SeferAlloc::new();
+static GLOBAL: SeferAlloc = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
 
 /// Allocate `count` 256 B blocks via the real global allocator until at least
 /// `bases` segment bases with distinct pin cache slots are covered, returning (kept blocks grouped

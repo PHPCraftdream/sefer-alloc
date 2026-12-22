@@ -602,7 +602,8 @@ impl AllocCore {
     /// [`LargeCacheConfig::mode`]. Lets tests verify the mode stored in the
     /// shard without relying on implementation internals.
     ///
-    /// Returns `LargeCacheMode::Lazy` when `LargeCacheConfig::DEFAULT` was
+    /// Returns `LargeCacheMode::Lazy` when
+    /// `LargeCacheConfig::new(CachedPayloadDecommit::Keep)` was
     /// used (or no `.mode()` call was made on the config).
     ///
     /// [`LargeCacheConfig::mode`]: crate::alloc_core::large_cache_config::LargeCacheConfig::mode

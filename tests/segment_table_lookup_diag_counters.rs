@@ -45,7 +45,7 @@ fn zeros() -> [u64; 8] {
 #[test]
 fn disabled_diagnostic_does_not_count() {
     let _guard = TEST_LOCK.lock().unwrap();
-    let mut ac = AllocCore::new().expect("primordial");
+    let mut ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial");
     AllocCore::dbg_lookup_diag_disable();
     AllocCore::dbg_lookup_diag_reset();
 
@@ -81,7 +81,7 @@ fn disabled_diagnostic_does_not_count() {
 #[test]
 fn enable_reset_snapshot_semantics() {
     let _guard = TEST_LOCK.lock().unwrap();
-    let mut ac = AllocCore::new().expect("primordial");
+    let mut ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial");
     let layout = Layout::from_size_align(16, 8).unwrap();
     let p = ac.alloc(layout);
     assert!(!p.is_null());
@@ -143,7 +143,7 @@ fn enable_reset_snapshot_semantics() {
 #[test]
 fn enabled_counts_follow_the_readonly_chain_and_result_is_unchanged() {
     let _guard = TEST_LOCK.lock().unwrap();
-    let mut ac = AllocCore::new().expect("primordial");
+    let mut ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial");
     let layout = Layout::from_size_align(16, 8).unwrap();
     let p = ac.alloc(layout);
     assert!(!p.is_null());

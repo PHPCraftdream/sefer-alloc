@@ -59,8 +59,10 @@ use sefer_alloc::{LargeCacheConfig, SeferAlloc};
 /// Two configs differing in a resolved field (`budget_bytes`), so
 /// `live_config_matches` reports a genuine mismatch (same pair as
 /// `tests/regression_r4_3_config_conflict.rs`).
-const CONFIG_A: LargeCacheConfig = LargeCacheConfig::new().budget_bytes(64 * 1024 * 1024);
-const CONFIG_B: LargeCacheConfig = LargeCacheConfig::new().budget_bytes(128 * 1024 * 1024);
+const CONFIG_A: LargeCacheConfig =
+    LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep).budget_bytes(64 * 1024 * 1024);
+const CONFIG_B: LargeCacheConfig =
+    LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep).budget_bytes(128 * 1024 * 1024);
 
 static ALLOC_A: SeferAlloc = SeferAlloc::with_config(CONFIG_A);
 static ALLOC_B: SeferAlloc = SeferAlloc::with_config(CONFIG_B);
@@ -76,7 +78,9 @@ fn serial() -> MutexGuard<'static, ()> {
 }
 
 fn conflicts() -> u64 {
-    SeferAlloc::new().stats().config_conflicts
+    SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep)
+        .stats()
+        .config_conflicts
 }
 
 const LAYOUT: Layout = match Layout::from_size_align(64, 8) {

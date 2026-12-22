@@ -40,7 +40,9 @@ use workload::Shape;
 #[cfg(any(miri, not(any(target_os = "linux", target_os = "android"))))]
 #[test]
 fn unsupported_training_is_rejected_before_payload_claims() {
-    let allocator = SeferAlloc::with_config(LargeCacheConfig::new());
+    let allocator = SeferAlloc::with_config(LargeCacheConfig::new(
+        sefer_alloc::CachedPayloadDecommit::Keep,
+    ));
     let before = control_snapshot::ControlSnapshot::capture();
     let error = OwnerTraining::run(&allocator, 1024 * 1024, Shape::Dense, 4096).unwrap_err();
     assert_eq!(
@@ -62,7 +64,7 @@ fn actual_training_reaches_both_targets_and_caps_sampler_failure_without_padding
     const ONE: u64 = 1 << 31;
     let page = aligned_vmem::page_size();
     let allocator = SeferAlloc::with_config(
-        LargeCacheConfig::new()
+        LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep)
             .budget_bytes(0)
             .huge_page_mode(LargeThpMode::Auto)
             .huge_page_block_min_bytes(MIB)

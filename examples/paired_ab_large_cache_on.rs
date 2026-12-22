@@ -29,7 +29,7 @@
 use sefer_alloc::SeferAlloc;
 
 #[global_allocator]
-static GLOBAL: SeferAlloc = SeferAlloc::new();
+static GLOBAL: SeferAlloc = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
 
 // Shared warm-recycle workload body — see
 // `examples/_shared/paired_ab_large_cache_workload.rs`'s module doc for why

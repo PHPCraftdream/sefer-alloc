@@ -34,7 +34,7 @@ fn expected(core: &AllocCore, p: *mut u8, size: usize) -> u64 {
 
 #[test]
 fn always_unlimited_advises_floored_prefix_without_charge() {
-    let cfg = LargeCacheConfig::new()
+    let cfg = LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep)
         .huge_page_mode(LargeThpMode::Always)
         .huge_page_block_min_bytes(8 * MIB)
         .huge_page_budget_bytes(0);

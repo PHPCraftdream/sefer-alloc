@@ -87,7 +87,8 @@ fn large_ptr_small_layout_free_is_noop() {
     let _g = SerialGuard::acquire();
     let _ = bootstrap::ensure();
 
-    let mut lease = HeapRegistry::dbg_claim_lease().expect("HeapRegistry::claim returned None");
+    let mut lease = HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep)
+        .expect("HeapRegistry::claim returned None");
     let heap = lease.core();
 
     // 2 MiB, align 8 (< SEGMENT) — unambiguously routed to the dedicated
@@ -257,7 +258,8 @@ fn promoted_large_matching_free_actually_frees() {
     let _g = SerialGuard::acquire();
     let _ = bootstrap::ensure();
 
-    let mut lease = HeapRegistry::dbg_claim_lease().expect("HeapRegistry::claim returned None");
+    let mut lease = HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep)
+        .expect("HeapRegistry::claim returned None");
     let heap = lease.core();
 
     // Start below the promotion threshold (256 KiB) so the initial alloc is a
@@ -328,7 +330,8 @@ fn large_ptr_small_layout_free_is_noop_branch_a() {
     let _g = SerialGuard::acquire();
     let _ = bootstrap::ensure();
 
-    let mut lease = HeapRegistry::dbg_claim_lease().expect("HeapRegistry::claim returned None");
+    let mut lease = HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep)
+        .expect("HeapRegistry::claim returned None");
     let heap = lease.core();
 
     // 2 MiB, align 8: unambiguously Large (> 1 MiB SMALL_MAX under
@@ -460,7 +463,8 @@ fn promoted_large_same_size_wrong_align_free_is_noop_branch_a() {
     let _g = SerialGuard::acquire();
     let _ = bootstrap::ensure();
 
-    let mut lease = HeapRegistry::dbg_claim_lease().expect("HeapRegistry::claim returned None");
+    let mut lease = HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep)
+        .expect("HeapRegistry::claim returned None");
     let heap = lease.core();
 
     // Same shape as `promoted_large_matching_free_actually_frees`: start

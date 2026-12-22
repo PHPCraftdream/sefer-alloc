@@ -44,7 +44,7 @@ fn charge_carries_across_deposit_hit_and_is_returned_exactly_once() {
     let returned_before = AllocCore::dbg_thp_returned_total();
     let advised_before = AllocCore::dbg_thp_advised_bytes_total();
 
-    let cfg = LargeCacheConfig::new()
+    let cfg = LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep)
         .huge_page_mode(LargeThpMode::Always)
         .huge_page_block_min_bytes(0)
         .huge_page_budget_bytes(BUDGET);
@@ -143,7 +143,8 @@ fn charge_carries_across_deposit_hit_and_is_returned_exactly_once() {
 
 #[test]
 fn observer_rejects_non_large_pointer() {
-    let mut core = AllocCore::new().expect("primordial bootstrap");
+    let mut core =
+        AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial bootstrap");
     let small = Layout::from_size_align(64, 8).unwrap();
     let p = core.alloc(small);
     assert!(!p.is_null());

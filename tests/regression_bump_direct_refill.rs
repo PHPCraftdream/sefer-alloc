@@ -64,7 +64,7 @@ fn cold_storm_free_storm_churn_256b() {
 }
 
 fn cold_storm_free_storm_churn_inner(size: usize, align: usize) {
-    let mut core = AllocCore::new().unwrap();
+    let mut core = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).unwrap();
     let c = class_for(&core, size, align);
     let layout = Layout::from_size_align(size, align).unwrap();
 
@@ -143,7 +143,7 @@ fn d1_cold_storm_then_free_decommits() {
     // this test covers (still live under `production` on pool-full/disabled).
     // Pool behaviour is covered by `tests/small_segment_pool.rs`.
     let mut core = AllocCore::new_with_config(
-        sefer_alloc::LargeCacheConfig::new()
+        sefer_alloc::LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep)
             .pool(sefer_alloc::SmallSegmentPoolConfig::new().pool_segments(0)),
     )
     .unwrap();

@@ -54,7 +54,7 @@ static GLOBAL: SeferAlloc = SeferAlloc::with_config({
     let pool = pool
         .adaptive_pool_segments(POOL_SEGMENTS)
         .adaptive_pool_byte_cap(POOL_SEGMENTS << 22);
-    LargeCacheConfig::new().pool(pool)
+    LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep).pool(pool)
 });
 
 const SIZE: usize = 1024;

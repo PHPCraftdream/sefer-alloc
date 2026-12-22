@@ -157,13 +157,14 @@ impl Arm {
     }
 }
 
-static SEFER: SeferAlloc = SeferAlloc::new();
+static SEFER: SeferAlloc = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
 
 /// P315 requested THP config for the `sefer-thp` arm (`with_config` is
 /// `const`, so a static is suitable; direct dispatch like `SEFER`).
-const THP_CONFIG: LargeCacheConfig = LargeCacheConfig::new()
-    .huge_page_mode(LargeThpMode::Always)
-    .huge_page_block_min_bytes(1 << 20);
+const THP_CONFIG: LargeCacheConfig =
+    LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep)
+        .huge_page_mode(LargeThpMode::Always)
+        .huge_page_block_min_bytes(1 << 20);
 static SEFER_THP: SeferAlloc = SeferAlloc::with_config(THP_CONFIG);
 
 static MI: mimalloc::MiMalloc = mimalloc::MiMalloc;

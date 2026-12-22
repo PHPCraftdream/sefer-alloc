@@ -5,9 +5,10 @@ decisions §9). The
 sole opt-in handle for `LargeCacheMode::IdleRelease`.
 
 ```text
-use sefer_alloc::LargeCacheConfig;
+use sefer_alloc::{CachedPayloadDecommit, LargeCacheConfig};
 
-const CONFIG: LargeCacheConfig = LargeCacheConfig::new().release_after_idle();
+const CONFIG: LargeCacheConfig =
+    LargeCacheConfig::new(CachedPayloadDecommit::Keep).release_after_idle();
 ```
 
 This method does **only mode selection**: every other knob keeps its
