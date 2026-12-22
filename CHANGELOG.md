@@ -20,6 +20,10 @@ see [docs/changelog/README.md](docs/changelog/README.md) for the table of conten
 
 ## [0.3.0] (unreleased)
 
+### Bench: P627 G1 standing against mimalloc, task #569 (2026-12-22)
+
+- [measurement] `production-fast` does not meet the G1 time goal yet: 8 of 28 class-scenario cells are above 1.10 against mimalloc (`grow64` and `wild` on three AMD classes, `phase` on two classes); plain `production` has 14. No memory violation for either. 24 jobs with a random link order per round; no runtime code or default changed (`docs/perf/P627_G1_LAYOUT_RANDOMIZED_STANDING_RESULTS.md`).
+
 ### perf(opt-in): `production-fast`, one switch for every speedup that costs memory, task #573 (2026-12-22)
 
 - [perf(opt-in)] New Cargo feature `production-fast` = `production` + `small-lane-batch` (which implies `free-lane-own-bank`), off by default. `production` is unchanged. Owner decision of 2026-12-22: speedups with a memory cost are not promoted into `production`. The check-matrix rows of `small-lane-batch` now build through this feature.
