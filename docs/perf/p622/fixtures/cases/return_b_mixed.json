@@ -1,0 +1,22 @@
+{
+ "case": "return_b_mixed",
+ "expected": {
+  "a": "YES",
+  "b": "MIXED",
+  "c": "MIXED",
+  "d_pass": true,
+  "flag": null,
+  "route": null,
+  "verdict": "RETURN TO OWNER"
+ },
+ "not_measured_data": true,
+ "note": "one contributing wild/phase cell denominator = 50 < 100. NOTE: the (b) and (c) contributing cell sets coincide on the wild phases, so a degraded wild cell degrades BOTH b and c to MIXED; verdict RETURN TO OWNER either way.",
+ "params": {
+  "degraded_phase": {
+   "eligible_per_rep": 10,
+   "label": "mixed_ops_400000_500000",
+   "scenario": "wild"
+  }
+ },
+ "synthetic": true
+}

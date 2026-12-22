@@ -38,6 +38,11 @@ mod tail_diag;
 #[path = "phase_diag.rs"]
 mod phase_diag;
 
+/// Task #555 (P622 D0): per-phase carve-conditional / smaps_rollup /
+/// segment-census capture (see the module docs in p622_d0_diag.rs).
+#[path = "p622_d0_diag.rs"]
+mod p622_d0_diag;
+
 /// Per-run diagnostics and large-cache config evidence live in diag.rs.
 #[path = "diag.rs"]
 mod diag;

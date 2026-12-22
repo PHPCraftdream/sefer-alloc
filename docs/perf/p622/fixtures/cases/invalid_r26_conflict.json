@@ -1,0 +1,13 @@
+{
+ "case": "invalid_r26_conflict",
+ "expected": {
+  "validate_fails": true,
+  "verdict": "INVALID - RETURNED TO OWNER"
+ },
+ "not_measured_data": true,
+ "note": "config_conflicts_total_delta != 0 -> R26-4 violation -> INVALID.",
+ "params": {
+  "break": "conflict_delta"
+ },
+ "synthetic": true
+}

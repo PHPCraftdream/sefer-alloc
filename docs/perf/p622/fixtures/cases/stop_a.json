@@ -1,0 +1,18 @@
+{
+ "case": "stop_a",
+ "expected": {
+  "a": "NO",
+  "b": "YES",
+  "c": "YES",
+  "d_pass": true,
+  "flag": null,
+  "route": null,
+  "verdict": "STOP (a)"
+ },
+ "not_measured_data": true,
+ "note": "small_committed delta 2 MiB over peak_rss delta 72 MiB -> S_small < 0.50.",
+ "params": {
+  "ssmall": "low"
+ },
+ "synthetic": true
+}
