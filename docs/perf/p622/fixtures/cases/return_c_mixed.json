@@ -1,0 +1,22 @@
+{
+ "case": "return_c_mixed",
+ "expected": {
+  "a": "YES",
+  "b": "MIXED",
+  "c": "MIXED",
+  "d_pass": true,
+  "flag": null,
+  "route": null,
+  "verdict": "RETURN TO OWNER"
+ },
+ "not_measured_data": true,
+ "note": "degraded grow64 growth-fill cell (den 50 < 100); same b/c coupling as return_b_mixed (grow64 growth-fill feeds both the FN cell and the accept-rate cell).",
+ "params": {
+  "degraded_phase": {
+   "eligible_per_rep": 10,
+   "label": "post_last_allocation",
+   "scenario": "grow64"
+  }
+ },
+ "synthetic": true
+}
