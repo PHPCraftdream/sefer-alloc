@@ -21,3 +21,7 @@ docs/perf/p597/measurement.patch -whitespace
 # driver keeps both sides (local merges of main into a PR branch resolve
 # without manual editing); the order of same-day entries is not meaningful.
 CHANGELOG.md merge=union
+
+# P629 (task #567): verbatim patches of the two throwaway builds (evidence, never
+# applied in this tree); their blank context lines must stay.
+docs/perf/p629/*.patch -whitespace
