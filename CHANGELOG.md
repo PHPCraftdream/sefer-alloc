@@ -20,6 +20,10 @@ see [docs/changelog/README.md](docs/changelog/README.md) for the table of conten
 
 ## [0.3.0] (unreleased)
 
+### Measurement/Diagnostics: P627 amended for `production-fast` before any series data, task #569 (2026-12-22)
+
+- [measurement] `docs/perf/P627_G1_LAYOUT_RANDOMIZED_STANDING_DESIGN.md` section 8, `docs/perf/p627/` and `p627_slot.yml`. Arms are now `production`, its anchor, `production-fast`, `production-fast` with `carve-first`, and `mi`, in five blocks of five per round (2100 launches per job). Frozen: activation checks on the measured host, attempt 1 only, one series commit, a dispatch ledger, and the decision rules. Packed archives are named `p627-`. No series data exists and nothing was dispatched; no runtime code, feature or default changed.
+
 ### Measurement/Diagnostics: P611 C1 `flush-mix` Callgrind pre-check package, task #559 (2026-12-22)
 
 - [measurement] Adds the opt-in Cargo feature `flush-mix` (not in `production`; other builds unchanged): the magazine overflow flush partitions its batch by segment and resolves each distinct segment once. `docs/perf/p611/` and the manual workflow `p611-flush-mix-precheck.yml` compare Callgrind Ir of the shipping builds `production` and `production flush-mix` on growmix, wild and phase. Criteria frozen before data: growmix saves at least 20 Ir per overflow flush, wild and phase grow by at most 5 bp. A `bench-internals` build only proves that the path ran, because its base lookup is instrumented and would show a saving production does not have. New test `tests/p611_flush_mix_equivalence.rs` in its own matrix row. No dispatch and no result yet; on NO-GO the variant is removed (list in the package README).
