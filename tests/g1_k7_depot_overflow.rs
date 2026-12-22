@@ -1,8 +1,8 @@
 //! G1-K7: the depot overflow — full magazines parked above the depot floor
 //! within the heap's byte budget. One config per binary (a recycled slot keeps
-//! the config it was created with): every heap here has a 16 KiB budget, so
-//! class 64 B (class 3, 1 KiB per magazine) parks 16 overflow records above
-//! its floor of 8.
+//! the config it was created with): every heap here has a budget of 16
+//! magazines of class 64 B (class 3), parked above its floor of 8 (of 1 under
+//! `small-lane-batch`).
 #![cfg(all(
     feature = "alloc-global",
     feature = "fastbin",
@@ -18,11 +18,16 @@ use std::alloc::Layout;
 use std::collections::HashSet;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-const BUDGET: usize = 16 * 1024;
+/// `small-lane-batch` (inert under `hardened`): 64 slots and a floor of one.
+const BATCH: bool = cfg!(all(feature = "small-lane-batch", not(feature = "hardened")));
+const MAG: usize = if BATCH { 64 } else { 16 };
+/// 16 records of 64 B blocks, 64 records of 16 B blocks.
+const BUDGET: usize = MAG * 1024;
 const C64: usize = 3;
-const FLOOR64: usize = 8;
-const OVF64: usize = BUDGET / (64 * 16);
+const FLOOR64: usize = if BATCH { 1 } else { 8 };
+const OVF64: usize = BUDGET / (64 * MAG);
 const C16: usize = 0;
+const FLOOR16: usize = if BATCH { 1 } else { 8 };
 
 static SERIAL: AtomicBool = AtomicBool::new(false);
 struct Serial;
@@ -112,7 +117,7 @@ fn overflow_parks_up_to_budget_then_flushes_and_reloads_only_freed_blocks() {
     heap.dbg_flush_all();
     let before = heap.dbg_depot_overflow();
     // Live magazine + floor + overflow + 3 more magazines that must flush.
-    let n = 16 * (1 + FLOOR64 + OVF64 + 3);
+    let n = MAG * (1 + FLOOR64 + OVF64 + 3);
     let blocks = alloc_n(heap, 64, n);
     free_all(heap, 64, &blocks);
     let after = heap.dbg_depot_overflow();
@@ -150,13 +155,13 @@ fn a_second_class_is_refused_by_the_shared_budget() {
     let mut lease = claim();
     let heap = lease.core();
     heap.dbg_flush_all();
-    let n64 = 16 * (1 + FLOOR64 + OVF64);
+    let n64 = MAG * (1 + FLOOR64 + OVF64);
     let b64 = alloc_n(heap, 64, n64);
     free_all(heap, 64, &b64);
     assert_eq!(heap.dbg_depot_overflow()[BYTES] as usize, BUDGET);
     let before = heap.dbg_depot_overflow();
     // Class 16's own ring (64 records) has room; the heap's budget does not.
-    let n16 = 16 * (1 + 8 + 2);
+    let n16 = MAG * (1 + FLOOR16 + 2);
     let b16 = alloc_n(heap, 16, n16);
     free_all(heap, 16, &b16);
     let after = heap.dbg_depot_overflow();
@@ -166,7 +171,11 @@ fn a_second_class_is_refused_by_the_shared_budget() {
         "refused once, then latched: no further cold attempt"
     );
     assert_eq!(after[PARKS], before[PARKS], "nothing parked over budget");
-    assert_eq!(heap.dbg_depot_len(C16), 8, "class 16 keeps only its floor");
+    assert_eq!(
+        heap.dbg_depot_len(C16),
+        FLOOR16,
+        "class 16 keeps only its floor"
+    );
     let again = alloc_n(heap, 16, n16);
     let got: HashSet<usize> = again.iter().map(|p| *p as usize).collect();
     assert_eq!(got.len(), n16, "no duplicate address");
@@ -192,15 +201,16 @@ fn double_free_of_an_overflow_parked_block_is_rejected() {
     let mut lease = claim();
     let heap = lease.core();
     heap.dbg_flush_all();
-    let n = 16 * (1 + FLOOR64 + 2);
+    let n = MAG * (1 + FLOOR64 + 2);
     let blocks = alloc_n(heap, 64, n);
     free_all(heap, 64, &blocks);
     assert_eq!(heap.dbg_depot_len(C64), FLOOR64 + 2, "two overflow records");
     let depth = heap.dbg_depot_len(C64);
     let mag = heap.dbg_tcache_count(C64);
-    // Magazine k (blocks 16(k-1)..16k-1) parks at free 16k: k = 1..8 fill the
-    // floor, k = 9, 10 the overflow; block 16 * 9 is in overflow record 2.
-    let parked = blocks[16 * (1 + FLOOR64)];
+    // Magazine k (blocks MAG(k-1)..MAG*k-1) parks at free MAG*k: the first
+    // FLOOR64 fill the floor, the next two the overflow; block
+    // MAG * (1 + FLOOR64) is in overflow record 2.
+    let parked = blocks[MAG * (1 + FLOOR64)];
     assert_eq!(
         heap.dbg_state_byte_state_for(parked),
         Some(1),
@@ -219,13 +229,51 @@ fn double_free_of_an_overflow_parked_block_is_rejected() {
     drop(lease);
 }
 
+/// Classes above 144 B have no floor under `small-lane-batch`: full magazines
+/// park in the overflow only (`tests/heap_core_depot.rs` has them with the
+/// overflow off).
+#[cfg(all(feature = "small-lane-batch", not(feature = "hardened")))]
+#[test]
+fn floorless_mid_classes_park_into_the_overflow_and_reload() {
+    let _s = Serial::lock();
+    let mut lease = claim();
+    let heap = lease.core();
+    for size in [256usize, 1024] {
+        heap.dbg_flush_all();
+        let c = heap.dbg_class_for(l(size)).unwrap();
+        let ring = BUDGET / (size * MAG);
+        let n = MAG * (1 + ring + 2);
+        let blocks = alloc_n(heap, size, n);
+        assert_eq!(heap.dbg_tcache_count(c), 0, "refills are whole magazines");
+        let before = heap.dbg_depot_overflow();
+        free_all(heap, size, &blocks);
+        let after = heap.dbg_depot_overflow();
+        assert_eq!(heap.dbg_depot_ring(c), (0, ring, 1), "size {size}: parked");
+        assert_eq!(after[BYTES] as usize, BUDGET);
+        assert_eq!(after[PARKS] - before[PARKS], ring as u64);
+        assert_eq!(after[BUDGET_REFUSALS], before[BUDGET_REFUSALS]);
+        let freed: HashSet<usize> = blocks.iter().map(|p| *p as usize).collect();
+        let again = alloc_n(heap, size, n);
+        let got: HashSet<usize> = again.iter().map(|p| *p as usize).collect();
+        assert_eq!(got.len(), n, "size {size}: no duplicate address");
+        assert_eq!(got, freed, "size {size}: reissued exactly the freed blocks");
+        let reloaded = heap.dbg_depot_overflow();
+        assert_eq!(reloaded[RELOADS] - after[RELOADS], ring as u64);
+        assert_eq!(reloaded[BYTES], 0);
+        assert_eq!(heap.dbg_depot_ring(c), (0, 0, 0));
+        free_all(heap, size, &again);
+    }
+    heap.dbg_flush_all();
+    drop(lease);
+}
+
 #[test]
 fn trim_drains_the_overflow_and_returns_its_pages() {
     let _s = Serial::lock();
     let mut lease = claim();
     let heap = lease.core();
     heap.dbg_flush_all();
-    let n = 16 * (1 + FLOOR64 + OVF64);
+    let n = MAG * (1 + FLOOR64 + OVF64);
     let blocks = alloc_n(heap, 64, n);
     free_all(heap, 64, &blocks);
     assert!(heap.dbg_depot_overflow()[BYTES] > 0);
@@ -259,14 +307,14 @@ fn idle_class_overflow_decays_and_a_cycling_class_does_not() {
     let heap = lease.core();
     heap.dbg_flush_all();
     // Fill class 64's overflow, then leave it idle.
-    let n = 16 * (1 + FLOOR64 + OVF64);
+    let n = MAG * (1 + FLOOR64 + OVF64);
     let parked = alloc_n(heap, 64, n);
     free_all(heap, 64, &parked);
     assert_eq!(heap.dbg_depot_len(C64), FLOOR64 + OVF64);
     let d0 = heap.dbg_depot_overflow()[DECAY];
     // Cold events on class 16: cohorts larger than its floor park and reload
     // repeatedly (each cycle is a fill-and-empty, so class 16 never decays).
-    let cohort = 16 * (1 + 8 + 4);
+    let cohort = MAG * (1 + FLOOR16 + 4);
     for _ in 0..200 {
         let v = alloc_n(heap, 16, cohort);
         free_all(heap, 16, &v);
@@ -280,7 +328,7 @@ fn idle_class_overflow_decays_and_a_cycling_class_does_not() {
     );
     // Class 16 kept cycling through its overflow: its records are still there.
     assert!(
-        heap.dbg_depot_len(C16) > 8,
+        heap.dbg_depot_len(C16) > FLOOR16,
         "cycling class not decayed away"
     );
     heap.dbg_flush_all();
@@ -294,7 +342,7 @@ fn a_cycle_inside_the_budget_never_decays() {
     let heap = lease.core();
     heap.dbg_flush_all();
     let d0 = heap.dbg_depot_overflow()[DECAY];
-    let n = 16 * (1 + FLOOR64 + OVF64);
+    let n = MAG * (1 + FLOOR64 + OVF64);
     for _ in 0..300 {
         let v = alloc_n(heap, 64, n);
         free_all(heap, 64, &v);

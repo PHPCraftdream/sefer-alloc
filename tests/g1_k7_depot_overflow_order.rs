@@ -2,8 +2,8 @@
 //! the overflow newest first, also across the ring's wrap, oldest-first decay of
 //! ⌈h/2⌉ records per idle epoch with at most `DECAY_WORK` (4) per cold event,
 //! and decay driven by virgin (`alloc_zeroed`) refills too. One config per
-//! binary: every heap has a 16 KiB budget, so class 64 B (1 KiB per magazine)
-//! has a ring of 16 records above its floor of 8.
+//! binary: every heap's budget is 16 magazines of class 64 B, so its ring has
+//! 16 records above its floor of 8 (of 1 under `small-lane-batch`).
 #![cfg(all(
     feature = "alloc-global",
     feature = "fastbin",
@@ -18,11 +18,15 @@ use std::alloc::Layout;
 use std::collections::HashSet;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-const BUDGET: usize = 16 * 1024;
+/// `small-lane-batch` (inert under `hardened`): 64 slots and a floor of one.
+const BATCH: bool = cfg!(all(feature = "small-lane-batch", not(feature = "hardened")));
+const MAG: usize = if BATCH { 64 } else { 16 };
+const BUDGET: usize = MAG * 1024;
 const C64: usize = 3;
-const FLOOR: usize = 8;
-const RING: usize = BUDGET / (64 * 16);
-const MAG: usize = 16;
+const FLOOR: usize = if BATCH { 1 } else { 8 };
+const RING: usize = BUDGET / (64 * MAG);
+/// Magazines a class-64 cycle parks without leaving its floor.
+const IN_FLOOR: usize = if BATCH { 1 } else { 4 };
 const DECAY: usize = 5;
 const S_MAG: u8 = 1;
 const S_FREE: u8 = 2;
@@ -130,7 +134,8 @@ fn states(heap: &HeapCore, mag: &HashSet<usize>) -> HashSet<u8> {
 fn drive_decay(heap: &mut HeapCore, d0: u64, stop: u64, zeroed: bool) -> (Vec<u64>, Vec<*mut u8>) {
     let mut seen = vec![heap.dbg_depot_overflow()[DECAY] - d0];
     let mut keep = Vec::new();
-    for _ in 0..64 * 1024 {
+    // 4096 class-16 refills.
+    for _ in 0..4096 * MAG {
         let before = heap.dbg_depot_overflow()[DECAY];
         let p = if zeroed {
             heap.alloc_zeroed(l(16))
@@ -282,7 +287,7 @@ fn a_floor_sized_cycle_never_touches_a_full_overflow() {
     fill(heap, 1 + FLOOR + RING);
     let s0 = heap.dbg_depot_overflow();
     for _ in 0..50 {
-        let v = alloc_n(heap, 64, MAG * 5);
+        let v = alloc_n(heap, 64, MAG * (1 + IN_FLOOR));
         free_all(heap, 64, &v);
     }
     let s1 = heap.dbg_depot_overflow();

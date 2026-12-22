@@ -19,11 +19,14 @@ use sefer_alloc::registry::{bootstrap, HeapCore, HeapRegistry};
 use std::alloc::Layout;
 use std::collections::HashSet;
 
-const BUDGET: usize = 16 * 1024;
+/// `small-lane-batch` (inert under `hardened`): 64 slots and a floor of one.
+const BATCH: bool = cfg!(all(feature = "small-lane-batch", not(feature = "hardened")));
+const MAG: usize = if BATCH { 64 } else { 16 };
+/// 64 records of 16 B blocks.
+const BUDGET: usize = MAG * 1024;
 const C16: usize = 0;
 const C64: usize = 3;
-const FLOOR: usize = 8;
-const MAG: usize = 16;
+const FLOOR: usize = if BATCH { 1 } else { 8 };
 const BYTES: usize = 0;
 const PARKS: usize = 1;
 const OS_REFUSALS: usize = 4;

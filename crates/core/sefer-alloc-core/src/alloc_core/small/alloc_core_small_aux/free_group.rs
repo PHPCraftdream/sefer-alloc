@@ -55,22 +55,17 @@ impl FreeGroup {
         next.map_addr(|a| a & !Self::TAG_MASK)
     }
 
-    /// The ordinary link behind the link word of a `block_size` block. Low bits
-    /// holding a count no group of this class can have mean a misaligned link:
-    /// fatal, as for an ordinary one. Low bits that are a valid count on a block
-    /// that heads no group are dropped unnoticed by a pop.
+    /// The ordinary link behind the link word of a `block_size` block. A word
+    /// whose low bits are a count no group of this class can have is returned
+    /// as it is: the caller's bounds check rejects it like any misaligned link.
+    /// Low bits that are a valid count on a block that heads no group are
+    /// dropped unnoticed.
     #[inline(always)]
     pub(in crate::alloc_core) fn untag_checked(next: *mut u8, block_size: usize) -> *mut u8 {
         if next.addr() & Self::TAG_MASK > max_words(block_size) {
-            Self::misaligned_link();
+            return next;
         }
         Self::untag(next)
-    }
-
-    #[cold]
-    #[inline(never)]
-    fn misaligned_link() -> ! {
-        fatal(b"node: free-list continuation out of range or misaligned\n")
     }
 
     /// Turn an already linked run into groups. `run[0]` was linked first, onto
@@ -129,9 +124,12 @@ impl FreeGroup {
         bounds: ContinuationBounds,
     ) -> Self {
         let n = next.addr() & Self::TAG_MASK;
-        if n > max_words(block_size) {
-            Self::misaligned_link();
-        }
+        // An impossible count is a misaligned link; this check aborts on it.
+        let first = Node::continuation_offset_or_fatal(
+            segment,
+            Self::untag_checked(next, block_size),
+            bounds,
+        );
         if head_off as usize + block_size > bump {
             fatal(b"node: free-list group header invalid\n");
         }
@@ -147,7 +145,8 @@ impl FreeGroup {
             Node::read_u32_unaligned(Node::offset(head, NODE_SIZE + WORD * i).cast_const().cast())
         };
         let mut members = [0u32; MAX_WORDS];
-        members[0] = checked(Self::untag(next));
+        prefetch_for_write(Node::deref(segment, first as usize));
+        members[0] = first;
         for (i, member) in members[1..n].iter_mut().enumerate() {
             *member = checked(segment.wrapping_add(word(i) as usize));
         }

@@ -13,7 +13,14 @@ use std::alloc::Layout;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
 
-const CAP: usize = 16;
+/// `small-lane-batch` (inert under `hardened`): 64 slots, floors of one up to
+/// 144 B and none above.
+const BATCH: bool = cfg!(all(feature = "small-lane-batch", not(feature = "hardened")));
+const CAP: usize = if BATCH { 64 } else { 16 };
+/// Floor magazines of the 16 B class.
+const FLOOR16: usize = if BATCH { 1 } else { 8 };
+/// Parked bytes of the classes 16..192 B with full floors.
+const SMALL_BUDGET: usize = if BATCH { 31_744 } else { 64_256 };
 static SERIAL: AtomicBool = AtomicBool::new(false);
 struct Serial;
 impl Serial {
@@ -53,7 +60,11 @@ fn depot_budget_and_real_class_caps() {
     let mut lease = claim_floor_only().expect("claim");
     let heap = lease.core();
     let sizes = [16, 32, 48, 64, 80, 112, 144, 192];
-    let k = [8usize, 8, 8, 8, 8, 8, 7, 1];
+    let k = if BATCH {
+        [1usize, 1, 1, 1, 1, 1, 1, 0]
+    } else {
+        [8, 8, 8, 8, 8, 8, 7, 1]
+    };
     let mut budget = 0;
     for (c, size) in sizes.into_iter().enumerate() {
         assert_eq!(
@@ -63,7 +74,7 @@ fn depot_budget_and_real_class_caps() {
         assert_eq!(heap.dbg_free_park_cap(c), Some(CAP));
         budget += size * CAP * k[c];
     }
-    assert_eq!(budget, 64_256);
+    assert_eq!(budget, SMALL_BUDGET);
     assert!(budget <= 65_536);
     drop(lease);
 }
@@ -76,8 +87,10 @@ fn depot_roundtrip_preserves_all_parked_addresses() {
     let heap = lease.core();
     heap.dbg_flush_all();
     let layout = l16();
-    let mut blocks = Vec::with_capacity(144);
-    for _ in 0..144 {
+    let held = CAP * (FLOOR16 + 1);
+    let parked = CAP * FLOOR16 + 1;
+    let mut blocks = Vec::with_capacity(held);
+    for _ in 0..held {
         let p = heap.alloc(layout);
         assert!(!p.is_null());
         blocks.push(p);
@@ -85,17 +98,17 @@ fn depot_roundtrip_preserves_all_parked_addresses() {
     assert_eq!(
         heap.dbg_tcache_count(0),
         0,
-        "144 allocations leave tcache empty"
+        "whole magazines leave tcache empty"
     );
-    let freed = &blocks[..129];
+    let freed = &blocks[..parked];
     for &p in freed {
         // SAFETY: distinct live allocations, freed exactly once.
         unsafe { heap.dealloc(p, layout) };
     }
-    assert_eq!(heap.dbg_depot_len(0), 8, "precondition before reload");
+    assert_eq!(heap.dbg_depot_len(0), FLOOR16, "precondition before reload");
     assert_eq!(heap.dbg_tcache_count(0), 1);
-    let mut reissued = Vec::with_capacity(129);
-    for _ in 0..129 {
+    let mut reissued = Vec::with_capacity(parked);
+    for _ in 0..parked {
         let p = heap.alloc(layout);
         assert!(!p.is_null());
         reissued.push(p);
@@ -106,7 +119,7 @@ fn depot_roundtrip_preserves_all_parked_addresses() {
     actual.sort_unstable();
     let multiset_ok = actual == expected;
     let unique_ok = actual.windows(2).all(|w| w[0] != w[1]);
-    let untouched_live = blocks[129..].iter().all(|p| !reissued.contains(p));
+    let untouched_live = blocks[parked..].iter().all(|p| !reissued.contains(p));
     // SAFETY: all reissued addresses are currently live and are returned once.
     for &p in &reissued {
         unsafe { heap.dealloc(p, layout) };
@@ -114,13 +127,10 @@ fn depot_roundtrip_preserves_all_parked_addresses() {
     drop(lease);
     assert!(
         multiset_ok,
-        "D2: sorted multiset of all 129 addresses conserved"
+        "D2: sorted multiset of all parked addresses conserved"
     );
     assert!(unique_ok, "D2: reissued set contains no duplicate address");
-    assert!(
-        untouched_live,
-        "the other 15 live allocations were not issued"
-    );
+    assert!(untouched_live, "the other live allocations were not issued");
 }
 
 #[test]
@@ -131,14 +141,17 @@ fn depot_overflow_flush_returns_exactly_one_magazine() {
     let heap = lease.core();
     heap.dbg_flush_all();
     let layout = l16();
-    let mut blocks = Vec::with_capacity(160);
-    for _ in 0..160 {
+    let held = CAP * (FLOOR16 + 2);
+    // Floor, a full magazine, and the free that overflows it.
+    let prefix = CAP * (FLOOR16 + 1) + 1;
+    let mut blocks = Vec::with_capacity(held);
+    for _ in 0..held {
         let p = heap.alloc(layout);
         assert!(!p.is_null());
         blocks.push(p);
     }
     let initial_live = heap.dbg_live_count_for(blocks[0]).unwrap();
-    for &p in &blocks[..145] {
+    for &p in &blocks[..prefix] {
         // SAFETY: each selected pointer is live and freed exactly once.
         unsafe { heap.dealloc(p, layout) };
     }
@@ -146,33 +159,37 @@ fn depot_overflow_flush_returns_exactly_one_magazine() {
         heap.dbg_depot_len(0) > 0,
         "precondition before overflow oracle"
     );
-    let free_count = blocks[..145]
+    let free_count = blocks[..prefix]
         .iter()
         .filter(|&&p| heap.dbg_state_byte_state_for(p) == Some(2))
         .count();
-    assert_eq!(free_count, 8, "overflow flushes half the full magazine");
+    assert_eq!(
+        free_count,
+        CAP / 2,
+        "overflow flushes half the full magazine"
+    );
     assert_eq!(
         heap.dbg_live_count_for(blocks[0]).unwrap(),
-        initial_live - 8
+        initial_live - (CAP / 2) as u32
     );
-    for &p in &blocks[145..] {
+    for &p in &blocks[prefix..] {
         // SAFETY: these allocations remain live and each is freed exactly once.
         unsafe { heap.dealloc(p, layout) };
     }
     assert!(heap.dbg_depot_len(0) > 0, "precondition before D1 flush");
-    let live_before = heap.dbg_live_count_for(blocks[145]).unwrap();
+    let live_before = heap.dbg_live_count_for(blocks[prefix]).unwrap();
     heap.dbg_flush_all();
     assert_eq!(heap.dbg_depot_len(0), 0);
     assert_eq!(
-        heap.dbg_live_count_for(blocks[145]).unwrap(),
-        live_before - (CAP * 9) as u32
+        heap.dbg_live_count_for(blocks[prefix]).unwrap(),
+        live_before - (CAP * (FLOOR16 + 1)) as u32
     );
-    let free_prefix = blocks[..145]
+    let free_prefix = blocks[..prefix]
         .iter()
         .filter(|&&p| heap.dbg_state_byte_state_for(p) == Some(2))
         .count();
     assert_eq!(
-        free_prefix, 145,
+        free_prefix, prefix,
         "every freed prefix block is FREE after flush"
     );
     drop(lease);
@@ -196,14 +213,14 @@ fn depot_full_flush_returns_parked_blocks_and_empties_store() {
         // SAFETY: each pointer is live and freed exactly once.
         unsafe { heap.dealloc(p, layout) };
     }
-    assert_eq!(heap.dbg_depot_len(0), 8, "precondition before flush");
+    assert_eq!(heap.dbg_depot_len(0), FLOOR16, "precondition before flush");
     let before = heap.dbg_live_count_for(ps[0]).unwrap();
     heap.dbg_flush_all();
     assert_eq!(heap.dbg_depot_len(0), 0);
     assert_eq!(heap.dbg_tcache_count(0), 0);
     assert_eq!(
         heap.dbg_live_count_for(ps[0]).unwrap(),
-        before - (CAP * 9) as u32
+        before - (CAP * (FLOOR16 + 1)) as u32
     );
     for &p in &ps {
         assert_eq!(heap.dbg_state_byte_state_for(p), Some(2));
@@ -230,7 +247,11 @@ fn parked_double_free_is_rejected_by_magazine_oracle() {
         // SAFETY: each pointer is live and freed exactly once.
         unsafe { heap.dealloc(p, layout) };
     }
-    assert_eq!(heap.dbg_depot_len(0), 8, "precondition before double-free");
+    assert_eq!(
+        heap.dbg_depot_len(0),
+        FLOOR16,
+        "precondition before double-free"
+    );
     let parked = ps[0];
     assert_eq!(heap.dbg_state_byte_state_for(parked), Some(1));
     assert!(!heap.dbg_tcache_contains(0, parked));
@@ -239,7 +260,7 @@ fn parked_double_free_is_rejected_by_magazine_oracle() {
     unsafe { heap.dealloc(parked, layout) };
     assert_eq!(heap.dbg_state_byte_state_for(parked), Some(1));
     assert_eq!(heap.dbg_live_count_for(parked).unwrap(), live);
-    assert_eq!(heap.dbg_depot_len(0), 8);
+    assert_eq!(heap.dbg_depot_len(0), FLOOR16);
     drop(lease);
 }
 
@@ -361,13 +382,14 @@ fn depot_reload_is_conservatively_non_virgin() {
     unsafe { heap.dealloc(issued, layout) };
     drop(lease);
     assert_eq!(reload_count, CAP as u16 - 1);
-    assert_eq!(reload_occupancy, 7);
+    assert_eq!(reload_occupancy, FLOOR16 - 1);
     assert_eq!(virgin_mask, 0);
     assert_eq!(bytes, [0; 16]);
 }
 
-/// G1-K5: classes 240..1024 B have a depot of two magazines; the parked-block
-/// bound per thread stays within the const-asserted budget.
+/// G1-K5: classes 240..1024 B have a floor of two magazines (none under
+/// `small-lane-batch`); the parked-block bound per thread stays within the
+/// const-asserted budget.
 #[test]
 fn depot_mid_classes_budget_and_caps() {
     let _s = Serial::lock();
@@ -375,7 +397,7 @@ fn depot_mid_classes_budget_and_caps() {
     let mut lease = claim_floor_only().expect("claim");
     let heap = lease.core();
     let sizes = [240, 256, 304, 384, 480, 512, 608, 768, 960, 1024];
-    let mut budget = 64_256;
+    let mut budget = SMALL_BUDGET;
     for (i, size) in sizes.into_iter().enumerate() {
         let c = 8 + i;
         assert_eq!(
@@ -383,16 +405,19 @@ fn depot_mid_classes_budget_and_caps() {
             Some(c)
         );
         assert_eq!(heap.dbg_free_park_cap(c), Some(CAP));
-        budget += size * CAP * 2;
+        if !BATCH {
+            budget += size * CAP * 2;
+        }
     }
-    assert_eq!(budget, 241_408);
+    assert_eq!(budget, if BATCH { 31_744 } else { 241_408 });
     assert!(budget <= 240 * 1024);
     drop(lease);
 }
 
-/// G1-K5: a mid class parks exactly two full magazines, the next overflow
-/// takes the flush arm, and reloads hand back only blocks this test freed.
-/// A class above 1024 B never parks.
+/// G1-K5: a mid class parks exactly its floor (two full magazines), the next
+/// overflow takes the flush arm, and reloads hand back only blocks this test
+/// freed. A class above 1024 B never parks. Under `small-lane-batch` the floor
+/// is empty; `tests/g1_k7_depot_overflow.rs` covers these classes' parking.
 #[test]
 fn depot_mid_class_parks_two_and_reloads() {
     let _s = Serial::lock();
@@ -415,16 +440,16 @@ fn depot_mid_class_parks_two_and_reloads() {
         }
         assert_eq!(
             heap.dbg_depot_len(c),
-            2,
-            "size {size}: two parked magazines"
+            if BATCH { 0 } else { 2 },
+            "size {size}: parked magazines"
         );
         let resident = heap.dbg_tcache_count(c) as usize;
-        let take = resident + 2 * CAP;
+        let take = resident + if BATCH { 0 } else { 2 * CAP };
         let reissued: Vec<*mut u8> = (0..take).map(|_| heap.alloc(layout)).collect();
         assert_eq!(
             heap.dbg_depot_len(c),
             0,
-            "size {size}: both magazines reloaded"
+            "size {size}: every parked magazine reloaded"
         );
         let mut uniq: Vec<usize> = reissued.iter().map(|p| *p as usize).collect();
         uniq.sort_unstable();

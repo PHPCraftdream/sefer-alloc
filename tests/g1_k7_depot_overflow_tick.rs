@@ -3,7 +3,8 @@
 //! own segment refill disarms it once the overflow is empty, the teardown
 //! drain disarms all — and the decay still reaches records parked by a class
 //! that no longer refills (pure segment refills of another class drive it).
-//! 16 KiB budget: class 64 B parks 16 records above its floor of 8.
+//! The budget holds 16 records of class 64 B above its floor of 8 (of 1 under
+//! `small-lane-batch`).
 #![cfg(all(
     feature = "alloc-global",
     feature = "fastbin",
@@ -17,10 +18,13 @@ use sefer_alloc::registry::{bootstrap, HeapCore, HeapLease, HeapRegistry};
 use std::alloc::Layout;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-const BUDGET: usize = 16 * 1024;
+/// `small-lane-batch` (inert under `hardened`): 64 slots and a floor of one.
+const BATCH: bool = cfg!(all(feature = "small-lane-batch", not(feature = "hardened")));
+const MAG: usize = if BATCH { 64 } else { 16 };
+const BUDGET: usize = MAG * 1024;
 const C64: usize = 3;
-const FLOOR64: usize = 8;
-const OVF64: usize = BUDGET / (64 * 16);
+const FLOOR64: usize = if BATCH { 1 } else { 8 };
+const OVF64: usize = BUDGET / (64 * MAG);
 const ARMS: usize = 9;
 const DISARMS: usize = 10;
 /// A small class above the depot classes (> 1024 B): every refill is a
@@ -97,7 +101,7 @@ fn a_park_arms_every_class_and_an_empty_overflow_disarms_lazily() {
     let s0 = heap.dbg_depot_overflow();
 
     // Fill class 64's floor and ring: the first overflow park arms all.
-    cycle(heap, 64, 16 * (1 + FLOOR64 + OVF64));
+    cycle(heap, 64, MAG * (1 + FLOOR64 + OVF64));
     assert_eq!(heap.dbg_depot_ring(C64).1, OVF64);
     let full = mirrored(heap);
     assert!(all_small(full), "armed {full:#x} covers every small class");
@@ -107,7 +111,7 @@ fn a_park_arms_every_class_and_an_empty_overflow_disarms_lazily() {
     // Drain class 64's magazine, floor and ring into live blocks: the
     // overflow is empty, but no class has refilled from segments yet —
     // still armed.
-    let held = alloc_n(heap, 64, 16 * (1 + FLOOR64 + OVF64));
+    let held = alloc_n(heap, 64, MAG * (1 + FLOOR64 + OVF64));
     assert_eq!(heap.dbg_depot_ring(C64), (0, 0, 0));
     assert_eq!(heap.dbg_depot_overflow()[0], 0, "no bytes parked");
     assert_eq!(mirrored(heap), full, "disarm is lazy");
@@ -148,7 +152,7 @@ fn segment_refills_of_another_class_decay_an_idle_ring() {
     let mut lease = claim();
     let heap = lease.core();
     heap.dbg_flush_all();
-    cycle(heap, 64, 16 * (1 + FLOOR64 + OVF64));
+    cycle(heap, 64, MAG * (1 + FLOOR64 + OVF64));
     assert_eq!(heap.dbg_depot_ring(C64).1, OVF64);
     let d0 = heap.dbg_depot_overflow()[5];
     // Only the 2048 B class runs: no depot, so every refill is a segment
@@ -177,7 +181,7 @@ fn a_recycled_slot_starts_disarmed() {
     let mut lease = claim();
     let heap = lease.core();
     heap.dbg_flush_all();
-    cycle(heap, 64, 16 * (1 + FLOOR64 + OVF64));
+    cycle(heap, 64, MAG * (1 + FLOOR64 + OVF64));
     assert!(all_small(mirrored(heap)));
     drop(lease);
     let mut lease = claim();

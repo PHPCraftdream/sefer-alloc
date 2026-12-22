@@ -15,13 +15,17 @@ use sefer_alloc::alloc_core::LargeCacheConfig;
 use sefer_alloc::registry::{bootstrap, config_conflicts_total, HeapCore, HeapRegistry};
 use std::alloc::Layout;
 
+/// `small-lane-batch` (inert under `hardened`): 64 slots and a floor of one.
+const BATCH: bool = cfg!(all(feature = "small-lane-batch", not(feature = "hardened")));
+const MAG: usize = if BATCH { 64 } else { 16 };
+const FLOOR: usize = if BATCH { 1 } else { 8 };
 const BUDGET: usize = 64 * 1024;
 const PARKS: usize = 1;
 const BYTES: usize = 0;
 
 fn cycle(heap: &mut HeapCore) {
     let l = Layout::from_size_align(64, 8).unwrap();
-    let v: Vec<_> = (0..16 * (1 + 8 + 4)).map(|_| heap.alloc(l)).collect();
+    let v: Vec<_> = (0..MAG * (1 + FLOOR + 4)).map(|_| heap.alloc(l)).collect();
     assert!(v.iter().all(|p| !p.is_null()));
     for &p in &v {
         // SAFETY: each pointer is a distinct live allocation of 64 B.

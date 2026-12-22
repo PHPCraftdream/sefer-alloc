@@ -20,7 +20,12 @@ fn own_free_resolves_once_and_parks_every_block() {
         .expect("claim heap");
     let heap = lease.core();
     let layout = Layout::from_size_align(16, 8).unwrap();
-    const N: usize = 16;
+    // One full refill, the magazine depth: 64 under `small-lane-batch`.
+    const N: usize = if cfg!(all(feature = "small-lane-batch", not(feature = "hardened"))) {
+        64
+    } else {
+        16
+    };
     let mut blocks = [core::ptr::null_mut(); N];
     for block in &mut blocks {
         *block = heap.alloc(layout);

@@ -47,6 +47,15 @@ fn claim_floor_only() -> Option<sefer_alloc::registry::HeapLease> {
 
 const CLASS_SIZE: usize = 32;
 
+/// Magazine slots and depot floor of the 32 B class: `small-lane-batch`
+/// (inert under `hardened`) has 64 and one.
+#[cfg(feature = "fastbin")]
+const BATCHED: bool = cfg!(all(feature = "small-lane-batch", not(feature = "hardened")));
+#[cfg(feature = "fastbin")]
+const MAG_CAP: usize = if BATCHED { 64 } else { 16 };
+#[cfg(feature = "fastbin")]
+const DEPOT_K: usize = if BATCHED { 1 } else { 8 };
+
 fn layout() -> Layout {
     Layout::from_size_align(CLASS_SIZE, 16).unwrap()
 }
@@ -66,9 +75,9 @@ fn owner_state(ptr: *mut u8, c: usize) -> (usize, u32, u32) {
 /// segment's live count is exactly their sum. `held` is non-empty and its
 /// first entry names the segment under observation.
 fn assert_accounted(heap: &HeapCore, held: &[*mut u8], c: usize) {
-    // B4 depot (DP-3): parked magazines are live-credited too (16 blocks each).
+    // B4 depot (DP-3): parked magazines are live-credited too.
     #[cfg(feature = "fastbin")]
-    let resident = heap.dbg_tcache_count(c) as usize + 16 * heap.dbg_depot_len(c);
+    let resident = heap.dbg_tcache_count(c) as usize + MAG_CAP * heap.dbg_depot_len(c);
     #[cfg(not(feature = "fastbin"))]
     let resident = {
         let _ = heap; // no magazine exists without `fastbin`
@@ -92,13 +101,13 @@ fn resident(heap: &HeapCore, c: usize) -> usize {
 #[cfg(feature = "fastbin")]
 fn fill_depot(heap: &mut HeapCore, held: &mut Vec<*mut u8>, c: usize) {
     let mut fresh = Vec::new();
-    for _ in 0..16 * 9 {
+    for _ in 0..MAG_CAP * (DEPOT_K + 1) {
         let ptr = heap.alloc(layout());
         assert!(!ptr.is_null());
         fresh.push(ptr);
     }
     let mut freed = 0;
-    while heap.dbg_depot_len(c) < 8 {
+    while heap.dbg_depot_len(c) < DEPOT_K {
         assert!(freed < fresh.len(), "depot never filled");
         // SAFETY: `fresh[freed]` came from this heap with this layout, freed once.
         unsafe { heap.dealloc(fresh[freed], layout()) };

@@ -133,6 +133,7 @@ export const OPTIN_ROWS = [
     kind: 'test',
     features: 'production-fast misuse-checks internals bench-internals',
     target: { flag: '--test', name: 'small_lane_batch' },
+    extraArgs: ['--test', 'g1_k7_depot_overflow', '--test', 'heap_core_depot', '--test', 'state_byte_heap_magazine'],
     note:
       'With the state-byte guards: a run with a rejected entry must stay ' +
       'ungrouped.',
@@ -142,7 +143,15 @@ export const OPTIN_ROWS = [
     kind: 'test',
     features: 'production-fast virgin-zero-skip internals bench-internals',
     target: { flag: '--test', name: 'small_lane_batch' },
+    extraArgs: ['--test', 'g1_k7_depot_overflow', '--test', 'heap_core_depot'],
     note: 'The u64 virgin mask: zeroed allocation after recycling.',
+  },
+  {
+    id: 'test-small-lane-batch-commit-faults',
+    kind: 'test',
+    features: 'production-fast internals bench-internals lazy-commit-fault-injection',
+    target: { flag: '--test', name: 'g1_k7_depot_overflow_faults' },
+    note: 'Refused commits of the overflow ring with 512 B records.',
   },
   {
     id: 'test-production-fast',
