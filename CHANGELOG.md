@@ -24,6 +24,13 @@ see [docs/changelog/README.md](docs/changelog/README.md) for the table of conten
 
 - [measurement] `docs/perf/P630_ALLOCATION_LEVERS_RESULTS.md`: two finished runs of throwaway builds on hosted AMD Linux, single-threaded scenarios. By the rules frozen before the data the choice is `dcw` (64-slot magazine, grouped free-list links, write prefetch of the next block): cells whose upper bound against mimalloc is above 1.10 fall from 9 to 3 of 21 (three CPU classes x seven scenarios). It is a candidate for implementation (task #572), not a G1 verdict. No runtime code, feature or default changed.
 - [measurement] Limits stated with the result: the stage 2 run took two attempts and the choice depends on pooling them (attempt 2 alone picks `dc`); the 64-slot magazine adds 9,600 B of per-heap metadata and 18,816 B to `HeapCore`, a cost the owner has not accepted. `docs/perf/p630/p630_digest.py` derives every table from the archived raw data.
+### Measurement/Diagnostics: P627 amended for `production-fast` before any series data, task #569 (2026-12-22)
+
+- [measurement] `docs/perf/P627_G1_LAYOUT_RANDOMIZED_STANDING_DESIGN.md` section 8, `docs/perf/p627/` and `p627_slot.yml`. Arms are now `production`, its anchor, `production-fast`, `production-fast` with `carve-first`, and `mi`, in five blocks of five per round (2100 launches per job). Frozen: activation checks on the measured host, attempt 1 only, one series commit, a dispatch ledger, and the decision rules. Packed archives are named `p627-`. No series data exists and nothing was dispatched; no runtime code, feature or default changed.
+
+### Measurement/Diagnostics: P611 C1 `flush-mix` Callgrind pre-check package, task #559 (2026-12-22)
+
+- [measurement] Adds the opt-in Cargo feature `flush-mix` (not in `production`; other builds unchanged): the magazine overflow flush partitions its batch by segment and resolves each distinct segment once. `docs/perf/p611/` and the manual workflow `p611-flush-mix-precheck.yml` compare Callgrind Ir of the shipping builds `production` and `production flush-mix` on growmix, wild and phase. Criteria frozen before data: growmix saves at least 20 Ir per overflow flush, wild and phase grow by at most 5 bp. A `bench-internals` build only proves that the path ran, because its base lookup is instrumented and would show a saving production does not have. New test `tests/p611_flush_mix_equivalence.rs` in its own matrix row. No dispatch and no result yet; on NO-GO the variant is removed (list in the package README).
 
 ### Measurement/Diagnostics: P629 how the own-thread small free finds its segment — header owner word and bank-only lanes, task #567 (2026-12-22)
 

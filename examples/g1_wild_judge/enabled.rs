@@ -79,6 +79,13 @@ mod p496_route_diag;
 #[path = "p448_no_flush.rs"]
 mod p448_no_flush;
 
+/// P611 C1 `flush-mix` pre-check: build identity + per-thread counter
+/// readout; compiled ONLY under the exact availability conjunction, so
+/// builds without `flush-mix` compile zero new code here.
+#[cfg(all(feature = "flush-mix", feature = "bench-internals"))]
+#[path = "p611_flush_mix_diag.rs"]
+mod p611_flush_mix_diag;
+
 #[path = "pre_timer_diag.rs"]
 mod pre_timer_diag;
 
@@ -310,6 +317,11 @@ pub(super) fn run_main() {
     // allocator call and the timer (same point as p613_stack::begin; nothing
     // enters the window).
     let p619_pre = p619_stack::begin(arm);
+    // P611 C1: zero the thread-local `flush-mix` counters strictly BEFORE the
+    // timer and the first workload allocator call of the measured run (same
+    // baseline point as the p600/p610/p613/p615/p619 stacks).
+    #[cfg(all(feature = "flush-mix", feature = "bench-internals"))]
+    p611_flush_mix_diag::reset();
     let t = Instant::now();
     let idle_wall_ns = workloads::run_workload(
         &a,
@@ -327,6 +339,9 @@ pub(super) fn run_main() {
         Some(ns) => ns,
         None => t.elapsed().as_nanos(),
     };
+    // P611 C1: read-and-clear the counters strictly AFTER the timer stopped.
+    #[cfg(all(feature = "flush-mix", feature = "bench-internals"))]
+    let p611_mix = p611_flush_mix_diag::take();
     let PreTimer {
         run_diag,
         diagnostics:
@@ -701,6 +716,10 @@ pub(super) fn run_main() {
         os
     };
     let os = format!("{os}{}", p448_no_flush::json_suffix(&a[1], wall_ns));
+    // P611 C1: appended build-identity + counter object on EVERY arm of a
+    // `flush-mix` + `bench-internals` build; every other build emits nothing.
+    #[cfg(all(feature = "flush-mix", feature = "bench-internals"))]
+    let os = format!("{os}{}", p611_flush_mix_diag::json_suffix(p611_mix));
 
     // Task #388 slot repair: build identity (`binary_mode`) and the
     // requested/resolved carve-first readback fields, printed for EVERY arm

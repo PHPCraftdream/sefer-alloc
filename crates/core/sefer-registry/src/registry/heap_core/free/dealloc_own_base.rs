@@ -850,7 +850,12 @@ impl HeapCore {
         root: *mut u8,
         block: *mut u8,
     ) {
-        use crate::registry::heap_core::state::tcache::{FLUSH_N, FREE_PARK_CAP, TCACHE_CAP};
+        use crate::registry::heap_core::state::tcache::{FREE_PARK_CAP, TCACHE_CAP};
+        // P611 C1: the magazine flush half-batch size is referenced only by
+        // the production overflow arm below; under `flush-mix` that arm is
+        // cfg-excluded (the variant reads FLUSH_N inside `flush_overflow_mix`).
+        #[cfg(not(feature = "flush-mix"))]
+        use crate::registry::heap_core::state::tcache::FLUSH_N;
         let cap = FREE_PARK_CAP[c] as usize;
         // SAFETY: `base` is a canonical registered root obtained under the allocator's table/route ownership protocol; the caller keeps the mapping live for every use of the returned metadata view (`SegmentMeta::new` # Safety).
         let meta = unsafe { crate::alloc_core::segment_header::SegmentMeta::new(root) };
@@ -985,6 +990,9 @@ impl HeapCore {
         // valid live small-class-`c` allocation owned by this core's
         // magazine (just freed into it under the alloc-xthread/fastbin
         // path); each is returned to the substrate exactly once here.
+        #[cfg(feature = "flush-mix")]
+        self.flush_overflow_mix(c, root);
+        #[cfg(not(feature = "flush-mix"))]
         flush_class_internal!(&self.tcache.classes[c].slots[0..FLUSH_N], FLUSH_N);
         self.magazine_compact_push(c, off, root, block);
     }
