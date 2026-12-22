@@ -385,6 +385,39 @@ impl AllocCore {
         sefer_segment::support::counters_impl::flush_lookup_diag::take()
     }
 
+    // --- P611 C1: `flush-mix` overflow-flush diagnostic counters
+    // --- (delegations to
+    // --- `sefer_segment::support::counters_impl::flush_mix_diag`).
+    // --- Reset BEFORE the measured window, take AFTER it stops.
+
+    /// MEASUREMENT-ONLY (P611 C1): zero the current thread's `flush-mix`
+    /// overflow-flush counters.
+    #[doc(hidden)]
+    #[cfg(all(feature = "flush-mix", feature = "bench-internals"))]
+    pub fn dbg_flush_mix_reset() {
+        sefer_segment::support::counters_impl::flush_mix_diag::reset();
+    }
+
+    /// MEASUREMENT-ONLY (P611 C1): read the current thread's `flush-mix`
+    /// overflow-flush counters without clearing them.
+    #[doc(hidden)]
+    #[cfg(all(feature = "flush-mix", feature = "bench-internals"))]
+    #[must_use]
+    pub fn dbg_flush_mix_snapshot(
+    ) -> sefer_segment::support::counters_impl::flush_mix_diag::FlushMixDiagSnapshot {
+        sefer_segment::support::counters_impl::flush_mix_diag::snapshot()
+    }
+
+    /// MEASUREMENT-ONLY (P611 C1): read-and-clear the current thread's
+    /// `flush-mix` overflow-flush counters.
+    #[doc(hidden)]
+    #[cfg(all(feature = "flush-mix", feature = "bench-internals"))]
+    #[must_use]
+    pub fn dbg_flush_mix_take(
+    ) -> sefer_segment::support::counters_impl::flush_mix_diag::FlushMixDiagSnapshot {
+        sefer_segment::support::counters_impl::flush_mix_diag::take()
+    }
+
     /// MEASUREMENT-ONLY (task #362): B4 U31 class-cursor DISCOVERY scan
     /// activation count — see `counters::B4_U31_DISCOVERY_SCANS`. Reads 0
     /// unless `bench-internals` is on. Exposed so the g1 wild judge can

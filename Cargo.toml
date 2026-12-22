@@ -565,6 +565,9 @@ free-route-bank-first = ["alloc-global", "fastbin", "sefer-registry?/free-route-
 # `free-route-bank-first`; `hardened` still removes the lane. NOT part of
 # `production`.
 free-lane-own-bank = ["alloc-global", "fastbin", "sefer-segment?/free-lane-own-bank", "sefer-alloc-core?/free-lane-own-bank", "sefer-registry?/free-lane-own-bank"]
+# P611 C1 diagnostic magazine overflow flush (default OFF, NOT part of
+# `production`; builds without it unchanged).
+flush-mix = ["alloc-global", "fastbin", "sefer-alloc-core?/flush-mix", "sefer-registry?/flush-mix", "sefer-segment?/flush-mix"]
 production = ["alloc-global", "alloc-xthread", "alloc-decommit", "fastbin", "alloc-segment-directory", "primordial-lazy-commit", "large-cache-adaptive", "small-pool-adaptive", "compact-segment-prefix"]
 
 # R34-3 (task #522, release-stabilization audit finding B1): a REAL semver

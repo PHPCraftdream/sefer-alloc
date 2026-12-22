@@ -16,6 +16,9 @@ const FREE_PATH_TESTS = [
 
 /** @type {import('./check-matrix.mjs').CheckRow[]} */
 export const OPTIN_ROWS = [
+  { id: 'test-p611-flush-mix', kind: 'test', features: 'flush-mix internals bench-internals',
+    extraArgs: ['--test', 'p611_flush_mix_equivalence'],
+    note: 'Task #559 P611 C1: the only row that RUNS tests/p611_flush_mix_equivalence.rs. The file excludes `hardened`, so --all-features compiles it to nothing.' },
   // P504 (task #444): the opt-in compact small-segment prefix is the real
   // Cargo feature `compact-segment-prefix` (OFF by default, NOT in
   // `production`). The feature is an EFFECTIVE-layout gate: in
