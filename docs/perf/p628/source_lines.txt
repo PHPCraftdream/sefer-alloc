@@ -1,0 +1,10 @@
+crates/core/sefer-registry/src/registry/heap_core/free/dealloc_fast.rs:41	if memo_key != key {
+crates/core/sefer-registry/src/registry/heap_core/free/dealloc_fast.rs:53	let kind = unsafe { SegmentHeader::kind_byte_at(root) } as usize;
+crates/core/sefer-registry/src/registry/heap_core/free/dealloc_fast.rs:90	if cnt >= FREE_PARK_CAP[c] as usize {
+crates/core/sefer-registry/src/registry/heap_core/free/dealloc_fast.rs:176	let kind = unsafe { SegmentHeader::kind_byte_at(root) } as usize;
+crates/core/sefer-registry/src/registry/heap_core/free/dealloc_fast.rs:177	if off < LANE_PS[kind] {
+crates/core/sefer-registry/src/registry/heap_core/free/dealloc_fast.rs:213	if cnt >= FREE_PARK_CAP[c] as usize {
+crates/core/sefer-segment/src/segment/segment_table/impl_group/hash.rs:38	if cached_key == key && cached_root.addr() == key {
+crates/core/sefer-segment/src/segment/segment_table/impl_group/hash.rs:115	let hit = stored == !key && root.addr() == key;
+crates/core/sefer-registry/src/registry/heap_core/alloc/hot.rs:204	if cnt > 0 {
+rust@20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/core/src/ptr/mod.rs:1758	crate::intrinsics::read_via_copy(src)
