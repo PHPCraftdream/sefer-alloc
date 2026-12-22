@@ -1,0 +1,140 @@
+# P631: levers on top of production-fast. Throwaway measurement branch: not for main.
+# Arms (production-fast = production + small-lane-batch):
+#   p = production; pn = p + lever-n (every class tile-coded: upper-bound probe, single thread only);
+#   f = production-fast; ctl = the f binaries again;
+#   fs = f + lever-s (no grouped links for a contiguous flush run);
+#   fsq = fs + lever-q (one-line issue prefetch); fsx = fs + lever-x (no issue prefetch);
+#   fsqn = fsq + lever-n; mi = mimalloc, run from the p binary.
+# Scripts: docs/perf/p631/p631_an.py (time), docs/perf/p631/p631_sim.py (activation).
+#
+# RULES FROZEN BEFORE DATA
+# Pool by class (7763, 9V74, 9V45) and by vendor (all AMD, all Intel); a ratio is the geometric mean over link orders with the 95% interval of an2.py.
+# 1. No decision unless each of 7763, 9V74 and 9V45 has at least one host; report the number of hosts per class. No decision if ctl/f leaves [0.99, 1.01] in any scenario of the AMD or Intel pool.
+# 2. Guard for every lever against its reference: in the scenarios that are not its target the upper bound is <= 1.015 separately on AMD and on Intel, and the median peak RSS ratio is <= 1.005.
+# 3. fs/f, target grow64, AMD: take at a ratio <= 0.990 with upper bound < 1; close at > 0.995; between them undecided.
+# 4. fsq/fs, targets wild and phase: take if on 9V45 both ratios are <= 0.985 and on 7763 and 9V74 both upper bounds are <= 1.015. Otherwise, if fsx/fs on 9V45 is <= 0.975 in both, record "choose the prefetch by CPU".
+# 5. pn/p, target grow64, AMD: design the real change at a ratio <= 0.980 with upper bound < 0.99 and a median peak RSS drop of at least 50 MiB; close at > 0.990.
+# 6. fsqn/mi, grow64: upper bound <= 1.10 on all three AMD classes means implement both; 1.10..1.12 only on 9V45 means add more arms; above that the question goes back to the owner.
+# 7. All results choose candidates only; the verdict comes from a new P627-type series.
+#
+# Readings the script uses, also fixed before data:
+#   "ratio" and "leaves" are about the point estimate, "upper bound" about the interval;
+#   peak RSS in rules 2 and 5 is the median over the runs of one host and must hold on every host
+#   (rule 2) or every AMD host (rule 5);
+#   with no Intel host the Intel half of rules 1 and 2 is not checked, and the script says so;
+#   a lever whose guard fails is not taken;
+#   a host with an incomplete raw.jsonl is left out and listed.
+#   only attempt 1 of a job counts; the run is not re-run for more data.
+name: p631-levers2
+on:
+  push:
+    branches: [p631-levers2-wd-20261222]
+permissions:
+  contents: read
+jobs:
+  sim:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@1.100
+      - name: Activation evidence (disassembly and Callgrind, no timing)
+        run: |
+          set -euo pipefail
+          OUT="$RUNNER_TEMP/out"; BIN="$RUNNER_TEMP/bin"; mkdir -p "$OUT" "$BIN"
+          sudo apt-get update -q && sudo apt-get install -y -q valgrind
+          git rev-parse HEAD > "$OUT/commit.txt"; rustc -Vv > "$OUT/rustc.txt"; valgrind --version > "$OUT/valgrind.txt"
+          export CARGO_PROFILE_RELEASE_DEBUG=line-tables-only
+          b() {
+            CARGO_TARGET_DIR="$RUNNER_TEMP/t-$1" cargo build --release --example g1_wild_judge --features "$2"
+            cp "$RUNNER_TEMP/t-$1/release/examples/g1_wild_judge" "$BIN/$1"
+            echo "$1 $(objdump -d --no-show-raw-insn "$BIN/$1" | grep -c prefetchw || true)" >> "$OUT/prefetchw.txt"
+            objdump -d -C --no-show-raw-insn "$BIN/$1" | awk '/^[0-9a-f]+ <.*>:$/{f=$0; sub(/^[0-9a-f]+ /,"",f)} /prefetchw/{print f}' | sort | uniq -c > "$OUT/prefetchw-$1.txt"
+          }
+          b p "production"
+          b pn "production lever-n"
+          b f "production-fast"
+          b fs "production-fast lever-s"
+          b fsq "production-fast lever-s lever-q"
+          b fsx "production-fast lever-s lever-x"
+          b fsqn "production-fast lever-s lever-q lever-n"
+          cat "$OUT/prefetchw.txt"
+          (cd "$BIN" && sha256sum *) | tee "$OUT/binaries.sha256"
+          for s in grow64 regrow wild phase; do
+            for v in p pn f fs fsq fsx fsqn; do
+              while [ "$(jobs -rp | wc -l)" -ge 4 ]; do wait -n; done
+              env -i PATH="$PATH" HOME="$HOME" valgrind --tool=callgrind --cache-sim=yes --branch-sim=yes --I1=32768,8,64 --D1=32768,8,64 --LL=524288,8,64 --callgrind-out-file="$OUT/$s-$v.out" "$BIN/$v" "$s" sefer 1 1 > "$OUT/$s-$v.json" 2> "$OUT/$s-$v.err" &
+            done
+          done
+          wait
+          python3 -B -I -X utf8 docs/perf/p631/p631_sim.py "$OUT" | tee "$OUT/activation.txt"
+      - name: Pack profiles
+        if: always()
+        run: find "$RUNNER_TEMP/out" -name '*.out' -exec gzip -9 {} + || true
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: p631-sim-a${{ github.run_attempt }}
+          path: ${{ runner.temp }}/out/
+          retention-days: 30
+  time:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        host: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@1.100
+      - name: Build seven judges, twelve link orders each
+        run: |
+          set -euo pipefail
+          OUT="$RUNNER_TEMP/out"; mkdir -p "$OUT/bin"
+          git rev-parse HEAD > "$OUT/commit.txt"; git rev-parse 'HEAD^{tree}' > "$OUT/tree.txt"; git status --porcelain > "$OUT/status.txt"
+          lscpu > "$OUT/lscpu.txt"; rustc -Vv > "$OUT/rustc.txt"; uname -srm > "$OUT/kernel.txt"
+          grep -m1 'model name' /proc/cpuinfo | cut -d: -f2- | sed 's/^ *//' | tee "$OUT/class.txt"
+          b() {
+            for seed in $(seq 1 12); do
+              CARGO_TARGET_DIR="$RUNNER_TEMP/t-$1" cargo rustc --release --example g1_wild_judge --features "$2" -- -C link-arg=-Wl,--shuffle-sections='.text*'=$seed 2>&1 | tail -n 1
+              cp "$RUNNER_TEMP/t-$1/release/examples/g1_wild_judge" "$OUT/bin/$1-$seed"
+            done
+          }
+          b p "production"
+          b pn "production lever-n"
+          b f "production-fast"
+          b fs "production-fast lever-s"
+          b fsq "production-fast lever-s lever-q"
+          b fsx "production-fast lever-s lever-x"
+          b fsqn "production-fast lever-s lever-q lever-n"
+          (cd "$OUT/bin" && sha256sum *) | tee "$OUT/binaries.sha256"
+          test "$(cut -d' ' -f1 "$OUT/binaries.sha256" | sort -u | wc -l)" -eq 84
+      - name: Interleaved runs
+        run: |
+          set -euo pipefail
+          OUT="$RUNNER_TEMP/out"; : > "$OUT/raw.jsonl"
+          arms=(p pn f ctl fs fsq fsx fsqn mi)
+          for s in wild phase regrow growmix grow64 grow1k large; do
+            for r in $(seq 0 2); do
+              for k in $(seq 0 11); do
+                i=$(( (r * 5 + k) % 12 + 1 ))
+                for n in $(seq 0 8); do
+                  if [ $((k % 2)) -eq 0 ]; then a=${arms[$(( (r * 3 + k + n) % 9 ))]}; else a=${arms[$(( (r * 3 + k + 9 - n) % 9 ))]}; fi
+                  case $a in mi) b=p; j=mi;; ctl) b=f; j=sefer;; *) b=$a; j=sefer;; esac
+                  line=$(env -i PATH="$PATH" HOME="$HOME" "$OUT/bin/$b-$i" "$s" "$j" 1 1)
+                  printf '{"v":"%s","layout":%s,"round":%s,"slot":%s,"rec":%s}\n' "$a" "$i" "$r" "$k" "$line" >> "$OUT/raw.jsonl"
+                done
+              done
+            done
+          done
+          test "$(wc -l < "$OUT/raw.jsonl")" -eq 2268
+          rm -r "$OUT/bin"
+      - name: Drop binaries of a failed job
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/out/bin"
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: p631-time-${{ matrix.host }}-a${{ github.run_attempt }}
+          path: ${{ runner.temp }}/out/
+          retention-days: 30

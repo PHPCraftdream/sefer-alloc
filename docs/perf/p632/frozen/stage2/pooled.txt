@@ -1,0 +1,220 @@
+== p632-51163041887-1 (8573C)
+  baseline (P631 launch): f 12/240, fs 1/240, production 0/240: REPRODUCED
+  environment block of stage 1     5/120 (p 4.8e-01): no effect
+  python launcher                  10/120 (p 9.3e-01): no effect
+  probe code in the judge          0/120 (p 7.0e-03): partial or unclear
+  probe code, probe environment    0/120 (p 7.0e-03): partial or unclear
+  the whole stage 1 set-up         1/120 (p 3.6e-02): partial or unclear
+  before any other load            8/150: no effect
+  confirmed stack pads: f []; fs []
+  fs reduces the mode; removal is not shown
+  knockouts not run: f has no deterministic slow setting
+== p632-51163041887-10 (8573C)
+  baseline (P631 launch): f 14/240, fs 2/240, production 0/240: REPRODUCED
+  environment block of stage 1     8/120 (p 7.1e-01): no effect
+  python launcher                  6/120 (p 4.8e-01): no effect
+  probe code in the judge          0/120 (p 3.0e-03): partial or unclear
+  probe code, probe environment    0/120 (p 3.0e-03): partial or unclear
+  the whole stage 1 set-up         1/120 (p 1.8e-02): partial or unclear
+  before any other load            11/150: no effect
+  confirmed stack pads: f []; fs []
+  fs reduces the mode; removal is not shown
+  knockouts not run: f has no deterministic slow setting
+== p632-51163041887-2 (9V45)
+  baseline (P631 launch): f 11/240, fs 2/240, production 1/240: REPRODUCED
+  environment block of stage 1     5/120 (p 5.5e-01): no effect
+  python launcher                  6/120 (p 6.8e-01): no effect
+  probe code in the judge          0/120 (p 1.1e-02): partial or unclear
+  probe code, probe environment    1/120 (p 5.1e-02): partial or unclear
+  the whole stage 1 set-up         2/120 (p 1.3e-01): partial or unclear
+  before any other load            1/150: partial or unclear
+  confirmed stack pads: f []; fs []
+  fs reduces the mode; removal is not shown
+  knockouts not run: f has no deterministic slow setting
+== p632-51163041887-3 (8573C)
+  baseline (P631 launch): f 16/240, fs 3/240, production 1/240: REPRODUCED
+  environment block of stage 1     6/120 (p 3.6e-01): no effect
+  python launcher                  7/120 (p 4.8e-01): no effect
+  probe code in the judge          1/120 (p 8.4e-03): partial or unclear
+  probe code, probe environment    0/120 (p 1.3e-03): partial or unclear
+  the whole stage 1 set-up         0/120 (p 1.3e-03): partial or unclear
+  before any other load            8/150: no effect
+  confirmed stack pads: f []; fs []
+  fs reduces the mode; removal is not shown
+  knockouts not run: f has no deterministic slow setting
+== p632-51163041887-4 (9V74)
+  baseline (P631 launch): f 11/240, fs 1/240, production 4/240: INCONCLUSIVE
+  no factor or fs verdict without a reproduced baseline
+  environment block of stage 1     7/120 (p 7.8e-01)
+  python launcher                  9/120 (p 9.1e-01)
+  probe code in the judge          0/120 (p 1.1e-02)
+  probe code, probe environment    1/120 (p 5.1e-02)
+  the whole stage 1 set-up         0/120 (p 1.1e-02)
+  before any other load            9/150
+  confirmed stack pads: f []; fs []
+  knockouts not run: f has no deterministic slow setting
+== p632-51163041887-5 (7763)
+  baseline (P631 launch): f 18/240, fs 3/240, production 1/240: REPRODUCED
+  environment block of stage 1     9/120 (p 5.9e-01): no effect
+  python launcher                  2/120 (p 1.5e-02): partial or unclear
+  probe code in the judge          1/120 (p 4.0e-03): partial or unclear
+  probe code, probe environment    1/120 (p 4.0e-03): partial or unclear
+  the whole stage 1 set-up         2/120 (p 1.5e-02): partial or unclear
+  before any other load            10/150: no effect
+  confirmed stack pads: f []; fs []
+  fs REMOVES the mode
+  knockouts not run: f has no deterministic slow setting
+== p632-51163041887-6 (9V74)
+  baseline (P631 launch): f 12/240, fs 6/240, production 2/240: REPRODUCED
+  environment block of stage 1     9/120 (p 8.8e-01): no effect
+  python launcher                  7/120 (p 7.3e-01): no effect
+  probe code in the judge          0/120 (p 7.0e-03): partial or unclear
+  probe code, probe environment    1/120 (p 3.6e-02): partial or unclear
+  the whole stage 1 set-up         0/120 (p 7.0e-03): partial or unclear
+  before any other load            8/150: no effect
+  confirmed stack pads: f []; fs []
+  fs reduces the mode; removal is not shown
+  knockouts not run: f has no deterministic slow setting
+== p632-51163041887-7 (6975P-C)
+  baseline (P631 launch): f 13/240, fs 3/240, production 0/240: REPRODUCED
+  environment block of stage 1     7/120 (p 6.6e-01): no effect
+  python launcher                  5/120 (p 4.1e-01): no effect
+  probe code in the judge          0/120 (p 4.6e-03): partial or unclear
+  probe code, probe environment    0/120 (p 4.6e-03): partial or unclear
+  the whole stage 1 set-up         0/120 (p 4.6e-03): partial or unclear
+  before any other load            8/150: no effect
+  confirmed stack pads: f []; fs []
+  fs reduces the mode; removal is not shown
+  knockouts not run: f has no deterministic slow setting
+== p632-51163041887-8 (9V74)
+  baseline (P631 launch): f 21/240, fs 2/240, production 2/240: REPRODUCED
+  environment block of stage 1     9/120 (p 4.3e-01): no effect
+  python launcher                  5/120 (p 8.2e-02): partial or unclear
+  probe code in the judge          0/120 (p 1.5e-04): SWITCHES THE MODE OFF
+  probe code, probe environment    2/120 (p 5.5e-03): partial or unclear
+  the whole stage 1 set-up         2/120 (p 5.5e-03): partial or unclear
+  before any other load            10/150: no effect
+  confirmed stack pads: f []; fs []
+  fs REMOVES the mode
+  knockouts not run: f has no deterministic slow setting
+== p632-51163041887-9 (7763)
+  baseline (P631 launch): f 12/240, fs 1/240, production 2/240: REPRODUCED
+  environment block of stage 1     8/120 (p 8.2e-01): no effect
+  python launcher                  10/120 (p 9.3e-01): no effect
+  probe code in the judge          2/120 (p 1.0e-01): partial or unclear
+  probe code, probe environment    3/120 (p 2.0e-01): partial or unclear
+  the whole stage 1 set-up         3/120 (p 2.0e-01): partial or unclear
+  before any other load            6/150: no effect
+  confirmed stack pads: f []; fs []
+  fs reduces the mode; removal is not shown
+  knockouts not run: f has no deterministic slow setting
+== class 6975P-C pooled
+  baseline (P631 launch): f 13/240, fs 3/240, production 0/240: REPRODUCED
+  environment block of stage 1     7/120 (p 6.6e-01): no effect
+  python launcher                  5/120 (p 4.1e-01): no effect
+  probe code in the judge          0/120 (p 4.6e-03): partial or unclear
+  probe code, probe environment    0/120 (p 4.6e-03): partial or unclear
+  the whole stage 1 set-up         0/120 (p 4.6e-03): partial or unclear
+  before any other load            8/150: no effect
+  confirmed stack pads: f []; fs []
+  fs reduces the mode; removal is not shown
+  observed per (part, condition, build): median ns, slow/median, median faults
+    A  ALL fp  11.89 - 6816
+    A  E   f   11.92 1.41 7139
+    A  L   f   11.95 1.40 6816
+    A  P   fp  11.85 - 7159
+    A  PE  fp  11.90 - 7138
+    A  S   f   11.89 1.41 7160
+    A  S   fs  11.94 1.19 7158
+    A  S   p   12.19 - 7174
+    A0 S   f   12.15 1.39 7159
+== class 7763 pooled
+  baseline (P631 launch): f 30/480, fs 4/480, production 3/480: REPRODUCED
+  environment block of stage 1     17/240 (p 7.2e-01): no effect
+  python launcher                  12/240 (p 3.1e-01): no effect
+  probe code in the judge          3/240 (p 1.0e-03): partial or unclear
+  probe code, probe environment    4/240 (p 3.3e-03): partial or unclear
+  the whole stage 1 set-up         5/240 (p 8.6e-03): partial or unclear
+  before any other load            16/300: no effect
+  confirmed stack pads: f []; fs []
+  fs REMOVES the mode
+  observed per (part, condition, build): median ns, slow/median, median faults
+    A  ALL fp  17.64 1.17 6813
+    A  E   f   17.74 1.17 7136
+    A  L   f   17.76 1.16 6814
+    A  P   fp  17.68 1.25 7158
+    A  PE  fp  17.67 1.19 7136
+    A  S   f   17.76 1.18 7158
+    A  S   fs  17.69 1.25 7156
+    A  S   p   18.85 1.20 7171
+    A0 S   f   17.60 1.17 7158
+== class 8573C pooled
+  baseline (P631 launch): f 42/720, fs 6/720, production 1/720: REPRODUCED
+  environment block of stage 1     19/360 (p 4.1e-01): no effect
+  python launcher                  23/360 (p 6.9e-01): no effect
+  probe code in the judge          1/360 (p 4.1e-07): SWITCHES THE MODE OFF
+  probe code, probe environment    0/360 (p 2.7e-08): SWITCHES THE MODE OFF
+  the whole stage 1 set-up         2/360 (p 3.3e-06): SWITCHES THE MODE OFF
+  before any other load            27/450: no effect
+  confirmed stack pads: f []; fs []
+  fs REMOVES the mode
+  observed per (part, condition, build): median ns, slow/median, median faults
+    A  ALL fp  15.65 1.17 6814
+    A  E   f   15.72 1.40 7135
+    A  L   f   15.74 1.38 6814
+    A  P   fp  15.62 1.35 7156
+    A  PE  fp  15.58 - 7134
+    A  S   f   15.74 1.37 7157
+    A  S   fs  15.79 1.17 7155
+    A  S   p   16.01 1.68 7170
+    A0 S   f   15.75 1.38 7157
+== class 9V45 pooled
+  baseline (P631 launch): f 11/240, fs 2/240, production 1/240: REPRODUCED
+  environment block of stage 1     5/120 (p 5.5e-01): no effect
+  python launcher                  6/120 (p 6.8e-01): no effect
+  probe code in the judge          0/120 (p 1.1e-02): partial or unclear
+  probe code, probe environment    1/120 (p 5.1e-02): partial or unclear
+  the whole stage 1 set-up         2/120 (p 1.3e-01): partial or unclear
+  before any other load            1/150: partial or unclear
+  confirmed stack pads: f []; fs []
+  fs reduces the mode; removal is not shown
+  observed per (part, condition, build): median ns, slow/median, median faults
+    A  ALL fp  11.02 1.17 6814
+    A  E   f   11.02 1.28 7138
+    A  L   f   10.91 1.18 6814
+    A  P   fp  10.94 - 7159
+    A  PE  fp  11.02 1.25 7138
+    A  S   f   11.04 1.29 7160
+    A  S   fs  10.99 1.21 7159
+    A  S   p   11.45 1.15 7174
+    A0 S   f   10.43 1.31 7159
+== class 9V74 pooled
+  baseline (P631 launch): f 44/720, fs 9/720, production 8/720: REPRODUCED
+  environment block of stage 1     25/360 (p 7.5e-01): no effect
+  python launcher                  21/360 (p 4.9e-01): no effect
+  probe code in the judge          0/360 (p 1.1e-08): SWITCHES THE MODE OFF
+  probe code, probe environment    4/360 (p 3.8e-05): SWITCHES THE MODE OFF
+  the whole stage 1 set-up         2/360 (p 1.5e-06): SWITCHES THE MODE OFF
+  before any other load            27/450: no effect
+  confirmed stack pads: f []; fs []
+  fs REMOVES the mode
+  observed per (part, condition, build): median ns, slow/median, median faults
+    A  ALL fp  15.39 1.23 6814
+    A  E   f   15.42 1.23 7137
+    A  L   f   15.40 1.18 6814
+    A  P   fp  15.28 - 7159
+    A  PE  fp  15.26 1.25 7136
+    A  S   f   15.44 1.24 7160
+    A  S   fs  15.39 1.33 7159
+    A  S   p   16.39 1.17 7174
+    A0 S   f   15.05 1.22 7160
+== pool of the reproduced classes: 6975P-C, 7763, 8573C, 9V45, 9V74
+  baseline (P631 launch): f 140/2400, fs 24/2400, production 13/2400: REPRODUCED
+  environment block of stage 1     73/1200 (p 6.5e-01): no effect
+  python launcher                  67/1200 (p 4.1e-01): no effect
+  probe code in the judge          4/1200 (p 1.4e-20): SWITCHES THE MODE OFF
+  probe code, probe environment    9/1200 (p 3.5e-16): SWITCHES THE MODE OFF
+  the whole stage 1 set-up         11/1200 (p 8.8e-15): SWITCHES THE MODE OFF
+  before any other load            79/1500: no effect
+  confirmed stack pads: f []; fs []
+  fs REMOVES the mode

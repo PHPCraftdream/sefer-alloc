@@ -1,0 +1,289 @@
+diff --git a/Cargo.toml b/Cargo.toml
+index 1f00e54d7..2d195a10d 100644
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -572,6 +572,16 @@ free-lane-own-bank = ["alloc-global", "fastbin", "sefer-segment?/free-lane-own-b
+ small-lane-batch = ["free-lane-own-bank", "sefer-alloc-core?/small-lane-batch", "sefer-registry?/small-lane-batch"]
+ production = ["alloc-global", "alloc-xthread", "alloc-decommit", "fastbin", "alloc-segment-directory", "primordial-lazy-commit", "large-cache-adaptive", "small-pool-adaptive", "compact-segment-prefix"]
+ 
++# P632 temporary measurement features, default off (throwaway branch).
++p632-probe = []
++p632-no-issue-prefetch = ["sefer-registry?/p632-no-issue-prefetch"]
++p632-no-group-links = ["sefer-alloc-core?/p632-no-group-links"]
++p632-no-prefetchw = ["sefer-alloc-core?/p632-no-prefetchw"]
++p632-mag16 = ["free-lane-own-bank", "sefer-alloc-core?/small-lane-batch", "sefer-registry?/p632-issue-prefetch"]
++p632-slot-shift = ["sefer-registry?/p632-slot-shift"]
++# P631 lever-s: no grouped links for a contiguous flush run.
++lever-s = ["small-lane-batch", "sefer-alloc-core?/lever-s"]
++
+ # Owner, 2026-12-22: speedups that cost memory do not go into `production`; this
+ # one switch turns them all on. Each one also stays a feature of its own.
+ production-fast = ["production", "small-lane-batch"]
+diff --git a/crates/core/sefer-alloc-core/Cargo.toml b/crates/core/sefer-alloc-core/Cargo.toml
+index 3d38d16e7..a5b220bc1 100644
+--- a/crates/core/sefer-alloc-core/Cargo.toml
++++ b/crates/core/sefer-alloc-core/Cargo.toml
+@@ -51,6 +51,10 @@ free-lane-own-bank = ["alloc-core", "sefer-segment/free-lane-own-bank"]
+ # `production`): wide virgin mask, grouped free-list links, write prefetch.
+ # Inert under `hardened`.
+ small-lane-batch = ["alloc-core"]
++# P632 temporary measurement knockouts.
++p632-no-group-links = []
++p632-no-prefetchw = []
++lever-s = []
+ # Task #427 (P481) leaf feature: mirrors the root manifest's
+ # `large-dense-levers` (forwarded weakly via
+ # `sefer-alloc-core?/large-dense-levers`). Gates the two default-off
+diff --git a/crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small_aux/free_group.rs b/crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small_aux/free_group.rs
+index 18f8c350f..71978b593 100644
+--- a/crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small_aux/free_group.rs
++++ b/crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small_aux/free_group.rs
+@@ -80,6 +80,10 @@ impl FreeGroup {
+         block_size: usize,
+         old_head: u32,
+     ) {
++        // P632 knockout.
++        if cfg!(feature = "p632-no-group-links") {
++            return;
++        }
+         let cap = max_words(block_size) + 1;
+         let off = |i: usize| run[i].addr().wrapping_sub(base.addr()) as u32;
+         let mut hi = run.len();
+diff --git a/crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small_aux/prefetch_for_write.rs b/crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small_aux/prefetch_for_write.rs
+index 2d30df530..9418edbba 100644
+--- a/crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small_aux/prefetch_for_write.rs
++++ b/crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small_aux/prefetch_for_write.rs
+@@ -12,6 +12,10 @@
+ // `nomem` with a pointer operand: a hint reads and writes nothing through it.
+ #[allow(clippy::pointers_in_nomem_asm_block)]
+ pub fn prefetch_for_write(p: *mut u8) {
++    // P632 knockout.
++    if cfg!(feature = "p632-no-prefetchw") {
++        return;
++    }
+     #[cfg(all(target_arch = "x86_64", not(any(miri, kani))))]
+     // SAFETY: a prefetch hint does not fault for any address and reads or
+     // changes no memory, register or flag.
+diff --git a/crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small_magazine.rs b/crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small_magazine.rs
+index 4b0986ccf..09e8deaf4 100644
+--- a/crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small_magazine.rs
++++ b/crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small_magazine.rs
+@@ -778,7 +778,13 @@ impl AllocCore {
+         // `small-lane-batch`: a rejected entry was not linked, so such a run
+         // keeps ordinary links.
+         #[cfg(all(feature = "small-lane-batch", not(feature = "hardened")))]
+-        if rejected == 0 && end - start >= crate::alloc_core::small::free_group::FreeGroup::MIN_RUN
++        if rejected == 0
++            && end - start >= crate::alloc_core::small::free_group::FreeGroup::MIN_RUN
++            // P631 `lever-s`: a contiguous run keeps ordinary links.
++            && !(cfg!(feature = "lever-s")
++                && blocks[end - 1].addr().abs_diff(blocks[start].addr())
++                    == (end - start - 1)
++                        * crate::alloc_core::size_classes::SizeClasses::block_size(class_idx))
+         {
+             crate::alloc_core::small::free_group::FreeGroup::seal_run(
+                 base,
+diff --git a/crates/core/sefer-registry/Cargo.toml b/crates/core/sefer-registry/Cargo.toml
+index 2a4b6edb1..cd5fb8818 100644
+--- a/crates/core/sefer-registry/Cargo.toml
++++ b/crates/core/sefer-registry/Cargo.toml
+@@ -57,6 +57,11 @@ free-lane-own-bank = ["alloc-global", "fastbin", "sefer-alloc-core?/free-lane-ow
+ # Leaf of the root `small-lane-batch` feature: the 64-slot magazine and the
+ # issue prefetch. Default OFF, not in `production`; inert under `hardened`.
+ small-lane-batch = ["alloc-global", "fastbin", "sefer-alloc-core?/small-lane-batch"]
++# P632 temporary measurement features. `p632-issue-prefetch` (16-slot magazine
++# with the issue prefetch) needs sefer-alloc-core/small-lane-batch.
++p632-no-issue-prefetch = []
++p632-issue-prefetch = []
++p632-slot-shift = []
+ bench-internals = ["sefer-alloc-core?/bench-internals"]
+ exact-span-large = ["alloc-core", "sefer-alloc-core?/exact-span-large"]
+ fastbin = ["alloc-global", "alloc-xthread", "sefer-alloc-core?/fastbin"]
+diff --git a/crates/core/sefer-registry/src/alloc_core.rs b/crates/core/sefer-registry/src/alloc_core.rs
+index 5736aa639..f70dd5fc6 100644
+--- a/crates/core/sefer-registry/src/alloc_core.rs
++++ b/crates/core/sefer-registry/src/alloc_core.rs
+@@ -36,7 +36,10 @@ pub(crate) use sefer_alloc_core::alloc_core::{
+ };
+ // Task #388 (P336): carve-first Stage-0 outcome type, reachable only under
+ // the feature (pre-#388 builds do not compile this import).
+-#[cfg(all(feature = "small-lane-batch", not(feature = "hardened")))]
++#[cfg(any(
++    all(feature = "small-lane-batch", not(feature = "hardened")),
++    feature = "p632-issue-prefetch"
++))]
+ pub(crate) use sefer_alloc_core::alloc_core::prefetch_for_write;
+ #[cfg(feature = "carve-first")]
+ pub(crate) use sefer_alloc_core::alloc_core::CarveFirstOutcome;
+diff --git a/crates/core/sefer-registry/src/registry/heap_core/alloc/hot.rs b/crates/core/sefer-registry/src/registry/heap_core/alloc/hot.rs
+index 3bba3ea69..b99b1e404 100644
+--- a/crates/core/sefer-registry/src/registry/heap_core/alloc/hot.rs
++++ b/crates/core/sefer-registry/src/registry/heap_core/alloc/hot.rs
+@@ -249,7 +249,10 @@ impl HeapCore {
+                         }
+                         // R6-T13: mask is an identity under the `count <= TCACHE_CAP` invariant; skips the bounds check without asm proof.
+                         let issued = self.tcache.classes[c].slots[new_cnt & (TCACHE_CAP - 1)];
+-                        #[cfg(all(feature = "small-lane-batch", not(feature = "hardened")))]
++                        #[cfg(any(
++                            all(feature = "small-lane-batch", not(feature = "hardened")),
++                            feature = "p632-issue-prefetch"
++                        ))]
+                         self.prefetch_next_issue(c, new_cnt);
+                         // R13-3 (task #273): clear this slot's virgin bit on
+                         // EVERY pop through the plain `alloc` fast path, not
+@@ -413,7 +416,10 @@ impl HeapCore {
+             }
+             // R6-T13: mask is an identity under the `count <= TCACHE_CAP` invariant; skips the bounds check without asm proof.
+             let issued = self.tcache.classes[c].slots[new_cnt & (TCACHE_CAP - 1)];
+-            #[cfg(all(feature = "small-lane-batch", not(feature = "hardened")))]
++            #[cfg(any(
++                all(feature = "small-lane-batch", not(feature = "hardened")),
++                feature = "p632-issue-prefetch"
++            ))]
+             self.prefetch_next_issue(c, new_cnt);
+             // Read the slot's virgin bit BEFORE clearing it (this pop is the
+             // block's last moment inside allocator bookkeeping — the mask
+diff --git a/crates/core/sefer-registry/src/registry/heap_core/alloc/issue_prefetch.rs b/crates/core/sefer-registry/src/registry/heap_core/alloc/issue_prefetch.rs
+index b6defe67e..016979f99 100644
+--- a/crates/core/sefer-registry/src/registry/heap_core/alloc/issue_prefetch.rs
++++ b/crates/core/sefer-registry/src/registry/heap_core/alloc/issue_prefetch.rs
+@@ -14,6 +14,10 @@ impl HeapCore {
+     /// hint tolerates.
+     #[inline(always)]
+     pub(super) fn prefetch_next_issue(&self, c: usize, new_cnt: usize) {
++        // P632 knockout.
++        if cfg!(feature = "p632-no-issue-prefetch") {
++            return;
++        }
+         let size = SIZE_CLASS_TABLE[c];
+         let next = self.tcache.classes[c].slots[new_cnt.wrapping_sub(1) & (TCACHE_CAP - 1)];
+         prefetch_for_write(next);
+diff --git a/crates/core/sefer-registry/src/registry/heap_core/alloc/mod.rs b/crates/core/sefer-registry/src/registry/heap_core/alloc/mod.rs
+index cac891c81..03bf95fec 100644
+--- a/crates/core/sefer-registry/src/registry/heap_core/alloc/mod.rs
++++ b/crates/core/sefer-registry/src/registry/heap_core/alloc/mod.rs
+@@ -11,5 +11,8 @@ mod carve_first;
+ #[cfg(feature = "carve-first")]
+ pub(crate) mod carve_cond_predictor;
+ mod hot;
+-#[cfg(all(feature = "small-lane-batch", not(feature = "hardened")))]
++#[cfg(any(
++    all(feature = "small-lane-batch", not(feature = "hardened")),
++    feature = "p632-issue-prefetch"
++))]
+ mod issue_prefetch;
+diff --git a/crates/core/sefer-registry/src/registry/heap_registry/heap_slot.rs b/crates/core/sefer-registry/src/registry/heap_registry/heap_slot.rs
+index 6fe368ae1..878af5d14 100644
+--- a/crates/core/sefer-registry/src/registry/heap_registry/heap_slot.rs
++++ b/crates/core/sefer-registry/src/registry/heap_registry/heap_slot.rs
+@@ -230,6 +230,9 @@ pub struct HeapSlot {
+     /// Registry::dbg_slot_preset_generation` accessor, whose `# Safety` carries
+     /// the no-concurrent-claim precondition that makes the direct write sound.
+     pub(crate) generation: AtomicU64,
++    /// P632 measurement only: moves `heap` by half a page.
++    #[cfg(feature = "p632-slot-shift")]
++    pub(crate) _p632_pad: [u8; 2048],
+     /// The heap value, lazily materialised by `claim` on the slot's first
+     /// `EMPTY → INITIALIZING` transition and reused on later reclaims. Wrapped in
+     /// `UnsafeCell` so `claim` can return `&mut HeapCore` through a shared
+diff --git a/examples/g1_wild_judge.rs b/examples/g1_wild_judge.rs
+index 460144549..644deefab 100644
+--- a/examples/g1_wild_judge.rs
++++ b/examples/g1_wild_judge.rs
+@@ -206,9 +206,16 @@
+ #[cfg(feature = "alloc-global")]
+ #[path = "g1_wild_judge/enabled.rs"]
+ mod enabled;
++#[cfg(all(feature = "alloc-global", feature = "p632-probe"))]
++#[path = "g1_wild_judge/p632_probe.rs"]
++mod p632_probe;
+ #[cfg(feature = "alloc-global")]
+ fn main() {
++    #[cfg(feature = "p632-probe")]
++    p632_probe::heap_pad();
+     enabled::run_main();
++    #[cfg(feature = "p632-probe")]
++    p632_probe::dump();
+ }
+ 
+ // Safe fallback: without `alloc-global` there is no judge; fail closed
+diff --git a/examples/g1_wild_judge/p632_probe.rs b/examples/g1_wild_judge/p632_probe.rs
+new file mode 100644
+index 000000000..63fbc68c0
+--- /dev/null
++++ b/examples/g1_wild_judge/p632_probe.rs
+@@ -0,0 +1,74 @@
++//! P632 temporary probe: optional heap padding before the run, address dump
++//! after it. Nothing here runs inside the judge's timed region.
++
++/// `P632_HEAP_PAD=<bytes>` leaks one allocation of that size before the run.
++pub(super) fn heap_pad() {
++    let n: usize = std::env::var("P632_HEAP_PAD")
++        .ok()
++        .and_then(|v| v.parse().ok())
++        .unwrap_or(0);
++    if n > 0 {
++        std::hint::black_box(Box::leak(vec![1u8; n].into_boxed_slice()));
++    }
++}
++
++/// With `P632` set, print one `P632 {json}` line of addresses to stderr.
++pub(super) fn dump() {
++    if std::env::var_os("P632").is_none() {
++        return;
++    }
++    let stat = std::fs::read_to_string("/proc/self/stat").unwrap_or_default();
++    let tail = stat.rsplit_once(')').map_or("", |x| x.1);
++    let fields: Vec<&str> = tail.split_whitespace().collect();
++    // `fields[0]` is field 3: startstack is field 28, processor field 39.
++    let field = |n: usize| {
++        fields
++            .get(n - 3)
++            .and_then(|v| v.parse::<u64>().ok())
++            .unwrap_or(0)
++    };
++    let exe = std::env::current_exe().unwrap_or_default();
++    let exe = exe.to_str().unwrap_or("");
++    let maps = std::fs::read_to_string("/proc/self/maps").unwrap_or_default();
++    // Lowest start of: the binary, [heap], libc, libm, anonymous >= 64 KiB.
++    let mut base = [0u64; 5];
++    for line in maps.lines() {
++        let mut it = line.split_whitespace();
++        let Some((lo, hi)) = it.next().and_then(|r| r.split_once('-')) else {
++            continue;
++        };
++        let (Ok(lo), Ok(hi)) = (u64::from_str_radix(lo, 16), u64::from_str_radix(hi, 16)) else {
++            continue;
++        };
++        let path = it.nth(4).unwrap_or("");
++        let slot = if path.is_empty() {
++            if hi - lo < 64 << 10 {
++                continue;
++            }
++            4
++        } else if path == exe {
++            0
++        } else if path == "[heap]" {
++            1
++        } else if path.contains("/libc.so") {
++            2
++        } else if path.contains("/libm.so") {
++            3
++        } else {
++            continue;
++        };
++        if base[slot] == 0 {
++            base[slot] = lo;
++        }
++    }
++    eprintln!(
++        "P632 {{\"startstack\":{},\"processor\":{},\"exe\":{},\"heap\":{},\"libc\":{},\"libm\":{},\"anon\":{}}}",
++        field(28),
++        field(39),
++        base[0],
++        base[1],
++        base[2],
++        base[3],
++        base[4]
++    );
++}
