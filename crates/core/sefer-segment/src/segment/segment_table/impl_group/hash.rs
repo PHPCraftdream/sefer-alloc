@@ -1,6 +1,8 @@
 // Several items here are consumed only by the root `sefer-alloc` crate
 // (cross-crate re-exports), so the in-crate dead-code lint is a false positive.
 #![allow(dead_code)]
+#[cfg(feature = "free-lane-own-bank")]
+use super::OWN_BANK_TAG;
 use super::{SegmentTable, FREE_LIST_CAPACITY, HASH_CAPACITY, SEGMENT_SHIFT};
 // The fetch_max sites that consume this static are `alloc-stats`-gated.
 #[cfg(feature = "alloc-stats")]
@@ -95,6 +97,7 @@ impl SegmentTable {
 
     /// Address of bank slot `i`: the bank follows the hash table in the primordial
     /// segment (`OWN_BANK_FOOTPRINT` bytes, zero until filled).
+    #[cfg(not(feature = "free-lane-own-bank"))]
     #[inline(always)]
     fn bank_slot_ptr(&self, i: usize) -> *mut (usize, *mut u8) {
         crate::alloc_core::node::Node::offset(
@@ -105,6 +108,7 @@ impl SegmentTable {
 
     /// Exact-base lookup in the bank. A slot stores `(!key, root)`, so the zero
     /// memory of an unfilled slot matches no key, null included.
+    #[cfg(not(feature = "free-lane-own-bank"))]
     #[inline(always)]
     pub(super) fn bank_find(&self, key: usize) -> Option<*mut u8> {
         let (stored, root) = crate::alloc_core::node::Node::read_struct::<(usize, *mut u8)>(
@@ -136,7 +140,8 @@ impl SegmentTable {
         feature = "alloc-global",
         feature = "fastbin",
         feature = "bench-internals",
-        not(feature = "hardened")
+        not(feature = "hardened"),
+        not(feature = "free-lane-own-bank")
     ))]
     #[inline(always)]
     pub fn bank_exact_read(&self, key: usize) -> bool {
@@ -147,6 +152,7 @@ impl SegmentTable {
     }
 
     /// Record a won exact-base probe (`root.addr() == key`) in the bank.
+    #[cfg(not(feature = "free-lane-own-bank"))]
     #[inline(always)]
     pub(super) fn bank_fill(&mut self, key: usize, root: *mut u8) {
         crate::alloc_core::node::Node::write_struct::<(usize, *mut u8)>(
@@ -157,6 +163,7 @@ impl SegmentTable {
 
     /// Evict the bank entry holding this canonical root (in lockstep with
     /// `hash_remove` and `own_cache_clear`).
+    #[cfg(not(feature = "free-lane-own-bank"))]
     #[inline]
     pub(super) fn bank_clear(&mut self, base: *mut u8) {
         let slot = self.bank_slot_ptr(Self::bank_index_of(base.addr()));
@@ -166,6 +173,83 @@ impl SegmentTable {
                 slot,
                 (0, core::ptr::null_mut()),
             );
+        }
+    }
+
+    /// `free-lane-own-bank`: address of compact bank slot `i`, same base as above.
+    #[cfg(feature = "free-lane-own-bank")]
+    #[inline(always)]
+    fn bank_slot_ptr(&self, i: usize) -> *mut *mut u8 {
+        crate::alloc_core::node::Node::offset(
+            self.hash_slots as *mut u8,
+            super::HASH_FOOTPRINT + i * core::mem::size_of::<*mut u8>(),
+        ) as *mut *mut u8
+    }
+
+    /// `free-lane-own-bank`: the root of the Small/Primordial segment at segment
+    /// base address `key`, or `None`. A slot is that root advanced to the last
+    /// byte of its segment, so one compare decides, an empty (null) slot matches
+    /// nothing, and the root keeps the provenance it was registered with.
+    #[cfg(feature = "free-lane-own-bank")]
+    #[inline(always)]
+    pub fn own_bank_root(&self, key: usize) -> Option<*mut u8> {
+        let last = crate::alloc_core::node::Node::read_struct::<*mut u8>(
+            self.bank_slot_ptr(Self::bank_index_of(key)),
+        );
+        if last.addr() != key | OWN_BANK_TAG {
+            return None;
+        }
+        Some(last.wrapping_sub(OWN_BANK_TAG))
+    }
+
+    /// Exact-base lookup: `own_bank_root`, refusing a key that is not a base.
+    #[cfg(feature = "free-lane-own-bank")]
+    #[inline(always)]
+    pub(super) fn bank_find(&self, key: usize) -> Option<*mut u8> {
+        let found = self.own_bank_root(key).filter(|root| root.addr() == key);
+        // The same bench-internals counters as the pair-encoded `bank_find`.
+        #[cfg(feature = "bench-internals")]
+        crate::support::counters_impl::lookup_diag::bump_bank_call(found.is_some());
+        #[cfg(feature = "bench-internals")]
+        crate::support::counters_impl::flush_lookup_diag::record_bank_call(found.is_some());
+        found
+    }
+
+    /// Compact-bank form of the pure read-only exact-base probe.
+    #[cfg(all(
+        feature = "free-lane-own-bank",
+        feature = "alloc-global",
+        feature = "fastbin",
+        feature = "bench-internals",
+        not(feature = "hardened")
+    ))]
+    #[inline(always)]
+    pub fn bank_exact_read(&self, key: usize) -> bool {
+        self.own_bank_root(key)
+            .is_some_and(|root| root.addr() == key)
+    }
+
+    /// Record a won exact-base probe (`root.addr() == key`) in the bank.
+    #[cfg(feature = "free-lane-own-bank")]
+    #[inline(always)]
+    pub(super) fn bank_fill(&mut self, key: usize, root: *mut u8) {
+        debug_assert_eq!(root.addr(), key);
+        crate::alloc_core::node::Node::write_struct::<*mut u8>(
+            self.bank_slot_ptr(Self::bank_index_of(key)),
+            root.wrapping_add(OWN_BANK_TAG),
+        );
+    }
+
+    /// Evict the bank entry holding this canonical root (in lockstep with
+    /// `hash_remove` and `own_cache_clear`).
+    #[cfg(feature = "free-lane-own-bank")]
+    #[inline]
+    pub(super) fn bank_clear(&mut self, base: *mut u8) {
+        let slot = self.bank_slot_ptr(Self::bank_index_of(base.addr()));
+        if crate::alloc_core::node::Node::read_struct::<*mut u8>(slot)
+            == base.wrapping_add(OWN_BANK_TAG)
+        {
+            crate::alloc_core::node::Node::write_struct::<*mut u8>(slot, core::ptr::null_mut());
         }
     }
 
@@ -471,8 +555,9 @@ impl SegmentTable {
     /// the 32-entry `own_cache` on almost every run, and
     /// [`canonical_base_of`](Self::canonical_base_of) then pays a full
     /// open-addressing `hash_find` (a 64 KiB table, two dependent loads). A
-    /// registered Small segment is entered in the bank (512 direct-mapped
-    /// exact-base entries, 8 KiB) at registration and removed in lockstep with
+    /// registered Small segment is entered in the bank (8 KiB of direct-mapped
+    /// exact-base entries: 512, or 1024 under `free-lane-own-bank`) at
+    /// registration and removed in lockstep with
     /// the hash entry, and the bank's stored root is the very pointer
     /// `register` wrote into the slot array that `hash_find` resolves to. So
     /// the bank answers first, after the one-compare memo, with the same
@@ -510,41 +595,6 @@ impl SegmentTable {
     #[inline(never)]
     fn canonical_base_of_cold(&self, key: *mut u8) -> Option<*mut u8> {
         self.canonical_base_of(key)
-    }
-
-    /// P611 C1 (`flush-mix`): exact-base root resolution for the batched overflow
-    /// flush: memo -> exact-base bank -> hash only after the memo and the bank
-    /// both missed. Available in every feature set (including `bench-internals`)
-    /// so the diagnostic variant measures the production lookup order; read-only,
-    /// result equals `canonical_base_of(key)`. Returns `(root, hash_used)` where
-    /// `hash_used` is true iff the hash fallback ran.
-    #[cfg(feature = "flush-mix")]
-    #[inline(always)]
-    pub fn canonical_base_of_mix(&self, key: *mut u8) -> (Option<*mut u8>, bool) {
-        if self.last_key == key.addr() {
-            return (Some(self.last_root), false);
-        }
-        if let Some(root) = self.bank_find_mix(key.addr()) {
-            return (Some(root), false);
-        }
-        (self.hash_find(key), true)
-    }
-
-    /// P611 C1 (`flush-mix`): pure read-only exact-base bank probe. Identical
-    /// predicate to `bank_find` (`stored == !key` AND `root.addr() == key`)
-    /// but WITHOUT its `bench-internals` diagnostic bumps — the diagnostic
-    /// variant must not add counter traffic to the path it measures.
-    #[cfg(feature = "flush-mix")]
-    #[inline(always)]
-    fn bank_find_mix(&self, key: usize) -> Option<*mut u8> {
-        let (stored, root) = crate::alloc_core::node::Node::read_struct::<(usize, *mut u8)>(
-            self.bank_slot_ptr(Self::bank_index_of(key)),
-        );
-        if stored == !key && root.addr() == key {
-            Some(root)
-        } else {
-            None
-        }
     }
 
     /// MEASUREMENT-ONLY (R23-3, task #372): call the Tier-2 open-addressing

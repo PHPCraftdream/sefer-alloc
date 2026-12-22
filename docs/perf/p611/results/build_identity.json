@@ -1,0 +1,19 @@
+{
+  "base_binary_sha256": "ab233bc74c6869389cbd1d1a04c9e2bdfb32cf7d7adaf13d2a364efd6c47c755",
+  "base_features": "production",
+  "c1_binary_sha256": "5c88e399a9e629d68e8af5a6d3e03538a28eed91227f408bff8ee43ceed9212f",
+  "c1_features": "production flush-mix",
+  "counter_binary_sha256": "321b20f3b33f585742b78ea464e23ce153cff8794746c580ba157abe3fb5a330",
+  "counter_features": "production internals bench-internals flush-mix",
+  "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+  "scale": 0.125,
+  "scenarios": [
+    "growmix",
+    "wild",
+    "phase"
+  ],
+  "seed": 1,
+  "source_commit": "be62481dcd84e574ed64509c5c5d534fad1121e7",
+  "source_tree": "bc56a9bfe3c2e79a2ab79c0f2fa10c6878cc5ea0",
+  "valgrind": "valgrind-3.26.0"
+}

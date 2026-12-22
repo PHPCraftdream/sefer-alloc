@@ -75,6 +75,7 @@ and the already-in-`production` features are excluded by construction
 | `numa-aware-mock` | yes (`Cargo.toml:740`) | no | **deliberately-opt-in** — TEST-ONLY marker feature; the mock backend itself is now the build-time `--cfg numa_shim_mock` (task #1288) — the feature alone no longer activates any mock; tests using it additionally require the cfg. | `Cargo.toml:713–740`. |
 | `experimental` | yes (`Cargo.toml:117`) | no | **deliberately-opt-in** — research/RCU+epoch concurrent tier umbrella ("no semver guarantees, research-tier") | `Cargo.toml:109–117`. |
 | `pinning` | yes (`Cargo.toml:133`) | no | **deliberately-opt-in** — thread-per-core runner over `experimental` | `Cargo.toml:118–133`. |
+| `free-lane-own-bank` | yes (`["alloc-global","fastbin",…]`) | no committed gate report | **NEVER-DECIDED** — no promotion gate has run. Only throwaway prototype builds were measured (GitHub run 50997173174, six AMD Linux hosts, 12 random link orders each, against `production`: `wild` 0.910 [0.904; 0.917], `growmix` 0.910 [0.906; 0.914], `grow64` 1.009 [1.004; 1.014]; raw data not committed; Windows and multi-threaded loads not measured) | `Cargo.toml` `free-lane-own-bank`; `tests/free_lane_own_bank.rs`; `OPEN_ITEMS.md` item 164. |
 
 ---
 

@@ -7,6 +7,8 @@
 //! lane's reject boundaries through the second-chance exit.
 //! `exact-object-proto` aborts on the deliberately invalid frees below, so it
 //! is excluded; `hardened` compiles the lane out.
+//! `free-lane-own-bank` replaces the second and third chances by one bank
+//! lookup: the same cases run, and the second-chance counter must stay put.
 #![cfg_attr(not(feature = "misuse-checks"), allow(unused_imports, dead_code))]
 #![cfg(all(
     feature = "alloc-global",
@@ -102,6 +104,17 @@ fn reissued(p: *mut u8) -> bool {
     hit
 }
 
+/// The second-chance counter moves in the memo-first lane and never under
+/// `free-lane-own-bank`, which has no second chance.
+fn assert_second_chance(before: u64, why: &str) {
+    let after = AllocCore::dbg_lane_second_chance_hits();
+    if cfg!(feature = "free-lane-own-bank") {
+        assert_eq!(after, before, "the bank lane has no second chance");
+    } else {
+        assert!(after > before, "{why} ({before} -> {after})");
+    }
+}
+
 fn release(blocks: impl IntoIterator<Item = *mut u8>) {
     for p in blocks {
         // SAFETY: every block is live with this layout and freed once.
@@ -129,11 +142,7 @@ fn memo_miss_with_own_cache_hit_is_accepted_by_the_second_chance() {
         A.dealloc(y[4], layout(BLOCK));
         A.dealloc(x[4], layout(BLOCK));
     }
-    let after = AllocCore::dbg_lane_second_chance_hits();
-    assert!(
-        after > before,
-        "an alternating free must take the second chance ({before} -> {after})"
-    );
+    assert_second_chance(before, "an alternating free must take the second chance");
     assert!(
         reissued(x[4]),
         "a free accepted by the second chance must reach the magazine top"
@@ -266,7 +275,11 @@ fn a_free_the_lane_never_accepts_is_not_counted() {
 fn memo_and_own_cache_miss_with_bank_hit_is_accepted_by_the_second_chance() {
     // Mirrors of `OWN_CACHE_SIZE` and `OWN_BANK_SIZE`: used only to choose the pair.
     const CACHE_SLOTS: usize = 32;
-    const BANK_SLOTS: usize = 512;
+    const BANK_SLOTS: usize = if cfg!(feature = "free-lane-own-bank") {
+        1024
+    } else {
+        512
+    };
     let _g = SERIAL.lock().unwrap();
     let mut all: Vec<*mut u8> = Vec::new();
     let mut pair = None;
@@ -329,10 +342,9 @@ fn memo_and_own_cache_miss_with_bank_hit_is_accepted_by_the_second_chance() {
     let before = AllocCore::dbg_lane_second_chance_hits();
     // SAFETY: live, freed once. Memo miss, own_cache miss, bank hit.
     unsafe { A.dealloc(x[1], layout(BLOCK)) };
-    let after = AllocCore::dbg_lane_second_chance_hits();
-    assert!(
-        after > before,
-        "a free whose segment only the bank still knows must take the second chance ({before} -> {after})"
+    assert_second_chance(
+        before,
+        "a free whose segment only the bank still knows must take the second chance",
     );
     assert!(
         reissued(x[1]),

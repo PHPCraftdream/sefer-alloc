@@ -1,5 +1,7 @@
 # P611 — Small free: the next lever at the constant free-until-flush cost (design)
 
+Status 2026-12-22: candidate C1 `flush-mix` was implemented, measured and removed (NO-GO), see `P611_FLUSH_MIX_PRECHECK_RESULTS.md`. The text below is the design as written.
+
 **Class:** design only. No code, no `Cargo.toml`, no test, no CI change; nothing was
 built, run or measured for this document. Every number below is cited from a committed
 report (file named next to it) or marked **ESTIMATE** (code reading, no measurement).

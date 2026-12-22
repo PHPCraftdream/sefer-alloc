@@ -226,6 +226,24 @@ runs:
         cargo miri test --features "alloc-global fastbin internals bench-internals" --test miri_depot_cycle 2>&1 | tee "$RUNNER_TEMP/miri-depot-cycle-tree.log"
         grep -F "[miri_depot_cycle] COMPLETE depot_cycle" "$RUNNER_TEMP/miri-depot-cycle-tree.log"
       shell: bash
+    - name: free-lane-own-bank lane and compact bank (SB)
+      env:
+        MIRIFLAGS: "-Zmiri-strict-provenance -Zmiri-disable-isolation"
+      run: |
+        set -o pipefail
+        cargo miri test --features "alloc-global fastbin free-lane-own-bank internals bench-internals" --test free_lane_own_bank 2>&1 | tee "$RUNNER_TEMP/miri-free-lane-own-bank-sb.log"
+        grep -F 'test address_only_pointer_is_reissued_with_the_bank_roots_provenance ... ok' "$RUNNER_TEMP/miri-free-lane-own-bank-sb.log"
+        grep -F 'test result: ok. 6 passed; 0 failed;' "$RUNNER_TEMP/miri-free-lane-own-bank-sb.log"
+      shell: bash
+    - name: free-lane-own-bank lane and compact bank (Tree Borrows)
+      env:
+        MIRIFLAGS: "-Zmiri-strict-provenance -Zmiri-disable-isolation -Zmiri-tree-borrows"
+      run: |
+        set -o pipefail
+        cargo miri test --features "alloc-global fastbin free-lane-own-bank internals bench-internals" --test free_lane_own_bank 2>&1 | tee "$RUNNER_TEMP/miri-free-lane-own-bank-tb.log"
+        grep -F 'test address_only_pointer_is_reissued_with_the_bank_roots_provenance ... ok' "$RUNNER_TEMP/miri-free-lane-own-bank-tb.log"
+        grep -F 'test result: ok. 6 passed; 0 failed;' "$RUNNER_TEMP/miri-free-lane-own-bank-tb.log"
+      shell: bash
     - name: installed Box retirement before terminal producer resumes (EXPECTED RED - P1 - alloc-global - strict Stacked Borrows)
       env:
         MIRIFLAGS: "-Zmiri-strict-provenance -Zmiri-disable-isolation -Zmiri-report-progress=10000000"

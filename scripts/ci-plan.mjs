@@ -73,7 +73,7 @@ const FULL_TRAILER = /^CI: *full *$/im;
 export function hasFullTrailer(message) {
   return FULL_TRAILER.test(message ?? '');
 }
-const FAST_SCRIPTS = new Set(['check-matrix.mjs', 'run-check-matrix.mjs', 'lib.mjs', 'check-all.mjs']);
+const FAST_SCRIPTS = new Set(['check-matrix.mjs', 'check-matrix-optin.mjs', 'run-check-matrix.mjs', 'lib.mjs', 'check-all.mjs']);
 const SEAM_SCRIPTS = new Set(['loom.mjs', 'miri.mjs', 'miri-matrix.mjs']);
 
 /** Groups selected by one path. `seamTests` = test basenames named by the loom/miri manifests. */

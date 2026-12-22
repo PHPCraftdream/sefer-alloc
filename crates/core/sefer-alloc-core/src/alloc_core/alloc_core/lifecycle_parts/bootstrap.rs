@@ -241,6 +241,7 @@ pub(crate) fn primordial() -> Option<Primordial> {
 
     // Task #247: the primordial base is entered in the own-segment bank that follows the
     // hash table; its slot is the same direct-mapped function of the base as in `SegmentTable`.
+    #[cfg(not(feature = "free-lane-own-bank"))]
     {
         let slot =
             (base.addr() >> segment_table::SEGMENT_SHIFT) & (segment_table::OWN_BANK_SIZE - 1);
@@ -249,6 +250,25 @@ pub(crate) fn primordial() -> Option<Primordial> {
             super::super::node::Node::offset(bank, slot * core::mem::size_of::<(usize, *mut u8)>())
                 as *mut (usize, *mut u8);
         super::super::node::Node::write_struct::<(usize, *mut u8)>(entry, (!base.addr(), base));
+    }
+    // A segment crate built with the compact bank needs the compact write below.
+    #[cfg(not(feature = "free-lane-own-bank"))]
+    const _: () = assert!(
+        segment_table::OWN_BANK_FOOTPRINT
+            == segment_table::OWN_BANK_SIZE * core::mem::size_of::<(usize, *mut u8)>()
+    );
+    // `free-lane-own-bank`: the compact slot holds the root's last byte address.
+    #[cfg(feature = "free-lane-own-bank")]
+    {
+        let slot =
+            (base.addr() >> segment_table::SEGMENT_SHIFT) & (segment_table::OWN_BANK_SIZE - 1);
+        let bank = base_plus(base, Layout::primordial_bank_off());
+        let entry = super::super::node::Node::offset(bank, slot * core::mem::size_of::<*mut u8>())
+            as *mut *mut u8;
+        super::super::node::Node::write_struct::<*mut u8>(
+            entry,
+            base.wrapping_add(segment_table::OWN_BANK_TAG),
+        );
     }
 
     // 4c. Task #135 (Part 1): initialise the free-list index-stack (recycled

@@ -28,6 +28,10 @@ const r101 = (borrows) => green('miri-core-rest', 'miri_r1_01_cap_frame', 'alloc
 const depot = (borrows) => green('miri-core-rest', 'miri_depot_cycle', 'alloc-global fastbin internals bench-internals', {
   borrows, marker: '[miri_depot_cycle] COMPLETE depot_cycle',
 });
+// `free-lane-own-bank`: the bank-only lane and the compact bank's tagged root.
+const ownBank = (borrows) => green('miri-core-rest', 'free_lane_own_bank', 'alloc-global fastbin free-lane-own-bank internals bench-internals', {
+  borrows, marker: 'test address_only_pointer_is_reissued_with_the_bank_roots_provenance ... ok',
+});
 const plainFeatures = 'alloc-global alloc-xthread alloc-decommit internals bench-internals';
 export const MIRI_TARGETS = [
   green('miri-sefer-alloc-api-zst', 'miri_zst', '', { pkg: 'sefer-alloc-api' }),
@@ -90,6 +94,8 @@ export const MIRI_TARGETS = [
   r101('tb'),
   depot('sb'),
   depot('tb'),
+  ownBank('sb'),
+  ownBank('tb'),
   paused('alloc-global internals bench-internals', 'sb'),
   paused('alloc-global internals bench-internals', 'tb'),
   paused('production internals bench-internals', 'sb'),
