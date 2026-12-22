@@ -294,7 +294,7 @@ def render_report(manifest, jobs):
         L.append(legend)
         L.append('')
         L.append('| class | %s |' % ' | '.join(SCENARIOS))
-        L.append('|---|' + '|---|' * len(SCENARIOS))
+        L.append('|---|' + '---|' * len(SCENARIOS))
         for ck in evals['classes']:
             if not [j for j in jobs if j['class_key'] == ck]:
                 cells = ['NR'] * len(SCENARIOS)
@@ -478,6 +478,24 @@ def selftest():
 
 
 # ---------------------------------------------------------------------- CLI
+def summary_csv(jobs):
+    """One row per (job, scenario), in canonical job order."""
+    rows = ['run_id,run_attempt,cpu_class,scenario,time_gm,time_low,time_high,'
+            'time_valid,time_pass,memory_ratio,memory_delta_bytes,memory_pass']
+    for j in CELLS.order_jobs(jobs):
+        if j['status'] != 'VALID':
+            continue
+        assert ',' not in j['class_key'], j['class_key']
+        for s in SCENARIOS:
+            c = j['cells'][s]
+            rows.append('%d,%d,%s,%s,%.6f,%.6f,%.6f,%s,%s,%.6f,%d,%s' % (
+                j['run_id'], j['run_attempt'], j['class_key'], s,
+                c['time_gm'], c['time_low'], c['time_high'],
+                c['time_valid'], c['time_pass'], c['memory_ratio'],
+                c['memory_delta_bytes'], c['memory_pass']))
+    return '\n'.join(rows) + '\n'
+
+
 def _write_report(path, text):
     blob = text.encode('utf-8')
     if b'\r' in blob:
@@ -493,11 +511,17 @@ def main(argv=None):
                     help='packed results dir (default: %(default)s)')
     ap.add_argument('--write-report', metavar='FILE')
     ap.add_argument('--check-report', metavar='FILE')
+    ap.add_argument('--write-csv', metavar='FILE')
     ap.add_argument('--selftest', action='store_true')
     args = ap.parse_args(argv)
     try:
         if args.selftest:
             return selftest()
+        if args.write_csv:
+            with tempfile.TemporaryDirectory() as td:
+                _manifest, jobs = load_jobs(args.results, pathlib.Path(td))
+            _write_report(args.write_csv, summary_csv(jobs))
+            return 0
         if args.write_report:
             with tempfile.TemporaryDirectory() as td:
                 _manifest, jobs = load_jobs(args.results, pathlib.Path(td))
