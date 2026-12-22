@@ -7,26 +7,26 @@ blanked, braces give the item path); G1's `crates/verify/ghost-lint` on `syn` re
 
 ## 1. Ordering sites
 
-1009 calls that carry a memory ordering (atomic methods, fences, and wrappers such as
-`HeapSlot::cas_state` whose arguments name an ordering) in 123 files of `src/**` and
+1013 calls that carry a memory ordering (atomic methods, fences, and wrappers such as
+`HeapSlot::cas_state` whose arguments name an ordering) in 124 files of `src/**` and
 `crates/**/src/**`; each is claimed by exactly one of 75 scopes.
 
 | class | sites | of all sites |
 |---|---:|---:|
-| S | 13 | 13/1009 |
-| cache | 10 | 10/1009 |
-| counter | 356 | 356/1009 |
-| ghost | 24 | 24/1009 |
-| id | 9 | 9/1009 |
-| kani | 1 | 1/1009 |
-| lock-local | 40 | 40/1009 |
-| non-atomic | 3 | 3/1009 |
-| protocol | 298 | 298/1009 |
-| test-hook | 248 | 248/1009 |
-| twin | 7 | 7/1009 |
-| **claimed** | **1009** | 1009/1009 |
-| unclaimed | 0 | 0/1009 |
-| claimed twice | 0 | 0/1009 |
+| S | 13 | 13/1013 |
+| cache | 10 | 10/1013 |
+| counter | 358 | 358/1013 |
+| ghost | 24 | 24/1013 |
+| id | 9 | 9/1013 |
+| kani | 1 | 1/1013 |
+| lock-local | 40 | 40/1013 |
+| non-atomic | 3 | 3/1013 |
+| protocol | 298 | 298/1013 |
+| test-hook | 250 | 250/1013 |
+| twin | 7 | 7/1013 |
+| **claimed** | **1013** | 1013/1013 |
+| unclaimed | 0 | 0/1013 |
+| claimed twice | 0 | 0/1013 |
 
 Classes: `protocol` — the ordering is part of a cross-thread protocol (P-id in §2); `lock-local` —
 Relaxed under a lock, an owned pin or `&mut`; `counter` — statistics nobody synchronises on;
@@ -518,13 +518,13 @@ Decision: **rules + integration-test pinning of the positional counter matrix; m
 | `P20/maintenance-service` | protocol | P20 | 6 | service state + pass counter used as a wait condition |
 | `P21/exact-shard` | protocol | P21 | 7 | shard lock + live hint |
 | `hook/maintenance-service` | test-hook | — | 7 | fault/pause injection and test observers (FAIL_START swap is armed only by fail_next_start_for_test) |
-| `hook/test-fns` | test-hook | — | 220 | dbg_*/for_test/internals-only hooks |
+| `hook/test-fns` | test-hook | — | 222 | dbg_*/for_test/internals-only hooks |
 | `hook/inject-flags` | test-hook | — | 17 | fault-injection / test-control flags |
 | `cache/page-size` | cache | — | 4 | idempotent cache of a process constant; Relaxed: every writer stores the same value |
 | `cache/process-exit` | cache | — | 2 | resolved function pointer cache (windows); Relaxed: idempotent |
 | `id/generators` | id | — | 7 | unique-id / incarnation generators: Relaxed RMW gives uniqueness, no ordering needed |
 | `cache/slab-advice-refusal` | cache | — | 4 | process-lifetime monotone slab-pool-disabled capability cache; Relaxed because no payload publication depends on it |
-| `counter/statics` | counter | — | 258 | statistics / diagnostic counters: Relaxed, no protocol reads them; P332's FRESH_ADVICE_(ATTEMPTS\|SUBMITTED_BYTES) and REALLOC_MOVE_LEG_LARGE_DRAIN_CALLS are excluded here because protocol P332 owns them (P332/fresh-advice-origin-counters, P332/realloc-move-leg-drain-entry-counter); task #343's STALE_POLICY_OBSERVATIONS is excluded because protocol P343 owns it (P343/stale-diagnostics); task #388's CARVE_FIRST_[A-Z0-9_]+ flag/diagnostic sites are excluded because protocol P388 owns them (P388/carve-first-flag); task #427's P481_[A-Z0-9_]+ flag/diagnostic sites are excluded because protocol P481 owns them (P481/large-dense-flags); task #540 (P621) CARVE_COND_[A-Z0-9_]+ conditional-carve diagnostic sites are excluded because protocol P621 owns them (P621/carve-cond); the PREDICTOR predictor-cell receivers are excluded because protocol P621 owns them (P621/carve-cond) |
+| `counter/statics` | counter | — | 260 | statistics / diagnostic counters: Relaxed, no protocol reads them; P332's FRESH_ADVICE_(ATTEMPTS\|SUBMITTED_BYTES) and REALLOC_MOVE_LEG_LARGE_DRAIN_CALLS are excluded here because protocol P332 owns them (P332/fresh-advice-origin-counters, P332/realloc-move-leg-drain-entry-counter); task #343's STALE_POLICY_OBSERVATIONS is excluded because protocol P343 owns it (P343/stale-diagnostics); task #388's CARVE_FIRST_[A-Z0-9_]+ flag/diagnostic sites are excluded because protocol P388 owns them (P388/carve-first-flag); task #427's P481_[A-Z0-9_]+ flag/diagnostic sites are excluded because protocol P481 owns them (P481/large-dense-flags); task #540 (P621) CARVE_COND_[A-Z0-9_]+ conditional-carve diagnostic sites are excluded because protocol P621 owns them (P621/carve-cond); the PREDICTOR predictor-cell receivers are excluded because protocol P621 owns them (P621/carve-cond) |
 | `counter/directory-stats` | counter | — | 19 | directory statistics counters accessed via root_compat::directory_stats const-fn accessors: Relaxed, no protocol reads them (P2.1 moved the statics behind accessors; same semantics as counter/statics) |
 | `counter/per-heap` | counter | — | 13 | per-heap hit counters published Relaxed (owner-written, read by stats) |
 | `counter/pin-cache-macro` | counter | — | 1 | macro_rules! count bumps a static counter |
