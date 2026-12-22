@@ -620,6 +620,7 @@ export const REVIEWED_SURFACE = [
     ['crates/core/sefer-segment/src/segment/segment_table/impl_group/segment_table_impl.rs', ['canonical_base_of', 'memo_holds'], 'observer', 'pure membership/memo probes over the table own stored entries; pointer keys never dereferenced'],
     ['crates/core/sefer-segment/src/segment/segment_table/impl_group/hash.rs', ['dbg_hash_contains_only'], 'observer', 'hash-only membership probe; pointer keys never dereferenced'],
     ['crates/core/sefer-segment/src/segment/segment_table/impl_group/hash.rs', ['canonical_base_of_flush'], 'observer', 'P591 flush lookup: memo, then bank, then the unchanged canonical_base_of chain; read-only (&self), pointer key never dereferenced, result identical to canonical_base_of'],
+    ['crates/core/sefer-segment/src/segment/segment_table/impl_group/hash.rs', ['canonical_base_of_mix'], 'observer', 'P611 C1 lookup of the opt-in flush-mix variant (task #559): memo, then bank, then hash_find; &self, no fill. The key is only compared as an address and is never dereferenced; reads stay in the owned table; the root equals canonical_base_of(key).'],
     ['crates/core/sefer-segment/src/segment/segment_table/impl_group/hash.rs', ['contains_base_ro'], 'observer', 'hash-only membership probe over the table own stored entries; pointer keys never dereferenced'],
   ].flatMap(([file, names, kind, reason]) => names.map(name => ({ id: `${file}::${name}`, kind, reason, gates: [] }))),
 
