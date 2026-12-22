@@ -20,6 +20,10 @@ see [docs/changelog/README.md](docs/changelog/README.md) for the table of conten
 
 ## [0.3.0] (unreleased)
 
+### Docs: open-items card 164 brought to the current state, task #562 (2026-12-22)
+
+- [docs] The card opened as a memory breach against mimalloc; P608 and P626 did not confirm it, and what stays open is the time gap on hosted AMD. Superseded lines moved verbatim to the archive.
+
 ### perf(opt-in): `free-lane-own-bank`, a one-lookup own-thread free lane, task #568 (2026-12-22)
 
 ### Measurement/Diagnostics: P630 allocation levers on the compact own-segment bank — write prefetch, grouped free-list links, 64-slot magazine, task #571 (2026-12-22)
