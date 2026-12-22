@@ -303,10 +303,12 @@ def reduce_job(rows):
             blocks = {}
             for arm in ARMS:
                 recs = [x for x in sr if x['round'] == r and x['arm'] == arm]
-                if len(recs) != 2:
-                    raise Invalid('%s round %d arm %s: %d records, expected 2'
-                                  % (scenario, r, arm, len(recs)))
-                blocks[arm] = sum(x['ns_per_op'] for x in recs) / 2.0
+                # 2 for P626; P627 sets more launches per round
+                n = RECORDS_PER_SCENARIO // (ROUNDS * len(ARMS))
+                if len(recs) != n:
+                    raise Invalid('%s round %d arm %s: %d records, expected %d'
+                                  % (scenario, r, arm, len(recs), n))
+                blocks[arm] = sum(x['ns_per_op'] for x in recs) / float(n)
             time_r.append(blocks['sefer'] / blocks['mi'])
             anchor_r.append(blocks['sefer_control'] / blocks['sefer'])
         t_gm, t_lo, t_hi = geom_ci(time_r)

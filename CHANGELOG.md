@@ -21,6 +21,16 @@ see [docs/changelog/README.md](docs/changelog/README.md) for the table of conten
 ## [0.3.0] (unreleased)
 
 ### perf(opt-in): `free-lane-own-bank`, a one-lookup own-thread free lane, task #568 (2026-12-22)
+### Measurement/Diagnostics: P630 allocation levers on the compact own-segment bank — write prefetch, grouped free-list links, 64-slot magazine, task #571 (2026-12-22)
+
+- [measurement] `docs/perf/P630_ALLOCATION_LEVERS_RESULTS.md`: two finished runs of throwaway builds on hosted AMD Linux, single-threaded scenarios. By the rules frozen before the data the choice is `dcw` (64-slot magazine, grouped free-list links, write prefetch of the next block): cells whose upper bound against mimalloc is above 1.10 fall from 9 to 3 of 21 (three CPU classes x seven scenarios). It is a candidate for implementation (task #572), not a G1 verdict. No runtime code, feature or default changed.
+- [measurement] Limits stated with the result: the stage 2 run took two attempts and the choice depends on pooling them (attempt 2 alone picks `dc`); the 64-slot magazine adds 9,600 B of per-heap metadata and 18,816 B to `HeapCore`, a cost the owner has not accepted. `docs/perf/p630/p630_digest.py` derives every table from the archived raw data.
+
+### Measurement/Diagnostics: P627 amended for `production-fast` before any series data, task #569 (2026-12-22)
+
+- [measurement] `docs/perf/P627_G1_LAYOUT_RANDOMIZED_STANDING_DESIGN.md` section 8, `docs/perf/p627/` and `p627_slot.yml`. Arms are now `production`, its anchor, `production-fast`, `production-fast` with `carve-first`, and `mi`, in five blocks of five per round (2100 launches per job). Frozen: activation checks on the measured host, attempt 1 only, one series commit, a dispatch ledger, and the decision rules. Packed archives are named `p627-`. No series data exists and nothing was dispatched; no runtime code, feature or default changed.
+
+### Measurement/Diagnostics: P611 C1 `flush-mix` Callgrind pre-check package, task #559 (2026-12-22)
 
 - [perf(opt-in)] New Cargo feature `free-lane-own-bank`, off by default and not part of `production`. The own-thread small-free fast lane finds the block's segment with one lookup in the own-segment bank (instead of memo, then `own_cache`, then bank) and writes neither the memo nor `own_cache`. The bank is compact: 1024 slots of one tagged root pointer in the same 8 KiB, instead of 512 pairs. `hardened` still removes the lane; the feature takes precedence over `free-route-bank-first`. Frees the lane cannot answer take the unchanged chain; `realloc`, batch free and Large free find fewer pre-filled cache entries and may reach the hash table more often.
 - [measurement] Evidence comes from throwaway prototype builds, not from the committed code: GitHub run 50997173174, six AMD Linux hosts, 12 random link orders each, against `production`: `wild` 0.910 [0.904; 0.917], `growmix` 0.910 [0.906; 0.914], `grow64` 1.009 [1.004; 1.014], no other G1 scenario worse than the frozen limit. The raw data is not committed. Windows and multi-threaded loads were not measured. No claim is made about `production`.
