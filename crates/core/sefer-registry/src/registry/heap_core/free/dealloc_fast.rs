@@ -2,6 +2,10 @@
 //! exactly the effects of `small_free_guard`'s `Accept` plus the magazine
 //! push, or writes nothing and tail-calls the unchanged chain
 //! (`dealloc_routing`), which re-derives everything and classifies the reject.
+//!
+//! Under `free-lane-own-bank` the lane finds the block's segment with one
+//! own-segment bank lookup instead of memo, `own_cache` and bank in turn, and
+//! writes neither the memo nor `own_cache`.
 
 use crate::alloc_core::segment_header::{Layout as SegLayout, SegmentHeader, SegmentKind};
 use crate::alloc_core::size_classes::{MIN_BLOCK, MIN_BLOCK_SHIFT, SIZE2CLASS};
@@ -21,8 +25,9 @@ static LANE_PS: [usize; 256] = {
 };
 
 impl HeapCore {
-    /// Accept an own-thread small free on the tier-1 memo hit, or hand the
-    /// free to the unchanged chain. Every exit is a tail call.
+    /// Accept an own-thread small free on the tier-1 memo hit (on the bank hit
+    /// under `free-lane-own-bank`), or hand the free to the unchanged chain.
+    /// Every exit is a tail call.
     #[inline(always)]
     #[allow(unsafe_code)] // P2.1 pass 11: facade removal — direct crate unsafe accessors under documented owner-root contracts.
     pub(super) fn dealloc_fast(&mut self, ptr: *mut u8, layout: Layout) {
@@ -37,10 +42,18 @@ impl HeapCore {
         let tag = LiveTag::of_seed(seed);
         let c = tag.class();
         let key = ptr.addr() & !(crate::alloc_core::os::SEGMENT - 1);
-        let (memo_key, root) = self.core.tier1_memo();
-        if memo_key != key {
-            return lane_second_chance(ptr, layout, self);
-        }
+        #[cfg(not(feature = "free-lane-own-bank"))]
+        let root = {
+            let (memo_key, root) = self.core.tier1_memo();
+            if memo_key != key {
+                return lane_second_chance(ptr, layout, self);
+            }
+            root
+        };
+        #[cfg(feature = "free-lane-own-bank")]
+        let Some(root) = self.core.tier1_own_bank_root(key) else {
+            return lane_miss(ptr, layout, self);
+        };
         // `block == ptr` by address, with the table root's provenance; `ptr`
         // is dead from here, so the exits below hold no extra register.
         let off = ptr.addr().wrapping_sub(root.addr());
@@ -50,6 +63,8 @@ impl HeapCore {
         // SAFETY: The aligned key cannot match the empty sentinel. A memo hit
         // supplies the live canonical root; removal invalidates the memo. This
         // owner heap borrow protects the initialized kind byte during the read.
+        // `free-lane-own-bank`: a bank slot is null or holds a registered
+        // Small/Primordial root and is cleared before that segment is released.
         let kind = unsafe { SegmentHeader::kind_byte_at(root) } as usize;
         if off < LANE_PS[kind] {
             return lane_miss(block, layout, self);
@@ -66,7 +81,7 @@ impl HeapCore {
         let off = off as u32;
         let bytes = meta.state_byte();
         #[cfg(any(feature = "misuse-checks", debug_assertions))]
-        // SAFETY: The owner memo supplies the live small/primordial root;
+        // SAFETY: The owner memo or bank supplies the live small/primordial root;
         // g < bump / MIN_BLOCK <= StateByte::FOOTPRINT.
         if unsafe { bytes.read_granule(g) } != tag.byte() {
             return lane_miss(block, layout, self);
@@ -109,6 +124,7 @@ impl HeapCore {
 /// order reverses those probes. Every exact hit runs the same acceptance steps,
 /// and misses enter the unchanged chain. Out of line and cold: the memo-hit path
 /// is untouched.
+#[cfg(not(feature = "free-lane-own-bank"))]
 #[cold]
 #[inline(never)]
 #[allow(unsafe_code)] // P2.1 pass 11: facade removal — direct crate unsafe accessors under documented owner-root contracts.
@@ -142,6 +158,7 @@ fn lane_second_chance(ptr: *mut u8, layout: Layout, heap: &mut HeapCore) {
 /// anything else is the unchanged chain. A separate cold function, so that the
 /// `own_cache` hit path of `lane_second_chance` is the code it was before the bank.
 #[cfg(not(feature = "free-route-bank-first"))]
+#[cfg(not(feature = "free-lane-own-bank"))]
 #[cold]
 #[inline(never)]
 fn lane_bank_chance(ptr: *mut u8, layout: Layout, heap: &mut HeapCore) {
@@ -158,6 +175,7 @@ fn lane_bank_chance(ptr: *mut u8, layout: Layout, heap: &mut HeapCore) {
 
 /// The acceptance steps of the second and third chances on an exact-base root:
 /// the same checks, in the same order, as the memo-hit lane.
+#[cfg(not(feature = "free-lane-own-bank"))]
 #[inline(always)]
 #[allow(unsafe_code)] // P2.1 pass 11: facade removal — direct crate unsafe accessors under documented owner-root contracts.
 fn lane_second_accept(

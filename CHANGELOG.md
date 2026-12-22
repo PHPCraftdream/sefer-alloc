@@ -20,6 +20,12 @@ see [docs/changelog/README.md](docs/changelog/README.md) for the table of conten
 
 ## [0.3.0] (unreleased)
 
+### perf(opt-in): `free-lane-own-bank`, a one-lookup own-thread free lane, task #568 (2026-12-22)
+
+- [perf(opt-in)] New Cargo feature `free-lane-own-bank`, off by default and not part of `production`. The own-thread small-free fast lane finds the block's segment with one lookup in the own-segment bank (instead of memo, then `own_cache`, then bank) and writes neither the memo nor `own_cache`. The bank is compact: 1024 slots of one tagged root pointer in the same 8 KiB, instead of 512 pairs. `hardened` still removes the lane; the feature takes precedence over `free-route-bank-first`. Frees the lane cannot answer take the unchanged chain; `realloc`, batch free and Large free find fewer pre-filled cache entries and may reach the hash table more often.
+- [measurement] Evidence comes from throwaway prototype builds, not from the committed code: GitHub run 50997173174, six AMD Linux hosts, 12 random link orders each, against `production`: `wild` 0.910 [0.904; 0.917], `growmix` 0.910 [0.906; 0.914], `grow64` 1.009 [1.004; 1.014], no other G1 scenario worse than the frozen limit. The raw data is not committed. Windows and multi-threaded loads were not measured. No claim is made about `production`.
+- [CI] Check-matrix rows run the lane and the free-path tests (also under `misuse-checks`); Miri runs `tests/free_lane_own_bank.rs` under Stacked and Tree Borrows with strict provenance.
+
 ### Measurement/Diagnostics: P628 where the G1 time gap on AMD sits — phase timers and simulation, task #565 (2026-12-22)
 
 - [measurement] `docs/perf/P628_G1_AMD_GAP_ATTRIBUTION_RESULTS.md`: phase timers of the G1 judge on six hosts (one AMD, EPYC 7763) and a Callgrind cache and branch simulation. On 7763 the `wild` gap is 67.04 ms as the frozen digest counts it and 38.80 ms without the judge's own memory sampler; of the latter, 38.11 ms are in the burst allocation and free phases. The mechanism is not established. No runtime code and no default changed.

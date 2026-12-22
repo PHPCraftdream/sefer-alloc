@@ -38,10 +38,16 @@ fn key(i: usize) -> *mut u8 {
     SegmentHashHarness::base_for_index(i)
 }
 
-/// A key whose bank slot collides with `base`'s (same `(addr >> 22) & 511`)
-/// but whose address differs: one bank stride (512 segments of 4 MiB) away.
+/// A key whose bank slot collides with `base`'s (same `(addr >> 22) & (slots - 1)`)
+/// but whose address differs: one bank stride (512 segments of 4 MiB, 1024 under
+/// `free-lane-own-bank`) away.
 fn bank_collider(base: *mut u8) -> *mut u8 {
-    base.wrapping_add(512 << 22)
+    let slots: usize = if cfg!(feature = "free-lane-own-bank") {
+        1024
+    } else {
+        512
+    };
+    base.wrapping_add(slots << 22)
 }
 
 #[test]

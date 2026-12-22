@@ -1,6 +1,8 @@
 // Fast lane removed in hardened; exact-object-proto changes invalid/free behavior; observer/thread expectations under miri.
+// `free-lane-own-bank` takes precedence and has no memo-miss order to pin.
 #![cfg(all(
     feature = "free-route-bank-first",
+    not(feature = "free-lane-own-bank"),
     feature = "internals",
     feature = "bench-internals",
     not(feature = "hardened"),

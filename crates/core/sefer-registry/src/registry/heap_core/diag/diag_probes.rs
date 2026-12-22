@@ -174,7 +174,8 @@ impl HeapCore {
     /// - `own_cache_hit` — cached key `== key` AND cached root address
     ///   `== key` (the exact-base second chance);
     /// - `bank_hit` — stored word `== !key` AND stored root address
-    ///   `== key` (the exact-base third chance).
+    ///   `== key` (the exact-base third chance). Under `free-lane-own-bank`
+    ///   the slot holds the root alone, and this hit is the lane's only lookup.
     ///
     /// PURE OBSERVER: no cache/memo fill, no warming, no counter bumps (it
     /// deliberately does NOT call the Task #362-instrumented `bank_find` /

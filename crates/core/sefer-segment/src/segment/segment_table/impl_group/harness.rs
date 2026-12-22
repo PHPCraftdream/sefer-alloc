@@ -263,6 +263,12 @@ impl SegmentHashHarness {
         self.table.bank_fill(root.addr(), root);
     }
 
+    /// `free-lane-own-bank`: the lane's one lookup, for the bank tests.
+    #[cfg(feature = "free-lane-own-bank")]
+    pub fn lane_lookup(&self, key: usize) -> Option<*mut u8> {
+        self.table.own_bank_root(key)
+    }
+
     /// A synthetic, distinct, nonzero, SEGMENT-aligned pointer VALUE whose
     /// `hash_index` is exactly `index` (mod `HASH_CAPACITY`). The value is
     /// never dereferenced — it is only stored/compared by the hash table.

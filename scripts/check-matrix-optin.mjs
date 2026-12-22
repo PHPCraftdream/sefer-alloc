@@ -1,0 +1,119 @@
+// Rows of `PER_PR_ROWS` (scripts/check-matrix.mjs) for opt-in layouts and lanes.
+// Check and test rows only: `clippy` rows stay in that file, where
+// tests/ci_clippy_matrix_consistency.rs reads them.
+
+const FREE_PATH_TESTS = [
+  '--test', 'free_lane_own_bank', '--test', 'as1_fast_free_lane',
+  '--test', 'wild2_lane_second_chance', '--test', 'heapcore_own_free_single_canonical_lookup',
+  '--test', 'r6_t33_t05_own_free_kind_and_class', '--test', 'r6_t39_large_own_free_single_lookup',
+  '--test', 'r19_large_interior_free', '--test', 'b4_micro_xnull_null_free_noop',
+  '--test', 'p590_same_segment_half_flush', '--test', 'p591_flush_lookup_bank_first',
+  '--test', 'r6_canonical_root_cache', '--test', 'regression_own_segment_cache_invalidation',
+  '--test', 'segment_table_recycle', '--test', 'segment_table_o1',
+  '--test', 'segment_table_lookup_diag_counters', '--test', 'flush_lookup_diag_separation',
+  '--test', 'heap_cross_segment', '--test', 'global_alloc',
+];
+
+/** @type {import('./check-matrix.mjs').CheckRow[]} */
+export const OPTIN_ROWS = [
+  // P504 (task #444): the opt-in compact small-segment prefix is the real
+  // Cargo feature `compact-segment-prefix` (OFF by default, NOT in
+  // `production`). The feature is an EFFECTIVE-layout gate: in
+  // `misuse-checks`/`hardened`/debug-assertion/Miri/Kani configurations the
+  // feature is accepted but the original full StateByte layout is selected.
+  // The actual compact rows therefore MUST use `--release`; the extra
+  // `--fallback` row proves the feature-on debug configuration compiles and
+  // still reports the original geometry. The `--off` row is the ordinary
+  // feature-absent control.
+  {
+    id: 'test-p504-compact-prefix-off',
+    kind: 'test',
+    features: 'production internals bench-internals',
+    target: { flag: '--test', name: 'p504_compact_prefix_off' },
+    note:
+      'P504 (task #444) CONTROL/FALLBACK: tests/p504_compact_prefix_off.rs ' +
+      'pins the unchanged 264 KiB payload start and present StateByte record ' +
+      'both without the feature and with it requested in an incompatible ' +
+      'debug/checks profile. Normal debug profile, no RUSTFLAGS.',
+  },
+  {
+    id: 'check-p504-compact-prefix-fallback',
+    kind: 'check',
+    features: 'production internals bench-internals compact-segment-prefix',
+    target: { flag: '--test', name: 'p504_compact_prefix_off' },
+    note:
+      'P504 (task #444) FALLBACK compile gate: the Cargo feature is requested ' +
+      'in the normal debug profile (debug_assertions present), so the effective ' +
+      'layout must remain the original 264 KiB StateByte layout. The off test ' +
+      'recognizes that fallback and asserts the original start/record.',
+  },
+  {
+    id: 'check-p504-compact-prefix-on',
+    kind: 'check',
+    features: 'production internals bench-internals compact-segment-prefix small-segment-lazy-commit',
+    target: { flag: '--test', name: 'p504_compact_prefix_on' },
+    extraArgs: ['--release'],
+    note:
+      'P504 (task #444) TARGET compile gate: the ACTUAL compact layout exists ' +
+      'only with the Cargo feature `compact-segment-prefix` AND a release ' +
+      'profile with no StateByte-reading configuration. This row type-checks ' +
+      'the lib plus the target test file under exactly that combination.',
+  },
+  {
+    id: 'test-p504-compact-prefix-on',
+    kind: 'test',
+    features: 'production internals bench-internals compact-segment-prefix small-segment-lazy-commit',
+    target: { flag: '--test', name: 'p504_compact_prefix_on' },
+    extraArgs: ['--release'],
+    note:
+      'P504 (task #444) TARGET: tests/p504_compact_prefix_on.rs pins the 8 KiB ' +
+      'payload start, the no-StateByte-record diagnostics answers, mixed-class ' +
+      'alloc/free/reuse and the exact retain-decommit segment being recommitted, ' +
+      'reissued and writable at both ends of a 64 B block. Release + ' +
+      '`small-segment-lazy-commit` retains the initial committed chunk; the ' +
+      'lifecycle sentinel detects the counterfactual old unconditional clear. ' +
+      'It does not claim survival for decommitted pages.',
+  },
+  // `free-lane-own-bank` (opt-in bank-only own-free lane, compact bank).
+  // `--all-features` turns `hardened` on, which compiles the lane out, so only
+  // these rows run it.
+  {
+    id: 'test-free-lane-own-bank',
+    kind: 'test',
+    features: 'production free-lane-own-bank internals bench-internals',
+    extraArgs: FREE_PATH_TESTS,
+    note:
+      'The lane itself (tests/free_lane_own_bank.rs) and the free-path tests ' +
+      'under the production bundle with the compact bank.',
+  },
+  {
+    id: 'test-free-lane-own-bank-misuse-checks',
+    kind: 'test',
+    features: 'production free-lane-own-bank misuse-checks internals bench-internals',
+    extraArgs: FREE_PATH_TESTS,
+    note:
+      'The same files with the bump and state-byte checks in the lane: runs ' +
+      'the rejection cases that are gated on misuse-checks.',
+  },
+  // A `check` row, not a `clippy` row: ci.yml, where clippy rows are
+  // transcribed, is at its line limit.
+  {
+    id: 'check-free-lane-own-bank-warnings',
+    kind: 'check',
+    features: 'production free-lane-own-bank free-route-bank-first internals',
+    extraArgs: ['--all-targets'],
+    env: { RUSTFLAGS: '-D warnings' },
+    note:
+      'Every target compiles warning-free with the bank-only lane, also when ' +
+      '`free-route-bank-first` is on (the bank-only lane takes precedence).',
+  },
+  {
+    id: 'test-free-lane-own-bank-flush-lookup',
+    kind: 'test',
+    features: 'production free-lane-own-bank internals',
+    target: { flag: '--test', name: 'p591_flush_lookup_bank_first' },
+    note:
+      'Without bench-internals the flush lookup reads the compact bank; with ' +
+      'it (the rows above) it is hash-only.',
+  },
+];

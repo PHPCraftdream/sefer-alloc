@@ -51,7 +51,8 @@ impl SeferAlloc {
     /// - `own_cache_hit` — the exact-base `own_cache` slot holds
     ///   `cached_key == key` AND `cached_root.addr() == key`;
     /// - `bank_hit` — the exact bank slot holds `stored == !key` AND
-    ///   `root.addr() == key`, where `key == addr & !(SEGMENT - 1)`.
+    ///   `root.addr() == key`, where `key == addr & !(SEGMENT - 1)`. Under
+    ///   `free-lane-own-bank` the slot holds the root alone.
     ///
     /// Read-only: no cache/memo write, no warming, no counter bump, no
     /// atomic. `bench-internals` only; `#[doc(hidden)]` — not public API.

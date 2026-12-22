@@ -44,6 +44,9 @@ carve-first = ["alloc-decommit", "fastbin"]
 # `hardened`, debug assertions, Miri, Kani) the feature is accepted and the
 # original full StateByte layout is selected; it is not a build error.
 compact-segment-prefix = ["alloc-core", "sefer-segment/compact-segment-prefix"]
+# Leaf of the root `free-lane-own-bank` feature (default OFF, not in
+# `production`): the compact bank's primordial slot and the lane's lookup.
+free-lane-own-bank = ["alloc-core", "sefer-segment/free-lane-own-bank"]
 # Task #427 (P481) leaf feature: mirrors the root manifest's
 # `large-dense-levers` (forwarded weakly via
 # `sefer-alloc-core?/large-dense-levers`). Gates the two default-off
