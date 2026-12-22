@@ -1,0 +1,586 @@
+{
+ "stage0/sim/commit.txt": [
+  41,
+  "5e39ec93f52bbc8c6cd94589e5494ec463730c4116f7d57239aa502bbec9a60a"
+ ],
+ "stage0/sim/phase-base.err": [
+  1707,
+  "2946250bf163c9a95dfe62172579fdfa250172b2eeb0e09846151c416a7558e7"
+ ],
+ "stage0/sim/phase-base.json": [
+  2156,
+  "650f922bc2df01cb0d98d9558546945648bfbfa32107508bca9c3e11647c1393"
+ ],
+ "stage0/sim/phase-base.out.gz": [
+  124153,
+  "6107bde4fbd8e50dba408b53cd4d9fa2a3e384860625c64eb1334b8b6373ea4a"
+ ],
+ "stage0/sim/phase-hdr.err": [
+  1704,
+  "54778391c14a07346cd160fa61dd92becc8c46ef1e0391f91557ebe588b38420"
+ ],
+ "stage0/sim/phase-hdr.json": [
+  2156,
+  "c71897b54d127c8334659a24234897d607113356b35b9043bb49800be2ec265b"
+ ],
+ "stage0/sim/phase-hdr.out.gz": [
+  123456,
+  "6e06ee4febef028183e8c848951f195af5c92963c509213f18130d4ba6039009"
+ ],
+ "stage0/sim/wild-base.err": [
+  1679,
+  "b35ab946b4860df6d9800dd6392d73498c56cb9dd18323360f2e6a97eb8842a9"
+ ],
+ "stage0/sim/wild-base.json": [
+  2152,
+  "87601a6b4e4da2810a25f6d9dfda7ee10ee3128b760fb249b38fdb15d766bac6"
+ ],
+ "stage0/sim/wild-base.out.gz": [
+  118604,
+  "7af725820a7dcd0a91a832d147e4a3f6866c9edc7bf84d433173ea9a96de2fb8"
+ ],
+ "stage0/sim/wild-hdr.err": [
+  1676,
+  "3dc60bce7135ed4fcb5d85a87e3bb904cf162b2498e283ad319511d780bb23d6"
+ ],
+ "stage0/sim/wild-hdr.json": [
+  2152,
+  "72775be8833573e5f4e56cb8a1bf60436486802c1c688b45698bcfb5023565c9"
+ ],
+ "stage0/sim/wild-hdr.out.gz": [
+  118649,
+  "c9893b3f6ec4332e7d4134d8b17715268a7d53e6b90a42a6a8d65c894c6dc5de"
+ ],
+ "stage0/time/p567-time-1/binaries.sha256": [
+  1722,
+  "c4829bcf0e15cc7d57266b36080ef27bd8998dfe817c07515811d731e33d2b32"
+ ],
+ "stage0/time/p567-time-1/class.txt": [
+  32,
+  "5e8dd37eae12fd6a1d0b7b85c28ee05c0c4418cbf3f6e17820e0748e272665f7"
+ ],
+ "stage0/time/p567-time-1/commit.txt": [
+  41,
+  "5e39ec93f52bbc8c6cd94589e5494ec463730c4116f7d57239aa502bbec9a60a"
+ ],
+ "stage0/time/p567-time-1/kernel.txt": [
+  30,
+  "2bef7a7c597f04be60dc012a45dae1e9d45eaa046c13c507dad899eca50e029c"
+ ],
+ "stage0/time/p567-time-1/lscpu.txt": [
+  3374,
+  "bbe3a7588a468144f8706a35255d9f68598d3af2127e31a6019240e2f81cc057"
+ ],
+ "stage0/time/p567-time-1/raw.jsonl": [
+  2368039,
+  "1d8c2de3d53a10e901f84468e637b63329a1a0ba447d7dcae672d0aadc1d5524"
+ ],
+ "stage0/time/p567-time-1/rustc.txt": [
+  198,
+  "fe42589528a60ccc76afa988855ba06100ffea2da4b0ca92661d100f42268b1d"
+ ],
+ "stage0/time/p567-time-1/status.txt": [
+  0,
+  "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+ ],
+ "stage0/time/p567-time-2/binaries.sha256": [
+  1722,
+  "eabc9ac16367cb6954ed8ac6811fb61d1cf4c5e0fd755d7e063786a29885ed59"
+ ],
+ "stage0/time/p567-time-2/class.txt": [
+  32,
+  "5e8dd37eae12fd6a1d0b7b85c28ee05c0c4418cbf3f6e17820e0748e272665f7"
+ ],
+ "stage0/time/p567-time-2/commit.txt": [
+  41,
+  "5e39ec93f52bbc8c6cd94589e5494ec463730c4116f7d57239aa502bbec9a60a"
+ ],
+ "stage0/time/p567-time-2/kernel.txt": [
+  30,
+  "2bef7a7c597f04be60dc012a45dae1e9d45eaa046c13c507dad899eca50e029c"
+ ],
+ "stage0/time/p567-time-2/lscpu.txt": [
+  3374,
+  "bbe3a7588a468144f8706a35255d9f68598d3af2127e31a6019240e2f81cc057"
+ ],
+ "stage0/time/p567-time-2/raw.jsonl": [
+  2367558,
+  "4096ec47e35783e87bb5e6ee7964edeb06f96eac060d3cf5beb1f525d75e0fe2"
+ ],
+ "stage0/time/p567-time-2/rustc.txt": [
+  198,
+  "fe42589528a60ccc76afa988855ba06100ffea2da4b0ca92661d100f42268b1d"
+ ],
+ "stage0/time/p567-time-2/status.txt": [
+  0,
+  "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+ ],
+ "stage0/time/p567-time-3/binaries.sha256": [
+  1722,
+  "85b1587490d5b84dd966d11b632c9bdda4e0118ee82df3be4d48106c539f024a"
+ ],
+ "stage0/time/p567-time-3/class.txt": [
+  32,
+  "3ef923b7d6b90e1bbf2644dbaf084f3c26746bd241084de025155fa2bb5d633a"
+ ],
+ "stage0/time/p567-time-3/commit.txt": [
+  41,
+  "5e39ec93f52bbc8c6cd94589e5494ec463730c4116f7d57239aa502bbec9a60a"
+ ],
+ "stage0/time/p567-time-3/kernel.txt": [
+  30,
+  "2bef7a7c597f04be60dc012a45dae1e9d45eaa046c13c507dad899eca50e029c"
+ ],
+ "stage0/time/p567-time-3/lscpu.txt": [
+  3339,
+  "f714a1ad57457d4b047ce52351754eb0eca05dc8afa599139612cda2bf4ee4b5"
+ ],
+ "stage0/time/p567-time-3/raw.jsonl": [
+  2368866,
+  "4487f09918a4c24a5e09be51bf6f46df0ba7eef6bd3b6a513a5340f79e76bb79"
+ ],
+ "stage0/time/p567-time-3/rustc.txt": [
+  198,
+  "fe42589528a60ccc76afa988855ba06100ffea2da4b0ca92661d100f42268b1d"
+ ],
+ "stage0/time/p567-time-3/status.txt": [
+  0,
+  "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+ ],
+ "stage0/time/p567-time-4/binaries.sha256": [
+  1722,
+  "f7449f2b3a777801f9f91f566fcdb36add2eaddf79df924fac5b324914e15357"
+ ],
+ "stage0/time/p567-time-4/class.txt": [
+  32,
+  "3ef923b7d6b90e1bbf2644dbaf084f3c26746bd241084de025155fa2bb5d633a"
+ ],
+ "stage0/time/p567-time-4/commit.txt": [
+  41,
+  "5e39ec93f52bbc8c6cd94589e5494ec463730c4116f7d57239aa502bbec9a60a"
+ ],
+ "stage0/time/p567-time-4/kernel.txt": [
+  30,
+  "2bef7a7c597f04be60dc012a45dae1e9d45eaa046c13c507dad899eca50e029c"
+ ],
+ "stage0/time/p567-time-4/lscpu.txt": [
+  3339,
+  "d53395eb22c253f3a0299c1dbdbdd80d7487a420a47f2f957b93828db88909cc"
+ ],
+ "stage0/time/p567-time-4/raw.jsonl": [
+  2368850,
+  "6fd44ff58715a37f12fe909dd550dcdb216c70a137eda081318672ad01de152f"
+ ],
+ "stage0/time/p567-time-4/rustc.txt": [
+  198,
+  "fe42589528a60ccc76afa988855ba06100ffea2da4b0ca92661d100f42268b1d"
+ ],
+ "stage0/time/p567-time-4/status.txt": [
+  0,
+  "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+ ],
+ "stage0/time/p567-time-5/binaries.sha256": [
+  1722,
+  "b89310b44477d6281f178aa3ff608382641e12340bd05eed1692c856e7abd3d7"
+ ],
+ "stage0/time/p567-time-5/class.txt": [
+  32,
+  "5e8dd37eae12fd6a1d0b7b85c28ee05c0c4418cbf3f6e17820e0748e272665f7"
+ ],
+ "stage0/time/p567-time-5/commit.txt": [
+  41,
+  "5e39ec93f52bbc8c6cd94589e5494ec463730c4116f7d57239aa502bbec9a60a"
+ ],
+ "stage0/time/p567-time-5/kernel.txt": [
+  30,
+  "2bef7a7c597f04be60dc012a45dae1e9d45eaa046c13c507dad899eca50e029c"
+ ],
+ "stage0/time/p567-time-5/lscpu.txt": [
+  3374,
+  "bbe3a7588a468144f8706a35255d9f68598d3af2127e31a6019240e2f81cc057"
+ ],
+ "stage0/time/p567-time-5/raw.jsonl": [
+  2368240,
+  "d093ba27c0478bfbad89279adfe13e81cf6d44140beb9aaecf5614c171b349a4"
+ ],
+ "stage0/time/p567-time-5/rustc.txt": [
+  198,
+  "fe42589528a60ccc76afa988855ba06100ffea2da4b0ca92661d100f42268b1d"
+ ],
+ "stage0/time/p567-time-5/status.txt": [
+  0,
+  "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+ ],
+ "stage0/time/p567-time-6/binaries.sha256": [
+  1722,
+  "2ae57d0db58fe90e1562a8d2c1416b04eb6db163d4918c623daa230f0f251202"
+ ],
+ "stage0/time/p567-time-6/class.txt": [
+  32,
+  "5e8dd37eae12fd6a1d0b7b85c28ee05c0c4418cbf3f6e17820e0748e272665f7"
+ ],
+ "stage0/time/p567-time-6/commit.txt": [
+  41,
+  "5e39ec93f52bbc8c6cd94589e5494ec463730c4116f7d57239aa502bbec9a60a"
+ ],
+ "stage0/time/p567-time-6/kernel.txt": [
+  30,
+  "2bef7a7c597f04be60dc012a45dae1e9d45eaa046c13c507dad899eca50e029c"
+ ],
+ "stage0/time/p567-time-6/lscpu.txt": [
+  3374,
+  "bbe3a7588a468144f8706a35255d9f68598d3af2127e31a6019240e2f81cc057"
+ ],
+ "stage0/time/p567-time-6/raw.jsonl": [
+  2367949,
+  "637a270f0729e003f50c391bb3799880a23053821dafd82129fbee1003d24892"
+ ],
+ "stage0/time/p567-time-6/rustc.txt": [
+  198,
+  "fe42589528a60ccc76afa988855ba06100ffea2da4b0ca92661d100f42268b1d"
+ ],
+ "stage0/time/p567-time-6/status.txt": [
+  0,
+  "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+ ],
+ "stage0c/sim/commit.txt": [
+  41,
+  "19c4d68f264c6fc62c3b2d11523d7ffc889dcd1cb8ce89b1d6d237ab08955505"
+ ],
+ "stage0c/sim/growmix-bank.err": [
+  1803,
+  "4de8abd63c48f7461c7092830cc276d91e732b35b225be32ac56c86fab110c58"
+ ],
+ "stage0c/sim/growmix-bank.json": [
+  2161,
+  "3a94e2746b42c1c7961d6b386093bbbafbef3daab48295c2f1ac28feb0353d40"
+ ],
+ "stage0c/sim/growmix-bank.out.gz": [
+  96520,
+  "ee75909d4ac4dd8408cdf552636ae72f7e1dbbf00651e4c2adacffa554cfba09"
+ ],
+ "stage0c/sim/growmix-bank1k.err": [
+  1804,
+  "686b92a32b0cf94932d8d71b286366de3c64804ad92bf1753016a84822e176bb"
+ ],
+ "stage0c/sim/growmix-bank1k.json": [
+  2161,
+  "8f3ca37f66a07f02b8b162a87a8711a676c60f8bf1c8850137a2c2cfc30257b8"
+ ],
+ "stage0c/sim/growmix-bank1k.out.gz": [
+  96534,
+  "6521341d0298622937626ca0cdc728dfa1e53c1a69f66739442bf5e7b0db8c12"
+ ],
+ "stage0c/sim/growmix-base.err": [
+  1802,
+  "51ce18cdc3f997f3152702fa8cc7746e4d158d39cccc20fa6873e10aa9796ad7"
+ ],
+ "stage0c/sim/growmix-base.json": [
+  2161,
+  "64108f3190929741a9a11feda30b1a04fbdaedb018aaad312167816feef4d540"
+ ],
+ "stage0c/sim/growmix-base.out.gz": [
+  98446,
+  "91f5931603edca09dea006d5a20821a049a4bae9b083c6b4df38362dbe58d0c2"
+ ],
+ "stage0c/sim/growmix-hdr.err": [
+  1801,
+  "f4f2e43052b6b13c5f089f85536127a76f8448c81e734bc65c9999fca6a41098"
+ ],
+ "stage0c/sim/growmix-hdr.json": [
+  2161,
+  "768f5a50d883ea0d3d25045a32ca4da661f1bb2a317945e2f27670cb897aca29"
+ ],
+ "stage0c/sim/growmix-hdr.out.gz": [
+  97494,
+  "e9d7a04eb0e7f07916fde420474fc084607dcaf831e3ecea018559d72de6d8d0"
+ ],
+ "stage0c/sim/phase-bank.err": [
+  1875,
+  "a49937584f02cad42be7f2c74143971fbd30f0e4d728c5ada70916204c79d119"
+ ],
+ "stage0c/sim/phase-bank.json": [
+  2158,
+  "7ab51a28b422f5cb833a2486b240321ccba8cb1fa0259d1fec67252c0958aa10"
+ ],
+ "stage0c/sim/phase-bank.out.gz": [
+  123221,
+  "53421c004065a723ba6057590e93f8a4d6174d6d60f7ac8b0e46f81a35c95505"
+ ],
+ "stage0c/sim/phase-bank1k.err": [
+  1877,
+  "a45d64dc6f38cdc2a11f3caac1a20b9967d6a147f2687e873fc8537a6bac4867"
+ ],
+ "stage0c/sim/phase-bank1k.json": [
+  2158,
+  "4074986d08dc40f836fb811a0344506f7f5eab4ae11db3f83d10a0d062419113"
+ ],
+ "stage0c/sim/phase-bank1k.out.gz": [
+  123013,
+  "50e4061bddba2a171194e546801b837c399be967865bfb75249b4d595f9fced7"
+ ],
+ "stage0c/sim/phase-base.err": [
+  1877,
+  "b53583deb10034cd8ce6e40f4e2eb485401a92ae42e0d0b196773af1e94356a1"
+ ],
+ "stage0c/sim/phase-base.json": [
+  2158,
+  "dead73cd62cb7c5452596cc6496c629a4db022235614025e9ddd5749ad8c566a"
+ ],
+ "stage0c/sim/phase-base.out.gz": [
+  125225,
+  "84c1c5951378963d66a3522e4b5731a0d33cb3141bf8dcdfa8d317c74a8b8817"
+ ],
+ "stage0c/sim/phase-hdr.err": [
+  1874,
+  "1d4dc3fd4dada6b28c2f3689dc7e7f809575660b189dda8d62e42dbbf3c65125"
+ ],
+ "stage0c/sim/phase-hdr.json": [
+  2158,
+  "8afa037a826efc3bdbe2902811ebb238746123f0dd8a4e087d366670f3522559"
+ ],
+ "stage0c/sim/phase-hdr.out.gz": [
+  123916,
+  "931d01a1028e17768988d5afba228ea0dcf39e1d8a86b784f750f96d4298e235"
+ ],
+ "stage0c/sim/wild-bank.err": [
+  1850,
+  "d5da28d2e46ad91a34b29415be215e37ebbf4dd74eb2e7f71747c712eb7076f4"
+ ],
+ "stage0c/sim/wild-bank.json": [
+  2152,
+  "73ddd5f3073ecb447dac8d85f12428abfdb5cea0cb300553b8aeaf3d2dbc404b"
+ ],
+ "stage0c/sim/wild-bank.out.gz": [
+  117152,
+  "c1b50627825a0f89ec137a8bc88eb1581bc99b17e8895256d9894ca87e229407"
+ ],
+ "stage0c/sim/wild-bank1k.err": [
+  1850,
+  "de67793be216c38a36039f229b4561f37bcf58952787e14f3285ec26a431ea6d"
+ ],
+ "stage0c/sim/wild-bank1k.json": [
+  2152,
+  "13859becbbd0061237582fca18b146bc64ded798d13999ca6ef08d970eb676ff"
+ ],
+ "stage0c/sim/wild-bank1k.out.gz": [
+  117305,
+  "eb1cf66db7acee017953dc578294d9efcfecd4696e99c56b1cd317069e93328d"
+ ],
+ "stage0c/sim/wild-base.err": [
+  1849,
+  "348e645b9d4bb32c80c54730a4e3a2433d470bf200528f2291fd7da05a648fb2"
+ ],
+ "stage0c/sim/wild-base.json": [
+  2152,
+  "957462af7e0a4174b18a2a1a1e2ab24587c60d31a94ab81de86a6f082815c958"
+ ],
+ "stage0c/sim/wild-base.out.gz": [
+  119779,
+  "920a9f7f764b94df9271a1b00eb26a11e3464cf68880e0c3ec1f269f7f1a1a74"
+ ],
+ "stage0c/sim/wild-hdr.err": [
+  1846,
+  "82d5fdf4ca68a71692704cb4a5e8712abdeecd64b0d0cb27a3f6dc0145e95769"
+ ],
+ "stage0c/sim/wild-hdr.json": [
+  2152,
+  "b4e21f5c2e3e03ae020af391b799bc455b2fa3d0cae8989685301df119e9bc6f"
+ ],
+ "stage0c/sim/wild-hdr.out.gz": [
+  118632,
+  "cc625049c7bbdd453ab62ad3a70a8756fbf800246675d17885c52becb26c3438"
+ ],
+ "stage0c/time/p567c-time-1/binaries.sha256": [
+  3528,
+  "8fff83f4aeee73e1eeb7cc68ac19512e6a7bef86f898d7802d881f6ceaa1b559"
+ ],
+ "stage0c/time/p567c-time-1/class.txt": [
+  32,
+  "5e8dd37eae12fd6a1d0b7b85c28ee05c0c4418cbf3f6e17820e0748e272665f7"
+ ],
+ "stage0c/time/p567c-time-1/commit.txt": [
+  41,
+  "19c4d68f264c6fc62c3b2d11523d7ffc889dcd1cb8ce89b1d6d237ab08955505"
+ ],
+ "stage0c/time/p567c-time-1/kernel.txt": [
+  30,
+  "2bef7a7c597f04be60dc012a45dae1e9d45eaa046c13c507dad899eca50e029c"
+ ],
+ "stage0c/time/p567c-time-1/lscpu.txt": [
+  3374,
+  "bbe3a7588a468144f8706a35255d9f68598d3af2127e31a6019240e2f81cc057"
+ ],
+ "stage0c/time/p567c-time-1/raw.jsonl": [
+  4607472,
+  "2b9f0070d7ad4d46855617acab34f52cb8f9e26997da54dc2eb997e3197c8a7b"
+ ],
+ "stage0c/time/p567c-time-1/rustc.txt": [
+  198,
+  "fe42589528a60ccc76afa988855ba06100ffea2da4b0ca92661d100f42268b1d"
+ ],
+ "stage0c/time/p567c-time-1/status.txt": [
+  0,
+  "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+ ],
+ "stage0c/time/p567c-time-2/binaries.sha256": [
+  3528,
+  "1fcd3e65568a6d167ff9f31155f98318c0556ac4737d3dc31b60ff2310ec2a0b"
+ ],
+ "stage0c/time/p567c-time-2/class.txt": [
+  32,
+  "0da65d81fd6692db640059569dc72a00b0fc9575cba0013454b6fb3eb1f1c057"
+ ],
+ "stage0c/time/p567c-time-2/commit.txt": [
+  41,
+  "19c4d68f264c6fc62c3b2d11523d7ffc889dcd1cb8ce89b1d6d237ab08955505"
+ ],
+ "stage0c/time/p567c-time-2/kernel.txt": [
+  30,
+  "2bef7a7c597f04be60dc012a45dae1e9d45eaa046c13c507dad899eca50e029c"
+ ],
+ "stage0c/time/p567c-time-2/lscpu.txt": [
+  3189,
+  "4476e601951bb5e5dc85ca4b9d2e3bc795bb83c0d4e62b8d9f2bdec6659b0e7a"
+ ],
+ "stage0c/time/p567c-time-2/raw.jsonl": [
+  4608207,
+  "3ef5fe2656fe8ce7b920fb23c0bb49dc7f5f873b3ca13c42ee2179cb123590bb"
+ ],
+ "stage0c/time/p567c-time-2/rustc.txt": [
+  198,
+  "fe42589528a60ccc76afa988855ba06100ffea2da4b0ca92661d100f42268b1d"
+ ],
+ "stage0c/time/p567c-time-2/status.txt": [
+  0,
+  "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+ ],
+ "stage0c/time/p567c-time-3/binaries.sha256": [
+  3528,
+  "4dacef4cde3256d2410ba01b46168a1339c89cf2390d3b85f0a321c5ea2a81d2"
+ ],
+ "stage0c/time/p567c-time-3/class.txt": [
+  32,
+  "3ef923b7d6b90e1bbf2644dbaf084f3c26746bd241084de025155fa2bb5d633a"
+ ],
+ "stage0c/time/p567c-time-3/commit.txt": [
+  41,
+  "19c4d68f264c6fc62c3b2d11523d7ffc889dcd1cb8ce89b1d6d237ab08955505"
+ ],
+ "stage0c/time/p567c-time-3/kernel.txt": [
+  30,
+  "2bef7a7c597f04be60dc012a45dae1e9d45eaa046c13c507dad899eca50e029c"
+ ],
+ "stage0c/time/p567c-time-3/lscpu.txt": [
+  3190,
+  "f7d81f9a3cf0d5e53c764b4bf5012bfda76b85a3f2c01c85f8eb8f685605ccd5"
+ ],
+ "stage0c/time/p567c-time-3/raw.jsonl": [
+  4608230,
+  "a359bd3f6096fe3cd1acd7824075838355189f4b54be10ec83d86ca72b66deef"
+ ],
+ "stage0c/time/p567c-time-3/rustc.txt": [
+  198,
+  "fe42589528a60ccc76afa988855ba06100ffea2da4b0ca92661d100f42268b1d"
+ ],
+ "stage0c/time/p567c-time-3/status.txt": [
+  0,
+  "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+ ],
+ "stage0c/time/p567c-time-4/binaries.sha256": [
+  3528,
+  "f25a1b6b2d342479f38aa05071cc2d8e758e2a7907faa48b7f3b3abc0668da1d"
+ ],
+ "stage0c/time/p567c-time-4/class.txt": [
+  25,
+  "b9d40585ead64bbe81d5835da79a5485838d73cf4e810c511e8574d9b515f73a"
+ ],
+ "stage0c/time/p567c-time-4/commit.txt": [
+  41,
+  "19c4d68f264c6fc62c3b2d11523d7ffc889dcd1cb8ce89b1d6d237ab08955505"
+ ],
+ "stage0c/time/p567c-time-4/kernel.txt": [
+  28,
+  "40069186c4413e48fefbaaa80b86d3e642390a15ec41f6cbd52426672f6806ed"
+ ],
+ "stage0c/time/p567c-time-4/lscpu.txt": [
+  3427,
+  "3d9601a374bc3faf0c92865c7dfdd07f45e654ae6742304cea818ce3e5a7bdb4"
+ ],
+ "stage0c/time/p567c-time-4/raw.jsonl": [
+  4607842,
+  "b1c42729ea38b4d3524d4736986efcfc266b6321aaf2b250126034890584d667"
+ ],
+ "stage0c/time/p567c-time-4/rustc.txt": [
+  198,
+  "fe42589528a60ccc76afa988855ba06100ffea2da4b0ca92661d100f42268b1d"
+ ],
+ "stage0c/time/p567c-time-4/status.txt": [
+  0,
+  "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+ ],
+ "stage0c/time/p567c-time-5/binaries.sha256": [
+  3528,
+  "0fac02717675e1a6842f7d7a83be3a81f3556ed0d2f53e3b512c90d03ccd138d"
+ ],
+ "stage0c/time/p567c-time-5/class.txt": [
+  32,
+  "5e8dd37eae12fd6a1d0b7b85c28ee05c0c4418cbf3f6e17820e0748e272665f7"
+ ],
+ "stage0c/time/p567c-time-5/commit.txt": [
+  41,
+  "19c4d68f264c6fc62c3b2d11523d7ffc889dcd1cb8ce89b1d6d237ab08955505"
+ ],
+ "stage0c/time/p567c-time-5/kernel.txt": [
+  30,
+  "2bef7a7c597f04be60dc012a45dae1e9d45eaa046c13c507dad899eca50e029c"
+ ],
+ "stage0c/time/p567c-time-5/lscpu.txt": [
+  3374,
+  "8c4ab6a0d7c25f5b6aabdf098d28e98a1aa4e61f2277e818937a867ad5e493c9"
+ ],
+ "stage0c/time/p567c-time-5/raw.jsonl": [
+  4607543,
+  "b331dec2d96cd8d349e74fd7000d3bd70efed6a51614b0435021a42ec7084021"
+ ],
+ "stage0c/time/p567c-time-5/rustc.txt": [
+  198,
+  "fe42589528a60ccc76afa988855ba06100ffea2da4b0ca92661d100f42268b1d"
+ ],
+ "stage0c/time/p567c-time-5/status.txt": [
+  0,
+  "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+ ],
+ "stage0c/time/p567c-time-6/binaries.sha256": [
+  3528,
+  "6f904bb66c931486481008c97dbb4273b769c2b3c71fdf44a9276d7a6d5407ab"
+ ],
+ "stage0c/time/p567c-time-6/class.txt": [
+  32,
+  "0da65d81fd6692db640059569dc72a00b0fc9575cba0013454b6fb3eb1f1c057"
+ ],
+ "stage0c/time/p567c-time-6/commit.txt": [
+  41,
+  "19c4d68f264c6fc62c3b2d11523d7ffc889dcd1cb8ce89b1d6d237ab08955505"
+ ],
+ "stage0c/time/p567c-time-6/kernel.txt": [
+  30,
+  "2bef7a7c597f04be60dc012a45dae1e9d45eaa046c13c507dad899eca50e029c"
+ ],
+ "stage0c/time/p567c-time-6/lscpu.txt": [
+  3189,
+  "4476e601951bb5e5dc85ca4b9d2e3bc795bb83c0d4e62b8d9f2bdec6659b0e7a"
+ ],
+ "stage0c/time/p567c-time-6/raw.jsonl": [
+  4608512,
+  "33a4d0ecef1c4d7ab76d800c3e6ddaf99364609a5376a406cd964a32574a9592"
+ ],
+ "stage0c/time/p567c-time-6/rustc.txt": [
+  198,
+  "fe42589528a60ccc76afa988855ba06100ffea2da4b0ca92661d100f42268b1d"
+ ],
+ "stage0c/time/p567c-time-6/status.txt": [
+  0,
+  "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+ ]
+}

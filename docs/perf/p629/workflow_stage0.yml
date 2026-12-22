@@ -1,0 +1,98 @@
+# Throwaway diagnostic on branch p782-grow64-bisect-20261222 (task 567, stage 0): not for main.
+# Question: how much time can an own-thread small free save if it reads the owner from the
+# segment header instead of the memo -> own_cache -> bank chain?
+# Rule frozen before the data (hdr/base, geometric mean over 12 link orders, 95% t interval):
+#   CONTINUE only if, on every AMD host obtained (at least two AMD hosts), `wild` has a point
+#   estimate <= 0.96 and an upper bound < 1.00, and every other scenario has an upper bound <= 1.02.
+#   Anything else is STOP: the correctness work (provenance, foreign addresses, exit-escape
+#   blocks from System) is not started. No AMD host: no decision.
+# Activation: the simulation job must show zero lane_second_chance calls in the hdr build.
+name: p782-grow64-bisect
+on:
+  push:
+    branches: [p782-grow64-bisect-20261222]
+permissions:
+  contents: read
+jobs:
+  sim:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Cache and branch simulation, base and hdr
+        run: |
+          set -euo pipefail
+          OUT="$RUNNER_TEMP/out"; mkdir -p "$OUT"
+          sudo apt-get update -q && sudo apt-get install -y -q valgrind
+          git rev-parse HEAD > "$OUT/commit.txt"
+          export CARGO_PROFILE_RELEASE_DEBUG=line-tables-only
+          cargo build --release --example g1_wild_judge --features production
+          cp target/release/examples/g1_wild_judge "$OUT/base"
+          cargo build --release --example g1_wild_judge --features "production free-lane-header-owner"
+          cp target/release/examples/g1_wild_judge "$OUT/hdr"
+          for s in wild phase; do
+            for v in base hdr; do
+              env -i PATH="$PATH" HOME="$HOME" valgrind --tool=callgrind --cache-sim=yes --branch-sim=yes --I1=32768,8,64 --D1=32768,8,64 --LL=524288,8,64 --callgrind-out-file="$OUT/$s-$v.out" "$OUT/$v" "$s" sefer 1 1 > "$OUT/$s-$v.json" 2> "$OUT/$s-$v.err" &
+            done
+            wait
+          done
+          rm "$OUT/base" "$OUT/hdr"; gzip -9 "$OUT"/*.out
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: p567-sim
+          path: ${{ runner.temp }}/out/
+          retention-days: 30
+  time:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        host: [1, 2, 3, 4, 5, 6]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Build base and hdr judges, twelve link orders each
+        run: |
+          set -euo pipefail
+          OUT="$RUNNER_TEMP/out"; mkdir -p "$OUT/bin"
+          git rev-parse HEAD > "$OUT/commit.txt"; git status --porcelain > "$OUT/status.txt"
+          lscpu > "$OUT/lscpu.txt"; rustc -Vv > "$OUT/rustc.txt"; uname -srm > "$OUT/kernel.txt"
+          grep -m1 'model name' /proc/cpuinfo | cut -d: -f2- | sed 's/^ *//' | tee "$OUT/class.txt"
+          for v in base hdr; do
+            F=production; if [ "$v" = hdr ]; then F="production free-lane-header-owner"; fi
+            export CARGO_TARGET_DIR="$RUNNER_TEMP/target-$v"
+            for seed in $(seq 1 12); do
+              cargo rustc --release --example g1_wild_judge --features "$F" -- -C link-arg=-Wl,--shuffle-sections='.text*'=$seed 2>&1 | tail -n 1
+              cp "$CARGO_TARGET_DIR/release/examples/g1_wild_judge" "$OUT/bin/$v$seed"
+            done
+          done
+          (cd "$OUT/bin" && sha256sum *) | tee "$OUT/binaries.sha256"
+          test "$(cut -d' ' -f1 "$OUT/binaries.sha256" | sort -u | wc -l)" -eq 24
+      - name: Interleaved runs
+        run: |
+          set -euo pipefail
+          OUT="$RUNNER_TEMP/out"; : > "$OUT/raw.jsonl"
+          orders=("base hdr mi" "hdr mi base" "mi base hdr" "mi hdr base" "hdr base mi" "base mi hdr")
+          for s in wild phase growmix regrow grow64; do
+            for r in $(seq 0 5); do
+              for k in $(seq 0 11); do
+                i=$(( (r * 5 + k) % 12 + 1 ))
+                for a in ${orders[$(( (r + k) % 6 ))]}; do
+                  case $a in mi) b=base; j=mi;; *) b=$a; j=sefer;; esac
+                  line=$(env -i PATH="$PATH" HOME="$HOME" "$OUT/bin/$b$i" "$s" "$j" 1 1)
+                  printf '{"v":"%s","layout":%s,"round":%s,"slot":%s,"rec":%s}\n' "$a" "$i" "$r" "$k" "$line" >> "$OUT/raw.jsonl"
+                done
+              done
+            done
+          done
+          test "$(wc -l < "$OUT/raw.jsonl")" -eq 1080
+          rm -r "$OUT/bin"
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: p567-time-${{ matrix.host }}
+          path: ${{ runner.temp }}/out/
+          retention-days: 30
