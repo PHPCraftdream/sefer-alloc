@@ -334,12 +334,16 @@ const CASES: u32 = 64;
 #[cfg(miri)]
 const CASES: u32 = 2;
 
+/// Upper bound (exclusive) on the steps of one case; Miri time grows with the live set.
+const STEPS: usize = if cfg!(miri) { 5 } else { 16 };
+
 const SIZES: [usize; 6] = [16, 32, 64, 256, 1024, 4096];
 
 fn assert_filled(p: *mut u8, size: usize, fill: u8) {
     // SAFETY: a live block of `size` bytes, wholly written with `fill`.
     let bytes = unsafe { core::slice::from_raw_parts(p, size) };
-    assert!(bytes.iter().all(|&b| b == fill), "live block {p:p} changed");
+    // One slice comparison: a per-byte loop took Miri up to 42 minutes.
+    assert!(bytes == vec![fill; size], "live block {p:p} changed");
 }
 
 proptest! {
@@ -352,7 +356,7 @@ proptest! {
     /// Live blocks never overlap and are never written by the allocator.
     #[test]
     fn mixed_alloc_free_never_overlaps(
-        ops in proptest::collection::vec((0..SIZES.len(), 1usize..100, any::<u64>()), 1..16),
+        ops in proptest::collection::vec((0..SIZES.len(), 1usize..100, any::<u64>()), 1..STEPS),
     ) {
         let _guard = serial();
         let mut lease = lease();
