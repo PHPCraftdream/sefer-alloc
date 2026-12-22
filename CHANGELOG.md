@@ -20,6 +20,10 @@ see [docs/changelog/README.md](docs/changelog/README.md) for the table of conten
 
 ## [0.3.0] (unreleased)
 
+### Measurement/Diagnostics: P627 amended for `production-fast` before any series data, task #569 (2026-12-22)
+
+- [measurement] `docs/perf/P627_G1_LAYOUT_RANDOMIZED_STANDING_DESIGN.md` section 8, `docs/perf/p627/` and `p627_slot.yml`. Arms are now `production`, its anchor, `production-fast`, `production-fast` with `carve-first`, and `mi`, in five blocks of five per round (2100 launches per job). Frozen: activation checks on the measured host, attempt 1 only, one series commit, a dispatch ledger, and the decision rules. Packed archives are named `p627-`. No series data exists and nothing was dispatched; no runtime code, feature or default changed.
+
 ### Measurement/Diagnostics: P629 how the own-thread small free finds its segment — header owner word and bank-only lanes, task #567 (2026-12-22)
 
 - [measurement] `docs/perf/P629_FREE_LANE_SEGMENT_LOOKUP_RESULTS.md`: two finished runs of throwaway builds. Stage 0, rule CONTINUE: on six AMD hosts, reading an owner word from the segment header cuts ns/op by 8.8 to 13.0 % of `base` in `wild` and by 8.3 to 10.1 % in `growmix`. No runtime code, feature or default changed.
