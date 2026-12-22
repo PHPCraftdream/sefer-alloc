@@ -1,0 +1,165 @@
+# P631 stage 2: more levers toward "upper bound against mimalloc <= 1.10 in every cell".
+# Throwaway measurement branch: not for main.
+# Arms (F = "production-fast lever-s"; every lever arm is built on q):
+#   p    = production
+#   fs   = F (the base); ctl = the fs binaries again; mi = mimalloc, run from the p binary
+#   q    = F lever-q                (one-line issue prefetch)
+#   qr   = F lever-q lever-r        (a carve run records its class once per 4 KiB)
+#   qm   = F lever-q lever-m        (248 Large-cache extension slots at once, small pool 256)
+#   qz   = F lever-q lever-z        (Linux: populate both ends of a realloc copy >= 64 KiB)
+#   q2   = F lever-q2               (q plus the last line of the next block, per-class offset)
+#   qc   = F lever-q carve-first    (as P627: WJ_CARVE1_SHIPPING=1, judge arm sefer_carve1)
+#   all  = F lever-q lever-r lever-m lever-z
+# qr is a probe for this single-threaded judge only: its records do not name block starts, so the
+# cross-thread drain (BitmapCut::pop), the publish check, the code_present debug assertions and
+# class_at_for_test are all wrong under it.
+# Scripts: docs/perf/p631/p631_an.py (time), docs/perf/p631/p631_sim.py (activation).
+#
+# RULES FROZEN BEFORE DATA
+# 1. No decision unless hosts are at least 9V74 4, 9V45 4, 7763 3, Intel 3 (report 6975P-C separately). Only attempt 1 counts; more hosts may be added only by a new push of the unchanged tree, and then all complete hosts of all pushes count.
+# 2. Lever comparisons use, per link order, the minimum of the five rounds. Stop if ctl/fs by that measure leaves [0.99, 1.01] in any scenario of the AMD or Intel pool.
+# 3. Slow mode, counted separately: a record above 1.12 x the median of its arm, scenario and host. An arm is rejected if in wild or phase of any class its slow share exceeds that of fs by more than 5 percentage points and a two-sided Fisher exact test gives p < 0.01.
+# 4. Position against mi uses the mean of all rounds, nothing excluded. An arm that passes only by the minimum is reported as "fails because of the slow mode".
+# 5. Guard: in every scenario that is not a target, on the AMD pool and on the Intel pool, the upper bound of arm/p is <= 1.015. The reference is `production`, not fs: the bundle must not be worse than what ships. The upper bound of arm/fs is printed as information. (For qc the known wild loss is judged by rule 4.)
+# 6. Memory: a violation is a ratio to mi above 1.10 and a delta above 64 MiB. For qm also print RSS at the end and process CPU time.
+# 7. Take / close, point estimate, and taking also needs the upper bound < 1; between the two values undecided:
+#    q/fs: take if on 9V45 grow64, wild and phase are all <= 0.985; close if any is > 0.995.
+#    qr/q: take if grow64 on 9V45 <= 0.975 and peak RSS falls by at least 50 MiB; close if > 0.985.
+#    qm/q: take if grow64 on AMD <= 0.990 or wild on 9V74 <= 0.985; close if both > 0.995.
+#    qz/q: take if wild on 9V74 <= 0.992; close if > 0.997.
+#    q2 replaces q if on Intel the upper bounds of q2/fs in grow1k and regrow are <= 1.015 and on 9V45 the upper bounds of q2/q in grow64, wild and phase are <= 1.01.
+#    qc/q is considered only if qr is closed.
+# 8. If all/mi has an upper bound <= 1.10 in every cell of every class, the taken levers get a real implementation and a new P627-type series; otherwise the script names the failing cells.
+# 9. fs itself was chosen as the base after looking at stage 1 (its rule 1 did not decide); write that in the header. fs/p and q/p against mi are printed for every class.
+#
+# Rule 9, stated: fs is the base because of what stage 1 (run 51145960456) showed after the fact;
+# stage 1's own rules decided nothing.
+#
+# Readings the script uses, also fixed before data:
+#   a threshold on a "ratio" is on the point estimate, "upper bound" is the interval's;
+#   targets of rule 5: q, q2, all = grow64 wild phase; qr = grow64; qm = grow64 wild; qz = wild;
+#   qc = grow64 and wild (wild is judged by rule 4);
+#   Intel (pool, class and the count of rule 1) means Intel other than 6975P-C; 6975P-C is a class
+#   of its own in rules 3, 4 and 8;
+#   peak RSS is the median over one host's runs; rule 6 is checked on every host and qr's 50 MiB on
+#   every 9V45 host;
+#   a lever is not taken if its guard fails, rule 3 rejects it, or it adds a memory violation
+#   (class, scenario) that its reference (fs for q and q2, q for the others) does not have;
+#   qm: the condition that holds must itself have the upper bound < 1;
+#   qc has no take or close threshold;
+#   a host with an incomplete raw.jsonl is left out and listed.
+name: p631-levers2
+on:
+  push:
+    branches: [p631-levers2-wd-20261222]
+permissions:
+  contents: read
+jobs:
+  sim:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@1.100
+      - name: Activation evidence (disassembly, Callgrind and diagnostic builds, no timing)
+        run: |
+          set -euo pipefail
+          OUT="$RUNNER_TEMP/out"; BIN="$RUNNER_TEMP/bin"; mkdir -p "$OUT" "$BIN"
+          sudo apt-get update -q && sudo apt-get install -y -q valgrind
+          git rev-parse HEAD > "$OUT/commit.txt"; rustc -Vv > "$OUT/rustc.txt"; valgrind --version > "$OUT/valgrind.txt"
+          export CARGO_PROFILE_RELEASE_DEBUG=line-tables-only
+          F="production-fast lever-s"
+          b() {
+            CARGO_TARGET_DIR="$RUNNER_TEMP/t-$1" cargo build --release --example g1_wild_judge --features "$2"
+            cp "$RUNNER_TEMP/t-$1/release/examples/g1_wild_judge" "$BIN/$1"
+          }
+          count() {
+            echo "$1 $(objdump -d --no-show-raw-insn "$BIN/$1" | grep -c prefetchw || true)" >> "$OUT/prefetchw.txt"
+            objdump -d -C --no-show-raw-insn "$BIN/$1" | awk '/^[0-9a-f]+ <.*>:$/{f=$0; sub(/^[0-9a-f]+ /,"",f)} /prefetchw/{print f}' | sort | uniq -c > "$OUT/prefetchw-$1.txt"
+          }
+          b fs "$F"; b q "$F lever-q"; b qr "$F lever-q lever-r"; b qm "$F lever-q lever-m"
+          b qz "$F lever-q lever-z"; b q2 "$F lever-q2"; b all "$F lever-q lever-r lever-m lever-z"
+          export WJ_CARVE1_SHIPPING=1; b qc "$F lever-q carve-first"; unset WJ_CARVE1_SHIPPING
+          for v in fs q qr qm qz q2 qc all; do count "$v"; done
+          cat "$OUT/prefetchw.txt"
+          (cd "$BIN" && sha256sum *) | tee "$OUT/binaries.sha256"
+          b dqm "$F lever-q lever-m internals bench-internals"
+          b dqc "$F lever-q carve-first internals bench-internals"
+          env -i PATH="$PATH" HOME="$HOME" "$BIN/dqm" wild sefer 1 1 > "$OUT/diag-qm.json"
+          for s in grow64 growmix regrow wild phase; do
+            env -i PATH="$PATH" HOME="$HOME" "$BIN/dqc" "$s" sefer_carve1 1 1 > "$OUT/diag-qc-$s.json"
+          done
+          for run in grow64:q grow64:qr grow64:q2 grow64:all wild:q wild:qm wild:qz wild:all; do
+            s=${run%:*}; v=${run#*:}
+            while [ "$(jobs -rp | wc -l)" -ge 4 ]; do wait -n; done
+            env -i PATH="$PATH" HOME="$HOME" valgrind --tool=callgrind --cache-sim=yes --branch-sim=yes --I1=32768,8,64 --D1=32768,8,64 --LL=524288,8,64 --callgrind-out-file="$OUT/$s-$v.out" "$BIN/$v" "$s" sefer 1 1 > "$OUT/$s-$v.json" 2> "$OUT/$s-$v.err" &
+          done
+          wait
+          python3 -B -I -X utf8 docs/perf/p631/p631_sim.py "$OUT" | tee "$OUT/activation.txt"
+      - name: Pack profiles
+        if: always()
+        run: find "$RUNNER_TEMP/out" -name '*.out' -exec gzip -9 {} + || true
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: p631b-sim-a${{ github.run_attempt }}
+          path: ${{ runner.temp }}/out/
+          retention-days: 30
+  time:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        host: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@1.100
+      - name: Build nine judges, twelve link orders each
+        run: |
+          set -euo pipefail
+          OUT="$RUNNER_TEMP/out"; mkdir -p "$OUT/bin"
+          git rev-parse HEAD > "$OUT/commit.txt"; git rev-parse 'HEAD^{tree}' > "$OUT/tree.txt"; git status --porcelain > "$OUT/status.txt"
+          lscpu > "$OUT/lscpu.txt"; rustc -Vv > "$OUT/rustc.txt"; uname -srm > "$OUT/kernel.txt"
+          grep -m1 'model name' /proc/cpuinfo | cut -d: -f2- | sed 's/^ *//' | tee "$OUT/class.txt"
+          F="production-fast lever-s"
+          b() {
+            for seed in $(seq 1 12); do
+              CARGO_TARGET_DIR="$RUNNER_TEMP/t-$1" cargo rustc --release --example g1_wild_judge --features "$2" -- -C link-arg=-Wl,--shuffle-sections='.text*'=$seed 2>&1 | tail -n 1
+              cp "$RUNNER_TEMP/t-$1/release/examples/g1_wild_judge" "$OUT/bin/$1-$seed"
+            done
+          }
+          b p "production"; b fs "$F"; b q "$F lever-q"; b qr "$F lever-q lever-r"
+          b qm "$F lever-q lever-m"; b qz "$F lever-q lever-z"; b q2 "$F lever-q2"
+          export WJ_CARVE1_SHIPPING=1; b qc "$F lever-q carve-first"; unset WJ_CARVE1_SHIPPING
+          b all "$F lever-q lever-r lever-m lever-z"
+          (cd "$OUT/bin" && sha256sum *) | tee "$OUT/binaries.sha256"
+          test "$(cut -d' ' -f1 "$OUT/binaries.sha256" | sort -u | wc -l)" -eq 108
+      - name: Interleaved runs
+        run: |
+          set -euo pipefail
+          OUT="$RUNNER_TEMP/out"; : > "$OUT/raw.jsonl"
+          arms=(p fs ctl q qr qm qz q2 qc all mi)
+          for s in wild phase regrow growmix grow64 grow1k large; do
+            for r in $(seq 0 4); do
+              for k in $(seq 0 11); do
+                i=$(( (r * 5 + k) % 12 + 1 ))
+                for n in $(seq 0 10); do
+                  if [ $((k % 2)) -eq 0 ]; then a=${arms[$(( (r * 3 + k + n) % 11 ))]}; else a=${arms[$(( (r * 3 + k + 11 - n) % 11 ))]}; fi
+                  case $a in mi) b=p; j=mi;; ctl) b=fs; j=sefer;; qc) b=qc; j=sefer_carve1;; *) b=$a; j=sefer;; esac
+                  line=$(env -i PATH="$PATH" HOME="$HOME" "$OUT/bin/$b-$i" "$s" "$j" 1 1)
+                  printf '{"v":"%s","layout":%s,"round":%s,"slot":%s,"rec":%s}\n' "$a" "$i" "$r" "$k" "$line" >> "$OUT/raw.jsonl"
+                done
+              done
+            done
+          done
+          test "$(wc -l < "$OUT/raw.jsonl")" -eq 4620
+      - name: Drop the binaries
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/out/bin"
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: p631b-time-${{ matrix.host }}-a${{ github.run_attempt }}
+          path: ${{ runner.temp }}/out/
+          retention-days: 30

@@ -1,0 +1,90 @@
+stage,scope,part,condition,build,slow,launches
+1,7763,A,stage 1 set-up,fa,2,420
+1,7763,A,stage 1 set-up,ln,0,280
+1,7763,A,stage 1 set-up,mg,3,280
+1,7763,A,stage 1 set-up,ng,0,280
+1,7763,A,stage 1 set-up,np,3,280
+1,7763,A,stage 1 set-up,nw,2,280
+1,7763,A,stage 1 set-up,pr,3,280
+1,8370C,A,stage 1 set-up,fa,1,210
+1,8370C,A,stage 1 set-up,ln,0,140
+1,8370C,A,stage 1 set-up,mg,0,140
+1,8370C,A,stage 1 set-up,ng,2,140
+1,8370C,A,stage 1 set-up,np,0,140
+1,8370C,A,stage 1 set-up,nw,0,140
+1,8370C,A,stage 1 set-up,pr,0,140
+1,8573C,A,stage 1 set-up,fa,0,630
+1,8573C,A,stage 1 set-up,ln,0,420
+1,8573C,A,stage 1 set-up,mg,1,420
+1,8573C,A,stage 1 set-up,ng,1,420
+1,8573C,A,stage 1 set-up,np,3,420
+1,8573C,A,stage 1 set-up,nw,3,420
+1,8573C,A,stage 1 set-up,pr,1,420
+1,9V45,A,stage 1 set-up,fa,13,420
+1,9V45,A,stage 1 set-up,ln,6,280
+1,9V45,A,stage 1 set-up,mg,5,280
+1,9V45,A,stage 1 set-up,ng,6,280
+1,9V45,A,stage 1 set-up,np,8,280
+1,9V45,A,stage 1 set-up,nw,8,280
+1,9V45,A,stage 1 set-up,pr,12,280
+1,9V74,A,stage 1 set-up,fa,3,420
+1,9V74,A,stage 1 set-up,ln,1,280
+1,9V74,A,stage 1 set-up,mg,5,280
+1,9V74,A,stage 1 set-up,ng,1,280
+1,9V74,A,stage 1 set-up,np,2,280
+1,9V74,A,stage 1 set-up,nw,3,280
+1,9V74,A,stage 1 set-up,pr,2,280
+2,6975P-C,A,ALL,fp,0,120
+2,6975P-C,A,E,f,7,120
+2,6975P-C,A,L,f,5,120
+2,6975P-C,A,P,fp,0,120
+2,6975P-C,A,PE,fp,0,120
+2,6975P-C,A,S,f,13,240
+2,6975P-C,A,S,fs,3,240
+2,6975P-C,A,S,p,0,240
+2,6975P-C,A0,S,f,8,150
+2,7763,A,ALL,fp,5,240
+2,7763,A,E,f,17,240
+2,7763,A,L,f,12,240
+2,7763,A,P,fp,3,240
+2,7763,A,PE,fp,4,240
+2,7763,A,S,f,30,480
+2,7763,A,S,fs,4,480
+2,7763,A,S,p,3,480
+2,7763,A0,S,f,16,300
+2,8573C,A,ALL,fp,2,360
+2,8573C,A,E,f,19,360
+2,8573C,A,L,f,23,360
+2,8573C,A,P,fp,1,360
+2,8573C,A,PE,fp,0,360
+2,8573C,A,S,f,42,720
+2,8573C,A,S,fs,6,720
+2,8573C,A,S,p,1,720
+2,8573C,A0,S,f,27,450
+2,9V45,A,ALL,fp,2,120
+2,9V45,A,E,f,5,120
+2,9V45,A,L,f,6,120
+2,9V45,A,P,fp,0,120
+2,9V45,A,PE,fp,1,120
+2,9V45,A,S,f,11,240
+2,9V45,A,S,fs,2,240
+2,9V45,A,S,p,1,240
+2,9V45,A0,S,f,1,150
+2,9V74,A,ALL,fp,2,360
+2,9V74,A,E,f,25,360
+2,9V74,A,L,f,21,360
+2,9V74,A,P,fp,0,360
+2,9V74,A,PE,fp,4,360
+2,9V74,A,S,f,44,720
+2,9V74,A,S,fs,9,720
+2,9V74,A,S,p,8,720
+2,9V74,A0,S,f,27,450
+2,pool,A,ALL,fp,11,1200
+2,pool,A,E,f,73,1200
+2,pool,A,L,f,67,1200
+2,pool,A,P,fp,4,1200
+2,pool,A,PE,fp,9,1200
+2,pool,A,S,f,140,2400
+2,pool,A,S,fs,24,2400
+2,pool,A,S,p,13,2400
+2,pool,A0,S,f,79,1500

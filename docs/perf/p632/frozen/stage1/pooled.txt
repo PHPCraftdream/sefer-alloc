@@ -1,0 +1,341 @@
+== p632-51146091392-1 (9V45)
+  VERDICT: NOT ADDRESS-DETERMINED: flagged pads do not repeat
+  A 8/210 slow; B 28 rerun, 1 confirmed; A recall 0.00, background 0.01
+  B fa1 (production-fast): flagged 12, rerun 12, confirmed sp mod 4096 []
+  B fa2 (production-fast): flagged 16, rerun 16, confirmed sp mod 4096 [2848]
+  B ln1 (own-bank lane only): flagged 13, rerun 13, confirmed sp mod 4096 []
+  B mg1 (16-slot magazine): flagged 6, rerun 6, confirmed sp mod 4096 []
+  B ng1 (no grouped links): flagged 10, rerun 10, confirmed sp mod 4096 []
+  B np1 (no issue prefetch): flagged 11, rerun 11, confirmed sp mod 4096 []
+  B nw1 (no prefetchw at all): flagged 10, rerun 10, confirmed sp mod 4096 []
+  B ss1 (HeapSlot moved by 2048 B): flagged 11, rerun 11, confirmed sp mod 4096 [1504]
+  A production-fast            8/210  slow; median 10.57 ns, slow/median 1.18
+  A own-bank lane only         4/140  slow; median 10.97 ns, slow/median 1.17
+  A 16-slot magazine           4/140  slow; median 11.30 ns, slow/median 1.21
+  A no grouped links           4/140  slow; median 10.61 ns, slow/median 1.20
+  A no issue prefetch          8/140  slow; median 10.30 ns, slow/median 1.19
+  A no prefetchw at all        5/140  slow; median 10.31 ns, slow/median 1.16
+  A production                 9/140  slow; median 11.14 ns, slow/median 1.16
+  knockout no issue prefetch        keeps the slow mode (A 0.057, confirmed pads 0)
+  knockout no grouped links         keeps the slow mode (A 0.029, confirmed pads 0)
+  knockout no prefetchw at all      keeps the slow mode (A 0.036, confirmed pads 0)
+  knockout 16-slot magazine         keeps the slow mode (A 0.029, confirmed pads 0)
+  knockout own-bank lane only       keeps the slow mode (A 0.029, confirmed pads 0)
+  slot shift: 0.00 of the set moved by 2048, 0.00 stayed: partner unclear
+  part C full at fast pads: 0/6 slow
+  part C heap at fast pads: 0/16 slow
+  part C mmap at fast pads: 0/18 slow (2 mmap bases)
+== p632-51146091392-10 (9V45)
+  VERDICT: NOT ADDRESS-DETERMINED: flagged pads do not repeat
+  A 5/210 slow; B 21 rerun, 0 confirmed; A recall 0.00, background 0.00
+  B fa1 (production-fast): flagged 11, rerun 11, confirmed sp mod 4096 []
+  B fa2 (production-fast): flagged 10, rerun 10, confirmed sp mod 4096 []
+  B ln1 (own-bank lane only): flagged 5, rerun 5, confirmed sp mod 4096 []
+  B mg1 (16-slot magazine): flagged 6, rerun 6, confirmed sp mod 4096 []
+  B ng1 (no grouped links): flagged 4, rerun 4, confirmed sp mod 4096 []
+  B np1 (no issue prefetch): flagged 11, rerun 11, confirmed sp mod 4096 []
+  B nw1 (no prefetchw at all): flagged 5, rerun 5, confirmed sp mod 4096 []
+  B ss1 (HeapSlot moved by 2048 B): flagged 12, rerun 12, confirmed sp mod 4096 [640]
+  A production-fast            5/210  slow; median 10.19 ns, slow/median 1.19
+  A own-bank lane only         2/140  slow; median 10.52 ns, slow/median 1.16
+  A 16-slot magazine           1/140  slow; median 10.88 ns, slow/median 1.22
+  A no grouped links           2/140  slow; median 10.16 ns, slow/median 1.19
+  A no issue prefetch          0/140  slow; median 9.85 ns, slow/median -
+  A no prefetchw at all        3/140  slow; median 9.82 ns, slow/median 1.23
+  A production                 3/140  slow; median 10.77 ns, slow/median 1.15
+  knockout no issue prefetch        removes it (A 0.000, confirmed pads 0)
+  knockout no grouped links         weakens it (A 0.014, confirmed pads 0)
+  knockout no prefetchw at all      keeps the slow mode (A 0.021, confirmed pads 0)
+  knockout 16-slot magazine         removes it (A 0.007, confirmed pads 0)
+  knockout own-bank lane only       weakens it (A 0.014, confirmed pads 0)
+  part C full at fast pads: 0/6 slow
+  part C heap at fast pads: 0/16 slow
+  part C mmap at fast pads: 0/18 slow (2 mmap bases)
+== p632-51146091392-2 (9V74)
+  VERDICT: NOT REPRODUCED
+  A 2/210 slow; B 11 rerun, 0 confirmed; A recall 0.00, background 0.00
+  B fa1 (production-fast): flagged 5, rerun 5, confirmed sp mod 4096 []
+  B fa2 (production-fast): flagged 6, rerun 6, confirmed sp mod 4096 []
+  B ln1 (own-bank lane only): flagged 1, rerun 1, confirmed sp mod 4096 []
+  B mg1 (16-slot magazine): flagged 2, rerun 2, confirmed sp mod 4096 []
+  B ng1 (no grouped links): flagged 1, rerun 1, confirmed sp mod 4096 []
+  B np1 (no issue prefetch): flagged 1, rerun 1, confirmed sp mod 4096 []
+  B nw1 (no prefetchw at all): flagged 1, rerun 1, confirmed sp mod 4096 []
+  B ss1 (HeapSlot moved by 2048 B): flagged 3, rerun 3, confirmed sp mod 4096 []
+  A production-fast            2/210  slow; median 14.96 ns, slow/median 1.86
+  A own-bank lane only         1/140  slow; median 15.97 ns, slow/median 1.16
+  A 16-slot magazine           1/140  slow; median 15.68 ns, slow/median 1.34
+  A no grouped links           1/140  slow; median 15.01 ns, slow/median 1.17
+  A no issue prefetch          0/140  slow; median 15.26 ns, slow/median -
+  A no prefetchw at all        2/140  slow; median 15.31 ns, slow/median 1.27
+  A production                 0/140  slow; median 16.02 ns, slow/median -
+  knockout no issue prefetch        no verdict: the mode is not there (A 0.000, confirmed pads 0)
+  knockout no grouped links         no verdict: the mode is not there (A 0.007, confirmed pads 0)
+  knockout no prefetchw at all      no verdict: the mode is not there (A 0.014, confirmed pads 0)
+  knockout 16-slot magazine         no verdict: the mode is not there (A 0.007, confirmed pads 0)
+  knockout own-bank lane only       no verdict: the mode is not there (A 0.007, confirmed pads 0)
+  part C full at fast pads: 0/6 slow
+  part C heap at fast pads: 0/16 slow
+  part C mmap at fast pads: 0/18 slow (2 mmap bases)
+== p632-51146091392-3 (8573C)
+  VERDICT: NOT REPRODUCED
+  A 0/210 slow; B 4 rerun, 0 confirmed; A recall -, background 0.00
+  B fa1 (production-fast): flagged 3, rerun 3, confirmed sp mod 4096 []
+  B fa2 (production-fast): flagged 1, rerun 1, confirmed sp mod 4096 []
+  B ln1 (own-bank lane only): flagged 1, rerun 1, confirmed sp mod 4096 []
+  B mg1 (16-slot magazine): flagged 0, rerun 0, confirmed sp mod 4096 []
+  B ng1 (no grouped links): flagged 2, rerun 2, confirmed sp mod 4096 []
+  B np1 (no issue prefetch): flagged 1, rerun 1, confirmed sp mod 4096 []
+  B nw1 (no prefetchw at all): flagged 1, rerun 1, confirmed sp mod 4096 []
+  B ss1 (HeapSlot moved by 2048 B): flagged 2, rerun 2, confirmed sp mod 4096 []
+  A production-fast            0/210  slow; median 13.72 ns, slow/median -
+  A own-bank lane only         0/140  slow; median 13.90 ns, slow/median -
+  A 16-slot magazine           0/140  slow; median 14.41 ns, slow/median -
+  A no grouped links           0/140  slow; median 13.63 ns, slow/median -
+  A no issue prefetch          0/140  slow; median 13.08 ns, slow/median -
+  A no prefetchw at all        0/140  slow; median 13.06 ns, slow/median -
+  A production                 0/140  slow; median 14.05 ns, slow/median -
+  knockout no issue prefetch        no verdict: the mode is not there (A 0.000, confirmed pads 0)
+  knockout no grouped links         no verdict: the mode is not there (A 0.000, confirmed pads 0)
+  knockout no prefetchw at all      no verdict: the mode is not there (A 0.000, confirmed pads 0)
+  knockout 16-slot magazine         no verdict: the mode is not there (A 0.000, confirmed pads 0)
+  knockout own-bank lane only       no verdict: the mode is not there (A 0.000, confirmed pads 0)
+  part C full at fast pads: 0/6 slow
+  part C heap at fast pads: 0/16 slow
+  part C mmap at fast pads: 0/18 slow (2 mmap bases)
+== p632-51146091392-4 (7763)
+  VERDICT: NOT REPRODUCED
+  A 1/210 slow; B 3 rerun, 0 confirmed; A recall 0.00, background 0.00
+  B fa1 (production-fast): flagged 2, rerun 2, confirmed sp mod 4096 []
+  B fa2 (production-fast): flagged 1, rerun 1, confirmed sp mod 4096 []
+  B ln1 (own-bank lane only): flagged 5, rerun 5, confirmed sp mod 4096 []
+  B mg1 (16-slot magazine): flagged 3, rerun 3, confirmed sp mod 4096 []
+  B ng1 (no grouped links): flagged 4, rerun 4, confirmed sp mod 4096 []
+  B np1 (no issue prefetch): flagged 1, rerun 1, confirmed sp mod 4096 []
+  B nw1 (no prefetchw at all): flagged 3, rerun 3, confirmed sp mod 4096 []
+  B ss1 (HeapSlot moved by 2048 B): flagged 3, rerun 3, confirmed sp mod 4096 []
+  A production-fast            1/210  slow; median 18.14 ns, slow/median 1.16
+  A own-bank lane only         0/140  slow; median 19.49 ns, slow/median -
+  A 16-slot magazine           2/140  slow; median 18.77 ns, slow/median 1.24
+  A no grouped links           0/140  slow; median 18.09 ns, slow/median -
+  A no issue prefetch          2/140  slow; median 18.53 ns, slow/median 1.20
+  A no prefetchw at all        0/140  slow; median 18.39 ns, slow/median -
+  A production                 3/140  slow; median 19.54 ns, slow/median 1.17
+  knockout no issue prefetch        no verdict: the mode is not there (A 0.014, confirmed pads 0)
+  knockout no grouped links         no verdict: the mode is not there (A 0.000, confirmed pads 0)
+  knockout no prefetchw at all      no verdict: the mode is not there (A 0.000, confirmed pads 0)
+  knockout 16-slot magazine         no verdict: the mode is not there (A 0.014, confirmed pads 0)
+  knockout own-bank lane only       no verdict: the mode is not there (A 0.000, confirmed pads 0)
+  part C full at fast pads: 0/6 slow
+  part C heap at fast pads: 0/16 slow
+  part C mmap at fast pads: 0/18 slow (2 mmap bases)
+== p632-51146091392-5 (8573C)
+  VERDICT: NOT REPRODUCED
+  A 0/210 slow; B 5 rerun, 0 confirmed; A recall -, background 0.00
+  B fa1 (production-fast): flagged 2, rerun 2, confirmed sp mod 4096 []
+  B fa2 (production-fast): flagged 3, rerun 3, confirmed sp mod 4096 []
+  B ln1 (own-bank lane only): flagged 0, rerun 0, confirmed sp mod 4096 []
+  B mg1 (16-slot magazine): flagged 1, rerun 1, confirmed sp mod 4096 []
+  B ng1 (no grouped links): flagged 1, rerun 1, confirmed sp mod 4096 []
+  B np1 (no issue prefetch): flagged 3, rerun 3, confirmed sp mod 4096 []
+  B nw1 (no prefetchw at all): flagged 1, rerun 1, confirmed sp mod 4096 []
+  B ss1 (HeapSlot moved by 2048 B): flagged 1, rerun 1, confirmed sp mod 4096 []
+  A production-fast            0/210  slow; median 15.66 ns, slow/median -
+  A own-bank lane only         0/140  slow; median 15.83 ns, slow/median -
+  A 16-slot magazine           1/140  slow; median 16.34 ns, slow/median 1.28
+  A no grouped links           0/140  slow; median 15.50 ns, slow/median -
+  A no issue prefetch          2/140  slow; median 14.91 ns, slow/median 1.31
+  A no prefetchw at all        0/140  slow; median 14.87 ns, slow/median -
+  A production                 1/140  slow; median 15.96 ns, slow/median 1.19
+  knockout no issue prefetch        no verdict: the mode is not there (A 0.014, confirmed pads 0)
+  knockout no grouped links         no verdict: the mode is not there (A 0.000, confirmed pads 0)
+  knockout no prefetchw at all      no verdict: the mode is not there (A 0.000, confirmed pads 0)
+  knockout 16-slot magazine         no verdict: the mode is not there (A 0.007, confirmed pads 0)
+  knockout own-bank lane only       no verdict: the mode is not there (A 0.000, confirmed pads 0)
+  part C full at fast pads: 0/6 slow
+  part C heap at fast pads: 1/16 slow
+  part C mmap at fast pads: 0/18 slow (2 mmap bases)
+== p632-51146091392-6 (9V74)
+  VERDICT: NOT REPRODUCED
+  A 1/210 slow; B 7 rerun, 0 confirmed; A recall 0.00, background 0.00
+  B fa1 (production-fast): flagged 4, rerun 4, confirmed sp mod 4096 []
+  B fa2 (production-fast): flagged 3, rerun 3, confirmed sp mod 4096 []
+  B ln1 (own-bank lane only): flagged 2, rerun 2, confirmed sp mod 4096 []
+  B mg1 (16-slot magazine): flagged 2, rerun 2, confirmed sp mod 4096 []
+  B ng1 (no grouped links): flagged 1, rerun 1, confirmed sp mod 4096 []
+  B np1 (no issue prefetch): flagged 4, rerun 4, confirmed sp mod 4096 []
+  B nw1 (no prefetchw at all): flagged 3, rerun 3, confirmed sp mod 4096 []
+  B ss1 (HeapSlot moved by 2048 B): flagged 3, rerun 3, confirmed sp mod 4096 []
+  A production-fast            1/210  slow; median 14.33 ns, slow/median 1.48
+  A own-bank lane only         0/140  slow; median 15.31 ns, slow/median -
+  A 16-slot magazine           4/140  slow; median 14.95 ns, slow/median 1.18
+  A no grouped links           0/140  slow; median 14.33 ns, slow/median -
+  A no issue prefetch          2/140  slow; median 14.67 ns, slow/median 1.18
+  A no prefetchw at all        1/140  slow; median 14.69 ns, slow/median 1.50
+  A production                 2/140  slow; median 15.39 ns, slow/median 1.29
+  knockout no issue prefetch        no verdict: the mode is not there (A 0.014, confirmed pads 0)
+  knockout no grouped links         no verdict: the mode is not there (A 0.000, confirmed pads 0)
+  knockout no prefetchw at all      no verdict: the mode is not there (A 0.007, confirmed pads 0)
+  knockout 16-slot magazine         no verdict: the mode is not there (A 0.029, confirmed pads 0)
+  knockout own-bank lane only       no verdict: the mode is not there (A 0.000, confirmed pads 0)
+  part C full at fast pads: 0/6 slow
+  part C heap at fast pads: 0/16 slow
+  part C mmap at fast pads: 0/18 slow (2 mmap bases)
+== p632-51146091392-7 (8573C)
+  VERDICT: NOT REPRODUCED
+  A 0/210 slow; B 2 rerun, 0 confirmed; A recall -, background 0.00
+  B fa1 (production-fast): flagged 2, rerun 2, confirmed sp mod 4096 []
+  B fa2 (production-fast): flagged 0, rerun 0, confirmed sp mod 4096 []
+  B ln1 (own-bank lane only): flagged 2, rerun 2, confirmed sp mod 4096 []
+  B mg1 (16-slot magazine): flagged 1, rerun 1, confirmed sp mod 4096 []
+  B ng1 (no grouped links): flagged 2, rerun 2, confirmed sp mod 4096 []
+  B np1 (no issue prefetch): flagged 6, rerun 6, confirmed sp mod 4096 []
+  B nw1 (no prefetchw at all): flagged 2, rerun 2, confirmed sp mod 4096 []
+  B ss1 (HeapSlot moved by 2048 B): flagged 2, rerun 2, confirmed sp mod 4096 []
+  A production-fast            0/210  slow; median 15.39 ns, slow/median -
+  A own-bank lane only         0/140  slow; median 15.71 ns, slow/median -
+  A 16-slot magazine           0/140  slow; median 16.20 ns, slow/median -
+  A no grouped links           1/140  slow; median 15.41 ns, slow/median 1.50
+  A no issue prefetch          1/140  slow; median 14.72 ns, slow/median 1.19
+  A no prefetchw at all        3/140  slow; median 14.67 ns, slow/median 1.43
+  A production                 0/140  slow; median 15.82 ns, slow/median -
+  knockout no issue prefetch        no verdict: the mode is not there (A 0.007, confirmed pads 0)
+  knockout no grouped links         no verdict: the mode is not there (A 0.007, confirmed pads 0)
+  knockout no prefetchw at all      no verdict: the mode is not there (A 0.021, confirmed pads 0)
+  knockout 16-slot magazine         no verdict: the mode is not there (A 0.000, confirmed pads 0)
+  knockout own-bank lane only       no verdict: the mode is not there (A 0.000, confirmed pads 0)
+  part C full at fast pads: 0/6 slow
+  part C heap at fast pads: 0/16 slow
+  part C mmap at fast pads: 0/18 slow (2 mmap bases)
+== p632-51146091392-8 (8370C)
+  VERDICT: NOT REPRODUCED
+  A 1/210 slow; B 4 rerun, 0 confirmed; A recall 0.00, background 0.00
+  B fa1 (production-fast): flagged 1, rerun 1, confirmed sp mod 4096 []
+  B fa2 (production-fast): flagged 3, rerun 3, confirmed sp mod 4096 []
+  B ln1 (own-bank lane only): flagged 1, rerun 1, confirmed sp mod 4096 []
+  B mg1 (16-slot magazine): flagged 0, rerun 0, confirmed sp mod 4096 []
+  B ng1 (no grouped links): flagged 3, rerun 3, confirmed sp mod 4096 []
+  B np1 (no issue prefetch): flagged 1, rerun 1, confirmed sp mod 4096 []
+  B nw1 (no prefetchw at all): flagged 2, rerun 2, confirmed sp mod 4096 []
+  B ss1 (HeapSlot moved by 2048 B): flagged 0, rerun 0, confirmed sp mod 4096 []
+  A production-fast            1/210  slow; median 17.48 ns, slow/median 1.27
+  A own-bank lane only         0/140  slow; median 17.45 ns, slow/median -
+  A 16-slot magazine           0/140  slow; median 18.25 ns, slow/median -
+  A no grouped links           2/140  slow; median 17.42 ns, slow/median 1.34
+  A no issue prefetch          0/140  slow; median 16.86 ns, slow/median -
+  A no prefetchw at all        0/140  slow; median 16.69 ns, slow/median -
+  A production                 0/140  slow; median 17.59 ns, slow/median -
+  knockout no issue prefetch        no verdict: the mode is not there (A 0.000, confirmed pads 0)
+  knockout no grouped links         no verdict: the mode is not there (A 0.014, confirmed pads 0)
+  knockout no prefetchw at all      no verdict: the mode is not there (A 0.000, confirmed pads 0)
+  knockout 16-slot magazine         no verdict: the mode is not there (A 0.000, confirmed pads 0)
+  knockout own-bank lane only       no verdict: the mode is not there (A 0.000, confirmed pads 0)
+  part C full at fast pads: 0/6 slow
+  part C heap at fast pads: 0/16 slow
+  part C mmap at fast pads: 0/18 slow (2 mmap bases)
+== p632-51146091392-9 (7763)
+  VERDICT: NOT REPRODUCED
+  A 1/210 slow; B 6 rerun, 0 confirmed; A recall 0.00, background 0.00
+  B fa1 (production-fast): flagged 3, rerun 3, confirmed sp mod 4096 []
+  B fa2 (production-fast): flagged 3, rerun 3, confirmed sp mod 4096 []
+  B ln1 (own-bank lane only): flagged 1, rerun 1, confirmed sp mod 4096 []
+  B mg1 (16-slot magazine): flagged 4, rerun 4, confirmed sp mod 4096 []
+  B ng1 (no grouped links): flagged 5, rerun 5, confirmed sp mod 4096 []
+  B np1 (no issue prefetch): flagged 2, rerun 2, confirmed sp mod 4096 []
+  B nw1 (no prefetchw at all): flagged 7, rerun 7, confirmed sp mod 4096 []
+  B ss1 (HeapSlot moved by 2048 B): flagged 2, rerun 2, confirmed sp mod 4096 []
+  A production-fast            1/210  slow; median 18.49 ns, slow/median 1.27
+  A own-bank lane only         0/140  slow; median 19.96 ns, slow/median -
+  A 16-slot magazine           1/140  slow; median 19.23 ns, slow/median 1.25
+  A no grouped links           0/140  slow; median 18.52 ns, slow/median -
+  A no issue prefetch          1/140  slow; median 18.92 ns, slow/median 1.20
+  A no prefetchw at all        2/140  slow; median 18.79 ns, slow/median 1.34
+  A production                 0/140  slow; median 19.92 ns, slow/median -
+  knockout no issue prefetch        no verdict: the mode is not there (A 0.007, confirmed pads 0)
+  knockout no grouped links         no verdict: the mode is not there (A 0.000, confirmed pads 0)
+  knockout no prefetchw at all      no verdict: the mode is not there (A 0.014, confirmed pads 0)
+  knockout 16-slot magazine         no verdict: the mode is not there (A 0.007, confirmed pads 0)
+  knockout own-bank lane only       no verdict: the mode is not there (A 0.000, confirmed pads 0)
+  part C full at fast pads: 0/6 slow
+  part C heap at fast pads: 0/16 slow
+  part C mmap at fast pads: 1/18 slow (2 mmap bases)
+== class 7763 pooled: production-fast 0.005, production 0.011: NOT REPRODUCED
+  production-fast          2/420, confirmed pads 0
+  own-bank lane only       0/280, confirmed pads 0: no verdict: the mode is not there
+  16-slot magazine         3/280, confirmed pads 0: no verdict: the mode is not there
+  no grouped links         0/280, confirmed pads 0: no verdict: the mode is not there
+  no issue prefetch        3/280, confirmed pads 0: no verdict: the mode is not there
+  no prefetchw at all      2/280, confirmed pads 0: no verdict: the mode is not there
+  production               3/280, confirmed pads 0
+  sp mod 4096, 256 B buckets       chi2   16.6 on 15 df  
+  binary base bits 12-15           chi2   12.1 on 15 df  
+  heap base bits 12-15             chi2   13.5 on 15 df  
+  mmap base (libc) bits 12-15      chi2    0.0 on  1 df  
+  mmap base (libc) bits 16-19      chi2    0.0 on  1 df  
+  mmap base (libc) bits 20-23      chi2    6.3 on  7 df  
+  libc minus binary, bits 12-15    chi2   12.1 on 15 df  
+  CPU at the end                   chi2    3.4 on  3 df  
+== class 8370C pooled: production-fast 0.005, production 0.000: NOT REPRODUCED
+  production-fast          1/210, confirmed pads 0
+  own-bank lane only       0/140, confirmed pads 0: no verdict: the mode is not there
+  16-slot magazine         0/140, confirmed pads 0: no verdict: the mode is not there
+  no grouped links         2/140, confirmed pads 0: no verdict: the mode is not there
+  no issue prefetch        0/140, confirmed pads 0: no verdict: the mode is not there
+  no prefetchw at all      0/140, confirmed pads 0: no verdict: the mode is not there
+  production               0/140, confirmed pads 0
+  sp mod 4096, 256 B buckets       chi2   15.2 on 15 df  
+  binary base bits 12-15           chi2   15.2 on 15 df  
+  heap base bits 12-15             chi2   16.6 on 15 df  
+  mmap base (libc) bits 12-15      chi2    0.0 on  1 df  
+  mmap base (libc) bits 16-19      chi2    0.0 on  1 df  
+  mmap base (libc) bits 20-23      chi2    7.4 on  7 df  
+  libc minus binary, bits 12-15    chi2   15.2 on 15 df  
+  CPU at the end                   chi2    4.1 on  3 df  
+== class 8573C pooled: production-fast 0.000, production 0.002: NOT REPRODUCED
+  production-fast          0/630, confirmed pads 0
+  own-bank lane only       0/420, confirmed pads 0: no verdict: the mode is not there
+  16-slot magazine         1/420, confirmed pads 0: no verdict: the mode is not there
+  no grouped links         1/420, confirmed pads 0: no verdict: the mode is not there
+  no issue prefetch        3/420, confirmed pads 0: no verdict: the mode is not there
+  no prefetchw at all      3/420, confirmed pads 0: no verdict: the mode is not there
+  production               1/420, confirmed pads 0
+  sp mod 4096, 256 B buckets       chi2    0.0 on 15 df  
+  binary base bits 12-15           chi2    0.0 on 15 df  
+  heap base bits 12-15             chi2    0.0 on 15 df  
+  mmap base (libc) bits 12-15      chi2    0.0 on  1 df  
+  mmap base (libc) bits 16-19      chi2    0.0 on  1 df  
+  mmap base (libc) bits 20-23      chi2    0.0 on  7 df  
+  libc minus binary, bits 12-15    chi2    0.0 on 15 df  
+  CPU at the end                   chi2    0.0 on  3 df  
+== class 9V45 pooled: production-fast 0.031, production 0.043: INCONCLUSIVE
+  production-fast          13/420, confirmed pads 1
+  own-bank lane only       6/280, confirmed pads 0: keeps the slow mode
+  16-slot magazine         5/280, confirmed pads 0: weakens it
+  no grouped links         6/280, confirmed pads 0: keeps the slow mode
+  no issue prefetch        8/280, confirmed pads 0: keeps the slow mode
+  no prefetchw at all      8/280, confirmed pads 0: keeps the slow mode
+  production               12/280, confirmed pads 0
+  sp mod 4096, 256 B buckets       chi2   12.6 on 15 df  
+  binary base bits 12-15           chi2   16.6 on 15 df  
+  heap base bits 12-15             chi2   14.4 on 15 df  
+  mmap base (libc) bits 12-15      chi2    0.0 on  1 df  
+  mmap base (libc) bits 16-19      chi2    0.0 on  1 df  
+  mmap base (libc) bits 20-23      chi2    9.0 on  7 df  
+  libc minus binary, bits 12-15    chi2   16.6 on 15 df  
+  CPU at the end                   chi2    7.8 on  3 df  
+== class 9V74 pooled: production-fast 0.007, production 0.007: NOT REPRODUCED
+  production-fast          3/420, confirmed pads 0
+  own-bank lane only       1/280, confirmed pads 0: no verdict: the mode is not there
+  16-slot magazine         5/280, confirmed pads 0: no verdict: the mode is not there
+  no grouped links         1/280, confirmed pads 0: no verdict: the mode is not there
+  no issue prefetch        2/280, confirmed pads 0: no verdict: the mode is not there
+  no prefetchw at all      3/280, confirmed pads 0: no verdict: the mode is not there
+  production               2/280, confirmed pads 0
+  sp mod 4096, 256 B buckets       chi2   12.0 on 15 df  
+  binary base bits 12-15           chi2    9.1 on 15 df  
+  heap base bits 12-15             chi2   13.3 on 15 df  
+  mmap base (libc) bits 12-15      chi2    0.0 on  1 df  
+  mmap base (libc) bits 16-19      chi2    0.0 on  1 df  
+  mmap base (libc) bits 20-23      chi2    5.8 on  7 df  
+  libc minus binary, bits 12-15    chi2    9.1 on 15 df  
+  CPU at the end                   chi2    3.7 on  3 df  
