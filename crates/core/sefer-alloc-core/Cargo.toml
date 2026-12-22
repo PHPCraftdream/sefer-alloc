@@ -47,6 +47,10 @@ compact-segment-prefix = ["alloc-core", "sefer-segment/compact-segment-prefix"]
 # Leaf of the root `free-lane-own-bank` feature (default OFF, not in
 # `production`): the compact bank's primordial slot and the lane's lookup.
 free-lane-own-bank = ["alloc-core", "sefer-segment/free-lane-own-bank"]
+# Leaf of the root `small-lane-batch` feature (default OFF, not in
+# `production`): wide virgin mask, grouped free-list links, write prefetch.
+# Inert under `hardened`.
+small-lane-batch = ["alloc-core"]
 # Task #427 (P481) leaf feature: mirrors the root manifest's
 # `large-dense-levers` (forwarded weakly via
 # `sefer-alloc-core?/large-dense-levers`). Gates the two default-off

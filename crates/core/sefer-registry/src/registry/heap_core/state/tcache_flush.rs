@@ -221,7 +221,7 @@ impl HeapCore {
             // The floor is untouched; only the ring's hint can change.
             self.tcache.classes[c].ovf = (n > 1) as u8;
             // SAFETY (R6-MS-3): `mag` is a full parked magazine of class `c`
-            // (16 blocks issued by this heap, state MAG, each held exactly
+            // (`TCACHE_CAP` blocks issued by this heap, state MAG, each held exactly
             // once — the record just left the ring), returned to the
             // substrate exactly once here.
             #[allow(unsafe_code)] // R6-MS-3: unsafe call into `AllocCore::flush_class`.

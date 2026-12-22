@@ -1,20 +1,20 @@
 //! P590 — the same-segment overflow half-flush of the own-thread free lane
 //! (`HeapCore::free_magazine_half_at_root` → `AllocCore::flush_class_at_root`).
 //!
-//! When a full magazine (`count == TCACHE_CAP`) meets a depot that declines
-//! it (`parked >= limit`) and the eight oldest slots lie in the segment of the
-//! block being freed, the lane flushes those eight at the freed block's
-//! canonical root without a segment lookup. This file drives exactly that
+//! When a full magazine (`count == cap`, 16 slots, or 64 under
+//! `small-lane-batch`) meets a depot that declines it (`parked >= limit`) and
+//! the oldest half of the slots lies in the segment of the block being freed,
+//! the lane flushes that half at the freed block's canonical root without a
+//! segment lookup. This file drives exactly that
 //! state through the real `HeapCore::dealloc` lane (64-byte blocks freed in
 //! allocation order, as in the G1 `grow64` scenario) and checks every such
 //! overflow against a model of the magazine:
 //!
-//! - the magazine holds nine blocks afterwards (the eight newest plus the
-//!   freed one);
-//! - the segment's `live_count` drops by exactly eight (the batched credit
-//!   retirement of one run);
-//! - in builds that keep state bytes, the eight flushed blocks read FREE and
-//!   the nine resident ones MAG (the freed block's body is never written:
+//! - the magazine holds the newer half plus the freed block afterwards;
+//! - the segment's `live_count` drops by exactly half a magazine (the batched
+//!   credit retirement of one run);
+//! - in builds that keep state bytes, the flushed blocks read FREE and the
+//!   resident ones MAG (the freed block's body is never written:
 //!   it enters the magazine, not the free list).
 //!
 //! It then drains every magazine and checks conservation (no segment keeps a
@@ -62,8 +62,13 @@ impl Drop for SerialGuard {
     }
 }
 
-const TCACHE_CAP: usize = 16;
-const FLUSH_N: usize = TCACHE_CAP / 2;
+/// Full magazine depth of the 64 B class.
+const DEPTH: usize = if cfg!(feature = "small-lane-batch") {
+    64
+} else {
+    16
+};
+const HALF: usize = DEPTH / 2;
 /// 64-byte blocks: four segments' worth at 4 MiB per segment, so the depot
 /// fills early and most overflows meet a declining depot.
 const N: usize = 4 * 64 * 1024;
@@ -72,7 +77,7 @@ const MAG: u8 = 1;
 const FREE: u8 = 2;
 
 #[test]
-fn same_segment_half_flush_retires_eight_credits_and_keeps_the_freed_block() {
+fn same_segment_half_flush_retires_half_a_magazine_and_keeps_the_freed_block() {
     let _serial = SerialGuard::acquire();
     let _ = bootstrap::ensure();
 
@@ -86,8 +91,8 @@ fn same_segment_half_flush_retires_eight_credits_and_keeps_the_freed_block() {
         .dbg_class_for(layout)
         .expect("64 B is a magazine class");
     // The free-side cap mirrors the refill budget; the half-flush (not the
-    // R1-01 swap-top) runs only for a class whose cap is TCACHE_CAP.
-    assert_eq!(heap.dbg_refill_n_for_class(c), TCACHE_CAP);
+    // R1-01 swap-top) runs only for a class whose cap is the full depth.
+    assert_eq!(heap.dbg_refill_n_for_class(c), DEPTH);
     let state_bytes = cfg!(any(debug_assertions, feature = "misuse-checks"));
 
     let ptrs: Vec<*mut u8> = (0..N)
@@ -102,18 +107,18 @@ fn same_segment_half_flush_retires_eight_credits_and_keeps_the_freed_block() {
     heap.dbg_flush_all();
     assert_eq!(heap.dbg_tcache_count(c), 0);
 
-    let mut model: VecDeque<*mut u8> = VecDeque::with_capacity(TCACHE_CAP);
+    let mut model: VecDeque<*mut u8> = VecDeque::with_capacity(DEPTH);
     let (mut parks, mut flushes, mut same_segment_flushes) = (0usize, 0usize, 0usize);
     for (i, &p) in ptrs.iter().enumerate() {
         let before = heap.dbg_tcache_count(c) as usize;
         assert_eq!(before, model.len(), "magazine model diverged at i={i}");
-        if before < TCACHE_CAP {
+        if before < DEPTH {
             // SAFETY: `p` is a live block this heap allocated above, freed once.
             unsafe { heap.dealloc(p, layout) };
             model.push_back(p);
             continue;
         }
-        let half: Vec<*mut u8> = model.iter().take(FLUSH_N).copied().collect();
+        let half: Vec<*mut u8> = model.iter().take(HALF).copied().collect();
         let root = heap.dbg_segment_base_of_ptr(p);
         let same = half
             .iter()
@@ -128,18 +133,18 @@ fn same_segment_half_flush_retires_eight_credits_and_keeps_the_freed_block() {
                 model.clear();
                 model.push_back(p);
             }
-            // Overflow half-flush: the eight oldest left, `p` was pushed.
-            n if n == TCACHE_CAP - FLUSH_N + 1 => {
+            // Overflow half-flush: the oldest half left, `p` was pushed.
+            n if n == DEPTH - HALF + 1 => {
                 flushes += 1;
-                model.drain(..FLUSH_N);
+                model.drain(..HALF);
                 model.push_back(p);
                 if same {
                     same_segment_flushes += 1;
                     let live_after = heap.dbg_live_count_for(p).expect("own small segment");
                     assert_eq!(
                         live_before - live_after,
-                        FLUSH_N as u32,
-                        "a same-segment half-flush retires exactly {FLUSH_N} credits (i={i})"
+                        HALF as u32,
+                        "a same-segment half-flush retires exactly {HALF} credits (i={i})"
                     );
                     if state_bytes {
                         for &q in &half {

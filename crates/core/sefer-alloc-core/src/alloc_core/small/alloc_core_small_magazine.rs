@@ -258,7 +258,7 @@ impl AllocCore {
         &mut self,
         class_idx: usize,
         out: &mut [*mut u8],
-        virgin_out: &mut u16,
+        virgin_out: &mut crate::alloc_core::VirginMask,
     ) -> usize {
         self.refill_class_bump_virgin_internal(class_idx, out, virgin_out)
     }
@@ -275,7 +275,7 @@ impl AllocCore {
         &mut self,
         class_idx: usize,
         out: &mut [*mut u8],
-        virgin_out: &mut u16,
+        virgin_out: &mut crate::alloc_core::VirginMask,
     ) -> usize {
         // Batch-API caller → LIVE bytes (see `refill_class_bump_internal`).
         // SAFETY: `issue_state` is the hardcoded `StateByte::LIVE` — the
@@ -315,10 +315,10 @@ impl AllocCore {
     /// (issue_state restricted to LIVE — caller hands out every filled slot —
     /// or MAG — caller parks slots in its own owner magazine, follows
     /// MAG → LIVE before issue, never hands MAG out unsafely), plus:
-    /// `virgin_out` must be a writable `u16` mask slot; it is cleared and
+    /// `virgin_out` must be a writable `VirginMask` slot; it is cleared and
     /// only bits below the returned count may be set afterward (see R2-15).
-    /// The magazine caller is bounded by `TCACHE_CAP <= 16` (a larger
-    /// `out.len()` is fatal, not UB, per the guard below).
+    /// The magazine caller is bounded by `TCACHE_CAP <= VirginMask::BITS` (a
+    /// larger `out.len()` is fatal, not UB, per the guard below).
     ///
     /// As in the sibling contract, `class_idx` is bounds-checked by
     /// `SizeClasses::block_size` and `out`'s fresh/`&mut` status is not a
@@ -336,12 +336,12 @@ impl AllocCore {
         &mut self,
         class_idx: usize,
         out: &mut [*mut u8],
-        virgin_out: &mut u16,
+        virgin_out: &mut crate::alloc_core::VirginMask,
         issue_state: u8,
         // S0 (P621): reuse-classifier out-param (see the plain sibling).
         #[cfg(feature = "carve-first")] saw_reuse_out: Option<&mut bool>,
     ) -> usize {
-        const VIRGIN_MASK_BITS: usize = u16::BITS as usize;
+        const VIRGIN_MASK_BITS: usize = crate::alloc_core::VirginMask::BITS as usize;
         if out.len() > VIRGIN_MASK_BITS {
             fatal(
                 b"refill_class_bump_virgin: out.len() exceeds the u16 virgin mask capacity (16 bits)\n",
@@ -521,7 +521,11 @@ impl AllocCore {
         // bases once the array is full (`recycled_n == CAP`) — the excess
         // just loses the double-free containment for anything beyond the
         // 16th distinct recycled base, it does not corrupt anything.
+        #[cfg(not(all(feature = "small-lane-batch", not(feature = "hardened"))))]
         const RECYCLED_CAP: usize = 16;
+        // The 64-slot magazine: one batch can name up to 64 distinct bases.
+        #[cfg(all(feature = "small-lane-batch", not(feature = "hardened")))]
+        const RECYCLED_CAP: usize = 64;
         let mut recycled_bases: [*mut u8; RECYCLED_CAP] = [core::ptr::null_mut(); RECYCLED_CAP];
         let mut recycled_n: usize = 0;
 
@@ -770,6 +774,18 @@ impl AllocCore {
                 )
             };
             prev_ptr = block_nn.as_ptr();
+        }
+        // `small-lane-batch`: a rejected entry was not linked, so such a run
+        // keeps ordinary links.
+        #[cfg(all(feature = "small-lane-batch", not(feature = "hardened")))]
+        if rejected == 0 && end - start >= crate::alloc_core::small::free_group::FreeGroup::MIN_RUN
+        {
+            crate::alloc_core::small::free_group::FreeGroup::seal_run(
+                base,
+                &blocks[start..end],
+                crate::alloc_core::size_classes::SizeClasses::block_size(class_idx),
+                old_head,
+            );
         }
         let accepted_count = end - start - rejected;
 

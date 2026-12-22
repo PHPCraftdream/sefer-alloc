@@ -344,6 +344,7 @@ fn heap_ptr_impl(_context: FallbackInitContext) -> *mut HeapCore {
             // remains reserved for "not yet bound to a slot" on freshly-init'd
             // registry slots.
             let forced_oom = dbg_forced_oom();
+            #[cfg(not(all(feature = "small-lane-batch", not(feature = "hardened"))))]
             let new_heap = if forced_oom {
                 None
             } else {
@@ -367,6 +368,28 @@ fn heap_ptr_impl(_context: FallbackInitContext) -> *mut HeapCore {
                         crate::alloc_core::CachedPayloadDecommit::Keep,
                     )
                 }
+            };
+            // `small-lane-batch`: build straight into `FALLBACK`, so no heap
+            // value (about 27 KiB here) crosses this stack frame. The heap is
+            // then written before the flag publications below; those are
+            // atomics, so `InitStateGuard` still has no unwind to handle there.
+            #[cfg(all(feature = "small-lane-batch", not(feature = "hardened")))]
+            let new_heap = if forced_oom {
+                None
+            } else {
+                // SAFETY: we are the sole initialiser and `FALLBACK` is not
+                // published yet, so this is the only reference to it.
+                let dst = unsafe { &mut *addr_of_mut!(FALLBACK) };
+                let owner = crate::alloc_core::segment_header::OWNER_ID_FALLBACK;
+                let keep = crate::alloc_core::CachedPayloadDecommit::Keep;
+                #[cfg(feature = "alloc-decommit")]
+                let built = match _context.config {
+                    Some(config) => HeapCore::init_in_with_config(owner, dst, config),
+                    None => HeapCore::init_in(owner, dst, keep),
+                };
+                #[cfg(not(feature = "alloc-decommit"))]
+                let built = HeapCore::init_in(owner, dst, keep);
+                built.then_some(())
             };
             // Task #388 (P336): the winning initializer settles the chain's
             // `carve_candidate` (Some(false) for the default
@@ -430,7 +453,13 @@ fn heap_ptr_impl(_context: FallbackInitContext) -> *mut HeapCore {
                     // creating a `&mut` to the `static mut` (Rust 2024
                     // `static_mut_refs`); we cast to `*mut HeapCore` for the
                     // `write`.
-                    unsafe { (addr_of_mut!(FALLBACK) as *mut HeapCore).write(hc) };
+                    #[cfg(not(all(feature = "small-lane-batch", not(feature = "hardened"))))]
+                    unsafe {
+                        (addr_of_mut!(FALLBACK) as *mut HeapCore).write(hc)
+                    };
+                    // Already written in place above.
+                    #[cfg(all(feature = "small-lane-batch", not(feature = "hardened")))]
+                    let () = hc;
                     // Bind real process-wide observer counters before READY.
                     #[cfg(any(feature = "fastbin", feature = "alloc-decommit"))]
                     {

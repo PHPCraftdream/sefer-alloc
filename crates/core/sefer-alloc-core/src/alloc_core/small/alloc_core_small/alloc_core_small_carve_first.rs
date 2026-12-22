@@ -157,7 +157,7 @@ impl AllocCore {
     /// `cfg!(not(miri))` — the identical predicate
     /// `refill_class_bump_impl` uses; on any other outcome the mask stays 0
     /// (cleared before the attempt, per R2-15). When `virgin_out` is `Some`,
-    /// `out.len()` beyond the `u16` mask capacity is fatal — the identical
+    /// `out.len()` beyond the `VirginMask` capacity is fatal — the identical
     /// guard `refill_class_bump_virgin_state_internal` enforces.
     #[allow(unsafe_code)] // #388: `unsafe fn` boundary (LIVE/MAG publication contract — see `# Safety` above).
     #[doc(hidden)]
@@ -166,14 +166,16 @@ impl AllocCore {
         class_idx: usize,
         out: &mut [*mut u8],
         issue_state: u8,
-        #[cfg(feature = "virgin-zero-skip")] mut virgin_out: Option<&mut u16>,
+        #[cfg(feature = "virgin-zero-skip")] mut virgin_out: Option<
+            &mut crate::alloc_core::VirginMask,
+        >,
     ) -> CarveFirstOutcome {
-        // The `u16` virgin mask can only represent `u16::BITS` served slots;
+        // `VirginMask` can only represent `VirginMask::BITS` served slots;
         // like `refill_class_bump_virgin_state_internal`, a longer request is
         // fatal, not UB, per the guard below (no shift-overflow risk).
         #[cfg(feature = "virgin-zero-skip")]
         {
-            const VIRGIN_MASK_BITS: usize = u16::BITS as usize;
+            const VIRGIN_MASK_BITS: usize = crate::alloc_core::VirginMask::BITS as usize;
             if virgin_out.is_some() && out.len() > VIRGIN_MASK_BITS {
                 fatal(b"carve_first_magazine_attempt: out.len() exceeds the u16 virgin mask capacity (16 bits)\n");
             }
@@ -238,7 +240,11 @@ impl AllocCore {
                     #[allow(unsafe_code)] // P2.2: scoped to the SegmentMeta virgin read.
                     let virgin = unsafe { SegmentMeta::new(self.small_cur) }.payload_virgin_of();
                     if virgin && cfg!(not(miri)) {
+                        #[cfg(not(all(feature = "small-lane-batch", not(feature = "hardened"))))]
                         let run_bits: u16 = ((1u32 << n) - 1) as u16;
+                        // `Served(n)`: `1 <= n <= out.len() <= 64`.
+                        #[cfg(all(feature = "small-lane-batch", not(feature = "hardened")))]
+                        let run_bits = u64::MAX >> (64 - n as u32);
                         **mask |= run_bits;
                     }
                 }

@@ -72,6 +72,15 @@ impl Drop for SerialGuard {
 }
 
 const TCACHE_CAP: usize = 16;
+
+/// Depth of the 16 B class: 64 under `small-lane-batch` (inert under
+/// `hardened`). Classes above 1024 B, probed for the clamp, stay at `TCACHE_CAP`.
+const SMALL_DEPTH: usize = if cfg!(all(feature = "small-lane-batch", not(feature = "hardened"))) {
+    64
+} else {
+    TCACHE_CAP
+};
+
 /// How many distinct blocks this test allocates-then-frees of the probed
 /// large small-class — matches the reviewer's own scenario ("16 alloc/free
 /// класса 206 992 B").
@@ -233,20 +242,20 @@ fn small_class_free_side_park_unaffected_still_fills_tcache_cap() {
         .expect("16B must be a small class");
     let cap = heap.dbg_refill_n_for_class(class_idx);
     assert_eq!(
-        cap, TCACHE_CAP,
-        "16B class's free-side park cap must equal the full TCACHE_CAP (byte \
-         budget far exceeds TCACHE_CAP * block_size for tiny classes) — R1-01 \
+        cap, SMALL_DEPTH,
+        "16B class's free-side park cap must equal the full SMALL_DEPTH (byte \
+         budget far exceeds SMALL_DEPTH * block_size for tiny classes) — R1-01 \
          must not shrink small-class magazine depth"
     );
 
-    // Allocate exactly TCACHE_CAP distinct blocks off an empty magazine: one
-    // refill supplies exactly TCACHE_CAP blocks (small classes are
-    // unclamped), and TCACHE_CAP pops consume it exactly, leaving the
+    // Allocate exactly SMALL_DEPTH distinct blocks off an empty magazine: one
+    // refill supplies exactly SMALL_DEPTH blocks (small classes are
+    // unclamped), and SMALL_DEPTH pops consume it exactly, leaving the
     // magazine empty again before the free loop starts — a deterministic
     // starting point that avoids the half-flush overflow policy's hysteresis
     // from making the final count path-dependent.
-    let mut ptrs: Vec<*mut u8> = Vec::with_capacity(TCACHE_CAP);
-    for _ in 0..TCACHE_CAP {
+    let mut ptrs: Vec<*mut u8> = Vec::with_capacity(SMALL_DEPTH);
+    for _ in 0..SMALL_DEPTH {
         let p = heap.alloc(layout);
         assert!(!p.is_null(), "alloc must not fail for a 16B class");
         ptrs.push(p);
@@ -254,7 +263,7 @@ fn small_class_free_side_park_unaffected_still_fills_tcache_cap() {
     assert_eq!(
         heap.dbg_tcache_count(class_idx),
         0,
-        "after exactly TCACHE_CAP allocations off an empty magazine, the \
+        "after exactly SMALL_DEPTH allocations off an empty magazine, the \
          single refill's supply must be fully consumed"
     );
 
@@ -265,10 +274,10 @@ fn small_class_free_side_park_unaffected_still_fills_tcache_cap() {
 
     let mag_cnt = heap.dbg_tcache_count(class_idx) as usize;
     assert_eq!(
-        mag_cnt, TCACHE_CAP,
-        "a <= 4 KiB class must still park the full TCACHE_CAP ({TCACHE_CAP}) \
+        mag_cnt, SMALL_DEPTH,
+        "a <= 4 KiB class must still park the full SMALL_DEPTH ({SMALL_DEPTH}) \
          blocks on the free side — unaffected by R1-01's cap, since its byte \
-         budget comfortably exceeds TCACHE_CAP * block_size for tiny classes; \
+         budget comfortably exceeds SMALL_DEPTH * block_size for tiny classes; \
          got mag_cnt={mag_cnt}"
     );
 

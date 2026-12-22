@@ -113,7 +113,7 @@ impl HeapCore {
             // observe a stale set bit from whatever virgin block last lived here.
             #[cfg(feature = "virgin-zero-skip")]
             {
-                self.tcache.classes[c].virgin_mask &= !(1u16 << new_cnt);
+                self.tcache.classes[c].virgin_mask &= !(1 << new_cnt);
             }
             #[cfg(feature = "alloc-stats")]
             if let Some(hits) = self.tcache_hits {
@@ -301,6 +301,8 @@ impl HeapCore {
         // blocks (same deferred-clear discipline as `alloc_batch`), so the
         // parked blocks are safe in flight between drain and park.
         let issued = self.tcache.classes[c].slots[new_cnt];
+        #[cfg(all(feature = "small-lane-batch", not(feature = "hardened")))]
+        self.prefetch_next_issue(c, new_cnt);
         let base = os::segment_base_of_ptr(issued);
         let off = (issued as usize - base as usize) as u32;
         debug_assert_eq!(

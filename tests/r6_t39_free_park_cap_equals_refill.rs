@@ -33,6 +33,9 @@
 //! - class 48 (`SIZE_CLASS_TABLE[48]` = 258752):  65536/258752 = 0 → 1
 //!   (largest small class; clamped at the floor)
 //!
+//! Under `small-lane-batch` the ceiling is 64 for classes up to 1024 B
+//! (indices 0..=17) and stays 16 above, so class 0 is 64.
+//!
 //! Feature gates: `alloc-global + fastbin` (tcache table + accessors) and
 //! `internals` (`dbg_claim_lease`).
 //!
@@ -53,6 +56,10 @@
 
 use sefer_alloc::registry::{bootstrap, HeapRegistry};
 
+/// `small-lane-batch` (inert under `hardened`): 64 slots up to 1024 B.
+const BATCHED: bool = cfg!(all(feature = "small-lane-batch", not(feature = "hardened")));
+const SMALL_DEPTH: usize = if BATCHED { 64 } else { 16 };
+
 #[test]
 fn free_park_cap_pins_concrete_table_entries() {
     let _ = bootstrap::ensure();
@@ -61,13 +68,19 @@ fn free_park_cap_pins_concrete_table_entries() {
     let heap = lease.core();
 
     // (class index, expected cap) — see the derivation in the header comment.
-    let pinned: [(usize, usize); 5] = [(0, 16), (25, 16), (26, 14), (30, 8), (48, 1)];
+    let pinned: [(usize, usize); 5] = [(0, SMALL_DEPTH), (25, 16), (26, 14), (30, 8), (48, 1)];
     for &(c, expected) in &pinned {
         assert_eq!(
             heap.dbg_free_park_cap(c),
             Some(expected),
             "FREE_PARK_CAP[{c}] drifted from the hand-derived table literal"
         );
+    }
+
+    if BATCHED {
+        // The 1024 B / 1200 B edge of the 64-slot depth.
+        assert_eq!(heap.dbg_free_park_cap(17), Some(64));
+        assert_eq!(heap.dbg_free_park_cap(18), Some(16));
     }
 
     // SECONDARY oracle: the table still equals the live formula for every
@@ -79,8 +92,9 @@ fn free_park_cap_pins_concrete_table_entries() {
             heap.dbg_refill_n_for_class(c),
             "FREE_PARK_CAP[{c}] drifted from refill_n_for_class(block_size({c}))"
         );
+        let depth = if c <= 17 { SMALL_DEPTH } else { 16 };
         assert!(
-            (1..=16).contains(&cap),
+            (1..=depth).contains(&cap),
             "cap out of 1..=TCACHE_CAP for class {c}"
         );
         c += 1;

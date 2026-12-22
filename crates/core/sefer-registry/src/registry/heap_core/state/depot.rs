@@ -16,7 +16,11 @@ const fn depot_classes() -> usize {
     n
 }
 pub(crate) const DEPOT_CLASSES: usize = depot_classes();
+#[cfg(not(all(feature = "small-lane-batch", not(feature = "hardened"))))]
 pub(crate) const DEPOT_K_MAX: u8 = 8;
+#[cfg(all(feature = "small-lane-batch", not(feature = "hardened")))]
+pub(crate) const DEPOT_K_MAX: u8 = 1;
+#[cfg(not(all(feature = "small-lane-batch", not(feature = "hardened"))))]
 pub(crate) const DEPOT_K: [u8; DEPOT_CLASSES] = {
     let mut k = [2u8; DEPOT_CLASSES];
     let small = [8u8, 8, 8, 8, 8, 8, 7, 1];
@@ -27,6 +31,26 @@ pub(crate) const DEPOT_K: [u8; DEPOT_CLASSES] = {
     }
     k
 };
+/// `small-lane-batch`: K shrinks as the magazine grows 4x. Classes 16..144 B
+/// keep one floor magazine; 192..1024 B have none and park into the overflow
+/// only.
+#[cfg(all(feature = "small-lane-batch", not(feature = "hardened")))]
+pub(crate) const DEPOT_K: [u8; DEPOT_CLASSES] = {
+    let mut k = [0u8; DEPOT_CLASSES];
+    let mut c = 0;
+    while c < 7 {
+        k[c] = 1;
+        c += 1;
+    }
+    k
+};
+/// Whether class `c` parks full magazines (floor and/or overflow). Without
+/// `small-lane-batch` every depot class has `K > 0`.
+#[inline(always)]
+pub(crate) const fn parks_magazines(c: usize) -> bool {
+    c < DEPOT_CLASSES
+        && (cfg!(all(feature = "small-lane-batch", not(feature = "hardened"))) || DEPOT_K[c] != 0)
+}
 pub(crate) const DEPOT_BUDGET_BYTES: usize = 240 * 1024;
 /// `DEPOT_K` widened to every small class (0 = no depot), so the inline
 /// overflow gate needs no separate `c < DEPOT_CLASSES` test.
@@ -61,7 +85,10 @@ const _: () = assert!(crate::alloc_core::size_classes::SIZE_CLASS_TABLE[5] == 11
 const _: () = assert!(crate::alloc_core::size_classes::SIZE_CLASS_TABLE[6] == 144);
 const _: () = assert!(crate::alloc_core::size_classes::SIZE_CLASS_TABLE[7] == 192);
 const _: () = assert!(depot_bytes() <= DEPOT_BUDGET_BYTES);
+#[cfg(not(all(feature = "small-lane-batch", not(feature = "hardened"))))]
 const _: () = assert!(depot_bytes() == 241_408);
+#[cfg(all(feature = "small-lane-batch", not(feature = "hardened")))]
+const _: () = assert!(depot_bytes() == 31_744);
 // Every depot class parks full magazines: its K fits the store and its free
 // park cap is the whole magazine.
 const _: () = {
@@ -73,6 +100,7 @@ const _: () = {
     }
 };
 
+/// Without `small-lane-batch`:
 /// Classes `0..8` map to sizes 16, 32, 48, 64, 80, 112, 144, and 192 B with
 /// K `[8,8,8,8,8,8,7,1]` (64,256 B of parked blocks); classes `8..18`
 /// (240..1024 B) add K = 2 (177,152 B). Total 241,408 B, within the
@@ -102,10 +130,21 @@ const _: () = assert!(
             / crate::alloc_core::large_cache_config::DEPOT_BUDGET_GRAIN
         <= u16::MAX as usize
 );
-#[cfg(feature = "alloc-decommit")]
+#[cfg(all(
+    feature = "alloc-decommit",
+    not(all(feature = "small-lane-batch", not(feature = "hardened")))
+))]
 const _: () = assert!(
     crate::alloc_core::large_cache_config::DEPOT_BUDGET_GRAIN == SIZE_CLASS_TABLE[0] * TCACHE_CAP
 );
+// `small-lane-batch`: the smallest magazine is 4 grains; `cap_for` only
+// divides, so the `u16` bound above still holds.
+#[cfg(all(
+    feature = "alloc-decommit",
+    all(feature = "small-lane-batch", not(feature = "hardened"))
+))]
+const _: () = assert!((SIZE_CLASS_TABLE[0] * TCACHE_CAP)
+    .is_multiple_of(crate::alloc_core::large_cache_config::DEPOT_BUDGET_GRAIN));
 
 impl Depot {
     /// Kani-only: the all-zero empty depot an OS-zeroed registry slot holds.

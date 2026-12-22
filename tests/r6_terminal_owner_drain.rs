@@ -86,7 +86,10 @@ fn mixed_class_and_more_than_ring_capacity() {
         ptrs.push(ptr);
     }
     #[cfg(feature = "alloc-decommit")]
-    let before = heap.dbg_live_count_for(ptrs[0]).unwrap();
+    let before: Vec<u32> = ptrs
+        .iter()
+        .map(|&ptr| heap.dbg_live_count_for(ptr).unwrap())
+        .collect();
     for ptr in &ptrs {
         publish_small(*ptr);
     }
@@ -94,11 +97,17 @@ fn mixed_class_and_more_than_ring_capacity() {
     for ptr in &ptrs {
         assert!(heap.dbg_is_free_for(*ptr));
     }
+    // Credits are per segment. A 64-block refill (`small-lane-batch`) can cross
+    // a segment end; without it all seven blocks share one segment.
     #[cfg(feature = "alloc-decommit")]
-    assert_eq!(
-        heap.dbg_live_count_for(ptrs[0]),
-        Some(before - sizes.len() as u32)
-    );
+    for (&ptr, &before) in ptrs.iter().zip(&before) {
+        let segment = |p: *mut u8| p.addr() & !(SegmentLayout::SEGMENT - 1);
+        let retired = ptrs.iter().filter(|&&q| segment(q) == segment(ptr)).count();
+        if !cfg!(all(feature = "small-lane-batch", not(feature = "hardened"))) {
+            assert_eq!(retired, sizes.len());
+        }
+        assert_eq!(heap.dbg_live_count_for(ptr), Some(before - retired as u32));
+    }
 
     let layout = Layout::from_size_align(16, 16).unwrap();
     let mut burst = Vec::new();

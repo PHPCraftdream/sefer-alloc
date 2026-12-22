@@ -588,7 +588,7 @@ impl HeapCore {
                         // rather than relying on readers to re-derive it.
                         #[cfg(feature = "virgin-zero-skip")]
                         {
-                            self.tcache.classes[c].virgin_mask &= !(1u16 << cnt);
+                            self.tcache.classes[c].virgin_mask &= !(1 << cnt);
                         }
                         return;
                     }
@@ -635,9 +635,9 @@ impl HeapCore {
         root: *mut u8,
         block: *mut u8,
     ) {
-        use crate::registry::heap_core::state::depot::{DEPOT_CLASSES, DEPOT_K};
+        use crate::registry::heap_core::state::depot::{parks_magazines, DEPOT_K};
         use crate::registry::heap_core::state::tcache::TCACHE_CAP;
-        if cnt == TCACHE_CAP && c < DEPOT_CLASSES && DEPOT_K[c] != 0 {
+        if cnt == TCACHE_CAP && parks_magazines(c) {
             #[cfg(feature = "alloc-decommit")]
             let budget = self.depot_budget as usize;
             if let Some(depot) = self.depot.as_deref_mut() {
@@ -698,18 +698,18 @@ impl HeapCore {
     #[cold]
     #[inline(never)]
     pub(super) fn free_magazine_full_fast(&mut self, c: usize, root: *mut u8, block: *mut u8) {
-        use crate::registry::heap_core::state::tcache::{FREE_PARK_CAP, TCACHE_CAP};
+        use crate::registry::heap_core::state::tcache::{full_depth, FREE_PARK_CAP};
         let cnt = self.tcache.classes[c].count as usize;
         let off = block.addr().wrapping_sub(root.addr()) as u32;
         // P590: with `parked >= limit` neither park arm of
         // `free_magazine_park` runs (both need `depot_may_park`), so it would
         // fall through to `free_magazine_full` unchanged; go there directly.
         if !self.depot_may_park(c) {
-            // The overflow half-flush (`cnt == cap == TCACHE_CAP`) whose
+            // The overflow half-flush (`cnt == cap == full_depth(c)`) whose
             // oldest slot shares the freed block's segment tries the
             // same-segment flush at `root`; one load rejects a scattered half.
-            if cnt == TCACHE_CAP
-                && FREE_PARK_CAP[c] as usize == TCACHE_CAP
+            if cnt == full_depth(c)
+                && FREE_PARK_CAP[c] as usize == full_depth(c)
                 && (self.tcache.classes[c].slots[0].addr() ^ root.addr())
                     < crate::alloc_core::os::SEGMENT
             {
@@ -729,27 +729,28 @@ impl HeapCore {
     #[cold]
     #[inline(never)]
     fn free_magazine_half_at_root(&mut self, c: usize, off: u32, root: *mut u8, block: *mut u8) {
-        use crate::registry::heap_core::state::tcache::TCACHE_CAP;
+        use crate::registry::heap_core::state::tcache::full_depth;
         if !self.flush_half_at_root(c, root) {
-            return self.free_magazine_full(c, TCACHE_CAP, off, root, block);
+            return self.free_magazine_full(c, full_depth(c), off, root, block);
         }
         self.magazine_compact_push(c, off, root, block);
     }
 
     /// The overflow tail shared by `free_magazine_full` and (P590)
-    /// `free_magazine_half_at_root`, after `slots[0..FLUSH_N]` was flushed:
+    /// `free_magazine_half_at_root`, after `slots[0..flush_n(c)]` was flushed:
     /// compact the upper half down and push `block` (class `c`, offset `off`
     /// in the segment at `root`).
     #[inline(always)]
     #[allow(unsafe_code)] // P2.1 pass 11: facade removal — direct crate unsafe accessors under documented owner-root contracts.
     fn magazine_compact_push(&mut self, c: usize, off: u32, root: *mut u8, block: *mut u8) {
-        use crate::registry::heap_core::state::tcache::{FLUSH_N, TCACHE_CAP};
+        use crate::registry::heap_core::state::tcache::{flush_n, full_depth};
         // SAFETY: `base` is a canonical registered root obtained under the allocator's table/route ownership protocol; the caller keeps the mapping live for every use of the returned metadata view (`SegmentMeta::new` # Safety).
         let meta = unsafe { crate::alloc_core::segment_header::SegmentMeta::new(root) };
         // Compact: shift entries [FLUSH_N..CAP] down to [0..CAP-FLUSH_N].
-        let remaining = TCACHE_CAP - FLUSH_N;
+        let flushed = flush_n(c);
+        let remaining = full_depth(c) - flushed;
         for i in 0..remaining {
-            self.tcache.classes[c].slots[i] = self.tcache.classes[c].slots[i + FLUSH_N];
+            self.tcache.classes[c].slots[i] = self.tcache.classes[c].slots[i + flushed];
         }
         // R13-3 (task #273): the virgin mask must undergo the
         // IDENTICAL shift as `slots` — bit `i` of the compacted
@@ -761,7 +762,7 @@ impl HeapCore {
         // dropped entirely, not merely cleared-and-kept.
         #[cfg(feature = "virgin-zero-skip")]
         {
-            self.tcache.classes[c].virgin_mask >>= FLUSH_N;
+            self.tcache.classes[c].virgin_mask >>= flushed;
         }
         // Push (Э6: NO key stamp, NO block-body write). The oracles
         // above already ran before this overflow branch, so a
@@ -787,7 +788,7 @@ impl HeapCore {
         // matching the non-overflow arm's identical comment.
         #[cfg(feature = "virgin-zero-skip")]
         {
-            self.tcache.classes[c].virgin_mask &= !(1u16 << remaining);
+            self.tcache.classes[c].virgin_mask &= !(1 << remaining);
         }
     }
 
@@ -801,13 +802,14 @@ impl HeapCore {
     #[inline(always)]
     #[allow(unsafe_code)] // P2.1 pass 11: facade removal — direct crate unsafe accessors under documented owner-root contracts.
     fn flush_half_at_root(&mut self, c: usize, root: *mut u8) -> bool {
-        use crate::registry::heap_core::state::tcache::FLUSH_N;
+        use crate::registry::heap_core::state::tcache::flush_n;
+        let flushed = flush_n(c);
         let k = root.addr();
         debug_assert_eq!(k & (crate::alloc_core::os::SEGMENT - 1), 0);
         // One OR over the half: zero bits above the segment mask iff every
         // slot shares `root`'s SEGMENT-aligned window (a null slot cannot,
         // since `k >= SEGMENT`).
-        let spread = self.tcache.classes[c].slots[..FLUSH_N]
+        let spread = self.tcache.classes[c].slots[..flushed]
             .iter()
             .fold(0usize, |acc, p| acc | (p.addr() ^ k));
         if spread >= crate::alloc_core::os::SEGMENT {
@@ -818,7 +820,7 @@ impl HeapCore {
             if crate::registry::heap_core::diag::flush_ablate::ablate_active() {
                 return false;
             }
-            crate::registry::heap_core::diag::flush_ablate::record_real_flush(c, FLUSH_N);
+            crate::registry::heap_core::diag::flush_ablate::record_real_flush(c, flushed);
         }
         // SAFETY (R6-MS-3): every slot in `slots[0..FLUSH_N]` is a valid live
         // small-class-`c` allocation owned by this core's magazine, returned
@@ -827,7 +829,7 @@ impl HeapCore {
         // the block being freed, which this owner borrow keeps registered.
         let recycled = unsafe {
             self.core
-                .flush_class_at_root(c, root, &self.tcache.classes[c].slots[..FLUSH_N])
+                .flush_class_at_root(c, root, &self.tcache.classes[c].slots[..flushed])
         };
         // The block being freed still holds its credit in this segment, so
         // the flush cannot empty it.
@@ -850,7 +852,9 @@ impl HeapCore {
         root: *mut u8,
         block: *mut u8,
     ) {
-        use crate::registry::heap_core::state::tcache::{FLUSH_N, FREE_PARK_CAP, TCACHE_CAP};
+        use crate::registry::heap_core::state::tcache::{
+            flush_n, full_depth, FREE_PARK_CAP, TCACHE_CAP,
+        };
         let cap = FREE_PARK_CAP[c] as usize;
         // SAFETY: `base` is a canonical registered root obtained under the allocator's table/route ownership protocol; the caller keeps the mapping live for every use of the returned metadata view (`SegmentMeta::new` # Safety).
         let meta = unsafe { crate::alloc_core::segment_header::SegmentMeta::new(root) };
@@ -912,7 +916,7 @@ impl HeapCore {
                 }
             }};
         }
-        if cap < TCACHE_CAP {
+        if cap < full_depth(c) {
             let evicted = self.tcache.classes[c].slots[cnt - 1];
             // B4 (в): the evicted block LEAVES the magazine; its
             // MAG → FREE state-byte transition is committed by
@@ -955,14 +959,14 @@ impl HeapCore {
             // re-asserted at every mutation site.
             #[cfg(feature = "virgin-zero-skip")]
             {
-                self.tcache.classes[c].virgin_mask &= !(1u16 << (cnt - 1));
+                self.tcache.classes[c].virgin_mask &= !(1 << (cnt - 1));
             }
             #[cfg(feature = "bench-internals")]
             crate::registry::heap_core::diag::R1_01_CAP_ROUTE_FREES
                 .fetch_add(1, core::sync::atomic::Ordering::Relaxed);
             return;
         }
-        // ── Magazine overflow (cnt == TCACHE_CAP) ──────────
+        // ── Magazine overflow (cnt == full_depth(c)) ───────
         // P3 (task #147): the P7 dealloc-side bulk-mode bypass is
         // RETIRED together with the alloc-side bypass and the
         // `alloc_streak` counter. That branch fired only when the
@@ -985,7 +989,7 @@ impl HeapCore {
         // valid live small-class-`c` allocation owned by this core's
         // magazine (just freed into it under the alloc-xthread/fastbin
         // path); each is returned to the substrate exactly once here.
-        flush_class_internal!(&self.tcache.classes[c].slots[0..FLUSH_N], FLUSH_N);
+        flush_class_internal!(&self.tcache.classes[c].slots[0..flush_n(c)], flush_n(c));
         self.magazine_compact_push(c, off, root, block);
     }
 }

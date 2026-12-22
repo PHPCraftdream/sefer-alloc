@@ -398,8 +398,8 @@ impl HeapCore {
     /// distinguishing "184 blocks correctly freed" from a cancelling pair
     /// (one leaked + one double-processed) that nets to the same aggregate
     /// `live_count` delta but corrupts two individual blocks' states.
-    /// Read-only linear scan of `slots[0..count]` (`count <= TCACHE_CAP ==
-    /// 16`, so bounded); does NOT touch allocator metadata, so it is a plain
+    /// Read-only linear scan of `slots[0..count]` (`count <= TCACHE_CAP`, so
+    /// bounded); does NOT touch allocator metadata, so it is a plain
     /// safe `fn` (same category as `dbg_tcache_count`), NOT `unsafe`.
     /// `bench-internals`-gated (R27-7/task #425: no production caller → R25-10
     /// sub-rule 2).
@@ -434,7 +434,7 @@ impl HeapCore {
         feature = "virgin-zero-skip"
     ))]
     #[must_use]
-    pub fn dbg_tcache_virgin_mask(&self, c: usize) -> u16 {
+    pub fn dbg_tcache_virgin_mask(&self, c: usize) -> crate::alloc_core::VirginMask {
         self.tcache.classes[c].virgin_mask
     }
 

@@ -116,4 +116,60 @@ export const OPTIN_ROWS = [
       'Without bench-internals the flush lookup reads the compact bank; with ' +
       'it (the rows above) it is hash-only.',
   },
+  // `small-lane-batch` (grouped free-list links, 64-slot magazine, issue
+  // prefetch on top of `free-lane-own-bank`). `--all-features` turns
+  // `hardened` on, which compiles the bundle out, so only these rows run it.
+  {
+    id: 'test-small-lane-batch',
+    kind: 'test',
+    features: 'production-fast internals bench-internals',
+    extraArgs: ['--test', 'small_lane_batch', ...FREE_PATH_TESTS],
+    note:
+      'The bundle itself (tests/small_lane_batch.rs) and the free-path tests ' +
+      'with the 64-slot magazine.',
+  },
+  {
+    id: 'test-small-lane-batch-misuse-checks',
+    kind: 'test',
+    features: 'production-fast misuse-checks internals bench-internals',
+    target: { flag: '--test', name: 'small_lane_batch' },
+    extraArgs: ['--test', 'g1_k7_depot_overflow', '--test', 'heap_core_depot', '--test', 'state_byte_heap_magazine'],
+    note:
+      'With the state-byte guards: a run with a rejected entry must stay ' +
+      'ungrouped.',
+  },
+  {
+    id: 'test-small-lane-batch-virgin',
+    kind: 'test',
+    features: 'production-fast virgin-zero-skip internals bench-internals',
+    target: { flag: '--test', name: 'small_lane_batch' },
+    extraArgs: ['--test', 'g1_k7_depot_overflow', '--test', 'heap_core_depot'],
+    note: 'The u64 virgin mask: zeroed allocation after recycling.',
+  },
+  {
+    id: 'test-small-lane-batch-commit-faults',
+    kind: 'test',
+    features: 'production-fast internals bench-internals lazy-commit-fault-injection',
+    target: { flag: '--test', name: 'g1_k7_depot_overflow_faults' },
+    note: 'Refused commits of the overflow ring with 512 B records.',
+  },
+  {
+    id: 'test-production-fast',
+    kind: 'test',
+    features: 'production-fast alloc-stats bench-internals internals',
+    note:
+      'The whole test suite with `production-fast`: a test or a check that ' +
+      'assumes the 16-slot magazine or plain free-list links fails only here.',
+  },
+  // A `check` row for the same reason as the `free-lane-own-bank` one above.
+  {
+    id: 'check-small-lane-batch-warnings',
+    kind: 'check',
+    features: 'production-fast carve-first internals',
+    extraArgs: ['--all-targets'],
+    env: { RUSTFLAGS: '-D warnings' },
+    note:
+      'Every target compiles warning-free with the bundle, also with ' +
+      '`carve-first`, which threads the virgin mask type.',
+  },
 ];

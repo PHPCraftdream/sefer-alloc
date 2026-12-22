@@ -32,6 +32,11 @@ const depot = (borrows) => green('miri-core-rest', 'miri_depot_cycle', 'alloc-gl
 const ownBank = (borrows) => green('miri-core-rest', 'free_lane_own_bank', 'alloc-global fastbin free-lane-own-bank internals bench-internals', {
   borrows, marker: 'test address_only_pointer_is_reissued_with_the_bank_roots_provenance ... ok',
 });
+// `small-lane-batch`: tagged free-list links and group words under strict
+// provenance.
+const laneBatch = (borrows) => green('miri-core-rest', 'small_lane_batch', 'alloc-global fastbin alloc-decommit small-lane-batch internals bench-internals', {
+  borrows, marker: 'test partial_drains_and_pops_never_repeat_a_block ... ok',
+});
 const plainFeatures = 'alloc-global alloc-xthread alloc-decommit internals bench-internals';
 export const MIRI_TARGETS = [
   green('miri-sefer-alloc-api-zst', 'miri_zst', '', { pkg: 'sefer-alloc-api' }),
@@ -96,6 +101,8 @@ export const MIRI_TARGETS = [
   depot('tb'),
   ownBank('sb'),
   ownBank('tb'),
+  laneBatch('sb'),
+  laneBatch('tb'),
   paused('alloc-global internals bench-internals', 'sb'),
   paused('alloc-global internals bench-internals', 'tb'),
   paused('production internals bench-internals', 'sb'),

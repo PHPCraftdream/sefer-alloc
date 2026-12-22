@@ -75,7 +75,9 @@ impl Drop for SerialGuard {
     }
 }
 
-const TCACHE_CAP: usize = 16;
+/// `small-lane-batch` (inert under `hardened`): 64 slots and a depot floor of one.
+const BATCHED: bool = cfg!(all(feature = "small-lane-batch", not(feature = "hardened")));
+const TCACHE_CAP: usize = if BATCHED { 64 } else { 16 };
 
 fn l16() -> Layout {
     Layout::from_size_align(16, 8).unwrap()
@@ -87,7 +89,7 @@ fn l16() -> Layout {
 /// allocated its own blocks: any later magazine miss reloads from the depot.
 /// Returns the still-live helper blocks; free them at the end of the test.
 fn fill_depot_class0(heap: &mut HeapCore) -> Vec<*mut u8> {
-    const DEPOT_K0: usize = 8;
+    const DEPOT_K0: usize = if BATCHED { 1 } else { 8 };
     let mut warm = Vec::new();
     for _ in 0..TCACHE_CAP * (DEPOT_K0 + 1) {
         let q = heap.alloc(l16());
@@ -688,8 +690,9 @@ fn ts1_reject_foreign_single_accounting() {
     // The owner's accounting is exact: in the following reissue storm `p`
     // appears AT MOST ONCE (zero times if the routed free was reclaimed,
     // once if the foreign free was rejected — never twice).
+    // Past the magazine's residents, so a refill sees the routed free.
     let mut re = Vec::new();
-    for _ in 0..24 {
+    for _ in 0..TCACHE_CAP + 8 {
         let q = ha.alloc(l16());
         assert!(!q.is_null());
         re.push(q);
@@ -733,11 +736,11 @@ fn ts1_reject_overflow_push_double_free() {
         held.push(q);
     }
 
-    // Fill the magazine to EXACTLY its free-side cap: 24 fresh blocks, the
-    // first 16 of them freed one by one (the 16th free pushes at cnt==15 —
-    // NOT the overflow branch yet).
+    // Fill the magazine to EXACTLY its free-side cap: TCACHE_CAP + 8 fresh
+    // blocks, the first TCACHE_CAP freed one by one (the last of them pushes at
+    // cnt == TCACHE_CAP - 1 — NOT the overflow branch yet).
     let mut ps = Vec::new();
-    for _ in 0..24 {
+    for _ in 0..TCACHE_CAP + 8 {
         let q = heap.alloc(l16());
         assert!(!q.is_null());
         ps.push(q);
@@ -794,9 +797,10 @@ fn ts1_reject_overflow_push_double_free() {
     assert_eq!(heap.dbg_tcache_count(0), mag_count_after_first);
 
     // `p` is issued AT MOST once afterwards.
+    // Past the magazine's depth, so a second copy of `p` would surface.
     let mut seen = 0usize;
     let mut live = Vec::new();
-    for _ in 0..32 {
+    for _ in 0..2 * TCACHE_CAP {
         let q = heap.alloc(l16());
         assert!(!q.is_null());
         if q == p {

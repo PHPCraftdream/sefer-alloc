@@ -3,14 +3,14 @@
 //! decay, ingress and latch bookkeeping exactly as the generic
 //! `park_overflow` / `reload_overflow_tick` chain does.
 //!
-//! Workload: class 64 B (class 3; magazine 16, floor 8, ring of 16 records
-//! under a 16 KiB budget), repeated bursts of `16 * (1 + FLOOR + RING)`
+//! Workload: class 64 B (class 3; magazine `MAG`, floor `FLOOR64`, ring of 16
+//! records under a `MAG` KiB budget), repeated bursts of `MAG * (1 + FLOOR + RING)`
 //! allocations followed by freeing all of them. Each burst's frees park 8
 //! magazines into the floor and `RING` into the overflow; the next burst's
 //! allocations reload the floor first, then exactly the `RING` overflow
 //! records, so the ring drains to empty on the burst's last reload and no
 //! segment refill runs. Every overflow park counts one decay event, every
-//! overflow reload that leaves bytes parked counts one, and every 8th
+//! overflow reload that leaves bytes parked counts one, and every `PERIOD`th
 //! overflow reload runs one ingress check — a fast lane that skipped or
 //! doubled any of these, or took an event the generic path would have
 //! spent on decay or an ingress check, breaks the exact counts below.
@@ -27,13 +27,19 @@ use sefer_alloc::alloc_core::LargeCacheConfig;
 use sefer_alloc::registry::{bootstrap, HeapCore, HeapRegistry};
 use std::alloc::Layout;
 
-const BUDGET: usize = 16 * 1024;
+/// `small-lane-batch` (inert under `hardened`): 64 slots and a floor of one.
+const BATCH: bool = cfg!(all(feature = "small-lane-batch", not(feature = "hardened")));
+const MAG: usize = if BATCH { 64 } else { 16 };
+/// 16 records of 64 B blocks.
+const BUDGET: usize = MAG * 1024;
+/// Overflow reloads per ingress check.
+const PERIOD: u64 = (128 / MAG) as u64;
 const C64: usize = 3;
-const FLOOR64: usize = 8;
+const FLOOR64: usize = if BATCH { 1 } else { 8 };
 /// Overflow records parked per burst: below the ring capacity (16) minus
 /// one, so no park latches the class.
 const RING: usize = 10;
-const BURST: usize = 16 * (1 + FLOOR64 + RING);
+const BURST: usize = MAG * (1 + FLOOR64 + RING);
 /// Bursts: total decay events stay below `EPOCH_MIN` (256), so no epoch
 /// ends and no decay runs during the test.
 const BURSTS: usize = 12;
@@ -108,7 +114,7 @@ fn check(heap: &mut HeapCore) {
         assert_eq!((floor, ring, hint), (FLOOR64, RING, 1), "burst {b}: parked");
         assert_eq!(
             s[BYTES] as usize,
-            RING * 64 * 16,
+            RING * 64 * MAG,
             "burst {b}: bytes == len * magazine"
         );
         assert_eq!(
@@ -127,11 +133,15 @@ fn check(heap: &mut HeapCore) {
         assert_eq!(epoch_len, 256, "burst {b}: no epoch ended");
         assert_eq!((debt, starved), (0, 0), "burst {b}: no debt, no latch");
         assert_eq!(s[DECAY], start[DECAY], "burst {b}: no decay ran");
-        assert_eq!(rsi as u64, ring_reloads % 8, "burst {b}: ingress counter");
+        assert_eq!(
+            rsi as u64,
+            ring_reloads % PERIOD,
+            "burst {b}: ingress counter"
+        );
         assert_eq!(
             s[INGRESS] - start[INGRESS],
-            ring_reloads / 8,
-            "burst {b}: one ingress check per 8 ring reloads"
+            ring_reloads / PERIOD,
+            "burst {b}: one ingress check per {PERIOD} ring reloads"
         );
         assert!(low as usize <= ring, "burst {b}: low <= len");
         assert_ne!(
@@ -166,7 +176,7 @@ fn check(heap: &mut HeapCore) {
         );
         assert_eq!(
             rsi as u64,
-            ring_reloads % 8,
+            ring_reloads % PERIOD,
             "burst {b}: ingress counter after reloads"
         );
         assert_eq!(low, 0, "burst {b}: low tracks the drained ring");
