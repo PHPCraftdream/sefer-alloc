@@ -23,6 +23,10 @@ see [docs/changelog/README.md](docs/changelog/README.md) for the table of conten
 ### Measurement/Diagnostics: P611 C1 `flush-mix` Callgrind pre-check package, task #559 (2026-12-22)
 
 - [measurement] Adds the opt-in Cargo feature `flush-mix` (not in `production`; other builds unchanged): the magazine overflow flush partitions its batch by segment and resolves each distinct segment once. `docs/perf/p611/` and the manual workflow `p611-flush-mix-precheck.yml` compare Callgrind Ir of the shipping builds `production` and `production flush-mix` on growmix, wild and phase. Criteria frozen before data: growmix saves at least 20 Ir per overflow flush, wild and phase grow by at most 5 bp. A `bench-internals` build only proves that the path ran, because its base lookup is instrumented and would show a saving production does not have. New test `tests/p611_flush_mix_equivalence.rs` in its own matrix row. No dispatch and no result yet; on NO-GO the variant is removed (list in the package README).
+### Measurement/Diagnostics: P629 how the own-thread small free finds its segment — header owner word and bank-only lanes, task #567 (2026-12-22)
+
+- [measurement] `docs/perf/P629_FREE_LANE_SEGMENT_LOOKUP_RESULTS.md`: two finished runs of throwaway builds. Stage 0, rule CONTINUE: on six AMD hosts, reading an owner word from the segment header cuts ns/op by 8.8 to 13.0 % of `base` in `wild` and by 8.3 to 10.1 % in `growmix`. No runtime code, feature or default changed.
+- [measurement] Stage 0c, rule verdict: neither bank-only lane qualified on five AMD hosts. `bank` is slower in `grow64` (point estimate above 1 on all five, interval above 1 on four); `bank1k` misses the per-host upper bound in four cells, one of them a measured `grow64` slowdown. Both keep 0.94 to 1.05 of the header read's gain (log ratio of the arm over log ratio of the header probe), so the header read is dropped: it would read another heap's memory before ownership is known. `docs/perf/p629/p629_digest.py` derives every table from the archived raw data.
 
 ### Measurement/Diagnostics: P628 where the G1 time gap on AMD sits — phase timers and simulation, task #565 (2026-12-22)
 
