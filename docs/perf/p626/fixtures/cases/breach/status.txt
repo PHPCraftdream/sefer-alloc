@@ -1,0 +1,1 @@
+synthetic: all launches status 0
