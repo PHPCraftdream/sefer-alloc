@@ -251,7 +251,7 @@ runs:
         set -o pipefail
         cargo miri test --features "alloc-global fastbin alloc-decommit small-lane-batch internals bench-internals" --test small_lane_batch 2>&1 | tee "$RUNNER_TEMP/miri-small-lane-batch-sb.log"
         grep -F 'test partial_drains_and_pops_never_repeat_a_block ... ok' "$RUNNER_TEMP/miri-small-lane-batch-sb.log"
-        grep -F 'test result: ok. 8 passed; 0 failed; 1 ignored;' "$RUNNER_TEMP/miri-small-lane-batch-sb.log"
+        grep -F 'test result: ok. 9 passed; 0 failed; 1 ignored;' "$RUNNER_TEMP/miri-small-lane-batch-sb.log"
       shell: bash
     - name: small-lane-batch grouped free lists (Tree Borrows)
       env:
@@ -260,7 +260,7 @@ runs:
         set -o pipefail
         cargo miri test --features "alloc-global fastbin alloc-decommit small-lane-batch internals bench-internals" --test small_lane_batch 2>&1 | tee "$RUNNER_TEMP/miri-small-lane-batch-tb.log"
         grep -F 'test partial_drains_and_pops_never_repeat_a_block ... ok' "$RUNNER_TEMP/miri-small-lane-batch-tb.log"
-        grep -F 'test result: ok. 8 passed; 0 failed; 1 ignored;' "$RUNNER_TEMP/miri-small-lane-batch-tb.log"
+        grep -F 'test result: ok. 9 passed; 0 failed; 1 ignored;' "$RUNNER_TEMP/miri-small-lane-batch-tb.log"
       shell: bash
     - name: installed Box retirement before terminal producer resumes (EXPECTED RED - P1 - alloc-global - strict Stacked Borrows)
       env:

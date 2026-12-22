@@ -20,6 +20,10 @@ see [docs/changelog/README.md](docs/changelog/README.md) for the table of conten
 
 ## [0.3.0] (unreleased)
 
+### perf(opt-in): `small-lane-batch` no longer groups a contiguous run, task #578 (2026-12-22)
+
+- [perf(opt-in)] Under `small-lane-batch` (part of `production-fast`), a magazine flush leaves ordinary free-list links on a run of adjacent blocks, ascending or descending, instead of grouping it; other runs of 4 or more same-segment blocks are grouped as before. This amends the task #572 entry below. Only the first and last block of the run are compared, so a permuted run with the same endpoint distance is left ungrouped too. No new feature or public API; `production` is unchanged. The evidence comes from throwaway prototype builds (P631 stage 1 and P632); the shipped code was not measured and no speedup is claimed for it.
+
 ### Bench: P627 G1 standing against mimalloc, task #569 (2026-12-22)
 
 - [measurement] `production-fast` does not meet the G1 time goal yet: 8 of 28 class-scenario cells are above 1.10 against mimalloc (`grow64` and `wild` on three AMD classes, `phase` on two classes); plain `production` has 14. No memory violation for either. 24 jobs with a random link order per round; no runtime code or default changed (`docs/perf/P627_G1_LAYOUT_RANDOMIZED_STANDING_RESULTS.md`).

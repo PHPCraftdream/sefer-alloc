@@ -63,8 +63,22 @@ fn link_tag(p: *mut u8) -> usize {
     unsafe { p.cast::<*mut u8>().read() }.addr() & 15
 }
 
-/// The groups a flush of `n` blocks of `size` bytes forms, by the documented
-/// format: `(index of the head in the run, blocks its words name)`.
+/// `n` blocks, every second one of `blocks` (which holds at least `2 * n - 1`
+/// adjacent ones): a run that is not contiguous, so a flush groups it.
+fn every_other(blocks: &[*mut u8], n: usize) -> Vec<*mut u8> {
+    blocks.iter().copied().step_by(2).take(n).collect()
+}
+
+/// `blocks` with every other one first: freed in this order, the batches of the
+/// magazine's half flushes are spaced in memory and therefore grouped.
+fn spread(blocks: &[*mut u8]) -> Vec<*mut u8> {
+    let odd = blocks.iter().skip(1).step_by(2);
+    blocks.iter().step_by(2).chain(odd).copied().collect()
+}
+
+/// The groups a flush of `n` blocks of `size` bytes forms when they are not one
+/// contiguous run, by the documented format:
+/// `(index of the head in the run, blocks its words name)`.
 fn expected_groups(n: usize, size: usize) -> Vec<(usize, usize)> {
     let cap = ((size - 8) / 4).min(7) + 1;
     let mut groups = Vec::new();
@@ -106,12 +120,13 @@ fn runs_form_the_documented_groups_and_drain_in_lifo_order() {
     for &size in sizes {
         for &n in runs {
             let mut ac = core();
-            let (c, blocks) = carve(&mut ac, size, n + 1);
-            let (anchor, run) = (blocks[0], &blocks[1..]);
+            let (c, blocks) = carve(&mut ac, size, 2 * n);
+            let (anchor, run) = (blocks[0], every_other(&blocks[1..], n));
+            assert_eq!(run.len(), n);
             let groups = expected_groups(n, size);
             let before = AllocCore::dbg_free_group_counts();
             // SAFETY: distinct live blocks of class `c` of this core, freed once.
-            unsafe { ac.flush_class(c, run) };
+            unsafe { ac.flush_class(c, &run) };
             let sealed = AllocCore::dbg_free_group_counts().0 - before.0;
             assert_eq!(sealed, groups.len() as u64, "size {size}, run {n}");
             for (i, &p) in run.iter().enumerate() {
@@ -129,6 +144,55 @@ fn runs_form_the_documented_groups_and_drain_in_lifo_order() {
     }
 }
 
+/// Adjacent blocks, ascending or descending, keep ordinary links; one gap is
+/// enough to group the same run. Red if the flush groups a contiguous run (the
+/// condition removed or inverted, or one direction only) or skips the run with
+/// the gap (inverted, or tolerating a gap).
+#[test]
+fn only_a_contiguous_run_keeps_ordinary_links() {
+    let _guard = serial();
+    for size in [16usize, 64] {
+        for n in [4usize, 17] {
+            for (gap, descending) in [(false, false), (false, true), (true, false), (true, true)] {
+                let case = format!("size {size}, run {n}, gap {gap}, descending {descending}");
+                let mut ac = core();
+                let (c, mut blocks) = carve(&mut ac, size, n + 2);
+                assert!(
+                    blocks.windows(2).all(|w| w[1].addr() == w[0].addr() + size),
+                    "{case}: the carved blocks are not adjacent"
+                );
+                let anchor = blocks.remove(0);
+                // `n` adjacent blocks, or `n - 1` and the one past a hole.
+                blocks.remove(if gap { n - 1 } else { n });
+                if descending {
+                    blocks.reverse();
+                }
+                let groups = if gap {
+                    expected_groups(n, size)
+                } else {
+                    Vec::new()
+                };
+                let before = AllocCore::dbg_free_group_counts();
+                // SAFETY: distinct live blocks of class `c` of this core, freed once.
+                unsafe { ac.flush_class(c, &blocks) };
+                let sealed = AllocCore::dbg_free_group_counts().0 - before.0;
+                assert_eq!(sealed, groups.len() as u64, "{case}");
+                for (i, &p) in blocks.iter().enumerate() {
+                    let tag = groups.iter().find(|g| g.0 == i).map_or(0, |g| g.1);
+                    assert_eq!(link_tag(p), tag, "{case}, block {i}");
+                }
+                let got = drain(&mut ac, anchor, c, n + 2);
+                let lifo: Vec<*mut u8> = blocks.iter().rev().copied().collect();
+                assert_eq!(got, lifo, "{case}");
+                let served = AllocCore::dbg_free_group_counts().1 - before.1;
+                let named: usize = groups.iter().map(|g| g.1).sum();
+                assert_eq!(served, named as u64, "{case}");
+                assert_eq!(ac.dbg_freelist_head_for(anchor, c), u32::MAX);
+            }
+        }
+    }
+}
+
 /// Two runs (the first onto an empty list, the second onto its head) consumed
 /// in pieces that end on heads and inside groups, with single pops in between.
 /// Red if a short drain leaves a wrong head, if a pop follows a tagged word, or
@@ -137,15 +201,20 @@ fn runs_form_the_documented_groups_and_drain_in_lifo_order() {
 fn partial_drains_and_pops_never_repeat_a_block() {
     let _guard = serial();
     let mut ac = core();
-    let (c, blocks) = carve(&mut ac, 64, 41);
+    let (c, blocks) = carve(&mut ac, 64, 80);
     let anchor = blocks[0];
-    let (first, second) = blocks[1..].split_at(12);
+    let run = every_other(&blocks[1..], 40);
+    let (first, second) = run.split_at(12);
+    let before = AllocCore::dbg_free_group_counts();
     // SAFETY: distinct live blocks of class `c` of this core, freed once.
     unsafe {
         ac.flush_class(c, first);
         ac.flush_class(c, second);
     }
-    let expected: Vec<*mut u8> = blocks[1..].iter().rev().copied().collect();
+    let sealed = AllocCore::dbg_free_group_counts().0 - before.0;
+    let groups = expected_groups(12, 64).len() + expected_groups(28, 64).len();
+    assert_eq!(sealed, groups as u64);
+    let expected: Vec<*mut u8> = run.iter().rev().copied().collect();
     let base = anchor.addr() & !(4 * 1024 * 1024 - 1);
     let mut got = Vec::new();
     for want in [1usize, 3, 8, 1, 7, 2, 5, 13] {
@@ -183,15 +252,16 @@ fn partial_drains_and_pops_never_repeat_a_block() {
 fn a_run_with_a_rejected_entry_is_not_grouped() {
     let _guard = serial();
     let mut ac = core();
-    let (c, blocks) = carve(&mut ac, 64, 6);
+    let (c, blocks) = carve(&mut ac, 64, 10);
     let anchor = blocks[0];
-    let run = &blocks[1..];
+    // Spaced, so that only the rejected entry keeps the run ungrouped.
+    let run = every_other(&blocks[1..], 5);
     // SAFETY: a live block, freed once here.
     unsafe { ac.dealloc(run[1], layout(64)) };
     let before = AllocCore::dbg_free_group_counts();
     // SAFETY: deliberate contract violation: `run[1]` is already free. The
     // `misuse-checks` guard of the flush skips it.
-    unsafe { ac.flush_class(c, run) };
+    unsafe { ac.flush_class(c, &run) };
     assert_eq!(AllocCore::dbg_free_group_counts(), before);
     let got = drain(&mut ac, anchor, c, 8);
     let mut addresses: Vec<usize> = got.iter().map(|p| p.addr()).collect();
@@ -260,7 +330,7 @@ fn the_heap_free_and_refill_paths_use_groups() {
     let heap = lease.core();
     let held: Vec<*mut u8> = (0..400).map(|_| heap.alloc(layout(64))).collect();
     let before = AllocCore::dbg_free_group_counts();
-    release(heap, &held, 64);
+    release(heap, &spread(&held), 64);
     assert!(AllocCore::dbg_free_group_counts().0 > before.0, "no group");
     let again: Vec<*mut u8> = (0..400).map(|_| heap.alloc(layout(64))).collect();
     assert!(
@@ -315,7 +385,8 @@ fn zeroed_allocation_after_recycling_is_zero() {
         held.push(p);
     }
     // Dirty blocks over virgin ones: several half flushes.
-    release(heap, &held, SIZE);
+    let before = AllocCore::dbg_free_group_counts();
+    release(heap, &spread(&held), SIZE);
     held.clear();
     for _ in 0..3 {
         for _ in 0..200 {
@@ -323,10 +394,13 @@ fn zeroed_allocation_after_recycling_is_zero() {
             check_zero_then_dirty(p, SIZE);
             held.push(p);
         }
-        release(heap, &held, SIZE);
+        release(heap, &spread(&held), SIZE);
         held.clear();
         heap.dbg_flush_all();
     }
+    let after = AllocCore::dbg_free_group_counts();
+    assert!(after.0 > before.0, "no group was written into a body");
+    assert!(after.1 > before.1, "no grouped block was reissued");
 }
 
 #[cfg(not(miri))]
@@ -414,10 +488,10 @@ fn corrupted_group_child() {
         return;
     };
     let mut ac = core();
-    let (c, blocks) = carve(&mut ac, 64, 9);
-    let (anchor, run) = (blocks[0], &blocks[1..]);
+    let (c, blocks) = carve(&mut ac, 64, 16);
+    let (anchor, run) = (blocks[0], every_other(&blocks[1..], 8));
     // SAFETY: distinct live blocks of class `c` of this core, freed once.
-    unsafe { ac.flush_class(c, run) };
+    unsafe { ac.flush_class(c, &run) };
     let head = run[7];
     assert_eq!(link_tag(head), 7);
     let base = anchor.addr() & !(4 * 1024 * 1024 - 1);

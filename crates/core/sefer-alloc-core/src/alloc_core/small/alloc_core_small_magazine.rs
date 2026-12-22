@@ -778,8 +778,7 @@ impl AllocCore {
         // `small-lane-batch`: a rejected entry was not linked, so such a run
         // keeps ordinary links.
         #[cfg(all(feature = "small-lane-batch", not(feature = "hardened")))]
-        if rejected == 0 && end - start >= crate::alloc_core::small::free_group::FreeGroup::MIN_RUN
-        {
+        if rejected == 0 {
             crate::alloc_core::small::free_group::FreeGroup::seal_run(
                 base,
                 &blocks[start..end],
