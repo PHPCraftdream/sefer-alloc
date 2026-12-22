@@ -1,0 +1,56 @@
+# Throwaway diagnostic on branch p782-grow64-bisect-20261222 (task 566): not for main.
+name: p782-grow64-bisect
+on:
+  push:
+    branches: [p782-grow64-bisect-20261222]
+permissions:
+  contents: read
+jobs:
+  bisect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        host: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Build one judge source with twelve link orders
+        run: |
+          set -euo pipefail
+          OUT="$RUNNER_TEMP/out"; mkdir -p "$OUT/bin"
+          lscpu > "$OUT/lscpu.txt"; rustc -Vv > "$OUT/rustc.txt"; uname -srm > "$OUT/kernel.txt"
+          grep -m1 'model name' /proc/cpuinfo | cut -d: -f2- | sed 's/^ *//' | tee "$OUT/class.txt"
+          export CARGO_TARGET_DIR="$RUNNER_TEMP/target"
+          for seed in $(seq 1 12); do
+            cargo rustc --release --example g1_wild_judge --features production -- -C link-arg=-Wl,--shuffle-sections='.text*'=$seed 2>&1 | tail -n 1
+            cp "$CARGO_TARGET_DIR/release/examples/g1_wild_judge" "$OUT/bin/s$seed"
+          done
+          (cd "$OUT/bin" && sha256sum *) | tee "$OUT/binaries.sha256"
+          test "$(cut -d' ' -f1 "$OUT/binaries.sha256" | sort -u | wc -l)" -eq 12
+          for b in "$OUT"/bin/*; do nm -C "$b" | grep -E 'dispatch::a_(alloc|dealloc)$' | sed "s|^|$(basename "$b") |"; done | tee "$OUT/addresses.txt"
+      - name: Interleaved runs
+        run: |
+          set -euo pipefail
+          OUT="$RUNNER_TEMP/out"; : > "$OUT/raw.jsonl"
+          for s in grow64 growmix regrow wild; do
+            for r in $(seq 0 11); do
+              for k in $(seq 0 11); do
+                if [ $((r % 2)) -eq 0 ]; then i=$(( (r + k) % 12 + 1 )); arms="sefer mi"; else i=$(( (r + 12 - k) % 12 + 1 )); arms="mi sefer"; fi
+                for a in $arms; do
+                  line=$(env -i PATH="$PATH" HOME="$HOME" "$OUT/bin/s$i" "$s" "$a" 1 1)
+                  printf '{"commit":"s%s","round":%s,"slot":%s,"rec":%s}\n' "$i" "$r" "$k" "$line" >> "$OUT/raw.jsonl"
+                done
+              done
+            done
+          done
+          wc -l "$OUT/raw.jsonl"
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: p782-layout-${{ matrix.host }}
+          path: ${{ runner.temp }}/out/
+          retention-days: 30

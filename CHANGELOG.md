@@ -23,6 +23,10 @@ see [docs/changelog/README.md](docs/changelog/README.md) for the table of conten
 ### Measurement/Diagnostics: P627 G1 standing with a random link order per round — design and package, task #564 (2026-12-22)
 
 - [measurement] `docs/perf/P627_G1_LAYOUT_RANDOMIZED_STANDING_DESIGN.md`, `docs/perf/p627/` and the manual workflow `p627_slot.yml`. Every round runs binaries linked in its own section order, so the paired interval contains the code-layout spread. Arms: `sefer`, `sefer_control`, unconditional `sefer_carve1` and `mi`, all without `bench-internals`. The judge gains the build flag `WJ_CARVE1_SHIPPING` for that; without it `sefer_carve1` still refuses to run uninstrumented. No dispatch yet, no runtime code and no default changed.
+### Measurement/Diagnostics: P626 G1 standing by CPU class — results, tasks #558 and #566 (2026-12-22)
+
+- [measurement] `docs/perf/P626_G1_STANDING_CPU_CLASS_RESULTS.md`: 49 valid jobs of the shipping `production` build against mimalloc. Memory: no violation on the five CPU classes with a verdict. Time: AMD EPYC 7763, 9V74 and 9V45 miss the 1.10 bound in `wild`, `phase` and `growmix`, and 9V74 and 9V45 also in `regrow`. No runtime code and no default changed.
+- [measurement] The same source linked in twelve section orders moves the `grow64` sefer/mi ratio on Xeon 6975P-C from 0.982 to 1.115, so an interval from one link order does not cover code layout. The apparent `grow64` change since P608 is such an effect: the step appears at a commit that changes only the judge. `docs/perf/p626/p626_layout_digest.py` derives the tables from the archived runs.
 
 ### Measurement/Diagnostics: P626 G1 standing production-vs-mimalloc CPU-class slot — preregistered design and package, no dispatch, task #558 (2026-12-21)
 
