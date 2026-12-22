@@ -99,6 +99,7 @@
 
 use crate::alloc_core::state_byte::StateByte;
 use crate::alloc_core::CarveFirstOutcome;
+use crate::alloc_core::VirginMask;
 use crate::registry::carve_first_flag;
 use crate::registry::heap_core::state::tcache::FREE_PARK_CAP;
 use crate::registry::heap_core::HeapCore;
@@ -108,7 +109,7 @@ use crate::registry::heap_core::HeapCore;
 /// and the corresponding finish — no dyn, static monomorphized dispatch.
 trait CarveFirstTail {
     type Out;
-    fn serve(heap: &mut HeapCore, c: usize, n: usize, mask: u16) -> Self::Out;
+    fn serve(heap: &mut HeapCore, c: usize, n: usize, mask: VirginMask) -> Self::Out;
     fn rollback() -> Self::Out;
 }
 
@@ -119,7 +120,7 @@ struct CarveFirstTailVirgin;
 impl CarveFirstTail for CarveFirstTailPlain {
     type Out = *mut u8;
     #[inline(always)]
-    fn serve(heap: &mut HeapCore, c: usize, n: usize, _mask: u16) -> *mut u8 {
+    fn serve(heap: &mut HeapCore, c: usize, n: usize, _mask: VirginMask) -> *mut u8 {
         heap.finish_magazine_refill(c, n)
     }
     #[inline(always)]
@@ -132,7 +133,7 @@ impl CarveFirstTail for CarveFirstTailPlain {
 impl CarveFirstTail for CarveFirstTailVirgin {
     type Out = (*mut u8, bool);
     #[inline(always)]
-    fn serve(heap: &mut HeapCore, c: usize, n: usize, mask: u16) -> (*mut u8, bool) {
+    fn serve(heap: &mut HeapCore, c: usize, n: usize, mask: VirginMask) -> (*mut u8, bool) {
         heap.finish_magazine_refill_virgin_mask(c, n, mask)
     }
     #[inline(always)]
@@ -159,7 +160,7 @@ impl HeapCore {
         &mut self,
         outcome: CarveFirstOutcome,
         c: usize,
-        mask: u16,
+        mask: VirginMask,
     ) -> Result<T::Out, ()> {
         match outcome {
             CarveFirstOutcome::Served(n) => {
@@ -394,7 +395,7 @@ impl HeapCore {
         self.dbg_record_carve_first_state_for_test(c);
         let want = FREE_PARK_CAP[c] as usize;
         carve_first_flag::note_attempt();
-        let mut virgin_mask: u16 = 0;
+        let mut virgin_mask: VirginMask = 0;
         // Stage 0: virgin-tracking carve attempt BEFORE any discovery.
         let outcome = {
             let cur = &mut self.tcache.classes[c];
@@ -440,7 +441,7 @@ impl HeapCore {
         // Bounded Large-only probe; Small discovery occurs in the refill.
         self.drain_large_sidecar_ingress_hot_bounded();
         let want = FREE_PARK_CAP[c] as usize;
-        let mut virgin_mask: u16 = 0;
+        let mut virgin_mask: VirginMask = 0;
         // First refill, tagged, virgin mask threaded like the sibling's
         // closure.
         let outcome = {
@@ -521,17 +522,17 @@ impl HeapCore {
         &mut self,
         c: usize,
         n: usize,
-        virgin_mask: u16,
+        virgin_mask: VirginMask,
     ) -> (*mut u8, bool) {
         debug_assert!(n >= 1, "carve-first virgin tail requires n >= 1");
         let new_cnt = n - 1;
-        let retained_bits_mask: u16 = if new_cnt >= 16 {
-            u16::MAX
+        let retained_bits_mask: VirginMask = if new_cnt >= VirginMask::BITS as usize {
+            VirginMask::MAX
         } else {
-            (1u16 << new_cnt) - 1
+            (1 << new_cnt) - 1
         };
         self.tcache.classes[c].virgin_mask = virgin_mask & retained_bits_mask;
-        let issued_bit = 1u16 << new_cnt;
+        let issued_bit: VirginMask = 1 << new_cnt;
         let is_virgin = (virgin_mask & issued_bit) != 0;
         let issued = self.finish_magazine_refill(c, n);
         (issued, is_virgin)

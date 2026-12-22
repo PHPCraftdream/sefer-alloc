@@ -26,6 +26,9 @@
 #[doc(hidden)]
 pub mod continuation_bounds;
 
+#[doc(hidden)]
+pub mod virgin_mask;
+
 #[cfg(feature = "alloc-decommit")]
 pub use sefer_policy::{large_cache_config, large_cache_mode, policy, small_segment_pool_config};
 

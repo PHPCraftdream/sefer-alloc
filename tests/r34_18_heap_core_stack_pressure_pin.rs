@@ -87,6 +87,21 @@ use sefer_alloc::registry::HeapCore;
 #[test]
 fn heap_core_size_within_stack_pressure_budget() {
     let size = size_of::<HeapCore>();
+    // `small-lane-batch` (inert under `hardened`): the same budget plus the
+    // 64-slot magazine's growth over 16 slots, per small class. Neither
+    // constructor builds the value on the stack there.
+    let lane_batch = cfg!(all(feature = "small-lane-batch", not(feature = "hardened")));
+    let growth = if lane_batch {
+        sefer_alloc::AllocCore::dbg_small_class_count()
+            * if cfg!(feature = "virgin-zero-skip") {
+                400
+            } else {
+                384
+            }
+    } else {
+        0
+    };
+    let budget = 9472 + growth;
 
     // Upper bound — the stack-pressure budget. Unconditional: covers every
     // feature composition, including `--all-features` (the confirmed global
@@ -96,8 +111,8 @@ fn heap_core_size_within_stack_pressure_budget() {
     // — the risk this pin guards (B4-30 card 108 tracks removing the
     // by-value copy itself).
     assert!(
-        size <= 9472,
-        "HeapCore grew to {size} bytes — exceeds the 9.25 KiB (9472) stack-pressure \
+        size <= budget,
+        "HeapCore grew to {size} bytes — exceeds the {budget} byte stack-pressure \
          budget (R34-18/F-6, corrected by the F1 fix in the wave-3 follow-up \
          review). A multi-KiB-by-value construction on a small-stack thread's \
          first-allocation frame is the stack-overflow risk this pin guards; \
@@ -120,7 +135,7 @@ fn heap_core_size_within_stack_pressure_budget() {
 
     // Record the measured size for the feature set under test.
     eprintln!(
-        "size_of::<HeapCore>() = {size} bytes (budget 9472, headroom {} B)",
-        9472_i64 - size as i64
+        "size_of::<HeapCore>() = {size} bytes (budget {budget}, headroom {} B)",
+        budget as i64 - size as i64
     );
 }

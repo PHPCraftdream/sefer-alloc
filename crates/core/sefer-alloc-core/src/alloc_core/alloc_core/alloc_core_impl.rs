@@ -89,6 +89,12 @@ pub(in crate::alloc_core) use counters::{FORCE_DECAY_CLOCK_READ, MAYBE_DECAY_GUA
 #[cfg(feature = "bench-internals")]
 #[doc(hidden)]
 pub use counters::XNULL_NULL_TAIL_GUARD;
+#[cfg(all(
+    feature = "bench-internals",
+    feature = "small-lane-batch",
+    not(feature = "hardened")
+))]
+pub(crate) use counters::{FREE_GROUPS_SEALED, FREE_GROUP_MEMBERS_SERVED};
 #[cfg(feature = "bench-internals")]
 pub(crate) use counters::{S1_MAG_BYTE_WRITES, S1_REFILL_EVENTS};
 pub(in crate::alloc_core) use lifecycle::base_add;

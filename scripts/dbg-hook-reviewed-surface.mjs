@@ -477,6 +477,7 @@ export const SAFE_MUTATORS = [
 
 // Explicit reviewed rows; groups share only a reviewed contract, never a name wildcard.
 export const REVIEWED_SURFACE = [
+  { id: 'crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small_aux/prefetch_for_write.rs::prefetch_for_write', kind: 'observer', reason: 'production small-lane-batch helper, not a hook: a write-prefetch hint that never dereferences the address, accepts any value and changes no state', gates: ['small-lane-batch'] },
   { id: 'crates/platform/aligned-vmem/src/api/release.rs::release_size_align_is_valid_for_test', kind: 'observer', reason: 'pure release geometry validation over integers; no pointers, mapped storage or OS access', gates: ['fault-injection'] },
   { id: 'crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small_pool/alloc_core_small_pool_impl.rs::dbg_small_payload_decommit_count', kind: 'observer', reason: 'process-wide retain-path wrapper-call snapshot immediately before os::decommit_pages; not a confirmed syscall count', gates: ['internals', 'bench-internals', 'alloc-decommit'] },
   { id: 'crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small_pool/alloc_core_small_pool_impl.rs::dbg_small_pool_reuses', kind: 'observer', reason: 'owner-local snapshot of the actual small-pool unlink/reuse count', gates: ['internals', 'bench-internals', 'alloc-decommit'] },

@@ -20,6 +20,12 @@ see [docs/changelog/README.md](docs/changelog/README.md) for the table of conten
 
 ## [0.3.0] (unreleased)
 
+### perf(opt-in): `small-lane-batch`, a 64-slot magazine with grouped free lists and issue prefetch, task #572 (2026-12-22)
+
+- [perf(opt-in)] New Cargo feature `small-lane-batch`, off by default and not part of `production`; it implies `free-lane-own-bank`. Classes up to 1024 B get a 64-slot magazine (larger classes stay at 16) with a one-magazine depot floor for 16..144 B and none above; magazine flushes that link 4 or more same-segment blocks write grouped free-list links, which a refill consumes and prefetches; each small magazine issue write-prefetches the next block. Without `virgin-zero-skip`, `HeapCore` grows by 18,816 B (to 26,952 B under `production`) and the depot in the same registry slot shrinks by 9,216 B, so a slot grows by 9,600 B net. With the feature the registry slot and the shared fallback heap are written in place and no `HeapCore` or magazine value is built on the stack; the size is pinned at the previous budget plus exactly the magazine's growth. `hardened` removes the whole bundle. No speedup is claimed for the code in the tree, which was not itself measured: the evidence is from throwaway prototype builds (`docs/perf/P630_ALLOCATION_LEVERS_RESULTS.md`).
+- [refactor] The `hardened` free-list node checks moved verbatim from `alloc_core_small_impl.rs` into `free_list_checks.rs` (file-size limit).
+- [CI] Check-matrix rows run `tests/small_lane_batch.rs` and the free-path tests with the feature (also under `misuse-checks` and `virgin-zero-skip`); Miri runs `tests/small_lane_batch.rs` under Stacked and Tree Borrows with strict provenance. `tests/p590_same_segment_half_flush.rs` now takes the magazine depth from the feature.
+
 ### perf(opt-in): `free-lane-own-bank`, a one-lookup own-thread free lane, task #568 (2026-12-22)
 
 - [perf(opt-in)] New Cargo feature `free-lane-own-bank`, off by default and not part of `production`. The own-thread small-free fast lane finds the block's segment with one lookup in the own-segment bank (instead of memo, then `own_cache`, then bank) and writes neither the memo nor `own_cache`. The bank is compact: 1024 slots of one tagged root pointer in the same 8 KiB, instead of 512 pairs. `hardened` still removes the lane; the feature takes precedence over `free-route-bank-first`. Frees the lane cannot answer take the unchanged chain; `realloc`, batch free and Large free find fewer pre-filled cache entries and may reach the hash table more often.

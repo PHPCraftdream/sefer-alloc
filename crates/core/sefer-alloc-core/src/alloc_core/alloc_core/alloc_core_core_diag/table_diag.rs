@@ -276,6 +276,23 @@ impl AllocCore {
             .load(core::sync::atomic::Ordering::Relaxed)
     }
 
+    /// MEASUREMENT-ONLY: `small-lane-batch` activation counters, process-wide:
+    /// `(group heads written by flushes, blocks the drain issued from them)`.
+    #[doc(hidden)]
+    #[cfg(all(
+        feature = "bench-internals",
+        feature = "small-lane-batch",
+        not(feature = "hardened")
+    ))]
+    #[must_use]
+    pub fn dbg_free_group_counts() -> (u64, u64) {
+        use crate::alloc_core::alloc_core::{FREE_GROUPS_SEALED, FREE_GROUP_MEMBERS_SERVED};
+        (
+            FREE_GROUPS_SEALED.load(core::sync::atomic::Ordering::Relaxed),
+            FREE_GROUP_MEMBERS_SERVED.load(core::sync::atomic::Ordering::Relaxed),
+        )
+    }
+
     /// MEASUREMENT-ONLY (B4-M P1-2): null frees stopped at
     /// `publish_foreign`'s tail guard — see `counters::XNULL_NULL_TAIL_GUARD`.
     /// Reads 0 unless `bench-internals` is on.
