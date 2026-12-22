@@ -1,0 +1,149 @@
+# Throwaway diagnostic on branch p786-alloc-levers-wd-20261222 (tasks 567 and 571): not for main.
+# Arms: base = production at f73d07fe5 (its lookup code is main's); ctl = the same binaries again;
+#   k = lane that looks only in the compact bank; m = memo compare, then the compact bank;
+#   w = m + lever-w (write prefetch of the issued block); c = m + lever-c (grouped free-list links);
+#   d = m + lever-d (64-slot magazine, smaller depot); mi = mimalloc.
+# Rules frozen before this data. Geometric mean over 12 link orders, 95% t interval, AMD hosts only.
+# "Pooled" = all AMD hosts x 12 link orders in one t interval. No decision without at least one
+# 9V74 and one 9V45 host. A scenario whose pooled ctl/base leaves [0.99, 1.01] is not usable as a
+# guard, and then nothing that needs it is decided.
+#   Background: run 50984724482 rejected bank and bank1k under a per-host guard of 1.02 on the
+#   upper bound. That guard is tighter than the noise of one host (the header probe would fail it
+#   too), so it is replaced here, after seeing that run and before this one. k is retested from
+#   zero; nothing of the old run enters the verdict.
+#   GUARD(x/y): in every scenario x does not target, the pooled upper bound is <= 1.015 and no host
+#     has a lower bound > 1.01.
+#   Lane k or m QUALIFIES: on every AMD host the upper bound against base is < 1.00 in wild and
+#     growmix, and GUARD against base. If both qualify, the one with the lower pooled geometric mean
+#     over wild, growmix, phase, regrow and grow64 is chosen.
+#   w against m CONTINUE: on every 9V74 and 7763 host phase <= 0.97 and the upper bounds of phase
+#     and wild < 1.00, and GUARD. DEAD: phase > 0.985 on any of them.
+#   c against m CONTINUE: regrow <= 0.94 on every 9V45 host and <= 0.97 on every 9V74 host, and
+#     GUARD. DEAD: regrow > 0.97 on any 9V45 host.
+#   d against m CONTINUE: phase and wild <= 0.97 on every AMD host, median peak RSS grows by <= 2 %
+#     in every scenario, and GUARD. DEAD: phase and wild both > 0.98 on any AMD host.
+#   Between CONTINUE and DEAD: OPEN, reported as such.
+# Activation: prefetchw present in w and c and absent in m; in the simulation the refill calls of
+# phase fall from about 1.08 M to < 0.3 M in d, D1 read misses of the free-list drain fall in c in
+# regrow, and lane_second_chance and lane_bank_chance are not called in k and m.
+name: p786-alloc-levers
+on:
+  push:
+    branches: [p786-alloc-levers-wd-20261222]
+permissions:
+  contents: read
+env:
+  OLD: f73d07fe57500102a40288f9bab3fe3c6cce5d50
+  FK: "production free-lane-own-bank own-bank-compact"
+  FM: "production free-lane-memo-bank own-bank-compact"
+jobs:
+  sim:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Disassembly and cache and branch simulation
+        run: |
+          set -euo pipefail
+          OUT="$RUNNER_TEMP/out"; mkdir -p "$OUT"
+          sudo apt-get update -q && sudo apt-get install -y -q valgrind
+          git rev-parse HEAD > "$OUT/commit.txt"
+          export CARGO_PROFILE_RELEASE_DEBUG=line-tables-only
+          git worktree add -q "$RUNNER_TEMP/old" "$OLD"
+          b() { (cd "$2" && CARGO_TARGET_DIR="$RUNNER_TEMP/t-$1" cargo build --release --example g1_wild_judge --features "$3"); cp "$RUNNER_TEMP/t-$1/release/examples/g1_wild_judge" "$OUT/$1"; echo "$1 $(objdump -d --no-show-raw-insn "$OUT/$1" | grep -c prefetchw || true)" >> "$OUT/prefetchw.txt"; }
+          b base "$RUNNER_TEMP/old" production
+          b k . "$FK"; b m . "$FM"; b w . "$FM lever-w"; b c . "$FM lever-c"; b d . "$FM lever-d"
+          cat "$OUT/prefetchw.txt"
+          for s in wild phase regrow growmix grow64; do
+            for v in base k m w c d; do
+              while [ "$(jobs -rp | wc -l)" -ge 4 ]; do wait -n; done
+              env -i PATH="$PATH" HOME="$HOME" valgrind --tool=callgrind --cache-sim=yes --branch-sim=yes --I1=32768,8,64 --D1=32768,8,64 --LL=524288,8,64 --callgrind-out-file="$OUT/$s-$v.out" "$OUT/$v" "$s" sefer 1 1 > "$OUT/$s-$v.json" 2> "$OUT/$s-$v.err" &
+            done
+          done
+          wait
+          rm "$OUT/base" "$OUT/k" "$OUT/m" "$OUT/w" "$OUT/c" "$OUT/d"; gzip -9 "$OUT"/*.out
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: p571-sim
+          path: ${{ runner.temp }}/out/
+          retention-days: 30
+  time:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        host: [1, 2, 3, 4, 5, 6, 7, 8]
+    steps:
+      - name: Only AMD hosts are measured
+        id: cpu
+        run: |
+          M="$(grep -m1 'model name' /proc/cpuinfo | cut -d: -f2- | sed 's/^ *//')"; echo "$M"
+          case "$M" in *AMD*) echo "amd=yes" >> "$GITHUB_OUTPUT";; *) echo "amd=no" >> "$GITHUB_OUTPUT";; esac
+      - uses: actions/checkout@v5
+        if: steps.cpu.outputs.amd == 'yes'
+        with:
+          fetch-depth: 0
+      - uses: dtolnay/rust-toolchain@stable
+        if: steps.cpu.outputs.amd == 'yes'
+      - name: Build six judges, twelve link orders each
+        if: steps.cpu.outputs.amd == 'yes'
+        run: |
+          set -euo pipefail
+          OUT="$RUNNER_TEMP/out"; mkdir -p "$OUT/bin"
+          git rev-parse HEAD > "$OUT/commit.txt"; git status --porcelain > "$OUT/status.txt"
+          lscpu > "$OUT/lscpu.txt"; rustc -Vv > "$OUT/rustc.txt"; uname -srm > "$OUT/kernel.txt"
+          grep -m1 'model name' /proc/cpuinfo | cut -d: -f2- | sed 's/^ *//' | tee "$OUT/class.txt"
+          git worktree add -q "$RUNNER_TEMP/old" "$OLD"
+          b() {
+            for seed in $(seq 1 12); do
+              (cd "$2" && CARGO_TARGET_DIR="$RUNNER_TEMP/t-$1" cargo rustc --release --example g1_wild_judge --features "$3" -- -C link-arg=-Wl,--shuffle-sections='.text*'=$seed 2>&1 | tail -n 1)
+              cp "$RUNNER_TEMP/t-$1/release/examples/g1_wild_judge" "$OUT/bin/$1-$seed"
+            done
+          }
+          b base "$RUNNER_TEMP/old" production
+          b k . "$FK"; b m . "$FM"; b w . "$FM lever-w"; b c . "$FM lever-c"; b d . "$FM lever-d"
+          (cd "$OUT/bin" && sha256sum *) | tee "$OUT/binaries.sha256"
+          test "$(cut -d' ' -f1 "$OUT/binaries.sha256" | sort -u | wc -l)" -eq 72
+      - name: Interleaved runs and a phase split of m and mi
+        if: steps.cpu.outputs.amd == 'yes'
+        run: |
+          set -euo pipefail
+          OUT="$RUNNER_TEMP/out"; : > "$OUT/raw.jsonl"; : > "$OUT/prof.jsonl"
+          arms=(base k m ctl w c d mi)
+          for s in wild phase regrow growmix grow64 grow1k large; do
+            for r in $(seq 0 2); do
+              for k in $(seq 0 11); do
+                i=$(( (r * 5 + k) % 12 + 1 ))
+                for n in 0 1 2 3 4 5 6 7; do
+                  if [ $((k % 2)) -eq 0 ]; then a=${arms[$(( (r + k + n) % 8 ))]}; else a=${arms[$(( (r + k + 8 - n) % 8 ))]}; fi
+                  case $a in mi) b=base; j=mi;; ctl) b=base; j=sefer;; *) b=$a; j=sefer;; esac
+                  line=$(env -i PATH="$PATH" HOME="$HOME" "$OUT/bin/$b-$i" "$s" "$j" 1 1)
+                  printf '{"v":"%s","layout":%s,"round":%s,"slot":%s,"rec":%s}\n' "$a" "$i" "$r" "$k" "$line" >> "$OUT/raw.jsonl"
+                done
+              done
+            done
+          done
+          for s in wild phase regrow; do
+            for r in 0 1; do
+              for i in $(seq 1 12); do
+                if [ $(( (r + i) % 2 )) -eq 0 ]; then o="sefer mi"; else o="mi sefer"; fi
+                for j in $o; do
+                  line=$(env -i PATH="$PATH" HOME="$HOME" WJ_PROF=1 "$OUT/bin/m-$i" "$s" "$j" 1 1)
+                  printf '{"v":"%s","layout":%s,"round":%s,"rec":%s}\n' "$j" "$i" "$r" "$line" >> "$OUT/prof.jsonl"
+                done
+              done
+            done
+          done
+          test "$(wc -l < "$OUT/raw.jsonl")" -eq 2016; test "$(wc -l < "$OUT/prof.jsonl")" -eq 144
+          rm -r "$OUT/bin"
+      - uses: actions/upload-artifact@v6
+        if: always() && steps.cpu.outputs.amd == 'yes'
+        with:
+          name: p571-time-${{ matrix.host }}
+          path: ${{ runner.temp }}/out/
+          retention-days: 30

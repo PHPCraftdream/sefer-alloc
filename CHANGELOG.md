@@ -20,6 +20,11 @@ see [docs/changelog/README.md](docs/changelog/README.md) for the table of conten
 
 ## [0.3.0] (unreleased)
 
+### Measurement/Diagnostics: P630 allocation levers on the compact own-segment bank — write prefetch, grouped free-list links, 64-slot magazine, task #571 (2026-12-22)
+
+- [measurement] `docs/perf/P630_ALLOCATION_LEVERS_RESULTS.md`: two finished runs of throwaway builds on hosted AMD Linux, single-threaded scenarios. By the rules frozen before the data the choice is `dcw` (64-slot magazine, grouped free-list links, write prefetch of the next block): cells whose upper bound against mimalloc is above 1.10 fall from 9 to 3 of 21 (three CPU classes x seven scenarios). It is a candidate for implementation (task #572), not a G1 verdict. No runtime code, feature or default changed.
+- [measurement] Limits stated with the result: the stage 2 run took two attempts and the choice depends on pooling them (attempt 2 alone picks `dc`); the 64-slot magazine adds 9,600 B of per-heap metadata and 18,816 B to `HeapCore`, a cost the owner has not accepted. `docs/perf/p630/p630_digest.py` derives every table from the archived raw data.
+
 ### Measurement/Diagnostics: P629 how the own-thread small free finds its segment — header owner word and bank-only lanes, task #567 (2026-12-22)
 
 - [measurement] `docs/perf/P629_FREE_LANE_SEGMENT_LOOKUP_RESULTS.md`: two finished runs of throwaway builds. Stage 0, rule CONTINUE: on six AMD hosts, reading an owner word from the segment header cuts ns/op by 8.8 to 13.0 % of `base` in `wild` and by 8.3 to 10.1 % in `growmix`. No runtime code, feature or default changed.

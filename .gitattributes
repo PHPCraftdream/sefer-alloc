@@ -25,3 +25,7 @@ CHANGELOG.md merge=union
 # P629 (task #567): verbatim patches of the two throwaway builds (evidence, never
 # applied in this tree); their blank context lines must stay.
 docs/perf/p629/*.patch -whitespace
+
+# P630 (task #571): verbatim patches of the two throwaway builds (evidence, never
+# applied in this tree); their blank context lines must stay.
+docs/perf/p630/*.patch -whitespace

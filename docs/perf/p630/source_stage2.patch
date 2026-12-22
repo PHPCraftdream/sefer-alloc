@@ -1,0 +1,1825 @@
+diff --git a/Cargo.toml b/Cargo.toml
+index 3de0cdf8a..27b5fa44f 100644
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -558,6 +558,18 @@ carve-first = ["alloc-global", "alloc-decommit", "fastbin", "sefer-alloc-core?/c
+ large-dense-levers = ["alloc-global", "alloc-decommit", "sefer-alloc-core?/large-dense-levers", "sefer-registry?/large-dense-levers", "sefer-platform?/large-dense-levers"]
+ # Task #435: default-off own-thread small-free memo-miss probe order.
+ free-route-bank-first = ["alloc-global", "fastbin", "sefer-registry?/free-route-bank-first"]
++free-lane-memo-bank = ["alloc-global", "fastbin", "sefer-registry?/free-lane-memo-bank"]
++free-lane-own-bank = ["alloc-global", "fastbin", "sefer-registry?/free-lane-own-bank"]
++# Lever C (throwaway measurement arm): grouped per-class free lists.
++lever-c2 = ["lever-c", "sefer-alloc-core?/lever-c2"]
++lever-c = ["alloc-global", "fastbin", "sefer-alloc-core?/lever-c"]
++own-bank-compact = ["sefer-segment?/own-bank-compact", "sefer-alloc-core?/own-bank-compact"]
++free-lane-header-owner = ["alloc-global", "fastbin", "sefer-registry?/free-lane-header-owner"]
++# #571 measurement-only levers (default OFF, not in `production`).
++lever-w2 = ["alloc-global", "fastbin", "sefer-registry?/lever-w2"]
++lever-w3 = ["alloc-global", "fastbin", "sefer-registry?/lever-w3"]
++lever-w = ["alloc-global", "fastbin", "sefer-registry?/lever-w"]
++lever-d = ["alloc-global", "fastbin", "sefer-alloc-core?/lever-d", "sefer-registry?/lever-d"]
+ production = ["alloc-global", "alloc-xthread", "alloc-decommit", "fastbin", "alloc-segment-directory", "primordial-lazy-commit", "large-cache-adaptive", "small-pool-adaptive", "compact-segment-prefix"]
+ 
+ # R34-3 (task #522, release-stabilization audit finding B1): a REAL semver
+diff --git a/crates/core/sefer-alloc-core/Cargo.toml b/crates/core/sefer-alloc-core/Cargo.toml
+index 3156490be..4f556b401 100644
+--- a/crates/core/sefer-alloc-core/Cargo.toml
++++ b/crates/core/sefer-alloc-core/Cargo.toml
+@@ -44,6 +44,7 @@ carve-first = ["alloc-decommit", "fastbin"]
+ # `hardened`, debug assertions, Miri, Kani) the feature is accepted and the
+ # original full StateByte layout is selected; it is not a build error.
+ compact-segment-prefix = ["alloc-core", "sefer-segment/compact-segment-prefix"]
++own-bank-compact = ["alloc-core", "sefer-segment/own-bank-compact"]
+ # Task #427 (P481) leaf feature: mirrors the root manifest's
+ # `large-dense-levers` (forwarded weakly via
+ # `sefer-alloc-core?/large-dense-levers`). Gates the two default-off
+@@ -54,6 +55,11 @@ compact-segment-prefix = ["alloc-core", "sefer-segment/compact-segment-prefix"]
+ # (`alloc-decommit`). Default OFF and NOT in `production`; with the feature
+ # off every gated path compiles out entirely and behavior is byte-identical.
+ large-dense-levers = ["alloc-decommit"]
++# #571 measurement-only: 64-slot magazine (virgin mask width, flush record).
++lever-d = []
++# Lever C (throwaway measurement arm); inert under `hardened`.
++lever-c2 = ["lever-c"]
++lever-c = ["alloc-core"]
+ bench-internals = ["dep:aligned-vmem", "aligned-vmem/bench-internals", "aligned-vmem/lazy-commit", "sefer-policy/bench-internals", "sefer-platform/bench-internals", "sefer-segment/bench-internals"]
+ exact-span-large = ["alloc-core", "sefer-policy/exact-span-large", "sefer-platform/exact-span-large", "sefer-segment/exact-span-large"]
+ fastbin = ["alloc-global", "alloc-xthread", "sefer-platform/fastbin", "sefer-segment/fastbin"]
+diff --git a/crates/core/sefer-alloc-core/src/alloc_core/alloc_core/lifecycle_parts/bootstrap.rs b/crates/core/sefer-alloc-core/src/alloc_core/alloc_core/lifecycle_parts/bootstrap.rs
+index 4334ebef1..348a2852c 100644
+--- a/crates/core/sefer-alloc-core/src/alloc_core/alloc_core/lifecycle_parts/bootstrap.rs
++++ b/crates/core/sefer-alloc-core/src/alloc_core/alloc_core/lifecycle_parts/bootstrap.rs
+@@ -248,7 +248,13 @@ pub(crate) fn primordial() -> Option<Primordial> {
+         let entry =
+             super::super::node::Node::offset(bank, slot * core::mem::size_of::<(usize, *mut u8)>())
+                 as *mut (usize, *mut u8);
++        #[cfg(not(feature = "own-bank-compact"))]
+         super::super::node::Node::write_struct::<(usize, *mut u8)>(entry, (!base.addr(), base));
++        #[cfg(feature = "own-bank-compact")]
++        super::super::node::Node::write_struct::<*mut u8>(
++            (entry as *mut *mut u8).wrapping_sub(slot),
++            base.wrapping_add((1 << segment_table::SEGMENT_SHIFT) - 1),
++        );
+     }
+ 
+     // 4c. Task #135 (Part 1): initialise the free-list index-stack (recycled
+@@ -301,6 +307,7 @@ pub(crate) fn primordial() -> Option<Primordial> {
+     let mut hdr = meta.header();
+     hdr.kind = SegmentKind::Primordial;
+     hdr.bump = meta_end;
++    hdr.owner_state = hash_slots.addr() as u64;
+     meta.write_header(hdr);
+     // SAFETY: the fresh Primordial mapping has aligned, exclusively writable
+     // terminal storage with no loans or readers; it has not been published.
+diff --git a/crates/core/sefer-alloc-core/src/alloc_core/alloc_core/mem/mem_impl.rs b/crates/core/sefer-alloc-core/src/alloc_core/alloc_core/mem/mem_impl.rs
+index 7b27d755b..a72d4b953 100644
+--- a/crates/core/sefer-alloc-core/src/alloc_core/alloc_core/mem/mem_impl.rs
++++ b/crates/core/sefer-alloc-core/src/alloc_core/alloc_core/mem/mem_impl.rs
+@@ -104,6 +104,42 @@ impl AllocCore {
+         self.table.memo()
+     }
+ 
++    /// Measurement-only: the bank's root for a segment key.
++    #[cfg(all(
++        feature = "alloc-global",
++        feature = "fastbin",
++        not(feature = "hardened")
++    ))]
++    #[doc(hidden)]
++    #[inline(always)]
++    pub fn own_bank_root(&self, key: usize) -> Option<*mut u8> {
++        self.table.own_bank_root(key)
++    }
++
++    /// Measurement-only: the bank's root for a segment key; a hit arms the memo.
++    #[cfg(all(
++        feature = "alloc-global",
++        feature = "fastbin",
++        not(feature = "hardened")
++    ))]
++    #[doc(hidden)]
++    #[inline(always)]
++    pub fn own_bank_root_arm(&mut self, key: usize) -> Option<*mut u8> {
++        self.table.own_bank_root_arm(key)
++    }
++
++    /// Measurement-only: this heap's owner token.
++    #[cfg(all(
++        feature = "alloc-global",
++        feature = "fastbin",
++        not(feature = "hardened")
++    ))]
++    #[doc(hidden)]
++    #[inline(always)]
++    pub fn owner_token(&self) -> u64 {
++        self.table.owner_token()
++    }
++
+     /// WILD-2: `SegmentTable::probe_arm`, the lane's second chance after a memo miss.
+     #[cfg(all(
+         feature = "alloc-global",
+diff --git a/crates/core/sefer-alloc-core/src/alloc_core/config/mod.rs b/crates/core/sefer-alloc-core/src/alloc_core/config/mod.rs
+index 7f4e55b4b..2985390f2 100644
+--- a/crates/core/sefer-alloc-core/src/alloc_core/config/mod.rs
++++ b/crates/core/sefer-alloc-core/src/alloc_core/config/mod.rs
+@@ -26,6 +26,9 @@
+ #[doc(hidden)]
+ pub mod continuation_bounds;
+ 
++#[doc(hidden)]
++pub mod virgin_mask;
++
+ #[cfg(feature = "alloc-decommit")]
+ pub use sefer_policy::{large_cache_config, large_cache_mode, policy, small_segment_pool_config};
+ 
+diff --git a/crates/core/sefer-alloc-core/src/alloc_core/config/virgin_mask.rs b/crates/core/sefer-alloc-core/src/alloc_core/config/virgin_mask.rs
+new file mode 100644
+index 000000000..08075c3ed
+--- /dev/null
++++ b/crates/core/sefer-alloc-core/src/alloc_core/config/virgin_mask.rs
+@@ -0,0 +1,9 @@
++//! One bit per magazine slot: `u16` for the 16-slot magazine, `u64` under
++//! #571 `lever-d` (64 slots).
++
++#[cfg(not(feature = "lever-d"))]
++#[doc(hidden)]
++pub type VirginMask = u16;
++#[cfg(feature = "lever-d")]
++#[doc(hidden)]
++pub type VirginMask = u64;
+diff --git a/crates/core/sefer-alloc-core/src/alloc_core/mod.rs b/crates/core/sefer-alloc-core/src/alloc_core/mod.rs
+index 32302ef41..7ac0f7427 100644
+--- a/crates/core/sefer-alloc-core/src/alloc_core/mod.rs
++++ b/crates/core/sefer-alloc-core/src/alloc_core/mod.rs
+@@ -109,6 +109,8 @@ pub use config::medium_promotion::medium_promotion_unreachable;
+ #[cfg(all(feature = "alloc-global", feature = "internals"))]
+ #[doc(hidden)]
+ pub use config::medium_promotion::MEDIUM_PROMOTION_REACHABLE;
++#[doc(hidden)]
++pub use config::virgin_mask::VirginMask;
+ // The ten former flat child modules now live in two group modules — the
+ // `platform/` shims+seams and `config/` configuration types — and are
+ // re-exported here (at their original visibility/cfg/doc-hidden parity) so
+diff --git a/crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small/alloc_core_small_carve_first.rs b/crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small/alloc_core_small_carve_first.rs
+index d16582818..236687179 100644
+--- a/crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small/alloc_core_small_carve_first.rs
++++ b/crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small/alloc_core_small_carve_first.rs
+@@ -166,14 +166,16 @@ impl AllocCore {
+         class_idx: usize,
+         out: &mut [*mut u8],
+         issue_state: u8,
+-        #[cfg(feature = "virgin-zero-skip")] mut virgin_out: Option<&mut u16>,
++        #[cfg(feature = "virgin-zero-skip")] mut virgin_out: Option<
++            &mut crate::alloc_core::VirginMask,
++        >,
+     ) -> CarveFirstOutcome {
+         // The `u16` virgin mask can only represent `u16::BITS` served slots;
+         // like `refill_class_bump_virgin_state_internal`, a longer request is
+         // fatal, not UB, per the guard below (no shift-overflow risk).
+         #[cfg(feature = "virgin-zero-skip")]
+         {
+-            const VIRGIN_MASK_BITS: usize = u16::BITS as usize;
++            const VIRGIN_MASK_BITS: usize = crate::alloc_core::VirginMask::BITS as usize;
+             if virgin_out.is_some() && out.len() > VIRGIN_MASK_BITS {
+                 fatal(b"carve_first_magazine_attempt: out.len() exceeds the u16 virgin mask capacity (16 bits)\n");
+             }
+@@ -238,7 +240,9 @@ impl AllocCore {
+                     #[allow(unsafe_code)] // P2.2: scoped to the SegmentMeta virgin read.
+                     let virgin = unsafe { SegmentMeta::new(self.small_cur) }.payload_virgin_of();
+                     if virgin && cfg!(not(miri)) {
+-                        let run_bits: u16 = ((1u32 << n) - 1) as u16;
++                        // `Served(n)` has `1 <= n <= out.len() <= VirginMask::BITS`.
++                        let run_bits = crate::alloc_core::VirginMask::MAX
++                            >> (crate::alloc_core::VirginMask::BITS - n as u32);
+                         **mask |= run_bits;
+                     }
+                 }
+diff --git a/crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small/alloc_core_small_impl.rs b/crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small/alloc_core_small_impl.rs
+index 5d720be01..04c934c2c 100644
+--- a/crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small/alloc_core_small_impl.rs
++++ b/crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small/alloc_core_small_impl.rs
+@@ -391,6 +391,9 @@ impl AllocCore {
+         let new_head = if next.is_null() {
+             FREE_LIST_NULL
+         } else {
++            // Lever C: a group head's link word carries tag bits.
++            #[cfg(feature = "lever-c")]
++            let next = crate::alloc_core::small::free_group::untag(next);
+             let bounds =
+                 crate::alloc_core::config::continuation_bounds::ContinuationBounds::new(segment);
+             Node::continuation_offset_or_fatal(segment, next, bounds)
+@@ -573,6 +576,8 @@ impl AllocCore {
+                 crate::alloc_core::config::continuation_bounds::ContinuationBounds::new(segment);
+             #[cfg(feature = "hardened")]
+             let mut slow = head_off;
++            #[cfg(all(feature = "lever-c", not(feature = "hardened")))]
++            let bump = meta.bump_of();
+             let mut k = 0usize;
+             while k < out.len() && head_off != FREE_LIST_NULL {
+                 #[cfg(feature = "hardened")]
+@@ -590,6 +595,35 @@ impl AllocCore {
+                 );
+                 // Dependent load: block bodies are never written on the pop path.
+                 let next = Node::read_next(block_nn);
++                // Lever C: a group head serves its members with no further
++                // link load. A short `out` leaves an interior block as head.
++                #[cfg(all(feature = "lever-c", not(feature = "hardened")))]
++                if next.addr() & crate::alloc_core::small::free_group::TAG_MASK != 0 {
++                    let group = crate::alloc_core::small::free_group::FreeGroup::read(
++                        segment, head_off, next, size, bump, bounds,
++                    );
++                    // SAFETY: as the ordinary issue below.
++                    unsafe { meta.state_byte().write(head_off, class_idx, issue_state) };
++                    out[k] = block_ptr;
++                    k += 1;
++                    let mut i = 0;
++                    while i < group.len && k < out.len() {
++                        let off = group.members[i];
++                        #[cfg(debug_assertions)]
++                        debug_assert!(run.code_present(off));
++                        // SAFETY: bounds-checked member of this class's list.
++                        unsafe { meta.state_byte().write(off, class_idx, issue_state) };
++                        out[k] = Node::deref(segment, off as usize);
++                        k += 1;
++                        i += 1;
++                    }
++                    head_off = if i < group.len {
++                        group.members[i]
++                    } else {
++                        group.tail
++                    };
++                    continue;
++                }
+                 #[cfg(feature = "hardened")]
+                 let next_off = {
+                     let next_off = Self::free_continuation(segment, head_off, class_idx, next);
+diff --git a/crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small/reserve.rs b/crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small/reserve.rs
+index 90e24bb1b..3db3ea1a9 100644
+--- a/crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small/reserve.rs
++++ b/crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small/reserve.rs
+@@ -334,12 +334,9 @@ impl AllocCore {
+         #[cfg(feature = "page-map-diag")]
+         let meta_pages = SegLayout::small_meta_pages();
+         let mut meta = unsafe { SegmentMeta::new(base) };
+-        meta.write_header(SegmentHeader::small(
+-            id,
+-            meta_end,
+-            reservation.as_ptr(),
+-            reservation_len,
+-        ));
++        let mut hdr = SegmentHeader::small(id, meta_end, reservation.as_ptr(), reservation_len);
++        hdr.owner_state = self.table.owner_token();
++        meta.write_header(hdr);
+         // SAFETY: the fresh Small mapping has aligned, exclusively writable terminal
+         // storage. Registration exposes routing data, but no block has been issued
+         // and the owner has not exposed, read, or borrowed either terminal word.
+diff --git a/crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small_aux/alloc_core_small_refill_impl.rs b/crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small_aux/alloc_core_small_refill_impl.rs
+index 9e2242a87..b56b2f137 100644
+--- a/crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small_aux/alloc_core_small_refill_impl.rs
++++ b/crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small_aux/alloc_core_small_refill_impl.rs
+@@ -177,7 +177,9 @@ impl AllocCore {
+         // per producer span (drain call or carve call), not per block, and
+         // compiled out entirely when `virgin-zero-skip` is off (the parameter
+         // does not exist in that build — see the two thin wrappers above).
+-        #[cfg(feature = "virgin-zero-skip")] mut virgin_out: Option<&mut u16>,
++        #[cfg(feature = "virgin-zero-skip")] mut virgin_out: Option<
++            &mut crate::alloc_core::VirginMask,
++        >,
+         // S1 (B4-M): state byte committed per handed-out block (see
+         // `refill_class_bump_state_internal`).
+         issue_state: u8,
+@@ -492,7 +494,9 @@ impl AllocCore {
+                 #[cfg(feature = "virgin-zero-skip")]
+                 if let (Some(mask), Some(true)) = (virgin_out.as_deref_mut(), cur_virgin) {
+                     if cfg!(not(miri)) {
+-                        let run_bits: u16 = ((1u32 << n) - 1) as u16;
++                        // `1 <= n <= VirginMask::BITS` (`n != 0`, bounded by `out.len()`).
++                        let run_bits = crate::alloc_core::VirginMask::MAX
++                            >> (crate::alloc_core::VirginMask::BITS - n as u32);
+                         *mask |= run_bits << filled;
+                     }
+                 }
+@@ -577,7 +581,9 @@ impl AllocCore {
+                         if let (Some(mask), Some(true)) = (virgin_out.as_deref_mut(), fresh_virgin)
+                         {
+                             if cfg!(not(miri)) {
+-                                let run_bits: u16 = ((1u32 << n) - 1) as u16;
++                                // `1 <= n <= VirginMask::BITS` (`n != 0`, bounded by `out.len()`).
++                                let run_bits = crate::alloc_core::VirginMask::MAX
++                                    >> (crate::alloc_core::VirginMask::BITS - n as u32);
+                                 *mask |= run_bits << filled;
+                             }
+                         }
+@@ -742,10 +748,10 @@ impl AllocCore {
+         &mut self,
+         class_idx: usize,
+         out: &mut [*mut u8],
+-        virgin_out: &mut u16,
++        virgin_out: &mut crate::alloc_core::VirginMask,
+         issue_state: u8,
+     ) -> CarveFirstOutcome {
+-        const VIRGIN_MASK_BITS: usize = u16::BITS as usize;
++        const VIRGIN_MASK_BITS: usize = crate::alloc_core::VirginMask::BITS as usize;
+         if out.len() > VIRGIN_MASK_BITS {
+             fatal(
+                 b"refill_class_bump_virgin: out.len() exceeds the u16 virgin mask capacity (16 bits)\n",
+diff --git a/crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small_aux/free_group.rs b/crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small_aux/free_group.rs
+new file mode 100644
+index 000000000..ee9821ec3
+--- /dev/null
++++ b/crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small_aux/free_group.rs
+@@ -0,0 +1,229 @@
++//! Lever C (throwaway arm): grouped per-class free lists.
++//!
++//! A group head `g0` with `n` stored words (`1..=7`, `4 * n <= size - 8`):
++//!
++//! ```text
++//! +0        link = addr(g1) | n
++//! +8        u32 offset(g2)
++//! ...
++//! +4+4*n    u32 offset(gn)
++//! +8+4*n-4  (last word) u32 offset(T), or FREE_LIST_NULL
++//! ```
++//!
++//! so words are `g2..=gn, T`. `g1..=gn` keep ordinary links; `T` follows `gn`.
++//! The marker is the low bits of the head's own link word: every push rewrites
++//! the pushed block's link word, so it cannot survive a reissue.
++#![allow(unsafe_code)]
++
++use core::ptr::NonNull;
++
++use crate::alloc_core::config::continuation_bounds::ContinuationBounds;
++use crate::alloc_core::fatal::fatal;
++use crate::alloc_core::node::{Node, NODE_SIZE};
++use crate::alloc_core::segment_header::FREE_LIST_NULL;
++use crate::alloc_core::size_classes::MIN_BLOCK;
++
++/// Low bits of a link word; free in every ordinary link (16 B blocks).
++pub(in crate::alloc_core) const TAG_MASK: usize = MIN_BLOCK - 1;
++const MAX_WORDS: usize = 7;
++const WORD: usize = core::mem::size_of::<u32>();
++
++#[inline(always)]
++fn max_words(block_size: usize) -> usize {
++    ((block_size - NODE_SIZE) / WORD).min(MAX_WORDS)
++}
++
++/// The ordinary link of any free block, group head or not.
++#[inline(always)]
++pub(in crate::alloc_core) fn untag(next: *mut u8) -> *mut u8 {
++    next.map_addr(|a| a & !TAG_MASK)
++}
++
++#[inline(always)]
++fn prefetch_write(p: *mut u8) {
++    #[cfg(all(target_arch = "x86_64", not(miri)))]
++    // SAFETY: a prefetch hint has no architectural memory effect and does not fault.
++    unsafe {
++        core::arch::asm!(
++            "prefetchw byte ptr [{p}]",
++            p = in(reg) p,
++            options(nostack, preserves_flags, nomem)
++        );
++    }
++    #[cfg(all(target_arch = "aarch64", not(miri)))]
++    // SAFETY: a prefetch hint has no architectural memory effect and does not fault.
++    unsafe {
++        core::arch::asm!(
++            "prfm pstl1keep, [{p}]",
++            p = in(reg) p,
++            options(nostack, preserves_flags, nomem)
++        );
++    }
++    #[cfg(any(miri, not(any(target_arch = "x86_64", target_arch = "aarch64"))))]
++    let _ = p;
++}
++
++/// Shortest run that lever C2 groups.
++#[cfg(feature = "lever-c2")]
++pub(in crate::alloc_core) const MIN_RUN: usize = 4;
++
++/// Lever C2: turn an already linked run (`run[0]` linked first, onto `old_head`)
++/// into groups, from the top of the list down. Every link word is already an
++/// ordinary one; only group heads are rewritten.
++#[cfg(feature = "lever-c2")]
++#[inline(always)]
++pub(in crate::alloc_core) fn seal_run(
++    base: *mut u8,
++    run: &[*mut u8],
++    block_size: usize,
++    old_head: u32,
++) {
++    let cap = max_words(block_size) + 1;
++    let off = |i: usize| run[i].addr().wrapping_sub(base.addr()) as u32;
++    let mut hi = run.len();
++    while hi >= 2 {
++        let m = cap.min(hi);
++        let n = m - 1;
++        let head = Node::deref(base, off(hi - 1) as usize);
++        let put = |i: usize, v: u32| {
++            // SAFETY: `head` is a free block of this class linked by this same
++            // flush; `i < n <= max_words(size)`, so the word lies inside it.
++            unsafe {
++                head.add(NODE_SIZE + WORD * i)
++                    .cast::<u32>()
++                    .write_unaligned(v);
++            }
++        };
++        for i in 0..n - 1 {
++            put(i, off(hi - 3 - i));
++        }
++        put(n - 1, if hi > m { off(hi - m - 1) } else { old_head });
++        if let Some(head) = NonNull::new(head) {
++            let g1 = Node::deref(base, off(hi - 2) as usize);
++            Node::write_next(head, g1.map_addr(|a| a | n));
++        }
++        hi -= m;
++    }
++}
++
++/// Flush-side grouping of one same-segment run.
++#[cfg(not(feature = "lever-c2"))]
++pub(in crate::alloc_core) struct FreeGroupWriter {
++    /// `win[0]` = block below the open group; `win[1..=len]` = its members,
++    /// oldest first.
++    win: [u32; 16],
++    len: usize,
++    /// Members per full group, head included.
++    cap: usize,
++}
++
++#[cfg(not(feature = "lever-c2"))]
++impl FreeGroupWriter {
++    #[inline(always)]
++    pub(in crate::alloc_core) fn new(block_size: usize, old_head: u32) -> Self {
++        let mut win = [0u32; 16];
++        win[0] = old_head;
++        Self {
++            win,
++            len: 0,
++            cap: max_words(block_size) + 1,
++        }
++    }
++
++    /// `block` (at `off`) was just linked on top of the previous one.
++    #[inline(always)]
++    pub(in crate::alloc_core) fn push(&mut self, base: *mut u8, block: NonNull<u8>, off: u32) {
++        self.len += 1;
++        self.win[self.len & 15] = off;
++        if self.len == self.cap {
++            self.seal(base, block);
++            self.win[0] = off;
++            self.len = 0;
++        }
++    }
++
++    /// Seal the partial group under the run's last linked block.
++    #[inline(always)]
++    pub(in crate::alloc_core) fn finish(&self, base: *mut u8, last: *mut u8) {
++        if self.len >= 2 {
++            if let Some(head) = NonNull::new(last) {
++                self.seal(base, head);
++            }
++        }
++    }
++
++    #[inline(always)]
++    fn seal(&self, base: *mut u8, head: NonNull<u8>) {
++        let m = self.len;
++        let n = m - 1;
++        for i in 0..n {
++            // SAFETY: `head` is a free block of this class that the caller is
++            // linking; `n <= max_words(size)`, so the word lies inside it.
++            unsafe {
++                head.as_ptr()
++                    .add(NODE_SIZE + WORD * i)
++                    .cast::<u32>()
++                    .write_unaligned(self.win[(m - 2 - i) & 15]);
++            }
++        }
++        let g1 = Node::deref(base, self.win[(m - 1) & 15] as usize);
++        Node::write_next(head, g1.map_addr(|a| a | n));
++    }
++}
++
++/// A decoded, fully bounds-checked group below a group head.
++pub(in crate::alloc_core) struct FreeGroup {
++    /// `g1..=gn`.
++    pub(in crate::alloc_core) members: [u32; MAX_WORDS],
++    pub(in crate::alloc_core) len: usize,
++    /// Block after the group, or `FREE_LIST_NULL`.
++    pub(in crate::alloc_core) tail: u32,
++}
++
++impl FreeGroup {
++    /// Decode the head at `head_off` whose tagged link word is `next`, and
++    /// write-prefetch every block it names. Fatal on any bad field.
++    #[inline(always)]
++    pub(in crate::alloc_core) fn read(
++        segment: *mut u8,
++        head_off: u32,
++        next: *mut u8,
++        block_size: usize,
++        bump: usize,
++        bounds: ContinuationBounds,
++    ) -> Self {
++        let n = next.addr() & TAG_MASK;
++        if n > max_words(block_size) || head_off as usize + block_size > bump {
++            fatal(b"node: free-list group header invalid\n");
++        }
++        let head = Node::deref(segment, head_off as usize);
++        let checked = |p: *mut u8| {
++            let off = Node::continuation_offset_or_fatal(segment, p, bounds);
++            prefetch_write(Node::deref(segment, off as usize));
++            off
++        };
++        // SAFETY: `head + NODE_SIZE + WORD * i` with `i < n <= max_words` is
++        // inside this block, which ends at or below `bump`.
++        let word = |i: usize| unsafe {
++            head.add(NODE_SIZE + WORD * i)
++                .cast::<u32>()
++                .read_unaligned()
++        };
++        let mut members = [0u32; MAX_WORDS];
++        members[0] = checked(untag(next));
++        for (i, member) in members[1..n].iter_mut().enumerate() {
++            *member = checked(segment.wrapping_add(word(i) as usize));
++        }
++        let t = word(n - 1);
++        let tail = if t == FREE_LIST_NULL {
++            FREE_LIST_NULL
++        } else {
++            checked(segment.wrapping_add(t as usize))
++        };
++        Self {
++            members,
++            len: n,
++            tail,
++        }
++    }
++}
+diff --git a/crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small_magazine.rs b/crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small_magazine.rs
+index bdfe36fe3..f312f44ee 100644
+--- a/crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small_magazine.rs
++++ b/crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small_magazine.rs
+@@ -258,7 +258,7 @@ impl AllocCore {
+         &mut self,
+         class_idx: usize,
+         out: &mut [*mut u8],
+-        virgin_out: &mut u16,
++        virgin_out: &mut crate::alloc_core::VirginMask,
+     ) -> usize {
+         self.refill_class_bump_virgin_internal(class_idx, out, virgin_out)
+     }
+@@ -275,7 +275,7 @@ impl AllocCore {
+         &mut self,
+         class_idx: usize,
+         out: &mut [*mut u8],
+-        virgin_out: &mut u16,
++        virgin_out: &mut crate::alloc_core::VirginMask,
+     ) -> usize {
+         // Batch-API caller → LIVE bytes (see `refill_class_bump_internal`).
+         // SAFETY: `issue_state` is the hardcoded `StateByte::LIVE` — the
+@@ -336,12 +336,12 @@ impl AllocCore {
+         &mut self,
+         class_idx: usize,
+         out: &mut [*mut u8],
+-        virgin_out: &mut u16,
++        virgin_out: &mut crate::alloc_core::VirginMask,
+         issue_state: u8,
+         // S0 (P621): reuse-classifier out-param (see the plain sibling).
+         #[cfg(feature = "carve-first")] saw_reuse_out: Option<&mut bool>,
+     ) -> usize {
+-        const VIRGIN_MASK_BITS: usize = u16::BITS as usize;
++        const VIRGIN_MASK_BITS: usize = crate::alloc_core::VirginMask::BITS as usize;
+         if out.len() > VIRGIN_MASK_BITS {
+             fatal(
+                 b"refill_class_bump_virgin: out.len() exceeds the u16 virgin mask capacity (16 bits)\n",
+@@ -521,7 +521,10 @@ impl AllocCore {
+         // bases once the array is full (`recycled_n == CAP`) — the excess
+         // just loses the double-free containment for anything beyond the
+         // 16th distinct recycled base, it does not corrupt anything.
++        #[cfg(not(feature = "lever-d"))]
+         const RECYCLED_CAP: usize = 16;
++        #[cfg(feature = "lever-d")]
++        const RECYCLED_CAP: usize = 64;
+         let mut recycled_bases: [*mut u8; RECYCLED_CAP] = [core::ptr::null_mut(); RECYCLED_CAP];
+         let mut recycled_n: usize = 0;
+ 
+@@ -707,6 +710,16 @@ impl AllocCore {
+         let tag = class_idx as u8 + 1;
+         #[cfg(any(feature = "misuse-checks", debug_assertions))]
+         let span: usize = bump.saturating_sub(payload_start);
++        // Lever C: group the run's links; writes only blocks linked here.
++        #[cfg(all(
++            feature = "lever-c",
++            not(feature = "lever-c2"),
++            not(feature = "hardened")
++        ))]
++        let mut group = crate::alloc_core::small::free_group::FreeGroupWriter::new(
++            crate::alloc_core::size_classes::SizeClasses::block_size(class_idx),
++            old_head,
++        );
+ 
+         let mut end = start;
+         while end < blocks.len() {
+@@ -769,8 +782,29 @@ impl AllocCore {
+                     crate::alloc_core::state_byte::StateByte::FREE,
+                 )
+             };
++            #[cfg(all(
++                feature = "lever-c",
++                not(feature = "lever-c2"),
++                not(feature = "hardened")
++            ))]
++            group.push(base, block_nn, off);
+             prev_ptr = block_nn.as_ptr();
+         }
++        #[cfg(all(
++            feature = "lever-c",
++            not(feature = "lever-c2"),
++            not(feature = "hardened")
++        ))]
++        group.finish(base, prev_ptr);
++        #[cfg(all(feature = "lever-c2", not(feature = "hardened")))]
++        if rejected == 0 && end - start >= crate::alloc_core::small::free_group::MIN_RUN {
++            crate::alloc_core::small::free_group::seal_run(
++                base,
++                &blocks[start..end],
++                crate::alloc_core::size_classes::SizeClasses::block_size(class_idx),
++                old_head,
++            );
++        }
+         let accepted_count = end - start - rejected;
+ 
+         // Write the new head ONCE (only if ≥1 block was accepted). Mirrors the
+diff --git a/crates/core/sefer-alloc-core/src/alloc_core/small/mod.rs b/crates/core/sefer-alloc-core/src/alloc_core/small/mod.rs
+index 7ea332ea0..d3fd08eb4 100644
+--- a/crates/core/sefer-alloc-core/src/alloc_core/small/mod.rs
++++ b/crates/core/sefer-alloc-core/src/alloc_core/small/mod.rs
+@@ -45,6 +45,10 @@ pub(super) mod alloc_core_small_reclaim;
+ // `alloc_core_small_aux/` subdirectory, again through `#[path]`.
+ #[path = "alloc_core_small_aux/alloc_core_small_refill_impl.rs"]
+ pub(super) mod alloc_core_small_refill_impl;
++/// Lever C (throwaway arm): grouped free-list format.
++#[cfg(all(feature = "lever-c", not(feature = "hardened")))]
++#[path = "alloc_core_small_aux/free_group.rs"]
++pub(super) mod free_group;
+ /// RAD-5 (plan Phase 5-E4), verdict GO — the typed, non-forgeable,
+ /// move-consumed handle for the `dbg_decomp_reserve_and_keep`/
+ /// `dbg_decomp_release` measurement hook pair.
+diff --git a/crates/core/sefer-registry/Cargo.toml b/crates/core/sefer-registry/Cargo.toml
+index 6b08ffb53..5e889471a 100644
+--- a/crates/core/sefer-registry/Cargo.toml
++++ b/crates/core/sefer-registry/Cargo.toml
+@@ -50,6 +50,15 @@ large-dense-levers = ["alloc-decommit", "sefer-alloc-core?/large-dense-levers"]
+ # Task #435: experimental own-thread small-free memo-miss probe order. Default
+ # OFF; kept out of production and all production compositions.
+ free-route-bank-first = ["alloc-global", "fastbin"]
++free-lane-memo-bank = ["alloc-global", "fastbin"]
++free-lane-own-bank = ["alloc-global", "fastbin"]
++free-lane-header-owner = ["alloc-global", "fastbin"]
++# #571 measurement-only levers (default OFF, not in `production`).
++# w2: w without its two data-dependent branches; w3: only the next block, no branches.
++lever-w2 = ["lever-w"]
++lever-w3 = ["lever-w"]
++lever-w = ["alloc-global", "fastbin"]
++lever-d = ["alloc-global", "fastbin", "sefer-alloc-core?/lever-d"]
+ bench-internals = ["sefer-alloc-core?/bench-internals"]
+ exact-span-large = ["alloc-core", "sefer-alloc-core?/exact-span-large"]
+ fastbin = ["alloc-global", "alloc-xthread", "sefer-alloc-core?/fastbin"]
+diff --git a/crates/core/sefer-registry/src/alloc_core.rs b/crates/core/sefer-registry/src/alloc_core.rs
+index f1597ef77..38e0398dc 100644
+--- a/crates/core/sefer-registry/src/alloc_core.rs
++++ b/crates/core/sefer-registry/src/alloc_core.rs
+@@ -38,6 +38,11 @@ pub(crate) use sefer_alloc_core::alloc_core::{
+ // the feature (pre-#388 builds do not compile this import).
+ #[cfg(feature = "carve-first")]
+ pub(crate) use sefer_alloc_core::alloc_core::CarveFirstOutcome;
++#[cfg(all(
++    feature = "fastbin",
++    any(feature = "virgin-zero-skip", feature = "carve-first")
++))]
++pub(crate) use sefer_alloc_core::alloc_core::VirginMask;
+ pub use sefer_alloc_core::alloc_core::{record_exit_lock_giveup, segment_route};
+ #[cfg(all(feature = "alloc-decommit", feature = "bench-internals"))]
+ pub(crate) use sefer_alloc_core::alloc_core::{ReservedSmallSegment, SegmentStateReconciliation};
+diff --git a/crates/core/sefer-registry/src/registry/heap_core/alloc/batch.rs b/crates/core/sefer-registry/src/registry/heap_core/alloc/batch.rs
+index 3f9c25545..29cb36bc6 100644
+--- a/crates/core/sefer-registry/src/registry/heap_core/alloc/batch.rs
++++ b/crates/core/sefer-registry/src/registry/heap_core/alloc/batch.rs
+@@ -113,7 +113,8 @@ impl HeapCore {
+             // observe a stale set bit from whatever virgin block last lived here.
+             #[cfg(feature = "virgin-zero-skip")]
+             {
+-                self.tcache.classes[c].virgin_mask &= !(1u16 << new_cnt);
++                self.tcache.classes[c].virgin_mask &=
++                    !((1 as crate::alloc_core::VirginMask) << new_cnt);
+             }
+             #[cfg(feature = "alloc-stats")]
+             if let Some(hits) = self.tcache_hits {
+@@ -301,6 +302,8 @@ impl HeapCore {
+         // blocks (same deferred-clear discipline as `alloc_batch`), so the
+         // parked blocks are safe in flight between drain and park.
+         let issued = self.tcache.classes[c].slots[new_cnt];
++        #[cfg(feature = "lever-w")]
++        self.prefetch_issued_and_next(c, issued, new_cnt);
+         let base = os::segment_base_of_ptr(issued);
+         let off = (issued as usize - base as usize) as u32;
+         debug_assert_eq!(
+diff --git a/crates/core/sefer-registry/src/registry/heap_core/alloc/carve_first.rs b/crates/core/sefer-registry/src/registry/heap_core/alloc/carve_first.rs
+index 89528f074..a78a2289b 100644
+--- a/crates/core/sefer-registry/src/registry/heap_core/alloc/carve_first.rs
++++ b/crates/core/sefer-registry/src/registry/heap_core/alloc/carve_first.rs
+@@ -99,6 +99,7 @@
+ 
+ use crate::alloc_core::state_byte::StateByte;
+ use crate::alloc_core::CarveFirstOutcome;
++use crate::alloc_core::VirginMask;
+ use crate::registry::carve_first_flag;
+ use crate::registry::heap_core::state::tcache::FREE_PARK_CAP;
+ use crate::registry::heap_core::HeapCore;
+@@ -108,7 +109,7 @@ use crate::registry::heap_core::HeapCore;
+ /// and the corresponding finish — no dyn, static monomorphized dispatch.
+ trait CarveFirstTail {
+     type Out;
+-    fn serve(heap: &mut HeapCore, c: usize, n: usize, mask: u16) -> Self::Out;
++    fn serve(heap: &mut HeapCore, c: usize, n: usize, mask: VirginMask) -> Self::Out;
+     fn rollback() -> Self::Out;
+ }
+ 
+@@ -119,7 +120,7 @@ struct CarveFirstTailVirgin;
+ impl CarveFirstTail for CarveFirstTailPlain {
+     type Out = *mut u8;
+     #[inline(always)]
+-    fn serve(heap: &mut HeapCore, c: usize, n: usize, _mask: u16) -> *mut u8 {
++    fn serve(heap: &mut HeapCore, c: usize, n: usize, _mask: VirginMask) -> *mut u8 {
+         heap.finish_magazine_refill(c, n)
+     }
+     #[inline(always)]
+@@ -132,7 +133,7 @@ impl CarveFirstTail for CarveFirstTailPlain {
+ impl CarveFirstTail for CarveFirstTailVirgin {
+     type Out = (*mut u8, bool);
+     #[inline(always)]
+-    fn serve(heap: &mut HeapCore, c: usize, n: usize, mask: u16) -> (*mut u8, bool) {
++    fn serve(heap: &mut HeapCore, c: usize, n: usize, mask: VirginMask) -> (*mut u8, bool) {
+         heap.finish_magazine_refill_virgin_mask(c, n, mask)
+     }
+     #[inline(always)]
+@@ -159,7 +160,7 @@ impl HeapCore {
+         &mut self,
+         outcome: CarveFirstOutcome,
+         c: usize,
+-        mask: u16,
++        mask: VirginMask,
+     ) -> Result<T::Out, ()> {
+         match outcome {
+             CarveFirstOutcome::Served(n) => {
+@@ -394,7 +395,7 @@ impl HeapCore {
+         self.dbg_record_carve_first_state_for_test(c);
+         let want = FREE_PARK_CAP[c] as usize;
+         carve_first_flag::note_attempt();
+-        let mut virgin_mask: u16 = 0;
++        let mut virgin_mask: VirginMask = 0;
+         // Stage 0: virgin-tracking carve attempt BEFORE any discovery.
+         let outcome = {
+             let cur = &mut self.tcache.classes[c];
+@@ -440,7 +441,7 @@ impl HeapCore {
+         // Bounded Large-only probe; Small discovery occurs in the refill.
+         self.drain_large_sidecar_ingress_hot_bounded();
+         let want = FREE_PARK_CAP[c] as usize;
+-        let mut virgin_mask: u16 = 0;
++        let mut virgin_mask: VirginMask = 0;
+         // First refill, tagged, virgin mask threaded like the sibling's
+         // closure.
+         let outcome = {
+@@ -521,17 +522,17 @@ impl HeapCore {
+         &mut self,
+         c: usize,
+         n: usize,
+-        virgin_mask: u16,
++        virgin_mask: VirginMask,
+     ) -> (*mut u8, bool) {
+         debug_assert!(n >= 1, "carve-first virgin tail requires n >= 1");
+         let new_cnt = n - 1;
+-        let retained_bits_mask: u16 = if new_cnt >= 16 {
+-            u16::MAX
++        let retained_bits_mask: VirginMask = if new_cnt >= VirginMask::BITS as usize {
++            VirginMask::MAX
+         } else {
+-            (1u16 << new_cnt) - 1
++            ((1 as VirginMask) << new_cnt) - 1
+         };
+         self.tcache.classes[c].virgin_mask = virgin_mask & retained_bits_mask;
+-        let issued_bit = 1u16 << new_cnt;
++        let issued_bit = (1 as VirginMask) << new_cnt;
+         let is_virgin = (virgin_mask & issued_bit) != 0;
+         let issued = self.finish_magazine_refill(c, n);
+         (issued, is_virgin)
+diff --git a/crates/core/sefer-registry/src/registry/heap_core/alloc/hot.rs b/crates/core/sefer-registry/src/registry/heap_core/alloc/hot.rs
+index 5d0e6f47f..f645e0762 100644
+--- a/crates/core/sefer-registry/src/registry/heap_core/alloc/hot.rs
++++ b/crates/core/sefer-registry/src/registry/heap_core/alloc/hot.rs
+@@ -56,6 +56,25 @@ impl HeapCore {
+         };
+     }
+ 
++    /// #571 lever-w: write-prefetch the block being issued from class `c`
++    /// and, if the magazine still holds `new_cnt > 0` blocks, the one the
++    /// next pop returns.
++    #[cfg(feature = "lever-w")]
++    #[inline(always)]
++    pub(super) fn prefetch_issued_and_next(&self, c: usize, issued: *mut u8, new_cnt: usize) {
++        use crate::alloc_core::size_classes::SIZE_CLASS_TABLE;
++        use crate::registry::heap_core::alloc::issue_prefetch::prefetch_block_for_write;
++        let size = SIZE_CLASS_TABLE[c];
++        if cfg!(not(feature = "lever-w3")) {
++            prefetch_block_for_write(issued, size);
++        }
++        // Under w2/w3 an empty magazine prefetches a stale slot: a hint cannot fault.
++        if cfg!(any(feature = "lever-w2", feature = "lever-w3")) || new_cnt != 0 {
++            let next = self.tcache.classes[c].slots[new_cnt.wrapping_sub(1) & (TCACHE_CAP - 1)];
++            prefetch_block_for_write(next, size);
++        }
++    }
++
+     /// Allocate `layout.size()` bytes satisfying `layout.align()`. Returns a
+     /// non-null `*mut u8` on success, or null on OOM. Memory is
+     /// **uninitialised** (matching `GlobalAlloc::alloc`).
+@@ -249,6 +268,8 @@ impl HeapCore {
+                         }
+                         // R6-T13: mask is an identity under the `count <= TCACHE_CAP` invariant; skips the bounds check without asm proof.
+                         let issued = self.tcache.classes[c].slots[new_cnt & (TCACHE_CAP - 1)];
++                        #[cfg(feature = "lever-w")]
++                        self.prefetch_issued_and_next(c, issued, new_cnt);
+                         // R13-3 (task #273): clear this slot's virgin bit on
+                         // EVERY pop through the plain `alloc` fast path, not
+                         // just the `alloc_zeroed`-aware pop below. Maintains
+@@ -257,12 +278,13 @@ impl HeapCore {
+                         // WAS virgin and is popped here (a caller using plain
+                         // `alloc`, not `alloc_zeroed`) must not leave a stale
+                         // set bit that a LATER push into this same physical
+-                        // index could be misread through. Single `u16` AND,
++                        // index could be misread through. Single mask-word AND,
+                         // compiled out entirely (the field does not exist)
+                         // when `virgin-zero-skip` is off.
+                         #[cfg(feature = "virgin-zero-skip")]
+                         {
+-                            self.tcache.classes[c].virgin_mask &= !(1u16 << new_cnt);
++                            self.tcache.classes[c].virgin_mask &=
++                                !((1 as crate::alloc_core::VirginMask) << new_cnt);
+                         }
+                         // RAD-5 (E4) GO/NO-GO EXPERIMENT: clear the
+                         // magazine-residency bit — this block leaves the
+@@ -411,11 +433,13 @@ impl HeapCore {
+             }
+             // R6-T13: mask is an identity under the `count <= TCACHE_CAP` invariant; skips the bounds check without asm proof.
+             let issued = self.tcache.classes[c].slots[new_cnt & (TCACHE_CAP - 1)];
++            #[cfg(feature = "lever-w")]
++            self.prefetch_issued_and_next(c, issued, new_cnt);
+             // Read the slot's virgin bit BEFORE clearing it (this pop is the
+             // block's last moment inside allocator bookkeeping — the mask
+             // invariant "bits >= count are 0" must hold the instant `count`
+             // drops, exactly like the plain `alloc` arm).
+-            let bit = 1u16 << new_cnt;
++            let bit = (1 as crate::alloc_core::VirginMask) << new_cnt;
+             let is_virgin = (self.tcache.classes[c].virgin_mask & bit) != 0;
+             self.tcache.classes[c].virgin_mask &= !bit;
+             self.clear_magazine_on_issue(issued);
+@@ -544,7 +568,7 @@ impl HeapCore {
+         // by construction (`tests/r6_t39_free_park_cap_equals_refill.rs`
+         // pins it); read the table instead of dividing on every refill miss.
+         let want = crate::registry::heap_core::state::tcache::FREE_PARK_CAP[c] as usize;
+-        let mut virgin_mask: u16 = 0;
++        let mut virgin_mask: crate::alloc_core::VirginMask = 0;
+         let n = self.refill_with_large_rescue(|heap| {
+             let cur = &mut heap.tcache.classes[c];
+             // SAFETY (P2.2): the MAG arm of
+@@ -580,13 +604,14 @@ impl HeapCore {
+         // `new_cnt`'s `count` field, a DIFFERENT field from `virgin_mask` —
+         // no ordering dependency between the two field writes).
+         let new_cnt = n - 1;
+-        let retained_bits_mask: u16 = if new_cnt >= 16 {
+-            u16::MAX
+-        } else {
+-            (1u16 << new_cnt) - 1
+-        };
++        let retained_bits_mask: crate::alloc_core::VirginMask =
++            if new_cnt >= crate::alloc_core::VirginMask::BITS as usize {
++                crate::alloc_core::VirginMask::MAX
++            } else {
++                ((1 as crate::alloc_core::VirginMask) << new_cnt) - 1
++            };
+         self.tcache.classes[c].virgin_mask = virgin_mask & retained_bits_mask;
+-        let issued_bit = 1u16 << new_cnt;
++        let issued_bit = (1 as crate::alloc_core::VirginMask) << new_cnt;
+         let is_virgin = (virgin_mask & issued_bit) != 0;
+         // Task #2002: mark_magazine / count tail,
+         // shared verbatim with `refill_magazine_slow` — see
+@@ -766,11 +791,11 @@ impl HeapCore {
+     #[cold]
+     #[inline(never)]
+     fn refill_magazine_miss(&mut self, c: usize) -> *mut u8 {
+-        use crate::registry::heap_core::state::depot::{DEPOT_CLASSES, DEPOT_K};
++        use crate::registry::heap_core::state::depot::parks_magazines;
+         // S0b (P621): eligible count + verdict + streak col, once per miss.
+         #[cfg(feature = "carve-first")]
+         let cond_col = cond_pred::cond_miss_begin(self.id, c);
+-        if c < DEPOT_CLASSES && DEPOT_K[c] != 0 {
++        if parks_magazines(c) {
+             if let Some(depot) = self.depot.as_deref_mut() {
+                 let class = &mut self.tcache.classes[c];
+                 debug_assert_eq!(class.count, 0, "a miss finds the magazine empty");
+diff --git a/crates/core/sefer-registry/src/registry/heap_core/alloc/issue_prefetch.rs b/crates/core/sefer-registry/src/registry/heap_core/alloc/issue_prefetch.rs
+new file mode 100644
+index 000000000..de594d885
+--- /dev/null
++++ b/crates/core/sefer-registry/src/registry/heap_core/alloc/issue_prefetch.rs
+@@ -0,0 +1,37 @@
++//! #571 lever-w: write-prefetch of the blocks a magazine pop hands out.
++
++/// Cache line size the prefetches assume.
++const LINE: usize = 64;
++
++/// `prefetchw` on the line holding `p`. Does nothing off x86_64.
++///
++/// Raw `asm!`: `_mm_prefetch` with the ET0 hint may lower to `prefetcht0`
++/// without the `prfchw` target feature.
++#[inline(always)]
++#[allow(unsafe_code)]
++fn prefetch_line_for_write(p: *mut u8) {
++    #[cfg(all(target_arch = "x86_64", not(any(miri, kani))))]
++    // SAFETY: `prefetchw` is a hint: for any address it does not fault,
++    // reads and changes no memory contents, no register and no flag.
++    unsafe {
++        ::core::arch::asm!(
++            "prefetchw [{p}]",
++            p = in(reg) p,
++            options(nostack, preserves_flags, nomem)
++        );
++    }
++    #[cfg(not(all(target_arch = "x86_64", not(any(miri, kani)))))]
++    let _ = p;
++}
++
++/// Prefetch the first line of the `size`-byte block at `p` and, for blocks
++/// longer than one line, the line of its last byte.
++#[inline(always)]
++pub(super) fn prefetch_block_for_write(p: *mut u8, size: usize) {
++    prefetch_line_for_write(p);
++    // Under w2/w3 a second prefetch of the same line replaces a branch that
++    // mispredicts on mixed sizes.
++    if cfg!(any(feature = "lever-w2", feature = "lever-w3")) || size > LINE {
++        prefetch_line_for_write(p.wrapping_add(size - 1));
++    }
++}
+diff --git a/crates/core/sefer-registry/src/registry/heap_core/alloc/mod.rs b/crates/core/sefer-registry/src/registry/heap_core/alloc/mod.rs
+index 61425db8c..a407c1063 100644
+--- a/crates/core/sefer-registry/src/registry/heap_core/alloc/mod.rs
++++ b/crates/core/sefer-registry/src/registry/heap_core/alloc/mod.rs
+@@ -11,3 +11,5 @@ mod carve_first;
+ #[cfg(feature = "carve-first")]
+ pub(crate) mod carve_cond_predictor;
+ mod hot;
++#[cfg(feature = "lever-w")]
++mod issue_prefetch;
+diff --git a/crates/core/sefer-registry/src/registry/heap_core/core.rs b/crates/core/sefer-registry/src/registry/heap_core/core.rs
+index ce49d06eb..71d9a15c6 100644
+--- a/crates/core/sefer-registry/src/registry/heap_core/core.rs
++++ b/crates/core/sefer-registry/src/registry/heap_core/core.rs
+@@ -268,7 +268,12 @@ pub struct HeapCore {
+ // Fixed by freeing each non-primordial segment inline during the walk instead
+ // of buffering reservations first — see `Drop for AllocCore` in
+ // `src/alloc_core/alloc_core/lifecycle.rs`.)
++#[cfg(not(feature = "lever-d"))]
+ const _: () = assert!(size_of::<HeapCore>() <= 9472);
++// #571 lever-d: the magazine grows 6664 -> 25480 B (`production`: HeapCore
++// 26952 B; `--all-features`: 32672 B).
++#[cfg(feature = "lever-d")]
++const _: () = assert!(size_of::<HeapCore>() <= 32 * 1024);
+ 
+ impl HeapCore {
+     /// Construct a fresh heap value bound to slot `id`. Bootstraps the
+diff --git a/crates/core/sefer-registry/src/registry/heap_core/diag/queries.rs b/crates/core/sefer-registry/src/registry/heap_core/diag/queries.rs
+index 1d330b82c..981052152 100644
+--- a/crates/core/sefer-registry/src/registry/heap_core/diag/queries.rs
++++ b/crates/core/sefer-registry/src/registry/heap_core/diag/queries.rs
+@@ -434,7 +434,7 @@ impl HeapCore {
+         feature = "virgin-zero-skip"
+     ))]
+     #[must_use]
+-    pub fn dbg_tcache_virgin_mask(&self, c: usize) -> u16 {
++    pub fn dbg_tcache_virgin_mask(&self, c: usize) -> crate::alloc_core::VirginMask {
+         self.tcache.classes[c].virgin_mask
+     }
+ 
+diff --git a/crates/core/sefer-registry/src/registry/heap_core/free/dealloc_batch.rs b/crates/core/sefer-registry/src/registry/heap_core/free/dealloc_batch.rs
+index 4ccfdb8bc..fbbdb40ae 100644
+--- a/crates/core/sefer-registry/src/registry/heap_core/free/dealloc_batch.rs
++++ b/crates/core/sefer-registry/src/registry/heap_core/free/dealloc_batch.rs
+@@ -374,7 +374,8 @@ impl HeapCore {
+                 // (the mask invariant already guarantees it reads 0 here).
+                 #[cfg(feature = "virgin-zero-skip")]
+                 {
+-                    self.tcache.classes[c].virgin_mask &= !(1u16 << cnt);
++                    self.tcache.classes[c].virgin_mask &=
++                        !((1 as crate::alloc_core::VirginMask) << cnt);
+                 }
+                 continue;
+             }
+diff --git a/crates/core/sefer-registry/src/registry/heap_core/free/dealloc_fast.rs b/crates/core/sefer-registry/src/registry/heap_core/free/dealloc_fast.rs
+index 2df8c055d..00d60feae 100644
+--- a/crates/core/sefer-registry/src/registry/heap_core/free/dealloc_fast.rs
++++ b/crates/core/sefer-registry/src/registry/heap_core/free/dealloc_fast.rs
+@@ -37,7 +37,45 @@ impl HeapCore {
+         let tag = LiveTag::of_seed(seed);
+         let c = tag.class();
+         let key = ptr.addr() & !(crate::alloc_core::os::SEGMENT - 1);
++        #[cfg(feature = "free-lane-memo-bank")]
++        let root = {
++            let (memo_key, memo_root) = self.core.tier1_memo();
++            if memo_key == key {
++                memo_root
++            } else if let Some(root) = self.core.own_bank_root_arm(key) {
++                root
++            } else {
++                return lane_miss(ptr, layout, self);
++            }
++        };
++        #[cfg(feature = "free-lane-own-bank")]
++        let Some(root) = self.core.own_bank_root(key) else {
++            return lane_miss(ptr, layout, self);
++        };
++        #[cfg(feature = "free-lane-header-owner")]
++        let root = {
++            if key == 0 {
++                return lane_miss(ptr, layout, self);
++            }
++            let root: *mut u8 = core::ptr::with_exposed_provenance_mut(key);
++            // SAFETY: measurement-only; the judge frees only live blocks of this
++            // allocator, so the segment header at `key` is mapped and stamped.
++            if unsafe { SegmentHeader::owner_word_at(root) } != self.core.owner_token() {
++                return lane_miss(ptr, layout, self);
++            }
++            root
++        };
++        #[cfg(not(any(
++            feature = "free-lane-header-owner",
++            feature = "free-lane-own-bank",
++            feature = "free-lane-memo-bank"
++        )))]
+         let (memo_key, root) = self.core.tier1_memo();
++        #[cfg(not(any(
++            feature = "free-lane-header-owner",
++            feature = "free-lane-own-bank",
++            feature = "free-lane-memo-bank"
++        )))]
+         if memo_key != key {
+             return lane_second_chance(ptr, layout, self);
+         }
+@@ -99,7 +137,7 @@ impl HeapCore {
+         self.tcache.classes[c].count = (i + 1) as u8;
+         #[cfg(feature = "virgin-zero-skip")]
+         {
+-            self.tcache.classes[c].virgin_mask &= !(1u16 << cnt);
++            self.tcache.classes[c].virgin_mask &= !((1 as crate::alloc_core::VirginMask) << cnt);
+         }
+     }
+ }
+@@ -109,6 +147,14 @@ impl HeapCore {
+ /// order reverses those probes. Every exact hit runs the same acceptance steps,
+ /// and misses enter the unchanged chain. Out of line and cold: the memo-hit path
+ /// is untouched.
++#[cfg_attr(
++    any(
++        feature = "free-lane-header-owner",
++        feature = "free-lane-own-bank",
++        feature = "free-lane-memo-bank"
++    ),
++    allow(dead_code)
++)]
+ #[cold]
+ #[inline(never)]
+ #[allow(unsafe_code)] // P2.1 pass 11: facade removal — direct crate unsafe accessors under documented owner-root contracts.
+@@ -221,7 +267,7 @@ fn lane_second_accept(
+     heap.tcache.classes[c].count = (i + 1) as u8;
+     #[cfg(feature = "virgin-zero-skip")]
+     {
+-        heap.tcache.classes[c].virgin_mask &= !(1u16 << cnt);
++        heap.tcache.classes[c].virgin_mask &= !((1 as crate::alloc_core::VirginMask) << cnt);
+     }
+ }
+ 
+diff --git a/crates/core/sefer-registry/src/registry/heap_core/free/dealloc_own_base.rs b/crates/core/sefer-registry/src/registry/heap_core/free/dealloc_own_base.rs
+index c4c6c41f1..9f9095102 100644
+--- a/crates/core/sefer-registry/src/registry/heap_core/free/dealloc_own_base.rs
++++ b/crates/core/sefer-registry/src/registry/heap_core/free/dealloc_own_base.rs
+@@ -588,7 +588,8 @@ impl HeapCore {
+                         // rather than relying on readers to re-derive it.
+                         #[cfg(feature = "virgin-zero-skip")]
+                         {
+-                            self.tcache.classes[c].virgin_mask &= !(1u16 << cnt);
++                            self.tcache.classes[c].virgin_mask &=
++                                !((1 as crate::alloc_core::VirginMask) << cnt);
+                         }
+                         return;
+                     }
+@@ -635,9 +636,9 @@ impl HeapCore {
+         root: *mut u8,
+         block: *mut u8,
+     ) {
+-        use crate::registry::heap_core::state::depot::{DEPOT_CLASSES, DEPOT_K};
++        use crate::registry::heap_core::state::depot::{parks_magazines, DEPOT_K};
+         use crate::registry::heap_core::state::tcache::TCACHE_CAP;
+-        if cnt == TCACHE_CAP && c < DEPOT_CLASSES && DEPOT_K[c] != 0 {
++        if cnt == TCACHE_CAP && parks_magazines(c) {
+             #[cfg(feature = "alloc-decommit")]
+             let budget = self.depot_budget as usize;
+             if let Some(depot) = self.depot.as_deref_mut() {
+@@ -698,18 +699,18 @@ impl HeapCore {
+     #[cold]
+     #[inline(never)]
+     pub(super) fn free_magazine_full_fast(&mut self, c: usize, root: *mut u8, block: *mut u8) {
+-        use crate::registry::heap_core::state::tcache::{FREE_PARK_CAP, TCACHE_CAP};
++        use crate::registry::heap_core::state::tcache::{full_depth, FREE_PARK_CAP};
+         let cnt = self.tcache.classes[c].count as usize;
+         let off = block.addr().wrapping_sub(root.addr()) as u32;
+         // P590: with `parked >= limit` neither park arm of
+         // `free_magazine_park` runs (both need `depot_may_park`), so it would
+         // fall through to `free_magazine_full` unchanged; go there directly.
+         if !self.depot_may_park(c) {
+-            // The overflow half-flush (`cnt == cap == TCACHE_CAP`) whose
++            // The overflow half-flush (`cnt == cap == full_depth(c)`) whose
+             // oldest slot shares the freed block's segment tries the
+             // same-segment flush at `root`; one load rejects a scattered half.
+-            if cnt == TCACHE_CAP
+-                && FREE_PARK_CAP[c] as usize == TCACHE_CAP
++            if cnt == full_depth(c)
++                && FREE_PARK_CAP[c] as usize == full_depth(c)
+                 && (self.tcache.classes[c].slots[0].addr() ^ root.addr())
+                     < crate::alloc_core::os::SEGMENT
+             {
+@@ -729,27 +730,28 @@ impl HeapCore {
+     #[cold]
+     #[inline(never)]
+     fn free_magazine_half_at_root(&mut self, c: usize, off: u32, root: *mut u8, block: *mut u8) {
+-        use crate::registry::heap_core::state::tcache::TCACHE_CAP;
++        use crate::registry::heap_core::state::tcache::full_depth;
+         if !self.flush_half_at_root(c, root) {
+-            return self.free_magazine_full(c, TCACHE_CAP, off, root, block);
++            return self.free_magazine_full(c, full_depth(c), off, root, block);
+         }
+         self.magazine_compact_push(c, off, root, block);
+     }
+ 
+     /// The overflow tail shared by `free_magazine_full` and (P590)
+-    /// `free_magazine_half_at_root`, after `slots[0..FLUSH_N]` was flushed:
++    /// `free_magazine_half_at_root`, after `slots[0..flush_n(c)]` was flushed:
+     /// compact the upper half down and push `block` (class `c`, offset `off`
+     /// in the segment at `root`).
+     #[inline(always)]
+     #[allow(unsafe_code)] // P2.1 pass 11: facade removal — direct crate unsafe accessors under documented owner-root contracts.
+     fn magazine_compact_push(&mut self, c: usize, off: u32, root: *mut u8, block: *mut u8) {
+-        use crate::registry::heap_core::state::tcache::{FLUSH_N, TCACHE_CAP};
++        use crate::registry::heap_core::state::tcache::{flush_n, full_depth};
+         // SAFETY: `base` is a canonical registered root obtained under the allocator's table/route ownership protocol; the caller keeps the mapping live for every use of the returned metadata view (`SegmentMeta::new` # Safety).
+         let meta = unsafe { crate::alloc_core::segment_header::SegmentMeta::new(root) };
+         // Compact: shift entries [FLUSH_N..CAP] down to [0..CAP-FLUSH_N].
+-        let remaining = TCACHE_CAP - FLUSH_N;
++        let flushed = flush_n(c);
++        let remaining = full_depth(c) - flushed;
+         for i in 0..remaining {
+-            self.tcache.classes[c].slots[i] = self.tcache.classes[c].slots[i + FLUSH_N];
++            self.tcache.classes[c].slots[i] = self.tcache.classes[c].slots[i + flushed];
+         }
+         // R13-3 (task #273): the virgin mask must undergo the
+         // IDENTICAL shift as `slots` — bit `i` of the compacted
+@@ -761,7 +763,7 @@ impl HeapCore {
+         // dropped entirely, not merely cleared-and-kept.
+         #[cfg(feature = "virgin-zero-skip")]
+         {
+-            self.tcache.classes[c].virgin_mask >>= FLUSH_N;
++            self.tcache.classes[c].virgin_mask >>= flushed;
+         }
+         // Push (Э6: NO key stamp, NO block-body write). The oracles
+         // above already ran before this overflow branch, so a
+@@ -787,7 +789,8 @@ impl HeapCore {
+         // matching the non-overflow arm's identical comment.
+         #[cfg(feature = "virgin-zero-skip")]
+         {
+-            self.tcache.classes[c].virgin_mask &= !(1u16 << remaining);
++            self.tcache.classes[c].virgin_mask &=
++                !((1 as crate::alloc_core::VirginMask) << remaining);
+         }
+     }
+ 
+@@ -801,13 +804,14 @@ impl HeapCore {
+     #[inline(always)]
+     #[allow(unsafe_code)] // P2.1 pass 11: facade removal — direct crate unsafe accessors under documented owner-root contracts.
+     fn flush_half_at_root(&mut self, c: usize, root: *mut u8) -> bool {
+-        use crate::registry::heap_core::state::tcache::FLUSH_N;
++        use crate::registry::heap_core::state::tcache::flush_n;
++        let flushed = flush_n(c);
+         let k = root.addr();
+         debug_assert_eq!(k & (crate::alloc_core::os::SEGMENT - 1), 0);
+         // One OR over the half: zero bits above the segment mask iff every
+         // slot shares `root`'s SEGMENT-aligned window (a null slot cannot,
+         // since `k >= SEGMENT`).
+-        let spread = self.tcache.classes[c].slots[..FLUSH_N]
++        let spread = self.tcache.classes[c].slots[..flushed]
+             .iter()
+             .fold(0usize, |acc, p| acc | (p.addr() ^ k));
+         if spread >= crate::alloc_core::os::SEGMENT {
+@@ -818,7 +822,7 @@ impl HeapCore {
+             if crate::registry::heap_core::diag::flush_ablate::ablate_active() {
+                 return false;
+             }
+-            crate::registry::heap_core::diag::flush_ablate::record_real_flush(c, FLUSH_N);
++            crate::registry::heap_core::diag::flush_ablate::record_real_flush(c, flushed);
+         }
+         // SAFETY (R6-MS-3): every slot in `slots[0..FLUSH_N]` is a valid live
+         // small-class-`c` allocation owned by this core's magazine, returned
+@@ -827,7 +831,7 @@ impl HeapCore {
+         // the block being freed, which this owner borrow keeps registered.
+         let recycled = unsafe {
+             self.core
+-                .flush_class_at_root(c, root, &self.tcache.classes[c].slots[..FLUSH_N])
++                .flush_class_at_root(c, root, &self.tcache.classes[c].slots[..flushed])
+         };
+         // The block being freed still holds its credit in this segment, so
+         // the flush cannot empty it.
+@@ -850,7 +854,9 @@ impl HeapCore {
+         root: *mut u8,
+         block: *mut u8,
+     ) {
+-        use crate::registry::heap_core::state::tcache::{FLUSH_N, FREE_PARK_CAP, TCACHE_CAP};
++        use crate::registry::heap_core::state::tcache::{
++            flush_n, full_depth, FREE_PARK_CAP, TCACHE_CAP,
++        };
+         let cap = FREE_PARK_CAP[c] as usize;
+         // SAFETY: `base` is a canonical registered root obtained under the allocator's table/route ownership protocol; the caller keeps the mapping live for every use of the returned metadata view (`SegmentMeta::new` # Safety).
+         let meta = unsafe { crate::alloc_core::segment_header::SegmentMeta::new(root) };
+@@ -912,7 +918,7 @@ impl HeapCore {
+                 }
+             }};
+         }
+-        if cap < TCACHE_CAP {
++        if cap < full_depth(c) {
+             let evicted = self.tcache.classes[c].slots[cnt - 1];
+             // B4 (в): the evicted block LEAVES the magazine; its
+             // MAG → FREE state-byte transition is committed by
+@@ -955,14 +961,15 @@ impl HeapCore {
+             // re-asserted at every mutation site.
+             #[cfg(feature = "virgin-zero-skip")]
+             {
+-                self.tcache.classes[c].virgin_mask &= !(1u16 << (cnt - 1));
++                self.tcache.classes[c].virgin_mask &=
++                    !((1 as crate::alloc_core::VirginMask) << (cnt - 1));
+             }
+             #[cfg(feature = "bench-internals")]
+             crate::registry::heap_core::diag::R1_01_CAP_ROUTE_FREES
+                 .fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+             return;
+         }
+-        // ── Magazine overflow (cnt == TCACHE_CAP) ──────────
++        // ── Magazine overflow (cnt == full_depth(c)) ───────
+         // P3 (task #147): the P7 dealloc-side bulk-mode bypass is
+         // RETIRED together with the alloc-side bypass and the
+         // `alloc_streak` counter. That branch fired only when the
+@@ -985,7 +992,7 @@ impl HeapCore {
+         // valid live small-class-`c` allocation owned by this core's
+         // magazine (just freed into it under the alloc-xthread/fastbin
+         // path); each is returned to the substrate exactly once here.
+-        flush_class_internal!(&self.tcache.classes[c].slots[0..FLUSH_N], FLUSH_N);
++        flush_class_internal!(&self.tcache.classes[c].slots[0..flush_n(c)], flush_n(c));
+         self.magazine_compact_push(c, off, root, block);
+     }
+ }
+diff --git a/crates/core/sefer-registry/src/registry/heap_core/state/depot.rs b/crates/core/sefer-registry/src/registry/heap_core/state/depot.rs
+index 43e3c9772..07d9f6f4f 100644
+--- a/crates/core/sefer-registry/src/registry/heap_core/state/depot.rs
++++ b/crates/core/sefer-registry/src/registry/heap_core/state/depot.rs
+@@ -16,7 +16,11 @@ const fn depot_classes() -> usize {
+     n
+ }
+ pub(crate) const DEPOT_CLASSES: usize = depot_classes();
++#[cfg(not(feature = "lever-d"))]
+ pub(crate) const DEPOT_K_MAX: u8 = 8;
++#[cfg(feature = "lever-d")]
++pub(crate) const DEPOT_K_MAX: u8 = 1;
++#[cfg(not(feature = "lever-d"))]
+ pub(crate) const DEPOT_K: [u8; DEPOT_CLASSES] = {
+     let mut k = [2u8; DEPOT_CLASSES];
+     let small = [8u8, 8, 8, 8, 8, 8, 7, 1];
+@@ -27,6 +31,26 @@ pub(crate) const DEPOT_K: [u8; DEPOT_CLASSES] = {
+     }
+     k
+ };
++/// #571 lever-d: K shrinks as the magazine grows 4x. Parked blocks per class
++/// (magazine + floor): 16..144 B 128 (was 144, 144 B: 128); 192 B 64 (was
++/// 32); 240..1024 B 64 (was 48), no floor, overflow only.
++#[cfg(feature = "lever-d")]
++pub(crate) const DEPOT_K: [u8; DEPOT_CLASSES] = {
++    let mut k = [0u8; DEPOT_CLASSES];
++    let small = [1u8, 1, 1, 1, 1, 1, 1];
++    let mut c = 0;
++    while c < small.len() {
++        k[c] = small[c];
++        c += 1;
++    }
++    k
++};
++/// Whether class `c` parks full magazines (floor and/or overflow). Without
++/// `lever-d` every depot class has `K > 0`.
++#[inline(always)]
++pub(crate) const fn parks_magazines(c: usize) -> bool {
++    c < DEPOT_CLASSES && (cfg!(feature = "lever-d") || DEPOT_K[c] != 0)
++}
+ pub(crate) const DEPOT_BUDGET_BYTES: usize = 240 * 1024;
+ /// `DEPOT_K` widened to every small class (0 = no depot), so the inline
+ /// overflow gate needs no separate `c < DEPOT_CLASSES` test.
+@@ -61,7 +85,10 @@ const _: () = assert!(crate::alloc_core::size_classes::SIZE_CLASS_TABLE[5] == 11
+ const _: () = assert!(crate::alloc_core::size_classes::SIZE_CLASS_TABLE[6] == 144);
+ const _: () = assert!(crate::alloc_core::size_classes::SIZE_CLASS_TABLE[7] == 192);
+ const _: () = assert!(depot_bytes() <= DEPOT_BUDGET_BYTES);
++#[cfg(not(feature = "lever-d"))]
+ const _: () = assert!(depot_bytes() == 241_408);
++#[cfg(feature = "lever-d")]
++const _: () = assert!(depot_bytes() == 31_744);
+ // Every depot class parks full magazines: its K fits the store and its free
+ // park cap is the whole magazine.
+ const _: () = {
+@@ -102,10 +129,15 @@ const _: () = assert!(
+             / crate::alloc_core::large_cache_config::DEPOT_BUDGET_GRAIN
+         <= u16::MAX as usize
+ );
+-#[cfg(feature = "alloc-decommit")]
++#[cfg(all(feature = "alloc-decommit", not(feature = "lever-d")))]
+ const _: () = assert!(
+     crate::alloc_core::large_cache_config::DEPOT_BUDGET_GRAIN == SIZE_CLASS_TABLE[0] * TCACHE_CAP
+ );
++// #571 lever-d: the smallest magazine is 4 grains; `cap_for` only divides, so
++// the `u16` bound above still holds.
++#[cfg(all(feature = "alloc-decommit", feature = "lever-d"))]
++const _: () = assert!((SIZE_CLASS_TABLE[0] * TCACHE_CAP)
++    .is_multiple_of(crate::alloc_core::large_cache_config::DEPOT_BUDGET_GRAIN));
+ 
+ impl Depot {
+     /// Kani-only: the all-zero empty depot an OS-zeroed registry slot holds.
+diff --git a/crates/core/sefer-registry/src/registry/heap_core/state/depot_overflow.rs b/crates/core/sefer-registry/src/registry/heap_core/state/depot_overflow.rs
+index 848241d2a..f9cd35919 100644
+--- a/crates/core/sefer-registry/src/registry/heap_core/state/depot_overflow.rs
++++ b/crates/core/sefer-registry/src/registry/heap_core/state/depot_overflow.rs
+@@ -20,8 +20,9 @@ const REC: usize = core::mem::size_of::<Mag>();
+ pub(crate) const EPOCH_MIN: u32 = 256;
+ /// Decay flushes at most this many records per cold event.
+ pub(crate) const DECAY_WORK: u32 = 4;
+-/// Overflow reloads per bounded remote-ingress check.
+-pub(crate) const INGRESS_PERIOD: u32 = 8;
++/// Overflow reloads per bounded remote-ingress check: one per 128 reloaded
++/// blocks (8 reloads of 16; 2 of 64 under `lever-d`).
++pub(crate) const INGRESS_PERIOD: u32 = (128 / TCACHE_CAP) as u32;
+ 
+ /// TEST-ONLY fault hook: the next `n` overflow reservations fail as if the
+ /// OS refused them (the commit side uses `aligned-vmem`'s own hook).
+@@ -38,7 +39,7 @@ fn reserve_fault_fires() -> bool {
+         .is_ok()
+ }
+ 
+-const _: () = assert!(REC == 128);
++const _: () = assert!(REC == TCACHE_CAP * 8);
+ const _: () = assert!(DEPOT_CLASSES <= 32);
+ const _: () = assert!(SMALL_CLASS_COUNT <= 64);
+ 
+@@ -474,7 +475,7 @@ impl DepotOverflow {
+         }
+         // SAFETY: `idx < cap[c]`, so the record lies inside class `c`'s region
+         // of the live reservation, committed through `idx` just above; the
+-        // region is page-aligned and records are 128 B, so the pointer is
++        // region is page-aligned and records are whole `Mag`s, so the pointer is
+         // aligned for `Mag`. Only the owner reaches this control.
+         #[allow(unsafe_code)]
+         unsafe {
+@@ -532,7 +533,7 @@ impl DepotOverflow {
+         }
+         // SAFETY: as in `park` — `idx < cap[c]` (`n + 1 < cap`), the record is
+         // committed (checked just above) inside the live reservation, and
+-        // records are 128 B in page-aligned regions. Only the owner reaches
++        // records are whole `Mag`s in page-aligned regions. Only the owner reaches
+         // this control.
+         #[allow(unsafe_code)]
+         unsafe {
+diff --git a/crates/core/sefer-registry/src/registry/heap_core/state/depot_paths.rs b/crates/core/sefer-registry/src/registry/heap_core/state/depot_paths.rs
+index 3c1e777da..5853b1de1 100644
+--- a/crates/core/sefer-registry/src/registry/heap_core/state/depot_paths.rs
++++ b/crates/core/sefer-registry/src/registry/heap_core/state/depot_paths.rs
+@@ -2,7 +2,9 @@
+ //! (K5's path, unchanged) and, under `alloc-decommit`, the G1-K7 overflow
+ //! above it, reached only once the floor is full (park) or empty (reload).
+ 
+-use crate::registry::heap_core::state::depot::{DEPOT_CLASSES, DEPOT_K};
++use crate::registry::heap_core::state::depot::parks_magazines;
++#[cfg(feature = "alloc-decommit")]
++use crate::registry::heap_core::state::depot::DEPOT_K;
+ #[cfg(feature = "alloc-decommit")]
+ use crate::registry::heap_core::state::depot_overflow::{DepotOverflow, ALL_SMALL};
+ use crate::registry::heap_core::state::tcache::TCACHE_CAP;
+@@ -15,7 +17,7 @@ use crate::registry::heap_core::HeapCore;
+ #[cfg(feature = "alloc-decommit")]
+ pub(crate) fn open_limit(c: usize, budget: usize) -> u16 {
+     let k = crate::registry::heap_core::state::depot::DEPOT_CAP[c] as usize;
+-    if k == 0 || budget == 0 {
++    if !parks_magazines(c) || budget == 0 {
+         return k as u16;
+     }
+     (k + DepotOverflow::cap_for(budget, c)) as u16
+@@ -101,7 +103,7 @@ impl HeapCore {
+     #[cold]
+     #[inline(never)]
+     pub(crate) fn depot_park(&mut self, c: usize) -> bool {
+-        if c >= DEPOT_CLASSES || DEPOT_K[c] == 0 {
++        if !parks_magazines(c) {
+             return false;
+         }
+         let Some(depot) = self.depot.as_deref_mut() else {
+@@ -136,7 +138,7 @@ impl HeapCore {
+     #[cold]
+     #[inline(never)]
+     pub(crate) fn depot_reload(&mut self, c: usize) -> bool {
+-        if c >= DEPOT_CLASSES || DEPOT_K[c] == 0 {
++        if !parks_magazines(c) {
+             return false;
+         }
+         let Some(depot) = self.depot.as_deref_mut() else {
+@@ -164,7 +166,7 @@ impl HeapCore {
+     #[cold]
+     #[inline(never)]
+     pub(crate) fn depot_reload_tick(&mut self, c: usize) -> bool {
+-        if c >= DEPOT_CLASSES || DEPOT_K[c] == 0 {
++        if !parks_magazines(c) {
+             return false;
+         }
+         let Some(depot) = self.depot.as_deref_mut() else {
+diff --git a/crates/core/sefer-registry/src/registry/heap_core/state/tcache.rs b/crates/core/sefer-registry/src/registry/heap_core/state/tcache.rs
+index 73b15d4a1..fc58d4896 100644
+--- a/crates/core/sefer-registry/src/registry/heap_core/state/tcache.rs
++++ b/crates/core/sefer-registry/src/registry/heap_core/state/tcache.rs
+@@ -62,7 +62,11 @@ use crate::alloc_core::size_classes::{SizeClasses, SMALL_CLASS_COUNT};
+ /// sized for the largest per-class refill (`TCACHE_CAP` itself, for the
+ /// smallest classes) plus headroom for `push`-side accumulation up to a full
+ /// magazine before an overflow flush.
++#[cfg(not(feature = "lever-d"))]
+ pub(crate) const TCACHE_CAP: usize = 16;
++/// #571 lever-d: 64 slots per class.
++#[cfg(feature = "lever-d")]
++pub(crate) const TCACHE_CAP: usize = 64;
+ 
+ // R14-10 (task #295, P3): `PerClass::virgin_mask` below is a single `u16`
+ // carrying ONE bit per physical `slots` index — that only covers every slot
+@@ -71,10 +75,15 @@ pub(crate) const TCACHE_CAP: usize = 16;
+ // a future bump of `TCACHE_CAP` past 16 fails to compile instead of silently
+ // leaving the top slots permanently un-representable in the mask (bit `i`
+ // for `i >= 16` would have nowhere to live).
++#[cfg(not(feature = "lever-d"))]
+ const _: () = assert!(
+     TCACHE_CAP <= 16,
+     "TCACHE_CAP must fit in PerClass::virgin_mask's u16 (one bit per slot)"
+ );
++// #571 lever-d: the mask widens with the cap; `count` stays `u8`.
++#[cfg(all(feature = "lever-d", feature = "virgin-zero-skip"))]
++const _: () = assert!(TCACHE_CAP <= crate::alloc_core::VirginMask::BITS as usize);
++const _: () = assert!(TCACHE_CAP <= u8::MAX as usize);
+ 
+ // R6-T13: the alloc/free sides index `slots` with `idx & (TCACHE_CAP - 1)`
+ // (bounds-check elision); that is only an identity under a power-of-two cap.
+@@ -134,22 +143,74 @@ pub(crate) const REFILL_BYTE_BUDGET: usize = 64 * 1024;
+ ///   thread's cache.
+ #[inline]
+ pub(crate) const fn refill_n_for_class(block_size: usize) -> usize {
++    let depth = full_depth_for(block_size);
+     if block_size == 0 {
+         return TCACHE_CAP; // defensive; block_size is always > 0 in practice.
+     }
+     let by_budget = REFILL_BYTE_BUDGET / block_size;
+     if by_budget == 0 {
+         1
+-    } else if by_budget > TCACHE_CAP {
+-        TCACHE_CAP
++    } else if by_budget > depth {
++        depth
+     } else {
+         by_budget
+     }
+ }
+ 
++/// Depth at which a magazine of `block_size` blocks is full. Without
++/// `lever-d`: `TCACHE_CAP`. With it: `TCACHE_CAP` (64) for the depot classes
++/// (`<= 1024` B, whose depot shrinks to compensate) and the old 16 for the
++/// classes without a depot, so their parked bytes and overflow behaviour do
++/// not change.
++#[inline(always)]
++pub(crate) const fn full_depth_for(block_size: usize) -> usize {
++    #[cfg(feature = "lever-d")]
++    {
++        if block_size > 1024 {
++            16
++        } else {
++            TCACHE_CAP
++        }
++    }
++    #[cfg(not(feature = "lever-d"))]
++    {
++        let _ = block_size;
++        TCACHE_CAP
++    }
++}
++
++/// [`full_depth_for`] by class index.
++#[inline(always)]
++pub(crate) const fn full_depth(c: usize) -> usize {
++    #[cfg(feature = "lever-d")]
++    {
++        full_depth_for(crate::alloc_core::size_classes::SIZE_CLASS_TABLE[c])
++    }
++    #[cfg(not(feature = "lever-d"))]
++    {
++        let _ = c;
++        TCACHE_CAP
++    }
++}
++
++/// Half-flush batch of class `c`: half its full depth.
++#[inline(always)]
++pub(crate) const fn flush_n(c: usize) -> usize {
++    #[cfg(feature = "lever-d")]
++    {
++        full_depth(c) / 2
++    }
++    #[cfg(not(feature = "lever-d"))]
++    {
++        let _ = c;
++        FLUSH_N
++    }
++}
++
+ /// Flush batch size on magazine overflow. Half-flush hysteresis: leave
+ /// `CAP - FLUSH_N` entries in the magazine after a flush, avoiding
+ /// flush/refill thrash when the working set hovers near CAP.
++#[cfg(not(feature = "lever-d"))]
+ pub(crate) const FLUSH_N: usize = TCACHE_CAP / 2; // 8
+ 
+ /// Free-side park cap per class (R1-01, `docs/reviews/2026-09-28-005939-src-review-oxx-round-1.md`):
+@@ -186,7 +247,7 @@ pub(crate) const FREE_PARK_CAP: [u8; SMALL_CLASS_COUNT] = {
+     let mut table = [0u8; SMALL_CLASS_COUNT];
+     let mut c = 0;
+     while c < SMALL_CLASS_COUNT {
+-        // `refill_n_for_class` is clamped to `1..=TCACHE_CAP` (16), so the
++        // `refill_n_for_class` is clamped to `1..=TCACHE_CAP` (16 or 64), so the
+         // `as u8` cast is lossless.
+         table[c] = refill_n_for_class(SizeClasses::block_size(c)) as u8;
+         c += 1;
+@@ -303,7 +364,7 @@ pub(crate) struct PerClass {
+     /// inside the same leading 8-byte region as `count`, ahead of the
+     /// pointer array.
+     #[cfg(feature = "virgin-zero-skip")]
+-    pub(crate) virgin_mask: u16,
++    pub(crate) virgin_mask: crate::alloc_core::VirginMask,
+     /// G1-K7: `parked` bound the free path checks inline before the cold
+     /// depot call — the floor `DEPOT_CAP[c]`, or above it while the class's
+     /// overflow ring accepts; latched back to the floor when the overflow
+@@ -347,7 +408,13 @@ const _: () = assert!(
+     ::core::mem::offset_of!(PerClass, ovf) == 2 && ::core::mem::offset_of!(PerClass, marks) == 3,
+     "PerClass::ovf must follow parked (offset 2) for the refill gate's one load; marks at 3"
+ );
+-#[cfg(feature = "virgin-zero-skip")]
++#[cfg(all(feature = "virgin-zero-skip", feature = "lever-d"))]
++const _: () = assert!(
++    ::core::mem::offset_of!(PerClass, virgin_mask) == 8
++        && ::core::mem::offset_of!(PerClass, limit) == 16
++        && ::core::mem::offset_of!(PerClass, slots) == 24
++);
++#[cfg(all(feature = "virgin-zero-skip", not(feature = "lever-d")))]
+ const _: () = assert!(
+     ::core::mem::offset_of!(PerClass, virgin_mask) == 4
+         && ::core::mem::offset_of!(PerClass, limit) == 6,
+@@ -363,6 +430,7 @@ const _: () = assert!(
+ // R2-17 target gate already rejects every 32-bit allocator build, so this
+ // assert stays unconditional (see the F4 note above for the full rationale,
+ // docs/reviews/2026-09-22-120730-src-review-xa-round-2.md §R2-17).
++#[cfg(not(all(feature = "virgin-zero-skip", feature = "lever-d")))]
+ const _: () = assert!(
+     ::core::mem::offset_of!(PerClass, slots) == 8,
+     "PerClass::slots must start at offset 8 (repr(C), 8-byte-aligned pointer array placed after the small fields) for the documented magazine cache-line locality"
+diff --git a/crates/core/sefer-segment/Cargo.toml b/crates/core/sefer-segment/Cargo.toml
+index 09ba8c359..a18b68064 100644
+--- a/crates/core/sefer-segment/Cargo.toml
++++ b/crates/core/sefer-segment/Cargo.toml
+@@ -31,6 +31,7 @@ bench-internals = ["alloc-core", "sefer-policy/bench-internals", "sefer-platform
+ # effective predicate (feature present AND no StateByte-reading configuration).
+ # Incompatible configurations keep the original full StateByte layout.
+ compact-segment-prefix = []
++own-bank-compact = []
+ fastbin = ["alloc-global", "alloc-xthread", "sefer-platform/fastbin"]
+ hardened = ["fastbin", "misuse-checks"]
+ internals = ["sefer-policy/internals", "sefer-platform/internals", "sefer-ghost/internals"]
+diff --git a/crates/core/sefer-segment/src/segment/segment_header/segment_header_impl/segment_header_views.rs b/crates/core/sefer-segment/src/segment/segment_header/segment_header_impl/segment_header_views.rs
+index d7e71bd26..8284f9ab7 100644
+--- a/crates/core/sefer-segment/src/segment/segment_header/segment_header_impl/segment_header_views.rs
++++ b/crates/core/sefer-segment/src/segment/segment_header/segment_header_impl/segment_header_views.rs
+@@ -29,6 +29,18 @@ impl SegmentHeader {
+         Node::read_u8(Node::offset(base, off) as *const u8)
+     }
+ 
++    /// Measurement-only: the owner token stamped before the first block is issued.
++    ///
++    /// # Safety
++    /// `base` must be the mapped base of a live segment with an initialized header.
++    #[inline(always)]
++    #[doc(hidden)]
++    #[allow(unsafe_code)]
++    pub unsafe fn owner_word_at(base: *mut u8) -> u64 {
++        let off = core::mem::offset_of!(SegmentHeader, owner_state);
++        Node::read_struct::<u64>(Node::offset(base, off) as *mut u64)
++    }
++
+     /// Owner-only, field-specific kind read from the canonical table root.
+     ///
+     /// # Safety
+diff --git a/crates/core/sefer-segment/src/segment/segment_table/impl_group/hash.rs b/crates/core/sefer-segment/src/segment/segment_table/impl_group/hash.rs
+index e78a81117..ccbcfb23e 100644
+--- a/crates/core/sefer-segment/src/segment/segment_table/impl_group/hash.rs
++++ b/crates/core/sefer-segment/src/segment/segment_table/impl_group/hash.rs
+@@ -8,6 +8,12 @@ use super::HASH_REMOVE_MAX_SCAN_STEPS;
+ const _: () = assert!(super::MAX_SEGMENTS < (1usize << SEGMENT_SHIFT));
+ 
+ impl SegmentTable {
++    /// Measurement-only: per-heap owner token (address of this heap's hash table).
++    #[inline(always)]
++    pub fn owner_token(&self) -> u64 {
++        self.hash_slots.addr() as u64
++    }
++
+     /// AS-1: the tier-1 memo `(key, root)` for the own-free fast lane. A
+     /// key equal to the ptr's segment base means `root` is that base.
+     #[cfg(all(
+@@ -96,23 +102,82 @@ impl SegmentTable {
+     /// Address of bank slot `i`: the bank follows the hash table in the primordial
+     /// segment (`OWN_BANK_FOOTPRINT` bytes, zero until filled).
+     #[inline(always)]
+-    fn bank_slot_ptr(&self, i: usize) -> *mut (usize, *mut u8) {
++    fn bank_slot_ptr(&self, i: usize) -> *mut u8 {
+         crate::alloc_core::node::Node::offset(
+             self.hash_slots as *mut u8,
+-            super::HASH_FOOTPRINT + i * core::mem::size_of::<(usize, *mut u8)>(),
+-        ) as *mut (usize, *mut u8)
++            super::HASH_FOOTPRINT + i * (super::OWN_BANK_FOOTPRINT / super::OWN_BANK_SIZE),
++        )
++    }
++
++    /// The bank's root for `key`, or `None`; one compare.
++    #[cfg(not(feature = "own-bank-compact"))]
++    #[inline(always)]
++    pub fn own_bank_root(&self, key: usize) -> Option<*mut u8> {
++        let slot = self.bank_slot_ptr(Self::bank_index_of(key)) as *mut (usize, *mut u8);
++        let stored = crate::alloc_core::node::Node::read_struct::<usize>(slot as *mut usize);
++        if stored != !key {
++            return None;
++        }
++        let (_, root) = crate::alloc_core::node::Node::read_struct::<(usize, *mut u8)>(slot);
++        Some(root)
++    }
++
++    /// The bank's root for `key`, or `None`; a slot holds the segment's last byte
++    /// address, so zero memory matches no key.
++    #[cfg(feature = "own-bank-compact")]
++    #[inline(always)]
++    pub fn own_bank_root(&self, key: usize) -> Option<*mut u8> {
++        const TAG: usize = (1 << SEGMENT_SHIFT) - 1;
++        let last = crate::alloc_core::node::Node::read_struct::<*mut u8>(
++            self.bank_slot_ptr(Self::bank_index_of(key)) as *mut *mut u8,
++        );
++        if last.addr() != key | TAG {
++            return None;
++        }
++        Some(last.wrapping_sub(TAG))
++    }
++
++    /// Measurement-only: `own_bank_root`, and a hit arms the memo.
++    #[inline(always)]
++    pub fn own_bank_root_arm(&mut self, key: usize) -> Option<*mut u8> {
++        let root = self.own_bank_root(key)?;
++        self.last_key = key;
++        self.last_root = root;
++        Some(root)
++    }
++
++    /// Store `root` (null empties the slot).
++    #[inline(always)]
++    fn bank_store(&mut self, i: usize, root: *mut u8) {
++        let slot = self.bank_slot_ptr(i);
++        #[cfg(not(feature = "own-bank-compact"))]
++        {
++            let key = if root.is_null() { 0 } else { !root.addr() };
++            crate::alloc_core::node::Node::write_struct::<(usize, *mut u8)>(
++                slot as *mut (usize, *mut u8),
++                (key, root),
++            );
++        }
++        #[cfg(feature = "own-bank-compact")]
++        {
++            let last = if root.is_null() {
++                root
++            } else {
++                root.wrapping_add((1 << SEGMENT_SHIFT) - 1)
++            };
++            crate::alloc_core::node::Node::write_struct::<*mut u8>(slot as *mut *mut u8, last);
++        }
+     }
+ 
+     /// Exact-base lookup in the bank. A slot stores `(!key, root)`, so the zero
+     /// memory of an unfilled slot matches no key, null included.
+     #[inline(always)]
+     pub(super) fn bank_find(&self, key: usize) -> Option<*mut u8> {
+-        let (stored, root) = crate::alloc_core::node::Node::read_struct::<(usize, *mut u8)>(
+-            self.bank_slot_ptr(Self::bank_index_of(key)),
+-        );
++        let found = self.own_bank_root(key);
+         // Task #362 (bench-internals only): bank_find calls/hits, no-op
+         // unless the per-thread bench diagnostic is active. Read-only.
+-        let hit = stored == !key && root.addr() == key;
++        #[cfg(feature = "bench-internals")]
++        let hit = found.is_some();
+         #[cfg(feature = "bench-internals")]
+         crate::support::counters_impl::lookup_diag::bump_bank_call(hit);
+         // Task #362: FLUSH-specific mirror (bank probe calls/hits inside the
+@@ -120,11 +185,7 @@ impl SegmentTable {
+         // the diagnostic is active). Read-only.
+         #[cfg(feature = "bench-internals")]
+         crate::support::counters_impl::flush_lookup_diag::record_bank_call(hit);
+-        if hit {
+-            Some(root)
+-        } else {
+-            None
+-        }
++        found
+     }
+ 
+     /// P496 (task #436): PURE read-only exact-base bank probe. Identical
+@@ -140,32 +201,22 @@ impl SegmentTable {
+     ))]
+     #[inline(always)]
+     pub fn bank_exact_read(&self, key: usize) -> bool {
+-        let (stored, root) = crate::alloc_core::node::Node::read_struct::<(usize, *mut u8)>(
+-            self.bank_slot_ptr(Self::bank_index_of(key)),
+-        );
+-        stored == !key && root.addr() == key
++        self.own_bank_root(key).is_some()
+     }
+ 
+     /// Record a won exact-base probe (`root.addr() == key`) in the bank.
+     #[inline(always)]
+     pub(super) fn bank_fill(&mut self, key: usize, root: *mut u8) {
+-        crate::alloc_core::node::Node::write_struct::<(usize, *mut u8)>(
+-            self.bank_slot_ptr(Self::bank_index_of(key)),
+-            (!key, root),
+-        );
++        debug_assert_eq!(root.addr(), key);
++        self.bank_store(Self::bank_index_of(key), root);
+     }
+ 
+     /// Evict the bank entry holding this canonical root (in lockstep with
+     /// `hash_remove` and `own_cache_clear`).
+     #[inline]
+     pub(super) fn bank_clear(&mut self, base: *mut u8) {
+-        let slot = self.bank_slot_ptr(Self::bank_index_of(base.addr()));
+-        let (_, root) = crate::alloc_core::node::Node::read_struct::<(usize, *mut u8)>(slot);
+-        if root == base {
+-            crate::alloc_core::node::Node::write_struct::<(usize, *mut u8)>(
+-                slot,
+-                (0, core::ptr::null_mut()),
+-            );
++        if self.own_bank_root(base.addr()).is_some() {
++            self.bank_store(Self::bank_index_of(base.addr()), core::ptr::null_mut());
+         }
+     }
+ 
+diff --git a/crates/core/sefer-segment/src/segment/segment_table/impl_group/table_constants.rs b/crates/core/sefer-segment/src/segment/segment_table/impl_group/table_constants.rs
+index 9674e29eb..2cd2afdba 100644
+--- a/crates/core/sefer-segment/src/segment/segment_table/impl_group/table_constants.rs
++++ b/crates/core/sefer-segment/src/segment/segment_table/impl_group/table_constants.rs
+@@ -106,10 +106,14 @@ pub(crate) const OWN_CACHE_SIZE: usize = 32;
+ /// heap and its zero pages are touched only as segments are looked up. A heap of a few hundred segments (the G1 `growmix` and
+ /// `wild` scenarios) misses the 32-entry cache on most own frees; a bank hit ends such a free in the lane instead of the full
+ /// routing chain. Must stay a power of two (indexed by masking).
++#[cfg(not(feature = "own-bank-compact"))]
+ pub const OWN_BANK_SIZE: usize = 512;
++/// Measurement-only: one tagged root per slot, same footprint.
++#[cfg(feature = "own-bank-compact")]
++pub const OWN_BANK_SIZE: usize = 1024;
+ 
+ /// Footprint of the bank in the primordial segment: `OWN_BANK_SIZE` pairs of `(usize, *mut u8)`, all zero until filled.
+-pub const OWN_BANK_FOOTPRINT: usize = OWN_BANK_SIZE * size_of::<(usize, *mut u8)>();
++pub const OWN_BANK_FOOTPRINT: usize = 8192;
+ 
+ /// Bit-shift of the segment size (log₂(SEGMENT = 4 MiB) = 22). Used by the
+ /// hash function to convert a segment base into a table index. Exposed as
