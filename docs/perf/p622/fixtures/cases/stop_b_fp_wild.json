@@ -1,0 +1,18 @@
+{
+ "case": "stop_b_fp_wild",
+ "expected": {
+  "a": "YES",
+  "b": "NO",
+  "c": "YES",
+  "d_pass": true,
+  "flag": null,
+  "route": null,
+  "verdict": "STOP (b)"
+ },
+ "not_measured_data": true,
+ "note": "wild FP = 12/60 = 0.20 > 0.05; L-scan does NOT qualify (f_i(1) > 0.05 via wild ALL_CARVE col0), so the provisional-L0 route does not fire.",
+ "params": {
+  "wild_shape": "fp_high"
+ },
+ "synthetic": true
+}

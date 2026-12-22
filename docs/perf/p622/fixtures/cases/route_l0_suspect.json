@@ -1,0 +1,18 @@
+{
+ "case": "route_l0_suspect",
+ "expected": {
+  "a": "YES",
+  "b": "NO",
+  "c": "YES",
+  "d_pass": true,
+  "flag": null,
+  "route": "provisional L0 suspect",
+  "verdict": "RETURN TO OWNER"
+ },
+ "not_measured_data": true,
+ "note": "(b)-first STOP row (wild FP 0.2 > 0.05) with a qualifying L-scan (vacuous f_i, f_ii(1)=1) -> provisional-L0 reroute.",
+ "params": {
+  "wild_shape": "l0_suspect"
+ },
+ "synthetic": true
+}

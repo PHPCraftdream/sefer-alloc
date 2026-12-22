@@ -1,0 +1,18 @@
+{
+ "case": "continue_myy",
+ "expected": {
+  "a": "MIXED",
+  "b": "YES",
+  "c": "YES",
+  "d_pass": true,
+  "flag": null,
+  "route": null,
+  "verdict": "CONTINUE"
+ },
+ "not_measured_data": true,
+ "note": "one wild carve1 rep ties two phases at max smaps.rss_bytes -> (a) MIXED coverage gap; attribution table still printed for defined reps.",
+ "params": {
+  "tie_rep": 2
+ },
+ "synthetic": true
+}

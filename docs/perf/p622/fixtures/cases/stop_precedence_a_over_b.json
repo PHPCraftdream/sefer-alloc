@@ -1,0 +1,19 @@
+{
+ "case": "stop_precedence_a_over_b",
+ "expected": {
+  "a": "NO",
+  "b": "NO",
+  "c": "YES",
+  "d_pass": true,
+  "flag": null,
+  "route": null,
+  "verdict": "STOP (a)"
+ },
+ "not_measured_data": true,
+ "note": "a=NO and b=NO; STOP names (a) first.",
+ "params": {
+  "ssmall": "low",
+  "wild_shape": "fp_high"
+ },
+ "synthetic": true
+}

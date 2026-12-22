@@ -459,3 +459,34 @@ impl super::core::SeferAlloc {
         sefer_registry::registry::heap_core::dbg_carve_cond_streak_l0()
     }
 }
+
+#[cfg(all(
+    feature = "alloc-core",
+    feature = "alloc-decommit",
+    feature = "bench-internals",
+    feature = "internals"
+))]
+impl super::core::SeferAlloc {
+    /// Task #555 (P622 D0) TEST-ONLY: per-state segment accounting
+    /// (`SegmentStateReconciliation`) of the heap bound to the CURRENT
+    /// thread, or `None` when this thread has no bound `HeapCore` (normal
+    /// before the first allocation). Read-only diagnostics snapshot; never
+    /// gates allocator behavior; the census is taken from the caller's
+    /// thread, so only that thread's own heap is observed.
+    #[doc(hidden)]
+    #[must_use]
+    pub fn dbg_current_segment_state_reconciliation(
+        &self,
+    ) -> Option<crate::alloc_core::SegmentStateReconciliation> {
+        let heap = crate::global::tls_heap::current_for_trim()?;
+        // SAFETY: `current_for_trim` yields only a non-null pointer to the
+        // live `HeapCore` owned by THIS thread (its contract, same shape as
+        // `dbg_carve_cond_streak_for_current_thread` above); the pointer is
+        // dereferenced only for the duration of this read and no reference
+        // outlives the call.
+        #[allow(unsafe_code)]
+        unsafe {
+            Some((*heap).dbg_segment_state_reconciliation())
+        }
+    }
+}

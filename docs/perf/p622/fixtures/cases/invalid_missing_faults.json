@@ -1,0 +1,13 @@
+{
+ "case": "invalid_missing_faults",
+ "expected": {
+  "validate_fails": true,
+  "verdict": "INVALID - RETURNED TO OWNER"
+ },
+ "not_measured_data": true,
+ "note": "one record missing phase_deltas (package requirement) -> INVALID.",
+ "params": {
+  "break": "drop_phase_deltas"
+ },
+ "synthetic": true
+}

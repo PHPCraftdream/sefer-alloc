@@ -1,0 +1,13 @@
+{
+ "case": "invalid_reproducibility",
+ "expected": {
+  "validate_fails": true,
+  "verdict": "INVALID - RETURNED TO OWNER"
+ },
+ "not_measured_data": true,
+ "note": "Conditional arm rep-5 eligible totals x3 -> spread beyond +/-7% of the arm median -> INVALID.",
+ "params": {
+  "break": "eligible_spread"
+ },
+ "synthetic": true
+}
