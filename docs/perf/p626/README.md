@@ -43,6 +43,10 @@ python -B -I -X utf8 docs/perf/p626/p626_slot_fixtures.py gen-fixtures docs/perf
 python -B -I -X utf8 docs/perf/p626/p626_slot_fixtures.py gen-results docs/perf/p626/fixtures/results
 ```
 
+## Results
+
+`results/` holds the 49 packed jobs, `layout/` the raw records of the two code-layout runs and `p626_layout_digest.py` their tables. The report is `docs/perf/P626_G1_STANDING_CPU_CLASS_RESULTS.md`.
+
 ## Storage
 
 One deterministic tar.gz per job; the manifest `manifest.sha256.json` is bounded per dispatch; the per-file uncompressed policy applies; the built `bin/` is dropped before upload (its sha256 is kept in `binary.sha256`); artifacts are retained 30 days. The full results package layout is described in the design §10.
