@@ -1,0 +1,154 @@
+diff --git a/Cargo.toml b/Cargo.toml
+index 3de0cdf8a..e9b325158 100644
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -558,6 +558,7 @@ carve-first = ["alloc-global", "alloc-decommit", "fastbin", "sefer-alloc-core?/c
+ large-dense-levers = ["alloc-global", "alloc-decommit", "sefer-alloc-core?/large-dense-levers", "sefer-registry?/large-dense-levers", "sefer-platform?/large-dense-levers"]
+ # Task #435: default-off own-thread small-free memo-miss probe order.
+ free-route-bank-first = ["alloc-global", "fastbin", "sefer-registry?/free-route-bank-first"]
++free-lane-header-owner = ["alloc-global", "fastbin", "sefer-registry?/free-lane-header-owner"]
+ production = ["alloc-global", "alloc-xthread", "alloc-decommit", "fastbin", "alloc-segment-directory", "primordial-lazy-commit", "large-cache-adaptive", "small-pool-adaptive", "compact-segment-prefix"]
+ 
+ # R34-3 (task #522, release-stabilization audit finding B1): a REAL semver
+diff --git a/crates/core/sefer-alloc-core/src/alloc_core/alloc_core/lifecycle_parts/bootstrap.rs b/crates/core/sefer-alloc-core/src/alloc_core/alloc_core/lifecycle_parts/bootstrap.rs
+index 4334ebef1..a885d6168 100644
+--- a/crates/core/sefer-alloc-core/src/alloc_core/alloc_core/lifecycle_parts/bootstrap.rs
++++ b/crates/core/sefer-alloc-core/src/alloc_core/alloc_core/lifecycle_parts/bootstrap.rs
+@@ -301,6 +301,7 @@ pub(crate) fn primordial() -> Option<Primordial> {
+     let mut hdr = meta.header();
+     hdr.kind = SegmentKind::Primordial;
+     hdr.bump = meta_end;
++    hdr.owner_state = hash_slots.addr() as u64;
+     meta.write_header(hdr);
+     // SAFETY: the fresh Primordial mapping has aligned, exclusively writable
+     // terminal storage with no loans or readers; it has not been published.
+diff --git a/crates/core/sefer-alloc-core/src/alloc_core/alloc_core/mem/mem_impl.rs b/crates/core/sefer-alloc-core/src/alloc_core/alloc_core/mem/mem_impl.rs
+index 7b27d755b..591f728b4 100644
+--- a/crates/core/sefer-alloc-core/src/alloc_core/alloc_core/mem/mem_impl.rs
++++ b/crates/core/sefer-alloc-core/src/alloc_core/alloc_core/mem/mem_impl.rs
+@@ -104,6 +104,18 @@ impl AllocCore {
+         self.table.memo()
+     }
+ 
++    /// Measurement-only: this heap's owner token.
++    #[cfg(all(
++        feature = "alloc-global",
++        feature = "fastbin",
++        not(feature = "hardened")
++    ))]
++    #[doc(hidden)]
++    #[inline(always)]
++    pub fn owner_token(&self) -> u64 {
++        self.table.owner_token()
++    }
++
+     /// WILD-2: `SegmentTable::probe_arm`, the lane's second chance after a memo miss.
+     #[cfg(all(
+         feature = "alloc-global",
+diff --git a/crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small/reserve.rs b/crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small/reserve.rs
+index 90e24bb1b..3db3ea1a9 100644
+--- a/crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small/reserve.rs
++++ b/crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small/reserve.rs
+@@ -334,12 +334,9 @@ impl AllocCore {
+         #[cfg(feature = "page-map-diag")]
+         let meta_pages = SegLayout::small_meta_pages();
+         let mut meta = unsafe { SegmentMeta::new(base) };
+-        meta.write_header(SegmentHeader::small(
+-            id,
+-            meta_end,
+-            reservation.as_ptr(),
+-            reservation_len,
+-        ));
++        let mut hdr = SegmentHeader::small(id, meta_end, reservation.as_ptr(), reservation_len);
++        hdr.owner_state = self.table.owner_token();
++        meta.write_header(hdr);
+         // SAFETY: the fresh Small mapping has aligned, exclusively writable terminal
+         // storage. Registration exposes routing data, but no block has been issued
+         // and the owner has not exposed, read, or borrowed either terminal word.
+diff --git a/crates/core/sefer-registry/Cargo.toml b/crates/core/sefer-registry/Cargo.toml
+index 6b08ffb53..375cbb9e0 100644
+--- a/crates/core/sefer-registry/Cargo.toml
++++ b/crates/core/sefer-registry/Cargo.toml
+@@ -50,6 +50,7 @@ large-dense-levers = ["alloc-decommit", "sefer-alloc-core?/large-dense-levers"]
+ # Task #435: experimental own-thread small-free memo-miss probe order. Default
+ # OFF; kept out of production and all production compositions.
+ free-route-bank-first = ["alloc-global", "fastbin"]
++free-lane-header-owner = ["alloc-global", "fastbin"]
+ bench-internals = ["sefer-alloc-core?/bench-internals"]
+ exact-span-large = ["alloc-core", "sefer-alloc-core?/exact-span-large"]
+ fastbin = ["alloc-global", "alloc-xthread", "sefer-alloc-core?/fastbin"]
+diff --git a/crates/core/sefer-registry/src/registry/heap_core/free/dealloc_fast.rs b/crates/core/sefer-registry/src/registry/heap_core/free/dealloc_fast.rs
+index 2df8c055d..036518dfc 100644
+--- a/crates/core/sefer-registry/src/registry/heap_core/free/dealloc_fast.rs
++++ b/crates/core/sefer-registry/src/registry/heap_core/free/dealloc_fast.rs
+@@ -37,7 +37,22 @@ impl HeapCore {
+         let tag = LiveTag::of_seed(seed);
+         let c = tag.class();
+         let key = ptr.addr() & !(crate::alloc_core::os::SEGMENT - 1);
++        #[cfg(feature = "free-lane-header-owner")]
++        let root = {
++            if key == 0 {
++                return lane_miss(ptr, layout, self);
++            }
++            let root: *mut u8 = core::ptr::with_exposed_provenance_mut(key);
++            // SAFETY: measurement-only; the judge frees only live blocks of this
++            // allocator, so the segment header at `key` is mapped and stamped.
++            if unsafe { SegmentHeader::owner_word_at(root) } != self.core.owner_token() {
++                return lane_miss(ptr, layout, self);
++            }
++            root
++        };
++        #[cfg(not(feature = "free-lane-header-owner"))]
+         let (memo_key, root) = self.core.tier1_memo();
++        #[cfg(not(feature = "free-lane-header-owner"))]
+         if memo_key != key {
+             return lane_second_chance(ptr, layout, self);
+         }
+@@ -109,6 +124,7 @@ impl HeapCore {
+ /// order reverses those probes. Every exact hit runs the same acceptance steps,
+ /// and misses enter the unchanged chain. Out of line and cold: the memo-hit path
+ /// is untouched.
++#[cfg_attr(feature = "free-lane-header-owner", allow(dead_code))]
+ #[cold]
+ #[inline(never)]
+ #[allow(unsafe_code)] // P2.1 pass 11: facade removal — direct crate unsafe accessors under documented owner-root contracts.
+diff --git a/crates/core/sefer-segment/src/segment/segment_header/segment_header_impl/segment_header_views.rs b/crates/core/sefer-segment/src/segment/segment_header/segment_header_impl/segment_header_views.rs
+index d7e71bd26..8284f9ab7 100644
+--- a/crates/core/sefer-segment/src/segment/segment_header/segment_header_impl/segment_header_views.rs
++++ b/crates/core/sefer-segment/src/segment/segment_header/segment_header_impl/segment_header_views.rs
+@@ -29,6 +29,18 @@ impl SegmentHeader {
+         Node::read_u8(Node::offset(base, off) as *const u8)
+     }
+ 
++    /// Measurement-only: the owner token stamped before the first block is issued.
++    ///
++    /// # Safety
++    /// `base` must be the mapped base of a live segment with an initialized header.
++    #[inline(always)]
++    #[doc(hidden)]
++    #[allow(unsafe_code)]
++    pub unsafe fn owner_word_at(base: *mut u8) -> u64 {
++        let off = core::mem::offset_of!(SegmentHeader, owner_state);
++        Node::read_struct::<u64>(Node::offset(base, off) as *mut u64)
++    }
++
+     /// Owner-only, field-specific kind read from the canonical table root.
+     ///
+     /// # Safety
+diff --git a/crates/core/sefer-segment/src/segment/segment_table/impl_group/hash.rs b/crates/core/sefer-segment/src/segment/segment_table/impl_group/hash.rs
+index e78a81117..05ae7c523 100644
+--- a/crates/core/sefer-segment/src/segment/segment_table/impl_group/hash.rs
++++ b/crates/core/sefer-segment/src/segment/segment_table/impl_group/hash.rs
+@@ -8,6 +8,12 @@ use super::HASH_REMOVE_MAX_SCAN_STEPS;
+ const _: () = assert!(super::MAX_SEGMENTS < (1usize << SEGMENT_SHIFT));
+ 
+ impl SegmentTable {
++    /// Measurement-only: per-heap owner token (address of this heap's hash table).
++    #[inline(always)]
++    pub fn owner_token(&self) -> u64 {
++        self.hash_slots.addr() as u64
++    }
++
+     /// AS-1: the tier-1 memo `(key, root)` for the own-free fast lane. A
+     /// key equal to the ptr's segment base means `root` is that base.
+     #[cfg(all(

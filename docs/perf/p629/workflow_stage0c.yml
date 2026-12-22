@@ -1,0 +1,113 @@
+# Throwaway diagnostic on branch p782-grow64-bisect-20261222 (task 567, stage 0c): not for main.
+# Arms: base = production and hdr = header-owner probe, both built from f73d07fe5 (its bank code is
+# main's); bank = lane that looks only in the own-segment bank; bank1k = the same with a compact
+# bank (1024 slots of one tagged root in the same 8 KiB); mi = mimalloc.
+# Rules frozen before the data (geometric mean over 12 link orders, 95% t interval, AMD hosts only,
+# at least two AMD hosts, otherwise no decision):
+#   1. A bank arm QUALIFIES if on every AMD host its upper bound against base is < 1.00 in wild and
+#      growmix and <= 1.02 in the other five scenarios.
+#   2. bank1k is preferred over a qualifying bank only if bank1k/bank has an upper bound < 0.98 in
+#      wild or growmix on every AMD host (it changes the table layout).
+#   3. The header read is reconsidered only if the chosen arm keeps less than half of its gain:
+#      mean over AMD hosts of log(arm/base) / mean of log(hdr/base) < 0.5 in wild or in growmix.
+# Activation (sim job): lane_second_chance and lane_bank_chance calls are 0 in every new arm.
+name: p782-grow64-bisect
+on:
+  push:
+    branches: [p782-grow64-bisect-20261222]
+permissions:
+  contents: read
+env:
+  OLD: f73d07fe57500102a40288f9bab3fe3c6cce5d50
+jobs:
+  sim:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Cache and branch simulation
+        run: |
+          set -euo pipefail
+          OUT="$RUNNER_TEMP/out"; mkdir -p "$OUT"
+          sudo apt-get update -q && sudo apt-get install -y -q valgrind
+          git rev-parse HEAD > "$OUT/commit.txt"; git worktree add -q "$RUNNER_TEMP/old" "$OLD"
+          export CARGO_PROFILE_RELEASE_DEBUG=line-tables-only
+          b() { (cd "$2" && CARGO_TARGET_DIR="$RUNNER_TEMP/t-$1" cargo build --release --example g1_wild_judge --features "$3"); cp "$RUNNER_TEMP/t-$1/release/examples/g1_wild_judge" "$OUT/$1"; }
+          b base "$RUNNER_TEMP/old" production
+          b hdr "$RUNNER_TEMP/old" "production free-lane-header-owner"
+          b bank . "production free-lane-own-bank"
+          b bank1k . "production free-lane-own-bank own-bank-compact"
+          for s in wild phase growmix; do
+            for v in base hdr bank bank1k; do
+              env -i PATH="$PATH" HOME="$HOME" valgrind --tool=callgrind --cache-sim=yes --branch-sim=yes --I1=32768,8,64 --D1=32768,8,64 --LL=524288,8,64 --callgrind-out-file="$OUT/$s-$v.out" "$OUT/$v" "$s" sefer 1 1 > "$OUT/$s-$v.json" 2> "$OUT/$s-$v.err" &
+            done
+            wait
+          done
+          rm "$OUT/base" "$OUT/hdr" "$OUT/bank" "$OUT/bank1k"; gzip -9 "$OUT"/*.out
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: p567c-sim
+          path: ${{ runner.temp }}/out/
+          retention-days: 30
+  time:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        host: [1, 2, 3, 4, 5, 6]
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Build four judges, twelve link orders each
+        run: |
+          set -euo pipefail
+          OUT="$RUNNER_TEMP/out"; mkdir -p "$OUT/bin"
+          git rev-parse HEAD > "$OUT/commit.txt"; git status --porcelain > "$OUT/status.txt"
+          lscpu > "$OUT/lscpu.txt"; rustc -Vv > "$OUT/rustc.txt"; uname -srm > "$OUT/kernel.txt"
+          grep -m1 'model name' /proc/cpuinfo | cut -d: -f2- | sed 's/^ *//' | tee "$OUT/class.txt"
+          git worktree add -q "$RUNNER_TEMP/old" "$OLD"
+          b() {
+            for seed in $(seq 1 12); do
+              (cd "$2" && CARGO_TARGET_DIR="$RUNNER_TEMP/t-$1" cargo rustc --release --example g1_wild_judge --features "$3" -- -C link-arg=-Wl,--shuffle-sections='.text*'=$seed 2>&1 | tail -n 1)
+              cp "$RUNNER_TEMP/t-$1/release/examples/g1_wild_judge" "$OUT/bin/$1-$seed"
+            done
+          }
+          b base "$RUNNER_TEMP/old" production
+          b hdr "$RUNNER_TEMP/old" "production free-lane-header-owner"
+          b bank . "production free-lane-own-bank"
+          b bank1k . "production free-lane-own-bank own-bank-compact"
+          (cd "$OUT/bin" && sha256sum *) | tee "$OUT/binaries.sha256"
+          test "$(cut -d' ' -f1 "$OUT/binaries.sha256" | sort -u | wc -l)" -eq 48
+      - name: Interleaved runs
+        run: |
+          set -euo pipefail
+          OUT="$RUNNER_TEMP/out"; : > "$OUT/raw.jsonl"
+          arms=(base hdr bank bank1k mi)
+          for s in wild growmix phase regrow grow64 grow1k large; do
+            for r in $(seq 0 4); do
+              for k in $(seq 0 11); do
+                i=$(( (r * 5 + k) % 12 + 1 ))
+                for n in 0 1 2 3 4; do
+                  if [ $((k % 2)) -eq 0 ]; then a=${arms[$(( (r + n) % 5 ))]}; else a=${arms[$(( (r + 5 - n) % 5 ))]}; fi
+                  case $a in mi) b=base; j=mi;; *) b=$a; j=sefer;; esac
+                  line=$(env -i PATH="$PATH" HOME="$HOME" "$OUT/bin/$b-$i" "$s" "$j" 1 1)
+                  printf '{"v":"%s","layout":%s,"round":%s,"slot":%s,"rec":%s}\n' "$a" "$i" "$r" "$k" "$line" >> "$OUT/raw.jsonl"
+                done
+              done
+            done
+          done
+          test "$(wc -l < "$OUT/raw.jsonl")" -eq 2100
+          rm -r "$OUT/bin"
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: p567c-time-${{ matrix.host }}
+          path: ${{ runner.temp }}/out/
+          retention-days: 30

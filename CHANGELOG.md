@@ -20,6 +20,11 @@ see [docs/changelog/README.md](docs/changelog/README.md) for the table of conten
 
 ## [0.3.0] (unreleased)
 
+### Measurement/Diagnostics: P629 how the own-thread small free finds its segment — header owner word and bank-only lanes, task #567 (2026-12-22)
+
+- [measurement] `docs/perf/P629_FREE_LANE_SEGMENT_LOOKUP_RESULTS.md`: two finished runs of throwaway builds. Stage 0, rule CONTINUE: on six AMD hosts, reading an owner word from the segment header cuts ns/op by 8.8 to 13.0 % of `base` in `wild` and by 8.3 to 10.1 % in `growmix`. No runtime code, feature or default changed.
+- [measurement] Stage 0c, rule verdict: neither bank-only lane qualified on five AMD hosts. `bank` is slower in `grow64` (point estimate above 1 on all five, interval above 1 on four); `bank1k` misses the per-host upper bound in four cells, one of them a measured `grow64` slowdown. Both keep 0.94 to 1.05 of the header read's gain (log ratio of the arm over log ratio of the header probe), so the header read is dropped: it would read another heap's memory before ownership is known. `docs/perf/p629/p629_digest.py` derives every table from the archived raw data.
+
 ### Measurement/Diagnostics: P628 where the G1 time gap on AMD sits — phase timers and simulation, task #565 (2026-12-22)
 
 - [measurement] `docs/perf/P628_G1_AMD_GAP_ATTRIBUTION_RESULTS.md`: phase timers of the G1 judge on six hosts (one AMD, EPYC 7763) and a Callgrind cache and branch simulation. On 7763 the `wild` gap is 67.04 ms as the frozen digest counts it and 38.80 ms without the judge's own memory sampler; of the latter, 38.11 ms are in the burst allocation and free phases. The mechanism is not established. No runtime code and no default changed.
