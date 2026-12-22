@@ -1,0 +1,127 @@
+# Throwaway diagnostic on branch p786-alloc-levers-wd-20261222 (task 571, stage 2): not for main.
+# Run 50997173174 chose lane k (compact bank only). Here everything is built on k:
+#   k = that lane; ctl = the same binaries again; d = lever-d (64-slot magazine);
+#   c2 = grouped links written after the run is linked, only for runs of 4 or more blocks;
+#   w2 = write prefetch of the issued and the next block, w3 = of the next block only, both without
+#   the data-dependent branches that spoiled w; dc = d + c2; dw = d + w3; dcw = d + c2 + w3;
+#   mi = mimalloc.
+# Rules frozen before this data. Geometric mean over 12 link orders, 95% t interval, AMD hosts only;
+# "pooled" = all AMD hosts x link orders; "class" = all hosts of one CPU model x link orders.
+# No decision without at least one 9V74 and one 9V45 host, or if pooled ctl/k leaves [0.99, 1.01] in
+# any scenario.
+#   1. An arm X is ADMISSIBLE if in all seven scenarios the pooled upper bound of X/k is <= 1.015 and
+#      no host has a lower bound > 1.01, and median peak RSS X/k is <= 1.02 on every host and scenario.
+#   2. V(X) = number of (AMD class, scenario) cells whose class upper bound of X/mi is > 1.10.
+#      G(X) = pooled geometric mean of X/k over wild, growmix, phase, regrow and grow64.
+#   3. Among the admissible arms and k, order by size of the change: k, w3, w2, c2, d, dw, dc, dcw.
+#      Walk that list and keep a current choice; replace it by the next arm only if V falls, or if V
+#      does not rise and G falls by at least 0.01.
+#   4. The choice is a candidate for implementation only. The G1 verdict comes from the P627 series.
+# Activation: prefetchw present in w2, w3, c2, dw, dc, dcw and absent in k and d; branch
+# mispredictions of phase in w2 and w3 stay within 10 % of k in the simulation.
+name: p786-alloc-levers
+on:
+  push:
+    branches: [p786-alloc-levers-wd-20261222]
+permissions:
+  contents: read
+env:
+  FK: "production free-lane-own-bank own-bank-compact"
+jobs:
+  sim:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Disassembly and cache and branch simulation
+        run: |
+          set -euo pipefail
+          OUT="$RUNNER_TEMP/out"; mkdir -p "$OUT"
+          sudo apt-get update -q && sudo apt-get install -y -q valgrind
+          git rev-parse HEAD > "$OUT/commit.txt"
+          export CARGO_PROFILE_RELEASE_DEBUG=line-tables-only
+          b() { (cd "$2" && CARGO_TARGET_DIR="$RUNNER_TEMP/t-$1" cargo build --release --example g1_wild_judge --features "$3"); cp "$RUNNER_TEMP/t-$1/release/examples/g1_wild_judge" "$OUT/$1"; echo "$1 $(objdump -d --no-show-raw-insn "$OUT/$1" | grep -c prefetchw || true)" >> "$OUT/prefetchw.txt"; }
+          b k . "$FK"; b d . "$FK lever-d"; b c2 . "$FK lever-c2"; b w2 . "$FK lever-w2"; b w3 . "$FK lever-w3"
+          b dc . "$FK lever-d lever-c2"; b dw . "$FK lever-d lever-w3"; b dcw . "$FK lever-d lever-c2 lever-w3"
+          cat "$OUT/prefetchw.txt"
+          for s in wild phase regrow growmix grow64; do
+            for v in k w2 w3 c2 d dcw; do
+              while [ "$(jobs -rp | wc -l)" -ge 4 ]; do wait -n; done
+              env -i PATH="$PATH" HOME="$HOME" valgrind --tool=callgrind --cache-sim=yes --branch-sim=yes --I1=32768,8,64 --D1=32768,8,64 --LL=524288,8,64 --callgrind-out-file="$OUT/$s-$v.out" "$OUT/$v" "$s" sefer 1 1 > "$OUT/$s-$v.json" 2> "$OUT/$s-$v.err" &
+            done
+          done
+          wait
+          for v in k d c2 w2 w3 dc dw dcw; do rm "$OUT/$v"; done; gzip -9 "$OUT"/*.out
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: p571b-sim
+          path: ${{ runner.temp }}/out/
+          retention-days: 30
+  time:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        host: [1, 2, 3, 4, 5, 6, 7, 8]
+    steps:
+      - name: Only AMD hosts are measured
+        id: cpu
+        run: |
+          M="$(grep -m1 'model name' /proc/cpuinfo | cut -d: -f2- | sed 's/^ *//')"; echo "$M"
+          case "$M" in *AMD*) echo "amd=yes" >> "$GITHUB_OUTPUT";; *) echo "amd=no" >> "$GITHUB_OUTPUT";; esac
+      - uses: actions/checkout@v5
+        if: steps.cpu.outputs.amd == 'yes'
+        with:
+          fetch-depth: 0
+      - uses: dtolnay/rust-toolchain@stable
+        if: steps.cpu.outputs.amd == 'yes'
+      - name: Build eight judges, twelve link orders each
+        if: steps.cpu.outputs.amd == 'yes'
+        run: |
+          set -euo pipefail
+          OUT="$RUNNER_TEMP/out"; mkdir -p "$OUT/bin"
+          git rev-parse HEAD > "$OUT/commit.txt"; git status --porcelain > "$OUT/status.txt"
+          lscpu > "$OUT/lscpu.txt"; rustc -Vv > "$OUT/rustc.txt"; uname -srm > "$OUT/kernel.txt"
+          grep -m1 'model name' /proc/cpuinfo | cut -d: -f2- | sed 's/^ *//' | tee "$OUT/class.txt"
+          b() {
+            for seed in $(seq 1 12); do
+              (cd "$2" && CARGO_TARGET_DIR="$RUNNER_TEMP/t-$1" cargo rustc --release --example g1_wild_judge --features "$3" -- -C link-arg=-Wl,--shuffle-sections='.text*'=$seed 2>&1 | tail -n 1)
+              cp "$RUNNER_TEMP/t-$1/release/examples/g1_wild_judge" "$OUT/bin/$1-$seed"
+            done
+          }
+          b k . "$FK"; b d . "$FK lever-d"; b c2 . "$FK lever-c2"; b w2 . "$FK lever-w2"; b w3 . "$FK lever-w3"
+          b dc . "$FK lever-d lever-c2"; b dw . "$FK lever-d lever-w3"; b dcw . "$FK lever-d lever-c2 lever-w3"
+          (cd "$OUT/bin" && sha256sum *) | tee "$OUT/binaries.sha256"
+          test "$(cut -d' ' -f1 "$OUT/binaries.sha256" | sort -u | wc -l)" -eq 96
+      - name: Interleaved runs
+        if: steps.cpu.outputs.amd == 'yes'
+        run: |
+          set -euo pipefail
+          OUT="$RUNNER_TEMP/out"; : > "$OUT/raw.jsonl"
+          arms=(k d ctl c2 w2 mi w3 dc dw dcw)
+          for s in wild phase regrow growmix grow64 grow1k large; do
+            for r in $(seq 0 2); do
+              for k in $(seq 0 11); do
+                i=$(( (r * 5 + k) % 12 + 1 ))
+                for n in 0 1 2 3 4 5 6 7 8 9; do
+                  if [ $((k % 2)) -eq 0 ]; then a=${arms[$(( (r * 3 + k + n) % 10 ))]}; else a=${arms[$(( (r * 3 + k + 10 - n) % 10 ))]}; fi
+                  case $a in mi) b=k; j=mi;; ctl) b=k; j=sefer;; *) b=$a; j=sefer;; esac
+                  line=$(env -i PATH="$PATH" HOME="$HOME" "$OUT/bin/$b-$i" "$s" "$j" 1 1)
+                  printf '{"v":"%s","layout":%s,"round":%s,"slot":%s,"rec":%s}\n' "$a" "$i" "$r" "$k" "$line" >> "$OUT/raw.jsonl"
+                done
+              done
+            done
+          done
+          test "$(wc -l < "$OUT/raw.jsonl")" -eq 2520
+          rm -r "$OUT/bin"
+      - uses: actions/upload-artifact@v6
+        if: always() && steps.cpu.outputs.amd == 'yes'
+        with:
+          name: p571b-time-${{ matrix.host }}
+          path: ${{ runner.temp }}/out/
+          retention-days: 30

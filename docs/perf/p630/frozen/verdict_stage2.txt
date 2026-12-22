@@ -1,0 +1,50 @@
+{'AMD EPYC 9V45 96-Core Processor': 4, 'AMD EPYC 9V74 80-Core Processor': 3, 'AMD EPYC 7763 64-Core Processor': 3}
+wild     ctl/k 0.9997 [0.9959; 1.0035]
+growmix  ctl/k 0.9986 [0.9963; 1.0009]
+phase    ctl/k 0.9986 [0.9947; 1.0025]
+regrow   ctl/k 0.9966 [0.9930; 1.0001]
+grow64   ctl/k 1.0001 [0.9965; 1.0037]
+grow1k   ctl/k 1.0001 [0.9978; 1.0024]
+large    ctl/k 1.0006 [0.9975; 1.0037]
+--- X/k pooled
+w3   wild 0.9953 [0.9886; 1.0020] | growmix 0.9974 [0.9944; 1.0004] | phase 1.0011 [0.9951; 1.0073] | regrow 0.9926 [0.9879; 0.9972] | grow64 1.0161 [1.0122; 1.0201] | grow1k 1.0009 [0.9944; 1.0075] | large 1.0011 [0.9983; 1.0039] | rss max 1.0002
+w2   wild 1.0088 [1.0018; 1.0159] | growmix 0.9987 [0.9963; 1.0010] | phase 1.0113 [1.0047; 1.0179] | regrow 0.9929 [0.9897; 0.9961] | grow64 1.0324 [1.0278; 1.0372] | grow1k 1.0067 [0.9995; 1.0140] | large 1.0001 [0.9973; 1.0028] | rss max 1.0001
+c2   wild 1.0037 [0.9984; 1.0090] | growmix 1.0087 [1.0043; 1.0131] | phase 1.0001 [0.9959; 1.0044] | regrow 0.8546 [0.8488; 0.8604] | grow64 1.0217 [1.0179; 1.0255] | grow1k 1.0051 [0.9955; 1.0148] | large 1.0001 [0.9974; 1.0028] | rss max 1.0002
+d    wild 0.9605 [0.9559; 0.9652] | growmix 0.9799 [0.9757; 0.9841] | phase 0.9509 [0.9457; 0.9562] | regrow 0.9359 [0.9320; 0.9399] | grow64 0.9777 [0.9728; 0.9826] | grow1k 0.9888 [0.9824; 0.9954] | large 1.0023 [0.9997; 1.0048] | rss max 1.0191
+dw   wild 0.9518 [0.9466; 0.9571] | growmix 0.9710 [0.9681; 0.9740] | phase 0.9479 [0.9433; 0.9525] | regrow 0.9297 [0.9257; 0.9337] | grow64 0.9876 [0.9834; 0.9918] | grow1k 0.9946 [0.9884; 1.0008] | large 1.0014 [0.9988; 1.0039] | rss max 1.0190
+dc   wild 0.9596 [0.9545; 0.9647] | growmix 0.9857 [0.9820; 0.9894] | phase 0.9520 [0.9473; 0.9566] | regrow 0.8352 [0.8282; 0.8423] | grow64 0.9935 [0.9888; 0.9983] | grow1k 0.9929 [0.9865; 0.9993] | large 1.0026 [0.9998; 1.0054] | rss max 1.0190
+dcw  wild 0.9592 [0.9532; 0.9651] | growmix 0.9762 [0.9734; 0.9790] | phase 0.9551 [0.9502; 0.9600] | regrow 0.8262 [0.8190; 0.8334] | grow64 1.0072 [1.0031; 1.0113] | grow1k 1.0005 [0.9922; 1.0089] | large 1.0007 [0.9973; 1.0040] | rss max 1.0189
+--- X/mi by class, cells above 1.10 marked *
+k    AMD EPYC 7763 64-Core Processor    wild 1.126/1.134* growmix 1.017/1.022 phase 1.118/1.127* regrow 1.048/1.057 grow64 1.102/1.109* grow1k 0.945/0.952 large 0.670/0.676
+k    AMD EPYC 9V45 96-Core Processor    wild 1.114/1.124* growmix 1.073/1.077 phase 1.084/1.094 regrow 1.189/1.198* grow64 1.127/1.136* grow1k 0.997/1.011 large 0.666/0.670
+k    AMD EPYC 9V74 80-Core Processor    wild 1.191/1.199* growmix 1.015/1.020 phase 1.136/1.145* regrow 1.126/1.134* grow64 1.078/1.088 grow1k 0.948/0.956 large 0.713/0.717
+w3   AMD EPYC 7763 64-Core Processor    wild 1.093/1.099 growmix 1.008/1.013 phase 1.097/1.105* regrow 1.043/1.051 grow64 1.113/1.120* grow1k 0.950/0.955 large 0.672/0.677
+w3   AMD EPYC 9V45 96-Core Processor    wild 1.143/1.151* growmix 1.077/1.083 phase 1.117/1.129* regrow 1.180/1.191* grow64 1.141/1.149* grow1k 0.988/0.993 large 0.666/0.670
+w3   AMD EPYC 9V74 80-Core Processor    wild 1.166/1.180* growmix 1.010/1.014 phase 1.118/1.130* regrow 1.114/1.121* grow64 1.108/1.117* grow1k 0.958/0.964 large 0.714/0.717
+w2   AMD EPYC 7763 64-Core Processor    wild 1.103/1.111* growmix 1.009/1.014 phase 1.102/1.111* regrow 1.040/1.047 grow64 1.121/1.130* grow1k 0.956/0.962 large 0.670/0.675
+w2   AMD EPYC 9V45 96-Core Processor    wild 1.166/1.178* growmix 1.077/1.082 phase 1.132/1.144* regrow 1.177/1.184* grow64 1.159/1.167* grow1k 0.992/1.001 large 0.666/0.670
+w2   AMD EPYC 9V74 80-Core Processor    wild 1.178/1.185* growmix 1.012/1.018 phase 1.130/1.140* regrow 1.121/1.128* grow64 1.136/1.145* grow1k 0.965/0.970 large 0.714/0.717
+c2   AMD EPYC 7763 64-Core Processor    wild 1.126/1.135* growmix 1.027/1.032 phase 1.120/1.129* regrow 0.938/0.945 grow64 1.133/1.141* grow1k 0.954/0.962 large 0.671/0.676
+c2   AMD EPYC 9V45 96-Core Processor    wild 1.120/1.137* growmix 1.083/1.094 phase 1.084/1.095 regrow 0.988/0.993 grow64 1.145/1.153* grow1k 0.994/1.010 large 0.664/0.668
+c2   AMD EPYC 9V74 80-Core Processor    wild 1.196/1.205* growmix 1.022/1.027 phase 1.136/1.145* regrow 0.952/0.958 grow64 1.102/1.110* grow1k 0.959/0.973 large 0.715/0.719
+d    AMD EPYC 7763 64-Core Processor    wild 1.095/1.102* growmix 1.012/1.018 phase 1.082/1.093 regrow 0.995/1.002 grow64 1.074/1.084 grow1k 0.941/0.947 large 0.672/0.677
+d    AMD EPYC 9V45 96-Core Processor    wild 1.051/1.061 growmix 1.048/1.058 phase 1.011/1.023 regrow 1.098/1.105* grow64 1.122/1.129* grow1k 0.981/0.988 large 0.666/0.670
+d    AMD EPYC 9V74 80-Core Processor    wild 1.156/1.165* growmix 0.984/0.988 phase 1.091/1.102* regrow 1.058/1.065 grow64 1.033/1.042 grow1k 0.937/0.942 large 0.717/0.720
+dw   AMD EPYC 7763 64-Core Processor    wild 1.056/1.064 growmix 0.996/1.001 phase 1.050/1.058 regrow 0.988/0.995 grow64 1.072/1.081 grow1k 0.947/0.952 large 0.671/0.676
+dw   AMD EPYC 9V45 96-Core Processor    wild 1.082/1.092 growmix 1.041/1.046 phase 1.043/1.054 regrow 1.094/1.100* grow64 1.124/1.132* grow1k 0.983/0.990 large 0.666/0.670
+dw   AMD EPYC 9V74 80-Core Processor    wild 1.120/1.127* growmix 0.978/0.983 phase 1.067/1.077 regrow 1.046/1.053 grow64 1.067/1.078 grow1k 0.947/0.952 large 0.716/0.719
+dc   AMD EPYC 7763 64-Core Processor    wild 1.098/1.107* growmix 1.018/1.023 phase 1.079/1.087 regrow 0.929/0.936 grow64 1.089/1.096 grow1k 0.945/0.951 large 0.673/0.678
+dc   AMD EPYC 9V45 96-Core Processor    wild 1.051/1.059 growmix 1.052/1.056 phase 1.016/1.028 regrow 0.958/0.963 grow64 1.139/1.148* grow1k 0.985/0.992 large 0.666/0.670
+dc   AMD EPYC 9V74 80-Core Processor    wild 1.150/1.158* growmix 0.992/1.001 phase 1.089/1.101* regrow 0.930/0.937 grow64 1.052/1.062 grow1k 0.941/0.947 large 0.716/0.720
+dcw  AMD EPYC 7763 64-Core Processor    wild 1.070/1.085 growmix 1.004/1.009 phase 1.059/1.071 regrow 0.919/0.926 grow64 1.100/1.109* grow1k 0.952/0.957 large 0.670/0.675
+dcw  AMD EPYC 9V45 96-Core Processor    wild 1.085/1.096 growmix 1.046/1.050 phase 1.051/1.064 regrow 0.952/0.960 grow64 1.140/1.147* grow1k 0.984/0.990 large 0.666/0.671
+dcw  AMD EPYC 9V74 80-Core Processor    wild 1.129/1.144* growmix 0.982/0.986 phase 1.073/1.084 regrow 0.914/0.919 grow64 1.089/1.098 grow1k 0.960/0.979 large 0.715/0.719
+k    V=9 G=1.0000 admissible 
+w3   V=10 G=1.0005 NOT admissible ['grow64', 'phase@p571b-time-1-a2', 'grow64@p571b-time-2-a2', 'grow64@p571b-time-4-a2', 'wild@p571b-time-6', 'phase@p571b-time-6', 'wild@p571b-time-6-a2', 'phase@p571b-time-6-a2'] 
+w2   V=11 G=1.0087 NOT admissible ['wild', 'phase', 'grow64', 'wild@p571b-time-1-a2', 'phase@p571b-time-1-a2', 'grow64@p571b-time-1-a2', 'grow64@p571b-time-2-a2', 'grow1k@p571b-time-2-a2', 'wild@p571b-time-3-a2', 'grow64@p571b-time-4-a2', 'wild@p571b-time-6', 'phase@p571b-time-6', 'grow64@p571b-time-6', 'wild@p571b-time-6-a2', 'phase@p571b-time-6-a2', 'grow64@p571b-time-6-a2', 'grow64@p571b-time-8-a2'] 
+c2   V=8 G=0.9756 NOT admissible ['grow64', 'grow64@p571b-time-2-a2', 'grow64@p571b-time-4', 'grow64@p571b-time-4-a2', 'grow64@p571b-time-6-a2', 'growmix@p571b-time-7', 'grow64@p571b-time-7', 'grow64@p571b-time-8'] 
+d    V=5 G=0.9609 admissible -> current choice
+dw   V=3 G=0.9574 admissible -> current choice
+dc   V=4 G=0.9434 admissible 
+dcw  V=3 G=0.9426 admissible -> current choice
+CHOICE: dcw
