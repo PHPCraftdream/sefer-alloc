@@ -81,6 +81,7 @@ as a normal task (§6); do not start it from inside the check. A failed or unrea
 | Date | Newest release / tag seen | Tier A | Tier B | Action |
 |---|---|---|---|---|
 | 2026-12-09 | none on the project page (tags exist, none named); alpha | no (alpha; no release; toolchain pins not stated) | no (v2 pointers not bridged; atomics not mentioned) | watch only; plan and rule recorded |
+| 2026-12-22 | `anneal-v0.2.0-alpha.19` (2026-12-16, pre-release; also `cargo-anneal` 0.2.0-alpha.19 on crates.io) | no (criterion 1: the project still calls itself alpha software; criteria 2 to 4 not examined further) | no (the README says raw-pointer aliasing is not yet universally bridged; the release notes add an atomics model and a `--concurrent` mode, not examined) | watch only; read from the release notes, README and `docs/alpha.md`, nothing run |
 
 ## 6. Pilot design (applies only after Tier A)
 
