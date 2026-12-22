@@ -20,6 +20,10 @@ see [docs/changelog/README.md](docs/changelog/README.md) for the table of conten
 
 ## [0.3.0] (unreleased)
 
+### perf(opt-in): `production-fast`, one switch for every speedup that costs memory, task #573 (2026-12-22)
+
+- [perf(opt-in)] New Cargo feature `production-fast` = `production` + `small-lane-batch` (which implies `free-lane-own-bank`), off by default. `production` is unchanged. Owner decision of 2026-12-22: speedups with a memory cost are not promoted into `production`. The check-matrix rows of `small-lane-batch` now build through this feature.
+
 ### perf(opt-in): `small-lane-batch`, a 64-slot magazine with grouped free lists and issue prefetch, task #572 (2026-12-22)
 
 - [perf(opt-in)] New Cargo feature `small-lane-batch`, off by default and not part of `production`; it implies `free-lane-own-bank`. Classes up to 1024 B get a 64-slot magazine (larger classes stay at 16) with a one-magazine depot floor for 16..144 B and none above; magazine flushes that link 4 or more same-segment blocks write grouped free-list links, which a refill consumes and prefetches; each small magazine issue write-prefetches the next block. Without `virgin-zero-skip`, `HeapCore` grows by 18,816 B (to 26,952 B under `production`) and the depot in the same registry slot shrinks by 9,216 B, so a slot grows by 9,600 B net. With the feature the registry slot and the shared fallback heap are written in place and no `HeapCore` or magazine value is built on the stack; the size is pinned at the previous budget plus exactly the magazine's growth. `hardened` removes the whole bundle. No speedup is claimed for the code in the tree, which was not itself measured: the evidence is from throwaway prototype builds (`docs/perf/P630_ALLOCATION_LEVERS_RESULTS.md`).

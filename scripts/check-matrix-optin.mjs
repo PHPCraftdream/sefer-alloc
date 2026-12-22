@@ -122,7 +122,7 @@ export const OPTIN_ROWS = [
   {
     id: 'test-small-lane-batch',
     kind: 'test',
-    features: 'production small-lane-batch internals bench-internals',
+    features: 'production-fast internals bench-internals',
     extraArgs: ['--test', 'small_lane_batch', ...FREE_PATH_TESTS],
     note:
       'The bundle itself (tests/small_lane_batch.rs) and the free-path tests ' +
@@ -131,7 +131,7 @@ export const OPTIN_ROWS = [
   {
     id: 'test-small-lane-batch-misuse-checks',
     kind: 'test',
-    features: 'production small-lane-batch misuse-checks internals bench-internals',
+    features: 'production-fast misuse-checks internals bench-internals',
     target: { flag: '--test', name: 'small_lane_batch' },
     note:
       'With the state-byte guards: a run with a rejected entry must stay ' +
@@ -140,7 +140,7 @@ export const OPTIN_ROWS = [
   {
     id: 'test-small-lane-batch-virgin',
     kind: 'test',
-    features: 'production small-lane-batch virgin-zero-skip internals bench-internals',
+    features: 'production-fast virgin-zero-skip internals bench-internals',
     target: { flag: '--test', name: 'small_lane_batch' },
     note: 'The u64 virgin mask: zeroed allocation after recycling.',
   },
@@ -148,7 +148,7 @@ export const OPTIN_ROWS = [
   {
     id: 'check-small-lane-batch-warnings',
     kind: 'check',
-    features: 'production small-lane-batch carve-first internals',
+    features: 'production-fast carve-first internals',
     extraArgs: ['--all-targets'],
     env: { RUSTFLAGS: '-D warnings' },
     note:

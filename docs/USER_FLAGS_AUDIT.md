@@ -109,6 +109,7 @@ matrix; **note** = named in the README Feature-inventory note;
 | `default` | yes (`= ["std"]`) | row (dedicated row explaining the alias) | none: alias documented |
 | `free-route-bank-first` | yes | row (opt-in experimental own-free lane probe order; NO-GO on instrumented builds; not application API) | none |
 | `free-lane-own-bank` | yes | row (opt-in one-lookup own-free lane with the compact bank; not in `production`, no measurement of the code in the tree; prototype builds: P630) | none |
+| `production-fast` | yes | row (opt-in combinator: `production` + `small-lane-batch`, every speedup that costs memory behind one switch; owner decision 2026-12-22) | none |
 | `small-lane-batch` | yes | row (opt-in bundle: 64-slot magazine, grouped free-list links, issue prefetch; implies `free-lane-own-bank`; not in `production`, no measurement of the code in the tree; prototype builds: P630) | none |
 | `compact-segment-prefix` | yes | row (in `production` since task #473; effective-layout gate: misuse-checks/hardened/debug/Miri/Kani keep the full StateByte fallback; actual compact layout release-only; measured by P504 and the same-job slots of task #473) | none |
 | `std` | yes | row | none |
@@ -244,8 +245,8 @@ via the root bundle. [Code-derived]
 2026-12-22 (task #568): the manifest has 39 root keys and the README matrix
 39 rows. [Code-derived]
 
-2026-12-22 (task #572): the manifest has 40 root keys and the README matrix
-40 rows. [Code-derived]
+2026-12-22 (task #572): the manifest has 41 root keys and the README matrix
+41 rows. [Code-derived]
 
 ## 4. Remaining gaps and proposed next steps
 
