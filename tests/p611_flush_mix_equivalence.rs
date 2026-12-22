@@ -7,10 +7,10 @@
 //! interleaves at least two segment roots (plus one null slot) is flushed
 //! through each path on its OWN core. Anti-vacuity: the C1 path must move
 //! `partition_events` exactly once. Correctness (per core): exactly the
-//! flushed blocks retire credits, freed blocks read FREE, a refill hands back
-//! EXACTLY the flushed non-null set (no duplicates, no still-live block), and
-//! base and C1 observable outcomes (segment-relative offsets, live-count
-//! drops) are identical.
+//! flushed blocks retire credits, freed blocks read FREE, a refill larger than
+//! the free room of one segment hands back EVERY flushed block, with no
+//! duplicate and no still-live block, and base and C1 observable outcomes
+//! (segment-relative offsets, live-count drops) are identical.
 
 #![cfg(all(
     feature = "alloc-global",
@@ -33,6 +33,9 @@ static TEST_LOCK: Mutex<()> = Mutex::new(());
 const N: usize = 2600;
 /// Non-null blocks; with the null slot the batch is the magazine half (8).
 const BATCH: usize = 7;
+/// A refill serves the current segment (free list, then fresh carve) before the
+/// free lists of other segments, so it must exceed one segment's 1024 pages.
+const REFILL: usize = 1024 + BATCH;
 
 /// Normalized per-core observable outcome (no raw addresses: the two cores
 /// live at different addresses, so only offsets/amounts are comparable).
@@ -112,7 +115,6 @@ fn run_path(
     batch: &[*mut u8],
     mix: bool,
 ) -> Outcome {
-    let kept = *out.iter().find(|p| !batch.contains(p)).expect("kept block");
     let roots: HashSet<usize> = batch
         .iter()
         .filter(|p| !p.is_null())
@@ -180,34 +182,33 @@ fn run_path(
         }
         live_drops.push(drop);
     }
-    let want = batch.iter().filter(|p| !p.is_null()).count();
-    let mut got = vec![null_mut::<u8>(); want];
-    let n = core.refill_class(c, want, &mut got);
-    assert_eq!(n, want, "flushed blocks must all return to the free list");
+    let mut got = vec![null_mut::<u8>(); REFILL];
+    let n = core.refill_class(c, REFILL, &mut got);
+    assert_eq!(n, REFILL, "refill must be served in full");
     let flushed: HashSet<usize> = batch
         .iter()
         .filter(|p| !p.is_null())
         .map(|&p| p as usize)
         .collect();
     let got_set: HashSet<usize> = got.iter().map(|&p| p as usize).collect();
-    assert_eq!(got_set.len(), want, "no duplicates in the refill");
-    assert_eq!(
-        got_set, flushed,
-        "refill must hand back exactly the flushed set"
+    assert_eq!(got_set.len(), REFILL, "no duplicates in the refill");
+    assert!(
+        flushed.is_subset(&got_set),
+        "every flushed block must return: missing {:x?}",
+        flushed.difference(&got_set).collect::<Vec<_>>()
     );
     assert!(
-        !got_set.contains(&(kept as usize)),
-        "kept live block must not be recycled"
+        out.iter()
+            .map(|&p| p as usize)
+            .filter(|p| !flushed.contains(p))
+            .all(|p| !got_set.contains(&p)),
+        "a still-live block was handed out again"
     );
     let mut flushed_offsets: Vec<usize> = flushed.iter().map(|&p| offset(p as *mut u8)).collect();
     flushed_offsets.sort_unstable();
     let mut got_offsets: Vec<usize> = got.iter().map(|&p| offset(p)).collect();
     got_offsets.sort_unstable();
     live_drops.sort_unstable();
-    assert_eq!(
-        got_offsets, flushed_offsets,
-        "returned set is exactly the flushed logical set"
-    );
     Outcome {
         flushed_offsets,
         got_offsets,
