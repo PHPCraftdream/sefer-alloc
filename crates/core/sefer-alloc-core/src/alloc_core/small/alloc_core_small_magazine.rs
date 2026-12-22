@@ -625,6 +625,81 @@ impl AllocCore {
         recycled
     }
 
+    /// P611 C1 (`flush-mix`): the magazine overflow flush with the batch
+    /// partitioned by segment. Each distinct segment is resolved ONCE (the
+    /// caller's `proven_root`, else memo -> exact-base bank -> hash) and its
+    /// blocks go through one `flush_run` in source order; the caller's array is
+    /// not reordered. One group per segment also means that no base is met
+    /// again after a run recycled it (the L-4 case of `flush_class_internal`).
+    /// A batch longer than the magazine half takes `flush_class_internal`.
+    ///
+    /// # Safety
+    ///
+    /// Same contract as `flush_class_internal` for every entry of `blocks`, plus
+    /// `proven_root` is the canonical registered root (SEGMENT-aligned) of a
+    /// live segment of this core that stays live for the whole call.
+    #[cfg(feature = "flush-mix")]
+    #[cfg_attr(not(feature = "internals"), allow(dead_code))]
+    #[inline(never)]
+    #[allow(unsafe_code)] // Caller-pointer contract, as `flush_class_internal`.
+    #[doc(hidden)]
+    pub unsafe fn flush_class_mix(
+        &mut self,
+        class_idx: usize,
+        proven_root: *mut u8,
+        blocks: &[*mut u8],
+    ) {
+        /// The magazine half (`FLUSH_N`); the partition is a one-byte mask.
+        const MAX_BATCH: usize = 8;
+        if blocks.len() > MAX_BATCH {
+            // SAFETY: identical caller contract (see above).
+            unsafe { self.flush_class_internal(class_idx, blocks) };
+            return;
+        }
+        debug_assert_eq!(self.table.canonical_base_of(proven_root), Some(proven_root));
+        #[cfg(feature = "bench-internals")]
+        sefer_segment::support::counters_impl::flush_mix_diag::record_partition_event();
+
+        let mut pending: u32 = 0;
+        for (slot, ptr) in blocks.iter().enumerate() {
+            pending |= u32::from(!ptr.is_null()) << slot;
+        }
+        let mut group: [*mut u8; MAX_BATCH] = [core::ptr::null_mut(); MAX_BATCH];
+        while pending != 0 {
+            let candidate = os::segment_base_of_ptr(blocks[pending.trailing_zeros() as usize]);
+            let mut len = 0;
+            let mut rest = pending;
+            while rest != 0 {
+                let slot = rest.trailing_zeros() as usize;
+                rest &= rest - 1;
+                if os::segment_base_of_ptr(blocks[slot]) == candidate {
+                    group[len] = blocks[slot];
+                    len += 1;
+                    pending &= !(1 << slot);
+                }
+            }
+            let base = if candidate.addr() == proven_root.addr() {
+                proven_root
+            } else {
+                let (root, hash_used) = self.table.canonical_base_of_mix(candidate);
+                #[cfg(feature = "bench-internals")]
+                if hash_used {
+                    sefer_segment::support::counters_impl::flush_mix_diag::record_hash_double_miss(
+                    );
+                }
+                #[cfg(not(feature = "bench-internals"))]
+                let _ = hash_used;
+                match root {
+                    Some(root) => root,
+                    None => continue,
+                }
+            };
+            // `true`: every entry of `group[..len]` is non-null and in
+            // `candidate`'s segment, so the run is the whole slice.
+            let _ = self.flush_run::<true>(class_idx, base, candidate, &group[..len], 0);
+        }
+    }
+
     /// Flush ONE run of blocks that all share segment `base` (Э8). See
     /// `flush_class` for splice and batched-credit policy reasoning. The run
     /// starts at `blocks[start]` (non-null, `segment_base_of_ptr == candidate`)
