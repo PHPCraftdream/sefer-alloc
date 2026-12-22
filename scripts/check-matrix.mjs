@@ -799,6 +799,9 @@ export const PER_PR_ROWS = [
       '--test', 'p621_default_no_behavior_change', '--test', 'p621_owner_change_resets_predictor', '--test', 'p621_s0b_refill_coverage'],
     note: 'Task #540 P621 S0/S0b: the only rows that RUN all seven tests/p621_*.rs files, including the new tests/p621_s0b_refill_coverage.rs (Option B: no Cargo.toml [[test]] entries; check-carve-first-tests only check --tests). Features = the minimal conjunction covering all seven file cfgs: carve-first implies alloc-global -> alloc-xthread, alloc-decommit, fastbin; internals+bench-internals cover the dbg hooks/readbacks. No target (one target cannot express 7 files); repeatable --test runs each file as its own process (process-global first-config-wins mode/counters, one #[test] per file).',
   },
+  { id: 'test-p611-flush-mix', kind: 'test', features: 'flush-mix internals bench-internals',
+    extraArgs: ['--test', 'p611_flush_mix_equivalence'],
+    note: 'Task #559 P611 C1: the only row that RUNS tests/p611_flush_mix_equivalence.rs. The file excludes `hardened`, so --all-features compiles it to nothing.' },
   // P504 (task #444): the opt-in compact small-segment prefix is the real
   // Cargo feature `compact-segment-prefix` (OFF by default, NOT in
   // `production`). The feature is an EFFECTIVE-layout gate: in

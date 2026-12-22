@@ -34,6 +34,13 @@ pub mod directory_stats;
 #[path = "facade/flush_lookup_diag.rs"]
 #[doc(hidden)]
 pub mod flush_lookup_diag_impl;
+// P611 C1: per-thread `flush-mix` overflow-flush diagnostic counters.
+// One-file/one-export sibling; exposed cross-crate as
+// `counters_impl::flush_mix_diag`.
+#[cfg(all(feature = "flush-mix", feature = "bench-internals"))]
+#[path = "facade/flush_mix_diag.rs"]
+#[doc(hidden)]
+pub mod flush_mix_diag_impl;
 #[path = "facade/leaf_slab.rs"]
 pub(crate) mod leaf_slab;
 #[path = "node.rs"]

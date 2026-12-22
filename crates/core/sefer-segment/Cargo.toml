@@ -32,6 +32,9 @@ bench-internals = ["alloc-core", "sefer-policy/bench-internals", "sefer-platform
 # Incompatible configurations keep the original full StateByte layout.
 compact-segment-prefix = []
 fastbin = ["alloc-global", "alloc-xthread", "sefer-platform/fastbin"]
+# P611 C1 diagnostic magazine overflow flush support (default OFF, not in
+# `production`; builds without it unchanged).
+flush-mix = []
 hardened = ["fastbin", "misuse-checks"]
 internals = ["sefer-policy/internals", "sefer-platform/internals", "sefer-ghost/internals"]
 large-cache-extended = ["sefer-policy/large-cache-extended"]
