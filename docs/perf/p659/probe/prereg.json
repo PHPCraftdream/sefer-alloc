@@ -1,0 +1,3 @@
+{"note": "p659 large 64k pages against finer spans, windows", "os": "windows", "kind": "opt-in",
+ "target": ["large_dense"], "target_ratio": "head/mi", "target_bound": 1.00,
+ "memory": "reported", "max_runs": 2}
