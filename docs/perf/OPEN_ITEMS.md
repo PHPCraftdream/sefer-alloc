@@ -233,6 +233,14 @@ stays as an `[L]` revisit item; no runtime change shipped for it. Evidence:
     >   `docs/reviews/2026-08-04-release-stabilization-audit.md` (confirms the
     >   mismatch persists at audit time).
 
+173. **[L] `windows-64k-pages` — 64 KiB pages for ordinary small segments on Windows: implemented, not measured.** (Filed 2026-12-23, task #590 stage S3 fix 1.)
+
+   > **Current state**
+   > - **Status:** OPEN — code and tests in the tree, default off, in no bundle.
+   > - **Current number-or-verdict:** none for the allocator. OS-level probe only (4 MiB regions against the plain path, hosted runners): first touch of all pages 43 to 49 % faster, release about 5 % faster, sparse use (one 4 KiB page per 64 KiB) 16 times the working set.
+   > - **Next trigger:** paired Windows A/B of `production` against `production windows-64k-pages` on the G1 scenarios, with `windows_64k_page_reservations()` above zero as the activation proof, page-fault count, and peak working set (and peak commit) against mimalloc. `wild` is the memory risk: an estimate from its size distribution (not a measurement) is about 25 MiB more resident memory. Then the owner rule for speedups with a memory cost applies (`production-fast`, not `production`).
+   > - **Evidence:** `tests/windows_64k_pages.rs`, `crates/platform/aligned-vmem/tests/windows_64k_pages.rs`, `.../windows_64k_pages_refused.rs` (behaviour only).
+
 ### [D] Deferred designs — implement only if trigger/victim materializes
 
 131. **[D] D1″ — sidecar с одной картой классов и ленивым обнулением по водяному знаку (C2 из D1′), запаркован с условиями входа.** (Filed 2026-10-29; `docs/perf/D1_PRIME_VERDICT.md`.)

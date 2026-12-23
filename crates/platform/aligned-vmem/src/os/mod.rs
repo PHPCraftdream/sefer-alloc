@@ -48,6 +48,14 @@ pub(crate) use unix::{decommit_pages_impl, recommit_pages_impl};
 #[cfg(all(unix, not(miri)))]
 pub(crate) use unix::{release_reservation, reserve_aligned_raw, sysconf, _SC_PAGESIZE};
 
+#[cfg(all(
+    windows,
+    target_pointer_width = "64",
+    not(miri),
+    not(aligned_vmem_mock),
+    feature = "windows-64k-pages"
+))]
+pub(crate) use windows::pages_64k;
 #[cfg(all(windows, not(miri), feature = "huge-pages"))]
 pub(crate) use windows::reserve_aligned_huge_raw;
 #[cfg(all(windows, not(miri), feature = "lazy-commit", not(aligned_vmem_mock)))]
