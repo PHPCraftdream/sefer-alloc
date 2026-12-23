@@ -13,7 +13,7 @@ const MIB: usize = 1024 * 1024;
 fn aligned_eager_reserve_is_one_exact_region() {
     #[cfg(feature = "bench-internals")]
     aligned_vmem::reset_bench_internals_counters();
-    let sizes = [4 * MIB, 8 * MIB, 36 * MIB];
+    let sizes = [320 * 1024, 4 * MIB, 4 * MIB + MIB / 2, 8 * MIB, 36 * MIB];
     for &size in &sizes {
         let r = reserve_aligned(size, 4 * MIB).expect("reserve");
         let base = r.as_ptr();

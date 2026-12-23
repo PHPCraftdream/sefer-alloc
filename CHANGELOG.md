@@ -20,6 +20,14 @@ see [docs/changelog/README.md](docs/changelog/README.md) for the table of conten
 
 ## [0.3.0] (unreleased)
 
+### Test: acceptance of terminal ingress and Large alignment closed; more ThreadSanitizer targets, task #588 (2026-12-23)
+
+- [CI] ThreadSanitizer also runs the fallback heap, registry saturation, bounded maintenance visits and the terminal ingress tests. Correctness cards 162 (terminal ingress, ownerless reclamation) and 163 (Large alignment at or above 4 MiB) are closed with green native, Miri and ThreadSanitizer runs; the paused `Box` frame stays the accepted defect of card 164. No library code changed.
+
+### perf(opt-in): `production-fast` gains `windows-64k-pages`, task #590 (2026-12-23)
+
+- [perf(opt-in)] `production-fast` = `production` + `small-lane-batch` + `peak-retention` + `dense-large-huge` + `windows-64k-pages`. On six Windows hosts, over the previous `production-fast`: `growmix` 0.5753, `regrow` 0.6444, `grow1k` 0.7120, `grow64` 0.8554, `phase` 0.9858, `wild` and `large` unchanged. Memory cost: the peak working set of `phase` grows from 179.7 to 236.0 MiB. No effect outside 64-bit Windows; `production` is unchanged (`docs/perf/P653_WINDOWS_PAIRS_RESULTS.md`, part C).
+
 ### Measurement preparation: T1, product Large regions against the emulator, task #589 (2026-12-23)
 
 - [measurement] Preregistration and tools for the series that decides whether the product's shared Large regions keep the speed of the P646 emulator (`docs/perf/P654_T1_PREREG.md`, `docs/perf/p654/`, manual workflow `p654_t1_slot.yml`). Not run; no allocator code changed; no speedup is claimed.
@@ -38,6 +46,10 @@ see [docs/changelog/README.md](docs/changelog/README.md) for the table of conten
 ### Measurement preparation: the gate of `class-run-records`, task #586 (2026-12-23)
 
 - [measurement] Preregistration and tools for the measurement that decides whether `class-run-records` joins `production-fast` (`docs/perf/P647_CLASS_RUN_RECORDS_GATE_DESIGN.md`, `docs/perf/p647/`, manual workflow `p647_slot.yml`). Not run; no runtime code changed; no speedup is claimed.
+
+### perf(opt-in): smaller Large spans on Windows, task #591 (2026-12-23)
+
+- [perf(opt-in)] New feature `windows-large-spans` (off by default, in no bundle): on Windows a Large span is the request (header page included) rounded up to an eighth of its power of two, at least 64 KiB and never above the 4 MiB rounding; a `realloc` destination gets room for twice the size. On six Windows hosts peak commit of `wild` falls from 1214 to 432 MiB and of `phase` from 1730 to 543 MiB (mimalloc: 428 and 546) and `large` takes 0.9265 of the time, but `realloc_x2_cold` takes 1.0869: NO-GO for `production-fast` by the preregistered rule (`docs/perf/P652_WINDOWS_LARGE_SPANS_RESULTS.md`). No effect elsewhere or with `exact-span-large`. A version with four times the room was worse and is not in the tree.
 
 ### perf(opt-in): `production-fast` gains the density gate `dense-large-huge`, task #592 (2026-12-23)
 
@@ -59,6 +71,10 @@ see [docs/changelog/README.md](docs/changelog/README.md) for the table of conten
 ### perf(opt-in): `class-run-records`, one class record per carved run, task #579 (2026-12-23)
 
 - [perf(opt-in)] New feature `class-run-records` (off by default, in no bundle): the class of carved blocks below 1 KiB is recorded per run, up to two run descriptors per 4 KiB page, instead of one byte per block; a third run in a page falls back to the byte record. The same frees are accepted and rejected. Cost: the sidecar span of a 4 MiB segment grows from 52 to 60 KiB. No speedup is claimed; not measured (`docs/perf/P641_CLASS_RUN_RECORDS_DESIGN.md`).
+
+### perf(opt-in): a threshold for the 64 KiB pages on Windows, task #590 (2026-12-23)
+
+- [perf(opt-in)] `windows-64k-pages` now starts at the 33rd ordinary small segment the process reserves, so programs below 128 MiB of small segments keep 4 KiB pages. New setting `LargeCacheConfig::windows_64k_pages_after_segments` (`1` from the first, `0` never; process-wide, first config wins) and `DEFAULT_WINDOWS_64K_PAGES_AFTER_SEGMENTS`. No speedup is claimed for the threshold; not measured.
 
 ### perf(opt-in): 64 KiB pages for small segments on Windows, task #590 (2026-12-23)
 

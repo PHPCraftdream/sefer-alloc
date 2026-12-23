@@ -25,6 +25,11 @@
 //!       multiple of `SEGMENT`).
 
 #![cfg(all(feature = "alloc-core", feature = "internals"))]
+// `windows-large-spans` has its own file and replaces the 4 MiB rounding.
+#![cfg(any(
+    feature = "exact-span-large",
+    not(all(windows, feature = "windows-large-spans"))
+))]
 
 use core::alloc::Layout;
 use sefer_alloc::{AllocCore, SegmentLayout};

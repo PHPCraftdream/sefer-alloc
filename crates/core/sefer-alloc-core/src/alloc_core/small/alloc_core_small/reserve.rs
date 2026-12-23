@@ -67,6 +67,53 @@ pub(crate) fn huge_page_after() -> u64 {
 }
 
 // ── end Phase 3 ──────────────────────────────────────────────────────────
+/// `windows-64k-pages`: threshold published by the first config.
+#[cfg(all(
+    feature = "windows-64k-pages",
+    not(feature = "numa-aware"),
+    not(feature = "small-segment-lazy-commit")
+))]
+static WIN64K_AFTER: AtomicU64 = AtomicU64::new(u64::MAX);
+
+/// Publish the 64 KiB-page threshold; the first call wins.
+#[cfg(all(
+    feature = "alloc-decommit",
+    feature = "windows-64k-pages",
+    not(feature = "numa-aware"),
+    not(feature = "small-segment-lazy-commit")
+))]
+pub(crate) fn publish_windows_64k_pages_after(segments: usize) {
+    let _ = WIN64K_AFTER.compare_exchange(
+        u64::MAX,
+        segments as u64,
+        Ordering::Relaxed,
+        Ordering::Relaxed,
+    );
+}
+
+/// The next ordinary small segment, with 64 KiB pages from the configured
+/// reservation of the process on.
+#[cfg(all(
+    feature = "windows-64k-pages",
+    not(feature = "numa-aware"),
+    not(feature = "small-segment-lazy-commit")
+))]
+fn reserve_small_windows() -> Option<Segment> {
+    let after = match WIN64K_AFTER.load(Ordering::Relaxed) {
+        u64::MAX => {
+            sefer_policy::windows_64k_pages::DEFAULT_WINDOWS_64K_PAGES_AFTER_SEGMENTS as u64
+        }
+        v => v,
+    };
+    // Read only, the caller counts after the reservation: racing threads may
+    // see one count and start a few segments late.
+    if after != 0 && SMALL_SEGMENTS_RESERVED.load(Ordering::Relaxed) + 1 >= after {
+        Segment::reserve_small_64k_pages()
+    } else {
+        Segment::reserve(SEGMENT)
+    }
+}
+
 impl AllocCore {
     /// Reserve a fresh small segment, initialise its metadata, register it,
     /// and set it as the current small segment. Returns its base.
@@ -272,14 +319,14 @@ impl AllocCore {
             let mut seg = Segment::reserve(SEGMENT);
             // Eager commit of the whole segment only: the flag is given at
             // commit time, so the lazy and NUMA arms keep their own path.
-            // Ordinary segments only: carved densely, and a heap reaches its
-            // first one only after its primordial segment is full.
+            // Ordinary segments only: carved densely, and only from the
+            // configured reservation of the process on.
             #[cfg(all(
                 not(feature = "small-segment-lazy-commit"),
                 feature = "windows-64k-pages"
             ))]
             #[allow(unused_mut)]
-            let mut seg = Segment::reserve_small_64k_pages();
+            let mut seg = reserve_small_windows();
             // Mechanism 2 (task #51 / follow-up): same pool-drain-and-retry
             // guard as the numa-aware arm above.
             #[cfg(feature = "alloc-decommit")]
@@ -304,7 +351,7 @@ impl AllocCore {
                     feature = "windows-64k-pages"
                 ))]
                 {
-                    seg = Segment::reserve_small_64k_pages();
+                    seg = reserve_small_windows();
                 }
             }
             // oxx R2-05: both the lazy (`small-segment-lazy-commit`) and

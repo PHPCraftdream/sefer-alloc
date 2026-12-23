@@ -82,7 +82,10 @@ fn grow_within_span_returns_same_ptr() {
     // SAFETY (R6-MS-1/2): honoring the `unsafe fn` contract — the pointer is a live allocation made with the matching old_layout, freed exactly once; the old pointer is consumed on a non-null return.
     let new_ptr = unsafe { ac.realloc(ptr, old_layout, new_size) };
     assert!(!new_ptr.is_null());
-    #[cfg(not(feature = "exact-span-large"))]
+    #[cfg(not(any(
+        feature = "exact-span-large",
+        all(windows, feature = "windows-large-spans")
+    )))]
     assert_eq!(
         ptr, new_ptr,
         "in-place Large grow must return the SAME pointer"
@@ -205,7 +208,10 @@ fn dealloc_after_inplace_grow_then_reuse() {
     // SAFETY (R6-MS-1/2): honoring the `unsafe fn` contract — the pointer is a live allocation made with the matching old_layout, freed exactly once; the old pointer is consumed on a non-null return.
     let new_ptr = unsafe { ac.realloc(ptr, old_layout, new_size) };
     assert!(!new_ptr.is_null());
-    #[cfg(not(feature = "exact-span-large"))]
+    #[cfg(not(any(
+        feature = "exact-span-large",
+        all(windows, feature = "windows-large-spans")
+    )))]
     assert_eq!(ptr, new_ptr, "must be in-place");
 
     // Free the grown block with the NEW layout.

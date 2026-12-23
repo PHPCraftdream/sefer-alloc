@@ -108,6 +108,8 @@ mod large_dense;
 mod peak_retention;
 #[cfg(feature = "alloc-decommit")]
 mod thp;
+#[cfg(feature = "windows-64k-pages")]
+pub use crate::windows_64k_pages::DEFAULT_WINDOWS_64K_PAGES_AFTER_SEGMENTS;
 
 // ── Default constants (kept in sync with the old env-parser defaults) ─────────
 
@@ -400,6 +402,11 @@ pub struct LargeCacheConfig {
     /// or pool knob, or a headroom below 256 MiB still switch the retention
     /// off; at most 8160 MiB. Inert without the feature.
     pub peak_retention_bytes: Option<usize>,
+
+    /// `windows-64k-pages`: the ordinary small segment, counted over the
+    /// process, from which 64 KiB pages are used; `None` = 33, `0` never.
+    #[cfg(feature = "windows-64k-pages")]
+    pub windows_64k_pages_after_segments: Option<usize>,
 }
 
 /// Default of [`LargeCacheConfig::huge_page_after_segments`]: the very first
@@ -465,6 +472,8 @@ impl LargeCacheConfig {
             huge_page_realloc_min_bytes: None,
             decommit_cached_payload: choice,
             peak_retention_bytes: None,
+            #[cfg(feature = "windows-64k-pages")]
+            windows_64k_pages_after_segments: None,
         }
     }
 

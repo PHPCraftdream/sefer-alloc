@@ -167,7 +167,10 @@ fn xspan_large_span_bound_untouched() {
     let reject_before = AllocCore::dbg_local_reject_frees();
     let foreign_before = AllocCore::dbg_foreign_or_unroutable_frees();
 
-    #[cfg(feature = "exact-span-large")]
+    #[cfg(any(
+        feature = "exact-span-large",
+        all(windows, feature = "windows-large-spans")
+    ))]
     {
         // In-window foreign address probed while LIVE (see doc): same 4 MiB
         // key window (same mask -> same candidate), offset 3.5 MiB >= the
@@ -185,7 +188,10 @@ fn xspan_large_span_bound_untouched() {
     // SAFETY: exact start of a live Large allocation.
     unsafe { ac.dealloc(p, big) };
 
-    #[cfg(not(feature = "exact-span-large"))]
+    #[cfg(not(any(
+        feature = "exact-span-large",
+        all(windows, feature = "windows-large-spans")
+    )))]
     {
         // Same in-window address, probed after the exact free (the segment
         // is deregistered by then, so the rejection is the key-window miss;

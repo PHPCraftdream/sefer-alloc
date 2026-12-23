@@ -38,6 +38,8 @@ large-dense-levers = []
 numa-aware = []
 windows-64k-pages = ["aligned-vmem/windows-64k-pages"]
 exact-span-large = []
+# Leaf of the root `windows-large-spans` feature.
+windows-large-spans = []
 large-reserved-capacity = ["aligned-vmem/lazy-commit"]
 primordial-lazy-commit = ["aligned-vmem/lazy-commit"]
 small-segment-lazy-commit = ["aligned-vmem/lazy-commit"]
