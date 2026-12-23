@@ -110,7 +110,7 @@ matrix; **note** = named in the README Feature-inventory note;
 | `free-lane-own-bank` | yes | row (opt-in one-lookup own-free lane with the compact bank; not in `production`, no measurement of the code in the tree; prototype builds: P630) | none |
 | `production-fast` | yes | row (opt-in combinator: `production` + `small-lane-batch` + `peak-retention`, every speedup that costs memory behind one switch; owner decision 2026-12-22) | none |
 | `small-lane-batch` | yes | row (opt-in bundle: 64-slot magazine, grouped free-list links, issue prefetch; implies `free-lane-own-bank`; not in `production`, no measurement of the code in the tree; prototype builds: P630) | none |
-| `peak-retention` | yes | row (opt-in bounded retention up to the heap's recent peak, 768 MiB process budget; part of `production-fast`, not of `production`; not measured) | none |
+| `peak-retention` | yes | row (opt-in bounded retention up to the heap's recent peak, process budget 768 MiB unless `LargeCacheConfig::peak_retention_bytes` sets it; part of `production-fast`, not of `production`; not measured) | none |
 | `compact-segment-prefix` | yes | row (in `production` since task #473; effective-layout gate: misuse-checks/hardened/debug/Miri/Kani keep the full StateByte fallback; actual compact layout release-only; measured by P504 and the same-job slots of task #473) | none |
 | `std` | yes | row | none |
 | `experimental` | yes | row | none |

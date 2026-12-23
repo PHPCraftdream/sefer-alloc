@@ -110,7 +110,7 @@ impl HeapCore {
         feature = "internals"
     ))]
     #[must_use]
-    pub fn dbg_peak_retention(&self) -> (bool, usize, usize, usize, usize) {
+    pub fn dbg_peak_retention(&self) -> (bool, usize, usize, usize, usize, usize) {
         self.core.dbg_peak_retention()
     }
 }
