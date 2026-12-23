@@ -113,7 +113,8 @@ impl HeapCore {
             // observe a stale set bit from whatever virgin block last lived here.
             #[cfg(feature = "virgin-zero-skip")]
             {
-                self.tcache.classes[c].virgin_mask &= !(1 << new_cnt);
+                self.tcache.classes[c].virgin_mask &=
+                    !crate::registry::heap_core::state::tcache::virgin_bit(new_cnt);
             }
             #[cfg(feature = "alloc-stats")]
             if let Some(hits) = self.tcache_hits {

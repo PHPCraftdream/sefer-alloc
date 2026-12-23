@@ -20,6 +20,12 @@ see [docs/changelog/README.md](docs/changelog/README.md) for the table of conten
 
 ## [0.3.0] (unreleased)
 
+### feat(opt-in): `deep-magazine`, a 128-slot magazine for 16..144 B, task #590 (2026-12-23)
+
+- [perf(opt-in)] Not measured; no speedup is claimed. New opt-in feature `deep-magazine` (implies `small-lane-batch`, in no bundle, compiled out under `hardened`): the magazine of the classes 16..144 B holds 128 blocks and still exchanges 64 with the depot, keeping the newest. `HeapCore` grows by 25,088 B and a thread can cache up to 31,744 B more in blocks. Builds without the feature keep their layouts and paths (`docs/perf/P662_DEEP_MAGAZINE.md`).
+- [measurement] `registry::dbg_magazine_exchanges()` (`internals` + `bench-internals`) and the judge fields `mag_parks` / `mag_reloads` count the depot exchanges.
+- [test] `tests/deep_magazine.rs`; two rows in `scripts/check-matrix-optin.mjs`.
+
 ### Measurement tool: the wild judge gets one code path per arm, task #593 (2026-12-23)
 
 - [measurement] No library code changed. `examples/g1_wild_judge` times each arm of the living workflows through its own directly called functions, chosen once before the timer; other arms share the old `match`. New record field `dispatch`; `--cfg judge_extra_arms` adds dummy arms for an isolation check. Not measured; times are not comparable with earlier judges (`docs/perf/P658_JUDGE_PER_ARM.md`).

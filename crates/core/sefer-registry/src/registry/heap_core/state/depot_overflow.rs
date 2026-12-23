@@ -11,9 +11,9 @@
 
 use crate::alloc_core::size_classes::{SIZE_CLASS_TABLE, SMALL_CLASS_COUNT};
 use crate::registry::heap_core::state::depot::DEPOT_CLASSES;
-use crate::registry::heap_core::state::tcache::TCACHE_CAP;
+use crate::registry::heap_core::state::tcache::XFER_CAP;
 
-type Mag = [*mut u8; TCACHE_CAP];
+type Mag = [*mut u8; XFER_CAP];
 const REC: usize = core::mem::size_of::<Mag>();
 /// Cold events per decay epoch at least (the epoch also spans twice the
 /// occupied records, so a full park/reload cycle fits in one epoch).
@@ -22,7 +22,7 @@ pub(crate) const EPOCH_MIN: u32 = 256;
 pub(crate) const DECAY_WORK: u32 = 4;
 /// Overflow reloads per bounded remote-ingress check: one per 128 reloaded
 /// blocks (8 reloads of 16, or 2 of 64 under `small-lane-batch`).
-pub(crate) const INGRESS_PERIOD: u32 = (128 / TCACHE_CAP) as u32;
+pub(crate) const INGRESS_PERIOD: u32 = (128 / XFER_CAP) as u32;
 
 /// TEST-ONLY fault hook: the next `n` overflow reservations fail as if the
 /// OS refused them (the commit side uses `aligned-vmem`'s own hook).
@@ -39,7 +39,7 @@ fn reserve_fault_fires() -> bool {
         .is_ok()
 }
 
-const _: () = assert!(REC == TCACHE_CAP * 8);
+const _: () = assert!(REC == XFER_CAP * 8);
 const _: () = assert!(DEPOT_CLASSES <= 32);
 const _: () = assert!(SMALL_CLASS_COUNT <= 64);
 
@@ -98,7 +98,7 @@ pub(crate) struct DepotOverflow {
 }
 
 const fn mag_bytes(c: usize) -> usize {
-    SIZE_CLASS_TABLE[c] * TCACHE_CAP
+    SIZE_CLASS_TABLE[c] * XFER_CAP
 }
 
 impl DepotOverflow {
@@ -485,6 +485,8 @@ impl DepotOverflow {
         self.len[c] += 1;
         self.parked_in_epoch |= 1 << c;
         self.stats.parks += 1;
+        #[cfg(all(feature = "internals", feature = "bench-internals"))]
+        crate::registry::heap_core::diag::note_magazine_park();
         true
     }
 
@@ -505,6 +507,8 @@ impl DepotOverflow {
         // Debt never exceeds the ring: a reload consumes what decay would.
         self.set_debt(c, self.debt[c].min(self.len[c]));
         self.stats.reloads += 1;
+        #[cfg(all(feature = "internals", feature = "bench-internals"))]
+        crate::registry::heap_core::diag::note_magazine_reload();
     }
 
     /// WB-3 fast lane: `Self::park` of class `c`'s newest record followed by
@@ -545,6 +549,8 @@ impl DepotOverflow {
         self.stats.parks += 1;
         // `tick`: `bytes > 0` now and no decay work is due (checked above).
         self.events += 1;
+        #[cfg(all(feature = "internals", feature = "bench-internals"))]
+        crate::registry::heap_core::diag::note_magazine_park();
         true
     }
 
@@ -582,6 +588,8 @@ impl DepotOverflow {
         self.len[c] = (n - 1) as u16;
         self.low[c] = self.low[c].min(self.len[c]);
         self.stats.reloads += 1;
+        #[cfg(all(feature = "internals", feature = "bench-internals"))]
+        crate::registry::heap_core::diag::note_magazine_reload();
         // `ingress_due`: counted, not due (checked above).
         self.reloads_since_ingress += 1;
         // `tick`: counts only while bytes remain parked; not due (checked).

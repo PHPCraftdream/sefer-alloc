@@ -93,11 +93,16 @@ fn heap_core_size_within_stack_pressure_budget() {
     let lane_batch = cfg!(all(feature = "small-lane-batch", not(feature = "hardened")));
     let growth = if lane_batch {
         sefer_alloc::AllocCore::dbg_small_class_count()
-            * if cfg!(feature = "virgin-zero-skip") {
+            * (if cfg!(feature = "virgin-zero-skip") {
                 400
             } else {
                 384
-            }
+            } + if cfg!(feature = "deep-magazine") {
+                // 64 more slots.
+                512
+            } else {
+                0
+            })
     } else {
         0
     };

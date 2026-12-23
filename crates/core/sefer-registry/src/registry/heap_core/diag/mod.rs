@@ -29,4 +29,18 @@ pub(crate) use counters::R1_01_CAP_ROUTE_FREES;
 #[doc(hidden)]
 pub use counters::dbg_r1_01_cap_route_frees;
 
+#[cfg(all(
+    feature = "bench-internals",
+    feature = "internals",
+    feature = "fastbin"
+))]
+#[doc(hidden)]
+pub use counters::dbg_magazine_exchanges;
+#[cfg(all(
+    feature = "bench-internals",
+    feature = "internals",
+    feature = "fastbin"
+))]
+pub(crate) use counters::{note_magazine_park, note_magazine_reload};
+
 mod large_cache_config;

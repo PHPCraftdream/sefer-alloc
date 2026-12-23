@@ -102,6 +102,21 @@ impl HeapCore {
             // emptied magazine and flushed the same way.
             loop {
                 let n = self.tcache.classes[c].count as usize;
+                // A 128-deep magazine goes back in two batches: `flush_class`'s
+                // recycled-base record is sized for 64.
+                #[cfg(all(feature = "deep-magazine", not(feature = "hardened")))]
+                let n = {
+                    use super::tcache::XFER_CAP;
+                    if n > XFER_CAP {
+                        // SAFETY (R6-MS-3): as below, the upper slots.
+                        #[allow(unsafe_code)]
+                        unsafe {
+                            self.core
+                                .flush_class_internal(c, &self.tcache.classes[c].slots[XFER_CAP..n])
+                        };
+                    }
+                    n.min(XFER_CAP)
+                };
                 if n != 0 {
                     // B4 (в): the former magazine-bitmap clear pre-pass is gone —
                     // `flush_class` itself commits LIVE/MAG → FREE via the state byte.
@@ -193,7 +208,7 @@ impl HeapCore {
     fn depot_decay(&mut self) {
         use crate::registry::heap_core::state::depot::DEPOT_CLASSES;
         use crate::registry::heap_core::state::depot_overflow::DECAY_WORK;
-        use crate::registry::heap_core::state::tcache::TCACHE_CAP;
+        use crate::registry::heap_core::state::tcache::XFER_CAP;
         let budget = self.depot_budget as usize;
         let Some(depot) = self.depot.as_deref_mut() else {
             return;
@@ -216,12 +231,12 @@ impl HeapCore {
                 break;
             };
             let n = depot.ovf.len(c);
-            let mut mag = [core::ptr::null_mut(); TCACHE_CAP];
+            let mut mag = [core::ptr::null_mut(); XFER_CAP];
             depot.ovf.pop_oldest(c, n, &mut mag);
             // The floor is untouched; only the ring's hint can change.
             self.tcache.classes[c].ovf = (n > 1) as u8;
             // SAFETY (R6-MS-3): `mag` is a full parked magazine of class `c`
-            // (`TCACHE_CAP` blocks issued by this heap, state MAG, each held exactly
+            // (`XFER_CAP` blocks issued by this heap, state MAG, each held exactly
             // once — the record just left the ring), returned to the
             // substrate exactly once here.
             #[allow(unsafe_code)] // R6-MS-3: unsafe call into `AllocCore::flush_class`.

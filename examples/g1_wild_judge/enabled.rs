@@ -595,6 +595,15 @@ pub(super) fn run_main() {
         "{os},\"win64k_reservations\":{}",
         sefer_alloc::AllocCore::dbg_windows_64k_page_reservations()
     );
+    #[cfg(all(
+        feature = "internals",
+        feature = "bench-internals",
+        feature = "fastbin"
+    ))]
+    let os = {
+        let (parks, reloads) = sefer_alloc::registry::dbg_magazine_exchanges();
+        format!("{os},\"mag_parks\":{parks},\"mag_reloads\":{reloads}")
+    };
     #[cfg(all(feature = "internals", feature = "bench-internals", feature = "alloc-decommit"))]
         let os = format!(
             "{os},\"p222_pool_req\":4,\"p222_pool_res\":{p222_pool_res},\"p222_adaptive_ceiling_req\":{p222_adaptive_ceiling_req},\"p222_adaptive_ceiling_resolved\":{p222_adaptive_ceiling_resolved}"

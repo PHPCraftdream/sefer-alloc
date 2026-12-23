@@ -3376,6 +3376,14 @@ stays as an `[L]` revisit item; no runtime change shipped for it. Evidence:
    > - **Next trigger:** the preregistered pair runs of `docs/perf/P654_T3_PREREG.md` (dispatched 2026-12-23); GO puts the feature into `production-fast`.
    > - **Evidence:** `docs/perf/P654_LARGE_REGION_PRODUCT_DESIGN.md`; behaviour: `tests/large_region_*.rs`.
 
+177. **[A] `deep-magazine` — 128-slot magazine for 16..144 B with a 64-pointer depot exchange: in the tree, not measured.** (Filed 2026-12-23, task #590.)
+
+   > **Current state**
+   > - **Status:** OPEN — code and tests in the tree, default off, in no bundle.
+   > - **Current number-or-verdict:** none. P657 counting model only: `wild` exchanges 128,611 to 46,351, expected 1.4 to 2.7 % on EPYC 7763.
+   > - **Next trigger:** experiment B of P657 (head with the feature against its parent, Windows, `mag_parks`/`mag_reloads` as the activation check).
+   > - **Evidence:** `docs/perf/P662_DEEP_MAGAZINE.md`; behaviour: `tests/deep_magazine.rs`.
+
 174. **[A] `dense-large-huge` — density gate for Large huge-page advice: in `production-fast`; time 1.17 and peak 1.12 of mimalloc on `large_dense` remain.** (Filed 2026-12-23, task #592; owner-declared blocker: `large_dense` at 2.85 to 3.0 times mimalloc under `production-fast`.)
 
    > **Current state**

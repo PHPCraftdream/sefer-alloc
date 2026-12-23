@@ -220,6 +220,24 @@ export const OPTIN_ROWS = [
       'Every target compiles warning-free with the bundle, also with ' +
       '`carve-first`, which threads the virgin mask type.',
   },
+  // `deep-magazine` (128-slot magazine for 16..144 B). In no bundle, and
+  // `--all-features` compiles it out through `hardened`.
+  {
+    id: 'test-deep-magazine',
+    kind: 'test',
+    features: 'production-fast deep-magazine internals bench-internals',
+    target: { flag: '--test', name: 'deep_magazine' },
+    extraArgs: ['--test', 'r34_18_heap_core_stack_pressure_pin', '--test', 'global_alloc'],
+    note: 'Capacity, issue order, double free, teardown and the model test.',
+  },
+  {
+    id: 'test-deep-magazine-virgin',
+    kind: 'test',
+    features: 'production-fast deep-magazine virgin-zero-skip misuse-checks internals bench-internals',
+    target: { flag: '--test', name: 'deep_magazine' },
+    extraArgs: ['--test', 'r34_18_heap_core_stack_pressure_pin'],
+    note: 'Slots past the u64 virgin mask, and the lane with the state-byte checks.',
+  },
   // `windows-64k-pages`. `--all-features` turns `numa-aware` and the lazy
   // small-segment commit on, which compile the call site out. A `check` row:
   // the behaviour tests are Windows-only and run in ci-test-windows.
