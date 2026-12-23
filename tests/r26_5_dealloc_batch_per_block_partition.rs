@@ -133,11 +133,10 @@ impl Drop for SerialGuard {
     }
 }
 
-/// `TCACHE_CAP` (`src/registry/heap_core/state/tcache.rs`) is `pub(crate)` — mirrored here as
-/// a literal, exactly like `tests/r25_4_dealloc_batch_multi_flush_oracle.rs`.
-const TCACHE_CAP: usize = 16;
+/// Blocks past the magazine: staged in chunks of 64 + 64 + 56 (`STAGE_CAP` 64).
+const STAGED: usize = 184;
 
-/// N=200 at `STAGE_CAP=64`/`TCACHE_CAP=16`: identical scenario to
+/// Identical scenario to
 /// `r25_4_dealloc_batch_multi_flush_oracle` (same N, same layout, same
 /// magazine-empty precondition, same same-segment precondition), so the
 /// aggregate assertions below are directly comparable to that file's, and the
@@ -152,7 +151,12 @@ fn dealloc_batch_per_block_partition_is_exact() {
     let heap = lease.core();
 
     let layout = Layout::from_size_align(16, 8).unwrap();
-    let n = 200usize;
+    let c = heap
+        .dbg_class_for(layout)
+        .expect("16 B @ align 8 must be Small-classified");
+    // The magazine depth depends on the features: 16, 64 or 128.
+    let cap = heap.dbg_free_park_cap(c).expect("small class");
+    let n = cap + STAGED;
 
     // Phase 1: allocate N blocks directly via HeapCore::alloc (no
     // GlobalAlloc indirection — no other allocation happens on this heap
@@ -187,7 +191,7 @@ fn dealloc_batch_per_block_partition_is_exact() {
     heap.dbg_flush_all();
 
     // Authoritative live_count BEFORE the batched free (magazine now empty
-    // for this class: live_count == exactly the N=200 blocks in `blocks`).
+    // for this class: live_count == exactly the N blocks in `blocks`).
     let live_before = heap
         .dbg_live_count_for(blocks[0])
         .expect("segment must be small/primordial and registered");
@@ -208,29 +212,26 @@ fn dealloc_batch_per_block_partition_is_exact() {
     let live_after = heap
         .dbg_live_count_for(blocks[0])
         .expect("segment must still be registered");
-    let expected_delta = (n - TCACHE_CAP) as u32;
+    let expected_delta = (n - cap) as u32;
     assert_eq!(
         live_before.saturating_sub(live_after),
         expected_delta,
         "aggregate: live_count did not drop by the expected {expected_delta}"
     );
 
-    let c = heap
-        .dbg_class_for(layout)
-        .expect("16 B @ align 8 must be Small-classified");
     let tcache_count = heap.dbg_tcache_count(c);
     assert_eq!(
-        tcache_count as usize, TCACHE_CAP,
-        "aggregate: magazine for class {c} must hold exactly TCACHE_CAP blocks"
+        tcache_count as usize, cap,
+        "aggregate: magazine for class {c} must hold exactly cap blocks"
     );
 
     // ── PER-BLOCK PARTITION (the load-bearing new check this file exists
-    //    for). Classify each of the 200 blocks by two INDEPENDENT signals:
+    //    for). Classify each of the N blocks by two INDEPENDENT signals:
     //    magazine-residency (`dbg_tcache_contains`) and free-bit
     //    (`dbg_is_free_for`). The four combinations must partition into
-    //    exactly: 16 magazine-resident + 184 free + 0 both + 0 neither. ────
-    let mut magazine_resident: Vec<usize> = Vec::with_capacity(TCACHE_CAP);
-    let mut genuinely_free: Vec<usize> = Vec::with_capacity(n - TCACHE_CAP);
+    //    exactly: `cap` magazine-resident + 184 free + 0 both + 0 neither. ────
+    let mut magazine_resident: Vec<usize> = Vec::with_capacity(cap);
+    let mut genuinely_free: Vec<usize> = Vec::with_capacity(n - cap);
     let mut neither: Vec<usize> = Vec::new(); // expected empty
     let mut both: Vec<usize> = Vec::new(); // expected empty
 
@@ -261,29 +262,29 @@ fn dealloc_batch_per_block_partition_is_exact() {
     );
     assert_eq!(
         magazine_resident.len(),
-        TCACHE_CAP,
-        "exactly TCACHE_CAP({TCACHE_CAP}) blocks must be magazine-resident, \
+        cap,
+        "exactly the depth {cap} blocks must be magazine-resident, \
          got {}: {:?}",
         magazine_resident.len(),
         magazine_resident
     );
     assert_eq!(
         genuinely_free.len(),
-        n - TCACHE_CAP,
-        "exactly N-TCACHE_CAP({}) blocks must be genuinely free, got {}: {:?}",
-        n - TCACHE_CAP,
+        n - cap,
+        "exactly N-cap({}) blocks must be genuinely free, got {}: {:?}",
+        n - cap,
         genuinely_free.len(),
         genuinely_free
     );
 
-    // The magazine-resident set must be EXACTLY the first TCACHE_CAP block
-    // indices — the first-warm policy fills slots[0..16] with blocks[0..16]
-    // in source order. This is a stronger check than "16 blocks are
+    // The magazine-resident set must be EXACTLY the first `cap` block
+    // indices — the first-warm policy fills slots[0..cap] with blocks[0..cap]
+    // in source order. This is a stronger check than "`cap` blocks are
     // magazine-resident somewhere in `blocks`".
-    let expected_magazine: Vec<usize> = (0..TCACHE_CAP).collect();
+    let expected_magazine: Vec<usize> = (0..cap).collect();
     assert_eq!(
         magazine_resident, expected_magazine,
-        "magazine-resident set must be exactly blocks[0..TCACHE_CAP] \
+        "magazine-resident set must be exactly blocks[0..cap] \
          (first-warm policy fills slots in source order)"
     );
 

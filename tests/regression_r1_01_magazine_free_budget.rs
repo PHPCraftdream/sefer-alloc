@@ -73,9 +73,12 @@ impl Drop for SerialGuard {
 
 const TCACHE_CAP: usize = 16;
 
-/// Depth of the 16 B class: 64 under `small-lane-batch` (inert under
-/// `hardened`). Classes above 1024 B, probed for the clamp, stay at `TCACHE_CAP`.
-const SMALL_DEPTH: usize = if cfg!(all(feature = "small-lane-batch", not(feature = "hardened"))) {
+/// Depth of the 16 B class: 64 under `small-lane-batch`, 128 under
+/// `deep-magazine` (both inert under `hardened`). Classes above 1024 B, probed
+/// for the clamp, stay at `TCACHE_CAP`.
+const SMALL_DEPTH: usize = if cfg!(all(feature = "deep-magazine", not(feature = "hardened"))) {
+    128
+} else if cfg!(all(feature = "small-lane-batch", not(feature = "hardened"))) {
     64
 } else {
     TCACHE_CAP
@@ -240,7 +243,7 @@ fn small_class_free_side_park_unaffected_still_fills_tcache_cap() {
     let class_idx = heap
         .dbg_class_for(layout)
         .expect("16B must be a small class");
-    let cap = heap.dbg_refill_n_for_class(class_idx);
+    let cap = heap.dbg_free_park_cap(class_idx).expect("small class");
     assert_eq!(
         cap, SMALL_DEPTH,
         "16B class's free-side park cap must equal the full SMALL_DEPTH (byte \
@@ -248,9 +251,9 @@ fn small_class_free_side_park_unaffected_still_fills_tcache_cap() {
          must not shrink small-class magazine depth"
     );
 
-    // Allocate exactly SMALL_DEPTH distinct blocks off an empty magazine: one
-    // refill supplies exactly SMALL_DEPTH blocks (small classes are
-    // unclamped), and SMALL_DEPTH pops consume it exactly, leaving the
+    // Allocate exactly SMALL_DEPTH distinct blocks off an empty magazine: whole
+    // refills supply exactly SMALL_DEPTH blocks (small classes are
+    // unclamped), and SMALL_DEPTH pops consume them exactly, leaving the
     // magazine empty again before the free loop starts — a deterministic
     // starting point that avoids the half-flush overflow policy's hysteresis
     // from making the final count path-dependent.
@@ -264,7 +267,7 @@ fn small_class_free_side_park_unaffected_still_fills_tcache_cap() {
         heap.dbg_tcache_count(class_idx),
         0,
         "after exactly SMALL_DEPTH allocations off an empty magazine, the \
-         single refill's supply must be fully consumed"
+         refills' supply must be fully consumed"
     );
 
     for &p in &ptrs {

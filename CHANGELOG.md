@@ -24,6 +24,13 @@ see [docs/changelog/README.md](docs/changelog/README.md) for the table of conten
 
 - [perf(opt-in)] Not measured; no speedup is claimed. With the feature on, `AllocCore` and `HeapCore` now have the size and field offsets they have without it (`HeapCore` no longer grows by 80 bytes): the region pointer and configuration take the place of the Large cache extension's token, which moves into its sidecar, and the region set holds its own token. With a closed gate the Large paths only test and skip; the region code is out of line. Behaviour is unchanged, and builds without the feature are unchanged.
 - [test] `large_region_layout_pin`: pinned offsets common to both builds, in the `production-fast` rows with and without the feature.
+### feat(opt-in): `deep-magazine`, a 128-slot magazine for 16..144 B, task #590 (2026-12-23)
+
+- [measurement] P662, over `production-fast`: `wild` 0.9723 of the time on Linux and 0.9778 on Windows, `phase` 0.9760 and 0.9838. Not adopted into `production-fast`: the upper bound of `grow64` on Windows is 1.0160 against 1.015 (`docs/perf/P662_RESULTS.md`).
+- [perf(opt-in)] New opt-in feature `deep-magazine` (implies `small-lane-batch`, in no bundle, compiled out under `hardened`): the magazine of the classes 16..144 B holds 128 blocks and still exchanges 64 with the depot, keeping the newest. `HeapCore` grows by 25,088 B and a thread can cache up to 31,744 B more in blocks; a new registry slot leaves the empty magazine slots unwritten. Builds without the feature keep their layouts and paths (`docs/perf/P662_DEEP_MAGAZINE.md`).
+- [measurement] `registry::dbg_magazine_exchanges()` (`internals` + `bench-internals`) and the judge fields `mag_parks` / `mag_reloads` count the depot exchanges.
+- [fix] The test hook `HeapCore::dbg_refill_n_for_class` reports the blocks a miss really takes (64 where `deep-magazine` makes the magazine 128 deep). An unused import of `virgin-zero-skip` builds without `carve-first` is gone.
+- [test] `tests/deep_magazine.rs`, `tests/deep_magazine_untouched.rs`; the older magazine tests read depth and exchange size from the heap; two rows in `scripts/check-matrix-optin.mjs`.
 
 ### Measurement tool: the wild judge gets one code path per arm, task #593 (2026-12-23)
 

@@ -18,6 +18,13 @@ mod state;
 pub(crate) use self::state::depot::Depot;
 
 pub use self::core::HeapCore;
+#[cfg(all(
+    feature = "bench-internals",
+    feature = "internals",
+    feature = "fastbin"
+))]
+#[doc(hidden)]
+pub use self::diag::dbg_magazine_exchanges;
 #[cfg(feature = "bench-internals")]
 #[doc(hidden)]
 pub use self::diag::dbg_r1_01_cap_route_frees;

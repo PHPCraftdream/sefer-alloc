@@ -1,4 +1,4 @@
-//! R2-15: regression coverage for stale `u16` virgin-mask bits and oversized
+//! R2-15: regression coverage for stale virgin-mask bits and oversized
 //! output slices. Calls the internals-only safe forwarder; exact carve
 //! assertions are skipped under Miri, where virgin marking is intentionally
 //! disabled. A deterministic partial/OOM refill cannot be induced here.
@@ -20,10 +20,6 @@ use std::alloc::Layout;
 
 use sefer_alloc::{AllocCore, SegmentLayout};
 
-/// Poison value for the caller's mask: every bit set, so ANY stale bit
-/// surviving a call is visible in the exact-equality asserts below.
-const POISON: u16 = 0xFFFF;
-
 fn fresh_core() -> AllocCore {
     AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep)
         .expect("AllocCore::new (primordial reservation) failed")
@@ -44,7 +40,7 @@ fn zero_len_refill_zeroes_even_a_poisoned_mask() {
     let mut core = fresh_core();
     let c = pick_class();
     let mut out: [*mut u8; 0] = [];
-    let mut mask: u16 = POISON;
+    let mut mask = !0; // poisoned: a stale bit shows
     let filled = core.refill_class_bump_virgin(c, &mut out, &mut mask);
     assert_eq!(filled, 0);
     assert_eq!(
@@ -69,7 +65,7 @@ fn recycled_then_fresh_mixed_refill_mask_is_exact() {
     // and free them → 4 recycled blocks on the class freelist. Freed blocks
     // are NEVER virgin (dispatch conjunct false in the refill doc).
     let mut stage1 = vec![core::ptr::null_mut::<u8>(); 4];
-    let mut scratch: u16 = 0;
+    let mut scratch = 0;
     let got1 = core.refill_class_bump_virgin(c, &mut stage1, &mut scratch);
     assert_eq!(got1, 4);
     assert_eq!(
@@ -88,7 +84,7 @@ fn recycled_then_fresh_mixed_refill_mask_is_exact() {
     // recycled prefix (slots 0..4) must stay CLEAR, the carved suffix
     // (slots 4..16) set, and the poisoned input must be gone everywhere.
     let mut out = vec![core::ptr::null_mut::<u8>(); 16];
-    let mut mask: u16 = POISON;
+    let mut mask = !0; // poisoned: a stale bit shows
     let filled = core.refill_class_bump_virgin(c, &mut out, &mut mask);
     assert_eq!(filled, 16);
     assert_eq!(
@@ -120,12 +116,11 @@ fn fully_recycled_refill_mask_is_all_clear() {
     // 16 fresh-carved virgin blocks → full mask (len=16 boundary: exactly
     // the whole u16 promised).
     let mut out = vec![core::ptr::null_mut::<u8>(); 16];
-    let mut scratch: u16 = 0;
+    let mut scratch = 0;
     let got = core.refill_class_bump_virgin(c, &mut out, &mut scratch);
     assert_eq!(got, 16);
     assert_eq!(
-        scratch,
-        u16::MAX,
+        scratch, 0xFFFF,
         "16 carved blocks from a fresh segment: all 16 bits promised (len=16 boundary)"
     );
 
@@ -139,7 +134,7 @@ fn fully_recycled_refill_mask_is_all_clear() {
         unsafe { core.dealloc(p, layout) };
     }
     let mut out2 = vec![core::ptr::null_mut::<u8>(); 16];
-    let mut mask: u16 = POISON;
+    let mut mask = !0; // poisoned: a stale bit shows
     let got2 = core.refill_class_bump_virgin(c, &mut out2, &mut mask);
     assert_eq!(got2, 16);
     assert_eq!(
@@ -148,6 +143,13 @@ fn fully_recycled_refill_mask_is_all_clear() {
          input mask must not survive the refill"
     );
 }
+
+/// Slots one virgin mask covers: `u64` under `small-lane-batch`, else `u16`.
+const MASK_BITS: usize = if cfg!(all(feature = "small-lane-batch", not(feature = "hardened"))) {
+    64
+} else {
+    16
+};
 
 /// Env var gating the oversized-refill child: without it the trigger tests
 /// return immediately, keeping a normal `cargo test` run alive.
@@ -177,43 +179,43 @@ fn assert_abort_signature(status: std::process::ExitStatus) {
 }
 
 #[test]
-fn out_len_17_aborts_process_wide() {
+fn one_past_the_mask_aborts_process_wide() {
     if cfg!(miri) {
         return;
     }
-    let status = spawn_abort_child("out_len_17_aborts_child");
+    let status = spawn_abort_child("one_past_the_mask_aborts_child");
     assert_abort_signature(status);
 }
 
 #[test]
-fn out_len_32_aborts_process_wide() {
+fn twice_the_mask_aborts_process_wide() {
     if cfg!(miri) {
         return;
     }
-    let status = spawn_abort_child("out_len_32_aborts_child");
+    let status = spawn_abort_child("twice_the_mask_aborts_child");
     assert_abort_signature(status);
 }
 
 #[test]
-fn out_len_17_aborts_child() {
+fn one_past_the_mask_aborts_child() {
     if std::env::var(ABORT_CHILD).is_err() {
         return; // inert in a normal `cargo test` run
     }
     let mut core = fresh_core();
     let c = pick_class();
-    let mut out = vec![core::ptr::null_mut::<u8>(); 17];
-    let mut mask: u16 = 0;
+    let mut out = vec![core::ptr::null_mut::<u8>(); MASK_BITS + 1];
+    let mut mask = 0;
     let _ = core.refill_class_bump_virgin(c, &mut out, &mut mask);
 }
 
 #[test]
-fn out_len_32_aborts_child() {
+fn twice_the_mask_aborts_child() {
     if std::env::var(ABORT_CHILD).is_err() {
         return; // inert in a normal `cargo test` run
     }
     let mut core = fresh_core();
     let c = pick_class();
-    let mut out = vec![core::ptr::null_mut::<u8>(); 32];
-    let mut mask: u16 = 0;
+    let mut out = vec![core::ptr::null_mut::<u8>(); 2 * MASK_BITS];
+    let mut mask = 0;
     let _ = core.refill_class_bump_virgin(c, &mut out, &mut mask);
 }

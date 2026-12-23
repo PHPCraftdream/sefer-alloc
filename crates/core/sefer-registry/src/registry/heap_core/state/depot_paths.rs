@@ -7,7 +7,12 @@ use crate::registry::heap_core::state::depot::parks_magazines;
 use crate::registry::heap_core::state::depot::DEPOT_K;
 #[cfg(feature = "alloc-decommit")]
 use crate::registry::heap_core::state::depot_overflow::{DepotOverflow, ALL_SMALL};
-use crate::registry::heap_core::state::tcache::TCACHE_CAP;
+#[cfg(any(
+    feature = "alloc-decommit",
+    all(feature = "deep-magazine", not(feature = "hardened"))
+))]
+use crate::registry::heap_core::state::tcache::keep_newest;
+use crate::registry::heap_core::state::tcache::{park_depth, xfer, xfer_mut, XFER_CAP};
 #[cfg(feature = "alloc-decommit")]
 use crate::registry::heap_core::state::tcache::{Tcache, MARK_FLOOR, MARK_TICK};
 use crate::registry::heap_core::HeapCore;
@@ -115,10 +120,10 @@ impl HeapCore {
             return false;
         };
         let class = &mut self.tcache.classes[c];
-        if class.count as usize != TCACHE_CAP {
+        if class.count as usize != park_depth(c) {
             return false;
         }
-        if !depot.depot_park(c, &mut class.parked, &class.slots) {
+        if !depot.depot_park(c, &mut class.parked, xfer(&class.slots)) {
             #[cfg(feature = "alloc-decommit")]
             return self.park_overflow(c);
             #[cfg(not(feature = "alloc-decommit"))]
@@ -131,6 +136,10 @@ impl HeapCore {
         #[cfg(feature = "virgin-zero-skip")]
         {
             class.virgin_mask = 0;
+        }
+        #[cfg(all(feature = "deep-magazine", not(feature = "hardened")))]
+        {
+            class.count = keep_newest(&mut class.slots, c) as u8;
         }
         true
     }
@@ -150,7 +159,8 @@ impl HeapCore {
             return false;
         };
         let class = &mut self.tcache.classes[c];
-        if class.count != 0 || !depot.depot_reload(c, &mut class.parked, &mut class.slots) {
+        if class.count != 0 || !depot.depot_reload(c, &mut class.parked, xfer_mut(&mut class.slots))
+        {
             #[cfg(feature = "alloc-decommit")]
             if class.count == 0 {
                 return self.reload_overflow(c);
@@ -161,7 +171,7 @@ impl HeapCore {
         {
             class.virgin_mask = 0;
         }
-        class.count = TCACHE_CAP as u8;
+        class.count = XFER_CAP as u8;
         true
     }
 
@@ -178,7 +188,8 @@ impl HeapCore {
             return false;
         };
         let class = &mut self.tcache.classes[c];
-        if class.count != 0 || !depot.depot_reload(c, &mut class.parked, &mut class.slots) {
+        if class.count != 0 || !depot.depot_reload(c, &mut class.parked, xfer_mut(&mut class.slots))
+        {
             #[cfg(feature = "alloc-decommit")]
             if class.count == 0 {
                 return self.reload_overflow_tick(c);
@@ -189,13 +200,13 @@ impl HeapCore {
         {
             class.virgin_mask = 0;
         }
-        class.count = TCACHE_CAP as u8;
+        class.count = XFER_CAP as u8;
         true
     }
 
     /// G1-K7: park class `c`'s full magazine above its full floor. The ring
-    /// takes the record, the magazine is then empty (`count = 0`; the free
-    /// path starts the next one), and only after that the decay counts the
+    /// takes the record, the magazine then holds `kept_after_park(c)` blocks
+    /// (0 unless 128 deep; the free path pushes on top), and only after that the decay counts the
     /// event — it touches long-parked records, never this one. The park arms
     /// the segment-refill tick of every class not yet armed. On refusal, or
     /// once the ring is full, the class's limit latches at the floor so the
@@ -215,9 +226,9 @@ impl HeapCore {
         let ovf = &mut depot.ovf;
         let class = &mut self.tcache.classes[c];
         debug_assert_eq!(class.parked, DEPOT_K[c], "the floor fills first");
-        debug_assert_eq!(class.count as usize, TCACHE_CAP);
+        debug_assert_eq!(class.count as usize, park_depth(c));
         let n = ovf.len(c);
-        if budget == 0 || !ovf.park(c, n, &class.slots, budget) {
+        if budget == 0 || !ovf.park(c, n, xfer(&class.slots), budget) {
             class.limit = class.parked as u16;
             ovf.starve(c);
             return false;
@@ -227,7 +238,7 @@ impl HeapCore {
             class.limit = class.parked as u16;
             ovf.starve(c);
         }
-        class.count = 0;
+        class.count = keep_newest(&mut class.slots, c) as u8;
         #[cfg(feature = "virgin-zero-skip")]
         {
             class.virgin_mask = 0;
@@ -275,13 +286,13 @@ impl HeapCore {
             class.parked == 0 && class.count == 0,
             "the floor empties first"
         );
-        ovf.reload(c, n, &mut class.slots);
+        ovf.reload(c, n, xfer_mut(&mut class.slots));
         class.ovf = (n > 1) as u8;
         #[cfg(feature = "virgin-zero-skip")]
         {
             class.virgin_mask = 0;
         }
-        class.count = TCACHE_CAP as u8;
+        class.count = XFER_CAP as u8;
         let ingress = ovf.ingress_due();
         let ready = ovf.take_unstarved(budget);
         if ready != 0 {

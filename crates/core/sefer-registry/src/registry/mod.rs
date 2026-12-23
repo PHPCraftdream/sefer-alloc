@@ -56,6 +56,13 @@ pub mod heap_slot;
 #[doc(hidden)]
 pub use crate::alloc_core::segment_route;
 
+#[cfg(all(
+    feature = "bench-internals",
+    feature = "internals",
+    feature = "fastbin"
+))]
+#[doc(hidden)]
+pub use heap_core::dbg_magazine_exchanges;
 #[doc(hidden)]
 pub use heap_core::HeapCore;
 // R6-T16: read by `stats()` under `alloc-decommit`; external diagnostics

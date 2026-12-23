@@ -68,6 +68,13 @@ const DECAY: usize = 5;
 const DECOMMITS: usize = 7;
 const COMMITTED: usize = 8;
 
+/// Magazine depth of the `size` class; `MAG` blocks go to the depot at a time.
+fn depth(heap: &sefer_alloc::registry::HeapCore, size: usize) -> usize {
+    let c = heap.dbg_class_for(l(size)).expect("small class");
+    assert_eq!(heap.dbg_refill_n_for_class(c), MAG, "exchange size");
+    heap.dbg_free_park_cap(c).expect("small class")
+}
+
 /// Allocate `n` blocks of `size`, all distinct and non-null.
 fn alloc_n(heap: &mut sefer_alloc::registry::HeapCore, size: usize, n: usize) -> Vec<*mut u8> {
     let v: Vec<_> = (0..n).map(|_| heap.alloc(l(size))).collect();
@@ -117,7 +124,7 @@ fn overflow_parks_up_to_budget_then_flushes_and_reloads_only_freed_blocks() {
     heap.dbg_flush_all();
     let before = heap.dbg_depot_overflow();
     // Live magazine + floor + overflow + 3 more magazines that must flush.
-    let n = MAG * (1 + FLOOR64 + OVF64 + 3);
+    let n = depth(heap, 64) + MAG * (FLOOR64 + OVF64 + 3);
     let blocks = alloc_n(heap, 64, n);
     free_all(heap, 64, &blocks);
     let after = heap.dbg_depot_overflow();
@@ -155,13 +162,13 @@ fn a_second_class_is_refused_by_the_shared_budget() {
     let mut lease = claim();
     let heap = lease.core();
     heap.dbg_flush_all();
-    let n64 = MAG * (1 + FLOOR64 + OVF64);
+    let n64 = depth(heap, 64) + MAG * (FLOOR64 + OVF64);
     let b64 = alloc_n(heap, 64, n64);
     free_all(heap, 64, &b64);
     assert_eq!(heap.dbg_depot_overflow()[BYTES] as usize, BUDGET);
     let before = heap.dbg_depot_overflow();
     // Class 16's own ring (64 records) has room; the heap's budget does not.
-    let n16 = MAG * (1 + FLOOR16 + 2);
+    let n16 = depth(heap, 16) + MAG * (FLOOR16 + 2);
     let b16 = alloc_n(heap, 16, n16);
     free_all(heap, 16, &b16);
     let after = heap.dbg_depot_overflow();
@@ -201,7 +208,7 @@ fn double_free_of_an_overflow_parked_block_is_rejected() {
     let mut lease = claim();
     let heap = lease.core();
     heap.dbg_flush_all();
-    let n = MAG * (1 + FLOOR64 + 2);
+    let n = depth(heap, 64) + MAG * (FLOOR64 + 2);
     let blocks = alloc_n(heap, 64, n);
     free_all(heap, 64, &blocks);
     assert_eq!(heap.dbg_depot_len(C64), FLOOR64 + 2, "two overflow records");
@@ -242,7 +249,7 @@ fn floorless_mid_classes_park_into_the_overflow_and_reload() {
         heap.dbg_flush_all();
         let c = heap.dbg_class_for(l(size)).unwrap();
         let ring = BUDGET / (size * MAG);
-        let n = MAG * (1 + ring + 2);
+        let n = depth(heap, size) + MAG * (ring + 2);
         let blocks = alloc_n(heap, size, n);
         assert_eq!(heap.dbg_tcache_count(c), 0, "refills are whole magazines");
         let before = heap.dbg_depot_overflow();
@@ -273,7 +280,7 @@ fn trim_drains_the_overflow_and_returns_its_pages() {
     let mut lease = claim();
     let heap = lease.core();
     heap.dbg_flush_all();
-    let n = MAG * (1 + FLOOR64 + OVF64);
+    let n = depth(heap, 64) + MAG * (FLOOR64 + OVF64);
     let blocks = alloc_n(heap, 64, n);
     free_all(heap, 64, &blocks);
     assert!(heap.dbg_depot_overflow()[BYTES] > 0);
@@ -307,14 +314,14 @@ fn idle_class_overflow_decays_and_a_cycling_class_does_not() {
     let heap = lease.core();
     heap.dbg_flush_all();
     // Fill class 64's overflow, then leave it idle.
-    let n = MAG * (1 + FLOOR64 + OVF64);
+    let n = depth(heap, 64) + MAG * (FLOOR64 + OVF64);
     let parked = alloc_n(heap, 64, n);
     free_all(heap, 64, &parked);
     assert_eq!(heap.dbg_depot_len(C64), FLOOR64 + OVF64);
     let d0 = heap.dbg_depot_overflow()[DECAY];
     // Cold events on class 16: cohorts larger than its floor park and reload
     // repeatedly (each cycle is a fill-and-empty, so class 16 never decays).
-    let cohort = MAG * (1 + FLOOR16 + 4);
+    let cohort = depth(heap, 16) + MAG * (FLOOR16 + 4);
     for _ in 0..200 {
         let v = alloc_n(heap, 16, cohort);
         free_all(heap, 16, &v);
@@ -342,7 +349,7 @@ fn a_cycle_inside_the_budget_never_decays() {
     let heap = lease.core();
     heap.dbg_flush_all();
     let d0 = heap.dbg_depot_overflow()[DECAY];
-    let n = MAG * (1 + FLOOR64 + OVF64);
+    let n = depth(heap, 64) + MAG * (FLOOR64 + OVF64);
     for _ in 0..300 {
         let v = alloc_n(heap, 64, n);
         free_all(heap, 64, &v);

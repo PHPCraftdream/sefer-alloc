@@ -60,6 +60,13 @@ pub use crate::alloc_core::segment_route;
 #[doc(hidden)]
 pub use sefer_registry::registry::heap_slot;
 
+#[cfg(all(
+    feature = "bench-internals",
+    feature = "internals",
+    feature = "fastbin"
+))]
+#[doc(hidden)]
+pub use sefer_registry::registry::dbg_magazine_exchanges;
 #[cfg(feature = "internals")]
 #[doc(hidden)]
 pub use sefer_registry::registry::heap_registry::HeapLease;

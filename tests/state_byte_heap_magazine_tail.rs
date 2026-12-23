@@ -53,7 +53,11 @@ impl Drop for SerialGuard {
     }
 }
 
-const TCACHE_CAP: usize = 16;
+/// Magazine depth of the 16 B class.
+#[cfg(feature = "misuse-checks")]
+fn depth(heap: &sefer_alloc::registry::HeapCore) -> usize {
+    heap.dbg_free_park_cap(0).expect("small class 0")
+}
 
 fn l16() -> Layout {
     Layout::from_size_align(16, 8).unwrap()
@@ -84,7 +88,7 @@ fn ts1_batch_push_duplicate_exactly_once() {
     let c0 = heap.dbg_tcache_count(0);
     let live_before = heap.dbg_live_count_for(p);
     assert!(
-        (c0 as usize) < TCACHE_CAP,
+        (c0 as usize) < depth(heap),
         "precondition: magazine not full"
     );
     let mag_before = heap.dbg_tcache_count(0);
@@ -137,7 +141,7 @@ fn ts1_batch_push_duplicate_exactly_once() {
     assert!(!p2.is_null());
     let c1 = heap.dbg_tcache_count(0);
     assert!(
-        (c1 as usize) < TCACHE_CAP,
+        (c1 as usize) < depth(heap),
         "precondition: magazine not full"
     );
     // SAFETY: live block; the duplicate entry is the deliberate contract-
@@ -168,12 +172,13 @@ fn ts1_refill_retained_stale_double_free() {
     let mut lease = claim_floor_only().expect("claim");
     let heap = lease.core();
 
-    // Build the miss state: free 64 blocks (magazine caps at 16, the rest
-    // flush FREE to the bins), then issue all 16 back (magazine empty,
-    // they stay LIVE as the anchor set).
-    let n = 64;
+    // Build the miss state: two magazines of freed blocks, all returned to the
+    // bins (magazine and depot empty), with one block held so the segment
+    // keeps its free lists.
+    let anchor = heap.alloc(l16());
+    assert!(!anchor.is_null());
     let mut ps = Vec::new();
-    for _ in 0..n {
+    for _ in 0..2 * depth(heap) {
         let p = heap.alloc(l16());
         assert!(!p.is_null());
         ps.push(p);
@@ -182,13 +187,9 @@ fn ts1_refill_retained_stale_double_free() {
         // SAFETY: live, single free each.
         unsafe { heap.dealloc(p, l16()) };
     }
-    let mut anchor = Vec::new();
-    for _ in 0..TCACHE_CAP {
-        let p = heap.alloc(l16());
-        assert!(!p.is_null());
-        anchor.push(p);
-    }
+    heap.dbg_flush_all();
     assert_eq!(heap.dbg_tcache_count(0), 0, "magazine must be empty");
+    assert_eq!(heap.dbg_depot_len(0), 0, "depot must be empty");
 
     // Miss → refill: freed blocks return into slots[0..n-1] as MAG.
     let issued = heap.alloc(l16());
@@ -238,7 +239,8 @@ fn ts1_refill_retained_stale_double_free() {
     // `q` is issued AT MOST once afterwards.
     let mut seen = 0usize;
     let mut live = Vec::new();
-    for _ in 0..32 {
+    // Past the magazine's depth, so a second copy of `q` would surface.
+    for _ in 0..2 * depth(heap) {
         let p = heap.alloc(l16());
         assert!(!p.is_null());
         if p == q {
@@ -254,11 +256,10 @@ fn ts1_refill_retained_stale_double_free() {
         // SAFETY: live, single free each.
         unsafe { heap.dealloc(p, l16()) };
     }
-    for &p in &anchor {
-        // SAFETY: live, single free each.
-        unsafe { heap.dealloc(p, l16()) };
+    // SAFETY: both live, single free each.
+    unsafe {
+        heap.dealloc(anchor, l16());
+        heap.dealloc(issued, l16());
     }
-    // SAFETY: live, single free.
-    unsafe { heap.dealloc(issued, l16()) };
     drop(lease);
 }

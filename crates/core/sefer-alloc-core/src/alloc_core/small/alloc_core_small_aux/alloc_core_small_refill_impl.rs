@@ -35,6 +35,7 @@
 use crate::alloc_core::alloc_core::counters::P371MagCursorWindow;
 use crate::alloc_core::alloc_core::AllocCore;
 #[cfg(all(
+    feature = "carve-first",
     feature = "alloc-xthread",
     feature = "fastbin",
     feature = "virgin-zero-skip"

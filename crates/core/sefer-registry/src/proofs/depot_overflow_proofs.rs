@@ -1,5 +1,5 @@
 use super::super::depot::DEPOT_K;
-use super::{DepotOverflow, ALL_SMALL, DEPOT_CLASSES, TCACHE_CAP};
+use super::{DepotOverflow, ALL_SMALL, DEPOT_CLASSES, XFER_CAP};
 use crate::alloc_core::size_classes::SIZE_CLASS_TABLE;
 use crate::alloc_core::LargeCacheConfig;
 
@@ -18,18 +18,18 @@ const STEPS: usize = 5;
 #[kani::unwind(18)]
 #[allow(unsafe_code)]
 fn overflow_ring_matches_a_queue() {
-    let mut buf = [[core::ptr::null_mut::<u8>(); TCACHE_CAP]; CAP];
+    let mut buf = [[core::ptr::null_mut::<u8>(); XFER_CAP]; CAP];
     let c: usize = kani::any();
     kani::assume(c < DEPOT_CLASSES);
     let budget: usize = kani::any();
     kani::assume(budget <= 1 << 30);
-    let mb = SIZE_CLASS_TABLE[c] * TCACHE_CAP;
+    let mb = SIZE_CLASS_TABLE[c] * XFER_CAP;
     // SAFETY: `buf` provides CAP initialized, pointer-aligned stack records
     // exclusively to this ring while it is live; `c` is a valid depot class.
     let mut o = unsafe { DepotOverflow::kani_on_buffer(buf.as_mut_ptr().cast(), c, CAP as u16) };
     let mut model = [0usize; STEPS];
     let (mut front, mut back) = (0usize, 0usize);
-    let mut out = [core::ptr::null_mut::<u8>(); TCACHE_CAP];
+    let mut out = [core::ptr::null_mut::<u8>(); XFER_CAP];
     let mut flags = 0u64;
     let mut step = 0;
     while step < STEPS {
@@ -45,7 +45,7 @@ fn overflow_ring_matches_a_queue() {
             }
         } else if op % 4 == 0 {
             let id = step + 1;
-            let mag = [id as *mut u8; TCACHE_CAP];
+            let mag = [id as *mut u8; XFER_CAP];
             let room = n < CAP && o.bytes() + mb <= budget;
             let parked = o.park(c, n, &mag, budget);
             assert_eq!(parked, room);
@@ -60,10 +60,10 @@ fn overflow_ring_matches_a_queue() {
         } else if op % 4 == 1 && n > 0 {
             o.reload(c, n, &mut out);
             back -= 1;
-            assert!(out == [model[back] as *mut u8; TCACHE_CAP]);
+            assert!(out == [model[back] as *mut u8; XFER_CAP]);
         } else if n > 0 {
             o.pop_oldest(c, n, &mut out);
-            assert!(out == [model[front] as *mut u8; TCACHE_CAP]);
+            assert!(out == [model[front] as *mut u8; XFER_CAP]);
             front += 1;
         }
         assert_eq!(o.bytes(), (back - front) * mb);
@@ -90,15 +90,15 @@ fn resolved_budget_fits_the_park_limit() {
 }
 
 const FCAP: usize = 4;
-type FastBuf = [[*mut u8; TCACHE_CAP]; FCAP];
+type FastBuf = [[*mut u8; XFER_CAP]; FCAP];
 
 /// A ring buffer whose record `i` holds the marker `i + 1` in every word.
 fn marked_buffer() -> FastBuf {
     [
-        [1 as *mut u8; TCACHE_CAP],
-        [2 as *mut u8; TCACHE_CAP],
-        [3 as *mut u8; TCACHE_CAP],
-        [4 as *mut u8; TCACHE_CAP],
+        [1 as *mut u8; XFER_CAP],
+        [2 as *mut u8; XFER_CAP],
+        [3 as *mut u8; XFER_CAP],
+        [4 as *mut u8; XFER_CAP],
     ]
 }
 
@@ -106,8 +106,8 @@ fn marked_buffer() -> FastBuf {
 /// a record is written by one struct copy and the proofs fill records
 /// uniformly, so the ends tell a skipped, doubled or misplaced copy; array
 /// `==` would lower to a `memcmp` loop needing an unwind bound of its length.
-fn same_mag(a: &[*mut u8; TCACHE_CAP], b: &[*mut u8; TCACHE_CAP]) -> bool {
-    a[0] == b[0] && a[TCACHE_CAP - 1] == b[TCACHE_CAP - 1]
+fn same_mag(a: &[*mut u8; XFER_CAP], b: &[*mut u8; XFER_CAP]) -> bool {
+    a[0] == b[0] && a[XFER_CAP - 1] == b[XFER_CAP - 1]
 }
 
 /// Whether two ring buffers hold the same records (see [`same_mag`]).
@@ -151,7 +151,7 @@ fn park_simple_is_park_then_tick() {
     // to access records, so `a` retains exclusive record access to `buf_a`.
     let before = unsafe { a.kani_copy(base_a) };
     let n = a.len(c);
-    let mag = [kani::any::<usize>() as *mut u8; TCACHE_CAP];
+    let mag = [kani::any::<usize>() as *mut u8; XFER_CAP];
     if a.park_simple(c, &mag, budget) {
         assert!(n >= 1 && n + 1 < FCAP);
         assert_eq!(a.armed(), ALL_SMALL);
@@ -194,8 +194,8 @@ fn reload_simple_is_reload_then_tick() {
     // to access records, so `a` retains exclusive record access to `buf_a`.
     let before = unsafe { a.kani_copy(base_a) };
     let n = a.len(c);
-    let mut out_a = [core::ptr::null_mut::<u8>(); TCACHE_CAP];
-    let mut out_b = [core::ptr::null_mut::<u8>(); TCACHE_CAP];
+    let mut out_a = [core::ptr::null_mut::<u8>(); XFER_CAP];
+    let mut out_b = [core::ptr::null_mut::<u8>(); XFER_CAP];
     match a.reload_simple(c, &mut out_a) {
         Some(more) => {
             assert!(n >= 1);
@@ -211,7 +211,7 @@ fn reload_simple_is_reload_then_tick() {
         }
         None => {
             assert!(a.kani_same_controls(&before));
-            assert!(same_mag(&out_a, &[core::ptr::null_mut::<u8>(); TCACHE_CAP]));
+            assert!(same_mag(&out_a, &[core::ptr::null_mut::<u8>(); XFER_CAP]));
             assert!(same_records(&buf_a, &marked_buffer()));
         }
     }

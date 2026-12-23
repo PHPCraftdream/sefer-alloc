@@ -181,9 +181,10 @@ fn alloc_batch_no_duplicate_on_stale_xthread_double_free_entry() {
     //     magazine into `out[0..magazine_drained]` (P is among the drained)
     //     AND (b) reach into the refill remainder so `refill_class_bump_checked`
     //     calls `find_segment_with_free_checked` → `drain_dirty_segments`,
-    //     which processes P's stale ring entry. 64 > TCACHE_CAP (16) + any
-    //     `refill_n` for class 0, so both phases are exercised.
-    let n = 64usize;
+    //     which processes P's stale ring entry. `n` is past what the
+    //     magazine holds, at any depth, so both phases are exercised.
+    let class = heap.dbg_class_for(layout).expect("small class");
+    let n = usize::from(heap.dbg_tcache_count(class)) + 48;
     let mut out: Vec<*mut u8> = vec![std::ptr::null_mut(); n];
     // SAFETY: `layout` is a valid non-zero Layout; `heap` is the calling
     // thread's own slot. Every returned non-null pointer is freed exactly

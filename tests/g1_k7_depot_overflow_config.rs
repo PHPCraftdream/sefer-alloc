@@ -25,7 +25,12 @@ const BYTES: usize = 0;
 
 fn cycle(heap: &mut HeapCore) {
     let l = Layout::from_size_align(64, 8).unwrap();
-    let v: Vec<_> = (0..MAG * (1 + FLOOR + 4)).map(|_| heap.alloc(l)).collect();
+    let c = heap.dbg_class_for(l).expect("small class");
+    let depth = heap.dbg_free_park_cap(c).expect("small class");
+    assert_eq!(heap.dbg_refill_n_for_class(c), MAG, "exchange size");
+    let v: Vec<_> = (0..depth + MAG * (FLOOR + 4))
+        .map(|_| heap.alloc(l))
+        .collect();
     assert!(v.iter().all(|p| !p.is_null()));
     for &p in &v {
         // SAFETY: each pointer is a distinct live allocation of 64 B.

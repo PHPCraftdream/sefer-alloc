@@ -221,6 +221,33 @@ export const OPTIN_ROWS = [
       'Every target compiles warning-free with the bundle, also with ' +
       '`carve-first`, which threads the virgin mask type.',
   },
+  // `deep-magazine` (128-slot magazine for 16..144 B). In no bundle, and
+  // `--all-features` compiles it out through `hardened`.
+  {
+    id: 'test-deep-magazine',
+    kind: 'test',
+    features: 'production-fast deep-magazine internals bench-internals',
+    target: { flag: '--test', name: 'deep_magazine' },
+    extraArgs: [
+      '--test', 'deep_magazine_untouched', '--test', 'r34_18_heap_core_stack_pressure_pin',
+      '--test', 'global_alloc', '--test', 'small_lane_batch', '--test', 'heap_core_depot',
+      '--test', 'state_byte_heap_magazine', '--test', 'wb3_depot_fast_lane_model',
+      '--test', 'g1_k7_depot_overflow', '--test', 'g1_k7_depot_overflow_order',
+      '--test', 'g1_k7_depot_overflow_hint', '--test', 'r6_t39_free_park_cap_equals_refill',
+    ],
+    note: 'Capacity, issue order, double free, teardown and the model test.',
+  },
+  {
+    id: 'test-deep-magazine-virgin',
+    kind: 'test',
+    features: 'production-fast deep-magazine virgin-zero-skip misuse-checks internals bench-internals',
+    target: { flag: '--test', name: 'deep_magazine' },
+    extraArgs: [
+      '--test', 'r34_18_heap_core_stack_pressure_pin', '--test', 'heap_core_depot',
+      '--test', 'state_byte_heap_magazine', '--test', 'g1_k7_depot_overflow',
+    ],
+    note: 'Slots past the u64 virgin mask, and the lane with the state-byte checks.',
+  },
   // `windows-64k-pages`. `--all-features` turns `numa-aware` and the lazy
   // small-segment commit on, which compile the call site out. A `check` row:
   // the behaviour tests are Windows-only and run in ci-test-windows.
