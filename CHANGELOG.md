@@ -24,6 +24,7 @@ see [docs/changelog/README.md](docs/changelog/README.md) for the table of conten
 
 - [perf(opt-in)] New feature `windows-64k-pages` (off by default, in no bundle): on 64-bit Windows an ordinary small segment is reserved and committed by `VirtualAlloc2` with `MEM_64K_PAGES`; a refusal switches it off for the process and today's path is used. Costs resident memory in 64 KiB steps. No speed claim: the allocator path is not measured (`docs/perf/OPEN_ITEMS.md` item 173).
 - [feat] `aligned-vmem` (feature `windows-64k-pages`): `try_reserve_aligned_prefer_64k_pages` and the `windows_64k_page_reservations` counter.
+
 ### Bench: P651, one pair slot for single-change decisions, task #590 (2026-12-23)
 
 - [measurement] A manual-only workflow and tools that compare two builds (refs and features) on Linux or Windows against each other and mimalloc, with a digest, a preregistration file and default decision rules (`.github/workflows/p651_pair.yml`, `docs/perf/p651/`, `docs/perf/P651_PAIR_SLOT_USAGE.md`). Nothing dispatched or measured; no shipped code changed.
