@@ -1,4 +1,4 @@
-# P641: `class-run-records`, a class record per carved run instead of per block (implemented, not measured)
+# P641: `class-run-records`, a class record per carved run instead of per block (implemented; measured by P647, GO)
 
 Task #579. Status: implemented behind `class-run-records` (default off), not compiled for tests or run locally, not measured; sections 1 to 3 describe the code before the feature, section 4.9 and section 5 are unchanged. Differences from the text below are in section 4.10. Owner decision of 2026-12-23: the feature goes behind its own flag, not into `production`; it may join `production-fast` only after the measurement of section 5, whose rules are fixed here before any data. A claim against mimalloc for a `production-fast` that contains it needs a new confirming series, because P638 judges the build without it.
 

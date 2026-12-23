@@ -20,6 +20,10 @@ see [docs/changelog/README.md](docs/changelog/README.md) for the table of conten
 
 ## [0.3.0] (unreleased)
 
+### perf(opt-in): `production-fast` gains `class-run-records`, tasks #579 and #586 (2026-12-23)
+
+- [perf(opt-in)] `production-fast` = `production` + `small-lane-batch` + `peak-retention` + `dense-large-huge` + `windows-64k-pages` + `class-run-records`. Preregistered series on 30 Linux hosts, over the previous `production-fast` (AMD): `grow64` 0.9677 of the time and 64 MiB less peak memory, `growmix` 0.9737, `regrow` 0.9796, the other G1 scenarios unchanged. Cost: loads that exchange blocks between threads take 1.0028 to 1.0159 of the time; `grow1k` keeps 2 MiB more. `production` is unchanged (`docs/perf/P647_CLASS_RUN_RECORDS_GATE_RESULTS.md`).
+
 ### perf(opt-in): `class-run-records` copies run records into leaf bytes after repeated foreign drains, task #579 (2026-12-23)
 
 - [perf(opt-in)] Under `class-run-records`, from the eighth notified drain of a segment the owner copies its run records into the leaf bytes, and drains then read tile records and leaf bytes as a build without the feature does. Carve, refill, magazine and trim paths never copy; run words are never changed by the copy; the same frees are accepted and rejected. A segment that receives foreign frees takes the leaves again, so its memory gain is lost. Builds without the feature are unchanged. No speedup is claimed; not measured.
