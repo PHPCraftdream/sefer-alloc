@@ -22,7 +22,9 @@ pub use release::release_size_align_is_valid_for_test;
 pub use release::{release, release_parts, try_release, try_release_parts};
 
 pub use reserve::{reserve_aligned, try_reserve_aligned};
-pub use residency::{ResidencyRegion, ResidencySample};
+#[cfg(feature = "windows-64k-pages")]
+pub use reserve::{try_reserve_aligned_prefer_64k_pages, windows_64k_page_reservations};
+pub use residency::{resident_pages, thp_madvise_mode, ResidencyRegion, ResidencySample};
 
 pub use lazy_commit::decommit_lazy;
 

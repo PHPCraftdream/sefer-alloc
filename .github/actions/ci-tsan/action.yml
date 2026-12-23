@@ -85,3 +85,13 @@ runs:
         --features "production internals bench-internals"
         --test regression_merged
         regression_percounter_perheap_aggregation::
+    # Card 187: autonomous maintenance in child processes. halt_on_error makes a
+    # race exit a child at once, so the abort scenarios cannot hide a report.
+    - name: Run autonomous maintenance under ThreadSanitizer
+      env:
+        TSAN_OPTIONS: "halt_on_error=1"
+      run: |
+        set -o pipefail
+        cargo +nightly test -Zbuild-std --target x86_64-unknown-linux-gnu --features "production internals bench-internals" --test r8_autonomous_maintenance 2>&1 | tee "$RUNNER_TEMP/tsan-r8-maintenance.log"
+        grep -F "test autonomous_maintenance_global_alloc ... ok" "$RUNNER_TEMP/tsan-r8-maintenance.log"
+      shell: bash

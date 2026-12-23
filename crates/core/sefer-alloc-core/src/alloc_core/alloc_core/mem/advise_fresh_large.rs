@@ -2,9 +2,13 @@
 //! mapping, with strict budget accounting. Safe code only, no allocation.
 
 use crate::alloc_core::config::policy::large_thp::{LargeThpMode, LargeThpRequestGroup};
+#[cfg(feature = "dense-large-huge")]
+use crate::alloc_core::dense_large_gate::DenseLargeGate;
 use crate::alloc_core::os::Segment;
 #[cfg(not(feature = "exact-span-large"))]
 use crate::alloc_core::os::SEGMENT;
+#[cfg(feature = "dense-large-huge")]
+use crate::alloc_core::policy::large_thp_runtime::ThpTuple;
 use crate::alloc_core::policy::large_thp_runtime::{
     HugePagePolicyLoad, ReservationOrigin, ThpAdvice, ThpAdviceOutcome, ThpExtent, ThpOrigins,
     ThpPolicyRuntime, ThpRuntime,
@@ -107,6 +111,7 @@ pub(crate) fn advise_fresh_large(
     payload_end: usize,
     reserved_capacity: usize,
     origin: ReservationOrigin,
+    #[cfg(feature = "dense-large-huge")] gate: &mut DenseLargeGate,
 ) -> (usize, u64) {
     // Unsupported platforms exit FIRST, before any `ThpRuntime::current()`
     // read or origin filter: non-Linux/non-Android never touch the policy
@@ -120,6 +125,35 @@ pub(crate) fn advise_fresh_large(
         HugePagePolicyLoad::Runtime(tuple, version) => (tuple, version),
         HugePagePolicyLoad::Unpublished => (ThpRuntime::current(), 0),
         HugePagePolicyLoad::Skip => return (0, 0),
+    };
+    // `dense-large-huge`: the gate enters the loaded tuple and nothing else.
+    // Over the untouched default policy (no runtime publication, no published
+    // tuple) an open gate lowers the minimum to any Large size and takes the
+    // usable span; budget, ledger and tokens stay the default ones.
+    #[cfg(feature = "dense-large-huge")]
+    let (tuple, gated) = {
+        let default_policy = policy_version == 0 && tuple == ThpTuple::DEFAULT;
+        // A prefaulted block is resident whatever the program does.
+        #[cfg(feature = "large-dense-levers")]
+        let default_policy =
+            default_policy && !crate::alloc_core::large_dense_flags::prefault_fresh_large_enabled();
+        let judgeable = request_size < ThpTuple::DEFAULT_MIN_BYTES;
+        let gated = gate.fresh_mapping(default_policy, judgeable);
+        if !gated && default_policy && judgeable {
+            // Stays on base pages: its residency shows what the program wrote.
+            let payload = segment.as_ptr().addr() + (payload_end - request_size);
+            gate.watch(payload, request_size);
+        }
+        let tuple = if gated {
+            ThpTuple {
+                min_bytes: 0,
+                extent: ThpExtent::UsablePrefix,
+                ..tuple
+            }
+        } else {
+            tuple
+        };
+        (tuple, gated)
     };
     // Task #332 stage A: the origin is EXPLICITLY threaded by the caller —
     // never inferred from size or pointer. Filter it (via the resolved
@@ -253,6 +287,10 @@ pub(crate) fn advise_fresh_large(
     match ThpAdvice::classify(segment.try_advise_huge_pages_range(0, given)) {
         ThpAdviceOutcome::Accepted(n) => {
             ThpRuntime::note_advised(n);
+            #[cfg(feature = "dense-large-huge")]
+            if gated {
+                gate.note_advised(n);
+            }
             #[cfg(feature = "bench-internals")]
             aligned_vmem::AdviceCapture::record(aligned_vmem::AdviceEvent::accepted(
                 capture_geometry.0,

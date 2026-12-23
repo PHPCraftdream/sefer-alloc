@@ -12,6 +12,7 @@ const FREE_PATH_TESTS = [
   '--test', 'segment_table_recycle', '--test', 'segment_table_o1',
   '--test', 'segment_table_lookup_diag_counters', '--test', 'flush_lookup_diag_separation',
   '--test', 'heap_cross_segment', '--test', 'global_alloc',
+  '--test', 'free_lane_payload_start',
 ];
 
 /** @type {import('./check-matrix.mjs').CheckRow[]} */
@@ -73,6 +74,31 @@ export const OPTIN_ROWS = [
       '`small-segment-lazy-commit` retains the initial committed chunk; the ' +
       'lifecycle sentinel detects the counterfactual old unconditional clear. ' +
       'It does not claim survival for decommitted pages.',
+  },
+  // `dense-large-huge` (task #592). `--all-features` turns `numa-aware` on,
+  // which leaves the gate inert, so only these rows run it.
+  {
+    id: 'test-dense-large-huge',
+    kind: 'test',
+    features: 'production dense-large-huge internals bench-internals',
+    extraArgs: [
+      '--test', 'dense_large_gate_logic', '--test', 'dense_large_gate_heap',
+      '--test', 'dense_large_gate_explicit', '--test', 'dense_large_gate_runtime_policy',
+      '--test', 'dense_large_gate_thread',
+    ],
+    note:
+      'The gate: what opens and closes it, what it advises, explicit settings, ' +
+      'thread exit. The heap cases need a Linux host with THP `madvise`.',
+  },
+  {
+    id: 'test-dense-large-huge-production-fast',
+    kind: 'test',
+    features: 'production-fast dense-large-huge internals bench-internals',
+    extraArgs: [
+      '--test', 'dense_large_gate_heap', '--test', 'dense_large_gate_thread',
+      '--test', 'r34_18_heap_core_stack_pressure_pin', '--test', 'peak_retention',
+    ],
+    note: 'The bundle the feature is meant to join.',
   },
   // `free-lane-own-bank` (opt-in bank-only own-free lane, compact bank).
   // `--all-features` turns `hardened` on, which compiles the lane out, so only
@@ -171,5 +197,58 @@ export const OPTIN_ROWS = [
     note:
       'Every target compiles warning-free with the bundle, also with ' +
       '`carve-first`, which threads the virgin mask type.',
+  },
+  // `windows-64k-pages`. `--all-features` turns `numa-aware` and the lazy
+  // small-segment commit on, which compile the call site out. A `check` row:
+  // the behaviour tests are Windows-only and run in ci-test-windows.
+  {
+    id: 'check-windows-64k-pages-warnings',
+    kind: 'check',
+    features: 'production windows-64k-pages internals bench-internals',
+    extraArgs: ['--all-targets'],
+    env: { RUSTFLAGS: '-D warnings' },
+    note:
+      'Every target compiles warning-free with 64 KiB pages for small ' +
+      'segments.',
+  },
+  // `class-run-records` (opt-in class record per carved run). `--all-features`
+  // compiles it only under `hardened`, without the lane batch.
+  {
+    id: 'test-class-run-records',
+    kind: 'test',
+    features: 'production-fast class-run-records internals bench-internals',
+    note:
+      'The whole test suite with run records. Debug profile: the producer ' +
+      'class check is on through debug_assertions.',
+  },
+  {
+    id: 'test-class-run-records-misuse-checks',
+    kind: 'test',
+    features: 'production-fast class-run-records misuse-checks alloc-stats internals bench-internals',
+    target: { flag: '--test', name: 'class_run_records_bad_free' },
+    extraArgs: [
+      '--test', 'r12_01_foreign_free_of_unissued_granule', '--test', 'r6_u21_foreign_free_interior_granule',
+      '--test', 'class_run_records_real', '--test', 'class_run_records_core', '--test', 'class_code_tile_records',
+    ],
+    note: 'Never-issued addresses are dropped by the producer, not published.',
+  },
+  {
+    id: 'test-class-run-records-release',
+    kind: 'test',
+    features: 'production-fast class-run-records internals bench-internals',
+    target: { flag: '--test', name: 'class_run_records_real' },
+    extraArgs: ['--test', 'class_run_records_bad_free', '--release'],
+    note:
+      'Release: the producer checks nothing, so the owner classifies every ' +
+      'foreign free from the run records and aborts on a never-issued address.',
+  },
+  // A `check` row for the same reason as the `free-lane-own-bank` one above.
+  {
+    id: 'check-class-run-records-warnings',
+    kind: 'check',
+    features: 'production-fast class-run-records carve-first internals bench-internals',
+    extraArgs: ['--all-targets'],
+    env: { RUSTFLAGS: '-D warnings' },
+    note: 'Every target compiles warning-free with run records, also with `carve-first`.',
   },
 ];

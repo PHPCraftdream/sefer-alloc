@@ -22,6 +22,7 @@ default = []
 # `#[cfg(feature = ...)]` gates reference the same feature names; the root
 # manifest forwards each feature weakly via `sefer-alloc-core?/<feature>`).
 alloc-core = ["dep:aligned-vmem", "aligned-vmem/lazy-commit", "sefer-segment/alloc-core"]
+windows-64k-pages = ["alloc-core", "aligned-vmem/windows-64k-pages", "sefer-platform/windows-64k-pages"]
 alloc-decommit = ["alloc-core", "sefer-policy/alloc-decommit", "sefer-platform/alloc-decommit", "sefer-segment/alloc-decommit"]
 alloc-global = ["alloc-core", "alloc-xthread", "sefer-policy/alloc-global", "sefer-platform/alloc-global", "sefer-segment/alloc-global"]
 alloc-segment-directory = ["alloc-core", "sefer-segment/alloc-segment-directory"]
@@ -88,6 +89,8 @@ large-cache-adaptive = ["large-cache-extended", "sefer-policy/large-cache-adapti
 # does; idle OFF → version-1 capture encoding, untagged path.
 large-cache-idle-release = ["alloc-decommit", "aligned-vmem?/large-cache-idle-release", "sefer-policy/large-cache-idle-release"]
 small-pool-adaptive = ["alloc-decommit", "sefer-policy/small-pool-adaptive", "sefer-segment/small-pool-adaptive"]
+# Leaf of the root `dense-large-huge` feature.
+dense-large-huge = ["alloc-decommit"]
 # Leaf of the root `peak-retention` feature.
 peak-retention = ["small-pool-adaptive", "large-cache-adaptive", "sefer-policy/peak-retention"]
 large-cache-extended = ["alloc-decommit", "sefer-policy/large-cache-extended", "sefer-segment/large-cache-extended"]

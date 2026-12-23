@@ -20,6 +20,41 @@ see [docs/changelog/README.md](docs/changelog/README.md) for the table of conten
 
 ## [0.3.0] (unreleased)
 
+### Measurement preparation: the gate of `class-run-records`, task #586 (2026-12-23)
+
+- [measurement] Preregistration and tools for the measurement that decides whether `class-run-records` joins `production-fast` (`docs/perf/P647_CLASS_RUN_RECORDS_GATE_DESIGN.md`, `docs/perf/p647/`, manual workflow `p647_slot.yml`). Not run; no runtime code changed; no speedup is claimed.
+
+### perf(opt-in): `production-fast` gains the density gate `dense-large-huge`, task #592 (2026-12-23)
+
+- [perf(opt-in)] `production-fast` = `production` + `small-lane-batch` + `peak-retention` + `dense-large-huge`. On six Linux hosts dense Large blocks (`large_dense`) take 0.4298 of the previous time; the seven G1 scenarios stay within 1.0036 of it. Against mimalloc `large_dense` goes from 2.7329 to 1.1747, with peak memory 1.12 times mimalloc (1.08 before). No effect outside Linux with THP `madvise`; `production` is unchanged (`docs/perf/P650_DENSE_GATE_RESULTS.md`).
+
+### perf(opt-in): `dense-large-huge`, huge-page advice behind a per-heap density gate, task #592 (2026-12-23)
+
+- [perf(opt-in)] New feature `dense-large-huge` (off by default): when two fresh Large blocks of a heap turn out at least half resident at the thread's next Large call, the heap's fresh Large mappings are advised `MADV_HUGEPAGE` at any Large size over the whole usable span; checks with back-off (64 to 1024 Large allocations) close the gate when most are sparse; while closed, sparse blocks are sampled ever more rarely (one in 32 at the end); thread exit closes it. Linux, THP `madvise`, 4 KiB pages; off under `numa-aware` and under any explicit or runtime huge-page setting. `aligned-vmem` gains `resident_pages` and `thp_madvise_mode`. The `HeapCore` size pin allows 64 B more under the feature only. Measured by P650 (entry above).
+
+### Bench: P653, two Windows decisions, task #590 (2026-12-23)
+
+- [measurement] `alloc` without a frame, measured alone, wins nothing (`wild` 0.9999) and is not adopted. `windows-64k-pages` in `production-fast` takes 0.5056 of the time in `growmix`, 0.5344 in `regrow`, 0.6591 in `grow1k` and 0.8504 in `grow64`, but raises the peak working set of `phase` from 179.7 to 262.9 MiB: NO-GO by the preregistered memory rule; a version with a size threshold follows (`docs/perf/P653_WINDOWS_PAIRS_RESULTS.md`).
+
+### Bench: P648, two hot-path changes measured and rejected, task #590 (2026-12-23)
+
+- [measurement] `alloc` with outlined cold arms and a Win64 `free` lane without the kind table save every callee-saved register and 7 instructions of `alloc`, but on six Windows hosts `wild` takes 1.0825 [1.0590; 1.1065] of the previous time: NO-GO by the preregistered rule. Neither change is in the tree (`docs/perf/P648_HOT_PATH_RESULTS.md`).
+- [test] New `free_lane_payload_start`: the own-thread free lane refuses metadata addresses of both segment kinds. The lane rejection tests now also run on Windows with `misuse-checks`.
+
+### perf(opt-in): `class-run-records`, one class record per carved run, task #579 (2026-12-23)
+
+- [perf(opt-in)] New feature `class-run-records` (off by default, in no bundle): the class of carved blocks below 1 KiB is recorded per run, up to two run descriptors per 4 KiB page, instead of one byte per block; a third run in a page falls back to the byte record. The same frees are accepted and rejected. Cost: the sidecar span of a 4 MiB segment grows from 52 to 60 KiB. No speedup is claimed; not measured (`docs/perf/P641_CLASS_RUN_RECORDS_DESIGN.md`).
+
+### perf(opt-in): 64 KiB pages for small segments on Windows, task #590 (2026-12-23)
+
+- [perf(opt-in)] New feature `windows-64k-pages` (off by default, in no bundle): on 64-bit Windows an ordinary small segment is reserved and committed by `VirtualAlloc2` with `MEM_64K_PAGES`; a refusal switches it off for the process and today's path is used. Costs resident memory in 64 KiB steps. No speed claim: the allocator path is not measured (`docs/perf/OPEN_ITEMS.md` item 173).
+- [feat] `aligned-vmem` (feature `windows-64k-pages`): `try_reserve_aligned_prefer_64k_pages` and the `windows_64k_page_reservations` counter.
+
+### Bench: P646 stage 0 and P645 results, tasks #589 and #590 (2026-12-23)
+
+- [measurement] P646: shared huge-page regions, emulated in the judge, take 0.9206 to 0.9573 of mimalloc's time on `large_dense` on six Linux hosts, with peak 0.84; formal NO-GO, because one of six upper bounds is 0.9877 against the preregistered 0.98 (`docs/perf/P646_LARGE_REGION_STAGE0_RESULTS.md`).
+- [measurement] P645: on Windows `production-fast` meets 30 of 35 time cells and 35 of 35 memory cells against mimalloc, `production` 22 and 35 (`docs/perf/P645_WINDOWS_G1_STANDING_RESULTS.md`). No code or default changed.
+
 ### Bench: P646 stage 0, a region emulator for the dense Large gap is preregistered, task #589 (2026-12-23)
 
 - [measurement] Throwaway judge-only region allocator (`examples/g1_wild_judge/region_*.rs`), eight arms, a replay with its predictions, tools and a manual-only workflow to test whether page faults cause the dense Large gap and shared huge-page regions close it (`docs/perf/P646_LARGE_REGION_STAGE0_DESIGN.md`, plan `docs/perf/P646_LARGE_REGION_PLAN.md`, `docs/perf/p646/`, `.github/workflows/p646_slot.yml`). One trial run (never evidence) showed two defects of the density gate, which was redesigned before any series run; no series has run, no speedup is claimed, and no runtime code, feature or default changed.
@@ -28,13 +63,17 @@ see [docs/changelog/README.md](docs/changelog/README.md) for the table of conten
 
 - [measurement] A manual-only workflow and tools that compare two builds (refs and features) on Linux or Windows against each other and mimalloc, with a digest, a preregistration file and default decision rules (`.github/workflows/p651_pair.yml`, `docs/perf/p651/`, `docs/perf/P651_PAIR_SLOT_USAGE.md`). Nothing dispatched or measured; no shipped code changed.
 
-### Bench: P645, the Windows series against mimalloc is preregistered, task #590 (2026-12-23)
+### CI: Miri and ThreadSanitizer gaps of the terminal-ingress and Large-alignment cards, task #588 (2026-12-23)
 
-- [measurement] Design, tools and a manual-only Windows workflow for the standing of `production` and `production-fast` against mimalloc 0.1.52, with link orders randomized by renaming COFF code sections (`docs/perf/P645_WINDOWS_G1_STANDING_DESIGN.md`, `docs/perf/p645/`, `.github/workflows/p645_slot.yml`). Nothing dispatched or measured; runtime, features and defaults unchanged.
+- [CI] `miri-alloc-core` runs the busy-fallback publication test of `tests/r8_terminal_global.rs` under Stacked and Tree Borrows and `tests/r8_large_alignment.rs` (alignment of 4, 8 and 64 MiB); the `tsan` job runs `tests/r8_autonomous_maintenance.rs` with `halt_on_error=1`. No runtime code changed.
 
 ### perf(opt-in): one setting for `peak-retention`, task #583 (2026-12-23)
 
-- [perf(opt-in)] New `LargeCacheConfig::peak_retention_bytes` (field and `const` builder): how many bytes the process may keep above the `production` limits under `peak-retention`. Default 768 MiB, as before; rounded down to 32 MiB, at most 8160 MiB; `0` switches the retention off; inert without the feature. Each heap charges the one process ledger against its own value, and its pool limit is the adaptive ceiling plus that many bytes in segments (256 with the defaults, as before). `PeakRetentionBudget::try_take` takes the limit. Exhaustive struct literals of `LargeCacheConfig` must name the new field. No speedup is claimed; not measured (`docs/perf/P637_PEAK_RETENTION_DESIGN.md`, "Setting").
+- [perf(opt-in)] New `LargeCacheConfig::peak_retention_bytes` (field and `const` builder): how many bytes the process may keep above the `production` limits under `peak-retention`. Default 768 MiB, as before; rounded down to 32 MiB, at most 8160 MiB; `0` switches the retention off; inert without the feature. Each heap charges the one process ledger against its own value, and its pool limit is the adaptive ceiling plus that many bytes in segments (256 with the defaults, as before). `PeakRetentionBudget::try_take` takes the limit. Exhaustive struct literals of `LargeCacheConfig` must name the new field. The config struct grows by 16 bytes in every build (45 instructions of 9.9 M in the zero-cost probe, once per created heap); hot paths are unchanged. No speedup is claimed; not measured (`docs/perf/P637_PEAK_RETENTION_DESIGN.md`, "Setting").
+
+### Bench: P645, the Windows series against mimalloc is preregistered, task #590 (2026-12-23)
+
+- [measurement] Design, tools and a manual-only Windows workflow for the standing of `production` and `production-fast` against mimalloc 0.1.52, with link orders randomized by renaming COFF code sections (`docs/perf/P645_WINDOWS_G1_STANDING_DESIGN.md`, `docs/perf/p645/`, `.github/workflows/p645_slot.yml`). Nothing dispatched or measured; runtime, features and defaults unchanged.
 
 ### Docs: open-items clean-up, task #587 (2026-12-23)
 

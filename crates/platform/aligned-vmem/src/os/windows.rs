@@ -699,3 +699,153 @@ unsafe fn winapi_virtual_release(addr: *mut u8) -> bool {
     let _ = ret;
     ret != 0
 }
+
+/// `VirtualAlloc2(MEM_64K_PAGES)` (`windows-64k-pages`).
+///
+/// Documented (Microsoft Learn, `VirtualAlloc2`): the flag is a hint to map with
+/// 64 KiB pages, pageable and demand-allocated; fragmented physical memory may be
+/// mapped with small pages instead; `Size` and `BaseAddress` must be multiples of
+/// 64 KiB; a NULL `BaseAddress` is allowed, and a non-NULL one requires all-zero
+/// `MEM_ADDRESS_REQUIREMENTS`, so an alignment needs NULL. Nothing is documented
+/// about giving the flag to separate reserve and commit calls, so both happen in
+/// one call. Partial `MEM_DECOMMIT` at 4 KiB is not documented either;
+/// `tests/windows_64k_pages.rs` checks it.
+#[cfg(all(
+    windows,
+    target_pointer_width = "64",
+    not(miri),
+    not(aligned_vmem_mock),
+    feature = "windows-64k-pages"
+))]
+pub(crate) mod pages_64k {
+    use core::ffi::c_void;
+    use core::ptr::NonNull;
+    use core::sync::atomic::{AtomicPtr, Ordering};
+
+    use super::{winapi_virtual_release, MEM_COMMIT, MEM_RESERVE, PAGE_READWRITE};
+
+    const MEM_64K_PAGES: u32 = 0x2040_0000;
+    const PAGE_64K: usize = 1 << 16;
+    const ADDRESS_REQUIREMENTS: u64 = 1;
+
+    #[repr(C)]
+    struct AddressRequirements {
+        lowest: *mut c_void,
+        highest: *mut c_void,
+        alignment: usize,
+    }
+
+    #[repr(C)]
+    struct ExtendedParameter {
+        kind: u64,
+        pointer: *mut AddressRequirements,
+    }
+
+    type VirtualAlloc2 = unsafe extern "system" fn(
+        *mut c_void,
+        *mut c_void,
+        usize,
+        u32,
+        u32,
+        *mut ExtendedParameter,
+        u32,
+    ) -> *mut c_void;
+
+    extern "system" {
+        fn GetModuleHandleW(name: *const u16) -> *mut c_void;
+        fn GetProcAddress(module: *mut c_void, name: *const u8) -> *mut c_void;
+    }
+
+    /// Null: not resolved yet. [`OFF`]: absent or refused, for good.
+    static VIRTUAL_ALLOC2_ENTRY: AtomicPtr<c_void> = AtomicPtr::new(core::ptr::null_mut());
+    const OFF: *mut c_void = core::ptr::without_provenance_mut(1);
+
+    /// The `VirtualAlloc2` address, or [`OFF`]. No lock of its own and no heap
+    /// allocation: racing threads resolve the same value. `kernelbase.dll` is
+    /// always loaded, so nothing is loaded here.
+    fn entry() -> *mut c_void {
+        let cached = VIRTUAL_ALLOC2_ENTRY.load(Ordering::Relaxed);
+        if !cached.is_null() {
+            return cached;
+        }
+        let mut name = [0u16; 15];
+        for (to, from) in name.iter_mut().zip(b"kernelbase.dll") {
+            *to = u16::from(*from);
+        }
+        // SAFETY: both names are NUL-terminated; a NULL module is checked.
+        let found = unsafe {
+            let module = GetModuleHandleW(name.as_ptr());
+            if module.is_null() {
+                core::ptr::null_mut()
+            } else {
+                GetProcAddress(module, c"VirtualAlloc2".as_ptr().cast())
+            }
+        };
+        let found = if found.is_null() { OFF } else { found };
+        // Never overwrites a refusal published meanwhile.
+        match VIRTUAL_ALLOC2_ENTRY.compare_exchange(
+            core::ptr::null_mut(),
+            found,
+            Ordering::Relaxed,
+            Ordering::Relaxed,
+        ) {
+            Ok(_) => found,
+            Err(current) => current,
+        }
+    }
+
+    /// Reserve and commit `size` bytes at an `align` boundary with 64 KiB pages,
+    /// as one region (`base == reservation`). `None`: the caller takes the plain
+    /// path; a refusal of the call also switches this path off for the process.
+    /// `align` is a power of two (validated by the caller).
+    pub(crate) fn reserve(size: usize, align: usize) -> Option<NonNull<u8>> {
+        if !size.is_multiple_of(PAGE_64K) || align < PAGE_64K {
+            return None;
+        }
+        let address = entry();
+        if address == OFF {
+            return None;
+        }
+        #[cfg(feature = "fault-injection")]
+        if crate::fault_injection::should_refuse_64k_pages() {
+            VIRTUAL_ALLOC2_ENTRY.store(OFF, Ordering::Relaxed);
+            return None;
+        }
+        // SAFETY: `address` is the non-null export `VirtualAlloc2`, whose
+        // documented signature is `VirtualAlloc2`.
+        let call = unsafe { core::mem::transmute::<*mut c_void, VirtualAlloc2>(address) };
+        let mut requirements = AddressRequirements {
+            lowest: core::ptr::null_mut(),
+            highest: core::ptr::null_mut(),
+            alignment: align,
+        };
+        let mut parameter = ExtendedParameter {
+            kind: ADDRESS_REQUIREMENTS,
+            pointer: &mut requirements,
+        };
+        // SAFETY: current process (NULL), kernel-chosen base, one valid extended
+        // parameter that outlives the call; a NULL result is checked.
+        let base = unsafe {
+            call(
+                core::ptr::null_mut(),
+                core::ptr::null_mut(),
+                size,
+                MEM_RESERVE | MEM_COMMIT | MEM_64K_PAGES,
+                PAGE_READWRITE,
+                &mut parameter,
+                1,
+            )
+        };
+        match NonNull::new(base.cast::<u8>()) {
+            Some(base) if base.as_ptr().addr().is_multiple_of(align) => Some(base),
+            other => {
+                if let Some(base) = other {
+                    // SAFETY: just allocated and not handed out.
+                    unsafe { winapi_virtual_release(base.as_ptr()) };
+                }
+                VIRTUAL_ALLOC2_ENTRY.store(OFF, Ordering::Relaxed);
+                None
+            }
+        }
+    }
+}

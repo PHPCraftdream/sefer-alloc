@@ -264,9 +264,22 @@ impl AllocCore {
             // `mut` is needed under `alloc-decommit` (the pool-drain-and-retry
             // arm below reassigns `seg`). Silence the unused-mut warning when
             // `alloc-decommit` is off and this binding is never reassigned.
-            #[cfg(not(feature = "small-segment-lazy-commit"))]
+            #[cfg(all(
+                not(feature = "small-segment-lazy-commit"),
+                not(feature = "windows-64k-pages")
+            ))]
             #[allow(unused_mut)]
             let mut seg = Segment::reserve(SEGMENT);
+            // Eager commit of the whole segment only: the flag is given at
+            // commit time, so the lazy and NUMA arms keep their own path.
+            // Ordinary segments only: carved densely, and a heap reaches its
+            // first one only after its primordial segment is full.
+            #[cfg(all(
+                not(feature = "small-segment-lazy-commit"),
+                feature = "windows-64k-pages"
+            ))]
+            #[allow(unused_mut)]
+            let mut seg = Segment::reserve_small_64k_pages();
             // Mechanism 2 (task #51 / follow-up): same pool-drain-and-retry
             // guard as the numa-aware arm above.
             #[cfg(feature = "alloc-decommit")]
@@ -279,9 +292,19 @@ impl AllocCore {
                         SegLayout::lazy_initial_commit(meta_end, aligned_vmem::page_size());
                     seg = Segment::reserve_small_lazy(initial_commit);
                 }
-                #[cfg(not(feature = "small-segment-lazy-commit"))]
+                #[cfg(all(
+                    not(feature = "small-segment-lazy-commit"),
+                    not(feature = "windows-64k-pages")
+                ))]
                 {
                     seg = Segment::reserve(SEGMENT);
+                }
+                #[cfg(all(
+                    not(feature = "small-segment-lazy-commit"),
+                    feature = "windows-64k-pages"
+                ))]
+                {
+                    seg = Segment::reserve_small_64k_pages();
                 }
             }
             // oxx R2-05: both the lazy (`small-segment-lazy-commit`) and

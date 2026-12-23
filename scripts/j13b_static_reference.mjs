@@ -38,7 +38,7 @@ const ADMISSION = `        let prior = LEARNERS[group].try_observe_with_prior(gr
 
 // Whole-file hashes pin the reviewed seams, not just a coincidental text anchor.
 export const STATIC_REFERENCE_SOURCES = Object.freeze({
-  [FRESH]: '52fec2360321f0db4f8d6e169403f6d653de48ce8a20261ffed1b4d8007a8c89',
+  [FRESH]: '050037578b4fcd90c43f8aa226b4b3fc3dbdd37f29fe5477592c337d42ec22df',
   [RUNTIME]: 'cbbe24d94d9e320069d7ae6abb537a2a18a7ee1c91df154cfe7c565c75556193',
 });
 

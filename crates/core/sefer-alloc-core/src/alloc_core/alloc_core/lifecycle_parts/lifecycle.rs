@@ -272,6 +272,11 @@ impl AllocCore {
                 &config.resolved_thp_tuple(),
             );
         }
+        // `dense-large-huge`: an explicit huge-page setting wins.
+        #[cfg(feature = "dense-large-huge")]
+        if config.has_explicit_thp_knob() {
+            core.dense_gate.set_eligible(false);
+        }
         core.large_cache_budget_bytes = config.resolved_budget_bytes();
         core.decay_config = LargeCacheDecayConfig::from_config(&config);
         // R3-B (round3, решение №2): `LargeCacheMode` now carries only the
@@ -513,6 +518,8 @@ impl AllocCore {
             last_pool_decay_tick: 0,
             #[cfg(all(feature = "alloc-decommit", not(feature = "small-pool-adaptive")))]
             last_pool_decay_tick: None,
+            #[cfg(feature = "dense-large-huge")]
+            dense_gate: crate::alloc_core::dense_large_gate::DenseLargeGate::new(),
             #[cfg(feature = "alloc-segment-directory")]
             directory_sidecar: core::ptr::null_mut(),
             #[cfg(feature = "alloc-segment-directory")]

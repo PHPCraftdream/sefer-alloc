@@ -90,6 +90,14 @@ impl AllocCore {
         crate::alloc_core::LOCAL_REJECT_FREES.load(core::sync::atomic::Ordering::Relaxed)
     }
 
+    /// Reservations made with Windows 64 KiB pages so far in this process.
+    #[doc(hidden)]
+    #[cfg(all(feature = "bench-internals", feature = "windows-64k-pages"))]
+    #[must_use]
+    pub fn dbg_windows_64k_page_reservations() -> u64 {
+        aligned_vmem::windows_64k_page_reservations()
+    }
+
     /// TH-1: small-segment reservations of this process so far.
     #[doc(hidden)]
     #[cfg(all(feature = "bench-internals", not(feature = "numa-aware")))]

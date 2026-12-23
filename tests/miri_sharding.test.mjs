@@ -160,7 +160,8 @@ test('fixture: schema, ref, sources and expected record counts (45/4/7)', () => 
   // Task #256: +1 record, the class_code_tile_map_publication_miri target of miri-core-rest.
   // +2 records: free_lane_own_bank under both borrow models in miri-core-rest.
   // +2 records: small_lane_batch under both borrow models, same job.
-  assert.equal(fixture.records['miri-core'].length, 45);
+  // +1 record: class_run_records_miri, same job.
+  assert.equal(fixture.records['miri-core'].length, 46);
   assert.equal(fixture.records['miri-fastbin'].length, 4);
   // Task #223: +1 record for the p223_small_sidecar_zero_free_backing
   // miri-plain-rest target added to both fixture and CI (equivalence kept).

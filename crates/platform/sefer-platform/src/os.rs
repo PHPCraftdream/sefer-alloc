@@ -271,6 +271,24 @@ impl Segment {
         Some(Segment(reservation))
     }
 
+    /// One ordinary small segment, with 64 KiB pages where Windows grants them.
+    #[must_use]
+    #[cfg(feature = "windows-64k-pages")]
+    pub fn reserve_small_64k_pages() -> Option<Self> {
+        match vmem::try_reserve_aligned_prefer_64k_pages(SEGMENT, SEGMENT) {
+            Ok(reservation) => {
+                SEGMENTS_RESERVED_TOTAL.fetch_add(1, Ordering::Relaxed);
+                Some(Segment(reservation))
+            }
+            Err(error) => {
+                if !error.is_invalid_argument() {
+                    SEGMENTS_RESERVE_FAILED_TOTAL.fetch_add(1, Ordering::Relaxed);
+                }
+                None
+            }
+        }
+    }
+
     /// R12-3 (EXPERIMENTAL, feature `exact-span-large`): reserve a
     /// SEGMENT-ALIGNED span of EXACTLY `len` bytes — unlike [`reserve`](Self::reserve),
     /// `len` is NOT rounded up to a whole number of `SEGMENT`s. The caller

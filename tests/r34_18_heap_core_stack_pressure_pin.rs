@@ -101,7 +101,13 @@ fn heap_core_size_within_stack_pressure_budget() {
     } else {
         0
     };
-    let budget = 9472 + growth;
+    // `dense-large-huge`: the gate's inline state.
+    let gate = if cfg!(feature = "dense-large-huge") {
+        64
+    } else {
+        0
+    };
+    let budget = 9472 + growth + gate;
 
     // Upper bound — the stack-pressure budget. Unconditional: covers every
     // feature composition, including `--all-features` (the confirmed global

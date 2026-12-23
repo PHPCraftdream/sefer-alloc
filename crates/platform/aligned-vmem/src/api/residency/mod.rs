@@ -6,7 +6,11 @@
 
 mod mincore;
 mod region;
+mod resident_pages;
 mod sample;
+mod thp_madvise_mode;
 
 pub use region::ResidencyRegion;
+pub use resident_pages::resident_pages;
 pub use sample::ResidencySample;
+pub use thp_madvise_mode::thp_madvise_mode;

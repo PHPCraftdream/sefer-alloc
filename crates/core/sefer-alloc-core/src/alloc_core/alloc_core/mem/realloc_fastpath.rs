@@ -437,6 +437,8 @@ impl AllocCore {
         old_layout: Layout,
         new_size: usize,
     ) -> Option<*mut u8> {
+        #[cfg(feature = "dense-large-huge")]
+        self.dense_gate.settle();
         let old_eff = old_layout
             .size()
             .max(crate::alloc_core::size_classes::MIN_BLOCK);

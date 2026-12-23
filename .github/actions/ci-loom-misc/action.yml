@@ -66,6 +66,13 @@ runs:
         grep -F "test loom_class_tile_same_tile_post_cut_publisher_schedule ... ok" "$RUNNER_TEMP/loom-class-tile.log"
         grep -F "test loom_class_tile_reset_vs_reader_and_cut_zeroed_intermediate ... ok" "$RUNNER_TEMP/loom-class-tile.log"
       shell: bash
+    - name: class run records actual-source model
+      run: |
+        set -o pipefail
+        cargo test --release --features "alloc-core alloc-xthread class-run-records misuse-checks tagged-index-stack/loom" \
+          --test loom_class_run_records 2>&1 | tee "$RUNNER_TEMP/loom-class-runs.log"
+        grep -F "test loom_publish_survives_run_word_updates_of_its_page ... ok" "$RUNNER_TEMP/loom-class-runs.log"
+      shell: bash
     # NL-3: reclaim and owner teardown without the per-block liveness byte (the
     # byte only rejects misuse). The models mount the production sidecar and
     # bitmap sources; they do not cover the raw-pointer reclaim itself.
