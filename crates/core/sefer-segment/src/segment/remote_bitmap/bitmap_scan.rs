@@ -137,8 +137,6 @@ impl<'a> BitmapScan<'a> {
             classes: self.classes,
             word,
             bits,
-            #[cfg(feature = "class-run-records")]
-            runs: self.classes.run_cut(word, bits),
         })
     }
 }

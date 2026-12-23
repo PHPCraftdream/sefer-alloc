@@ -177,22 +177,3 @@ impl<'a> SidecarBitmap<'a> {
         (offset < SEGMENT && offset.is_multiple_of(MIN_BLOCK)).then_some(offset / MIN_BLOCK)
     }
 }
-
-#[cfg(feature = "class-run-records")]
-#[path = "sidecar_bitmap/run_cut.rs"]
-mod run_cut;
-#[cfg(feature = "class-run-records")]
-pub(crate) use run_cut::RunCut;
-
-#[cfg(feature = "class-run-records")]
-impl ClassMap<'_> {
-    /// Run-coded starts of pending word `word`: one run-word load per non-empty
-    /// cut (four pending words per page).
-    #[inline]
-    pub(super) fn run_cut(self, word: usize, bits: u64) -> RunCut {
-        match self {
-            Self::Leaves(leaves) if bits != 0 => RunCut::new(leaves.run_word(word / 4), word),
-            _ => RunCut::EMPTY,
-        }
-    }
-}

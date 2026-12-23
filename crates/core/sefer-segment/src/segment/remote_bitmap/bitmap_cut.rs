@@ -8,9 +8,6 @@ pub(crate) struct BitmapCut<'a> {
     pub(super) classes: ClassMap<'a>,
     pub(super) word: usize,
     pub(super) bits: u64,
-    /// Run-coded starts of this word, decoded after its bits were taken.
-    #[cfg(feature = "class-run-records")]
-    pub(super) runs: super::sidecar_bitmap::RunCut,
 }
 
 impl BitmapCut<'_> {
@@ -30,13 +27,7 @@ impl BitmapCut<'_> {
         }
         let bit = self.bits.trailing_zeros() as usize;
         let granule = self.word * 64 + bit;
-        #[cfg(not(feature = "class-run-records"))]
         let encoded = self.classes.encoded(granule);
-        #[cfg(feature = "class-run-records")]
-        let encoded = match self.runs.code(bit) {
-            0 => self.classes.encoded(granule),
-            code => code,
-        };
         if encoded == 0 || usize::from(encoded) > SMALL_CLASS_COUNT {
             fatal(b"bitmap_cut: invalid sidecar class encoding\n");
         }
