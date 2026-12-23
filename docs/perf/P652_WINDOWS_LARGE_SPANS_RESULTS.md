@@ -42,6 +42,14 @@ over without it; entry point `sefer_default`.
 - The loss is on Xeon 8573C (1.0995); EPYC 7763 and 9V74 have 1.03 and 1.05 (one host each).
 - Against mimalloc the losing scenario is at 0.8247 with the feature and 0.7644 without it.
 
+## Retest, the seven G1 scenarios: GO, and the verdict of the retest
+
+- Run 51390877355, six Windows hosts, `docs/perf/P652_WINDOWS_LARGE_SPANS_DIGEST_G1_RETEST.md`: `large` 0.9186 [0.8833; 0.9552],
+  the other six 0.9978 to 1.0034, no memory breach. Peak commit `wild` 1214.2 to 431.5 MiB, `phase` 1730.3 to
+  542.8, `large` 2041.9 to 1799.1, the others unchanged: the commit rule holds.
+- **Verdict of the retest: NO-GO**, by `realloc_x2_cold` alone, exactly as with the old judge. As preregistered there
+  is no fourth measurement; an exception is up to the owner.
+
 ## Where this leaves the feature
 
 It solves what it was built for (commit equal to mimalloc, `large` 7 % faster) and stays opt-in. Against
