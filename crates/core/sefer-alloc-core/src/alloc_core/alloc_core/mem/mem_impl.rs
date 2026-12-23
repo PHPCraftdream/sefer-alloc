@@ -41,7 +41,7 @@ impl AllocCore {
         // `large-region`: runs have no hash entry.
         #[cfg(feature = "large-region")]
         let found = match found {
-            None if !self.large_regions.is_null() => self.region_root_of(ptr),
+            None if !self.region.set.is_null() => self.region_root_of(ptr),
             found => found,
         };
         found
@@ -67,11 +67,8 @@ impl AllocCore {
         #[cfg(feature = "large-region")]
         let base = match self.table.canonical_base_of_mut(candidate) {
             Some(base) => base,
-            None if self.large_regions.is_null() => return None,
-            None => {
-                let root = self.region_root_of(ptr)?;
-                return Some((root, Node::offset(root, ptr.addr() - root.addr())));
-            }
+            None if self.region.set.is_null() => return None,
+            None => return self.region_block_of(ptr),
         };
         // X-span (T22): for non-Large segments the offset is just the low
         // SEGMENT bits of the address. Non-Large roots are registered under

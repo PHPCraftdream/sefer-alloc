@@ -18,6 +18,12 @@ const CHECK_SMALL: usize = 1 << 20;
 #[cfg(feature = "large-region")]
 const CHECK_PATIENCE: u8 = 64;
 
+/// `large-region`: transitions the region side has not consumed yet.
+#[cfg(feature = "large-region")]
+const OPENED: u8 = 1;
+#[cfg(feature = "large-region")]
+const CLOSED: u8 = 2;
+
 /// Dense blocks that open the gate.
 const OPEN_AFTER: u8 = 2;
 /// While open, the first check is due after this many Large allocations; each
@@ -50,11 +56,9 @@ pub struct DenseLargeGate {
     /// Blocks routed past a due check.
     #[cfg(feature = "large-region")]
     due_wait: u8,
-    /// `opened` and `closed` as last consumed by the region side.
+    /// `OPENED | CLOSED`. A byte, so that the gate keeps its size.
     #[cfg(feature = "large-region")]
-    opened_seen: u32,
-    #[cfg(feature = "large-region")]
-    closed_seen: u32,
+    events: u8,
 }
 
 impl Default for DenseLargeGate {
@@ -90,9 +94,7 @@ impl DenseLargeGate {
             #[cfg(feature = "large-region")]
             due_wait: 0,
             #[cfg(feature = "large-region")]
-            opened_seen: 0,
-            #[cfg(feature = "large-region")]
-            closed_seen: 0,
+            events: 0,
         }
     }
 
@@ -216,6 +218,10 @@ impl DenseLargeGate {
             if self.dense >= OPEN_AFTER {
                 self.stats.open = true;
                 self.stats.opened += 1;
+                #[cfg(feature = "large-region")]
+                {
+                    self.events |= OPENED;
+                }
                 (self.calls, self.period) = (0, CHECK_PERIOD);
                 (self.sparse_bits, self.check_due) = (0, false);
             }
@@ -228,6 +234,10 @@ impl DenseLargeGate {
         if self.sparse_bits.count_ones() > CLOSE_ABOVE_SPARSE {
             self.stats.open = false;
             self.stats.closed += 1;
+            #[cfg(feature = "large-region")]
+            {
+                self.events |= CLOSED;
+            }
             self.dense = 0;
         }
     }
@@ -240,11 +250,6 @@ impl DenseLargeGate {
                 open: false,
                 ..self.stats
             },
-            // Nothing left to react to.
-            #[cfg(feature = "large-region")]
-            opened_seen: self.stats.opened,
-            #[cfg(feature = "large-region")]
-            closed_seen: self.stats.closed,
             ..Self::new()
         };
     }
@@ -287,13 +292,30 @@ impl DenseLargeGate {
     #[cfg(feature = "large-region")]
     #[inline]
     pub fn take_opened(&mut self) -> bool {
-        core::mem::replace(&mut self.opened_seen, self.stats.opened) != self.stats.opened
+        self.take_event(OPENED)
     }
 
     /// Whether the gate closed since the last call.
     #[cfg(feature = "large-region")]
     #[inline]
     pub fn take_closed(&mut self) -> bool {
-        core::mem::replace(&mut self.closed_seen, self.stats.closed) != self.stats.closed
+        self.take_event(CLOSED)
+    }
+
+    #[cfg(feature = "large-region")]
+    #[inline]
+    fn take_event(&mut self, event: u8) -> bool {
+        let seen = self.events & event != 0;
+        if seen {
+            self.events &= !event;
+        }
+        seen
+    }
+
+    /// Closed, with no closing left to react to.
+    #[cfg(feature = "large-region")]
+    #[inline]
+    pub(in crate::alloc_core) fn region_idle(&self) -> bool {
+        !self.stats.open && self.events & CLOSED == 0
     }
 }

@@ -19,6 +19,7 @@ const LARGE_REGION_TESTS = [
   '--test', 'large_region_run_map', '--test', 'large_region_config',
   '--test', 'large_region_heap', '--test', 'large_region_foreign',
   '--test', 'large_region_idle', '--test', 'large_region_gate',
+  '--test', 'large_region_layout_pin',
 ];
 
 /** @type {import('./check-matrix.mjs').CheckRow[]} */
@@ -171,7 +172,7 @@ export const OPTIN_ROWS = [
     id: 'test-small-lane-batch',
     kind: 'test',
     features: 'production-fast internals bench-internals',
-    extraArgs: ['--test', 'small_lane_batch', ...FREE_PATH_TESTS],
+    extraArgs: ['--test', 'small_lane_batch', '--test', 'large_region_layout_pin', ...FREE_PATH_TESTS],
     note:
       'The bundle itself (tests/small_lane_batch.rs) and the free-path tests ' +
       'with the 64-slot magazine.',

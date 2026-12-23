@@ -8,6 +8,6 @@ mod region_block;
 mod region_retention;
 mod run_map;
 
-pub(in crate::alloc_core) use large_region_set::LargeRegionSet;
+pub(in crate::alloc_core) use large_region_set::LargeRegionHandle;
 pub use large_region_stats::LargeRegionStats;
 pub use run_map::RunMap;

@@ -46,3 +46,17 @@ does not count, and the reason is reported.
 > **Correction, 2026-12-23, before any result was read.** The pair tool keeps only selected fields of a timed
 > record, so `dispatch` is visible in the diagnostic records only (one per scenario, build and host). The
 > choice depends on the arm name alone and both builds come from the same judge source.
+
+## Second series, T3b (written 2026-12-23, before its runs)
+
+- **Why:** T3 ended undecided (`docs/perf/P654_T3_RESULTS.md`): `large_dense` 0.9970 [0.9899; 1.0042], and `wild` and `phase` lost on
+  Intel with no region created. The code changed: the feature no longer moves any field of the heap, and the
+  inlined Large paths only test and skip. The routing, the sizes and the rules of the feature are the same.
+- **Builds:** both at `b76b73f6ce9acf1e243486b7e98ebc7288bb1f5b`; features, tool, scenarios, entry point as in T3.
+- **Runs:** Linux only, two dispatches of six hosts, **both counted**, note `p654 t3b large-region without heap growth, linux`,
+  records `docs/perf/p654/t3b_linux/`. The hosts of T3 do not count. Windows is not repeated: the feature is inert
+  there and no point was above 1.0054.
+- **Rules and activation evidence:** those of T3, unchanged. GO: the feature joins `production-fast`. Still
+  undecided or NO-GO: it stays separate, and an exception is up to the owner. A further series only for a
+  further change of the code, stated here before its data.
+- **Known before writing this:** all of T3, including the split by processor.

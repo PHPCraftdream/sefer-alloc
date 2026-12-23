@@ -278,15 +278,8 @@ const DENSE_GATE_BYTES: usize = if cfg!(feature = "dense-large-huge") {
 } else {
     0
 };
-// `large-region`: plus the resolved config, the set sidecar with its token and
-// the gate's routing state.
-const LARGE_REGION_BYTES: usize = if cfg!(feature = "large-region") {
-    80
-} else {
-    0
-};
 #[cfg(not(all(feature = "small-lane-batch", not(feature = "hardened"))))]
-const _: () = assert!(size_of::<HeapCore>() <= 9472 + DENSE_GATE_BYTES + LARGE_REGION_BYTES);
+const _: () = assert!(size_of::<HeapCore>() <= 9472 + DENSE_GATE_BYTES);
 // `small-lane-batch`: the budget above plus exactly the magazine's growth over
 // its 16-slot form (136 B per class): 26952 B under `production`, 32672 B with
 // every feature but `hardened`. Never build one on the stack here: see
@@ -296,10 +289,32 @@ const _: () = assert!(
     size_of::<HeapCore>()
         <= 9472
             + DENSE_GATE_BYTES
-            + LARGE_REGION_BYTES
             + crate::alloc_core::size_classes::SMALL_CLASS_COUNT
                 * (size_of::<crate::registry::heap_core::state::tcache::PerClass>() - 136)
 );
+
+/// Field offsets, then the size, for `tests/large_region_layout_pin.rs`.
+#[cfg(all(
+    feature = "internals",
+    feature = "alloc-global",
+    feature = "alloc-xthread",
+    feature = "alloc-decommit",
+    feature = "fastbin"
+))]
+impl HeapCore {
+    #[doc(hidden)]
+    pub const DBG_LAYOUT: [usize; 9] = [
+        core::mem::offset_of!(HeapCore, core),
+        core::mem::offset_of!(HeapCore, background_cursor),
+        core::mem::offset_of!(HeapCore, large_hot_cursor),
+        core::mem::offset_of!(HeapCore, tcache),
+        core::mem::offset_of!(HeapCore, depot),
+        core::mem::offset_of!(HeapCore, depot_budget),
+        core::mem::offset_of!(HeapCore, tcache_hits),
+        core::mem::offset_of!(HeapCore, id),
+        size_of::<HeapCore>(),
+    ];
+}
 
 impl HeapCore {
     /// Construct a fresh heap value bound to slot `id`. Bootstraps the

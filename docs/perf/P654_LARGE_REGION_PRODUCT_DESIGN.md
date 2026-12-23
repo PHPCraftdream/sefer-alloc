@@ -367,3 +367,15 @@ Invariant-Check: peak-share/drop-release-before-return
 5. **Stage 3** is mostly done by `dense-large-huge`, but its pending check would block region routing (section 2.7).
 6. **`route-pin/*` rules** cover pin, drop and remove, not `register_route` or `lookup`. The plan's trailers for them are probably not needed.
 7. **`Entry::end` is fixed** at registration, which the plan's in-place growth did not consider.
+
+## 8. Cost with no region (2026-12-23)
+
+T3 (`P654_T3_RESULTS.md`): `wild` and `phase` lose on Intel hosts although no region exists. Read from the code, not measured: the feature grew `AllocCore` by 80 bytes, which moved `small_cur`, the class cursors, the Large cache and pool fields, and shifted the magazines of `HeapCore` to other cache lines. This is the leading suspect, not a proven cause.
+
+Changed:
+
+1. No field moves. `LargeRegionHandle` (set pointer and configuration) has the size, alignment and place of the extension sidecar's token; that reservation now lives inside the extension sidecar (same page count), and the set's token inside the set. The gate keeps its 56 bytes (one event byte instead of two counters).
+2. The inlined Large paths test and skip; region code is `#[inline(never)]`.
+3. Pin: `tests/large_region_layout_pin.rs`.
+
+Left as is: the run-key retry after a missed window key in the route directory (reached by unknown pointers and foreign frees of runs only; protected by the P5 protocol), and the run-key test at Large route registration.

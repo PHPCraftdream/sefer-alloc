@@ -128,6 +128,10 @@ pub(crate) const LARGE_CACHE_EXTENDED_SLOTS: usize = if cfg!(feature = "large-ca
 /// The lazily-materialised large-cache extension sidecar. See the module doc
 /// for the full design. Owner-only, non-atomic storage.
 pub(crate) struct LargeCacheExtension {
+    /// `large-region`: the reservation that owns this sidecar; the token's
+    /// place in the core holds the region handle.
+    #[cfg(feature = "large-region")]
+    token: Option<aligned_vmem::Reservation>,
     pub(in crate::alloc_core) slots: [Option<CachedLarge>; LARGE_CACHE_EXTENDED_SLOTS],
     /// J14: occupancy words 1.. of the combined bitmask (slots 64..); word 0
     /// stays in `AllocCore::large_cache_occupied`.
@@ -189,6 +193,8 @@ pub(crate) fn reserve_large_cache_extension() -> Option<(
     crate::alloc_core::sidecar::reserve(
         crate::alloc_core::sidecar::SidecarKind::LargeCacheExtension,
         LargeCacheExtension {
+            #[cfg(feature = "large-region")]
+            token: None,
             slots: [const { None }; LARGE_CACHE_EXTENDED_SLOTS],
             occ_hi: [0; OCC_HI_WORDS],
             active: if cfg!(feature = "large-cache-adaptive") {
@@ -281,4 +287,54 @@ pub(crate) unsafe fn deref_large_cache_extension_mut<O>(
     // above, which is `crate::alloc_core::sidecar::deref_mut`'s contract specialised to
     // `LargeCacheExtension`.
     unsafe { crate::alloc_core::sidecar::deref_mut(p, _owner) }
+}
+
+/// `large-region`: the token inside must not cost a fifth page.
+#[cfg(all(feature = "large-region", target_pointer_width = "64"))]
+const _: () = {
+    let with = core::mem::size_of::<LargeCacheExtension>();
+    let without = with - core::mem::size_of::<Option<aligned_vmem::Reservation>>();
+    assert!(with.div_ceil(4096) == without.div_ceil(4096));
+};
+
+impl crate::alloc_core::alloc_core::AllocCore {
+    /// Publish a fresh sidecar with the token that owns it.
+    #[cfg(not(feature = "large-region"))]
+    pub(in crate::alloc_core) fn keep_extension_token(
+        &mut self,
+        ptr: *mut LargeCacheExtension,
+        token: crate::alloc_core::sidecar::AccountedSidecar,
+    ) {
+        self.large_cache_extension = ptr;
+        self.large_cache_extension_vm = Some(token);
+    }
+
+    /// Publish a fresh sidecar with the token that owns it.
+    #[cfg(feature = "large-region")]
+    pub(in crate::alloc_core) fn keep_extension_token(
+        &mut self,
+        ptr: *mut LargeCacheExtension,
+        token: crate::alloc_core::sidecar::AccountedSidecar,
+    ) {
+        // SAFETY: `ptr` is the fresh sidecar, not yet shared.
+        unsafe { (*ptr).token = Some(token.into_reservation()) };
+        self.large_cache_extension = ptr;
+    }
+
+    /// Teardown: unmap the sidecar through the token inside it.
+    #[cfg(feature = "large-region")]
+    pub(in crate::alloc_core) fn release_extension_token(&mut self) {
+        let ptr = core::mem::replace(&mut self.large_cache_extension, core::ptr::null_mut());
+        if ptr.is_null() {
+            return;
+        }
+        use crate::alloc_core::sidecar::{AccountedSidecar, SidecarKind};
+        // SAFETY: the live sidecar of this core, unpublished above; the token
+        // is moved out before its drop unmaps the sidecar.
+        let token = unsafe { (*ptr).token.take() };
+        drop(
+            token
+                .map(|vm| AccountedSidecar::from_reservation(SidecarKind::LargeCacheExtension, vm)),
+        );
+    }
 }

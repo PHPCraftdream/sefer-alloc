@@ -205,6 +205,20 @@ impl AccountedSidecar {
         Some(Self { kind, vm })
     }
 
+    /// Give up the token, keeping the reservation; no accounting event.
+    #[cfg(feature = "large-region")]
+    pub(crate) fn into_reservation(self) -> aligned_vmem::Reservation {
+        let this = core::mem::ManuallyDrop::new(self);
+        // SAFETY: `this` is never dropped, so the field is moved out once.
+        unsafe { core::ptr::read(&this.vm) }
+    }
+
+    /// The token again, for a reservation `into_reservation` gave.
+    #[cfg(feature = "large-region")]
+    pub(crate) fn from_reservation(kind: SidecarKind, vm: aligned_vmem::Reservation) -> Self {
+        Self { kind, vm }
+    }
+
     /// The usable base pointer of the reserved span (non-null, `PAGE`-aligned,
     /// valid for the reserved size until the token is dropped).
     pub(crate) fn ptr(&self) -> *mut u8 {

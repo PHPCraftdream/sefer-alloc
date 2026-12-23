@@ -484,7 +484,7 @@ pub struct AllocCore {
     /// reservation (R2-12); a registry heap's token lives for the slot's
     /// process lifetime (the slot is never dropped — the explicitly
     /// sanctioned process-global case, bounded by `MAX_HEAPS`).
-    #[cfg(feature = "large-cache-extended")]
+    #[cfg(all(feature = "large-cache-extended", not(feature = "large-region")))]
     pub(in crate::alloc_core) large_cache_extension_vm:
         Option<super::super::sidecar::AccountedSidecar>,
 
@@ -716,19 +716,15 @@ pub struct AllocCore {
     #[cfg(all(feature = "alloc-decommit", not(feature = "small-pool-adaptive")))]
     pub(in crate::alloc_core) last_pool_decay_tick: Option<std::time::Instant>,
 
-    /// `large-region`: the values in force, and the sidecar of the regions
-    /// (null until the first run) with its owned reservation.
-    #[cfg(feature = "large-region")]
-    pub(in crate::alloc_core) large_region:
-        crate::alloc_core::large_cache_config::large_region::ResolvedLargeRegion,
-    #[cfg(feature = "large-region")]
-    pub(in crate::alloc_core) large_regions: *mut crate::alloc_core::large::region::LargeRegionSet,
-    #[cfg(feature = "large-region")]
-    pub(in crate::alloc_core) large_regions_vm: Option<super::super::sidecar::AccountedSidecar>,
-
     /// `dense-large-huge`: this heap's density gate (cold Large data).
     #[cfg(feature = "dense-large-huge")]
     pub(in crate::alloc_core) dense_gate: crate::alloc_core::dense_large_gate::DenseLargeGate,
+
+    /// `large-region` (implies `large-cache-extended`): takes the size and
+    /// layout place of `large_cache_extension_vm`. Declared after
+    /// `dense_gate`, so that the gate does not move.
+    #[cfg(feature = "large-region")]
+    pub(in crate::alloc_core) region: crate::alloc_core::large::region::LargeRegionHandle,
 
     // ── R7-A1: per-class segment directory sidecar ──────────────────────────
     /// Lazily-materialised `SegmentDirectory` sidecar — null until
@@ -816,6 +812,51 @@ pub struct AllocCore {
         feature = "alloc-decommit"
     ))]
     pub(in crate::alloc_core) dbg_reservation_owner_id: u64,
+}
+
+/// Field offsets for `tests/large_region_layout_pin.rs`: the fields both builds
+/// of `large-region` have, then the extension token's place, then the size.
+#[cfg(all(
+    feature = "internals",
+    feature = "peak-retention",
+    feature = "dense-large-huge",
+    feature = "alloc-segment-directory"
+))]
+impl AllocCore {
+    #[doc(hidden)]
+    pub const DBG_LAYOUT: [usize; 28] = [
+        core::mem::offset_of!(AllocCore, table),
+        core::mem::offset_of!(AllocCore, small_cur),
+        core::mem::offset_of!(AllocCore, small_class_cursor),
+        core::mem::offset_of!(AllocCore, large_cache),
+        core::mem::offset_of!(AllocCore, large_cache_occupied),
+        core::mem::offset_of!(AllocCore, large_cache_extension),
+        core::mem::offset_of!(AllocCore, large_cache_budget_bytes),
+        core::mem::offset_of!(AllocCore, large_cache_used_bytes),
+        core::mem::offset_of!(AllocCore, large_cache_seq),
+        core::mem::offset_of!(AllocCore, decay_config),
+        core::mem::offset_of!(AllocCore, last_decay_tick),
+        core::mem::offset_of!(AllocCore, large_cache_decay_op_count),
+        core::mem::offset_of!(AllocCore, large_cache_hits),
+        core::mem::offset_of!(AllocCore, large_cache_hits_sink),
+        core::mem::offset_of!(AllocCore, pool_head),
+        core::mem::offset_of!(AllocCore, pool_tail),
+        core::mem::offset_of!(AllocCore, pooled_count),
+        core::mem::offset_of!(AllocCore, pool_cap),
+        core::mem::offset_of!(AllocCore, adaptive_pool_ceiling),
+        core::mem::offset_of!(AllocCore, pool_grant),
+        core::mem::offset_of!(AllocCore, adaptive_pool_target),
+        core::mem::offset_of!(AllocCore, last_pool_decay_tick),
+        core::mem::offset_of!(AllocCore, dense_gate),
+        core::mem::offset_of!(AllocCore, directory_sidecar),
+        core::mem::offset_of!(AllocCore, directory_sidecar_vm),
+        core::mem::offset_of!(AllocCore, directory_miss_streak),
+        #[cfg(not(feature = "large-region"))]
+        core::mem::offset_of!(AllocCore, large_cache_extension_vm),
+        #[cfg(feature = "large-region")]
+        core::mem::offset_of!(AllocCore, region),
+        size_of::<AllocCore>(),
+    ];
 }
 
 // Task #366: realloc observability statics + increment helpers, re-exported

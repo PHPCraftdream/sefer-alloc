@@ -66,17 +66,26 @@ impl AllocCore {
         align: usize,
     ) -> Result<*mut u8, bool> {
         // `Off` has a block limit of zero.
-        if align > HEADER_BYTES || size > self.large_region.max_block_bytes() {
+        if align > HEADER_BYTES || size > self.region.config.get().max_block_bytes() {
             return Err(false);
         }
-        if self.large_region.mode() == LargeRegionMode::Auto {
+        // `Auto` behind a closed gate: nothing below is inlined into the caller.
+        if self.region.config.get().mode() == LargeRegionMode::Auto && self.dense_gate.region_idle()
+        {
+            return Err(false);
+        }
+        self.region_serve(size, align)
+    }
+
+    #[inline(never)]
+    fn region_serve(&mut self, size: usize, align: usize) -> Result<*mut u8, bool> {
+        if self.region.config.get().mode() == LargeRegionMode::Auto {
             return self.region_auto(size, align);
         }
         self.region_alloc_run(size, align).ok_or(false)
     }
 
-    /// `Auto`: the density gate decides. While it never opened, this is three
-    /// compares.
+    /// `Auto`: the density gate decides.
     #[inline]
     #[allow(unsafe_code)] // owner-only sidecar read.
     fn region_auto(&mut self, size: usize, align: usize) -> Result<*mut u8, bool> {
@@ -99,15 +108,22 @@ impl AllocCore {
             self.dense_gate.postpone_check();
         }
         // SAFETY: non-null is this core's live sidecar; only read here.
-        if unsafe { self.large_regions.as_ref() }.is_some_and(|set| set.share_blocked) {
+        if unsafe { self.region.set.as_ref() }.is_some_and(|set| set.share_blocked) {
             // The blocked calls still advance the clock that unblocks them.
             self.region_tick();
             // SAFETY: as above.
-            if unsafe { self.large_regions.as_ref() }.is_some_and(|set| set.share_blocked) {
+            if unsafe { self.region.set.as_ref() }.is_some_and(|set| set.share_blocked) {
                 return Err(false);
             }
         }
         self.region_alloc_run(size, align).ok_or(false)
+    }
+
+    /// A due check skipped the Large cache.
+    #[cold]
+    #[inline(never)]
+    pub(in crate::alloc_core) fn region_check_miss(&mut self, usable: usize) {
+        self.large_cache_note_miss(usable);
     }
 
     /// The gate opened: spans a region now replaces leave the Large cache.
@@ -121,33 +137,37 @@ impl AllocCore {
     /// while regions serve `Auto`, only spans above the block limit can be
     /// reused.
     #[inline]
-    #[allow(unsafe_code)] // owner-only sidecar read.
     pub(in crate::alloc_core) fn region_refuses_cache(&self, usable: usize) -> bool {
-        self.large_region.mode() == LargeRegionMode::Auto
-            && self.dense_gate.is_open()
-            && usable <= self.large_region.max_block_bytes()
+        self.dense_gate.is_open() && self.region_replaces(usable)
+    }
+
+    #[inline(never)]
+    #[allow(unsafe_code)] // owner-only sidecar read.
+    fn region_replaces(&self, usable: usize) -> bool {
+        self.region.config.get().mode() == LargeRegionMode::Auto
+            && usable <= self.region.config.get().max_block_bytes()
             && huge_page_policy_untouched()
             // SAFETY: non-null is this core's live sidecar; only read here.
-            && !unsafe { self.large_regions.as_ref() }
+            && !unsafe { self.region.set.as_ref() }
                 .is_some_and(|set| set.share_blocked || set.overflow || set.disabled)
     }
 
     #[inline(never)]
     #[allow(unsafe_code)] // the set sidecar, route registration and the run header.
     fn region_alloc_run(&mut self, size: usize, align: usize) -> Option<*mut u8> {
-        if !region_policy_allows() || (self.large_regions.is_null() && !self.create_region_set()) {
+        if !region_policy_allows() || (self.region.set.is_null() && !self.create_region_set()) {
             return None;
         }
         // SAFETY: non-null, owner-only; the set is not touched through another
         // reference while `set` is used.
-        let set = unsafe { &mut *self.large_regions };
+        let set = unsafe { &mut *self.region.set };
         if set.disabled {
             return None;
         }
         self.region_tick();
         let slots = (size + HEADER_BYTES).div_ceil(RunMap::SLOT_BYTES);
         // SAFETY: as above; `region_tick` holds no reference on return.
-        let set = unsafe { &mut *self.large_regions };
+        let set = unsafe { &mut *self.region.set };
         let (index, slot) = match set.best_fit(slots) {
             Some(at) => at,
             None => {
@@ -155,12 +175,12 @@ impl AllocCore {
                     return None;
                 }
                 // SAFETY: as above.
-                unsafe { &*self.large_regions }.best_fit(slots)?
+                unsafe { &*self.region.set }.best_fit(slots)?
             }
         };
         // SAFETY: as above.
-        let set = unsafe { &mut *self.large_regions };
-        let region_end = set.regions[index].base.addr() + self.large_region.region_bytes();
+        let set = unsafe { &mut *self.region.set };
+        let region_end = set.regions[index].base.addr() + self.region.config.get().region_bytes();
         let root = set.take(index, slot, slots)?;
         let payload = Node::offset(root, HEADER_BYTES);
         // SAFETY: a 64 KiB aligned root off the 4 MiB boundaries, its slots
@@ -196,19 +216,23 @@ impl AllocCore {
     /// Materialise the sidecar of the set.
     #[allow(unsafe_code)] // in-place repair of the zeroed sidecar.
     fn create_region_set(&mut self) -> bool {
-        // SAFETY: all-zero is a valid state of every field except `last_tick`,
-        // which the fixup writes through a raw pointer.
+        // SAFETY: all-zero is a valid state of every field except `last_tick`
+        // and `token`, which the fixup writes through raw pointers.
         let reserved = unsafe {
             crate::alloc_core::sidecar::reserve_zeroed_with::<LargeRegionSet>(
                 crate::alloc_core::sidecar::SidecarKind::LargeRegions,
-                |set| core::ptr::addr_of_mut!((*set).last_tick).write(None),
+                |set| {
+                    core::ptr::addr_of_mut!((*set).last_tick).write(None);
+                    core::ptr::addr_of_mut!((*set).token).write(None);
+                },
             )
         };
         let Some((set, token)) = reserved else {
             return false;
         };
-        self.large_regions = set;
-        self.large_regions_vm = Some(token);
+        // SAFETY: the fresh sidecar, not yet shared.
+        unsafe { (*set).token = Some(token) };
+        self.region.set = set;
         true
     }
 
@@ -216,10 +240,10 @@ impl AllocCore {
     #[cold]
     #[allow(unsafe_code)] // owner-only sidecar access.
     fn map_new_region(&mut self) -> bool {
-        let bytes = self.large_region.region_bytes();
-        let limit = (self.large_region.max_bytes() / bytes).min(MAX_REGIONS);
+        let bytes = self.region.config.get().region_bytes();
+        let limit = (self.region.config.get().max_bytes() / bytes).min(MAX_REGIONS);
         // SAFETY: the caller materialised the set; owner-only.
-        let set = unsafe { &mut *self.large_regions };
+        let set = unsafe { &mut *self.region.set };
         if set.map_wait > 0 {
             set.map_wait -= 1;
             set.overflow = true;
@@ -235,7 +259,7 @@ impl AllocCore {
             mapping = map_region(bytes);
         }
         // SAFETY: as above; the reclaim holds no reference on return.
-        let set = unsafe { &mut *self.large_regions };
+        let set = unsafe { &mut *self.region.set };
         let Some(((base, reservation, reservation_len), advised)) = mapping else {
             set.map_refused += 1;
             set.map_wait = MAP_WAIT;
@@ -264,13 +288,29 @@ impl AllocCore {
     /// Region and slot of the live run rooted at `root`. Decided from the
     /// region geometry and bitmaps, never from the header.
     #[inline]
-    #[allow(unsafe_code)] // owner-only sidecar read.
     pub(in crate::alloc_core) fn region_run_at(&self, root: *mut u8) -> Option<(usize, usize)> {
-        if self.large_regions.is_null() {
+        if self.region.set.is_null() {
             return None;
         }
-        // SAFETY: non-null, owner-only, no mutable reference is live.
-        unsafe { &*self.large_regions }.locate(root.addr(), self.large_region.region_bytes())
+        self.region_locate(root)
+    }
+
+    #[inline(never)]
+    #[allow(unsafe_code)] // owner-only sidecar read.
+    fn region_locate(&self, root: *mut u8) -> Option<(usize, usize)> {
+        // SAFETY: non-null (checked by the caller), owner-only, no mutable
+        // reference is live.
+        unsafe { &*self.region.set }.locate(root.addr(), self.region.config.get().region_bytes())
+    }
+
+    /// The block of a run after a table miss.
+    #[inline(never)]
+    pub(in crate::alloc_core) fn region_block_of(
+        &self,
+        ptr: *mut u8,
+    ) -> Option<(*mut u8, *mut u8)> {
+        let root = self.region_root_of(ptr)?;
+        Some((root, Node::offset(root, ptr.addr() - root.addr())))
     }
 
     /// The root of the run whose payload `ptr` is, after a table miss.
@@ -283,12 +323,13 @@ impl AllocCore {
         let (index, slot) = self.region_run_at(root)?;
         #[allow(unsafe_code)] // owner-only sidecar read.
         // SAFETY: `region_run_at` found the region, so the set is materialised.
-        let base = unsafe { &*self.large_regions }.regions[index].base;
+        let base = unsafe { &*self.region.set }.regions[index].base;
         Some(Node::offset(base, slot * RunMap::SLOT_BYTES))
     }
 
     /// Free a claimed run: unlink its route, finish its lifecycle, then give
     /// the slots back and apply the idle limit.
+    #[inline(never)]
     #[allow(unsafe_code)] // table removal and owner-only sidecar access.
     pub(in crate::alloc_core) fn region_release_run(
         &mut self,
@@ -303,7 +344,7 @@ impl AllocCore {
             fatal(b"large: run release failed\n");
         }
         // SAFETY: a located run implies the set; owner-only.
-        unsafe { &mut *self.large_regions }.give(index, slot);
+        unsafe { &mut *self.region.set }.give(index, slot);
         self.region_tick();
         self.region_enforce_idle_limit();
     }

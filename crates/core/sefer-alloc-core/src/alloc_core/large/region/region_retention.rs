@@ -18,7 +18,7 @@ impl AllocCore {
     unsafe fn region_set_mut<'a>(&self) -> Option<&'a mut LargeRegionSet> {
         // SAFETY: a non-null pointer is this core's live sidecar, released only
         // with the core; exclusivity is the caller's.
-        unsafe { self.large_regions.as_mut() }
+        unsafe { self.region.set.as_mut() }
     }
 
     /// Every [`TICK_STRIDE`]th region call looks at the clock.
@@ -68,7 +68,7 @@ impl AllocCore {
     /// `Auto` behind a closed gate keeps nothing idle.
     #[inline]
     fn region_gate_closed(&self) -> bool {
-        self.large_region.mode() == LargeRegionMode::Auto && !self.dense_gate.is_open()
+        self.region.config.get().mode() == LargeRegionMode::Auto && !self.dense_gate.is_open()
     }
 
     /// The idle limit without the share.
@@ -77,7 +77,7 @@ impl AllocCore {
         if self.region_gate_closed() {
             0
         } else {
-            self.large_region.idle_bytes()
+            self.region.config.get().idle_bytes()
         }
     }
 
@@ -97,7 +97,7 @@ impl AllocCore {
         if set.idle_pages <= set.purge_floor || idle <= base + held {
             return;
         }
-        if self.large_region.uses_share() && !closed {
+        if self.region.config.get().uses_share() && !closed {
             let want = (idle - base).min(set.peak);
             if want > set.grant {
                 let add = (want - set.grant).next_multiple_of(PeakRetentionBudget::STEP);
@@ -105,7 +105,7 @@ impl AllocCore {
                     set.grant += add;
                 } else {
                     set.share_refused += 1;
-                    set.share_blocked = self.large_region.mode() == LargeRegionMode::Auto;
+                    set.share_blocked = self.region.config.get().mode() == LargeRegionMode::Auto;
                 }
             }
         }
@@ -190,6 +190,7 @@ impl AllocCore {
     }
 
     /// Return all free region memory and unmap the empty regions.
+    #[inline(never)]
     #[allow(unsafe_code)]
     pub(in crate::alloc_core) fn region_trim(&mut self) {
         // SAFETY: no other reference is live here.
@@ -224,7 +225,7 @@ impl AllocCore {
     #[allow(unsafe_code)]
     pub(in crate::alloc_core) fn region_has_reclaimable(&self) -> bool {
         // SAFETY: non-null is this core's live sidecar; only read here.
-        unsafe { self.large_regions.as_ref() }.is_some_and(|set| {
+        unsafe { self.region.set.as_ref() }.is_some_and(|set| {
             set.idle_pages > 0 || set.regions[..set.used].iter().any(|r| r.is_empty())
         })
     }
@@ -245,7 +246,12 @@ impl AllocCore {
         }
         set.used = 0;
         set.mapped = 0;
-        core::mem::take(&mut set.grant)
+        let share = core::mem::take(&mut set.grant);
+        // The set holds its own token: move it out, then unmap the set.
+        let token = set.token.take();
+        self.region.set = core::ptr::null_mut();
+        drop(token);
+        share
     }
 
     /// A small-path cold edge: a share must come back even when the program
@@ -253,7 +259,7 @@ impl AllocCore {
     #[allow(unsafe_code)]
     pub(in crate::alloc_core) fn region_tick_from_small(&mut self) {
         // SAFETY: non-null is this core's live sidecar; only read here.
-        if unsafe { self.large_regions.as_ref() }.is_some_and(|set| set.grant != 0) {
+        if unsafe { self.region.set.as_ref() }.is_some_and(|set| set.grant != 0) {
             self.region_decay_step();
         }
     }
@@ -265,9 +271,9 @@ impl AllocCore {
     #[allow(unsafe_code)]
     pub fn dbg_large_region(&self) -> super::LargeRegionStats {
         // SAFETY: non-null is this core's live sidecar; only read here.
-        let set = unsafe { self.large_regions.as_ref() };
+        let set = unsafe { self.region.set.as_ref() };
         super::LargeRegionStats {
-            in_force: self.large_region,
+            in_force: self.region.config.get(),
             regions: set.map_or(0, |s| s.mapped),
             regions_created: set.map_or(0, |s| s.regions_created),
             regions_unmapped: set.map_or(0, |s| s.regions_unmapped),
