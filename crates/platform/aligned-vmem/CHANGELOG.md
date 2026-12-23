@@ -13,6 +13,7 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 ### Added
 
 - **`resident_pages` on 64-bit Windows** (`K32QueryWorkingSetEx`, every page, 128 per call, no allocation; an unmapped or trimmed page counts as absent) and **`windows_64k_pages_available()`** (feature `windows-64k-pages`).
+- **`mostly_resident(addr, len)`**: whether at least half of a range is resident; on 64-bit Windows a clearly sparse range is settled with one call.
 - **`resident_pages(addr, len)`** and **`thp_madvise_mode()`**: passive by-address residency count (Linux `mincore(2)`, at most 8 MiB per call) and whether the host's transparent-huge-page mode is `madvise`; `None` / `false` without the backend.
 
 - **`try_reserve_aligned_prefer_64k_pages(size, align)` and `windows_64k_page_reservations()`** (feature `windows-64k-pages`, off by default): on 64-bit Windows reserve and commit one aligned region with `VirtualAlloc2(MEM_64K_PAGES)`, resolved at run time; elsewhere, for a size or alignment below the 64 KiB granularity, or after the first refusal, the `try_reserve_aligned` path. With `fault-injection`: `arm_refuse_next_64k_pages`.

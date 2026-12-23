@@ -19,3 +19,18 @@ Written 2026-12-23 before any run, task #595. Design `docs/perf/P663_WINDOWS_LAR
   others unchanged.
 - **Peak, known before:** the ungated probe peaked at 1962 MiB, 1.11 of mimalloc, in `large_dense`; the base has
   about the same (P659, section 2 of the research), which is why the rule also accepts the base's peak.
+
+## Amendment, 2026-12-23: the form with a one-call density check
+
+Written after the first decision run (NO-GO by `large` 1.0182, `docs/perf/P663_RESULTS.md`) and before any run of the
+changed code.
+
+- **Change:** `aligned_vmem::mostly_resident` asks about 128 pages spread over the block first and answers "sparse" when
+  fewer than a quarter are resident; otherwise all pages are counted as before. Nothing else differs.
+- **Run** (`docs/perf/p663/alone2/prereg.json`): base and head as in the decision run, both at the commit that adds
+  this amendment. The rule, the bounds and the activation check are those above; none is relaxed. Earlier runs are not
+  pooled with it.
+- **Prediction:** `large` head/base at most 1.005; `large_dense` as before.
+- **Limit:** this is the second form tried. If it is not a GO after at most two runs, the feature stays a separate flag
+  and is not measured again without a new mechanism.
+- The run with `windows-large-spans` on both sides (`with_spans`) measures the first form and is reported only.

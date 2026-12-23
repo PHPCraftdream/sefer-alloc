@@ -1,0 +1,3 @@
+{"note": "p663 gated large 64k pages with the one-call density check, alone, windows", "os": "windows", "kind": "runtime",
+ "target": ["large_dense"], "target_ratio": "head/mi", "target_bound": 1.00,
+ "others_bound": 1.015, "memory": "guard", "max_runs": 2}

@@ -1,7 +1,7 @@
 //! `resident_pages` — how much of an address range is resident, by address.
 
 /// Longest range one call accepts.
-const MAX_BYTES: usize = 8 * 1024 * 1024;
+pub(super) const MAX_BYTES: usize = 8 * 1024 * 1024;
 
 /// Pages per `K32QueryWorkingSetEx` call: 2 KiB of stack.
 #[cfg(all(
@@ -10,7 +10,7 @@ const MAX_BYTES: usize = 8 * 1024 * 1024;
     not(miri),
     not(aligned_vmem_mock)
 ))]
-const BATCH: usize = 128;
+pub(super) const BATCH: usize = 128;
 
 /// `PSAPI_WORKING_SET_EX_INFORMATION`.
 #[cfg(all(
@@ -39,6 +39,36 @@ extern "system" {
         entries: *mut WorkingSetEntry,
         bytes: u32,
     ) -> i32;
+}
+
+/// How many of the pages at `at(0..n)`, `n` at most `BATCH`, are in the working
+/// set: one call. The addresses are only asked about, never accessed.
+#[cfg(all(
+    windows,
+    target_pointer_width = "64",
+    not(miri),
+    not(aligned_vmem_mock)
+))]
+pub(super) fn resident_among(n: usize, at: impl Fn(usize) -> usize) -> Option<usize> {
+    let mut batch = [WorkingSetEntry {
+        address: core::ptr::null_mut(),
+        attributes: 0,
+    }; BATCH];
+    let batch = &mut batch[..n];
+    for (i, entry) in batch.iter_mut().enumerate() {
+        entry.address = core::ptr::without_provenance_mut(at(i));
+    }
+    // SAFETY: the current-process pseudo handle; `batch` holds `n` writable
+    // entries; the queried pages are not accessed.
+    let ok = unsafe {
+        K32QueryWorkingSetEx(
+            GetCurrentProcess(),
+            batch.as_mut_ptr(),
+            core::mem::size_of_val(batch) as u32,
+        )
+    };
+    // Bit 0 is `Valid`: the page is in the working set.
+    (ok != 0).then(|| batch.iter().filter(|e| e.attributes & 1 != 0).count())
 }
 
 /// `(resident, all)` base pages of `[addr, addr + len)`: one `mincore(2)` on
@@ -89,31 +119,10 @@ pub fn resident_pages(addr: usize, len: usize) -> Option<(usize, usize)> {
         }
         addr.checked_add(len)?;
         let pages = len.div_ceil(page);
-        let mut batch = [WorkingSetEntry {
-            address: core::ptr::null_mut(),
-            attributes: 0,
-        }; BATCH];
         let (mut resident, mut done) = (0, 0);
         while done < pages {
             let n = (pages - done).min(BATCH);
-            for (i, entry) in batch[..n].iter_mut().enumerate() {
-                entry.address = core::ptr::without_provenance_mut(addr + (done + i) * page);
-                entry.attributes = 0;
-            }
-            // SAFETY: the current-process pseudo handle; `batch` holds `n`
-            // writable entries; the queried pages are not accessed.
-            let ok = unsafe {
-                K32QueryWorkingSetEx(
-                    GetCurrentProcess(),
-                    batch.as_mut_ptr(),
-                    (n * core::mem::size_of::<WorkingSetEntry>()) as u32,
-                )
-            };
-            if ok == 0 {
-                return None;
-            }
-            // Bit 0 is `Valid`: the page is in the working set.
-            resident += batch[..n].iter().filter(|e| e.attributes & 1 != 0).count();
+            resident += resident_among(n, |i| addr + (done + i) * page)?;
             done += n;
         }
         Some((resident, pages))

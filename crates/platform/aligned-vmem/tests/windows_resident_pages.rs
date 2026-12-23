@@ -6,7 +6,7 @@
     not(aligned_vmem_mock)
 ))]
 
-use aligned_vmem::{page_size, reserve_aligned, resident_pages, Reservation};
+use aligned_vmem::{mostly_resident, page_size, reserve_aligned, resident_pages, Reservation};
 
 const MIB: usize = 1 << 20;
 const SPAN: usize = 8 * MIB;
@@ -68,6 +68,45 @@ fn invalid_arguments_are_none() {
     assert_eq!(resident_pages(addr, 0), None);
     assert_eq!(resident_pages(addr, SPAN + 1), None);
     assert_eq!(resident_pages(usize::MAX - page_size() + 1, SPAN), None);
+}
+
+/// Mutants: the probe answers `true` alone (one page in every stride, or a
+/// quarter of the range, reads as dense); the probe looks at the start only;
+/// half resident reads as sparse.
+#[test]
+fn mostly_resident_agrees_with_the_full_count() {
+    let pages = SPAN / page_size();
+    let ask = |r: &Reservation| {
+        let (resident, all) = query(r, SPAN);
+        let answer = mostly_resident(r.as_ptr().addr(), SPAN).expect("query");
+        assert_eq!(answer, resident * 2 >= all, "{resident} of {all}");
+        answer
+    };
+    let r = span();
+    assert!(!ask(&r), "untouched");
+    for i in (0..pages).step_by(16) {
+        touch(&r, i, i + 1);
+    }
+    assert!(!ask(&r), "one page in 16");
+    let r = span();
+    touch(&r, 0, pages * 3 / 8);
+    assert!(!ask(&r), "three eighths");
+    let r = span();
+    touch(&r, pages / 2, pages);
+    assert!(ask(&r), "the upper half");
+    let r = span();
+    for i in (0..pages).step_by(2) {
+        touch(&r, i, i + 1);
+    }
+    assert!(ask(&r), "every second page");
+    // Not above one call: counted in full.
+    let r = span();
+    touch(&r, 0, 64);
+    let addr = r.as_ptr().addr();
+    assert_eq!(mostly_resident(addr, 128 * page_size()), Some(true));
+    assert_eq!(mostly_resident(addr + 1, page_size()), None);
+    assert_eq!(mostly_resident(addr, 0), None);
+    assert_eq!(mostly_resident(addr, SPAN + 1), None);
 }
 
 /// Mutant: on a span asked to use 64 KiB pages only the addressed 4 KiB of a

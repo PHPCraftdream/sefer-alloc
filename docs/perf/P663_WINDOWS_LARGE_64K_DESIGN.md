@@ -1,7 +1,8 @@
 # P663: 64 KiB pages for Large blocks behind the density gate (64-bit Windows)
 
 Design, 2026-12-23, task #595. Feature `windows-large-64k-pages` (implies `windows-64k-pages` and
-`dense-large-huge`; in no bundle). **Nothing here is measured.** The reason to build it is the ungated probe
+`dense-large-huge`; in no bundle). The first form, without the
+one-call check, is measured in `P663_RESULTS.md`; the present one is not. The reason to build it is the ungated probe
 `P659_PROBE_RESULTS.md`.
 
 ## Behaviour
@@ -21,9 +22,9 @@ Design, 2026-12-23, task #595. Feature `windows-large-64k-pages` (implies `windo
 
 ## Residency query
 
-`K32QueryWorkingSetEx`, every base page of the block, 128 pages a call (2 KiB of stack, no allocation): at most
-16 calls for the largest judged block (8 MiB). Sampling a fixed stride was rejected: a program that writes one page
-in every stride would read as dense. A page trimmed from the working set counts as absent, so the gate errs towards
+`K32QueryWorkingSetEx`, 128 pages a call (2 KiB of stack, no allocation). The first call asks about 128 pages spread
+over the block; fewer than a quarter resident means sparse. Otherwise every base page is counted, at most 16 more
+calls for the largest judged block (8 MiB), so a program that writes one page in every stride does not read as dense. A page trimmed from the working set counts as absent, so the gate errs towards
 "sparse".
 
 The gate asks twice to open, then once per check (every 64 to 1024 Large allocations); while closed and sparse,

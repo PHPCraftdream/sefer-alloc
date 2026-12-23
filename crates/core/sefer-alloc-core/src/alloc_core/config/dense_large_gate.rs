@@ -267,12 +267,10 @@ impl DenseLargeGate {
             return;
         }
         let addr = core::mem::take(&mut self.pending_addr);
-        if let Some((resident, pages)) =
-            aligned_vmem::resident_pages(addr, self.pending_len as usize)
-        {
-            // Dense: at least half resident, so a huge page under such a block
-            // commits at most twice what the program touched.
-            self.sample(resident * 2 >= pages);
+        // Dense: at least half resident, so a huge page under such a block
+        // commits at most twice what the program touched.
+        if let Some(dense) = aligned_vmem::mostly_resident(addr, self.pending_len as usize) {
+            self.sample(dense);
         }
     }
 

@@ -24,6 +24,7 @@ see [docs/changelog/README.md](docs/changelog/README.md) for the table of conten
 
 - [perf(opt-in)] New feature, off and in no bundle; no speedup is claimed for the product, the gated form is not measured. On 64-bit Windows the density gate of `dense-large-huge` becomes eligible; while it is open a fresh Large mapping is reserved with `MEM_64K_PAGES`, and the gate is asked before the reservation. Checks stay on 4 KiB pages. `.windows_64k_pages_after_segments(0)` or an explicit huge-page setting keeps it off. Builds without the feature and Linux are unchanged (`docs/perf/P663_WINDOWS_LARGE_64K_DESIGN.md`).
 - [measurement] The diagnostic record of the judge gets `win64k_large_reservations`.
+- [perf(opt-in)] The first form measured NO-GO: `large_dense` 0.8830 of the time of mimalloc, but `large` 1.0182 of the base against a bound of 1.015 (`docs/perf/P663_RESULTS.md`). The density query now recognises a clearly sparse block in one system call (`aligned_vmem::mostly_resident`); not measured yet.
 - [test] `windows_large_64k_pages`, `windows_large_64k_pages_refused`, `aligned-vmem` `windows_resident_pages`; a Linux row with the layout pin.
 
 ### fix(perf): `large-region` moves no field of the heap, task #589 (2026-12-23)
