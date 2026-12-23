@@ -20,7 +20,7 @@ over without it; entry point `sefer_default`.
   `realloc_x2_warm` 0.9112, `vecgrow` 1.0079.
 - By the rule the feature does not join `production-fast` in this version.
 
-## Second version, four times the room: NO-GO, worse, taken out
+## Second version, four times the room: NO-GO, no better in one scenario and worse in two, taken out
 
 - **Run B** (51344492254, `docs/perf/P652_WINDOWS_LARGE_SPANS_DIGEST_GROWTH_V2.md`): `realloc_x2_cold` 1.0842 [1.0004; 1.1751],
   `realloc_x2_warm` 1.1187 [0.9967; 1.2555], `vecgrow` 1.0253 [1.0190; 1.0317].
