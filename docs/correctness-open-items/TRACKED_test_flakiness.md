@@ -12,8 +12,8 @@ the tier.
 
 **Criterion for this file:** A card belongs here if it documents a test that fails intermittently because of timing, thread ordering, or shared process-wide state -- an actually-observed nondeterministic failure, not a coverage gap (no test exists) or a platform gap (no runner exists).
 
-**Card count:** 11 (items 12, 14, 63, 69, 96, 143, 145, 146, 147, 150, 153).
-**146, 147 and 153** are OPEN; 12, 14, 63, 69, 96, 143, 145 and 150 are CLOSED
+**Card count:** 12 (items 12, 13, 14, 63, 69, 96, 143, 145, 146, 147, 150, 153).
+**13, 146, 147 and 153** are OPEN; 12, 14, 63, 69, 96, 143, 145 and 150 are CLOSED
 pointers whose closure narratives live in RESOLVED.md / ARCHIVE.md. Verify,
 never hand-count:
 
@@ -367,3 +367,52 @@ resolved" in RESOLVED.md.)_
     - **Candidate mechanism (2026-12-06, research note `docs/research/309_pin_cache_flake_mechanism.md`; not proven):** the failing revision (`42748604`) moved a parent-allocated `Vec<usize>` of addresses into the worker and consumed it in the free loop, so the buffer's backing allocation was freed on the worker after both target frees and before the refs reads. If that buffer's segment mapped to the cache slot of one target (direct-mapped, 32 slots in this row, `(base / 4 MiB) & 31`, so a distance that is a nonzero multiple of 128 MiB), the third foreign free evicted exactly that target's pin: 3 where 4 is expected, the other base intact, no cache malfunction needed. The buffer address is not in the failed log, so this is a candidate, not a diagnosis. PR 403 already removed that free (two inline addresses, no worker heap allocation before or during the target frees); a failure on the current shape would be evidence against this being the whole explanation. The note lists what to read first in the next failure and a minimal extension of the failure-only diagnostics (slot tags before and after each free, read-only).
     - **Evidence:** `tests/b4_r1_pin_cache.rs`, `tests/support/pin_cache_bases.rs` (diagnostics), items 255 and 280 in `docs/correctness-open-items/RESOLVED.md`, CI job `test (check-matrix shard 2/3)` of run `47594958992`.
     - **Stress record (2026-12-07, task #309):** nine CI jobs looped the test binary of the failing row, 17 000 runs each (153 000 runs on Intel Xeon 6975P-C, Intel Xeon Platinum 8573C, AMD EPYC 9V74 and AMD EPYC 7763 hosts): `thread_exit_releases_cached_pins_and_balances` did not fail once, so the stale-pin wait of the current test holds and the original mechanism stays unproven. Two other tests of the binary failed and are closed as item 296. The item stays OPEN for the next natural failure of this test, which now prints the diagnostics block.
+
+13. **[T] Root-caused: `git worktree add` +
+    this environment's global `CARGO_TARGET_DIR` can leave STALE test
+    binaries that fail with misleading errors after the worktree is
+    removed — a real hazard for the worktree-isolation BEFORE/AFTER
+    measurement pattern this file's sibling `docs/perf/OPEN_ITEMS.md` (and
+    CLAUDE.md's R29-6/"bench-profile pinning" rules) already establish as
+    standard practice.** This environment sets `CARGO_TARGET_DIR=<a shared folder outside the repository>`
+    globally (`env | grep CARGO_TARGET_DIR`) — a location OUTSIDE any
+    single worktree, shared by every `cargo` invocation regardless of
+    which worktree's `CARGO_MANIFEST_DIR` ran it. At least 4 test files
+    (e.g. `tests/ci_clippy_matrix_consistency.rs`,
+    `tests/no_panic_doc_accuracy.rs`,
+    `tests/no_stale_cross_checkout_artifacts.rs`,
+    `tests/no_stale_doc_references.rs`) use
+    `env!("CARGO_MANIFEST_DIR")` — a COMPILE-TIME constant baked into the
+    compiled test binary. [2026-10-06 note: the list as filed also named
+    `tests/dbg_hook_safety_tripwire.rs` and `tests/no_stale_loom_files.rs`,
+    both since removed from the repo — the former at the terminal cutover,
+    commit `a4245965`; they showed the same hazard. The list above names
+    only files that exist today and use `env!("CARGO_MANIFEST_DIR")`.] During task #498's own verification, two
+    `git worktree add`s were created and removed (for BEFORE-measurement
+    isolation and for a flaky-test baseline check), each building into the
+    same shared `CARGO_TARGET_DIR`. After both worktrees were removed, the
+    NEXT `cargo test --features production` run against the main tree
+    intermittently reused a stale compiled test binary (cargo's fingerprint
+    matched on identical SOURCE content, not on which worktree produced the
+    binary) whose baked-in `CARGO_MANIFEST_DIR` pointed at one of the
+    now-deleted worktree paths — producing `read scripts/check-matrix.mjs:
+    NotFound` and `panicked ... "no source files found"` errors that look
+    like real test failures but are pure build-cache staleness. Confirmed
+    the fix: `touch <file>.rs` (or any edit) on each of the 4 affected test
+    files forces a rebuild and the failures disappear; a subsequent full
+    suite run was clean. **Not itself investigated for a permanent fix**
+    (e.g. a per-worktree `CARGO_TARGET_DIR`, or a documented "run `cargo
+    clean -p sefer-alloc --profile test` after removing a measurement
+    worktree" step) — filed here so a future round doing BEFORE/AFTER
+    worktree-isolated measurement (the R14-10/R29-6-established pattern)
+    knows to either use a worktree-local `CARGO_TARGET_DIR` override or
+    force-touch/rebuild the `env!(CARGO_MANIFEST_DIR)`-dependent test files
+    after removing a scratch worktree, rather than re-diagnosing this from
+    scratch.
+
+    > **Dated update (2026-10-07, R15):** the initial `npm run check` against the shared target selected a stale pre-R14 `libsefer_alloc` for the compile-fail harness. A worktree-local target avoided that artifact; mixed candidates exposed E0433 registry wording, E0460 dependency-version mismatch, and E0463 missing-dependency diagnostics. Run 37681398463 on landing SHA d5fb531bb13b065968b014007dc8e2fef114b724 then exposed E0461 when host `rustc` probed an aarch64 rlib; commit 20b7c443 gates this harness to x86_64 targets. The focused tests and full 65-step `npm run check` pass. Item remains OPEN because worktree-local target isolation is still a manual mitigation.
+
+    > **Dated correction (2026-10-08, R16 independent verification of R15):** the update above misattributes the E0461 failure to the second run. CI run `37644289617` on `714ea5b7` already failed BOTH `test (aarch64-unknown-linux-gnu)` (E0461, host `rustc` probing an aarch64 rlib) and `test (x86_64-unknown-linux-gnu)` (E0463). `749dbfa9` fixed only the latter, so E0461 persisted into run `37681398463`. The `20b7c443` x86_64 gate also removed the harness from the native macOS arm64 job (3 tests before, 0 after) — tracked as `[T]` item 175. Status of this item unchanged.
+
+    - **Status:** OPEN, moved from [A] to [T] on 2026-12-23 (task #587): the hazard needs local test builds, which the repository rules now forbid without an explicit request.
+    - **Next trigger:** reopen on: local test runs with a shared target folder.

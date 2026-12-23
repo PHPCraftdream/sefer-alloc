@@ -23,6 +23,11 @@ see [docs/changelog/README.md](docs/changelog/README.md) for the table of conten
 ### Bench: P645, the Windows series against mimalloc is preregistered, task #590 (2026-12-23)
 
 - [measurement] Design, tools and a manual-only Windows workflow for the standing of `production` and `production-fast` against mimalloc 0.1.52, with link orders randomized by renaming COFF code sections (`docs/perf/P645_WINDOWS_G1_STANDING_DESIGN.md`, `docs/perf/p645/`, `.github/workflows/p645_slot.yml`). Nothing dispatched or measured; runtime, features and defaults unchanged.
+### Docs: open-items clean-up, task #587 (2026-12-23)
+
+- [docs] Both open-items indexes: answered and overtaken cards are closed or moved to a lower tier, so the active tier holds only open work (`docs/perf/OPEN_ITEMS.md`, `docs/CORRECTNESS_OPEN_ITEMS.md`).
+- [docs] `CLAUDE.md`: a change to product code carries its CHANGELOG entry in the same pull request (correctness item 1 closed).
+- [docs] Owner decisions of 2026-12-23: the dense Large gap (item 162, task #589) and the Windows speed gap (item 146, task #590) stay active work; item 164 is closed for the G1 Linux goal with `wild` on EPYC 9V74 (1.108) as a recorded exception (the P638 verdict stays NOT MET by one cell).
 
 ### Bench: P638 results, `production-fast` misses the G1 goal by one cell, task #581 (2026-12-23)
 
@@ -372,6 +377,13 @@ see [docs/changelog/README.md](docs/changelog/README.md) for the table of conten
 ### Default: `production` now includes `compact-segment-prefix` (task #473, 2026-12-16)
 
 - [perf(runtime)] `compact-segment-prefix` joins the `production` feature set (nine features). In release builds without `misuse-checks`, `hardened`, debug assertions, Miri or Kani the ordinary Small segment omits the 256 KiB per-granule `StateByte` region, so the payload starts at 8 KiB instead of 264 KiB; the excluded configurations keep the full layout. Evidence: the P504 slot (`docs/perf/P504_COMPACT_PREFIX_RESULTS.md`, run `49612174155`): no peak-RSS breach against mimalloc (ratio above 1.10 and delta above 64 MiB) in any of the eight scenarios, compact/default time point estimates below 1.00 in all eight with five upper bounds above 1.00; and the same-job production slots of 2026-12-16 (default against compact on one VM): the peak-RSS delta against mimalloc in grow64 / growmix / regrow is +75.9 / +64.5 / +34.3 MiB instead of +142.0 / +142.5 / +72.2 MiB, and compact/default time is 0.9852 [0.9752; 0.9953] in growmix, 0.9798 [0.9652; 0.9947] in regrow and 0.9555 [0.9458; 0.9652] in grow1k, with the intervals of the other cells including 1.00. This change alone does NOT meet the G1 time goal against mimalloc (grow64, growmix, wild and phase stay above the 1.10 upper-bound rule on the measured hosts). To opt out, list the other eight `production` members individually instead of `production`.
+
+### perf(runtime): cheaper refill, flush and segment discovery, PR #562, tasks P590 and P591 (2026-12-15)
+
+- [perf(runtime)] A full magazine whose eight oldest blocks lie in the segment of the block being freed is flushed there without a segment lookup (`ee7b7a72`); a fresh Small run is carved without run-time division and issued by one call (`92f44f5e`).
+- [perf(runtime)] A size class with no free segment is answered from a per-class count in the segment directory, and the directory now exists from 4 segments instead of 32 (`90a7f170`); a flush run finds its segment root in the exact-base bank before the hash lookup (`a9b474fa`).
+- [perf(runtime)] The empty answers of the magazine refill chain are given inline (`1cad2264`).
+- [measurement] The commits report local Callgrind instruction counts only (seed 1, not CI artifacts): the first four take `grow64` from 4,920M to 4,308.5M Ir (-12.4 %, the first three) and `growmix` from 856.8M to 788.4M (-8.0 %); the fifth takes `grow64` from 4,307.8M to 4,158.8M (-3.46 %) and `growmix` from 787.7M to 774.7M (-1.64 %). Paired times of the PR head against its base, two runs on two different VMs: `docs/perf/P590_STANDING_BASE_VS_HEAD_RESULTS.md`, which draws no conclusion about small differences between the two runs.
 
 ### Opt-in: `SeferDenseConfig`/`with_dense_config`, the two Large-cache dense-placement handles, and the `MADV_POPULATE_WRITE` prefault seam (task #427, 2026-12-13)
 
