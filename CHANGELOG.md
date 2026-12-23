@@ -20,6 +20,10 @@ see [docs/changelog/README.md](docs/changelog/README.md) for the table of conten
 
 ## [0.3.0] (unreleased)
 
+### perf(opt-in): `class-run-records`, one class record per carved run, task #579 (2026-12-23)
+
+- [perf(opt-in)] New feature `class-run-records` (off by default, in no bundle): the class of carved blocks below 1 KiB is recorded per run, up to two run descriptors per 4 KiB page, instead of one byte per block; a third run in a page falls back to the byte record. The same frees are accepted and rejected. Cost: the sidecar span of a 4 MiB segment grows from 52 to 60 KiB. No speedup is claimed; not measured (`docs/perf/P641_CLASS_RUN_RECORDS_DESIGN.md`).
+
 ### perf(runtime): Win64 free lane without the kind table, task #590 (2026-12-23)
 
 - [perf(runtime)] On x86-64 Windows the own-thread free lane compares the segment kind and the payload start as immediates instead of indexing `LANE_PS`, so that the accept path needs no callee-saved register. On every target the lane now takes the offset from the address alone and derives the segment root again only for a full magazine. The rejected frees are the same (new test `free_lane_payload_start`, also run on Windows with `misuse-checks`). CI dump, run 51285420027: the free path saves no register on Windows any more. No speedup is claimed: not measured yet.
@@ -46,10 +50,6 @@ see [docs/changelog/README.md](docs/changelog/README.md) for the table of conten
 ### Bench: P645, the Windows series against mimalloc is preregistered, task #590 (2026-12-23)
 
 - [measurement] Design, tools and a manual-only Windows workflow for the standing of `production` and `production-fast` against mimalloc 0.1.52, with link orders randomized by renaming COFF code sections (`docs/perf/P645_WINDOWS_G1_STANDING_DESIGN.md`, `docs/perf/p645/`, `.github/workflows/p645_slot.yml`). Nothing dispatched or measured; runtime, features and defaults unchanged.
-
-### perf(opt-in): one setting for `peak-retention`, task #583 (2026-12-23)
-
-- [perf(opt-in)] New `LargeCacheConfig::peak_retention_bytes` (field and `const` builder): how many bytes the process may keep above the `production` limits under `peak-retention`. Default 768 MiB, as before; rounded down to 32 MiB, at most 8160 MiB; `0` switches the retention off; inert without the feature. Each heap charges the one process ledger against its own value, and its pool limit is the adaptive ceiling plus that many bytes in segments (256 with the defaults, as before). `PeakRetentionBudget::try_take` takes the limit. Exhaustive struct literals of `LargeCacheConfig` must name the new field. No speedup is claimed; not measured (`docs/perf/P637_PEAK_RETENTION_DESIGN.md`, "Setting").
 
 ### Docs: open-items clean-up, task #587 (2026-12-23)
 
