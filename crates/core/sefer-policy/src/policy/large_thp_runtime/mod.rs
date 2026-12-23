@@ -5,6 +5,11 @@
 #[cfg(all(feature = "alloc-decommit", not(feature = "numa-aware")))]
 #[path = "state/large_thp_cadence.rs"]
 pub mod large_thp_cadence;
+/// `peak-retention`: the process-wide budget of the retention above the
+/// `production` limits.
+#[cfg(feature = "peak-retention")]
+#[path = "state/peak_retention_budget.rs"]
+pub mod peak_retention_budget;
 #[path = "state/origin_config/reservation_origin.rs"]
 pub mod reservation_origin;
 pub mod thp_advice;
@@ -37,6 +42,9 @@ pub mod thp_tuple_cell;
 // Consumed in-crate by the mechanism-gated fresh-path advice (ThpAdvice/
 // ThpAdviceOutcome/ThpRuntime) and the config resolvers (ThpTuple);
 // `ThpBudgetLedger` is re-exported for the internals test surface.
+#[cfg(feature = "peak-retention")]
+#[doc(hidden)]
+pub use peak_retention_budget::PeakRetentionBudget;
 pub use thp_advice::ThpAdvice;
 pub use thp_advice_outcome::ThpAdviceOutcome;
 // Re-exported for the internals test surface only; no in-crate consumer uses

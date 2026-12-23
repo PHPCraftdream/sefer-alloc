@@ -499,22 +499,6 @@ impl HeapRegistry {
             unsafe {
                 (*slot.heap.get().cast::<HeapCore>()).invalidate_class_cursors();
             }
-            // S0 (P621): owner change — the conditional-carve predictor reset
-            // runs on the COMMON (re-)claim section, so it fires on BOTH the
-            // fresh-materialisation branch and the recycle-reclaim branch
-            // above (the previous S0 draft bound it inside
-            // `bind_slot_counters`, which the recycle path never calls — the
-            // previous owner's per-class streaks would leak into the new
-            // owner). Same point as the invalidations above: we are the sole
-            // writer (FREE→LIVE CAS winner), the slot is LIVE + initialised,
-            // before the new owner is published. `carve_cond_clear_heap`
-            // records the `OwnerChange` cause and clears only nonzero
-            // streaks; a first-claim slot's zeroed state makes it a cheap
-            // no-op there.
-            #[cfg(feature = "carve-first")]
-            crate::registry::heap_core::carve_cond_clear_heap(unsafe {
-                (*slot.heap.get().cast::<HeapCore>()).id
-            });
             // The typed authority (Ph4a): slot is LIVE + initialised (see the
             // branch above), we are the sole writer. `generation` is a purely
             // numeric observer — no gate on the hot path.
@@ -819,11 +803,6 @@ unsafe fn bind_slot_counters(slot: &'static HeapSlot, heap: *mut HeapCore) {
     // not-yet-published `HeapCore` in `slot`. This exclusive `&mut` is the only
     // live reference to it.
     let heap_ref: &mut HeapCore = unsafe { &mut *heap };
-    // S0 (P621): the owner-change predictor reset no longer lives here — it
-    // moved to the COMMON (re-)claim section near `invalidate_class_cursors`
-    // above, so the recycle-reclaim branch resets the predictor too. This
-    // binding stays first-claim-only (the slot was just materialised, so its
-    // predictor state is already all-zero).
     // SAFETY: `slot` lives in a registry chunk that is leaked, never moved or
     // freed (`bootstrap/chunk.rs`), and OS-zeroed: all-zero is a valid empty
     // `Depot`. This is the slot's first materialisation (single caller, under

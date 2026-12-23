@@ -290,6 +290,11 @@ impl AllocCore {
                 if !self.decay_config.adaptive {
                     return LARGE_CACHE_SLOTS + large_cache_extended::EXTENDED_SLOTS_INITIAL;
                 }
+                // Slots above `active` are admitted one by one, on a share.
+                #[cfg(feature = "peak-retention")]
+                if self.peak_retention_on() || ext.adapt.peak_held != 0 {
+                    return LARGE_CACHE_SLOTS + large_cache_extended::LARGE_CACHE_EXTENDED_SLOTS;
+                }
                 LARGE_CACHE_SLOTS + ext.active
             }
         }
@@ -386,6 +391,8 @@ impl AllocCore {
             let taken = ext.slots[idx - LARGE_CACHE_SLOTS]
                 .take()
                 .unwrap_or_else(|| fatal(b"large_cache_slot_take: empty extension slot\n"));
+            #[cfg(feature = "peak-retention")]
+            ext.adapt.peak_forget(idx, taken.usable_size);
             if idx >= 64 {
                 ext.occ_hi[idx / 64 - 1] &= !(1u64 << (idx % 64));
             } else {
@@ -512,7 +519,20 @@ impl AllocCore {
     /// J14: the highest occupied COMBINED slot, `None` when the cache is empty.
     #[cfg(feature = "large-cache-adaptive")]
     #[inline]
+    #[allow(unsafe_code)] // `peak-retention`: reads this core's own sidecar.
     pub(in crate::alloc_core) fn large_cache_highest_occupied(&self) -> Option<CombinedSlot> {
+        #[cfg(feature = "peak-retention")]
+        if !self.large_cache_extension.is_null() {
+            // Charged spans do not hold the `production` slot count open.
+            // SAFETY: non-null sidecar of this core, owner-only, read here only.
+            let ext = unsafe {
+                large_cache_extended::deref_large_cache_extension(self.large_cache_extension, self)
+            };
+            return self
+                .large_cache_occupied_slots()
+                .filter(|&i| !ext.adapt.peak_charged(i))
+                .last();
+        }
         self.large_cache_occupied_slots().last()
     }
 
@@ -854,8 +874,9 @@ impl AllocCore {
         }
         #[cfg(feature = "large-cache-adaptive")]
         if !forced
-            && self.large_cache_used_bytes <= self.large_cache_retain_target()
+            && self.large_cache_policed_bytes() <= self.large_cache_retain_target()
             && !self.large_cache_adaptive_pending()
+            && !self.holds_peak_large()
         {
             return;
         }
@@ -946,6 +967,8 @@ impl AllocCore {
             #[cfg(feature = "large-cache-adaptive")]
             self.large_cache_adaptive_interval();
             self.run_decay_step();
+            #[cfg(feature = "peak-retention")]
+            self.return_peak_large_step();
         }
         if !interval.is_zero() {
             // Debt is owed only while excess remains; later excess gets a
@@ -953,42 +976,13 @@ impl AllocCore {
             #[cfg(not(feature = "large-cache-adaptive"))]
             let at_target = self.large_cache_used_bytes <= self.decay_config.headroom_bytes;
             #[cfg(feature = "large-cache-adaptive")]
-            let at_target = self.large_cache_used_bytes <= self.large_cache_retain_target();
+            let at_target = self.large_cache_policed_bytes() <= self.large_cache_retain_target()
+                && !self.holds_peak_large();
             self.last_decay_tick = if at_target {
                 Some(now)
             } else {
                 self.last_decay_tick.map(|t| t + interval * intervals_due)
             };
         }
-    }
-
-    /// Compute the excess over `headroom_bytes` and release `decay_rate_bp /
-    /// 10 000` of it back to the OS via FIFO eviction.
-    ///
-    /// Phase 2 simplification: `live_bytes = 0` (we do not track outstanding
-    /// large allocations explicitly). The target is therefore simply
-    /// `headroom_bytes`. A future phase can add live-count tracking to tighten
-    /// the target when many large blocks are outstanding.
-    #[cfg(feature = "alloc-decommit")]
-    fn run_decay_step(&mut self) {
-        #[cfg(not(feature = "large-cache-adaptive"))]
-        let target = self.decay_config.headroom_bytes; // live = 0 in Phase 2
-        #[cfg(feature = "large-cache-adaptive")]
-        let target = self.large_cache_retain_target(); // headroom + J14 learned extra
-        let excess = self.large_cache_used_bytes.saturating_sub(target);
-        if excess == 0 {
-            return; // Cache is at or below target — nothing to release.
-        }
-        // release = excess * rate_bp / 10_000.  We use saturating_mul to
-        // guard against an absurdly large excess (> usize::MAX / 10_000 on
-        // 32-bit — pathological but safe).
-        #[cfg(not(feature = "large-cache-adaptive"))]
-        let release = excess.saturating_mul(self.decay_config.decay_rate_bp as usize) / 10_000;
-        #[cfg(feature = "large-cache-adaptive")]
-        let release = excess.saturating_mul(self.large_cache_decay_rate_bp()) / 10_000;
-        if release == 0 {
-            return;
-        }
-        self.evict_at_least(release);
     }
 }

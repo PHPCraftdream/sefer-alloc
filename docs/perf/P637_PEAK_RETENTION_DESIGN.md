@@ -1,0 +1,72 @@
+# P637: `peak-retention`, bounded retention up to the recent peak (opt-in code, not measured)
+
+Status: implemented as the opt-in feature `peak-retention`, part of
+`production-fast`. `production` is unchanged. No measurement of this code
+exists and no speedup is claimed.
+
+## What it does
+
+A heap keeps freed memory up to its own recent peak instead of returning it at
+the `production` limits.
+
+1. Small pool: the adaptive target stops at 256 segments instead of 64. Each
+   8 segments above 64 need a 32 MiB share.
+2. Large cache: the extension slots that the learned policy has not opened may
+   hold a span, on a share, while the cached bytes stay within
+   `max(headroom + learned extra, recent peak of live Large bytes)`. When the
+   sidecar is created, the Large spans already live are counted from the
+   segment table.
+
+Most of the expected gain is a delayed return of memory: the program frees and
+allocates again, or frees at the end and exits, and the reservations are not
+released and re-created in between. mimalloc also keeps the memory at that
+point. The evidence for the idea is a throwaway build (commit `0cfbba990`,
+feature `lever-m`) with no bound, not this code.
+
+It is on only for `CachedPayloadDecommit::Keep` with no explicit `budget_bytes`
+and no explicit small-pool knob (baseline or adaptive), and with a headroom not
+below 256 MiB. Explicit user settings win.
+
+## Bound
+
+One process-wide ledger of 768 MiB (`PeakRetentionBudget`, a second static of
+the THP ledger type), charged in whole 32 MiB steps. The shares of all heaps
+never exceed it. Every byte held above the `production` limits is covered by a
+share: pooled segments above 64, and cached Large spans in slots `production`
+would not have open. A refused charge means the `production` behaviour.
+
+## Return
+
+A share is returned only after the memory it covered was released.
+
+1. Each decay interval (1 s) the pool releases up to 128 MiB of segments above
+   64, and the Large cache up to 128 MiB of charged spans, oldest first. A full
+   budget held by one heap is therefore back in about 6 intervals.
+2. The ticks are event-driven. They run on the small and the Large cold paths.
+3. Trim, thread exit and `Drop` release everything. An OS refusal of a
+   reservation releases the pool and the charged Large spans before the retry.
+4. A share of memory that was reused (no longer cached) is returned by the next
+   tick.
+
+A thread that makes no allocator call keeps its share until it exits or calls
+`trim_current_thread()`. A heap released during process shutdown keeps it.
+
+## Worst case
+
+| | `production` | `production-fast` |
+|---|---|---|
+| Per thread, idle | 256 MiB of pool + Large headroom 256 MiB + learned extra | the same plus at most 768 MiB |
+| Process, N threads | N times the line above | the same plus at most 768 MiB in total |
+
+The base 8 Large slots have no byte bound, as in `production`. On Windows the
+retained memory is committed memory. Threads that arrive after the budget is
+used up get the `production` limits until a share is returned.
+
+## Not measured
+
+Time and memory of this code on any host; Windows; multi-threaded loads; the
+effect of competing heaps on the budget. The expected values in the design
+analysis come from the throwaway build and a replay of the judge's operation
+stream. The `g1_wild_judge` arm `sefer_default` (`SeferAlloc::new` with `Keep`)
+is what a later series measures; it reports the resolved limits and the shares.
+The older `sefer` arm sets explicit pool knobs, so the feature is off there.

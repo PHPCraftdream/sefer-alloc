@@ -38,11 +38,6 @@ mod tail_diag;
 #[path = "phase_diag.rs"]
 mod phase_diag;
 
-/// Task #555 (P622 D0): per-phase carve-conditional / smaps_rollup /
-/// segment-census capture (see the module docs in p622_d0_diag.rs).
-#[path = "p622_d0_diag.rs"]
-mod p622_d0_diag;
-
 /// Per-run diagnostics and large-cache config evidence live in diag.rs.
 #[path = "diag.rs"]
 mod diag;
@@ -50,11 +45,6 @@ mod diag;
 /// Task #388 `sefer_carve1` diagnostics (see module docs in carve_first_diag.rs).
 #[path = "carve_first_diag.rs"]
 mod carve_first_diag;
-// Task P621 S0: carve-first MODE gate / JSON fields / light D0 cond-counter
-// snapshot (sibling of `carve_first_diag`, kept in a new file for the
-// structure limits).
-#[path = "carve_first_mode_diag.rs"]
-mod carve_first_mode_diag;
 
 /// P504 (task #444): compact-prefix support/oracle.
 #[path = "compact_prefix_diag.rs"]
@@ -198,6 +188,9 @@ static SEFER: sefer_alloc::SeferAlloc = sefer_alloc::SeferAlloc::with_config(
 );
 #[cfg(not(feature = "small-pool-adaptive"))]
 static SEFER: sefer_alloc::SeferAlloc =
+    sefer_alloc::SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
+/// P637 `sefer_default`: what a user gets.
+static SEFER_DEFAULT: sefer_alloc::SeferAlloc =
     sefer_alloc::SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
 /// `SEFER_POOL` is only referenced under production internals benchmarking.
 #[cfg(all(feature = "internals", feature = "bench-internals"))]
@@ -397,9 +390,6 @@ pub(super) fn run_main() {
     // Task #388 slot repair: fail-closed requested/resolved carve-first
     // readback gate (n/a off-feature); dies BEFORE any JSON on a mismatch.
     carve_first_diag::readback_gate(arm);
-    // Task P621 S0: fail-closed requested/resolved carve-first MODE gate
-    // (MODE, not the legacy bool; n/a off-feature), BEFORE any JSON.
-    carve_first_mode_diag::readback_gate(arm);
     // Task #371: slow-path counter delta + fail-closed activation oracle
     // (slow_path_diag.rs); P448 skips it (no P371 population in bounded batch).
     let slow_delta = if p448_on {
@@ -575,6 +565,17 @@ pub(super) fn run_main() {
         let os = format!(
             "{os},\"p222_pool_req\":4,\"p222_pool_res\":{p222_pool_res},\"p222_adaptive_ceiling_req\":{p222_adaptive_ceiling_req},\"p222_adaptive_ceiling_resolved\":{p222_adaptive_ceiling_resolved}"
         );
+    // P637: resolved limits and granted bytes of the `sefer_default` arm only.
+    #[cfg(all(
+        feature = "internals",
+        feature = "bench-internals",
+        feature = "alloc-decommit"
+    ))]
+    let os = if matches!(arm, Arm::SeferDefault) {
+        format!("{os},\"p637\":{}", peak_json())
+    } else {
+        os
+    };
     // Path activation of TH-1 (Linux): huge-page-backed bytes at the last unified sample peak
     // (`ANON_HUGE_PEAK` is only written by `smaps::sample`, whose final call already happened
     // after the timer) and at the end of the run (separate terminal observation, not a peak).
@@ -709,16 +710,6 @@ pub(super) fn run_main() {
         "{os},\"binary_mode\":\"{}\",{}",
         carve_first_diag::BINARY_MODE,
         carve_first_diag::readback_json(arm)
-    );
-    // Task P621 S0: appended requested/resolved carve-first MODE fields plus
-    // the light D0 conditional-counter snapshot (appended keys only). Both
-    // fragments are `,"key":…` or empty (see the carve_first_mode_diag
-    // fragment contract + its unit test), so the glue carries no manual
-    // separators.
-    let os = carve_first_mode_diag::glue_fragments(
-        &os,
-        &carve_first_mode_diag::mode_json(arm),
-        &carve_first_mode_diag::cond_counters_json(arm),
     );
     // Task #388: appended `carve_first_counters` object, `sefer_carve1` arm only.
     let os = carve_first_diag::telemetry_os(os, arm, carve_first_delta);
@@ -862,4 +853,23 @@ pub(super) fn run_main() {
         p455_phase_json,
         peak_rss_json,
     );
+}
+
+/// P637: `null` without `peak-retention` or without a bound heap.
+#[cfg(all(
+    feature = "internals",
+    feature = "bench-internals",
+    feature = "alloc-decommit"
+))]
+fn peak_json() -> String {
+    #[cfg(feature = "peak-retention")]
+    if let Some((on, limit, pool, large, held)) = SEFER_DEFAULT.dbg_current_peak_retention() {
+        use sefer_alloc::alloc_core::policy::large_thp_runtime::PeakRetentionBudget as Budget;
+        return format!(
+            "{{\"on\":{on},\"pool_limit_segments\":{limit},\"pool_share_bytes\":{pool},\"large_share_bytes\":{large},\"large_held_bytes\":{held},\"budget_bytes\":{},\"budget_used_bytes\":{}}}",
+            Budget::BYTES,
+            Budget::used()
+        );
+    }
+    "null".to_owned()
 }

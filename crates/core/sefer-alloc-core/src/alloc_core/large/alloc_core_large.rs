@@ -622,8 +622,8 @@ impl AllocCore {
             #[cfg(feature = "alloc-decommit")]
             let reserved = match reserved {
                 Some(t) => Some(t),
-                None if self.pooled_count > 0 => {
-                    self.drain_small_pool();
+                None if self.has_reclaimable_retention() => {
+                    self.reclaim_retention();
                     if align >= SEGMENT {
                         numa::reserve_biased_on_node(usable, align, hdr_aligned, my_node)
                     } else {
@@ -695,8 +695,8 @@ impl AllocCore {
             // failure — see the numa-aware arm above for the rationale (the pool
             // is a reclaimable soft reserve, not a hard pin).
             #[cfg(feature = "alloc-decommit")]
-            if align < SEGMENT && seg.is_none() && self.pooled_count > 0 {
-                self.drain_small_pool();
+            if align < SEGMENT && seg.is_none() && self.has_reclaimable_retention() {
+                self.reclaim_retention();
                 #[cfg(feature = "large-reserved-capacity")]
                 {
                     seg = Segment::reserve_capacity_exact(reserved_capacity_target, usable);
@@ -741,8 +741,8 @@ impl AllocCore {
                 // pooled small segments and retry ONCE too, like the NUMA branch and
                 // the aligned path above — the pool is a reclaimable soft reserve.
                 #[cfg(feature = "alloc-decommit")]
-                if reserved.is_none() && self.pooled_count > 0 {
-                    self.drain_small_pool();
+                if reserved.is_none() && self.has_reclaimable_retention() {
+                    self.reclaim_retention();
                     // Real retry: the injection hook deliberately gates only the FIRST attempt.
                     reserved = os::Segment::reserve_biased(
                         reserved_capacity_target,

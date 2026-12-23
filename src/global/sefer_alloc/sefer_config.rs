@@ -15,13 +15,6 @@
 //! Per P395 §6, NO field is added to the public `LargeCacheConfig` or to
 //! either wrapper (existing exhaustive struct literals must keep compiling);
 //! these are NEW additive wrapper types with NEW additive constructors.
-//
-// Task P621 S0 (P453 §4.1): the public three-state carve-first mode,
-// re-exported from the registry crate so users get
-// `sefer_alloc::CarveFirstMode` (exhaustively matchable, NOT
-// `#[non_exhaustive]`).
-#[cfg(feature = "carve-first")]
-pub use sefer_registry::registry::carve_first_flag::CarveFirstMode;
 
 /// Additive, opt-in configuration for `SeferAlloc::with_sefer_config`
 /// (task #388). The smallest additive wrapper: the existing
@@ -204,11 +197,8 @@ impl SeferDenseConfig {
 }
 
 // ---------------------------------------------------------------------------
-// Mechanically MOVED (verbatim, docs included) from `core.rs` (P621 S0): the
-// additive dense config constructor lives beside its config wrapper type in
-// this file, which is the one file in this 7-entry directory with room for
-// it; `core.rs` needed the headroom for the S0 mode constructor/readback.
-// Behavior is unchanged; only the module path of the `impl` block moved.
+// The dense config constructor lives beside its wrapper type: `core.rs` has no
+// room for it.
 // ---------------------------------------------------------------------------
 #[cfg(all(feature = "alloc-decommit", feature = "large-dense-levers"))]
 impl super::core::SeferAlloc {
@@ -283,210 +273,30 @@ impl super::core::SeferAlloc {
             config: config.large_cache,
             prefault_fresh_large: config.prefault_fresh_large,
             prefer_used_large_prefix: config.prefer_used_large_prefix,
-            // P621 S0: the dense wrapper carries no mode — pre-P621
-            // behavior exactly (`Off`; its bool path is unchanged).
             #[cfg(feature = "carve-first")]
-            carve_mode: sefer_registry::registry::carve_first_flag::CarveFirstMode::Off,
+            carve_first: false,
             // EXPLICIT `SeferDenseConfig`: conflict-counting first-wins.
             dense_explicit: true,
         }
     }
 }
 
-/// Task P621 S0 (plan §3.1(d), P453 §4.1): the additive public carve-first
-/// MODE config for [`SeferAlloc::with_carve_config`](super::core::SeferAlloc::with_carve_config) —
-/// the existing [`LargeCacheConfig`](crate::alloc_core::LargeCacheConfig)
-/// plus one new mode handle, default [`CarveFirstMode::Off`].
-///
-/// # Mode semantics (frozen by the P621 design)
-///
-/// - [`CarveFirstMode::Off`] — exactly today's default refill order
-///   (ordinary free-before-bump/discovery; no Stage 0, no predictor
-///   writes). This is the default of `new(choice)`, `with_config(config)`,
-///   `with_sefer_config(SeferConfig::new(choice))` and this wrapper's `new(choice)`.
-/// - [`CarveFirstMode::Unconditional`] — exactly today's
-///   `SeferConfig::carve_first(true)` path.
-/// - [`CarveFirstMode::Conditional`] — the staged conditional carve-first
-///   behavior (all-carve-streak predictor, finite non-renewing permission
-///   window, segment credit budget); in S0 it is OBSERVE-ONLY: the refill
-///   order is unchanged and only the diagnostic predictor/counters move.
-///
-/// # Bool compatibility
-///
-/// The legacy `SeferConfig::carve_first(bool)` is UNCHANGED: `true` means
-/// `Unconditional`, `false` means `Off`. `new(choice)` / `with_config(config)` /
-/// every `Profile` keep `Off`. The authoritative readback is the MODE
-/// readback (`SeferAlloc::dbg_carve_first_mode_readback`); the legacy bool
-/// projection maps `Conditional` to `false` (it is not unconditional).
-///
-/// # First-config-wins and conflicts
-///
-/// The mode is process-level, first-config-wins: whichever config
-/// publishes first on the cold initialization chain settles the value;
-/// later same-mode publications are no-ops and a later DIFFERING mode is
-/// absorbed and counted in `CARVE_FIRST_CONFIG_CONFLICTS` (under
-/// `bench-internals`). That process counter is DISTINCT from the per-heap
-/// `config_conflicts_total()` (fallback policy conflicts), which mode
-/// publication never touches. Default chains settle `Off` via the
-/// if-unset publication after a successful materialization/bind and never
-/// count conflicts.
-///
-/// # Scope
-///
-/// Only under `feature = "carve-first"` (default OFF, excluded from the
-/// `production` bundle); judge-layer measurements do not establish the
-/// installed-`#[global_allocator]` layer.
-///
-/// # When to enable
-///
-/// Enable (experimentally, off the default path) when the workload matches
-/// the growth-with-few-frees shapes where unconditional carve-first was
-/// measured neutral-to-better: allocation-dominated growth scenarios
-/// (`grow64` candidate/off 0.9113 [0.9044; 0.9183],
-/// `docs/perf/P419_CARVE_FIRST_RECHECK_RESULTS_generated.md:22`) with few
-/// frees per refill window, so Stage-0 carve prefixes actually serve
-/// blocks. In S0, `Conditional` is OBSERVE-ONLY: enabling it does NOT
-/// change allocator behavior — it only moves the diagnostic predictor and
-/// `CARVE_COND_*` counters (bench-internals), so it is safe to enable for
-/// diagnostic collection in any build that carries `bench-internals`.
-///
-/// # When NOT to enable
-///
-/// Do NOT enable `Unconditional` (or the legacy `carve_first(true)`) for
-/// mixed-reuse or memory-sensitive workloads. P419's `wild` scenario —
-/// mixed reuse, many frees — breached BOTH memory gates with carve-first
-/// ON: "unconditional wild peak RSS 203147264 B (193.7 MiB), ratio 1.600,
-/// +72.7 MiB vs feature-off" (`docs/perf/P419_CARVE_FIRST_RECHECK_RESULTS_generated.md:58`,
-/// row `wild | sefer_carve1 (feature_on)`). That is the P419 standing
-/// warning: a reuse-heavy phase carves fresh segments that the ordinary
-/// refill order would have served from freed blocks, so peak RSS grows
-/// past the dual rule (ratio > 1.10 AND delta > 64 MiB vs both
-/// comparators). Any build where peak RSS is a budget line
-/// (memory-sensitive services) must keep the mode `Off` until a
-/// conditional gate with a measured, non-breaching verdict exists (S1/S2
-/// + the frozen confirmation slot).
-///
-/// # Example
-///
-/// ```text
-/// use sefer_alloc::{CarveFirstMode, CachedPayloadDecommit, SeferAlloc, SeferCarveConfig};
-///
-/// #[global_allocator]
-/// static GLOBAL: SeferAlloc = SeferAlloc::with_carve_config(
-///     // S0: Conditional is observe-only — allocator behavior is
-///     // byte-identical to Off; only the predictor diagnostics move.
-///     SeferCarveConfig::new(CachedPayloadDecommit::Keep)
-///         .carve_first_mode(CarveFirstMode::Conditional),
-/// );
-/// ```
-#[cfg(feature = "carve-first")]
-#[derive(Debug, Clone, Copy)]
-pub struct SeferCarveConfig {
-    /// The existing large-cache configuration, threaded through the same
-    /// cold TLS/fallback chain `SeferAlloc::with_config` already uses.
-    pub large_cache: crate::alloc_core::LargeCacheConfig,
-    /// The carve-first mode (see the type-level doc). Default `Off`.
-    pub mode: CarveFirstMode,
-}
-
-#[cfg(feature = "carve-first")]
-impl SeferCarveConfig {
-    /// `large_cache == LargeCacheConfig::new(choice)`, mode `Off`; `choice`
-    /// is the mandatory explicit cached-payload decommit selection. `const`
-    /// so a config can be built in a `#[global_allocator]` static initialiser.
-    #[must_use]
-    pub const fn new(choice: crate::alloc_core::CachedPayloadDecommit) -> Self {
-        Self {
-            large_cache: crate::alloc_core::LargeCacheConfig::new(choice),
-            mode: CarveFirstMode::Off,
-        }
-    }
-
-    /// Override the large-cache portion (builder style, `const fn`).
-    #[must_use]
-    pub const fn large_cache(mut self, large_cache: crate::alloc_core::LargeCacheConfig) -> Self {
-        self.large_cache = large_cache;
-        self
-    }
-
-    /// Override the carve-first mode (builder style, `const fn`).
-    #[must_use]
-    pub const fn carve_first_mode(mut self, mode: CarveFirstMode) -> Self {
-        self.mode = mode;
-        self
-    }
-}
-
-#[cfg(feature = "carve-first")]
-impl super::core::SeferAlloc {
-    /// Task P621 S0: construct the allocator with the additive
-    /// [`SeferCarveConfig`] — the existing large-cache configuration plus
-    /// an explicit carve-first [`CarveFirstMode`]. The config is read at
-    /// static-init time (`&'static`), the large-cache portion threads the
-    /// unchanged cold TLS/fallback chain, and the mode publishes once,
-    /// process-wide, first-config-wins (see the [`SeferCarveConfig`] doc).
-    /// The legacy [`SeferConfig`] / `with_sefer_config` bool path is
-    /// unchanged (`true` -> `Unconditional`, `false` -> `Off`); `new(choice)` /
-    /// `with_config(config)` default `Off`. Only present under `carve-first`.
-    #[must_use]
-    pub const fn with_carve_config(config: &'static SeferCarveConfig) -> Self {
-        Self {
-            config: config.large_cache,
-            carve_mode: config.mode,
-            #[cfg(feature = "large-dense-levers")]
-            prefault_fresh_large: false,
-            #[cfg(feature = "large-dense-levers")]
-            prefer_used_large_prefix: false,
-            #[cfg(feature = "large-dense-levers")]
-            dense_explicit: false,
-        }
-    }
-
-    /// S0b (P621) TEST-ONLY: row-major snapshot of the conditional-mode 3x66
-    /// streak histogram (row 0 first). Relaxed diagnostics only.
-    #[cfg(all(feature = "carve-first", feature = "bench-internals"))]
-    #[doc(hidden)]
-    #[must_use]
-    pub fn dbg_carve_cond_hist_snapshot() -> [u64; 198] {
-        sefer_registry::registry::carve_first_flag::dbg_carve_cond_hist_snapshot()
-    }
-
-    /// S0b (P621) TEST-ONLY: the provisional conditional-carve threshold L0.
-    #[cfg(all(feature = "carve-first", feature = "bench-internals"))]
-    #[doc(hidden)]
-    #[must_use]
-    pub fn dbg_carve_cond_streak_l0() -> u32 {
-        sefer_registry::registry::heap_core::dbg_carve_cond_streak_l0()
-    }
-}
-
+/// `peak-retention` diagnostics of the calling thread's heap: the limits its
+/// config resolved to and what it holds on the process budget.
 #[cfg(all(
-    feature = "alloc-core",
-    feature = "alloc-decommit",
+    feature = "peak-retention",
     feature = "bench-internals",
     feature = "internals"
 ))]
-impl super::core::SeferAlloc {
-    /// Task #555 (P622 D0) TEST-ONLY: per-state segment accounting
-    /// (`SegmentStateReconciliation`) of the heap bound to the CURRENT
-    /// thread, or `None` when this thread has no bound `HeapCore` (normal
-    /// before the first allocation). Read-only diagnostics snapshot; never
-    /// gates allocator behavior; the census is taken from the caller's
-    /// thread, so only that thread's own heap is observed.
+impl crate::global::SeferAlloc {
+    /// `(on, pool limit in segments, pool share, Large share, Large held)`;
+    /// `None` without a bound owner heap, without claiming one.
     #[doc(hidden)]
     #[must_use]
-    pub fn dbg_current_segment_state_reconciliation(
-        &self,
-    ) -> Option<crate::alloc_core::SegmentStateReconciliation> {
+    #[allow(unsafe_code)] // reads the calling thread's own heap.
+    pub fn dbg_current_peak_retention(&self) -> Option<(bool, usize, usize, usize, usize)> {
         let heap = crate::global::tls_heap::current_for_trim()?;
-        // SAFETY: `current_for_trim` yields only a non-null pointer to the
-        // live `HeapCore` owned by THIS thread (its contract, same shape as
-        // `dbg_carve_cond_streak_for_current_thread` above); the pointer is
-        // dereferenced only for the duration of this read and no reference
-        // outlives the call.
-        #[allow(unsafe_code)]
-        unsafe {
-            Some((*heap).dbg_segment_state_reconciliation())
-        }
+        // SAFETY: current_for_trim yields only this thread's live owned HeapCore.
+        unsafe { Some((*heap).dbg_peak_retention()) }
     }
 }

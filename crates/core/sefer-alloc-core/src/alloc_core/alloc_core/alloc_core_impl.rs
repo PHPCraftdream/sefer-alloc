@@ -221,6 +221,9 @@ pub(in crate::alloc_core) struct LargeCacheDecayConfig {
     /// Windows a hit recommits it before use. Resolved from the config and
     /// compared by `live_config_matches` through this struct.
     pub(in crate::alloc_core) decommit_cached_payload: bool,
+    /// `peak-retention`: the config leaves the retention to this policy.
+    #[cfg(feature = "peak-retention")]
+    pub(in crate::alloc_core) peak_retention: bool,
 }
 
 /// One entry in the large-segment free-cache.
@@ -695,6 +698,11 @@ pub struct AllocCore {
     /// so this ceiling fits in `u16` after clamping to `MAX_SEGMENTS - 1`.
     #[cfg(all(feature = "alloc-decommit", feature = "small-pool-adaptive"))]
     pub(in crate::alloc_core) adaptive_pool_ceiling: u16,
+
+    /// `peak-retention`: pooled segments above the ceiling that this heap has
+    /// charged to the process budget.
+    #[cfg(feature = "peak-retention")]
+    pub(in crate::alloc_core) pool_grant: u16,
 
     /// Current adaptive target, also retaining the observed peak; bounded by table capacity.
     #[cfg(all(feature = "alloc-decommit", feature = "small-pool-adaptive"))]

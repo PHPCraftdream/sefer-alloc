@@ -117,7 +117,7 @@ impl AllocCore {
                         .large_cache_effective_budget()
                         .is_none_or(|budget| self.large_cache_used_bytes + usable_size <= budget);
                     if let Some(idx) = free_slot {
-                        if budget_ok {
+                        if budget_ok && self.large_cache_peak_admits(idx, usable_size, base) {
                             admitted = Some(idx);
                             break;
                         }

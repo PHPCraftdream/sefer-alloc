@@ -54,6 +54,8 @@ numa-aware = []
 # arm reads this crate's own `numa-aware` feature (line above), which both
 # the root manifest and sefer-alloc-core forward into sefer-policy.
 large-cache-adaptive = []
+# Leaf of the root `peak-retention` feature.
+peak-retention = ["small-pool-adaptive", "large-cache-adaptive"]
 large-cache-idle-release = []
 
 [dependencies]

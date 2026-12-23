@@ -1,0 +1,227 @@
+//! `peak-retention` (docs/perf/P637_PEAK_RETENTION_DESIGN.md): a heap keeps
+//! freed memory up to its recent peak, everything above the `production`
+//! limits comes from the 768 MiB process budget, and it goes back.
+#![cfg(all(
+    feature = "alloc-global",
+    feature = "peak-retention",
+    feature = "internals",
+    feature = "bench-internals",
+    not(miri)
+))]
+
+use core::alloc::{GlobalAlloc, Layout};
+use std::sync::{Mutex, MutexGuard};
+
+use sefer_alloc::alloc_core::policy::large_thp_runtime::PeakRetentionBudget as Budget;
+use sefer_alloc::{
+    AllocCore, CachedPayloadDecommit, LargeCacheConfig, SeferAlloc, SmallSegmentPoolConfig,
+};
+
+const MIB: usize = 1024 * 1024;
+const SEG: usize = 4 * MIB;
+/// Blocks of 64 KiB, about 100 segments of them.
+const SMALL_BLOCKS: usize = 6300;
+
+/// The budget is process-wide: one test at a time.
+static SERIAL: Mutex<()> = Mutex::new(());
+
+fn serial() -> MutexGuard<'static, ()> {
+    let guard = SERIAL.lock().unwrap_or_else(|p| p.into_inner());
+    assert_eq!(Budget::used(), 0, "a previous test leaked a share");
+    guard
+}
+
+fn small() -> Layout {
+    Layout::from_size_align(64 * 1024, 16).unwrap()
+}
+
+/// One 4 MiB span.
+fn large() -> Layout {
+    Layout::from_size_align(SEG - aligned_vmem::page_size(), 16).unwrap()
+}
+
+fn core_with(config: LargeCacheConfig) -> AllocCore {
+    let mut core = AllocCore::new_with_config(config).expect("primordial");
+    // No decay tick while a test fills the caches.
+    let headroom = config.resolved_headroom_bytes();
+    core.dbg_set_decay_config(1000, 3_600_000, headroom);
+    core
+}
+
+fn core() -> AllocCore {
+    core_with(LargeCacheConfig::new(CachedPayloadDecommit::Keep))
+}
+
+fn round(core: &mut AllocCore, layout: Layout, n: usize) {
+    let blocks: Vec<_> = (0..n)
+        .map(|_| {
+            let p = core.alloc(layout);
+            assert!(!p.is_null());
+            p
+        })
+        .collect();
+    for p in blocks {
+        // SAFETY: live block of this core and layout, freed once.
+        unsafe { core.dealloc(p, layout) };
+    }
+}
+
+/// `(pool share, Large share, Large held)`.
+fn shares(core: &AllocCore) -> (usize, usize, usize) {
+    let (_, _, pool, large, held) = core.dbg_peak_retention();
+    (pool, large, held)
+}
+
+#[test]
+fn pool_keeps_the_peak_above_the_ceiling_on_a_share() {
+    let _serial = serial();
+    let mut core = core();
+    round(&mut core, small(), SMALL_BLOCKS);
+    let pooled = core.dbg_pooled_count();
+    assert!(pooled >= 96, "without the policy 64: {pooled}");
+    let (share, _, _) = shares(&core);
+    assert_eq!(share, (pooled - 64).next_multiple_of(8) * SEG);
+    assert_eq!(Budget::used(), share);
+}
+
+#[test]
+fn large_spans_freed_before_the_sidecar_count_as_the_peak() {
+    let _serial = serial();
+    let mut core = core();
+    round(&mut core, large(), 80);
+    // 71 spans are live when the sidecar appears, plus the one being freed.
+    // Without the policy 8 stay; without the recount of `live`, 64.
+    assert_eq!(core.dbg_large_cache_used(), 72 * SEG);
+    let (_, share, held) = shares(&core);
+    assert_eq!(held, 64 * SEG);
+    assert_eq!(share, held.next_multiple_of(Budget::STEP));
+    assert_eq!(Budget::used(), share);
+}
+
+#[test]
+fn cached_large_bytes_stay_under_the_recent_peak() {
+    let _serial = serial();
+    let mut core = core();
+    round(&mut core, large(), 80);
+    let wide = Layout::from_size_align(3 * SEG - aligned_vmem::page_size(), 16).unwrap();
+    round(&mut core, wide, 10);
+    // A base slot takes any span, as in `production`: at most 8 MiB more in
+    // each of the 8. Without the limit all 120 MiB go on top.
+    assert!(core.dbg_large_cache_used() <= 72 * SEG + 64 * MIB);
+}
+
+#[test]
+fn shares_never_exceed_the_process_budget() {
+    let _serial = serial();
+    let foreign = Budget::BYTES - Budget::STEP;
+    assert!(Budget::try_take(foreign));
+    let mut first = core();
+    round(&mut first, small(), SMALL_BLOCKS);
+    assert_eq!(shares(&first).0, Budget::STEP);
+    assert!(first.dbg_pooled_count() <= 72);
+    let mut second = core();
+    round(&mut second, small(), SMALL_BLOCKS);
+    round(&mut second, large(), 80);
+    assert_eq!(shares(&second), (0, 0, 0));
+    assert!(second.dbg_pooled_count() <= 64);
+    assert_eq!(Budget::used(), Budget::BYTES);
+    drop(first);
+    drop(second);
+    assert_eq!(Budget::used(), foreign);
+    Budget::give_back(foreign);
+}
+
+#[test]
+fn a_decay_step_returns_memory_in_batches() {
+    let _serial = serial();
+    let mut core = core();
+    round(&mut core, small(), SMALL_BLOCKS);
+    let pooled = core.dbg_pooled_count();
+    assert!(pooled >= 96);
+    core.dbg_prime_pool_decay_clock();
+    // A Large allocation is a cold edge of the pool decay.
+    let p = core.alloc(large());
+    assert!(!p.is_null());
+    let after = core.dbg_pooled_count();
+    assert_eq!(pooled - after, 32, "without the policy one segment");
+    assert_eq!(shares(&core).0, (after - 64).next_multiple_of(8) * SEG);
+    // SAFETY: live block of this core, freed once.
+    unsafe { core.dealloc(p, large()) };
+
+    round(&mut core, large(), 80);
+    let (_, _, held) = shares(&core);
+    assert!(held > 128 * MIB);
+    core.dbg_set_decay_config(1000, 1000, 256 * MIB);
+    core.dbg_force_decay_tick();
+    let (_, share, held_after) = shares(&core);
+    assert_eq!(held - held_after, 128 * MIB);
+    assert_eq!(share, held_after.next_multiple_of(Budget::STEP));
+    assert_eq!(Budget::used(), shares(&core).0 + share);
+}
+
+#[test]
+fn small_activity_alone_returns_the_large_share() {
+    let _serial = serial();
+    let mut core = core();
+    round(&mut core, large(), 80);
+    let (_, _, held) = shares(&core);
+    assert!(held > 0);
+    core.dbg_set_decay_config(1000, 0, 256 * MIB);
+    round(&mut core, small(), 200);
+    assert!(shares(&core).2 < held, "no Large call was made");
+}
+
+#[test]
+fn drop_and_thread_exit_return_every_share() {
+    let _serial = serial();
+    let mut core = core();
+    round(&mut core, small(), SMALL_BLOCKS);
+    round(&mut core, large(), 80);
+    assert!(Budget::used() > 0);
+    drop(core);
+    assert_eq!(Budget::used(), 0);
+
+    static SEFER: SeferAlloc = SeferAlloc::new(CachedPayloadDecommit::Keep);
+    let held_inside = std::thread::spawn(|| {
+        let layout = small();
+        let blocks: Vec<_> = (0..SMALL_BLOCKS)
+            // SAFETY: non-zero layout.
+            .map(|_| unsafe { SEFER.alloc(layout) })
+            .collect();
+        for p in blocks {
+            assert!(!p.is_null());
+            // SAFETY: live block of this allocator and layout, freed once.
+            unsafe { SEFER.dealloc(p, layout) };
+        }
+        Budget::used()
+    })
+    .join()
+    .unwrap();
+    assert!(held_inside > 0, "the thread took a share");
+    assert_eq!(Budget::used(), 0, "thread exit returned it");
+}
+
+#[test]
+fn explicit_settings_and_release_keep_the_production_limits() {
+    let _serial = serial();
+    let keep = LargeCacheConfig::new(CachedPayloadDecommit::Keep);
+    let pool = SmallSegmentPoolConfig::new;
+    let configs = [
+        keep.budget_bytes(4096 * MIB),
+        keep.pool(pool().adaptive_pool_segments(64)),
+        keep.pool(pool().adaptive_pool_byte_cap(256 * MIB)),
+        keep.pool(pool().pool_segments(4)),
+        keep.pool(pool().pool_byte_cap(16 * MIB)),
+        keep.headroom_bytes(64 * MIB),
+        LargeCacheConfig::new(CachedPayloadDecommit::Release),
+    ];
+    for config in configs {
+        let mut core = core_with(config);
+        assert!(!core.dbg_peak_retention().0, "{config:?}");
+        round(&mut core, small(), SMALL_BLOCKS);
+        round(&mut core, large(), 80);
+        assert!(core.dbg_pooled_count() <= 64, "{config:?}");
+        assert_eq!(core.dbg_large_cache_used(), 8 * SEG, "{config:?}");
+        assert_eq!(Budget::used(), 0, "{config:?}");
+    }
+}

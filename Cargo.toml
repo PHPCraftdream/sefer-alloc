@@ -572,9 +572,16 @@ free-lane-own-bank = ["alloc-global", "fastbin", "sefer-segment?/free-lane-own-b
 small-lane-batch = ["free-lane-own-bank", "sefer-alloc-core?/small-lane-batch", "sefer-registry?/small-lane-batch"]
 production = ["alloc-global", "alloc-xthread", "alloc-decommit", "fastbin", "alloc-segment-directory", "primordial-lazy-commit", "large-cache-adaptive", "small-pool-adaptive", "compact-segment-prefix"]
 
+# Default-off: a heap keeps freed small segments and Large spans up to its own
+# recent peak. Everything above the `production` limits comes from one
+# process-wide 768 MiB budget and is returned by the decay ticks. Explicit pool
+# or budget settings and `CachedPayloadDecommit::Release` switch it off. NOT
+# part of `production`. See docs/perf/P637_PEAK_RETENTION_DESIGN.md.
+peak-retention = ["small-pool-adaptive", "large-cache-adaptive", "sefer-policy?/peak-retention", "sefer-alloc-core?/peak-retention", "sefer-registry?/peak-retention"]
+
 # Owner, 2026-12-22: speedups that cost memory do not go into `production`; this
 # one switch turns them all on. Each one also stays a feature of its own.
-production-fast = ["production", "small-lane-batch"]
+production-fast = ["production", "small-lane-batch", "peak-retention"]
 
 # R34-3 (task #522, release-stabilization audit finding B1): a REAL semver
 # boundary for the `alloc_core` / `global` / `registry` modules, replacing

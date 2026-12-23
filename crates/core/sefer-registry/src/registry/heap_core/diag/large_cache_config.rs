@@ -101,4 +101,16 @@ impl HeapCore {
     pub fn dbg_large_payload_decommit_count() -> u64 {
         crate::alloc_core::AllocCore::dbg_large_payload_decommit_count()
     }
+
+    /// Forwards [`AllocCore::dbg_peak_retention`](crate::alloc_core::AllocCore).
+    #[doc(hidden)]
+    #[cfg(all(
+        feature = "peak-retention",
+        feature = "bench-internals",
+        feature = "internals"
+    ))]
+    #[must_use]
+    pub fn dbg_peak_retention(&self) -> (bool, usize, usize, usize, usize) {
+        self.core.dbg_peak_retention()
+    }
 }

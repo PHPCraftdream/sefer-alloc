@@ -5,7 +5,7 @@
 
 use super::arm_gates::thp_die;
 use super::run::Run;
-use super::{p496_route_diag, p622_d0_diag, phase_diag, smaps, tail_diag, RSS_LIMIT};
+use super::{p496_route_diag, phase_diag, smaps, tail_diag, RSS_LIMIT};
 
 #[allow(clippy::too_many_arguments)]
 pub(super) fn print_record(
@@ -35,16 +35,6 @@ pub(super) fn print_record(
     } else {
         String::new()
     };
-    // Task #555 (P622 D0): appended p622_d0 key only (empty string = capture
-    // inactive, JSON bytes unchanged — the `WJ_P622_D0_DIAG` gate lives in
-    // `p622_d0_diag::ACTIVE`). Requires the P389 phase diagnostic to be
-    // active for this run and P448/P496 to be off (same exclusivity as
-    // phase_deltas). Emitted immediately after phase_deltas in key order.
-    let p622_json = if p622_d0_diag::ACTIVE && !p448_on && !p496_on {
-        p622_d0_diag::finish_json(p389_active)
-    } else {
-        String::new()
-    };
     // P496 route and root marker are emitted once by json_suffix.
     let p496_json = p496_route_diag::json_suffix(&a[1]);
     if p496_on
@@ -64,7 +54,7 @@ pub(super) fn print_record(
         (format!("{ns:.3}"), format!("{ns_raw:.3}"))
     };
     println!(
-        "{{\"scenario\":\"{}\",\"arm\":\"{}\",\"seed\":{seed},\"scale\":{scale},\"ops\":{},\"ns_per_op\":{ns_json},\"peak_rss\":{},\"end_rss\":{},\"checksum\":{},\"smaps_errors\":{},\"sampling_ns\":{sampling_in_timer_ns},\"ns_per_op_raw\":{ns_raw_json}{os}{tail_json}{phase_json}{p622_json}{p455_phase_json}}}",
+        "{{\"scenario\":\"{}\",\"arm\":\"{}\",\"seed\":{seed},\"scale\":{scale},\"ops\":{},\"ns_per_op\":{ns_json},\"peak_rss\":{},\"end_rss\":{},\"checksum\":{},\"smaps_errors\":{},\"sampling_ns\":{sampling_in_timer_ns},\"ns_per_op_raw\":{ns_raw_json}{os}{tail_json}{phase_json}{p455_phase_json}}}",
         a[1],
         a[2],
         run.ops,

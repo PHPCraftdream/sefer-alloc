@@ -16,6 +16,16 @@ use sefer_alloc::AllocCore;
 
 const MIB: usize = 1024 * 1024;
 
+/// The `production` policy. `peak-retention` would keep the whole round at
+/// once (`tests/peak_retention.rs`); an explicit pool setting of the default
+/// value switches it off.
+fn production_core() -> AllocCore {
+    let config = sefer_alloc::LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep);
+    #[cfg(feature = "peak-retention")]
+    let config = config.pool(sefer_alloc::SmallSegmentPoolConfig::new().adaptive_pool_segments(64));
+    AllocCore::new_with_config(config).expect("core")
+}
+
 /// One 4 MiB span per block.
 fn layout() -> Layout {
     Layout::from_size_align(4 * MIB - aligned_vmem::page_size(), 16).unwrap()
@@ -41,7 +51,7 @@ fn round(ac: &mut AllocCore, n: usize) -> u64 {
 
 #[test]
 fn learns_the_habit_and_serves_the_whole_round_past_64_slots() {
-    let mut ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("core");
+    let mut ac = production_core();
     let n = 80; // 320 MiB live: more spans than the 8 base slots and than one occupancy word
     assert_eq!(round(&mut ac, n), 0, "round 1 starts on an empty cache");
     let (extra1, _, _, mistakes1, active1) = ac.dbg_large_cache_adaptive().expect("sidecar");
@@ -83,7 +93,7 @@ fn learns_the_habit_and_serves_the_whole_round_past_64_slots() {
 
 #[test]
 fn forgets_the_habit_over_quiet_intervals_and_trims() {
-    let mut ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("core");
+    let mut ac = production_core();
     for _ in 0..3 {
         round(&mut ac, 80);
     }
@@ -107,7 +117,7 @@ fn forgets_the_habit_over_quiet_intervals_and_trims() {
 
 #[test]
 fn one_span_cycle_learns_nothing() {
-    let mut ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("core");
+    let mut ac = production_core();
     for _ in 0..50 {
         round(&mut ac, 1);
     }
@@ -117,7 +127,7 @@ fn one_span_cycle_learns_nothing() {
 
 #[test]
 fn switched_off_keeps_the_fixed_extension() {
-    let mut ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("core");
+    let mut ac = production_core();
     round(&mut ac, 80);
     ac.dbg_set_large_cache_adaptive(false);
     assert_eq!(
@@ -139,7 +149,7 @@ fn switched_off_keeps_the_fixed_extension() {
 /// histogram live in the sidecar, which exists once the base slots are full).
 #[test]
 fn large_spans_keep_the_base_slots_and_still_learn() {
-    let mut ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("core");
+    let mut ac = production_core();
     let l = Layout::from_size_align(36 * MIB - aligned_vmem::page_size(), 16).unwrap();
     let round_big = |ac: &mut AllocCore, n: usize| -> u64 {
         let hits0 = ac.dbg_large_cache_hits();
@@ -184,7 +194,7 @@ fn large_spans_keep_the_base_slots_and_still_learn() {
 /// most of the excess within a few steps.
 #[test]
 fn quiet_intervals_shrink_the_extra_and_release_fast() {
-    let mut ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("core");
+    let mut ac = production_core();
     for _ in 0..3 {
         round(&mut ac, 80);
     }

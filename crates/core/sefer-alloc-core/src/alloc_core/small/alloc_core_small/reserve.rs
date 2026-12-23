@@ -170,6 +170,8 @@ impl AllocCore {
         // `Instant::now()` at most, only when something is pooled).
         #[cfg(feature = "alloc-decommit")]
         self.maybe_decay_small_pool();
+        #[cfg(feature = "peak-retention")]
+        self.peak_large_tick_from_small();
 
         // Phase C (numa-aware): determine the calling thread's NUMA node
         // BEFORE the reservation so we can pass it to `reserve_aligned_on_node`
@@ -194,8 +196,8 @@ impl AllocCore {
             #[cfg(feature = "alloc-decommit")]
             let reserved = match reserved {
                 Some(t) => Some(t),
-                None if self.pooled_count > 0 => {
-                    self.drain_small_pool();
+                None if self.has_reclaimable_retention() => {
+                    self.reclaim_retention();
                     numa::reserve_aligned_on_node(SEGMENT, my_node)
                 }
                 None => None,
@@ -268,8 +270,8 @@ impl AllocCore {
             // Mechanism 2 (task #51 / follow-up): same pool-drain-and-retry
             // guard as the numa-aware arm above.
             #[cfg(feature = "alloc-decommit")]
-            if seg.is_none() && self.pooled_count > 0 {
-                self.drain_small_pool();
+            if seg.is_none() && self.has_reclaimable_retention() {
+                self.reclaim_retention();
                 #[cfg(feature = "small-segment-lazy-commit")]
                 {
                     let meta_end = SegLayout::small_meta_end();

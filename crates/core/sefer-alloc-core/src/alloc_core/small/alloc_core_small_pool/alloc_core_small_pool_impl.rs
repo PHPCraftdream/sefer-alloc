@@ -226,11 +226,15 @@ impl AllocCore {
         // array's "push at pooled_count" LIFO insertion).
         #[cfg(feature = "small-pool-adaptive")]
         self.maybe_decay_small_pool();
+        #[cfg(feature = "peak-retention")]
+        self.peak_large_tick_from_small();
         #[cfg(feature = "small-pool-adaptive")]
         self.update_adaptive_small_pool_target();
         #[cfg(feature = "small-pool-adaptive")]
         let adaptive_admission_cap =
             u32::from(self.adaptive_pool_target.min(self.adaptive_pool_ceiling));
+        #[cfg(feature = "peak-retention")]
+        let adaptive_admission_cap = self.peak_pool_admission_cap(adaptive_admission_cap);
         #[cfg(not(feature = "small-pool-adaptive"))]
         if self.pooled_count < self.pool_cap {
             // R8-10 (task #223): pool admission never decommits or resets
@@ -627,7 +631,9 @@ impl AllocCore {
         // Fast early-exit (the contract of the cold edges that call this): nothing pooled and the target already
         // at its floor leaves nothing to decay, so no clock read. The timer is disarmed (`0`) so that the first
         // pooled admission primes it instead of finding a stale tick and evicting at once.
-        if self.pooled_count == 0 && self.adaptive_pool_target <= self.adaptive_pool_ceiling.min(1)
+        if self.pooled_count == 0
+            && self.adaptive_pool_target <= self.adaptive_pool_ceiling.min(1)
+            && !self.holds_peak_pool()
         {
             self.last_pool_decay_tick = 0;
             return;
@@ -654,15 +660,27 @@ impl AllocCore {
         if self.pooled_count != 0 {
             self.reset_adaptive_small_pool_after_decay();
         }
+        #[cfg(feature = "peak-retention")]
+        if self.return_peak_pool_step() {
+            return;
+        }
         if self.pooled_count == 0 {
             self.adaptive_pool_target = self
                 .adaptive_pool_target
                 .saturating_sub(1)
                 .max(self.adaptive_pool_ceiling.min(1))
-                .min(self.adaptive_pool_ceiling);
+                .min(self.adaptive_pool_limit());
             self.last_pool_decay_tick = small_pool_clock_nanos();
             return;
         }
+        self.release_pool_tail();
+    }
+
+    /// Release the coldest pooled segment. `pooled_count` must not be 0.
+    #[cfg(feature = "small-pool-adaptive")]
+    #[inline]
+    #[allow(unsafe_code)] // the same owner-root contracts as its caller.
+    pub(in crate::alloc_core) fn release_pool_tail(&mut self) {
         // Evict the FIFO-oldest (coldest) pooled segment — the list TAIL by
         // construction (every admission pushes to the HEAD, so the tail is
         // always the least-recently-pooled entry; O(1), no scan needed,
@@ -853,6 +871,8 @@ impl AllocCore {
             };
             drained += 1;
         }
+        #[cfg(feature = "peak-retention")]
+        self.return_peak_pool_share();
         drained
     }
 

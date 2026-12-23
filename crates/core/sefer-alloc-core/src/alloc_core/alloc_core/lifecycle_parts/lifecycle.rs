@@ -60,6 +60,8 @@ impl LargeCacheDecayConfig {
             #[cfg(feature = "large-cache-adaptive")]
             adaptive_budget: cfg.budget_bytes.is_none(),
             decommit_cached_payload: cfg.resolved_decommit_cached_payload(),
+            #[cfg(feature = "peak-retention")]
+            peak_retention: cfg.resolved_peak_retention(),
         }
     }
 }
@@ -452,6 +454,8 @@ impl AllocCore {
                 #[cfg(feature = "large-cache-adaptive")]
                 adaptive_budget: true,
                 decommit_cached_payload: false,
+                #[cfg(feature = "peak-retention")]
+                peak_retention: false,
             },
             #[cfg(feature = "alloc-decommit")]
             last_decay_tick: None,
@@ -491,6 +495,8 @@ impl AllocCore {
             adaptive_pool_ceiling: 4,
             #[cfg(all(feature = "alloc-decommit", feature = "small-pool-adaptive"))]
             adaptive_pool_target: 1,
+            #[cfg(feature = "peak-retention")]
+            pool_grant: 0,
             #[cfg(all(feature = "alloc-decommit", feature = "small-pool-adaptive"))]
             last_pool_decay_tick: 0,
             #[cfg(all(feature = "alloc-decommit", not(feature = "small-pool-adaptive")))]
@@ -620,6 +626,10 @@ impl Drop for AllocCore {
             }
         }
 
+        // The shares are returned last, after every covered mapping is gone.
+        #[cfg(feature = "peak-retention")]
+        let large_share = self.take_peak_large_share();
+
         // Free each live segment's OS reservation AS we walk the registry,
         // instead of buffering every `(reservation, reservation_len)` pair
         // into a fixed-size stack array first (R1-04: the old buffer was
@@ -686,6 +696,12 @@ impl Drop for AllocCore {
         if let Some((reservation, reservation_len)) = primordial_reservation {
             os::release_segment(reservation, reservation_len);
         }
+        #[cfg(feature = "peak-retention")]
+        self.return_peak_pool_share();
+        #[cfg(feature = "peak-retention")]
+        crate::alloc_core::config::policy::large_thp_runtime::PeakRetentionBudget::give_back(
+            large_share,
+        );
     }
 }
 

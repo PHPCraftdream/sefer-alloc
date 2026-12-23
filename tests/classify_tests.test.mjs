@@ -726,7 +726,7 @@ test('CLI --json: counts match today\'s pinned values and structure holds', () =
   // (tests/p302_positive_rescue_retry.rs) = 555; task #427 (P481) adds four
   // more (p481_dense_defaults_off, p481_prefault_fresh_large,
   // p481_prefer_used_large_prefix, p481_dense_config_first_wins) = 559.
-  assert.equal(c.targets, 587); // +1: small_lane_batch; +1: free_lane_own_bank; +6: p619_decommit_flag_* root test targets; +3: p504_compact_prefix_on/off and state_byte_heap_magazine_tail; +1: free_route_bank_first; +5: p590_class_div_block, p590_directory_class_summary, p590_refill_followup, p590_same_segment_half_flush, p591_flush_lookup_bank_first / +6: the six P621 S0 root test targets (p621_conditional_mode_readback, p621_default_no_behavior_change, p621_owner_change_resets_predictor, p621_conditional_observe_counters, p621_carve_first_cfg_exclusion, p621_bool_true_unconditional)
+  assert.equal(c.targets, 581); // +1: peak_retention; +1: small_lane_batch; +1: free_lane_own_bank; +6: p619_decommit_flag_* root test targets; +3: p504_compact_prefix_on/off and state_byte_heap_magazine_tail; +1: free_route_bank_first; +5: p590_class_div_block, p590_directory_class_summary, p590_refill_followup, p590_same_segment_half_flush, p591_flush_lookup_bank_first
   assert.equal(c.targetsTestFalse, 11);
   // declaredExplicit: main's 30 + the seven carve-first test targets + the
   // four P481 test targets, each declared with an explicit [[test]] section
@@ -740,13 +740,13 @@ test('CLI --json: counts match today\'s pinned values and structure holds', () =
   // Card 302 (task #423): p302_positive_rescue_retry.rs carries a pre-item
   // #![cfg(...)] = 502; task #427: each of the four P481 test files carries a
   // pre-item #![cfg(...)] = 506.
-  assert.equal(c.file_level_cfg, 534); // +1: small_lane_batch; +1: free_lane_own_bank; +6: the six new p619_decommit_flag_* test files carry a file-level cfg; +3: the three new P504 test files carry a file-level cfg; +1: free_route_bank_first; +5: the five new P590/P591 test files carry a file-level cfg / +6: the six new P621 S0 test files each carry a file-level cfg
+  assert.equal(c.file_level_cfg, 528); // +1: peak_retention; +1: small_lane_batch; +1: free_lane_own_bank; +6: the six new p619_decommit_flag_* test files carry a file-level cfg; +3: the three new P504 test files carry a file-level cfg; +1: free_route_bank_first; +5: the five new P590/P591 test files carry a file-level cfg
   assert.equal(c.global_allocator, 63);
   // first_config_wins: main's 95 (its prior 93 + 4 from PRs 497/498); the
   // carve-first tests mention
   // `config_conflicts` only inside //! doc comments (stripped zone a) and use
   // `with_sefer_config`, which is not a marker candidate — no delta.
-  assert.equal(c.first_config_wins, 102); // +4: the six new p619_decommit_flag_* test files (3 new_with_config + 1 config_conflicts_total)
+  assert.equal(c.first_config_wins, 104); // +2: peak_retention and the explicit production config of the adaptive-cache tests; +4: the six new p619_decommit_flag_* test files (3 new_with_config + 1 config_conflicts_total)
   // process_spawn: main's 35 (its prior 34 + 1 from PRs 497/498) + the two
   // carve tests that re-exec the binary
   // via Command::new(current_exe()) (p419_carve_free_before_bump.rs,
@@ -755,7 +755,7 @@ test('CLI --json: counts match today\'s pinned values and structure holds', () =
   // (p419_carve_result_contract.rs, p419_carve_sidecar_prepare_retry.rs,
   // p419_carve_virgin_zeroed.rs) = 40; card 302 (task #423 test work) adds
   // one more re-exec wrapper (p302_positive_rescue_retry.rs) = 41.
-  assert.equal(c.process_spawn, 43); // +1: small_lane_batch (corrupted-group child)
+  assert.equal(c.process_spawn, 42); // +1: small_lane_batch (corrupted-group child)
   // --- internal consistency (holds regardless of data changes) ---
   assert.equal(c.totalEntries, c.targets + c.nonTargets,
     'targets+nonTargets coverage invariant');

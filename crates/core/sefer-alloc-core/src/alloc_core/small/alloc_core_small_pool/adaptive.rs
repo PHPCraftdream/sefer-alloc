@@ -8,7 +8,17 @@ impl AllocCore {
     #[cfg(feature = "small-pool-adaptive")]
     pub(in crate::alloc_core) fn update_adaptive_small_pool_target(&mut self) {
         // The target cannot rise past the ceiling: skip the table scan once it is there.
-        if self.adaptive_pool_target >= self.adaptive_pool_ceiling {
+        let limit = self.adaptive_pool_limit();
+        if self.adaptive_pool_target >= limit {
+            return;
+        }
+        // `peak-retention` rarely reaches its limit: skip the scan when no
+        // more segments than the target can be live.
+        #[cfg(feature = "peak-retention")]
+        if self.peak_retention_on()
+            && usize::from(self.adaptive_pool_target) + self.pooled_count as usize + 1
+                >= self.table.count() as usize
+        {
             return;
         }
         let mut live_small = 0u16;
@@ -28,10 +38,7 @@ impl AllocCore {
                 live_small = live_small.saturating_add(1);
             }
         }
-        self.adaptive_pool_target = self
-            .adaptive_pool_target
-            .max(live_small)
-            .min(self.adaptive_pool_ceiling);
+        self.adaptive_pool_target = self.adaptive_pool_target.max(live_small).min(limit);
     }
 
     #[cfg(feature = "small-pool-adaptive")]
