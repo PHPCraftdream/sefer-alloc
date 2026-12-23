@@ -863,11 +863,12 @@ pub(super) fn run_main() {
 ))]
 fn peak_json() -> String {
     #[cfg(feature = "peak-retention")]
-    if let Some((on, limit, pool, large, held)) = SEFER_DEFAULT.dbg_current_peak_retention() {
+    if let Some((on, limit, pool, large, held, budget)) = SEFER_DEFAULT.dbg_current_peak_retention()
+    {
         use sefer_alloc::alloc_core::policy::large_thp_runtime::PeakRetentionBudget as Budget;
         return format!(
             "{{\"on\":{on},\"pool_limit_segments\":{limit},\"pool_share_bytes\":{pool},\"large_share_bytes\":{large},\"large_held_bytes\":{held},\"budget_bytes\":{},\"budget_used_bytes\":{}}}",
-            Budget::BYTES,
+            budget,
             Budget::used()
         );
     }
