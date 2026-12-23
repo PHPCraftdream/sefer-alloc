@@ -113,4 +113,18 @@ impl HeapCore {
     pub fn dbg_peak_retention(&self) -> (bool, usize, usize, usize, usize, usize) {
         self.core.dbg_peak_retention()
     }
+
+    /// Forwards [`AllocCore::dbg_dense_large_gate`](crate::alloc_core::AllocCore).
+    #[doc(hidden)]
+    #[cfg(all(
+        feature = "dense-large-huge",
+        feature = "bench-internals",
+        feature = "internals"
+    ))]
+    #[must_use]
+    pub fn dbg_dense_large_gate(
+        &self,
+    ) -> crate::alloc_core::dense_large_gate_stats::DenseLargeGateStats {
+        self.core.dbg_dense_large_gate()
+    }
 }

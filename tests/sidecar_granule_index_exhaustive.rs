@@ -1,3 +1,5 @@
+// Off with `class-run-records`: it records two classes at one offset, which a run record never does.
+#![cfg(not(feature = "class-run-records"))]
 #![cfg(feature = "alloc-core")]
 
 // Production geometry and production source, not a reduced shadow.
@@ -35,6 +37,10 @@ mod alloc_core {
         impl SizeClasses {
             pub const fn block_size(idx: usize) -> usize {
                 sefer_alloc::SegmentLayout::SIZE_CLASS_TABLE[idx]
+            }
+            #[cfg(feature = "class-run-records")]
+            pub const fn divides(idx: usize, off: usize) -> bool {
+                off.is_multiple_of(Self::block_size(idx))
             }
         }
     }

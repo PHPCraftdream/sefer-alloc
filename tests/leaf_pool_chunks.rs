@@ -1,3 +1,5 @@
+// Off with `class-run-records`: a dense single-class heap promotes no leaf.
+#![cfg(not(feature = "class-run-records"))]
 #![cfg(all(feature = "alloc-global", feature = "internals"))]
 
 //! #238: the class-code leaves of a dense heap live in chunks; from chunk 4 of

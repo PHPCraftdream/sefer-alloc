@@ -243,6 +243,12 @@ impl AllocCore {
         {
             return (core::ptr::null_mut(), true);
         }
+        // `dense-large-huge`: judge the watched block before anything moves.
+        #[cfg(feature = "dense-large-huge")]
+        {
+            self.dense_gate.settle();
+            self.dense_gate.note_large_alloc();
+        }
         // Phase 2: lazy decay tick on every large allocation.
         #[cfg(feature = "alloc-decommit")]
         {
@@ -774,6 +780,8 @@ impl AllocCore {
                     hdr_aligned + size,
                     reserved_capacity_target,
                     origin,
+                    #[cfg(feature = "dense-large-huge")]
+                    &mut self.dense_gate,
                 );
                 #[cfg(not(all(feature = "alloc-decommit", not(feature = "numa-aware"))))]
                 let (thp_charge, thp_observation) = (0usize, 0u64);
@@ -838,6 +846,8 @@ impl AllocCore {
         let id = match registered {
             Some(id) => id,
             None => {
+                #[cfg(feature = "dense-large-huge")]
+                self.dense_gate.forget();
                 // Release the reservation we own, then return any advice charge.
                 release_large_mapping(thp_charge, reservation.as_ptr(), reservation_len);
                 return (core::ptr::null_mut(), true);

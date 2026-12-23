@@ -78,13 +78,17 @@ see [docs/changelog/README.md](docs/changelog/README.md) for the table of conten
 
 - [measurement] A manual-only workflow and tools that compare two builds (refs and features) on Linux or Windows against each other and mimalloc, with a digest, a preregistration file and default decision rules (`.github/workflows/p651_pair.yml`, `docs/perf/p651/`, `docs/perf/P651_PAIR_SLOT_USAGE.md`). Nothing dispatched or measured; no shipped code changed.
 
-### Bench: P645, the Windows series against mimalloc is preregistered, task #590 (2026-12-23)
+### CI: Miri and ThreadSanitizer gaps of the terminal-ingress and Large-alignment cards, task #588 (2026-12-23)
 
-- [measurement] Design, tools and a manual-only Windows workflow for the standing of `production` and `production-fast` against mimalloc 0.1.52, with link orders randomized by renaming COFF code sections (`docs/perf/P645_WINDOWS_G1_STANDING_DESIGN.md`, `docs/perf/p645/`, `.github/workflows/p645_slot.yml`). Nothing dispatched or measured; runtime, features and defaults unchanged.
+- [CI] `miri-alloc-core` runs the busy-fallback publication test of `tests/r8_terminal_global.rs` under Stacked and Tree Borrows and `tests/r8_large_alignment.rs` (alignment of 4, 8 and 64 MiB); the `tsan` job runs `tests/r8_autonomous_maintenance.rs` with `halt_on_error=1`. No runtime code changed.
 
 ### perf(opt-in): one setting for `peak-retention`, task #583 (2026-12-23)
 
-- [perf(opt-in)] New `LargeCacheConfig::peak_retention_bytes` (field and `const` builder): how many bytes the process may keep above the `production` limits under `peak-retention`. Default 768 MiB, as before; rounded down to 32 MiB, at most 8160 MiB; `0` switches the retention off; inert without the feature. Each heap charges the one process ledger against its own value, and its pool limit is the adaptive ceiling plus that many bytes in segments (256 with the defaults, as before). `PeakRetentionBudget::try_take` takes the limit. Exhaustive struct literals of `LargeCacheConfig` must name the new field. No speedup is claimed; not measured (`docs/perf/P637_PEAK_RETENTION_DESIGN.md`, "Setting").
+- [perf(opt-in)] New `LargeCacheConfig::peak_retention_bytes` (field and `const` builder): how many bytes the process may keep above the `production` limits under `peak-retention`. Default 768 MiB, as before; rounded down to 32 MiB, at most 8160 MiB; `0` switches the retention off; inert without the feature. Each heap charges the one process ledger against its own value, and its pool limit is the adaptive ceiling plus that many bytes in segments (256 with the defaults, as before). `PeakRetentionBudget::try_take` takes the limit. Exhaustive struct literals of `LargeCacheConfig` must name the new field. The config struct grows by 16 bytes in every build (45 instructions of 9.9 M in the zero-cost probe, once per created heap); hot paths are unchanged. No speedup is claimed; not measured (`docs/perf/P637_PEAK_RETENTION_DESIGN.md`, "Setting").
+
+### Bench: P645, the Windows series against mimalloc is preregistered, task #590 (2026-12-23)
+
+- [measurement] Design, tools and a manual-only Windows workflow for the standing of `production` and `production-fast` against mimalloc 0.1.52, with link orders randomized by renaming COFF code sections (`docs/perf/P645_WINDOWS_G1_STANDING_DESIGN.md`, `docs/perf/p645/`, `.github/workflows/p645_slot.yml`). Nothing dispatched or measured; runtime, features and defaults unchanged.
 
 ### Docs: open-items clean-up, task #587 (2026-12-23)
 

@@ -35,3 +35,29 @@ runs:
 
       # ci-default-shell: preserve original implicit runner shell
       shell: bash -e {0}
+    - name: busy fallback publication beside the owner borrow (Stacked Borrows)
+      env:
+        MIRIFLAGS: "-Zmiri-strict-provenance -Zmiri-disable-isolation"
+      run: |
+        set -o pipefail
+        cargo miri test --features "production internals bench-internals" --test r8_terminal_global -- --exact busy_fallback_publication_is_disjoint_from_owner_borrow 2>&1 | tee "$RUNNER_TEMP/miri-r8-busy-fallback-sb.log"
+        grep -F "test busy_fallback_publication_is_disjoint_from_owner_borrow ... ok" "$RUNNER_TEMP/miri-r8-busy-fallback-sb.log"
+        grep -F 'test result: ok. 1 passed; 0 failed;' "$RUNNER_TEMP/miri-r8-busy-fallback-sb.log"
+      shell: bash
+    - name: busy fallback publication beside the owner borrow (Tree Borrows)
+      env:
+        MIRIFLAGS: "-Zmiri-strict-provenance -Zmiri-disable-isolation -Zmiri-tree-borrows"
+      run: |
+        set -o pipefail
+        cargo miri test --features "production internals bench-internals" --test r8_terminal_global -- --exact busy_fallback_publication_is_disjoint_from_owner_borrow 2>&1 | tee "$RUNNER_TEMP/miri-r8-busy-fallback-tb.log"
+        grep -F "test busy_fallback_publication_is_disjoint_from_owner_borrow ... ok" "$RUNNER_TEMP/miri-r8-busy-fallback-tb.log"
+        grep -F 'test result: ok. 1 passed; 0 failed;' "$RUNNER_TEMP/miri-r8-busy-fallback-tb.log"
+      shell: bash
+    - name: Large alignment at and above segment granularity
+      run: |
+        set -o pipefail
+        cargo miri test --features "alloc-core internals" --test r8_large_alignment 2>&1 | tee "$RUNNER_TEMP/miri-r8-large-alignment.log"
+        grep -F "test oversegment_alignment_preserves_geometry_and_realloc_prefix ... ok" "$RUNNER_TEMP/miri-r8-large-alignment.log"
+        grep -F "test narrow_payload_pointer_uses_owner_canonical_root ... ok" "$RUNNER_TEMP/miri-r8-large-alignment.log"
+        grep -F 'test result: ok. 2 passed; 0 failed;' "$RUNNER_TEMP/miri-r8-large-alignment.log"
+      shell: bash

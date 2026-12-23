@@ -1,5 +1,7 @@
 //! Real ClassLeaves spill/read publication oracle; the Relaxed signal supplies
 //! no happens-before edge for fresh-leaf initialization.
+// Off with `class-run-records`: a first run takes no leaf (see tests/class_run_records_miri.rs).
+#![cfg(not(feature = "class-run-records"))]
 #![cfg(feature = "alloc-core")]
 #![deny(unsafe_code)]
 
@@ -37,6 +39,10 @@ mod alloc_core {
         impl SizeClasses {
             pub const fn block_size(idx: usize) -> usize {
                 sefer_alloc::SegmentLayout::SIZE_CLASS_TABLE[idx]
+            }
+            #[cfg(feature = "class-run-records")]
+            pub const fn divides(idx: usize, off: usize) -> bool {
+                off.is_multiple_of(Self::block_size(idx))
             }
         }
     }

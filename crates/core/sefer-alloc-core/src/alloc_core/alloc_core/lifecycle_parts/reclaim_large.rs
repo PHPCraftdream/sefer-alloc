@@ -51,6 +51,9 @@ impl AllocCore {
     )]
     #[allow(unsafe_code)] // R25-1: item-scoped; owner-reclaim unsafe blocks below.
     pub(crate) fn reclaim_large_segment(&mut self, base: *mut u8) {
+        // `dense-large-huge`: judge the watched block before any mapping leaves.
+        #[cfg(feature = "dense-large-huge")]
+        self.dense_gate.settle();
         // SAFETY: forwarded owner-exclusive live-segment/table contract (P2.1 facade).
         #[allow(unsafe_code)]
         let terminal_meta = unsafe { SegmentMeta::new(base) };

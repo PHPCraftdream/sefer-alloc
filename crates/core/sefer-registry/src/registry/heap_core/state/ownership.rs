@@ -34,6 +34,13 @@ impl HeapCore {
         self.trim_cold_retention();
     }
 
+    /// `dense-large-huge`: a new claimant of this slot starts with a closed
+    /// gate. Called at the re-claim only: a trim keeps the gate.
+    #[cfg(feature = "dense-large-huge")]
+    pub(crate) fn close_dense_large_gate(&mut self) {
+        self.core.reset_dense_large_gate();
+    }
+
     /// A worker visit cuts only a bounded ingress prefix, retaining the
     /// independent cold cache/pool policy of the strict trim.
     #[doc(hidden)]

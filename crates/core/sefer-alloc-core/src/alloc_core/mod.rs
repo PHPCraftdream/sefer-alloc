@@ -101,6 +101,12 @@ mod small;
 // unused-import error under `-D warnings` in `alloc-core`-only builds —
 // hence their gates. (`pub` + doc(hidden): the root registry tree invokes
 // the generator macros cross-crate through the conduit.)
+#[cfg(feature = "dense-large-huge")]
+#[doc(hidden)]
+pub use config::dense_large_gate;
+#[cfg(feature = "dense-large-huge")]
+#[doc(hidden)]
+pub use config::dense_large_gate_stats;
 #[doc(hidden)]
 pub use config::medium_promotion::medium_promotion_reachable;
 #[cfg(feature = "alloc-global")]

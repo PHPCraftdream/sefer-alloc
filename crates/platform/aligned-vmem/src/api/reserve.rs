@@ -124,3 +124,57 @@ impl Reservation {
         }
     }
 }
+
+/// Successful 64 KiB page reservations of this process.
+#[cfg(feature = "windows-64k-pages")]
+static RESERVATIONS_64K: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
+
+/// How many reservations of this process were made with `MEM_64K_PAGES`. It
+/// counts accepted requests; Windows may still map some of them with 4 KiB
+/// pages. Always `0` off 64-bit Windows.
+#[cfg(feature = "windows-64k-pages")]
+#[cfg_attr(docsrs, doc(cfg(feature = "windows-64k-pages")))]
+#[must_use]
+pub fn windows_64k_page_reservations() -> u64 {
+    RESERVATIONS_64K.load(core::sync::atomic::Ordering::Relaxed)
+}
+
+/// [`try_reserve_aligned`] that asks 64-bit Windows to back the span with
+/// 64 KiB pages (`VirtualAlloc2`, `MEM_64K_PAGES`), for spans that will be
+/// filled densely: touching one byte brings in 64 KiB.
+///
+/// Silently takes the [`try_reserve_aligned`] path elsewhere, when `size` is not
+/// a multiple of 64 KiB, when `align` is below 64 KiB, and when the system lacks
+/// `VirtualAlloc2` (before Windows 10 1803). The first refused call switches the
+/// 64 KiB path off for the whole process. The result is released, decommitted
+/// and recommitted like any other [`Reservation`].
+#[cfg(feature = "windows-64k-pages")]
+#[cfg_attr(docsrs, doc(cfg(feature = "windows-64k-pages")))]
+pub fn try_reserve_aligned_prefer_64k_pages(
+    size: usize,
+    align: usize,
+) -> Result<Reservation, VmemError> {
+    #[cfg(all(
+        windows,
+        target_pointer_width = "64",
+        not(miri),
+        not(aligned_vmem_mock)
+    ))]
+    {
+        validate_size_align(size, align)?;
+        if let Some(base) = crate::os::pages_64k::reserve(size, align) {
+            RESERVATIONS_64K.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+            return finish_reservation(
+                size,
+                align,
+                Ok(RawReservation {
+                    base,
+                    reservation: base,
+                    reservation_len: size,
+                    granted_huge: false,
+                }),
+            );
+        }
+    }
+    try_reserve_aligned(size, align)
+}

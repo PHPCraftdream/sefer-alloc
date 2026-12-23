@@ -472,6 +472,11 @@ impl HeapRegistry {
                 // SAFETY: the successful FREE -> LIVE CAS grants exclusive
                 // access; remote producers touch only independent sidecars.
                 unsafe { (*slot.heap.get().cast::<HeapCore>()).trim_for_recycle() };
+                // SAFETY: as above.
+                #[cfg(feature = "dense-large-huge")]
+                unsafe {
+                    (*slot.heap.get().cast::<HeapCore>()).close_dense_large_gate()
+                };
                 on_already_initialised(slot.heap.get().cast::<HeapCore>());
             }
             // R11-5: invalidate the per-AllocCore cached NUMA node before

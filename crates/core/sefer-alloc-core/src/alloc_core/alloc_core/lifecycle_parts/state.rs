@@ -240,6 +240,13 @@ impl AllocCore {
     // `Node`; no `Vec`/`Box`/`HashSet`/`std::alloc`.
     // -----------------------------------------------------------------------
 
+    /// `dense-large-huge`: the heap passes to another thread.
+    #[cfg(feature = "dense-large-huge")]
+    #[doc(hidden)] // called by the registry's slot re-claim
+    pub fn reset_dense_large_gate(&mut self) {
+        self.dense_gate.reset();
+    }
+
     /// Classify a `(size, align)` request as Small or Large.
     #[inline]
     pub(super) fn classify(size: usize, align: usize) -> AllocKind {

@@ -290,11 +290,13 @@ pub use api::release_size_align_is_valid_for_test;
 pub use api::{commit_range, reserve_aligned_lazy, try_commit_range, try_reserve_aligned_lazy};
 pub use api::{
     decommit, decommit_lazy, leak_zeroed_pages, recommit, release, release_parts, reserve_aligned,
-    try_decommit, try_recommit, try_release, try_release_parts, try_reserve_aligned,
-    ResidencyRegion, ResidencySample,
+    resident_pages, thp_madvise_mode, try_decommit, try_recommit, try_release, try_release_parts,
+    try_reserve_aligned, ResidencyRegion, ResidencySample,
 };
 #[cfg(feature = "huge-pages")]
 pub use api::{reserve_aligned_huge, try_reserve_aligned_huge};
+#[cfg(feature = "windows-64k-pages")]
+pub use api::{try_reserve_aligned_prefer_64k_pages, windows_64k_page_reservations};
 
 mod os;
 

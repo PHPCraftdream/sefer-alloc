@@ -394,6 +394,11 @@ alloc-decommit = ["alloc-core", "sefer-policy?/alloc-decommit", "sefer-platform?
 # byte-for-byte identical to before (rounds up to a whole `SEGMENT`
 # multiple) — this feature adds a new path, it does not alter the default
 # one. Additive over `alloc-core`.
+# Ordinary small segments on 64-bit Windows are reserved and committed with
+# 64 KiB pages (`VirtualAlloc2`, `MEM_64K_PAGES`) when the system grants it.
+# No effect elsewhere, with `numa-aware` or with `small-segment-lazy-commit`.
+# Touching one byte brings in 64 KiB. Not in `production`; speed not measured.
+windows-64k-pages = ["alloc-core", "aligned-vmem/windows-64k-pages", "sefer-alloc-core?/windows-64k-pages"]
 exact-span-large = ["alloc-core", "sefer-policy?/exact-span-large", "sefer-platform?/exact-span-large", "sefer-segment?/exact-span-large", "sefer-alloc-core?/exact-span-large", "sefer-registry?/exact-span-large"]
 # R12-4 (P0-perf, EXPERIMENTAL Windows-gated-effect prototype): give a
 # GROWING Large `realloc` a cheap in-place path when `exact-span-large` has
@@ -528,6 +533,10 @@ fastbin = ["alloc-global", "alloc-xthread", "sefer-platform?/fastbin", "sefer-se
 # it), and such a call is undefined behaviour, as the contract allows. Off in
 # `production`; included in `hardened`.
 misuse-checks = ["sefer-segment?/misuse-checks", "sefer-alloc-core?/misuse-checks", "sefer-registry?/misuse-checks"]
+# Opt-in (default OFF, in neither `production` nor `production-fast`): class
+# records per carved run instead of per block, see
+# docs/perf/P641_CLASS_RUN_RECORDS_DESIGN.md. Not measured.
+class-run-records = ["alloc-global", "sefer-segment?/class-run-records"]
 # Task #388: opt-in carve-first small-segment refill prototype. Default OFF and
 # NOT part of `production`. With this feature off the opt-in code is
 # cfg-excluded under `feature = "carve-first"` — a source observation, not a
@@ -581,7 +590,13 @@ peak-retention = ["small-pool-adaptive", "large-cache-adaptive", "sefer-policy?/
 
 # Owner, 2026-12-22: speedups that cost memory do not go into `production`; this
 # one switch turns them all on. Each one also stays a feature of its own.
-production-fast = ["production", "small-lane-batch", "peak-retention"]
+production-fast = ["production", "small-lane-batch", "peak-retention", "dense-large-huge"]
+
+# Per-heap density gate (task #592): when fresh Large blocks turn out to be
+# written densely, the heap's fresh Large mappings get huge-page advice at any
+# Large size. Linux with THP `madvise` only. NOT part of `production`.
+# See docs/perf/P650_DENSE_GATE_RESULTS.md.
+dense-large-huge = ["alloc-global", "alloc-decommit", "sefer-alloc-core?/dense-large-huge", "sefer-registry?/dense-large-huge"]
 
 # R34-3 (task #522, release-stabilization audit finding B1): a REAL semver
 # boundary for the `alloc_core` / `global` / `registry` modules, replacing

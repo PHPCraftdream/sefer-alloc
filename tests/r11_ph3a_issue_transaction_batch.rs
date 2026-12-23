@@ -120,6 +120,7 @@ fn batch_drain_shorter_chain_commits_exactly_the_chain_length() {
     release(&mut core, anchor, CLASS0);
 }
 
+#[cfg(not(feature = "class-run-records"))]
 /// Carve into a slice longer than the segment's remaining room: the batch
 /// commits `room` blocks and stops, never overrunning the segment end.
 fn batch_carve_short_room_commits_exactly_the_room() {
@@ -357,6 +358,7 @@ fn prepare_countdown_is_consumed_per_block_ordinal() {
     release(&mut core, anchor, CLASS0);
 }
 
+#[cfg(not(feature = "class-run-records"))]
 fn later_leaf_spill_failure_keeps_only_prior_promotion() {
     const N: usize = 800;
     let mut core = AllocCore::dbg_new_routed_for_test().unwrap();
@@ -534,10 +536,12 @@ fn magazine_allocations_preserve_ascending_class_and_credit_order() {
 #[test]
 fn batch_issue_transactions_commit_only_the_prepared_run() {
     batch_drain_shorter_chain_commits_exactly_the_chain_length();
+    #[cfg(not(feature = "class-run-records"))]
     batch_carve_short_room_commits_exactly_the_room();
     batch_prepare_refusal_rolls_back_state_and_leaves_the_output_pattern();
     batch_addresses_and_classes_match_scalar_carves();
     prepare_countdown_is_consumed_per_block_ordinal();
+    #[cfg(not(feature = "class-run-records"))]
     later_leaf_spill_failure_keeps_only_prior_promotion();
     fail_prepare_and_spill_simultaneously_prepare_refusal_wins();
     stride_skips_intermediate_leafs();
