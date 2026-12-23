@@ -34,6 +34,7 @@ see [docs/changelog/README.md](docs/changelog/README.md) for the table of conten
 - [feat] In progress; no effect yet. New feature `large-region` (off by default, implies `dense-large-huge` and `peak-retention`): `LargeCacheConfig::large_region` with `LargeRegionConfig`, `LargeRegionMode` (default `Off`; `Auto` is accepted) and `resolved_large_region`, and the run bitmaps of one region. No allocation path reads them (`docs/perf/P654_LARGE_REGION_PRODUCT_DESIGN.md`).
 - [test] `large_region_run_map` (against a naive model) and `large_region_config`, also under miri.
 - [refactor] `alloc_core_large_idle.rs` moved to `mem/large_control/`; module paths unchanged.
+
 ### Measurement preparation: the gate of `class-run-records`, task #586 (2026-12-23)
 
 - [measurement] Preregistration and tools for the measurement that decides whether `class-run-records` joins `production-fast` (`docs/perf/P647_CLASS_RUN_RECORDS_GATE_DESIGN.md`, `docs/perf/p647/`, manual workflow `p647_slot.yml`). Not run; no runtime code changed; no speedup is claimed.
