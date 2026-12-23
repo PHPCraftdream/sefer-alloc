@@ -430,6 +430,18 @@ impl SmallSidecar {
         sidecar.leaf_prepared_at_offset_for_test(offset)
     }
 
+    /// `class-run-records`: (segments copied, records copied into leaf bytes)
+    /// by the calling thread.
+    #[cfg(all(
+        feature = "internals",
+        feature = "bench-internals",
+        feature = "class-run-records"
+    ))]
+    #[doc(hidden)]
+    pub fn dbg_leaf_copy_totals() -> (usize, usize) {
+        ClassLeaves::leaf_copy_totals()
+    }
+
     #[cfg(feature = "internals")]
     #[doc(hidden)]
     pub fn class_at_for_test(&self, offset: u32) -> Option<u8> {

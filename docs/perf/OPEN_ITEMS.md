@@ -205,14 +205,13 @@ stays as an `[L]` revisit item; no runtime change shipped for it. Evidence:
    > - **Next trigger:** the owner asks for a promotion decision, or for a Windows or multi-threaded measurement.
    > - **Evidence:** `tests/free_lane_own_bank.rs` (behaviour only); item 164 in the archive, section "A164 — closed 2026-12-23 (task #587)".
 
-172. **[L] `class-run-records` — opt-in class record per carved run instead of per block: not measured yet.** (Filed 2026-12-23, task #579; `P641_CLASS_RUN_RECORDS_DESIGN.md`.)
+172. **[L] `class-run-records` — class record per carved run instead of per block: in `production-fast`.** (Filed 2026-12-23, task #579; `P641_CLASS_RUN_RECORDS_DESIGN.md`.)
 
    > **Current state**
-   > - **Status:** OPEN — code and tests in the tree, default off, in neither `production` nor `production-fast`.
-   > - **Current number-or-verdict:** none for the code in the tree. The gain was seen only on a throwaway prototype that was not correct (arm `qr`, design section 2).
-   > - **Next trigger:** the measurement of design section 5, rules fixed before any data; then the owner decides whether it joins `production-fast`. A claim against mimalloc with it in needs a new confirming series.
-   > - **Evidence:** `docs/perf/P641_CLASS_RUN_RECORDS_DESIGN.md`; `tests/class_run_records_*.rs` and `tests/loom_class_run_records.rs` (behaviour only); README feature row.
-   > - **Update (2026-12-23, task #586):** the section 5 measurement is preregistered and tooled (`docs/perf/P647_CLASS_RUN_RECORDS_GATE_DESIGN.md`, workflow `p647_slot.yml`); not run. Next: trial dispatch, then batches of 30 jobs.
+   > - **Status:** OPEN — part of `production-fast` since 2026-12-23 (P647, GO); not in `production`.
+   > - **Current number-or-verdict:** 30 Linux hosts, over `production-fast` without it (AMD): `grow64` 0.9677, `growmix` 0.9737, `regrow` 0.9796, the other G1 scenarios 0.9971 to 1.0015; threaded exchange 1.0028 to 1.0159. Peak RSS of `grow64` 64 MiB lower, `growmix` 18, `regrow` 8; `grow1k` 2 MiB higher.
+   > - **Next trigger:** a request for it in `production` (it needs its own series over `production`), or a program with frees from other threads that slows down.
+   > - **Evidence:** `docs/perf/P647_CLASS_RUN_RECORDS_GATE_RESULTS.md` and its generated table; `tests/class_run_records_*.rs`, `tests/loom_class_run_records.rs`.
 
 152. **[L] G1-GR1 — cheaper discovery miss (lower directory threshold): NULL, below the magnitude rule.** (Filed 2026-11-02, `docs/perf/gr1/`.)
 

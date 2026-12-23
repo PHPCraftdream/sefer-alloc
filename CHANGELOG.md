@@ -28,6 +28,13 @@ see [docs/changelog/README.md](docs/changelog/README.md) for the table of conten
 
 - [perf(opt-in)] Not measured; no speedup is claimed. With `large-region` the default mode is now `Auto`: the density gate of `dense-large-huge` routes eligible Large blocks to the shared regions only after it opened, takes a check now and then past the Large cache (a block of at most 1 MiB, or below 8 MiB after 64 allocations), empties the Large cache of spans the regions replace, and on closing returns all free region memory. A refused `peak-retention` share sends new blocks to the old path until the next decay step. A sparse program creates no region and keeps its Large cache. Builds without the feature are unchanged. `HeapCore` grows by 80 bytes under the feature only.
 - [test] `large_region_gate`; the region record of the judge arm `sefer_default`.
+### perf(opt-in): `production-fast` gains `class-run-records`, tasks #579 and #586 (2026-12-23)
+
+- [perf(opt-in)] `production-fast` = `production` + `small-lane-batch` + `peak-retention` + `dense-large-huge` + `windows-64k-pages` + `class-run-records`. Preregistered series on 30 Linux hosts, over the previous `production-fast` (AMD): `grow64` 0.9677 of the time and 64 MiB less peak memory, `growmix` 0.9737, `regrow` 0.9796, the other G1 scenarios unchanged. Cost: loads that exchange blocks between threads take 1.0028 to 1.0159 of the time; `grow1k` keeps 2 MiB more. `production` is unchanged (`docs/perf/P647_CLASS_RUN_RECORDS_GATE_RESULTS.md`).
+
+### perf(opt-in): `class-run-records` copies run records into leaf bytes after repeated foreign drains, task #579 (2026-12-23)
+
+- [perf(opt-in)] Under `class-run-records`, from the eighth notified drain of a segment the owner copies its run records into the leaf bytes, and drains then read tile records and leaf bytes as a build without the feature does. Carve, refill, magazine and trim paths never copy; run words are never changed by the copy; the same frees are accepted and rejected. A segment that receives foreign frees takes the leaves again, so its memory gain is lost. Builds without the feature are unchanged. No speedup is claimed; not measured.
 ### Test: acceptance of terminal ingress and Large alignment closed; more ThreadSanitizer targets, task #588 (2026-12-23)
 
 - [CI] ThreadSanitizer also runs the fallback heap, registry saturation, bounded maintenance visits and the terminal ingress tests. Correctness cards 162 (terminal ingress, ownerless reclamation) and 163 (Large alignment at or above 4 MiB) are closed with green native, Miri and ThreadSanitizer runs; the paused `Box` frame stays the accepted defect of card 164. No library code changed.

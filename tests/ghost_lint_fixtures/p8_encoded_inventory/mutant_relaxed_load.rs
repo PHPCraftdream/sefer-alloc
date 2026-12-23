@@ -25,7 +25,7 @@ impl ClassLeaves {
         true
     }
 
-    pub(crate) fn encoded(&self, granule: usize) -> u8 {
+    pub(crate) fn leaf_code(&self, granule: usize) -> u8 {
         let mixed = self.mixed[leaf].load(Ordering::Acquire);
         unsafe { &*mixed.add(granule % LEAF_GRANULES) }.load(Ordering::Relaxed)
     }

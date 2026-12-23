@@ -41,15 +41,44 @@ pub(super) enum ClassMap<'a> {
     // R6-T16: constructed only by `from_initialized`, whose consumers are
     // source-include harnesses (`--cfg loom` / `cfg(test)`), never the lib.
     #[cfg_attr(not(test), allow(dead_code))]
+    // Absent from the library under `class-run-records`, so that `Runs` does
+    // not widen the enum.
+    #[cfg(any(not(feature = "class-run-records"), test, loom))]
     Dense(&'a [AtomicU8]),
+    /// Tile records and leaf bytes hold every code.
     Leaves(&'a ClassLeaves),
+    /// Some codes may be only in run words.
+    #[cfg(feature = "class-run-records")]
+    Runs(&'a ClassLeaves),
 }
 
+// Two words, as without the feature: `BitmapCut` must not grow.
+#[cfg(all(feature = "class-run-records", not(any(test, loom))))]
+const _: () = assert!(core::mem::size_of::<ClassMap>() == 2 * core::mem::size_of::<usize>());
+
 impl ClassMap<'_> {
+    #[cfg_attr(feature = "class-run-records", inline)]
     pub(super) fn encoded(self, granule: usize) -> u8 {
         match self {
+            #[cfg(any(not(feature = "class-run-records"), test, loom))]
             Self::Dense(classes) => classes[granule].load(Ordering::Acquire),
+            #[cfg(not(feature = "class-run-records"))]
             Self::Leaves(leaves) => leaves.encoded(granule),
+            #[cfg(feature = "class-run-records")]
+            Self::Leaves(leaves) => leaves.leaf_code(granule),
+            #[cfg(feature = "class-run-records")]
+            Self::Runs(leaves) => leaves.encoded_outlined(granule),
+        }
+    }
+
+    /// Chosen once per scan: run words are not probed when the copy covers
+    /// every start below `high_water`.
+    #[cfg(feature = "class-run-records")]
+    #[inline]
+    fn for_scan(self, high_water: usize) -> Self {
+        match self {
+            Self::Runs(leaves) if high_water <= leaves.leaf_coded_to() => Self::Leaves(leaves),
+            other => other,
         }
     }
 }
@@ -63,6 +92,7 @@ impl<'a> SidecarBitmap<'a> {
     // R6-T16: loom-shim / source-include constructor (`--cfg loom`, `cfg(test)`);
     // production bitmaps start zeroed via the primordial path.
     #[cfg_attr(not(loom), allow(dead_code))]
+    #[cfg(any(not(feature = "class-run-records"), test, loom))]
     pub(crate) fn from_initialized(
         pending: &'a [AtomicU64],
         classes: &'a [AtomicU8],
@@ -77,7 +107,10 @@ impl<'a> SidecarBitmap<'a> {
     pub(crate) fn from_leaves(pending: &'a [AtomicU64], classes: &'a ClassLeaves) -> Option<Self> {
         (pending.len() == WORDS).then_some(Self {
             pending,
+            #[cfg(not(feature = "class-run-records"))]
             classes: ClassMap::Leaves(classes),
+            #[cfg(feature = "class-run-records")]
+            classes: ClassMap::Runs(classes),
         })
     }
 
@@ -93,11 +126,14 @@ impl<'a> SidecarBitmap<'a> {
             return false;
         }
         match self.classes {
+            #[cfg(any(not(feature = "class-run-records"), test, loom))]
             ClassMap::Dense(classes) => {
                 classes[granule].store(class + 1, Ordering::Release);
                 true
             }
             ClassMap::Leaves(leaves) => leaves.issue(granule, class),
+            #[cfg(feature = "class-run-records")]
+            ClassMap::Runs(leaves) => leaves.issue(granule, class),
         }
     }
 
@@ -166,7 +202,10 @@ impl<'a> SidecarBitmap<'a> {
         }
         Some(BitmapScan {
             pending: self.pending.get(start_word..)?.iter(),
+            #[cfg(not(feature = "class-run-records"))]
             classes: self.classes,
+            #[cfg(feature = "class-run-records")]
+            classes: self.classes.for_scan(high_water),
             next_word: start_word,
             end_word,
         })
