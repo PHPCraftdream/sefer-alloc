@@ -23,6 +23,7 @@ default = []
 # manifest forwards each feature weakly via `sefer-alloc-core?/<feature>`).
 alloc-core = ["dep:aligned-vmem", "aligned-vmem/lazy-commit", "sefer-segment/alloc-core"]
 windows-64k-pages = ["alloc-core", "aligned-vmem/windows-64k-pages", "sefer-platform/windows-64k-pages"]
+windows-large-spans = ["alloc-core", "sefer-platform/windows-large-spans"]
 alloc-decommit = ["alloc-core", "sefer-policy/alloc-decommit", "sefer-platform/alloc-decommit", "sefer-segment/alloc-decommit"]
 alloc-global = ["alloc-core", "alloc-xthread", "sefer-policy/alloc-global", "sefer-platform/alloc-global", "sefer-segment/alloc-global"]
 alloc-segment-directory = ["alloc-core", "sefer-segment/alloc-segment-directory"]

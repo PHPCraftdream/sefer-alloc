@@ -42,7 +42,10 @@
 //! reject path did not consume the live block's free credit).
 
 #![cfg(all(
-    feature = "exact-span-large",
+    any(
+        feature = "exact-span-large",
+        all(windows, feature = "windows-large-spans")
+    ),
     feature = "alloc-core",
     feature = "internals"
 ))]

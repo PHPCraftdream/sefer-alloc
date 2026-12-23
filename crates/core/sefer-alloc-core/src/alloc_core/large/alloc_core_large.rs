@@ -26,6 +26,32 @@ use crate::alloc_core::policy::large_thp_runtime::ReservationOrigin;
 #[cfg(feature = "internals")]
 use core::sync::atomic::Ordering;
 
+/// `windows-large-spans`: the span for `needed` bytes (header and payload).
+/// `needed`, or twice it for a realloc destination, rounded up to an eighth of
+/// its power of two (at least 64 KiB), never above the `SEGMENT` rounding.
+/// `None` on overflow.
+#[cfg(all(
+    feature = "windows-large-spans",
+    any(
+        all(windows, not(feature = "exact-span-large")),
+        feature = "bench-internals"
+    )
+))]
+fn windows_large_span(needed: usize, realloc_move: bool) -> Option<usize> {
+    let today = needed.checked_next_multiple_of(SEGMENT)?;
+    let want = if realloc_move {
+        needed.saturating_mul(2)
+    } else {
+        needed
+    };
+    // A step above `SEGMENT` needs no clamp of its own: `today` caps it.
+    let step = ((1usize << want.max(1).ilog2()) / 8).max(64 * 1024);
+    Some(
+        want.checked_next_multiple_of(step)
+            .map_or(today, |span| span.min(today)),
+    )
+}
+
 /// R12-4 (EXPERIMENTAL, feature `large-reserved-capacity`): cap on how large a
 /// Large segment's `reserved_capacity` may grow relative to `SEGMENT` (4 MiB),
 /// regardless of request size. Without a cap, a pathologically large request
@@ -291,7 +317,10 @@ impl AllocCore {
         // payload key, never a masked-pointer metadata root.
         //
         // With the feature OFF: round `needed` up to whole SEGMENT spans.
-        #[cfg(not(feature = "exact-span-large"))]
+        #[cfg(not(any(
+            feature = "exact-span-large",
+            all(windows, feature = "windows-large-spans")
+        )))]
         let usable = {
             let n_segments = needed.div_ceil(SEGMENT);
             // R6-CR-4: checked — a malformed Layout (usize::MAX-scale size from a
@@ -317,6 +346,16 @@ impl AllocCore {
                 Some(u) => u,
                 None => return (core::ptr::null_mut(), true),
             }
+        };
+
+        #[cfg(all(
+            windows,
+            feature = "windows-large-spans",
+            not(feature = "exact-span-large")
+        ))]
+        let usable = match windows_large_span(needed, origin == ReservationOrigin::ReallocMove) {
+            Some(u) => u,
+            None => return (core::ptr::null_mut(), true),
         };
 
         // OPT-E: try the large-segment cache first.
@@ -683,7 +722,10 @@ impl AllocCore {
             // `alloc-decommit` is off and this binding is never reassigned.
             #[cfg(all(
                 not(feature = "large-reserved-capacity"),
-                not(feature = "exact-span-large")
+                not(any(
+                    feature = "exact-span-large",
+                    all(windows, feature = "windows-large-spans")
+                ))
             ))]
             #[allow(unused_mut)]
             let mut seg = if align >= SEGMENT {
@@ -691,7 +733,13 @@ impl AllocCore {
             } else {
                 Segment::reserve(usable)
             };
-            #[cfg(all(not(feature = "large-reserved-capacity"), feature = "exact-span-large"))]
+            #[cfg(all(
+                not(feature = "large-reserved-capacity"),
+                any(
+                    feature = "exact-span-large",
+                    all(windows, feature = "windows-large-spans")
+                )
+            ))]
             let mut seg = if align >= SEGMENT {
                 None
             } else {
@@ -709,12 +757,21 @@ impl AllocCore {
                 }
                 #[cfg(all(
                     not(feature = "large-reserved-capacity"),
-                    not(feature = "exact-span-large")
+                    not(any(
+                        feature = "exact-span-large",
+                        all(windows, feature = "windows-large-spans")
+                    ))
                 ))]
                 {
                     seg = Segment::reserve(usable);
                 }
-                #[cfg(all(not(feature = "large-reserved-capacity"), feature = "exact-span-large"))]
+                #[cfg(all(
+                    not(feature = "large-reserved-capacity"),
+                    any(
+                        feature = "exact-span-large",
+                        all(windows, feature = "windows-large-spans")
+                    )
+                ))]
                 {
                     seg = Segment::reserve_exact(usable);
                 }
@@ -892,5 +949,13 @@ impl AllocCore {
         // withheld there (the caller then zeroes explicitly, restoring the
         // alloc_zeroed contract under miri).
         (Node::deref(base, hdr_aligned), cfg!(not(miri)))
+    }
+
+    /// TEST-ONLY: the pure `windows-large-spans` rounding, on every target.
+    #[doc(hidden)]
+    #[must_use]
+    #[cfg(all(feature = "windows-large-spans", feature = "bench-internals"))]
+    pub fn dbg_windows_large_span(needed: usize, realloc_move: bool) -> Option<usize> {
+        windows_large_span(needed, realloc_move)
     }
 }

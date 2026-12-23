@@ -250,6 +250,14 @@ stays as an `[L]` revisit item; no runtime change shipped for it. Evidence:
    > - **Next trigger:** paired Windows A/B of `production` against `production windows-64k-pages` on the G1 scenarios, with `windows_64k_page_reservations()` above zero as the activation proof, page-fault count, and peak working set (and peak commit) against mimalloc. `wild` is the memory risk: an estimate from its size distribution (not a measurement) is about 25 MiB more resident memory. Then the owner rule for speedups with a memory cost applies (`production-fast`, not `production`).
    > - **Evidence:** `tests/windows_64k_pages.rs`, `crates/platform/aligned-vmem/tests/windows_64k_pages.rs`, `.../windows_64k_pages_refused.rs` (behaviour only).
 
+175. **[L] `windows-large-spans` — smaller Large spans on Windows: implemented, not measured.** (Filed 2026-12-23, task #591.)
+
+   > **Current state**
+   > - **Status:** OPEN — code and tests in the tree, default off, in no bundle.
+   > - **Current number-or-verdict:** none for the product. Replay of the judge stream only: peak commit of `production` against mimalloc from 2.84 to 1.01 (`wild`), 3.17 to 0.97 (`phase`), 1.10 to 0.98 (`large`).
+   > - **Next trigger:** paired Windows run of `production` against `production windows-large-spans` (peak commit, time, faults) on the G1 scenarios plus Large growth (`vecgrow`, `realloc_x2_*`, not yet in `ALLOWED_SCENARIOS` of `docs/perf/p651/p651_tools.py`). The replay scripts are not in the tree.
+   > - **Evidence:** `tests/windows_large_spans.rs` (behaviour only).
+
 ### [D] Deferred designs — implement only if trigger/victim materializes
 
 131. **[D] D1″ — sidecar с одной картой классов и ленивым обнулением по водяному знаку (C2 из D1′), запаркован с условиями входа.** (Filed 2026-10-29; `docs/perf/D1_PRIME_VERDICT.md`.)

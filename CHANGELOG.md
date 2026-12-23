@@ -20,6 +20,10 @@ see [docs/changelog/README.md](docs/changelog/README.md) for the table of conten
 
 ## [0.3.0] (unreleased)
 
+### perf(opt-in): smaller Large spans on Windows, task #591 (2026-12-23)
+
+- [perf(opt-in)] New feature `windows-large-spans` (off by default, in no bundle): on Windows a Large span is the request (header page included) rounded up to an eighth of its power of two, at least 64 KiB and never above the 4 MiB rounding; a `realloc` destination gets room for twice the size. Lowers commit charge; a doubling chain can move differently. No effect elsewhere or with `exact-span-large`. No speedup is claimed; not measured in the product (`docs/perf/OPEN_ITEMS.md` item 175).
+
 ### perf(opt-in): `production-fast` gains the density gate `dense-large-huge`, task #592 (2026-12-23)
 
 - [perf(opt-in)] `production-fast` = `production` + `small-lane-batch` + `peak-retention` + `dense-large-huge`. On six Linux hosts dense Large blocks (`large_dense`) take 0.4298 of the previous time; the seven G1 scenarios stay within 1.0036 of it. Against mimalloc `large_dense` goes from 2.7329 to 1.1747, with peak memory 1.12 times mimalloc (1.08 before). No effect outside Linux with THP `madvise`; `production` is unchanged (`docs/perf/P650_DENSE_GATE_RESULTS.md`).

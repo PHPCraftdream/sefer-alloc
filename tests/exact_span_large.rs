@@ -24,7 +24,15 @@
 //!       pre-existing 4-MiB-rounded path (`span_usable` is always an exact
 //!       multiple of `SEGMENT`).
 
-#![cfg(all(feature = "alloc-core", feature = "internals"))]
+#![cfg(all(
+    feature = "alloc-core",
+    feature = "internals",
+    // `windows-large-spans` has its own file and replaces the 4 MiB rounding.
+    any(
+        feature = "exact-span-large",
+        not(all(windows, feature = "windows-large-spans"))
+    )
+))]
 
 use core::alloc::Layout;
 use sefer_alloc::{AllocCore, SegmentLayout};
