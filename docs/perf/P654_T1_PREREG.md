@@ -4,7 +4,7 @@ Task #589. Frozen before any series data. Design: `docs/perf/P654_LARGE_REGION_P
 
 **Trial before this document.** A tooling trial of three hosts (branch `trial/p654-1`, never evidence) was started before it. It uses its own temporary workflow and tools, not those below.
 
-> TRIAL RESULT (to be filled in by the parent): ______
+> TRIAL RESULT (filled in before any series run; run 51348750731, commit of stage 2, two EPYC 7763 and one EPYC 9V74, six link orders, never evidence): `large_dense` product/`r64` 0.9945, 0.9995, 0.9872; product/`mi` 0.9744, 0.9601, 0.9670; peak 1604 MiB against 1858 for `mi` (0.86). No rule was changed after reading it.
 
 ## 1. Question
 
