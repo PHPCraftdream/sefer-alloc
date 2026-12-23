@@ -35,8 +35,18 @@ fn host_madvises() -> bool {
         .is_ok_and(|s| s.contains("[madvise]"))
 }
 
+#[cfg(not(feature = "large-region"))]
 fn core() -> AllocCore {
     AllocCore::new(CachedPayloadDecommit::Keep).expect("primordial")
+}
+
+/// Regions off: an open gate would send the blocks there instead of advising.
+#[cfg(feature = "large-region")]
+fn core() -> AllocCore {
+    use sefer_alloc::{LargeCacheConfig, LargeRegionConfig, LargeRegionMode};
+    let off = LargeRegionConfig::new().mode(LargeRegionMode::Off);
+    let config = LargeCacheConfig::new(CachedPayloadDecommit::Keep).large_region(off);
+    AllocCore::new_with_config(config).expect("primordial")
 }
 
 fn layout(size: usize) -> Layout {

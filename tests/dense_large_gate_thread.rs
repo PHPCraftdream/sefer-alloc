@@ -15,7 +15,15 @@ use std::alloc::{GlobalAlloc, Layout};
 use sefer_alloc::alloc_core::dense_large_gate_stats::DenseLargeGateStats;
 use sefer_alloc::{CachedPayloadDecommit, SeferAlloc};
 
+#[cfg(not(feature = "large-region"))]
 static ALLOC: SeferAlloc = SeferAlloc::new(CachedPayloadDecommit::Keep);
+/// Regions off: an open gate would send the blocks there instead of advising.
+#[cfg(feature = "large-region")]
+static ALLOC: SeferAlloc = SeferAlloc::with_config(
+    sefer_alloc::LargeCacheConfig::new(CachedPayloadDecommit::Keep).large_region(
+        sefer_alloc::LargeRegionConfig::new().mode(sefer_alloc::LargeRegionMode::Off),
+    ),
+);
 const BLOCK: usize = 2 * 1024 * 1024 + 512 * 1024;
 
 fn layout() -> Layout {
