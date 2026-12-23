@@ -296,7 +296,7 @@ impl AllocCore {
             adaptive_budget: self.decay_config.adaptive_budget,
             decommit_cached_payload: self.decay_config.decommit_cached_payload,
             #[cfg(feature = "peak-retention")]
-            peak_retention: self.decay_config.peak_retention,
+            peak_retention_steps: self.decay_config.peak_retention_steps,
         };
         // Clear the tick timer: the first eligible nonzero-interval check
         // primes it without decay; a zero interval primes and decays.
