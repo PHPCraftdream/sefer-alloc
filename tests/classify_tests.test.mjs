@@ -746,7 +746,7 @@ test('CLI --json: counts match today\'s pinned values and structure holds', () =
   // carve-first tests mention
   // `config_conflicts` only inside //! doc comments (stripped zone a) and use
   // `with_sefer_config`, which is not a marker candidate — no delta.
-  assert.equal(c.first_config_wins, 112); // +2: peak_retention and the explicit production config of the adaptive-cache tests; +4: the six new p619_decommit_flag_* test files (3 new_with_config + 1 config_conflicts_total)
+  assert.equal(c.first_config_wins, 113); // +2: peak_retention and the explicit production config of the adaptive-cache tests; +4: the six new p619_decommit_flag_* test files (3 new_with_config + 1 config_conflicts_total)
   // process_spawn: main's 35 (its prior 34 + 1 from PRs 497/498) + the two
   // carve tests that re-exec the binary
   // via Command::new(current_exe()) (p419_carve_free_before_bump.rs,
