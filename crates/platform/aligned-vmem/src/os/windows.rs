@@ -794,6 +794,11 @@ pub(crate) mod pages_64k {
         }
     }
 
+    /// Whether the path exists here and has not been refused.
+    pub(crate) fn available() -> bool {
+        entry() != OFF
+    }
+
     /// Reserve and commit `size` bytes at an `align` boundary with 64 KiB pages,
     /// as one region (`base == reservation`). `None`: the caller takes the plain
     /// path; a refusal of the call also switches this path off for the process.

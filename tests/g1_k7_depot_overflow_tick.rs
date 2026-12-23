@@ -80,6 +80,12 @@ fn cycle(heap: &mut HeapCore, size: usize, n: usize) {
     free_all(heap, size, v);
 }
 
+/// Magazine depth of class 64 B; `MAG` blocks go to the depot at a time.
+fn depth64(heap: &HeapCore) -> usize {
+    assert_eq!(heap.dbg_refill_n_for_class(C64), MAG, "exchange size");
+    heap.dbg_free_park_cap(C64).expect("small class")
+}
+
 /// The mirror: the per-class flags equal the overflow's armed set.
 fn mirrored(heap: &HeapCore) -> u64 {
     let (flags, armed) = heap.dbg_depot_ticking();
@@ -101,7 +107,7 @@ fn a_park_arms_every_class_and_an_empty_overflow_disarms_lazily() {
     let s0 = heap.dbg_depot_overflow();
 
     // Fill class 64's floor and ring: the first overflow park arms all.
-    cycle(heap, 64, MAG * (1 + FLOOR64 + OVF64));
+    cycle(heap, 64, depth64(heap) + MAG * (FLOOR64 + OVF64));
     assert_eq!(heap.dbg_depot_ring(C64).1, OVF64);
     let full = mirrored(heap);
     assert!(all_small(full), "armed {full:#x} covers every small class");
@@ -111,7 +117,7 @@ fn a_park_arms_every_class_and_an_empty_overflow_disarms_lazily() {
     // Drain class 64's magazine, floor and ring into live blocks: the
     // overflow is empty, but no class has refilled from segments yet —
     // still armed.
-    let held = alloc_n(heap, 64, MAG * (1 + FLOOR64 + OVF64));
+    let held = alloc_n(heap, 64, depth64(heap) + MAG * (FLOOR64 + OVF64));
     assert_eq!(heap.dbg_depot_ring(C64), (0, 0, 0));
     assert_eq!(heap.dbg_depot_overflow()[0], 0, "no bytes parked");
     assert_eq!(mirrored(heap), full, "disarm is lazy");
@@ -152,7 +158,7 @@ fn segment_refills_of_another_class_decay_an_idle_ring() {
     let mut lease = claim();
     let heap = lease.core();
     heap.dbg_flush_all();
-    cycle(heap, 64, MAG * (1 + FLOOR64 + OVF64));
+    cycle(heap, 64, depth64(heap) + MAG * (FLOOR64 + OVF64));
     assert_eq!(heap.dbg_depot_ring(C64).1, OVF64);
     let d0 = heap.dbg_depot_overflow()[5];
     // Only the 2048 B class runs: no depot, so every refill is a segment
@@ -181,7 +187,7 @@ fn a_recycled_slot_starts_disarmed() {
     let mut lease = claim();
     let heap = lease.core();
     heap.dbg_flush_all();
-    cycle(heap, 64, MAG * (1 + FLOOR64 + OVF64));
+    cycle(heap, 64, depth64(heap) + MAG * (FLOOR64 + OVF64));
     assert!(all_small(mirrored(heap)));
     drop(lease);
     let mut lease = claim();

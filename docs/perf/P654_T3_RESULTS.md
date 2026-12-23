@@ -37,3 +37,23 @@ Read after the verdict, so not evidence for a decision. Head over base by proces
 No region exists in these scenarios, so the cost belongs to the closed gate: the added compares, or the 80
 bytes that move the fields of `HeapCore`. Which one is open. The next version has to remove it and then gets
 its own preregistered run.
+
+## Second series, T3b (2026-12-23): the loss is gone, parity stays, still undecided
+
+Runs 51404387160 and 51404412006, twelve Linux hosts, all valid, both counted; generated table
+`docs/perf/P654_T3B_DIGEST_LINUX.md`; records `docs/perf/p654/t3b_linux/`; code in which the feature moves no heap field.
+
+| pooled [95 % CI] | T3b | rule | met |
+|---|---|---|---|
+| `large_dense` head/mi | 1.0044 [0.9897; 1.0193] | upper bound 1.00 | no |
+| `large_dense` head/base | 0.8853 [0.8739; 0.8969] | reported | |
+| `wild` head/base | 1.0004 [0.9975; 1.0033] | upper bound 1.015 | yes |
+| `phase` head/base | 0.9969 [0.9942; 0.9997] | upper bound 1.015 | yes |
+| the other five head/base | 0.9981 to 1.0037 | upper bound 1.015 | yes |
+
+- **Verdict: undecided** (`large_dense` alone), so the feature stays a separate switch. The point is also above 1.00,
+  which the preregistration lists as NO-GO; the tool reports the open bound. Either way it does not join.
+- **The layout was the cause of the loss** in `wild` and `phase` on Intel: with unmoved fields all seven G1
+  scenarios are equal to the base.
+- `large_dense` by processor: Xeon 8573C 0.9809, 8370C 0.9736; EPYC 9V45 1.0111, 7763 1.0276, 9V74 1.0256.
+- Peak as before, 1680 against 1811 MiB.

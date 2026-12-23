@@ -114,7 +114,8 @@ impl HeapCore {
         self.tcache.classes[c].count = (i + 1) as u8;
         #[cfg(feature = "virgin-zero-skip")]
         {
-            self.tcache.classes[c].virgin_mask &= !(1 << cnt);
+            self.tcache.classes[c].virgin_mask &=
+                !crate::registry::heap_core::state::tcache::virgin_bit(cnt);
         }
     }
 }
@@ -239,7 +240,8 @@ fn lane_second_accept(
     heap.tcache.classes[c].count = (i + 1) as u8;
     #[cfg(feature = "virgin-zero-skip")]
     {
-        heap.tcache.classes[c].virgin_mask &= !(1 << cnt);
+        heap.tcache.classes[c].virgin_mask &=
+            !crate::registry::heap_core::state::tcache::virgin_bit(cnt);
     }
 }
 

@@ -16,7 +16,7 @@ use ::core::sync::atomic::Ordering;
 #[cfg(all(feature = "alloc-global", feature = "fastbin"))]
 use crate::alloc_core::os;
 #[cfg(all(feature = "alloc-global", feature = "fastbin"))]
-use crate::registry::heap_core::state::tcache::TCACHE_CAP;
+use crate::registry::heap_core::state::tcache::{refill_want, TCACHE_CAP, XFER_CAP};
 use crate::registry::heap_core::HeapCore;
 use sefer_segment::support::node_impl::RootNode as Node;
 impl HeapCore {
@@ -260,7 +260,8 @@ impl HeapCore {
                         // when `virgin-zero-skip` is off.
                         #[cfg(feature = "virgin-zero-skip")]
                         {
-                            self.tcache.classes[c].virgin_mask &= !(1 << new_cnt);
+                            self.tcache.classes[c].virgin_mask &=
+                                !crate::registry::heap_core::state::tcache::virgin_bit(new_cnt);
                         }
                         // RAD-5 (E4) GO/NO-GO EXPERIMENT: clear the
                         // magazine-residency bit — this block leaves the
@@ -415,7 +416,7 @@ impl HeapCore {
             // block's last moment inside allocator bookkeeping — the mask
             // invariant "bits >= count are 0" must hold the instant `count`
             // drops, exactly like the plain `alloc` arm).
-            let bit: crate::alloc_core::VirginMask = 1 << new_cnt;
+            let bit = crate::registry::heap_core::state::tcache::virgin_bit(new_cnt);
             let is_virgin = (self.tcache.classes[c].virgin_mask & bit) != 0;
             self.tcache.classes[c].virgin_mask &= !bit;
             self.clear_magazine_on_issue(issued);
@@ -470,7 +471,7 @@ impl HeapCore {
         // B4 depot (DP-3): a parked magazine holds freed blocks — never virgin
         // (`depot_reload` clears the mask).
         if self.depot_may_reload(c) && self.depot_reload_tick(c) {
-            return (self.finish_magazine_refill(c, TCACHE_CAP), false);
+            return (self.finish_magazine_refill(c, XFER_CAP), false);
         }
         // G1-K7: a segment refill is a cold event for the overflow decay
         // while the class is armed — counted first, while only `self` and
@@ -499,7 +500,7 @@ impl HeapCore {
         // PF-7: `FREE_PARK_CAP[c]` equals `refill_n_for_class(block_size(c))`
         // by construction (`tests/r6_t39_free_park_cap_equals_refill.rs`
         // pins it); read the table instead of dividing on every refill miss.
-        let want = crate::registry::heap_core::state::tcache::FREE_PARK_CAP[c] as usize;
+        let want = refill_want(c);
         let mut virgin_mask: crate::alloc_core::VirginMask = 0;
         let n = self.refill_with_large_rescue(|heap| {
             let cur = &mut heap.tcache.classes[c];
@@ -722,19 +723,20 @@ impl HeapCore {
     #[inline(never)]
     fn refill_magazine_miss(&mut self, c: usize) -> *mut u8 {
         use crate::registry::heap_core::state::depot::parks_magazines;
+        use crate::registry::heap_core::state::tcache::xfer_mut;
         if parks_magazines(c) {
             if let Some(depot) = self.depot.as_deref_mut() {
                 let class = &mut self.tcache.classes[c];
                 debug_assert_eq!(class.count, 0, "a miss finds the magazine empty");
                 let reloaded = if class.parked != 0 {
-                    depot.depot_reload(c, &mut class.parked, &mut class.slots)
+                    depot.depot_reload(c, &mut class.parked, xfer_mut(&mut class.slots))
                 } else {
                     // `depot_may_reload`'s overflow hint, then the ring's
                     // steady case.
                     #[cfg(feature = "alloc-decommit")]
                     {
                         class.ovf != 0
-                            && match depot.ovf.reload_simple(c, &mut class.slots) {
+                            && match depot.ovf.reload_simple(c, xfer_mut(&mut class.slots)) {
                                 Some(more) => {
                                     class.ovf = more as u8;
                                     true
@@ -752,7 +754,7 @@ impl HeapCore {
                     {
                         class.virgin_mask = 0;
                     }
-                    return self.finish_magazine_refill(c, TCACHE_CAP);
+                    return self.finish_magazine_refill(c, XFER_CAP);
                 }
             }
         }
@@ -780,7 +782,7 @@ impl HeapCore {
         // G1-K7: an overflow reload counts a decay event inside the cold
         // helper; floor reloads stay K5's path.
         if self.depot_may_reload(c) && self.depot_reload_tick(c) {
-            return self.finish_magazine_refill(c, TCACHE_CAP);
+            return self.finish_magazine_refill(c, XFER_CAP);
         }
         // G1-K7: a segment refill is a cold event for the overflow decay
         // while the class is armed — counted first, while only `self` and
@@ -806,7 +808,7 @@ impl HeapCore {
         // PF-7: `FREE_PARK_CAP[c]` equals `refill_n_for_class(block_size(c))`
         // by construction (`tests/r6_t39_free_park_cap_equals_refill.rs`
         // pins it); read the table instead of dividing on every refill miss.
-        let want = crate::registry::heap_core::state::tcache::FREE_PARK_CAP[c] as usize;
+        let want = refill_want(c);
         // Write directly into this class's empty magazine. Residency checks
         // belong to the owner retirement primitive, not a caller closure.
         //

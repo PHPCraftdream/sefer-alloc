@@ -157,15 +157,12 @@ fn magazine_hit_of_virgin_block_skips_zero_pass() {
     let resident = heap.dbg_tcache_count(target_class);
     assert_eq!(
         resident,
-        (refill_n - 1) as u16,
+        (refill_n.min(64) - 1) as u16, // `deep-magazine` refills 64 of 128
         "magazine must retain refill_n - 1 blocks after the miss-triggering refill"
     );
-    let mask = heap.dbg_tcache_virgin_mask(target_class);
-    let expect_all_virgin_mask: u16 = if resident >= 16 {
-        u16::MAX
-    } else {
-        (1u16 << resident) - 1
-    };
+    // The mask is `u16`, or `u64` under `small-lane-batch`.
+    let mask = u128::from(heap.dbg_tcache_virgin_mask(target_class));
+    let expect_all_virgin_mask = (1u128 << resident) - 1;
     #[cfg(not(miri))]
     assert_eq!(
         mask, expect_all_virgin_mask,
@@ -236,9 +233,9 @@ fn magazine_hit_of_reused_block_still_zeroes() {
     // Verify the pushed-back slot's virgin bit reads false — proving the
     // push-clear logic (not just the pop-read logic) is exercised.
     let cnt = heap.dbg_tcache_count(target_class) as usize;
-    let mask = heap.dbg_tcache_virgin_mask(target_class);
+    let mask = u128::from(heap.dbg_tcache_virgin_mask(target_class));
     assert_eq!(
-        mask & (1u16 << (cnt - 1)),
+        mask & (1u128 << (cnt - 1)),
         0,
         "the just-pushed-back (reused) block's slot must NOT be marked virgin"
     );

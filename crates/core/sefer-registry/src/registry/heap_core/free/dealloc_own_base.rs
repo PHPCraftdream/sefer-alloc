@@ -588,7 +588,8 @@ impl HeapCore {
                         // rather than relying on readers to re-derive it.
                         #[cfg(feature = "virgin-zero-skip")]
                         {
-                            self.tcache.classes[c].virgin_mask &= !(1 << cnt);
+                            self.tcache.classes[c].virgin_mask &=
+                                !crate::registry::heap_core::state::tcache::virgin_bit(cnt);
                         }
                         return;
                     }
@@ -636,8 +637,8 @@ impl HeapCore {
         block: *mut u8,
     ) {
         use crate::registry::heap_core::state::depot::{parks_magazines, DEPOT_K};
-        use crate::registry::heap_core::state::tcache::TCACHE_CAP;
-        if cnt == TCACHE_CAP && parks_magazines(c) {
+        use crate::registry::heap_core::state::tcache::{keep_newest, park_depth, xfer};
+        if cnt == park_depth(c) && parks_magazines(c) {
             #[cfg(feature = "alloc-decommit")]
             let budget = self.depot_budget as usize;
             if let Some(depot) = self.depot.as_deref_mut() {
@@ -646,7 +647,7 @@ impl HeapCore {
                 let parked = (class.parked as u16) < class.limit
                     && if class.parked < DEPOT_K[c] {
                         // `depot_park`'s floor arm.
-                        let ok = depot.depot_park(c, &mut class.parked, &class.slots);
+                        let ok = depot.depot_park(c, &mut class.parked, xfer(&class.slots));
                         #[cfg(feature = "alloc-decommit")]
                         {
                             class.marks |= crate::registry::heap_core::state::tcache::MARK_FLOOR;
@@ -656,7 +657,7 @@ impl HeapCore {
                         // `park_overflow`'s steady case (the floor is full).
                         #[cfg(feature = "alloc-decommit")]
                         {
-                            let ok = depot.ovf.park_simple(c, &class.slots, budget);
+                            let ok = depot.ovf.park_simple(c, xfer(&class.slots), budget);
                             if ok {
                                 class.ovf = 1;
                             }
@@ -672,8 +673,9 @@ impl HeapCore {
                     {
                         class.virgin_mask = 0;
                     }
-                    class.slots[0] = block;
-                    class.count = 1;
+                    let i = keep_newest(&mut class.slots, c);
+                    class.slots[i] = block;
+                    class.count = (i + 1) as u8;
                     // SAFETY: The guard or fast lane accepted this aligned LIVE
                     // start and class in the live owner root. The push records MAG.
                     unsafe {
@@ -752,17 +754,14 @@ impl HeapCore {
         for i in 0..remaining {
             self.tcache.classes[c].slots[i] = self.tcache.classes[c].slots[i + flushed];
         }
-        // R13-3 (task #273): the virgin mask must undergo the
-        // IDENTICAL shift as `slots` — bit `i` of the compacted
-        // mask is bit `i + FLUSH_N` of the pre-compaction mask
-        // (byte-identical to the `slots[i] = slots[i + FLUSH_N]`
-        // loop just above, just on the bitmask instead of the
-        // pointer array). The flushed low half (`slots[0..FLUSH_N]`,
-        // now returned to the substrate via `flush_class`) is
-        // dropped entirely, not merely cleared-and-kept.
+        // R13-3 (task #273): the virgin mask undergoes the IDENTICAL shift as
+        // `slots`; the flushed low half is dropped, not kept.
         #[cfg(feature = "virgin-zero-skip")]
         {
-            self.tcache.classes[c].virgin_mask >>= flushed;
+            crate::registry::heap_core::state::tcache::virgin_after_flush(
+                &mut self.tcache.classes[c].virgin_mask,
+                flushed,
+            );
         }
         // Push (Э6: NO key stamp, NO block-body write). The oracles
         // above already ran before this overflow branch, so a
@@ -788,7 +787,8 @@ impl HeapCore {
         // matching the non-overflow arm's identical comment.
         #[cfg(feature = "virgin-zero-skip")]
         {
-            self.tcache.classes[c].virgin_mask &= !(1 << remaining);
+            self.tcache.classes[c].virgin_mask &=
+                !crate::registry::heap_core::state::tcache::virgin_bit(remaining);
         }
     }
 
@@ -853,7 +853,7 @@ impl HeapCore {
         block: *mut u8,
     ) {
         use crate::registry::heap_core::state::tcache::{
-            flush_n, full_depth, FREE_PARK_CAP, TCACHE_CAP,
+            flush_n, full_depth, kept_after_park, park_depth, FREE_PARK_CAP,
         };
         let cap = FREE_PARK_CAP[c] as usize;
         // SAFETY: `base` is a canonical registered root obtained under the allocator's table/route ownership protocol; the caller keeps the mapping live for every use of the returned metadata view (`SegmentMeta::new` # Safety).
@@ -865,15 +865,16 @@ impl HeapCore {
         // heap's budget; the inline gate skips the cold call once full. An
         // overflow park counts its decay event inside the cold helper, after
         // the ring owns the magazine; it touches only older records.
-        if cnt == TCACHE_CAP && self.depot_may_park(c) && self.depot_park(c) {
+        if cnt == park_depth(c) && self.depot_may_park(c) && self.depot_park(c) {
             // SAFETY: The guard or fast lane accepted the bounded aligned
             // LIVE start and class; parking commits LIVE -> MAG.
             unsafe {
                 meta.state_byte()
                     .write(off, c, crate::alloc_core::state_byte::StateByte::MAG)
             };
-            self.tcache.classes[c].slots[0] = block;
-            self.tcache.classes[c].count = 1;
+            let i = kept_after_park(c);
+            self.tcache.classes[c].slots[i] = block;
+            self.tcache.classes[c].count = (i + 1) as u8;
             // `depot_park` cleared the mask; `block` is not virgin.
             return;
         }
@@ -959,7 +960,8 @@ impl HeapCore {
             // re-asserted at every mutation site.
             #[cfg(feature = "virgin-zero-skip")]
             {
-                self.tcache.classes[c].virgin_mask &= !(1 << (cnt - 1));
+                self.tcache.classes[c].virgin_mask &=
+                    !crate::registry::heap_core::state::tcache::virgin_bit(cnt - 1);
             }
             #[cfg(feature = "bench-internals")]
             crate::registry::heap_core::diag::R1_01_CAP_ROUTE_FREES

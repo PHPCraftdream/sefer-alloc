@@ -33,7 +33,23 @@ const CORE: [usize; 28] = [
     0, 840, 1332, 848, 1232, 1240, 608, 1248, 1256, 624, 656, 1320, 1264, 1272, 1280, 1288, 1324,
     1328, 1430, 1432, 1434, 1296, 672, 1304, 784, 1436, 728, 1488,
 ];
-const HEAP: [usize; 9] = [0, 1488, 1504, 1512, 26992, 27012, 27000, 27008, 27016];
+/// `deep-magazine`: 64 more slots in each of the 49 classes before these fields.
+const DEEP: usize = if cfg!(feature = "deep-magazine") {
+    49 * 512
+} else {
+    0
+};
+const HEAP: [usize; 9] = [
+    0,
+    1488,
+    1504,
+    1512,
+    26992 + DEEP,
+    27012 + DEEP,
+    27000 + DEEP,
+    27008 + DEEP,
+    27016 + DEEP,
+];
 
 const fn same(a: &[usize], b: &[usize]) -> bool {
     let mut i = 0;

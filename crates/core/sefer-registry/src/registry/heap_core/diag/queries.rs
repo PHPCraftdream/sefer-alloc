@@ -456,16 +456,27 @@ impl HeapCore {
 
     /// TEST-ONLY (task D3): the per-class refill amount `alloc`'s
     /// magazine-miss path actually uses for class `c` — i.e.
-    /// `crate::registry::heap_core::state::tcache::refill_n_for_class(SizeClasses::block_size(c))`, the
-    /// exact expression `alloc` evaluates. Lets a test assert the byte-budget
+    /// `crate::registry::heap_core::state::tcache::refill_want(c)`, the exact
+    /// expression `alloc` evaluates (also the depot exchange size of a class
+    /// that parks). Lets a test assert the byte-budget
     /// clamp fired for a given class without duplicating (and risking
     /// drifting from) the formula.
     #[doc(hidden)]
     #[cfg(all(feature = "alloc-global", feature = "fastbin", feature = "internals"))]
     pub fn dbg_refill_n_for_class(&self, c: usize) -> usize {
-        crate::registry::heap_core::state::tcache::refill_n_for_class(
-            crate::alloc_core::size_classes::SizeClasses::block_size(c),
-        )
+        crate::registry::heap_core::state::tcache::refill_want(c)
+    }
+
+    /// TEST-ONLY: the address of class `c`'s magazine, for residency checks.
+    #[doc(hidden)]
+    #[cfg(all(
+        feature = "alloc-global",
+        feature = "fastbin",
+        feature = "bench-internals"
+    ))]
+    #[must_use]
+    pub fn dbg_tcache_class_addr(&self, c: usize) -> usize {
+        core::ptr::addr_of!(self.tcache.classes[c]).addr()
     }
 
     /// TEST-ONLY (R6-T39/PF-7): the per-class free-side park cap entry, so

@@ -101,7 +101,7 @@ use crate::alloc_core::state_byte::StateByte;
 use crate::alloc_core::CarveFirstOutcome;
 use crate::alloc_core::VirginMask;
 use crate::registry::carve_first_flag;
-use crate::registry::heap_core::state::tcache::FREE_PARK_CAP;
+use crate::registry::heap_core::state::tcache::refill_want;
 use crate::registry::heap_core::HeapCore;
 
 /// Static plain/virgin tail dispatch for the carve-first outcome decision
@@ -236,7 +236,7 @@ impl HeapCore {
             feature = "fastbin"
         ))]
         self.dbg_record_carve_first_state_for_test(c);
-        let want = FREE_PARK_CAP[c] as usize;
+        let want = refill_want(c);
         carve_first_flag::note_attempt();
         // Stage 0: carve against the CURRENT segment's bump cursor BEFORE any
         // discovery (no bounded sidecar drain has run on this miss).
@@ -306,7 +306,7 @@ impl HeapCore {
         self.drain_large_sidecar_ingress_hot_bounded();
         // PF-7: `FREE_PARK_CAP[c]` equals `refill_n_for_class(block_size(c))`
         // by construction; read the table instead of dividing.
-        let want = FREE_PARK_CAP[c] as usize;
+        let want = refill_want(c);
         // First refill, tagged all the way through (free-before-bump order
         // preserved by the unchanged legacy loop).
         let outcome = {
@@ -393,7 +393,7 @@ impl HeapCore {
             feature = "fastbin"
         ))]
         self.dbg_record_carve_first_state_for_test(c);
-        let want = FREE_PARK_CAP[c] as usize;
+        let want = refill_want(c);
         carve_first_flag::note_attempt();
         let mut virgin_mask: VirginMask = 0;
         // Stage 0: virgin-tracking carve attempt BEFORE any discovery.
@@ -440,7 +440,7 @@ impl HeapCore {
     pub(super) fn refill_magazine_slow_legacy_tail_virgin(&mut self, c: usize) -> (*mut u8, bool) {
         // Bounded Large-only probe; Small discovery occurs in the refill.
         self.drain_large_sidecar_ingress_hot_bounded();
-        let want = FREE_PARK_CAP[c] as usize;
+        let want = refill_want(c);
         let mut virgin_mask: VirginMask = 0;
         // First refill, tagged, virgin mask threaded like the sibling's
         // closure.

@@ -47,14 +47,12 @@ fn claim_floor_only() -> Option<sefer_alloc::registry::HeapLease> {
 
 const CLASS_SIZE: usize = 32;
 
-/// Magazine slots and depot floor of the 32 B class: `small-lane-batch`
+/// Depot exchange size and floor of the 32 B class: `small-lane-batch`
 /// (inert under `hardened`) has 64 and one.
 #[cfg(feature = "fastbin")]
 const BATCHED: bool = cfg!(all(feature = "small-lane-batch", not(feature = "hardened")));
 #[cfg(feature = "fastbin")]
-const MAG_CAP: usize = if BATCHED { 64 } else { 16 };
-#[cfg(feature = "fastbin")]
-const DEPOT_K: usize = if BATCHED { 1 } else { 8 };
+const XFER: usize = if BATCHED { 64 } else { 16 };
 
 fn layout() -> Layout {
     Layout::from_size_align(CLASS_SIZE, 16).unwrap()
@@ -77,7 +75,7 @@ fn owner_state(ptr: *mut u8, c: usize) -> (usize, u32, u32) {
 fn assert_accounted(heap: &HeapCore, held: &[*mut u8], c: usize) {
     // B4 depot (DP-3): parked magazines are live-credited too.
     #[cfg(feature = "fastbin")]
-    let resident = heap.dbg_tcache_count(c) as usize + MAG_CAP * heap.dbg_depot_len(c);
+    let resident = heap.dbg_tcache_count(c) as usize + XFER * heap.dbg_depot_len(c);
     #[cfg(not(feature = "fastbin"))]
     let resident = {
         let _ = heap; // no magazine exists without `fastbin`
@@ -95,32 +93,6 @@ fn resident(heap: &HeapCore, c: usize) -> usize {
     heap.dbg_tcache_count(c) as usize
 }
 
-/// B4 depot (DP-3): park full magazines of class `c` from held blocks until
-/// the depot is full, then pop the magazine empty (hits only); every block
-/// that stays outside the depot is returned to `held`.
-#[cfg(feature = "fastbin")]
-fn fill_depot(heap: &mut HeapCore, held: &mut Vec<*mut u8>, c: usize) {
-    let mut fresh = Vec::new();
-    for _ in 0..MAG_CAP * (DEPOT_K + 1) {
-        let ptr = heap.alloc(layout());
-        assert!(!ptr.is_null());
-        fresh.push(ptr);
-    }
-    let mut freed = 0;
-    while heap.dbg_depot_len(c) < DEPOT_K {
-        assert!(freed < fresh.len(), "depot never filled");
-        // SAFETY: `fresh[freed]` came from this heap with this layout, freed once.
-        unsafe { heap.dealloc(fresh[freed], layout()) };
-        freed += 1;
-    }
-    held.extend_from_slice(&fresh[freed..]);
-    while heap.dbg_tcache_count(c) > 0 {
-        let ptr = heap.alloc(layout());
-        assert!(!ptr.is_null());
-        held.push(ptr);
-    }
-}
-
 #[cfg(feature = "fastbin")]
 fn take_one(heap: &mut HeapCore, held: &mut Vec<*mut u8>, layout: Layout) -> *mut u8 {
     let ptr = held.pop().expect("held stock");
@@ -136,19 +108,10 @@ fn magazine_refill_prepare_refusal_commits_only_the_drained_blocks() {
     let heap = lease.core();
     let c = heap.dbg_class_for(layout()).expect("32B is a small class");
     let want = heap.dbg_refill_n_for_class(c);
-    // `FREE_PARK_CAP[c] == refill_n_for_class(c)`, so `want` is also the
-    // free-side park cap. The smallest class refills at TCACHE_CAP, which is
-    // what distinguishes the "overflow" park policy (cap == TCACHE_CAP) from
-    // the "one block straight to the substrate" policy (cap < TCACHE_CAP).
-    let tcache_cap = heap.dbg_refill_n_for_class(
-        heap.dbg_class_for(Layout::from_size_align(16, 16).unwrap())
-            .expect("16B is a small class"),
-    );
     assert!(
         want >= 2,
         "the partial-carve fixture needs a refill amount of at least 2 (got {want})",
     );
-    let overflow = want == tcache_cap;
 
     // The anchor is never freed until cleanup; it only names the segment.
     let anchor = heap.alloc(layout());
@@ -180,36 +143,22 @@ fn magazine_refill_prepare_refusal_commits_only_the_drained_blocks() {
     assert_eq!(owner_state(anchor, c).2, u32::MAX);
     assert_accounted(heap, &held, c);
 
-    // Overflow the park cap by exactly one block, which is what puts blocks on
-    // the substrate freelist: `FLUSH_N` of them under the overflow policy
-    // (`FLUSH_N = TCACHE_CAP / 2 = want / 2`), exactly one under the
-    // straight-to-substrate policy.
-    let k = if overflow { want / 2 } else { 1 };
-    // B4 depot (DP-3): fill this class's depot first, so the overflow below
-    // takes the flush arm instead of parking the full magazine.
-    fill_depot(heap, &mut held, c);
-    assert_accounted(heap, &held, c);
-    for _ in 0..(want + 1) {
+    // Put a short chain on the substrate freelist: `k` blocks freed into the
+    // empty magazine, then flushed (nothing else is resident or parked). The
+    // chain must be shorter than one refill, which a half-flush is not for
+    // every magazine depth.
+    let k = want / 2;
+    for _ in 0..k {
         take_one(heap, &mut held, layout());
     }
-    // Drain the magazine back to zero; the substrate chain is untouched by hits.
-    for _ in 0..resident(heap, c) {
-        let ptr = heap.alloc(layout());
-        assert!(!ptr.is_null());
-        held.push(ptr);
-    }
+    assert_eq!(resident(heap, c), k);
+    assert_eq!(heap.dbg_depot_len(c), 0);
+    heap.dbg_flush_all();
     assert_eq!(resident(heap, c), 0, "the magazine must be empty here");
-    // ...and empty the depot (reloads, no substrate refill), so the armed miss
-    // below is a genuine substrate refill.
-    while resident(heap, c) > 0 || heap.dbg_depot_len(c) > 0 {
-        let ptr = heap.alloc(layout());
-        assert!(!ptr.is_null());
-        held.push(ptr);
-    }
     assert_ne!(
         owner_state(anchor, c).2,
         u32::MAX,
-        "the overflow must have put blocks on the substrate freelist",
+        "the flush must have put blocks on the substrate freelist",
     );
     assert!(
         (1..want).contains(&k),

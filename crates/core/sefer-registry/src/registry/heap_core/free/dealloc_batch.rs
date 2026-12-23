@@ -374,7 +374,8 @@ impl HeapCore {
                 // (the mask invariant already guarantees it reads 0 here).
                 #[cfg(feature = "virgin-zero-skip")]
                 {
-                    self.tcache.classes[c].virgin_mask &= !(1 << cnt);
+                    self.tcache.classes[c].virgin_mask &=
+                        !crate::registry::heap_core::state::tcache::virgin_bit(cnt);
                 }
                 continue;
             }

@@ -71,6 +71,12 @@ fn cycle(heap: &mut HeapCore, size: usize, n: usize) {
     check(heap);
 }
 
+/// Magazine depth of class `c`; `MAG` blocks go to the depot at a time.
+fn depth(heap: &HeapCore, c: usize) -> usize {
+    assert_eq!(heap.dbg_refill_n_for_class(c), MAG, "exchange size");
+    heap.dbg_free_park_cap(c).expect("small class")
+}
+
 /// The split's invariants for both classes in play.
 fn check(heap: &HeapCore) {
     for (c, k) in [(C16, FLOOR16), (C64, FLOOR64)] {
@@ -92,7 +98,8 @@ fn the_hint_follows_the_ring_through_parks_reloads_decay_and_trim() {
     let heap = lease.core();
     heap.dbg_flush_all();
     let mut x: u64 = 0x9e37_79b9_7f4a_7c15;
-    let max = MAG * (1 + FLOOR64 + OVF64 + 2);
+    let (d16, d64) = (depth(heap, C16), depth(heap, C64));
+    let max = d64 + MAG * (FLOOR64 + OVF64 + 2);
     for _ in 0..400 {
         x ^= x << 13;
         x ^= x >> 7;
@@ -109,17 +116,17 @@ fn the_hint_follows_the_ring_through_parks_reloads_decay_and_trim() {
     // depot), then let class 16 drive epochs until the decay has emptied it:
     // the hint must follow the ring to zero.
     heap.dbg_flush_all();
-    cycle(heap, 64, MAG * (1 + FLOOR64 + OVF64));
+    cycle(heap, 64, d64 + MAG * (FLOOR64 + OVF64));
     assert_eq!(heap.dbg_depot_ring(C64).1, OVF64);
     let mut rounds = 0;
     while heap.dbg_depot_ring(C64).1 != 0 {
-        cycle(heap, 16, MAG * (1 + FLOOR16 + 4));
+        cycle(heap, 16, d16 + MAG * (FLOOR16 + 4));
         rounds += 1;
         assert!(rounds < 20_000, "the idle ring decays to empty");
     }
     assert_eq!(heap.dbg_depot_ring(C64), (FLOOR64, 0, 0));
     // An empty ring with an empty floor falls through to a segment refill.
-    cycle(heap, 64, MAG * (2 + FLOOR64));
+    cycle(heap, 64, d64 + MAG * (1 + FLOOR64));
     heap.dbg_flush_all();
     check(heap);
     assert_eq!(heap.dbg_depot_ring(C64), (0, 0, 0));
@@ -132,14 +139,15 @@ fn floor_parks_keep_a_class_active_for_the_decay() {
     let mut lease = claim();
     let heap = lease.core();
     heap.dbg_flush_all();
-    cycle(heap, 64, MAG * (1 + FLOOR64 + OVF64));
+    let (d16, d64) = (depth(heap, C16), depth(heap, C64));
+    cycle(heap, 64, d64 + MAG * (FLOOR64 + OVF64));
     assert_eq!(heap.dbg_depot_ring(C64), (FLOOR64, OVF64, 1));
     let d0 = heap.dbg_depot_overflow()[DECAY];
     for _ in 0..400 {
         // Class 16 drives epochs; class 64 cycles inside its floor only (the
         // floor empties first and refills first, the ring is not touched).
-        cycle(heap, 16, MAG * (1 + FLOOR16 + 4));
-        cycle(heap, 64, MAG * (1 + IN_FLOOR64));
+        cycle(heap, 16, d16 + MAG * (FLOOR16 + 4));
+        cycle(heap, 64, d64 + MAG * IN_FLOOR64);
         assert_eq!(heap.dbg_depot_ring(C64).1, OVF64, "class 64 ring kept");
     }
     assert!(

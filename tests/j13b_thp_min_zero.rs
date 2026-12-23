@@ -36,6 +36,12 @@ fn expected(core: &AllocCore, p: *mut u8, size: usize) -> u64 {
     }
 }
 
+/// Spans finer than 4 MiB.
+const FINE_SPANS: bool = cfg!(any(
+    feature = "exact-span-large",
+    all(windows, feature = "windows-large-spans")
+));
+
 #[test]
 fn min_zero_advises_floored_span_of_small_large_blocks() {
     let cfg = LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep)
@@ -51,7 +57,7 @@ fn min_zero_advises_floored_span_of_small_large_blocks() {
     let p3 = core.alloc(l3);
     assert!(!p3.is_null());
     let s3 = core.dbg_span_usable_of(p3);
-    if !cfg!(feature = "exact-span-large") {
+    if !FINE_SPANS {
         assert_eq!(s3 % (4 * MIB), 0);
     }
     let after3 = expected(&core, p3, 3 * MIB);

@@ -23,8 +23,13 @@ pub use release::{release, release_parts, try_release, try_release_parts};
 
 pub use reserve::{reserve_aligned, try_reserve_aligned};
 #[cfg(feature = "windows-64k-pages")]
-pub use reserve::{try_reserve_aligned_prefer_64k_pages, windows_64k_page_reservations};
-pub use residency::{resident_pages, thp_madvise_mode, ResidencyRegion, ResidencySample};
+pub use reserve::{
+    try_reserve_aligned_prefer_64k_pages, windows_64k_page_reservations,
+    windows_64k_pages_available,
+};
+pub use residency::{
+    mostly_resident, resident_pages, thp_madvise_mode, ResidencyRegion, ResidencySample,
+};
 
 pub use lazy_commit::decommit_lazy;
 

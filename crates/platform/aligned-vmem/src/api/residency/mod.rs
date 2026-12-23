@@ -5,11 +5,13 @@
 //! public paths unchanged.
 
 mod mincore;
+mod mostly_resident;
 mod region;
 mod resident_pages;
 mod sample;
 mod thp_madvise_mode;
 
+pub use mostly_resident::mostly_resident;
 pub use region::ResidencyRegion;
 pub use resident_pages::resident_pages;
 pub use sample::ResidencySample;

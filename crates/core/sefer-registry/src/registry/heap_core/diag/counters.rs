@@ -26,6 +26,33 @@ use core::sync::atomic::AtomicU64;
 #[cfg(feature = "bench-internals")]
 pub(crate) static R1_01_CAP_ROUTE_FREES: AtomicU64 = AtomicU64::new(0);
 
+/// Magazines this process parked into a depot (floor or overflow).
+#[cfg(all(feature = "internals", feature = "fastbin"))]
+static MAGAZINE_PARKS: AtomicU64 = AtomicU64::new(0);
+/// Magazines this process reloaded from a depot.
+#[cfg(all(feature = "internals", feature = "fastbin"))]
+static MAGAZINE_RELOADS: AtomicU64 = AtomicU64::new(0);
+
+#[cfg(all(feature = "internals", feature = "fastbin"))]
+#[inline]
+pub(crate) fn note_magazine_park() {
+    MAGAZINE_PARKS.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+}
+
+#[cfg(all(feature = "internals", feature = "fastbin"))]
+#[inline]
+pub(crate) fn note_magazine_reload() {
+    MAGAZINE_RELOADS.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+}
+
+/// Process-wide `(parks, reloads)` of magazines with the depot.
+#[cfg(all(feature = "internals", feature = "fastbin"))]
+#[must_use]
+pub fn dbg_magazine_exchanges() -> (u64, u64) {
+    let order = core::sync::atomic::Ordering::Relaxed;
+    (MAGAZINE_PARKS.load(order), MAGAZINE_RELOADS.load(order))
+}
+
 /// Read the cap-route activation counter without exposing its mutation.
 #[must_use]
 pub fn dbg_r1_01_cap_route_frees() -> u64 {

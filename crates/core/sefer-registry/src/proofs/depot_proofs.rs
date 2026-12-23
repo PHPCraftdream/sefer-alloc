@@ -1,7 +1,7 @@
-use super::{Depot, DEPOT_CLASSES, DEPOT_K, TCACHE_CAP};
+use super::{Depot, DEPOT_CLASSES, DEPOT_K, XFER_CAP};
 
-fn any_magazine() -> [*mut u8; TCACHE_CAP] {
-    let mut m = [core::ptr::null_mut(); TCACHE_CAP];
+fn any_magazine() -> [*mut u8; XFER_CAP] {
+    let mut m = [core::ptr::null_mut(); XFER_CAP];
     for slot in &mut m {
         *slot = kani::any::<usize>() as *mut u8;
     }
@@ -52,7 +52,7 @@ fn depot_reload_returns_parked_magazines_lifo() {
     if two {
         assert!(d.depot_park(c, &mut n, &b));
     }
-    let mut out = [core::ptr::null_mut(); TCACHE_CAP];
+    let mut out = [core::ptr::null_mut(); XFER_CAP];
     if two {
         assert!(d.depot_reload(c, &mut n, &mut out));
         assert!(out == b);

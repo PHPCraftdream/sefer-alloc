@@ -1,9 +1,9 @@
 //! Per-slot cold magazine depot storage, separate from `HeapCore`.
 
 use crate::alloc_core::size_classes::{SIZE_CLASS_TABLE, SMALL_CLASS_COUNT};
-use crate::registry::heap_core::state::tcache::TCACHE_CAP;
+use crate::registry::heap_core::state::tcache::XFER_CAP;
 
-type Mag = [*mut u8; TCACHE_CAP];
+type Mag = [*mut u8; XFER_CAP];
 
 // G1-K5: classes up to 1024 B have a depot. 16..192 B keep the B1 K;
 // 240..1024 B get K = 2 (two magazines covered the measured cross-class
@@ -68,7 +68,7 @@ const fn depot_bytes() -> usize {
     let mut total = 0;
     let mut c = 0;
     while c < DEPOT_CLASSES {
-        total += SIZE_CLASS_TABLE[c] * TCACHE_CAP * DEPOT_K[c] as usize;
+        total += SIZE_CLASS_TABLE[c] * XFER_CAP * DEPOT_K[c] as usize;
         c += 1;
     }
     total
@@ -89,13 +89,16 @@ const _: () = assert!(depot_bytes() <= DEPOT_BUDGET_BYTES);
 const _: () = assert!(depot_bytes() == 241_408);
 #[cfg(all(feature = "small-lane-batch", not(feature = "hardened")))]
 const _: () = assert!(depot_bytes() == 31_744);
-// Every depot class parks full magazines: its K fits the store and its free
+// Every depot class parks `XFER_CAP` blocks: its K fits the store and its free
 // park cap is the whole magazine.
 const _: () = {
     let mut c = 0;
     while c < DEPOT_CLASSES {
         assert!(DEPOT_K[c] <= DEPOT_K_MAX);
-        assert!(crate::registry::heap_core::state::tcache::FREE_PARK_CAP[c] == TCACHE_CAP as u8);
+        assert!(
+            crate::registry::heap_core::state::tcache::FREE_PARK_CAP[c] as usize
+                == crate::registry::heap_core::state::tcache::full_depth(c)
+        );
         c += 1;
     }
 };
@@ -135,7 +138,7 @@ const _: () = assert!(
     not(all(feature = "small-lane-batch", not(feature = "hardened")))
 ))]
 const _: () = assert!(
-    crate::alloc_core::large_cache_config::DEPOT_BUDGET_GRAIN == SIZE_CLASS_TABLE[0] * TCACHE_CAP
+    crate::alloc_core::large_cache_config::DEPOT_BUDGET_GRAIN == SIZE_CLASS_TABLE[0] * XFER_CAP
 );
 // `small-lane-batch`: the smallest magazine is 4 grains; `cap_for` only
 // divides, so the `u16` bound above still holds.
@@ -143,7 +146,7 @@ const _: () = assert!(
     feature = "alloc-decommit",
     all(feature = "small-lane-batch", not(feature = "hardened"))
 ))]
-const _: () = assert!((SIZE_CLASS_TABLE[0] * TCACHE_CAP)
+const _: () = assert!((SIZE_CLASS_TABLE[0] * XFER_CAP)
     .is_multiple_of(crate::alloc_core::large_cache_config::DEPOT_BUDGET_GRAIN));
 
 impl Depot {
@@ -151,7 +154,7 @@ impl Depot {
     #[cfg(kani)]
     const fn empty() -> Self {
         Self {
-            mags: [[[core::ptr::null_mut(); TCACHE_CAP]; DEPOT_K_MAX as usize]; DEPOT_CLASSES],
+            mags: [[[core::ptr::null_mut(); XFER_CAP]; DEPOT_K_MAX as usize]; DEPOT_CLASSES],
             #[cfg(feature = "alloc-decommit")]
             ovf: crate::registry::heap_core::state::depot_overflow::DepotOverflow::empty(),
         }
@@ -167,6 +170,8 @@ impl Depot {
         }
         self.mags[c][i] = *magazine;
         *n += 1;
+        #[cfg(all(feature = "internals", feature = "bench-internals"))]
+        crate::registry::heap_core::diag::note_magazine_park();
         true
     }
 
@@ -179,6 +184,8 @@ impl Depot {
         }
         *n -= 1;
         *magazine = self.mags[c][*n as usize];
+        #[cfg(all(feature = "internals", feature = "bench-internals"))]
+        crate::registry::heap_core::diag::note_magazine_reload();
         true
     }
 }

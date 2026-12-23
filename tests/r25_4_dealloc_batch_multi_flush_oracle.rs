@@ -125,13 +125,10 @@ impl Drop for SerialGuard {
     }
 }
 
-/// `TCACHE_CAP` (`src/registry/heap_core/state/tcache.rs`) is `pub(crate)`, invisible from
-/// `tests/` — mirrored here as a literal, exactly like
-/// `tests/r24_8_dealloc_batch_multi_flush.rs`'s own doc comment already does
-/// for `STAGE_CAP`/`TCACHE_CAP`.
-const TCACHE_CAP: usize = 16;
+/// Blocks past the magazine: staged in chunks of 64 + 64 + 56 (`STAGE_CAP` 64).
+const STAGED: usize = 184;
 
-/// N=200 at `STAGE_CAP=64`/`TCACHE_CAP=16`: the first 16 accepted blocks fill
+/// At a depth of 16 (N=200): the first 16 accepted blocks fill
 /// the magazine (first-warm policy), the remaining 184 stage and flush in two
 /// 64-entry intermediate `flush_class` calls plus one final 56-entry flush
 /// (64 + 64 + 56 = 184) — the SAME three-flush shape
@@ -148,7 +145,12 @@ fn dealloc_batch_multi_flush_live_count_transition_is_exact() {
     let heap = lease.core();
 
     let layout = Layout::from_size_align(16, 8).unwrap();
-    let n = 200usize;
+    let c = heap
+        .dbg_class_for(layout)
+        .expect("16 B @ align 8 must be Small-classified");
+    // The magazine depth depends on the features: 16, 64 or 128.
+    let cap = heap.dbg_free_park_cap(c).expect("small class");
+    let n = cap + STAGED;
 
     // Phase 1: allocate N blocks directly via HeapCore::alloc (no
     // GlobalAlloc indirection — no other allocation happens on this heap
@@ -177,23 +179,23 @@ fn dealloc_batch_multi_flush_live_count_transition_is_exact() {
         seg_bases.len()
     );
 
-    // Magazine-refill batching (`refill_n_for_class`, `TCACHE_CAP`-sized
+    // Magazine-refill batching (`refill_n_for_class`, `cap`-sized
     // batches for this class) means the setup loop above almost certainly
     // leaves the LAST refill's leftover blocks magazine-resident (live, but
-    // NOT in `blocks` — e.g. N=200=12*16+8 leaves 8 extra live-but-unissued
+    // NOT in `blocks` — e.g. N=200=12*16+8, at a depth of 16, leaves 8 extra live-but-unissued
     // blocks sitting in the magazine after the loop, since the 13th refill
     // batch of 16 only had 8 of its blocks actually handed to the caller).
     // Flush the magazine to empty HERE (before recording the baseline) so
-    // `live_before`/`live_after` below reflect EXACTLY the N=200 blocks this
+    // `live_before`/`live_after` below reflect EXACTLY the N blocks this
     // test holds references to, and so `dealloc_batch`'s magazine-fill phase
     // starts from a known-empty magazine (`cnt == 0`), matching this file's
-    // documented "first TCACHE_CAP accepted blocks fill the magazine"
+    // documented "first `cap` accepted blocks fill the magazine"
     // expectation precisely instead of being perturbed by refill-batch
     // leftovers unrelated to the multi-flush path under test.
     heap.dbg_flush_all();
 
     // Authoritative live_count BEFORE the batched free (magazine now empty
-    // for this class: live_count == exactly the N=200 blocks in `blocks`).
+    // for this class: live_count == exactly the N blocks in `blocks`).
     let live_before = heap
         .dbg_live_count_for(blocks[0])
         .expect("segment must be small/primordial and registered");
@@ -217,37 +219,34 @@ fn dealloc_batch_multi_flush_live_count_transition_is_exact() {
         .expect("segment must still be registered (small segment; not the sole occupant, so it should not have decommitted/recycled away entirely)");
 
     // The load-bearing assertion this file exists for: the EXACT expected
-    // live_count transition. First-warm policy keeps the first TCACHE_CAP
-    // (16) accepted blocks magazine-resident (still "live" per the D1
-    // invariant — see module doc); the remaining N - TCACHE_CAP = 184 blocks
+    // live_count transition. First-warm policy keeps the first `cap`
+    // accepted blocks magazine-resident (still "live" per the D1
+    // invariant — see module doc); the remaining N - `cap` = 184 blocks
     // are routed through flush_class's dec_live, one decrement per accepted
     // block. A multi-flush bug that drops, double-counts, or re-flushes a
     // staged chunk changes this delta from exactly 184 to something else —
     // this is a strictly stronger, more precise assertion than "no OOM on
     // re-alloc" (which tolerates a live_count that is wrong by a wide margin
     // as long as SOME free capacity exists somewhere).
-    let expected_delta = (n - TCACHE_CAP) as u32;
+    let expected_delta = (n - cap) as u32;
     assert_eq!(
         live_before.saturating_sub(live_after),
         expected_delta,
         "live_count did not drop by the expected {expected_delta} (= N({n}) - \
-         TCACHE_CAP({TCACHE_CAP})) — the multi-flush dealloc_batch path lost \
+         the depth {cap}) — the multi-flush dealloc_batch path lost \
          track of at least one staged block (live_before={live_before}, \
          live_after={live_after})"
     );
 
-    // Also assert the magazine itself now holds exactly TCACHE_CAP resident
+    // Also assert the magazine itself now holds exactly `cap` resident
     // blocks for this class — confirms the "missing" live_count decrement is
     // fully and ONLY explained by the documented first-warm magazine
     // residency, not by some other accounting error that happens to net out
     // to the same delta.
-    let c = heap
-        .dbg_class_for(layout)
-        .expect("16 B @ align 8 must be Small-classified");
     let tcache_count = heap.dbg_tcache_count(c);
     assert_eq!(
-        tcache_count as usize, TCACHE_CAP,
-        "magazine for class {c} must hold exactly TCACHE_CAP({TCACHE_CAP}) \
+        tcache_count as usize, cap,
+        "magazine for class {c} must hold exactly the depth {cap} \
          resident blocks after the batched free (first-warm policy) — got {tcache_count}"
     );
 

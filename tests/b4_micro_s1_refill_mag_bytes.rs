@@ -73,9 +73,10 @@ impl Drop for SerialGuard {
 const LIVE: u8 = 0; // StateByte::LIVE (issued-to-user state, B4 encoding)
 const HAS_STATE_BYTE_REGION: bool = SegmentLayout::SMALL_META_END != 8 * 1024;
 
-/// `small-lane-batch` (inert under `hardened`): 64 slots and a depot floor of one.
+/// `small-lane-batch` (inert under `hardened`): 64 blocks per depot exchange
+/// and a depot floor of one. The magazine depth comes from the heap.
 const BATCHED: bool = cfg!(all(feature = "small-lane-batch", not(feature = "hardened")));
-const MAG_CAP: usize = if BATCHED { 64 } else { 16 };
+const XFER: usize = if BATCHED { 64 } else { 16 };
 const DEPOT_K0: usize = if BATCHED { 1 } else { 8 };
 
 fn l16() -> Layout {
@@ -96,8 +97,9 @@ fn claim_floor_only() -> Option<sefer_alloc::registry::HeapLease> {
 }
 
 fn fill_depot_class0(heap: &mut HeapCore) -> Vec<*mut u8> {
+    let depth = heap.dbg_free_park_cap(0).expect("small class 0");
     let mut warm = Vec::new();
-    for _ in 0..MAG_CAP * (DEPOT_K0 + 1) {
+    for _ in 0..depth * (DEPOT_K0 + 1) {
         let q = heap.alloc(l16());
         assert!(!q.is_null());
         warm.push(q);
@@ -232,7 +234,11 @@ fn s1_refill_issued_live_retained_parked() {
     // end-state bytes identical but drives this delta to 0 → red.
     let refill_n = heap.dbg_refill_n_for_class(0);
     let cap = heap.dbg_free_park_cap(0).expect("small class 0");
-    assert_eq!(refill_n, cap, "PF-7: cap == refill_n for the class");
+    assert_eq!(
+        refill_n,
+        cap.min(XFER),
+        "PF-7: a refill takes the park cap, up to one exchange"
+    );
     let retained = refill_n - 1;
     assert!(
         retained >= 1,

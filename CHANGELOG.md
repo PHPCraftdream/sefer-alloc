@@ -20,10 +20,25 @@ see [docs/changelog/README.md](docs/changelog/README.md) for the table of conten
 
 ## [0.3.0] (unreleased)
 
+### perf(opt-in): `windows-large-64k-pages`, 64 KiB pages for Large blocks behind the density gate, task #595 (2026-12-23)
+
+- [perf(opt-in)] New feature, off and in no bundle; no speedup is claimed for the product, the gated form is not measured. On 64-bit Windows the density gate of `dense-large-huge` becomes eligible; while it is open a fresh Large mapping is reserved with `MEM_64K_PAGES`, and the gate is asked before the reservation. Checks stay on 4 KiB pages. `.windows_64k_pages_after_segments(0)` or an explicit huge-page setting keeps it off. Builds without the feature and Linux are unchanged (`docs/perf/P663_WINDOWS_LARGE_64K_DESIGN.md`).
+- [measurement] The diagnostic record of the judge gets `win64k_large_reservations`.
+- [perf(opt-in)] The first form measured NO-GO: `large_dense` 0.8830 of the time of mimalloc, but `large` 1.0182 of the base against a bound of 1.015 (`docs/perf/P663_RESULTS.md`). The density query now recognises a clearly sparse block in one system call (`aligned_vmem::mostly_resident`): `large_dense` 0.8465 of the time of mimalloc, `large` 1.0069 of the base; the peak condition is missed by 0.25 %, so the feature stays out of `production-fast`. With `windows-large-spans` on both sides (twelve hosts) every condition is met: `large_dense` 0.7531, `large` 1.0004, peak 1.0043 of mimalloc.
+- [test] `windows_large_64k_pages`, `windows_large_64k_pages_refused`, `aligned-vmem` `windows_resident_pages`; a Linux row with the layout pin.
+
 ### fix(perf): `large-region` moves no field of the heap, task #589 (2026-12-23)
 
 - [perf(opt-in)] Not measured; no speedup is claimed. With the feature on, `AllocCore` and `HeapCore` now have the size and field offsets they have without it (`HeapCore` no longer grows by 80 bytes): the region pointer and configuration take the place of the Large cache extension's token, which moves into its sidecar, and the region set holds its own token. With a closed gate the Large paths only test and skip; the region code is out of line. Behaviour is unchanged, and builds without the feature are unchanged.
 - [test] `large_region_layout_pin`: pinned offsets common to both builds, in the `production-fast` rows with and without the feature.
+
+### feat(opt-in): `deep-magazine`, a 128-slot magazine for 16..144 B, task #590 (2026-12-23)
+
+- [measurement] P662, over `production-fast`: `wild` 0.9723 of the time on Linux and 0.9778 on Windows, `phase` 0.9760 and 0.9838. Not adopted into `production-fast`: the upper bound of `grow64` on Windows is 1.0160 against 1.015 (`docs/perf/P662_RESULTS.md`).
+- [perf(opt-in)] New opt-in feature `deep-magazine` (implies `small-lane-batch`, in no bundle, compiled out under `hardened`): the magazine of the classes 16..144 B holds 128 blocks and still exchanges 64 with the depot, keeping the newest. `HeapCore` grows by 25,088 B and a thread can cache up to 31,744 B more in blocks; a new registry slot leaves the empty magazine slots unwritten. Builds without the feature keep their layouts and paths (`docs/perf/P662_DEEP_MAGAZINE.md`).
+- [measurement] `registry::dbg_magazine_exchanges()` (`internals` + `bench-internals`) and the judge fields `mag_parks` / `mag_reloads` count the depot exchanges.
+- [fix] The test hook `HeapCore::dbg_refill_n_for_class` reports the blocks a miss really takes (64 where `deep-magazine` makes the magazine 128 deep). An unused import of `virgin-zero-skip` builds without `carve-first` is gone.
+- [test] `tests/deep_magazine.rs`, `tests/deep_magazine_untouched.rs`; the older magazine tests read depth and exchange size from the heap; two rows in `scripts/check-matrix-optin.mjs`.
 
 ### Measurement tool: the wild judge gets one code path per arm, task #593 (2026-12-23)
 

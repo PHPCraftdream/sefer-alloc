@@ -134,7 +134,9 @@ fn flushed_double_free_is_noop() {
         unsafe { heap.dealloc(p, layout) };
     }
 
-    let target = ptrs[0]; // flushed early to a BinTable free list
+    // A deep magazine and its depot can hold every freed block: flush.
+    heap.dbg_flush_all();
+    let target = ptrs[0]; // on a BinTable free list
     unsafe { heap.dealloc(target, layout) }; // flushed double-free
 
     let mut issued: Vec<*mut u8> = Vec::with_capacity(REISSUE_PROBE_ATTEMPTS);
@@ -205,7 +207,9 @@ fn flushed_double_free_with_garbage_word1_is_noop() {
         unsafe { heap.dealloc(p, layout) };
     }
 
-    let target = ptrs[0]; // flushed early to a BinTable free list
+    // A deep magazine and its depot can hold every freed block: flush.
+    heap.dbg_flush_all();
+    let target = ptrs[0]; // on a BinTable free list
 
     // Simulate the user having written to the allocated memory: clobber word1
     // (bytes 8..16) with garbage that does NOT match any key. On PRE-Э6 code

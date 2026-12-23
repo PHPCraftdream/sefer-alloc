@@ -3372,9 +3372,17 @@ stays as an `[L]` revisit item; no runtime change shipped for it. Evidence:
 
    > **Current state**
    > - **Status:** OPEN — modes `Auto` (default under the feature), `Always` and `Off`; the feature is in no bundle.
-   > - **Current number-or-verdict:** T3 (twelve Linux hosts), undecided: `large_dense` head/mi 0.9970 [0.9899; 1.0042], 0.8758 of `production-fast`, peak 0.928 of mimalloc; `phase` 1.0103 and `wild` 1.0074 over `production-fast`, on Intel hosts only, although no region is created there.
-   > - **Next trigger:** remove the cost of the closed gate, then a new preregistered pair run.
+   > - **Current number-or-verdict:** T3b (twelve Linux hosts): `large_dense` head/mi 1.0044 [0.9897; 1.0193], 0.8853 of `production-fast`, peak 0.928 of mimalloc; the seven G1 scenarios equal to the base (the loss of T3 came from moved heap fields and is fixed). Does not join by the rule (upper bound 1.00). P665: a delayed return of region memory would gain 1.5 % (0.9853 [0.9802; 0.9904]), below the preregistered line, and is dropped.
+   > - **Next trigger:** the owner's decision on a recorded exception (level with mimalloc instead of an upper bound of 1.00); without one it stays a separate flag.
    > - **Evidence:** `docs/perf/P654_T3_RESULTS.md`, `docs/perf/P654_LARGE_REGION_PRODUCT_DESIGN.md`; behaviour: `tests/large_region_*.rs`.
+
+177. **[A] `deep-magazine` — 128-slot magazine for 16..144 B with a 64-pointer depot exchange: faster in `wild` and `phase`, not adopted by one bound.** (Filed 2026-12-23, task #590.)
+
+   > **Current state**
+   > - **Status:** OPEN — code and tests in the tree, default off, in no bundle.
+   > - **Current number-or-verdict:** P662, head/base. Linux (six hosts) GO: `wild` 0.9723 [0.9686; 0.9760], `phase` 0.9760. Windows (twelve hosts): `wild` 0.9778 [0.9751; 0.9806], `phase` 0.9838, but `grow64` 1.0005 [0.9852; 1.0160] against a bound of 1.015: undecided after the last run, so not adopted by the preregistered rule.
+   > - **Next trigger:** the owner's decision on a recorded exception for that bound; without one it stays a separate flag.
+   > - **Evidence:** `docs/perf/P662_RESULTS.md`, `docs/perf/P662_DEEP_MAGAZINE.md`; behaviour: `tests/deep_magazine.rs`, `tests/deep_magazine_untouched.rs`.
 
 174. **[A] `dense-large-huge` — density gate for Large huge-page advice: in `production-fast`; time 1.17 and peak 1.12 of mimalloc on `large_dense` remain.** (Filed 2026-12-23, task #592; owner-declared blocker: `large_dense` at 2.85 to 3.0 times mimalloc under `production-fast`.)
 
@@ -3383,6 +3391,14 @@ stays as an `[L]` revisit item; no runtime change shipped for it. Evidence:
    > - **Current number-or-verdict:** P650 (six Linux hosts, product code): `large_dense` head/base 0.4298 [0.4139; 0.4464], head/mi 1.1747 [1.1534; 1.1965], peak 2028.3 MiB against 1960.8 without it and 1810.4 for mimalloc (1.12, above the 1.10 memory rule against mimalloc); the seven G1 scenarios at most 1.0036 of the base. Before that, predicted by replay of the judge's stream (a model, 12 seeds, not data): `large_dense` time over measured mimalloc 1.12 (EPYC 9V45) and 1.08 (Xeon 6975P-C), peak 1.100 (worst seed 1.108). No advice extent in the replay reached peak 1.08 together with time 1.10: rounding down to 2 MiB gives peak 1.063 and time 2.23; releasing the tail of oversized reused spans gives peak 1.078 and time about 1.26.
    > - **Next trigger:** the owner's decision on the shared regions (item 162, P646), which would replace this advice and lower the peak.
    > - **Evidence:** `tests/dense_large_gate_logic.rs`, `tests/dense_large_gate_heap.rs`; `docs/perf/P650_DENSE_GATE_RESULTS.md`, `docs/perf/P650_DENSE_GATE_DIGEST.md`.
+
+178. **[A] `windows-large-64k-pages` — 64 KiB pages for Large blocks behind the density gate on Windows: faster than mimalloc on dense blocks; GO together with `windows-large-spans`.** (Filed 2026-12-23, task #595.)
+
+   > **Current state**
+   > - **Status:** OPEN — code and tests in the tree, default off, in no bundle.
+   > - **Current number-or-verdict:** P663, changed form (six Windows hosts): `large_dense` head/mi 0.8465 [0.7913; 0.9055], `large` head/base 1.0069 [1.0027; 1.0111], the other scenarios equal to the base; time GO. The preregistered peak condition is missed: 1962.1 MiB against 1957.2 of the base (1.110 of mimalloc). The first form was a NO-GO by `large` (1.0182). With `windows-large-spans` on both sides (twelve hosts): GO, `large_dense` head/mi 0.7531 [0.7285; 0.7785], `large` 1.0004, peak 1.0043 of mimalloc.
+   > - **Next trigger:** the owner's decision on `windows-large-spans` (item 175); with it this feature joins `production-fast` by the rule.
+   > - **Evidence:** `docs/perf/P663_RESULTS.md`, `docs/perf/P663_WINDOWS_LARGE_64K_DESIGN.md`, `docs/perf/P659_PROBE_RESULTS.md`; behaviour: `tests/windows_large_64k_pages*.rs`, `crates/platform/aligned-vmem/tests/windows_resident_pages.rs`.
 
 ## Recently resolved (closure trail — do not re-list as open)
 

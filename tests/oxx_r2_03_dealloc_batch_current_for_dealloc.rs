@@ -84,10 +84,14 @@ fn dealloc_batch_from_unbound_thread_does_not_claim_a_slot_and_returns_blocks() 
     // `SeferAlloc` value -- not `#[global_allocator]`, matching
     // `dealloc_only_no_bind.rs`'s established driving discipline) binds its
     // own heap and allocates the blocks the worker will batch-free. Exactly
-    // `TCACHE_CAP` (16) blocks: the owner's very first alloc of this class
-    // refills+pops from an empty magazine (nothing to free-drain yet), so
-    // all 16 are freshly bump-carved from the same segment.
-    const N: usize = 16;
+    // one refill (16 blocks, 64 under `small-lane-batch`): the owner's very
+    // first alloc of this class refills from an empty magazine, so all N are
+    // freshly bump-carved from the same segment and the magazine ends empty.
+    const N: usize = if cfg!(all(feature = "small-lane-batch", not(feature = "hardened"))) {
+        64
+    } else {
+        16
+    };
     let mut addrs: Vec<usize> = Vec::with_capacity(N);
     for _ in 0..N {
         // SAFETY: valid non-zero layout.

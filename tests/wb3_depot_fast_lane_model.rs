@@ -4,7 +4,8 @@
 //! `park_overflow` / `reload_overflow_tick` chain does.
 //!
 //! Workload: class 64 B (class 3; magazine `MAG`, floor `FLOOR64`, ring of 16
-//! records under a `MAG` KiB budget), repeated bursts of `MAG * (1 + FLOOR + RING)`
+//! records under a `MAG` KiB budget; `MAG` is the depot exchange size), repeated
+//! bursts of `depth + MAG * (FLOOR + RING)`
 //! allocations followed by freeing all of them. Each burst's frees park 8
 //! magazines into the floor and `RING` into the overflow; the next burst's
 //! allocations reload the floor first, then exactly the `RING` overflow
@@ -39,7 +40,6 @@ const FLOOR64: usize = if BATCH { 1 } else { 8 };
 /// Overflow records parked per burst: below the ring capacity (16) minus
 /// one, so no park latches the class.
 const RING: usize = 10;
-const BURST: usize = MAG * (1 + FLOOR64 + RING);
 /// Bursts: total decay events stay below `EPOCH_MIN` (256), so no epoch
 /// ends and no decay runs during the test.
 const BURSTS: usize = 12;
@@ -54,8 +54,12 @@ fn l() -> Layout {
     Layout::from_size_align(64, 8).unwrap()
 }
 
+/// A full magazine, the floor and `RING` records.
 fn burst(heap: &mut HeapCore) -> Vec<*mut u8> {
-    let v: Vec<_> = (0..BURST).map(|_| heap.alloc(l())).collect();
+    assert_eq!(heap.dbg_refill_n_for_class(C64), MAG, "exchange size");
+    let depth = heap.dbg_free_park_cap(C64).expect("small class");
+    let n = depth + MAG * (FLOOR64 + RING);
+    let v: Vec<_> = (0..n).map(|_| heap.alloc(l())).collect();
     assert!(v.iter().all(|p| !p.is_null()));
     v
 }

@@ -13,8 +13,8 @@ use std::alloc::Layout;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
 
-/// `small-lane-batch` (inert under `hardened`): 64 slots, floors of one up to
-/// 144 B and none above.
+/// `small-lane-batch` (inert under `hardened`): 64 blocks per depot exchange,
+/// floors of one up to 144 B and none above. Magazine depths come from the heap.
 const BATCH: bool = cfg!(all(feature = "small-lane-batch", not(feature = "hardened")));
 const CAP: usize = if BATCH { 64 } else { 16 };
 /// Floor magazines of the 16 B class.
@@ -49,6 +49,11 @@ fn claim_floor_only() -> Option<sefer_alloc::registry::HeapLease> {
             .depot_budget_bytes(0),
     )
 }
+/// Magazine depth of class `c`; `CAP` blocks go to the depot at a time.
+fn depth(heap: &sefer_alloc::registry::HeapCore, c: usize) -> usize {
+    assert_eq!(heap.dbg_refill_n_for_class(c), CAP, "exchange size");
+    heap.dbg_free_park_cap(c).expect("small class")
+}
 fn l16() -> Layout {
     Layout::from_size_align(16, 8).unwrap()
 }
@@ -71,7 +76,10 @@ fn depot_budget_and_real_class_caps() {
             heap.dbg_class_for(Layout::from_size_align(size, 8).unwrap()),
             Some(c)
         );
-        assert_eq!(heap.dbg_free_park_cap(c), Some(CAP));
+        // `deep-magazine`: 16..144 B hold two exchanges.
+        let deep = cfg!(all(feature = "deep-magazine", not(feature = "hardened"))) && size <= 144;
+        let want = if deep { 2 * CAP } else { CAP };
+        assert_eq!(depth(heap, c), want);
         budget += size * CAP * k[c];
     }
     assert_eq!(budget, SMALL_BUDGET);
@@ -87,8 +95,9 @@ fn depot_roundtrip_preserves_all_parked_addresses() {
     let heap = lease.core();
     heap.dbg_flush_all();
     let layout = l16();
-    let held = CAP * (FLOOR16 + 1);
-    let parked = CAP * FLOOR16 + 1;
+    let d = depth(heap, 0);
+    let held = d + CAP * FLOOR16;
+    let parked = d + CAP * (FLOOR16 - 1) + 1;
     let mut blocks = Vec::with_capacity(held);
     for _ in 0..held {
         let p = heap.alloc(layout);
@@ -106,7 +115,7 @@ fn depot_roundtrip_preserves_all_parked_addresses() {
         unsafe { heap.dealloc(p, layout) };
     }
     assert_eq!(heap.dbg_depot_len(0), FLOOR16, "precondition before reload");
-    assert_eq!(heap.dbg_tcache_count(0), 1);
+    assert_eq!(usize::from(heap.dbg_tcache_count(0)), d - CAP + 1);
     let mut reissued = Vec::with_capacity(parked);
     for _ in 0..parked {
         let p = heap.alloc(layout);
@@ -141,9 +150,10 @@ fn depot_overflow_flush_returns_exactly_one_magazine() {
     let heap = lease.core();
     heap.dbg_flush_all();
     let layout = l16();
-    let held = CAP * (FLOOR16 + 2);
+    let d = depth(heap, 0);
+    let held = d + CAP * (FLOOR16 + 1);
     // Floor, a full magazine, and the free that overflows it.
-    let prefix = CAP * (FLOOR16 + 1) + 1;
+    let prefix = d + CAP * FLOOR16 + 1;
     let mut blocks = Vec::with_capacity(held);
     for _ in 0..held {
         let p = heap.alloc(layout);
@@ -163,14 +173,10 @@ fn depot_overflow_flush_returns_exactly_one_magazine() {
         .iter()
         .filter(|&&p| heap.dbg_state_byte_state_for(p) == Some(2))
         .count();
-    assert_eq!(
-        free_count,
-        CAP / 2,
-        "overflow flushes half the full magazine"
-    );
+    assert_eq!(free_count, d / 2, "overflow flushes half the full magazine");
     assert_eq!(
         heap.dbg_live_count_for(blocks[0]).unwrap(),
-        initial_live - (CAP / 2) as u32
+        initial_live - (d / 2) as u32
     );
     for &p in &blocks[prefix..] {
         // SAFETY: these allocations remain live and each is freed exactly once.
@@ -182,7 +188,7 @@ fn depot_overflow_flush_returns_exactly_one_magazine() {
     assert_eq!(heap.dbg_depot_len(0), 0);
     assert_eq!(
         heap.dbg_live_count_for(blocks[prefix]).unwrap(),
-        live_before - (CAP * (FLOOR16 + 1)) as u32
+        live_before - (CAP * FLOOR16 + d) as u32
     );
     let free_prefix = blocks[..prefix]
         .iter()
@@ -214,13 +220,14 @@ fn depot_full_flush_returns_parked_blocks_and_empties_store() {
         unsafe { heap.dealloc(p, layout) };
     }
     assert_eq!(heap.dbg_depot_len(0), FLOOR16, "precondition before flush");
+    let d = depth(heap, 0);
     let before = heap.dbg_live_count_for(ps[0]).unwrap();
     heap.dbg_flush_all();
     assert_eq!(heap.dbg_depot_len(0), 0);
     assert_eq!(heap.dbg_tcache_count(0), 0);
     assert_eq!(
         heap.dbg_live_count_for(ps[0]).unwrap(),
-        before - (CAP * (FLOOR16 + 1)) as u32
+        before - (CAP * FLOOR16 + d) as u32
     );
     for &p in &ps {
         assert_eq!(heap.dbg_state_byte_state_for(p), Some(2));

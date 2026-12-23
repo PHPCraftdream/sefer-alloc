@@ -1,6 +1,7 @@
 //! `DenseLargeGate` — the per-heap density gate of `dense-large-huge`: it opens
 //! when fresh Large blocks turn out to be written densely, and while open the
-//! heap's fresh Large mappings get huge-page advice.
+//! heap's fresh Large mappings get huge-page advice (Linux) or are reserved
+//! with 64 KiB pages (`windows-large-64k-pages`).
 //!
 //! A block is judged at the owner's next Large call by its own resident base
 //! pages. The state machine is pure; the two system reads are in
@@ -9,6 +10,15 @@
 use super::dense_large_gate_stats::DenseLargeGateStats;
 #[cfg(feature = "large-region")]
 use super::dense_large_route::DenseLargeRoute;
+#[cfg(all(
+    windows,
+    target_pointer_width = "64",
+    feature = "windows-large-64k-pages",
+    not(feature = "numa-aware")
+))]
+use crate::alloc_core::policy::large_thp_runtime::{
+    HugePagePolicyLoad, ThpPolicyRuntime, ThpRuntime, ThpTuple,
+};
 
 /// `large-region`: a check takes a block of at most this size at once.
 #[cfg(feature = "large-region")]
@@ -118,12 +128,74 @@ impl DenseLargeGate {
 
     fn eligible(&mut self) -> bool {
         if self.eligible.is_none() {
+            // The NUMA and reserved-capacity paths take no 64 KiB pages.
+            #[cfg(all(
+                windows,
+                target_pointer_width = "64",
+                feature = "windows-large-64k-pages"
+            ))]
+            let supported = !cfg!(any(
+                miri,
+                feature = "numa-aware",
+                feature = "large-reserved-capacity"
+            )) && aligned_vmem::try_page_size().is_ok_and(|page| page == 4096)
+                && aligned_vmem::windows_64k_pages_available();
+            #[cfg(not(all(
+                windows,
+                target_pointer_width = "64",
+                feature = "windows-large-64k-pages"
+            )))]
             let supported = cfg!(all(target_os = "linux", not(miri)))
                 && aligned_vmem::try_page_size().is_ok_and(|page| page == 4096)
                 && aligned_vmem::thp_madvise_mode();
             self.set_eligible(supported);
         }
         self.eligible == Some(true)
+    }
+
+    /// `windows-large-64k-pages`, asked before a fresh reservation:
+    /// `(on 64 KiB pages, to be judged)`.
+    #[cfg(all(
+        windows,
+        target_pointer_width = "64",
+        feature = "windows-large-64k-pages",
+        not(feature = "numa-aware")
+    ))]
+    pub(in crate::alloc_core) fn ask_64k_pages(&mut self, size: usize) -> (bool, bool) {
+        // A published huge-page policy wins, as on Linux.
+        let default_policy = matches!(
+            ThpPolicyRuntime::fresh_load(),
+            HugePagePolicyLoad::Unpublished
+        ) && ThpRuntime::current() == ThpTuple::DEFAULT;
+        let judgeable = size < ThpTuple::DEFAULT_MIN_BYTES;
+        let wide = self.fresh_mapping(default_policy, judgeable);
+        // A check stays on 4 KiB pages: its residency shows what was written.
+        (wide, !wide && default_policy && judgeable)
+    }
+
+    /// `windows-large-64k-pages`: the mapping asked about now exists.
+    #[cfg(all(
+        windows,
+        target_pointer_width = "64",
+        feature = "windows-large-64k-pages",
+        not(feature = "numa-aware")
+    ))]
+    pub(in crate::alloc_core) fn note_64k_answer(
+        &mut self,
+        (wide, judge): (bool, bool),
+        payload: usize,
+        size: usize,
+        usable: usize,
+    ) {
+        if judge {
+            self.watch(payload, size);
+        }
+        // A refusal switches the path off, so `available` tells what was done.
+        if wide && usable.is_multiple_of(1 << 16) && aligned_vmem::windows_64k_pages_available() {
+            self.note_advised(usable);
+            #[cfg(feature = "bench-internals")]
+            crate::alloc_core::alloc_core::counters::note_large_64k_pages();
+        }
     }
 
     /// Count one Large allocation of the owner.
@@ -190,16 +262,15 @@ impl DenseLargeGate {
     /// mapped: judge it.
     #[inline]
     pub fn settle(&mut self) {
-        if self.pending_addr == 0 {
+        // Windows without its feature never watches: no query is built there.
+        if self.pending_addr == 0 || cfg!(all(windows, not(feature = "windows-large-64k-pages"))) {
             return;
         }
         let addr = core::mem::take(&mut self.pending_addr);
-        if let Some((resident, pages)) =
-            aligned_vmem::resident_pages(addr, self.pending_len as usize)
-        {
-            // Dense: at least half resident, so a huge page under such a block
-            // commits at most twice what the program touched.
-            self.sample(resident * 2 >= pages);
+        // Dense: at least half resident, so a huge page under such a block
+        // commits at most twice what the program touched.
+        if let Some(dense) = aligned_vmem::mostly_resident(addr, self.pending_len as usize) {
+            self.sample(dense);
         }
     }
 

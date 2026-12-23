@@ -63,6 +63,28 @@ pub static P371_FIND_IMPL_FORCED_RESCUE_CALLS: core::sync::atomic::AtomicU64 =
 #[cfg(feature = "bench-internals")]
 pub struct P371MagCursorWindow(pub u64, pub u64);
 
+/// `windows-large-64k-pages`: Large mappings reserved with 64 KiB pages.
+#[cfg(all(
+    windows,
+    target_pointer_width = "64",
+    feature = "windows-large-64k-pages",
+    feature = "bench-internals"
+))]
+pub(in crate::alloc_core) static LARGE_64K_RESERVATIONS: core::sync::atomic::AtomicU64 =
+    core::sync::atomic::AtomicU64::new(0);
+
+/// One more of [`LARGE_64K_RESERVATIONS`].
+#[cfg(all(
+    windows,
+    target_pointer_width = "64",
+    feature = "windows-large-64k-pages",
+    feature = "bench-internals",
+    not(feature = "numa-aware")
+))]
+pub(in crate::alloc_core) fn note_large_64k_pages() {
+    LARGE_64K_RESERVATIONS.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+}
+
 /// P371: one direct forced-rescue call at a production callsite, outside the counted wrapper.
 #[cfg(feature = "bench-internals")]
 pub fn note_p371_forced_rescue() {
