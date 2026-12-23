@@ -17,7 +17,7 @@ runs:
     # does not exist.
       # ci-default-shell: preserve original implicit runner shell
       shell: pwsh
-    # The free lane has its own reject code on x86-64 Windows (P648).
+    # The free lane's rejection tests; no other Windows step has misuse-checks (P648).
     - name: free lane rejections (production with misuse-checks, Windows)
       if: ${{ !cancelled() }}
       run: |
