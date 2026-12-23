@@ -8,7 +8,7 @@ const MAX_BYTES: usize = 8 * 1024 * 1024;
 /// Passive: the range is neither read nor written, so any address is sound to
 /// pass. `None` for an unaligned `addr`, `len` of zero or above 8 MiB, a range
 /// the kernel refuses (not mapped), and on targets without the backend
-/// (non-Linux, miri, `aligned_vmem_mock`). A swapped-out page counts as absent.
+/// (all but Linux, so Android too; miri; `aligned_vmem_mock`). A swapped-out page counts as absent.
 #[must_use]
 pub fn resident_pages(addr: usize, len: usize) -> Option<(usize, usize)> {
     #[cfg(all(target_os = "linux", not(miri), not(aligned_vmem_mock)))]
