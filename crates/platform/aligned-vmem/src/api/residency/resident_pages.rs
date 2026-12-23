@@ -80,7 +80,7 @@ pub(super) fn resident_among(n: usize, at: impl Fn(usize) -> usize) -> Option<us
 /// refused query, and on other targets (Android too), miri and
 /// `aligned_vmem_mock`. A swapped-out page counts as absent. A range that is
 /// not mapped is `None` on Linux; on Windows its pages count as absent, as do
-/// pages trimmed from the working set.
+/// pages dropped from the working set.
 #[must_use]
 pub fn resident_pages(addr: usize, len: usize) -> Option<(usize, usize)> {
     #[cfg(all(target_os = "linux", not(miri), not(aligned_vmem_mock)))]
