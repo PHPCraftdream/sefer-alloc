@@ -563,6 +563,8 @@ grep -cE '^\| *[0-9]+[a-z]? *\| `TRACKED_[^`]+\.md` \|' docs/CORRECTNESS_OPEN_IT
 | 159 | `TRACKED_misc.md` |
 | 160 | `TRACKED_misc.md` |
 | 161 | `TRACKED_misc.md` |
+| 162 | `RESOLVED.md` |
+| 163 | `RESOLVED.md` |
 | 164 | `TRACKED_correctness_residuals.md` |
 | 165 | `TRACKED_correctness_residuals.md` |
 | 166 | `TRACKED_correctness_residuals.md` |

@@ -2040,7 +2040,7 @@ acceptance; the historical throughput tables above are not a fresh GO verdict.
 ## Verification evidence
 
 This is a verification-first project, but the terminal-sidecar snapshot still
-needs its acceptance run. The present tree contains **595 integration test files**
+needs its acceptance run. The present tree contains **598 integration test files**
 (count basis: root `tests/*.rs` targets as reported by `classify-tests --json`,
 confirmed by a direct file inventory),
 **114 example binaries**, **35 benches**, and **30 root Loom models**
@@ -2052,7 +2052,7 @@ and support modules. Nested helpers and fixtures are not separate integration ta
 
 | Tool | What it proves | Where in repo |
 |---|---|---|
-| Unit / integration tests | Construction, edge cases, end-to-end behaviour | `tests/*.rs` (595 files) |
+| Unit / integration tests | Construction, edge cases, end-to-end behaviour | `tests/*.rs` (598 files) |
 | Examples | Executable soak, burn-in, RSS, and macro verification harnesses | `examples/*.rs` (114 files) |
 | Benches | Reproducible performance and gate harnesses | `benches/*.rs` (35 files) |
 | `proptest` differential | Op-stream agreement with a reference model (M1–M4) | `tests/alloc_core_differential.rs`, `tests/differential.rs` |
@@ -3033,10 +3033,10 @@ cargo run --release --example rss_probe --features "alloc-global alloc-xthread a
 
 ## Honest limitations
 
-- **Terminal-sidecar acceptance is pending.** The current `main` contains
-  production foreign-sidecar ingress, finite strict trim and optional
-  fallible autonomous maintenance, but it has not earned a release GO or
-  fresh latency/RSS verdict. `start_maintenance()` must be called outside
+- **Limits of autonomous maintenance.** Foreign frees, finite strict trim and
+  the optional maintenance worker are covered by tests on Linux and Windows,
+  with Miri and ThreadSanitizer runs of the main paths; the cost of the worker
+  itself was never measured. `start_maintenance()` must be called outside
   allocator callbacks and handled as a `Result`; it starts a process-lifetime
   worker with no shutdown, no reclamation deadline, and no guarantee of
   physical OS return while live allocations or retention policy prevent it.

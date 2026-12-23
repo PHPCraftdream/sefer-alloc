@@ -20,6 +20,10 @@ see [docs/changelog/README.md](docs/changelog/README.md) for the table of conten
 
 ## [0.3.0] (unreleased)
 
+### Test: acceptance of terminal ingress and Large alignment closed; more ThreadSanitizer targets, task #588 (2026-12-23)
+
+- [CI] ThreadSanitizer also runs the fallback heap, registry saturation, bounded maintenance visits and the terminal ingress tests. Correctness cards 162 (terminal ingress, ownerless reclamation) and 163 (Large alignment at or above 4 MiB) are closed with green native, Miri and ThreadSanitizer runs; the paused `Box` frame stays the accepted defect of card 164. No library code changed.
+
 ### perf(opt-in): `production-fast` gains `windows-64k-pages`, task #590 (2026-12-23)
 
 - [perf(opt-in)] `production-fast` = `production` + `small-lane-batch` + `peak-retention` + `dense-large-huge` + `windows-64k-pages`. On six Windows hosts, over the previous `production-fast`: `growmix` 0.5753, `regrow` 0.6444, `grow1k` 0.7120, `grow64` 0.8554, `phase` 0.9858, `wild` and `large` unchanged. Memory cost: the peak working set of `phase` grows from 179.7 to 236.0 MiB. No effect outside 64-bit Windows; `production` is unchanged (`docs/perf/P653_WINDOWS_PAIRS_RESULTS.md`, part C).
