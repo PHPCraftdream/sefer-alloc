@@ -287,7 +287,7 @@ impl AllocCore {
         }
         #[cfg(feature = "large-region")]
         {
-            core.large_region = Self::large_region_in_force(&config);
+            core.region.config.set(Self::large_region_in_force(&config));
         }
         core.large_cache_budget_bytes = config.resolved_budget_bytes();
         core.decay_config = LargeCacheDecayConfig::from_config(&config);
@@ -368,7 +368,7 @@ impl AllocCore {
         requested: &crate::alloc_core::large_cache_config::LargeCacheConfig,
     ) -> bool {
         #[cfg(feature = "large-region")]
-        if self.large_region != Self::large_region_in_force(requested) {
+        if self.region.config.get() != Self::large_region_in_force(requested) {
             return false;
         }
         if self.large_cache_budget_bytes != requested.resolved_budget_bytes() {
@@ -467,8 +467,10 @@ impl AllocCore {
             large_cache_occupied: 0,
             #[cfg(feature = "large-cache-extended")]
             large_cache_extension: core::ptr::null_mut(),
-            #[cfg(feature = "large-cache-extended")]
+            #[cfg(all(feature = "large-cache-extended", not(feature = "large-region")))]
             large_cache_extension_vm: None,
+            #[cfg(feature = "large-region")]
+            region: crate::alloc_core::large::region::LargeRegionHandle::off(),
             #[cfg(feature = "alloc-decommit")]
             large_cache_budget_bytes: None,
             #[cfg(feature = "alloc-decommit")]
@@ -536,13 +538,6 @@ impl AllocCore {
             last_pool_decay_tick: None,
             #[cfg(feature = "dense-large-huge")]
             dense_gate: crate::alloc_core::dense_large_gate::DenseLargeGate::new(),
-            #[cfg(feature = "large-region")]
-            large_region:
-                crate::alloc_core::large_cache_config::large_region::ResolvedLargeRegion::OFF,
-            #[cfg(feature = "large-region")]
-            large_regions: core::ptr::null_mut(),
-            #[cfg(feature = "large-region")]
-            large_regions_vm: None,
             #[cfg(feature = "alloc-segment-directory")]
             directory_sidecar: core::ptr::null_mut(),
             #[cfg(feature = "alloc-segment-directory")]
@@ -752,6 +747,9 @@ impl Drop for AllocCore {
         crate::alloc_core::config::policy::large_thp_runtime::PeakRetentionBudget::give_back(
             large_share,
         );
+        // Last: the share above is read from the extension sidecar.
+        #[cfg(feature = "large-region")]
+        self.release_extension_token();
     }
 }
 

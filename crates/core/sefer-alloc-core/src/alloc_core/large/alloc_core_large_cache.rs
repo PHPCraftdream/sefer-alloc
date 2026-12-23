@@ -618,12 +618,11 @@ impl AllocCore {
         {
             if self.large_cache_extension.is_null() {
                 // R2-12: the returned token owns the sidecar's VM span and
-                // is stored in `self.large_cache_extension_vm` below, so the
+                // is kept below, so the
                 // span is released when this core drops (before R2-12 it
                 // was leaked for the process lifetime).
                 let (ptr, vm) = large_cache_extended::reserve_large_cache_extension()?;
-                self.large_cache_extension = ptr;
-                self.large_cache_extension_vm = Some(vm);
+                self.keep_extension_token(ptr, vm);
             }
             self.large_cache_first_free(LARGE_CACHE_SLOTS, self.large_cache_scan_bound())
         }

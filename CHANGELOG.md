@@ -20,6 +20,11 @@ see [docs/changelog/README.md](docs/changelog/README.md) for the table of conten
 
 ## [0.3.0] (unreleased)
 
+### fix(perf): `large-region` moves no field of the heap, task #589 (2026-12-23)
+
+- [perf(opt-in)] Not measured; no speedup is claimed. With the feature on, `AllocCore` and `HeapCore` now have the size and field offsets they have without it (`HeapCore` no longer grows by 80 bytes): the region pointer and configuration take the place of the Large cache extension's token, which moves into its sidecar, and the region set holds its own token. With a closed gate the Large paths only test and skip; the region code is out of line. Behaviour is unchanged, and builds without the feature are unchanged.
+- [test] `large_region_layout_pin`: pinned offsets common to both builds, in the `production-fast` rows with and without the feature.
+
 ### Measurement tool: the wild judge gets one code path per arm, task #593 (2026-12-23)
 
 - [measurement] No library code changed. `examples/g1_wild_judge` times each arm of the living workflows through its own directly called functions, chosen once before the timer; other arms share the old `match`. New record field `dispatch`; `--cfg judge_extra_arms` adds dummy arms for an isolation check. Not measured; times are not comparable with earlier judges (`docs/perf/P658_JUDGE_PER_ARM.md`).

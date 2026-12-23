@@ -380,7 +380,7 @@ impl AllocCore {
         // It is still a Large allocation that no cached span served.
         #[cfg(feature = "large-region")]
         if gate_check {
-            self.large_cache_note_miss(usable);
+            self.region_check_miss(usable);
         }
         #[cfg(feature = "alloc-decommit")]
         if cache_usable {

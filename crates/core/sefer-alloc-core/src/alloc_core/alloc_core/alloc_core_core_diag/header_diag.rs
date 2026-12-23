@@ -203,7 +203,7 @@ impl AllocCore {
     fn dbg_root_of(&self, ptr: *mut u8) -> Option<*mut u8> {
         let base = self.table.canonical_base_of(os::segment_base_of_ptr(ptr));
         #[cfg(feature = "large-region")]
-        if base.is_none() && !self.large_regions.is_null() {
+        if base.is_none() && !self.region.set.is_null() {
             return self.region_root_of(ptr);
         }
         base

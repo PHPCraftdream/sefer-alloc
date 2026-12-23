@@ -3,13 +3,53 @@
 
 use super::large_region::LargeRegion;
 use super::RunMap;
+use crate::alloc_core::large_cache_config::large_region::ResolvedLargeRegion;
+use crate::alloc_core::sidecar::AccountedSidecar;
+use core::cell::Cell;
 
 /// Most regions of one heap.
 pub(in crate::alloc_core) const MAX_REGIONS: usize = 64;
 /// Bytes of one 2 MiB page.
 pub(super) const PAGE_BYTES: usize = RunMap::PAGE_SLOTS * RunMap::SLOT_BYTES;
 
-/// All-zero bytes are a valid empty set except `last_tick`.
+/// Bytes of the handle that hold nothing.
+const SPARE: usize = size_of::<Option<AccountedSidecar>>()
+    - size_of::<*mut LargeRegionSet>()
+    - size_of::<ResolvedLargeRegion>()
+    - size_of::<Option<bool>>();
+
+/// What the core keeps of its regions. It takes the place of the extension
+/// sidecar's token (which moves into that sidecar), so no field of the core
+/// moves.
+#[repr(C)]
+pub(in crate::alloc_core) struct LargeRegionHandle {
+    /// Null until the first run.
+    pub(in crate::alloc_core) set: *mut LargeRegionSet,
+    /// The values in force. A `Cell`, to show no niche of its own.
+    pub(in crate::alloc_core) config: Cell<ResolvedLargeRegion>,
+    /// Always `None`: `rustc` orders equally aligned fields by their spare
+    /// values, and this has as many as the token it replaces.
+    like_token: Option<bool>,
+    spare: [u8; SPARE],
+}
+
+const _: () = assert!(
+    size_of::<LargeRegionHandle>() == size_of::<Option<AccountedSidecar>>()
+        && align_of::<LargeRegionHandle>() == align_of::<Option<AccountedSidecar>>()
+);
+
+impl LargeRegionHandle {
+    pub(in crate::alloc_core) const fn off() -> Self {
+        Self {
+            set: core::ptr::null_mut(),
+            config: Cell::new(ResolvedLargeRegion::OFF),
+            like_token: None,
+            spare: [0; SPARE],
+        }
+    }
+}
+
+/// All-zero bytes are a valid empty set except `last_tick` and `token`.
 pub(in crate::alloc_core) struct LargeRegionSet {
     pub(super) regions: [LargeRegion; MAX_REGIONS],
     /// Array slots ever mapped: the scan bound.
@@ -50,6 +90,8 @@ pub(in crate::alloc_core) struct LargeRegionSet {
     pub(super) purge_refused: u64,
     pub(super) map_refused: u64,
     pub(super) share_refused: u64,
+    /// Owns this sidecar.
+    pub(super) token: Option<AccountedSidecar>,
 }
 
 impl LargeRegionSet {
