@@ -366,16 +366,19 @@
       "name": "small sidecar: leaf pointer publication, pin lifetime",
       "prod": [
         "crates/core/sefer-segment/src/segment/remote_bitmap/sidecar_bitmap/leaf_classes.rs",
+        "crates/core/sefer-segment/src/segment/remote_bitmap/sidecar_bitmap/class_runs.rs",
         "crates/core/sefer-segment/src/segment/segment_route/route_state/small_sidecar.rs"
       ],
       "invariants": [
         "I1 a leaf pointer is published (mixed store Release, present fetch_or Release) only after the leaf is fully initialised",
-        "I2 a reader resolves a leaf only with Acquire and only while holding a route pin"
+        "I2 a reader resolves a leaf only with Acquire and only while holding a route pin",
+        "I3 (class-run-records) a run word has one writer, is published Release and never changes a stored class code"
       ],
       "class": "A",
       "loom": [
         "tests/loom_sidecar_bitmap_actual.rs",
-        "tests/loom_b4_r1_pin_cache.rs"
+        "tests/loom_b4_r1_pin_cache.rs",
+        "tests/loom_class_run_records.rs"
       ],
       "pins": [],
       "registry": [
@@ -1289,6 +1292,54 @@
       ],
       "fn": "^drop$",
       "reason": "Drop has &mut self: exclusive, Relaxed reads are sufficient"
+    },
+    {
+      "id": "P8/class-runs-run-word",
+      "class": "protocol",
+      "protocol": "P8",
+      "files": [
+        "crates/core/sefer-segment/src/segment/remote_bitmap/sidecar_bitmap/class_runs.rs"
+      ],
+      "fn": "^run_word$",
+      "ops": [
+        "load"
+      ],
+      "orderings": [
+        "Acquire"
+      ],
+      "reason": "class-run-records: the reader view of a run word is exactly one Acquire load"
+    },
+    {
+      "id": "P8/class-runs-own-run-word",
+      "class": "protocol",
+      "protocol": "P8",
+      "files": [
+        "crates/core/sefer-segment/src/segment/remote_bitmap/sidecar_bitmap/class_runs.rs"
+      ],
+      "fn": "^own_run_word$",
+      "ops": [
+        "load"
+      ],
+      "orderings": [
+        "Relaxed"
+      ],
+      "reason": "class-run-records: the sole writer reads its own run word Relaxed"
+    },
+    {
+      "id": "P8/class-runs-put-run-word",
+      "class": "protocol",
+      "protocol": "P8",
+      "files": [
+        "crates/core/sefer-segment/src/segment/remote_bitmap/sidecar_bitmap/class_runs.rs"
+      ],
+      "fn": "^put_run_word$",
+      "ops": [
+        "store"
+      ],
+      "orderings": [
+        "Release"
+      ],
+      "reason": "class-run-records: owner publication of a run word is one Release store"
     },
     {
       "id": "P9/large-state",
@@ -5165,6 +5216,162 @@
         "tests/class_leaves_publication_miri.rs"
       ],
       "fixtures": "tests/ghost_lint_fixtures/p8_drop_walks_presence"
+    },
+    {
+      "id": "class-runs/put-release",
+      "kind": "R1",
+      "protocol": "P8",
+      "file": "crates/core/sefer-segment/src/segment/remote_bitmap/sidecar_bitmap/class_runs.rs",
+      "fn": "ClassLeaves::put_run_word",
+      "site": {
+        "name": "store"
+      },
+      "orderings": [
+        "Release"
+      ],
+      "terms": [
+        "run",
+        "word",
+        "Release",
+        "store",
+        "publish"
+      ],
+      "reason": "the owner publishes a run word with one Release store, which the producer's and the drain's Acquire load pairs with; a Relaxed store is caught only here, because the block handoff already synchronises in every model",
+      "tests": [
+        "tests/loom_class_run_records.rs",
+        "tests/class_run_records_miri.rs"
+      ],
+      "fixtures": "tests/ghost_lint_fixtures/class_runs_put_release"
+    },
+    {
+      "id": "class-runs/read-acquire",
+      "kind": "R2",
+      "protocol": "P8",
+      "file": "crates/core/sefer-segment/src/segment/remote_bitmap/sidecar_bitmap/class_runs.rs",
+      "fn": "ClassLeaves::run_word",
+      "sites": [
+        {
+          "name": "load",
+          "orderings": [
+            "Acquire"
+          ]
+        }
+      ],
+      "terms": [
+        "run",
+        "word",
+        "Acquire",
+        "load"
+      ],
+      "reason": "the reader view of a run word is exactly one Acquire load",
+      "tests": [
+        "tests/loom_class_run_records.rs",
+        "tests/class_run_records_miri.rs"
+      ],
+      "fixtures": "tests/ghost_lint_fixtures/class_runs_read_acquire"
+    },
+    {
+      "id": "class-runs/owner-load",
+      "kind": "R2",
+      "protocol": "P8",
+      "file": "crates/core/sefer-segment/src/segment/remote_bitmap/sidecar_bitmap/class_runs.rs",
+      "fn": "ClassLeaves::own_run_word",
+      "sites": [
+        {
+          "name": "load",
+          "orderings": [
+            "Relaxed"
+          ]
+        }
+      ],
+      "terms": [
+        "run",
+        "word",
+        "owner",
+        "Relaxed",
+        "load"
+      ],
+      "reason": "the owner is the sole writer of run words, so its own view is exactly one Relaxed load",
+      "tests": [
+        "tests/loom_class_run_records.rs",
+        "tests/class_run_records_model.rs"
+      ],
+      "fixtures": "tests/ghost_lint_fixtures/class_runs_owner_load"
+    },
+    {
+      "id": "class-runs/sole-writer",
+      "kind": "R5",
+      "protocol": "P8",
+      "file": "crates/core/sefer-segment/src/segment/remote_bitmap/sidecar_bitmap/class_runs.rs",
+      "files": [
+        "crates/core/sefer-segment/src/segment/remote_bitmap/sidecar_bitmap/leaf_classes.rs",
+        "crates/core/sefer-segment/src/segment/remote_bitmap/sidecar_bitmap/class_runs.rs"
+      ],
+      "target": {
+        "name": "put_run_word",
+        "kind": "method"
+      },
+      "allowed": [
+        "ClassLeaves::issue_run",
+        "ClassLeaves::reset_class_codes"
+      ],
+      "terms": [
+        "run",
+        "word",
+        "writer",
+        "owner",
+        "issue_run",
+        "reset"
+      ],
+      "reason": "only the owner's issue_run and the retained reset write run words; a write from a reader path would break the single-writer load-then-store",
+      "tests": [
+        "tests/class_run_records_model.rs"
+      ],
+      "fixtures": "tests/ghost_lint_fixtures/class_runs_sole_writer"
+    },
+    {
+      "id": "class-runs/reset-clears-words",
+      "kind": "R1",
+      "protocol": "P8",
+      "file": "crates/core/sefer-segment/src/segment/remote_bitmap/sidecar_bitmap/leaf_classes.rs",
+      "fn": "ClassLeaves::reset_class_codes",
+      "site": {
+        "name": "put_run_word",
+        "args": "RunWord\\(0\\)"
+      },
+      "orderings": [],
+      "terms": [
+        "reset",
+        "run",
+        "word",
+        "clear"
+      ],
+      "reason": "the retained reset reuses every page, so it clears every run word; a surviving word would answer with the previous lifetime's class",
+      "tests": [
+        "tests/class_code_tile_records.rs"
+      ],
+      "fixtures": "tests/ghost_lint_fixtures/class_runs_reset_clears_words"
+    },
+    {
+      "id": "class-runs/codes-only-grow",
+      "kind": "R6",
+      "protocol": "P8",
+      "file": "crates/core/sefer-segment/src/segment/remote_bitmap/sidecar_bitmap/class_runs.rs",
+      "fn": "ClassLeaves::put_run_word",
+      "ghost": "class-runs/codes-only-grow",
+      "count": 1,
+      "terms": [
+        "ghost",
+        "codes",
+        "grow",
+        "stored"
+      ],
+      "reason": "a stored run word never changes or removes an earlier code (the reset writes zero), so a reader holding a live block always sees its class",
+      "tests": [
+        "tests/loom_class_run_records.rs",
+        "tests/class_run_records_model.rs"
+      ],
+      "fixtures": "tests/ghost_lint_fixtures/class_runs_codes_only_grow"
     },
     {
       "id": "small-sidecar/no-dense-in-prod",

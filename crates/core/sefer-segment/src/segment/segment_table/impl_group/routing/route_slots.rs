@@ -362,6 +362,7 @@ pub(super) struct RoutedIssueRun<'a> {
 }
 
 impl RoutedIssueRun<'_> {
+    #[cfg(not(feature = "class-run-records"))]
     /// Tile-mode predicate for this run's class (task #256 §3.4/§4.6): the
     /// cutoff is the class's block size (>= 1024 B), never a class index.
     /// Tile runs bypass every leaf operation (no promote, no cursor, no leaf
@@ -436,6 +437,11 @@ impl RoutedIssueRun<'_> {
         }
         let granule = start as usize / MIN_BLOCK;
         let stride = stride as usize / MIN_BLOCK;
+        #[cfg(feature = "class-run-records")]
+        {
+            self.classes.prepare_run(granule, stride, count, self.class)
+        }
+        #[cfg(not(feature = "class-run-records"))]
         self.classes
             .prepare_range(granule, stride, count, self.class)
     }
@@ -461,6 +467,7 @@ impl RoutedIssueRun<'_> {
         };
     }
 
+    #[cfg(not(feature = "class-run-records"))]
     /// Issue a whole FRESH bump-carved run in one call (P590; replaces the
     /// caller's per-leaf `select_leaf` + `issue_leaf_group` loop with the same
     /// stores in the same ascending block order). Block `i` goes to slot `i`,
@@ -538,6 +545,7 @@ impl RoutedIssueRun<'_> {
         }
     }
 
+    #[cfg(not(feature = "class-run-records"))]
     /// # Safety
     /// Every block start described by `start_offset` and `stride` is within
     /// `cursor`'s prepared leaf and the live segment; `slots` contains one
@@ -574,6 +582,61 @@ impl RoutedIssueRun<'_> {
         }
     }
 
+    /// Run records have no leaf cursor to hoist: the per-block protocol is
+    /// `ClassLeaves::prepare` and `issue`.
+    #[cfg(feature = "class-run-records")]
+    #[inline]
+    pub(super) fn prepare_for(&mut self, offset: u32) -> bool {
+        let off = offset as usize;
+        off < SEGMENT
+            && off.is_multiple_of(MIN_BLOCK)
+            && self.classes.prepare(off / MIN_BLOCK, self.class)
+    }
+
+    #[cfg(feature = "class-run-records")]
+    #[inline]
+    pub(super) fn commit(&mut self, offset: u32) {
+        let off = offset as usize;
+        debug_assert!(off < SEGMENT && off.is_multiple_of(MIN_BLOCK));
+        if !self.classes.issue(off / MIN_BLOCK, self.class) {
+            fatal(b"route_slots: batch issue commit on unprepared leaf\n");
+        }
+    }
+
+    /// Run-record twin of `issue_fresh_run`: one descriptor per page instead
+    /// of one class store per block, then the pointers with no atomics.
+    ///
+    /// # Safety
+    /// As the per-block form: `start`/`stride` describe `slots.len()` fresh
+    /// monotonic bump-carved starts wholly within the live segment `base`,
+    /// prepared by [`Self::prepare_range`]; the caller owns the blocks and the
+    /// route for this entire call.
+    #[cfg(feature = "class-run-records")]
+    #[inline]
+    pub(super) unsafe fn issue_fresh_run(
+        &mut self,
+        base: *mut u8,
+        start: u32,
+        stride: u32,
+        slots: &mut [*mut u8],
+        reverse_slots: bool,
+    ) {
+        let (start, stride, n) = (start as usize, stride as usize, slots.len());
+        if self.tile_mode {
+            for i in 0..n {
+                self.classes
+                    .issue_tile((start + i * stride) / MIN_BLOCK, self.class);
+            }
+        } else {
+            self.classes
+                .issue_run(start / MIN_BLOCK, stride / MIN_BLOCK, n, self.class);
+        }
+        for (i, slot) in slots.iter_mut().enumerate() {
+            let block = if reverse_slots { n - 1 - i } else { i };
+            *slot = Node::deref(base, start + block * stride);
+        }
+    }
+
     /// Debug witness: the start granule at `offset` holds this run's class
     /// code (see [`IssueRun::code_present`](super::issue_transaction::IssueRun::code_present)).
     #[cfg(debug_assertions)]
@@ -581,6 +644,7 @@ impl RoutedIssueRun<'_> {
         self.classes.encoded(offset as usize / MIN_BLOCK) == self.class + 1
     }
 
+    #[cfg(not(feature = "class-run-records"))]
     /// Infallible per-block half: one Release class store. On a leaf CHANGE
     /// (non-monotonic freelist offsets, or a skipped prepare) the leaf is
     /// re-resolved first, and a never-promoted leaf fatals — a skipped

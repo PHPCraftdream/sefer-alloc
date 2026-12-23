@@ -7,26 +7,26 @@ blanked, braces give the item path); G1's `crates/verify/ghost-lint` on `syn` re
 
 ## 1. Ordering sites
 
-979 calls that carry a memory ordering (atomic methods, fences, and wrappers such as
-`HeapSlot::cas_state` whose arguments name an ordering) in 123 files of `src/**` and
-`crates/**/src/**`; each is claimed by exactly one of 74 scopes.
+982 calls that carry a memory ordering (atomic methods, fences, and wrappers such as
+`HeapSlot::cas_state` whose arguments name an ordering) in 124 files of `src/**` and
+`crates/**/src/**`; each is claimed by exactly one of 77 scopes.
 
 | class | sites | of all sites |
 |---|---:|---:|
-| S | 13 | 13/979 |
-| cache | 10 | 10/979 |
-| counter | 342 | 342/979 |
-| ghost | 24 | 24/979 |
-| id | 9 | 9/979 |
-| kani | 1 | 1/979 |
-| lock-local | 40 | 40/979 |
-| non-atomic | 3 | 3/979 |
-| protocol | 289 | 289/979 |
-| test-hook | 241 | 241/979 |
-| twin | 7 | 7/979 |
-| **claimed** | **979** | 979/979 |
-| unclaimed | 0 | 0/979 |
-| claimed twice | 0 | 0/979 |
+| S | 13 | 13/982 |
+| cache | 10 | 10/982 |
+| counter | 342 | 342/982 |
+| ghost | 24 | 24/982 |
+| id | 9 | 9/982 |
+| kani | 1 | 1/982 |
+| lock-local | 40 | 40/982 |
+| non-atomic | 3 | 3/982 |
+| protocol | 292 | 292/982 |
+| test-hook | 241 | 241/982 |
+| twin | 7 | 7/982 |
+| **claimed** | **982** | 982/982 |
+| unclaimed | 0 | 0/982 |
+| claimed twice | 0 | 0/982 |
 
 Classes: `protocol` — the ordering is part of a cross-thread protocol (P-id in §2); `lock-local` —
 Relaxed under a lock, an owned pin or `&mut`; `counter` — statistics nobody synchronises on;
@@ -51,7 +51,7 @@ harness; `non-atomic` — named scanner false positives.
 | P5 | route pin: lookup \|\| unlink \|\| last-pin release | A+S | 39 | 2 | 0 | — | yes: tests/loom_b4_r1_pin_cache.rs includes directory/ and src/ghost/ | translate (done in G2: real directory under loom via loom_b4_r1_pin_cache with ghost checks compiled in; last-reference free under miri) | G2 |
 | P6 | route pin cache fast path | A | 0 | 1 | 0 | — | yes (already #[path]) | ghost | G6 |
 | P7 | sidecar bitmap: publish / guarded cut / scan | A | 8 | 2 | 0 | R0-21 | yes (loom_sidecar_bitmap_actual.rs) | ghost | G6 |
-| P8 | small sidecar: leaf pointer publication, pin lifetime | A | 28 | 2 | 0 | R0-22 | yes: loom_sidecar_bitmap_actual compiles leaf_classes.rs (its cfg(loom) leaf construction is P18) and loom_b4_r1_pin_cache the small sidecar behind real route pins | translate | G6 |
+| P8 | small sidecar: leaf pointer publication, pin lifetime | A | 31 | 3 | 0 | R0-22 | yes: loom_sidecar_bitmap_actual compiles leaf_classes.rs (its cfg(loom) leaf construction is P18) and loom_b4_r1_pin_cache the small sidecar behind real route pins | translate | G6 |
 | P9 | terminal Large: phase word | S | 15 | 1 | 0 | R0-21 | yes: tests/loom_terminal_large.rs compiles reservation_state.rs and terminal_words.rs onto loom atomics | translate | G6 |
 | P10 | terminal owner drain: owner credits \|\| cut | S | 0 | 1 | 0 | R0-21 R5b-10 | no: credits live in AllocCore | keep+R5 | G6 |
 | P11 | active-kind index membership \|\| terminal publication | S | 0 | 1 | 0 | — | no: index is part of SegmentTable | keep+R5+R3 | G6 |
@@ -237,11 +237,12 @@ Decision: **ghost** — G6a: ghost events sidecar/published (publish) and sideca
 
 ### P8 — small sidecar: leaf pointer publication, pin lifetime
 
-Prod: `crates/core/sefer-segment/src/segment/remote_bitmap/sidecar_bitmap/leaf_classes.rs`, `crates/core/sefer-segment/src/segment/segment_route/route_state/small_sidecar.rs`.
+Prod: `crates/core/sefer-segment/src/segment/remote_bitmap/sidecar_bitmap/leaf_classes.rs`, `crates/core/sefer-segment/src/segment/remote_bitmap/sidecar_bitmap/class_runs.rs`, `crates/core/sefer-segment/src/segment/segment_route/route_state/small_sidecar.rs`.
 
 - I1 a leaf pointer is published (mixed store Release, present fetch_or Release) only after the leaf is fully initialised
 - I2 a reader resolves a leaf only with Acquire and only while holding a route pin
-- loom: `tests/loom_sidecar_bitmap_actual.rs`, `tests/loom_b4_r1_pin_cache.rs`
+- I3 (class-run-records) a run word has one writer, is published Release and never changes a stored class code
+- loom: `tests/loom_sidecar_bitmap_actual.rs`, `tests/loom_b4_r1_pin_cache.rs`, `tests/loom_class_run_records.rs`
 
 Decision: **translate** — G6a: ClassLeaves ordered-op inventory per fn (R2 x6), initialise-before-publish and publish-before-presence in promote (R3), Drop walks presence bits (R3); R5 forbids the Dense constructor in production and keeps from_leaves in SmallSidecar::bitmap. Translation of the small-sidecar model follows in G6c. G6c: the shadow loom_r11_small_sidecar.rs is retired. Leaf publication runs as actual source in loom_sidecar_bitmap_actual (the prepare-race test): a Relaxed mixed-leaf store is a loom causality violation there (mutant on class-leaves/promote-inventory); the pin lifetime is loom_b4_r1_pin_cache O4 plus route-pin/last-ref-free (miri), which replace the shadow early-release control.
 
@@ -490,6 +491,9 @@ Decision: **rules + integration-test pinning of the positional counter matrix; m
 | `P8/leaf-classes-clear-tile` | protocol | P8 | 2 | the stale-record clear is exactly one Acquire load plus the conditional Release clear store |
 | `P8/leaf-classes-reset-class-codes` | protocol | P8 | 4 | the retained-decommit reset is exactly two owner-only Relaxed loads (presence inventory, mixed leaf pointer) plus per-slot Release clear stores (256 per-leaf slots of every promoted leaf FIRST — §4.7 step 2; 4,096 tile slots SECOND — §4.7 step 3); the cross-loop leaf-before-tile order is pinned by the R3 rule class-leaves/reset-leaf-before-tile-clear |
 | `P8/leaf-classes-drop` | lock-local | P8 | 4 | Drop has &mut self: exclusive, Relaxed reads are sufficient |
+| `P8/class-runs-run-word` | protocol | P8 | 1 | class-run-records: the reader view of a run word is exactly one Acquire load |
+| `P8/class-runs-own-run-word` | protocol | P8 | 1 | class-run-records: the sole writer reads its own run word Relaxed |
+| `P8/class-runs-put-run-word` | protocol | P8 | 1 | class-run-records: owner publication of a run word is one Release store |
 | `P9/large-state` | protocol | P9 | 13 | phase word |
 | `P9/segment-magic` | protocol | P9 | 2 | segment magic is retired with a Release store before the segment is released/reclaimed |
 | `P9/kani` | kani | — | 1 | proof harness reads |

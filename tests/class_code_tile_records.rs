@@ -495,6 +495,7 @@ fn per_block_tile_class_batch_route_uses_tile_records() {
     }
 }
 
+#[cfg(not(feature = "class-run-records"))]
 /// Sub-1 KiB controls: the SAME hooks on a grouped < 1 KiB class (batch and
 /// scalar) must take the OPPOSITE route — promoted leaf byte at the exact
 /// start, exact-start rejection of interior granules, no tile record.

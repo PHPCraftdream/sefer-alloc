@@ -66,6 +66,8 @@ use std::alloc::Layout;
 use sefer_alloc_core::alloc_core::size_classes::SizeClasses;
 use sefer_alloc_core::alloc_core::state_byte::StateByte;
 use sefer_alloc_core::alloc_core::CarveFirstOutcome;
+// Under `class-run-records` only the fault-injection tests use `SegmentLayout`.
+#[cfg_attr(feature = "class-run-records", allow(unused_imports))]
 use sefer_alloc_core::alloc_core::{AllocCore, SegmentLayout};
 
 const CLASS_SIZE: usize = 4096;
@@ -339,6 +341,7 @@ fn commit_miss_outcome_leaves_no_new_issued_blocks() {
     println!("P419_CSP_OK mode=commit_miss_no_new_issued_blocks");
 }
 
+#[cfg(not(feature = "class-run-records"))]
 /// P419 §2, Stage 2 — the REAL MAG refill path: with `carve_first(true)`
 /// published through the production `SeferAlloc` face, a magazine refill's
 /// `try_carve_batch`/`prepare_range` refuses mid-range. Verified against
@@ -580,6 +583,7 @@ fn stage2_mag_refill_partial_prepare_failure_no_issue_no_retry() {
     unsafe { alloc.dealloc(large, large_layout) };
 }
 
+#[cfg(not(feature = "class-run-records"))]
 /// Task #406 line-limit follow-up (amended by the #406 sentinel fix): the
 /// Stage-0 mechanism oracle BODY lives in the `#[path]`-included nested
 /// module below; the re-exec wrapper `#[test]` lives HERE in the parent
@@ -603,6 +607,7 @@ mod stage0_prepared_sidecar;
     windows,
     not(miri)
 ))]
+#[cfg(not(feature = "class-run-records"))]
 #[test]
 #[rustfmt::skip]
 fn stage0_prepared_sidecar_survives_commit_miss_and_retries_in_place() {

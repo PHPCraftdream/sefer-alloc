@@ -58,6 +58,8 @@ const FEATURES = {
   // `misuse-checks` or debug assertions; loom runs `--release`, so the
   // feature is required (CI `loom-misc` mirrors this string exactly).
   loom_class_tile_issue_actual: 'alloc-core,alloc-xthread,internals,misuse-checks,tagged-index-stack/loom',
+  // Run words against the publish gate, hence `misuse-checks` (CI `loom-misc`).
+  loom_class_run_records: 'alloc-core,alloc-xthread,class-run-records,misuse-checks,tagged-index-stack/loom',
   loom_terminal_large: 'alloc-core,alloc-xthread,tagged-index-stack/loom',
   // J13b thp models: no included production file is feature-gated (the
   // `#[path]` includes bypass mod.rs gating), so the tests themselves need

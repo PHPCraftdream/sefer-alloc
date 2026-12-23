@@ -1,0 +1,101 @@
+//! A foreign free of an address that was never issued inside a carved page: an
+//! interior address of a run, the gap between two runs and the uncarved tail.
+//! With `misuse-checks` the producer drops it; without, the process aborts (at
+//! publish with debug assertions, at the owner's drain in release). Holds with
+//! and without `class-run-records`; with it, red if the run lookup drops the
+//! divisibility check or either bound.
+#![cfg(all(
+    feature = "alloc-global",
+    feature = "internals",
+    feature = "bench-internals",
+    not(miri)
+))]
+
+use sefer_alloc::registry::segment_route::RouteDirectory;
+use sefer_alloc::{AllocCore, SegmentLayout};
+
+const CHILD: &str = "P641_BAD_FREE_CHILD";
+const TEST: &str = "bad_foreign_frees_are_dropped_or_abort";
+
+fn class_of(block: usize) -> usize {
+    SegmentLayout::class_for(block, 16).expect("small class")
+}
+
+fn run_child(case: &str) {
+    let mut core = AllocCore::dbg_new_routed_for_test().expect("routed core");
+    let mut carve = |block: usize| {
+        core.dbg_r11_scalar_carve_for_test(class_of(block))
+            .expect("carve")
+    };
+    let bad = match case {
+        // Two 80 B blocks: +16 lies between their starts.
+        "interior" => {
+            let first = carve(80);
+            carve(80);
+            first.addr() + 16
+        }
+        // A 16 B block, then the 64 B one aligns up past +16..+48.
+        "gap" => {
+            let first = carve(16);
+            let second = carve(64);
+            assert_eq!(second.addr(), first.addr() + 64, "fixture leaves a gap");
+            first.addr() + 32
+        }
+        "tail" => {
+            let first = carve(16);
+            carve(64);
+            first.addr() + 144
+        }
+        other => panic!("unknown case {other}"),
+    };
+    let offset = (bad & (SegmentLayout::SEGMENT - 1)) as u32;
+    let pin = RouteDirectory::global()
+        .lookup(core::ptr::without_provenance_mut::<u8>(bad))
+        .expect("routed segment");
+    println!("P641_PUBLISHING");
+    // SAFETY: a misuse on purpose; the address is never dereferenced, and the
+    // child ends here or in the drain below.
+    let published = unsafe { pin.publish_small(offset) };
+    if cfg!(feature = "misuse-checks") {
+        assert!(!published, "{case}: a never-issued address was published");
+        assert_eq!(core.dbg_drain_sidecar_ingress(), 0);
+        println!("P641_DROPPED");
+    } else {
+        core.dbg_drain_sidecar_ingress();
+        println!("P641_SURVIVED");
+    }
+}
+
+#[test]
+fn bad_foreign_frees_are_dropped_or_abort() {
+    if let Ok(case) = std::env::var(CHILD) {
+        run_child(&case);
+        return;
+    }
+    for case in ["interior", "gap", "tail"] {
+        let output = std::process::Command::new(std::env::current_exe().expect("exe"))
+            .args([TEST, "--exact", "--nocapture"])
+            .env(CHILD, case)
+            .output()
+            .expect("spawn child");
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(
+            stdout.contains("P641_PUBLISHING"),
+            "{case}: {stdout}\n{stderr}"
+        );
+        if cfg!(feature = "misuse-checks") {
+            assert!(output.status.success(), "{case}: {stdout}\n{stderr}");
+            assert!(stdout.contains("P641_DROPPED"), "{case}: {stdout}");
+        } else {
+            assert!(!output.status.success(), "{case} must abort: {stdout}");
+            assert!(!stdout.contains("P641_SURVIVED"), "{case}: {stdout}");
+            let why = if cfg!(debug_assertions) {
+                "unissued granule"
+            } else {
+                "invalid sidecar class encoding"
+            };
+            assert!(stderr.contains(why), "{case}: {stderr}");
+        }
+    }
+}

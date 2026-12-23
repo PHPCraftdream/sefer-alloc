@@ -4,6 +4,8 @@
 //! allocation — the default backing is an OS-zeroed VM span, the System
 //! byte totals must not move at registration, and the sidecar still reads
 //! as the documented all-zero initial state and issues classes end to end.
+// Off with `class-run-records`: the first preparation takes a run descriptor, not a leaf.
+#![cfg(not(feature = "class-run-records"))]
 #![cfg(all(
     feature = "production",
     feature = "internals",

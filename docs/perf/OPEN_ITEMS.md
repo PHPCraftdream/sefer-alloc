@@ -205,6 +205,14 @@ stays as an `[L]` revisit item; no runtime change shipped for it. Evidence:
    > - **Next trigger:** the confirming series of `production-fast` with default settings (task #581, card 164); then the owner decides whether the feature stays in `production-fast`. Windows, multi-threaded loads and the budget shared by several threads are not measured.
    > - **Evidence:** `docs/perf/P637_PEAK_RETENTION_DESIGN.md`; `tests/peak_retention.rs` (behaviour only); README feature row.
 
+172. **[L] `class-run-records` — opt-in class record per carved run instead of per block: not measured yet.** (Filed 2026-12-23, task #579; `P641_CLASS_RUN_RECORDS_DESIGN.md`.)
+
+   > **Current state**
+   > - **Status:** OPEN — code and tests in the tree, default off, in neither `production` nor `production-fast`.
+   > - **Current number-or-verdict:** none for the code in the tree. The gain was seen only on a throwaway prototype that was not correct (arm `qr`, design section 2).
+   > - **Next trigger:** the measurement of design section 5, rules fixed before any data; then the owner decides whether it joins `production-fast`. A claim against mimalloc with it in needs a new confirming series.
+   > - **Evidence:** `docs/perf/P641_CLASS_RUN_RECORDS_DESIGN.md`; `tests/class_run_records_*.rs` and `tests/loom_class_run_records.rs` (behaviour only); README feature row.
+
 158. **[A] P224 — remaining cold Small alloc/free Ir gap after merged #223 + #225.** (Filed 2026-11-29; `P224_COMBINED_MEASUREMENT_REPORT.md`.)
 
    > **Current state**

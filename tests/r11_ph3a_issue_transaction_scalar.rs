@@ -10,8 +10,12 @@
 //! and a later retry serves the very same block.
 
 use core::alloc::Layout;
-use sefer_alloc::registry::segment_route::{RouteRegistration, SmallSidecar};
-use sefer_alloc::{AllocCore, SegmentLayout};
+#[cfg(not(feature = "class-run-records"))]
+use sefer_alloc::registry::segment_route::RouteRegistration;
+use sefer_alloc::registry::segment_route::SmallSidecar;
+use sefer_alloc::AllocCore;
+#[cfg(not(feature = "class-run-records"))]
+use sefer_alloc::SegmentLayout;
 
 const CLASS0: usize = 16;
 const CLASS1: usize = 32;
@@ -102,6 +106,7 @@ fn scalar_pop_prepare_refusal_is_a_full_rollback_and_retry_serves_the_same_block
     release(&mut core, ptr, CLASS0);
 }
 
+#[cfg(not(feature = "class-run-records"))]
 fn scalar_carve_spill_refusal_is_a_full_rollback_and_retry_carves_the_block() {
     let mut core = AllocCore::dbg_new_routed_for_test().unwrap();
     // The FIRST carve of a fresh routed core is what promotes its sidecar
@@ -213,6 +218,7 @@ fn scalar_pop_zeroed_refusal_rolls_back_and_the_retry_zeroes_the_requested_exten
 #[test]
 fn scalar_issue_transactions_roll_back_before_commit_and_retry_after() {
     scalar_pop_prepare_refusal_is_a_full_rollback_and_retry_serves_the_same_block();
+    #[cfg(not(feature = "class-run-records"))]
     scalar_carve_spill_refusal_is_a_full_rollback_and_retry_carves_the_block();
     scalar_pop_zeroed_refusal_rolls_back_and_the_retry_zeroes_the_requested_extent();
 }

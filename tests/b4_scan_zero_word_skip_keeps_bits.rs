@@ -43,6 +43,10 @@ mod alloc_core {
             pub const fn block_size(idx: usize) -> usize {
                 sefer_alloc::SegmentLayout::SIZE_CLASS_TABLE[idx]
             }
+            #[cfg(feature = "class-run-records")]
+            pub const fn divides(idx: usize, off: usize) -> bool {
+                off.is_multiple_of(Self::block_size(idx))
+            }
         }
     }
     pub mod segment_layout {

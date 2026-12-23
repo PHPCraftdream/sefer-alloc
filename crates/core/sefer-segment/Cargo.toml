@@ -26,6 +26,10 @@ alloc-stats = []
 alloc-xthread = []
 exact-span-large = ["sefer-policy/exact-span-large", "sefer-platform/exact-span-large"]
 bench-internals = ["alloc-core", "sefer-policy/bench-internals", "sefer-platform/bench-internals"]
+# Opt-in (default OFF, in neither `production` nor `production-fast`): record the
+# class of carved sub-1 KiB blocks per run, two run descriptors per 4 KiB page,
+# instead of one byte per block. Mirrors the root feature.
+class-run-records = []
 # P504 (task #444): opt-in compact small-segment prefix (default OFF, not in
 # `production`). Mirrors the root feature; layout code is cfg-gated on the
 # effective predicate (feature present AND no StateByte-reading configuration).

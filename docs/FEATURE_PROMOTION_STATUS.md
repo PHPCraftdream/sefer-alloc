@@ -79,6 +79,7 @@ and the already-in-`production` features are excluded by construction
 | `production-fast` | yes (`["production","small-lane-batch","peak-retention"]`) | n/a — combinator | **deliberately-opt-in** (owner decision 2026-12-22: speedups that cost memory are switched on by one feature and do not go into `production`) | `Cargo.toml` `production-fast`; `docs/perf/P630_ALLOCATION_LEVERS_RESULTS.md` (prototype builds). |
 | `small-lane-batch` | yes (`["free-lane-own-bank",…]`) | `docs/perf/P630_ALLOCATION_LEVERS_RESULTS.md` (prototype builds) | **NEVER-DECIDED** — no promotion gate has run. Only throwaway prototype builds were measured, always together with `free-lane-own-bank`; the code in the tree itself was not measured | `Cargo.toml` `small-lane-batch`; `tests/small_lane_batch.rs`; `OPEN_ITEMS.md` item 169. |
 | `peak-retention` | yes (`["small-pool-adaptive","large-cache-adaptive",…]`) | `docs/perf/P637_PEAK_RETENTION_DESIGN.md` (design, no measurement) | **NEVER-DECIDED** — no promotion gate has run; the code in the tree was not measured | `Cargo.toml` `peak-retention`; `tests/peak_retention.rs`; `OPEN_ITEMS.md` item 170. |
+| `class-run-records` | yes (`["alloc-global",…]`) | `docs/perf/P641_CLASS_RUN_RECORDS_DESIGN.md` (design, no measurement) | **NEVER-DECIDED** — no promotion gate has run; the code in the tree was not measured | `Cargo.toml` `class-run-records`; `tests/class_run_records_model.rs`; `OPEN_ITEMS.md` item 172. |
 
 ---
 

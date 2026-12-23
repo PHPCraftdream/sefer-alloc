@@ -528,6 +528,10 @@ fastbin = ["alloc-global", "alloc-xthread", "sefer-platform?/fastbin", "sefer-se
 # it), and such a call is undefined behaviour, as the contract allows. Off in
 # `production`; included in `hardened`.
 misuse-checks = ["sefer-segment?/misuse-checks", "sefer-alloc-core?/misuse-checks", "sefer-registry?/misuse-checks"]
+# Opt-in (default OFF, in neither `production` nor `production-fast`): class
+# records per carved run instead of per block, see
+# docs/perf/P641_CLASS_RUN_RECORDS_DESIGN.md. Not measured.
+class-run-records = ["alloc-global", "sefer-segment?/class-run-records"]
 # Task #388: opt-in carve-first small-segment refill prototype. Default OFF and
 # NOT part of `production`. With this feature off the opt-in code is
 # cfg-excluded under `feature = "carve-first"` — a source observation, not a

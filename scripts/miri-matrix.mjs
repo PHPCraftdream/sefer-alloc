@@ -174,6 +174,7 @@ export const MIRI_TARGETS = [
     args: ['--', 'regression_w3_stats_aliasing_miri::'],
   }),
   green('miri-core-rest', 'class_leaves_publication_miri', 'alloc-core'),
+  green('miri-core-rest', 'class_run_records_miri', 'alloc-core class-run-records'),
   // Task #256 design §6b item 3: the tile-map publication oracle must run
   // under strict provenance with genuine pointers — real aligned-vmem
   // (System-backed under miri) reservation roots, actual RoutePin
