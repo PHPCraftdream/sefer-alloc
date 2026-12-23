@@ -88,6 +88,8 @@ large-cache-adaptive = ["large-cache-extended", "sefer-policy/large-cache-adapti
 # does; idle OFF → version-1 capture encoding, untagged path.
 large-cache-idle-release = ["alloc-decommit", "aligned-vmem?/large-cache-idle-release", "sefer-policy/large-cache-idle-release"]
 small-pool-adaptive = ["alloc-decommit", "sefer-policy/small-pool-adaptive", "sefer-segment/small-pool-adaptive"]
+# Leaf of the root `peak-retention` feature.
+peak-retention = ["small-pool-adaptive", "large-cache-adaptive", "sefer-policy/peak-retention"]
 large-cache-extended = ["alloc-decommit", "sefer-policy/large-cache-extended", "sefer-segment/large-cache-extended"]
 large-reserved-capacity = ["exact-span-large", "dep:aligned-vmem", "aligned-vmem/lazy-commit", "sefer-policy/large-reserved-capacity", "sefer-platform/large-reserved-capacity", "sefer-segment/large-reserved-capacity"]
 lazy-commit-fault-injection = ["alloc-lazy-commit", "aligned-vmem/fault-injection"]

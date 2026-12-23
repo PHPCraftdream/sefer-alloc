@@ -189,6 +189,9 @@ static SEFER: sefer_alloc::SeferAlloc = sefer_alloc::SeferAlloc::with_config(
 #[cfg(not(feature = "small-pool-adaptive"))]
 static SEFER: sefer_alloc::SeferAlloc =
     sefer_alloc::SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
+/// P637 `sefer_default`: what a user gets.
+static SEFER_DEFAULT: sefer_alloc::SeferAlloc =
+    sefer_alloc::SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
 /// `SEFER_POOL` is only referenced under production internals benchmarking.
 #[cfg(all(feature = "internals", feature = "bench-internals"))]
 use dispatch::SEFER_POOL;
@@ -562,6 +565,17 @@ pub(super) fn run_main() {
         let os = format!(
             "{os},\"p222_pool_req\":4,\"p222_pool_res\":{p222_pool_res},\"p222_adaptive_ceiling_req\":{p222_adaptive_ceiling_req},\"p222_adaptive_ceiling_resolved\":{p222_adaptive_ceiling_resolved}"
         );
+    // P637: resolved limits and granted bytes of the `sefer_default` arm only.
+    #[cfg(all(
+        feature = "internals",
+        feature = "bench-internals",
+        feature = "alloc-decommit"
+    ))]
+    let os = if matches!(arm, Arm::SeferDefault) {
+        format!("{os},\"p637\":{}", peak_json())
+    } else {
+        os
+    };
     // Path activation of TH-1 (Linux): huge-page-backed bytes at the last unified sample peak
     // (`ANON_HUGE_PEAK` is only written by `smaps::sample`, whose final call already happened
     // after the timer) and at the end of the run (separate terminal observation, not a peak).
@@ -839,4 +853,23 @@ pub(super) fn run_main() {
         p455_phase_json,
         peak_rss_json,
     );
+}
+
+/// P637: `null` without `peak-retention` or without a bound heap.
+#[cfg(all(
+    feature = "internals",
+    feature = "bench-internals",
+    feature = "alloc-decommit"
+))]
+fn peak_json() -> String {
+    #[cfg(feature = "peak-retention")]
+    if let Some((on, limit, pool, large, held)) = SEFER_DEFAULT.dbg_current_peak_retention() {
+        use sefer_alloc::alloc_core::policy::large_thp_runtime::PeakRetentionBudget as Budget;
+        return format!(
+            "{{\"on\":{on},\"pool_limit_segments\":{limit},\"pool_share_bytes\":{pool},\"large_share_bytes\":{large},\"large_held_bytes\":{held},\"budget_bytes\":{},\"budget_used_bytes\":{}}}",
+            Budget::BYTES,
+            Budget::used()
+        );
+    }
+    "null".to_owned()
 }

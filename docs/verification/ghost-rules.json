@@ -10375,6 +10375,81 @@
         "tests/p388_carve_first_flag.rs"
       ],
       "fixtures": "tests/ghost_lint_fixtures/p388_counter_snapshot"
+    },
+    {
+      "id": "peak-share/large-release-before-return",
+      "kind": "R3",
+      "protocol": "P637",
+      "file": "crates/core/sefer-alloc-core/src/alloc_core/large/large_cache_adaptive.rs",
+      "fn": "AllocCore::return_peak_large_step",
+      "before": {
+        "name": "evict_one_at"
+      },
+      "after": {
+        "name": "trim_peak_large_share"
+      },
+      "nested_before": true,
+      "terms": [
+        "release",
+        "share",
+        "evict_one_at",
+        "before"
+      ],
+      "reason": "I2: a decay step releases the charged spans before it returns their share",
+      "tests": [
+        "tests/peak_retention.rs"
+      ],
+      "fixtures": "tests/ghost_lint_fixtures/p637_large_release_before_return"
+    },
+    {
+      "id": "peak-share/pool-release-before-return",
+      "kind": "R3",
+      "protocol": "P637",
+      "file": "crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small_aux/peak_pool.rs",
+      "fn": "AllocCore::return_peak_pool_step",
+      "before": {
+        "name": "release_pool_tail"
+      },
+      "after": {
+        "name": "trim_peak_pool_share"
+      },
+      "nested_before": true,
+      "terms": [
+        "release",
+        "share",
+        "release_pool_tail",
+        "before"
+      ],
+      "reason": "I2: a decay step releases the pooled segments before it returns their share",
+      "tests": [
+        "tests/peak_retention.rs"
+      ],
+      "fixtures": "tests/ghost_lint_fixtures/p637_pool_release_before_return"
+    },
+    {
+      "id": "peak-share/drop-release-before-return",
+      "kind": "R3",
+      "protocol": "P637",
+      "file": "crates/core/sefer-alloc-core/src/alloc_core/alloc_core/lifecycle_parts/lifecycle.rs",
+      "fn": "AllocCore::drop",
+      "before": {
+        "name": "release_large_mapping"
+      },
+      "after": {
+        "name": "give_back"
+      },
+      "nested_before": true,
+      "terms": [
+        "release",
+        "share",
+        "give_back",
+        "before"
+      ],
+      "reason": "I2: teardown returns the shares only after the segment walk released every mapping",
+      "tests": [
+        "tests/peak_retention.rs"
+      ],
+      "fixtures": "tests/ghost_lint_fixtures/p637_drop_release_before_return"
     }
   ],
   "test_fn": "^dbg_|_for_tests?$|^count_for_test$|^mixed_count$",

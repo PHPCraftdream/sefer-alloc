@@ -22,11 +22,23 @@
 //! the compile-time `HeapCore` size pin. Without the feature every hook is
 //! an empty inline function.
 
+#[cfg(feature = "peak-retention")]
+use super::alloc_core_large_cache::DECAY_CLOCK_CHECK_STRIDE;
 #[cfg(feature = "large-cache-adaptive")]
 use super::large_cache_extended::{self, LARGE_CACHE_EXTENDED_SLOTS};
 use crate::alloc_core::alloc_core::AllocCore;
+#[cfg(feature = "peak-retention")]
+use crate::alloc_core::alloc_core::LARGE_CACHE_OCC_WORDS;
 #[cfg(feature = "large-cache-adaptive")]
 use crate::alloc_core::alloc_core::{LARGE_CACHE_SIZE_FACTOR, LARGE_CACHE_SLOTS};
+#[cfg(feature = "peak-retention")]
+use crate::alloc_core::config::policy::large_thp_runtime::PeakRetentionBudget;
+#[cfg(feature = "peak-retention")]
+use crate::alloc_core::segment_header::{SegmentHeader, SegmentKind};
+
+/// Charged bytes one decay step gives back at most.
+#[cfg(feature = "peak-retention")]
+const PEAK_RETURN_BYTES: usize = 128 << 20;
 
 /// Spans remembered after the cache gave them back to the OS under pressure.
 #[cfg(feature = "large-cache-adaptive")]
@@ -76,6 +88,18 @@ pub(crate) struct AdaptiveState {
     hit_bytes: usize,
     /// Mistakes since the sidecar exists (diagnostics).
     pub(in crate::alloc_core) mistakes_total: u64,
+    /// `peak-retention`: share of the process budget charged by this heap.
+    #[cfg(feature = "peak-retention")]
+    pub(in crate::alloc_core) peak_grant: usize,
+    /// Cached bytes admitted on the share, never above `peak_grant`.
+    #[cfg(feature = "peak-retention")]
+    pub(in crate::alloc_core) peak_held: usize,
+    /// Combined-slot bits of the spans counted in `peak_held`.
+    #[cfg(feature = "peak-retention")]
+    peak_bits: [u64; LARGE_CACHE_OCC_WORDS],
+    /// `live` includes the spans allocated before the sidecar.
+    #[cfg(feature = "peak-retention")]
+    seeded: bool,
 }
 
 #[cfg(feature = "large-cache-adaptive")]
@@ -115,7 +139,31 @@ impl AdaptiveState {
         quiet: false,
         hit_bytes: 0,
         mistakes_total: 0,
+        #[cfg(feature = "peak-retention")]
+        peak_grant: 0,
+        #[cfg(feature = "peak-retention")]
+        peak_held: 0,
+        #[cfg(feature = "peak-retention")]
+        peak_bits: [0; LARGE_CACHE_OCC_WORDS],
+        #[cfg(feature = "peak-retention")]
+        seeded: false,
     };
+
+    /// Whether the span in `slot` sits on the share.
+    #[cfg(feature = "peak-retention")]
+    pub(in crate::alloc_core) fn peak_charged(&self, slot: usize) -> bool {
+        self.peak_bits[slot / 64] & (1u64 << (slot % 64)) != 0
+    }
+
+    /// The span of `usable` bytes left `slot`; the share is trimmed later,
+    /// after the release.
+    #[cfg(feature = "peak-retention")]
+    pub(in crate::alloc_core) fn peak_forget(&mut self, slot: usize, usable: usize) {
+        if self.peak_charged(slot) {
+            self.peak_bits[slot / 64] &= !(1u64 << (slot % 64));
+            self.peak_held -= usable;
+        }
+    }
 }
 
 #[cfg(feature = "large-cache-adaptive")]
@@ -352,5 +400,228 @@ impl AllocCore {
     #[inline(always)]
     pub(in crate::alloc_core) fn large_cache_effective_budget(&self) -> Option<usize> {
         self.large_cache_budget_bytes
+    }
+}
+
+/// `peak-retention`: extension slots above the learned `active` count hold a
+/// span only on a share of [`PeakRetentionBudget`], up to the recent peak of
+/// live Large bytes.
+#[cfg(feature = "peak-retention")]
+impl AllocCore {
+    /// Explicit settings and `Release` switch the policy off, as does the
+    /// adaptive policy being off.
+    pub(in crate::alloc_core) fn peak_retention_on(&self) -> bool {
+        self.decay_config.peak_retention
+            && self.decay_config.adaptive
+            && self.decay_config.adaptive_budget
+    }
+
+    /// Cached bytes the `production` decay rules apply to.
+    pub(in crate::alloc_core) fn large_cache_policed_bytes(&self) -> usize {
+        self.large_cache_used_bytes - self.peak_large_held()
+    }
+
+    fn peak_large_held(&self) -> usize {
+        self.adaptive_ref().map_or(0, |e| e.adapt.peak_held)
+    }
+
+    /// Bytes of the process budget charged for cached Large spans.
+    #[allow(unsafe_code)] // reads this core's own sidecar.
+    pub(in crate::alloc_core) fn peak_large_share(&self) -> usize {
+        // Not `adaptive_ref`: the share outlives a switched-off policy.
+        if self.large_cache_extension.is_null() {
+            return 0;
+        }
+        // SAFETY: non-null, produced by `reserve_large_cache_extension`,
+        // owner-only, and the reference does not outlive this call.
+        let e = unsafe {
+            large_cache_extended::deref_large_cache_extension(self.large_cache_extension, self)
+        };
+        e.adapt.peak_grant
+    }
+
+    pub(in crate::alloc_core) fn holds_peak_large(&self) -> bool {
+        self.peak_large_share() != 0
+    }
+
+    /// Live Large bytes of the table without `base`.
+    #[allow(unsafe_code)] // header reads of this core's own registered segments.
+    fn other_live_large(&self, base: *mut u8) -> usize {
+        let mut bytes = 0usize;
+        for other in self.table.bases() {
+            if other == base {
+                continue;
+            }
+            // SAFETY: a registered base is a live mapping of this core.
+            if matches!(unsafe { SegmentHeader::kind_at(other) }, SegmentKind::Large) {
+                // SAFETY: the same live registered Large header.
+                bytes = bytes.saturating_add(unsafe { SegmentHeader::read_at(other) }.span_usable);
+            }
+        }
+        bytes
+    }
+
+    /// May the span of `usable` bytes at `base` go into the free `slot`?
+    /// Charges the share when the slot is above what `production` opens.
+    pub(in crate::alloc_core) fn large_cache_peak_admits(
+        &mut self,
+        slot: usize,
+        usable: usize,
+        base: *mut u8,
+    ) -> bool {
+        if !self.peak_retention_on() {
+            return true;
+        }
+        let Some(seeded) = self.adaptive_ref().map(|e| e.adapt.seeded) else {
+            return true;
+        };
+        if !seeded {
+            // Spans allocated before the sidecar are part of the peak.
+            let others = self.other_live_large(base);
+            if let Some(e) = self.adaptive_ext() {
+                e.adapt.seeded = true;
+                e.adapt.live = others;
+                e.adapt.peak = e.adapt.peak.max(others.saturating_add(usable));
+            }
+        }
+        let used = self.large_cache_used_bytes;
+        let opened = |e: &large_cache_extended::LargeCacheExtension| LARGE_CACHE_SLOTS + e.active;
+        if slot < self.adaptive_ref().map_or(0, opened)
+            || (self.large_cache_try_grow_slots(used, usable)
+                && slot < self.adaptive_ref().map_or(0, opened))
+        {
+            return true;
+        }
+        let headroom = self.decay_config.headroom_bytes;
+        let Some(e) = self.adaptive_ext() else {
+            return true;
+        };
+        let a = &mut e.adapt;
+        let limit = headroom.saturating_add(a.extra).max(a.peak);
+        if used.saturating_add(usable) > limit {
+            return false;
+        }
+        let need = a.peak_held.saturating_add(usable);
+        if need > a.peak_grant {
+            let Some(add) =
+                (need - a.peak_grant).checked_next_multiple_of(PeakRetentionBudget::STEP)
+            else {
+                return false;
+            };
+            if !PeakRetentionBudget::try_take(add) {
+                return false;
+            }
+            a.peak_grant += add;
+        }
+        a.peak_held = need;
+        a.peak_bits[slot / 64] |= 1u64 << (slot % 64);
+        true
+    }
+
+    /// The oldest charged span.
+    fn oldest_peak_slot(&self) -> Option<usize> {
+        let e = self.adaptive_ref()?;
+        self.large_cache_occupied_slots()
+            .filter(|&i| e.adapt.peak_charged(i))
+            .min_by_key(|&i| self.large_cache_slot_get(i).map_or(u64::MAX, |c| c.seq))
+    }
+
+    /// One decay step: release charged spans, oldest first, then return the
+    /// share they no longer need.
+    pub(in crate::alloc_core) fn return_peak_large_step(&mut self) {
+        let mut released = 0usize;
+        while released < PEAK_RETURN_BYTES && self.holds_peak_large() {
+            let Some(slot) = self.oldest_peak_slot() else {
+                break;
+            };
+            released += self.large_cache_slot_get(slot).map_or(0, |c| c.usable_size);
+            if !self.evict_one_at(slot) {
+                break;
+            }
+        }
+        self.trim_peak_large_share();
+    }
+
+    /// Release every charged span and the whole share.
+    pub(in crate::alloc_core) fn release_peak_large(&mut self) {
+        while let Some(slot) = self.oldest_peak_slot() {
+            if !self.evict_one_at(slot) {
+                break;
+            }
+        }
+        self.trim_peak_large_share();
+    }
+
+    /// Return the share above the charged bytes. Callers release first.
+    #[allow(unsafe_code)] // writes this core's own sidecar.
+    pub(in crate::alloc_core) fn trim_peak_large_share(&mut self) {
+        if self.large_cache_extension.is_null() {
+            return;
+        }
+        // SAFETY: non-null, produced by `reserve_large_cache_extension`,
+        // owner-only, and no other reference to the sidecar is live.
+        let e = unsafe {
+            large_cache_extended::deref_large_cache_extension_mut(
+                self.large_cache_extension,
+                &*self,
+            )
+        };
+        let keep = e
+            .adapt
+            .peak_held
+            .next_multiple_of(PeakRetentionBudget::STEP);
+        if e.adapt.peak_grant > keep {
+            PeakRetentionBudget::give_back(e.adapt.peak_grant - keep);
+            e.adapt.peak_grant = keep;
+        }
+    }
+
+    /// Teardown: hand the share to the caller, who returns it after every
+    /// mapping it covers is released.
+    #[allow(unsafe_code)] // writes this core's own sidecar.
+    pub(in crate::alloc_core) fn take_peak_large_share(&mut self) -> usize {
+        let share = self.peak_large_share();
+        if share != 0 {
+            // SAFETY: a non-zero share implies the materialised sidecar.
+            let e = unsafe {
+                large_cache_extended::deref_large_cache_extension_mut(
+                    self.large_cache_extension,
+                    &*self,
+                )
+            };
+            e.adapt.peak_grant = 0;
+        }
+        share
+    }
+
+    /// A small-path cold edge: Large shares must come back even when the
+    /// program makes no more Large calls.
+    pub(in crate::alloc_core) fn peak_large_tick_from_small(&mut self) {
+        if self.holds_peak_large() {
+            self.large_cache_decay_op_count = DECAY_CLOCK_CHECK_STRIDE - 1;
+            self.maybe_decay_large_cache();
+        }
+    }
+}
+
+#[cfg(all(feature = "alloc-decommit", not(feature = "peak-retention")))]
+impl AllocCore {
+    #[inline(always)]
+    pub(in crate::alloc_core) fn large_cache_policed_bytes(&self) -> usize {
+        self.large_cache_used_bytes
+    }
+    #[cfg(feature = "large-cache-adaptive")]
+    #[inline(always)]
+    pub(in crate::alloc_core) fn holds_peak_large(&self) -> bool {
+        false
+    }
+    #[inline(always)]
+    pub(in crate::alloc_core) fn large_cache_peak_admits(
+        &mut self,
+        _slot: usize,
+        _usable: usize,
+        _base: *mut u8,
+    ) -> bool {
+        true
     }
 }

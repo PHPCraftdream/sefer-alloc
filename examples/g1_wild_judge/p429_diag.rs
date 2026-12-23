@@ -574,5 +574,6 @@ fn arm_name(arm: Arm) -> &'static str {
         Arm::SeferP615Ab => "p615_ab",
         Arm::Mi => "mi",
         Arm::Sys => "sys",
+        Arm::SeferDefault => "sefer_default",
     }
 }

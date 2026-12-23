@@ -4,6 +4,8 @@ use std::alloc::GlobalAlloc;
 #[derive(Clone, Copy, Debug)]
 pub(super) enum Arm {
     Sefer,
+    /// P637: `SeferAlloc::new(Keep)`, no explicit pool or budget setting.
+    SeferDefault,
     SeferPool,
     /// P316: `sefer` config + Large-THP Always @ 2 MiB.
     SeferThp2,
@@ -821,6 +823,7 @@ pub(super) fn select_arm(name: &str) -> Arm {
         // `sefer_control` while the allocator and every path are the EXACT
         // `sefer` ones.
         "sefer_control" => Arm::Sefer,
+        "sefer_default" => Arm::SeferDefault,
         "sefer_pool" => Arm::SeferPool,
         "mi" => Arm::Mi,
         "sys" => Arm::Sys,

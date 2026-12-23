@@ -173,9 +173,41 @@ impl AllocCore {
         while self.evict_one_oldest_tagged(aligned_vmem::AdviceReleaseCause::TRIM) {}
         #[cfg(not(all(feature = "bench-internals", feature = "large-cache-idle-release")))]
         while self.evict_one_oldest() {}
+        #[cfg(feature = "peak-retention")]
+        self.trim_peak_large_share();
         // An emptied cache restarts accounting like a fresh heap.
         self.last_decay_tick = None;
         self.large_cache_decay_op_count = 0;
+    }
+
+    /// Compute the excess over `headroom_bytes` and release `decay_rate_bp /
+    /// 10 000` of it back to the OS via FIFO eviction.
+    ///
+    /// Phase 2 simplification: `live_bytes = 0` (we do not track outstanding
+    /// large allocations explicitly). The target is therefore simply
+    /// `headroom_bytes`. A future phase can add live-count tracking to tighten
+    /// the target when many large blocks are outstanding.
+    #[cfg(feature = "alloc-decommit")]
+    pub(super) fn run_decay_step(&mut self) {
+        #[cfg(not(feature = "large-cache-adaptive"))]
+        let target = self.decay_config.headroom_bytes; // live = 0 in Phase 2
+        #[cfg(feature = "large-cache-adaptive")]
+        let target = self.large_cache_retain_target(); // headroom + J14 learned extra
+        let excess = self.large_cache_policed_bytes().saturating_sub(target);
+        if excess == 0 {
+            return; // Cache is at or below target — nothing to release.
+        }
+        // release = excess * rate_bp / 10_000.  We use saturating_mul to
+        // guard against an absurdly large excess (> usize::MAX / 10_000 on
+        // 32-bit — pathological but safe).
+        #[cfg(not(feature = "large-cache-adaptive"))]
+        let release = excess.saturating_mul(self.decay_config.decay_rate_bp as usize) / 10_000;
+        #[cfg(feature = "large-cache-adaptive")]
+        let release = excess.saturating_mul(self.large_cache_decay_rate_bp()) / 10_000;
+        if release == 0 {
+            return;
+        }
+        self.evict_at_least(release);
     }
 
     // ── Phase 2 test seams ────────────────────────────────────────────────────
@@ -263,6 +295,8 @@ impl AllocCore {
             #[cfg(feature = "large-cache-adaptive")]
             adaptive_budget: self.decay_config.adaptive_budget,
             decommit_cached_payload: self.decay_config.decommit_cached_payload,
+            #[cfg(feature = "peak-retention")]
+            peak_retention: self.decay_config.peak_retention,
         };
         // Clear the tick timer: the first eligible nonzero-interval check
         // primes it without decay; a zero interval primes and decays.
@@ -419,7 +453,7 @@ impl AllocCore {
 
     #[cfg(feature = "alloc-decommit")]
     #[allow(unsafe_code)] // P2.1 pass 11: facade removal — direct crate unsafe accessors under documented owner-root contracts.
-    fn evict_one_at(&mut self, victim_idx: CombinedSlot) -> bool {
+    pub(super) fn evict_one_at(&mut self, victim_idx: CombinedSlot) -> bool {
         let victim = self.large_cache_slot_take(victim_idx);
         self.large_cache_used_bytes = self
             .large_cache_used_bytes

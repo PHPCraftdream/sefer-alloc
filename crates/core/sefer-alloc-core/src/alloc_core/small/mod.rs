@@ -53,6 +53,11 @@ pub(super) mod free_group;
 #[cfg(feature = "hardened")]
 #[path = "alloc_core_small_aux/free_list_checks.rs"]
 mod free_list_checks;
+/// The small-pool half of `peak-retention`, and the reclaim of retained memory
+/// when the OS refuses a reservation.
+#[cfg(feature = "alloc-decommit")]
+#[path = "alloc_core_small_aux/peak_pool.rs"]
+mod peak_pool;
 /// `small-lane-batch`: the write-prefetch hint.
 #[cfg(all(feature = "small-lane-batch", not(feature = "hardened")))]
 #[path = "alloc_core_small_aux/prefetch_for_write.rs"]

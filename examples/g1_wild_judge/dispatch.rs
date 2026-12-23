@@ -16,7 +16,7 @@ use super::arm::{SEFER_PREFAULT, SEFER_PREFER_PREFIX};
     not(feature = "numa-aware")
 ))]
 use super::thp;
-use super::{ALIGN, MI, SEFER};
+use super::{ALIGN, MI, SEFER, SEFER_DEFAULT};
 
 /// Pool size of the `sefer_pool` arm in segments: `WJ_POOL=<n>` at build time
 /// (CF-1 sweep), default 1024 (the WG-M0 ceiling). The byte cap is `n` x 4 MiB so
@@ -73,6 +73,7 @@ pub(super) fn a_alloc(arm: Arm, size: usize) -> *mut u8 {
     unsafe {
         match arm {
             Arm::Sefer => SEFER.alloc(l),
+            Arm::SeferDefault => SEFER_DEFAULT.alloc(l),
             Arm::SeferPool => SEFER_POOL.alloc(l),
             #[cfg(feature = "carve-first")]
             Arm::SeferCarve0 => SEFER_CARVE0.alloc(l),
@@ -336,6 +337,7 @@ pub(super) fn a_dealloc(arm: Arm, p: *mut u8, size: usize) {
         let l = Layout::from_size_align_unchecked(size, ALIGN);
         match arm {
             Arm::Sefer => SEFER.dealloc(p, l),
+            Arm::SeferDefault => SEFER_DEFAULT.dealloc(p, l),
             Arm::SeferPool => SEFER_POOL.dealloc(p, l),
             #[cfg(feature = "carve-first")]
             Arm::SeferCarve0 => SEFER_CARVE0.dealloc(p, l),
@@ -599,6 +601,7 @@ pub(super) fn a_realloc(arm: Arm, p: *mut u8, old: usize, new: usize) -> *mut u8
         let l = Layout::from_size_align_unchecked(old, ALIGN);
         match arm {
             Arm::Sefer => SEFER.realloc(p, l, new),
+            Arm::SeferDefault => SEFER_DEFAULT.realloc(p, l, new),
             Arm::SeferPool => SEFER_POOL.realloc(p, l, new),
             #[cfg(feature = "carve-first")]
             Arm::SeferCarve0 => SEFER_CARVE0.realloc(p, l, new),

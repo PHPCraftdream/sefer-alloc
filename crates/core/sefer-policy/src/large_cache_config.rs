@@ -103,6 +103,8 @@ use crate::small_segment_pool_config::SmallSegmentPoolConfig;
 mod decommit;
 #[cfg(feature = "alloc-decommit")]
 mod large_dense;
+#[cfg(feature = "peak-retention")]
+mod peak_retention;
 #[cfg(feature = "alloc-decommit")]
 mod thp;
 
