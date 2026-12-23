@@ -2,6 +2,9 @@
 //! bump-monotonic carves (scalar and batch, sub-1 KiB and tile classes) and
 //! same-class reissues. Red if a run is continued without the contiguity test,
 //! if a third run overwrites the second, or if a later page gets a wrong count.
+//! With notified drains interleaved, the leaf view below the copy mark equals
+//! the same model (red if the copy skips a page's second run, misses a run's
+//! last start or does not copy a partly filled page again).
 #![cfg(all(feature = "alloc-core", feature = "class-run-records", not(miri)))]
 #![deny(unsafe_code)]
 
@@ -64,7 +67,7 @@ mod remote_bitmap;
 mod ghost;
 
 use proptest::prelude::*;
-use remote_bitmap::ClassLeaves;
+use remote_bitmap::{ClassLeaves, SidecarBitmap};
 use sefer_alloc::SegmentLayout;
 use std::collections::HashMap;
 use std::mem::MaybeUninit;
@@ -149,11 +152,124 @@ impl Model {
     }
 
     fn check(&self) {
+        let mark = self.leaves.leaf_coded_to() / MIN_BLOCK;
         for granule in 0..REGION + 256 {
             let want = self.codes.get(&granule).copied().unwrap_or(0);
             assert_eq!(self.leaves.encoded(granule), want, "granule {granule}");
+            let leaf = self.leaves.leaf_code(granule);
+            if granule < mark {
+                assert_eq!(leaf, want, "leaf view of granule {granule}");
+            } else {
+                assert!(leaf == 0 || leaf == want, "leaf view of granule {granule}");
+            }
         }
     }
+
+    fn drain(&self) {
+        self.leaves.note_foreign_drain(self.bump * MIN_BLOCK);
+    }
+
+    /// The notified drains that precede the first copy, and the copying one.
+    fn arm(&self) {
+        for _ in 0..8 {
+            self.drain();
+        }
+    }
+
+    /// Publish every start and drain them through a real scan.
+    fn scan_all(&self) {
+        let pending: Vec<std::sync::atomic::AtomicU64> = (0..SidecarBitmap::WORDS)
+            .map(|_| std::sync::atomic::AtomicU64::new(0))
+            .collect();
+        let bitmap = SidecarBitmap::from_leaves(&pending, &self.leaves).expect("bitmap");
+        for &granule in self.codes.keys() {
+            assert!(bitmap.publish((granule * MIN_BLOCK) as u32));
+        }
+        let mut scan = bitmap.scan(self.bump * MIN_BLOCK).expect("scan");
+        let mut seen = 0;
+        while let Some(mut cut) = scan.next_cut() {
+            while let Some(record) = cut.pop() {
+                let granule = record.offset as usize / MIN_BLOCK;
+                assert_eq!(self.codes.get(&granule), Some(&(record.class + 1)));
+                seen += 1;
+            }
+        }
+        assert_eq!(seen, self.codes.len());
+    }
+}
+
+#[test]
+fn the_first_seven_notified_drains_copy_nothing() {
+    let mut model = Model::new();
+    model.carve(class_of(64), 4, true);
+    for _ in 0..7 {
+        model.drain();
+    }
+    assert_eq!(model.leaves.leaf_coded_to(), 0);
+    assert_eq!(model.leaves.leaf_code(0), 0);
+    model.drain();
+    assert_eq!(model.leaves.leaf_coded_to(), model.bump * MIN_BLOCK);
+    model.check();
+}
+
+/// Both runs of a page, then the second one continued in the copied page; and
+/// a scan above the mark still reads the run words (red if the scan ignores
+/// its high water).
+#[test]
+fn a_continued_run_is_copied_again_and_new_runs_stay_readable() {
+    let mut model = Model::new();
+    model.carve(class_of(16), 3, true);
+    model.carve(class_of(64), 2, true);
+    model.arm();
+    model.check();
+    model.scan_all();
+    model.carve(class_of(64), 2, true);
+    model.check();
+    model.scan_all();
+    model.drain();
+    assert_eq!(model.leaves.leaf_coded_to(), model.bump * MIN_BLOCK);
+    model.check();
+    model.scan_all();
+}
+
+/// Red if the mark moves although a leaf was refused.
+#[cfg(all(feature = "internals", feature = "bench-internals"))]
+#[test]
+fn a_refused_leaf_leaves_the_mark_and_a_later_drain_copies() {
+    let mut model = Model::new();
+    // Two pages of 16 B starts and a second run in the second page.
+    model.carve(class_of(16), 300, true);
+    model.carve(class_of(64), 4, true);
+    for _ in 0..7 {
+        model.drain();
+    }
+    // The first page gets its leaf, the second is refused.
+    ClassLeaves::fail_spill_after(2);
+    model.drain();
+    assert_eq!(model.leaves.leaf_coded_to(), 0);
+    model.check();
+    model.scan_all();
+    model.drain();
+    assert_eq!(model.leaves.leaf_coded_to(), model.bump * MIN_BLOCK);
+    model.check();
+}
+
+/// Red if the retained reset keeps the mark or the drain counter.
+#[test]
+fn the_retained_reset_forgets_the_copy() {
+    let mut model = Model::new();
+    model.carve(class_of(64), 4, true);
+    model.arm();
+    model.leaves.reset_class_codes();
+    model.codes.clear();
+    model.starts.clear();
+    model.bump = 0;
+    assert_eq!(model.leaves.leaf_coded_to(), 0);
+    model.carve(class_of(32), 4, true);
+    model.drain();
+    assert_eq!(model.leaves.leaf_coded_to(), 0, "the counter survived");
+    model.check();
+    model.scan_all();
 }
 
 /// A tile block between two runs of one class in one page: the second run must
@@ -212,17 +328,26 @@ proptest! {
                 prop_oneof![4 => 1usize..8, 1 => 40usize..400],
                 any::<bool>(),
                 prop_oneof![3 => Just(None), 1 => any::<usize>().prop_map(Some)],
+                any::<bool>(),
             ),
             1..30,
-        )
+        ),
+        earlier_drains in 0usize..9,
     ) {
         let mut model = Model::new();
-        for (block, count, batch, reissue) in ops {
+        for _ in 0..earlier_drains {
+            model.drain();
+        }
+        for (block, count, batch, reissue, drain) in ops {
             match reissue {
                 Some(pick) => model.reissue(pick),
                 None => model.carve(class_of(block), count, batch),
             }
+            if drain {
+                model.drain();
+            }
             model.check();
         }
+        model.scan_all();
     }
 }

@@ -26,6 +26,15 @@ impl RunWord {
         0
     }
 
+    /// The recorded runs as `(lo, hi, class)`.
+    pub(crate) fn runs(self) -> impl Iterator<Item = (usize, usize, u8)> {
+        let b = self.0.to_le_bytes();
+        [0, 3]
+            .into_iter()
+            .filter(move |&s| b[s] != 0)
+            .map(move |s| (usize::from(b[s + 1]), usize::from(b[s + 2]), b[s] - 1))
+    }
+
     /// Word of an empty page after one run of starts `lo ..= hi`.
     #[inline]
     pub(crate) fn single(lo: usize, hi: usize, class: u8) -> Self {

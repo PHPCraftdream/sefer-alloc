@@ -7,26 +7,26 @@ blanked, braces give the item path); G1's `crates/verify/ghost-lint` on `syn` re
 
 ## 1. Ordering sites
 
-992 calls that carry a memory ordering (atomic methods, fences, and wrappers such as
+998 calls that carry a memory ordering (atomic methods, fences, and wrappers such as
 `HeapSlot::cas_state` whose arguments name an ordering) in 125 files of `src/**` and
-`crates/**/src/**`; each is claimed by exactly one of 78 scopes.
+`crates/**/src/**`; each is claimed by exactly one of 81 scopes.
 
 | class | sites | of all sites |
 |---|---:|---:|
-| S | 13 | 13/992 |
-| cache | 14 | 14/992 |
-| counter | 346 | 346/992 |
-| ghost | 24 | 24/992 |
-| id | 9 | 9/992 |
-| kani | 1 | 1/992 |
-| lock-local | 40 | 40/992 |
-| non-atomic | 3 | 3/992 |
-| protocol | 292 | 292/992 |
-| test-hook | 243 | 243/992 |
-| twin | 7 | 7/992 |
-| **claimed** | **992** | 992/992 |
-| unclaimed | 0 | 0/992 |
-| claimed twice | 0 | 0/992 |
+| S | 13 | 13/998 |
+| cache | 14 | 14/998 |
+| counter | 346 | 346/998 |
+| ghost | 24 | 24/998 |
+| id | 9 | 9/998 |
+| kani | 1 | 1/998 |
+| lock-local | 40 | 40/998 |
+| non-atomic | 3 | 3/998 |
+| protocol | 298 | 298/998 |
+| test-hook | 243 | 243/998 |
+| twin | 7 | 7/998 |
+| **claimed** | **998** | 998/998 |
+| unclaimed | 0 | 0/998 |
+| claimed twice | 0 | 0/998 |
 
 Classes: `protocol` — the ordering is part of a cross-thread protocol (P-id in §2); `lock-local` —
 Relaxed under a lock, an owned pin or `&mut`; `counter` — statistics nobody synchronises on;
@@ -51,7 +51,7 @@ harness; `non-atomic` — named scanner false positives.
 | P5 | route pin: lookup \|\| unlink \|\| last-pin release | A+S | 39 | 2 | 0 | — | yes: tests/loom_b4_r1_pin_cache.rs includes directory/ and src/ghost/ | translate (done in G2: real directory under loom via loom_b4_r1_pin_cache with ghost checks compiled in; last-reference free under miri) | G2 |
 | P6 | route pin cache fast path | A | 0 | 1 | 0 | — | yes (already #[path]) | ghost | G6 |
 | P7 | sidecar bitmap: publish / guarded cut / scan | A | 8 | 2 | 0 | R0-21 | yes (loom_sidecar_bitmap_actual.rs) | ghost | G6 |
-| P8 | small sidecar: leaf pointer publication, pin lifetime | A | 31 | 3 | 0 | R0-22 | yes: loom_sidecar_bitmap_actual compiles leaf_classes.rs (its cfg(loom) leaf construction is P18) and loom_b4_r1_pin_cache the small sidecar behind real route pins | translate | G6 |
+| P8 | small sidecar: leaf pointer publication, pin lifetime | A | 37 | 3 | 0 | R0-22 | yes: loom_sidecar_bitmap_actual compiles leaf_classes.rs (its cfg(loom) leaf construction is P18) and loom_b4_r1_pin_cache the small sidecar behind real route pins | translate | G6 |
 | P9 | terminal Large: phase word | S | 15 | 1 | 0 | R0-21 | yes: tests/loom_terminal_large.rs compiles reservation_state.rs and terminal_words.rs onto loom atomics | translate | G6 |
 | P10 | terminal owner drain: owner credits \|\| cut | S | 0 | 1 | 0 | R0-21 R5b-10 | no: credits live in AllocCore | keep+R5 | G6 |
 | P11 | active-kind index membership \|\| terminal publication | S | 0 | 1 | 0 | — | no: index is part of SegmentTable | keep+R5+R3 | G6 |
@@ -494,6 +494,9 @@ Decision: **rules + integration-test pinning of the positional counter matrix; m
 | `P8/class-runs-run-word` | protocol | P8 | 1 | class-run-records: the reader view of a run word is exactly one Acquire load |
 | `P8/class-runs-own-run-word` | protocol | P8 | 1 | class-run-records: the sole writer reads its own run word Relaxed |
 | `P8/class-runs-put-run-word` | protocol | P8 | 1 | class-run-records: owner publication of a run word is one Release store |
+| `P8/class-runs-foreign-drain` | protocol | P8 | 3 | class-run-records: the notified-drain counter and the copy mark are owner-only words |
+| `P8/class-runs-leaf-mark` | protocol | P8 | 1 | class-run-records: the owner reads its own copy mark Relaxed |
+| `P8/class-runs-forget-copy` | protocol | P8 | 2 | class-run-records: the retained reset clears the owner-only mark and counter |
 | `P9/large-state` | protocol | P9 | 13 | phase word |
 | `P9/segment-magic` | protocol | P9 | 2 | segment magic is retired with a Release store before the segment is released/reclaimed |
 | `P9/kani` | kani | — | 1 | proof harness reads |

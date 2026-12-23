@@ -20,9 +20,10 @@ see [docs/changelog/README.md](docs/changelog/README.md) for the table of conten
 
 ## [0.3.0] (unreleased)
 
-### perf(opt-in): `class-run-records` owner drain decodes the run word once per cut, task #579 (2026-12-23)
+### perf(opt-in): `class-run-records` copies run records into leaf bytes after repeated foreign drains, task #579 (2026-12-23)
 
-- [perf(opt-in)] Under `class-run-records` the drain of foreign frees reads a page's run word once per 64-granule cut and answers each run-coded block from a mask, instead of one load, range search and divisibility test per block; other blocks take the old lookup. The same frees are accepted and rejected; builds without the feature are unchanged. No speedup is claimed; not measured.
+- [perf(opt-in)] Under `class-run-records`, from the eighth notified drain of a segment the owner copies its run records into the leaf bytes, and drains then read tile records and leaf bytes as a build without the feature does. Carve, refill, magazine and trim paths never copy; run words are never changed by the copy; the same frees are accepted and rejected. A segment that receives foreign frees takes the leaves again, so its memory gain is lost. Builds without the feature are unchanged. No speedup is claimed; not measured.
+
 ### Measurement preparation: the gate of `class-run-records`, task #586 (2026-12-23)
 
 - [measurement] Preregistration and tools for the measurement that decides whether `class-run-records` joins `production-fast` (`docs/perf/P647_CLASS_RUN_RECORDS_GATE_DESIGN.md`, `docs/perf/p647/`, manual workflow `p647_slot.yml`). Not run; no runtime code changed; no speedup is claimed.

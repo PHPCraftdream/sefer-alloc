@@ -172,6 +172,15 @@ impl RouteSlots {
             );
         }
         route.arm_ingress();
+        // Only notified drains arm, so single-threaded drains never copy.
+        #[cfg(feature = "class-run-records")]
+        if let Some(sidecar) = route.small_sidecar() {
+            // SAFETY: `base` is the matching route's root, a live segment of
+            // this owner with an initialized header.
+            let bump =
+                unsafe { crate::alloc_core::segment_header::SegmentMeta::new(base) }.bump_of();
+            sidecar.classes().note_foreign_drain(bump);
+        }
     }
 
     pub(super) fn issue_small(&self, index: usize, base: *mut u8, offset: u32, class: u8) {

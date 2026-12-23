@@ -237,7 +237,7 @@ export const OPTIN_ROWS = [
     kind: 'test',
     features: 'production-fast class-run-records internals bench-internals',
     target: { flag: '--test', name: 'class_run_records_real' },
-    extraArgs: ['--test', 'class_run_records_bad_free', '--release'],
+    extraArgs: ['--test', 'class_run_records_bad_free', '--test', 'class_run_records_core', '--release'],
     note:
       'Release: the producer checks nothing, so the owner classifies every ' +
       'foreign free from the run records and aborts on a never-issued address.',

@@ -234,6 +234,16 @@ None needed: detection of invalid frees is the same as in `production`. Only des
 7. No real-code mutant entry was added to the ghost catalog; each new rule has a fixture case.
 8. Batch carve: `plan_run` works out the first page's word once and `issue_run` stores it; later pages get a directly built word. The slots are filled by one loop, four per step, with a running offset (negated for a reversed fill).
 
+### 4.11. Copy into leaf bytes for segments with foreign frees
+
+1. Why: with the judge's foreign frees the owner spends about 28 more instructions per freed block in the drain than without the feature (Callgrind, 262,144 operations); with own-thread frees +0.2.
+2. `ClassLeaves` gains two owner-only words: `foreign_drains` (saturates at 8) and `leaf_coded_to` (bytes). Both are cleared by the retained reset.
+3. `note_foreign_drain(bump)` is called only from `RouteSlots::arm_small`, before a notified drain. From the 8th call it writes the leaf byte of every run-recorded start between the mark's page and `bump`, then moves the mark to `bump`. A refused leaf leaves the mark, and that scan decodes run words.
+4. A scan with `high_water <= leaf_coded_to` uses the same class lookup as a build without the feature. The test is made once per scan; `BitmapCut` does not grow (`Dense` is absent from the library under the feature).
+5. Run words are never changed by the copy. A concurrent producer (`misuse-checks`, debug) probes the run word first, so it needs no leaf byte.
+6. Section 1.2 and the memory figures of section 2 hold only for segments without repeated foreign drains. `numa-aware` builds have no notification and never copy.
+7. Not measured.
+
 ## 5. The deciding measurement
 
 5.1. **Arms:** `f` = `production-fast`; `fr` = `f` + `class-run-records`; `ctl` = the `f` binaries again. mimalloc is not needed for this decision.
