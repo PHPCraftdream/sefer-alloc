@@ -20,3 +20,13 @@ Tool and default rules: `docs/perf/P651_PAIR_SLOT_USAGE.md`. Entry point: `sefer
   lower them.
 - **Prediction** (replay, not data): commit `wild` 0.36, `phase` 0.31, `large` 0.89 of the base;
   time unchanged; one extra copy of 0.3 to 0.7 ms in a growth chain.
+
+## Second part: the version with four times the room (written 2026-12-23, before its runs)
+
+- **Known before:** the first version's runs (`docs/perf/P652_WINDOWS_LARGE_SPANS_RESULTS.md`): run A GO,
+  run B NO-GO by `realloc_x2_cold` (1.0869). The new version changes one constant for that reason.
+- **Builds:** both at `5ca7c800bd1e39f49b1fac10fdfd19b782d944cf`; features as above.
+- **Rules:** unchanged, every bound above, on new runs (notes `... v2, g1` and `... v2, growth`,
+  `docs/perf/p652/g1_v2/`, `docs/perf/p652/growth_v2/`). The first version's runs do not count here.
+- **Prediction** (replay): commit `phase` 0.34 and `wild` 0.36 of the base; no growth scenario above 1.02.
+- **Last attempt:** if this version is NO-GO too, the rounding is not tuned further on these scenarios.
