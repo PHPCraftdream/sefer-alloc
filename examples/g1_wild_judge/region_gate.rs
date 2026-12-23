@@ -28,7 +28,7 @@ pub fn resident_pages(ptr: *const u8, len: usize) -> (usize, usize) {
         fn mincore(addr: *mut core::ffi::c_void, length: usize, vec: *mut u8) -> i32;
     }
     let pages = len.div_ceil(PAGE);
-    assert!(ptr.addr() % PAGE == 0 && pages <= MAX_SAMPLE_PAGES);
+    assert!(ptr.addr().is_multiple_of(PAGE) && pages <= MAX_SAMPLE_PAGES);
     let mut vec = [0u8; MAX_SAMPLE_PAGES];
     // SAFETY: `mincore` reads no memory of the range and writes one byte per
     // page, at most `MAX_SAMPLE_PAGES`, into `vec`.
