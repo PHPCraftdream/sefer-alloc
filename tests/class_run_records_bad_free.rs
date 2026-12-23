@@ -21,7 +21,7 @@ fn class_of(block: usize) -> usize {
     SegmentLayout::class_for(block, 16).expect("small class")
 }
 
-fn run_child(case: &str) {
+fn child(case: &str) {
     let mut core = AllocCore::dbg_new_routed_for_test().expect("routed core");
     let mut carve = |block: usize| {
         core.dbg_r11_scalar_carve_for_test(class_of(block))
@@ -66,18 +66,39 @@ fn run_child(case: &str) {
     }
 }
 
+/// This binary again, running only `TEST` with `CHILD` set. Cargo applies
+/// its target runner to the test binary, not to a subprocess it starts; Cross's
+/// aarch64 image supplies the runner (as in `r1_04_alloc_core_drop_stack_pressure`).
+fn run_child(case: &str) -> std::process::Output {
+    let exe = std::env::current_exe().expect("test executable");
+    #[cfg(all(target_os = "linux", target_arch = "aarch64"))]
+    let mut command =
+        if let Ok(runner) = std::env::var("CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_RUNNER") {
+            let mut words = runner.split_ascii_whitespace();
+            let program = words.next().expect("nonempty aarch64 target runner");
+            let mut command = std::process::Command::new(program);
+            command.args(words).arg(&exe);
+            command
+        } else {
+            std::process::Command::new(&exe)
+        };
+    #[cfg(not(all(target_os = "linux", target_arch = "aarch64")))]
+    let mut command = std::process::Command::new(&exe);
+    command
+        .args([TEST, "--exact", "--nocapture"])
+        .env(CHILD, case)
+        .output()
+        .expect("spawn child")
+}
+
 #[test]
 fn bad_foreign_frees_are_dropped_or_abort() {
     if let Ok(case) = std::env::var(CHILD) {
-        run_child(&case);
+        child(&case);
         return;
     }
     for case in ["interior", "gap", "tail"] {
-        let output = std::process::Command::new(std::env::current_exe().expect("exe"))
-            .args([TEST, "--exact", "--nocapture"])
-            .env(CHILD, case)
-            .output()
-            .expect("spawn child");
+        let output = run_child(case);
         let stdout = String::from_utf8_lossy(&output.stdout);
         let stderr = String::from_utf8_lossy(&output.stderr);
         assert!(

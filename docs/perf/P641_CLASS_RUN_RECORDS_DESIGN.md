@@ -232,6 +232,7 @@ None needed: detection of invalid frees is the same as in `production`. Only des
 5. A foreign free of a never-issued address without `misuse-checks` aborts at publication in a debug build (the class check is also on under debug assertions) and at the owner's drain in release.
 6. Tests gated off under the feature, beyond section 4.8 item 4: `b4_r3_batch_issue_leaf_boundary`, `r6_t40_sidecar_system_alloc` and two functions of `p419_carve_sidecar_prepare_retry`.
 7. No real-code mutant entry was added to the ghost catalog; each new rule has a fixture case.
+8. Batch carve: `plan_run` works out the first page's word once and `issue_run` stores it; later pages get a directly built word. The slots are filled by one loop, four per step, with a running offset (negated for a reversed fill).
 
 ## 5. The deciding measurement
 

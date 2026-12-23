@@ -32,6 +32,9 @@ impl HeapCore {
         #[cfg(all(feature = "alloc-global", feature = "alloc-xthread"))]
         let _ = self.drain_sidecar_ingress();
         self.trim_cold_retention();
+        // The next claimant of this slot starts with a closed gate.
+        #[cfg(feature = "dense-large-huge")]
+        self.core.reset_dense_large_gate();
     }
 
     /// A worker visit cuts only a bounded ingress prefix, retaining the

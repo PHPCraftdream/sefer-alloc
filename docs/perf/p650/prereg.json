@@ -1,0 +1,3 @@
+{"note": "p650 dense gate joins production-fast, linux", "os": "linux", "kind": "runtime",
+ "target": ["large_dense"], "target_ratio": "head/base", "target_bound": 0.85,
+ "others_bound": 1.015, "memory": "guard", "max_runs": 2}

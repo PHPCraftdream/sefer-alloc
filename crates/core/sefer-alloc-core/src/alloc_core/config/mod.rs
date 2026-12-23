@@ -25,6 +25,11 @@
 #[cfg(not(feature = "hardened"))]
 #[doc(hidden)]
 pub mod continuation_bounds;
+/// `dense-large-huge`: the per-heap density gate and its counters.
+#[cfg(feature = "dense-large-huge")]
+pub mod dense_large_gate;
+#[cfg(feature = "dense-large-huge")]
+pub mod dense_large_gate_stats;
 
 #[doc(hidden)]
 pub mod virgin_mask;

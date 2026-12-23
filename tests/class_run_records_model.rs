@@ -121,8 +121,9 @@ impl Model {
             return;
         }
         if block < 1024 && batch {
-            assert!(self.leaves.prepare_run(start, stride, count, class));
-            self.leaves.issue_run(start, stride, count, class);
+            let word = self.leaves.plan_run(start, stride, count, class);
+            let word = word.expect("plan");
+            self.leaves.issue_run(word, start, stride, count, class);
         } else {
             for i in 0..count {
                 let granule = start + i * stride;

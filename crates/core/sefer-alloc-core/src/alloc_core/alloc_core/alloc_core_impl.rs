@@ -716,6 +716,10 @@ pub struct AllocCore {
     #[cfg(all(feature = "alloc-decommit", not(feature = "small-pool-adaptive")))]
     pub(in crate::alloc_core) last_pool_decay_tick: Option<std::time::Instant>,
 
+    /// `dense-large-huge`: this heap's density gate (cold Large data).
+    #[cfg(feature = "dense-large-huge")]
+    pub(in crate::alloc_core) dense_gate: crate::alloc_core::dense_large_gate::DenseLargeGate,
+
     // ── R7-A1: per-class segment directory sidecar ──────────────────────────
     /// Lazily-materialised `SegmentDirectory` sidecar — null until
     /// `table.count() >= DIRECTORY_MATERIALIZE_THRESHOLD` (4 since P590). Owner-only

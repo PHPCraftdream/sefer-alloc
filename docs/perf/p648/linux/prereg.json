@@ -1,0 +1,2 @@
+{"note": "p648 hot paths without saved registers, linux", "os": "linux", "kind": "runtime",
+ "target": [], "others_bound": 1.015, "memory": "guard", "max_runs": 2}

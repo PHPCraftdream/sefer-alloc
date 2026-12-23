@@ -43,6 +43,8 @@ impl AllocCore {
                 .fetch_add(1, core::sync::atomic::Ordering::Relaxed);
             return;
         }
+        #[cfg(feature = "dense-large-huge")]
+        self.dense_gate.settle();
         // LIVE carries this instance's sole credit until the owner
         // claims it. A failed claim must not unregister or unmap it.
         // SAFETY: `base` is a canonical registered root obtained under the allocator's table/route ownership protocol; the caller keeps the mapping live for every use of the returned metadata view (`SegmentMeta::new` # Safety).

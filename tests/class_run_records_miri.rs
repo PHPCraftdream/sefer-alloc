@@ -100,11 +100,10 @@ fn run_words_are_initialised_published_and_dropped() {
         }
     });
     // Class 0 (16 B), stride 1: two pages, no leaf.
-    let prepared = leaves.prepare_run(250, 1, 12, 0);
-    leaves.issue_run(250, 1, 12, 0);
+    let word = leaves.plan_run(250, 1, 12, 0).expect("plan");
+    leaves.issue_run(word, 250, 1, 12, 0);
     done.store(true, Ordering::Relaxed);
     reader.join().expect("reader completed");
-    assert!(prepared);
     assert_eq!(leaves.encoded(249), 0);
     assert_eq!(leaves.encoded(250), 1);
     assert_eq!(leaves.encoded(261), 1);

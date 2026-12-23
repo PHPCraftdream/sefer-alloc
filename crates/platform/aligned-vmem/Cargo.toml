@@ -56,6 +56,10 @@ alloc-lazy-commit = ["lazy-commit"]
 # the API never fails purely because huge pages are unavailable.
 huge-pages = []
 
+# `try_reserve_aligned_prefer_64k_pages`: 64 KiB pages on 64-bit Windows via
+# `VirtualAlloc2(MEM_64K_PAGES)`, resolved at run time. Off by default.
+windows-64k-pages = []
+
 # Recording mock + fault injection: replaces the real OS syscalls with a
 # thread-local recording backend (mirrors `numa-shim`'s `mock` feature) plus
 # `mock::fail_next_reserve(n)` / `mock::fail_next_commit(n)` fault injectors.

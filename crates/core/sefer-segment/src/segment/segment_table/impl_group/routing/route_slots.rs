@@ -256,6 +256,8 @@ impl RouteSlots {
             class,
             cursor: None,
             tile_mode,
+            #[cfg(feature = "class-run-records")]
+            first_word: 0,
         }
     }
 
@@ -359,6 +361,10 @@ pub(super) struct RoutedIssueRun<'a> {
     /// (task #256 grow64 hot path): the per-block loops below read the cached
     /// bool instead of re-evaluating the size threshold (§3.4/§4.6).
     tile_mode: bool,
+    /// The first page's run word planned by `prepare_range`, taken by
+    /// `issue_fresh_run`; 0 = its starts are coded in the prepared leaf.
+    #[cfg(feature = "class-run-records")]
+    first_word: u64,
 }
 
 impl RoutedIssueRun<'_> {
@@ -439,7 +445,10 @@ impl RoutedIssueRun<'_> {
         let stride = stride as usize / MIN_BLOCK;
         #[cfg(feature = "class-run-records")]
         {
-            self.classes.prepare_run(granule, stride, count, self.class)
+            // The geometry above is the whole argument check.
+            let word = self.classes.plan_run(granule, stride, count, self.class);
+            self.first_word = word.unwrap_or(0);
+            word.is_some()
         }
         #[cfg(not(feature = "class-run-records"))]
         self.classes
@@ -623,17 +632,37 @@ impl RoutedIssueRun<'_> {
     ) {
         let (start, stride, n) = (start as usize, stride as usize, slots.len());
         if self.tile_mode {
-            for i in 0..n {
-                self.classes
-                    .issue_tile((start + i * stride) / MIN_BLOCK, self.class);
+            let mut block_off = start;
+            for _ in 0..n {
+                self.classes.issue_tile(block_off / MIN_BLOCK, self.class);
+                block_off += stride;
             }
         } else {
+            let word = core::mem::take(&mut self.first_word);
             self.classes
-                .issue_run(start / MIN_BLOCK, stride / MIN_BLOCK, n, self.class);
+                .issue_run(word, start / MIN_BLOCK, stride / MIN_BLOCK, n, self.class);
         }
-        for (i, slot) in slots.iter_mut().enumerate() {
-            let block = if reverse_slots { n - 1 - i } else { i };
-            *slot = Node::deref(base, start + block * stride);
+        // Slot 0 first either way: a reversed fill walks the offsets down.
+        let (mut block_off, step) = if reverse_slots {
+            (
+                (start + n * stride).wrapping_sub(stride),
+                stride.wrapping_neg(),
+            )
+        } else {
+            (start, stride)
+        };
+        // Four per step, so the loop costs little even if not vectorised. No
+        // atomics here, unlike the per-block form.
+        let (quads, rest) = slots.as_chunks_mut::<4>();
+        for quad in quads {
+            for slot in quad {
+                *slot = Node::deref(base, block_off);
+                block_off = block_off.wrapping_add(step);
+            }
+        }
+        for slot in rest {
+            *slot = Node::deref(base, block_off);
+            block_off = block_off.wrapping_add(step);
         }
     }
 

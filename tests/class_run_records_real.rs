@@ -50,7 +50,7 @@ fn assert_disjoint(blocks: &[(usize, usize)]) {
     );
 }
 
-fn run_child() {
+fn child() {
     let allocator = SeferAlloc::new(CachedPayloadDecommit::Keep);
     let first = allocate(&allocator);
     assert_disjoint(&first);
@@ -84,17 +84,38 @@ fn run_child() {
     println!("P641_REAL_CHILD_OK");
 }
 
+/// This binary again, running only `TEST` with `CHILD` set. Cargo applies
+/// its target runner to the test binary, not to a subprocess it starts; Cross's
+/// aarch64 image supplies the runner (as in `r1_04_alloc_core_drop_stack_pressure`).
+fn run_child(case: &str) -> std::process::Output {
+    let exe = std::env::current_exe().expect("test executable");
+    #[cfg(all(target_os = "linux", target_arch = "aarch64"))]
+    let mut command =
+        if let Ok(runner) = std::env::var("CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_RUNNER") {
+            let mut words = runner.split_ascii_whitespace();
+            let program = words.next().expect("nonempty aarch64 target runner");
+            let mut command = std::process::Command::new(program);
+            command.args(words).arg(&exe);
+            command
+        } else {
+            std::process::Command::new(&exe)
+        };
+    #[cfg(not(all(target_os = "linux", target_arch = "aarch64")))]
+    let mut command = std::process::Command::new(&exe);
+    command
+        .args([TEST, "--exact", "--nocapture"])
+        .env(CHILD, case)
+        .output()
+        .expect("spawn child")
+}
+
 #[test]
 fn cross_thread_frees_of_interleaved_runs_come_back_intact() {
     if std::env::var_os(CHILD).is_some() {
-        run_child();
+        child();
         return;
     }
-    let output = std::process::Command::new(std::env::current_exe().expect("exe"))
-        .args([TEST, "--exact", "--nocapture"])
-        .env(CHILD, "1")
-        .output()
-        .expect("spawn child");
+    let output = run_child("1");
     let stdout = String::from_utf8_lossy(&output.stdout);
     assert!(
         output.status.success() && stdout.contains("P641_REAL_CHILD_OK"),

@@ -114,13 +114,18 @@ impl Backing {
     }
 }
 
+/// The owner's carve: plan, then issue the planned word.
+fn issue_run(leaves: &ClassLeaves, start: usize, stride: usize, count: usize, class: u8) {
+    let word = leaves.plan_run(start, stride, count, class).expect("plan");
+    leaves.issue_run(word, start, stride, count, class);
+}
+
 /// Model classes: 0 = 16 B (stride 1), 1 = 32 B (stride 2), 3 = 64 B (stride 4).
 #[test]
 fn loom_publish_survives_run_word_updates_of_its_page() {
     loom::model(|| {
         let backing = Arc::new(Backing::new());
-        assert!(backing.leaves.prepare_run(0, 1, 2, 0));
-        backing.leaves.issue_run(0, 1, 2, 0);
+        issue_run(&backing.leaves, 0, 1, 2, 0);
         // Spawning is the block handoff to the producer.
         let shared = Arc::clone(&backing);
         let producer = thread::spawn(move || {
@@ -128,10 +133,8 @@ fn loom_publish_survives_run_word_updates_of_its_page() {
             assert!(shared.bitmap().publish(16), "issued block 1 rejected");
         });
         // Continue the run, add a second run, send a third to the leaf.
-        assert!(backing.leaves.prepare_run(2, 1, 2, 0));
-        backing.leaves.issue_run(2, 1, 2, 0);
-        assert!(backing.leaves.prepare_run(4, 2, 2, 1));
-        backing.leaves.issue_run(4, 2, 2, 1);
+        issue_run(&backing.leaves, 2, 1, 2, 0);
+        issue_run(&backing.leaves, 4, 2, 2, 1);
         assert!(backing.leaves.prepare(8, 3));
         assert!(backing.leaves.issue(8, 3));
         producer.join().unwrap();

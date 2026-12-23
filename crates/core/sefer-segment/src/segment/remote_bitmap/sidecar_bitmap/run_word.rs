@@ -26,6 +26,21 @@ impl RunWord {
         0
     }
 
+    /// Word of an empty page after one run of starts `lo ..= hi`.
+    #[inline]
+    pub(crate) fn single(lo: usize, hi: usize, class: u8) -> Self {
+        Self(u64::from_le_bytes([
+            class + 1,
+            lo as u8,
+            hi as u8,
+            0,
+            0,
+            0,
+            0,
+            0,
+        ]))
+    }
+
     /// Word after fresh starts `lo, lo + stride, ..= hi` of `page`; `None` =
     /// code them in the leaf. A stored code is never changed or removed.
     #[inline]

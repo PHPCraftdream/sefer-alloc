@@ -215,7 +215,9 @@ fn expected_for(rel: &str) -> (usize, usize, usize, usize) {
         "src/api/internal.rs" => (0, 1, 0, 5),
         // No-THP control rejects an explicit-huge flag before entering the backend.
         "src/api/advise_huge_pages.rs" => (1, 0, 1, 0),
-        "src/api/reserve.rs" => (0, 0, 0, 1),
+        // Two producers, both `granted_huge: false`: the plain and the 64 KiB page
+        // reservation (`MEM_64K_PAGES` is not a large page). No reader.
+        "src/api/reserve.rs" => (0, 0, 0, 2),
         "src/api/lazy_commit/reserve_aligned_lazy.rs" => (0, 0, 0, 1),
         "src/os/unix.rs" => (0, 0, 0, 7),
         "src/os/windows.rs" => (0, 0, 0, 2),
@@ -279,7 +281,7 @@ fn granted_huge_reader_enumeration_is_pinned() {
     assert_eq!(total.is_huge_calls, 6, "{REDERIVE_MSG}");
     assert_eq!(total.granted_huge_member_reads, 5, "{REDERIVE_MSG}");
     assert_eq!(total.bare_is_huge, 7, "{REDERIVE_MSG}");
-    assert_eq!(total.bare_granted_huge, 33, "{REDERIVE_MSG}");
+    assert_eq!(total.bare_granted_huge, 34, "{REDERIVE_MSG}");
 
     let reservation_rs =
         fs::read_to_string(src_dir.join("reservation.rs")).expect("read src/reservation.rs");
