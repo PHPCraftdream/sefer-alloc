@@ -108,7 +108,8 @@ impl HeapRegistry {
     #[doc(hidden)]
     #[must_use]
     pub fn dbg_claim_lease(choice: crate::alloc_core::CachedPayloadDecommit) -> Option<HeapLease> {
-        Self::claim_impl(|idx, dst| HeapCore::init_in(idx, dst, choice), |_| {})
+        // SAFETY: `claim_impl` materialises only a slot that never held a heap.
+        Self::claim_impl(|idx, dst| unsafe { build_slot(idx, dst, choice) }, |_| {})
     }
 
     /// R6-T03 test-only injection: make `claim_impl`'s constructor call
@@ -204,7 +205,8 @@ impl HeapRegistry {
     pub fn claim_lease(choice: crate::alloc_core::CachedPayloadDecommit) -> Option<HeapLease> {
         // No re-claim-time check: a plain `claim_lease` carries no config to
         // conflict with, so the "already initialised" hook is a no-op.
-        Self::claim_impl(|idx, dst| HeapCore::init_in(idx, dst, choice), |_| {})
+        // SAFETY: `claim_impl` materialises only a slot that never held a heap.
+        Self::claim_impl(|idx, dst| unsafe { build_slot(idx, dst, choice) }, |_| {})
     }
 
     /// `claim_lease` with the alloc-decommit config plumbing
@@ -219,7 +221,8 @@ impl HeapRegistry {
     ) -> Option<HeapLease> {
         Self::claim_impl(
             // First materialisation: use the caller's config.
-            |idx, dst| HeapCore::init_in_with_config(idx, dst, config),
+            // SAFETY: as in `claim_lease`.
+            |idx, dst| unsafe { build_slot_with_config(idx, dst, config) },
             |heap_ptr| {
                 // N2 (task #95): re-claim of an already-materialised slot.
                 // The slot's existing config (set at first materialisation)
@@ -820,6 +823,51 @@ unsafe fn bind_slot_counters(slot: &'static HeapSlot, heap: *mut HeapCore) {
     heap_ref.bind_tcache_hits(&slot.remote.tcache_hits);
     #[cfg(feature = "alloc-decommit")]
     heap_ref.bind_large_cache_hits(&slot.remote.large_cache_hits);
+}
+
+/// Build the heap of a slot; `deep-magazine` leaves its empty magazine slots
+/// unwritten.
+///
+/// # Safety
+///
+/// `dst` must be the storage of a registry slot that never held a heap: chunk
+/// pages come zeroed and a failed construction writes nothing.
+unsafe fn build_slot(
+    idx: u32,
+    dst: &mut core::mem::MaybeUninit<HeapCore>,
+    choice: crate::alloc_core::CachedPayloadDecommit,
+) -> bool {
+    #[cfg(all(feature = "deep-magazine", not(feature = "hardened")))]
+    {
+        // SAFETY: the caller's never-written slot storage is all zero.
+        unsafe { HeapCore::init_slot(idx, dst, choice) }
+    }
+    #[cfg(not(all(feature = "deep-magazine", not(feature = "hardened"))))]
+    {
+        HeapCore::init_in(idx, dst, choice)
+    }
+}
+
+/// [`build_slot`] with the large-cache `config`.
+///
+/// # Safety
+///
+/// As [`build_slot`].
+#[cfg(feature = "alloc-decommit")]
+unsafe fn build_slot_with_config(
+    idx: u32,
+    dst: &mut core::mem::MaybeUninit<HeapCore>,
+    config: crate::alloc_core::LargeCacheConfig,
+) -> bool {
+    #[cfg(all(feature = "deep-magazine", not(feature = "hardened")))]
+    {
+        // SAFETY: the caller's never-written slot storage is all zero.
+        unsafe { HeapCore::init_slot_with_config(idx, dst, config) }
+    }
+    #[cfg(not(all(feature = "deep-magazine", not(feature = "hardened"))))]
+    {
+        HeapCore::init_in_with_config(idx, dst, config)
+    }
 }
 
 /// Construction failure: release INITIALIZING to FREE. The next claimant

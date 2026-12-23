@@ -59,8 +59,21 @@ impl HeapCore {
         depot.ovf.disarm_all();
         self.depot = Some(depot);
         // G1-K7: open each depot class's overflow ring under the heap's budget.
+        // `deep-magazine`: a new slot's other classes are zero already (limit and
+        // marks), and writing them would touch their pages.
+        #[cfg(all(
+            feature = "alloc-decommit",
+            feature = "deep-magazine",
+            not(feature = "hardened")
+        ))]
+        let bound = super::depot::DEPOT_CLASSES;
+        #[cfg(all(
+            feature = "alloc-decommit",
+            not(all(feature = "deep-magazine", not(feature = "hardened")))
+        ))]
+        let bound = crate::alloc_core::size_classes::SMALL_CLASS_COUNT;
         #[cfg(feature = "alloc-decommit")]
-        for c in 0..crate::alloc_core::size_classes::SMALL_CLASS_COUNT {
+        for c in 0..bound {
             self.tcache.classes[c].limit =
                 super::depot_paths::open_limit(c, self.depot_budget as usize);
             self.tcache.classes[c].marks = 0;

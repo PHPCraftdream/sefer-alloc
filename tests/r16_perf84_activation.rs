@@ -1,6 +1,7 @@
 //! R16 item84 activation receipt only, not proof of a mask optimization.
 //! Hand-derived policy: capacity 16, half-flush 8; frees 17 and 25 overflow.
 //! Under `small-lane-batch`: capacity 64, half-flush 32; frees 65 and 97.
+//! Under `deep-magazine`: capacity 128, half-flush 64.
 //! A no-op flush-all mutant must fail the final count assertion (not run here).
 //! B4 depot (DP-3): a full magazine is parked whole while the depot has room,
 //! so each round first fills the 16 B class's depot; the policy below is the
@@ -12,9 +13,14 @@ use std::alloc::Layout;
 
 /// `small-lane-batch` is inert under `hardened`.
 const BATCHED: bool = cfg!(all(feature = "small-lane-batch", not(feature = "hardened")));
-const CAP: usize = if BATCHED { 64 } else { 16 };
-const HALF: usize = CAP / 2;
-/// Depot floor of the 16 B class, in magazines.
+const PINNED_CAP: usize = if cfg!(all(feature = "deep-magazine", not(feature = "hardened"))) {
+    128
+} else if BATCHED {
+    64
+} else {
+    16
+};
+/// Depot floor of the 16 B class, in records.
 const DEPOT_K0: usize = if BATCHED { 1 } else { 8 };
 
 /// G1-K7: heaps in this binary run with the depot overflow off (budget 0),
@@ -40,13 +46,17 @@ fn claim_floor_only() -> Option<sefer_alloc::registry::HeapLease> {
 #[test]
 fn overflow_boundaries_and_flush_all_activation() {
     let _ = bootstrap::ensure();
-    let cases = [(CAP, 0, CAP), (CAP + 1, 1, HALF + 1), (2 * CAP, 2, CAP)];
-    for (frees, expected_events, expected_final) in cases {
+    for case in 0..3 {
         let mut lease = claim_floor_only().expect("claim");
         let heap = lease.core();
         let layout = Layout::from_size_align(16, 8).unwrap();
         let class = heap.dbg_class_for(layout).expect("16 B class");
-        let mut ptrs = [core::ptr::null_mut(); 4 * CAP];
+        let cap = heap.dbg_free_park_cap(class).expect("16 B class");
+        assert_eq!(cap, PINNED_CAP);
+        let half = cap / 2;
+        let (frees, expected_events, expected_final) =
+            [(cap, 0, cap), (cap + 1, 1, half + 1), (2 * cap, 2, cap)][case];
+        let mut ptrs = vec![core::ptr::null_mut(); 4 * cap];
         for slot in &mut ptrs {
             *slot = heap.alloc(layout);
             assert!(!slot.is_null());
@@ -54,7 +64,7 @@ fn overflow_boundaries_and_flush_all_activation() {
         // Fill the depot from extra LIVE blocks, then pop the magazine empty
         // (magazine hits only, so the depot stays full).
         let mut depot_held = Vec::new();
-        for _ in 0..CAP * (DEPOT_K0 + 1) {
+        for _ in 0..cap * (DEPOT_K0 + 1) {
             let p = heap.alloc(layout);
             assert!(!p.is_null());
             depot_held.push(p);
@@ -80,13 +90,13 @@ fn overflow_boundaries_and_flush_all_activation() {
             unsafe { heap.dealloc(ptr, layout) };
             let after = heap.dbg_tcache_count(class);
             // Independent boundary specification, not read from SUT constants.
-            let expected = if i < CAP {
+            let expected = if i < cap {
                 i + 1
             } else {
-                HALF + 1 + (i - CAP) % HALF
+                half + 1 + (i - cap) % half
             };
             assert_eq!(usize::from(after), expected, "free {}", i + 1);
-            if usize::from(before) == CAP && usize::from(after) == HALF + 1 {
+            if usize::from(before) == cap && usize::from(after) == half + 1 {
                 events += 1;
             }
         }

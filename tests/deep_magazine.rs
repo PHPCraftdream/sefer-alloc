@@ -141,35 +141,77 @@ fn full_depot_half_flushes_the_oldest_blocks() {
     heap.dbg_flush_all();
 }
 
+#[cfg(any(feature = "misuse-checks", debug_assertions))]
+const CASE_VAR: &str = "SEFER_DEEP_MAGAZINE_CASE";
+
+/// Where the doubly freed block rests: the block's index and how many frees
+/// came first. 129 frees park blocks 0..64 and move 64..128 down.
+#[cfg(any(feature = "misuse-checks", debug_assertions))]
+const CASES: [(&str, usize, usize); 5] = [
+    ("depot_record", 0, DEPTH + 1),
+    ("moved_half", XFER, DEPTH + 1),
+    ("newest", DEPTH, DEPTH + 1),
+    ("lower_half_full", XFER, DEPTH + XFER),
+    ("upper_half_full", DEPTH + XFER - 1, DEPTH + XFER),
+];
+
+/// Frees one block twice. With `misuse-checks` the second free is a no-op;
+/// with debug assertions alone it aborts, so the parent runs this.
+#[cfg(any(feature = "misuse-checks", debug_assertions))]
+#[test]
+fn double_free_child() {
+    let Ok(case) = std::env::var(CASE_VAR) else {
+        return;
+    };
+    let _s = serial();
+    let (_, i, frees) = *CASES.iter().find(|c| c.0 == case).expect("case");
+    let mut lease = lease();
+    let heap = lease.core();
+    let blocks = take(heap, 16, 2 * DEPTH);
+    give(heap, 16, &blocks[..frees]);
+    let count = heap.dbg_tcache_count(0);
+    let live = heap.dbg_live_count_for(blocks[i]);
+    assert_eq!(heap.dbg_state_byte_state_for(blocks[i]), Some(MAG));
+    println!("ARMED");
+    std::io::Write::flush(&mut std::io::stdout()).unwrap();
+    give(heap, 16, &[blocks[i]]);
+    println!("SURVIVED");
+    assert_eq!(heap.dbg_tcache_count(0), count);
+    assert_eq!(heap.dbg_live_count_for(blocks[i]), live);
+    assert_eq!(heap.dbg_state_byte_state_for(blocks[i]), Some(MAG));
+    heap.dbg_flush_all();
+}
+
 /// Rejects: a double free accepted for a block in the lower half, the upper
 /// half, the moved half or the depot record.
 #[cfg(any(feature = "misuse-checks", debug_assertions))]
 #[test]
+#[cfg_attr(miri, ignore)]
 fn double_free_is_rejected_in_either_half() {
-    let _s = serial();
-    let mut lease = lease();
-    let heap = lease.core();
-    let blocks = take(heap, 16, 2 * DEPTH);
-    let check = |heap: &mut HeapCore, i: usize| {
-        let count = heap.dbg_tcache_count(0);
-        let live = heap.dbg_live_count_for(blocks[i]);
-        give(heap, 16, &[blocks[i]]);
-        assert_eq!(heap.dbg_tcache_count(0), count, "block {i}");
-        assert_eq!(heap.dbg_live_count_for(blocks[i]), live, "block {i}");
-        assert_eq!(heap.dbg_state_byte_state_for(blocks[i]), Some(MAG));
-    };
-    give(heap, 16, &blocks[..=DEPTH]);
-    // Depot record, moved half, newest block.
-    for i in [0, XFER - 1, XFER, DEPTH] {
-        check(heap, i);
+    for (case, ..) in CASES {
+        let output = std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", "double_free_child", "--nocapture"])
+            .env(CASE_VAR, case)
+            .output()
+            .unwrap();
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(stdout.contains("ARMED"), "{case}: {stdout} {stderr}");
+        let survives = cfg!(feature = "misuse-checks");
+        assert_eq!(
+            output.status.success(),
+            survives,
+            "{case}: {stdout} {stderr}"
+        );
+        assert_eq!(stdout.contains("SURVIVED"), survives, "{case}: {stdout}");
+        if !survives {
+            assert_ne!(output.status.code(), Some(101), "{case}: {stderr}");
+            assert!(
+                stderr.contains("misuse check rejected a free"),
+                "{case}: {stderr}"
+            );
+        }
     }
-    give(heap, 16, &blocks[DEPTH + 1..DEPTH + XFER]);
-    assert_eq!(heap.dbg_tcache_count(0) as usize, DEPTH);
-    // Lower half, upper half.
-    for i in [XFER, DEPTH + XFER - 1] {
-        check(heap, i);
-    }
-    heap.dbg_flush_all();
 }
 
 /// Rejects: a teardown drain that leaves the upper half or the depot record.

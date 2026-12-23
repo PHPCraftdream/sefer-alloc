@@ -227,7 +227,13 @@ export const OPTIN_ROWS = [
     kind: 'test',
     features: 'production-fast deep-magazine internals bench-internals',
     target: { flag: '--test', name: 'deep_magazine' },
-    extraArgs: ['--test', 'r34_18_heap_core_stack_pressure_pin', '--test', 'global_alloc'],
+    extraArgs: [
+      '--test', 'deep_magazine_untouched', '--test', 'r34_18_heap_core_stack_pressure_pin',
+      '--test', 'global_alloc', '--test', 'small_lane_batch', '--test', 'heap_core_depot',
+      '--test', 'state_byte_heap_magazine', '--test', 'wb3_depot_fast_lane_model',
+      '--test', 'g1_k7_depot_overflow', '--test', 'g1_k7_depot_overflow_order',
+      '--test', 'g1_k7_depot_overflow_hint', '--test', 'r6_t39_free_park_cap_equals_refill',
+    ],
     note: 'Capacity, issue order, double free, teardown and the model test.',
   },
   {
@@ -235,7 +241,10 @@ export const OPTIN_ROWS = [
     kind: 'test',
     features: 'production-fast deep-magazine virgin-zero-skip misuse-checks internals bench-internals',
     target: { flag: '--test', name: 'deep_magazine' },
-    extraArgs: ['--test', 'r34_18_heap_core_stack_pressure_pin'],
+    extraArgs: [
+      '--test', 'r34_18_heap_core_stack_pressure_pin', '--test', 'heap_core_depot',
+      '--test', 'state_byte_heap_magazine', '--test', 'g1_k7_depot_overflow',
+    ],
     note: 'Slots past the u64 virgin mask, and the lane with the state-byte checks.',
   },
   // `windows-64k-pages`. `--all-features` turns `numa-aware` and the lazy

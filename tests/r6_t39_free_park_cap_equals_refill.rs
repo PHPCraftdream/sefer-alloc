@@ -56,9 +56,12 @@
 
 use sefer_alloc::registry::{bootstrap, HeapRegistry};
 
-/// `small-lane-batch` (inert under `hardened`): 64 slots up to 1024 B.
+/// `small-lane-batch` (inert under `hardened`): 64 slots up to 1024 B, and 64
+/// blocks per refill at most. `deep-magazine`: 128 slots up to 144 B.
 const BATCHED: bool = cfg!(all(feature = "small-lane-batch", not(feature = "hardened")));
 const SMALL_DEPTH: usize = if BATCHED { 64 } else { 16 };
+const DEEP: bool = cfg!(all(feature = "deep-magazine", not(feature = "hardened")));
+const TINY_DEPTH: usize = if DEEP { 128 } else { SMALL_DEPTH };
 
 #[test]
 fn free_park_cap_pins_concrete_table_entries() {
@@ -68,7 +71,7 @@ fn free_park_cap_pins_concrete_table_entries() {
     let heap = lease.core();
 
     // (class index, expected cap) — see the derivation in the header comment.
-    let pinned: [(usize, usize); 5] = [(0, SMALL_DEPTH), (25, 16), (26, 14), (30, 8), (48, 1)];
+    let pinned: [(usize, usize); 5] = [(0, TINY_DEPTH), (25, 16), (26, 14), (30, 8), (48, 1)];
     for &(c, expected) in &pinned {
         assert_eq!(
             heap.dbg_free_park_cap(c),
@@ -77,26 +80,32 @@ fn free_park_cap_pins_concrete_table_entries() {
         );
     }
 
+    // The 144 B / 192 B edge of the 128-slot depth.
+    assert_eq!(heap.dbg_free_park_cap(6), Some(TINY_DEPTH));
+    assert_eq!(heap.dbg_free_park_cap(7), Some(SMALL_DEPTH));
+
     if BATCHED {
         // The 1024 B / 1200 B edge of the 64-slot depth.
         assert_eq!(heap.dbg_free_park_cap(17), Some(64));
         assert_eq!(heap.dbg_free_park_cap(18), Some(16));
     }
 
-    // SECONDARY oracle: the table still equals the live formula for every
-    // class (this alone was the old, tautological assertion).
+    // SECONDARY oracle: the table still equals the formula for every class,
+    // and a refill takes the park cap up to one exchange.
     let mut c = 0usize;
     while let Some(cap) = heap.dbg_free_park_cap(c) {
+        let depth = match c {
+            0..=6 => TINY_DEPTH,
+            7..=17 => SMALL_DEPTH,
+            _ => 16,
+        };
+        let block = sefer_alloc::SegmentLayout::SIZE_CLASS_TABLE[c];
         assert_eq!(
             cap,
-            heap.dbg_refill_n_for_class(c),
-            "FREE_PARK_CAP[{c}] drifted from refill_n_for_class(block_size({c}))"
+            (65_536 / block).clamp(1, depth),
+            "FREE_PARK_CAP[{c}] drifted from the byte budget"
         );
-        let depth = if c <= 17 { SMALL_DEPTH } else { 16 };
-        assert!(
-            (1..=depth).contains(&cap),
-            "cap out of 1..=TCACHE_CAP for class {c}"
-        );
+        assert_eq!(heap.dbg_refill_n_for_class(c), cap.min(SMALL_DEPTH));
         c += 1;
     }
     // The 49-entry default table. `medium-classes` builds (e.g. the CI

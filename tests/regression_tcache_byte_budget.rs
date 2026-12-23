@@ -59,9 +59,10 @@ impl Drop for SerialGuard {
 const REFILL_BYTE_BUDGET: usize = 64 * 1024;
 const TCACHE_CAP: usize = 16;
 
-/// Depth of the 16 B class: 64 under `small-lane-batch` (inert under
-/// `hardened`). Classes above 1024 B, probed for the clamp, stay at `TCACHE_CAP`.
-const SMALL_DEPTH: usize = if cfg!(all(feature = "small-lane-batch", not(feature = "hardened"))) {
+/// Refill of the 16 B class: 64 under `small-lane-batch` (inert under
+/// `hardened`), also when `deep-magazine` makes its magazine deeper. Classes
+/// above 1024 B, probed for the clamp, stay at `TCACHE_CAP`.
+const SMALL_REFILL: usize = if cfg!(all(feature = "small-lane-batch", not(feature = "hardened"))) {
     64
 } else {
     TCACHE_CAP
@@ -87,22 +88,22 @@ fn small_class_refill_unaffected_by_byte_budget() {
 
     let want = heap.dbg_refill_n_for_class(class_idx);
     assert_eq!(
-        want, SMALL_DEPTH,
-        "16B class's refill amount should be the full SMALL_DEPTH (byte budget \
-         far exceeds SMALL_DEPTH * block_size for tiny classes)"
+        want, SMALL_REFILL,
+        "16B class's refill amount should be the full SMALL_REFILL (byte budget \
+         far exceeds SMALL_REFILL * block_size for tiny classes)"
     );
 
     // Drive one refill (first alloc on an empty magazine) and confirm the
-    // magazine actually filled to SMALL_DEPTH - 1 remaining (one popped for
+    // magazine actually filled to SMALL_REFILL - 1 remaining (one popped for
     // the caller) — i.e. the refill really pulled `want` blocks.
     let p = heap.alloc(layout);
     assert!(!p.is_null(), "alloc must not fail");
     let mag_cnt = heap.dbg_tcache_count(class_idx);
     assert_eq!(
         mag_cnt as usize,
-        SMALL_DEPTH - 1,
+        SMALL_REFILL - 1,
         "after the first alloc (which triggers a refill), the magazine should \
-         hold SMALL_DEPTH - 1 blocks (one popped for the caller)"
+         hold SMALL_REFILL - 1 blocks (one popped for the caller)"
     );
 
     // SAFETY: $2 is a live allocation of this heap; layout matches.
@@ -110,7 +111,7 @@ fn small_class_refill_unaffected_by_byte_budget() {
     // Drain the magazine to avoid leaking state into later tests in this
     // binary (best-effort; other files already tolerate residual state via
     // per-file serialisation, but this keeps the test self-contained).
-    for _ in 0..(SMALL_DEPTH as u32) {
+    for _ in 0..(SMALL_REFILL as u32) {
         let p2 = heap.alloc(layout);
         if p2.is_null() {
             break;

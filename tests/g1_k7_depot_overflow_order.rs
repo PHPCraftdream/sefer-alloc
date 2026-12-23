@@ -75,11 +75,21 @@ fn free_all(heap: &mut HeapCore, size: usize, v: &[*mut u8]) {
     }
 }
 
-/// Allocate `mags` magazines' worth of class-64 blocks from an empty
-/// magazine, then free them in order: chunk `k` becomes magazine `k + 1`
-/// (a full magazine parks when the next block is freed), the last chunk
-/// stays live.
-fn fill(heap: &mut HeapCore, mags: usize) -> Vec<HashSet<usize>> {
+/// How many chunks of `MAG` blocks (the depot exchange size) the class-64
+/// magazine holds: its depth over `MAG`.
+fn live(heap: &HeapCore) -> usize {
+    assert_eq!(heap.dbg_refill_n_for_class(C64), MAG, "exchange size");
+    let depth = heap.dbg_free_park_cap(C64).expect("small class");
+    assert_eq!(depth % MAG, 0);
+    depth / MAG
+}
+
+/// Allocate a full magazine plus `parks` chunks of class-64 blocks from an
+/// empty magazine, then free them in order: chunk `k` becomes record `k + 1`
+/// (a full magazine parks its oldest chunk when the next block is freed), the
+/// last `live` chunks stay in the magazine.
+fn fill(heap: &mut HeapCore, parks: usize) -> Vec<HashSet<usize>> {
+    let mags = live(heap) + parks;
     assert_eq!(
         heap.dbg_tcache_count(C64),
         0,
@@ -97,15 +107,17 @@ fn chunks(v: &[*mut u8]) -> Vec<HashSet<usize>> {
         .collect()
 }
 
-/// Reissue the magazines `parked` (chunk `k` = magazine `k + 1`; the first
-/// `FLOOR` went to the floor, the last stayed live, the rest to the
+/// Reissue the chunks `parked` (chunk `k` = record `k + 1`; the first
+/// `FLOOR` went to the floor, the last `live` stayed live, the rest to the
 /// overflow) and check the order: the live magazine, then the floor top to
 /// bottom (it empties first), then the overflow newest to oldest.
 fn reissue_lifo(heap: &mut HeapCore, parked: &[HashSet<usize>]) -> Vec<*mut u8> {
     let n = parked.len();
-    let order: Vec<usize> = std::iter::once(n - 1)
+    let kept = n - live(heap);
+    let order: Vec<usize> = (kept..n)
+        .rev()
         .chain((0..FLOOR).rev())
-        .chain((FLOOR..n - 1).rev())
+        .chain((FLOOR..kept).rev())
         .collect();
     let again = alloc_n(heap, 64, MAG * n);
     for (g, got) in chunks(&again).iter().enumerate() {
@@ -162,7 +174,7 @@ fn reload_empties_the_floor_first_then_the_overflow_newest_first() {
     let mut lease = claim();
     let heap = lease.core();
     heap.dbg_flush_all();
-    let parked = fill(heap, 1 + FLOOR + 2);
+    let parked = fill(heap, FLOOR + 2);
     assert_eq!(heap.dbg_depot_len(C64), FLOOR + 2);
     let again = reissue_lifo(heap, &parked);
     free_all(heap, 64, &again);
@@ -176,7 +188,7 @@ fn idle_overflow_decays_oldest_first_by_half_per_epoch() {
     let mut lease = claim();
     let heap = lease.core();
     heap.dbg_flush_all();
-    let m = fill(heap, 1 + FLOOR + RING);
+    let m = fill(heap, FLOOR + RING);
     assert_eq!(heap.dbg_depot_len(C64), FLOOR + RING);
     let d0 = heap.dbg_depot_overflow()[DECAY];
     let (seen, keep) = drive_decay(heap, d0, (RING / 2) as u64, false);
@@ -202,7 +214,7 @@ fn idle_overflow_decays_oldest_first_by_half_per_epoch() {
     }
     assert_eq!(
         usize::from(heap.dbg_tcache_count(C64)),
-        MAG,
+        MAG * live(heap),
         "live magazine kept"
     );
     assert_eq!(heap.dbg_depot_len(C64), FLOOR + RING / 2);
@@ -231,14 +243,14 @@ fn the_ring_wraps_after_decay_and_stays_lifo() {
     let mut lease = claim();
     let heap = lease.core();
     heap.dbg_flush_all();
-    fill(heap, 1 + FLOOR + RING);
+    fill(heap, FLOOR + RING);
     let d0 = heap.dbg_depot_overflow()[DECAY];
     // Decay moves the ring head past the 8 oldest records.
     let (seen, keep) = drive_decay(heap, d0, (RING / 2) as u64, false);
     assert_eq!(*seen.last().unwrap(), (RING / 2) as u64);
     // Take everything back plus 7 fresh magazines, then park 15 overflow
     // records from head 8: records 8..15 then 0..6 (the wrap).
-    let live_and_parked = 1 + RING / 2 + FLOOR;
+    let live_and_parked = live(heap) + RING / 2 + FLOOR;
     let blocks = alloc_n(heap, 64, MAG * (live_and_parked + 7));
     assert_eq!(heap.dbg_depot_len(C64), 0);
     assert_eq!(heap.dbg_tcache_count(C64), 0);
@@ -263,7 +275,7 @@ fn virgin_refills_drive_decay_too() {
     let mut lease = claim();
     let heap = lease.core();
     heap.dbg_flush_all();
-    fill(heap, 1 + FLOOR + RING);
+    fill(heap, FLOOR + RING);
     let d0 = heap.dbg_depot_overflow()[DECAY];
     let (seen, keep) = drive_decay(heap, d0, (RING / 2) as u64, true);
     assert_eq!(
@@ -284,10 +296,10 @@ fn a_floor_sized_cycle_never_touches_a_full_overflow() {
     let mut lease = claim();
     let heap = lease.core();
     heap.dbg_flush_all();
-    fill(heap, 1 + FLOOR + RING);
+    fill(heap, FLOOR + RING);
     let s0 = heap.dbg_depot_overflow();
     for _ in 0..50 {
-        let v = alloc_n(heap, 64, MAG * (1 + IN_FLOOR));
+        let v = alloc_n(heap, 64, MAG * (live(heap) + IN_FLOOR));
         free_all(heap, 64, &v);
     }
     let s1 = heap.dbg_depot_overflow();

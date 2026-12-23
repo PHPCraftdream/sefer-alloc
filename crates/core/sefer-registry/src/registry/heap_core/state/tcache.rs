@@ -654,6 +654,29 @@ impl Tcache {
         }
     }
 
+    /// [`Self::init_in`] into zeroed memory: zero is already the empty class, so
+    /// only the non-zero park limits are written and no slot page is touched.
+    ///
+    /// # Safety
+    ///
+    /// `dst` must be valid for writes of `Self`, aligned, and every byte zero.
+    #[cfg(all(feature = "deep-magazine", not(feature = "hardened")))]
+    #[allow(unsafe_code)]
+    pub(crate) unsafe fn init_zeroed_in(dst: *mut Self) {
+        // SAFETY: the caller gives writable storage for `Self`; this only
+        // computes the address of its `classes` array.
+        let classes = unsafe { ::core::ptr::addr_of_mut!((*dst).classes) }.cast::<PerClass>();
+        let mut c = 0;
+        while c < SMALL_CLASS_COUNT {
+            let limit = crate::registry::heap_core::state::depot::DEPOT_CAP[c] as u16;
+            if limit != 0 {
+                // SAFETY: `c < SMALL_CLASS_COUNT`, the length of the array.
+                unsafe { ::core::ptr::addr_of_mut!((*classes.add(c)).limit).write(limit) };
+            }
+            c += 1;
+        }
+    }
+
     /// Construct an empty magazine (all counts zero, all slots null).
     /// `const fn` so it can be used in `HeapCore::new` with zero allocation
     /// at construction (M5-clean).

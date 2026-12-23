@@ -270,27 +270,30 @@ fn a_run_with_a_rejected_entry_is_not_grouped() {
     assert_eq!(addresses, want);
 }
 
-/// Red if the magazine keeps its 16-slot depth, or if classes above 1024 B get
-/// the deep one.
+/// Red if the magazine keeps its 16-slot depth, or if classes above a depth
+/// boundary get the deeper one.
 #[test]
 fn the_magazine_holds_64_blocks_up_to_1024_bytes() {
     let _guard = serial();
     let mut lease = lease();
     let heap = lease.core();
-    for (size, depth) in [(16, 64), (64, 64), (1024, 64), (4096, 16)] {
+    for size in [16, 64, 144, 192, 1024, 4096] {
+        let depth = pinned_depth(size);
         let c = heap.dbg_class_for(layout(size)).expect("small class");
         assert_eq!(heap.dbg_free_park_cap(c), Some(depth), "size {size}");
-        assert_eq!(heap.dbg_refill_n_for_class(c), depth, "size {size}");
+        // A refill takes at most one exchange of 64.
+        assert_eq!(heap.dbg_refill_n_for_class(c), depth.min(64), "size {size}");
     }
     let c = heap.dbg_class_for(layout(16)).expect("small class");
-    let held: Vec<*mut u8> = (0..64).map(|_| heap.alloc(layout(16))).collect();
+    let depth = heap.dbg_free_park_cap(c).expect("small class");
+    let held: Vec<*mut u8> = (0..depth).map(|_| heap.alloc(layout(16))).collect();
     heap.dbg_flush_all();
     for &p in &held {
         // SAFETY: a live block of this heap, freed once.
         unsafe { heap.dealloc(p, layout(16)) };
     }
-    assert_eq!(heap.dbg_tcache_count(c), 64);
-    let again: Vec<*mut u8> = (0..64).map(|_| heap.alloc(layout(16))).collect();
+    assert_eq!(usize::from(heap.dbg_tcache_count(c)), depth);
+    let again: Vec<*mut u8> = (0..depth).map(|_| heap.alloc(layout(16))).collect();
     let lifo: Vec<*mut u8> = held.iter().rev().copied().collect();
     assert_eq!(again, lifo);
     assert_eq!(heap.dbg_tcache_count(c), 0);
@@ -304,7 +307,7 @@ fn the_fallback_heap_is_built_in_place_and_serves() {
     let _guard = serial();
     let served = HeapCore::dbg_with_fallback_for_test(|heap| {
         let c = heap.dbg_class_for(layout(64)).expect("small class");
-        assert_eq!(heap.dbg_free_park_cap(c), Some(64));
+        assert_eq!(heap.dbg_free_park_cap(c), Some(pinned_depth(64)));
         assert_eq!(heap.dbg_tcache_count(c), 0);
         let held: Vec<*mut u8> = (0..130).map(|_| heap.alloc(layout(64))).collect();
         assert!(held.iter().all(|p| !p.is_null()));
@@ -312,6 +315,16 @@ fn the_fallback_heap_is_built_in_place_and_serves() {
         heap.dbg_flush_all();
     });
     assert!(served.is_some());
+}
+
+/// Magazine depth of the `size` class: 64 up to 1024 B and 16 above;
+/// `deep-magazine` makes it 128 up to 144 B.
+fn pinned_depth(size: usize) -> usize {
+    match size {
+        ..=144 if cfg!(all(feature = "deep-magazine", not(feature = "hardened"))) => 128,
+        ..=1024 => 64,
+        _ => 16,
+    }
 }
 
 fn release(heap: &mut HeapCore, blocks: &[*mut u8], size: usize) {

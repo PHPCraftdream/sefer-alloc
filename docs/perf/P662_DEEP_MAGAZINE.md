@@ -1,4 +1,4 @@
-# P662: `deep-magazine`, a 128-slot magazine for 16..144 B (opt-in code, not measured)
+# P662: `deep-magazine`, a 128-slot magazine for 16..144 B (opt-in code; results in `P662_RESULTS.md`)
 
 Task #590. Follows `P657_WINDOWS_WILD_RESEARCH.md` sections 4.1 and 6, row 2. No speedup is claimed.
 
@@ -29,7 +29,15 @@ an extra zeroing of a block that was virgin.
 ## Memory
 
 - `HeapCore`, and with it the registry slot, grows by 512 B per small class: 25,088 B with 49 classes. The
-  depot is unchanged. The heap constructor writes the whole magazine, so the growth is touched memory.
+  depot is unchanged.
+- Creating a heap in a new registry slot does not write the empty magazine slots. Slot chunks come zeroed from
+  the OS and zero is the empty magazine; only the non-zero park limits are written, so of the classes without a
+  depot (above 1024 B) no magazine page is touched. `tests/deep_magazine_untouched.rs` checks that with
+  `resident_pages` on Linux. The headers of the 18 depot classes are about 18.6 KiB apart end to end, so their
+  pages, slots included, are resident from the start.
+- Later use touches the rest: a refill or a free of a class, the first overflow park (it flags every class) and
+  the drain at thread exit (it writes every class).
+- The fallback heap (one per process, in a static that is not assumed zero) is still written whole.
 - A thread can cache up to 64 more blocks of each of the seven classes: 31,744 B of blocks per heap.
 
 ## Activation counter

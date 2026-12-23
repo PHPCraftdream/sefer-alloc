@@ -63,12 +63,13 @@ impl Drop for SerialGuard {
 }
 
 /// Full magazine depth of the 64 B class.
-const DEPTH: usize = if cfg!(feature = "small-lane-batch") {
+const PINNED_DEPTH: usize = if cfg!(all(feature = "deep-magazine", not(feature = "hardened"))) {
+    128
+} else if cfg!(feature = "small-lane-batch") {
     64
 } else {
     16
 };
-const HALF: usize = DEPTH / 2;
 /// 64-byte blocks: four segments' worth at 4 MiB per segment, so the depot
 /// fills early and most overflows meet a declining depot.
 const N: usize = 4 * 64 * 1024;
@@ -92,7 +93,11 @@ fn same_segment_half_flush_retires_half_a_magazine_and_keeps_the_freed_block() {
         .expect("64 B is a magazine class");
     // The free-side cap mirrors the refill budget; the half-flush (not the
     // R1-01 swap-top) runs only for a class whose cap is the full depth.
-    assert_eq!(heap.dbg_refill_n_for_class(c), DEPTH);
+    let depth = heap.dbg_free_park_cap(c).expect("small class");
+    assert_eq!(depth, PINNED_DEPTH);
+    let half_depth = depth / 2;
+    // Blocks one park takes out of the magazine.
+    let exchange = heap.dbg_refill_n_for_class(c);
     let state_bytes = cfg!(any(debug_assertions, feature = "misuse-checks"));
 
     let ptrs: Vec<*mut u8> = (0..N)
@@ -107,44 +112,46 @@ fn same_segment_half_flush_retires_half_a_magazine_and_keeps_the_freed_block() {
     heap.dbg_flush_all();
     assert_eq!(heap.dbg_tcache_count(c), 0);
 
-    let mut model: VecDeque<*mut u8> = VecDeque::with_capacity(DEPTH);
+    let mut model: VecDeque<*mut u8> = VecDeque::with_capacity(depth);
     let (mut parks, mut flushes, mut same_segment_flushes) = (0usize, 0usize, 0usize);
     for (i, &p) in ptrs.iter().enumerate() {
         let before = heap.dbg_tcache_count(c) as usize;
         assert_eq!(before, model.len(), "magazine model diverged at i={i}");
-        if before < DEPTH {
+        if before < depth {
             // SAFETY: `p` is a live block this heap allocated above, freed once.
             unsafe { heap.dealloc(p, layout) };
             model.push_back(p);
             continue;
         }
-        let half: Vec<*mut u8> = model.iter().take(HALF).copied().collect();
+        let half: Vec<*mut u8> = model.iter().take(half_depth).copied().collect();
         let root = heap.dbg_segment_base_of_ptr(p);
         let same = half
             .iter()
             .all(|&q| heap.dbg_segment_base_of_ptr(q) == root);
         let live_before = heap.dbg_live_count_for(p).expect("own small segment");
+        let parked_before = heap.dbg_depot_len(c);
         // SAFETY: as above.
         unsafe { heap.dealloc(p, layout) };
+        let parked = heap.dbg_depot_len(c) > parked_before;
         match heap.dbg_tcache_count(c) as usize {
-            // The depot took the full magazine; `p` starts the next one.
-            1 => {
+            // The depot took the oldest blocks; `p` was pushed on the rest.
+            n if parked && n == depth - exchange + 1 => {
                 parks += 1;
-                model.clear();
+                model.drain(..exchange);
                 model.push_back(p);
             }
             // Overflow half-flush: the oldest half left, `p` was pushed.
-            n if n == DEPTH - HALF + 1 => {
+            n if !parked && n == depth - half_depth + 1 => {
                 flushes += 1;
-                model.drain(..HALF);
+                model.drain(..half_depth);
                 model.push_back(p);
                 if same {
                     same_segment_flushes += 1;
                     let live_after = heap.dbg_live_count_for(p).expect("own small segment");
                     assert_eq!(
                         live_before - live_after,
-                        HALF as u32,
-                        "a same-segment half-flush retires exactly {HALF} credits (i={i})"
+                        half_depth as u32,
+                        "a same-segment half-flush retires exactly {half_depth} credits (i={i})"
                     );
                     if state_bytes {
                         for &q in &half {

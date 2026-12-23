@@ -174,7 +174,10 @@ fn t3_double_free_flushed_block_still_caught_by_bitmap() {
         unsafe { heap.dealloc(p, layout) };
     }
 
-    // Double-free the FIRST block (long since flushed to BinTable).
+    // A deep magazine and its depot can hold all of them: flush.
+    heap.dbg_flush_all();
+
+    // Double-free the FIRST block (now on a BinTable free list).
     // The bitmap M2 guard should catch it (no-op or panic, but NOT
     // corruption). We simply assert the allocator still works after.
     unsafe { heap.dealloc(ptrs[0], layout) };
