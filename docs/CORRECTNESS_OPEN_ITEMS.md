@@ -313,7 +313,7 @@ card. A reader or script citing a `[T]` item by number looks it up here (or grep
   50/51/54/55/64/65/70/72/73/74/76/88/92 are each "a real test exists, but
   no gate runs it, or runs it under the wrong profile/feature set"; 19/25
   are the same shape for MSRV and a compile-fail harness specifically.
-- **`docs/correctness-open-items/TRACKED_test_flakiness.md`** (2
+- **`docs/correctness-open-items/TRACKED_test_flakiness.md`** (3
   open cards + 8 retained resolved records) — flaky /
   order-dependent / scheduler-sensitive tests. Criterion:
   a test that fails intermittently because of timing, thread ordering, or
@@ -353,13 +353,13 @@ card. A reader or script citing a `[T]` item by number looks it up here (or grep
   for a crate about to ship; 100 is the first independent audit of this
   campaign to target `numa-shim` rather than `aligned-vmem`, another
   explicit NO-GO verdict.
-- **`docs/correctness-open-items/TRACKED_process_record.md`** (11
+- **`docs/correctness-open-items/TRACKED_process_record.md`** (12
   cards) — commit-message / count / citation record corrections.
   Criterion: the card's entire content is a RECORD correction — a wrong
   count, a wrong citation, a commit-prefix taxonomy mis-slot, or a "filed
   as a follow-up" claim that was never actually filed — needing no code,
   test, or script change, only an accurate durable record. Evidence: 10 of
-  the 11 cards (all but 86) are explicitly tagged "record correction" or
+  the first 11 cards (all but 86) are explicitly tagged "record correction" or
   "closed on filing" in their own card header, the strongest possible
   signal this is a real, self-declared category rather than an imposed
   one; 78/79/81/83 are R30-12 taxonomy mis-slots and commit-body count
@@ -382,11 +382,10 @@ card. A reader or script citing a `[T]` item by number looks it up here (or grep
   gap is only that edition 2024 would make the implicit form a hard error).
   The remaining cards have their individually stated subjects and triggers.
 - **`docs/correctness-open-items/ACTIVE.md`** — the **[A]** tier: active
-  cards, a real next step a round should consider taking. 7 numbered cards
-  currently (re-derived at the R16 close-out with the census command below:
-  items 1, 2, 11, 13, 62, 162, 163; items 172, 173, 174 moved to
-  `RESOLVED.md` as CLOSED; R15 recorded "8", but its own count was 9, and R16
-  recorded 10 before those closures).
+  cards, a real next step a round should consider taking. 2 numbered cards
+  (items 162, 163). On 2026-12-23 (task #587) item 2 moved to
+  `TRACKED_process_record.md`, item 13 to `TRACKED_test_flakiness.md` as
+  `[T]`, and items 1, 11 and 62 to `RESOLVED.md` as CLOSED.
 - **`docs/correctness-open-items/RESOLVED.md`** — the "Recently resolved
   (closure trail)" section: current review closures may carry their full
   narratives inline; older moved entries have one-line pointers to
@@ -421,13 +420,17 @@ grep -cE '^\| *[0-9]+[a-z]? *\| `TRACKED_[^`]+\.md` \|' docs/CORRECTNESS_OPEN_IT
 
 | Item | File |
 | --- | --- |
+| 1 | `RESOLVED.md` |
+| 2 | `TRACKED_process_record.md` |
 | 5 | `TRACKED_hook_safety.md` |
 | 6 | `TRACKED_platform_contracts.md` |
 | 7 | `TRACKED_hook_safety.md` |
 | 8 | `TRACKED_hook_safety.md` |
 | 9 | `TRACKED_hook_safety.md` |
 | 10 | `TRACKED_process_record.md` |
+| 11 | `RESOLVED.md` |
 | 12 | `TRACKED_test_flakiness.md` |
+| 13 | `TRACKED_test_flakiness.md` |
 | 14 | `TRACKED_test_flakiness.md` |
 | 16 | `TRACKED_correctness_residuals.md` |
 | 17 | `TRACKED_verification_coverage.md` |
@@ -463,6 +466,7 @@ grep -cE '^\| *[0-9]+[a-z]? *\| `TRACKED_[^`]+\.md` \|' docs/CORRECTNESS_OPEN_IT
 | 59b | `TRACKED_platform_contracts.md` |
 | 60 | `TRACKED_platform_contracts.md` |
 | 61 | `TRACKED_verification_coverage.md` |
+| 62 | `RESOLVED.md` |
 | 63 | `TRACKED_test_flakiness.md` |
 | 64 | `TRACKED_ci_gate_coverage.md` |
 | 65 | `TRACKED_ci_gate_coverage.md` |
