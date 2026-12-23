@@ -147,7 +147,9 @@ unexpected_cfgs = { level = "warn", check-cfg = ['cfg(loom)', 'cfg(kani)', 'cfg(
     # P504 (task #444): the compact prefix is a real Cargo feature
     # (`compact-segment-prefix`), so it needs no check-cfg entry. `cfg(miri)`
     # is listed because the effective-layout predicate consults it.
-    'cfg(miri)'] }
+    'cfg(miri)',
+    # Dummy arms of `examples/g1_wild_judge`, for its isolation check.
+    'cfg(judge_extra_arms)'] }
 
 [lints]
 # Inherit the workspace-shared lint table above ([workspace.lints.rust]).

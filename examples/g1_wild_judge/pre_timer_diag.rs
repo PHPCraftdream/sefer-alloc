@@ -3,13 +3,19 @@
 #[cfg(all(feature = "internals", feature = "bench-internals"))]
 use super::SEFER;
 use super::{
-    arm::Arm, carve_first_diag, diag, p429_diag, phase_diag, realloc_diag, scenarios,
-    slow_path_diag, tail_diag, PreTimer, Run,
+    arm::Arm, carve_first_diag, diag, p429_diag, phase_diag, realloc_diag, slow_path_diag,
+    tail_diag, PreTimer, Run,
 };
 
 /// Take the existing baselines at their original location relative to
 /// `Run::new`, `realloc_prepare`, and `Instant::now()`.
-pub(super) fn begin(scenario: &str, arm: Arm, run: &mut Run, p448_on: bool) -> PreTimer {
+pub(super) fn begin(
+    scenario: &str,
+    arm: Arm,
+    run: &mut Run,
+    p448_on: bool,
+    prepare: fn(&mut Run, &str),
+) -> PreTimer {
     // Binary-origin feature identity for the P435 slot, emitted before the timer; printed only
     // by feature-on builds or when the slot sets WJ_P435_MARK, so ordinary stdout is unchanged.
     if cfg!(feature = "free-route-bank-first") || std::env::var_os("WJ_P435_MARK").is_some() {
@@ -42,7 +48,7 @@ pub(super) fn begin(scenario: &str, arm: Arm, run: &mut Run, p448_on: bool) -> P
         feature = "alloc-decommit"
     )))]
     let _ = run_diag.seg_counters();
-    scenarios::realloc_prepare(run, scenario);
+    prepare(run, scenario);
     #[cfg(all(
         feature = "internals",
         feature = "alloc-decommit",

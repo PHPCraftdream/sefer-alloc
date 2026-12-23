@@ -20,6 +20,10 @@ see [docs/changelog/README.md](docs/changelog/README.md) for the table of conten
 
 ## [0.3.0] (unreleased)
 
+### Measurement tool: the wild judge gets one code path per arm, task #593 (2026-12-23)
+
+- [measurement] No library code changed. `examples/g1_wild_judge` times each arm of the living workflows through its own directly called functions, chosen once before the timer; other arms share the old `match`. New record field `dispatch`; `--cfg judge_extra_arms` adds dummy arms for an isolation check. Not measured; times are not comparable with earlier judges (`docs/perf/P658_JUDGE_PER_ARM.md`).
+
 ### feat(opt-in): `large-region`, mode `Auto` behind the density gate, the default, task #589 (2026-12-23)
 
 - [perf(opt-in)] Not measured; no speedup is claimed. With `large-region` the default mode is now `Auto`: the density gate of `dense-large-huge` routes eligible Large blocks to the shared regions only after it opened, takes a check now and then past the Large cache (a block of at most 1 MiB, or below 8 MiB after 64 allocations), empties the Large cache of spans the regions replace, and on closing returns all free region memory. A refused `peak-retention` share sends new blocks to the old path until the next decay step. A sparse program creates no region and keeps its Large cache. Builds without the feature are unchanged. `HeapCore` grows by 80 bytes under the feature only.

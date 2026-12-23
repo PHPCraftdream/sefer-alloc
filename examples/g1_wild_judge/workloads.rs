@@ -4,6 +4,7 @@
 //! diagnostic hooks. Returns the idle dense-phase timer (`None` everywhere
 //! except the idle rows), exactly as the inline block did.
 
+use super::arm_alloc::ArmAlloc;
 use super::idle_diag;
 use super::pre_timer::PreTimer;
 use super::run::Run;
@@ -23,7 +24,7 @@ use std::time::Instant;
 // `pre_timer` is consumed only by the cfg-gated P222 regrow block; the import
 // above and this parameter go unused together under the other cfg combinations.
 #[allow(unused_variables)]
-pub(super) fn run_workload(
+pub(super) fn run_workload<A: ArmAlloc>(
     a: &[String],
     arm: Arm,
     p448_on: bool,
@@ -40,35 +41,35 @@ pub(super) fn run_workload(
         // (targeted diagnostic builds only; `grow1k` below passes `false`).
         "grow64" => {
             if p448_on {
-                p448_no_flush::run_scenario(run, &mut r, "grow64");
+                p448_no_flush::run_scenario::<A>(run, &mut r, "grow64");
             } else {
                 // P467 fix: ID vector created only under the targeted diag gate (see p428_targeted.rs).
                 let mut p428_ids = p428_targeted::target_ids();
-                scenarios::grow_fixed(run, 64, GIB * scale, true, p428_ids.as_mut());
+                scenarios::grow_fixed::<A>(run, 64, GIB * scale, true, p428_ids.as_mut());
             }
         }
         "grow1k" => {
             // Untargeted scenario: NO ID vector (never allocated, no pushes).
-            scenarios::grow_fixed(run, 1024, GIB * scale, false, None);
+            scenarios::grow_fixed::<A>(run, 1024, GIB * scale, false, None);
         }
         "growmix" => {
             if p448_on {
-                p448_no_flush::run_scenario(run, &mut r, "growmix");
+                p448_no_flush::run_scenario::<A>(run, &mut r, "growmix");
             } else {
                 // Task #401/P428: ID-vector collection plus targeted free-window marker (p428_targeted.rs).
-                p428_targeted::growmix_marker(run, &mut r, arm, GIB * scale);
+                p428_targeted::growmix_marker::<A>(run, &mut r, arm, GIB * scale);
             }
         }
         "regrow" => {
             let half = GIB * scale / 2.0;
             let mut v = Vec::new();
-            scenarios::grow_mix(run, &mut r, half, &mut v, &mut None);
+            scenarios::grow_mix::<A>(run, &mut r, half, &mut v, &mut None);
             // P504: first-fill count; lifetime seg_reserved includes the second phase.
             compact_prefix_diag::record_fill_boundary();
             let mut keep = Vec::with_capacity(v.len());
             for (i, b) in v.into_iter().enumerate() {
                 if i % 2 == 1 {
-                    run.free(b.0, b.1);
+                    run.free::<A>(b.0, b.1);
                 } else {
                     keep.push(b);
                 }
@@ -90,35 +91,37 @@ pub(super) fn run_workload(
                     pre_timer.p222.3 = SEFER.dbg_current_pooled_count();
                 }
             }
-            scenarios::grow_mix(run, &mut r, half, &mut keep, &mut None);
-            scenarios::free_all(run, keep);
+            scenarios::grow_mix::<A>(run, &mut r, half, &mut keep, &mut None);
+            scenarios::free_all::<A>(run, keep);
         }
         // The pre-existing `large` body moved to scenarios.rs (duplicated into
         // `large_dense` with page touches added); identical RNG order, alloc/
         // free/replacement counts, sampling points and output bytes.
-        "large" => scenarios::large(run, &mut r, scale),
+        "large" => scenarios::large::<A>(run, &mut r, scale),
         "burst" => {
             for _ in 0..(6_000.0 * scale) as usize {
-                scenarios::burst(run, &mut r);
+                scenarios::burst::<A>(run, &mut r);
             }
         }
-        "wild" => scenarios::wild(run, &mut r, scale, false),
-        "phase" => scenarios::wild(run, &mut r, scale, true),
-        "large_dense" => scenarios::large_dense(run, &mut r, scale),
+        "wild" => scenarios::wild::<A>(run, &mut r, scale, false),
+        "phase" => scenarios::wild::<A>(run, &mut r, scale, true),
+        "large_dense" => scenarios::large_dense::<A>(run, &mut r, scale),
         // P422 idle protocol: the EXACT unchanged `large_dense` body, then
         // (checkpoint) pause / no-pause, ONE Large op, checkpoints, free.
         // The published wall_ns covers ONLY the dense phase; see idle_diag.rs.
         "large_dense_idle1" | "large_dense_idle1_nopause" => {
             let dense_t = Instant::now();
-            scenarios::large_dense(run, &mut r, scale);
+            scenarios::large_dense::<A>(run, &mut r, scale);
             let dense_ns = dense_t.elapsed().as_nanos();
-            idle_wall_ns = Some(idle_diag::idle_tail(run, arm, &a[1], idle_pre, dense_ns));
+            idle_wall_ns = Some(idle_diag::idle_tail::<A>(
+                run, arm, &a[1], idle_pre, dense_ns,
+            ));
         }
-        "vecgrow" => scenarios::vecgrow(run, scale),
+        "vecgrow" => scenarios::vecgrow::<A>(run, scale),
         // Task #366: P337 realloc-chain scenarios (warm-up chain already ran
         // before the timer, outside the counter/advice window).
-        "realloc_x2_cold" | "realloc_x2_warm" => scenarios::realloc_chain_x2(run),
-        "realloc_x1p25" => scenarios::realloc_chain_x1p25(run),
+        "realloc_x2_cold" | "realloc_x2_warm" => scenarios::realloc_chain_x2::<A>(run),
+        "realloc_x1p25" => scenarios::realloc_chain_x1p25::<A>(run),
         x => panic!("unknown scenario {x}"),
     }
     idle_wall_ns

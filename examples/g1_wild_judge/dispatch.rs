@@ -1,5 +1,6 @@
-//! Per-arm allocator dispatch of the judge: the `#[inline(never)]` entry points `a_alloc`, `a_dealloc` and
-//! `a_realloc`. Moved verbatim out of `enabled.rs` (file-length limit); no behavior change.
+//! The `match`-on-the-arm entry points (`a_alloc`, `a_dealloc`, `a_realloc`):
+//! the path of the shared (historical) arms, see `shared_arm.rs`. The timed
+//! per-arm paths are in `per_arm.rs`.
 
 use std::alloc::{GlobalAlloc, Layout, System};
 
@@ -328,6 +329,14 @@ pub(super) fn a_alloc(arm: Arm, size: usize) -> *mut u8 {
             Arm::SeferIdle1 => {
                 unreachable!("idle protocol arm rejected before workload")
             }
+            #[cfg(judge_extra_arms)]
+            Arm::Extra1 => super::extra_arms::EXTRA1.alloc(l),
+            #[cfg(judge_extra_arms)]
+            Arm::Extra2 => super::extra_arms::EXTRA2.alloc(l),
+            #[cfg(judge_extra_arms)]
+            Arm::Extra3 => super::extra_arms::EXTRA3.alloc(l),
+            #[cfg(judge_extra_arms)]
+            Arm::Extra4 => super::extra_arms::EXTRA4.alloc(l),
             Arm::Mi => MI.alloc(l),
             Arm::Sys => System.alloc(l),
         }
@@ -596,6 +605,14 @@ pub(super) fn a_dealloc(arm: Arm, p: *mut u8, size: usize) {
             Arm::SeferIdle1 => {
                 unreachable!("idle protocol arm rejected before workload")
             }
+            #[cfg(judge_extra_arms)]
+            Arm::Extra1 => super::extra_arms::EXTRA1.dealloc(p, l),
+            #[cfg(judge_extra_arms)]
+            Arm::Extra2 => super::extra_arms::EXTRA2.dealloc(p, l),
+            #[cfg(judge_extra_arms)]
+            Arm::Extra3 => super::extra_arms::EXTRA3.dealloc(p, l),
+            #[cfg(judge_extra_arms)]
+            Arm::Extra4 => super::extra_arms::EXTRA4.dealloc(p, l),
             Arm::Mi => MI.dealloc(p, l),
             Arm::Sys => System.dealloc(p, l),
         }
@@ -864,6 +881,14 @@ pub(super) fn a_realloc(arm: Arm, p: *mut u8, old: usize, new: usize) -> *mut u8
             Arm::SeferIdle1 => {
                 unreachable!("idle protocol arm rejected before workload")
             }
+            #[cfg(judge_extra_arms)]
+            Arm::Extra1 => super::extra_arms::EXTRA1.realloc(p, l, new),
+            #[cfg(judge_extra_arms)]
+            Arm::Extra2 => super::extra_arms::EXTRA2.realloc(p, l, new),
+            #[cfg(judge_extra_arms)]
+            Arm::Extra3 => super::extra_arms::EXTRA3.realloc(p, l, new),
+            #[cfg(judge_extra_arms)]
+            Arm::Extra4 => super::extra_arms::EXTRA4.realloc(p, l, new),
             Arm::Mi => MI.realloc(p, l, new),
             Arm::Sys => System.realloc(p, l, new),
         }

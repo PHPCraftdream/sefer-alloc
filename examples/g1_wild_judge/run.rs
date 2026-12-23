@@ -8,8 +8,9 @@
 
 use std::time::Instant;
 
+use super::arm_alloc::ArmAlloc;
 use super::p429_diag::Phases;
-use super::{a_alloc, a_dealloc, a_realloc, Arm, Prof, SegModel};
+use super::{Arm, Prof, SegModel};
 
 pub(super) struct Run {
     pub(super) arm: Arm,
@@ -75,7 +76,7 @@ impl Run {
             e.1 += 1;
         }
     }
-    pub(super) fn alloc(&mut self, size: usize) -> *mut u8 {
+    pub(super) fn alloc<A: ArmAlloc>(&mut self, size: usize) -> *mut u8 {
         let t = self.split.map(|_| Instant::now());
         let tp = (self.prof.is_some() && size > 256 << 10).then(Instant::now);
         #[cfg(all(
@@ -85,7 +86,7 @@ impl Run {
             feature = "large-dense-levers"
         ))]
         let p429 = self.p429.is_some().then(Instant::now);
-        let p = a_alloc(self.arm, size);
+        let p = A::alloc(size);
         self.note(0, size, t);
         assert!(!p.is_null(), "allocation of {size} bytes failed");
         // SAFETY: `p` is a fresh block of `size` >= 1 bytes.
@@ -111,7 +112,7 @@ impl Run {
         self.sum = self.sum.wrapping_add(size as u64);
         p
     }
-    pub(super) fn free(&mut self, p: *mut u8, size: usize) {
+    pub(super) fn free<A: ArmAlloc>(&mut self, p: *mut u8, size: usize) {
         #[cfg(all(
             feature = "internals",
             feature = "bench-internals",
@@ -126,7 +127,7 @@ impl Run {
         if let Some(m) = self.seg.as_mut() {
             m.on_free(p, size);
         }
-        a_dealloc(self.arm, p, size);
+        A::dealloc(p, size);
         self.note(1, size, t);
         if let (Some(f), Some(tp)) = (self.prof.as_mut(), tp) {
             f.large_free.0 += tp.elapsed().as_nanos() as u64;
@@ -187,9 +188,9 @@ impl Run {
     pub(super) fn set_p429(&mut self, _scenario: &str) {
         let _ = self;
     }
-    pub(super) fn realloc(&mut self, p: *mut u8, old: usize, new: usize) -> *mut u8 {
+    pub(super) fn realloc<A: ArmAlloc>(&mut self, p: *mut u8, old: usize, new: usize) -> *mut u8 {
         let tp = self.prof.is_some().then(Instant::now);
-        let q = a_realloc(self.arm, p, old, new);
+        let q = A::realloc(p, old, new);
         assert!(!q.is_null(), "reallocation to {new} bytes failed");
         // SAFETY: `q` holds `new` >= 1 bytes.
         unsafe { q.add(new - 1).write(2) };

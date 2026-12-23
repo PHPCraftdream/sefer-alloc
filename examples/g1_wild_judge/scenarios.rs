@@ -8,6 +8,7 @@
 
 use std::time::Instant;
 
+use super::arm_alloc::ArmAlloc;
 use super::{Blocks, Run, GIB, WILD_CAP};
 
 /// One `WJ_SEGMODEL`/smaps sample point; shared by every scenario phase.
@@ -135,7 +136,12 @@ fn phase_size(r: &mut Rng, phase: usize) -> usize {
 /// stable, unique symbol name is chosen for
 /// `--toggle-collect='*callgrind_free_grow64_interval*'`.
 #[inline(never)]
-fn callgrind_free_grow64_interval(run: &mut Run, v: &[*mut u8], size: usize, fold_on: bool) {
+fn callgrind_free_grow64_interval<A: ArmAlloc>(
+    run: &mut Run,
+    v: &[*mut u8],
+    size: usize,
+    fold_on: bool,
+) {
     // AO-1 path-activation oracle (`WJ_ORDER=1`, off in timed runs): the share of consecutive allocations whose address step is `+size`.
     if std::env::var_os("WJ_ORDER").is_some() {
         let up = v
@@ -168,14 +174,14 @@ fn callgrind_free_grow64_interval(run: &mut Run, v: &[*mut u8], size: usize, fol
     let p428_free = if fold_on {
         let t = super::slow_path_diag::window_split_free_begin();
         for &p in v {
-            run.free(p, size);
+            run.free::<A>(p, size);
             super::slow_path_diag::flush_diag_record_free_size(size);
         }
         t
     } else {
         let t = super::slow_path_diag::window_split_free_begin();
         for &p in v {
-            run.free(p, size);
+            run.free::<A>(p, size);
         }
         t
     };
@@ -183,13 +189,13 @@ fn callgrind_free_grow64_interval(run: &mut Run, v: &[*mut u8], size: usize, fol
     let _ = fold_on; // no fold code is compiled in this cfg; fold_on is false
     #[cfg(not(feature = "bench-internals"))]
     for &p in v {
-        run.free(p, size);
+        run.free::<A>(p, size);
     }
     #[cfg(feature = "bench-internals")]
     super::slow_path_diag::window_split_free_done(p428_free);
 }
 
-pub(super) fn grow_fixed(
+pub(super) fn grow_fixed<A: ArmAlloc>(
     run: &mut Run,
     size: usize,
     target: f64,
@@ -199,7 +205,7 @@ pub(super) fn grow_fixed(
     let n = (target / size as f64) as usize;
     let mut v = Vec::with_capacity(n);
     for i in 0..n {
-        v.push(run.alloc(size));
+        v.push(run.alloc::<A>(size));
         // P428 (task #414): stable sequential ID, allocated in the SAME order
         // as the block, in a separate `Vec<u32>` parallel to the target block
         // list (`Blocks` itself is untouched). ONLY the targeted diagnostic
@@ -230,7 +236,7 @@ pub(super) fn grow_fixed(
         // metrics cannot read a P496 run). One `active()` read per marker,
         // before the timed region — no per-free overhead in ordinary mode.
         if super::p496_route_diag::active() {
-            super::p496_route_diag::grow64_window(run, &v, size);
+            super::p496_route_diag::grow64_window::<A>(run, &v, size);
             if super::phase_diag::PHASE_DIAG {
                 super::phase_diag::mark_post_last_free();
             }
@@ -275,7 +281,7 @@ pub(super) fn grow_fixed(
         // the P421 hook and counter snapshots below stay OUTSIDE.
         #[cfg(feature = "bench-internals")]
         let p461_t0 = super::slow_path_diag::flush_ablate_time_start();
-        callgrind_free_grow64_interval(run, &v, size, p467_fold_on);
+        callgrind_free_grow64_interval::<A>(run, &v, size, p467_fold_on);
         #[cfg(feature = "bench-internals")]
         super::slow_path_diag::flush_ablate_time_stop(p461_t0);
         // P421 END boundary hook runs as the FIRST action after the marker
@@ -307,7 +313,7 @@ pub(super) fn grow_fixed(
     // P316: unified sample at the grow/fill peak (live maximum of the phase); `smaps::sample` also updates `ANON_HUGE_PEAK` from the same observed value.
     sample_smaps(run);
     for p in v {
-        run.free(p, size);
+        run.free::<A>(p, size);
     }
     // Task #389: phase boundary IMMEDIATELY after the LAST free (compile-time
     // gated by PHASE_DIAG, build-time `WJ_PHASE_DIAG`).
@@ -336,7 +342,7 @@ pub(super) fn shuffle<T>(r: &mut Rng, v: &mut [T]) {
 /// name is chosen for
 /// `--toggle-collect='*callgrind_free_growmix_interval*'`.
 #[inline(never)]
-pub(super) fn callgrind_free_growmix_interval(
+pub(super) fn callgrind_free_growmix_interval<A: ArmAlloc>(
     run: &mut Run,
     r: &mut Rng,
     v: &mut Blocks,
@@ -352,10 +358,10 @@ pub(super) fn callgrind_free_growmix_interval(
     super::slow_path_diag::window_split_shuffle_done(p428_shuffle);
     // P467: `fold_on` was resolved ONCE outside the marker (enabled.rs) and
     // is forwarded into the body unchanged.
-    free_all_body(run, core::mem::take(v), fold_on);
+    free_all_body::<A>(run, core::mem::take(v), fold_on);
 }
 
-pub(super) fn grow_mix(
+pub(super) fn grow_mix<A: ArmAlloc>(
     run: &mut Run,
     r: &mut Rng,
     target: f64,
@@ -364,7 +370,7 @@ pub(super) fn grow_mix(
 ) {
     while (run.live as f64) < target {
         let s = r.log_size(16, 4096);
-        v.push((run.alloc(s), s));
+        v.push((run.alloc::<A>(s), s));
         // P428 (task #414): stable sequential ID in allocation order,
         // parallel to `v` (shared `Blocks` untouched). ONLY the targeted
         // diagnostic `growmix` arm captures the ID vector (`regrow` and every
@@ -390,7 +396,7 @@ pub(super) fn grow_mix(
 
 /// The `free_all` workload body WITHOUT the P421 end boundary hook (task #401
 /// split): the sampler, teardown timing and frees only.
-fn free_all_body(run: &mut Run, v: Blocks, fold_on: bool) {
+fn free_all_body<A: ArmAlloc>(run: &mut Run, v: Blocks, fold_on: bool) {
     // P428 (task #414): the `free_all` prologue is hoisted BEFORE the sample
     // so nothing but the loop below can land in `free_only_ns`. SAFE: setting
     // `run.teardown` here is behavior-identical — the flag gates ONLY
@@ -432,14 +438,14 @@ fn free_all_body(run: &mut Run, v: Blocks, fold_on: bool) {
     let p428_free = if fold_on {
         let t = super::slow_path_diag::window_split_free_begin();
         for (p, s) in v {
-            run.free(p, s);
+            run.free::<A>(p, s);
             super::slow_path_diag::flush_diag_record_free_size(s);
         }
         t
     } else {
         let t = super::slow_path_diag::window_split_free_begin();
         for (p, s) in v {
-            run.free(p, s);
+            run.free::<A>(p, s);
         }
         t
     };
@@ -447,7 +453,7 @@ fn free_all_body(run: &mut Run, v: Blocks, fold_on: bool) {
     let _ = fold_on; // no fold code is compiled in this cfg; fold_on is false
     #[cfg(not(feature = "bench-internals"))]
     for (p, s) in v {
-        run.free(p, s);
+        run.free::<A>(p, s);
     }
     // P428 (task #414): free-only stage stop (chained boundaries close here).
     #[cfg(feature = "bench-internals")]
@@ -461,14 +467,14 @@ fn free_all_body(run: &mut Run, v: Blocks, fold_on: bool) {
 
 /// Existing `free_all` wrapper: the workload body plus the P421 end boundary
 /// hook (unchanged behavior for every existing caller).
-pub(super) fn free_all(run: &mut Run, v: Blocks) {
+pub(super) fn free_all<A: ArmAlloc>(run: &mut Run, v: Blocks) {
     // P467 fix: non-target `free_all` callers (regrow/large/large_dense/wild/
     // phase teardowns) NEVER enable the P461 fold — the fold loop is a
     // targeted growmix-only behavior, and the generic wrapper must not read
     // the fold-enabled decision (or any fold helper) at all, regardless of
     // the `WJ_FREE_ORDER_FOLD` default. The targeted marker calls
     // `free_all_body` directly with its resolved `fold_on`.
-    free_all_body(run, v, false);
+    free_all_body::<A>(run, v, false);
     // Task #389: phase boundary at ACTUAL free completion (compile-time gated
     // by PHASE_DIAG, build-time `WJ_PHASE_DIAG`); labelled
     // free_complete/final_free/final_free_all by the diagnostic.
@@ -477,7 +483,7 @@ pub(super) fn free_all(run: &mut Run, v: Blocks) {
     }
 }
 
-pub(super) fn wild(run: &mut Run, r: &mut Rng, scale: f64, phased: bool) {
+pub(super) fn wild<A: ArmAlloc>(run: &mut Run, r: &mut Rng, scale: f64, phased: bool) {
     let slots = 50_000usize;
     let ops = (1_000_000.0 * scale) as usize;
     let cap = (WILD_CAP * scale) as usize;
@@ -510,48 +516,48 @@ pub(super) fn wild(run: &mut Run, r: &mut Rng, scale: f64, phased: bool) {
         match op {
             0..=44 => {
                 if !v[k].0.is_null() {
-                    run.free(v[k].0, v[k].1);
+                    run.free::<A>(v[k].0, v[k].1);
                 }
                 let s = size(r);
-                v[k] = (run.alloc(s), s);
+                v[k] = (run.alloc::<A>(s), s);
             }
             45..=64 => {
                 if v[k].0.is_null() {
                     let s = size(r);
-                    v[k] = (run.alloc(s), s);
+                    v[k] = (run.alloc::<A>(s), s);
                 }
             }
             65..=84 => {
                 if !v[k].0.is_null() {
-                    run.free(v[k].0, v[k].1);
+                    run.free::<A>(v[k].0, v[k].1);
                     v[k] = (core::ptr::null_mut(), 0);
                 }
             }
             85..=94 => {
                 if !v[k].0.is_null() {
                     let s = size(r);
-                    v[k] = (run.realloc(v[k].0, v[k].1, s), s);
+                    v[k] = (run.realloc::<A>(v[k].0, v[k].1, s), s);
                 }
             }
-            _ => burst(run, r),
+            _ => burst::<A>(run, r),
         }
     }
-    free_all(run, v.into_iter().filter(|b| !b.0.is_null()).collect());
+    free_all::<A>(run, v.into_iter().filter(|b| !b.0.is_null()).collect());
 }
 
 /// One LIFO burst of `wild`: 1..1000 blocks of 8..128 B (log-uniform), allocated, then
 /// freed in reverse. `WJ_PROF` times the two phases as units.
-pub(super) fn burst(run: &mut Run, r: &mut Rng) {
+pub(super) fn burst<A: ArmAlloc>(run: &mut Run, r: &mut Rng) {
     let n = 1 + r.below(1000);
     let mut b = Vec::with_capacity(n);
     let t0 = run.prof.is_some().then(Instant::now);
     for _ in 0..n {
         let s = r.log_size(8, 128);
-        b.push((run.alloc(s), s));
+        b.push((run.alloc::<A>(s), s));
     }
     let t1 = run.prof.is_some().then(Instant::now);
     while let Some((p, s)) = b.pop() {
-        run.free(p, s);
+        run.free::<A>(p, s);
     }
     if let (Some(f), Some(t0), Some(t1)) = (run.prof.as_mut(), t0, t1) {
         f.burst_alloc.0 += (t1 - t0).as_nanos() as u64;
@@ -578,11 +584,11 @@ pub(super) fn burst(run: &mut Run, r: &mut Rng) {
 /// bytes.) Page touches happen
 /// INSIDE the timed region, exactly like the first/last-byte writes of
 /// `Run::alloc`.
-pub(super) fn large(run: &mut Run, r: &mut Rng, scale: f64) {
+pub(super) fn large<A: ArmAlloc>(run: &mut Run, r: &mut Rng, scale: f64) {
     let mut v: Blocks = Vec::new();
     while (run.live as f64) < GIB * scale {
         let s = r.log_size(64 << 10, 32 << 20);
-        let p = run.alloc(s);
+        let p = run.alloc::<A>(s);
         v.push((p, s));
     }
     sample_smaps(run);
@@ -592,22 +598,22 @@ pub(super) fn large(run: &mut Run, r: &mut Rng, scale: f64) {
             sample_smaps(run);
         }
         let k2 = r.below(v.len());
-        run.free(v[k2].0, v[k2].1);
+        run.free::<A>(v[k2].0, v[k2].1);
         let s = r.log_size(64 << 10, 32 << 20);
-        let p = run.alloc(s);
+        let p = run.alloc::<A>(s);
         v[k2] = (p, s);
     }
-    free_all(run, v);
+    free_all::<A>(run, v);
 }
 
 /// `large_dense` — task-#353 dense variant of [`large`]: a duplicated body
 /// with an additional deterministic page touch ([`touch_pages`]) after each
 /// fresh alloc; same RNG draw order/count and sample points as `large`.
-pub(super) fn large_dense(run: &mut Run, r: &mut Rng, scale: f64) {
+pub(super) fn large_dense<A: ArmAlloc>(run: &mut Run, r: &mut Rng, scale: f64) {
     let mut v: Blocks = Vec::new();
     while (run.live as f64) < GIB * scale {
         let s = r.log_size(64 << 10, 32 << 20);
-        let p = run.alloc(s);
+        let p = run.alloc::<A>(s);
         touch_pages(run, p, 0, s);
         v.push((p, s));
     }
@@ -646,9 +652,9 @@ pub(super) fn large_dense(run: &mut Run, r: &mut Rng, scale: f64) {
             sample_smaps(run);
         }
         let k2 = r.below(v.len());
-        run.free(v[k2].0, v[k2].1);
+        run.free::<A>(v[k2].0, v[k2].1);
         let s = r.log_size(64 << 10, 32 << 20);
-        let p = run.alloc(s);
+        let p = run.alloc::<A>(s);
         touch_pages(run, p, 0, s);
         v[k2] = (p, s);
     }
@@ -662,7 +668,7 @@ pub(super) fn large_dense(run: &mut Run, r: &mut Rng, scale: f64) {
         });
     }
     super::tail_diag::tag_next_live_peak();
-    free_all(run, v);
+    free_all::<A>(run, v);
     if super::p455_touch_diag::is_active() {
         super::p455_touch_diag::boundary("final_free_end");
     }
@@ -715,7 +721,7 @@ pub(super) fn large_dense(run: &mut Run, r: &mut Rng, scale: f64) {
 /// - the Large cache path feeding the advice is the fresh-Large reservation of
 ///   the large cache (`crates/core/sefer-alloc-core/src/alloc_core/large/`,
 ///   `advise_fresh_large` called from `alloc_core_large.rs`).
-pub(super) fn vecgrow(run: &mut Run, scale: f64) {
+pub(super) fn vecgrow<A: ArmAlloc>(run: &mut Run, scale: f64) {
     const VECGROW_CHAINS: f64 = 128.0;
     const VECGROW_SIMULTANEOUS: usize = 8;
     const VECGROW_MIN: usize = 64 << 10;
@@ -730,14 +736,14 @@ pub(super) fn vecgrow(run: &mut Run, scale: f64) {
         }
         if live.len() == VECGROW_SIMULTANEOUS {
             let (p, s) = live.remove(0);
-            run.free(p, s);
+            run.free::<A>(p, s);
         }
-        let mut p = run.alloc(VECGROW_MIN);
+        let mut p = run.alloc::<A>(VECGROW_MIN);
         let mut size = VECGROW_MIN;
         touch_pages(run, p, 0, size);
         while size < VECGROW_MAX {
             let next = size * 2;
-            let q = run.realloc(p, size, next);
+            let q = run.realloc::<A>(p, size, next);
             // The tail [size, next): every whole 4 KiB page whose first byte
             // lies at or after `size` and before `next` gets one byte. `size`
             // is always a page multiple here (64 KiB..32 MiB are powers of
@@ -748,7 +754,7 @@ pub(super) fn vecgrow(run: &mut Run, scale: f64) {
         }
         live.push((p, size));
     }
-    free_all(run, live);
+    free_all::<A>(run, live);
 }
 
 // ── Task #366: P337 realloc-chain scenarios ────────────────────────────────
@@ -812,19 +818,18 @@ fn p337_geometric_sizes(
 /// chain 64 B → 1 MiB, no canary writes, final block freed. Allocated and
 /// freed directly through the arm's face (NOT through [`Run`]), so the run's
 /// ops/live/checksum accounting covers only the timed chain.
-fn p337_warmup_chain(run: &mut Run) {
-    let arm = run.arm;
+fn p337_warmup_chain<A: ArmAlloc>() {
     let sizes = p337_geometric_sizes(64, 2, 1, 1 << 20, P337_X2_STEPS);
-    let mut ptr = super::a_alloc(arm, 64);
+    let mut ptr = A::alloc(64);
     let mut cur = 64;
     for &sz in &sizes {
         // SAFETY: `ptr` is a live block of `cur` bytes from this arm; each
         // realloc returns a live block of `sz` bytes.
-        ptr = super::a_realloc(arm, ptr, cur, sz);
+        ptr = A::realloc(ptr, cur, sz);
         cur = sz;
     }
     // SAFETY: `ptr` is the live final block of `cur` bytes, freed exactly once.
-    super::a_dealloc(arm, ptr, cur);
+    A::dealloc(ptr, cur);
 }
 
 /// Pre-timer preparation for the P337-chain scenarios: called by `enabled.rs`
@@ -832,29 +837,29 @@ fn p337_warmup_chain(run: &mut Run) {
 /// fresh-advice baseline, so the warm-up chain sits outside the timed region
 /// AND outside the counter/advice windows. No-op for every other scenario
 /// (`realloc_x2_cold` and `realloc_x1p25` prepare nothing).
-pub(super) fn realloc_prepare(run: &mut Run, scenario: &str) {
+pub(super) fn realloc_prepare<A: ArmAlloc>(_run: &mut Run, scenario: &str) {
     if scenario == "realloc_x2_warm" {
-        p337_warmup_chain(run);
+        p337_warmup_chain::<A>();
     }
 }
 
 /// One timed P337 chain: a 64 B alloc, the chain's realloc steps through
 /// [`Run::realloc`] (which asserts success and keeps the live accounting),
 /// then the `free_all` teardown (which also samples smaps at the live peak).
-fn p337_realloc_chain(run: &mut Run, sizes: &[usize]) {
-    let mut ptr = run.alloc(64);
+fn p337_realloc_chain<A: ArmAlloc>(run: &mut Run, sizes: &[usize]) {
+    let mut ptr = run.alloc::<A>(64);
     let mut cur = 64;
     for &sz in sizes {
-        ptr = run.realloc(ptr, cur, sz);
+        ptr = run.realloc::<A>(ptr, cur, sz);
         cur = sz;
     }
-    free_all(run, vec![(ptr, cur)]);
+    free_all::<A>(run, vec![(ptr, cur)]);
 }
 
 /// `realloc_x2_cold` / `realloc_x2_warm` timed body: x2 chain, 16 steps,
 /// 64 B → 4 MiB (P337 `realloc-x2-4mib-copied` geometry).
-pub(super) fn realloc_chain_x2(run: &mut Run) {
-    p337_realloc_chain(run, &p337_geometric_sizes(64, 2, 1, 4 << 20, P337_X2_STEPS));
+pub(super) fn realloc_chain_x2<A: ArmAlloc>(run: &mut Run) {
+    p337_realloc_chain::<A>(run, &p337_geometric_sizes(64, 2, 1, 4 << 20, P337_X2_STEPS));
 }
 
 /// `realloc_x1p25` timed body: x1.25 chain, 32 steps, 64 B → 96,256 B
@@ -862,8 +867,8 @@ pub(super) fn realloc_chain_x2(run: &mut Run) {
 /// minimum end to end, so fresh THP advice is NOT applicable here: a zero
 /// advice count is expected and is never evidence of activation or its
 /// absence.
-pub(super) fn realloc_chain_x1p25(run: &mut Run) {
-    p337_realloc_chain(
+pub(super) fn realloc_chain_x1p25<A: ArmAlloc>(run: &mut Run) {
+    p337_realloc_chain::<A>(
         run,
         &p337_geometric_sizes(64, 5, 4, 1 << 20, P337_X1P25_STEPS),
     );

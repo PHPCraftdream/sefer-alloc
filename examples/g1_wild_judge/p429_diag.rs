@@ -579,5 +579,7 @@ fn arm_name(arm: Arm) -> &'static str {
         Arm::Region(_) => "region",
         #[cfg(feature = "large-region")]
         Arm::SeferRegionAlways => "sefer_region_always",
+        #[cfg(judge_extra_arms)]
+        Arm::Extra1 | Arm::Extra2 | Arm::Extra3 | Arm::Extra4 => "extra",
     }
 }

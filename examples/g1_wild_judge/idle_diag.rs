@@ -128,6 +128,7 @@
 use std::time::{Duration, Instant};
 
 use super::arm::Arm;
+use super::arm_alloc::ArmAlloc;
 
 /// Fixed predeclared quiet pause: default decay interval (1000 ms) x 1.5.
 /// Fixed by protocol; never swept in one process (P416 §8: fresh subprocess
@@ -452,7 +453,7 @@ fn uarr_json(v: &[u64]) -> String {
 /// `nopause`), checkpoint 2, EXACTLY ONE Large alloc, checkpoint 3, the
 /// release-oracle snapshot/verification, and the post-checkpoint free.
 /// Returns the dense-phase wall ns to publish as the row's `wall_ns`.
-pub(super) fn idle_tail(
+pub(super) fn idle_tail<A: ArmAlloc>(
     run: &mut super::Run,
     arm: Arm,
     scenario: &str,
@@ -477,7 +478,7 @@ pub(super) fn idle_tail(
         not(feature = "numa-aware")
     ))]
     {
-        idle_tail_impl(run, arm, scenario, pre, dense_ns)
+        idle_tail_impl::<A>(run, arm, scenario, pre, dense_ns)
     }
     #[cfg(not(all(
         feature = "internals",
@@ -500,7 +501,7 @@ pub(super) fn idle_tail(
     not(feature = "large-cache-adaptive"),
     not(feature = "numa-aware")
 ))]
-fn idle_tail_impl(
+fn idle_tail_impl<A: ArmAlloc>(
     run: &mut super::Run,
     arm: Arm,
     scenario: &str,
@@ -555,7 +556,7 @@ fn idle_tail_impl(
     // the resulting page faults. Exactly one allocator allocation happens
     // inside the timer; the free runs only after checkpoint 3.
     let t = Instant::now();
-    let p = run.alloc(POST_PAUSE_BYTES);
+    let p = run.alloc::<A>(POST_PAUSE_BYTES);
     super::scenarios::touch_pages(&mut *run, p, 0, POST_PAUSE_BYTES);
     let op_ns = t.elapsed().as_nanos();
     // Checkpoint 3: AFTER the op / BEFORE the free (P416 §8), then boundary
@@ -570,7 +571,7 @@ fn idle_tail_impl(
     };
     // Free the object AFTER the third snapshot (part of the protocol tail,
     // outside every timer above).
-    run.free(p, POST_PAUSE_BYTES);
+    run.free::<A>(p, POST_PAUSE_BYTES);
     // Release oracle: snapshot the capture and classify RELEASED events by
     // their cause tag AND their event position against the boundary marks
     // (this thread quiescent; single-threaded judge).
