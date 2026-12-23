@@ -954,7 +954,11 @@ impl AllocCore {
     /// TEST-ONLY: the pure `windows-large-spans` rounding, on every target.
     #[doc(hidden)]
     #[must_use]
-    #[cfg(all(feature = "windows-large-spans", feature = "bench-internals"))]
+    #[cfg(all(
+        feature = "windows-large-spans",
+        feature = "internals",
+        feature = "bench-internals"
+    ))]
     pub fn dbg_windows_large_span(needed: usize, realloc_move: bool) -> Option<usize> {
         windows_large_span(needed, realloc_move)
     }

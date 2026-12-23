@@ -195,7 +195,7 @@
     {
       "id": "test-windows",
       "metadata": "84448d4d595d97d33c7d1b6321b1c0d2ebefd1e1574559476b170cbdc6e479a7",
-      "steps": "35ddc687929c86b30cd38f4fb55047d13aafc1126473392bb89611bebd5a20c4"
+      "steps": "c0baf49380e8393c786209e6b39bb96f3ca53a54db7712377b5260e2776e4e50"
     },
     {
       "id": "test-macos",
@@ -300,7 +300,7 @@
     {
       "id": "tsan",
       "metadata": "09e7ac02a557bf6578afe35602472e45134a7701a24957bcee5923ba06d8f316",
-      "steps": "fb7cf65f198863fe2b5113e3738ed544bd0c7e78a6bb955222327f5cd1432906"
+      "steps": "07b1241b7202cb9dcca7deb47b6f766d4d685c1d0e35616735542ef19cc952eb"
     },
     {
       "id": "asan",
