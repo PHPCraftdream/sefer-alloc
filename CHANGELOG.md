@@ -22,7 +22,7 @@ see [docs/changelog/README.md](docs/changelog/README.md) for the table of conten
 
 ### perf(opt-in): smaller Large spans on Windows, task #591 (2026-12-23)
 
-- [perf(opt-in)] New feature `windows-large-spans` (off by default, in no bundle): on Windows a Large span is the request (header page included) rounded up to an eighth of its power of two, at least 64 KiB and never above the 4 MiB rounding; a `realloc` destination gets room for four times the size. A first version with twice the size brought peak commit of `wild` from 1214 to 432 MiB and of `phase` from 1730 to 543 MiB (mimalloc: 428 and 546), but slowed `realloc_x2_cold` by 8.7 % (NO-GO, `docs/perf/P652_WINDOWS_LARGE_SPANS_RESULTS.md`). No effect elsewhere or with `exact-span-large`. The present version is not measured yet (`docs/perf/OPEN_ITEMS.md` item 175).
+- [perf(opt-in)] New feature `windows-large-spans` (off by default, in no bundle): on Windows a Large span is the request (header page included) rounded up to an eighth of its power of two, at least 64 KiB and never above the 4 MiB rounding; a `realloc` destination gets room for twice the size. On six Windows hosts peak commit of `wild` falls from 1214 to 432 MiB and of `phase` from 1730 to 543 MiB (mimalloc: 428 and 546) and `large` takes 0.9265 of the time, but `realloc_x2_cold` takes 1.0869: NO-GO for `production-fast` by the preregistered rule (`docs/perf/P652_WINDOWS_LARGE_SPANS_RESULTS.md`). No effect elsewhere or with `exact-span-large`. A version with four times the room was worse and is not in the tree.
 
 ### perf(opt-in): `production-fast` gains the density gate `dense-large-huge`, task #592 (2026-12-23)
 

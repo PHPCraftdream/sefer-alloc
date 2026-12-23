@@ -1,5 +1,5 @@
 //! `windows-large-spans`: a Large span is the request rounded up to an eighth
-//! of its power of two (four times the request for a `realloc` destination), never
+//! of its power of two (twice the request for a `realloc` destination), never
 //! above the 4 MiB rounding. The rounding tests run on every target.
 #![cfg(all(
     feature = "alloc-core",
@@ -20,13 +20,13 @@ fn span(needed: usize, realloc_move: bool) -> usize {
 
 /// Mutants: the 4 MiB rounding restored; the 64 KiB floor removed (274 KiB);
 /// the cap at today's span removed (96 MiB, and the moves past it); the realloc
-/// room removed, halved or applied to a plain `alloc`.
+/// room removed or applied to a plain `alloc`.
 #[test]
 fn span_table() {
     // (needed, span of an alloc, span of a realloc destination), KiB.
     for (needed, alloc, moved) in [
-        (274, 320, 1152),
-        (1028, 1152, 4096),
+        (274, 320, 576),
+        (1028, 1152, 2304),
         (3076, 3328, 4096),
         (4100, 4608, 8192),
         (36 * 1024 + 4, 40 * 1024, 40 * 1024),
@@ -54,7 +54,7 @@ proptest! {
             prop_assert_eq!(s % (64 * KIB), 0);
         }
         prop_assert!(alloc < needed + (needed / 8).max(64 * KIB));
-        prop_assert!(moved >= alloc && moved >= (4 * needed).min(today));
+        prop_assert!(moved >= alloc && moved >= (2 * needed).min(today));
     }
 }
 
@@ -168,7 +168,7 @@ mod native {
         assert!(!p.is_null());
         assert_eq!(ac.dbg_span_usable_of(p), 576 * KIB);
         let mut moves = 0;
-        for usable in [4096, 4096, 8 * 1024, 12 * 1024] {
+        for usable in [2304, 2304, 8 * 1024, 12 * 1024] {
             // SAFETY: `p` is a live block of `size` bytes.
             unsafe { p.write_bytes(0xA5, size) };
             // SAFETY: live block of this core; the old pointer is not used again.

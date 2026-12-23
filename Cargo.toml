@@ -401,7 +401,7 @@ alloc-decommit = ["alloc-core", "sefer-policy?/alloc-decommit", "sefer-platform?
 windows-64k-pages = ["alloc-core", "aligned-vmem/windows-64k-pages", "sefer-alloc-core?/windows-64k-pages"]
 # Windows only: a Large span is the request rounded up to an eighth of its
 # power of two (at least 64 KiB, never above today's 4 MiB rounding), with room
-# for four times the size when a `realloc` moves into it. No effect elsewhere or
+# for twice the size when a `realloc` moves into it. No effect elsewhere or
 # with `exact-span-large`. Not in `production`; not measured in the product.
 windows-large-spans = ["alloc-core", "sefer-platform?/windows-large-spans", "sefer-alloc-core?/windows-large-spans"]
 exact-span-large = ["alloc-core", "sefer-policy?/exact-span-large", "sefer-platform?/exact-span-large", "sefer-segment?/exact-span-large", "sefer-alloc-core?/exact-span-large", "sefer-registry?/exact-span-large"]

@@ -20,9 +20,19 @@ over without it; entry point `sefer_default`.
   `realloc_x2_warm` 0.9112, `vecgrow` 1.0079.
 - By the rule the feature does not join `production-fast` in this version.
 
-## Second version, four times the room
+## Second version, four times the room: NO-GO, worse, taken out
 
-- **Why:** a chain that doubles from 512 KiB moved once more than before, because twice the room ends at
-  1 MiB. With four times the room it moves exactly as often as with the 4 MiB rounding.
-- **Price, by replay:** peak commit `phase` about 587 MiB (1.075 of mimalloc instead of 0.975), `wild` 435 (1.02).
-- Judged by the preregistration's second part, on its own runs.
+- **Run B** (51344492254, `docs/perf/P652_WINDOWS_LARGE_SPANS_DIGEST_GROWTH_V2.md`): `realloc_x2_cold` 1.0842 [1.0004; 1.1751],
+  `realloc_x2_warm` 1.1187 [0.9967; 1.2555], `vecgrow` 1.0253 [1.0190; 1.0317].
+- The idea was wrong: an extra copy was not the main cost. The slowdown depends on the processor (EPYC 9V45
+  and Xeon 8573C 1.15 to 1.27, EPYC 9V74 and 7763 about 1.0), and page faults of the process rise with the
+  room (2405 without the feature, 2536 with twice, 2663 with four times the room).
+- **Likely, not proven:** with the 4 MiB rounding every step of the chain reuses the same cached span, whose
+  pages are already resident; finer spans are too different in size to stand in for one another.
+- By the preregistration this was the last attempt on these scenarios. The tree keeps the first version.
+
+## Where this leaves the feature
+
+It solves what it was built for (commit equal to mimalloc, `large` 7 % faster) and stays opt-in. Against
+mimalloc the losing scenario is still ahead: `realloc_x2_cold` 0.8510 with the first version. Whether that is
+worth the exception for `production-fast` is the owner's decision.

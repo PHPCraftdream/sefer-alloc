@@ -27,9 +27,8 @@ use crate::alloc_core::policy::large_thp_runtime::ReservationOrigin;
 use core::sync::atomic::Ordering;
 
 /// `windows-large-spans`: the span for `needed` bytes (header and payload).
-/// `needed`, or four times it for a realloc destination (twice cost a doubling
-/// chain one more copy, P652), rounded up to an eighth of its power of two (at
-/// least 64 KiB), never above the `SEGMENT` rounding.
+/// `needed`, or twice it for a realloc destination, rounded up to an eighth of
+/// its power of two (at least 64 KiB), never above the `SEGMENT` rounding.
 /// `None` on overflow.
 #[cfg(all(
     feature = "windows-large-spans",
@@ -41,7 +40,7 @@ use core::sync::atomic::Ordering;
 fn windows_large_span(needed: usize, realloc_move: bool) -> Option<usize> {
     let today = needed.checked_next_multiple_of(SEGMENT)?;
     let want = if realloc_move {
-        needed.saturating_mul(4)
+        needed.saturating_mul(2)
     } else {
         needed
     };
