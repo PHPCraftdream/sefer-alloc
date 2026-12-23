@@ -20,6 +20,11 @@ see [docs/changelog/README.md](docs/changelog/README.md) for the table of conten
 
 ## [0.3.0] (unreleased)
 
+### Bench: P646 stage 0 and P645 results, tasks #589 and #590 (2026-12-23)
+
+- [measurement] P646: shared huge-page regions, emulated in the judge, take 0.9206 to 0.9573 of mimalloc's time on `large_dense` on six Linux hosts, with peak 0.84; formal NO-GO, because one of six upper bounds is 0.9877 against the preregistered 0.98 (`docs/perf/P646_LARGE_REGION_STAGE0_RESULTS.md`).
+- [measurement] P645: on Windows `production-fast` meets 30 of 35 time cells and 35 of 35 memory cells against mimalloc, `production` 22 and 35 (`docs/perf/P645_WINDOWS_G1_STANDING_RESULTS.md`). No code or default changed.
+
 ### Bench: P646 stage 0, a region emulator for the dense Large gap is preregistered, task #589 (2026-12-23)
 
 - [measurement] Throwaway judge-only region allocator (`examples/g1_wild_judge/region_*.rs`), eight arms, a replay with its predictions, tools and a manual-only workflow to test whether page faults cause the dense Large gap and shared huge-page regions close it (`docs/perf/P646_LARGE_REGION_STAGE0_DESIGN.md`, plan `docs/perf/P646_LARGE_REGION_PLAN.md`, `docs/perf/p646/`, `.github/workflows/p646_slot.yml`). One trial run (never evidence) showed two defects of the density gate, which was redesigned before any series run; no series has run, no speedup is claimed, and no runtime code, feature or default changed.
