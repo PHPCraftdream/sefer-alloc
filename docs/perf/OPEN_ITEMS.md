@@ -3355,13 +3355,13 @@ stays as an `[L]` revisit item; no runtime change shipped for it. Evidence:
    > - **Next trigger:** none for K6. Method note: a probe A/B must carry a control shape that does not execute the changed code; its shift is the noise floor (also the likely cause of the bulk64 null-copy artifact in items 125/127).
    > - **Evidence:** docs/perf/G1_IDEAS.md §7, docs/perf/g1_pmu/k6/ (raw perf stat logs aligned/unaligned, compare tables and CSVs, `fe_pair.sh`, `build_only.sh`, patch).
 
-174. **[A] `dense-large-huge` — opt-in density gate for Large huge-page advice: in the tree, not measured.** (Filed 2026-12-23, task #592; owner-declared blocker: `large_dense` at 2.85 to 3.0 times mimalloc under `production-fast`.)
+174. **[A] `dense-large-huge` — density gate for Large huge-page advice: in `production-fast`; time 1.17 and peak 1.12 of mimalloc on `large_dense` remain.** (Filed 2026-12-23, task #592; owner-declared blocker: `large_dense` at 2.85 to 3.0 times mimalloc under `production-fast`.)
 
    > **Current state**
-   > - **Status:** OPEN — code and tests in the tree, default off, in no bundle.
-   > - **Current number-or-verdict:** none for the product code. Predicted by replay of the judge's stream (a model, 12 seeds, not data): `large_dense` time over measured mimalloc 1.12 (EPYC 9V45) and 1.08 (Xeon 6975P-C), peak 1.100 (worst seed 1.108). No advice extent in the replay reached peak 1.08 together with time 1.10: rounding down to 2 MiB gives peak 1.063 and time 2.23; releasing the tail of oversized reused spans gives peak 1.078 and time about 1.26.
-   > - **Next trigger:** the first real `large_dense`/`large`/`wild`/`phase` run of `production-fast dense-large-huge` against `production-fast` and mimalloc (activation evidence: the judge's `dense_gate` record); then the owner's decision on the peak (ratio at the 1.10 memory rule) and on joining `production-fast`.
-   > - **Evidence:** `tests/dense_large_gate_logic.rs`, `tests/dense_large_gate_heap.rs` (behaviour only); P646 plan and stage 0 design on branch `p646-large-region-stage0-20261223`.
+   > - **Status:** OPEN — part of `production-fast` since 2026-12-23 (P650 GO); not in `production`. Parity with mimalloc is not reached.
+   > - **Current number-or-verdict:** P650 (six Linux hosts, product code): `large_dense` head/base 0.4298 [0.4139; 0.4464], head/mi 1.1747 [1.1534; 1.1965], peak 2028.3 MiB against 1960.8 without it and 1810.4 for mimalloc (1.12, above the 1.10 memory rule against mimalloc); the seven G1 scenarios at most 1.0036 of the base. Before that, predicted by replay of the judge's stream (a model, 12 seeds, not data): `large_dense` time over measured mimalloc 1.12 (EPYC 9V45) and 1.08 (Xeon 6975P-C), peak 1.100 (worst seed 1.108). No advice extent in the replay reached peak 1.08 together with time 1.10: rounding down to 2 MiB gives peak 1.063 and time 2.23; releasing the tail of oversized reused spans gives peak 1.078 and time about 1.26.
+   > - **Next trigger:** the owner's decision on the shared regions (item 162, P646), which would replace this advice and lower the peak.
+   > - **Evidence:** `tests/dense_large_gate_logic.rs`, `tests/dense_large_gate_heap.rs`; `docs/perf/P650_DENSE_GATE_RESULTS.md`, `docs/perf/P650_DENSE_GATE_DIGEST.md`.
 
 ## Recently resolved (closure trail — do not re-list as open)
 

@@ -590,12 +590,12 @@ peak-retention = ["small-pool-adaptive", "large-cache-adaptive", "sefer-policy?/
 
 # Owner, 2026-12-22: speedups that cost memory do not go into `production`; this
 # one switch turns them all on. Each one also stays a feature of its own.
-production-fast = ["production", "small-lane-batch", "peak-retention"]
+production-fast = ["production", "small-lane-batch", "peak-retention", "dense-large-huge"]
 
 # Per-heap density gate (task #592): when fresh Large blocks turn out to be
 # written densely, the heap's fresh Large mappings get huge-page advice at any
-# Large size. Linux with THP `madvise` only. NOT part of `production` or
-# `production-fast`; not measured in the product.
+# Large size. Linux with THP `madvise` only. NOT part of `production`.
+# See docs/perf/P650_DENSE_GATE_RESULTS.md.
 dense-large-huge = ["alloc-global", "alloc-decommit", "sefer-alloc-core?/dense-large-huge", "sefer-registry?/dense-large-huge"]
 
 # R34-3 (task #522, release-stabilization audit finding B1): a REAL semver

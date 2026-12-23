@@ -108,12 +108,12 @@ matrix; **note** = named in the README Feature-inventory note;
 | `default` | yes (`= ["std"]`) | row (dedicated row explaining the alias) | none: alias documented |
 | `free-route-bank-first` | yes | row (opt-in experimental own-free lane probe order; NO-GO on instrumented builds; not application API) | none |
 | `free-lane-own-bank` | yes | row (opt-in one-lookup own-free lane with the compact bank; not in `production`, no measurement of the code in the tree; prototype builds: P630) | none |
-| `production-fast` | yes | row (opt-in combinator: `production` + `small-lane-batch` + `peak-retention`, every speedup that costs memory behind one switch; owner decision 2026-12-22) | none |
+| `production-fast` | yes | row (opt-in combinator: `production` + `small-lane-batch` + `peak-retention` + `dense-large-huge`, every speedup that costs memory behind one switch; owner decision 2026-12-22) | none |
 | `small-lane-batch` | yes | row (opt-in bundle: 64-slot magazine, grouped free-list links, issue prefetch; implies `free-lane-own-bank`; not in `production`, no measurement of the code in the tree; prototype builds: P630) | none |
 | `windows-64k-pages` | yes | row (opt-in 64 KiB pages for ordinary small segments on 64-bit Windows; memory cost stated; not in `production`, speed not measured) | none |
 | `peak-retention` | yes | row (opt-in bounded retention up to the heap's recent peak, process budget 768 MiB unless `LargeCacheConfig::peak_retention_bytes` sets it; part of `production-fast`, not of `production`; not measured) | none |
 | `class-run-records` | yes | row (opt-in class record per carved run below 1 KiB; in neither `production` nor `production-fast`; not measured) | none |
-| `dense-large-huge` | yes | row (opt-in per-heap density gate for Large huge-page advice, task #592; Linux with THP `madvise`; not in `production` or `production-fast`; not measured in the product) | none |
+| `dense-large-huge` | yes | row (opt-in per-heap density gate for Large huge-page advice, task #592; Linux with THP `madvise`; part of `production-fast`, not of `production`) | none |
 | `compact-segment-prefix` | yes | row (in `production` since task #473; effective-layout gate: misuse-checks/hardened/debug/Miri/Kani keep the full StateByte fallback; actual compact layout release-only; measured by P504 and the same-job slots of task #473) | none |
 | `std` | yes | row | none |
 | `experimental` | yes | row | none |
