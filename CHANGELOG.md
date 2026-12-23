@@ -31,6 +31,7 @@ see [docs/changelog/README.md](docs/changelog/README.md) for the table of conten
 
 - [perf(opt-in)] Not measured; no speedup is claimed. With the feature on, `AllocCore` and `HeapCore` now have the size and field offsets they have without it (`HeapCore` no longer grows by 80 bytes): the region pointer and configuration take the place of the Large cache extension's token, which moves into its sidecar, and the region set holds its own token. With a closed gate the Large paths only test and skip; the region code is out of line. Behaviour is unchanged, and builds without the feature are unchanged.
 - [test] `large_region_layout_pin`: pinned offsets common to both builds, in the `production-fast` rows with and without the feature.
+
 ### feat(opt-in): `deep-magazine`, a 128-slot magazine for 16..144 B, task #590 (2026-12-23)
 
 - [measurement] P662, over `production-fast`: `wild` 0.9723 of the time on Linux and 0.9778 on Windows, `phase` 0.9760 and 0.9838. Not adopted into `production-fast`: the upper bound of `grow64` on Windows is 1.0160 against 1.015 (`docs/perf/P662_RESULTS.md`).
