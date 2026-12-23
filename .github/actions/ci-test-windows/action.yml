@@ -46,6 +46,19 @@ runs:
         grep -F "test pages_start_at_the_configured_reservation_and_first_config_wins ... ok" "$RUNNER_TEMP/win64k-alloc.log"
         grep -F "test zero_never_uses_sixty_four_k_pages ... ok" "$RUNNER_TEMP/win64k-alloc.log"
       shell: bash
+    - name: windows-large-spans (Windows)
+      if: ${{ !cancelled() }}
+      run: |
+        set -euo pipefail
+        cargo test --locked --features "production windows-large-spans internals bench-internals" --test windows_large_spans --test b4_micro_xspan_small_primordial_mask --test alloc_zeroed_fresh_large_skip 2>&1 | tee "$RUNNER_TEMP/win-large-spans.log"
+        grep -F "test native::doubling_chain_moves_three_times ... ok" "$RUNNER_TEMP/win-large-spans.log"
+        grep -F "test native::live_large_blocks_commit_their_span_only ... ok" "$RUNNER_TEMP/win-large-spans.log"
+        grep -F "test native::large_span_is_one_exact_region ... ok" "$RUNNER_TEMP/win-large-spans.log"
+        cargo test --locked --features "production windows-large-spans internals bench-internals" --test regression_merged -- regression_inplace_large_realloc regression_large_cache_span_usable_stable regression_r6_t22 2>&1 | tee "$RUNNER_TEMP/win-large-spans-merged.log"
+        grep -F "foreign_window_key_rejects_without_pointer_arithmetic_ub ... ok" "$RUNNER_TEMP/win-large-spans-merged.log"
+        cargo test --locked --features "production-fast windows-large-spans internals bench-internals" --test windows_large_spans --test peak_retention 2>&1 | tee "$RUNNER_TEMP/win-large-spans-fast.log"
+        grep -F "test native::doubling_chain_moves_three_times ... ok" "$RUNNER_TEMP/win-large-spans-fast.log"
+      shell: bash
     - name: b4-30 first-alloc stack budget (production internals, windows)
       if: ${{ !cancelled() }}
       env:

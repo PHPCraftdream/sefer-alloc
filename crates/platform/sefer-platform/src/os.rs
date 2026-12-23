@@ -331,7 +331,10 @@ impl Segment {
     /// exclusion above.
     #[must_use]
     #[cfg(all(
-        feature = "exact-span-large",
+        any(
+            feature = "exact-span-large",
+            all(windows, feature = "windows-large-spans")
+        ),
         not(feature = "numa-aware"),
         not(feature = "large-reserved-capacity")
     ))]
