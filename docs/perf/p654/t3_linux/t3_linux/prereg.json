@@ -1,0 +1,3 @@
+{"note": "p654 t3 large-region joins production-fast, linux", "os": "linux", "kind": "runtime",
+ "target": ["large_dense"], "target_ratio": "head/mi", "target_bound": 1.00,
+ "others_bound": 1.015, "memory": "guard", "max_runs": 2}
