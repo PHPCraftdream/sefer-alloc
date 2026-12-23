@@ -20,6 +20,10 @@ see [docs/changelog/README.md](docs/changelog/README.md) for the table of conten
 
 ## [0.3.0] (unreleased)
 
+### Bench: P651, one pair slot for single-change decisions, task #590 (2026-12-23)
+
+- [measurement] A manual-only workflow and tools that compare two builds (refs and features) on Linux or Windows against each other and mimalloc, with a digest, a preregistration file and default decision rules (`.github/workflows/p651_pair.yml`, `docs/perf/p651/`, `docs/perf/P651_PAIR_SLOT_USAGE.md`). Nothing dispatched or measured; no shipped code changed.
+
 ### Bench: P645, the Windows series against mimalloc is preregistered, task #590 (2026-12-23)
 
 - [measurement] Design, tools and a manual-only Windows workflow for the standing of `production` and `production-fast` against mimalloc 0.1.52, with link orders randomized by renaming COFF code sections (`docs/perf/P645_WINDOWS_G1_STANDING_DESIGN.md`, `docs/perf/p645/`, `.github/workflows/p645_slot.yml`). Nothing dispatched or measured; runtime, features and defaults unchanged.
