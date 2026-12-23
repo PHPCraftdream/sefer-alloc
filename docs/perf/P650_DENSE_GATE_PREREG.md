@@ -24,6 +24,7 @@ Tool and default rules: `docs/perf/P651_PAIR_SLOT_USAGE.md`.
   memory (2028 against 1810 MiB; the base 1961). Parity is the goal of the shared
   regions (P646).
 - **Known before this file:** one tooling run (51302897285, note "trial", four
-  hosts, never evidence) of the previous commit gave head/base 0.43 to 0.71 in
+  hosts, never evidence) of commit `c87db3b0f`, before the join with the other
+  open branches, gave head/base 0.43 to 0.71 in
   `large_dense`, and 1.003 to 1.027 in `large`. The gate was changed after it (a
   closed gate samples ever fewer blocks); the bounds were chosen knowing it.
