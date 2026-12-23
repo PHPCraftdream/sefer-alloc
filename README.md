@@ -1423,6 +1423,8 @@ Headings such as "current" mean current **at the cited run**, not this dirty
 snapshot. No throughput, latency or RSS improvement is inferred for the
 new ingress or maintenance worker without a fresh controlled gate.
 
+The main speed tables below were measured on 2026-11-04 (`npm run bench:table`, `production` of PR #201 without `misuse-checks`) and 2026-11-25 (paired tables, commit `8390fee6`), other tables on the dates in their captions; `production` has changed since then, so they do not describe the current build. They are refreshed before a release.
+
 **J13 current state (2026-11-11).** The [registered range-Always/Off study](docs/perf/j13_limited_20261111/J13_LIMITED_ALWAYS_OFF.md)
 measured 960 children across ten cells on source `573cb7c2`; PR #229 published its raw evidence and generated report. The owner accepted
 its disclosed sparse-edge/CACHE costs and approved supported-Linux default `Always` for requested sizes at least 8 MiB, with explicit
