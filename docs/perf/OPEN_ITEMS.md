@@ -3368,13 +3368,13 @@ stays as an `[L]` revisit item; no runtime change shipped for it. Evidence:
    > - **Next trigger:** none for K6. Method note: a probe A/B must carry a control shape that does not execute the changed code; its shift is the noise floor (also the likely cause of the bulk64 null-copy artifact in items 125/127).
    > - **Evidence:** docs/perf/G1_IDEAS.md §7, docs/perf/g1_pmu/k6/ (raw perf stat logs aligned/unaligned, compare tables and CSVs, `fe_pair.sh`, `build_only.sh`, patch).
 
-176. **[A] `large-region` — shared huge-page regions for Large blocks behind the density gate: in the tree, no counted measurement.** (Filed 2026-12-23, task #589; owner-declared blocker: `large_dense` slower than mimalloc.)
+176. **[A] `large-region` — shared huge-page regions for Large blocks behind the density gate: parity with mimalloc, but not decided for `production-fast`.** (Filed 2026-12-23, task #589; owner-declared blocker: `large_dense` slower than mimalloc.)
 
    > **Current state**
    > - **Status:** OPEN — modes `Auto` (default under the feature), `Always` and `Off`; the feature is in no bundle.
-   > - **Current number-or-verdict:** none that counts. Tooling trial on three AMD hosts (run 51359988078): `large_dense` with `Auto` 0.965 to 0.976 of mimalloc, `production-fast` without it 1.17 to 1.19, peak 1636 against 1858 MiB for mimalloc; `large`, `wild` and `phase` create no region. The ratios to mimalloc come from a judge with a proven bias (P657).
-   > - **Next trigger:** the preregistered pair runs of `docs/perf/P654_T3_PREREG.md` (dispatched 2026-12-23); GO puts the feature into `production-fast`.
-   > - **Evidence:** `docs/perf/P654_LARGE_REGION_PRODUCT_DESIGN.md`; behaviour: `tests/large_region_*.rs`.
+   > - **Current number-or-verdict:** T3 (twelve Linux hosts), undecided: `large_dense` head/mi 0.9970 [0.9899; 1.0042], 0.8758 of `production-fast`, peak 0.928 of mimalloc; `phase` 1.0103 and `wild` 1.0074 over `production-fast`, on Intel hosts only, although no region is created there.
+   > - **Next trigger:** remove the cost of the closed gate, then a new preregistered pair run.
+   > - **Evidence:** `docs/perf/P654_T3_RESULTS.md`, `docs/perf/P654_LARGE_REGION_PRODUCT_DESIGN.md`; behaviour: `tests/large_region_*.rs`.
 
 174. **[A] `dense-large-huge` — density gate for Large huge-page advice: in `production-fast`; time 1.17 and peak 1.12 of mimalloc on `large_dense` remain.** (Filed 2026-12-23, task #592; owner-declared blocker: `large_dense` at 2.85 to 3.0 times mimalloc under `production-fast`.)
 
