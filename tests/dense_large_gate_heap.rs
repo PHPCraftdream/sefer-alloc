@@ -104,7 +104,8 @@ fn sparse_blocks_and_small_block_faults_never_open() {
     assert_eq!(g.advised_bytes, 0);
     assert_eq!(ThpRuntime::advised_bytes_total(), before);
     if g.eligible {
-        assert_eq!(g.samples, 7);
+        // Blocks 1, 3 and 7: the pause grows after each sparse one.
+        assert_eq!(g.samples, 3);
     }
 }
 

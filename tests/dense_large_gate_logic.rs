@@ -57,6 +57,26 @@ fn sparse_blocks_never_open() {
     assert_eq!((g.stats().opened, g.stats().checks), (0, 0));
 }
 
+/// Mutants: a closed gate watches every block; the pause has no cap; a dense
+/// block does not end it.
+#[test]
+fn a_closed_gate_watches_ever_fewer_sparse_blocks() {
+    let mut g = gate();
+    let mut watched = Vec::new();
+    for i in 1..=100 {
+        g.watch(i * 4096, 4096);
+        if g.watching() {
+            watched.push(i);
+            g.forget();
+            g.sample(false);
+        }
+    }
+    assert_eq!(watched, [1, 3, 7, 15, 31, 63, 95]);
+    g.sample(true);
+    g.watch(4096, 4096);
+    assert!(g.watching());
+}
+
 /// Mutants: no doubling; no cap; a due check is advised.
 #[test]
 fn checks_back_off_from_64_to_1024() {

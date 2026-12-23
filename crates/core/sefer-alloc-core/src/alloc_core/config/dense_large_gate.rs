@@ -14,6 +14,10 @@ const OPEN_AFTER: u8 = 2;
 /// check doubles the period, a sparse sample resets it.
 const CHECK_PERIOD: u16 = 64;
 const CHECK_PERIOD_MAX: u16 = 1024;
+/// While closed, a sparse sample leaves 1, 3, 7, 15, then 31 blocks unwatched
+/// before the next one: `mincore` on every fresh block cost up to 2.7 % of the
+/// `large` scenario.
+const SKIP_MAX: u8 = 31;
 /// More than half of the last eight check samples sparse closes the gate.
 const CLOSE_ABOVE_SPARSE: u32 = 4;
 
@@ -27,6 +31,8 @@ pub struct DenseLargeGate {
     period: u16,
     dense: u8,
     sparse_bits: u8,
+    skip: u8,
+    skip_left: u8,
     check_due: bool,
     /// `Some(false)` = off for this heap; `None` = not decided yet.
     eligible: Option<bool>,
@@ -49,6 +55,8 @@ impl DenseLargeGate {
             period: CHECK_PERIOD,
             dense: 0,
             sparse_bits: 0,
+            skip: 0,
+            skip_left: 0,
             check_due: false,
             eligible: None,
             stats: DenseLargeGateStats {
@@ -122,10 +130,20 @@ impl DenseLargeGate {
     /// `len` is below the default advice minimum (8 MiB).
     pub fn watch(&mut self, addr: usize, len: usize) {
         if self.eligible == Some(true) {
+            if !self.stats.open && self.skip_left > 0 {
+                self.skip_left -= 1;
+                return;
+            }
             if let Ok(len) = u32::try_from(len) {
                 (self.pending_addr, self.pending_len) = (addr, len);
             }
         }
+    }
+
+    /// Whether a block waits to be judged.
+    #[must_use]
+    pub fn watching(&self) -> bool {
+        self.pending_addr != 0
     }
 
     /// Forget the watched block (its mapping never reached the program).
@@ -161,6 +179,12 @@ impl DenseLargeGate {
         self.stats.dense_samples += u32::from(dense);
         if !self.stats.open {
             self.dense += u8::from(dense);
+            self.skip = if dense {
+                0
+            } else {
+                (self.skip * 2 + 1).min(SKIP_MAX)
+            };
+            self.skip_left = self.skip;
             if self.dense >= OPEN_AFTER {
                 self.stats.open = true;
                 self.stats.opened += 1;
