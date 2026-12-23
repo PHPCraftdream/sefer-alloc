@@ -246,13 +246,13 @@ stays as an `[L]` revisit item; no runtime change shipped for it. Evidence:
     >   `docs/reviews/2026-08-04-release-stabilization-audit.md` (confirms the
     >   mismatch persists at audit time).
 
-173. **[L] `windows-64k-pages` — 64 KiB pages for ordinary small segments on Windows: implemented, not measured.** (Filed 2026-12-23, task #590 stage S3 fix 1.)
+173. **[L] `windows-64k-pages` — 64 KiB pages for ordinary small segments on Windows: in `production-fast`.** (Filed 2026-12-23, task #590 stage S3 fix 1.)
 
    > **Current state**
-   > - **Status:** OPEN — code and tests in the tree, default off, in no bundle. Pages now start at the 33rd small segment of the process (`windows_64k_pages_after_segments`).
-   > - **Current number-or-verdict:** pair run on six Windows hosts, pages from the first ordinary segment: formal NO-GO (time: `growmix` 0.506, `regrow` 0.534, `grow1k` 0.659, `grow64` 0.850, `phase` 0.944, `wild` 0.989, `large` 1.011; peak working set grew on `phase`, `wild`, `large`). The threshold itself is not measured.
-   > - **Next trigger:** the same paired Windows run with the threshold 33, with `windows_64k_page_reservations()` above zero as the activation proof on the scenarios that cross it, and peak working set against the run without the feature.
-   > - **Evidence:** `tests/windows_64k_pages.rs`, `crates/platform/aligned-vmem/tests/windows_64k_pages.rs`, `.../windows_64k_pages_refused.rs` (behaviour only).
+   > - **Status:** OPEN — part of `production-fast` since 2026-12-23 (P653 part C, GO), from the 33rd small segment of the process on (`windows_64k_pages_after_segments`); not in `production`.
+   > - **Current number-or-verdict:** six Windows hosts, head/base: `growmix` 0.5753, `regrow` 0.6444, `grow1k` 0.7120, `grow64` 0.8554, `phase` 0.9858, `wild` 0.9992, `large` 1.0002. Peak working set of `phase` 179.7 to 236.0 MiB (1.31 of the base, 1.15 of mimalloc); the others unchanged.
+   > - **Next trigger:** a report of too much resident memory on Windows, or a request for the feature in `production`.
+   > - **Evidence:** `docs/perf/P653_WINDOWS_PAIRS_RESULTS.md`, `docs/perf/P653_WINDOWS_PAIRS_DIGEST_PAGES64K_V2.md`; behaviour: `tests/windows_64k_pages*.rs`, `crates/platform/aligned-vmem/tests/windows_64k_pages*.rs`.
 
 ### [D] Deferred designs — implement only if trigger/victim materializes
 

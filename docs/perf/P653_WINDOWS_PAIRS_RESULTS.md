@@ -1,7 +1,8 @@
-# P653 results: `alloc` alone brings nothing; 64 KiB pages halve two scenarios and break the memory rule
+# P653 results: `alloc` alone brings nothing; 64 KiB pages from the 33rd segment on join `production-fast`
 
 Measurement, 2026-12-23, task #590. Preregistration `docs/perf/P653_WINDOWS_PAIRS_PREREG.md`; generated
-tables `docs/perf/P653_WINDOWS_PAIRS_DIGEST_ALLOC.md` and `docs/perf/P653_WINDOWS_PAIRS_DIGEST_PAGES64K.md`;
+tables `docs/perf/P653_WINDOWS_PAIRS_DIGEST_ALLOC.md`, `docs/perf/P653_WINDOWS_PAIRS_DIGEST_PAGES64K.md` and
+`docs/perf/P653_WINDOWS_PAIRS_DIGEST_PAGES64K_V2.md`;
 raw records `docs/perf/p653/`. Six Windows hosts per run, all valid; both builds `production-fast`;
 entry point `sefer_default`.
 
@@ -32,8 +33,25 @@ entry point `sefer_default`.
   expected evidence "fewer faults" was wrong, and the resident set of the sparse scenarios is the
   evidence that the pages were in use.
 
-## What follows
+## C. `windows-64k-pages` from the 33rd small segment on (run 51345773189): GO
 
-The memory price falls on programs with few small segments, the gain on programs with many. The next
-version switches the pages on only from a settable number of small segments of the process on, and gets
-its own preregistered run. This version does not join `production-fast`.
+| scenario | head/base, pooled [95 % CI] | head over mimalloc, pooled | peak working set, base to head, MiB |
+|---|---|---|---|
+| `growmix` | 0.5753 [0.5650; 0.5858] | 0.5526 | 1212.2 to 1212.5 |
+| `regrow` | 0.6444 [0.6360; 0.6528] | 0.5838 | 614.5 to 614.7 |
+| `grow1k` | 0.7120 [0.6841; 0.7411] | 0.5464 | 1043.0 to 1043.0 |
+| `grow64` | 0.8554 [0.8232; 0.8889] | 0.8862 | 1229.5 to 1229.5 |
+| `phase` | 0.9858 [0.9799; 0.9917] | 1.0207 | 179.7 to **236.0** |
+| `wild` | 0.9992 [0.9919; 1.0065] | 1.1275 | 56.1 to 56.1 |
+| `large` | 1.0002 [0.9890; 1.0115] | 0.9019 | 24.5 to 24.5 |
+
+- Every bound of the preregistration holds, so the feature joins `production-fast`.
+- **The memory price of `phase` is not gone, only smaller:** 1.31 of the base and 56 MiB more. The rule calls
+  a breach what is above 1.10 *and* more than 64 MiB; this passes by the second half only. Against mimalloc
+  `phase` now peaks at 1.15 (205.3 MiB); it was below it before.
+- **Activation:** segments with 64 KiB pages in the diagnostic build: `growmix` 257, `grow64` and `grow1k` 224,
+  `regrow` 113, `phase` 37, `wild` and `large` 0.
+- **Against the prediction:** compared with part B (another run), `growmix` keeps about 86 % of its gain
+  (a tenth was expected to go) and `regrow` about 76 % (a quarter). `phase` stayed inside the rule, as
+  predicted, but close to it.
+- `wild` stays the losing scenario on Windows against mimalloc; these pages do nothing for it.

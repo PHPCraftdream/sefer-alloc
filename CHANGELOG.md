@@ -20,6 +20,10 @@ see [docs/changelog/README.md](docs/changelog/README.md) for the table of conten
 
 ## [0.3.0] (unreleased)
 
+### perf(opt-in): `production-fast` gains `windows-64k-pages`, task #590 (2026-12-23)
+
+- [perf(opt-in)] `production-fast` = `production` + `small-lane-batch` + `peak-retention` + `dense-large-huge` + `windows-64k-pages`. On six Windows hosts, over the previous `production-fast`: `growmix` 0.5753, `regrow` 0.6444, `grow1k` 0.7120, `grow64` 0.8554, `phase` 0.9858, `wild` and `large` unchanged. Memory cost: the peak working set of `phase` grows from 179.7 to 236.0 MiB. No effect outside 64-bit Windows; `production` is unchanged (`docs/perf/P653_WINDOWS_PAIRS_RESULTS.md`, part C).
+
 ### Measurement preparation: the gate of `class-run-records`, task #586 (2026-12-23)
 
 - [measurement] Preregistration and tools for the measurement that decides whether `class-run-records` joins `production-fast` (`docs/perf/P647_CLASS_RUN_RECORDS_GATE_DESIGN.md`, `docs/perf/p647/`, manual workflow `p647_slot.yml`). Not run; no runtime code changed; no speedup is claimed.
