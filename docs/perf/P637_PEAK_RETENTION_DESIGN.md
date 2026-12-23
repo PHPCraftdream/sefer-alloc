@@ -1,8 +1,10 @@
-# P637: `peak-retention`, bounded retention up to the recent peak (opt-in code, not measured)
+# P637: `peak-retention`, bounded retention up to the recent peak (opt-in code, measured only as part of `production-fast`)
 
 Status: implemented as the opt-in feature `peak-retention`, part of
-`production-fast`. `production` is unchanged. No measurement of this code
-exists and no speedup is claimed.
+`production-fast`. `production` is unchanged. Measured only as part of
+`production-fast` by P638 (`P638_G1_PRODUCTION_FAST_CONFIRMATION_RESULTS.md`),
+before the setting below existed and with the same default. The share of this
+feature in that result is not separated, so no speedup is claimed for it alone.
 
 ## What it does
 
@@ -92,9 +94,7 @@ used up get the `production` limits until a share is returned.
 
 ## Not measured
 
-Time and memory of this code on any host; Windows; multi-threaded loads; the
-effect of competing heaps on the budget. The expected values in the design
-analysis come from the throwaway build and a replay of the judge's operation
-stream. The `g1_wild_judge` arm `sefer_default` (`SeferAlloc::new` with `Keep`)
-is what a later series measures; it reports the resolved limits and the shares.
-The older `sefer` arm sets explicit pool knobs, so the feature is off there.
+This feature alone; the setting at any value but the default; Windows;
+multi-threaded loads; the effect of competing heaps on the budget. The older
+judge arm `sefer` sets explicit pool knobs, so the feature is off there;
+`sefer_default` is the arm that has it.

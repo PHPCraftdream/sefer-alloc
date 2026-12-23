@@ -23,6 +23,10 @@ see [docs/changelog/README.md](docs/changelog/README.md) for the table of conten
 ### perf(opt-in): one setting for `peak-retention`, task #583 (2026-12-23)
 
 - [perf(opt-in)] New `LargeCacheConfig::peak_retention_bytes` (field and `const` builder): how many bytes the process may keep above the `production` limits under `peak-retention`. Default 768 MiB, as before; rounded down to 32 MiB; `0` switches the retention off; inert without the feature. Each heap charges the one process ledger against its own value, and its pool limit is the adaptive ceiling plus that many bytes in segments (256 with the defaults, as before). `PeakRetentionBudget::try_take` takes the limit. Exhaustive struct literals of `LargeCacheConfig` must name the new field. No speedup is claimed; not measured (`docs/perf/P637_PEAK_RETENTION_DESIGN.md`, "Setting").
+### Bench: P638 results, `production-fast` misses the G1 goal by one cell, task #581 (2026-12-23)
+
+- [measurement] 40 jobs of the shipped `production-fast` against mimalloc: 27 of 28 class-scenario time cells are within 1.10, all 28 memory cells pass. The failing cell is `wild` on EPYC 9V74 (pooled 1.108). Verdict by the frozen rule: NOT MET (`docs/perf/P638_G1_PRODUCTION_FAST_CONFIRMATION_RESULTS.md`). No runtime code, feature or default changed.
+- [docs] `docs/perf/OPEN_ITEMS.md`: items 165, 167 and 168 are closed and moved to the archive; the memory question of item 164 is closed.
 
 ### Bench: P638, the confirming series of `production-fast` is preregistered, task #581 (2026-12-23)
 
