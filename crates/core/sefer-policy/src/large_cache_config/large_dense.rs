@@ -37,7 +37,8 @@ impl LargeCacheConfig {
     ///   `decay_rate_percent`, `mode`, `depot_budget_bytes`,
     ///   `route_pin_cache_slots`, `huge_page_after_segments`,
     ///   `huge_page_budget_bytes`, `huge_page_gradient`,
-    ///   `huge_page_origins`, `huge_page_realloc_min_bytes`).
+    ///   `huge_page_origins`, `huge_page_realloc_min_bytes`,
+    ///   `peak_retention_bytes`).
     ///
     /// There is no accepted range and no clamp of its own: the preset is a
     /// fixed value, and each knob validation/clamp semantics are those of
