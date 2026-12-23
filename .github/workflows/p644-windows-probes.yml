@@ -1,0 +1,200 @@
+# Manual-only P644 S0 probes (task #590): cheap facts about hosted Windows runners before any
+# allocator code changes. Each part is its own job, so one failure does not hide the others.
+# Scripts and the decision rules for H1/H4 are in docs/perf/p644/. Never evidence of speed.
+# Census alone (run ten times): gh workflow run p644-windows-probes.yml -f probe=false -f etw=false -f dump=false
+name: p644-windows-probes
+run-name: p644 ${{ inputs.note }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      census:
+        description: CPU, OS build, image, memory
+        type: boolean
+        default: true
+      probe:
+        description: 64 KiB page probe
+        type: boolean
+        default: true
+      etw:
+        description: ETW check and, if samples work, a sampled profile
+        type: boolean
+        default: true
+      dump:
+        description: Static disassembly, Windows and Linux
+        type: boolean
+        default: true
+      note:
+        description: Dispatch note
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+env:
+  OUT: target/p644_out
+  PY: python -B -X utf8
+
+jobs:
+  census:
+    if: ${{ inputs.census }}
+    runs-on: windows-2025
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          sparse-checkout: docs/perf/p644
+      - run: $PY docs/perf/p644/selftest.py
+      - run: mkdir -p "$OUT" && $PY docs/perf/p644/census.py "$OUT/census.json"
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: p644-census
+          path: ${{ env.OUT }}/
+          retention-days: 30
+
+  probe:
+    if: ${{ inputs.probe }}
+    runs-on: windows-2025
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+      - run: $PY docs/perf/p644/selftest.py
+      - run: mkdir -p "$OUT" && $PY docs/perf/p644/census.py "$OUT/census_probe.json"
+      - run: cargo build --release --example g1_vfree_probe
+      - name: 64 KiB page probe
+        run: target/release/examples/g1_vfree_probe.exe va2_64k 200 | tee "$OUT/probe.jsonl"
+      - name: Release cost by reservation shape (existing shapes)
+        if: ${{ !cancelled() }}
+        run: target/release/examples/g1_vfree_probe.exe 200 | tee "$OUT/vfree_shapes.jsonl"
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: p644-probe
+          path: ${{ env.OUT }}/
+          retention-days: 30
+
+  etw:
+    if: ${{ inputs.etw }}
+    runs-on: windows-2025
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+      - run: $PY docs/perf/p644/selftest.py
+      - run: mkdir -p "$OUT" && $PY docs/perf/p644/census.py "$OUT/census_etw.json"
+      - name: ETW check
+        id: check
+        run: $PY docs/perf/p644/etw.py check "$OUT"
+      - name: Build the judge with line tables
+        if: steps.check.outputs.samples_ok == 'true'
+        env:
+          CARGO_PROFILE_RELEASE_DEBUG: line-tables-only
+        run: |
+          set -euo pipefail
+          for f in production production-fast; do
+            CARGO_TARGET_DIR="target/p644-$f" cargo build --release --example g1_wild_judge --features "$f"
+          done
+      - name: Sampled profile
+        if: steps.check.outputs.samples_ok == 'true'
+        run: >
+          $PY docs/perf/p644/etw.py profile "$OUT"
+          target/p644-production/release/examples/g1_wild_judge.exe
+          target/p644-production-fast/release/examples/g1_wild_judge.exe
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: p644-etw
+          path: |
+            ${{ env.OUT }}/*.json
+            ${{ env.OUT }}/*.csv
+            ${{ env.OUT }}/*.txt
+            !${{ env.OUT }}/*.dump.txt
+          retention-days: 30
+
+  dump:
+    if: ${{ inputs.dump }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows
+            runner: windows-2025
+            lib: '*.lib'
+            extra: --unwind
+          - os: linux
+            runner: ubuntu-latest
+            lib: '*.a'
+            extra: ''
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    env:
+      PLATFORM: ${{ matrix.os }}
+      LIB_GLOB: ${{ matrix.lib }}
+      EXTRA: ${{ matrix.extra }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: llvm-tools
+      - run: $PY docs/perf/p644/selftest.py
+      - run: mkdir -p "$OUT" && $PY docs/perf/p644/census.py "$OUT/census_dump_$PLATFORM.json"
+      - name: Build with the post-LTO objects kept, and dump
+        run: |
+          set -euo pipefail
+          failed=0
+          for f in production production-fast; do
+            t="target/p644-dump-$f"
+            (
+              for e in g1_wild_judge p644_hot_shims; do
+                CARGO_TARGET_DIR="$t" cargo rustc --release --example "$e" --features "$f" -- -C save-temps || exit 1
+              done
+              $PY docs/perf/p644/dump.py --label "$PLATFORM-$f" --out "$OUT" $EXTRA \
+                --objects "$t/release/examples/**/*.o" \
+                --objects "$t/release/build/libmimalloc-sys-*/out/**/$LIB_GLOB"
+            ) && rc=0 || rc=$?
+            [ "$rc" = 0 ] || { failed=1; ls "$t/release/examples" | head -50; }
+          done
+          exit $failed
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: p644-dump-${{ matrix.os }}
+          path: ${{ env.OUT }}/
+          retention-days: 30
+
+  summary:
+    needs: [census, probe, etw, dump]
+    if: ${{ !cancelled() && (inputs.probe || inputs.dump) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          sparse-checkout: docs/perf/p644
+      - run: python3 -B -X utf8 docs/perf/p644/selftest.py
+      - uses: actions/download-artifact@v7
+        with:
+          pattern: p644-*
+          path: target/p644_all
+      - run: python3 -B -X utf8 docs/perf/p644/summary.py target/p644_all target/p644_summary.json
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: p644-summary
+          path: target/p644_summary.json
+          retention-days: 30
