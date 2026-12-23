@@ -6054,6 +6054,7 @@
       },
       "allowed": [
         "SegmentTable::register_payload",
+        "SegmentTable::register_run",
         "SegmentHashHarness::active_set"
       ],
       "terms": [

@@ -1,4 +1,4 @@
-//! [`DenseLargeRoute`].
+//! `DenseLargeRoute`.
 
 /// `large-region`, mode `Auto`: where the gate sends one Large block a region
 /// could hold.
