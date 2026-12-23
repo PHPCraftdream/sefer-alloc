@@ -20,6 +20,9 @@ see [docs/changelog/README.md](docs/changelog/README.md) for the table of conten
 
 ## [0.3.0] (unreleased)
 
+### Measurement preparation: the gate of `class-run-records`, task #586 (2026-12-23)
+
+- [measurement] Preregistration and tools for the measurement that decides whether `class-run-records` joins `production-fast` (`docs/perf/P647_CLASS_RUN_RECORDS_GATE_DESIGN.md`, `docs/perf/p647/`, manual workflow `p647_slot.yml`). Not run; no runtime code changed; no speedup is claimed.
 ### perf(opt-in): `production-fast` gains the density gate `dense-large-huge`, task #592 (2026-12-23)
 
 - [perf(opt-in)] `production-fast` = `production` + `small-lane-batch` + `peak-retention` + `dense-large-huge`. On six Linux hosts dense Large blocks (`large_dense`) take 0.4298 of the previous time; the seven G1 scenarios stay within 1.0036 of it. Against mimalloc `large_dense` goes from 2.7329 to 1.1747, with peak memory 1.12 times mimalloc (1.08 before). No effect outside Linux with THP `madvise`; `production` is unchanged (`docs/perf/P650_DENSE_GATE_RESULTS.md`).
