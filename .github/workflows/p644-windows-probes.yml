@@ -94,9 +94,13 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - run: $PY docs/perf/p644/selftest.py
       - run: mkdir -p "$OUT" && $PY docs/perf/p644/census.py "$OUT/census_etw.json"
+      - run: cargo build --release --example g1_vfree_probe
       - name: ETW check
         id: check
         run: $PY docs/perf/p644/etw.py check "$OUT"
+      - name: ETW fault events per touched region
+        if: ${{ !cancelled() }}
+        run: $PY docs/perf/p644/etw.py faults "$OUT" target/release/examples/g1_vfree_probe.exe
       - name: Build the judge with line tables
         if: steps.check.outputs.samples_ok == 'true'
         env:
@@ -131,11 +135,9 @@ jobs:
         include:
           - os: windows
             runner: windows-2025
-            lib: '*.lib'
             extra: --unwind
           - os: linux
             runner: ubuntu-latest
-            lib: '*.a'
             extra: ''
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 45
@@ -144,7 +146,6 @@ jobs:
         shell: bash
     env:
       PLATFORM: ${{ matrix.os }}
-      LIB_GLOB: ${{ matrix.lib }}
       EXTRA: ${{ matrix.extra }}
     steps:
       - uses: actions/checkout@v5
@@ -163,11 +164,9 @@ jobs:
               for e in g1_wild_judge p644_hot_shims; do
                 CARGO_TARGET_DIR="$t" cargo rustc --release --example "$e" --features "$f" -- -C save-temps || exit 1
               done
-              $PY docs/perf/p644/dump.py --label "$PLATFORM-$f" --out "$OUT" $EXTRA \
-                --objects "$t/release/examples/**/*.o" \
-                --objects "$t/release/build/libmimalloc-sys-*/out/**/$LIB_GLOB"
+              $PY docs/perf/p644/dump.py --label "$PLATFORM-$f" --out "$OUT" --target "$t" $EXTRA
             ) && rc=0 || rc=$?
-            [ "$rc" = 0 ] || { failed=1; ls "$t/release/examples" | head -50; }
+            [ "$rc" = 0 ] || failed=1
           done
           exit $failed
       - uses: actions/upload-artifact@v6
@@ -179,7 +178,7 @@ jobs:
 
   summary:
     needs: [census, probe, etw, dump]
-    if: ${{ !cancelled() && (inputs.probe || inputs.dump) }}
+    if: ${{ !cancelled() && (inputs.probe || inputs.etw || inputs.dump) }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:

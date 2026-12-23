@@ -321,6 +321,35 @@ fn sparse(mode: Mode, va2: Option<VirtualAlloc2Fn>, rep: usize) {
     );
 }
 
+/// One 64 MiB region of `mode`, every 4 KiB page touched once, for a caller
+/// that counts ETW fault events inside the printed address range.
+pub fn touch_once(mode: &str) {
+    let m = [Mode::Plain, Mode::Va2, Mode::Va2Big]
+        .into_iter()
+        .find(|m| m.name() == mode)
+        .expect("mode: plain | va2_4k | va2_64k");
+    let size = 64 * MIB;
+    let va2 = resolve();
+    if va2.is_none() && !matches!(m, Mode::Plain) {
+        println!("{{\"mode\":\"{mode}\",\"ok\":false,\"error\":0}}");
+        return;
+    }
+    match alloc(m, va2, size) {
+        Err(e) => println!("{{\"mode\":\"{mode}\",\"ok\":false,\"error\":{e}}}"),
+        Ok(p) => {
+            let before = counters().page_fault_count;
+            touch(p, size, PAGE);
+            let faults = counters().page_fault_count.wrapping_sub(before);
+            println!(
+                "{{\"mode\":\"{mode}\",\"ok\":true,\"pid\":{},\"base\":{},\"size\":{size},\"page_fault_count\":{faults}}}",
+                std::process::id(),
+                p as usize
+            );
+            release(p);
+        }
+    }
+}
+
 pub fn run(reps: usize) {
     let va2 = resolve();
     println!(

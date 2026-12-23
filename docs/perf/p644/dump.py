@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """P644 S0: disassembly of the hot alloc/free paths and per-function counts.
 
-Usage: dump.py --label L --out DIR --objects GLOB [--objects GLOB ...]
-               [--unwind]
+Usage: dump.py --label L --out DIR --target DIR [--unwind]
 
 Objects are the post-LTO objects (`-C save-temps`) and mimalloc's static
-library. Needs llvm-objdump / llvm-readobj from the `llvm-tools` component.
+library, searched in the whole target directory: cargo's build-dir layout
+(1.100) no longer puts them in `release/examples`. Needs llvm-objdump / llvm-readobj from the `llvm-tools` component.
 The "path" is a heuristic: from the entry, fall through conditional branches,
 follow in-function unconditional jumps, stop at the first `ret`, tail jump or
 indirect jump. Its listing is in the output, so it can be checked by eye.
@@ -185,16 +185,33 @@ def tool(name):
     return found[0]
 
 
+def find_objects(target):
+    """Rust objects outside build scripts, plus mimalloc's static library."""
+    found = []
+    for root, _, names in os.walk(target):
+        in_mimalloc = "libmimalloc-sys" in root
+        for name in names:
+            archive = name in ("mimalloc.lib", "libmimalloc.a")
+            if archive if in_mimalloc else name.endswith(".o"):
+                found.append(os.path.join(root, name))
+    return sorted(found)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--label", required=True)
     ap.add_argument("--out", required=True)
-    ap.add_argument("--objects", action="append", required=True)
+    ap.add_argument("--target", required=True)
     ap.add_argument("--unwind", action="store_true")
     args = ap.parse_args()
-    files = sorted({f for g in args.objects for f in glob.glob(g, recursive=True)})
-    if not files:
-        raise SystemExit(f"no objects match {args.objects}")
+    files = find_objects(args.target)
+    rust = [f for f in files if f.endswith(".o") and "libmimalloc-sys" not in f]
+    if not rust or len(rust) == len(files):
+        for root, _, names in os.walk(args.target):
+            if any(n.startswith(("g1_wild_judge", "p644_hot_shims", "libmimalloc")) for n in names):
+                print(root, sorted(names)[:20])
+        raise SystemExit(f"{args.label}: {len(rust)} rust objects and "
+                         f"{len(files) - len(rust)} mimalloc libraries under {args.target}")
     objdump = tool("llvm-objdump")
     os.makedirs(args.out, exist_ok=True)
     records, text, unwind_files = [], [], []

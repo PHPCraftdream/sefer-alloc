@@ -3,6 +3,7 @@
 events; sampled profile of g1_wild_judge.
 
   etw.py check   <outdir>
+  etw.py faults  <outdir> <g1_vfree_probe-exe>
   etw.py profile <outdir> <production-exe> <production-fast-exe>
 """
 import collections
@@ -15,6 +16,8 @@ import shutil
 import subprocess
 import sys
 import time
+
+import lines
 
 MIN_SPIN_SAMPLES = 1000
 LAUNCHES = 5
@@ -174,10 +177,96 @@ def check(out):
             f.write(f"samples_ok={str(result['samples_ok']).lower()}\n")
 
 
-def reduce_dump(lines, image_of_interest="g1_wild_judge.exe"):
-    """Counters of (mode, image, function) and (pc, image, function)."""
-    functions, pcs = collections.Counter(), collections.Counter()
+HEX = re.compile(r"\b0x[0-9a-fA-F]+\b")
+PID = re.compile(r"\(\s*(\d+)\)")
+
+
+def range_events(lines, regions):
+    """Per region (pid, base, size): event names of that process whose line
+    holds an address inside the region. Returns (counters, sample lines)."""
+    counts = [collections.Counter() for _ in regions]
+    by_pid = collections.defaultdict(list)
+    for i, (pid, base, size) in enumerate(regions):
+        by_pid[pid].append((i, base, size))
+    samples, header = [], False
     for line in lines:
+        line = line.strip()
+        if line in ("BeginHeader", "EndHeader"):
+            header = line == "BeginHeader"
+            continue
+        if header:
+            if "Fault" in line.split(",", 1)[0]:
+                samples.append("header: " + line)
+            continue
+        owner = PID.search(line)
+        if not owner or int(owner.group(1)) not in by_pid:
+            continue
+        addresses = [int(h, 16) for h in HEX.findall(line)]
+        for i, base, size in by_pid[int(owner.group(1))]:
+            if any(base <= a < base + size for a in addresses):
+                name = line.split(",", 1)[0]
+                counts[i][name] += 1
+                if "Fault" in name and counts[i][name] <= 3:
+                    samples.append(line)
+    return counts, samples
+
+
+def faults(out, probe):
+    xperf = tool("xperf")
+    if not xperf:
+        raise SystemExit("xperf not found")
+    log, runs = [], []
+
+    def work():
+        for rep in range(3):
+            for mode in ("plain", "va2_4k", "va2_64k"):
+                r = subprocess.run([os.path.abspath(probe), "va2_64k_touch", mode],
+                                   capture_output=True, text=True, timeout=300)
+                if r.returncode != 0:
+                    raise RuntimeError(f"probe exit code {r.returncode}: {r.stderr[-500:]}")
+                runs.append({"rep": rep, **json.loads(r.stdout)})
+
+    etl, _ = trace(xperf, "PROC_THREAD+LOADER+VIRT_ALLOC+ALL_FAULTS",
+                   os.path.join(out, "touch"), work, log)
+    text = dump(xperf, etl, log)
+    ok = [r for r in runs if r["ok"]]
+    with open(text, encoding="utf-8", errors="replace") as f:
+        counts, samples = range_events(f, [(r["pid"], r["base"], r["size"]) for r in ok])
+    os.remove(etl)
+    os.remove(text)
+    for r, c in zip(ok, counts):
+        r["events_in_range"] = dict(c)
+    with open(os.path.join(out, "fault_counts.json"), "w", encoding="utf-8") as f:
+        json.dump(runs, f, indent=1)
+    with open(os.path.join(out, "fault_sample_lines.txt"), "w", encoding="utf-8") as f:
+        f.write("\n".join(samples) + "\n")
+    print(json.dumps(runs, indent=1))
+
+
+def image_base(line, image_of_interest):
+    """(pid, load base) of an image-load line of the judge (as p220)."""
+    line = line.strip()
+    if not line.startswith(("I-Start", "I-DCStart", "I-DCEnd")):
+        return None
+    if "\\" + image_of_interest not in line.lower():
+        return None
+    c = [x.strip() for x in line.split(",")]
+    owner = PID.search(c[2]) if len(c) > 3 else None
+    if not owner or not c[3].startswith("0x"):
+        return None
+    return int(owner.group(1)), int(c[3], 16)
+
+
+def reduce_dump(lines, image_of_interest="g1_wild_judge.exe"):
+    """Counters of (mode, image, function), (pc, image, function) and, for the
+    judge image's own samples, (rva, function)."""
+    functions, pcs = collections.Counter(), collections.Counter()
+    bases, own = {}, collections.Counter()
+    for line in lines:
+        loaded = image_base(line, image_of_interest)
+        if loaded:
+            bases.setdefault(*loaded)
+            continue
         s = parse_sample(line)
         if not s or not s[0].lower().startswith(image_of_interest):
             continue
@@ -185,7 +274,14 @@ def reduce_dump(lines, image_of_interest="g1_wild_judge.exe"):
         mode = "kernel" if pc >= KERNEL_BASE else "user"
         functions[(mode, image, function)] += count
         pcs[(f"{pc:#x}", image, function)] += count
-    return functions, pcs
+        owner = PID.search(s[0])
+        if owner and image.lower() == image_of_interest:
+            own[(int(owner.group(1)), pc, function)] += count
+    rvas = collections.Counter()
+    for (pid, pc, function), count in own.items():
+        if pid in bases:
+            rvas[(pc - bases[pid], function)] += count
+    return functions, pcs, rvas
 
 
 def write_csv(path, header, rows):
@@ -204,6 +300,8 @@ def profile(out, exe_prod, exe_fast):
             ("mi", "production", "mi"))
     judge_env = {k: v for k, v in os.environ.items() if not k.startswith(("WJ_", "G1_"))}
     totals, functions_rows, pc_rows, launches_rows, log, failures = [], [], [], [], [], []
+    line_rows, line_notes = [], []
+    symbolizer = lines.find_symbolizer()
     for scenario in SCENARIOS:
         for arm, build, judge_arm in arms:
             exe = exes[build]
@@ -228,7 +326,7 @@ def profile(out, exe_prod, exe_fast):
                                os.path.join(out, f"{scenario}.{arm}"), work, log, env)
                 text = dump(xperf, etl, log, env, symbols=True)
                 with open(text, encoding="utf-8", errors="replace") as f:
-                    functions, pcs = reduce_dump(f)
+                    functions, pcs, rvas = reduce_dump(f)
                 os.remove(etl)
                 os.remove(text)
                 if not functions:
@@ -236,6 +334,17 @@ def profile(out, exe_prod, exe_fast):
             except Exception as e:  # one cell must not hide the others
                 failures.append({"scenario": scenario, "arm": arm, "error": str(e)})
                 continue
+            if scenario in ("wild", "growmix"):
+                try:
+                    if not symbolizer or not rvas:
+                        raise RuntimeError("no llvm-symbolizer" if not symbolizer
+                                           else "no image-load base in the dump")
+                    rows, unresolved = lines.attribute(symbolizer, exe, rvas)
+                    line_rows += [(scenario, arm, *row) for row in rows]
+                    line_notes.append({"scenario": scenario, "arm": arm,
+                                       "samples": sum(rvas.values()), "no_line": unresolved})
+                except Exception as e:  # lines are extra; keep the functions
+                    line_notes.append({"scenario": scenario, "arm": arm, "error": str(e)})
             user = sum(n for (m, _, _), n in functions.items() if m == "user")
             totals.append((scenario, arm, LAUNCHES, user, sum(functions.values()) - user))
             functions_rows += [(scenario, arm, *k, n) for k, n in functions.most_common()]
@@ -246,8 +355,12 @@ def profile(out, exe_prod, exe_fast):
               ("scenario", "arm", "mode", "image", "function", "samples"), functions_rows)
     write_csv(os.path.join(out, "profile_pcs.csv"),
               ("scenario", "arm", "pc", "image", "function", "samples"), pc_rows)
+    write_csv(os.path.join(out, "profile_lines.csv"),
+              ("scenario", "arm", "function", "inlined_function", "file", "line", "samples"),
+              line_rows)
     with open(os.path.join(out, "profile_runs.json"), "w", encoding="utf-8") as f:
-        json.dump({"launches": launches_rows, "failures": failures, "commands": log}, f, indent=1)
+        json.dump({"symbolizer": symbolizer, "lines": line_notes,
+                   "launches": launches_rows, "failures": failures, "commands": log}, f, indent=1)
     for name in ("symbols", "symcache"):
         shutil.rmtree(os.path.join(out, name), ignore_errors=True)
     if failures:
@@ -260,10 +373,12 @@ def main():
     os.makedirs(out, exist_ok=True)
     if mode == "check":
         check(out)
+    elif mode == "faults":
+        faults(out, sys.argv[3])
     elif mode == "profile":
         profile(out, sys.argv[3], sys.argv[4])
     else:
-        raise SystemExit("check | profile")
+        raise SystemExit("check | faults | profile")
 
 
 if __name__ == "__main__":

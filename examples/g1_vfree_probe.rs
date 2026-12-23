@@ -17,6 +17,7 @@
 //!
 //! Touch: `2` writes the first and last page, `all` writes every page.
 //!
+//! `g1_vfree_probe va2_64k_touch <mode>` touches one region for ETW counting.
 //! `g1_vfree_probe va2_64k [reps]` runs the P644 64 KiB page probe instead
 //! (see `g1_vfree_probe/va2_64k.rs`).
 #[cfg(windows)]
@@ -266,6 +267,10 @@ mod probe {
     }
 
     pub fn main() {
+        if std::env::args().nth(1).as_deref() == Some("va2_64k_touch") {
+            let mode = std::env::args().nth(2).expect("mode");
+            return super::va2_64k::touch_once(&mode);
+        }
         if std::env::args().nth(1).as_deref() == Some("va2_64k") {
             let reps = std::env::args()
                 .nth(2)

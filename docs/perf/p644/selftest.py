@@ -1,7 +1,11 @@
 #!/usr/bin/env python3
 """Synthetic-data selftest of the P644 S0 scripts; starts no build or tool."""
 import dump
+import os
+import tempfile
+
 import etw
+import lines
 import summary
 
 OBJ = """
@@ -54,13 +58,59 @@ def test_etw():
     assert s[2] == "g1_wild_judge.exe" and s[3] == "core::f<a::B, c::D>" and s[4] == 1, s
     kernel = line.replace("0x00007ff600001000", "0xfffff80000001000").replace(
         "g1_wild_judge.exe!core::f<a::B, c::D>", "ntoskrnl.exe!MiResolveDemandZeroFault")
-    functions, _ = etw.reduce_dump([line, kernel, "SampledProfile, TimeStamp, x", "junk"])
+    loaded = ("I-Start, 1, g1_wild_judge.exe (77), 0x00007ff600000000, 0x00007ff600100000, "
+              "0, 0, D:\\x\\g1_wild_judge.exe")
+    functions, _, rvas = etw.reduce_dump(
+        [loaded, line, kernel, "SampledProfile, TimeStamp, x", "junk"])
+    assert rvas == {(0x1000, "core::f<a::B, c::D>"): 1}, rvas
     assert functions[("user", "g1_wild_judge.exe", "core::f<a::B, c::D>")] == 1
     assert functions[("kernel", "ntoskrnl.exe", "MiResolveDemandZeroFault")] == 1
     total, own = etw.events(
         ["BeginHeader", "Fake, a (5)", "EndHeader", "PageFault, 1, python.exe (5), 2",
          "PageFault, 1, other.exe (55), 2"], 5)
     assert total["PageFault"] == 2 and own["PageFault"] == 1 and "Fake" not in total
+
+
+def test_ranges_and_lines():
+    counts, samples = etw.range_events(
+        ["BeginHeader", "PageFault, TimeStamp, VirtualAddress", "EndHeader",
+         "PageFault, 1, probe.exe (5), 2, 0x10001000, DemandZero",
+         "PageFault, 1, probe.exe (5), 2, 0x90000000, DemandZero",
+         "PageFault, 1, probe.exe (6), 2, 0x10002000, DemandZero"],
+        [(5, 0x10000000, 0x10000)])
+    assert counts == [{"PageFault": 1}] and samples[0].startswith("header:"), (counts, samples)
+    answers = [{"Symbol": [{"FunctionName": "f", "Line": 7,
+                            "FileName": "D:\\a\\sefer-alloc\\sefer-alloc\\src\\x.rs"}]},
+               {"Symbol": []}]
+    rows, unresolved = lines.rows_from(answers, [((1, "outer"), 3), ((2, "outer"), 1)])
+    assert rows[0] == ("outer", "f", "src/x.rs", 7, 3) and unresolved == 1, rows
+
+
+def test_objects():
+    with tempfile.TemporaryDirectory() as t:
+        for path in ("release/build/sefer-alloc/h/out/g1_wild_judge.x.rcgu.o",
+                     "release/build/libmimalloc-sys/h/out/libmimalloc.a",
+                     "release/build/libmimalloc-sys/h/out/static.o",
+                     "release/examples/g1_wild_judge"):
+            full = os.path.join(t, path)
+            os.makedirs(os.path.dirname(full), exist_ok=True)
+            open(full, "w").close()
+        names = [os.path.basename(p) for p in dump.find_objects(t)]
+        assert names == ["libmimalloc.a", "g1_wild_judge.x.rcgu.o"], names
+
+
+def test_post_hoc():
+    def sparse(mode, ws, faults):
+        return {"kind": "sparse", "mode": mode, "touched_pages": 1024,
+                "working_set_delta": ws, "faults": faults, "commit_delta": 0}
+    big = sparse("va2_64k", 64 << 20, 16416)
+    assert summary.sparse_cost([big])["va2_64k"]["working_set_per_touched_byte"] == 16
+    assert "wrong thing" in summary.h1_post_hoc([big], {})
+    assert summary.h1_post_hoc([sparse("va2_64k", 4 << 20, 1056)], {}) is None
+    totals = summary.profile_totals(
+        [{"scenario": "wild", "arm": a, "samples_user": u, "samples_kernel": "10"}
+         for a, u in (("prod", "20"), ("mi", "10"))])
+    assert totals[0]["user_vs_mi"] == 2.0 and totals[0]["total_vs_mi"] == 1.5
 
 
 def test_summary():
@@ -88,5 +138,8 @@ def test_summary():
 if __name__ == "__main__":
     test_dump()
     test_etw()
+    test_ranges_and_lines()
+    test_objects()
+    test_post_hoc()
     test_summary()
     print("p644 selftest ok")
