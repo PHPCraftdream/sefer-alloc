@@ -153,9 +153,6 @@ impl AllocCore {
     // R6-T16: call sites compile only under feature-gated arms; internals
     // probes reach these directly.
     #[cfg_attr(not(feature = "internals"), allow(dead_code))]
-    // S0 (P621): the observe-only reuse classifier adds an 8th parameter
-    // under `carve-first` only.
-    #[cfg_attr(feature = "carve-first", allow(clippy::too_many_arguments))]
     #[inline(always)]
     #[allow(unsafe_code)] // P2.1 pass 11: facade removal — direct crate unsafe accessors under documented owner-root contracts.
                           // Task #388 (P336): `pub(in crate::alloc_core)` (was private, then
@@ -205,17 +202,6 @@ impl AllocCore {
         // a defined stop, so the owner-classified room-present
         // `CommitMiss`/prepare refusal returns immediately (before and after
         // the fresh-segment reserve — no retry after a resource failure).
-        // S0 (P621): read-only reuse classifier out-param — set to `true` at
-        // every successful REUSE source (current-segment freelist, class
-        // cursor, discovery drain, forced rescue scan). `None` from every
-        // pre-existing caller keeps the refill byte-identical; a bumped-carve
-        // result never writes it. Note (item 10): in a `carve-first` build
-        // the `None`-threading through the LIVE batch-API wrappers relies on
-        // const-propagation folding the classifier checks away — whether
-        // the branches truly vanish is a matter for an IR check and is NOT
-        // verified locally; the feature-off build carries none of it
-        // textually.
-        #[cfg(feature = "carve-first")] mut saw_reuse_out: Option<&mut bool>,
     ) -> usize {
         // Task #388 (P336): default outcome — the legacy order running to
         // completion with nothing served is the clean capacity/exhaustion
@@ -299,13 +285,6 @@ impl AllocCore {
                     }
                 };
                 if n != 0 {
-                    // S0 (P621): classifier out-param exists only under
-                    // `carve-first`; without it this use disappears and the
-                    // refill loop is verbatim pre-S0.
-                    #[cfg(feature = "carve-first")]
-                    if let Some(saw) = saw_reuse_out.as_deref_mut() {
-                        *saw = true;
-                    }
                     filled += n;
                     continue;
                 }
@@ -335,13 +314,6 @@ impl AllocCore {
                     }
                 };
                 if n != 0 {
-                    // S0 (P621): classifier out-param exists only under
-                    // `carve-first`; without it this use disappears and the
-                    // refill loop is verbatim pre-S0.
-                    #[cfg(feature = "carve-first")]
-                    if let Some(saw) = saw_reuse_out.as_deref_mut() {
-                        *saw = true;
-                    }
                     filled += n;
                     continue;
                 }
@@ -392,13 +364,6 @@ impl AllocCore {
                         }
                     };
                     if n != 0 {
-                        // S0 (P621): classifier out-param exists only under
-                        // `carve-first`; without it this use disappears and the
-                        // refill loop is verbatim pre-S0.
-                        #[cfg(feature = "carve-first")]
-                        if let Some(saw) = saw_reuse_out.as_deref_mut() {
-                            *saw = true;
-                        }
                         filled += n;
                         continue;
                     }
@@ -660,13 +625,6 @@ impl AllocCore {
                                 }
                             };
                             if n != 0 {
-                                // S0 (P621): classifier out-param exists only under
-                                // `carve-first`; without it this use disappears and
-                                // the refill loop is verbatim pre-S0.
-                                #[cfg(feature = "carve-first")]
-                                if let Some(saw) = saw_reuse_out.as_deref_mut() {
-                                    *saw = true;
-                                }
                                 filled += n;
                                 continue;
                             }
@@ -722,9 +680,6 @@ impl AllocCore {
             // selected stop-on-resource-failure semantics apply.
             true,
             &mut tag,
-            // S0 (P621): the carve-first-selected tagged refills never feed
-            // the observe path (self-confirmation bias) — no classifier.
-            None,
         );
         if filled > 0 {
             CarveFirstOutcome::Served(filled)
@@ -782,9 +737,6 @@ impl AllocCore {
             // semantics apply.
             true,
             &mut tag,
-            // S0 (P621): the carve-first-selected tagged refills never feed
-            // the observe path (self-confirmation bias) — no classifier.
-            None,
         );
         if filled > 0 {
             CarveFirstOutcome::Served(filled)

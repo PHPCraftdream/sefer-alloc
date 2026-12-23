@@ -792,15 +792,6 @@ export const PER_PR_ROWS = [
       'through the cold chain, first-config-wins conflict absorption. ' +
       'Features = the file crate-level cfg: carve-first + bench-internals.',
   },
-  {
-    id: 'test-p621-conditional-s0',
-    kind: 'test',
-    features: 'carve-first internals bench-internals',
-    extraArgs: ['--test', 'p621_bool_true_unconditional', '--test', 'p621_carve_first_cfg_exclusion',
-      '--test', 'p621_conditional_mode_readback', '--test', 'p621_conditional_observe_counters',
-      '--test', 'p621_default_no_behavior_change', '--test', 'p621_owner_change_resets_predictor', '--test', 'p621_s0b_refill_coverage'],
-    note: 'Task #540 P621 S0/S0b: the only rows that RUN all seven tests/p621_*.rs files, including the new tests/p621_s0b_refill_coverage.rs (Option B: no Cargo.toml [[test]] entries; check-carve-first-tests only check --tests). Features = the minimal conjunction covering all seven file cfgs: carve-first implies alloc-global -> alloc-xthread, alloc-decommit, fastbin; internals+bench-internals cover the dbg hooks/readbacks. No target (one target cannot express 7 files); repeatable --test runs each file as its own process (process-global first-config-wins mode/counters, one #[test] per file).',
-  },
   // Opt-in layout/lane rows (moved out for the 1000-line limit).
   ...OPTIN_ROWS,
 ];

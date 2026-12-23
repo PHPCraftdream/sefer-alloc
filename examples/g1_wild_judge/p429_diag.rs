@@ -543,7 +543,6 @@ fn arm_name(arm: Arm) -> &'static str {
         Arm::SeferCache2g => "sefer_cache2g",
         Arm::SeferCarve1 => "sefer_carve1",
         Arm::SeferCarve0 => "sefer_carve0",
-        Arm::SeferCarveCond => "sefer_carve_cond",
         Arm::SeferCache1gIdle1 => "sefer_cache1g_idle1",
         Arm::SeferCache2gIdle1 => "sefer_cache2g_idle1",
         Arm::SeferIdle1 => "sefer_idle1",

@@ -8,8 +8,8 @@ use ::core::alloc::Layout;
 #[cfg(all(feature = "alloc-stats", feature = "fastbin", feature = "batch-api"))]
 use ::core::sync::atomic::Ordering;
 
-// S0 (P621) pure-move: `finish_magazine_refill` moved here from `hot.rs`
-// needs the same segment-OS seam import it had there.
+// `finish_magazine_refill` lives here for the `hot.rs` line limit and
+// needs the segment-OS seam.
 #[cfg(all(feature = "alloc-global", feature = "fastbin"))]
 use crate::alloc_core::os;
 
@@ -328,20 +328,9 @@ impl HeapCore {
     /// One MAG refill attempt of class `c` straight into its empty magazine:
     /// the body `refill_magazine_slow` used to pass to
     /// `refill_with_large_rescue` as a closure.
-    ///
-    /// S0 (P621) note: in a `carve-first` build the classifier `None` on the
-    /// LIVE batch-API path relies on const-propagation folding the
-    /// classifier branches away — whether they truly vanish is a matter for
-    /// an IR check, NOT verified locally; the feature-off build carries no
-    /// classifier parameter textually.
     #[cfg(all(feature = "alloc-global", feature = "fastbin"))]
     #[inline(always)]
-    pub(super) fn refill_magazine_slots(
-        &mut self,
-        c: usize,
-        want: usize,
-        #[cfg(feature = "carve-first")] saw_reuse: Option<&mut bool>,
-    ) -> usize {
+    pub(super) fn refill_magazine_slots(&mut self, c: usize, want: usize) -> usize {
         let cur = &mut self.tcache.classes[c];
         // SAFETY (P2.2): the MAG arm of
         // `refill_class_bump_state_internal`'s contract is upheld exactly:
@@ -359,8 +348,6 @@ impl HeapCore {
                 c,
                 &mut cur.slots[0..want],
                 crate::alloc_core::state_byte::StateByte::MAG,
-                #[cfg(feature = "carve-first")]
-                saw_reuse,
             )
         }
     }
@@ -371,23 +358,9 @@ impl HeapCore {
     #[cfg(all(feature = "alloc-global", feature = "fastbin"))]
     #[cold]
     #[inline(never)]
-    pub(super) fn refill_magazine_slots_after_rescue(
-        &mut self,
-        c: usize,
-        want: usize,
-        #[cfg(feature = "carve-first")] saw_reuse: Option<&mut bool>,
-    ) -> usize {
+    pub(super) fn refill_magazine_slots_after_rescue(&mut self, c: usize, want: usize) -> usize {
         self.drain_large_sidecar_ingress_rescue();
-        // S0 (P621): cfg pair — the classifier is threaded only under
-        // `carve-first`; without it the pre-S0 call stands verbatim.
-        #[cfg(feature = "carve-first")]
-        {
-            self.refill_magazine_slots(c, want, saw_reuse)
-        }
-        #[cfg(not(feature = "carve-first"))]
-        {
-            self.refill_magazine_slots(c, want)
-        }
+        self.refill_magazine_slots(c, want)
     }
 
     // P590 follow-up: the plain MAG refill (`refill_magazine_slow`) no longer

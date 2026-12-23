@@ -7,7 +7,7 @@ use std::alloc::{GlobalAlloc, Layout, System};
 use super::arm;
 use super::arm::Arm;
 #[cfg(feature = "carve-first")]
-use super::arm::{SEFER_CARVE0, SEFER_CARVE1, SEFER_CARVE_COND};
+use super::arm::{SEFER_CARVE0, SEFER_CARVE1};
 #[cfg(feature = "large-dense-levers")]
 use super::arm::{SEFER_PREFAULT, SEFER_PREFER_PREFIX};
 #[cfg(all(
@@ -78,10 +78,8 @@ pub(super) fn a_alloc(arm: Arm, size: usize) -> *mut u8 {
             Arm::SeferCarve0 => SEFER_CARVE0.alloc(l),
             #[cfg(feature = "carve-first")]
             Arm::SeferCarve1 => SEFER_CARVE1.alloc(l),
-            #[cfg(feature = "carve-first")]
-            Arm::SeferCarveCond => SEFER_CARVE_COND.alloc(l),
             #[cfg(not(feature = "carve-first"))]
-            Arm::SeferCarve0 | Arm::SeferCarve1 | Arm::SeferCarveCond => {
+            Arm::SeferCarve0 | Arm::SeferCarve1 => {
                 unreachable!("carve-first arm rejected before workload")
             }
             #[cfg(all(
@@ -343,10 +341,8 @@ pub(super) fn a_dealloc(arm: Arm, p: *mut u8, size: usize) {
             Arm::SeferCarve0 => SEFER_CARVE0.dealloc(p, l),
             #[cfg(feature = "carve-first")]
             Arm::SeferCarve1 => SEFER_CARVE1.dealloc(p, l),
-            #[cfg(feature = "carve-first")]
-            Arm::SeferCarveCond => SEFER_CARVE_COND.dealloc(p, l),
             #[cfg(not(feature = "carve-first"))]
-            Arm::SeferCarve0 | Arm::SeferCarve1 | Arm::SeferCarveCond => {
+            Arm::SeferCarve0 | Arm::SeferCarve1 => {
                 unreachable!("carve-first arm rejected before workload")
             }
             #[cfg(all(
@@ -608,10 +604,8 @@ pub(super) fn a_realloc(arm: Arm, p: *mut u8, old: usize, new: usize) -> *mut u8
             Arm::SeferCarve0 => SEFER_CARVE0.realloc(p, l, new),
             #[cfg(feature = "carve-first")]
             Arm::SeferCarve1 => SEFER_CARVE1.realloc(p, l, new),
-            #[cfg(feature = "carve-first")]
-            Arm::SeferCarveCond => SEFER_CARVE_COND.realloc(p, l, new),
             #[cfg(not(feature = "carve-first"))]
-            Arm::SeferCarve0 | Arm::SeferCarve1 | Arm::SeferCarveCond => {
+            Arm::SeferCarve0 | Arm::SeferCarve1 => {
                 unreachable!("carve-first arm rejected before workload")
             }
             #[cfg(all(

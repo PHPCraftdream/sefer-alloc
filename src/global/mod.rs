@@ -56,11 +56,7 @@ pub use alloc_stats::AllocStats;
 #[doc(hidden)]
 pub use maintenance_service::MaintenanceService;
 pub use maintenance_start_error::MaintenanceStartError;
-#[cfg(feature = "carve-first")]
-pub use sefer_alloc::CarveFirstMode;
 pub use sefer_alloc::SeferAlloc;
-#[cfg(feature = "carve-first")]
-pub use sefer_alloc::SeferCarveConfig;
 #[cfg(feature = "carve-first")]
 pub use sefer_alloc::SeferConfig;
 #[cfg(feature = "large-dense-levers")]

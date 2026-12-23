@@ -33,10 +33,6 @@ use crate::global::tls_heap::current_for_alloc_with_dense_config;
 ))]
 use crate::global::tls_heap::current_for_alloc_with_sefer_config_dense;
 use crate::global::tls_heap::CurrentHeap;
-// Task P621 S0: the carve-first mode type (stored parallel to the legacy
-// bool; see the struct field and `dbg_carve_first_mode_readback`).
-#[cfg(all(feature = "carve-first", feature = "bench-internals"))]
-use sefer_registry::registry::carve_first_flag::CarveFirstMode;
 
 /// Process-wide hit totals `(tcache_hits, large_cache_hits)` for
 /// [`SeferAlloc::stats`](super::diag::stats_block). Pure move from
@@ -197,10 +193,7 @@ pub struct SeferAlloc {
     ///
     /// Only present under `alloc-decommit`; without that feature the struct
     /// remains a ZST.
-    // P621 S0: `pub(super)` (NOT pub) — the moved config constructors in
-    // `sefer_config.rs` build `Self { .. }` literals; visibility stays
-    // inside the private `sefer_alloc` module, so external construction is
-    // still impossible.
+    // `pub(super)`: `sefer_config.rs` builds `Self { .. }` literals.
     #[cfg(feature = "alloc-decommit")]
     pub(super) config: crate::alloc_core::LargeCacheConfig,
     /// Task #388 (P336): the opt-in carve-first prototype switch, stored at
@@ -209,14 +202,8 @@ pub struct SeferAlloc {
     /// `HeapCore`/`AllocCore`/`PerClass`/`Tcache` — the readback lives in the
     /// registry crate outside every heap struct, so `HeapCore`'s pinned size
     /// (9464/9472) does not grow. Only present under `carve-first`.
-    /// Task P621 S0: the carve-first MODE (P453 §4.1), replacing the old
-    /// `carve_first: bool` field one-to-one (same process-level
-    /// first-config-wins publication; the public `SeferConfig.carve_first`
-    /// bool is unchanged and maps `true` -> `Unconditional`, `false` ->
-    /// `Off`; only the new `SeferCarveConfig` constructor can carry
-    /// `Conditional`). NEVER stored in or read by any heap struct.
     #[cfg(feature = "carve-first")]
-    pub(super) carve_mode: sefer_registry::registry::carve_first_flag::CarveFirstMode,
+    pub(super) carve_first: bool,
     /// Task #427 (P481): the two Large-cache dense-placement handle
     /// switches (`prefault_fresh_large`, `prefer_used_large_prefix`), stored
     /// at static-init time and published process-wide (first-config-wins) on
@@ -310,10 +297,8 @@ impl SeferAlloc {
                 // Task #388: `SeferAlloc::new` keeps the pre-#388 behavior
                 // exactly — the carve-first prototype is opt-in via
                 // `with_sefer_config` only.
-                // P621 S0: the default constructors keep the pre-P621
-                // behavior exactly — mode `Off`.
                 #[cfg(feature = "carve-first")]
-                carve_mode: sefer_registry::registry::carve_first_flag::CarveFirstMode::Off,
+                carve_first: false,
                 // Task #427: `new` keeps the pre-#427 behavior exactly —
                 // both dense handles are opt-in via `with_dense_config` only.
                 #[cfg(feature = "large-dense-levers")]
@@ -415,9 +400,8 @@ impl SeferAlloc {
         // (carve_first defaults to false under `carve-first`).
         Self {
             config,
-            // P621 S0: pre-P621 behavior exactly — mode `Off`.
             #[cfg(feature = "carve-first")]
-            carve_mode: sefer_registry::registry::carve_first_flag::CarveFirstMode::Off,
+            carve_first: false,
             // Task #427: `with_config` keeps the pre-#427 behavior exactly
             // (both dense handles default to false under
             // `large-dense-levers`).
@@ -517,11 +501,7 @@ impl SeferAlloc {
         Self {
             config: config.large_cache,
             #[cfg(feature = "carve-first")]
-            carve_mode: if config.carve_first {
-                sefer_registry::registry::carve_first_flag::CarveFirstMode::Unconditional
-            } else {
-                sefer_registry::registry::carve_first_flag::CarveFirstMode::Off
-            },
+            carve_first: config.carve_first,
             // Task #427: the carve-first wrapper carries no dense handles;
             // both default to false under `large-dense-levers` (an explicit
             // dense config publishes them via `with_dense_config`).
@@ -675,80 +655,6 @@ impl SeferAlloc {
         sefer_registry::registry::carve_first_flag::carve_first_readback()
     }
 
-    /// Task P621 S0: passive readback of the settled carve-first MODE —
-    /// `Some(settled)` once any config has published (a legacy bool
-    /// publication reads as `Off`/`Unconditional`), `None` while unset.
-    /// The AUTHORITATIVE identity for the judge (the legacy bool projection
-    /// maps `Conditional` to `Some(false)`); never allocates, never touches
-    /// the allocation path.
-    #[cfg(all(feature = "carve-first", feature = "bench-internals"))]
-    #[doc(hidden)]
-    #[must_use]
-    pub fn dbg_carve_first_mode_readback() -> Option<CarveFirstMode> {
-        sefer_registry::registry::carve_first_flag::carve_first_mode_readback()
-    }
-
-    /// Task P621 S0: passive snapshot of the conditional carve-first
-    /// diagnostic counters: `(eligible_misses, all_carve_refills,
-    /// reuse_refills, streak_resets, would_accept, would_reject)`. All
-    /// Relaxed wrapping diagnostics; never gating allocator behavior.
-    #[cfg(all(feature = "carve-first", feature = "bench-internals"))]
-    #[doc(hidden)]
-    #[must_use]
-    pub fn dbg_carve_cond_counters() -> (u64, u64, u64, u64, u64, u64) {
-        sefer_registry::registry::carve_first_flag::dbg_carve_cond_counter_snapshot()
-    }
-
-    /// S0 (P621) TEST-ONLY: this thread's bound heap's conditional-carve
-    /// predictor streak for `class_idx` (`None` = no heap bound). Plain
-    /// Relaxed atomic-cell read on the process-static predictor table — no
-    /// raw pointers, no allocator metadata; `bench-internals`-gated per the
-    /// CLAUDE.md `dbg_*` rules (point 2), on top of the predictor module's
-    /// own `carve-first` gate.
-    #[doc(hidden)]
-    #[cfg(all(
-        feature = "carve-first",
-        feature = "bench-internals",
-        feature = "internals"
-    ))]
-    #[must_use]
-    pub fn dbg_carve_cond_streak_for_current_thread(class_idx: usize) -> Option<u32> {
-        let heap = crate::global::tls_heap::current_for_trim()?;
-        // SAFETY: `heap` is non-null and points to a live `HeapCore` in a
-        // registry slot owned by THIS thread (the `current_for_trim`
-        // contract, same shape as `dbg_class_cursor_slot_for_current_thread`).
-        #[allow(unsafe_code)]
-        Some(sefer_registry::registry::heap_core::dbg_carve_cond_streak(
-            unsafe { (*heap).id() },
-            class_idx,
-        ))
-    }
-
-    /// S0 (P621) TEST-ONLY: seed this thread's bound heap's conditional-carve
-    /// predictor streak for `class_idx`. Plain Relaxed atomic-cell write on
-    /// the process-static predictor table — no raw pointers, no allocator
-    /// metadata; same gating rationale as the read forwarder above. Lets the
-    /// owner-change test plant a nonzero streak without a refill sequence.
-    #[doc(hidden)]
-    #[cfg(all(
-        feature = "carve-first",
-        feature = "bench-internals",
-        feature = "internals"
-    ))]
-    pub fn dbg_carve_cond_set_streak_for_current_thread(class_idx: usize, streak: u8) -> bool {
-        let Some(heap) = crate::global::tls_heap::current_for_trim() else {
-            return false;
-        };
-        // SAFETY: as `dbg_carve_cond_streak_for_current_thread` above.
-        #[allow(unsafe_code)]
-        sefer_registry::registry::heap_core::dbg_carve_cond_set_streak(
-            unsafe { (*heap).id() },
-            class_idx,
-            streak,
-        );
-        true
-    }
-
     /// Task #388 (P336): passive snapshot of the bench-internals carve-first
     /// diagnostic counters: `(attempts, issues, blocks_before_first_discovery,
     /// rescue_fallbacks, rollbacks, config_conflicts)`. All Relaxed wrapping
@@ -838,7 +744,7 @@ impl SeferAlloc {
             not(feature = "large-dense-levers")
         ))]
         {
-            current_for_alloc_with_sefer_config(&self.config, self.carve_mode)
+            current_for_alloc_with_sefer_config(&self.config, self.carve_first)
         }
         // Task #427 (P481): under `carve-first` + `large-dense-levers` the
         // combined sibling publishes BOTH the carve bool and the two dense
@@ -858,12 +764,12 @@ impl SeferAlloc {
             if self.dense_explicit {
                 current_for_alloc_with_sefer_config_dense(
                     &self.config,
-                    self.carve_mode,
+                    self.carve_first,
                     self.prefault_fresh_large,
                     self.prefer_used_large_prefix,
                 )
             } else {
-                current_for_alloc_with_sefer_config(&self.config, self.carve_mode)
+                current_for_alloc_with_sefer_config(&self.config, self.carve_first)
             }
         }
         #[cfg(all(
@@ -928,7 +834,7 @@ impl SeferAlloc {
             not(feature = "large-dense-levers")
         ))]
         {
-            crate::global::fallback::with_heap_config_carve(self.config, self.carve_mode, f)
+            crate::global::fallback::with_heap_config_carve(self.config, self.carve_first, f)
         }
         #[cfg(all(
             feature = "alloc-decommit",
@@ -939,13 +845,13 @@ impl SeferAlloc {
             if self.dense_explicit {
                 crate::global::fallback::with_heap_config_carve_dense(
                     self.config,
-                    self.carve_mode,
+                    self.carve_first,
                     self.prefault_fresh_large,
                     self.prefer_used_large_prefix,
                     f,
                 )
             } else {
-                crate::global::fallback::with_heap_config_carve(self.config, self.carve_mode, f)
+                crate::global::fallback::with_heap_config_carve(self.config, self.carve_first, f)
             }
         }
         #[cfg(all(
