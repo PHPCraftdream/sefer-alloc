@@ -36,6 +36,7 @@ see [docs/changelog/README.md](docs/changelog/README.md) for the table of conten
 
 - [perf(opt-in)] New feature `windows-64k-pages` (off by default, in no bundle): on 64-bit Windows an ordinary small segment is reserved and committed by `VirtualAlloc2` with `MEM_64K_PAGES`; a refusal switches it off for the process and today's path is used. Costs resident memory in 64 KiB steps. No speed claim: the allocator path is not measured (`docs/perf/OPEN_ITEMS.md` item 173).
 - [feat] `aligned-vmem` (feature `windows-64k-pages`): `try_reserve_aligned_prefer_64k_pages` and the `windows_64k_page_reservations` counter.
+
 ### Bench: P646 stage 0 and P645 results, tasks #589 and #590 (2026-12-23)
 
 - [measurement] P646: shared huge-page regions, emulated in the judge, take 0.9206 to 0.9573 of mimalloc's time on `large_dense` on six Linux hosts, with peak 0.84; formal NO-GO, because one of six upper bounds is 0.9877 against the preregistered 0.98 (`docs/perf/P646_LARGE_REGION_STAGE0_RESULTS.md`).
