@@ -20,6 +20,10 @@ see [docs/changelog/README.md](docs/changelog/README.md) for the table of conten
 
 ## [0.3.0] (unreleased)
 
+### perf(runtime): Win64 free lane without the kind table, task #590 (2026-12-23)
+
+- [perf(runtime)] On x86-64 Windows the own-thread free lane compares the segment kind and the payload start as immediates instead of indexing `LANE_PS`, so that the accept path needs no callee-saved register. On every target the lane now takes the offset from the address alone and derives the segment root again only for a full magazine. The rejected frees are the same (new test `free_lane_payload_start`, also run on Windows with `misuse-checks`). CI dump, run 51285420027: the free path saves no register on Windows any more. No speedup is claimed: not measured yet.
+
 ### perf(runtime): no frame on the magazine-hit path of `alloc`, task #590 (2026-12-23)
 
 - [perf(runtime)] `GlobalAlloc::alloc` (under `fastbin`) now tries the magazine pop first and leaves to two outlined cold arms: no bound heap yet (first allocation of a thread, teardown), and magazine miss or Large layout. The arms take the layout as arguments and return the final result, so the hit path has no value to keep across a call. New `#[doc(hidden)]` `HeapCore::alloc_magazine_hit`. The process-exit null check stays on both cold arms; a magazine hit never returns null and no longer tests it. `alloc_zeroed`, `realloc` and `dealloc` are not changed. No speedup is claimed; not measured, and the machine code is not yet confirmed by a CI dump.

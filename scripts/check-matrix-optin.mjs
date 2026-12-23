@@ -12,6 +12,7 @@ const FREE_PATH_TESTS = [
   '--test', 'segment_table_recycle', '--test', 'segment_table_o1',
   '--test', 'segment_table_lookup_diag_counters', '--test', 'flush_lookup_diag_separation',
   '--test', 'heap_cross_segment', '--test', 'global_alloc',
+  '--test', 'free_lane_payload_start',
 ];
 
 /** @type {import('./check-matrix.mjs').CheckRow[]} */
