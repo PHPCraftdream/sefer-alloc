@@ -409,6 +409,12 @@ windows-64k-pages = ["alloc-core", "aligned-vmem/windows-64k-pages", "sefer-allo
 # with `exact-span-large`. In no bundle.
 # See docs/perf/P652_WINDOWS_LARGE_SPANS_RESULTS.md.
 windows-large-spans = ["alloc-core", "sefer-platform?/windows-large-spans", "sefer-alloc-core?/windows-large-spans"]
+# 64-bit Windows: behind the density gate of `dense-large-huge`, a heap whose
+# fresh Large blocks are written densely reserves its Large mappings with
+# 64 KiB pages. No effect elsewhere, with `numa-aware` or with
+# `large-reserved-capacity`. Not measured with the gate. In no bundle.
+# See docs/perf/P663_WINDOWS_LARGE_64K_DESIGN.md.
+windows-large-64k-pages = ["windows-64k-pages", "dense-large-huge", "sefer-alloc-core?/windows-large-64k-pages"]
 exact-span-large = ["alloc-core", "sefer-policy?/exact-span-large", "sefer-platform?/exact-span-large", "sefer-segment?/exact-span-large", "sefer-alloc-core?/exact-span-large", "sefer-registry?/exact-span-large"]
 # R12-4 (P0-perf, EXPERIMENTAL Windows-gated-effect prototype): give a
 # GROWING Large `realloc` a cheap in-place path when `exact-span-large` has

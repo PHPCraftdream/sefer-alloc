@@ -139,6 +139,32 @@ pub fn windows_64k_page_reservations() -> u64 {
     RESERVATIONS_64K.load(core::sync::atomic::Ordering::Relaxed)
 }
 
+/// Whether [`try_reserve_aligned_prefer_64k_pages`] can still ask for 64 KiB
+/// pages: 64-bit Windows with `VirtualAlloc2`, no call refused so far.
+#[cfg(feature = "windows-64k-pages")]
+#[cfg_attr(docsrs, doc(cfg(feature = "windows-64k-pages")))]
+#[must_use]
+pub fn windows_64k_pages_available() -> bool {
+    #[cfg(all(
+        windows,
+        target_pointer_width = "64",
+        not(miri),
+        not(aligned_vmem_mock)
+    ))]
+    {
+        crate::os::pages_64k::available()
+    }
+    #[cfg(not(all(
+        windows,
+        target_pointer_width = "64",
+        not(miri),
+        not(aligned_vmem_mock)
+    )))]
+    {
+        false
+    }
+}
+
 /// [`try_reserve_aligned`] that asks 64-bit Windows to back the span with
 /// 64 KiB pages (`VirtualAlloc2`, `MEM_64K_PAGES`), for spans that will be
 /// filled densely: touching one byte brings in 64 KiB.

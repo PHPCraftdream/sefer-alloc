@@ -112,6 +112,7 @@ matrix; **note** = named in the README Feature-inventory note;
 | `small-lane-batch` | yes | row (opt-in bundle: 64-slot magazine, grouped free-list links, issue prefetch; implies `free-lane-own-bank`; not in `production`, no measurement of the code in the tree; prototype builds: P630) | none |
 | `windows-64k-pages` | yes | row (opt-in 64 KiB pages for ordinary small segments on 64-bit Windows, from the 33rd segment of the process, set by `windows_64k_pages_after_segments`; memory cost stated; part of `production-fast`, not of `production`) | none |
 | `windows-large-spans` | yes | row (opt-in smaller Large spans on Windows; in neither `production` nor `production-fast`; `docs/perf/P652_WINDOWS_LARGE_SPANS_RESULTS.md`) | none |
+| `windows-large-64k-pages` | yes | row (task #595: opt-in 64 KiB pages for Large mappings of densely written heaps on 64-bit Windows, behind the density gate; memory cost stated; in no bundle) | none |
 | `peak-retention` | yes | row (opt-in bounded retention up to the heap's recent peak, process budget 768 MiB unless `LargeCacheConfig::peak_retention_bytes` sets it; part of `production-fast`, not of `production`; not measured) | none |
 | `class-run-records` | yes | row (opt-in class record per carved run below 1 KiB; part of `production-fast`, not of `production`) | none |
 | `dense-large-huge` | yes | row (opt-in per-heap density gate for Large huge-page advice, task #592; Linux with THP `madvise`; part of `production-fast`, not of `production`) | none |
@@ -245,6 +246,7 @@ via the root bundle. [Code-derived]
 | `sefer-segment/free-lane-own-bank`, `sefer-alloc-core/free-lane-own-bank`, `sefer-registry/free-lane-own-bank` | root `free-lane-own-bank` (weak forwards; alloc-core also enables the segment one) | compact own-segment bank layout (segment), its primordial slot (alloc-core) and the one-lookup own-free lane (registry) |
 | `aligned-vmem/windows-64k-pages`, `sefer-platform/windows-64k-pages`, `sefer-alloc-core/windows-64k-pages`, `sefer-policy/windows-64k-pages` | root `windows-64k-pages` | `VirtualAlloc2(MEM_64K_PAGES)` backend (aligned-vmem), the small-segment constructor (sefer-platform), its call site (alloc-core) and the threshold setting (sefer-policy) |
 | `sefer-platform/windows-large-spans`, `sefer-alloc-core/windows-large-spans` | root `windows-large-spans` | the non-rounding Large span constructor (sefer-platform) and the rounding rule (alloc-core) |
+| `sefer-alloc-core/windows-large-64k-pages` | root `windows-large-64k-pages` (weak forward) | the gate on Windows and the Large reservation that follows it |
 | `sefer-alloc-core/small-lane-batch`, `sefer-registry/small-lane-batch` | root `small-lane-batch` (weak forwards; the registry one also forwards to alloc-core) | u64 virgin mask, grouped free-list links and the prefetch primitive (alloc-core); 64-slot magazine, depot shape and issue prefetch (registry); both inert under `hardened` |
 | `sefer-policy/peak-retention`, `sefer-alloc-core/peak-retention`, `sefer-registry/peak-retention` | root `peak-retention` (weak forwards; the alloc-core one also enables the policy one) | config resolution and the process budget (policy), pool and Large-cache shares (alloc-core), feature mirror for the diagnostic forwarder (registry) |
 | `sefer-segment/class-run-records` | root `class-run-records` (weak forward) | run words in the small sidecar and the run-level prepare/issue paths |
@@ -258,6 +260,7 @@ via the root bundle. [Code-derived]
 2026-12-23 (task #579): `class-run-records` added; it has a README row.
 2026-12-23 (task #592): `dense-large-huge` added; it has a README row.
 2026-12-23 (task #589): `large-region` added; it has a README row.
+2026-12-23 (task #595): `windows-large-64k-pages` added; it has a README row.
 
 2026-12-22 (task #568): the manifest has 39 root keys and the README matrix
 39 rows. [Code-derived]

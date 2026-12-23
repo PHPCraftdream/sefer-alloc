@@ -592,8 +592,9 @@ pub(super) fn run_main() {
         feature = "windows-64k-pages"
     ))]
     let os = format!(
-        "{os},\"win64k_reservations\":{}",
-        sefer_alloc::AllocCore::dbg_windows_64k_page_reservations()
+        "{os},\"win64k_reservations\":{},\"win64k_large_reservations\":{}",
+        sefer_alloc::AllocCore::dbg_windows_64k_page_reservations(),
+        sefer_alloc::AllocCore::dbg_windows_64k_large_reservations()
     );
     #[cfg(all(feature = "internals", feature = "bench-internals", feature = "alloc-decommit"))]
         let os = format!(

@@ -59,6 +59,32 @@ runs:
         cargo test --locked --features "production-fast windows-large-spans internals bench-internals" --test windows_large_spans --test peak_retention 2>&1 | tee "$RUNNER_TEMP/win-large-spans-fast.log"
         grep -F "test native::doubling_chain_moves_three_times ... ok" "$RUNNER_TEMP/win-large-spans-fast.log"
       shell: bash
+    - name: windows-large-64k-pages (residency query, Windows)
+      if: ${{ !cancelled() }}
+      run: |
+        set -euo pipefail
+        cargo test --locked -p aligned-vmem --features "windows-64k-pages" --test windows_resident_pages 2>&1 | tee "$RUNNER_TEMP/win-large64-crate.log"
+        grep -F "test untouched_pages_are_absent_and_stay_absent ... ok" "$RUNNER_TEMP/win-large64-crate.log"
+        grep -F "test touched_pages_are_counted_across_batches ... ok" "$RUNNER_TEMP/win-large64-crate.log"
+        grep -F "test invalid_arguments_are_none ... ok" "$RUNNER_TEMP/win-large64-crate.log"
+        grep -F "test a_span_on_64k_pages_reports_at_least_what_was_written ... ok" "$RUNNER_TEMP/win-large64-crate.log"
+      shell: bash
+    - name: windows-large-64k-pages (allocator path, Windows)
+      if: ${{ !cancelled() }}
+      run: |
+        set -euo pipefail
+        for extra in "" "windows-large-spans"; do
+          cargo test --locked --features "production-fast windows-large-64k-pages $extra internals bench-internals" --test windows_large_64k_pages 2>&1 | tee "$RUNNER_TEMP/win-large64.log"
+          grep -F "test dense_blocks_open_the_gate_and_the_next_mapping_uses_64k_pages ... ok" "$RUNNER_TEMP/win-large64.log"
+          grep -F "test sparse_blocks_never_open ... ok" "$RUNNER_TEMP/win-large64.log"
+          grep -F "test checks_stay_on_4k_pages_and_sparse_checks_close_the_gate ... ok" "$RUNNER_TEMP/win-large64.log"
+          grep -F "test zeroed_blocks_are_zero_after_opening ... ok" "$RUNNER_TEMP/win-large64.log"
+          grep -F "test wide_blocks_survive_cache_reuse_decommit_and_realloc ... ok" "$RUNNER_TEMP/win-large64.log"
+          grep -F "test a_config_that_forbids_64k_pages_keeps_the_gate_off ... ok" "$RUNNER_TEMP/win-large64.log"
+        done
+        cargo test --locked --features "production windows-large-64k-pages internals bench-internals lazy-commit-fault-injection" --test windows_large_64k_pages_refused 2>&1 | tee "$RUNNER_TEMP/win-large64-refused.log"
+        grep -F "test a_refused_call_falls_back_and_counts_nothing ... ok" "$RUNNER_TEMP/win-large64-refused.log"
+      shell: bash
     - name: b4-30 first-alloc stack budget (production internals, windows)
       if: ${{ !cancelled() }}
       env:
