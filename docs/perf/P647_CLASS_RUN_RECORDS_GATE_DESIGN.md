@@ -88,7 +88,7 @@ Thresholds, unchanged from P641 5.5 (`fr/f`; other scenarios = `wild`, `phase`, 
 | 4 threaded cells, AMD, each | upper bound ≤ 1.03 | point > 1.03 |
 | peak RSS `grow64`, every host | at least 55 MiB lower | missed on any host |
 | peak RSS `growmix`, every host | at least 12 MiB lower | missed on any host |
-| peak and end RSS, other scenarios, every host | at most +1 MiB | above +1 MiB on any host |
+| peak and end RSS, other scenarios, every host | at most +1 MiB, plus 1/512 of the RSS of `f` (section 11) | above that on any host |
 
 NO-GO if any NO-GO cell is hit; GO if every GO cell is met; otherwise undecided. End RSS of `grow64` and `growmix` and all threaded memory have no rule.
 
@@ -132,3 +132,14 @@ The trial may change tooling only. No rule, threshold or estimator changes after
 python -B -I -X utf8 docs/perf/p647/p647_tools.py pack --art-root <dir> --dispatches <dispatches.tsv> --out-dir docs/perf/p647/results
 python -B -I -X utf8 docs/perf/p647/p647_tools.py digest --results docs/perf/p647/results --write docs/perf/P647_CLASS_RUN_RECORDS_GATE_RESULTS_generated.md
 ```
+
+## 11. Amendment of 2026-12-23, before any series run
+
+**One threshold changes, although section 10 says that none does after the trial.** The reason is an error of the frozen rule, not the trial's result, and it is stated openly because the trial had been read.
+
+- Rule: peak and end RSS of the other scenarios, "at most +1 MiB", becomes "at most +1 MiB plus 8 KiB per 4 MiB of the RSS of `f`" (1/512), per host and scenario.
+- Why: the design itself (P641 section 4.3, step 1) makes the sidecar of every 4 MiB segment 8 KiB larger. `grow1k` holds about 1 GiB, 256 segments, so 2 MiB more are certain before anything is measured. The old bound could never be met; the series would have been a NO-GO by arithmetic. The +1 MiB of tolerance is kept on top. The other scenarios gain at most a fraction of a MiB.
+- The trial (run 51272952255, EPYC 9V74, never evidence) showed +1.9 MiB in `grow1k`. That is the predicted 2 MiB, and it is how the error was found.
+- The time thresholds, the RSS drops demanded of `grow64` and `growmix`, the estimator, the hosts and the caps are unchanged.
+
+Also changed after that trial: the code under test. The first version cost 2.19 instructions per block more than expected in the fresh-run path, which was rewritten (commit `c238d6605`). The base now holds `dense-large-huge` in `production-fast` (task #592), in both arms alike. A second trial of the new code precedes the series.

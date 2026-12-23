@@ -18,7 +18,8 @@ TIME_AMD.update({s: (1.015, 1.015) for s in OTHERS})
 INTEL_POINT = 1.010          # GO only, the five other scenarios
 FOREIGN = 1.03               # threaded cells, AMD: GO upper, NO-GO point
 PEAK_DROP = {'grow64': 55, 'growmix': 12}     # MiB, at least this much lower
-RSS_SLACK = 1                                 # MiB, other scenarios
+RSS_SLACK = 1                                 # MiB, other scenarios, plus
+SIDECAR = 8 / 4096      # the design's 8 KiB of sidecar per 4 MiB (design section 11)
 WINDOW_JUDGE, WINDOW_MT = (0.99, 1.01), (0.98, 1.02)
 MIB = 1 << 20
 
@@ -60,8 +61,11 @@ def bind(P):
             out.append((s, 'peak', worst, -drop, worst <= -drop))
         for s in OTHERS:
             for key in ('peak', 'end'):
-                worst = max(h[key][s, 'fr'] - h[key][s, 'f'] for h in hosts) / MIB
-                out.append((s, key, worst, RSS_SLACK, worst <= RSS_SLACK))
+                worst, limit = max(
+                    (((h[key][s, 'fr'] - h[key][s, 'f']) / MIB,
+                      RSS_SLACK + SIDECAR * h[key][s, 'f'] / MIB) for h in hosts),
+                    key=lambda x: x[0] - x[1])
+                out.append((s, key, worst, limit, worst <= limit))
         return out
 
     def time_rules(hosts):
@@ -214,7 +218,7 @@ def bind(P):
                 for label, r, go, nogo in time_rules(hosts)]
         out += ['', '## Memory, fr - f (worst host, MiB)', '',
                 '| scenario | RSS | worst delta | limit | ok |', '|---|---|---|---|---|']
-        out += ['| %s | %s | %+.2f | %+d | %s |' % (s, k, w, lim, 'yes' if ok else 'NO')
+        out += ['| %s | %s | %+.2f | %+.2f | %s |' % (s, k, w, lim, 'yes' if ok else 'NO')
                 for s, k, w, lim, ok in memory(hosts)]
         out += ['', '## Reported without a verdict: threaded cells', '',
                 '| pool | cell | f/mi | fr/mi | production/mi | f/production |',

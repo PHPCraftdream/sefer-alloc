@@ -237,6 +237,12 @@ def check_rules(P, R):
     hs[0] = host(P, AMD_B, peak={'grow64': 11, 'growmix': 9, 'wild': 1},
                  end={'grow64': 500, 'large': 1})     # end of grow64 has no rule
     assert ev(hs) == 'GO'
+    # the sidecar allowance follows the base's RSS: 1 GiB gives 1 + 2 MiB, no more
+    for extra, want in ((2.9, 'GO'), (3.1, 'NO-GO')):
+        hs = hosts_of(P)
+        hs[0]['peak']['grow1k', 'f'] = 1024 << 20
+        hs[0]['peak']['grow1k', 'fr'] = int((1024 + extra) * 2 ** 20)
+        assert ev(hs) == want, extra
     # ctl/f: per pool, only where the pool has a time rule
     for vendor, case, value, want in (
             ('AMD', 'grow64', 1.011, 'UNDECIDED'), ('AMD', 'large', 0.989, 'UNDECIDED'),
