@@ -1,0 +1,3 @@
+{"note": "p653 windows-64k-pages from segment 33 in production-fast, windows", "os": "windows", "kind": "runtime",
+ "target": ["grow64"], "target_ratio": "head/base", "target_bound": 0.97,
+ "others_bound": 1.015, "memory": "guard", "max_runs": 2}
