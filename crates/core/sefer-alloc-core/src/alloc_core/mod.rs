@@ -361,6 +361,8 @@ pub use alloc_core::{
 pub use alloc_core_small_pool::{SegmentStateAccount, SegmentStateReconciliation};
 pub use cached_payload_decommit::CachedPayloadDecommit;
 #[cfg(feature = "large-region")]
+pub use large::region::LargeRegionStats;
+#[cfg(feature = "large-region")]
 pub use large_cache_config::large_region::{
     LargeRegionConfig, LargeRegionMode, ResolvedLargeRegion,
 };

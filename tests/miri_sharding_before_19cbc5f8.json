@@ -72,7 +72,9 @@
       "{\"test\":\"regression_xthread_small_ring_miri\",\"pkg\":\"\",\"features\":[\"alloc-decommit\",\"alloc-global\",\"alloc-xthread\",\"bench-internals\",\"internals\"],\"args\":[],\"model\":\"plain\",\"borrows\":\"sb\",\"flags\":\"-Zmiri-disable-isolation -Zmiri-preemption-rate=0.5\",\"locked\":false}",
       "{\"test\":\"regression_xthread_thread_free_alias_miri\",\"pkg\":\"\",\"features\":[\"alloc-decommit\",\"alloc-global\",\"alloc-xthread\",\"bench-internals\",\"internals\"],\"args\":[],\"model\":\"plain\",\"borrows\":\"sb\",\"flags\":\"-Zmiri-disable-isolation -Zmiri-preemption-rate=0.5\",\"locked\":false}",
       "{\"test\":\"large_region_config\",\"pkg\":\"\",\"features\":[\"internals\",\"large-region\"],\"args\":[],\"model\":\"plain\",\"borrows\":\"sb\",\"flags\":\"-Zmiri-disable-isolation -Zmiri-preemption-rate=0.5\",\"locked\":true}",
-      "{\"test\":\"large_region_run_map\",\"pkg\":\"\",\"features\":[\"internals\",\"large-region\"],\"args\":[],\"model\":\"plain\",\"borrows\":\"sb\",\"flags\":\"-Zmiri-disable-isolation -Zmiri-preemption-rate=0.5\",\"locked\":true}"
+      "{\"test\":\"large_region_run_map\",\"pkg\":\"\",\"features\":[\"internals\",\"large-region\"],\"args\":[],\"model\":\"plain\",\"borrows\":\"sb\",\"flags\":\"-Zmiri-disable-isolation -Zmiri-preemption-rate=0.5\",\"locked\":true}",
+      "{\"test\":\"large_region_foreign\",\"pkg\":\"\",\"features\":[\"bench-internals\",\"internals\",\"large-region\"],\"args\":[],\"model\":\"plain\",\"borrows\":\"sb\",\"flags\":\"-Zmiri-disable-isolation -Zmiri-preemption-rate=0.5\",\"locked\":true}",
+      "{\"test\":\"large_region_heap\",\"pkg\":\"\",\"features\":[\"bench-internals\",\"internals\",\"large-region\"],\"args\":[],\"model\":\"plain\",\"borrows\":\"sb\",\"flags\":\"-Zmiri-disable-isolation -Zmiri-preemption-rate=0.5\",\"locked\":true}"
     ]
   }
 }

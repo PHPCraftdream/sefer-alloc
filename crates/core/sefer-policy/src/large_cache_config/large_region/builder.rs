@@ -12,7 +12,7 @@ const DEFAULT_MAX_BYTES: u64 = 4 << 30;
 const MAX_REGIONS: usize = 64;
 
 impl LargeCacheConfig {
-    /// Set the shared-region knobs. In progress: no effect yet.
+    /// Set the shared-region knobs.
     #[must_use]
     pub const fn large_region(mut self, region: LargeRegionConfig) -> Self {
         self.large_region = region;

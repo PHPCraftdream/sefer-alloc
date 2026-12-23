@@ -1,0 +1,275 @@
+//! `impl AllocCore`: the idle memory of the shared regions — limit, decay,
+//! purge, trim and teardown. Memory always leaves before its share.
+
+use super::large_region_set::{LargeRegionSet, PAGE_BYTES};
+use crate::alloc_core::alloc_core::{release_large_mapping, AllocCore};
+use crate::alloc_core::config::policy::large_thp_runtime::PeakRetentionBudget;
+
+/// Region calls between two clock reads.
+const TICK_STRIDE: u32 = 64;
+
+impl AllocCore {
+    /// The set, if this heap ever materialised one.
+    ///
+    /// # Safety
+    /// The caller holds no other reference to the set while it uses this one.
+    #[allow(unsafe_code)] // owner-only sidecar.
+    unsafe fn region_set_mut<'a>(&self) -> Option<&'a mut LargeRegionSet> {
+        // SAFETY: a non-null pointer is this core's live sidecar, released only
+        // with the core; exclusivity is the caller's.
+        unsafe { self.large_regions.as_mut() }
+    }
+
+    /// Every [`TICK_STRIDE`]th region call looks at the clock.
+    #[inline]
+    #[allow(unsafe_code)]
+    pub(super) fn region_tick(&mut self) {
+        // SAFETY: no other reference is live here.
+        let Some(set) = (unsafe { self.region_set_mut() }) else {
+            return;
+        };
+        set.calls = set.calls.wrapping_add(1);
+        if set.calls.is_multiple_of(TICK_STRIDE) {
+            self.region_decay_step();
+        }
+    }
+
+    /// Once per decay interval: the recent peak loses 1/8 of its distance to
+    /// the live size, pages idle for a full interval above the base limit are
+    /// purged and their share goes back.
+    #[cold]
+    #[allow(unsafe_code)]
+    fn region_decay_step(&mut self) {
+        let interval = self.decay_config.decay_interval;
+        // SAFETY: no other reference is live here.
+        let Some(set) = (unsafe { self.region_set_mut() }) else {
+            return;
+        };
+        let now = std::time::Instant::now();
+        let Some(last) = set.last_tick else {
+            set.last_tick = Some(now);
+            return;
+        };
+        if now.duration_since(last) < interval {
+            return;
+        }
+        set.last_tick = Some(now);
+        set.peak -= set.peak.saturating_sub(set.live_bytes) / 8;
+        set.purge_floor = 0;
+        let before = set.tick_seq;
+        set.tick_seq = set.seq;
+        self.region_purge(self.large_region.idle_bytes(), before);
+        self.region_return_share();
+    }
+
+    /// The idle limit: the configured bytes, plus a share of the process
+    /// budget up to the recent peak.
+    #[inline]
+    #[allow(unsafe_code)]
+    pub(super) fn region_enforce_idle_limit(&mut self) {
+        let base = self.large_region.idle_bytes();
+        // SAFETY: no other reference is live here.
+        let Some(set) = (unsafe { self.region_set_mut() }) else {
+            return;
+        };
+        let idle = set.idle_bytes();
+        if set.idle_pages <= set.purge_floor || idle <= base + set.peak.min(set.grant) {
+            return;
+        }
+        if self.large_region.uses_share() {
+            let want = (idle - base).min(set.peak);
+            if want > set.grant {
+                let add = (want - set.grant).next_multiple_of(PeakRetentionBudget::STEP);
+                if PeakRetentionBudget::try_take(add, self.decay_config.peak_retention_bytes()) {
+                    set.grant += add;
+                } else {
+                    set.share_refused += 1;
+                }
+            }
+        }
+        let limit = base + set.peak.min(set.grant);
+        if idle <= limit {
+            return;
+        }
+        let before = set.seq;
+        let freed = self.region_purge(limit, before);
+        // SAFETY: the purge holds no reference on return.
+        if let Some(set) = unsafe { self.region_set_mut() } {
+            // After a pass that freed nothing, wait for one more idle page.
+            set.purge_floor = if freed == 0 { set.idle_pages } else { 0 };
+        }
+    }
+
+    /// Purge whole idle pages stamped below `before`, oldest first, adjacent
+    /// ones in one call, until at most `limit` bytes are idle. Returns the
+    /// number of pages the system confirmed.
+    #[cold]
+    #[allow(unsafe_code)] // the decommit call on this core's own region.
+    fn region_purge(&mut self, limit: usize, before: u64) -> usize {
+        // SAFETY: no other reference is live here.
+        let Some(set) = (unsafe { self.region_set_mut() }) else {
+            return 0;
+        };
+        let mut freed = 0;
+        while set.idle_bytes() > limit {
+            let Some((index, first)) = set.oldest_idle(before) else {
+                break;
+            };
+            let excess = set.idle_bytes() - limit;
+            let region = &set.regions[index];
+            let mut end = first + 1;
+            while (end - first) * PAGE_BYTES < excess
+                && region.map.page_purgeable(end)
+                && region.stamp[end] < before
+            {
+                end += 1;
+            }
+            let pages = end - first;
+            // SAFETY: the range is inside this core's mapped region and no slot
+            // of these pages is live, so no reference into it exists.
+            let outcome = unsafe {
+                aligned_vmem::try_decommit(region.base, first * PAGE_BYTES, end * PAGE_BYTES)
+            };
+            let confirmed =
+                !set.refuse_purge && matches!(outcome, Ok(aligned_vmem::DecommitOutcome::Advised));
+            if confirmed {
+                let region = &mut set.regions[index];
+                for page in first..end {
+                    region.map.clean_page(page);
+                }
+                set.idle_pages -= pages;
+                set.purged_bytes += (pages * PAGE_BYTES) as u64;
+                freed += pages;
+            } else {
+                // The pages stay dirty; a later pass may try them again.
+                set.regions[index].stamp[first..end].fill(set.seq);
+                set.purge_refused += 1;
+            }
+        }
+        freed
+    }
+
+    /// Return the share above the idle bytes that still need it.
+    #[allow(unsafe_code)]
+    fn region_return_share(&mut self) {
+        let base = self.large_region.idle_bytes();
+        // SAFETY: no other reference is live here.
+        let Some(set) = (unsafe { self.region_set_mut() }) else {
+            return;
+        };
+        let keep = set
+            .idle_bytes()
+            .saturating_sub(base)
+            .next_multiple_of(PeakRetentionBudget::STEP);
+        if set.grant > keep {
+            PeakRetentionBudget::give_back(set.grant - keep);
+            set.grant = keep;
+        }
+    }
+
+    /// Return all free region memory and unmap the empty regions.
+    #[allow(unsafe_code)]
+    pub(in crate::alloc_core) fn region_trim(&mut self) {
+        // SAFETY: no other reference is live here.
+        let Some(set) = (unsafe { self.region_set_mut() }) else {
+            return;
+        };
+        // Pages refused earlier carry an older number now, pages refused by
+        // this pass the current one, so each is tried once.
+        set.seq += 1;
+        let before = set.seq;
+        self.region_purge(0, before);
+        // SAFETY: the purge holds no reference on return.
+        let Some(set) = (unsafe { self.region_set_mut() }) else {
+            return;
+        };
+        for region in &mut set.regions[..set.used] {
+            if region.is_empty() {
+                set.idle_pages -= region.map.idle_pages();
+                release_large_mapping(0, region.reservation, region.reservation_len);
+                region.base = core::ptr::null_mut();
+                region.map.reset(0);
+                set.mapped -= 1;
+                set.regions_unmapped += 1;
+            }
+        }
+        set.peak = set.live_bytes;
+        set.purge_floor = 0;
+        self.region_return_share();
+    }
+
+    /// Whether an OS refusal has region memory to reclaim.
+    #[allow(unsafe_code)]
+    pub(in crate::alloc_core) fn region_has_reclaimable(&self) -> bool {
+        // SAFETY: non-null is this core's live sidecar; only read here.
+        unsafe { self.large_regions.as_ref() }.is_some_and(|set| {
+            set.idle_pages > 0 || set.regions[..set.used].iter().any(|r| r.is_empty())
+        })
+    }
+
+    /// Teardown: unmap every region and hand the share to the caller, who
+    /// returns it afterwards.
+    #[allow(unsafe_code)]
+    pub(in crate::alloc_core) fn release_regions_on_drop(&mut self) -> usize {
+        // SAFETY: no other reference is live here.
+        let Some(set) = (unsafe { self.region_set_mut() }) else {
+            return 0;
+        };
+        for region in &mut set.regions[..set.used] {
+            if region.is_mapped() {
+                release_large_mapping(0, region.reservation, region.reservation_len);
+                region.base = core::ptr::null_mut();
+            }
+        }
+        set.used = 0;
+        set.mapped = 0;
+        core::mem::take(&mut set.grant)
+    }
+
+    /// A small-path cold edge: a share must come back even when the program
+    /// makes no more Large calls.
+    #[allow(unsafe_code)]
+    pub(in crate::alloc_core) fn region_tick_from_small(&mut self) {
+        // SAFETY: non-null is this core's live sidecar; only read here.
+        if unsafe { self.large_regions.as_ref() }.is_some_and(|set| set.grant != 0) {
+            self.region_decay_step();
+        }
+    }
+
+    /// Values in force and counters of this heap's shared regions.
+    #[cfg(all(feature = "internals", feature = "bench-internals"))]
+    #[doc(hidden)]
+    #[must_use]
+    #[allow(unsafe_code)]
+    pub fn dbg_large_region(&self) -> super::LargeRegionStats {
+        // SAFETY: non-null is this core's live sidecar; only read here.
+        let set = unsafe { self.large_regions.as_ref() };
+        super::LargeRegionStats {
+            in_force: self.large_region,
+            regions: set.map_or(0, |s| s.mapped),
+            regions_created: set.map_or(0, |s| s.regions_created),
+            regions_unmapped: set.map_or(0, |s| s.regions_unmapped),
+            runs_carved: set.map_or(0, |s| s.runs_carved),
+            runs_freed: set.map_or(0, |s| s.runs_freed),
+            live_bytes: set.map_or(0, |s| s.live_bytes),
+            idle_bytes: set.map_or(0, LargeRegionSet::idle_bytes),
+            share_bytes: set.map_or(0, |s| s.grant),
+            purged_bytes: set.map_or(0, |s| s.purged_bytes),
+            purge_refused: set.map_or(0, |s| s.purge_refused),
+            map_refused: set.map_or(0, |s| s.map_refused),
+            share_refused: set.map_or(0, |s| s.share_refused),
+            advice_refused: set.is_some_and(|s| s.disabled),
+        }
+    }
+
+    /// TEST-ONLY: make every later purge count as refused by the system.
+    #[cfg(all(feature = "internals", feature = "bench-internals"))]
+    #[doc(hidden)]
+    #[allow(unsafe_code)]
+    pub fn dbg_refuse_region_purge(&mut self, refuse: bool) {
+        // SAFETY: no other reference is live here.
+        if let Some(set) = unsafe { self.region_set_mut() } {
+            set.refuse_purge = refuse;
+        }
+    }
+}

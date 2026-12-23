@@ -18,6 +18,10 @@ impl AllocCore {
     /// Whether an OS refusal has anything of ours to reclaim.
     #[inline]
     pub(in crate::alloc_core) fn has_reclaimable_retention(&self) -> bool {
+        #[cfg(feature = "large-region")]
+        if self.region_has_reclaimable() {
+            return true;
+        }
         #[cfg(feature = "peak-retention")]
         if self.holds_peak_large() {
             return true;
@@ -30,6 +34,8 @@ impl AllocCore {
         self.drain_small_pool();
         #[cfg(feature = "peak-retention")]
         self.release_peak_large();
+        #[cfg(feature = "large-region")]
+        self.region_trim();
     }
 
     /// Where the adaptive pool target stops: the ceiling, under

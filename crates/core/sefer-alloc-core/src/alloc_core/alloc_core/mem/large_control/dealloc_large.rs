@@ -55,6 +55,11 @@ impl AllocCore {
         let Some(generation) = state.claim_live() else {
             fatal(b"mem_impl: large live credit missing on free\n");
         };
+        #[cfg(feature = "large-region")]
+        if let Some(at) = self.region_run_at(base) {
+            self.region_release_run(base, at, &state, generation);
+            return;
+        }
         #[cfg(all(feature = "alloc-decommit", not(feature = "numa-aware")))]
         observe_large_control(base);
         // Large/huge: the segment is being freed. The full header read

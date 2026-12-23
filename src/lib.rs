@@ -394,7 +394,7 @@ pub use alloc_core::SmallSegmentPoolConfig;
 #[cfg(feature = "alloc-core")]
 pub use alloc_core::{AllocCore, SegmentLayout};
 #[cfg(feature = "large-region")]
-pub use alloc_core::{LargeRegionConfig, LargeRegionMode, ResolvedLargeRegion};
+pub use alloc_core::{LargeRegionConfig, LargeRegionMode, LargeRegionStats, ResolvedLargeRegion};
 #[cfg(all(feature = "alloc-core", feature = "alloc-decommit"))]
 pub use alloc_core::{
     LargeThpCurve, LargeThpEstimator, LargeThpGradient, LargeThpMode, LargeThpRequestGroup,

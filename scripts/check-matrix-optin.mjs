@@ -15,6 +15,12 @@ const FREE_PATH_TESTS = [
   '--test', 'free_lane_payload_start',
 ];
 
+const LARGE_REGION_TESTS = [
+  '--test', 'large_region_run_map', '--test', 'large_region_config',
+  '--test', 'large_region_heap', '--test', 'large_region_foreign',
+  '--test', 'large_region_idle',
+];
+
 /** @type {import('./check-matrix.mjs').CheckRow[]} */
 export const OPTIN_ROWS = [
   // P504 (task #444): the opt-in compact small-segment prefix is the real
@@ -106,14 +112,14 @@ export const OPTIN_ROWS = [
     id: 'test-large-region',
     kind: 'test',
     features: 'production large-region internals bench-internals',
-    extraArgs: ['--test', 'large_region_run_map', '--test', 'large_region_config'],
-    note: 'The run map against its model and the config resolution.',
+    extraArgs: LARGE_REGION_TESTS,
+    note: 'The run map against its model, the config resolution and the heap.',
   },
   {
     id: 'test-large-region-production-fast',
     kind: 'test',
     features: 'production-fast large-region internals bench-internals',
-    extraArgs: ['--test', 'large_region_run_map', '--test', 'large_region_config'],
+    extraArgs: [...LARGE_REGION_TESTS, '--test', 'r34_18_heap_core_stack_pressure_pin'],
     note: 'The bundle the feature is meant to join.',
   },
   // `free-lane-own-bank` (opt-in bank-only own-free lane, compact bank).

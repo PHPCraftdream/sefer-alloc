@@ -278,8 +278,14 @@ const DENSE_GATE_BYTES: usize = if cfg!(feature = "dense-large-huge") {
 } else {
     0
 };
+// `large-region`: plus the resolved config, the set sidecar and its token.
+const LARGE_REGION_BYTES: usize = if cfg!(feature = "large-region") {
+    72
+} else {
+    0
+};
 #[cfg(not(all(feature = "small-lane-batch", not(feature = "hardened"))))]
-const _: () = assert!(size_of::<HeapCore>() <= 9472 + DENSE_GATE_BYTES);
+const _: () = assert!(size_of::<HeapCore>() <= 9472 + DENSE_GATE_BYTES + LARGE_REGION_BYTES);
 // `small-lane-batch`: the budget above plus exactly the magazine's growth over
 // its 16-slot form (136 B per class): 26952 B under `production`, 32672 B with
 // every feature but `hardened`. Never build one on the stack here: see
@@ -289,6 +295,7 @@ const _: () = assert!(
     size_of::<HeapCore>()
         <= 9472
             + DENSE_GATE_BYTES
+            + LARGE_REGION_BYTES
             + crate::alloc_core::size_classes::SMALL_CLASS_COUNT
                 * (size_of::<crate::registry::heap_core::state::tcache::PerClass>() - 136)
 );

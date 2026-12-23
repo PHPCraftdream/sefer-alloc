@@ -3,6 +3,10 @@
 #![allow(dead_code)]
 #[cfg(feature = "free-lane-own-bank")]
 use super::OWN_BANK_TAG;
+// A child of this module, so it sees the table's private fields.
+#[cfg(feature = "large-region")]
+#[path = "routing/register_run.rs"]
+mod register_run;
 use super::{SegmentTable, FREE_LIST_CAPACITY, HASH_CAPACITY, SEGMENT_SHIFT};
 // The fetch_max sites that consume this static are `alloc-stats`-gated.
 #[cfg(feature = "alloc-stats")]

@@ -577,5 +577,7 @@ fn arm_name(arm: Arm) -> &'static str {
         Arm::SeferDefault => "sefer_default",
         Arm::SeferFastAdv => "sefer_fast_adv",
         Arm::Region(_) => "region",
+        #[cfg(feature = "large-region")]
+        Arm::SeferRegionAlways => "sefer_region_always",
     }
 }

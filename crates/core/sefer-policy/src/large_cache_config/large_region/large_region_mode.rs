@@ -2,7 +2,7 @@
 
 /// Whether a heap places Large blocks inside shared huge-page regions.
 ///
-/// In progress: no mode has any effect yet.
+/// In progress: `Auto` behaves as `Off` so far.
 #[non_exhaustive]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum LargeRegionMode {
@@ -10,7 +10,7 @@ pub enum LargeRegionMode {
     #[default]
     Off,
     /// Only while the heap's fresh Large blocks turn out to be densely
-    /// written. Accepted and resolved, but has no effect yet.
+    /// written. Accepted and resolved, but behaves as `Off` so far.
     Auto,
     /// Every eligible block, however the program uses it.
     Always,

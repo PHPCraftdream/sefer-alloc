@@ -151,6 +151,9 @@ mod p615_stack;
 mod p619_stack;
 
 /// P646 stage 0: throwaway region arms (see region_arm.rs).
+#[cfg(feature = "large-region")]
+#[path = "region_always.rs"]
+mod region_always;
 #[path = "region_arm.rs"]
 mod region_arm;
 #[path = "region_gate.rs"]
@@ -827,6 +830,8 @@ pub(super) fn run_main() {
     let os = match arm {
         Arm::Region(kind) => format!("{os}{}", region_arm::region_json(kind)),
         Arm::SeferFastAdv => format!("{os}{}", region_arm::fast_adv_json()),
+        #[cfg(feature = "large-region")]
+        Arm::SeferRegionAlways => format!("{os}{}", region_always::record_json()),
         _ => os,
     };
     let os = format!("{os}{p600_json}");

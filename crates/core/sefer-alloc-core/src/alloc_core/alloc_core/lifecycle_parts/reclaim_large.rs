@@ -63,6 +63,11 @@ impl AllocCore {
         let Some(generation) = state.claim_live() else {
             fatal(b"large: live claim credit missing\n");
         };
+        #[cfg(feature = "large-region")]
+        if let Some(at) = self.region_run_at(base) {
+            self.region_release_run(base, at, &state, generation);
+            return;
+        }
         // SAFETY: `base` is the live registered large segment being reclaimed
         // under this owner's exclusive lifecycle step; header read only.
         let hdr = unsafe { SegmentHeader::read_at(base) };

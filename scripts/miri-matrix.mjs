@@ -192,6 +192,8 @@ export const MIRI_TARGETS = [
   green('miri-plain-rest', 'regression_r2_06_header_race_miri', plainFeatures, { model: 'plain' }),
   green('miri-plain-rest', 'large_region_config', 'large-region internals', { model: 'plain' }),
   green('miri-plain-rest', 'large_region_run_map', 'large-region internals', { model: 'plain' }),
+  green('miri-plain-rest', 'large_region_heap', 'large-region internals bench-internals', { model: 'plain' }),
+  green('miri-plain-rest', 'large_region_foreign', 'large-region internals bench-internals', { model: 'plain' }),
   green('local-only', 'regression_merged', 'alloc-core', {
     args: ['--', 'regression_realloc_oob_old_layout::'],
     expect: 'WAIVED', card: 190,

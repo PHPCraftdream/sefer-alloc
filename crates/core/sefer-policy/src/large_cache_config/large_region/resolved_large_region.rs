@@ -24,7 +24,9 @@ impl ResolvedLargeRegion {
     pub(super) const SLOT: usize = 64 << 10;
     pub(super) const CHUNK: usize = 2 << 20;
 
-    pub(super) const OFF: Self = Self::new(LargeRegionMode::Off, 0, 0, false, 0, 0);
+    /// Regions switched off.
+    #[doc(hidden)]
+    pub const OFF: Self = Self::new(LargeRegionMode::Off, 0, 0, false, 0, 0);
 
     pub(super) const fn new(
         mode: LargeRegionMode,

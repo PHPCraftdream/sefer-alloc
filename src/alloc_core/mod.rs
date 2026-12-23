@@ -81,7 +81,9 @@ pub use sefer_alloc_core::alloc_core::CachedPayloadDecommit;
 #[doc(hidden)]
 pub use sefer_alloc_core::alloc_core::{dense_large_gate, dense_large_gate_stats};
 #[cfg(feature = "large-region")]
-pub use sefer_alloc_core::alloc_core::{LargeRegionConfig, LargeRegionMode, ResolvedLargeRegion};
+pub use sefer_alloc_core::alloc_core::{
+    LargeRegionConfig, LargeRegionMode, LargeRegionStats, ResolvedLargeRegion,
+};
 // Task #343 Stage B v1: runtime huge-page policy value types; the setter /
 // getter on `SeferAlloc` additionally gate on `alloc-global`, and the whole
 // mechanism is absent under `numa-aware`.

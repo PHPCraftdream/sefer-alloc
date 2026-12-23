@@ -171,3 +171,29 @@ fn budget_and_release_bound_the_idle_memory() {
     let release = LargeCacheConfig::new(CachedPayloadDecommit::Release);
     assert_eq!(resolve(release, explicit).idle_bytes(), 0);
 }
+
+/// Rejects: the region values left out of the live-config comparison, so a
+/// differing later config of a heap slot is not counted. 64-bit Linux only:
+/// elsewhere regions are off under every config.
+#[cfg(all(
+    feature = "alloc-global",
+    not(feature = "hardened"),
+    not(feature = "numa-aware"),
+    target_os = "linux",
+    target_pointer_width = "64"
+))]
+#[test]
+fn a_differing_region_config_is_a_conflict() {
+    let with = |region| base().large_region(region);
+    let core = sefer_alloc::AllocCore::new_with_config(with(knobs(LargeRegionMode::Always)))
+        .expect("primordial");
+    let same = knobs(LargeRegionMode::Always).region_bytes(256 * MIB);
+    assert!(core.live_config_matches(&with(same)));
+    for other in [
+        LargeRegionConfig::new(),
+        knobs(LargeRegionMode::Always).region_bytes(GIB),
+        knobs(LargeRegionMode::Always).idle_bytes(0),
+    ] {
+        assert!(!core.live_config_matches(&with(other)));
+    }
+}

@@ -114,6 +114,18 @@ impl HeapCore {
         self.core.dbg_peak_retention()
     }
 
+    /// Forwards [`AllocCore::dbg_large_region`](crate::alloc_core::AllocCore).
+    #[cfg(all(
+        feature = "large-region",
+        feature = "bench-internals",
+        feature = "internals"
+    ))]
+    #[doc(hidden)]
+    #[must_use]
+    pub fn dbg_large_region(&self) -> crate::alloc_core::LargeRegionStats {
+        self.core.dbg_large_region()
+    }
+
     /// Forwards [`AllocCore::dbg_dense_large_gate`](crate::alloc_core::AllocCore).
     #[doc(hidden)]
     #[cfg(all(

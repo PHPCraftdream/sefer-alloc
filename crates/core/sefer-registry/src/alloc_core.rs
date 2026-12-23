@@ -15,6 +15,12 @@ pub(crate) use sefer_alloc_core::alloc_core::CachedPayloadDecommit;
 // internal and ungated in `sefer-policy`; no user-facing reexport.
 #[cfg(all(feature = "dense-large-huge", feature = "internals"))]
 pub(crate) use sefer_alloc_core::alloc_core::dense_large_gate_stats;
+#[cfg(all(
+    feature = "large-region",
+    feature = "bench-internals",
+    feature = "internals"
+))]
+pub(crate) use sefer_alloc_core::alloc_core::LargeRegionStats;
 #[cfg(feature = "alloc-core")]
 pub(crate) use sefer_alloc_core::alloc_core::ReservationOrigin;
 #[cfg(feature = "alloc-stats")]

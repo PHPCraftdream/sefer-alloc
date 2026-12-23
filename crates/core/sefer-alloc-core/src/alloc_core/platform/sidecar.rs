@@ -159,6 +159,9 @@ pub(crate) enum SidecarKind {
     NumaDirectory,
     /// The `LargeCacheExtension` sidecar (`large-cache-extended`).
     LargeCacheExtension,
+    /// The `LargeRegionSet` sidecar (`large-region`).
+    #[cfg(feature = "large-region")]
+    LargeRegions,
 }
 
 /// R2-12: the accounted, owner-held VM reservation backing one lazily-

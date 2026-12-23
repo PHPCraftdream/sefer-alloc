@@ -257,6 +257,13 @@ impl AllocCore {
             self.maybe_decay_small_pool();
         }
 
+        // `large-region`: a run of a shared region; its memory is recycled, so
+        // the caller zeroes it.
+        #[cfg(feature = "large-region")]
+        if let Some(run) = self.region_alloc(size, align) {
+            return (run, false);
+        }
+
         // The segment must hold: header + alignment padding + size, rounded up
         // to a whole number of segments. `Segment::reserve` does the rounding.
         let hdr_aligned = large_payload_offset(align);

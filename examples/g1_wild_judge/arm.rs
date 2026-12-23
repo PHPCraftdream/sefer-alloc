@@ -8,6 +8,9 @@ pub(super) enum Arm {
     SeferDefault,
     /// P646: `production-fast` plus huge-page advice on every Large block.
     SeferFastAdv,
+    /// P654: `sefer_default` with shared Large regions in mode `Always`.
+    #[cfg(feature = "large-region")]
+    SeferRegionAlways,
     /// P646 stage 0: throwaway region allocator (`region_arm.rs`).
     Region(super::region_arm::Kind),
     SeferPool,
@@ -834,6 +837,8 @@ pub(super) fn select_arm(name: &str) -> Arm {
             super::thp_die("P646 arms require Linux and a production-fast build")
         }
         "sefer_fast_adv" => Arm::SeferFastAdv,
+        #[cfg(feature = "large-region")]
+        "sefer_region_always" => Arm::SeferRegionAlways,
         "region_r64" => Arm::Region(super::region_arm::Kind::R64),
         "region_r64g" => Arm::Region(super::region_arm::Kind::R64g),
         "region_r4m" => Arm::Region(super::region_arm::Kind::R4m),

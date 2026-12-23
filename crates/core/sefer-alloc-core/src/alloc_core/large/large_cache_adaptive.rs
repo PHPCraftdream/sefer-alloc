@@ -452,6 +452,11 @@ impl AllocCore {
             if other == base {
                 continue;
             }
+            // `large-region`: runs are not spans the Large cache can hold.
+            #[cfg(feature = "large-region")]
+            if self.region_run_at(other).is_some() {
+                continue;
+            }
             // SAFETY: a registered base is a live mapping of this core.
             if matches!(unsafe { SegmentHeader::kind_at(other) }, SegmentKind::Large) {
                 // SAFETY: the same live registered Large header.
@@ -598,6 +603,8 @@ impl AllocCore {
     /// A small-path cold edge: Large shares must come back even when the
     /// program makes no more Large calls.
     pub(in crate::alloc_core) fn peak_large_tick_from_small(&mut self) {
+        #[cfg(feature = "large-region")]
+        self.region_tick_from_small();
         if self.holds_peak_large() {
             self.large_cache_decay_op_count = DECAY_CLOCK_CHECK_STRIDE - 1;
             self.maybe_decay_large_cache();

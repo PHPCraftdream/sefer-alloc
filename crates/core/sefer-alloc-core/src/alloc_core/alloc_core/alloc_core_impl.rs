@@ -716,6 +716,16 @@ pub struct AllocCore {
     #[cfg(all(feature = "alloc-decommit", not(feature = "small-pool-adaptive")))]
     pub(in crate::alloc_core) last_pool_decay_tick: Option<std::time::Instant>,
 
+    /// `large-region`: the values in force, and the sidecar of the regions
+    /// (null until the first run) with its owned reservation.
+    #[cfg(feature = "large-region")]
+    pub(in crate::alloc_core) large_region:
+        crate::alloc_core::large_cache_config::large_region::ResolvedLargeRegion,
+    #[cfg(feature = "large-region")]
+    pub(in crate::alloc_core) large_regions: *mut crate::alloc_core::large::region::LargeRegionSet,
+    #[cfg(feature = "large-region")]
+    pub(in crate::alloc_core) large_regions_vm: Option<super::super::sidecar::AccountedSidecar>,
+
     /// `dense-large-huge`: this heap's density gate (cold Large data).
     #[cfg(feature = "dense-large-huge")]
     pub(in crate::alloc_core) dense_gate: crate::alloc_core::dense_large_gate::DenseLargeGate,

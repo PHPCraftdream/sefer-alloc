@@ -10666,6 +10666,56 @@
         "tests/peak_retention.rs"
       ],
       "fixtures": "tests/ghost_lint_fixtures/p637_drop_release_before_return"
+    },
+    {
+      "id": "large-region/unlink-before-reuse",
+      "kind": "R3",
+      "protocol": "P654",
+      "file": "crates/core/sefer-alloc-core/src/alloc_core/large/region/region_block.rs",
+      "fn": "AllocCore::region_release_run",
+      "before": {
+        "name": "unregister"
+      },
+      "after": {
+        "name": "give"
+      },
+      "nested_before": true,
+      "terms": [
+        "unlink",
+        "route",
+        "slots",
+        "before"
+      ],
+      "reason": "I4: the route of a run is unlinked before its slots return to the map, so no later run at the same root meets a linked route or a foreign pin on live memory",
+      "tests": [
+        "tests/large_region_heap.rs",
+        "tests/large_region_foreign.rs"
+      ],
+      "fixtures": "tests/ghost_lint_fixtures/p654_unlink_before_reuse"
+    },
+    {
+      "id": "large-region/purge-before-share-return",
+      "kind": "R3",
+      "protocol": "P654",
+      "file": "crates/core/sefer-alloc-core/src/alloc_core/large/region/region_retention.rs",
+      "fn": "AllocCore::region_decay_step",
+      "before": {
+        "name": "region_purge"
+      },
+      "after": {
+        "name": "region_return_share"
+      },
+      "terms": [
+        "purge",
+        "share",
+        "region_purge",
+        "before"
+      ],
+      "reason": "I2: a decay step purges region pages before it returns their share",
+      "tests": [
+        "tests/large_region_idle.rs"
+      ],
+      "fixtures": "tests/ghost_lint_fixtures/p654_purge_before_share_return"
     }
   ],
   "test_fn": "^dbg_|_for_tests?$|^count_for_test$|^mixed_count$",

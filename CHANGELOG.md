@@ -20,6 +20,11 @@ see [docs/changelog/README.md](docs/changelog/README.md) for the table of conten
 
 ## [0.3.0] (unreleased)
 
+### feat(opt-in): `large-region`, shared Large huge-page regions in mode `Always`, task #589 (2026-12-23)
+
+- [perf(opt-in)] In progress, not measured; no speedup is claimed. With `large-region` and `LargeRegionMode::Always`, a heap on 64-bit Linux with 4 KiB pages places Large blocks up to 32 MiB as runs of shared 256 MiB mappings advised `MADV_HUGEPAGE`: allocation, own and foreign free, idle limit with a share of the `peak-retention` budget, decay, trim, reclaim on an OS refusal and teardown. `realloc` of a run moves it; `alloc_zeroed` zeroes it. The default mode is `Off` and `Auto` behaves as `Off`. `HeapCore` grows by 72 bytes under the feature only.
+- [test] `large_region_heap`, `large_region_foreign`, `large_region_idle`; ghost rules `large-region/unlink-before-reuse` and `large-region/purge-before-share-return`; judge arm `sefer_region_always`.
+
 ### feat: `large-region`, first stage of the shared Large huge-page regions, task #589 (2026-12-23)
 
 - [feat] In progress; no effect yet. New feature `large-region` (off by default, implies `dense-large-huge` and `peak-retention`): `LargeCacheConfig::large_region` with `LargeRegionConfig`, `LargeRegionMode` (default `Off`; `Auto` is accepted) and `resolved_large_region`, and the run bitmaps of one region. No allocation path reads them (`docs/perf/P654_LARGE_REGION_PRODUCT_DESIGN.md`).

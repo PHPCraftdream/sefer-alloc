@@ -598,8 +598,8 @@ production-fast = ["production", "small-lane-batch", "peak-retention", "dense-la
 # See docs/perf/P650_DENSE_GATE_RESULTS.md.
 dense-large-huge = ["alloc-global", "alloc-decommit", "sefer-alloc-core?/dense-large-huge", "sefer-registry?/dense-large-huge"]
 
-# Shared huge-page regions for Large blocks (task #589). In progress: the
-# config and the run map only, no effect on allocation yet. NOT part of
+# Shared huge-page regions for Large blocks (task #589). In progress: mode
+# `Always` only (64-bit Linux), not measured. NOT part of
 # `production` or `production-fast`. See
 # docs/perf/P654_LARGE_REGION_PRODUCT_DESIGN.md.
 large-region = ["dense-large-huge", "peak-retention", "sefer-policy?/large-region", "sefer-alloc-core?/large-region", "sefer-registry?/large-region", "sefer-segment?/large-region"]
