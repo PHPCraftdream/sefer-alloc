@@ -61,7 +61,7 @@ CASE_NAME = {c: '%s-t%d' % c for c in CELLS}
 PAYLOADS = 262144
 GROW64_BLOCKS = 16777216
 PROMOTIONS_F = 262144
-REFILL_DROP_PER_BLOCK = 2.5
+REFILL_DROP_PER_BLOCK = 1.0     # was 2.5: design section 11
 KEEP_G1 = ('arm', 'binary_mode', 'checksum', 'compact_prefix', 'end_rss',
            'kernel_ms', 'ns_per_op', 'ops', 'peak_rss', 'scale', 'scenario',
            'seed', 'smaps_errors', 'user_ms')

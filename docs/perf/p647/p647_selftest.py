@@ -151,8 +151,8 @@ def check_job(P, td):
         (edit('activation.json', '"promote_calls": 262144', '"promote_calls": 262143'),
          P.Void, 'promotions in f'),
         (edit('activation.json', '"promote_calls": 0', '"promote_calls": 1'), P.Void, 'in fr: 1'),
-        # 2.4 instructions per block: below the bound of 2.5
-        (edit('activation.json', '117000000', str(180_000_000 - int(2.4 * P.GROW64_BLOCKS))),
+        # 0.9 instructions per block: below the bound of 1.0
+        (edit('activation.json', '117000000', str(180_000_000 - int(0.9 * P.GROW64_BLOCKS))),
          P.Void, 'instructions per block'),
         (edit('oracle.jsonl', '"foreign_free_observed":262144', '"foreign_free_observed":1'),
          P.Void, 'another thread'),

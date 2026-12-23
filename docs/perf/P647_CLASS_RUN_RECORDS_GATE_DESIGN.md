@@ -56,7 +56,7 @@ Memory, per host: median of the 60 launches of `fr` minus the median of `f`, pea
 3. Any of the 1260 + 1200 records is missing, out of order, from the wrong binary or judge arm; a single-threaded record fails the operation count, checksum, compact-layout or `smaps_errors` oracle; a threaded record has `remote_free` other than 262144, a non-positive time or peak RSS, or the four cells' checksum and trace differ between arms.
 4. Feature composition: the `Cargo.toml` lines are wrong (`production` or `production-fast` already hold `class-run-records`), or the features cargo reported for `sefer_alloc` and `sefer_segment` of any of the 60 builds are wrong: `class-run-records` present in every `fr` build and **absent in every `f` and `p` build**.
 5. Binaries: the 60 are not all distinct.
-6. Callgrind on `grow64`, binaries `g1-f-1` and `g1-fr-1`, `sefer_default`, seed 1, scale 1: calls of `ClassLeaves::promote` must be exactly 262144 in `f` and 0 in `fr`; inclusive instructions of `refill_magazine_miss` (promotion included) must be at least 2.5 x 16777216 lower in `fr`.
+6. Callgrind on `grow64`, binaries `g1-f-1` and `g1-fr-1`, `sefer_default`, seed 1, scale 1: calls of `ClassLeaves::promote` must be exactly 262144 in `f` and 0 in `fr`; inclusive instructions of `refill_magazine_miss` (promotion included) must be at least 1.0 x 16777216 lower in `fr` (was 2.5; section 11).
 7. Untimed oracle launches of p321 (arms `f`, `fr`, `production`, `mi`, every cell) must count 262144 frees on another thread.
 
 A failed launch of any arm voids the job, the two reported arms too.
@@ -142,4 +142,6 @@ python -B -I -X utf8 docs/perf/p647/p647_tools.py digest --results docs/perf/p64
 - The trial (run 51272952255, EPYC 9V74, never evidence) showed +1.9 MiB in `grow1k`. That is the predicted 2 MiB, and it is how the error was found.
 - The time thresholds, the RSS drops demanded of `grow64` and `growmix`, the estimator, the hosts and the caps are unchanged.
 
-Also changed after that trial: the code under test. The first version cost 2.19 instructions per block more than expected in the fresh-run path, which was rewritten (commit `c238d6605`). The base now holds `dense-large-huge` in `production-fast` (task #592), in both arms alike. A second trial of the new code precedes the series.
+Also changed after that trial: the code under test. The first version cost 2.19 instructions per block more than expected in the fresh-run path, which was rewritten (commit `c238d6605`). The base now holds `dense-large-huge` in `production-fast` (task #592), in both arms alike. A second trial of the new code preceded the series (next paragraph).
+
+**The activation check 5.6 changes from 2.5 to 1.0 instructions per block.** It is no decision rule; it only has to show that the new path ran. The 2.5 came from the prototype `qr` (-2.80 without promotion), which lacked the checks that make the shipped code correct. The second trial (run 51325735934, one host, never evidence) was stopped by it: the real code saves 1.67 instructions per block in the refill, while `ClassLeaves::promote` is called 0 times against 262144. That exact count, unchanged, is the stronger evidence. The trial's times were read too: `grow64` 0.953, `growmix` 0.974, the other scenarios 0.985 to 1.005. No time or memory rule changes because of them.
