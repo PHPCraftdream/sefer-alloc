@@ -87,21 +87,18 @@ mod alloc_core {
     }
     // The leaf pool needs the OS layer; the harness allocates chunks directly.
     include!("leaf_slab_stub/stub.rs");
-    // Full production geometry (platform/os.rs); the model MUST NOT shrink it
-    // (see the header). Pending words: 4096; tile records: 4096.
+    // Full production geometry (see the header): 4096 pending words and tiles.
     pub(crate) mod os {
         pub const SEGMENT: usize = 4 * 1024 * 1024;
     }
-    // Production MIN_BLOCK; the class table is the model's one seam: a TILE
-    // table so the tile-mode predicate (`block_size(class) >= 1024`) selects
-    // the tile record path for classes 2/3, the leaf path for 0/1.
+    // Production MIN_BLOCK; the model's one seam is a TILE class table, so
+    // `block_size(class) >= 1024` picks tile records for 2/3, leaves for 0/1.
     pub(crate) mod size_classes {
         pub const MIN_BLOCK: usize = 16;
         pub const SMALL_CLASS_COUNT: usize = 4;
         pub struct SizeClasses;
         impl SizeClasses {
-            /// Class 0: 16 B, class 1: 32 B (leaf-mode controls);
-            /// class 2: 1024 B, class 3: 4096 B (tile-mode).
+            /// Classes 0/1: 16/32 B (leaf mode); 2/3: 1024/4096 B (tile mode).
             pub const fn block_size(idx: usize) -> usize {
                 match idx {
                     0 => 16,
@@ -110,6 +107,10 @@ mod alloc_core {
                     3 => 4096,
                     _ => 0,
                 }
+            }
+            #[cfg(feature = "class-run-records")]
+            pub const fn divides(idx: usize, off: usize) -> bool {
+                off.is_multiple_of(Self::block_size(idx))
             }
         }
     }

@@ -127,6 +127,15 @@ export const MIRI_TARGETS = [
   green('miri-alloc-core', 'regression_merged', 'exact-span-large internals', {
     args: ['--', 'regression_r6_t22_foreign_window_key_miri::'],
   }),
+  // Card 162: a busy fallback publishes to the sidecar while its owner borrow is live.
+  ...['sb', 'tb'].map((borrows) => green('miri-alloc-core', 'r8_terminal_global', 'production internals bench-internals', {
+    borrows, args: ['--', '--exact', 'busy_fallback_publication_is_disjoint_from_owner_borrow'],
+    marker: 'test busy_fallback_publication_is_disjoint_from_owner_borrow ... ok',
+  })),
+  // Card 163: Large alignment of 1x, 2x and 16x SEGMENT (4 MiB).
+  green('miri-alloc-core', 'r8_large_alignment', 'alloc-core internals', {
+    marker: 'test oversegment_alignment_preserves_geometry_and_realloc_prefix ... ok',
+  }),
   // NL-3: bounded cross-thread safe churn (cfg(miri) caps the sequence inside the test).
   green('miri-fastbin-oracles', 'regression_merged', 'alloc-global alloc-xthread alloc-decommit fastbin internals', {
     args: ['--', 'regression_magazine_oracles::'],
@@ -174,6 +183,7 @@ export const MIRI_TARGETS = [
     args: ['--', 'regression_w3_stats_aliasing_miri::'],
   }),
   green('miri-core-rest', 'class_leaves_publication_miri', 'alloc-core'),
+  green('miri-core-rest', 'class_run_records_miri', 'alloc-core class-run-records'),
   // Task #256 design §6b item 3: the tile-map publication oracle must run
   // under strict provenance with genuine pointers — real aligned-vmem
   // (System-backed under miri) reservation roots, actual RoutePin

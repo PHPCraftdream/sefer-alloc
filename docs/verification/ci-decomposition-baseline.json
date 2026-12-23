@@ -30,7 +30,7 @@
     {
       "id": "ghost-guard",
       "metadata": "8b2ec8829d0c6313790165d9b067ad9f9bd8b127f1a90d6fd3d22ae844d82632",
-      "steps": "4a34e5a80499f5385aa4273d163d0d6c5a6ad585dc35b2caecbbf1ed7baa7a9b"
+      "steps": "4b65a410be89a8d2fb8b4251e17bb5ebf9b9e83ead8e6603027b9e698baa0079"
     },
     {
       "id": "ghost-zero-cost",
@@ -195,7 +195,7 @@
     {
       "id": "test-windows",
       "metadata": "84448d4d595d97d33c7d1b6321b1c0d2ebefd1e1574559476b170cbdc6e479a7",
-      "steps": "c955d840b1e0d302c827f3b39cf13ea8261b89a8569b0bfef2dd33df89ed55bf"
+      "steps": "1427eb83a05edb2f737d6e70a2f8ffdde3e8184875a6073ccbe06ef51093ce21"
     },
     {
       "id": "test-macos",
@@ -235,7 +235,7 @@
     {
       "id": "miri-core-rest",
       "metadata": "105021fbdd1c46fa2c23c3405d05608dae2253a6ef4339851613b28808f7090e",
-      "steps": "7087bef2e38daff9fe442f9f27d4bdaa4e77f315aabbd5656d6eb630f85d947b"
+      "steps": "6f49d965f3b4e0d679b4150fbdb391ae00181bc91da6e793f7b9fd21ff424d8a"
     },
     {
       "id": "miri-core-tb",
@@ -245,7 +245,7 @@
     {
       "id": "miri-alloc-core",
       "metadata": "fca5e53b3bbe65abfcbd81b03cdb179013a319bd0471fb7c79ce7ec63b823f5c",
-      "steps": "2282923d00978542eddf6d07edbf23cfcffb39de6ba0d1239d6217fab322e3e2"
+      "steps": "d455342aad4c02b230d451b89bf871c7e8042da619cfd6d994de994ad25e6491"
     },
     {
       "id": "miri-fastbin-oracles",
@@ -295,12 +295,12 @@
     {
       "id": "loom-misc",
       "metadata": "15ef87f7472f1e1ad5cc83ea19f57c8b6c2da9fc50f44beb77e6f5ae18888bab",
-      "steps": "995bbae7cb79a8001511f7c913cf6fff60e4cb7d5ad01ab2ef43806d7f823124"
+      "steps": "3d8305d209d8d388a1eb3e37ad715b7a9ad2b60c79364bb3ebaf482b0471cd86"
     },
     {
       "id": "tsan",
       "metadata": "09e7ac02a557bf6578afe35602472e45134a7701a24957bcee5923ba06d8f316",
-      "steps": "d0e5be0797d3f53cfb509350d4cec79fd2cb276c3bbce80d53ab9352d33b2220"
+      "steps": "bb912a9ea25c50b0ec03f74e1b78d3a2fea3ee97321bdc49a1277fac5bb6c2c5"
     },
     {
       "id": "asan",

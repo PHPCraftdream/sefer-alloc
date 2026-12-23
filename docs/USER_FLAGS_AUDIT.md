@@ -110,7 +110,9 @@ matrix; **note** = named in the README Feature-inventory note;
 | `free-lane-own-bank` | yes | row (opt-in one-lookup own-free lane with the compact bank; not in `production`, no measurement of the code in the tree; prototype builds: P630) | none |
 | `production-fast` | yes | row (opt-in combinator: `production` + `small-lane-batch` + `peak-retention`, every speedup that costs memory behind one switch; owner decision 2026-12-22) | none |
 | `small-lane-batch` | yes | row (opt-in bundle: 64-slot magazine, grouped free-list links, issue prefetch; implies `free-lane-own-bank`; not in `production`, no measurement of the code in the tree; prototype builds: P630) | none |
+| `windows-64k-pages` | yes | row (opt-in 64 KiB pages for ordinary small segments on 64-bit Windows; memory cost stated; not in `production`, speed not measured) | none |
 | `peak-retention` | yes | row (opt-in bounded retention up to the heap's recent peak, process budget 768 MiB unless `LargeCacheConfig::peak_retention_bytes` sets it; part of `production-fast`, not of `production`; not measured) | none |
+| `class-run-records` | yes | row (opt-in class record per carved run below 1 KiB; in neither `production` nor `production-fast`; not measured) | none |
 | `dense-large-huge` | yes | row (opt-in per-heap density gate for Large huge-page advice, task #592; Linux with THP `madvise`; not in `production` or `production-fast`; not measured in the product) | none |
 | `compact-segment-prefix` | yes | row (in `production` since task #473; effective-layout gate: misuse-checks/hardened/debug/Miri/Kani keep the full StateByte fallback; actual compact layout release-only; measured by P504 and the same-job slots of task #473) | none |
 | `std` | yes | row | none |
@@ -239,15 +241,18 @@ via the root bundle. [Code-derived]
 | `sefer-alloc-core/carve-first`, `sefer-alloc-core/large-cache-idle-release`, `sefer-alloc-core/large-cache-adaptive`, `sefer-segment/large-cache-adaptive` | root, forwarded 1:1 | same gates in the moved core/segment sources; the core idle-release mirror also forwards `aligned-vmem?/large-cache-idle-release` |
 | `sefer-segment/compact-segment-prefix`, `sefer-alloc-core/compact-segment-prefix`, `sefer-registry/compact-segment-prefix` | root `compact-segment-prefix` (weak forwards) | task #444 effective-layout gate in the moved segment/core/registry sources; requires `alloc-core`; the actual compact layout is release-only, while `misuse-checks`/`hardened`/debug assertions/Miri/Kani are accepted and select the original full StateByte fallback |
 | `sefer-segment/free-lane-own-bank`, `sefer-alloc-core/free-lane-own-bank`, `sefer-registry/free-lane-own-bank` | root `free-lane-own-bank` (weak forwards; alloc-core also enables the segment one) | compact own-segment bank layout (segment), its primordial slot (alloc-core) and the one-lookup own-free lane (registry) |
+| `aligned-vmem/windows-64k-pages`, `sefer-platform/windows-64k-pages`, `sefer-alloc-core/windows-64k-pages` | root `windows-64k-pages` | `VirtualAlloc2(MEM_64K_PAGES)` backend (aligned-vmem), the small-segment constructor (sefer-platform) and its call site (alloc-core) |
 | `sefer-alloc-core/small-lane-batch`, `sefer-registry/small-lane-batch` | root `small-lane-batch` (weak forwards; the registry one also forwards to alloc-core) | u64 virgin mask, grouped free-list links and the prefetch primitive (alloc-core); 64-slot magazine, depot shape and issue prefetch (registry); both inert under `hardened` |
 | `sefer-policy/peak-retention`, `sefer-alloc-core/peak-retention`, `sefer-registry/peak-retention` | root `peak-retention` (weak forwards; the alloc-core one also enables the policy one) | config resolution and the process budget (policy), pool and Large-cache shares (alloc-core), feature mirror for the diagnostic forwarder (registry) |
+| `sefer-segment/class-run-records` | root `class-run-records` (weak forward) | run words in the small sidecar and the run-level prepare/issue paths |
 | `sefer-alloc-core/dense-large-huge`, `sefer-registry/dense-large-huge` | root `dense-large-huge` (weak forwards) | the gate, its field and the advice hook (alloc-core); gate reset at thread exit and the diagnostic forwarder (registry) |
 | `sefer-policy/carve-first` — **absent, not required** | none — root `carve-first` does not forward it (root forwards only `sefer-alloc-core?/carve-first` and `sefer-registry?/carve-first`) | no `carve-first` cfg source exists anywhere in sefer-policy sources, so no mirror is needed; deliberately not added |
 | `aligned-vmem/large-cache-idle-release` (diagnostic) | root (direct weak forward `aligned-vmem?/large-cache-idle-release`) and via sefer-alloc-core | task #391 stage 2 diagnostic mirror: it carries no allocator logic, only a `#[cfg(feature = "large-cache-idle-release")]` switch in the bench event stream (`crates/platform/aligned-vmem/src/bench_internals/advice/stream/event.rs`) that selects release-cause attribution (`AdviceReleaseCause`, pending-tag thread-local, version-2 tagged RELEASED encoding, `ENCODING_VERSION == 2`) on exactly when the owner's idle-release feature is enabled; off = legacy untagged `ENCODING_VERSION == 1` path |
 
 2026-12-22 (task #578): `peak-retention` added; it has a README row.
 
-2026-12-23 (task #592): `dense-large-huge` added (40 root keys, 40 rows); it has a README row.
+2026-12-23 (task #579): `class-run-records` added; it has a README row.
+2026-12-23 (task #592): `dense-large-huge` added; it has a README row.
 
 2026-12-22 (task #568): the manifest has 39 root keys and the README matrix
 39 rows. [Code-derived]

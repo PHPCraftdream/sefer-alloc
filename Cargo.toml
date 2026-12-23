@@ -394,6 +394,11 @@ alloc-decommit = ["alloc-core", "sefer-policy?/alloc-decommit", "sefer-platform?
 # byte-for-byte identical to before (rounds up to a whole `SEGMENT`
 # multiple) — this feature adds a new path, it does not alter the default
 # one. Additive over `alloc-core`.
+# Ordinary small segments on 64-bit Windows are reserved and committed with
+# 64 KiB pages (`VirtualAlloc2`, `MEM_64K_PAGES`) when the system grants it.
+# No effect elsewhere, with `numa-aware` or with `small-segment-lazy-commit`.
+# Touching one byte brings in 64 KiB. Not in `production`; speed not measured.
+windows-64k-pages = ["alloc-core", "aligned-vmem/windows-64k-pages", "sefer-alloc-core?/windows-64k-pages"]
 exact-span-large = ["alloc-core", "sefer-policy?/exact-span-large", "sefer-platform?/exact-span-large", "sefer-segment?/exact-span-large", "sefer-alloc-core?/exact-span-large", "sefer-registry?/exact-span-large"]
 # R12-4 (P0-perf, EXPERIMENTAL Windows-gated-effect prototype): give a
 # GROWING Large `realloc` a cheap in-place path when `exact-span-large` has
@@ -528,6 +533,10 @@ fastbin = ["alloc-global", "alloc-xthread", "sefer-platform?/fastbin", "sefer-se
 # it), and such a call is undefined behaviour, as the contract allows. Off in
 # `production`; included in `hardened`.
 misuse-checks = ["sefer-segment?/misuse-checks", "sefer-alloc-core?/misuse-checks", "sefer-registry?/misuse-checks"]
+# Opt-in (default OFF, in neither `production` nor `production-fast`): class
+# records per carved run instead of per block, see
+# docs/perf/P641_CLASS_RUN_RECORDS_DESIGN.md. Not measured.
+class-run-records = ["alloc-global", "sefer-segment?/class-run-records"]
 # Task #388: opt-in carve-first small-segment refill prototype. Default OFF and
 # NOT part of `production`. With this feature off the opt-in code is
 # cfg-excluded under `feature = "carve-first"` — a source observation, not a
@@ -3046,6 +3055,13 @@ required-features = ["production"]
 # reservation shape (direct VirtualAlloc/VirtualFree, no allocator).
 [[example]]
 name = "g1_vfree_probe"
+
+# P644 S0 (measurement only, never run): the hot alloc/free paths of one
+# `sefer_default` heap and of mimalloc as standalone functions for the static
+# dump (docs/perf/p644/dump.py).
+[[example]]
+name = "p644_hot_shims"
+required-features = ["alloc-global"]
 
 [[example]]
 name = "g1_k7_overflow_oracle"

@@ -464,6 +464,10 @@ runs:
       # ci-default-shell: preserve original implicit runner shell
       shell: bash -e {0}
       run: cargo miri test --locked --features "alloc-core" --test class_leaves_publication_miri
+    - name: class_run_records_miri
+      # ci-default-shell: preserve original implicit runner shell
+      shell: bash -e {0}
+      run: cargo miri test --locked --features "alloc-core class-run-records" --test class_run_records_miri
     # Task #256 design §6b item 3: tile-map publication oracle — genuine
     # pointer provenance (real aligned-vmem reservation, System-backed under
     # miri), actual RoutePin publish/cut, owner registration vs producer pin

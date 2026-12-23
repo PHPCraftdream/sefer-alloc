@@ -150,6 +150,18 @@ mod p615_stack;
 #[path = "p619_stack.rs"]
 mod p619_stack;
 
+/// P646 stage 0: throwaway region arms (see region_arm.rs).
+#[path = "region_arm.rs"]
+mod region_arm;
+#[path = "region_gate.rs"]
+mod region_gate;
+#[path = "region_heap.rs"]
+mod region_heap;
+#[path = "region_map.rs"]
+mod region_map;
+#[path = "region_selftest.rs"]
+mod region_selftest;
+
 #[path = "arm.rs"]
 mod arm;
 use arm::Arm;
@@ -221,6 +233,10 @@ use run::{Blocks, Run};
 
 pub(super) fn run_main() {
     let a: Vec<String> = std::env::args().collect();
+    if a.get(1).is_some_and(|s| s == "region_selftest") {
+        region_selftest::run_selftest();
+        return;
+    }
     assert!(
         a.len() >= 4,
         "usage: g1_wild_judge <scenario> <sefer|sefer_pool|sefer_cache512m|sefer_cache1g|sefer_cache2g|sefer_carve0|sefer_carve1|sefer_idle1|sefer_cache1g_idle1|sefer_cache2g_idle1|mi|sys> <seed> [scale]"
@@ -808,6 +824,11 @@ pub(super) fn run_main() {
     let os = idle_diag::json_suffix(os, idle_wall_ns.is_some());
     // P429: appended `p429_activation` / `p429_windows` (empty suffix on
     // every non-P429 row, so those records keep byte-identical JSON).
+    let os = match arm {
+        Arm::Region(kind) => format!("{os}{}", region_arm::region_json(kind)),
+        Arm::SeferFastAdv => format!("{os}{}", region_arm::fast_adv_json()),
+        _ => os,
+    };
     let os = format!("{os}{p600_json}");
     let os = format!("{os}{p610_json}");
     let os = format!("{os}{p613_json}");

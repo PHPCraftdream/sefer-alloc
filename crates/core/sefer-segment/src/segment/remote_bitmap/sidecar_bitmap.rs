@@ -17,6 +17,9 @@ pub(crate) use leaf_classes::ClassLeaves;
 // unused in source-include test units that compile this file alone.
 #[allow(unused_imports)]
 pub(crate) use leaf_classes::LeafCursor;
+#[cfg(feature = "class-run-records")]
+#[path = "sidecar_bitmap/run_word.rs"]
+mod run_word;
 
 use crate::alloc_core::os::SEGMENT;
 use crate::alloc_core::segment_layout::SIDECAR_WORD_BYTES;

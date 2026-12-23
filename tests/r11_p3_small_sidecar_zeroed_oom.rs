@@ -1,3 +1,5 @@
+// Off with `class-run-records`: a first run takes no leaf, so there is no leaf spill to refuse.
+#![cfg(not(feature = "class-run-records"))]
 #![cfg(all(
     feature = "alloc-global",
     feature = "internals",

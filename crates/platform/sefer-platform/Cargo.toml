@@ -36,6 +36,7 @@ alloc-decommit = []
 # in `production`.
 large-dense-levers = []
 numa-aware = []
+windows-64k-pages = ["aligned-vmem/windows-64k-pages"]
 exact-span-large = []
 large-reserved-capacity = ["aligned-vmem/lazy-commit"]
 primordial-lazy-commit = ["aligned-vmem/lazy-commit"]

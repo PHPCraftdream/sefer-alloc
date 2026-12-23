@@ -3,6 +3,8 @@
 //! oracle (requested alloc/zeroed/free bytes and call counts; a promoted leaf
 //! is one logical 256-byte request, leaves share System chunks) and the actual
 //! chunk-request counters.
+// Off with `class-run-records`: its preparations take run descriptors, not leaves.
+#![cfg(not(feature = "class-run-records"))]
 #![cfg(all(
     feature = "alloc-global",
     feature = "internals",

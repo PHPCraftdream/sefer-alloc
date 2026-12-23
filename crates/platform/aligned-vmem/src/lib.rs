@@ -295,6 +295,8 @@ pub use api::{
 };
 #[cfg(feature = "huge-pages")]
 pub use api::{reserve_aligned_huge, try_reserve_aligned_huge};
+#[cfg(feature = "windows-64k-pages")]
+pub use api::{try_reserve_aligned_prefer_64k_pages, windows_64k_page_reservations};
 
 mod os;
 
