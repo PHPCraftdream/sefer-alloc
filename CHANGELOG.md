@@ -20,6 +20,10 @@ see [docs/changelog/README.md](docs/changelog/README.md) for the table of conten
 
 ## [0.3.0] (unreleased)
 
+### Bench: P653, two Windows decisions, task #590 (2026-12-23)
+
+- [measurement] `alloc` without a frame, measured alone, wins nothing (`wild` 0.9999) and is not adopted. `windows-64k-pages` in `production-fast` takes 0.5056 of the time in `growmix`, 0.5344 in `regrow`, 0.6591 in `grow1k` and 0.8504 in `grow64`, but raises the peak working set of `phase` from 179.7 to 262.9 MiB: NO-GO by the preregistered memory rule; a version with a size threshold follows (`docs/perf/P653_WINDOWS_PAIRS_RESULTS.md`).
+
 ### Bench: P648, two hot-path changes measured and rejected, task #590 (2026-12-23)
 
 - [measurement] `alloc` with outlined cold arms and a Win64 `free` lane without the kind table save every callee-saved register and 7 instructions of `alloc`, but on six Windows hosts `wild` takes 1.0825 [1.0590; 1.1065] of the previous time: NO-GO by the preregistered rule. Neither change is in the tree (`docs/perf/P648_HOT_PATH_RESULTS.md`).

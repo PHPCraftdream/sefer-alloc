@@ -249,7 +249,8 @@ stays as an `[L]` revisit item; no runtime change shipped for it. Evidence:
    > **Current state**
    > - **Status:** OPEN — code and tests in the tree, default off, in no bundle.
    > - **Current number-or-verdict:** none for the allocator. OS-level probe only (4 MiB regions against the plain path, hosted runners): first touch of all pages 43 to 49 % faster, release about 5 % faster, sparse use (one 4 KiB page per 64 KiB) 16 times the working set.
-   > - **Next trigger:** paired Windows A/B of `production` against `production windows-64k-pages` on the G1 scenarios, with `windows_64k_page_reservations()` above zero as the activation proof, page-fault count, and peak working set (and peak commit) against mimalloc. `wild` is the memory risk: an estimate from its size distribution (not a measurement) is about 25 MiB more resident memory. Then the owner rule for speedups with a memory cost applies (`production-fast`, not `production`).
+   > - **Measured (2026-12-23, P653, six Windows hosts, `production-fast` with it over without it):** `growmix` 0.5056, `regrow` 0.5344, `grow1k` 0.6591, `grow64` 0.8504, `phase` 0.9443, `wild` 0.9887, `large` 1.0113; NO-GO because the peak working set of `phase` grows from 179.7 to 262.9 MiB (`docs/perf/P653_WINDOWS_PAIRS_RESULTS.md`).
+   > - **Next trigger:** the pair run of the version that switches the pages on only from a settable number of small segments on (task #590).
    > - **Evidence:** `tests/windows_64k_pages.rs`, `crates/platform/aligned-vmem/tests/windows_64k_pages.rs`, `.../windows_64k_pages_refused.rs` (behaviour only).
 
 ### [D] Deferred designs — implement only if trigger/victim materializes
