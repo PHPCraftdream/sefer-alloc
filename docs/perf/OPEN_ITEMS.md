@@ -3372,8 +3372,8 @@ stays as an `[L]` revisit item; no runtime change shipped for it. Evidence:
 
    > **Current state**
    > - **Status:** OPEN — modes `Auto` (default under the feature), `Always` and `Off`; the feature is in no bundle.
-   > - **Current number-or-verdict:** T3b (twelve Linux hosts): `large_dense` head/mi 1.0044 [0.9897; 1.0193], 0.8853 of `production-fast`, peak 0.928 of mimalloc; the seven G1 scenarios equal to the base (the loss of T3 came from moved heap fields and is fixed). Does not join by the rule (upper bound 1.00).
-   > - **Next trigger:** a code change that makes `large_dense` faster on EPYC, then a new preregistered run; or the owner's exception.
+   > - **Current number-or-verdict:** T3b (twelve Linux hosts): `large_dense` head/mi 1.0044 [0.9897; 1.0193], 0.8853 of `production-fast`, peak 0.928 of mimalloc; the seven G1 scenarios equal to the base (the loss of T3 came from moved heap fields and is fixed). Does not join by the rule (upper bound 1.00). P665: a delayed return of region memory would gain 1.5 % (0.9853 [0.9802; 0.9904]), below the preregistered line, and is dropped.
+   > - **Next trigger:** the owner's decision on a recorded exception (level with mimalloc instead of an upper bound of 1.00); without one it stays a separate flag.
    > - **Evidence:** `docs/perf/P654_T3_RESULTS.md`, `docs/perf/P654_LARGE_REGION_PRODUCT_DESIGN.md`; behaviour: `tests/large_region_*.rs`.
 
 174. **[A] `dense-large-huge` — density gate for Large huge-page advice: in `production-fast`; time 1.17 and peak 1.12 of mimalloc on `large_dense` remain.** (Filed 2026-12-23, task #592; owner-declared blocker: `large_dense` at 2.85 to 3.0 times mimalloc under `production-fast`.)
