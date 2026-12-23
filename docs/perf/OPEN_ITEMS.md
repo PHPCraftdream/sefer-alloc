@@ -3337,6 +3337,14 @@ stays as an `[L]` revisit item; no runtime change shipped for it. Evidence:
    > - **Next trigger:** none for K6. Method note: a probe A/B must carry a control shape that does not execute the changed code; its shift is the noise floor (also the likely cause of the bulk64 null-copy artifact in items 125/127).
    > - **Evidence:** docs/perf/G1_IDEAS.md §7, docs/perf/g1_pmu/k6/ (raw perf stat logs aligned/unaligned, compare tables and CSVs, `fe_pair.sh`, `build_only.sh`, patch).
 
+174. **[A] `dense-large-huge` — opt-in density gate for Large huge-page advice: in the tree, not measured.** (Filed 2026-12-23, task #592; owner-declared blocker: `large_dense` at 2.85 to 3.0 times mimalloc under `production-fast`.)
+
+   > **Current state**
+   > - **Status:** OPEN — code and tests in the tree, default off, in no bundle.
+   > - **Current number-or-verdict:** none for the product code. Predicted by replay of the judge's stream (a model, 12 seeds, not data): `large_dense` time over measured mimalloc 1.12 (EPYC 9V45) and 1.08 (Xeon 6975P-C), peak 1.100 (worst seed 1.108). No advice extent in the replay reached peak 1.08 together with time 1.10: rounding down to 2 MiB gives peak 1.063 and time 2.23; releasing the tail of oversized reused spans gives peak 1.078 and time about 1.26.
+   > - **Next trigger:** the first real `large_dense`/`large`/`wild`/`phase` run of `production-fast dense-large-huge` against `production-fast` and mimalloc (activation evidence: the judge's `dense_gate` record); then the owner's decision on the peak (ratio at the 1.10 memory rule) and on joining `production-fast`.
+   > - **Evidence:** `tests/dense_large_gate_logic.rs`, `tests/dense_large_gate_heap.rs` (behaviour only); P646 plan and stage 0 design on branch `p646-large-region-stage0-20261223`.
+
 ## Recently resolved (closure trail — do not re-list as open)
 
 - **Item 164 (task #587) — G1 small scenarios against mimalloc: CLOSED 2026-12-23:** closed for the G1 Linux goal. P638 stays NOT MET by one cell; that cell, `wild` on EPYC 9V74 (1.108), is accepted by the owner on 2026-12-23 as a recorded exception. Full card: `docs/perf/OPEN_ITEMS_ARCHIVE.md` § "A164 — closed 2026-12-23 (task #587)".

@@ -280,4 +280,14 @@ impl AllocCore {
         crate::alloc_core::alloc_core::counters::P381_LARGE_CACHE_HITS
             .load(core::sync::atomic::Ordering::Relaxed)
     }
+
+    /// `dense-large-huge`: this heap's gate state and counters. Read-only.
+    #[doc(hidden)]
+    #[cfg(all(feature = "dense-large-huge", feature = "bench-internals"))]
+    #[must_use]
+    pub fn dbg_dense_large_gate(
+        &self,
+    ) -> crate::alloc_core::dense_large_gate_stats::DenseLargeGateStats {
+        self.dense_gate.stats()
+    }
 }

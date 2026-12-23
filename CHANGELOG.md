@@ -20,6 +20,10 @@ see [docs/changelog/README.md](docs/changelog/README.md) for the table of conten
 
 ## [0.3.0] (unreleased)
 
+### perf(opt-in): `dense-large-huge`, huge-page advice behind a per-heap density gate, task #592 (2026-12-23)
+
+- [perf(opt-in)] New feature `dense-large-huge` (off by default, in no bundle): when two fresh Large blocks of a heap turn out at least half resident at the thread's next Large call, the heap's fresh Large mappings are advised `MADV_HUGEPAGE` at any Large size over the whole usable span; checks with back-off (64 to 1024 Large allocations) close the gate when most are sparse; thread exit closes it. Linux, THP `madvise`, 4 KiB pages; off under `numa-aware` and under any explicit or runtime huge-page setting. `aligned-vmem` gains `resident_pages` and `thp_madvise_mode`. The `HeapCore` size pin allows 64 B more under the feature only. No speedup is claimed; not measured in the product (`docs/perf/OPEN_ITEMS.md` item 174).
+
 ### perf(opt-in): one setting for `peak-retention`, task #583 (2026-12-23)
 
 - [perf(opt-in)] New `LargeCacheConfig::peak_retention_bytes` (field and `const` builder): how many bytes the process may keep above the `production` limits under `peak-retention`. Default 768 MiB, as before; rounded down to 32 MiB, at most 8160 MiB; `0` switches the retention off; inert without the feature. Each heap charges the one process ledger against its own value, and its pool limit is the adaptive ceiling plus that many bytes in segments (256 with the defaults, as before). `PeakRetentionBudget::try_take` takes the limit. Exhaustive struct literals of `LargeCacheConfig` must name the new field. No speedup is claimed; not measured (`docs/perf/P637_PEAK_RETENTION_DESIGN.md`, "Setting").

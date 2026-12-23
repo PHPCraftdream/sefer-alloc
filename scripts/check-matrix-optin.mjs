@@ -74,6 +74,31 @@ export const OPTIN_ROWS = [
       'lifecycle sentinel detects the counterfactual old unconditional clear. ' +
       'It does not claim survival for decommitted pages.',
   },
+  // `dense-large-huge` (task #592). `--all-features` turns `numa-aware` on,
+  // which leaves the gate inert, so only these rows run it.
+  {
+    id: 'test-dense-large-huge',
+    kind: 'test',
+    features: 'production dense-large-huge internals bench-internals',
+    extraArgs: [
+      '--test', 'dense_large_gate_logic', '--test', 'dense_large_gate_heap',
+      '--test', 'dense_large_gate_explicit', '--test', 'dense_large_gate_runtime_policy',
+      '--test', 'dense_large_gate_thread',
+    ],
+    note:
+      'The gate: what opens and closes it, what it advises, explicit settings, ' +
+      'thread exit. The heap cases need a Linux host with THP `madvise`.',
+  },
+  {
+    id: 'test-dense-large-huge-production-fast',
+    kind: 'test',
+    features: 'production-fast dense-large-huge internals bench-internals',
+    extraArgs: [
+      '--test', 'dense_large_gate_heap', '--test', 'dense_large_gate_thread',
+      '--test', 'r34_18_heap_core_stack_pressure_pin', '--test', 'peak_retention',
+    ],
+    note: 'The bundle the feature is meant to join.',
+  },
   // `free-lane-own-bank` (opt-in bank-only own-free lane, compact bank).
   // `--all-features` turns `hardened` on, which compiles the lane out, so only
   // these rows run it.

@@ -572,7 +572,11 @@ pub(super) fn run_main() {
         feature = "alloc-decommit"
     ))]
     let os = if matches!(arm, Arm::SeferDefault) {
-        format!("{os},\"p637\":{}", peak_json())
+        format!(
+            "{os},\"p637\":{},\"dense_gate\":{}",
+            peak_json(),
+            dense_gate_json()
+        )
     } else {
         os
     };
@@ -853,6 +857,30 @@ pub(super) fn run_main() {
         p455_phase_json,
         peak_rss_json,
     );
+}
+
+/// `dense-large-huge`: `null` without the feature or without a bound heap.
+#[cfg(all(
+    feature = "internals",
+    feature = "bench-internals",
+    feature = "alloc-decommit"
+))]
+fn dense_gate_json() -> String {
+    #[cfg(feature = "dense-large-huge")]
+    if let Some(g) = SEFER_DEFAULT.dbg_current_dense_large_gate() {
+        return format!(
+            "{{\"eligible\":{},\"open\":{},\"checks\":{},\"samples\":{},\"dense_samples\":{},\"opened\":{},\"closed\":{},\"advised_bytes\":{}}}",
+            g.eligible,
+            g.open,
+            g.checks,
+            g.samples,
+            g.dense_samples,
+            g.opened,
+            g.closed,
+            g.advised_bytes
+        );
+    }
+    "null".to_owned()
 }
 
 /// P637: `null` without `peak-retention` or without a bound heap.

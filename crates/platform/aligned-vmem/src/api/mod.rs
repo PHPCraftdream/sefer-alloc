@@ -22,7 +22,7 @@ pub use release::release_size_align_is_valid_for_test;
 pub use release::{release, release_parts, try_release, try_release_parts};
 
 pub use reserve::{reserve_aligned, try_reserve_aligned};
-pub use residency::{ResidencyRegion, ResidencySample};
+pub use residency::{resident_pages, thp_madvise_mode, ResidencyRegion, ResidencySample};
 
 pub use lazy_commit::decommit_lazy;
 

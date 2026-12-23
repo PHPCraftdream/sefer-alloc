@@ -272,8 +272,14 @@ pub struct HeapCore {
 // Fixed by freeing each non-primordial segment inline during the walk instead
 // of buffering reservations first — see `Drop for AllocCore` in
 // `src/alloc_core/alloc_core/lifecycle.rs`.)
+// `dense-large-huge`: plus the gate's inline state.
+const DENSE_GATE_BYTES: usize = if cfg!(feature = "dense-large-huge") {
+    64
+} else {
+    0
+};
 #[cfg(not(all(feature = "small-lane-batch", not(feature = "hardened"))))]
-const _: () = assert!(size_of::<HeapCore>() <= 9472);
+const _: () = assert!(size_of::<HeapCore>() <= 9472 + DENSE_GATE_BYTES);
 // `small-lane-batch`: the budget above plus exactly the magazine's growth over
 // its 16-slot form (136 B per class): 26952 B under `production`, 32672 B with
 // every feature but `hardened`. Never build one on the stack here: see
@@ -282,6 +288,7 @@ const _: () = assert!(size_of::<HeapCore>() <= 9472);
 const _: () = assert!(
     size_of::<HeapCore>()
         <= 9472
+            + DENSE_GATE_BYTES
             + crate::alloc_core::size_classes::SMALL_CLASS_COUNT
                 * (size_of::<crate::registry::heap_core::state::tcache::PerClass>() - 136)
 );
