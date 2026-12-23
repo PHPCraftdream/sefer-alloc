@@ -23,6 +23,7 @@ see [docs/changelog/README.md](docs/changelog/README.md) for the table of conten
 ### Bench: P645, the Windows series against mimalloc is preregistered, task #590 (2026-12-23)
 
 - [measurement] Design, tools and a manual-only Windows workflow for the standing of `production` and `production-fast` against mimalloc 0.1.52, with link orders randomized by renaming COFF code sections (`docs/perf/P645_WINDOWS_G1_STANDING_DESIGN.md`, `docs/perf/p645/`, `.github/workflows/p645_slot.yml`). Nothing dispatched or measured; runtime, features and defaults unchanged.
+
 ### Docs: open-items clean-up, task #587 (2026-12-23)
 
 - [docs] Both open-items indexes: answered and overtaken cards are closed or moved to a lower tier, so the active tier holds only open work (`docs/perf/OPEN_ITEMS.md`, `docs/CORRECTNESS_OPEN_ITEMS.md`).
