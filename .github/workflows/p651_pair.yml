@@ -1,0 +1,218 @@
+# Manual-only P651 pair slot (task #590); usage docs/perf/P651_PAIR_SLOT_USAGE.md.
+# Is the build of `head_ref` faster than the build of `base_ref`? One host job =
+# one machine = one CPU class; arms base, base again, head, mimalloc; twelve link
+# orders per build. The tools come from the dispatched ref, the two judges from
+# their own commits. Every input is validated by the plan job and reaches a
+# shell only through an environment variable.
+name: p651-pair-manual
+# the dispatch ledger reads this title; a note starting with "trial" is never evidence
+run-name: p651 ${{ inputs.note }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      note:
+        description: Name of the decision (same for all its runs); start with "trial" for a tooling run
+        required: true
+        type: string
+      base_ref:
+        description: Branch, tag or commit id of the build without the change
+        required: true
+        type: string
+        default: main
+      head_ref:
+        description: Branch, tag or commit id of the build with the change
+        required: true
+        type: string
+        default: main
+      base_features:
+        description: Cargo features of the base build
+        required: true
+        type: string
+        default: production
+      head_features:
+        description: Cargo features of the head build
+        required: true
+        type: string
+        default: production
+      scenarios:
+        description: Scenarios, empty means the seven G1 ones; large_dense is allowed
+        required: false
+        type: string
+        default: ""
+      os:
+        description: Operating system
+        required: true
+        type: choice
+        options: [linux, windows]
+      hosts:
+        description: Parallel host jobs
+        required: true
+        type: choice
+        options: ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10"]
+        default: "4"
+
+permissions:
+  contents: read
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      base_sha: ${{ steps.plan.outputs.base_sha }}
+      head_sha: ${{ steps.plan.outputs.head_sha }}
+      same: ${{ steps.plan.outputs.same }}
+      base_features: ${{ steps.plan.outputs.base_features }}
+      head_features: ${{ steps.plan.outputs.head_features }}
+      scenarios: ${{ steps.plan.outputs.scenarios }}
+      hosts: ${{ steps.plan.outputs.hosts }}
+      runner: ${{ steps.plan.outputs.runner }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Validate the inputs and resolve the two commits
+        id: plan
+        env:
+          IN_NOTE: ${{ inputs.note }}
+          IN_BASE_REF: ${{ inputs.base_ref }}
+          IN_HEAD_REF: ${{ inputs.head_ref }}
+          IN_BASE_FEATURES: ${{ inputs.base_features }}
+          IN_HEAD_FEATURES: ${{ inputs.head_features }}
+          IN_SCENARIOS: ${{ inputs.scenarios }}
+          IN_OS: ${{ inputs.os }}
+          IN_HOSTS: ${{ inputs.hosts }}
+        run: |
+          set -euo pipefail
+          python3 -B -I -X utf8 docs/perf/p651/p651_tools.py selftest
+          python3 -B -I -X utf8 docs/perf/p651/p651_tools.py plan
+
+  pair:
+    needs: plan
+    strategy:
+      fail-fast: false
+      matrix:
+        host: ${{ fromJSON(needs.plan.outputs.hosts) }}
+    runs-on: ${{ needs.plan.outputs.runner }}
+    timeout-minutes: 240
+    defaults:
+      run:
+        shell: bash
+    env:
+      HOST: ${{ matrix.host }}
+      RUN_ID: ${{ github.run_id }}
+      RUN_ATTEMPT: ${{ github.run_attempt }}
+      IN_NOTE: ${{ inputs.note }}
+      IN_OS: ${{ inputs.os }}
+      IN_BASE_REF: ${{ inputs.base_ref }}
+      IN_HEAD_REF: ${{ inputs.head_ref }}
+      BASE_SHA: ${{ needs.plan.outputs.base_sha }}
+      HEAD_SHA: ${{ needs.plan.outputs.head_sha }}
+      BASE_FEATURES: ${{ needs.plan.outputs.base_features }}
+      HEAD_FEATURES: ${{ needs.plan.outputs.head_features }}
+      SCENARIOS: ${{ needs.plan.outputs.scenarios }}
+      SRC_A: ca
+      SRC_B: ${{ needs.plan.outputs.same == 'true' && 'ca' || 'cb' }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          path: tool
+          persist-credentials: false
+      - name: Paths and machine record
+        run: |
+          set -euo pipefail
+          W="$GITHUB_WORKSPACE"
+          T="$RUNNER_TEMP"
+          if command -v cygpath >/dev/null; then W="$(cygpath -m "$W")"; T="$(cygpath -m "$T")"; fi
+          {
+            echo "W=$W"
+            echo "T=$T"
+            echo "OUT=$T/p651_out"
+            echo "TOOL=python -B -I -X utf8 $W/tool/docs/perf/p651/p651_tools.py"
+            echo "LAYOUT=python -B -I -X utf8 $W/tool/docs/perf/p645/p645_layout.py"
+          } >> "$GITHUB_ENV"
+          python -B -I -X utf8 "$W/tool/docs/perf/p651/p651_tools.py" machine --out "$T/p651_out"
+      - uses: actions/checkout@v5
+        with:
+          path: ca
+          ref: ${{ needs.plan.outputs.base_sha }}
+          persist-credentials: false
+      - uses: actions/checkout@v5
+        if: ${{ needs.plan.outputs.same != 'true' }}
+        with:
+          path: cb
+          ref: ${{ needs.plan.outputs.head_sha }}
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Source identity
+        run: |
+          set -euo pipefail
+          $TOOL identity --base "$W/$SRC_A" --head "$W/$SRC_B" --out "$OUT"
+      - name: Activation record (untimed builds with internals)
+        run: |
+          set -euo pipefail
+          : > "$OUT/diag.jsonl"
+          for b in A B; do
+            case $b in A) src="$SRC_A"; f="$BASE_FEATURES" ;; B) src="$SRC_B"; f="$HEAD_FEATURES" ;; esac
+            export CARGO_TARGET_DIR="$T/p651-diag-$b"
+            if (cd "$W/$src" && cargo build --release --locked --example g1_wild_judge --features "$f internals bench-internals"); then
+              bin="$CARGO_TARGET_DIR/release/examples/g1_wild_judge"
+              if [ -f "$bin.exe" ]; then bin="$bin.exe"; fi
+              $TOOL diag --build "$b" --out "$OUT" --bin "$bin"
+            else
+              echo "::warning::the diagnostic build $b failed; no activation record for it"
+              $TOOL diag --build "$b" --out "$OUT"
+            fi
+          done
+      - name: Build both in twelve link orders (Linux)
+        if: ${{ runner.os == 'Linux' }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$T/p651-bin"
+          : > "$OUT/layouts.txt"
+          for b in A B; do
+            case $b in A) src="$SRC_A"; f="$BASE_FEATURES" ;; B) src="$SRC_B"; f="$HEAD_FEATURES" ;; esac
+            export CARGO_TARGET_DIR="$T/p651-$b"
+            for seed in $(seq 1 12); do
+              (cd "$W/$src" && cargo rustc --release --locked --example g1_wild_judge --features "$f" -- -C "link-arg=-Wl,--shuffle-sections=.text*=$seed")
+              cp "$CARGO_TARGET_DIR/release/examples/g1_wild_judge" "$T/p651-bin/$b$seed"
+              echo "$b $seed $(sha256sum "$T/p651-bin/$b$seed" | cut -d' ' -f1)" >> "$OUT/layouts.txt"
+            done
+          done
+          cat "$OUT/layouts.txt"
+      - name: Build both once and relink in twelve orders (Windows)
+        if: ${{ runner.os == 'Windows' }}
+        run: |
+          set -euo pipefail
+          $LAYOUT shim --dir "$T/p651-shim"
+          shim="$(cygpath -w "$T/p651-shim/linkwrap.bat")"
+          : > "$OUT/layouts.txt"
+          : > "$OUT/layout_stats.jsonl"
+          for b in A B; do
+            case $b in A) src="$SRC_A"; f="$BASE_FEATURES" ;; B) src="$SRC_B"; f="$HEAD_FEATURES" ;; esac
+            (cd "$W/$src" && CARGO_TARGET_DIR="$T/p651-$b" P645_CAPTURE="$T/p651-cap-$b" \
+              cargo rustc --release --locked --example g1_wild_judge --features "$f" -- -C "linker=$shim")
+            test -f "$T/p651-cap-$b/link.json"
+            $LAYOUT relink --capture "$T/p651-cap-$b" --build "$b" --bin-dir "$T/p651-bin" \
+              --layouts "$OUT/layouts.txt" --stats "$OUT/layout_stats.jsonl"
+          done
+          cat "$OUT/layouts.txt"
+      - name: Serial collection (one fresh process per launch; seed 1, scale 1)
+        run: |
+          set -euo pipefail
+          $TOOL run --bin-dir "$T/p651-bin" --out "$OUT"
+      - name: Collect, validate and reduce (fail closed)
+        run: |
+          set -euo pipefail
+          $TOOL collect --dir "$OUT"
+          rm -f "$OUT/launches.jsonl"
+          $TOOL reduce --dir "$OUT" | tr -d '\r' | tee "$OUT/reduced.txt"
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: p651-${{ github.run_id }}-${{ github.run_attempt }}-h${{ matrix.host }}
+          path: ${{ runner.temp }}/p651_out/
+          if-no-files-found: error
+          retention-days: 30
