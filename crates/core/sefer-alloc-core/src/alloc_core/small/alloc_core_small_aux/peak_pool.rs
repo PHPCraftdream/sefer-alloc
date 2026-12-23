@@ -6,10 +6,8 @@ use crate::alloc_core::alloc_core::AllocCore;
 use crate::alloc_core::config::policy::large_thp_runtime::PeakRetentionBudget;
 #[cfg(feature = "peak-retention")]
 use crate::alloc_core::os::SEGMENT;
-
-/// Pool limit under `peak-retention`, in segments.
 #[cfg(feature = "peak-retention")]
-const PEAK_POOL_SEGMENTS: u16 = 256;
+use crate::alloc_core::segment_table::MAX_SEGMENTS;
 /// Segments of one budget step, and of the most one decay step returns.
 #[cfg(feature = "peak-retention")]
 const SHARE_STEP: u16 = (PeakRetentionBudget::STEP / SEGMENT) as u16;
@@ -34,13 +32,18 @@ impl AllocCore {
         self.release_peak_large();
     }
 
-    /// Where the adaptive pool target stops.
+    /// Where the adaptive pool target stops: the ceiling, under
+    /// `peak-retention` plus the segments of the heap's limit.
     #[cfg(feature = "small-pool-adaptive")]
     #[inline]
     pub(in crate::alloc_core) fn adaptive_pool_limit(&self) -> u16 {
         #[cfg(feature = "peak-retention")]
         if self.peak_retention_on() && self.adaptive_pool_ceiling != 0 {
-            return PEAK_POOL_SEGMENTS;
+            let ceiling = usize::from(self.adaptive_pool_ceiling);
+            // The ceiling is already at most `MAX_SEGMENTS - 1`.
+            let extra = (self.decay_config.peak_retention_bytes() / SEGMENT)
+                .min(MAX_SEGMENTS - 1 - ceiling);
+            return (ceiling + extra) as u16;
         }
         self.adaptive_pool_ceiling
     }
@@ -67,7 +70,10 @@ impl AllocCore {
         let target = u32::from(self.adaptive_pool_target.min(self.adaptive_pool_limit()));
         if self.pooled_count < target
             && self.pooled_count >= ceiling + u32::from(self.pool_grant)
-            && PeakRetentionBudget::try_take(PeakRetentionBudget::STEP)
+            && PeakRetentionBudget::try_take(
+                PeakRetentionBudget::STEP,
+                self.decay_config.peak_retention_bytes(),
+            )
         {
             self.pool_grant += SHARE_STEP;
         }
@@ -114,17 +120,18 @@ impl AllocCore {
     feature = "bench-internals"
 ))]
 impl AllocCore {
-    /// `(on, pool limit in segments, pool share, Large share, Large held)`,
-    /// the last three in bytes.
+    /// `(on, pool limit in segments, pool share, Large share, Large held,
+    /// configured limit)`, the last four in bytes.
     #[doc(hidden)]
     #[must_use]
-    pub fn dbg_peak_retention(&self) -> (bool, usize, usize, usize, usize) {
+    pub fn dbg_peak_retention(&self) -> (bool, usize, usize, usize, usize, usize) {
         (
             self.peak_retention_on(),
             usize::from(self.adaptive_pool_limit()),
             usize::from(self.pool_grant) * SEGMENT,
             self.peak_large_share(),
             self.large_cache_used_bytes - self.large_cache_policed_bytes(),
+            self.decay_config.peak_retention_bytes(),
         )
     }
 }

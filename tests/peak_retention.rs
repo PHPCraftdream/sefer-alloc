@@ -68,7 +68,7 @@ fn round(core: &mut AllocCore, layout: Layout, n: usize) {
 
 /// `(pool share, Large share, Large held)`.
 fn shares(core: &AllocCore) -> (usize, usize, usize) {
-    let (_, _, pool, large, held) = core.dbg_peak_retention();
+    let (_, _, pool, large, held, _) = core.dbg_peak_retention();
     (pool, large, held)
 }
 
@@ -114,7 +114,7 @@ fn cached_large_bytes_stay_under_the_recent_peak() {
 fn shares_never_exceed_the_process_budget() {
     let _serial = serial();
     let foreign = Budget::BYTES - Budget::STEP;
-    assert!(Budget::try_take(foreign));
+    assert!(Budget::try_take(foreign, Budget::BYTES));
     let mut first = core();
     round(&mut first, small(), SMALL_BLOCKS);
     assert_eq!(shares(&first).0, Budget::STEP);
@@ -207,13 +207,18 @@ fn explicit_settings_and_release_keep_the_production_limits() {
     let keep = LargeCacheConfig::new(CachedPayloadDecommit::Keep);
     let pool = SmallSegmentPoolConfig::new;
     let configs = [
-        keep.budget_bytes(4096 * MIB),
+        keep.budget_bytes(4096usize.saturating_mul(MIB)),
         keep.pool(pool().adaptive_pool_segments(64)),
         keep.pool(pool().adaptive_pool_byte_cap(256 * MIB)),
         keep.pool(pool().pool_segments(4)),
         keep.pool(pool().pool_byte_cap(16 * MIB)),
         keep.headroom_bytes(64 * MIB),
         LargeCacheConfig::new(CachedPayloadDecommit::Release),
+        // The limit does not override an explicit setting.
+        keep.peak_retention_bytes(2048 * MIB)
+            .pool(pool().pool_segments(4)),
+        keep.peak_retention_bytes(2048 * MIB)
+            .budget_bytes(4096usize.saturating_mul(MIB)),
     ];
     for config in configs {
         let mut core = core_with(config);
@@ -224,4 +229,59 @@ fn explicit_settings_and_release_keep_the_production_limits() {
         assert_eq!(core.dbg_large_cache_used(), 8 * SEG, "{config:?}");
         assert_eq!(Budget::used(), 0, "{config:?}");
     }
+}
+
+/// `(on, pool limit in segments, configured limit)`.
+fn limits(core: &AllocCore) -> (bool, usize, usize) {
+    let (on, pool_limit, _, _, _, bytes) = core.dbg_peak_retention();
+    (on, pool_limit, bytes)
+}
+
+#[test]
+fn the_limit_resolves_in_steps_and_sets_the_pool_limit() {
+    let _serial = serial();
+    let keep = LargeCacheConfig::new(CachedPayloadDecommit::Keep);
+    assert_eq!(limits(&core()), (true, 256, 768 * MIB));
+    let rounded = keep.peak_retention_bytes(127 * MIB);
+    assert_eq!(limits(&core_with(rounded)), (true, 64 + 24, 96 * MIB));
+    let larger = keep.peak_retention_bytes(1024 * MIB);
+    assert_eq!(limits(&core_with(larger)), (true, 64 + 256, 1024 * MIB));
+    // Capped at 255 steps.
+    let huge = keep.peak_retention_bytes(usize::MAX);
+    // 8160 MiB; less where `usize` is 32 bits.
+    let max = 255usize.saturating_mul(Budget::STEP);
+    let max = max - max % Budget::STEP;
+    assert_eq!(limits(&core_with(huge)), (true, 64 + max / SEG, max));
+    for bytes in [0, Budget::STEP - 1] {
+        let off = core_with(keep.peak_retention_bytes(bytes));
+        assert_eq!(limits(&off), (false, 64, 0), "{bytes}");
+    }
+    // Not `core()`: it changes the decay interval that is compared.
+    let default = AllocCore::new_with_config(keep).expect("primordial");
+    assert!(default.live_config_matches(&keep.peak_retention_bytes(768 * MIB)));
+    assert!(!default.live_config_matches(&larger));
+}
+
+#[test]
+fn a_smaller_limit_bounds_the_ledger() {
+    let _serial = serial();
+    let keep = LargeCacheConfig::new(CachedPayloadDecommit::Keep);
+    let small_limit = keep.peak_retention_bytes(64 * MIB);
+    let mut alone = core_with(small_limit);
+    round(&mut alone, small(), SMALL_BLOCKS);
+    round(&mut alone, large(), 80);
+    assert_eq!(Budget::used(), 64 * MIB);
+    assert!(alone.dbg_pooled_count() <= 64 + 16);
+    drop(alone);
+
+    // A heap never raises the total above its own limit.
+    let mut wide = core();
+    round(&mut wide, small(), SMALL_BLOCKS);
+    let taken = Budget::used();
+    assert!(taken >= 64 * MIB);
+    let mut narrow = core_with(small_limit);
+    round(&mut narrow, small(), SMALL_BLOCKS);
+    round(&mut narrow, large(), 80);
+    assert_eq!(shares(&narrow), (0, 0, 0));
+    assert_eq!(Budget::used(), taken);
 }
