@@ -22,7 +22,7 @@ see [docs/changelog/README.md](docs/changelog/README.md) for the table of conten
 
 ### perf(runtime): no frame on the magazine-hit path of `alloc`, task #590 (2026-12-23)
 
-- [perf(runtime)] `GlobalAlloc::alloc` (under `fastbin`) now tries the magazine pop first and leaves to two outlined cold arms: no bound heap yet (first allocation of a thread, teardown), and magazine miss or Large layout. The arms take the layout as arguments and return the final result, so the hit path has no value to keep across a call. New `#[doc(hidden)]` `HeapCore::alloc_magazine_hit`. The process-exit null check stays on both cold arms; a magazine hit never returns null and no longer tests it. `alloc_zeroed`, `realloc` and `dealloc` are not changed. No speedup is claimed; not measured, and the machine code is not yet confirmed by a CI dump.
+- [perf(runtime)] `GlobalAlloc::alloc` (under `fastbin`) now tries the magazine pop first and leaves to two outlined cold arms: no bound heap yet (first allocation of a thread, teardown), and magazine miss or Large layout. The arms take the layout as arguments and return the final result, so the hit path has no value to keep across a call. New `#[doc(hidden)]` `HeapCore::alloc_magazine_hit`. The process-exit null check stays on both cold arms; a magazine hit never returns null and no longer tests it. `alloc_zeroed`, `realloc` and `dealloc` are not changed. A CI dump (run 51281012933) shows the hit path of `production-fast` at 38 instructions instead of 45 on Windows and 35 instead of 41 on Linux, with no push and no stack adjustment. No speedup is claimed; not measured.
 
 ### perf(opt-in): one setting for `peak-retention`, task #583 (2026-12-23)
 
