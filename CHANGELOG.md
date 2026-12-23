@@ -27,6 +27,20 @@ see [docs/changelog/README.md](docs/changelog/README.md) for the table of conten
 ### perf(opt-in): `production-fast` gains `windows-64k-pages`, task #590 (2026-12-23)
 
 - [perf(opt-in)] `production-fast` = `production` + `small-lane-batch` + `peak-retention` + `dense-large-huge` + `windows-64k-pages`. On six Windows hosts, over the previous `production-fast`: `growmix` 0.5753, `regrow` 0.6444, `grow1k` 0.7120, `grow64` 0.8554, `phase` 0.9858, `wild` and `large` unchanged. Memory cost: the peak working set of `phase` grows from 179.7 to 236.0 MiB. No effect outside 64-bit Windows; `production` is unchanged (`docs/perf/P653_WINDOWS_PAIRS_RESULTS.md`, part C).
+### Measurement preparation: T1, product Large regions against the emulator, task #589 (2026-12-23)
+
+- [measurement] Preregistration and tools for the series that decides whether the product's shared Large regions keep the speed of the P646 emulator (`docs/perf/P654_T1_PREREG.md`, `docs/perf/p654/`, manual workflow `p654_t1_slot.yml`). Not run; no allocator code changed; no speedup is claimed.
+
+### feat(opt-in): `large-region`, shared Large huge-page regions in mode `Always`, task #589 (2026-12-23)
+
+- [perf(opt-in)] In progress, not measured; no speedup is claimed. With `large-region` and `LargeRegionMode::Always`, a heap on 64-bit Linux with 4 KiB pages places Large blocks up to 32 MiB as runs of shared 256 MiB mappings advised `MADV_HUGEPAGE`: allocation, own and foreign free, idle limit with a share of the `peak-retention` budget, decay, trim, reclaim on an OS refusal and teardown. `realloc` of a run moves it; `alloc_zeroed` zeroes it. The default mode is `Off` and `Auto` behaves as `Off`. `HeapCore` grows by 72 bytes under the feature only.
+- [test] `large_region_heap`, `large_region_foreign`, `large_region_idle`; ghost rules `large-region/unlink-before-reuse` and `large-region/purge-before-share-return`; judge arm `sefer_region_always`.
+
+### feat: `large-region`, first stage of the shared Large huge-page regions, task #589 (2026-12-23)
+
+- [feat] In progress; no effect yet. New feature `large-region` (off by default, implies `dense-large-huge` and `peak-retention`): `LargeCacheConfig::large_region` with `LargeRegionConfig`, `LargeRegionMode` (default `Off`; `Auto` is accepted) and `resolved_large_region`, and the run bitmaps of one region. No allocation path reads them (`docs/perf/P654_LARGE_REGION_PRODUCT_DESIGN.md`).
+- [test] `large_region_run_map` (against a naive model) and `large_region_config`, also under miri.
+- [refactor] `alloc_core_large_idle.rs` moved to `mem/large_control/`; module paths unchanged.
 
 ### Measurement preparation: the gate of `class-run-records`, task #586 (2026-12-23)
 
