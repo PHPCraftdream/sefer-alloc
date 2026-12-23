@@ -1,7 +1,6 @@
 //! P648: the own-thread free lane refuses an address inside the metadata of its
 //! segment, with the limit of that segment's kind. The first (Primordial)
-//! segment has a longer metadata area than an ordinary Small one, and on
-//! x86-64 Windows the lane holds the two limits as separate immediates.
+//! segment has a longer metadata area than an ordinary Small one.
 //!
 //! The state byte of a metadata granule is zero, so with `misuse-checks` it
 //! would refuse the same address and hide a wrong limit. Each case therefore

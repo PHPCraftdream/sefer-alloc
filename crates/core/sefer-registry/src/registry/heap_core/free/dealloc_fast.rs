@@ -17,10 +17,6 @@ use sefer_segment::segment::bitmap::live_tag::LiveTag;
 /// Payload start by kind byte; every kind but Primordial (0) and Small (1)
 /// maps to `usize::MAX`, so one compare rejects both the kind and an offset
 /// below the payload.
-#[cfg(any(
-    not(all(windows, target_arch = "x86_64")),
-    not(feature = "free-lane-own-bank")
-))]
 static LANE_PS: [usize; 256] = {
     let mut t = [usize::MAX; 256];
     t[SegmentKind::Primordial as usize] = SegLayout::primordial_meta_end();
@@ -60,33 +56,17 @@ impl HeapCore {
         };
         // `block == ptr` by address, with the table root's provenance; `ptr`
         // is dead from here, so the exits below hold no extra register.
-        // `off` comes from the address alone (the hit proves `root.addr() ==
-        // key`), so `root` dies after the kind read (P648: Win64 registers).
-        let off = ptr.addr() & (crate::alloc_core::os::SEGMENT - 1);
-        debug_assert_eq!(off, ptr.addr().wrapping_sub(root.addr()));
-        let block = root.with_addr(ptr.addr());
+        let off = ptr.addr().wrapping_sub(root.addr());
+        let block = root.wrapping_add(off);
+        // Large and Unknown kinds map to MAX: `off == MAX` passes here and
+        // fails the granule bound below.
         // SAFETY: The aligned key cannot match the empty sentinel. A memo hit
         // supplies the live canonical root; removal invalidates the memo. This
         // owner heap borrow protects the initialized kind byte during the read.
         // `free-lane-own-bank`: a bank slot is null or holds a registered
         // Small/Primordial root and is cleared before that segment is released.
-        let kind = unsafe { SegmentHeader::kind_byte_at(root) };
-        // Large and Unknown kinds map to MAX: `off == MAX` passes here and
-        // fails the granule bound below.
-        #[cfg(not(all(windows, target_arch = "x86_64")))]
-        if off < LANE_PS[kind as usize] {
-            return lane_miss(block, layout, self);
-        }
-        // Win64 (P648): the same rejects as `LANE_PS` with immediates only; the
-        // table needs two registers that are callee-saved here.
-        #[cfg(all(windows, target_arch = "x86_64"))]
-        if kind == SegmentKind::Small as u8 {
-            if off < const { SegLayout::small_meta_end() } {
-                return lane_miss(block, layout, self);
-            }
-        } else if kind != SegmentKind::Primordial as u8
-            || off < const { SegLayout::primordial_meta_end() }
-        {
+        let kind = unsafe { SegmentHeader::kind_byte_at(root) } as usize;
+        if off < LANE_PS[kind] {
             return lane_miss(block, layout, self);
         }
         // `g = off >> 4` when `off % 16 == 0`, else `g >= 2^60`. Both sides are
@@ -123,8 +103,6 @@ impl HeapCore {
         crate::alloc_core::AllocCore::note_tier1_hit();
         let cnt = self.tcache.classes[c].count as usize;
         if cnt >= FREE_PARK_CAP[c] as usize {
-            // The root again, from `block` and so with the same provenance.
-            let root = crate::alloc_core::os::segment_base_of_ptr(block);
             return self.free_magazine_full_fast(c, root, block);
         }
         // SAFETY: In state-byte builds the bound and exact LIVE tag above

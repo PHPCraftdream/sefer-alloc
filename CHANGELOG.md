@@ -20,17 +20,14 @@ see [docs/changelog/README.md](docs/changelog/README.md) for the table of conten
 
 ## [0.3.0] (unreleased)
 
+### Bench: P648, two hot-path changes measured and rejected, task #590 (2026-12-23)
+
+- [measurement] `alloc` with outlined cold arms and a Win64 `free` lane without the kind table save every callee-saved register and 7 instructions of `alloc`, but on six Windows hosts `wild` takes 1.0825 [1.0590; 1.1065] of the previous time: NO-GO by the preregistered rule. Neither change is in the tree (`docs/perf/P648_HOT_PATH_RESULTS.md`).
+- [test] New `free_lane_payload_start`: the own-thread free lane refuses metadata addresses of both segment kinds. The lane rejection tests now also run on Windows with `misuse-checks`.
+
 ### perf(opt-in): `class-run-records`, one class record per carved run, task #579 (2026-12-23)
 
 - [perf(opt-in)] New feature `class-run-records` (off by default, in no bundle): the class of carved blocks below 1 KiB is recorded per run, up to two run descriptors per 4 KiB page, instead of one byte per block; a third run in a page falls back to the byte record. The same frees are accepted and rejected. Cost: the sidecar span of a 4 MiB segment grows from 52 to 60 KiB. No speedup is claimed; not measured (`docs/perf/P641_CLASS_RUN_RECORDS_DESIGN.md`).
-
-### perf(runtime): Win64 free lane without the kind table, task #590 (2026-12-23)
-
-- [perf(runtime)] On x86-64 Windows the own-thread free lane compares the segment kind and the payload start as immediates instead of indexing `LANE_PS`, so that the accept path needs no callee-saved register. On every target the lane now takes the offset from the address alone and derives the segment root again only for a full magazine. The rejected frees are the same (new test `free_lane_payload_start`, also run on Windows with `misuse-checks`). CI dump, run 51285420027: the free path saves no register on Windows any more. No speedup is claimed: not measured yet.
-
-### perf(runtime): no frame on the magazine-hit path of `alloc`, task #590 (2026-12-23)
-
-- [perf(runtime)] `GlobalAlloc::alloc` (under `fastbin`) now tries the magazine pop first and leaves to two outlined cold arms: no bound heap yet (first allocation of a thread, teardown), and magazine miss or Large layout. The arms take the layout as arguments and return the final result, so the hit path has no value to keep across a call. New `#[doc(hidden)]` `HeapCore::alloc_magazine_hit`. The process-exit null check stays on both cold arms; a magazine hit never returns null and no longer tests it. `alloc_zeroed`, `realloc` and `dealloc` are not changed. A CI dump (run 51281012933) shows the hit path of `production-fast` at 38 instructions instead of 45 on Windows and 35 instead of 41 on Linux, with no push and no stack adjustment. No speedup is claimed; not measured.
 
 ### perf(opt-in): 64 KiB pages for small segments on Windows, task #590 (2026-12-23)
 
