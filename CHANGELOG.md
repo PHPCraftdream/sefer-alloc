@@ -20,6 +20,11 @@ see [docs/changelog/README.md](docs/changelog/README.md) for the table of conten
 
 ## [0.3.0] (unreleased)
 
+### perf(opt-in): 64 KiB pages for small segments on Windows, task #590 (2026-12-23)
+
+- [perf(opt-in)] New feature `windows-64k-pages` (off by default, in no bundle): on 64-bit Windows an ordinary small segment is reserved and committed by `VirtualAlloc2` with `MEM_64K_PAGES`; a refusal switches it off for the process and today's path is used. Costs resident memory in 64 KiB steps. No speed claim: the allocator path is not measured (`docs/perf/OPEN_ITEMS.md` item 173).
+- [feat] `aligned-vmem` (feature `windows-64k-pages`): `try_reserve_aligned_prefer_64k_pages` and the `windows_64k_page_reservations` counter.
+
 ### perf(opt-in): one setting for `peak-retention`, task #583 (2026-12-23)
 
 - [perf(opt-in)] New `LargeCacheConfig::peak_retention_bytes` (field and `const` builder): how many bytes the process may keep above the `production` limits under `peak-retention`. Default 768 MiB, as before; rounded down to 32 MiB, at most 8160 MiB; `0` switches the retention off; inert without the feature. Each heap charges the one process ledger against its own value, and its pool limit is the adaptive ceiling plus that many bytes in segments (256 with the defaults, as before). `PeakRetentionBudget::try_take` takes the limit. Exhaustive struct literals of `LargeCacheConfig` must name the new field. No speedup is claimed; not measured (`docs/perf/P637_PEAK_RETENTION_DESIGN.md`, "Setting").

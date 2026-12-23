@@ -291,6 +291,36 @@ pub(crate) fn should_fail_decommit() -> bool {
         .is_ok()
 }
 
+/// Remaining refusals of the 64 KiB page reservation (`0` = disarmed).
+#[cfg(feature = "windows-64k-pages")]
+static FAIL_NEXT_WIDE_PAGES: AtomicU32 = AtomicU32::new(0);
+
+/// Arm the "refuse the next N `VirtualAlloc2(MEM_64K_PAGES)` calls" hook: the
+/// call is not made and is treated as refused, so the 64 KiB path switches off
+/// for the process. Consulted only on the native 64-bit Windows backend.
+#[cfg(feature = "windows-64k-pages")]
+#[cfg_attr(docsrs, doc(cfg(feature = "fault-injection")))]
+pub fn arm_refuse_next_64k_pages(n: u32) {
+    FAIL_NEXT_WIDE_PAGES.store(n, Ordering::Relaxed);
+}
+
+/// Internal: consume one armed refusal.
+#[cfg(all(
+    feature = "windows-64k-pages",
+    windows,
+    target_pointer_width = "64",
+    not(miri),
+    not(aligned_vmem_mock)
+))]
+#[allow(deprecated)] // `fetch_update` is deprecated for `try_update`, which needs a newer MSRV.
+pub(crate) fn should_refuse_64k_pages() -> bool {
+    FAIL_NEXT_WIDE_PAGES
+        .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |n| {
+            (n > 0).then(|| n - 1)
+        })
+        .is_ok()
+}
+
 /// Independent counters for pre-syscall and backend-result surrogate hooks.
 /// The mutex protects both counts; it is released before any native operation.
 struct ReleaseFaultState {

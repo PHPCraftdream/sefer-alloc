@@ -21,6 +21,19 @@ runs:
       if: ${{ !cancelled() }}
       run: cargo test --locked -j 1 --features "production internals bench-internals" --test huge_page_policy_runtime -- --test-threads=1
       shell: bash
+    - name: windows-64k-pages (aligned-vmem, Windows)
+      if: ${{ !cancelled() }}
+      run: |
+        cargo test --locked -p aligned-vmem --features "windows-64k-pages fault-injection bench-internals" --test windows_64k_pages --test windows_64k_pages_refused 2>&1 | tee "$RUNNER_TEMP/win64k-crate.log"
+        grep -F "test sixty_four_k_reservation_behaves_like_a_plain_one ... ok" "$RUNNER_TEMP/win64k-crate.log"
+        grep -F "test one_refusal_falls_back_and_latches ... ok" "$RUNNER_TEMP/win64k-crate.log"
+      shell: bash
+    - name: windows-64k-pages (allocator path, Windows)
+      if: ${{ !cancelled() }}
+      run: |
+        cargo test --locked --features "production windows-64k-pages internals" --test windows_64k_pages 2>&1 | tee "$RUNNER_TEMP/win64k-alloc.log"
+        grep -F "test only_ordinary_small_segments_use_sixty_four_k_pages ... ok" "$RUNNER_TEMP/win64k-alloc.log"
+      shell: bash
     - name: b4-30 first-alloc stack budget (production internals, windows)
       if: ${{ !cancelled() }}
       env:

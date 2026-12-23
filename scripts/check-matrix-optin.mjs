@@ -172,4 +172,17 @@ export const OPTIN_ROWS = [
       'Every target compiles warning-free with the bundle, also with ' +
       '`carve-first`, which threads the virgin mask type.',
   },
+  // `windows-64k-pages`. `--all-features` turns `numa-aware` and the lazy
+  // small-segment commit on, which compile the call site out. A `check` row:
+  // the behaviour tests are Windows-only and run in ci-test-windows.
+  {
+    id: 'check-windows-64k-pages-warnings',
+    kind: 'check',
+    features: 'production windows-64k-pages internals bench-internals',
+    extraArgs: ['--all-targets'],
+    env: { RUSTFLAGS: '-D warnings' },
+    note:
+      'Every target compiles warning-free with 64 KiB pages for small ' +
+      'segments.',
+  },
 ];
