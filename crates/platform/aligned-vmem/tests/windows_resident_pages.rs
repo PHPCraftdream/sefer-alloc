@@ -49,7 +49,10 @@ fn touched_pages_are_counted_across_batches() {
     assert!((400..=432).contains(&resident), "{resident}");
     touch(&r, 0, pages / 2);
     let (resident, _) = query(&r, SPAN);
-    assert!((pages / 2..=pages / 2 + 32).contains(&resident), "{resident}");
+    assert!(
+        (pages / 2..=pages / 2 + 32).contains(&resident),
+        "{resident}"
+    );
     touch(&r, 0, pages);
     assert_eq!(query(&r, SPAN), (pages, pages));
     // A length that is no page multiple counts its last page.
