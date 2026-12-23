@@ -35,3 +35,17 @@ CI dumps (runs 51281012933 and 51285420027) show the aim was reached: no push on
   That needs its own preregistered run.
 
 Counting instructions did not predict the time here; a hot-path change needs a pair run before it lands.
+
+## Retest on the per-arm judge (2026-12-23): the same result, closed
+
+Preregistration `docs/perf/P648_RETEST_PREREG.md`; tables `docs/perf/P648_RETEST_DIGEST_WINDOWS.md` (run 51387505473) and
+`docs/perf/P648_RETEST_DIGEST_LINUX.md` (run 51387528293); records `docs/perf/p648/retest_windows/`, `docs/perf/p648/retest_linux/`.
+Six hosts per system, all valid, same two changes.
+
+- **Windows: NO-GO.** `wild` head/base 1.0870 [1.0646; 1.1099], 1.054 to 1.110 on the four processors; the other
+  six scenarios 0.9892 to 1.0098. The first run gave 1.0825 with the old judge, so the loss belongs to the
+  change and not to the judge.
+- **Linux:** GO by itself, 0.9929 to 1.0020 in all seven scenarios: nothing lost and next to nothing won.
+- The changes stay out. As preregistered, there is no third measurement.
+- Standing in the same run: `wild` of `production-fast` on Windows is at 1.0897 [1.0669; 1.1129] of mimalloc, now
+  with `class-run-records` in it.

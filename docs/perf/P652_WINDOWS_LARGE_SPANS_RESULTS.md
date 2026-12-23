@@ -34,6 +34,14 @@ over without it; entry point `sefer_default`.
   pages are already resident; finer spans are too different in size to stand in for one another.
 - By the preregistration this was the last attempt on these scenarios. The tree keeps the first version.
 
+## Retest of the first version on the per-arm judge, growth scenarios: NO-GO again
+
+- Run 51390852137, six Windows hosts, `docs/perf/P652_WINDOWS_LARGE_SPANS_DIGEST_GROWTH_RETEST.md`: `realloc_x2_cold` 1.0789
+  [1.0457; 1.1130] against 1.05, `realloc_x2_warm` 0.9090, `vecgrow` 1.0062. The old judge had 1.0869, 0.9112 and
+  1.0079, so the first verdict was not an artefact.
+- The loss is on Xeon 8573C (1.0995); EPYC 7763 and 9V74 have 1.03 and 1.05 (one host each).
+- Against mimalloc the losing scenario is at 0.8247 with the feature and 0.7644 without it.
+
 ## Where this leaves the feature
 
 It solves what it was built for (commit equal to mimalloc, `large` 7 % faster) and stays opt-in. Against

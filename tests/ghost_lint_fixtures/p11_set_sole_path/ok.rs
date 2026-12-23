@@ -20,6 +20,11 @@ impl SegmentTable {
         Some(idx as u32)
     }
 
+    pub(crate) unsafe fn register_run(&mut self, root: *mut u8) -> Option<u32> {
+        ActiveKindIndex::set(self.active_kind, index as usize, SegmentKind::Large);
+        Some(index)
+    }
+
     pub(crate) fn unregister(&mut self, base: *mut u8) {
         ActiveKindIndex::clear(self.active_kind, slot_id, header.kind);
     }
