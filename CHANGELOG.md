@@ -20,6 +20,10 @@ see [docs/changelog/README.md](docs/changelog/README.md) for the table of conten
 
 ## [0.3.0] (unreleased)
 
+### perf(opt-in): `class-run-records` owner drain decodes the run word once per cut, task #579 (2026-12-23)
+
+- [perf(opt-in)] Under `class-run-records` the drain of foreign frees reads a page's run word once per 64-granule cut and answers each run-coded block from a mask, instead of one load, range search and divisibility test per block; other blocks take the old lookup. The same frees are accepted and rejected; builds without the feature are unchanged. No speedup is claimed; not measured.
+
 ### perf(opt-in): `production-fast` gains the density gate `dense-large-huge`, task #592 (2026-12-23)
 
 - [perf(opt-in)] `production-fast` = `production` + `small-lane-batch` + `peak-retention` + `dense-large-huge`. On six Linux hosts dense Large blocks (`large_dense`) take 0.4298 of the previous time; the seven G1 scenarios stay within 1.0036 of it. Against mimalloc `large_dense` goes from 2.7329 to 1.1747, with peak memory 1.12 times mimalloc (1.08 before). No effect outside Linux with THP `madvise`; `production` is unchanged (`docs/perf/P650_DENSE_GATE_RESULTS.md`).

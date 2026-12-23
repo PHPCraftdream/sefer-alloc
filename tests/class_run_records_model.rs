@@ -64,10 +64,11 @@ mod remote_bitmap;
 mod ghost;
 
 use proptest::prelude::*;
-use remote_bitmap::ClassLeaves;
+use remote_bitmap::{ClassLeaves, SidecarBitmap};
 use sefer_alloc::SegmentLayout;
 use std::collections::HashMap;
 use std::mem::MaybeUninit;
+use std::sync::atomic::AtomicU64;
 
 const MIN_BLOCK: usize = SegmentLayout::MIN_BLOCK;
 /// Granules the carves may cover (40 pages).
@@ -153,6 +154,32 @@ impl Model {
             let want = self.codes.get(&granule).copied().unwrap_or(0);
             assert_eq!(self.leaves.encoded(granule), want, "granule {granule}");
         }
+        self.check_drain();
+    }
+
+    /// A drain of every start pops the model's class, run-, leaf- or tile-coded.
+    fn check_drain(&self) {
+        let pending: Vec<AtomicU64> = (0..SidecarBitmap::WORDS)
+            .map(|_| AtomicU64::new(0))
+            .collect();
+        let bitmap = SidecarBitmap::from_leaves(&pending, &self.leaves).expect("bitmap");
+        for &granule in self.codes.keys() {
+            assert!(bitmap.publish((granule * MIN_BLOCK) as u32));
+        }
+        let mut scan = bitmap.scan(REGION * MIN_BLOCK).expect("scan");
+        let mut popped = 0;
+        while let Some(mut cut) = scan.next_cut() {
+            while let Some(record) = cut.pop() {
+                let granule = record.offset as usize / MIN_BLOCK;
+                assert_eq!(
+                    self.codes.get(&granule),
+                    Some(&(record.class + 1)),
+                    "granule {granule}"
+                );
+                popped += 1;
+            }
+        }
+        assert_eq!(popped, self.codes.len());
     }
 }
 

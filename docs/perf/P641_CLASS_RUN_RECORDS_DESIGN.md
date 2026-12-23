@@ -233,6 +233,7 @@ None needed: detection of invalid frees is the same as in `production`. Only des
 6. Tests gated off under the feature, beyond section 4.8 item 4: `b4_r3_batch_issue_leaf_boundary`, `r6_t40_sidecar_system_alloc` and two functions of `p419_carve_sidecar_prepare_retry`.
 7. No real-code mutant entry was added to the ghost catalog; each new rule has a fixture case.
 8. Batch carve: `plan_run` works out the first page's word once and `issue_run` stores it; later pages get a directly built word. The slots are filled by one loop, four per step, with a running offset (negated for a reversed fill).
+9. The owner's drain no longer calls `encoded` for a run-coded block: `next_cut` decodes the page's run word once into two start masks (`run_cut.rs`, one per descriptor) and `pop` tests a bit; a granule outside them takes `encoded` as before. The reason is a per-block load and multiply seen in the code; its effect on the threaded cells is not measured.
 
 ## 5. The deciding measurement
 
