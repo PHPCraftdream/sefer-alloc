@@ -242,7 +242,7 @@ impl AllocCore {
 
     /// `dense-large-huge`: the heap passes to another thread.
     #[cfg(feature = "dense-large-huge")]
-    #[doc(hidden)] // called by the root registry's teardown trim
+    #[doc(hidden)] // called by the registry's slot re-claim
     pub fn reset_dense_large_gate(&mut self) {
         self.dense_gate.reset();
     }
