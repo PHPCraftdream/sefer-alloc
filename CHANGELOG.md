@@ -20,6 +20,10 @@ see [docs/changelog/README.md](docs/changelog/README.md) for the table of conten
 
 ## [0.3.0] (unreleased)
 
+### Bench: P645, the Windows series against mimalloc is preregistered, task #590 (2026-12-23)
+
+- [measurement] Design, tools and a manual-only Windows workflow for the standing of `production` and `production-fast` against mimalloc 0.1.52, with link orders randomized by renaming COFF code sections (`docs/perf/P645_WINDOWS_G1_STANDING_DESIGN.md`, `docs/perf/p645/`, `.github/workflows/p645_slot.yml`). Nothing dispatched or measured; runtime, features and defaults unchanged.
+
 ### Bench: P638 results, `production-fast` misses the G1 goal by one cell, task #581 (2026-12-23)
 
 - [measurement] 40 jobs of the shipped `production-fast` against mimalloc: 27 of 28 class-scenario time cells are within 1.10, all 28 memory cells pass. The failing cell is `wild` on EPYC 9V74 (pooled 1.108). Verdict by the frozen rule: NOT MET (`docs/perf/P638_G1_PRODUCTION_FAST_CONFIRMATION_RESULTS.md`). No runtime code, feature or default changed.
