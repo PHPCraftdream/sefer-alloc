@@ -23,6 +23,7 @@ see [docs/changelog/README.md](docs/changelog/README.md) for the table of conten
 ### Bench: P646 stage 0, a region emulator for the dense Large gap is preregistered, task #589 (2026-12-23)
 
 - [measurement] Throwaway judge-only region allocator (`examples/g1_wild_judge/region_*.rs`), eight arms, a replay with its predictions, tools and a manual-only workflow to test whether page faults cause the dense Large gap and shared huge-page regions close it (`docs/perf/P646_LARGE_REGION_STAGE0_DESIGN.md`, plan `docs/perf/P646_LARGE_REGION_PLAN.md`, `docs/perf/p646/`, `.github/workflows/p646_slot.yml`). One trial run (never evidence) showed two defects of the density gate, which was redesigned before any series run; no series has run, no speedup is claimed, and no runtime code, feature or default changed.
+
 ### Bench: P651, one pair slot for single-change decisions, task #590 (2026-12-23)
 
 - [measurement] A manual-only workflow and tools that compare two builds (refs and features) on Linux or Windows against each other and mimalloc, with a digest, a preregistration file and default decision rules (`.github/workflows/p651_pair.yml`, `docs/perf/p651/`, `docs/perf/P651_PAIR_SLOT_USAGE.md`). Nothing dispatched or measured; no shipped code changed.
