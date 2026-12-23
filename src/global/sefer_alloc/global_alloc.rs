@@ -13,6 +13,11 @@ use crate::global::tls_heap::{current_for_dealloc, CurrentHeapForDealloc};
 
 use crate::global::tls_heap::CurrentHeap;
 
+#[cfg(feature = "fastbin")]
+use crate::global::tls_heap::current_for_trim;
+#[cfg(feature = "fastbin")]
+use sefer_registry::registry::HeapCore;
+
 use super::SeferAlloc;
 
 #[cfg(feature = "exact-object-proto")]
@@ -48,6 +53,56 @@ fn alloc_via_fallback(sefer: &SeferAlloc, layout: Layout) -> *mut u8 {
         // holder was terminated by `ExitProcess`. Owner decision: escape
         // to System, never abort (docs/reviews/2026-10-11, question 7).
         // SAFETY: `layout` is the caller's valid GlobalAlloc layout.
+        return exit_escape_alloc(layout, false);
+    }
+    ptr
+}
+
+/// Resolve the heap (binding it if needed), allocate, and apply the
+/// null/process-exit escape.
+#[inline(always)]
+fn alloc_resolved(sefer: &SeferAlloc, layout: Layout) -> *mut u8 {
+    let ptr = match sefer.current_heap() {
+        CurrentHeap::Fallback => return alloc_via_fallback(sefer, layout),
+        // SAFETY: `heap` is non-null and points to a live `HeapCore` in
+        // a registry slot. `current_heap` returned it for THIS thread;
+        // the single-writer invariant (the CAS-won slot owner) makes
+        // `&mut` access exclusive. `HeapCore::alloc` upholds the
+        // GlobalAlloc contract (returns valid memory or null).
+        CurrentHeap::Own(heap) => unsafe { (*heap).alloc(layout) },
+    };
+    if ptr.is_null() && crate::global::process_exit_in_progress() {
+        // Cold null path only: the route is unavailable because a lock
+        // holder was terminated by `ExitProcess`. Owner decision: escape
+        // to System, never abort (docs/reviews/2026-10-11, question 7).
+        return exit_escape_alloc(layout, false);
+    }
+    ptr
+}
+
+// The two cold arms of `alloc` (P648). Each is a tail call with ≤ 3 register
+// arguments that returns the final result, so the magazine hit keeps nothing
+// alive across a call and needs no frame.
+
+/// No bound heap yet: first allocation of the thread, `TORN`, or TLS gone.
+#[cfg(feature = "fastbin")]
+#[cold]
+#[inline(never)]
+fn alloc_unbound(sefer: &SeferAlloc, layout: Layout) -> *mut u8 {
+    alloc_resolved(sefer, layout)
+}
+
+/// Magazine miss or Large layout on a bound heap.
+///
+/// # Safety
+/// `heap` is the calling thread's bound `HeapCore`, not otherwise borrowed.
+#[cfg(feature = "fastbin")]
+#[cold]
+#[inline(never)]
+unsafe fn alloc_bound_miss(heap: *mut HeapCore, layout: Layout) -> *mut u8 {
+    // SAFETY: this fn's contract.
+    let ptr = unsafe { (*heap).alloc(layout) };
+    if ptr.is_null() && crate::global::process_exit_in_progress() {
         return exit_escape_alloc(layout, false);
     }
     ptr
@@ -100,22 +155,23 @@ unsafe impl GlobalAlloc for SeferAlloc {
         if ExactNarrow::is_narrow(layout) {
             return ExactNarrow::alloc(layout, false);
         }
-        let ptr = match self.current_heap() {
-            CurrentHeap::Fallback => return alloc_via_fallback(self, layout),
-            // SAFETY: `heap` is non-null and points to a live `HeapCore` in
-            // a registry slot. `current_heap` returned it for THIS thread;
-            // the single-writer invariant (the CAS-won slot owner) makes
-            // `&mut` access exclusive. `HeapCore::alloc` upholds the
-            // GlobalAlloc contract (returns valid memory or null).
-            CurrentHeap::Own(heap) => unsafe { (*heap).alloc(layout) },
-        };
-        if ptr.is_null() && crate::global::process_exit_in_progress() {
-            // Cold null path only: the route is unavailable because a lock
-            // holder was terminated by `ExitProcess`. Owner decision: escape
-            // to System, never abort (docs/reviews/2026-10-11, question 7).
-            return exit_escape_alloc(layout, false);
+        #[cfg(feature = "fastbin")]
+        {
+            // `current_for_trim` is the passive "bound heap or nothing" read;
+            // binding happens in `alloc_unbound`.
+            let Some(heap) = current_for_trim() else {
+                return alloc_unbound(self, layout);
+            };
+            // SAFETY: as in `alloc_resolved`.
+            match unsafe { (*heap).alloc_magazine_hit(layout) } {
+                // A parked block is never null: no exit check on a hit.
+                Some(ptr) => ptr,
+                // SAFETY: this thread's own heap; the borrow above has ended.
+                None => unsafe { alloc_bound_miss(heap, layout) },
+            }
         }
-        ptr
+        #[cfg(not(feature = "fastbin"))]
+        alloc_resolved(self, layout)
     }
 
     #[inline(always)]
@@ -166,7 +222,7 @@ unsafe impl GlobalAlloc for SeferAlloc {
                 Some(ptr) => ptr,
                 None => core::ptr::null_mut(),
             },
-            // SAFETY: as in `alloc`.
+            // SAFETY: as in `alloc_resolved`.
             CurrentHeap::Own(heap) => unsafe { (*heap).alloc_zeroed(layout) },
         };
         if ptr.is_null() && crate::global::process_exit_in_progress() {
@@ -235,7 +291,7 @@ unsafe impl GlobalAlloc for SeferAlloc {
                     None => core::ptr::null_mut(),
                 }
             }
-            // SAFETY: as in `alloc`. `realloc` takes the C2 in-place fast path
+            // SAFETY: as in `alloc_resolved`. `realloc` takes the C2 in-place fast path
             // for a same-class / compatible resize of an own-thread block, and
             // otherwise falls back to alloc-new + copy + dealloc-old, leaving
             // the old allocation intact on OOM.

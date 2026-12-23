@@ -20,6 +20,10 @@ see [docs/changelog/README.md](docs/changelog/README.md) for the table of conten
 
 ## [0.3.0] (unreleased)
 
+### perf(runtime): no frame on the magazine-hit path of `alloc`, task #590 (2026-12-23)
+
+- [perf(runtime)] `GlobalAlloc::alloc` (under `fastbin`) now tries the magazine pop first and leaves to two outlined cold arms: no bound heap yet (first allocation of a thread, teardown), and magazine miss or Large layout. The arms take the layout as arguments and return the final result, so the hit path has no value to keep across a call. New `#[doc(hidden)]` `HeapCore::alloc_magazine_hit`. The process-exit null check stays on both cold arms; a magazine hit never returns null and no longer tests it. `alloc_zeroed`, `realloc` and `dealloc` are not changed. No speedup is claimed; not measured, and the machine code is not yet confirmed by a CI dump.
+
 ### perf(opt-in): one setting for `peak-retention`, task #583 (2026-12-23)
 
 - [perf(opt-in)] New `LargeCacheConfig::peak_retention_bytes` (field and `const` builder): how many bytes the process may keep above the `production` limits under `peak-retention`. Default 768 MiB, as before; rounded down to 32 MiB, at most 8160 MiB; `0` switches the retention off; inert without the feature. Each heap charges the one process ledger against its own value, and its pool limit is the adaptive ceiling plus that many bytes in segments (256 with the defaults, as before). `PeakRetentionBudget::try_take` takes the limit. Exhaustive struct literals of `LargeCacheConfig` must name the new field. No speedup is claimed; not measured (`docs/perf/P637_PEAK_RETENTION_DESIGN.md`, "Setting").
