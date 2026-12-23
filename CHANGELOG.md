@@ -20,6 +20,10 @@ see [docs/changelog/README.md](docs/changelog/README.md) for the table of conten
 
 ## [0.3.0] (unreleased)
 
+### Bench: P646 stage 0, a region emulator for the dense Large gap is preregistered, task #589 (2026-12-23)
+
+- [measurement] Throwaway judge-only region allocator (`examples/g1_wild_judge/region_*.rs`), eight arms, a replay with its predictions, tools and a manual-only workflow to test whether page faults cause the dense Large gap and shared huge-page regions close it (`docs/perf/P646_LARGE_REGION_STAGE0_DESIGN.md`, plan `docs/perf/P646_LARGE_REGION_PLAN.md`, `docs/perf/p646/`, `.github/workflows/p646_slot.yml`). Nothing was dispatched and nothing measured; no speedup is claimed; no runtime code, feature or default changed.
+
 ### Bench: P638 results, `production-fast` misses the G1 goal by one cell, task #581 (2026-12-23)
 
 - [measurement] 40 jobs of the shipped `production-fast` against mimalloc: 27 of 28 class-scenario time cells are within 1.10, all 28 memory cells pass. The failing cell is `wild` on EPYC 9V74 (pooled 1.108). Verdict by the frozen rule: NOT MET (`docs/perf/P638_G1_PRODUCTION_FAST_CONFIRMATION_RESULTS.md`). No runtime code, feature or default changed.

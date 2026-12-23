@@ -74,6 +74,8 @@ pub(super) fn a_alloc(arm: Arm, size: usize) -> *mut u8 {
         match arm {
             Arm::Sefer => SEFER.alloc(l),
             Arm::SeferDefault => SEFER_DEFAULT.alloc(l),
+            Arm::SeferFastAdv => super::region_arm::FAST_ADV.alloc(l),
+            Arm::Region(kind) => super::region_arm::alloc(kind, l),
             Arm::SeferPool => SEFER_POOL.alloc(l),
             #[cfg(feature = "carve-first")]
             Arm::SeferCarve0 => SEFER_CARVE0.alloc(l),
@@ -338,6 +340,8 @@ pub(super) fn a_dealloc(arm: Arm, p: *mut u8, size: usize) {
         match arm {
             Arm::Sefer => SEFER.dealloc(p, l),
             Arm::SeferDefault => SEFER_DEFAULT.dealloc(p, l),
+            Arm::SeferFastAdv => super::region_arm::FAST_ADV.dealloc(p, l),
+            Arm::Region(kind) => super::region_arm::dealloc(kind, p, l),
             Arm::SeferPool => SEFER_POOL.dealloc(p, l),
             #[cfg(feature = "carve-first")]
             Arm::SeferCarve0 => SEFER_CARVE0.dealloc(p, l),
@@ -602,6 +606,8 @@ pub(super) fn a_realloc(arm: Arm, p: *mut u8, old: usize, new: usize) -> *mut u8
         match arm {
             Arm::Sefer => SEFER.realloc(p, l, new),
             Arm::SeferDefault => SEFER_DEFAULT.realloc(p, l, new),
+            Arm::SeferFastAdv => super::region_arm::FAST_ADV.realloc(p, l, new),
+            Arm::Region(kind) => super::region_arm::realloc(kind, p, l, new),
             Arm::SeferPool => SEFER_POOL.realloc(p, l, new),
             #[cfg(feature = "carve-first")]
             Arm::SeferCarve0 => SEFER_CARVE0.realloc(p, l, new),

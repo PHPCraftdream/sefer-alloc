@@ -1,0 +1,138 @@
+# Manual-only P646 stage 0 slot (task #589); design
+# docs/perf/P646_LARGE_REGION_STAGE0_DESIGN.md. One dispatch = one job = one host
+# = one recorded CPU class. Every round runs binaries linked in its own section
+# order. 4 scenarios x 12 rounds x 16 launches = 768.
+name: p646-large-region-stage0-manual
+# the dispatch ledger reads this title: a trial never enters the series
+run-name: p646 ${{ inputs.trial && 'trial' || 'series' }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      trial:
+        description: A tooling run that never enters the series
+        required: true
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+jobs:
+  p646-slot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    env:
+      OUT: ${{ github.workspace }}/target/p646_out
+      DISPATCH_NOTE: ${{ inputs.trial && 'trial' || 'series' }}
+      RUN_ID: ${{ github.run_id }}
+      RUN_ATTEMPT: ${{ github.run_attempt }}
+      TOOL: python3 -B -I -X utf8 docs/perf/p646/p646_tools.py
+    steps:
+      - name: Record machine class (first step, before checkout and build)
+        run: |
+          set -euo pipefail
+          if [ "$RUN_ATTEMPT" != 1 ]; then
+            echo 'a re-run attempt is never evidence; dispatch a new run' >&2
+            exit 1
+          fi
+          mkdir -p "$RUNNER_TEMP"
+          cpu_model="$(grep -m1 'model name' /proc/cpuinfo 2>/dev/null | cut -d: -f2- | sed 's/^[[:space:]]*//' || true)"
+          if [ -z "$cpu_model" ]; then
+            echo 'VOID: raw CPU model is missing; CPU class is undefined' >&2
+            exit 1
+          fi
+          thp_enabled="$(cat /sys/kernel/mm/transparent_hugepage/enabled 2>/dev/null || true)"
+          thp_defrag="$(cat /sys/kernel/mm/transparent_hugepage/defrag 2>/dev/null || true)"
+          {
+            echo "cpu_model: $cpu_model"
+            echo "cpu_vcpus: $(nproc 2>/dev/null || echo null)"
+            echo "kernel: $(uname -srmo 2>/dev/null || echo null)"
+            echo "THP enabled: ${thp_enabled:-null}"
+            echo "THP defrag: ${thp_defrag:-null}"
+            echo "mem_total_kb: $(awk '/^MemTotal/{print $2}' /proc/meminfo)"
+            echo "runner_image: ${ImageOS:-null}/${ImageVersion:-null}"
+            echo "run_id: $RUN_ID"
+            echo "run_attempt: $RUN_ATTEMPT"
+            echo "dispatch_note: $DISPATCH_NOTE"
+          } > "$RUNNER_TEMP/p646_machine.txt"
+          cat "$RUNNER_TEMP/p646_machine.txt"
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Source identity and tool selftest
+        run: |
+          set -euo pipefail
+          status="$(git status --porcelain)"
+          if [ -n "$status" ]; then echo 'dirty checkout' >&2; exit 2; fi
+          if env | cut -d= -f1 | grep -qE '^(WJ_|G1_)'; then echo 'forbidden judge environment variable' >&2; exit 2; fi
+          mkdir -p "$OUT"
+          cp "$RUNNER_TEMP/p646_machine.txt" "$OUT/machine.txt"
+          git rev-parse HEAD > "$OUT/commit.txt"
+          git rev-parse 'HEAD^{tree}' > "$OUT/tree.txt"
+          sha256sum Cargo.lock > "$OUT/cargo-lock.sha256"
+          echo 'production' > "$OUT/features.txt"
+          echo 'production-fast' > "$OUT/features_b.txt"
+          grep -E '^(production-fast|small-lane-batch|peak-retention) = ' Cargo.toml > "$OUT/cargo-fast-lines.txt"
+          awk '/^production = /{print;exit}' Cargo.toml > "$OUT/cargo-production-line.txt"
+          rustc -Vv > "$OUT/rustc.txt"
+          lscpu > "$OUT/lscpu.txt"
+          $TOOL selftest
+      - name: Emulator selftest and activation record (diagnostic build of B, no timing taken)
+        run: |
+          set -euo pipefail
+          export CARGO_TARGET_DIR="$RUNNER_TEMP/p646-diag"
+          cargo build --release --example g1_wild_judge --features "production-fast internals bench-internals"
+          # runs never overlap, merge works, contents of live blocks are kept
+          "$CARGO_TARGET_DIR/release/examples/g1_wild_judge" region_selftest
+          : > "$OUT/activation.jsonl"
+          for a in sefer_default sefer_fast_adv; do
+            env -i PATH="$PATH" HOME="$HOME" "$CARGO_TARGET_DIR/release/examples/g1_wild_judge" large_dense "$a" 1 1 | grep -a '^{' >> "$OUT/activation.jsonl"
+          done
+      - name: Build A and B in twelve link orders
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/bin"
+          : > "$OUT/layouts.txt"
+          for b in A B; do
+            case $b in A) f="production" ;; B) f="production-fast" ;; esac
+            export CARGO_TARGET_DIR="$RUNNER_TEMP/p646-$b"
+            for seed in $(seq 1 12); do
+              cargo rustc --release --example g1_wild_judge --features "$f" -- -C "link-arg=-Wl,--shuffle-sections=.text*=$seed"
+              cp "$CARGO_TARGET_DIR/release/examples/g1_wild_judge" "$RUNNER_TEMP/bin/$b$seed"
+              echo "$b $seed $(sha256sum "$RUNNER_TEMP/bin/$b$seed" | cut -d' ' -f1)" >> "$OUT/layouts.txt"
+            done
+          done
+          cat "$OUT/layouts.txt"
+      - name: Serial collection (one fresh process per launch; seed 2r-1, scale 1)
+        run: |
+          set -euo pipefail
+          $TOOL order > "$OUT/order.txt"
+          test "$(wc -l < "$OUT/order.txt")" -eq 768
+          while IFS=$'\t' read -r scenario r pos arm; do
+            case $arm in
+              prod | prod_control) b=A; judge=sefer_default ;;
+              mi) b=A; judge=mi ;;
+              fast) b=B; judge=sefer_default ;;
+              fast_adv) b=B; judge=sefer_fast_adv ;;
+              r64 | r64g | r4m) b=B; judge=region_$arm ;;
+              *) echo "unknown arm $arm" >&2; exit 2 ;;
+            esac
+            base="$OUT/timing_${scenario}_r${r}_p${pos}_${arm}"
+            if env -i PATH="$PATH" HOME="$HOME" "$RUNNER_TEMP/bin/$b$r" "$scenario" "$judge" "$((2 * r - 1))" 1 > "$base.stdout" 2> "$base.stderr" < /dev/null; then rc=0; else rc=$?; fi
+            echo "$rc" > "$base.status"
+            echo "$b$r" > "$base.bin"
+            if [ "$rc" != 0 ]; then cat "$base.stderr" >&2; echo "launch failed: $scenario r$r $arm" >&2; fi
+          done < "$OUT/order.txt"
+      - name: Collect, validate and reduce (fail closed)
+        run: |
+          set -euo pipefail
+          $TOOL collect --dir "$OUT"
+          $TOOL reduce --dir "$OUT" | tee "$OUT/reduced.txt"
+          rm -f "$OUT"/timing_*
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: p646-slot-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ env.OUT }}/
+          if-no-files-found: error
+          retention-days: 30
