@@ -24,6 +24,12 @@ use crate::alloc_core::fatal::fatal;
 use crate::alloc_core::leaf_slab::{give as pool_give, take as pool_take};
 use crate::alloc_core::size_classes::{SizeClasses, SMALL_CLASS_COUNT};
 
+#[cfg(feature = "class-run-records")]
+use super::run_word::RunWord;
+#[cfg(feature = "class-run-records")]
+#[path = "class_runs.rs"]
+mod class_runs;
+
 const LEAF_GRANULES: usize = 256;
 const LEAVES: usize = 1024;
 const PRESENT_WORDS: usize = LEAVES / u64::BITS as usize;
@@ -136,6 +142,10 @@ pub(crate) struct ClassLeaves {
     /// means "no >= 1 KiB start recorded in this tile". Owner-written
     /// (Release), producer-read (Acquire, exact-local check, leaf fallback).
     tiles: [AtomicU16; TILES],
+    /// One [`RunWord`] per 4 KiB page: the fresh sub-1 KiB runs recorded
+    /// without a leaf. Owner-written (Release), producer-read (Acquire).
+    #[cfg(feature = "class-run-records")]
+    runs: [AtomicU64; LEAVES],
 }
 
 /// Tile-mode predicate (task #256 §4.2.1): derived from the class's block
@@ -236,6 +246,11 @@ impl ClassLeaves {
         for i in 0..TILES {
             self.tiles[i].store(0, Ordering::Release);
         }
+        // Run words: the reset bump reuses every page.
+        #[cfg(feature = "class-run-records")]
+        for page in 0..LEAVES {
+            self.put_run_word(page, RunWord(0));
+        }
     }
 
     /// Leaf-side issue transition into a tile that may still hold a stale
@@ -288,6 +303,16 @@ impl ClassLeaves {
             // before the enclosing route is published.
             unsafe { tiles.add(i).write(AtomicU16::new(0)) };
         }
+        #[cfg(feature = "class-run-records")]
+        {
+            // SAFETY: disjoint run-word field in the same private storage.
+            let runs = unsafe { ptr::addr_of_mut!((*raw).runs).cast::<AtomicU64>() };
+            for i in 0..LEAVES {
+                // SAFETY: each index is within its field and written exactly
+                // once before the enclosing route is published.
+                unsafe { runs.add(i).write(AtomicU64::new(0)) };
+            }
+        }
     }
 
     #[cfg(feature = "internals")]
@@ -303,6 +328,10 @@ impl ClassLeaves {
             return false;
         }
         if tile_mode(class) {
+            return true;
+        }
+        #[cfg(feature = "class-run-records")]
+        if self.encoded(granule) != 0 || self.run_slot(granule, class) {
             return true;
         }
         self.leaf_prepared(granule)
@@ -328,6 +357,11 @@ impl ClassLeaves {
         if tile_mode(class) {
             return true;
         }
+        #[cfg(feature = "class-run-records")]
+        {
+            self.prepare_run(granule, Self::stride_of(class), 1, class)
+        }
+        #[cfg(not(feature = "class-run-records"))]
         self.prepare_leaf_only(granule)
     }
 
@@ -483,6 +517,7 @@ impl ClassLeaves {
     /// before division; a tile-coded run returns before this call, so the
     /// loop needs no per-leaf class-size check.
     #[inline]
+    #[cfg_attr(feature = "class-run-records", allow(dead_code))]
     pub(crate) fn prepare_range(
         &self,
         start_granule: usize,
@@ -566,9 +601,28 @@ impl ClassLeaves {
         unsafe { &*cursor.leaf.as_ptr().add(granule_in_leaf) }.store(class + 1, Ordering::Release);
     }
 
+    /// `issue_local` for the `count` fresh starts `lo, lo + stride, ..` of the
+    /// cursor's leaf (a third run of a page under `class-run-records`).
+    #[cfg(feature = "class-run-records")]
+    fn issue_local_run(
+        &self,
+        cursor: &LeafCursor,
+        lo: usize,
+        stride: usize,
+        count: usize,
+        class: u8,
+    ) {
+        assert!(lo + count.saturating_sub(1) * stride < LEAF_GRANULES);
+        for i in 0..count {
+            // SAFETY: asserted above, every start lies in the cursor's leaf.
+            unsafe { self.issue_local(cursor, lo + i * stride, class) };
+        }
+    }
+
     /// Per-block batch issue: one Release store, no promotion and no prepared
     /// re-check (that is the point of the run hoist).
     #[inline]
+    #[cfg_attr(feature = "class-run-records", allow(dead_code))]
     pub(crate) fn issue_in(&self, cursor: &LeafCursor, granule: usize, class: u8) {
         debug_assert_eq!(cursor.leaf_idx(), LeafCursor::leaf_index(granule));
         debug_assert!(usize::from(class) < SMALL_CLASS_COUNT);
@@ -596,6 +650,10 @@ impl ClassLeaves {
             self.issue_tile(granule, class);
             return true;
         }
+        #[cfg(feature = "class-run-records")]
+        if let Some(issued) = self.issue_start(granule, class) {
+            return issued;
+        }
         // < 1 KiB reissue into a tile that may still name this start as a
         // stale >= 1 KiB record: clear-on-local-match, then the leaf byte
         // (task #256 §4.2.2).
@@ -615,6 +673,14 @@ impl ClassLeaves {
     }
 
     pub(crate) fn encoded(&self, granule: usize) -> u8 {
+        // Runs first: a granule inside a descriptor is coded nowhere else.
+        #[cfg(feature = "class-run-records")]
+        {
+            let code = self.run_word(granule / LEAF_GRANULES).code(granule);
+            if code != 0 {
+                return code;
+            }
+        }
         // Unified reader (task #256 §4.3): Acquire tile-record load on every
         // query (index granule/64 regardless of the local granule); the exact
         // local check makes interior granules and coexisting < 1 KiB starts
@@ -692,6 +758,7 @@ impl ClassLeaves {
     /// `prepare_leaf`, so the run consumes the `fail_prepare_after` countdown
     /// here to keep the injected refusal on the same block as the scalar path.
     #[cfg(all(feature = "internals", feature = "bench-internals"))]
+    #[cfg_attr(feature = "class-run-records", allow(dead_code))]
     pub(crate) fn fail_prepare_injected() -> bool {
         FAIL_PREPARE_AFTER
             .try_with(Self::fail_countdown)

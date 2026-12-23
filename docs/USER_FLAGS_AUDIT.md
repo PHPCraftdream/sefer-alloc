@@ -112,6 +112,7 @@ matrix; **note** = named in the README Feature-inventory note;
 | `small-lane-batch` | yes | row (opt-in bundle: 64-slot magazine, grouped free-list links, issue prefetch; implies `free-lane-own-bank`; not in `production`, no measurement of the code in the tree; prototype builds: P630) | none |
 | `windows-64k-pages` | yes | row (opt-in 64 KiB pages for ordinary small segments on 64-bit Windows; memory cost stated; not in `production`, speed not measured) | none |
 | `peak-retention` | yes | row (opt-in bounded retention up to the heap's recent peak, process budget 768 MiB unless `LargeCacheConfig::peak_retention_bytes` sets it; part of `production-fast`, not of `production`; not measured) | none |
+| `class-run-records` | yes | row (opt-in class record per carved run below 1 KiB; in neither `production` nor `production-fast`; not measured) | none |
 | `compact-segment-prefix` | yes | row (in `production` since task #473; effective-layout gate: misuse-checks/hardened/debug/Miri/Kani keep the full StateByte fallback; actual compact layout release-only; measured by P504 and the same-job slots of task #473) | none |
 | `std` | yes | row | none |
 | `experimental` | yes | row | none |
@@ -242,10 +243,13 @@ via the root bundle. [Code-derived]
 | `aligned-vmem/windows-64k-pages`, `sefer-platform/windows-64k-pages`, `sefer-alloc-core/windows-64k-pages` | root `windows-64k-pages` | `VirtualAlloc2(MEM_64K_PAGES)` backend (aligned-vmem), the small-segment constructor (sefer-platform) and its call site (alloc-core) |
 | `sefer-alloc-core/small-lane-batch`, `sefer-registry/small-lane-batch` | root `small-lane-batch` (weak forwards; the registry one also forwards to alloc-core) | u64 virgin mask, grouped free-list links and the prefetch primitive (alloc-core); 64-slot magazine, depot shape and issue prefetch (registry); both inert under `hardened` |
 | `sefer-policy/peak-retention`, `sefer-alloc-core/peak-retention`, `sefer-registry/peak-retention` | root `peak-retention` (weak forwards; the alloc-core one also enables the policy one) | config resolution and the process budget (policy), pool and Large-cache shares (alloc-core), feature mirror for the diagnostic forwarder (registry) |
+| `sefer-segment/class-run-records` | root `class-run-records` (weak forward) | run words in the small sidecar and the run-level prepare/issue paths |
 | `sefer-policy/carve-first` — **absent, not required** | none — root `carve-first` does not forward it (root forwards only `sefer-alloc-core?/carve-first` and `sefer-registry?/carve-first`) | no `carve-first` cfg source exists anywhere in sefer-policy sources, so no mirror is needed; deliberately not added |
 | `aligned-vmem/large-cache-idle-release` (diagnostic) | root (direct weak forward `aligned-vmem?/large-cache-idle-release`) and via sefer-alloc-core | task #391 stage 2 diagnostic mirror: it carries no allocator logic, only a `#[cfg(feature = "large-cache-idle-release")]` switch in the bench event stream (`crates/platform/aligned-vmem/src/bench_internals/advice/stream/event.rs`) that selects release-cause attribution (`AdviceReleaseCause`, pending-tag thread-local, version-2 tagged RELEASED encoding, `ENCODING_VERSION == 2`) on exactly when the owner's idle-release feature is enabled; off = legacy untagged `ENCODING_VERSION == 1` path |
 
 2026-12-22 (task #578): `peak-retention` added; it has a README row.
+
+2026-12-23 (task #579): `class-run-records` added; it has a README row.
 
 2026-12-22 (task #568): the manifest has 39 root keys and the README matrix
 39 rows. [Code-derived]

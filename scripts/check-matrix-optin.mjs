@@ -186,4 +186,44 @@ export const OPTIN_ROWS = [
       'Every target compiles warning-free with 64 KiB pages for small ' +
       'segments.',
   },
+  // `class-run-records` (opt-in class record per carved run). `--all-features`
+  // compiles it only under `hardened`, without the lane batch.
+  {
+    id: 'test-class-run-records',
+    kind: 'test',
+    features: 'production-fast class-run-records internals bench-internals',
+    note:
+      'The whole test suite with run records. Debug profile: the producer ' +
+      'class check is on through debug_assertions.',
+  },
+  {
+    id: 'test-class-run-records-misuse-checks',
+    kind: 'test',
+    features: 'production-fast class-run-records misuse-checks alloc-stats internals bench-internals',
+    target: { flag: '--test', name: 'class_run_records_bad_free' },
+    extraArgs: [
+      '--test', 'r12_01_foreign_free_of_unissued_granule', '--test', 'r6_u21_foreign_free_interior_granule',
+      '--test', 'class_run_records_real', '--test', 'class_run_records_core', '--test', 'class_code_tile_records',
+    ],
+    note: 'Never-issued addresses are dropped by the producer, not published.',
+  },
+  {
+    id: 'test-class-run-records-release',
+    kind: 'test',
+    features: 'production-fast class-run-records internals bench-internals',
+    target: { flag: '--test', name: 'class_run_records_real' },
+    extraArgs: ['--test', 'class_run_records_bad_free', '--release'],
+    note:
+      'Release: the producer checks nothing, so the owner classifies every ' +
+      'foreign free from the run records and aborts on a never-issued address.',
+  },
+  // A `check` row for the same reason as the `free-lane-own-bank` one above.
+  {
+    id: 'check-class-run-records-warnings',
+    kind: 'check',
+    features: 'production-fast class-run-records carve-first internals bench-internals',
+    extraArgs: ['--all-targets'],
+    env: { RUSTFLAGS: '-D warnings' },
+    note: 'Every target compiles warning-free with run records, also with `carve-first`.',
+  },
 ];

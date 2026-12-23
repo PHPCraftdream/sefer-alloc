@@ -13,6 +13,7 @@ const LEAVES: usize = 1024;
 const LEAF: usize = 4096;
 static TEST_LOCK: Mutex<()> = Mutex::new(());
 
+#[cfg(not(feature = "class-run-records"))]
 #[test]
 fn actual_system_requests_spills_failure_retry_and_last_pin_release() {
     let _guard = TEST_LOCK.lock().unwrap();

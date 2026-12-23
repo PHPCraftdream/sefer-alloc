@@ -22,6 +22,7 @@ fn four_issue_transactions_preserve_state_before_commit_and_retry() {
     let before = SmallSidecar::system_totals_for_test();
     scalar_pop();
     batch_drain();
+    #[cfg(not(feature = "class-run-records"))]
     scalar_carve();
     batch_carve_crosses_leaf();
     let after = SmallSidecar::system_totals_for_test();
@@ -95,6 +96,7 @@ fn batch_drain() {
     release(&mut core, anchor, 16);
 }
 
+#[cfg(not(feature = "class-run-records"))]
 fn scalar_carve() {
     let mut core = AllocCore::dbg_new_routed_for_test().unwrap();
     // The FIRST carve of a fresh routed core promotes its (virgin) leaf; that
