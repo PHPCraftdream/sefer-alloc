@@ -24,6 +24,9 @@ over without it; entry point `sefer_default`.
 
 - **Run B** (51344492254, `docs/perf/P652_WINDOWS_LARGE_SPANS_DIGEST_GROWTH_V2.md`): `realloc_x2_cold` 1.0842 [1.0004; 1.1751],
   `realloc_x2_warm` 1.1187 [0.9967; 1.2555], `vecgrow` 1.0253 [1.0190; 1.0317].
+- **Run A** (51344481658, `docs/perf/P652_WINDOWS_LARGE_SPANS_DIGEST_G1_V2.md`): GO by itself, `large` 0.9230
+  [0.9178; 0.9282], the others at most 1.0068; peak commit `wild` 434.6 and `phase` 601.8 MiB, more than
+  the first version's 431.5 and 542.7. It does not change the decision: run B failed.
 - The idea was wrong: an extra copy was not the main cost. The slowdown depends on the processor (EPYC 9V45
   and Xeon 8573C 1.15 to 1.27, EPYC 9V74 and 7763 about 1.0), and page faults of the process rise with the
   room (2405 without the feature, 2536 with twice, 2663 with four times the room).
