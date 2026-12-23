@@ -25,6 +25,9 @@ see [docs/changelog/README.md](docs/changelog/README.md) for the table of conten
 - [feat] In progress; no effect yet. New feature `large-region` (off by default, implies `dense-large-huge` and `peak-retention`): `LargeCacheConfig::large_region` with `LargeRegionConfig`, `LargeRegionMode` (default `Off`; `Auto` is accepted) and `resolved_large_region`, and the run bitmaps of one region. No allocation path reads them (`docs/perf/P654_LARGE_REGION_PRODUCT_DESIGN.md`).
 - [test] `large_region_run_map` (against a naive model) and `large_region_config`, also under miri.
 - [refactor] `alloc_core_large_idle.rs` moved to `mem/large_control/`; module paths unchanged.
+### Measurement preparation: the gate of `class-run-records`, task #586 (2026-12-23)
+
+- [measurement] Preregistration and tools for the measurement that decides whether `class-run-records` joins `production-fast` (`docs/perf/P647_CLASS_RUN_RECORDS_GATE_DESIGN.md`, `docs/perf/p647/`, manual workflow `p647_slot.yml`). Not run; no runtime code changed; no speedup is claimed.
 
 ### perf(opt-in): `production-fast` gains the density gate `dense-large-huge`, task #592 (2026-12-23)
 
@@ -33,6 +36,10 @@ see [docs/changelog/README.md](docs/changelog/README.md) for the table of conten
 ### perf(opt-in): `dense-large-huge`, huge-page advice behind a per-heap density gate, task #592 (2026-12-23)
 
 - [perf(opt-in)] New feature `dense-large-huge` (off by default): when two fresh Large blocks of a heap turn out at least half resident at the thread's next Large call, the heap's fresh Large mappings are advised `MADV_HUGEPAGE` at any Large size over the whole usable span; checks with back-off (64 to 1024 Large allocations) close the gate when most are sparse; while closed, sparse blocks are sampled ever more rarely (one in 32 at the end); thread exit closes it. Linux, THP `madvise`, 4 KiB pages; off under `numa-aware` and under any explicit or runtime huge-page setting. `aligned-vmem` gains `resident_pages` and `thp_madvise_mode`. The `HeapCore` size pin allows 64 B more under the feature only. Measured by P650 (entry above).
+
+### Bench: P653, two Windows decisions, task #590 (2026-12-23)
+
+- [measurement] `alloc` without a frame, measured alone, wins nothing (`wild` 0.9999) and is not adopted. `windows-64k-pages` in `production-fast` takes 0.5056 of the time in `growmix`, 0.5344 in `regrow`, 0.6591 in `grow1k` and 0.8504 in `grow64`, but raises the peak working set of `phase` from 179.7 to 262.9 MiB: NO-GO by the preregistered memory rule; a version with a size threshold follows (`docs/perf/P653_WINDOWS_PAIRS_RESULTS.md`).
 
 ### Bench: P648, two hot-path changes measured and rejected, task #590 (2026-12-23)
 

@@ -212,6 +212,7 @@ stays as an `[L]` revisit item; no runtime change shipped for it. Evidence:
    > - **Current number-or-verdict:** none for the code in the tree. The gain was seen only on a throwaway prototype that was not correct (arm `qr`, design section 2).
    > - **Next trigger:** the measurement of design section 5, rules fixed before any data; then the owner decides whether it joins `production-fast`. A claim against mimalloc with it in needs a new confirming series.
    > - **Evidence:** `docs/perf/P641_CLASS_RUN_RECORDS_DESIGN.md`; `tests/class_run_records_*.rs` and `tests/loom_class_run_records.rs` (behaviour only); README feature row.
+   > - **Update (2026-12-23, task #586):** the section 5 measurement is preregistered and tooled (`docs/perf/P647_CLASS_RUN_RECORDS_GATE_DESIGN.md`, workflow `p647_slot.yml`); not run. Next: trial dispatch, then batches of 30 jobs.
 
 152. **[L] G1-GR1 — cheaper discovery miss (lower directory threshold): NULL, below the magnitude rule.** (Filed 2026-11-02, `docs/perf/gr1/`.)
 
@@ -251,7 +252,8 @@ stays as an `[L]` revisit item; no runtime change shipped for it. Evidence:
    > **Current state**
    > - **Status:** OPEN — code and tests in the tree, default off, in no bundle.
    > - **Current number-or-verdict:** none for the allocator. OS-level probe only (4 MiB regions against the plain path, hosted runners): first touch of all pages 43 to 49 % faster, release about 5 % faster, sparse use (one 4 KiB page per 64 KiB) 16 times the working set.
-   > - **Next trigger:** paired Windows A/B of `production` against `production windows-64k-pages` on the G1 scenarios, with `windows_64k_page_reservations()` above zero as the activation proof, page-fault count, and peak working set (and peak commit) against mimalloc. `wild` is the memory risk: an estimate from its size distribution (not a measurement) is about 25 MiB more resident memory. Then the owner rule for speedups with a memory cost applies (`production-fast`, not `production`).
+   > - **Measured (2026-12-23, P653, six Windows hosts, `production-fast` with it over without it):** `growmix` 0.5056, `regrow` 0.5344, `grow1k` 0.6591, `grow64` 0.8504, `phase` 0.9443, `wild` 0.9887, `large` 1.0113; NO-GO because the peak working set of `phase` grows from 179.7 to 262.9 MiB (`docs/perf/P653_WINDOWS_PAIRS_RESULTS.md`).
+   > - **Next trigger:** the pair run of the version that switches the pages on only from a settable number of small segments on (task #590).
    > - **Evidence:** `tests/windows_64k_pages.rs`, `crates/platform/aligned-vmem/tests/windows_64k_pages.rs`, `.../windows_64k_pages_refused.rs` (behaviour only).
 
 ### [D] Deferred designs — implement only if trigger/victim materializes

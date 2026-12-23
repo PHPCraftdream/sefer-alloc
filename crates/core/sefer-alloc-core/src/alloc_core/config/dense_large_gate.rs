@@ -4,7 +4,7 @@
 //!
 //! A block is judged at the owner's next Large call by its own resident base
 //! pages. The state machine is pure; the two system reads are in
-//! [`settle`](DenseLargeGate::settle) and the eligibility decision.
+//! `DenseLargeGate::settle` and in the eligibility decision.
 
 use super::dense_large_gate_stats::DenseLargeGateStats;
 
