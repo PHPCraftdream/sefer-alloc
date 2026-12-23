@@ -27,6 +27,7 @@ see [docs/changelog/README.md](docs/changelog/README.md) for the table of conten
 ### perf(opt-in): `dense-large-huge`, huge-page advice behind a per-heap density gate, task #592 (2026-12-23)
 
 - [perf(opt-in)] New feature `dense-large-huge` (off by default): when two fresh Large blocks of a heap turn out at least half resident at the thread's next Large call, the heap's fresh Large mappings are advised `MADV_HUGEPAGE` at any Large size over the whole usable span; checks with back-off (64 to 1024 Large allocations) close the gate when most are sparse; while closed, sparse blocks are sampled ever more rarely (one in 32 at the end); thread exit closes it. Linux, THP `madvise`, 4 KiB pages; off under `numa-aware` and under any explicit or runtime huge-page setting. `aligned-vmem` gains `resident_pages` and `thp_madvise_mode`. The `HeapCore` size pin allows 64 B more under the feature only. Measured by P650 (entry above).
+
 ### perf(opt-in): `class-run-records`, one class record per carved run, task #579 (2026-12-23)
 
 - [perf(opt-in)] New feature `class-run-records` (off by default, in no bundle): the class of carved blocks below 1 KiB is recorded per run, up to two run descriptors per 4 KiB page, instead of one byte per block; a third run in a page falls back to the byte record. The same frees are accepted and rejected. Cost: the sidecar span of a 4 MiB segment grows from 52 to 60 KiB. No speedup is claimed; not measured (`docs/perf/P641_CLASS_RUN_RECORDS_DESIGN.md`).
