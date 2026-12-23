@@ -107,6 +107,18 @@ export const OPTIN_ROWS = [
     ],
     note: 'The bundle the feature is meant to join.',
   },
+  // `windows-large-64k-pages` (task #595). Its own cases are in the Windows
+  // job; here the layout pin and the Linux gate.
+  {
+    id: 'test-windows-large-64k-pages',
+    kind: 'test',
+    features: 'production-fast windows-large-64k-pages internals bench-internals',
+    extraArgs: [
+      '--test', 'large_region_layout_pin', '--test', 'dense_large_gate_logic',
+      '--test', 'dense_large_gate_heap',
+    ],
+    note: 'No field of the core moves and the Linux gate is unchanged.',
+  },
   // `large-region` (task #589). `--all-features` turns `numa-aware` and
   // `hardened` on, under which regions are to stay off, so these rows run it.
   {

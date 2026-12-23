@@ -92,6 +92,8 @@ large-cache-idle-release = ["alloc-decommit", "aligned-vmem?/large-cache-idle-re
 small-pool-adaptive = ["alloc-decommit", "sefer-policy/small-pool-adaptive", "sefer-segment/small-pool-adaptive"]
 # Leaf of the root `dense-large-huge` feature.
 dense-large-huge = ["alloc-decommit"]
+# Leaf of the root `windows-large-64k-pages` feature.
+windows-large-64k-pages = ["windows-64k-pages", "dense-large-huge"]
 # Leaf of the root `large-region` feature.
 large-region = ["dense-large-huge", "peak-retention", "sefer-policy/large-region", "sefer-segment/large-region"]
 # Leaf of the root `peak-retention` feature.

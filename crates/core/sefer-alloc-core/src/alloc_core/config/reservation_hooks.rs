@@ -12,6 +12,42 @@ pub use sefer_segment::support::reservation_state_impl::LargeReservationState;
 use core::sync::atomic::{AtomicBool, Ordering};
 
 use crate::alloc_core::alloc_core::AllocCore;
+#[cfg(not(any(feature = "numa-aware", feature = "large-reserved-capacity")))]
+use crate::alloc_core::os::Segment;
+
+/// The span of one Large mapping, rounded to segments unless already exact;
+/// `wide`: with 64 KiB pages.
+#[cfg(not(any(feature = "numa-aware", feature = "large-reserved-capacity")))]
+#[inline]
+pub(crate) fn reserve_large_span(
+    usable: usize,
+    #[cfg(all(
+        windows,
+        target_pointer_width = "64",
+        feature = "windows-large-64k-pages"
+    ))]
+    wide: bool,
+) -> Option<Segment> {
+    #[cfg(all(
+        windows,
+        target_pointer_width = "64",
+        feature = "windows-large-64k-pages"
+    ))]
+    if wide {
+        return Segment::reserve_64k_pages(usable);
+    }
+    #[cfg(not(any(
+        feature = "exact-span-large",
+        all(windows, feature = "windows-large-spans")
+    )))]
+    let segment = Segment::reserve(usable);
+    #[cfg(any(
+        feature = "exact-span-large",
+        all(windows, feature = "windows-large-spans")
+    ))]
+    let segment = Segment::reserve_exact(usable);
+    segment
+}
 
 // R6-CR-3 test hook: forces `alloc_large` to fail (null) without touching
 // allocator metadata, so a test can drive the realloc move-leg OOM path.

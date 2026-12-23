@@ -98,6 +98,30 @@ impl AllocCore {
         aligned_vmem::windows_64k_page_reservations()
     }
 
+    /// Of those, Large mappings of `windows-large-64k-pages`; 0 without it.
+    #[doc(hidden)]
+    #[cfg(all(feature = "bench-internals", feature = "windows-64k-pages"))]
+    #[must_use]
+    pub fn dbg_windows_64k_large_reservations() -> u64 {
+        #[cfg(all(
+            windows,
+            target_pointer_width = "64",
+            feature = "windows-large-64k-pages"
+        ))]
+        {
+            crate::alloc_core::alloc_core::counters::LARGE_64K_RESERVATIONS
+                .load(core::sync::atomic::Ordering::Relaxed)
+        }
+        #[cfg(not(all(
+            windows,
+            target_pointer_width = "64",
+            feature = "windows-large-64k-pages"
+        )))]
+        {
+            0
+        }
+    }
+
     /// TH-1: small-segment reservations of this process so far.
     #[doc(hidden)]
     #[cfg(all(feature = "bench-internals", not(feature = "numa-aware")))]

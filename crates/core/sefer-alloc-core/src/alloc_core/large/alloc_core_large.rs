@@ -4,6 +4,8 @@
 
 #[cfg(feature = "alloc-decommit")]
 use crate::alloc_core::fatal::fatal;
+#[cfg(not(any(feature = "numa-aware", feature = "large-reserved-capacity")))]
+use crate::alloc_core::large::reservation_state::reserve_large_span;
 #[cfg(feature = "alloc-decommit")]
 use crate::alloc_core::large::reservation_state::LargeReservationState;
 use crate::alloc_core::node::Node;
@@ -11,7 +13,7 @@ use crate::alloc_core::node::Node;
 use crate::alloc_core::numa;
 #[cfg(not(feature = "numa-aware"))]
 use crate::alloc_core::os;
-#[cfg(not(feature = "numa-aware"))]
+#[cfg(all(feature = "large-reserved-capacity", not(feature = "numa-aware")))]
 use crate::alloc_core::os::Segment;
 use crate::alloc_core::os::SEGMENT;
 #[cfg(feature = "alloc-decommit")]
@@ -735,33 +737,35 @@ impl AllocCore {
             } else {
                 Segment::reserve_capacity_exact(reserved_capacity_target, usable)
             };
+            // `windows-large-64k-pages`: the page size is fixed by the
+            // reservation, so the gate is asked before it.
+            #[cfg(all(
+                windows,
+                target_pointer_width = "64",
+                feature = "windows-large-64k-pages"
+            ))]
+            let pages_64k = if align < SEGMENT {
+                self.dense_gate.ask_64k_pages(size)
+            } else {
+                (false, false)
+            };
             // `mut` is needed under `alloc-decommit` (the pool-drain-and-retry
             // arm below reassigns `seg`). Silence the unused-mut warning when
             // `alloc-decommit` is off and this binding is never reassigned.
-            #[cfg(all(
-                not(feature = "large-reserved-capacity"),
-                not(any(
-                    feature = "exact-span-large",
-                    all(windows, feature = "windows-large-spans")
-                ))
-            ))]
+            #[cfg(not(feature = "large-reserved-capacity"))]
             #[allow(unused_mut)]
             let mut seg = if align >= SEGMENT {
                 None
             } else {
-                Segment::reserve(usable)
-            };
-            #[cfg(all(
-                not(feature = "large-reserved-capacity"),
-                any(
-                    feature = "exact-span-large",
-                    all(windows, feature = "windows-large-spans")
+                reserve_large_span(
+                    usable,
+                    #[cfg(all(
+                        windows,
+                        target_pointer_width = "64",
+                        feature = "windows-large-64k-pages"
+                    ))]
+                    pages_64k.0,
                 )
-            ))]
-            let mut seg = if align >= SEGMENT {
-                None
-            } else {
-                Segment::reserve_exact(usable)
             };
             // Mechanism 2 (task #51): pool-drain-and-retry on OS-reservation
             // failure — see the numa-aware arm above for the rationale (the pool
@@ -773,25 +777,17 @@ impl AllocCore {
                 {
                     seg = Segment::reserve_capacity_exact(reserved_capacity_target, usable);
                 }
-                #[cfg(all(
-                    not(feature = "large-reserved-capacity"),
-                    not(any(
-                        feature = "exact-span-large",
-                        all(windows, feature = "windows-large-spans")
-                    ))
-                ))]
+                #[cfg(not(feature = "large-reserved-capacity"))]
                 {
-                    seg = Segment::reserve(usable);
-                }
-                #[cfg(all(
-                    not(feature = "large-reserved-capacity"),
-                    any(
-                        feature = "exact-span-large",
-                        all(windows, feature = "windows-large-spans")
-                    )
-                ))]
-                {
-                    seg = Segment::reserve_exact(usable);
+                    seg = reserve_large_span(
+                        usable,
+                        #[cfg(all(
+                            windows,
+                            target_pointer_width = "64",
+                            feature = "windows-large-64k-pages"
+                        ))]
+                        pages_64k.0,
+                    );
                 }
             }
             if align >= SEGMENT {
@@ -880,6 +876,13 @@ impl AllocCore {
                         hdr_aligned + size,
                     );
                 }
+                #[cfg(all(
+                    windows,
+                    target_pointer_width = "64",
+                    feature = "windows-large-64k-pages"
+                ))]
+                self.dense_gate
+                    .note_64k_answer(pages_64k, b.addr() + hdr_aligned, size, usable);
                 core::mem::forget(segment);
                 (
                     b,

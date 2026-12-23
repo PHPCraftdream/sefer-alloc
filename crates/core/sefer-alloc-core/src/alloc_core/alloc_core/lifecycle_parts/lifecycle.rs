@@ -285,6 +285,11 @@ impl AllocCore {
         if config.has_explicit_thp_knob() {
             core.dense_gate.set_eligible(false);
         }
+        // `windows-large-64k-pages`: "never 64 KiB pages" covers Large too.
+        #[cfg(all(windows, feature = "windows-large-64k-pages"))]
+        if config.resolved_windows_64k_pages_after_segments() == 0 {
+            core.dense_gate.set_eligible(false);
+        }
         #[cfg(feature = "large-region")]
         {
             core.region.config.set(Self::large_region_in_force(&config));

@@ -44,8 +44,9 @@ const ALIGN: usize = 8;
 /// off, or `numa-aware` on regardless of `large-reserved-capacity` — see
 /// `tests/r14_4_promotion_move_leg_reduction.rs`'s identical constant for
 /// the full derivation).
-const HAS_LARGE_GROW_HEADROOM: bool = !cfg!(feature = "exact-span-large")
-    || (cfg!(feature = "large-reserved-capacity") && !cfg!(feature = "numa-aware"));
+const HAS_LARGE_GROW_HEADROOM: bool = !cfg!(all(windows, feature = "windows-large-spans"))
+    && (!cfg!(feature = "exact-span-large")
+        || (cfg!(feature = "large-reserved-capacity") && !cfg!(feature = "numa-aware")));
 
 fn layout(size: usize) -> Layout {
     Layout::from_size_align(size, ALIGN).unwrap()
