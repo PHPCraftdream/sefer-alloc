@@ -18,7 +18,7 @@ const FREE_PATH_TESTS = [
 const LARGE_REGION_TESTS = [
   '--test', 'large_region_run_map', '--test', 'large_region_config',
   '--test', 'large_region_heap', '--test', 'large_region_foreign',
-  '--test', 'large_region_idle',
+  '--test', 'large_region_idle', '--test', 'large_region_gate',
 ];
 
 /** @type {import('./check-matrix.mjs').CheckRow[]} */

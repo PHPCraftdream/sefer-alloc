@@ -32,7 +32,7 @@ impl LargeCacheConfig {
         let knobs = self.large_region;
         let mode = match knobs.mode {
             Some(mode) => mode,
-            None => LargeRegionMode::Off,
+            None => LargeRegionMode::Auto,
         };
 
         let region = match knobs.region_bytes {

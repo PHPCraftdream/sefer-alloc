@@ -260,9 +260,10 @@ impl AllocCore {
         // `large-region`: a run of a shared region; its memory is recycled, so
         // the caller zeroes it.
         #[cfg(feature = "large-region")]
-        if let Some(run) = self.region_alloc(size, align) {
-            return (run, false);
-        }
+        let gate_check = match self.region_alloc(size, align) {
+            Ok(run) => return (run, false),
+            Err(check) => check,
+        };
 
         // The segment must hold: header + alignment padding + size, rounded up
         // to a whole number of segments. `Segment::reserve` does the rounding.
@@ -332,8 +333,18 @@ impl AllocCore {
         // LARGE_CACHE_SIZE_FACTOR (not so big we waste RSS). The size-ratio
         // bound prevents a 64 MiB cached segment from permanently absorbing
         // every 4 MiB request.
+        // `large-region`: a due gate check needs a fresh mapping.
+        #[cfg(all(feature = "alloc-decommit", feature = "large-region"))]
+        let cache_usable = align < SEGMENT && !gate_check;
+        #[cfg(all(feature = "alloc-decommit", not(feature = "large-region")))]
+        let cache_usable = align < SEGMENT;
+        // It is still a Large allocation that no cached span served.
+        #[cfg(feature = "large-region")]
+        if gate_check {
+            self.large_cache_note_miss(usable);
+        }
         #[cfg(feature = "alloc-decommit")]
-        if align < SEGMENT {
+        if cache_usable {
             // G11 (task #51) — BEST-FIT: scan every cached entry (compatibility:
             // big enough AND not wastefully large, per the size-ratio bound
             // above) and take the SMALLEST `usable_size` instead of the first

@@ -20,6 +20,11 @@ see [docs/changelog/README.md](docs/changelog/README.md) for the table of conten
 
 ## [0.3.0] (unreleased)
 
+### feat(opt-in): `large-region`, mode `Auto` behind the density gate, the default, task #589 (2026-12-23)
+
+- [perf(opt-in)] Not measured; no speedup is claimed. With `large-region` the default mode is now `Auto`: the density gate of `dense-large-huge` routes eligible Large blocks to the shared regions only after it opened, takes a check now and then past the Large cache (a block of at most 1 MiB, or below 8 MiB after 64 allocations), empties the Large cache of spans the regions replace, and on closing returns all free region memory. A refused `peak-retention` share sends new blocks to the old path until the next decay step. A sparse program creates no region and keeps its Large cache. Builds without the feature are unchanged. `HeapCore` grows by 80 bytes under the feature only.
+- [test] `large_region_gate`; the region record of the judge arm `sefer_default`.
+
 ### feat(opt-in): `large-region`, shared Large huge-page regions in mode `Always`, task #589 (2026-12-23)
 
 - [perf(opt-in)] In progress, not measured; no speedup is claimed. With `large-region` and `LargeRegionMode::Always`, a heap on 64-bit Linux with 4 KiB pages places Large blocks up to 32 MiB as runs of shared 256 MiB mappings advised `MADV_HUGEPAGE`: allocation, own and foreign free, idle limit with a share of the `peak-retention` budget, decay, trim, reclaim on an OS refusal and teardown. `realloc` of a run moves it; `alloc_zeroed` zeroes it. The default mode is `Off` and `Auto` behaves as `Off`. `HeapCore` grows by 72 bytes under the feature only.

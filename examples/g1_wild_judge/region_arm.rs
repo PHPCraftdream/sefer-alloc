@@ -10,7 +10,18 @@ use std::collections::HashSet;
 
 use super::region_gate::{is_dense, resident_pages, Gate};
 use super::region_heap::{RegionHeap, IDLE_BASE, REGION_BYTES, SHARE_CAP};
-use super::{ALIGN, SEFER_DEFAULT};
+use super::ALIGN;
+
+/// The old path of the emulator arms: `sefer_default` without product regions,
+/// which `large-region` would otherwise switch on in mode `Auto`.
+#[cfg(feature = "large-region")]
+static SEFER_DEFAULT: sefer_alloc::SeferAlloc = sefer_alloc::SeferAlloc::with_config(
+    sefer_alloc::LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep).large_region(
+        sefer_alloc::LargeRegionConfig::new().mode(sefer_alloc::LargeRegionMode::Off),
+    ),
+);
+#[cfg(not(feature = "large-region"))]
+use super::SEFER_DEFAULT;
 
 /// Requests above the small limit (253 KiB) are Large.
 pub(super) const LARGE_MIN: usize = sefer_alloc::SegmentLayout::SMALL_MAX;

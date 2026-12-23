@@ -34,6 +34,12 @@ pub(in crate::alloc_core) struct LargeRegionSet {
     pub(super) disabled: bool,
     /// Idle pages at the last pass that freed nothing.
     pub(super) purge_floor: usize,
+    /// `Auto`: the budget refused a share; new blocks take today's path until
+    /// the next decay step.
+    pub(super) share_blocked: bool,
+    /// A block found no room since the last decay step: today's path keeps its
+    /// cache.
+    pub(super) overflow: bool,
     /// Test hook: treat every purge as refused.
     pub(super) refuse_purge: bool,
     pub(super) regions_created: u64,

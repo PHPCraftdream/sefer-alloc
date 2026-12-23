@@ -1,5 +1,6 @@
 //! [`LargeRegionStats`].
 
+use crate::alloc_core::dense_large_gate_stats::DenseLargeGateStats;
 use crate::alloc_core::large_cache_config::large_region::ResolvedLargeRegion;
 
 /// The values in force and the counters of one heap's shared regions.
@@ -32,6 +33,11 @@ pub struct LargeRegionStats {
     pub map_refused: u64,
     /// Share requests the budget refused.
     pub share_refused: u64,
+    /// `Auto`: new blocks take today's path until the next decay step, because
+    /// the budget refused a share.
+    pub share_blocked: bool,
+    /// The density gate that routes `Auto`.
+    pub gate: DenseLargeGateStats,
     /// The huge-page advice was refused: regions are off for this heap.
     pub advice_refused: bool,
 }

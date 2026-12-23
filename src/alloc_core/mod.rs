@@ -40,6 +40,9 @@ pub use sefer_alloc_core::alloc_core::large_cache_mode::LargeCacheMode;
 pub use sefer_alloc_core::alloc_core::cached_payload_decommit;
 #[cfg(all(feature = "large-region", feature = "internals"))]
 #[doc(hidden)]
+pub use sefer_alloc_core::alloc_core::dense_large_route;
+#[cfg(all(feature = "large-region", feature = "internals"))]
+#[doc(hidden)]
 pub use sefer_alloc_core::alloc_core::large::region::RunMap;
 #[cfg(feature = "alloc-core")]
 #[cfg(feature = "alloc-decommit")]

@@ -599,6 +599,12 @@ pub(super) fn run_main() {
     } else {
         os
     };
+    #[cfg(feature = "large-region")]
+    let os = if matches!(arm, Arm::SeferDefault) {
+        format!("{os}{}", region_always::default_record_json(&SEFER_DEFAULT))
+    } else {
+        os
+    };
     // Path activation of TH-1 (Linux): huge-page-backed bytes at the last unified sample peak
     // (`ANON_HUGE_PEAK` is only written by `smaps::sample`, whose final call already happened
     // after the timer) and at the end of the run (separate terminal observation, not a peak).

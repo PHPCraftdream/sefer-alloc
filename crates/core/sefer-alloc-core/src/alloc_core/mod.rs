@@ -107,6 +107,9 @@ pub use config::dense_large_gate;
 #[cfg(feature = "dense-large-huge")]
 #[doc(hidden)]
 pub use config::dense_large_gate_stats;
+#[cfg(feature = "large-region")]
+#[doc(hidden)]
+pub use config::dense_large_route;
 #[doc(hidden)]
 pub use config::medium_promotion::medium_promotion_reachable;
 #[cfg(feature = "alloc-global")]

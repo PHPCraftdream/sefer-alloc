@@ -107,9 +107,10 @@ fn heap_core_size_within_stack_pressure_budget() {
     } else {
         0
     };
-    // `large-region`: the resolved config, the set sidecar and its token.
+    // `large-region`: the resolved config, the set sidecar with its token and
+    // the gate's routing state.
     let region = if cfg!(feature = "large-region") {
-        72
+        80
     } else {
         0
     };

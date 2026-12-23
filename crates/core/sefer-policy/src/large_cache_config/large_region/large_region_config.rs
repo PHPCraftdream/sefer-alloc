@@ -9,9 +9,9 @@ use super::LargeRegionMode;
 #[non_exhaustive]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub struct LargeRegionConfig {
-    /// Where Large blocks go. Default `Off`. `Auto` is to wait until the
-    /// program is seen to write its blocks densely; `Always` skips that and
-    /// uses more memory if it does not.
+    /// Where Large blocks go. Default `Auto`, which waits until the program is
+    /// seen to write its blocks densely; `Always` skips that and uses more
+    /// memory if it does not.
     pub mode: Option<LargeRegionMode>,
     /// Size of one shared mapping: it costs address space at once and memory
     /// only where blocks are written. Default 256 MiB, 64 MiB to 1 GiB,

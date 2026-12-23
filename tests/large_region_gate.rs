@@ -1,0 +1,259 @@
+//! `large-region`, mode `Auto`: the density gate in front of the regions (P654
+//! design sections 2.6 and 2.7). The heap cases need 64-bit Linux with THP
+//! `madvise`; elsewhere the gate must stay shut.
+#![cfg(all(feature = "large-region", feature = "internals"))]
+
+use sefer_alloc::alloc_core::dense_large_gate::DenseLargeGate;
+use sefer_alloc::alloc_core::dense_large_route::DenseLargeRoute;
+
+const KIB: usize = 1 << 10;
+const MIB: usize = 1 << 20;
+
+/// A gate opened by two dense blocks.
+fn open_gate() -> DenseLargeGate {
+    let mut gate = DenseLargeGate::new();
+    gate.set_eligible(true);
+    gate.sample(true);
+    assert_eq!(gate.route(MIB), DenseLargeRoute::Old);
+    assert!(!gate.take_opened());
+    gate.sample(true);
+    gate
+}
+
+fn until_due(gate: &mut DenseLargeGate) {
+    for _ in 0..gate.period() {
+        gate.note_large_alloc();
+    }
+}
+
+/// Rejects: a closed gate that routes to regions, and an opening reported
+/// never or twice.
+#[test]
+fn opening_takes_two_dense_blocks_and_is_reported_once() {
+    let mut gate = open_gate();
+    assert_eq!(gate.route(MIB), DenseLargeRoute::Region);
+    assert!(gate.take_opened());
+    assert!(!gate.take_opened() && !gate.take_closed());
+}
+
+/// Rejects: a check that takes any size at once, one that never takes a block
+/// above 1 MiB, one that takes a block the sampler cannot judge, and one that
+/// stays due after its fresh mapping.
+#[test]
+fn a_due_check_takes_a_small_block_or_a_patient_one() {
+    let mut gate = open_gate();
+    until_due(&mut gate);
+    for _ in 0..64 {
+        assert_eq!(gate.route(2 * MIB), DenseLargeRoute::Region);
+    }
+    assert_eq!(gate.route(16 * MIB), DenseLargeRoute::Region);
+    assert_eq!(gate.route(2 * MIB), DenseLargeRoute::Check);
+    assert_eq!(gate.route(MIB), DenseLargeRoute::Check);
+    assert!(!gate.fresh_mapping(true, true), "the check is unadvised");
+    assert_eq!(gate.route(512 * KIB), DenseLargeRoute::Region);
+    until_due(&mut gate);
+    assert_eq!(gate.route(2 * MIB), DenseLargeRoute::Region);
+    assert_eq!(gate.route(MIB), DenseLargeRoute::Check);
+    gate.postpone_check();
+    assert_eq!(gate.route(MIB), DenseLargeRoute::Region);
+}
+
+/// Rejects: a close that is not reported, and a new owner that starts open or
+/// is told about the previous owner's changes.
+#[test]
+fn a_close_is_reported_and_a_new_owner_starts_quiet() {
+    let mut gate = open_gate();
+    assert!(gate.take_opened());
+    for _ in 0..5 {
+        gate.sample(false);
+    }
+    assert_eq!(gate.route(MIB), DenseLargeRoute::Old);
+    assert!(gate.take_closed());
+    assert!(!gate.take_closed());
+    let mut gate = open_gate();
+    gate.reset();
+    assert_eq!(gate.route(MIB), DenseLargeRoute::Old);
+    assert!(!gate.take_opened() && !gate.take_closed());
+}
+
+#[cfg(all(
+    feature = "alloc-global",
+    feature = "bench-internals",
+    not(feature = "hardened"),
+    not(feature = "numa-aware"),
+    target_os = "linux",
+    target_pointer_width = "64",
+    not(miri)
+))]
+mod heap {
+    use super::{KIB, MIB};
+    use core::alloc::Layout;
+    use std::sync::{Mutex, MutexGuard};
+
+    use sefer_alloc::alloc_core::policy::large_thp_runtime::PeakRetentionBudget as Budget;
+    use sefer_alloc::{AllocCore, CachedPayloadDecommit};
+
+    /// Below today's advice minimum, so its residency is judged.
+    const DENSE: usize = 2 * MIB + 512 * KIB;
+    /// A check takes it at once.
+    const SMALL: usize = 512 * KIB;
+
+    static SERIAL: Mutex<()> = Mutex::new(());
+
+    fn serial() -> MutexGuard<'static, ()> {
+        SERIAL.lock().unwrap_or_else(|p| p.into_inner())
+    }
+
+    fn host_madvises() -> bool {
+        std::fs::read_to_string("/sys/kernel/mm/transparent_hugepage/enabled")
+            .is_ok_and(|s| s.contains("[madvise]"))
+    }
+
+    /// The default config: `Auto`.
+    fn core() -> AllocCore {
+        let mut core = AllocCore::new(CachedPayloadDecommit::Keep).expect("primordial");
+        // No decay step: the tests watch the gate alone.
+        core.dbg_set_decay_config(1000, 3_600_000, 256 * MIB);
+        core
+    }
+
+    fn layout(size: usize) -> Layout {
+        Layout::from_size_align(size, 16).unwrap()
+    }
+
+    fn alloc(core: &mut AllocCore, size: usize) -> *mut u8 {
+        let p = core.alloc(layout(size));
+        assert!(!p.is_null());
+        p
+    }
+
+    fn free(core: &mut AllocCore, p: *mut u8, size: usize) {
+        // SAFETY: a block of this core with this size.
+        unsafe { core.dealloc(p, layout(size)) };
+    }
+
+    fn dense(core: &mut AllocCore) -> *mut u8 {
+        let p = alloc(core, DENSE);
+        // SAFETY: inside the live block.
+        unsafe { p.write_bytes(1, DENSE) };
+        p
+    }
+
+    /// Two dense blocks, kept live; the next eligible call is a region run.
+    fn open(core: &mut AllocCore) -> [*mut u8; 2] {
+        [dense(core), dense(core)]
+    }
+
+    /// Rejects: a gate ignored by `Auto`, and a Large cache lost by a program
+    /// that never writes densely.
+    #[test]
+    fn sparse_blocks_never_create_a_region() {
+        let _serial = serial();
+        let mut core = core();
+        for _ in 0..200 {
+            let p = alloc(&mut core, DENSE);
+            free(&mut core, p, DENSE);
+        }
+        let stats = core.dbg_large_region();
+        assert_eq!((stats.regions_created, stats.runs_carved), (0, 0));
+        assert!(!stats.gate.open);
+        assert_ne!(core.dbg_large_cache_used(), 0, "the span stayed cached");
+    }
+
+    /// Rejects: a slow opening, spans a region replaces left in the Large
+    /// cache, and old blocks that a later free caches again.
+    #[test]
+    fn two_dense_blocks_open_it_and_the_cache_gives_up_replaced_spans() {
+        let _serial = serial();
+        if !host_madvises() {
+            return;
+        }
+        let mut core = core();
+        let spare = alloc(&mut core, 8 * MIB + MIB);
+        free(&mut core, spare, 9 * MIB);
+        assert_ne!(core.dbg_large_cache_used(), 0);
+        let old = open(&mut core);
+        let run = alloc(&mut core, SMALL);
+        let stats = core.dbg_large_region();
+        assert!(stats.gate.open, "{stats:?}");
+        assert_eq!(stats.runs_carved, 1);
+        assert_eq!(core.dbg_large_cache_used(), 0);
+        for p in old {
+            free(&mut core, p, DENSE);
+        }
+        assert_eq!(core.dbg_large_cache_used(), 0);
+        free(&mut core, run, SMALL);
+    }
+
+    /// Rejects: checks that wait behind cache hits or regions, a closed gate
+    /// that keeps idle memory or new runs, and live runs lost by the close.
+    #[test]
+    fn sparse_checks_close_it_and_nothing_stays_idle() {
+        let _serial = serial();
+        if !host_madvises() {
+            return;
+        }
+        let mut core = core();
+        let old = open(&mut core);
+        let live = alloc(&mut core, SMALL);
+        // SAFETY: a live block.
+        unsafe { live.write_bytes(7, SMALL) };
+        let idle = alloc(&mut core, 4 * MIB);
+        free(&mut core, idle, 4 * MIB);
+        assert_ne!(core.dbg_large_region().idle_bytes, 0);
+        // Untouched blocks: every check is sparse.
+        let mut calls = 0;
+        while core.dbg_large_region().gate.open {
+            let p = alloc(&mut core, SMALL);
+            free(&mut core, p, SMALL);
+            calls += 1;
+            assert!(calls < 2000, "{:?}", core.dbg_large_region());
+        }
+        let p = alloc(&mut core, SMALL);
+        let closed = core.dbg_large_region();
+        assert!(closed.gate.checks >= 5, "{closed:?}");
+        assert_eq!(closed.idle_bytes, 0, "{closed:?}");
+        assert_eq!(closed.share_bytes, 0);
+        free(&mut core, p, SMALL);
+        // SAFETY: still live.
+        assert!(unsafe { core::slice::from_raw_parts(live, SMALL) }
+            .iter()
+            .all(|&b| b == 7));
+        free(&mut core, live, SMALL);
+        assert_eq!(core.dbg_large_region().idle_bytes, 0);
+        for p in old {
+            free(&mut core, p, DENSE);
+        }
+    }
+
+    /// Rejects: a refused share ignored, so that `Auto` keeps carving runs it
+    /// can only purge.
+    #[test]
+    fn a_refused_share_stops_new_region_blocks() {
+        let _serial = serial();
+        if !host_madvises() {
+            return;
+        }
+        assert!(Budget::try_take(Budget::BYTES, Budget::BYTES));
+        let mut core = core();
+        let old = open(&mut core);
+        let blocks: Vec<_> = (0..40).map(|_| alloc(&mut core, 8 * MIB - 8192)).collect();
+        for p in blocks {
+            free(&mut core, p, 8 * MIB - 8192);
+        }
+        let refused = core.dbg_large_region();
+        assert!(
+            refused.share_refused > 0 && refused.share_blocked,
+            "{refused:?}"
+        );
+        let p = alloc(&mut core, SMALL);
+        assert_eq!(core.dbg_large_region().runs_carved, refused.runs_carved);
+        free(&mut core, p, SMALL);
+        for p in old {
+            free(&mut core, p, DENSE);
+        }
+        drop(core);
+        Budget::give_back(Budget::BYTES);
+        assert_eq!(Budget::used(), 0);
+    }
+}

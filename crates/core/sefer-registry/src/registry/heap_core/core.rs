@@ -278,9 +278,10 @@ const DENSE_GATE_BYTES: usize = if cfg!(feature = "dense-large-huge") {
 } else {
     0
 };
-// `large-region`: plus the resolved config, the set sidecar and its token.
+// `large-region`: plus the resolved config, the set sidecar with its token and
+// the gate's routing state.
 const LARGE_REGION_BYTES: usize = if cfg!(feature = "large-region") {
-    72
+    80
 } else {
     0
 };

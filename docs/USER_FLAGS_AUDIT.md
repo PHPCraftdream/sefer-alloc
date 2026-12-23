@@ -114,7 +114,7 @@ matrix; **note** = named in the README Feature-inventory note;
 | `peak-retention` | yes | row (opt-in bounded retention up to the heap's recent peak, process budget 768 MiB unless `LargeCacheConfig::peak_retention_bytes` sets it; part of `production-fast`, not of `production`; not measured) | none |
 | `class-run-records` | yes | row (opt-in class record per carved run below 1 KiB; in neither `production` nor `production-fast`; not measured) | none |
 | `dense-large-huge` | yes | row (opt-in per-heap density gate for Large huge-page advice, task #592; Linux with THP `madvise`; part of `production-fast`, not of `production`) | none |
-| `large-region` | yes | row (in progress, task #589: mode `Always` places Large blocks in shared regions on 64-bit Linux, `Auto` behaves as `Off`, not measured; implies `dense-large-huge` and `peak-retention`; in neither `production` nor `production-fast`) | none |
+| `large-region` | yes | row (task #589: Large blocks in shared regions on 64-bit Linux, mode `Auto` (default, behind the density gate), `Always` or `Off`; not measured; implies `dense-large-huge` and `peak-retention`; in neither `production` nor `production-fast`) | none |
 | `compact-segment-prefix` | yes | row (in `production` since task #473; effective-layout gate: misuse-checks/hardened/debug/Miri/Kani keep the full StateByte fallback; actual compact layout release-only; measured by P504 and the same-job slots of task #473) | none |
 | `std` | yes | row | none |
 | `experimental` | yes | row | none |

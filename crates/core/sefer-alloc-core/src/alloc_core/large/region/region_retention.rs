@@ -4,6 +4,7 @@
 use super::large_region_set::{LargeRegionSet, PAGE_BYTES};
 use crate::alloc_core::alloc_core::{release_large_mapping, AllocCore};
 use crate::alloc_core::config::policy::large_thp_runtime::PeakRetentionBudget;
+use crate::alloc_core::large_cache_config::large_region::LargeRegionMode;
 
 /// Region calls between two clock reads.
 const TICK_STRIDE: u32 = 64;
@@ -56,10 +57,28 @@ impl AllocCore {
         set.last_tick = Some(now);
         set.peak -= set.peak.saturating_sub(set.live_bytes) / 8;
         set.purge_floor = 0;
+        (set.share_blocked, set.overflow) = (false, false);
         let before = set.tick_seq;
         set.tick_seq = set.seq;
-        self.region_purge(self.large_region.idle_bytes(), before);
+        let base = self.region_idle_base();
+        self.region_purge(base, before);
         self.region_return_share();
+    }
+
+    /// `Auto` behind a closed gate keeps nothing idle.
+    #[inline]
+    fn region_gate_closed(&self) -> bool {
+        self.large_region.mode() == LargeRegionMode::Auto && !self.dense_gate.is_open()
+    }
+
+    /// The idle limit without the share.
+    #[inline]
+    fn region_idle_base(&self) -> usize {
+        if self.region_gate_closed() {
+            0
+        } else {
+            self.large_region.idle_bytes()
+        }
     }
 
     /// The idle limit: the configured bytes, plus a share of the process
@@ -67,16 +86,18 @@ impl AllocCore {
     #[inline]
     #[allow(unsafe_code)]
     pub(super) fn region_enforce_idle_limit(&mut self) {
-        let base = self.large_region.idle_bytes();
+        let closed = self.region_gate_closed();
+        let base = self.region_idle_base();
         // SAFETY: no other reference is live here.
         let Some(set) = (unsafe { self.region_set_mut() }) else {
             return;
         };
         let idle = set.idle_bytes();
-        if set.idle_pages <= set.purge_floor || idle <= base + set.peak.min(set.grant) {
+        let held = if closed { 0 } else { set.peak.min(set.grant) };
+        if set.idle_pages <= set.purge_floor || idle <= base + held {
             return;
         }
-        if self.large_region.uses_share() {
+        if self.large_region.uses_share() && !closed {
             let want = (idle - base).min(set.peak);
             if want > set.grant {
                 let add = (want - set.grant).next_multiple_of(PeakRetentionBudget::STEP);
@@ -84,10 +105,11 @@ impl AllocCore {
                     set.grant += add;
                 } else {
                     set.share_refused += 1;
+                    set.share_blocked = self.large_region.mode() == LargeRegionMode::Auto;
                 }
             }
         }
-        let limit = base + set.peak.min(set.grant);
+        let limit = base + if closed { 0 } else { set.peak.min(set.grant) };
         if idle <= limit {
             return;
         }
@@ -152,7 +174,7 @@ impl AllocCore {
     /// Return the share above the idle bytes that still need it.
     #[allow(unsafe_code)]
     fn region_return_share(&mut self) {
-        let base = self.large_region.idle_bytes();
+        let base = self.region_idle_base();
         // SAFETY: no other reference is live here.
         let Some(set) = (unsafe { self.region_set_mut() }) else {
             return;
@@ -258,6 +280,8 @@ impl AllocCore {
             purge_refused: set.map_or(0, |s| s.purge_refused),
             map_refused: set.map_or(0, |s| s.map_refused),
             share_refused: set.map_or(0, |s| s.share_refused),
+            share_blocked: set.is_some_and(|s| s.share_blocked),
+            gate: self.dense_gate.stats(),
             advice_refused: set.is_some_and(|s| s.disabled),
         }
     }

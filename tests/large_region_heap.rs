@@ -143,7 +143,7 @@ fn recycled_runs_are_zeroed_and_realloc_moves() {
 }
 
 /// Rejects: a block over the limit or over-aligned placed in a region, and
-/// `Auto` doing something before its gate exists.
+/// `Auto` carving a run while its gate is closed.
 #[test]
 fn ineligible_blocks_keep_their_own_mapping() {
     let mut core = core();

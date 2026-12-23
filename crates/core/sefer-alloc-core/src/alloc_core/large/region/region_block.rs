@@ -3,6 +3,7 @@
 use super::large_region_set::{LargeRegionSet, MAX_REGIONS};
 use super::RunMap;
 use crate::alloc_core::alloc_core::{release_large_mapping, AllocCore};
+use crate::alloc_core::dense_large_route::DenseLargeRoute;
 use crate::alloc_core::fatal::fatal;
 use crate::alloc_core::large::reservation_state::LargeReservationState;
 use crate::alloc_core::large_cache_config::large_region::{LargeRegionMode, ResolvedLargeRegion};
@@ -48,27 +49,87 @@ impl AllocCore {
         let platform = cfg!(all(target_os = "linux", target_pointer_width = "64"))
             && !cfg!(any(feature = "numa-aware", feature = "hardened"))
             && aligned_vmem::page_size() == HEADER_BYTES;
-        if !platform || (resolved.mode() == LargeRegionMode::Auto && !auto_ground()) {
+        // What `Auto` needs beyond this (THP `madvise`, no prefault, the
+        // default tuple) is the gate's own eligibility: it then never opens.
+        if !platform {
             return ResolvedLargeRegion::OFF;
         }
         resolved
     }
 
-    /// A run for a Large block, or `None`: the caller takes today's path.
+    /// A run for a Large block. `Err(check)`: the caller takes today's path,
+    /// past the Large cache if `check`.
     #[inline]
     pub(in crate::alloc_core) fn region_alloc(
         &mut self,
         size: usize,
         align: usize,
-    ) -> Option<*mut u8> {
-        // `Auto` has no gate yet and stays on today's path.
-        if self.large_region.mode() != LargeRegionMode::Always
-            || align > HEADER_BYTES
-            || size > self.large_region.max_block_bytes()
-        {
-            return None;
+    ) -> Result<*mut u8, bool> {
+        // `Off` has a block limit of zero.
+        if align > HEADER_BYTES || size > self.large_region.max_block_bytes() {
+            return Err(false);
         }
-        self.region_alloc_run(size, align)
+        if self.large_region.mode() == LargeRegionMode::Auto {
+            return self.region_auto(size, align);
+        }
+        self.region_alloc_run(size, align).ok_or(false)
+    }
+
+    /// `Auto`: the density gate decides. While it never opened, this is three
+    /// compares.
+    #[inline]
+    #[allow(unsafe_code)] // owner-only sidecar read.
+    fn region_auto(&mut self, size: usize, align: usize) -> Result<*mut u8, bool> {
+        if self.dense_gate.take_closed() {
+            // Nothing idle stays behind a closed gate.
+            self.region_trim();
+        }
+        let route = self.dense_gate.route(size);
+        if route == DenseLargeRoute::Old || !huge_page_policy_untouched() {
+            return Err(false);
+        }
+        if self.dense_gate.take_opened() {
+            self.flush_large_cache_for_regions();
+        }
+        if route == DenseLargeRoute::Check {
+            if default_thp_tuple() {
+                return Err(true);
+            }
+            // No mapping can be judged under another tuple.
+            self.dense_gate.postpone_check();
+        }
+        // SAFETY: non-null is this core's live sidecar; only read here.
+        if unsafe { self.large_regions.as_ref() }.is_some_and(|set| set.share_blocked) {
+            // The blocked calls still advance the clock that unblocks them.
+            self.region_tick();
+            // SAFETY: as above.
+            if unsafe { self.large_regions.as_ref() }.is_some_and(|set| set.share_blocked) {
+                return Err(false);
+            }
+        }
+        self.region_alloc_run(size, align).ok_or(false)
+    }
+
+    /// The gate opened: spans a region now replaces leave the Large cache.
+    #[cold]
+    fn flush_large_cache_for_regions(&mut self) {
+        while self.evict_one_oldest() {}
+        self.trim_peak_large_share();
+    }
+
+    /// Whether a freed span of `usable` bytes must not enter the Large cache:
+    /// while regions serve `Auto`, only spans above the block limit can be
+    /// reused.
+    #[inline]
+    #[allow(unsafe_code)] // owner-only sidecar read.
+    pub(in crate::alloc_core) fn region_refuses_cache(&self, usable: usize) -> bool {
+        self.large_region.mode() == LargeRegionMode::Auto
+            && self.dense_gate.is_open()
+            && usable <= self.large_region.max_block_bytes()
+            && huge_page_policy_untouched()
+            // SAFETY: non-null is this core's live sidecar; only read here.
+            && !unsafe { self.large_regions.as_ref() }
+                .is_some_and(|set| set.share_blocked || set.overflow || set.disabled)
     }
 
     #[inline(never)]
@@ -161,9 +222,11 @@ impl AllocCore {
         let set = unsafe { &mut *self.large_regions };
         if set.map_wait > 0 {
             set.map_wait -= 1;
+            set.overflow = true;
             return false;
         }
         if set.mapped >= limit {
+            set.overflow = true;
             return false;
         }
         let mut mapping = map_region(bytes);
@@ -176,6 +239,7 @@ impl AllocCore {
         let Some(((base, reservation, reservation_len), advised)) = mapping else {
             set.map_refused += 1;
             set.map_wait = MAP_WAIT;
+            set.overflow = true;
             return false;
         };
         let index = (0..set.used)
@@ -245,13 +309,34 @@ impl AllocCore {
     }
 }
 
-/// What `Auto` needs beyond its config row.
-fn auto_ground() -> bool {
+#[cfg(not(feature = "numa-aware"))]
+fn prefault_on() -> bool {
     #[cfg(feature = "large-dense-levers")]
-    if crate::alloc_core::large_dense_flags::prefault_fresh_large_enabled() {
-        return false;
+    return crate::alloc_core::large_dense_flags::prefault_fresh_large_enabled();
+    #[cfg(not(feature = "large-dense-levers"))]
+    false
+}
+
+/// No run-time huge-page policy was ever published.
+#[inline]
+fn huge_page_policy_untouched() -> bool {
+    #[cfg(not(feature = "numa-aware"))]
+    {
+        crate::alloc_core::policy::large_thp_runtime::ThpPolicyRuntime::current_version() == 0
     }
-    aligned_vmem::thp_madvise_mode()
+    #[cfg(feature = "numa-aware")]
+    false
+}
+
+/// The process tuple is the default one, which the gate's sampling needs.
+fn default_thp_tuple() -> bool {
+    #[cfg(not(feature = "numa-aware"))]
+    {
+        use crate::alloc_core::policy::large_thp_runtime::{ThpRuntime, ThpTuple};
+        !prefault_on() && ThpRuntime::current() == ThpTuple::DEFAULT
+    }
+    #[cfg(feature = "numa-aware")]
+    false
 }
 
 /// A run-time huge-page policy that is `Off` or has a budget stops new runs.

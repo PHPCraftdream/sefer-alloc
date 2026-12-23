@@ -26,11 +26,12 @@ fn always(region: fn(LargeRegionConfig) -> LargeRegionConfig) -> ResolvedLargeRe
     resolve(base(), region(knobs(LargeRegionMode::Always)))
 }
 
-/// Rejects: a default mode that changes behaviour, and switched-off configs
-/// that keep sizes and so compare unequal.
+/// Rejects: a default mode other than `Auto`, and switched-off configs that
+/// keep sizes and so compare unequal.
 #[test]
-fn unset_and_off_resolve_to_nothing() {
-    let off = base().resolved_large_region();
+fn unset_is_auto_and_off_resolves_to_nothing() {
+    assert_eq!(base().resolved_large_region().mode(), LargeRegionMode::Auto);
+    let off = resolve(base(), knobs(LargeRegionMode::Off));
     assert_eq!(off.mode(), LargeRegionMode::Off);
     assert_eq!(off.region_bytes(), 0);
     assert_eq!(off.max_bytes(), 0);

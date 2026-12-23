@@ -117,7 +117,14 @@ impl AllocCore {
             // `large_cache_deposit_budget_infeasible`'s doc for rationale.
             self.large_cache_note_free(usable_size);
             let mut admitted: Option<usize> = None;
-            if hdr.large_align < SEGMENT && !self.large_cache_deposit_budget_infeasible(usable_size)
+            // `large-region`: as in the own-thread free.
+            #[cfg(feature = "large-region")]
+            let replaced = self.region_refuses_cache(usable_size);
+            #[cfg(not(feature = "large-region"))]
+            let replaced = false;
+            if hdr.large_align < SEGMENT
+                && !replaced
+                && !self.large_cache_deposit_budget_infeasible(usable_size)
             {
                 loop {
                     let free_slot = self.large_cache_find_free_slot();
@@ -182,7 +189,7 @@ impl AllocCore {
                 self.large_cache_used_bytes += usable_size;
                 return;
             }
-            if hdr.large_align < SEGMENT {
+            if hdr.large_align < SEGMENT && !replaced {
                 self.large_cache_note_gone(usable_size); // J14: refused under pressure
             }
         }

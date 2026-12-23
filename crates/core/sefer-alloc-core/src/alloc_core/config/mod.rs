@@ -30,6 +30,9 @@ pub mod continuation_bounds;
 pub mod dense_large_gate;
 #[cfg(feature = "dense-large-huge")]
 pub mod dense_large_gate_stats;
+/// `large-region`: the gate's routing answer.
+#[cfg(feature = "large-region")]
+pub mod dense_large_route;
 
 #[doc(hidden)]
 pub mod virgin_mask;

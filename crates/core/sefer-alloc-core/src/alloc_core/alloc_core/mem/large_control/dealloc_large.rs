@@ -160,7 +160,13 @@ impl AllocCore {
             // predictor for the eviction loop below).
             self.large_cache_note_free(usable_size);
             let mut admitted: Option<usize> = None;
+            // `large-region`: while regions serve `Auto`, smaller spans leave.
+            #[cfg(feature = "large-region")]
+            let replaced = self.region_refuses_cache(usable_size);
+            #[cfg(not(feature = "large-region"))]
+            let replaced = false;
             if stale.large_align < os::SEGMENT
+                && !replaced
                 && !self.large_cache_deposit_budget_infeasible(usable_size)
             {
                 loop {
@@ -187,7 +193,7 @@ impl AllocCore {
                 }
             }
 
-            if admitted.is_none() && stale.large_align < os::SEGMENT {
+            if admitted.is_none() && !replaced && stale.large_align < os::SEGMENT {
                 self.large_cache_note_gone(usable_size); // J14: refused under pressure
             }
             if let Some(slot_idx) = admitted {
