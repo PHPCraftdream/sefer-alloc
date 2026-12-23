@@ -3382,7 +3382,7 @@ stays as an `[L]` revisit item; no runtime change shipped for it. Evidence:
    > - **Status:** OPEN — code and tests in the tree, default off, in no bundle.
    > - **Current number-or-verdict:** P662, head/base. Linux (six hosts) GO: `wild` 0.9723 [0.9686; 0.9760], `phase` 0.9760. Windows (twelve hosts): `wild` 0.9778 [0.9751; 0.9806], `phase` 0.9838, but `grow64` 1.0005 [0.9852; 1.0160] against a bound of 1.015: undecided after the last run, so not adopted by the preregistered rule.
    > - **Next trigger:** the owner's decision on a recorded exception for that bound; without one it stays a separate flag.
-   > - **Evidence:** `docs/perf/P662_RESULTS.md`, `docs/perf/P662_DEEP_MAGAZINE.md`; behaviour: `tests/deep_magazine.rs`, `tests/deep_magazine_untouched.rs`.
+   > - **Evidence:** `docs/perf/P662_RESULTS.md`, `docs/perf/P667_WILD_PROFILE.md` (what is left on EPYC 7763), `docs/perf/P662_DEEP_MAGAZINE.md`; behaviour: `tests/deep_magazine.rs`, `tests/deep_magazine_untouched.rs`.
 
 174. **[A] `dense-large-huge` — density gate for Large huge-page advice: in `production-fast`; time 1.17 and peak 1.12 of mimalloc on `large_dense` remain.** (Filed 2026-12-23, task #592; owner-declared blocker: `large_dense` at 2.85 to 3.0 times mimalloc under `production-fast`.)
 
