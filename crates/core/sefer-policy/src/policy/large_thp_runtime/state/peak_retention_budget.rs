@@ -8,20 +8,22 @@ static LEDGER: ThpBudgetLedger = ThpBudgetLedger {
     used: AtomicU64::new(0),
 };
 
-/// Shares are charged and returned in whole [`STEP`](Self::STEP)s, so the
-/// charged total never exceeds [`BYTES`](Self::BYTES).
+/// Shares are charged and returned in whole [`STEP`](Self::STEP)s, each
+/// against the limit of the charging heap, so the charged total never exceeds
+/// the largest configured limit.
 pub struct PeakRetentionBudget;
 
 impl PeakRetentionBudget {
-    /// The budget of the process.
+    /// The default limit of the process.
     pub const BYTES: usize = 768 << 20;
     /// The unit of a share.
     pub const STEP: usize = 32 << 20;
 
-    /// Charge `bytes` (a multiple of [`STEP`](Self::STEP)), all or nothing.
+    /// Charge `bytes` (a multiple of [`STEP`](Self::STEP)), all or nothing:
+    /// refused if the total would exceed `limit`.
     #[must_use]
-    pub fn try_take(bytes: usize) -> bool {
-        let got = LEDGER.try_reserve(bytes, Self::BYTES);
+    pub fn try_take(bytes: usize, limit: usize) -> bool {
+        let got = LEDGER.try_reserve(bytes, limit);
         if got != bytes {
             LEDGER.give_back(got);
         }

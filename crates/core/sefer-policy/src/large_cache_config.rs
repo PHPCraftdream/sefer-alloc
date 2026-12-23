@@ -23,6 +23,7 @@
 //! | `decay_rate_percent` | `10` % | `SEFER_LARGE_CACHE_DECAY_RATE` unset |
 //! | `mode` | `LargeCacheMode::Lazy` | `SEFER_LARGE_CACHE_MODE` unset |
 //! | `decommit_cached_payload` | mandatory choice (no default) | new knob (task #536); mandatory since task #544 |
+//! | `peak_retention_bytes` | `None` (768 MiB; inert without `peak-retention`) | new knob |
 //!
 //! ## Builder contract
 //!
@@ -103,7 +104,7 @@ use crate::small_segment_pool_config::SmallSegmentPoolConfig;
 mod decommit;
 #[cfg(feature = "alloc-decommit")]
 mod large_dense;
-#[cfg(feature = "peak-retention")]
+#[cfg(feature = "alloc-decommit")]
 mod peak_retention;
 #[cfg(feature = "alloc-decommit")]
 mod thp;
@@ -390,6 +391,15 @@ pub struct LargeCacheConfig {
 
     #[doc = include_str!("large_cache_config/docs/p619_decommit_cached_payload.md")]
     pub decommit_cached_payload: CachedPayloadDecommit,
+
+    /// `peak-retention`: how many bytes the process may keep above the
+    /// `production` limits; `None` = 768 MiB, rounded down to 32 MiB, `0`
+    /// off. One ledger serves all heaps and each charges it against its own
+    /// value: a heap never raises the total above its value, so the total
+    /// never exceeds the largest one. `Release`, an explicit `budget_bytes`
+    /// or pool knob, or a headroom below 256 MiB still switch the retention
+    /// off. Inert without the feature.
+    pub peak_retention_bytes: Option<usize>,
 }
 
 /// Default of [`LargeCacheConfig::huge_page_after_segments`]: the very first
@@ -454,6 +464,7 @@ impl LargeCacheConfig {
             huge_page_origins: None,
             huge_page_realloc_min_bytes: None,
             decommit_cached_payload: choice,
+            peak_retention_bytes: None,
         }
     }
 

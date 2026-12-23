@@ -221,9 +221,9 @@ pub(in crate::alloc_core) struct LargeCacheDecayConfig {
     /// Windows a hit recommits it before use. Resolved from the config and
     /// compared by `live_config_matches` through this struct.
     pub(in crate::alloc_core) decommit_cached_payload: bool,
-    /// `peak-retention`: the config leaves the retention to this policy.
+    /// `peak-retention`: the limit of this heap in bytes, 0 = off.
     #[cfg(feature = "peak-retention")]
-    pub(in crate::alloc_core) peak_retention: bool,
+    pub(in crate::alloc_core) peak_retention_bytes: usize,
 }
 
 /// One entry in the large-segment free-cache.

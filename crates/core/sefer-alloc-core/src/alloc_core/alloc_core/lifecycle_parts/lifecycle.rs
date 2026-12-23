@@ -61,7 +61,7 @@ impl LargeCacheDecayConfig {
             adaptive_budget: cfg.budget_bytes.is_none(),
             decommit_cached_payload: cfg.resolved_decommit_cached_payload(),
             #[cfg(feature = "peak-retention")]
-            peak_retention: cfg.resolved_peak_retention(),
+            peak_retention_bytes: cfg.resolved_peak_retention_bytes(),
         }
     }
 }
@@ -455,7 +455,7 @@ impl AllocCore {
                 adaptive_budget: true,
                 decommit_cached_payload: false,
                 #[cfg(feature = "peak-retention")]
-                peak_retention: false,
+                peak_retention_bytes: 0,
             },
             #[cfg(feature = "alloc-decommit")]
             last_decay_tick: None,
