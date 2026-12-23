@@ -1,0 +1,123 @@
+# Manual-only P645 slot (task #590); design docs/perf/P645_WINDOWS_G1_STANDING_DESIGN.md.
+# One dispatch = one job = one host = one recorded CPU class. Every round runs
+# binaries linked in its own section order. 7 scenarios x 12 rounds x 32 launches = 2688.
+name: p645-windows-g1-standing-manual
+# the dispatch ledger reads this title: "census..." and "trial..." are never evidence
+run-name: p645 ${{ inputs.note }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      note:
+        description: Dispatch note; "census..." records the machine only, "trial..." is a tooling run that never enters the series
+        required: false
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  p645-slot:
+    runs-on: windows-latest
+    timeout-minutes: 150
+    defaults:
+      run:
+        shell: bash
+    env:
+      DISPATCH_NOTE: ${{ inputs.note }}
+      RUN_ID: ${{ github.run_id }}
+      RUN_ATTEMPT: ${{ github.run_attempt }}
+      TOOL: python -B -I -X utf8 docs/perf/p645/p645_tools.py
+      LAYOUT: python -B -I -X utf8 docs/perf/p645/p645_layout.py
+    steps:
+      - name: Record machine class (first step, before checkout and build; fail closed without a CPU name)
+        shell: pwsh
+        run: |
+          if ($env:RUN_ATTEMPT -ne '1') { throw 'a re-run attempt is never evidence; dispatch a new run' }
+          $reg = { param($k, $v) [Microsoft.Win32.Registry]::GetValue("HKEY_LOCAL_MACHINE\$k", $v, $null) }  # one value: Get-ItemProperty fails on the binary ones
+          $cpu = & $reg 'HARDWARE\DESCRIPTION\System\CentralProcessor\0' 'ProcessorNameString'
+          if ([string]::IsNullOrWhiteSpace($cpu)) { throw 'CPU model is empty; the CPU class is undefined' }
+          $nt = 'SOFTWARE\Microsoft\Windows NT\CurrentVersion'
+          $lines = @(
+            "cpu_model: $cpu",
+            "cpu_vcpus: $env:NUMBER_OF_PROCESSORS",
+            "os_build: $(& $reg $nt 'CurrentBuild').$(& $reg $nt 'UBR')",
+            "runner_image: $env:ImageOS/$env:ImageVersion",
+            "run_id: $env:RUN_ID",
+            "run_attempt: $env:RUN_ATTEMPT",
+            "dispatch_note: $env:DISPATCH_NOTE")
+          New-Item -ItemType Directory -Force "$env:RUNNER_TEMP\p645_out" | Out-Null
+          [IO.File]::WriteAllText("$env:RUNNER_TEMP\p645_out\machine.txt", ($lines -join "`n") + "`n")
+      - uses: actions/checkout@v5
+        if: ${{ !startsWith(inputs.note, 'census') }}
+      - uses: dtolnay/rust-toolchain@stable
+        if: ${{ !startsWith(inputs.note, 'census') }}
+      - name: Tools selftest and source identity
+        if: ${{ !startsWith(inputs.note, 'census') }}
+        run: |
+          set -euo pipefail
+          OUT="$(cygpath -m "$RUNNER_TEMP")/p645_out"
+          $TOOL selftest
+          $TOOL identity --out "$OUT"
+          for f in production-fast small-lane-batch peak-retention; do
+            grep -q "^$f = " Cargo.toml || { echo "this commit has no $f feature" >&2; exit 2; }
+          done
+      - name: Record that retention is active (diagnostic build of B, no timing taken)
+        if: ${{ !startsWith(inputs.note, 'census') }}
+        run: |
+          set -euo pipefail
+          OUT="$(cygpath -m "$RUNNER_TEMP")/p645_out"
+          export CARGO_TARGET_DIR="$(cygpath -m "$RUNNER_TEMP")/p645-diag"
+          cargo build --release --example g1_wild_judge --features "production-fast internals bench-internals"
+          : > "$OUT/activation.jsonl"
+          for s in grow64 wild; do
+            "$CARGO_TARGET_DIR/release/examples/g1_wild_judge.exe" "$s" sefer_default 1 1 | grep -a '^{' | tr -d '\r' >> "$OUT/activation.jsonl"
+          done
+      - name: Build A and B once, capturing the linker inputs
+        if: ${{ !startsWith(inputs.note, 'census') }}
+        run: |
+          set -euo pipefail
+          T="$(cygpath -m "$RUNNER_TEMP")"
+          $LAYOUT shim --dir "$T/p645-shim"
+          shim="$(cygpath -w "$T/p645-shim/linkwrap.bat")"
+          for b in A B; do
+            case $b in A) f="production" ;; B) f="production-fast" ;; esac
+            CARGO_TARGET_DIR="$T/p645-$b" P645_CAPTURE="$T/p645-cap-$b" \
+              cargo rustc --release --example g1_wild_judge --features "$f" -- -C "linker=$shim"
+            test -f "$T/p645-cap-$b/link.json"
+          done
+      - name: Relink A and B in twelve link orders
+        if: ${{ !startsWith(inputs.note, 'census') }}
+        run: |
+          set -euo pipefail
+          T="$(cygpath -m "$RUNNER_TEMP")"
+          OUT="$T/p645_out"
+          : > "$OUT/layouts.txt"
+          : > "$OUT/layout_stats.jsonl"
+          for b in A B; do
+            $LAYOUT relink --capture "$T/p645-cap-$b" --build "$b" --bin-dir "$T/p645-bin" \
+              --layouts "$OUT/layouts.txt" --stats "$OUT/layout_stats.jsonl"
+          done
+          cat "$OUT/layouts.txt"
+      - name: Serial collection (one fresh process per launch; seed 1, scale 1)
+        if: ${{ !startsWith(inputs.note, 'census') }}
+        run: |
+          set -euo pipefail
+          T="$(cygpath -m "$RUNNER_TEMP")"
+          $TOOL run --bin-dir "$T/p645-bin" --out "$T/p645_out"
+      - name: Collect, validate and reduce (fail closed)
+        if: ${{ !startsWith(inputs.note, 'census') }}
+        run: |
+          set -euo pipefail
+          OUT="$(cygpath -m "$RUNNER_TEMP")/p645_out"
+          $TOOL collect --dir "$OUT"
+          $TOOL reduce --dir "$OUT" | tr -d '\r' | tee "$OUT/reduced.txt"
+          rm -f "$OUT/launches.jsonl"
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: p645-slot-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/p645_out/
+          if-no-files-found: error
+          retention-days: 30

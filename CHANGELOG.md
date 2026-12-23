@@ -26,7 +26,11 @@ see [docs/changelog/README.md](docs/changelog/README.md) for the table of conten
 
 ### perf(runtime): no frame on the magazine-hit path of `alloc`, task #590 (2026-12-23)
 
-- [perf(runtime)] `GlobalAlloc::alloc` (under `fastbin`) now tries the magazine pop first and leaves to two outlined cold arms: no bound heap yet (first allocation of a thread, teardown), and magazine miss or Large layout. The arms take the layout as arguments and return the final result, so the hit path has no value to keep across a call. New `#[doc(hidden)]` `HeapCore::alloc_magazine_hit`. The process-exit null check stays on both cold arms; a magazine hit never returns null and no longer tests it. `alloc_zeroed`, `realloc` and `dealloc` are not changed. No speedup is claimed; not measured, and the machine code is not yet confirmed by a CI dump.
+- [perf(runtime)] `GlobalAlloc::alloc` (under `fastbin`) now tries the magazine pop first and leaves to two outlined cold arms: no bound heap yet (first allocation of a thread, teardown), and magazine miss or Large layout. The arms take the layout as arguments and return the final result, so the hit path has no value to keep across a call. New `#[doc(hidden)]` `HeapCore::alloc_magazine_hit`. The process-exit null check stays on both cold arms; a magazine hit never returns null and no longer tests it. `alloc_zeroed`, `realloc` and `dealloc` are not changed. A CI dump (run 51281012933) shows the hit path of `production-fast` at 38 instructions instead of 45 on Windows and 35 instead of 41 on Linux, with no push and no stack adjustment. No speedup is claimed; not measured.
+
+### Bench: P645, the Windows series against mimalloc is preregistered, task #590 (2026-12-23)
+
+- [measurement] Design, tools and a manual-only Windows workflow for the standing of `production` and `production-fast` against mimalloc 0.1.52, with link orders randomized by renaming COFF code sections (`docs/perf/P645_WINDOWS_G1_STANDING_DESIGN.md`, `docs/perf/p645/`, `.github/workflows/p645_slot.yml`). Nothing dispatched or measured; runtime, features and defaults unchanged.
 
 ### perf(opt-in): one setting for `peak-retention`, task #583 (2026-12-23)
 
