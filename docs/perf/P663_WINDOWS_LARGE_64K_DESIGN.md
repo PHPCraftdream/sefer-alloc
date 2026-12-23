@@ -1,8 +1,8 @@
 # P663: 64 KiB pages for Large blocks behind the density gate (64-bit Windows)
 
 Design, 2026-12-23, task #595. Feature `windows-large-64k-pages` (implies `windows-64k-pages` and
-`dense-large-huge`; in no bundle). The first form, without the
-one-call check, is measured in `P663_RESULTS.md`; the present one is not. The reason to build it is the ungated probe
+`dense-large-huge`; in no bundle). Both forms, without and
+with the one-call check, are measured in `P663_RESULTS.md`. The reason to build it is the ungated probe
 `P659_PROBE_RESULTS.md`.
 
 ## Behaviour

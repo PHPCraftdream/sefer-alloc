@@ -3392,12 +3392,12 @@ stays as an `[L]` revisit item; no runtime change shipped for it. Evidence:
    > - **Next trigger:** the owner's decision on the shared regions (item 162, P646), which would replace this advice and lower the peak.
    > - **Evidence:** `tests/dense_large_gate_logic.rs`, `tests/dense_large_gate_heap.rs`; `docs/perf/P650_DENSE_GATE_RESULTS.md`, `docs/perf/P650_DENSE_GATE_DIGEST.md`.
 
-178. **[A] `windows-large-64k-pages` — 64 KiB pages for Large blocks behind the density gate on Windows: first form NO-GO by `large`, changed form not measured.** (Filed 2026-12-23, task #595.)
+178. **[A] `windows-large-64k-pages` — 64 KiB pages for Large blocks behind the density gate on Windows: faster than mimalloc on dense blocks, one memory condition missed by 0.25 %.** (Filed 2026-12-23, task #595.)
 
    > **Current state**
    > - **Status:** OPEN — code and tests in the tree, default off, in no bundle.
-   > - **Current number-or-verdict:** P663, first form (six Windows hosts): `large_dense` head/mi 0.8830 [0.8096; 0.9631], but `large` head/base 1.0182 [0.9981; 1.0387] against 1.015, a NO-GO. With `windows-large-spans` on both sides: 0.7931 [0.7415; 0.8483] and 1.0213 [1.0083; 1.0344], also a NO-GO. The density query now settles a sparse block in one call; that form is not measured. The ungated probe (P659, six Windows hosts) gave `large_dense` head/mi 0.8468 [0.7737; 0.9269], and `large` 2.1 times slower with 221 instead of 23 MiB peak, which the gate is to prevent.
-   > - **Next trigger:** the preregistered run of the changed form (`docs/perf/P663_PREREG.md`, amendment).
+   > - **Current number-or-verdict:** P663, changed form (six Windows hosts): `large_dense` head/mi 0.8465 [0.7913; 0.9055], `large` head/base 1.0069 [1.0027; 1.0111], the other scenarios equal to the base; time GO. The preregistered peak condition is missed: 1962.1 MiB against 1957.2 of the base (1.110 of mimalloc). The first form was a NO-GO by `large` (1.0182).
+   > - **Next trigger:** the run with `windows-large-spans` on both sides (`docs/perf/P663_PREREG.md`, second amendment) and the owner's decision.
    > - **Evidence:** `docs/perf/P663_RESULTS.md`, `docs/perf/P663_WINDOWS_LARGE_64K_DESIGN.md`, `docs/perf/P659_PROBE_RESULTS.md`; behaviour: `tests/windows_large_64k_pages*.rs`, `crates/platform/aligned-vmem/tests/windows_resident_pages.rs`.
 
 ## Recently resolved (closure trail — do not re-list as open)

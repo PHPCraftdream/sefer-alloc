@@ -1,7 +1,7 @@
-# P663 results: 64 KiB pages behind the density gate, first form
+# P663 results: 64 KiB pages behind the density gate
 
 Measurement, 2026-12-23, task #595. Preregistration `docs/perf/P663_PREREG.md`; generated tables
-`docs/perf/P663_ALONE_DIGEST.md`; raw records `docs/perf/p663/alone/`. Run 51414753809, six Windows hosts, all valid;
+`docs/perf/P663_ALONE_DIGEST.md` (first form), `docs/perf/P663_ALONE2_DIGEST.md` (changed form); raw records `docs/perf/p663/alone/`. Run 51414753809, six Windows hosts, all valid;
 entry point `sefer_default`; both sides at `a8822abfe9c2446b334fd2948cb23740fe875885`, base `production-fast`, head the
 same plus `windows-large-64k-pages`.
 
@@ -32,7 +32,22 @@ Run 51414777468, six Windows hosts, all valid; `docs/perf/P663_WITH_SPANS_DIGEST
   peak working set is 1775 MiB against 1768 for mimalloc.
 - Activation as registered: 214 Large reservations with 64 KiB pages in `large_dense`, 0 elsewhere.
 
-## Next
+## The changed form (one-call density check)
 
-The query is changed: a block that is clearly sparse is now recognised by one call. The changed code gets its own
-preregistered run (`docs/perf/P663_PREREG.md`, amendment); the run above stays a NO-GO for the first form.
+A block that is clearly sparse is now recognised by one call. Run 51428314999, six Windows hosts, all valid, both sides at
+`5202f7b66` (tag `measured-20261223/p663b`); records `docs/perf/p663/alone2/`. The first form stays a NO-GO; its runs are
+not pooled with this one.
+
+| pooled [95 % CI] | first form | changed form | rule | met |
+|---|---|---|---|---|
+| `large_dense` head/mi | 0.8830 [0.8096; 0.9631] | **0.8465** [0.7913; 0.9055] | upper bound 1.00 | yes |
+| `large` head/base | 1.0182 [0.9981; 1.0387] | 1.0069 [1.0027; 1.0111] | upper bound 1.015 | yes |
+| the other six head/base | 0.9968 to 1.0045 | 0.9980 to 1.0026, upper bounds up to 1.0119 | upper bound 1.015 | yes |
+| `large_dense` peak working set | 1962.1 MiB | 1962.1 MiB, the same in every job | 1.10 of mimalloc (1767.7) or the base's (1957.2) | **no, by 4.9 MiB** |
+
+- **Time: GO** (the tool's verdict; it checks the bounds and the memory guard).
+- **The peak condition of the preregistration, which the tool does not check, is missed in every job:** 1.110 of
+  mimalloc and 0.25 % above the base. The preregistration named the 1962 MiB beforehand and meant to accept it, but as
+  written the condition fails, so the feature does not join `production-fast` without the owner's decision.
+- `large` still costs 0.7 %, a little more than the predicted 0.5 %; the interval excludes 1.
+- **Activation as registered:** 182 Large reservations with 64 KiB pages in `large_dense`, 0 elsewhere.

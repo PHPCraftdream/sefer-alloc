@@ -34,3 +34,13 @@ changed code.
 - **Limit:** this is the second form tried. If it is not a GO after at most two runs, the feature stays a separate flag
   and is not measured again without a new mechanism.
 - The run with `windows-large-spans` on both sides (`with_spans`) measures the first form and is reported only.
+
+## Second amendment, 2026-12-23: the changed form together with `windows-large-spans`
+
+Written after the changed form's run alone (`docs/perf/P663_RESULTS.md`) and before any run of it with the finer spans.
+
+- **Run** (`docs/perf/p663/with_spans2/prereg.json`): both sides at `5202f7b66`, base `production-fast windows-large-spans`,
+  head the same plus `windows-large-64k-pages`. The rule is the original one, including the peak condition, which is
+  checked by hand per job. One more run if undecided.
+- It is the verdict if the owner puts `windows-large-spans` into `production-fast`; otherwise it is reported only.
+- **Prediction:** `large_dense` head/mi 0.74 to 0.82, peak at most 1.01 of mimalloc, `large` head/base at most 1.01.
