@@ -37,6 +37,10 @@ see [docs/changelog/README.md](docs/changelog/README.md) for the table of conten
 
 - [perf(opt-in)] New feature `class-run-records` (off by default, in no bundle): the class of carved blocks below 1 KiB is recorded per run, up to two run descriptors per 4 KiB page, instead of one byte per block; a third run in a page falls back to the byte record. The same frees are accepted and rejected. Cost: the sidecar span of a 4 MiB segment grows from 52 to 60 KiB. No speedup is claimed; not measured (`docs/perf/P641_CLASS_RUN_RECORDS_DESIGN.md`).
 
+### perf(opt-in): a threshold for the 64 KiB pages on Windows, task #590 (2026-12-23)
+
+- [perf(opt-in)] `windows-64k-pages` now starts at the 33rd ordinary small segment the process reserves, so programs below 128 MiB of small segments keep 4 KiB pages. New setting `LargeCacheConfig::windows_64k_pages_after_segments` (`1` from the first, `0` never; process-wide, first config wins) and `DEFAULT_WINDOWS_64K_PAGES_AFTER_SEGMENTS`. No speedup is claimed for the threshold; not measured.
+
 ### perf(opt-in): 64 KiB pages for small segments on Windows, task #590 (2026-12-23)
 
 - [perf(opt-in)] New feature `windows-64k-pages` (off by default, in no bundle): on 64-bit Windows an ordinary small segment is reserved and committed by `VirtualAlloc2` with `MEM_64K_PAGES`; a refusal switches it off for the process and today's path is used. Costs resident memory in 64 KiB steps. No speed claim: the allocator path is not measured (`docs/perf/OPEN_ITEMS.md` item 173).

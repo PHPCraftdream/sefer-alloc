@@ -34,6 +34,13 @@ mod sidecar_drain_outcome;
 mod reserve;
 #[cfg(all(feature = "alloc-decommit", not(feature = "numa-aware")))]
 pub(crate) use reserve::publish_huge_page_after;
+#[cfg(all(
+    feature = "alloc-decommit",
+    feature = "windows-64k-pages",
+    not(feature = "numa-aware"),
+    not(feature = "small-segment-lazy-commit")
+))]
+pub(crate) use reserve::publish_windows_64k_pages_after;
 #[cfg(all(feature = "bench-internals", not(feature = "numa-aware")))]
 pub(crate) use reserve::{huge_page_after, SMALL_SEGMENTS_RESERVED, THP_HINTED_SMALL_SEGMENTS};
 

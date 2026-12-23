@@ -40,8 +40,11 @@ runs:
     - name: windows-64k-pages (allocator path, Windows)
       if: ${{ !cancelled() }}
       run: |
-        cargo test --locked --features "production windows-64k-pages internals" --test windows_64k_pages 2>&1 | tee "$RUNNER_TEMP/win64k-alloc.log"
+        cargo test --locked --features "production windows-64k-pages internals" --test windows_64k_pages --test windows_64k_pages_after_config --test windows_64k_pages_threshold --test windows_64k_pages_never 2>&1 | tee "$RUNNER_TEMP/win64k-alloc.log"
         grep -F "test only_ordinary_small_segments_use_sixty_four_k_pages ... ok" "$RUNNER_TEMP/win64k-alloc.log"
+        grep -F "test default_is_the_thirty_third_segment ... ok" "$RUNNER_TEMP/win64k-alloc.log"
+        grep -F "test pages_start_at_the_configured_reservation_and_first_config_wins ... ok" "$RUNNER_TEMP/win64k-alloc.log"
+        grep -F "test zero_never_uses_sixty_four_k_pages ... ok" "$RUNNER_TEMP/win64k-alloc.log"
       shell: bash
     - name: b4-30 first-alloc stack budget (production internals, windows)
       if: ${{ !cancelled() }}

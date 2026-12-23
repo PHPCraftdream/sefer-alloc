@@ -248,9 +248,9 @@ stays as an `[L]` revisit item; no runtime change shipped for it. Evidence:
 173. **[L] `windows-64k-pages` — 64 KiB pages for ordinary small segments on Windows: implemented, not measured.** (Filed 2026-12-23, task #590 stage S3 fix 1.)
 
    > **Current state**
-   > - **Status:** OPEN — code and tests in the tree, default off, in no bundle.
-   > - **Current number-or-verdict:** none for the allocator. OS-level probe only (4 MiB regions against the plain path, hosted runners): first touch of all pages 43 to 49 % faster, release about 5 % faster, sparse use (one 4 KiB page per 64 KiB) 16 times the working set.
-   > - **Next trigger:** paired Windows A/B of `production` against `production windows-64k-pages` on the G1 scenarios, with `windows_64k_page_reservations()` above zero as the activation proof, page-fault count, and peak working set (and peak commit) against mimalloc. `wild` is the memory risk: an estimate from its size distribution (not a measurement) is about 25 MiB more resident memory. Then the owner rule for speedups with a memory cost applies (`production-fast`, not `production`).
+   > - **Status:** OPEN — code and tests in the tree, default off, in no bundle. Pages now start at the 33rd small segment of the process (`windows_64k_pages_after_segments`).
+   > - **Current number-or-verdict:** pair run on six Windows hosts, pages from the first ordinary segment: formal NO-GO (time: `growmix` 0.506, `regrow` 0.534, `grow1k` 0.659, `grow64` 0.850, `phase` 0.944, `wild` 0.989, `large` 1.011; peak working set grew on `phase`, `wild`, `large`). The threshold itself is not measured.
+   > - **Next trigger:** the same paired Windows run with the threshold 33, with `windows_64k_page_reservations()` above zero as the activation proof on the scenarios that cross it, and peak working set against the run without the feature.
    > - **Evidence:** `tests/windows_64k_pages.rs`, `crates/platform/aligned-vmem/tests/windows_64k_pages.rs`, `.../windows_64k_pages_refused.rs` (behaviour only).
 
 ### [D] Deferred designs — implement only if trigger/victim materializes
