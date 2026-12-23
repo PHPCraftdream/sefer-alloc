@@ -316,13 +316,6 @@ Item 107 is CLOSED (2026-10-13); it is not a current record here — its closure
 
 156. **[T, CLOSED 2026-09-30] Root rustdoc broken links and missing warning-strict CI gate.** Code and gate wiring accepted in `1ecb8a55` and `0bc0b691`; full scoped evidence and historical filing are in `RESOLVED.md` / `ARCHIVE.md` item 156. Remote CI was not executed; closure concerns the repaired links and implemented gate, not a remote-green claim.
 
-187. **[T] Dedicated worker/fallback TSan targets and path activation.**
-
-    - **Status:** OPEN — all five targets are selected by the TSan job; waiting for the first green run of the four added on 2026-12-23.
-    - **Current-number-or-verdict:** `r8_autonomous_maintenance` passed under TSan in CI run 51348602206. `r9_bounded_background_maintenance`, `r3_1_fallback_remote_free`, `r11_ph5c_registry_saturation_fallback` and `r8_terminal_global` were added (task #588); the step checks by name that the fallback, saturation and paused-producer tests ran, and those tests assert that their path was taken. Item 17 owns fallback proof coverage, item 186 pin acquisition modeling.
-    - **Next trigger:** close when that TSan step is green on `main`.
-    - **Evidence:** `docs/reviews/2026-10-08-src-review-xxs-round-17-P4.md` R17-CON-04(b); `.github/workflows/ci.yml` TSan selectors; `tests/tls_heap_teardown_ordering_stress.rs`; `src/global/maintenance_service.rs` worker/fallback visit.
-
 189. **[T] Evidence freshness checker lacks protected-source scope invalidation.**
 
     - **Status:** PARTIAL (2026-10-12) — the scope mechanism landed (`6a532896`): a row listed in `docs/evidence/source_scope.csv` turns RED (`evidence-src-stale`) when a literal scope path changed or an anchor no longer occurs exactly once; the checker self-test grew eight cases (8 of 106 failed before the change, 106 of 106 pass after) and a temporary scope on R6a-M5 produced the RED class in strict mode. The scope file is still empty: 136 strong rows are reported as `SRC-DRIFT-UNSCOPED` (counted, not red) and none has been migrated; that migration is the open remainder. The lines below are the pre-fix record.

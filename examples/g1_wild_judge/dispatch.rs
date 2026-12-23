@@ -1,5 +1,6 @@
-//! Per-arm allocator dispatch of the judge: the `#[inline(never)]` entry points `a_alloc`, `a_dealloc` and
-//! `a_realloc`. Moved verbatim out of `enabled.rs` (file-length limit); no behavior change.
+//! The `match`-on-the-arm entry points (`a_alloc`, `a_dealloc`, `a_realloc`):
+//! the path of the shared (historical) arms, see `shared_arm.rs`. The timed
+//! per-arm paths are in `per_arm.rs`.
 
 use std::alloc::{GlobalAlloc, Layout, System};
 
@@ -75,6 +76,8 @@ pub(super) fn a_alloc(arm: Arm, size: usize) -> *mut u8 {
             Arm::Sefer => SEFER.alloc(l),
             Arm::SeferDefault => SEFER_DEFAULT.alloc(l),
             Arm::SeferFastAdv => super::region_arm::FAST_ADV.alloc(l),
+            #[cfg(feature = "large-region")]
+            Arm::SeferRegionAlways => super::region_always::REGION_ALWAYS.alloc(l),
             Arm::Region(kind) => super::region_arm::alloc(kind, l),
             Arm::SeferPool => SEFER_POOL.alloc(l),
             #[cfg(feature = "carve-first")]
@@ -326,6 +329,14 @@ pub(super) fn a_alloc(arm: Arm, size: usize) -> *mut u8 {
             Arm::SeferIdle1 => {
                 unreachable!("idle protocol arm rejected before workload")
             }
+            #[cfg(judge_extra_arms)]
+            Arm::Extra1 => super::extra_arms::EXTRA1.alloc(l),
+            #[cfg(judge_extra_arms)]
+            Arm::Extra2 => super::extra_arms::EXTRA2.alloc(l),
+            #[cfg(judge_extra_arms)]
+            Arm::Extra3 => super::extra_arms::EXTRA3.alloc(l),
+            #[cfg(judge_extra_arms)]
+            Arm::Extra4 => super::extra_arms::EXTRA4.alloc(l),
             Arm::Mi => MI.alloc(l),
             Arm::Sys => System.alloc(l),
         }
@@ -341,6 +352,8 @@ pub(super) fn a_dealloc(arm: Arm, p: *mut u8, size: usize) {
             Arm::Sefer => SEFER.dealloc(p, l),
             Arm::SeferDefault => SEFER_DEFAULT.dealloc(p, l),
             Arm::SeferFastAdv => super::region_arm::FAST_ADV.dealloc(p, l),
+            #[cfg(feature = "large-region")]
+            Arm::SeferRegionAlways => super::region_always::REGION_ALWAYS.dealloc(p, l),
             Arm::Region(kind) => super::region_arm::dealloc(kind, p, l),
             Arm::SeferPool => SEFER_POOL.dealloc(p, l),
             #[cfg(feature = "carve-first")]
@@ -592,6 +605,14 @@ pub(super) fn a_dealloc(arm: Arm, p: *mut u8, size: usize) {
             Arm::SeferIdle1 => {
                 unreachable!("idle protocol arm rejected before workload")
             }
+            #[cfg(judge_extra_arms)]
+            Arm::Extra1 => super::extra_arms::EXTRA1.dealloc(p, l),
+            #[cfg(judge_extra_arms)]
+            Arm::Extra2 => super::extra_arms::EXTRA2.dealloc(p, l),
+            #[cfg(judge_extra_arms)]
+            Arm::Extra3 => super::extra_arms::EXTRA3.dealloc(p, l),
+            #[cfg(judge_extra_arms)]
+            Arm::Extra4 => super::extra_arms::EXTRA4.dealloc(p, l),
             Arm::Mi => MI.dealloc(p, l),
             Arm::Sys => System.dealloc(p, l),
         }
@@ -607,6 +628,8 @@ pub(super) fn a_realloc(arm: Arm, p: *mut u8, old: usize, new: usize) -> *mut u8
             Arm::Sefer => SEFER.realloc(p, l, new),
             Arm::SeferDefault => SEFER_DEFAULT.realloc(p, l, new),
             Arm::SeferFastAdv => super::region_arm::FAST_ADV.realloc(p, l, new),
+            #[cfg(feature = "large-region")]
+            Arm::SeferRegionAlways => super::region_always::REGION_ALWAYS.realloc(p, l, new),
             Arm::Region(kind) => super::region_arm::realloc(kind, p, l, new),
             Arm::SeferPool => SEFER_POOL.realloc(p, l, new),
             #[cfg(feature = "carve-first")]
@@ -858,6 +881,14 @@ pub(super) fn a_realloc(arm: Arm, p: *mut u8, old: usize, new: usize) -> *mut u8
             Arm::SeferIdle1 => {
                 unreachable!("idle protocol arm rejected before workload")
             }
+            #[cfg(judge_extra_arms)]
+            Arm::Extra1 => super::extra_arms::EXTRA1.realloc(p, l, new),
+            #[cfg(judge_extra_arms)]
+            Arm::Extra2 => super::extra_arms::EXTRA2.realloc(p, l, new),
+            #[cfg(judge_extra_arms)]
+            Arm::Extra3 => super::extra_arms::EXTRA3.realloc(p, l, new),
+            #[cfg(judge_extra_arms)]
+            Arm::Extra4 => super::extra_arms::EXTRA4.realloc(p, l, new),
             Arm::Mi => MI.realloc(p, l, new),
             Arm::Sys => System.realloc(p, l, new),
         }

@@ -107,6 +107,9 @@ pub use config::dense_large_gate;
 #[cfg(feature = "dense-large-huge")]
 #[doc(hidden)]
 pub use config::dense_large_gate_stats;
+#[cfg(feature = "large-region")]
+#[doc(hidden)]
+pub use config::dense_large_route;
 #[doc(hidden)]
 pub use config::medium_promotion::medium_promotion_reachable;
 #[cfg(feature = "alloc-global")]
@@ -360,6 +363,12 @@ pub use alloc_core::{
 #[cfg(all(feature = "alloc-decommit", feature = "bench-internals"))]
 pub use alloc_core_small_pool::{SegmentStateAccount, SegmentStateReconciliation};
 pub use cached_payload_decommit::CachedPayloadDecommit;
+#[cfg(feature = "large-region")]
+pub use large::region::LargeRegionStats;
+#[cfg(feature = "large-region")]
+pub use large_cache_config::large_region::{
+    LargeRegionConfig, LargeRegionMode, ResolvedLargeRegion,
+};
 #[cfg(feature = "alloc-decommit")]
 pub use large_cache_config::LargeCacheConfig;
 #[cfg(feature = "alloc-decommit")]

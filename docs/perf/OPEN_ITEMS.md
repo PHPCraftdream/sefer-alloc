@@ -129,6 +129,7 @@ stays as an `[L]` revisit item; no runtime change shipped for it. Evidence:
    > - **Next trigger:** root-cause research and a new measurement (task #589).
    > - **Earlier trigger:** the owner decision on the P607 outcome (below): no tested cache-budget/headroom/THP-cap combination on the u256k base closes BOTH time and memory on `large_dense`, and five arms print the frozen OUTCOME 3 next step ("next lever / kernel_ms analysis; if kernel_ms still dominates, the gap is not cache-addressable — escalate to a fault-path diagnostic"). Concretely: EITHER the owner names a user flag from the measured combinations (never a default), OR a NEW preregistered fault-path/kernel_ms diagnostic slot is designed (not a rerun of P607; the mechanism question needs its own question and host). The controlling Update is P607 results (2026-12-19, task #363) below.
    > - **Evidence:** P606 slot 1 `docs/perf/P606_SLOT1_COVERAGE_ARMS_RESULTS.md` (canonical; the former thin shim `docs/perf/P606_SLOT1_RESULTS.md` was removed on 2026-12-19, task #514), CSV `docs/perf/P606_SLOT1_RESULTS_summary.csv` (byte-identical mirror `docs/perf/P606_SLOT1_COVERAGE_ARMS_RESULTS_summary.csv`), digest `docs/perf/p606/p606_s1_digest.py`, archives + manifest `docs/perf/p606/results/`; P606 slot 2 `docs/perf/P606_SLOT2_MECHANISM_RESULTS.md`, CSV `docs/perf/p606/P606_S2_MECH_summary.csv`; P607 design `docs/perf/P607_COVERAGE_CACHE_COMBINATIONS_DESIGN.md`.
+   > - **Update (2026-12-23, task #589, owner's decision; Status stays OPEN):** the shared regions are built in spite of the formal NO-GO of P646, switched and sized by configuration. Design, stages and stop rules: `docs/perf/P654_LARGE_REGION_PRODUCT_DESIGN.md`.
    > - **Update (2026-12-23, task #589, P646 stage 0 results — measurement-only, no runtime/default change; Status stays OPEN):** formal NO-GO: `r64`/`mi` on `large_dense` is 0.9206 to 0.9573 (point, six jobs; pooled 0.9363) with peak 0.84, but one of six upper bounds is 0.9877 against the preregistered 0.98; the gated arm `r64g` misses its bound on the three AMD jobs. The page-fault cause is confirmed. `docs/perf/P646_LARGE_REGION_STAGE0_RESULTS.md`. Whether stage 1 is built is the owner's decision; the opt-in `dense-large-huge` (task #592) is judged separately.
    > - **Update (2026-12-23, task #589, P646 stage 0 — owner: a blocker; preregistration, tools, a manual workflow and one trial run that is never evidence; NO series data, no runtime/default change; Status stays OPEN):** throwaway region emulator in the judge to confirm or refute the page-fault cause; the density gate was redesigned after the trial, `docs/perf/P646_LARGE_REGION_STAGE0_DESIGN.md`.
    > - **Update (2026-12-19, task #513, P454 — installed `#[global_allocator]` timing evidence, PR 596; measurement-only, no runtime/default change; Status stays OPEN):** report `docs/perf/P454_P410_GLOBAL_ALLOCATOR_RESULTS.md` (+ `docs/perf/P454_P410_GLOBAL_ALLOCATOR_RESULTS_summary.csv`; timing run `50249790312`, phase guard run `50249795581`). The owner criterion "upper bound of the paired 95% CI of `sefer_rmmin1/sefer` <= 1.00" is MET on realloc_x2_warm (GENERATED `ratios_realloc_x2_warm`: `sefer_rmmin1/sefer 0.4720 [0.4671; 0.4768]`, CSV verdict `upper<=1.00:yes`) and NOT MET on the phase guard (GENERATED `ratios_phase`: `sefer_rmmin1/sefer 0.9985 [0.9932; 1.0039]`, CSV verdict `upper<=1.00:no`). Cross-allocator context: `sefer/mi` realloc_x2_warm 2.8921 [2.7837; 3.0047] (with the knob, `sefer_rmmin1/mi` 1.3650 [1.3129; 1.4191]); `sefer/mi` phase 1.1943 [1.1863; 1.2024]. The cause of the `sefer`/`mi` gap on warm x2 is not established by the report ("not investigated here"; follow-up task #506).
@@ -204,14 +205,13 @@ stays as an `[L]` revisit item; no runtime change shipped for it. Evidence:
    > - **Next trigger:** the owner asks for a promotion decision, or for a Windows or multi-threaded measurement.
    > - **Evidence:** `tests/free_lane_own_bank.rs` (behaviour only); item 164 in the archive, section "A164 — closed 2026-12-23 (task #587)".
 
-172. **[L] `class-run-records` — opt-in class record per carved run instead of per block: not measured yet.** (Filed 2026-12-23, task #579; `P641_CLASS_RUN_RECORDS_DESIGN.md`.)
+172. **[L] `class-run-records` — class record per carved run instead of per block: in `production-fast`.** (Filed 2026-12-23, task #579; `P641_CLASS_RUN_RECORDS_DESIGN.md`.)
 
    > **Current state**
-   > - **Status:** OPEN — code and tests in the tree, default off, in neither `production` nor `production-fast`.
-   > - **Current number-or-verdict:** none for the code in the tree. The gain was seen only on a throwaway prototype that was not correct (arm `qr`, design section 2).
-   > - **Next trigger:** the measurement of design section 5, rules fixed before any data; then the owner decides whether it joins `production-fast`. A claim against mimalloc with it in needs a new confirming series.
-   > - **Evidence:** `docs/perf/P641_CLASS_RUN_RECORDS_DESIGN.md`; `tests/class_run_records_*.rs` and `tests/loom_class_run_records.rs` (behaviour only); README feature row.
-   > - **Update (2026-12-23, task #586):** the section 5 measurement is preregistered and tooled (`docs/perf/P647_CLASS_RUN_RECORDS_GATE_DESIGN.md`, workflow `p647_slot.yml`); not run. Next: trial dispatch, then batches of 30 jobs.
+   > - **Status:** OPEN — part of `production-fast` since 2026-12-23 (P647, GO); not in `production`.
+   > - **Current number-or-verdict:** 30 Linux hosts, over `production-fast` without it (AMD): `grow64` 0.9677, `growmix` 0.9737, `regrow` 0.9796, the other G1 scenarios 0.9971 to 1.0015; threaded exchange 1.0028 to 1.0159. Peak RSS of `grow64` 64 MiB lower, `growmix` 18, `regrow` 8; `grow1k` 2 MiB higher.
+   > - **Next trigger:** a request for it in `production` (it needs its own series over `production`), or a program with frees from other threads that slows down.
+   > - **Evidence:** `docs/perf/P647_CLASS_RUN_RECORDS_GATE_RESULTS.md` and its generated table; `tests/class_run_records_*.rs`, `tests/loom_class_run_records.rs`.
 
 152. **[L] G1-GR1 — cheaper discovery miss (lower directory threshold): NULL, below the magnitude rule.** (Filed 2026-11-02, `docs/perf/gr1/`.)
 
@@ -3367,6 +3367,14 @@ stays as an `[L]` revisit item; no runtime change shipped for it. Evidence:
    > - **Current verdict (ИЗМЕРЕНО, perf stat, b4_pmu_probe, sefer arm, 7 interleaved repeats, judge alignment flags):** instructions change only on bulk16k (0.990×), cycles there 0.993×; the control shapes that never call flush (pair16, mixed — instructions 1.000×) move +2.5 … +5.3 % in cycles from code layout alone, more than the whole K6 effect (+8.5 % on pair16 without alignment flags).
    > - **Next trigger:** none for K6. Method note: a probe A/B must carry a control shape that does not execute the changed code; its shift is the noise floor (also the likely cause of the bulk64 null-copy artifact in items 125/127).
    > - **Evidence:** docs/perf/G1_IDEAS.md §7, docs/perf/g1_pmu/k6/ (raw perf stat logs aligned/unaligned, compare tables and CSVs, `fe_pair.sh`, `build_only.sh`, patch).
+
+176. **[A] `large-region` — shared huge-page regions for Large blocks behind the density gate: parity with mimalloc, but not decided for `production-fast`.** (Filed 2026-12-23, task #589; owner-declared blocker: `large_dense` slower than mimalloc.)
+
+   > **Current state**
+   > - **Status:** OPEN — modes `Auto` (default under the feature), `Always` and `Off`; the feature is in no bundle.
+   > - **Current number-or-verdict:** T3 (twelve Linux hosts), undecided: `large_dense` head/mi 0.9970 [0.9899; 1.0042], 0.8758 of `production-fast`, peak 0.928 of mimalloc; `phase` 1.0103 and `wild` 1.0074 over `production-fast`, on Intel hosts only, although no region is created there.
+   > - **Next trigger:** remove the cost of the closed gate, then a new preregistered pair run.
+   > - **Evidence:** `docs/perf/P654_T3_RESULTS.md`, `docs/perf/P654_LARGE_REGION_PRODUCT_DESIGN.md`; behaviour: `tests/large_region_*.rs`.
 
 174. **[A] `dense-large-huge` — density gate for Large huge-page advice: in `production-fast`; time 1.17 and peak 1.12 of mimalloc on `large_dense` remain.** (Filed 2026-12-23, task #592; owner-declared blocker: `large_dense` at 2.85 to 3.0 times mimalloc under `production-fast`.)
 

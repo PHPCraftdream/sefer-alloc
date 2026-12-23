@@ -92,6 +92,8 @@ large-cache-idle-release = ["alloc-decommit", "aligned-vmem?/large-cache-idle-re
 small-pool-adaptive = ["alloc-decommit", "sefer-policy/small-pool-adaptive", "sefer-segment/small-pool-adaptive"]
 # Leaf of the root `dense-large-huge` feature.
 dense-large-huge = ["alloc-decommit"]
+# Leaf of the root `large-region` feature.
+large-region = ["dense-large-huge", "peak-retention", "sefer-policy/large-region", "sefer-segment/large-region"]
 # Leaf of the root `peak-retention` feature.
 peak-retention = ["small-pool-adaptive", "large-cache-adaptive", "sefer-policy/peak-retention"]
 large-cache-extended = ["alloc-decommit", "sefer-policy/large-cache-extended", "sefer-segment/large-cache-extended"]

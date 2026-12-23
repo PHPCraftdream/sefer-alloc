@@ -1,0 +1,3 @@
+{"note": "p648 retest with the per-arm judge, linux", "os": "linux", "kind": "runtime",
+ "target": [], "target_ratio": "head/base", "target_bound": 1.00,
+ "others_bound": 1.015, "memory": "guard", "max_runs": 2}

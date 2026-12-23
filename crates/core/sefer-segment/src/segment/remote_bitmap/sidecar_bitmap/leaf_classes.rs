@@ -146,6 +146,13 @@ pub(crate) struct ClassLeaves {
     /// without a leaf. Owner-written (Release), producer-read (Acquire).
     #[cfg(feature = "class-run-records")]
     runs: [AtomicU64; LEAVES],
+    /// Notified drains seen, saturating (owner-only).
+    #[cfg(feature = "class-run-records")]
+    foreign_drains: AtomicUsize,
+    /// Every run-recorded start below this byte offset also has its leaf byte
+    /// (owner-only).
+    #[cfg(feature = "class-run-records")]
+    leaf_coded_to: AtomicUsize,
 }
 
 /// Tile-mode predicate (task #256 §4.2.1): derived from the class's block
@@ -251,6 +258,8 @@ impl ClassLeaves {
         for page in 0..LEAVES {
             self.put_run_word(page, RunWord(0));
         }
+        #[cfg(feature = "class-run-records")]
+        self.forget_leaf_copy();
     }
 
     /// Leaf-side issue transition into a tile that may still hold a stale
@@ -311,6 +320,11 @@ impl ClassLeaves {
                 // SAFETY: each index is within its field and written exactly
                 // once before the enclosing route is published.
                 unsafe { runs.add(i).write(AtomicU64::new(0)) };
+            }
+            // SAFETY: disjoint counter fields, written once before publication.
+            unsafe {
+                ptr::addr_of_mut!((*raw).foreign_drains).write(AtomicUsize::new(0));
+                ptr::addr_of_mut!((*raw).leaf_coded_to).write(AtomicUsize::new(0));
             }
         }
     }
@@ -673,7 +687,7 @@ impl ClassLeaves {
     }
 
     pub(crate) fn encoded(&self, granule: usize) -> u8 {
-        // Runs first: a granule inside a descriptor is coded nowhere else.
+        // Runs first: a start not yet copied is coded nowhere else.
         #[cfg(feature = "class-run-records")]
         {
             let code = self.run_word(granule / LEAF_GRANULES).code(granule);
@@ -681,6 +695,13 @@ impl ClassLeaves {
                 return code;
             }
         }
+        self.leaf_code(granule)
+    }
+
+    /// The code in the tile record or leaf byte; the whole lookup without
+    /// `class-run-records`.
+    #[inline(always)]
+    pub(crate) fn leaf_code(&self, granule: usize) -> u8 {
         // Unified reader (task #256 §4.3): Acquire tile-record load on every
         // query (index granule/64 regardless of the local granule); the exact
         // local check makes interior granules and coexisting < 1 KiB starts

@@ -19,6 +19,16 @@ use super::{LargeState, RouteError, RouteKind, RoutePin, RouteRegistration, Smal
 
 const SHARDS: usize = 64;
 
+/// `large-region`: whether a Large route is keyed by its own root, not by the
+/// 4 MiB window of the payload. True only for a run of a shared region: the
+/// payload 4096 bytes past a root that is 64 KiB aligned and not 4 MiB aligned.
+#[cfg(feature = "large-region")]
+const fn run_keyed(root: usize, payload: usize) -> bool {
+    payload.wrapping_sub(root) == 4096
+        && root.is_multiple_of(64 << 10)
+        && !root.is_multiple_of(SEGMENT)
+}
+
 #[cfg(feature = "internals")]
 std::thread_local! {
     static FAIL_NEXT_REGISTRATION: Cell<usize> = const { Cell::new(0) };
@@ -650,6 +660,13 @@ impl RouteDirectory {
             return Err(RouteError::InvalidSpan);
         }
         let key = route_addr & !(SEGMENT - 1);
+        // A run's key lies in the same window, hence in the same shard.
+        #[cfg(feature = "large-region")]
+        let key = if matches!(kind, RouteKind::Large) && run_keyed(start, route_addr) {
+            start
+        } else {
+            key
+        };
         let incarnation = self
             .next_incarnation
             .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |n| n.checked_add(1))
@@ -730,7 +747,20 @@ impl RouteDirectory {
             crate::alloc_core::process_exit_in_progress,
             crate::alloc_core::record_exit_lock_giveup,
         )?;
+        #[cfg(not(feature = "large-region"))]
         let raw = guard.find(key)?;
+        // Only after the window key missed: the root of a region run.
+        #[cfg(feature = "large-region")]
+        let (raw, key) = match guard.find(key) {
+            Some(raw) => (raw, key),
+            None => {
+                let root = addr.wrapping_sub(4096);
+                if !run_keyed(root, addr) || root & !(SEGMENT - 1) != key {
+                    return None;
+                }
+                (guard.find(root)?, root)
+            }
+        };
         // SAFETY: the shard lock excludes unlink and final release; the entry
         // is fully initialized and still owner-referenced.
         let entry = unsafe { &*raw };

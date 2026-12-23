@@ -1,0 +1,39 @@
+# P654 T3 result: parity with mimalloc on dense Large blocks, but undecided; the feature stays separate
+
+Measurement, 2026-12-23, task #589. Preregistration `docs/perf/P654_T3_PREREG.md`; generated tables
+`docs/perf/P654_T3_DIGEST_LINUX.md` and `docs/perf/P654_T3_DIGEST_WINDOWS.md`; raw records `docs/perf/p654/`. Linux: runs
+51387050067 and 51387078006, twelve hosts, both counted; Windows: run 51387105918, six hosts. All jobs valid;
+entry point `sefer_default`; base `production-fast`, head the same plus `large-region`.
+
+| Linux, pooled [95 % CI] | value | rule | met |
+|---|---|---|---|
+| `large_dense` head/mi | 0.9970 [0.9899; 1.0042] | upper bound 1.00 | no, by 0.0042 |
+| `large_dense` peak over mimalloc, every job | 0.928 | 1.10 | yes |
+| `phase` head/base | 1.0103 [1.0003; 1.0205] | upper bound 1.015 | no |
+| `wild` head/base | 1.0074 [0.9989; 1.0160] | upper bound 1.015 | no, by 0.0010 |
+| the other five G1 scenarios head/base | 0.9966 to 1.0013 | upper bound 1.015 | yes |
+
+- **Verdict: undecided.** No NO-GO line is hit, and both dispatches are used. By the rule the feature stays a
+  separate switch.
+- **What it does:** `large_dense` takes 0.8758 [0.8624; 0.8895] of the time of `production-fast` (which is at
+  1.1384 of mimalloc here), with a peak of 1680 instead of 2029 MiB.
+- **Windows**, where the feature is inert: no point above 1.0054, so nothing stops it; three upper bounds
+  are above 1.015 (up to 1.0208), so equality is not shown either.
+- **Activation:** on every Linux host the gate opened in `large_dense` and seven regions were created; none in the
+  other seven scenarios; huge-page share 0.996.
+
+## Post hoc: the loss is on Intel only
+
+Read after the verdict, so not evidence for a decision. Head over base by processor:
+
+| CPU | `wild` | `phase` |
+|---|---|---|
+| EPYC 9V45, 4 hosts | 0.9956 | 1.0015 |
+| EPYC 9V74, 4 hosts | 1.0033 | 0.9996 |
+| Xeon 6975P-C, 2 hosts | 1.0302 | 1.0351 |
+| Xeon 6973P-C, 1 host | 1.0233 | 1.0202 |
+| Xeon 8573C, 1 host | 1.0104 | 1.0302 |
+
+No region exists in these scenarios, so the cost belongs to the closed gate: the added compares, or the 80
+bytes that move the fields of `HeapCore`. Which one is open. The next version has to remove it and then gets
+its own preregistered run.

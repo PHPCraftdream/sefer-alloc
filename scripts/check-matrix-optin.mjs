@@ -15,6 +15,13 @@ const FREE_PATH_TESTS = [
   '--test', 'free_lane_payload_start',
 ];
 
+const LARGE_REGION_TESTS = [
+  '--test', 'large_region_run_map', '--test', 'large_region_config',
+  '--test', 'large_region_heap', '--test', 'large_region_foreign',
+  '--test', 'large_region_idle', '--test', 'large_region_gate',
+  '--test', 'large_region_layout_pin',
+];
+
 /** @type {import('./check-matrix.mjs').CheckRow[]} */
 export const OPTIN_ROWS = [
   // P504 (task #444): the opt-in compact small-segment prefix is the real
@@ -100,6 +107,22 @@ export const OPTIN_ROWS = [
     ],
     note: 'The bundle the feature is meant to join.',
   },
+  // `large-region` (task #589). `--all-features` turns `numa-aware` and
+  // `hardened` on, under which regions are to stay off, so these rows run it.
+  {
+    id: 'test-large-region',
+    kind: 'test',
+    features: 'production large-region internals bench-internals',
+    extraArgs: LARGE_REGION_TESTS,
+    note: 'The run map against its model, the config resolution and the heap.',
+  },
+  {
+    id: 'test-large-region-production-fast',
+    kind: 'test',
+    features: 'production-fast large-region internals bench-internals',
+    extraArgs: [...LARGE_REGION_TESTS, '--test', 'r34_18_heap_core_stack_pressure_pin'],
+    note: 'The bundle the feature is meant to join.',
+  },
   // `free-lane-own-bank` (opt-in bank-only own-free lane, compact bank).
   // `--all-features` turns `hardened` on, which compiles the lane out, so only
   // these rows run it.
@@ -149,7 +172,7 @@ export const OPTIN_ROWS = [
     id: 'test-small-lane-batch',
     kind: 'test',
     features: 'production-fast internals bench-internals',
-    extraArgs: ['--test', 'small_lane_batch', ...FREE_PATH_TESTS],
+    extraArgs: ['--test', 'small_lane_batch', '--test', 'large_region_layout_pin', ...FREE_PATH_TESTS],
     note:
       'The bundle itself (tests/small_lane_batch.rs) and the free-path tests ' +
       'with the 64-slot magazine.',
@@ -257,7 +280,7 @@ export const OPTIN_ROWS = [
     kind: 'test',
     features: 'production-fast class-run-records internals bench-internals',
     target: { flag: '--test', name: 'class_run_records_real' },
-    extraArgs: ['--test', 'class_run_records_bad_free', '--release'],
+    extraArgs: ['--test', 'class_run_records_bad_free', '--test', 'class_run_records_core', '--release'],
     note:
       'Release: the producer checks nothing, so the owner classifies every ' +
       'foreign free from the run records and aborts on a never-issued address.',

@@ -23,10 +23,10 @@ export const PURE_OBSERVERS = [
   // P422/task #391: process-wide Relaxed load of the IdleRelease attempted-release
   // counter; internals+bench-internals+alloc-decommit+idle-feature gated, no
   // pointer, no mutation.
-  "crates/core/sefer-alloc-core/src/alloc_core/large/alloc_core_large_idle.rs::dbg_large_cache_idle_release_count",
+  "crates/core/sefer-alloc-core/src/alloc_core/alloc_core/mem/large_control/alloc_core_large_idle.rs::dbg_large_cache_idle_release_count",
   // P422/task #391: process-wide Relaxed load of the idle × interval-zero
   // conflict diagnostic; same gates, no pointer, no mutation.
-  "crates/core/sefer-alloc-core/src/alloc_core/large/alloc_core_large_idle.rs::dbg_large_cache_idle_interval_zero_conflicts",
+  "crates/core/sefer-alloc-core/src/alloc_core/alloc_core/mem/large_control/alloc_core_large_idle.rs::dbg_large_cache_idle_interval_zero_conflicts",
   // #362: bench-internals-only diagnostic helper; runs the caller's read-only bank probe closure when the per-thread
   // diagnostic is active and returns whether it hit; no allocator-state mutation, no pointer dereference.
   "crates/core/sefer-segment/src/support/facade/lookup_diag.rs::classify_bank_probe",

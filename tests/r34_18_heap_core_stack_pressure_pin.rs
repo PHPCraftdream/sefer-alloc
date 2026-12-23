@@ -107,7 +107,14 @@ fn heap_core_size_within_stack_pressure_budget() {
     } else {
         0
     };
-    let budget = 9472 + growth + gate;
+    // `large-region`: the resolved config, the set sidecar with its token and
+    // the gate's routing state.
+    let region = if cfg!(feature = "large-region") {
+        80
+    } else {
+        0
+    };
+    let budget = 9472 + growth + gate + region;
 
     // Upper bound — the stack-pressure budget. Unconditional: covers every
     // feature composition, including `--all-features` (the confirmed global

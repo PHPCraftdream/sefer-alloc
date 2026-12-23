@@ -30,6 +30,7 @@ mod alloc_core_large_cache_eviction;
     not(feature = "large-cache-adaptive"),
     not(feature = "numa-aware")
 ))]
+#[path = "../alloc_core/mem/large_control/alloc_core_large_idle.rs"]
 mod alloc_core_large_idle;
 /// J14: the learned Large-cache retention policy (`large-cache-adaptive`);
 /// empty inline hooks without the feature.
@@ -46,6 +47,9 @@ pub(crate) mod large_cache_extended;
 #[cfg(feature = "alloc-xthread")]
 #[path = "../alloc_core/lifecycle_parts/reclaim_large.rs"]
 mod reclaim_large;
+/// `large-region`: the shared huge-page regions (in progress).
+#[cfg(feature = "large-region")]
+pub mod region;
 #[path = "../config/reservation_hooks.rs"]
 pub mod reservation_state;
 // `reservation_state` takes its atomics from here (a loom model binds loom ones).

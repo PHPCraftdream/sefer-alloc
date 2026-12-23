@@ -79,6 +79,7 @@ use std::ffi::OsStr;
 use std::time::Instant;
 
 use super::arm::Arm;
+use super::arm_alloc::ArmAlloc;
 use super::run::{Blocks, Run};
 use super::scenarios;
 
@@ -406,18 +407,18 @@ fn record_window(
 }
 
 /// Run the targeted P448 scenario (called only when [`active`] is true).
-pub(super) fn run_scenario(run: &mut Run, r: &mut scenarios::Rng, scenario: &str) {
+pub(super) fn run_scenario<A: ArmAlloc>(run: &mut Run, r: &mut scenarios::Rng, scenario: &str) {
     match scenario {
-        "grow64" => run_grow64(run),
-        "growmix" => run_growmix(run, r),
+        "grow64" => run_grow64::<A>(run),
+        "growmix" => run_growmix::<A>(run, r),
         _ => fail("scenario is not a P448 target — fail closed"),
     }
 }
 
-fn run_grow64(run: &mut Run) {
+fn run_grow64<A: ArmAlloc>(run: &mut Run) {
     let mut v: Vec<*mut u8> = Vec::with_capacity(GROW64_FREE_COUNT);
     for _ in 0..GROW64_FREE_COUNT {
-        v.push(run.alloc(GROW64_SIZE));
+        v.push(run.alloc::<A>(GROW64_SIZE));
     }
     let magazines_t = Instant::now();
     check_magazines_empty(run.arm, &[GROW64_SIZE]);
@@ -427,7 +428,7 @@ fn run_grow64(run: &mut Run) {
     let oracle_begin_ns = begin_t.elapsed().as_nanos();
     let t0 = Instant::now();
     let ops_before = run.ops;
-    callgrind_free_grow64_interval(run, &v, GROW64_SIZE);
+    callgrind_free_grow64_interval::<A>(run, &v, GROW64_SIZE);
     let ops_after = run.ops;
     let raw_oracle = oracle_snapshot(run.arm, oracle_open);
     let free_window_ns = t0.elapsed().as_nanos();
@@ -445,11 +446,11 @@ fn run_grow64(run: &mut Run) {
     record_window(free_window_ns, ops_in_window, oracle, oracle_overhead_ns);
 }
 
-fn run_growmix(run: &mut Run, r: &mut scenarios::Rng) {
+fn run_growmix<A: ArmAlloc>(run: &mut Run, r: &mut scenarios::Rng) {
     let mut v: Blocks = Vec::with_capacity(GROWMIX_FREE_COUNT);
     for _ in 0..MAG_CAP {
         for &size in &GROWMIX_SIZES {
-            v.push((run.alloc(size), size));
+            v.push((run.alloc::<A>(size), size));
         }
     }
     scenarios::shuffle(r, &mut v);
@@ -461,7 +462,7 @@ fn run_growmix(run: &mut Run, r: &mut scenarios::Rng) {
     let oracle_begin_ns = begin_t.elapsed().as_nanos();
     let t0 = Instant::now();
     let ops_before = run.ops;
-    callgrind_free_growmix_interval(run, &v);
+    callgrind_free_growmix_interval::<A>(run, &v);
     let ops_after = run.ops;
     let raw_oracle = oracle_snapshot(run.arm, oracle_open);
     let free_window_ns = t0.elapsed().as_nanos();
@@ -493,18 +494,22 @@ fn sum_oracle_overhead_ns(magazines_ns: u128, begin_ns: u128, end_ns: u128) -> u
 /// Free-only marker for `grow64` (toggle-collect target; unique in a P448
 /// profile because the ordinary P428 marker is never entered in this mode).
 #[inline(never)]
-pub(super) fn callgrind_free_grow64_interval(run: &mut Run, v: &[*mut u8], size: usize) {
+pub(super) fn callgrind_free_grow64_interval<A: ArmAlloc>(
+    run: &mut Run,
+    v: &[*mut u8],
+    size: usize,
+) {
     for &p in v {
-        run.free(p, size);
+        run.free::<A>(p, size);
     }
 }
 
 /// Free-only marker for `growmix` (toggle-collect target). Borrows the
 /// blocks so the backing Vec drops after the timer closes.
 #[inline(never)]
-pub(super) fn callgrind_free_growmix_interval(run: &mut Run, v: &Blocks) {
+pub(super) fn callgrind_free_growmix_interval<A: ArmAlloc>(run: &mut Run, v: &Blocks) {
     for &(p, s) in v {
-        run.free(p, s);
+        run.free::<A>(p, s);
     }
 }
 

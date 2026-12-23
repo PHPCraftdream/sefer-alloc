@@ -56,3 +56,14 @@ fn every_single_run_answers_exactly_its_starts() {
     }
     assert!(classes >= 8, "sub-1 KiB classes: {classes}");
 }
+
+/// Red if the copy would skip a page's second run.
+#[test]
+fn runs_lists_every_recorded_run() {
+    assert_eq!(RunWord(0).runs().count(), 0);
+    let word = RunWord(0)
+        .with_run(0, 0, 2, 1, 0)
+        .and_then(|w| w.with_run(0, 4, 6, 2, 1))
+        .expect("two runs of a page");
+    assert_eq!(word.runs().collect::<Vec<_>>(), [(0, 2, 0), (4, 6, 1)]);
+}

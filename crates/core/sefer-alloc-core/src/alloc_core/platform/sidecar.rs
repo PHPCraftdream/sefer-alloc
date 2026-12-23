@@ -159,6 +159,9 @@ pub(crate) enum SidecarKind {
     NumaDirectory,
     /// The `LargeCacheExtension` sidecar (`large-cache-extended`).
     LargeCacheExtension,
+    /// The `LargeRegionSet` sidecar (`large-region`).
+    #[cfg(feature = "large-region")]
+    LargeRegions,
 }
 
 /// R2-12: the accounted, owner-held VM reservation backing one lazily-
@@ -200,6 +203,20 @@ impl AccountedSidecar {
         }
         crate::alloc_core::platform::sidecar_stats::record_sidecar_reservation(kind);
         Some(Self { kind, vm })
+    }
+
+    /// Give up the token, keeping the reservation; no accounting event.
+    #[cfg(feature = "large-region")]
+    pub(crate) fn into_reservation(self) -> aligned_vmem::Reservation {
+        let this = core::mem::ManuallyDrop::new(self);
+        // SAFETY: `this` is never dropped, so the field is moved out once.
+        unsafe { core::ptr::read(&this.vm) }
+    }
+
+    /// The token again, for a reservation `into_reservation` gave.
+    #[cfg(feature = "large-region")]
+    pub(crate) fn from_reservation(kind: SidecarKind, vm: aligned_vmem::Reservation) -> Self {
+        Self { kind, vm }
     }
 
     /// The usable base pointer of the reserved span (non-null, `PAGE`-aligned,

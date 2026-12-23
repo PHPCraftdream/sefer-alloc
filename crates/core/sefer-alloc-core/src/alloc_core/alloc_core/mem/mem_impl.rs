@@ -37,7 +37,14 @@ impl AllocCore {
     #[doc(hidden)]
     #[inline]
     pub fn canonical_root_for(&self, ptr: *mut u8) -> Option<*mut u8> {
-        self.table.canonical_base_of(os::segment_base_of_ptr(ptr))
+        let found = self.table.canonical_base_of(os::segment_base_of_ptr(ptr));
+        // `large-region`: runs have no hash entry.
+        #[cfg(feature = "large-region")]
+        let found = match found {
+            None if !self.region.set.is_null() => self.region_root_of(ptr),
+            found => found,
+        };
+        found
     }
     /// Resolve an address supplied by a caller into this core's stored
     /// reservation root and a physical block pointer derived from that root.
@@ -54,7 +61,15 @@ impl AllocCore {
         // (never 0), so null always misses -> `None`, and every miss tail
         // (e.g. `publish_foreign`) null-checks before any action.
         let candidate = os::segment_base_of_ptr(ptr);
+        #[cfg(not(feature = "large-region"))]
         let base = self.table.canonical_base_of_mut(candidate)?;
+        // `large-region`: runs have no hash entry; only a miss looks there.
+        #[cfg(feature = "large-region")]
+        let base = match self.table.canonical_base_of_mut(candidate) {
+            Some(base) => base,
+            None if self.region.set.is_null() => return None,
+            None => return self.region_block_of(ptr),
+        };
         // X-span (T22): for non-Large segments the offset is just the low
         // SEGMENT bits of the address. Non-Large roots are registered under
         // their own SEGMENT-aligned base as the key (`reserve_small_segment`

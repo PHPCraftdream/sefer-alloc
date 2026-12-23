@@ -1,5 +1,7 @@
 # P654 T1 preregistration: product shared Large regions against the emulator (measurement only, no series data yet)
 
+> **Not run (2026-12-23).** Superseded before any series run by `docs/perf/P654_T3_PREREG.md`, which says why. The text below is kept as written.
+
 Task #589. Frozen before any series data. Design: `docs/perf/P654_LARGE_REGION_PRODUCT_DESIGN.md` section 3. Model: `docs/perf/P646_LARGE_REGION_STAGE0_DESIGN.md`.
 
 **Trial before this document.** A tooling trial of three hosts (branch `trial/p654-1`, never evidence) was started before it. It uses its own temporary workflow and tools, not those below.

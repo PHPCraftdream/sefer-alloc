@@ -199,6 +199,16 @@ impl AllocCore {
         Node::write_u8(Node::offset(base, off), raw);
     }
 
+    /// The canonical root of `ptr`'s segment or, under `large-region`, run.
+    fn dbg_root_of(&self, ptr: *mut u8) -> Option<*mut u8> {
+        let base = self.table.canonical_base_of(os::segment_base_of_ptr(ptr));
+        #[cfg(feature = "large-region")]
+        if base.is_none() && !self.region.set.is_null() {
+            return self.region_root_of(ptr);
+        }
+        base
+    }
+
     /// TEST-ONLY (L-5, UBFIX-11): the DECODED `SegmentKind` of `ptr`'s
     /// segment, as `SegmentHeader::kind_at` (the strict decode this task
     /// hardened) resolves it — returned as a small tag so `tests/` (which
@@ -216,10 +226,8 @@ impl AllocCore {
     #[must_use]
     #[allow(unsafe_code)] // P2.1 pass 11: facade removal — direct crate unsafe accessors under documented owner-root contracts.
     pub fn dbg_kind_at_tag(&self, ptr: *mut u8) -> u8 {
-        let candidate = os::segment_base_of_ptr(ptr);
         let base = self
-            .table
-            .canonical_base_of(candidate)
+            .dbg_root_of(ptr)
             .expect("dbg_kind_at_tag: ptr's segment is not owned by this AllocCore");
         // SAFETY: `base` is the canonical registered segment root resolved under the allocator's table/route ownership protocol; the header stays mapped and live for this read (`SegmentHeader::kind_at` # Safety).
         match unsafe { crate::alloc_core::segment_header::SegmentHeader::kind_at(base) } {
@@ -240,10 +248,8 @@ impl AllocCore {
     /// `SegmentTable::canonical_base_of`'s doc.
     #[doc(hidden)]
     pub fn dbg_large_size_of(&self, ptr: *mut u8) -> usize {
-        let candidate = os::segment_base_of_ptr(ptr);
         let base = self
-            .table
-            .canonical_base_of(candidate)
+            .dbg_root_of(ptr)
             .expect("dbg_large_size_of: ptr's segment is not owned by this AllocCore");
         let off = core::mem::offset_of!(SegmentHeader, large_size);
         Node::read_usize(Node::offset(base, off) as *const usize)
@@ -261,10 +267,8 @@ impl AllocCore {
     /// `SegmentTable::canonical_base_of`'s doc.
     #[doc(hidden)]
     pub fn dbg_span_usable_of(&self, ptr: *mut u8) -> usize {
-        let candidate = os::segment_base_of_ptr(ptr);
         let base = self
-            .table
-            .canonical_base_of(candidate)
+            .dbg_root_of(ptr)
             .expect("dbg_span_usable_of: ptr's segment is not owned by this AllocCore");
         let off = core::mem::offset_of!(SegmentHeader, span_usable);
         Node::read_usize(Node::offset(base, off) as *const usize)
@@ -283,10 +287,8 @@ impl AllocCore {
     /// `SegmentTable::canonical_base_of`'s doc.
     #[doc(hidden)]
     pub fn dbg_reserved_capacity_of(&self, ptr: *mut u8) -> usize {
-        let candidate = os::segment_base_of_ptr(ptr);
         let base = self
-            .table
-            .canonical_base_of(candidate)
+            .dbg_root_of(ptr)
             .expect("dbg_reserved_capacity_of: ptr's segment is not owned by this AllocCore");
         let off = core::mem::offset_of!(SegmentHeader, reserved_capacity);
         Node::read_usize(Node::offset(base, off) as *const usize)

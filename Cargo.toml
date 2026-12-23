@@ -147,7 +147,9 @@ unexpected_cfgs = { level = "warn", check-cfg = ['cfg(loom)', 'cfg(kani)', 'cfg(
     # P504 (task #444): the compact prefix is a real Cargo feature
     # (`compact-segment-prefix`), so it needs no check-cfg entry. `cfg(miri)`
     # is listed because the effective-layout predicate consults it.
-    'cfg(miri)'] }
+    'cfg(miri)',
+    # Dummy arms of `examples/g1_wild_judge`, for its isolation check.
+    'cfg(judge_extra_arms)'] }
 
 [lints]
 # Inherit the workspace-shared lint table above ([workspace.lints.rust]).
@@ -541,9 +543,9 @@ fastbin = ["alloc-global", "alloc-xthread", "sefer-platform?/fastbin", "sefer-se
 # it), and such a call is undefined behaviour, as the contract allows. Off in
 # `production`; included in `hardened`.
 misuse-checks = ["sefer-segment?/misuse-checks", "sefer-alloc-core?/misuse-checks", "sefer-registry?/misuse-checks"]
-# Opt-in (default OFF, in neither `production` nor `production-fast`): class
-# records per carved run instead of per block, see
-# docs/perf/P641_CLASS_RUN_RECORDS_DESIGN.md. Not measured.
+# Class records per carved run instead of per block. Part of `production-fast`,
+# not of `production`. See docs/perf/P641_CLASS_RUN_RECORDS_DESIGN.md and
+# docs/perf/P647_CLASS_RUN_RECORDS_GATE_RESULTS.md.
 class-run-records = ["alloc-global", "sefer-segment?/class-run-records"]
 # Task #388: opt-in carve-first small-segment refill prototype. Default OFF and
 # NOT part of `production`. With this feature off the opt-in code is
@@ -598,13 +600,19 @@ peak-retention = ["small-pool-adaptive", "large-cache-adaptive", "sefer-policy?/
 
 # Owner, 2026-12-22: speedups that cost memory do not go into `production`; this
 # one switch turns them all on. Each one also stays a feature of its own.
-production-fast = ["production", "small-lane-batch", "peak-retention", "dense-large-huge", "windows-64k-pages"]
+production-fast = ["production", "small-lane-batch", "peak-retention", "dense-large-huge", "windows-64k-pages", "class-run-records"]
 
 # Per-heap density gate (task #592): when fresh Large blocks turn out to be
 # written densely, the heap's fresh Large mappings get huge-page advice at any
 # Large size. Linux with THP `madvise` only. NOT part of `production`.
 # See docs/perf/P650_DENSE_GATE_RESULTS.md.
 dense-large-huge = ["alloc-global", "alloc-decommit", "sefer-alloc-core?/dense-large-huge", "sefer-registry?/dense-large-huge"]
+
+# Shared huge-page regions for Large blocks (task #589), mode `Auto` behind the
+# density gate by default; 64-bit Linux. Not measured. NOT part of
+# `production` or `production-fast`. See
+# docs/perf/P654_LARGE_REGION_PRODUCT_DESIGN.md.
+large-region = ["dense-large-huge", "peak-retention", "sefer-policy?/large-region", "sefer-alloc-core?/large-region", "sefer-registry?/large-region", "sefer-segment?/large-region"]
 
 # R34-3 (task #522, release-stabilization audit finding B1): a REAL semver
 # boundary for the `alloc_core` / `global` / `registry` modules, replacing

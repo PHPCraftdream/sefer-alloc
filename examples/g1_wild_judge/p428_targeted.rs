@@ -6,6 +6,7 @@
 //! touched; see the comments at the former call sites in `enabled.rs`.
 
 use super::arm::Arm;
+use super::arm_alloc::ArmAlloc;
 use super::phase_diag;
 use super::run::Run;
 use super::scenarios;
@@ -35,7 +36,12 @@ pub(super) fn target_ids() -> Option<Vec<u32>> {
 /// P461 flush-ablation window, times ONLY the marker interval and closes
 /// the post-marker counter window; off-gate builds keep the exact original
 /// direct shuffle + `free_all` calls.
-pub(super) fn growmix_marker(run: &mut Run, r: &mut scenarios::Rng, arm: Arm, size: f64) {
+pub(super) fn growmix_marker<A: ArmAlloc>(
+    run: &mut Run,
+    r: &mut scenarios::Rng,
+    arm: Arm,
+    size: f64,
+) {
     let mut v = Vec::new();
     let mut ids = target_ids();
     // `grow_mix` takes `&mut Option<&mut Vec<u32>>` so it reborrows the
@@ -43,7 +49,7 @@ pub(super) fn growmix_marker(run: &mut Run, r: &mut scenarios::Rng, arm: Arm, si
     // binding stays available for the `bench-internals` digest re-merge
     // below, hence `mut` in every cfg.
     let mut p428_ids = ids.as_mut();
-    scenarios::grow_mix(run, r, size, &mut v, &mut p428_ids);
+    scenarios::grow_mix::<A>(run, r, size, &mut v, &mut p428_ids);
     // Task #401: targeted free-window Callgrind diagnostic — the
     // marker wraps EXACTLY the interval just after `fill_complete`
     // (marked inside `grow_mix` above) up to (excluding) the P421
@@ -58,7 +64,7 @@ pub(super) fn growmix_marker(run: &mut Run, r: &mut scenarios::Rng, arm: Arm, si
         // active the P428 path below is not entered, so the P428 decisive
         // metrics never read a P496 run. One `active()` read per marker.
         if super::p496_route_diag::active() {
-            super::p496_route_diag::growmix_window(run, r, &mut v);
+            super::p496_route_diag::growmix_window::<A>(run, r, &mut v);
             if phase_diag::PHASE_DIAG {
                 phase_diag::mark_free_complete();
             }
@@ -100,7 +106,7 @@ pub(super) fn growmix_marker(run: &mut Run, r: &mut scenarios::Rng, arm: Arm, si
         // P421 hook and the counter snapshots below stay OUTSIDE.
         #[cfg(feature = "bench-internals")]
         let p461_t0 = slow_path_diag::flush_ablate_time_start();
-        scenarios::callgrind_free_growmix_interval(run, r, &mut v, p467_fold_on);
+        scenarios::callgrind_free_growmix_interval::<A>(run, r, &mut v, p467_fold_on);
         #[cfg(feature = "bench-internals")]
         slow_path_diag::flush_ablate_time_stop(p461_t0);
         // P421 END boundary hook runs as the FIRST action after the
@@ -118,6 +124,6 @@ pub(super) fn growmix_marker(run: &mut Run, r: &mut scenarios::Rng, arm: Arm, si
         // post-timer in `flush_ablation_json`.
     } else {
         scenarios::shuffle(r, &mut v);
-        scenarios::free_all(run, v);
+        scenarios::free_all::<A>(run, v);
     }
 }

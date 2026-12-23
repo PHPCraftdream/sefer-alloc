@@ -8,9 +8,24 @@ pub(super) enum Arm {
     SeferDefault,
     /// P646: `production-fast` plus huge-page advice on every Large block.
     SeferFastAdv,
+    /// P654: `sefer_default` with shared Large regions in mode `Always`.
+    #[cfg(feature = "large-region")]
+    SeferRegionAlways,
     /// P646 stage 0: throwaway region allocator (`region_arm.rs`).
     Region(super::region_arm::Kind),
     SeferPool,
+    /// Dummy arm (`--cfg judge_extra_arms`).
+    #[cfg(judge_extra_arms)]
+    Extra1,
+    /// Dummy arm (`--cfg judge_extra_arms`).
+    #[cfg(judge_extra_arms)]
+    Extra2,
+    /// Dummy arm (`--cfg judge_extra_arms`).
+    #[cfg(judge_extra_arms)]
+    Extra3,
+    /// Dummy arm (`--cfg judge_extra_arms`).
+    #[cfg(judge_extra_arms)]
+    Extra4,
     /// P316: `sefer` config + Large-THP Always @ 2 MiB.
     SeferThp2,
     /// P316: `sefer` config + Large-THP Always @ 4 MiB.
@@ -834,10 +849,20 @@ pub(super) fn select_arm(name: &str) -> Arm {
             super::thp_die("P646 arms require Linux and a production-fast build")
         }
         "sefer_fast_adv" => Arm::SeferFastAdv,
+        #[cfg(feature = "large-region")]
+        "sefer_region_always" => Arm::SeferRegionAlways,
         "region_r64" => Arm::Region(super::region_arm::Kind::R64),
         "region_r64g" => Arm::Region(super::region_arm::Kind::R64g),
         "region_r4m" => Arm::Region(super::region_arm::Kind::R4m),
         "sefer_pool" => Arm::SeferPool,
+        #[cfg(judge_extra_arms)]
+        "extra1" => Arm::Extra1,
+        #[cfg(judge_extra_arms)]
+        "extra2" => Arm::Extra2,
+        #[cfg(judge_extra_arms)]
+        "extra3" => Arm::Extra3,
+        #[cfg(judge_extra_arms)]
+        "extra4" => Arm::Extra4,
         "mi" => Arm::Mi,
         "sys" => Arm::Sys,
         "sefer_rm1" | "sefer_rm4" if !super::THP_ARMS_AVAILABLE => super::thp_die(

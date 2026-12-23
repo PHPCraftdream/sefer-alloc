@@ -116,6 +116,9 @@ pub(crate) fn record_sidecar_reservation(kind: SidecarKind) {
         SidecarKind::LargeCacheExtension => {
             LARGE_CACHE_EXTENSION_SIDECAR_RESERVATIONS.fetch_add(1, Ordering::Relaxed);
         }
+        // `large-region`: not broken out.
+        #[cfg(feature = "large-region")]
+        SidecarKind::LargeRegions => {}
     }
     #[cfg(not(feature = "internals"))]
     {
@@ -140,6 +143,8 @@ pub(crate) fn record_sidecar_release(kind: SidecarKind) {
         SidecarKind::LargeCacheExtension => {
             LARGE_CACHE_EXTENSION_SIDECAR_RELEASES.fetch_add(1, Ordering::Relaxed);
         }
+        #[cfg(feature = "large-region")]
+        SidecarKind::LargeRegions => {}
     }
     #[cfg(not(feature = "internals"))]
     {

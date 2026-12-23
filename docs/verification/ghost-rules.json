@@ -1342,6 +1342,55 @@
       "reason": "class-run-records: owner publication of a run word is one Release store"
     },
     {
+      "id": "P8/class-runs-foreign-drain",
+      "class": "protocol",
+      "protocol": "P8",
+      "files": [
+        "crates/core/sefer-segment/src/segment/remote_bitmap/sidecar_bitmap/class_runs.rs"
+      ],
+      "fn": "^note_foreign_drain$",
+      "ops": [
+        "load",
+        "store"
+      ],
+      "orderings": [
+        "Relaxed"
+      ],
+      "reason": "class-run-records: the notified-drain counter and the copy mark are owner-only words"
+    },
+    {
+      "id": "P8/class-runs-leaf-mark",
+      "class": "protocol",
+      "protocol": "P8",
+      "files": [
+        "crates/core/sefer-segment/src/segment/remote_bitmap/sidecar_bitmap/class_runs.rs"
+      ],
+      "fn": "^leaf_coded_to$",
+      "ops": [
+        "load"
+      ],
+      "orderings": [
+        "Relaxed"
+      ],
+      "reason": "class-run-records: the owner reads its own copy mark Relaxed"
+    },
+    {
+      "id": "P8/class-runs-forget-copy",
+      "class": "protocol",
+      "protocol": "P8",
+      "files": [
+        "crates/core/sefer-segment/src/segment/remote_bitmap/sidecar_bitmap/class_runs.rs"
+      ],
+      "fn": "^forget_leaf_copy$",
+      "ops": [
+        "store"
+      ],
+      "orderings": [
+        "Relaxed"
+      ],
+      "reason": "class-run-records: the retained reset clears the owner-only mark and counter"
+    },
+    {
       "id": "P9/large-state",
       "class": "protocol",
       "protocol": "P9",
@@ -5073,7 +5122,7 @@
       "kind": "R2",
       "protocol": "P8",
       "file": "crates/core/sefer-segment/src/segment/remote_bitmap/sidecar_bitmap/leaf_classes.rs",
-      "fn": "ClassLeaves::encoded",
+      "fn": "ClassLeaves::leaf_code",
       "sites": [
         {
           "name": "load",
@@ -5094,7 +5143,7 @@
         "leaf",
         "encoded"
       ],
-      "reason": "ClassLeaves::encoded performs exactly this set of ordered operations; a new or weakened one must update the catalog",
+      "reason": "ClassLeaves::leaf_code (the whole lookup without class-run-records) performs exactly this set of ordered operations; a new or weakened one must update the catalog",
       "tests": [
         "tests/class_leaves_publication_miri.rs",
         "tests/loom_sidecar_bitmap_actual.rs"
@@ -5381,6 +5430,85 @@
         "tests/class_run_records_model.rs"
       ],
       "fixtures": "tests/ghost_lint_fixtures/class_runs_codes_only_grow"
+    },
+    {
+      "id": "class-runs/copy-before-mark",
+      "kind": "R3",
+      "protocol": "P8",
+      "file": "crates/core/sefer-segment/src/segment/remote_bitmap/sidecar_bitmap/class_runs.rs",
+      "fn": "ClassLeaves::note_foreign_drain",
+      "before": {
+        "name": "issue_local_run"
+      },
+      "after": {
+        "name": "store",
+        "receiver": "leaf_coded_to$"
+      },
+      "nested_before": true,
+      "terms": [
+        "copy",
+        "leaf",
+        "byte",
+        "before",
+        "mark"
+      ],
+      "reason": "the copy mark moves only after the leaf bytes are written; a scan under the mark reads no run word",
+      "tests": [
+        "tests/class_run_records_model.rs",
+        "tests/class_run_records_core.rs"
+      ],
+      "fixtures": "tests/ghost_lint_fixtures/class_runs_copy_before_mark"
+    },
+    {
+      "id": "class-runs/notified-only",
+      "kind": "R5",
+      "protocol": "P8",
+      "file": "crates/core/sefer-segment/src/segment/remote_bitmap/sidecar_bitmap/class_runs.rs",
+      "files": [
+        "crates/core/sefer-segment/src/**",
+        "crates/core/sefer-alloc-core/src/**",
+        "crates/core/sefer-registry/src/**"
+      ],
+      "target": {
+        "name": "note_foreign_drain",
+        "kind": "method"
+      },
+      "allowed": [
+        "RouteSlots::arm_small"
+      ],
+      "terms": [
+        "notified",
+        "drain",
+        "copy",
+        "single-threaded"
+      ],
+      "reason": "only a notified drain counts toward the copy, so single-threaded carve, trim and maintenance never take a leaf for it",
+      "tests": [
+        "tests/class_run_records_core.rs"
+      ],
+      "fixtures": "tests/ghost_lint_fixtures/class_runs_notified_only"
+    },
+    {
+      "id": "class-runs/reset-forgets-copy",
+      "kind": "R1",
+      "protocol": "P8",
+      "file": "crates/core/sefer-segment/src/segment/remote_bitmap/sidecar_bitmap/leaf_classes.rs",
+      "fn": "ClassLeaves::reset_class_codes",
+      "site": {
+        "name": "forget_leaf_copy"
+      },
+      "orderings": [],
+      "terms": [
+        "reset",
+        "mark",
+        "counter",
+        "clear"
+      ],
+      "reason": "the retained reset clears every leaf byte, so a surviving mark would hide the new run words from the drain",
+      "tests": [
+        "tests/class_run_records_core.rs"
+      ],
+      "fixtures": "tests/ghost_lint_fixtures/class_runs_reset_forgets_copy"
     },
     {
       "id": "small-sidecar/no-dense-in-prod",
@@ -5926,6 +6054,7 @@
       },
       "allowed": [
         "SegmentTable::register_payload",
+        "SegmentTable::register_run",
         "SegmentHashHarness::active_set"
       ],
       "terms": [
@@ -10666,6 +10795,56 @@
         "tests/peak_retention.rs"
       ],
       "fixtures": "tests/ghost_lint_fixtures/p637_drop_release_before_return"
+    },
+    {
+      "id": "large-region/unlink-before-reuse",
+      "kind": "R3",
+      "protocol": "P654",
+      "file": "crates/core/sefer-alloc-core/src/alloc_core/large/region/region_block.rs",
+      "fn": "AllocCore::region_release_run",
+      "before": {
+        "name": "unregister"
+      },
+      "after": {
+        "name": "give"
+      },
+      "nested_before": true,
+      "terms": [
+        "unlink",
+        "route",
+        "slots",
+        "before"
+      ],
+      "reason": "I4: the route of a run is unlinked before its slots return to the map, so no later run at the same root meets a linked route or a foreign pin on live memory",
+      "tests": [
+        "tests/large_region_heap.rs",
+        "tests/large_region_foreign.rs"
+      ],
+      "fixtures": "tests/ghost_lint_fixtures/p654_unlink_before_reuse"
+    },
+    {
+      "id": "large-region/purge-before-share-return",
+      "kind": "R3",
+      "protocol": "P654",
+      "file": "crates/core/sefer-alloc-core/src/alloc_core/large/region/region_retention.rs",
+      "fn": "AllocCore::region_decay_step",
+      "before": {
+        "name": "region_purge"
+      },
+      "after": {
+        "name": "region_return_share"
+      },
+      "terms": [
+        "purge",
+        "share",
+        "region_purge",
+        "before"
+      ],
+      "reason": "I2: a decay step purges region pages before it returns their share",
+      "tests": [
+        "tests/large_region_idle.rs"
+      ],
+      "fixtures": "tests/ghost_lint_fixtures/p654_purge_before_share_return"
     }
   ],
   "test_fn": "^dbg_|_for_tests?$|^count_for_test$|^mixed_count$",

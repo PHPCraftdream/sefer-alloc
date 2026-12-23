@@ -588,7 +588,7 @@ grep -cE '^\| *[0-9]+[a-z]? *\| `TRACKED_[^`]+\.md` \|' docs/CORRECTNESS_OPEN_IT
 | 184 | `RESOLVED.md` |
 | 185 | `TRACKED_platform_contracts.md` |
 | 186 | `TRACKED_verification_coverage.md` |
-| 187 | `TRACKED_ci_gate_coverage.md` |
+| 187 | `RESOLVED.md` |
 | 188 | `RESOLVED.md` |
 | 189 | `TRACKED_ci_gate_coverage.md` |
 | 190 | `TRACKED_ci_gate_coverage.md` |

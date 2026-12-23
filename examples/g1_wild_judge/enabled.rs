@@ -1,5 +1,3 @@
-use std::time::Instant;
-
 #[path = "p455_touch_diag.rs"]
 mod p455_touch_diag;
 
@@ -151,6 +149,9 @@ mod p615_stack;
 mod p619_stack;
 
 /// P646 stage 0: throwaway region arms (see region_arm.rs).
+#[cfg(feature = "large-region")]
+#[path = "region_always.rs"]
+mod region_always;
 #[path = "region_arm.rs"]
 mod region_arm;
 #[path = "region_gate.rs"]
@@ -165,6 +166,19 @@ mod region_selftest;
 #[path = "arm.rs"]
 mod arm;
 use arm::Arm;
+
+/// Per-arm allocator code of the timed window (see each module's docs).
+#[path = "arm_alloc.rs"]
+mod arm_alloc;
+#[path = "arm_entry.rs"]
+mod arm_entry;
+#[cfg(judge_extra_arms)]
+#[path = "extra_arms.rs"]
+mod extra_arms;
+#[path = "per_arm.rs"]
+mod per_arm;
+#[path = "shared_arm.rs"]
+mod shared_arm;
 
 /// THP/idle arm availability gates and the THP failure exit — moved verbatim into `arm_gates.rs`
 /// (structure-limit split); identical cfg gates, docs, and `super::` reachability.
@@ -218,10 +232,9 @@ const WILD_CAP: f64 = 256.0 * (1u64 << 20) as f64;
 /// Hard bound of one run on a shared machine.
 const RSS_LIMIT: u64 = 4 << 30;
 
-/// Per-arm allocator dispatch (`#[inline(never)]` entry points); moved out of this file for the length limit.
+/// The `match`-on-the-arm entry points of the shared (historical) arms.
 #[path = "dispatch.rs"]
 mod dispatch;
-use dispatch::{a_alloc, a_dealloc, a_realloc};
 
 /// Per-run workload state (`Run`) and the `Blocks` handle list — moved verbatim into `run.rs`
 /// (file-length limit); sibling modules keep reaching it through `super::` exactly as before.
@@ -287,18 +300,20 @@ pub(super) fn run_main() {
     }
     let r = scenarios::Rng(seed | 1);
     let mut run = Run::new(arm);
+    // The arm is chosen here, once: no per-operation branch in the window.
+    let entry = arm_entry::select(arm);
     #[cfg(all(
         feature = "internals",
         feature = "bench-internals",
         feature = "alloc-decommit"
     ))]
-    let mut pre_timer = pre_timer_diag::begin(&a[1], arm, &mut run, p448_on);
+    let mut pre_timer = pre_timer_diag::begin(&a[1], arm, &mut run, p448_on, entry.prepare);
     #[cfg(not(all(
         feature = "internals",
         feature = "bench-internals",
         feature = "alloc-decommit"
     )))]
-    let mut pre_timer = pre_timer_diag::begin(&a[1], arm, &mut run, p448_on);
+    let mut pre_timer = pre_timer_diag::begin(&a[1], arm, &mut run, p448_on, entry.prepare);
     // P463: phase baseline snapshot immediately before the main wall timer (outside timed region); preflight excluded active P429.
     if p455_touch_diag::is_active() {
         p455_touch_diag::boundary("timer_start");
@@ -319,8 +334,7 @@ pub(super) fn run_main() {
     // allocator call and the timer (same point as p613_stack::begin; nothing
     // enters the window).
     let p619_pre = p619_stack::begin(arm);
-    let t = Instant::now();
-    let idle_wall_ns = workloads::run_workload(
+    let (wall_ns, idle_row) = (entry.timed)(
         &a,
         arm,
         p448_on,
@@ -330,12 +344,6 @@ pub(super) fn run_main() {
         &mut pre_timer,
         &idle_pre,
     );
-    // Stop the timer immediately after the scenario workload, before readback/diagnostics, so `wall_ns` measures only the measured region.
-    // Idle rows substitute the dense-phase timer; the outer timer spans the pause and is deliberately discarded.
-    let wall_ns = match idle_wall_ns {
-        Some(ns) => ns,
-        None => t.elapsed().as_nanos(),
-    };
     let PreTimer {
         run_diag,
         diagnostics:
@@ -606,6 +614,12 @@ pub(super) fn run_main() {
     } else {
         os
     };
+    #[cfg(feature = "large-region")]
+    let os = if matches!(arm, Arm::SeferDefault) {
+        format!("{os}{}", region_always::default_record_json(&SEFER_DEFAULT))
+    } else {
+        os
+    };
     // Path activation of TH-1 (Linux): huge-page-backed bytes at the last unified sample peak
     // (`ANON_HUGE_PEAK` is only written by `smaps::sample`, whose final call already happened
     // after the timer) and at the end of the run (separate terminal observation, not a peak).
@@ -830,13 +844,15 @@ pub(super) fn run_main() {
     let os = format!("{os}{large_cache_json}");
     // P422: idle rows append the `idle_protocol` object (empty otherwise —
     // every existing row keeps byte-identical JSON). Fail-closed: an idle
-    // row (`idle_wall_ns.is_some()`) with no stored record dies exit 2.
-    let os = idle_diag::json_suffix(os, idle_wall_ns.is_some());
+    // row (`idle_row`) with no stored record dies exit 2.
+    let os = idle_diag::json_suffix(os, idle_row);
     // P429: appended `p429_activation` / `p429_windows` (empty suffix on
     // every non-P429 row, so those records keep byte-identical JSON).
     let os = match arm {
         Arm::Region(kind) => format!("{os}{}", region_arm::region_json(kind)),
         Arm::SeferFastAdv => format!("{os}{}", region_arm::fast_adv_json()),
+        #[cfg(feature = "large-region")]
+        Arm::SeferRegionAlways => format!("{os}{}", region_always::record_json()),
         _ => os,
     };
     let os = format!("{os}{p600_json}");
@@ -845,6 +861,8 @@ pub(super) fn run_main() {
     let os = format!("{os}{p615_json}");
     let os = format!("{os}{p619_json}");
     let os = format!("{os}{}", p429.suffix());
+    // Which path the timed window ran.
+    let os = format!("{os},\"dispatch\":\"{}\"", entry.dispatch);
     #[cfg(all(
         feature = "internals",
         feature = "bench-internals",

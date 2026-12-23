@@ -95,16 +95,18 @@ use crate::policy::large_thp_runtime::ThpTuple;
 // `SmallSegmentPoolConfig` (Mechanism 2, task #51) lives in the sibling
 // sub-module `alloc_core::small_segment_pool_config`. It is carried as a field
 // here — both are `alloc-decommit`-gated construction-time knobs threaded
-// through the SAME single-config plumbing, so embedding it avoids adding a
-// second config parameter through four API layers (see that type's module
-// docs for the wiring rationale).
+// through the SAME single-config plumbing (see that type's module docs for
+// the wiring rationale).
 use crate::small_segment_pool_config::SmallSegmentPoolConfig;
 
 #[cfg(feature = "alloc-decommit")]
 mod decommit;
 #[cfg(feature = "alloc-decommit")]
 mod large_dense;
+#[cfg(feature = "large-region")]
+pub mod large_region;
 #[cfg(feature = "alloc-decommit")]
+#[path = "large_cache_config/knobs/peak_retention.rs"]
 mod peak_retention;
 #[cfg(feature = "alloc-decommit")]
 mod thp;
@@ -403,6 +405,9 @@ pub struct LargeCacheConfig {
     /// off; at most 8160 MiB. Inert without the feature.
     pub peak_retention_bytes: Option<usize>,
 
+    /// `large-region`: shared huge-page regions for Large blocks.
+    #[cfg(feature = "large-region")]
+    pub large_region: large_region::LargeRegionConfig,
     /// `windows-64k-pages`: the ordinary small segment, counted over the
     /// process, from which 64 KiB pages are used; `None` = 33, `0` never.
     #[cfg(feature = "windows-64k-pages")]
@@ -472,6 +477,8 @@ impl LargeCacheConfig {
             huge_page_realloc_min_bytes: None,
             decommit_cached_payload: choice,
             peak_retention_bytes: None,
+            #[cfg(feature = "large-region")]
+            large_region: large_region::LargeRegionConfig::new(),
             #[cfg(feature = "windows-64k-pages")]
             windows_64k_pages_after_segments: None,
         }

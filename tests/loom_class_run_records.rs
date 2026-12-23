@@ -2,7 +2,8 @@
 //! of a page while the owner extends that page's run, adds a second one and
 //! sends a third to the leaf. The publish gate (`misuse-checks`) must accept
 //! every issued block in every schedule. Red if the owner writes a run word in
-//! two steps (clear, then set).
+//! two steps (clear, then set). A second model publishes during the copy into
+//! leaf bytes: red if the copy clears a run word before writing the leaf byte.
 #![cfg(all(
     loom,
     feature = "class-run-records",
@@ -140,6 +141,31 @@ fn loom_publish_survives_run_word_updates_of_its_page() {
         producer.join().unwrap();
         for (granule, code) in [(0, 1), (3, 1), (4, 2), (6, 2), (8, 4), (9, 0)] {
             assert_eq!(backing.leaves.encoded(granule), code, "granule {granule}");
+        }
+    });
+}
+
+#[test]
+fn loom_publish_survives_the_copy_into_leaf_bytes() {
+    loom::model(|| {
+        let backing = Arc::new(Backing::new());
+        issue_run(&backing.leaves, 0, 1, 2, 0);
+        issue_run(&backing.leaves, 4, 2, 2, 1);
+        let shared = Arc::clone(&backing);
+        let producer = thread::spawn(move || {
+            assert!(shared.bitmap().publish(0), "issued 16 B block rejected");
+            assert!(shared.bitmap().publish(64), "issued 32 B block rejected");
+            // Granule 5 lies inside the first 32 B block.
+            assert!(!shared.bitmap().publish(80), "interior address accepted");
+        });
+        // Bump: granule 8. The eighth call copies.
+        for _ in 0..8 {
+            backing.leaves.note_foreign_drain(128);
+        }
+        producer.join().unwrap();
+        assert_eq!(backing.leaves.leaf_coded_to(), 128);
+        for (granule, code) in [(0, 1), (1, 1), (4, 2), (5, 0), (6, 2)] {
+            assert_eq!(backing.leaves.leaf_code(granule), code, "granule {granule}");
         }
     });
 }

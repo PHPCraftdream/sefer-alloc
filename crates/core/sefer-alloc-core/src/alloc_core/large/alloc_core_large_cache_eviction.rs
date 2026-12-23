@@ -175,6 +175,8 @@ impl AllocCore {
         while self.evict_one_oldest() {}
         #[cfg(feature = "peak-retention")]
         self.trim_peak_large_share();
+        #[cfg(feature = "large-region")]
+        self.region_trim();
         // An emptied cache restarts accounting like a fresh heap.
         self.last_decay_tick = None;
         self.large_cache_decay_op_count = 0;

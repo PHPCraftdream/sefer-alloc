@@ -82,7 +82,7 @@ pub mod large_cache_config;
 pub mod large_cache_mode;
 pub mod medium_promotion;
 #[cfg(feature = "windows-64k-pages")]
-#[path = "large_cache_config/windows_64k_pages.rs"]
+#[path = "large_cache_config/knobs/windows_64k_pages.rs"]
 pub mod windows_64k_pages;
 // Task #332 stage A (review correction): the doc-hidden `ReservationOrigin`
 // tag must exist in EVERY configuration, not only `alloc-decommit` ones: the

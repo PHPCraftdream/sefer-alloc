@@ -293,6 +293,29 @@ const _: () = assert!(
                 * (size_of::<crate::registry::heap_core::state::tcache::PerClass>() - 136)
 );
 
+/// Field offsets, then the size, for `tests/large_region_layout_pin.rs`.
+#[cfg(all(
+    feature = "internals",
+    feature = "alloc-global",
+    feature = "alloc-xthread",
+    feature = "alloc-decommit",
+    feature = "fastbin"
+))]
+impl HeapCore {
+    #[doc(hidden)]
+    pub const DBG_LAYOUT: [usize; 9] = [
+        core::mem::offset_of!(HeapCore, core),
+        core::mem::offset_of!(HeapCore, background_cursor),
+        core::mem::offset_of!(HeapCore, large_hot_cursor),
+        core::mem::offset_of!(HeapCore, tcache),
+        core::mem::offset_of!(HeapCore, depot),
+        core::mem::offset_of!(HeapCore, depot_budget),
+        core::mem::offset_of!(HeapCore, tcache_hits),
+        core::mem::offset_of!(HeapCore, id),
+        size_of::<HeapCore>(),
+    ];
+}
+
 impl HeapCore {
     /// Construct a fresh heap value bound to slot `id`. Bootstraps the
     /// segment substrate via `AllocCore::new_with_owner(id, choice)` (which

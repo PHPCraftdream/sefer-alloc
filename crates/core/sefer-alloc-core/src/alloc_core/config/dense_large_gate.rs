@@ -7,6 +7,22 @@
 //! `DenseLargeGate::settle` and in the eligibility decision.
 
 use super::dense_large_gate_stats::DenseLargeGateStats;
+#[cfg(feature = "large-region")]
+use super::dense_large_route::DenseLargeRoute;
+
+/// `large-region`: a check takes a block of at most this size at once.
+#[cfg(feature = "large-region")]
+const CHECK_SMALL: usize = 1 << 20;
+/// `large-region`: a larger block, below today's advice minimum, is taken only
+/// after this many Large blocks passed a due check.
+#[cfg(feature = "large-region")]
+const CHECK_PATIENCE: u8 = 64;
+
+/// `large-region`: transitions the region side has not consumed yet.
+#[cfg(feature = "large-region")]
+const OPENED: u8 = 1;
+#[cfg(feature = "large-region")]
+const CLOSED: u8 = 2;
 
 /// Dense blocks that open the gate.
 const OPEN_AFTER: u8 = 2;
@@ -37,6 +53,12 @@ pub struct DenseLargeGate {
     /// `Some(false)` = off for this heap; `None` = not decided yet.
     eligible: Option<bool>,
     stats: DenseLargeGateStats,
+    /// Blocks routed past a due check.
+    #[cfg(feature = "large-region")]
+    due_wait: u8,
+    /// `OPENED | CLOSED`. A byte, so that the gate keeps its size.
+    #[cfg(feature = "large-region")]
+    events: u8,
 }
 
 impl Default for DenseLargeGate {
@@ -69,6 +91,10 @@ impl DenseLargeGate {
                 closed: 0,
                 advised_bytes: 0,
             },
+            #[cfg(feature = "large-region")]
+            due_wait: 0,
+            #[cfg(feature = "large-region")]
+            events: 0,
         }
     }
 
@@ -117,6 +143,10 @@ impl DenseLargeGate {
             return false;
         }
         if self.check_due && judgeable {
+            #[cfg(feature = "large-region")]
+            {
+                self.due_wait = 0;
+            }
             self.check_due = false;
             self.calls = 0;
             self.period = (self.period * 2).min(CHECK_PERIOD_MAX);
@@ -188,6 +218,10 @@ impl DenseLargeGate {
             if self.dense >= OPEN_AFTER {
                 self.stats.open = true;
                 self.stats.opened += 1;
+                #[cfg(feature = "large-region")]
+                {
+                    self.events |= OPENED;
+                }
                 (self.calls, self.period) = (0, CHECK_PERIOD);
                 (self.sparse_bits, self.check_due) = (0, false);
             }
@@ -200,6 +234,10 @@ impl DenseLargeGate {
         if self.sparse_bits.count_ones() > CLOSE_ABOVE_SPARSE {
             self.stats.open = false;
             self.stats.closed += 1;
+            #[cfg(feature = "large-region")]
+            {
+                self.events |= CLOSED;
+            }
             self.dense = 0;
         }
     }
@@ -214,5 +252,70 @@ impl DenseLargeGate {
             },
             ..Self::new()
         };
+    }
+
+    /// Where a block of `size` bytes that a region could hold goes. A due
+    /// check takes a block of at most 1 MiB, or one below 8 MiB once 64
+    /// blocks have passed; [`fresh_mapping`](Self::fresh_mapping) consumes it.
+    #[cfg(feature = "large-region")]
+    #[inline]
+    pub fn route(&mut self, size: usize) -> DenseLargeRoute {
+        if !self.stats.open {
+            return DenseLargeRoute::Old;
+        }
+        if self.check_due {
+            let judgeable =
+                size < crate::alloc_core::policy::large_thp_runtime::ThpTuple::DEFAULT_MIN_BYTES;
+            if size <= CHECK_SMALL || (judgeable && self.due_wait >= CHECK_PATIENCE) {
+                return DenseLargeRoute::Check;
+            }
+            self.due_wait = self.due_wait.saturating_add(1);
+        }
+        DenseLargeRoute::Region
+    }
+
+    /// Drop a due check that cannot be taken; the next one comes a period on.
+    #[cfg(feature = "large-region")]
+    pub fn postpone_check(&mut self) {
+        (self.calls, self.check_due, self.due_wait) = (0, false, 0);
+    }
+
+    /// Whether the gate is open.
+    #[cfg(feature = "large-region")]
+    #[must_use]
+    #[inline]
+    pub fn is_open(&self) -> bool {
+        self.stats.open
+    }
+
+    /// Whether the gate opened since the last call.
+    #[cfg(feature = "large-region")]
+    #[inline]
+    pub fn take_opened(&mut self) -> bool {
+        self.take_event(OPENED)
+    }
+
+    /// Whether the gate closed since the last call.
+    #[cfg(feature = "large-region")]
+    #[inline]
+    pub fn take_closed(&mut self) -> bool {
+        self.take_event(CLOSED)
+    }
+
+    #[cfg(feature = "large-region")]
+    #[inline]
+    fn take_event(&mut self, event: u8) -> bool {
+        let seen = self.events & event != 0;
+        if seen {
+            self.events &= !event;
+        }
+        seen
+    }
+
+    /// Closed, with no closing left to react to.
+    #[cfg(feature = "large-region")]
+    #[inline]
+    pub(in crate::alloc_core) fn region_idle(&self) -> bool {
+        !self.stats.open && self.events & CLOSED == 0
     }
 }

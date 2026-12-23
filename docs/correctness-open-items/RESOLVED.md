@@ -22,6 +22,17 @@ same-day item-number-range split. The split reversed item 86's
 
 ## Recently resolved (closure trail — do not re-list as open)
 
+### 187 — CLOSED (2026-12-23, task #588)
+
+- **Why closed:** all five dedicated workloads ran under ThreadSanitizer without a report: `r8_autonomous_maintenance`, `r9_bounded_background_maintenance`, `r3_1_fallback_remote_free`, `r11_ph5c_registry_saturation_fallback`, `r8_terminal_global` (job `thread-sanitizer` at `080476295`, merged as upstream PR 688). Items 17 (fallback proofs) and 186 (pin acquisition model) stay open.
+
+187. **[T] Dedicated worker/fallback TSan targets and path activation.**
+
+    - **Status:** OPEN — all five targets are selected by the TSan job; waiting for the first green run of the four added on 2026-12-23.
+    - **Current-number-or-verdict:** `r8_autonomous_maintenance` passed under TSan in CI run 51348602206. `r9_bounded_background_maintenance`, `r3_1_fallback_remote_free`, `r11_ph5c_registry_saturation_fallback` and `r8_terminal_global` were added (task #588); the step checks by name that the fallback, saturation and paused-producer tests ran, and those tests assert that their path was taken. Item 17 owns fallback proof coverage, item 186 pin acquisition modeling.
+    - **Next trigger:** close when that TSan step is green on `main`.
+    - **Evidence:** `docs/reviews/2026-10-08-src-review-xxs-round-17-P4.md` R17-CON-04(b); `.github/workflows/ci.yml` TSan selectors; `tests/tls_heap_teardown_ordering_stress.rs`; `src/global/maintenance_service.rs` worker/fallback visit.
+
 ### 162 — CLOSED (2026-12-23, task #588)
 
 - **Why closed:** every acceptance item has a green test in CI run 51348602206 (merged as upstream PR 686), except one accepted defect with its own card. Paused producer and strict trim: `r8_terminal_global`. Last free after owner exit without further calls, startup failure, retry and worker failure: `r8_autonomous_maintenance`, now also under ThreadSanitizer. Fallback heap: `r3_1_fallback_remote_free`, `r11_ph5c_registry_saturation_fallback` natively, and `busy_fallback_publication_is_disjoint_from_owner_borrow` under Miri in both borrow models. OS release: `r8_os_release_oracle` (Linux, Windows).

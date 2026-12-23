@@ -35,6 +35,7 @@ use std::cell::Cell;
 use std::ffi::OsStr;
 
 use super::arm::Arm;
+use super::arm_alloc::ArmAlloc;
 use super::scenarios::{self, Rng};
 use super::{Blocks, Run};
 
@@ -240,13 +241,13 @@ pub(super) fn end_window(real_frees: u64) {
 /// free of the interval (a separate diagnostic-only marker; the P428 marker
 /// is untouched and is not used while this mode is active).
 #[inline(never)]
-pub(super) fn grow64_window(run: &mut Run, v: &[*mut u8], size: usize) {
+pub(super) fn grow64_window<A: ArmAlloc>(run: &mut Run, v: &[*mut u8], size: usize) {
     scenarios::sample_smaps(run);
     let mut real_frees = 0u64;
     for &p in v {
         real_frees += 1;
         observe(p as usize);
-        run.free(p, size);
+        run.free::<A>(p, size);
     }
     end_window(real_frees);
 }
@@ -254,7 +255,7 @@ pub(super) fn grow64_window(run: &mut Run, v: &[*mut u8], size: usize) {
 /// `growmix` marker: shuffle, peak sample, then one observer call before
 /// every teardown free.
 #[inline(never)]
-pub(super) fn growmix_window(run: &mut Run, r: &mut Rng, v: &mut Blocks) {
+pub(super) fn growmix_window<A: ArmAlloc>(run: &mut Run, r: &mut Rng, v: &mut Blocks) {
     let mut blocks = core::mem::take(v);
     scenarios::shuffle(r, &mut blocks);
     run.teardown = true;
@@ -263,7 +264,7 @@ pub(super) fn growmix_window(run: &mut Run, r: &mut Rng, v: &mut Blocks) {
     for (p, s) in blocks {
         real_frees += 1;
         observe(p as usize);
-        run.free(p, s);
+        run.free::<A>(p, s);
     }
     run.teardown = false;
     end_window(real_frees);

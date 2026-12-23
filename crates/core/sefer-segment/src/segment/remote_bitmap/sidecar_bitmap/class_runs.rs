@@ -1,5 +1,5 @@
 //! `class-run-records`: the run-word half of [`ClassLeaves`] (accessors,
-//! prepare and issue of fresh sub-1 KiB runs).
+//! prepare and issue of fresh sub-1 KiB runs, copy into leaf bytes).
 
 use super::{ClassLeaves, LEAF_GRANULES, LEAVES};
 use super::{Ordering, RunWord};
@@ -8,7 +8,120 @@ use super::{FAIL_NEXT_SPILLS, FAIL_SPILL_AFTER};
 use crate::alloc_core::fatal::fatal;
 use crate::alloc_core::size_classes::{SizeClasses, MIN_BLOCK, SMALL_CLASS_COUNT};
 
+/// The notified drain of a segment that first copies its run records.
+const FOREIGN_DRAINS_BEFORE_COPY: usize = 8;
+/// Payload bytes of one run word and one leaf.
+const PAGE_BYTES: usize = LEAF_GRANULES * MIN_BLOCK;
+
+#[cfg(all(feature = "internals", feature = "bench-internals"))]
+std::thread_local! {
+    /// (segments copied, records copied) by this thread.
+    static LEAF_COPIES: core::cell::Cell<(usize, usize)> =
+        const { core::cell::Cell::new((0, 0)) };
+}
+
 impl ClassLeaves {
+    /// Owner-only, once per notified drain and before it, with the segment's
+    /// bump. From the 8th call, writes the leaf byte of every run-recorded
+    /// start below `bump`; the drain's scan then skips the run words.
+    ///
+    /// Run words are only read here, never changed or cleared. A concurrent
+    /// producer (`misuse-checks`, debug) probes the run word first, so it
+    /// accepts a recorded start whether or not it sees the new leaf byte, and
+    /// the byte equals the word's code, so no address changes its answer. The
+    /// owner reads these bytes in program order. A refused leaf leaves the
+    /// mark, so the scan keeps probing run words; a later call rewrites.
+    #[inline(never)]
+    pub(crate) fn note_foreign_drain(&self, bump: usize) {
+        let seen = self.foreign_drains.load(Ordering::Relaxed);
+        if seen < FOREIGN_DRAINS_BEFORE_COPY {
+            self.foreign_drains.store(seen + 1, Ordering::Relaxed);
+            if seen + 1 < FOREIGN_DRAINS_BEFORE_COPY {
+                return;
+            }
+        }
+        let from = self.leaf_coded_to();
+        if bump <= from {
+            return;
+        }
+        #[cfg(all(feature = "internals", feature = "bench-internals"))]
+        let mut records = 0;
+        // The mark's page again: its newest run may have continued.
+        for page in from / PAGE_BYTES..bump.div_ceil(PAGE_BYTES).min(LEAVES) {
+            let word = self.own_run_word(page);
+            if word.0 == 0 {
+                continue;
+            }
+            if !self.spill_leaf(page * LEAF_GRANULES) {
+                return;
+            }
+            let cursor = self
+                .prepared_cursor(page * LEAF_GRANULES)
+                .unwrap_or_else(|| fatal(b"leaf_classes: run copy on unprepared leaf\n"));
+            for (lo, hi, class) in word.runs() {
+                let stride = Self::stride_of(class);
+                let count = (hi - lo) / stride + 1;
+                self.issue_local_run(&cursor, lo, stride, count, class);
+                #[cfg(all(feature = "internals", feature = "bench-internals"))]
+                {
+                    records += (0..count)
+                        .filter(|i| (page * LEAF_GRANULES + lo + i * stride) * MIN_BLOCK >= from)
+                        .count();
+                }
+            }
+        }
+        self.leaf_coded_to.store(bump, Ordering::Relaxed);
+        #[cfg(all(feature = "internals", feature = "bench-internals"))]
+        let _ = LEAF_COPIES.try_with(|totals| {
+            let (segments, copied) = totals.get();
+            totals.set((segments + usize::from(from == 0), copied + records));
+        });
+    }
+
+    /// Owner-only: the byte offset below which leaf bytes are complete.
+    #[inline]
+    pub(crate) fn leaf_coded_to(&self) -> usize {
+        self.leaf_coded_to.load(Ordering::Relaxed)
+    }
+
+    /// Owner-only, from the retained reset.
+    pub(super) fn forget_leaf_copy(&self) {
+        self.leaf_coded_to.store(0, Ordering::Relaxed);
+        self.foreign_drains.store(0, Ordering::Relaxed);
+    }
+
+    /// (segments copied, records copied) by the calling thread.
+    #[cfg(all(feature = "internals", feature = "bench-internals"))]
+    pub(crate) fn leaf_copy_totals() -> (usize, usize) {
+        LEAF_COPIES
+            .try_with(|totals| totals.get())
+            .unwrap_or((0, 0))
+    }
+
+    /// The leaf of `granule`, promoted if absent; `false` = refused.
+    #[inline]
+    fn spill_leaf(&self, granule: usize) -> bool {
+        if self.leaf_prepared(granule) {
+            return true;
+        }
+        #[cfg(all(feature = "internals", feature = "bench-internals"))]
+        if FAIL_NEXT_SPILLS.try_with(Self::fail_next).unwrap_or(false)
+            || FAIL_SPILL_AFTER
+                .try_with(Self::fail_countdown)
+                .unwrap_or(false)
+        {
+            return false;
+        }
+        self.promote(granule / LEAF_GRANULES)
+    }
+
+    /// [`Self::encoded`] for segments not copied yet, kept out of the drain
+    /// loop so that the copied path stays as without the feature.
+    #[inline(never)]
+    pub(crate) fn encoded_outlined(&self, granule: usize) -> u8 {
+        self.encoded(granule)
+    }
+
     /// Producer/reader view of a page's run word.
     #[inline]
     pub(crate) fn run_word(&self, page: usize) -> RunWord {
@@ -114,20 +227,7 @@ impl ClassLeaves {
         if let Some(word) = self.first_page_word(start_granule, stride_granules, count, class) {
             return Some(word.0);
         }
-        if !self.leaf_prepared(start_granule) {
-            #[cfg(all(feature = "internals", feature = "bench-internals"))]
-            if FAIL_NEXT_SPILLS.try_with(Self::fail_next).unwrap_or(false)
-                || FAIL_SPILL_AFTER
-                    .try_with(Self::fail_countdown)
-                    .unwrap_or(false)
-            {
-                return None;
-            }
-            if !self.promote(start_granule / LEAF_GRANULES) {
-                return None;
-            }
-        }
-        Some(0)
+        self.spill_leaf(start_granule).then_some(0)
     }
 
     /// The first page's word after this run; `None` = its starts go to the

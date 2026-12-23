@@ -285,6 +285,10 @@ impl AllocCore {
         if config.has_explicit_thp_knob() {
             core.dense_gate.set_eligible(false);
         }
+        #[cfg(feature = "large-region")]
+        {
+            core.region.config.set(Self::large_region_in_force(&config));
+        }
         core.large_cache_budget_bytes = config.resolved_budget_bytes();
         core.decay_config = LargeCacheDecayConfig::from_config(&config);
         // R3-B (round3, решение №2): `LargeCacheMode` now carries only the
@@ -363,6 +367,10 @@ impl AllocCore {
         &self,
         requested: &crate::alloc_core::large_cache_config::LargeCacheConfig,
     ) -> bool {
+        #[cfg(feature = "large-region")]
+        if self.region.config.get() != Self::large_region_in_force(requested) {
+            return false;
+        }
         if self.large_cache_budget_bytes != requested.resolved_budget_bytes() {
             return false;
         }
@@ -459,8 +467,10 @@ impl AllocCore {
             large_cache_occupied: 0,
             #[cfg(feature = "large-cache-extended")]
             large_cache_extension: core::ptr::null_mut(),
-            #[cfg(feature = "large-cache-extended")]
+            #[cfg(all(feature = "large-cache-extended", not(feature = "large-region")))]
             large_cache_extension_vm: None,
+            #[cfg(feature = "large-region")]
+            region: crate::alloc_core::large::region::LargeRegionHandle::off(),
             #[cfg(feature = "alloc-decommit")]
             large_cache_budget_bytes: None,
             #[cfg(feature = "alloc-decommit")]
@@ -723,12 +733,23 @@ impl Drop for AllocCore {
         if let Some((reservation, reservation_len)) = primordial_reservation {
             os::release_segment(reservation, reservation_len);
         }
+        // `large-region`: the run headers above are read; unmap the regions
+        // and only then return their share.
+        #[cfg(feature = "large-region")]
+        let region_share = self.release_regions_on_drop();
+        #[cfg(feature = "large-region")]
+        crate::alloc_core::config::policy::large_thp_runtime::PeakRetentionBudget::give_back(
+            region_share,
+        );
         #[cfg(feature = "peak-retention")]
         self.return_peak_pool_share();
         #[cfg(feature = "peak-retention")]
         crate::alloc_core::config::policy::large_thp_runtime::PeakRetentionBudget::give_back(
             large_share,
         );
+        // Last: the share above is read from the extension sidecar.
+        #[cfg(feature = "large-region")]
+        self.release_extension_token();
     }
 }
 
