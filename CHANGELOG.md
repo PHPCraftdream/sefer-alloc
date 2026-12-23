@@ -26,7 +26,7 @@ see [docs/changelog/README.md](docs/changelog/README.md) for the table of conten
 
 ### perf(opt-in): one setting for `peak-retention`, task #583 (2026-12-23)
 
-- [perf(opt-in)] New `LargeCacheConfig::peak_retention_bytes` (field and `const` builder): how many bytes the process may keep above the `production` limits under `peak-retention`. Default 768 MiB, as before; rounded down to 32 MiB, at most 8160 MiB; `0` switches the retention off; inert without the feature. Each heap charges the one process ledger against its own value, and its pool limit is the adaptive ceiling plus that many bytes in segments (256 with the defaults, as before). `PeakRetentionBudget::try_take` takes the limit. Exhaustive struct literals of `LargeCacheConfig` must name the new field. No speedup is claimed; not measured (`docs/perf/P637_PEAK_RETENTION_DESIGN.md`, "Setting").
+- [perf(opt-in)] New `LargeCacheConfig::peak_retention_bytes` (field and `const` builder): how many bytes the process may keep above the `production` limits under `peak-retention`. Default 768 MiB, as before; rounded down to 32 MiB, at most 8160 MiB; `0` switches the retention off; inert without the feature. Each heap charges the one process ledger against its own value, and its pool limit is the adaptive ceiling plus that many bytes in segments (256 with the defaults, as before). `PeakRetentionBudget::try_take` takes the limit. Exhaustive struct literals of `LargeCacheConfig` must name the new field. The config struct grows by 16 bytes in every build (45 instructions of 9.9 M in the zero-cost probe, once per created heap); hot paths are unchanged. No speedup is claimed; not measured (`docs/perf/P637_PEAK_RETENTION_DESIGN.md`, "Setting").
 
 ### Docs: open-items clean-up, task #587 (2026-12-23)
 

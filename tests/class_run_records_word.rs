@@ -40,6 +40,7 @@ fn every_single_run_answers_exactly_its_starts() {
                     let word = RunWord(0)
                         .with_run(page, lo, hi, stride, class as u8)
                         .expect("an aligned run takes the free slot");
+                    assert_eq!(word, RunWord::single(lo, hi, class as u8));
                     for local in 0..256 {
                         let start = lo <= local && local <= hi && (local - lo) % stride == 0;
                         let want = if start { class as u8 + 1 } else { 0 };
