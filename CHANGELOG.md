@@ -20,6 +20,10 @@ see [docs/changelog/README.md](docs/changelog/README.md) for the table of conten
 
 ## [0.3.0] (unreleased)
 
+### Bench: P638, the confirming series of `production-fast` is preregistered, task #581 (2026-12-23)
+
+- [measurement] Design, tools and a manual-only workflow for a new series of `production-fast` against mimalloc on the shipped code, arm `sefer_default` (`docs/perf/P638_G1_PRODUCTION_FAST_CONFIRMATION_DESIGN.md`, `docs/perf/p638/`, `.github/workflows/p638_slot.yml`). The P627 estimators, cell rules and verdict rule are reused unchanged. Nothing was dispatched and nothing measured; no speedup is claimed; no runtime code, feature or default changed.
+
 ### perf(opt-in): `peak-retention`, bounded retention up to the recent peak, task #578 (2026-12-22)
 
 - [perf(opt-in)] New Cargo feature `peak-retention`, off by default, part of `production-fast` and not of `production`. A heap keeps freed small segments (up to 256 instead of 64) and Large spans (up to its recent peak of live Large bytes) above the `production` limits on a share of one process-wide 768 MiB budget, taken in 32 MiB steps and returned after the memory is released: by the decay (up to 128 MiB per interval from each half), trim, thread exit, drop and an OS refusal. An explicit `budget_bytes` or small-pool knob, a headroom below the default, or `CachedPayloadDecommit::Release` switches it off. `production-fast` can therefore retain up to 768 MiB more per process. The `g1_wild_judge` example gains a `sefer_default` arm. No speedup is claimed: the shipped code was not measured (`docs/perf/P637_PEAK_RETENTION_DESIGN.md`).
