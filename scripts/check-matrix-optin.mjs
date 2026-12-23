@@ -100,6 +100,22 @@ export const OPTIN_ROWS = [
     ],
     note: 'The bundle the feature is meant to join.',
   },
+  // `large-region` (task #589). `--all-features` turns `numa-aware` and
+  // `hardened` on, under which regions are to stay off, so these rows run it.
+  {
+    id: 'test-large-region',
+    kind: 'test',
+    features: 'production large-region internals bench-internals',
+    extraArgs: ['--test', 'large_region_run_map', '--test', 'large_region_config'],
+    note: 'The run map against its model and the config resolution.',
+  },
+  {
+    id: 'test-large-region-production-fast',
+    kind: 'test',
+    features: 'production-fast large-region internals bench-internals',
+    extraArgs: ['--test', 'large_region_run_map', '--test', 'large_region_config'],
+    note: 'The bundle the feature is meant to join.',
+  },
   // `free-lane-own-bank` (opt-in bank-only own-free lane, compact bank).
   // `--all-features` turns `hardened` on, which compiles the lane out, so only
   // these rows run it.

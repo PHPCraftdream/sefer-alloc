@@ -360,6 +360,10 @@ pub use alloc_core::{
 #[cfg(all(feature = "alloc-decommit", feature = "bench-internals"))]
 pub use alloc_core_small_pool::{SegmentStateAccount, SegmentStateReconciliation};
 pub use cached_payload_decommit::CachedPayloadDecommit;
+#[cfg(feature = "large-region")]
+pub use large_cache_config::large_region::{
+    LargeRegionConfig, LargeRegionMode, ResolvedLargeRegion,
+};
 #[cfg(feature = "alloc-decommit")]
 pub use large_cache_config::LargeCacheConfig;
 #[cfg(feature = "alloc-decommit")]

@@ -149,7 +149,7 @@ test('jobRecords extracts per-job record sets from the real-world shape', () => 
 
 const fixture = JSON.parse(readFileSync(FIXTURE_PATH, 'utf8'));
 
-test('fixture: schema, ref, sources and expected record counts (45/4/7)', () => {
+test('fixture: schema, ref, sources and expected record counts (46/4/9)', () => {
   assert.equal(fixture.schema, 'miri-sharding-before/v1');
   assert.match(fixture.ref, /^[0-9a-f]{40}$/);
   assert.ok(fixture.source.includes('.github/workflows/ci.yml'));
@@ -165,7 +165,8 @@ test('fixture: schema, ref, sources and expected record counts (45/4/7)', () => 
   assert.equal(fixture.records['miri-fastbin'].length, 4);
   // Task #223: +1 record for the p223_small_sidecar_zero_free_backing
   // miri-plain-rest target added to both fixture and CI (equivalence kept).
-  assert.equal(fixture.records['miri-plain'].length, 7);
+  // Task #589: +2 records, large_region_run_map and large_region_config.
+  assert.equal(fixture.records['miri-plain'].length, 9);
 });
 
 test('green: post-commit tree — old jobs absent, shards compared against fixture', () => {

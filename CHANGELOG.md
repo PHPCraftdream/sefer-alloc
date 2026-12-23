@@ -20,6 +20,12 @@ see [docs/changelog/README.md](docs/changelog/README.md) for the table of conten
 
 ## [0.3.0] (unreleased)
 
+### feat: `large-region`, first stage of the shared Large huge-page regions, task #589 (2026-12-23)
+
+- [feat] In progress; no effect yet. New feature `large-region` (off by default, implies `dense-large-huge` and `peak-retention`): `LargeCacheConfig::large_region` with `LargeRegionConfig`, `LargeRegionMode` (default `Off`; `Auto` is accepted) and `resolved_large_region`, and the run bitmaps of one region. No allocation path reads them (`docs/perf/P654_LARGE_REGION_PRODUCT_DESIGN.md`).
+- [test] `large_region_run_map` (against a naive model) and `large_region_config`, also under miri.
+- [refactor] `alloc_core_large_idle.rs` moved to `mem/large_control/`; module paths unchanged.
+
 ### perf(opt-in): `production-fast` gains the density gate `dense-large-huge`, task #592 (2026-12-23)
 
 - [perf(opt-in)] `production-fast` = `production` + `small-lane-batch` + `peak-retention` + `dense-large-huge`. On six Linux hosts dense Large blocks (`large_dense`) take 0.4298 of the previous time; the seven G1 scenarios stay within 1.0036 of it. Against mimalloc `large_dense` goes from 2.7329 to 1.1747, with peak memory 1.12 times mimalloc (1.08 before). No effect outside Linux with THP `madvise`; `production` is unchanged (`docs/perf/P650_DENSE_GATE_RESULTS.md`).

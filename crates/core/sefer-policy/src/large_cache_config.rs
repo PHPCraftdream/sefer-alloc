@@ -104,6 +104,8 @@ use crate::small_segment_pool_config::SmallSegmentPoolConfig;
 mod decommit;
 #[cfg(feature = "alloc-decommit")]
 mod large_dense;
+#[cfg(feature = "large-region")]
+pub mod large_region;
 #[cfg(feature = "alloc-decommit")]
 mod peak_retention;
 #[cfg(feature = "alloc-decommit")]
@@ -400,6 +402,10 @@ pub struct LargeCacheConfig {
     /// or pool knob, or a headroom below 256 MiB still switch the retention
     /// off; at most 8160 MiB. Inert without the feature.
     pub peak_retention_bytes: Option<usize>,
+
+    /// `large-region`: shared huge-page regions for Large blocks.
+    #[cfg(feature = "large-region")]
+    pub large_region: large_region::LargeRegionConfig,
 }
 
 /// Default of [`LargeCacheConfig::huge_page_after_segments`]: the very first
@@ -465,6 +471,8 @@ impl LargeCacheConfig {
             huge_page_realloc_min_bytes: None,
             decommit_cached_payload: choice,
             peak_retention_bytes: None,
+            #[cfg(feature = "large-region")]
+            large_region: large_region::LargeRegionConfig::new(),
         }
     }
 

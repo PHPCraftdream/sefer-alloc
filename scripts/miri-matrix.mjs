@@ -190,6 +190,8 @@ export const MIRI_TARGETS = [
   // publish/cut, owner RouteRegistration vs producer RoutePin roles.
   green('miri-core-rest', 'class_code_tile_map_publication_miri', 'production internals bench-internals'),
   green('miri-plain-rest', 'regression_r2_06_header_race_miri', plainFeatures, { model: 'plain' }),
+  green('miri-plain-rest', 'large_region_config', 'large-region internals', { model: 'plain' }),
+  green('miri-plain-rest', 'large_region_run_map', 'large-region internals', { model: 'plain' }),
   green('local-only', 'regression_merged', 'alloc-core', {
     args: ['--', 'regression_realloc_oob_old_layout::'],
     expect: 'WAIVED', card: 190,
