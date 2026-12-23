@@ -258,7 +258,8 @@ stays as an `[L]` revisit item; no runtime change shipped for it. Evidence:
    > **Current state**
    > - **Status:** OPEN — code and tests in the tree, default off, in no bundle.
    > - **Current number-or-verdict:** none for the product. Replay of the judge stream only: peak commit of `production` against mimalloc from 2.84 to 1.01 (`wild`), 3.17 to 0.97 (`phase`), 1.10 to 0.98 (`large`).
-   > - **Next trigger:** paired Windows run of `production` against `production windows-large-spans` (peak commit, time, faults) on the G1 scenarios plus Large growth (`vecgrow`, `realloc_x2_*`, not yet in `ALLOWED_SCENARIOS` of `docs/perf/p651/p651_tools.py`). The replay scripts are not in the tree.
+   > - **Measured (2026-12-23, P652, version with twice the room):** peak commit `wild` 1214.2 to 431.5 MiB, `phase` 1730.2 to 542.7, `large` 2041.9 to 1799.0; time of the seven G1 scenarios GO (`large` 0.9265); NO-GO in all because `realloc_x2_cold` is 1.0869 against 1.05. `docs/perf/P652_WINDOWS_LARGE_SPANS_RESULTS.md`.
+   > - **Next trigger:** the same pair series of the version with four times the room.
    > - **Evidence:** `tests/windows_large_spans.rs` (behaviour only).
 
 ### [D] Deferred designs — implement only if trigger/victim materializes
