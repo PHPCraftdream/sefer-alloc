@@ -19,7 +19,7 @@ Written 2026-12-23, task #589, before any counted data. Design:
 - **Builds:** both at `db706b5051c799b8b2792dec8669fb7b3676a2f0`; base `production-fast`, head
   `production-fast large-region` (default mode `Auto`, default sizes). Pair tool `docs/perf/P651_PAIR_SLOT_USAGE.md`.
 - **Entry point:** `sefer_default`, `GlobalAlloc` of a static `SeferAlloc::new(Keep)`, with the per-arm judge
-  (record field `dispatch` = `per_arm` in every counted record).
+  (record field `dispatch` = `per_arm`; see the correction at the end).
 - **Linux:** two dispatches of six hosts, **both counted, whatever the first shows**, because the tool does not
   choose hosts; eight scenarios (`large_dense` and the seven G1 ones).
 - **Windows:** one dispatch of six hosts, seven G1 scenarios. The feature does nothing there; the run guards the
@@ -42,3 +42,7 @@ Diagnostic build of the head, per host, one launch per scenario: `large_region.i
 `large_dense` the gate opens and regions and runs are above zero; in the other seven `regions_created` is 0 and
 `gate_open` false. Timed launches: `anon_huge_peak` over `peak_rss` of the head in `large_dense` at least 95 %. A host that misses this
 does not count, and the reason is reported.
+
+> **Correction, 2026-12-23, before any result was read.** The pair tool keeps only selected fields of a timed
+> record, so `dispatch` is visible in the diagnostic records only (one per scenario, build and host). The
+> choice depends on the arm name alone and both builds come from the same judge source.

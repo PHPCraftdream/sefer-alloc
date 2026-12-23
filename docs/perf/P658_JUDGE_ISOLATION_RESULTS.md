@@ -7,6 +7,8 @@ all valid; entry point `sefer_default`, `production-fast`.
 
 - **Isolated on both systems.** With four dummy arms added, the 16 pooled ratios lie between 0.9968 and
   1.0055; the rule allowed 0.99 to 1.01. The old judge moved by 1.08 to 1.09 for the same kind of change.
+- **Path evidence:** `dispatch` = `per_arm` in the diagnostic records of both builds. The pair tool does not keep
+  that field of the timed records, unlike the preregistration expected.
 - `mi` was run from the base binary only, so its isolation is assumed from the same construction.
 
 ## Standing of `production-fast` against mimalloc (reported, no verdict)
