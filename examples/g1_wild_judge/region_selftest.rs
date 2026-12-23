@@ -57,6 +57,14 @@ fn check(b: &Block, upto: usize) {
     }
 }
 
+/// The page marks below `upto`: a shrunk block has no mark in its new last byte.
+fn check_pages(b: &Block, upto: usize) {
+    for o in (0..upto).step_by(4096) {
+        // SAFETY: `o < upto <= size` of a live block.
+        assert_eq!(unsafe { b.ptr.add(o).read() }, b.tag, "page {o} damaged");
+    }
+}
+
 /// Naive twin: one `bool` per unit, keyed by `(region base, unit)`.
 #[derive(Default)]
 struct Model {
@@ -156,7 +164,7 @@ fn model_run(unit: usize, seed: u64) {
                 if heap.resize_in_place(b.ptr, size) {
                     b.size = size;
                     model.add(b, unit);
-                    check(b, kept);
+                    check_pages(b, kept);
                     fill(b, 0);
                 } else {
                     model.add(b, unit);
