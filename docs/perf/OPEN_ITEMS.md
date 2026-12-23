@@ -247,14 +247,22 @@ stays as an `[L]` revisit item; no runtime change shipped for it. Evidence:
     >   `docs/reviews/2026-08-04-release-stabilization-audit.md` (confirms the
     >   mismatch persists at audit time).
 
-173. **[L] `windows-64k-pages` — 64 KiB pages for ordinary small segments on Windows: implemented, not measured.** (Filed 2026-12-23, task #590 stage S3 fix 1.)
+173. **[L] `windows-64k-pages` — 64 KiB pages for ordinary small segments on Windows: in `production-fast`.** (Filed 2026-12-23, task #590 stage S3 fix 1.)
+
+   > **Current state**
+   > - **Status:** OPEN — part of `production-fast` since 2026-12-23 (P653 part C, GO), from the 33rd small segment of the process on (`windows_64k_pages_after_segments`); not in `production`.
+   > - **Current number-or-verdict:** six Windows hosts, head/base: `growmix` 0.5753, `regrow` 0.6444, `grow1k` 0.7120, `grow64` 0.8554, `phase` 0.9858, `wild` 0.9992, `large` 1.0002. Peak working set of `phase` 179.7 to 236.0 MiB (1.31 of the base, 1.15 of mimalloc); the others unchanged.
+   > - **Next trigger:** a report of too much resident memory on Windows, or a request for the feature in `production`.
+   > - **Evidence:** `docs/perf/P653_WINDOWS_PAIRS_RESULTS.md`, `docs/perf/P653_WINDOWS_PAIRS_DIGEST_PAGES64K_V2.md`; behaviour: `tests/windows_64k_pages*.rs`, `crates/platform/aligned-vmem/tests/windows_64k_pages*.rs`.
+
+175. **[L] `windows-large-spans` — smaller Large spans on Windows: commit solved, one growth scenario 9 % slower, owner decision pending.** (Filed 2026-12-23, task #591.)
 
    > **Current state**
    > - **Status:** OPEN — code and tests in the tree, default off, in no bundle.
-   > - **Current number-or-verdict:** none for the allocator. OS-level probe only (4 MiB regions against the plain path, hosted runners): first touch of all pages 43 to 49 % faster, release about 5 % faster, sparse use (one 4 KiB page per 64 KiB) 16 times the working set.
-   > - **Measured (2026-12-23, P653, six Windows hosts, `production-fast` with it over without it):** `growmix` 0.5056, `regrow` 0.5344, `grow1k` 0.6591, `grow64` 0.8504, `phase` 0.9443, `wild` 0.9887, `large` 1.0113; NO-GO because the peak working set of `phase` grows from 179.7 to 262.9 MiB (`docs/perf/P653_WINDOWS_PAIRS_RESULTS.md`).
-   > - **Next trigger:** the pair run of the version that switches the pages on only from a settable number of small segments on (task #590).
-   > - **Evidence:** `tests/windows_64k_pages.rs`, `crates/platform/aligned-vmem/tests/windows_64k_pages.rs`, `.../windows_64k_pages_refused.rs` (behaviour only).
+   > - **Current number-or-verdict (2026-12-23, P652, version with twice the room):** peak commit `wild` 1214.2 to 431.5 MiB, `phase` 1730.2 to 542.7, `large` 2041.9 to 1799.0; time of the seven G1 scenarios GO (`large` 0.9265); NO-GO in all because `realloc_x2_cold` is 1.0869 against 1.05. `docs/perf/P652_WINDOWS_LARGE_SPANS_RESULTS.md`.
+   > - **Second version (four times the room), measured and dropped:** `realloc_x2_cold` 1.0842, `realloc_x2_warm` 1.1187, `vecgrow` 1.0253. The tree holds the version with twice the room.
+   > - **Next trigger:** the owner's decision whether the feature joins `production-fast` in spite of the one growth scenario (no further tuning on these scenarios, by the preregistration).
+   > - **Evidence:** `tests/windows_large_spans.rs` (behaviour only).
 
 ### [D] Deferred designs — implement only if trigger/victim materializes
 

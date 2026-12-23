@@ -59,6 +59,8 @@ peak-retention = ["small-pool-adaptive", "large-cache-adaptive"]
 # Leaf of the root `large-region` feature.
 large-region = ["alloc-decommit", "peak-retention"]
 large-cache-idle-release = []
+# Leaf of the root `windows-64k-pages` feature: the threshold setting.
+windows-64k-pages = []
 
 [dependencies]
 # Only for `ThpAdvice::classify`'s error type (`aligned_vmem::VmemError`):

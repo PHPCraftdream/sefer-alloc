@@ -117,7 +117,10 @@ mod regression_r4_2_null_base_foreign_guard;
 #[path = "regression_merged/regression_r4_2_refill_return_clamp.rs"]
 mod regression_r4_2_refill_return_clamp;
 #[cfg(all(
-    feature = "exact-span-large",
+    any(
+        feature = "exact-span-large",
+        all(windows, feature = "windows-large-spans")
+    ),
     feature = "alloc-core",
     feature = "internals"
 ))]

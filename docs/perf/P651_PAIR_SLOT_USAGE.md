@@ -16,7 +16,8 @@ Task #590. One tool for single-change decisions on Linux and Windows. Workflow
 
 The tools come from the dispatched ref, so base and head need no copy of them.
 Both commits need the judge arm `sefer_default` (main since P637). `large_dense`
-is allowed beside the seven G1 scenarios.
+and the growth scenarios `vecgrow`, `realloc_x2_cold`, `realloc_x2_warm` are
+allowed beside the seven G1 scenarios.
 
 ## Preregister
 

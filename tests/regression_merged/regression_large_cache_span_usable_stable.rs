@@ -85,7 +85,10 @@ fn cache_hit_reuse_preserves_physical_span_usable() {
     // cache deposit/reuse cycle below must preserve verbatim, whatever its
     // absolute magnitude is under the active rounding policy.
     let usable_a_expected = ac.dbg_span_usable_of(pa);
-    #[cfg(not(feature = "exact-span-large"))]
+    #[cfg(not(any(
+        feature = "exact-span-large",
+        all(windows, feature = "windows-large-spans")
+    )))]
     assert_eq!(
         usable_a_expected,
         2 * SEGMENT,
