@@ -349,7 +349,16 @@ fn realloc_shrink_preserves_data_with_exact_span() {
 #[test]
 #[cfg(not(feature = "exact-span-large"))]
 fn without_feature_span_usable_is_always_a_whole_segment_multiple() {
+    #[cfg(not(feature = "large-region"))]
     let mut ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial");
+    // A region run is rounded to 64 KiB; this is about own mappings.
+    #[cfg(feature = "large-region")]
+    let mut ac = {
+        use sefer_alloc::{LargeCacheConfig, LargeRegionConfig, LargeRegionMode};
+        let off = LargeRegionConfig::new().mode(LargeRegionMode::Off);
+        let keep = LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep);
+        AllocCore::new_with_config(keep.large_region(off)).expect("primordial")
+    };
     for &size in &control_sizes() {
         let l = layout(size);
         let p = ac.alloc(l);
