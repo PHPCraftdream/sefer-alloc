@@ -1,6 +1,10 @@
 //! `LargeCacheConfig::windows_64k_pages_after_segments`: resolution of the
 //! threshold on every target.
-#![cfg(all(feature = "alloc-decommit", feature = "windows-64k-pages"))]
+#![cfg(all(
+    feature = "alloc-decommit",
+    feature = "windows-64k-pages",
+    feature = "internals"
+))]
 
 use sefer_alloc::alloc_core::large_cache_config::DEFAULT_WINDOWS_64K_PAGES_AFTER_SEGMENTS;
 use sefer_alloc::{CachedPayloadDecommit, LargeCacheConfig};
