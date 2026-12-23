@@ -577,6 +577,16 @@ pub(super) fn run_main() {
         .dbg_current_small_pool_reuses()
         .saturating_sub(pre_timer.reuse_before);
     let os = thp_request_json(os, arm, pool_req, pool_res, THP_N);
+
+    #[cfg(all(
+        feature = "internals",
+        feature = "bench-internals",
+        feature = "windows-64k-pages"
+    ))]
+    let os = format!(
+        "{os},\"win64k_reservations\":{}",
+        sefer_alloc::AllocCore::dbg_windows_64k_page_reservations()
+    );
     #[cfg(all(feature = "internals", feature = "bench-internals", feature = "alloc-decommit"))]
         let os = format!(
             "{os},\"p222_pool_req\":4,\"p222_pool_res\":{p222_pool_res},\"p222_adaptive_ceiling_req\":{p222_adaptive_ceiling_req},\"p222_adaptive_ceiling_resolved\":{p222_adaptive_ceiling_resolved}"

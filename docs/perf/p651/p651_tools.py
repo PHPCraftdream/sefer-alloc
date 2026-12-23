@@ -50,7 +50,8 @@ BUILDS = ('A', 'B')
 ROUNDS, PER_ROUND = 12, 8                   # link orders; launches per arm
 PAIRS = (('head', 'base'), ('head', 'mi'), ('base', 'mi'), ('base_again', 'base'))
 SCENARIOS = tuple(T.SCENARIOS)
-ALLOWED_SCENARIOS = SCENARIOS + ('large_dense',)
+ALLOWED_SCENARIOS = SCENARIOS + ('large_dense', 'vecgrow', 'realloc_x2_cold',
+                                 'realloc_x2_warm')
 KEEP = ('checksum', 'end_rss', 'ns_per_op', 'ops', 'peak_rss', 'scale',
         'scenario', 'seed', 'smaps_errors', 'user_ms', 'kernel_ms', 'faults',
         'anon_huge_peak', 'anon_huge_end')

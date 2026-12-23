@@ -1,8 +1,9 @@
 //! `windows-64k-pages`: only ordinary small segments take the 64 KiB path (not
 //! the primordial one, not Large spans), and a pooled segment is reused without
-//! a new reservation. One test per binary: the counter is process-global.
+//! a new reservation. Threshold `1` (from the first ordinary segment). One
+//! test per binary: the counter is process-global.
 #![cfg(all(
-    feature = "alloc-core",
+    feature = "alloc-decommit",
     feature = "windows-64k-pages",
     windows,
     target_pointer_width = "64",
@@ -15,7 +16,7 @@ use std::alloc::Layout;
 use std::collections::BTreeSet;
 
 use aligned_vmem::windows_64k_page_reservations;
-use sefer_alloc::{AllocCore, CachedPayloadDecommit, SegmentLayout};
+use sefer_alloc::{AllocCore, CachedPayloadDecommit, LargeCacheConfig, SegmentLayout};
 
 const BLOCK: usize = 4096;
 
@@ -41,7 +42,11 @@ fn fill(core: &mut AllocCore, layout: Layout, count: usize) -> (Vec<*mut u8>, BT
 #[test]
 fn only_ordinary_small_segments_use_sixty_four_k_pages() {
     let start = windows_64k_page_reservations();
-    let mut core = AllocCore::new(CachedPayloadDecommit::Keep).expect("core");
+    // Mutant: `1` read as "after the first" leaves the first ordinary segment
+    // on 4 KiB pages.
+    let config =
+        LargeCacheConfig::new(CachedPayloadDecommit::Keep).windows_64k_pages_after_segments(1);
+    let mut core = AllocCore::new_with_config(config).expect("core");
     let layout = Layout::from_size_align(BLOCK, 16).expect("layout");
 
     let first = core.alloc(layout);

@@ -211,6 +211,26 @@ export const OPTIN_ROWS = [
       'Every target compiles warning-free with 64 KiB pages for small ' +
       'segments.',
   },
+  // `windows-large-spans`. `--all-features` turns `exact-span-large` on, which
+  // overrides it. The Windows behaviour tests run in ci-test-windows; the
+  // rounding tests run here too.
+  {
+    id: 'check-windows-large-spans-warnings',
+    kind: 'check',
+    features: 'production windows-large-spans internals bench-internals',
+    extraArgs: ['--all-targets'],
+    env: { RUSTFLAGS: '-D warnings' },
+    note:
+      'Every target compiles warning-free with the Windows Large span ' +
+      'rounding.',
+  },
+  {
+    id: 'test-windows-large-spans-rounding',
+    kind: 'test',
+    features: 'production windows-large-spans internals bench-internals',
+    target: { flag: '--test', name: 'windows_large_spans' },
+    note: 'The pure Large span rounding, on any target.',
+  },
   // `class-run-records` (opt-in class record per carved run). `--all-features`
   // compiles it only under `hardened`, without the lane batch.
   {

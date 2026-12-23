@@ -1,0 +1,2 @@
+{"note": "p652 windows-large-spans in production-fast, growth", "os": "windows", "kind": "runtime",
+ "target": [], "others_bound": 1.05, "memory": "guard", "max_runs": 2}
