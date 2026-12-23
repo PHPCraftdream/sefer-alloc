@@ -1,4 +1,4 @@
-//! R2-15: regression coverage for stale `u16` virgin-mask bits and oversized
+//! R2-15: regression coverage for stale virgin-mask bits and oversized
 //! output slices. Calls the internals-only safe forwarder; exact carve
 //! assertions are skipped under Miri, where virgin marking is intentionally
 //! disabled. A deterministic partial/OOM refill cannot be induced here.
@@ -144,6 +144,13 @@ fn fully_recycled_refill_mask_is_all_clear() {
     );
 }
 
+/// Slots one virgin mask covers: `u64` under `small-lane-batch`, else `u16`.
+const MASK_BITS: usize = if cfg!(all(feature = "small-lane-batch", not(feature = "hardened"))) {
+    64
+} else {
+    16
+};
+
 /// Env var gating the oversized-refill child: without it the trigger tests
 /// return immediately, keeping a normal `cargo test` run alive.
 const ABORT_CHILD: &str = "SEFER_R2_15_ABORT_CHILD";
@@ -172,43 +179,43 @@ fn assert_abort_signature(status: std::process::ExitStatus) {
 }
 
 #[test]
-fn out_len_17_aborts_process_wide() {
+fn one_past_the_mask_aborts_process_wide() {
     if cfg!(miri) {
         return;
     }
-    let status = spawn_abort_child("out_len_17_aborts_child");
+    let status = spawn_abort_child("one_past_the_mask_aborts_child");
     assert_abort_signature(status);
 }
 
 #[test]
-fn out_len_32_aborts_process_wide() {
+fn twice_the_mask_aborts_process_wide() {
     if cfg!(miri) {
         return;
     }
-    let status = spawn_abort_child("out_len_32_aborts_child");
+    let status = spawn_abort_child("twice_the_mask_aborts_child");
     assert_abort_signature(status);
 }
 
 #[test]
-fn out_len_17_aborts_child() {
+fn one_past_the_mask_aborts_child() {
     if std::env::var(ABORT_CHILD).is_err() {
         return; // inert in a normal `cargo test` run
     }
     let mut core = fresh_core();
     let c = pick_class();
-    let mut out = vec![core::ptr::null_mut::<u8>(); 17];
+    let mut out = vec![core::ptr::null_mut::<u8>(); MASK_BITS + 1];
     let mut mask = 0;
     let _ = core.refill_class_bump_virgin(c, &mut out, &mut mask);
 }
 
 #[test]
-fn out_len_32_aborts_child() {
+fn twice_the_mask_aborts_child() {
     if std::env::var(ABORT_CHILD).is_err() {
         return; // inert in a normal `cargo test` run
     }
     let mut core = fresh_core();
     let c = pick_class();
-    let mut out = vec![core::ptr::null_mut::<u8>(); 32];
+    let mut out = vec![core::ptr::null_mut::<u8>(); 2 * MASK_BITS];
     let mut mask = 0;
     let _ = core.refill_class_bump_virgin(c, &mut out, &mut mask);
 }
