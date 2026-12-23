@@ -6,6 +6,10 @@ pub(super) enum Arm {
     Sefer,
     /// P637: `SeferAlloc::new(Keep)`, no explicit pool or budget setting.
     SeferDefault,
+    /// P646: `production-fast` plus huge-page advice on every Large block.
+    SeferFastAdv,
+    /// P646 stage 0: throwaway region allocator (`region_arm.rs`).
+    Region(super::region_arm::Kind),
     SeferPool,
     /// P316: `sefer` config + Large-THP Always @ 2 MiB.
     SeferThp2,
@@ -824,6 +828,15 @@ pub(super) fn select_arm(name: &str) -> Arm {
         // `sefer` ones.
         "sefer_control" => Arm::Sefer,
         "sefer_default" => Arm::SeferDefault,
+        "sefer_fast_adv" | "region_r64" | "region_r64g" | "region_r4m"
+            if !super::region_arm::AVAILABLE =>
+        {
+            super::thp_die("P646 arms require Linux and a production-fast build")
+        }
+        "sefer_fast_adv" => Arm::SeferFastAdv,
+        "region_r64" => Arm::Region(super::region_arm::Kind::R64),
+        "region_r64g" => Arm::Region(super::region_arm::Kind::R64g),
+        "region_r4m" => Arm::Region(super::region_arm::Kind::R4m),
         "sefer_pool" => Arm::SeferPool,
         "mi" => Arm::Mi,
         "sys" => Arm::Sys,

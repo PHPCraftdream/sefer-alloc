@@ -575,5 +575,7 @@ fn arm_name(arm: Arm) -> &'static str {
         Arm::Mi => "mi",
         Arm::Sys => "sys",
         Arm::SeferDefault => "sefer_default",
+        Arm::SeferFastAdv => "sefer_fast_adv",
+        Arm::Region(_) => "region",
     }
 }

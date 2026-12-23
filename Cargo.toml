@@ -3050,6 +3050,13 @@ required-features = ["production"]
 [[example]]
 name = "g1_vfree_probe"
 
+# P644 S0 (measurement only, never run): the hot alloc/free paths of one
+# `sefer_default` heap and of mimalloc as standalone functions for the static
+# dump (docs/perf/p644/dump.py).
+[[example]]
+name = "p644_hot_shims"
+required-features = ["alloc-global"]
+
 [[example]]
 name = "g1_k7_overflow_oracle"
 required-features = ["production", "internals", "bench-internals"]
