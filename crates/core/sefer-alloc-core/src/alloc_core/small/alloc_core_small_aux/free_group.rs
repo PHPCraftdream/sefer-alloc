@@ -1,8 +1,9 @@
 //! `small-lane-batch`: grouped free-list links.
 //!
 //! A magazine flush that linked at least [`FreeGroup::MIN_RUN`] same-segment
-//! blocks splits them, from the top of the list down, into a head followed by
-//! `n` blocks `g1..=gn` (`1..=7`, `4 * n <= block_size - 8`):
+//! blocks, not one contiguous run of them, splits them, from the top of the list
+//! down, into a head followed by `n` blocks `g1..=gn` (`1..=7`,
+//! `4 * n <= block_size - 8`):
 //!
 //! ```text
 //! head + 0             link word = addr(g1) | n
@@ -47,7 +48,7 @@ impl FreeGroup {
     /// `MIN_BLOCK`-aligned and the segment base is `SEGMENT`-aligned).
     pub(in crate::alloc_core) const TAG_MASK: usize = MIN_BLOCK - 1;
     /// Shortest run that is grouped.
-    pub(in crate::alloc_core) const MIN_RUN: usize = 4;
+    const MIN_RUN: usize = 4;
 
     /// The ordinary link of any free block, group head or not.
     #[inline(always)]
@@ -69,7 +70,9 @@ impl FreeGroup {
     }
 
     /// Turn an already linked run into groups. `run[0]` was linked first, onto
-    /// `old_head`; only group heads are rewritten.
+    /// `old_head`; only group heads are rewritten. A run shorter than
+    /// [`Self::MIN_RUN`] is left as it is, and so is a contiguous one, ascending
+    /// or descending: there groups only cost instructions.
     ///
     /// Every entry of `run` must be a distinct free block of `block_size` bytes
     /// in the segment at `base`, linked by the caller in this order.
@@ -80,9 +83,16 @@ impl FreeGroup {
         block_size: usize,
         old_head: u32,
     ) {
+        // Endpoints only: a permuted match is skipped too; ordinary links are complete.
+        let len = run.len();
+        if len < Self::MIN_RUN
+            || run[0].addr().abs_diff(run[len - 1].addr()) == (len - 1) * block_size
+        {
+            return;
+        }
         let cap = max_words(block_size) + 1;
         let off = |i: usize| run[i].addr().wrapping_sub(base.addr()) as u32;
-        let mut hi = run.len();
+        let mut hi = len;
         while hi >= 2 {
             let m = cap.min(hi);
             let n = m - 1;
