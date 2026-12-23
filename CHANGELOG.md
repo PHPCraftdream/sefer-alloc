@@ -20,6 +20,10 @@ see [docs/changelog/README.md](docs/changelog/README.md) for the table of conten
 
 ## [0.3.0] (unreleased)
 
+### Measurement preparation: the gate of `class-run-records`, task #586 (2026-12-23)
+
+- [measurement] Preregistration and tools for the measurement that decides whether `class-run-records` joins `production-fast` (`docs/perf/P647_CLASS_RUN_RECORDS_GATE_DESIGN.md`, `docs/perf/p647/`, manual workflow `p647_slot.yml`). Not run; no runtime code changed; no speedup is claimed.
+
 ### CI: Miri and ThreadSanitizer gaps of the terminal-ingress and Large-alignment cards, task #588 (2026-12-23)
 
 - [CI] `miri-alloc-core` runs the busy-fallback publication test of `tests/r8_terminal_global.rs` under Stacked and Tree Borrows and `tests/r8_large_alignment.rs` (alignment of 4, 8 and 64 MiB); the `tsan` job runs `tests/r8_autonomous_maintenance.rs` with `halt_on_error=1`. No runtime code changed.

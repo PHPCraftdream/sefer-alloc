@@ -1,0 +1,151 @@
+# Manual-only P647 gate for `class-run-records` (task #586); design
+# docs/perf/P647_CLASS_RUN_RECORDS_GATE_DESIGN.md.
+# One series dispatch = 30 jobs, one job = one host. A trial = 1 job, never evidence.
+name: p647-class-run-records-gate-manual
+# the dispatch ledger reads this title: "p647 trial ..." is never evidence
+run-name: p647 ${{ inputs.trial && 'trial' || 'series' }} ${{ inputs.note }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      trial:
+        description: Tooling trial (one job, never evidence). Clear it only for a series batch.
+        required: true
+        type: boolean
+        default: true
+      note:
+        description: Free text for the run title
+        required: false
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      hosts: ${{ steps.hosts.outputs.hosts }}
+    steps:
+      - id: hosts
+        env:
+          TRIAL: ${{ inputs.trial }}
+        run: |
+          set -euo pipefail
+          if [ "$TRIAL" = true ]; then n=1; else n=30; fi
+          echo "hosts=[$(seq -s, 1 "$n")]" >> "$GITHUB_OUTPUT"
+  gate:
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        host: ${{ fromJSON(needs.plan.outputs.hosts) }}
+    env:
+      OUT: ${{ github.workspace }}/target/p647_out
+      TRIAL: ${{ inputs.trial }}
+      JOB_INDEX: ${{ matrix.host }}
+      RUN_ID: ${{ github.run_id }}
+      RUN_ATTEMPT: ${{ github.run_attempt }}
+      TOOL: python3 -B -I -X utf8 docs/perf/p647/p647_tools.py
+    steps:
+      - name: Record machine class (first step, before checkout; fail closed)
+        run: |
+          set -euo pipefail
+          if [ "$RUN_ATTEMPT" != 1 ]; then
+            echo 'a re-run attempt is never evidence; dispatch a new run' >&2
+            exit 1
+          fi
+          mkdir -p "$RUNNER_TEMP"
+          cpu_model="$(grep -m1 'model name' /proc/cpuinfo 2>/dev/null | cut -d: -f2- | sed 's/^[[:space:]]*//' || true)"
+          if [ -z "$cpu_model" ]; then
+            cpu_model="$(lscpu 2>/dev/null | sed -n 's/^Model name:[[:space:]]*//p' | head -n1 || true)"
+          fi
+          if [ -z "$cpu_model" ]; then echo 'VOID: CPU model is empty' >&2; exit 1; fi
+          {
+            echo "cpu_model: $cpu_model"
+            echo "cpu_vcpus: $(nproc)"
+            echo "cpu_flags: $(grep -m1 '^flags' /proc/cpuinfo | cut -d: -f2- | sed 's/^[[:space:]]*//' || true)"
+            echo "cpu_microcode: $(grep -m1 '^microcode' /proc/cpuinfo | cut -d: -f2- | sed 's/^[[:space:]]*//' || true)"
+            echo "kernel: $(uname -srmo)"
+            echo "THP enabled: $(cat /sys/kernel/mm/transparent_hugepage/enabled 2>/dev/null || echo null)"
+            echo "THP defrag: $(cat /sys/kernel/mm/transparent_hugepage/defrag 2>/dev/null || echo null)"
+            echo "runner_image: ${ImageOS:-null}/${ImageVersion:-null}"
+            echo "run_id: $RUN_ID"
+            echo "job: $JOB_INDEX"
+            echo "run_attempt: $RUN_ATTEMPT"
+            echo "trial: $TRIAL"
+          } > "$RUNNER_TEMP/p647_machine.txt"
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@1.100
+      - name: Tools, source identity, tool selftest
+        run: |
+          set -euo pipefail
+          sudo apt-get update -q
+          sudo apt-get install -y -q valgrind time
+          if [ -n "$(git status --porcelain)" ]; then echo 'dirty checkout' >&2; exit 2; fi
+          if env | cut -d= -f1 | grep -qE '^(WJ_|G1_)'; then echo 'forbidden judge environment variable' >&2; exit 2; fi
+          mkdir -p "$OUT"
+          cp "$RUNNER_TEMP/p647_machine.txt" "$OUT/machine.txt"
+          git rev-parse HEAD > "$OUT/commit.txt"
+          git rev-parse 'HEAD^{tree}' > "$OUT/tree.txt"
+          sha256sum Cargo.lock > "$OUT/cargo-lock.sha256"
+          rustc -Vv > "$OUT/rustc.txt"
+          lscpu > "$OUT/lscpu.txt"
+          valgrind --version > "$OUT/valgrind_version.txt"
+          grep -q '^class-run-records = ' Cargo.toml || { echo 'this commit has no class-run-records feature' >&2; exit 2; }
+          grep -E '^(class-run-records|production|production-fast) = ' Cargo.toml > "$OUT/cargo-feature-lines.txt"
+          $TOOL selftest
+      - name: Build the judges in twelve link orders
+        run: |
+          set -euo pipefail
+          BIN="$RUNNER_TEMP/bin"; mkdir -p "$BIN"
+          : > "$OUT/artifacts.txt"; : > "$OUT/binaries.txt"
+          for judge in g1 mt; do
+            case $judge in g1) ex=g1_wild_judge; builds="f fr" ;; mt) ex=p321_mt_judge; builds="f fr p" ;; esac
+            for b in $builds; do
+              case $b in f) f="production-fast" ;; fr) f="production-fast class-run-records" ;; p) f="production" ;; esac
+              export CARGO_TARGET_DIR="$RUNNER_TEMP/p647-$b"
+              for seed in $(seq 1 12); do
+                cargo rustc --release --example "$ex" --features "$f" --message-format=json-render-diagnostics \
+                  -- -C "link-arg=-Wl,--shuffle-sections=.text*=$seed" > "$RUNNER_TEMP/messages.json"
+                $TOOL artifacts --judge "$judge" --build "$b" --seed "$seed" --messages "$RUNNER_TEMP/messages.json" --out "$OUT/artifacts.txt"
+                cp "$CARGO_TARGET_DIR/release/examples/$ex" "$BIN/$judge-$b-$seed"
+                echo "$judge $b $seed $(sha256sum "$BIN/$judge-$b-$seed" | cut -d' ' -f1)" >> "$OUT/binaries.txt"
+              done
+            done
+          done
+      - name: Activation evidence (grow64 under Callgrind; untimed oracle launches of p321)
+        run: |
+          set -euo pipefail
+          BIN="$RUNNER_TEMP/bin"
+          for b in f fr; do
+            env -i PATH="$PATH" HOME="$HOME" valgrind --tool=callgrind --callgrind-out-file="$RUNNER_TEMP/callgrind.$b" \
+              "$BIN/g1-$b-1" grow64 sefer_default 1 1 > "$RUNNER_TEMP/callgrind-$b.stdout" 2> "$RUNNER_TEMP/callgrind-$b.err" &
+            eval "pid_$b=$!"
+          done
+          wait "$pid_f"
+          wait "$pid_fr"
+          $TOOL activation --cg-f "$RUNNER_TEMP/callgrind.f" --rec-f "$RUNNER_TEMP/callgrind-f.stdout" \
+            --cg-fr "$RUNNER_TEMP/callgrind.fr" --rec-fr "$RUNNER_TEMP/callgrind-fr.stdout" --out "$OUT/activation.json"
+          for b in f fr; do gzip -9 -c "$RUNNER_TEMP/callgrind.$b" > "$OUT/callgrind-$b.out.gz"; done
+          $TOOL oracle --bin-dir "$BIN" --out "$OUT/oracle.jsonl"
+      - name: Serial collection (one fresh process per launch)
+        run: |
+          set -euo pipefail
+          $TOOL collect --judge g1 --bin-dir "$RUNNER_TEMP/bin" --dir "$OUT"
+          $TOOL collect --judge mt --bin-dir "$RUNNER_TEMP/bin" --dir "$OUT"
+      - name: Validate and reduce (fail closed)
+        run: |
+          set -euo pipefail
+          $TOOL reduce --dir "$OUT" | tee "$OUT/reduced.txt"
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: p647-${{ github.run_id }}-${{ matrix.host }}-${{ github.run_attempt }}
+          path: ${{ env.OUT }}/
+          if-no-files-found: warn
+          retention-days: 30

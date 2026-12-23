@@ -206,6 +206,7 @@ stays as an `[L]` revisit item; no runtime change shipped for it. Evidence:
    > - **Current number-or-verdict:** none for the code in the tree. The gain was seen only on a throwaway prototype that was not correct (arm `qr`, design section 2).
    > - **Next trigger:** the measurement of design section 5, rules fixed before any data; then the owner decides whether it joins `production-fast`. A claim against mimalloc with it in needs a new confirming series.
    > - **Evidence:** `docs/perf/P641_CLASS_RUN_RECORDS_DESIGN.md`; `tests/class_run_records_*.rs` and `tests/loom_class_run_records.rs` (behaviour only); README feature row.
+   > - **Update (2026-12-23, task #586):** the section 5 measurement is preregistered and tooled (`docs/perf/P647_CLASS_RUN_RECORDS_GATE_DESIGN.md`, workflow `p647_slot.yml`); not run. Next: trial dispatch, then batches of 30 jobs.
 
 152. **[L] G1-GR1 — cheaper discovery miss (lower directory threshold): NULL, below the magnitude rule.** (Filed 2026-11-02, `docs/perf/gr1/`.)
 
