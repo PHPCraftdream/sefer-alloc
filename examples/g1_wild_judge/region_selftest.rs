@@ -2,7 +2,12 @@
 //! model (`g1_wild_judge region_selftest`; the workflow runs it). Linux only,
 //! like its arms. Panics on the first violation.
 
-use super::region_gate::{Gate, CHECK_PERIOD, CHECK_WINDOW};
+use std::alloc::Layout;
+
+use super::region_arm::{self, Kind};
+use super::region_gate::{
+    is_dense, resident_pages, Gate, CHECK_PERIOD, CHECK_PERIOD_MAX, CHECK_WINDOW,
+};
 use super::region_heap::{RegionHeap, HEADER_BYTES, MAX_REGIONS, REGION_ALIGN, REGION_BYTES};
 
 pub(super) fn run_selftest() {
@@ -12,7 +17,14 @@ pub(super) fn run_selftest() {
     }
     region_runs_match_the_naive_model();
     purged_memory_is_zero_and_live_memory_is_kept();
-    gate_opens_on_dense_blocks_only_and_closes_on_sparse_checks();
+    gate_opens_on_dense_blocks_backs_off_and_closes_on_sparse_checks();
+    a_block_is_judged_by_its_own_pages();
+    // Fresh threads: the arm's state is per thread.
+    for dense in [false, true] {
+        std::thread::spawn(move || the_arm_gate_ignores_other_faults(dense))
+            .join()
+            .expect("gate arm selftest");
+    }
     println!("region selftest OK");
 }
 
@@ -245,28 +257,113 @@ fn purged_memory_is_zero_and_live_memory_is_kept() {
     }
 }
 
-fn gate_opens_on_dense_blocks_only_and_closes_on_sparse_checks() {
+fn gate_opens_on_dense_blocks_backs_off_and_closes_on_sparse_checks() {
+    assert!(is_dense(32, 64) && !is_dense(31, 64) && is_dense(33, 65) && !is_dense(32, 65));
     let mut g = Gate::default();
     for _ in 0..100 {
-        g.sample(1 << 20, 4 + 8);
+        g.sample(false);
     }
     assert!(!g.is_open() && !g.route_to_region());
-    g.sample(1 << 20, 13);
+    g.sample(true);
     assert!(!g.is_open(), "one dense block is not enough");
-    g.sample(1 << 20, 256);
+    g.sample(true);
     assert!(g.is_open());
-    let old = (0..CHECK_PERIOD * 3)
-        .filter(|_| !g.route_to_region())
-        .count();
-    assert_eq!(old, 3, "one call in {CHECK_PERIOD} takes the old path");
-    for _ in 0..CHECK_WINDOW / 2 {
-        g.sample(1 << 20, 256);
+    // Large allocations between consecutive checks while nothing is sparse.
+    let mut gaps = Vec::new();
+    let mut n = 0;
+    while gaps.len() < 7 {
+        n += 1;
+        if !g.route_to_region() {
+            gaps.push(n);
+            n = 0;
+            g.sample(true);
+        }
     }
-    for _ in 0..CHECK_WINDOW / 2 {
-        g.sample(1 << 20, 0);
+    assert_eq!(gaps, [64, 128, 256, 512, 1024, 1024, 1024]);
+    assert_eq!((g.checks, g.period()), (7, CHECK_PERIOD_MAX));
+    g.sample(false);
+    assert_eq!(
+        g.period(),
+        CHECK_PERIOD,
+        "a sparse sample resets the period"
+    );
+    let next = (1..).find(|_| !g.route_to_region()).unwrap();
+    assert_eq!(next, CHECK_PERIOD);
+    for _ in 0..CHECK_WINDOW / 2 - 1 {
+        g.sample(false);
     }
-    assert!(g.is_open(), "half sparse is not a majority");
-    g.sample(1 << 20, 0);
+    assert!(g.is_open(), "half of the window sparse is not a majority");
+    g.sample(false);
     assert!(!g.is_open());
     assert_eq!((g.opened, g.closed), (1, 1));
+}
+
+/// Writes one byte in each of the first `pages` 4 KiB pages at `ptr`.
+///
+/// # Safety
+/// `ptr` is valid for writes of `pages * 4096` bytes.
+unsafe fn touch(ptr: *mut u8, pages: usize) {
+    for i in 0..pages {
+        // SAFETY: inside the range of the caller's contract.
+        unsafe { ptr.add(i * 4096).write_volatile(1) };
+    }
+}
+
+/// Fresh 4 KiB pages, never huge ones.
+fn small_pages(bytes: usize) -> aligned_vmem::Reservation {
+    let vm = aligned_vmem::reserve_aligned(bytes, 2 << 20).expect("reserve");
+    vm.try_disable_transparent_huge_pages().expect("NOHUGEPAGE");
+    vm
+}
+
+fn a_block_is_judged_by_its_own_pages() {
+    let block = small_pages(2 << 20);
+    let other = small_pages(16 << 20);
+    let ptr = block.as_ptr();
+    // SAFETY: both ranges lie inside their reservations.
+    unsafe {
+        touch(ptr, 1);
+        // Faults elsewhere do not count for the block.
+        touch(other.as_ptr(), 4096);
+    }
+    assert_eq!(resident_pages(ptr, 1 << 20), (1, 256));
+    // SAFETY: inside the reservation.
+    unsafe { touch(ptr, 128) };
+    assert_eq!(resident_pages(ptr, 1 << 20), (128, 256));
+    assert_eq!(resident_pages(ptr, (1 << 20) + 1), (128, 257));
+}
+
+/// The arm's own path: Large blocks written sparsely or densely, with many
+/// small-block faults between two Large calls.
+fn the_arm_gate_ignores_other_faults(dense: bool) {
+    let layout = Layout::from_size_align(300 << 10, 8).expect("layout");
+    let mut blocks = Vec::new();
+    let mut small = Vec::new();
+    for _ in 0..6 {
+        let p = region_arm::alloc(Kind::R64g, layout);
+        assert!(!p.is_null());
+        // SAFETY: `p` is a live block of `layout.size()` bytes.
+        unsafe {
+            if dense {
+                p.write_bytes(1, layout.size());
+            } else {
+                p.write(1);
+                p.add(layout.size() - 1).write(1);
+            }
+        }
+        let vm = small_pages(2 << 20);
+        // SAFETY: the whole reservation.
+        unsafe { touch(vm.as_ptr(), 512) };
+        small.push(vm);
+        blocks.push(p);
+    }
+    for p in blocks {
+        // SAFETY: a live block of this arm with `layout`.
+        unsafe { region_arm::dealloc(Kind::R64g, p, layout) };
+    }
+    assert_eq!(
+        region_arm::gate_opened(),
+        u64::from(dense),
+        "dense: {dense}"
+    );
 }

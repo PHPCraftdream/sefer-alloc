@@ -92,10 +92,12 @@ def synthetic(P, d, cpu='AMD EPYC 9V45 96-Core Processor', times=None, peaks=Non
 
 def check_order(P):
     grid = P.T.expected_grid()
-    assert len(grid) == 768 == len(P.T.order_lines())
-    for r in range(1, P.ROUNDS + 1):
-        o = P.T.order_for_round(r)
-        assert sorted(o) == sorted(P.ARMS * 2), o
+    assert len(grid) == 960 == len(P.T.order_lines()) == P.T.N_RECORDS
+    for s, copies in (('large_dense', 4), ('large', 2), ('wild', 2), ('phase', 2)):
+        for r in range(1, P.ROUNDS + 1):
+            o = P.order_for(s, r)
+            assert sorted(o) == sorted(P.ARMS * copies), (s, o)
+            assert [g[3] for g in grid if g[:2] == (s, r)] == list(o)
     assert [P.seed_of(r) for r in (1, 2, 12)] == [1, 3, 23]
 
 
@@ -148,7 +150,7 @@ def check_collect(P, td):
         put(d, base + '.stdout', json.dumps(judge) + '\n')
         put(d, base + '.status', '0\n')
         put(d, base + '.bin', rec['binary'] + '\n')
-    assert P.collect_dir(d) == 768
+    assert P.collect_dir(d) == 960
     got = [json.loads(x) for x in (d / 'raw.jsonl').read_text().splitlines()]
     assert got == want, 'collect changed or kept the wrong fields'
     first = P.T.TIMING_NAME % next((s, r, p, a) for s, r, p, a

@@ -546,22 +546,27 @@ class Regions:
 
 
 class Gated:
-    """`r64g`: on a dense load the first two Large allocations and every 64th
-    take the old path, the rest the region. The model does not simulate the
-    fault counter: it assumes the gate opens at the third Large allocation of a
-    dense load, never closes, and never opens on a sparse one."""
+    """`r64g`: on a dense load the first two Large allocations and the checks
+    (after 64, 128, ... 1024, 1024 more) take the old path, the rest the region.
+    The model does not simulate residency: it assumes the gate opens at the
+    third Large allocation of a dense load, never closes, and never opens on a
+    sparse one."""
 
     def __init__(self):
         self.old, self.new = Today(peak=True), Regions()
         self.where = {}
-        self.n = self.open_calls = 0
+        self.n = self.calls = 0
+        self.period = 64
 
     def pick(self, dense):
         self.n += dense
         if not dense or self.n <= 2:
             return self.old
-        self.open_calls += 1
-        return self.old if self.open_calls % 64 == 0 else self.new
+        self.calls += 1
+        if self.calls < self.period:
+            return self.new
+        self.calls, self.period = 0, min(2 * self.period, 1024)
+        return self.old
 
     def alloc(self, bid, size, dense):
         m = self.pick(dense)

@@ -5,7 +5,7 @@ docs/perf/P646_LARGE_REGION_STAGE0_DESIGN.md.
 Strict JSON, the grid, the compact-layout oracle, CPU class, Student-t interval
 and the packer are those of P638 / P626, imported as private instances.
 
-  order                   print the 768-row launch grid
+  order                   print the 960-row launch grid
   collect  --dir DIR      timing_* files -> raw.jsonl (projected records)
   reduce   --dir DIR      validate one job, print its table
   pack     --art-root DIR --tasks-json FILE --out-dir DIR
@@ -55,7 +55,9 @@ BUILDS = {'A': 'production', 'B': 'production-fast'}
 REGION_ARMS = ('r64', 'r64g', 'r4m')
 SCENARIOS = ('large_dense', 'large', 'wild', 'phase')
 PRIMARY, OTHERS = 'large_dense', ('large', 'wild', 'phase')
-ROUNDS, BLOCKS = 12, 2                  # each arm twice per round
+ROUNDS = 12
+# launches of each arm per round
+BLOCKS = {'large_dense': 4, 'large': 2, 'wild': 2, 'phase': 2}
 M_MAX, N_JOBS, VENDORS = 12, 3, ('AMD', 'Intel')
 GO_TIME, GO_PEAK, R4M_TIME, GATE_TIME = 0.98, 0.95, 0.98, 1.00
 MODEL_RATIO, MODEL_TOL = 0.91, 0.06     # r64/mi outside this: cost model wrong
@@ -77,11 +79,25 @@ def seed_of(rd):
     return 2 * rd - 1
 
 
-P.ARMS, P.ARM_BUILD, P.BLOCKS, P.ROUNDS = ARMS, ARM_BUILD, BLOCKS, ROUNDS
+def order_for(scenario, rd):
+    """Blocks of the eight arms as a Latin square; even rounds run backwards."""
+    base = ARMS if rd % 2 else ARMS[::-1]
+    out = ()
+    for block in range(BLOCKS[scenario]):
+        k = (rd - 1 + block) % len(ARMS)
+        out += base[k:] + base[:k]
+    return out
+
+
+def expected_grid():
+    return [(s, r, pos, arm) for s in SCENARIOS for r in range(1, ROUNDS + 1)
+            for pos, arm in enumerate(order_for(s, r), 1)]
+
+
+P.ARMS, P.ARM_BUILD, P.ROUNDS = ARMS, ARM_BUILD, ROUNDS
 T.ARMS, T.SCENARIOS, T.ROUNDS = ARMS, SCENARIOS, ROUNDS
-T.order_for_round = P.order_for_round
-T.RECORDS_PER_SCENARIO = ROUNDS * len(ARMS) * BLOCKS
-T.N_RECORDS = T.RECORDS_PER_SCENARIO * len(SCENARIOS)
+T.expected_grid = expected_grid        # T.order_lines reads it
+T.N_RECORDS = ROUNDS * len(ARMS) * sum(BLOCKS.values())
 PACK.MANIFEST_SCHEMA = 'p646-results-manifest.v1'
 PACK.archive_name = lambda run_id, attempt: 'p646-r%d-a%d.tar.gz' % (run_id, attempt)
 binary_label = P.binary_label

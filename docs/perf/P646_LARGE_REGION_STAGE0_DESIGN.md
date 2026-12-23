@@ -1,6 +1,6 @@
-# P646 stage 0 preregistration: region emulator against mimalloc (measurement only, no data yet)
+# P646 stage 0 preregistration: region emulator against mimalloc (measurement only, no series data yet)
 
-Task #589. Frozen before any data. Plan: `docs/perf/P646_LARGE_REGION_PLAN.md`.
+Task #589. Frozen before any series data; amended once after a trial (section 9). Plan: `docs/perf/P646_LARGE_REGION_PLAN.md`.
 
 The arms are throwaway code inside the judge. **No product verdict follows from them.** A positive result only allows stage 1 of the plan.
 
@@ -36,9 +36,16 @@ Are page faults the cause of the dense Large gap, and do shared huge-page region
 - **Purge:** `MADV_DONTNEED` on whole 2 MiB chunks (4 MiB units: whole units) with no live unit, oldest first, when idle bytes exceed the limit. Once a second the share above 256 MiB is purged too (idle stamps have one-second grain). The clock is read once per 64 operations.
 - **realloc:** shrink returns the tail units; grow takes the free right neighbour; otherwise move and copy. A block moves between the two sources when it crosses 253 KiB.
 - **Zeroing:** not implemented. No scenario calls `alloc_zeroed`.
-- **Density gate** (`r64g`, plan stage 3): the thread's minor faults (`RUSAGE_THREAD`) are read when an old-path Large block is returned and again at the next Large call (alloc, free or realloc). A block is dense if the difference exceeds `bytes / 256 KiB + 8`. Two dense blocks open the gate. While open, one Large allocation in 64 takes the old path; if more than half of the last 8 such samples are sparse, the gate closes. A sample counts only for fresh 4 KiB-page memory: a request below 8 MiB at an address the old path has not returned before.
+- **Density gate** (`r64g`, plan stage 3, redesigned as in section 9): an old-path Large block is judged at the thread's next Large call (alloc, free or realloc), by `mincore` over its own payload. It is dense if at least half of its 4 KiB pages are resident. Two dense blocks open the gate.
+  - Why half: huge pages under such a block commit at most twice what the program touched in it, and save at least one fault per two pages.
+  - A sample counts only for fresh 4 KiB-page memory: a request below 8 MiB at an address the old path has not returned before. A reused span is resident from its earlier life.
+  - A program that fills a block only after its next Large call gets a sparse verdict. The gate then stays shut, or closes: the program keeps today's path and memory, and gets no speedup.
+  - While open, checks take the old path: the first after 64 Large allocations, then the period doubles (128, 256, 512, 1024, at most 1024). A sparse sample resets it to 64. A check served from the old path's cache gives no sample and does not reset. The gate closes when more than 4 of the last 8 check samples are sparse.
+  - A check cannot use a region block: its memory is advised for huge pages (and often already resident), so residency would not show what the program touched.
+  - Cost, inside the measured time: one `mincore` call per sample, one byte per page (at most 2048).
+  - Assumes THP `madvise`; under `always` sparse blocks would look dense. A swapped-out page counts as absent.
 
-`g1_wild_judge region_selftest` (run by the workflow, Linux) drives `RegionHeap` against a naive model: runs never overlap, neighbours merge, contents of live blocks stay, purged memory reads zero, counts match; it also checks the gate's state machine.
+`g1_wild_judge region_selftest` (run by the workflow, Linux) drives `RegionHeap` against a naive model: runs never overlap, neighbours merge, contents of live blocks stay, purged memory reads zero, counts match. For the gate it checks the state machine (opening, back-off, closing), that a block is judged by its own pages, and, through the `r64g` arm's own path, that sparse blocks with many small-block faults between Large calls never open it while dense ones do.
 
 ## 4. What the emulator leaves out, and which way it biases
 
@@ -57,8 +64,9 @@ The optimistic items are the reason a GO here does not prove the product number:
 
 ## 5. Grid and hosts
 
-- Scenarios `large_dense`, `large`, `wild`, `phase`; scale 1; 12 rounds; seed `2r - 1`; each arm twice per round; 768 launches, one process each. Round `r` uses the binaries with link-order seed `r`.
+- Scenarios `large_dense`, `large`, `wild`, `phase`; scale 1; 12 rounds; seed `2r - 1`; each arm four times per round in `large_dense` and twice in the other three; 960 launches, one process each. Round `r` uses the binaries with link-order seed `r`.
 - Hosts: three valid AMD jobs and three Intel jobs, at most 12 dispatches. The first three valid jobs of each vendor, by run id, are selected.
+- Job length: about 11 minutes. Trial: 9.0 minutes (builds 3.2, diagnostic build and selftest 0.9, 768 launches 4.7); the 192 added launches add about 1.5.
 - Workflow `.github/workflows/p646_slot.yml`, manual. The input `trial` marks a tooling run that never enters the series.
 
 ## 6. A job is void if
@@ -112,7 +120,7 @@ Seed 1 of `large_dense` (time by the plan's cost model):
 | `fast` | 188 | 614 | 181981 | 1939 | 370 | 444 | 2.54 / 1.39 | 1.07 |
 | `fast_adv` | 188 | 1005 | 0 | 2010 | 154 | 338 | 1.06 / 1.06 | 1.11 |
 | `r64` | 6 | 724 | 0 | 1448 | 130 | 279 | 0.89 / 0.87 | 0.80 |
-| `r64g` | 16 | 813 | 8374 | 1659 | 149 | 307 | 1.02 / 0.96 | 0.92 |
+| `r64g` | 10 | 778 | 2986 | 1568 | 139 | 294 | 0.95 / 0.92 | 0.87 |
 | `r4m` | 8 | 911 | 0 | 1822 | 146 | 318 | 1.00 / 0.99 | 1.01 |
 | `mi` (model) | 6 | 768 | 0 | 1536 | 134 | 289 | 0.92 / 0.90 | 0.85 |
 
@@ -127,8 +135,32 @@ Measured `mi` = 146 and 320 ms (plan section 1.2), 1810 MiB (P601/P606/P607 raw 
 | `r64` huge faults, seed 1 | about 795 | 724 (median over seeds: 768, inside 5 %) |
 | `r64` time over `mi`, measured `mi` | 0.92..0.94 | 0.87..0.89, at or below the lower edge (0.89) of the plan's stop window, hence the change in section 7 |
 | `r64` peak over `mi` | about 0.87 | 0.80 over measured `mi` (0.94 over the model's `mi`) |
-| `r64g` time over `mi`, measured `mi` | 0.95..0.97 | 0.96..1.02, above the gate's 1.00 on one host |
 
 `prod` reservations (221 against 226 measured), released (165 against 164), faults (203,039 against about 204,600) and time (420 and 520 against 416 and 518 measured) agree within 3 %.
 
-**Not modelled:** blocks of 253 KiB and below; decay (runs are under a second); the gate's fault counter (assumed to open at the third Large allocation of a dense load and never to close, and never to open on a sparse one); `wild` and `phase` beyond their Large blocks. Whether the gate stays shut in `wild` and `phase` is therefore **not predicted**: faults of fresh small memory between two Large calls count for the pending block and can exceed its threshold.
+**Not modelled:** blocks of 253 KiB and below; decay (runs are under a second); the gate's residency test (assumed to open at the third Large allocation of a dense load and never to close, and never to open on a sparse one); `wild` and `phase` beyond their Large blocks. The replay assumes the gate stays shut in `large`, `wild` and `phase`, whose blocks are written only at their ends.
+
+## 9. Amendment of 2026-12-23: the gate was redesigned after a trial, before any series run
+
+The first gate judged a block by the thread's minor faults between its allocation and the next Large call (`RUSAGE_THREAD`, dense above `bytes / 256 KiB + 8`), and checked one Large allocation in 64. Trial run 51270943595 (EPYC 7763, source f2d07830c42d557aa7078936060371ecce496371) showed two defects in the gate's own counters:
+
+1. It opened in every `wild` launch: 2 dense of 6 to 8 samples. Faults of small blocks were charged to the pending Large block.
+2. Once open, one Large block in 64 took the old path: `r64g` carved 3980 runs against 4046 in `r64` and took about 7,400 more faults in `large_dense`, most of its distance from `r64`.
+
+Changed for these two reasons: the sample is the block's own resident pages, and the check period backs off (section 3).
+
+Also changed after the trial, for precision: `large_dense` has four launches per arm and round instead of two. The gain is modest: in the trial, launch-to-launch noise was 0.024 of a 0.040 standard deviation of the per-round log ratio of `r64`; the rest is between rounds.
+
+**No threshold and no estimator changed because of the trial's ratios.** GO stays `r64`/`mi` upper bound at most 0.98 and peak at most 0.95; the gate's bound stays 1.00; the stop window stays 0.85..0.97, as set in section 7 before the trial.
+
+**Trial, never evidence** (one host, old gate; `docs/perf/p646/p646_trial_summary.csv`, raw records `docs/perf/p646/_raw_trial_51270943595.jsonl.gz`), `large_dense`:
+
+| arm | time over `mi` [95 % CI] | peak over `mi` | faults |
+|---|---|---|---|
+| `fast` | 2.9986 [2.9131; 3.0865] | 1.063 | 193605 |
+| `fast_adv` | 1.1464 [1.1264; 1.1667] | 1.106 | 2398 |
+| `r64` | 0.9715 [0.9469; 0.9968] | 0.839 | 2312 |
+| `r64g` | 1.0794 [1.0602; 1.0989] | 0.907 | 9681 |
+| `r4m` | 1.0499 [1.0332; 1.0669] | 1.007 | 2483 |
+
+The trial's `r64`/`mi` point (0.9715) is just above the stop window's upper edge (0.97).

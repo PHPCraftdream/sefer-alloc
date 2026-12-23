@@ -8,7 +8,7 @@ use std::alloc::{GlobalAlloc, Layout};
 use std::cell::RefCell;
 use std::collections::HashSet;
 
-use super::region_gate::Gate;
+use super::region_gate::{is_dense, resident_pages, Gate};
 use super::region_heap::{RegionHeap, IDLE_BASE, REGION_BYTES, SHARE_CAP};
 use super::{ALIGN, SEFER_DEFAULT};
 
@@ -44,8 +44,8 @@ pub(super) static FAST_ADV: sefer_alloc::SeferAlloc =
 struct State {
     heap: RegionHeap,
     gate: Option<Gate>,
-    /// Old-path block waiting for its fault count: `(size, faults at alloc)`.
-    pending: Option<(usize, u64)>,
+    /// Old-path block waiting to be judged: `(address, size)`.
+    pending: Option<(*mut u8, usize)>,
     /// Old-path addresses seen: only a new one is surely fresh memory.
     seen: HashSet<usize>,
 }
@@ -73,34 +73,6 @@ fn with<R>(kind: Kind, f: impl FnOnce(&mut State) -> R) -> R {
     })
 }
 
-/// Minor faults of the calling thread so far (`RUSAGE_THREAD`).
-#[cfg(target_os = "linux")]
-fn thread_minflt() -> u64 {
-    #[repr(C)]
-    struct RUsage {
-        times: [i64; 4],
-        counts: [i64; 14],
-    }
-    extern "C" {
-        fn getrusage(who: i32, usage: *mut RUsage) -> i32;
-    }
-    const RUSAGE_THREAD: i32 = 1;
-    let mut u = RUsage {
-        times: [0; 4],
-        counts: [0; 14],
-    };
-    // SAFETY: `u` is a valid `struct rusage` (two timevals, 14 longs).
-    let rc = unsafe { getrusage(RUSAGE_THREAD, &mut u) };
-    assert_eq!(rc, 0, "getrusage failed");
-    // ru_maxrss, ru_ixrss, ru_idrss, ru_isrss, ru_minflt.
-    u.counts[4] as u64
-}
-
-#[cfg(not(target_os = "linux"))]
-fn thread_minflt() -> u64 {
-    0
-}
-
 fn layout(size: usize) -> Layout {
     // SAFETY: nonzero judge size, power-of-two align.
     unsafe { Layout::from_size_align_unchecked(size, ALIGN) }
@@ -109,8 +81,10 @@ fn layout(size: usize) -> Layout {
 impl State {
     /// First thing of every Large call: judge the pending old-path block.
     fn settle(&mut self) {
-        if let (Some(gate), Some((size, before))) = (self.gate.as_mut(), self.pending.take()) {
-            gate.sample(size, thread_minflt() - before);
+        // Every Large call settles first, so the pending block is still live.
+        if let (Some(gate), Some((p, size))) = (self.gate.as_mut(), self.pending.take()) {
+            let (resident, pages) = resident_pages(p, size);
+            gate.sample(is_dense(resident, pages));
         }
     }
 
@@ -120,7 +94,7 @@ impl State {
         if self.gate.is_some() && !p.is_null() {
             let fresh = self.seen.insert(p.addr());
             if fresh && size < ADVISE_MIN {
-                self.pending = Some((size, thread_minflt()));
+                self.pending = Some((p, size));
             }
         }
         p
@@ -214,6 +188,14 @@ pub(super) unsafe fn realloc(kind: Kind, p: *mut u8, l: Layout, new: usize) -> *
     })
 }
 
+/// Times the gate of this thread's `r64g` arm has opened (selftest).
+pub(super) fn gate_opened() -> u64 {
+    with(Kind::R64g, |s| {
+        s.settle();
+        s.gate.as_ref().map_or(0, |g| g.opened)
+    })
+}
+
 /// The `,"region":{…}` record suffix of a region arm.
 pub(super) fn region_json(kind: Kind) -> String {
     with(kind, |s| {
@@ -223,10 +205,12 @@ pub(super) fn region_json(kind: Kind) -> String {
         let gate = match s.gate.as_ref() {
             None => "null".to_string(),
             Some(g) => format!(
-                "{{\"open_end\":{},\"opened\":{},\"closed\":{},\"samples\":{},\"dense_samples\":{}}}",
+                "{{\"open_end\":{},\"opened\":{},\"closed\":{},\"checks\":{},\"period_end\":{},\"samples\":{},\"dense_samples\":{}}}",
                 g.is_open(),
                 g.opened,
                 g.closed,
+                g.checks,
+                g.period(),
                 g.samples,
                 g.dense_samples
             ),

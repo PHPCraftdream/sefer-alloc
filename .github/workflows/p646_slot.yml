@@ -1,7 +1,8 @@
 # Manual-only P646 stage 0 slot (task #589); design
 # docs/perf/P646_LARGE_REGION_STAGE0_DESIGN.md. One dispatch = one job = one host
 # = one recorded CPU class. Every round runs binaries linked in its own section
-# order. 4 scenarios x 12 rounds x 16 launches = 768.
+# order. 12 rounds of 8 arms: four launches each in large_dense, two in the
+# other three scenarios = 960.
 name: p646-large-region-stage0-manual
 # the dispatch ledger reads this title: a trial never enters the series
 run-name: p646 ${{ inputs.trial && 'trial' || 'series' }}
@@ -107,7 +108,7 @@ jobs:
         run: |
           set -euo pipefail
           $TOOL order > "$OUT/order.txt"
-          test "$(wc -l < "$OUT/order.txt")" -eq 768
+          test "$(wc -l < "$OUT/order.txt")" -eq 960
           while IFS=$'\t' read -r scenario r pos arm; do
             case $arm in
               prod | prod_control) b=A; judge=sefer_default ;;
