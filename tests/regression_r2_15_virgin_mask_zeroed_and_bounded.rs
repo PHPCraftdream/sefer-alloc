@@ -20,10 +20,6 @@ use std::alloc::Layout;
 
 use sefer_alloc::{AllocCore, SegmentLayout};
 
-/// Poison value for the caller's mask: every bit set, so ANY stale bit
-/// surviving a call is visible in the exact-equality asserts below.
-const POISON: u16 = 0xFFFF;
-
 fn fresh_core() -> AllocCore {
     AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep)
         .expect("AllocCore::new (primordial reservation) failed")
@@ -44,7 +40,7 @@ fn zero_len_refill_zeroes_even_a_poisoned_mask() {
     let mut core = fresh_core();
     let c = pick_class();
     let mut out: [*mut u8; 0] = [];
-    let mut mask: u16 = POISON;
+    let mut mask = !0; // poisoned: a stale bit shows
     let filled = core.refill_class_bump_virgin(c, &mut out, &mut mask);
     assert_eq!(filled, 0);
     assert_eq!(
@@ -69,7 +65,7 @@ fn recycled_then_fresh_mixed_refill_mask_is_exact() {
     // and free them → 4 recycled blocks on the class freelist. Freed blocks
     // are NEVER virgin (dispatch conjunct false in the refill doc).
     let mut stage1 = vec![core::ptr::null_mut::<u8>(); 4];
-    let mut scratch: u16 = 0;
+    let mut scratch = 0;
     let got1 = core.refill_class_bump_virgin(c, &mut stage1, &mut scratch);
     assert_eq!(got1, 4);
     assert_eq!(
@@ -88,7 +84,7 @@ fn recycled_then_fresh_mixed_refill_mask_is_exact() {
     // recycled prefix (slots 0..4) must stay CLEAR, the carved suffix
     // (slots 4..16) set, and the poisoned input must be gone everywhere.
     let mut out = vec![core::ptr::null_mut::<u8>(); 16];
-    let mut mask: u16 = POISON;
+    let mut mask = !0; // poisoned: a stale bit shows
     let filled = core.refill_class_bump_virgin(c, &mut out, &mut mask);
     assert_eq!(filled, 16);
     assert_eq!(
@@ -120,12 +116,11 @@ fn fully_recycled_refill_mask_is_all_clear() {
     // 16 fresh-carved virgin blocks → full mask (len=16 boundary: exactly
     // the whole u16 promised).
     let mut out = vec![core::ptr::null_mut::<u8>(); 16];
-    let mut scratch: u16 = 0;
+    let mut scratch = 0;
     let got = core.refill_class_bump_virgin(c, &mut out, &mut scratch);
     assert_eq!(got, 16);
     assert_eq!(
-        scratch,
-        u16::MAX,
+        scratch, 0xFFFF,
         "16 carved blocks from a fresh segment: all 16 bits promised (len=16 boundary)"
     );
 
@@ -139,7 +134,7 @@ fn fully_recycled_refill_mask_is_all_clear() {
         unsafe { core.dealloc(p, layout) };
     }
     let mut out2 = vec![core::ptr::null_mut::<u8>(); 16];
-    let mut mask: u16 = POISON;
+    let mut mask = !0; // poisoned: a stale bit shows
     let got2 = core.refill_class_bump_virgin(c, &mut out2, &mut mask);
     assert_eq!(got2, 16);
     assert_eq!(
@@ -202,7 +197,7 @@ fn out_len_17_aborts_child() {
     let mut core = fresh_core();
     let c = pick_class();
     let mut out = vec![core::ptr::null_mut::<u8>(); 17];
-    let mut mask: u16 = 0;
+    let mut mask = 0;
     let _ = core.refill_class_bump_virgin(c, &mut out, &mut mask);
 }
 
@@ -214,6 +209,6 @@ fn out_len_32_aborts_child() {
     let mut core = fresh_core();
     let c = pick_class();
     let mut out = vec![core::ptr::null_mut::<u8>(); 32];
-    let mut mask: u16 = 0;
+    let mut mask = 0;
     let _ = core.refill_class_bump_virgin(c, &mut out, &mut mask);
 }
