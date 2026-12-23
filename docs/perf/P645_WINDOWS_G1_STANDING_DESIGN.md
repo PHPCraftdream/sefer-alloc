@@ -58,6 +58,8 @@ Those of P627 and P638, computed by the same code (`p645_tools.py` imports `p638
 
 One dispatch with a note starting `trial`; never evidence, not counted. It proves the tooling and prints the interval half-widths of `prod`/`mi` and `fast`/`mi`. If any exceeds 5 %, rounds are raised (24 rounds, 24 link orders) by a dated amendment before the first series dispatch. No rule is changed because of the trial's ratios.
 
+**Done (2026-12-23), never evidence:** run 51270509755, Xeon 8573C, 29 minutes, from a throwaway branch with a push trigger. The link orders are distinct and proven (732 of 732 pairs in order), retention acts, and the largest half-width is 2.1 %, so 12 rounds stay. One fix followed: the machine step reads single registry values, because PowerShell fails on the whole key.
+
 ## 8. Reported without a verdict
 
 `fast`/`prod` time per class; process CPU time (user + kernel) and cycles; end working set; peak commit; share of slow launches (above 1.15 x the median of job, scenario and arm) of `fast` and `prod` in `phase` and `wild`, with the P632 trigger (5 percentage points).

@@ -35,13 +35,14 @@ jobs:
         shell: pwsh
         run: |
           if ($env:RUN_ATTEMPT -ne '1') { throw 'a re-run attempt is never evidence; dispatch a new run' }
-          $cpu = (Get-ItemProperty 'HKLM:\HARDWARE\DESCRIPTION\System\CentralProcessor\0').ProcessorNameString
+          $reg = { param($k, $v) [Microsoft.Win32.Registry]::GetValue("HKEY_LOCAL_MACHINE\$k", $v, $null) }  # one value: Get-ItemProperty fails on the binary ones
+          $cpu = & $reg 'HARDWARE\DESCRIPTION\System\CentralProcessor\0' 'ProcessorNameString'
           if ([string]::IsNullOrWhiteSpace($cpu)) { throw 'CPU model is empty; the CPU class is undefined' }
-          $v = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion'
+          $nt = 'SOFTWARE\Microsoft\Windows NT\CurrentVersion'
           $lines = @(
             "cpu_model: $cpu",
             "cpu_vcpus: $env:NUMBER_OF_PROCESSORS",
-            "os_build: $($v.CurrentBuild).$($v.UBR)",
+            "os_build: $(& $reg $nt 'CurrentBuild').$(& $reg $nt 'UBR')",
             "runner_image: $env:ImageOS/$env:ImageVersion",
             "run_id: $env:RUN_ID",
             "run_attempt: $env:RUN_ATTEMPT",
