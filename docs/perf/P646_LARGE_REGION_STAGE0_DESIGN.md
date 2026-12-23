@@ -58,6 +58,7 @@ Are page faults the cause of the dense Large gap, and do shared huge-page region
 | Zeroed allocation, OOM retry, trim, `Drop` order | none in these scenarios |
 | Region bytes are unknown to `production-fast`'s peak-retention accounting | small paths only; unknown sign |
 | Freshness in the gate is "new address", not "new mapping" | fewer gate samples; unknown sign |
+| Every small block passes one more call layer in the region arms (`region_arm.rs` above `sefer_default`) | slower than a product (pessimistic) in `wild` and `phase`: about 10 % over `fast` in the second trial with the gate shut in every launch. No rule reads these scenarios' time |
 | Dirty accounting counts whole units, touched or not | earlier purge (pessimistic), more for `r4m` |
 
 The optimistic items are the reason a GO here does not prove the product number: the plan's own limit is real bookkeeping above about 5 % of run time.
@@ -164,3 +165,5 @@ Also changed after the trial, for precision: `large_dense` has four launches per
 | `r4m` | 1.0499 [1.0332; 1.0669] | 1.007 | 2483 |
 
 The trial's `r64`/`mi` point (0.9715) is just above the stop window's upper edge (0.97).
+
+**Second trial, never evidence** (run 51275071418, EPYC 9V74, the new gate): `large_dense` `r64` 0.929 [0.914; 0.944], peak 0.84; `r64g` 0.972 [0.957; 0.987], peak 0.86; `fast` 2.85. The gate opened in every `large_dense` launch and in none of the other three scenarios. Nothing was changed after it except this paragraph and one row of section 4.
