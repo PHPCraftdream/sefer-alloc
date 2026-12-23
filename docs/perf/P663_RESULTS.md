@@ -51,3 +51,21 @@ not pooled with this one.
   written the condition fails, so the feature does not join `production-fast` without the owner's decision.
 - `large` still costs 0.7 %, a little more than the predicted 0.5 %; the interval excludes 1.
 - **Activation as registered:** 182 Large reservations with 64 KiB pages in `large_dense`, 0 elsewhere.
+
+## The changed form with `windows-large-spans` on both sides: GO
+
+Runs 51434451199 and 51440392913, twelve Windows hosts, all valid, both counted; `docs/perf/P663_WITH_SPANS2_DIGEST.md`,
+records `docs/perf/p663/with_spans2/`; both sides at `5202f7b66`. The first run alone was undecided by one bound (`grow1k`
+1.0163), so the preregistered second run was made.
+
+| pooled [95 % CI] | value | rule | met |
+|---|---|---|---|
+| `large_dense` head/mi | **0.7531** [0.7285; 0.7785] | upper bound 1.00 | yes |
+| `large_dense` head/base | 0.6976 [0.6741; 0.7220] | reported | |
+| `large` head/base | 1.0004 [0.9966; 1.0041] | upper bound 1.015 | yes |
+| the other six head/base | 0.9985 to 1.0057, upper bounds up to 1.0117 | upper bound 1.015 | yes |
+| `large_dense` peak working set, every job | 1775.2 MiB, 1.0043 of mimalloc | 1.10 of mimalloc | yes |
+
+- **Verdict: GO, including the peak condition.** It is the verdict if `windows-large-spans` joins `production-fast`.
+- Activation as registered: 214 Large reservations with 64 KiB pages in `large_dense`, 0 elsewhere.
+- `large_dense` head/mi by processor: Xeon 0.725 to 0.757, EPYC 9V45 0.745, 7763 0.835 and 9V74 0.842 (one host each).
