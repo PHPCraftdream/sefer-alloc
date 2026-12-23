@@ -38,14 +38,18 @@ fn untouched_pages_are_absent_and_stay_absent() {
 
 /// Mutants: only the first batch of 128 is asked or counted; a later batch
 /// repeats the first one's addresses; `all` is a sample count.
+/// Windows may bring in a few neighbours of a touched page (412 for 400 seen).
 #[test]
 fn touched_pages_are_counted_across_batches() {
     let r = span();
     let pages = SPAN / page_size();
     touch(&r, 100, 500);
-    assert_eq!(query(&r, SPAN), (400, pages));
+    let (resident, all) = query(&r, SPAN);
+    assert_eq!(all, pages);
+    assert!((400..=432).contains(&resident), "{resident}");
     touch(&r, 0, pages / 2);
-    assert_eq!(query(&r, SPAN), (pages / 2, pages));
+    let (resident, _) = query(&r, SPAN);
+    assert!((pages / 2..=pages / 2 + 32).contains(&resident), "{resident}");
     touch(&r, 0, pages);
     assert_eq!(query(&r, SPAN), (pages, pages));
     // A length that is no page multiple counts its last page.

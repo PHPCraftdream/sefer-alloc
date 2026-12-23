@@ -198,6 +198,15 @@ fn large_layout() -> Layout {
 // Arm 1 — a recycled (NULL) table slot under an elevated high-water mark.
 // ---------------------------------------------------------------------------
 
+/// Head and tail a reservation keeps beyond its capacity: one segment where the
+/// backend over-reserves and trims, nothing on Windows (one exact region).
+#[cfg(all(not(miri), target_pointer_width = "64", not(feature = "numa-aware")))]
+const RESERVED_EXTRA: usize = if cfg!(windows) {
+    0
+} else {
+    SegmentLayout::SEGMENT
+};
+
 /// Recycle ONE table slot while the high-water mark stays elevated, then
 /// check the reconciliation sees the hole honestly.
 ///
@@ -415,7 +424,7 @@ fn cached_large_is_enumerated_with_usable_and_reservation_bytes() {
     #[cfg(all(not(miri), target_pointer_width = "64", not(feature = "numa-aware")))]
     assert_eq!(
         rec.large_cached.reserved_bytes,
-        (reserved_capacity + SegmentLayout::SEGMENT) as u64,
+        (reserved_capacity + RESERVED_EXTRA) as u64,
         "the OS reservation descriptor is the over-reserve+trim span \
          (reserved capacity + one SEGMENT of head/tail), NOT the \
          reserved_capacity VA target"
@@ -537,7 +546,7 @@ fn extension_slots_are_enumerated_into_large_cached() {
     #[cfg(all(not(miri), target_pointer_width = "64", not(feature = "numa-aware")))]
     assert_eq!(
         rec.large_cached.reserved_bytes,
-        reserved_capacity_sum + (sizes.len() as u64) * (SegmentLayout::SEGMENT as u64),
+        reserved_capacity_sum + (sizes.len() * RESERVED_EXTRA) as u64,
         "each reservation is the over-reserve+trim span (capacity + SEGMENT)"
     );
     #[cfg(not(all(not(miri), target_pointer_width = "64", not(feature = "numa-aware"))))]
