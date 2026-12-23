@@ -52,6 +52,7 @@ All 40 valid jobs: `production-fast` over `production`, and memory against mimal
 
 - **`wild` on EPYC 9V74 is a real miss, not noise.** Every valid job of that class is above the bound, and so is the pooled interval. The design named this cell in advance as the likely one.
 - In that same scenario `production-fast` needs far less memory than mimalloc (table above). Whether some of that memory can buy the missing time was not tested here.
+- **A lead, not a finding.** On this cell the throwaway retention lever of P631 (arm `qm`, `docs/perf/P631_PRODUCTION_FAST_LEVERS_RESULTS_summary.csv`) stood at 1.080 [1.073; 1.088] and kept 115.6 MiB at the end; the shipped `peak-retention` keeps about 110 MiB. The two series differ in hosts and in the judge arm, so the difference may have another cause.
 - Plain `production` is above the bound in four of seven scenarios on each of the three AMD classes by the pooled numbers (list above), and in none on the Intel classes with at least three jobs.
 - `production-fast` is faster than `production` in every scenario, on AMD and on Intel.
 - **Memory cost of `peak-retention`.** Peak RSS hardly moves. After the peak a process keeps much more than `production`, most in `grow64` and `grow1k` (end RSS column); in `grow64` this ends 76 MiB above mimalloc, which keeps its memory as well.
