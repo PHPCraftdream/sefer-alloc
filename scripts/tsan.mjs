@@ -131,8 +131,8 @@ function bashCmd(features, testList, extraEnv = []) {
 }
 
 // Pass 1: the cross-thread set (explicit args override the default set).
-// Pass 2 (only when running the default set): the production config over the
-// MT tests, so `npm run tsan` mirrors the CI `tsan` job's two steps.
+// Passes 2 and 3 (only when running the default set): the production config over
+// the MT tests, so `npm run tsan` mirrors the CI `tsan` job's three steps.
 // Each pass is [features, testList, extraEnv]. The production pass carries the
 // S1 stress-budget env (STRESS_ENV); the cross-thread pass needs none.
 //
@@ -153,6 +153,8 @@ const passes = process.argv.slice(2).length
   : [
       ['alloc-global alloc-xthread alloc-decommit internals bench-internals', tests, []],
       ['production internals bench-internals', PROD_TESTS, STRESS_ENV],
+      // Card 187: halt_on_error keeps the abort scenarios from hiding a report.
+      ['production internals bench-internals', ['r8_autonomous_maintenance'], ['TSAN_OPTIONS=halt_on_error=1']],
     ];
 
 console.log(`[tsan] wsl: ${wslRoot}\n`);

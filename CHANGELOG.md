@@ -20,6 +20,15 @@ see [docs/changelog/README.md](docs/changelog/README.md) for the table of conten
 
 ## [0.3.0] (unreleased)
 
+### CI: Miri and ThreadSanitizer gaps of the terminal-ingress and Large-alignment cards, task #588 (2026-12-23)
+
+- [CI] `miri-alloc-core` runs the busy-fallback publication test of `tests/r8_terminal_global.rs` under Stacked and Tree Borrows and `tests/r8_large_alignment.rs` (alignment of 4, 8 and 64 MiB); the `tsan` job runs `tests/r8_autonomous_maintenance.rs` with `halt_on_error=1`. No runtime code changed.
+
+### Bench: P638 results, `production-fast` misses the G1 goal by one cell, task #581 (2026-12-23)
+
+- [measurement] 40 jobs of the shipped `production-fast` against mimalloc: 27 of 28 class-scenario time cells are within 1.10, all 28 memory cells pass. The failing cell is `wild` on EPYC 9V74 (pooled 1.108). Verdict by the frozen rule: NOT MET (`docs/perf/P638_G1_PRODUCTION_FAST_CONFIRMATION_RESULTS.md`). No runtime code, feature or default changed.
+- [docs] `docs/perf/OPEN_ITEMS.md`: items 165, 167 and 168 are closed and moved to the archive; the memory question of item 164 is closed.
+
 ### Bench: P638, the confirming series of `production-fast` is preregistered, task #581 (2026-12-23)
 
 - [measurement] Design, tools and a manual-only workflow for a new series of `production-fast` against mimalloc on the shipped code, arm `sefer_default` (`docs/perf/P638_G1_PRODUCTION_FAST_CONFIRMATION_DESIGN.md`, `docs/perf/p638/`, `.github/workflows/p638_slot.yml`). The P627 estimators, cell rules and verdict rule are reused unchanged. Nothing was dispatched and nothing measured; no speedup is claimed; no runtime code, feature or default changed.
