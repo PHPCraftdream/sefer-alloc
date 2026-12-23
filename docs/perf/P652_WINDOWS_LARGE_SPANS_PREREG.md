@@ -30,3 +30,15 @@ Tool and default rules: `docs/perf/P651_PAIR_SLOT_USAGE.md`. Entry point: `sefer
   `docs/perf/p652/g1_v2/`, `docs/perf/p652/growth_v2/`). The first version's runs do not count here.
 - **Prediction** (replay): commit `phase` 0.34 and `wild` 0.36 of the base; no growth scenario above 1.02.
 - **Last attempt:** if this version is NO-GO too, the rounding is not tuned further on these scenarios.
+
+## Third part: the first version again, on the per-arm judge (written 2026-12-23, before its runs)
+
+- **Why:** all runs above used the judge that moved an unchanged allocator by up to 11 % (`docs/perf/P657_JUDGE_SHIFT_RESULTS.md`).
+  The verdict hung on one scenario at 1.0869 against 1.05. The per-arm judge is isolated
+  (`docs/perf/P658_JUDGE_ISOLATION_RESULTS.md`). No code of the feature changed: this is not another tuning attempt.
+- **Builds:** both at `05f47952de13b1ea355f43aa518ab3a27e7d88ad`; base `production-fast`, head
+  `production-fast windows-large-spans`. `production-fast` now holds `windows-64k-pages` and `class-run-records`.
+- **Rules:** those of runs A and B and the commit rule, unchanged, on new runs (notes `p652 retest with the per-arm judge, g1` and
+  `..., growth`). Earlier runs do not count here.
+- **GO:** the feature joins `production-fast`. **NO-GO or undecided after the second dispatch:** it stays
+  separate unless the owner makes an exception. No fourth measurement.

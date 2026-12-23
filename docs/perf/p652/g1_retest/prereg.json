@@ -1,0 +1,2 @@
+{"note": "p652 retest with the per-arm judge, g1", "os": "windows", "kind": "runtime",
+ "target": [], "others_bound": 1.015, "memory": "guard", "max_runs": 2}
