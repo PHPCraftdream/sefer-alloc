@@ -23,6 +23,7 @@ see [docs/changelog/README.md](docs/changelog/README.md) for the table of conten
 ### Bench: P646 stage 0, a region emulator for the dense Large gap is preregistered, task #589 (2026-12-23)
 
 - [measurement] Throwaway judge-only region allocator (`examples/g1_wild_judge/region_*.rs`), eight arms, a replay with its predictions, tools and a manual-only workflow to test whether page faults cause the dense Large gap and shared huge-page regions close it (`docs/perf/P646_LARGE_REGION_STAGE0_DESIGN.md`, plan `docs/perf/P646_LARGE_REGION_PLAN.md`, `docs/perf/p646/`, `.github/workflows/p646_slot.yml`). One trial run (never evidence) showed two defects of the density gate, which was redesigned before any series run; no series has run, no speedup is claimed, and no runtime code, feature or default changed.
+
 ### Bench: P645, the Windows series against mimalloc is preregistered, task #590 (2026-12-23)
 
 - [measurement] Design, tools and a manual-only Windows workflow for the standing of `production` and `production-fast` against mimalloc 0.1.52, with link orders randomized by renaming COFF code sections (`docs/perf/P645_WINDOWS_G1_STANDING_DESIGN.md`, `docs/perf/p645/`, `.github/workflows/p645_slot.yml`). Nothing dispatched or measured; runtime, features and defaults unchanged.
