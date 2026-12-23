@@ -411,7 +411,7 @@ impl AllocCore {
     /// Explicit settings and `Release` switch the policy off, as does the
     /// adaptive policy being off.
     pub(in crate::alloc_core) fn peak_retention_on(&self) -> bool {
-        self.decay_config.peak_retention_bytes != 0
+        self.decay_config.peak_retention_steps != 0
             && self.decay_config.adaptive
             && self.decay_config.adaptive_budget
     }
@@ -493,7 +493,7 @@ impl AllocCore {
             return true;
         }
         let headroom = self.decay_config.headroom_bytes;
-        let budget = self.decay_config.peak_retention_bytes;
+        let budget = self.decay_config.peak_retention_bytes();
         let Some(e) = self.adaptive_ext() else {
             return true;
         };

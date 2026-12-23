@@ -39,6 +39,10 @@ impl LargeCacheConfig {
             Some(bytes) => bytes,
             None => PeakRetentionBudget::BYTES,
         };
+        // A heap stores the limit as a `u8` count of steps.
+        // Saturates on 32-bit targets.
+        let max = (u8::MAX as usize).saturating_mul(PeakRetentionBudget::STEP);
+        let bytes = if bytes > max { max } else { bytes };
         bytes - bytes % PeakRetentionBudget::STEP
     }
 }

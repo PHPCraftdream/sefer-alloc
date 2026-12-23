@@ -398,7 +398,7 @@ pub struct LargeCacheConfig {
     /// value: a heap never raises the total above its value, so the total
     /// never exceeds the largest one. `Release`, an explicit `budget_bytes`
     /// or pool knob, or a headroom below 256 MiB still switch the retention
-    /// off. Inert without the feature.
+    /// off; at most 8160 MiB. Inert without the feature.
     pub peak_retention_bytes: Option<usize>,
 }
 

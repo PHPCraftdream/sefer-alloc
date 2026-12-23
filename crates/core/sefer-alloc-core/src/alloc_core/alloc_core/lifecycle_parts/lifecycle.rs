@@ -9,6 +9,8 @@
 //! plus the `base_add` node-seam offset helper.
 
 use crate::alloc_core::alloc_core::{release_large_mapping, AllocCore};
+#[cfg(feature = "peak-retention")]
+use crate::alloc_core::config::policy::large_thp_runtime::PeakRetentionBudget;
 use crate::alloc_core::fatal::fatal;
 use crate::alloc_core::large::reservation_state::LargeReservationState;
 use crate::alloc_core::node::Node;
@@ -45,6 +47,14 @@ use crate::alloc_core::size_classes::SMALL_CLASS_COUNT;
 static DBG_RESERVATION_OWNER_ID_COUNTER: core::sync::atomic::AtomicU64 =
     core::sync::atomic::AtomicU64::new(0);
 
+#[cfg(feature = "peak-retention")]
+impl LargeCacheDecayConfig {
+    /// The limit of this heap in bytes.
+    pub(in crate::alloc_core) fn peak_retention_bytes(&self) -> usize {
+        usize::from(self.peak_retention_steps) * PeakRetentionBudget::STEP
+    }
+}
+
 #[cfg(feature = "alloc-decommit")]
 impl LargeCacheDecayConfig {
     /// Build the decay config from a resolved [`LargeCacheConfig`].
@@ -61,7 +71,9 @@ impl LargeCacheDecayConfig {
             adaptive_budget: cfg.budget_bytes.is_none(),
             decommit_cached_payload: cfg.resolved_decommit_cached_payload(),
             #[cfg(feature = "peak-retention")]
-            peak_retention_bytes: cfg.resolved_peak_retention_bytes(),
+            // At most 255 steps by the resolver.
+            peak_retention_steps: (cfg.resolved_peak_retention_bytes() / PeakRetentionBudget::STEP)
+                as u8,
         }
     }
 }
@@ -455,7 +467,7 @@ impl AllocCore {
                 adaptive_budget: true,
                 decommit_cached_payload: false,
                 #[cfg(feature = "peak-retention")]
-                peak_retention_bytes: 0,
+                peak_retention_steps: 0,
             },
             #[cfg(feature = "alloc-decommit")]
             last_decay_tick: None,

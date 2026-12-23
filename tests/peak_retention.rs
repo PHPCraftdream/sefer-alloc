@@ -207,7 +207,7 @@ fn explicit_settings_and_release_keep_the_production_limits() {
     let keep = LargeCacheConfig::new(CachedPayloadDecommit::Keep);
     let pool = SmallSegmentPoolConfig::new;
     let configs = [
-        keep.budget_bytes(4096 * MIB),
+        keep.budget_bytes(4096usize.saturating_mul(MIB)),
         keep.pool(pool().adaptive_pool_segments(64)),
         keep.pool(pool().adaptive_pool_byte_cap(256 * MIB)),
         keep.pool(pool().pool_segments(4)),
@@ -218,7 +218,7 @@ fn explicit_settings_and_release_keep_the_production_limits() {
         keep.peak_retention_bytes(2048 * MIB)
             .pool(pool().pool_segments(4)),
         keep.peak_retention_bytes(2048 * MIB)
-            .budget_bytes(4096 * MIB),
+            .budget_bytes(4096usize.saturating_mul(MIB)),
     ];
     for config in configs {
         let mut core = core_with(config);
@@ -246,9 +246,12 @@ fn the_limit_resolves_in_steps_and_sets_the_pool_limit() {
     assert_eq!(limits(&core_with(rounded)), (true, 64 + 24, 96 * MIB));
     let larger = keep.peak_retention_bytes(1024 * MIB);
     assert_eq!(limits(&core_with(larger)), (true, 64 + 256, 1024 * MIB));
-    // Clamped to the segment table.
+    // Capped at 255 steps.
     let huge = keep.peak_retention_bytes(usize::MAX);
-    assert_eq!(limits(&core_with(huge)).1, 4095);
+    // 8160 MiB; less where `usize` is 32 bits.
+    let max = 255usize.saturating_mul(Budget::STEP);
+    let max = max - max % Budget::STEP;
+    assert_eq!(limits(&core_with(huge)), (true, 64 + max / SEG, max));
     for bytes in [0, Budget::STEP - 1] {
         let off = core_with(keep.peak_retention_bytes(bytes));
         assert_eq!(limits(&off), (false, 64, 0), "{bytes}");

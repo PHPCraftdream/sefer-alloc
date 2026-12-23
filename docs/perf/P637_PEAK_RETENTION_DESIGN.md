@@ -43,7 +43,8 @@ would not have open. A refused charge means the `production` behaviour.
 
 `LargeCacheConfig::peak_retention_bytes`: how many bytes the process may keep
 above the `production` limits. `None` means 768 MiB; the value is rounded down
-to 32 MiB; `0` switches the retention off. Without the feature it does nothing.
+to 32 MiB and is at most 8160 MiB (a heap stores it as a `u8` count of steps);
+`0` switches the retention off. Without the feature it does nothing.
 
 One number, not several. The speed of return already follows
 `decay_interval_ms`, and the 32 MiB step is internal.

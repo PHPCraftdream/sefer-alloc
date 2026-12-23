@@ -41,8 +41,8 @@ impl AllocCore {
         if self.peak_retention_on() && self.adaptive_pool_ceiling != 0 {
             let ceiling = usize::from(self.adaptive_pool_ceiling);
             // The ceiling is already at most `MAX_SEGMENTS - 1`.
-            let extra =
-                (self.decay_config.peak_retention_bytes / SEGMENT).min(MAX_SEGMENTS - 1 - ceiling);
+            let extra = (self.decay_config.peak_retention_bytes() / SEGMENT)
+                .min(MAX_SEGMENTS - 1 - ceiling);
             return (ceiling + extra) as u16;
         }
         self.adaptive_pool_ceiling
@@ -72,7 +72,7 @@ impl AllocCore {
             && self.pooled_count >= ceiling + u32::from(self.pool_grant)
             && PeakRetentionBudget::try_take(
                 PeakRetentionBudget::STEP,
-                self.decay_config.peak_retention_bytes,
+                self.decay_config.peak_retention_bytes(),
             )
         {
             self.pool_grant += SHARE_STEP;
@@ -131,7 +131,7 @@ impl AllocCore {
             usize::from(self.pool_grant) * SEGMENT,
             self.peak_large_share(),
             self.large_cache_used_bytes - self.large_cache_policed_bytes(),
-            self.decay_config.peak_retention_bytes,
+            self.decay_config.peak_retention_bytes(),
         )
     }
 }
