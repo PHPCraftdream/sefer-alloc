@@ -2,7 +2,8 @@
 //! precondition for reading residency as what the program touched.
 
 /// `true` iff the host's transparent-huge-page mode reads `[madvise]`; `false`
-/// for `always`, `never`, unreadable, non-Linux and miri. Does not allocate.
+/// for `always`, `never`, unreadable, miri, and every target but Linux (Android
+/// included). Does not allocate.
 #[must_use]
 pub fn thp_madvise_mode() -> bool {
     #[cfg(all(target_os = "linux", not(miri)))]

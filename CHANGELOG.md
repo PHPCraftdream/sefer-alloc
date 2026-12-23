@@ -31,22 +31,25 @@ see [docs/changelog/README.md](docs/changelog/README.md) for the table of conten
 ### perf(opt-in): `dense-large-huge`, huge-page advice behind a per-heap density gate, task #592 (2026-12-23)
 
 - [perf(opt-in)] New feature `dense-large-huge` (off by default): when two fresh Large blocks of a heap turn out at least half resident at the thread's next Large call, the heap's fresh Large mappings are advised `MADV_HUGEPAGE` at any Large size over the whole usable span; checks with back-off (64 to 1024 Large allocations) close the gate when most are sparse; while closed, sparse blocks are sampled ever more rarely (one in 32 at the end); thread exit closes it. Linux, THP `madvise`, 4 KiB pages; off under `numa-aware` and under any explicit or runtime huge-page setting. `aligned-vmem` gains `resident_pages` and `thp_madvise_mode`. The `HeapCore` size pin allows 64 B more under the feature only. Measured by P650 (entry above).
+
+### Bench: P648, two hot-path changes measured and rejected, task #590 (2026-12-23)
+
+- [measurement] `alloc` with outlined cold arms and a Win64 `free` lane without the kind table save every callee-saved register and 7 instructions of `alloc`, but on six Windows hosts `wild` takes 1.0825 [1.0590; 1.1065] of the previous time: NO-GO by the preregistered rule. Neither change is in the tree (`docs/perf/P648_HOT_PATH_RESULTS.md`).
+- [test] New `free_lane_payload_start`: the own-thread free lane refuses metadata addresses of both segment kinds. The lane rejection tests now also run on Windows with `misuse-checks`.
+
 ### perf(opt-in): `class-run-records`, one class record per carved run, task #579 (2026-12-23)
 
 - [perf(opt-in)] New feature `class-run-records` (off by default, in no bundle): the class of carved blocks below 1 KiB is recorded per run, up to two run descriptors per 4 KiB page, instead of one byte per block; a third run in a page falls back to the byte record. The same frees are accepted and rejected. Cost: the sidecar span of a 4 MiB segment grows from 52 to 60 KiB. No speedup is claimed; not measured (`docs/perf/P641_CLASS_RUN_RECORDS_DESIGN.md`).
-
-### perf(runtime): Win64 free lane without the kind table, task #590 (2026-12-23)
-
-- [perf(runtime)] On x86-64 Windows the own-thread free lane compares the segment kind and the payload start as immediates instead of indexing `LANE_PS`, so that the accept path needs no callee-saved register. On every target the lane now takes the offset from the address alone and derives the segment root again only for a full magazine. The rejected frees are the same (new test `free_lane_payload_start`, also run on Windows with `misuse-checks`). CI dump, run 51285420027: the free path saves no register on Windows any more. No speedup is claimed: not measured yet.
-
-### perf(runtime): no frame on the magazine-hit path of `alloc`, task #590 (2026-12-23)
-
-- [perf(runtime)] `GlobalAlloc::alloc` (under `fastbin`) now tries the magazine pop first and leaves to two outlined cold arms: no bound heap yet (first allocation of a thread, teardown), and magazine miss or Large layout. The arms take the layout as arguments and return the final result, so the hit path has no value to keep across a call. New `#[doc(hidden)]` `HeapCore::alloc_magazine_hit`. The process-exit null check stays on both cold arms; a magazine hit never returns null and no longer tests it. `alloc_zeroed`, `realloc` and `dealloc` are not changed. A CI dump (run 51281012933) shows the hit path of `production-fast` at 38 instructions instead of 45 on Windows and 35 instead of 41 on Linux, with no push and no stack adjustment. No speedup is claimed; not measured.
 
 ### perf(opt-in): 64 KiB pages for small segments on Windows, task #590 (2026-12-23)
 
 - [perf(opt-in)] New feature `windows-64k-pages` (off by default, in no bundle): on 64-bit Windows an ordinary small segment is reserved and committed by `VirtualAlloc2` with `MEM_64K_PAGES`; a refusal switches it off for the process and today's path is used. Costs resident memory in 64 KiB steps. No speed claim: the allocator path is not measured (`docs/perf/OPEN_ITEMS.md` item 173).
 - [feat] `aligned-vmem` (feature `windows-64k-pages`): `try_reserve_aligned_prefer_64k_pages` and the `windows_64k_page_reservations` counter.
+
+### Bench: P646 stage 0 and P645 results, tasks #589 and #590 (2026-12-23)
+
+- [measurement] P646: shared huge-page regions, emulated in the judge, take 0.9206 to 0.9573 of mimalloc's time on `large_dense` on six Linux hosts, with peak 0.84; formal NO-GO, because one of six upper bounds is 0.9877 against the preregistered 0.98 (`docs/perf/P646_LARGE_REGION_STAGE0_RESULTS.md`).
+- [measurement] P645: on Windows `production-fast` meets 30 of 35 time cells and 35 of 35 memory cells against mimalloc, `production` 22 and 35 (`docs/perf/P645_WINDOWS_G1_STANDING_RESULTS.md`). No code or default changed.
 
 ### Bench: P646 stage 0, a region emulator for the dense Large gap is preregistered, task #589 (2026-12-23)
 
