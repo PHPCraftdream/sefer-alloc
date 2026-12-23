@@ -25,4 +25,6 @@ source `74e25b93783e7db2960bd4045b6f3a7a16d76b3c`, entry point `sefer_default`.
   better, not parity.
 - Its peak is 1.12 times mimalloc, above the project's 1.10 rule for that comparison (1.08
   without the gate).
+- Both builds of this run still contained the two hot-path changes that P648 rejected and that are
+  not in the tree (no loss on Linux in P648). They were the same in both arms.
 - No Intel host was drawn in this run. The gate acts only on Linux with THP `madvise`.
