@@ -89,6 +89,42 @@ fn resolved_budget_fits_the_park_limit() {
     assert!(DEPOT_K[c] as usize + DepotOverflow::cap_for(b, c) <= u16::MAX as usize);
 }
 
+/// Arithmetic only, so it runs for 16- and 64-pointer records: the class
+/// regions do not overlap, and every ring slot's record lies inside its own.
+#[kani::proof]
+#[kani::unwind(34)]
+fn ring_slots_stay_inside_their_class_region() {
+    let budget = LargeCacheConfig::new(crate::alloc_core::CachedPayloadDecommit::Keep)
+        .depot_budget_bytes(kani::any())
+        .resolved_depot_budget_bytes();
+    let page: usize = if kani::any() { 4096 } else { 65536 };
+    let mut o = DepotOverflow::empty();
+    let total = o.lay_out(budget, page);
+    // Offsets are stored as `u32`.
+    assert!(total <= u32::MAX as usize);
+    let c: usize = kani::any();
+    kani::assume(c < DEPOT_CLASSES);
+    let cap = o.cap(c);
+    assert_eq!(cap, DepotOverflow::cap_for(budget, c));
+    let start = o.off[c] as usize;
+    let end = if c + 1 < DEPOT_CLASSES {
+        o.off[c + 1] as usize
+    } else {
+        total
+    };
+    assert!(start % page == 0 && start <= end && end <= total);
+    let head: u16 = kani::any();
+    let i: usize = kani::any();
+    let j: usize = kani::any();
+    kani::assume((head as usize) < cap && i < cap && j < cap && i != j);
+    o.head[c] = head;
+    let slot = o.slot(c, i);
+    assert!(slot < cap);
+    assert!(slot != o.slot(c, j));
+    assert!(start + slot * super::REC + super::REC <= end);
+    kani::cover!(i + head as usize >= cap, "the ring index wrapped");
+}
+
 const FCAP: usize = 4;
 type FastBuf = [[*mut u8; XFER_CAP]; FCAP];
 

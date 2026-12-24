@@ -348,6 +348,21 @@ impl DepotOverflow {
         budget / mag_bytes(c)
     }
 
+    /// Set each class's ring capacity and region offset for `budget`; returns
+    /// the bytes of all regions.
+    fn lay_out(&mut self, budget: usize, page: usize) -> usize {
+        let mut total = 0usize;
+        let mut c = 0;
+        while c < DEPOT_CLASSES {
+            let cap = Self::cap_for(budget, c);
+            self.cap[c] = cap as u16;
+            self.off[c] = total as u32;
+            total += (cap * REC).next_multiple_of(page);
+            c += 1;
+        }
+        total
+    }
+
     /// Reserve the per-class regions for `budget` on first use. `false` when
     /// reservation failed now or before (the overflow stays off until trim).
     fn ensure_reserved(&mut self, budget: usize) -> bool {
@@ -358,15 +373,7 @@ impl DepotOverflow {
             return false;
         }
         let page = aligned_vmem::page_size();
-        let mut total = 0usize;
-        let mut c = 0;
-        while c < DEPOT_CLASSES {
-            let cap = Self::cap_for(budget, c);
-            self.cap[c] = cap as u16;
-            self.off[c] = total as u32;
-            total += (cap * REC).next_multiple_of(page);
-            c += 1;
-        }
+        let total = self.lay_out(budget, page);
         if total == 0 {
             return false;
         }
