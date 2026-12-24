@@ -202,7 +202,7 @@ fn t4_live_count_zero_after_flush() {
     let heap = lease.core();
 
     let layout = Layout::from_size_align(512, 8).unwrap();
-    const N: usize = 8_000;
+    const N: usize = 20_000;
 
     let mut ptrs: Vec<*mut u8> = Vec::with_capacity(N);
     for _ in 0..N {

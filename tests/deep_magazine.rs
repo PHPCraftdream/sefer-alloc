@@ -136,7 +136,11 @@ fn full_depot_half_flushes_the_oldest_blocks() {
         } else {
             MAG
         };
-        assert_eq!(heap.dbg_state_byte_state_for(p), Some(want), "block {i}");
+        // The compact layout of release builds has no state byte.
+        if let Some(state) = heap.dbg_state_byte_state_for(p) {
+            assert_eq!(state, want, "block {i}");
+        }
+        assert_eq!(heap.dbg_is_free_for(p), want == FREE, "block {i}");
     }
     heap.dbg_flush_all();
 }
@@ -233,7 +237,7 @@ fn thread_exit_returns_both_halves_and_the_depot() {
         assert_eq!(heap.dbg_tcache_count(0), 0);
         assert_eq!(heap.dbg_depot_len(0), 0);
         for &p in &blocks {
-            assert_eq!(heap.dbg_state_byte_state_for(p), Some(FREE));
+            assert!(heap.dbg_is_free_for(p));
         }
     })
     .join()
@@ -371,7 +375,7 @@ proptest! {
         }
         heap.dbg_flush_all();
         for &p in live.iter().flatten() {
-            prop_assert_eq!(heap.dbg_state_byte_state_for(p), Some(FREE));
+            prop_assert!(heap.dbg_is_free_for(p));
         }
     }
 }

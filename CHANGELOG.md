@@ -26,10 +26,17 @@ see [docs/changelog/README.md](docs/changelog/README.md) for the table of conten
 - [chore] Also gone: the build switches `r18_sidecar_scan_bench`, `r19_sidecar_summary_oracle`, `r19_prf01_producer_control` and `r20_prf01_c3_oracle` with their benches and runners, the counters of the never-built in-place medium growth (`dbg_opt_h_*`), and the parts of `RunMap` and `LargeThpControlSelector` that only tests called.
 - [chore] `sefer-alloc` no longer lists `once-ptr-cell` as its own dependency; `sefer-registry` still uses it. `aligned-vmem` loses the empty feature `large-cache-idle-release`, which no release had.
 - [test] The tests, ghost rules and CI rows of these features went with them.
+### One call does a bounded amount of work, task #611 (2026-12-24)
+
+- [perf(runtime)] Decay after a pause gave back everything that was due inside one call: 40 ms for one Large allocation in `production` after nine idle seconds (`docs/perf/P669_LONGEST_CALL.md`). One call now releases at most about 16 MiB, or one span when it is larger; the next Large calls release the rest without reading the clock. The same holds for the shared small pool of `peak-retention` (four segments per call) and the idle memory of `large-region`. A program that makes a single Large call after the pause therefore keeps the rest until its next one.
+- [perf(runtime)] A miss that finds nothing in the heap drained every segment other threads had freed into. It stops at the first segment that yields a useful block; the others stay marked for the next miss.
+- [bench] `p669_longest_call`: the longest single call after a pause.
+- [test] `decay_returns_memory_in_slices`, `one_miss_drains_one_segment`, and the loom case `l4_a_stop_returns_the_rest`.
 
 ### Tests that no CI command ran, task #614 (2026-12-24)
 
 - [CI] `verify-test-ci-rows.mjs` matches the `cfg` of every root test with every CI command. It found 24 tests that never ran, among them checks against a forged `Layout` in `realloc` and one test written the same day. Fifteen have rows now; the other nine are listed with their reason. The THP rows fail on a host without THP `madvise` instead of passing empty.
+- [test] The whole suite runs in the layout that ships: release builds have no state byte per block, and every other row was a debug build. `dbg_is_free_for` reads the free lists there, so its tests check something in that layout too.
 - [test] `large_region_threads` (the shipped `Auto` mode with foreign frees and exiting owners), `large_region_refusals` (the size limit, a refused mapping, a refused route). Five older files check what their names promise: they passed on an empty cache, a null pointer, or a block still in the magazine.
 
 ### Settings that did nothing or switched other things off, task #612 (2026-12-24)

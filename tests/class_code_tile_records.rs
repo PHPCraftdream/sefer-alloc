@@ -244,9 +244,10 @@ fn retained_decommit_resets_tile_and_leaf_class_state() {
     );
     // The state-byte region lives in the metadata pages, never decommitted;
     // the address-only probe reads it through the table's canonical root.
+    // The compact layout of release builds has none.
     assert_eq!(
-        core.dbg_state_byte_state_for(stale_interior),
-        Some(0),
+        core.dbg_state_byte_state_for(stale_interior).unwrap_or(0),
+        0,
         "state byte not zeroed by the retained reset"
     );
 

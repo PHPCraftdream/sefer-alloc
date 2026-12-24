@@ -28,8 +28,6 @@ const RING: usize = BUDGET / (64 * MAG);
 /// Magazines a class-64 cycle parks without leaving its floor.
 const IN_FLOOR: usize = if BATCH { 1 } else { 4 };
 const DECAY: usize = 5;
-const S_MAG: u8 = 1;
-const S_FREE: u8 = 2;
 
 static SERIAL: AtomicBool = AtomicBool::new(false);
 struct Serial;
@@ -131,13 +129,11 @@ fn reissue_lifo(heap: &mut HeapCore, parked: &[HashSet<usize>]) -> Vec<*mut u8> 
     again
 }
 
-fn states(heap: &HeapCore, mag: &HashSet<usize>) -> HashSet<u8> {
+/// How many blocks of the chunk are on a free list.
+fn freed(heap: &HeapCore, mag: &HashSet<usize>) -> usize {
     mag.iter()
-        .map(|&p| {
-            heap.dbg_state_byte_state_for(p as *mut u8)
-                .expect("state byte")
-        })
-        .collect()
+        .filter(|&&p| heap.dbg_is_free_for(p as *mut u8))
+        .count()
 }
 
 /// Drive class-16 segment refills (cold events; class 64 stays idle) until
@@ -201,16 +197,11 @@ fn idle_overflow_decays_oldest_first_by_half_per_epoch() {
     // half, the floor and the live magazine are untouched.
     for (k, mag) in m.iter().enumerate() {
         let want = if (FLOOR..FLOOR + RING / 2).contains(&k) {
-            S_FREE
+            MAG
         } else {
-            S_MAG
+            0
         };
-        assert_eq!(
-            states(heap, mag),
-            HashSet::from([want]),
-            "magazine {}",
-            k + 1
-        );
+        assert_eq!(freed(heap, mag), want, "magazine {}", k + 1);
     }
     assert_eq!(
         usize::from(heap.dbg_tcache_count(C64)),
