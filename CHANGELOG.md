@@ -24,6 +24,7 @@ see [docs/changelog/README.md](docs/changelog/README.md) for the table of conten
 
 - [fix] `sefer_segment::support::leaf_slab_impl::take` (hidden, not supported API) is a safe fn whose size contract was checked by debug assertions only: in a release build a size other than the size of the slab in use moved the carve cursor past the slab, and the next call did out-of-bounds pointer arithmetic. It now returns null for such a size. The allocator passes one size and was not affected.
 - [test] `leaf_slab_rejects_bad_chunk_size`.
+
 ### Refusal paths and documented limits, task #630 (2026-12-24)
 
 - [fix] Before returning null, `alloc`, `alloc_zeroed` and `realloc` run one maintenance pass over the heaps of exited threads and try once more, so blocks other threads freed there no longer stay committed during an out-of-memory refusal.
@@ -31,17 +32,20 @@ see [docs/changelog/README.md](docs/changelog/README.md) for the table of conten
 - [fix] The route directory's shard locks and its incarnation counter sit on separate 64-byte lines (about 1.5 KiB of static memory; no speed measurement).
 - [docs] README: `prefetchw` CPU requirement and the weaker link check of `small-lane-batch`, real-time threads, library unloading, `errno`/`GetLastError`; corrected `# Safety` text of `register_payload`.
 - [test] `refusal_reclaims_exited_heaps`, `refused_release_gives_pages_back`, `route_directory_cache_lines`.
+
 ### Test and model gaps of the audit closed, task #628 (2026-12-24)
 
 - [test] A refused reservation returns the `peak-retention` share and unmaps empty regions; a moving `realloc` drains remote frees and retries; an opening density gate flushes the Large cache in slices; a refused huge-page advice releases the mapping; a child process under `RLIMIT_AS` recovers.
 - [test] Loom scenario and ghost rule for the route lookup of a region run; a kani proof of the depot ring index and class offsets for 16- and 64-pointer records (the offset arithmetic moved into its own function, no behaviour change).
 - [test] Large-cache tests no longer pass when an allocation returns null.
+
 ### Fewer dependent loads per call, task #590 (2026-12-24)
 
 - [perf(opt-in)] Three changes remove dependent loads: the compact free lane (`free-lane-own-bank`) finds the payload with one bank load and compare, without the kind byte; the magazine depths of all classes sit in one array and the slot stacks have a 1024-byte stride; on Windows x86-64 the heap pointer is also read from a TLS slot of the thread block. Measured together on `production-fast` (`docs/perf/P674_FEWER_LOADS.md`): `wild` takes 0.9760 [0.9591; 0.9932] of the time on Windows and 0.9728 [0.9628; 0.9828] on Linux; peak memory is the same.
 - [perf(runtime)] The magazine layout and the Windows slot are in every build. `production` (`docs/perf/P679_FEWER_LOADS_PRODUCTION.md`): `grow64` 0.9660 [0.9367; 0.9963] on Windows and 0.9875 [0.9827; 0.9923] on Linux, `wild` 0.9908 and 0.9952, `phase` 0.9916 and 0.9827; no scenario is slower by the rule of the series; peak memory is the same.
 - Windows x86-64: one `TlsAlloc` slot per loaded copy of the allocator, never freed.
 - [test] `small_payload_edges`, `primordial_payload_edges`, `heap_slot_binding`.
+
 ### Public API before 0.3.0, task #629 (2026-12-24)
 
 - [breaking] Without `internals` the root `AllocCore` is a thin type with `new`, `new_with_config`, `alloc`, `alloc_zeroed`, `dealloc` and `realloc`. About 30 engine methods that were public in `production` builds are reachable only with `internals`.
