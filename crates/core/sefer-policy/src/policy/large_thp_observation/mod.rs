@@ -1,8 +1,7 @@
 //! `large_thp_observation` — the J13b bounded-observation PURE foundation:
 //! the deterministic control selector and the bounded residency sampling
 //! planner. Everything here is `core`-only arithmetic: no atomics, no
-//! unsafe, no allocation, no OS access, no configuration surface, no
-//! allocator lifecycle, no runtime wiring.
+//! unsafe, no allocation, no OS access, no configuration surface.
 //!
 //! Contracts are fixed by `docs/perf/J13B_BOUNDED_THP_PREREG.md` (its
 //! 2026-11-06 amendment takes precedence over the older text): control
@@ -30,15 +29,11 @@
 //! - [`LargeThpObservationError`](large_thp_observation_error::LargeThpObservationError):
 //!   the family's single explicit rejection vocabulary.
 //!
-//! ## Current scope: declared and consumed by the crate
+//! ## Users
 //!
-//! This module IS declared from the parent `config/policy/mod.rs` as of
-//! the #48 runtime integration. The mechanism-gated runtime consumers
-//! live in `src/alloc_core/alloc_core/mem/large_control/observe_large_control.rs`
-//! together with the fresh-path advice. The `#[path]`-included tests
-//! (`tests/j13b_observation_*.rs`) continue to compile their own copy of
-//! the pure surface. No estimator feedback exists and no runtime claim
-//! beyond the pinned pure contracts is made.
+//! `sefer-alloc-core`'s `mem/large_control/observe_large_control.rs` takes the
+//! samples for `LargeThpMode::Auto` and feeds them to the estimator. The tests
+//! `tests/j13b_observation_*.rs` compile their own copy of these files.
 
 pub mod bounded_mix;
 pub mod large_thp_control_selector;

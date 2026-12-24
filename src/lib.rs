@@ -98,13 +98,13 @@
 //!
 //! Runnable form: `tests/region_invariants.rs`.
 
-// ── Workspace: fifteen independently-publishable companion crates ────────────
+// ── Workspace: the companion crates ─────────────────────────────────────────
 //
-// The workspace extracted fifteen building blocks that can also be used
-// standalone. Ten are runtime dependencies, with allocator companions
-// selected by features; four are development infrastructure, and
-// `tagged-index-stack` is verification-only:
+// Runtime dependencies first, the allocator ones selected by features;
+// `tagged-index-stack` is for verification, the last four for development:
 //
+//   sefer-registry     (crates/core/sefer-registry)      — heaps, their registry, magazines, foreign-free routing (feature: alloc-global)
+//   sefer-alloc-core   (crates/core/sefer-alloc-core)    — segments' alloc/free, Large path, caches (feature: alloc-core)
 //   sefer-policy       (crates/core/sefer-policy)        — allocator policy layer: config types, Large-THP policy runtime (feature: alloc-core)
 //   sefer-segment      (crates/core/sefer-segment)    — segment/route substrate: SegmentTable/route directory/sidecar bitmap (feature: alloc-core)
 //   sefer-region       (crates/containers/sefer-region)             — typed handle store (this re-export; runtime, no feature gate)

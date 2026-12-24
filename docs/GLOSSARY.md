@@ -26,7 +26,6 @@ Each row is: ID family → one-line meaning → where to read more.
 | **SEC-N** | Security-review findings (see `docs/security/`). | `docs/security/`, `CHANGELOG.md` |
 | **task #NNN** | A session task id (#103–#217 and up). The authoritative log is `CHANGELOG.md`; task ids also appear in commit messages. Not resolvable from the published tarball alone — this is expected (the tracker is dev-only). | `CHANGELOG.md`, git history |
 
-Note: `CHANGELOG.md`, `scripts/`, `.github/`, and `docs/checkpoints/` are
-excluded from the published crates.io tarball (see `Cargo.toml` `exclude`), so a
-docs.rs reader will not have them. This glossary is the in-tarball fallback for
-decoding the ID references that remain in source comments.
+Note: `scripts/`, `.github/` and `docs/` are not in the published crates.io
+tarball (see `Cargo.toml` `include`). Read this glossary in the repository to
+decode the ID references that remain in source comments.

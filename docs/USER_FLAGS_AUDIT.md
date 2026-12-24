@@ -137,7 +137,7 @@ matrix; **note** = named in the README Feature-inventory note;
 | `small-pool-adaptive` | yes | row | none |
 | `fastbin` | yes | row | none |
 | `misuse-checks` | yes | row | none |
-| `production` | yes | row (exact eight-feature list stated in the note) | none |
+| `production` | yes | row (exact nine-feature list stated in the note) | none |
 | `internals` | yes | row | none |
 | `alloc-stats` | yes | row | none |
 | `bench-internals` | yes | row | none |
@@ -167,7 +167,7 @@ docs-only update (18 pre-existing rows kept unchanged) are `default`,
 The exact `production` list is
 `alloc-global + alloc-xthread + alloc-decommit + fastbin +
 alloc-segment-directory + primordial-lazy-commit + large-cache-adaptive +
-small-pool-adaptive` (eight features; diagnostics `alloc-stats`,
+small-pool-adaptive + compact-segment-prefix` (nine features; diagnostics `alloc-stats`,
 `internals`, `bench-internals` are deliberately excluded).
 [Code-derived]
 
@@ -175,7 +175,7 @@ small-pool-adaptive` (eight features; diagnostics `alloc-stats`,
 
 - **Default:** `std` (via `default`). Everything else is opt-in.
   [Code-derived]
-- **Production (all eight, none default):** as listed above.
+- **Production (all nine, none default):** as listed above.
   [Code-derived]
   Note on classification vocabulary: `production` itself is a **bundle**
   (an eight-member feature aggregation with its own matrix row) and is not

@@ -346,16 +346,28 @@ page-map-diag = ["alloc-core", "sefer-segment?/page-map-diag", "sefer-alloc-core
 # new bookkeeping is plain safe arithmetic through the `node` seam. M6 is
 # decommit-safe WITHOUT crossbeam-epoch / M11 — see the safety argument at the
 # decommit point in `alloc_core` and `docs/PHASE35_DECOMMIT_DESIGN.md` §1.
-# Requires `alloc-core`. Default OFF.
+# Requires `alloc-core`. Default OFF, in `production`. Without it a process with
+# many small-segment cycles runs out of its `MAX_SEGMENTS` slots.
 alloc-decommit = ["alloc-core", "sefer-policy?/alloc-decommit", "sefer-platform?/alloc-decommit", "sefer-segment?/alloc-decommit", "sefer-alloc-core?/alloc-decommit", "sefer-registry?/alloc-decommit"]
-# Convenience alias: the recommended feature set for long-running multi-thread
-# workloads (DBMS-style, async runtimes, anything that creates and frees many
-# segments over time). Without `alloc-decommit` the SegmentTable free-list
-# still recycles freed large-segment slots unconditionally, but empty
-# small segments cannot be recycled until they are decommitted; long-running
-# processes with many small-segment carve/decay cycles will pin slots and
-# eventually hit the `MAX_SEGMENTS` cap. `alloc-decommit` closes this by decommitting
-# empty small segments and freeing their slot (#60). Add this feature for any long-running deployment.
+# Ordinary small segments on 64-bit Windows are reserved and committed with
+# 64 KiB pages (`VirtualAlloc2`, `MEM_64K_PAGES`) when the system grants it.
+# No effect elsewhere, with `numa-aware` or with `small-segment-lazy-commit`.
+# Touching one byte brings in 64 KiB. Starts at the 33rd small segment of the
+# process (`windows_64k_pages_after_segments`). Part of `production-fast`, not of
+# `production`. See docs/perf/P653_WINDOWS_PAIRS_RESULTS.md.
+windows-64k-pages = ["alloc-core", "aligned-vmem/windows-64k-pages", "sefer-alloc-core?/windows-64k-pages", "sefer-policy?/windows-64k-pages"]
+# Windows only: a Large span is the request rounded up to an eighth of its
+# power of two (at least 64 KiB, never above today's 4 MiB rounding), with room
+# for twice the size when a `realloc` moves into it. No effect elsewhere or
+# with `exact-span-large`. Part of `production-fast`.
+# See docs/perf/P652_WINDOWS_LARGE_SPANS_RESULTS.md.
+windows-large-spans = ["alloc-core", "sefer-platform?/windows-large-spans", "sefer-alloc-core?/windows-large-spans"]
+# 64-bit Windows: behind the density gate of `dense-large-huge`, a heap whose
+# fresh Large blocks are written densely reserves its Large mappings with
+# 64 KiB pages. No effect elsewhere, with `numa-aware` or with
+# `large-reserved-capacity`. Part of `production-fast`.
+# See docs/perf/P663_RESULTS.md.
+windows-large-64k-pages = ["windows-64k-pages", "dense-large-huge", "sefer-alloc-core?/windows-large-64k-pages"]
 # R12-3 (P0-perf, EXPERIMENTAL A/B): size the Large/huge dedicated segment to
 # the exact page-rounded request (`round_up(header + size, OS page)`) instead
 # of rounding up to a whole number of `SEGMENT` (4 MiB) spans. Every Large
@@ -392,25 +404,6 @@ alloc-decommit = ["alloc-core", "sefer-policy?/alloc-decommit", "sefer-platform?
 # byte-for-byte identical to before (rounds up to a whole `SEGMENT`
 # multiple) — this feature adds a new path, it does not alter the default
 # one. Additive over `alloc-core`.
-# Ordinary small segments on 64-bit Windows are reserved and committed with
-# 64 KiB pages (`VirtualAlloc2`, `MEM_64K_PAGES`) when the system grants it.
-# No effect elsewhere, with `numa-aware` or with `small-segment-lazy-commit`.
-# Touching one byte brings in 64 KiB. Starts at the 33rd small segment of the
-# process (`windows_64k_pages_after_segments`). Part of `production-fast`, not of
-# `production`. See docs/perf/P653_WINDOWS_PAIRS_RESULTS.md.
-windows-64k-pages = ["alloc-core", "aligned-vmem/windows-64k-pages", "sefer-alloc-core?/windows-64k-pages", "sefer-policy?/windows-64k-pages"]
-# Windows only: a Large span is the request rounded up to an eighth of its
-# power of two (at least 64 KiB, never above today's 4 MiB rounding), with room
-# for twice the size when a `realloc` moves into it. No effect elsewhere or
-# with `exact-span-large`. Part of `production-fast`.
-# See docs/perf/P652_WINDOWS_LARGE_SPANS_RESULTS.md.
-windows-large-spans = ["alloc-core", "sefer-platform?/windows-large-spans", "sefer-alloc-core?/windows-large-spans"]
-# 64-bit Windows: behind the density gate of `dense-large-huge`, a heap whose
-# fresh Large blocks are written densely reserves its Large mappings with
-# 64 KiB pages. No effect elsewhere, with `numa-aware` or with
-# `large-reserved-capacity`. Part of `production-fast`.
-# See docs/perf/P663_RESULTS.md.
-windows-large-64k-pages = ["windows-64k-pages", "dense-large-huge", "sefer-alloc-core?/windows-large-64k-pages"]
 exact-span-large = ["alloc-core", "sefer-policy?/exact-span-large", "sefer-platform?/exact-span-large", "sefer-segment?/exact-span-large", "sefer-alloc-core?/exact-span-large", "sefer-registry?/exact-span-large"]
 # R12-4 (P0-perf, EXPERIMENTAL Windows-gated-effect prototype): give a
 # GROWING Large `realloc` a cheap in-place path when `exact-span-large` has

@@ -777,6 +777,9 @@ process-wide and the first config materialised wins. The large-cache `decommit_c
 mandatory per config (no default) and per-heap first-claim-wins; a differing later request increments
 `config_conflicts_total()`.
 
+Under `mlockall(MCL_FUTURE)` every mapping is resident at once: address space reserved for later (4 MiB segments,
+regions, sidecars) counts in full, and a low `RLIMIT_MEMLOCK` makes reservations fail.
+
 **Reading the settings back.** What a request resolved to is not always what was asked for (the pool is the
 minimum of two numbers; values are clamped, rounded or ignored on a recycled heap). With `bench-internals` +
 `internals` the effective values are observable through the real `#[global_allocator]`:
@@ -3185,7 +3188,8 @@ mutating at the instant of `fork()` can wedge the child, sometimes on the
 `GlobalAlloc::dealloc` path, not just `alloc`:
 
 - **Frozen locks and ownership states.** The fallback lock, primordial
-  initialization and registry/directory locks can be inherited while held
+  initialization, the registry/directory locks and the locks of the two
+  metadata pools (sidecar slabs and class leaves, Linux) can be inherited while held
   by a thread that does not survive the fork. A child allocation/free can
   then deadlock or observe an owner state no surviving thread can advance.
 - **No automatic repair.** Numeric sidecar ingress and an explicitly started

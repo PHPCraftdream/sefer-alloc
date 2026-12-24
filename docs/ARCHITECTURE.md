@@ -294,6 +294,37 @@ on the miss path. See `docs/FASTBIN_DESIGN.md` for the full design and
 the historical R2 ring residual note (task #164), which does not describe
 the current terminal-sidecar ingress.
 
+### 4.6 How a small block is freed today
+
+The step that settles the free is the last one; each step that cannot settle
+it passes the block on.
+
+1. **Own segment, fast lane** (`free/dealloc_fast.rs`). The class comes from
+   the layout. The segment address (`ptr` rounded down to 4 MiB) is compared
+   with the memo of the last segment, then with a small bank of the heap's own
+   segments. A match pushes the pointer into the class's magazine. Nothing in
+   the block is read or written.
+2. **Magazine full.** Half of it moves on as one batch: first into the
+   *depot* (whole parked magazines, 1 MiB per heap by default), then into the
+   free lists of the segments. Only here the block body is written: it holds
+   the link of the free list. A segment whose last block came back goes to the
+   pool of empty segments or to the operating system.
+3. **Not in the memo or the bank** (`dealloc_routing`). The heap's segment
+   table decides whether the block is its own after all.
+4. **A block of another heap.** The process-wide route directory finds the
+   owner's segment and pins its record; a per-thread cache of pins skips the
+   lookup for recent segments. The freeing thread sets one bit in the
+   segment's sidecar and one in the owner's list of segments to visit. It does
+   not touch the block or the owner's magazine.
+5. **The owner collects** those bits when it needs a new batch of a class, at
+   a large call, in a trim and at thread exit. It learns the class of each
+   block from the sidecar (`production`) or from the records of carved runs
+   (`class-run-records`), not from the freeing thread.
+
+`production-fast` changes sizes, not steps: up to 128 blocks in a magazine
+instead of 16, batches of 64, and free lists linked in groups
+(`small-lane-batch`).
+
 ### TLS heap binding
 
 `SeferAlloc::alloc` calls `current_for_alloc()`, which loads a thread-local
@@ -398,6 +429,41 @@ payload-write race without epoch reclamation; the full new proof obligations
 are in [the sidecar revision](REMOTE_FREE_SIDECAR_REVISION_2026-09-29.md).
 The earlier argument is preserved in
 [PHASE35_DECOMMIT_DESIGN.md](PHASE35_DECOMMIT_DESIGN.md) as historical design.
+
+### How a Large block lives today
+
+A request above the small classes (258 752 B without `medium-classes`), or
+aligned to more than they offer, is Large. `AllocCore::alloc_large` tries in
+this order:
+
+1. **A shared region** (`large-region`: `production-fast`, 64-bit Linux). A
+   region is one mapping on huge pages, cut into 64 KiB slots; a block is a run
+   of slots. Regions open only behind the *density gate*: the heap looks at
+   how much of its fresh Large blocks the program really wrote, two dense ones
+   open the gate, sparse ones close it and the idle regions go back.
+2. **The Large cache**: spans this heap freed. The best fit within twice the
+   size wins. Eight slots are always there; `large-cache-adaptive` (in
+   `production`) opens up to 248 more while the program keeps asking for spans
+   the cache has just given away.
+3. **A fresh mapping**, rounded up to 4 MiB (on Windows, with
+   `windows-large-spans`, to an eighth of the size's power of two). From 8 MiB
+   on it is advised to use huge pages on Linux. If the system refuses, the heap
+   gives back all it retains and asks once more.
+
+A free takes the same way back. A run returns to its region. A span goes into
+the cache unless a limit forbids it, else to the system. The limits, in the
+order in which people meet them:
+
+| Limit | Scope | Default |
+|---|---|---|
+| `headroom_bytes`: below it the decay does nothing | heap | 256 MiB |
+| `budget_bytes`: a hard ceiling | heap | none |
+| The learned target of `large-cache-adaptive`: closes the extra slots | heap | at most the recent peak of live Large bytes |
+| `peak_retention_bytes`: how much all heaps together may keep above the limits of `production` | process | 768 MiB, only with `peak-retention` |
+
+The decay gives the excess back in steps, one per elapsed interval (1 s), on
+the next Large call or a rare small one. An idle thread returns nothing:
+`trim_current_thread()` does it on demand.
 
 ### OPT-E: large-segment free-cache (#65) + Phase 1-3 adaptive policy (#90-#92)
 
