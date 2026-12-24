@@ -20,3 +20,6 @@ against `production` on Linux, `grow64` 1.009; its raw data was not kept.
 - NO-GO: `wild` has a point above 1.000 on either system, or a scenario has a lower bound
   above 1.000 with a point above 1.015, or memory is breached.
 - Else the second run, then the same rule; still undecided: the feature stays where it is.
+
+Addition, 2026-12-24, before the dispatch: both sides are the commit tagged `measured/p676`,
+which holds the P674 changes; the bank there answers with one compare. The rules stand.
