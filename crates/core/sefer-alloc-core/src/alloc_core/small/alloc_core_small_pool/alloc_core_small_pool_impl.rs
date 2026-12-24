@@ -9,7 +9,7 @@
 use core::ptr;
 
 #[cfg(all(feature = "alloc-decommit", feature = "small-pool-adaptive"))]
-fn small_pool_clock_nanos() -> u64 {
+pub(in crate::alloc_core) fn small_pool_clock_nanos() -> u64 {
     use std::sync::OnceLock;
     use std::time::Instant;
     static EPOCH: OnceLock<Instant> = OnceLock::new();
@@ -636,6 +636,10 @@ impl AllocCore {
             && !self.holds_peak_pool()
         {
             self.last_pool_decay_tick = 0;
+            return;
+        }
+        #[cfg(feature = "peak-retention")]
+        if self.continue_peak_pool_step() {
             return;
         }
         {

@@ -515,6 +515,10 @@ impl AllocCore {
             #[cfg(feature = "alloc-decommit")]
             large_cache_decay_op_count: 0,
             #[cfg(feature = "alloc-decommit")]
+            decay_parts: 0,
+            #[cfg(feature = "alloc-decommit")]
+            decay_owed_mib: 0,
+            #[cfg(feature = "alloc-decommit")]
             large_cache_mode: LargeCacheMode::Lazy,
             #[cfg(feature = "alloc-decommit")]
             large_cache_hits: LargeCacheHitCounter::new(0),

@@ -864,8 +864,8 @@ fn run_cell(cell: &Cell) -> Result<(), String> {
          \"b4_u31_scan_segments_before_wave\":{},\"b4_u31_scan_segments_after_wave\":{},\
          \"b4_u31_holders_base_owner_end\":{},\"b4_u31_no_pending_owner_end\":{},\
          \"b4_u31_discovery_scans_owner_end\":{},\
-         \"sidecar_reclaim_delta\":{},\
-         \"sidecar_oracle_present\":{},\"sefer_stats_present\":{},\
+         \"sidecar_reclaim_delta\":null,\
+         \"sidecar_oracle_present\":false,\"sefer_stats_present\":{},\
          \"minflt_fill\":{},\"minflt_wave\":{},\"minflt_owner\":{}}}",
         cfg!(rp2_mimalloc),
         cell.mode.as_str(),
@@ -894,8 +894,6 @@ fn run_cell(cell: &Cell) -> Result<(), String> {
         u31_holders_json,
         u31_no_pending_json,
         u31_discovery_json,
-        "null",
-        false,
         ORACLE_ARM,
         minflt_fill_json,
         minflt_wave_json,

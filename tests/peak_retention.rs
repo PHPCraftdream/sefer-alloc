@@ -139,14 +139,17 @@ fn a_decay_step_returns_memory_in_batches() {
     let pooled = core.dbg_pooled_count();
     assert!(pooled >= 96);
     core.dbg_prime_pool_decay_clock();
-    // A Large allocation is a cold edge of the pool decay.
-    let p = core.alloc(large());
-    assert!(!p.is_null());
-    let after = core.dbg_pooled_count();
-    assert_eq!(pooled - after, 32, "without the policy one segment");
-    assert_eq!(shares(&core).0, (after - 64).next_multiple_of(8) * SEG);
-    // SAFETY: live block of this core, freed once.
-    unsafe { core.dealloc(p, large()) };
+    // A Large call is a cold edge of the pool decay; one step takes eight calls
+    // and the next step waits for the interval of an hour.
+    for call in 1..=10 {
+        let p = core.alloc(large());
+        assert!(!p.is_null());
+        let after = core.dbg_pooled_count();
+        assert_eq!(pooled - after, 4 * (2 * call - 1).min(8), "call {call}");
+        assert_eq!(shares(&core).0, (after - 64).next_multiple_of(8) * SEG);
+        // SAFETY: live block of this core, freed once.
+        unsafe { core.dealloc(p, large()) };
+    }
 
     round(&mut core, large(), 80);
     let (_, _, held) = shares(&core);

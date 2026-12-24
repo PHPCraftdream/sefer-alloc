@@ -33,7 +33,7 @@ use crate::alloc_core::large_cache_mode::LargeCacheMode;
 /// possible tick-lateness (`stride - 1` ops) to a small fraction of the
 /// interval, while cutting clock reads on the "guard fails" side by ~64x.
 #[cfg(feature = "alloc-decommit")]
-pub(super) const DECAY_CLOCK_CHECK_STRIDE: u32 = 64;
+pub(super) const DECAY_CLOCK_CHECK_STRIDE: u8 = 64;
 
 /// R34-11 (task #530): cap on how many decay steps a single clock read may
 /// fire in catch-up mode. Once the stride throttle
@@ -53,6 +53,19 @@ pub(super) const DECAY_CLOCK_CHECK_STRIDE: u32 = 64;
 /// fire once it is.
 #[cfg(feature = "alloc-decommit")]
 const DECAY_CATCHUP_MAX_STEPS: u32 = 8;
+
+/// P669: the most one call gives back to the OS (it stops after the span that
+/// crosses this).
+#[cfg(feature = "alloc-decommit")]
+pub(super) const DECAY_SLICE_BYTES: usize = 16 << 20;
+
+/// Parts of one decay step: the policed excess, then under `peak-retention`
+/// the charged spans, one slice per part.
+#[cfg(feature = "peak-retention")]
+pub(super) const DECAY_STEP_PARTS: u8 =
+    1 + (super::large_cache_adaptive::PEAK_RETURN_BYTES / DECAY_SLICE_BYTES) as u8;
+#[cfg(all(feature = "alloc-decommit", not(feature = "peak-retention")))]
+const DECAY_STEP_PARTS: u8 = 1;
 
 /// R13-7 (task #277): a slot index into the COMBINED base+extension
 /// large-cache index space. `0..LARGE_CACHE_SLOTS` addresses `self
@@ -698,6 +711,8 @@ impl AllocCore {
     /// Below-headroom calls still leave accounting untouched: the first batch
     /// after below-headroom idle can still take eight steps (V5 is deferred).
     ///
+    /// **P669:** the due steps run in slices of [`DECAY_SLICE_BYTES`]; the next
+    /// eligible calls do the rest without a clock read (`run_decay_slice`).
     #[cfg(feature = "alloc-decommit")]
     pub(in crate::alloc_core) fn maybe_decay_large_cache(&mut self) {
         // P422/task #391: IdleRelease mode dispatch. The whole branch is
@@ -760,6 +775,11 @@ impl AllocCore {
             && !self.large_cache_adaptive_pending()
             && !self.holds_peak_large()
         {
+            return;
+        }
+
+        if self.decay_pending() {
+            self.run_decay_slice();
             return;
         }
 
@@ -845,26 +865,11 @@ impl AllocCore {
                 (elapsed.as_nanos() / interval.as_nanos()).min(DECAY_CATCHUP_MAX_STEPS as u128);
             u32::try_from(ratio).unwrap_or(DECAY_CATCHUP_MAX_STEPS)
         };
-        for _ in 0..intervals_due {
-            #[cfg(feature = "large-cache-adaptive")]
-            self.large_cache_adaptive_interval();
-            self.run_decay_step();
-            #[cfg(feature = "peak-retention")]
-            self.return_peak_large_step();
-        }
         if !interval.is_zero() {
-            // Debt is owed only while excess remains; later excess gets a
-            // fresh interval once this batch has cleared the old excess.
-            #[cfg(not(feature = "large-cache-adaptive"))]
-            let at_target = self.large_cache_used_bytes <= self.decay_config.headroom_bytes;
-            #[cfg(feature = "large-cache-adaptive")]
-            let at_target = self.large_cache_policed_bytes() <= self.large_cache_retain_target()
-                && !self.holds_peak_large();
-            self.last_decay_tick = if at_target {
-                Some(now)
-            } else {
-                self.last_decay_tick.map(|t| t + interval * intervals_due)
-            };
+            self.last_decay_tick = self.last_decay_tick.map(|t| t + interval * intervals_due);
         }
+        // At most `DECAY_CATCHUP_MAX_STEPS`, so the product fits.
+        self.decay_parts = intervals_due as u8 * DECAY_STEP_PARTS;
+        self.run_decay_slice();
     }
 }

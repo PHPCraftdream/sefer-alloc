@@ -67,6 +67,8 @@ pub(in crate::alloc_core) struct LargeRegionSet {
     pub(super) seq: u64,
     /// `seq` at the last decay step.
     pub(super) tick_seq: u64,
+    /// P669: the stamp limit of a purge no call has finished; 0 = none.
+    pub(super) purge_before: u64,
     pub(super) last_tick: Option<std::time::Instant>,
     /// Large allocations to skip before mapping again after an OS refusal.
     pub(super) map_wait: u32,
