@@ -106,7 +106,6 @@ matrix; **note** = named in the README Feature-inventory note;
 | feature key | in root `[features]` | README status | remaining gap / action |
 |---|---|---|---|
 | `default` | yes (`= ["std"]`) | row (dedicated row explaining the alias) | none: alias documented |
-| `free-route-bank-first` | yes | row (opt-in experimental own-free lane probe order; NO-GO on instrumented builds; not application API) | none |
 | `free-lane-own-bank` | yes | row (opt-in one-lookup own-free lane with the compact bank; not in `production`, no measurement of the code in the tree; prototype builds: P630) | none |
 | `production-fast` | yes | row (opt-in combinator: `production` + `small-lane-batch` + `peak-retention` + `dense-large-huge` + `windows-64k-pages` + `class-run-records` + `large-region` + `windows-large-spans` + `windows-large-64k-pages`, every speedup that costs memory behind one switch; owner decision 2026-12-22) | none |
 | `small-lane-batch` | yes | row (opt-in bundle: 64-slot magazine, grouped free-list links, issue prefetch; implies `free-lane-own-bank`; not in `production`, no measurement of the code in the tree; prototype builds: P630) | none |

@@ -47,8 +47,7 @@ impl AllocCore {
     /// feature OFF, or sidecar OOM). Returns `Some(true/false)` otherwise.
     ///
     /// R11-6: under `numa-aware`, this ORs across ALL node buckets (returns
-    /// `true` if ANY node has the bit set for this class/slot). For per-node
-    /// verification use `dbg_directory_get_bit_for_node`.
+    /// `true` if ANY node has the bit set for this class/slot).
     ///
     /// Test-only — lets integration tests verify the rebuilt bitmap matches
     /// the actual `BinTable` state.
@@ -69,23 +68,6 @@ impl AllocCore {
             let _ = (class_idx, slot_idx);
             None
         }
-    }
-
-    /// R11-6 TEST-ONLY: read a single bit from a SPECIFIC node bucket. Returns
-    /// `None` if the directory is not materialised. Used by the NUMA
-    /// local-first/foreign-fallback test and the per-node oracle to verify
-    /// that bits are placed in the correct node bucket.
-    #[doc(hidden)]
-    #[cfg(all(feature = "alloc-segment-directory", feature = "numa-aware"))]
-    #[must_use]
-    pub fn dbg_directory_get_bit_for_node(
-        &self,
-        node_id: u32,
-        class_idx: usize,
-        slot_idx: usize,
-    ) -> Option<bool> {
-        self.directory()
-            .map(|dir| dir.get_bit(node_id, class_idx, slot_idx))
     }
 
     /// R11-6 TEST-ONLY: return the number of node buckets in the directory

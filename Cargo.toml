@@ -559,14 +559,11 @@ carve-first = ["alloc-global", "alloc-decommit", "fastbin", "sefer-alloc-core?/c
 # bench-internals diagnostics (`P481_*` counters) additionally need
 # `bench-internals`, mirroring the carve-first counter gating.
 large-dense-levers = ["alloc-global", "alloc-decommit", "sefer-alloc-core?/large-dense-levers", "sefer-registry?/large-dense-levers", "sefer-platform?/large-dense-levers"]
-# Task #435: default-off own-thread small-free memo-miss probe order.
-free-route-bank-first = ["alloc-global", "fastbin", "sefer-registry?/free-route-bank-first"]
 # Default-off own-thread small-free lane: the block's segment is found with ONE
 # lookup in the own-segment bank (memo and `own_cache` are neither read nor
 # written), and the bank is compact: 1024 slots of one tagged root pointer in
-# the same 8 KiB instead of 512 `(!key, root)` pairs. Takes precedence over
-# `free-route-bank-first`; `hardened` still removes the lane. NOT part of
-# `production`.
+# the same 8 KiB instead of 512 `(!key, root)` pairs. `hardened` still removes
+# the lane. NOT part of `production`.
 free-lane-own-bank = ["alloc-global", "fastbin", "sefer-segment?/free-lane-own-bank", "sefer-alloc-core?/free-lane-own-bank", "sefer-registry?/free-lane-own-bank"]
 # Default-off bundle on top of `free-lane-own-bank`: 128-slot magazine for
 # 16..144 B and 64-slot up to 1024 B (64 blocks per depot exchange), grouped free-list links written by magazine flushes, and a

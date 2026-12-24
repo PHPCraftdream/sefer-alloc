@@ -123,23 +123,6 @@ fn large_payload_offset(align: usize) -> usize {
 pub use sefer_segment::large_payload_address_matches;
 
 impl AllocCore {
-    /// Pure address equality shared by owner metadata and foreign descriptors.
-    /// No pointer is dereferenced; overflowing geometry cannot match.
-    // Sole callers are the misuse/diagnostic mismatch arms; dead in plain builds.
-    #[cfg_attr(
-        not(any(feature = "misuse-checks", debug_assertions)),
-        allow(dead_code)
-    )]
-    #[allow(dead_code)]
-    #[inline(always)]
-    pub(crate) fn large_payload_address_matches(
-        address: usize,
-        base: usize,
-        payload_offset: usize,
-    ) -> bool {
-        sefer_segment::large_payload_address_matches(address, base, payload_offset)
-    }
-
     /// `base` must be this owner's canonical live metadata root, including
     /// biased NUMA roots. The caller has already resolved table membership.
     #[cfg_attr(

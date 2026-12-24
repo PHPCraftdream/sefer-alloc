@@ -26,14 +26,6 @@ impl AllocCore {
         directory_stats::directory_hits().load(core::sync::atomic::Ordering::Relaxed)
     }
 
-    /// R7-A0: process-wide stale directory hits. Reads 0 unless the
-    /// applicable `alloc-stats` increment path is enabled.
-    #[doc(hidden)]
-    #[must_use]
-    pub fn dbg_directory_stale_hits() -> u64 {
-        directory_stats::directory_stale_hits().load(core::sync::atomic::Ordering::Relaxed)
-    }
-
     /// R7-A0: process-wide directory fallback scans. Reads 0 unless the
     /// applicable `alloc-stats` increment path is enabled.
     #[doc(hidden)]

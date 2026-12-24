@@ -16,14 +16,6 @@ pub(super) fn begin(
     p448_on: bool,
     prepare: fn(&mut Run, &str),
 ) -> PreTimer {
-    // Binary-origin feature identity for the P435 slot, emitted before the timer; printed only
-    // by feature-on builds or when the slot sets WJ_P435_MARK, so ordinary stdout is unchanged.
-    if cfg!(feature = "free-route-bank-first") || std::env::var_os("WJ_P435_MARK").is_some() {
-        println!(
-            "RESULT p435_bank_first={}",
-            cfg!(feature = "free-route-bank-first")
-        );
-    }
     #[cfg(all(feature = "internals", feature = "bench-internals"))]
     let reuse_before = match arm {
         Arm::Sefer => SEFER.dbg_current_small_pool_reuses(),

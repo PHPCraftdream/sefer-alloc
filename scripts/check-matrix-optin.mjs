@@ -167,12 +167,11 @@ export const OPTIN_ROWS = [
   {
     id: 'check-free-lane-own-bank-warnings',
     kind: 'check',
-    features: 'production free-lane-own-bank free-route-bank-first internals',
+    features: 'production free-lane-own-bank internals',
     extraArgs: ['--all-targets'],
     env: { RUSTFLAGS: '-D warnings' },
     note:
-      'Every target compiles warning-free with the bank-only lane, also when ' +
-      '`free-route-bank-first` is on (the bank-only lane takes precedence).',
+      'Every target compiles warning-free with the bank-only lane.',
   },
   {
     id: 'test-free-lane-own-bank-flush-lookup',
