@@ -20,6 +20,11 @@ see [docs/changelog/README.md](docs/changelog/README.md) for the table of conten
 
 ## [0.3.0] (unreleased)
 
+### CI and packaging: checks that could stay green or never run, task #615 (2026-12-24)
+
+- [CI] AddressSanitizer stops at the first error; a bad copy was printed and the job stayed green. A waiting run of `main` is no longer dropped by a newer one. A red evidence registry no longer skips its two other checks. A change to any product file with an operating-system condition runs the Windows and macOS jobs, and a renamed file counts under its old path too. `production-fast` is checked on Rust 1.93 and on macOS.
+- [build] The root package is an allow list: sources, README, CHANGELOG, SECURITY and licences. Before, `docs/perf` (243 MB) went into it, above the 10 MB limit of crates.io. `verify-root-package-list.mjs` checks the list and the size.
+
 ### fix: five small defects of the audit, task #610 (2026-12-24)
 
 - [correctness fix] `std::process::exit` from a panic hook, or from a `Drop` during unwinding, aborted with "heap lease dropped while panicking" and lost the exit code. The process now ends with its code (item 221).

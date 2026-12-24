@@ -16,18 +16,14 @@ keywords = ["allocator", "arena", "generational", "handle", "lock-free"]
 categories = ["data-structures", "memory-management", "concurrency", "no-std"]
 # Repository-only tooling, tagged-index-stack fixtures, and codegen receipts
 # excluded from the published crates.io tarball.
-exclude = [
-    "scripts/",
-    "package.json",
-    ".github/",
-    "docs/checkpoints/",
-    "tests/tagged_index_stack_compile_fail.rs",
-    "tests/tagged_index_stack_ab_runner_scratch_guard.rs",
-    "tests/support/tagged_index_stack_compile_fail.rs",
-    "docs/perf/_raw_tis_p3_ab_*",
-    "docs/perf/_raw_b4_30_*",
-    "docs/perf/b4_30_probes/",
-    "docs/perf/TIS_LINK_ORDERING_WEAK_CAS_GATE_codegen_*.csv",
+# An allow list: crates.io takes at most 10 MB, `docs/perf` alone is 240 MB.
+include = [
+    "/src/**/*.rs",
+    "/README.md",
+    "/CHANGELOG.md",
+    "/SECURITY.md",
+    "/LICENSE-APACHE",
+    "/LICENSE-MIT",
 ]
 
 # docs.rs: build the rendered documentation with the full `production` feature

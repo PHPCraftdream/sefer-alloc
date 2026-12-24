@@ -62,7 +62,23 @@ const ALLOC_CORE_PLATFORM_RE = /^crates\/core\/sefer-alloc-core\/src\/alloc_core
 // The extracted fallback owns the Windows exit lock protocol even though
 // sefer-platform provides the OS probe. Do not select os for the whole registry.
 const REGISTRY_FALLBACK_PATH = 'crates/core/sefer-registry/src/fallback.rs';
-const isOsCratePath = (crate, path) => OS_CRATES.has(crate) || ALLOC_CORE_PLATFORM_RE.test(path) || path === REGISTRY_FALLBACK_PATH;
+// Any other product file with a condition on the operating system counts too.
+export function hasOsCondition(text) {
+  const code = text.replace(/\/\/.*$/gm, '');
+  for (const m of code.matchAll(/\bcfg(?:_attr)?!?\s*\(/g)) {
+    let i = m.index + m[0].length;
+    const from = i;
+    for (let depth = 1; depth > 0 && i < code.length; i++) {
+      if (code[i] === '(') depth++;
+      else if (code[i] === ')') depth--;
+    }
+    // Feature names such as "windows-64k-pages" are strings, not conditions.
+    if (/\b(?:windows|unix|target_os)\b/.test(code.slice(from, i).replace(/feature\s*=\s*"[^"]*"/g, ''))) return true;
+  }
+  return false;
+}
+const readSource = path => (/^(?:crates\/[^/]+\/[^/]+\/)?src\/.*\.rs$/.test(path) && existsSync(path) ? readFileSync(path, 'utf8') : '');
+const isOsCratePath = (crate, path) => OS_CRATES.has(crate) || ALLOC_CORE_PLATFORM_RE.test(path) || path === REGISTRY_FALLBACK_PATH || hasOsCondition(readSource(path));
 
 // Edits of the workflow and of this planner run the build/test group (and the planner self-test);
 // the full set needs an explicit `CI: full` trailer, a manual dispatch or the schedule.
@@ -99,7 +115,7 @@ export function classifyPath(path, seamTests = new Set(), cargoBenchOnly = false
     return g;
   }
   if (/^src\/alloc_core\/platform\//.test(p)) return new Set(['fast', 'seam', 'os']);
-  if (/^src\//.test(p)) return new Set(['fast', 'seam']);
+  if (/^src\//.test(p)) return new Set(hasOsCondition(readSource(p)) ? ['fast', 'seam', 'os'] : ['fast', 'seam']);
   // A root Cargo.toml edit that only adds/removes [[bench]]/[[example]]/[[test]] targets changes no
   // dependency, feature or MSRV surface: it only needs the build/test groups.
   if (p === 'Cargo.toml' && cargoBenchOnly) return new Set(['fast']);
@@ -245,7 +261,7 @@ function arg(name) {
 function filesFromGit(base, head, event) {
   if (zero(base)) return null; // new branch / forced push: no usable base => caller treats as unknown
   try {
-    return git(['diff', '--name-only', `${base}`, `${head}`]).split('\n').filter(Boolean);
+    return git(['diff', '--no-renames', '--name-only', `${base}`, `${head}`]).split('\n').filter(Boolean);
   } catch (e) {
     console.error(`ci-plan: ${e.message}; falling back to a full plan`);
     return null;
@@ -376,6 +392,11 @@ function selftest() {
   eq(on(P(['crates/platform/proc-probe/src/lib.rs', 'crates/platform/proc-memstat/src/lib.rs'])), 'always,crate_proc,fast,os,seam', 'proc');
   eq(on(P(['crates/core/sefer-segment/src/lib.rs'])), 'always,crate_sefer_segment,fast,seam', 'sefer-segment crate');
   eq(on(P(['crates/core/sefer-alloc-core/src/lib.rs'])), 'always,crate_sefer_alloc_core,fast,seam', 'sefer-alloc-core crate');
+  // An operating-system condition anywhere in a product file adds os.
+  eq(hasOsCondition('#[cfg(all(\n    feature = "x",\n    any(windows, target_os = "linux"),\n))]'), true, 'nested multi-line cfg');
+  eq(hasOsCondition('if cfg!(windows) {}'), true, 'cfg! macro');
+  eq(hasOsCondition('#[cfg(feature = "windows-large-spans")] // cfg(windows)'), false, 'a feature name and a comment are not conditions');
+  eq(on(P(['crates/core/sefer-alloc-core/src/alloc_core/large/alloc_core_large.rs'])), 'always,crate_sefer_alloc_core,fast,os,seam', 'a core file with a Windows branch');
   eq(on(P(['crates/core/sefer-alloc-api/src/lib.rs'])), 'always,crate_sefer_alloc_api,fast,seam', 'sefer-alloc-api crate');
 
   eq(on(P(['crates/brand-new/src/lib.rs'])), 'always,fast,seam', 'unknown crate is conservative');
@@ -564,7 +585,7 @@ function main() {
     const seamTests = seamTestNames();
     for (const line of merges) {
       const [sha, ...subject] = line.split(' ');
-      const files = git(['diff', '--name-only', `${sha}^1`, sha]).split('\n').filter(Boolean);
+      const files = git(['diff', '--no-renames', '--name-only', `${sha}^1`, sha]).split('\n').filter(Boolean);
       let benchOnly = false;
       if (files.includes('Cargo.toml')) benchOnly = cargoTomlBenchOnly(git(['diff', '-U0', `${sha}^1`, sha, '--', 'Cargo.toml']));
       const r = plan({ files, event: 'pull_request', seamTests, cargoBenchOnly: benchOnly });

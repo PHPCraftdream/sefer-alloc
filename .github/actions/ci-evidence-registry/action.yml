@@ -19,10 +19,14 @@ runs:
         else
           node scripts/verify-evidence-registry.mjs --strict
         fi
-    - run: node scripts/evidence-registry-selftest.mjs
+    # Runs also after a red registry.
+    - if: ${{ !cancelled() }}
+      run: node scripts/evidence-registry-selftest.mjs
       # ci-default-shell: preserve original implicit runner shell
       shell: bash -e {0}
-    - run: node scripts/generate-evidence-registry-md.mjs --check
+    # Runs also after a red registry.
+    - if: ${{ !cancelled() }}
+      run: node scripts/generate-evidence-registry-md.mjs --check
 
       # ci-default-shell: preserve original implicit runner shell
       shell: bash -e {0}

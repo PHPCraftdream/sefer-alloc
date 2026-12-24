@@ -12,6 +12,10 @@ runs:
       # ci-default-shell: preserve original implicit runner shell
       shell: bash -e {0}
     - uses: dtolnay/rust-toolchain@1.93
+    # `--all-features` turns on `hardened`, which compiles most of this bundle out.
+    - run: cargo +1.93 check --features production-fast
+      # ci-default-shell: preserve original implicit runner shell
+      shell: bash -e {0}
     - run: cargo +1.93 check -p sefer-segment --all-features
       # ci-default-shell: preserve original implicit runner shell
       shell: bash -e {0}

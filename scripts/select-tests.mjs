@@ -209,7 +209,7 @@ function selectCmd(args) {
   const [base, head] = [arg(args, '--base'), arg(args, '--head')];
   let files = null;
   if (base && head && !/^0+$/.test(base)) {
-    try { files = run('git', ['diff', '--name-only', base, head]).split('\n').filter(Boolean); } catch { files = null; }
+    try { files = run('git', ['diff', '--no-renames', '--name-only', base, head]).split('\n').filter(Boolean); } catch { files = null; }
   }
   const sources = {};
   const need = new Set(targets.map(t => t.path));

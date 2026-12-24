@@ -131,7 +131,8 @@ The always-on docs-consistency action contains standalone positive Rust harness 
 | `every_file_with_unsafe_carries_its_own_allow` | Add an `unsafe` token to a scanned Rust file with no file-local tier-1 or tier-2 allow. |
 
 - Concurrency: a newer push to the same PR cancels the older run (`cancel-in-progress` only for
-  `pull_request`; main, schedule and dispatch runs are never cancelled).
+  `pull_request`; every main, schedule and dispatch run has a group of its own, so none is dropped from
+  the queue by a later one).
 - `licenses` (license compatibility of third-party code, plus cargo-deny `bans` and `sources`) is always
   on. It covers every Cargo workspace with a tracked `Cargo.lock` (root, `fuzz/`, the compile_fail
   fixtures) and every third-party GitHub Action: `scripts/license-check-workspaces.mjs --check` runs every
