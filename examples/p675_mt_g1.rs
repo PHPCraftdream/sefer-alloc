@@ -8,16 +8,33 @@
 //! blocks and then only takes and frees one small block every 10 ms for 5 s;
 //! reported is the resident size before and after that pause.
 //! `--cfg rp2_mimalloc` builds the mimalloc arm.
+//!
+//! P678: `large_dense <threads> [<MiB per thread> <ops> <warm ops>]`. The
+//! threads pass the phases (fill, warm, churn, drain) together; `churn` is the
+//! timed replacements after the untimed warm ones. `P678_START_MS` (Unix ms)
+//! delays the start, so that separate processes overlap; `P678_THREAD` offsets
+//! the seed. `--cfg p675_budget` raises the `peak-retention` budget to 3 GiB.
+//! With `production-fast internals bench-internals` (untimed build) each thread
+//! prints its heap's counters after churn.
 
 use std::alloc::{GlobalAlloc, Layout};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Barrier;
-use std::time::{Duration, Instant};
+use std::sync::{Barrier, Mutex};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-#[cfg(not(rp2_mimalloc))]
+#[path = "g1_wild_judge/cpu_faults.rs"]
+mod cpu_faults;
+
+#[cfg(not(any(rp2_mimalloc, p675_budget)))]
 #[global_allocator]
 static ALLOC: sefer_alloc::SeferAlloc =
     sefer_alloc::SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
+#[cfg(all(p675_budget, not(rp2_mimalloc)))]
+#[global_allocator]
+static ALLOC: sefer_alloc::SeferAlloc = sefer_alloc::SeferAlloc::with_config(
+    sefer_alloc::LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep)
+        .peak_retention_bytes(3 << 30),
+);
 #[cfg(rp2_mimalloc)]
 #[global_allocator]
 static ALLOC: mimalloc::MiMalloc = mimalloc::MiMalloc;
@@ -142,23 +159,161 @@ fn mixed(r: &mut Rng, phased: bool) {
     v.into_iter().filter(|b| b.0 != 0).for_each(give);
 }
 
-fn large_dense(r: &mut Rng, threads: usize) {
-    let mut v = Vec::new();
-    let mut live = 0;
-    while live < (1 << 30) / threads {
-        let b = take(r.log_size(64 << 10, 32 << 20));
-        touch(b);
-        live += b.1;
-        v.push(b);
+/// `large_dense` of one thread.
+#[derive(Clone, Copy)]
+struct Dense {
+    heap: usize,
+    ops: usize,
+    warm: usize,
+}
+
+/// The process at a phase boundary: time and `cpu_and_faults`.
+type Mark = (Instant, u128, (u64, u64, u64));
+
+/// Where the threads pass from one phase to the next.
+struct Phases {
+    step: Barrier,
+    marks: Mutex<Vec<Mark>>,
+}
+
+impl Phases {
+    fn pass(&self) {
+        if self.step.wait().is_leader() {
+            let mark = (Instant::now(), unix_ms(), cpu_faults::cpu_and_faults());
+            self.marks.lock().unwrap().push(mark);
+        }
     }
-    for _ in 0..5000 / threads {
+
+    /// `,"churn_at_ms":..,"fill":[us,user_ms,kernel_ms,faults],..`
+    fn json(&self) -> String {
+        let m = self.marks.lock().unwrap();
+        if m.len() < 5 {
+            return String::new();
+        }
+        let mut out = format!(",\"churn_at_ms\":{}", m[2].1);
+        for (i, name) in ["fill", "warm", "churn", "drain"].iter().enumerate() {
+            let ((t0, _, a), (t1, _, b)) = (m[i], m[i + 1]);
+            out += &format!(
+                ",\"{name}\":[{},{},{},{}]",
+                (t1 - t0).as_micros(),
+                b.0 - a.0,
+                b.1 - a.1,
+                b.2 - a.2
+            );
+        }
+        out
+    }
+}
+
+fn unix_ms() -> u128 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap()
+        .as_millis()
+}
+
+fn replace(r: &mut Rng, v: &mut [Block], ops: usize) {
+    for _ in 0..ops {
         let k = r.below(v.len());
         give(v[k]);
         v[k] = take(r.log_size(64 << 10, 32 << 20));
         touch(v[k]);
     }
-    v.into_iter().for_each(give);
 }
+
+fn large_dense(r: &mut Rng, t: usize, d: Dense, phases: &Phases) {
+    phases.pass();
+    let mut v = Vec::new();
+    let mut live = 0;
+    while live < d.heap {
+        let b = take(r.log_size(64 << 10, 32 << 20));
+        touch(b);
+        live += b.1;
+        v.push(b);
+    }
+    phases.pass();
+    replace(r, &mut v, d.warm);
+    phases.pass();
+    replace(r, &mut v, d.ops);
+    phases.pass();
+    heap_counters(t);
+    v.into_iter().for_each(give);
+    phases.pass();
+}
+
+/// The calling thread's heap; diagnostic build only.
+#[cfg(all(
+    feature = "production-fast",
+    feature = "internals",
+    feature = "bench-internals",
+    not(rp2_mimalloc)
+))]
+fn heap_counters(t: usize) {
+    let gate = ALLOC.dbg_current_dense_large_gate().unwrap();
+    let region = ALLOC.dbg_current_large_region().unwrap();
+    let keep = ALLOC.dbg_current_peak_retention().unwrap();
+    println!(
+        "{{\"thread\":{t},\"gate_eligible\":{},\"gate_open\":{},\"gate_opened\":{},\"gate_closed\":{},\
+         \"checks\":{},\"samples\":{},\"dense_samples\":{},\"advised_mib\":{},\
+         \"regions\":{},\"runs_carved\":{},\"runs_freed\":{},\"region_idle_mib\":{},\
+         \"region_share_mib\":{},\"share_refused\":{},\"purged_mib\":{},\"map_refused\":{},\
+         \"cache_share_mib\":{},\"cache_held_mib\":{}}}",
+        gate.eligible,
+        gate.open,
+        gate.opened,
+        gate.closed,
+        gate.checks,
+        gate.samples,
+        gate.dense_samples,
+        gate.advised_bytes >> 20,
+        region.regions,
+        region.runs_carved,
+        region.runs_freed,
+        region.idle_bytes >> 20,
+        region.share_bytes >> 20,
+        region.share_refused,
+        region.purged_bytes >> 20,
+        region.map_refused,
+        keep.3 >> 20,
+        keep.4 >> 20,
+    );
+}
+
+#[cfg(not(all(
+    feature = "production-fast",
+    feature = "internals",
+    feature = "bench-internals",
+    not(rp2_mimalloc)
+)))]
+fn heap_counters(_: usize) {}
+
+/// Cache hits and OS calls of the whole process; diagnostic build only.
+#[cfg(all(
+    feature = "production-fast",
+    feature = "internals",
+    feature = "bench-internals",
+    not(rp2_mimalloc)
+))]
+fn process_counters() {
+    println!(
+        "{{\"cache_hits\":{},\"win_reserve\":{},\"win_release\":{},\"win_decommit\":{},\
+         \"unix_munmap\":{},\"unix_madvise\":{}}}",
+        ALLOC.stats().large_cache_hits,
+        aligned_vmem::windows_reserve_commit_calls(),
+        aligned_vmem::windows_virtualfree_release_attempts(),
+        aligned_vmem::windows_virtualfree_decommit_attempts(),
+        aligned_vmem::unix_munmap_attempts(),
+        aligned_vmem::unix_madvise_attempts(),
+    );
+}
+
+#[cfg(not(all(
+    feature = "production-fast",
+    feature = "internals",
+    feature = "bench-internals",
+    not(rp2_mimalloc)
+)))]
+fn process_counters() {}
 
 /// 200 MiB, half of it small, everything freed.
 fn fill_and_free(r: &mut Rng) {
@@ -191,6 +346,28 @@ fn main() {
     let threads: usize = args.next().expect("threads").parse().expect("a number");
     assert!((1..=64).contains(&threads));
     assert!(["wild", "phase", "large_dense", "idle"].contains(&mode.as_str()));
+    let mut number = |default: usize| {
+        args.next()
+            .map_or(default, |a| a.parse().expect("a number"))
+    };
+    let dense = Dense {
+        heap: number(1024 / threads) << 20,
+        ops: number(5000 / threads),
+        warm: number(0),
+    };
+    let env = |name: &str| {
+        std::env::var(name)
+            .ok()
+            .and_then(|v| v.parse::<u128>().ok())
+    };
+    let first = env("P678_THREAD").unwrap_or(0) as usize;
+    let phases = Phases {
+        step: Barrier::new(threads),
+        marks: Mutex::new(Vec::with_capacity(8)),
+    };
+    if let Some(at) = env("P678_START_MS") {
+        std::thread::sleep(Duration::from_millis(at.saturating_sub(unix_ms()) as u64));
+    }
     let go = Barrier::new(threads + 1);
     let done = AtomicBool::new(false);
     let (mut peak, mut before, mut after) = (0, 0, 0);
@@ -198,14 +375,14 @@ fn main() {
     std::thread::scope(|s| {
         let workers: Vec<_> = (0..threads)
             .map(|t| {
-                let (mode, go, done) = (mode.as_str(), &go, &done);
+                let (mode, go, done, phases) = (mode.as_str(), &go, &done, &phases);
                 s.spawn(move || {
-                    let mut r = Rng(0x9E37_79B9_7F4A_7C15 ^ ((t as u64 + 1) << 32));
+                    let mut r = Rng(0x9E37_79B9_7F4A_7C15 ^ (((first + t) as u64 + 1) << 32));
                     go.wait();
                     match mode {
                         "wild" => mixed(&mut r, false),
                         "phase" => mixed(&mut r, true),
-                        "large_dense" => large_dense(&mut r, threads),
+                        "large_dense" => large_dense(&mut r, first + t, dense, phases),
                         _ => {
                             fill_and_free(&mut r);
                             go.wait();
@@ -236,7 +413,12 @@ fn main() {
         }
     });
     println!(
-        "{{\"mode\":\"{mode}\",\"threads\":{threads},\"wall_us\":{},\"peak_mib\":{peak},\"idle_start_mib\":{before},\"idle_end_mib\":{after}}}",
+        "{{\"mode\":\"{mode}\",\"threads\":{threads},\"heap_mib\":{},\"ops\":{},\"warm\":{},\"wall_us\":{},\"peak_mib\":{peak},\"idle_start_mib\":{before},\"idle_end_mib\":{after}{}}}",
+        dense.heap >> 20,
+        dense.ops,
+        dense.warm,
         wall.as_micros(),
+        phases.json(),
     );
+    process_counters();
 }

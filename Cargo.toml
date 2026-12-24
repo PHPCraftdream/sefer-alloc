@@ -139,7 +139,7 @@ unexpected_cfgs = { level = "warn", check-cfg = ['cfg(loom)', 'cfg(kani)', 'cfg(
     # `examples/rp2_owner_phase_judge.rs` (set via
     # `RUSTFLAGS="--cfg rp2_mimalloc"` for the mimalloc binary; default build
     # is the SeferAlloc arm). See that file's module doc.
-    'cfg(rp2_mimalloc)', 'cfg(sefer_ghost)',
+    'cfg(rp2_mimalloc)', 'cfg(p675_budget)', 'cfg(sefer_ghost)',
     # P504 (task #444): the compact prefix is a real Cargo feature
     # (`compact-segment-prefix`), so it needs no check-cfg entry. `cfg(miri)`
     # is listed because the effective-layout predicate consults it.
