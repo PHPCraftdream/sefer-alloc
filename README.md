@@ -864,7 +864,8 @@ is not a claim of tested support for every target that satisfies it.
 | Target class | Region-only (`Region<T>`) | Allocator (`alloc-core`/`production`/…) |
 |---|---|---|
 | x86_64 (linux-gnu, windows-msvc) | supported (CI) | supported (CI) |
-| aarch64 (linux-gnu via cross, apple-darwin) | supported (CI) | supported (CI: linux-gnu under `qemu-user`, which does not model weak memory; apple-darwin on real hardware) |
+| aarch64 (linux-gnu, apple-darwin) | supported (CI) | supported (CI: linux-gnu under `qemu-user`, which does not model weak memory, plus a selected allocator set on a native arm64 runner; apple-darwin on real hardware) |
+| x86_64 linux-musl | no claim | selected allocator and cross-thread tests in CI (`test-musl`); no wider claim |
 | other 64-bit pointer-width targets | expected to work, not CI-tested, no claim | not CI-tested; 64-bit layout gate alone does not establish OS-backend or atomic/provenance support |
 | 32-bit pointer-width targets (e.g. i686-*) | supported (std or no_std) | REJECTED at compile time by the R2-17 gate; metadata/magazine bounds, atomics and pointer provenance require a separate 32-bit audit |
 
@@ -2008,7 +2009,7 @@ and support modules. Nested helpers and fixtures are not separate integration ta
 | Safe-surface stress (pure-safe API) | M1/M3 soundness: `alloc` never hands out aliasing pointers, so no purely-safe `Box`/`Vec`/`Arc` usage can trigger double-free/UAF | `tests/stress_safe_surface_no_aliasing.rs` (6 threads × 1500 iters × 6 size classes; zero `unsafe`; 30+ runs) |
 | ThreadSanitizer | Real cross-thread races in selected binaries | `scripts/tsan.mjs` / CI; old ring-era results are not cutover acceptance |
 | Valgrind `memcheck` | UAF, leaks, invalid reads at the process level | Manual: clean on all three cross-thread test binaries. Note: `helgrind` / `DRD` are inapplicable to lock-free atomic code (Valgrind doesn't model Rust atomics) — TSan is the right concurrency detector here. |
-| aarch64 via `qemu-user` | Code-gen + relaxed-memory smoke on ARM | CI job + manual 13/13 tests pass. Honest caveat: TCG translation does not fully model ARM's weak-memory; real ARM hardware verification is a follow-up. |
+| aarch64 via `qemu-user` | Code-gen + relaxed-memory smoke on ARM | CI job + manual 13/13 tests pass. Honest caveat: TCG translation does not fully model ARM's weak-memory; only the `test-arm-native` job (selected allocator tests) runs on real arm64 Linux. |
 | libFuzzer | Op-stream invariants under random input | `fuzz/fuzz_targets/region_ops.rs`, `global_alloc_ops.rs`, `heap_core_ops.rs` (fastbin magazine) |
 | Soak harness | N-thread × hours stability | `examples/soak_xthread.rs` (32 / 64 / 128 workers) |
 | tokio burn-in | Live `#[global_allocator]` under tokio multi-thread runtime | `examples/tokio_burn_in.rs` |
@@ -2017,7 +2018,8 @@ and support modules. Nested helpers and fixtures are not separate integration ta
 | Flamegraph profiling | Hot path identification per workload | `docs/PROFILE_FLAMEGRAPHS.md` (4 scenarios) |
 
 Every CI job is wired (`.github/workflows/ci.yml`) and runs on every push:
-test matrix on x86_64 + aarch64 (9 feature combinations), a `windows-latest`
+test matrix on x86_64 + aarch64 (9 feature combinations), selected allocator
+tests on x86_64 musl and native arm64 Linux, a `windows-latest`
 `production` run, the workspace member crates' own suites, miri (strict- and
 plain-provenance rows from the manifest), ThreadSanitizer, an MSRV (1.93) check, clippy, rustfmt.
 (libFuzzer has its own nightly/manual cadence — see `fuzz/README.md` — not a
@@ -2859,8 +2861,8 @@ cargo run --release --example rss_probe --features "alloc-global alloc-xthread a
   [`docs/PHASE_NUMA_DESIGN.md`](docs/PHASE_NUMA_DESIGN.md).
 - **ARM weak-memory is partial coverage.** aarch64 13/13 under `qemu-user`
   proves code-gen + most race-conditions; TCG does not fully model ARM's
-  weak memory. Verification on real ARM hardware (Graviton / Apple Silicon
-  / Raspberry Pi) is a follow-up.
+  weak memory. On real ARM hardware CI runs the macOS job and the selected
+  allocator set of `test-arm-native`; passing tests do not prove the orderings.
 - **Valgrind helgrind / DRD are inapplicable.** Both report thousands of
   false positives on legitimate lock-free atomic load/store pairs (Valgrind
   does not model Rust atomics). `ThreadSanitizer` is the right concurrency

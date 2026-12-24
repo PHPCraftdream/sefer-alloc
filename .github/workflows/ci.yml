@@ -782,6 +782,22 @@ jobs:
       - name: Run tests (cross)
         if: ${{ matrix.use_cross }}
         run: cross test --target ${{ matrix.target }} --features "${{ matrix.features }}"
+  test-musl:
+    needs: changes
+    if: needs.changes.outputs.os == 'true'
+    name: test (x86_64 musl)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/ci-test-musl
+  test-arm-native:
+    needs: changes
+    if: needs.changes.outputs.os == 'true'
+    name: test (aarch64 native)
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/ci-test-arm-native
   tis-weak-memory-wallclock-gate:
     name: tagged-index-stack weak-memory wall-clock A/B gate (arm64)
     runs-on: ubuntu-24.04-arm

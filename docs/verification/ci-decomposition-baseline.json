@@ -308,6 +308,16 @@
       "steps": "27ff986b73bbd1ba7a8eb9435f6e7a86432907c38e11a83eaf8a5f6268a8dd97"
     },
     {
+      "id": "test-musl",
+      "metadata": "a6060bc8b4dbac2ed0d720dbf1c443b82ff15848e3ea5878f31b270e4610acf6",
+      "steps": "9dfcc63ecf2d142b4d223688572859c1582e8f574b74a820cd842d205c5a27e1"
+    },
+    {
+      "id": "test-arm-native",
+      "metadata": "dd308d6549374a2e4c5590cc9bc3d308267a4334431256a0c4bb1b43fe5a6b14",
+      "steps": "2c6590ec78ce5fa998c62119bb06dbcb9fea9dada564f9fc9c05c90b66a40444"
+    },
+    {
       "id": "tis-weak-memory-wallclock-gate",
       "metadata": "9289b7ebe27017efb56dfbae29e850a02a067c32fc8bb8615bb7004c55e87e2b",
       "steps": "face4f5c7f53f5857201bba4fe58b87c1d8cb3568cd121ead9f0bba6758d4289"
