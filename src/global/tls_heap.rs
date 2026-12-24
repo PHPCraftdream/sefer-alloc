@@ -507,9 +507,6 @@ fn bind_slow_tagged_with_config(config: crate::alloc_core::LargeCacheConfig) -> 
     finish_bind(HeapRegistry::claim_lease_with_config(config))
 }
 
-// Invariant-Check: teardown/rollback-unpublish-first (ghost R3/P3, finish_bind)
-//   Covered-by: tests/regression_r4_3_teardown_trim.rs, ghost:teardown/rollback-unpublish-first,
-//     fixture:tests/ghost_lint_fixtures/p3_rollback_unpublish_first
 /// Shared post-claim logic: store the [`HeapLease`] into the `LeaseReleaseGuard`,
 /// publish the pointer into `LOCAL`, and return the tagged result. Called
 /// from both [`bind_slow_tagged`] and `bind_slow_tagged_with_config`.

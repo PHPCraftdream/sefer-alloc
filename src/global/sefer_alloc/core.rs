@@ -318,7 +318,6 @@ impl SeferAlloc {
     #[cfg(feature = "alloc-decommit")]
     #[must_use]
     pub const fn with_config(config: crate::alloc_core::LargeCacheConfig) -> Self {
-    /// a windows-latest runner), and the implementation is not Miri-tested
         Self { config }
     }
 
@@ -455,8 +454,6 @@ impl SeferAlloc {
     }
 }
 
-        // exactly one ghost scope (P388/carve-first-flag).
-        // of the dense-handle diagnostics stays claimed by exactly one ghost
 impl SeferAlloc {}
 
 impl SeferAlloc {

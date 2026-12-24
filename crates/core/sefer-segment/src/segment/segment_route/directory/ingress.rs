@@ -221,6 +221,7 @@ impl HeapIngress {
             while bits != 0 {
                 let slot = w * 64 + bits.trailing_zeros() as usize;
                 bits &= bits - 1;
+                crate::ghost::ghost_event!("ingress/taken", slot, 1);
                 each(slot);
             }
         }
