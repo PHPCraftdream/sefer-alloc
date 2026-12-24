@@ -1,0 +1,1 @@
+{"note": "p681 confirm wild against mimalloc, windows", "os": "windows", "kind": "opt-in", "target": ["wild"], "target_ratio": "head/mi", "target_bound": 1.10, "memory": "reported", "max_runs": 3}
