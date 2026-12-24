@@ -92,7 +92,7 @@ test('check-matrix wiring: shard axis env in ci.yml, flags+guards in action.yml'
     assert.equal(lines[i + 1], GUARD, `guard literal directly after ${lines[i].trim()}`);
     guarded++;
   }
-  assert.equal(guarded, 14, 'exactly 14 shard-1-guarded node run steps (incl. vmem)');
+  assert.equal(guarded, 15, 'exactly 15 shard-1-guarded node run steps (incl. vmem)');
   assert.ok(lines.some((l, i) => /^ {4}- run: node .*vmem/.test(l) && lines[i + 1] === GUARD),
     'vmem-* steps are part of the guarded set');
 });
