@@ -65,10 +65,10 @@ fn multi_size_cycle_produces_cache_hits() {
         let mut ptrs = Vec::with_capacity(layouts.len());
         for l in &layouts {
             let p = ac.alloc(*l);
-            if p.is_null() {
-                eprintln!("OOM in multi_size_cycle_produces_cache_hits round {round} — skip");
-                return;
-            }
+            assert!(
+                !p.is_null(),
+                "OOM in multi_size_cycle_produces_cache_hits round {round}"
+            );
             ptrs.push(p);
         }
         for (p, l) in ptrs.into_iter().zip(layouts.iter()) {

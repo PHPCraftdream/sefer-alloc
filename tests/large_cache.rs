@@ -52,10 +52,7 @@ fn alloc_too_large_not_cached() {
     let layout = Layout::from_size_align(100 * 1024 * 1024, 8).unwrap();
 
     let ptr = ac.alloc(layout);
-    if ptr.is_null() {
-        eprintln!("OOM allocating 100 MiB — skip test (machine too small)");
-        return;
-    }
+    assert!(!ptr.is_null(), "OOM allocating 100 MiB");
     unsafe {
         ptr.write(0xCD);
     }
