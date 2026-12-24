@@ -3117,6 +3117,11 @@ required-features = ["production"]
 name = "rp2_owner_phase_judge"
 required-features = ["production"]
 
+# P669 (task #611): the longest single call after a pause.
+[[example]]
+name = "p669_longest_call"
+required-features = ["production"]
+
 # P454 (task #454, design docs/perf/P454_P410_GLOBAL_ALLOCATOR_DESIGN.md):
 # installed-`#[global_allocator]` judge for the P410
 # `LargeCacheConfig::huge_page_realloc_min_bytes` knob. THREE structurally

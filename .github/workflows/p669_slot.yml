@@ -1,0 +1,40 @@
+name: p669-longest-call
+on:
+  workflow_dispatch:
+  push:
+    branches: ['p669-*']
+jobs:
+  longest:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        host: [1, 2, 3]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    defaults: { run: { shell: bash } }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+      - name: build
+        run: |
+          set -euo pipefail
+          E=""; [ "$RUNNER_OS" = Windows ] && E=.exe
+          mkdir bin
+          for f in production production-fast; do
+            cargo build --locked --release --features "$f" --example p669_longest_call --example rp2_owner_phase_judge
+            for x in p669_longest_call rp2_owner_phase_judge; do cp "target/release/examples/$x$E" "bin/$x-$f$E"; done
+          done
+          RUSTFLAGS="--cfg rp2_mimalloc" cargo build --locked --release --features production --example p669_longest_call --example rp2_owner_phase_judge --target-dir target-mi
+          for x in p669_longest_call rp2_owner_phase_judge; do cp "target-mi/release/examples/$x$E" "bin/$x-mi$E"; done
+      - name: run
+        run: |
+          set -euo pipefail
+          E=""; [ "$RUNNER_OS" = Windows ] && E=.exe
+          (lscpu 2>/dev/null | grep 'Model name') || powershell -c "(Get-CimInstance Win32_Processor).Name"
+          for rep in 1 2 3; do
+            for arm in production production-fast mi; do
+              for mode in large pool; do echo "P669 $RUNNER_OS $rep $arm $(./bin/p669_longest_call-$arm$E $mode)"; done
+              for s in 4 16 64; do echo "RP2 $RUNNER_OS $rep $arm $(./bin/rp2_owner_phase_judge-$arm$E $s 64 $rep tail | head -c 1500)"; done
+            done
+          done
