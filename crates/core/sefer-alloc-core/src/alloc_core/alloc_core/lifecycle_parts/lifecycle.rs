@@ -151,6 +151,7 @@ fn resolve_pool(
 
 impl AllocCore {
     /// Mark in `pool_cap`: the caller set the baseline itself.
+    #[cfg(feature = "alloc-decommit")]
     pub(in crate::alloc_core) const POOL_FLOOR: u32 = 1 << 31;
 
     /// Bootstrap the allocator with the mandatory cached-payload decommit
