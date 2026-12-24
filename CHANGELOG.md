@@ -31,6 +31,11 @@ see [docs/changelog/README.md](docs/changelog/README.md) for the table of conten
 - [fix] The route directory's shard locks and its incarnation counter sit on separate 64-byte lines (about 1.5 KiB of static memory; no speed measurement).
 - [docs] README: `prefetchw` CPU requirement and the weaker link check of `small-lane-batch`, real-time threads, library unloading, `errno`/`GetLastError`; corrected `# Safety` text of `register_payload`.
 - [test] `refusal_reclaims_exited_heaps`, `refused_release_gives_pages_back`, `route_directory_cache_lines`.
+### Test and model gaps of the audit closed, task #628 (2026-12-24)
+
+- [test] A refused reservation returns the `peak-retention` share and unmaps empty regions; a moving `realloc` drains remote frees and retries; an opening density gate flushes the Large cache in slices; a refused huge-page advice releases the mapping; a child process under `RLIMIT_AS` recovers.
+- [test] Loom scenario and ghost rule for the route lookup of a region run; a kani proof of the depot ring index and class offsets for 16- and 64-pointer records (the offset arithmetic moved into its own function, no behaviour change).
+- [test] Large-cache tests no longer pass when an allocation returns null.
 
 ### Class tables of freed segments go back to the OS, task #618 (2026-12-24)
 
