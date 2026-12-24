@@ -298,16 +298,20 @@ export const OPTIN_ROWS = [
     target: { flag: '--test', name: 'windows_large_spans' },
     note: 'The pure Large span rounding, on any target.',
   },
+  // The shipped segment layout: without debug assertions the state bytes are
+  // compiled out and the payload starts 256 KiB earlier. Every other whole-suite
+  // row is a debug build. `bench-user` is `release` without LTO, which would
+  // link each of the 600 test programs on its own.
+  {
+    id: 'test-production-fast-release',
+    kind: 'test',
+    features: 'production-fast internals bench-internals',
+    extraArgs: ['--profile', 'bench-user'],
+    env: NEEDS_THP,
+    note: 'The whole test suite as it is shipped.',
+  },
   // `class-run-records` (opt-in class record per carved run). `--all-features`
   // compiles it only under `hardened`, without the lane batch.
-  {
-    id: 'test-class-run-records',
-    kind: 'test',
-    features: 'production-fast class-run-records internals bench-internals',
-    note:
-      'The whole test suite with run records. Debug profile: the producer ' +
-      'class check is on through debug_assertions.',
-  },
   {
     id: 'test-class-run-records-misuse-checks',
     kind: 'test',
