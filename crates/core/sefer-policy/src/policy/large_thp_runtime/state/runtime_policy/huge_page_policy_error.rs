@@ -1,6 +1,6 @@
 //! `HugePagePolicyError` — the setter's failure reason (task #343 Stage B v1).
 
-/// Why [`ThpPolicyRuntime::set`](super::thp_policy_runtime::ThpPolicyRuntime::set)
+/// Why `ThpPolicyRuntime::set`
 /// refused a publication. A refused publication changes nothing: the
 /// previously published policy stays in force.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]

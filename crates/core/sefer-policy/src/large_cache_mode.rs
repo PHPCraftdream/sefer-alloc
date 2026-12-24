@@ -103,7 +103,7 @@ pub enum LargeCacheMode {
     /// ## `decay_interval_ms == 0` resolution-time clamp (not a runtime conflict)
     ///
     /// An explicitly zero interval is clamped at config resolution: ordinary
-    /// configs resolve `0` to [`DEFAULT_DECAY_INTERVAL_MS`] when the resolved
+    /// configs resolve `0` to `DEFAULT_DECAY_INTERVAL_MS` when the resolved
     /// mode is `IdleRelease` (see `resolved_decay_interval` and the shared
     /// P422 clamp doc included by `decay_interval_ms`), so a normal resolved
     /// config never presents a zero interval here. The runtime interval-zero
