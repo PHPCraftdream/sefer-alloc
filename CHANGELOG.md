@@ -20,6 +20,11 @@ see [docs/changelog/README.md](docs/changelog/README.md) for the table of conten
 
 ## [0.3.0] (unreleased)
 
+### Class tables of freed segments go back to the OS, task #618 (2026-12-24)
+
+- [fix] Linux: the process-wide pool that holds the class tables of dense small segments never returned memory, so after a peak of 10 GiB of small blocks about 600 MiB (estimate) stayed resident. A 2 MiB slab of the pool whose tables are all free now gives its pages back; four empty slabs keep theirs.
+- [test] `leaf_slab_returns_pages`.
+
 ### A foreign free of a Large block notifies its owner, task #618 (2026-12-24)
 
 - [perf(runtime)] The owner looked for Large blocks other threads had freed four table slots per call, round robin, so with many live Large blocks a freed one waited for many calls. Each such free now sets the owner's notification bit, as frees of small blocks do, and the next Large call or magazine miss retires up to four of exactly those. With 1000 live blocks of 1 MiB and a second thread freeing them, `production` on Linux takes 5.5 µs instead of 9.3 µs per step at a peak of 1012 MiB instead of 1182 MiB (`docs/perf/P673_LARGE_HANDOFF.md`). Builds with `numa-aware` keep the walk.

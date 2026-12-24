@@ -35,7 +35,8 @@ pub mod directory_stats;
 #[doc(hidden)]
 pub mod flush_lookup_diag_impl;
 #[path = "facade/leaf_slab.rs"]
-pub(crate) mod leaf_slab;
+#[doc(hidden)]
+pub mod leaf_slab_impl;
 #[path = "node.rs"]
 #[doc(hidden)]
 pub mod node_impl;
