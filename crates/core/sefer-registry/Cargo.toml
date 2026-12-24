@@ -35,8 +35,8 @@ batch-api = ["alloc-core", "sefer-alloc-core?/batch-api"]
 # it is not a build error.
 compact-segment-prefix = ["alloc-core", "sefer-alloc-core?/compact-segment-prefix"]
 # Leaf of the root `free-lane-own-bank` feature: the own-thread small-free lane
-# does one lookup in the compact own-segment bank. Default OFF, not in
-# `production`.
+# does one lookup in the compact own-segment bank. Default OFF here, in the
+# root `production` bundle.
 free-lane-own-bank = ["alloc-global", "fastbin", "sefer-alloc-core?/free-lane-own-bank"]
 # Leaf of the root `small-lane-batch` feature: the deeper magazine (128
 # slots for 16..144 B, 64 up to 1024 B) and the issue prefetch. Default OFF, not
