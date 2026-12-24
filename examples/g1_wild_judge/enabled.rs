@@ -40,10 +40,6 @@ mod phase_diag;
 #[path = "diag.rs"]
 mod diag;
 
-/// Task #388 `sefer_carve1` diagnostics (see module docs in carve_first_diag.rs).
-#[path = "carve_first_diag.rs"]
-mod carve_first_diag;
-
 /// P504 (task #444): compact-prefix support/oracle.
 #[path = "compact_prefix_diag.rs"]
 mod compact_prefix_diag;
@@ -95,10 +91,6 @@ mod record_tail;
 #[path = "slow_path_diag.rs"]
 mod slow_path_diag;
 
-/// P429 large-dense lever activation + per-phase windows (see p429_diag.rs).
-#[path = "p429_diag.rs"]
-mod p429_diag;
-
 /// P428 window-split / order-ID digest state (structure-limit split from
 /// `slow_path_diag.rs`); re-exported through `slow_path_diag`.
 #[cfg(feature = "bench-internals")]
@@ -125,10 +117,6 @@ use thp_request::thp_request_json;
 #[path = "scenarios.rs"]
 mod scenarios;
 
-#[path = "p600_stack.rs"]
-mod p600_stack;
-#[path = "p601_stack.rs"]
-mod p601_stack;
 /// P610 lean arms (`sefer_lean_pool` / `sefer_lean_large`) — configs, oracles,
 /// dispatch (see p610_stack.rs).
 #[path = "p610_stack.rs"]
@@ -138,10 +126,6 @@ mod p610_stack;
 /// p613_stack.rs).
 #[path = "p613_stack.rs"]
 mod p613_stack;
-/// P615 fault-path arms (`p615_a` / `p615_b` / `p615_ab`) — configs, R26-4/
-/// R30-8 oracles, dispatch (see p615_stack.rs).
-#[path = "p615_stack.rs"]
-mod p615_stack;
 /// P619 measurement-slot arms (`sefer_decommit_on`; with the relabelled
 /// `sefer_control` label and the reused P613 `sefer_cache_off` boundary) —
 /// configs, R26-4/R30-8 oracles, dispatch (see p619_stack.rs).
@@ -252,23 +236,15 @@ pub(super) fn run_main() {
     }
     assert!(
         a.len() >= 4,
-        "usage: g1_wild_judge <scenario> <sefer|sefer_pool|sefer_cache512m|sefer_cache1g|sefer_cache2g|sefer_carve0|sefer_carve1|sefer_idle1|sefer_cache1g_idle1|sefer_cache2g_idle1|mi|sys> <seed> [scale]"
+        "usage: g1_wild_judge <scenario> <sefer|sefer_pool|sefer_cache512m|sefer_cache1g|sefer_cache2g|sefer_idle1|sefer_cache1g_idle1|sefer_cache2g_idle1|mi|sys> <seed> [scale]"
     );
     let arm = arm::select_arm(&a[2]);
     // Parse scale once, before diagnostic startup (an invalid scale still fails before `Run::new`).
     let scale: f64 = a.get(4).map_or(1.0, |s| s.parse().expect("scale"));
-    // P463 preflight: fail closed before the P429/P461/P422/THP/P448 startup and Run allocations.
-    p455_touch_diag::begin(
-        &a[1],
-        a.get(4).map(String::as_str),
-        scale,
-        p429_diag::active(&a[1]),
-    );
+    // P463 preflight: fail closed before the P461/P422/THP/P448 startup and Run allocations.
+    p455_touch_diag::begin(&a[1], a.get(4).map(String::as_str), scale);
     // P504: path-activation oracle (exit 2 on mismatch) before workload allocation.
     let compact_activation = compact_prefix_diag::activate();
-    // P429: exit 2 BEFORE `Run::new`/the timer when an active P429 row carries `WJ_PROF`/`WJ_SPLIT`
-    // (per-op timers inside the measured windows); non-P429 rows are untouched (p429_diag.rs).
-    p429_diag::guard_instrumentation(&a[1]);
     // P461 (task #410): resolve the process-once `WJ_FLUSH_ABLATE` decision at startup, before the
     // first workload allocation (invalid = exit 2; absent/0 = real flush route, 1 = diverted route).
     #[cfg(feature = "bench-internals")]
@@ -314,22 +290,17 @@ pub(super) fn run_main() {
         feature = "alloc-decommit"
     )))]
     let mut pre_timer = pre_timer_diag::begin(&a[1], arm, &mut run, p448_on, entry.prepare);
-    // P463: phase baseline snapshot immediately before the main wall timer (outside timed region); preflight excluded active P429.
+    // P463: phase baseline snapshot immediately before the main wall timer (outside timed region).
     if p455_touch_diag::is_active() {
         p455_touch_diag::boundary("timer_start");
     }
-    let p600_pre = p600_stack::begin(arm);
     // P610: process-wide counter baselines BEFORE the first allocator call and
-    // the timer (same point as p600_stack::begin; nothing enters the window).
+    // the timer (nothing enters the window).
     let p610_pre = p610_stack::begin(arm);
     // P613: process-wide counter baselines BEFORE the first allocator call
     // and the timer (same point as p610_stack::begin; nothing enters the
     // window; live-bytes sampling rides the existing smaps boundaries).
     let p613_pre = p613_stack::begin(arm);
-    // P615: registry-conflict (+ diag P481) baselines BEFORE the first
-    // allocator call and the timer (same point as p600/p610_stack::begin;
-    // nothing enters the window).
-    let p615_pre = p615_stack::begin(arm);
     // P619: process-wide decommit/hit/conflict baselines BEFORE the first
     // allocator call and the timer (same point as p613_stack::begin; nothing
     // enters the window).
@@ -350,18 +321,20 @@ pub(super) fn run_main() {
             (
                 large_cache_config_conflicts_before,
                 realloc_counters_pre,
-                carve_first_pre,
                 slow_path_pre,
                 p404_active,
                 p389_active,
-                p429_pre,
             ),
         ..
     } = pre_timer;
     let p455_phase_json = p455_touch_diag::finish();
-    // P429: close the phase accumulators and P481 delta window immediately
-    // after the timer stop (checked subtraction + readbacks, fail-closed).
-    let p600_json = p600_stack::finish(&a[1], arm, p600_pre);
+    // The scenario label for the THP advice gate of `thp_config`.
+    #[cfg(all(
+        feature = "internals",
+        feature = "alloc-decommit",
+        not(feature = "numa-aware")
+    ))]
+    thp::record_scenario(&a[1]);
     // P610: fail-closed requested/resolved readback + mechanism counters,
     // strictly AFTER the timer stopped (empty suffix on every non-P610 row).
     let p610_json = p610_stack::finish(&a[1], arm, p610_pre);
@@ -369,15 +342,10 @@ pub(super) fn run_main() {
     // live-bytes publication, strictly AFTER the timer stopped (empty suffix
     // on every non-P613 row, so pre-existing records stay byte-identical).
     let p613_json = p613_stack::finish(&a[1], arm, run.live, p613_pre);
-    // P615: fail-closed requested/publication/resolved readback + (diag)
-    // mechanism counters, strictly AFTER the timer stopped (empty suffix on
-    // every non-P615 row).
-    let p615_json = p615_stack::finish(&a[1], arm, p615_pre);
     // P619: fail-closed R26-4 requested/resolved decommit-flag readback +
     // R30-8 activation deltas, strictly AFTER the timer stopped (empty suffix
     // on every non-P619 row, so other arms' records stay byte-identical).
     let p619_json = p619_stack::finish(&a[1], arm, p619_pre);
-    let p429 = p429_diag::finish(&a[1], arm, p429_pre, run.take_p429());
     // Task #389: window-end phase boundary only when active — real getrusage immediately after timer stop, so it never enters ns_per_op.
     // Closes the terminal `window_end` interval for every active scenario (baseline→…→last free→window_end).
     if phase_diag::PHASE_DIAG && p389_active {
@@ -408,12 +376,6 @@ pub(super) fn run_main() {
     } else {
         realloc_diag::delta_window(realloc_counters_pre)
     };
-    // Task #388: carve-first counter delta over [timer start, timer stop),
-    // then the P419 fail-closed activation oracle (small scenarios only).
-    let carve_first_delta = carve_first_diag::finish_window(carve_first_pre, arm, &a[1]);
-    // Task #388 slot repair: fail-closed requested/resolved carve-first
-    // readback gate (n/a off-feature); dies BEFORE any JSON on a mismatch.
-    carve_first_diag::readback_gate(arm);
     // Task #371: slow-path counter delta + fail-closed activation oracle
     // (slow_path_diag.rs); P448 skips it (no P371 population in bounded batch).
     let slow_delta = if p448_on {
@@ -651,12 +613,7 @@ pub(super) fn run_main() {
     ))]
     let os = if matches!(
         arm,
-        Arm::SeferStackA
-            | Arm::SeferStackB
-            | Arm::SeferStackC
-            | Arm::SeferThp2
-            | Arm::SeferThp2Cache2g
-            | Arm::SeferThp2Cache2gPrefix
+        Arm::SeferThp2
             | Arm::SeferThp4
             | Arm::SeferRm1
             | Arm::SeferRm4
@@ -757,16 +714,6 @@ pub(super) fn run_main() {
     };
     let os = format!("{os}{}", p448_no_flush::json_suffix(&a[1], wall_ns));
 
-    // Task #388 slot repair: build identity (`binary_mode`) and the
-    // requested/resolved carve-first readback fields, printed for EVERY arm
-    // (n/a nulls where not applicable).
-    let os = format!(
-        "{os},\"binary_mode\":\"{}\",{}",
-        carve_first_diag::BINARY_MODE,
-        carve_first_diag::readback_json(arm)
-    );
-    // Task #388: appended `carve_first_counters` object, `sefer_carve1` arm only.
-    let os = carve_first_diag::telemetry_os(os, arm, carve_first_delta);
     // P504: first-call-wins fill/peak snapshot (regrow already recorded).
     compact_prefix_diag::record_fill_boundary();
     let os = format!(
@@ -856,8 +803,6 @@ pub(super) fn run_main() {
     // every existing row keeps byte-identical JSON). Fail-closed: an idle
     // row (`idle_row`) with no stored record dies exit 2.
     let os = idle_diag::json_suffix(os, idle_row);
-    // P429: appended `p429_activation` / `p429_windows` (empty suffix on
-    // every non-P429 row, so those records keep byte-identical JSON).
     let os = match arm {
         Arm::Region(kind) => format!("{os}{}", region_arm::region_json(kind)),
         Arm::SeferFastAdv => format!("{os}{}", region_arm::fast_adv_json()),
@@ -865,12 +810,9 @@ pub(super) fn run_main() {
         Arm::SeferRegionAlways => format!("{os}{}", region_always::record_json()),
         _ => os,
     };
-    let os = format!("{os}{p600_json}");
     let os = format!("{os}{p610_json}");
     let os = format!("{os}{p613_json}");
-    let os = format!("{os}{p615_json}");
     let os = format!("{os}{p619_json}");
-    let os = format!("{os}{}", p429.suffix());
     // Which path the timed window ran.
     let os = format!("{os},\"dispatch\":\"{}\"", entry.dispatch);
     #[cfg(all(

@@ -72,28 +72,14 @@ function runSelftest() {
   throws(() => parseShardSpec(`${max + 1}/${max + 1}`), 'total above range');
   deepStrictEqual(parseShardSpec('2/3'), { index: 2, total: 3 }, 'canonical spec parses');
 
-  // #420: the broad carve-first check row must expose a standalone `--tests`
-  // (compiles the integration test targets), and NO row's argv may ever
-  // contain an undefined-derived value.
-  const broad = PER_PR_ROWS.find((r) => r.id === 'check-carve-first-tests');
-  ok(broad, 'broad row exists');
-  ok(
-    cargoArgv(broad).includes('--tests'),
-    'broad row argv carries standalone --tests',
-  );
+  // NO row's argv may ever contain an undefined-derived value.
   for (const row of PER_PR_ROWS) {
     ok(
       cargoArgv(row).every((a) => typeof a === 'string' && a !== ''),
       `no undefined/non-string arg in ${row.id}`,
     );
   }
-  // All rows except the broad one keep their previous argv (extraArgs is a
-  // no-op for them): spot-check the exact canonical sequences.
-  deepStrictEqual(
-    cargoArgv(PER_PR_ROWS.find((r) => r.id === 'test-p388-carve-first-flag')),
-    ['test', '--test', 'p388_carve_first_flag', '--features', 'carve-first internals bench-internals'],
-    'per-test row argv unchanged',
-  );
+  // Spot-check an exact canonical sequence.
   deepStrictEqual(
     cargoArgv(PER_PR_ROWS.find((r) => r.id === 'clippy-production')),
     ['clippy', '--lib', '--features', 'production', '--', '-D', 'warnings'],

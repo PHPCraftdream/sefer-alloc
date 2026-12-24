@@ -133,10 +133,6 @@ pub(crate) fn advise_fresh_large(
     #[cfg(feature = "dense-large-huge")]
     let (tuple, gated) = {
         let default_policy = policy_version == 0 && tuple == ThpTuple::DEFAULT;
-        // A prefaulted block is resident whatever the program does.
-        #[cfg(feature = "large-dense-levers")]
-        let default_policy =
-            default_policy && !crate::alloc_core::large_dense_flags::prefault_fresh_large_enabled();
         let judgeable = request_size < ThpTuple::DEFAULT_MIN_BYTES;
         let gated = gate.fresh_mapping(default_policy, judgeable);
         if !gated && default_policy && judgeable {

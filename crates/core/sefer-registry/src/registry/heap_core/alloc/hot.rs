@@ -487,19 +487,6 @@ impl HeapCore {
         if self.depot_may_tick(c) {
             self.depot_segment_tick(c);
         }
-        // Task #388 (P336): carve-first selection before the first discovery —
-        // the virgin-tracking sibling of the plain hook above (same predicate:
-        // runtime bool true + this MAG refill; masks/zeroing preserved by the
-        // carve-first virgin helper).
-        #[cfg(all(
-            feature = "alloc-global",
-            feature = "fastbin",
-            feature = "carve-first",
-            feature = "virgin-zero-skip"
-        ))]
-        if crate::registry::carve_first_flag::carve_first_enabled() {
-            return self.refill_magazine_slow_carve_first_virgin(c);
-        }
         // UBFIX-10 / RAD-4b (see `refill_magazine_slow`'s doc for the full
         // rationale — identical placement, identical cheap-when-empty shape).
         self.drain_large_sidecar_ingress_hot_bounded();
@@ -810,17 +797,6 @@ impl HeapCore {
         #[cfg(feature = "alloc-decommit")]
         if self.depot_may_tick(c) {
             self.depot_segment_tick(c);
-        }
-        // Task #388 (P336) — carve-first selection, BEFORE the first
-        // discovery (`drain_large_sidecar_ingress_hot_bounded` below). Fires
-        // only when the process-level first-config-wins `carve_first` bool is
-        // true; this refill is a MAG refill (`StateByte::MAG` is hardcoded in
-        // the closure below), satisfying the MAG-only selection predicate.
-        // With the bool false — and in every build without the feature — the
-        // pre-#388 refill/retry behavior and count are retained verbatim.
-        #[cfg(all(feature = "alloc-global", feature = "fastbin", feature = "carve-first"))]
-        if crate::registry::carve_first_flag::carve_first_enabled() {
-            return self.refill_magazine_slow_carve_first(c);
         }
         // Bounded Large-only probe; Small discovery occurs in the refill.
         self.drain_large_sidecar_ingress_hot_bounded();

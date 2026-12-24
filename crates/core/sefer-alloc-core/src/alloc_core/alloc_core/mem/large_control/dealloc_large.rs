@@ -277,9 +277,6 @@ impl AllocCore {
                         usable_size,
                         reserved_capacity,
                         seq,
-                        // Task #427 (P481, Handle B): dense-prefix history.
-                        #[cfg(feature = "large-dense-levers")]
-                        payload_prefix: stale.large_size as u64,
                     },
                 );
                 self.large_cache_used_bytes += usable_size;

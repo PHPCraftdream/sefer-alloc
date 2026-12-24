@@ -15,11 +15,9 @@
         feature = "hardened",
         feature = "medium-classes",
         feature = "large-cache-idle-release",
-        feature = "large-dense-levers",
         feature = "large-reserved-capacity",
         feature = "exact-span-large",
         feature = "alloc-stats",
-        feature = "carve-first",
         feature = "experimental",
         feature = "pinning",
         feature = "batch-api"

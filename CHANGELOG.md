@@ -20,6 +20,11 @@ see [docs/changelog/README.md](docs/changelog/README.md) for the table of conten
 
 ## [0.3.0] (unreleased)
 
+### Closed experiments are gone, task #616 (2026-12-24)
+
+- [chore] The features `carve-first`, `large-dense-levers` and `free-route-bank-first` are removed with their settings (`SeferConfig`, `SeferDenseConfig`) and code. No release had them, and none was in `production` or `production-fast`; their measurements did not justify them. The reports in `docs/perf` stay, the code is at the tag `archive/experiments-20261224` of the fork.
+- [test] The tests, ghost rules and CI rows of these features went with them.
+
 ### Tests that no CI command ran, task #614 (2026-12-24)
 
 - [CI] `verify-test-ci-rows.mjs` matches the `cfg` of every root test with every CI command. It found 24 tests that never ran, among them checks against a forged `Layout` in `realloc` and one test written the same day. Fifteen have rows now; the other nine are listed with their reason. The THP rows fail on a host without THP `madvise` instead of passing empty.

@@ -31,18 +31,7 @@ pub(super) mod alloc_core_small_magazine;
 pub(super) mod alloc_core_small_pool;
 /// Owner-only retirement of terminal Small sidecar records.
 pub(super) mod alloc_core_small_reclaim;
-// Task #388 (P336): mechanical-split home of the refill loop
-// (`refill_class_bump_impl`, moved verbatim from
-// `alloc_core_small_magazine.rs`) plus the cfg(carve-first) tagged refill
-// wrappers. Feature-independent content: no cfg on the declaration.
-// Post-#420 structure-limit cleanup: the FILE now lives here in `small/`
-// (the parent `alloc_core/` directory was over the 7-entries-per-src-directory
-// limit); the `#[path]` keeps the module path
-// `alloc_core::small::alloc_core_small_refill_impl` (and thus
-// every item path / codegen) exactly as before the move. A second
-// structure-limit pass (the merge with the idle-release feature made `small/`
-// 8 entries) moved this file and `reserved_small_segment.rs` into the
-// `alloc_core_small_aux/` subdirectory, again through `#[path]`.
+// The refill loop of the magazine.
 #[path = "alloc_core_small_aux/alloc_core_small_refill_impl.rs"]
 pub(super) mod alloc_core_small_refill_impl;
 /// `small-lane-batch`: grouped free-list links.

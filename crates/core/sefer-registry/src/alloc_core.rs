@@ -19,6 +19,8 @@ pub(crate) use sefer_alloc_core::alloc_core::CachedPayloadDecommit;
     feature = "internals"
 ))]
 pub(crate) use sefer_alloc_core::alloc_core::dense_large_gate_stats;
+#[cfg(all(feature = "small-lane-batch", not(feature = "hardened")))]
+pub(crate) use sefer_alloc_core::alloc_core::prefetch_for_write;
 #[cfg(all(
     feature = "large-region",
     feature = "bench-internals",
@@ -27,6 +29,11 @@ pub(crate) use sefer_alloc_core::alloc_core::dense_large_gate_stats;
 pub(crate) use sefer_alloc_core::alloc_core::LargeRegionStats;
 #[cfg(feature = "alloc-core")]
 pub(crate) use sefer_alloc_core::alloc_core::ReservationOrigin;
+#[cfg(any(
+    all(feature = "fastbin", feature = "virgin-zero-skip"),
+    all(feature = "small-lane-batch", not(feature = "hardened"))
+))]
+pub(crate) use sefer_alloc_core::alloc_core::VirginMask;
 #[cfg(feature = "alloc-stats")]
 pub(crate) use sefer_alloc_core::alloc_core::LARGE_ZERO_PASS_CALLS;
 #[cfg(all(
@@ -46,20 +53,6 @@ pub(crate) use sefer_alloc_core::alloc_core::{large_cache_config, LargeCacheConf
 pub(crate) use sefer_alloc_core::alloc_core::{
     medium_promotion_reachable, medium_promotion_unreachable,
 };
-// Task #388 (P336): carve-first Stage-0 outcome type, reachable only under
-// the feature (pre-#388 builds do not compile this import).
-#[cfg(all(feature = "small-lane-batch", not(feature = "hardened")))]
-pub(crate) use sefer_alloc_core::alloc_core::prefetch_for_write;
-#[cfg(feature = "carve-first")]
-pub(crate) use sefer_alloc_core::alloc_core::CarveFirstOutcome;
-#[cfg(any(
-    all(
-        feature = "fastbin",
-        any(feature = "virgin-zero-skip", feature = "carve-first")
-    ),
-    all(feature = "small-lane-batch", not(feature = "hardened"))
-))]
-pub(crate) use sefer_alloc_core::alloc_core::VirginMask;
 pub use sefer_alloc_core::alloc_core::{record_exit_lock_giveup, segment_route};
 #[cfg(all(feature = "alloc-decommit", feature = "bench-internals"))]
 pub(crate) use sefer_alloc_core::alloc_core::{ReservedSmallSegment, SegmentStateReconciliation};

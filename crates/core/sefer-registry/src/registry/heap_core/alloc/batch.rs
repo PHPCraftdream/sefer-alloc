@@ -278,9 +278,6 @@ impl HeapCore {
     /// BEFORE calling this, so this function never sees that case. `n` must
     /// be the exact count the caller's own substrate refill call just wrote
     /// into `tcache.classes[c].slots[0..n]`.
-    // Task #388 (P336): `pub(super)` (was private) so the sibling
-    // `alloc::carve_first` module's refill helpers reuse the SAME tail; the
-    // parent is `alloc` either way, so no codegen or inlining change results.
     #[cfg(all(feature = "alloc-global", feature = "fastbin"))]
     #[inline(always)]
     #[allow(unsafe_code)] // P2.1 pass 11: facade removal — direct crate unsafe accessors under documented owner-root contracts.

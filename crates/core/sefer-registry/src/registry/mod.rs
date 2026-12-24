@@ -23,7 +23,6 @@
 //!
 //! - [`heap_core`] — the thin, slot-resident heap value (`HeapCore`).
 //! - [`heap_slot`] — one slot (`HeapSlot`): state / generation / heap / link.
-//! - [`carve_first_flag`] — the cfg-gated process-level carve-first cell and diagnostics.
 //! - `bootstrap::chunk` — lazily materialized fixed-size slot-array chunk
 //!   (`RegistryChunk`), limiting committed registry metadata to used chunks.
 //! - [`bootstrap`] — process-global registry initialization and per-chunk
@@ -37,11 +36,6 @@
 
 #[doc(hidden)]
 pub mod bootstrap;
-// Task #388 (P336): carve-first process-level first-config-wins switch.
-#[cfg(feature = "carve-first")]
-#[doc(hidden)]
-#[path = "carve_first_flag.rs"]
-pub mod carve_first_flag;
 pub(crate) mod fallback_hook;
 #[doc(hidden)]
 pub mod heap_core;

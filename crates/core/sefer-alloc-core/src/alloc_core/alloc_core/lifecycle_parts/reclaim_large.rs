@@ -181,9 +181,6 @@ impl AllocCore {
                         usable_size,
                         reserved_capacity,
                         seq,
-                        // P481 Handle B dense history (`payload_prefix`).
-                        #[cfg(feature = "large-dense-levers")]
-                        payload_prefix: hdr.large_size as u64,
                     },
                 );
                 self.large_cache_used_bytes += usable_size;

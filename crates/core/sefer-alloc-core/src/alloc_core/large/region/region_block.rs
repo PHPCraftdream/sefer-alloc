@@ -352,9 +352,6 @@ impl AllocCore {
 
 #[cfg(not(feature = "numa-aware"))]
 fn prefault_on() -> bool {
-    #[cfg(feature = "large-dense-levers")]
-    return crate::alloc_core::large_dense_flags::prefault_fresh_large_enabled();
-    #[cfg(not(feature = "large-dense-levers"))]
     false
 }
 

@@ -531,34 +531,6 @@ misuse-checks = ["sefer-segment?/misuse-checks", "sefer-alloc-core?/misuse-check
 # not of `production`. See docs/perf/P641_CLASS_RUN_RECORDS_DESIGN.md and
 # docs/perf/P647_CLASS_RUN_RECORDS_GATE_RESULTS.md.
 class-run-records = ["alloc-global", "sefer-segment?/class-run-records"]
-# Task #388: opt-in carve-first small-segment refill prototype. Default OFF and
-# NOT part of `production`. With this feature off the opt-in code is
-# cfg-excluded under `feature = "carve-first"` — a source observation, not a
-# measured zero-effect proof: the strict CI `ghost_zero_cost --require-ir`
-# gate (without `--allow-declared-runtime`) has not yet run, so no
-# byte-identity claim is established. Requires the production-like
-# runtime substrate a magazine-refill carve path needs: `alloc-global` (the
-# GlobalAlloc face + registry), `alloc-decommit` (empty-segment slot recycling
-# the refiller returns decommissioned pages through), and `fastbin` (the
-# per-thread magazine cache the refilled chunks feed). Forwards weakly to the
-# moved modules' leaf features, per the established `?/` convention.
-carve-first = ["alloc-global", "alloc-decommit", "fastbin", "sefer-alloc-core?/carve-first", "sefer-registry?/carve-first"]
-# Task #427 (P481): the two default-off Large-cache dense-placement handles,
-# `prefault_fresh_large` (Handle A) and `prefer_used_large_prefix`
-# (Handle B), plus their additive `SeferDenseConfig` /
-# `SeferAlloc::with_dense_config` constructor. Default OFF and NOT part of
-# `production`. With this feature off every gated path (the prefault call
-# site, the cache tie-break arms, the flag module, the config type) is
-# cfg-excluded — a source observation, not a measured zero-effect proof.
-# Requires the production-like Large-cache runtime substrate:
-# `alloc-global` (the GlobalAlloc face + registry) and `alloc-decommit`
-# (the Large cache the handles act on). Forwards weakly to the moved
-# modules' leaf feature, per the established `?/` convention (including
-# `sefer-platform?/large-dense-levers`, whose empty toggle gates the
-# dead-code attr on `Segment::try_populate_write`). The
-# bench-internals diagnostics (`P481_*` counters) additionally need
-# `bench-internals`, mirroring the carve-first counter gating.
-large-dense-levers = ["alloc-global", "alloc-decommit", "sefer-alloc-core?/large-dense-levers", "sefer-registry?/large-dense-levers", "sefer-platform?/large-dense-levers"]
 # Default-off own-thread small-free lane: the block's segment is found with ONE
 # lookup in the own-segment bank (memo and `own_cache` are neither read nor
 # written), and the bank is compact: 1024 slots of one tagged root pointer in
@@ -3151,47 +3123,6 @@ required-features = ["alloc-global"]
 # P420: explicit required-features mirror PER_PR_ROWS in scripts/check-matrix.mjs;
 # targets are skipped when gates are absent; platform/nested cfg predicates
 # (including windows/not(miri)) remain in test source.
-# check-carve-first-tests also uses cargo check --tests.
-[[test]]
-name = "p388_carve_first_flag"
-path = "tests/p388_carve_first_flag.rs"
-required-features = ["carve-first", "internals", "bench-internals"]
-
-[[test]]
-name = "p481_dense_defaults_off"
-path = "tests/p481_dense_defaults_off.rs"
-required-features = ["large-dense-levers", "internals", "bench-internals"]
-
-[[test]]
-name = "p481_prefault_fresh_large"
-path = "tests/p481_prefault_fresh_large.rs"
-required-features = ["large-dense-levers", "internals", "bench-internals"]
-
-[[test]]
-name = "p481_prefer_used_large_prefix"
-path = "tests/p481_prefer_used_large_prefix.rs"
-required-features = ["large-dense-levers", "internals", "bench-internals"]
-
-[[test]]
-name = "p481_dense_config_first_wins"
-path = "tests/p481_dense_config_first_wins.rs"
-required-features = ["large-dense-levers", "internals", "bench-internals"]
-
-[[test]]
-name = "p419_carve_config"
-path = "tests/p419_carve_config.rs"
-required-features = ["carve-first", "bench-internals"]
-
-[[test]]
-name = "p419_carve_free_before_bump"
-path = "tests/p419_carve_free_before_bump.rs"
-required-features = ["carve-first", "bench-internals"]
-
-[[test]]
-name = "p419_carve_outer_rescue_retry"
-path = "tests/p419_carve_outer_rescue_retry.rs"
-required-features = ["carve-first", "internals", "bench-internals", "lazy-commit-fault-injection"]
-
 # P504 (task #444): the opt-in compact small-segment prefix. The ACTUAL compact
 # layout is selected only by the real Cargo feature `compact-segment-prefix`
 # (OFF by default, not in `production`) AND a build with no StateByte-reading
@@ -3210,17 +3141,3 @@ name = "p504_compact_prefix_off"
 path = "tests/p504_compact_prefix_off.rs"
 required-features = ["production", "internals", "bench-internals"]
 
-[[test]]
-name = "p419_carve_result_contract"
-path = "tests/p419_carve_result_contract.rs"
-required-features = ["carve-first", "internals", "lazy-commit-fault-injection"]
-
-[[test]]
-name = "p419_carve_sidecar_prepare_retry"
-path = "tests/p419_carve_sidecar_prepare_retry.rs"
-required-features = ["carve-first", "internals", "bench-internals", "lazy-commit-fault-injection"]
-
-[[test]]
-name = "p419_carve_virgin_zeroed"
-path = "tests/p419_carve_virgin_zeroed.rs"
-required-features = ["carve-first", "internals", "virgin-zero-skip", "bench-internals"]

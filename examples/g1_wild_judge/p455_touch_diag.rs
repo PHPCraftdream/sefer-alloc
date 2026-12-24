@@ -77,7 +77,7 @@ pub(crate) fn is_active() -> bool {
     false
 }
 
-pub(crate) fn begin(scenario: &str, scale_arg: Option<&str>, scale: f64, p429_active: bool) {
+pub(crate) fn begin(scenario: &str, scale_arg: Option<&str>, scale: f64) {
     // A non-diagnostic build must not inspect the runtime environment or
     // initialize any per-thread diagnostic state.
     if !COMPILED_IN {
@@ -97,9 +97,6 @@ pub(crate) fn begin(scenario: &str, scale_arg: Option<&str>, scale: f64, p429_ac
     }
     if scale_arg.is_some_and(|s| s != "1" && s != "2") || (scale != 1.0 && scale != 2.0) {
         fail("G1_TOUCH_DIAG supports only exact scales 1 and 2");
-    }
-    if p429_active {
-        fail("P455 touch diagnostic conflicts with active P429 diagnostic");
     }
     if scenario == "large_dense"
         && (std::env::var_os("WJ_SPLIT").is_some() || std::env::var_os("WJ_PROF").is_some())
@@ -137,7 +134,7 @@ pub(crate) fn begin(scenario: &str, scale_arg: Option<&str>, scale: f64, p429_ac
     }
     #[cfg(not(target_os = "linux"))]
     {
-        let _ = (scenario, scale, scale_arg, p429_active);
+        let _ = (scenario, scale, scale_arg);
         fail("enabled mode requires Linux");
     }
 }

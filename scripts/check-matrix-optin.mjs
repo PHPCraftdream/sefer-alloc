@@ -231,12 +231,11 @@ export const OPTIN_ROWS = [
   {
     id: 'check-small-lane-batch-warnings',
     kind: 'check',
-    features: 'production-fast carve-first internals',
+    features: 'production-fast internals',
     extraArgs: ['--all-targets'],
     env: { RUSTFLAGS: '-D warnings' },
     note:
-      'Every target compiles warning-free with the bundle, also with ' +
-      '`carve-first`, which threads the virgin mask type.',
+      'Every target compiles warning-free with the bundle.',
   },
   // The 128-slot magazine of `small-lane-batch`. `--all-features` compiles it
   // out through `hardened`.
@@ -337,10 +336,10 @@ export const OPTIN_ROWS = [
   {
     id: 'check-class-run-records-warnings',
     kind: 'check',
-    features: 'production-fast class-run-records carve-first internals bench-internals',
+    features: 'production-fast internals bench-internals',
     extraArgs: ['--all-targets'],
     env: { RUSTFLAGS: '-D warnings' },
-    note: 'Every target compiles warning-free with run records, also with `carve-first`.',
+    note: 'Every target compiles warning-free with run records and the bench hooks.',
   },
   // Tests whose cfg no other row satisfies (scripts/verify-test-ci-rows.mjs).
   {

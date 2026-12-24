@@ -137,30 +137,6 @@ fn sefer_alloc_constructors_resolve_expected_values() {
     );
 }
 
-#[cfg(feature = "carve-first")]
-#[test]
-fn sefer_config_new_takes_choice() {
-    use sefer_alloc::SeferConfig;
-    assert!(!SeferConfig::new(CachedPayloadDecommit::Keep)
-        .large_cache
-        .resolved_decommit_cached_payload());
-    assert!(SeferConfig::new(CachedPayloadDecommit::Release)
-        .large_cache
-        .resolved_decommit_cached_payload());
-}
-
-#[cfg(feature = "large-dense-levers")]
-#[test]
-fn sefer_dense_config_new_takes_choice() {
-    use sefer_alloc::SeferDenseConfig;
-    assert!(!SeferDenseConfig::new(CachedPayloadDecommit::Keep)
-        .large_cache
-        .resolved_decommit_cached_payload());
-    assert!(SeferDenseConfig::new(CachedPayloadDecommit::Release)
-        .large_cache
-        .resolved_decommit_cached_payload());
-}
-
 #[test]
 fn source_scan_removed_defaults_and_parameterized_construction() {
     let large_cache_config_src =

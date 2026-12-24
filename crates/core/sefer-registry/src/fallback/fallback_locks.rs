@@ -1,5 +1,5 @@
 //! The fallback heap's RAII guards, moved verbatim out of `fallback.rs`
-//! (structure-limit split; P420 carve-first-flag cleanup). Contains the
+//! (structure-limit split). Contains the
 //! spinlock guard (`LockGuard`, task L4) and the init-state unwind guard
 //! (`InitStateGuard`, F-8/R34-17/task #536), plus the shared tight-spin
 //! helper and its tuning constants. Identical cfg gates (none), visibility

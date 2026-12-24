@@ -435,11 +435,8 @@ SmallSegmentPoolConfig::new().pool_segments(4).pool_byte_cap(4 << 22)
 .adaptive_pool_segments(32).adaptive_pool_byte_cap(32 << 22))`; judge compiled
 with `production`, `WJ_SMALL_POOL_ADAPTIVE_OFF` unset in the slot), and the
 P601 Recipe-2 arm is published via
-`SeferAlloc::with_dense_config(SeferDenseConfig::new(CachedPayloadDecommit::Keep).large_cache(..))` with
-both dense handles false (`examples/g1_wild_judge/p601_stack.rs`). That
-`with_dense_config` path is equivalent to plain `with_config` when both dense
-bools are false per code reading (`sefer_config.rs`, `core.rs`), but that
-equivalence was NOT measured.
+`with_dense_config`, a wrapper since removed, with both of its handles off:
+the same as `with_config` by code reading, NOT measured.
 
 Caveats, all of them:
 
@@ -470,7 +467,7 @@ Caveats, all of them:
   [`OPEN_ITEMS.md`](docs/perf/OPEN_ITEMS.md) card 162).
 
 **Recommended dense preset — `LargeCacheConfig::large_dense(choice)` (opt-in; takes the mandatory `CachedPayloadDecommit` choice).**
-`LargeCacheConfig::large_dense(choice)` is one `const fn` preset that takes the mandatory `CachedPayloadDecommit` choice (no default) and applies it to `decommit_cached_payload` — pass `CachedPayloadDecommit::Keep` for the committed-payload baseline — while reproducing the measured `p606_u256k` configuration (design [`P620`](docs/perf/P620_LARGE_DENSE_PUBLIC_PARAMETER_DESIGN.md)): `budget_bytes(2 << 30)`, `headroom_bytes(2 << 30)`, `huge_page_mode(LargeThpMode::Always)`, `huge_page_block_min_bytes(256 << 10)`, `huge_page_extent(ThpExtent::UsablePrefix)`, and the judge pool pin — baseline `pool_segments(4)` / `pool_byte_cap(4 << 22)` (16 MiB) plus, under `small-pool-adaptive`, `adaptive_pool_segments(32)` / `adaptive_pool_byte_cap(32 << 22)` (128 MiB). Every other knob stays at its default, and both dense handles are `false`: plain `SeferAlloc::with_config(LargeCacheConfig::large_dense(CachedPayloadDecommit::Keep))` suffices (no `large-dense-levers`). It is **opt-in only**: `LargeCacheConfig::new(choice)`, `Profile` (with its own explicit choice) and `production` are otherwise unchanged, and explicit setters chained after it win (`.large_dense(CachedPayloadDecommit::Keep).budget_bytes(x)` resolves `x`). `Profile` is orthogonal and never yields this preset.
+`LargeCacheConfig::large_dense(choice)` is one `const fn` preset that takes the mandatory `CachedPayloadDecommit` choice (no default) and applies it to `decommit_cached_payload` — pass `CachedPayloadDecommit::Keep` for the committed-payload baseline — while reproducing the measured `p606_u256k` configuration (design [`P620`](docs/perf/P620_LARGE_DENSE_PUBLIC_PARAMETER_DESIGN.md)): `budget_bytes(2 << 30)`, `headroom_bytes(2 << 30)`, `huge_page_mode(LargeThpMode::Always)`, `huge_page_block_min_bytes(256 << 10)`, `huge_page_extent(ThpExtent::UsablePrefix)`, and the judge pool pin — baseline `pool_segments(4)` / `pool_byte_cap(4 << 22)` (16 MiB) plus, under `small-pool-adaptive`, `adaptive_pool_segments(32)` / `adaptive_pool_byte_cap(32 << 22)` (128 MiB). install it with `SeferAlloc::with_config(LargeCacheConfig::large_dense(CachedPayloadDecommit::Keep))`. It is **opt-in only**: `LargeCacheConfig::new(choice)`, `Profile` (with its own explicit choice) and `production` are otherwise unchanged, and explicit setters chained after it win (`.large_dense(CachedPayloadDecommit::Keep).budget_bytes(x)` resolves `x`). `Profile` is orthogonal and never yields this preset.
 
 **When to use:** dense Large workloads whose traffic repeats many fresh Large allocations per heap — the G1 `large_dense` scenario. The preset matches the measured arm composition exactly only in a build carrying `small-pool-adaptive` with the judge escape `WJ_SMALL_POOL_ADAPTIVE_OFF` unset (the measured build shape: `examples/g1_wild_judge/thp.rs:202-217`); without `small-pool-adaptive` the adaptive fields are absent (baseline 4 / 16 MiB), and under the judge escape the judge pins 4 / 16 MiB instead, so exact reproduction does not hold in those builds.
 
@@ -713,7 +710,7 @@ static GLOBAL: SeferAlloc = SeferAlloc::with_config(CONFIG);
 | `.huge_page_origins(O)` | `ThpOrigins::Both` | Which allocator origins may apply Large-THP policy on the supported path (task #332 stage A): `Both` (default), `AllocOnly` (fresh allocations only — `alloc`, `alloc_zeroed`, batch, aligned) or `ReallocMoveOnly` (only mappings born of a realloc move: the allocator's own move leg, a foreign move leg, or a Small/medium→Large promotion). A denied origin receives neither positive advice nor a `MADV_NOHUGEPAGE` pin and has no accounting effect. Cache hits and in-place growth never advise regardless. See [Large-block THP advice](#large-block-thp-advice-linux-default-explicit-overrides). |
 | `.huge_page_realloc_min_bytes(N)` (**implemented; measured in P410; still opt-in, default `None`**) | `None` (inherit `.huge_page_block_min_bytes`) | Stores a ReallocMove-destination requested-size minimum without validation or rounding; `Some(0)` is valid. Ordinary Alloc uses the global minimum. The origin filter runs first and can make this inactive. The first explicit config publishes the whole tuple, while runtime publications supersede/update runtime policy for subsequent fresh reservations. Later differing explicit configs are ignored and counted in `AllocStats::thp_tuple_conflicts` / `AllocCore::dbg_thp_tuple_conflicts()` (separate from `config_conflicts_total()`, which counts per-heap re-claim/fallback large-cache/pool policy mismatches; identical re-publication adds none). Values pack as `u64` and saturate on decode (same >64-bit `usize` caveat as above). In the P410 synthetic direct-call G1 judge, `sefer_rmmin1` changed only this handle to 1 MiB; primary `realloc_wall_ns/ops` timing included `bench-internals` instrumentation, with paired ratios vs `sefer` 0.5748 [0.5624; 0.5876] cold x2 and 0.5550 [0.5385; 0.5721] warm x2. Arms are paired within jobs; jobs used different hosts. [P410 results](docs/perf/P410_REALLOC_MOVE_THP_MIN_RESULTS.md). P609's installed `#[global_allocator]` `realloc_x2_warm` job (one host per job, installed global allocator layer; the cause of the residual gap is not established) measured `sefer_hpbmin1` (`huge_page_block_min_bytes(1 MiB)` only): `sefer_hpbmin1/sefer` 0.5121 [0.5069; 0.5173], `sefer/mi` 2.8516, `sefer_hpbmin1/mi` 1.4602 (`docs/perf/P609_REALLOC_X2_WARM_GAP_DIAGNOSIS_RESULTS.md:114-118`), and the `huge_page_realloc_min_bytes(1 MiB)` arm `sefer_rmmin1/sefer` 0.5246 [0.5200; 0.5291] (line 116); enable only after measuring your own realloc-chain timing and RSS. |
 | `.mode(M)` | `Lazy` | Decay trigger. **`Lazy`** is event-driven: above headroom, the first eligible call primes a nonzero-interval timer; subsequent clock checks occur every 64th eligible large alloc/free and process bounded catch-up inline. A zero interval bypasses the stride and runs one step per eligible call, including the first — **Lazy semantics only**: under the feature-gated `IdleRelease` mode an explicit zero instead resolves to the default 1000 ms interval (clamped at config resolution). No background thread, idle process pays nothing. `LargeCacheMode` is `#[non_exhaustive]`, leaving room for a future background-scavenger mode as a non-breaking addition. |
-| `LargeCacheConfig::large_dense(choice)` | fixed preset taking the mandatory `CachedPayloadDecommit` choice (no default; pass `CachedPayloadDecommit::Keep` for the committed-payload baseline) | Returns the fixed measured `u256k` composition: 2 GiB budget/headroom, `Always` @ 256 KiB minimum, `UsablePrefix` extent, pool baseline 4 / 16 MiB plus adaptive ceiling 32 / 128 MiB under `small-pool-adaptive`, all other knobs at defaults, dense handles `false`, and `decommit_cached_payload` set to `choice`. Explicit setters chained after it win (`.large_dense(CachedPayloadDecommit::Keep).budget_bytes(x)` resolves `x`). Judge-layer measured trade-off, scope and when NOT to use: the dense recipes paragraph above and `docs/perf/P620_LARGE_DENSE_PUBLIC_PARAMETER_DESIGN.md`. |
+| `LargeCacheConfig::large_dense(choice)` | fixed preset taking the mandatory `CachedPayloadDecommit` choice (no default; pass `CachedPayloadDecommit::Keep` for the committed-payload baseline) | Returns the fixed measured `u256k` composition: 2 GiB budget/headroom, `Always` @ 256 KiB minimum, `UsablePrefix` extent, pool baseline 4 / 16 MiB plus adaptive ceiling 32 / 128 MiB under `small-pool-adaptive`, all other knobs at defaults, and `decommit_cached_payload` set to `choice`. Explicit setters chained after it win (`.large_dense(CachedPayloadDecommit::Keep).budget_bytes(x)` resolves `x`). Judge-layer measured trade-off, scope and when NOT to use: the dense recipes paragraph above and `docs/perf/P620_LARGE_DENSE_PUBLIC_PARAMETER_DESIGN.md`. |
 
 The table lists the `LargeCacheConfig` methods that set a number directly. The empty-segment pool is set through
 `.pool(SmallSegmentPoolConfig::new().pool_segments(N).pool_byte_cap(B))` (baseline default **4 segments / 16 MiB**; under
@@ -721,33 +718,6 @@ The table lists the `LargeCacheConfig` methods that set a number directly. The e
 `.adaptive_pool_segments(...)` / `.adaptive_pool_byte_cap(...)` for that; see
 [Tuning the small-segment pool](#tuning-the-small-segment-pool-alloc-decommit)) and the named bundles of
 `SmallPoolPolicy` / `LargeCachePolicy` through [`Profile`](#named-profiles-profile-alloc-decommit).
-
-### Large-cache dense-placement handles (P481, opt-in, default off)
-
-Two further Large-cache handles exist under the default-off feature `large-dense-levers`
-(NOT in `production`). They are NOT `LargeCacheConfig` knobs (adding fields to that type
-would break exhaustive struct literals — P395 §6): they are the two bools of the additive
-`SeferDenseConfig` wrapper, installed through the additive constructor
-`SeferAlloc::with_dense_config(SeferDenseConfig)` (readable form in
-`tests/p481_dense_config_first_wins.rs`). Each bool is process-level, first-config-wins:
-the first successful cold bind/fallback materialisation settles it; later configs with a
-different value are absorbed and (under `bench-internals`) counted in
-`P481_DENSE_CONFIG_CONFLICTS`; passive readback via
-`SeferAlloc::dbg_large_dense_readback()` and counters via
-`SeferAlloc::dbg_large_dense_counters()`. Default chains (`new(choice)`/`with_config(...)`) settle both config cells to `false` via the if-unset publication,
-which happens only after a successful cold
-bind/fallback materialisation — this settlement is not itself a
-conflict-counting path. With both values `false` the default build issues
-no OS call and no selector work beyond what existed before.
-
-| Handle (default `false`) | What it does | Costs / risks | When to consider |
-|---|---|---|---|
-| `.prefault_fresh_large(true)` (Handle A) | After the normal THP advice, a fresh ORDINARY Large reservation (never a cache hit, never a `ReallocMove` destination; `align < SEGMENT`, non-NUMA) is prefaulted with `madvise(MADV_POPULATE_WRITE)` over EXACTLY the full base pages inside the requested payload — start at the payload offset, length `floor(size/page)*page`: no header prefix, no partial tail page, and a request smaller than one base page skips without any OS call or counter movement. Supported Linux only (Android, like every other non-Linux target, is unsupported and returns the typed refusal; kernels older than 5.14 reject the advice). | Up to the requested payload size of extra resident memory per fresh Large block, immediately (vs lazily over time); one syscall per fresh reservation. ANY refusal — unsupported platform, kernel `EINVAL`, validation — is counted (`P481_PREFAULT_REFUSALS`) and silently absorbed: lazy touching resumes and the allocation contract, THP policy, cache and free behavior are unchanged. | Latency-sensitive dense large workloads where first-touch fault storms on fresh Large blocks dominate (e.g. large-buffer bursts); measure your own RSS and timing. |
-| `.prefer_used_large_prefix(true)` (Handle B) | Among EQUAL best-fit Large-cache candidates of one heap and the same `usable_size`, the slot with the GREATEST previously issued/requested payload prefix wins the tie (dense placement), instead of the historical first-slot tie-break. The history belongs to the cache reservation and resets when that reservation is released. Bench counters: independent cache-hit count (`P481_PREFIX_HITS`) and how often the ON selector chose a different slot than the first-slot tie-break (`P481_PREFIX_TIE_DEVIATIONS`). | ONLY a dense-placement hint — no guarantee that the recorded prefix is touched, resident, or zero. Verified storage cost after the `NonNull` niche representation fix: the history adds +0 bytes per base cache slot versus the prior 56-byte `Option<CachedLarge>` and does not grow `HeapCore` beyond its existing 9472-byte pin; selector scans equal candidates when ON (and one flag read per Large allocation). With the handle off the first-slot tie behavior is preserved exactly; while the handle is ON under `large-cache-adaptive` the exact-fit early break is SUPPRESSED so every equal best-fit candidate is considered (while OFF the historical first-slot early exit is preserved byte-exactly). | Workloads that repeatedly reuse large buffers of the same span with varying requested sizes, where denser in-slot reuse may reduce TLB/page-table pressure; measure your own workload. |
-
-No performance or RSS benefit is claimed for either handle; the P481 instrumentation
-exists so a later judge can measure activation and deviation rates
-(`crates/core/sefer-alloc-core/src/alloc_core/large_dense_flags.rs`).
 
 ### Where each setting's memory sits
 
@@ -1209,7 +1179,6 @@ safe protocol and re-export layer over `proc-memstat`.
 | [`crates/core/sefer-alloc-core/src/alloc_core/large/region/region_retention.rs`](crates/core/sefer-alloc-core/src/alloc_core/large/region/region_retention.rs) | 12 | `large-region`: owner-only accesses to the set sidecar and the one `try_decommit` of pages without a live slot. |
 | [`crates/core/sefer-segment/src/segment/segment_table/impl_group/routing/register_run.rs`](crates/core/sefer-segment/src/segment/segment_table/impl_group/routing/register_run.rs) | 1 | `large-region`: `register_run`, the `unsafe fn` that registers a run without a hash entry. |
 | [`crates/core/sefer-alloc-core/src/alloc_core/config/reservation_hooks.rs`](crates/core/sefer-alloc-core/src/alloc_core/config/reservation_hooks.rs) | 2 | Test-only raw large allocation boundary; registration of a fresh reservation with one retry. |
-| [`crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small/alloc_core_small_carve_first.rs`](crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small/alloc_core_small_carve_first.rs) | 2 | Task #388: the cfg(carve-first) Stage-0 attempt — the `unsafe fn` boundary (LIVE/MAG publication contract) and one scoped SegmentMeta virgin read under the documented owner-root contracts. |
 | [`crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small/alloc_core_small_impl.rs`](crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small/alloc_core_small_impl.rs) | 14 | Small allocation metadata and state-array access during freelist and bump issue. |
 | [`crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small_aux/free_list_checks.rs`](crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small_aux/free_list_checks.rs) | 1 | `hardened` free-list node check: header kind, bump and state-byte reads of a live owned segment. |
 | [`crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small_aux/prefetch_for_write.rs`](crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small_aux/prefetch_for_write.rs) | 1 | `small-lane-batch`: the `prefetchw` / `prfm` hint in inline assembly; a hint faults on no address and accesses no memory. |
@@ -1229,11 +1198,8 @@ safe protocol and re-export layer over `proc-memstat`.
 | [`crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small_pool/decomp_hooks.rs`](crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small_pool/decomp_hooks.rs) | 6 | The R29-3 (task #434) segment-lifecycle-decomposition `unsafe fn` boundary `dbg_decomp_decommit_payload` (decommit a caller-supplied segment base's payload) — gated `bench-internals`, forwarding its `# Safety` contract verbatim to the `HeapCore`-level delegation of the same name in `heap_core/diag/diag_probes.rs`; plus the R31-6 (task #469) sibling `unsafe fn` boundary `dbg_decomp_recommit_payload` (recommit a caller-supplied segment base's payload — a real `VirtualAlloc(MEM_COMMIT)` on Windows, a documented no-op on Unix/miri — the counterpart `examples/r29_3_decomposition_gate.rs`'s Measurement B re-fault loop was missing, which crashed that example on Windows); plus `dbg_decomp_release` — `unsafe fn` again as of R31-15 (task #486): R31-4's move-consuming `ReservedSmallSegment` handle closed unforgeability and double-release but NOT owner-binding (a handle reserved on one `AllocCore` could be released on a DIFFERENT `AllocCore`, both safe API calls, corrupting the wrong heap's pool/directory/`SegmentTable` state — a CONFIRMED P0 soundness defect), so the `# Safety` contract ("handle reserved on THIS SAME `AllocCore`, still live/unreleased") is back, layered with a release-build (non-`debug_assert!`) owner-id check as defence-in-depth (see `crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small_aux/reserved_small_segment.rs`'s module doc, "Owner-binding" section); plus two task #504 (F11 step 2) `unsafe fn` boundaries, `dbg_decomp_win_commit_only` (commits a caller-supplied segment base's `[PAGE, SEGMENT)` range — documented raw-pointer precondition) and `dbg_decomp_win_release_only` (releases a caller-supplied `(reservation_ptr, reservation_len)` pair — same double-release/wrong-reservation hazard class as `dbg_decomp_release`), both gated `bench-internals`, isolating `VirtualAlloc(MEM_RESERVE)` from `VirtualAlloc(MEM_COMMIT)` for the Windows-native decomposition gate. |
 | [`crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small_reclaim.rs`](crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small_reclaim.rs) | 1 | Owner-side reclaim of a detached Small sidecar record. |
 | [`crates/core/sefer-registry/src/registry/heap_core/init_in_place.rs`](crates/core/sefer-registry/src/registry/heap_core/init_in_place.rs) | 7 | `small-lane-batch`: the in-place `HeapCore` constructors (the `AllocCore` constructor call under the slot-lease contract, and field-by-field writes into the caller's `MaybeUninit`). `small-lane-batch`: `init_slot` / `init_slot_with_config` (`unsafe fn`, zeroed storage) skip the empty magazine slots. |
-| [`crates/core/sefer-registry/src/fallback/fallback_carve.rs`](crates/core/sefer-registry/src/fallback/fallback_carve.rs) | 2 | Task #388: the `carve-first` sibling of `with_heap_config` (moved out of `fallback.rs`): one scoped `unsafe` deref of the READY fallback heap under the fallback lock. Task #427 adds the dense-carve sibling `with_heap_config_carve_dense` with the same one-scoped-unsafe-deref shape. |
-| [`crates/core/sefer-registry/src/fallback/fallback_dense.rs`](crates/core/sefer-registry/src/fallback/fallback_dense.rs) | 1 | Task #427: the `large-dense-levers` sibling of `with_heap_config` (moved out of `fallback.rs`): one scoped `unsafe` deref of the READY fallback heap under the fallback lock. |
 | [`crates/core/sefer-registry/src/proofs/depot_overflow_proofs.rs`](crates/core/sefer-registry/src/proofs/depot_overflow_proofs.rs) | 3 | Kani-only overflow ring and fast park/reload equivalence harnesses. |
 | [`crates/core/sefer-registry/src/registry/heap_core/alloc/batch.rs`](crates/core/sefer-registry/src/registry/heap_core/alloc/batch.rs) | 3 | Class allocation under the derived-class contract; the magazine refill tail and substrate refill calls. |
-| [`crates/core/sefer-registry/src/registry/heap_core/alloc/carve_first.rs`](crates/core/sefer-registry/src/registry/heap_core/alloc/carve_first.rs) | 6 | Task #388: the cfg(carve-first) MAG refill arms — each tagged refill publication under the LIVE/MAG publication contract. |
 | [`crates/core/sefer-registry/src/registry/heap_core/alloc/hot.rs`](crates/core/sefer-registry/src/registry/heap_core/alloc/hot.rs) | 6 | Owner state-byte transitions on magazine issue and refill; scoped class allocation, refill calls, large metadata access, and large allocation. |
 | [`crates/core/sefer-registry/src/registry/heap_core/core.rs`](crates/core/sefer-registry/src/registry/heap_core/core.rs) | 4 | Owner-aware `AllocCore` construction under the caller-lease contract, by value (`new`, `new_with_config`) and in place (`init_in`, `init_in_with_config`). |
 | [`crates/core/sefer-registry/src/registry/heap_core/diag/diag_probes.rs`](crates/core/sefer-registry/src/registry/heap_core/diag/diag_probes.rs) | 8 | `dbg_dealloc_own_thread_with_base` (R23-3, task #372, gated `bench-internals`) / `dbg_flush_class_only` (R28-1, task #430, gated `bench-internals`) / `dbg_clear_magazine_on_hit` (R29-10, task #441, gated `bench-internals`) — `unsafe fn` boundaries (delegation to the unsafe producer / documented raw-pointer contract) — plus the R29-3 `dbg_decomp_decommit_payload`/`dbg_decomp_recommit_payload` (R31-6, task #469) delegations (gated `bench-internals`); see the R24-6/R25-1 note below the table. (`dbg_decomp_release`'s delegation is `unsafe fn` again as of R31-15/task #486 — forwards the identical `# Safety` contract; see the `alloc_core_small_pool/decomp_hooks.rs` row above for why.) Plus two task #504 (F11 step 2) delegations, `dbg_decomp_win_commit_only`/`dbg_decomp_win_release_only` (gated `bench-internals`), forwarding their identical `# Safety` contracts from the `alloc_core_small_pool/decomp_hooks.rs` originals. |
@@ -2110,8 +2076,6 @@ The full safety stack and the relationship between layers is documented in
 | `windows-large-64k-pages` | `windows-64k-pages + dense-large-huge` | Together with `windows-large-spans`, dense Large blocks (`large_dense`) take 0.7531 of the time of mimalloc with a peak of 1.0043 of it, and the other scenarios are unchanged; alone 0.8465, with a peak 0.25 % above the base (`docs/perf/P663_RESULTS.md`). 64-bit Windows: behind the per-heap density gate of `dense-large-huge`, fresh Large mappings are reserved with 64 KiB pages (`VirtualAlloc2`, `MEM_64K_PAGES`). The gate reads residency with `K32QueryWorkingSetEx`, one call for a clearly sparse block; its checks stay on 4 KiB pages. Blocks from the Large cache keep the pages they have. A refusal falls back silently. No effect elsewhere, with `numa-aware`, with `large-reserved-capacity`, or on spans that are not a multiple of 64 KiB (`exact-span-large`). Cost: up to 16 times the resident memory for a sparsely touched block of such a mapping (`docs/perf/P663_WINDOWS_LARGE_64K_DESIGN.md`). | off; part of `production-fast`, **NOT in `production`** | Programs on Windows that fill many Large blocks densely; measure time and peak memory yourself. |
 | `peak-retention` | `small-pool-adaptive + large-cache-adaptive` | Part of `production-fast`. A heap keeps freed small segments and Large spans up to its own recent peak instead of returning them at the `production` limits (64 pooled segments; 256 MiB plus learned extra of cached Large bytes). Everything above those limits is charged to one process-wide budget, 768 MiB unless `peak_retention_bytes` says otherwise (steps of 32 MiB), and returned by the decay ticks, up to 128 MiB per interval from each of the pool and the Large cache. Off for a config with any explicit `budget_bytes` or small-pool knob, a headroom below 256 MiB, or `CachedPayloadDecommit::Release`. Cost: up to that budget (default 768 MiB) more retained memory per process. Most of the expected gain is a delayed return of memory, which mimalloc does too. Evidence: only as part of `production-fast` (row above), single-threaded on Linux; not measured alone (`docs/perf/P637_PEAK_RETENTION_DESIGN.md`). | off; **NOT in `production`** | Verify your own workload and memory budget. |
 | `class-run-records` | `alloc-global` | The class of carved blocks below 1 KiB is recorded per run (up to two run descriptors per 4 KiB page) instead of one byte per block; a third run in a page uses the byte record. Accepts and rejects the same frees. A segment that keeps receiving frees from other threads gets the byte records too and then saves no memory. Cost: the sidecar span of a 4 MiB segment grows from 52 to 60 KiB; two-thread and four-thread exchange loads are up to 1.6 % slower. Evidence (`docs/perf/P647_CLASS_RUN_RECORDS_GATE_RESULTS.md`, 30 Linux hosts): `grow64` 0.968 of the time and 64 MiB less peak, `growmix` 0.974, `regrow` 0.980. | off; part of `production-fast`, **NOT in `production`** | Programs with many small blocks; verify your own workload. |
-| `carve-first` | `alloc-global + alloc-decommit + fastbin` | Opt-in **carve-first small-segment magazine refill** prototype (task #388; P336/P419 design): on a MAG refill miss — and only there — the heap attempts a fresh bump-carve **before** draining free lists, selected by a process-level, first-config-wins `carve_first` bool published through the additive `SeferConfig` / `SeferAlloc::with_sefer_config` constructor (§ below). Ordinary magazine hits and scalar calls are never dispatched by the flag (no extra instruction or branch there). With the bool false, the enabled build's refill/retry behavior and count are exactly the pre-#388 default path; the only refill-path residue is one cold `carve_first_enabled()` branch per magazine-miss sibling (paid once at the refill miss) in carve-first-enabled builds. With the feature OFF the code is cfg-excluded, so there is nothing to branch on; no byte-identical `.text`/Ir claim is made for any configuration until the strict CI `ghost-zero-cost --require-ir` gate (without `--allow-declared-runtime`) has been run. Separately, on the fallback heap chain (feature on) each fallback allocation's `with_heap_config_carve` lookup calls `publish_carve_first`, whose already-settled cost is one Relaxed atomic load of the flag cell (bench-internals adds a second Relaxed load plus a compare and a possible Relaxed counter increment only on a conflicting explicit value; the unset first-settle runs the AcqRel/Relaxed CAS). | off; experimental, **NOT in `production`**; `--all-features` pulls it | Growth-with-few-frees workloads only, **after** reading the mandatory [carve-first warning](#carve-first-magazine-refill-carve-first-opt-in-experimental): the P419 slot measured **`wild` peak RSS ×1.5996 (+72.6 MiB)** vs the sefer no-flag build (memory rule still breached; candidate absolute 193.7 MiB vs mimalloc 422.9 MiB, with no mimalloc parity in any small scenario and `grow64` vs mimalloc 1.1312 [1.1011; 1.1620]); verify your own workload against both the default and mimalloc before relying on it. |
-| `large-dense-levers` | `alloc-global + alloc-decommit` | Opt-in **Large-cache dense-placement handles** (task #427, P481 design): two default-off bools of the additive `SeferDenseConfig` / `SeferAlloc::with_dense_config` constructor — `prefault_fresh_large` (Handle A: `MADV_POPULATE_WRITE` prefault of a fresh ordinary Large reservation's requested payload after the normal THP advice, supported Linux only, ANY refusal silently absorbed) and `prefer_used_large_prefix` (Handle B: among equal best-fit Large-cache candidates of the same `usable_size`, the slot with the greatest payload-prefix history wins the tie; hint only). Both are process-level, first-config-wins; default chains settle both config cells to `false` via the if-unset publication, which happens only after a successful cold materialisation (no conflict count), so with the bools false the enabled build adds one Acquire flag load per fresh Large reservation (A) and per large allocation (B) and no OS call/selector work. With the feature OFF the code is cfg-excluded (the prefault call site, the tie-break helper, the flag module, the config type). Bench counters under `bench-internals`: `P481_PREFAULT_ACTIVATIONS/REFUSALS`, `P481_PREFIX_HITS/TIE_DEVIATIONS`, `P481_DENSE_CONFIG_CONFLICTS`. See [Large-cache dense-placement handles](#large-cache-dense-placement-handles-p481-opt-in-default-off). | off; experimental, **NOT in `production`**; `--all-features` pulls it | Dense large-block workloads; **no performance or RSS benefit is claimed** — the instrumentation exists for a later judge to measure. |
 | `numa-aware-mock` | `numa-aware` | TEST-ONLY marker/gate for the NUMA mock integration tests; the mock backend itself is activated only by the build-time `RUSTFLAGS="--cfg numa_shim_mock"` flag, never by a Cargo feature | off; **NOT in `production`**; `--all-features` pulling it is harmless (it does not activate the mock) | Test-only, not application API; under plain `--all-features` (no cfg) the mock-using test files skip cleanly. |
 | `lazy-commit-fault-injection` | `alloc-lazy-commit` + `aligned-vmem/fault-injection` | TEST-ONLY fixture: the ONLY manifest edge compiling aligned-vmem's commit fault-injection hooks, armed by the R7-B2/B4 grow-on-carve rollback tests to force a REAL commit to fail at an exact point in a live allocation sequence | off; only `--all-features` and fault-arming test configurations enable it — no production or opt-in bundle turns it on | Not application API. Cost caveat even when nothing is armed: one uncontended mutex acquire per commit; `production` deliberately never compiles the hook (`tests/release_graph_no_fault_injection.rs` asserts the split). |
 
@@ -2131,8 +2095,7 @@ Large-span sizing pair) each carry a row stating meaning, default /
 `production` / `--all-features` status and their cost or platform
 caveats (several are Windows-gated-effect or unmeasured — stated per
 row); the opt-in free-lane variant
-`free-lane-own-bank`, the opt-in `small-lane-batch` bundle built on the latter, the opt-in `large-region`, `peak-retention`, `windows-64k-pages`, `windows-large-spans`, `windows-large-64k-pages`, `class-run-records` and `dense-large-huge` rows, and `production-fast` (= `production` + `small-lane-batch` + `peak-retention` + `dense-large-huge` + `windows-64k-pages` + `class-run-records` + `large-region` + `windows-large-spans` + `windows-large-64k-pages`); the **opt-in experimental `carve-first`** prototype row (task #388)
-carries the mandatory P336 memory warning; **internal/diagnostic** features (`internals`, `bench-internals`,
+`free-lane-own-bank`, the opt-in `small-lane-batch` bundle built on the latter, the opt-in `large-region`, `peak-retention`, `windows-64k-pages`, `windows-large-spans`, `windows-large-64k-pages`, `class-run-records` and `dense-large-huge` rows, and `production-fast` (= `production` + `small-lane-batch` + `peak-retention` + `dense-large-huge` + `windows-64k-pages` + `class-run-records` + `large-region` + `windows-large-spans` + `windows-large-64k-pages`); **internal/diagnostic** features (`internals`, `bench-internals`,
 `page-map-diag`) and **test-only** features (`numa-aware-mock`,
 `lazy-commit-fault-injection`) are gated rows explicitly marked not
 application API. `--all-features` pulls every opt-in key, as intended
@@ -2142,191 +2105,10 @@ for the all-combinations build tier. The default is `std`; the exact
 alloc-segment-directory + primordial-lazy-commit + large-cache-adaptive +
 small-pool-adaptive + compact-segment-prefix` (nine features, no diagnostics — `alloc-stats`,
 `internals`, `bench-internals` are deliberately excluded). The manifest is
-the source of truth; a full per-feature audit (each of the 48 keys with
+the source of truth; a full per-feature audit (each of the 45 keys with
 its README coverage status) lives in
 [`docs/USER_FLAGS_AUDIT.md`](docs/USER_FLAGS_AUDIT.md).
-[Code-derived: `Cargo.toml` `[features]` — 47 keys counted (33 before task #391 added `large-cache-idle-release`, 34 before task #388 added `carve-first`, 35 before task #444 added `compact-segment-prefix`; `large-dense-levers`, `free-lane-own-bank` `small-lane-batch`, `production-fast`, `peak-retention`, `windows-64k-pages`, `windows-large-spans`, `class-run-records`, `dense-large-huge`, `large-region` and `windows-large-64k-pages` came later); the README matrix carries a row per key, matching the manifest one-for-one]
-
-### Carve-first magazine refill (`carve-first`, opt-in experimental)
-
-**⚠ Warning — read before enabling.** In the P336 prototype
-([`docs/perf/P336_CARVE_FIRST_PROTOTYPE.md`](docs/perf/P336_CARVE_FIRST_PROTOTYPE.md))
-carve-first made the `grow64` workload about **7–11% faster** (x/b ratio
-**0.892–0.934**), but that is a prototype result, not a guarantee. The
-implemented flag was subsequently measured in the P419 slot
-([`docs/perf/P419_CARVE_FIRST_FLAG_DESIGN.md`](docs/perf/P419_CARVE_FIRST_FLAG_DESIGN.md)
-§7.1): `grow64` time vs the default build **0.9267** [**0.9018; 0.9523**],
-but `wild` **peak RSS ×1.5996 (+72.6 MiB)** vs the sefer no-flag arm —
-still breaching the project memory rule (ratio > 1.10 AND delta > 64 MiB).
-Absolute candidate `wild` peak RSS was **193.7 MiB** vs mimalloc's
-**422.9 MiB** on the same protocol, but **parity with mimalloc was not
-observed in any small scenario**, and `grow64` against mimalloc was
-**1.1312** [**1.1011; 1.1620**] (slower). No performance win is claimed for
-any configuration. Enable it only for growth-with-few-frees
-workloads where that memory headroom is acceptable. Do not enable it for mixed
-workloads, high-churn workloads, containers with memory limits, or any process
-where peak RSS is tight. If you enable it, verify your own workload: compare
-peak RSS and time against both the default configuration and mimalloc (`mi`),
-measuring warm, cold, and production-shaped runs, and guard on both memory
-limits. Opting in does not waive automatic reporting: memory-limit violations
-are still reported. The measurement context: the G1 judge layer measured
-is direct `GlobalAlloc` calls — not `#[global_allocator]` integration and not
-`Box` drops. In that harness the carve-first readback evidence costs two
-Acquire atomic loads per applicable record, taken after the timer stops
-(never on the measured path).
-
-**Result contract (implemented; P419 §2 / P420 §1, task #406).** Internally
-the tagged refill paths classify every refill step into exactly **FOUR
-`CarveFirstOutcome` tags** — `Served`, `CapacityMiss`,
-`PreparedCommitMiss`, `ResourceFailure` — but the caller observes exactly
-**THREE outward response buckets**, because a `PreparedCommitMiss` is
-folded by the Stage-0 caller into the same bucket as a `CapacityMiss`:
-
-- **Served** (`CarveFirstOutcome::Served`) — a nonzero prefix of fresh
-  blocks was carved and issued.
-- **Clean fallthrough (Stage-0 no-issued-state fallthrough)** — the union
-  of TWO internal tags, `CarveFirstOutcome::CapacityMiss` (the plain
-  **no-space capacity miss** at the bump position) and
-  `CarveFirstOutcome::PreparedCommitMiss` (a **commit-charge miss after a
-  successful sidecar prepare**): nothing was carved, issued or
-  issued-state mutated and the pre-#388 refill continues. On the miss the
-  prepared leaves are retained accepted state, a single existing fallback
-  counter records the miss (one counter serves both tags), and the
-  ordinary legacy free-before-bump refill runs. **Distinguish the two
-  tagged-refill shapes:** this folding applies ONLY to the FIRST Stage-0
-  tagged refill, where a first-refill `PreparedCommitMiss` rides the same
-  single fallback counter + legacy tail as a `CapacityMiss`. It is a
-  different mechanism from the outer **rescue-retry**: the P420 §1.4
-  retry predicate admits ONLY a first `CapacityMiss` (with rescue-drain
-  progress > 0) for its single retry, and any `PreparedCommitMiss` that
-  ever surfaced inside the legacy tail's tagged refills is treated
-  defensively as a final stop, never a rescue. Caveat: under
-  `small-segment-lazy-commit`, the decommitted marker can be cleared
-  before the failing `commit_pages` and is not restored on the miss
-  return, so "nothing mutated" means no issued state, not a
-  byte-identical segment; the retained sidecar leaf's backing memory
-  persists until the normal reset/teardown path reclaims it.
-- **Prepare failure** (`CarveFirstOutcome::ResourceFailure`) — the sidecar
-  prepare itself refused mid-range (possibly a partial prepare): the
-  request returns **null**, counts exactly one rollback, moves no issue
-  counter, and starts the next refill from the same bump.
-
-Additional behavior when the flag is enabled: a **partial prepare** (some
-leaf groups promoted, then a refusal) returns null with no retry; a
-**persistent OOM on the tagged-tail retry** likewise surfaces as null. The
-retained **sidecar leaf may stay prepared with zero issued blocks** — be
-precise about what reclamation means: an ordinary owner reset **clears the
-leaf's class codes** (so no stale class code survives a reset) but does
-**NOT free the leaf's backing memory**; the backing persists until the
-segment's teardown path releases it, so a zero-issued prepared leaf keeps
-paying its backing-memory footprint (the memory cost named in the warning
-above) across resets and until teardown. Configuration is
-**process-level, first-config-wins**: the first successful cold bind
-publishes the `carve_first` value; later conflicting instances are
-absorbed (counted under `bench-internals`, never reconfiguring). Platform
-scope: the genuine lazy-commit fault legs (and the tests pinning them) are
-**Windows-only** (`windows`, `not(miri)`, no `numa-aware`); on other
-platforms the flag compiles but its lazy-commit fault rows have no
-executed coverage. `production` **excludes** the flag: it is default-off,
-opt-in via `SeferConfig` only.
-
-**What it is and how to enable it.** The `carve-first` Cargo feature (task
-#388) ships the P419-designed opt-in refill mode: on a MAG magazine refill
-miss — and only there, before the first discovery/free-drain — the heap
-attempts a fresh bump-carve of the refill batch. Everything else is default
-behavior: ordinary magazine hits and scalar calls (including the scalar batch
-API refill and `alloc_zeroed`'s virgin-skip logic) are not dispatched by the
-flag, with no extra instruction or branch on those paths.
-
-The API is the additive wrapper designed in P419 §3 — **no field was added to
-`LargeCacheConfig`** (avoiding the literal-compatibility break documented by
-P395 §6). `SeferConfig` bundles the existing `LargeCacheConfig` defaults plus
-one bool, `.carve_first(bool)`, default `false`; it is consumed only by the
-new sibling constructor:
-
-```text
-use sefer_alloc::{CachedPayloadDecommit, SeferAlloc, SeferConfig};
-
-#[global_allocator]
-static GLOBAL: SeferAlloc = SeferAlloc::with_sefer_config(
-    SeferConfig::new(CachedPayloadDecommit::Keep).carve_first(true),
-);
-```
-
-`SeferConfig::new(choice)` takes the mandatory `CachedPayloadDecommit`
-choice (no default); `SeferConfig::new(CachedPayloadDecommit::Keep)` is
-byte-identical allocator behavior to
-`SeferAlloc::new(CachedPayloadDecommit::Keep)` /
-`SeferAlloc::with_config(LargeCacheConfig::new(CachedPayloadDecommit::Keep))`.
-
-**Binding semantics: process-level, first-config-wins.** Whichever
-`SeferConfig` publishes first on the cold initialization chain fixes the
-process-wide `carve_first` value; later instances with a different value are
-absorbed without reconfiguring anything (counted under `bench-internals`).
-This matches the existing binding semantics of the per-process small-path
-knobs: a registry slot's config is fixed at its first materialization and
-survives slot recycling; the config is consulted only on the cold first bind.
-
-**Cost when disabled — be precise about the levels.** The owner decision is
-two-level:
-
-- **Feature level (compile-time):** with the `carve-first` feature OFF, the
-  crate code is cfg-excluded — there is no flag read, no branch, and no
-  carve-first body in the build at all. The feature is default-off and **NOT
-  in `production`**; this is not a production-mode promotion. Byte-identical
-  `.text`/Ir for any configuration is **not claimed** until the strict CI
-  `node scripts/ghost_zero_cost.mjs --base origin/main --head <head>
-  --require-ir` gate (without `--allow-declared-runtime`) has actually run
-  and passed.
-- **Runtime-bool level:** in a carve-first-enabled build the runtime bool is
-  real, not a compile-time const, so a build with the feature on but the flag
-  still **false** keeps the pre-#388 refill/retry behavior and count exactly,
-  but the magazine-miss siblings each carry **one cold
-  `carve_first_enabled()` branch**, evaluated once per refill miss (the flag
-  is never stored in or read by
-  `HeapCore`/`AllocCore`/`PerClass`/`Tcache` — its readback lives in the
-  registry crate outside every heap struct, so `HeapCore`'s static pin
-  (`assert!(size_of::<HeapCore>() <= 9472)`) stays satisfiable; pin <=9472
-  only — no new measured size has been performed). The fast paths (magazine
-  hits, scalar calls) never load or branch on it.
-- **Fallback-chain lookup (feature on):** the one-time cell publication on a
-  successful cold TLS/fallback bind is not per-allocation, but the fallback
-  helper `with_heap_config_carve` runs on **every fallback allocation** and
-  calls `publish_carve_first` (`crates/core/sefer-registry/src/fallback.rs`)
-  before taking the fallback lock. On an already-settled cell that call is
-  exactly **one Relaxed atomic load** of the flag
-  (`crates/core/sefer-registry/src/registry/carve_first_flag.rs`); under
-  `bench-internals` an already-settled cell additionally takes a second
-  Relaxed load plus a compare, and a conflicting explicit value adds one
-  Relaxed `fetch_add`; without `bench-internals` the settled path is the
-  single Relaxed load only. An unset cell runs the settle
-  `compare_exchange(UNSET, v, AcqRel, Relaxed)` once. This is not "one
-  branch" — it is the atomic accounting above, on the fallback path only
-  (TLS-cached heaps never touch it).
-- **G1 judge reader diagnostics (measurement only):** the
-  `g1_wild_judge` readback/counters APIs exist only under the full
-  `carve-first` + `bench-internals` conjunction
-  (`src/global/sefer_alloc/core.rs:487,498`). In a FULL-CONJUNCTION build,
-  each applicable record (sefer-config arms) performs **two Acquire atomic
-  loads** of the flag after the timer stops — one from
-  `carve_first_diag::readback_gate(arm)` (`enabled.rs:506`) and one from
-  `carve_first_diag::readback_json(arm)` (`enabled.rs:782`), each calling
-  `SeferAlloc::dbg_carve_first_readback()`. In a carve-first-only build
-  WITHOUT `bench-internals` the readback is unavailable: the fail-closed
-  gate check is silently skipped and the JSON emits
-  `carve_first_resolved: null` with
-  `carve_first_readback_scope: "unavailable_without_bench_internals"`; for
-  `mi`/feature-off the scope is `"not_applicable_binary_or_arm"`, with no
-  flag load. These are post-timer diagnostics, never on the measured
-  allocation path.
-
-**Feature interactions are listed in the feature matrix and are not claims.**
-`carve-first` requires `alloc-global + alloc-decommit + fastbin` (the
-magazine-refill carve path's runtime substrate). See
-`docs/perf/P419_CARVE_FIRST_FLAG_DESIGN.md` and the
-P420 implementation notes
-([`docs/perf/P420_CARVE_FIRST_IMPLEMENTATION_NOTES.md`](docs/perf/P420_CARVE_FIRST_IMPLEMENTATION_NOTES.md))
-for the design and stage/authorization context.
+[Code-derived: `Cargo.toml` `[features]` — 45 keys counted (33 before task #391 added `large-cache-idle-release`, 34 before task #444 added `compact-segment-prefix`; `free-lane-own-bank`, `small-lane-batch`, `production-fast`, `peak-retention`, `windows-64k-pages`, `windows-large-spans`, `class-run-records`, `dense-large-huge`, `large-region` and `windows-large-64k-pages` came later); the README matrix carries a row per key, matching the manifest one-for-one]
 
 **NUMA policy — eager reservation, no forced Small rescue.** `numa-aware`
 selects eager reservation for both primordial and ordinary Small segments,
@@ -2381,7 +2163,7 @@ For a hard RSS ceiling (containers, mobile), add
 
 ### Decommitting cached Large payloads (`decommit_cached_payload`, mandatory `CachedPayloadDecommit` choice)
 
-The cached-payload decommit policy is a **mandatory explicit choice** with **no default** anywhere: every constructor (`LargeCacheConfig::new(choice)`, `large_dense(choice)`, `for_profile(profile, choice)`, `Profile::to_config(choice)`, `SeferAlloc::new(choice)`, `SeferAlloc::with_profile(profile, choice)`, `SeferConfig::new(choice)`, `SeferDenseConfig::new(choice)`, `AllocCore::new(choice)`, `AllocCore::new_with_owner(owner, choice)`, `HeapRegistry::claim_lease(choice)` / `dbg_claim_lease(choice)`) requires a `CachedPayloadDecommit` (`Keep` or `Release`). `Keep` is the former `false` (the cached payload stays committed — the measured branch, reproducing the previous default behavior byte-for-byte); `Release` is the former `true` (both Large-cache deposit sites decommit the freed payload while KEEPING the cache slot, its VA reservation and its byte accounting). The `LargeCacheConfig` field `decommit_cached_payload` has type `CachedPayloadDecommit`, and the `.decommit_cached_payload(bool)` setter (`true` -> `Release`, `false` -> `Keep`) remains an explicit override chained on the builder. A hit still returns the non-fresh signal so `alloc_zeroed` keeps its explicit zeroing. On Linux/Android the payload re-faults lazily as zero pages; on Windows the hit path recommits the payload range before any header or payload write, and a refused recommit releases the reservation and falls back to a fresh mapping or null. The Darwin family, the four BSDs, miri and the `aligned_vmem_mock` backend are documented no-ops (the compile-time query `Reservation::decommit_reclaims_and_zeroes()` is `false`, so no call is made). `budget_bytes`, `headroom_bytes`, decay and `IdleRelease` are unchanged; THP advice is fresh-only, so a decommitted reuse is THP-cold and the advised-byte ledger is not RSS; realloc move destinations and Small-to-Large promotions use the same hit path. The choice is per-heap first-claim-wins: a conflicting later request keeps the old value and increments `config_conflicts_total()` (not the THP tuple counter). Readback: `LargeCacheConfig::resolved_decommit_cached_payload()` (`Keep` -> `false`, `Release` -> `true`), `dbg_resolved_decommit_cached_payload()` (`internals`), and `LargeCacheRuntimeConfig::decommit_cached_payload` (the resolved `CachedPayloadDecommit` choice) via `SeferAlloc::dbg_current_large_cache_runtime_config()` (`bench-internals` + `internals`).
+The cached-payload decommit policy is a **mandatory explicit choice** with **no default** anywhere: every constructor (`LargeCacheConfig::new(choice)`, `large_dense(choice)`, `for_profile(profile, choice)`, `Profile::to_config(choice)`, `SeferAlloc::new(choice)`, `SeferAlloc::with_profile(profile, choice)`, `AllocCore::new(choice)`, `AllocCore::new_with_owner(owner, choice)`, `HeapRegistry::claim_lease(choice)` / `dbg_claim_lease(choice)`) requires a `CachedPayloadDecommit` (`Keep` or `Release`). `Keep` is the former `false` (the cached payload stays committed — the measured branch, reproducing the previous default behavior byte-for-byte); `Release` is the former `true` (both Large-cache deposit sites decommit the freed payload while KEEPING the cache slot, its VA reservation and its byte accounting). The `LargeCacheConfig` field `decommit_cached_payload` has type `CachedPayloadDecommit`, and the `.decommit_cached_payload(bool)` setter (`true` -> `Release`, `false` -> `Keep`) remains an explicit override chained on the builder. A hit still returns the non-fresh signal so `alloc_zeroed` keeps its explicit zeroing. On Linux/Android the payload re-faults lazily as zero pages; on Windows the hit path recommits the payload range before any header or payload write, and a refused recommit releases the reservation and falls back to a fresh mapping or null. The Darwin family, the four BSDs, miri and the `aligned_vmem_mock` backend are documented no-ops (the compile-time query `Reservation::decommit_reclaims_and_zeroes()` is `false`, so no call is made). `budget_bytes`, `headroom_bytes`, decay and `IdleRelease` are unchanged; THP advice is fresh-only, so a decommitted reuse is THP-cold and the advised-byte ledger is not RSS; realloc move destinations and Small-to-Large promotions use the same hit path. The choice is per-heap first-claim-wins: a conflicting later request keeps the old value and increments `config_conflicts_total()` (not the THP tuple counter). Readback: `LargeCacheConfig::resolved_decommit_cached_payload()` (`Keep` -> `false`, `Release` -> `true`), `dbg_resolved_decommit_cached_payload()` (`internals`), and `LargeCacheRuntimeConfig::decommit_cached_payload` (the resolved `CachedPayloadDecommit` choice) via `SeferAlloc::dbg_current_large_cache_runtime_config()` (`bench-internals` + `internals`).
 
 When to choose `Release`: an RSS-sensitive workload whose peak is dominated by cached Large payload that is not reused soon. P613 measured a cache-off boundary ceiling of `large` −72.80 % (−382.9 MiB), `wild` −19.26 % (−22.2 MiB), and `phase` −1.99 % (below the 10 % bar) — one host, and cache-off also destroys slot reuse, so the flag win is strictly bounded by these. When to choose `Keep`: RSS-insensitive latency-critical Large churn, Windows-heavy workloads where the per-hit recommit price is expected to dominate, and THP-dense reuse. The P619 measurement slot returned verdict D in all three runs, and the P619 staged default-flip plan is **superseded by the owner decision 2026-12-21 (task #544 / P623)**: there is no `DEFAULT_DECOMMIT_CACHED_PAYLOAD` and no default to flip; the flag is an explicit per-config `CachedPayloadDecommit` choice. The P613 cache-off informational time columns were 1.9570 [1.9168, 1.9980] vs mimalloc in `large` and 1.3836 [1.3547, 1.4131] in `wild` (upper bounds of the cache-off cost, not a flag cost estimate).
 

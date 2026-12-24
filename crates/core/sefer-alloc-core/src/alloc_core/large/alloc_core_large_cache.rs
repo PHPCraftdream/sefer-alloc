@@ -89,16 +89,11 @@ impl Iterator for OccupiedSlots {
 }
 
 impl AllocCore {
-    /// Task #427 (P481): the historical G11 best-fit scan of the Large cache
-    /// (`alloc_core_large.rs`'s `alloc_large` cache arm), moved here VERBATIM
-    /// as a structure-limit split (that file sat at its 1000-line cap).
-    /// `#[inline]` so the feature-off production build keeps the loop bodies
-    /// inline at the single call site, as before the split. Compatibility:
+    /// The best-fit scan of the Large cache (G11). Compatibility:
     /// `usable_size >= usable` (big enough) AND `usable_size <= usable *
     /// LARGE_CACHE_SIZE_FACTOR` (not wastefully large); selection: the
-    /// SMALLEST `usable_size`, ties to the FIRST (lowest-index) slot — the
-    /// historical first-slot tie-break, preserved exactly.
-    #[cfg(all(feature = "alloc-decommit", not(feature = "large-dense-levers")))]
+    /// SMALLEST `usable_size`, ties to the FIRST (lowest-index) slot.
+    #[cfg(feature = "alloc-decommit")]
     #[inline]
     pub(in crate::alloc_core) fn large_cache_best_fit(&self, usable: usize) -> Option<usize> {
         let mut hit_idx: Option<usize> = None;
@@ -144,118 +139,6 @@ impl AllocCore {
             }
         }
         hit_idx
-    }
-
-    /// Task #427 (P481, Handle B `prefer_used_large_prefix`): the dense
-    /// twin of `Self::large_cache_best_fit` — the same scan, extended with
-    /// the dense-prefix tie-break, present only under
-    /// `feature = "large-dense-levers"`. Among EQUAL best-fit candidates
-    /// (same smallest compatible `usable_size`), the slot with the GREATEST
-    /// `payload_prefix` history wins the tie; among equal histories the
-    /// first slot keeps it. The selector's ON/OFF choice is read ONCE per
-    /// call (one Acquire load per large allocation, never per slot); with
-    /// the handle OFF the extra arm never fires and the result is exactly
-    /// the historical first-slot tie-break.
-    ///
-    /// Returns `(chosen_slot, prefix_hit)` where `prefix_hit` is
-    /// `Some(deviated)` ONLY while the ON selector is active — `deviated`
-    /// is `true` exactly when the selector chose a slot the first-slot
-    /// tie-break would NOT have (the judge's per-hit deviation signal,
-    /// consumed by `note_prefix_hit` at the completed-hit site) — and `None`
-    /// while the handle is OFF (so `P481_PREFIX_HITS` counts only hits made
-    /// while the selector is ON, matching the counter's documented meaning).
-    ///
-    /// NOTE (task #427 review fix): under `large-cache-adaptive` the
-    /// historical exact-fit early `break` fires ONLY while the selector is
-    /// OFF (preserving the historical first-slot tie-break/early exit
-    /// byte-exactly). While the selector is ON the break is suppressed so
-    /// the scan considers EVERY equal best-fit candidate — otherwise a
-    /// later equal-size slot with a greater payload prefix could never win
-    /// the tie-break, violating the required maximum-prior-prefix
-    /// selection in the `production` feature set. With the selector ON the
-    /// chosen candidate is still deterministic: greater prefix wins, equal
-    /// prefixes keep the earliest slot.
-    #[cfg(feature = "large-dense-levers")]
-    pub(in crate::alloc_core) fn large_cache_dense_best_fit(
-        &self,
-        usable: usize,
-    ) -> (Option<usize>, Option<bool>) {
-        let prefix_on = crate::alloc_core::large_dense_flags::prefer_used_large_prefix_enabled();
-        let mut hit_idx: Option<usize> = None;
-        let mut best_usable: usize = usize::MAX;
-        let mut best_prefix: u64 = 0;
-        // What the historical first-slot tie-break would select: the FIRST
-        // slot reaching the running minimum `usable_size` (the strict-`<`
-        // arm never updates it on equals). `deviated` is
-        // `hit_idx != tie_first_idx` at the end.
-        let mut tie_first_idx: Option<usize> = None;
-        // The historical strict-`<` arm plus, only while the ON selector is
-        // active, an EQUAL best-fit candidate with a strictly greater
-        // payload-prefix history. Returns `true` when the slot just taken is
-        // an EXACT fit (`usable_size == usable`), for the
-        // `large-cache-adaptive` early exit; the captured state is read only
-        // after the loops (the closure's borrows end at its last call).
-        let mut consider = |slot: &CachedLarge, i: usize| -> bool {
-            if slot.usable_size >= usable
-                && slot.usable_size <= usable.saturating_mul(LARGE_CACHE_SIZE_FACTOR)
-                && slot.usable_size < best_usable
-            {
-                best_usable = slot.usable_size;
-                tie_first_idx = Some(i);
-                best_prefix = slot.payload_prefix;
-                hit_idx = Some(i);
-            } else if prefix_on
-                && slot.usable_size >= usable
-                && slot.usable_size <= usable.saturating_mul(LARGE_CACHE_SIZE_FACTOR)
-                && slot.usable_size == best_usable
-                && slot.payload_prefix > best_prefix
-            {
-                best_prefix = slot.payload_prefix;
-                hit_idx = Some(i);
-            }
-            best_usable == usable
-        };
-        #[cfg(not(feature = "large-cache-extended"))]
-        {
-            let mut occupied = self.large_cache_occupied_within_bound();
-            while occupied != 0 {
-                let i = occupied.trailing_zeros() as usize;
-                occupied &= occupied - 1; // clear the lowest set bit
-                if let Some(slot) = self.large_cache_slot_get(i) {
-                    let _exact = consider(slot, i);
-                }
-            }
-        }
-        #[cfg(feature = "large-cache-extended")]
-        for i in self.large_cache_occupied_slots() {
-            if let Some(slot) = self.large_cache_slot_get(i) {
-                // J14: an exact fit cannot be beaten and the scan is
-                // lowest-index first, so stopping keeps the result — but
-                // ONLY while the dense-prefix selector is OFF (the exact
-                // historical early exit; see the doc's NOTE above: with the
-                // selector ON the break is suppressed so later equal
-                // candidates with a greater payload prefix can win).
-                // `consider` must run for EVERY slot (the selector decides
-                // the winner); only the early exit depends on the selector.
-                #[cfg(feature = "large-cache-adaptive")]
-                {
-                    let exact = consider(slot, i);
-                    if !prefix_on && exact {
-                        break;
-                    }
-                }
-                #[cfg(not(feature = "large-cache-adaptive"))]
-                let _exact = consider(slot, i);
-            }
-        }
-        (
-            hit_idx,
-            if prefix_on {
-                Some(hit_idx.is_some() && hit_idx != tie_first_idx)
-            } else {
-                None
-            },
-        )
     }
 
     /// Total addressable slots in the combined base+extension index space:

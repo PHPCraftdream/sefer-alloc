@@ -154,34 +154,6 @@ use super::Arm;
 #[path = "thp_telemetry.rs"]
 mod telemetry;
 
-/// P606 coverage lever arms (`p606_u2` / `p606_u1m` / `p606_u256k` /
-/// `p606_p256k`): stack_b cache profile + preregistered extent/minimum
-/// deltas. Wired here (NOT from `enabled.rs`, which must stay exactly 1000
-/// lines) with the same cfg idiom as the `tail_smaps` wiring in
-/// `tail_diag.rs`; the conjunction mirrors the P600/P601 stack-arm
-/// availability gate exactly.
-#[cfg(all(
-    feature = "large-dense-levers",
-    feature = "internals",
-    feature = "alloc-decommit",
-    not(feature = "numa-aware")
-))]
-#[path = "p606_stack.rs"]
-pub(super) mod p606_stack;
-/// P607 coverage + cache-budget combination arms (`p607_b1g` / `p607_b512m` /
-/// `p607_b256m` / `p607_h512m` / `p607_thp_cap` / `p607_b1g_cap`): one-or-two
-/// setter deltas on `p606_stack::P606::U256K_CACHE_CONFIG` (design
-/// docs/perf/P607_COVERAGE_CACHE_COMBINATIONS_DESIGN.md §7), gated by the
-/// SAME conjunction as the P600/P601/P606 stack arms; wired here with the
-/// same cfg idiom so `enabled.rs` stays untouched.
-#[cfg(all(
-    feature = "large-dense-levers",
-    feature = "internals",
-    feature = "alloc-decommit",
-    not(feature = "numa-aware")
-))]
-#[path = "p607_stack.rs"]
-pub(super) mod p607_stack;
 #[cfg(feature = "bench-internals")]
 pub use telemetry::fresh_advice_snapshot;
 pub use telemetry::{
@@ -548,7 +520,7 @@ fn counter_delta(name: &str, post: u64, pre: u64) -> Result<u64, String> {
 }
 
 /// Scenario label of the current judge run, recorded by
-/// `p600_stack::finish` (which always runs BEFORE the post-timer
+/// `enabled.rs` (BEFORE the post-timer
 /// `thp_config` verification in enabled.rs). Recorded here so the
 /// fail-closed THP advice gate in [`verify_and_json`] can read the scenario
 /// WITHOUT any `enabled.rs` change (the `config_json` call site keeps its
@@ -556,7 +528,7 @@ fn counter_delta(name: &str, post: u64, pre: u64) -> Result<u64, String> {
 static RUN_SCENARIO: std::sync::Mutex<String> = std::sync::Mutex::new(String::new());
 
 /// Record the current scenario label for the THP advice gate. Called from
-/// `p600_stack::finish` under the same cfg conjunction as the `mod thp;`
+/// `enabled.rs` under the same cfg conjunction as the `mod thp;`
 /// declaration in enabled.rs.
 pub(super) fn record_scenario(scenario: &str) {
     *RUN_SCENARIO.lock().unwrap() = scenario.to_owned();
@@ -570,147 +542,6 @@ pub(super) fn config_json(arm: super::Arm, baseline: ThpBaseline) -> Result<Stri
     // (byte-identical JSON); the new arms are `ThpTuple::DEFAULT` with
     // exactly one knob overridden, mirroring their configs.
     let (config, requested, include_extent_origins) = match arm {
-        #[cfg(all(
-            feature = "large-dense-levers",
-            feature = "internals",
-            feature = "alloc-decommit",
-            not(feature = "numa-aware")
-        ))]
-        super::Arm::SeferStackA | super::Arm::SeferStackB | super::Arm::SeferStackC => {
-            let config = match arm {
-                super::Arm::SeferStackA => &super::p600_stack::CONFIG_A.large_cache,
-                super::Arm::SeferStackB => &super::p600_stack::CONFIG_B.large_cache,
-                super::Arm::SeferStackC => &super::p600_stack::CONFIG_C.large_cache,
-                _ => unreachable!(),
-            };
-            (
-                config,
-                ThpTuple {
-                    mode: LargeThpMode::Always,
-                    min_bytes: 2 << 20,
-                    budget_bytes: REQUESTED_BUDGET_BYTES,
-                    gradient: REQUESTED_GRADIENT,
-                    extent: ThpExtent::PayloadPrefix,
-                    origins: ThpOrigins::Both,
-                    huge_page_realloc_min_bytes: None,
-                },
-                false,
-            )
-        }
-        #[cfg(not(all(
-            feature = "large-dense-levers",
-            feature = "internals",
-            feature = "alloc-decommit",
-            not(feature = "numa-aware")
-        )))]
-        super::Arm::SeferStackA | super::Arm::SeferStackB | super::Arm::SeferStackC => {
-            unreachable!("P600 config unavailable")
-        }
-        #[cfg(all(
-            feature = "large-dense-levers",
-            feature = "internals",
-            feature = "alloc-decommit",
-            not(feature = "numa-aware")
-        ))]
-        super::Arm::SeferThp2Cache2g | super::Arm::SeferThp2Cache2gPrefix => (
-            super::p601_stack::P601::cache_config(arm),
-            // P601: the EXACT THP2 requested tuple (THP2's own policy budget
-            // stays REQUESTED_BUDGET_BYTES/0, exactly like `sefer_thp2` and
-            // the P600 stack arms). The 2 GiB figure is ONLY the
-            // LargeCacheConfig cache budget/headroom carried by
-            // `p601_stack::THP2_CACHE2G_CACHE_CONFIG` and reported as cache
-            // evidence in the `large_cache_config` diag object — it never
-            // enters the THP tuple.
-            ThpTuple {
-                mode: LargeThpMode::Always,
-                min_bytes: 2 << 20,
-                budget_bytes: REQUESTED_BUDGET_BYTES,
-                gradient: REQUESTED_GRADIENT,
-                extent: ThpExtent::PayloadPrefix,
-                origins: ThpOrigins::Both,
-                huge_page_realloc_min_bytes: None,
-            },
-            false,
-        ),
-        #[cfg(all(
-            feature = "large-dense-levers",
-            feature = "internals",
-            feature = "alloc-decommit",
-            not(feature = "numa-aware")
-        ))]
-        super::Arm::SeferP606U2
-        | super::Arm::SeferP606U1M
-        | super::Arm::SeferP606U256K
-        | super::Arm::SeferP606P256K => {
-            let extent = match arm {
-                super::Arm::SeferP606P256K => ThpExtent::PayloadPrefix,
-                _ => ThpExtent::UsablePrefix,
-            };
-            let min_bytes = match arm {
-                super::Arm::SeferP606U2 => 2 << 20,
-                super::Arm::SeferP606U1M => 1 << 20,
-                super::Arm::SeferP606U256K | super::Arm::SeferP606P256K => 256 << 10,
-                _ => unreachable!("not a P606 arm"),
-            };
-            (
-                p606_stack::P606::cache_config(arm),
-                // P606: the requested tuple is the stack_b THP tuple (THP2's
-                // own policy budget stays REQUESTED_BUDGET_BYTES/0, gradient
-                // CAUTIOUS, origins Both) with EXACTLY the preregistered
-                // extent/minimum delta per arm. The 2 GiB figure is ONLY the
-                // LargeCacheConfig cache budget/headroom inherited from
-                // `sefer_stack_b` — it never enters the THP tuple.
-                ThpTuple {
-                    mode: LargeThpMode::Always,
-                    min_bytes,
-                    budget_bytes: REQUESTED_BUDGET_BYTES,
-                    gradient: REQUESTED_GRADIENT,
-                    extent,
-                    origins: ThpOrigins::Both,
-                    huge_page_realloc_min_bytes: None,
-                },
-                true,
-            )
-        }
-        #[cfg(all(
-            feature = "large-dense-levers",
-            feature = "internals",
-            feature = "alloc-decommit",
-            not(feature = "numa-aware")
-        ))]
-        super::Arm::SeferP607B1G
-        | super::Arm::SeferP607B512M
-        | super::Arm::SeferP607B256M
-        | super::Arm::SeferP607H512M
-        | super::Arm::SeferP607ThpCap
-        | super::Arm::SeferP607B1GCap => (
-            p607_stack::P607::cache_config(arm),
-            // P607: the requested tuple is the p606_u256k THP tuple (mode
-            // Always, minimum 256 KiB, policy budget 0, gradient CAUTIOUS,
-            // origins Both) with EXACTLY the design §7 THP-cap delta: the
-            // two cap arms set `huge_page_budget_bytes(1 GiB)` (advised
-            // bytes, previously unlimited/0), every other P607 arm leaves
-            // the u256k tuple untouched — the cache budget/headroom deltas
-            // live ONLY in the `LargeCacheConfig` half and never enter the
-            // THP tuple.
-            ThpTuple {
-                mode: LargeThpMode::Always,
-                min_bytes: 256 << 10,
-                budget_bytes: if matches!(
-                    arm,
-                    super::Arm::SeferP607ThpCap | super::Arm::SeferP607B1GCap
-                ) {
-                    1 << 30
-                } else {
-                    REQUESTED_BUDGET_BYTES
-                },
-                gradient: REQUESTED_GRADIENT,
-                extent: ThpExtent::UsablePrefix,
-                origins: ThpOrigins::Both,
-                huge_page_realloc_min_bytes: None,
-            },
-            true,
-        ),
         super::Arm::SeferThp2 => (
             &THP2_CONFIG,
             ThpTuple {
@@ -822,50 +653,15 @@ pub(super) fn config_json(arm: super::Arm, baseline: ThpBaseline) -> Result<Stri
         _ => return Ok(String::new()),
     };
     let scenario = RUN_SCENARIO.lock().unwrap().clone();
-    // Fail-closed positive THP advice gate, restricted EXACTLY to the P601
-    // THP arms; every other arm (including the pre-existing P600 THP arms)
-    // keeps the previous verification behavior in every scenario.
-    let thp_advice_gate = matches!(
-        arm,
-        super::Arm::SeferThp2
-            | super::Arm::SeferThp2Cache2g
-            | super::Arm::SeferThp2Cache2gPrefix
-            | super::Arm::SeferStackB
-            | super::Arm::SeferP606U2
-            | super::Arm::SeferP606U1M
-            | super::Arm::SeferP606U256K
-            | super::Arm::SeferP606P256K
-            | super::Arm::SeferP607B1G
-            | super::Arm::SeferP607B512M
-            | super::Arm::SeferP607B256M
-            | super::Arm::SeferP607H512M
-            | super::Arm::SeferP607ThpCap
-            | super::Arm::SeferP607B1GCap
-    );
-    // The p606/p607 arms can lower the THP minimum far below 2 MiB and DO place
-    // THP advice even in `phase`, so the "exactly 0 in phase" requirement
-    // does not apply to them (the observed delta stays in the record as a
-    // plain observation). Every other gated arm keeps the strict rule.
-    let phase_advice_free = matches!(
-        arm,
-        super::Arm::SeferP606U2
-            | super::Arm::SeferP606U1M
-            | super::Arm::SeferP606U256K
-            | super::Arm::SeferP606P256K
-            | super::Arm::SeferP607B1G
-            | super::Arm::SeferP607B512M
-            | super::Arm::SeferP607B256M
-            | super::Arm::SeferP607H512M
-            | super::Arm::SeferP607ThpCap
-            | super::Arm::SeferP607B1GCap
-    );
+    // Fail-closed positive THP advice gate for the THP2 arm; the others only
+    // record the delta.
+    let thp_advice_gate = matches!(arm, super::Arm::SeferThp2);
     verify_and_json(
         config,
         requested,
         include_extent_origins,
         &scenario,
         thp_advice_gate,
-        phase_advice_free,
         baseline,
     )
 }
@@ -894,7 +690,6 @@ pub fn verify_and_json(
     include_extent_origins: bool,
     scenario: &str,
     thp_advice_gate: bool,
-    phase_advice_free: bool,
     pre: ThpBaseline,
 ) -> Result<String, String> {
     let resolved = config.dbg_resolved_thp_tuple();
@@ -938,7 +733,7 @@ pub fn verify_and_json(
     }
     if thp_advice_gate
         && match scenario {
-            "phase" => !phase_advice_free && advised_bytes_delta != 0,
+            "phase" => advised_bytes_delta != 0,
             "large" | "large_dense" | "wild" => advised_bytes_delta == 0,
             _ => false,
         }

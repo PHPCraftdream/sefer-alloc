@@ -23,7 +23,7 @@ a `LargeCacheConfig` takes it explicitly: `LargeCacheConfig::new(choice)`,
 `LargeCacheConfig::for_profile(profile, choice)`, `Profile::to_config(choice)`,
 `SeferAlloc::new(choice)`, `SeferAlloc::with_profile(profile, choice)`,
 `AllocCore::new(choice)`, `AllocCore::new_with_owner(owner, choice)`,
-`SeferConfig::new(choice)`, `SeferDenseConfig::new(choice)` (and the
+(and the
 `HeapRegistry::claim_lease`/`dbg_claim_lease` test/registry entry points).
 There is no `Default` implementation for `CachedPayloadDecommit` and no
 default-value constant. `Keep` is the former `false`

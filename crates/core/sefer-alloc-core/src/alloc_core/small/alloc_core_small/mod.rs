@@ -47,10 +47,3 @@ pub(crate) use reserve::{huge_page_after, SMALL_SEGMENTS_RESERVED, THP_HINTED_SM
 mod alloc_core_small_impl;
 #[allow(unused_imports)]
 pub(crate) use alloc_core_small_impl::*;
-
-// Task #388 (P336): the carve-first Stage-0 probe. Whole-file `cfg` gate so a
-// build without the feature compiles an identical file set to pre-#388.
-#[cfg(feature = "carve-first")]
-mod alloc_core_small_carve_first;
-#[cfg(feature = "carve-first")]
-pub use alloc_core_small_carve_first::CarveFirstOutcome;

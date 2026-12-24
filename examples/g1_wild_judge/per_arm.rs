@@ -84,10 +84,7 @@ global_arm!(
     SeferRegionAlwaysArm => super::region_always::REGION_ALWAYS
 );
 global_arm!(SeferPoolArm => super::dispatch::SEFER_POOL);
-global_arm!(
-    #[cfg(feature = "carve-first")]
-    SeferCarve1Arm => super::arm::SEFER_CARVE1
-);
+global_arm!();
 global_arm!(MiArm => super::MI);
 global_arm!(SysArm => System);
 region_kind_arm!(RegionR64Arm => R64);

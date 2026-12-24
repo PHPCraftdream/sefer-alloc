@@ -42,10 +42,7 @@ impl LargeCacheConfig {
     ///
     /// There is no accepted range and no clamp of its own: the preset is a
     /// fixed value, and each knob validation/clamp semantics are those of
-    /// the existing setter/field docs. Both dense handles are `false` in the
-    /// measured arm (`SeferDenseConfig::new()` defaults; bench feature
-    /// `large-dense-levers`, not needed here): use plain
-    /// `SeferAlloc::with_config`, not `with_dense_config`.
+    /// the existing setter/field docs. Use it with `SeferAlloc::with_config`.
     ///
     /// # Default behavior is unchanged
     ///
@@ -53,7 +50,9 @@ impl LargeCacheConfig {
     /// compile-time sugar over existing public setters.** `large_dense(choice)`
     /// takes the mandatory [`CachedPayloadDecommit`] `choice` and applies it
     /// to `decommit_cached_payload`; explicit setters chained after it still
-    /// win. The unchanged baseline
+    /// win. In `production-fast` these explicit settings switch `peak-retention`,
+    /// `large-region` (`Auto`) and the density gate off, which serve the same
+    /// workload; compare both before choosing. The unchanged baseline
     /// behavior is obtained by passing `CachedPayloadDecommit::Keep` (which is
     /// what all existing callers now pass explicitly). `Profile` is
     /// orthogonal: it sets only headroom and the small-pool axes and never
@@ -69,8 +68,7 @@ impl LargeCacheConfig {
     /// [0.387541, 0.402587], `P607_COVERAGE_CACHE_COMBINATIONS_RESULTS.md:71`).
     ///
     /// Evidence scope (P614/P615 wording): Direct `GlobalAlloc` calls on
-    /// static `SeferAlloc` instances at the G1 judge layer (`examples/g1_wild_judge`;
-    /// the P606 arm statics are built via `SeferAlloc::with_dense_config`) —
+    /// static `SeferAlloc` instances at the G1 judge layer (`examples/g1_wild_judge`) —
     /// NOT the installed `#[global_allocator]` chain; `mi` is direct
     /// mimalloc. Every verdict prices this layer only; behavior of a real
     /// application installing this config as its own `#[global_allocator]`

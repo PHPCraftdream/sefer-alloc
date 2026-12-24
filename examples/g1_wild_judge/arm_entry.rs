@@ -40,8 +40,6 @@ pub(super) fn select(arm: Arm) -> Entry {
         Arm::Region(Kind::R64g) => entry::<RegionR64gArm>(),
         Arm::Region(Kind::R4m) => entry::<RegionR4mArm>(),
         Arm::SeferPool => entry::<SeferPoolArm>(),
-        #[cfg(feature = "carve-first")]
-        Arm::SeferCarve1 => entry::<super::per_arm::SeferCarve1Arm>(),
         Arm::Mi => entry::<MiArm>(),
         Arm::Sys => entry::<SysArm>(),
         #[cfg(judge_extra_arms)]
