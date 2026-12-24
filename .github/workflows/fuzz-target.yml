@@ -18,6 +18,7 @@ on:
           - global_alloc_ops
           - heap_core_ops
           - safe_global_alloc_ops
+          - large_realloc_ops
       seconds:
         description: libFuzzer -max_total_time in seconds
         required: true

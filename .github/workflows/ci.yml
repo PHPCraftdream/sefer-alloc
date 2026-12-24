@@ -933,7 +933,7 @@ jobs:
   fuzz-target:
     runs-on: ubuntu-latest
     if: ${{ github.event_name == 'workflow_dispatch' || github.event.schedule == '0 6 * * 1' }}
-    strategy: { fail-fast: false, matrix: { target: [region_ops, global_alloc_ops, heap_core_ops, safe_global_alloc_ops] } }
+    strategy: { fail-fast: false, matrix: { target: [region_ops, global_alloc_ops, heap_core_ops, safe_global_alloc_ops, large_realloc_ops, safe_global_alloc_ops-fast, large_realloc_ops-fast] } }
     env: { FUZZ_TARGET: "${{ matrix.target }}" }
     steps:
       - uses: actions/checkout@v5

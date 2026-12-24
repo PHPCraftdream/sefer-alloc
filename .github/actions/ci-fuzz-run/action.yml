@@ -77,3 +77,20 @@ runs:
       # ci-default-shell: preserve original implicit runner shell
       shell: bash -e {0}
       run: cargo +nightly fuzz run safe_global_alloc_ops --target x86_64-unknown-linux-gnu -- -max_total_time=600
+    - name: fuzz run large_realloc_ops (10 min)
+      if: ${{ env.FUZZ_TARGET == 'large_realloc_ops' }}
+      working-directory: fuzz
+      env:
+        LSAN_OPTIONS: suppressions=${{ github.workspace }}/fuzz/lsan.supp:print_suppressions=1
+      # ci-default-shell: preserve original implicit runner shell
+      shell: bash -e {0}
+      run: cargo +nightly fuzz run large_realloc_ops --target x86_64-unknown-linux-gnu -- -max_total_time=600
+    # `-O` leaves debug assertions out: the shipped segment layout.
+    - name: fuzz run on production-fast (10 min)
+      if: ${{ endsWith(env.FUZZ_TARGET, '-fast') }}
+      working-directory: fuzz
+      env:
+        LSAN_OPTIONS: suppressions=${{ github.workspace }}/fuzz/lsan.supp:print_suppressions=1
+      # ci-default-shell: preserve original implicit runner shell
+      shell: bash -e {0}
+      run: cargo +nightly fuzz run -O --features fast "${FUZZ_TARGET%-fast}" --target x86_64-unknown-linux-gnu -- -max_total_time=600

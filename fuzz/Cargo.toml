@@ -17,6 +17,10 @@ cargo-fuzz = true
 # unaffected by it. Run targets from inside this directory.
 [workspace]
 
+[features]
+# The speed bundle instead of `production` (the weekly `-fast` cells).
+fast = ["sefer-alloc/production-fast"]
+
 [dependencies]
 # The crate under test. One shared dependency drives all three targets:
 #   * `region_ops`       — the always-available single-threaded core
@@ -64,5 +68,11 @@ doc = false
 [[bin]]
 name = "heap_core_ops"
 path = "fuzz_targets/heap_core_ops.rs"
+test = false
+doc = false
+
+[[bin]]
+name = "large_realloc_ops"
+path = "fuzz_targets/large_realloc_ops.rs"
 test = false
 doc = false
