@@ -11,7 +11,8 @@ MANIFEST, LEDGER, PREREG = 'manifest.sha256.json', 'dispatches.tsv', 'prereg.jso
 MIN_JOBS = 3
 PREREG_DEFAULT = {'note': None, 'kind': 'runtime', 'os': None, 'target': [],
                   'target_ratio': 'head/base', 'target_bound': 1.00,
-                  'others_bound': 1.015, 'memory': 'guard', 'max_runs': 2}
+                  'others_bound': 1.015, 'memory': 'guard', 'max_runs': 2,
+                  'class_warnings': False}
 # record counters that only say how long something took
 TIMING_KEYS = re.compile(r'(_ns|_ms|ns_per_op|_rss|_kib)(_raw)?$|^faults$')
 
@@ -64,6 +65,7 @@ def load_prereg(B, results):
     if pre['kind'] not in ('runtime', 'opt-in') \
             or pre['memory'] not in ('guard', 'reported') \
             or pre['target_ratio'] not in ('head/base', 'head/mi') \
+            or not isinstance(pre['class_warnings'], bool) \
             or not pre['note'] or pre['os'] not in ('linux', 'windows'):
         raise B.Invalid('prereg.json: note, os, kind, memory or target_ratio')
     if pre['kind'] == 'opt-in' and ('target_bound' not in given
@@ -176,6 +178,36 @@ def _pooled(B, jobs, scenario, pair):
     return B.P._ci(ci) if n > 1 else '%.4f (1 job)' % ci[0]
 
 
+def rules(pre, names):
+    """(scenario, pair, bound, limit of the point) of every judged scenario."""
+    for s in names:
+        target = s in pre['target']
+        if pre['kind'] == 'opt-in' and not target:
+            continue
+        pair = pre['target_ratio'] if target else 'head/base'
+        bound = pre['target_bound'] if target else pre['others_bound']
+        yield s, pair, bound, \
+            bound if pre['kind'] == 'opt-in' else pre['others_bound']
+
+
+def class_warnings(B, pkg):
+    """CPU classes above a limit that the pool of all classes keeps. Printed
+    only for a prereg with `class_warnings`; never changes the verdict."""
+    out = []
+    jobs = pkg['jobs']
+    for s, pair, bound, worst in rules(pkg['prereg'], pkg['spec']['scenarios']):
+        ci, n = pooled(B, jobs, s, pair)
+        if n < MIN_JOBS or ci[0] > worst or ci[2] > bound:
+            continue
+        for c in sorted({j['cls'] for j in jobs}):
+            own, k = pooled(B, [j for j in jobs if j['cls'] == c], s, pair)
+            if k >= MIN_JOBS and own[0] > worst:
+                out.append('- WARNING: %s, %s %s point %.4f above %.3f (%d jobs); '
+                           'the pool keeps the limit' % (c, s, pair, own[0],
+                                                         worst, k))
+    return out
+
+
 def verdict(B, pkg):
     """(word, reasons) by the preregistered rule."""
     pre, jobs = pkg['prereg'], pkg['jobs']
@@ -189,16 +221,11 @@ def verdict(B, pkg):
     for s in names:
         if any(j['direct'][s]['breach'] for j in jobs):
             breach.append('memory rule broken in ' + s)
-        target = s in pre['target']
-        if pre['kind'] == 'opt-in' and not target:
-            continue
-        pair = pre['target_ratio'] if target else 'head/base'
-        bound = pre['target_bound'] if target else pre['others_bound']
+    for s, pair, bound, worst in rules(pre, names):
         ci, n = pooled(B, jobs, s, pair)
         if n < MIN_JOBS:
             open_.append('%s: %d anchor-valid jobs, %d needed' % (s, n, MIN_JOBS))
             continue
-        worst = bound if pre['kind'] == 'opt-in' else pre['others_bound']
         if ci[0] > worst:
             bad.append('%s %s point %.4f above %.3f' % (s, pair, ci[0], worst))
         elif ci[2] > bound:
@@ -327,6 +354,9 @@ def render(B, pkg):
                     pre['target_ratio'], pre['target_bound'],
                     pre['others_bound'], pre['memory']), '']
         out += ['- ' + w for w in why] + ([''] if why else [])
+        warnings = class_warnings(B, pkg) \
+            if pre['class_warnings'] and spec else []
+        out += warnings + ([''] if warnings else [])
     jobs = pkg['jobs']
     if jobs:
         out += class_report(B, 'All CPU classes', jobs, spec)
