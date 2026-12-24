@@ -19,7 +19,7 @@ use sefer_alloc::registry::{bootstrap, HeapCore, HeapRegistry};
 use std::alloc::Layout;
 use std::collections::HashSet;
 
-/// `small-lane-batch` (inert under `hardened`): 64 slots and a floor of one.
+/// `small-lane-batch` (inert under `hardened`): exchanges of 64 and a floor of one.
 const BATCH: bool = cfg!(all(feature = "small-lane-batch", not(feature = "hardened")));
 const MAG: usize = if BATCH { 64 } else { 16 };
 /// 64 records of 16 B blocks.
@@ -36,6 +36,13 @@ const S_FREE: u8 = 2;
 
 fn l(size: usize) -> Layout {
     Layout::from_size_align(size, 8).unwrap()
+}
+
+/// Magazine depth of the `size` class; `MAG` blocks go to the depot at a time.
+fn depth(heap: &HeapCore, size: usize) -> usize {
+    let c = heap.dbg_class_for(l(size)).expect("small class");
+    assert_eq!(heap.dbg_refill_n_for_class(c), MAG, "exchange size");
+    heap.dbg_free_park_cap(c).expect("small class")
 }
 
 fn alloc_n(heap: &mut HeapCore, size: usize, n: usize) -> Vec<*mut u8> {
@@ -92,7 +99,7 @@ fn refused_reserve_and_commit_keep_blocks_and_recover() {
 
     // 1. Reservation refused: the overflow stays off, the floor still works.
     HeapCore::dbg_arm_depot_overflow_faults(1, 0);
-    let n = MAG * (1 + FLOOR + 2);
+    let n = depth(heap, 64) + MAG * (FLOOR + 2);
     let blocks = alloc_n(heap, 64, n);
     free_all(heap, 64, &blocks);
     let s1 = heap.dbg_depot_overflow();
@@ -121,7 +128,7 @@ fn refused_reserve_and_commit_keep_blocks_and_recover() {
     //    full magazines flush without another cold attempt — until trim.
     let s3 = heap.dbg_depot_overflow();
     assert_eq!(s3[COMMITTED], 0, "trim returned every record page");
-    let n16 = MAG * (1 + FLOOR + 4);
+    let n16 = depth(heap, 16) + MAG * (FLOOR + 4);
     let b16 = alloc_n(heap, 16, n16);
     HeapCore::dbg_arm_depot_overflow_faults(0, 1);
     free_all(heap, 16, &b16);
@@ -150,7 +157,7 @@ fn refused_reserve_and_commit_keep_blocks_and_recover() {
     let per_page = page / (MAG * core::mem::size_of::<usize>());
     let ring16 = BUDGET / (16 * MAG);
     if per_page < ring16 {
-        let n_fill = MAG * (1 + FLOOR + per_page);
+        let n_fill = depth(heap, 16) + MAG * (FLOOR + per_page);
         let all = alloc_n(heap, 16, n_fill + MAG);
         free_all(heap, 16, &all[..n_fill]);
         let s5 = heap.dbg_depot_overflow();
