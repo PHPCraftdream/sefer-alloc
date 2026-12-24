@@ -31,8 +31,13 @@ fn serial() -> MutexGuard<'static, ()> {
 }
 
 fn host_madvises() -> bool {
-    std::fs::read_to_string("/sys/kernel/mm/transparent_hugepage/enabled")
-        .is_ok_and(|s| s.contains("[madvise]"))
+    let on = std::fs::read_to_string("/sys/kernel/mm/transparent_hugepage/enabled")
+        .is_ok_and(|s| s.contains("[madvise]"));
+    assert!(
+        on || std::env::var_os("SEFER_REQUIRE_THP_MADVISE").is_none(),
+        "the host must run THP `madvise`"
+    );
+    on
 }
 
 #[cfg(not(feature = "large-region"))]

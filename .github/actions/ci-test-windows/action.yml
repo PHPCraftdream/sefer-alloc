@@ -26,6 +26,17 @@ runs:
         cargo test --locked --features "production free-lane-own-bank misuse-checks internals bench-internals" --test free_lane_payload_start --test free_lane_own_bank 2>&1 | tee "$RUNNER_TEMP/p648-free-lane-bank-windows.log"
         grep -F "test lane_refuses_metadata_addresses_of_both_segment_kinds ... ok" "$RUNNER_TEMP/p648-free-lane-bank-windows.log"
       shell: bash
+    # Windows-only bounds of the lazily committed frontier; no other step has these feature sets.
+    - name: lazy commit frontier (Windows)
+      if: ${{ !cancelled() }}
+      run: |
+        set -euo pipefail
+        cargo test --locked --features "production misuse-checks medium-classes internals bench-internals" --test oxx_r2_02_realloc_lazy_commit_frontier --test r14_4_promotion_move_leg_reduction --test segment_state_reconciliation_dual_enumeration 2>&1 | tee "$RUNNER_TEMP/win-frontier.log"
+        grep -F "test realloc_with_bogus_layout_past_lazy_commit_frontier_rejected_not_crashed ... ok" "$RUNNER_TEMP/win-frontier.log"
+        grep -F "test promotion_rejects_old_layout_past_lazy_frontier_before_copy ... ok" "$RUNNER_TEMP/win-frontier.log"
+        cargo test --locked --features "alloc-global alloc-xthread alloc-decommit fastbin small-segment-lazy-commit internals bench-internals" --test lazy_commit_r12_9_split --test segment_state_reconciliation_dual_enumeration
+        cargo test --locked --features "production numa-aware internals" --test oxx_r2_02_realloc_lazy_commit_frontier
+      shell: bash
     - name: huge page policy runtime (production, Windows)
       if: ${{ !cancelled() }}
       run: cargo test --locked -j 1 --features "production internals bench-internals" --test huge_page_policy_runtime -- --test-threads=1

@@ -41,7 +41,7 @@ runs:
       if: ${{ !cancelled() }}
       # ci-default-shell: preserve original implicit runner shell
       shell: bash -e {0}
-      run: cargo test --locked --test r11_p3_small_sidecar_preflight --features "production hardened internals bench-internals"
+      run: cargo test --locked --test r11_p3_small_sidecar_preflight --test hardened_frees_oom_shrunk_large --features "production hardened internals bench-internals"
     # R14 hotfix (task #299): `tests/r11_4_dealloc_batch_hardened_guards.rs`
     # exercises `HeapCore::dealloc_batch`'s hardened guards (F7/H1), which
     # requires `batch-api` directly -- `hardened` alone does not pull it in

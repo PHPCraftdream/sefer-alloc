@@ -19,8 +19,12 @@ const LARGE_REGION_TESTS = [
   '--test', 'large_region_run_map', '--test', 'large_region_config',
   '--test', 'large_region_heap', '--test', 'large_region_foreign',
   '--test', 'large_region_idle', '--test', 'large_region_gate',
-  '--test', 'large_region_layout_pin',
+  '--test', 'large_region_layout_pin', '--test', 'large_region_refusals',
+  '--test', 'large_region_threads',
 ];
+
+// The THP tests return early on a host without THP `madvise`: with this they fail.
+const NEEDS_THP = { SEFER_REQUIRE_THP_MADVISE: '1' };
 
 /** @type {import('./check-matrix.mjs').CheckRow[]} */
 export const OPTIN_ROWS = [
@@ -87,6 +91,7 @@ export const OPTIN_ROWS = [
   {
     id: 'test-dense-large-huge',
     kind: 'test',
+    env: NEEDS_THP,
     features: 'production dense-large-huge internals bench-internals',
     extraArgs: [
       '--test', 'dense_large_gate_logic', '--test', 'dense_large_gate_heap',
@@ -100,6 +105,7 @@ export const OPTIN_ROWS = [
   {
     id: 'test-dense-large-huge-production-fast',
     kind: 'test',
+    env: NEEDS_THP,
     features: 'production-fast dense-large-huge internals bench-internals',
     extraArgs: [
       '--test', 'dense_large_gate_heap', '--test', 'dense_large_gate_thread',
@@ -112,6 +118,7 @@ export const OPTIN_ROWS = [
   {
     id: 'test-windows-large-64k-pages',
     kind: 'test',
+    env: NEEDS_THP,
     features: 'production windows-large-64k-pages internals bench-internals',
     extraArgs: ['--test', 'dense_large_gate_logic', '--test', 'dense_large_gate_heap'],
     note: 'Without the bundle: the Linux gate is unchanged.',
@@ -121,6 +128,7 @@ export const OPTIN_ROWS = [
   {
     id: 'test-large-region',
     kind: 'test',
+    env: NEEDS_THP,
     features: 'production large-region internals bench-internals',
     extraArgs: LARGE_REGION_TESTS,
     note: 'The run map against its model, the config resolution and the heap.',
@@ -128,6 +136,7 @@ export const OPTIN_ROWS = [
   {
     id: 'test-large-region-production-fast',
     kind: 'test',
+    env: NEEDS_THP,
     features: 'production-fast internals bench-internals',
     extraArgs: [...LARGE_REGION_TESTS, '--test', 'r34_18_heap_core_stack_pressure_pin'],
     note: 'In the bundle, with the layout pin (compiled out under `alloc-stats`).',
@@ -329,5 +338,47 @@ export const OPTIN_ROWS = [
     extraArgs: ['--all-targets'],
     env: { RUSTFLAGS: '-D warnings' },
     note: 'Every target compiles warning-free with run records, also with `carve-first`.',
+  },
+  // Tests whose cfg no other row satisfies (scripts/verify-test-ci-rows.mjs).
+  {
+    id: 'test-production-fast-batch-api',
+    kind: 'test',
+    features: 'production-fast batch-api internals bench-internals',
+    target: { flag: '--test', name: 'batch_tcache' },
+    extraArgs: [
+      '--test', 'r24_8_dealloc_batch_multi_flush', '--test', 'r25_4_dealloc_batch_multi_flush_oracle',
+      '--test', 'r26_5_dealloc_batch_per_block_partition',
+      '--test', 'oxx_r2_03_dealloc_batch_current_for_dealloc',
+    ],
+    note: 'Batch frees into the 128-slot magazine; `--all-features` compiles it out.',
+  },
+  {
+    id: 'test-active-kind-no-directory',
+    kind: 'test',
+    features: 'alloc-global alloc-xthread alloc-stats internals bench-internals',
+    target: { flag: '--test', name: 'r10_active_kind_no_directory' },
+    note: 'The small search without `alloc-segment-directory`.',
+  },
+  {
+    id: 'test-fixed-small-pool',
+    kind: 'test',
+    features: 'alloc-global alloc-decommit internals bench-internals',
+    target: { flag: '--test', name: 'small_pool_fixed_pool_off' },
+    extraArgs: ['--test', 'segment_state_reconciliation_dual_enumeration'],
+    note: 'The pool without `small-pool-adaptive`; the eagerly committed primordial segment.',
+  },
+  {
+    id: 'test-batch-promoted-large',
+    kind: 'test',
+    features: 'alloc-global fastbin batch-api medium-classes internals',
+    target: { flag: '--test', name: 'regression_dealloc_batch_promoted_large_free' },
+    note: 'A batch free of a promoted Large block without `alloc-decommit`.',
+  },
+  {
+    id: 'test-foreign-realloc-bounds',
+    kind: 'test',
+    features: 'production misuse-checks large-reserved-capacity internals bench-internals',
+    target: { flag: '--test', name: 'r6_t50_foreign_realloc_committed_span' },
+    note: 'A foreign `realloc` with a forged layout is refused before the copy.',
   },
 ];
