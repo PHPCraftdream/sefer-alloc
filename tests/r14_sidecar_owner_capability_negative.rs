@@ -549,10 +549,11 @@ fn candidate_rlibs(dirs: &[PathBuf], tag: &str) -> Vec<PathBuf> {
                 })
         })
         .filter(|path| {
-            let name = path.file_name().map_or_else(
-                || std::borrow::Cow::Borrowed(""),
-                |name| name.to_string_lossy(),
-            );
+            let name = path
+                .file_name()
+                .map_or(std::borrow::Cow::Borrowed(""), |name| {
+                    name.to_string_lossy()
+                });
             (name.starts_with("libsefer_alloc-") || name == "libsefer_alloc.rlib")
                 && name.ends_with(".rlib")
         })
