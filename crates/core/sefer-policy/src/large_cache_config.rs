@@ -602,11 +602,7 @@ impl LargeCacheConfig {
     #[doc = include_str!("large_cache_config/docs/p422_release_after_idle.md")]
     #[must_use]
     #[inline]
-    #[cfg(all(
-        feature = "large-cache-idle-release",
-        not(feature = "large-cache-adaptive"),
-        not(feature = "numa-aware")
-    ))]
+    #[cfg(feature = "large-cache-idle-release")]
     pub const fn release_after_idle(mut self) -> Self {
         self.mode = Some(LargeCacheMode::IdleRelease);
         self
@@ -952,11 +948,18 @@ impl LargeCacheConfig {
         clamped * 100 // percent → basis points
     }
 
-    /// Resolve the cache operating mode. Falls back to `Lazy` when unset.
+    /// Resolve the cache operating mode. Falls back to `Lazy` when unset, and
+    /// where `IdleRelease` has no runtime: with `large-cache-adaptive` or
+    /// `numa-aware`.
     #[must_use]
     #[inline]
     pub const fn resolved_mode(&self) -> LargeCacheMode {
         match self.mode {
+            #[cfg(all(
+                feature = "large-cache-idle-release",
+                any(feature = "large-cache-adaptive", feature = "numa-aware")
+            ))]
+            Some(LargeCacheMode::IdleRelease) => LargeCacheMode::Lazy,
             Some(m) => m,
             None => LargeCacheMode::Lazy,
         }

@@ -572,13 +572,10 @@ impl SeferAlloc {
 // getter. No user callback exists anywhere in this design: the setter
 // publishes a whole versioned policy value, and only FRESH Large
 // reservations (the `advise_fresh_large` path) read a coherent snapshot.
-// The value types re-export from the crate root; the mechanism is absent
-// under `numa-aware` and without `alloc-decommit`.
-#[cfg(all(
-    feature = "alloc-global",
-    feature = "alloc-decommit",
-    not(feature = "numa-aware")
-))]
+// The value types re-export from the crate root. Under `numa-aware` the
+// mechanism is absent; the methods stay, so that a feature another crate turns
+// on cannot remove them.
+#[cfg(all(feature = "alloc-global", feature = "alloc-decommit"))]
 impl SeferAlloc {
     /// Publish `policy` process-wide as the next runtime huge-page policy
     /// and return its version. Versions start at 1, increase by exactly one
@@ -599,13 +596,12 @@ impl SeferAlloc {
     ///
     /// # Platform
     ///
-    /// This setter exists only where the fresh-Large advice mechanism exists:
-    /// `alloc-global` + `alloc-decommit` without `numa-aware`. The measured
+    /// Under `numa-aware` there is no huge-page advice for Large blocks and
+    /// the setter returns `HugePagePolicyError::Unsupported`. The measured
     /// default tuple is `Always` advice on supported Linux and `Off` elsewhere
     /// (`ThpTuple::DEFAULT`), so on Android (code-supported, default `Off`,
     /// unmeasured) the setter still publishes and advises; on other non-Linux
-    /// targets the mechanism is a no-op, and under `numa-aware` the whole
-    /// mechanism is excluded — these setter/getter APIs are absent there.
+    /// targets the mechanism is a no-op.
     ///
     /// # Measurement evidence class
     ///
@@ -621,6 +617,12 @@ impl SeferAlloc {
     pub fn set_huge_page_policy(
         policy: crate::alloc_core::HugePagePolicy,
     ) -> Result<u64, crate::alloc_core::HugePagePolicyError> {
+        #[cfg(feature = "numa-aware")]
+        {
+            let _ = policy;
+            Err(crate::alloc_core::HugePagePolicyError::Unsupported)
+        }
+        #[cfg(not(feature = "numa-aware"))]
         sefer_alloc_core::alloc_core::policy::large_thp_runtime::runtime_policy::ThpPolicyRuntime::set(
             &policy,
         )
@@ -635,9 +637,14 @@ impl SeferAlloc {
     /// Platform: same availability as
     /// `set_huge_page_policy` — supported Linux is the measured target,
     /// Android is code-supported (default `Off`) but unmeasured, and on
-    /// other non-Linux targets the mechanism is a no-op; under `numa-aware` these
-    /// getter/setter APIs are absent.
+    /// other non-Linux targets the mechanism is a no-op; under `numa-aware` the
+    /// snapshot is always the unpublished default, whose mode is `Off`.
     pub fn huge_page_policy() -> crate::alloc_core::HugePagePolicySnapshot {
+        #[cfg(feature = "numa-aware")]
+        {
+            crate::alloc_core::HugePagePolicySnapshot::unpublished()
+        }
+        #[cfg(not(feature = "numa-aware"))]
         sefer_alloc_core::alloc_core::policy::large_thp_runtime::runtime_policy::ThpPolicyRuntime::snapshot()
     }
 }

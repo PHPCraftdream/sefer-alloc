@@ -6,6 +6,10 @@ small platform-independent helpers those implementations require. Segment
 and route intentionally share one crate: their source modules depend on each
 other, so splitting them would create a reverse crate dependency.
 
+It is an **internal** crate of `sefer-alloc`: its items are `pub` only so that
+the crates above can use them, and no API stability or SemVer compatibility is
+promised. Those crates require it by exact version. Depend on `sefer-alloc`.
+
 The crate is independently publishable (`0.1.0`) and carries the root
 allocator feature names as default-off toggles. `sefer-alloc` enables it only
 with `alloc-core` and forwards the moved source gates without altering its

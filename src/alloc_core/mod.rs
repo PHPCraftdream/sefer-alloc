@@ -88,11 +88,9 @@ pub use sefer_alloc_core::alloc_core::{
     LargeRegionConfig, LargeRegionMode, LargeRegionStats, ResolvedLargeRegion,
 };
 // Task #343 Stage B v1: runtime huge-page policy value types; the setter /
-// getter on `SeferAlloc` additionally gate on `alloc-global`, and the whole
-// mechanism is absent under `numa-aware`.
+// getter on `SeferAlloc` additionally gate on `alloc-global`.
 #[cfg(feature = "alloc-core")]
 #[cfg(feature = "alloc-decommit")]
-#[cfg(not(feature = "numa-aware"))]
 pub use sefer_alloc_core::alloc_core::policy::large_thp_runtime::{
     HugePagePolicy, HugePagePolicyError, HugePagePolicySnapshot,
 };

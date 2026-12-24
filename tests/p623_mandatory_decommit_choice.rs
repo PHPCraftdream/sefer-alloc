@@ -27,17 +27,6 @@ fn config_resolution_is_mandatory_and_explicit() {
     assert!(release.resolved_decommit_cached_payload());
     assert!(release.dbg_resolved_decommit_cached_payload());
 
-    // The explicit setter overrides either constructor choice.
-    let keep_overridden =
-        LargeCacheConfig::new(CachedPayloadDecommit::Keep).decommit_cached_payload(true);
-    assert!(keep_overridden.resolved_decommit_cached_payload());
-    assert!(keep_overridden.dbg_resolved_decommit_cached_payload());
-
-    let release_overridden =
-        LargeCacheConfig::new(CachedPayloadDecommit::Release).decommit_cached_payload(false);
-    assert!(!release_overridden.resolved_decommit_cached_payload());
-    assert!(!release_overridden.dbg_resolved_decommit_cached_payload());
-
     // Preset constructor forwards the mandatory choice.
     let dense_keep = LargeCacheConfig::large_dense(CachedPayloadDecommit::Keep);
     assert!(!dense_keep.resolved_decommit_cached_payload());

@@ -393,10 +393,9 @@ pub use policy::large_thp::{
 #[cfg(feature = "alloc-core")]
 pub use policy::large_thp_runtime::ReservationOrigin;
 /// Task #343 Stage B v1: the process-wide runtime huge-page policy value
-/// types, present exactly where the runtime setter/getter exist (same
-/// mechanism gate as `ThpRuntime`: `alloc-decommit`, non-NUMA). The
-/// `SeferAlloc` facade methods additionally gate on `alloc-global`.
-#[cfg(all(feature = "alloc-decommit", not(feature = "numa-aware")))]
+/// types. Under `numa-aware` the mechanism is absent and the setter returns
+/// `Unsupported`. The `SeferAlloc` methods additionally gate on `alloc-global`.
+#[cfg(feature = "alloc-decommit")]
 pub use policy::large_thp_runtime::{HugePagePolicy, HugePagePolicyError, HugePagePolicySnapshot};
 #[cfg(feature = "alloc-decommit")]
 pub use policy::large_thp_runtime::{ThpExtent, ThpOrigins};

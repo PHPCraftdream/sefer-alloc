@@ -31,10 +31,9 @@ fn decommitted_hit_keeps_calloc_and_realloc_copy_contract() {
     let layout = Layout::from_size_align(SIZE, 8).unwrap();
     let big_layout = Layout::from_size_align(BIG, 8).unwrap();
     {
-        let mut ac = AllocCore::new_with_config(
-            LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep)
-                .decommit_cached_payload(false),
-        )
+        let mut ac = AllocCore::new_with_config(LargeCacheConfig::new(
+            sefer_alloc::CachedPayloadDecommit::Keep,
+        ))
         .expect("primordial");
         let first = ac.alloc(layout);
         assert!(!first.is_null());
@@ -45,10 +44,9 @@ fn decommitted_hit_keeps_calloc_and_realloc_copy_contract() {
         assert_all_zero(zeroed, SIZE, "OFF alloc_zeroed hit");
         unsafe { ac.dealloc(zeroed, layout) };
     }
-    let mut ac = AllocCore::new_with_config(
-        LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep)
-            .decommit_cached_payload(true),
-    )
+    let mut ac = AllocCore::new_with_config(LargeCacheConfig::new(
+        sefer_alloc::CachedPayloadDecommit::Release,
+    ))
     .expect("primordial");
     let before = AllocCore::dbg_large_payload_decommit_count();
     let first = ac.alloc(layout);

@@ -38,14 +38,10 @@ pub enum LargeCacheMode {
     /// `docs/perf/P416_LARGE_CACHE_GRADUAL_RELEASE_DESIGN.md` §4, notes
     /// `docs/perf/P422_IDLE_RELEASE_IMPLEMENTATION_NOTES.md` §1–§3, runtime
     /// decisions §9).
-    /// Compiled only under
-    /// `all(feature = "large-cache-idle-release", not(feature =
-    /// "large-cache-adaptive"), not(feature = "numa-aware"))`
-    /// — off by default and never part of `production` (which implies
-    /// `large-cache-adaptive`, so production builds cannot select it);
-    /// unavailable under both excluded combinations
-    /// (`large-cache-idle-release` + `large-cache-adaptive`, and
-    /// `large-cache-idle-release` + `numa-aware`).
+    /// Exists with the feature `large-cache-idle-release`, off by default and
+    /// never part of `production`. Under `large-cache-adaptive` (which
+    /// `production` implies) or `numa-aware` it resolves to `Lazy`: see
+    /// `LargeCacheConfig::resolved_mode`.
     /// Select via `LargeCacheConfig::new(CachedPayloadDecommit::Keep).release_after_idle()` (the sole
     /// opt-in handle; do not construct the variant directly — the constructor
     /// is the reviewed spelling). No public config field is added; this
@@ -162,10 +158,10 @@ pub enum LargeCacheMode {
     ///
     /// ## Build-matrix exclusions and stage-2 status
     ///
-    /// Excluded under `large-cache-adaptive` (its learned-target decay timer
+    /// No runtime under `large-cache-adaptive` (its learned-target decay timer
     /// reuses the same `last_decay_tick`/mode-dispatch state this mode
     /// reinterprets; the interaction is unreviewed — P416 §9, P422 §3/§8) and
-    /// also cfg-excluded under `numa-aware` (distinct reservation path; the THP
+    /// none under `numa-aware` (distinct reservation path; the THP
     /// runtime release ledger is cfg-excluded there, so a THP-accounting
     /// claim would be false — P416 §6). **Stage 2 (task #391) is
     /// implemented**: under the enabled feature a stored `IdleRelease`
@@ -174,10 +170,6 @@ pub enum LargeCacheMode {
     /// branch and runtime module do not compile. THP budget semantics are
     /// unchanged: the mapping's charge returns only after a confirmed whole
     /// native release.
-    #[cfg(all(
-        feature = "large-cache-idle-release",
-        not(feature = "large-cache-adaptive"),
-        not(feature = "numa-aware")
-    ))]
+    #[cfg(feature = "large-cache-idle-release")]
     IdleRelease,
 }

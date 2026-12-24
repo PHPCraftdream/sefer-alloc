@@ -57,6 +57,11 @@ pub fn large_payload_address_matches(address: usize, base: usize, payload_offset
     base.checked_add(payload_offset) == Some(address)
 }
 
+/// Whether this crate was built with `debug_assertions`: it then writes the
+/// per-block state bytes that the crates above it check.
+#[doc(hidden)]
+pub const DEBUG_ASSERTIONS: bool = cfg!(debug_assertions);
+
 pub use segment::remote_bitmap;
 pub use segment::segment_header;
 pub use segment::segment_layout::SegmentLayout;

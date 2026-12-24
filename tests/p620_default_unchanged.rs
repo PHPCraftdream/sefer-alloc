@@ -168,14 +168,10 @@ fn defaults_are_unchanged_and_preset_is_opt_in_only() {
     );
     assert_ne!(profile_default.huge_page_extent, preset.huge_page_extent);
 
-    // The preset forwards the explicit choice too, and the setter still
-    // overrides either constructor choice.
+    // The preset forwards the explicit choice too.
     assert!(!preset.resolved_decommit_cached_payload());
     let preset_release = LargeCacheConfig::large_dense(CachedPayloadDecommit::Release);
     assert!(preset_release.resolved_decommit_cached_payload());
-    assert!(!preset_release
-        .decommit_cached_payload(false)
-        .resolved_decommit_cached_payload());
 
     // `SeferAlloc::new(CachedPayloadDecommit::Keep)` and
     // `with_config(LargeCacheConfig::new(CachedPayloadDecommit::Keep))` are

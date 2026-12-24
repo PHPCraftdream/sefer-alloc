@@ -53,7 +53,7 @@ impl LargeCacheConfig {
     /// compile-time sugar over existing public setters.** `large_dense(choice)`
     /// takes the mandatory [`CachedPayloadDecommit`] `choice` and applies it
     /// to `decommit_cached_payload`; explicit setters chained after it still
-    /// win, including `.decommit_cached_payload(bool)`. The unchanged baseline
+    /// win. The unchanged baseline
     /// behavior is obtained by passing `CachedPayloadDecommit::Keep` (which is
     /// what all existing callers now pass explicitly). `Profile` is
     /// orthogonal: it sets only headroom and the small-pool axes and never

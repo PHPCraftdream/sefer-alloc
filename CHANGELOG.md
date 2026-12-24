@@ -20,13 +20,21 @@ see [docs/changelog/README.md](docs/changelog/README.md) for the table of conten
 
 ## [0.3.0] (unreleased)
 
+### Tests that no CI command ran, task #614 (2026-12-24)
+
+- [CI] `verify-test-ci-rows.mjs` matches the `cfg` of every root test with every CI command. It found 24 tests that never ran, among them checks against a forged `Layout` in `realloc` and one test written the same day. Fifteen have rows now; the other nine are listed with their reason. The THP rows fail on a host without THP `madvise` instead of passing empty.
+- [test] `large_region_threads` (the shipped `Auto` mode with foreign frees and exiting owners), `large_region_refusals` (the size limit, a refused mapping, a refused route). Five older files check what their names promise: they passed on an empty cache, a null pointer, or a block still in the magazine.
+
 ### Settings that did nothing or switched other things off, task #612 (2026-12-24)
 
 - [correctness fix] `SeferAlloc::with_profile(Profile::new(), choice)` set the pool and the headroom to their own defaults explicitly, and an explicit value switches `peak-retention` and `large-region` off. An axis left at its default now writes nothing, so the default profile equals `SeferAlloc::new(choice)` in `production-fast` too.
 - [correctness fix] With `small-pool-adaptive` (in `production`), `pool_segments` and `pool_byte_cap` had no effect except `0`. An explicit baseline is now the floor of the adaptive target: it starts there and decay does not lower it further. Without an explicit baseline nothing changes.
 - **Breaking:** `LargeCacheConfig` and `SmallSegmentPoolConfig` are `#[non_exhaustive]`. Their fields were private in 0.2.1 and became public by accident; build them with `new` and the setters.
+- **Breaking:** `LargeThpMode`, `ThpExtent`, `ThpOrigins` and `HugePagePolicyError` are `#[non_exhaustive]`. The setter `decommit_cached_payload(bool)` is gone: the constructor takes the choice.
+- [correctness fix] Turning one feature on no longer removes the API of another. Under `numa-aware` the `HugePagePolicy` types and methods stay and the setter returns `HugePagePolicyError::Unsupported`; `release_after_idle()` stays under `large-cache-adaptive` and `numa-aware` and resolves to `Lazy`.
+- [build] The internal crates (`sefer-policy`, `sefer-segment`, `sefer-alloc-core`, `sefer-registry`, `sefer-platform`, `sefer-ghost`, `sefer-concurrent`) are required by exact version: they promise no compatibility, and a later 0.1.x must not reach a released `sefer-alloc`. A build that gives them different `debug-assertions` is refused at compile time; it would have dropped every free.
 - [docs] The default budget of the Large cache and `LargeCachePolicy::DiverseTurnover` are described as they work.
-- [test] `an_explicit_baseline_is_the_floor_of_the_target`; `profile` compares `peak-retention` and `large-region` with the default config.
+- [test] `api_under_excluding_features`; `an_explicit_baseline_is_the_floor_of_the_target`; `profile` compares `peak-retention` and `large-region` with the default config.
 
 ### CI and packaging: checks that could stay green or never run, task #615 (2026-12-24)
 

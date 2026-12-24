@@ -65,12 +65,8 @@ hardened = ["fastbin", "misuse-checks", "sefer-alloc-core?/hardened"]
 internals = ["sefer-alloc-core?/internals"]
 large-cache-extended = ["alloc-decommit", "sefer-alloc-core?/large-cache-extended"]
 # Task #391 (P416/P422) stage 1: pure forwarding mirror of the root crate's
-# `large-cache-idle-release` (default off, NOT part of `production`); the cfg
-# gate itself lives in sefer-policy (`LargeCacheMode::IdleRelease` /
-# `release_after_idle()`). Not selectable together with
-# `large-cache-adaptive` or `numa-aware` at the source level — the gated
-# items use
-# `all(feature = "large-cache-idle-release", not(feature = "large-cache-adaptive"), not(feature = "numa-aware"))`.
+# `large-cache-idle-release` (default off, NOT part of `production`). With
+# `large-cache-adaptive` or `numa-aware` the mode resolves to `Lazy`.
 large-cache-idle-release = ["alloc-decommit", "sefer-alloc-core?/large-cache-idle-release"]
 large-cache-adaptive = ["large-cache-extended", "sefer-alloc-core?/large-cache-adaptive"]
 small-pool-adaptive = ["alloc-decommit", "sefer-alloc-core?/small-pool-adaptive"]
@@ -91,10 +87,10 @@ virgin-zero-skip = ["alloc-decommit", "sefer-alloc-core?/virgin-zero-skip"]
 [dependencies]
 aligned-vmem = { path = "../../platform/aligned-vmem", version = "0.2", optional = true, default-features = false }
 once-ptr-cell = { path = "../../primitives/once-ptr-cell", version = "0.1", optional = true }
-sefer-alloc-core = { path = "../sefer-alloc-core", version = "0.1", optional = true, default-features = false }
-sefer-ghost = { path = "../../primitives/sefer-ghost", version = "0.1", optional = true }
+sefer-alloc-core = { path = "../sefer-alloc-core", version = "=0.1.0", optional = true, default-features = false }
+sefer-ghost = { path = "../../primitives/sefer-ghost", version = "=0.1.0", optional = true }
 sefer-platform = { workspace = true, optional = true }
-sefer-segment = { path = "../sefer-segment", version = "0.1", optional = true, default-features = false }
+sefer-segment = { path = "../sefer-segment", version = "=0.1.0", optional = true, default-features = false }
 
 [lints.rust]
 unsafe_code = "deny"

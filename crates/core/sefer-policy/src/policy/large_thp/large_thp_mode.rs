@@ -21,6 +21,7 @@
 /// Process-wide (the first explicit config published wins whole). Effective on
 /// Linux/Android only; a no-op elsewhere and excluded under `numa-aware`.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum LargeThpMode {
     /// Never gives positive advice; on supported Linux eligible fresh Large
     /// reservations are instead pinned `madvise(MADV_NOHUGEPAGE)`. The

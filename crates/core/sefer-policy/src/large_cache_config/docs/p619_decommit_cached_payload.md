@@ -28,12 +28,8 @@ a `LargeCacheConfig` takes it explicitly: `LargeCacheConfig::new(choice)`,
 There is no `Default` implementation for `CachedPayloadDecommit` and no
 default-value constant. `Keep` is the former `false`
 value (cached payload stays committed — the measured baseline branch);
-`Release` is the former `true` value. The `.decommit_cached_payload(bool)`
-setter remains as an explicit override (`true` -> `Release`, `false` ->
-`Keep`) and always wins over the constructor choice; it survives
-`Copy`/`Debug` round-trips. The earlier staged default-flip plan is
-superseded by owner decision 2026-12-21 (task #544 / P623): there is no
-default to flip.
+`Release` is the former `true` value. The constructor is the only place to choose
+(owner decision 2026-12-21, task #544 / P623: there is no default).
 
 Platform semantics (compile-time gate
 `Reservation::decommit_reclaims_and_zeroes()`): on Linux/Android the deposit

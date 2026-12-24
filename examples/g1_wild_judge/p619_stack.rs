@@ -122,7 +122,7 @@ impl P619 {
         sefer_alloc::LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep);
 
     /// `sefer_decommit_on` (design §3.1 arm 3): the baseline chain plus ONLY
-    /// `.decommit_cached_payload(true)`.
+    /// `CachedPayloadDecommit::Release`.
     #[cfg(all(
         feature = "internals",
         feature = "bench-internals",
@@ -130,7 +130,7 @@ impl P619 {
         not(feature = "numa-aware")
     ))]
     const DECOMMIT_ON_CONFIG: sefer_alloc::LargeCacheConfig =
-        Self::BASELINE_CONFIG.decommit_cached_payload(true);
+        sefer_alloc::LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Release);
 
     /// The EXACT config a P619 arm requests, for the requested/readback JSON
     /// (never a hardcoded duplicate). `sefer_cache_off` reads the existing

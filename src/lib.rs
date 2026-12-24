@@ -401,9 +401,8 @@ pub use alloc_core::{
 };
 // Task #343 Stage B v1: the process-wide runtime huge-page policy types.
 // The `SeferAlloc` setter/getter methods additionally gate on `alloc-global`;
-// the whole mechanism is absent under `numa-aware`.
+// under `numa-aware` the setter returns `Unsupported`.
 #[cfg(all(feature = "alloc-core", feature = "alloc-decommit"))]
-#[cfg(not(feature = "numa-aware"))]
 pub use alloc_core::{HugePagePolicy, HugePagePolicyError, HugePagePolicySnapshot};
 // Re-exported so a caller of `SegmentLayout::try_class_for` (size-classes
 // round-4 prepublish review P2-1) can name/match the error type without
