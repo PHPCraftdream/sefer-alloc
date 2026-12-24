@@ -14,7 +14,7 @@
 
 use sefer_registry::registry::HeapCore;
 
-#[cfg(all(windows, target_arch = "x86_64"))]
+#[cfg(all(windows, target_arch = "x86_64", not(miri)))]
 mod imp {
     use super::HeapCore;
     use core::sync::atomic::{AtomicU32, Ordering::Relaxed};
@@ -105,7 +105,7 @@ mod imp {
     }
 }
 
-#[cfg(not(all(windows, target_arch = "x86_64")))]
+#[cfg(not(all(windows, target_arch = "x86_64", not(miri))))]
 mod imp {
     use super::HeapCore;
 

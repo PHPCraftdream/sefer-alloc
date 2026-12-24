@@ -139,7 +139,7 @@ unexpected_cfgs = { level = "warn", check-cfg = ['cfg(loom)', 'cfg(kani)', 'cfg(
     # `examples/rp2_owner_phase_judge.rs` (set via
     # `RUSTFLAGS="--cfg rp2_mimalloc"` for the mimalloc binary; default build
     # is the SeferAlloc arm). See that file's module doc.
-    'cfg(rp2_mimalloc)', 'cfg(sefer_ghost)',
+    'cfg(rp2_mimalloc)', 'cfg(p675_budget)', 'cfg(sefer_ghost)',
     # P504 (task #444): the compact prefix is a real Cargo feature
     # (`compact-segment-prefix`), so it needs no check-cfg entry. `cfg(miri)`
     # is listed because the effective-layout predicate consults it.
@@ -539,7 +539,8 @@ class-run-records = ["alloc-global", "sefer-segment?/class-run-records"]
 free-lane-own-bank = ["alloc-global", "fastbin", "sefer-segment?/free-lane-own-bank", "sefer-alloc-core?/free-lane-own-bank", "sefer-registry?/free-lane-own-bank"]
 # Default-off bundle on top of `free-lane-own-bank`: 128-slot magazine for
 # 16..144 B and 64-slot up to 1024 B (64 blocks per depot exchange), grouped free-list links written by magazine flushes, and a
-# write prefetch of the next block on small issue. `hardened` removes the whole
+# write prefetch of the next block on small issue. x86_64: the CPU must accept
+# `prefetchw` (64-bit NetBurst does not). `hardened` removes the whole
 # bundle. NOT part of `production`.
 small-lane-batch = ["free-lane-own-bank", "sefer-alloc-core?/small-lane-batch", "sefer-registry?/small-lane-batch"]
 production = ["alloc-global", "alloc-xthread", "alloc-decommit", "fastbin", "alloc-segment-directory", "primordial-lazy-commit", "large-cache-adaptive", "small-pool-adaptive", "compact-segment-prefix"]
@@ -2988,6 +2989,11 @@ required-features = ["production"]
 # P673 (task #618): Large blocks freed by another thread, peak memory.
 [[example]]
 name = "p673_large_handoff"
+required-features = ["production"]
+
+# P675 (task #618): G1 workloads in several threads, memory of idle threads.
+[[example]]
+name = "p675_mt_g1"
 required-features = ["production"]
 
 # P454 (task #454, design docs/perf/P454_P410_GLOBAL_ALLOCATOR_DESIGN.md):
