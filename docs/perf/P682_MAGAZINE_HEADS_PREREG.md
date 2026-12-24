@@ -30,5 +30,6 @@ calls on a static `SeferAlloc`.
 - Neither, or fewer than six such machines after four runs: dropped as unproven.
 
 **Expectation, stated in advance:** 1 to 2 %; a pass alone may still leave the 7763 above 1.10.
-The proof that the change is active is the depth counters unchanged and the disassembly step of
-the run showing the returned pointer loaded from the new array.
+The change has no switch at run time, so every measured call takes it; that the compiler really
+loads the returned pointer from the new array is read from a disassembly of the head build, made
+by a separate CI job before the first dispatch.
