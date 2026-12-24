@@ -287,20 +287,6 @@ impl AllocCore {
         true
     }
 
-    /// The byte budget a deposit is checked against: the configured budget, or
-    /// none while the policy is on and the caller did not set one.
-    #[inline]
-    pub(in crate::alloc_core) fn large_cache_effective_budget(&self) -> Option<usize> {
-        let budget = self.large_cache_budget_bytes?;
-        if self.decay_config.adaptive && self.decay_config.adaptive_budget {
-            // No budget the caller did not ask for: the base slots keep what the
-            // production cache keeps, the extension slots open only under the
-            // learned target.
-            return None;
-        }
-        Some(budget)
-    }
-
     /// One decay interval passed: forget 1/16 of every histogram weight (half
     /// if the interval was quiet: no mistake, hits under 1/8 of the extra),
     /// let the peak follow `live` down by 1/8 of the distance, recompute the
@@ -355,6 +341,11 @@ impl AllocCore {
     #[doc(hidden)]
     pub fn dbg_set_large_cache_adaptive(&mut self, on: bool) {
         self.decay_config.adaptive = on;
+        // The fixed extension (policy off) has the extended default budget.
+        if self.decay_config.adaptive_budget {
+            self.large_cache_budget_bytes = (!on)
+                .then_some(crate::alloc_core::large_cache_config::DEFAULT_EXTENDED_BUDGET_BYTES);
+        }
     }
 }
 
@@ -375,10 +366,6 @@ impl AllocCore {
         _usable: usize,
     ) -> bool {
         false
-    }
-    #[inline(always)]
-    pub(in crate::alloc_core) fn large_cache_effective_budget(&self) -> Option<usize> {
-        self.large_cache_budget_bytes
     }
 }
 
@@ -611,5 +598,14 @@ impl AllocCore {
         _base: *mut u8,
     ) -> bool {
         true
+    }
+}
+
+#[cfg(feature = "alloc-decommit")]
+impl AllocCore {
+    /// The byte budget a deposit is checked against; `None` = unbounded.
+    #[inline(always)]
+    pub(in crate::alloc_core) fn large_cache_effective_budget(&self) -> Option<usize> {
+        self.large_cache_budget_bytes
     }
 }

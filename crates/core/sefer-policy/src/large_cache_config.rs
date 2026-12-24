@@ -126,8 +126,8 @@ pub const DEFAULT_DECAY_INTERVAL_MS: u64 = 1000;
 pub const DEFAULT_DECAY_RATE_PERCENT: u32 = 10;
 
 /// R14-5 (task #290), revised R17-9 (task #326): default byte-budget ceiling
-/// applied ONLY when the `large-cache-extended` feature is compiled in AND
-/// the caller has not explicitly set
+/// applied ONLY when `large-cache-extended` is compiled in without
+/// `large-cache-adaptive` AND the caller has not explicitly set
 /// [`budget_bytes`](LargeCacheConfig::budget_bytes).
 ///
 /// ## Why this exists
@@ -196,8 +196,8 @@ pub const DEFAULT_DECAY_RATE_PERCENT: u32 = 10;
 /// behaviour for callers who have measured their own workload and want it.
 ///
 /// Base-cache behaviour (feature `large-cache-extended` OFF) is completely
-/// unaffected — `resolved_budget_bytes` only branches on this constant when
-/// the feature is compiled in, so the base 8-slot cache's `None`-means-
+/// unaffected — `resolved_budget_bytes` only branches on this constant in
+/// that combination, so the base 8-slot cache's `None`-means-
 /// unbounded default is byte-for-byte unchanged (the feature-OFF build in
 /// `tests/large_cache_extended_off_no_overflow_capacity.rs` continues to
 /// pass with the old unbounded-by-default behaviour; the ON-build coverage
@@ -865,29 +865,30 @@ impl LargeCacheConfig {
         b / DEPOT_BUDGET_GRAIN * DEPOT_BUDGET_GRAIN
     }
 
-    /// Resolve the byte budget. `None` = unbounded (no admission limit).
+    /// The byte budget a heap built from this config enforces; `None` =
+    /// unbounded.
     ///
-    /// R14-5 (task #290): when `large-cache-extended` is compiled in AND the
-    /// caller never called [`budget_bytes`](Self::budget_bytes) (the stored
-    /// field is `None`), this resolves to
-    /// [`DEFAULT_EXTENDED_BUDGET_BYTES`] rather than `None` — see that
-    /// constant's doc for the full rationale (RSS-retention hazard the
-    /// extension introduces once slot count alone stops being a meaningful
-    /// bound). An explicit `.budget_bytes(n)` call (any `n`, including `0`)
-    /// always wins over this fallback, exactly like every other resolver in
-    /// this module. Base-cache builds (feature OFF) are unaffected: the
-    /// stored `None` resolves to `None` exactly as before this task.
+    /// An explicit [`budget_bytes`](Self::budget_bytes) (any value, including
+    /// `0`) always wins. Unset, it is `None`, except with
+    /// `large-cache-extended` and without `large-cache-adaptive`, where it is
+    /// [`DEFAULT_EXTENDED_BUDGET_BYTES`].
     #[must_use]
     #[inline]
     pub const fn resolved_budget_bytes(&self) -> Option<usize> {
-        #[cfg(feature = "large-cache-extended")]
+        #[cfg(all(
+            feature = "large-cache-extended",
+            not(feature = "large-cache-adaptive")
+        ))]
         {
             match self.budget_bytes {
                 Some(v) => Some(v),
                 None => Some(DEFAULT_EXTENDED_BUDGET_BYTES),
             }
         }
-        #[cfg(not(feature = "large-cache-extended"))]
+        #[cfg(not(all(
+            feature = "large-cache-extended",
+            not(feature = "large-cache-adaptive")
+        )))]
         {
             self.budget_bytes
         }

@@ -670,20 +670,10 @@ impl AllocCore {
     }
 
     /// P381 (task continuation) MEASUREMENT-ONLY: the byte budget a Large
-    /// deposit is ACTUALLY checked against right now — the configured
-    /// budget, or `None` while the adaptive policy is on and the caller did
-    /// not set one (the base slots keep what the production cache keeps;
-    /// the extension slots open only under the learned target; see
-    /// `large_cache_effective_budget`). This is deliberately separate from
-    /// [`dbg_large_cache_budget`](Self::dbg_large_cache_budget): under
-    /// `large-cache-adaptive` production builds the SAVED budget
-    /// (`Some(256 MiB)` default) and the EFFECTIVE admission budget
-    /// (`None` for a caller-unset budget) legitimately disagree, and a
-    /// readback that treats requested == resolved == effective is wrong for
-    /// exactly that case. Thin read-only delegation — pure arithmetic over
-    /// already-loaded fields, no sidecar access, no mutation. Gated
-    /// `internals` + `bench-internals` (no production caller, and no
-    /// regression test of its own yet → CLAUDE.md's benchmark-hook rule 2)
+    /// deposit is checked against right now; `None` = unbounded. Thin
+    /// read-only delegation — no sidecar access, no mutation. Gated
+    /// `internals` + `bench-internals` (no production caller → CLAUDE.md's
+    /// benchmark-hook rule 2)
     /// + `alloc-decommit` (the underlying fn's gate).
     #[cfg(feature = "internals")]
     #[cfg(feature = "bench-internals")]
