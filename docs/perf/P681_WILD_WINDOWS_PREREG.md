@@ -30,3 +30,6 @@ Classes with fewer than three machines are listed, not judged. No bound moves af
 
 **Reported without a rule:** `head/base` for `wild`, a second measurement of P674's 0.976;
 peak commit.
+
+Addition, 2026-12-24, before the first dispatch: the head is `a643e939566765d04578c1405930dcb2388e1a67`
+(upstream PR 693). The rules stand.
