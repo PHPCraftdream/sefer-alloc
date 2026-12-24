@@ -7,26 +7,26 @@ blanked, braces give the item path); G1's `crates/verify/ghost-lint` on `syn` re
 
 ## 1. Ordering sites
 
-947 calls that carry a memory ordering (atomic methods, fences, and wrappers such as
-`HeapSlot::cas_state` whose arguments name an ordering) in 121 files of `src/**` and
+949 calls that carry a memory ordering (atomic methods, fences, and wrappers such as
+`HeapSlot::cas_state` whose arguments name an ordering) in 120 files of `src/**` and
 `crates/**/src/**`; each is claimed by exactly one of 79 scopes.
 
 | class | sites | of all sites |
 |---|---:|---:|
-| S | 13 | 13/947 |
-| cache | 14 | 14/947 |
-| counter | 340 | 340/947 |
-| ghost | 24 | 24/947 |
-| id | 9 | 9/947 |
-| kani | 1 | 1/947 |
-| lock-local | 40 | 40/947 |
-| non-atomic | 3 | 3/947 |
-| protocol | 260 | 260/947 |
-| test-hook | 236 | 236/947 |
-| twin | 7 | 7/947 |
-| **claimed** | **947** | 947/947 |
-| unclaimed | 0 | 0/947 |
-| claimed twice | 0 | 0/947 |
+| S | 13 | 13/949 |
+| cache | 14 | 14/949 |
+| counter | 341 | 341/949 |
+| ghost | 24 | 24/949 |
+| id | 9 | 9/949 |
+| kani | 1 | 1/949 |
+| lock-local | 40 | 40/949 |
+| non-atomic | 3 | 3/949 |
+| protocol | 261 | 261/949 |
+| test-hook | 236 | 236/949 |
+| twin | 7 | 7/949 |
+| **claimed** | **949** | 949/949 |
+| unclaimed | 0 | 0/949 |
+| claimed twice | 0 | 0/949 |
 
 Classes: `protocol` — the ordering is part of a cross-thread protocol (P-id in §2); `lock-local` —
 Relaxed under a lock, an owned pin or `&mut`; `counter` — statistics nobody synchronises on;
@@ -50,7 +50,7 @@ harness; `non-atomic` — named scanner false positives.
 | P6 | route pin cache fast path | A | 0 | 1 | 0 | — | yes (already #[path]) | ghost | G6 |
 | P7 | sidecar bitmap: publish / guarded cut / scan | A | 5 | 2 | 0 | R0-21 | yes (loom_sidecar_bitmap_actual.rs) | ghost | G6 |
 | P8 | small sidecar: leaf pointer publication, pin lifetime | A | 37 | 3 | 0 | R0-22 | yes: loom_sidecar_bitmap_actual compiles leaf_classes.rs (its cfg(loom) leaf construction is P18) and loom_b4_r1_pin_cache the small sidecar behind real route pins | translate | G6 |
-| P9 | terminal Large: phase word | S | 15 | 1 | 0 | R0-21 | yes: tests/loom_terminal_large.rs compiles reservation_state.rs and terminal_words.rs onto loom atomics | translate | G6 |
+| P9 | terminal Large: phase word | S | 14 | 1 | 0 | R0-21 | yes: tests/loom_terminal_large.rs compiles reservation_state.rs and terminal_words.rs onto loom atomics | translate | G6 |
 | P10 | terminal owner drain: owner credits \|\| cut | S | 0 | 1 | 0 | R0-21 R5b-10 | no: credits live in AllocCore | keep+R5 | G6 |
 | P11 | active-kind index membership \|\| terminal publication | S | 0 | 1 | 0 | — | no: index is part of SegmentTable | keep+R5+R3 | G6 |
 | P12 | depot across slot recycle | S | 0 | 1 | 0 | — | no: owner-only plain storage bound as &'static mut | keep+R8+R3+R5 | G4 |
@@ -64,7 +64,7 @@ harness; `non-atomic` — named scanner false positives.
 | P20 | maintenance service start/worker state | none | 6 | 0 | 0 | — | no: process-wide static STATE plus std Mutex/Condvar wait_timeout_while and a detached std::thread worker in an infinite periodic loop | rules + integration tests | G6 |
 | P21 | exact-object shard lock + live hint | A | 7 | 1 | 0 | — | yes: tests/loom_exact_shard_actual.rs compiles exact_shard.rs onto loom primitives (sync names through super) | ghost | G6 |
 | P22 | route ShardLock (spin lock over the directory shard) | S | 5 | 1 | 0 | — | yes: one AtomicBool | translate (with P5) | G2 |
-| P23 | remote-free ingress: producer notify \|\| owner take/arm/full drain (SC-6 A-exact) | A | 11 | 1 | 0 | — | yes: tests/loom_g1_ingress_exact.rs includes ingress.rs and sidecar_bitmap.rs | ghost | SC-6 |
+| P23 | remote-free ingress: producer notify \|\| owner take/arm/full drain (SC-6 A-exact) | A | 13 | 1 | 0 | — | yes: tests/loom_g1_ingress_exact.rs includes ingress.rs and sidecar_bitmap.rs | ghost | SC-6 |
 | P24 | large-THP tuple cell (write-once publication) | none | 15 | 1 | 0 | — | yes: tests/loom_thp_tuple_cell.rs compiles the production thp_tuple_cell.rs (#[path]) onto the concurrency atomics; oracles: a reader never sees a torn tuple (result is exactly one candidate or the default), exactly one distinct-tuple publisher wins, a same-tuple race follows the over-count contract, and the model terminates under every interleaving (no spin) | rules + actual-source model + integration tests | J13b |
 | P25 | large-THP budget ledger (advised bytes, bounded CAS reserve) | none | 5 | 1 | 0 | — | yes: tests/loom_thp_ledger.rs compiles the production thp_budget_ledger.rs (#[path]) onto the concurrency atomics; oracles: racing 6 MiB reserves against an 8 MiB budget never hand out more than the budget (an unconditional fetch_add reserve fails this), grants are exact granule multiples, and the ledger is empty after every thread returns exactly its own grant | rules + actual-source model + integration tests | J13b |
 | P26 | large-THP deterministic control ordinal and diagnostic telemetry | none | 18 | 0 | 0 | — | no: this runtime uses process-wide core atomics; the deterministic selector is separately pure-tested, and no runtime model is claimed | rules + pure selector tests | J13b |
@@ -357,13 +357,14 @@ Decision: **translate (with P5)** — loom_route_pin_unlink models it as loom::s
 
 ### P23 — remote-free ingress: producer notify || owner take/arm/full drain (SC-6 A-exact)
 
-Prod: `crates/core/sefer-segment/src/segment/segment_route/directory/ingress.rs`, `crates/core/sefer-segment/src/segment/segment_route/route_state/pin.rs::publish_small_borrowed`, `crates/core/sefer-segment/src/segment/remote_bitmap/sidecar_bitmap.rs::publish`, `crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small/find_segment/ingress_discovery.rs::drain_notified_slot`.
+Prod: `crates/core/sefer-segment/src/segment/segment_route/directory/ingress.rs`, `crates/core/sefer-segment/src/segment/segment_route/route_state/pin.rs::publish_small_borrowed`, `crates/core/sefer-segment/src/segment/segment_route/route_state/pin.rs::publish_large`, `crates/core/sefer-segment/src/segment/remote_bitmap/sidecar_bitmap.rs::publish`, `crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small/find_segment/ingress_discovery.rs::drain_notified_slot`, `crates/core/sefer-alloc-core/src/alloc_core/alloc_core/sidecar_drain.rs::drain_notified_large`.
 
 - I1 NOTIFIED => the slot bit is set in the heap mask, or its notifier is between the CAS and the summary RMW, or the owner took the bit and has neither returned it to the mask (post) nor finished arm -> fence -> full drain
 - I2 store-buffering: producer pending fetch_or(SeqCst) then state load(SeqCst); owner state store(ARMED, Release), fence(SeqCst), then a full drain: the drain sees the bit or the producer sees ARMED and notifies
 - I3 ARMED is written only by the owner, after taking the slot bit, followed by the fence and a full drain
 - I4 NOTIFIED is written only by the producer CAS from ARMED, or at birth of a route without a heap cell
 - I5 after its terminal RMW the producer touches only its pinned entry state and the process-lifetime heap cell
+- I6 a Large route is published once, notifies once and is never re-armed: whoever clears its bit retires it or finds it retired; a Small take returns the bits of active Large slots
 - loom: `tests/loom_g1_ingress_exact.rs`
 
 Decision: **ghost** — SC-6 A-exact (docs/perf/g1_scan/SC6_ORACLE.md, .rush spec): a negative discovery answer of an armed heap is trusted; R1 pins every ingress ordering, R3 the publish->check, mask->summary, store->fence and arm->drain orders; ghost events ingress/notified and ingress/taken
@@ -455,7 +456,7 @@ Decision: **rules + integration-test pinning of the positional counter matrix; m
 | `P4/registry-walk` | protocol | P4 | 2 | stats walk relies on count/initialised Acquire publication |
 | `P5/directory-pin` | protocol | P5 | 3 | pin refcount and linked flag |
 | `P5/directory-locked` | lock-local | P5 | 35 | Block/BlockIndex/spare/ptr/root/sidecar atomics are Relaxed and touched under the shard lock or via an owned pin (I4) |
-| `P23/ingress` | protocol | P23 | 11 | per-route ingress state and per-heap notification cell (SC-6 A-exact) |
+| `P23/ingress` | protocol | P23 | 13 | per-route ingress state and per-heap notification cell (SC-6 A-exact) |
 | `P5/pin-linked` | protocol | P5 | 1 | RoutePin::linked Acquire |
 | `P22/shard-lock` | protocol | P22 | 5 | spin lock |
 | `P7/sidecar-bitmap` | protocol | P7 | 5 | publish fetch_or / class store / cut swap |
@@ -472,7 +473,7 @@ Decision: **rules + integration-test pinning of the positional counter matrix; m
 | `P8/class-runs-leaf-mark` | protocol | P8 | 1 | class-run-records: the owner reads its own copy mark Relaxed |
 | `P8/class-runs-forget-copy` | protocol | P8 | 2 | class-run-records: the retained reset clears the owner-only mark and counter |
 | `P9/large-state` | protocol | P9 | 13 | phase word |
-| `P9/segment-magic` | protocol | P9 | 2 | segment magic is retired with a Release store before the segment is released/reclaimed |
+| `P9/segment-magic` | protocol | P9 | 1 | segment magic is retired with a Release store before the segment is released/reclaimed |
 | `P9/kani` | kani | — | 1 | proof harness reads |
 | `P13/epoch-pending` | protocol | P13 | 3 | false-full flag |
 | `P14/epoch-len` | protocol | P14 | 4 | region length |
@@ -493,7 +494,7 @@ Decision: **rules + integration-test pinning of the positional counter matrix; m
 | `cache/process-exit` | cache | — | 2 | resolved function pointer cache (windows); Relaxed: idempotent |
 | `id/generators` | id | — | 7 | unique-id / incarnation generators: Relaxed RMW gives uniqueness, no ordering needed |
 | `cache/slab-advice-refusal` | cache | — | 4 | process-lifetime monotone slab-pool-disabled capability cache; Relaxed because no payload publication depends on it |
-| `counter/statics` | counter | — | 258 | statistics / diagnostic counters: Relaxed, no protocol reads them; P332's FRESH_ADVICE_(ATTEMPTS\|SUBMITTED_BYTES) and REALLOC_MOVE_LEG_LARGE_DRAIN_CALLS are excluded here because protocol P332 owns them (P332/fresh-advice-origin-counters, P332/realloc-move-leg-drain-entry-counter); task #343's STALE_POLICY_OBSERVATIONS is excluded because protocol P343 owns it (P343/stale-diagnostics) |
+| `counter/statics` | counter | — | 259 | statistics / diagnostic counters: Relaxed, no protocol reads them; P332's FRESH_ADVICE_(ATTEMPTS\|SUBMITTED_BYTES) and REALLOC_MOVE_LEG_LARGE_DRAIN_CALLS are excluded here because protocol P332 owns them (P332/fresh-advice-origin-counters, P332/realloc-move-leg-drain-entry-counter); task #343's STALE_POLICY_OBSERVATIONS is excluded because protocol P343 owns it (P343/stale-diagnostics) |
 | `counter/directory-stats` | counter | — | 19 | directory statistics counters accessed via root_compat::directory_stats const-fn accessors: Relaxed, no protocol reads them (P2.1 moved the statics behind accessors; same semantics as counter/statics) |
 | `counter/per-heap` | counter | — | 13 | per-heap hit counters published Relaxed (owner-written, read by stats) |
 | `counter/pin-cache-macro` | counter | — | 1 | macro_rules! count bumps a static counter |

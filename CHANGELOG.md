@@ -32,6 +32,7 @@ see [docs/changelog/README.md](docs/changelog/README.md) for the table of conten
 - [chore] `sefer-alloc` no longer lists `once-ptr-cell` as its own dependency; `sefer-registry` still uses it. `aligned-vmem` loses the empty feature `large-cache-idle-release`, which no release had.
 - [chore] The judges of the closed huge-page and big-block studies are gone (`g1_j13b_judge`, `g1_big_judge`, their shared code, scripts, tests and the CI job `j13b-judge-preparation`). The tests of the shipped huge-page policy (`j13b_control_*`, `j13b_thp_*`, `j13b_cadence_*`, `j13b_learning_*`) stay.
 - [test] The tests, ghost rules and CI rows of these features went with them.
+
 ### One call does a bounded amount of work, task #611 (2026-12-24)
 
 - [perf(runtime)] Decay after a pause gave back everything that was due inside one call: 40 ms for one Large allocation in `production` after nine idle seconds (`docs/perf/P669_LONGEST_CALL.md`). One call now releases at most about 16 MiB, or one span when it is larger; the next Large calls release the rest without reading the clock. The same holds for the shared small pool of `peak-retention` (four segments per call) and the idle memory of `large-region`, also when its density gate opens or closes. A program that makes a single Large call after the pause therefore keeps the rest until its next one.
