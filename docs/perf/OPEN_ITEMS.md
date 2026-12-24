@@ -227,6 +227,14 @@ stays as an `[L]` revisit item; no runtime change shipped for it. Evidence:
    > - **Next trigger:** a report of too much resident memory on Windows, or a request for the feature in `production`.
    > - **Evidence:** `docs/perf/P653_WINDOWS_PAIRS_RESULTS.md`, `docs/perf/P653_WINDOWS_PAIRS_DIGEST_PAGES64K_V2.md`; behaviour: `tests/windows_64k_pages*.rs`, `crates/platform/aligned-vmem/tests/windows_64k_pages*.rs`.
 
+174. **[A] `large_dense` in several threads: `production-fast` loses its lead over mimalloc.** (Filed 2026-12-24, P675, task #632.)
+
+   > **Current state**
+   > - **Status:** OPEN — cause unknown.
+   > - **Current number-or-verdict:** same total work, `production-fast` / mimalloc wall time: Windows 0.725 with 1 thread, 1.152 with 4; Linux 0.936 and 1.078 (3 machines per system, no interval).
+   > - **Next trigger:** task #632: is it a cost each new heap pays before its density gate opens, the shared retention budget, or the kernel's memory-map lock?
+   > - **Evidence:** `docs/perf/P675_THREADS.md`, `docs/perf/P675_THREADS_summary.csv`.
+
 131. **[D] D1″ — sidecar с одной картой классов и ленивым обнулением по водяному знаку (C2 из D1′), запаркован с условиями входа.** (Filed 2026-10-29; `docs/perf/D1_PRIME_VERDICT.md`.)
 
    > **Current state**
