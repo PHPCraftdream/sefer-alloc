@@ -181,7 +181,8 @@ pub(crate) fn advise_fresh_large(
     let capture_mode = match tuple.mode {
         LargeThpMode::Off => 0,
         LargeThpMode::Always => 1,
-        LargeThpMode::Auto => 2,
+        // `Auto`.
+        _ => 2,
     };
     #[cfg(feature = "bench-internals")]
     let diag_min_bytes = match (origin, tuple.huge_page_realloc_min_bytes) {
