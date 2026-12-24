@@ -190,7 +190,7 @@
     {
       "id": "test-windows",
       "metadata": "84448d4d595d97d33c7d1b6321b1c0d2ebefd1e1574559476b170cbdc6e479a7",
-      "steps": "4421ab39b5289ad4dbcd706ef96c89e96740b59c08ad710f05928ba59d84febf"
+      "steps": "920b875c182c4d56c0f9be36bbc202f188e5cffb2295b80438ff42d38f513de4"
     },
     {
       "id": "test-macos",
@@ -270,7 +270,7 @@
     {
       "id": "kani",
       "metadata": "b1486c82123d9942d5fb6aff6c3fdca92de4904c110ce9b3688bdaa28de5c53f",
-      "steps": "29239e67ba5210f8e2af89ec7ca6a066d999af1f50f78c3660149ef5912d980e"
+      "steps": "35c6a7a0d1c8721d6c18c814135346da798c9e84ce1d256a5f31f8f89456dc27"
     },
     {
       "id": "loom-alloc-global",
@@ -280,7 +280,7 @@
     {
       "id": "loom-xthread",
       "metadata": "65632a4ecdc7dbb25657a1c505a9dbfe0d3e420dea67daeeeecd62ad3ecb90ab",
-      "steps": "dc124afe01be04b8317aaffeacabeac655902e236e78e641ceb825d83afeaae1"
+      "steps": "4e8896cc4a96743499a4c112f03a62901f1bca55952f14ec71ed2b0dd3e0623c"
     },
     {
       "id": "loom-experimental",

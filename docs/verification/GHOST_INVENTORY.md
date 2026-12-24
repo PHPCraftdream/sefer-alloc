@@ -7,26 +7,26 @@ blanked, braces give the item path); G1's `crates/verify/ghost-lint` on `syn` re
 
 ## 1. Ordering sites
 
-949 calls that carry a memory ordering (atomic methods, fences, and wrappers such as
-`HeapSlot::cas_state` whose arguments name an ordering) in 120 files of `src/**` and
-`crates/**/src/**`; each is claimed by exactly one of 79 scopes.
+952 calls that carry a memory ordering (atomic methods, fences, and wrappers such as
+`HeapSlot::cas_state` whose arguments name an ordering) in 121 files of `src/**` and
+`crates/**/src/**`; each is claimed by exactly one of 80 scopes.
 
 | class | sites | of all sites |
 |---|---:|---:|
-| S | 13 | 13/949 |
-| cache | 14 | 14/949 |
-| counter | 341 | 341/949 |
-| ghost | 24 | 24/949 |
-| id | 9 | 9/949 |
-| kani | 1 | 1/949 |
-| lock-local | 40 | 40/949 |
-| non-atomic | 3 | 3/949 |
-| protocol | 261 | 261/949 |
-| test-hook | 236 | 236/949 |
-| twin | 7 | 7/949 |
-| **claimed** | **949** | 949/949 |
-| unclaimed | 0 | 0/949 |
-| claimed twice | 0 | 0/949 |
+| S | 13 | 13/952 |
+| cache | 17 | 17/952 |
+| counter | 341 | 341/952 |
+| ghost | 24 | 24/952 |
+| id | 9 | 9/952 |
+| kani | 1 | 1/952 |
+| lock-local | 40 | 40/952 |
+| non-atomic | 3 | 3/952 |
+| protocol | 261 | 261/952 |
+| test-hook | 236 | 236/952 |
+| twin | 7 | 7/952 |
+| **claimed** | **952** | 952/952 |
+| unclaimed | 0 | 0/952 |
+| claimed twice | 0 | 0/952 |
 
 Classes: `protocol` — the ordering is part of a cross-thread protocol (P-id in §2); `lock-local` —
 Relaxed under a lock, an owned pin or `&mut`; `counter` — statistics nobody synchronises on;
@@ -491,6 +491,7 @@ Decision: **rules + integration-test pinning of the positional counter matrix; m
 | `hook/inject-flags` | test-hook | — | 19 | fault-injection / test-control flags |
 | `cache/page-size` | cache | — | 4 | idempotent cache of a process constant; Relaxed: every writer stores the same value |
 | `cache/virtual-alloc2` | cache | — | 4 | resolved function pointer or process-lifetime off switch (windows-64k-pages); Relaxed: idempotent, publishes no data |
+| `cache/tls-slot-offset` | cache | — | 3 | offset of the process TLS slot, set once; Relaxed: the value is the whole message, it publishes no data |
 | `cache/process-exit` | cache | — | 2 | resolved function pointer cache (windows); Relaxed: idempotent |
 | `id/generators` | id | — | 7 | unique-id / incarnation generators: Relaxed RMW gives uniqueness, no ordering needed |
 | `cache/slab-advice-refusal` | cache | — | 4 | process-lifetime monotone slab-pool-disabled capability cache; Relaxed because no payload publication depends on it |

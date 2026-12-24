@@ -40,7 +40,7 @@ runs:
     # `commit_range` really commits on Windows, and the depot records are 512 B here.
     - name: magazine, depot and foreign frees (production-fast, Windows)
       if: ${{ !cancelled() }}
-      run: cargo test --locked --no-fail-fast --features "production-fast internals bench-internals" --test small_lane_batch --test deep_magazine --test heap_core_depot --test g1_k7_depot_overflow --test g1_k7_depot_overflow_config --test g1_k7_depot_overflow_max --test g1_k7_depot_overflow_order --test class_run_records_real --test class_run_records_core --test class_run_records_bad_free --test global_alloc_mt --test nl3_safe_xthread_churn_integrity --test nl3_xthread_pingpong_reuse --test nl7_safe_large_realloc_integrity
+      run: cargo test --locked --no-fail-fast --features "production-fast internals bench-internals" --test heap_slot_binding --test free_lane_own_bank --test small_lane_batch --test deep_magazine --test heap_core_depot --test g1_k7_depot_overflow --test g1_k7_depot_overflow_config --test g1_k7_depot_overflow_max --test g1_k7_depot_overflow_order --test class_run_records_real --test class_run_records_core --test class_run_records_bad_free --test global_alloc_mt --test nl3_safe_xthread_churn_integrity --test nl3_xthread_pingpong_reuse --test nl7_safe_large_realloc_integrity
       shell: bash
     - name: huge page policy runtime (production, Windows)
       if: ${{ !cancelled() }}
