@@ -11,6 +11,21 @@ Only the latest published `0.x` release on [crates.io](https://crates.io)
 receives security patches. Users on older releases are encouraged to upgrade.
 
 
+## What the allocator does not do
+
+- **It does not erase memory.** A new block from `alloc` can hold what its last
+  owner wrote, also another thread, and the first bytes of a reused small block
+  hold allocator data with heap addresses (8 bytes; up to 36 with
+  `small-lane-batch`). Safe Rust cannot read them; `unsafe` or FFI code that hands
+  out an uninitialised buffer can leak them. Programs erase their own secrets.
+  `alloc_zeroed` always returns zeroes. `CachedPayloadDecommit::Release` is a
+  memory setting, not a way to erase data.
+- **`production` does not check for misuse.** A double free, a foreign or an
+  interior pointer is undefined behaviour, as the `GlobalAlloc` contract says.
+  `misuse-checks` and `hardened` reject part of such calls. `small-lane-batch`
+  accepts more damaged free-list links than `production` does.
+
+
 ## Reporting a vulnerability
 
 **Do not open a public GitHub issue for security vulnerabilities.**

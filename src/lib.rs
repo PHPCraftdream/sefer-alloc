@@ -28,9 +28,8 @@
 //!
 //! ## Scope (honest)
 //!
-//! This is an *application-level* store, not a drop-in global allocator. For a
-//! process-wide allocator, use `SeferAlloc` (opt-in `production` feature) or
-//! reach for `mimalloc`.
+//! The handle store ([`Region`]) is an application-level tool. The process-wide
+//! allocator is `SeferAlloc`, behind the opt-in `production` feature.
 //!
 //! ## Monitoring `SeferAlloc` in production (`stats()`)
 //!

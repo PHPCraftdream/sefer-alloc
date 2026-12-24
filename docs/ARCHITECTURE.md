@@ -207,7 +207,8 @@ segment header and metadata are laid out as follows:
   [0x001000] PageMap        (per-page Kind: Free / SmallClass(idx) / Large)
   [after]    BinTable       (per-size-class free-list head, intrusive pointers
                              into payload blocks)
-  [after]    AllocBitmap    (1 bit per MIN_BLOCK slot -- O(1) double-free guard)
+  [after]    state bytes    (1 per MIN_BLOCK granule; only with `misuse-checks`,
+                             `hardened` or debug assertions)
   [payload]  block data     (carved by bump cursor, returned to callers)
 ```
 
@@ -285,12 +286,10 @@ array-based magazine per size class is layered in `HeapCore` on top of
 the segment substrate. Alloc pops from `slots[c][count[c]-1]` (a
 pointer load + count decrement — no metadata touch); free pushes to the
 same array. Miss/overflow paths go through the per-class refill/flush
-batch APIs against the underlying `AllocCore`. The M2 double-free
-guarantee for the two own-thread resting places (this class's magazine
-and the BinTable free list) is enforced by two hot-metadata oracles run
-unconditionally on every free — an in-magazine `slots` scan and the
-BinTable `is_free` bitmap — with the free path **never touching the
-block body**. Stats (`tcache_hits`, refill/flush counts) are collected
+batch APIs against the underlying `AllocCore`. The free path of
+`production` **never touches the block body** and does not check for a double
+free; with `misuse-checks` (and in debug builds) one state byte per block
+rejects a free of a block that is not live. Stats (`tcache_hits`, refill/flush counts) are collected
 on the miss path. See `docs/FASTBIN_DESIGN.md` for the full design and
 the historical R2 ring residual note (task #164), which does not describe
 the current terminal-sidecar ingress.

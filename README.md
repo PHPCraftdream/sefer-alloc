@@ -46,6 +46,7 @@ small-segment-pool retention (task #282). Without `alloc-decommit` the
 be recycled until they are decommitted; long-running processes with
 many small-segment carve/decay cycles will pin slots and eventually
 hit the `MAX_SEGMENTS` cap (see `## Honest limitations` below for the
+exact number and the reasoning behind it).
 
 **Known defect (P1-box, accepted).** Free-list links live inside freed small blocks. If a block is freed
 through a by-value `Box` whose receiving frame is still executing when the allocator links it into a free
@@ -54,10 +55,9 @@ Borrows report undefined behaviour (protector violation). No native crash or mis
 aliasing models are experimental, and this is not a guarantee that none exists. Re-issuing those bytes while
 the freeing frame is live is a separate model limit shared by any allocator on a shared reservation. Tracked
 as `docs/CORRECTNESS_OPEN_ITEMS.md` item 164; do not describe this allocator as "Miri-clean" without this caveat.
-exact number and the reasoning behind it).
 
 For the bare `no_std` + `alloc` handle-store core, see
-[Two faces](#two-faces) below; for the full feature matrix, see
+[`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md); for the full feature matrix, see
 [Features matrix](#features-matrix).
 
 ---
@@ -107,7 +107,7 @@ deployments, see [Configuration](#configuration) below.
 
 With `dense-large-huge` (opt-in, part of `production-fast`) a heap whose fresh Large blocks turn out densely written gets huge-page advice on its further fresh Large mappings, at any Large size and over the whole usable span. A 2 MiB region of an advised mapping is then resident as a whole once any byte of it is written, so each live or cached mapping can hold up to 2 MiB more than on base pages, and a program that turns sparse keeps that until the gate closes and those mappings are released. Mappings made before the gate opened are not re-advised.
 
-With `windows-large-64k-pages` (opt-in, in no bundle; 64-bit Windows) the same
+With `windows-large-64k-pages` (opt-in, part of `production-fast`; 64-bit Windows) the same
 density gate decides about page size instead of advice: while it is open a fresh
 Large mapping is reserved with 64 KiB pages, so touching one byte of it brings in
 64 KiB. A live or cached mapping made then keeps those pages until it is
@@ -712,7 +712,7 @@ distances yields the retention that would have prevented 90 % of recent mistakes
 learned extra, never more than the heap's own recent peak of live Large bytes, and opens extension slots (up to 256 total)
 only under that target. It starts as the base cache (no byte budget unless you set `budget_bytes`). When the habit
 stops (an interval with no mistakes and little use of the retained memory) the extra halves each interval and decay releases
-3/4 of the excess per step, returning memory toward the `headroom_bytes` floor. To use the old fixed 8-slot behavior, build without `large-cache-adaptive` and `large-cache-extended` (there is no runtime mode switch); use the other `production` features: `alloc-global alloc-xthread alloc-decommit fastbin alloc-segment-directory small-pool-adaptive primordial-lazy-commit`. J14 C2's warm 2 GiB free/re-alloc rounds ran at mimalloc speed (sefer/mi 0.96–1.17) versus 27–67× slower without; its formal NO-GO was solely the Windows many-16x128 MiB A/A cell (0.949–1.000) not containing 1, accepted by the owner on 2026-11-25. The separate Windows A/B found `large` x/base 0.655 (0.602–0.712) and x/mi 0.952 (0.803–1.128); ratios only meaningful (CPU-capped run). See [`docs/perf/P217_ADAPTIVE_PROMOTION.md`](docs/perf/P217_ADAPTIVE_PROMOTION.md) for the bounded interpretation and full data.
+3/4 of the excess per step, returning memory toward the `headroom_bytes` floor. To use the old fixed 8-slot behavior, build without `large-cache-adaptive` and `large-cache-extended` (there is no runtime mode switch); use the other `production` features: `alloc-global alloc-xthread alloc-decommit fastbin alloc-segment-directory small-pool-adaptive primordial-lazy-commit compact-segment-prefix`. J14 C2's warm 2 GiB free/re-alloc rounds ran at mimalloc speed (sefer/mi 0.96–1.17) versus 27–67× slower without; its formal NO-GO was solely the Windows many-16x128 MiB A/A cell (0.949–1.000) not containing 1, accepted by the owner on 2026-11-25. The separate Windows A/B found `large` x/base 0.655 (0.602–0.712) and x/mi 0.952 (0.803–1.128); ratios only meaningful (CPU-capped run). See [`docs/perf/P217_ADAPTIVE_PROMOTION.md`](docs/perf/P217_ADAPTIVE_PROMOTION.md) for the bounded interpretation and full data.
 
 ```rust
 use sefer_alloc::{CachedPayloadDecommit, SeferAlloc, LargeCacheConfig, LargeCacheMode};
@@ -732,7 +732,7 @@ static GLOBAL: SeferAlloc = SeferAlloc::with_config(CONFIG);
 
 | Method | Default | What it does |
 |---|---|---|
-| `.budget_bytes(N)` | `None` (unbounded) | Per-shard hard ceiling on total cached bytes. Set to your container's RSS limit. FIFO eviction fires before admitting a new span that would exceed the limit. `0` ⇒ cache disabled (nothing is cached). |
+| `.budget_bytes(N)` | `None` (unbounded) | Hard ceiling on cached bytes **per heap, that is per thread**. In a container divide the memory left for the cache by the number of threads that use Large blocks; the RSS limit itself is not a safe value. FIFO eviction fires before admitting a new span that would exceed the limit. `0` ⇒ cache disabled (nothing is cached). |
 | `.headroom_bytes(N)` | `256 MiB` | Anti-thrash floor — the decay step does NOT release bytes below this level. Higher headroom = more memory retained between ticks (less aggressive trimming). |
 | `.decay_interval_ms(N)` | `1000` ms | Monotonic elapsed-time period for counting due decay steps, not minimum spacing between invocations. Each eligible clock check processes up to eight due intervals; the timer advances by `due × interval`, retaining the remainder and excess whole-interval debt for later invocations. A step computes the current excess and FIFO-evicts whole spans toward `excess × rate`. A zero interval means "one step per eligible event" under `Lazy` only; under the feature-gated `IdleRelease` mode (`release_after_idle()`) an explicit zero is clamped at config resolution to the default 1000 ms interval. |
 | `.decay_rate_percent(N)` | `10` % | Fraction of the excess released per tick, integer percent in `[1, 100]` (clamped). `10` ⇒ release 10 % per tick (self-damping exponential decay); `100` ⇒ flush all excess in one tick. |
@@ -797,6 +797,8 @@ large it can get, and what bounds it, so a deployment can add up the worst case 
 | `.pool(pool_segments, pool_byte_cap)` (empty small segments; baseline default 16 MiB, adaptive ceiling 256 MiB under `production`'s `small-pool-adaptive`) | per heap | without `small-pool-adaptive`: `min(pool_segments, pool_byte_cap / 4 MiB)` × 4 MiB committed (default 16 MiB); under `production`'s `small-pool-adaptive` the adaptive target instead rises toward the 64 segments / 256 MiB ceiling — the baseline `min(...)` does NOT cap it (set the `adaptive_pool_*` knobs to bound it, or a baseline knob to `0` to disable) | decay on allocator activity, not while the thread is idle; `trim`, thread exit |
 | `.peak_retention_bytes` (only with `peak-retention`) | per process | the value (default 768 MiB) on top of the rows above | decay ticks, up to 128 MiB per interval from each of the pool and the Large cache; `trim`, thread exit |
 | `.depot_budget_bytes` (parked magazines) | per heap | the budget (default 1 MiB) plus the fixed 241,408 B floor | decay on cold events; `trim`, thread exit |
+| `.large_region(..)` (only with `large-region`, Linux) | per heap | idle region memory up to `headroom_bytes` (default 256 MiB) on top of the same floor of the Large cache; under strict overcommit, `RLIMIT_AS` or `RLIMIT_DATA` each region of 256 MiB counts in full | decay ticks; the gate closing; `trim`, thread exit |
+| class tables of dense small segments (Linux, no setting) | per process | up to 256 KiB per 4 MiB segment of blocks below 1 KiB that was ever live at once | nothing: freed tables are reused, never returned to the OS |
 | `.route_pin_cache_slots` (foreign-free route cache) | per freeing thread, count set process-wide | slots × ≈ 0.29 MiB of route descriptors (default 32 slots ≈ 9.3 MiB) | a miss sweeps dead entries; thread exit |
 | `.huge_page_after_segments` (Linux huge pages) | per process | up to 2 MiB per hinted segment that is only lightly touched; none below the threshold | the kernel splits or reclaims under pressure; segment release |
 | `.windows_64k_pages_after_segments` (only with `windows-64k-pages`) | per process | up to 60 KiB per touched 64 KiB step of a segment from the threshold on; none below it | segment release |
@@ -926,7 +928,7 @@ is not a claim of tested support for every target that satisfies it.
 | Target class | Region-only (`Region<T>`) | Allocator (`alloc-core`/`production`/…) |
 |---|---|---|
 | x86_64 (linux-gnu, windows-msvc) | supported (CI) | supported (CI) |
-| aarch64 (linux-gnu via cross, apple-darwin) | supported (CI) | supported (CI, incl. weak-memory rows) |
+| aarch64 (linux-gnu via cross, apple-darwin) | supported (CI) | supported (CI: linux-gnu under `qemu-user`, which does not model weak memory; apple-darwin on real hardware) |
 | other 64-bit pointer-width targets | expected to work, not CI-tested, no claim | not CI-tested; 64-bit layout gate alone does not establish OS-backend or atomic/provenance support |
 | 32-bit pointer-width targets (e.g. i686-*) | supported (std or no_std) | REJECTED at compile time by the R2-17 gate; metadata/magazine bounds, atomics and pointer provenance require a separate 32-bit audit |
 
@@ -1372,7 +1374,8 @@ a biased reservation: OS release token, usable metadata root and aligned
 payload are distinct. Segment metadata includes a `SegmentHeader` (kind, magic, bump
 cursor, owner state, NUMA node id, live-count); a `page_map` (one byte per
 page, per-page descriptor); a `BinTable` (per-size-class free-list heads);
-an `AllocBitmap` (1 bit per `MIN_BLOCK` slot, the O(1) double-free guard).
+and, only in builds with `misuse-checks` or debug assertions, one state byte per
+`MIN_BLOCK` granule.
 Foreign-free sidecars are independent System allocations outside the payload.
 
 A self-hosted `SegmentTable` carved from the **primordial** segment indexes
@@ -2034,9 +2037,10 @@ These losses include the cost of defensive checks and the crate's confined
 unsafe seams under `production`. `GlobalAlloc::dealloc` still requires a
 currently live allocation, the matching `Layout`, and exactly one free;
 double-free is outside its unsafe-caller contract even while the segment
-remains mapped. Own-thread magazine/bitmap and stale-offset checks reject
-some invalid frees as no-ops, but this is defence-in-depth, **not** a
-"double-free of LIVE/MAPPED memory = no-op, never UB" guarantee. In
+remains mapped. `production` does not check for it; with `misuse-checks` the
+state-byte and stale-offset checks reject some invalid frees as no-ops, but this
+is defence-in-depth, **not** a "double-free of LIVE/MAPPED memory = no-op, never
+UB" guarantee. In
 particular, duplicate frees while a terminal sidecar publication is pending
 violate that contract; the bitmap/state-word protocol is not a license to
 free one live allocation twice. Mapped foreign-pointer rejection is
@@ -2147,11 +2151,11 @@ The full safety stack and the relationship between layers is documented in
 | `lazy-commit-fault-injection` | `alloc-lazy-commit` + `aligned-vmem/fault-injection` | TEST-ONLY fixture: the ONLY manifest edge compiling aligned-vmem's commit fault-injection hooks, armed by the R7-B2/B4 grow-on-carve rollback tests to force a REAL commit to fail at an exact point in a live allocation sequence | off; only `--all-features` and fault-arming test configurations enable it — no production or opt-in bundle turns it on | Not application API. Cost caveat even when nothing is armed: one uncontended mutex acquire per commit; `production` deliberately never compiles the hook (`tests/release_graph_no_fault_injection.rs` asserts the split). |
 
 **Feature-inventory note (docs-only audit, task #355).** The root
-`Cargo.toml` `[features]` section defines **exactly 47 keys, including
-`default`**, and the table above now has **exactly 47 rows, one per key
+`Cargo.toml` `[features]` section defines **exactly 48 keys, including
+`default`**, and the table above now has **exactly 48 rows, one per key
 (the `default` alias included)** — **0 row-less matrix keys**; every
 manifest key appears exactly once. Categories: `default` is the
-default-on alias (`["std"]`); **`production`** bundles the eight
+default-on alias (`["std"]`); **`production`** bundles the nine
 production features; **consumer-relevant opt-in** features
 (`alloc-core`, `alloc-xthread`, `alloc-global`, `alloc-decommit`,
 `alloc-segment-directory`, `fastbin`, `primordial-lazy-commit`,
@@ -2173,7 +2177,7 @@ for the all-combinations build tier. The default is `std`; the exact
 alloc-segment-directory + primordial-lazy-commit + large-cache-adaptive +
 small-pool-adaptive + compact-segment-prefix` (nine features, no diagnostics — `alloc-stats`,
 `internals`, `bench-internals` are deliberately excluded). The manifest is
-the source of truth; a full per-feature audit (each of the 46 keys with
+the source of truth; a full per-feature audit (each of the 48 keys with
 its README coverage status) lives in
 [`docs/USER_FLAGS_AUDIT.md`](docs/USER_FLAGS_AUDIT.md).
 [Code-derived: `Cargo.toml` `[features]` — 48 keys counted (33 before task #391 added `large-cache-idle-release`, 34 before task #388 added `carve-first`, 35 before task #444 added `compact-segment-prefix`; `large-dense-levers`, `free-route-bank-first`, `free-lane-own-bank` `small-lane-batch`, `production-fast`, `peak-retention`, `windows-64k-pages`, `windows-large-spans`, `class-run-records`, `dense-large-huge`, `large-region` and `windows-large-64k-pages` came later); the README matrix carries a row per key, matching the manifest one-for-one]
@@ -3063,19 +3067,22 @@ cargo run --release --example rss_probe --features "alloc-global alloc-xthread a
   Forking an activated multithreaded process or unloading allocator code
   while the worker exists is unsupported.
 
-- **Cross-thread frees of interior pointers are dropped, not honored.** The
-  terminal sidecar records a block's size class only in the block's start
-  granule, so a foreign `dealloc` of a 16-aligned interior offset into a live
-  block is dropped at the producer and counted in `foreign_or_unroutable_frees`
-  instead of corrupting the owner's free list or live credit. Residual: a
+- **Cross-thread frees of interior pointers are dropped only with
+  `misuse-checks` (or `hardened`).** The terminal sidecar records a block's size
+  class only in the block's start granule, so those builds drop a foreign
+  `dealloc` of a 16-aligned interior offset into a live block at the producer and
+  count it in `foreign_or_unroutable_frees`. `production` and `production-fast`
+  do not check: the owner meets the record later and aborts the process, on its
+  own thread. Such a free breaks the `GlobalAlloc` contract in every build. Residual: a
   granule-aligned foreign free whose offset equals a live block's start is
   indistinguishable from a valid remote free of that block and is honored
   (block starts carry no owner-thread identity).
 
-- **Own-thread small frees have an asymmetric class check.** The default path
-  rejects offsets not divisible by the supplied class stride, but a coincident-
-  divisible wrong-class free is rejected only by `hardened`'s exact owner-class
-  check; that check's owner decision after the PR #57 iai A/B was ~33 Ir/free.
+- **Own-thread small frees are not checked in `production`.** A wrong pointer
+  or layout goes into the magazine and is issued again. `misuse-checks` rejects
+  offsets not divisible by the supplied class stride; a coincident-divisible
+  wrong-class free is rejected only by `hardened`'s exact owner-class check
+  (~33 Ir/free in the PR #57 iai A/B).
 
 - **Single-thread small-class hot path is ~1.2–2× behind `mimalloc`.** The
   flamegraph at [`docs/PROFILE_FLAMEGRAPHS.md §1`](docs/PROFILE_FLAMEGRAPHS.md)
