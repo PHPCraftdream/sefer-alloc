@@ -63,10 +63,8 @@ impl Drop for SerialGuard {
 }
 
 /// Full magazine depth of the 64 B class.
-const PINNED_DEPTH: usize = if cfg!(all(feature = "deep-magazine", not(feature = "hardened"))) {
+const PINNED_DEPTH: usize = if cfg!(all(feature = "small-lane-batch", not(feature = "hardened"))) {
     128
-} else if cfg!(feature = "small-lane-batch") {
-    64
 } else {
     16
 };

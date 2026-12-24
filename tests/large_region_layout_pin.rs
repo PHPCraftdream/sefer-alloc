@@ -1,5 +1,5 @@
-//! `large-region` moves no field of `AllocCore` or `HeapCore`: the pinned
-//! offsets are the same with and without the feature. `cargo check --tests`
+//! `large-region`, part of `production-fast`, moves no field of `AllocCore` or
+//! `HeapCore`: the offsets were pinned before it joined. `cargo check --tests`
 //! enforces them. Rejects: any region field that changes the size or the order
 //! of the core (an added field, or the handle losing the size, alignment or
 //! place of the token it replaces).
@@ -33,23 +33,7 @@ const CORE: [usize; 28] = [
     0, 840, 1332, 848, 1232, 1240, 608, 1248, 1256, 624, 656, 1320, 1264, 1272, 1280, 1288, 1324,
     1328, 1430, 1432, 1434, 1296, 672, 1304, 784, 1436, 728, 1488,
 ];
-/// `deep-magazine`: 64 more slots in each of the 49 classes before these fields.
-const DEEP: usize = if cfg!(feature = "deep-magazine") {
-    49 * 512
-} else {
-    0
-};
-const HEAP: [usize; 9] = [
-    0,
-    1488,
-    1504,
-    1512,
-    26992 + DEEP,
-    27012 + DEEP,
-    27000 + DEEP,
-    27008 + DEEP,
-    27016 + DEEP,
-];
+const HEAP: [usize; 9] = [0, 1488, 1504, 1512, 52080, 52100, 52088, 52096, 52104];
 
 const fn same(a: &[usize], b: &[usize]) -> bool {
     let mut i = 0;

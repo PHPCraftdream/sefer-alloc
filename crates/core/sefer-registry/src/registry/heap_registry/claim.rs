@@ -825,7 +825,7 @@ unsafe fn bind_slot_counters(slot: &'static HeapSlot, heap: *mut HeapCore) {
     heap_ref.bind_large_cache_hits(&slot.remote.large_cache_hits);
 }
 
-/// Build the heap of a slot; `deep-magazine` leaves its empty magazine slots
+/// Build the heap of a slot; `small-lane-batch` leaves its empty magazine slots
 /// unwritten.
 ///
 /// # Safety
@@ -837,12 +837,12 @@ unsafe fn build_slot(
     dst: &mut core::mem::MaybeUninit<HeapCore>,
     choice: crate::alloc_core::CachedPayloadDecommit,
 ) -> bool {
-    #[cfg(all(feature = "deep-magazine", not(feature = "hardened")))]
+    #[cfg(all(feature = "small-lane-batch", not(feature = "hardened")))]
     {
         // SAFETY: the caller's never-written slot storage is all zero.
         unsafe { HeapCore::init_slot(idx, dst, choice) }
     }
-    #[cfg(not(all(feature = "deep-magazine", not(feature = "hardened"))))]
+    #[cfg(not(all(feature = "small-lane-batch", not(feature = "hardened"))))]
     {
         HeapCore::init_in(idx, dst, choice)
     }
@@ -859,12 +859,12 @@ unsafe fn build_slot_with_config(
     dst: &mut core::mem::MaybeUninit<HeapCore>,
     config: crate::alloc_core::LargeCacheConfig,
 ) -> bool {
-    #[cfg(all(feature = "deep-magazine", not(feature = "hardened")))]
+    #[cfg(all(feature = "small-lane-batch", not(feature = "hardened")))]
     {
         // SAFETY: the caller's never-written slot storage is all zero.
         unsafe { HeapCore::init_slot_with_config(idx, dst, config) }
     }
-    #[cfg(not(all(feature = "deep-magazine", not(feature = "hardened"))))]
+    #[cfg(not(all(feature = "small-lane-batch", not(feature = "hardened"))))]
     {
         HeapCore::init_in_with_config(idx, dst, config)
     }

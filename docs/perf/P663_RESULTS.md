@@ -69,3 +69,7 @@ records `docs/perf/p663/with_spans2/`; both sides at `5202f7b66`. The first run 
 - **Verdict: GO, including the peak condition.** It is the verdict if `windows-large-spans` joins `production-fast`.
 - Activation as registered: 214 Large reservations with 64 KiB pages in `large_dense`, 0 elsewhere.
 - `large_dense` head/mi by processor: Xeon 0.725 to 0.757, EPYC 9V45 0.745, 7763 0.835 and 9V74 0.842 (one host each).
+
+## Owner decision, 2026-12-24
+
+`windows-large-spans` joins `production-fast`, and with it `windows-large-64k-pages`, by the rule.

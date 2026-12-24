@@ -56,7 +56,7 @@ runs:
         grep -F "test native::large_span_is_one_exact_region ... ok" "$RUNNER_TEMP/win-large-spans.log"
         cargo test --locked --features "production windows-large-spans internals bench-internals" --test regression_merged -- regression_inplace_large_realloc regression_large_cache_span_usable_stable regression_r6_t22 2>&1 | tee "$RUNNER_TEMP/win-large-spans-merged.log"
         grep -F 'foreign_window_key_rejects_without_pointer_arithmetic_ub ... ok' "$RUNNER_TEMP/win-large-spans-merged.log"
-        cargo test --locked --features "production-fast windows-large-spans internals bench-internals" --test windows_large_spans --test peak_retention 2>&1 | tee "$RUNNER_TEMP/win-large-spans-fast.log"
+        cargo test --locked --features "production-fast internals bench-internals" --test windows_large_spans --test peak_retention 2>&1 | tee "$RUNNER_TEMP/win-large-spans-fast.log"
         grep -F "test native::doubling_chain_moves_three_times ... ok" "$RUNNER_TEMP/win-large-spans-fast.log"
       shell: bash
     - name: windows-large-64k-pages (residency query, Windows)
@@ -73,8 +73,8 @@ runs:
       if: ${{ !cancelled() }}
       run: |
         set -euo pipefail
-        for extra in "" "windows-large-spans"; do
-          cargo test --locked --features "production-fast windows-large-64k-pages $extra internals bench-internals" --test windows_large_64k_pages 2>&1 | tee "$RUNNER_TEMP/win-large64.log"
+        for set in "production windows-large-64k-pages" "production-fast"; do
+          cargo test --locked --features "$set internals bench-internals" --test windows_large_64k_pages 2>&1 | tee "$RUNNER_TEMP/win-large64.log"
           grep -F "test dense_blocks_open_the_gate_and_the_next_mapping_uses_64k_pages ... ok" "$RUNNER_TEMP/win-large64.log"
           grep -F "test sparse_blocks_never_open ... ok" "$RUNNER_TEMP/win-large64.log"
           grep -F "test checks_stay_on_4k_pages_and_sparse_checks_close_the_gate ... ok" "$RUNNER_TEMP/win-large64.log"

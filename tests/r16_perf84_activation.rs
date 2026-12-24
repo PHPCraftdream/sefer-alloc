@@ -1,7 +1,6 @@
 //! R16 item84 activation receipt only, not proof of a mask optimization.
 //! Hand-derived policy: capacity 16, half-flush 8; frees 17 and 25 overflow.
-//! Under `small-lane-batch`: capacity 64, half-flush 32; frees 65 and 97.
-//! Under `deep-magazine`: capacity 128, half-flush 64.
+//! Under `small-lane-batch`: capacity 128, half-flush 64.
 //! A no-op flush-all mutant must fail the final count assertion (not run here).
 //! B4 depot (DP-3): a full magazine is parked whole while the depot has room,
 //! so each round first fills the 16 B class's depot; the policy below is the
@@ -13,13 +12,7 @@ use std::alloc::Layout;
 
 /// `small-lane-batch` is inert under `hardened`.
 const BATCHED: bool = cfg!(all(feature = "small-lane-batch", not(feature = "hardened")));
-const PINNED_CAP: usize = if cfg!(all(feature = "deep-magazine", not(feature = "hardened"))) {
-    128
-} else if BATCHED {
-    64
-} else {
-    16
-};
+const PINNED_CAP: usize = if BATCHED { 128 } else { 16 };
 /// Depot floor of the 16 B class, in records.
 const DEPOT_K0: usize = if BATCHED { 1 } else { 8 };
 

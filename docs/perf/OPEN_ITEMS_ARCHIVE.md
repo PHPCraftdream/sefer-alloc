@@ -3272,3 +3272,54 @@ The pre-merge card, verbatim. Shipped on 2026-11-02 after the v2b wall-clock cam
    > - **Update (2026-12-23, task #581, P638 results; measurement only, runtime and defaults unchanged; Status stays OPEN):** `docs/perf/P638_G1_PRODUCTION_FAST_CONFIRMATION_RESULTS.md`, see the current number above. The state before P638 (P626, P627, P631, P632 numbers) is in the archive, section A164.
    > - **Update (2026-12-23, task #581, P638 — preregistration only, nothing dispatched or measured):** the confirming series of the shipped `production-fast` (with `peak-retention` and the P631 levers) against mimalloc is designed and tooled, verdict rule of P627 (`docs/perf/P638_G1_PRODUCTION_FAST_CONFIRMATION_DESIGN.md`); next step is the owner's dispatch, and after it there is no new round of lever search.
    > - **Older Update lines:** see `docs/perf/OPEN_ITEMS_ARCHIVE.md`, section A164: the lines moved on 2026-12-19 and those moved on 2026-12-22.
+
+### A175 — closed 2026-12-24 (task #591)
+
+Closed: joined `production-fast` as an owner exception to the growth bound (`realloc_x2_cold` 1.0789 against 1.05); peak commit of `wild` 1214 to 432 MiB (`P652_WINDOWS_LARGE_SPANS_RESULTS.md`).
+
+**[L] `windows-large-spans` — smaller Large spans on Windows: commit solved, one growth scenario 9 % slower, owner decision pending.** (Filed 2026-12-23, task #591.)
+
+   > **Current state**
+   > - **Status:** OPEN — code and tests in the tree, default off, in no bundle.
+   > - **Current number-or-verdict (2026-12-23, P652, version with twice the room):** peak commit `wild` 1214.2 to 431.5 MiB, `phase` 1730.2 to 542.7, `large` 2041.9 to 1799.0; time of the seven G1 scenarios GO (`large` 0.9265); NO-GO in all because `realloc_x2_cold` is 1.0869 against 1.05. `docs/perf/P652_WINDOWS_LARGE_SPANS_RESULTS.md`.
+   > - **Second version (four times the room), measured and dropped:** `realloc_x2_cold` 1.0842, `realloc_x2_warm` 1.1187, `vecgrow` 1.0253. The tree holds the version with twice the room.
+   > - **Next trigger:** the owner's decision whether the feature joins `production-fast` in spite of the one growth scenario (no further tuning on these scenarios, by the preregistration).
+   > - **Evidence:** `tests/windows_large_spans.rs` (behaviour only).
+
+### [D] Deferred designs — implement only if trigger/victim materializes
+
+### A176 — closed 2026-12-24 (task #589)
+
+Closed: joined `production-fast` as an owner exception: level with mimalloc on `large_dense` (1.0044 [0.9897; 1.0193]), not proven faster (`P654_T3_RESULTS.md`).
+
+**[A] `large-region` — shared huge-page regions for Large blocks behind the density gate: parity with mimalloc, but not decided for `production-fast`.** (Filed 2026-12-23, task #589; owner-declared blocker: `large_dense` slower than mimalloc.)
+
+   > **Current state**
+   > - **Status:** OPEN — modes `Auto` (default under the feature), `Always` and `Off`; the feature is in no bundle.
+   > - **Current number-or-verdict:** T3b (twelve Linux hosts): `large_dense` head/mi 1.0044 [0.9897; 1.0193], 0.8853 of `production-fast`, peak 0.928 of mimalloc; the seven G1 scenarios equal to the base (the loss of T3 came from moved heap fields and is fixed). Does not join by the rule (upper bound 1.00). P665: a delayed return of region memory would gain 1.5 % (0.9853 [0.9802; 0.9904]), below the preregistered line, and is dropped.
+   > - **Next trigger:** the owner's decision on a recorded exception (level with mimalloc instead of an upper bound of 1.00); without one it stays a separate flag.
+   > - **Evidence:** `docs/perf/P654_T3_RESULTS.md`, `docs/perf/P654_LARGE_REGION_PRODUCT_DESIGN.md`; behaviour: `tests/large_region_*.rs`.
+
+### A177 — closed 2026-12-24 (task #590)
+
+Closed: part of `small-lane-batch` without a flag of its own, an owner exception to one bound (`grow64` on Windows 1.0160 against 1.015); `wild` 0.9723 on Linux, 0.9778 on Windows (`P662_RESULTS.md`).
+
+**[A] `deep-magazine` — 128-slot magazine for 16..144 B with a 64-pointer depot exchange: faster in `wild` and `phase`, not adopted by one bound.** (Filed 2026-12-23, task #590.)
+
+   > **Current state**
+   > - **Status:** OPEN — code and tests in the tree, default off, in no bundle.
+   > - **Current number-or-verdict:** P662, head/base. Linux (six hosts) GO: `wild` 0.9723 [0.9686; 0.9760], `phase` 0.9760. Windows (twelve hosts): `wild` 0.9778 [0.9751; 0.9806], `phase` 0.9838, but `grow64` 1.0005 [0.9852; 1.0160] against a bound of 1.015: undecided after the last run, so not adopted by the preregistered rule.
+   > - **Next trigger:** the owner's decision on a recorded exception for that bound; without one it stays a separate flag.
+   > - **Evidence:** `docs/perf/P662_RESULTS.md`, `docs/perf/P667_WILD_PROFILE.md` (what is left on EPYC 7763), `docs/perf/P662_DEEP_MAGAZINE.md`; behaviour: `tests/deep_magazine.rs`, `tests/deep_magazine_untouched.rs`.
+
+### A178 — closed 2026-12-24 (task #595)
+
+Closed: joined `production-fast` with `windows-large-spans`: GO, `large_dense` 0.7531 of mimalloc (`P663_RESULTS.md`).
+
+**[A] `windows-large-64k-pages` — 64 KiB pages for Large blocks behind the density gate on Windows: faster than mimalloc on dense blocks; GO together with `windows-large-spans`.** (Filed 2026-12-23, task #595.)
+
+   > **Current state**
+   > - **Status:** OPEN — code and tests in the tree, default off, in no bundle.
+   > - **Current number-or-verdict:** P663, changed form (six Windows hosts): `large_dense` head/mi 0.8465 [0.7913; 0.9055], `large` head/base 1.0069 [1.0027; 1.0111], the other scenarios equal to the base; time GO. The preregistered peak condition is missed: 1962.1 MiB against 1957.2 of the base (1.110 of mimalloc). The first form was a NO-GO by `large` (1.0182). With `windows-large-spans` on both sides (twelve hosts): GO, `large_dense` head/mi 0.7531 [0.7285; 0.7785], `large` 1.0004, peak 1.0043 of mimalloc.
+   > - **Next trigger:** the owner's decision on `windows-large-spans` (item 175); with it this feature joins `production-fast` by the rule.
+   > - **Evidence:** `docs/perf/P663_RESULTS.md`, `docs/perf/P663_WINDOWS_LARGE_64K_DESIGN.md`, `docs/perf/P659_PROBE_RESULTS.md`; behaviour: `tests/windows_large_64k_pages*.rs`, `crates/platform/aligned-vmem/tests/windows_resident_pages.rs`.

@@ -126,7 +126,7 @@ stays as an `[L]` revisit item; no runtime change shipped for it. Evidence:
    > **Current state**
    > - **Status:** OPEN — a blocker by owner decision of 2026-12-23: the gap is to be beaten with default settings. Status before 2026-12-23, verbatim: OPEN — P606 slot 1 measured NO `mi` parity on `large_dense` (best arm `p606_u256k`, parity upper 1.1427556064440232 > 1.10); P606 slot 2 (task #497) mechanically CONFIRMED H1 on one host; P607 (task #498) preregistered the next slot; measurement-only throughout, no runtime/default change.
    > - **Current number-or-verdict:** per the latest Updates below — P606 slot 1 (2026-12-18, task #496, `docs/perf/P606_SLOT1_COVERAGE_ARMS_RESULTS.md`): decision-table `large_dense` parity uppers `sefer_stack_b` 1.3745216229140007, `p606_u2` 1.2522409179432428, `p606_u1m` 1.2109355939890685, `p606_u256k` 1.1427556064440232 (best arm, still > 1.10), `p606_p256k` 1.4166536741489912; every arm wins ≥5% vs `sefer`; memory dual-rule breaches `large_dense` `p606_u1m` (ratio vs `mi` 1.105276) and `p606_u256k` (1.116363); `large`/`wild` timing verdicts UNKNOWN (control windows outside [0.98, 1.02]). P606 slot 2 (task #497, `docs/perf/P606_SLOT2_MECHANISM_RESULTS.md`): no timings; GENERATED decision table — `p606_u256k` none median 3264 KiB, share 0.0016 (rule (c) pass), `mi` 320 KiB; frozen-rules verdict H1 CONFIRMED on one host (AMD EPYC 9V45). P607 design (task #498): ONE slot re-using the P606 slot-1 machinery with cache budgets 1 GiB / 512 MiB / 256 MiB, headroom 512 MiB, a THP advised-bytes cap of 1 GiB, and one two-factor budget+cap arm; winner = time parity (upper <= 1.10) AND no memory violation (ratio > 1.10 AND delta > 64 MiB) on `large_dense`.
-   > - **Next trigger:** root-cause research and a new measurement (task #589).
+   > - **Next trigger:** the closing series of the whole `production-fast` against mimalloc (task #594). Since 2026-12-24 the bundle holds `large-region` on Linux (T3b: 1.0044 of mimalloc) and, on Windows, `windows-large-spans` with `windows-large-64k-pages` (P663: 0.7531).
    > - **Earlier trigger:** the owner decision on the P607 outcome (below): no tested cache-budget/headroom/THP-cap combination on the u256k base closes BOTH time and memory on `large_dense`, and five arms print the frozen OUTCOME 3 next step ("next lever / kernel_ms analysis; if kernel_ms still dominates, the gap is not cache-addressable — escalate to a fault-path diagnostic"). Concretely: EITHER the owner names a user flag from the measured combinations (never a default), OR a NEW preregistered fault-path/kernel_ms diagnostic slot is designed (not a rerun of P607; the mechanism question needs its own question and host). The controlling Update is P607 results (2026-12-19, task #363) below.
    > - **Evidence:** P606 slot 1 `docs/perf/P606_SLOT1_COVERAGE_ARMS_RESULTS.md` (canonical; the former thin shim `docs/perf/P606_SLOT1_RESULTS.md` was removed on 2026-12-19, task #514), CSV `docs/perf/P606_SLOT1_RESULTS_summary.csv` (byte-identical mirror `docs/perf/P606_SLOT1_COVERAGE_ARMS_RESULTS_summary.csv`), digest `docs/perf/p606/p606_s1_digest.py`, archives + manifest `docs/perf/p606/results/`; P606 slot 2 `docs/perf/P606_SLOT2_MECHANISM_RESULTS.md`, CSV `docs/perf/p606/P606_S2_MECH_summary.csv`; P607 design `docs/perf/P607_COVERAGE_CACHE_COMBINATIONS_DESIGN.md`.
    > - **Update (2026-12-23, task #589, owner's decision; Status stays OPEN):** the shared regions are built in spite of the formal NO-GO of P646, switched and sized by configuration. Design, stages and stop rules: `docs/perf/P654_LARGE_REGION_PRODUCT_DESIGN.md`.
@@ -253,17 +253,6 @@ stays as an `[L]` revisit item; no runtime change shipped for it. Evidence:
    > - **Current number-or-verdict:** six Windows hosts, head/base: `growmix` 0.5753, `regrow` 0.6444, `grow1k` 0.7120, `grow64` 0.8554, `phase` 0.9858, `wild` 0.9992, `large` 1.0002. Peak working set of `phase` 179.7 to 236.0 MiB (1.31 of the base, 1.15 of mimalloc); the others unchanged.
    > - **Next trigger:** a report of too much resident memory on Windows, or a request for the feature in `production`.
    > - **Evidence:** `docs/perf/P653_WINDOWS_PAIRS_RESULTS.md`, `docs/perf/P653_WINDOWS_PAIRS_DIGEST_PAGES64K_V2.md`; behaviour: `tests/windows_64k_pages*.rs`, `crates/platform/aligned-vmem/tests/windows_64k_pages*.rs`.
-
-175. **[L] `windows-large-spans` — smaller Large spans on Windows: commit solved, one growth scenario 9 % slower, owner decision pending.** (Filed 2026-12-23, task #591.)
-
-   > **Current state**
-   > - **Status:** OPEN — code and tests in the tree, default off, in no bundle.
-   > - **Current number-or-verdict (2026-12-23, P652, version with twice the room):** peak commit `wild` 1214.2 to 431.5 MiB, `phase` 1730.2 to 542.7, `large` 2041.9 to 1799.0; time of the seven G1 scenarios GO (`large` 0.9265); NO-GO in all because `realloc_x2_cold` is 1.0869 against 1.05. `docs/perf/P652_WINDOWS_LARGE_SPANS_RESULTS.md`.
-   > - **Second version (four times the room), measured and dropped:** `realloc_x2_cold` 1.0842, `realloc_x2_warm` 1.1187, `vecgrow` 1.0253. The tree holds the version with twice the room.
-   > - **Next trigger:** the owner's decision whether the feature joins `production-fast` in spite of the one growth scenario (no further tuning on these scenarios, by the preregistration).
-   > - **Evidence:** `tests/windows_large_spans.rs` (behaviour only).
-
-### [D] Deferred designs — implement only if trigger/victim materializes
 
 131. **[D] D1″ — sidecar с одной картой классов и ленивым обнулением по водяному знаку (C2 из D1′), запаркован с условиями входа.** (Filed 2026-10-29; `docs/perf/D1_PRIME_VERDICT.md`.)
 
@@ -3368,22 +3357,6 @@ stays as an `[L]` revisit item; no runtime change shipped for it. Evidence:
    > - **Next trigger:** none for K6. Method note: a probe A/B must carry a control shape that does not execute the changed code; its shift is the noise floor (also the likely cause of the bulk64 null-copy artifact in items 125/127).
    > - **Evidence:** docs/perf/G1_IDEAS.md §7, docs/perf/g1_pmu/k6/ (raw perf stat logs aligned/unaligned, compare tables and CSVs, `fe_pair.sh`, `build_only.sh`, patch).
 
-176. **[A] `large-region` — shared huge-page regions for Large blocks behind the density gate: parity with mimalloc, but not decided for `production-fast`.** (Filed 2026-12-23, task #589; owner-declared blocker: `large_dense` slower than mimalloc.)
-
-   > **Current state**
-   > - **Status:** OPEN — modes `Auto` (default under the feature), `Always` and `Off`; the feature is in no bundle.
-   > - **Current number-or-verdict:** T3b (twelve Linux hosts): `large_dense` head/mi 1.0044 [0.9897; 1.0193], 0.8853 of `production-fast`, peak 0.928 of mimalloc; the seven G1 scenarios equal to the base (the loss of T3 came from moved heap fields and is fixed). Does not join by the rule (upper bound 1.00). P665: a delayed return of region memory would gain 1.5 % (0.9853 [0.9802; 0.9904]), below the preregistered line, and is dropped.
-   > - **Next trigger:** the owner's decision on a recorded exception (level with mimalloc instead of an upper bound of 1.00); without one it stays a separate flag.
-   > - **Evidence:** `docs/perf/P654_T3_RESULTS.md`, `docs/perf/P654_LARGE_REGION_PRODUCT_DESIGN.md`; behaviour: `tests/large_region_*.rs`.
-
-177. **[A] `deep-magazine` — 128-slot magazine for 16..144 B with a 64-pointer depot exchange: faster in `wild` and `phase`, not adopted by one bound.** (Filed 2026-12-23, task #590.)
-
-   > **Current state**
-   > - **Status:** OPEN — code and tests in the tree, default off, in no bundle.
-   > - **Current number-or-verdict:** P662, head/base. Linux (six hosts) GO: `wild` 0.9723 [0.9686; 0.9760], `phase` 0.9760. Windows (twelve hosts): `wild` 0.9778 [0.9751; 0.9806], `phase` 0.9838, but `grow64` 1.0005 [0.9852; 1.0160] against a bound of 1.015: undecided after the last run, so not adopted by the preregistered rule.
-   > - **Next trigger:** the owner's decision on a recorded exception for that bound; without one it stays a separate flag.
-   > - **Evidence:** `docs/perf/P662_RESULTS.md`, `docs/perf/P667_WILD_PROFILE.md` (what is left on EPYC 7763), `docs/perf/P662_DEEP_MAGAZINE.md`; behaviour: `tests/deep_magazine.rs`, `tests/deep_magazine_untouched.rs`.
-
 174. **[A] `dense-large-huge` — density gate for Large huge-page advice: in `production-fast`; time 1.17 and peak 1.12 of mimalloc on `large_dense` remain.** (Filed 2026-12-23, task #592; owner-declared blocker: `large_dense` at 2.85 to 3.0 times mimalloc under `production-fast`.)
 
    > **Current state**
@@ -3392,16 +3365,12 @@ stays as an `[L]` revisit item; no runtime change shipped for it. Evidence:
    > - **Next trigger:** the owner's decision on the shared regions (item 162, P646), which would replace this advice and lower the peak.
    > - **Evidence:** `tests/dense_large_gate_logic.rs`, `tests/dense_large_gate_heap.rs`; `docs/perf/P650_DENSE_GATE_RESULTS.md`, `docs/perf/P650_DENSE_GATE_DIGEST.md`.
 
-178. **[A] `windows-large-64k-pages` — 64 KiB pages for Large blocks behind the density gate on Windows: faster than mimalloc on dense blocks; GO together with `windows-large-spans`.** (Filed 2026-12-23, task #595.)
-
-   > **Current state**
-   > - **Status:** OPEN — code and tests in the tree, default off, in no bundle.
-   > - **Current number-or-verdict:** P663, changed form (six Windows hosts): `large_dense` head/mi 0.8465 [0.7913; 0.9055], `large` head/base 1.0069 [1.0027; 1.0111], the other scenarios equal to the base; time GO. The preregistered peak condition is missed: 1962.1 MiB against 1957.2 of the base (1.110 of mimalloc). The first form was a NO-GO by `large` (1.0182). With `windows-large-spans` on both sides (twelve hosts): GO, `large_dense` head/mi 0.7531 [0.7285; 0.7785], `large` 1.0004, peak 1.0043 of mimalloc.
-   > - **Next trigger:** the owner's decision on `windows-large-spans` (item 175); with it this feature joins `production-fast` by the rule.
-   > - **Evidence:** `docs/perf/P663_RESULTS.md`, `docs/perf/P663_WINDOWS_LARGE_64K_DESIGN.md`, `docs/perf/P659_PROBE_RESULTS.md`; behaviour: `tests/windows_large_64k_pages*.rs`, `crates/platform/aligned-vmem/tests/windows_resident_pages.rs`.
-
 ## Recently resolved (closure trail — do not re-list as open)
 
+- **Item 175 (task #591) — windows-large-spans in `production-fast`: CLOSED 2026-12-24:** joined `production-fast` as an owner exception to the growth bound (`realloc_x2_cold` 1.0789 against 1.05); peak commit of `wild` 1214 to 432 MiB (`P652_WINDOWS_LARGE_SPANS_RESULTS.md`). Full card: `docs/perf/OPEN_ITEMS_ARCHIVE.md` § "A175 — closed 2026-12-24 (task #591)".
+- **Item 176 (task #589) — `large-region` in `production-fast`: CLOSED 2026-12-24:** joined `production-fast` as an owner exception: level with mimalloc on `large_dense` (1.0044 [0.9897; 1.0193]), not proven faster (`P654_T3_RESULTS.md`). Full card: `docs/perf/OPEN_ITEMS_ARCHIVE.md` § "A176 — closed 2026-12-24 (task #589)".
+- **Item 177 (task #590) — 128-slot magazine: CLOSED 2026-12-24:** part of `small-lane-batch` without a flag of its own, an owner exception to one bound (`grow64` on Windows 1.0160 against 1.015); `wild` 0.9723 on Linux, 0.9778 on Windows (`P662_RESULTS.md`). Full card: `docs/perf/OPEN_ITEMS_ARCHIVE.md` § "A177 — closed 2026-12-24 (task #590)".
+- **Item 178 (task #595) — `windows-large-64k-pages` in `production-fast`: CLOSED 2026-12-24:** joined `production-fast` with `windows-large-spans`: GO, `large_dense` 0.7531 of mimalloc (`P663_RESULTS.md`). Full card: `docs/perf/OPEN_ITEMS_ARCHIVE.md` § "A178 — closed 2026-12-24 (task #595)".
 - **Item 164 (task #587) — G1 small scenarios against mimalloc: CLOSED 2026-12-23:** closed for the G1 Linux goal. P638 stays NOT MET by one cell; that cell, `wild` on EPYC 9V74 (1.108), is accepted by the owner on 2026-12-23 as a recorded exception. Full card: `docs/perf/OPEN_ITEMS_ARCHIVE.md` § "A164 — closed 2026-12-23 (task #587)".
 - **Item 1 (task #587) — contains_base share of free Ir: CLOSED 2026-12-23:** answered: R28-1 judged the region exhausted (`R28_1_FLUSH_CLASS_ISOLATION_GATE.md`). Full card: `docs/perf/OPEN_ITEMS_ARCHIVE.md` § "A1 — closed 2026-12-23 (task #587)".
 - **Item 13 (task #587) — small-pool teardown residual: CLOSED 2026-12-23:** the adaptive small pool shipped in `production` (PR #380). Full card: `docs/perf/OPEN_ITEMS_ARCHIVE.md` § "A13 — closed 2026-12-23 (task #587)".

@@ -32,7 +32,7 @@ impl HeapCore {
     /// # Safety
     ///
     /// Every byte of `dst` must be zero.
-    #[cfg(all(feature = "deep-magazine", not(feature = "hardened")))]
+    #[cfg(all(feature = "small-lane-batch", not(feature = "hardened")))]
     #[must_use]
     #[allow(unsafe_code)]
     pub(crate) unsafe fn init_slot(
@@ -93,7 +93,7 @@ impl HeapCore {
     /// Every byte of `dst` must be zero.
     #[cfg(all(
         feature = "alloc-decommit",
-        feature = "deep-magazine",
+        feature = "small-lane-batch",
         not(feature = "hardened")
     ))]
     #[must_use]

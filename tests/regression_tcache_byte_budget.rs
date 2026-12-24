@@ -60,8 +60,7 @@ const REFILL_BYTE_BUDGET: usize = 64 * 1024;
 const TCACHE_CAP: usize = 16;
 
 /// Refill of the 16 B class: 64 under `small-lane-batch` (inert under
-/// `hardened`), also when `deep-magazine` makes its magazine deeper. Classes
-/// above 1024 B, probed for the clamp, stay at `TCACHE_CAP`.
+/// `hardened`), half of its magazine. Classes above 1024 B, probed for the clamp, stay at `TCACHE_CAP`.
 const SMALL_REFILL: usize = if cfg!(all(feature = "small-lane-batch", not(feature = "hardened"))) {
     64
 } else {

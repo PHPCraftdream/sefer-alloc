@@ -1,4 +1,4 @@
-# P662: `deep-magazine`, a 128-slot magazine for 16..144 B (opt-in code; results in `P662_RESULTS.md`)
+# P662: `deep-magazine`, a 128-slot magazine for 16..144 B (results in `P662_RESULTS.md`; since 2026-12-24 part of `small-lane-batch`, without a flag)
 
 Task #590. Follows `P657_WINDOWS_WILD_RESEARCH.md` sections 4.1 and 6, row 2. No speedup is claimed.
 

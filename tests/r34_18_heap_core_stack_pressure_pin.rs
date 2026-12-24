@@ -88,20 +88,15 @@ use sefer_alloc::registry::HeapCore;
 fn heap_core_size_within_stack_pressure_budget() {
     let size = size_of::<HeapCore>();
     // `small-lane-batch` (inert under `hardened`): the same budget plus the
-    // 64-slot magazine's growth over 16 slots, per small class. Neither
+    // 128-slot magazine's growth over 16 slots, per small class. Neither
     // constructor builds the value on the stack there.
     let lane_batch = cfg!(all(feature = "small-lane-batch", not(feature = "hardened")));
     let growth = if lane_batch {
         sefer_alloc::AllocCore::dbg_small_class_count()
             * (if cfg!(feature = "virgin-zero-skip") {
-                400
+                912
             } else {
-                384
-            } + if cfg!(feature = "deep-magazine") {
-                // 64 more slots.
-                512
-            } else {
-                0
+                896
             })
     } else {
         0

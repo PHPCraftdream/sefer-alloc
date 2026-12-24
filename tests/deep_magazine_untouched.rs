@@ -1,10 +1,10 @@
-//! `deep-magazine`: a new registry slot's heap leaves the magazine pages it
+//! `small-lane-batch`: a new registry slot's heap leaves the magazine pages it
 //! does not write unresident. One test per binary: the slot must be new.
 
 #![cfg(all(
     target_os = "linux",
     not(miri),
-    feature = "deep-magazine",
+    feature = "small-lane-batch",
     feature = "alloc-decommit",
     feature = "internals",
     feature = "bench-internals",

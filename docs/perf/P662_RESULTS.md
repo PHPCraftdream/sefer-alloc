@@ -25,3 +25,8 @@ Measurement, 2026-12-23, task #590. Preregistration `docs/perf/P662_DEEP_MAGAZIN
   hosts, not on EPYC 7763.
 - **Not covered:** the measured build wrote the whole magazine when it created a heap. The tree now leaves the empty
   slots unwritten; the allocation and free paths are unchanged, but this form has no measurement of its own.
+
+## Owner decision, 2026-12-24
+
+The 128-slot magazine is adopted in spite of the one missed bound and gets no flag of its own: it is part of
+`small-lane-batch`, and so of `production-fast`. The name `deep-magazine` in this report is the former flag.

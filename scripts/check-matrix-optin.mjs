@@ -108,16 +108,13 @@ export const OPTIN_ROWS = [
     note: 'The bundle the feature is meant to join.',
   },
   // `windows-large-64k-pages` (task #595). Its own cases are in the Windows
-  // job; here the layout pin and the Linux gate.
+  // job; here the Linux gate.
   {
     id: 'test-windows-large-64k-pages',
     kind: 'test',
-    features: 'production-fast windows-large-64k-pages internals bench-internals',
-    extraArgs: [
-      '--test', 'large_region_layout_pin', '--test', 'dense_large_gate_logic',
-      '--test', 'dense_large_gate_heap',
-    ],
-    note: 'No field of the core moves and the Linux gate is unchanged.',
+    features: 'production windows-large-64k-pages internals bench-internals',
+    extraArgs: ['--test', 'dense_large_gate_logic', '--test', 'dense_large_gate_heap'],
+    note: 'Without the bundle: the Linux gate is unchanged.',
   },
   // `large-region` (task #589). `--all-features` turns `numa-aware` and
   // `hardened` on, under which regions are to stay off, so these rows run it.
@@ -131,9 +128,9 @@ export const OPTIN_ROWS = [
   {
     id: 'test-large-region-production-fast',
     kind: 'test',
-    features: 'production-fast large-region internals bench-internals',
+    features: 'production-fast internals bench-internals',
     extraArgs: [...LARGE_REGION_TESTS, '--test', 'r34_18_heap_core_stack_pressure_pin'],
-    note: 'The bundle the feature is meant to join.',
+    note: 'In the bundle, with the layout pin (compiled out under `alloc-stats`).',
   },
   // `free-lane-own-bank` (opt-in bank-only own-free lane, compact bank).
   // `--all-features` turns `hardened` on, which compiles the lane out, so only
@@ -233,12 +230,12 @@ export const OPTIN_ROWS = [
       'Every target compiles warning-free with the bundle, also with ' +
       '`carve-first`, which threads the virgin mask type.',
   },
-  // `deep-magazine` (128-slot magazine for 16..144 B). In no bundle, and
-  // `--all-features` compiles it out through `hardened`.
+  // The 128-slot magazine of `small-lane-batch`. `--all-features` compiles it
+  // out through `hardened`.
   {
     id: 'test-deep-magazine',
     kind: 'test',
-    features: 'production-fast deep-magazine internals bench-internals',
+    features: 'production-fast internals bench-internals',
     target: { flag: '--test', name: 'deep_magazine' },
     extraArgs: [
       '--test', 'deep_magazine_untouched', '--test', 'r34_18_heap_core_stack_pressure_pin',
@@ -252,7 +249,7 @@ export const OPTIN_ROWS = [
   {
     id: 'test-deep-magazine-virgin',
     kind: 'test',
-    features: 'production-fast deep-magazine virgin-zero-skip misuse-checks internals bench-internals',
+    features: 'production-fast virgin-zero-skip misuse-checks internals bench-internals',
     target: { flag: '--test', name: 'deep_magazine' },
     extraArgs: [
       '--test', 'r34_18_heap_core_stack_pressure_pin', '--test', 'heap_core_depot',
