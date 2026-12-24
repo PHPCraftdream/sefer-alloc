@@ -71,6 +71,6 @@ fn main() {
             "sefer"
         },
         peak >> 20,
-        LIVE * SIZE >> 20,
+        (LIVE * SIZE) >> 20,
     );
 }
