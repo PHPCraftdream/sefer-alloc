@@ -28,7 +28,7 @@ const cases = [
   ['no_stale_doc_references', 'remote_evict_doc_names_the_blocking_bookkeeping', 'crates/containers/sefer-concurrent/src/epoch/epoch_region.rs', 'brief blocking section on the REMOTE thread', 'brief nonblocking section on the OWNER thread'],
   ['no_stale_doc_references', 'lock_free_generation_max_doc_matches_the_final_reuse_policy', 'crates/containers/sefer-concurrent/src/lock_free/lock_free_region.rs', 'exactly ONE live handle at generation `u32::MAX`', 'one live handle below MAX'],
   ['no_stale_doc_references', 'crate_root_stats_blurb_matches_method_level_contract', 'src/lib.rs', 'O(minted-slot-count) walk', 'handful of relaxed loads'],
-  ['no_stale_doc_references', 'large_cache_config_doc_matches_budget_and_headroom_behavior', 'crates/core/sefer-policy/src/large_cache_config.rs', 'RESOLVED meaning is feature-dependent', 'default already is unbounded'],
+  ['no_stale_doc_references', 'large_cache_config_doc_matches_budget_and_headroom_behavior', 'crates/core/sefer-policy/src/large_cache_config.rs', 'Unset, there is no byte ceiling: without', 'the default already is unbounded: without'],
   ['no_stale_doc_references', 'no_owned_sidecar_references_anywhere', 'src/alloc_core/mod.rs', '//! one-export-per-file rule).', '//! one-export-per-file rule). OwnedSidecar'],
   ['no_stale_doc_references', 'oxx_r2_07_alloc_core_is_not_send_in_doc', 'crates/core/sefer-alloc-core/src/alloc_core/alloc_core/mod.rs', 'deliberately NEITHER `Send` NOR `Sync`', 'deliberately `Send` NOR `Sync`'],
   ['no_stale_doc_references', 'oxx_r2_07_large_cache_extended_thread_boundary_claim_is_accurate', 'crates/core/sefer-alloc-core/src/alloc_core/large/large_cache_extended.rs', 'ordered hand-off between those owners', 'owners do not hand off'],
