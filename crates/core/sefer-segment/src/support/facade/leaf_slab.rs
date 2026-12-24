@@ -2,10 +2,10 @@
 //! advised `MADV_HUGEPAGE`: one huge fault instead of 512 small ones for the
 //! class-code tables of dense heaps (`docs/perf/P253_G1_LEAFPOOL_LINUX.md`).
 //!
-//! The first chunk of a slab holds its [`Slab`] header; free chunks are kept on
+//! The first chunk of a slab holds its `Slab` header; free chunks are kept on
 //! an intrusive list per slab, so the pool never allocates through the global
 //! allocator. A slab without a chunk in use gives its pages back to the OS once
-//! [`KEEP_EMPTY`] others are empty too; its addresses stay reserved and are used
+//! `KEEP_EMPTY` others are empty too; its addresses stay reserved and are used
 //! again. Every caller passes the same chunk size. Linux only: elsewhere a page
 //! given back needs a call before it is used again.
 #![allow(unsafe_code)]
@@ -131,7 +131,7 @@ fn is_full(slab: &Slab) -> bool {
 
 /// A `chunk_bytes` chunk (its content is arbitrary), or null when the OS
 /// refuses a slab. `chunk_bytes` is a power of two, at most half a slab, and
-/// holds a [`Slab`]; null too for another size, or one that differs from the
+/// holds a `Slab`; null too for another size, or one that differs from the
 /// size of the slab in use.
 pub fn take(chunk_bytes: usize) -> *mut u8 {
     // A safe fn: the size bounds the carve below, so check it in every build.

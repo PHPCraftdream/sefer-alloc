@@ -272,9 +272,9 @@ pub(crate) const FREE_PARK_CAP: [u8; SMALL_CLASS_COUNT] = {
 ///
 /// F4 (task #496): `#[repr(C)]` keeps declaration order, so the bytes the
 /// overflow and miss branches read share a line: `parked` at offset 0, `ovf` at
-/// 1, `marks` at 2, `virgin_mask` (when present) at offset 4, `limit` at offset
-/// 6 (4 without the mask). Under `small-lane-batch` the mask is a `u64`: mask at
-/// 8, `limit` at 16. See the `offset_of!` const-asserts below.
+/// 1, `marks` at 2, `virgin_mask` (when present) at offset 4,
+/// `limit` at offset 6 (4 without the mask). Under `small-lane-batch` the mask is
+/// a `u64`: mask at 8, `limit` at 16. See the `offset_of!` const-asserts below.
 #[repr(C)]
 #[derive(Clone, Copy)]
 pub(crate) struct PerClass {

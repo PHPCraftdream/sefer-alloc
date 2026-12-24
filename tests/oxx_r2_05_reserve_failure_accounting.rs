@@ -79,9 +79,9 @@ const ALLOWLIST: &[Allow] = &[
     },
     Allow {
         file: "crates/core/sefer-segment/src/support/facade/leaf_slab.rs",
-        func: "take",
+        func: "refill",
         requires_failed_counter: false,
-        note: "leaf_slab::take is NOT a segment reservation (the huge-page-eligible slab of the \
+        note: "leaf_slab's Pool::refill is NOT a segment reservation (the huge-page-eligible slab of the \
                sidecar class-code leaf chunks) — SEGMENTS_RESERVE_FAILED_TOTAL's own doc \
                restricts it to \"a segment-reservation path\"; a refusal surfaces as a null \
                chunk, i.e. the same spill-OOM as a System refusal",
