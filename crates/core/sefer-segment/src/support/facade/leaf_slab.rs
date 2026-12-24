@@ -131,10 +131,16 @@ fn is_full(slab: &Slab) -> bool {
 
 /// A `chunk_bytes` chunk (its content is arbitrary), or null when the OS
 /// refuses a slab. `chunk_bytes` is a power of two, at most half a slab, and
-/// holds a [`Slab`].
+/// holds a [`Slab`]; null too for another size, or one that differs from the
+/// size of the slab in use.
 pub fn take(chunk_bytes: usize) -> *mut u8 {
-    debug_assert!(chunk_bytes.is_power_of_two() && chunk_bytes < SLAB_BYTES);
-    debug_assert!(chunk_bytes >= size_of::<Slab>());
+    // A safe fn: the size bounds the carve below, so check it in every build.
+    if !chunk_bytes.is_power_of_two()
+        || chunk_bytes >= SLAB_BYTES
+        || chunk_bytes < size_of::<Slab>()
+    {
+        return core::ptr::null_mut();
+    }
     let mut p = POOL.lock().unwrap_or_else(|e| e.into_inner());
     if p.avail.is_null() && !p.refill(chunk_bytes) {
         return core::ptr::null_mut();
@@ -142,7 +148,10 @@ pub fn take(chunk_bytes: usize) -> *mut u8 {
     let at = p.avail;
     // SAFETY: a slab on `avail` is live and only the lock holder touches it.
     let slab = unsafe { &mut *at };
-    debug_assert_eq!(slab.chunk_bytes, chunk_bytes);
+    // Another stride would carve past the slab.
+    if slab.chunk_bytes != chunk_bytes {
+        return core::ptr::null_mut();
+    }
     let chunk = if slab.free.is_null() {
         // SAFETY: a slab on `avail` is not full, so the carve stays inside it.
         let chunk = unsafe { at.cast::<u8>().add(slab.carved) };
