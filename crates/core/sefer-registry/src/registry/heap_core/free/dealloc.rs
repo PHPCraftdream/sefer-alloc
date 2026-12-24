@@ -120,6 +120,26 @@ pub(crate) static HARDENED_LARGE_NOOP_COUNT: core::sync::atomic::AtomicU64 =
 pub(crate) static REALLOC_MOVE_LEG_LARGE_DRAIN_CALLS: core::sync::atomic::AtomicU64 =
     core::sync::atomic::AtomicU64::new(0);
 
+/// Whether `layout` is the one a Large segment's header records.
+///
+/// # Safety
+///
+/// `base` is a live Large segment of this owner with an initialized header.
+#[cfg(feature = "fastbin")]
+#[cfg_attr(not(feature = "hardened"), allow(dead_code))]
+#[allow(unsafe_code)] // reads the owner's own header.
+pub(super) unsafe fn large_layout_matches(base: *mut u8, layout: Layout) -> bool {
+    use crate::alloc_core::segment_header::SegmentHeader;
+    let size = layout
+        .size()
+        .max(crate::alloc_core::size_classes::MIN_BLOCK);
+    // SAFETY: caller contract.
+    unsafe {
+        SegmentHeader::large_size_at(base) == size
+            && SegmentHeader::large_align_at(base) == layout.align()
+    }
+}
+
 impl HeapCore {
     /// Deallocate `ptr` (previously returned by [`alloc`](Self::alloc)).
     ///
