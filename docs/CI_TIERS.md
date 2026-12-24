@@ -180,8 +180,8 @@ crates plus their transitive reverse dependents (workspace consumers).
 - Per-crate `crate_*` groups run only when that crate is affected (not merely
   under `crates/**`).
 - `fast` stays on for any crate change, unconditionally: the root test jobs
-  inside it are narrowed by the test selector, and selection is shadow/enforce-off
-  right now, so `fast` runs everything anyway.
+  inside it are narrowed by the test selector when the repository variable
+  `TEST_SELECTION` is `enforce` (in shadow mode `fast` runs everything).
 - The heavy `seam`/`os` groups run only when the root crate `sefer-alloc` is
   affected — it is affected iff any of its direct workspace dependencies is
   affected, by declared Cargo edges or by reference edges (`#[path]`/
