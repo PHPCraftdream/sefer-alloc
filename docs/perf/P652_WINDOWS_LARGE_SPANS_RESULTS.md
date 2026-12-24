@@ -55,3 +55,8 @@ over without it; entry point `sefer_default`.
 It solves what it was built for (commit equal to mimalloc, `large` 7 % faster) and stays opt-in. Against
 mimalloc the losing scenario is still ahead: `realloc_x2_cold` 0.8510 with the first version. Whether that is
 worth the exception for `production-fast` is the owner's decision.
+
+## Owner decision, 2026-12-24
+
+`windows-large-spans` joins `production-fast` as an exception to the growth bound. The verdict above stands as
+measured.

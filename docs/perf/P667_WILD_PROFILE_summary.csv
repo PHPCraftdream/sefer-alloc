@@ -1,0 +1,10 @@
+run,cpu,arm,launches,allocate,free,exchange,kernel,rest,all
+51456034771,AMD EPYC 7763 64-Core Processor,production-fast,40,95.3,41.1,4.0,37.6,49.7,227.8
+51456034771,AMD EPYC 7763 64-Core Processor,+ deep-magazine,40,99.7,37.6,2.6,35.3,45.4,220.6
+51456034771,AMD EPYC 7763 64-Core Processor,mimalloc,40,87.2,35.8,0.8,30.0,45.3,199.0
+51456042811,AMD EPYC 7763 64-Core Processor,production-fast,40,97.0,41.2,4.0,34.0,54.3,230.5
+51456042811,AMD EPYC 7763 64-Core Processor,+ deep-magazine,40,97.3,36.4,2.4,34.5,46.9,217.5
+51456042811,AMD EPYC 7763 64-Core Processor,mimalloc,40,84.9,37.4,0.8,27.4,44.4,194.9
+51456050545,AMD EPYC 7763 64-Core Processor,production-fast,40,96.0,40.1,4.1,38.0,50.7,228.8
+51456050545,AMD EPYC 7763 64-Core Processor,+ deep-magazine,40,100.2,36.6,2.3,38.9,49.3,227.3
+51456050545,AMD EPYC 7763 64-Core Processor,mimalloc,40,87.0,35.0,0.6,32.2,46.5,201.3

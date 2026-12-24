@@ -412,7 +412,7 @@ windows-large-spans = ["alloc-core", "sefer-platform?/windows-large-spans", "sef
 # 64-bit Windows: behind the density gate of `dense-large-huge`, a heap whose
 # fresh Large blocks are written densely reserves its Large mappings with
 # 64 KiB pages. No effect elsewhere, with `numa-aware` or with
-# `large-reserved-capacity`. In no bundle.
+# `large-reserved-capacity`. Part of `production-fast`.
 # See docs/perf/P663_RESULTS.md.
 windows-large-64k-pages = ["windows-64k-pages", "dense-large-huge", "sefer-alloc-core?/windows-large-64k-pages"]
 exact-span-large = ["alloc-core", "sefer-policy?/exact-span-large", "sefer-platform?/exact-span-large", "sefer-segment?/exact-span-large", "sefer-alloc-core?/exact-span-large", "sefer-registry?/exact-span-large"]
@@ -590,15 +590,11 @@ free-route-bank-first = ["alloc-global", "fastbin", "sefer-registry?/free-route-
 # `free-route-bank-first`; `hardened` still removes the lane. NOT part of
 # `production`.
 free-lane-own-bank = ["alloc-global", "fastbin", "sefer-segment?/free-lane-own-bank", "sefer-alloc-core?/free-lane-own-bank", "sefer-registry?/free-lane-own-bank"]
-# Default-off bundle on top of `free-lane-own-bank`: 64-slot magazine for the
-# depot classes, grouped free-list links written by magazine flushes, and a
+# Default-off bundle on top of `free-lane-own-bank`: 128-slot magazine for
+# 16..144 B and 64-slot up to 1024 B (64 blocks per depot exchange), grouped free-list links written by magazine flushes, and a
 # write prefetch of the next block on small issue. `hardened` removes the whole
 # bundle. NOT part of `production`.
 small-lane-batch = ["free-lane-own-bank", "sefer-alloc-core?/small-lane-batch", "sefer-registry?/small-lane-batch"]
-# Opt-in: the magazine of classes 16..144 B holds 128 blocks and still exchanges
-# 64 with the depot (up to 32 KiB more cached blocks per thread). `hardened`
-# removes it. In no bundle. See docs/perf/P662_RESULTS.md.
-deep-magazine = ["small-lane-batch", "sefer-registry?/deep-magazine"]
 production = ["alloc-global", "alloc-xthread", "alloc-decommit", "fastbin", "alloc-segment-directory", "primordial-lazy-commit", "large-cache-adaptive", "small-pool-adaptive", "compact-segment-prefix"]
 
 # Default-off: a heap keeps freed small segments and Large spans up to its own
@@ -610,7 +606,7 @@ peak-retention = ["small-pool-adaptive", "large-cache-adaptive", "sefer-policy?/
 
 # Owner, 2026-12-22: speedups that cost memory do not go into `production`; this
 # one switch turns them all on. Each one also stays a feature of its own.
-production-fast = ["production", "small-lane-batch", "peak-retention", "dense-large-huge", "windows-64k-pages", "class-run-records"]
+production-fast = ["production", "small-lane-batch", "peak-retention", "dense-large-huge", "windows-64k-pages", "class-run-records", "large-region", "windows-large-spans", "windows-large-64k-pages"]
 
 # Per-heap density gate (task #592): when fresh Large blocks turn out to be
 # written densely, the heap's fresh Large mappings get huge-page advice at any
@@ -619,9 +615,8 @@ production-fast = ["production", "small-lane-batch", "peak-retention", "dense-la
 dense-large-huge = ["alloc-global", "alloc-decommit", "sefer-alloc-core?/dense-large-huge", "sefer-registry?/dense-large-huge"]
 
 # Shared huge-page regions for Large blocks (task #589), mode `Auto` behind the
-# density gate by default; 64-bit Linux. Not measured. NOT part of
-# `production` or `production-fast`. See
-# docs/perf/P654_LARGE_REGION_PRODUCT_DESIGN.md.
+# density gate by default; 64-bit Linux. Part of `production-fast`,
+# NOT of `production`. See docs/perf/P654_T3_RESULTS.md.
 large-region = ["dense-large-huge", "peak-retention", "sefer-policy?/large-region", "sefer-alloc-core?/large-region", "sefer-registry?/large-region", "sefer-segment?/large-region"]
 
 # R34-3 (task #522, release-stabilization audit finding B1): a REAL semver

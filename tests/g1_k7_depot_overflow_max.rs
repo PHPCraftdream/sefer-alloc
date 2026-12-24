@@ -15,7 +15,7 @@ use sefer_alloc::registry::{bootstrap, HeapRegistry};
 use std::alloc::Layout;
 use std::collections::HashSet;
 
-/// `small-lane-batch` (inert under `hardened`): 64 slots and a floor of one.
+/// `small-lane-batch` (inert under `hardened`): exchanges of 64 and a floor of one.
 const BATCH: bool = cfg!(all(feature = "small-lane-batch", not(feature = "hardened")));
 const MAG: usize = if BATCH { 64 } else { 16 };
 const FLOOR: usize = if BATCH { 1 } else { 8 };
@@ -33,8 +33,10 @@ fn ceiling_budget_parks_u16_max_magazines_of_16_b() {
     assert_eq!(FLOOR + cap, depth, "floor + ring at the ceiling");
     let parked_bytes = if BATCH { cap * 16 * MAG } else { budget };
     let layout = Layout::from_size_align(16, 8).unwrap();
-    // Live magazine + floor + full ring + one magazine that must be refused.
-    let n = MAG * (1 + FLOOR + cap + 1);
+    // Live magazine + floor + full ring + one exchange that must be refused.
+    assert_eq!(heap.dbg_refill_n_for_class(0), MAG, "exchange size");
+    let live = heap.dbg_free_park_cap(0).expect("small class");
+    let n = live + MAG * (FLOOR + cap + 1);
     let blocks: Vec<_> = (0..n).map(|_| heap.alloc(layout)).collect();
     assert!(blocks.iter().all(|p| !p.is_null()));
     for &p in &blocks {

@@ -1,4 +1,4 @@
-//! `small-lane-batch`: grouped free-list links, the 64-slot magazine and zeroed
+//! `small-lane-batch`: grouped free-list links, the deeper magazine and zeroed
 //! allocation after recycling. `hardened` compiles the whole bundle out.
 //!
 //! Activation oracle: `AllocCore::dbg_free_group_counts` reports
@@ -273,7 +273,7 @@ fn a_run_with_a_rejected_entry_is_not_grouped() {
 /// Red if the magazine keeps its 16-slot depth, or if classes above a depth
 /// boundary get the deeper one.
 #[test]
-fn the_magazine_holds_64_blocks_up_to_1024_bytes() {
+fn the_magazine_holds_128_blocks_up_to_144_bytes_and_64_up_to_1024() {
     let _guard = serial();
     let mut lease = lease();
     let heap = lease.core();
@@ -317,12 +317,11 @@ fn the_fallback_heap_is_built_in_place_and_serves() {
     assert!(served.is_some());
 }
 
-/// Magazine depth of the `size` class: 64 up to 1024 B and 16 above;
-/// `deep-magazine` makes it 128 up to 144 B.
+/// Magazine depth of the `size` class.
 fn pinned_depth(size: usize) -> usize {
     match size {
-        ..=144 if cfg!(all(feature = "deep-magazine", not(feature = "hardened"))) => 128,
-        ..=1024 => 64,
+        ..=144 => 128,
+        145..=1024 => 64,
         _ => 16,
     }
 }

@@ -57,3 +57,8 @@ Runs 51404387160 and 51404412006, twelve Linux hosts, all valid, both counted; g
   scenarios are equal to the base.
 - `large_dense` by processor: Xeon 8573C 0.9809, 8370C 0.9736; EPYC 9V45 1.0111, 7763 1.0276, 9V74 1.0256.
 - Peak as before, 1680 against 1811 MiB.
+
+## Owner decision, 2026-12-24
+
+`large-region` joins `production-fast` as an exception: level with mimalloc is accepted instead of an upper bound of 1.00.
+The verdicts above stand as measured.

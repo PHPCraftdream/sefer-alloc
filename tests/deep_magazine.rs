@@ -1,9 +1,9 @@
-//! `deep-magazine`: 128-slot magazine for 16..144 B, exchanging 64 blocks with
+//! `small-lane-batch`: 128-slot magazine for 16..144 B, exchanging 64 blocks with
 //! the depot. Every heap here has no depot overflow (budget 0), so a magazine
 //! overflow parks into the one floor record or half-flushes.
 
 #![cfg(all(
-    feature = "deep-magazine",
+    feature = "small-lane-batch",
     feature = "alloc-decommit",
     feature = "internals",
     feature = "bench-internals",

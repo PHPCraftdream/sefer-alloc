@@ -73,13 +73,10 @@ impl Drop for SerialGuard {
 
 const TCACHE_CAP: usize = 16;
 
-/// Depth of the 16 B class: 64 under `small-lane-batch`, 128 under
-/// `deep-magazine` (both inert under `hardened`). Classes above 1024 B, probed
-/// for the clamp, stay at `TCACHE_CAP`.
-const SMALL_DEPTH: usize = if cfg!(all(feature = "deep-magazine", not(feature = "hardened"))) {
+/// Depth of the 16 B class: 128 under `small-lane-batch` (inert under
+/// `hardened`). Classes above 1024 B, probed for the clamp, stay at `TCACHE_CAP`.
+const SMALL_DEPTH: usize = if cfg!(all(feature = "small-lane-batch", not(feature = "hardened"))) {
     128
-} else if cfg!(all(feature = "small-lane-batch", not(feature = "hardened"))) {
-    64
 } else {
     TCACHE_CAP
 };

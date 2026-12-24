@@ -59,17 +59,17 @@ impl HeapCore {
         depot.ovf.disarm_all();
         self.depot = Some(depot);
         // G1-K7: open each depot class's overflow ring under the heap's budget.
-        // `deep-magazine`: a new slot's other classes are zero already (limit and
+        // `small-lane-batch`: a new slot's other classes are zero already (limit and
         // marks), and writing them would touch their pages.
         #[cfg(all(
             feature = "alloc-decommit",
-            feature = "deep-magazine",
+            feature = "small-lane-batch",
             not(feature = "hardened")
         ))]
         let bound = super::depot::DEPOT_CLASSES;
         #[cfg(all(
             feature = "alloc-decommit",
-            not(all(feature = "deep-magazine", not(feature = "hardened")))
+            not(all(feature = "small-lane-batch", not(feature = "hardened")))
         ))]
         let bound = crate::alloc_core::size_classes::SMALL_CLASS_COUNT;
         #[cfg(feature = "alloc-decommit")]
@@ -117,7 +117,7 @@ impl HeapCore {
                 let n = self.tcache.classes[c].count as usize;
                 // A 128-deep magazine goes back in two batches: `flush_class`'s
                 // recycled-base record is sized for 64.
-                #[cfg(all(feature = "deep-magazine", not(feature = "hardened")))]
+                #[cfg(all(feature = "small-lane-batch", not(feature = "hardened")))]
                 let n = {
                     use super::tcache::XFER_CAP;
                     if n > XFER_CAP {

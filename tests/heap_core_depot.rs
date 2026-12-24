@@ -76,8 +76,8 @@ fn depot_budget_and_real_class_caps() {
             heap.dbg_class_for(Layout::from_size_align(size, 8).unwrap()),
             Some(c)
         );
-        // `deep-magazine`: 16..144 B hold two exchanges.
-        let deep = cfg!(all(feature = "deep-magazine", not(feature = "hardened"))) && size <= 144;
+        // 16..144 B hold two exchanges.
+        let deep = BATCH && size <= 144;
         let want = if deep { 2 * CAP } else { CAP };
         assert_eq!(depth(heap, c), want);
         budget += size * CAP * k[c];

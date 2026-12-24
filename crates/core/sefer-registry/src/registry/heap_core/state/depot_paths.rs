@@ -9,7 +9,7 @@ use crate::registry::heap_core::state::depot::DEPOT_K;
 use crate::registry::heap_core::state::depot_overflow::{DepotOverflow, ALL_SMALL};
 #[cfg(any(
     feature = "alloc-decommit",
-    all(feature = "deep-magazine", not(feature = "hardened"))
+    all(feature = "small-lane-batch", not(feature = "hardened"))
 ))]
 use crate::registry::heap_core::state::tcache::keep_newest;
 use crate::registry::heap_core::state::tcache::{park_depth, xfer, xfer_mut, XFER_CAP};
@@ -137,7 +137,7 @@ impl HeapCore {
         {
             class.virgin_mask = 0;
         }
-        #[cfg(all(feature = "deep-magazine", not(feature = "hardened")))]
+        #[cfg(all(feature = "small-lane-batch", not(feature = "hardened")))]
         {
             class.count = keep_newest(&mut class.slots, c) as u8;
         }

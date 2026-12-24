@@ -1,0 +1,289 @@
+os,head,base,cpu,jobs,scenario,pair,ratio,low,high
+linux,11db90d83,0071b5d29,all,30,grow64,head/mi,1.0021,0.9821,1.0226
+linux,11db90d83,0071b5d29,all,30,grow64,head/base,1.0005,0.9940,1.0070
+linux,11db90d83,0071b5d29,all,30,grow64,base/mi,1.0017,0.9850,1.0186
+linux,11db90d83,0071b5d29,all,30,grow1k,head/mi,0.8964,0.8846,0.9083
+linux,11db90d83,0071b5d29,all,30,grow1k,head/base,1.0021,0.9991,1.0050
+linux,11db90d83,0071b5d29,all,30,grow1k,base/mi,0.8945,0.8826,0.9066
+linux,11db90d83,0071b5d29,all,30,growmix,head/mi,0.9976,0.9876,1.0078
+linux,11db90d83,0071b5d29,all,30,growmix,head/base,1.0037,1.0023,1.0051
+linux,11db90d83,0071b5d29,all,30,growmix,base/mi,0.9940,0.9840,1.0040
+linux,11db90d83,0071b5d29,all,30,regrow,head/mi,0.8773,0.8632,0.8916
+linux,11db90d83,0071b5d29,all,30,regrow,head/base,1.0020,0.9989,1.0051
+linux,11db90d83,0071b5d29,all,30,regrow,base/mi,0.8756,0.8626,0.8887
+linux,11db90d83,0071b5d29,all,30,large,head/mi,0.5943,0.5762,0.6130
+linux,11db90d83,0071b5d29,all,30,large,head/base,1.0022,1.0005,1.0040
+linux,11db90d83,0071b5d29,all,30,large,base/mi,0.5930,0.5748,0.6118
+linux,11db90d83,0071b5d29,all,30,wild,head/mi,1.0068,0.9697,1.0453
+linux,11db90d83,0071b5d29,all,30,wild,head/base,0.9783,0.9752,0.9814
+linux,11db90d83,0071b5d29,all,30,wild,base/mi,1.0292,0.9934,1.0662
+linux,11db90d83,0071b5d29,all,30,phase,head/mi,1.0164,1.0002,1.0329
+linux,11db90d83,0071b5d29,all,30,phase,head/base,0.9799,0.9774,0.9824
+linux,11db90d83,0071b5d29,all,30,phase,base/mi,1.0373,1.0224,1.0524
+linux,11db90d83,0071b5d29,all,30,large_dense,head/mi,1.0110,1.0044,1.0176
+linux,11db90d83,0071b5d29,all,30,large_dense,head/base,0.8705,0.8634,0.8776
+linux,11db90d83,0071b5d29,all,30,large_dense,base/mi,1.1614,1.1461,1.1769
+linux,11db90d83,0071b5d29,AMD EPYC 9V45 96-Core Processor,7,grow64,head/mi,1.0637,1.0544,1.0730
+linux,11db90d83,0071b5d29,AMD EPYC 9V45 96-Core Processor,7,grow64,head/base,1.0281,1.0193,1.0370
+linux,11db90d83,0071b5d29,AMD EPYC 9V45 96-Core Processor,7,grow64,base/mi,1.0346,1.0226,1.0467
+linux,11db90d83,0071b5d29,AMD EPYC 9V45 96-Core Processor,7,grow1k,head/mi,0.9249,0.9156,0.9343
+linux,11db90d83,0071b5d29,AMD EPYC 9V45 96-Core Processor,7,grow1k,head/base,0.9994,0.9909,1.0080
+linux,11db90d83,0071b5d29,AMD EPYC 9V45 96-Core Processor,7,grow1k,base/mi,0.9254,0.9156,0.9354
+linux,11db90d83,0071b5d29,AMD EPYC 9V45 96-Core Processor,7,growmix,head/mi,0.9927,0.9832,1.0022
+linux,11db90d83,0071b5d29,AMD EPYC 9V45 96-Core Processor,7,growmix,head/base,1.0032,0.9983,1.0081
+linux,11db90d83,0071b5d29,AMD EPYC 9V45 96-Core Processor,7,growmix,base/mi,0.9895,0.9807,0.9984
+linux,11db90d83,0071b5d29,AMD EPYC 9V45 96-Core Processor,7,regrow,head/mi,0.9125,0.9044,0.9207
+linux,11db90d83,0071b5d29,AMD EPYC 9V45 96-Core Processor,7,regrow,head/base,1.0030,0.9933,1.0128
+linux,11db90d83,0071b5d29,AMD EPYC 9V45 96-Core Processor,7,regrow,base/mi,0.9098,0.8990,0.9206
+linux,11db90d83,0071b5d29,AMD EPYC 9V45 96-Core Processor,7,large,head/mi,0.6028,0.5926,0.6131
+linux,11db90d83,0071b5d29,AMD EPYC 9V45 96-Core Processor,7,large,head/base,1.0019,0.9946,1.0092
+linux,11db90d83,0071b5d29,AMD EPYC 9V45 96-Core Processor,7,large,base/mi,0.6016,0.5927,0.6107
+linux,11db90d83,0071b5d29,AMD EPYC 9V45 96-Core Processor,7,wild,head/mi,1.0143,0.9916,1.0376
+linux,11db90d83,0071b5d29,AMD EPYC 9V45 96-Core Processor,7,wild,head/base,0.9767,0.9669,0.9867
+linux,11db90d83,0071b5d29,AMD EPYC 9V45 96-Core Processor,7,wild,base/mi,1.0385,1.0168,1.0607
+linux,11db90d83,0071b5d29,AMD EPYC 9V45 96-Core Processor,7,phase,head/mi,0.9888,0.9817,0.9960
+linux,11db90d83,0071b5d29,AMD EPYC 9V45 96-Core Processor,7,phase,head/base,0.9757,0.9721,0.9793
+linux,11db90d83,0071b5d29,AMD EPYC 9V45 96-Core Processor,7,phase,base/mi,1.0135,1.0049,1.0221
+linux,11db90d83,0071b5d29,AMD EPYC 9V45 96-Core Processor,7,large_dense,head/mi,1.0135,1.0072,1.0199
+linux,11db90d83,0071b5d29,AMD EPYC 9V45 96-Core Processor,7,large_dense,head/base,0.8771,0.8750,0.8792
+linux,11db90d83,0071b5d29,AMD EPYC 9V45 96-Core Processor,7,large_dense,base/mi,1.1556,1.1466,1.1646
+linux,11db90d83,0071b5d29,AMD EPYC 7763 64-Core Processor,9,grow64,head/mi,1.0108,1.0056,1.0161
+linux,11db90d83,0071b5d29,AMD EPYC 7763 64-Core Processor,9,grow64,head/base,0.9922,0.9882,0.9963
+linux,11db90d83,0071b5d29,AMD EPYC 7763 64-Core Processor,9,grow64,base/mi,1.0188,1.0129,1.0246
+linux,11db90d83,0071b5d29,AMD EPYC 7763 64-Core Processor,9,grow1k,head/mi,0.8758,0.8679,0.8837
+linux,11db90d83,0071b5d29,AMD EPYC 7763 64-Core Processor,9,grow1k,head/base,1.0030,0.9964,1.0097
+linux,11db90d83,0071b5d29,AMD EPYC 7763 64-Core Processor,9,grow1k,base/mi,0.8732,0.8690,0.8773
+linux,11db90d83,0071b5d29,AMD EPYC 7763 64-Core Processor,9,growmix,head/mi,1.0305,1.0269,1.0342
+linux,11db90d83,0071b5d29,AMD EPYC 7763 64-Core Processor,9,growmix,head/base,1.0048,1.0030,1.0066
+linux,11db90d83,0071b5d29,AMD EPYC 7763 64-Core Processor,9,growmix,base/mi,1.0256,1.0227,1.0286
+linux,11db90d83,0071b5d29,AMD EPYC 7763 64-Core Processor,9,regrow,head/mi,0.9037,0.9014,0.9060
+linux,11db90d83,0071b5d29,AMD EPYC 7763 64-Core Processor,9,regrow,head/base,1.0042,1.0016,1.0068
+linux,11db90d83,0071b5d29,AMD EPYC 7763 64-Core Processor,9,regrow,base/mi,0.8999,0.8973,0.9026
+linux,11db90d83,0071b5d29,AMD EPYC 7763 64-Core Processor,9,large,head/mi,0.6090,0.6047,0.6133
+linux,11db90d83,0071b5d29,AMD EPYC 7763 64-Core Processor,9,large,head/base,1.0019,1.0006,1.0032
+linux,11db90d83,0071b5d29,AMD EPYC 7763 64-Core Processor,9,large,base/mi,0.6078,0.6035,0.6122
+linux,11db90d83,0071b5d29,AMD EPYC 7763 64-Core Processor,9,wild,head/mi,1.0628,1.0568,1.0689
+linux,11db90d83,0071b5d29,AMD EPYC 7763 64-Core Processor,9,wild,head/base,0.9810,0.9785,0.9835
+linux,11db90d83,0071b5d29,AMD EPYC 7763 64-Core Processor,9,wild,base/mi,1.0834,1.0791,1.0878
+linux,11db90d83,0071b5d29,AMD EPYC 7763 64-Core Processor,9,phase,head/mi,1.0598,1.0554,1.0643
+linux,11db90d83,0071b5d29,AMD EPYC 7763 64-Core Processor,9,phase,head/base,0.9810,0.9774,0.9845
+linux,11db90d83,0071b5d29,AMD EPYC 7763 64-Core Processor,9,phase,base/mi,1.0804,1.0740,1.0869
+linux,11db90d83,0071b5d29,AMD EPYC 7763 64-Core Processor,9,large_dense,head/mi,1.0291,1.0256,1.0325
+linux,11db90d83,0071b5d29,AMD EPYC 7763 64-Core Processor,9,large_dense,head/base,0.8611,0.8582,0.8640
+linux,11db90d83,0071b5d29,AMD EPYC 7763 64-Core Processor,9,large_dense,base/mi,1.1951,1.1900,1.2002
+linux,11db90d83,0071b5d29,AMD EPYC 9V74 80-Core Processor,8,grow64,head/mi,1.0119,1.0047,1.0192
+linux,11db90d83,0071b5d29,AMD EPYC 9V74 80-Core Processor,8,grow64,head/base,0.9945,0.9855,1.0035
+linux,11db90d83,0071b5d29,AMD EPYC 9V74 80-Core Processor,8,grow64,base/mi,1.0176,1.0099,1.0253
+linux,11db90d83,0071b5d29,AMD EPYC 9V74 80-Core Processor,8,grow1k,head/mi,0.8768,0.8671,0.8866
+linux,11db90d83,0071b5d29,AMD EPYC 9V74 80-Core Processor,8,grow1k,head/base,1.0039,0.9962,1.0116
+linux,11db90d83,0071b5d29,AMD EPYC 9V74 80-Core Processor,8,grow1k,base/mi,0.8734,0.8670,0.8800
+linux,11db90d83,0071b5d29,AMD EPYC 9V74 80-Core Processor,8,growmix,head/mi,0.9694,0.9664,0.9724
+linux,11db90d83,0071b5d29,AMD EPYC 9V74 80-Core Processor,8,growmix,head/base,1.0050,1.0017,1.0082
+linux,11db90d83,0071b5d29,AMD EPYC 9V74 80-Core Processor,8,growmix,base/mi,0.9646,0.9601,0.9692
+linux,11db90d83,0071b5d29,AMD EPYC 9V74 80-Core Processor,8,regrow,head/mi,0.8648,0.8562,0.8735
+linux,11db90d83,0071b5d29,AMD EPYC 9V74 80-Core Processor,8,regrow,head/base,1.0066,1.0006,1.0125
+linux,11db90d83,0071b5d29,AMD EPYC 9V74 80-Core Processor,8,regrow,base/mi,0.8592,0.8512,0.8672
+linux,11db90d83,0071b5d29,AMD EPYC 9V74 80-Core Processor,8,large,head/mi,0.6412,0.6370,0.6455
+linux,11db90d83,0071b5d29,AMD EPYC 9V74 80-Core Processor,8,large,head/base,1.0017,0.9992,1.0042
+linux,11db90d83,0071b5d29,AMD EPYC 9V74 80-Core Processor,8,large,base/mi,0.6401,0.6365,0.6438
+linux,11db90d83,0071b5d29,AMD EPYC 9V74 80-Core Processor,8,wild,head/mi,1.0824,1.0602,1.1051
+linux,11db90d83,0071b5d29,AMD EPYC 9V74 80-Core Processor,8,wild,head/base,0.9842,0.9804,0.9880
+linux,11db90d83,0071b5d29,AMD EPYC 9V74 80-Core Processor,8,wild,base/mi,1.0998,1.0779,1.1221
+linux,11db90d83,0071b5d29,AMD EPYC 9V74 80-Core Processor,8,phase,head/mi,1.0427,1.0336,1.0520
+linux,11db90d83,0071b5d29,AMD EPYC 9V74 80-Core Processor,8,phase,head/base,0.9876,0.9846,0.9907
+linux,11db90d83,0071b5d29,AMD EPYC 9V74 80-Core Processor,8,phase,base/mi,1.0558,1.0473,1.0644
+linux,11db90d83,0071b5d29,AMD EPYC 9V74 80-Core Processor,8,large_dense,head/mi,1.0097,1.0032,1.0162
+linux,11db90d83,0071b5d29,AMD EPYC 9V74 80-Core Processor,8,large_dense,head/base,0.8522,0.8475,0.8568
+linux,11db90d83,0071b5d29,AMD EPYC 9V74 80-Core Processor,8,large_dense,base/mi,1.1849,1.1794,1.1903
+linux,11db90d83,0071b5d29,Intel(R) Xeon(R) 6975P-C,2,grow64,head/mi,0.8851,0.8355,0.9377
+linux,11db90d83,0071b5d29,Intel(R) Xeon(R) 6975P-C,2,grow64,head/base,0.9840,0.9751,0.9931
+linux,11db90d83,0071b5d29,Intel(R) Xeon(R) 6975P-C,2,grow64,base/mi,0.8994,0.8413,0.9616
+linux,11db90d83,0071b5d29,Intel(R) Xeon(R) 6975P-C,2,grow1k,head/mi,0.9362,0.8978,0.9762
+linux,11db90d83,0071b5d29,Intel(R) Xeon(R) 6975P-C,2,grow1k,head/base,1.0014,0.9816,1.0216
+linux,11db90d83,0071b5d29,Intel(R) Xeon(R) 6975P-C,2,grow1k,base/mi,0.9348,0.9146,0.9555
+linux,11db90d83,0071b5d29,Intel(R) Xeon(R) 6975P-C,2,growmix,head/mi,1.0281,1.0081,1.0485
+linux,11db90d83,0071b5d29,Intel(R) Xeon(R) 6975P-C,2,growmix,head/base,1.0003,0.9936,1.0071
+linux,11db90d83,0071b5d29,Intel(R) Xeon(R) 6975P-C,2,growmix,base/mi,1.0278,1.0011,1.0553
+linux,11db90d83,0071b5d29,Intel(R) Xeon(R) 6975P-C,2,regrow,head/mi,0.7979,0.7893,0.8067
+linux,11db90d83,0071b5d29,Intel(R) Xeon(R) 6975P-C,2,regrow,head/base,0.9924,0.9763,1.0088
+linux,11db90d83,0071b5d29,Intel(R) Xeon(R) 6975P-C,2,regrow,base/mi,0.8041,0.7996,0.8085
+linux,11db90d83,0071b5d29,Intel(R) Xeon(R) 6975P-C,2,large,head/mi,0.5041,0.4859,0.5231
+linux,11db90d83,0071b5d29,Intel(R) Xeon(R) 6975P-C,2,large,head/base,1.0044,0.9910,1.0180
+linux,11db90d83,0071b5d29,Intel(R) Xeon(R) 6975P-C,2,large,base/mi,0.5019,0.4773,0.5278
+linux,11db90d83,0071b5d29,Intel(R) Xeon(R) 6975P-C,2,wild,head/mi,0.8406,0.7675,0.9206
+linux,11db90d83,0071b5d29,Intel(R) Xeon(R) 6975P-C,2,wild,head/base,0.9672,0.9444,0.9905
+linux,11db90d83,0071b5d29,Intel(R) Xeon(R) 6975P-C,2,wild,base/mi,0.8692,0.7749,0.9749
+linux,11db90d83,0071b5d29,Intel(R) Xeon(R) 6975P-C,2,phase,head/mi,0.9621,0.9197,1.0065
+linux,11db90d83,0071b5d29,Intel(R) Xeon(R) 6975P-C,2,phase,head/base,0.9747,0.9350,1.0161
+linux,11db90d83,0071b5d29,Intel(R) Xeon(R) 6975P-C,2,phase,base/mi,0.9871,0.9836,0.9906
+linux,11db90d83,0071b5d29,Intel(R) Xeon(R) 6975P-C,2,large_dense,head/mi,0.9831,0.9625,1.0041
+linux,11db90d83,0071b5d29,Intel(R) Xeon(R) 6975P-C,2,large_dense,head/base,0.8914,0.8803,0.9026
+linux,11db90d83,0071b5d29,Intel(R) Xeon(R) 6975P-C,2,large_dense,base/mi,1.1028,1.0933,1.1124
+linux,11db90d83,0071b5d29,INTEL(R) XEON(R) PLATINUM 8573C,4,grow64,head/mi,0.9241,0.9184,0.9298
+linux,11db90d83,0071b5d29,INTEL(R) XEON(R) PLATINUM 8573C,4,grow64,head/base,0.9918,0.9760,1.0079
+linux,11db90d83,0071b5d29,INTEL(R) XEON(R) PLATINUM 8573C,4,grow64,base/mi,0.9317,0.9202,0.9434
+linux,11db90d83,0071b5d29,INTEL(R) XEON(R) PLATINUM 8573C,4,grow1k,head/mi,0.9144,0.8253,1.0132
+linux,11db90d83,0071b5d29,INTEL(R) XEON(R) PLATINUM 8573C,4,grow1k,head/base,1.0012,0.9948,1.0077
+linux,11db90d83,0071b5d29,INTEL(R) XEON(R) PLATINUM 8573C,4,grow1k,base/mi,0.9133,0.8246,1.0115
+linux,11db90d83,0071b5d29,INTEL(R) XEON(R) PLATINUM 8573C,4,growmix,head/mi,0.9760,0.9579,0.9946
+linux,11db90d83,0071b5d29,INTEL(R) XEON(R) PLATINUM 8573C,4,growmix,head/base,1.0014,0.9974,1.0054
+linux,11db90d83,0071b5d29,INTEL(R) XEON(R) PLATINUM 8573C,4,growmix,base/mi,0.9747,0.9602,0.9894
+linux,11db90d83,0071b5d29,INTEL(R) XEON(R) PLATINUM 8573C,4,regrow,head/mi,0.8265,0.8199,0.8332
+linux,11db90d83,0071b5d29,INTEL(R) XEON(R) PLATINUM 8573C,4,regrow,head/base,0.9909,0.9884,0.9935
+linux,11db90d83,0071b5d29,INTEL(R) XEON(R) PLATINUM 8573C,4,regrow,base/mi,0.8341,0.8285,0.8397
+linux,11db90d83,0071b5d29,INTEL(R) XEON(R) PLATINUM 8573C,4,large,head/mi,0.5120,0.5036,0.5206
+linux,11db90d83,0071b5d29,INTEL(R) XEON(R) PLATINUM 8573C,4,large,head/base,1.0035,0.9923,1.0149
+linux,11db90d83,0071b5d29,INTEL(R) XEON(R) PLATINUM 8573C,4,large,base/mi,0.5102,0.4971,0.5237
+linux,11db90d83,0071b5d29,INTEL(R) XEON(R) PLATINUM 8573C,4,wild,head/mi,0.8329,0.7742,0.8960
+linux,11db90d83,0071b5d29,INTEL(R) XEON(R) PLATINUM 8573C,4,wild,head/base,0.9687,0.9592,0.9782
+linux,11db90d83,0071b5d29,INTEL(R) XEON(R) PLATINUM 8573C,4,wild,base/mi,0.8599,0.7978,0.9268
+linux,11db90d83,0071b5d29,INTEL(R) XEON(R) PLATINUM 8573C,4,phase,head/mi,0.9480,0.9302,0.9661
+linux,11db90d83,0071b5d29,INTEL(R) XEON(R) PLATINUM 8573C,4,phase,head/base,0.9720,0.9689,0.9751
+linux,11db90d83,0071b5d29,INTEL(R) XEON(R) PLATINUM 8573C,4,phase,base/mi,0.9753,0.9576,0.9933
+linux,11db90d83,0071b5d29,INTEL(R) XEON(R) PLATINUM 8573C,4,large_dense,head/mi,0.9833,0.9653,1.0017
+linux,11db90d83,0071b5d29,INTEL(R) XEON(R) PLATINUM 8573C,4,large_dense,head/base,0.9078,0.9034,0.9122
+linux,11db90d83,0071b5d29,INTEL(R) XEON(R) PLATINUM 8573C,4,large_dense,base/mi,1.0832,1.0663,1.1004
+windows,11db90d83,0071b5d29,all,30,grow64,head/mi,0.8286,0.8212,0.8361
+windows,11db90d83,0071b5d29,all,30,grow64,head/base,0.9939,0.9854,1.0026
+windows,11db90d83,0071b5d29,all,30,grow64,base/mi,0.8337,0.8211,0.8464
+windows,11db90d83,0071b5d29,all,30,grow1k,head/mi,0.5598,0.5415,0.5788
+windows,11db90d83,0071b5d29,all,30,grow1k,head/base,0.9980,0.9941,1.0019
+windows,11db90d83,0071b5d29,all,30,grow1k,base/mi,0.5609,0.5420,0.5805
+windows,11db90d83,0071b5d29,all,30,growmix,head/mi,0.5193,0.5137,0.5249
+windows,11db90d83,0071b5d29,all,30,growmix,head/base,1.0048,1.0022,1.0073
+windows,11db90d83,0071b5d29,all,30,growmix,base/mi,0.5168,0.5112,0.5225
+windows,11db90d83,0071b5d29,all,30,regrow,head/mi,0.5536,0.5492,0.5580
+windows,11db90d83,0071b5d29,all,30,regrow,head/base,0.9962,0.9929,0.9996
+windows,11db90d83,0071b5d29,all,30,regrow,base/mi,0.5557,0.5506,0.5608
+windows,11db90d83,0071b5d29,all,30,large,head/mi,0.8495,0.8414,0.8576
+windows,11db90d83,0071b5d29,all,30,large,head/base,0.9379,0.9329,0.9430
+windows,11db90d83,0071b5d29,all,30,large,base/mi,0.9057,0.8968,0.9147
+windows,11db90d83,0071b5d29,all,30,wild,head/mi,1.0941,1.0824,1.1060
+windows,11db90d83,0071b5d29,all,30,wild,head/base,0.9849,0.9822,0.9875
+windows,11db90d83,0071b5d29,all,30,wild,base/mi,1.1110,1.0999,1.1222
+windows,11db90d83,0071b5d29,all,30,phase,head/mi,0.9959,0.9848,1.0071
+windows,11db90d83,0071b5d29,all,30,phase,head/base,0.9896,0.9878,0.9914
+windows,11db90d83,0071b5d29,all,30,phase,base/mi,1.0064,0.9957,1.0172
+windows,11db90d83,0071b5d29,all,30,large_dense,head/mi,0.7924,0.7739,0.8113
+windows,11db90d83,0071b5d29,all,30,large_dense,head/base,0.6673,0.6530,0.6819
+windows,11db90d83,0071b5d29,all,30,large_dense,base/mi,1.1874,1.1764,1.1986
+windows,11db90d83,0071b5d29,AMD EPYC 9V45 96-Core Processor,6,grow64,head/mi,0.8121,0.8030,0.8212
+windows,11db90d83,0071b5d29,AMD EPYC 9V45 96-Core Processor,6,grow64,head/base,1.0293,1.0159,1.0428
+windows,11db90d83,0071b5d29,AMD EPYC 9V45 96-Core Processor,6,grow64,base/mi,0.7890,0.7779,0.8001
+windows,11db90d83,0071b5d29,AMD EPYC 9V45 96-Core Processor,6,grow1k,head/mi,0.4826,0.4795,0.4858
+windows,11db90d83,0071b5d29,AMD EPYC 9V45 96-Core Processor,6,grow1k,head/base,1.0049,0.9950,1.0150
+windows,11db90d83,0071b5d29,AMD EPYC 9V45 96-Core Processor,6,grow1k,base/mi,0.4803,0.4749,0.4856
+windows,11db90d83,0071b5d29,AMD EPYC 9V45 96-Core Processor,6,growmix,head/mi,0.5204,0.5113,0.5297
+windows,11db90d83,0071b5d29,AMD EPYC 9V45 96-Core Processor,6,growmix,head/base,1.0064,0.9968,1.0161
+windows,11db90d83,0071b5d29,AMD EPYC 9V45 96-Core Processor,6,growmix,base/mi,0.5171,0.5105,0.5239
+windows,11db90d83,0071b5d29,AMD EPYC 9V45 96-Core Processor,6,regrow,head/mi,0.5614,0.5574,0.5654
+windows,11db90d83,0071b5d29,AMD EPYC 9V45 96-Core Processor,6,regrow,head/base,1.0038,0.9959,1.0117
+windows,11db90d83,0071b5d29,AMD EPYC 9V45 96-Core Processor,6,regrow,base/mi,0.5593,0.5521,0.5666
+windows,11db90d83,0071b5d29,AMD EPYC 9V45 96-Core Processor,6,large,head/mi,0.8254,0.8181,0.8327
+windows,11db90d83,0071b5d29,AMD EPYC 9V45 96-Core Processor,6,large,head/base,0.9380,0.9265,0.9495
+windows,11db90d83,0071b5d29,AMD EPYC 9V45 96-Core Processor,6,large,base/mi,0.8800,0.8715,0.8885
+windows,11db90d83,0071b5d29,AMD EPYC 9V45 96-Core Processor,6,wild,head/mi,1.0761,1.0693,1.0829
+windows,11db90d83,0071b5d29,AMD EPYC 9V45 96-Core Processor,6,wild,head/base,0.9755,0.9700,0.9811
+windows,11db90d83,0071b5d29,AMD EPYC 9V45 96-Core Processor,6,wild,base/mi,1.1031,1.0952,1.1111
+windows,11db90d83,0071b5d29,AMD EPYC 9V45 96-Core Processor,6,phase,head/mi,0.9580,0.9463,0.9699
+windows,11db90d83,0071b5d29,AMD EPYC 9V45 96-Core Processor,6,phase,head/base,0.9888,0.9824,0.9953
+windows,11db90d83,0071b5d29,AMD EPYC 9V45 96-Core Processor,6,phase,base/mi,0.9689,0.9629,0.9749
+windows,11db90d83,0071b5d29,AMD EPYC 9V45 96-Core Processor,6,large_dense,head/mi,0.7364,0.7279,0.7450
+windows,11db90d83,0071b5d29,AMD EPYC 9V45 96-Core Processor,6,large_dense,head/base,0.6117,0.6039,0.6196
+windows,11db90d83,0071b5d29,AMD EPYC 9V45 96-Core Processor,6,large_dense,base/mi,1.2038,1.1876,1.2202
+windows,11db90d83,0071b5d29,AMD EPYC 7763 64-Core Processor,12,grow64,head/mi,0.8477,0.8370,0.8586
+windows,11db90d83,0071b5d29,AMD EPYC 7763 64-Core Processor,12,grow64,head/base,0.9747,0.9699,0.9795
+windows,11db90d83,0071b5d29,AMD EPYC 7763 64-Core Processor,12,grow64,base/mi,0.8697,0.8603,0.8793
+windows,11db90d83,0071b5d29,AMD EPYC 7763 64-Core Processor,12,grow1k,head/mi,0.5934,0.5884,0.5985
+windows,11db90d83,0071b5d29,AMD EPYC 7763 64-Core Processor,12,grow1k,head/base,0.9989,0.9914,1.0064
+windows,11db90d83,0071b5d29,AMD EPYC 7763 64-Core Processor,12,grow1k,base/mi,0.5941,0.5883,0.5999
+windows,11db90d83,0071b5d29,AMD EPYC 7763 64-Core Processor,12,growmix,head/mi,0.5193,0.5135,0.5251
+windows,11db90d83,0071b5d29,AMD EPYC 7763 64-Core Processor,12,growmix,head/base,1.0077,1.0044,1.0110
+windows,11db90d83,0071b5d29,AMD EPYC 7763 64-Core Processor,12,growmix,base/mi,0.5153,0.5093,0.5214
+windows,11db90d83,0071b5d29,AMD EPYC 7763 64-Core Processor,12,regrow,head/mi,0.5479,0.5436,0.5521
+windows,11db90d83,0071b5d29,AMD EPYC 7763 64-Core Processor,12,regrow,head/base,0.9980,0.9924,1.0037
+windows,11db90d83,0071b5d29,AMD EPYC 7763 64-Core Processor,12,regrow,base/mi,0.5489,0.5430,0.5550
+windows,11db90d83,0071b5d29,AMD EPYC 7763 64-Core Processor,12,large,head/mi,0.8714,0.8625,0.8805
+windows,11db90d83,0071b5d29,AMD EPYC 7763 64-Core Processor,12,large,head/base,0.9405,0.9331,0.9478
+windows,11db90d83,0071b5d29,AMD EPYC 7763 64-Core Processor,12,large,base/mi,0.9266,0.9174,0.9359
+windows,11db90d83,0071b5d29,AMD EPYC 7763 64-Core Processor,12,wild,head/mi,1.1285,1.1227,1.1343
+windows,11db90d83,0071b5d29,AMD EPYC 7763 64-Core Processor,12,wild,head/base,0.9887,0.9852,0.9923
+windows,11db90d83,0071b5d29,AMD EPYC 7763 64-Core Processor,12,wild,base/mi,1.1414,1.1355,1.1473
+windows,11db90d83,0071b5d29,AMD EPYC 7763 64-Core Processor,12,phase,head/mi,1.0282,1.0249,1.0316
+windows,11db90d83,0071b5d29,AMD EPYC 7763 64-Core Processor,12,phase,head/base,0.9905,0.9884,0.9925
+windows,11db90d83,0071b5d29,AMD EPYC 7763 64-Core Processor,12,phase,base/mi,1.0381,1.0338,1.0424
+windows,11db90d83,0071b5d29,AMD EPYC 7763 64-Core Processor,12,large_dense,head/mi,0.8313,0.8292,0.8335
+windows,11db90d83,0071b5d29,AMD EPYC 7763 64-Core Processor,12,large_dense,head/base,0.6879,0.6831,0.6927
+windows,11db90d83,0071b5d29,AMD EPYC 7763 64-Core Processor,12,large_dense,base/mi,1.2085,1.2006,1.2164
+windows,11db90d83,0071b5d29,INTEL(R) XEON(R) PLATINUM 8573C,5,grow64,head/mi,0.8109,0.8069,0.8149
+windows,11db90d83,0071b5d29,INTEL(R) XEON(R) PLATINUM 8573C,5,grow64,head/base,0.9833,0.9785,0.9881
+windows,11db90d83,0071b5d29,INTEL(R) XEON(R) PLATINUM 8573C,5,grow64,base/mi,0.8247,0.8203,0.8291
+windows,11db90d83,0071b5d29,INTEL(R) XEON(R) PLATINUM 8573C,5,grow1k,head/mi,0.5417,0.5349,0.5486
+windows,11db90d83,0071b5d29,INTEL(R) XEON(R) PLATINUM 8573C,5,grow1k,head/base,0.9888,0.9808,0.9969
+windows,11db90d83,0071b5d29,INTEL(R) XEON(R) PLATINUM 8573C,5,grow1k,base/mi,0.5478,0.5451,0.5505
+windows,11db90d83,0071b5d29,INTEL(R) XEON(R) PLATINUM 8573C,5,growmix,head/mi,0.5092,0.5055,0.5130
+windows,11db90d83,0071b5d29,INTEL(R) XEON(R) PLATINUM 8573C,5,growmix,head/base,0.9978,0.9923,1.0033
+windows,11db90d83,0071b5d29,INTEL(R) XEON(R) PLATINUM 8573C,5,growmix,base/mi,0.5104,0.5071,0.5136
+windows,11db90d83,0071b5d29,INTEL(R) XEON(R) PLATINUM 8573C,5,regrow,head/mi,0.5448,0.5412,0.5484
+windows,11db90d83,0071b5d29,INTEL(R) XEON(R) PLATINUM 8573C,5,regrow,head/base,0.9894,0.9869,0.9920
+windows,11db90d83,0071b5d29,INTEL(R) XEON(R) PLATINUM 8573C,5,regrow,base/mi,0.5506,0.5479,0.5532
+windows,11db90d83,0071b5d29,INTEL(R) XEON(R) PLATINUM 8573C,5,large,head/mi,0.8382,0.8349,0.8414
+windows,11db90d83,0071b5d29,INTEL(R) XEON(R) PLATINUM 8573C,5,large,head/base,0.9484,0.9263,0.9711
+windows,11db90d83,0071b5d29,INTEL(R) XEON(R) PLATINUM 8573C,5,large,base/mi,0.8838,0.8665,0.9014
+windows,11db90d83,0071b5d29,INTEL(R) XEON(R) PLATINUM 8573C,5,wild,head/mi,1.0522,1.0482,1.0561
+windows,11db90d83,0071b5d29,INTEL(R) XEON(R) PLATINUM 8573C,5,wild,head/base,0.9881,0.9829,0.9934
+windows,11db90d83,0071b5d29,INTEL(R) XEON(R) PLATINUM 8573C,5,wild,base/mi,1.0648,1.0631,1.0666
+windows,11db90d83,0071b5d29,INTEL(R) XEON(R) PLATINUM 8573C,5,phase,head/mi,0.9729,0.9698,0.9760
+windows,11db90d83,0071b5d29,INTEL(R) XEON(R) PLATINUM 8573C,5,phase,head/base,0.9850,0.9803,0.9897
+windows,11db90d83,0071b5d29,INTEL(R) XEON(R) PLATINUM 8573C,5,phase,base/mi,0.9877,0.9853,0.9902
+windows,11db90d83,0071b5d29,INTEL(R) XEON(R) PLATINUM 8573C,5,large_dense,head/mi,0.7362,0.7338,0.7386
+windows,11db90d83,0071b5d29,INTEL(R) XEON(R) PLATINUM 8573C,5,large_dense,head/base,0.6369,0.6346,0.6393
+windows,11db90d83,0071b5d29,INTEL(R) XEON(R) PLATINUM 8573C,5,large_dense,base/mi,1.1558,1.1541,1.1576
+windows,11db90d83,0071b5d29,AMD EPYC 9V74 80-Core Processor,5,grow64,head/mi,0.8221,0.8146,0.8297
+windows,11db90d83,0071b5d29,AMD EPYC 9V74 80-Core Processor,5,grow64,head/base,1.0115,1.0052,1.0179
+windows,11db90d83,0071b5d29,AMD EPYC 9V74 80-Core Processor,5,grow64,base/mi,0.8127,0.8052,0.8203
+windows,11db90d83,0071b5d29,AMD EPYC 9V74 80-Core Processor,5,grow1k,head/mi,0.5643,0.5612,0.5675
+windows,11db90d83,0071b5d29,AMD EPYC 9V74 80-Core Processor,5,grow1k,head/base,0.9996,0.9932,1.0061
+windows,11db90d83,0071b5d29,AMD EPYC 9V74 80-Core Processor,5,grow1k,base/mi,0.5645,0.5589,0.5703
+windows,11db90d83,0071b5d29,AMD EPYC 9V74 80-Core Processor,5,growmix,head/mi,0.5105,0.4994,0.5218
+windows,11db90d83,0071b5d29,AMD EPYC 9V74 80-Core Processor,5,growmix,head/base,1.0058,1.0002,1.0115
+windows,11db90d83,0071b5d29,AMD EPYC 9V74 80-Core Processor,5,growmix,base/mi,0.5075,0.4990,0.5162
+windows,11db90d83,0071b5d29,AMD EPYC 9V74 80-Core Processor,5,regrow,head/mi,0.5540,0.5491,0.5588
+windows,11db90d83,0071b5d29,AMD EPYC 9V74 80-Core Processor,5,regrow,head/base,0.9956,0.9888,1.0024
+windows,11db90d83,0071b5d29,AMD EPYC 9V74 80-Core Processor,5,regrow,base/mi,0.5564,0.5510,0.5619
+windows,11db90d83,0071b5d29,AMD EPYC 9V74 80-Core Processor,5,large,head/mi,0.8459,0.8313,0.8608
+windows,11db90d83,0071b5d29,AMD EPYC 9V74 80-Core Processor,5,large,head/base,0.9225,0.9164,0.9285
+windows,11db90d83,0071b5d29,AMD EPYC 9V74 80-Core Processor,5,large,base/mi,0.9170,0.9053,0.9289
+windows,11db90d83,0071b5d29,AMD EPYC 9V74 80-Core Processor,5,wild,head/mi,1.0917,1.0803,1.1033
+windows,11db90d83,0071b5d29,AMD EPYC 9V74 80-Core Processor,5,wild,head/base,0.9843,0.9790,0.9897
+windows,11db90d83,0071b5d29,AMD EPYC 9V74 80-Core Processor,5,wild,base/mi,1.1091,1.1008,1.1176
+windows,11db90d83,0071b5d29,AMD EPYC 9V74 80-Core Processor,5,phase,head/mi,0.9976,0.9941,1.0012
+windows,11db90d83,0071b5d29,AMD EPYC 9V74 80-Core Processor,5,phase,head/base,0.9938,0.9882,0.9994
+windows,11db90d83,0071b5d29,AMD EPYC 9V74 80-Core Processor,5,phase,base/mi,1.0039,0.9958,1.0120
+windows,11db90d83,0071b5d29,AMD EPYC 9V74 80-Core Processor,5,large_dense,head/mi,0.8472,0.8425,0.8520
+windows,11db90d83,0071b5d29,AMD EPYC 9V74 80-Core Processor,5,large_dense,head/base,0.7189,0.7145,0.7234
+windows,11db90d83,0071b5d29,AMD EPYC 9V74 80-Core Processor,5,large_dense,base/mi,1.1785,1.1688,1.1882
+windows,11db90d83,0071b5d29,Intel(R) Xeon(R) 6973P-C,2,grow64,head/mi,0.8264,0.8251,0.8278
+windows,11db90d83,0071b5d29,Intel(R) Xeon(R) 6973P-C,2,grow64,head/base,0.9895,0.9837,0.9954
+windows,11db90d83,0071b5d29,Intel(R) Xeon(R) 6973P-C,2,grow64,base/mi,0.8352,0.8316,0.8388
+windows,11db90d83,0071b5d29,Intel(R) Xeon(R) 6973P-C,2,grow1k,head/mi,0.6551,0.6346,0.6763
+windows,11db90d83,0071b5d29,Intel(R) Xeon(R) 6973P-C,2,grow1k,head/base,0.9910,0.9518,1.0317
+windows,11db90d83,0071b5d29,Intel(R) Xeon(R) 6973P-C,2,grow1k,base/mi,0.6611,0.6151,0.7105
+windows,11db90d83,0071b5d29,Intel(R) Xeon(R) 6973P-C,2,growmix,head/mi,0.5655,0.5187,0.6165
+windows,11db90d83,0071b5d29,Intel(R) Xeon(R) 6973P-C,2,growmix,head/base,0.9976,0.9931,1.0021
+windows,11db90d83,0071b5d29,Intel(R) Xeon(R) 6973P-C,2,growmix,base/mi,0.5669,0.5176,0.6208
+windows,11db90d83,0071b5d29,Intel(R) Xeon(R) 6973P-C,2,regrow,head/mi,0.5872,0.5816,0.5930
+windows,11db90d83,0071b5d29,Intel(R) Xeon(R) 6973P-C,2,regrow,head/base,0.9819,0.9600,1.0042
+windows,11db90d83,0071b5d29,Intel(R) Xeon(R) 6973P-C,2,regrow,base/mi,0.5981,0.5905,0.6058
+windows,11db90d83,0071b5d29,Intel(R) Xeon(R) 6973P-C,2,large,head/mi,0.8305,0.7979,0.8644
+windows,11db90d83,0071b5d29,Intel(R) Xeon(R) 6973P-C,2,large,head/base,0.9356,0.8956,0.9775
+windows,11db90d83,0071b5d29,Intel(R) Xeon(R) 6973P-C,2,large,base/mi,0.8876,0.8843,0.8909
+windows,11db90d83,0071b5d29,Intel(R) Xeon(R) 6973P-C,2,wild,head/mi,1.0594,0.9794,1.1459
+windows,11db90d83,0071b5d29,Intel(R) Xeon(R) 6973P-C,2,wild,head/base,0.9831,0.9421,1.0259
+windows,11db90d83,0071b5d29,Intel(R) Xeon(R) 6973P-C,2,wild,base/mi,1.0776,1.0396,1.1170
+windows,11db90d83,0071b5d29,Intel(R) Xeon(R) 6973P-C,2,phase,head/mi,0.9747,0.8934,1.0634
+windows,11db90d83,0071b5d29,Intel(R) Xeon(R) 6973P-C,2,phase,head/base,0.9872,0.9604,1.0148
+windows,11db90d83,0071b5d29,Intel(R) Xeon(R) 6973P-C,2,phase,base/mi,0.9873,0.9302,1.0479
+windows,11db90d83,0071b5d29,Intel(R) Xeon(R) 6973P-C,2,large_dense,head/mi,0.7525,0.7477,0.7573
+windows,11db90d83,0071b5d29,Intel(R) Xeon(R) 6973P-C,2,large_dense,head/base,0.6730,0.6452,0.7020
+windows,11db90d83,0071b5d29,Intel(R) Xeon(R) 6973P-C,2,large_dense,base/mi,1.1181,1.0789,1.1588

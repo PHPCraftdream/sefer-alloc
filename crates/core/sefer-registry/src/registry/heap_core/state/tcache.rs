@@ -53,8 +53,8 @@ use crate::alloc_core::size_classes::{SizeClasses, SMALL_CLASS_COUNT};
 // since fastbin; Э6 neither opened nor closed it. See the RESIDUAL M2 LIMIT
 // note in `HeapCore::dealloc_own_thread`.
 
-/// Magazine capacity per size class: 16, 64 under `small-lane-batch`, 128 under
-/// `deep-magazine` (see [`full_depth`] for the classes that hold less).
+/// Magazine capacity per size class: 16, 128 under
+/// `small-lane-batch` (see [`full_depth`] for the classes that hold less).
 ///
 /// This is the physical size of the `slots[c]` array — a COMPILE-TIME bound,
 /// shared by every class regardless of `block_size`. It is NOT the per-class
@@ -65,19 +65,13 @@ use crate::alloc_core::size_classes::{SizeClasses, SMALL_CLASS_COUNT};
 /// magazine before an overflow flush.
 #[cfg(not(all(feature = "small-lane-batch", not(feature = "hardened"))))]
 pub(crate) const TCACHE_CAP: usize = 16;
-#[cfg(all(
-    feature = "small-lane-batch",
-    not(feature = "deep-magazine"),
-    not(feature = "hardened")
-))]
-pub(crate) const TCACHE_CAP: usize = 64;
-#[cfg(all(feature = "deep-magazine", not(feature = "hardened")))]
+#[cfg(all(feature = "small-lane-batch", not(feature = "hardened")))]
 pub(crate) const TCACHE_CAP: usize = 128;
 
 /// Blocks per depot exchange (and the most one refill takes).
-#[cfg(not(all(feature = "deep-magazine", not(feature = "hardened"))))]
+#[cfg(not(all(feature = "small-lane-batch", not(feature = "hardened"))))]
 pub(crate) const XFER_CAP: usize = TCACHE_CAP;
-#[cfg(all(feature = "deep-magazine", not(feature = "hardened")))]
+#[cfg(all(feature = "small-lane-batch", not(feature = "hardened")))]
 pub(crate) const XFER_CAP: usize = 64;
 
 // R14-10 (task #295, P3): `PerClass::virgin_mask` below is a single `u16`
@@ -141,7 +135,7 @@ const _: () = assert!(
 /// applies this same budget to the free side too, via [`refill_n_for_class`].
 pub(crate) const REFILL_BYTE_BUDGET: usize = 64 * 1024;
 
-/// Compute the refill amount (number of blocks; `deep-magazine`: the free-side
+/// Compute the refill amount (number of blocks; `small-lane-batch`: the free-side
 /// depth, a refill takes at most `XFER_CAP`) for a class with the given
 /// `block_size`, honouring both `REFILL_BYTE_BUDGET` and the physical
 /// `TCACHE_CAP` array-size ceiling (task D3).
@@ -174,9 +168,8 @@ pub(crate) const fn refill_n_for_class(block_size: usize) -> usize {
 }
 
 /// Depth at which a magazine of `block_size` blocks is full: `TCACHE_CAP`.
-/// Under `small-lane-batch` that is 64 for the depot classes (`<= 1024` B,
-/// whose depot shrinks to compensate) and 16 for the classes without a depot.
-/// Under `deep-magazine` classes `<= 144` B are 128 deep.
+/// Under `small-lane-batch` that is 128 up to 144 B, 64 up to 1024 B (the depot
+/// classes, whose depot shrinks to compensate) and 16 above.
 #[inline(always)]
 pub(crate) const fn full_depth_for(block_size: usize) -> usize {
     #[cfg(all(feature = "small-lane-batch", not(feature = "hardened")))]
@@ -227,11 +220,11 @@ pub(crate) const fn flush_n(c: usize) -> usize {
 /// Blocks a miss of class `c` refills.
 #[inline(always)]
 pub(crate) fn refill_want(c: usize) -> usize {
-    #[cfg(all(feature = "deep-magazine", not(feature = "hardened")))]
+    #[cfg(all(feature = "small-lane-batch", not(feature = "hardened")))]
     {
         (FREE_PARK_CAP[c] as usize).min(XFER_CAP)
     }
-    #[cfg(not(all(feature = "deep-magazine", not(feature = "hardened"))))]
+    #[cfg(not(all(feature = "small-lane-batch", not(feature = "hardened"))))]
     {
         FREE_PARK_CAP[c] as usize
     }
@@ -240,11 +233,11 @@ pub(crate) fn refill_want(c: usize) -> usize {
 /// Magazine depth at which class `c` (a parking class) parks into the depot.
 #[inline(always)]
 pub(crate) const fn park_depth(c: usize) -> usize {
-    #[cfg(all(feature = "deep-magazine", not(feature = "hardened")))]
+    #[cfg(all(feature = "small-lane-batch", not(feature = "hardened")))]
     {
         full_depth(c)
     }
-    #[cfg(not(all(feature = "deep-magazine", not(feature = "hardened"))))]
+    #[cfg(not(all(feature = "small-lane-batch", not(feature = "hardened"))))]
     {
         let _ = c;
         TCACHE_CAP
@@ -254,11 +247,11 @@ pub(crate) const fn park_depth(c: usize) -> usize {
 /// Blocks class `c` keeps when it parks: 64 for the 128-deep classes, else 0.
 #[inline(always)]
 pub(crate) const fn kept_after_park(c: usize) -> usize {
-    #[cfg(all(feature = "deep-magazine", not(feature = "hardened")))]
+    #[cfg(all(feature = "small-lane-batch", not(feature = "hardened")))]
     {
         full_depth(c) - XFER_CAP
     }
-    #[cfg(not(all(feature = "deep-magazine", not(feature = "hardened"))))]
+    #[cfg(not(all(feature = "small-lane-batch", not(feature = "hardened"))))]
     {
         let _ = c;
         0
@@ -268,11 +261,11 @@ pub(crate) const fn kept_after_park(c: usize) -> usize {
 /// The oldest `XFER_CAP` slots: what a depot record is made of.
 #[inline(always)]
 pub(crate) fn xfer(slots: &[*mut u8; TCACHE_CAP]) -> &[*mut u8; XFER_CAP] {
-    #[cfg(all(feature = "deep-magazine", not(feature = "hardened")))]
+    #[cfg(all(feature = "small-lane-batch", not(feature = "hardened")))]
     {
         slots.first_chunk().expect("XFER_CAP <= TCACHE_CAP")
     }
-    #[cfg(not(all(feature = "deep-magazine", not(feature = "hardened"))))]
+    #[cfg(not(all(feature = "small-lane-batch", not(feature = "hardened"))))]
     {
         slots
     }
@@ -281,11 +274,11 @@ pub(crate) fn xfer(slots: &[*mut u8; TCACHE_CAP]) -> &[*mut u8; XFER_CAP] {
 /// [`xfer`], mutable.
 #[inline(always)]
 pub(crate) fn xfer_mut(slots: &mut [*mut u8; TCACHE_CAP]) -> &mut [*mut u8; XFER_CAP] {
-    #[cfg(all(feature = "deep-magazine", not(feature = "hardened")))]
+    #[cfg(all(feature = "small-lane-batch", not(feature = "hardened")))]
     {
         slots.first_chunk_mut().expect("XFER_CAP <= TCACHE_CAP")
     }
-    #[cfg(not(all(feature = "deep-magazine", not(feature = "hardened"))))]
+    #[cfg(not(all(feature = "small-lane-batch", not(feature = "hardened"))))]
     {
         slots
     }
@@ -296,40 +289,40 @@ pub(crate) fn xfer_mut(slots: &mut [*mut u8; TCACHE_CAP]) -> &mut [*mut u8; XFER
 #[inline(always)]
 pub(crate) fn keep_newest(slots: &mut [*mut u8; TCACHE_CAP], c: usize) -> usize {
     let keep = kept_after_park(c);
-    #[cfg(all(feature = "deep-magazine", not(feature = "hardened")))]
+    #[cfg(all(feature = "small-lane-batch", not(feature = "hardened")))]
     if keep != 0 {
         slots.copy_within(XFER_CAP..XFER_CAP + keep, 0);
     }
-    #[cfg(not(all(feature = "deep-magazine", not(feature = "hardened"))))]
+    #[cfg(not(all(feature = "small-lane-batch", not(feature = "hardened"))))]
     let _ = slots;
     keep
 }
 
-/// Virgin-mask bit of slot `i`. `deep-magazine`: slot `64 + k` shares bit `k`; a
+/// Virgin-mask bit of slot `i`. `small-lane-batch`: slot `64 + k` shares bit `k`; a
 /// push or pop there clears it, so a set bit still means virgin.
 #[cfg(feature = "virgin-zero-skip")]
 #[inline(always)]
 pub(crate) const fn virgin_bit(i: usize) -> crate::alloc_core::VirginMask {
-    #[cfg(all(feature = "deep-magazine", not(feature = "hardened")))]
+    #[cfg(all(feature = "small-lane-batch", not(feature = "hardened")))]
     {
         (1 as crate::alloc_core::VirginMask).wrapping_shl(i as u32)
     }
-    #[cfg(not(all(feature = "deep-magazine", not(feature = "hardened"))))]
+    #[cfg(not(all(feature = "small-lane-batch", not(feature = "hardened"))))]
     {
         1 << i
     }
 }
 
 /// Shift the virgin mask with the slots after `n` of them were flushed
-/// (`deep-magazine`: `n` can be the whole mask width).
+/// (`small-lane-batch`: `n` can be the whole mask width).
 #[cfg(feature = "virgin-zero-skip")]
 #[inline(always)]
 pub(crate) fn virgin_after_flush(mask: &mut crate::alloc_core::VirginMask, n: usize) {
-    #[cfg(all(feature = "deep-magazine", not(feature = "hardened")))]
+    #[cfg(all(feature = "small-lane-batch", not(feature = "hardened")))]
     {
         *mask = mask.checked_shr(n as u32).unwrap_or(0);
     }
-    #[cfg(not(all(feature = "deep-magazine", not(feature = "hardened"))))]
+    #[cfg(not(all(feature = "small-lane-batch", not(feature = "hardened"))))]
     {
         *mask >>= n;
     }
@@ -617,13 +610,9 @@ pub(crate) struct Tcache {
 const _: () = assert!(
     ::core::mem::size_of::<PerClass>()
         == if cfg!(feature = "virgin-zero-skip") {
-            536
+            1048
         } else {
-            520
-        } + if cfg!(feature = "deep-magazine") {
-            512
-        } else {
-            0
+            1032
         }
 );
 
@@ -660,7 +649,7 @@ impl Tcache {
     /// # Safety
     ///
     /// `dst` must be valid for writes of `Self`, aligned, and every byte zero.
-    #[cfg(all(feature = "deep-magazine", not(feature = "hardened")))]
+    #[cfg(all(feature = "small-lane-batch", not(feature = "hardened")))]
     #[allow(unsafe_code)]
     pub(crate) unsafe fn init_zeroed_in(dst: *mut Self) {
         // SAFETY: the caller gives writable storage for `Self`; this only

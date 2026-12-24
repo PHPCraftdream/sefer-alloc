@@ -56,12 +56,11 @@
 
 use sefer_alloc::registry::{bootstrap, HeapRegistry};
 
-/// `small-lane-batch` (inert under `hardened`): 64 slots up to 1024 B, and 64
-/// blocks per refill at most. `deep-magazine`: 128 slots up to 144 B.
+/// `small-lane-batch` (inert under `hardened`): 128 slots up to 144 B, 64 up
+/// to 1024 B, and 64 blocks per refill at most.
 const BATCHED: bool = cfg!(all(feature = "small-lane-batch", not(feature = "hardened")));
 const SMALL_DEPTH: usize = if BATCHED { 64 } else { 16 };
-const DEEP: bool = cfg!(all(feature = "deep-magazine", not(feature = "hardened")));
-const TINY_DEPTH: usize = if DEEP { 128 } else { SMALL_DEPTH };
+const TINY_DEPTH: usize = if BATCHED { 128 } else { SMALL_DEPTH };
 
 #[test]
 fn free_park_cap_pins_concrete_table_entries() {

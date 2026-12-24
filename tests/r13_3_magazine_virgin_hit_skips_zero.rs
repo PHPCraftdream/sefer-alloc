@@ -157,7 +157,7 @@ fn magazine_hit_of_virgin_block_skips_zero_pass() {
     let resident = heap.dbg_tcache_count(target_class);
     assert_eq!(
         resident,
-        (refill_n.min(64) - 1) as u16, // `deep-magazine` refills 64 of 128
+        (refill_n.min(64) - 1) as u16, // `small-lane-batch` refills 64 of 128
         "magazine must retain refill_n - 1 blocks after the miss-triggering refill"
     );
     // The mask is `u16`, or `u64` under `small-lane-batch`.
