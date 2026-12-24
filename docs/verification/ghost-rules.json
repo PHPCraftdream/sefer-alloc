@@ -2749,6 +2749,29 @@
       "fixtures": "tests/ghost_lint_fixtures/p5_ghost_pin"
     },
     {
+      "id": "route-pin/run-lookup-one-lock",
+      "kind": "R1",
+      "protocol": "P5",
+      "file": "crates/core/sefer-segment/src/segment/segment_route/directory/route_directory.rs",
+      "fn": "RouteDirectory::lookup",
+      "site": {
+        "name": "lock_unless_exiting"
+      },
+      "orderings": [],
+      "count": 1,
+      "terms": [
+        "lookup",
+        "window key",
+        "run root",
+        "one lock"
+      ],
+      "reason": "large-region: the window key and the block root are searched under one hold of the shard lock, so no unlink falls between the two finds",
+      "tests": [
+        "tests/loom_b4_r1_pin_cache.rs"
+      ],
+      "fixtures": "tests/ghost_lint_fixtures/p5_run_lookup_one_lock"
+    },
+    {
       "id": "route-pin/model-bind",
       "kind": "R8",
       "protocol": "P5",

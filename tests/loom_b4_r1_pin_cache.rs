@@ -811,6 +811,50 @@ fn loom_actual_cached_pin_publish_delivery_survives_unlink_race() {
     bounded_model();
 }
 
+/// `large-region`: two runs of one 4 MiB window are keyed by their own roots.
+/// One is unlinked while the other, and the unlinked one, are looked up: the
+/// survivor is always found, and no lookup returns the other run.
+#[cfg(feature = "large-region")]
+#[test]
+fn loom_actual_run_lookup_survives_sibling_unlink() {
+    const RUN: usize = 64 << 10;
+    loom::model(|| {
+        let dir = Arc::new(RouteDirectory::new());
+        let span = Span::new();
+        let gone_root = span.ptr().wrapping_add(RUN);
+        let kept_root = span.ptr().wrapping_add(2 * RUN);
+        let gone_ptr = gone_root.wrapping_add(4096);
+        let kept_ptr = kept_root.wrapping_add(4096);
+        let register = |root: *mut u8| {
+            dir.register_route(
+                root,
+                RUN,
+                root.wrapping_add(4096),
+                1,
+                RouteKind::Large,
+                u32::MAX,
+            )
+            .expect("run registration succeeds")
+        };
+        let gone = register(gone_root);
+        let _kept = register(kept_root);
+        let reader = {
+            let dir = Arc::clone(&dir);
+            thread::spawn(move || {
+                let kept = dir.lookup(kept_ptr).expect("the sibling stays routed");
+                assert_eq!(kept.root(), kept_root);
+                if let Some(pin) = dir.lookup(gone_ptr) {
+                    assert_eq!(pin.root(), gone_root);
+                }
+            })
+        };
+        drop(gone);
+        reader.join().unwrap();
+        assert!(dir.lookup(gone_ptr).is_none(), "unlinked run still routed");
+        assert!(dir.lookup(kept_ptr).is_some(), "sibling lost");
+    });
+}
+
 /// Negative shadow control for M-A (precedent: the sidecar-bitmap model's
 /// negative controls; does not mutate production sources). Skipping the
 /// production `linked()` gate lets a producer write the bit after the
