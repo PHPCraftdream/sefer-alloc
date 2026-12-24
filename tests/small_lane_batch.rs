@@ -321,7 +321,7 @@ fn the_fallback_heap_is_built_in_place_and_serves() {
 fn pinned_depth(size: usize) -> usize {
     match size {
         ..=144 => 128,
-        ..=1024 => 64,
+        145..=1024 => 64,
         _ => 16,
     }
 }
