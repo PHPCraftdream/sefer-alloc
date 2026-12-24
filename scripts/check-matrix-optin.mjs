@@ -309,6 +309,14 @@ export const OPTIN_ROWS = [
     env: NEEDS_THP,
     note: 'The whole test suite as it is shipped.',
   },
+  {
+    id: 'test-advice-capture-native',
+    kind: 'test',
+    features: 'production alloc-stats internals bench-internals lazy-commit-fault-injection',
+    target: { flag: '--test', name: 'advice_capture_native' },
+    env: NEEDS_THP,
+    note: 'The recorded advice and release events against real kernel calls, one child process per mode or injected failure. Linux-only body.',
+  },
   // `class-run-records` (opt-in class record per carved run). `--all-features`
   // compiles it only under `hardened`, without the lane batch.
   {

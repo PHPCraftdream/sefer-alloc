@@ -7,26 +7,26 @@ blanked, braces give the item path); G1's `crates/verify/ghost-lint` on `syn` re
 
 ## 1. Ordering sites
 
-962 calls that carry a memory ordering (atomic methods, fences, and wrappers such as
+947 calls that carry a memory ordering (atomic methods, fences, and wrappers such as
 `HeapSlot::cas_state` whose arguments name an ordering) in 121 files of `src/**` and
 `crates/**/src/**`; each is claimed by exactly one of 79 scopes.
 
 | class | sites | of all sites |
 |---|---:|---:|
-| S | 13 | 13/962 |
-| cache | 14 | 14/962 |
-| counter | 350 | 350/962 |
-| ghost | 24 | 24/962 |
-| id | 9 | 9/962 |
-| kani | 1 | 1/962 |
-| lock-local | 40 | 40/962 |
-| non-atomic | 3 | 3/962 |
-| protocol | 263 | 263/962 |
-| test-hook | 238 | 238/962 |
-| twin | 7 | 7/962 |
-| **claimed** | **962** | 962/962 |
-| unclaimed | 0 | 0/962 |
-| claimed twice | 0 | 0/962 |
+| S | 13 | 13/947 |
+| cache | 14 | 14/947 |
+| counter | 340 | 340/947 |
+| ghost | 24 | 24/947 |
+| id | 9 | 9/947 |
+| kani | 1 | 1/947 |
+| lock-local | 40 | 40/947 |
+| non-atomic | 3 | 3/947 |
+| protocol | 260 | 260/947 |
+| test-hook | 236 | 236/947 |
+| twin | 7 | 7/947 |
+| **claimed** | **947** | 947/947 |
+| unclaimed | 0 | 0/947 |
+| claimed twice | 0 | 0/947 |
 
 Classes: `protocol` — the ordering is part of a cross-thread protocol (P-id in §2); `lock-local` —
 Relaxed under a lock, an owned pin or `&mut`; `counter` — statistics nobody synchronises on;
@@ -48,7 +48,7 @@ harness; `non-atomic` — named scanner false positives.
 | P4 | registry claim/selector, free-set, spill, saturation | S | 41 | 6 | 0 | R4c-02 | partial: FreeSlotHint and SaturationHint are self-contained structs on core atomics (translatable via #[path]); stack.rs scans walk the static registry | translate(free_slot_hint, saturation) + keep+R8(stack scans) | G5 |
 | P5 | route pin: lookup \|\| unlink \|\| last-pin release | A+S | 39 | 2 | 0 | — | yes: tests/loom_b4_r1_pin_cache.rs includes directory/ and src/ghost/ | translate (done in G2: real directory under loom via loom_b4_r1_pin_cache with ghost checks compiled in; last-reference free under miri) | G2 |
 | P6 | route pin cache fast path | A | 0 | 1 | 0 | — | yes (already #[path]) | ghost | G6 |
-| P7 | sidecar bitmap: publish / guarded cut / scan | A | 8 | 2 | 0 | R0-21 | yes (loom_sidecar_bitmap_actual.rs) | ghost | G6 |
+| P7 | sidecar bitmap: publish / guarded cut / scan | A | 5 | 2 | 0 | R0-21 | yes (loom_sidecar_bitmap_actual.rs) | ghost | G6 |
 | P8 | small sidecar: leaf pointer publication, pin lifetime | A | 37 | 3 | 0 | R0-22 | yes: loom_sidecar_bitmap_actual compiles leaf_classes.rs (its cfg(loom) leaf construction is P18) and loom_b4_r1_pin_cache the small sidecar behind real route pins | translate | G6 |
 | P9 | terminal Large: phase word | S | 15 | 1 | 0 | R0-21 | yes: tests/loom_terminal_large.rs compiles reservation_state.rs and terminal_words.rs onto loom atomics | translate | G6 |
 | P10 | terminal owner drain: owner credits \|\| cut | S | 0 | 1 | 0 | R0-21 R5b-10 | no: credits live in AllocCore | keep+R5 | G6 |
@@ -458,7 +458,7 @@ Decision: **rules + integration-test pinning of the positional counter matrix; m
 | `P23/ingress` | protocol | P23 | 11 | per-route ingress state and per-heap notification cell (SC-6 A-exact) |
 | `P5/pin-linked` | protocol | P5 | 1 | RoutePin::linked Acquire |
 | `P22/shard-lock` | protocol | P22 | 5 | spin lock |
-| `P7/sidecar-bitmap` | protocol | P7 | 8 | publish fetch_or / class store / cut swap |
+| `P7/sidecar-bitmap` | protocol | P7 | 5 | publish fetch_or / class store / cut swap |
 | `P8/leaf-classes` | protocol | P8 | 16 | leaf publication; the task #256 tile-record operations have their own narrow scopes (P8/leaf-classes-issue-tile, P8/leaf-classes-tile-record, P8/leaf-classes-clear-tile, P8/leaf-classes-reset-class-codes) |
 | `P8/leaf-classes-issue-tile` | protocol | P8 | 1 | tile-record issue is exactly one owner-only Release store (publication ordering) |
 | `P8/leaf-classes-tile-record` | protocol | P8 | 1 | the tile-record reader helper is exactly one Acquire load |
@@ -486,14 +486,14 @@ Decision: **rules + integration-test pinning of the positional counter matrix; m
 | `P20/maintenance-service` | protocol | P20 | 6 | service state + pass counter used as a wait condition |
 | `P21/exact-shard` | protocol | P21 | 7 | shard lock + live hint |
 | `hook/maintenance-service` | test-hook | — | 7 | fault/pause injection and test observers (FAIL_START swap is armed only by fail_next_start_for_test) |
-| `hook/test-fns` | test-hook | — | 208 | dbg_*/for_test/internals-only hooks |
+| `hook/test-fns` | test-hook | — | 206 | dbg_*/for_test/internals-only hooks |
 | `hook/inject-flags` | test-hook | — | 19 | fault-injection / test-control flags |
 | `cache/page-size` | cache | — | 4 | idempotent cache of a process constant; Relaxed: every writer stores the same value |
 | `cache/virtual-alloc2` | cache | — | 4 | resolved function pointer or process-lifetime off switch (windows-64k-pages); Relaxed: idempotent, publishes no data |
 | `cache/process-exit` | cache | — | 2 | resolved function pointer cache (windows); Relaxed: idempotent |
 | `id/generators` | id | — | 7 | unique-id / incarnation generators: Relaxed RMW gives uniqueness, no ordering needed |
 | `cache/slab-advice-refusal` | cache | — | 4 | process-lifetime monotone slab-pool-disabled capability cache; Relaxed because no payload publication depends on it |
-| `counter/statics` | counter | — | 268 | statistics / diagnostic counters: Relaxed, no protocol reads them; P332's FRESH_ADVICE_(ATTEMPTS\|SUBMITTED_BYTES) and REALLOC_MOVE_LEG_LARGE_DRAIN_CALLS are excluded here because protocol P332 owns them (P332/fresh-advice-origin-counters, P332/realloc-move-leg-drain-entry-counter); task #343's STALE_POLICY_OBSERVATIONS is excluded because protocol P343 owns it (P343/stale-diagnostics) |
+| `counter/statics` | counter | — | 258 | statistics / diagnostic counters: Relaxed, no protocol reads them; P332's FRESH_ADVICE_(ATTEMPTS\|SUBMITTED_BYTES) and REALLOC_MOVE_LEG_LARGE_DRAIN_CALLS are excluded here because protocol P332 owns them (P332/fresh-advice-origin-counters, P332/realloc-move-leg-drain-entry-counter); task #343's STALE_POLICY_OBSERVATIONS is excluded because protocol P343 owns it (P343/stale-diagnostics) |
 | `counter/directory-stats` | counter | — | 19 | directory statistics counters accessed via root_compat::directory_stats const-fn accessors: Relaxed, no protocol reads them (P2.1 moved the statics behind accessors; same semantics as counter/statics) |
 | `counter/per-heap` | counter | — | 13 | per-heap hit counters published Relaxed (owner-written, read by stats) |
 | `counter/pin-cache-macro` | counter | — | 1 | macro_rules! count bumps a static counter |

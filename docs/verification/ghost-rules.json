@@ -1855,7 +1855,8 @@
       ],
       "reason": "pre-call position hints never reserve or mutate capture positions",
       "tests": [
-        "crates/platform/aligned-vmem/tests/advice_event_replay.rs"
+        "crates/platform/aligned-vmem/tests/advice_event_replay.rs",
+        "tests/advice_capture_native.rs"
       ],
       "fixtures": "tests/ghost_lint_fixtures/p28_release_hint"
     },
@@ -1879,7 +1880,8 @@
       ],
       "reason": "native release start marker precedes munmap; outcome publication remains after errno capture",
       "tests": [
-        "crates/platform/aligned-vmem/tests/advice_event_replay.rs"
+        "crates/platform/aligned-vmem/tests/advice_event_replay.rs",
+        "tests/advice_capture_native.rs"
       ],
       "fixtures": "tests/ghost_lint_fixtures/p28_legacy_release_marker"
     },
@@ -1903,7 +1905,8 @@
       ],
       "reason": "native release start marker precedes munmap; outcome publication remains after errno capture",
       "tests": [
-        "crates/platform/aligned-vmem/tests/advice_event_replay.rs"
+        "crates/platform/aligned-vmem/tests/advice_event_replay.rs",
+        "tests/advice_capture_native.rs"
       ],
       "fixtures": "tests/ghost_lint_fixtures/p28_checked_release_marker"
     },

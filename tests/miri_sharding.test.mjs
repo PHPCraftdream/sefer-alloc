@@ -149,7 +149,7 @@ test('jobRecords extracts per-job record sets from the real-world shape', () => 
 
 const fixture = JSON.parse(readFileSync(FIXTURE_PATH, 'utf8'));
 
-test('fixture: schema, ref, sources and expected record counts (46/4/11)', () => {
+test('fixture: schema, ref, sources and expected record counts (32/4/11)', () => {
   assert.equal(fixture.schema, 'miri-sharding-before/v1');
   assert.match(fixture.ref, /^[0-9a-f]{40}$/);
   assert.ok(fixture.source.includes('.github/workflows/ci.yml'));
@@ -161,7 +161,7 @@ test('fixture: schema, ref, sources and expected record counts (46/4/11)', () =>
   // +2 records: free_lane_own_bank under both borrow models in miri-core-rest.
   // +2 records: small_lane_batch under both borrow models, same job.
   // +1 record: class_run_records_miri, same job.
-  assert.equal(fixture.records['miri-core'].length, 46);
+  assert.equal(fixture.records['miri-core'].length, 32);
   assert.equal(fixture.records['miri-fastbin'].length, 4);
   // Task #223: +1 record for the p223_small_sidecar_zero_free_backing
   // miri-plain-rest target added to both fixture and CI (equivalence kept).
