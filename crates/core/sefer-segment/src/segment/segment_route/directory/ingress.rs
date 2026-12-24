@@ -124,14 +124,21 @@ impl HeapIngress {
 
     fn notify(&self, slot: u32) {
         let s = slot as usize;
-        self.mask[s / 64].fetch_or(1 << (s % 64), Ordering::Relaxed);
-        self.summary.fetch_or(1 << (s / 64), Ordering::Release);
+        self.post(s / 64, 1 << (s % 64), 1 << (s / 64));
     }
 
-    /// Owner only: take the notified slots, word by word.
+    /// Set `bits` of `mask[w]`, then the summary bits `words`.
+    fn post(&self, w: usize, bits: u64, words: u64) {
+        self.mask[w].fetch_or(bits, Ordering::Relaxed);
+        self.summary.fetch_or(words, Ordering::Release);
+    }
+
+    /// Owner only: take the notified slots, word by word, until `each` returns
+    /// `true`. The slots it did not see go back as if just notified: their
+    /// routes are still NOTIFIED, so no producer posts them again.
     #[cfg_attr(feature = "numa-aware", allow(dead_code))]
     #[doc(hidden)]
-    pub fn take(&self, mut each: impl FnMut(usize)) {
+    pub fn take(&self, mut each: impl FnMut(usize) -> bool) {
         if self.summary.load(Ordering::Relaxed) == 0 {
             return;
         }
@@ -144,7 +151,13 @@ impl HeapIngress {
                 let j = bits.trailing_zeros() as usize;
                 bits &= bits - 1;
                 crate::ghost::ghost_event!("ingress/taken", w * 64 + j, 1);
-                each(w * 64 + j);
+                if each(w * 64 + j) {
+                    let words = words | u64::from(bits != 0) << w;
+                    if words != 0 {
+                        self.post(w, bits, words);
+                    }
+                    return;
+                }
             }
         }
     }

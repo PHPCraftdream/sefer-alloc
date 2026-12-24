@@ -385,7 +385,7 @@ Decision: **translate (with P5)** — loom_route_pin_unlink models it as loom::s
 
 Prod: `crates/core/sefer-segment/src/segment/segment_route/directory/ingress.rs`, `crates/core/sefer-segment/src/segment/segment_route/route_state/pin.rs::publish_small_borrowed`, `crates/core/sefer-segment/src/segment/remote_bitmap/sidecar_bitmap.rs::publish`, `crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small/find_segment/ingress_discovery.rs::drain_notified_slot`.
 
-- I1 NOTIFIED => the slot bit is set in the heap mask, or its notifier is between the CAS and the summary RMW, or the owner took the bit and has not finished arm -> fence -> full drain
+- I1 NOTIFIED => the slot bit is set in the heap mask, or its notifier is between the CAS and the summary RMW, or the owner took the bit and has neither returned it to the mask (post) nor finished arm -> fence -> full drain
 - I2 store-buffering: producer pending fetch_or(SeqCst) then state load(SeqCst); owner state store(ARMED, Release), fence(SeqCst), then a full drain: the drain sees the bit or the producer sees ARMED and notifies
 - I3 ARMED is written only by the owner, after taking the slot bit, followed by the fence and a full drain
 - I4 NOTIFIED is written only by the producer CAS from ARMED, or at birth of a route without a heap cell

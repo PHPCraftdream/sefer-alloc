@@ -91,8 +91,11 @@ impl AllocCore {
         false
     }
 
-    /// SC-6 owner half: take every notified slot, re-arm it, fully drain it;
-    /// the first segment whose bin for `class_idx` is then non-empty is the hit.
+    /// SC-6 owner half: take the notified slots one by one, re-arm and fully
+    /// drain each, up to the first whose bin for `class_idx` is then not
+    /// empty: the hit. The others wait, still notified, for the next miss: one
+    /// call drains one useful segment, not every segment other threads freed
+    /// into (task #611). `None` means that all of them were drained.
     ///
     /// P590: `#[inline]` so `take`'s nothing-notified exit (one load and a
     /// branch, inside `take` itself) costs no call frame on every negative
@@ -111,15 +114,12 @@ impl AllocCore {
     ) -> Option<*mut u8> {
         let mut hit = None;
         ingress.take(|i| {
-            if let Some(base) = self.drain_notified_slot(i, class_idx) {
-                if hit.is_none() {
-                    // Leaves the pool now: the drain of a later slot can run
-                    // the pool decay, which releases pooled segments to the OS.
-                    self.finalize_ingress_hit(base, class_idx);
-                    hit = Some(base);
-                }
-            }
+            hit = self.drain_notified_slot(i, class_idx);
+            hit.is_some()
         });
+        if let Some(base) = hit {
+            self.finalize_ingress_hit(base, class_idx);
+        }
         hit
     }
 

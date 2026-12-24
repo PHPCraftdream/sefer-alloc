@@ -712,7 +712,7 @@
         "crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small/find_segment/ingress_discovery.rs::drain_notified_slot"
       ],
       "invariants": [
-        "I1 NOTIFIED => the slot bit is set in the heap mask, or its notifier is between the CAS and the summary RMW, or the owner took the bit and has not finished arm -> fence -> full drain",
+        "I1 NOTIFIED => the slot bit is set in the heap mask, or its notifier is between the CAS and the summary RMW, or the owner took the bit and has neither returned it to the mask (post) nor finished arm -> fence -> full drain",
         "I2 store-buffering: producer pending fetch_or(SeqCst) then state load(SeqCst); owner state store(ARMED, Release), fence(SeqCst), then a full drain: the drain sees the bit or the producer sees ARMED and notifies",
         "I3 ARMED is written only by the owner, after taking the slot bit, followed by the fence and a full drain",
         "I4 NOTIFIED is written only by the producer CAS from ARMED, or at birth of a route without a heap cell",
@@ -8101,7 +8101,7 @@
       "kind": "R1",
       "protocol": "P23",
       "file": "crates/core/sefer-segment/src/segment/segment_route/directory/ingress.rs",
-      "fn": "HeapIngress::notify",
+      "fn": "HeapIngress::post",
       "site": {
         "name": "fetch_or",
         "receiver": "summary$"
@@ -8208,7 +8208,7 @@
       "kind": "R3",
       "protocol": "P23",
       "file": "crates/core/sefer-segment/src/segment/segment_route/directory/ingress.rs",
-      "fn": "HeapIngress::notify",
+      "fn": "HeapIngress::post",
       "before": {
         "name": "fetch_or",
         "receiver": "mask"

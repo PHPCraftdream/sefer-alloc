@@ -1,8 +1,12 @@
 impl HeapIngress {
     fn notify(&self, slot: u32) {
         let s = slot as usize;
-        self.mask[s / 64].fetch_or(1 << (s % 64), Ordering::Relaxed);
-        self.summary.fetch_or(1 << (s / 64), Ordering::Release);
+        self.post(s / 64, 1 << (s % 64), 1 << (s / 64));
+    }
+
+    fn post(&self, w: usize, bits: u64, words: u64) {
+        self.mask[w].fetch_or(bits, Ordering::Relaxed);
+        self.summary.fetch_or(words, Ordering::Release);
     }
 
     pub(crate) fn take(&self, mut each: impl FnMut(usize)) {

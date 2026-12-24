@@ -51,7 +51,10 @@ fn produce(w: &World, bit: u64) {
 /// Owner miss: take notifications, re-arm the notified route, fully drain it.
 fn owner_round(w: &World) -> u64 {
     let mut slots = Vec::new();
-    w.heap.take(|s| slots.push(s));
+    w.heap.take(|s| {
+        slots.push(s);
+        false
+    });
     let mut drained = 0;
     for s in slots {
         assert_eq!(s, SLOT as usize, "only the one route notifies");
@@ -64,7 +67,10 @@ fn owner_round(w: &World) -> u64 {
 /// Outstanding notification: route NOTIFIED and its slot bit still in the cell.
 fn outstanding(w: &World) -> bool {
     let mut taken = false;
-    w.heap.take(|s| taken |= s == SLOT as usize);
+    w.heap.take(|s| {
+        taken |= s == SLOT as usize;
+        false
+    });
     taken && w.seg.is_notified()
 }
 
@@ -145,4 +151,51 @@ fn l3_two_producers_one_owner_round() {
             );
         }
     });
+}
+
+/// L4: the owner stops at the first of two notified routes, in one mask word or
+/// in two, while a publication races with it. The route it did not see keeps
+/// its notification.
+///
+/// Rejects: the rest dropped, its word returned without the summary bit, or
+/// returned as a store that loses a racing notification.
+#[test]
+fn l4_a_stop_returns_the_rest() {
+    for other in [SLOT + 1, SLOT + 64] {
+        loom::model(move || {
+            let seg = [SLOT, other].map(|s| SegmentIngress::new(s, true));
+            let w = Arc::new((seg, HeapIngress::new(), AtomicU64::new(0)));
+            // The other route was notified before.
+            w.0[1].after_publish(|| Some(&w.1));
+            let p = {
+                let w = w.clone();
+                thread::spawn(move || {
+                    w.2.fetch_or(1, Ordering::SeqCst);
+                    w.0[0].after_publish(|| Some(&w.1));
+                })
+            };
+            let mut first = None;
+            w.1.take(|s| {
+                first = Some(s as u32);
+                true
+            });
+            let mut drained = 0;
+            if first == Some(SLOT) {
+                w.0[0].arm();
+                drained = w.2.swap(0, Ordering::AcqRel);
+            }
+            p.join().unwrap();
+            let mut left = Vec::new();
+            w.1.take(|s| {
+                left.push(s as u32);
+                false
+            });
+            let seen = |s| usize::from(first == Some(s)) + left.iter().filter(|&&l| l == s).count();
+            assert_eq!(seen(other), 1, "first {first:?}, left {left:?}");
+            assert!(
+                drained == 1 || left.contains(&SLOT),
+                "lost: first {first:?}, left {left:?}"
+            );
+        });
+    }
 }
