@@ -233,7 +233,7 @@ stays as an `[L]` revisit item; no runtime change shipped for it. Evidence:
    > - **Status:** OPEN — cause unknown.
    > - **Current number-or-verdict:** same total work, `production-fast` / mimalloc wall time: Windows 0.725 with 1 thread, 1.152 with 4; Linux 0.936 and 1.078 (3 machines per system, no interval).
    > - **Next trigger:** task #632: is it a cost each new heap pays before its density gate opens, the shared retention budget, or the kernel's memory-map lock?
-   > - **Evidence:** `docs/perf/P675_THREADS.md`, `docs/perf/P675_THREADS_summary.csv`.
+   > - **Evidence:** `docs/perf/P675_THREADS.md`, `docs/perf/P675_THREADS_summary.csv`; the experiment that separates the causes is preregistered in `docs/perf/P678_LARGE_DENSE_THREADS_PREREG.md` (not dispatched).
 
 131. **[D] D1″ — sidecar с одной картой классов и ленивым обнулением по водяному знаку (C2 из D1′), запаркован с условиями входа.** (Filed 2026-10-29; `docs/perf/D1_PRIME_VERDICT.md`.)
 
