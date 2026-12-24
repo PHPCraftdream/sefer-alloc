@@ -230,10 +230,10 @@ stays as an `[L]` revisit item; no runtime change shipped for it. Evidence:
 174. **[A] `large_dense` in several threads: `production-fast` loses its lead over mimalloc.** (Filed 2026-12-24, P675, task #632.)
 
    > **Current state**
-   > - **Status:** OPEN — cause unknown.
-   > - **Current number-or-verdict:** same total work, `production-fast` / mimalloc wall time: Windows 0.725 with 1 thread, 1.152 with 4; Linux 0.936 and 1.078 (3 machines per system, no interval).
-   > - **Next trigger:** task #632: is it a cost each new heap pays before its density gate opens, the shared retention budget, or the kernel's memory-map lock?
-   > - **Evidence:** `docs/perf/P675_THREADS.md`, `docs/perf/P675_THREADS_summary.csv`; the experiment that separates the causes is preregistered in `docs/perf/P678_LARGE_DENSE_THREADS_PREREG.md` (not dispatched).
+   > - **Status:** OPEN — cause found on Windows: the process-wide `peak-retention` budget.
+   > - **Current number-or-verdict:** 4 threads of 256 MiB against mimalloc, Windows: 1.118 with the 768 MiB budget (all of it used), 0.985 with 3 GiB, the same peak; Linux 1.065, the budget changes nothing (P678, 3 machines per system).
+   > - **Next trigger:** P680 (smallest budget that gives the gain), then the owner decides the default of `peak_retention_bytes`.
+   > - **Evidence:** `docs/perf/P675_THREADS.md`, `docs/perf/P678_LARGE_DENSE_THREADS.md`.
 
 131. **[D] D1″ — sidecar с одной картой классов и ленивым обнулением по водяному знаку (C2 из D1′), запаркован с условиями входа.** (Filed 2026-10-29; `docs/perf/D1_PRIME_VERDICT.md`.)
 

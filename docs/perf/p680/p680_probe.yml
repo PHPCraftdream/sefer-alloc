@@ -1,0 +1,48 @@
+name: p680-retention-budget
+on:
+  push:
+    branches: ['probe-p680']
+permissions:
+  contents: read
+jobs:
+  budget:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-latest, host: 1 }
+          - { os: windows-latest, host: 2 }
+          - { os: windows-latest, host: 3 }
+          - { os: windows-latest, host: 4 }
+          - { os: ubuntu-latest, host: 1 }
+          - { os: ubuntu-latest, host: 2 }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    defaults: { run: { shell: bash } }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+      - name: build
+        run: |
+          set -euo pipefail
+          E=""; [ "$RUNNER_OS" = Windows ] && E=.exe
+          mkdir bin
+          for b in 768 1152 1536 3072; do
+            P680_BUDGET_MIB=$b RUSTFLAGS="--cfg p675_budget" cargo build --locked --release --features production-fast --example p675_mt_g1 --target-dir target-fast
+            cp "target-fast/release/examples/p675_mt_g1$E" "bin/$b$E"
+          done
+          RUSTFLAGS="--cfg rp2_mimalloc" cargo build --locked --release --features production --example p675_mt_g1 --target-dir target-mi
+          cp "target-mi/release/examples/p675_mt_g1$E" "bin/mi$E"
+          test "$(sha256sum bin/* | cut -d' ' -f1 | sort -u | wc -l)" = 5
+      - name: run
+        run: |
+          set -euo pipefail
+          E=""; [ "$RUNNER_OS" = Windows ] && E=.exe
+          echo "P680CPU $RUNNER_OS ${{ matrix.host }} $( (lscpu 2>/dev/null | grep 'Model name') || powershell -c "(Get-CimInstance Win32_Processor).Name")"
+          for rep in 1 2 3 4 5; do
+            for cell in "large_dense 4" "large_dense 1" "phase 4"; do
+              for b in 768 1152 1536 3072 mi; do
+                echo "P680 $RUNNER_OS ${{ matrix.host }} $rep $b $(./bin/$b$E $cell)"
+              done
+            done
+          done

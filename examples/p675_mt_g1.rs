@@ -13,7 +13,8 @@
 //! threads pass the phases (fill, warm, churn, drain) together; `churn` is the
 //! timed replacements after the untimed warm ones. `P678_START_MS` (Unix ms)
 //! delays the start, so that separate processes overlap; `P678_THREAD` offsets
-//! the seed. `--cfg p675_budget` raises the `peak-retention` budget to 3 GiB.
+//! the seed. `--cfg p675_budget` sets the `peak-retention` budget to the MiB in
+//! the build variable `P680_BUDGET_MIB` (3072 without it).
 //! With `production-fast internals bench-internals` (untimed build) each thread
 //! prints its heap's counters after churn.
 
@@ -30,10 +31,24 @@ mod cpu_faults;
 static ALLOC: sefer_alloc::SeferAlloc =
     sefer_alloc::SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
 #[cfg(all(p675_budget, not(rp2_mimalloc)))]
+const BUDGET_MIB: usize = match option_env!("P680_BUDGET_MIB") {
+    None => 3072,
+    Some(s) => {
+        let s = s.as_bytes();
+        let (mut n, mut i) = (0, 0);
+        while i < s.len() {
+            assert!(s[i].is_ascii_digit());
+            n = n * 10 + (s[i] - b'0') as usize;
+            i += 1;
+        }
+        n
+    }
+};
+#[cfg(all(p675_budget, not(rp2_mimalloc)))]
 #[global_allocator]
 static ALLOC: sefer_alloc::SeferAlloc = sefer_alloc::SeferAlloc::with_config(
     sefer_alloc::LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep)
-        .peak_retention_bytes(3 << 30),
+        .peak_retention_bytes(BUDGET_MIB << 20),
 );
 #[cfg(rp2_mimalloc)]
 #[global_allocator]
