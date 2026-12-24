@@ -129,7 +129,7 @@ export const OPTIN_ROWS = [
     id: 'test-large-region',
     kind: 'test',
     env: NEEDS_THP,
-    features: 'production large-region internals bench-internals',
+    features: 'production large-region internals bench-internals lazy-commit-fault-injection',
     extraArgs: LARGE_REGION_TESTS,
     note: 'The run map against its model, the config resolution and the heap.',
   },
