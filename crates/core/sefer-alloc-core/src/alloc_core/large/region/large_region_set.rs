@@ -8,9 +8,16 @@ use crate::alloc_core::sidecar::AccountedSidecar;
 use core::cell::Cell;
 
 /// Most regions of one heap.
-pub(in crate::alloc_core) const MAX_REGIONS: usize = 64;
+pub(in crate::alloc_core) const MAX_REGIONS: usize = ResolvedLargeRegion::MAX_REGIONS;
 /// Bytes of one 2 MiB page.
 pub(super) const PAGE_BYTES: usize = RunMap::PAGE_SLOTS * RunMap::SLOT_BYTES;
+// A region the config allows must fit the run map: `RunMap::reset` would cut a
+// larger one silently.
+const _: () = assert!(
+    RunMap::SLOT_BYTES == ResolvedLargeRegion::SLOT
+        && PAGE_BYTES == ResolvedLargeRegion::CHUNK
+        && RunMap::MAX_SLOTS * RunMap::SLOT_BYTES >= ResolvedLargeRegion::MAX_REGION_BYTES
+);
 
 /// Bytes of the handle that hold nothing.
 const SPARE: usize = size_of::<Option<AccountedSidecar>>()

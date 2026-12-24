@@ -560,7 +560,6 @@ impl AllocCore {
     #[cfg(feature = "alloc-decommit")]
     #[cfg(not(feature = "small-pool-adaptive"))]
     #[inline]
-    #[allow(unsafe_code)] // P2.1 pass 11: facade removal — direct crate unsafe accessors under documented owner-root contracts.
     pub(in crate::alloc_core) fn maybe_decay_small_pool(&mut self) {
         // Fast early-exit: nothing pooled → nothing to reclaim, skip the clock.
         if self.pooled_count == 0 {
@@ -582,44 +581,7 @@ impl AllocCore {
             return;
         }
         self.last_pool_decay_tick = Some(now);
-        // Evict the FIFO-oldest (coldest) pooled segment — the list TAIL by
-        // construction (every admission pushes to the HEAD, so the tail is
-        // always the least-recently-pooled entry; O(1), no scan needed,
-        // unlike the old array's min-seq scan).
-        let base = self.pool_tail;
-        debug_assert!(!base.is_null(), "pooled_count > 0 but pool_tail is null");
-        Self::pool_unlink(
-            &mut self.pool_head,
-            &mut self.pool_tail,
-            &mut self.pooled_count,
-            base,
-        );
-        // R7-A2: clear directory bits before the slot is recycled.
-        #[cfg(feature = "alloc-segment-directory")]
-        {
-            // SAFETY: `base` is the aligned base of a live registered segment with an initialized header; the caller holds the owner's read permission for the write-once `segment_id` field.
-            let slot_idx =
-                unsafe { crate::alloc_core::segment_header::SegmentHeader::segment_id_at(base) }
-                    as usize;
-            self.clear_segment_directory(slot_idx);
-        }
-        // SAFETY: `base` is the live owned segment being released/pooled.
-        #[allow(unsafe_code)]
-        // SAFETY: `base` is the canonical registered segment root resolved under the allocator's table/route ownership protocol; the header stays mapped and live for this read (`SegmentHeader::kind_at` # Safety).
-        let mut meta = unsafe { crate::alloc_core::segment_header::SegmentMeta::new(base) };
-        Self::release_empty_segment_now(&mut meta, base);
-        // B4 §11: the slot is about to be recycled — drop any class cursor
-        // naming it (a released segment must never stay a discovery hint).
-        // SAFETY: `base` is the aligned base of a live registered segment with an initialized header; the caller holds the owner's read permission for the write-once `segment_id` field.
-        let cursor_slot =
-            unsafe { crate::alloc_core::segment_header::SegmentHeader::segment_id_at(base) }
-                as usize;
-        self.invalidate_class_cursor_for_slot(cursor_slot);
-        // SAFETY: forwarded owner-exclusive live-segment/table contract (P2.1 facade).
-        #[allow(unsafe_code)]
-        unsafe {
-            self.table.recycle(base)
-        };
+        self.release_pool_tail();
     }
 
     /// Adaptive-pool variant of [`maybe_decay_small_pool`](Self::maybe_decay_small_pool): same eviction
@@ -681,7 +643,7 @@ impl AllocCore {
     }
 
     /// Release the coldest pooled segment. `pooled_count` must not be 0.
-    #[cfg(feature = "small-pool-adaptive")]
+    #[cfg(feature = "alloc-decommit")]
     #[inline]
     #[allow(unsafe_code)] // the same owner-root contracts as its caller.
     pub(in crate::alloc_core) fn release_pool_tail(&mut self) {

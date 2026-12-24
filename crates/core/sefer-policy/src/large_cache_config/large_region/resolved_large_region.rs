@@ -21,8 +21,16 @@ pub struct ResolvedLargeRegion {
 const _: () = assert!(core::mem::size_of::<ResolvedLargeRegion>() == 8);
 
 impl ResolvedLargeRegion {
-    pub(super) const SLOT: usize = 64 << 10;
-    pub(super) const CHUNK: usize = 2 << 20;
+    /// The units and limits the region code is built on; it checks its own
+    /// tables against them at compile time.
+    #[doc(hidden)]
+    pub const SLOT: usize = 64 << 10;
+    #[doc(hidden)]
+    pub const CHUNK: usize = 2 << 20;
+    #[doc(hidden)]
+    pub const MAX_REGION_BYTES: usize = 1 << 30;
+    #[doc(hidden)]
+    pub const MAX_REGIONS: usize = 64;
 
     /// Regions switched off.
     #[doc(hidden)]

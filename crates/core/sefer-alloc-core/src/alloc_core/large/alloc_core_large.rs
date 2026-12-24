@@ -2,6 +2,13 @@
 //! an `impl AllocCore { .. }` block with the large/huge alloc + reclaim
 //! methods; a pure code-movement sibling of `alloc_core.rs`, no behavior changed.
 
+#[cfg(all(
+    windows,
+    target_pointer_width = "64",
+    feature = "windows-large-64k-pages",
+    not(feature = "numa-aware")
+))]
+use crate::alloc_core::config::dense_large_gate::Pages64k;
 #[cfg(feature = "alloc-decommit")]
 use crate::alloc_core::fatal::fatal;
 #[cfg(not(any(feature = "numa-aware", feature = "large-reserved-capacity")))]
@@ -705,8 +712,14 @@ impl AllocCore {
             let pages_64k = if align < SEGMENT {
                 self.dense_gate.ask_64k_pages(size)
             } else {
-                (false, false)
+                Pages64k::No
             };
+            #[cfg(all(
+                windows,
+                target_pointer_width = "64",
+                feature = "windows-large-64k-pages"
+            ))]
+            let wide_pages = pages_64k == Pages64k::Yes;
             // `mut` is needed under `alloc-decommit` (the pool-drain-and-retry
             // arm below reassigns `seg`). Silence the unused-mut warning when
             // `alloc-decommit` is off and this binding is never reassigned.
@@ -722,7 +735,7 @@ impl AllocCore {
                         target_pointer_width = "64",
                         feature = "windows-large-64k-pages"
                     ))]
-                    pages_64k.0,
+                    wide_pages,
                 )
             };
             #[cfg(feature = "internals")]
@@ -750,7 +763,7 @@ impl AllocCore {
                             target_pointer_width = "64",
                             feature = "windows-large-64k-pages"
                         ))]
-                        pages_64k.0,
+                        wide_pages,
                     );
                 }
             }
