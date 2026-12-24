@@ -1,0 +1,1 @@
+{"note": "p674 fewer dependent loads, linux", "os": "linux", "kind": "runtime", "target": ["wild"], "target_ratio": "head/base", "target_bound": 1.0, "memory": "reported", "max_runs": 2}
