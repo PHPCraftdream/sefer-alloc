@@ -98,8 +98,12 @@ impl Pool {
                 return false;
             };
             let _ = fresh.advise_huge_pages();
+            // The aligned base, not `into_parts().0`: that is the raw mapping, which
+            // may start below it. `give` masks a chunk's address down to the base.
+            slab = fresh.as_ptr().cast::<Slab>();
+            debug_assert!(slab.addr().is_multiple_of(SLAB_BYTES));
             // Process-lifetime slab: the reservation is deliberately never released.
-            slab = fresh.into_parts().0.cast::<Slab>();
+            let _ = fresh.into_parts();
             self.slabs += 1;
         } else {
             // SAFETY: a returned slab keeps its header page.

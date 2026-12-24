@@ -292,9 +292,11 @@ impl SmallSidecarBacking {
                 SLAB_ADVICE_REFUSED.store(true, Ordering::Relaxed);
                 return None;
             }
+            // The aligned base that was advised, not `into_parts().0` (the raw mapping).
+            pool.cur = slab.as_ptr();
+            debug_assert!(pool.cur.addr().is_multiple_of(SLAB_BYTES));
             // Process-lifetime slab: the reservation is deliberately never released.
-            let (base, _, _) = slab.into_parts();
-            pool.cur = base;
+            let _ = slab.into_parts();
             pool.left = SLAB_BYTES;
         }
         let raw = pool.cur;

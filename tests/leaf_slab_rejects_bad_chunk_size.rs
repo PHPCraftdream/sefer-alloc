@@ -12,6 +12,9 @@ fn a_bad_chunk_size_is_refused_and_carves_nothing() {
     // This process allocates through the system allocator: the pool is ours.
     let first = take(CHUNK);
     assert!(!first.is_null());
+    // `give` finds the header by masking, so the slab must start at an aligned
+    // address even when the OS places the mapping elsewhere (old kernels, qemu).
+    assert_eq!(first.addr() % (2 << 20), CHUNK);
     // Not a power of two, smaller than the header, a whole slab, and a size
     // other than the slab's: its carve would run past the slab.
     for bad in [0, 3 * CHUNK, 16, 2 << 20, 2 * CHUNK] {

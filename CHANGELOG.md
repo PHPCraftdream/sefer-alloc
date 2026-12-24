@@ -23,6 +23,7 @@ see [docs/changelog/README.md](docs/changelog/README.md) for the table of conten
 ### The class-table chunk pool refuses a size it cannot carve, task #621 (2026-12-24)
 
 - [fix] `sefer_segment::support::leaf_slab_impl::take` (hidden, not supported API) is a safe fn whose size contract was checked by debug assertions only: in a release build a size other than the size of the slab in use moved the carve cursor past the slab, and the next call did out-of-bounds pointer arithmetic. It now returns null for such a size. The allocator passes one size and was not affected.
+- [fix] Both slab pools (class-table chunks and small sidecars) now start at the 2 MiB aligned address. They used the start of the raw mapping, so on kernels that do not align it the huge-page advice covered other memory than the pool used.
 - [test] `leaf_slab_rejects_bad_chunk_size`.
 
 ### Refusal paths and documented limits, task #630 (2026-12-24)
