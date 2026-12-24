@@ -3,7 +3,7 @@ description: miri-core sharded by measured target wall time — the dominant b4-
 runs:
   using: composite
   steps:
-    - uses: dtolnay/rust-toolchain@nightly
+    - uses: dtolnay/rust-toolchain@433b34784f5b975f1a98afdfcd8723899f9db394 # nightly
       with:
         components: miri
     # b4-r1 round 2 (P2): pin-cache cell under narrow provenance. REAL Box

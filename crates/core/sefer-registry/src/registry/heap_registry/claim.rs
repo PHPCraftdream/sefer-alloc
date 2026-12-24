@@ -800,10 +800,7 @@ impl Drop for HeapLease {
 /// hold a reference to it yet (the caller has not published `initialised`). We
 /// form a single `&mut HeapCore` for the duration of the bind calls only.
 #[cfg_attr(
-    not(any(
-        all(feature = "alloc-global", feature = "fastbin"),
-        feature = "alloc-decommit"
-    )),
+    not(any(feature = "fastbin", feature = "alloc-decommit")),
     allow(unused_variables)
 )]
 unsafe fn bind_slot_counters(slot: &'static HeapSlot, heap: *mut HeapCore) {
@@ -817,9 +814,9 @@ unsafe fn bind_slot_counters(slot: &'static HeapSlot, heap: *mut HeapCore) {
     // the INITIALIZING CAS win, before `initialised` is published), so no other
     // reference to `slot.depot` exists; afterwards only the holder of
     // `&mut HeapCore` reaches it through this binding.
-    #[cfg(all(feature = "alloc-global", feature = "fastbin"))]
+    #[cfg(feature = "fastbin")]
     heap_ref.bind_depot(unsafe { &mut *slot.depot.get() });
-    #[cfg(all(feature = "alloc-global", feature = "fastbin"))]
+    #[cfg(feature = "fastbin")]
     heap_ref.bind_tcache_hits(&slot.remote.tcache_hits);
     #[cfg(feature = "alloc-decommit")]
     heap_ref.bind_large_cache_hits(&slot.remote.large_cache_hits);

@@ -10,7 +10,7 @@ use ::core::sync::atomic::Ordering;
 
 // `finish_magazine_refill` lives here for the `hot.rs` line limit and
 // needs the segment-OS seam.
-#[cfg(all(feature = "alloc-global", feature = "fastbin"))]
+#[cfg(feature = "fastbin")]
 use crate::alloc_core::os;
 
 use crate::registry::heap_core::HeapCore;
@@ -236,7 +236,7 @@ impl HeapCore {
         // cannot make progress (same shape as `refill_with_large_rescue`).
         #[cfg(feature = "fastbin")]
         self.drain_large_sidecar_ingress_hot_bounded();
-        #[cfg(all(feature = "alloc-xthread", not(feature = "fastbin")))]
+        #[cfg(not(feature = "fastbin"))]
         self.drain_large_sidecar_ingress();
 
         let mut filled = 0usize;
@@ -278,10 +278,7 @@ impl HeapCore {
     /// BEFORE calling this, so this function never sees that case. `n` must
     /// be the exact count the caller's own substrate refill call just wrote
     /// into `tcache.classes[c].slots[0..n]`.
-    // Task #388 (P336): `pub(super)` (was private) so the sibling
-    // `alloc::carve_first` module's refill helpers reuse the SAME tail; the
-    // parent is `alloc` either way, so no codegen or inlining change results.
-    #[cfg(all(feature = "alloc-global", feature = "fastbin"))]
+    #[cfg(feature = "fastbin")]
     #[inline(always)]
     #[allow(unsafe_code)] // P2.1 pass 11: facade removal — direct crate unsafe accessors under documented owner-root contracts.
     pub(super) fn finish_magazine_refill(&mut self, c: usize, n: usize) -> *mut u8 {
@@ -329,7 +326,7 @@ impl HeapCore {
     /// One MAG refill attempt of class `c` straight into its empty magazine:
     /// the body `refill_magazine_slow` used to pass to
     /// `refill_with_large_rescue` as a closure.
-    #[cfg(all(feature = "alloc-global", feature = "fastbin"))]
+    #[cfg(feature = "fastbin")]
     #[inline(always)]
     pub(super) fn refill_magazine_slots(&mut self, c: usize, want: usize) -> usize {
         let cur = &mut self.tcache.classes[c];
@@ -356,7 +353,7 @@ impl HeapCore {
     /// The retry half of `refill_with_large_rescue` for a MAG refill that
     /// yielded nothing: the full Large rescue drain, then one more attempt.
     /// Cold: reached only when a refill found no block at all.
-    #[cfg(all(feature = "alloc-global", feature = "fastbin"))]
+    #[cfg(feature = "fastbin")]
     #[cold]
     #[inline(never)]
     pub(super) fn refill_magazine_slots_after_rescue(&mut self, c: usize, want: usize) -> usize {
@@ -369,7 +366,6 @@ impl HeapCore {
     // `refill_magazine_slots_after_rescue` directly); the remaining callers
     // are the virgin MAG refill, `alloc_batch` and the full-rescue model hook.
     #[cfg(all(
-        feature = "alloc-global",
         feature = "fastbin",
         any(
             feature = "batch-api",
@@ -393,7 +389,6 @@ impl HeapCore {
     /// Logical full-table model: a refill succeeds only after an active Large
     /// route retires. The sweep and retry are the production helper above.
     #[cfg(all(
-        feature = "alloc-global",
         feature = "fastbin",
         feature = "internals",
         feature = "bench-internals"

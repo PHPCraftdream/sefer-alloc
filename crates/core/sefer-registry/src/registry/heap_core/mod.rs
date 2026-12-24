@@ -14,7 +14,7 @@ mod free;
 #[cfg(all(feature = "small-lane-batch", not(feature = "hardened")))]
 mod init_in_place;
 mod state;
-#[cfg(all(feature = "alloc-global", feature = "fastbin"))]
+#[cfg(feature = "fastbin")]
 pub(crate) use self::state::depot::Depot;
 
 pub use self::core::HeapCore;
@@ -42,5 +42,5 @@ pub use self::diag::flush_ablate;
 // 0.3.x (task C1 → #133 → W3): the per-heap magazine-hit counter type,
 // cfg'd exactly like its definition in `core` (consumed by
 // `state::tcache_flush`).
-#[cfg(all(feature = "alloc-global", feature = "fastbin"))]
+#[cfg(feature = "fastbin")]
 pub(crate) use self::core::TcacheHitCounter;

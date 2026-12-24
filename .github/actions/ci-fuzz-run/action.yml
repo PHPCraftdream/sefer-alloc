@@ -3,7 +3,7 @@ description: Original fuzz-run job steps, one fuzz target per matrix cell (env.F
 runs:
   using: composite
   steps:
-    - uses: dtolnay/rust-toolchain@nightly
+    - uses: dtolnay/rust-toolchain@433b34784f5b975f1a98afdfcd8723899f9db394 # nightly
       with:
         # Same musl/gnu-target note as `fuzz-build` above: cargo-fuzz links
         # against the prebuilt std of the build target; the runner's default
@@ -34,7 +34,7 @@ runs:
         echo "ASAN_SYMBOLIZER_PATH=$symbolizer" >> "$GITHUB_ENV"
         echo "ASAN_OPTIONS=symbolize=1:allow_addr2line=1" >> "$GITHUB_ENV"
     - name: Install cargo-fuzz
-      uses: taiki-e/install-action@v2
+      uses: taiki-e/install-action@4fead11d320dd82fe0017341561c0da863a5896b # v2
       with:
         tool: cargo-fuzz
     # The weekly `fuzz-target` matrix fans this action out into four concurrent
@@ -77,3 +77,20 @@ runs:
       # ci-default-shell: preserve original implicit runner shell
       shell: bash -e {0}
       run: cargo +nightly fuzz run safe_global_alloc_ops --target x86_64-unknown-linux-gnu -- -max_total_time=600
+    - name: fuzz run large_realloc_ops (10 min)
+      if: ${{ env.FUZZ_TARGET == 'large_realloc_ops' }}
+      working-directory: fuzz
+      env:
+        LSAN_OPTIONS: suppressions=${{ github.workspace }}/fuzz/lsan.supp:print_suppressions=1
+      # ci-default-shell: preserve original implicit runner shell
+      shell: bash -e {0}
+      run: cargo +nightly fuzz run large_realloc_ops --target x86_64-unknown-linux-gnu -- -max_total_time=600
+    # `-O` leaves debug assertions out: the shipped segment layout.
+    - name: fuzz run on production-fast (10 min)
+      if: ${{ endsWith(env.FUZZ_TARGET, '-fast') }}
+      working-directory: fuzz
+      env:
+        LSAN_OPTIONS: suppressions=${{ github.workspace }}/fuzz/lsan.supp:print_suppressions=1
+      # ci-default-shell: preserve original implicit runner shell
+      shell: bash -e {0}
+      run: cargo +nightly fuzz run -O --features fast "${FUZZ_TARGET%-fast}" --target x86_64-unknown-linux-gnu -- -max_total_time=600

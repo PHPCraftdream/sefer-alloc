@@ -28,6 +28,18 @@ impl SegmentTable {
         ActiveKindIndex::any(self.active_kind, kind)
     }
 
+    /// The mask words with an active slot of `kind`, one bit each.
+    #[inline]
+    pub fn active_summary(&self, kind: SegmentKind) -> u64 {
+        ActiveKindIndex::summary(self.active_kind, kind)
+    }
+
+    /// The active slots of `kind` in mask word `w`.
+    #[inline]
+    pub fn active_word(&self, kind: SegmentKind, w: usize) -> u64 {
+        ActiveKindIndex::leaf(self.active_kind, kind, w)
+    }
+
     /// Cold test-only census; no mutation is performed.
     #[cfg(all(feature = "internals", feature = "bench-internals"))]
     #[allow(unsafe_code)]

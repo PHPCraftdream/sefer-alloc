@@ -79,6 +79,18 @@ impl SegmentIngress {
     }
 }
 
+/// What the owner did with a slot [`HeapIngress::take`] showed it.
+#[doc(hidden)]
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Taken {
+    /// Handled; go on.
+    Next,
+    /// Not of the kind this caller drains: the notification stays.
+    Keep,
+    /// Handled; the slots not shown yet stay notified.
+    Stop,
+}
+
 /// Per-heap notification cell: `mask` bit `s` = owner slot `s` was notified;
 /// `summary` bit `w` = `mask[w]` may be non-zero.
 #[repr(C, align(64))]
@@ -124,14 +136,22 @@ impl HeapIngress {
 
     fn notify(&self, slot: u32) {
         let s = slot as usize;
-        self.mask[s / 64].fetch_or(1 << (s % 64), Ordering::Relaxed);
-        self.summary.fetch_or(1 << (s / 64), Ordering::Release);
+        self.post(s / 64, 1 << (s % 64), 1 << (s / 64));
     }
 
-    /// Owner only: take the notified slots, word by word.
+    /// Set `bits` of `mask[w]`, then the summary bits `words`.
+    fn post(&self, w: usize, bits: u64, words: u64) {
+        // Release: `take_among` reads the mask without the summary.
+        self.mask[w].fetch_or(bits, Ordering::Release);
+        self.summary.fetch_or(words, Ordering::Release);
+    }
+
+    /// Owner only: take the notified slots, word by word, until `each` answers
+    /// `Stop`. Kept slots and those it did not see go back as if just notified:
+    /// their routes are still NOTIFIED, so no producer posts them again.
     #[cfg_attr(feature = "numa-aware", allow(dead_code))]
     #[doc(hidden)]
-    pub fn take(&self, mut each: impl FnMut(usize)) {
+    pub fn take(&self, mut each: impl FnMut(usize) -> Taken) {
         if self.summary.load(Ordering::Relaxed) == 0 {
             return;
         }
@@ -140,11 +160,69 @@ impl HeapIngress {
             let w = words.trailing_zeros() as usize;
             words &= words - 1;
             let mut bits = self.mask[w].swap(0, Ordering::Acquire);
+            let mut kept = 0;
             while bits != 0 {
                 let j = bits.trailing_zeros() as usize;
                 bits &= bits - 1;
+                let taken = each(w * 64 + j);
+                if taken == Taken::Keep {
+                    kept |= 1 << j;
+                    continue;
+                }
                 crate::ghost::ghost_event!("ingress/taken", w * 64 + j, 1);
-                each(w * 64 + j);
+                if taken == Taken::Stop {
+                    let rest = bits | kept;
+                    let words = words | u64::from(rest != 0) << w;
+                    if words != 0 {
+                        self.post(w, rest, words);
+                    }
+                    return;
+                }
+            }
+            if kept != 0 {
+                self.post(w, kept, 1 << w);
+            }
+        }
+    }
+
+    /// Owner only: take up to `max` notified slots among the bits `wanted(w)` of
+    /// the mask words in `words`. Every other notification stays where it is.
+    /// The summary is not read, so a caller that knows its few words pays one
+    /// load for each.
+    #[cfg_attr(
+        any(feature = "numa-aware", not(feature = "fastbin")),
+        allow(dead_code)
+    )]
+    #[doc(hidden)]
+    pub fn take_among(
+        &self,
+        mut words: u64,
+        wanted: impl Fn(usize) -> u64,
+        mut max: usize,
+        mut each: impl FnMut(usize),
+    ) {
+        while words != 0 && max != 0 {
+            let w = words.trailing_zeros() as usize;
+            words &= words - 1;
+            // Relaxed: a notification it misses is there for the next call.
+            // Only the owner clears bits, so a bit seen here is still set below.
+            let mut seen = self.mask[w].load(Ordering::Relaxed) & wanted(w);
+            let mut bits = 0;
+            while seen != 0 && max != 0 {
+                bits |= seen & seen.wrapping_neg();
+                seen &= seen - 1;
+                max -= 1;
+            }
+            if bits == 0 {
+                continue;
+            }
+            // Acquire: the publication behind each bit is visible to `each`.
+            self.mask[w].fetch_and(!bits, Ordering::Acquire);
+            while bits != 0 {
+                let slot = w * 64 + bits.trailing_zeros() as usize;
+                bits &= bits - 1;
+                crate::ghost::ghost_event!("ingress/taken", slot, 1);
+                each(slot);
             }
         }
     }

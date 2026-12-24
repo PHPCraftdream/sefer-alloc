@@ -72,6 +72,12 @@ name: Release
 #   above do -- `cargo publish` strips path-only dev-dependencies from the
 #   published manifest).
 #
+# - Order for `sefer-alloc`: `aligned-vmem`, then `sefer-ghost`,
+#   `sefer-concurrent`, `sefer-platform` and `sefer-policy`, then
+#   `sefer-segment`, `sefer-alloc-core`, `sefer-registry`, `sefer-alloc`, and
+#   last `sefer-alloc-api`. `scripts/verify-release-crates.mjs` checks that every
+#   publishable crate is in both lists below and has a CHANGELOG.
+#
 # ## Future improvements
 #
 # - Move to crates.io **trusted publishing** (OIDC) — removes the
@@ -93,6 +99,12 @@ on:
       - 'proc-memstat-v*'
       - 'proc-probe-v*'
       - 'globalalloc-model-v*'
+      - 'sefer-ghost-v*'
+      - 'sefer-policy-v*'
+      - 'sefer-concurrent-v*'
+      - 'sefer-alloc-core-v*'
+      - 'sefer-registry-v*'
+      - 'sefer-alloc-api-v*'
       - 'sefer-alloc-v*'
   workflow_dispatch:
     inputs:
@@ -113,6 +125,12 @@ on:
           - proc-memstat
           - proc-probe
           - globalalloc-model
+          - sefer-ghost
+          - sefer-policy
+          - sefer-concurrent
+          - sefer-alloc-core
+          - sefer-registry
+          - sefer-alloc-api
           - sefer-alloc
       dry-run:
         description: 'Dry-run only (do not push to crates.io)'

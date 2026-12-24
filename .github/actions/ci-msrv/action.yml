@@ -3,7 +3,7 @@ description: Original msrv job steps
 runs:
   using: composite
   steps:
-    - uses: dtolnay/rust-toolchain@1.93
+    - uses: dtolnay/rust-toolchain@b957b0ce2af4e5d12bd1b5f9c4201ec3b8b9da96 # 1.93
     - run: cargo check --all-features
       # ci-default-shell: preserve original implicit runner shell
       shell: bash -e {0}
@@ -11,7 +11,11 @@ runs:
     # Members below declare their own 1.88 floor.
       # ci-default-shell: preserve original implicit runner shell
       shell: bash -e {0}
-    - uses: dtolnay/rust-toolchain@1.93
+    - uses: dtolnay/rust-toolchain@b957b0ce2af4e5d12bd1b5f9c4201ec3b8b9da96 # 1.93
+    # `--all-features` turns on `hardened`, which compiles most of this bundle out.
+    - run: cargo +1.93 check --features production-fast
+      # ci-default-shell: preserve original implicit runner shell
+      shell: bash -e {0}
     - run: cargo +1.93 check -p sefer-segment --all-features
       # ci-default-shell: preserve original implicit runner shell
       shell: bash -e {0}
@@ -39,7 +43,7 @@ runs:
     - run: cargo +1.93 test -p sefer-registry --no-run --all-features
       # ci-default-shell: preserve original implicit runner shell
       shell: bash -e {0}
-    - uses: dtolnay/rust-toolchain@1.88
+    - uses: dtolnay/rust-toolchain@b0370f15e7a32973a9170f1a645263f87c5f1d19 # 1.88
       with:
         targets: thumbv7em-none-eabi
     # sefer-region-specific MSRV checks: make the no_std path and all-features
@@ -230,7 +234,7 @@ runs:
     # the cfg+feature loom configuration.
       # ci-default-shell: preserve original implicit runner shell
       shell: bash -e {0}
-    - uses: dtolnay/rust-toolchain@1.79
+    - uses: dtolnay/rust-toolchain@f1b31d99ae79ff47fdc1112ec82f7489677e941a # 1.79
       with:
         targets: x86_64-unknown-none
     - run: cargo check -p tagged-index-stack
@@ -252,7 +256,7 @@ runs:
     # not a user's build.
       # ci-default-shell: preserve original implicit runner shell
       shell: bash -e {0}
-    - uses: dtolnay/rust-toolchain@1.85
+    - uses: dtolnay/rust-toolchain@fe2a6b492f0a6e876680b967f83ad7deee724673 # 1.85
     - run: cargo check -p globalalloc-model --all-features
 
       # ci-default-shell: preserve original implicit runner shell

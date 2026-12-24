@@ -9,7 +9,7 @@
 
 use crate::alloc_core::segment_header::{Layout as SegLayout, SegmentHeader, SegmentKind};
 use crate::alloc_core::size_classes::{MIN_BLOCK, MIN_BLOCK_SHIFT, SIZE2CLASS};
-use crate::registry::heap_core::state::tcache::{FREE_PARK_CAP, TCACHE_CAP};
+use crate::registry::heap_core::state::tcache::FREE_PARK_CAP;
 use crate::registry::heap_core::HeapCore;
 use core::alloc::Layout;
 use sefer_segment::segment::bitmap::live_tag::LiveTag;
@@ -108,21 +108,12 @@ impl HeapCore {
         // SAFETY: In state-byte builds the bound and exact LIVE tag above
         // prove an aligned start of this class. The push commits LIVE -> MAG.
         unsafe { bytes.write_granule(g, tag.mag_byte()) };
-        // `cnt < FREE_PARK_CAP[c] <= TCACHE_CAP`, so `i == cnt`.
-        let i = cnt & (TCACHE_CAP - 1);
-        self.tcache.classes[c].slots[i] = block;
-        self.tcache.classes[c].count = (i + 1) as u8;
-        #[cfg(feature = "virgin-zero-skip")]
-        {
-            self.tcache.classes[c].virgin_mask &=
-                !crate::registry::heap_core::state::tcache::virgin_bit(cnt);
-        }
+        self.tcache.classes[c].push_at(cnt, block);
     }
 }
 
-/// WILD-2: the lane's memo-miss lookup path. The default order is an exact-base
-/// `own_cache` probe followed by the bank; the opt-in `free-route-bank-first`
-/// order reverses those probes. Every exact hit runs the same acceptance steps,
+/// WILD-2: the lane's memo-miss lookup path: an exact-base `own_cache` probe,
+/// then the bank. Every exact hit runs the same acceptance steps,
 /// and misses enter the unchanged chain. Out of line and cold: the memo-hit path
 /// is untouched.
 #[cfg(not(feature = "free-lane-own-bank"))]
@@ -135,30 +126,16 @@ fn lane_second_chance(ptr: *mut u8, layout: Layout, heap: &mut HeapCore) {
     let tag = LiveTag::of_seed(seed);
     let c = tag.class();
     let key = ptr.addr() & !(crate::alloc_core::os::SEGMENT - 1);
-    #[cfg(feature = "free-route-bank-first")]
-    {
-        if let Some(root) = heap.core.tier1_bank_probe_arm(key) {
-            return lane_second_accept(root, ptr, layout, heap, c, tag);
-        }
-        let Some(root) = heap.core.tier1_probe_arm(key) else {
-            return lane_miss(ptr, layout, heap);
-        };
-        lane_second_accept(root, ptr, layout, heap, c, tag)
-    }
-    #[cfg(not(feature = "free-route-bank-first"))]
-    {
-        let Some(root) = heap.core.tier1_probe_arm(key) else {
-            return lane_bank_chance(ptr, layout, heap);
-        };
-        lane_second_accept(root, ptr, layout, heap, c, tag)
-    }
+    let Some(root) = heap.core.tier1_probe_arm(key) else {
+        return lane_bank_chance(ptr, layout, heap);
+    };
+    lane_second_accept(root, ptr, layout, heap, c, tag)
 }
 
 /// Task #247: the lane's third chance, after a memo and `own_cache` miss: an exact
 /// hit in the own-segment bank arms the memo and runs the same acceptance steps;
 /// anything else is the unchanged chain. A separate cold function, so that the
 /// `own_cache` hit path of `lane_second_chance` is the code it was before the bank.
-#[cfg(not(feature = "free-route-bank-first"))]
 #[cfg(not(feature = "free-lane-own-bank"))]
 #[cold]
 #[inline(never)]
@@ -235,14 +212,7 @@ fn lane_second_accept(
     // SAFETY: In state-byte builds the bound and exact LIVE tag above
     // prove an aligned start of this class. The push commits LIVE -> MAG.
     unsafe { bytes.write_granule(g, tag.mag_byte()) };
-    let i = cnt & (TCACHE_CAP - 1);
-    heap.tcache.classes[c].slots[i] = block;
-    heap.tcache.classes[c].count = (i + 1) as u8;
-    #[cfg(feature = "virgin-zero-skip")]
-    {
-        heap.tcache.classes[c].virgin_mask &=
-            !crate::registry::heap_core::state::tcache::virgin_bit(cnt);
-    }
+    heap.tcache.classes[c].push_at(cnt, block);
 }
 
 /// The unchanged chain, out of line so the lane keeps no frame. The heap

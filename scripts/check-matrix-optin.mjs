@@ -19,8 +19,12 @@ const LARGE_REGION_TESTS = [
   '--test', 'large_region_run_map', '--test', 'large_region_config',
   '--test', 'large_region_heap', '--test', 'large_region_foreign',
   '--test', 'large_region_idle', '--test', 'large_region_gate',
-  '--test', 'large_region_layout_pin',
+  '--test', 'large_region_layout_pin', '--test', 'large_region_refusals',
+  '--test', 'large_region_threads',
 ];
+
+// The THP tests return early on a host without THP `madvise`: with this they fail.
+const NEEDS_THP = { SEFER_REQUIRE_THP_MADVISE: '1' };
 
 /** @type {import('./check-matrix.mjs').CheckRow[]} */
 export const OPTIN_ROWS = [
@@ -87,6 +91,7 @@ export const OPTIN_ROWS = [
   {
     id: 'test-dense-large-huge',
     kind: 'test',
+    env: NEEDS_THP,
     features: 'production dense-large-huge internals bench-internals',
     extraArgs: [
       '--test', 'dense_large_gate_logic', '--test', 'dense_large_gate_heap',
@@ -100,6 +105,7 @@ export const OPTIN_ROWS = [
   {
     id: 'test-dense-large-huge-production-fast',
     kind: 'test',
+    env: NEEDS_THP,
     features: 'production-fast dense-large-huge internals bench-internals',
     extraArgs: [
       '--test', 'dense_large_gate_heap', '--test', 'dense_large_gate_thread',
@@ -112,6 +118,7 @@ export const OPTIN_ROWS = [
   {
     id: 'test-windows-large-64k-pages',
     kind: 'test',
+    env: NEEDS_THP,
     features: 'production windows-large-64k-pages internals bench-internals',
     extraArgs: ['--test', 'dense_large_gate_logic', '--test', 'dense_large_gate_heap'],
     note: 'Without the bundle: the Linux gate is unchanged.',
@@ -121,6 +128,7 @@ export const OPTIN_ROWS = [
   {
     id: 'test-large-region',
     kind: 'test',
+    env: NEEDS_THP,
     features: 'production large-region internals bench-internals',
     extraArgs: LARGE_REGION_TESTS,
     note: 'The run map against its model, the config resolution and the heap.',
@@ -128,6 +136,7 @@ export const OPTIN_ROWS = [
   {
     id: 'test-large-region-production-fast',
     kind: 'test',
+    env: NEEDS_THP,
     features: 'production-fast internals bench-internals',
     extraArgs: [...LARGE_REGION_TESTS, '--test', 'r34_18_heap_core_stack_pressure_pin'],
     note: 'In the bundle, with the layout pin (compiled out under `alloc-stats`).',
@@ -158,12 +167,11 @@ export const OPTIN_ROWS = [
   {
     id: 'check-free-lane-own-bank-warnings',
     kind: 'check',
-    features: 'production free-lane-own-bank free-route-bank-first internals',
+    features: 'production free-lane-own-bank internals',
     extraArgs: ['--all-targets'],
     env: { RUSTFLAGS: '-D warnings' },
     note:
-      'Every target compiles warning-free with the bank-only lane, also when ' +
-      '`free-route-bank-first` is on (the bank-only lane takes precedence).',
+      'Every target compiles warning-free with the bank-only lane.',
   },
   {
     id: 'test-free-lane-own-bank-flush-lookup',
@@ -223,12 +231,11 @@ export const OPTIN_ROWS = [
   {
     id: 'check-small-lane-batch-warnings',
     kind: 'check',
-    features: 'production-fast carve-first internals',
+    features: 'production-fast internals',
     extraArgs: ['--all-targets'],
     env: { RUSTFLAGS: '-D warnings' },
     note:
-      'Every target compiles warning-free with the bundle, also with ' +
-      '`carve-first`, which threads the virgin mask type.',
+      'Every target compiles warning-free with the bundle.',
   },
   // The 128-slot magazine of `small-lane-batch`. `--all-features` compiles it
   // out through `hardened`.
@@ -290,16 +297,28 @@ export const OPTIN_ROWS = [
     target: { flag: '--test', name: 'windows_large_spans' },
     note: 'The pure Large span rounding, on any target.',
   },
+  // The shipped segment layout: without debug assertions the state bytes are
+  // compiled out and the payload starts 256 KiB earlier. Every other whole-suite
+  // row is a debug build. `bench-user` is `release` without LTO, which would
+  // link each of the 600 test programs on its own.
+  {
+    id: 'test-production-fast-release',
+    kind: 'test',
+    features: 'production-fast internals bench-internals',
+    extraArgs: ['--profile', 'bench-user'],
+    env: NEEDS_THP,
+    note: 'The whole test suite as it is shipped.',
+  },
+  {
+    id: 'test-advice-capture-native',
+    kind: 'test',
+    features: 'production alloc-stats internals bench-internals lazy-commit-fault-injection',
+    target: { flag: '--test', name: 'advice_capture_native' },
+    env: NEEDS_THP,
+    note: 'The recorded advice and release events against real kernel calls, one child process per mode or injected failure. Linux-only body.',
+  },
   // `class-run-records` (opt-in class record per carved run). `--all-features`
   // compiles it only under `hardened`, without the lane batch.
-  {
-    id: 'test-class-run-records',
-    kind: 'test',
-    features: 'production-fast class-run-records internals bench-internals',
-    note:
-      'The whole test suite with run records. Debug profile: the producer ' +
-      'class check is on through debug_assertions.',
-  },
   {
     id: 'test-class-run-records-misuse-checks',
     kind: 'test',
@@ -325,9 +344,51 @@ export const OPTIN_ROWS = [
   {
     id: 'check-class-run-records-warnings',
     kind: 'check',
-    features: 'production-fast class-run-records carve-first internals bench-internals',
+    features: 'production-fast internals bench-internals',
     extraArgs: ['--all-targets'],
     env: { RUSTFLAGS: '-D warnings' },
-    note: 'Every target compiles warning-free with run records, also with `carve-first`.',
+    note: 'Every target compiles warning-free with run records and the bench hooks.',
+  },
+  // Tests whose cfg no other row satisfies (scripts/verify-test-ci-rows.mjs).
+  {
+    id: 'test-production-fast-batch-api',
+    kind: 'test',
+    features: 'production-fast batch-api internals bench-internals',
+    target: { flag: '--test', name: 'batch_tcache' },
+    extraArgs: [
+      '--test', 'r24_8_dealloc_batch_multi_flush', '--test', 'r25_4_dealloc_batch_multi_flush_oracle',
+      '--test', 'r26_5_dealloc_batch_per_block_partition',
+      '--test', 'oxx_r2_03_dealloc_batch_current_for_dealloc',
+    ],
+    note: 'Batch frees into the 128-slot magazine; `--all-features` compiles it out.',
+  },
+  {
+    id: 'test-active-kind-no-directory',
+    kind: 'test',
+    features: 'alloc-global alloc-xthread alloc-stats internals bench-internals',
+    target: { flag: '--test', name: 'r10_active_kind_no_directory' },
+    note: 'The small search without `alloc-segment-directory`.',
+  },
+  {
+    id: 'test-fixed-small-pool',
+    kind: 'test',
+    features: 'alloc-global alloc-decommit internals bench-internals',
+    target: { flag: '--test', name: 'small_pool_fixed_pool_off' },
+    extraArgs: ['--test', 'segment_state_reconciliation_dual_enumeration'],
+    note: 'The pool without `small-pool-adaptive`; the eagerly committed primordial segment.',
+  },
+  {
+    id: 'test-batch-promoted-large',
+    kind: 'test',
+    features: 'alloc-global fastbin batch-api medium-classes internals',
+    target: { flag: '--test', name: 'regression_dealloc_batch_promoted_large_free' },
+    note: 'A batch free of a promoted Large block without `alloc-decommit`.',
+  },
+  {
+    id: 'test-foreign-realloc-bounds',
+    kind: 'test',
+    features: 'production misuse-checks large-reserved-capacity internals bench-internals',
+    target: { flag: '--test', name: 'r6_t50_foreign_realloc_committed_span' },
+    note: 'A foreign `realloc` with a forged layout is refused before the copy.',
   },
 ];

@@ -7,15 +7,15 @@
 //! no behavior changed.
 
 use ::core::alloc::Layout;
-#[cfg(all(feature = "alloc-stats", feature = "alloc-global", feature = "fastbin"))]
+#[cfg(all(feature = "alloc-stats", feature = "fastbin"))]
 use ::core::sync::atomic::Ordering;
 
 // P2.2: the crate-private facade `alloc_core::node::Node` is no longer
 // re-exported to the root; bind the canonical `sefer-segment` node seam
 // (`pub unsafe` `RootNode` forms) directly, under its documented contracts.
-#[cfg(all(feature = "alloc-global", feature = "fastbin"))]
+#[cfg(feature = "fastbin")]
 use crate::alloc_core::os;
-#[cfg(all(feature = "alloc-global", feature = "fastbin"))]
+#[cfg(feature = "fastbin")]
 use crate::registry::heap_core::state::tcache::{refill_want, TCACHE_CAP, XFER_CAP};
 use crate::registry::heap_core::HeapCore;
 use sefer_segment::support::node_impl::RootNode as Node;
@@ -29,7 +29,7 @@ impl HeapCore {
     /// so only the two hit arms, `alloc` and `alloc_small_zeroed_via_magazine`,
     /// need this) clears the physical magazine-residency bit set on admission.
     /// Resolves the stored segment root and clears its residency bit.
-    #[cfg(all(feature = "alloc-global", feature = "fastbin"))]
+    #[cfg(feature = "fastbin")]
     #[inline(always)]
     #[allow(unsafe_code)] // P2.1 pass 11: facade removal — direct crate unsafe accessors under documented owner-root contracts.
     pub(in crate::registry::heap_core) fn clear_magazine_on_issue(&self, issued: *mut u8) {
@@ -80,22 +80,10 @@ impl HeapCore {
         // block stays behind its own cfg. Behaviour is byte-identical
         // (`class_for` is pure → same index; the A1 Large-drain fires for
         // exactly the same Large-classified layouts).
-        #[cfg(any(
-            feature = "alloc-xthread",
-            all(feature = "alloc-global", feature = "fastbin")
-        ))]
         let size = layout
             .size()
             .max(crate::alloc_core::size_classes::MIN_BLOCK);
-        #[cfg(any(
-            feature = "alloc-xthread",
-            all(feature = "alloc-global", feature = "fastbin")
-        ))]
         let align = layout.align();
-        #[cfg(any(
-            feature = "alloc-xthread",
-            all(feature = "alloc-global", feature = "fastbin")
-        ))]
         let class = crate::alloc_core::size_classes::SizeClasses::class_for(size, align);
 
         // #1982: hand the single classification to the shared body instead of
@@ -104,10 +92,6 @@ impl HeapCore {
         // computed, so a calloc-shaped small request classifies ONCE for the
         // whole call chain — the call-chain half of the Э9 "classify ONCE"
         // rule that had only ever been applied inside this function.
-        #[cfg(any(
-            feature = "alloc-xthread",
-            all(feature = "alloc-global", feature = "fastbin")
-        ))]
         {
             self.alloc_with_class(layout, class)
         }
@@ -131,15 +115,7 @@ impl HeapCore {
     #[must_use]
     #[inline(always)]
     #[allow(unsafe_code)] // P2.2: unsafe `AllocCore::alloc_with_class` call under its derived-class contract.
-    pub(crate) fn alloc_with_class(
-        &mut self,
-        layout: Layout,
-        #[cfg(any(
-            feature = "alloc-xthread",
-            all(feature = "alloc-global", feature = "fastbin")
-        ))]
-        class: Option<usize>,
-    ) -> *mut u8 {
+    pub(crate) fn alloc_with_class(&mut self, layout: Layout, class: Option<usize>) -> *mut u8 {
         // Large requests consume descriptor obligations before cache/reserve.
         // Small discovery stays in actual substrate misses; magazine hits
         // perform no table or sidecar-word scan.
@@ -152,10 +128,7 @@ impl HeapCore {
         // N1-alloc: under fastbin this drain moved INSIDE the
         // `alloc_large_without_magazine` tail (one terminal tail instead of
         // two non-tail calls); only the non-fastbin build keeps it here.
-        #[cfg(all(
-            feature = "alloc-xthread",
-            not(all(feature = "alloc-global", feature = "fastbin"))
-        ))]
+        #[cfg(not(feature = "fastbin"))]
         {
             if class.is_none() {
                 self.drain_large_before_alloc();
@@ -171,7 +144,7 @@ impl HeapCore {
         // On a miss: batch-refill via the bump-direct refill, then pop one.
         // Routing never consults the header `owner_state`, so no alloc-side
         // stamping is needed on either path.
-        #[cfg(all(feature = "alloc-global", feature = "fastbin"))]
+        #[cfg(feature = "fastbin")]
         {
             // Э9 (P7.1): `size`, `align`, `class` come from the single
             // classification hoisted above — no recompute here.
@@ -330,9 +303,9 @@ impl HeapCore {
         // Existing path: reclaim+alloc through AllocCore (large, or non-fastbin).
         // Without fastbin every alloc reaches here, so hand the class computed
         // above down instead of reclassifying inside `AllocCore::alloc`.
-        #[cfg(all(feature = "alloc-global", feature = "fastbin"))]
+        #[cfg(feature = "fastbin")]
         return self.alloc_large_without_magazine(layout, class);
-        #[cfg(not(all(feature = "alloc-global", feature = "fastbin")))]
+        #[cfg(not(feature = "fastbin"))]
         {
             // SAFETY (`AllocCore::alloc_with_class` # Safety): `class` was
             // derived above as
@@ -344,7 +317,6 @@ impl HeapCore {
         }
     }
 
-    #[cfg(feature = "alloc-xthread")]
     #[cold]
     #[inline(never)]
     fn drain_large_before_alloc(&mut self) {
@@ -354,7 +326,7 @@ impl HeapCore {
         self.drain_large_sidecar_ingress();
     }
 
-    #[cfg(all(feature = "alloc-global", feature = "fastbin"))]
+    #[cfg(feature = "fastbin")]
     #[cold]
     #[inline(never)]
     fn alloc_large_without_magazine(&mut self, layout: Layout, class: Option<usize>) -> *mut u8 {
@@ -362,11 +334,16 @@ impl HeapCore {
         // so the magazine-hit path never pays for it and the Large arm is a
         // single terminal tail call (drain + substrate alloc in one cold
         // frame; guard order unchanged: drain still precedes the alloc).
-        #[cfg(feature = "alloc-xthread")]
         if class.is_none() {
             self.drain_large_before_alloc();
         }
-        self.core.alloc(layout)
+        let ptr = self.core.alloc(layout);
+        if ptr.is_null() && class.is_none() && self.drain_large_sidecar_ingress_rescue() != 0 {
+            // The bounded probe above can miss blocks other threads freed:
+            // their table slots and memory may serve this request.
+            return self.core.alloc(layout);
+        }
+        ptr
     }
 
     /// R13-3 (task #273): magazine-aware pop for [`alloc_zeroed`](Self::alloc_zeroed)'s
@@ -390,11 +367,7 @@ impl HeapCore {
     /// that path (see the `virgin_mask` clear this file's `alloc` magazine-hit
     /// arm already added), but `alloc`'s own pop never READS it, only clears
     /// it (a plain AND-with-inverted-bit, no branch on the bit's value).
-    #[cfg(all(
-        feature = "alloc-global",
-        feature = "fastbin",
-        feature = "virgin-zero-skip"
-    ))]
+    #[cfg(all(feature = "fastbin", feature = "virgin-zero-skip"))]
     #[inline]
     fn alloc_small_zeroed_via_magazine(&mut self, c: usize) -> (*mut u8, bool) {
         let cnt = self.tcache.classes[c].count as usize;
@@ -460,11 +433,7 @@ impl HeapCore {
     /// function), never by the miss/refill path in either sibling — there is
     /// no separate "tcache miss" counter anywhere in this crate to bump. Both
     /// refill siblings are symmetric on this axis.
-    #[cfg(all(
-        feature = "alloc-global",
-        feature = "fastbin",
-        feature = "virgin-zero-skip"
-    ))]
+    #[cfg(all(feature = "fastbin", feature = "virgin-zero-skip"))]
     #[cold]
     #[inline(never)]
     fn refill_magazine_slow_virgin(&mut self, c: usize) -> (*mut u8, bool) {
@@ -479,19 +448,6 @@ impl HeapCore {
         #[cfg(feature = "alloc-decommit")]
         if self.depot_may_tick(c) {
             self.depot_segment_tick(c);
-        }
-        // Task #388 (P336): carve-first selection before the first discovery —
-        // the virgin-tracking sibling of the plain hook above (same predicate:
-        // runtime bool true + this MAG refill; masks/zeroing preserved by the
-        // carve-first virgin helper).
-        #[cfg(all(
-            feature = "alloc-global",
-            feature = "fastbin",
-            feature = "carve-first",
-            feature = "virgin-zero-skip"
-        ))]
-        if crate::registry::carve_first_flag::carve_first_enabled() {
-            return self.refill_magazine_slow_carve_first_virgin(c);
         }
         // UBFIX-10 / RAD-4b (see `refill_magazine_slow`'s doc for the full
         // rationale — identical placement, identical cheap-when-empty shape).
@@ -649,10 +605,6 @@ impl HeapCore {
             // had only ever been applied WITHIN `alloc`. Plain `production`
             // does not enable `virgin-zero-skip`, so this is the arm every
             // calloc-shaped small allocation actually takes there.
-            #[cfg(any(
-                feature = "alloc-xthread",
-                all(feature = "alloc-global", feature = "fastbin")
-            ))]
             let ptr = self.alloc_with_class(layout, class);
             if !ptr.is_null() {
                 // SAFETY: `ptr` is a freshly allocated block start from
@@ -668,7 +620,6 @@ impl HeapCore {
 
         // Large descriptor obligations are consumed before physical cache reuse.
         // R6-T10(b): bounded probe on every Large alloc (see `alloc_with_class`).
-        #[cfg(feature = "alloc-xthread")]
         {
             #[cfg(feature = "fastbin")]
             self.drain_large_sidecar_ingress_hot_bounded();
@@ -684,10 +635,23 @@ impl HeapCore {
         // passed a well-formed `Layout` to this safe `alloc_zeroed` entry
         // point.
         #[allow(unsafe_code)] // P2.2: item-scoped; `alloc_large` contract above.
-        let (ptr, is_fresh) = unsafe {
+        #[cfg_attr(not(feature = "fastbin"), allow(unused_mut))]
+        let (mut ptr, mut is_fresh) = unsafe {
             self.core
                 .alloc_large(size, align, crate::alloc_core::ReservationOrigin::Alloc)
         };
+        // As in `alloc_large_without_magazine`.
+        #[cfg(feature = "fastbin")]
+        if ptr.is_null() && self.drain_large_sidecar_ingress_rescue() != 0 {
+            // SAFETY: the same (`size`, `align`) pair as above.
+            #[allow(unsafe_code)]
+            {
+                (ptr, is_fresh) = unsafe {
+                    self.core
+                        .alloc_large(size, align, crate::alloc_core::ReservationOrigin::Alloc)
+                };
+            }
+        }
         if !ptr.is_null() && !is_fresh {
             // Reused (cache-hit) segment — or ANY allocation under miri
             // (R9-1: miri's System.alloc fallback does not zero, so
@@ -718,7 +682,7 @@ impl HeapCore {
     /// `depot_reload_tick` / `reload_overflow_tick` chain makes there, with
     /// no call in between. Every other case goes to the unchanged
     /// `Self::refill_magazine_slow`.
-    #[cfg(all(feature = "alloc-global", feature = "fastbin"))]
+    #[cfg(feature = "fastbin")]
     #[cold]
     #[inline(never)]
     fn refill_magazine_miss(&mut self, c: usize) -> *mut u8 {
@@ -775,7 +739,7 @@ impl HeapCore {
     /// (itself a `#[cold] #[inline(never)]` frame) — the two frames were one
     /// refill, paid as two calls with a second spill/reload of the same
     /// state on every magazine miss.
-    #[cfg(all(feature = "alloc-global", feature = "fastbin"))]
+    #[cfg(feature = "fastbin")]
     #[inline(always)]
     fn refill_magazine_slow(&mut self, c: usize) -> *mut u8 {
         // B4 depot (DP-3): reload a parked full magazine (blocks stay MAG).
@@ -790,17 +754,6 @@ impl HeapCore {
         #[cfg(feature = "alloc-decommit")]
         if self.depot_may_tick(c) {
             self.depot_segment_tick(c);
-        }
-        // Task #388 (P336) — carve-first selection, BEFORE the first
-        // discovery (`drain_large_sidecar_ingress_hot_bounded` below). Fires
-        // only when the process-level first-config-wins `carve_first` bool is
-        // true; this refill is a MAG refill (`StateByte::MAG` is hardcoded in
-        // the closure below), satisfying the MAG-only selection predicate.
-        // With the bool false — and in every build without the feature — the
-        // pre-#388 refill/retry behavior and count are retained verbatim.
-        #[cfg(all(feature = "alloc-global", feature = "fastbin", feature = "carve-first"))]
-        if crate::registry::carve_first_flag::carve_first_enabled() {
-            return self.refill_magazine_slow_carve_first(c);
         }
         // Bounded Large-only probe; Small discovery occurs in the refill.
         self.drain_large_sidecar_ingress_hot_bounded();

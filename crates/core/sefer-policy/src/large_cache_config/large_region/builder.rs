@@ -6,10 +6,8 @@ use crate::large_cache_config::LargeCacheConfig;
 use crate::policy::large_thp::LargeThpMode;
 
 const MIN_REGION_BYTES: usize = 64 << 20;
-const MAX_REGION_BYTES: usize = 1 << 30;
 const MIN_MAX_BLOCK_BYTES: usize = 1 << 20;
 const DEFAULT_MAX_BYTES: u64 = 4 << 30;
-const MAX_REGIONS: usize = 64;
 
 impl LargeCacheConfig {
     /// Set the shared-region knobs.
@@ -41,8 +39,8 @@ impl LargeCacheConfig {
         };
         let region = if region < MIN_REGION_BYTES {
             MIN_REGION_BYTES
-        } else if region > MAX_REGION_BYTES {
-            MAX_REGION_BYTES
+        } else if region > ResolvedLargeRegion::MAX_REGION_BYTES {
+            ResolvedLargeRegion::MAX_REGION_BYTES
         } else {
             1 << region.ilog2()
         };
@@ -53,8 +51,8 @@ impl LargeCacheConfig {
             Some(bytes) if bytes < region => 1,
             Some(bytes) => bytes / region,
         };
-        let regions = if regions > MAX_REGIONS {
-            MAX_REGIONS
+        let regions = if regions > ResolvedLargeRegion::MAX_REGIONS {
+            ResolvedLargeRegion::MAX_REGIONS
         } else {
             regions
         };

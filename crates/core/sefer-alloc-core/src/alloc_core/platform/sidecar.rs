@@ -42,8 +42,8 @@
 //! create/destroy cycles that materialise a sidecar accumulated unrecoverable
 //! VM spans without bound (R2-12).
 //!
-//! Since R2-12, `reserve`/`reserve_zeroed_with` reserve through
-//! `aligned_vmem::reserve_aligned` and return the span wrapped in an
+//! Since R2-12, `reserve_zeroed_with` reserves through
+//! `aligned_vmem::reserve_aligned` and returns the span wrapped in an
 //! `AccountedSidecar` — a kind-tagged RAII token holding the
 //! `aligned_vmem::Reservation`. The owning `AllocCore` stores the token
 //! alongside the sidecar pointer and dropping the core drops the token,
@@ -77,7 +77,7 @@
 //! storage it can leave null without running a destructor. Wrapping that in
 //! an `Option<...>` would only rename the same null check without removing
 //! it. So this module exposes free functions operating on `*mut T` directly
-//! — `reserve` (produces the pointer + token, typed-init included) and
+//! — `reserve_zeroed_with` (produces the pointer + token) and
 //! `deref`/`deref_mut` (the `unsafe fn` boundary) — plus the token type
 //! the caller stores alongside the pointer. The pairing invariant (token is
 //! `Some` iff the pointer is non-null) is maintained at the two
@@ -108,7 +108,7 @@
 // `aligned_vmem::leak_zeroed_pages` documents); and (4) dereferencing the
 // resulting `*mut T` / `*const T` as `&'a T` / `&'a mut T` in [`deref`]/[`deref_mut`]
 // — sound because the pointer is only ever produced by
-// [`reserve`] or [`reserve_zeroed_with`] (thus always pointing at a value
+// [`reserve_zeroed_with`] (thus always pointing at a value
 // brought to a fully valid `T` state by this same module, or by `fixup`
 // under that same module's contract), the caller's owner-only
 // single-writer discipline (documented per call site; mirrors
@@ -118,8 +118,6 @@
 // after the owner's own `Drop` body has finished) guarantee no returned
 // reference can outlive the span.
 #![allow(unsafe_code)]
-
-use core::ptr;
 
 /// Byte size to reserve for one `T`: `size_of::<T>()` rounded up to a
 /// multiple of `aligned_vmem::PAGE` (the reservation size contract). A
@@ -236,68 +234,19 @@ impl Drop for AccountedSidecar {
     }
 }
 
-/// Reserve a fresh OS-backed span and `ptr::write` `value` into it, returning
-/// the resulting `*mut T` and its owned [`AccountedSidecar`] — the ONE
-/// function that determines a sidecar's initial state. Returns `None` only on
-/// OOM (sidecar OOM is NOT allocator OOM; callers treat a `None` here as "the
-/// mechanism stays off", never as a hard failure).
-///
-/// The returned pointer is:
-/// - non-null, `PAGE`-aligned (>= `align_of::<T>()` for every realistic
-///   sidecar `T` in this crate — all well under one page's alignment);
-/// - valid for `size_of::<T>()` bytes;
-/// - typed-initialised with EXACTLY `value` (never a reinterpreted all-zero
-///   pattern — see the module doc's R14-1 rationale);
-/// - owned by the returned [`AccountedSidecar`]: the span lives until the
-///   caller drops the token (for this crate's callers, with the owning
-///   `AllocCore` — R2-12), NOT for the process lifetime.
-///
-/// Callers store the returned pointer (typically in an `AllocCore` field)
-/// alongside the token, and access the pointer ONLY through [`deref`]/[`deref_mut`]
-/// thereafter.
-#[must_use]
-// The only current caller is `large_cache_extended::reserve_large_cache_extension`
-// (gated on `large-cache-extended`); `segment_directory`'s sidecar uses
-// `reserve_zeroed_with` instead (see that function's own doc for why). A
-// build with `alloc-segment-directory` but not `large-cache-extended` would
-// otherwise warn this unused — harmless (not part of the CI feature matrix:
-// `""`, `experimental`, `--all-features`), silenced for `cargo-hack`-style
-// per-feature builds.
-#[cfg_attr(not(feature = "large-cache-extended"), allow(dead_code))]
-pub(crate) fn reserve<T>(kind: SidecarKind, value: T) -> Option<(*mut T, AccountedSidecar)> {
-    // Formalises the doc comment above: the reservation only guarantees
-    // `PAGE`-alignment, so any `T` whose `align_of` exceeds one page would
-    // silently receive an under-aligned pointer. Fails at monomorphization
-    // time (compile error), not at runtime, for any such `T`.
-    const { assert!(core::mem::align_of::<T>() <= aligned_vmem::PAGE) };
-    let sidecar = AccountedSidecar::reserve(kind, sidecar_size::<T>())?;
-    let ptr = sidecar.ptr().cast::<T>();
-    // SAFETY: `ptr` is non-null, `PAGE`-aligned, and valid for
-    // `size_of::<T>()` bytes (`sidecar_size::<T>() >= size_of::<T>()` by
-    // construction above) — freshly reserved by `AccountedSidecar::reserve`
-    // and not yet observed by any other reference, so `ptr::write` may
-    // construct a fully-typed value there without reading or dropping
-    // whatever bytes were already present (a plain overwrite, exactly
-    // `ptr::write`'s contract).
-    unsafe {
-        ptr::write(ptr, value);
-    }
-    Some((ptr, sidecar))
-}
-
 /// Reserve a fresh OS-backed span, leave it OS-zeroed, then run `fixup` on it
 /// **in place** (a raw `*mut T`, no stack copy of `T`) to repair any field(s)
 /// for which all-zero bytes are NOT already a valid `T` state, returning the
 /// resulting `*mut T` and its owned [`AccountedSidecar`].
 ///
-/// This is [`reserve`]'s sibling for a sidecar `T` where:
+/// For a sidecar `T` where:
 /// - all-zero bytes ARE a valid state for MOST fields (e.g. a bitmap of
 ///   plain `u64`/`AtomicU64` words, where all-zero means "every bit clear" —
 ///   a real, intentional initial state, not a reinterpreted coincidence), so
 ///   a full `ptr::write` of a stack-built `T` would be pure waste; but
 /// - `T` is large enough (tens of KiB, e.g. `SegmentDirectory` under
 ///   `numa-aware`) that moving a whole `T` through a by-value function
-///   parameter risks an avoidable stack copy `reserve` does not need to pay,
+///   parameter risks an avoidable stack copy,
 ///   AND
 /// - one or more specific fields are NOT valid at all-zero (e.g.
 ///   `SegmentDirectory::node_ids` under `numa-aware`: `0` is a real OS node
@@ -313,10 +262,10 @@ pub(crate) fn reserve<T>(kind: SidecarKind, value: T) -> Option<(*mut T, Account
 /// materialising a `&`/`&mut T` (or a `&`/`&mut` to any field of the
 /// not-yet-fully-valid `T`) — see the `# Safety` section below for why (R17-1,
 /// task #318). Fields `fixup` does not touch are left at all-zero, which the
-/// caller of this function attests (by choosing this constructor over
-/// [`reserve`]) is already a valid `T` state for those fields.
+/// caller of this function attests is already a valid `T` state for those fields.
 ///
-/// Returns `None` only on OOM, exactly like [`reserve`].
+/// Returns `None` only on OOM, which is not an allocator OOM: the mechanism
+/// stays off.
 ///
 /// The only current caller is `os::reserve_directory_sidecar` (gated on
 /// `alloc-segment-directory`). A build with that feature off — e.g.
@@ -324,8 +273,7 @@ pub(crate) fn reserve<T>(kind: SidecarKind, value: T) -> Option<(*mut T, Account
 /// unused; harmless (not part of the CI feature matrix: `""`, `experimental`,
 /// `--all-features`, all of which either have the feature on or exercise this
 /// function through `--all-features`), silenced for `cargo-hack`-style
-/// per-feature builds — same pattern as [`reserve`]'s own
-/// `#[cfg_attr]` above.
+/// per-feature builds.
 ///
 /// `unsafe fn`, not a safe function with a prose-only caller contract: `T` is
 /// generic and not every `T` is valid at all-zero (e.g. an enum without a
@@ -356,8 +304,7 @@ pub(crate) fn reserve<T>(kind: SidecarKind, value: T) -> Option<(*mut T, Account
 ///   through a reference) — it must NOT construct a `&T`/`&mut T` over `*p`
 ///   or over any field of `*p`, whether directly or via an intermediate
 ///   reference, before every field of `*p` is known to hold a valid value.
-/// - The returned pointer must be treated exactly like one returned by
-///   [`reserve`]: stored once (alongside its [`AccountedSidecar`]), then
+/// - The returned pointer must be stored once (alongside its [`AccountedSidecar`]), then
 ///   accessed only through [`deref`]/[`deref_mut`] under the same owner-only
 ///   single-writer discipline.
 #[must_use]
@@ -376,7 +323,7 @@ pub(crate) unsafe fn reserve_zeroed_with<T>(
     // No `unsafe` block needed here: `ptr` is handed to `fixup` as a raw
     // pointer, never dereferenced by this function itself. `ptr` is
     // non-null, `PAGE`-aligned, and valid for `size_of::<T>()` bytes (same
-    // construction as `reserve` above) — freshly reserved, not yet observed
+    // construction above) — freshly reserved, not yet observed
     // by any other reference. The caller's `# Safety` contract (this
     // function's own docs) requires `fixup` to bring every not-valid-at-zero
     // field to a valid state using raw-pointer writes only, never by
@@ -385,8 +332,8 @@ pub(crate) unsafe fn reserve_zeroed_with<T>(
     Some((ptr, sidecar))
 }
 
-/// Dereference a sidecar pointer produced by [`reserve`] (or
-/// [`reserve_zeroed_with`]) as `&T`, with the lifetime of the
+/// Dereference a sidecar pointer produced by
+/// [`reserve_zeroed_with`] as `&T`, with the lifetime of the
 /// `owner` reference the caller already holds (R2-12: OWNER-TIED, not
 /// `'static` — the span is released when the owner's [`AccountedSidecar`]
 /// drops, so a `'static` reference would be unsound).
@@ -401,7 +348,7 @@ pub(crate) unsafe fn reserve_zeroed_with<T>(
 ///
 /// # Safety
 ///
-/// - `p` must be non-null and was returned by a prior call to [`reserve`] or
+/// - `p` must be non-null and was returned by a prior call to
 ///   [`reserve_zeroed_with`] for this same `T` (so it points at a value this
 ///   module itself brought to a fully valid `T` state, either via
 ///   `ptr::write` or via OS-zero-plus-attested-fixup), and the owning
@@ -425,7 +372,7 @@ pub(crate) unsafe fn reserve_zeroed_with<T>(
 /// a build with BOTH off — e.g. `hardened medium-classes` (R23-5, task #374)
 /// — would otherwise warn this unused; harmless (not part of the CI feature
 /// matrix), silenced for `cargo-hack`-style per-feature builds — same
-/// pattern as [`reserve`]'s own `#[cfg_attr]` above.
+/// pattern as [`reserve_zeroed_with`]'s own `#[cfg_attr]` above.
 #[inline]
 #[cfg_attr(
     not(any(
@@ -437,7 +384,7 @@ pub(crate) unsafe fn reserve_zeroed_with<T>(
 pub(crate) unsafe fn deref<T, O>(p: *const T, _owner: &O) -> &T {
     debug_assert!(!p.is_null(), "sidecar::deref: null pointer");
     // SAFETY: caller contract above establishes non-null, properly aligned,
-    // valid-for-`size_of::<T>()`-bytes, typed-initialised (via [`reserve`]'s
+    // valid-for-`size_of::<T>()`-bytes, typed-initialised (via [`reserve_zeroed_with`]'s
     // `ptr::write`), alive for `'a` (the owner holds the sidecar's
     // [`AccountedSidecar`], so the span cannot be released while `owner` is
     // live), and free of any live aliasing `&mut`. The owner-tied lifetime
@@ -446,8 +393,8 @@ pub(crate) unsafe fn deref<T, O>(p: *const T, _owner: &O) -> &T {
     unsafe { &*p }
 }
 
-/// Dereference a sidecar pointer produced by [`reserve`] (or
-/// [`reserve_zeroed_with`]) as `&mut T`, with the lifetime of the
+/// Dereference a sidecar pointer produced by
+/// [`reserve_zeroed_with`] as `&mut T`, with the lifetime of the
 /// `owner` reference the caller already holds (R2-12: OWNER-TIED, not
 /// `'static` — same reasoning as [`deref`]).
 ///
@@ -458,7 +405,7 @@ pub(crate) unsafe fn deref<T, O>(p: *const T, _owner: &O) -> &T {
 ///
 /// # Safety
 ///
-/// - `p` must be non-null and was returned by a prior call to [`reserve`] or
+/// - `p` must be non-null and was returned by a prior call to
 ///   [`reserve_zeroed_with`] for this same `T`, and the owning
 ///   [`AccountedSidecar`] for this span must not have been dropped (the
 ///   `owner` reference bounds this).

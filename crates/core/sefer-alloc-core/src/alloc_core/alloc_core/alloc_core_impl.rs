@@ -273,21 +273,6 @@ pub(in crate::alloc_core) struct CachedLarge {
     /// `docs/checkpoints` history). This field restores a correct FIFO
     /// ordering independent of slot count.
     pub(in crate::alloc_core) seq: u64,
-    /// Task #427 (P481, Handle B `prefer_used_large_prefix`): the requested
-    /// payload size of the allocation this cache reservation LAST served —
-    /// the dense-placement history used by the ON tie-break. Written at
-    /// deposit time from the request that ends the residency and read only
-    /// by `alloc_large`'s equal-`usable_size` tie-break while the
-    /// process-level handle is ON. The history BELONGS to this cache entry:
-    /// a hit removes the slot (the entry leaves the cache with its history),
-    /// and releasing the OS reservation destroys it, so every new cache
-    /// residency starts from that residency's own request. It is ONLY a
-    /// dense-placement hint: never a guarantee that the recorded prefix is
-    /// touched, resident, or zero. Field exists only under
-    /// `feature = "large-dense-levers"`; without the feature the struct is
-    /// 48 bytes, packed so `Option` niches off `base`.
-    #[cfg(feature = "large-dense-levers")]
-    pub(in crate::alloc_core) payload_prefix: u64,
 }
 
 #[cfg(feature = "alloc-decommit")]
@@ -552,7 +537,16 @@ pub struct AllocCore {
     /// `dbg_force_decay_tick`, which bypasses
     /// the stride entirely — see its own doc.
     #[cfg(feature = "alloc-decommit")]
-    pub(in crate::alloc_core) large_cache_decay_op_count: u32,
+    pub(in crate::alloc_core) large_cache_decay_op_count: u8,
+
+    /// P669: parts of the due decay steps no call has done yet
+    /// (`DECAY_STEP_PARTS` per step).
+    #[cfg(feature = "alloc-decommit")]
+    pub(in crate::alloc_core) decay_parts: u8,
+
+    /// P669: MiB the current decay step still has to release.
+    #[cfg(feature = "alloc-decommit")]
+    pub(in crate::alloc_core) decay_owed_mib: u16,
 
     // ── Phase 3 — cache operating mode ───────────────────────────────────────
     /// The large-cache operating mode, set once at `AllocCore::new_with_config`
@@ -692,6 +686,8 @@ pub struct AllocCore {
     /// MiB), not a real deployment; the clamp only prevents a silent
     /// truncation wraparound for that unreachable-in-practice input, it does
     /// not change behavior for any value a real config can produce.
+    /// Bit 31 (`POOL_FLOOR`) marks a baseline the caller set itself; it is the
+    /// floor of the adaptive target then.
     #[cfg(feature = "alloc-decommit")]
     pub(in crate::alloc_core) pool_cap: u32,
 

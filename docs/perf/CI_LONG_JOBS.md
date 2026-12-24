@@ -537,18 +537,18 @@ Static exact command rows only; no multiline/YAML inference. Key retains cargo/c
   - test-workspace .github/actions/ci-test-workspace/action.yml:444 [ubuntu-latest]
 - -p sefer-region --no-default-features (2 occurrences)
   - sefer-region-gates .github/actions/ci-sefer-region-gates/action.yml:20 [ubuntu-latest]
-  - msrv .github/actions/ci-msrv/action.yml:55 [ubuntu-latest]
+  - msrv .github/actions/ci-msrv/action.yml:59 [ubuntu-latest]
 - -p aligned-vmem --all-features (4 occurrences)
   - aligned-vmem-gates .github/actions/ci-aligned-vmem-gates/action.yml:64 [ubuntu-latest]
   - test-workspace .github/actions/ci-test-workspace/action.yml:9 [ubuntu-latest]
   - test-workspace .github/actions/ci-test-workspace/action.yml:68 [ubuntu-latest]
-  - msrv .github/actions/ci-msrv/action.yml:81 [ubuntu-latest]
+  - msrv .github/actions/ci-msrv/action.yml:85 [ubuntu-latest]
 - -p aligned-vmem --features "lazy-commit huge-pages fault-injection bench-internals" 2>&1 | tee "$RUNNER_TEMP/vmem-mock-debug.log" (2 occurrences)
   - aligned-vmem-gates .github/actions/ci-aligned-vmem-gates/action.yml:108 [ubuntu-latest]
   - test-workspace .github/actions/ci-test-workspace/action.yml:82 [ubuntu-latest]
 - -p aligned-vmem --all-features (2 occurrences)
   - aligned-vmem-gates .github/actions/ci-aligned-vmem-gates/action.yml:210 [ubuntu-latest]
-  - msrv .github/actions/ci-msrv/action.yml:78 [ubuntu-latest]
+  - msrv .github/actions/ci-msrv/action.yml:82 [ubuntu-latest]
 - 2>&1 | tee "$RUNNER_TEMP/tagged-index-stack-packaged-repository-cfg.log" (3 occurrences)
   - tagged-index-stack-gates .github/actions/ci-tagged-index-stack-gates/action.yml:48 [ubuntu-latest]
   - test-gated-bodies .github/actions/ci-test-gated-bodies/action.yml:67 [ubuntu-latest]
@@ -558,23 +558,23 @@ Static exact command rows only; no multiline/YAML inference. Key retains cargo/c
   - msrv .github/actions/ci-msrv/action.yml:7 [ubuntu-latest]
 - -p tagged-index-stack --no-fail-fast (2 occurrences)
   - test-workspace .github/actions/ci-test-workspace/action.yml:18 [ubuntu-latest]
-  - msrv .github/actions/ci-msrv/action.yml:171 [ubuntu-latest]
+  - msrv .github/actions/ci-msrv/action.yml:175 [ubuntu-latest]
 - -p size-classes --all-features --no-fail-fast (3 occurrences)
   - test-workspace .github/actions/ci-test-workspace/action.yml:138 [ubuntu-latest]
   - test-workspace .github/actions/ci-test-workspace/action.yml:170 [ubuntu-latest]
-  - msrv .github/actions/ci-msrv/action.yml:134 [ubuntu-latest]
+  - msrv .github/actions/ci-msrv/action.yml:138 [ubuntu-latest]
 - -p sefer-ghost --features internals --no-fail-fast (2 occurrences)
   - test-workspace .github/actions/ci-test-workspace/action.yml:201 [ubuntu-latest]
-  - msrv .github/actions/ci-msrv/action.yml:159 [ubuntu-latest]
+  - msrv .github/actions/ci-msrv/action.yml:163 [ubuntu-latest]
 - -p once-ptr-cell --no-fail-fast (2 occurrences)
   - test-workspace .github/actions/ci-test-workspace/action.yml:222 [ubuntu-latest]
-  - msrv .github/actions/ci-msrv/action.yml:118 [ubuntu-latest]
+  - msrv .github/actions/ci-msrv/action.yml:122 [ubuntu-latest]
 - -p globalalloc-model --all-features --no-fail-fast (2 occurrences)
   - test-workspace .github/actions/ci-test-workspace/action.yml:278 [ubuntu-latest]
-  - msrv .github/actions/ci-msrv/action.yml:191 [ubuntu-latest]
+  - msrv .github/actions/ci-msrv/action.yml:195 [ubuntu-latest]
 - -p numa-shim --no-run --all-features (4 occurrences)
-  - msrv .github/actions/ci-msrv/action.yml:93 [ubuntu-latest]
-  - msrv .github/actions/ci-msrv/action.yml:99 [ubuntu-latest]
+  - msrv .github/actions/ci-msrv/action.yml:97 [ubuntu-latest]
+  - msrv .github/actions/ci-msrv/action.yml:103 [ubuntu-latest]
   - numa-shim-mock .github/actions/ci-numa-shim-mock/action.yml:23 [ubuntu-latest]
   - numa-shim-mock .github/actions/ci-numa-shim-mock/action.yml:34 [ubuntu-latest]
 - --features "alloc-global internals bench-internals" --test b4_r1_pin_cache_miri -- narrow 2>&1 | tee "$RUNNER_TEMP/miri-b4-r1-pin-cache.log" (2 occurrences)
@@ -591,7 +591,7 @@ Historical display-name aliases resolve to the current workflow jobs. Their expl
 |---|---:|---:|---:|---:|
 | 43410623227/131835906515 once-ptr-cell under miri (interpreter, strict-provenance included) | default/unknown / 0 | no log | no log | unknown |
 | 43410623227/131835907193 globalalloc-model under miri (interpreter, strict-provenance included) | default/unknown / 0 | no log | no log | unknown |
-| 43410623227/131835907208 miri (core) | 32 / 44 | 1818.0 | 1088.6 | 0–729.4 |
+| 43410623227/131835907208 miri (core) | 21 / 30 | 1818.0 | 1088.6 | 0–729.4 |
 | 43410623227/131835907233 miri (core, pin cache TreeBorrows) | 1 / 1 | 1753.6 | 1753.6 | 0–0.0 |
 | 43410623227/131835907334 miri (fastbin) | 4 / 3 | 1907.2 | 0.0 | 0–953.6 |
 | 43410623227/131835907372 miri (alloc-core) | 4 / 6 | no log | no log | unknown |
@@ -600,7 +600,7 @@ Historical display-name aliases resolve to the current workflow jobs. Their expl
 | 43410623227/131835907640 miri-plain | 11 / 7 | 1571.4 | 40.3 | 0–785.7 |
 | 43582569269/132410259772 aligned-vmem under miri (interpreter, not just --cfg miri check) | default/unknown / 0 | no log | no log | unknown |
 | 43582569269/132410259958 miri (alloc-core) | 4 / 6 | no log | no log | unknown |
-| 43582569269/132410260038 miri (core) | 32 / 44 | 2094.4 | 1345.6 | 0–748.8 |
+| 43582569269/132410260038 miri (core) | 21 / 30 | 2094.4 | 1345.6 | 0–748.8 |
 | 43582569269/132410260048 miri (core, pin cache TreeBorrows) | 1 / 1 | 1670.3 | 1670.3 | 0–0.0 |
 | 43582569269/132410260061 globalalloc-model under miri (interpreter, strict-provenance included) | default/unknown / 0 | no log | no log | unknown |
 | 43582569269/132410260082 once-ptr-cell under miri (interpreter, strict-provenance included) | default/unknown / 0 | no log | no log | unknown |
@@ -609,7 +609,7 @@ Historical display-name aliases resolve to the current workflow jobs. Their expl
 | 43582569269/132410260407 numa-shim macOS under miri (mod platform cfg regression guard) | default/unknown / 0 | no log | no log | unknown |
 | 43704208363/132795418436 once-ptr-cell under miri (interpreter, strict-provenance included) | default/unknown / 0 | no log | no log | unknown |
 | 43704208363/132795418475 aligned-vmem under miri (interpreter, not just --cfg miri check) | default/unknown / 0 | no log | no log | unknown |
-| 43704208363/132795418733 miri (core) | 32 / 44 | 1271.0 | 807.3 | 0–463.7 |
+| 43704208363/132795418733 miri (core) | 21 / 30 | 1271.0 | 807.3 | 0–463.7 |
 | 43704208363/132795418762 miri-plain | 11 / 7 | 1214.6 | 38.1 | 0–607.3 |
 | 43704208363/132795418778 miri (alloc-core) | 4 / 6 | no log | no log | unknown |
 | 43704208363/132795418894 globalalloc-model under miri (interpreter, strict-provenance included) | default/unknown / 0 | no log | no log | unknown |
@@ -622,12 +622,12 @@ Historical display-name aliases resolve to the current workflow jobs. Their expl
 | 43781371392/133019282675 miri (fastbin) | 4 / 3 | no log | no log | unknown |
 | 43781371392/133019282678 numa-shim macOS under miri (mod platform cfg regression guard) | default/unknown / 0 | no log | no log | unknown |
 | 43781371392/133019282717 miri (core, pin cache TreeBorrows) | 1 / 1 | no log | no log | unknown |
-| 43781371392/133019282727 miri (core) | 32 / 44 | no log | no log | unknown |
+| 43781371392/133019282727 miri (core) | 21 / 30 | no log | no log | unknown |
 | 43781371392/133019282732 miri (alloc-core) | 4 / 6 | no log | no log | unknown |
 | 43781371392/133019282758 miri-plain | 11 / 7 | no log | no log | unknown |
 | 43851422289/133244747145 aligned-vmem under miri (interpreter, not just --cfg miri check) | default/unknown / 0 | no log | no log | unknown |
 | 43851422289/133244747168 globalalloc-model under miri (interpreter, strict-provenance included) | default/unknown / 0 | no log | no log | unknown |
-| 43851422289/133244747299 miri (core) | 32 / 44 | no log | no log | unknown |
+| 43851422289/133244747299 miri (core) | 21 / 30 | no log | no log | unknown |
 | 43851422289/133244747615 miri (core, pin cache TreeBorrows) | 1 / 1 | no log | no log | unknown |
 | 43851422289/133244747625 once-ptr-cell under miri (interpreter, strict-provenance included) | default/unknown / 0 | no log | no log | unknown |
 | 43851422289/133244747693 numa-shim macOS under miri (mod platform cfg regression guard) | default/unknown / 0 | no log | no log | unknown |
@@ -639,7 +639,7 @@ Historical display-name aliases resolve to the current workflow jobs. Their expl
 | 43886332211/133365636514 globalalloc-model under miri (interpreter, strict-provenance included) | default/unknown / 0 | no log | no log | unknown |
 | 43886332211/133365636628 miri (fastbin) | 4 / 3 | no log | no log | unknown |
 | 43886332211/133365636722 miri (alloc-core) | 4 / 6 | no log | no log | unknown |
-| 43886332211/133365636764 miri (core) | 32 / 44 | no log | no log | unknown |
+| 43886332211/133365636764 miri (core) | 21 / 30 | no log | no log | unknown |
 | 43886332211/133365636928 miri-plain | 11 / 7 | no log | no log | unknown |
 | 43886332211/133365636939 miri (core, pin cache TreeBorrows) | 1 / 1 | no log | no log | unknown |
 | 43886332211/133365637161 numa-shim macOS under miri (mod platform cfg regression guard) | default/unknown / 0 | no log | no log | unknown |

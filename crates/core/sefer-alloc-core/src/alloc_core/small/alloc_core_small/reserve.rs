@@ -327,6 +327,10 @@ impl AllocCore {
             ))]
             #[allow(unused_mut)]
             let mut seg = reserve_small_windows();
+            #[cfg(feature = "internals")]
+            if crate::alloc_core::large::reservation_state::take_reserve_refusal() {
+                seg = None;
+            }
             // Mechanism 2 (task #51 / follow-up): same pool-drain-and-retry
             // guard as the numa-aware arm above.
             #[cfg(feature = "alloc-decommit")]
@@ -390,7 +394,7 @@ impl AllocCore {
         // SAFETY: `base` is the freshly reserved, exclusively owned segment
         // and the table is initialized (bootstrap-owned registration step).
         #[allow(unsafe_code)]
-        let id = match unsafe { self.table.register(base, SEGMENT, SegmentKind::Small) } {
+        let id = match unsafe { self.register_reserved(base, SEGMENT, SegmentKind::Small, base) } {
             Some(id) => id,
             None => {
                 // Release the reservation we just made (we own it now).

@@ -207,7 +207,8 @@ segment header and metadata are laid out as follows:
   [0x001000] PageMap        (per-page Kind: Free / SmallClass(idx) / Large)
   [after]    BinTable       (per-size-class free-list head, intrusive pointers
                              into payload blocks)
-  [after]    AllocBitmap    (1 bit per MIN_BLOCK slot -- O(1) double-free guard)
+  [after]    state bytes    (1 per MIN_BLOCK granule; only with `misuse-checks`,
+                             `hardened` or debug assertions)
   [payload]  block data     (carved by bump cursor, returned to callers)
 ```
 
@@ -285,15 +286,44 @@ array-based magazine per size class is layered in `HeapCore` on top of
 the segment substrate. Alloc pops from `slots[c][count[c]-1]` (a
 pointer load + count decrement — no metadata touch); free pushes to the
 same array. Miss/overflow paths go through the per-class refill/flush
-batch APIs against the underlying `AllocCore`. The M2 double-free
-guarantee for the two own-thread resting places (this class's magazine
-and the BinTable free list) is enforced by two hot-metadata oracles run
-unconditionally on every free — an in-magazine `slots` scan and the
-BinTable `is_free` bitmap — with the free path **never touching the
-block body**. Stats (`tcache_hits`, refill/flush counts) are collected
+batch APIs against the underlying `AllocCore`. The free path of
+`production` **never touches the block body** and does not check for a double
+free; with `misuse-checks` (and in debug builds) one state byte per block
+rejects a free of a block that is not live. Stats (`tcache_hits`, refill/flush counts) are collected
 on the miss path. See `docs/FASTBIN_DESIGN.md` for the full design and
 the historical R2 ring residual note (task #164), which does not describe
 the current terminal-sidecar ingress.
+
+### 4.6 How a small block is freed today
+
+The step that settles the free is the last one; each step that cannot settle
+it passes the block on.
+
+1. **Own segment, fast lane** (`free/dealloc_fast.rs`). The class comes from
+   the layout. The segment address (`ptr` rounded down to 4 MiB) is compared
+   with the memo of the last segment, then with a small bank of the heap's own
+   segments. A match pushes the pointer into the class's magazine. Nothing in
+   the block is read or written.
+2. **Magazine full.** Half of it moves on as one batch: first into the
+   *depot* (whole parked magazines, 1 MiB per heap by default), then into the
+   free lists of the segments. Only here the block body is written: it holds
+   the link of the free list. A segment whose last block came back goes to the
+   pool of empty segments or to the operating system.
+3. **Not in the memo or the bank** (`dealloc_routing`). The heap's segment
+   table decides whether the block is its own after all.
+4. **A block of another heap.** The process-wide route directory finds the
+   owner's segment and pins its record; a per-thread cache of pins skips the
+   lookup for recent segments. The freeing thread sets one bit in the
+   segment's sidecar and one in the owner's list of segments to visit. It does
+   not touch the block or the owner's magazine.
+5. **The owner collects** those bits when it needs a new batch of a class, at
+   a large call, in a trim and at thread exit. It learns the class of each
+   block from the sidecar (`production`) or from the records of carved runs
+   (`class-run-records`), not from the freeing thread.
+
+`production-fast` changes sizes, not steps: up to 128 blocks in a magazine
+instead of 16, batches of 64, and free lists linked in groups
+(`small-lane-batch`).
 
 ### TLS heap binding
 
@@ -399,6 +429,41 @@ payload-write race without epoch reclamation; the full new proof obligations
 are in [the sidecar revision](REMOTE_FREE_SIDECAR_REVISION_2026-09-29.md).
 The earlier argument is preserved in
 [PHASE35_DECOMMIT_DESIGN.md](PHASE35_DECOMMIT_DESIGN.md) as historical design.
+
+### How a Large block lives today
+
+A request above the small classes (258 752 B without `medium-classes`), or
+aligned to more than they offer, is Large. `AllocCore::alloc_large` tries in
+this order:
+
+1. **A shared region** (`large-region`: `production-fast`, 64-bit Linux). A
+   region is one mapping on huge pages, cut into 64 KiB slots; a block is a run
+   of slots. Regions open only behind the *density gate*: the heap looks at
+   how much of its fresh Large blocks the program really wrote, two dense ones
+   open the gate, sparse ones close it and the idle regions go back.
+2. **The Large cache**: spans this heap freed. The best fit within twice the
+   size wins. Eight slots are always there; `large-cache-adaptive` (in
+   `production`) opens up to 248 more while the program keeps asking for spans
+   the cache has just given away.
+3. **A fresh mapping**, rounded up to 4 MiB (on Windows, with
+   `windows-large-spans`, to an eighth of the size's power of two). From 8 MiB
+   on it is advised to use huge pages on Linux. If the system refuses, the heap
+   gives back all it retains and asks once more.
+
+A free takes the same way back. A run returns to its region. A span goes into
+the cache unless a limit forbids it, else to the system. The limits, in the
+order in which people meet them:
+
+| Limit | Scope | Default |
+|---|---|---|
+| `headroom_bytes`: below it the decay does nothing | heap | 256 MiB |
+| `budget_bytes`: a hard ceiling | heap | none |
+| The learned target of `large-cache-adaptive`: closes the extra slots | heap | at most the recent peak of live Large bytes |
+| `peak_retention_bytes`: how much all heaps together may keep above the limits of `production` | process | 768 MiB, only with `peak-retention` |
+
+The decay gives the excess back in steps, one per elapsed interval (1 s), on
+the next Large call or a rare small one. An idle thread returns nothing:
+`trim_current_thread()` does it on demand.
 
 ### OPT-E: large-segment free-cache (#65) + Phase 1-3 adaptive policy (#90-#92)
 
@@ -534,10 +599,10 @@ steers each pinned thread's fresh segments to its node.
 
 ## 8. Verification stack
 
-Flat root-level Rust inventories: **595 integration test files** (`tests/*.rs`;
+Flat root-level Rust inventories: **583 integration test files** (`tests/*.rs`;
 count basis: root `tests/*.rs` targets as reported by `classify-tests --json`,
 confirmed by a direct file inventory),
-**114 example binaries** (`examples/*.rs`), **35 benches** (`benches/*.rs`),
+**110 example binaries** (`examples/*.rs`), **31 benches** (`benches/*.rs`),
 and **30 root Loom models** (`tests/loom_*.rs`). Nested support and
 compile-fail fixtures are not counted as integration targets.
 Older manual/CI verification rows retain historical evidence only; they
@@ -545,7 +610,7 @@ do not certify the terminal-sidecar snapshot.
 
 | Tool | What it verifies | Location |
 |---|---|---|
-| Unit / integration tests | Construction, edge cases, invariants | `tests/*.rs` (610 files) |
+| Unit / integration tests | Construction, edge cases, invariants | `tests/*.rs` (583 files) |
 | proptest differential | Op-stream agreement between `AllocCore` and a reference model | [`tests/alloc_core_differential.rs`](../tests/alloc_core_differential.rs), [`tests/differential.rs`](../tests/differential.rs) |
 | miri | Selected provenance/aliasing checks; snapshot execution pending | manifest `scripts/miri-matrix.mjs` (GREEN / EXPECTED-RED / WAIVED) run by `scripts/miri.mjs` and checked against CI by `scripts/verify-miri-target-wiring.mjs`, including `r8_global_box_provenance` and tagged-index-stack `narrow_domain_unchecked_storage`; not a whole-project proof |
 | loom | Bounded interleavings; snapshot execution pending | **Root (30 files):** `tests/loom_active_kind_index.rs`, `tests/loom_depot_recycle_handoff.rs`, `tests/loom_b4_r1_pin_cache.rs`, `tests/loom_b4_scan_skip_empty_publish.rs`, `tests/loom_exact_shard_actual.rs`, `tests/loom_fallback_actual.rs`, `tests/loom_g1_ingress_exact.rs`, `tests/loom_r8_maintenance_lease.rs`, `tests/loom_r11_ph4a_heap_lease.rs`, `tests/loom_r11_registry_claim.rs`, `tests/loom_r6_selector_model.rs`, `tests/loom_registry_free_slots.rs`, `tests/loom_registry_hints_actual.rs`, `tests/loom_r19_registry_free_set.rs`, `tests/loom_r20_heap_reuse_spill.rs`, `tests/loom_route_pin_unlink.rs`, `tests/loom_r11_ph4b_publish_recycle_drain.rs`, `tests/loom_sidecar_bitmap_actual.rs`, `tests/loom_sidecar_summary.rs`, `tests/loom_terminal_large.rs`, `tests/loom_terminal_owner_drain.rs`, `tests/loom_thp_ledger.rs`, `tests/loom_thp_learning_cell.rs`, `tests/loom_thp_cadence_cell.rs`, `tests/loom_thp_tuple_cell.rs`, `tests/loom_thp_policy_bank.rs`, `tests/loom_nl3_remote_reclaim.rs`, `tests/loom_nl3_owner_teardown.rs`, `tests/loom_class_tile_issue_actual.rs`, `tests/loom_class_run_records.rs`; **member suites:** `crates/primitives/once-ptr-cell/tests/loom_once_ptr_cell.rs`, `crates/primitives/tagged-index-stack/tests/loom_aba.rs`, `crates/containers/sefer-concurrent/tests/loom_epoch.rs`, `crates/containers/sefer-concurrent/tests/loom_sharded.rs`, `crates/containers/sefer-concurrent/tests/loom_r11_epoch_false_full.rs` |

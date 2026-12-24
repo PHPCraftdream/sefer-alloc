@@ -23,7 +23,6 @@
 //!
 //! - [`heap_core`] — the thin, slot-resident heap value (`HeapCore`).
 //! - [`heap_slot`] — one slot (`HeapSlot`): state / generation / heap / link.
-//! - [`carve_first_flag`] — the cfg-gated process-level carve-first cell and diagnostics.
 //! - `bootstrap::chunk` — lazily materialized fixed-size slot-array chunk
 //!   (`RegistryChunk`), limiting committed registry metadata to used chunks.
 //! - [`bootstrap`] — process-global registry initialization and per-chunk
@@ -37,11 +36,6 @@
 
 #[doc(hidden)]
 pub mod bootstrap;
-// Task #388 (P336): carve-first process-level first-config-wins switch.
-#[cfg(feature = "carve-first")]
-#[doc(hidden)]
-#[path = "carve_first_flag.rs"]
-pub mod carve_first_flag;
 pub(crate) mod fallback_hook;
 #[doc(hidden)]
 pub mod heap_core;
@@ -52,7 +46,6 @@ pub mod heap_registry;
 #[doc(hidden)]
 pub mod heap_slot;
 #[cfg_attr(not(feature = "internals"), allow(unused_imports))] // tests reach registry::segment_route under internals
-#[cfg(feature = "alloc-global")]
 #[doc(hidden)]
 pub use crate::alloc_core::segment_route;
 
@@ -85,11 +78,7 @@ pub use heap_registry::heaps_claimed_high_water;
 #[cfg(feature = "alloc-decommit")]
 #[doc(hidden)]
 pub use heap_registry::large_cache_hits_total;
-#[cfg(all(
-    feature = "alloc-global",
-    feature = "fastbin",
-    feature = "alloc-decommit"
-))]
+#[cfg(all(feature = "fastbin", feature = "alloc-decommit"))]
 #[doc(hidden)]
 pub use heap_registry::tcache_and_large_cache_hits_total;
 // R6-T16: the lib-side consumer reads this only in the
@@ -99,7 +88,7 @@ pub use heap_registry::tcache_and_large_cache_hits_total;
     not(all(feature = "fastbin", not(feature = "alloc-decommit"))),
     allow(unused_imports)
 )]
-#[cfg(all(feature = "alloc-global", feature = "fastbin"))]
+#[cfg(feature = "fastbin")]
 #[doc(hidden)]
 pub use heap_registry::tcache_hits_total;
 #[cfg(feature = "internals")]

@@ -86,7 +86,7 @@ medium_promotion_reachable! {
 /// how often that pre-existing decision fires. Read via
 /// [`HeapCore::dbg_hardened_large_noop_count`]. Reads 0 unless `alloc-stats`
 /// is on — the per-event increment is gated behind `alloc-stats`, matching
-/// `OPT_H_ATTEMPTS`'s diagnostic
+/// `RELOC_INPLACE_LARGE_CALLS`'s diagnostic
 /// convention; the static itself is always compiled (gated on `alloc-core`,
 /// which both `hardened` and plain `medium-classes` promotion depend on
 /// transitively — see `Cargo.toml`) so the accessor has a stable definition
@@ -98,7 +98,6 @@ medium_promotion_reachable! {
     not(any(feature = "alloc-stats", feature = "internals")),
     allow(dead_code)
 )]
-#[cfg(feature = "alloc-core")]
 pub(crate) static HARDENED_LARGE_NOOP_COUNT: core::sync::atomic::AtomicU64 =
     core::sync::atomic::AtomicU64::new(0);
 
@@ -116,9 +115,27 @@ pub(crate) static HARDENED_LARGE_NOOP_COUNT: core::sync::atomic::AtomicU64 =
 /// a read-only diagnostic, never read by production logic. Read via
 /// [`HeapCore::dbg_realloc_move_leg_large_drain_calls`]. Relaxed ordering —
 /// a diagnostic count, not a synchronization primitive.
-#[cfg(all(feature = "bench-internals", feature = "alloc-xthread"))]
+#[cfg(feature = "bench-internals")]
 pub(crate) static REALLOC_MOVE_LEG_LARGE_DRAIN_CALLS: core::sync::atomic::AtomicU64 =
     core::sync::atomic::AtomicU64::new(0);
+
+/// Whether `layout` is the one a Large segment's header records.
+///
+/// # Safety
+///
+/// `base` is a live Large segment of this owner with an initialized header.
+#[cfg(feature = "fastbin")]
+#[cfg_attr(not(feature = "hardened"), allow(dead_code))]
+#[allow(unsafe_code)] // reads the owner's own header.
+pub(super) unsafe fn large_layout_matches(base: *mut u8, layout: Layout) -> bool {
+    use crate::alloc_core::segment_header::SegmentHeader;
+    let size = layout
+        .size()
+        .max(crate::alloc_core::size_classes::MIN_BLOCK);
+    // SAFETY: caller contract.
+    let header = unsafe { SegmentHeader::read_at(base) };
+    header.large_size == size && header.large_align == layout.align()
+}
 
 impl HeapCore {
     /// Deallocate `ptr` (previously returned by [`alloc`](Self::alloc)).
@@ -162,17 +179,9 @@ impl HeapCore {
         // segment base or the memo's `LAST_EMPTY_KEY`, so it always misses
         // into `dealloc_routing` -> `publish_foreign`, whose first line
         // null-checks before any counter or action.
-        #[cfg(all(
-            feature = "alloc-global",
-            feature = "fastbin",
-            not(feature = "hardened")
-        ))]
+        #[cfg(all(feature = "fastbin", not(feature = "hardened")))]
         self.dealloc_fast(ptr, layout);
-        #[cfg(not(all(
-            feature = "alloc-global",
-            feature = "fastbin",
-            not(feature = "hardened")
-        )))]
+        #[cfg(not(all(feature = "fastbin", not(feature = "hardened"))))]
         self.dealloc_routing(ptr, layout);
     }
 
@@ -195,7 +204,7 @@ impl HeapCore {
     ///
     /// Takes the `base` every caller already proved with `contains_base` and
     /// forwards it to `AllocCore::dealloc_with_base`.
-    #[cfg(not(all(feature = "alloc-global", feature = "fastbin")))]
+    #[cfg(not(feature = "fastbin"))]
     #[inline(always)]
     pub(crate) fn dealloc_own_thread(&mut self, ptr: *mut u8, layout: Layout, base: *mut u8) {
         // No magazine: delegate to core; the caller proved `base` is ours.
@@ -222,7 +231,6 @@ impl HeapCore {
     /// same bounded/full split. Lives in this existing `free/` sibling (not
     /// in `realloc.rs`) so `realloc.rs` stays under the 1000-line file cap;
     /// `free/mod.rs` re-exports modules only, no items.
-    #[cfg(feature = "alloc-xthread")]
     pub(crate) fn realloc_move_leg_large_drain(&mut self) {
         // Diagnostic entry counter (negative control for
         // `tests/p332a_realloc_move_leg_large_drain.rs`): bumped before any
@@ -233,5 +241,27 @@ impl HeapCore {
         self.drain_large_sidecar_ingress_hot_bounded();
         #[cfg(not(feature = "fastbin"))]
         self.drain_large_sidecar_ingress();
+    }
+
+    /// The Large move leg; a refusal drains every Large block other threads
+    /// freed and tries once more, as `alloc_large_without_magazine` does.
+    ///
+    /// # Safety
+    ///
+    /// As `AllocCore::alloc_large_move_leg`.
+    #[allow(unsafe_code)] // the move-leg contract, forwarded.
+    pub(super) unsafe fn alloc_large_move_leg_rescued(
+        &mut self,
+        size: usize,
+        align: usize,
+    ) -> *mut u8 {
+        // SAFETY: forwarded.
+        let ptr = unsafe { self.core.alloc_large_move_leg(size, align) };
+        #[cfg(feature = "fastbin")]
+        if ptr.is_null() && self.drain_large_sidecar_ingress_rescue() != 0 {
+            // SAFETY: forwarded.
+            return unsafe { self.core.alloc_large_move_leg(size, align) };
+        }
+        ptr
     }
 }

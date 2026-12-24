@@ -2,6 +2,13 @@
 //! an `impl AllocCore { .. }` block with the large/huge alloc + reclaim
 //! methods; a pure code-movement sibling of `alloc_core.rs`, no behavior changed.
 
+#[cfg(all(
+    windows,
+    target_pointer_width = "64",
+    feature = "windows-large-64k-pages",
+    not(feature = "numa-aware")
+))]
+use crate::alloc_core::config::dense_large_gate::Pages64k;
 #[cfg(feature = "alloc-decommit")]
 use crate::alloc_core::fatal::fatal;
 #[cfg(not(any(feature = "numa-aware", feature = "large-reserved-capacity")))]
@@ -123,23 +130,6 @@ fn large_payload_offset(align: usize) -> usize {
 pub use sefer_segment::large_payload_address_matches;
 
 impl AllocCore {
-    /// Pure address equality shared by owner metadata and foreign descriptors.
-    /// No pointer is dereferenced; overflowing geometry cannot match.
-    // Sole callers are the misuse/diagnostic mismatch arms; dead in plain builds.
-    #[cfg_attr(
-        not(any(feature = "misuse-checks", debug_assertions)),
-        allow(dead_code)
-    )]
-    #[allow(dead_code)]
-    #[inline(always)]
-    pub(crate) fn large_payload_address_matches(
-        address: usize,
-        base: usize,
-        payload_offset: usize,
-    ) -> bool {
-        sefer_segment::large_payload_address_matches(address, base, payload_offset)
-    }
-
     /// `base` must be this owner's canonical live metadata root, including
     /// biased NUMA roots. The caller has already resolved table membership.
     #[cfg_attr(
@@ -386,23 +376,7 @@ impl AllocCore {
         }
         #[cfg(feature = "alloc-decommit")]
         if cache_usable {
-            // G11 (task #51) — BEST-FIT: scan every cached entry (compatibility:
-            // big enough AND not wastefully large, per the size-ratio bound
-            // above) and take the SMALLEST `usable_size` instead of the first
-            // fit. Keeps the tightest span for this request and leaves larger
-            // spans for larger future requests — less RSS waste than first-fit.
-            //
-            // Task #427 (P481): the scan moved into `large_cache_best_fit` /
-            // `large_cache_dense_best_fit` in `alloc_core_large_cache.rs`
-            // (structure-limit split); OFF twin `#[inline]`; `hit_prefix`
-            // is `Some(deviated)` only while the ON selector is active.
-            #[cfg(feature = "large-dense-levers")]
-            let (hit_idx, hit_prefix) = self.large_cache_dense_best_fit(usable);
-            #[cfg(not(feature = "large-dense-levers"))]
             let hit_idx = self.large_cache_best_fit(usable);
-            // Feature on, bench-internals off: no consumer; silence.
-            #[cfg(all(feature = "large-dense-levers", not(feature = "bench-internals")))]
-            let _ = hit_prefix;
             if let Some(idx) = hit_idx {
                 let slot = self.large_cache_slot_take(idx);
                 // SAFETY: `slot.base.as_ptr()` is the owner's live Large header root.
@@ -585,15 +559,6 @@ impl AllocCore {
                 #[cfg(all(feature = "alloc-decommit", feature = "bench-internals"))]
                 crate::alloc_core::alloc_core::counters::P381_LARGE_CACHE_HITS
                     .fetch_add(1, core::sync::atomic::Ordering::Relaxed);
-                // P481 Handle B: hit counted ONLY for the ON selector.
-                #[cfg(all(
-                    feature = "alloc-decommit",
-                    feature = "large-dense-levers",
-                    feature = "bench-internals"
-                ))]
-                if let Some(deviated) = hit_prefix {
-                    crate::alloc_core::large_dense_flags::note_prefix_hit(deviated);
-                }
                 // Store the registry-derived segment id after registration;
                 // the header and legacy magic were established beforehand.
                 let segment_id_off = core::mem::offset_of!(SegmentHeader, segment_id);
@@ -747,8 +712,14 @@ impl AllocCore {
             let pages_64k = if align < SEGMENT {
                 self.dense_gate.ask_64k_pages(size)
             } else {
-                (false, false)
+                Pages64k::No
             };
+            #[cfg(all(
+                windows,
+                target_pointer_width = "64",
+                feature = "windows-large-64k-pages"
+            ))]
+            let wide_pages = pages_64k == Pages64k::Yes;
             // `mut` is needed under `alloc-decommit` (the pool-drain-and-retry
             // arm below reassigns `seg`). Silence the unused-mut warning when
             // `alloc-decommit` is off and this binding is never reassigned.
@@ -764,9 +735,15 @@ impl AllocCore {
                         target_pointer_width = "64",
                         feature = "windows-large-64k-pages"
                     ))]
-                    pages_64k.0,
+                    wide_pages,
                 )
             };
+            #[cfg(feature = "internals")]
+            if align < SEGMENT
+                && crate::alloc_core::large::reservation_state::take_reserve_refusal()
+            {
+                seg = None;
+            }
             // Mechanism 2 (task #51): pool-drain-and-retry on OS-reservation
             // failure — see the numa-aware arm above for the rationale (the pool
             // is a reclaimable soft reserve, not a hard pin).
@@ -786,7 +763,7 @@ impl AllocCore {
                             target_pointer_width = "64",
                             feature = "windows-large-64k-pages"
                         ))]
-                        pages_64k.0,
+                        wide_pages,
                     );
                 }
             }
@@ -856,26 +833,6 @@ impl AllocCore {
                 );
                 #[cfg(not(all(feature = "alloc-decommit", not(feature = "numa-aware"))))]
                 let (thp_charge, thp_observation) = (0usize, 0u64);
-                // Task #427 (P481, Handle A): opt-in `MADV_POPULATE_WRITE`
-                // prefault of exactly the full base pages inside the requested
-                // payload — ONLY fresh ordinary `Alloc`-origin reservations,
-                // AFTER the THP advice, `Segment` alive; empty range skips
-                // uncounted; refusals silently absorbed. Gate: the THP arm's
-                // own gate + `large-dense-levers`.
-                #[cfg(all(
-                    feature = "alloc-decommit",
-                    not(feature = "numa-aware"),
-                    feature = "large-dense-levers"
-                ))]
-                if origin == ReservationOrigin::Alloc
-                    && crate::alloc_core::large_dense_flags::prefault_fresh_large_enabled()
-                {
-                    crate::alloc_core::alloc_core::prefault_fresh_large(
-                        &segment,
-                        size,
-                        hdr_aligned + size,
-                    );
-                }
                 #[cfg(all(
                     windows,
                     target_pointer_width = "64",
@@ -900,26 +857,16 @@ impl AllocCore {
         // no-panic: register returns None if the segment table is full (too many
         // live large allocations). We release the reservation and return null
         // (graceful OOM) rather than panicking.
-        #[cfg(feature = "internals")]
-        let inject_register_fail =
-            crate::alloc_core::large::reservation_state::DBG_INJECT_LARGE_REGISTER_FAIL
-                .load(Ordering::Relaxed);
-        #[cfg(not(feature = "internals"))]
-        let inject_register_fail = false;
-        let registered = if inject_register_fail {
-            None
-        } else {
-            // SAFETY: `base` is the freshly reserved large segment being
-            // registered into the live owner table (exclusive registration).
-            #[allow(unsafe_code)]
-            unsafe {
-                self.table.register_payload(
-                    base,
-                    reserved_capacity,
-                    SegmentKind::Large,
-                    Node::offset(base, hdr_aligned),
-                )
-            }
+        // SAFETY: `base` is the freshly reserved large segment being
+        // registered into the live owner table (exclusive registration).
+        #[allow(unsafe_code)]
+        let registered = unsafe {
+            self.register_reserved(
+                base,
+                reserved_capacity,
+                SegmentKind::Large,
+                Node::offset(base, hdr_aligned),
+            )
         };
         let id = match registered {
             Some(id) => id,

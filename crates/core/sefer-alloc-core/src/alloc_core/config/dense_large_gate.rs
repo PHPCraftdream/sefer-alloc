@@ -47,6 +47,23 @@ const SKIP_MAX: u8 = 31;
 /// More than half of the last eight check samples sparse closes the gate.
 const CLOSE_ABOVE_SPARSE: u32 = 4;
 
+/// `windows-large-64k-pages`: the gate's answer for one fresh reservation.
+#[cfg(all(
+    windows,
+    target_pointer_width = "64",
+    feature = "windows-large-64k-pages",
+    not(feature = "numa-aware")
+))]
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(in crate::alloc_core) enum Pages64k {
+    /// 4 KiB pages.
+    No,
+    /// 4 KiB pages, and the block is judged later: its residency shows what
+    /// the program wrote.
+    Judge,
+    Yes,
+}
+
 /// One heap's gate. Owner-only plain fields.
 #[derive(Clone, Copy, Debug)]
 pub struct DenseLargeGate {
@@ -153,24 +170,27 @@ impl DenseLargeGate {
         self.eligible == Some(true)
     }
 
-    /// `windows-large-64k-pages`, asked before a fresh reservation:
-    /// `(on 64 KiB pages, to be judged)`.
+    /// `windows-large-64k-pages`, asked before a fresh reservation.
     #[cfg(all(
         windows,
         target_pointer_width = "64",
         feature = "windows-large-64k-pages",
         not(feature = "numa-aware")
     ))]
-    pub(in crate::alloc_core) fn ask_64k_pages(&mut self, size: usize) -> (bool, bool) {
+    pub(in crate::alloc_core) fn ask_64k_pages(&mut self, size: usize) -> Pages64k {
         // A published huge-page policy wins, as on Linux.
         let default_policy = matches!(
             ThpPolicyRuntime::fresh_load(),
             HugePagePolicyLoad::Unpublished
         ) && ThpRuntime::current() == ThpTuple::DEFAULT;
         let judgeable = size < ThpTuple::DEFAULT_MIN_BYTES;
-        let wide = self.fresh_mapping(default_policy, judgeable);
-        // A check stays on 4 KiB pages: its residency shows what was written.
-        (wide, !wide && default_policy && judgeable)
+        if self.fresh_mapping(default_policy, judgeable) {
+            Pages64k::Yes
+        } else if default_policy && judgeable {
+            Pages64k::Judge
+        } else {
+            Pages64k::No
+        }
     }
 
     /// `windows-large-64k-pages`: the mapping asked about now exists.
@@ -182,16 +202,19 @@ impl DenseLargeGate {
     ))]
     pub(in crate::alloc_core) fn note_64k_answer(
         &mut self,
-        (wide, judge): (bool, bool),
+        answer: Pages64k,
         payload: usize,
         size: usize,
         usable: usize,
     ) {
-        if judge {
+        if answer == Pages64k::Judge {
             self.watch(payload, size);
         }
         // A refusal switches the path off, so `available` tells what was done.
-        if wide && usable.is_multiple_of(1 << 16) && aligned_vmem::windows_64k_pages_available() {
+        if answer == Pages64k::Yes
+            && usable.is_multiple_of(1 << 16)
+            && aligned_vmem::windows_64k_pages_available()
+        {
             self.note_advised(usable);
             #[cfg(feature = "bench-internals")]
             crate::alloc_core::alloc_core::counters::note_large_64k_pages();
@@ -381,6 +404,20 @@ impl DenseLargeGate {
             self.events &= !event;
         }
         seen
+    }
+
+    /// The reaction to the last opening is not finished: report it again.
+    #[cfg(feature = "large-region")]
+    #[inline]
+    pub(in crate::alloc_core) fn repeat_opened(&mut self) {
+        self.events |= OPENED;
+    }
+
+    /// The reaction to the last closing is not finished: report it again.
+    #[cfg(feature = "large-region")]
+    #[inline]
+    pub(in crate::alloc_core) fn repeat_closed(&mut self) {
+        self.events |= CLOSED;
     }
 
     /// Closed, with no closing left to react to.

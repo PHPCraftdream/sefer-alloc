@@ -311,71 +311,6 @@ pub static LARGE_ZERO_PASS_CALLS: core::sync::atomic::AtomicU64 =
 pub static SMALL_ZERO_PASS_CALLS: core::sync::atomic::AtomicU64 =
     core::sync::atomic::AtomicU64::new(0);
 
-/// STAGE-1 DIAGNOSTIC ONLY (R21-2, task #351,
-/// `docs/perf/R20_3_INPLACE_MEDIUM_GROW_DESIGN.md` §6.1/§8 step 1):
-/// process-wide count of times [`AllocCore::realloc_inplace_fast_path_known_base`](crate::alloc_core::alloc_core::AllocCore::realloc_inplace_fast_path_known_base)
-/// reaches a cross-class Small/Primordial grow attempt that OPT-H (a
-/// **proposed, NOT YET IMPLEMENTED** in-place tail-of-segment grow mechanism —
-/// see the design doc) would need to evaluate: `old_class`/`new_class` both
-/// resolve to Some, `new_class != old_class`, and
-/// `block_size(new_class) > block_size(old_class)` (design §2.1 precondition
-/// 1). This is the Stage-1 hit-rate DENOMINATOR. Paired with
-/// [`OPT_H_HITS`] (the numerator: how often ALL SIX preconditions hold).
-///
-/// **This counter has ZERO effect on allocator behavior.** No grow action is
-/// taken here — the call site that increments this counter still falls
-/// through to `None` exactly as before this counter existed, letting the
-/// caller's existing promotion/move-leg path run unchanged. Only observation.
-///
-/// Read via [`AllocCore::dbg_opt_h_attempts`](crate::alloc_core::alloc_core::AllocCore::dbg_opt_h_attempts). Reads 0 unless `alloc-stats` is
-/// on — the per-event increment is gated behind `alloc-stats`, matching
-/// [`LARGE_ZERO_PASS_CALLS`]'s convention; the static itself is always
-/// compiled so the accessor has a stable definition regardless of the rest of
-/// the feature set. Relaxed ordering — a diagnostic count, not a
-/// synchronization primitive.
-// R6-T16: written by alloc-stats / build-cfg-gated sites, read by the
-// internals diag accessors; suppressed exactly where both are absent.
-#[cfg_attr(
-    not(any(feature = "alloc-stats", feature = "internals")),
-    allow(dead_code)
-)]
-pub(crate) static OPT_H_ATTEMPTS: core::sync::atomic::AtomicU64 =
-    core::sync::atomic::AtomicU64::new(0);
-
-/// STAGE-1 DIAGNOSTIC ONLY (R21-2, task #351): process-wide count of times
-/// the cross-class Small/Primordial grow attempts counted by
-/// [`OPT_H_ATTEMPTS`] additionally satisfy ALL SIX of OPT-H's preconditions
-/// (`docs/perf/R20_3_INPLACE_MEDIUM_GROW_DESIGN.md` §2.1): growing cross-class
-/// (already implied, since this is only ever incremented alongside
-/// `OPT_H_ATTEMPTS`), Small/Primordial segment kind (already implied by the
-/// call site), tail-adjacency (`off + block_size(old_class) ==
-/// meta.bump_of()`), new-class alignment (`off % block_size(new_class) ==
-/// 0`), segment capacity (`off + block_size(new_class) <= SEGMENT`), and the
-/// lazy-commit frontier (trivially satisfied when
-/// `primordial-lazy-commit`/`small-segment-lazy-commit` are both off; see the
-/// call site's own comment for why a tail-adjacent block's frontier is always
-/// already sufficient when those features are on). This is the Stage-1
-/// hit-rate NUMERATOR — the fraction `OPT_H_HITS / OPT_H_ATTEMPTS` is the hit
-/// rate the design's CONDITIONAL-GO trigger (§9) is measured against.
-///
-/// **This counter has ZERO effect on allocator behavior**, exactly like
-/// [`OPT_H_ATTEMPTS`] — incrementing it does NOT cause an in-place grow; the
-/// call site still falls through to `None` unconditionally. By construction,
-/// `OPT_H_HITS` is only ever incremented in the same call where
-/// `OPT_H_ATTEMPTS` was also incremented (the six-precondition check is
-/// nested inside the precondition-1 check that bumps `OPT_H_ATTEMPTS`), so
-/// `OPT_H_HITS <= OPT_H_ATTEMPTS` always holds.
-///
-/// Read via [`AllocCore::dbg_opt_h_hits`](crate::alloc_core::alloc_core::AllocCore::dbg_opt_h_hits). Reads 0 unless `alloc-stats` is on
-/// (same gating convention as [`OPT_H_ATTEMPTS`]). Relaxed ordering.
-// R6-T16: written by alloc-stats / build-cfg-gated sites, read by the
-// internals diag accessors; suppressed exactly where both are absent.
-#[cfg_attr(
-    not(any(feature = "alloc-stats", feature = "internals")),
-    allow(dead_code)
-)]
-pub(crate) static OPT_H_HITS: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
-
 // ===========================================================================
 // R34-23 (task #542) — realloc in-place vs move-leg path-activation counters
 // ===========================================================================
@@ -391,7 +326,7 @@ pub(crate) static OPT_H_HITS: core::sync::atomic::AtomicU64 = core::sync::atomic
 // arm evidence that the in-place path actually fired, not just that the config
 // resolved correctly.
 //
-// Same convention as [`OPT_H_ATTEMPTS`]: the statics are ALWAYS compiled (so
+// The statics are ALWAYS compiled (so
 // the `dbg_reloc_*` accessors have a stable definition), the per-event
 // INCREMENT is gated behind `alloc-stats` (zero cost in plain `production`),
 // and reads are Relaxed (diagnostic only). Reads 0 unless `alloc-stats` is on.
@@ -449,7 +384,7 @@ pub(crate) static RELOC_FASTPATH_DECLINE_CALLS: core::sync::atomic::AtomicU64 =
 // memcpy actually move enough bytes, often enough, for an OS-level `mremap` to
 // have a real victim?) — `docs/perf/R29_5_PROMOTION_FREQUENCY_GATE.md`.
 //
-// Mirrors the OPT_H_ATTEMPTS/OPT_H_HITS convention exactly: the statics are
+// Same convention as the realloc counters above: the statics are
 // ALWAYS compiled (so the `dbg_promotion_*` accessors have a stable definition
 // regardless of feature set), but the per-event INCREMENT is gated behind
 // `bench-internals` (NOT `production` — per CLAUDE.md's benchmark-hook rule #2:

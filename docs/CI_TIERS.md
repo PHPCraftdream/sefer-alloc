@@ -131,7 +131,8 @@ The always-on docs-consistency action contains standalone positive Rust harness 
 | `every_file_with_unsafe_carries_its_own_allow` | Add an `unsafe` token to a scanned Rust file with no file-local tier-1 or tier-2 allow. |
 
 - Concurrency: a newer push to the same PR cancels the older run (`cancel-in-progress` only for
-  `pull_request`; main, schedule and dispatch runs are never cancelled).
+  `pull_request`; every main, schedule and dispatch run has a group of its own, so none is dropped from
+  the queue by a later one).
 - `licenses` (license compatibility of third-party code, plus cargo-deny `bans` and `sources`) is always
   on. It covers every Cargo workspace with a tracked `Cargo.lock` (root, `fuzz/`, the compile_fail
   fixtures) and every third-party GitHub Action: `scripts/license-check-workspaces.mjs --check` runs every
@@ -150,17 +151,12 @@ The always-on docs-consistency action contains standalone positive Rust harness 
 
 | Group | Selected by (changed path) |
 |---|---|
-| `always` | every change: fmt, commit-prefix-lint, evidence-registry, deny, licenses, docs-consistency, j13b-judge-preparation (path-selected steps) |
+| `always` | every change: fmt, commit-prefix-lint, evidence-registry, deny, licenses, docs-consistency |
 | `fast` | `src/**`, `crates/**`, `tests/**`, `benches/**`, `examples/**`, `fuzz/**`, `Cargo.*`, build scripts (`check-matrix`, `run-check-matrix`, `lib`, `check-all`), and any unrecognised path |
-| `seam` | `src/**`, `crates/**`, `Cargo.*`, tests named `*loom*`/`*miri*`/`*kani*` or listed by `scripts/loom.mjs`/`miri*.mjs`, those manifests, the actual-source owner, operation core, persistent actors and training guard (`examples/_shared/j13b_owned_block.rs`, `examples/_shared/j13b_window_kernel.rs`, `examples/_shared/j13b_payload_actors.rs`, `examples/_shared/j13b_owner_training.rs`), and the OS/model boundary producer `examples/_shared/j13b_os_probe.rs` and its adaptive window executor `examples/_shared/j13b_adaptive_windows.rs` |
-| `os` | `Cargo.lock`/toolchain/`.cargo`, a root `Cargo.toml` edit that is not only bench/example/test targets, `src/alloc_core/platform/**` (kept only as the deletion trigger of the P2.2 move) and its new location `crates/core/sefer-alloc-core/src/alloc_core/platform/**` (within the sefer-alloc-core crate — not the whole crate), `crates/core/sefer-registry/src/fallback.rs` (Windows exit lock protocol; not the whole registry crate), tests named `*windows*`/`*macos*`/`*numa*`/`*platform*`, the platform crates (`aligned-vmem`, `numa-shim`, `proc-*`, `sefer-platform`), and `examples/_shared/j13b_os_probe.rs` and its adaptive window executor `examples/_shared/j13b_adaptive_windows.rs` |
+| `seam` | `src/**`, `crates/**`, `Cargo.*`, tests named `*loom*`/`*miri*`/`*kani*` or listed by `scripts/loom.mjs`/`miri*.mjs`, those manifests |
+| `os` | `Cargo.lock`/toolchain/`.cargo`, a root `Cargo.toml` edit that is not only bench/example/test targets, `src/alloc_core/platform/**` (kept only as the deletion trigger of the P2.2 move) and its new location `crates/core/sefer-alloc-core/src/alloc_core/platform/**` (within the sefer-alloc-core crate — not the whole crate), `crates/core/sefer-registry/src/fallback.rs` (Windows exit lock protocol; not the whole registry crate), tests named `*windows*`/`*macos*`/`*numa*`/`*platform*`, the platform crates (`aligned-vmem`, `numa-shim`, `proc-*`, `sefer-platform`) |
 | `crate_*` | `crates/<theme>/<name>/**`: the gates of that one workspace crate (its dependents also get `fast`+`seam`) |
 | everything | `schedule`, `workflow_dispatch`, and a `CI: full` trailer in the message of any commit of the range (PR: base..merge commit; push: before..sha) |
-
-`j13b-judge-preparation` is in `always` but is not full CI: the job itself starts on every change, yet its
-Node and cargo steps are skipped unless a J13b path changed (`scripts/j13b_*.mjs`, `examples/_shared/**`,
-`examples/g1_j13b_*.rs`, `tests/j13b_*.{mjs,rs}`, `crates/platform/aligned-vmem/src/**`, `Cargo.toml`, `.github/workflows/ci.yml`) or the run is a
-schedule/manual dispatch.
 
 A change to `.github/workflows/ci.yml` or `scripts/ci-plan.mjs` selects `fast` (the planner self-test runs in
 every `changes` job); it no longer selects the full set, and the `full-ci` PR label is gone.
@@ -377,7 +373,6 @@ the smoke row covers those scenarios.
 | `evidence-registry` | evidence-registry | every change |
 | `fmt` | rustfmt | every change |
 | `ghost-guard` | ghost-guard (semantic lint + ghost self-test) | every change |
-| `j13b-judge-preparation` | J13b judge preparation (schema + workload contract) | every change |
 | `licenses` | license compatibility (only when dependencies changed) | every change |
 | `docs-consistency-meta-mutations` | docs consistency meta mutation suite | manual dispatch, schedule, or guard/runner/action changes |
 | `check-matrix` | check-matrix (shard ${{ matrix.shard }}/${{ strategy.job-total }}) | `fast`: source, tests, benches, examples, fuzz, build scripts |
@@ -470,7 +465,7 @@ table above. It drives the pre-registered Ir gate runners
 To run the gates on a PR:
 
 1. Add a `.github/gate-run.json` to the PR branch, e.g.
-   `{"runner": "scripts/r20_prf01_sidecar_summary_run.mjs", "stages": "prepare,build,oracle,measure", "rehearsal": false, "slop": false, "outDir": "docs/perf/R20_PRF01_SIDECAR_SUMMARY_G0_RUN01"}`.
+   `{"runner": "scripts/r20_r6_ab_iai_run.mjs", "stages": "prepare,build,oracle,measure", "rehearsal": false, "slop": false, "outDir": "docs/perf/R20_PRF01_SIDECAR_SUMMARY_G0_RUN01"}`.
    An official PRF-01 gate run MUST point `outDir` at a FRESH directory:
    the default `docs/perf/R20_PRF01_SIDECAR_SUMMARY_V2_RUN01` already contains
    `manifest.json`, and the runner refuses to overwrite it. `outDir` is

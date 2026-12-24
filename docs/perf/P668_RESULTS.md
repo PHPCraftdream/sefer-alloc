@@ -34,6 +34,10 @@ system, 31 pass on Linux and 30 on Windows. No memory breach on any host.
   fifth faster on Windows. Before the decision the same bundle was at 1.1614 and 1.1874.
 - **What the new parts cost:** `growmix` is 0.4 % to 0.5 % slower on both systems and `large` 0.2 % on Linux. The doubling
   `realloc` chain on cold memory, about 8 % slower on Windows (P652), was not in this series.
+- **One CPU class got slower in one scenario:** `grow64` on EPYC 9V45 is 1.0281 [1.0193; 1.0370] of the base on Linux (7 hosts)
+  and 1.0293 [1.0159; 1.0428] on Windows (6 hosts); the pool hides it because other classes got faster. P662 has the same
+  number for the 128-slot magazine alone (1.0252 [1.0164; 1.0340], 5 Windows hosts). Against mimalloc the cell passes.
+  Added after publication, found by the audit of 2026-12-24.
 - **Memory:** peak commit of `wild` on Windows falls from 1214 to 433 MiB, mimalloc 428. The largest peak ratio is `phase`
   on Windows, 1.149 of mimalloc, 31 MiB above it and so inside the rule.
 - **Activation as registered:** seven regions in `large_dense` on Linux, 214 Large reservations with 64 KiB pages on Windows,
@@ -42,7 +46,7 @@ system, 31 pass on Linux and 30 on Windows. No memory breach on any host.
   it passes, 1.0628 [1.0568; 1.0689]; on Windows it fails as expected, 1.1285 against 1.115 in P662.
 - **Post hoc:** the Windows pool depends on which hosts GitHub gives. Twelve of the thirty were EPYC 7763, the slowest
   class, against three of twelve in P662, where the pool was 1.0725.
-- **Not covered:** multi-threaded loads, ARM, macOS, and Intel Xeon 6973P-C and 6975P-C, which had two hosts each.
+- **Not covered:** other operation sequences than seed 1, mimalloc v2 (the arm is v3 of `mimalloc` 0.1.52), multi-threaded loads, ARM, macOS, and Intel Xeon 6973P-C and 6975P-C, which had two hosts each.
 
 No further runs, as registered. P667 (`docs/perf/P667_WILD_PROFILE.md`) found no known change that brings `wild` on EPYC
 7763 to 1.10. The cell `wild` on EPYC 9V74 on Linux is the one the owner accepted as a recorded exception on 2026-12-23

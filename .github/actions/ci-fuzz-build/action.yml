@@ -3,7 +3,7 @@ description: Original fuzz-build job steps
 runs:
   using: composite
   steps:
-    - uses: dtolnay/rust-toolchain@nightly
+    - uses: dtolnay/rust-toolchain@433b34784f5b975f1a98afdfcd8723899f9db394 # nightly
       with:
         # cargo-fuzz links the sanitizer runtime against the *prebuilt* std of
         # the build target. Its default target on this runner resolves to
@@ -14,7 +14,7 @@ runs:
         targets: x86_64-unknown-linux-gnu
         components: rust-src
     - name: Install cargo-fuzz
-      uses: taiki-e/install-action@v2
+      uses: taiki-e/install-action@4fead11d320dd82fe0017341561c0da863a5896b # v2
       with:
         tool: cargo-fuzz
     # `cargo fuzz build` compiles every registered target under the fuzz

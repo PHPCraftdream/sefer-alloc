@@ -133,10 +133,6 @@ pub(crate) fn advise_fresh_large(
     #[cfg(feature = "dense-large-huge")]
     let (tuple, gated) = {
         let default_policy = policy_version == 0 && tuple == ThpTuple::DEFAULT;
-        // A prefaulted block is resident whatever the program does.
-        #[cfg(feature = "large-dense-levers")]
-        let default_policy =
-            default_policy && !crate::alloc_core::large_dense_flags::prefault_fresh_large_enabled();
         let judgeable = request_size < ThpTuple::DEFAULT_MIN_BYTES;
         let gated = gate.fresh_mapping(default_policy, judgeable);
         if !gated && default_policy && judgeable {
@@ -162,9 +158,10 @@ pub(crate) fn advise_fresh_large(
     // origin attempts neither advice call and returns without any accounting
     // effect (no ledger mutation, no pin, no diagnostic record).
     let origin_allowed = match tuple.origins {
-        ThpOrigins::Both => true,
         ThpOrigins::AllocOnly => origin == ReservationOrigin::Alloc,
         ThpOrigins::ReallocMoveOnly => origin == ReservationOrigin::ReallocMove,
+        // `Both`.
+        _ => true,
     };
     if !origin_allowed {
         return (0, 0);
@@ -180,7 +177,8 @@ pub(crate) fn advise_fresh_large(
     let capture_mode = match tuple.mode {
         LargeThpMode::Off => 0,
         LargeThpMode::Always => 1,
-        LargeThpMode::Auto => 2,
+        // `Auto`.
+        _ => 2,
     };
     #[cfg(feature = "bench-internals")]
     let diag_min_bytes = match (origin, tuple.huge_page_realloc_min_bytes) {
@@ -261,8 +259,9 @@ pub(crate) fn advise_fresh_large(
     // rounds DOWN to the 2 MiB granule, and never extends to
     // `reserved_capacity`.
     let advised_span = match tuple.extent {
-        ThpExtent::PayloadPrefix => payload_end.min(usable_span),
         ThpExtent::UsablePrefix => usable_span,
+        // `PayloadPrefix`.
+        _ => payload_end.min(usable_span),
     };
     let want = ThpAdvice::extent(advised_span, share, None, aligned_vmem::page_size());
     if want == 0 {

@@ -107,10 +107,7 @@ fn budget_set_evicts_when_full() {
     let l = layout(4); // 4 MiB
 
     let p1 = ac.alloc(l);
-    if p1.is_null() {
-        eprintln!("OOM — skip budget_set_evicts_when_full");
-        return;
-    }
+    assert!(!p1.is_null(), "OOM");
     // SAFETY (R6-MS-1/2): honoring the `unsafe fn` contract — the pointer was returned by a prior matching alloc in this test, is live, and is freed exactly once here.
     unsafe { ac.dealloc(p1, l) };
     assert_used_bytes_invariant(&ac);
@@ -125,10 +122,7 @@ fn budget_set_evicts_when_full() {
 
     // Alloc a second span (hits the cache for p1's slot → ok).
     let p2 = ac.alloc(l);
-    if p2.is_null() {
-        eprintln!("OOM — skip budget_set_evicts_when_full (p2)");
-        return;
-    }
+    assert!(!p2.is_null(), "OOM");
     // After the cache hit, used_bytes should have dropped by one_span.
     assert_used_bytes_invariant(&ac);
 
@@ -145,10 +139,7 @@ fn budget_set_evicts_when_full() {
 
     // Alloc a third span (hits the cache for p2's slot).
     let p3 = ac.alloc(l);
-    if p3.is_null() {
-        assert_used_bytes_invariant(&ac);
-        return;
-    }
+    assert!(!p3.is_null(), "a cached span must be reused");
     // After the second cache hit, cache should be empty.
     assert_eq!(ac.dbg_large_cache_used(), 0);
     assert_used_bytes_invariant(&ac);
@@ -182,10 +173,7 @@ fn budget_too_small_releases_immediately() {
 
     let l = layout(SPAN);
     let ptr = ac.alloc(l);
-    if ptr.is_null() {
-        eprintln!("OOM — skip budget_too_small_releases_immediately");
-        return;
-    }
+    assert!(!ptr.is_null(), "OOM");
     unsafe { ptr.write(0xCD) };
 
     // SAFETY (R6-MS-1/2): honoring the `unsafe fn` contract — the pointer was returned by a prior matching alloc in this test, is live, and is freed exactly once here.
@@ -223,10 +211,7 @@ fn config_sets_budget() {
     // under the budget. Dealloc → the span should be cached.
     let l = layout(4); // 4 MiB
     let p1 = ac.alloc(l);
-    if p1.is_null() {
-        eprintln!("OOM — skip config_sets_budget");
-        return;
-    }
+    assert!(!p1.is_null(), "OOM");
     // SAFETY (R6-MS-1/2): honoring the `unsafe fn` contract — the pointer was returned by a prior matching alloc in this test, is live, and is freed exactly once here.
     unsafe { ac.dealloc(p1, l) };
     assert_used_bytes_invariant(&ac);
@@ -277,10 +262,7 @@ fn large_cache_used_bytes_invariant() {
     let p4 = ac.alloc(l4);
     assert_used_bytes_invariant(&ac);
 
-    if p4.is_null() {
-        eprintln!("OOM — skip large_cache_used_bytes_invariant");
-        return;
-    }
+    assert!(!p4.is_null(), "OOM");
 
     let p8 = ac.alloc(l8);
     assert_used_bytes_invariant(&ac);
@@ -311,4 +293,26 @@ fn large_cache_used_bytes_invariant() {
 
     // Final state: invariant must hold.
     assert_used_bytes_invariant(&ac);
+}
+
+/// 100 alloc+dealloc rounds of one size keep the segment table at the length
+/// the first round gave it.
+#[test]
+fn alloc_dealloc_loop_does_not_grow_segment_table() {
+    let mut ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial");
+    let layout = Layout::from_size_align(4 * 1024 * 1024, 8).unwrap();
+
+    let mut after_first = None;
+    for round in 0..100 {
+        let ptr = ac.alloc(layout);
+        assert!(!ptr.is_null(), "alloc must not fail in cache loop");
+        let count = ac.dbg_table_count();
+        assert_eq!(
+            *after_first.get_or_insert(count),
+            count,
+            "the segment table grew in round {round}"
+        );
+        // SAFETY (R6-MS-1/2): honoring the `unsafe fn` contract — the pointer was returned by a prior matching alloc in this test, is live, and is freed exactly once here.
+        unsafe { ac.dealloc(ptr, layout) };
+    }
 }

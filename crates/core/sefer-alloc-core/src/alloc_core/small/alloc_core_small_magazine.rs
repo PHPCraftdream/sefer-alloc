@@ -18,8 +18,6 @@ use crate::alloc_core::segment_header::FREE_LIST_NULL;
 #[cfg(any(feature = "misuse-checks", debug_assertions))]
 use crate::alloc_core::segment_header::{Layout as SegLayout, SegmentKind};
 use crate::alloc_core::state_byte::StateByte;
-#[cfg(feature = "carve-first")]
-use crate::alloc_core::CarveFirstOutcome;
 // Task #388 (P336): `directory_stats` and `P371MagCursorWindow` moved with
 // `refill_class_bump_impl` into `alloc_core_small_refill_impl.rs`; the Drop
 // impl below reaches the window type by full path.
@@ -192,28 +190,12 @@ impl AllocCore {
         out: &mut [*mut u8],
         issue_state: u8,
     ) -> usize {
-        // Task #388 (P336): the tag is threaded for the cfg-gated param but
-        // ignored here — the untagged wrapper keeps the plain `usize`
-        // interface and the pre-#388 behavior exactly.
-        #[cfg(feature = "carve-first")]
-        let mut ignored_tag = CarveFirstOutcome::CapacityMiss;
         self.refill_class_bump_impl(
             class_idx,
             out,
             #[cfg(feature = "virgin-zero-skip")]
             None,
             issue_state,
-            // Task #420: untagged wrapper — NOT carve-first-selected; the
-            // legacy loop shape is preserved even when the feature is on
-            // (the room+`Ok(0)` probe classifies `ignored_tag`, which is
-            // ignored here, but never alters control flow).
-            // Task #420: the `false` actual is cfg-gated so it disappears
-            // together with the feature-off `carve_first_selected` param;
-            // behavior (legacy loop shape) is unchanged.
-            #[cfg(feature = "carve-first")]
-            false,
-            #[cfg(feature = "carve-first")]
-            &mut ignored_tag,
         )
     }
 
@@ -310,24 +292,7 @@ impl AllocCore {
         }
         // Clear reused output bits before any partial or early return.
         *virgin_out = 0;
-        // Task #388 (P336): same as the plain wrapper — the tag is threaded
-        // for the cfg-gated param and ignored; behavior unchanged.
-        #[cfg(feature = "carve-first")]
-        let mut ignored_tag = CarveFirstOutcome::CapacityMiss;
-        self.refill_class_bump_impl(
-            class_idx,
-            out,
-            Some(virgin_out),
-            issue_state,
-            // Task #420: untagged virgin wrapper — NOT carve-first-selected;
-            // legacy loop shape preserved (same rationale as the plain
-            // untagged wrapper above). The `false` actual is cfg-gated so it
-            // disappears together with the feature-off param.
-            #[cfg(feature = "carve-first")]
-            false,
-            #[cfg(feature = "carve-first")]
-            &mut ignored_tag,
-        )
+        self.refill_class_bump_impl(class_idx, out, Some(virgin_out), issue_state)
     }
 
     /// Push a batch of blocks of class `class_idx` back onto their owning

@@ -190,6 +190,6 @@ impl Depot {
     }
 }
 
-#[cfg(all(kani, feature = "alloc-global", feature = "fastbin"))]
+#[cfg(all(kani, feature = "fastbin"))]
 #[path = "../../../proofs/depot_proofs.rs"]
 mod depot_proofs;

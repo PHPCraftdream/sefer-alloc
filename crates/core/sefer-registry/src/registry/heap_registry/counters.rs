@@ -55,7 +55,7 @@ pub(super) static CONFIG_CONFLICTS: AtomicU64 = AtomicU64::new(0);
 /// contribution. `pub(crate)` (not `pub(super)`): `global::fallback` binds it
 /// directly, re-exported at `heap_registry`/`registry` level — see
 /// `registry::mod`'s re-export.
-#[cfg(all(feature = "alloc-global", feature = "fastbin"))]
+#[cfg(feature = "fastbin")]
 pub(crate) static FALLBACK_TCACHE_HITS: AtomicU64 = AtomicU64::new(0);
 
 /// R1-10: the fallback heap's own large-segment cache hit counter — the
@@ -176,7 +176,7 @@ pub fn config_conflicts_total() -> u64 {
     not(all(feature = "fastbin", not(feature = "alloc-decommit"))),
     allow(dead_code)
 )]
-#[cfg(all(feature = "alloc-global", feature = "fastbin"))]
+#[cfg(feature = "fastbin")]
 #[doc(hidden)]
 #[must_use]
 pub fn tcache_hits_total() -> u64 {
@@ -305,11 +305,7 @@ pub fn large_cache_hits_total() -> u64 {
 /// `alloc-stats` (R3-A, round3 finding N1): without it both slot-resident
 /// counters are compile-time 0, so this returns `(0, 0)` with no loop, to
 /// keep `stats()` O(1) on a metrics-scrape hot path as its doc promises.
-#[cfg(all(
-    feature = "alloc-global",
-    feature = "fastbin",
-    feature = "alloc-decommit"
-))]
+#[cfg(all(feature = "fastbin", feature = "alloc-decommit"))]
 #[doc(hidden)]
 #[must_use]
 pub fn tcache_and_large_cache_hits_total() -> (u64, u64) {

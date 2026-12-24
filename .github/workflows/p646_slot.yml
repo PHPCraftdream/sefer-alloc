@@ -59,7 +59,7 @@ jobs:
           } > "$RUNNER_TEMP/p646_machine.txt"
           cat "$RUNNER_TEMP/p646_machine.txt"
       - uses: actions/checkout@v5
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
       - name: Source identity and tool selftest
         run: |
           set -euo pipefail

@@ -29,6 +29,7 @@
 /// evidence, not a production memory guarantee. `P350` scope: actual move
 /// count/sizes unknown.
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Default)]
+#[non_exhaustive]
 pub enum ThpOrigins {
     /// Both the fresh-allocation path and the realloc-move path may advise.
     /// The default.

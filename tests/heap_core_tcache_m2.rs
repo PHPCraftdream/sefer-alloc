@@ -219,9 +219,8 @@ fn t3_double_free_flushed_block_still_caught_by_bitmap() {
 ///
 /// This test FORCES the hazardous interleaving and asserts the target
 /// pointer is NEVER issued twice:
-///   1. Alloc 200 × 16B — large enough that magazine half-flushes send
-///      `ptrs[0]` to a BinTable free list (the first ~184 flushed).
-///   2. Free all 200 in order — `ptrs[0]` is flushed early.
+///   1. Alloc 200 × 16B.
+///   2. Free all 200 and flush: `ptrs[0]` is on a BinTable free list.
 ///   3. Double-free `ptrs[0]` — the in-magazine scan MISSES (block is on
 ///      BinTable, not magazine). Without the bitmap oracle, this would
 ///      fall through to `push` and put `ptrs[0]` in the magazine too.
@@ -254,6 +253,9 @@ fn t3_flushed_double_free_does_not_double_issue() {
     for &p in &ptrs {
         unsafe { heap.dealloc(p, layout) };
     }
+
+    // A deep magazine and its depot can hold all of them: flush.
+    heap.dbg_flush_all();
 
     let target = ptrs[0];
     // The hazardous step:

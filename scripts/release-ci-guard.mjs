@@ -12,7 +12,6 @@ import { OPTIONAL_GROUPS, parseJobs, plan } from './ci-plan.mjs';
 // excluded, per docs/CI_TIERS.md; a failed optional job still fails the run conclusion.
 export const REQUIRED_CI_JOBS = Object.freeze([
   'plan (which job groups this change needs)',
-  'J13b judge preparation (schema + workload contract)',
   'select tests (diff + test-impact map)',
   'docs consistency (always)',
   'ghost-guard (semantic lint + ghost self-test)',

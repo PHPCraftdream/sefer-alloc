@@ -57,6 +57,10 @@ fn trim_keeps_the_gate_and_thread_exit_closes_it() {
             // SAFETY: live blocks of this allocator, each freed once.
             unsafe { ALLOC.dealloc(p, layout()) };
         }
+        assert!(
+            before.eligible || std::env::var_os("SEFER_REQUIRE_THP_MADVISE").is_none(),
+            "the host must run THP `madvise`"
+        );
         if before.eligible {
             assert!(before.open && after.open);
             assert!(after.advised_bytes > before.advised_bytes);

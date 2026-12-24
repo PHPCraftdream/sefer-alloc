@@ -6,7 +6,7 @@
 // Modeled on scripts/r20_prf04_claim_path_run.mjs (stage pipeline, identity
 // manifest, sanitised logs) and inheriting the producer-boundary machinery
 // (EntryPoint::Custom profiles, nm/disassembly receipts, Amendment B coverage)
-// from scripts/r19_prf01_sidecar_summary_run.mjs in a reduced form.
+// from the removed r19 PRF-01 runner in a reduced form.
 //
 // Commands:
 //   --prepare   worktrees <primary>/worktrees/r20p4/{A,B,C} (equal length,

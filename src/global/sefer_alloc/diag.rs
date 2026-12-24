@@ -576,26 +576,6 @@ impl SeferAlloc {
         }
     }
 
-    /// P419 TEST-ONLY observer: pre-op state `((bump, live, head, frontier),
-    /// magazine_count, depot_len)` of this thread's latest carve-first
-    /// candidate refill (thread-local snapshot from Stage-0 entry), only when
-    /// it belongs to `class_idx`; a match consumes it, else `None`. Safe cell read.
-    #[doc(hidden)]
-    #[rustfmt::skip]
-    #[cfg(all(
-        feature = "alloc-global",
-        feature = "fastbin",
-        feature = "internals",
-        feature = "bench-internals"
-    ))]
-    #[must_use]
-    #[allow(clippy::type_complexity)]
-    pub fn dbg_current_carve_first_state_for_test(
-        class_idx: usize,
-    ) -> Option<((usize, u32, u32, usize), u16, usize)> {
-        registry::HeapCore::dbg_take_carve_first_state_snapshot_for_test(class_idx)
-    }
-
     /// Bench-only bounded ingress step on this thread's live owner HeapCore.
     /// Same production maintenance implementation as the worker, without
     /// acquiring a FREE-slot lease or changing owner lifecycle.

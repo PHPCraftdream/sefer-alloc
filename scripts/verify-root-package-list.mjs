@@ -1,21 +1,19 @@
 import { spawnSync } from 'node:child_process';
+import { existsSync, statSync } from 'node:fs';
+import { join } from 'node:path';
 import { REPO_ROOT } from './lib.mjs';
 
-const exactForbidden = new Set([
-  'tests/tagged_index_stack_compile_fail.rs',
-  'tests/tagged_index_stack_ab_runner_scratch_guard.rs',
-  'tests/support/tagged_index_stack_compile_fail.rs',
-]);
-
-function isForbidden(file) {
-  return (
-    exactForbidden.has(file) ||
-    file.startsWith('docs/perf/_raw_tis_p3_ab_') ||
-    file.startsWith('docs/perf/_raw_b4_30_') ||
-    file.startsWith('docs/perf/b4_30_probes/') ||
-    /^docs\/perf\/TIS_LINK_ORDERING_WEAK_CAS_GATE_codegen_.+\.csv$/.test(file)
-  );
-}
+// The allow list of `include` in Cargo.toml, plus what cargo adds itself.
+const ALLOWED = [
+  /^src\/.+\.rs$/,
+  /^(README|CHANGELOG|SECURITY)\.md$/,
+  /^LICENSE-(APACHE|MIT)$/,
+  /^Cargo\.(toml|toml\.orig|lock)$/,
+  /^\.cargo_vcs_info\.json$/,
+];
+const isForbidden = (file) => !ALLOWED.some((re) => re.test(file));
+// crates.io refuses a .crate above 10 MB; this bounds the uncompressed sum.
+const MAX_BYTES = 8 * 1024 * 1024;
 
 const result = spawnSync(
   'cargo',
@@ -52,6 +50,16 @@ if (leaked.length > 0) {
   process.exit(1);
 }
 
+let bytes = 0;
+for (const file of files) {
+  const path = join(REPO_ROOT, file);
+  if (existsSync(path)) bytes += statSync(path).size;
+}
+if (bytes > MAX_BYTES) {
+  console.error(`[verify-root-package-list] the package holds ${bytes} bytes, at most ${MAX_BYTES} allowed`);
+  process.exit(1);
+}
+
 console.log(
-  `[verify-root-package-list] OK — ${files.length} package paths checked; forbidden paths absent`,
+  `[verify-root-package-list] OK — ${files.length} package paths checked; all on the allow list, ${bytes} bytes`,
 );

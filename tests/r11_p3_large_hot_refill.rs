@@ -56,7 +56,13 @@ fn real_heap_refills_charge_fixed_large_probe_budget_at_l8_and_l64() {
             miss_and_empty(heap, class, &mut small);
         }
         let probes = HeapCore::dbg_large_sidecar_slot_inspections() - before;
-        assert_eq!(probes, (MISSES * budget) as u64, "L={large_count}");
+        // Without NUMA support an owner inspects only what it was notified of.
+        let expected = if cfg!(feature = "numa-aware") {
+            MISSES * budget
+        } else {
+            0
+        };
+        assert_eq!(probes, expected as u64, "L={large_count}");
         println!("L={large_count} K={MISSES} B={budget} probes={probes}");
         assert_eq!(HeapCore::dbg_large_sidecar_full_rescues(), rescues);
         assert_eq!(heap.dbg_active_kind_census(), (1, large_count, true));
@@ -222,7 +228,13 @@ fn virgin_zeroed_magazine_refills_share_the_large_hot_budget() {
         assert_eq!(heap.dbg_tcache_count(class), 0);
     }
     let probes = HeapCore::dbg_large_sidecar_slot_inspections() - before;
-    assert_eq!(probes, (MISSES * HeapCore::dbg_large_hot_budget()) as u64);
+    // Without NUMA support an owner inspects only what it was notified of.
+    let expected = if cfg!(feature = "numa-aware") {
+        MISSES * HeapCore::dbg_large_hot_budget()
+    } else {
+        0
+    };
+    assert_eq!(probes, expected as u64);
     assert_eq!(HeapCore::dbg_large_sidecar_full_rescues(), rescues);
     println!("virgin-zeroed K={MISSES} probes={probes}");
     // SAFETY: every pointer is a distinct live issue of its matching layout.

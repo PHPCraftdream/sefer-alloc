@@ -1083,7 +1083,6 @@ dependencies = [
  "malloc-bench-rs",
  "mimalloc",
  "numa-shim",
- "once-ptr-cell",
  "proc-memstat",
  "proc-probe",
  "proptest",

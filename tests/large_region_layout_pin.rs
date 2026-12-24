@@ -15,11 +15,9 @@
         feature = "hardened",
         feature = "medium-classes",
         feature = "large-cache-idle-release",
-        feature = "large-dense-levers",
         feature = "large-reserved-capacity",
         feature = "exact-span-large",
         feature = "alloc-stats",
-        feature = "carve-first",
         feature = "experimental",
         feature = "pinning",
         feature = "batch-api"
@@ -29,9 +27,10 @@
 use sefer_alloc::alloc_core::AllocCore;
 use sefer_alloc::registry::HeapCore;
 
+// Pinned again for P669: the decay counter became `u8` + `u8` + `u16`.
 const CORE: [usize; 28] = [
-    0, 840, 1332, 848, 1232, 1240, 608, 1248, 1256, 624, 656, 1320, 1264, 1272, 1280, 1288, 1324,
-    1328, 1430, 1432, 1434, 1296, 672, 1304, 784, 1436, 728, 1488,
+    0, 840, 1328, 848, 1232, 1240, 608, 1248, 1256, 624, 656, 1434, 1264, 1272, 1280, 1288, 1320,
+    1324, 1428, 1430, 1432, 1296, 672, 1304, 784, 1436, 728, 1488,
 ];
 const HEAP: [usize; 9] = [0, 1488, 1504, 1512, 52080, 52100, 52088, 52096, 52104];
 

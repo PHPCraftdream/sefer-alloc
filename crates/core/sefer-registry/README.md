@@ -6,6 +6,10 @@ The registry keeps its `src/registry/` subtree; the process-global fallback
 heap moves separately to `src/fallback.rs`. Internal `crate::alloc_core`
 paths are retained through crate-local re-exports.
 
+It is an **internal** crate of `sefer-alloc`: its items are `pub` only so that
+the crates above can use them, and no API stability or SemVer compatibility is
+promised. Those crates require it by exact version. Depend on `sefer-alloc`.
+
 The crate has no default features. `alloc-global` enables the registry and
 fallback and selects the required allocator substrate features for standalone
 use. The root `sefer-alloc` crate enables this dependency only with

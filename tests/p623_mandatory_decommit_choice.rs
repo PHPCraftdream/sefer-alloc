@@ -27,17 +27,6 @@ fn config_resolution_is_mandatory_and_explicit() {
     assert!(release.resolved_decommit_cached_payload());
     assert!(release.dbg_resolved_decommit_cached_payload());
 
-    // The explicit setter overrides either constructor choice.
-    let keep_overridden =
-        LargeCacheConfig::new(CachedPayloadDecommit::Keep).decommit_cached_payload(true);
-    assert!(keep_overridden.resolved_decommit_cached_payload());
-    assert!(keep_overridden.dbg_resolved_decommit_cached_payload());
-
-    let release_overridden =
-        LargeCacheConfig::new(CachedPayloadDecommit::Release).decommit_cached_payload(false);
-    assert!(!release_overridden.resolved_decommit_cached_payload());
-    assert!(!release_overridden.dbg_resolved_decommit_cached_payload());
-
     // Preset constructor forwards the mandatory choice.
     let dense_keep = LargeCacheConfig::large_dense(CachedPayloadDecommit::Keep);
     assert!(!dense_keep.resolved_decommit_cached_payload());
@@ -146,30 +135,6 @@ fn sefer_alloc_constructors_resolve_expected_values() {
         c3,
         "with_config(new(Release)) must resolve identically to the live Release heap"
     );
-}
-
-#[cfg(feature = "carve-first")]
-#[test]
-fn sefer_config_new_takes_choice() {
-    use sefer_alloc::SeferConfig;
-    assert!(!SeferConfig::new(CachedPayloadDecommit::Keep)
-        .large_cache
-        .resolved_decommit_cached_payload());
-    assert!(SeferConfig::new(CachedPayloadDecommit::Release)
-        .large_cache
-        .resolved_decommit_cached_payload());
-}
-
-#[cfg(feature = "large-dense-levers")]
-#[test]
-fn sefer_dense_config_new_takes_choice() {
-    use sefer_alloc::SeferDenseConfig;
-    assert!(!SeferDenseConfig::new(CachedPayloadDecommit::Keep)
-        .large_cache
-        .resolved_decommit_cached_payload());
-    assert!(SeferDenseConfig::new(CachedPayloadDecommit::Release)
-        .large_cache
-        .resolved_decommit_cached_payload());
 }
 
 #[test]

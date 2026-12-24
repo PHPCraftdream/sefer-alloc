@@ -45,6 +45,14 @@ compile_error!(
 // original full StateByte layout stays selected; compact geometry is used
 // only when the feature AND none of those exclusions are present.
 
+// Cargo can set `debug-assertions` per package. A checker built with it over a
+// `sefer-segment` built without it would refuse every free.
+#[cfg(feature = "alloc-core")]
+const _: () = assert!(
+    sefer_segment::DEBUG_ASSERTIONS == cfg!(debug_assertions),
+    "build all sefer crates with the same `debug-assertions`"
+);
+
 #[cfg(feature = "alloc-core")]
 #[doc(hidden)]
 pub mod alloc_core;

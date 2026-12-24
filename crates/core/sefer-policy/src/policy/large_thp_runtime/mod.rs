@@ -28,8 +28,8 @@ pub mod thp_learning_cell;
 pub mod thp_origins;
 // Task #343 Stage B v1: the process-wide runtime huge-page policy (setter /
 // versioned snapshot, two-bank seqlock cell). Same mechanism gate as
-// `thp_runtime`; absent under `numa-aware` and without `alloc-decommit`.
-#[cfg(all(feature = "alloc-decommit", not(feature = "numa-aware")))]
+// `thp_runtime`; under `numa-aware` only the value types exist.
+#[cfg(feature = "alloc-decommit")]
 #[doc(hidden)]
 #[path = "state/runtime_policy/mod.rs"]
 pub mod runtime_policy;
@@ -49,7 +49,7 @@ pub use thp_advice::ThpAdvice;
 pub use thp_advice_outcome::ThpAdviceOutcome;
 // Re-exported for the internals test surface only; no in-crate consumer uses
 // this re-export path.
-#[cfg(all(feature = "alloc-decommit", not(feature = "numa-aware")))]
+#[cfg(feature = "alloc-decommit")]
 pub use runtime_policy::{HugePagePolicy, HugePagePolicyError, HugePagePolicySnapshot};
 #[allow(unused_imports)]
 pub use thp_budget_ledger::ThpBudgetLedger;

@@ -37,7 +37,7 @@ use crate::alloc_core::segment_header::{SegmentKind, FREE_LIST_NULL};
     feature = "alloc-xthread",
     not(feature = "numa-aware")
 ))]
-use sefer_segment::segment_route::{HeapIngress, INGRESS_CELLS, INGRESS_WORDS};
+use sefer_segment::segment_route::{HeapIngress, Taken, INGRESS_CELLS, INGRESS_WORDS};
 
 // The ingress cell geometry matches the table and the registry it serves.
 #[cfg(all(
@@ -91,8 +91,11 @@ impl AllocCore {
         false
     }
 
-    /// SC-6 owner half: take every notified slot, re-arm it, fully drain it;
-    /// the first segment whose bin for `class_idx` is then non-empty is the hit.
+    /// SC-6 owner half: take the notified slots one by one, re-arm and fully
+    /// drain each, up to the first whose bin for `class_idx` is then not
+    /// empty: the hit. The others wait, still notified, for the next miss: one
+    /// call drains one useful segment, not every segment other threads freed
+    /// into (task #611). `None` means that all of them were drained.
     ///
     /// P590: `#[inline]` so `take`'s nothing-notified exit (one load and a
     /// branch, inside `take` itself) costs no call frame on every negative
@@ -111,8 +114,15 @@ impl AllocCore {
     ) -> Option<*mut u8> {
         let mut hit = None;
         ingress.take(|i| {
-            if let Some(base) = self.drain_notified_slot(i, class_idx) {
-                hit.get_or_insert(base);
+            // The Large drain takes its own notifications.
+            if self.table.active_word(SegmentKind::Large, i / 64) >> (i % 64) & 1 != 0 {
+                return Taken::Keep;
+            }
+            hit = self.drain_notified_slot(i, class_idx);
+            if hit.is_some() {
+                Taken::Stop
+            } else {
+                Taken::Next
             }
         });
         if let Some(base) = hit {

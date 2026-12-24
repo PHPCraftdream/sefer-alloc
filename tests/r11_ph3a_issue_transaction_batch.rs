@@ -500,7 +500,10 @@ fn magazine_allocations_preserve_ascending_class_and_credit_order() {
     // SAFETY: `known_live` is a live allocation owned by this heap lease.
     unsafe { core.dealloc(known_live, layout(CLASS0)) };
     assert!(core.dbg_tcache_contains(0, known_live));
-    assert_eq!(core.dbg_state_byte_state_for(known_live), Some(1));
+    // The compact layout of release builds has no state byte.
+    if let Some(state) = core.dbg_state_byte_state_for(known_live) {
+        assert_eq!(state, 1);
+    }
     let live_before_reuse = unsafe {
         SmallSidecar::owner_state_for_test(anchor.addr(), 0)
             .expect("owner metadata")
@@ -511,7 +514,7 @@ fn magazine_allocations_preserve_ascending_class_and_credit_order() {
     assert_eq!(reused, known_live, "alloc must return the tcache pointer");
     assert_eq!(core.dbg_tcache_count(0), tcache_before_reuse - 1);
     assert!(!core.dbg_tcache_contains(0, reused));
-    assert_eq!(core.dbg_state_byte_state_for(reused), Some(0));
+    assert!(!core.dbg_is_free_for(reused));
     assert_eq!(
         unsafe {
             SmallSidecar::owner_state_for_test(anchor.addr(), 0)

@@ -727,7 +727,7 @@ grep -hE '^[0-9]+[a-z]*\. \*\*' docs/correctness-open-items/ACTIVE.md docs/corre
 
 The three commands count **numbered records**, including retained CLOSED /
 RESOLVED records; they do not calculate an open-only total. The `[A]` tier
-currently contains 1, 2, 11, 13, 62, 162, and 163. The `[T]` IDs are the
+is empty (2026-12-24). The `[T]` IDs are the
 table rows targeting `TRACKED_*.md`, not its resolution pointers or the
 historical 78–97 range from the initial split. For actionable state, read
 each card's current Status / Next trigger. The complete R14 round-start

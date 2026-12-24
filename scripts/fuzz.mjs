@@ -41,6 +41,7 @@ const KNOWN_TARGETS = new Set([
   'global_alloc_ops',
   'heap_core_ops',
   'safe_global_alloc_ops',
+  'large_realloc_ops',
 ]);
 
 const args = process.argv.slice(2);

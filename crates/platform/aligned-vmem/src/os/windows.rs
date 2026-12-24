@@ -759,6 +759,9 @@ pub(crate) mod pages_64k {
     /// Null: not resolved yet. [`OFF`]: absent or refused, for good.
     static VIRTUAL_ALLOC2_ENTRY: AtomicPtr<c_void> = AtomicPtr::new(core::ptr::null_mut());
     const OFF: *mut c_void = core::ptr::without_provenance_mut(1);
+    const ERROR_NOT_ENOUGH_MEMORY: i32 = 8;
+    const ERROR_OUTOFMEMORY: i32 = 14;
+    const ERROR_COMMITMENT_LIMIT: i32 = 1455;
 
     /// The `VirtualAlloc2` address, or [`OFF`]. No lock of its own and no heap
     /// allocation: racing threads resolve the same value. `kernelbase.dll` is
@@ -801,7 +804,8 @@ pub(crate) mod pages_64k {
 
     /// Reserve and commit `size` bytes at an `align` boundary with 64 KiB pages,
     /// as one region (`base == reservation`). `None`: the caller takes the plain
-    /// path; a refusal of the call also switches this path off for the process.
+    /// path; a refusal other than for lack of memory also switches this path off
+    /// for the process.
     /// `align` is a power of two (validated by the caller).
     pub(crate) fn reserve(size: usize, align: usize) -> Option<NonNull<u8>> {
         if !size.is_multiple_of(PAGE_64K) || align < PAGE_64K {
@@ -843,6 +847,15 @@ pub(crate) mod pages_64k {
         };
         match NonNull::new(base.cast::<u8>()) {
             Some(base) if base.as_ptr().addr().is_multiple_of(align) => Some(base),
+            // Short of memory or address space now, or this one request was too
+            // large: says nothing about the next one.
+            None if matches!(
+                std::io::Error::last_os_error().raw_os_error(),
+                Some(ERROR_NOT_ENOUGH_MEMORY | ERROR_OUTOFMEMORY | ERROR_COMMITMENT_LIMIT)
+            ) =>
+            {
+                None
+            }
             other => {
                 if let Some(base) = other {
                     // SAFETY: just allocated and not handed out.

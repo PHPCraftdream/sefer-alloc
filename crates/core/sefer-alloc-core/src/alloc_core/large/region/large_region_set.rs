@@ -8,9 +8,16 @@ use crate::alloc_core::sidecar::AccountedSidecar;
 use core::cell::Cell;
 
 /// Most regions of one heap.
-pub(in crate::alloc_core) const MAX_REGIONS: usize = 64;
+pub(in crate::alloc_core) const MAX_REGIONS: usize = ResolvedLargeRegion::MAX_REGIONS;
 /// Bytes of one 2 MiB page.
 pub(super) const PAGE_BYTES: usize = RunMap::PAGE_SLOTS * RunMap::SLOT_BYTES;
+// A region the config allows must fit the run map: `RunMap::reset` would cut a
+// larger one silently.
+const _: () = assert!(
+    RunMap::SLOT_BYTES == ResolvedLargeRegion::SLOT
+        && PAGE_BYTES == ResolvedLargeRegion::CHUNK
+        && RunMap::MAX_SLOTS * RunMap::SLOT_BYTES >= ResolvedLargeRegion::MAX_REGION_BYTES
+);
 
 /// Bytes of the handle that hold nothing.
 const SPARE: usize = size_of::<Option<AccountedSidecar>>()
@@ -67,6 +74,8 @@ pub(in crate::alloc_core) struct LargeRegionSet {
     pub(super) seq: u64,
     /// `seq` at the last decay step.
     pub(super) tick_seq: u64,
+    /// P669: the stamp limit of a purge no call has finished; 0 = none.
+    pub(super) purge_before: u64,
     pub(super) last_tick: Option<std::time::Instant>,
     /// Large allocations to skip before mapping again after an OS refusal.
     pub(super) map_wait: u32,

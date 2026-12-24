@@ -3,7 +3,7 @@ description: Original docs-consistency job steps
 runs:
   using: composite
   steps:
-    - uses: dtolnay/rust-toolchain@stable
+    - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
     - uses: actions/setup-node@v5
       with:
         node-version: '24'
@@ -17,9 +17,12 @@ runs:
     - run: node scripts/module-graph.mjs --check-backedges
       # ci-default-shell: preserve original implicit runner shell
       shell: bash -e {0}
+    - run: for c in sefer-alloc-core sefer-segment; do node scripts/module-graph.mjs --src crates/core/$c/src --config scripts/module-graph/layers-$c.json --baseline docs/layering_baseline_$c.csv --check-backedges; done
+      # ci-default-shell: preserve original implicit runner shell
+      shell: bash -e {0}
     # The IAI summary test previously ran nowhere in CI.
     # It is cargo-free, so include it in this suite.
-    - run: files=$(cd tests && ls -1 *.test.mjs | sort | sed 's|^|tests/|' | grep -Ev '^tests/j13b_(artifacts|schema|static_reference)\.test\.mjs$'); node --test $files
+    - run: files=$(cd tests && ls -1 *.test.mjs | sort | sed 's|^|tests/|'); node --test $files
       # ci-default-shell: preserve original implicit runner shell
       shell: bash -e {0}
     - run: node scripts/verify-ci-node-tests.mjs
@@ -39,7 +42,7 @@ runs:
     - run: node scripts/verify-miri-sharding.mjs
       # ci-default-shell: preserve original implicit runner shell
       shell: bash -e {0}
-    - run: node scripts/j13b_zero_cost_receipt.mjs --check
+    - run: node scripts/verify-release-crates.mjs
       # ci-default-shell: preserve original implicit runner shell
       shell: bash -e {0}
     - run: node scripts/verify-root-package-list.mjs

@@ -47,8 +47,6 @@ assert(problems({ files, deny, actions: { ...actions, 'owner/nested': 'GPL-3.0' 
 assert.throws(() => problems({ files: { ...files, '.github/actions/ci-fixture/action.yml': undefined }, deny, actions }));
 const detached = { ...files, '.github/workflows/ci.yml': workflow.replace('      - uses: ./.github/actions/ci-fixture\n', '') };
 assert(problems({ files: detached, deny, actions }).some(error => error.includes('stale ACTIONS entry')));
-const raw = readFileSync(resolve(root, '.github/actions/ci-j13b-judge-preparation/action.yml'), 'utf8');
-assert(raw.includes(String.raw`|\.github/actions/ci-j13b-judge-preparation/action\.yml`), 'J13b guard includes its own action source');
 // The actual licenses extraction preserves its inline commands and internal step scope.
 {
   const source = '.github/workflows/ci.yml';

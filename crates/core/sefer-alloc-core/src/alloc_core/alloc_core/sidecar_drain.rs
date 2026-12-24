@@ -7,6 +7,8 @@ use super::{AllocCore, LARGE_REMOTE_RETIREMENTS};
 use crate::alloc_core::fatal::fatal;
 use crate::alloc_core::segment_header::SegmentKind;
 use sefer_segment::segment::segment_layout::SIDECAR_WORD_BYTES;
+#[cfg(all(feature = "fastbin", not(feature = "numa-aware")))]
+use sefer_segment::segment_route::HeapIngress;
 
 #[cfg(feature = "bench-internals")]
 pub(crate) static LARGE_SIDECAR_SLOT_INSPECTIONS: core::sync::atomic::AtomicU64 =
@@ -86,8 +88,8 @@ pub(crate) enum DrainEnd {
 }
 
 /// Per-call-site bench observers for one Small cut-consume pass. Each owner
-/// drain keeps exactly its own counters — the discovery drain's R19 summary
-/// oracle ([`DiscoverySummaryObserver`]), the strict trim's `strict_visited`
+/// drain keeps exactly its own counters — the discovery drain's
+/// [`U31NoPendingObserver`], the strict trim's `strict_visited`
 /// oracle and record-consumed counter ([`StrictTrimObserver`]), and the
 /// bounded maintenance step's no-op ([`NoSmallCutObserver`]). Pure numeric
 /// observers; never read by production logic.
@@ -110,49 +112,7 @@ impl SmallCutObserver for NoSmallCutObserver {
     fn finish(&mut self) {}
 }
 
-/// Discovery-drain ([`AllocCore::drain_segment_sidecar`]) observer: feeds
-/// `Prf01SidecarOracle::completed` with the visited / nonempty / reclaimed
-/// totals under `cfg(r19_sidecar_summary_oracle)`.
-#[derive(Default)]
-pub(crate) struct DiscoverySummaryObserver {
-    #[cfg(all(feature = "bench-internals", r19_sidecar_summary_oracle))]
-    visited: u64,
-    #[cfg(all(feature = "bench-internals", r19_sidecar_summary_oracle))]
-    nonempty: u64,
-    #[cfg(all(feature = "bench-internals", r19_sidecar_summary_oracle))]
-    reclaimed: u64,
-}
-
-impl SmallCutObserver for DiscoverySummaryObserver {
-    fn cut_visited(&mut self, nonempty: bool) {
-        #[cfg(not(all(feature = "bench-internals", r19_sidecar_summary_oracle)))]
-        let _ = nonempty;
-        #[cfg(all(feature = "bench-internals", r19_sidecar_summary_oracle))]
-        {
-            self.visited += 1;
-            self.nonempty += u64::from(nonempty);
-        }
-    }
-
-    fn record_reclaimed(&mut self) {
-        #[cfg(all(feature = "bench-internals", r19_sidecar_summary_oracle))]
-        {
-            self.reclaimed += 1;
-        }
-    }
-
-    fn finish(&mut self) {
-        #[cfg(all(feature = "bench-internals", r19_sidecar_summary_oracle))]
-        crate::alloc_core::remote_bitmap::Prf01SidecarOracle::completed(
-            self.visited,
-            self.nonempty,
-            self.reclaimed,
-        );
-    }
-}
-
-/// B4 U31 trigger observer (OPEN_ITEMS item 90): wraps the discovery drain's
-/// [`DiscoverySummaryObserver`] (preserving the R19 summary oracle) and fires
+/// B4 U31 trigger observer (OPEN_ITEMS item 90) of the discovery drain: fires
 /// `B4_U31_SCAN_NO_PENDING` (Relaxed fetch_add, `bench-internals` only) when
 /// the whole routed segment scan found no nonzero pending word — i.e. every
 /// visited bitmap word read zero (a zero-word scan range counts vacuously).
@@ -163,8 +123,6 @@ impl SmallCutObserver for DiscoverySummaryObserver {
 /// of the U31 owner-drain-skip benefit counts this exact condition.
 #[derive(Default)]
 pub(crate) struct U31NoPendingObserver {
-    /// R19 discovery summary oracle, forwarded verbatim.
-    inner: DiscoverySummaryObserver,
     /// Words whose cut carried at least one pending bit
     /// (`bench-internals` only; zero under every other feature set).
     #[cfg(feature = "bench-internals")]
@@ -181,15 +139,11 @@ impl SmallCutObserver for U31NoPendingObserver {
         {
             let _ = nonempty;
         }
-        self.inner.cut_visited(nonempty);
     }
 
-    fn record_reclaimed(&mut self) {
-        self.inner.record_reclaimed();
-    }
+    fn record_reclaimed(&mut self) {}
 
     fn finish(&mut self) {
-        self.inner.finish();
         #[cfg(feature = "bench-internals")]
         if self.nonempty_words == 0 {
             use core::sync::atomic::Ordering;
@@ -628,7 +582,37 @@ impl AllocCore {
         if !self.table.any_active(SegmentKind::Large) {
             return 0;
         }
+        #[cfg(not(feature = "numa-aware"))]
+        if let Some(ingress) = self.table.route_owner().and_then(HeapIngress::of) {
+            return self.drain_notified_large(ingress);
+        }
         self.drain_large_sidecar_hot_walk(cursor, end)
+    }
+
+    /// Retire up to `LARGE_HOT_BUDGET` Large blocks other threads freed: each
+    /// free left a notification, so nothing else is inspected.
+    #[cfg(all(feature = "fastbin", not(feature = "numa-aware")))]
+    #[inline(never)]
+    fn drain_notified_large(&mut self, ingress: &'static HeapIngress) -> usize {
+        let mut slots = [0; LARGE_HOT_BUDGET];
+        let mut taken = 0;
+        ingress.take_among(
+            self.table.active_summary(SegmentKind::Large),
+            |w| self.table.active_word(SegmentKind::Large, w),
+            LARGE_HOT_BUDGET,
+            |slot| {
+                slots[taken] = slot;
+                taken += 1;
+            },
+        );
+        let mut reclaimed = 0;
+        for &slot in &slots[..taken] {
+            #[cfg(feature = "bench-internals")]
+            LARGE_SIDECAR_SLOT_INSPECTIONS.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+            // A late notification of the slot's last segment finds nothing.
+            reclaimed += usize::from(self.retire_large_route(slot, self.table.base_at(slot)));
+        }
+        reclaimed
     }
 
     /// The bounded walk of [`Self::drain_large_sidecar_ingress_hot_bounded`]:

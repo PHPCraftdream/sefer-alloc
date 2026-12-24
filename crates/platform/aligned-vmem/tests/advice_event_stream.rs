@@ -144,11 +144,6 @@ fn malformed_reserved_and_false_labels_reject_without_normalization() {
     ] {
         assert!(Event::from_words(words).is_err(), "{words:?}");
     }
-    // Word 4 of a RELEASED event is unused in encoding version 1 and the owner-reported
-    // usable size in the tagged version 2 (feature `large-cache-idle-release`).
-    #[cfg(not(feature = "large-cache-idle-release"))]
-    assert!(Event::from_words([3587, 4096, 4096, 2, 1, 0, 0]).is_err());
-    #[cfg(feature = "large-cache-idle-release")]
     {
         assert!(Event::from_words([3587, 4096, 4096, 2, 1, 0, 0]).is_ok());
         // Cause tags 5 to 7 are reserved and rejected, not normalized.

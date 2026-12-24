@@ -10,7 +10,7 @@
 //! `diag_probes` module. Pure code-movement sibling of `heap_core.rs`; no
 //! behavior changed.
 
-#[cfg(all(feature = "alloc-global", feature = "fastbin", feature = "internals"))]
+#[cfg(all(feature = "fastbin", feature = "internals"))]
 use core::alloc::Layout;
 
 #[cfg(feature = "internals")]
@@ -46,25 +46,6 @@ impl HeapCore {
             header.reservation_len,
             root.addr(),
         ))
-    }
-    /// Actual logical SmallSidecar layout in this oracle binary; not RSS.
-    #[doc(hidden)]
-    #[cfg(all(feature = "bench-internals", r19_sidecar_summary_oracle))]
-    #[must_use]
-    pub fn dbg_prf01_small_sidecar_size() -> usize {
-        core::mem::size_of::<crate::alloc_core::segment_route::SmallSidecar>()
-    }
-
-    /// Read-only process-wide discovery totals: pending words visited,
-    /// pending words exchanged, nonempty cuts, successful discovery reclaims,
-    /// constructed routed scans, summary words visited, summary RMWs, summary
-    /// loads. The last three are true constant zero in A. Oracle build only;
-    /// no reset, pointer input, allocation, or allocator policy mutation.
-    #[doc(hidden)]
-    #[cfg(all(feature = "bench-internals", r19_sidecar_summary_oracle))]
-    #[must_use]
-    pub fn dbg_prf01_sidecar_oracle() -> [u64; 8] {
-        crate::alloc_core::remote_bitmap::Prf01SidecarOracle::snapshot()
     }
 
     #[doc(hidden)]
@@ -104,15 +85,6 @@ impl HeapCore {
         (actual, records, end_sum, start_sum)
     }
 
-    /// Configure thread-local measurement; returns visited, empty, exchanged,
-    /// nonempty and allocation-discovery routed scan counts, in that order.
-    /// No raw pointer access; baseline selects the original AcqRel exchange.
-    #[doc(hidden)]
-    #[cfg(all(feature = "bench-internals", r18_sidecar_scan_bench))]
-    pub fn dbg_sidecar_scan_measurement(enable: bool, baseline: bool) -> [u64; 5] {
-        crate::alloc_core::remote_bitmap::BitmapScan::measure_scans(enable, baseline)
-    }
-
     /// TEST-ONLY (R12-6): the decoded `SegmentKind` of `ptr`'s segment, as a
     /// small tag (`0` = Primordial, `1` = Small, `2` = Large, `3` = Unknown)
     /// — thin delegation to `AllocCore::dbg_kind_at_tag`. Exposed at the
@@ -130,7 +102,7 @@ impl HeapCore {
     /// `AllocCore::dbg_kind_at_tag` moved behind `internals` (see that
     /// method's file, `alloc_core_core_diag.rs`, module doc).
     #[doc(hidden)]
-    #[cfg(all(feature = "alloc-global", feature = "internals"))]
+    #[cfg(feature = "internals")]
     #[must_use]
     pub fn dbg_kind_at_tag(&self, ptr: *mut u8) -> u8 {
         self.core.dbg_kind_at_tag(ptr)
@@ -143,7 +115,7 @@ impl HeapCore {
     /// so a test can capture the legitimate byte before corrupting it and
     /// restore it afterwards.
     #[doc(hidden)]
-    #[cfg(all(feature = "alloc-global", feature = "internals"))]
+    #[cfg(feature = "internals")]
     #[must_use]
     pub fn dbg_kind_byte_of(&self, ptr: *mut u8) -> u8 {
         self.core.dbg_kind_byte_of(ptr)
@@ -163,7 +135,7 @@ impl HeapCore {
     /// [`Self::dbg_kind_byte_of`] first and restore it before teardown,
     /// including on unwinding paths.
     #[doc(hidden)]
-    #[cfg(all(feature = "alloc-global", feature = "internals"))]
+    #[cfg(feature = "internals")]
     #[allow(unsafe_code)] // R6-CQ-2: `unsafe fn` boundary (raw metadata write).
     pub unsafe fn dbg_stamp_kind_byte(&self, ptr: *mut u8, raw: u8) {
         self.core.dbg_stamp_kind_byte(ptr, raw)
@@ -178,7 +150,7 @@ impl HeapCore {
     /// gate as `dbg_kind_at_tag`, so any test that could call one can call
     /// the other.
     #[doc(hidden)]
-    #[cfg(all(feature = "alloc-global", feature = "internals"))]
+    #[cfg(feature = "internals")]
     #[must_use]
     pub fn dbg_segment_registered_for(&self, ptr: *mut u8) -> bool {
         self.core.canonical_root_for(ptr).is_some()
@@ -209,7 +181,7 @@ impl HeapCore {
     /// `AllocCore::dbg_table_count` moved behind `internals` (see that
     /// method's file, `alloc_core_core_diag.rs`, module doc).
     #[doc(hidden)]
-    #[cfg(all(feature = "alloc-global", feature = "internals"))]
+    #[cfg(feature = "internals")]
     #[must_use]
     pub fn dbg_table_count(&self) -> u32 {
         self.core.dbg_table_count()
@@ -222,11 +194,7 @@ impl HeapCore {
     }
 
     #[doc(hidden)]
-    #[cfg(all(
-        feature = "internals",
-        feature = "bench-internals",
-        feature = "alloc-xthread"
-    ))]
+    #[cfg(all(feature = "internals", feature = "bench-internals"))]
     pub fn dbg_large_sidecar_slot_inspections() -> u64 {
         crate::alloc_core::AllocCore::dbg_large_sidecar_slot_inspections()
     }
@@ -239,11 +207,7 @@ impl HeapCore {
     /// `REALLOC_MOVE_LEG_LARGE_DRAIN_CALLS` (free/dealloc.rs). Relaxed load —
     /// diagnostic only.
     #[doc(hidden)]
-    #[cfg(all(
-        feature = "internals",
-        feature = "bench-internals",
-        feature = "alloc-xthread"
-    ))]
+    #[cfg(all(feature = "internals", feature = "bench-internals"))]
     #[must_use]
     pub fn dbg_realloc_move_leg_large_drain_calls() -> u64 {
         crate::registry::heap_core::free::dealloc::REALLOC_MOVE_LEG_LARGE_DRAIN_CALLS
@@ -254,7 +218,7 @@ impl HeapCore {
     /// class `c` — the floor plus, under G1-K7, the overflow ring; 0 for an
     /// unbound heap or a class outside the depot.
     #[doc(hidden)]
-    #[cfg(all(feature = "alloc-global", feature = "fastbin", feature = "internals"))]
+    #[cfg(all(feature = "fastbin", feature = "internals"))]
     pub fn dbg_depot_len(&self, c: usize) -> usize {
         if c >= crate::registry::heap_core::state::depot::DEPOT_CLASSES {
             return 0;
@@ -271,12 +235,7 @@ impl HeapCore {
     /// records, PerClass::ovf hint)`; zeros for an unbound heap or a class
     /// outside the depot.
     #[doc(hidden)]
-    #[cfg(all(
-        feature = "alloc-global",
-        feature = "fastbin",
-        feature = "alloc-decommit",
-        feature = "internals"
-    ))]
+    #[cfg(all(feature = "fastbin", feature = "alloc-decommit", feature = "internals"))]
     pub fn dbg_depot_ring(&self, c: usize) -> (usize, usize, u8) {
         if c >= crate::registry::heap_core::state::depot::DEPOT_CLASSES {
             return (0, 0, 0);
@@ -290,12 +249,7 @@ impl HeapCore {
     /// segment-refill tick flag, the overflow's armed mirror)`, bit `c` each;
     /// `(0, 0)` for an unbound heap.
     #[doc(hidden)]
-    #[cfg(all(
-        feature = "alloc-global",
-        feature = "fastbin",
-        feature = "alloc-decommit",
-        feature = "internals"
-    ))]
+    #[cfg(all(feature = "fastbin", feature = "alloc-decommit", feature = "internals"))]
     pub fn dbg_depot_ticking(&self) -> (u64, u64) {
         use crate::registry::heap_core::state::tcache::MARK_TICK;
         let Some(depot) = self.depot.as_deref() else {
@@ -315,12 +269,7 @@ impl HeapCore {
     /// low[c], parked_in_epoch)`; `None` for an unbound heap or a class
     /// outside the depot. Read-only.
     #[doc(hidden)]
-    #[cfg(all(
-        feature = "alloc-global",
-        feature = "fastbin",
-        feature = "alloc-decommit",
-        feature = "internals"
-    ))]
+    #[cfg(all(feature = "fastbin", feature = "alloc-decommit", feature = "internals"))]
     pub fn dbg_depot_epoch(&self, c: usize) -> Option<(u32, u32, u32, u32, u32, u16, u32)> {
         if c >= crate::registry::heap_core::state::depot::DEPOT_CLASSES {
             return None;
@@ -332,12 +281,7 @@ impl HeapCore {
     /// bytes. Effective is 0 for a heap without a bound depot (standalone /
     /// fallback heaps), where the budget is inert.
     #[doc(hidden)]
-    #[cfg(all(
-        feature = "alloc-global",
-        feature = "fastbin",
-        feature = "alloc-decommit",
-        feature = "internals"
-    ))]
+    #[cfg(all(feature = "fastbin", feature = "alloc-decommit", feature = "internals"))]
     pub fn dbg_depot_budget(&self) -> (usize, usize) {
         let resolved = self.depot_budget as usize;
         (resolved, if self.depot.is_some() { resolved } else { 0 })
@@ -348,12 +292,7 @@ impl HeapCore {
     /// ingress checks, decommit calls, committed record bytes, arms,
     /// disarms]`; all 0 for an unbound heap.
     #[doc(hidden)]
-    #[cfg(all(
-        feature = "alloc-global",
-        feature = "fastbin",
-        feature = "alloc-decommit",
-        feature = "internals"
-    ))]
+    #[cfg(all(feature = "fastbin", feature = "alloc-decommit", feature = "internals"))]
     pub fn dbg_depot_overflow(&self) -> [u64; 11] {
         let Some(depot) = self.depot.as_deref() else {
             return [0; 11];
@@ -380,7 +319,7 @@ impl HeapCore {
     /// storage to `u8` — see `PerClass::count` — but keeps this accessor's
     /// return type stable for existing callers).
     #[doc(hidden)]
-    #[cfg(all(feature = "alloc-global", feature = "fastbin", feature = "internals"))]
+    #[cfg(all(feature = "fastbin", feature = "internals"))]
     pub fn dbg_tcache_count(&self, c: usize) -> u16 {
         self.tcache.classes[c].count as u16
     }
@@ -404,11 +343,7 @@ impl HeapCore {
     /// `bench-internals`-gated (R27-7/task #425: no production caller → R25-10
     /// sub-rule 2).
     #[doc(hidden)]
-    #[cfg(all(
-        feature = "alloc-global",
-        feature = "fastbin",
-        feature = "bench-internals"
-    ))]
+    #[cfg(all(feature = "fastbin", feature = "bench-internals"))]
     #[must_use]
     pub fn dbg_tcache_contains(&self, c: usize, ptr: *mut u8) -> bool {
         let cls = &self.tcache.classes[c];
@@ -428,11 +363,7 @@ impl HeapCore {
     /// (see `tests/r13_3_magazine_virgin_hit_skips_zero.rs`'s doc for the
     /// scenario that discovered this).
     #[doc(hidden)]
-    #[cfg(all(
-        feature = "alloc-global",
-        feature = "fastbin",
-        feature = "virgin-zero-skip"
-    ))]
+    #[cfg(all(feature = "fastbin", feature = "virgin-zero-skip"))]
     #[must_use]
     pub fn dbg_tcache_virgin_mask(&self, c: usize) -> crate::alloc_core::VirginMask {
         self.tcache.classes[c].virgin_mask
@@ -449,7 +380,7 @@ impl HeapCore {
     /// `AllocCore::dbg_layout_class_for` moved behind `internals` (see
     /// that method's file, `alloc_core_core_diag.rs`, module doc).
     #[doc(hidden)]
-    #[cfg(all(feature = "alloc-global", feature = "fastbin", feature = "internals"))]
+    #[cfg(all(feature = "fastbin", feature = "internals"))]
     pub fn dbg_class_for(&self, layout: Layout) -> Option<usize> {
         self.core.dbg_layout_class_for(layout)
     }
@@ -462,18 +393,14 @@ impl HeapCore {
     /// clamp fired for a given class without duplicating (and risking
     /// drifting from) the formula.
     #[doc(hidden)]
-    #[cfg(all(feature = "alloc-global", feature = "fastbin", feature = "internals"))]
+    #[cfg(all(feature = "fastbin", feature = "internals"))]
     pub fn dbg_refill_n_for_class(&self, c: usize) -> usize {
         crate::registry::heap_core::state::tcache::refill_want(c)
     }
 
     /// TEST-ONLY: the address of class `c`'s magazine, for residency checks.
     #[doc(hidden)]
-    #[cfg(all(
-        feature = "alloc-global",
-        feature = "fastbin",
-        feature = "bench-internals"
-    ))]
+    #[cfg(all(feature = "fastbin", feature = "bench-internals"))]
     #[must_use]
     pub fn dbg_tcache_class_addr(&self, c: usize) -> usize {
         core::ptr::addr_of!(self.tcache.classes[c]).addr()
@@ -484,7 +411,7 @@ impl HeapCore {
     /// refill_n_for_class(block_size(c))` for every class. `None` when `c`
     /// is not a small size class.
     #[doc(hidden)]
-    #[cfg(all(feature = "alloc-global", feature = "fastbin", feature = "internals"))]
+    #[cfg(all(feature = "fastbin", feature = "internals"))]
     pub fn dbg_free_park_cap(&self, c: usize) -> Option<usize> {
         if c >= crate::alloc_core::size_classes::SMALL_CLASS_COUNT {
             return None;
@@ -923,7 +850,6 @@ impl HeapCore {
     /// reaching into crate-internal modules.
     #[cfg(feature = "internals")]
     #[doc(hidden)]
-    #[cfg(feature = "alloc-global")]
     #[must_use]
     pub fn dbg_segment_base_of_ptr(&self, ptr: *mut u8) -> *mut u8 {
         os::segment_base_of_ptr(ptr)
@@ -970,11 +896,7 @@ impl HeapCore {
     /// `AllocCore::dbg_is_free_for` moved behind `internals` (see that
     /// method's file, `alloc_core_small_diag.rs`, module doc).
     #[doc(hidden)]
-    #[cfg(all(
-        feature = "alloc-global",
-        feature = "bench-internals",
-        feature = "internals"
-    ))]
+    #[cfg(all(feature = "bench-internals", feature = "internals"))]
     #[must_use]
     pub fn dbg_is_free_for(&self, ptr: *mut u8) -> bool {
         self.core.dbg_is_free_for(ptr)
@@ -987,7 +909,7 @@ impl HeapCore {
     /// one `Node::read_u8` read, no mutation). `None` for foreign or
     /// non-Small/Primordial pointers. `internals`-gated like its delegate.
     #[doc(hidden)]
-    #[cfg(all(feature = "alloc-global", feature = "internals"))]
+    #[cfg(feature = "internals")]
     #[must_use]
     pub fn dbg_state_byte_state_for(&self, ptr: *mut u8) -> Option<u8> {
         self.core.dbg_state_byte_state_for(ptr)

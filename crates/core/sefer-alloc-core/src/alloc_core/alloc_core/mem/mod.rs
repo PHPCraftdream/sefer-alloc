@@ -23,20 +23,8 @@ mod release_large_mapping;
 
 #[cfg(all(feature = "alloc-decommit", not(feature = "numa-aware")))]
 pub(crate) use advise_fresh_large::advise_fresh_large;
-// Task #427 (P481, Handle A, correction): the opt-in fresh-Large prefault
-// seam moved into its own `large_control::prefault_fresh_large` module
-// (`advise_fresh_large.rs` is byte-for-byte `origin/main` again) and is
-// invoked by the fresh-reservation caller (`alloc_core_large.rs`) AFTER
-// `advise_fresh_large(...)` returns, while the `Segment` is still alive, so
-// it IS re-exported here.
 #[cfg(all(feature = "alloc-decommit", not(feature = "numa-aware")))]
 pub(crate) use large_control::observe_large_control;
-#[cfg(all(
-    feature = "alloc-decommit",
-    not(feature = "numa-aware"),
-    feature = "large-dense-levers"
-))]
-pub(crate) use large_control::prefault_fresh_large::prefault_fresh_large;
 #[cfg(feature = "alloc-global")]
 // P2.2: `#[doc(hidden)] pub` — the outer `alloc_core::OwnedBlock` conduit
 // re-export is `pub` for the root fastbin/medium-classes call sites.

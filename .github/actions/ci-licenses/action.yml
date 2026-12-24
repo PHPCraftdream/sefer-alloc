@@ -7,7 +7,7 @@ runs:
       with:
         node-version: '24'
     - name: Install cargo-deny
-      uses: taiki-e/install-action@v2
+      uses: taiki-e/install-action@4fead11d320dd82fe0017341561c0da863a5896b # v2
       with:
         tool: cargo-deny
     - name: Self-test the fingerprint and the coverage check

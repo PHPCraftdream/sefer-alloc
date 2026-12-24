@@ -1,5 +1,6 @@
 //! `impl AllocCore`: allocate and free the runs of the shared regions.
 
+use super::super::alloc_core_large_cache::DECAY_SLICE_BYTES;
 use super::large_region_set::{LargeRegionSet, MAX_REGIONS};
 use super::RunMap;
 use crate::alloc_core::alloc_core::{release_large_mapping, AllocCore};
@@ -89,16 +90,18 @@ impl AllocCore {
     #[inline]
     #[allow(unsafe_code)] // owner-only sidecar read.
     fn region_auto(&mut self, size: usize, align: usize) -> Result<*mut u8, bool> {
-        if self.dense_gate.take_closed() {
-            // Nothing idle stays behind a closed gate.
-            self.region_trim();
+        // Nothing idle stays behind a closed gate; the next Large calls go on
+        // with what one slice leaves.
+        if self.dense_gate.take_closed() && !self.dense_gate.is_open() && !self.region_trim_slice()
+        {
+            self.dense_gate.repeat_closed();
         }
         let route = self.dense_gate.route(size);
         if route == DenseLargeRoute::Old || !huge_page_policy_untouched() {
             return Err(false);
         }
-        if self.dense_gate.take_opened() {
-            self.flush_large_cache_for_regions();
+        if self.dense_gate.take_opened() && !self.flush_large_cache_for_regions() {
+            self.dense_gate.repeat_opened();
         }
         if route == DenseLargeRoute::Check {
             if default_thp_tuple() {
@@ -126,11 +129,30 @@ impl AllocCore {
         self.large_cache_note_miss(usable);
     }
 
-    /// The gate opened: spans a region now replaces leave the Large cache.
+    /// The gate opened: the spans a region now replaces leave the Large cache,
+    /// one slice per call. `true` once none is left.
     #[cold]
-    fn flush_large_cache_for_regions(&mut self) {
-        while self.evict_one_oldest() {}
+    fn flush_large_cache_for_regions(&mut self) -> bool {
+        let replaced = self.region.config.get().max_block_bytes();
+        let mut released = 0;
+        while released < DECAY_SLICE_BYTES {
+            let victim = self
+                .large_cache_occupied_slots()
+                .filter_map(|at| self.large_cache_slot_get(at).map(|c| (at, c)))
+                .filter(|(_, c)| c.usable_size <= replaced)
+                .min_by_key(|(_, c)| c.seq)
+                .map(|(at, c)| (at, c.usable_size));
+            let Some((at, bytes)) = victim else {
+                self.trim_peak_large_share();
+                return true;
+            };
+            if !self.evict_one_at(at) {
+                return true;
+            }
+            released += bytes;
+        }
         self.trim_peak_large_share();
+        false
     }
 
     /// Whether a freed span of `usable` bytes must not enter the Large cache:
@@ -253,13 +275,13 @@ impl AllocCore {
             set.overflow = true;
             return false;
         }
-        let mut mapping = map_region(bytes);
-        if mapping.is_none() && self.has_reclaimable_retention() {
-            self.reclaim_retention();
-            mapping = map_region(bytes);
-        }
-        // SAFETY: as above; the reclaim holds no reference on return.
-        let set = unsafe { &mut *self.region.set };
+        #[cfg(feature = "internals")]
+        let refused = crate::alloc_core::large::reservation_state::take_reserve_refusal();
+        #[cfg(not(feature = "internals"))]
+        let refused = false;
+        // A region is optional: a refusal takes the ordinary path and never
+        // costs the heap its retained memory.
+        let mapping = if refused { None } else { map_region(bytes) };
         let Some(((base, reservation, reservation_len), advised)) = mapping else {
             set.map_refused += 1;
             set.map_wait = MAP_WAIT;
@@ -352,9 +374,6 @@ impl AllocCore {
 
 #[cfg(not(feature = "numa-aware"))]
 fn prefault_on() -> bool {
-    #[cfg(feature = "large-dense-levers")]
-    return crate::alloc_core::large_dense_flags::prefault_fresh_large_enabled();
-    #[cfg(not(feature = "large-dense-levers"))]
     false
 }
 

@@ -66,8 +66,8 @@ mandatory explicit choice (`CachedPayloadDecommit`, no default):
 byte-for-byte (the cached payload stays committed), while
 `CachedPayloadDecommit::Release` decommits cached Large payloads at deposit;
 every constructor below takes the choice explicitly. Everything below is
-**optional tuning** via the `LargeCacheConfig` const builder — a code change,
-no recompile needed.
+**optional tuning** via the `LargeCacheConfig` const builder, set in the code at
+compile time.
 
 ---
 
@@ -95,8 +95,9 @@ not pull memory back to the OS (anti-thrashing floor).
 | `.budget_bytes(n)` | `None` (**unbounded**) | Per-shard hard ceiling on cached bytes. `0` = cache disabled (every span released to the OS immediately). No admission limit when unset; FIFO eviction fires only when this is set and the new span would exceed it. |
 | `.headroom_bytes(n)` | `256 MiB` | Floor below which the periodic decay is a no-op. Above this, `excess = cached − headroom` is the amount eligible for release. |
 
-**Containers / RSS-sensitive deployments**: call `.budget_bytes(512 * 1024 * 1024)`
-(or whatever your RSS ceiling is). Without it the cache will retain
+**Containers / RSS-sensitive deployments**: the budget is **per heap, that is per
+thread**. Set it to the memory you can give to cached Large blocks divided by the
+number of threads that use them, not to the RSS ceiling. Without it the cache will retain
 whatever the workload churned through until the OS or the decay clock
 pulls it back.
 
@@ -122,13 +123,14 @@ trigger below).
 
 - **`LargeCacheMode::Lazy` (default, fully implemented).** Event-driven:
   each large `alloc` and `free` checks whether `decay_interval_ms` has
-  elapsed since the previous tick; if so, exactly one decay step runs
-  **inline on that call**. No background thread, no extra syscall on the
+  elapsed since the previous tick; if so, one decay step per elapsed interval,
+  at most eight, runs **inline on that call**. No background thread, no extra syscall on the
   common path, no allocation. Idle process → no work. This is the
   mobile/embedded/serverless-friendly mode.
 
-  `LargeCacheMode` is `#[non_exhaustive]`; `Lazy` is currently the only
-  variant. A future background-scavenger mode (e.g. a dedicated thread
+  `LargeCacheMode` is `#[non_exhaustive]`; the other variant, `IdleRelease`,
+  needs the feature `large-cache-idle-release` and is not available with
+  `production`. A future background-scavenger mode (e.g. a dedicated thread
   visiting idle shards on a timer so a quiescent shard still gets decay)
   may be added as a non-breaking change, but it does not exist today —
   earlier `Background`/`Both` placeholders were never implemented and have
@@ -219,8 +221,8 @@ tokio = { version = "1", features = ["rt-multi-thread", "macros"] }
 use sefer_alloc::{CachedPayloadDecommit, SeferAlloc, LargeCacheConfig, LargeCacheMode};
 
 const CACHE_CONFIG: LargeCacheConfig = LargeCacheConfig::new(CachedPayloadDecommit::Keep)
-    .budget_bytes(512 * 1024 * 1024)      // hard ceiling: 512 MiB per shard
-    .headroom_bytes(64 * 1024 * 1024)     // floor: don't decay below 64 MiB
+    .budget_bytes(48 * 1024 * 1024)       // per thread: 5 threads x 48 = 240 MiB
+    .headroom_bytes(16 * 1024 * 1024)     // floor: don't decay below 16 MiB
     .decay_interval_ms(200)               // tick every 200 ms
     .decay_rate_percent(25)               // release 25 % of excess per tick
     .mode(LargeCacheMode::Lazy);          // event-driven (no background thread)
@@ -235,10 +237,11 @@ async fn main() {
 ```
 
 What this means in practice:
-- Cache will never hold more than 512 MiB of large segments per shard.
-- Below 64 MiB the cache is left alone (anti-thrashing).
+- No heap caches more than 48 MiB of large segments; the main thread and four
+  workers together at most 240 MiB, which leaves room for live data under 512 MiB.
+- Below 16 MiB the cache is left alone (anti-thrashing).
 - Every 200 ms, on the next large alloc/free, 25 % of the excess above
-  64 MiB is returned to the OS.
+  16 MiB is returned to the OS.
 - Idle process → no ticks, no work, no syscalls.
 
 For a desktop / dev profile that retains memory more aggressively for

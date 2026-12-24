@@ -14,6 +14,10 @@ use crate::alloc_core::large_cache_mode::LargeCacheMode;
 use crate::alloc_core::segment_header::large_generation;
 
 use super::alloc_core_large_cache::CombinedSlot;
+#[cfg(feature = "alloc-decommit")]
+use super::alloc_core_large_cache::DECAY_SLICE_BYTES;
+#[cfg(feature = "peak-retention")]
+use super::alloc_core_large_cache::DECAY_STEP_PARTS;
 // R6-T16: consumed only by the internals(+alloc-decommit)-gated decay-tick
 // test hooks below.
 #[cfg(all(feature = "internals", feature = "alloc-decommit"))]
@@ -106,7 +110,7 @@ impl AllocCore {
 
     #[cfg(feature = "alloc-decommit")]
     #[allow(unsafe_code)] // P2.1 pass 11: facade removal — direct crate unsafe accessors under documented owner-root contracts.
-    pub(super) fn evict_at_least(&mut self, min_bytes: usize) {
+    pub(super) fn evict_at_least(&mut self, min_bytes: usize) -> usize {
         let mut released = 0usize;
         while released < min_bytes {
             // Find the occupied slot with the smallest seq (true FIFO-oldest).
@@ -146,6 +150,7 @@ impl AllocCore {
             release_large_mapping(charge, victim.reservation(), victim.reservation_len);
             released += victim.usable_size;
         }
+        released
     }
 
     /// Evict the **entire** large cache — release every cached span's OS
@@ -180,36 +185,88 @@ impl AllocCore {
         // An emptied cache restarts accounting like a fresh heap.
         self.last_decay_tick = None;
         self.large_cache_decay_op_count = 0;
+        (self.decay_parts, self.decay_owed_mib) = (0, 0);
     }
 
-    /// Compute the excess over `headroom_bytes` and release `decay_rate_bp /
-    /// 10 000` of it back to the OS via FIFO eviction.
-    ///
-    /// Phase 2 simplification: `live_bytes = 0` (we do not track outstanding
-    /// large allocations explicitly). The target is therefore simply
-    /// `headroom_bytes`. A future phase can add live-count tracking to tighten
-    /// the target when many large blocks are outstanding.
+    /// What the next decay step releases: `decay_rate_bp / 10 000` of the
+    /// excess over the retained target. Outstanding Large blocks do not count
+    /// (`live_bytes = 0`).
     #[cfg(feature = "alloc-decommit")]
-    pub(super) fn run_decay_step(&mut self) {
+    fn decay_step_bytes(&self) -> usize {
+        // Saturating: an excess above `usize::MAX / 10_000` is safe on 32 bits.
         #[cfg(not(feature = "large-cache-adaptive"))]
-        let target = self.decay_config.headroom_bytes; // live = 0 in Phase 2
+        let rate = self.decay_config.decay_rate_bp as usize;
+        #[cfg(feature = "large-cache-adaptive")]
+        let rate = self.large_cache_decay_rate_bp();
+        self.decay_excess().saturating_mul(rate) / 10_000
+    }
+
+    /// Policed bytes above the retained target.
+    #[cfg(feature = "alloc-decommit")]
+    fn decay_excess(&self) -> usize {
+        #[cfg(not(feature = "large-cache-adaptive"))]
+        let target = self.decay_config.headroom_bytes;
         #[cfg(feature = "large-cache-adaptive")]
         let target = self.large_cache_retain_target(); // headroom + J14 learned extra
-        let excess = self.large_cache_policed_bytes().saturating_sub(target);
-        if excess == 0 {
-            return; // Cache is at or below target — nothing to release.
+        self.large_cache_policed_bytes().saturating_sub(target)
+    }
+
+    /// Whether an earlier call left a part of the due steps undone.
+    #[cfg(feature = "alloc-decommit")]
+    #[inline]
+    pub(super) fn decay_pending(&self) -> bool {
+        self.decay_parts != 0 || self.decay_owed_mib != 0
+    }
+
+    /// Run the due decay steps until [`DECAY_SLICE_BYTES`] are released; the
+    /// rest stays pending for the next eligible call. A hit may take the excess
+    /// away meanwhile, so a pending release is capped by the current excess.
+    #[cfg(feature = "alloc-decommit")]
+    pub(super) fn run_decay_slice(&mut self) {
+        let mut left = DECAY_SLICE_BYTES;
+        let mut owed = (usize::from(self.decay_owed_mib) << 20).min(self.decay_excess());
+        loop {
+            if owed != 0 {
+                let released = self.evict_at_least(owed.min(left));
+                left = left.saturating_sub(released);
+                // Nothing cached: nothing owed.
+                owed = if released == 0 {
+                    0
+                } else {
+                    owed.saturating_sub(released)
+                };
+            }
+            if left == 0 || self.decay_parts == 0 {
+                break;
+            }
+            self.decay_parts -= 1;
+            #[cfg(feature = "peak-retention")]
+            if self.decay_parts % DECAY_STEP_PARTS != DECAY_STEP_PARTS - 1 {
+                let released = self.return_peak_large_slice();
+                left = left.saturating_sub(released);
+                // A span larger than a slice uses up the parts it covers.
+                let extra = (released / DECAY_SLICE_BYTES).saturating_sub(1);
+                self.decay_parts -=
+                    extra.min(usize::from(self.decay_parts % DECAY_STEP_PARTS)) as u8;
+                continue;
+            }
+            #[cfg(feature = "large-cache-adaptive")]
+            self.large_cache_adaptive_interval();
+            owed = self.decay_step_bytes();
         }
-        // release = excess * rate_bp / 10_000.  We use saturating_mul to
-        // guard against an absurdly large excess (> usize::MAX / 10_000 on
-        // 32-bit — pathological but safe).
-        #[cfg(not(feature = "large-cache-adaptive"))]
-        let release = excess.saturating_mul(self.decay_config.decay_rate_bp as usize) / 10_000;
-        #[cfg(feature = "large-cache-adaptive")]
-        let release = excess.saturating_mul(self.large_cache_decay_rate_bp()) / 10_000;
-        if release == 0 {
+        self.decay_owed_mib = u16::try_from(owed.div_ceil(1 << 20)).unwrap_or(u16::MAX);
+        if self.decay_pending() {
             return;
         }
-        self.evict_at_least(release);
+        // Debt is owed only while excess remains; later excess gets a fresh
+        // interval once this batch has cleared the old excess.
+        #[cfg(feature = "peak-retention")]
+        let at_target = self.decay_excess() == 0 && !self.holds_peak_large();
+        #[cfg(not(feature = "peak-retention"))]
+        let at_target = self.decay_excess() == 0;
+        if at_target {
+            self.last_decay_tick = Some(std::time::Instant::now());
+        }
     }
 
     // ── Phase 2 test seams ────────────────────────────────────────────────────
@@ -259,6 +316,10 @@ impl AllocCore {
         // `DECAY_CLOCK_CHECK_STRIDE`, guaranteeing this call reads the clock.
         self.large_cache_decay_op_count = DECAY_CLOCK_CHECK_STRIDE - 1;
         self.maybe_decay_large_cache();
+        // A forced tick is the whole batch, not its first slice.
+        while self.decay_pending() {
+            self.run_decay_slice();
+        }
     }
 
     /// TEST-ONLY: backdate an existing decay timer without running decay.
@@ -303,6 +364,7 @@ impl AllocCore {
         // Clear the tick timer: the first eligible nonzero-interval check
         // primes it without decay; a zero interval primes and decays.
         self.last_decay_tick = None;
+        (self.decay_parts, self.decay_owed_mib) = (0, 0);
     }
 
     /// TEST-ONLY (R32-8, task #499, F9): process-wide count of

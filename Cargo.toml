@@ -16,18 +16,14 @@ keywords = ["allocator", "arena", "generational", "handle", "lock-free"]
 categories = ["data-structures", "memory-management", "concurrency", "no-std"]
 # Repository-only tooling, tagged-index-stack fixtures, and codegen receipts
 # excluded from the published crates.io tarball.
-exclude = [
-    "scripts/",
-    "package.json",
-    ".github/",
-    "docs/checkpoints/",
-    "tests/tagged_index_stack_compile_fail.rs",
-    "tests/tagged_index_stack_ab_runner_scratch_guard.rs",
-    "tests/support/tagged_index_stack_compile_fail.rs",
-    "docs/perf/_raw_tis_p3_ab_*",
-    "docs/perf/_raw_b4_30_*",
-    "docs/perf/b4_30_probes/",
-    "docs/perf/TIS_LINK_ORDERING_WEAK_CAS_GATE_codegen_*.csv",
+# An allow list: crates.io takes at most 10 MB, `docs/perf` alone is 240 MB.
+include = [
+    "/src/**/*.rs",
+    "/README.md",
+    "/CHANGELOG.md",
+    "/SECURITY.md",
+    "/LICENSE-APACHE",
+    "/LICENSE-MIT",
 ]
 
 # docs.rs: build the rendered documentation with the full `production` feature
@@ -124,7 +120,7 @@ resolver = "2"
 loom = "0.7"
 # P1.4: the platform-seam crate; the root package consumes it through the
 # `alloc_core::os` / `alloc_core::fatal` / `global::process_exit` conduits.
-sefer-platform = { path = "crates/platform/sefer-platform", version = "0.1" }
+sefer-platform = { path = "crates/platform/sefer-platform", version = "=0.1.0" }
 
 # Workspace lint table — the root package and once-ptr-cell inherit it.
 # tagged-index-stack uses a crate-local allowlist for loom and its repository cfg.
@@ -138,7 +134,7 @@ sefer-platform = { path = "crates/platform/sefer-platform", version = "0.1" }
 # same task-#962 cfg-flag pattern; `numa_shim_mock` is set via
 # `RUSTFLAGS="--cfg numa_shim_mock"` and required IN ADDITION to the
 # `numa-aware-mock` feature by the mock-gated integration tests).
-unexpected_cfgs = { level = "warn", check-cfg = ['cfg(loom)', 'cfg(kani)', 'cfg(aligned_vmem_page_size_override)', 'cfg(numa_shim_mock)', 'cfg(r18_sidecar_scan_bench)', 'cfg(r19_sidecar_summary_oracle)', 'cfg(r19_prf01_producer_control)', 'cfg(r20_prf01_c3_producer_control)', 'cfg(r20_prf01_c3_oracle)', 'cfg(prf04_heap_reuse_oracle)',
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(loom)', 'cfg(kani)', 'cfg(aligned_vmem_page_size_override)', 'cfg(numa_shim_mock)', 'cfg(prf04_heap_reuse_oracle)',
     # RP2 owner-phase paired judge: compile-time allocator-arm selector for
     # `examples/rp2_owner_phase_judge.rs` (set via
     # `RUSTFLAGS="--cfg rp2_mimalloc"` for the mimalloc binary; default build
@@ -206,7 +202,7 @@ pinning = ["experimental", "sefer-concurrent?/pinning"]
 # discipline) — so the crate switches to `deny(unsafe_code)` with this feature
 # on; `unsafe` outside those modules stays a hard error. Requires `std` (the OS
 # syscalls are std-gated). See `docs/ALLOC_PLAN.md` §5 P8 and §6.
-alloc-core = ["std", "dep:sefer-policy", "dep:sefer-segment", "sefer-segment?/alloc-core", "dep:sefer-alloc-core", "sefer-alloc-core?/alloc-core", "dep:aligned-vmem", "aligned-vmem/lazy-commit", "dep:once-ptr-cell", "dep:size-classes", "dep:sefer-platform", "sefer-registry?/alloc-core"]
+alloc-core = ["std", "dep:sefer-policy", "dep:sefer-segment", "sefer-segment?/alloc-core", "dep:sefer-alloc-core", "sefer-alloc-core?/alloc-core", "dep:aligned-vmem", "aligned-vmem/lazy-commit", "dep:size-classes", "dep:sefer-platform", "sefer-registry?/alloc-core"]
 # P504 (task #444): COMPACT small-segment prefix, part of `production` since
 # task #473 (same-job and per-scenario slot evidence: peak RSS against mimalloc
 # no longer breaches the dual rule in any G1 scenario, time neutral or better).
@@ -295,8 +291,8 @@ exact-object-proto = ["alloc-global", "std"]
 # unmissable opt-in: `--features batch-api` now pulls in `experimental`
 # transitively (Cargo feature unification), so nothing that worked before
 # stops compiling — it just also enables `experimental`'s own surface. No
-# cycle: `experimental` itself stays `["std", "dep:arc-swap",
-# "dep:crossbeam-epoch"]` and does not list `batch-api` (or anything that
+# cycle: `experimental` itself stays `["std", "dep:sefer-concurrent"]` and does
+# not list `batch-api` (or anything that
 # lists `batch-api`) among its own requirements.
 batch-api = ["experimental", "alloc-core", "sefer-alloc-core?/batch-api", "sefer-registry?/batch-api"]
 
@@ -350,16 +346,28 @@ page-map-diag = ["alloc-core", "sefer-segment?/page-map-diag", "sefer-alloc-core
 # new bookkeeping is plain safe arithmetic through the `node` seam. M6 is
 # decommit-safe WITHOUT crossbeam-epoch / M11 — see the safety argument at the
 # decommit point in `alloc_core` and `docs/PHASE35_DECOMMIT_DESIGN.md` §1.
-# Requires `alloc-core`. Default OFF.
+# Requires `alloc-core`. Default OFF, in `production`. Without it a process with
+# many small-segment cycles runs out of its `MAX_SEGMENTS` slots.
 alloc-decommit = ["alloc-core", "sefer-policy?/alloc-decommit", "sefer-platform?/alloc-decommit", "sefer-segment?/alloc-decommit", "sefer-alloc-core?/alloc-decommit", "sefer-registry?/alloc-decommit"]
-# Convenience alias: the recommended feature set for long-running multi-thread
-# workloads (DBMS-style, async runtimes, anything that creates and frees many
-# segments over time). Without `alloc-decommit` the SegmentTable free-list
-# still recycles freed large-segment slots unconditionally, but empty
-# small segments cannot be recycled until they are decommitted; long-running
-# processes with many small-segment carve/decay cycles will pin slots and
-# eventually hit the `MAX_SEGMENTS` cap. `alloc-decommit` closes this by decommitting
-# empty small segments and freeing their slot (#60). Add this feature for any long-running deployment.
+# Ordinary small segments on 64-bit Windows are reserved and committed with
+# 64 KiB pages (`VirtualAlloc2`, `MEM_64K_PAGES`) when the system grants it.
+# No effect elsewhere, with `numa-aware` or with `small-segment-lazy-commit`.
+# Touching one byte brings in 64 KiB. Starts at the 33rd small segment of the
+# process (`windows_64k_pages_after_segments`). Part of `production-fast`, not of
+# `production`. See docs/perf/P653_WINDOWS_PAIRS_RESULTS.md.
+windows-64k-pages = ["alloc-core", "aligned-vmem/windows-64k-pages", "sefer-alloc-core?/windows-64k-pages", "sefer-policy?/windows-64k-pages"]
+# Windows only: a Large span is the request rounded up to an eighth of its
+# power of two (at least 64 KiB, never above today's 4 MiB rounding), with room
+# for twice the size when a `realloc` moves into it. No effect elsewhere or
+# with `exact-span-large`. Part of `production-fast`.
+# See docs/perf/P652_WINDOWS_LARGE_SPANS_RESULTS.md.
+windows-large-spans = ["alloc-core", "sefer-platform?/windows-large-spans", "sefer-alloc-core?/windows-large-spans"]
+# 64-bit Windows: behind the density gate of `dense-large-huge`, a heap whose
+# fresh Large blocks are written densely reserves its Large mappings with
+# 64 KiB pages. No effect elsewhere, with `numa-aware` or with
+# `large-reserved-capacity`. Part of `production-fast`.
+# See docs/perf/P663_RESULTS.md.
+windows-large-64k-pages = ["windows-64k-pages", "dense-large-huge", "sefer-alloc-core?/windows-large-64k-pages"]
 # R12-3 (P0-perf, EXPERIMENTAL A/B): size the Large/huge dedicated segment to
 # the exact page-rounded request (`round_up(header + size, OS page)`) instead
 # of rounding up to a whole number of `SEGMENT` (4 MiB) spans. Every Large
@@ -396,25 +404,6 @@ alloc-decommit = ["alloc-core", "sefer-policy?/alloc-decommit", "sefer-platform?
 # byte-for-byte identical to before (rounds up to a whole `SEGMENT`
 # multiple) — this feature adds a new path, it does not alter the default
 # one. Additive over `alloc-core`.
-# Ordinary small segments on 64-bit Windows are reserved and committed with
-# 64 KiB pages (`VirtualAlloc2`, `MEM_64K_PAGES`) when the system grants it.
-# No effect elsewhere, with `numa-aware` or with `small-segment-lazy-commit`.
-# Touching one byte brings in 64 KiB. Starts at the 33rd small segment of the
-# process (`windows_64k_pages_after_segments`). Part of `production-fast`, not of
-# `production`. See docs/perf/P653_WINDOWS_PAIRS_RESULTS.md.
-windows-64k-pages = ["alloc-core", "aligned-vmem/windows-64k-pages", "sefer-alloc-core?/windows-64k-pages", "sefer-policy?/windows-64k-pages"]
-# Windows only: a Large span is the request rounded up to an eighth of its
-# power of two (at least 64 KiB, never above today's 4 MiB rounding), with room
-# for twice the size when a `realloc` moves into it. No effect elsewhere or
-# with `exact-span-large`. In no bundle.
-# See docs/perf/P652_WINDOWS_LARGE_SPANS_RESULTS.md.
-windows-large-spans = ["alloc-core", "sefer-platform?/windows-large-spans", "sefer-alloc-core?/windows-large-spans"]
-# 64-bit Windows: behind the density gate of `dense-large-huge`, a heap whose
-# fresh Large blocks are written densely reserves its Large mappings with
-# 64 KiB pages. No effect elsewhere, with `numa-aware` or with
-# `large-reserved-capacity`. Part of `production-fast`.
-# See docs/perf/P663_RESULTS.md.
-windows-large-64k-pages = ["windows-64k-pages", "dense-large-huge", "sefer-alloc-core?/windows-large-64k-pages"]
 exact-span-large = ["alloc-core", "sefer-policy?/exact-span-large", "sefer-platform?/exact-span-large", "sefer-segment?/exact-span-large", "sefer-alloc-core?/exact-span-large", "sefer-registry?/exact-span-large"]
 # R12-4 (P0-perf, EXPERIMENTAL Windows-gated-effect prototype): give a
 # GROWING Large `realloc` a cheap in-place path when `exact-span-large` has
@@ -489,23 +478,12 @@ large-cache-adaptive = ["large-cache-extended", "sefer-policy?/large-cache-adapt
 # Task #391 (P416/P422): opt-in owner-idle-release mode for the Large cache
 # (`LargeCacheConfig::new().release_after_idle()` /
 # `LargeCacheMode::IdleRelease`). DEFAULT OFF and NOT part of `production` or
-# any other bundle — `production` keeps implying `large-cache-adaptive`, under
-# which the idle API is deliberately NOT selectable (see the cfg predicate on
-# the gated items in `crates/core/sefer-policy/src/large_cache_mode.rs` /
-# `large_cache_config.rs`; P422 §3/§8). Requires `alloc-decommit`: the idle
-# policy lives at the existing `maybe_decay_large_cache` decision point, which
-# is compiled only under `alloc-decommit` (P416 §3). Excluded under
-# `numa-aware` (distinct reservation path, THP release ledger cfg-excluded
-# there — P416 §6) at the cfg level: the gated items in sefer-policy use
-# `all(feature = "large-cache-idle-release", not(feature = "large-cache-adaptive"), not(feature = "numa-aware"))`
-# (a Cargo `not(feature)` dependency edge is not expressible, but this crate
-# forwards `numa-aware` into `sefer-policy`, so the gate's third arm
-# evaluates identically here). Forwards weakly to the subcrate mirrors: the cfg gate itself
-# lives in `sefer-policy` (where `LargeCacheMode` is defined), so
-# `sefer-policy/large-cache-idle-release` (and its `large-cache-adaptive`
-# mirror) is REQUIRED for the gate to evaluate identically inside the policy
-# crate; `sefer-alloc-core` mirrors the same pair for standalone builds of the
-# core crate. Stage 2 (runtime chunk) is implemented under this enabled
+# any other bundle. Requires `alloc-decommit`: the idle policy lives at the
+# `maybe_decay_large_cache` decision point (P416 §3). With
+# `large-cache-adaptive` or `numa-aware` it has no runtime, and the mode
+# resolves to `Lazy` (P416 §6, P422 §3/§8). The mode is defined in
+# `sefer-policy`, hence the forwards.
+# Stage 2 (runtime chunk) is implemented under this enabled
 # feature: the `large_cache_mode` dispatch routes a resolved `IdleRelease`
 # mode to `maybe_idle_release_large_cache` at the existing
 # `maybe_decay_large_cache` decision point, so the whole-span floor override
@@ -519,7 +497,7 @@ large-cache-adaptive = ["large-cache-extended", "sefer-policy?/large-cache-adapt
 # forwards weakly to `aligned-vmem`'s EMPTY mirror: that switch arms the
 # bench-internals release-cause attribution (tagged version-2 RELEASED
 # events); with the idle feature OFF the capture encoding stays version 1.
-large-cache-idle-release = ["alloc-decommit", "aligned-vmem?/large-cache-idle-release", "sefer-policy?/large-cache-idle-release", "sefer-alloc-core?/large-cache-idle-release", "sefer-registry?/large-cache-idle-release"]
+large-cache-idle-release = ["alloc-decommit", "sefer-policy?/large-cache-idle-release", "sefer-alloc-core?/large-cache-idle-release", "sefer-registry?/large-cache-idle-release"]
 small-pool-adaptive = ["alloc-decommit", "sefer-policy?/small-pool-adaptive", "sefer-segment?/small-pool-adaptive", "sefer-alloc-core?/small-pool-adaptive", "sefer-registry?/small-pool-adaptive"]
 # Task #282: under `small-pool-adaptive`, the small-pool retention target
 # ceiling adapts up to the adaptive defaults of 64 segments / 256 MiB; the
@@ -537,7 +515,7 @@ small-pool-adaptive = ["alloc-decommit", "sefer-policy?/small-pool-adaptive", "s
 # `alloc-xthread` supplies owner identity and terminal publication; `fastbin`
 # must never build without that cross-thread ownership protocol.
 fastbin = ["alloc-global", "alloc-xthread", "sefer-platform?/fastbin", "sefer-segment?/fastbin", "sefer-alloc-core?/fastbin", "sefer-registry?/fastbin"]
-# Eight-feature production bundle (listed below), excluding diagnostic features
+# Nine-feature production bundle (listed below), excluding diagnostic features
 # `alloc-stats`, `internals`, and `bench-internals`. The allocator uses
 # authoritative sidecar terminal bits and owner maintenance, not the retired
 # per-class dirty-ring protocol.
@@ -553,42 +531,11 @@ misuse-checks = ["sefer-segment?/misuse-checks", "sefer-alloc-core?/misuse-check
 # not of `production`. See docs/perf/P641_CLASS_RUN_RECORDS_DESIGN.md and
 # docs/perf/P647_CLASS_RUN_RECORDS_GATE_RESULTS.md.
 class-run-records = ["alloc-global", "sefer-segment?/class-run-records"]
-# Task #388: opt-in carve-first small-segment refill prototype. Default OFF and
-# NOT part of `production`. With this feature off the opt-in code is
-# cfg-excluded under `feature = "carve-first"` — a source observation, not a
-# measured zero-effect proof: the strict CI `ghost_zero_cost --require-ir`
-# gate (without `--allow-declared-runtime`) has not yet run, so no
-# byte-identity claim is established. Requires the production-like
-# runtime substrate a magazine-refill carve path needs: `alloc-global` (the
-# GlobalAlloc face + registry), `alloc-decommit` (empty-segment slot recycling
-# the refiller returns decommissioned pages through), and `fastbin` (the
-# per-thread magazine cache the refilled chunks feed). Forwards weakly to the
-# moved modules' leaf features, per the established `?/` convention.
-carve-first = ["alloc-global", "alloc-decommit", "fastbin", "sefer-alloc-core?/carve-first", "sefer-registry?/carve-first"]
-# Task #427 (P481): the two default-off Large-cache dense-placement handles,
-# `prefault_fresh_large` (Handle A) and `prefer_used_large_prefix`
-# (Handle B), plus their additive `SeferDenseConfig` /
-# `SeferAlloc::with_dense_config` constructor. Default OFF and NOT part of
-# `production`. With this feature off every gated path (the prefault call
-# site, the cache tie-break arms, the flag module, the config type) is
-# cfg-excluded — a source observation, not a measured zero-effect proof.
-# Requires the production-like Large-cache runtime substrate:
-# `alloc-global` (the GlobalAlloc face + registry) and `alloc-decommit`
-# (the Large cache the handles act on). Forwards weakly to the moved
-# modules' leaf feature, per the established `?/` convention (including
-# `sefer-platform?/large-dense-levers`, whose empty toggle gates the
-# dead-code attr on `Segment::try_populate_write`). The
-# bench-internals diagnostics (`P481_*` counters) additionally need
-# `bench-internals`, mirroring the carve-first counter gating.
-large-dense-levers = ["alloc-global", "alloc-decommit", "sefer-alloc-core?/large-dense-levers", "sefer-registry?/large-dense-levers", "sefer-platform?/large-dense-levers"]
-# Task #435: default-off own-thread small-free memo-miss probe order.
-free-route-bank-first = ["alloc-global", "fastbin", "sefer-registry?/free-route-bank-first"]
 # Default-off own-thread small-free lane: the block's segment is found with ONE
 # lookup in the own-segment bank (memo and `own_cache` are neither read nor
 # written), and the bank is compact: 1024 slots of one tagged root pointer in
-# the same 8 KiB instead of 512 `(!key, root)` pairs. Takes precedence over
-# `free-route-bank-first`; `hardened` still removes the lane. NOT part of
-# `production`.
+# the same 8 KiB instead of 512 `(!key, root)` pairs. `hardened` still removes
+# the lane. NOT part of `production`.
 free-lane-own-bank = ["alloc-global", "fastbin", "sefer-segment?/free-lane-own-bank", "sefer-alloc-core?/free-lane-own-bank", "sefer-registry?/free-lane-own-bank"]
 # Default-off bundle on top of `free-lane-own-bank`: 128-slot magazine for
 # 16..144 B and 64-slot up to 1024 B (64 blocks per depot exchange), grouped free-list links written by magazine flushes, and a
@@ -1112,7 +1059,7 @@ sefer-region = { path = "crates/containers/sefer-region", version = "0.2", defau
 # the dependency; `pinning` additionally forwards `pinning`; `internals` /
 # `bench-internals` forward the crate's same-named test-hook gates so the
 # feature-gating behavior of every pre-extraction build is preserved.
-sefer-concurrent = { path = "crates/containers/sefer-concurrent", version = "0.1", optional = true }
+sefer-concurrent = { path = "crates/containers/sefer-concurrent", version = "=0.1.0", optional = true }
 # P1.3: the allocator POLICY layer (config types, policy builders, the
 # medium-promotion predicate and the Large-THP policy runtime), extracted
 # from src/alloc_core/config into its own zero-unsafe, no_std crate. Its only
@@ -1123,10 +1070,10 @@ sefer-concurrent = { path = "crates/containers/sefer-concurrent", version = "0.1
 # (`sefer-policy?/x`, a no-op without `alloc-core`), so every
 # `#[cfg(feature = ...)]` inside the moved files evaluates exactly as when
 # they lived here.
-sefer-policy = { path = "crates/core/sefer-policy", version = "0.1", optional = true }
-sefer-segment = { path = "crates/core/sefer-segment", version = "0.1", optional = true }
-sefer-alloc-core = { path = "crates/core/sefer-alloc-core", version = "0.1", optional = true, default-features = false }
-sefer-registry = { path = "crates/core/sefer-registry", version = "0.1", optional = true, default-features = false }
+sefer-policy = { path = "crates/core/sefer-policy", version = "=0.1.0", optional = true }
+sefer-segment = { path = "crates/core/sefer-segment", version = "=0.1.0", optional = true }
+sefer-alloc-core = { path = "crates/core/sefer-alloc-core", version = "=0.1.0", optional = true, default-features = false }
+sefer-registry = { path = "crates/core/sefer-registry", version = "=0.1.0", optional = true, default-features = false }
 # Phase 8 (alloc-core) OS aperture: SEGMENT-aligned anonymous virtual memory,
 # page-level decommit/recommit. Extracted from sefer-alloc into a standalone
 # crate so it can be used and published independently. Pulled in ONLY by the
@@ -1137,15 +1084,6 @@ aligned-vmem = { path = "crates/platform/aligned-vmem", version = "0.2", optiona
 # std-gated, matching `fatal`'s std usage; no_std/default builds never compile
 # the moved code, so they must not pull the crate).
 sefer-platform = { workspace = true, optional = true }
-# CRATE-P3: the lazy CAS-published pointer cell (UNINIT -> INITIALIZING -> READY
-# with OOM rollback + loser re-race), extracted from `crates/core/sefer-registry/src/registry/bootstrap/ensure.rs`'s
-# per-chunk materialisation state machine and
-# `crates/core/sefer-registry/src/fallback.rs`'s init state-word. Allocation-free and
-# `#[global_allocator]`-safe (no std sync, no reentrancy) — the exact niche the
-# registry bootstrap needs. Pulled in ONLY by `alloc-core` (and every feature
-# that depends on it), since the state machine lives on the allocator bootstrap
-# path. See `crates/primitives/once-ptr-cell/src/lib.rs`.
-once-ptr-cell = { path = "crates/primitives/once-ptr-cell", version = "0.1", optional = true }
 # CRATE-P5: const-built size-class table + compile-time-derived O(1) size->class
 # lookup + alignment-divisibility classifier, extracted from the root crate's
 # pre-P2.2 `alloc_core/platform/size_classes.rs` (pure safe const arithmetic —
@@ -1161,7 +1099,7 @@ size-classes = { path = "crates/primitives/size-classes", version = "0.1", optio
 # resolving; NOT optional — the module must exist in every feature
 # configuration because production call sites resolve through it (the
 # macros themselves expand to nothing in production).
-sefer-ghost = { path = "crates/primitives/sefer-ghost", version = "0.1" }
+sefer-ghost = { path = "crates/primitives/sefer-ghost", version = "=0.1.0" }
 # Phase 78 (numa-aware) NUMA seam: dependency-free NUMA detection + binding,
 # extracted from sefer-alloc into a standalone crate so it can be published
 # independently. Pulled in ONLY by the `numa-aware` feature.
@@ -1577,22 +1515,6 @@ required-features = ["alloc-global"]
 [[example]]
 name = "paired_ab_hot_buffer_on"
 required-features = ["alloc-global"]
-
-# R22-14 (task #365): small, permanent, committed reproduction of R21-2's
-# (task #351) Stage-1 OPT-H diagnostic hit-rate measurement
-# (`docs/perf/R21_2_OPT_H_STAGE1_HIT_RATE.md` §3), promoted from that report's
-# throwaway `cat > examples/_tmp_probe.rs <<'RS' ... RS` reconstruction
-# instructions. Observation-only: calls the two EXISTING
-# `AllocCore::dbg_opt_h_attempts`/`dbg_opt_h_hits` accessors after running the
-# two EXISTING, unmodified `paired_ab_medium_workload.rs` /
-# `paired_ab_hot_buffer_workload.rs` shared harnesses in one process. No new
-# counters, no behavior change. `medium-classes` + `alloc-stats` are required
-# because OPT-H's diagnostic branch and its accessors only increment/read
-# meaningfully under that combination (see `docs/perf/
-# R21_2_OPT_H_STAGE1_HIT_RATE.md` §3's own build line).
-[[example]]
-name = "r21_2_opt_h_stage1_probe"
-required-features = ["alloc-global", "medium-classes", "alloc-stats"]
 
 # Task #1995 (global review P1-3) census: how often/expensive is the
 # "bind-less cold arm" (registry exhaustion / TLS-teardown-during-alloc,
@@ -2142,29 +2064,6 @@ harness = false
 test = false
 required-features = ["alloc-global", "bench-internals", "internals"]
 
-# R20 PRF-01 v2 control-geometry cells (own iai target so `perf_gate_iai`
-# does not grow; see benches/r20_prf01_controls_iai.rs and
-# docs/perf/R20_PRF01_SIDECAR_SUMMARY_V2_PREREG.md). Same feature set as
-# `perf_gate_iai` so the bodies build identically.
-[[bench]]
-name = "r20_prf01_controls_iai"
-harness = false
-test = false
-required-features = ["alloc-global", "bench-internals", "internals"]
-
-# P1-4 C''' new producer cells; independent target, preserving frozen v2 targets.
-[[bench]]
-name = "r20_prf01_c3_cells_iai"
-harness = false
-test = false
-required-features = ["alloc-global", "bench-internals", "internals"]
-
-[[bench]]
-name = "r20_prf01_trim_iai"
-harness = false
-test = false
-required-features = ["production", "bench-internals", "internals"]
-
 [[example]]
 name = "r19_prf03_native_mt"
 required-features = ["production"]
@@ -2233,13 +2132,6 @@ required-features = ["production", "internals", "bench-internals"]
 [[example]]
 name = "r20_prf04_heap_reuse_l2_oracle"
 required-features = ["production", "internals", "bench-internals"]
-
-# Dedicated same-binary R18 scan measurement, separate from the ordinary gate.
-[[bench]]
-name = "r18_sidecar_scan_iai"
-harness = false
-test = false
-required-features = ["alloc-global", "bench-internals", "internals"]
 
 # Ph3c step-1 one-shot micro-prototype, docs/perf/PH3C_LEAF_PROTO_IAI.md
 # (design: docs/design/2026-10-02-ph3c-offbody-geometry-design.md §2.2/§3.3):
@@ -2891,18 +2783,6 @@ required-features = ["production"]
 name = "sol_f1_dbg_carve_batch_negative_probe"
 required-features = ["alloc-core"]
 
-[[example]]
-name = "r19_prf01_fanin_native"
-required-features = ["production"]
-
-[[example]]
-name = "r19_prf01_oracle"
-required-features = ["production", "bench-internals", "internals"]
-
-[[example]]
-name = "r20_prf01_c3_oracle"
-required-features = ["production", "bench-internals", "internals"]
-
 
 # R20 PRF-04: claim-path oracle for the Ir-gate cells in
 # `benches/support/r20_prf04.rs` — verifies via the bench-internals
@@ -3036,42 +2916,6 @@ name = "g1_wild_judge"
 # judge (`IDLE_ARMS_AVAILABLE` / `THP_ARMS_AVAILABLE`, exit 2 when absent).
 required-features = ["alloc-global", "alloc-xthread", "alloc-decommit", "fastbin", "alloc-segment-directory", "primordial-lazy-commit", "small-pool-adaptive"]
 
-# G1 big-block judge (measurement only): single blocks from 1 MiB to several GiB, one allocator
-# arm per process (J11).
-[[test]]
-name = "g1_big_study_config"
-path = "tests/g1_big_study_config.rs"
-required-features = ["production", "alloc-stats", "internals", "bench-internals"]
-
-[[test]]
-name = "g1_big_study_native_off"
-path = "tests/g1_big_study_native_off.rs"
-required-features = ["production", "alloc-stats", "internals", "bench-internals"]
-
-[[test]]
-name = "g1_big_study_native_always"
-path = "tests/g1_big_study_native_always.rs"
-required-features = ["production", "alloc-stats", "internals", "bench-internals"]
-
-[[test]]
-name = "g1_big_study_native_below"
-path = "tests/g1_big_study_native_below.rs"
-required-features = ["production", "alloc-stats", "internals", "bench-internals"]
-
-[[test]]
-name = "g1_big_study_native_cache"
-path = "tests/g1_big_study_native_cache.rs"
-required-features = ["production", "alloc-stats", "internals", "bench-internals"]
-
-[[example]]
-name = "g1_big_judge"
-required-features = ["production"]
-
-# J13b preparatory judge: fails closed until runtime tuple/counter integration exists.
-[[example]]
-name = "g1_j13b_judge"
-required-features = ["production"]
-
 # WJ-1 (measurement only, Windows): cost of returning a span to the OS by
 # reservation shape (direct VirtualAlloc/VirtualFree, no allocator).
 [[example]]
@@ -3116,11 +2960,8 @@ required-features = ["production"]
 # so the harness never feeds the global allocator under test. Sefer-arm
 # activation: `SeferAlloc::dbg_b4_collapse_counters()[3]` (successful foreign
 # publishes, >= 95% of workload frees asserted) and
-# `dbg_b4_u31_scan_counters`; actual Small record reclaim is proven ONLY
-# under the build-time `r19_sidecar_summary_oracle` cfg via
-# `sefer_alloc::registry::HeapCore::dbg_prf01_sidecar_oracle()` delta [3]
-# (null / not-asserted otherwise — successful publication is deliberately NOT
-# substituted for reclaim). THREE compile-time arms, ONE source: `mimalloc`
+# `dbg_b4_u31_scan_counters`.
+# THREE compile-time arms, ONE source: `mimalloc`
 # (`RUSTFLAGS="--cfg rp2_mimalloc"`); `sefer_oracle` (feature set includes
 # `internals` + `bench-internals` — counter observers + activation/reclaim
 # assertions live ONLY here); `sefer` (clean: NO `bench-internals`, all
@@ -3137,6 +2978,16 @@ required-features = ["production"]
 # the sefer_oracle binary. See the example file's module doc.
 [[example]]
 name = "rp2_owner_phase_judge"
+required-features = ["production"]
+
+# P669 (task #611): the longest single call after a pause.
+[[example]]
+name = "p669_longest_call"
+required-features = ["production"]
+
+# P673 (task #618): Large blocks freed by another thread, peak memory.
+[[example]]
+name = "p673_large_handoff"
 required-features = ["production"]
 
 # P454 (task #454, design docs/perf/P454_P410_GLOBAL_ALLOCATOR_DESIGN.md):
@@ -3171,47 +3022,6 @@ required-features = ["alloc-global"]
 # P420: explicit required-features mirror PER_PR_ROWS in scripts/check-matrix.mjs;
 # targets are skipped when gates are absent; platform/nested cfg predicates
 # (including windows/not(miri)) remain in test source.
-# check-carve-first-tests also uses cargo check --tests.
-[[test]]
-name = "p388_carve_first_flag"
-path = "tests/p388_carve_first_flag.rs"
-required-features = ["carve-first", "internals", "bench-internals"]
-
-[[test]]
-name = "p481_dense_defaults_off"
-path = "tests/p481_dense_defaults_off.rs"
-required-features = ["large-dense-levers", "internals", "bench-internals"]
-
-[[test]]
-name = "p481_prefault_fresh_large"
-path = "tests/p481_prefault_fresh_large.rs"
-required-features = ["large-dense-levers", "internals", "bench-internals"]
-
-[[test]]
-name = "p481_prefer_used_large_prefix"
-path = "tests/p481_prefer_used_large_prefix.rs"
-required-features = ["large-dense-levers", "internals", "bench-internals"]
-
-[[test]]
-name = "p481_dense_config_first_wins"
-path = "tests/p481_dense_config_first_wins.rs"
-required-features = ["large-dense-levers", "internals", "bench-internals"]
-
-[[test]]
-name = "p419_carve_config"
-path = "tests/p419_carve_config.rs"
-required-features = ["carve-first", "bench-internals"]
-
-[[test]]
-name = "p419_carve_free_before_bump"
-path = "tests/p419_carve_free_before_bump.rs"
-required-features = ["carve-first", "bench-internals"]
-
-[[test]]
-name = "p419_carve_outer_rescue_retry"
-path = "tests/p419_carve_outer_rescue_retry.rs"
-required-features = ["carve-first", "internals", "bench-internals", "lazy-commit-fault-injection"]
-
 # P504 (task #444): the opt-in compact small-segment prefix. The ACTUAL compact
 # layout is selected only by the real Cargo feature `compact-segment-prefix`
 # (OFF by default, not in `production`) AND a build with no StateByte-reading
@@ -3230,17 +3040,3 @@ name = "p504_compact_prefix_off"
 path = "tests/p504_compact_prefix_off.rs"
 required-features = ["production", "internals", "bench-internals"]
 
-[[test]]
-name = "p419_carve_result_contract"
-path = "tests/p419_carve_result_contract.rs"
-required-features = ["carve-first", "internals", "lazy-commit-fault-injection"]
-
-[[test]]
-name = "p419_carve_sidecar_prepare_retry"
-path = "tests/p419_carve_sidecar_prepare_retry.rs"
-required-features = ["carve-first", "internals", "bench-internals", "lazy-commit-fault-injection"]
-
-[[test]]
-name = "p419_carve_virgin_zeroed"
-path = "tests/p419_carve_virgin_zeroed.rs"
-required-features = ["carve-first", "internals", "virgin-zero-skip", "bench-internals"]

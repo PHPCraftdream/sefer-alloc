@@ -49,138 +49,11 @@ git grep -l "docs/CORRECTNESS_OPEN_ITEMS\.md" -- ':!docs/' | wc -l
 split the same day.)
 
 ---
-24. **[T, filed 2026-08-06, task #627/S4, `docs/reviews/2026-08-06-sprint-closing-readonly-review.md` finding S4] `README.md:515` claims all 11 workspace members are "a real crates.io crate someone can `cargo add` on its own" — at least 3 are not published.**
-
-    - **Status:** OPEN — not fixed. Documentation-only issue; no code
-      change needed, only a README correction or a publish action.
-    - **Current-number-or-verdict:** confirmed via crates.io API
-      (`docs/plans/2026-08-05-release-execution-map.md`'s own
-      [П]-verified table, independently re-confirmed by
-      `docs/reviews/2026-08-05-fh-release-readiness-verification-review.md`):
-      `racy-ptr-cell`, `size-classes`, and `tagged-index-stack` are NOT
-      published on crates.io. As of commit `2a75d91` (task #648/P14),
-      `.github/workflows/release.yml` gained tag patterns and
-      `workflow_dispatch` dropdown options for all three, so the file now
-      lists 8 crates: `aligned-vmem`, `sefer-region`, `malloc-bench-rs`,
-      `numa-shim`, `racy-ptr-cell`, `size-classes`, `tagged-index-stack`,
-      `sefer-alloc` — release-workflow plumbing exists for every crate this
-      item originally flagged as missing it. This does NOT close the item:
-      none of the three has actually been published to crates.io yet (the
-      headline claim below is unchanged), and 3 more workspace members
-      (`globalalloc-model`, `proc-memstat`, `proc-probe` — never checked
-      against crates.io) still have no release-workflow entry at all.
-      `README.md`'s crate-count table now lists 10, not 11, workspace
-      members (the eleventh, `ring-mpsc`, was removed from the workspace
-      entirely — user-requested, 2026-08-06, task #655: it had zero
-      production consumers and its one filed use case, the in-tree
-      `RemoteFreeRing`/`HeapOverflow` swap, was independently found NO-GO —
-      see `docs/crate_extraction/CRATE_P4_FOLLOWUP_NOGO.md`. This shrinks,
-      but does not close, this item's scope: one fewer unpublished crate to
-      track, from 4 down to 3). `README.md`'s badge table now shows badges
-      only for the remaining 10.
-    - **Why filed instead of fixed here:** the fix depends on the same
-      publish-DAG decision already deferred this sprint by explicit user
-      instruction (tasks K3/K4/K9/L2/L3/L5, "path dependencies stay local
-      for now, publish before release") — publishing the missing crates
-      resolves it one way, rewriting the README claim resolves it the
-      other way, and which one happens is a release-planning decision, not
-      a code fix to make preemptively.
-    - **Why this needed its own item:** the finding was already recorded in
-      `docs/plans/2026-08-05-release-execution-map.md` (§"Не мои решения")
-      and `docs/checkpoints/2026-08-06-0015.md`, but NEITHER file is
-      consulted by CLAUDE.md's own "Round start: check BOTH open-items
-      indexes" convention — only `docs/CORRECTNESS_OPEN_ITEMS.md` and
-      `docs/perf/OPEN_ITEMS.md` are. Without this entry the finding would
-      have been invisible to a future round despite being fully
-      documented elsewhere — exactly the failure mode that convention
-      exists to prevent (R18-8/R22-3 precedent, cited in this file's own
-      "Round start" rule).
-    - **Next trigger:** resolve as part of the deferred publish-DAG pass
-      (K3/#598) — either publish the missing crates before 0.3.0 ships, or
-      rewrite `README.md:515` to something like "ten
-      independently-publishable building blocks; N of them are published
-      on crates.io today" and remove badges for unpublished ones.
-    - **Evidence:** `README.md:515`, `:545-555`;
-      `docs/plans/2026-08-05-release-execution-map.md` §"Ход B" table and
-      §"Не мои решения" item 4;
-      `docs/reviews/2026-08-06-sprint-closing-readonly-review.md` finding S4.
-    - **[Added 2026-08-20, task #1207] A SECOND, HARDER blocker for the
-      same three crates (plus `numa-shim`), found while investigating the
-      release guard: none of the four has a `CHANGELOG.md` AT ALL.**
-      Measured directly — `test -f crates/<c>/CHANGELOG.md` returns MISSING
-      for `racy-ptr-cell`, `size-classes`, `tagged-index-stack` and
-      `numa-shim`; only `aligned-vmem` has one. This is not cosmetic:
-      `.github/workflows/release.yml:268-272` resolves the CHANGELOG path
-      from `cargo metadata` by package name and then fails CLOSED
-      (`::error::CHANGELOG not found at $CHANGELOG` / `exit 1`) — a
-      fail-closed branch task #1115 added deliberately. So a publish
-      attempt for any of the four stops at that step, before `cargo
-      publish` runs. The guard is behaving correctly; the files simply do
-      not exist. Owner: **task #1220** (write real per-crate changelogs
-      reconstructed from `git log -- crates/<c>/`, not stubs).
-    - **[Added 2026-08-20, task #1207] Release-guard status, recorded
-      because the task that raised it was based on MY OWN too-narrow
-      verification and resolved NULL.** The claim under investigation was
-      that `## 0.2.0 - Unreleased` would ship in the tarball with no gate
-      catching it. The supporting evidence was `grep -rn "Unreleased"
-      scripts/*.mjs .github/workflows/ci.yml` → zero hits, which is TRUE
-      but was generalised into "no guard anywhere looks at that word".
-      The guard exists: `.github/workflows/release.yml:301-309`, and its
-      own comment names `## 0.2.0 - Unreleased` (aligned-vmem) as one of
-      the two heading shapes it is written to catch, case-insensitively,
-      after an anchored per-version section match that requires exactly one
-      section. Counterfactual run against the guard body extracted
-      verbatim: with today's header it exits 1 ("Stamp the real release
-      date"); with a dated header it exits 0; a CHANGELOG carrying a
-      legitimate `## Unreleased` section for FUTURE work alongside a dated
-      released section still passes, so it is not a false-positive
-      generator. **Recorded decision:** the version header is dated
-      immediately before `cargo publish`, not now — dating it today would
-      fabricate a release date, which is the exact defect task #1099/I2
-      (`5dc4385`) already had to remove once. That decision is held by the
-      guard, not by intention. **Honest limitation:** the guard lives only
-      in `release.yml` under `dry_run != 'true'`, so neither `npm run
-      check` nor `ci.yml` ever exercises it — a contributor sees it fire
-      for the first time during a real release. That is not the task-#1131
-      "guard nothing runs" class (it does run, at exactly the moment the
-      decision above refers to), but it is stated here rather than left to
-      read as full CI coverage.
+24. **CLOSED** (2026-12-24, task #613): README names the 20 workspace members and says which are not published; `verify-release-crates.mjs` keeps the release lists complete. Full card in RESOLVED.md.
 
 27. **[T, filed 2026-08-06, task #653/P19, `docs/reviews/2026-08-06-publish-readiness-sweep-closing-review.md` finding P3-4 item 3] tagged-index-stack's `compile_error!` guard for unsupported `target_has_atomic` widths doesn't suppress the cascading `E0432` unresolved-import error on the same build — a deliberate, unrecorded tradeoff.** (Headline kept verbatim per the history-is-not-rewritten convention.) — **Status: CLOSED** (2026-09-01, tagged-index-stack round-11 @oh independent review, finding P3-4 — the review that caught this card describing an already-fixed state). The cascade was eliminated by the Sol-codex run-3 P2-4 fix (commit `db8bb77`), which moved the crate's whole implementation behind one `#[cfg(all(target_has_atomic = "64", any(not(loom), feature = "loom")))]` gate (`crates/tagged-index-stack/src/lib.rs`) — the exact complement of both `compile_error!` conditions — so no implementation item is name-resolved on an invalid config; this card's "cfg-gating every downstream item — judged too intrusive" tradeoff sentence described the pre-fix state and no longer applied. Full closure narrative (including the regression-coverage caveat that decided closing this with a new CI gate rather than a manual check) in "Recently resolved" in RESOLVED.md.
 
-28. **[T, filed 2026-08-06, task #653/P19, `docs/reviews/2026-08-06-publish-readiness-sweep-closing-review.md` finding P3-4 item 4] Two one-way-door publish decisions for `racy-ptr-cell` — its name and its 383-character `description` — were surfaced in commit `9ecada3`'s body but never recorded anywhere indexed, and become permanent the moment the crate first publishes.**
-
-    - **Status:** OPEN — needs a maintainer decision before `racy-ptr-cell`'s
-      first publish to crates.io. No code change; a naming/metadata call.
-    - **Current-number-or-verdict:** commit
-      `9ecada3d25bcbdf33e9b184c4233685e5b6a243f`'s body, §"Not addressed
-      here": (a) the crate name `racy-ptr-cell` reads to a newcomer as "has
-      data races" — the OPPOSITE of the guarantee the crate actually
-      provides (a lock-free, race-safe exactly-once cell) — and was
-      confirmed free on crates.io as of the original review date (subject
-      to re-confirmation closer to actual publish time, since crates.io
-      names can be claimed by others in the interim); (b) `Cargo.toml`'s
-      `description` field is 383 characters, long for a crates.io listing
-      (crates.io does not hard-limit description length, but long
-      descriptions truncate awkwardly in search-result UI). Neither is
-      recorded anywhere indexed prior to this filing, nor in K3/#598's own
-      task description.
-    - **Why filed instead of fixed here:** both are one-way-door naming/
-      metadata decisions requiring maintainer judgment (a rename affects
-      every existing reference across the workspace and any external
-      consumer once published; a description rewrite is a content call) —
-      not something to resolve unilaterally in a bookkeeping-only task.
-    - **Next trigger:** resolve as part of the deferred publish-DAG pass
-      (K3/#598), before `racy-ptr-cell`'s first `cargo publish` — decide
-      whether to rename the crate (and if so, to what) and whether to
-      shorten `description`, then re-verify crates.io name availability
-      immediately before the actual publish action (names can be claimed
-      by others between now and then).
-    - **Evidence:** commit `9ecada3d25bcbdf33e9b184c4233685e5b6a243f`'s full
-      commit body, §"Not addressed here"; `crates/racy-ptr-cell/Cargo.toml`
-      (`name`, `description` fields);
-      `docs/reviews/2026-08-06-publish-readiness-sweep-closing-review.md`
-      finding P3-4 item 4.
+28. **CLOSED** (2026-12-24, task #613): the crate was published as `once-ptr-cell` 0.1.0 (item 138), so both naming decisions are made. Full card in RESOLVED.md.
 
 29. **[T, filed 2026-08-06, task #654/P20, `docs/reviews/2026-08-06-publish-readiness-sweep-closing-review.md` finding P4-12] `#![deny(missing_docs)]` on 4 about-to-be-published crates is a one-way-door tradeoff versus the more common `warn` + CI `-D warnings` convention — no conscious publish-time decision recorded.**
 
@@ -980,7 +853,7 @@ split the same day.)
 
     > **Current state**
     > - **Status:** OPEN — tracked; queued as round-6 task R6-T56 (docs/agent_reviews_round6/SUMMARY.md).
-    > - **Current:** every one of these features is additive, so any crate in a dependency graph can flip them on and silently change the installed `#[global_allocator]`'s behaviour for the whole process; there is no documented stance (or guard) against third-party enabling.
+    > - **Current:** every one of these features is additive, so any crate in a dependency graph can flip them on and silently change the installed `#[global_allocator]`'s behaviour for the whole process; README ("Additive features can change the global allocator") states it since round 6; there is no technical guard.
     > - **Next trigger:** R6-T56 in the round-6 queue; close via that task's documented decision (owner call) on additive-feature governance.
     > - **Evidence:** `docs/agent_reviews_round6/api_security_review.md` R6-SEC-13; task R6-T56.
 
@@ -992,10 +865,5 @@ split the same day.)
     > - **Next trigger:** R6-T49 in the round-6 queue; close via that task's unification decision.
     > - **Evidence:** `docs/agent_reviews_round6/code_quality_review.md` R6-CQ-31; task R6-T49.
 
-236. **[T] No `missing_docs`; undocumented `internals` items.** (Filed 2026-10-15, round-6 src review.)
+236. **CLOSED** (2026-12-24, task #613): `src/lib.rs` has `#![warn(missing_docs)]`; the `internals` modules are exempt on purpose, they are not API. Full card in RESOLVED.md.
 
-    > **Current state**
-    > - **Status:** OPEN — tracked; queued as round-6 task R6-T49 (docs/agent_reviews_round6/SUMMARY.md).
-    > - **Current:** the crate does not enforce `missing_docs` and several `internals`-gated public items ship without documentation, so the docs.rs surface has undocumented entries exactly where the audience most needs them.
-    > - **Next trigger:** R6-T49 in the round-6 queue; close via that task's lint + doc pass.
-    > - **Evidence:** `docs/agent_reviews_round6/code_quality_review.md` R6-CQ-32; task R6-T49.

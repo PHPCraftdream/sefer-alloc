@@ -54,30 +54,6 @@ impl AllocCore {
         aligned_vmem::windows_reserve_commit_calls()
     }
 
-    /// MEASUREMENT-ONLY (task #859): process-wide count of `aligned_vmem::win_reserve_commit`
-    /// fast-path calls that used a single syscall (Windows only — always 0 on
-    /// Unix/miri). The fast path applies when `align <= 64 KiB` (the Windows allocation granularity — the Windows page size is 4 KiB)
-    /// and `commit_len == size`, so `VirtualAlloc(MEM_RESERVE | MEM_COMMIT)` issues one syscall with both
-    /// flags. Reads 0 unless `bench-internals` is on.
-    #[doc(hidden)]
-    #[cfg(feature = "bench-internals")]
-    #[must_use]
-    pub fn dbg_windows_reserve_commit_single_calls() -> u64 {
-        aligned_vmem::windows_reserve_commit_single_calls()
-    }
-
-    /// MEASUREMENT-ONLY (task #859): process-wide count of `aligned_vmem::win_reserve_commit`
-    /// two-call-path calls (Windows only — always 0 on Unix/miri). The traditional path
-    /// applies when `align > 64 KiB` or `commit_len != size`, requiring two syscalls: one `VirtualAlloc(MEM_RESERVE)`
-    /// followed by `VirtualAlloc(MEM_COMMIT)` on the aligned region. Reads 0 unless
-    /// `bench-internals` is on.
-    #[doc(hidden)]
-    #[cfg(feature = "bench-internals")]
-    #[must_use]
-    pub fn dbg_windows_reserve_commit_two_call_pairs() -> u64 {
-        aligned_vmem::windows_reserve_commit_two_call_pairs()
-    }
-
     /// MEASUREMENT-ONLY (task #504, F11 step 1): forwards to
     /// `aligned_vmem::reset_bench_internals_counters`, resetting all member-
     /// crate benchmark counters, not only those exposed by this crate's read

@@ -20,10 +20,7 @@ use crate::alloc_core::size_classes::SizeClasses;
 use sefer_segment::support::directory_counters as directory_stats;
 
 use crate::alloc_core::alloc_core::AllocCore;
-#[allow(unused_imports)]
-use crate::alloc_core::small::alloc_core_small_refill_impl::{
-    cb_commit_miss, cb_no_room, cb_prepare_refused, cb_served, cb_served_or_zero, CarveBatchResult,
-};
+use crate::alloc_core::small::alloc_core_small_refill_impl::CarveBatchResult;
 use crate::alloc_core::state_byte::StateByte;
 
 /// B2 (R7 Workstream B): process-wide count of successful `commit_pages` calls
@@ -838,7 +835,8 @@ impl AllocCore {
         block_size: usize,
         out: &mut [*mut u8],
     ) -> usize {
-        cb_served_or_zero(self.try_carve_batch(class_idx, block_size, out, StateByte::LIVE))
+        self.try_carve_batch(class_idx, block_size, out, StateByte::LIVE)
+            .unwrap_or(0)
     }
 
     /// S1: `issue_state` — LIVE (batch paths) or MAG (magazine refill); see `try_drain_freelist_batch`.
@@ -852,7 +850,7 @@ impl AllocCore {
         issue_state: u8,
     ) -> CarveBatchResult {
         if out.is_empty() {
-            return cb_no_room();
+            return Ok(0);
         }
         let segment = self.small_cur;
         // SAFETY: `base` is the canonical registered segment root resolved under the allocator's table/route ownership protocol; the header stays mapped and live for this read (`SegmentHeader::kind_at` # Safety).
@@ -868,7 +866,7 @@ impl AllocCore {
             below + block_size
         };
         if aligned_start + block_size > SEGMENT {
-            return cb_no_room(); // not room for even one block
+            return Ok(0); // not room for even one block
         }
         let room = SizeClasses::div_block(class_idx, (SEGMENT - aligned_start) as u32);
         let n = out.len().min(room);
@@ -880,7 +878,7 @@ impl AllocCore {
                 .prepare_small_issue_run(segment, class_idx, block_size)
         };
         if !run.prepare_range(aligned_start as u32, block_size as u32, n) {
-            return cb_prepare_refused();
+            return Err(());
         }
         // Recommit once at run start if the payload was decommitted (as `carve_block`).
         #[cfg(feature = "alloc-decommit")]
@@ -896,7 +894,7 @@ impl AllocCore {
                 if !os::recommit_pages(segment, SegLayout::small_decommit_start(), SEGMENT) {
                     // Honest OOM (see `carve_block`): stay decommitted, carve nothing,
                     // so the caller falls back instead of writing a reserved page.
-                    return cb_commit_miss();
+                    return Ok(0);
                 }
                 meta.set_decommitted(false);
             }
@@ -916,7 +914,7 @@ impl AllocCore {
                 let new_frontier = align_up(batch_end, GROW_CHUNK).min(SEGMENT);
                 if !os::commit_pages(segment, frontier, new_frontier) {
                     // Commit-charge exhaustion: everything unchanged.
-                    return cb_commit_miss();
+                    return Ok(0);
                 }
                 GROW_COMMIT_COUNT.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
                 meta.set_committed_payload_end(new_frontier);
@@ -979,6 +977,6 @@ impl AllocCore {
             crate::alloc_core::alloc_core::S1_MAG_BYTE_WRITES
                 .fetch_add(n as u64, core::sync::atomic::Ordering::Relaxed);
         }
-        cb_served(n)
+        Ok(n)
     }
 }

@@ -1,0 +1,52 @@
+{
+  "$note": "Layers inside sefer-alloc-core, bottom to top. A reference from a lower layer to a higher one is a back-edge; the known ones are in docs/layering_baseline_sefer-alloc-core.csv.",
+  "plan": "docs/plans/2026-11-15-workspace-restructure-plan.md",
+  "root_module": "root",
+  "layers": [
+    {
+      "order": 1,
+      "name": "platform",
+      "crates": [],
+      "modules": [
+        "alloc_core.platform"
+      ]
+    },
+    {
+      "order": 2,
+      "name": "config",
+      "crates": [],
+      "modules": [
+        "alloc_core.config"
+      ]
+    },
+    {
+      "order": 3,
+      "name": "core",
+      "crates": [],
+      "modules": [
+        "alloc_core.alloc_core"
+      ]
+    },
+    {
+      "order": 4,
+      "name": "small-large",
+      "crates": [],
+      "modules": [
+        "alloc_core.small",
+        "alloc_core.large"
+      ]
+    }
+  ],
+  "conduits": [
+    {
+      "modules": [
+        "root",
+        "alloc_core"
+      ],
+      "status": "conduit",
+      "note": "only wires modules together"
+    }
+  ],
+  "boundaries": [],
+  "expected_back_edges": []
+}

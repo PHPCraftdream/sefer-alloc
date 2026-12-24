@@ -1,0 +1,60 @@
+{
+  "$note": "Layers inside sefer-segment, bottom to top. A reference from a lower layer to a higher one is a back-edge; the known ones are in docs/layering_baseline_sefer-segment.csv.",
+  "plan": "docs/plans/2026-11-15-workspace-restructure-plan.md",
+  "root_module": "root",
+  "layers": [
+    {
+      "order": 1,
+      "name": "support",
+      "crates": [],
+      "modules": [
+        "support"
+      ]
+    },
+    {
+      "order": 2,
+      "name": "bitmaps",
+      "crates": [],
+      "modules": [
+        "segment.bitmap",
+        "segment.remote_bitmap"
+      ]
+    },
+    {
+      "order": 3,
+      "name": "header",
+      "crates": [],
+      "modules": [
+        "segment.segment_header",
+        "segment.segment_header_layout",
+        "segment.segment_header_meta_fields",
+        "segment.segment_header_views",
+        "node_proofs",
+        "segment.segment_directory",
+        "segment.segment_layout"
+      ]
+    },
+    {
+      "order": 4,
+      "name": "route-table",
+      "crates": [],
+      "modules": [
+        "segment.segment_route",
+        "segment.segment_table"
+      ]
+    }
+  ],
+  "conduits": [
+    {
+      "modules": [
+        "root",
+        "alloc_core",
+        "segment"
+      ],
+      "status": "conduit",
+      "note": "only wires modules together"
+    }
+  ],
+  "boundaries": [],
+  "expected_back_edges": []
+}

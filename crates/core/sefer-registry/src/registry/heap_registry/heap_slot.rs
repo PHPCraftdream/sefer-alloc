@@ -83,7 +83,7 @@ use core::mem::MaybeUninit;
 use core::sync::atomic::AtomicU64;
 use core::sync::atomic::{AtomicBool, AtomicU8};
 
-#[cfg(all(feature = "alloc-global", feature = "fastbin"))]
+#[cfg(feature = "fastbin")]
 use super::heap_core::Depot;
 use super::heap_core::HeapCore;
 
@@ -154,7 +154,7 @@ pub(crate) struct HeapSlotRemote {
     /// to the aggregate even before `initialised` is published. Written only
     /// by the slot's current owner (single writer); read Relaxed by that
     /// owner and by the cross-thread aggregator.
-    #[cfg(all(feature = "alloc-global", feature = "fastbin"))]
+    #[cfg(feature = "fastbin")]
     pub(crate) tcache_hits: AtomicU64,
 
     /// DIAGNOSTIC (task W3): this slot's process-lifetime large-segment cache
@@ -239,7 +239,7 @@ pub struct HeapSlot {
     /// B4 depot (DP-3): parked full magazines of this slot's heap, kept
     /// outside `HeapCore` (stack-pressure pin). OS-zeroed = empty. Bound once
     /// into the heap by `bind_slot_counters`; reached only via `&mut HeapCore`.
-    #[cfg(all(feature = "alloc-global", feature = "fastbin"))]
+    #[cfg(feature = "fastbin")]
     pub(crate) depot: UnsafeCell<Depot>,
     /// Release-published "heap is materialised" flag (task #133 hardening).
     ///
@@ -354,43 +354,25 @@ const _: fn(&HeapCore) = |hc| {
     let HeapCore {
         id,
         core: _,
-        #[cfg(all(feature = "alloc-global", feature = "alloc-xthread"))]
         background_cursor,
-        #[cfg(all(
-            feature = "alloc-global",
-            feature = "alloc-xthread",
-            feature = "fastbin"
-        ))]
+        #[cfg(feature = "fastbin")]
         large_hot_cursor,
-        #[cfg(all(feature = "alloc-global", feature = "fastbin"))]
+        #[cfg(feature = "fastbin")]
             tcache: _,
-        #[cfg(all(feature = "alloc-global", feature = "fastbin"))]
+        #[cfg(feature = "fastbin")]
             depot: _,
-        #[cfg(all(
-            feature = "alloc-global",
-            feature = "fastbin",
-            feature = "alloc-decommit"
-        ))]
+        #[cfg(all(feature = "fastbin", feature = "alloc-decommit"))]
         depot_budget,
-        #[cfg(all(feature = "alloc-global", feature = "fastbin"))]
+        #[cfg(feature = "fastbin")]
         tcache_hits,
     } = hc;
     assert_send(id);
-    #[cfg(all(feature = "alloc-global", feature = "alloc-xthread"))]
     assert_send(background_cursor);
-    #[cfg(all(
-        feature = "alloc-global",
-        feature = "alloc-xthread",
-        feature = "fastbin"
-    ))]
+    #[cfg(feature = "fastbin")]
     assert_send(large_hot_cursor);
-    #[cfg(all(feature = "alloc-global", feature = "fastbin"))]
+    #[cfg(feature = "fastbin")]
     assert_send(tcache_hits);
-    #[cfg(all(
-        feature = "alloc-global",
-        feature = "fastbin",
-        feature = "alloc-decommit"
-    ))]
+    #[cfg(all(feature = "fastbin", feature = "alloc-decommit"))]
     assert_send(depot_budget);
 };
 unsafe impl Sync for HeapSlot {}

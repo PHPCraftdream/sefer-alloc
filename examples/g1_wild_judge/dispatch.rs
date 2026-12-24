@@ -7,10 +7,6 @@ use std::alloc::{GlobalAlloc, Layout, System};
 #[cfg(all(feature = "internals", feature = "alloc-decommit"))]
 use super::arm;
 use super::arm::Arm;
-#[cfg(feature = "carve-first")]
-use super::arm::{SEFER_CARVE0, SEFER_CARVE1};
-#[cfg(feature = "large-dense-levers")]
-use super::arm::{SEFER_PREFAULT, SEFER_PREFER_PREFIX};
 #[cfg(all(
     feature = "internals",
     feature = "alloc-decommit",
@@ -80,99 +76,6 @@ pub(super) fn a_alloc(arm: Arm, size: usize) -> *mut u8 {
             Arm::SeferRegionAlways => super::region_always::REGION_ALWAYS.alloc(l),
             Arm::Region(kind) => super::region_arm::alloc(kind, l),
             Arm::SeferPool => SEFER_POOL.alloc(l),
-            #[cfg(feature = "carve-first")]
-            Arm::SeferCarve0 => SEFER_CARVE0.alloc(l),
-            #[cfg(feature = "carve-first")]
-            Arm::SeferCarve1 => SEFER_CARVE1.alloc(l),
-            #[cfg(not(feature = "carve-first"))]
-            Arm::SeferCarve0 | Arm::SeferCarve1 => {
-                unreachable!("carve-first arm rejected before workload")
-            }
-            #[cfg(all(
-                feature = "large-dense-levers",
-                feature = "internals",
-                feature = "alloc-decommit",
-                not(feature = "numa-aware")
-            ))]
-            arm @ (Arm::SeferStackA | Arm::SeferStackB | Arm::SeferStackC) => {
-                super::p600_stack::allocator_for_diag(arm).alloc(l)
-            }
-            #[cfg(not(all(
-                feature = "large-dense-levers",
-                feature = "internals",
-                feature = "alloc-decommit",
-                not(feature = "numa-aware")
-            )))]
-            Arm::SeferStackA | Arm::SeferStackB | Arm::SeferStackC => {
-                unreachable!("P600 arm rejected before workload")
-            }
-            #[cfg(all(
-                feature = "large-dense-levers",
-                feature = "internals",
-                feature = "alloc-decommit",
-                not(feature = "numa-aware")
-            ))]
-            arm @ (Arm::SeferThp2Cache2g | Arm::SeferThp2Cache2gPrefix) => {
-                super::p601_stack::P601::allocator_for_diag(arm).alloc(l)
-            }
-            #[cfg(not(all(
-                feature = "large-dense-levers",
-                feature = "internals",
-                feature = "alloc-decommit",
-                not(feature = "numa-aware")
-            )))]
-            Arm::SeferThp2Cache2g | Arm::SeferThp2Cache2gPrefix => {
-                unreachable!("P601 arm rejected before workload")
-            }
-            #[cfg(all(
-                feature = "large-dense-levers",
-                feature = "internals",
-                feature = "alloc-decommit",
-                not(feature = "numa-aware")
-            ))]
-            arm @ (Arm::SeferP606U2
-            | Arm::SeferP606U1M
-            | Arm::SeferP606U256K
-            | Arm::SeferP606P256K) => {
-                super::thp::p606_stack::P606::allocator_for_diag(arm).alloc(l)
-            }
-            #[cfg(all(
-                feature = "large-dense-levers",
-                feature = "internals",
-                feature = "alloc-decommit",
-                not(feature = "numa-aware")
-            ))]
-            arm @ (Arm::SeferP607B1G
-            | Arm::SeferP607B512M
-            | Arm::SeferP607B256M
-            | Arm::SeferP607H512M
-            | Arm::SeferP607ThpCap
-            | Arm::SeferP607B1GCap) => {
-                super::thp::p607_stack::P607::allocator_for_diag(arm).alloc(l)
-            }
-            #[cfg(not(all(
-                feature = "large-dense-levers",
-                feature = "internals",
-                feature = "alloc-decommit",
-                not(feature = "numa-aware")
-            )))]
-            Arm::SeferP607B1G
-            | Arm::SeferP607B512M
-            | Arm::SeferP607B256M
-            | Arm::SeferP607H512M
-            | Arm::SeferP607ThpCap
-            | Arm::SeferP607B1GCap => {
-                unreachable!("P607 arm rejected before workload")
-            }
-            #[cfg(not(all(
-                feature = "large-dense-levers",
-                feature = "internals",
-                feature = "alloc-decommit",
-                not(feature = "numa-aware")
-            )))]
-            Arm::SeferP606U2 | Arm::SeferP606U1M | Arm::SeferP606U256K | Arm::SeferP606P256K => {
-                unreachable!("P606 arm rejected before workload")
-            }
             #[cfg(all(
                 feature = "internals",
                 feature = "bench-internals",
@@ -181,24 +84,6 @@ pub(super) fn a_alloc(arm: Arm, size: usize) -> *mut u8 {
             ))]
             arm @ (Arm::SeferLeanPool | Arm::SeferLeanLarge) => {
                 super::p610_stack::allocator(arm).alloc(l)
-            }
-            #[cfg(all(
-                feature = "large-dense-levers",
-                feature = "internals",
-                feature = "alloc-decommit",
-                not(feature = "numa-aware")
-            ))]
-            arm @ (Arm::SeferP615A | Arm::SeferP615B | Arm::SeferP615Ab) => {
-                super::p615_stack::allocator(arm).alloc(l)
-            }
-            #[cfg(not(all(
-                feature = "large-dense-levers",
-                feature = "internals",
-                feature = "alloc-decommit",
-                not(feature = "numa-aware")
-            )))]
-            Arm::SeferP615A | Arm::SeferP615B | Arm::SeferP615Ab => {
-                unreachable!("P615 arm rejected before workload")
             }
             #[cfg(not(all(
                 feature = "internals",
@@ -242,14 +127,6 @@ pub(super) fn a_alloc(arm: Arm, size: usize) -> *mut u8 {
             )))]
             Arm::SeferDecommitOn => {
                 unreachable!("P619 arm rejected before workload")
-            }
-            #[cfg(feature = "large-dense-levers")]
-            Arm::SeferPrefault => SEFER_PREFAULT.alloc(l),
-            #[cfg(feature = "large-dense-levers")]
-            Arm::SeferPreferPrefix => SEFER_PREFER_PREFIX.alloc(l),
-            #[cfg(not(feature = "large-dense-levers"))]
-            Arm::SeferPrefault | Arm::SeferPreferPrefix => {
-                unreachable!("P429 lever arm rejected before workload")
             }
             #[cfg(all(
                 feature = "internals",
@@ -356,99 +233,6 @@ pub(super) fn a_dealloc(arm: Arm, p: *mut u8, size: usize) {
             Arm::SeferRegionAlways => super::region_always::REGION_ALWAYS.dealloc(p, l),
             Arm::Region(kind) => super::region_arm::dealloc(kind, p, l),
             Arm::SeferPool => SEFER_POOL.dealloc(p, l),
-            #[cfg(feature = "carve-first")]
-            Arm::SeferCarve0 => SEFER_CARVE0.dealloc(p, l),
-            #[cfg(feature = "carve-first")]
-            Arm::SeferCarve1 => SEFER_CARVE1.dealloc(p, l),
-            #[cfg(not(feature = "carve-first"))]
-            Arm::SeferCarve0 | Arm::SeferCarve1 => {
-                unreachable!("carve-first arm rejected before workload")
-            }
-            #[cfg(all(
-                feature = "large-dense-levers",
-                feature = "internals",
-                feature = "alloc-decommit",
-                not(feature = "numa-aware")
-            ))]
-            arm @ (Arm::SeferStackA | Arm::SeferStackB | Arm::SeferStackC) => {
-                super::p600_stack::allocator_for_diag(arm).dealloc(p, l)
-            }
-            #[cfg(not(all(
-                feature = "large-dense-levers",
-                feature = "internals",
-                feature = "alloc-decommit",
-                not(feature = "numa-aware")
-            )))]
-            Arm::SeferStackA | Arm::SeferStackB | Arm::SeferStackC => {
-                unreachable!("P600 arm rejected before workload")
-            }
-            #[cfg(all(
-                feature = "large-dense-levers",
-                feature = "internals",
-                feature = "alloc-decommit",
-                not(feature = "numa-aware")
-            ))]
-            arm @ (Arm::SeferThp2Cache2g | Arm::SeferThp2Cache2gPrefix) => {
-                super::p601_stack::P601::allocator_for_diag(arm).dealloc(p, l)
-            }
-            #[cfg(not(all(
-                feature = "large-dense-levers",
-                feature = "internals",
-                feature = "alloc-decommit",
-                not(feature = "numa-aware")
-            )))]
-            Arm::SeferThp2Cache2g | Arm::SeferThp2Cache2gPrefix => {
-                unreachable!("P601 arm rejected before workload")
-            }
-            #[cfg(all(
-                feature = "large-dense-levers",
-                feature = "internals",
-                feature = "alloc-decommit",
-                not(feature = "numa-aware")
-            ))]
-            arm @ (Arm::SeferP606U2
-            | Arm::SeferP606U1M
-            | Arm::SeferP606U256K
-            | Arm::SeferP606P256K) => {
-                super::thp::p606_stack::P606::allocator_for_diag(arm).dealloc(p, l)
-            }
-            #[cfg(all(
-                feature = "large-dense-levers",
-                feature = "internals",
-                feature = "alloc-decommit",
-                not(feature = "numa-aware")
-            ))]
-            arm @ (Arm::SeferP607B1G
-            | Arm::SeferP607B512M
-            | Arm::SeferP607B256M
-            | Arm::SeferP607H512M
-            | Arm::SeferP607ThpCap
-            | Arm::SeferP607B1GCap) => {
-                super::thp::p607_stack::P607::allocator_for_diag(arm).dealloc(p, l)
-            }
-            #[cfg(not(all(
-                feature = "large-dense-levers",
-                feature = "internals",
-                feature = "alloc-decommit",
-                not(feature = "numa-aware")
-            )))]
-            Arm::SeferP607B1G
-            | Arm::SeferP607B512M
-            | Arm::SeferP607B256M
-            | Arm::SeferP607H512M
-            | Arm::SeferP607ThpCap
-            | Arm::SeferP607B1GCap => {
-                unreachable!("P607 arm rejected before workload")
-            }
-            #[cfg(not(all(
-                feature = "large-dense-levers",
-                feature = "internals",
-                feature = "alloc-decommit",
-                not(feature = "numa-aware")
-            )))]
-            Arm::SeferP606U2 | Arm::SeferP606U1M | Arm::SeferP606U256K | Arm::SeferP606P256K => {
-                unreachable!("P606 arm rejected before workload")
-            }
             #[cfg(all(
                 feature = "internals",
                 feature = "bench-internals",
@@ -457,24 +241,6 @@ pub(super) fn a_dealloc(arm: Arm, p: *mut u8, size: usize) {
             ))]
             arm @ (Arm::SeferLeanPool | Arm::SeferLeanLarge) => {
                 super::p610_stack::allocator(arm).dealloc(p, l)
-            }
-            #[cfg(all(
-                feature = "large-dense-levers",
-                feature = "internals",
-                feature = "alloc-decommit",
-                not(feature = "numa-aware")
-            ))]
-            arm @ (Arm::SeferP615A | Arm::SeferP615B | Arm::SeferP615Ab) => {
-                super::p615_stack::allocator(arm).dealloc(p, l)
-            }
-            #[cfg(not(all(
-                feature = "large-dense-levers",
-                feature = "internals",
-                feature = "alloc-decommit",
-                not(feature = "numa-aware")
-            )))]
-            Arm::SeferP615A | Arm::SeferP615B | Arm::SeferP615Ab => {
-                unreachable!("P615 arm rejected before workload")
             }
             #[cfg(not(all(
                 feature = "internals",
@@ -518,14 +284,6 @@ pub(super) fn a_dealloc(arm: Arm, p: *mut u8, size: usize) {
             )))]
             Arm::SeferDecommitOn => {
                 unreachable!("P619 arm rejected before workload")
-            }
-            #[cfg(feature = "large-dense-levers")]
-            Arm::SeferPrefault => SEFER_PREFAULT.dealloc(p, l),
-            #[cfg(feature = "large-dense-levers")]
-            Arm::SeferPreferPrefix => SEFER_PREFER_PREFIX.dealloc(p, l),
-            #[cfg(not(feature = "large-dense-levers"))]
-            Arm::SeferPrefault | Arm::SeferPreferPrefix => {
-                unreachable!("P429 lever arm rejected before workload")
             }
             #[cfg(all(
                 feature = "internals",
@@ -632,99 +390,6 @@ pub(super) fn a_realloc(arm: Arm, p: *mut u8, old: usize, new: usize) -> *mut u8
             Arm::SeferRegionAlways => super::region_always::REGION_ALWAYS.realloc(p, l, new),
             Arm::Region(kind) => super::region_arm::realloc(kind, p, l, new),
             Arm::SeferPool => SEFER_POOL.realloc(p, l, new),
-            #[cfg(feature = "carve-first")]
-            Arm::SeferCarve0 => SEFER_CARVE0.realloc(p, l, new),
-            #[cfg(feature = "carve-first")]
-            Arm::SeferCarve1 => SEFER_CARVE1.realloc(p, l, new),
-            #[cfg(not(feature = "carve-first"))]
-            Arm::SeferCarve0 | Arm::SeferCarve1 => {
-                unreachable!("carve-first arm rejected before workload")
-            }
-            #[cfg(all(
-                feature = "large-dense-levers",
-                feature = "internals",
-                feature = "alloc-decommit",
-                not(feature = "numa-aware")
-            ))]
-            arm @ (Arm::SeferStackA | Arm::SeferStackB | Arm::SeferStackC) => {
-                super::p600_stack::allocator_for_diag(arm).realloc(p, l, new)
-            }
-            #[cfg(not(all(
-                feature = "large-dense-levers",
-                feature = "internals",
-                feature = "alloc-decommit",
-                not(feature = "numa-aware")
-            )))]
-            Arm::SeferStackA | Arm::SeferStackB | Arm::SeferStackC => {
-                unreachable!("P600 arm rejected before workload")
-            }
-            #[cfg(all(
-                feature = "large-dense-levers",
-                feature = "internals",
-                feature = "alloc-decommit",
-                not(feature = "numa-aware")
-            ))]
-            arm @ (Arm::SeferThp2Cache2g | Arm::SeferThp2Cache2gPrefix) => {
-                super::p601_stack::P601::allocator_for_diag(arm).realloc(p, l, new)
-            }
-            #[cfg(not(all(
-                feature = "large-dense-levers",
-                feature = "internals",
-                feature = "alloc-decommit",
-                not(feature = "numa-aware")
-            )))]
-            Arm::SeferThp2Cache2g | Arm::SeferThp2Cache2gPrefix => {
-                unreachable!("P601 arm rejected before workload")
-            }
-            #[cfg(all(
-                feature = "large-dense-levers",
-                feature = "internals",
-                feature = "alloc-decommit",
-                not(feature = "numa-aware")
-            ))]
-            arm @ (Arm::SeferP606U2
-            | Arm::SeferP606U1M
-            | Arm::SeferP606U256K
-            | Arm::SeferP606P256K) => {
-                super::thp::p606_stack::P606::allocator_for_diag(arm).realloc(p, l, new)
-            }
-            #[cfg(all(
-                feature = "large-dense-levers",
-                feature = "internals",
-                feature = "alloc-decommit",
-                not(feature = "numa-aware")
-            ))]
-            arm @ (Arm::SeferP607B1G
-            | Arm::SeferP607B512M
-            | Arm::SeferP607B256M
-            | Arm::SeferP607H512M
-            | Arm::SeferP607ThpCap
-            | Arm::SeferP607B1GCap) => {
-                super::thp::p607_stack::P607::allocator_for_diag(arm).realloc(p, l, new)
-            }
-            #[cfg(not(all(
-                feature = "large-dense-levers",
-                feature = "internals",
-                feature = "alloc-decommit",
-                not(feature = "numa-aware")
-            )))]
-            Arm::SeferP607B1G
-            | Arm::SeferP607B512M
-            | Arm::SeferP607B256M
-            | Arm::SeferP607H512M
-            | Arm::SeferP607ThpCap
-            | Arm::SeferP607B1GCap => {
-                unreachable!("P607 arm rejected before workload")
-            }
-            #[cfg(not(all(
-                feature = "large-dense-levers",
-                feature = "internals",
-                feature = "alloc-decommit",
-                not(feature = "numa-aware")
-            )))]
-            Arm::SeferP606U2 | Arm::SeferP606U1M | Arm::SeferP606U256K | Arm::SeferP606P256K => {
-                unreachable!("P606 arm rejected before workload")
-            }
             #[cfg(all(
                 feature = "internals",
                 feature = "bench-internals",
@@ -733,24 +398,6 @@ pub(super) fn a_realloc(arm: Arm, p: *mut u8, old: usize, new: usize) -> *mut u8
             ))]
             arm @ (Arm::SeferLeanPool | Arm::SeferLeanLarge) => {
                 super::p610_stack::allocator(arm).realloc(p, l, new)
-            }
-            #[cfg(all(
-                feature = "large-dense-levers",
-                feature = "internals",
-                feature = "alloc-decommit",
-                not(feature = "numa-aware")
-            ))]
-            arm @ (Arm::SeferP615A | Arm::SeferP615B | Arm::SeferP615Ab) => {
-                super::p615_stack::allocator(arm).realloc(p, l, new)
-            }
-            #[cfg(not(all(
-                feature = "large-dense-levers",
-                feature = "internals",
-                feature = "alloc-decommit",
-                not(feature = "numa-aware")
-            )))]
-            Arm::SeferP615A | Arm::SeferP615B | Arm::SeferP615Ab => {
-                unreachable!("P615 arm rejected before workload")
             }
             #[cfg(not(all(
                 feature = "internals",
@@ -794,14 +441,6 @@ pub(super) fn a_realloc(arm: Arm, p: *mut u8, old: usize, new: usize) -> *mut u8
             )))]
             Arm::SeferDecommitOn => {
                 unreachable!("P619 arm rejected before workload")
-            }
-            #[cfg(feature = "large-dense-levers")]
-            Arm::SeferPrefault => SEFER_PREFAULT.realloc(p, l, new),
-            #[cfg(feature = "large-dense-levers")]
-            Arm::SeferPreferPrefix => SEFER_PREFER_PREFIX.realloc(p, l, new),
-            #[cfg(not(feature = "large-dense-levers"))]
-            Arm::SeferPrefault | Arm::SeferPreferPrefix => {
-                unreachable!("P429 lever arm rejected before workload")
             }
             #[cfg(all(
                 feature = "internals",

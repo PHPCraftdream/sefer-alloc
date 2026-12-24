@@ -62,7 +62,23 @@ const ALLOC_CORE_PLATFORM_RE = /^crates\/core\/sefer-alloc-core\/src\/alloc_core
 // The extracted fallback owns the Windows exit lock protocol even though
 // sefer-platform provides the OS probe. Do not select os for the whole registry.
 const REGISTRY_FALLBACK_PATH = 'crates/core/sefer-registry/src/fallback.rs';
-const isOsCratePath = (crate, path) => OS_CRATES.has(crate) || ALLOC_CORE_PLATFORM_RE.test(path) || path === REGISTRY_FALLBACK_PATH;
+// Any other product file with a condition on the operating system counts too.
+export function hasOsCondition(text) {
+  const code = text.replace(/\/\/.*$/gm, '');
+  for (const m of code.matchAll(/\bcfg(?:_attr)?!?\s*\(/g)) {
+    let i = m.index + m[0].length;
+    const from = i;
+    for (let depth = 1; depth > 0 && i < code.length; i++) {
+      if (code[i] === '(') depth++;
+      else if (code[i] === ')') depth--;
+    }
+    // Feature names such as "windows-64k-pages" are strings, not conditions.
+    if (/\b(?:windows|unix|target_os)\b/.test(code.slice(from, i).replace(/feature\s*=\s*"[^"]*"/g, ''))) return true;
+  }
+  return false;
+}
+const readSource = path => (/^(?:crates\/[^/]+\/[^/]+\/)?src\/.*\.rs$/.test(path) && existsSync(path) ? readFileSync(path, 'utf8') : '');
+const isOsCratePath = (crate, path) => OS_CRATES.has(crate) || ALLOC_CORE_PLATFORM_RE.test(path) || path === REGISTRY_FALLBACK_PATH || hasOsCondition(readSource(path));
 
 // Edits of the workflow and of this planner run the build/test group (and the planner self-test);
 // the full set needs an explicit `CI: full` trailer, a manual dispatch or the schedule.
@@ -99,7 +115,7 @@ export function classifyPath(path, seamTests = new Set(), cargoBenchOnly = false
     return g;
   }
   if (/^src\/alloc_core\/platform\//.test(p)) return new Set(['fast', 'seam', 'os']);
-  if (/^src\//.test(p)) return new Set(['fast', 'seam']);
+  if (/^src\//.test(p)) return new Set(hasOsCondition(readSource(p)) ? ['fast', 'seam', 'os'] : ['fast', 'seam']);
   // A root Cargo.toml edit that only adds/removes [[bench]]/[[example]]/[[test]] targets changes no
   // dependency, feature or MSRV surface: it only needs the build/test groups.
   if (p === 'Cargo.toml' && cargoBenchOnly) return new Set(['fast']);
@@ -113,9 +129,6 @@ export function classifyPath(path, seamTests = new Set(), cargoBenchOnly = false
     if (/(windows|macos|numa|platform|_os_)/.test(name)) g.add('os');
     return g;
   }
-  // Actual-source Miri imports these payload helpers.
-  if (p === 'examples/_shared/j13b_owned_block.rs' || p === 'examples/_shared/j13b_window_kernel.rs' || p === 'examples/_shared/j13b_payload_actors.rs' || p === 'examples/_shared/j13b_owner_training.rs') return new Set(['fast', 'seam']);
-  if (p === 'examples/_shared/j13b_os_probe.rs' || p === 'examples/_shared/j13b_adaptive_windows.rs') return new Set(['fast', 'seam', 'os']);
   if (/^(benches|examples|fuzz)\//.test(p)) return new Set(['fast']);
   // Cargo-free script packages (module-graph lint, classify-tests) consumed by
   // always-group jobs: no cargo group exercises them, and their top-level
@@ -245,7 +258,7 @@ function arg(name) {
 function filesFromGit(base, head, event) {
   if (zero(base)) return null; // new branch / forced push: no usable base => caller treats as unknown
   try {
-    return git(['diff', '--name-only', `${base}`, `${head}`]).split('\n').filter(Boolean);
+    return git(['diff', '--no-renames', '--name-only', `${base}`, `${head}`]).split('\n').filter(Boolean);
   } catch (e) {
     console.error(`ci-plan: ${e.message}; falling back to a full plan`);
     return null;
@@ -310,7 +323,7 @@ export function docTableMatches(docText, ciText) {
 }
 
 function selftest() {
-  const seam = new Set(['class_leaves_publication_miri', 'j13b_adaptive_windows_native']);
+  const seam = new Set(['class_leaves_publication_miri', 'seam_listed_native']);
   const P = (files, event = 'pull_request', trailerFull = false) => plan({ files, event, trailerFull, seamTests: seam });
   const on = r => Object.keys(r).filter(k => r[k]).sort().join(',');
   // Fixture graph mirroring the workspace shape: root -> mid -> leaf chain, a
@@ -342,16 +355,6 @@ function selftest() {
   // tests / benches / examples without seam names: fast.
   eq(on(P(['tests/foo_bar.rs'])), 'always,fast', 'ordinary test');
   eq(on(P(['benches/r20_prf01_controls_iai.rs', 'examples/e.rs'])), 'always,fast', 'bench+example');
-  eq(on(P(['examples/_shared/j13b_owned_block.rs'])), 'always,fast,seam', 'unsafe judge owner source');
-  eq(on(P(['examples/_shared/j13b_window_kernel.rs'])), 'always,fast,seam', 'actual-source window operation model');
-  eq(on(P(['examples/_shared/j13b_payload_actors.rs'])), 'always,fast,seam', 'actual-source persistent payload actors');
-  eq(on(P(['examples/_shared/j13b_owner_training.rs'])), 'always,fast,seam', 'actual-source training model-rejection guard');
-  eq(on(P(['examples/_shared/j13b_run_stats.rs'])), 'always,fast', 'window statistic record only');
-  eq(on(P(['examples/_shared/j13b_os_probe.rs'])), 'always,fast,os,seam', 'native OS producer and model rejection');
-  eq(on(P(['examples/_shared/j13b_os_sample.rs'])), 'always,fast', 'OS quantity record only');
-  eq(on(P(['examples/_shared/j13b_adaptive_windows.rs'])), 'always,fast,os,seam', 'adaptive native OS windows and model rejection');
-  eq(on(P(['tests/j13b_adaptive_windows_native.rs'])), 'always,fast,os,seam', 'adaptive window model-rejection fixture');
-  eq(on(P(['examples/_shared/j13b_workload.rs'])), 'always,fast', 'safe judge plan/kernel source');
   // test that appears in the loom/miri manifests or is named loom/miri: seam too.
   eq(on(P(['tests/class_leaves_publication_miri.rs'])), 'always,fast,seam', 'miri test');
   eq(on(P(['tests/loom_r20_prf01_summary_transition.rs'])), 'always,fast,seam', 'loom test');
@@ -376,6 +379,11 @@ function selftest() {
   eq(on(P(['crates/platform/proc-probe/src/lib.rs', 'crates/platform/proc-memstat/src/lib.rs'])), 'always,crate_proc,fast,os,seam', 'proc');
   eq(on(P(['crates/core/sefer-segment/src/lib.rs'])), 'always,crate_sefer_segment,fast,seam', 'sefer-segment crate');
   eq(on(P(['crates/core/sefer-alloc-core/src/lib.rs'])), 'always,crate_sefer_alloc_core,fast,seam', 'sefer-alloc-core crate');
+  // An operating-system condition anywhere in a product file adds os.
+  eq(hasOsCondition('#[cfg(all(\n    feature = "x",\n    any(windows, target_os = "linux"),\n))]'), true, 'nested multi-line cfg');
+  eq(hasOsCondition('if cfg!(windows) {}'), true, 'cfg! macro');
+  eq(hasOsCondition('#[cfg(feature = "windows-large-spans")] // cfg(windows)'), false, 'a feature name and a comment are not conditions');
+  eq(on(P(['crates/core/sefer-alloc-core/src/alloc_core/large/alloc_core_large.rs'])), 'always,crate_sefer_alloc_core,fast,os,seam', 'a core file with a Windows branch');
   eq(on(P(['crates/core/sefer-alloc-api/src/lib.rs'])), 'always,crate_sefer_alloc_api,fast,seam', 'sefer-alloc-api crate');
 
   eq(on(P(['crates/brand-new/src/lib.rs'])), 'always,fast,seam', 'unknown crate is conservative');
@@ -564,7 +572,7 @@ function main() {
     const seamTests = seamTestNames();
     for (const line of merges) {
       const [sha, ...subject] = line.split(' ');
-      const files = git(['diff', '--name-only', `${sha}^1`, sha]).split('\n').filter(Boolean);
+      const files = git(['diff', '--no-renames', '--name-only', `${sha}^1`, sha]).split('\n').filter(Boolean);
       let benchOnly = false;
       if (files.includes('Cargo.toml')) benchOnly = cargoTomlBenchOnly(git(['diff', '-U0', `${sha}^1`, sha, '--', 'Cargo.toml']));
       const r = plan({ files, event: 'pull_request', seamTests, cargoBenchOnly: benchOnly });

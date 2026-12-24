@@ -59,11 +59,11 @@ virgin-zero-skip = ["alloc-decommit"]
 
 [dependencies]
 aligned-vmem = { path = "../../platform/aligned-vmem", version = "0.2", default-features = false, features = ["lazy-commit"] }
-sefer-platform = { path = "../../platform/sefer-platform", version = "0.1" }
+sefer-platform = { path = "../../platform/sefer-platform", version = "=0.1.0" }
 size-classes = { path = "../../primitives/size-classes", version = "0.1" }
-sefer-ghost = { path = "../../primitives/sefer-ghost", version = "0.1" }
-sefer-policy = { path = "../sefer-policy", version = "0.1", default-features = false }
+sefer-ghost = { path = "../../primitives/sefer-ghost", version = "=0.1.0" }
+sefer-policy = { path = "../sefer-policy", version = "=0.1.0", default-features = false }
 
 [lints.rust]
 unsafe_code = "deny"
-unexpected_cfgs = { level = "warn", check-cfg = ['cfg(loom)', 'cfg(kani)', 'cfg(sefer_ghost)', 'cfg(miri)', 'cfg(r18_sidecar_scan_bench)', 'cfg(r19_sidecar_summary_oracle)'] }
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(loom)', 'cfg(kani)', 'cfg(sefer_ghost)', 'cfg(miri)'] }

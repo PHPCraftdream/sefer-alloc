@@ -114,9 +114,7 @@ impl EntryHandle {
                 linked: AtomicBool::new(true),
                 ingress: SegmentIngress::new(
                     slot,
-                    matches!(kind, RouteKind::Small | RouteKind::Primordial)
-                        && slot != u32::MAX
-                        && HeapIngress::of(owner).is_some(),
+                    slot != u32::MAX && HeapIngress::of(owner).is_some(),
                 ),
             });
         }

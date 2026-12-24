@@ -18,6 +18,7 @@ on:
           - global_alloc_ops
           - heap_core_ops
           - safe_global_alloc_ops
+          - large_realloc_ops
       seconds:
         description: libFuzzer -max_total_time in seconds
         required: true
@@ -34,7 +35,7 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v5
-      - uses: dtolnay/rust-toolchain@nightly
+      - uses: dtolnay/rust-toolchain@433b34784f5b975f1a98afdfcd8723899f9db394 # nightly
         with:
           # Same musl/gnu-target note as the `fuzz-build` job of ci.yml: cargo-fuzz links
           # against the prebuilt std of the build target; the runner's default
@@ -65,7 +66,7 @@ jobs:
           echo "ASAN_SYMBOLIZER_PATH=$symbolizer" >> "$GITHUB_ENV"
           echo "ASAN_OPTIONS=symbolize=1:allow_addr2line=1" >> "$GITHUB_ENV"
       - name: Install cargo-fuzz
-        uses: taiki-e/install-action@v2
+        uses: taiki-e/install-action@4fead11d320dd82fe0017341561c0da863a5896b # v2
         with:
           tool: cargo-fuzz
       - name: Validate seconds

@@ -25,6 +25,7 @@
 /// "Large-THP handles" section in
 /// `LargeCacheConfig` for the full picture.
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Default)]
+#[non_exhaustive]
 pub enum ThpExtent {
     /// Advise from the mapping base through `min(payload_end, usable span)`,
     /// then 2 MiB granule/budget clamps — not requested-size bytes from the

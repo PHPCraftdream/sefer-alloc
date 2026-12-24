@@ -57,7 +57,7 @@ split the same day.)
     spinlock), `registry::heap_slot` (the single load-bearing `unsafe impl
     Sync` in the crate), `alloc_core::sidecar` (the shared lazily-materialised
     sidecar deref boundary, on the `production` path via
-    `alloc-segment-directory` + `class-aware-dirty`), and
+    `alloc-segment-directory`; `class-aware-dirty` was removed later), and
     `alloc_core::large_cache_extended`. Additionally, `alloc_core::dirty_by_class`
     has `loom_class_aware_dirty` but per ci.yml's own note that model uses
     hand-rolled `loom::sync` atomics, not the real `PerClassDirty`/`RacyPtrCell`
@@ -257,17 +257,7 @@ Item 188 is CLOSED (2026-10-13); it is not a current record here — its closure
     - **Next trigger:** a hardened/batch or Miri coverage edit: execute a bounded real shipping refill/drain under strict provenance with explicit feature/path activation and appropriate negative controls; preserve item 164's known-red distinction.
     - **Evidence:** `docs/reviews/2026-10-08-src-review-xxs-round-17-P4.md` R17-UNS-05 and R18 closure boundary; `RESOLVED.md` item 179; `scripts/miri.mjs`, `.github/workflows/ci.yml`; `src/registry/heap_core/alloc/batch.rs`.
 
-221. **[T] Unconfirmed hypotheses: lazy `RtlDllShutdownInProgress` resolution inside lock waits; abort from `HeapLease::drop` while `panicking()`.** (Filed 2026-10-15, round-6 src review.)
-
-    > **Current state**
-    > - **Status:** PARTIAL — R6-T54 static disposition landed (dated execution notes in this card); no runtime witnesses were executed, so the hypotheses are documented, not proven.
-    > - **Current:** item 221's dated R6-T54 notes analyze both claims by source reading; no code change was needed. Remaining: targeted witnesses if the owner wants runtime proof.
-    > - **Next trigger:** reopen only on a concrete loader-lock wait scenario or evidence that `HeapLease::drop` can abort during unwinding.
-    > - **Evidence:** `docs/agent_reviews_round6/concurrency_review.md` R6-CC-9; task R6-T54.
-    > - **Round 6 execution (2026-10-15, task R6-T54):** static analysis; no code change landed this round.
-    >   (1) Lazy exit-detector resolution (`RtlDllShutdownInProgress`, `src/global/process_exit.rs`): the original premise is narrower than assumed. `bind_slow_tagged`/`bind_slow_tagged_with_config` already call `process_exit_in_progress()` FIRST (`src/global/tls_heap.rs:509`/:526), and that call resolves the address on first use — so on the first-bind path the resolution already happens before any allocator lock is held, and a prime placed there would only duplicate the existing check. A first probe can still land inside a wait when the thread's first exit-check happens elsewhere: the directory's `lock_unless_exiting` closures (`src/registry/segment_route/directory.rs:864`/:896/:930/:961 — reachable for a thread that already holds `fallback::LOCK`, the only permitted nesting, while it spins on a shard lock), the fallback lock's own acquisition check (`src/global/fallback.rs:327`/:536 — the probe runs in the wait loop before the lock is won), and the exit paths (`tls_heap.rs:304`). Whether that residual justifies a prime is an owner decision: a real deadlock needs the loader APIs to block on a lock some thread holds while that thread waits on `fallback::LOCK`, which is not derivable from this code (`GetModuleHandleW` takes the loader's SRW module tables, not allocator locks), and the cached `QUERY` limits repeat lookups once a result is published (threads that race on the unresolved state can each run one lookup). Disposition: documented here instead of priming; revisit only with a concrete loader-blocking scenario.
-    >   (2) Abort from `HeapLease::drop` while `panicking()` via `finish_bind` rollback (`src/global/tls_heap.rs` :595/:607/:633): NOT reachable on supported targets today. `claim_impl`'s constructor uses the OS aperture only and never the global allocator (`HeapCore::new` doc, `src/registry/heap_core/core.rs`: "Construction uses the OS aperture only ... never `std::alloc`, upholding M5"), so no nested bind can occur inside an unwinding claim; and `LOCAL`/`GUARD` `try_with` failures require already-destroyed TLS, which cannot happen mid-unwind on the native-TLS targets this crate supports. Residual: a `!target_thread_local` target (see (3)) or any future global allocation inside the claim path — keep the `panicking()` abort guard in `HeapLease::drop`.
-    >   (3) Г-1 (`memory_safety_review.md`, TLS without native `target_thread_local`): every target in README §"Target support" (x86_64 linux-gnu/windows-msvc, aarch64 linux-gnu/apple-darwin) has native TLS, and `LOCAL` is a Drop-less `const` `Cell` — no destructor registration and no first-touch heap allocation — so `current_for_alloc` cannot recurse into `SeferAlloc::alloc` there. On non-native-TLS targets the recursion hazard is real, but the README explicitly claims nothing for them ("expected to work, not CI-tested, no claim"); no README correction needed. Residual documented here.
+221. **CLOSED** (2026-12-24, task #613): the second hypothesis was real and is fixed by task #610: `process::exit` from a panic hook aborted in `HeapLease::drop` (`tests/exit_from_panic_hook_keeps_code.rs`). The first stays as analysed below: the lookup runs once, before any lock. Full card in RESOLVED.md.
 
 222. **[T] Miri aspect of R6-MS-1: a Miri test on `exact-span-large` where a foreign address in the key window must be rejected with no UB diagnostic (after R6-T22).** (Filed 2026-10-15, round-6 src review.)
 

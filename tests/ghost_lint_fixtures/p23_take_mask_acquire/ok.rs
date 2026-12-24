@@ -1,7 +1,7 @@
 impl HeapIngress {
     fn notify(&self, slot: u32) {
         let s = slot as usize;
-        self.mask[s / 64].fetch_or(1 << (s % 64), Ordering::Relaxed);
+        self.mask[s / 64].fetch_or(1 << (s % 64), Ordering::Release);
         self.summary.fetch_or(1 << (s / 64), Ordering::Release);
     }
 

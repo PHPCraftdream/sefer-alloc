@@ -57,10 +57,6 @@ pub use alloc_stats::AllocStats;
 pub use maintenance_service::MaintenanceService;
 pub use maintenance_start_error::MaintenanceStartError;
 pub use sefer_alloc::SeferAlloc;
-#[cfg(feature = "carve-first")]
-pub use sefer_alloc::SeferConfig;
-#[cfg(feature = "large-dense-levers")]
-pub use sefer_alloc::SeferDenseConfig;
 
 // `#[doc(hidden)]` test-only hook (task L4): lets the fallback panic-safety
 // regression test (`tests/regression_fallback_panic_lock.rs`) reach the

@@ -239,18 +239,14 @@ pub use validate_page_size::validate_page_size;
 #[cfg(feature = "bench-internals")]
 mod bench_internals;
 #[cfg(feature = "bench-internals")]
+pub use bench_internals::advice::AdviceReleaseCause;
+#[cfg(feature = "bench-internals")]
 #[doc(hidden)]
 pub use bench_internals::advice::{
     AdviceCapture, AdviceCaptureSnapshot, AdviceEvent, AdviceEventLog, AdviceLifetimeLedger,
     AdviceLifetimeSnapshot, AdviceReleaseMarker, AdviceReleaseScope, AdviceReplay,
     AdviceReplaySnapshot, AdviceWindowSnapshot,
 };
-// Task #391 stage 2: the release-cause attribution surface is exported only
-// when the crate's EMPTY `large-cache-idle-release` mirror feature is on
-// (forwarded from the owner's own idle-release feature); idle OFF → the
-// public API is exactly the pre-tagging one.
-#[cfg(all(feature = "bench-internals", feature = "large-cache-idle-release"))]
-pub use bench_internals::advice::AdviceReleaseCause;
 #[cfg(feature = "bench-internals")]
 pub use bench_internals::{
     huge_decommit_attempts, reset_bench_internals_counters, unix_exact_reserve_attempts,

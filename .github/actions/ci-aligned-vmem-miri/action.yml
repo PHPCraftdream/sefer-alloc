@@ -3,7 +3,7 @@ description: Original aligned-vmem-miri job steps
 runs:
   using: composite
   steps:
-    - uses: dtolnay/rust-toolchain@nightly
+    - uses: dtolnay/rust-toolchain@433b34784f5b975f1a98afdfcd8723899f9db394 # nightly
       with:
         components: miri
     # Two runs: default features and --all-features (lazy-commit +

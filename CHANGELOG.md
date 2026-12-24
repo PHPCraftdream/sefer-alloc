@@ -20,6 +20,70 @@ see [docs/changelog/README.md](docs/changelog/README.md) for the table of conten
 
 ## [0.3.0] (unreleased)
 
+### A foreign free of a Large block notifies its owner, task #618 (2026-12-24)
+
+- [perf(runtime)] The owner looked for Large blocks other threads had freed four table slots per call, round robin, so with many live Large blocks a freed one waited for many calls. Each such free now sets the owner's notification bit, as frees of small blocks do, and the next Large call or magazine miss retires up to four of exactly those. With 1000 live blocks of 1 MiB and a second thread freeing them, `production` on Linux takes 5.5 µs instead of 9.3 µs per step at a peak of 1012 MiB instead of 1182 MiB (`docs/perf/P673_LARGE_HANDOFF.md`). Builds with `numa-aware` keep the walk.
+- [test] `large_free_notifies_owner`, the loom case `l5_a_large_publication_is_retired_or_stays_notified`, three ghost rules.
+
+### Closed experiments are gone, task #616 (2026-12-24)
+
+- [chore] The features `carve-first`, `large-dense-levers` and `free-route-bank-first` are removed with their settings (`SeferConfig`, `SeferDenseConfig`) and code. No release had them, and none was in `production` or `production-fast`; their measurements did not justify them. The reports in `docs/perf` stay, the code is at the tag `archive/experiments-20261224` of the fork.
+- [chore] Also gone: the build switches `r18_sidecar_scan_bench`, `r19_sidecar_summary_oracle`, `r19_prf01_producer_control` and `r20_prf01_c3_oracle` with their benches and runners, the counters of the never-built in-place medium growth (`dbg_opt_h_*`), and the parts of `RunMap` and `LargeThpControlSelector` that only tests called.
+- [chore] `sefer-alloc` no longer lists `once-ptr-cell` as its own dependency; `sefer-registry` still uses it. `aligned-vmem` loses the empty feature `large-cache-idle-release`, which no release had.
+- [chore] The judges of the closed huge-page and big-block studies are gone (`g1_j13b_judge`, `g1_big_judge`, their shared code, scripts, tests and the CI job `j13b-judge-preparation`). The tests of the shipped huge-page policy (`j13b_control_*`, `j13b_thp_*`, `j13b_cadence_*`, `j13b_learning_*`) stay.
+- [test] The tests, ghost rules and CI rows of these features went with them.
+
+### One call does a bounded amount of work, task #611 (2026-12-24)
+
+- [perf(runtime)] Decay after a pause gave back everything that was due inside one call: 40 ms for one Large allocation in `production` after nine idle seconds (`docs/perf/P669_LONGEST_CALL.md`). One call now releases at most about 16 MiB, or one span when it is larger; the next Large calls release the rest without reading the clock. The same holds for the shared small pool of `peak-retention` (four segments per call) and the idle memory of `large-region`, also when its density gate opens or closes. A program that makes a single Large call after the pause therefore keeps the rest until its next one.
+- [perf(runtime)] A miss that finds nothing in the heap drained every segment other threads had freed into. It stops at the first segment that yields a useful block; the others stay marked for the next miss.
+- [bench] `p669_longest_call`: the longest single call after a pause.
+- [test] `decay_returns_memory_in_slices`, `one_miss_drains_one_segment`, and the loom case `l4_a_stop_returns_the_rest`.
+
+### Tests that no CI command ran, task #614 (2026-12-24)
+
+- [CI] `verify-test-ci-rows.mjs` matches the `cfg` of every root test with every CI command. It found 24 tests that never ran, among them checks against a forged `Layout` in `realloc` and one test written the same day. Fifteen have rows now; the other nine are listed with their reason. The THP rows fail on a host without THP `madvise` instead of passing empty.
+- [test] The whole suite runs in the layout that ships: release builds have no state byte per block, and every other row was a debug build. `dbg_is_free_for` reads the free lists there, so its tests check something in that layout too.
+- [test] `large_region_threads` (the shipped `Auto` mode with foreign frees and exiting owners), `large_region_refusals` (the size limit, a refused mapping, a refused route). Five older files check what their names promise: they passed on an empty cache, a null pointer, or a block still in the magazine.
+
+### Settings that did nothing or switched other things off, task #612 (2026-12-24)
+
+- [correctness fix] `SeferAlloc::with_profile(Profile::new(), choice)` set the pool and the headroom to their own defaults explicitly, and an explicit value switches `peak-retention` and `large-region` off. An axis left at its default now writes nothing, so the default profile equals `SeferAlloc::new(choice)` in `production-fast` too.
+- [correctness fix] With `small-pool-adaptive` (in `production`), `pool_segments` and `pool_byte_cap` had no effect except `0`. An explicit baseline is now the floor of the adaptive target: it starts there and decay does not lower it further. Without an explicit baseline nothing changes.
+- **Breaking:** `LargeCacheConfig` and `SmallSegmentPoolConfig` are `#[non_exhaustive]`. Their fields were private in 0.2.1 and became public by accident; build them with `new` and the setters.
+- **Breaking:** `LargeThpMode`, `ThpExtent`, `ThpOrigins` and `HugePagePolicyError` are `#[non_exhaustive]`. The setter `decommit_cached_payload(bool)` is gone: the constructor takes the choice.
+- [correctness fix] Turning one feature on no longer removes the API of another. Under `numa-aware` the `HugePagePolicy` types and methods stay and the setter returns `HugePagePolicyError::Unsupported`; `release_after_idle()` stays under `large-cache-adaptive` and `numa-aware` and resolves to `Lazy`.
+- [build] The internal crates (`sefer-policy`, `sefer-segment`, `sefer-alloc-core`, `sefer-registry`, `sefer-platform`, `sefer-ghost`, `sefer-concurrent`) are required by exact version: they promise no compatibility, and a later 0.1.x must not reach a released `sefer-alloc`. A build that gives them different `debug-assertions` is refused at compile time; it would have dropped every free.
+- [docs] The default budget of the Large cache and `LargeCachePolicy::DiverseTurnover` are described as they work.
+- [test] `api_under_excluding_features`; `an_explicit_baseline_is_the_floor_of_the_target`; `profile` compares `peak-retention` and `large-region` with the default config.
+
+### CI and packaging: checks that could stay green or never run, task #615 (2026-12-24)
+
+- [CI] AddressSanitizer stops at the first error; a bad copy was printed and the job stayed green. A waiting run of `main` is no longer dropped by a newer one. A red evidence registry no longer skips its two other checks. A change to any product file with an operating-system condition runs the Windows and macOS jobs, and a renamed file counts under its old path too. `production-fast` is checked on Rust 1.93 and on macOS.
+- [CI] The third-party actions (`dtolnay/rust-toolchain`, `taiki-e/install-action`) are pinned by commit. The step that installs Miri and the nightly compiler still takes the current nightly.
+- [build] The root package is an allow list: sources, README, CHANGELOG, SECURITY and licences. Before, `docs/perf` (243 MB) went into it, above the 10 MB limit of crates.io. `verify-root-package-list.mjs` checks the list and the size.
+- [build] `release.yml` can publish the crates `sefer-alloc` needs (`sefer-ghost`, `sefer-policy`, `sefer-concurrent`, `sefer-alloc-core`, `sefer-registry`) and `sefer-alloc-api`; `verify-release-crates.mjs` keeps the lists complete. Still open for 0.3.0, for the owner: a new version of `aligned-vmem` and the protected `crates-io` environment.
+
+### fix: five small defects of the audit, task #610 (2026-12-24)
+
+- [correctness fix] `std::process::exit` from a panic hook, or from a `Drop` during unwinding, aborted with "heap lease dropped while panicking" and lost the exit code. The process now ends with its code (item 221).
+- [correctness fix] `hardened` leaked a Large block that `realloc` had shrunk in place because the smaller block could not be allocated: its free was taken for a layout mismatch.
+- [correctness fix] In debug builds the extension of the Large cache (about 16 KiB) went through the stack of the thread that frees its ninth cached span; 48 KiB overflowed. It is now written in place. Release builds were not affected.
+- [correctness fix] `fatal` could wait for std's stderr lock instead of ending the process. It writes to the raw descriptor.
+- [correctness fix] `windows-64k-pages`, `windows-large-64k-pages`: one refusal for lack of memory switched 64 KiB pages off for the whole process. Only other refusals do now.
+- [test] `exit_from_panic_hook_keeps_code`, `hardened_frees_oom_shrunk_large`, `large_cache_extension_small_stack`, `fatal_takes_no_lock`. The Windows refusal has no test: running out of commit cannot be forced safely in CI.
+
+### fix: a heap gives back what it holds before it reports out of memory, task #609 (2026-12-24)
+
+- [correctness fix] `alloc` could return null, which usually aborts the program, while the heap itself held free memory. Three cases now release it and try once more. (1) The OS refuses a reservation: the whole Large cache is given back, not only the small-segment pool (and, in `production-fast`, the shared-budget part of the cache). (2) A Large `alloc`, `alloc_zeroed` or moving `realloc` fails: Large blocks that other threads freed are all collected; before, only four slots were looked at. (3) The table of 4095 segments is full: empty pooled segments give up their slots.
+- [perf(opt-in)] `large-region`: a refused region no longer empties the pool and the cache; the block takes the ordinary path. No speedup is claimed.
+- [test] `oom_gives_retained_memory_back`, with the new hook `AllocCore::dbg_refuse_next_reserves`.
+
+### fix: a segment found by the remote-free drain could be returned to the OS before use, task #608 (2026-12-24)
+
+- [correctness fix] When a heap drained remote frees, it remembered the first segment with a free block and went on draining the other notified segments. If that segment had become empty it sat in the small-segment pool, and the pool decay, run by a later admission in the same loop, could unmap it; the heap then read its header and served blocks from it. Reachable in `production` and `production-fast` from correct programs: several segments emptied by other threads, none with a lower table index holding a free block of the class, and a decay interval (1000 ms by default) ending inside the loop. The found segment now leaves the pool at once. Found by reading the code (audit topic 2); no crash was reported.
+- [test] `ingress_hit_survives_pool_decay`: with `decay_interval_ms(0)` the decay runs at every admission.
+
 ### Bench: P668, the whole `production-fast` against mimalloc, task #594 (2026-12-24)
 
 - [measurement] Thirty hosts per system. Not met by the preregistered rule, in `wild` only: on Linux EPYC 9V74 (upper bound 1.1051 against 1.10), on Windows the pool of all hosts (1.0941 [1.0824; 1.1060]), EPYC 7763 (1.1285) and EPYC 9V74 (upper bound 1.1033). The other 61 of 64 cells of CPU class and scenario pass, dense Large blocks in all of them; no memory breach (`docs/perf/P668_RESULTS.md`). No code or default changed.

@@ -11,7 +11,7 @@
 //! `AdviceCapture` and the global tuple publication are both one-shot,
 //! process-global, so the three scenarios run as isolated children of this
 //! integration-test binary (established `current_exe` + `--exact` + env-case
-//! pattern, as in tests/j13b_advice_capture_native.rs): each child publishes
+//! pattern): each child publishes
 //! at most one config and runs one capture. `AdviceCapture::begin_native()`
 //! is called before the relevant allocation and the FRESH event matching the
 //! requested 4 MiB is snapshotted.

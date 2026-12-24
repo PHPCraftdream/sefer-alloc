@@ -1,0 +1,56 @@
+# job 159414188598
+745fefa0ce55697bfd588c950424f7726bc07d2f
+745fefa0ce55697bfd588c950424f7726bc07d2f
+P673 Linux 1 old-production {"arm":"sefer","ns_per_step":9479,"peak_mib":1182,"live_mib":1000}
+P673 Linux 1 new-production {"arm":"sefer","ns_per_step":5674,"peak_mib":1012,"live_mib":1000}
+P673 Linux 1 old-fast {"arm":"sefer","ns_per_step":7929,"peak_mib":1260,"live_mib":1000}
+P673 Linux 1 new-fast {"arm":"sefer","ns_per_step":7133,"peak_mib":1123,"live_mib":1000}
+P673 Linux 1 mi {"arm":"mimalloc","ns_per_step":8678,"peak_mib":1181,"live_mib":1000}
+P673 Linux 2 old-production {"arm":"sefer","ns_per_step":10530,"peak_mib":1180,"live_mib":1000}
+P673 Linux 2 new-production {"arm":"sefer","ns_per_step":5245,"peak_mib":1013,"live_mib":1000}
+P673 Linux 2 old-fast {"arm":"sefer","ns_per_step":9208,"peak_mib":1260,"live_mib":1000}
+P673 Linux 2 new-fast {"arm":"sefer","ns_per_step":6711,"peak_mib":1077,"live_mib":1000}
+P673 Linux 2 mi {"arm":"mimalloc","ns_per_step":6723,"peak_mib":1203,"live_mib":1000}
+P673 Linux 3 old-production {"arm":"sefer","ns_per_step":8928,"peak_mib":1181,"live_mib":1000}
+P673 Linux 3 new-production {"arm":"sefer","ns_per_step":5534,"peak_mib":1012,"live_mib":1000}
+P673 Linux 3 old-fast {"arm":"sefer","ns_per_step":8044,"peak_mib":1264,"live_mib":1000}
+P673 Linux 3 new-fast {"arm":"sefer","ns_per_step":6826,"peak_mib":1077,"live_mib":1000}
+P673 Linux 3 mi {"arm":"mimalloc","ns_per_step":6054,"peak_mib":1155,"live_mib":1000}
+P673 Linux 4 old-production {"arm":"sefer","ns_per_step":9212,"peak_mib":1184,"live_mib":1000}
+P673 Linux 4 new-production {"arm":"sefer","ns_per_step":5347,"peak_mib":1010,"live_mib":1000}
+P673 Linux 4 old-fast {"arm":"sefer","ns_per_step":7716,"peak_mib":1260,"live_mib":1000}
+P673 Linux 4 new-fast {"arm":"sefer","ns_per_step":6712,"peak_mib":1077,"live_mib":1000}
+P673 Linux 4 mi {"arm":"mimalloc","ns_per_step":6612,"peak_mib":1207,"live_mib":1000}
+P673 Linux 5 old-production {"arm":"sefer","ns_per_step":9316,"peak_mib":1185,"live_mib":1000}
+P673 Linux 5 new-production {"arm":"sefer","ns_per_step":6110,"peak_mib":1013,"live_mib":1000}
+P673 Linux 5 old-fast {"arm":"sefer","ns_per_step":7853,"peak_mib":1260,"live_mib":1000}
+P673 Linux 5 new-fast {"arm":"sefer","ns_per_step":8347,"peak_mib":1077,"live_mib":1000}
+P673 Linux 5 mi {"arm":"mimalloc","ns_per_step":8070,"peak_mib":1157,"live_mib":1000}
+# job 159414189134
+745fefa0ce55697bfd588c950424f7726bc07d2f
+745fefa0ce55697bfd588c950424f7726bc07d2f
+P673 Windows 1 old-production {"arm":"sefer","ns_per_step":5725,"peak_mib":1251,"live_mib":1000}
+P673 Windows 1 new-production {"arm":"sefer","ns_per_step":4952,"peak_mib":1077,"live_mib":1000}
+P673 Windows 1 old-fast {"arm":"sefer","ns_per_step":6010,"peak_mib":1250,"live_mib":1000}
+P673 Windows 1 new-fast {"arm":"sefer","ns_per_step":5263,"peak_mib":1076,"live_mib":1000}
+P673 Windows 1 mi {"arm":"mimalloc","ns_per_step":4640,"peak_mib":1039,"live_mib":1000}
+P673 Windows 2 old-production {"arm":"sefer","ns_per_step":5923,"peak_mib":1251,"live_mib":1000}
+P673 Windows 2 new-production {"arm":"sefer","ns_per_step":5053,"peak_mib":1075,"live_mib":1000}
+P673 Windows 2 old-fast {"arm":"sefer","ns_per_step":6193,"peak_mib":1253,"live_mib":1000}
+P673 Windows 2 new-fast {"arm":"sefer","ns_per_step":5366,"peak_mib":1076,"live_mib":1000}
+P673 Windows 2 mi {"arm":"mimalloc","ns_per_step":4516,"peak_mib":1039,"live_mib":1000}
+P673 Windows 3 old-production {"arm":"sefer","ns_per_step":9122,"peak_mib":1256,"live_mib":1000}
+P673 Windows 3 new-production {"arm":"sefer","ns_per_step":5150,"peak_mib":1073,"live_mib":1000}
+P673 Windows 3 old-fast {"arm":"sefer","ns_per_step":5820,"peak_mib":1252,"live_mib":1000}
+P673 Windows 3 new-fast {"arm":"sefer","ns_per_step":5418,"peak_mib":1075,"live_mib":1000}
+P673 Windows 3 mi {"arm":"mimalloc","ns_per_step":4519,"peak_mib":1039,"live_mib":1000}
+P673 Windows 4 old-production {"arm":"sefer","ns_per_step":5628,"peak_mib":1250,"live_mib":1000}
+P673 Windows 4 new-production {"arm":"sefer","ns_per_step":4789,"peak_mib":1073,"live_mib":1000}
+P673 Windows 4 old-fast {"arm":"sefer","ns_per_step":5853,"peak_mib":1251,"live_mib":1000}
+P673 Windows 4 new-fast {"arm":"sefer","ns_per_step":5369,"peak_mib":1076,"live_mib":1000}
+P673 Windows 4 mi {"arm":"mimalloc","ns_per_step":4742,"peak_mib":1039,"live_mib":1000}
+P673 Windows 5 old-production {"arm":"sefer","ns_per_step":5706,"peak_mib":1254,"live_mib":1000}
+P673 Windows 5 new-production {"arm":"sefer","ns_per_step":4869,"peak_mib":1075,"live_mib":1000}
+P673 Windows 5 old-fast {"arm":"sefer","ns_per_step":7965,"peak_mib":1250,"live_mib":1000}
+P673 Windows 5 new-fast {"arm":"sefer","ns_per_step":5423,"peak_mib":1075,"live_mib":1000}
+P673 Windows 5 mi {"arm":"mimalloc","ns_per_step":4593,"peak_mib":1039,"live_mib":1000}

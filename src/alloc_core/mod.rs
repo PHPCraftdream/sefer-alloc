@@ -61,13 +61,7 @@ pub use sefer_alloc_core::alloc_core::large::region::RunMap;
 // unconditional (`alloc-core` + `alloc-decommit`) gating.
 #[cfg(feature = "alloc-core")]
 #[cfg(feature = "alloc-decommit")]
-#[cfg_attr(
-    all(
-        feature = "large-cache-idle-release",
-        any(feature = "large-cache-adaptive", feature = "numa-aware"),
-    ),
-    allow(unused_imports)
-)]
+#[allow(unused_imports)] // most of its users are optional
 pub use sefer_alloc_core::alloc_core::policy;
 #[cfg(feature = "alloc-core")]
 #[cfg(feature = "alloc-decommit")]
@@ -88,11 +82,9 @@ pub use sefer_alloc_core::alloc_core::{
     LargeRegionConfig, LargeRegionMode, LargeRegionStats, ResolvedLargeRegion,
 };
 // Task #343 Stage B v1: runtime huge-page policy value types; the setter /
-// getter on `SeferAlloc` additionally gate on `alloc-global`, and the whole
-// mechanism is absent under `numa-aware`.
+// getter on `SeferAlloc` additionally gate on `alloc-global`.
 #[cfg(feature = "alloc-core")]
 #[cfg(feature = "alloc-decommit")]
-#[cfg(not(feature = "numa-aware"))]
 pub use sefer_alloc_core::alloc_core::policy::large_thp_runtime::{
     HugePagePolicy, HugePagePolicyError, HugePagePolicySnapshot,
 };

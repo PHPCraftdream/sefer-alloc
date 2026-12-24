@@ -26,14 +26,6 @@ impl AllocCore {
         directory_stats::directory_hits().load(core::sync::atomic::Ordering::Relaxed)
     }
 
-    /// R7-A0: process-wide stale directory hits. Reads 0 unless the
-    /// applicable `alloc-stats` increment path is enabled.
-    #[doc(hidden)]
-    #[must_use]
-    pub fn dbg_directory_stale_hits() -> u64 {
-        directory_stats::directory_stale_hits().load(core::sync::atomic::Ordering::Relaxed)
-    }
-
     /// R7-A0: process-wide directory fallback scans. Reads 0 unless the
     /// applicable `alloc-stats` increment path is enabled.
     #[doc(hidden)]
@@ -51,36 +43,6 @@ impl AllocCore {
     #[must_use]
     pub fn dbg_directory_words_examined() -> u64 {
         directory_stats::directory_words_examined().load(core::sync::atomic::Ordering::Relaxed)
-    }
-
-    /// STAGE-1 DIAGNOSTIC ONLY (R21-2, task #351): process-wide count of
-    /// cross-class Small/Primordial grow attempts that reach OPT-H's
-    /// (proposed, not-yet-implemented — see
-    /// `docs/perf/R20_3_INPLACE_MEDIUM_GROW_DESIGN.md`) precondition-1 check
-    /// in `AllocCore::realloc_inplace_fast_path_known_base`.
-    /// This is the Stage-1 hit-rate DENOMINATOR; pairs with
-    /// [`dbg_opt_h_hits`](Self::dbg_opt_h_hits). Relaxed load — diagnostic
-    /// only. Reads 0 unless `alloc-stats` is on (the increment site is
-    /// gated); the accessor is always compiled so callers need no `#[cfg]`.
-    #[doc(hidden)]
-    #[must_use]
-    pub fn dbg_opt_h_attempts() -> u64 {
-        crate::alloc_core::alloc_core::counters::OPT_H_ATTEMPTS
-            .load(core::sync::atomic::Ordering::Relaxed)
-    }
-
-    /// STAGE-1 DIAGNOSTIC ONLY (R21-2, task #351): process-wide count of
-    /// cross-class Small/Primordial grow attempts (counted by
-    /// [`dbg_opt_h_attempts`](Self::dbg_opt_h_attempts)) where ALL SIX of
-    /// OPT-H's preconditions additionally held (design §2.1). This is the
-    /// Stage-1 hit-rate NUMERATOR. Relaxed load — diagnostic only. Reads 0
-    /// unless `alloc-stats` is on; the accessor is always compiled so callers
-    /// need no `#[cfg]`.
-    #[doc(hidden)]
-    #[must_use]
-    pub fn dbg_opt_h_hits() -> u64 {
-        crate::alloc_core::alloc_core::counters::OPT_H_HITS
-            .load(core::sync::atomic::Ordering::Relaxed)
     }
 
     /// R34-23 (task #542) path-activation oracle: process-wide count of

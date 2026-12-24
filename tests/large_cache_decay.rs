@@ -70,10 +70,7 @@ fn decay_releases_excess_over_target() {
 
     let used_before = match fill_cache(&mut ac, l, 2) {
         Some(u) if u > 0 => u,
-        _ => {
-            eprintln!("OOM or cache empty — skipping decay_releases_excess_over_target");
-            return;
-        }
+        _ => panic!("OOM or cache empty"),
     };
 
     ac.dbg_set_decay_config(5000, 0, 0);
@@ -105,10 +102,7 @@ fn decay_respects_headroom() {
     // Discover actual span size.
     let span_size = match fill_cache(&mut ac, l, 1) {
         Some(s) if s > 0 => s,
-        _ => {
-            eprintln!("OOM — skipping decay_respects_headroom");
-            return;
-        }
+        _ => panic!("OOM"),
     };
 
     // Fill cache with 2 spans so there is a clear excess over headroom=span_size.
@@ -117,28 +111,14 @@ fn decay_respects_headroom() {
     let l_large = layout(8); // different size to occupy the second slot
     let p1 = ac.alloc(l_small);
     let p2 = ac.alloc(l_large);
-    if p1.is_null() || p2.is_null() {
-        if !p1.is_null() {
-            // SAFETY (R6-MS-1/2): honoring the `unsafe fn` contract — the pointer was returned by a prior matching alloc in this test, is live, and is freed exactly once here.
-            unsafe { ac.dealloc(p1, l_small) };
-        }
-        if !p2.is_null() {
-            // SAFETY (R6-MS-1/2): honoring the `unsafe fn` contract — the pointer was returned by a prior matching alloc in this test, is live, and is freed exactly once here.
-            unsafe { ac.dealloc(p2, l_large) };
-        }
-        eprintln!("OOM — skipping decay_respects_headroom");
-        return;
-    }
+    assert!(!p1.is_null() && !p2.is_null(), "OOM");
     // SAFETY (R6-MS-1/2): honoring the `unsafe fn` contract — the pointer was returned by a prior matching alloc in this test, is live, and is freed exactly once here.
     unsafe { ac.dealloc(p1, l_small) };
     // SAFETY (R6-MS-1/2): honoring the `unsafe fn` contract — the pointer was returned by a prior matching alloc in this test, is live, and is freed exactly once here.
     unsafe { ac.dealloc(p2, l_large) };
 
     let used_before = ac.dbg_large_cache_used();
-    if used_before == 0 {
-        eprintln!("cache empty — skipping decay_respects_headroom");
-        return;
-    }
+    assert_ne!(used_before, 0, "cache empty");
 
     // Set headroom = exactly one span size; rate = 100% of excess (flush instantly).
     ac.dbg_set_decay_config(10_000, 0, span_size);
@@ -176,16 +156,10 @@ fn decay_skips_when_under_target() {
 
     let used = match fill_cache(&mut ac, l, 1) {
         Some(s) => s,
-        None => {
-            eprintln!("OOM — skipping decay_skips_when_under_target");
-            return;
-        }
+        None => panic!("OOM"),
     };
 
-    if used == 0 {
-        // Cache didn't hold anything (rare edge case): still valid, nothing to test.
-        return;
-    }
+    assert_ne!(used, 0, "the cache did not keep the freed span");
 
     // Set headroom LARGER than what's in the cache → no excess.
     let big_headroom = used * 10;
@@ -224,10 +198,7 @@ fn decay_interval_respected() {
     // Warm up: fill the cache so there is something to lose.
     match fill_cache(&mut ac, l, 1) {
         Some(s) if s > 0 => s,
-        _ => {
-            eprintln!("OOM — skipping decay_interval_respected");
-            return;
-        }
+        _ => panic!("OOM"),
     };
     let used_initial = ac.dbg_large_cache_used();
 
@@ -302,10 +273,7 @@ fn zero_interval_decays_on_first_eligible_op() {
     // organic tick and op_count stays 0).
     let used = match fill_cache(&mut ac, l, 2) {
         Some(u) if u > 0 => u,
-        _ => {
-            eprintln!("OOM or cache empty — skipping zero_interval_decays_on_first_eligible_op");
-            return;
-        }
+        _ => panic!("OOM or cache empty"),
     };
 
     // Arm interval=0 / headroom=0 / rate=100%. This also resets
@@ -315,10 +283,7 @@ fn zero_interval_decays_on_first_eligible_op() {
     // A single large alloc is the first eligible organic event (its decay tick
     // runs at the entry of `alloc_large`, before the cache lookup).
     let p = ac.alloc(l);
-    if p.is_null() {
-        eprintln!("OOM — skipping zero_interval_decays_on_first_eligible_op");
-        return;
-    }
+    assert!(!p.is_null(), "OOM");
     let used_after_first_op = ac.dbg_large_cache_used();
     // SAFETY (R6-MS-1/2): honoring the `unsafe fn` contract — the pointer was returned by the matching alloc above, is live, and is freed exactly once here.
     unsafe { ac.dealloc(p, l) };
@@ -357,19 +322,11 @@ fn zero_interval_ticks_on_every_eligible_op() {
     // organic decay; op_count stays 0). After this: cache = [s1, s2].
     let s1 = match fill_cache(&mut ac, l1, 1) {
         Some(u) if u > 0 => u,
-        _ => {
-            eprintln!("OOM — skipping zero_interval_ticks_on_every_eligible_op");
-            return;
-        }
+        _ => panic!("OOM"),
     };
     let both = match fill_cache(&mut ac, l2, 1) {
         Some(u) if u > s1 => u,
-        _ => {
-            eprintln!(
-                "OOM or unexpected cache state — skipping zero_interval_ticks_on_every_eligible_op"
-            );
-            return;
-        }
+        _ => panic!("OOM or unexpected cache state"),
     };
     let s2 = both - s1;
     assert_ne!(
@@ -387,10 +344,7 @@ fn zero_interval_ticks_on_every_eligible_op() {
     let layouts = [l1, l2, l1, l2, l1, l2, l1, l2];
     for (cycle, (&l, &want)) in layouts.iter().zip(expected.iter()).enumerate() {
         let ptr = ac.alloc(l);
-        if ptr.is_null() {
-            eprintln!("OOM at cycle {cycle} — skipping zero_interval_ticks_on_every_eligible_op");
-            return;
-        }
+        assert!(!ptr.is_null(), "OOM at cycle {cycle}");
         // SAFETY (R6-MS-1/2): honoring the `unsafe fn` contract — the pointer was returned by the matching alloc above, is live, and is freed exactly once here.
         unsafe { ac.dealloc(ptr, l) };
         let used = ac.dbg_large_cache_used();

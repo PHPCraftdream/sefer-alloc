@@ -33,8 +33,8 @@
 //!   selector and residency planner, and the publication cell, cadence and
 //!   budget ledger of the adaptive Auto mechanism.
 //!
-//! The segment geometry, the OS aperture and the allocator itself stay in
-//! the root `sefer-alloc` crate; this crate is policy only — pure `core`
+//! The segment geometry is in `sefer-segment`, the OS aperture in
+//! `sefer-platform`, the allocator in `sefer-alloc-core`; this crate is policy only — pure `core`
 //! arithmetic, constants and `core::sync::atomic` state; its single
 //! dependency is the already-published `aligned-vmem` aperture crate, used
 //! only for the `ThpAdvice::classify` error type.

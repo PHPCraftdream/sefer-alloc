@@ -619,33 +619,6 @@ impl Segment {
     ) -> Result<usize, vmem::VmemError> {
         self.0.try_advise_huge_pages_range(offset, length)
     }
-
-    /// Range-limited write-prefault of `[offset, offset + length)` of this
-    /// segment's usable span; returns the bytes the kernel accepted. Safe
-    /// forwarding seam over the segment's OWNED
-    /// [`aligned_vmem::Reservation`] — the owning safe counterpart of the
-    /// bare `NonNull<u8>` returned by [`Self::reservation`], which carries
-    /// neither a length nor any populate backend. All range/platform
-    /// validation (page-aligned absolute endpoints, in-span bounds, a
-    /// well-formed `length == 0` no-op, Linux-only backend, kernel `EINVAL`
-    /// on pre-5.14 kernels) lives in
-    /// [`aligned_vmem::Reservation::try_populate_write`]; every `Err` is a
-    /// refusal the caller counts and swallows — it never fails an
-    /// allocation.
-    // Task #427 (P481, Handle A): consumed only by the opt-in
-    // `large-dense-levers` prefault path; the cfg_attr silences the
-    // dead-code lint in `alloc-decommit` builds WITHOUT the feature
-    // (`production` and every default build).
-    #[cfg(all(feature = "alloc-decommit", not(feature = "numa-aware")))]
-    #[cfg_attr(not(feature = "large-dense-levers"), allow(dead_code))]
-    #[inline]
-    pub fn try_populate_write(
-        &self,
-        offset: usize,
-        length: usize,
-    ) -> Result<usize, vmem::VmemError> {
-        self.0.try_populate_write(offset, length)
-    }
 }
 
 // Reservation already implements Send, so Segment derives it automatically.

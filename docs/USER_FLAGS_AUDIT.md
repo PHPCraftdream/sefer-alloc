@@ -45,7 +45,7 @@ rather than "docs unchanged".
 |---|---|---|---|---|
 | `LargeCacheConfig` (type) | `crates/core/sefer-policy/src/large_cache_config.rs` | README Configuration examples + Parameters table; rustdoc on every field | Note (from task #332 stage A): field-complete struct literals of this type are a source break when new public fields are added — documented in README Large-block THP section and CHANGELOG | docs unchanged; no action |
 | `LargeCacheConfig::large_dense(choice)` (preset constructor, opt-in) | `crates/core/sefer-policy/src/large_cache_config/large_dense.rs` (child module of `large_cache_config.rs`, same inherent impl) | rustdoc covers composition/values, judge-layer scope, measured trade-off with cited figures, when-to-use / when-NOT, first-config-wins + both conflict counters, `Profile` orthogonality; README Settings row + Parameters row + dense-recipes when-to-use / when-NOT paragraph; CHANGELOG | none — default behavior unchanged (opt-in only, not in `production`; `Cargo.toml` untouched); exact reproduction scoped to the measured build shape (`small-pool-adaptive` with `WJ_SMALL_POOL_ADAPTIVE_OFF` unset); does not close card 162 memory goal; the signature takes the mandatory `CachedPayloadDecommit` choice since task #544 (P623) | **implemented task #537**: public `const fn` preset reproducing `p606_u256k`; three counterfactual tests `tests/p620_large_dense_preset_values.rs`, `tests/p620_default_unchanged.rs`, `tests/p620_preset_first_wins_conflicts.rs` (not run locally, CI); evidence-registry `evidence-src-stale` rows wait the single end-of-series EV-1 re-verification (owner 2026-12-20); signature updated to `large_dense(choice: CachedPayloadDecommit)` in task #544 (P623) |
-| `decommit_cached_payload` (task #536, P619; mandatory choice since task #544, P623) | `crates/core/sefer-policy/src/large_cache_config/cached_payload_decommit.rs` (the `CachedPayloadDecommit { Keep, Release }` enum, mounted at the crate root) + `large_cache_config/decommit.rs` setter/`resolved_decommit_cached_payload()` + `dbg_resolved_decommit_cached_payload()`; `LargeCacheConfig` field `decommit_cached_payload: CachedPayloadDecommit`; no `DEFAULT_DECOMMIT_CACHED_PAYLOAD`; constructors require the choice (`LargeCacheConfig::new(choice)`, `large_dense(choice)`, `for_profile(profile, choice)`, `Profile::to_config(choice)`, `SeferAlloc::new(choice)`, `with_profile(profile, choice)`, `SeferConfig::new(choice)`, `SeferDenseConfig::new(choice)`, `AllocCore::new(choice)`/`new_with_owner(owner, choice)`); `.decommit_cached_payload(bool)` stays as an explicit override | README Settings-at-a-glance / Parameters / memory-sits rows + dedicated platform-semantics subsection; full rustdoc (mechanism, type, mandatory explicit choice `Keep`/`Release`, when to choose Release/Keep, P613 upper-bound figures, interactions, platform semantics, first-config-wins + `config_conflicts_total()`) | none — no default by owner decision 2026-12-21 | **updated task #544 (P623)**: mandatory explicit `CachedPayloadDecommit { Keep, Release }` choice with no default anywhere; README rows/subsection, CHANGELOG API entry + MIGRATION block, `docs/INTEGRATION.md`, appended P619 design update, card 168 update; tests `tests/p623_mandatory_decommit_choice.rs` + rewritten `tests/p619_decommit_flag_default_readback.rs`, `tests/p619_decommit_flag_no_range_no_clamp.rs` and `tests/p620_default_unchanged.rs`; evidence-registry `evidence-src-stale` rows wait the single end-of-series EV-1 re-verification (owner 2026-12-20 decision). Implementation landing (task #536): six `tests/p619_*` counterfactual tests, README rows + subsection, CHANGELOG Addition, card 168 update |
+| `decommit_cached_payload` (task #536, P619; mandatory choice since task #544, P623) | `crates/core/sefer-policy/src/large_cache_config/cached_payload_decommit.rs` (the `CachedPayloadDecommit { Keep, Release }` enum, mounted at the crate root) + `large_cache_config/decommit.rs` `resolved_decommit_cached_payload()` + `dbg_resolved_decommit_cached_payload()`; `LargeCacheConfig` field `decommit_cached_payload: CachedPayloadDecommit`; no `DEFAULT_DECOMMIT_CACHED_PAYLOAD`; constructors require the choice (`LargeCacheConfig::new(choice)`, `large_dense(choice)`, `for_profile(profile, choice)`, `Profile::to_config(choice)`, `SeferAlloc::new(choice)`, `with_profile(profile, choice)`, `AllocCore::new(choice)`/`new_with_owner(owner, choice)`); the constructor is the only place to choose | README Settings-at-a-glance / Parameters / memory-sits rows + dedicated platform-semantics subsection; full rustdoc (mechanism, type, mandatory explicit choice `Keep`/`Release`, when to choose Release/Keep, P613 upper-bound figures, interactions, platform semantics, first-config-wins + `config_conflicts_total()`) | none — no default by owner decision 2026-12-21 | **updated task #544 (P623)**: mandatory explicit `CachedPayloadDecommit { Keep, Release }` choice with no default anywhere; README rows/subsection, CHANGELOG API entry + MIGRATION block, `docs/INTEGRATION.md`, appended P619 design update, card 168 update; tests `tests/p623_mandatory_decommit_choice.rs` + rewritten `tests/p619_decommit_flag_default_readback.rs`, `tests/p619_decommit_flag_no_range_no_clamp.rs` and `tests/p620_default_unchanged.rs`; evidence-registry `evidence-src-stale` rows wait the single end-of-series EV-1 re-verification (owner 2026-12-20 decision). Implementation landing (task #536): six `tests/p619_*` counterfactual tests, README rows + subsection, CHANGELOG Addition, card 168 update |
 | `budget_bytes` | same file, field `Option<usize>` | README Parameters row + "Where each setting's memory sits" row + tuning-the-large-segment-cache row; rustdoc present | none material (unbounded vs adaptive-resolution difference is documented in both README tables) | docs unchanged |
 | `headroom_bytes` | same file | README Parameters + memory-sits rows; rustdoc present ("anti-thrashing decay trigger/target, not a hard floor") | none | docs unchanged |
 | `decay_interval_ms` | same file | README Parameters row incl. bounded catch-up; rustdoc present | none | docs unchanged |
@@ -106,7 +106,6 @@ matrix; **note** = named in the README Feature-inventory note;
 | feature key | in root `[features]` | README status | remaining gap / action |
 |---|---|---|---|
 | `default` | yes (`= ["std"]`) | row (dedicated row explaining the alias) | none: alias documented |
-| `free-route-bank-first` | yes | row (opt-in experimental own-free lane probe order; NO-GO on instrumented builds; not application API) | none |
 | `free-lane-own-bank` | yes | row (opt-in one-lookup own-free lane with the compact bank; not in `production`, no measurement of the code in the tree; prototype builds: P630) | none |
 | `production-fast` | yes | row (opt-in combinator: `production` + `small-lane-batch` + `peak-retention` + `dense-large-huge` + `windows-64k-pages` + `class-run-records` + `large-region` + `windows-large-spans` + `windows-large-64k-pages`, every speedup that costs memory behind one switch; owner decision 2026-12-22) | none |
 | `small-lane-batch` | yes | row (opt-in bundle: 64-slot magazine, grouped free-list links, issue prefetch; implies `free-lane-own-bank`; not in `production`, no measurement of the code in the tree; prototype builds: P630) | none |
@@ -133,11 +132,10 @@ matrix; **note** = named in the README Feature-inventory note;
 | `large-cache-extended` | yes | row (consumer-relevant: production member via `large-cache-adaptive`; bundle inclusion caveated in the row) | none |
 | `large-cache-adaptive` | yes | row | none |
 | `large-cache-idle-release` | yes | row (opt-in owner-idle Large-cache release; NOT production; P422 measurement, no GO) | none |
-| `carve-first` | yes | row (opt-in experimental prototype; NOT production; P419 memory warning carried) | none |
 | `small-pool-adaptive` | yes | row | none |
 | `fastbin` | yes | row | none |
 | `misuse-checks` | yes | row | none |
-| `production` | yes | row (exact eight-feature list stated in the note) | none |
+| `production` | yes | row (exact nine-feature list stated in the note) | none |
 | `internals` | yes | row | none |
 | `alloc-stats` | yes | row | none |
 | `bench-internals` | yes | row | none |
@@ -167,7 +165,7 @@ docs-only update (18 pre-existing rows kept unchanged) are `default`,
 The exact `production` list is
 `alloc-global + alloc-xthread + alloc-decommit + fastbin +
 alloc-segment-directory + primordial-lazy-commit + large-cache-adaptive +
-small-pool-adaptive` (eight features; diagnostics `alloc-stats`,
+small-pool-adaptive + compact-segment-prefix` (nine features; diagnostics `alloc-stats`,
 `internals`, `bench-internals` are deliberately excluded).
 [Code-derived]
 
@@ -175,7 +173,7 @@ small-pool-adaptive` (eight features; diagnostics `alloc-stats`,
 
 - **Default:** `std` (via `default`). Everything else is opt-in.
   [Code-derived]
-- **Production (all eight, none default):** as listed above.
+- **Production (all nine, none default):** as listed above.
   [Code-derived]
   Note on classification vocabulary: `production` itself is a **bundle**
   (an eight-member feature aggregation with its own matrix row) and is not
@@ -213,22 +211,17 @@ in §3.1 above. The script/manifest was deliberately not changed.
 ### 3.3 Mirror features in subcrates (added by task #403, docs-only)
 
 Note on the §3.1 counts: the "exactly 33 root feature keys" figure and the
-§3.1 table predate tasks #388 and #391 — the root manifest now has **36
-keys** (`carve-first`, `large-cache-idle-release` and
-`compact-segment-prefix` were added later) and the README matrix has since
-been extended to match: **36 rows against 36 keys, 0 row-less** (verified
-2026-12-14; the `production` bundle row is
-bold-formatted rather than backticked). [Code-derived]
+§3.1 table are of their date; the manifest has **45 keys** (2026-12-24) and
+the README matrix a row for each. [Code-derived]
 
-The root features `carve-first`, `large-cache-idle-release`,
+The root features `large-cache-idle-release`,
 `compact-segment-prefix` and `large-cache-adaptive` are mirrored 1:1 into the subcrate manifests
 that actually need them (a cfg gate in moved sources or a forwarding
 target) — **mirror rows exist only where needed, not in every
-subcrate** (e.g. `sefer-policy` has no `carve-first` feature; see the
-table below). Each listed mirror keeps every
+subcrate** (see the table below). Each listed mirror keeps every
 `#[cfg(feature = ...)]` inside the moved sources evaluating identically to
 when they lived in the root crate. None of these mirrors is on by default;
-`large-cache-idle-release` and `carve-first` are never part of
+`large-cache-idle-release` is never part of
 `production`; `compact-segment-prefix` is part of `production` since task #473, and its
 actual compact layout is release-only (incompatible profiles fall back to the
 full StateByte layout); `large-cache-adaptive` is a `production` member only
@@ -236,12 +229,11 @@ via the root bundle. [Code-derived]
 
 | subcrate feature | mirrors | purpose |
 |---|---|---|
-| `sefer-policy/large-cache-idle-release` | root `large-cache-idle-release` | gates `LargeCacheMode::IdleRelease` and `LargeCacheConfig::release_after_idle()` inside sefer-policy exactly as the root feature gates them there (tasks #391/#422, P416/P422); deliberately not selectable under `large-cache-adaptive` or `numa-aware` (unreviewed state interaction / distinct reservation path) |
+| `sefer-policy/large-cache-idle-release` | root `large-cache-idle-release` | gates `LargeCacheMode::IdleRelease` and `LargeCacheConfig::release_after_idle()` inside sefer-policy exactly as the root feature gates them there (tasks #391/#422, P416/P422); resolves to `Lazy` under `large-cache-adaptive` or `numa-aware`, which have no idle runtime |
 | `sefer-policy/large-cache-adaptive` | root `large-cache-adaptive` (weak forward) | no code gate of its own in sefer-policy; exists so the idle-release cfg predicate `all(feature = "large-cache-idle-release", not(feature = "large-cache-adaptive"), not(feature = "numa-aware"))` is decidable there |
-| `sefer-registry/carve-first` | root `carve-first` (weak forward `sefer-registry?/carve-first`) | task #388 leaf feature: gates the registry-side carve-first flag plumbing; requires `alloc-decommit` + `fastbin` |
 | `sefer-registry/large-cache-idle-release` | root `large-cache-idle-release` | same idle-release gate for the registry sources; requires `alloc-decommit` |
 | `sefer-registry/large-cache-adaptive` | root `large-cache-adaptive` | feature-mesh mirror of the adaptive gate (implies the registry `large-cache-extended` mirror) |
-| `sefer-alloc-core/carve-first`, `sefer-alloc-core/large-cache-idle-release`, `sefer-alloc-core/large-cache-adaptive`, `sefer-segment/large-cache-adaptive` | root, forwarded 1:1 | same gates in the moved core/segment sources; the core idle-release mirror also forwards `aligned-vmem?/large-cache-idle-release` |
+| `sefer-alloc-core/large-cache-idle-release`, `sefer-alloc-core/large-cache-adaptive`, `sefer-segment/large-cache-adaptive` | root, forwarded 1:1 | same gates in the moved core/segment sources; the core idle-release mirror also forwards `aligned-vmem?/large-cache-idle-release` |
 | `sefer-segment/compact-segment-prefix`, `sefer-alloc-core/compact-segment-prefix`, `sefer-registry/compact-segment-prefix` | root `compact-segment-prefix` (weak forwards) | task #444 effective-layout gate in the moved segment/core/registry sources; requires `alloc-core`; the actual compact layout is release-only, while `misuse-checks`/`hardened`/debug assertions/Miri/Kani are accepted and select the original full StateByte fallback |
 | `sefer-segment/free-lane-own-bank`, `sefer-alloc-core/free-lane-own-bank`, `sefer-registry/free-lane-own-bank` | root `free-lane-own-bank` (weak forwards; alloc-core also enables the segment one) | compact own-segment bank layout (segment), its primordial slot (alloc-core) and the one-lookup own-free lane (registry) |
 | `aligned-vmem/windows-64k-pages`, `sefer-platform/windows-64k-pages`, `sefer-alloc-core/windows-64k-pages`, `sefer-policy/windows-64k-pages` | root `windows-64k-pages` | `VirtualAlloc2(MEM_64K_PAGES)` backend (aligned-vmem), the small-segment constructor (sefer-platform), its call site (alloc-core) and the threshold setting (sefer-policy) |
@@ -252,7 +244,6 @@ via the root bundle. [Code-derived]
 | `sefer-segment/class-run-records` | root `class-run-records` (weak forward) | run words in the small sidecar and the run-level prepare/issue paths |
 | `sefer-alloc-core/dense-large-huge`, `sefer-registry/dense-large-huge` | root `dense-large-huge` (weak forwards) | the gate, its field and the advice hook (alloc-core); gate reset at thread exit and the diagnostic forwarder (registry) |
 | `sefer-policy/large-region`, `sefer-segment/large-region`, `sefer-alloc-core/large-region`, `sefer-registry/large-region` | root `large-region` (weak forwards) | config types and resolution (policy), the regions (alloc-core), run registration and run route keys (segment), heap size pin and diagnostic forwarder (registry) |
-| `sefer-policy/carve-first` — **absent, not required** | none — root `carve-first` does not forward it (root forwards only `sefer-alloc-core?/carve-first` and `sefer-registry?/carve-first`) | no `carve-first` cfg source exists anywhere in sefer-policy sources, so no mirror is needed; deliberately not added |
 | `aligned-vmem/large-cache-idle-release` (diagnostic) | root (direct weak forward `aligned-vmem?/large-cache-idle-release`) and via sefer-alloc-core | task #391 stage 2 diagnostic mirror: it carries no allocator logic, only a `#[cfg(feature = "large-cache-idle-release")]` switch in the bench event stream (`crates/platform/aligned-vmem/src/bench_internals/advice/stream/event.rs`) that selects release-cause attribution (`AdviceReleaseCause`, pending-tag thread-local, version-2 tagged RELEASED encoding, `ENCODING_VERSION == 2`) on exactly when the owner's idle-release feature is enabled; off = legacy untagged `ENCODING_VERSION == 1` path |
 
 2026-12-22 (task #578): `peak-retention` added; it has a README row.

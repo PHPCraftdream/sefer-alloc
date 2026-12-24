@@ -9,11 +9,12 @@ pub use sefer_segment::support::reservation_state_impl::LargeReservationState;
 // the statics stay `pub(crate)` so `alloc_core_large.rs` can load them.
 
 #[cfg(feature = "internals")]
-use core::sync::atomic::{AtomicBool, Ordering};
+use core::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 
 use crate::alloc_core::alloc_core::AllocCore;
 #[cfg(not(any(feature = "numa-aware", feature = "large-reserved-capacity")))]
 use crate::alloc_core::os::Segment;
+use crate::alloc_core::segment_header::SegmentKind;
 
 /// The span of one Large mapping, rounded to segments unless already exact;
 /// `wide`: with 64 KiB pages.
@@ -58,6 +59,22 @@ pub(crate) static DBG_INJECT_LARGE_ALLOC_OOM: AtomicBool = AtomicBool::new(false
 #[cfg(feature = "internals")]
 pub(crate) static DBG_INJECT_BIASED_RESERVE_FAIL: AtomicBool = AtomicBool::new(false);
 
+// Task #609 test hook: the next N ordinary reservations (Large below SEGMENT
+// alignment, Small segment, region) report an OS refusal. Not NUMA.
+#[cfg(feature = "internals")]
+static DBG_REFUSE_RESERVES: AtomicU32 = AtomicU32::new(0);
+
+/// Consume one injected refusal.
+#[cfg(feature = "internals")]
+#[cfg_attr(feature = "numa-aware", allow(dead_code))]
+pub(crate) fn take_reserve_refusal() -> bool {
+    let n = DBG_REFUSE_RESERVES.load(Ordering::Relaxed);
+    n != 0
+        && DBG_REFUSE_RESERVES
+            .compare_exchange(n, n - 1, Ordering::Relaxed, Ordering::Relaxed)
+            .is_ok()
+}
+
 // Forces the fresh-path `register_payload` failure branch (advice already reserved).
 #[cfg(feature = "internals")]
 pub(crate) static DBG_INJECT_LARGE_REGISTER_FAIL: AtomicBool = AtomicBool::new(false);
@@ -67,6 +84,38 @@ pub(crate) static DBG_INJECT_LARGE_REGISTER_FAIL: AtomicBool = AtomicBool::new(f
 pub(crate) static DBG_INJECT_LARGE_RECOMMIT_FAIL: AtomicBool = AtomicBool::new(false);
 
 impl AllocCore {
+    /// Register a fresh reservation. A full table first gives back the empty
+    /// segments of the small pool, which hold slots, and tries once more.
+    ///
+    /// # Safety
+    ///
+    /// As `SegmentTable::register_payload`: `base` is an exclusively owned, live
+    /// reservation of `len` bytes that contains `payload`, not yet registered.
+    #[allow(unsafe_code)]
+    pub(in crate::alloc_core) unsafe fn register_reserved(
+        &mut self,
+        base: *mut u8,
+        len: usize,
+        kind: SegmentKind,
+        payload: *mut u8,
+    ) -> Option<u32> {
+        #[cfg(feature = "internals")]
+        if matches!(kind, SegmentKind::Large)
+            && DBG_INJECT_LARGE_REGISTER_FAIL.load(Ordering::Relaxed)
+        {
+            return None;
+        }
+        // SAFETY: forwarded caller contract.
+        let id = unsafe { self.table.register_payload(base, len, kind, payload) };
+        #[cfg(feature = "alloc-decommit")]
+        if id.is_none() && self.pooled_count > 0 {
+            self.drain_small_pool();
+            // SAFETY: as above; a refused registration changed nothing.
+            return unsafe { self.table.register_payload(base, len, kind, payload) };
+        }
+        id
+    }
+
     /// `#[doc(hidden)]` test hook (R6-CR-3) — not public API. Forces
     /// `alloc_large` to return null while set. A test MUST clear it (Drop guard).
     #[cfg(feature = "internals")]
@@ -81,6 +130,14 @@ impl AllocCore {
     #[doc(hidden)]
     pub fn dbg_set_inject_biased_reserve_fail(on: bool) {
         DBG_INJECT_BIASED_RESERVE_FAIL.store(on, Ordering::Relaxed);
+    }
+
+    /// `#[doc(hidden)]` test hook (task #609) — not public API. The next `n`
+    /// ordinary reservations of the process report an OS refusal.
+    #[cfg(feature = "internals")]
+    #[doc(hidden)]
+    pub fn dbg_refuse_next_reserves(n: u32) {
+        DBG_REFUSE_RESERVES.store(n, Ordering::Relaxed);
     }
 
     /// `#[doc(hidden)]` test hook — not public API. Forces the fresh-path

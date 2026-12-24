@@ -48,6 +48,19 @@ impl HeapCore {
         crate::alloc_core::AllocCore::dbg_large_hot_budget()
     }
 
+    /// Steers the advisory hot cursor of the bounded Large-ingress probe. The
+    /// consumer clamps it, so any value only changes which route is probed first.
+    #[cfg(all(
+        feature = "fastbin",
+        feature = "bench-internals",
+        feature = "internals"
+    ))]
+    #[doc(hidden)]
+    #[inline]
+    pub fn dbg_set_large_hot_cursor(&mut self, slot: usize) {
+        self.large_hot_cursor = slot;
+    }
+
     /// Publish a current issued Small block through the real descriptor.
     ///
     /// # Safety

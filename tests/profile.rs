@@ -53,6 +53,21 @@ fn default_profile_matches_seferalloc_new_defaults() {
          cache the way the old Profile::Throughput did"
     );
 
+    // Task #612: an explicit setting would switch these two off.
+    #[cfg(feature = "peak-retention")]
+    assert_eq!(
+        cfg.resolved_peak_retention_bytes(),
+        LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep)
+            .resolved_peak_retention_bytes(),
+        "the default profile must not switch peak-retention off"
+    );
+    #[cfg(feature = "large-region")]
+    assert_eq!(
+        cfg.resolved_large_region(),
+        LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep).resolved_large_region(),
+        "the default profile must not switch large-region off"
+    );
+
     // Byte-identical to LargeCacheConfig::DEFAULT's own resolution.
     let default_cfg = LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep);
     let default_ac = AllocCore::new_with_config(default_cfg).expect("primordial");

@@ -15,6 +15,10 @@ pins on exact relative paths (`platform/node.rs`,
 global-allocator consumers normalize their cross-crate import paths as part
 of P2.2.
 
+It is an **internal** crate of `sefer-alloc`: its items are `pub` only so that
+the crates above can use them, and no API stability or SemVer compatibility is
+promised. Those crates require it by exact version. Depend on `sefer-alloc`.
+
 The crate is independently publishable (`0.1.0`) and carries the root
 allocator feature names as default-off toggles; the root manifest forwards
 each feature weakly (`sefer-alloc-core?/<feature>`) without altering its

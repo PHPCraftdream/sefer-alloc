@@ -3,63 +3,6 @@
   "doc": "Ghost-checks catalog (docs/GHOST_CHECKS_PLAN.md). `protocols` — G0 inventory to invariant level; `scopes` — every atomic/ordering site in src/** and crates/**/src/** claimed by exactly one scope (scripts/ghost_inventory.mjs --check); `rules` — per-site lint rules, filled from G1 on.",
   "protocols": [
     {
-      "id": "P388",
-      "name": "carve-first process-level first-config-wins switch + bench diagnostics (task #388, P336)",
-      "prod": [
-        "crates/core/sefer-registry/src/registry/carve_first_flag.rs::publish_carve_first",
-        "crates/core/sefer-registry/src/registry/carve_first_flag.rs::carve_first_enabled",
-        "crates/core/sefer-registry/src/registry/carve_first_flag.rs::carve_first_readback",
-        "crates/core/sefer-registry/src/registry/carve_first_flag.rs::publish_carve_first_if_unset"
-      ],
-      "invariants": [
-        "I1 first-config-wins: the cell is a 3-state byte (UNSET/SET_FALSE/SET_TRUE); exactly one compare_exchange(UNSET, v, AcqRel, Relaxed) ever settles it (AcqRel success publishes and joins any prior winner; Relaxed failure is valid because the loser only re-enters the settled fast path) and later publications with a different value are absorbed (counted, never reconfigure)",
-        "I2 the settlement fast path reads Relaxed (publishers only need to know that SOME value settled); the miss-path query and the passive readback load Acquire so a concurrent first publication is observed coherently",
-        "I3 no allocator fast path (alloc/magazine hit) loads or branches on the flag: publication sites live ONLY on the cold TLS bind and fallback chains AND fire only after a SUCCESSFUL materialization/bind (the TLS resolvers publish after a CurrentHeap::Own bind; the fallback winning initializer publishes its chain candidate after HeapCore::new succeeded and before READY; the already-READY fallback callers publish only after a non-null heap pointer), so a failed or contending candidate settles nothing and the config whose heap actually succeeds first wins; the query site is the refill-miss route only, and the flag lives outside every heap struct (HeapCore does not grow)",
-        "I4 every CARVE_FIRST_* counter is an independent wrapping Relaxed AtomicU64 diagnostic population with no protocol reads; the increment helpers vanish without bench-internals (no non-bench statics)",
-        "I5 the DEFAULT config chains publish Some(false) via publish_carve_first_if_unset ONLY after a successful materialization/bind: an if-unset Relaxed fast-path read plus the same AcqRel/Relaxed settle CAS, with NO conflict counting — after any settle it is a no-op, so default chains can neither settle ahead of a successful explicit candidate, nor spam nor double-count conflicts; the explicit path keeps publish_carve_first's counting (same-value republication after a successful fallback resolution is an idempotent no-op)"
-      ],
-      "class": "none",
-      "loom": [],
-      "pins": [],
-      "registry": [],
-      "real_under_loom": "no Loom model: one-shot first-config-wins byte with Release/Acquire publication and Relaxed diagnostics; explicit first-config-wins and readback are exercised by tests/p388_carve_first_flag.rs, but no integration test executes the default-if-unset helper publish_carve_first_if_unset — that helper's ordered-op invariant is fixture-only (tests/ghost_lint_fixtures/p388_default_false_if_unset), not covered by a whole-runtime model",
-      "decision": "rules + integration test of first-config-wins/readback; measurement-only prototype (P336 NO-GO documented), no performance acceptance claimed",
-      "phase": "P388",
-      "reason": "Task #388 Stage 1: the publish CAS is the only cross-thread ordering site, settled only after a successful materialization/bind; the diagnostics are Relaxed-only. R1/R2 pin them; behavior (first-config-wins, conflict absorption, readback) is pinned by tests/p388_carve_first_flag.rs and the ghost-lint fixture p388_carve_first_flag, while the default-if-unset helper has fixture-only coverage (fixture p388_default_false_if_unset) — no claim that any integration test covers that helper."
-    },
-    {
-      "id": "P481",
-      "name": "Large-cache dense-placement handles: first-config-wins switches + bench diagnostics (task #427, P481)",
-      "prod": [
-        "crates/core/sefer-alloc-core/src/alloc_core/large_dense_flags.rs::publish_prefault_fresh_large",
-        "crates/core/sefer-alloc-core/src/alloc_core/large_dense_flags.rs::publish_prefer_used_large_prefix",
-        "crates/core/sefer-alloc-core/src/alloc_core/large_dense_flags.rs::publish_prefault_if_unset",
-        "crates/core/sefer-alloc-core/src/alloc_core/large_dense_flags.rs::publish_prefer_used_large_prefix_if_unset",
-        "crates/core/sefer-alloc-core/src/alloc_core/large_dense_flags.rs::prefault_fresh_large_enabled",
-        "crates/core/sefer-alloc-core/src/alloc_core/large_dense_flags.rs::prefer_used_large_prefix_enabled",
-        "crates/core/sefer-alloc-core/src/alloc_core/large_dense_flags.rs::dense_readback",
-        "crates/core/sefer-alloc-core/src/alloc_core/large_dense_flags.rs::dense_resolved",
-        "crates/core/sefer-alloc-core/src/alloc_core/large_dense_flags.rs::dbg_dense_counters",
-        "crates/core/sefer-alloc-core/src/alloc_core/large_dense_flags.rs::note_prefault_attempt",
-        "crates/core/sefer-alloc-core/src/alloc_core/large_dense_flags.rs::note_prefix_hit"
-      ],
-      "invariants": [
-        "I1 first-config-wins: each handle cell is a 3-state byte (UNSET/SET_FALSE/SET_TRUE); exactly one compare_exchange(UNSET, v, AcqRel, Relaxed) ever settles it (AcqRel success publishes and joins any prior winner; Relaxed failure is valid because the loser only re-enters the settled fast path) and later publications with a different value are absorbed (counted, never reconfigure)",
-        "I2 the settlement fast path reads Relaxed (publishers only need to know that SOME value settled); the readers and the passive readback load Acquire so a concurrent first publication is observed coherently",
-        "I3 no allocator fast path (alloc/magazine hit) publishes the flags: publication sites live ONLY on the cold TLS bind and fallback chains AND fire only after a SUCCESSFUL materialization/bind (the dense TLS resolvers publish after a CurrentHeap::Own bind; the fallback winning initializer publishes its chain candidate after HeapCore::new succeeded and before READY; the already-READY fallback caller publishes only after a non-null heap pointer), so a failed or contending candidate settles nothing; BOTH resolver wirings thread the flags — under not(carve-first) via the dense siblings, and with carve-first ALSO enabled via the dense-carve siblings (current_for_alloc_with_sefer_config_dense / fallback::with_heap_config_carve_dense), so the combination is wired, not silently inert; the readers sit on the fresh ordinary Large reservation path (Handle A, origin Alloc only) and the Large-cache best-fit scan (Handle B, read once per allocation, never per slot), and the flags live outside every heap struct (HeapCore and AllocCore do not grow)",
-        "I4 every P481_* counter is an independent wrapping Relaxed AtomicU64 diagnostic population with no protocol reads; the increment sites vanish without bench-internals (no non-bench statics); Handle A counts ELIGIBLE NON-EMPTY attempts (P481_PREFAULT_ATTEMPTS) split into kernel-accepted activations (P481_PREFAULT_ACTIVATIONS) and refusals (P481_PREFAULT_REFUSALS) — requests smaller than one base page skip BEFORE any OS call and are not counted; a refusal (unsupported platform/backend, kernel EINVAL, validation) is counted and SILENTLY absorbed — it never alters the allocation contract, THP policy, cache or free behavior",
-        "I5 the DEFAULT config chains (new()/with_config()/with_profile(), the carve default chain, and a SeferConfig chain — none carries dense bools) settle (false, false) via the if-unset helpers ONLY after a successful materialization/bind: an if-unset Relaxed fast-path read plus the same AcqRel/Relaxed settle CAS, with NO conflict counting — the FIRST successfully materialized heap fixes the process default and a later explicit dense config CONFLICTS against it instead of silently winning; after any settle the if-unset publication is a no-op; the explicit path keeps conflict counting (same-value republication is an idempotent no-op); the config-less probe publishes nothing"
-      ],
-      "class": "none",
-      "loom": [],
-      "pins": [],
-      "registry": [],
-      "real_under_loom": "no Loom model: two one-shot first-config-wins bytes with AcqRel/Acquire publication and Relaxed diagnostics; first-config-wins, readback and conflict counting are exercised by tests/p481_dense_config_first_wins.rs, not by a whole-runtime model",
-      "decision": "rules + integration tests of first-config-wins/readback/conflicts and of both handles' default-off consumption paths; no performance acceptance claimed (judge instrumentation only)",
-      "phase": "P481",
-      "reason": "Task #427 (P481): each publish CAS is the only cross-thread ordering site for its cell, settled only after a successful materialization/bind; the diagnostics are Relaxed-only. R1/R2 pin them; behavior (first-config-wins, conflict absorption, readback, default-off zero-work, silent prefault fallback, deterministic equal-slot choice) is pinned by the four tests/p481_* files"
-    },
-    {
       "id": "P332",
       "name": "fresh-advice origin attribution (task #332 stage A)",
       "prod": [
@@ -708,15 +651,18 @@
       "prod": [
         "crates/core/sefer-segment/src/segment/segment_route/directory/ingress.rs",
         "crates/core/sefer-segment/src/segment/segment_route/route_state/pin.rs::publish_small_borrowed",
+        "crates/core/sefer-segment/src/segment/segment_route/route_state/pin.rs::publish_large",
         "crates/core/sefer-segment/src/segment/remote_bitmap/sidecar_bitmap.rs::publish",
-        "crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small/find_segment/ingress_discovery.rs::drain_notified_slot"
+        "crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small/find_segment/ingress_discovery.rs::drain_notified_slot",
+        "crates/core/sefer-alloc-core/src/alloc_core/alloc_core/sidecar_drain.rs::drain_notified_large"
       ],
       "invariants": [
-        "I1 NOTIFIED => the slot bit is set in the heap mask, or its notifier is between the CAS and the summary RMW, or the owner took the bit and has not finished arm -> fence -> full drain",
+        "I1 NOTIFIED => the slot bit is set in the heap mask, or its notifier is between the CAS and the summary RMW, or the owner took the bit and has neither returned it to the mask (post) nor finished arm -> fence -> full drain",
         "I2 store-buffering: producer pending fetch_or(SeqCst) then state load(SeqCst); owner state store(ARMED, Release), fence(SeqCst), then a full drain: the drain sees the bit or the producer sees ARMED and notifies",
         "I3 ARMED is written only by the owner, after taking the slot bit, followed by the fence and a full drain",
         "I4 NOTIFIED is written only by the producer CAS from ARMED, or at birth of a route without a heap cell",
-        "I5 after its terminal RMW the producer touches only its pinned entry state and the process-lifetime heap cell"
+        "I5 after its terminal RMW the producer touches only its pinned entry state and the process-lifetime heap cell",
+        "I6 a Large route is published once, notifies once and is never re-armed: whoever clears its bit retires it or finds it retired; a Small take returns the bits of active Large slots"
       ],
       "class": "A",
       "loom": [
@@ -1406,8 +1352,7 @@
       "class": "protocol",
       "protocol": "P9",
       "files": [
-        "crates/core/sefer-alloc-core/src/alloc_core/alloc_core/mem/large_control/dealloc_large.rs",
-        "crates/core/sefer-alloc-core/src/alloc_core/alloc_core/lifecycle_parts/reclaim_large.rs"
+        "crates/core/sefer-alloc-core/src/alloc_core/alloc_core/mem/large_control/dealloc_large.rs"
       ],
       "receiver": "^Node::atomic_u32_at",
       "reason": "segment magic is retired with a Release store before the segment is released/reclaimed"
@@ -1632,11 +1577,11 @@
         "crates/**/src/**"
       ],
       "receiver": "^(.*::)?[A-Z][A-Z0-9_]*(\\[.*\\])?$",
-      "receiver_not": "^(.*::)?(INIT_STATE|LOCK|STATE|PASSES|PAGE_SIZE_CACHE|SLAB_ADVICE_REFUSED|VIRTUAL_ALLOC2_ENTRY|QUERY|NEXT_[A-Z_]+|DBG_INJECT_[A-Z_]+|DBG_HOLD_[A-Z_]+|FAIL_NEXT[A-Z_]*|FAIL_START|FAIL_WORKER|START_PAUSE|START_PAUSED|FALLBACK_VISITS|FORCE_DECAY_CLOCK_READ|EARLY_FREE|QUERY_OVERRIDE|DBG_RESERVATION_OWNER_ID_COUNTER|TOKEN_BACKING_DEATHS|LIVE_TOKEN_BLOCKS|TARGET|CONTROL_ORDINAL|CONTROL_SELECTIONS|CONTROL_PREMISE_FAILURES|CONTROL_VALID_OBSERVATIONS|CONTROL_INVALIDATED_OBSERVATIONS|CONTROL_INVALIDATED_REALLOC|CONTROL_OBSERVATION_ERRORS|CONTROL_RESIDENT_PAGES|CONTROL_SAMPLED_PAGES|CONTROL_TICKET_CURSOR|CONTROL_TICKET_LOG|LEARNING_APPLIED|LEARNING_DROPPED|STALE_POLICY_OBSERVATIONS|CONTROL_LEVEL_LOG|CADENCE_(ELIGIBLE|AGREED|RESETS|AGREE_DROPPED)|FRESH_ADVICE_(ATTEMPTS|SUBMITTED_BYTES)|REALLOC_MOVE_LEG_LARGE_DRAIN_CALLS|P371_[A-Z0-9_]+|CARVE_FIRST_[A-Z0-9_]+|P481_[A-Z0-9_]+)(\\[.*\\])?$",
+      "receiver_not": "^(.*::)?(INIT_STATE|LOCK|STATE|PASSES|PAGE_SIZE_CACHE|SLAB_ADVICE_REFUSED|VIRTUAL_ALLOC2_ENTRY|QUERY|NEXT_[A-Z_]+|DBG_INJECT_[A-Z_]+|DBG_HOLD_[A-Z_]+|FAIL_NEXT[A-Z_]*|FAIL_START|FAIL_WORKER|START_PAUSE|START_PAUSED|FALLBACK_VISITS|FORCE_DECAY_CLOCK_READ|EARLY_FREE|QUERY_OVERRIDE|DBG_RESERVATION_OWNER_ID_COUNTER|TOKEN_BACKING_DEATHS|LIVE_TOKEN_BLOCKS|TARGET|CONTROL_ORDINAL|CONTROL_SELECTIONS|CONTROL_PREMISE_FAILURES|CONTROL_VALID_OBSERVATIONS|CONTROL_INVALIDATED_OBSERVATIONS|CONTROL_INVALIDATED_REALLOC|CONTROL_OBSERVATION_ERRORS|CONTROL_RESIDENT_PAGES|CONTROL_SAMPLED_PAGES|CONTROL_TICKET_CURSOR|CONTROL_TICKET_LOG|LEARNING_APPLIED|LEARNING_DROPPED|STALE_POLICY_OBSERVATIONS|CONTROL_LEVEL_LOG|CADENCE_(ELIGIBLE|AGREED|RESETS|AGREE_DROPPED)|FRESH_ADVICE_(ATTEMPTS|SUBMITTED_BYTES)|REALLOC_MOVE_LEG_LARGE_DRAIN_CALLS|P371_[A-Z0-9_]+)(\\[.*\\])?$",
       "orderings": [
         "Relaxed"
       ],
-      "reason": "statistics / diagnostic counters: Relaxed, no protocol reads them; P332's FRESH_ADVICE_(ATTEMPTS|SUBMITTED_BYTES) and REALLOC_MOVE_LEG_LARGE_DRAIN_CALLS are excluded here because protocol P332 owns them (P332/fresh-advice-origin-counters, P332/realloc-move-leg-drain-entry-counter); task #343's STALE_POLICY_OBSERVATIONS is excluded because protocol P343 owns it (P343/stale-diagnostics); task #388's CARVE_FIRST_[A-Z0-9_]+ flag/diagnostic sites are excluded because protocol P388 owns them (P388/carve-first-flag); task #427's P481_[A-Z0-9_]+ flag/diagnostic sites are excluded because protocol P481 owns them (P481/large-dense-flags)",
+      "reason": "statistics / diagnostic counters: Relaxed, no protocol reads them; P332's FRESH_ADVICE_(ATTEMPTS|SUBMITTED_BYTES) and REALLOC_MOVE_LEG_LARGE_DRAIN_CALLS are excluded here because protocol P332 owns them (P332/fresh-advice-origin-counters, P332/realloc-move-leg-drain-entry-counter); task #343's STALE_POLICY_OBSERVATIONS is excluded because protocol P343 owns it (P343/stale-diagnostics)",
       "exclude": [
         "crates/primitives/sefer-ghost/src/ghost/**"
       ]
@@ -1886,38 +1831,6 @@
         "Relaxed"
       ],
       "reason": "task #371 P371 small slow-path event counters (P395 §5.1): one Relaxed fetch_add per decision-graph edge at its callsite plus the passive Relaxed accessor loads; never gate allocator behavior, publish nothing, no coherent snapshot; P395 owns them so counter/statics excludes P371_*"
-    },
-    {
-      "id": "P388/carve-first-flag",
-      "class": "protocol",
-      "protocol": "P388",
-      "files": [
-        "crates/core/sefer-registry/src/registry/carve_first_flag.rs"
-      ],
-      "receiver": "^(.*::)?CARVE_FIRST_[A-Z0-9_]+(\\[.*\\])?$",
-      "orderings": [
-        "Relaxed",
-        "Acquire",
-        "Release",
-        "AcqRel"
-      ],
-      "reason": "Task #388 (P336): the process-level first-config-wins carve_first cell (Release publish CAS, Relaxed settlement fast-path read, Acquire readback/miss-path query) plus its bench-internals Relaxed wrapping diagnostic counters (attempts, issues, blocks_before_first_discovery, rescue fallbacks, rollbacks, config conflicts); the counters never gate allocator behavior and there are no non-bench statics"
-    },
-    {
-      "id": "P481/large-dense-flags",
-      "class": "protocol",
-      "protocol": "P481",
-      "files": [
-        "crates/core/sefer-alloc-core/src/alloc_core/large_dense_flags.rs"
-      ],
-      "receiver": "^(.*::)?P481_[A-Z0-9_]+(\\[.*\\])?$",
-      "orderings": [
-        "Relaxed",
-        "Acquire",
-        "Release",
-        "AcqRel"
-      ],
-      "reason": "Task #427 (P481): the two process-level first-config-wins dense-handle cells (AcqRel publish CAS with Relaxed failure, Relaxed settlement fast-path read, Acquire readers/readback) plus their bench-internals Relaxed wrapping diagnostic counters (prefault attempts/activations/refusals, prefix hits, tie deviations, config conflicts); the counters never gate allocator behavior and there are no non-bench statics"
     }
   ],
   "rules": [
@@ -1945,7 +1858,7 @@
       "reason": "pre-call position hints never reserve or mutate capture positions",
       "tests": [
         "crates/platform/aligned-vmem/tests/advice_event_replay.rs",
-        "tests/j13b_advice_capture_native.rs"
+        "tests/advice_capture_native.rs"
       ],
       "fixtures": "tests/ghost_lint_fixtures/p28_release_hint"
     },
@@ -1970,7 +1883,7 @@
       "reason": "native release start marker precedes munmap; outcome publication remains after errno capture",
       "tests": [
         "crates/platform/aligned-vmem/tests/advice_event_replay.rs",
-        "tests/j13b_advice_capture_native.rs"
+        "tests/advice_capture_native.rs"
       ],
       "fixtures": "tests/ghost_lint_fixtures/p28_legacy_release_marker"
     },
@@ -1995,7 +1908,7 @@
       "reason": "native release start marker precedes munmap; outcome publication remains after errno capture",
       "tests": [
         "crates/platform/aligned-vmem/tests/advice_event_replay.rs",
-        "tests/j13b_advice_capture_native.rs"
+        "tests/advice_capture_native.rs"
       ],
       "fixtures": "tests/ghost_lint_fixtures/p28_checked_release_marker"
     },
@@ -4598,7 +4511,7 @@
       "orderings": [
         "AcqRel"
       ],
-      "count": 3,
+      "count": 1,
       "terms": [
         "cut",
         "swap",
@@ -8101,7 +8014,7 @@
       "kind": "R1",
       "protocol": "P23",
       "file": "crates/core/sefer-segment/src/segment/segment_route/directory/ingress.rs",
-      "fn": "HeapIngress::notify",
+      "fn": "HeapIngress::post",
       "site": {
         "name": "fetch_or",
         "receiver": "summary$"
@@ -8208,7 +8121,7 @@
       "kind": "R3",
       "protocol": "P23",
       "file": "crates/core/sefer-segment/src/segment/segment_route/directory/ingress.rs",
-      "fn": "HeapIngress::notify",
+      "fn": "HeapIngress::post",
       "before": {
         "name": "fetch_or",
         "receiver": "mask"
@@ -8254,6 +8167,85 @@
         "tests/g1_ingress_remote_free_reuse.rs"
       ],
       "fixtures": "tests/ghost_lint_fixtures/p23_rmw_before_check"
+    },
+    {
+      "id": "ingress/mask-release",
+      "kind": "R1",
+      "protocol": "P23",
+      "file": "crates/core/sefer-segment/src/segment/segment_route/directory/ingress.rs",
+      "fn": "HeapIngress::post",
+      "site": {
+        "name": "fetch_or",
+        "receiver": "mask"
+      },
+      "orderings": [
+        "Release"
+      ],
+      "count": 1,
+      "terms": [
+        "mask",
+        "Release",
+        "publication",
+        "take_among"
+      ],
+      "reason": "I6: the Large drain reads the mask without the summary, so the mask bit itself publishes the terminal state (Release)",
+      "tests": [
+        "tests/loom_g1_ingress_exact.rs",
+        "tests/large_free_notifies_owner.rs"
+      ],
+      "fixtures": "tests/ghost_lint_fixtures/p23_mask_release"
+    },
+    {
+      "id": "ingress/take-among-acquire",
+      "kind": "R1",
+      "protocol": "P23",
+      "file": "crates/core/sefer-segment/src/segment/segment_route/directory/ingress.rs",
+      "fn": "HeapIngress::take_among",
+      "site": {
+        "name": "fetch_and",
+        "receiver": "mask"
+      },
+      "orderings": [
+        "Acquire"
+      ],
+      "count": 1,
+      "terms": [
+        "mask",
+        "Acquire",
+        "take_among",
+        "publication"
+      ],
+      "reason": "I6: the owner acquires the publication behind each Large bit it clears; the bit is posted once in the life of a Large route",
+      "tests": [
+        "tests/loom_g1_ingress_exact.rs",
+        "tests/large_free_notifies_owner.rs"
+      ],
+      "fixtures": "tests/ghost_lint_fixtures/p23_take_among_acquire"
+    },
+    {
+      "id": "ingress/large-publish-before-check",
+      "kind": "R3",
+      "protocol": "P23",
+      "file": "crates/core/sefer-segment/src/segment/segment_route/route_state/pin.rs",
+      "fn": "RoutePin::publish_large",
+      "before": {
+        "name": "publish_pending"
+      },
+      "after": {
+        "name": "after_publish"
+      },
+      "terms": [
+        "publish_pending",
+        "after_publish",
+        "before",
+        "Large"
+      ],
+      "reason": "I6: the only notification of a Large route follows its PENDING state; the other order lets the owner clear it for nothing",
+      "tests": [
+        "tests/loom_g1_ingress_exact.rs",
+        "tests/large_free_notifies_owner.rs"
+      ],
+      "fixtures": "tests/ghost_lint_fixtures/p23_large_publish_before_check"
     },
     {
       "id": "ingress/arm-before-drain",
@@ -10407,326 +10399,11 @@
       "fixtures": "tests/ghost_lint_fixtures/p371_slow_path_accessor"
     },
     {
-      "id": "p388/first-config-publish",
-      "kind": "R2",
-      "protocol": "P388",
-      "file": "crates/core/sefer-registry/src/registry/carve_first_flag.rs",
-      "fn": "publish_carve_first",
-      "sites": [
-        {
-          "name": "load",
-          "receiver": "^(.*::)?CARVE_FIRST_FLAG$",
-          "orderings": [
-            "Relaxed"
-          ]
-        },
-        {
-          "name": "compare_exchange",
-          "receiver": "^(.*::)?CARVE_FIRST_FLAG$",
-          "orderings": [
-            "AcqRel",
-            "Relaxed"
-          ]
-        },
-        {
-          "name": "load",
-          "receiver": "^(.*::)?CARVE_FIRST_FLAG$",
-          "orderings": [
-            "Relaxed"
-          ]
-        },
-        {
-          "name": "fetch_add",
-          "receiver": "^(.*::)?CARVE_FIRST_CONFIG_CONFLICTS$",
-          "orderings": [
-            "Relaxed"
-          ]
-        },
-        {
-          "name": "fetch_add",
-          "receiver": "^(.*::)?CARVE_FIRST_CONFIG_CONFLICTS$",
-          "orderings": [
-            "Relaxed"
-          ]
-        }
-      ],
-      "terms": [
-        "task-388",
-        "ghost",
-        "scope"
-      ],
-      "reason": "R2 ordered-op inventory of publish_carve_first: exactly two Relaxed CARVE_FIRST_FLAG loads (the settled fast path and the bench conflict read), one compare_exchange(UNSET, v, AcqRel success, Relaxed failure) settle, and exactly two Relaxed CARVE_FIRST_CONFIG_CONFLICTS fetch_adds (one in the settled fast-path branch, one in the losing-CAS branch); a Relaxed-success CAS, a weakened load or a missing/duplicated accounting site must turn red",
-      "tests": [
-        "tests/p388_carve_first_flag.rs"
-      ],
-      "fixtures": "tests/ghost_lint_fixtures/p388_carve_first_flag"
-    },
-    {
-      "id": "p388/default-false-if-unset",
-      "kind": "R2",
-      "protocol": "P388",
-      "file": "crates/core/sefer-registry/src/registry/carve_first_flag.rs",
-      "fn": "publish_carve_first_if_unset",
-      "sites": [
-        {
-          "name": "load",
-          "receiver": "^(.*::)?CARVE_FIRST_FLAG$",
-          "orderings": [
-            "Relaxed"
-          ]
-        },
-        {
-          "name": "compare_exchange",
-          "receiver": "^(.*::)?CARVE_FIRST_FLAG$",
-          "orderings": [
-            "AcqRel",
-            "Relaxed"
-          ]
-        }
-      ],
-      "terms": [
-        "default",
-        "if-unset",
-        "readback",
-        "relaxed"
-      ],
-      "reason": "I5: the DEFAULT config chains publish only while the cell is unset (Relaxed fast-path read, then the same AcqRel-success/Relaxed-failure settle CAS) and count NOTHING — after any settle the helper is a no-op, so default chains can neither spam nor double-count first-config conflicts; a Relaxed-CAS mutant must turn red. No listed integration test executes publish_carve_first_if_unset; the fixture tests/ghost_lint_fixtures/p388_default_false_if_unset is the sole Covered-by for the Relaxed load + AcqRel/Relaxed settle ordering of this if-unset default helper, with mutant_relaxed_settle as the red mutant.",
-      "fixtures": "tests/ghost_lint_fixtures/p388_default_false_if_unset"
-    },
-    {
-      "id": "p388/miss-path-query",
-      "kind": "R2",
-      "protocol": "P388",
-      "file": "crates/core/sefer-registry/src/registry/carve_first_flag.rs",
-      "fn": "carve_first_enabled",
-      "sites": [
-        {
-          "name": "load",
-          "receiver": "^(.*::)?CARVE_FIRST_FLAG$",
-          "orderings": [
-            "Acquire"
-          ]
-        }
-      ],
-      "terms": [
-        "task-388",
-        "ghost",
-        "scope"
-      ],
-      "reason": "I2: the refill-miss query loads Acquire so the winner's Release publication is observed coherently; a Relaxed-load mutant must turn red",
-      "tests": [
-        "tests/p388_carve_first_flag.rs"
-      ],
-      "fixtures": "tests/ghost_lint_fixtures/p388_miss_path_query"
-    },
-    {
-      "id": "p388/passive-readback",
-      "kind": "R2",
-      "protocol": "P388",
-      "file": "crates/core/sefer-registry/src/registry/carve_first_flag.rs",
-      "fn": "carve_first_readback",
-      "sites": [
-        {
-          "name": "load",
-          "receiver": "^(.*::)?CARVE_FIRST_FLAG$",
-          "orderings": [
-            "Acquire"
-          ]
-        }
-      ],
-      "terms": [
-        "task-388",
-        "ghost",
-        "scope"
-      ],
-      "reason": "I2: the passive judge/test readback loads Acquire for the same publication-coherence reason; a Relaxed-load mutant must turn red",
-      "tests": [
-        "tests/p388_carve_first_flag.rs"
-      ],
-      "fixtures": "tests/ghost_lint_fixtures/p388_passive_readback"
-    },
-    {
-      "id": "p388/counter-attempt",
-      "kind": "R2",
-      "protocol": "P388",
-      "file": "crates/core/sefer-registry/src/registry/carve_first_flag.rs",
-      "fn": "note_attempt",
-      "cfg": "feature\\s*=\\s*\"carve-first\"\\s*,\\s*feature\\s*=\\s*\"bench-internals\"",
-      "sites": [
-        {
-          "name": "fetch_add",
-          "receiver": "^(.*::)?CARVE_FIRST_ATTEMPTS$",
-          "orderings": [
-            "Relaxed"
-          ]
-        }
-      ],
-      "terms": [
-        "task-388",
-        "ghost",
-        "scope"
-      ],
-      "reason": "I4: the bench-internals note_attempt twin does exactly one Relaxed CARVE_FIRST_ATTEMPTS fetch_add per carve attempt (the cfg selector isolates it from the no-op stub twin, which has no events); a weakened or extra RMW must turn red",
-      "tests": [
-        "tests/p388_carve_first_flag.rs"
-      ],
-      "fixtures": "tests/ghost_lint_fixtures/p388_counter_attempt"
-    },
-    {
-      "id": "p388/counter-issue",
-      "kind": "R2",
-      "protocol": "P388",
-      "file": "crates/core/sefer-registry/src/registry/carve_first_flag.rs",
-      "fn": "note_issue",
-      "cfg": "feature\\s*=\\s*\"carve-first\"\\s*,\\s*feature\\s*=\\s*\"bench-internals\"",
-      "sites": [
-        {
-          "name": "fetch_add",
-          "receiver": "^(.*::)?CARVE_FIRST_ISSUES$",
-          "orderings": [
-            "Relaxed"
-          ]
-        },
-        {
-          "name": "fetch_add",
-          "receiver": "^(.*::)?CARVE_FIRST_BLOCKS_BEFORE_FIRST_DISCOVERY$",
-          "orderings": [
-            "Relaxed"
-          ]
-        }
-      ],
-      "terms": [
-        "task-388",
-        "ghost",
-        "scope"
-      ],
-      "reason": "I4: the bench-internals note_issue twin is one Relaxed CARVE_FIRST_ISSUES fetch_add plus the Relaxed CARVE_FIRST_BLOCKS_BEFORE_FIRST_DISCOVERY payload fetch_add (the latter under the blocks != 0 guard), nothing else; a weakened, guarded-away or extra RMW must turn red",
-      "tests": [
-        "tests/p388_carve_first_flag.rs"
-      ],
-      "fixtures": "tests/ghost_lint_fixtures/p388_counter_issue"
-    },
-    {
-      "id": "p388/counter-rescue-fallback",
-      "kind": "R2",
-      "protocol": "P388",
-      "file": "crates/core/sefer-registry/src/registry/carve_first_flag.rs",
-      "fn": "note_rescue_fallback",
-      "cfg": "feature\\s*=\\s*\"carve-first\"\\s*,\\s*feature\\s*=\\s*\"bench-internals\"",
-      "sites": [
-        {
-          "name": "fetch_add",
-          "receiver": "^(.*::)?CARVE_FIRST_RESCUE_FALLBACKS$",
-          "orderings": [
-            "Relaxed"
-          ]
-        }
-      ],
-      "terms": [
-        "task-388",
-        "ghost",
-        "scope"
-      ],
-      "reason": "I4: the bench-internals note_rescue_fallback twin does exactly one Relaxed CARVE_FIRST_RESCUE_FALLBACKS fetch_add per forced rescue; a weakened or extra RMW must turn red",
-      "tests": [
-        "tests/p388_carve_first_flag.rs"
-      ],
-      "fixtures": "tests/ghost_lint_fixtures/p388_counter_rescue_fallback"
-    },
-    {
-      "id": "p388/counter-rollback",
-      "kind": "R2",
-      "protocol": "P388",
-      "file": "crates/core/sefer-registry/src/registry/carve_first_flag.rs",
-      "fn": "note_rollback",
-      "cfg": "feature\\s*=\\s*\"carve-first\"\\s*,\\s*feature\\s*=\\s*\"bench-internals\"",
-      "sites": [
-        {
-          "name": "fetch_add",
-          "receiver": "^(.*::)?CARVE_FIRST_ROLLBACKS$",
-          "orderings": [
-            "Relaxed"
-          ]
-        }
-      ],
-      "terms": [
-        "task-388",
-        "ghost",
-        "scope"
-      ],
-      "reason": "I4: the bench-internals note_rollback twin does exactly one Relaxed CARVE_FIRST_ROLLBACKS fetch_add per rollback; a weakened or extra RMW must turn red",
-      "tests": [
-        "tests/p388_carve_first_flag.rs"
-      ],
-      "fixtures": "tests/ghost_lint_fixtures/p388_counter_rollback"
-    },
-    {
-      "id": "p388/counter-snapshot",
-      "kind": "R2",
-      "protocol": "P388",
-      "file": "crates/core/sefer-registry/src/registry/carve_first_flag.rs",
-      "fn": "dbg_counter_snapshot",
-      "sites": [
-        {
-          "name": "load",
-          "receiver": "^(.*::)?CARVE_FIRST_ATTEMPTS$",
-          "orderings": [
-            "Relaxed"
-          ]
-        },
-        {
-          "name": "load",
-          "receiver": "^(.*::)?CARVE_FIRST_ISSUES$",
-          "orderings": [
-            "Relaxed"
-          ]
-        },
-        {
-          "name": "load",
-          "receiver": "^(.*::)?CARVE_FIRST_BLOCKS_BEFORE_FIRST_DISCOVERY$",
-          "orderings": [
-            "Relaxed"
-          ]
-        },
-        {
-          "name": "load",
-          "receiver": "^(.*::)?CARVE_FIRST_RESCUE_FALLBACKS$",
-          "orderings": [
-            "Relaxed"
-          ]
-        },
-        {
-          "name": "load",
-          "receiver": "^(.*::)?CARVE_FIRST_ROLLBACKS$",
-          "orderings": [
-            "Relaxed"
-          ]
-        },
-        {
-          "name": "load",
-          "receiver": "^(.*::)?CARVE_FIRST_CONFIG_CONFLICTS$",
-          "orderings": [
-            "Relaxed"
-          ]
-        }
-      ],
-      "terms": [
-        "task-388",
-        "ghost",
-        "scope"
-      ],
-      "reason": "I4: the passive judge/test snapshot is six Relaxed loads, co-located in the P388 scope's file so no diagnostic site escapes the scope",
-      "tests": [
-        "tests/p388_carve_first_flag.rs"
-      ],
-      "fixtures": "tests/ghost_lint_fixtures/p388_counter_snapshot"
-    },
-    {
       "id": "peak-share/large-release-before-return",
       "kind": "R3",
       "protocol": "P637",
       "file": "crates/core/sefer-alloc-core/src/alloc_core/large/large_cache_adaptive.rs",
-      "fn": "AllocCore::return_peak_large_step",
+      "fn": "AllocCore::return_peak_large_slice",
       "before": {
         "name": "evict_one_at"
       },
@@ -10740,7 +10417,7 @@
         "evict_one_at",
         "before"
       ],
-      "reason": "I2: a decay step releases the charged spans before it returns their share",
+      "reason": "I2: a slice of a decay step releases the charged spans before it returns their share",
       "tests": [
         "tests/peak_retention.rs"
       ],
@@ -10751,7 +10428,7 @@
       "kind": "R3",
       "protocol": "P637",
       "file": "crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small_aux/peak_pool.rs",
-      "fn": "AllocCore::return_peak_pool_step",
+      "fn": "AllocCore::return_peak_pool_slice",
       "before": {
         "name": "release_pool_tail"
       },
@@ -10765,7 +10442,7 @@
         "release_pool_tail",
         "before"
       ],
-      "reason": "I2: a decay step releases the pooled segments before it returns their share",
+      "reason": "I2: a slice of a decay step releases the pooled segments before it returns their share",
       "tests": [
         "tests/peak_retention.rs"
       ],
@@ -10827,7 +10504,7 @@
       "kind": "R3",
       "protocol": "P654",
       "file": "crates/core/sefer-alloc-core/src/alloc_core/large/region/region_retention.rs",
-      "fn": "AllocCore::region_decay_step",
+      "fn": "AllocCore::region_purge_slice",
       "before": {
         "name": "region_purge"
       },
@@ -10840,7 +10517,7 @@
         "region_purge",
         "before"
       ],
-      "reason": "I2: a decay step purges region pages before it returns their share",
+      "reason": "I2: a slice of a decay step purges region pages before it returns their share",
       "tests": [
         "tests/large_region_idle.rs"
       ],

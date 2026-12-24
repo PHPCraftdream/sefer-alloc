@@ -22,6 +22,317 @@ same-day item-number-range split. The split reversed item 86's
 
 ## Recently resolved (closure trail — do not re-list as open)
 
+### 24 — CLOSED (2026-12-24, task #613)
+
+- **Why closed:** README names the 20 workspace members and says which are not published; `verify-release-crates.mjs` keeps the release lists complete.
+
+24. **[T, filed 2026-08-06, task #627/S4, `docs/reviews/2026-08-06-sprint-closing-readonly-review.md` finding S4] `README.md:515` claims all 11 workspace members are "a real crates.io crate someone can `cargo add` on its own" — at least 3 are not published.**
+
+    - **Status:** OPEN — not fixed. Documentation-only issue; no code
+      change needed, only a README correction or a publish action.
+    - **Current-number-or-verdict:** confirmed via crates.io API
+      (`docs/plans/2026-08-05-release-execution-map.md`'s own
+      [П]-verified table, independently re-confirmed by
+      `docs/reviews/2026-08-05-fh-release-readiness-verification-review.md`):
+      `racy-ptr-cell`, `size-classes`, and `tagged-index-stack` are NOT
+      published on crates.io. As of commit `2a75d91` (task #648/P14),
+      `.github/workflows/release.yml` gained tag patterns and
+      `workflow_dispatch` dropdown options for all three, so the file now
+      lists 8 crates: `aligned-vmem`, `sefer-region`, `malloc-bench-rs`,
+      `numa-shim`, `racy-ptr-cell`, `size-classes`, `tagged-index-stack`,
+      `sefer-alloc` — release-workflow plumbing exists for every crate this
+      item originally flagged as missing it. This does NOT close the item:
+      none of the three has actually been published to crates.io yet (the
+      headline claim below is unchanged), and 3 more workspace members
+      (`globalalloc-model`, `proc-memstat`, `proc-probe` — never checked
+      against crates.io) still have no release-workflow entry at all.
+      `README.md`'s crate-count table now lists 10, not 11, workspace
+      members (the eleventh, `ring-mpsc`, was removed from the workspace
+      entirely — user-requested, 2026-08-06, task #655: it had zero
+      production consumers and its one filed use case, the in-tree
+      `RemoteFreeRing`/`HeapOverflow` swap, was independently found NO-GO —
+      see `docs/crate_extraction/CRATE_P4_FOLLOWUP_NOGO.md`. This shrinks,
+      but does not close, this item's scope: one fewer unpublished crate to
+      track, from 4 down to 3). `README.md`'s badge table now shows badges
+      only for the remaining 10.
+    - **Why filed instead of fixed here:** the fix depends on the same
+      publish-DAG decision already deferred this sprint by explicit user
+      instruction (tasks K3/K4/K9/L2/L3/L5, "path dependencies stay local
+      for now, publish before release") — publishing the missing crates
+      resolves it one way, rewriting the README claim resolves it the
+      other way, and which one happens is a release-planning decision, not
+      a code fix to make preemptively.
+    - **Why this needed its own item:** the finding was already recorded in
+      `docs/plans/2026-08-05-release-execution-map.md` (§"Не мои решения")
+      and `docs/checkpoints/2026-08-06-0015.md`, but NEITHER file is
+      consulted by CLAUDE.md's own "Round start: check BOTH open-items
+      indexes" convention — only `docs/CORRECTNESS_OPEN_ITEMS.md` and
+      `docs/perf/OPEN_ITEMS.md` are. Without this entry the finding would
+      have been invisible to a future round despite being fully
+      documented elsewhere — exactly the failure mode that convention
+      exists to prevent (R18-8/R22-3 precedent, cited in this file's own
+      "Round start" rule).
+    - **Next trigger:** resolve as part of the deferred publish-DAG pass
+      (K3/#598) — either publish the missing crates before 0.3.0 ships, or
+      rewrite `README.md:515` to something like "ten
+      independently-publishable building blocks; N of them are published
+      on crates.io today" and remove badges for unpublished ones.
+    - **Evidence:** `README.md:515`, `:545-555`;
+      `docs/plans/2026-08-05-release-execution-map.md` §"Ход B" table and
+      §"Не мои решения" item 4;
+      `docs/reviews/2026-08-06-sprint-closing-readonly-review.md` finding S4.
+    - **[Added 2026-08-20, task #1207] A SECOND, HARDER blocker for the
+      same three crates (plus `numa-shim`), found while investigating the
+      release guard: none of the four has a `CHANGELOG.md` AT ALL.**
+      Measured directly — `test -f crates/<c>/CHANGELOG.md` returns MISSING
+      for `racy-ptr-cell`, `size-classes`, `tagged-index-stack` and
+      `numa-shim`; only `aligned-vmem` has one. This is not cosmetic:
+      `.github/workflows/release.yml:268-272` resolves the CHANGELOG path
+      from `cargo metadata` by package name and then fails CLOSED
+      (`::error::CHANGELOG not found at $CHANGELOG` / `exit 1`) — a
+      fail-closed branch task #1115 added deliberately. So a publish
+      attempt for any of the four stops at that step, before `cargo
+      publish` runs. The guard is behaving correctly; the files simply do
+      not exist. Owner: **task #1220** (write real per-crate changelogs
+      reconstructed from `git log -- crates/<c>/`, not stubs).
+    - **[Added 2026-08-20, task #1207] Release-guard status, recorded
+      because the task that raised it was based on MY OWN too-narrow
+      verification and resolved NULL.** The claim under investigation was
+      that `## 0.2.0 - Unreleased` would ship in the tarball with no gate
+      catching it. The supporting evidence was `grep -rn "Unreleased"
+      scripts/*.mjs .github/workflows/ci.yml` → zero hits, which is TRUE
+      but was generalised into "no guard anywhere looks at that word".
+      The guard exists: `.github/workflows/release.yml:301-309`, and its
+      own comment names `## 0.2.0 - Unreleased` (aligned-vmem) as one of
+      the two heading shapes it is written to catch, case-insensitively,
+      after an anchored per-version section match that requires exactly one
+      section. Counterfactual run against the guard body extracted
+      verbatim: with today's header it exits 1 ("Stamp the real release
+      date"); with a dated header it exits 0; a CHANGELOG carrying a
+      legitimate `## Unreleased` section for FUTURE work alongside a dated
+      released section still passes, so it is not a false-positive
+      generator. **Recorded decision:** the version header is dated
+      immediately before `cargo publish`, not now — dating it today would
+      fabricate a release date, which is the exact defect task #1099/I2
+      (`5dc4385`) already had to remove once. That decision is held by the
+      guard, not by intention. **Honest limitation:** the guard lives only
+      in `release.yml` under `dry_run != 'true'`, so neither `npm run
+      check` nor `ci.yml` ever exercises it — a contributor sees it fire
+      for the first time during a real release. That is not the task-#1131
+      "guard nothing runs" class (it does run, at exactly the moment the
+      decision above refers to), but it is stated here rather than left to
+      read as full CI coverage.
+
+### 28 — CLOSED (2026-12-24, task #613)
+
+- **Why closed:** the crate was published as `once-ptr-cell` 0.1.0 (item 138), so both naming decisions are made.
+
+28. **[T, filed 2026-08-06, task #653/P19, `docs/reviews/2026-08-06-publish-readiness-sweep-closing-review.md` finding P3-4 item 4] Two one-way-door publish decisions for `racy-ptr-cell` — its name and its 383-character `description` — were surfaced in commit `9ecada3`'s body but never recorded anywhere indexed, and become permanent the moment the crate first publishes.**
+
+    - **Status:** OPEN — needs a maintainer decision before `racy-ptr-cell`'s
+      first publish to crates.io. No code change; a naming/metadata call.
+    - **Current-number-or-verdict:** commit
+      `9ecada3d25bcbdf33e9b184c4233685e5b6a243f`'s body, §"Not addressed
+      here": (a) the crate name `racy-ptr-cell` reads to a newcomer as "has
+      data races" — the OPPOSITE of the guarantee the crate actually
+      provides (a lock-free, race-safe exactly-once cell) — and was
+      confirmed free on crates.io as of the original review date (subject
+      to re-confirmation closer to actual publish time, since crates.io
+      names can be claimed by others in the interim); (b) `Cargo.toml`'s
+      `description` field is 383 characters, long for a crates.io listing
+      (crates.io does not hard-limit description length, but long
+      descriptions truncate awkwardly in search-result UI). Neither is
+      recorded anywhere indexed prior to this filing, nor in K3/#598's own
+      task description.
+    - **Why filed instead of fixed here:** both are one-way-door naming/
+      metadata decisions requiring maintainer judgment (a rename affects
+      every existing reference across the workspace and any external
+      consumer once published; a description rewrite is a content call) —
+      not something to resolve unilaterally in a bookkeeping-only task.
+    - **Next trigger:** resolve as part of the deferred publish-DAG pass
+      (K3/#598), before `racy-ptr-cell`'s first `cargo publish` — decide
+      whether to rename the crate (and if so, to what) and whether to
+      shorten `description`, then re-verify crates.io name availability
+      immediately before the actual publish action (names can be claimed
+      by others between now and then).
+    - **Evidence:** commit `9ecada3d25bcbdf33e9b184c4233685e5b6a243f`'s full
+      commit body, §"Not addressed here"; `crates/racy-ptr-cell/Cargo.toml`
+      (`name`, `description` fields);
+      `docs/reviews/2026-08-06-publish-readiness-sweep-closing-review.md`
+      finding P3-4 item 4.
+
+### 44 — CLOSED (2026-12-24, task #613)
+
+- **Why closed:** `crates/platform/numa-shim/tests/policy_oracle_linux.rs` reads the kernel policy back with `get_mempolicy` after the real `mbind(2)`; the row is in `ci-numa-shim-mock`.
+
+44. **Deferred verification — `numa-shim`'s mbind path (`lib.rs:531`, the
+    crate's key selling point) has no behavioral oracle anywhere.** (Filed
+    2026-08-09, task #778/F4, round-closing review of the numa-shim round —
+    a distinct §D1a MEDIUM audit finding from the cpumap-parser one task
+    #721 closed; #721's own commit message declines this half explicitly
+    but only in commit prose, exactly the failure mode this index exists to
+    prevent.)
+
+    - **Status:** OPEN — no test on this repository's own CI asserts the
+      `mbind(2)` syscall this crate wraps actually succeeds or has the
+      documented effect.
+    - **Current-number-or-verdict:** `bind_range_impl_linux`'s `mbind`
+      return value is silently discarded by design; every test suite that
+      touches this path asserts only no-panic (`tests/smoke.rs`) or that a
+      `MockCall::BindRange` record was emitted (`tests/mock_dispatch.rs` —
+      a declaration, not a behavioral proof). Mutating `SYS_MBIND` or
+      scrambling the argument marshalling would leave every current test
+      green.
+    - **Evidence:** `docs/reviews/2026-08-07-numa-shim-rust-intel-audit.md`
+      §D1a (`lib.rs:531`); confirmed still true by
+      `docs/reviews/2026-08-09-numa-shim-round-closing-review.md`, which
+      re-checked this specific gap during the round-closing review and
+      found no test filled it in the round's 9 commits.
+    - **Next trigger:** add an env-guarded Linux test (the weekly
+      `numa-real-kernel` CI job is the natural home) asserting the
+      `mbind(2)` syscall return is `0` for a valid single-node bind (a
+      wrong syscall number yields `-1`/`ENOSYS` and goes red) and/or a
+      `get_mempolicy(2)` readback asserting `MPOL_PREFERRED` with the
+      expected nodemask — this would also be the only test capable of
+      catching a future `maxnode`/marshalling regression of the exact
+      shape task #697 fixed.
+
+### 47 — CLOSED (2026-12-24, task #613)
+
+- **Why closed:** the Linux code runs on Linux in CI: `ci-numa-shim-mock` (with the kernel-record oracle, item 44) and `ci-numa-real-kernel`.
+
+47. **`numa-shim`'s entire round (tasks #697/#720-727) is REASONED-FROM-SPEC
+    for its Linux-only code, never empirically executed on this session's
+    host.** (Filed 2026-08-09, task #778/F4, round-closing review —
+    `aligned-vmem`'s round filed the analogous gap as item 43; `numa-shim`'s
+    had no counterpart until now.)
+
+    - **Status:** OPEN — no action needed unless a Linux runner with
+      `#[global_allocator]`-installed test binaries becomes available;
+      filed so the gap is visible rather than silently load-bearing.
+    - **Current-number-or-verdict:** tasks #697 (`mbind` `maxnode`
+      arithmetic), #720 (cpumap loop-to-EOF read), and #723/#777 (the
+      `OnceLock`-based topology cache and its allocation-free redesign) are
+      all `#[cfg(all(target_os = "linux", not(miri)))]`-gated and have
+      NEVER executed on this session's Windows host — verified only via
+      `cargo check`/`clippy --target x86_64-unknown-linux-gnu` (confirms
+      the code COMPILES and type-checks, not that its runtime behavior
+      matches the stated reasoning) plus careful manual derivation from
+      kernel/API documentation. This is not hypothetical risk: task #777
+      itself exists because task #723's REASONED-FROM-SPEC design had a
+      real defect (a reentrancy deadlock) that compiled cleanly, passed
+      every test this session could run, and was only found by a
+      round-closing review reasoning about a deployment scenario
+      (`#[global_allocator]` + `numa-aware` on real Linux) this session
+      cannot construct.
+    - **Evidence:**
+      `docs/reviews/2026-08-09-numa-shim-round-closing-review.md` §5 (the
+      review's own explicit confirmation that the verification-honesty
+      distinction was maintained consistently, which is a STATEMENT about
+      what was labeled correctly, not a substitute for the missing
+      execution); the weekly `numa-real-kernel` CI job (`.github/workflows/ci.yml`)
+      exercises real Linux but its test binaries do not install
+      `#[global_allocator]` (grep-verified), so it cannot reproduce a
+      reentrancy scenario like the one #777 fixed even though it does run
+      on real Linux hardware.
+    - **Next trigger:** if/when this repo gains a Linux CI runner (or a
+      local `crush`/agent session with Linux execution access) capable of
+      running `cargo test -p numa-shim --all-features` AND a real
+      `#[global_allocator] = SeferAlloc` + `numa-aware` allocation
+      workload together, use it to (a) empirically confirm #697/#720's
+      REASONED-FROM-SPEC fixes behave as derived, and (b) add the
+      integration-level regression test item 44 above also asks for —
+      both share the same missing infrastructure.
+
+### 88 — CLOSED (2026-12-24, task #613)
+
+- **Why closed:** `ci-msrv` checks `aligned-vmem` with `--all-features` and builds its tests.
+
+88. **[T, CI-coverage gap named only in a ci.yml comment, never indexed] `aligned-vmem/huge-pages` is compiled on MSRV by NO CI job — the root manifest's feature forwarding never turns it on, and the `msrv` job has no per-crate row for `aligned-vmem` the way it does for `sefer-region`.** (Filed 2026-08-19, task #1155, promoting the gap `.github/workflows/ci.yml:1442-1446`'s own comment already named — R22-3 requires a follow-up like this reach an index in the same commit that names it; this one did not, until now.)
+
+    - **Status:** OPEN — a real, currently-uncovered gap, not a record correction.
+    - **Current-verdict (re-derived 2026-08-19, task #1155):** confirmed by direct read of both sides. Root `Cargo.toml`'s feature forwarding into `aligned-vmem` is exactly `["aligned-vmem?/bench-internals", "aligned-vmem/fault-injection", "aligned-vmem?/lazy-commit", "aligned-vmem/lazy-commit"]` (`grep -oE '"aligned-vmem\??/[a-z-]+"' Cargo.toml | sort -u`) — `huge-pages` does not appear anywhere in the root manifest (`grep -n 'huge-pages\|huge_pages' Cargo.toml` → zero matches), so root-scoped `--all-features` never enables `aligned-vmem/huge-pages` no matter how many root features it turns on. The `msrv` job (`.github/workflows/ci.yml:1601`, pinned `dtolnay/rust-toolchain@1.88`) runs exactly `cargo check --all-features` and `cargo test --no-run --all-features` at ROOT scope, plus four `-p sefer-region` rows — there is no `-p aligned-vmem` row of any kind in this job, unlike `sefer-region`'s explicit per-crate coverage. So `huge-pages`-gated code in `crates/aligned-vmem/src/` (the `MAP_HUGETLB`/hugetlb reservation path) is compiled by zero jobs pinned to the 1.88 MSRV toolchain — every OTHER job that does compile it (`test workspace members`'s `--all-features` row, `aligned-vmem-gates`) runs on `dtolnay/rust-toolchain@stable`, a newer toolchain, per `.github/workflows/ci.yml:1442-1446`'s own comment (confirmed: that comment is accurate on both its (a) and (b) sub-claims, re-verified independently rather than trusted).
+    - **Distinguished from item 19 (verify before reuse):** item 19 (line ~1381) is a DIFFERENT MSRV gap — root-scoped `cargo check` vs. `cargo test` coverage (whether `#[cfg(test)]`-only / dev-dependency-only constructs are compiled on MSRV), already resolved by task #612/K17's `cargo test --no-run --all-features` addition. That item says nothing about feature FORWARDING — it is about test-vs-check coverage at whatever feature set is active, not about which features reach the root `--all-features` invocation at all. This item (88) is about a feature that is invisible to the root manifest regardless of check-vs-test, so it is a distinct gap, not a duplicate.
+    - **Next trigger:** either (a) add `"aligned-vmem/huge-pages"` to the root manifest's feature-forwarding list (the simplest fix, but changes what plain root `--all-features` builds everywhere, not just in the `msrv` job — audit other jobs relying on root `--all-features` NOT including `huge-pages` before doing this), or (b) give the `msrv` job its own `-p aligned-vmem --features huge-pages` (or `--all-features`) row, mirroring the existing `-p sefer-region` rows already in that job — this is the narrower fix and does not change any other job's feature set. Either closes the gap; whichever is chosen, re-run the `msrv` job locally against 1.88 first (per the job's own comment: "Verified feasible before adding this step") before landing it in CI, and update this card's Status to CLOSED with the commit SHA in the same change.
+    - **Evidence:** `.github/workflows/ci.yml:1442-1446` (the comment naming the gap, re-verified accurate); `.github/workflows/ci.yml:1601-1638` (the `msrv` job definition, confirmed no `-p aligned-vmem` row); root `Cargo.toml` (`grep -oE '"aligned-vmem\??/[a-z-]+"' Cargo.toml | sort -u` and `grep -n 'huge-pages\|huge_pages' Cargo.toml`, both re-run 2026-08-19); `docs/CORRECTNESS_OPEN_ITEMS.md` item 19 (the distinct, already-resolved check-vs-test gap, confirmed not to cover this).
+
+### 166 — CLOSED (2026-12-24, task #613)
+
+- **Why closed:** R6-T28: a class leaf holds a code only in the start granule of an issued block, so an interior pointer reads zero and the producer drops it (`tests/r6_u21_foreign_free_interior_granule.rs`).
+
+166. **[T] R12-01 остаток — внешнее освобождение внутреннего указателя в ВЫДАННЫЙ блок однородного листа классов всё ещё доводит владельца до `abort()`.** (Filed 2026-10-06, fxx round 12, R12-01; частичный фикс `0228d150`.)
+
+    - **Status:** OPEN — известный остаток hardening-класса, не маскируется. Входной указатель нарушает контракт `GlobalAlloc::dealloc` (не получен от `alloc`), поэтому это не дефект корректности для валидного использования; цена — `abort()` владельца вместо отброшенного освобождения.
+    - **Current-number-or-verdict:** `SidecarBitmap::publish` (`crates/core/sefer-segment/src/segment/remote_bitmap/sidecar_bitmap.rs`) теперь отбрасывает гранулу, чей класс в листе нулевой (метаданные сегмента, некарвленный хвост) ДО RMW; `tests/r12_01_foreign_free_of_unissued_granule.rs` (подпроцессный, 2 случая) красный без этой проверки. Но лист «uniform» возвращает ненулевой класс для КАЖДОЙ гранулы листа, поэтому внутренний указатель `live + 32` внутри выданного блока публикуется и отвергается только владельцем (геометрическая проверка в `BitmapCut::pop`/reclaim) через `abort()`. Предложенное ревью «закрывает всё» исправление неполно — это найдено контрфактуальным тестом.
+    - **Next trigger:** (1) производитель получает способ проверить начало блока БЕЗ чтения заголовка сегмента (сегмент малформной записи может быть освобождён параллельно — читать геометрию из заголовка производителю нельзя); или (2) решение владельца заменить `abort()` владельца на счёт+отбрасывание для записей, отвергнутых геометрией (потеряем сигнал порчи). Тогда добавить третий случай `live + 32` в подпроцессный тест.
+    - **Evidence:** `docs/reviews/2026-10-06-063308-src-review-fxx-round-12.md` R12-01; модуль-doc `tests/r12_01_foreign_free_of_unissued_granule.rs` («Residual»); doc `SidecarBitmap::publish`; commits `0228d150`, `7d3b3e84`.
+
+    - **Round 6 (2026-10-15):** R6-CR-2/R6-SEC-2 refine the mechanism: the spill copies `old` into all 256 granules of a leaf; a uniform leaf stamps the whole leaf with the first block's class; the class map is never reset on segment reset; and a cross-thread free of an interior pointer passes all owner checks and silently corrupts the free list (`write_next` into a live block, `dec_live` undercount). Under `hardened` the own-thread interior case is rejected but the cross-thread one is not. Tracked as task R6-T28; Evidence: `docs/agent_reviews_round6/correctness_review.md` R6-CR-2, `docs/agent_reviews_round6/api_security_review.md` R6-SEC-2.
+
+### 221 — CLOSED (2026-12-24, task #613)
+
+- **Why closed:** the second hypothesis was real and is fixed by task #610: `process::exit` from a panic hook aborted in `HeapLease::drop` (`tests/exit_from_panic_hook_keeps_code.rs`). The first stays as analysed below: the lookup runs once, before any lock.
+
+221. **[T] Unconfirmed hypotheses: lazy `RtlDllShutdownInProgress` resolution inside lock waits; abort from `HeapLease::drop` while `panicking()`.** (Filed 2026-10-15, round-6 src review.)
+
+    > **Current state**
+    > - **Status:** PARTIAL — R6-T54 static disposition landed (dated execution notes in this card); no runtime witnesses were executed, so the hypotheses are documented, not proven.
+    > - **Current:** item 221's dated R6-T54 notes analyze both claims by source reading; no code change was needed. Remaining: targeted witnesses if the owner wants runtime proof.
+    > - **Next trigger:** reopen only on a concrete loader-lock wait scenario or evidence that `HeapLease::drop` can abort during unwinding.
+    > - **Evidence:** `docs/agent_reviews_round6/concurrency_review.md` R6-CC-9; task R6-T54.
+    > - **Round 6 execution (2026-10-15, task R6-T54):** static analysis; no code change landed this round.
+    >   (1) Lazy exit-detector resolution (`RtlDllShutdownInProgress`, `src/global/process_exit.rs`): the original premise is narrower than assumed. `bind_slow_tagged`/`bind_slow_tagged_with_config` already call `process_exit_in_progress()` FIRST (`src/global/tls_heap.rs:509`/:526), and that call resolves the address on first use — so on the first-bind path the resolution already happens before any allocator lock is held, and a prime placed there would only duplicate the existing check. A first probe can still land inside a wait when the thread's first exit-check happens elsewhere: the directory's `lock_unless_exiting` closures (`src/registry/segment_route/directory.rs:864`/:896/:930/:961 — reachable for a thread that already holds `fallback::LOCK`, the only permitted nesting, while it spins on a shard lock), the fallback lock's own acquisition check (`src/global/fallback.rs:327`/:536 — the probe runs in the wait loop before the lock is won), and the exit paths (`tls_heap.rs:304`). Whether that residual justifies a prime is an owner decision: a real deadlock needs the loader APIs to block on a lock some thread holds while that thread waits on `fallback::LOCK`, which is not derivable from this code (`GetModuleHandleW` takes the loader's SRW module tables, not allocator locks), and the cached `QUERY` limits repeat lookups once a result is published (threads that race on the unresolved state can each run one lookup). Disposition: documented here instead of priming; revisit only with a concrete loader-blocking scenario.
+    >   (2) Abort from `HeapLease::drop` while `panicking()` via `finish_bind` rollback (`src/global/tls_heap.rs` :595/:607/:633): NOT reachable on supported targets today. `claim_impl`'s constructor uses the OS aperture only and never the global allocator (`HeapCore::new` doc, `src/registry/heap_core/core.rs`: "Construction uses the OS aperture only ... never `std::alloc`, upholding M5"), so no nested bind can occur inside an unwinding claim; and `LOCAL`/`GUARD` `try_with` failures require already-destroyed TLS, which cannot happen mid-unwind on the native-TLS targets this crate supports. Residual: a `!target_thread_local` target (see (3)) or any future global allocation inside the claim path — keep the `panicking()` abort guard in `HeapLease::drop`.
+    >   (3) Г-1 (`memory_safety_review.md`, TLS without native `target_thread_local`): every target in README §"Target support" (x86_64 linux-gnu/windows-msvc, aarch64 linux-gnu/apple-darwin) has native TLS, and `LOCAL` is a Drop-less `const` `Cell` — no destructor registration and no first-touch heap allocation — so `current_for_alloc` cannot recurse into `SeferAlloc::alloc` there. On non-native-TLS targets the recursion hazard is real, but the README explicitly claims nothing for them ("expected to work, not CI-tested, no claim"); no README correction needed. Residual documented here.
+
+### 229 — CLOSED (2026-12-24, task #613)
+
+- **Why closed:** `process_exit.rs` declares and calls the export as `fn() -> u8`.
+
+229. **[T] FFI type of `RtlDllShutdownInProgress` is declared as `fn() -> isize` but invoked as `fn() -> u8` (harmless, mismatched).** (Filed 2026-10-15, round-6 src review.)
+
+    > **Current state**
+    > - **Status:** OPEN — tracked; queued as round-6 task R6-T56 (docs/agent_reviews_round6/SUMMARY.md).
+    > - **Current:** the ntdll exit-detector is declared with one return type and called through another; on the current ABIs the behaviour is harmless, but the mismatch is formal UB at the FFI boundary and will trip any future ABI-audit or Miri-FFI pass.
+    > - **Next trigger:** R6-T56 in the round-6 queue; close by unifying the declared and invoked signatures.
+    > - **Evidence:** `docs/agent_reviews_round6/api_security_review.md` R6-SEC-16; task R6-T56.
+
+### 236 — CLOSED (2026-12-24, task #613)
+
+- **Why closed:** `src/lib.rs` has `#![warn(missing_docs)]`; the `internals` modules are exempt on purpose, they are not API.
+
+236. **[T] No `missing_docs`; undocumented `internals` items.** (Filed 2026-10-15, round-6 src review.)
+
+    > **Current state**
+    > - **Status:** OPEN — tracked; queued as round-6 task R6-T49 (docs/agent_reviews_round6/SUMMARY.md).
+    > - **Current:** the crate does not enforce `missing_docs` and several `internals`-gated public items ship without documentation, so the docs.rs surface has undocumented entries exactly where the audience most needs them.
+    > - **Next trigger:** R6-T49 in the round-6 queue; close via that task's lint + doc pass.
+    > - **Evidence:** `docs/agent_reviews_round6/code_quality_review.md` R6-CQ-32; task R6-T49.
+
+### 241 — CLOSED (2026-12-24, task #613)
+
+- **Why closed:** `src/lib.rs` has no blanket `allow(dead_code, unused_imports)`; items used only by white-box tests are gated one by one.
+
+241. **[T] Blanket `#[allow(dead_code, unused_imports)]` silences lint across the whole `production` build without `internals`, plus stale point allows (R6-CQ-8/9).** (Filed 2026-10-15, round-6 src review.)
+
+    > **Current state**
+    > - **Status:** OPEN — tracked; queued as round-6 task R6-T16 (docs/agent_reviews_round6/SUMMARY.md).
+    > - **Current:** `src/lib.rs:457-493` blankets `dead_code`/`unused_imports` over the `alloc_core`/`global`/`registry` modules whenever `internals` is off, so a plain `production` build runs clippy effectively lint-blind, and nine point allows on now-live items remain.
+    > - **Next trigger:** R6-T16 in the round-6 queue; close when `npm run check` is green with the blanket removed.
+    > - **Evidence:** `docs/agent_reviews_round6/code_quality_review.md` R6-CQ-8/9; task R6-T16.
+
+### 242 — CLOSED (2026-12-24, task #613)
+
+- **Why closed:** `loom_shim.rs` has no tagged-stack mirror, and no `cfg(not(std))` branch is left in the core crates.
+
+242. **[T] Dead tagged-stack mirror in `loom_shim`; unreachable `cfg(not(std))` branches (R6-CQ-10/11).** (Filed 2026-10-15, round-6 src review.)
+
+    > **Current state**
+    > - **Status:** OPEN — tracked; queued as round-6 task R6-T43 (docs/agent_reviews_round6/SUMMARY.md).
+    > - **Current:** `loom_shim` still carries a tagged-stack mirror no model reads, and several `cfg(not(std))` branches cannot be reached by any supported target configuration — dead code that future edits will keep in sync for nothing.
+    > - **Next trigger:** R6-T43 in the round-6 queue; close by deleting the mirror and the unreachable branches with a cfg-matrix check.
+    > - **Evidence:** `docs/agent_reviews_round6/code_quality_review.md` R6-CQ-10/11; task R6-T43.
+
 ### 187 — CLOSED (2026-12-23, task #588)
 
 - **Why closed:** all five dedicated workloads ran under ThreadSanitizer without a report: `r8_autonomous_maintenance`, `r9_bounded_background_maintenance`, `r3_1_fallback_remote_free`, `r11_ph5c_registry_saturation_fallback`, `r8_terminal_global` (job `thread-sanitizer` at `080476295`, merged as upstream PR 688). Items 17 (fallback proofs) and 186 (pin acquisition model) stay open.

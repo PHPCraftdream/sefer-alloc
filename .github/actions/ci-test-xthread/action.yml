@@ -3,7 +3,7 @@ description: Original test-xthread job steps
 runs:
   using: composite
   steps:
-    - uses: dtolnay/rust-toolchain@stable
+    - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
     # Phases 9–11: per-thread Heap + SeferAlloc + cross-thread free.
     # `internals` added (R34-3/task #522) — same whole-suite rationale.
     - name: test (--features "alloc-global alloc-xthread")

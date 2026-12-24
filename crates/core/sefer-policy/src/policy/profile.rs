@@ -300,12 +300,22 @@ impl Profile {
     #[must_use]
     #[inline]
     pub const fn to_config(self, choice: CachedPayloadDecommit) -> LargeCacheConfig {
-        LargeCacheConfig::new(choice)
-            .headroom_bytes(self.headroom_bytes())
-            .pool(
+        // An axis left at its default writes nothing: any explicit pool or
+        // headroom setting switches `peak-retention` and `large-region` off.
+        let mut config = LargeCacheConfig::new(choice);
+        if !matches!(
+            self.large_cache,
+            LargeCachePolicy::Default | LargeCachePolicy::DiverseTurnover
+        ) {
+            config = config.headroom_bytes(self.headroom_bytes());
+        }
+        if !matches!(self.small_pool, SmallPoolPolicy::Default) {
+            config = config.pool(
                 SmallSegmentPoolConfig::new()
                     .pool_segments(self.pool_segments())
                     .pool_byte_cap(self.pool_byte_cap()),
-            )
+            );
+        }
+        config
     }
 }

@@ -24,6 +24,8 @@
 mod adaptive;
 #[cfg(feature = "alloc-decommit")]
 mod alloc_core_small_pool_impl;
+#[cfg(feature = "peak-retention")]
+pub(in crate::alloc_core) use alloc_core_small_pool_impl::small_pool_clock_nanos;
 #[cfg(feature = "alloc-decommit")]
 mod decommit;
 #[cfg(all(

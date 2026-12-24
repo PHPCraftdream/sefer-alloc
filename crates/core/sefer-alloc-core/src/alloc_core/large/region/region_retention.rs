@@ -9,6 +9,9 @@ use crate::alloc_core::large_cache_config::large_region::LargeRegionMode;
 /// Region calls between two clock reads.
 const TICK_STRIDE: u32 = 64;
 
+/// P669: the most one call purges of a decay step.
+const PURGE_SLICE_BYTES: usize = 16 << 20;
+
 impl AllocCore {
     /// The set, if this heap ever materialised one.
     ///
@@ -30,7 +33,9 @@ impl AllocCore {
             return;
         };
         set.calls = set.calls.wrapping_add(1);
-        if set.calls.is_multiple_of(TICK_STRIDE) {
+        if set.purge_before != 0 {
+            self.region_purge_slice();
+        } else if set.calls.is_multiple_of(TICK_STRIDE) {
             self.region_decay_step();
         }
     }
@@ -58,10 +63,31 @@ impl AllocCore {
         set.peak -= set.peak.saturating_sub(set.live_bytes) / 8;
         set.purge_floor = 0;
         (set.share_blocked, set.overflow) = (false, false);
-        let before = set.tick_seq;
+        set.purge_before = set.tick_seq;
         set.tick_seq = set.seq;
+        self.region_purge_slice();
+    }
+
+    /// The next slice of the purge a decay step started; the share goes back
+    /// with every slice.
+    #[cold]
+    #[allow(unsafe_code)]
+    fn region_purge_slice(&mut self) {
         let base = self.region_idle_base();
-        self.region_purge(base, before);
+        // SAFETY: no other reference is live here.
+        let Some(set) = (unsafe { self.region_set_mut() }) else {
+            return;
+        };
+        let before = set.purge_before;
+        let limit = base.max(set.idle_bytes().saturating_sub(PURGE_SLICE_BYTES));
+        self.region_purge(limit, before);
+        // SAFETY: the purge holds no reference on return.
+        if let Some(set) = unsafe { self.region_set_mut() } {
+            // Short of the slice: nothing purgeable is left.
+            if limit == base || set.idle_bytes() > limit {
+                set.purge_before = 0;
+            }
+        }
         self.region_return_share();
     }
 
@@ -113,6 +139,10 @@ impl AllocCore {
         if idle <= limit {
             return;
         }
+        // A limit that fell does not empty the regions in one call; two of the
+        // largest blocks per free still catch up with the frees.
+        let slice = PURGE_SLICE_BYTES.max(2 * self.region.config.get().max_block_bytes());
+        let limit = limit.max(idle.saturating_sub(slice));
         let before = set.seq;
         let freed = self.region_purge(limit, before);
         // SAFETY: the purge holds no reference on return.
@@ -189,6 +219,30 @@ impl AllocCore {
         }
     }
 
+    /// One slice of [`region_trim`](Self::region_trim); `true` once all is done.
+    #[cold]
+    #[allow(unsafe_code)]
+    pub(super) fn region_trim_slice(&mut self) -> bool {
+        // SAFETY: no other reference is live here.
+        let Some(set) = (unsafe { self.region_set_mut() }) else {
+            return true;
+        };
+        let limit = set.idle_bytes().saturating_sub(PURGE_SLICE_BYTES);
+        if limit != 0 {
+            set.seq += 1;
+            let before = set.seq;
+            self.region_purge(limit, before);
+            // SAFETY: the purge holds no reference on return.
+            if unsafe { self.region_set_mut() }.is_some_and(|set| set.idle_bytes() <= limit) {
+                self.region_return_share();
+                return false;
+            }
+        }
+        // The last slice, or the system refuses.
+        self.region_trim();
+        true
+    }
+
     /// Return all free region memory and unmap the empty regions.
     #[inline(never)]
     #[allow(unsafe_code)]
@@ -218,6 +272,7 @@ impl AllocCore {
         }
         set.peak = set.live_bytes;
         set.purge_floor = 0;
+        set.purge_before = 0;
         self.region_return_share();
     }
 
@@ -259,8 +314,10 @@ impl AllocCore {
     #[allow(unsafe_code)]
     pub(in crate::alloc_core) fn region_tick_from_small(&mut self) {
         // SAFETY: non-null is this core's live sidecar; only read here.
-        if unsafe { self.region.set.as_ref() }.is_some_and(|set| set.grant != 0) {
-            self.region_decay_step();
+        match unsafe { self.region.set.as_ref() } {
+            Some(set) if set.purge_before != 0 => self.region_purge_slice(),
+            Some(set) if set.grant != 0 => self.region_decay_step(),
+            _ => {}
         }
     }
 

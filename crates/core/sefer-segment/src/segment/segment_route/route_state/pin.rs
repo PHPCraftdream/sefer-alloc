@@ -118,9 +118,16 @@ impl RoutePin {
     /// free that allocation after successful publication.
     #[allow(unsafe_code)]
     pub unsafe fn publish_large(self) -> bool {
-        self.entry
+        let published = self
+            .entry
             .large_state()
-            .is_some_and(|state| state.publish_pending())
+            .is_some_and(|state| state.publish_pending());
+        if published {
+            // A Large route is published once in its life, so it is armed from
+            // birth and never again.
+            self.entry.after_publish();
+        }
+        published
     }
     /// Test/diagnostic totals of the per-thread route pin cache
     /// (hits, misses, inserts, evictions, unlink fallbacks, thread releases,

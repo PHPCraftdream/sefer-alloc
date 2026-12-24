@@ -41,16 +41,6 @@ pub mod config;
 /// `pub` + doc(hidden): root consumers reach `alloc_core::large::…` cross-crate.
 #[doc(hidden)]
 pub mod large;
-/// Task #427 (P481): the process-level first-config-wins switches for the
-/// two default-off Large-cache dense-placement handles
-/// (`prefault_fresh_large` / `prefer_used_large_prefix`) plus their
-/// bench-internals diagnostics. Exists only under
-/// `feature = "large-dense-levers"`; `pub` + doc(hidden): the root crate's
-/// cold TLS-bind/fallback chains and the registry fallback reach it
-/// cross-crate.
-#[cfg(all(feature = "alloc-decommit", feature = "large-dense-levers"))]
-#[doc(hidden)]
-pub mod large_dense_flags;
 /// Group module: OS & platform shims (os, numa, size_classes) plus the confined raw-memory unsafe seams (node, sidecar).
 /// `pub` + doc(hidden): root consumers reach `alloc_core::platform::{os,node,sidecar,numa}` cross-crate.
 #[doc(hidden)]
@@ -181,10 +171,6 @@ use small::alloc_core_small_pool;
 use small::alloc_core_small_reclaim;
 #[cfg(all(feature = "alloc-decommit", feature = "bench-internals"))]
 pub use small::reserved_small_segment;
-// Task #388 (P336): carve-first Stage-0 outcome type, publicly reachable only
-// under the feature so the pre-#388 export set is unchanged.
-#[cfg(feature = "carve-first")]
-pub use small::alloc_core_small::CarveFirstOutcome;
 // The four former flat large-path child modules now live in the `large/`
 // group module and are re-exported here (at their original visibility/cfg/
 // doc-hidden parity) so every one stays reachable at its existing
@@ -393,10 +379,9 @@ pub use policy::large_thp::{
 #[cfg(feature = "alloc-core")]
 pub use policy::large_thp_runtime::ReservationOrigin;
 /// Task #343 Stage B v1: the process-wide runtime huge-page policy value
-/// types, present exactly where the runtime setter/getter exist (same
-/// mechanism gate as `ThpRuntime`: `alloc-decommit`, non-NUMA). The
-/// `SeferAlloc` facade methods additionally gate on `alloc-global`.
-#[cfg(all(feature = "alloc-decommit", not(feature = "numa-aware")))]
+/// types. Under `numa-aware` the mechanism is absent and the setter returns
+/// `Unsupported`. The `SeferAlloc` methods additionally gate on `alloc-global`.
+#[cfg(feature = "alloc-decommit")]
 pub use policy::large_thp_runtime::{HugePagePolicy, HugePagePolicyError, HugePagePolicySnapshot};
 #[cfg(feature = "alloc-decommit")]
 pub use policy::large_thp_runtime::{ThpExtent, ThpOrigins};

@@ -8,11 +8,18 @@ use crate::alloc_core::config::policy::large_thp_runtime::PeakRetentionBudget;
 use crate::alloc_core::os::SEGMENT;
 #[cfg(feature = "peak-retention")]
 use crate::alloc_core::segment_table::MAX_SEGMENTS;
+#[cfg(feature = "peak-retention")]
+use crate::alloc_core::small::alloc_core_small_pool::small_pool_clock_nanos;
 /// Segments of one budget step, and of the most one decay step returns.
 #[cfg(feature = "peak-retention")]
 const SHARE_STEP: u16 = (PeakRetentionBudget::STEP / SEGMENT) as u16;
 #[cfg(feature = "peak-retention")]
 const RETURN_SEGMENTS: u32 = ((128 << 20) / SEGMENT) as u32;
+/// Segments one call returns (P669); the step takes `RETURN_SLICES` calls.
+#[cfg(feature = "peak-retention")]
+const SLICE_SEGMENTS: u32 = 4;
+#[cfg(feature = "peak-retention")]
+const RETURN_SLICES: u64 = (RETURN_SEGMENTS / SLICE_SEGMENTS) as u64;
 
 impl AllocCore {
     /// Whether an OS refusal has anything of ours to reclaim.
@@ -26,12 +33,14 @@ impl AllocCore {
         if self.holds_peak_large() {
             return true;
         }
-        self.pooled_count > 0
+        self.pooled_count > 0 || self.large_cache_used_bytes > 0
     }
 
-    #[inline]
+    /// Give the pool, the whole Large cache and the idle region memory back.
+    #[cold]
     pub(in crate::alloc_core) fn reclaim_retention(&mut self) {
         self.drain_small_pool();
+        while self.evict_one_oldest() {}
         #[cfg(feature = "peak-retention")]
         self.release_peak_large();
         #[cfg(feature = "large-region")]
@@ -86,19 +95,38 @@ impl AllocCore {
         target.min(ceiling + u32::from(self.pool_grant))
     }
 
-    /// One decay step: release pooled segments above the ceiling, then return
-    /// the share they no longer need. `true` if it released any.
+    /// One decay step above the ceiling, its first slice. `true` if it
+    /// released any segment.
     pub(in crate::alloc_core) fn return_peak_pool_step(&mut self) -> bool {
-        if self.pool_grant == 0 {
+        self.pool_grant != 0 && self.return_peak_pool_slice(RETURN_SLICES - 1)
+    }
+
+    /// The next slice of a started step. The timer field holds the number of
+    /// slices left as `u64::MAX - n`, a time no clock reaches.
+    pub(in crate::alloc_core) fn continue_peak_pool_step(&mut self) -> bool {
+        let left = u64::MAX - self.last_pool_decay_tick;
+        if !(1..RETURN_SLICES).contains(&left) {
             return false;
         }
+        self.return_peak_pool_slice(left - 1);
+        true
+    }
+
+    /// Release up to `SLICE_SEGMENTS` pooled segments above the ceiling, then
+    /// return the share they no longer need; `after` slices may follow.
+    fn return_peak_pool_slice(&mut self, after: u64) -> bool {
         let ceiling = u32::from(self.adaptive_pool_ceiling);
         let mut released = 0;
-        while released < RETURN_SEGMENTS && self.pooled_count > ceiling {
+        while released < SLICE_SEGMENTS && self.pooled_count > ceiling {
             self.release_pool_tail();
             released += 1;
         }
         self.trim_peak_pool_share();
+        self.last_pool_decay_tick = if after != 0 && self.pooled_count > ceiling {
+            u64::MAX - after
+        } else {
+            small_pool_clock_nanos()
+        };
         released != 0
     }
 

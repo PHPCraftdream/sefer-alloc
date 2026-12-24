@@ -10,6 +10,14 @@ compile_error!("sefer-registry: allocator features require a 64-bit target (R2-1
 // original full StateByte layout stays selected; compact geometry is used
 // only when the feature AND none of those exclusions are present.
 
+// Cargo can set `debug-assertions` per package. A checker built with it over a
+// `sefer-segment` built without it would refuse every free.
+#[cfg(feature = "alloc-global")]
+const _: () = assert!(
+    sefer_segment::DEBUG_ASSERTIONS == cfg!(debug_assertions),
+    "build all sefer crates with the same `debug-assertions`"
+);
+
 #[cfg(feature = "alloc-global")]
 mod alloc_core;
 #[cfg(feature = "alloc-global")]

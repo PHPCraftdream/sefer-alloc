@@ -28,9 +28,8 @@
 //!
 //! ## Scope (honest)
 //!
-//! This is an *application-level* store, not a drop-in global allocator. For a
-//! process-wide allocator, use `SeferAlloc` (opt-in `production` feature) or
-//! reach for `mimalloc`.
+//! The handle store ([`Region`]) is an application-level tool. The process-wide
+//! allocator is `SeferAlloc`, behind the opt-in `production` feature.
 //!
 //! ## Monitoring `SeferAlloc` in production (`stats()`)
 //!
@@ -99,13 +98,13 @@
 //!
 //! Runnable form: `tests/region_invariants.rs`.
 
-// ── Workspace: fifteen independently-publishable companion crates ────────────
+// ── Workspace: the companion crates ─────────────────────────────────────────
 //
-// The workspace extracted fifteen building blocks that can also be used
-// standalone. Ten are runtime dependencies, with allocator companions
-// selected by features; four are development infrastructure, and
-// `tagged-index-stack` is verification-only:
+// Runtime dependencies first, the allocator ones selected by features;
+// `tagged-index-stack` is for verification, the last four for development:
 //
+//   sefer-registry     (crates/core/sefer-registry)      — heaps, their registry, magazines, foreign-free routing (feature: alloc-global)
+//   sefer-alloc-core   (crates/core/sefer-alloc-core)    — segments' alloc/free, Large path, caches (feature: alloc-core)
 //   sefer-policy       (crates/core/sefer-policy)        — allocator policy layer: config types, Large-THP policy runtime (feature: alloc-core)
 //   sefer-segment      (crates/core/sefer-segment)    — segment/route substrate: SegmentTable/route directory/sidecar bitmap (feature: alloc-core)
 //   sefer-region       (crates/containers/sefer-region)             — typed handle store (this re-export; runtime, no feature gate)
@@ -402,9 +401,8 @@ pub use alloc_core::{
 };
 // Task #343 Stage B v1: the process-wide runtime huge-page policy types.
 // The `SeferAlloc` setter/getter methods additionally gate on `alloc-global`;
-// the whole mechanism is absent under `numa-aware`.
+// under `numa-aware` the setter returns `Unsupported`.
 #[cfg(all(feature = "alloc-core", feature = "alloc-decommit"))]
-#[cfg(not(feature = "numa-aware"))]
 pub use alloc_core::{HugePagePolicy, HugePagePolicyError, HugePagePolicySnapshot};
 // Re-exported so a caller of `SegmentLayout::try_class_for` (size-classes
 // round-4 prepublish review P2-1) can name/match the error type without
@@ -415,15 +413,6 @@ pub use size_classes::InvalidAlign;
 
 #[cfg(feature = "alloc-global")]
 pub use global::{AllocStats, MaintenanceStartError, SeferAlloc};
-// Task #388 (P336): additive public config wrapper; default-off feature, not
-// in `production` — the pre-#388 export set is unchanged without it.
-#[cfg(all(feature = "alloc-global", feature = "carve-first"))]
-pub use global::SeferConfig;
-// Task #427 (P481): dense-levers config wrapper, same shape as `SeferConfig`
-// above — the P481 integration tests (`tests/p481_*.rs`) and P429 `arm.rs`
-// import it from the root, so it must be re-exported through the public API.
-#[cfg(all(feature = "alloc-global", feature = "large-dense-levers"))]
-pub use global::SeferDenseConfig;
 
 // Ghost checks (docs/GHOST_CHECKS_PLAN.md §3): `ghost_assert!` / `ghost_event!`
 // exist only in checking builds (loom, miri, kani, `--cfg sefer_ghost`) and expand

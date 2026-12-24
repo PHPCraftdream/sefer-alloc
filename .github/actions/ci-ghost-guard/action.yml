@@ -3,7 +3,7 @@ description: Original ghost-guard job steps
 runs:
   using: composite
   steps:
-    - uses: dtolnay/rust-toolchain@stable
+    - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
     - uses: actions/setup-node@v5
       with:
         node-version: '24'
@@ -45,7 +45,7 @@ runs:
           echo "run=true" >> "$GITHUB_OUTPUT"
         fi
     - if: steps.mutants.outputs.run == 'true'
-      uses: dtolnay/rust-toolchain@nightly
+      uses: dtolnay/rust-toolchain@433b34784f5b975f1a98afdfcd8723899f9db394 # nightly
       with:
         components: miri
     - if: steps.mutants.outputs.run == 'true'

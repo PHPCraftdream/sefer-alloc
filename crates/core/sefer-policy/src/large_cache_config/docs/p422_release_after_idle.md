@@ -21,21 +21,12 @@ field, exactly like `mode()`; this constructor is infallible, `const`,
 and returns `Self` (there is no config `Result` in this crate and
 none is introduced).
 
-Compiled only under
-`all(feature = "large-cache-idle-release", not(feature =
-"large-cache-adaptive"), not(feature = "numa-aware"))`:
-the `large-cache-idle-release` feature is off by default and never
-part of `production` or any bundle, `large-cache-adaptive` (which
-`production` implies) deliberately makes the idle API unselectable —
-the adaptive learned-target decay timer reuses the same
-`last_decay_tick`/mode-dispatch state this mode reinterprets, and that
-interaction is unreviewed (P416 §9, P422 §3/§8) — and `numa-aware`
-excludes it as well (distinct reservation path; the THP runtime
-release ledger is cfg-excluded there — P416 §6). The API is therefore
-unavailable under both excluded combinations:
-`large-cache-idle-release` + `large-cache-adaptive` and
-`large-cache-idle-release` + `numa-aware`. Idle builds compose freely
-WITHOUT adaptive and WITHOUT numa-aware.
+Exists with the feature `large-cache-idle-release`, which is off by
+default and in no bundle. The runtime is absent under
+`large-cache-adaptive` (which `production` implies: its learned-target
+decay timer uses the same state, P416 §9, P422 §3/§8) and under
+`numa-aware` (another reservation path, P416 §6). There the setting is
+accepted and resolves to `Lazy`; `resolved_mode()` says so.
 
 ## Scope
 
@@ -155,9 +146,7 @@ stays strictly opt-in).
 
 ## Exclusions and stage-2 status
 
-Also cfg-excluded (API unselectable, not merely unsupported) under
-`numa-aware` (distinct reservation path; the THP
-runtime release ledger is cfg-excluded there — P416 §6). **Stage 2
+Without the runtime (see above) the config resolves to `Lazy`. **Stage 2
 (task #391) is implemented**: under the enabled feature a config
 resolved to `IdleRelease` is dispatched at the decay decision point
 to `maybe_idle_release_large_cache` (P422 §9); with the feature off
