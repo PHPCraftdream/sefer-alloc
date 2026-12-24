@@ -692,6 +692,8 @@ pub struct AllocCore {
     /// MiB), not a real deployment; the clamp only prevents a silent
     /// truncation wraparound for that unreachable-in-practice input, it does
     /// not change behavior for any value a real config can produce.
+    /// Bit 31 (`POOL_FLOOR`) marks a baseline the caller set itself; it is the
+    /// floor of the adaptive target then.
     #[cfg(feature = "alloc-decommit")]
     pub(in crate::alloc_core) pool_cap: u32,
 

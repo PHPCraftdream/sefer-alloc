@@ -114,10 +114,45 @@ fn release_cached_on_drop(cached: CachedLarge) {
 /// exactly, just one that must not silently wrap.
 #[cfg(feature = "alloc-decommit")]
 fn resolve_pool_cap_u32(by_segments: usize, by_bytes: usize) -> u32 {
-    u32::try_from(by_segments.min(by_bytes)).unwrap_or(u32::MAX)
+    u32::try_from(by_segments.min(by_bytes))
+        .unwrap_or(u32::MAX)
+        .min(AllocCore::POOL_FLOOR - 1)
+}
+
+/// `(pool_cap, adaptive ceiling)` of a pool config; the ceiling is 0 without
+/// `small-pool-adaptive`. An explicit baseline is marked with
+/// [`AllocCore::POOL_FLOOR`] and raises an unset ceiling to itself.
+#[cfg(feature = "alloc-decommit")]
+fn resolve_pool(
+    pool: &crate::alloc_core::config::small_segment_pool_config::SmallSegmentPoolConfig,
+) -> (u32, u16) {
+    let cap = resolve_pool_cap_u32(
+        pool.resolved_pool_segments(),
+        pool.resolved_pool_byte_cap() / SEGMENT,
+    );
+    #[cfg(feature = "small-pool-adaptive")]
+    if cap != 0 {
+        let explicit = pool.pool_segments.is_some() || pool.pool_byte_cap.is_some();
+        let mut ceiling = resolve_pool_cap_u32(
+            pool.resolved_adaptive_pool_segments(),
+            pool.resolved_adaptive_pool_byte_cap() / SEGMENT,
+        );
+        if explicit
+            && pool.adaptive_pool_segments.is_none()
+            && pool.adaptive_pool_byte_cap.is_none()
+        {
+            ceiling = ceiling.max(cap);
+        }
+        let mark = if explicit { AllocCore::POOL_FLOOR } else { 0 };
+        return (cap | mark, ceiling.min((MAX_SEGMENTS - 1) as u32) as u16);
+    }
+    (cap, 0)
 }
 
 impl AllocCore {
+    /// Mark in `pool_cap`: the caller set the baseline itself.
+    pub(in crate::alloc_core) const POOL_FLOOR: u32 = 1 << 31;
+
     /// Bootstrap the allocator with the mandatory cached-payload decommit
     /// choice and default large-cache configuration.
     ///
@@ -319,21 +354,12 @@ impl AllocCore {
         // which has no fixed capacity), so a caller who asks for
         // `.pool_segments(64)` genuinely GETS a cap of 64 (subject only to the
         // byte budget), not a silent clamp to 4.
-        let pool_cfg = config.resolved_pool();
-        let by_segments = pool_cfg.resolved_pool_segments();
-        let by_bytes = pool_cfg.resolved_pool_byte_cap() / SEGMENT;
-        core.pool_cap = resolve_pool_cap_u32(by_segments, by_bytes);
+        let (pool_cap, _ceiling) = resolve_pool(&config.resolved_pool());
+        core.pool_cap = pool_cap;
         #[cfg(feature = "small-pool-adaptive")]
         {
-            let adaptive_by_segments = pool_cfg.resolved_adaptive_pool_segments();
-            let adaptive_by_bytes = pool_cfg.resolved_adaptive_pool_byte_cap() / SEGMENT;
-            core.adaptive_pool_ceiling = if core.pool_cap == 0 {
-                0
-            } else {
-                resolve_pool_cap_u32(adaptive_by_segments, adaptive_by_bytes)
-                    .min((MAX_SEGMENTS - 1) as u32) as u16
-            };
-            core.adaptive_pool_target = core.adaptive_pool_ceiling.min(1);
+            core.adaptive_pool_ceiling = _ceiling;
+            core.adaptive_pool_target = core.adaptive_pool_floor();
         }
         Some(core)
     }
@@ -385,25 +411,12 @@ impl AllocCore {
         if self.large_cache_mode != requested.resolved_mode() {
             return false;
         }
-        let pool_cfg = requested.resolved_pool();
-        let by_segments = pool_cfg.resolved_pool_segments();
-        let by_bytes = pool_cfg.resolved_pool_byte_cap() / SEGMENT;
-        let baseline_cap = resolve_pool_cap_u32(by_segments, by_bytes);
+        let (pool_cap, _ceiling) = resolve_pool(&requested.resolved_pool());
         #[cfg(feature = "small-pool-adaptive")]
-        let adaptive_ceiling = if baseline_cap == 0 {
-            0
-        } else {
-            resolve_pool_cap_u32(
-                pool_cfg.resolved_adaptive_pool_segments(),
-                pool_cfg.resolved_adaptive_pool_byte_cap() / SEGMENT,
-            )
-            .min((MAX_SEGMENTS - 1) as u32) as u16
-        };
-        #[cfg(feature = "small-pool-adaptive")]
-        if self.adaptive_pool_ceiling != adaptive_ceiling {
+        if self.adaptive_pool_ceiling != _ceiling {
             return false;
         }
-        self.pool_cap == baseline_cap
+        self.pool_cap == pool_cap
     }
 
     /// Inner bootstrap: reserve the primordial segment and hand-carve its

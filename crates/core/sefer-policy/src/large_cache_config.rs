@@ -184,20 +184,8 @@ pub const DEFAULT_DECAY_RATE_PERCENT: u32 = 10;
 /// extended cache's ceiling too, which needs no new argument for why THIS
 /// particular multiple is the right one.
 ///
-/// **Rejected: process-global budget.** A shared `AtomicUsize`-based
-/// reserve/release protocol across all heaps in a process would directly
-/// solve the "N heaps × per-heap limit" multiplication this default cannot
-/// address — but no such process-wide accounting infrastructure exists
-/// anywhere in this crate today to build on (`AllocCore`'s existing
-/// diagnostic counters, e.g. `large_cache_hits` in
-/// `AllocStats`, are per-heap fields collected by the
-/// registry, not a shared atomic; see `src/global/alloc_stats.rs`). Adding
-/// one would mean a new global CAS-based protocol, its own loom
-/// verification, and new cross-heap contention on a path that is currently
-/// heap-local by design — real added surface for a P2 finding on a feature
-/// that is opt-in and not part of `production`. Left as a candidate future
-/// task if a concrete multi-heap workload demonstrates the per-heap default
-/// (even at 1x) is still insufficient in aggregate.
+/// The default multiplies by the number of heaps. Only `peak-retention` has a
+/// limit for the whole process, for the memory it retains on top.
 ///
 /// An explicit `.budget_bytes(n)` call — including `.budget_bytes(0)` (cache
 /// disabled) or a value larger than this default — always wins; this
@@ -246,28 +234,12 @@ pub const DEFAULT_EXTENDED_BUDGET_BYTES: usize = DEFAULT_HEADROOM_BYTES;
 /// committed — the measured baseline) and `Release` is the former `true`
 /// value (decommit the cached payload at deposit).
 ///
-/// # Source compatibility note (task #332 stage A; extended by task #410;
-/// task #544 / P623)
-///
-/// The new fields `huge_page_extent`, `huge_page_origins` (task #332),
-/// `huge_page_realloc_min_bytes` (task #410, `Option<usize>`) and
-/// `decommit_cached_payload` (task #536, now `CachedPayloadDecommit`, was
-/// `Option<bool>`) are a **source-breaking change** for exhaustive struct
-/// literals (naming every field): adding fields to a struct with public
-/// fields necessarily breaks them, and the alternatives are worse — encoding
-/// the knobs into an existing `Copy`-enum option field is impossible (no
-/// spare payload), and private/`#[non_exhaustive]` fields block exhaustive
-/// literals from outside the crate entirely (a strictly larger break).
-/// Task #544 / P623 additionally makes the cached-payload decommit choice
-/// mandatory: `decommit_cached_payload` is now `CachedPayloadDecommit` (was
-/// `Option<bool>`), every `LargeCacheConfig` constructor and
-/// `SeferAlloc::new` / `AllocCore::new` take the choice explicitly, and
-/// `impl Default for LargeCacheConfig`, `LargeCacheConfig::DEFAULT` and
-/// the former default-flag constant were removed. Setter-based construction
-/// is otherwise unaffected; the change is recorded in the changelog of the
-/// release introducing it.
+/// Build it with [`LargeCacheConfig::new`] and the setters. The struct is
+/// `#[non_exhaustive]` (task #612): new settings are not breaking changes, and
+/// a feature another crate turns on cannot break a literal.
 #[cfg(feature = "alloc-decommit")]
 #[derive(Copy, Clone, Debug)]
+#[non_exhaustive]
 pub struct LargeCacheConfig {
     /// Per-shard hard ceiling on total cached bytes. `None` = unbounded;
     /// `Some(0)` = cache disabled (every deposit is released to the OS
@@ -494,18 +466,17 @@ impl LargeCacheConfig {
     /// `0` is a valid, least-surprising finite ceiling: it means "cache
     /// nothing" — every deposit immediately fails the budget check and the
     /// span is released to the OS instead of cached (large-cache disabled).
-    /// This is a stored `Some(0)`, distinct from the default `None`. The
-    /// default's RESOLVED meaning is feature-dependent: with
-    /// `large-cache-extended` OFF, `None` resolves to unbounded (any span
-    /// admissible); with the feature ON, an unset budget resolves to the
-    /// FINITE `DEFAULT_EXTENDED_BUDGET_BYTES` (see `resolved_budget_bytes`
-    /// and R14-5), so the cache is always budget-bounded there.
+    /// This is a stored `Some(0)`, distinct from the default `None`.
+    ///
+    /// Unset, there is no byte ceiling: without `large-cache-extended`, and
+    /// with `large-cache-adaptive` (in `production`), where the learned target
+    /// limits only the slots beyond the first eight. With `large-cache-extended`
+    /// alone it is `DEFAULT_EXTENDED_BUDGET_BYTES` (256 MiB).
     ///
     /// (Before task #136 this method treated `0` as "unlimited" — the
     /// opposite of what `0` suggests; fixed pre-publish, never released.)
     ///
-    /// Default: stored `None` — unbounded only with `large-cache-extended`
-    /// OFF (see above).
+    /// The ceiling is per heap, that is per thread. Default: `None`.
     #[must_use]
     #[inline]
     pub const fn budget_bytes(mut self, bytes: usize) -> Self {

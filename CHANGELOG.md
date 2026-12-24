@@ -20,6 +20,14 @@ see [docs/changelog/README.md](docs/changelog/README.md) for the table of conten
 
 ## [0.3.0] (unreleased)
 
+### Settings that did nothing or switched other things off, task #612 (2026-12-24)
+
+- [correctness fix] `SeferAlloc::with_profile(Profile::new(), choice)` set the pool and the headroom to their own defaults explicitly, and an explicit value switches `peak-retention` and `large-region` off. An axis left at its default now writes nothing, so the default profile equals `SeferAlloc::new(choice)` in `production-fast` too.
+- [correctness fix] With `small-pool-adaptive` (in `production`), `pool_segments` and `pool_byte_cap` had no effect except `0`. An explicit baseline is now the floor of the adaptive target: it starts there and decay does not lower it further. Without an explicit baseline nothing changes.
+- **Breaking:** `LargeCacheConfig` and `SmallSegmentPoolConfig` are `#[non_exhaustive]`. Their fields were private in 0.2.1 and became public by accident; build them with `new` and the setters.
+- [docs] The default budget of the Large cache and `LargeCachePolicy::DiverseTurnover` are described as they work.
+- [test] `an_explicit_baseline_is_the_floor_of_the_target`; `profile` compares `peak-retention` and `large-region` with the default config.
+
 ### CI and packaging: checks that could stay green or never run, task #615 (2026-12-24)
 
 - [CI] AddressSanitizer stops at the first error; a bad copy was printed and the job stayed green. A waiting run of `main` is no longer dropped by a newer one. A red evidence registry no longer skips its two other checks. A change to any product file with an operating-system condition runs the Windows and macOS jobs, and a renamed file counts under its old path too. `production-fast` is checked on Rust 1.93 and on macOS.

@@ -118,81 +118,11 @@ pub enum LargeCachePolicy {
     /// large-cache window as a package deal the way the old bundled
     /// `Profile::Throughput` enum variant did.
     Default,
-    /// **Requires the `large-cache-extended` Cargo feature to do anything —
-    /// EXPERIMENTAL, opt-in, not in `production`.** `256 MiB` headroom (same
-    /// numeric floor as `Default` above); the behavioural difference this
-    /// variant selects for comes entirely from whether the caller's build
-    /// also has `large-cache-extended` compiled in, which widens the
-    /// large-segment free-cache from 8 to 40 slots (8 base + 32 lazily-
-    /// materialised sidecar slots) at COMPILE time. Without that feature
-    /// compiled in, this variant currently resolves identically to
-    /// `Default` — it exists as a distinct, named value so a caller who has
-    /// opted into `large-cache-extended` can express "I want the
-    /// diverse-turnover-oriented headroom" without hand-picking a number,
-    /// but it does not itself turn the sidecar on (Cargo features cannot be
-    /// selected at runtime).
-    ///
-    /// This is the named opt-in policy R31-3 (task #466) proposed and task
-    /// #491 shipped, per an explicit user request that promotion NOT be a
-    /// blanket `production`/`Profile::Default` change — see the three
-    /// bullets below and `docs/perf/OPEN_ITEMS.md` item 30 for the full
-    /// evidence trail before choosing this policy for a workload.
-    ///
-    /// **Choose this ONLY for a workload with genuinely diverse, repeatedly-
-    /// reused Large-object sizes (more than the base cache's 8 slots) —
-    /// this is a real, measured trade, not a free upgrade over `Default`:**
-    ///
-    /// - **Turnover win (the reason to choose this):** on a workload
-    ///   cycling through more than 8 repeatedly-reused distinct Large sizes,
-    ///   the base 8-slot cache's FIFO eviction thrashes — measured hit rate
-    ///   33.3 % (1600/4800) with `large-cache-extended` OFF vs **100 %**
-    ///   (4800/4800) ON, a large, reproducible win (paired n=20, `t =
-    ///   127.776`, sign 20/20, mean ~385.7 µs/op faster in the measured
-    ///   workload). See
-    ///   `docs/perf/R31_3_LARGE_CACHE_EXTENDED_REVERIFICATION_GATE.md` §2
-    ///   for full methodology.
-    /// - **Narrow-working-set cost (real, measured, NOT free — CLAUDE.md's
-    ///   same-regime cost/benefit rule):** on a working set that does NOT
-    ///   need the wider cache, the widened O(40) scan bound costs
-    ///   something real, not negligible. A real-process A/B at N=1/2/4
-    ///   reused sizes found `large-cache-extended` ON measurably,
-    ///   reproducibly SLOWER (t = −11.6 / −7.8 / −13.5, all past
-    ///   crit = 2.101, clean noise-floor controls); a scan-isolated
-    ///   microjudge attributes this to the best-fit scan loop itself
-    ///   (5.01× ns/round, 8 vs 40 slots, n=20 paired t = −29.3). Magnitude
-    ///   is small in absolute per-operation terms (roughly 100–500 ns per
-    ///   alloc+dealloc pair at these N) but real, not noise. See
-    ///   `docs/perf/R31_3_LARGE_CACHE_EXTENDED_REVERIFICATION_GATE.md` §8
-    ///   for full methodology.
-    /// - **Per-heap RSS retention (real, PER-HEAP, NOT process-wide
-    ///   bounded):** the 256 MiB budget enforces at ~248 MiB retained PER
-    ///   HEAP in the measured workload (vs ~432 MiB/heap for the
-    ///   unbounded-by-default base cache), scaling near-perfectly LINEARLY
-    ///   across 1/8/32 concurrently-claimed heaps —
-    ///   `docs/perf/R31_3_LARGE_CACHE_EXTENDED_REVERIFICATION_GATE.md` §4.
-    ///   **This is a predictable PER-HEAP ceiling, not a safe PROCESS-WIDE
-    ///   one**: `AllocCore` is owner-only (neither `Send` nor `Sync`), so a
-    ///   thread-per-core server running one heap per thread multiplies this
-    ///   default by however many heaps concurrently exercise a large,
-    ///   diverse working set under this policy — e.g. 32 such heaps ≈ 32 ×
-    ///   248 MiB ≈ **7.75 GiB** of retained committed memory in the
-    ///   measured workload shape, with NO cross-heap coordination bounding
-    ///   the process-wide total. A process-wide shared budget was
-    ///   considered (task #491) and deliberately NOT built: it would be a
-    ///   brand-new cross-heap synchronization point on a path that
-    ///   currently has none, and its own contention/coordination cost would
-    ///   need the same rigor of measurement this crate already requires for
-    ///   every other perf claim — a second gate-report-sized undertaking
-    ///   this task did not have standing evidence to justify building
-    ///   speculatively. If you run many large-working-set heaps
-    ///   concurrently under this policy, compute your own worst case as
-    ///   `(concurrently-active heap count) × (256 MiB)` and set
-    ///   [`LargeCacheConfig::budget_bytes`] explicitly per heap (a smaller
-    ///   per-heap cap, or `0` to disable) if that total is more than your
-    ///   deployment can afford — this policy does not do that arithmetic
-    ///   for you.
-    ///
-    /// A user choosing this policy is choosing the turnover win AND both
-    /// disclosed costs together — not getting a free lunch on any axis.
+    /// The same settings as [`Default`](Self::Default). The effect this value
+    /// was named for, more cache slots for programs that reuse many different
+    /// Large sizes, comes from the features `large-cache-extended` and
+    /// `large-cache-adaptive`; `production` has the second, for every profile.
+    /// It sets no byte ceiling. Kept so that existing code compiles.
+    /// Evidence: `docs/perf/R31_3_LARGE_CACHE_EXTENDED_REVERIFICATION_GATE.md`.
     DiverseTurnover,
 }

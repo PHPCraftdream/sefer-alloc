@@ -104,8 +104,6 @@ fn controlled_idle_decay_returns_target_to_floor_on_empty_pool() {
     let mut core = AllocCore::new_with_config(
         LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep).pool(
             SmallSegmentPoolConfig::new()
-                .pool_segments(4)
-                .pool_byte_cap(4 * SEGMENT)
                 .adaptive_pool_segments(8)
                 .adaptive_pool_byte_cap(8 * SEGMENT),
         ),
@@ -358,4 +356,44 @@ fn zero_cap_release_bound_is_not_payload_decommit_count() {
         0,
         "adaptive-cap pooling does not decommit payload"
     );
+}
+
+/// Task #612: an explicit baseline is the floor of the adaptive target. Red
+/// without it: the target starts at 1 and falls back to 1, so `pool_segments`
+/// changes nothing but "0 = off".
+#[test]
+fn an_explicit_baseline_is_the_floor_of_the_target() {
+    let _lock = SERIAL.lock().unwrap();
+    let pool = SmallSegmentPoolConfig::new;
+    let core = |pool| {
+        AllocCore::new_with_config(
+            LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep).pool(pool),
+        )
+        .expect("allocator init")
+    };
+    let mut kept = core(pool().pool_segments(6).pool_byte_cap(6 * SEGMENT));
+    assert_eq!(kept.dbg_pool_cap(), 6);
+    assert_eq!(kept.dbg_adaptive_pool_target(), 6);
+    assert_eq!(kept.dbg_adaptive_pool_ceiling(), 64);
+
+    // Decay of an empty pool stops at the baseline.
+    kept.dbg_set_adaptive_target(8);
+    let cold = Layout::from_size_align(sefer_alloc::SegmentLayout::SMALL_MAX + 1, 8).unwrap();
+    for _ in 0..5 {
+        kept.dbg_prime_pool_decay_clock();
+        let ptr = kept.alloc(cold);
+        assert!(!ptr.is_null());
+        // SAFETY: returned live with `cold`.
+        unsafe { kept.dealloc(ptr, cold) };
+    }
+    assert_eq!(kept.dbg_adaptive_pool_target(), 6);
+
+    // Unset: one segment. Explicit adaptive limits win over the baseline; an
+    // unset one below the baseline follows it.
+    assert_eq!(core(pool()).dbg_adaptive_pool_target(), 1);
+    let limited = core(pool().pool_segments(4).adaptive_pool_segments(2));
+    assert_eq!(limited.dbg_adaptive_pool_target(), 2);
+    assert_eq!(limited.dbg_adaptive_pool_ceiling(), 2);
+    let large = core(pool().pool_segments(100).pool_byte_cap(100 * SEGMENT));
+    assert_eq!(large.dbg_adaptive_pool_ceiling(), 100);
 }

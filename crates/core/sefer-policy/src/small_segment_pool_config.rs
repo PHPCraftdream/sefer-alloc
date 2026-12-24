@@ -123,6 +123,7 @@
 /// ```
 #[cfg(feature = "alloc-decommit")]
 #[derive(Copy, Clone, Debug)]
+#[non_exhaustive]
 pub struct SmallSegmentPoolConfig {
     /// Maximum number of empty small segments retained in the pool (the
     /// BASELINE cap; with `small-pool-adaptive` it does not bound the adaptive
@@ -239,8 +240,11 @@ impl SmallSegmentPoolConfig {
     /// large `pool_segments` with the default (or a small) byte cap is
     /// therefore still bounded by the byte budget, not by this knob alone.
     ///
-    /// With the `small-pool-adaptive` feature this knob does NOT bound the
-    /// adaptive retention ceiling: set [`adaptive_pool_segments`](Self::adaptive_pool_segments)
+    /// With the `small-pool-adaptive` feature (in `production`) the resolved
+    /// baseline is the floor of the adaptive target: that many empty segments
+    /// stay eligible even right after a decay step, where the default falls back
+    /// to one. It does NOT bound the adaptive retention ceiling (and raises an
+    /// unset one that is lower): set [`adaptive_pool_segments`](Self::adaptive_pool_segments)
     /// and/or [`adaptive_pool_byte_cap`](Self::adaptive_pool_byte_cap) to bound
     /// that (or pass `0` here to disable the pool entirely, adaptively
     /// included).

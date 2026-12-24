@@ -41,9 +41,21 @@ impl AllocCore {
         self.adaptive_pool_target = self.adaptive_pool_target.max(live_small).min(limit);
     }
 
+    /// Where the target starts and where decay stops lowering it: the
+    /// baseline the caller set, one segment otherwise.
+    #[inline]
+    pub(in crate::alloc_core) fn adaptive_pool_floor(&self) -> u16 {
+        let floor = if self.pool_cap & Self::POOL_FLOOR != 0 {
+            self.pool_cap & !Self::POOL_FLOOR
+        } else {
+            1
+        };
+        u32::from(self.adaptive_pool_ceiling).min(floor) as u16
+    }
+
     #[cfg(feature = "small-pool-adaptive")]
     pub(in crate::alloc_core) fn reset_adaptive_small_pool_after_decay(&mut self) {
-        self.adaptive_pool_target = self.adaptive_pool_ceiling.min(1);
+        self.adaptive_pool_target = self.adaptive_pool_floor();
     }
 
     #[cfg(all(

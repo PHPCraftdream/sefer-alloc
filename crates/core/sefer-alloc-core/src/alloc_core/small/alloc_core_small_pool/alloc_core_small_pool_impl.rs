@@ -632,7 +632,7 @@ impl AllocCore {
         // at its floor leaves nothing to decay, so no clock read. The timer is disarmed (`0`) so that the first
         // pooled admission primes it instead of finding a stale tick and evicting at once.
         if self.pooled_count == 0
-            && self.adaptive_pool_target <= self.adaptive_pool_ceiling.min(1)
+            && self.adaptive_pool_target <= self.adaptive_pool_floor()
             && !self.holds_peak_pool()
         {
             self.last_pool_decay_tick = 0;
@@ -668,7 +668,7 @@ impl AllocCore {
             self.adaptive_pool_target = self
                 .adaptive_pool_target
                 .saturating_sub(1)
-                .max(self.adaptive_pool_ceiling.min(1))
+                .max(self.adaptive_pool_floor())
                 .min(self.adaptive_pool_limit());
             self.last_pool_decay_tick = small_pool_clock_nanos();
             return;
@@ -811,7 +811,7 @@ impl AllocCore {
         // Widening `as` cast (task #1998: storage narrowed to u32, accessor
         // stays usize) — always lossless: `usize` is at least as wide as
         // `u32` on every platform this crate supports.
-        self.pool_cap as usize
+        (self.pool_cap & !Self::POOL_FLOOR) as usize
     }
 
     /// TEST-ONLY (Mechanism 2, task #51): forcibly DRAIN the hysteresis pool —
