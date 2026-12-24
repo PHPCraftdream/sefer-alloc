@@ -1,0 +1,7 @@
+kind,path,count,reason
+backedge,segment.bitmap->segment.segment_header,1,
+backedge,segment.segment_directory->segment.segment_table,2,
+backedge,segment.segment_header_layout->segment.segment_table,5,
+backedge,segment.segment_header->segment.segment_table,1,
+backedge,support.continuation_bounds_impl->segment.segment_header,4,
+backedge,support.reservation_state_impl->segment.segment_header,5,

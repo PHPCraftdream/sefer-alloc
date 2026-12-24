@@ -96,7 +96,10 @@ Core instructions, mandatory for all code in this repository. They
   (`docs/plans/2026-11-15-workspace-restructure-plan.md`), so their mutual
   references are same-layer, not violations. This enforces the plan's §2
   layering before any crate move (the virtual-crates step): a violation is
-  red in CI, not at review time.
+  red in CI, not at review time. Since the crate moves `src` holds only the facade;
+  the inside of `sefer-alloc-core` and `sefer-segment` is checked with their own
+  tables, `scripts/module-graph/layers-<crate>.json` and
+  `docs/layering_baseline_<crate>.csv` (same rules).
 
 ## Tests
 
