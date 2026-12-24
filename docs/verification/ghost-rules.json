@@ -4508,7 +4508,7 @@
       "orderings": [
         "AcqRel"
       ],
-      "count": 3,
+      "count": 1,
       "terms": [
         "cut",
         "swap",
@@ -10321,7 +10321,7 @@
       "kind": "R3",
       "protocol": "P637",
       "file": "crates/core/sefer-alloc-core/src/alloc_core/large/large_cache_adaptive.rs",
-      "fn": "AllocCore::return_peak_large_step",
+      "fn": "AllocCore::return_peak_large_slice",
       "before": {
         "name": "evict_one_at"
       },
@@ -10335,7 +10335,7 @@
         "evict_one_at",
         "before"
       ],
-      "reason": "I2: a decay step releases the charged spans before it returns their share",
+      "reason": "I2: a slice of a decay step releases the charged spans before it returns their share",
       "tests": [
         "tests/peak_retention.rs"
       ],
@@ -10346,7 +10346,7 @@
       "kind": "R3",
       "protocol": "P637",
       "file": "crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small_aux/peak_pool.rs",
-      "fn": "AllocCore::return_peak_pool_step",
+      "fn": "AllocCore::return_peak_pool_slice",
       "before": {
         "name": "release_pool_tail"
       },
@@ -10360,7 +10360,7 @@
         "release_pool_tail",
         "before"
       ],
-      "reason": "I2: a decay step releases the pooled segments before it returns their share",
+      "reason": "I2: a slice of a decay step releases the pooled segments before it returns their share",
       "tests": [
         "tests/peak_retention.rs"
       ],
@@ -10422,7 +10422,7 @@
       "kind": "R3",
       "protocol": "P654",
       "file": "crates/core/sefer-alloc-core/src/alloc_core/large/region/region_retention.rs",
-      "fn": "AllocCore::region_decay_step",
+      "fn": "AllocCore::region_purge_slice",
       "before": {
         "name": "region_purge"
       },
@@ -10435,7 +10435,7 @@
         "region_purge",
         "before"
       ],
-      "reason": "I2: a decay step purges region pages before it returns their share",
+      "reason": "I2: a slice of a decay step purges region pages before it returns their share",
       "tests": [
         "tests/large_region_idle.rs"
       ],
