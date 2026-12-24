@@ -304,8 +304,8 @@
     },
     {
       "id": "multi-arch",
-      "metadata": "5bcf5b20c479422c30b54a7ed43e64fafb462fbe08b00ea626fcb6adc54c168b",
-      "steps": "27ff986b73bbd1ba7a8eb9435f6e7a86432907c38e11a83eaf8a5f6268a8dd97"
+      "metadata": "b8ebfe48c966ae4acee0a9cf6887ad8988aad3556659a221fa24625929df7e09",
+      "steps": "a8cf073cefd54b0fa74adaeaa671b4a9cfa2b6d7880b7ba334ad4e04fe98027e"
     },
     {
       "id": "test-musl",

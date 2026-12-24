@@ -740,47 +740,30 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        # x86_64 runs these feature sets in test-core and test-xthread.
         include:
-          - target: x86_64-unknown-linux-gnu
-            label: x86_64-unknown-linux-gnu
-            use_cross: false
           - target: aarch64-unknown-linux-gnu
             label: aarch64-unknown-linux-gnu (experimental)
             features: experimental
-            use_cross: true
           - target: aarch64-unknown-linux-gnu
             label: aarch64-unknown-linux-gnu (cross-thread)
             features: alloc-global alloc-xthread internals
-            use_cross: true
           - target: aarch64-unknown-linux-gnu
             label: aarch64-unknown-linux-gnu (cross-thread-decommit)
             features: alloc-global alloc-xthread alloc-decommit internals
-            use_cross: true
           - target: aarch64-unknown-linux-gnu
             label: aarch64-unknown-linux-gnu (production)
             features: production internals
-            use_cross: true
     steps:
       - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
           targets: ${{ matrix.target }}
       - name: Install cross
-        if: ${{ matrix.use_cross }}
         uses: taiki-e/install-action@4fead11d320dd82fe0017341561c0da863a5896b # v2
         with:
           tool: cross
-      - name: Run tests (native)
-        if: ${{ !matrix.use_cross }}
-        run: cargo test --target ${{ matrix.target }} --features experimental
-      - name: Run cross-thread tests (native)
-        if: ${{ !matrix.use_cross }}
-        run: cargo test --target ${{ matrix.target }} --features "alloc-global alloc-xthread internals"
-      - name: Run cross-thread + decommit tests (native)
-        if: ${{ !matrix.use_cross }}
-        run: cargo test --target ${{ matrix.target }} --features "alloc-global alloc-xthread alloc-decommit internals"
       - name: Run tests (cross)
-        if: ${{ matrix.use_cross }}
         run: cross test --target ${{ matrix.target }} --features "${{ matrix.features }}"
   test-musl:
     needs: changes

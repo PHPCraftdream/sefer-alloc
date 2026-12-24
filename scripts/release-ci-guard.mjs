@@ -76,7 +76,6 @@ export const REQUIRED_CI_JOBS = Object.freeze([
   'loom (misc)',
   'thread-sanitizer',
   'address-sanitizer (alloc-core)',
-  'test (x86_64-unknown-linux-gnu)',
   'test (aarch64-unknown-linux-gnu (experimental))',
   'test (aarch64-unknown-linux-gnu (cross-thread))',
   'test (aarch64-unknown-linux-gnu (cross-thread-decommit))',
