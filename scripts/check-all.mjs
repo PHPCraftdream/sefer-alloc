@@ -1117,7 +1117,12 @@ const steps = [
     args: ['scripts/verify-ci-sentinels.mjs'],
   },
   {
-    name: 'verify-root-package-list (published root exclusions)',
+    name: 'verify-release-crates (release.yml lists, changelogs, versioned paths)',
+    cmd: 'node',
+    args: ['scripts/verify-release-crates.mjs'],
+  },
+  {
+    name: 'verify-root-package-list (published root allow list)',
     cmd: 'node',
     args: ['scripts/verify-root-package-list.mjs'],
   },

@@ -42,6 +42,9 @@ runs:
     - run: node scripts/j13b_zero_cost_receipt.mjs --check
       # ci-default-shell: preserve original implicit runner shell
       shell: bash -e {0}
+    - run: node scripts/verify-release-crates.mjs
+      # ci-default-shell: preserve original implicit runner shell
+      shell: bash -e {0}
     - run: node scripts/verify-root-package-list.mjs
       # ci-default-shell: preserve original implicit runner shell
       shell: bash -e {0}
