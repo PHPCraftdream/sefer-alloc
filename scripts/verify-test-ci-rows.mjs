@@ -185,7 +185,7 @@ export function parseTestArgs(argv) {
     else if (arg === '--all-features') row.all = true;
     else if (arg === '--no-default-features') row.noDefault = true;
     else if (arg === '--release' || arg === '-r') row.release = true;
-    else if (arg === '--profile') row.release = value() === 'release' || row.release;
+    else if (arg === '--profile') row.release = !['dev', 'test'].includes(value()); // the others inherit `release`
     else if (arg === '-p' || arg === '--package') row.pkg.push(value());
     else if (arg === '--workspace' || arg === '--all') row.workspace = true;
     else if (arg === '--test') row.tests.push(value());
