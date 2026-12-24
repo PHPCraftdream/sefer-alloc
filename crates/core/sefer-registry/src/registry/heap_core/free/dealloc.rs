@@ -134,10 +134,8 @@ pub(super) unsafe fn large_layout_matches(base: *mut u8, layout: Layout) -> bool
         .size()
         .max(crate::alloc_core::size_classes::MIN_BLOCK);
     // SAFETY: caller contract.
-    unsafe {
-        SegmentHeader::large_size_at(base) == size
-            && SegmentHeader::large_align_at(base) == layout.align()
-    }
+    let header = unsafe { SegmentHeader::read_at(base) };
+    header.large_size == size && header.large_align == layout.align()
 }
 
 impl HeapCore {
