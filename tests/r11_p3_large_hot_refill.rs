@@ -228,7 +228,13 @@ fn virgin_zeroed_magazine_refills_share_the_large_hot_budget() {
         assert_eq!(heap.dbg_tcache_count(class), 0);
     }
     let probes = HeapCore::dbg_large_sidecar_slot_inspections() - before;
-    assert_eq!(probes, (MISSES * HeapCore::dbg_large_hot_budget()) as u64);
+    // Without NUMA support an owner inspects only what it was notified of.
+    let expected = if cfg!(feature = "numa-aware") {
+        MISSES * HeapCore::dbg_large_hot_budget()
+    } else {
+        0
+    };
+    assert_eq!(probes, expected as u64);
     assert_eq!(HeapCore::dbg_large_sidecar_full_rescues(), rescues);
     println!("virgin-zeroed K={MISSES} probes={probes}");
     // SAFETY: every pointer is a distinct live issue of its matching layout.

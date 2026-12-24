@@ -6,10 +6,12 @@
 //! - (i) During a Large cache-hit loop the number of sidecar slot
 //!   inspections stays within LARGE_HOT_BUDGET (4) per alloc. Red on the
 //!   pre-T10(b) code, where every Large alloc swept every active Large slot.
-//! - (ii) The probe is not vacuous while live Large routes exist.
-//! - Step 5: a block is published from another thread; further cache hits
-//!   must each stay within the budget and must retire the published route
-//!   within ceil((K + 1) / LARGE_HOT_BUDGET) + 1 hits.
+//! - (ii) Without a notification the owner inspects nothing; under
+//!   `numa-aware`, which has none, the rotating probe is not vacuous.
+//! - Step 5: a block is published from another thread; the next cache hit
+//!   inspects that slot alone and retires it. Under `numa-aware` further hits
+//!   stay within the budget and retire it within
+//!   ceil((K + 1) / LARGE_HOT_BUDGET) + 1.
 //!
 //! Layouts: size_a = SMALL_MAX + PAGE has a 1*SEGMENT usable span; size_b =
 //! SEGMENT has a 2*SEGMENT span, so the K live size_b blocks never feed the
@@ -102,8 +104,9 @@ fn large_alloc_probes_boundedly_and_never_loses_remote_publication() {
          inspects ~every active Large slot per alloc)",
         4 * WARM_HITS
     );
-    // (ii) the probe is not vacuous while live Large routes exist.
-    assert!(d > 0, "probe never inspected any Large slot");
+    // (ii) no notification, no inspection; the rotating probe is not vacuous.
+    let rotating = cfg!(feature = "numa-aware");
+    assert_eq!(d > 0, rotating, "{d} inspections");
 
     // Step 5: publish one live block from another thread, then keep doing
     // size_a cache hits. Each hit may inspect at most LARGE_HOT_BUDGET slots,
@@ -128,7 +131,11 @@ fn large_alloc_probes_boundedly_and_never_loses_remote_publication() {
         });
     });
 
-    let max_hits = (K as u64 + 1).div_ceil(LARGE_HOT_BUDGET) + 1;
+    let max_hits = if rotating {
+        (K as u64 + 1).div_ceil(LARGE_HOT_BUDGET) + 1
+    } else {
+        1
+    };
     let mut hits = 0u64;
     while RouteDirectory::global().lookup(victim).is_some() {
         assert!(
@@ -145,6 +152,7 @@ fn large_alloc_probes_boundedly_and_never_loses_remote_publication() {
             inspected <= LARGE_HOT_BUDGET,
             "hit {hits} inspected {inspected} slots; budget {LARGE_HOT_BUDGET}"
         );
+        assert!(rotating || inspected == 1, "inspected {inspected}");
         hits += 1;
     }
 
