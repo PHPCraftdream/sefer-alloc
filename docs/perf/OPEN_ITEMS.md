@@ -230,10 +230,10 @@ stays as an `[L]` revisit item; no runtime change shipped for it. Evidence:
 174. **[A] `large_dense` in several threads: `production-fast` loses its lead over mimalloc.** (Filed 2026-12-24, P675, task #632.)
 
    > **Current state**
-   > - **Status:** OPEN — cause found on Windows: the process-wide `peak-retention` budget.
-   > - **Current number-or-verdict:** 4 threads of 256 MiB against mimalloc, Windows: 1.118 with the 768 MiB budget (all of it used), 0.985 with 3 GiB, the same peak; Linux 1.065, the budget changes nothing (P678, 3 machines per system).
-   > - **Next trigger:** P680 (smallest budget that gives the gain), then the owner decides the default of `peak_retention_bytes`.
-   > - **Evidence:** `docs/perf/P675_THREADS.md`, `docs/perf/P678_LARGE_DENSE_THREADS.md`.
+   > - **Status:** OPEN — cause not proven; the `peak-retention` budget is ruled out (P680 withdraws P678 on this point).
+   > - **Current number-or-verdict:** 4 threads of 256 MiB against mimalloc: Windows 1.066 to 1.152, Linux 1.065 to 1.088 in three series; with one thread 0.73 to 0.78 and 0.94 to 0.98. On Windows 73 page faults per replacement against 33.
+   > - **Next trigger:** a design for handing freed Large spans from one heap to another (hypothesis: that is where mimalloc saves its faults), judged by the fault count first; or a request for this load.
+   > - **Evidence:** `docs/perf/P675_THREADS.md`, `docs/perf/P678_LARGE_DENSE_THREADS.md`, `docs/perf/P680_RETENTION_BUDGET.md`.
 
 131. **[D] D1″ — sidecar с одной картой классов и ленивым обнулением по водяному знаку (C2 из D1′), запаркован с условиями входа.** (Filed 2026-10-29; `docs/perf/D1_PRIME_VERDICT.md`.)
 

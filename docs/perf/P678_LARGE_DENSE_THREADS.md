@@ -5,6 +5,10 @@ Measurement only (task #632, `OPEN_ITEMS.md` item 174). Rules and cells:
 `0a09241918ada8e5adf15d2a2e1469597c9301dd` (tag `measured/p678`), three machines per
 system, five rounds.
 
+> **Correction, 2026-12-24 (P680, `P680_RETENTION_BUDGET.md`):** the budget is not the cause.
+> Four more machines show no gain from a larger one; the difference below was scatter between
+> runs. The rule fixed in advance was met here, but three machines were too few for it.
+
 **Windows: the process-wide `peak-retention` budget (H5, confirmed).** Four heaps want more
 than its 768 MiB and use it up; with 3 GiB `four256` takes 0.881 of the time and stands at
 0.985 of mimalloc instead of 1.118. The peak stays the same. One heap of 1 GiB gains too
