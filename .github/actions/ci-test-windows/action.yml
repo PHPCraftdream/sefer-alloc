@@ -18,13 +18,15 @@ runs:
       # ci-default-shell: preserve original implicit runner shell
       shell: pwsh
     # The free lane's rejection tests; no other Windows step has misuse-checks (P648).
-    - name: free lane rejections (production with misuse-checks, Windows)
+    # `production` has the bank-only lane; the second command spells the bundle
+    # out without `free-lane-own-bank` for the memo-first lane.
+    - name: free lane rejections (both lanes with misuse-checks, Windows)
       if: ${{ !cancelled() }}
       run: |
-        cargo test --locked --features "production misuse-checks internals bench-internals" --test free_lane_payload_start --test as1_fast_free_lane --test wild2_lane_second_chance 2>&1 | tee "$RUNNER_TEMP/p648-free-lane-windows.log"
-        grep -F "test lane_refuses_metadata_addresses_of_both_segment_kinds ... ok" "$RUNNER_TEMP/p648-free-lane-windows.log"
-        cargo test --locked --features "production free-lane-own-bank misuse-checks internals bench-internals" --test free_lane_payload_start --test free_lane_own_bank 2>&1 | tee "$RUNNER_TEMP/p648-free-lane-bank-windows.log"
+        cargo test --locked --features "production misuse-checks internals bench-internals" --test free_lane_payload_start --test free_lane_own_bank --test as1_fast_free_lane --test wild2_lane_second_chance 2>&1 | tee "$RUNNER_TEMP/p648-free-lane-bank-windows.log"
         grep -F "test lane_refuses_metadata_addresses_of_both_segment_kinds ... ok" "$RUNNER_TEMP/p648-free-lane-bank-windows.log"
+        cargo test --locked --features "alloc-global alloc-xthread alloc-decommit fastbin alloc-segment-directory primordial-lazy-commit large-cache-adaptive small-pool-adaptive compact-segment-prefix misuse-checks internals bench-internals" --test free_lane_payload_start --test as1_fast_free_lane --test wild2_lane_second_chance 2>&1 | tee "$RUNNER_TEMP/p648-free-lane-windows.log"
+        grep -F "test lane_refuses_metadata_addresses_of_both_segment_kinds ... ok" "$RUNNER_TEMP/p648-free-lane-windows.log"
       shell: bash
     # Windows-only bounds of the lazily committed frontier; no other step has these feature sets.
     - name: lazy commit frontier (Windows)

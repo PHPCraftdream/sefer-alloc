@@ -15,6 +15,11 @@ const FREE_PATH_TESTS = [
   '--test', 'free_lane_payload_start',
 ];
 
+// `production` as it was before `free-lane-own-bank` joined it.
+const MEMO_LANE_BUNDLE =
+  'alloc-global alloc-xthread alloc-decommit fastbin alloc-segment-directory ' +
+  'primordial-lazy-commit large-cache-adaptive small-pool-adaptive compact-segment-prefix';
+
 const LARGE_REGION_TESTS = [
   '--test', 'large_region_run_map', '--test', 'large_region_config',
   '--test', 'large_region_heap', '--test', 'large_region_foreign',
@@ -141,46 +146,43 @@ export const OPTIN_ROWS = [
     extraArgs: [...LARGE_REGION_TESTS, '--test', 'r34_18_heap_core_stack_pressure_pin'],
     note: 'In the bundle, with the layout pin (compiled out under `alloc-stats`).',
   },
-  // `free-lane-own-bank` (opt-in bank-only own-free lane, compact bank).
-  // `--all-features` turns `hardened` on, which compiles the lane out, so only
-  // these rows run it.
+  // `production` without `free-lane-own-bank` (in the bundle since task #623):
+  // the memo-first own-free lane. Every `production` row runs the bank-only
+  // lane, so the bundle is spelled out here.
   {
-    id: 'test-free-lane-own-bank',
+    id: 'test-memo-lane',
     kind: 'test',
-    features: 'production free-lane-own-bank internals bench-internals',
-    extraArgs: FREE_PATH_TESTS,
-    note:
-      'The lane itself (tests/free_lane_own_bank.rs) and the free-path tests ' +
-      'under the production bundle with the compact bank.',
+    features: MEMO_LANE_BUNDLE + ' internals bench-internals',
+    note: 'The whole test suite with the memo-first lane and the pair-encoded bank.',
   },
   {
-    id: 'test-free-lane-own-bank-misuse-checks',
+    id: 'test-memo-lane-misuse-checks',
     kind: 'test',
-    features: 'production free-lane-own-bank misuse-checks internals bench-internals',
+    features: MEMO_LANE_BUNDLE + ' misuse-checks internals bench-internals',
     extraArgs: FREE_PATH_TESTS,
     note:
-      'The same files with the bump and state-byte checks in the lane: runs ' +
-      'the rejection cases that are gated on misuse-checks.',
+      'The free-path tests with the bump and state-byte checks in the lane: ' +
+      'runs the rejection cases that are gated on misuse-checks.',
   },
   // A `check` row, not a `clippy` row: ci.yml, where clippy rows are
   // transcribed, is at its line limit.
   {
-    id: 'check-free-lane-own-bank-warnings',
+    id: 'check-memo-lane-warnings',
     kind: 'check',
-    features: 'production free-lane-own-bank internals',
+    features: MEMO_LANE_BUNDLE + ' internals',
     extraArgs: ['--all-targets'],
     env: { RUSTFLAGS: '-D warnings' },
     note:
-      'Every target compiles warning-free with the bank-only lane.',
+      'Every target compiles warning-free with the memo-first lane.',
   },
   {
-    id: 'test-free-lane-own-bank-flush-lookup',
+    id: 'test-memo-lane-flush-lookup',
     kind: 'test',
-    features: 'production free-lane-own-bank internals',
+    features: MEMO_LANE_BUNDLE + ' internals',
     target: { flag: '--test', name: 'p591_flush_lookup_bank_first' },
     note:
-      'Without bench-internals the flush lookup reads the compact bank; with ' +
-      'it (the rows above) it is hash-only.',
+      'Without bench-internals the flush lookup reads the pair-encoded bank; ' +
+      'with it (the rows above) it is hash-only.',
   },
   // `small-lane-batch` (grouped free-list links, magazine of up to 128 slots, issue
   // prefetch on top of `free-lane-own-bank`). `--all-features` turns
@@ -227,7 +229,7 @@ export const OPTIN_ROWS = [
       'The whole test suite with `production-fast`: a test or a check that ' +
       'assumes the 16-slot magazine or plain free-list links fails only here.',
   },
-  // A `check` row for the same reason as the `free-lane-own-bank` one above.
+  // A `check` row for the same reason as the memo-lane one above.
   {
     id: 'check-small-lane-batch-warnings',
     kind: 'check',
@@ -340,7 +342,7 @@ export const OPTIN_ROWS = [
       'Release: the producer checks nothing, so the owner classifies every ' +
       'foreign free from the run records and aborts on a never-issued address.',
   },
-  // A `check` row for the same reason as the `free-lane-own-bank` one above.
+  // A `check` row for the same reason as the memo-lane one above.
   {
     id: 'check-class-run-records-warnings',
     kind: 'check',

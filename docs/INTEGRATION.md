@@ -20,14 +20,15 @@ for multi-thread / long-running processes is `production`:
 sefer-alloc = { version = "0.3", features = ["production"] }
 ```
 
-`production` bundles nine features: `alloc-global + alloc-xthread + alloc-decommit + fastbin + alloc-segment-directory + primordial-lazy-commit + large-cache-adaptive + small-pool-adaptive + compact-segment-prefix` —
+`production` bundles ten features: `alloc-global + alloc-xthread + alloc-decommit + fastbin + alloc-segment-directory + primordial-lazy-commit + large-cache-adaptive + small-pool-adaptive + compact-segment-prefix + free-lane-own-bank` —
 the drop-in `GlobalAlloc` face, cross-thread terminal publication, empty-segment
 decommit, the per-thread magazine, the segment directory, lazy initial
 commit of the primordial segment (disabled by `numa-aware`), learned
 large-cache retention, adaptive small-segment-pool retention
-(task #282) and the compact small-segment prefix (task #473; effective in
+(task #282), the compact small-segment prefix (task #473; effective in
 release builds without `misuse-checks`, `hardened`, debug assertions, Miri or
-Kani, which keep the full state-byte layout).
+Kani, which keep the full state-byte layout) and the one-lookup own-thread free
+lane (`free-lane-own-bank`, task #623; `hardened` builds do not use it).
 
 Other valid feature shapes:
 

@@ -40,8 +40,8 @@ batch-api = ["alloc-core"]
 # `hardened`, debug assertions, Miri, Kani) the feature is accepted and the
 # original full StateByte layout is selected; it is not a build error.
 compact-segment-prefix = ["alloc-core", "sefer-segment/compact-segment-prefix"]
-# Leaf of the root `free-lane-own-bank` feature (default OFF, not in
-# `production`): the compact bank's primordial slot and the lane's lookup.
+# Leaf of the root `free-lane-own-bank` feature (default OFF here, in the
+# root `production` bundle): the compact bank's primordial slot and the lane's lookup.
 free-lane-own-bank = ["alloc-core", "sefer-segment/free-lane-own-bank"]
 # Leaf of the root `small-lane-batch` feature (default OFF, not in
 # `production`): wide virgin mask, grouped free-list links, write prefetch.

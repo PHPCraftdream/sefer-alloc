@@ -515,7 +515,7 @@ small-pool-adaptive = ["alloc-decommit", "sefer-policy?/small-pool-adaptive", "s
 # `alloc-xthread` supplies owner identity and terminal publication; `fastbin`
 # must never build without that cross-thread ownership protocol.
 fastbin = ["alloc-global", "alloc-xthread", "sefer-platform?/fastbin", "sefer-segment?/fastbin", "sefer-alloc-core?/fastbin", "sefer-registry?/fastbin"]
-# Nine-feature production bundle (listed below), excluding diagnostic features
+# Ten-feature production bundle (listed below), excluding diagnostic features
 # `alloc-stats`, `internals`, and `bench-internals`. The allocator uses
 # authoritative sidecar terminal bits and owner maintenance, not the retired
 # per-class dirty-ring protocol.
@@ -531,19 +531,20 @@ misuse-checks = ["sefer-segment?/misuse-checks", "sefer-alloc-core?/misuse-check
 # not of `production`. See docs/perf/P641_CLASS_RUN_RECORDS_DESIGN.md and
 # docs/perf/P647_CLASS_RUN_RECORDS_GATE_RESULTS.md.
 class-run-records = ["alloc-global", "sefer-segment?/class-run-records"]
-# Default-off own-thread small-free lane: the block's segment is found with ONE
+# Own-thread small-free lane, part of `production` since task #623
+# (docs/perf/P676_OWN_BANK_PRODUCTION.md): the block's segment is found with ONE
 # lookup in the own-segment bank (memo and `own_cache` are neither read nor
 # written), and the bank is compact: 1024 slots of one tagged root pointer in
-# the same 8 KiB instead of 512 `(!key, root)` pairs. `hardened` still removes
-# the lane. NOT part of `production`.
+# the same 8 KiB instead of 512 `(!key, root)` pairs. `hardened` removes the
+# fast free lane altogether; the compact bank layout stays.
 free-lane-own-bank = ["alloc-global", "fastbin", "sefer-segment?/free-lane-own-bank", "sefer-alloc-core?/free-lane-own-bank", "sefer-registry?/free-lane-own-bank"]
 # Default-off bundle on top of `free-lane-own-bank`: 128-slot magazine for
 # 16..144 B and 64-slot up to 1024 B (64 blocks per depot exchange), grouped free-list links written by magazine flushes, and a
 # write prefetch of the next block on small issue. x86_64: the CPU must accept
 # `prefetchw` (64-bit NetBurst does not). `hardened` removes the whole
-# bundle. NOT part of `production`.
+# bundle. NOT part of `production` (`free-lane-own-bank`, which it implies, is).
 small-lane-batch = ["free-lane-own-bank", "sefer-alloc-core?/small-lane-batch", "sefer-registry?/small-lane-batch"]
-production = ["alloc-global", "alloc-xthread", "alloc-decommit", "fastbin", "alloc-segment-directory", "primordial-lazy-commit", "large-cache-adaptive", "small-pool-adaptive", "compact-segment-prefix"]
+production = ["alloc-global", "alloc-xthread", "alloc-decommit", "fastbin", "alloc-segment-directory", "primordial-lazy-commit", "large-cache-adaptive", "small-pool-adaptive", "compact-segment-prefix", "free-lane-own-bank"]
 
 # Default-off: a heap keeps freed small segments and Large spans up to its own
 # recent peak. Everything above the `production` limits comes from one

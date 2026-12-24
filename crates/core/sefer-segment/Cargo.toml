@@ -36,7 +36,7 @@ class-run-records = []
 # Incompatible configurations keep the original full StateByte layout.
 compact-segment-prefix = []
 # Compact own-segment bank (1024 tagged roots) for the root `free-lane-own-bank`
-# feature (default OFF, not in `production`). Enable it through
+# feature (default OFF here, in the root `production` bundle). Enable it through
 # `sefer-alloc-core`, whose bootstrap writes the primordial bank slot.
 free-lane-own-bank = []
 fastbin = ["alloc-global", "alloc-xthread", "sefer-platform/fastbin"]
