@@ -552,7 +552,16 @@ pub struct AllocCore {
     /// `dbg_force_decay_tick`, which bypasses
     /// the stride entirely — see its own doc.
     #[cfg(feature = "alloc-decommit")]
-    pub(in crate::alloc_core) large_cache_decay_op_count: u32,
+    pub(in crate::alloc_core) large_cache_decay_op_count: u8,
+
+    /// P669: parts of the due decay steps no call has done yet
+    /// (`DECAY_STEP_PARTS` per step).
+    #[cfg(feature = "alloc-decommit")]
+    pub(in crate::alloc_core) decay_parts: u8,
+
+    /// P669: MiB the current decay step still has to release.
+    #[cfg(feature = "alloc-decommit")]
+    pub(in crate::alloc_core) decay_owed_mib: u16,
 
     // ── Phase 3 — cache operating mode ───────────────────────────────────────
     /// The large-cache operating mode, set once at `AllocCore::new_with_config`

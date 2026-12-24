@@ -23,7 +23,7 @@
 //! an empty inline function.
 
 #[cfg(feature = "peak-retention")]
-use super::alloc_core_large_cache::DECAY_CLOCK_CHECK_STRIDE;
+use super::alloc_core_large_cache::{DECAY_CLOCK_CHECK_STRIDE, DECAY_SLICE_BYTES};
 #[cfg(feature = "large-cache-adaptive")]
 use super::large_cache_extended::{self, LARGE_CACHE_EXTENDED_SLOTS};
 use crate::alloc_core::alloc_core::AllocCore;
@@ -38,7 +38,7 @@ use crate::alloc_core::segment_header::{SegmentHeader, SegmentKind};
 
 /// Charged bytes one decay step gives back at most.
 #[cfg(feature = "peak-retention")]
-const PEAK_RETURN_BYTES: usize = 128 << 20;
+pub(super) const PEAK_RETURN_BYTES: usize = 128 << 20;
 
 /// Spans remembered after the cache gave them back to the OS under pressure.
 #[cfg(feature = "large-cache-adaptive")]
@@ -511,11 +511,11 @@ impl AllocCore {
             .min_by_key(|&i| self.large_cache_slot_get(i).map_or(u64::MAX, |c| c.seq))
     }
 
-    /// One decay step: release charged spans, oldest first, then return the
-    /// share they no longer need.
-    pub(in crate::alloc_core) fn return_peak_large_step(&mut self) {
+    /// One part of a decay step: release one slice of charged spans, oldest
+    /// first, then return the share they no longer need. Returns the bytes.
+    pub(in crate::alloc_core) fn return_peak_large_slice(&mut self) -> usize {
         let mut released = 0usize;
-        while released < PEAK_RETURN_BYTES && self.holds_peak_large() {
+        while released < DECAY_SLICE_BYTES && self.holds_peak_large() {
             let Some(slot) = self.oldest_peak_slot() else {
                 break;
             };
@@ -525,6 +525,7 @@ impl AllocCore {
             }
         }
         self.trim_peak_large_share();
+        released
     }
 
     /// Release every charged span and the whole share.
