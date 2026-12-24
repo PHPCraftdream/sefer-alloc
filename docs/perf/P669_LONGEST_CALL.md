@@ -1,8 +1,8 @@
 # P669 — the longest single call, before and after the work limits (task #611)
 
-**Verdict: GO, shipped.** On these machines no timed call of either Sefer build is longer
-than 1.2 ms any more. Before, one call took up to 47 ms (`production`, `large`, Linux) or
-33 ms (`remote-64`, Windows); mimalloc's longest is 3–4 ms on Linux and 40 ms on Windows
+**Verdict: GO, shipped.** On every machine the median longest call of either Sefer build
+is at most 1.2 ms now. Before, one call took up to 47 ms (`production`, `large`, Linux) or
+33 ms (`remote-64`, Windows); mimalloc's longest is 3–6 ms on Linux and 40–71 ms on Windows
 in `large`, and 0.4 ms at most in `remote-64`, where Sefer stays behind it. The sum of all
 timed calls did not grow beyond the difference between machines.
 

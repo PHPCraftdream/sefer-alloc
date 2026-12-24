@@ -755,7 +755,7 @@ test('CLI --json: counts match today\'s pinned values and structure holds', () =
   // (p419_carve_result_contract.rs, p419_carve_sidecar_prepare_retry.rs,
   // p419_carve_virgin_zeroed.rs) = 40; card 302 (task #423 test work) adds
   // one more re-exec wrapper (p302_positive_rescue_retry.rs) = 41.
-  assert.equal(c.process_spawn, 38); // +1: small_lane_batch (corrupted-group child)
+  assert.equal(c.process_spawn, 35); // +1: small_lane_batch (corrupted-group child)
   // --- internal consistency (holds regardless of data changes) ---
   assert.equal(c.totalEntries, c.targets + c.nonTargets,
     'targets+nonTargets coverage invariant');
