@@ -135,21 +135,9 @@ split the same day.)
     > - **Next trigger:** the remaining R6-T19 item follows its own task/trigger; do not close this card on the landed limbs alone.
     > - **Evidence:** `docs/agent_reviews_round6/code_quality_review.md` R6-CQ-5/6/7; tasks R6-T18/T42/T19.
 
-241. **[T] Blanket `#[allow(dead_code, unused_imports)]` silences lint across the whole `production` build without `internals`, plus stale point allows (R6-CQ-8/9).** (Filed 2026-10-15, round-6 src review.)
+241. **CLOSED** (2026-12-24, task #613): `src/lib.rs` has no blanket `allow(dead_code, unused_imports)`; items used only by white-box tests are gated one by one. Full card in RESOLVED.md.
 
-    > **Current state**
-    > - **Status:** OPEN — tracked; queued as round-6 task R6-T16 (docs/agent_reviews_round6/SUMMARY.md).
-    > - **Current:** `src/lib.rs:457-493` blankets `dead_code`/`unused_imports` over the `alloc_core`/`global`/`registry` modules whenever `internals` is off, so a plain `production` build runs clippy effectively lint-blind, and nine point allows on now-live items remain.
-    > - **Next trigger:** R6-T16 in the round-6 queue; close when `npm run check` is green with the blanket removed.
-    > - **Evidence:** `docs/agent_reviews_round6/code_quality_review.md` R6-CQ-8/9; task R6-T16.
-
-242. **[T] Dead tagged-stack mirror in `loom_shim`; unreachable `cfg(not(std))` branches (R6-CQ-10/11).** (Filed 2026-10-15, round-6 src review.)
-
-    > **Current state**
-    > - **Status:** OPEN — tracked; queued as round-6 task R6-T43 (docs/agent_reviews_round6/SUMMARY.md).
-    > - **Current:** `loom_shim` still carries a tagged-stack mirror no model reads, and several `cfg(not(std))` branches cannot be reached by any supported target configuration — dead code that future edits will keep in sync for nothing.
-    > - **Next trigger:** R6-T43 in the round-6 queue; close by deleting the mirror and the unreachable branches with a cfg-matrix check.
-    > - **Evidence:** `docs/agent_reviews_round6/code_quality_review.md` R6-CQ-10/11; task R6-T43.
+242. **CLOSED** (2026-12-24, task #613): `loom_shim.rs` has no tagged-stack mirror, and no `cfg(not(std))` branch is left in the core crates. Full card in RESOLVED.md.
 
 243. **[T] Mass-stale comments (ring/TFS/HeapOverflow in present tense, nonexistent bootstrap protocol, stale SAFETY on `unsafe impl GlobalAlloc`, ~135 references to nonexistent files) (R6-CQ-12/13/14/16/17).** (Filed 2026-10-15, round-6 src review.)
 
@@ -171,8 +159,8 @@ split the same day.)
 
     > **Current state**
     > - **Status:** OPEN — tracked; queued as round-6 tasks R6-T20 and R6-T46 (docs/agent_reviews_round6/SUMMARY.md).
-    > - **Current:** the `medium_promotion_reachable` cfg predicate is manually rewritten at 18 sites in 9 files (one stale copy silently disables code), several function signatures are parameterized by feature cfg behind dense ladders, and the experimental R18/R19 cfgs sit in the hot path.
-    > - **Next trigger:** R6-T20/R6-T46 in the round-6 queue; close via the single-constant unification and the cfg-ladder cleanup with a powerset check.
+    > - **Current:** the hand copies of `medium_promotion_reachable` are gone (2026-12-24: one macro, `medium_promotion_reachable!`). Several function signatures are parameterized by feature cfg behind dense ladders, and the experimental R18/R19 cfgs sit in the hot path.
+    > - **Next trigger:** task #617 (cfg ladders) and task #616 (closed experiments).
     > - **Evidence:** `docs/agent_reviews_round6/code_quality_review.md` R6-CQ-22/23/24; tasks R6-T20/T46.
 
 277. **[T] `scripts/classify-tests.mjs` does not recognise process-global state that blocks merging test targets into one process.** (Filed 2026-11-15; origin: pilot P0.2, `docs/perf/P0_2_TEST_MERGE_PILOT.md` — the file lands in main with the pilot PR and is not in this tree; this card asserts NO verdict.)

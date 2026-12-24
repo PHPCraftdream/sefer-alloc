@@ -175,80 +175,9 @@ split the same day.)
       `/proc/self/status` or equivalent, not just checking the result is a
       power of two).
 
-44. **Deferred verification — `numa-shim`'s mbind path (`lib.rs:531`, the
-    crate's key selling point) has no behavioral oracle anywhere.** (Filed
-    2026-08-09, task #778/F4, round-closing review of the numa-shim round —
-    a distinct §D1a MEDIUM audit finding from the cpumap-parser one task
-    #721 closed; #721's own commit message declines this half explicitly
-    but only in commit prose, exactly the failure mode this index exists to
-    prevent.)
+44. **CLOSED** (2026-12-24, task #613): `crates/platform/numa-shim/tests/policy_oracle_linux.rs` reads the kernel policy back with `get_mempolicy` after the real `mbind(2)`; the row is in `ci-numa-shim-mock`. Full card in RESOLVED.md.
 
-    - **Status:** OPEN — no test on this repository's own CI asserts the
-      `mbind(2)` syscall this crate wraps actually succeeds or has the
-      documented effect.
-    - **Current-number-or-verdict:** `bind_range_impl_linux`'s `mbind`
-      return value is silently discarded by design; every test suite that
-      touches this path asserts only no-panic (`tests/smoke.rs`) or that a
-      `MockCall::BindRange` record was emitted (`tests/mock_dispatch.rs` —
-      a declaration, not a behavioral proof). Mutating `SYS_MBIND` or
-      scrambling the argument marshalling would leave every current test
-      green.
-    - **Evidence:** `docs/reviews/2026-08-07-numa-shim-rust-intel-audit.md`
-      §D1a (`lib.rs:531`); confirmed still true by
-      `docs/reviews/2026-08-09-numa-shim-round-closing-review.md`, which
-      re-checked this specific gap during the round-closing review and
-      found no test filled it in the round's 9 commits.
-    - **Next trigger:** add an env-guarded Linux test (the weekly
-      `numa-real-kernel` CI job is the natural home) asserting the
-      `mbind(2)` syscall return is `0` for a valid single-node bind (a
-      wrong syscall number yields `-1`/`ENOSYS` and goes red) and/or a
-      `get_mempolicy(2)` readback asserting `MPOL_PREFERRED` with the
-      expected nodemask — this would also be the only test capable of
-      catching a future `maxnode`/marshalling regression of the exact
-      shape task #697 fixed.
-
-47. **`numa-shim`'s entire round (tasks #697/#720-727) is REASONED-FROM-SPEC
-    for its Linux-only code, never empirically executed on this session's
-    host.** (Filed 2026-08-09, task #778/F4, round-closing review —
-    `aligned-vmem`'s round filed the analogous gap as item 43; `numa-shim`'s
-    had no counterpart until now.)
-
-    - **Status:** OPEN — no action needed unless a Linux runner with
-      `#[global_allocator]`-installed test binaries becomes available;
-      filed so the gap is visible rather than silently load-bearing.
-    - **Current-number-or-verdict:** tasks #697 (`mbind` `maxnode`
-      arithmetic), #720 (cpumap loop-to-EOF read), and #723/#777 (the
-      `OnceLock`-based topology cache and its allocation-free redesign) are
-      all `#[cfg(all(target_os = "linux", not(miri)))]`-gated and have
-      NEVER executed on this session's Windows host — verified only via
-      `cargo check`/`clippy --target x86_64-unknown-linux-gnu` (confirms
-      the code COMPILES and type-checks, not that its runtime behavior
-      matches the stated reasoning) plus careful manual derivation from
-      kernel/API documentation. This is not hypothetical risk: task #777
-      itself exists because task #723's REASONED-FROM-SPEC design had a
-      real defect (a reentrancy deadlock) that compiled cleanly, passed
-      every test this session could run, and was only found by a
-      round-closing review reasoning about a deployment scenario
-      (`#[global_allocator]` + `numa-aware` on real Linux) this session
-      cannot construct.
-    - **Evidence:**
-      `docs/reviews/2026-08-09-numa-shim-round-closing-review.md` §5 (the
-      review's own explicit confirmation that the verification-honesty
-      distinction was maintained consistently, which is a STATEMENT about
-      what was labeled correctly, not a substitute for the missing
-      execution); the weekly `numa-real-kernel` CI job (`.github/workflows/ci.yml`)
-      exercises real Linux but its test binaries do not install
-      `#[global_allocator]` (grep-verified), so it cannot reproduce a
-      reentrancy scenario like the one #777 fixed even though it does run
-      on real Linux hardware.
-    - **Next trigger:** if/when this repo gains a Linux CI runner (or a
-      local `crush`/agent session with Linux execution access) capable of
-      running `cargo test -p numa-shim --all-features` AND a real
-      `#[global_allocator] = SeferAlloc` + `numa-aware` allocation
-      workload together, use it to (a) empirically confirm #697/#720's
-      REASONED-FROM-SPEC fixes behave as derived, and (b) add the
-      integration-level regression test item 44 above also asks for —
-      both share the same missing infrastructure.
+47. **CLOSED** (2026-12-24, task #613): the Linux code runs on Linux in CI: `ci-numa-shim-mock` (with the kernel-record oracle, item 44) and `ci-numa-real-kernel`. Full card in RESOLVED.md.
 
 48. **`aligned-vmem`'s `decommit()` silently fails to release physical memory (or zero-fill on `recommit`) on macOS — `MADV_DONTNEED` is advisory-only for anonymous memory on Darwin, unlike Linux.** First confirmed as a REAL, failing test (not just a documented risk) by CI on 2026-08-13, the FIRST time this crate's real (non-mock, non-miri) test suite ever ran against real macOS CI — round 4 (task #867/R1) added the CI row that finally exercises the real macOS backend instead of the `mock` stub, but the push to `origin/main` was deferred for two more rounds, so this is the first time the row actually executed. `decommit_recommit_roundtrip` (`crates/aligned-vmem/tests/smoke.rs`) failed: a byte written before `decommit`+`recommit` (`0x77` = 119) was still present after the cycle, where Linux/Windows both correctly read back `0`. **The underlying hazard itself was NOT newly discovered — it was already known repo-wide since Round 9** (see "Prior knowledge" below); only this extracted crate's own docs/tests had never reflected it until the fix commit below. `9c777bc`'s commit message calling this "a real, previously-undiscovered functional gap" is accurate only about this crate's own docs/tests, not about the repository as a whole — corrected here (round 6, task #883) after an independent review flagged the overstatement.
     - **Prior knowledge (repo-wide, pre-dating this "discovery" by multiple rounds):** the exact same hazard — Darwin `MADV_DONTNEED` being advisory/lazy with no zero-fill guarantee — was already documented in at least four places before this item was filed: `.github/workflows/ci.yml` (the `test-macos` job's own comment above its aligned-vmem test rows: "MADV_DONTNEED on Darwin is advisory/lazy (no zero-fill guarantee)" — re-anchored by content at task #1060, since the workflow's growth had rotted the old line reference); `src/alloc_core/small/alloc_core_small_pool/mod.rs` (a production code comment, currently around lines 1002-1021, stating the same fact as the load-bearing risk area for the `virgin-zero-skip` feature); and two `virgin-zero-skip` design docs, `docs/perf/R9_5_VIRGIN_ZERO_SKIP_DESIGN.md` (around lines 115-116 and 358) and `docs/perf/R11_8_SMALL_VIRGIN_ZERO_SKIP_DESIGN.md` (around line 32), whose entire safety argument is built on this fact. The honest story is: the repo knew this when `aligned-vmem` was extracted from `src/alloc_core/platform/os.rs`, the extraction lost that knowledge, and CI finally made the gap fail loudly rather than "discovering" something new.
@@ -353,13 +282,7 @@ split the same day.)
     > - **Next trigger:** an owner decision on dependency-reachable activation or an opt-out mechanism; do not close on the timeout limb alone.
     > - **Evidence:** `docs/agent_reviews_round6/api_security_review.md` R6-SEC-6; task R6-T35.
 
-229. **[T] FFI type of `RtlDllShutdownInProgress` is declared as `fn() -> isize` but invoked as `fn() -> u8` (harmless, mismatched).** (Filed 2026-10-15, round-6 src review.)
-
-    > **Current state**
-    > - **Status:** OPEN — tracked; queued as round-6 task R6-T56 (docs/agent_reviews_round6/SUMMARY.md).
-    > - **Current:** the ntdll exit-detector is declared with one return type and called through another; on the current ABIs the behaviour is harmless, but the mismatch is formal UB at the FFI boundary and will trip any future ABI-audit or Miri-FFI pass.
-    > - **Next trigger:** R6-T56 in the round-6 queue; close by unifying the declared and invoked signatures.
-    > - **Evidence:** `docs/agent_reviews_round6/api_security_review.md` R6-SEC-16; task R6-T56.
+229. **CLOSED** (2026-12-24, task #613): `process_exit.rs` declares and calls the export as `fn() -> u8`. Full card in RESOLVED.md.
 
 230. **[T] CAS spins without TTAS/FIFO fairness; the ntdll FFI probe runs on every iteration past 64 spins.** (Filed 2026-10-15, round-6 src review.)
 
