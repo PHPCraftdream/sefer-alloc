@@ -65,6 +65,7 @@ pub(in crate::alloc_core) const QUIET_RELEASE_BP: usize = 7_500;
 const COVER_PCT: u64 = 90;
 
 /// The learned habit of one heap. Owner-only, inside the extension sidecar.
+/// Integers and flags only: it starts as all-zero bytes, written in place.
 #[cfg(feature = "large-cache-adaptive")]
 pub(crate) struct AdaptiveState {
     /// `(usable, gone)` of spans given back under slot or budget pressure:
@@ -126,28 +127,6 @@ impl AdaptiveState {
         }
         cap
     }
-
-    pub(crate) const NEW: Self = Self {
-        gone: [(0, 0); GONE_N],
-        gone_next: 0,
-        given_back: 0,
-        hist: [0; BUCKETS],
-        extra: 0,
-        live: 0,
-        peak: 0,
-        mistakes: 0,
-        quiet: false,
-        hit_bytes: 0,
-        mistakes_total: 0,
-        #[cfg(feature = "peak-retention")]
-        peak_grant: 0,
-        #[cfg(feature = "peak-retention")]
-        peak_held: 0,
-        #[cfg(feature = "peak-retention")]
-        peak_bits: [0; LARGE_CACHE_OCC_WORDS],
-        #[cfg(feature = "peak-retention")]
-        seeded: false,
-    };
 
     /// Whether the span in `slot` sits on the share.
     #[cfg(feature = "peak-retention")]

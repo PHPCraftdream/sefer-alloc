@@ -266,6 +266,13 @@ impl Drop for LeaseReleaseGuard {
         // either — those resolvers get `Err` too and route to Fallback — so
         // the no-op is safe.
         mark_local_torn();
+        if std::thread::panicking() {
+            // `process::exit` from a panic hook or an unwinding `Drop`: the
+            // process ends. `HeapLease::drop` would abort and lose the exit
+            // code; a slot that stays LIVE harms nobody now.
+            core::mem::forget(lease);
+            return;
+        }
         if super::process_exit_in_progress() {
             // No other thread can reclaim this slot during process shutdown.
             // Publish FREE without waiting on routes held by terminated threads.

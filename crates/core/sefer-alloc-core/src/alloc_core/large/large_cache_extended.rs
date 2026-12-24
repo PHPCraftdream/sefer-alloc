@@ -99,14 +99,14 @@
 // LargeCacheExtension` / `&'a mut LargeCacheExtension` in
 // `deref_large_cache_extension[_mut]` — sound because the pointer is only
 // ever produced by `reserve_large_cache_extension` in this same module (via
-// `sidecar::reserve`, which typed-initialises it — see that function's own
+// `sidecar::reserve_zeroed_with`, which typed-initialises it — see that function's own
 // safety contract) and the owner-only single-writer discipline (`AllocCore`
 // is neither `Send` nor `Sync`; see its own doc comment) rules out any
 // concurrent aliasing writer/reader; the owner-tied lifetime bounds the
 // reference by the owner that holds the `AccountedSidecar` token (R2-12: the
 // span is released when that token drops, so a `'static` reference would be
 // unsound). (R14-9, task #294: the typed-init
-// `ptr::write` step itself now lives in `alloc_core::sidecar::reserve`,
+// `ptr::write` step itself now lives in `alloc_core::sidecar::reserve_zeroed_with`,
 // shared with `os.rs`'s directory-sidecar reservation — this module no
 // longer duplicates it.)
 #![allow(unsafe_code)]
@@ -161,14 +161,14 @@ pub(crate) const OCC_HI_WORDS: usize = crate::alloc_core::alloc_core::LARGE_CACH
 /// `large_cache_extension_vm` field) must store alongside the pointer so the
 /// span is released with the core (R2-12; the span is NO longer "valid for the
 /// process lifetime"). `ptr` is EXPLICITLY typed-initialised via
-/// [`crate::alloc_core::sidecar::reserve`] — the OS-zeroed reservation bytes
+/// [`crate::alloc_core::sidecar::reserve_zeroed_with`] — the OS-zeroed reservation bytes
 /// are never trusted as-is to already encode
 /// an all-`None` `[Option<CachedLarge>; _]`; whether `Option`'s all-zero
 /// bytes form a valid niche encoding for a given payload type is an
 /// UNSPECIFIED, rustc-version- and layout-dependent detail of `repr(Rust)`,
 /// not a language guarantee — see `CachedLarge`'s own layout in
 /// `alloc_core.rs`, a bag of bare `*mut u8`/`usize`/`u64` fields with no
-/// reserved niche the compiler is obligated to place there. `sidecar::reserve`
+/// reserved niche the compiler is obligated to place there. `sidecar::reserve_zeroed_with`
 /// writes a real, compiler-constructed `[None; LARGE_CACHE_EXTENDED_SLOTS]`
 /// value into the reserved page(s) before the pointer is returned/published,
 /// so every `deref_large_cache_extension[_mut]` call thereafter reads a value
@@ -177,35 +177,59 @@ pub(crate) const OCC_HI_WORDS: usize = crate::alloc_core::alloc_core::LARGE_CACH
 /// mechanism simply stays off for this heap and the cache is capped at the 8
 /// base slots, exactly as if this feature did not exist).
 ///
-/// Uses [`crate::alloc_core::sidecar::reserve`] (full typed move-in), not
-/// [`crate::alloc_core::sidecar::reserve_zeroed_with`]: `LargeCacheExtension` is small
-/// (`LARGE_CACHE_EXTENDED_SLOTS` * `size_of::<Option<CachedLarge>>()`, well
-/// under 2 KiB), so moving a stack-built value through the by-value
-/// constructor is cheap, and — unlike `SegmentDirectory` — EVERY field needs
-/// real typed initialisation (all-zero is not an attested-valid `Option<CachedLarge>`
-/// state), so there is no all-zero-valid subset for a `reserve_zeroed_with`
-/// fixup to leave untouched.
+/// Built in place, field by field: 248 slots and the learned habit take about
+/// 16 KiB, too much for the stack of a thread that frees its ninth cached span.
 #[must_use]
 pub(crate) fn reserve_large_cache_extension() -> Option<(
     *mut LargeCacheExtension,
     crate::alloc_core::sidecar::AccountedSidecar,
 )> {
-    crate::alloc_core::sidecar::reserve(
-        crate::alloc_core::sidecar::SidecarKind::LargeCacheExtension,
-        LargeCacheExtension {
+    // SAFETY: `init_in_place` writes every field through raw pointers.
+    unsafe {
+        crate::alloc_core::sidecar::reserve_zeroed_with(
+            crate::alloc_core::sidecar::SidecarKind::LargeCacheExtension,
+            |e| init_in_place(e),
+        )
+    }
+}
+
+/// Write every field of the extension at `e`.
+///
+/// # Safety
+///
+/// `e` is aligned, exclusively owned and writable for one `LargeCacheExtension`.
+unsafe fn init_in_place(e: *mut LargeCacheExtension) {
+    use core::ptr::addr_of_mut;
+    // A new field fails to compile here until it is written below.
+    #[allow(dead_code)]
+    fn every_field(e: LargeCacheExtension) {
+        let LargeCacheExtension {
             #[cfg(feature = "large-region")]
-            token: None,
-            slots: [const { None }; LARGE_CACHE_EXTENDED_SLOTS],
-            occ_hi: [0; OCC_HI_WORDS],
-            active: if cfg!(feature = "large-cache-adaptive") {
-                0
-            } else {
-                EXTENDED_SLOTS_INITIAL
-            },
+                token: _,
+            slots: _,
+            occ_hi: _,
+            active: _,
             #[cfg(feature = "large-cache-adaptive")]
-            adapt: super::large_cache_adaptive::AdaptiveState::NEW,
-        },
-    )
+                adapt: _,
+        } = e;
+    }
+    // SAFETY: caller contract; each field is written once, none is read.
+    unsafe {
+        #[cfg(feature = "large-region")]
+        addr_of_mut!((*e).token).write(None);
+        let slots = addr_of_mut!((*e).slots).cast::<Option<CachedLarge>>();
+        for i in 0..LARGE_CACHE_EXTENDED_SLOTS {
+            slots.add(i).write(None);
+        }
+        addr_of_mut!((*e).occ_hi).write([0; OCC_HI_WORDS]);
+        addr_of_mut!((*e).active).write(if cfg!(feature = "large-cache-adaptive") {
+            0
+        } else {
+            EXTENDED_SLOTS_INITIAL
+        });
+        #[cfg(feature = "large-cache-adaptive")]
+        addr_of_mut!((*e).adapt).write_bytes(0, 1);
+    }
 }
 
 /// Dereference a materialised extension sidecar pointer as
@@ -226,7 +250,7 @@ pub(crate) fn reserve_large_cache_extension() -> Option<(
 /// # Safety
 ///
 /// - `p` must be non-null and was returned by [`reserve_large_cache_extension`]
-///   (so it points at a value [`crate::alloc_core::sidecar::reserve`]
+///   (so it points at a value [`crate::alloc_core::sidecar::reserve_zeroed_with`]
 ///   typed-initialised), and the owning `AccountedSidecar` returned alongside
 ///   it must not have been dropped (for this crate's caller: the owning
 ///   `AllocCore` must still be alive — the `owner` reference passed here
@@ -262,7 +286,7 @@ pub(crate) unsafe fn deref_large_cache_extension<O>(
 /// # Safety
 ///
 /// - `p` must be non-null and was returned by [`reserve_large_cache_extension`]
-///   (so it points at a value [`crate::alloc_core::sidecar::reserve`]
+///   (so it points at a value [`crate::alloc_core::sidecar::reserve_zeroed_with`]
 ///   typed-initialised), and the owning `AccountedSidecar` returned alongside
 ///   it must not have been dropped (the `owner` reference bounds this).
 /// - The calling thread is the sole owner (`AllocCore` is neither `Send` nor

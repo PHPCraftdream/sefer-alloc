@@ -1203,6 +1203,7 @@ safe protocol and re-export layer over `proc-memstat`.
 | [`crates/platform/aligned-vmem/src/lib.rs`](crates/platform/aligned-vmem/src/lib.rs) | 1 | OS reservation, commit, decommit, and release of aligned virtual memory. |
 | [`crates/platform/numa-shim/src/lib.rs`](crates/platform/numa-shim/src/lib.rs) | 1 | Direct OS calls for NUMA detection and placement. |
 | [`crates/platform/proc-memstat/src/lib.rs`](crates/platform/proc-memstat/src/lib.rs) | 1 | Process memory snapshot via Windows and macOS FFI or Linux `/proc`. |
+| [`crates/platform/sefer-platform/src/fatal.rs`](crates/platform/sefer-platform/src/fatal.rs) | 1 | The last message of the process goes to the raw stderr descriptor, without the std lock |
 | [`crates/platform/sefer-platform/src/os.rs`](crates/platform/sefer-platform/src/os.rs) | 1 | The SEGMENT-aligned OS aperture moved here by P1.4 (`Segment`, `SEGMENTS_*` counters, reserve/release/commit/decommit wrappers, depot-overflow storage); page-aligned ranges inside allocator-owned reservations |
 | [`crates/platform/sefer-platform/src/process_exit.rs`](crates/platform/sefer-platform/src/process_exit.rs) | 1 | The Windows loader-shutdown FFI probe |
 | [`crates/primitives/once-ptr-cell/src/lib.rs`](crates/primitives/once-ptr-cell/src/lib.rs) | 1 | Atomic pointer cell `Send`/`Sync` contracts and ready-pointer conversion. |
@@ -2050,7 +2051,7 @@ acceptance; the historical throughput tables above are not a fresh GO verdict.
 ## Verification evidence
 
 This is a verification-first project, but the terminal-sidecar snapshot still
-needs its acceptance run. The present tree contains **612 integration test files**
+needs its acceptance run. The present tree contains **616 integration test files**
 (count basis: root `tests/*.rs` targets as reported by `classify-tests --json`,
 confirmed by a direct file inventory),
 **114 example binaries**, **35 benches**, and **30 root Loom models**
@@ -2062,7 +2063,7 @@ and support modules. Nested helpers and fixtures are not separate integration ta
 
 | Tool | What it proves | Where in repo |
 |---|---|---|
-| Unit / integration tests | Construction, edge cases, end-to-end behaviour | `tests/*.rs` (612 files) |
+| Unit / integration tests | Construction, edge cases, end-to-end behaviour | `tests/*.rs` (616 files) |
 | Examples | Executable soak, burn-in, RSS, and macro verification harnesses | `examples/*.rs` (114 files) |
 | Benches | Reproducible performance and gate harnesses | `benches/*.rs` (35 files) |
 | `proptest` differential | Op-stream agreement with a reference model (M1–M4) | `tests/alloc_core_differential.rs`, `tests/differential.rs` |

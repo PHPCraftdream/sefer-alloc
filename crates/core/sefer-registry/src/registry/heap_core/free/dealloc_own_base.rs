@@ -313,6 +313,19 @@ pub(super) fn small_free_guard(
         #[cfg(feature = "hardened")]
         {
             if matches!(&kind, BlockKind::Large) {
+                // A Large block shrunk in place on OOM keeps its segment and
+                // records the small size, so its own layout must free it.
+                // SAFETY: `base` is the aligned base of this owner's live
+                // Large segment with an initialized header; `ptr` is never
+                // dereferenced.
+                if unsafe {
+                    SegmentHeader::large_size_at(base)
+                        == layout.size().max(crate::alloc_core::size_classes::MIN_BLOCK)
+                        && SegmentHeader::large_align_at(base) == layout.align()
+                        && !crate::alloc_core::AllocCore::reject_large_interior_free(base, ptr)
+                } {
+                    return SmallFreeGuard::RouteToLargeFree;
+                }
                 #[cfg(feature = "alloc-stats")]
                 HARDENED_LARGE_NOOP_COUNT.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
                 return SmallFreeGuard::RejectNoOp;
