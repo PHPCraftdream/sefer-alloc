@@ -12,7 +12,7 @@ const canonical = s => s.split('\n').filter(l => l.trim() && !l.trimStart().star
 const digest = s => createHash('sha256').update(canonical(s)).digest('hex');
 const gate = '      - run: node scripts/verify-ci-decomposition.mjs\n';
 const expanded = effectiveWorkflow(root);
-const text = expanded.text.replace(gate, '').replace(String.raw`|\.github/actions/ci-j13b-judge-preparation/action\.yml`, '');
+const text = expanded.text.replace(gate, '');
 const at = text.indexOf('\njobs:\n');
 assert(at >= 0, 'workflow must contain jobs');
 const jobs = [...text.matchAll(/^  ([\w-]+):\s*$/gm)].filter(m => m.index > at);
@@ -32,8 +32,6 @@ if (process.argv.includes('--record')) {
   console.log(`[ci-decomposition] captured ${receipt.jobs.length} original jobs before extraction`);
 } else {
   assert.equal(expanded.text.split(gate).length, 2, 'integrity gate must remain reachable exactly once');
-  assert.equal(expanded.text.split(String.raw`|\.github/actions/ci-j13b-judge-preparation/action\.yml`).length, 2,
-    'J13b relocated source must remain selected exactly once');
   assert.deepEqual(receipt, JSON.parse(readFileSync(baseline, 'utf8')), 'effective CI differs from pre-extraction baseline');
   for (const [file, source] of expanded.sources) {
     assert(source.split('\n').length <= 1001, `${file}: exceeds 1000 lines`);

@@ -19,7 +19,7 @@ runs:
       shell: bash -e {0}
     # The IAI summary test previously ran nowhere in CI.
     # It is cargo-free, so include it in this suite.
-    - run: files=$(cd tests && ls -1 *.test.mjs | sort | sed 's|^|tests/|' | grep -Ev '^tests/j13b_(artifacts|schema|static_reference)\.test\.mjs$'); node --test $files
+    - run: files=$(cd tests && ls -1 *.test.mjs | sort | sed 's|^|tests/|'); node --test $files
       # ci-default-shell: preserve original implicit runner shell
       shell: bash -e {0}
     - run: node scripts/verify-ci-node-tests.mjs
@@ -37,9 +37,6 @@ runs:
     # Miri sharding equivalence gate (2026-11-16): the shard unions of
     # miri-core/fastbin/plain must equal the pre-sharding command sets exactly.
     - run: node scripts/verify-miri-sharding.mjs
-      # ci-default-shell: preserve original implicit runner shell
-      shell: bash -e {0}
-    - run: node scripts/j13b_zero_cost_receipt.mjs --check
       # ci-default-shell: preserve original implicit runner shell
       shell: bash -e {0}
     - run: node scripts/verify-release-crates.mjs

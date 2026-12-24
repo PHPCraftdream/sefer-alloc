@@ -375,7 +375,7 @@ function ciAndRegenSection(graph) {
 
 - The graph stage's tests live at \`tests/module_graph.test.mjs\` (node:test).
 - This repo runs node-script tests via \`node --test\` (see
-  \`.github/actions/ci-j13b-judge-preparation/action.yml\` for the existing pattern).
+  \`.github/actions/ci-docs-consistency/action.yml\` for the existing pattern).
 - A CI step running \`node --test tests/module_graph.test.mjs\` is **needed and is NOT added
   by this task** — workflow edits are out of scope here; step T1 reworks the same CI rules
   and is the right place to wire it.

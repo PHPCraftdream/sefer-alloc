@@ -25,6 +25,7 @@ see [docs/changelog/README.md](docs/changelog/README.md) for the table of conten
 - [chore] The features `carve-first`, `large-dense-levers` and `free-route-bank-first` are removed with their settings (`SeferConfig`, `SeferDenseConfig`) and code. No release had them, and none was in `production` or `production-fast`; their measurements did not justify them. The reports in `docs/perf` stay, the code is at the tag `archive/experiments-20261224` of the fork.
 - [chore] Also gone: the build switches `r18_sidecar_scan_bench`, `r19_sidecar_summary_oracle`, `r19_prf01_producer_control` and `r20_prf01_c3_oracle` with their benches and runners, the counters of the never-built in-place medium growth (`dbg_opt_h_*`), and the parts of `RunMap` and `LargeThpControlSelector` that only tests called.
 - [chore] `sefer-alloc` no longer lists `once-ptr-cell` as its own dependency; `sefer-registry` still uses it. `aligned-vmem` loses the empty feature `large-cache-idle-release`, which no release had.
+- [chore] The judges of the closed huge-page and big-block studies are gone (`g1_j13b_judge`, `g1_big_judge`, their shared code, scripts, tests and the CI job `j13b-judge-preparation`). The tests of the shipped huge-page policy (`j13b_control_*`, `j13b_thp_*`, `j13b_cadence_*`, `j13b_learning_*`) stay.
 - [test] The tests, ghost rules and CI rows of these features went with them.
 
 ### Tests that no CI command ran, task #614 (2026-12-24)
