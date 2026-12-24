@@ -139,6 +139,10 @@ impl AllocCore {
         if idle <= limit {
             return;
         }
+        // A limit that fell does not empty the regions in one call; two of the
+        // largest blocks per free still catch up with the frees.
+        let slice = PURGE_SLICE_BYTES.max(2 * self.region.config.get().max_block_bytes());
+        let limit = limit.max(idle.saturating_sub(slice));
         let before = set.seq;
         let freed = self.region_purge(limit, before);
         // SAFETY: the purge holds no reference on return.
@@ -213,6 +217,30 @@ impl AllocCore {
             PeakRetentionBudget::give_back(set.grant - keep);
             set.grant = keep;
         }
+    }
+
+    /// One slice of [`region_trim`](Self::region_trim); `true` once all is done.
+    #[cold]
+    #[allow(unsafe_code)]
+    pub(super) fn region_trim_slice(&mut self) -> bool {
+        // SAFETY: no other reference is live here.
+        let Some(set) = (unsafe { self.region_set_mut() }) else {
+            return true;
+        };
+        let limit = set.idle_bytes().saturating_sub(PURGE_SLICE_BYTES);
+        if limit != 0 {
+            set.seq += 1;
+            let before = set.seq;
+            self.region_purge(limit, before);
+            // SAFETY: the purge holds no reference on return.
+            if unsafe { self.region_set_mut() }.is_some_and(|set| set.idle_bytes() <= limit) {
+                self.region_return_share();
+                return false;
+            }
+        }
+        // The last slice, or the system refuses.
+        self.region_trim();
+        true
     }
 
     /// Return all free region memory and unmap the empty regions.

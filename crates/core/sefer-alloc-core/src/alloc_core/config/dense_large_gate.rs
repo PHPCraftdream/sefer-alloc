@@ -406,6 +406,20 @@ impl DenseLargeGate {
         seen
     }
 
+    /// The reaction to the last opening is not finished: report it again.
+    #[cfg(feature = "large-region")]
+    #[inline]
+    pub(in crate::alloc_core) fn repeat_opened(&mut self) {
+        self.events |= OPENED;
+    }
+
+    /// The reaction to the last closing is not finished: report it again.
+    #[cfg(feature = "large-region")]
+    #[inline]
+    pub(in crate::alloc_core) fn repeat_closed(&mut self) {
+        self.events |= CLOSED;
+    }
+
     /// Closed, with no closing left to react to.
     #[cfg(feature = "large-region")]
     #[inline]

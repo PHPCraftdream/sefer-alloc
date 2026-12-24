@@ -231,6 +231,40 @@ mod heap {
         }
     }
 
+    /// Rejects: a close that purges all idle memory inside one call, and one
+    /// that leaves a part of it for ever.
+    #[test]
+    fn a_close_returns_idle_memory_in_slices() {
+        const RUN: usize = 8 * MIB - 8 * KIB;
+        let _serial = serial();
+        if !host_madvises() {
+            return;
+        }
+        let mut core = core();
+        let old = open(&mut core);
+        let runs: Vec<_> = (0..12).map(|_| alloc(&mut core, RUN)).collect();
+        for p in runs {
+            free(&mut core, p, RUN);
+        }
+        let before = core.dbg_large_region();
+        assert!(before.idle_bytes >= 80 * MIB, "{before:?}");
+        let (mut calls, mut idle, mut largest) = (0, before.idle_bytes, 0);
+        while core.dbg_large_region().gate.open || idle != 0 {
+            let p = alloc(&mut core, SMALL);
+            let now = core.dbg_large_region().idle_bytes;
+            largest = largest.max(idle.saturating_sub(now));
+            free(&mut core, p, SMALL);
+            idle = core.dbg_large_region().idle_bytes;
+            calls += 1;
+            assert!(calls < 2000, "{:?}", core.dbg_large_region());
+        }
+        assert!((16 * MIB..=18 * MIB).contains(&largest), "{largest}");
+        assert_eq!(core.dbg_large_region().share_bytes, 0);
+        for p in old {
+            free(&mut core, p, DENSE);
+        }
+    }
+
     /// Rejects: a refused share ignored, so that `Auto` keeps carving runs it
     /// can only purge.
     #[test]
