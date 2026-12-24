@@ -7,7 +7,9 @@
 //! the block must NOT reach the magazine. With `free-lane-own-bank` (without
 //! `hardened`) the free lane takes the kind from the owner's segment bank, set
 //! at registration, and never reads that byte: the free is the valid free it
-//! was, and the block must reach the magazine.
+//! was, and the block must reach the magazine. A debug build compares the lane
+//! with that guard, so there the corrupted byte must be reported by a panic
+//! before the free changes anything.
 //!
 //! R6-T05: default own-free validation rejects offsets not divisible by the
 //! caller's class stride. Hardened additionally compares the issued class;
@@ -123,6 +125,26 @@ fn corrupted_kind_byte_own_free_is_a_noop_not_a_magazine_push() {
     assert_eq!(heap.dbg_kind_at_tag(p0), 3, "stamp must decode to Unknown");
 
     let resident = heap.dbg_tcache_count(class);
+    if LANE_IGNORES_KIND_BYTE && cfg!(debug_assertions) {
+        let free = std::panic::AssertUnwindSafe(|| {
+            // SAFETY: the R6-T33 scenario, as below; the panic leaves `p0` live.
+            unsafe { heap.dealloc(p0, layout) }
+        });
+        assert!(std::panic::catch_unwind(free).is_err(), "must be reported");
+        assert_eq!(heap.dbg_tcache_count(class), resident, "nothing changed");
+        // SAFETY: restores the byte captured above; `p0` is still live and is
+        // freed once with its true layout.
+        unsafe {
+            heap.dbg_stamp_kind_byte(p0, true_byte);
+            heap.dealloc(p0, layout);
+        }
+        assert_eq!(
+            u32::from(heap.dbg_tcache_count(class)),
+            u32::from(resident) + 1,
+            "with the kind restored, the same free must reach the magazine"
+        );
+        return;
+    }
     // SAFETY: the deliberately corrupted-kind free is the R6-T33 scenario;
     // the pointer is this heap's live allocation of the matching layout.
     unsafe { heap.dealloc(p0, layout) };
