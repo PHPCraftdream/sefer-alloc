@@ -24,6 +24,13 @@ see [docs/changelog/README.md](docs/changelog/README.md) for the table of conten
 
 - [fix] `sefer_segment::support::leaf_slab_impl::take` (hidden, not supported API) is a safe fn whose size contract was checked by debug assertions only: in a release build a size other than the size of the slab in use moved the carve cursor past the slab, and the next call did out-of-bounds pointer arithmetic. It now returns null for such a size. The allocator passes one size and was not affected.
 - [test] `leaf_slab_rejects_bad_chunk_size`.
+### Refusal paths and documented limits, task #630 (2026-12-24)
+
+- [fix] Before returning null, `alloc`, `alloc_zeroed` and `realloc` run one maintenance pass over the heaps of exited threads and try once more, so blocks other threads freed there no longer stay committed during an out-of-memory refusal.
+- [fix] A segment or Large release the OS refuses is no longer counted in `segments_released_total`; on Linux and Android its pages are returned with `MADV_DONTNEED`.
+- [fix] The route directory's shard locks and its incarnation counter sit on separate 64-byte lines (about 1.5 KiB of static memory; no speed measurement).
+- [docs] README: `prefetchw` CPU requirement and the weaker link check of `small-lane-batch`, real-time threads, library unloading, `errno`/`GetLastError`; corrected `# Safety` text of `register_payload`.
+- [test] `refusal_reclaims_exited_heaps`, `refused_release_gives_pages_back`, `route_directory_cache_lines`.
 
 ### Class tables of freed segments go back to the OS, task #618 (2026-12-24)
 
