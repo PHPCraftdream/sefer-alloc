@@ -27,5 +27,8 @@ Peak memory is the same in every scenario.
   `production-fast` is the bundle meant for that goal (`P681_WILD_WINDOWS.md`).
 - The first dispatches (runs 51595514405 and 51595522361) were cancelled before a job
   measured anything, to free the machines for CI; they hold no data.
+- Instruction counts (`IAI_BASELINE.md`, `P676_IAI_summary.csv`): `recycle_alloc_free_256x16b`
+  -3.18 %; three benches rise, the most `seg_cycle_decommit_256k`, +13.81 % without LTO. They free
+  256 KiB blocks over several segments or publish from another thread; not examined further.
 - Not measured: several threads, macOS, ARM.
 - Entry point: direct `GlobalAlloc` calls on a static `SeferAlloc`.
