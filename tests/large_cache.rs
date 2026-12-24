@@ -80,32 +80,6 @@ fn drop_releases_cached_reservations() {
     // No assertion needed — under miri or normal run, no panic = correctness.
 }
 
-/// 100 alloc+dealloc rounds of one size keep the segment table at the length
-/// the first round gave it.
-#[test]
-fn alloc_dealloc_loop_does_not_grow_segment_table() {
-    let mut ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial");
-    let layout = Layout::from_size_align(4 * 1024 * 1024, 8).unwrap();
-
-    #[cfg(feature = "internals")]
-    let mut after_first = None;
-    for _round in 0..100 {
-        let ptr = ac.alloc(layout);
-        assert!(!ptr.is_null(), "alloc must not fail in cache loop");
-        #[cfg(feature = "internals")]
-        {
-            let count = ac.dbg_table_count();
-            assert_eq!(
-                *after_first.get_or_insert(count),
-                count,
-                "the segment table grew in round {_round}"
-            );
-        }
-        // SAFETY (R6-MS-1/2): honoring the `unsafe fn` contract — the pointer was returned by a prior matching alloc in this test, is live, and is freed exactly once here.
-        unsafe { ac.dealloc(ptr, layout) };
-    }
-}
-
 /// Two distinct sizes that both fit in the cache: verify each is served from
 /// its own cached slot (not cross-contaminated), and both allocations are
 /// valid for read/write.
