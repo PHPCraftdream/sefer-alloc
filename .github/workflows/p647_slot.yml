@@ -79,7 +79,7 @@ jobs:
             echo "run_attempt: $RUN_ATTEMPT"
             echo "trial: $TRIAL"
           } > "$RUNNER_TEMP/p647_machine.txt"
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - uses: dtolnay/rust-toolchain@be52e43a62bf64eb2a436df752ae83cd2f34e88b # 1.100
       - name: Tools, source identity, tool selftest
         run: |
@@ -142,7 +142,7 @@ jobs:
         run: |
           set -euo pipefail
           $TOOL reduce --dir "$OUT" | tee "$OUT/reduced.txt"
-      - uses: actions/upload-artifact@v6
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         if: always()
         with:
           name: p647-${{ github.run_id }}-${{ matrix.host }}-${{ github.run_attempt }}

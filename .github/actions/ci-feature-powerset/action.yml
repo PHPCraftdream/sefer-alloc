@@ -8,7 +8,7 @@ runs:
       uses: taiki-e/install-action@4fead11d320dd82fe0017341561c0da863a5896b # v2
       with:
         tool: cargo-hack
-    - uses: actions/setup-node@v5
+    - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
       with:
         node-version: '24'
     - name: powerset summary self-test
@@ -126,7 +126,7 @@ runs:
           echo 'expected experimental compile_error'; exit 1
         fi
         grep -E '^error: (sefer-alloc: .*requires|sefer-concurrent requires a target with) 64-bit atomics \(target_has_atomic = "64"\)' powerset-experimental.log
-    - uses: actions/upload-artifact@v6
+    - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
       if: ${{ failure() && !cancelled() }}
       with:
         name: feature-powerset-logs

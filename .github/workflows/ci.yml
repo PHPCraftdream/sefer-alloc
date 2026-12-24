@@ -43,10 +43,10 @@ jobs:
       crate_size_classes: ${{ steps.plan.outputs.crate_size_classes }}
       crate_tagged_index_stack: ${{ steps.plan.outputs.crate_tagged_index_stack }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           fetch-depth: 0
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
         with:
           node-version: '24'
       - name: Self-test the planner
@@ -72,11 +72,11 @@ jobs:
       contents: read
       actions: read
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           fetch-depth: 0
       - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
         with:
           node-version: '24'
       - run: node scripts/select-tests.mjs --selftest
@@ -95,7 +95,7 @@ jobs:
           gh run download "$run_id" --pattern 'test-impact-map-*' --dir maps || { fallback "map download failed"; exit 0; }
           full=""; [ "$FULL" = true ] && full="--full"
           node scripts/select-tests.mjs select --maps maps/*/*.json --base "$BASE" --head "$HEAD_SHA" --expected-sha "$run_sha" $full --summary --out selection.json >> "$GITHUB_STEP_SUMMARY" || fallback "selector failed"
-      - uses: actions/upload-artifact@v6
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: test-selection
           path: selection.json
@@ -104,7 +104,7 @@ jobs:
     name: docs consistency (always)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - uses: ./.github/actions/ci-docs-consistency
   docs-consistency-meta-mutations:
     name: docs consistency meta mutation suite
@@ -112,8 +112,8 @@ jobs:
     if: github.event_name == 'workflow_dispatch' || github.event.schedule != '' || needs.changes.outputs.docs_mutations == 'true'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
         with:
           node-version: '24'
       - run: node scripts/docs-consistency-negative-selftest.mjs --selftest
@@ -122,7 +122,7 @@ jobs:
     name: ghost-guard (semantic lint + ghost self-test)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           fetch-depth: 0
       - uses: ./.github/actions/ci-ghost-guard
@@ -132,7 +132,7 @@ jobs:
     if: needs.changes.outputs.fast == 'true'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           fetch-depth: 0
       - uses: ./.github/actions/ci-ghost-zero-cost
@@ -140,7 +140,7 @@ jobs:
     name: rustfmt
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - uses: ./.github/actions/ci-fmt
   sefer-policy-gates:
     needs: changes
@@ -148,7 +148,7 @@ jobs:
     name: sefer-policy package gates
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - uses: ./.github/actions/ci-sefer-policy-gates
   sefer-segment-gates:
     needs: changes
@@ -156,7 +156,7 @@ jobs:
     name: sefer-segment package gates
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - uses: ./.github/actions/ci-sefer-segment-gates
   sefer-alloc-core-gates:
     needs: changes
@@ -164,7 +164,7 @@ jobs:
     name: sefer-alloc-core package gates
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - uses: ./.github/actions/ci-sefer-alloc-core-gates
   sefer-alloc-api-gates:
     needs: changes
@@ -172,7 +172,7 @@ jobs:
     name: sefer-alloc-api package gates
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
       - run: cargo check -p sefer-alloc-api --all-features
       - run: cargo test -p sefer-alloc-api --all-features --no-fail-fast
@@ -186,7 +186,7 @@ jobs:
     name: sefer-registry package gates
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - uses: ./.github/actions/ci-sefer-registry-gates
   sefer-region-gates:
     needs: changes
@@ -194,7 +194,7 @@ jobs:
     name: sefer-region package gates
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - uses: ./.github/actions/ci-sefer-region-gates
   sefer-concurrent-gates:
     needs: changes
@@ -202,7 +202,7 @@ jobs:
     name: sefer-concurrent-gates
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - uses: ./.github/actions/ci-sefer-concurrent-gates
   sefer-platform-gates:
     needs: changes
@@ -210,7 +210,7 @@ jobs:
     name: sefer-platform package gates
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - uses: ./.github/actions/ci-sefer-platform-gates
   aligned-vmem-gates:
     needs: changes
@@ -218,7 +218,7 @@ jobs:
     name: aligned-vmem package gates
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - uses: ./.github/actions/ci-aligned-vmem-gates
   aligned-vmem-hugetlb-real:
     needs: changes
@@ -226,7 +226,7 @@ jobs:
     name: aligned-vmem (real hugetlb pool, Linux)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - uses: ./.github/actions/ci-aligned-vmem-hugetlb-real
       - run: |
           ALIGNED_VMEM_REQUIRE_REAL_HUGETLB=1 cargo test -p aligned-vmem --features "huge-pages bench-internals" \
@@ -283,7 +283,7 @@ jobs:
     env:
       MIRIFLAGS: "-Zmiri-ignore-leaks"
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - uses: ./.github/actions/ci-aligned-vmem-miri
   once-ptr-cell-gates:
     needs: changes
@@ -291,7 +291,7 @@ jobs:
     name: once-ptr-cell package gates
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - uses: ./.github/actions/ci-once-ptr-cell-gates
   size-classes-gates:
     needs: changes
@@ -299,7 +299,7 @@ jobs:
     name: size-classes package gates
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - uses: ./.github/actions/ci-size-classes-gates
   tagged-index-stack-gates:
     needs: changes
@@ -307,7 +307,7 @@ jobs:
     name: tagged-index-stack package gates
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - uses: ./.github/actions/ci-tagged-index-stack-gates
   sefer-ghost-gates:
     needs: changes
@@ -315,7 +315,7 @@ jobs:
     name: sefer-ghost package gates
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - uses: ./.github/actions/ci-sefer-ghost-gates
   once-ptr-cell-miri:
     needs: changes
@@ -323,7 +323,7 @@ jobs:
     name: once-ptr-cell under miri (interpreter, strict-provenance included)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - uses: ./.github/actions/ci-once-ptr-cell-miri
   globalalloc-model-miri:
     needs: changes
@@ -331,7 +331,7 @@ jobs:
     name: globalalloc-model under miri (interpreter, strict-provenance included)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - uses: ./.github/actions/ci-globalalloc-model-miri
       - run: cargo miri test -p globalalloc-model --all-features --test double_free_no_op
         env:
@@ -354,7 +354,7 @@ jobs:
         os: [ubuntu-latest, windows-latest, macos-latest]
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - uses: ./.github/actions/ci-proc-memstat-gates
   proc-probe-gates:
     needs: changes
@@ -362,7 +362,7 @@ jobs:
     name: proc-probe gates
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - uses: ./.github/actions/ci-proc-probe-gates
   clippy:
     needs: changes
@@ -370,7 +370,7 @@ jobs:
     name: clippy
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
           components: clippy
@@ -410,13 +410,13 @@ jobs:
       CHECK_MATRIX_SHARD: ${{ matrix.shard }}
       CHECK_MATRIX_SHARDS: ${{ strategy.job-total }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - uses: ./.github/actions/ci-check-matrix
   commit-prefix-lint:
     name: commit-prefix-lint (R30-12 taxonomy, PR range + pushed range)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           fetch-depth: 0
       - uses: ./.github/actions/ci-commit-prefix-lint
@@ -426,7 +426,7 @@ jobs:
     name: test (ghost build)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - uses: ./.github/actions/ci-test-ghost
   test-core:
     needs: [changes, select-tests]
@@ -434,13 +434,13 @@ jobs:
     name: test (core tiers)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
         if: ${{ vars.TEST_SELECTION == 'enforce' }}
         with:
           node-version: '24'
-      - uses: actions/download-artifact@v7
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         if: ${{ vars.TEST_SELECTION == 'enforce' }}
         continue-on-error: true
         with:
@@ -471,7 +471,7 @@ jobs:
     name: test (xthread progression)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - uses: ./.github/actions/ci-test-xthread
   test-hardened:
     needs: changes
@@ -479,7 +479,7 @@ jobs:
     name: test (hardened tier)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - uses: ./.github/actions/ci-test-hardened
   test-gated-bodies:
     needs: changes
@@ -487,7 +487,7 @@ jobs:
     name: test (gated bodies + all-features)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - uses: ./.github/actions/ci-test-gated-bodies
   test-feature-isolation:
     needs: changes
@@ -495,7 +495,7 @@ jobs:
     name: test (feature isolation)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - uses: ./.github/actions/ci-test-feature-isolation
   global-regressions:
     needs: changes
@@ -503,7 +503,7 @@ jobs:
     name: global allocator regressions (G1/G3)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - uses: ./.github/actions/ci-global-regressions
   test-windows:
     needs: changes
@@ -511,7 +511,7 @@ jobs:
     name: test windows (production)
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - uses: ./.github/actions/ci-test-windows
   test-macos:
     needs: changes
@@ -519,7 +519,7 @@ jobs:
     name: test macos (production)
     runs-on: macos-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - uses: ./.github/actions/ci-test-macos
   test-workspace:
     needs: changes
@@ -527,7 +527,7 @@ jobs:
     name: test workspace members
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - uses: ./.github/actions/ci-test-workspace
   msrv:
     needs: changes
@@ -535,7 +535,7 @@ jobs:
     name: MSRV 1.93 (cargo check + test --no-run)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - uses: ./.github/actions/ci-msrv
   msrv-runtime-windows:
     needs: changes
@@ -543,7 +543,7 @@ jobs:
     name: MSRV 1.93 runtime (global_alloc_installed + global_alloc_mt, windows)
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - uses: ./.github/actions/ci-msrv-runtime-windows
   no_std:
     needs: changes
@@ -551,7 +551,7 @@ jobs:
     name: no_std core build
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - uses: ./.github/actions/ci-no_std
   miri-sefer-alloc-api-zst:
     needs: changes
@@ -561,7 +561,7 @@ jobs:
     env:
       MIRIFLAGS: "-Zmiri-strict-provenance -Zmiri-disable-isolation"
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - uses: dtolnay/rust-toolchain@433b34784f5b975f1a98afdfcd8723899f9db394 # nightly
         with:
           components: miri
@@ -575,7 +575,7 @@ jobs:
       MIRIFLAGS: "-Zmiri-strict-provenance -Zmiri-disable-isolation"
       RUSTC_WRAPPER: ""
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - uses: ./.github/actions/ci-miri-core-pin-cache
   miri-core-rest:
     needs: changes
@@ -586,7 +586,7 @@ jobs:
       MIRIFLAGS: "-Zmiri-strict-provenance -Zmiri-disable-isolation"
       RUSTC_WRAPPER: ""
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - uses: ./.github/actions/ci-miri-core-rest
   miri-core-tb:
     needs: changes
@@ -597,7 +597,7 @@ jobs:
       MIRIFLAGS: "-Zmiri-strict-provenance -Zmiri-disable-isolation"
       RUSTC_WRAPPER: ""
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - uses: ./.github/actions/ci-miri-core-tb
   miri-alloc-core:
     needs: changes
@@ -607,7 +607,7 @@ jobs:
     env:
       MIRIFLAGS: "-Zmiri-strict-provenance -Zmiri-disable-isolation"
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - uses: ./.github/actions/ci-miri-alloc-core
   miri-fastbin-oracles:
     needs: changes
@@ -617,7 +617,7 @@ jobs:
     env:
       MIRIFLAGS: "-Zmiri-strict-provenance -Zmiri-disable-isolation"
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - uses: ./.github/actions/ci-miri-fastbin-oracles
   miri-fastbin-integrity-nl7:
     needs: changes
@@ -627,7 +627,7 @@ jobs:
     env:
       MIRIFLAGS: "-Zmiri-strict-provenance -Zmiri-disable-isolation"
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - uses: ./.github/actions/ci-miri-fastbin-integrity-nl7
   miri-fastbin-integrity-rest:
     needs: changes
@@ -637,7 +637,7 @@ jobs:
     env:
       MIRIFLAGS: "-Zmiri-strict-provenance -Zmiri-disable-isolation"
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - uses: ./.github/actions/ci-miri-fastbin-integrity-rest
   miri-plain-heavy:
     needs: changes
@@ -647,7 +647,7 @@ jobs:
     env:
       MIRIFLAGS: "-Zmiri-disable-isolation -Zmiri-preemption-rate=0.5"
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - uses: ./.github/actions/ci-miri-plain-heavy
   miri-plain-rest:
     needs: changes
@@ -657,7 +657,7 @@ jobs:
     env:
       MIRIFLAGS: "-Zmiri-disable-isolation -Zmiri-preemption-rate=0.5"
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - uses: ./.github/actions/ci-miri-plain-rest
   kani:
     needs: changes
@@ -668,7 +668,7 @@ jobs:
     # at 45:00-46:01; a 35-min ceiling cancels with a kept log instead.
     timeout-minutes: 35
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - uses: ./.github/actions/ci-kani
   loom-alloc-global:
     needs: changes
@@ -678,7 +678,7 @@ jobs:
     env:
       RUSTFLAGS: "--cfg loom"
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - uses: ./.github/actions/ci-loom-alloc-global
   loom-xthread:
     needs: changes
@@ -688,7 +688,7 @@ jobs:
     env:
       RUSTFLAGS: "--cfg loom"
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - uses: ./.github/actions/ci-loom-xthread
   loom-experimental:
     needs: changes
@@ -698,7 +698,7 @@ jobs:
     env:
       RUSTFLAGS: "--cfg loom"
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - uses: ./.github/actions/ci-loom-experimental
   loom-misc:
     needs: changes
@@ -708,7 +708,7 @@ jobs:
     env:
       RUSTFLAGS: "--cfg loom"
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - uses: ./.github/actions/ci-loom-misc
   tsan:
     needs: changes
@@ -718,7 +718,7 @@ jobs:
     env:
       RUSTFLAGS: "-Zsanitizer=thread"
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - uses: ./.github/actions/ci-tsan
   asan:
     needs: changes
@@ -730,7 +730,7 @@ jobs:
       RUSTDOCFLAGS: "-Zsanitizer=address"
       ASAN_OPTIONS: "halt_on_error=1:detect_leaks=0"
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - uses: ./.github/actions/ci-asan
   multi-arch:
     needs: changes
@@ -755,7 +755,7 @@ jobs:
             label: aarch64-unknown-linux-gnu (production)
             features: production internals
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
           targets: ${{ matrix.target }}
@@ -771,7 +771,7 @@ jobs:
     name: test (x86_64 musl)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - uses: ./.github/actions/ci-test-musl
   test-arm-native:
     needs: changes
@@ -779,7 +779,7 @@ jobs:
     name: test (aarch64 native)
     runs-on: ubuntu-24.04-arm
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - uses: ./.github/actions/ci-test-arm-native
   tis-weak-memory-wallclock-gate:
     name: tagged-index-stack weak-memory wall-clock A/B gate (arm64)
@@ -794,7 +794,7 @@ jobs:
     name: numa-shim mock dispatch tests
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - uses: ./.github/actions/ci-numa-shim-mock
   numa-shim-windows:
     needs: changes
@@ -802,7 +802,7 @@ jobs:
     name: numa-shim real Windows kernel (correctness, not perf)
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - uses: ./.github/actions/ci-numa-shim-windows
   numa-shim-macos:
     needs: changes
@@ -810,7 +810,7 @@ jobs:
     name: numa-shim real macOS kernel (unsupported-platform contract)
     runs-on: macos-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - uses: ./.github/actions/ci-numa-shim-macos
   numa-shim-macos-miri:
     needs: changes
@@ -820,14 +820,14 @@ jobs:
     env:
       MIRIFLAGS: "-Zmiri-disable-isolation"
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - uses: ./.github/actions/ci-numa-shim-macos-miri
   numa-real-kernel:
     name: NUMA on real Linux kernel (numactl smoke + env-guarded tests)
     runs-on: ubuntu-latest
     if: ${{ github.event_name == 'workflow_dispatch' || github.event.schedule == '0 6 * * 1' }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - uses: ./.github/actions/ci-numa-real-kernel
   fuzz-build:
     needs: changes
@@ -835,7 +835,7 @@ jobs:
     name: fuzz targets build (nightly)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - uses: ./.github/actions/ci-fuzz-build
   fuzz-target:
     runs-on: ubuntu-latest
@@ -843,7 +843,7 @@ jobs:
     strategy: { fail-fast: false, matrix: { target: [region_ops, global_alloc_ops, heap_core_ops, safe_global_alloc_ops, large_realloc_ops, safe_global_alloc_ops-fast, large_realloc_ops-fast] } }
     env: { FUZZ_TARGET: "${{ matrix.target }}" }
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - uses: ./.github/actions/ci-fuzz-run
   fuzz-run:
     name: fuzz targets run (weekly, 10 min/target)
@@ -858,7 +858,7 @@ jobs:
     name: rustdoc
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
       - run: RUSTDOCFLAGS="-D warnings" cargo doc --locked --no-deps -p sefer-alloc --all-features
       - name: Root docs.rs feature-set rustdoc (warnings as errors)
@@ -872,20 +872,20 @@ jobs:
     name: cargo-deny advisories
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - uses: ./.github/actions/ci-deny
   licenses:
     name: license compatibility (only when dependencies changed)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - uses: ./.github/actions/ci-licenses
   feature-powerset:
     name: cargo-hack feature-powerset (depth 2, check-only, weekly)
     runs-on: ubuntu-latest
     if: ${{ github.event_name == 'workflow_dispatch' || github.event.schedule == '0 6 * * 1' }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - uses: ./.github/actions/ci-feature-powerset
       - name: Depth-2 powersets for remaining workspace members
         if: ${{ !cancelled() }}

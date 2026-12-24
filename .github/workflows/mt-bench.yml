@@ -59,7 +59,7 @@ jobs:
       # measurement sees the candidate's own tree; on dispatch `ref:` is empty
       # and the default (triggered ref) is used. persist-credentials: false so
       # the checkout token never reaches the run environment (SEC-4 shape).
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           ref: ${{ github.event.pull_request.head.sha }}
           persist-credentials: false
@@ -134,7 +134,7 @@ jobs:
 
       - name: Upload logs and passport
         if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: mt-bench-${{ matrix.os }}-${{ env.FEATURES_SLUG }}
           path: |

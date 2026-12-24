@@ -6,7 +6,7 @@ runs:
     - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
     # The root A/B scratch-guard integration test invokes the repository's
     # Node-based runner. Pin Node so this Windows row cannot pass vacuously.
-    - uses: actions/setup-node@v5
+    - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
       with:
         node-version: '24'
     # `internals` added (R34-3/task #522) — whole-suite row.

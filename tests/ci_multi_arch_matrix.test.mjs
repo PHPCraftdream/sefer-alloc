@@ -29,7 +29,7 @@ const HEADER = [
 ];
 const STEPS_PREFIX = [
   '    steps:',
-  '      - uses: actions/checkout@v5',
+  '      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5',
   '      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable',
   '        with:',
   '          targets: ${{ matrix.target }}',
