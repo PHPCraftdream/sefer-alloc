@@ -468,7 +468,7 @@ impl HeapCore {
         debug_assert_eq!(self.core.canonical_root_for(block), Some(root));
         {
             use crate::alloc_core::size_classes::{SizeClasses, MIN_BLOCK};
-            use crate::registry::heap_core::state::tcache::{FREE_PARK_CAP, TCACHE_CAP};
+            use crate::registry::heap_core::state::tcache::FREE_PARK_CAP;
             let size = layout.size().max(MIN_BLOCK);
             let align = layout.align();
             // C1 (0.3.0): gate removed — see the matching comment in `alloc`'s

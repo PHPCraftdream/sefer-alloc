@@ -9,7 +9,7 @@
 
 use crate::alloc_core::segment_header::{Layout as SegLayout, SegmentHeader, SegmentKind};
 use crate::alloc_core::size_classes::{MIN_BLOCK, MIN_BLOCK_SHIFT, SIZE2CLASS};
-use crate::registry::heap_core::state::tcache::{FREE_PARK_CAP, TCACHE_CAP};
+use crate::registry::heap_core::state::tcache::FREE_PARK_CAP;
 use crate::registry::heap_core::HeapCore;
 use core::alloc::Layout;
 use sefer_segment::segment::bitmap::live_tag::LiveTag;
