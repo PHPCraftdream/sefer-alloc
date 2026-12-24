@@ -171,7 +171,7 @@ fn depot_overflow_flush_returns_exactly_one_magazine() {
     );
     let free_count = blocks[..prefix]
         .iter()
-        .filter(|&&p| heap.dbg_state_byte_state_for(p) == Some(2))
+        .filter(|&&p| heap.dbg_is_free_for(p))
         .count();
     assert_eq!(free_count, d / 2, "overflow flushes half the full magazine");
     assert_eq!(
@@ -192,7 +192,7 @@ fn depot_overflow_flush_returns_exactly_one_magazine() {
     );
     let free_prefix = blocks[..prefix]
         .iter()
-        .filter(|&&p| heap.dbg_state_byte_state_for(p) == Some(2))
+        .filter(|&&p| heap.dbg_is_free_for(p))
         .count();
     assert_eq!(
         free_prefix, prefix,
@@ -230,7 +230,7 @@ fn depot_full_flush_returns_parked_blocks_and_empties_store() {
         before - (CAP * FLOOR16 + d) as u32
     );
     for &p in &ps {
-        assert_eq!(heap.dbg_state_byte_state_for(p), Some(2));
+        assert!(heap.dbg_is_free_for(p));
     }
     drop(lease);
 }
@@ -334,9 +334,7 @@ fn lease_recycle_clears_depot_and_reuses_same_slot() {
         assert_eq!(reclaimed.core().dbg_depot_len(0), 0);
         assert_eq!(reclaimed.slot_index(), slot, "same slot must be reused");
         let recycled_live = reclaimed.core().dbg_live_count_for(blocks[0]).unwrap();
-        let all_free = blocks
-            .iter()
-            .all(|&p| reclaimed.core().dbg_state_byte_state_for(p) == Some(2));
+        let all_free = blocks.iter().all(|&p| reclaimed.core().dbg_is_free_for(p));
         drop(reclaimed);
         assert!(all_free, "every recycled allocation becomes FREE");
         assert!(

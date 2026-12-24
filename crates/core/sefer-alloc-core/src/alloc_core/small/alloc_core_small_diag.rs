@@ -18,7 +18,7 @@
 //! sibling file needed a split because three of its methods DO have a
 //! stable-API caller — none of this file's methods do).
 
-#[cfg(all(feature = "hardened", feature = "internals"))]
+#[cfg(feature = "internals")]
 use core::ptr::NonNull;
 
 // R6-T16: every import below feeds only the internals-gated dbg impl.
@@ -108,7 +108,8 @@ impl AllocCore {
     /// "free"; zero/LIVE/MAG bytes are "not free". Foreign and Large
     /// pointers also return `false`; this is not a Large allocation-status
     /// query. Lets the batch-drain test assert every drained block ends
-    /// state-issued (not FREE), exactly as `pop_free` leaves it.
+    /// state-issued (not FREE), exactly as `pop_free` leaves it. Without state
+    /// bytes (the compact layout) the free lists are walked instead.
     ///
     /// R2-05 (independent src review round 2, task #2007): reads through the
     /// table's own STORED (canonical) pointer, not `ptr`'s caller-derived
@@ -132,15 +133,12 @@ impl AllocCore {
         // B4 (в): decode the state byte by STATE only (`byte != 0 &&
         // byte >> 6 == FREE`); class-field mismatches are not this probe's
         // concern.
-        // P504 (task #444): derive state-byte presence from the geometry's
-        // single source `StateByte::FOOTPRINT` (never this crate's own feature
-        // cfg). With NO region (`FOOTPRINT == 0`) a per-granule answer cannot
-        // exist, so return "not free" (the documented zero-LIVE answer)
-        // instead of reading payload at `state_byte_off()`.
-        let byte = if crate::alloc_core::state_byte::StateByte::FOOTPRINT == 0 {
-            let _ = off;
-            0u8
-        } else {
+        // P504: the compact layout has no state byte; there the free lists of
+        // the segment answer.
+        if crate::alloc_core::state_byte::StateByte::FOOTPRINT == 0 {
+            return Self::on_a_free_list(base, off);
+        }
+        let byte = {
             // SAFETY: For a registered Small/Primordial segment the canonical
             // root equals the rounded-down candidate, so off < SEGMENT. The
             // owner sees initialized state metadata even for offsets outside
@@ -152,6 +150,35 @@ impl AllocCore {
             }
         };
         byte != 0 && (byte >> 6) == crate::alloc_core::state_byte::StateByte::FREE
+    }
+
+    /// Whether the block at `off` is on a free list of the owned segment `base`.
+    /// Walks every class list; for diagnostics only.
+    #[allow(unsafe_code)]
+    fn on_a_free_list(base: *mut u8, off: u32) -> bool {
+        // SAFETY: the caller resolved `base` as a registered Small/Primordial
+        // root of this core, so its header and bin table are live.
+        let meta = unsafe { crate::alloc_core::segment_header::SegmentMeta::new(base) };
+        let bins = meta.bin_table();
+        (0..SMALL_CLASS_COUNT).any(|class_idx| {
+            let mut at = bins.head(class_idx);
+            while at != FREE_LIST_NULL && at != off {
+                let next = NonNull::new(Node::deref(base, at as usize))
+                    .map_or(core::ptr::null_mut(), Node::read_next);
+                at = if next.is_null() {
+                    FREE_LIST_NULL
+                } else {
+                    // A group head's link word carries tag bits.
+                    #[cfg(all(feature = "small-lane-batch", not(feature = "hardened")))]
+                    let next = crate::alloc_core::small::free_group::FreeGroup::untag_checked(
+                        next,
+                        SizeClasses::block_size(class_idx),
+                    );
+                    (next.addr() - base.addr()) as u32
+                };
+            }
+            at != FREE_LIST_NULL
+        })
     }
 
     /// TEST-ONLY (UBFIX-7, M-3 counterfactual): overwrite the CURRENT freelist

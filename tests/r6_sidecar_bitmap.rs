@@ -541,11 +541,16 @@ mod tests {
         }
 
         // A zero class at publication time is dropped by the producer (R12-01):
-        // nothing reaches the owner. In-process: it needs no child.
+        // nothing reaches the owner. In-process: it needs no child. A plain
+        // release build has no such check.
         let (words, classes) = backing();
         let map = SidecarBitmap::from_initialized(&words, &classes).unwrap();
         classes[1].store(0, Ordering::Relaxed);
-        assert!(!map.publish(16), "zero class must be dropped at publish");
+        assert_eq!(
+            !map.publish(16),
+            cfg!(any(feature = "misuse-checks", debug_assertions)),
+            "zero class must be dropped at publish"
+        );
 
         let executable = std::env::current_exe().unwrap();
         let runner = child_runner()

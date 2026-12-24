@@ -120,12 +120,10 @@ fn state_byte_diagnostics_report_no_record() {
         None,
         "the compact layout has no StateByte record"
     );
-    assert!(
-        !ac.dbg_is_free_for(p),
-        "no StateByte FREE state can be observed in the compact layout"
-    );
+    assert!(!ac.dbg_is_free_for(p));
     // SAFETY: `p` is a live 64 B block issued by `ac`.
     unsafe { ac.dealloc(p, layout) };
+    assert!(ac.dbg_is_free_for(p), "read from the free list");
 }
 
 #[test]

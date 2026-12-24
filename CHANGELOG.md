@@ -23,6 +23,7 @@ see [docs/changelog/README.md](docs/changelog/README.md) for the table of conten
 ### Tests that no CI command ran, task #614 (2026-12-24)
 
 - [CI] `verify-test-ci-rows.mjs` matches the `cfg` of every root test with every CI command. It found 24 tests that never ran, among them checks against a forged `Layout` in `realloc` and one test written the same day. Fifteen have rows now; the other nine are listed with their reason. The THP rows fail on a host without THP `madvise` instead of passing empty.
+- [test] The whole suite runs in the layout that ships: release builds have no state byte per block, and every other row was a debug build. `dbg_is_free_for` reads the free lists there, so its tests check something in that layout too.
 - [test] `large_region_threads` (the shipped `Auto` mode with foreign frees and exiting owners), `large_region_refusals` (the size limit, a refused mapping, a refused route). Five older files check what their names promise: they passed on an empty cache, a null pointer, or a block still in the magazine.
 
 ### Settings that did nothing or switched other things off, task #612 (2026-12-24)
