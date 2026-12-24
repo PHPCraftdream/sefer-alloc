@@ -2849,10 +2849,9 @@ cargo run --release --example rss_probe --features "alloc-global alloc-xthread a
   (block starts carry no owner-thread identity).
 
 - **Own-thread small frees are not checked in `production`.** A wrong pointer
-  or layout goes into the magazine and is issued again. `misuse-checks` rejects
-  offsets not divisible by the supplied class stride; a coincident-divisible
-  wrong-class free is rejected only by `hardened`'s exact owner-class check
-  (~33 Ir/free in the PR #57 iai A/B).
+  or layout goes into the magazine and is issued again. `misuse-checks` (part of
+  `hardened`) compares the block's state byte, which holds its class, so it
+  rejects a wrong class and an address that starts no live block.
 
 - **Single-thread small-class hot path is ~1.2–2× behind `mimalloc`.** The
   flamegraph at [`docs/PROFILE_FLAMEGRAPHS.md §1`](docs/PROFILE_FLAMEGRAPHS.md)

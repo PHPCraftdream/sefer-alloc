@@ -34,6 +34,10 @@ pub mod directory_stats;
 #[path = "facade/flush_lookup_diag.rs"]
 #[doc(hidden)]
 pub mod flush_lookup_diag_impl;
+#[cfg(not(feature = "internals"))]
+#[path = "facade/leaf_slab.rs"]
+pub(crate) mod leaf_slab_impl;
+#[cfg(feature = "internals")]
 #[path = "facade/leaf_slab.rs"]
 #[doc(hidden)]
 pub mod leaf_slab_impl;
