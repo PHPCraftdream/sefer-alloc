@@ -4,8 +4,11 @@
 //! Red without the fix: `fatal` waits for the lock and the child never ends.
 #![cfg(all(feature = "alloc-core", any(unix, windows), not(miri)))]
 
+#[path = "support/child_process.rs"]
+mod child_process;
+
 use std::io::Read;
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 use std::time::{Duration, Instant};
 
 const CHILD: &str = "SEFER_610_FATAL_CHILD";
@@ -25,7 +28,7 @@ fn fatal_ends_the_process_while_stderr_is_locked() {
         wait.recv().unwrap();
         sefer_platform::fatal::fatal(b"fatal_takes_no_lock: message\n");
     }
-    let mut child = Command::new(std::env::current_exe().unwrap())
+    let mut child = child_process::child_process()
         .args(["--exact", NAME, "--nocapture"])
         .env(CHILD, "1")
         .stderr(Stdio::piped())

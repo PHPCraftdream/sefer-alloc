@@ -6,6 +6,9 @@
 //! panicking" instead of its exit code.
 #![cfg(all(feature = "alloc-global", not(miri)))]
 
+#[path = "support/child_process.rs"]
+mod child_process;
+
 use sefer_alloc::{CachedPayloadDecommit, SeferAlloc};
 
 #[global_allocator]
@@ -43,7 +46,7 @@ fn run(mode: &str) {
         child(&mode);
     }
     let name = std::thread::current().name().unwrap().to_owned();
-    let out = std::process::Command::new(std::env::current_exe().unwrap())
+    let out = child_process::child_process()
         .args(["--exact", &name, "--nocapture"])
         .env(CHILD, mode)
         .output()
