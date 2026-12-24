@@ -460,6 +460,10 @@ export const SAFE_MUTATORS = [
     "sets a plain AtomicBool test-injection flag only; the first non-NUMA biased reserve reports None, the already-handled production reserve-failure result; the retry stays real (R6-T34)"
   ],
   [
+    "crates/core/sefer-alloc-core/src/alloc_core/config/reservation_hooks.rs::dbg_refuse_next_reserves",
+    "sets a plain AtomicU32 test-injection count only; each counted reservation reports an OS refusal, an already-handled production result (task #609)"
+  ],
+  [
     "crates/core/sefer-alloc-core/src/alloc_core/config/reservation_hooks.rs::dbg_set_inject_large_register_fail",
     "sets a plain AtomicBool test-injection flag only; the fresh-path Large registration reports failure, the already-handled production table-full result; the reservation is released through the terminal funnel (J13b)"
   ],

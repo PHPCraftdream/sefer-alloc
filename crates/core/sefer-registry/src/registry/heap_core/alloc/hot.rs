@@ -366,7 +366,14 @@ impl HeapCore {
         if class.is_none() {
             self.drain_large_before_alloc();
         }
-        self.core.alloc(layout)
+        let ptr = self.core.alloc(layout);
+        #[cfg(feature = "alloc-xthread")]
+        if ptr.is_null() && class.is_none() && self.drain_large_sidecar_ingress_rescue() != 0 {
+            // The bounded probe above can miss blocks other threads freed:
+            // their table slots and memory may serve this request.
+            return self.core.alloc(layout);
+        }
+        ptr
     }
 
     /// R13-3 (task #273): magazine-aware pop for [`alloc_zeroed`](Self::alloc_zeroed)'s
@@ -684,10 +691,23 @@ impl HeapCore {
         // passed a well-formed `Layout` to this safe `alloc_zeroed` entry
         // point.
         #[allow(unsafe_code)] // P2.2: item-scoped; `alloc_large` contract above.
-        let (ptr, is_fresh) = unsafe {
+        #[cfg_attr(not(feature = "fastbin"), allow(unused_mut))]
+        let (mut ptr, mut is_fresh) = unsafe {
             self.core
                 .alloc_large(size, align, crate::alloc_core::ReservationOrigin::Alloc)
         };
+        // As in `alloc_large_without_magazine`.
+        #[cfg(feature = "fastbin")]
+        if ptr.is_null() && self.drain_large_sidecar_ingress_rescue() != 0 {
+            // SAFETY: the same (`size`, `align`) pair as above.
+            #[allow(unsafe_code)]
+            {
+                (ptr, is_fresh) = unsafe {
+                    self.core
+                        .alloc_large(size, align, crate::alloc_core::ReservationOrigin::Alloc)
+                };
+            }
+        }
         if !ptr.is_null() && !is_fresh {
             // Reused (cache-hit) segment — or ANY allocation under miri
             // (R9-1: miri's System.alloc fallback does not zero, so

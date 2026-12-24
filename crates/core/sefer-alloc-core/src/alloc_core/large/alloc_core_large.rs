@@ -767,6 +767,12 @@ impl AllocCore {
                     pages_64k.0,
                 )
             };
+            #[cfg(feature = "internals")]
+            if align < SEGMENT
+                && crate::alloc_core::large::reservation_state::take_reserve_refusal()
+            {
+                seg = None;
+            }
             // Mechanism 2 (task #51): pool-drain-and-retry on OS-reservation
             // failure — see the numa-aware arm above for the rationale (the pool
             // is a reclaimable soft reserve, not a hard pin).
@@ -900,26 +906,16 @@ impl AllocCore {
         // no-panic: register returns None if the segment table is full (too many
         // live large allocations). We release the reservation and return null
         // (graceful OOM) rather than panicking.
-        #[cfg(feature = "internals")]
-        let inject_register_fail =
-            crate::alloc_core::large::reservation_state::DBG_INJECT_LARGE_REGISTER_FAIL
-                .load(Ordering::Relaxed);
-        #[cfg(not(feature = "internals"))]
-        let inject_register_fail = false;
-        let registered = if inject_register_fail {
-            None
-        } else {
-            // SAFETY: `base` is the freshly reserved large segment being
-            // registered into the live owner table (exclusive registration).
-            #[allow(unsafe_code)]
-            unsafe {
-                self.table.register_payload(
-                    base,
-                    reserved_capacity,
-                    SegmentKind::Large,
-                    Node::offset(base, hdr_aligned),
-                )
-            }
+        // SAFETY: `base` is the freshly reserved large segment being
+        // registered into the live owner table (exclusive registration).
+        #[allow(unsafe_code)]
+        let registered = unsafe {
+            self.register_reserved(
+                base,
+                reserved_capacity,
+                SegmentKind::Large,
+                Node::offset(base, hdr_aligned),
+            )
         };
         let id = match registered {
             Some(id) => id,

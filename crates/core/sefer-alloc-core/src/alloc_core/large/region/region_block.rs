@@ -253,13 +253,13 @@ impl AllocCore {
             set.overflow = true;
             return false;
         }
-        let mut mapping = map_region(bytes);
-        if mapping.is_none() && self.has_reclaimable_retention() {
-            self.reclaim_retention();
-            mapping = map_region(bytes);
-        }
-        // SAFETY: as above; the reclaim holds no reference on return.
-        let set = unsafe { &mut *self.region.set };
+        #[cfg(feature = "internals")]
+        let refused = crate::alloc_core::large::reservation_state::take_reserve_refusal();
+        #[cfg(not(feature = "internals"))]
+        let refused = false;
+        // A region is optional: a refusal takes the ordinary path and never
+        // costs the heap its retained memory.
+        let mapping = if refused { None } else { map_region(bytes) };
         let Some(((base, reservation, reservation_len), advised)) = mapping else {
             set.map_refused += 1;
             set.map_wait = MAP_WAIT;

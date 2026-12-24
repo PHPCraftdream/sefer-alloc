@@ -693,7 +693,7 @@ impl HeapCore {
                 // align.
                 #[allow(unsafe_code)] // P2.2: item-scoped; move-leg contract above.
                 unsafe {
-                    self.core.alloc_large_move_leg(new_size, old_layout.align())
+                    self.alloc_large_move_leg_rescued(new_size, old_layout.align())
                 }
             } else {
                 self.alloc_with_class(new_layout, class)

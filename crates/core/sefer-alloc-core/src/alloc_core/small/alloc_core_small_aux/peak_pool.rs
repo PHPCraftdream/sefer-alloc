@@ -26,12 +26,14 @@ impl AllocCore {
         if self.holds_peak_large() {
             return true;
         }
-        self.pooled_count > 0
+        self.pooled_count > 0 || self.large_cache_used_bytes > 0
     }
 
-    #[inline]
+    /// Give the pool, the whole Large cache and the idle region memory back.
+    #[cold]
     pub(in crate::alloc_core) fn reclaim_retention(&mut self) {
         self.drain_small_pool();
+        while self.evict_one_oldest() {}
         #[cfg(feature = "peak-retention")]
         self.release_peak_large();
         #[cfg(feature = "large-region")]

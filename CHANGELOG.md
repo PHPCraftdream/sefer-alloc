@@ -20,6 +20,12 @@ see [docs/changelog/README.md](docs/changelog/README.md) for the table of conten
 
 ## [0.3.0] (unreleased)
 
+### fix: a heap gives back what it holds before it reports out of memory, task #609 (2026-12-24)
+
+- [correctness fix] `alloc` could return null, which usually aborts the program, while the heap itself held free memory. Three cases now release it and try once more. (1) The OS refuses a reservation: the whole Large cache is given back, not only the small-segment pool (and, in `production-fast`, the shared-budget part of the cache). (2) A Large `alloc`, `alloc_zeroed` or moving `realloc` fails: Large blocks that other threads freed are all collected; before, only four slots were looked at. (3) The table of 4095 segments is full: empty pooled segments give up their slots.
+- [perf(opt-in)] `large-region`: a refused region no longer empties the pool and the cache; the block takes the ordinary path. No speedup is claimed.
+- [test] `oom_gives_retained_memory_back`, with the new hook `AllocCore::dbg_refuse_next_reserves`.
+
 ### fix: a segment found by the remote-free drain could be returned to the OS before use, task #608 (2026-12-24)
 
 - [correctness fix] When a heap drained remote frees, it remembered the first segment with a free block and went on draining the other notified segments. If that segment had become empty it sat in the small-segment pool, and the pool decay, run by a later admission in the same loop, could unmap it; the heap then read its header and served blocks from it. Reachable in `production` and `production-fast` from correct programs: several segments emptied by other threads, none with a lower table index holding a free block of the class, and a decay interval (1000 ms by default) ending inside the loop. The found segment now leaves the pool at once. Found by reading the code (audit topic 2); no crash was reported.
