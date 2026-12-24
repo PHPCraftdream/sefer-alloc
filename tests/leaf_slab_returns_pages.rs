@@ -17,6 +17,19 @@ const PER_SLAB: usize = (2 << 20) / CHUNK - 1;
 const SLABS: usize = 7;
 const KEPT: usize = 4;
 
+/// Whether a page given back reads zero afterwards: qemu user mode answers
+/// success without discarding anything.
+fn discard_is_real() -> bool {
+    let page = aligned_vmem::page_size();
+    let probe = aligned_vmem::reserve_aligned(page, page).expect("probe page");
+    // SAFETY: the page is ours, mapped and written before it is read.
+    unsafe {
+        probe.as_ptr().write_volatile(0xAB);
+        aligned_vmem::try_decommit(probe.as_ptr(), 0, page).expect("discard");
+        probe.as_ptr().read_volatile() == 0
+    }
+}
+
 fn take_all() -> Vec<*mut u8> {
     let v: Vec<_> = (0..SLABS * PER_SLAB).map(|_| take(CHUNK)).collect();
     assert!(v.iter().all(|p| !p.is_null()));
@@ -48,13 +61,19 @@ fn empty_slabs_return_their_pages_and_are_used_again() {
 
     let second = take_all();
     assert_eq!(counts(), (SLABS, 0), "returned slabs are used again");
+    let expected = if discard_is_real() {
+        (SLABS - KEPT) * PER_SLAB
+    } else {
+        eprintln!("no discard here: only the bookkeeping is checked");
+        0
+    };
     // The last byte: `give` writes only the first word of a chunk.
     let zero = second
         .iter()
         // SAFETY: inside the chunk.
         .filter(|p| unsafe { p.add(CHUNK - 1).read() } == 0)
         .count();
-    assert_eq!(zero, (SLABS - KEPT) * PER_SLAB, "the pages were given back");
+    assert_eq!(zero, expected, "the pages were given back");
     for p in second {
         // SAFETY: taken above, given once.
         unsafe { give(p) };
