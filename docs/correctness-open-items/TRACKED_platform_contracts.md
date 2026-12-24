@@ -293,13 +293,7 @@ split the same day.)
     > - **Next trigger:** confirm/attach the contention bench receipt; close only then.
     > - **Evidence:** `docs/agent_reviews_round6/concurrency_review.md` R6-CC-6; task R6-T26.
 
-231. **[T] README/docs do not admit that cross-thread misuse produces a deferred `abort` in an arbitrary owner thread, not a no-op (doc aspect, distinct from item 166).** (Filed 2026-10-15, round-6 src review.)
-
-    > **Current state**
-    > - **Status:** PARTIAL — R6-T28 class-leaves change merged (PR #42 commits `cb3794aa`/`a99440c8`/`4167b7cd`, gate `docs/perf/R6_T28_START_GRANULE_CLASS_LEAVES_GATE.md`); the README "Honest limitations" section now states interior cross-thread frees are dropped, not honored, but still does not name the deferred-abort-in-owner-thread semantics this card asks for.
-    > - **Current:** README documents the drop semantics and the residual granule-aligned-start indistinguishability; the deferred-abort wording is absent.
-    > - **Next trigger:** add the explicit deferred-abort sentence (or an owner decision that the new drop semantics make it moot).
-    > - **Evidence:** `docs/agent_reviews_round6/api_security_review.md` R6-SEC-2 (doc aspect); task R6-T28.
+231. **CLOSED** (2026-12-24, task #631): README "Honest limitations" states that without `misuse-checks` the owner thread aborts later on such a free. Full card in RESOLVED.md.
 
 294. **[T] `small_pool_clock_nanos` initializes a std `OnceLock<Instant>` on the allocator path; on non-futex Unix targets (macOS) the queue-based `Once` waiter may allocate through the installed allocator.** (Filed 2026-12-04, task #296, from the open question carried since the #268/#272 re-entrancy class.)
 

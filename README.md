@@ -2048,7 +2048,7 @@ The full safety stack and the relationship between layers is documented in
 | `small-pool-adaptive` | `alloc-decommit` | Lets the empty-small-segment pool grow its retention target adaptively, up to a 64 segments / 256 MiB ceiling, when a heap actually empties and regrows segments (task #282); the baseline 4 / 16 MiB config knobs stay unchanged | off (on under `production`) | long-running bundle; workload evidence is G1-shape-specific (see `docs/perf/OPEN_ITEMS.md` item 159) — the mechanism is NOT exercised by G1 `regrow` |
 | `alloc-stats` | `alloc-core` | Per-hit **diagnostic** counters: bumps `stats().tcache_hits` (magazine) and `stats().large_cache_hits` (large cache) on each hit. Default OFF and **NOT** in `production` — the per-hit increment is compiled out of the churn/large-cache hot paths, and without it those two `stats()` fields read `0` (all other `stats()` fields are unaffected). The counter storage lives in the shared registry slot, so toggling this never changes layout/ABI. | off | you poll `stats().tcache_hits` / `.large_cache_hits` and want the real hit counts (add alongside `production`) |
 | `hardened` | `fastbin` | Opt-in own-thread interior-pointer guard, rejecting non-block starts; detected Small free-list corruption (bad head or continuation, cycle) aborts the process after a stderr line instead of returning null. It does not make duplicate or invalid foreign frees legal; the old X7 ring generation path was removed with the ring. | off | Extra misuse detection, subject to current acceptance gates. |
-| `misuse-checks` | — | Checks that reject a contract violation (double free, foreign or interior pointer, a layout that differs from the allocation's, an old layout larger than the block): the per-block state byte, the payload-start and bump bounds, the flush and reclaim guards, the realloc and Large-free address checks. **Needed only when unsafe code can pass such a pointer; safe code cannot.** Without it a release build runs none of them and such a call is undefined behaviour, as the `GlobalAlloc` contract allows (debug builds keep them and abort on a hit). | off in `production`; on in `hardened` | unsafe code, FFI, untrusted pointers |
+| `misuse-checks` | — | Checks that reject a contract violation (double free, foreign or interior pointer, a small-block layout of another size class, an old layout larger than the block; a layout that differs only within the class, and the layout of a Large free, are not compared): the per-block state byte, the payload-start and bump bounds, the flush and reclaim guards, the realloc and Large-free address checks. **Needed only when unsafe code can pass such a pointer; safe code cannot.** Without it a release build runs none of them and such a call is undefined behaviour, as the `GlobalAlloc` contract allows (debug builds keep them and abort on a hit). | off in `production`; on in `hardened` | unsafe code, FFI, untrusted pointers |
 | `experimental` | `std` + deps | Lock-free `LockFreeRegion` / `EpochRegion` / `ShardedRegion` (legacy/deprecated; kept for backward compat and research baseline) | off | RCU / epoch experiments only |
 | `pinning` | `experimental` + `core_affinity` | Thread-per-core pinning with `core_affinity` (`PinnedRunner` is NOT deprecated) | off | `shard == core` workloads |
 | `batch-api` | `experimental` + `alloc-core` | Tcache-aware batch alloc/dealloc (`SeferAlloc::alloc_batch`/`dealloc_batch`). **⚠ No semver guarantees** — signature/behavior may change or the feature may be removed in any release while it depends on `experimental` (R12-12) | off | you have measured a real batch-size win for your workload and accept an unstable API |
@@ -2082,8 +2082,8 @@ The full safety stack and the relationship between layers is documented in
 | `lazy-commit-fault-injection` | `alloc-lazy-commit` + `aligned-vmem/fault-injection` | TEST-ONLY fixture: the ONLY manifest edge compiling aligned-vmem's commit fault-injection hooks, armed by the R7-B2/B4 grow-on-carve rollback tests to force a REAL commit to fail at an exact point in a live allocation sequence | off; only `--all-features` and fault-arming test configurations enable it — no production or opt-in bundle turns it on | Not application API. Cost caveat even when nothing is armed: one uncontended mutex acquire per commit; `production` deliberately never compiles the hook (`tests/release_graph_no_fault_injection.rs` asserts the split). |
 
 **Feature-inventory note (docs-only audit, task #355).** The root
-`Cargo.toml` `[features]` section defines **exactly 48 keys, including
-`default`**, and the table above now has **exactly 48 rows, one per key
+`Cargo.toml` `[features]` section defines **exactly 45 keys, including
+`default`**, and the table above now has **exactly 45 rows, one per key
 (the `default` alias included)** — **0 row-less matrix keys**; every
 manifest key appears exactly once. Categories: `default` is the
 default-on alias (`["std"]`); **`production`** bundles the nine
@@ -2160,8 +2160,10 @@ interval under adaptive retention). The learned extra is bounded by
 the recent peak of live Large bytes, so quiet intervals release learned
 retention first. No step runs before its interval is due, but several steps can
 run in one invocation.
-For a hard RSS ceiling (containers, mobile), add
-`.budget_bytes(512 * 1024 * 1024)` to your config (or whatever fits).
+To bound cached Large blocks (containers, mobile), add `.budget_bytes(n)` to
+your config. The budget is per heap, that is per thread, and it is not a process
+RSS ceiling: divide the memory you can give to the cache by the number of
+threads that use Large blocks.
 
 ### Decommitting cached Large payloads (`decommit_cached_payload`, mandatory `CachedPayloadDecommit` choice)
 
@@ -3048,8 +3050,8 @@ Acknowledgement within 72 hours; coordinated disclosure standard.
 
 Cargo features are additive and unified across the whole dependency graph:
 any dependency that enables a `sefer-alloc` feature changes the feature set
-of the entire build — including for your binary. The features that change
-global-allocator behavior are:
+of the entire build — including for your binary. Features outside
+`production` that change global-allocator behaviour include:
 
 - `exact-object-proto` — prototype (not in `production`): narrow requests are
   served by exact `System` allocations with an out-of-object descriptor shard;
@@ -3063,6 +3065,22 @@ global-allocator behavior are:
 - `bench-internals` — measurement-only counters on hot paths plus additional
   `unsafe` diagnostic hooks; allocation results do not change, but the
   shipped code does.
+- `misuse-checks` — compiles the contract checks on free and `realloc` into
+  release builds and switches the compact segment prefix off (256 KiB more
+  per ordinary small segment).
+- `peak-retention` — by default up to 768 MiB more retained memory per process.
+- `small-lane-batch` — larger per-class magazines: a heap slot grows by
+  34,688 B and a thread can cache up to eight times as many small blocks.
+- `numa-aware` — node-steered reservations; turns off Large-block huge-page
+  advice (on by default on Linux) and lazy commit of the primordial segment.
+- `dense-large-huge`, `large-region` — huge-page advice or shared huge-page
+  regions for Large blocks on Linux.
+- `windows-64k-pages`, `windows-large-spans`, `windows-large-64k-pages` —
+  different Windows page sizes and Large span sizes.
+- `medium-classes`, `exact-span-large`, `large-reserved-capacity` — different
+  size classes and Large reservation sizes.
+- `production-fast` turns several of these on at once. The
+  [Features matrix](#features-matrix) describes every feature and its cost.
 
 Check what a build actually ships with
 `cargo tree -e features -i sefer-alloc`, and set `default-features = false`

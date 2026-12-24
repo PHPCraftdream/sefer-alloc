@@ -632,7 +632,7 @@ grep -cE '^\| *[0-9]+[a-z]? *\| `TRACKED_[^`]+\.md` \|' docs/CORRECTNESS_OPEN_IT
 | 228 | `TRACKED_platform_contracts.md` |
 | 229 | `TRACKED_platform_contracts.md` |
 | 230 | `TRACKED_platform_contracts.md` |
-| 231 | `TRACKED_platform_contracts.md` |
+| 231 | `RESOLVED.md` |
 | 232 | `RESOLVED.md` |
 | 233 | `RESOLVED.md` |
 | 234 | `TRACKED_publish_readiness.md` |

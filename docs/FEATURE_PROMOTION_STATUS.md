@@ -59,7 +59,7 @@ and the already-in-`production` features are excluded by construction
 
 | feature | shipped-behind-flag | has-gate-report (doc) | promotion verdict | evidence citation |
 |---|---|---|---|---|
-| `virgin-zero-skip` | yes (`Cargo.toml:744`, `=["alloc-decommit"]`) | yes — R9-5 (design), R11-8 (re-verify), R13-3 (magazine-fix gate), R29-16 (iai isolation), R30-3 (activation-proven native gate) | **DECIDED — NO-GO for `production`, keep opt-in** (R30-3, task #452: no calloc-heavy workload shows a material, noise-distinguishable native wall-clock win; recycled/hot-churn family shows a small but consistent regression; a structural ~1-in-32 refill-batch dilution independently narrows the realistic victim profile) | `R30_3_VIRGIN_ZERO_SKIP_NATIVE_GATE.md` (operative verdict) + `_summary.csv`; `R29_16_VIRGIN_ZERO_SKIP_CALLOC_GATE.md` §3 (iai isolation, still valid: 3,067 vs 65,624 Ir, ~21.4×, NOT a wall-clock claim); `R9_5_VIRGIN_ZERO_SKIP_DESIGN.md` §11; `R11_8_SMALL_VIRGIN_ZERO_SKIP_DESIGN.md` §8; `R13_3_VIRGIN_ZERO_SKIP_MAGAZINE_GATE.md`; `Cargo.toml:737–744`. See `OPEN_ITEMS.md` item 25. |
+| `virgin-zero-skip` | yes (`Cargo.toml:744`, `=["alloc-decommit"]`) | yes — R9-5 (design), R11-8 (re-verify), R13-3 (magazine-fix gate), R29-16 (iai isolation), R30-3 (activation-proven native gate) | **REOPENED, keep opt-in** (`OPEN_ITEMS.md` item 25: R30-3's NO-GO measured the bare `AllocCore`, not the `HeapCore` magazine; R31-0 and R32-0 found a win only for calloc'd buffers touched sparsely or late, no blanket promotion; a composition change needs the owner's sign-off) | `R30_3_VIRGIN_ZERO_SKIP_NATIVE_GATE.md` (operative verdict) + `_summary.csv`; `R29_16_VIRGIN_ZERO_SKIP_CALLOC_GATE.md` §3 (iai isolation, still valid: 3,067 vs 65,624 Ir, ~21.4×, NOT a wall-clock claim); `R9_5_VIRGIN_ZERO_SKIP_DESIGN.md` §11; `R11_8_SMALL_VIRGIN_ZERO_SKIP_DESIGN.md` §8; `R13_3_VIRGIN_ZERO_SKIP_MAGAZINE_GATE.md`; `Cargo.toml:737–744`. See `OPEN_ITEMS.md` item 25. |
 | `small-segment-lazy-commit` | yes (`Cargo.toml:700–704`) | yes — R12-9 (the split gate) | **CONDITIONAL-GO-not-promoted** (deliberately left opt-in; a reasoned decision EXISTS, unlike `virgin-zero-skip`) | `R12_9_PRIMORDIAL_LAZY_COMMIT.md` §6 (lines 231–238, explicit scope-out); `Cargo.toml:685–704`. See `OPEN_ITEMS.md` item 26. |
 | `alloc-lazy-commit` | yes (`Cargo.toml:656`) | n/a — pure combinator alias | **reduces to `small-segment-lazy-commit`** — alias `=["primordial-lazy-commit","small-segment-lazy-commit"]`; `primordial-lazy-commit` is already in `production`, so this feature's promotion status IS `small-segment-lazy-commit`'s | `Cargo.toml:635–656` (the PURE-COMBINATOR note + the alias); `R12_9_PRIMORDIAL_LAZY_COMMIT.md` §1. See `OPEN_ITEMS.md` item 26. |
 | `exact-span-large` | yes (`Cargo.toml:312`) | yes — R13-6 | **CONDITIONAL-GO-not-promoted** (R13-6 §7: "Promoting … unconditionally, is not recommended"; no unconditional GO or permanent NO-GO) | `R13_6_EXACT_SPAN_RESERVED_CAPACITY_PRODUCTION_GATE.md` §7 (lines 420–482). See `OPEN_ITEMS.md` item 28 (added R30-14, task #463 — previously only a passing reference inside item 3). |
@@ -95,7 +95,9 @@ These are the three the R28 review (§3.2) flagged as the sharpest
 dangling-promotion cases. For each, the constraint of R29-12 is honored:
 **no new measurement was run to manufacture a verdict.**
 
-### `virgin-zero-skip` — DECIDED: NO-GO for `production`, keep opt-in (R30-3, task #452; see the 2026-07-30 update below for the operative verdict — the narrative immediately below is kept for history)
+### `virgin-zero-skip` — REOPENED, keep opt-in (see [`OPEN_ITEMS.md`](perf/OPEN_ITEMS.md) item 25)
+
+**Correction (2026-12-24, task #631):** the NO-GO of R30-3 below measured the wrong allocator layer and is not the operative verdict. The narrative is kept for history.
 
 The feature is BUILT and CI-tested (`.github/workflows/ci.yml` runs a
 `production virgin-zero-skip alloc-stats` step). Two independent design

@@ -3,7 +3,7 @@
 Comments and docs across this codebase reference several parallel ID systems —
 invariant labels, phase codes, perf-arc milestones, optimisation candidates,
 and task numbers. This table decodes them so a reader on docs.rs (who does not
-have `CHANGELOG.md` or the `docs/checkpoints/` snapshots, both excluded from the
+have the repository-only `docs/checkpoints/` snapshots, excluded from the
 crates.io tarball) can follow a comment like `Э9 (P7.1, task #160)` without a
 dead reference.
 

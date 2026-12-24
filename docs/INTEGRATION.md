@@ -37,7 +37,7 @@ Other valid feature shapes:
 | `no_std` + `alloc` core | `default-features = false` | embedded targets |
 | Global allocator (`alloc-global` implies `alloc-xthread`, R5-01) | `["alloc-global"]` | multi-thread process, no segment recycling (4096-segment ceiling) |
 | **Recommended for servers** | `["production"]` | long-running multi-thread (DBMS, async runtime) |
-| `production` + NUMA | `["production", "numa-aware"]` | multi-socket NUMA hardware |
+| `production` + NUMA | `["production", "numa-aware"]` | multi-socket NUMA hardware; turns off the Large-block huge-page advice that is on by default on Linux, so measure both |
 
 Full feature matrix: [`README.md`](../README.md#features-matrix).
 
@@ -105,7 +105,7 @@ pulls it back.
 
 | Builder method | Default | Meaning |
 |---|---|---|
-| `.decay_interval_ms(n)` | `1000` (1 s) | Minimum wall-clock ms between two consecutive decay ticks. A tick computes `excess = cached − headroom` and releases `excess × rate` back to the OS. |
+| `.decay_interval_ms(n)` | `1000` (1 s) | Minimum wall-clock ms between two consecutive decay ticks. A tick computes the excess over the decay target (`headroom` plus the learned adaptive extra) and releases `excess × rate` back to the OS (at least 75 % of the excess after a quiet interval under adaptive retention). |
 | `.decay_rate_percent(n)` | `10` (10 %/tick) | Fraction of the excess released on each tick, in integer percent `[1, 100]`. Values outside the range are clamped. |
 
 The model is **self-damping exponential decay**: each tick removes a
