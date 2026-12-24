@@ -46,6 +46,8 @@ function uncomment(text, language) {
     } else if ((language === 'yaml' && c === '#') || (language !== 'yaml' && c === '/' && n === '/')) {
       while (i < text.length && text[i] !== '\n') i++;
     } else if (language !== 'yaml' && c === '/' && n === '*') { depth++; i += 2; out += ' '; }
+    // A Rust char literal of a double quote opens no string.
+    else if (language === 'rust' && /^'\\?"'/.test(text.slice(i, i + 4))) { const lit = /^'\\?"'/.exec(text.slice(i, i + 4))[0]; out += lit; i += lit.length; }
     else { out += c; i++; if (c === '"' || (language !== 'rust' && c === "'")) quote = c; }
   }
   if (depth) throw new Error('unclosed block comment');

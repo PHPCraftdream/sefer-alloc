@@ -602,7 +602,7 @@ steers each pinned thread's fresh segments to its node.
 Flat root-level Rust inventories: **589 integration test files** (`tests/*.rs`;
 count basis: root `tests/*.rs` targets as reported by `classify-tests --json`,
 confirmed by a direct file inventory),
-**110 example binaries** (`examples/*.rs`), **31 benches** (`benches/*.rs`),
+**111 example binaries** (`examples/*.rs`), **31 benches** (`benches/*.rs`),
 and **30 root Loom models** (`tests/loom_*.rs`). Nested support and
 compile-fail fixtures are not counted as integration targets.
 Older manual/CI verification rows retain historical evidence only; they
